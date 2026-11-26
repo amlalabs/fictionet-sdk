@@ -841,11 +841,12 @@ structure SendRequest where
 
 /-- The facts a send depends on that are not in the request.
 * `hostAddresses`: the host's own IP addresses (RFC 1122 4.1.3.6).
-* `initialization`: the send is part of "an initialization procedure by
-  which the host learns its own IP address" (RFC 1122 3.2.1.3 (a), (b);
-  RFC 4291 2.5.2).
-* `thisNetworkSource`: predicate identifying an IPv4 address of the form
-  (b) { 0, <Host-number> } under the host's address mask (RFC 1122 3.2.1.3 (b)).
+* `bootstrap`: the sending binding holds the permission to send from the
+  unspecified address while the host acquires its address, which the
+  application gives a binding of its own (`BootstrapBinding`). Off unless
+  given; it names no port. A send is part of "an initialization procedure
+  by which the host learns its own IP address" (RFC 1122 3.2.1.3 (a)) when
+  it goes under that permission (`InitializationSend`).
 * `ownsSourcePort`: the source port is the sending process's (RFC 768
   Fields), or zero.
 * `chosenSource`: IP's GET_SRCADDR for the destination and TOS (RFC 1122
@@ -862,8 +863,7 @@ structure SendRequest where
   send is bounded by the current PMTU. -/
 structure SendFacts where
   hostAddresses : List Address
-  initialization : Bool := false
-  thisNetworkSource : Address → Bool := fun _ => false
+  bootstrap : Bool := false
   ownsSourcePort : Bool
   chosenSource : Option Address
   route : List Ipv6Address := []
@@ -899,6 +899,15 @@ all zero bits." The TOS UDP gives IP: the application's, or the default
 when the application leaves it. -/
 def sendTos (tos : Option UInt8) : Nat := (tos.map UInt8.toNat).getD 0
 
+/-- RFC 1122 3.2.1.3 (a), RFC 2131 4.1: a send is part of the host's address
+initialization exactly when the sending binding holds the permission
+(`bootstrap`), it goes from 0.0.0.0, and to the limited broadcast address
+255.255.255.255 ("The client broadcasts a DHCPDISCOVER message on its local
+physical subnet", RFC 2131 3.1). Read per datagram, from the binding's
+permission as it is when the datagram goes; no port enters into it. -/
+def InitializationSend (f : SendFacts) (src dst : Address) : Bool :=
+  f.bootstrap && src.isV4 && src.zero && dst.limitedBroadcast
+
 /-- A valid source for a send.
 
 RFC 1122 4.1.3.6: "When a host sends a UDP datagram, the source address MUST
@@ -923,16 +932,26 @@ of its use is in the Source Address field of any IPv6 packets sent by an
 initializing host before it has learned its own address."
 
 Outside initialization, the source must be one of `f.hostAddresses`, neither a
-group address nor the unspecified address. During initialization, the
-unspecified address (`0.0.0.0` or `::`) is permitted, as is an IPv4 address in
-network 0 (`{ 0, <Host-number> }`, first octet 0 and not a group address) when
-`f.thisNetworkSource a = true`. -/
-def SourceOk (f : SendFacts) (a : Address) : Prop :=
+group address nor the unspecified address. During initialization
+(`InitializationSend`) the IPv4 unspecified address 0.0.0.0 is permitted, to
+the limited broadcast address: this host's initialization procedure, DHCP's
+acquisition, sends that way (RFC 2131 4.1: "DHCP messages broadcast by a
+client prior to that client obtaining its IP address must have the source
+address field in the IP header set to 0"). Strengthened: before, `::` and an
+IPv4 `{ 0, <Host-number> }` source were permitted during initialization too,
+to any destination. -/
+def SourceOk (f : SendFacts) (a dst : Address) : Prop :=
   (a ∈ f.hostAddresses ∧ a.groupAddress = false ∧ a.zero = false) ∨
-    (f.initialization = true ∧
-      (a.zero = true ∨
-        (a.isV4 = true ∧ f.thisNetworkSource a = true ∧
-          a.octets.head? = some 0 ∧ a.groupAddress = false)))
+    InitializationSend f a dst = true
+
+/-- RFC 1122 3.2.1.3 (a), RFC 2131 4.1: the binding `p` may hold the
+permission to send from the unspecified address while the host acquires its
+address: it is bound to a port, to every IPv4 address (no address, or
+0.0.0.0) and to no remote, and no other receive port of `ports` holds its
+port, so what it sends and takes for the acquisition is its own. -/
+def BootstrapBinding (ports : List ReceivePort) (p : ReceivePort) : Prop :=
+  p.port ≠ 0 ∧ (p.address = none ∨ (∃ a, p.address = some a ∧ a.isV4 = true ∧ a.zero = true)) ∧
+    p.remote = none ∧ ∀ q ∈ ports, q ≠ p → q.port ≠ p.port
 
 /-- GET_SRCADDR's answer is one of the host's addresses, of the remote's
 family (RFC 1122 4.1.3.6 and 3.3.4.3). Stated over any address type, so the
@@ -1081,7 +1100,7 @@ inductive SendOutcome where
 /-- The refusal's rule applies to this send. -/
 def RefusalAllowed (f : SendFacts) (req : SendRequest) : SendRefusal → Prop
   | .doesNotFit => ¬ SendFits f req
-  | .sourceNotLocal => ∃ a, req.source = some a ∧ ¬ SourceOk f a
+  | .sourceNotLocal => ∃ a, req.source = some a ∧ ¬ SourceOk f a req.destination
   | .noSourceAddress => req.source = none ∧ f.chosenSource = none
   | .familyMismatch => ∃ a, sendSource f req = some a ∧ a.sameFamily req.destination = false
   | .portNotSenders => f.ownsSourcePort = false
@@ -1096,7 +1115,7 @@ A sent datagram:
   Protocol Number: "This is protocol 17 (21 octal) when used in the Internet
   Protocol");
 * carries the application's options, TTL, TOS, and DF flag unchanged, and the
-  initialization flag of `f`:
+  initialization flag of the send (`InitializationSend`):
   "UDP MUST pass these options to the IP layer." (RFC 1122 4.1.3.2).
   "The application interface to UDP MUST provide the full services of the
   IP/transport interface described in Section 3.4 of this document." (RFC
@@ -1136,10 +1155,11 @@ def SendAllowed (f : SendFacts) (req : SendRequest) : SendOutcome → Prop
       ∃ src, o.Addressed src req.destination ∧
         o.protocol = protocolNumber.toNat ∧ o.options = req.options ∧
         o.hopLimit = req.ttl.map UInt8.toNat ∧ o.tos = sendTos req.tos ∧
-        o.dontFragment = req.dontFragment ∧ o.initializing = f.initialization ∧
+        o.dontFragment = req.dontFragment ∧
+        o.initializing = InitializationSend f src req.destination ∧
         o.receiverLimit = req.receiverLimit ∧
         sendSource f req = some src ∧ (∀ a, reported = some a → a = src) ∧
-        SourceOk f src ∧ f.ownsSourcePort = true ∧
+        SourceOk f src req.destination ∧ f.ownsSourcePort = true ∧
         SendFits f req ∧
         ∃ addrs, ipAddrs src req.destination = some addrs ∧
           Encodes (sendCtx f req addrs) ⟨req.srcPort, req.dstPort, req.data⟩ o.payload
@@ -1626,7 +1646,7 @@ theorem too_big_reaches_sender {Message : Type} (ports : List ReceivePort)
 of the destination's family and a port of the sending process, cannot be
 refused, whatever it asks of the checksum. -/
 theorem refusal_needs_reason (f : SendFacts) (req : SendRequest) (a : Address)
-    (fits : SendFits f req) (named : req.source = some a) (ok : SourceOk f a)
+    (fits : SendFits f req) (named : req.source = some a) (ok : SourceOk f a req.destination)
     (family : a.sameFamily req.destination = true)
     (owns : f.ownsSourcePort = true)
     (hbuf : f.sendQueueBusy = false ∧ ∀ cap, f.sendBuffer = some cap → req.data.length ≤ cap)
@@ -1675,34 +1695,44 @@ example : sourceQuench true 4 = true := by decide
 example : sourceQuench false 4 = false := by decide
 example : sourceQuench true 3 = false := by decide
 
-/-- Send facts with no host address yet, during initialization or not. -/
-private def exFacts (init : Bool) : SendFacts where
+/-- Send facts with no host address yet, from a binding with the bootstrap
+permission or without it. -/
+private def exFacts (boot : Bool) : SendFacts where
   hostAddresses := []
-  initialization := init
+  bootstrap := boot
   ownsSourcePort := true
   chosenSource := none
   mmsS := 0
 
-/-- RFC 1122 3.2.1.3 (a) & RFC 4291 2.5.2: 0.0.0.0 and :: are valid sources
-only during an initialization procedure; broadcast/multicast are never valid
-even during initialization with `thisNetworkSource := fun _ => true`. -/
-example : SourceOk (exFacts true) (.v4 [0, 0, 0, 0] rfl) :=
-  Or.inr ⟨rfl, Or.inl rfl⟩
+private def exBcast : Address := .v4 [255, 255, 255, 255] rfl
 
-example : SourceOk (exFacts true) (.v6 (List.replicate 16 0) rfl) :=
-  Or.inr ⟨rfl, Or.inl rfl⟩
+/-- RFC 1122 3.2.1.3 (a): 0.0.0.0 is a valid source only for a send under the
+bootstrap permission, to the limited broadcast address; `::`, a unicast
+destination, and a broadcast source never are, and without the permission
+0.0.0.0 is not either. -/
+example : SourceOk (exFacts true) (.v4 [0, 0, 0, 0] rfl) exBcast :=
+  Or.inr rfl
 
-example : ¬ SourceOk ({ exFacts true with thisNetworkSource := fun _ => true })
-    (.v4 [255, 255, 255, 255] rfl) := by
-  rintro (⟨h, _⟩ | ⟨_, h | ⟨_, _, h, _⟩⟩)
+example : ¬ SourceOk (exFacts true) (.v6 (List.replicate 16 0) rfl)
+    (.v6 (List.replicate 16 0xff) rfl) := by
+  rintro (⟨h, _⟩ | h)
   · cases h
-  · cases h
-  · cases h
+  · revert h; decide
 
-example : ¬ SourceOk (exFacts false) (.v4 [0, 0, 0, 0] rfl) := by
-  rintro (⟨h, _⟩ | ⟨h, _⟩)
+example : ¬ SourceOk (exFacts true) (.v4 [0, 0, 0, 0] rfl) (.v4 [192, 0, 2, 1] rfl) := by
+  rintro (⟨h, _⟩ | h)
   · cases h
+  · revert h; decide
+
+example : ¬ SourceOk (exFacts true) exBcast exBcast := by
+  rintro (⟨h, _⟩ | h)
   · cases h
+  · revert h; decide
+
+example : ¬ SourceOk (exFacts false) (.v4 [0, 0, 0, 0] rfl) exBcast := by
+  rintro (⟨h, _⟩ | h)
+  · cases h
+  · revert h; decide
 
 /-- RFC 8085 5.1: a receive port on port zero is not the recommended bind. -/
 example : ¬ BindRecommended (.bound ⟨none, 0, none⟩) := fun h => h rfl
@@ -1830,8 +1860,8 @@ private def dhcpDiscoverReq : SendRequest :=
   { srcPort := 68, source := some dhcpUnspec, destination := dhcpBcast, dstPort := 67,
     data := [1, 2, 3, 4] }
 
-private def dhcpSendFacts (init : Bool) : SendFacts :=
-  { hostAddresses := [], initialization := init, ownsSourcePort := true,
+private def dhcpSendFacts (boot : Bool) : SendFacts :=
+  { hostAddresses := [], bootstrap := boot, ownsSourcePort := true,
     chosenSource := none, mmsS := 1480 }
 
 /-- Positive witness (RFC 2131 4.1, RFC 1122 3.2.1.3 (a)):
@@ -1839,7 +1869,7 @@ RFC 2131 4.1: "DHCP uses UDP as its transport protocol.  DHCP messages from a cl
 to a server are sent to the 'DHCP server' port (67), and DHCP
 messages from a server to a client are sent to the 'DHCP client' port
 (68)."
-An unconfigured host (`initialization = true`) sending `0.0.0.0:68 -> 255.255.255.255:67`
+A binding with the bootstrap permission sending `0.0.0.0:68 -> 255.255.255.255:67`
 is allowed by `SendAllowed` with `o.initializing = true`. -/
 theorem dhcp_pre_address_send_pos :
     ∃ o, SendAllowed (dhcpSendFacts true) dhcpDiscoverReq (.sent o (some dhcpUnspec)) ∧
@@ -1852,21 +1882,69 @@ theorem dhcp_pre_address_send_pos :
       protocol := protocolNumber.toNat, tos := 0, hopLimit := none, dontFragment := false,
       options := [], payload := layout dg ck, initializing := true, receiverLimit := none }
   refine ⟨o, ⟨dhcpUnspec, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    (fun _ h => (Option.some.inj h).symm), Or.inr ⟨rfl, Or.inl rfl⟩, rfl, ?_, addrs, rfl,
+    (fun _ h => (Option.some.inj h).symm), Or.inr rfl, rfl, ?_, addrs, rfl,
     by decide, by decide, by decide, ck, rfl, Or.inl rfl⟩, rfl, rfl, rfl⟩
   simp [SendFits, Datagram.Fits, lengthLimit, effectiveOptionLen, paddedOptionLen,
     routingHeaderLen, dhcpSendFacts, dhcpDiscoverReq, dhcpBcast, Address.isV4, headerLen, maxLength]
 
-/-- Negative witness (RFC 1122 3.2.1.3 (a)): outside initialization (`initialization = false`),
+/-- Negative witness (RFC 1122 3.2.1.3 (a)): port numbers alone give no
+permission. A binding without it (an ordinary wildcard binding on port 68)
 sending `0.0.0.0:68 -> 255.255.255.255:67` is rejected by `SendAllowed`. -/
 theorem dhcp_pre_address_send_neg (o : IpSend) (rep : Option Address) :
     ¬ SendAllowed (dhcpSendFacts false) dhcpDiscoverReq (.sent o rep) := by
   rintro ⟨src, -, -, -, -, -, -, -, -, hsrc, -, hok, -⟩
   simp only [sendSource, dhcpDiscoverReq, Option.some.injEq] at hsrc
   subst hsrc
-  rcases hok with ⟨hmem, -⟩ | ⟨hinit, -⟩
+  rcases hok with ⟨hmem, -⟩ | hinit
   · cases hmem
-  · cases hinit
+  · revert hinit; decide
+
+/-- Negative witness (RFC 1122 3.2.1.3 (a)): the permission covers the
+acquisition's broadcast only; a unicast from 0.0.0.0 is rejected even under
+it. -/
+theorem bootstrap_unicast_send_neg (o : IpSend) (rep : Option Address) :
+    ¬ SendAllowed (dhcpSendFacts true) { dhcpDiscoverReq with destination := dhcpServer }
+      (.sent o rep) := by
+  rintro ⟨src, -, -, -, -, -, -, -, -, hsrc, -, hok, -⟩
+  simp only [sendSource, dhcpDiscoverReq, Option.some.injEq] at hsrc
+  subst hsrc
+  rcases hok with ⟨hmem, -⟩ | hinit
+  · cases hmem
+  · revert hinit; decide
+
+/-- Negative witness: a send from one of the host's addresses is never
+initializing, with the permission or without it (a renewal goes as any
+datagram, RFC 2131 4.4.5). -/
+theorem held_source_send_not_initializing (b : Bool) (dst : Address) :
+    InitializationSend { dhcpSendFacts b with hostAddresses := [exHost] } exHost dst = false := by
+  have hz : exHost.zero = false := by decide
+  simp [InitializationSend, hz]
+
+/-- Witnesses for `BootstrapBinding`: a wildcard binding of port 68 alone may
+hold the permission; one sharing its port, one bound to one of the host's
+addresses, or one naming a remote may not. -/
+theorem bootstrap_binding_pos : BootstrapBinding [dhcpWildPort] dhcpWildPort := by
+  refine ⟨by decide, Or.inl rfl, rfl, ?_⟩
+  intro q hq hne
+  simp only [List.mem_singleton] at hq
+  exact absurd hq hne
+
+theorem bootstrap_binding_shared_neg :
+    ¬ BootstrapBinding [dhcpWildPort, dhcpBoundPort] dhcpWildPort := by
+  rintro ⟨-, -, -, h⟩
+  exact h dhcpBoundPort (by simp) (by decide) rfl
+
+theorem bootstrap_binding_bound_neg : ¬ BootstrapBinding [dhcpBoundPort] dhcpBoundPort := by
+  rintro ⟨-, h | ⟨a, ha, -, hz⟩, -, -⟩
+  · cases h
+  · simp only [dhcpBoundPort, Option.some.injEq] at ha
+    subst ha
+    revert hz; decide
+
+theorem bootstrap_binding_remote_neg :
+    ¬ BootstrapBinding [⟨none, 68, some (dhcpServer, 67)⟩] ⟨none, 68, some (dhcpServer, 67)⟩ := by
+  rintro ⟨-, -, h, -⟩
+  cases h
 
 private def dhcpOfferArrival : Arrival :=
   { source := [192, 0, 2, 1], destination := [255, 255, 255, 255],
@@ -1985,6 +2063,12 @@ theorem send_bufferFull_and_options_witnesses :
 
 #print axioms dhcp_pre_address_send_pos
 #print axioms dhcp_pre_address_send_neg
+#print axioms bootstrap_unicast_send_neg
+#print axioms held_source_send_not_initializing
+#print axioms bootstrap_binding_pos
+#print axioms bootstrap_binding_shared_neg
+#print axioms bootstrap_binding_bound_neg
+#print axioms bootstrap_binding_remote_neg
 #print axioms dhcp_limited_broadcast_recv_pos
 #print axioms dhcp_limited_broadcast_recv_neg
 #print axioms bind_tableFull_pos

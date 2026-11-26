@@ -102,7 +102,7 @@ instance {Message : Type} (ports : List ReceivePort) (h : List Address) (tp : Tu
   · unfold IcmpActAllowed IcmpQuote.Originated; infer_instance
   · infer_instance
 
-instance (f : SendFacts) (a : Address) : Decidable (SourceOk f a) :=
+instance (f : SendFacts) (a dst : Address) : Decidable (SourceOk f a dst) :=
   inferInstanceAs (Decidable (_ ∨ _))
 
 instance (f : SendFacts) (req : SendRequest) : Decidable (SendFits f req) :=
@@ -173,7 +173,7 @@ def sendVia (f : SendFacts) (req : SendRequest) (a : Address) : SendOutcome :=
         dontFragment := req.dontFragment, options := req.options,
         payload := layout req.datagram (transmittedChecksum
           (computedChecksum (sendCtx f req addrs).checksumAddrs (layout req.datagram 0))),
-        initializing := f.initialization,
+        initializing := InitializationSend f a req.destination,
         receiverLimit := req.receiverLimit }
       (some a)
 
@@ -182,7 +182,7 @@ def sendModel (f : SendFacts) (req : SendRequest) : SendOutcome :=
   if ¬ SendFits f req then .refused .doesNotFit
   else if f.ownsSourcePort = false then .refused .portNotSenders
   else match req.source with
-    | some a => if SourceOk f a then sendVia f req a else .refused .sourceNotLocal
+    | some a => if SourceOk f a req.destination then sendVia f req a else .refused .sourceNotLocal
     | none =>
       match f.chosenSource with
       | none => .refused .noSourceAddress
@@ -343,7 +343,7 @@ destination that agrees with the arrival interface (RFC 1122 3.2.1.3,
 4.1.3.6), and a prior send for any SEND error indication (RFC 1122 3.4). -/
 def Event.IpFacts (st : State) : Event Message → Prop
   | .arrival s a => ∃ ctx, a.ctx s = some ctx ∧ SpecificDestinationValid ctx
-  | .send f _ => ∀ a, f.chosenSource = some a → SourceOk f a
+  | .send f req => ∀ a, f.chosenSource = some a → SourceOk f a req.destination
   | .sendError _ => 0 < st.sent
   | _ => True
 
@@ -402,7 +402,7 @@ theorem model_icmp_recommended (ports : List ReceivePort) (h : List Address) (tp
       exact ⟨Or.inr (Or.inr hok), fun _ _ h => by rw [hq] at h; cases h⟩
 
 theorem sendVia_allowed (f : SendFacts) (req : SendRequest) (a : Address)
-    (hfit : SendFits f req) (howns : f.ownsSourcePort = true) (hok : SourceOk f a)
+    (hfit : SendFits f req) (howns : f.ownsSourcePort = true) (hok : SourceOk f a req.destination)
     (hsend : sendSource f req = some a) :
     SendAllowed f req (sendVia f req a) := by
   unfold sendVia
@@ -415,7 +415,7 @@ theorem sendVia_allowed (f : SendFacts) (req : SendRequest) (a : Address)
       hfit.1.1, hfit.1.2.1, hfit.1.2.2, _, rfl, Or.inl rfl⟩
 
 theorem model_send_allowed (f : SendFacts) (req : SendRequest)
-    (hchosen : ∀ a, f.chosenSource = some a → SourceOk f a) :
+    (hchosen : ∀ a, f.chosenSource = some a → SourceOk f a req.destination) :
     SendAllowed f req (sendModel f req) := by
   unfold sendModel
   split
