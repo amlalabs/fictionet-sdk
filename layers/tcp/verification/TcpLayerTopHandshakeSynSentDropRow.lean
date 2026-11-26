@@ -3,6 +3,7 @@ import TcpLayerTopHandshakeHostLog
 import TcpLayerTopInv
 import TcpLayerTopHandshakeSynSentOwed
 import TcpLayerTopHandshakeReclaim
+import TcpProtoSpec.SendStream
 
 /-! # Phase 1 (`Handshake`), SYN-SENT arrival: the row still matches its log after a drop
 
@@ -79,6 +80,27 @@ theorem peerSyn_none_of_synSent {Bf Rn : Type}
   split
   · exact Or.inl rfl
   · exact Or.inr rfl
+
+/-- A SYN-SENT row cannot carry a sent FIN. -/
+theorem fin_unsent_of_synSent {Bf Rn Secret : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolerance : Nat}
+    (state : row.state = .SynSent) (matched : RowMatchesInc lwB lwE l nm row inc)
+    (valid : ValidTraceUntimed cfgOf secret net tolerance inc.agreed inc.proto) :
+    ∀ at' : U64, row.send.fin ≠ conn.Fin.Sent at' := by
+  have peer := peerSyn_none_of_synSent state matched
+  have fin := TcpProtoSpec.SendStream.ourFinSeq_none_of_peerSyn_none
+    valid.2.2.2.2.2.2.2.2.2.2 (by rw [peer]; rfl)
+  have four : HasFourTuple row.state := by rw [state]; trivial
+  intro at' sent
+  have recorded := (matched.fin_sent_iff four).1 at' sent
+  rw [fin] at recorded
+  cases recorded
+
+#print axioms fin_unsent_of_synSent
 
 open TcpLayerTopHandshakeUserTrace (getElem?_snoc_lt take_snoc_le) in
 /-- A stall of `y` that runs to the end of the log runs on over a dropped segment. -/

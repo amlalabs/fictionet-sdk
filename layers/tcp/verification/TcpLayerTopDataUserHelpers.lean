@@ -1198,7 +1198,7 @@ theorem tcpTopRel_snoc_hostRefused {M Bf Rn Rw Ow : Type}
       (toHostLog (l ++ [ev])) cs := by
     rw [hto_eq]; exact hreads
   have hrows' : RowsInv mem laws config key s' cs (l ++ [ev]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hrows.count_ok; exact ⟨n, by rw [hcnt]; exact hc, hle⟩
     · intro i row' g hs' hnm
       rw [hto_eq] at hnm
@@ -1217,6 +1217,12 @@ theorem tcpTopRel_snoc_hostRefused {M Bf Rn Rw Ow : Type}
       rcases hslot_rel i row' hs' with hs | ⟨_, _, hcl0, rfl⟩
       · exact hrows.live_no_close_report i row' hs hne
       · exact absurd hcl0 hne
+    · intro i row' hs' established
+      rcases hslot_rel i row' hs' with hs | ⟨row0, _, hcl0, rfl⟩
+      · exact hrows.est_fin_unsent i row' hs established
+      · change row0.state = .Established at established
+        rw [hcl0] at established
+        cases established
     · intro i row' hs'
       rcases hslot_rel i row' hs' with hs | ⟨row0, hs0, _, rfl⟩
       · exact hrows.rx_shift_eq i row' hs
@@ -1779,7 +1785,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
     · simp only [cs', heq, ↓reduceIte] at hinc
       exact hrows.listen_start_clean _ hn_old inc hinc hx
   have hrows' : RowsInv mem laws config key s' cs' (l ++ [ev]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', hlisten_clean', ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', hlisten_clean', ?_, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hrows.count_ok; exact ⟨n, by rw [hcnt]; exact hc, hle⟩
     · intro i r0 g hs' hnm
       have hnm_l := (hnames_eq _).mp hnm
@@ -1798,6 +1804,10 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
       · rw [hr_reports]; exact hrows.live_no_close_report nm.row row hslot (hr_state ▸ hne)
       · exact hrows.live_no_close_report i r0 hs hne
+    · intro i r0 hs'
+      rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
+      · rw [hr_state, hr_fin]; exact hrows.est_fin_unsent nm.row row hslot
+      · exact hrows.est_fin_unsent i r0 hs
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
       · exact hr_rxsh
