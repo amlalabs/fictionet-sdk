@@ -351,6 +351,20 @@ theorem paws_accept_gen (st : TcpProtoSpec.TsState)
         · simp [hl]
   · cases inW <;> simp
 
+private theorem paws_outside (st : TcpProtoSpec.TsState)
+    (s : TcpProtoSpec.Segment) (tsVal : Option UInt32) (inW : Bool) :
+    (TcpProtoSpec.paws st s tsVal inW).1 = .outsideWindow ↔
+      (inW = false ∧ ¬ (s.header.flags.rst = false ∧ st.tsRecentValid = true ∧
+        ∃ v, tsVal = some v ∧ TcpProtoSpec.lt32 v st.tsRecent = true)) := by
+  unfold TcpProtoSpec.paws
+  cases hr : s.header.flags.rst
+  · cases tsVal with
+    | none => cases inW <;> simp
+    | some v =>
+      cases hv : st.tsRecentValid <;> cases hl : TcpProtoSpec.lt32 v st.tsRecent <;>
+        cases inW <;> simp [hv, hl] <;> split <;> simp
+  · cases inW <;> simp
+
 /-- RFC 7323 section 5.3 as `rfc/tcp` states it, with TS.Recent valid:
 the verdict accepts exactly a segment in the window that R1 does not
 reject. -/
@@ -2133,6 +2147,14 @@ theorem time_wait_again_eq (y d : conn.Conn B E) (flags : U8) (seq : U32) (text 
     simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h
     exact (ok_inj h).symm
 
+private theorem time_wait_again_of_syn (row : conn.Conn B E) (flags : U8)
+    (sequence : U32) (text : Usize) (syn : (TcpProtoSpec.Flags.ofNat flags.val).syn = true) :
+    arrive.Conn.time_wait_again iR iM eR eM row flags sequence text = ok row := by
+  unfold arrive.Conn.time_wait_again
+  cases state : row.state <;>
+    (simp only [has_fin, has_syn, syn, bind_ok, uncurry_apply_pair, not_true_eq_false, decide_false,
+      Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]; rw [← state])
+
 end resets
 
 /-! ## The arrival -/
@@ -2222,6 +2244,68 @@ theorem predicted_flags_bits (fl : U8)
   simp only [hm0, hm1, hm2, hm4, ha0, ha1, ha2, ha4, Bool.and_true] at h0 h1 h2 h4
   exact ⟨h0, h1, h2, h4⟩
 
+private theorem syn_on_crossing_mask (flags : U8)
+    (selected : flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK)) :
+    (TcpProtoSpec.Flags.ofNat flags.val).syn = true := by
+  have bit := congrArg (fun x : U8 => x.val.testBit 1) selected
+  have mask : (arrive.SYN ||| arrive.ACK).val.testBit 1 = true := by
+    have bits : (arrive.SYN ||| arrive.ACK).val = 18 := by
+      simp [UScalar.val_or, arrive.SYN, arrive.ACK]
+    rw [bits]
+    decide
+  simpa only [TcpProtoSpec.Flags.ofNat, UScalar.val_and, Nat.testBit_and, mask, Bool.and_true] using bit
+
+/-- The timestamp check leaves rows outside a pending crossing unchanged. -/
+theorem crossing_timestamp_inactive {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
+    (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (sg : arrive.Seg)
+    (inactive : c.state ≠ .SynReceived ∨ c.send_cold.crossing_ts_offer = false) :
+    arrive.Conn.crossing_syn_ack_timestamp iR iM eR eM c sg = ok c := by
+  unfold arrive.Conn.crossing_syn_ack_timestamp
+  rcases inactive with state | pending
+  · cases hs : c.state
+    case SynReceived => exact False.elim (state hs)
+    all_goals
+      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+      rw [← hs]
+  · cases hs : c.state
+    all_goals
+      simp only [pending, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+      rw [← hs]
+
+/-- A crossing acknowledgment initializes the negotiated timestamp and its
+MSS allowance while preserving the sequence and acknowledgment fields. -/
+theorem crossing_timestamp_result {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
+    (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (sg : arrive.Seg)
+    (ack : U64) (value echo : U32) (state : c.state = .SynReceived)
+    (pending : c.send_cold.crossing_ts_offer = true) (peer : seq.wire c.recv.irs = ok sg.seq)
+    (liftedAck : seq.lift_seq c.send.iss sg.ack = ok ack)
+    (cover : c.send.iss < ack ∧ ack ≤ c.send.max) (stamps : sg.stamps = some (value, echo)) :
+    ∃ sendMss cwndMss,
+      sendMss.val = c.agreed.send_mss.val - arrive.TIMESTAMPS_LEN.val ∧
+      cwndMss.val = c.congestion.mss.val - arrive.TIMESTAMPS_LEN.val ∧
+      arrive.Conn.crossing_syn_ack_timestamp iR iM eR eM c sg = ok {
+        c with
+          ts_recent := value
+          agreed := { c.agreed with send_mss := sendMss, stamps := .On }
+          congestion := { c.congestion with mss := cwndMss }
+          karn := { c.karn with active := false }
+          send_cold := { c.send_cold with crossing_ts_offer := false }
+          recv_cold := { c.recv_cold with ts_recent_at := c.now }
+      } := by
+  obtain ⟨sendMss, send, sendVal⟩ := ok_of_spec (sub0_spec c.agreed.send_mss arrive.TIMESTAMPS_LEN)
+  obtain ⟨cwndMss, cwnd, cwndVal⟩ := ok_of_spec (sub0_spec c.congestion.mss arrive.TIMESTAMPS_LEN)
+  refine ⟨sendMss, cwndMss, sendVal, cwndVal, ?_⟩
+  have low : ¬ ack ≤ c.send.iss := not_le_of_gt cover.1
+  have high : ¬ c.send.max < ack := not_lt_of_ge cover.2
+  unfold arrive.Conn.crossing_syn_ack_timestamp
+  simp only [state, pending, peer, liftedAck, low, high, stamps, send, cwnd, bind_ok,
+    uncurry_apply_pair, ↓reduceIte, bne_self_eq_false, Bool.false_eq_true]
+
+#print axioms crossing_timestamp_inactive
+#print axioms crossing_timestamp_result
+
 theorem heard_frame {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -2273,6 +2357,10 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     let skip := (rcvNxt - s.header.seq).toNat
     let missingTs : Prop := negotiated = true ∧ tsVal = none
     let challenge : conn.Conn B E := { c with ack_owed := true, owes := true }
+    let rejected : Result (conn.Conn B E) :=
+      if verdict = .outsideWindow ∧ sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
+        arrive.Conn.crossing_syn_ack_timestamp iR iM eR eM challenge sg
+      else ok challenge
     let resetState : conn.State := match c.state, c.opened with
       | .SynReceived, .Passive =>
         if c.reopen.from_tw && c.reopen.saved.active then .TimeWait else .Listen
@@ -2290,7 +2378,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     TcpProtoSpec.PawsTsInput negotiated s tsVal ∧
     (verdict ≠ .accept → f.rst = false → ¬ missingTs → ¬ zwAllow → reply = .None ∧
       (restart → conn.Conn.enter_time_wait iR iM eR eM challenge c.now = ok c') ∧
-      (¬ restart → c' = challenge)) ∧
+      (¬ restart → rejected = ok c')) ∧
     (f.rst = true → reply = .None ∧
       (s.header.seq = rcvNxt → c'.state = resetState) ∧
       (s.header.seq ≠ rcvNxt →
@@ -2303,7 +2391,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     (f.rst = false → ¬ missingTs → f.syn = true →
       ¬ (c.state = .SynReceived ∧ (c.opened = .Passive ∨ (c.reopen.from_tw = true ∧ c.reopen.saved.active = true))) →
       reply = .None ∧
-        (verdict ≠ .accept → c' = challenge) ∧
+        (verdict ≠ .accept → rejected = ok c') ∧
         (verdict = .accept →
           ∃ c1, conn.Conn.owe_challenge_ack iR iM eR eM c = ok c1 ∧
             c' = if c1.ack_owed then { c1 with owes := true } else c1)) ∧
@@ -2338,7 +2426,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
           c'.recv.next.val = max en.val y.val +
             (if finHere ∧ c.recv.fin = false then 1 else 0)) ∧
     (missingTs → f.rst = false → reply = .None ∧ c' = c) := by
-  intro rcvNxt rcvWnd negotiated tsVal ts verdict f una nxt synReceived skip missingTs challenge resetState restart zwAllow
+  intro rcvNxt rcvWnd negotiated tsVal ts verdict f una nxt synReceived skip missingTs challenge rejected resetState restart zwAllow
   -- What the octets are.
   obtain ⟨hseq, hack, hfl, hdl, hoff, hmax, hts⟩ := decode_facts net bytes s d hdec hd
   obtain ⟨gseq, gack, gfl, -, gat, gtext, goff, gst⟩ := seg_of_facts d _ sg hsg
@@ -2452,6 +2540,13 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     have e := paws_accept_gen ts s tsVal inW
     simp only [Bool.or_eq_false_iff, Bool.not_eq_false']
     exact bool_logic _ _ _ _ _ hpv e
+  have houtside : verdict = .outsideWindow ↔ inW = false ∧ P = false := by
+    change (TcpProtoSpec.paws ts s tsVal inW).1 = .outsideWindow ↔ _
+    have allowed : P = false ↔ ¬ (f.rst = false ∧ ts.tsRecentValid = true ∧
+        ∃ v, tsVal = some v ∧ TcpProtoSpec.lt32 v ts.tsRecent = true) := by
+      rw [Bool.eq_false_iff]
+      exact not_congr hpv
+    rw [paws_outside, allowed]
   set sat1 : U64 := core.num.U64.saturating_add c.recv.next 1#u64 with hsat1_def
   have hsat1_val : sat1.val = c.recv.next.val + 1 := by
     rw [hsat1_def, core.num.U64.saturating_add_val_eq]
@@ -2516,8 +2611,11 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       (if (P || ((decide (¬ inW = true)) && (decide (¬ zwB = true)))) = true then
         if P = true then ok (arrive.Reply.None, { c with owes := true, ack_owed := true })
         else do
-          let self1 ← arrive.Conn.time_wait_again iR iM eR eM
-            { c with owes := true, ack_owed := true } sg.flags sg.seq sg.text
+          let crossed ←
+            if sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
+              arrive.Conn.crossing_syn_ack_timestamp iR iM eR eM challenge sg
+            else ok challenge
+          let self1 ← arrive.Conn.time_wait_again iR iM eR eM crossed sg.flags sg.seq sg.text
           ok (arrive.Reply.None, self1)
       else do
         let (self1, syn_handled) ←
@@ -2633,7 +2731,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
   -- Refusal, from the verdict (when non-RST, non-missing-TS, and not zero-window allowance).
   have refused : verdict ≠ .accept → f.rst = false → ¬ missingTs → ¬ zwAllow → reply = .None ∧
       (restart → conn.Conn.enter_time_wait iR iM eR eM challenge c.now = ok c') ∧
-      (¬ restart → c' = challenge) := by
+      (¬ restart → rejected = ok c') := by
     intro hv hr hnm hnz
     have hG0 : (P || !inW) = true := by
       cases hg : (P || !inW)
@@ -2661,9 +2759,27 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       have e := ok_inj h1
       simp only [Prod.mk.injEq] at e
       have hnr : ¬ restart := fun x => x.2.1 (hpv.mp hp).2
-      exact ⟨e.1.symm, fun x => absurd x hnr, fun _ => e.2.symm⟩
+      have hnot : verdict ≠ .outsideWindow := fun v => by
+        rw [hp] at houtside
+        exact Bool.noConfusion (houtside.mp v).2
+      exact ⟨e.1.symm, fun x => absurd x hnr, fun _ => by
+        simp only [rejected, hnot, false_and, ↓reduceIte]
+        rw [← e.2]⟩
     · rename_i hp
       have hpf : P = false := by simpa using hp
+      have hinF : inW = false := by simpa [hpf] using hG0
+      have hout : verdict = .outsideWindow := houtside.mpr ⟨hinF, hpf⟩
+      obtain ⟨crossed, hcrossed, h1⟩ := bind_ok_inv h1
+      by_cases mask : sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK)
+      · have syn := syn_on_crossing_mask sg.flags mask
+        have synFlag : f.syn = true := hsyn.trans syn
+        have hnr : ¬ restart := fun r => Bool.noConfusion (synFlag.symm.trans r.2.2.2.1)
+        rw [time_wait_again_of_syn iR iM eR eM crossed sg.flags sg.seq sg.text syn, bind_ok] at h1
+        have e := Prod.mk.inj (ok_inj h1)
+        refine ⟨e.1.symm, fun x => absurd x hnr, fun _ => ?_⟩
+        simpa only [rejected, hout, mask, true_and, ↓reduceIte, ← e.2] using hcrossed
+      have same : crossed = challenge := (ok_inj (by simpa only [mask, ↓reduceIte] using hcrossed)).symm
+      subst crossed
       obtain ⟨d1, hd1, h1⟩ := bind_ok_inv h1
       have e := ok_inj h1
       simp only [Prod.mk.injEq] at e
@@ -2689,7 +2805,8 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
           exact (fin_again_iff _ _ _ hB (by have := sg.seq.hBounds; simpa using this) htext).mp e'
       refine ⟨e.1.symm, fun hre => ?_, fun hre => ?_⟩
       · rw [← e.2]; exact t1 (hiff.mp hre)
-      · rw [← e.2]; exact t2 (fun x => hre (hiff.mpr x))
+      · simp only [rejected, hout, mask, and_false, ↓reduceIte]
+        rw [← e.2, t2 (fun x => hre (hiff.mpr x))]
   have accepted_parts : verdict = .accept → P = false ∧ inW = true := by
     intro hv
     have h0 := hacc_iff.mp hv
@@ -3013,11 +3130,10 @@ Timestamps option when timestamps were agreed, Table 6 at RCV.NXT and
 RCV.WND):
 
 * the TSval read is one `PawsTsInput` allows;
-* a segment `verdict` does not accept is refused: nothing changes but an ACK
-  owed, and no ACK for a reset; in TIME-WAIT, the peer's FIN again (FIN, no
-  SYN, not rejected by PAWS, the FIN already taken, SEG.SEQ + SEG.LEN - 1 just
-  before RCV.NXT) also restarts the 2 MSL timer (section 3.10.7.4, TIME-WAIT:
-  "Acknowledge it, and restart the 2 MSL timeout");
+* the receive-window refusal owes an ACK and can finish timestamp negotiation
+  for a qualifying crossing SYN,ACK. In TIME-WAIT, the peer's FIN again
+  (FIN, no SYN, the FIN already taken, and SEG.SEQ + SEG.LEN - 1 just before
+  RCV.NXT) restarts the 2 MSL timer if PAWS allows it;
 * an accepted reset at RCV.NXT is taken (CLOSED, or LISTEN from a passive
   SYN-RECEIVED); one elsewhere is answered with a challenge ACK; for a reset
   with no text (SEG.LEN = 0) this is RFC 5961 section 3.2 as `rfc/tcp`
@@ -3073,6 +3189,10 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     let skip := (rcvNxt - s.header.seq).toNat
     let missingTs : Prop := negotiated = true ∧ tsVal = none
     let challenge : conn.Conn B E := { c with ack_owed := true, owes := true }
+    let rejected : Result (conn.Conn B E) :=
+      if verdict = .outsideWindow ∧ sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
+        arrive.Conn.crossing_syn_ack_timestamp iR iM eR eM challenge sg
+      else ok challenge
     let resetState : conn.State := match c.state, c.opened with
       | .SynReceived, .Passive =>
         if c.reopen.from_tw && c.reopen.saved.active then .TimeWait else .Listen
@@ -3090,7 +3210,7 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     TcpProtoSpec.PawsTsInput negotiated s tsVal ∧
     (verdict ≠ .accept → f.rst = false → ¬ missingTs → ¬ zwAllow → reply = .None ∧
       (restart → conn.Conn.enter_time_wait iR iM eR eM challenge c.now = ok c') ∧
-      (¬ restart → c' = challenge)) ∧
+      (¬ restart → rejected = ok c')) ∧
     (f.rst = true → reply = .None ∧
       (s.header.seq = rcvNxt → c'.state = resetState) ∧
       (s.header.seq ≠ rcvNxt →
@@ -3103,7 +3223,7 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (f.rst = false → ¬ missingTs → f.syn = true →
       ¬ (c.state = .SynReceived ∧ (c.opened = .Passive ∨ (c.reopen.from_tw = true ∧ c.reopen.saved.active = true))) →
       reply = .None ∧
-        (verdict ≠ .accept → c' = challenge) ∧
+        (verdict ≠ .accept → rejected = ok c') ∧
         (verdict = .accept →
           ∃ c1, conn.Conn.owe_challenge_ack iR iM eR eM c = ok c1 ∧
             c' = if c1.ack_owed then { c1 with owes := true } else c1)) ∧
@@ -3138,7 +3258,7 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           c'.recv.next.val = max en.val y.val +
             (if finHere ∧ c.recv.fin = false then 1 else 0)) ∧
     (missingTs → f.rst = false → reply = .None ∧ c' = c) := by
-  intro rcvNxt rcvWnd negotiated tsVal ts verdict f una nxt synReceived skip missingTs challenge resetState restart zwAllow
+  intro rcvNxt rcvWnd negotiated tsVal ts verdict f una nxt synReceived skip missingTs challenge rejected resetState restart zwAllow
   unfold arrive.Conn.arrive_open at h
   obtain ⟨⟨s0, b0⟩, hsb0, h⟩ := bind_ok_inv h
   have hs0 : s0 = c.state ∧ (b0 = true → c.state = .Established) := by
