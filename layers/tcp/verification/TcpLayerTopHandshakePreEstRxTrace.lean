@@ -393,14 +393,15 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
         exact ⟨by rwa [take_append_le tr suf (by omega)],
           i, s, n, hij, by rwa [getElem?_append_lt (by omega)], hr, htsm⟩
     -- RttPerRttOk
-    · intro i j s n x0 m0 hij _ hi hj hss honce hout _hkarn
+    · intro i j s n x0 m0 hij _ hi hj hss honce hout hsampling
       rcases hrx_idx j x0 m0 hj with hjlt | ⟨rfl, rfl, rfl⟩
       · have hilt : i < tr.length := by omega
         rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
         rw [take_append_le tr suf (by omega)] at hss
         rw [take_append_le tr suf (by omega)] at honce
         rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)] at hout
-        obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x0 m0 hij hi hj hss honce hout
+        have hsamp := (rttSamplingPossible_append a tr suf i j hjlt).mp hsampling
+        obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x0 m0 hij hi hj hss honce hout hsamp
         have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
         exact ⟨k, hik, by rwa [hre_eq j hjlt], tk, r, by rwa [getElem?_append_lt hklt]⟩
       · rcases hout with ⟨y, _, hout_y, hlt_y⟩
@@ -716,7 +717,8 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
           rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
           rw [take_append_le tr suf (by omega)] at hss hep
           rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)] at hout
-          rw [List.length_append]
+          rw [show tr'.length = tr.length + suf.length from List.length_append]
+          dsimp only
           rw [range_filter_append_false (fun k hk1 _ => by
             have : (tr ++ suf)[k]? = suf[k - tr.length]? := List.getElem?_append_right hk1
             dsimp only [suf] at this ⊢; rw [this]
@@ -731,7 +733,8 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
           apply List.filter_congr
           intro k hk
           have hklt : k < tr.length := List.mem_range.mp hk
-          rw [getElem?_append_lt hklt, take_append_le tr suf (by omega)]
+          rw [getElem?_append_lt hklt, take_append_le tr suf (by omega),
+            take_append_le tr suf (show i ≤ tr.length by omega)]
         · rcases hout with ⟨y, _, hout_y, hlt_y⟩
           rw [htk_tr] at hout_y
           rw [htk_tr1] at hlt_y
@@ -1117,14 +1120,15 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, tk, cv, pc, hik, by rwa [hre_eq i hilt], by rwa [getElem?_append_lt hklt], hpc, h1, h2, h3, h4⟩
     -- 10. RTT per RTT
-    · intro i j s n x0 m0 hij hi hj hss honce hout
+    · intro i j s n x0 m0 hij hi hj hss honce hout hsampling
       rcases hrx_idx j x0 m0 hj with hjlt | ⟨rfl, rfl, rfl⟩
       · have hilt : i < tr.length := by omega
         rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
         rw [take_append_le tr suf (by omega)] at hss
         rw [take_append_le tr suf (by omega)] at honce
         rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)] at hout
-        obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x0 m0 hij hi hj hss honce hout
+        have hsamp := (rttSamplingPossible_append a tr suf i j hjlt).mp hsampling
+        obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x0 m0 hij hi hj hss honce hout hsamp
         have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
         exact ⟨k, hik, by rwa [hre_eq j hjlt], tk, r, by rwa [getElem?_append_lt hklt]⟩
       · rcases hout with ⟨y, _, hout_y, hlt_y⟩
