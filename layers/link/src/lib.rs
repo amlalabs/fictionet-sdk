@@ -982,14 +982,18 @@ impl<M: Memory> Link<M> {
     pub fn destination(&self, hop: &Address) -> Option<[u8; 6]> {
         match *hop {
             Address::V4(a) => {
-                let address = u32::from_be_bytes(a);
-                if a[3] & 3 == 3 && self.broadcast4(address) {
+                if (a[0] == 255) & (a[1] == 255) & (a[2] == 255) & (a[3] == 255) {
                     return Some(BROADCAST);
                 }
                 if a[0] >> 4 == 14 {
                     return Some([0x01, 0x00, 0x5e, a[1] & 0x7f, a[2], a[3]]);
                 }
-                self.lookup(address, self.now)
+                let address = u32::from_be_bytes(a);
+                let destination = self.lookup(address, self.now);
+                if destination.is_none() && a[3] & 3 == 3 && self.broadcast4(address) {
+                    return Some(BROADCAST);
+                }
+                destination
             }
             Address::V6(a) => {
                 if a[0] == 0xff {
