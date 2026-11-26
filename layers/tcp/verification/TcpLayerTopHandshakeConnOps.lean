@@ -465,8 +465,7 @@ theorem apply_setting_spec {B E : Type}
     dsimp only
     unfold conn.Conn.set_r2
     simp only [lift, bind_ok]
-    split <;>
-      refine ⟨_, rfl,
+    refine ⟨_, rfl,
         { state := rfl, generation := rfl, ends := rfl, bound := rfl,
           opened := rfl, reopen := rfl, send := rfl, recv := rfl, agreed := rfl, congestion := rfl,
           rtt := rfl, rtt_config := rfl, sacked := rfl, isn := rfl, reset := rfl, now := rfl,
@@ -531,11 +530,19 @@ theorem apply_setting_spec {B E : Type}
     unfold alive.Conn.set_keep_alive
     obtain ⟨c1, hc1, hsp1⟩ := start_keeping_spec bR bM eR eM c
     rw [hc1, bind_ok]
-    have hif1 : ∃ p : U8 × U64,
-        (if c1.keep_alive_ms = seq.FAR then ok (0#u8, c1.now) else ok (c1.probes_unanswered, c1.keep_alive_from)) = ok p := by
-      split <;> exact ⟨_, rfl⟩
-    obtain ⟨⟨i, i1⟩, hif1⟩ := hif1
-    rw [hif1, bind_ok, uncurry_apply_pair]
+    let i1 := if c1.keep_alive_ms = seq.FAR then c1.now else c1.keep_alive_from
+    let i := if c1.keep_alive_ms = seq.FAR ∨ ms = seq.FAR then 0#u8 else c1.probes_unanswered
+    have hfrom :
+        (if c1.keep_alive_ms = seq.FAR then ok c1.now else ok c1.keep_alive_from) = ok i1 := by
+      unfold i1
+      split <;> rfl
+    have hcount :
+        (if c1.keep_alive_ms = seq.FAR then ok 0#u8 else
+          if ms = seq.FAR then ok 0#u8 else ok c1.probes_unanswered) = ok i := by
+      unfold i
+      by_cases h : c1.keep_alive_ms = seq.FAR <;> by_cases hms : ms = seq.FAR <;>
+        simp [h, hms]
+    rw [hfrom, bind_ok, hcount, bind_ok]
     obtain ⟨i2, hi2, -, -⟩ := clamp_idle_ms_spec ms
     rw [hi2, bind_ok]
     have hstep : ∀ (b1 : Bool) (_ : c1.owes = true → b1 = true),
@@ -867,7 +874,7 @@ private theorem start_sending_with_initial_count_spec {B E : Type}
       c'.tx_max_len = c.tx_max_len ∧
       c'.ack_owed = false ∧
       c'.isn = .Due ∧
-      c'.reset = .None ∧
+      c'.reset = c.reset ∧
       c'.reports = c.reports ∧
       c'.send.iss = seq.CYCLE ∧
       c'.send.una = seq.CYCLE ∧
@@ -970,7 +977,7 @@ theorem start_sending_full_spec {B E : Type}
       c'.tx_max_len = c.tx_max_len ∧
       c'.ack_owed = false ∧
       c'.isn = .Due ∧
-      c'.reset = .None ∧
+      c'.reset = c.reset ∧
       c'.reports = c.reports ∧
       c'.send.iss = seq.CYCLE ∧
       c'.send.una = seq.CYCLE ∧
@@ -1042,7 +1049,7 @@ theorem start_sending_spec {B E : Type}
       c'.tx_max_len = c.tx_max_len ∧
       c'.ack_owed = false ∧
       c'.isn = .Due ∧
-      c'.reset = .None ∧
+      c'.reset = c.reset ∧
       c'.reports = c.reports ∧
       c'.send.iss = seq.CYCLE ∧
       c'.send.una = seq.CYCLE ∧
@@ -1264,18 +1271,16 @@ theorem agree_spec {B E : Type}
         (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
   unfold arrive.Conn.agree
   let v6 : Bool := match c.ends.network with | .V4 _ _ => false | .V6 _ _ => true
-  rw [bind_eq_ok (v := (c.ends.network, v6)) (by dsimp only [v6]; cases c.ends.network <;> rfl)]
-  simp only [uncurry_apply_pair]
   let d : U64 := if v6 then conn.DEFAULT_MSS_V6 else conn.DEFAULT_MSS_V4
   let o : U64 := if v6 then conn.MSS_V6 else conn.MSS_V4
   have ho_eq : o = conn.MSS_V4 ∨ o = conn.MSS_V6 := by
     dsimp only [o]; cases hv6 : v6 <;> simp
   have ho_le : o.val ≤ 1460 := by
     dsimp only [o]; cases hv6 : v6 <;> simp [conn.MSS_V4, conn.MSS_V6]
-  rw [bind_eq_ok (v := (d, o)) (by dsimp only [d, o]; cases hv6 : v6 <;> rfl)]
-  simp only [uncurry_apply_pair]
+  have hours : arrive.Conn.receive_mss bR bM eR eM c = ok o := by
+    cases hn : c.ends.network <;> simp [arrive.Conn.receive_mss, o, v6, hn, bind_ok]
+  rw [hours, bind_ok]
   let peer : U64 := match mss with | none => d | some m => UScalar.cast .U64 m
-  rw [bind_eq_ok (v := peer) (by dsimp only [peer]; cases mss <;> rfl)]
   let ss : U8 := match ws with | none => 0#u8 | some sh => if sh > 14#u8 then 14#u8 else sh
   let rs : U8 := match ws with | none => 0#u8 | some _ => offered_shift
   let sc : conn.Scaling := match ws with | none => .Off | some _ => .On
@@ -1295,34 +1300,58 @@ theorem agree_spec {B E : Type}
     | some sh =>
       by_cases hgt : sh > 14#u8 <;> simp [hgt, bind_ok])]
   simp only [uncurry_apply_pair]
-  let tsTuple : U32 × conn.Stamps × conn.KarnRtt × conn.RecvCold × U64 :=
+  let tsTuple : U32 × conn.Stamps × conn.KarnRtt × conn.RecvCold :=
     if c.offer_timestamps then
       match stamps with
-      | none => (c.ts_recent, conn.Stamps.Off, c.karn, c.recv_cold, 0#u64)
+      | none => (c.ts_recent, conn.Stamps.Off, c.karn, c.recv_cold)
       | some p =>
         (p.1, conn.Stamps.On, { c.karn with active := false },
-          { c.recv_cold with ts_recent_at := c.now }, arrive.TIMESTAMPS_LEN)
-    else (c.ts_recent, conn.Stamps.Off, c.karn, c.recv_cold, 0#u64)
-  rw [bind_eq_ok (v := (tsTuple.1, tsTuple.2.1, tsTuple.2.2.1, tsTuple.2.2.2.1, tsTuple.2.2.2.2)) (by
-    dsimp only [tsTuple]
-    cases c.offer_timestamps with
-    | false => rfl
-    | true => cases stamps <;> rfl)]
+          { c.recv_cold with ts_recent_at := c.now })
+    else (c.ts_recent, conn.Stamps.Off, c.karn, c.recv_cold)
+  rw [bind_eq_ok (v := (tsTuple.1, tsTuple.2.1, tsTuple.2.2.1, tsTuple.2.2.2, stamps)) (by
+    cases ho : c.offer_timestamps
+    · simp [tsTuple, ho]
+    · cases hst : stamps with
+      | none => simp [tsTuple, ho, hst]
+      | some pair =>
+        obtain ⟨v, echo⟩ := pair
+        simp [tsTuple, ho, hst])]
   simp only [uncurry_apply_pair]
   let bs1 : Bool := match sack_perm with | .No => false | .Yes => true
   rw [bind_eq_ok (v := bs1) (by dsimp only [bs1]; cases sack_perm <;> rfl)]
   let sk : conn.Sack := if bs1 then .On else .Off
   rw [bind_eq_ok (v := sk) (by dsimp only [sk]; cases hbs : bs1 <;> rfl)]
+  let options : U64 :=
+    if c.offer_timestamps && stamps.isSome then arrive.TIMESTAMPS_LEN else 0#u64
   obtain ⟨i3, hi3, hi3v⟩ := min64_spec peer o
-  rw [hi3, bind_ok]
   obtain ⟨i4, hi4, hi4v⟩ := min64_spec i3 c.send_cold.path_mss
-  rw [hi4, bind_ok]
-  unfold seq.sub0
-  simp only [bind_ok]
+  let outgoingMss := core.num.U64.saturating_sub i4 options
+  have hsub : seq.sub0 i4 options = ok outgoingMss := rfl
+  have hsend : arrive.Conn.send_mss_for bR bM eR eM
+      { c with
+        ts_recent := tsTuple.1,
+        agreed := { c.agreed with
+          receive_mss := o, send_shift := ss, receive_shift := rs, stamps := tsTuple.2.1,
+          scaling := sc, sack := sk },
+        karn := tsTuple.2.2.1,
+        recv_cold := tsTuple.2.2.2 }
+      mss (core.option.Option.is_some stamps) = ok outgoingMss := by
+    unfold arrive.Conn.send_mss_for arrive.Conn.receive_mss
+    dsimp only
+    cases hn : c.ends.network <;> cases hm : mss <;>
+      simp only [peer, d, o, v6, hn, hm, Bool.false_eq_true, ↓reduceIte] at hi3 <;>
+      simp only [hn, hm, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hi3, hi4]
+    all_goals
+      rw [show core.option.Option.is_some stamps = stamps.isSome from rfl]
+      rw [bind_eq_ok (v := options) (by unfold options; split <;> rfl)]
+      exact hsub
+
+  rw [hsend, bind_ok]
   rw [bind_eq_ok (v := bs1) (by dsimp only [bs1]; cases sack_perm <;> rfl)]
   let rep : congestion.Repair := if bs1 then .Sack else .Partial
   rw [bind_eq_ok (v := rep) (by dsimp only [rep]; cases hbs : bs1 <;> rfl)]
-  have hi5_le : (core.num.U64.saturating_sub i4 tsTuple.2.2.2.2).val ≤ 1460 := by
+  have hi5_le : outgoingMss.val ≤ 1460 := by
+    dsimp only [outgoingMss]
     rw [TcpLayerScoreboard.sat_val]
     omega
   rw [bind_eq_ok (v := (c.state, (match c.state with | .SynSent => true | _ => false))) (by cases c.state <;> rfl)]
@@ -1330,7 +1359,7 @@ theorem agree_spec {B E : Type}
   rw [bind_eq_ok (v := (match c.congestion.recovery with | .Timeout => true | _ => false))
     (by cases c.congestion.recovery <;> rfl)]
   obtain ⟨cg, hcg, hcg_mss, -, -, hcg_rec, hcg_ry, -, -⟩ :=
-    congestion_opened_spec (core.num.U64.saturating_sub i4 tsTuple.2.2.2.2) c.send.iss rep (by omega)
+    congestion_opened_spec outgoingMss c.send.iss rep (by omega)
   rw [hcg, bind_ok]
   -- After a lost SYN the initial window is one SMSS (RFC 5681 section 3.1);
   -- either way the congestion state keeps the SMSS, recover point and phase.
@@ -1362,7 +1391,7 @@ theorem open_active_full_spec {B E : Type}
       TxChecksumAndMtuOk c' ∧
       c'.ack_owed = false ∧
       c'.isn = .Due ∧
-      c'.reset = .None ∧
+      c'.reset = c.reset ∧
       c'.reports.pending = false ∧
       c'.send.iss = seq.CYCLE ∧
       c'.send.una = seq.CYCLE ∧
@@ -1392,7 +1421,7 @@ theorem open_active_full_spec {B E : Type}
       c'.user_timeout_ms = seq.FAR ∧
       c'.keep_alive_at = seq.FAR ∧
       c'.user_timeout_at = seq.FAR ∧
-      c'.retrans.r1_ms = conn.RetransLimits.DEFAULT.r1_ms ∧
+      c'.retrans.retransmissions = 0#u8 ∧
       c'.retrans.r2_ms = conn.RetransLimits.DEFAULT.r2_ms ∧
       c'.retrans.r2_syn_ms = conn.RetransLimits.DEFAULT.r2_syn_ms ∧
       c'.retrans.una_since = now ∧
@@ -1462,7 +1491,7 @@ theorem open_active_full_spec {B E : Type}
       s1.ack_delay_ms = 0#u64 ∧ s1.keep_alive_ms = seq.FAR ∧
       s1.user_timeout_ms = seq.FAR ∧ s1.keep_alive_at = seq.FAR ∧
       s1.user_timeout_at = seq.FAR ∧
-      s1.retrans.r1_ms = conn.RetransLimits.DEFAULT.r1_ms ∧
+      s1.retrans.retransmissions = 0#u8 ∧
       s1.retrans.r2_ms = conn.RetransLimits.DEFAULT.r2_ms ∧
       s1.retrans.r2_syn_ms = conn.RetransLimits.DEFAULT.r2_syn_ms ∧
       s1.retrans.una_since = now ∧
@@ -1548,7 +1577,7 @@ theorem open_active_ok_spec {B E : Type}
       TxChecksumAndMtuOk c' ∧
       c'.ack_owed = false ∧
       c'.isn = .Due ∧
-      c'.reset = .None ∧
+      c'.reset = c.reset ∧
       c'.reports.pending = false ∧
       c'.send.iss = seq.CYCLE ∧
       c'.send.una = seq.CYCLE ∧
@@ -1578,7 +1607,7 @@ theorem open_active_ok_spec {B E : Type}
       c'.user_timeout_ms = seq.FAR ∧
       c'.keep_alive_at = seq.FAR ∧
       c'.user_timeout_at = seq.FAR ∧
-      c'.retrans.r1_ms = conn.RetransLimits.DEFAULT.r1_ms ∧
+      c'.retrans.retransmissions = 0#u8 ∧
       c'.retrans.r2_ms = conn.RetransLimits.DEFAULT.r2_ms ∧
       c'.retrans.r2_syn_ms = conn.RetransLimits.DEFAULT.r2_syn_ms ∧
       c'.retrans.una_since = now ∧
@@ -1627,7 +1656,7 @@ theorem accept_syn_spec {B E : Type}
       TxChecksumAndMtuOk c' ∧
       c'.ack_owed = false ∧
       c'.isn = .Due ∧
-      c'.reset = .None ∧
+      c'.reset = c.reset ∧
       c'.reports = c.reports ∧
       c'.send.iss = seq.CYCLE ∧
       c'.send.una = seq.CYCLE ∧
