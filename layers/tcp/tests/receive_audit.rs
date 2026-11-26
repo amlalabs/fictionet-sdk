@@ -590,7 +590,12 @@ fn a_kept_fin_is_forgotten_when_its_run_is_evicted() {
     assert_ne!(b.rows[0].recv_cold.early_fin, fictionet_layer_tcp::FAR);
     // [5, 10) arrives; the one-run table is full, so [20, 40) is evicted,
     // and the FIN with it.
-    let _ = b.take(&up(), &text_at(&segs[0], first.wrapping_add(5), 5), Syns::Taken, 3);
+    let _ = b.take(
+        &up(),
+        &text_at(&segs[0], first.wrapping_add(5), 5),
+        Syns::Taken,
+        3,
+    );
     assert_eq!(
         b.rows[0].recv_cold.early_fin,
         fictionet_layer_tcp::FAR,
@@ -599,7 +604,12 @@ fn a_kept_fin_is_forgotten_when_its_run_is_evicted() {
     // [0, 5) joins [5, 10): RCV.NXT is 10 and no text is held.
     let _ = b.take(&up(), &text_at(&segs[0], first, 5), Syns::Taken, 3);
     // Text from RCV.NXT that runs 60 octets is taken whole.
-    let _ = b.take(&up(), &text_at(&segs[0], first.wrapping_add(10), 60), Syns::Taken, 3);
+    let _ = b.take(
+        &up(),
+        &text_at(&segs[0], first.wrapping_add(10), 60),
+        Syns::Taken,
+        3,
+    );
     assert_eq!(b.rows[0].receive_queue(), 70, "the later text is taken");
     assert_eq!(b.rows[0].state, State::Established, "no FIN was taken");
 }
@@ -634,7 +644,12 @@ fn a_fin_at_the_right_window_edge_is_not_kept() {
     b.rows[0].consume(room as usize);
     let mut out = vec![0u8; 1600];
     while b.pull(&mut out, 4).is_some() {}
-    let _ = b.take(&up(), &text_at(&segs[0], first.wrapping_add(room), 10), Syns::Taken, 5);
+    let _ = b.take(
+        &up(),
+        &text_at(&segs[0], first.wrapping_add(room), 10),
+        Syns::Taken,
+        5,
+    );
     assert_eq!(b.rows[0].receive_queue(), 10, "text past the edge is taken");
     assert_eq!(b.rows[0].state, State::Established);
 }
