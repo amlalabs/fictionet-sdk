@@ -128,6 +128,31 @@ theorem wire_close_origin_of_calls {Secret : Type} {cfgOf : Secret → LocalConf
 
 #print axioms wire_close_origin_of_calls
 
+open Aeneas Aeneas.Std fictionet_layer_tcp TcpLayerTopInv in
+/-- An ESTABLISHED row's active incarnation has no CLOSE request when the
+native call history uses the application entry for CLOSE. -/
+theorem established_no_close_requested {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (rows : RowsInv mem laws config key s cs l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (active : ActiveRowInc mem laws s cs l i row inc) (established : row.state = .Established)
+    (origin : ∀ nm (tag : Tagged Msg) t, CallsEv.host (.conn nm tag) ∈ l →
+      tag.ev ≠ .entry (.wire (.closeRequested t))) :
+    ∀ t, Event.closeRequested t ∉ inc.proto := by
+  obtain ⟨slot, _, last, matched⟩ := active
+  have tuple : HasFourTuple row.state := by rw [established]; trivial
+  have fin := rows.est_fin_none i row slot established
+  apply matched.no_close_requested_of_fin_none tuple fin
+  intro t wire
+  obtain ⟨tag, member, shape⟩ :=
+    wire_close_origin_of_calls reads matched.in_names (List.mem_of_getLast? last) wire
+  exact origin _ tag t member shape
+
+#print axioms established_no_close_requested
+
 theorem subLog_of_mem {n : Nat} {y : Tagged Message} :
     ∀ {L : List (HostEv Message)}, HostEv.conn n y ∈ L → y ∈ subLog n L
   | [], h => by cases h
