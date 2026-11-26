@@ -205,8 +205,7 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
   TcpProtoSpec.cubicOn pTr =
     (match sv.algorithm with | .Cubic => true | .Reno => false) ∧
   TcpProtoSpec.r2AboveR1 tcpEndpointConfig.r1 (TcpProtoSpec.r2Now tcpEndpointConfig pTr) =
-    (if sv.r2_ms = seq.FAR then none else some (.elapsed sv.r2_ms.val)) ∧
-  (sv.r2_ms = seq.FAR ∨ 3000 < sv.r2_ms.val) ∧
+    (if sv.r2_ms = seq.FAR then none else some (.timeoutsAndElapsed 3 sv.r2_ms.val)) ∧
   TcpProtoSpec.userTimeoutNow pTr =
     (if sv.user_timeout_ms = seq.FAR then none else some sv.user_timeout_ms.val) ∧
   (TcpProtoSpec.keepAliveNow tcpEndpointConfig pTr).1 =
@@ -269,10 +268,7 @@ structure SlotInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   rx_shift_eq :
     tcpShiftFor ((bufLaw laws).view row.recv.buffer.storage).length =
       tcpShiftFor config.receive_bytes.val
-  retrans_limits_wf :
-    row.retrans.r1_ms = 3000#u64 ∧
-    row.retrans.r2_syn_ms = 180000#u64 ∧
-    (row.retrans.r2_ms = seq.FAR ∨ 3000 < row.retrans.r2_ms.val)
+  retrans_limits_wf : row.retrans.r2_syn_ms = 180000#u64
   syn_una_iss_sync : HasFourTuple row.state →
     ((row.state = .SynSent ∨ row.state = .SynReceived) → row.send.una = row.send.iss) ∧
     (row.send.una = row.send.iss →
