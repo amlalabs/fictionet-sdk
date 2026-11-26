@@ -3948,11 +3948,9 @@ fn reg_2g_bug27_deferred_then_zero_window_ack_never_hangs() {
     );
 }
 
-/// 2G Item 16 (Bugs #28 & #29): `set_timestamps` and `set_ecn` must be ignored
-/// once `<SYN>` has been emitted (`SynSent` with `send.max > send.iss`) or in
-/// later states.
+/// Changing options after a transmitted SYN keeps the wire offer stable.
 #[test]
-fn reg_2g_item16_bug28_29_ts_ecn_locked_after_syn_sent() {
+fn syn_retransmit_keeps_its_original_timestamp_and_ecn_options() {
     use fictionet_layer_tcp::Ecn;
     let mut a = make_host(1, RESETS, 192);
     a.rows[0].set_timestamps(true);
@@ -3978,20 +3976,22 @@ fn reg_2g_item16_bug28_29_ts_ecn_locked_after_syn_sent() {
     assert!(!a.rows[0].offer_timestamps);
     assert_eq!(a.rows[0].ecn.enabled, Ecn::Off);
     // Emit SYN (`send.max > send.iss`).
-    let mut buf = [0u8; 256];
-    let _ = a.pull(&mut buf, 100).expect("syn");
+    let first = drain_2h(&mut a, 100);
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].2, SYN);
+    assert_eq!(first[0].4, None);
     assert!(a.rows[0].send.max > a.rows[0].send.iss);
-    // After SYN is emitted, toggling TS or ECN must be ignored.
+    // Only the future Timestamp offer changes.
     a.rows[0].set_timestamps(true);
     a.rows[0].set_ecn(true);
-    assert!(
-        !a.rows[0].offer_timestamps,
-        "Bug #28: set_timestamps must be ignored after <SYN> emitted"
-    );
+    assert!(a.rows[0].offer_timestamps);
+    let at = a.rows[0].timers.retransmit;
+    let retry = drain_2h(&mut a, at);
+    assert_eq!(retry, first);
     assert_eq!(
         a.rows[0].ecn.enabled,
         Ecn::Off,
-        "Bug #29: set_ecn must be ignored after <SYN> emitted"
+        "the ECN setting remains fixed after emitting SYN"
     );
 }
 

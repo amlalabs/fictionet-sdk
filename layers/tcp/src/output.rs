@@ -900,7 +900,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let stamps_on = matches!(self.agreed.stamps, Stamps::On);
         let syn = flags & SYN != 0;
         let active_syn = syn & (flags & ACK == 0);
-        if stamps_on | (active_syn & self.offer_timestamps) {
+        if stamps_on | (active_syn & self.syn_timestamp_offer()) {
             options.timestamps = Some(Timestamps {
                 value: self.tx_tsval(),
                 echo: if active_syn { 0 } else { self.ts_recent },
