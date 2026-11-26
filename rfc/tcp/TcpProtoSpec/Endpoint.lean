@@ -1156,12 +1156,36 @@ def lastTrigger {Message : Type} (pre : List (Entry Message)) : Option (Nat × E
     pre[j]?.map (j, ·)
   else none
 
+theorem lastTrigger_getElem? {tr : List (Entry Message)} {i : Nat} {e : Entry Message}
+    (h : lastTrigger tr = some (i, e)) : tr[i]? = some e := by
+  unfold lastTrigger at h
+  dsimp only at h
+  split at h
+  · obtain ⟨entry, lookup, equal⟩ := Option.map_eq_some_iff.mp h
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj equal
+    exact lookup
+  · cases h
+
 theorem lastTrigger_of_getLast {Message : Type} {tr : List (Entry Message)} {e : Entry Message}
     (h : tr.getLast? = some e) (hnr : e.isReaction = false) :
     lastTrigger tr = some (tr.length - 1, e) := by
   obtain ⟨pre, rfl⟩ := List.getLast?_eq_some_iff.mp h
   unfold lastTrigger
   simp [hnr]
+
+theorem lastTrigger_snoc_reaction (tr : List (Entry Message)) (e : Entry Message)
+    (reaction : e.isReaction = true) :
+    lastTrigger (tr ++ [e]) = lastTrigger tr := by
+  unfold lastTrigger
+  simp only [List.reverse_append, List.reverse_singleton, List.singleton_append,
+    List.takeWhile_cons, reaction, ↓reduceIte, List.length_cons, List.length_nil, List.length_append]
+  set n := (tr.reverse.takeWhile Entry.isReaction).length
+  by_cases before : n < tr.length
+  · have after : n + 1 < tr.length + 1 := by omega
+    have index : tr.length + 1 - 1 - (n + 1) = tr.length - 1 - n := by omega
+    rw [ite_eq_left after, ite_eq_left before, index, List.getElem?_append_left (by omega)]
+  · have after : ¬ n + 1 < tr.length + 1 := by omega
+    rw [ite_eq_right after, ite_eq_right before]
 
 /-! ## Sequence positions -/
 
@@ -1631,18 +1655,6 @@ def lastCause (tr : List (Entry Message)) : Option (List (Entry Message) × Entr
       has left the network.
 -/
 
-/-- Fast recovery is running: at least three duplicate ACKs arrived in the
-current run and a congestion record followed (whether directly after the 3rd
-duplicate ACK or after an intervening `.lossDetected`, RFC 5681 §3.2 steps 2
-and 3), and neither an ACK moving SND.UNA nor a retransmission timeout
-(RFC 5681 §3.1) has ended it. -/
-def inRecovery (a : Agreed) (tr : List (Entry Message)) : Bool :=
-  (prefixes tr).foldl (fun r pe => match pe.2 with
-    | .received x _ => if acksNew a (proj pe.1) x then false else r
-    | .timerExpired _ => false
-    | .congestion _ _ => r || decide (3 ≤ dupAcks a pe.1)
-    | _ => r) false
-
 /- RFC 5681 §4.3, verbatim:
 
   A number of loss recovery algorithms that augment fast retransmit and
@@ -1871,6 +1883,87 @@ def rtoRecoveryPoint (a : Agreed) (tr : List (Entry Message)) : Option UInt32 :=
         let afterUna := (sndState a (proj (pe.1 ++ [pe.2]))).una
         if acksNew a (proj pe.1) x && le32 rp afterUna then none else acc
     | _ => acc) none
+
+/-- The exclusive end of the sequence range protected by NewReno's
+`recover` check. RFC 6582 section 3.2 initializes `recover` to ISS and
+sets it to the highest sequence number transmitted on fast retransmit or
+RTO. Eligibility requires the highest cumulatively acknowledged sequence
+number to exceed `recover`, so an ACK exactly at this end leaves it blocked. -/
+def newRenoRecoveryEnd (a : Agreed) (tr : List (Entry Message)) : Option UInt32 :=
+  (prefixes tr).foldl (fun bound pe =>
+    let q := proj pe.1
+    let st := sndState a q
+    match pe.2 with
+    | .sent x _ =>
+      if st.iss.isNone && x.seg.isSyn then some (x.seg.header.seq + 1) else bound
+    | .timerExpired _ =>
+      if (earliestOutstanding a q).isSome then some st.nxt else bound
+    | .received x _ =>
+      if acksNew a q x then
+        match bound with
+        | some e =>
+          if lt32 e (sndState a (q ++ [.received x])).una then none else bound
+        | none => none
+      else if bound.isNone && (lossEpisode a pe.1).1.isNone &&
+          isDuplicateAck a q x && decide (dupAcks a pe.1 = 2) then
+        some st.nxt
+      else bound
+    | _ => bound) none
+
+/-- The duplicate ACK passes the RFC 6582 section 3.2 entry test. -/
+def entersFastRecovery (a : Agreed) (tr : List (Entry Message)) (x : Rx) : Bool :=
+  isDuplicateAck a (proj tr) x && decide (dupAcks a tr = 2) &&
+    (lossEpisode a tr).1.isNone && (newRenoRecoveryEnd a tr).isNone
+
+/-- A loss notification that answers a receive eligible for fast retransmit.
+The time and first outstanding octet identify the same arrival. -/
+def fastRetransmitLoss (a : Agreed) (tr : List (Entry Message))
+    (t : Nat) (y : UInt32) : Bool :=
+  match lastTrigger tr with
+  | some (j, .received x _) =>
+    let pre := tr.take j
+    entersFastRecovery a pre x && (t == x.t) && (y == (sndState a (proj pre)).una)
+  | _ => false
+
+/-- The arrival that a congestion record answers passed NewReno's test. -/
+def fastRetransmitRecord (a : Agreed) (tr : List (Entry Message)) : Bool :=
+  match lastTrigger tr with
+  | some (j, .received x _) => entersFastRecovery a (tr.take j) x
+  | some (j, .lossDetected t y) => fastRetransmitLoss a (tr.take j) t y
+  | _ => false
+
+theorem fastRetransmitRecord_snoc_reaction (a : Agreed) (tr : List (Entry Message))
+    (e : Entry Message) (reaction : e.isReaction = true) :
+    fastRetransmitRecord a (tr ++ [e]) = fastRetransmitRecord a tr := by
+  unfold fastRetransmitRecord
+  rw [lastTrigger_snoc_reaction tr e reaction]
+  split
+  · rename_i j x m last
+    have before := (List.getElem?_eq_some_iff.mp (lastTrigger_getElem? last)).1
+    rw [List.take_append_of_le_length (Nat.le_of_lt before)]
+  · rename_i j t y last
+    have before := (List.getElem?_eq_some_iff.mp (lastTrigger_getElem? last)).1
+    rw [List.take_append_of_le_length (Nat.le_of_lt before)]
+  · rfl
+
+theorem fastRetransmitRecord_snoc_received (a : Agreed) (tr : List (Entry Message))
+    (x : Rx) (m : RecvMore) :
+    fastRetransmitRecord a (tr ++ [.received x m]) = entersFastRecovery a tr x := by
+  have hlt : lastTrigger (tr ++ [Entry.received x m]) = some (tr.length, .received x m) := by
+    simpa using lastTrigger_of_getLast
+      (List.getLast?_concat (l := tr) (a := Entry.received x m)) rfl
+  unfold fastRetransmitRecord
+  simp only [hlt, List.take_left']
+
+/-- A congestion record starts fast recovery when it answers the receive
+that passes NewReno's entry test. An intervening matching loss notification
+still answers the same receive. An advancing ACK or RTO clears the latch. -/
+def inRecovery (a : Agreed) (tr : List (Entry Message)) : Bool :=
+  (prefixes tr).foldl (fun r pe => match pe.2 with
+    | .received x _ => if acksNew a (proj pe.1) x then false else r
+    | .timerExpired _ => false
+    | .congestion _ _ => r || fastRetransmitRecord a pe.1
+    | _ => r) false
 
 /-- RFC 5681 §§3.1, 3.2, 4.3; RFC 6298 §5; RFC 6675 §§4, 5.1: every
 `.lossDetected t y` entry must be backed by genuine loss evidence:
@@ -2313,6 +2406,96 @@ private theorem prefixesAux_append_singleton {α : Type} (pre init : List α) (e
 private theorem prefixes_append_singleton {α : Type} (init : List α) (e : α) :
     prefixes (init ++ [e]) = prefixes init ++ [(init, e)] := by
   simpa [prefixes] using prefixesAux_append_singleton [] init e
+
+theorem acksNew_false_of_duplicate {a : Agreed} {p : List Event} {x : Rx}
+    (duplicate : isDuplicateAck a p x = true) : acksNew a p x = false := by
+  simp only [isDuplicateAck, Bool.and_eq_true, beq_iff_eq] at duplicate
+  have ack := duplicate.1.2
+  let u := (sndState a p).una
+  have same : lt32 u u = false := by
+    unfold lt32 SerialArithmetic.classify
+    by_cases valid : SerialArithmetic.Valid SerialArithmetic.tcpBits u.toNat <;> simp [valid]
+  have aux : ∀ (l r : List Event), withPrefixAux r l = prefixesAux r l := by
+    intro l
+    induction l with
+    | nil => intro r; rfl
+    | cons e tail ih => intro r; simp [withPrefixAux, prefixesAux, ih]
+  have hp : withPrefix (p ++ [.received x]) = withPrefix p ++ [(p, .received x)] := by
+    simpa only [withPrefix, aux, prefixes] using prefixes_append_singleton p (.received x)
+  have step : sndState a (p ++ [.received x]) = sndStep a (sndState a p) (p, .received x) := by
+    unfold sndState
+    rw [hp, List.foldl_append]
+    rfl
+  unfold acksNew
+  rw [step]
+  change lt32 u (sndStep a (sndState a p) (p, .received x)).una = false
+  simp only [sndStep]
+  split
+  · simp [ack, ← show u = (sndState a p).una from rfl, same]
+  · split <;> exact same
+
+theorem dupAcks_snoc_received (a : Agreed) (tr : List (Entry Message)) (x : Rx) (m : RecvMore) :
+    dupAcks a (tr ++ [.received x m]) =
+      if acksNew a (proj tr) x then 0
+      else if isDuplicateAck a (proj tr) x then dupAcks a tr + 1 else dupAcks a tr := by
+  unfold dupAcks
+  rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
+private theorem dupAcks_take_lastTrigger (a : Agreed) {tr : List (Entry Message)}
+    {j : Nat} {e : Entry Message} (trigger : lastTrigger tr = some (j, e)) :
+    dupAcks a tr = dupAcks a (tr.take (j + 1)) := by
+  induction tr using List.reverseRecOn with
+  | nil => simp [lastTrigger] at trigger
+  | append_singleton pre last ih =>
+    cases react : last.isReaction with
+    | true =>
+      have ht : lastTrigger pre = some (j, e) := by
+        rwa [lastTrigger_snoc_reaction _ _ react] at trigger
+      have hlt := (List.getElem?_eq_some_iff.mp (lastTrigger_getElem? ht)).1
+      rw [List.take_append_of_le_length (by omega), ← ih ht]
+      unfold dupAcks
+      rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      cases last <;> simp_all [Entry.isReaction]
+    | false =>
+      have ht : lastTrigger (pre ++ [last]) = some (pre.length, last) := by
+        simpa using lastTrigger_of_getLast (List.getLast?_concat (l := pre) (a := last)) react
+      rw [ht] at trigger
+      have heq := (Prod.mk.inj (Option.some.inj trigger)).1
+      subst j
+      rw [List.take_of_length_le (by simp)]
+
+private theorem dupAcks_three_of_entry (a : Agreed) {tr : List (Entry Message)}
+    {j : Nat} {x : Rx} {m : RecvMore} (trigger : lastTrigger tr = some (j, .received x m))
+    (eligible : entersFastRecovery a (tr.take j) x = true) : dupAcks a tr = 3 := by
+  have hget := lastTrigger_getElem? trigger
+  simp only [entersFastRecovery, Bool.and_eq_true, decide_eq_true_eq] at eligible
+  have dupe := eligible.1.1.1
+  rw [dupAcks_take_lastTrigger a trigger, List.take_add_one, hget]
+  change dupAcks a ((tr.take j) ++ [.received x m]) = 3
+  rw [dupAcks_snoc_received]
+  simp [acksNew_false_of_duplicate dupe, dupe, eligible.1.1.2]
+
+/-- The congestion record that starts recovery answers the third duplicate ACK. -/
+theorem dupAcks_three_of_fastRetransmitRecord (a : Agreed) {tr : List (Entry Message)}
+    (cause : fastRetransmitRecord a tr = true) : dupAcks a tr = 3 := by
+  unfold fastRetransmitRecord at cause
+  split at cause
+  · exact dupAcks_three_of_entry a ‹_› cause
+  · rename_i j t y trigger
+    have hget := lastTrigger_getElem? trigger
+    rw [dupAcks_take_lastTrigger a trigger, List.take_add_one, hget]
+    change dupAcks a ((tr.take j) ++ [.lossDetected t y]) = 3
+    have hkeep : dupAcks a ((tr.take j) ++ [.lossDetected t y]) = dupAcks a (tr.take j) := by
+      unfold dupAcks
+      rw [prefixes_append_singleton, List.foldl_append]
+      rfl
+    rw [hkeep]
+    unfold fastRetransmitLoss at cause
+    split at cause
+    · exact dupAcks_three_of_entry a ‹_› (by simpa only [Bool.and_eq_true] using (Bool.and_eq_true_iff.mp
+          (Bool.and_eq_true_iff.mp cause).1).1)
+    · cases cause
+  · cases cause
 
 private theorem transmissions_time_mem (a : Agreed) (tr : List (Entry Message)) (y : UInt32)
     (t : Nat) (h : (transmissions a tr y).2 = some t) :
@@ -3260,6 +3443,19 @@ def limitedSent (a : Agreed) (tr : List (Entry Message)) : Nat :=
     | .timerExpired _ => (false, 0)
     | _ => acc) (false, 0)).2
 
+theorem limitedSent_snoc_received_old (a : Agreed) (tr : List (Entry Message))
+    (x : Rx) (m : RecvMore) (h : acksNew a (proj tr) x = false) :
+    limitedSent a (tr ++ [.received x m]) = limitedSent a tr := by
+  unfold limitedSent
+  rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  simp only [h, Bool.false_eq_true, ↓reduceIte]
+  split <;> rfl
+
+theorem limitedSent_snoc_report (a : Agreed) (tr : List (Entry Message))
+    (t : Nat) (r : Report) : limitedSent a (tr ++ [.report t r]) = limitedSent a tr := by
+  unfold limitedSent
+  rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
 /- RFC 5681 §3.1, verbatim:
 
   When a TCP sender detects segment loss using the retransmission timer
@@ -3620,7 +3816,7 @@ def CongestionStepOk (a : Agreed) (tr : List (Entry Message)) (pc : Option Conge
          !(tr.drop (j + 1)).any Entry.isCongestion = true ∧
          match e with
          | .received x _ =>
-           isDuplicateAck a (proj (tr.take j)) x = true ∧ dupAcks a (tr.take (j + 1)) = 3
+           entersFastRecovery a (tr.take j) x = true
          | .timerExpired _ => earliestOutstanding a (proj (tr.take j)) ≠ none
          | .lossDetected _ _ => True
          | _ => False
@@ -3646,11 +3842,11 @@ def CongestionStepOk (a : Agreed) (tr : List (Entry Message)) (pc : Option Conge
             let dups := dupAcks a (tr.take (j + 1))
             if dups ≤ 2 ∧ inRecovery a pre = false ∧ (lossEpisode a pre).1 = none then
               c.cwnd ≤ pc.cwnd
-            else if dups = 3 ∧ inRecovery a pre = false ∧ (lossEpisode a pre).1 = none then
-              c.ssthresh ≤ lossThresholdFor (cubicOn pre) (flightSize a q - limitedSent a pre) c.smss ∧
-              c.cwnd ≤ c.ssthresh + 3 * c.smss
             else if inRecovery a pre = true ∨ (lossEpisode a pre).1.isSome = true then
               c.cwnd ≤ pc.cwnd + c.smss ∧ c.ssthresh ≤ pc.ssthresh
+            else if entersFastRecovery a pre x then
+              c.ssthresh ≤ lossThresholdFor (cubicOn pre) (flightSize a q - limitedSent a pre) c.smss ∧
+              c.cwnd ≤ c.ssthresh + 3 * c.smss
             else c.cwnd ≤ pc.cwnd ∧ c.ssthresh ≤ pc.ssthresh
           else c.cwnd ≤ pc.cwnd ∧ c.ssthresh ≤ pc.ssthresh
         | .timerExpired _ =>
@@ -3660,9 +3856,13 @@ def CongestionStepOk (a : Agreed) (tr : List (Entry Message)) (pc : Option Conge
             c.cwnd ≤ c.smss ∧
             (if resentByTimer a pre then c.ssthresh = pc.ssthresh
              else c.ssthresh ≤ lossThresholdFor (cubicOn pre) (flightSize a q) c.smss)
-        | .lossDetected _ _ =>
-          c.ssthresh ≤ lossThresholdFor (cubicOn pre) (flightSize a q) c.smss ∧
-          (c.cwnd ≤ pc.cwnd ∨ c.cwnd ≤ c.ssthresh + 3 * c.smss)
+        | .lossDetected t y =>
+          if fastRetransmitLoss a pre t y then
+            c.ssthresh ≤ lossThresholdFor (cubicOn pre) (flightSize a q - limitedSent a pre) c.smss ∧
+            c.cwnd ≤ c.ssthresh + 3 * c.smss
+          else
+            c.ssthresh ≤ lossThresholdFor (cubicOn pre) (flightSize a q) c.smss ∧
+            (c.cwnd ≤ pc.cwnd ∨ c.cwnd ≤ c.ssthresh + 3 * c.smss)
         | .icmp _ ic =>
           if ic.sourceQuench then c.cwnd = pc.cwnd ∧ c.ssthresh = pc.ssthresh
           else c.cwnd ≤ pc.cwnd ∧ c.ssthresh ≤ pc.ssthresh
@@ -6734,12 +6934,11 @@ def DeliveryReportOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Messa
 
 /-- RFC 5681 §3.2: "The TCP sender SHOULD use the "fast retransmit"
 algorithm to detect and repair loss, based on incoming duplicate ACKs."
-Steps 2 and 3: the third duplicate ACK is followed in its immediate reaction
-burst by a congestion record, and the next segment with data retransmits from
-SND.UNA. -/
+Steps 2 and 3: an eligible third duplicate ACK is followed in its immediate
+reaction burst by a congestion record, and the next segment with data
+retransmits from SND.UNA. -/
 def FastRetransmitUsedOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
-  ∀ i x m, tr[i]? = some (.received x m) → isDuplicateAck a (proj (tr.take i)) x = true →
-    dupAcks a (tr.take (i + 1)) = 3 → inRecovery a (tr.take i) = false →
+  ∀ i x m, tr[i]? = some (.received x m) → entersFastRecovery a (tr.take i) x = true →
     reactionEnd tr i < tr.length →
     (∃ k t c, i < k ∧ k < reactionEnd tr i ∧ tr[k]? = some (.congestion t c)) ∧
     ∀ j s n, i < j → tr[j]? = some (.sent s n) → s.seg.data ≠ [] →
