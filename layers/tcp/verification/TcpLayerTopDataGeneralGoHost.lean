@@ -1318,7 +1318,7 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
       hfar hroute hrun
   obtain ⟨hrecv0, hrep0⟩ := takeSeg_spec hdec
   rw [← harv] at hrecv0 hrep0
-  obtain ⟨hseg, hbytes, hdata⟩ := segRel_of_take hdec hsg hrecv0 hrep0
+  obtain ⟨hseg, hbytes, hdata, -⟩ := segRel_of_take hdec hsg hrecv0 hrep0
   -- the processed row's cold mask is sound (`go_slice_cold_mask_sound`)
   have h_cold_mask_sound : ColdMaskSound c' := by
     have hft : HasFourTuple c.state := by rw [hest]; trivial
