@@ -2102,6 +2102,7 @@ theorem options_sack_rfc
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hst); simp
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hst); simp
   simp only [lift, bind_ok] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨opts1, -, h⟩ := bind_ok_inv h
   have hsyn_b : (flags &&& arrive.SYN != 0#u8) = flags.val.testBit 1 :=
     u8_and_bit_ne_zero flags arrive.SYN 1 (by simp [arrive.SYN])
