@@ -459,27 +459,31 @@ def arrive.Conn.advance_una_cold
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst self5
       else ok self5
-  let (s, c, i, i1, i2, i3, i4) ←
+  let (c, i, i1, i2, i3, i4) ←
     if was_fast && (ack > self2.incarnation.congestion.recover)
     then
       do
       let i5 ← seq.max64 self4.incarnation.send_cold.loss_flight 1#u64
       let end_est ← lift (core.num.U64.saturating_add ack i5)
-      let i6 ← seq.max64 end_est self4.incarnation.send.max
-      ok (self4.incarnation.send,
-        {
-          self4.incarnation.congestion
-            with
-            round_end := self4.incarnation.send.max
-        }, ack, i6, 0#u64, 0#u64, 0#u64)
+      let i6 ←
+        if ack < self4.incarnation.send.max
+        then seq.max64 end_est self4.incarnation.send.max
+        else ok 0#u64
+      ok
+        ({
+           self4.incarnation.congestion
+             with
+             round_end := self4.incarnation.send.max
+         }, ack, i6, 0#u64, 0#u64, 0#u64)
     else
       do
       let i5 ←
         if ((¬ was_fast) && (self4.incarnation.send_cold.prev_loss_end !=
-          0#u64)) && (ack >= self4.incarnation.send_cold.prev_loss_end)
+          0#u64)) && ((ack >= self4.incarnation.send_cold.prev_loss_end) ||
+          (ack >= self4.incarnation.send.max))
         then ok 0#u64
         else ok self4.incarnation.send_cold.prev_loss_end
-      ok (self4.incarnation.send, self4.incarnation.congestion,
+      ok (self4.incarnation.congestion,
         self4.incarnation.send_cold.prev_loss_start, i5,
         self4.incarnation.send_cold.sack_resent,
         self4.incarnation.send_cold.ep_seg_budget,
@@ -494,7 +498,6 @@ def arrive.Conn.advance_una_cold
           {
             self4.incarnation
               with
-              send := s,
               congestion := c,
               send_cold :=
                 {

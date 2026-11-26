@@ -1616,7 +1616,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             };
         } else if !was_fast
             & (self.incarnation.send_cold.prev_loss_end != 0)
-            & ((ack >= self.incarnation.send_cold.prev_loss_end) | (ack >= self.incarnation.send.max))
+            & ((ack >= self.incarnation.send_cold.prev_loss_end)
+                | (ack >= self.incarnation.send.max))
         {
             self.incarnation.send_cold.prev_loss_end = 0;
         }
