@@ -21,6 +21,7 @@ import TcpLayerTopHandshakeStatusSet
 import TcpLayerCalls
 import TcpLayerTopCloseArriveUntaken
 import TcpLayerTopCloseArriveSpec
+import TcpLayerTopCloseArriveSyncSpec
 
 /-! # The processed row of an open-row arrival: statement (`TcpLayerTopDataGeneralGo`)
 
@@ -672,6 +673,217 @@ theorem go_tail_echo_negotiated {B E : Type}
         · rfl
         · exact False.elim (acceptMark ⟨ceMarked, hp⟩))]
     exact ⟨tail_ecn_echo_negotiated before sg echo.1, echo.2⟩
+
+/-- TIME-WAIT records the ACK window without changing the echo fields. -/
+theorem time_wait_ack_echo_frame {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {c row : conn.Conn B E} {seg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {step : arrive.Step}
+    (run : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sackLen = ok (step, row))
+    (state : c.state = .TimeWait) (una : c.send.una.val < seq.LIMIT.val)
+    (recv : c.recv.next.val < seq.LIMIT.val) (shift : c.agreed.send_shift.val ≤ 14)
+    (echo : TcpLayerTopCloseArriveSpec.EchoRow c) :
+    (step = .Drop ∨ step = .Go) ∧ row.state = .TimeWait ∧ row.recv = c.recv ∧
+      TcpLayerTopCloseArriveSpec.EchoRow row := by
+  obtain ⟨ack, _, _, _, actual, drop, go⟩ :=
+    TcpLayerTopCloseArriveSyncSpec.arrive_ack_with_tw_spec iR iM eR eM
+      c seg sack sackLen state una recv shift
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective (run.symm.trans actual))
+  by_cases bad : ack.val < c.send.una.val - c.send.max_window.val ∨ ack.val > c.send.max.val
+  · obtain ⟨rfl, rfl⟩ := drop bad
+    exact ⟨Or.inl rfl, state, rfl, echo⟩
+  · obtain ⟨rfl, _, _, held, taken⟩ := go bad
+    by_cases update : c.send.una = c.send.iss ∧ c.send.una.val < ack.val
+    · obtain ⟨_, _, _, _, _, rfl⟩ := taken update
+      exact ⟨Or.inr rfl, state, rfl, echo⟩
+    · obtain rfl := held update
+      exact ⟨Or.inr rfl, state, rfl, echo⟩
+
+/-- TIME-WAIT ignores arriving text and may renew the timer for a repeated
+FIN. Neither branch alters the live or saved echo. -/
+theorem time_wait_text_echo {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {c row : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
+    (run : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok row)
+    (state : c.state = .TimeWait) (fin : c.recv.fin = true)
+    (recv : c.recv.next.val < seq.LIMIT.val)
+    (echo : TcpLayerTopCloseArriveSpec.EchoRow c) :
+    TcpLayerTopCloseArriveSpec.EchoRow row := by
+  obtain ⟨_, actual, plain, restarted⟩ :=
+    TcpLayerTopCloseArriveSyncSpec.arrive_text_no_data_spec iR iM eR eM
+      c seg bytes (Or.inr (Or.inr (Or.inr state))) fin recv
+  obtain rfl := Result.ok_injective (run.symm.trans actual)
+  cases flag : ((seg.flags &&& arrive.FIN) != 0#u8)
+  · obtain rfl := plain flag
+    exact echo
+  · obtain ⟨_, rfl, _⟩ := (restarted flag).1 state
+    exact echo
+
+open TcpLayerTopCloseArriveSpec (EchoNegotiated EchoRow) in
+/-- Every ACK-bearing general arrival to a TIME-WAIT row preserves the
+congestion echo property, including a processed CWR and a repeated FIN. -/
+theorem time_wait_arrive_ack_echo {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {c row : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
+    {ce : Bool} {reply : arrive.Reply}
+    (run : arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes sack sackLen ce = ok (reply, row))
+    (state : c.state = .TimeWait) (fin : c.recv.fin = true)
+    (una : c.send.una.val < seq.LIMIT.val) (base : 4294967296 ≤ c.recv.next.val)
+    (recv : c.recv.next.val < seq.LIMIT.val) (shift : c.agreed.send_shift.val ≤ 14)
+    (window : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
+    (text : seg.text.val ≤ 65535) (ackFlag : ((seg.flags &&& arrive.ACK) != 0#u8) = true)
+    (echo : EchoRow c) : EchoRow row := by
+  have ns : c.state ≠ .SynReceived := by rw [state]; intro h; cases h
+  have challengeEcho (sent : Bool) (limit : conn.ChallengeLimit) :
+      let challenged := { c with ack_owed := if sent then true else c.ack_owed, challenge := limit }
+      EchoRow (if challenged.ack_owed then { challenged with owes := true } else challenged) := by
+    intro challenged
+    cases challenged.ack_owed <;> exact echo
+  let length := seg.text.val +
+    (if ((seg.flags &&& arrive.SYN) != 0#u8) then 1 else 0) +
+    (if ((seg.flags &&& arrive.FIN) != 0#u8) then 1 else 0)
+  let paws :=
+    if ((seg.flags &&& arrive.RST) != 0#u8) then false
+    else match c.agreed.stamps, seg.stamps with
+      | .On, some (v, _) =>
+        TcpProtoSpec.lt32 (UInt32.ofNat v.val) (UInt32.ofNat c.ts_recent.val) &&
+        decide (c.now.val - c.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs)
+      | _, _ => false
+  let acc := TcpLayerAcceptable.layerOk c.recv.next.val (c.recv.edge.val - c.recv.next.val)
+    seg.seq.val length
+  have produced := TcpLayerTopCloseArriveSyncSpec.arrive_open_general_with_sync_spec
+      iR iM eR eM c seg bytes sack sackLen ce ns base recv window text (by
+    intro _ _ _ _
+    obtain ⟨_, _, actualStep, after, ackRun, _, _⟩ :=
+      TcpLayerTopCloseArriveSyncSpec.arrive_ack_with_tw_spec iR iM eR eM
+        c seg sack sackLen state una recv shift
+    obtain ⟨ackStep, afterState, afterRecv, _⟩ :=
+      time_wait_ack_echo_frame iR iM eR eM ackRun state una recv shift echo
+    have noReset : ∀ r, actualStep ≠ .Reset r := by
+      intro r reset
+      rcases ackStep with h | h <;> rw [h] at reset <;> cases reset
+    refine ⟨actualStep, after, ackRun, noReset _, noReset, fun _ => ⟨?_, ?_⟩⟩
+    · rw [afterRecv]
+      exact recv
+    · intro staged stagedState stagedRecv _ _ _ _
+      obtain ⟨final, actual, _, _⟩ := TcpLayerTopCloseArriveSyncSpec.arrive_text_no_data_spec
+        iR iM eR eM staged seg bytes (Or.inr (Or.inr (Or.inr (stagedState.trans afterState))))
+        (by rw [stagedRecv, afterRecv]; exact fin) (by rw [stagedRecv, afterRecv]; exact recv)
+      exact ⟨final, actual⟩)
+  obtain ⟨lifted, _, _, actual, reset, missing, rejected, passed⟩ := produced
+  let allow : Bool :=
+    decide (c.recv.edge.val - c.recv.next.val = 0) &&
+      (!((seg.flags &&& arrive.SYN) != 0#u8)) &&
+      ((decide (lifted.val = c.recv.next.val) &&
+        (((seg.flags &&& arrive.ACK) != 0#u8) || ((seg.flags &&& arrive.URG) != 0#u8))) ||
+       (decide (lifted.val = c.recv.next.val + 1) && ((seg.flags &&& arrive.ACK) != 0#u8)))
+  rw [(Prod.mk.inj (Result.ok_injective (run.symm.trans actual))).2]
+  by_cases rst : ((seg.flags &&& arrive.RST) != 0#u8) = true
+  · obtain ⟨pos, _, _, rstRun, exactRst, inWindow, outside⟩ :=
+      TcpLayerTopCloseArriveSyncSpec.arrive_reset_sync_spec iR iM eR eM c seg.seq ns recv window
+    rw [Result.ok_injective ((reset rst).symm.trans rstRun)]
+    by_cases here : pos = c.recv.next
+    · obtain ⟨_, shaped, _, _⟩ := exactRst here
+      rw [shaped]
+      exact ⟨echo.1, TcpLayerTopCloseArriveSpec.reopen_none_echo
+        TcpLayerTopCloseSpec.reopenState_NONE_eq⟩
+    · by_cases inside : c.recv.next.val < pos.val ∧
+          pos.val < c.recv.next.val + (c.recv.edge.val - c.recv.next.val)
+      · obtain ⟨sent, limit, shaped, _⟩ := inWindow here inside
+        rw [shaped]
+        exact challengeEcho sent limit
+      · rw [outside here inside]
+        exact echo
+  · have noRst := Bool.eq_false_iff.mpr rst
+    by_cases noStamp : c.agreed.stamps = .On ∧ seg.stamps = none
+    · rw [missing noRst noStamp.1 noStamp.2]
+      exact echo
+    by_cases blocked : paws = true ∨ (acc = false ∧ allow = false)
+    · obtain ⟨byPaws, byWindow⟩ := rejected noRst noStamp blocked
+      cases paused : paws
+      · obtain ⟨_, actual, renewed, same⟩ := TcpLayerTopCloseArriveSpec.time_wait_again_spec iR iM eR eM
+          { c with owes := true, ack_owed := true } seg.flags seg.seq seg.text recv text
+        rw [Result.ok_injective ((byWindow paused).symm.trans actual)]
+        by_cases duplicate : c.state = .TimeWait ∧
+            ((seg.flags &&& arrive.FIN) != 0#u8) = true ∧ ((seg.flags &&& arrive.SYN) != 0#u8) = false ∧
+            c.recv.fin = true ∧ ∃ pos : U64, seq.lift_seq c.recv.next seg.seq = ok pos ∧
+              pos.val + seg.text.val + 1 = c.recv.next.val
+        · obtain ⟨_, shaped, _⟩ := renewed duplicate
+          rw [shaped]
+          exact echo
+        · rw [same duplicate]
+          exact echo
+      · rw [byPaws paused]
+        exact echo
+    have noPaws : paws = false := Bool.eq_false_iff.mpr (fun h => blocked (Or.inl h))
+    have admissible : acc = true ∨ allow = true := by
+      cases ha : acc
+      · cases hw : allow
+        · exact False.elim (blocked (Or.inr ⟨ha, hw⟩))
+        · exact Or.inr rfl
+      · exact Or.inl rfl
+    obtain ⟨onSyn, _, onAck⟩ := passed noRst noStamp noPaws admissible
+    by_cases syn : ((seg.flags &&& arrive.SYN) != 0#u8) = true
+    · obtain ⟨_, synRun, sent, limit, shaped, _⟩ :=
+        TcpLayerTopCloseArriveSyncSpec.arrive_open_syn_sync_spec iR iM eR eM c seg ns recv
+      rw [(Prod.mk.inj (Result.ok_injective ((onSyn syn).symm.trans synRun))).2, shaped]
+      exact challengeEcho sent limit
+    · obtain ⟨_, _, ackRun, outcome⟩ := onAck (Bool.eq_false_iff.mpr syn) ackFlag
+      have ackFrame := time_wait_ack_echo_frame iR iM eR eM ackRun state una recv shift echo
+      rcases outcome with dropped | continued
+      · rw [dropped.2]
+        exact ackFrame.2.2.2
+      · obtain ⟨_, heardRow, stamped, textRow, finalText, heard, stamps, mark, textRun, stagedState, stagedRecv,
+          _, _, _, _, _, finish⟩ := continued
+        have afterHeard := TcpLayerTopCloseArriveSpec.heard_echo iR iM eR eM heard ackFrame.2.2.2
+        let shouldStamp : Bool :=
+          acc && (match heardRow.agreed.stamps with | .On => true | .Off => false)
+        have afterStamps : EchoRow stamped := by
+          change (if shouldStamp then _ else _) at stamps
+          cases updated : shouldStamp
+          · rw [ite_f updated] at stamps
+            rw [stamps]
+            exact afterHeard
+          · rw [ite_t updated] at stamps
+            exact TcpLayerTopCloseArriveSpec.note_timestamp_echo iR iM eR eM stamps afterHeard
+        let enabled : Bool := match stamped.agreed.ecn with | .On => true | .Off => false
+        let clears : Bool := enabled && ((seg.flags &&& arrive.CWR) != 0#u8)
+        let ec := if clears then { stamped.ecn with ece_owed := false } else stamped.ecn
+        have heldEcho : EchoNegotiated stamped.agreed ec := by
+          dsimp only [ec]
+          cases clears
+          · exact afterStamps.1
+          · intro owed
+            cases owed
+        let needsEcho : Bool := ce && enabled
+        have afterMark : EchoRow textRow := by
+          dsimp only at mark
+          change (if needsEcho then _ else _) at mark
+          cases marked : needsEcho
+          · rw [ite_f marked] at mark
+            rw [mark]
+            exact ⟨heldEcho, afterStamps.2⟩
+          · rw [ite_t marked] at mark
+            have negotiated : stamped.agreed.ecn = conn.Ecn.On := by
+              cases he : stamped.agreed.ecn <;> simp [needsEcho, enabled, he] at marked ⊢
+            obtain ⟨_, shaped, _, _⟩ := mark
+            rw [shaped]
+            exact ⟨fun _ => negotiated, afterStamps.2⟩
+        have textEcho := time_wait_text_echo iR iM eR eM textRun
+          (stagedState.trans ackFrame.2.1)
+          (by rw [stagedRecv, ackFrame.2.2.1]; exact fin)
+          (by rw [stagedRecv, ackFrame.2.2.1]; exact recv) afterMark
+        have finalFrame (needAck owe : Bool) :
+            let acked := if needAck then { finalText with ack_owed := true } else finalText
+            EchoRow (if owe then { acked with owes := true } else acked) := by
+          cases needAck <;> cases owe <;> exact textEcho
+        dsimp only at finish
+        rw [finish]
+        exact finalFrame _ _
 
 end GoTail
 
