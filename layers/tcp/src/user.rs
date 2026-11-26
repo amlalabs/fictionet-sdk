@@ -611,7 +611,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             let tos = self.tos & 0xfc;
             let ts_present = matches!(self.agreed.stamps, Stamps::On);
             let ts_val = if ts_present { self.tx_tsval() } else { 0 };
-            let ts_ecr = if ts_present { self.ts_recent } else { 0 };
             self.reset = Reset::Owed {
                 ends: self.ends,
                 seq: if self.send.max > self.send.iss {
@@ -623,7 +622,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 hop_limit: self.hop_limit,
                 ts_present,
                 ts_val,
-                ts_ecr,
+                ts_ecr: 0,
             };
         }
         self.close_row();

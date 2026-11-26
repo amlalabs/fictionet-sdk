@@ -754,6 +754,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.user_timeout_at = FAR;
         self.keep_alive_owed = crate::conn::KeepAlive::No;
         self.reopen = crate::conn::ReopenState::NONE;
+        self.challenge.count = 0;
         self.ack_owed = false;
         self.cold_mask &= !crate::conn::COLD_DEFERRED;
     }
