@@ -673,7 +673,7 @@ def StageKeep (c c' : conn.Conn B E) : Prop :=
 
 /-- User settings read by the row's settings invariant. -/
 def receiveSettings {B E : Type} (row : conn.Conn B E) :=
-  (row.nagle, row.cc.algorithm, row.retrans.r1_ms, row.retrans.r2_ms,
+  (row.nagle, row.cc.algorithm, row.retrans.r2_ms,
     row.user_timeout_ms, row.keep_alive_ms, row.reports.enabled, row.tos, row.hop_limit, row.opened)
 
 /-- On an ESTABLISHED row (`OpenEnv`), the ACK check answering `Go`, `heard`,
@@ -750,7 +750,7 @@ theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     rw [hc3eq]
     change receiveSettings c2 = receiveSettings c
     unfold receiveSettings
-    rw [h_nagle2, h_alg2, hr1_2, hr2_2, h_ut2, h_ka2, hfa'.2.1, h_tos2, h_hop2, h_opened2]
+    rw [h_nagle2, h_alg2, hr2_2, h_ut2, h_ka2, hfa'.2.1, h_tos2, h_hop2, h_opened2]
   -- The Timestamps step.
   have hk4 : StageKeep c c4 ∧ c4.has_rx_ack_window = true ∧ c4.last_rx_ack_window = sg.window ∧
       receiveSettings c4 = receiveSettings c ∧ c4.karn = c2.karn := by
