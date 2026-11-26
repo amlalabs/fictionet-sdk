@@ -2232,7 +2232,7 @@ def Icmp4AllowedAction (host : Ipv4HostConfig) (onArrivalNetwork : BitVec 32 →
     ((id, sq, d.header.src) ∈ ipEchoRequests ∧ act = .toIpEcho x)
   | .destinationUnreachable _ _ q | .timeExceeded _ q
   | .parameterProblem _ _ q =>
-    match quotedProtocol q with
+    match deliveredQuotedProtocol4 q with
     | some p => act = .toTransport p x
     | none => act = .discard
   | .sourceQuench _ q =>
@@ -4164,7 +4164,7 @@ def Icmp6MessageAction (cfg : Ipv6Config) (recognizesType : Nat → Bool) (n : I
   match x with
   | .destinationUnreachable _ q | .packetTooBig _ q | .timeExceeded _ q
   | .parameterProblem _ _ q =>
-    match invokingProtocol q with
+    match deliveredQuotedProtocol6 q with
     | some p => act = .toUpperLayer p x
     | none => act = .discard
   | .otherError t _ b =>
@@ -4172,7 +4172,7 @@ def Icmp6MessageAction (cfg : Ipv6Config) (recognizesType : Nat → Bool) (n : I
     -- 32-bit type-specific field at octets 4-7 and the invoking packet from octet
     -- 8, so the protocol is "extracted from the original packet" (RFC 4443 2.4) at `b.drop 4`
     if recognizesType t.toNat then act = .toTypeHandler x
-    else match invokingProtocol (b.drop 4) with
+    else match deliveredQuotedProtocol6 (b.drop 4) with
       | some p => act = .toUpperLayer p x
       | none => act = .discard
   | .echoRequest .. =>
