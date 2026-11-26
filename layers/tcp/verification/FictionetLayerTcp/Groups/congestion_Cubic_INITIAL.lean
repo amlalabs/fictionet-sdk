@@ -154,6 +154,7 @@ def user.Conn.start_sending
                 rtt := t,
                 rtt_config := tc,
                 isn := conn.Isn.Due,
+                soft_error := none,
                 retrans :=
                   {
                     self1.incarnation.retrans

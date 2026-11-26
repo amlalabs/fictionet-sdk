@@ -97,6 +97,7 @@ public import FictionetLayerTcp.Groups.arrive_Conn_evict_highest_run
 public import FictionetLayerTcp.Groups.arrive_Conn_record_sack_recent_loop
 public import FictionetLayerTcp.Groups.arrive_Conn_write_uncovered_loop
 public import FictionetLayerTcp.Groups.arrive_Conn_note_urgent
+public import FictionetLayerTcp.Groups.conn_ReopenState_has_saved
 public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
 public import FictionetLayerTcp.Groups.arrive_Conn_restore_time_wait
 public import FictionetLayerTcp.Groups.conn_Conn_window_offered_near_limit
