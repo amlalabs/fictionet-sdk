@@ -53,7 +53,9 @@ namespace Udp.Host
 /-- The facts the events come with, fixed for a run.
 * `sendFacts` depends on the currently bound receive ports (`List ReceivePort`)
   so `ownsSourcePort` reflects ports bound during the run without contradicting
-  a static configuration (RFC 768 Fields & User Interface).
+  a static configuration (RFC 768 Fields & User Interface), and on the receive
+  ports that hold the bootstrap permission (`State.bootstrap`, which only the
+  application's calls change), which its `bootstrap` reads (`Facts.Coherent`).
 * `localFragmentation` is a host-level capability flag (RFC 1122 3.3.3), not a
   per-request toggle.
 * `ephemeralDraw` supplies the environment draw for ephemeral port selection
@@ -66,7 +68,7 @@ structure Facts where
   maxPorts : Option Nat := none
   sendBuffer : Option Nat := none
   maxSendOptions : Option Nat := none
-  sendFacts : List ReceivePort → SendRequest → SendFacts
+  sendFacts : List ReceivePort → List ReceivePort → SendRequest → SendFacts
   host : HostView
   ephemeral : Ephemeral.Facts
   ephemeralDraw : Nat → List ReceivePort → BindRequest → Ephemeral.Draw
@@ -90,7 +92,8 @@ sending, ICMPv6 tunnel validation, and ephemeral port selection:
   POSIX random() function do not necessarily meet this requirement.", RFC 6056
   3.3.1; "The remote IP address is the primary separator and must be included
   in the offset calculation.", RFC 6056 3.3.3);
-* for every bound port list `ports` and send request `req`, `sendFacts ports req`:
+* for every bound port list `ports`, list `boots` of the ports holding the
+  bootstrap permission, and send request `req`, `sendFacts ports boots req`:
   - uses `hostAddresses`, `sendTunnelPorts`, the host-level `localFragmentation`
     (RFC 1122 3.3.3: "A host that does not implement local fragmentation MUST
     ensure that the transport layer (for TCP) or the application layer (for UDP)
@@ -102,17 +105,14 @@ sending, ICMPv6 tunnel validation, and ephemeral port selection:
     process, and may be assumed to be the port to which a reply should be
     addressed in the absence of any other information.  If not used, a value of
     zero is inserted.");
-  - sets `initialization = true` only when the host has no configured address of
-    `req.destination`'s family ("When a host sends a UDP datagram, the source
-    address MUST be (one of) the IP address(es) of the host.", RFC 1122 4.1.3.6;
-    "This host on this network.  MUST NOT be sent, except as a source address as
-    part of an initialization procedure by which the host learns its own IP
-    address.", RFC 1122 3.2.1.3 (a); "Specified host on this network.  It MUST
+  - sets `bootstrap` exactly when a port of `boots` is the send's source port:
+    the sending binding holds the permission to send from the unspecified
+    address while the host acquires its address, given and taken back by the
+    application's calls (`Event.permitBootstrap`, `Event.endBootstrap`) and
+    read from the host's state at each send ("This host on this network.  MUST
     NOT be sent, except as a source address as part of an initialization
-    procedure by which the host learns its full IP address.", RFC 1122
-    3.2.1.3 (b); "One example of its use is in the Source Address field of any
-    IPv6 packets sent by an initializing host before it has learned its own
-    address.", RFC 4291 2.5.2);
+    procedure by which the host learns its own IP address.", RFC 1122 3.2.1.3
+    (a));
   - when `req.options = []` (no IPv6 extension headers / Routing header on the
     send), has no active Routing header in the checksum pseudo-header
     (`f.route = [] ∨ f.routeSegmentsLeft = 0`; RFC 8200 8.1: "If the IPv6 packet
@@ -130,15 +130,15 @@ def Facts.Coherent (facts : Facts) : Prop :=
   facts.host.SourceSound ∧
   facts.ephemeral.Permitted ∧
   (∀ k ports req, (facts.ephemeralDraw k ports req).Valid facts.ephemeral) ∧
-  ∀ ports : List ReceivePort, ∀ req : SendRequest,
-    let f := facts.sendFacts ports req
+  ∀ ports boots : List ReceivePort, ∀ req : SendRequest,
+    let f := facts.sendFacts ports boots req
     f.hostAddresses = facts.hostAddresses ∧
     f.tunnelPorts = facts.sendTunnelPorts ∧
     f.localFragmentation = facts.localFragmentation ∧
     f.sendBuffer = facts.sendBuffer ∧
     f.maxOptions = facts.maxSendOptions ∧
     ((req.srcPort = 0 ∨ ∃ p ∈ ports, p.port = req.srcPort) → f.ownsSourcePort = true) ∧
-    (f.initialization = true → ∀ a ∈ facts.hostAddresses, a.sameFamily req.destination = false) ∧
+    f.bootstrap = boots.any (fun p => p.port == req.srcPort) ∧
     (req.options = [] → f.route = [] ∨ f.routeSegmentsLeft = 0) ∧
     f.chosenSource = facts.host.services.getSrcAddr req.destination (req.tos.getD 0) ∧
     ∀ src, sendSource f req = some src →
@@ -182,18 +182,19 @@ structure Run where
 dependent `sendFacts` and environment-supplied ephemeral draw for `.bind`). -/
 def Ev.Factual {Message : Type} (facts : Facts) (q : Run) : Ev Message → Prop
   | .step (.arrival s _) _ => s = facts.settings
+  | .step (.acquiredArrival s _) _ => s = facts.settings
   | .step (.icmp h tp _) _ => h = facts.hostAddresses ∧ tp = facts.sendTunnelPorts
   | .step (.send f req) _ =>
-      f = { facts.sendFacts q.host.ports req with
+      f = { facts.sendFacts q.host.ports q.host.bootstrap req with
             sendQueueBusy := !q.sending.isEmpty || facts.maxPorts == some 0 }
   | .step (.query host _) _ => host = facts.host
   | .step (.bind h f d req mp) _ =>
       h = facts.hostAddresses ∧ f = facts.ephemeral ∧
       d = facts.ephemeralDraw q.ephemeralBinds q.host.ports req ∧
       mp = facts.maxPorts
-  | .take f req _ => f = facts.sendFacts q.host.ports req
-  | .send f req _ _ => f = facts.sendFacts q.host.ports req
-  | .failSend f req _ _ => f = facts.sendFacts q.host.ports req
+  | .take f req _ => f = facts.sendFacts q.host.ports q.host.bootstrap req
+  | .send f req _ _ => f = facts.sendFacts q.host.ports q.host.bootstrap req
+  | .failSend f req _ _ => f = facts.sendFacts q.host.ports q.host.bootstrap req
   | _ => True
 
 /-- The updated ephemeral bind counter after a single `Event` / `Result` step:
@@ -250,6 +251,7 @@ PMTU may be probed (RFC 1191 3; RFC 8201 4), or an error result for a SEND IP
 could not carry out (RFC 1122 3.4). -/
 inductive FromIp (Message : Type) where
   | arrival (a : Arrival)
+  | acquired (a : Arrival)
   | icmp (e : IcmpError Message)
   | probeDue (n : PathNotice)
   | sendError (reason : StackBoundary.SendRefusal)
@@ -264,6 +266,8 @@ inductive Call where
   | bind (req : BindRequest)
   | close (p : ReceivePort)
   | receive (p : ReceivePort) (bufCap : Option Nat := none)
+  | permitBootstrap (p : ReceivePort)
+  | endBootstrap (p : ReceivePort)
   | upperRefusal
 
 /-- What UDP gives the application: an event's result, or that a send was
@@ -281,6 +285,7 @@ inductive ToIp where
 /-- What an event takes from IP. -/
 def Ev.below {Message : Type} : Ev Message → List (FromIp Message)
   | .step (.arrival _ a) _ => [.arrival a]
+  | .step (.acquiredArrival _ a) _ => [.acquired a]
   | .step (.icmp _ _ err) _ => [.icmp err]
   | .step (.probeDue n) _ => [.probeDue n]
   | .step (.sendError reason) _ => [.sendError reason]
@@ -294,6 +299,8 @@ def Ev.above {Message : Type} : Ev Message → List Call
   | .step (.bind _ _ _ req _) _ => [.bind req]
   | .step (.close p) _ => [.close p]
   | .step (.receive p cap) _ => [.receive p cap]
+  | .step (.permitBootstrap p) _ => [.permitBootstrap p]
+  | .step (.endBootstrap p) _ => [.endBootstrap p]
   | .take _ req _ => [.send req]
   | .upperRefusal => [.upperRefusal]
   | _ => []
@@ -304,6 +311,7 @@ up, a queued send refused when it no longer fits, an IP SEND error
 passed up, or that a send was taken with its reported source. -/
 def Ev.up {Message : Type} : Ev Message → List (Up Message)
   | .step (.arrival ..) _ => []
+  | .step (.acquiredArrival ..) _ => []
   | .step (.icmp ..) (.icmp (.passedUp p err)) => [.result (.icmp (.passedUp p err))]
   | .step (.icmp ..) _ => []
   | .step (.probeDue _) (.probe (.notified n)) => [.result (.probe (.notified n))]
@@ -346,6 +354,25 @@ theorem runStep_errors_le_sent {Message : Type} {q q' : Run} {e : Ev Message}
     | arrival _ _ =>
       cases r with
       | arrival ar => obtain ⟨-, hh⟩ := hstep; rw [hh]; cases ar <;> exact hle
+      | _ => cases hstep
+    | acquiredArrival _ _ =>
+      cases r with
+      | arrival ar => obtain ⟨-, hh⟩ := hstep; rw [hh]; cases ar <;> exact hle
+      | _ => cases hstep
+    | permitBootstrap _ =>
+      cases r with
+      | bootstrap b =>
+        cases b with
+        | permitted => obtain ⟨-, -, hh⟩ := hstep; rw [hh]; exact hle
+        | refused => rw [hstep]; exact hle
+        | ended => cases hstep
+      | _ => cases hstep
+    | endBootstrap _ =>
+      cases r with
+      | bootstrap b =>
+        cases b with
+        | ended => rw [hstep]; exact hle
+        | _ => cases hstep
       | _ => cases hstep
     | icmp _ _ _ =>
       cases r with
@@ -438,7 +465,7 @@ theorem form_step_send {Message : Type} {facts : Facts} {q q' : Run} {f : SendFa
     {req : SendRequest} {rep : Option Address} {o : IpSend}
     (h : Ev.Factual (Message := Message) facts q (.send f req rep o) ∧
       RunStep (Message := Message) q (.send f req rep o) q') :
-    f = facts.sendFacts q.host.ports req ∧ (req, rep) ∈ q.sending ∧
+    f = facts.sendFacts q.host.ports q.host.bootstrap req ∧ (req, rep) ∈ q.sending ∧
       SendAllowed f req (.sent o rep) := by
   obtain ⟨fact, ⟨pre, post, held, -⟩, step, -, -⟩ := h
   exact ⟨fact, by rw [held]; simp, step.1⟩
