@@ -428,6 +428,9 @@ theorem rowMatchesInc_snoc_synSent_connRst {Bf Rn : Type}
       retrans_timer_ge_lastSend := fun h hr hlt t0 r0 hls => by
         rw [hent, hrto2.2.2.2.2.2, lastSend_snoc_rx] at hls
         exact hm.retrans_timer_ge_lastSend h hr hlt t0 r0 hls
+      last_send_rto := fun _ establishedNow => by
+        rw [hproto, hest2] at establishedNow
+        cases establishedNow
       karn_sync := fun h => by
         obtain ⟨hk1, hk2⟩ := hm.karn_sync h
         refine ⟨fun hact' => ?_, fun hoff hna => ?_⟩
