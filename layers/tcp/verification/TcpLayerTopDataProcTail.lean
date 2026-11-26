@@ -134,7 +134,7 @@ theorem burst_tail_obligations {cfg : EndpointConfig} {a : Agreed}
     (hhead_no_r2 : ∀ t, head = .timerExpired t →
       ∀ y, earliestOutstanding a (proj tr) = some y →
       ∀ r2, (thresholds cfg a tr y).2 = some r2 →
-      reached a tr y t r2 = true → probesAnswered a (proj tr) = false → False)
+      r2ReachedAtTimeout a tr y t r2 = true → probesAnswered a (proj tr) = false → False)
     (hhead_no_ut : ∀ t, head = .timerExpired t → userTimeoutExpiredAt a tr t = false) :
     let tr1 := tr ++ head :: rs
     (∀ i, i + 1 = tr1.length →
@@ -146,7 +146,7 @@ theorem burst_tail_obligations {cfg : EndpointConfig} {a : Agreed}
     (∀ i t0, i + 1 = tr1.length → tr1[i]? = some (.timerExpired t0) →
       ∀ y, earliestOutstanding a (proj (tr1.take i)) = some y →
       ∀ r2, (thresholds cfg a (tr1.take i) y).2 = some r2 →
-      reached a (tr1.take i) y t0 r2 = true → probesAnswered a (proj (tr1.take i)) = false → False) ∧
+      r2ReachedAtTimeout a (tr1.take i) y t0 r2 = true → probesAnswered a (proj (tr1.take i)) = false → False) ∧
     (∀ i t0, tr1[i]? = some (.user t0 .close) →
       connectionLive a (tr1.take i) reopened = true →
       (phase a (proj (tr1.take i)) = .start ∨ phase a (proj (tr1.take i)) = .synSent) →
