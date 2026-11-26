@@ -273,7 +273,7 @@ def TimerAuxCond {M : Type} (net : Network) (cfg : EndpointConfig) (a : Agreed)
       userTimeoutExpiredAt a tr t = false ∧
       (∀ y, earliestOutstanding a (proj tr) = some y →
         ∀ r2, (thresholds cfg a tr y).2 = some r2 →
-        reached a tr y t r2 = true → probesAnswered a (proj tr) = true) ∧
+        r2ReachedAtTimeout a tr y t r2 = true → probesAnswered a (proj tr) = true) ∧
       (∀ i r m', i < tr.length → tr[i]? = some (.received r m') → r.d.action = .process →
         r.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →
         reducedThisWindow a (tr.take i) = false →
