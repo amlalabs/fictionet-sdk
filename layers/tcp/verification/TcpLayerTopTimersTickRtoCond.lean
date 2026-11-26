@@ -235,7 +235,7 @@ theorem rto_te_cond {net : Network} {now : U64}
     unfold RtoR2Hit
     dsimp only
     refine ⟨hgo.1, hRlt, hgo.2, fun hz => hpa ?_⟩
-    exact (hrm.alive_sync hft).2.2.mp ⟨hz.2.1, hz.2.2⟩
+    exact ((hrm.alive_sync hft).2.2 hntw).mp ⟨hz.2.1, hz.2.2⟩
   · intro i x m' _ hget hact hece hmay hred c hc hcwnd hno
     obtain ⟨_, _, _, _, _, _, _, _, e9⟩ := hrm.ecn_sync hft
     have lower : r.timers.retransmit ≠ seq.FAR →
@@ -288,7 +288,7 @@ theorem rto_r1_cond {now : U64}
     · cases hpa : probesAnswered inc.agreed inc.proto with
       | false => rfl
       | true =>
-        obtain ⟨hw, hp⟩ := (hrm.alive_sync hft).2.2.mpr hpa
+        obtain ⟨hw, hp⟩ := ((hrm.alive_sync hft).2.2 hntw).mpr hpa
         exact absurd ⟨hs, hw, hp⟩ hs3
 
 end

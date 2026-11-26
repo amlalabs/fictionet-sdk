@@ -387,8 +387,9 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
       (∀ r ∈ (rxs inc.proto).filter (fun r => r.d.action == .process), r.t ≤ row.keep_alive_from.val) ∧
       (∀ t0, lastKeepAliveTime inc.agreed inc.proto = some t0 →
         t0 ≤ row.keep_alive_from.val)) ∧
-    ((row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes) ↔
-      probesAnswered inc.agreed inc.proto = true)
+    (row.state ≠ .TimeWait →
+      ((row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes) ↔
+        probesAnswered inc.agreed inc.proto = true))
   | .ack_allowance_sync => HasFourTuple row.state → row.state ≠ .SynSent →
     row.recv.unacknowledged.val ≤ (ackAllowance inc.agreed inc.proto).1 ∧
     ((ackAllowance inc.agreed inc.proto).2 = true → row.recv.unacknowledged = 0#u8) ∧

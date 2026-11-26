@@ -50,13 +50,13 @@ variable {Bf Rn : Type}
 
 /-- No probe answered while SND.UNA = ISS, read off the row (`alive_sync`). -/
 theorem no_pa_of_syn_pa (hrm : RowMatchesInc lwB lwE l nm row inc)
-    (hft : HasFourTuple row.state)
+    (hft : HasFourTuple row.state) (live : row.state ≠ .TimeWait)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
       ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     row.send.una = row.send.iss → probesAnswered inc.agreed inc.proto = false := fun hsyn => by
   cases hpa : probesAnswered inc.agreed inc.proto
   · rfl
-  · exact absurd ((hrm.alive_sync hft).2.2.2 hpa) (hsyn_pa hft hsyn)
+  · exact absurd (((hrm.alive_sync hft).2.2 live).mpr hpa) (hsyn_pa hft hsyn)
 
 /-- An ECN reaction's RTO has run out once the retransmission timer is due (`ecn_sync`). -/
 theorem ece_ok_of_retransmit_due (now : U64) (hrm : RowMatchesInc lwB lwE l nm row inc)
