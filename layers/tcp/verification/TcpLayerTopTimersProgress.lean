@@ -264,6 +264,18 @@ def offerTail (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row : conn.Conn
     let t := back (some row)
     ok (none, { s with rows := t })
 
+private theorem offer_effective_clock (s : Tcp M Bf Rn Rw Ow) (now : U64) :
+    (if now < s.clock then ok s.clock else ok now) = ok (effNow s now) := by
+  split
+  · rename_i earlier
+    congr 1
+    apply UScalar.eq_of_val_eq
+    rw [effNow_val, max_eq_right (Nat.le_of_lt earlier)]
+  · rename_i later
+    congr 1
+    apply UScalar.eq_of_val_eq
+    rw [effNow_val, max_eq_left (Nat.le_of_not_gt later)]
+
 /-- The actual offer reaches its planner without ticking a future or absent timer. -/
 theorem offer_of_not_due
     {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
@@ -276,24 +288,40 @@ theorem offer_of_not_due
   simp only [uncurry_apply_pair]
   by_cases finite : row.timers.wake < seq.FAR
   · simp only [finite, ↓reduceIte]
-    have effective :
-        (if now < s.clock then ok s.clock else ok now) = ok (effNow s now) := by
-      split
-      · rename_i earlier
-        congr 1
-        apply UScalar.eq_of_val_eq
-        rw [effNow_val, max_eq_right (Nat.le_of_lt earlier)]
-      · rename_i later
-        congr 1
-        apply UScalar.eq_of_val_eq
-        rw [effNow_val, max_eq_left (Nat.le_of_not_gt later)]
     have future : ¬ (row.timers.wake ≤ effNow s now) := Nat.not_le_of_lt (notDue finite)
-    simp only [effective, bind_ok, future, ↓reduceIte]
+    simp only [offer_effective_clock, bind_ok, future, ↓reduceIte]
     rfl
   · simp only [finite, ↓reduceIte]
     rfl
 
 #print axioms offer_of_not_due
+
+/-- A due offer writes the borrowed row back before invoking the actual tick path. -/
+theorem offer_of_due
+    {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
+    {back : Option (conn.Conn Bf Rn) → Rw} (now : U64)
+    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (due : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) :
+    Tcp.offer mem s i now =
+      Tcp.offer_after_tick mem { s with rows := back (some row) } i now (effNow s now) := by
+  unfold Tcp.offer
+  rw [read, bind_ok]
+  have finite : row.timers.wake < seq.FAR := due.2
+  have reached : row.timers.wake ≤ effNow s now := due.1
+  simp only [uncurry_apply_pair, finite, ↓reduceIte, offer_effective_clock, bind_ok, reached]
+
+/-- With a present row, the tick path replaces the input clock by its actual effective clock. -/
+theorem offer_after_tick_clock_update
+    {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
+    {back : Option (conn.Conn Bf Rn) → Rw} (now eff : U64)
+    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back)) :
+    Tcp.offer_after_tick mem { s with clock := eff } i now eff =
+      Tcp.offer_after_tick mem s i now eff := by
+  unfold Tcp.offer_after_tick
+  simp only [read, bind_ok, uncurry_apply_pair]
+
+#print axioms offer_of_due
+#print axioms offer_after_tick_clock_update
 
 private theorem offer_slot_update {laws : TcpStorageLaws mem}
     {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {old row : conn.Conn Bf Rn}
