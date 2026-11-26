@@ -1390,6 +1390,81 @@ theorem third_duplicate_ack_recovery_history (lwB : PoolProofs.Lawful iR iM)
 
 #print axioms third_duplicate_ack_recovery_history
 
+
+/-- An urgent report is part of the arrival reaction and leaves the loss
+trigger's sender observations unchanged. -/
+theorem urgent_report_loss_prefix (a : Agreed) (tr : List (Entry Msg))
+    (t : Nat) (urgent : Option Nat) :
+    let tr' := tr ++ TcpLayerTopDataProcBurst.optEntry urgent (fun n => Entry.report t (.urgent n))
+    proj tr' = proj tr ∧
+      dupAcks a tr' = dupAcks a tr ∧
+      lossEpisode a tr' = lossEpisode a tr ∧
+      rtoRecoveryPoint a tr' = rtoRecoveryPoint a tr ∧
+      congestionNow tr' = congestionNow tr ∧
+      cubicOn tr' = cubicOn tr := by
+  cases urgent with
+  | none => simp [TcpLayerTopDataProcBurst.optEntry]
+  | some n =>
+    simp only [TcpLayerTopDataProcBurst.optEntry]
+    refine ⟨TcpLayerTopDataRfc.proj_snoc_none tr _ rfl, ?_, ?_, ?_, ?_, ?_⟩
+    · unfold dupAcks
+      rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    · unfold lossEpisode
+      rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    · unfold rtoRecoveryPoint
+      rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    · simp [congestionNow]
+    · simp [cubicOn, lastCall]
+
+#print axioms urgent_report_loss_prefix
+
+
+/-- The processed third duplicate ACK justifies a loss trigger after its
+potential urgent report. The threshold calculation uses the actual flight. -/
+theorem third_duplicate_ack_loss_trigger (lwB : PoolProofs.Lawful iR iM)
+    (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {x : Rx} {m : RecvMore} {optUrg : Option Nat}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hft : HasFourTuple c.state) (hest : established inc.agreed inc.proto = true)
+    (hflight : c.send.una.val < c.send.max.val)
+    (hcount : c.congestion.duplicate_acks.val = 2)
+    (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
+    (hsyn : x.seg.header.flags.syn = false) (hfin : x.seg.header.flags.fin = false)
+    (hempty : x.seg.data.isEmpty = true)
+    (huna : x.seg.header.ack = UInt32.ofNat c.send.una.val)
+    (hseen : c.has_rx_ack_window = true)
+    (hwindow : x.seg.header.window = UInt16.ofNat c.last_rx_ack_window.val)
+    (hfast : c.congestion.recovery ≠ .Fast)
+    (hcovered : c.congestion.recover.val < c.send.una.val - 1) :
+    let y := UInt32.ofNat c.send.una.val
+    let tr := entries inc.log ++ Entry.received x m ::
+      TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))
+    let st := sndState inc.agreed (proj tr)
+    outstanding st y = true ∧
+      (3 ≤ dupAcks inc.agreed tr ∧ y = st.una) ∧
+      rtoRecoveryPoint inc.agreed tr = none ∧
+      (lossEpisode inc.agreed tr).1 = none ∧
+      flightSize inc.agreed (proj tr) = c.send.max.val - c.send.una.val ∧
+      (∀ prev, (lossEpisode inc.agreed tr).2 = some prev →
+        le32 prev.start y = true → TcpLayerTopCloseArriveUnaSpec.PrevLossCap c = true) := by
+  let rxLog := entries inc.log ++ [Entry.received x m]
+  have ⟨hc, hu, ho, hf⟩ := third_duplicate_ack_history lwB lwE (m := m)
+    env hm hft hest hflight hcount hact hack hsyn hfin hempty huna hseen hwindow
+  have ⟨hrto, hloss, hprev⟩ := third_duplicate_ack_recovery_history lwB lwE (m := m)
+    hm hft hest hfast hcovered (huna.trans env.snd_una.symm)
+  have ⟨hp, hd, he, hr, _, _⟩ := urgent_report_loss_prefix inc.agreed rxLog x.t optUrg
+  rw [show entries inc.log ++ Entry.received x m ::
+      TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)) =
+        rxLog ++ TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)) by
+          simp [rxLog, List.append_assoc]]
+  dsimp only
+  rw [hp, hd, he, hr, hrto, hloss, hf, hc]
+  exact ⟨by simpa only [hu] using ho, ⟨by decide, hu.symm⟩, rfl, rfl, rfl, hprev⟩
+
+#print axioms third_duplicate_ack_loss_trigger
+
 /-- On an open row, no position the log calls outstanding lies below SND.UNA. -/
 theorem not_lt32_una_of_outstanding (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
