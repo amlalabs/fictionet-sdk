@@ -615,6 +615,60 @@ fn source_quench_is_discarded_and_unknown_icmp6_error_goes_up() {
 }
 
 #[test]
+fn ipv4_icmp_requires_the_complete_tcp_sequence_before_delivery() {
+    let mut l = ip();
+    for (protocol, length) in [(6, 4), (6, 5), (6, 6), (6, 7), (6, 8), (17, 7)] {
+        let original = v4(protocol, ME, YOU, &[0; 20]);
+        let mut message = vec![3, 3, 0, 0, 0, 0, 0, 0];
+        message.extend_from_slice(&original[..20 + length]);
+        let checksum = internet(&message);
+        message[2..4].copy_from_slice(&checksum.to_be_bytes());
+        let outer = v4(1, YOU, ME, &message);
+        let outcome = arrive4(&mut l, &outer);
+        if protocol == 6 && length < 8 {
+            assert!(matches!(outcome, Arrival::Done), "{length} quoted octets");
+        } else {
+            let Up::Upward(Upward::Error {
+                protocol: actual,
+                e,
+            }) = handed(outcome)
+            else {
+                panic!("an error for the quoted transport");
+            };
+            assert_eq!(actual, protocol);
+            assert_eq!(e.quoted(), &original[20..20 + length]);
+        }
+    }
+}
+
+#[test]
+fn ipv6_icmp_requires_the_complete_tcp_sequence_before_delivery() {
+    let mut l = ip();
+    for (protocol, length) in [(6, 4), (6, 5), (6, 6), (6, 7), (6, 8), (17, 7)] {
+        let original = v6(protocol, ME6, YOU6, &[0; 20]);
+        let mut message = vec![1, 4, 0, 0, 0, 0, 0, 0];
+        message.extend_from_slice(&original[..40 + length]);
+        let checksum = fictionet_proto_ip::icmp::checksum6(YOU6, ME6, &message);
+        message[2..4].copy_from_slice(&checksum.to_be_bytes());
+        let outer = v6(58, YOU6, ME6, &message);
+        let outcome = arrive6(&mut l, &outer);
+        if protocol == 6 && length < 8 {
+            assert!(matches!(outcome, Arrival::Done), "{length} quoted octets");
+        } else {
+            let Up::Upward(Upward::Error {
+                protocol: actual,
+                e,
+            }) = handed(outcome)
+            else {
+                panic!("an error for the quoted transport");
+            };
+            assert_eq!(actual, protocol);
+            assert_eq!(e.quoted(), &original[40..40 + length]);
+        }
+    }
+}
+
+#[test]
 fn ipv6_walks_its_extension_headers() {
     let mut l = ip();
     let mut hbh = vec![17, 0, 1, 4, 0, 0, 0, 0];
