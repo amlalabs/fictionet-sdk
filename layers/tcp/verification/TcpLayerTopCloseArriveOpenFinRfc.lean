@@ -370,7 +370,6 @@ theorem stalledSince_snoc_received {M : Type} (a : Agreed) (tr : List (Entry M))
       else stalledSince a tr y := by
   rw [TcpLayerTopTimersUserTimeout.stalledSince_snoc]
   simp only [proj_snoc_received]
-  rfl
 
 theorem stalledSince_snoc_reaction {M : Type} (a : Agreed) (tr : List (Entry M))
     (e : Entry M) (y : UInt32)
