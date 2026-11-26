@@ -430,7 +430,7 @@ impl<M: Memory> Host<M> {
     /// link MTU when that is at least the minimum link MTU (RFC 8200 5).
     ///
     /// RFC 4861 6.3.4 Cur Hop Limit (SHOULD) is not applied: a separate IPv6
-    /// hop limit costs instructions on the shared send path; config.hop_limit
+    /// hop limit costs instructions on the shared send path; `config.hop_limit`
     /// is also IPv4's TTL.
     #[cold]
     #[inline(never)]

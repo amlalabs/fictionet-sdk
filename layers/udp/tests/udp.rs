@@ -1615,7 +1615,6 @@ fn a_time_exceeded_with_an_rfc_4884_extension_reaches_the_socket_that_sent() {
     assert_eq!(&got.quoted[..8], &udp);
 }
 
-
 /// A datagram that stopped fitting after it was queued is dropped when IP's
 /// `MMS_S` changes (`set_sizes`), which leaves its report owed as a SEND
 /// error so a caller that pulls only when one is owed (as `fictionet-net`
