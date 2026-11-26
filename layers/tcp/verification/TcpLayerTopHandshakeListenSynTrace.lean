@@ -2050,7 +2050,7 @@ private theorem offer_window_le_room {B E : Type}
     have heq_ed : c.recv.edge = edge' := congrArg (fun r : conn.Conn B E => r.recv.edge) (ok_inj hoff)
     rw [← heq_ed, hed0]; omega
 
-theorem accept_syn_full_spec {B E : Type}
+theorem accept_syn_with_estimator_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lw : PoolProofs.Lawful bR bM)
@@ -2059,7 +2059,7 @@ theorem accept_syn_full_spec {B E : Type}
     (seg : arrive.Seg) (ends : conn.Ends) (now : U64)
     (hlis : c.state = .Listen)
     (h : user.Conn.accept_syn bR bM eR eM c mss ws sack_perm seg ends now = ok c') :
-    ColdMaskSound c' ∧
+    (ColdMaskSound c' ∧
     (RttProofs.config c'.rtt_config).Valid ∧
     (RttProofs.tcp c'.rtt).Bounded ∧
     1000 ≤ c'.rtt.rto.val ∧ c'.rtt.rto.val ≤ 60000 ∧
@@ -2126,7 +2126,7 @@ theorem accept_syn_full_spec {B E : Type}
     c'.agreed.receive_shift.val =
       (match c'.agreed.scaling with
        | .On => tcpShiftFor (lw.view c'.recv.buffer.storage).length
-       | .Off => 0) := by
+       | .Off => 0)) ∧ c'.rtt.estimate = none := by
   unfold user.Conn.accept_syn at h
   obtain ⟨pc, hpc, -⟩ := pseudo_const_spec ends.network
   rw [hpc, bind_ok] at h
@@ -2136,6 +2136,13 @@ theorem accept_syn_full_spec {B E : Type}
   obtain ⟨ml, hml, -⟩ := max_segment_len_spec ends.network
   rw [hml, bind_ok] at h
   obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
+  have initialEmpty : s1.rtt.estimate = none := by
+    obtain ⟨actual, ⟨run, _⟩, empty⟩ := start_sending_full_spec bR bM eR eM lw
+      { c with owes := true, now := now, ends := ends, tx_base_sum := i4, tx_max_len := ml }
+    rw [hs1] at run
+    have same := ok_inj run
+    subst actual
+    exact empty
   -- Unpack `start_sending` on `{ c with owes := true, now := now, ends := ends, tx_base_sum := i4, tx_max_len := ml }`
   have hs1_facts :
       (RttProofs.config s1.rtt_config).Valid ∧
@@ -2333,7 +2340,7 @@ theorem accept_syn_full_spec {B E : Type}
     have hsq_lt : seg.seq.val < 2 ^ 32 := by have := seg.seq.hBounds; exact this
     omega
   have hwnd_le : seg.window.val < 65536 := seg.window.hBounds
-  refine ⟨hcms_m,
+  refine ⟨⟨hcms_m,
     by rw [s2_rcfg]; exact s1_rv,
     by rw [s2_rtt]; exact s1_rb,
     by rw [s2_rtt]; exact s1_rlo,
@@ -2418,6 +2425,90 @@ theorem accept_syn_full_spec {B E : Type}
       rw [ha_rs, ha_sc, s2_receive_shift, s2_rcv]
       dsimp only [s1_pre]
       cases scaling : s2.agreed.scaling <;>
-        simp [scaling, shiftValue, capacityEq, Slice.len_val]⟩
+        simp [scaling, shiftValue, capacityEq, Slice.len_val]⟩, ?_⟩
+  change s2.rtt.estimate = none
+  rw [s2_rtt]
+  exact initialEmpty
+
+theorem accept_syn_full_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM)
+    (c c' : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (ends : conn.Ends) (now : U64)
+    (hlis : c.state = .Listen)
+    (h : user.Conn.accept_syn bR bM eR eM c mss ws sack_perm seg ends now = ok c') :
+    ColdMaskSound c' ∧
+    (RttProofs.config c'.rtt_config).Valid ∧
+    (RttProofs.tcp c'.rtt).Bounded ∧
+    1000 ≤ c'.rtt.rto.val ∧ c'.rtt.rto.val ≤ 60000 ∧
+    CongestionWf c'.congestion c'.cc.cubic ∧
+    c'.send.max_window.val ≤ 1073725440 ∧
+    c'.send.window.val ≤ 1073741824 ∧
+    c'.recv.edge.val - c'.recv.next.val ≤ 1073741824 ∧
+    c'.recv.edge.val < seq.LIMIT.val - 1 ∧
+    c'.keep_alive_from = now ∧
+    c'.retrans.una_since = now ∧
+    c'.outstanding_since = now ∧
+    c'.last_heard = now ∧
+    c'.timers.idle = seq.FAR ∧
+    c'.keep_alive_at = seq.FAR ∧
+    c'.user_timeout_at = seq.FAR ∧
+    c'.keep_alive_owed = conn.KeepAlive.No ∧
+    c'.probes_unanswered = 0#u8 ∧
+    c'.opened = c.opened ∧
+    c'.reopen = c.reopen ∧
+    c'.nagle = c.nagle ∧
+    c'.idle = c.idle ∧
+    c'.ack_delay_ms = c.ack_delay_ms ∧
+    c'.keep_alive_ms = c.keep_alive_ms ∧
+    c'.user_timeout_ms = c.user_timeout_ms ∧
+    c'.retrans.r2_ms = c.retrans.r2_ms ∧
+    c'.tos = c.tos ∧
+    c'.hop_limit = c.hop_limit ∧
+    c'.challenge = c.challenge ∧
+    c'.cc.algorithm = c.cc.algorithm ∧
+    c'.ecn.ece_owed = false ∧
+    c'.ecn.cwr_owed = false ∧
+    c'.ecn.timer_hold = false ∧
+    c'.ecn.reduced_until = 0#u64 ∧
+    c'.karn.active = false ∧
+    c'.recv_cold.urgent_signaled = false ∧
+    c'.last_ack_sent = c'.recv.next ∧
+    c'.agreed.send_mss.val ≤
+      min (match mss with | none => (match ends.network with | .V4 _ _ => 536 | .V6 _ _ => 1220) | some m => m.val)
+          (match ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+        (match c'.agreed.stamps with | .On => 12 | .Off => 0) ∧
+    (c'.agreed.stamps = .On →
+      ∃ v e, seg.stamps = some (v, e) ∧ c'.ts_recent = v ∧ c'.recv_cold.ts_recent_at = now) ∧
+    1000 ≤ c'.rtt_config.minimum.val ∧
+    c'.recv.edge.val - c'.recv.next.val ≤ 65535 * 2 ^ c'.agreed.receive_shift.val ∧
+    c'.recv.edge.val - c'.recv.next.val ≤ (lw.view c'.recv.buffer.storage).length - c'.recv.buffer.len.val ∧
+    c'.retrans.probe_since = seq.FAR ∧
+    c'.retrans.negative_advice_owed = false ∧
+    c'.probe_answered = conn.Answered.No ∧
+    c'.has_rx_ack_window = false ∧
+    c'.recv.unacknowledged = 0#u8 ∧
+    c'.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } ∧
+    c'.rtt.rto.val = 1000 ∧
+    c'.rtt.short_syn_timeout = false ∧
+    c'.send_cold.ts_bytes = 0#u32 ∧
+    c'.send_cold.ts_bytes_at = 0#u64 ∧
+    c'.send_cold.urgent_active = false ∧
+    c'.recv.urgent = c'.recv.next ∧
+    (c'.agreed.scaling = conn.Scaling.On ↔ ws.isSome = true) ∧
+    c'.retrans.r1_ms = c.retrans.r1_ms ∧
+    c'.agreed.receive_mss.val + 20 ≤ 1480 ∧
+    (c'.agreed.ecn = conn.Ecn.On →
+      arrive.has seg.flags arrive.ECE = ok true ∧ arrive.has seg.flags arrive.CWR = ok true) ∧
+    c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧
+    c'.agreed.receive_shift.val =
+      (match c'.agreed.scaling with
+       | .On => tcpShiftFor (lw.view c'.recv.buffer.storage).length
+       | .Off => 0) := by
+  exact (accept_syn_with_estimator_spec bR bM eR eM lw c c' mss ws sack_perm seg ends now hlis h).1
+
+#print axioms accept_syn_with_estimator_spec
 
 end TcpLayerTopHandshakeListenSynTrace
