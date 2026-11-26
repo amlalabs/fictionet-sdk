@@ -3171,6 +3171,7 @@ structure IdleView (c d : conn.Conn B E) : Prop where
   retransmit : d.timers.retransmit = c.timers.retransmit
   reopen : d.reopen = c.reopen
   retrans : d.retrans = c.retrans
+  send_cold : d.send_cold = c.send_cold
 
 theorem IdleView.trans {c d e : conn.Conn B E} (h1 : IdleView c d) (h2 : IdleView d e) :
     IdleView c e :=
@@ -3182,7 +3183,7 @@ theorem IdleView.trans {c d e : conn.Conn B E} (h1 : IdleView c d) (h2 : IdleVie
     h2.last_heard.trans h1.last_heard, h2.keep_alive_at.trans h1.keep_alive_at,
     h2.user_timeout_at.trans h1.user_timeout_at, h2.now.trans h1.now,
     h2.idle_timer.trans h1.idle_timer, h2.retransmit.trans h1.retransmit,
-    h2.reopen.trans h1.reopen, h2.retrans.trans h1.retrans⟩
+    h2.reopen.trans h1.reopen, h2.retrans.trans h1.retrans, h2.send_cold.trans h1.send_cold⟩
 
 /-- The idle-timer clauses of `ProcRowOk` (`NotBeforeInv.idle_deadlines_exact` on an
 idle row, `user_timeout_valid`, `idle_positive_and_eligible`) for the row `d`. -/
@@ -3308,6 +3309,8 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     -- at now + RTO by `handle_ece`; SND.UNA's and the outstanding time kept or set to
     -- now and the probe time kept or cleared by `zwp_acked`
     c'.rtt = c.rtt ∧ c'.reopen = c.reopen ∧
+    (c'.send_cold.urgent = c.send_cold.urgent ∧
+      c'.send_cold.urgent_active = c.send_cold.urgent_active) ∧
     ((c'.timers.retransmit = c.timers.retransmit ∨
        c'.timers.retransmit = core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)) ∧
       (c.timers.retransmit ≠ seq.FAR → c.timers.retransmit.val ≤ c'.timers.retransmit.val)) ∧
@@ -3415,7 +3418,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
       (fun h => ⟨((hT h).2.2.2 hne1 hne2 hne3).2.2.2.2.2.1,
         ((hT h).2.2.2 hne1 hne2 hne3).2.2.2.2.2.2⟩)
   have h2buf : c2.send.buffer = c.send.buffer := (hwin2 hrange).2.2.2 hnlt
-  obtain ⟨s_rtt, s_ro, s_rt, s_us, s_ps, s_os, s_off, -⟩ := hsame hne1 hne2 hne3 hrange hnlt
+  obtain ⟨s_rtt, s_ro, s_urg, s_rt, s_us, s_ps, s_os, s_off, -⟩ := hsame hne1 hne2 hne3 hrange hnlt
   -- `heard`.
   obtain ⟨c3', hc3', hc3eq, h3rt, -, h3tw, h3per, h3wake⟩ :=
     TcpLayerTopDataArriveAck.alive_heard_wake_spec iR iM eR eM c2 c2.now
@@ -3428,11 +3431,12 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
       c3.outstanding_since = c2.outstanding_since ∧ c3.idle = c2.idle ∧
       c3.keep_alive_ms = c2.keep_alive_ms ∧ c3.user_timeout_ms = c2.user_timeout_ms := by
     rw [hc3eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have h3_cold : c3.send_cold = c2.send_cold := by rw [hc3eq]
   -- `note_timestamp`.
   have h43 : c4.rtt_config = c3.rtt_config ∧ c4.timers = c3.timers ∧ c4.send = c3.send ∧
       c4.now = c3.now ∧ c4.reopen = c3.reopen ∧ IdleView c3 c4 := by
     cases hs : c3.agreed.stamps
-    · rw [hc4b (fun _ => hs)]; exact ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+    · rw [hc4b (fun _ => hs)]; exact ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
     · obtain ⟨c4', hc4', hform⟩ :=
         TcpLayerTopCloseArriveSyncSpec.note_timestamp_spec (iR := iR) (iM := iM) (eR := eR)
           (eM := eM) c3 sg (by rw [h3.2.2.2]; exact env.next_lim)
@@ -3440,12 +3444,12 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
       obtain rfl := TcpLayerArrive.ok_inj hc4'
       revert hform
       cases sg.stamps with
-      | none => intro hform; rw [hform]; exact ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+      | none => intro hform; rw [hform]; exact ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
       | some q0 =>
         rcases q0 with ⟨v, e⟩
         rintro ⟨pos, -, hform⟩
         rw [hform]
-        split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+        split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
   -- The ECN steps.
   have h54 : c5.rtt_config = c4.rtt_config ∧ c5.timers = c4.timers ∧ c5.send = c4.send ∧
       c5.reopen = c4.reopen ∧ IdleView c4 c5 := by
@@ -3454,14 +3458,14 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
         { c4 with ecn := { tailEcn c4 sg with ece_owed := true } }
       rw [hc5a hce.1 hce.2] at hm5
       obtain rfl := TcpLayerArrive.ok_inj hm5
-      exact ⟨rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+      exact ⟨rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
     · have hoff : ce = true → c4.agreed.ecn = .Off := by
         intro hc
         cases he : c4.agreed.ecn
         · rfl
         · exact absurd ⟨hc, he⟩ hce
       rw [hc5b hoff]
-      exact ⟨rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+      exact ⟨rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
   -- The text stage.
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hmin : min c.recv.edge.val
@@ -3488,7 +3492,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   have v56 : IdleView c5 c6 := by
     rw [heq]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      h6idl, h6rt, rfl, rfl⟩
+      h6idl, h6rt, rfl, rfl, rfl⟩
   obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; intro hh; cases hh)
   have e6 : c6.rtt_config = c5.rtt_config ∧ c6.send = c5.send ∧ c6.now = c5.now := by
     rw [heq]; exact ⟨rfl, rfl, rfl⟩
@@ -3498,12 +3502,12 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   rotate_left 8
   · have v : IdleView c3 { c6 with owes := c6.owes || tailOwes c6 u } :=
       ((h43.2.2.2.2.2.trans h54.2.2.2.2).trans v56).trans
-        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     obtain ⟨v3rtt, v3ro, v3ret, v3os, v3id, v3kam, v3utm⟩ := v3
     have vs : ({ c6 with owes := c6.owes || tailOwes c6 u } : conn.Conn B E).send = c2.send := v.send.trans h3.2.1
     refine ⟨vs, by rw [vs]; exact h2iss, by rw [vs]; exact h2max, by rw [vs]; exact h2buf,
       by rw [vs]; exact h2fk.1, v.rtt.trans (v3rtt.trans s_rtt), v.reopen.trans (v3ro.trans s_ro),
-      by rw [v.retransmit, h3rt]; exact s_rt, by rw [v.retrans, v3ret]; exact s_us,
+      by rw [v.send_cold, h3_cold]; exact s_urg, by rw [v.retransmit, h3rt]; exact s_rt, by rw [v.retrans, v3ret]; exact s_us,
       by rw [v.retrans, v3ret]; exact s_ps, by rw [v.outstanding_since, v3os]; exact s_os,
       v.idle.trans (v3id.trans h2idle), v.keep_alive_ms.trans (v3kam.trans h2kam),
       v.user_timeout_ms.trans (v3utm.trans h2utm), fun hoff => ?_, fun hon => ?_⟩
@@ -4701,7 +4705,7 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hce_back hbytes hdata samp hsamp
     m
   obtain ⟨-, -, k_una, k_next, k_now, h'st, h'tw, h'twf, h'wake, hsend, k_iss, k_max, k_buf, k_fin, k_rtt,
-    k_ro, k_rt, k_us, k_ps, k_os, k_idle, k_kam, k_utm, k_off, k_on⟩ :=
+    k_ro, -, k_rt, k_us, k_ps, k_os, k_idle, k_kam, k_utm, k_off, k_on⟩ :=
     go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin
       hfin hverd hak hbytes o_kam o_utm o_iff o_os

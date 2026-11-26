@@ -413,6 +413,8 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     c'.send.max = c.send.max ∧ c'.send.buffer = c.send.buffer ∧
     c'.rtt = c.rtt ∧
     receiveSettings c' = receiveSettings c ∧
+    (c'.send_cold.urgent = c.send_cold.urgent ∧
+      c'.send_cold.urgent_active = c.send_cold.urgent_active) ∧
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
       (boardSeqs (boardOf ((runsLaw laws).view c'.recv.early.rows) c'.recv.early.len)) samp
     RcvSyncAt (runsLaw laws) c' inc.agreed (inc.proto ++ [.received x]) ∧
@@ -427,7 +429,7 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   have o_kam := hwf.2.2.2.2.2.2.2.2.2.2.1
   have o_utm := hwf.2.2.2.2.2.2.2.2.2.2.2.1
   have o_iff := hwf.2.2.2.2.2.2.2.2.2.2.2.2.1
-  obtain ⟨-, -, k_una, k_next, k_now, -, -, -, -, -, k_iss, k_max, k_buf, k_fin, k_rtt, -⟩ :=
+  obtain ⟨-, -, k_una, k_next, k_now, -, -, -, -, -, k_iss, k_max, k_buf, k_fin, k_rtt, -, k_urg, -⟩ :=
     go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin
       hfin hverd hak hbytes o_kam o_utm o_iff o_os
@@ -482,7 +484,7 @@ theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     fun hf => ?_, fun hlt => ?_, by rw [k_una, k_next]; exact w_un,
     by rw [k_next, k_max]; exact w_nm, k_now, k_fin,
     by rw [hc', htext]; exact hhas5, by rw [hc', htext]; exact hwindow5,
-    k_iss, k_una, k_max, k_buf, k_rtt, by rw [hc']; exact hsettings6.trans hsettings5, ?_⟩
+    k_iss, k_una, k_max, k_buf, k_rtt, by rw [hc']; exact hsettings6.trans hsettings5, k_urg, ?_⟩
   · rcases hr with ho | hd
     · left; rw [howes, h6owes, h5owes, ho]; rfl
     · right; rw [hdef]; exact hd
@@ -1371,7 +1373,7 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
       f ≠ .unsent_syn_no_syns → f ≠ .ecn_setup_syn_ack → f ≠ .syn_probe_unanswered →
       f ≠ .receive_mss_ok → f ≠ .path_room → f ≠ .our_syns_ws →
       f ≠ .agreed_sync → f ≠ .rto_sync →
-      f ≠ .settings_sync →
+      f ≠ .settings_sync → f ≠ .urgent_sync →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc') :
     ∃ rows',
       let s' : Tcp M Bf Rn Rw Ow := { s with
@@ -1404,7 +1406,7 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
   -- octets past SND.NXT: the four progress clauses of `ProcRowOk`
   obtain ⟨hready, t_st, t_agr, t_reset, t_r1, t_r2, t_r2s, t_tso, t_ends, t_rep, t_gen, t_slen,
     t_fin, t_len, t_un, t_nm, t_now, t_fin_eq, t_has, t_window, t_iss, t_una, t_max, t_send_buf,
-    t_rtt, t_settings, t_rcv, t_buf, t_early, t_est⟩ :=
+    t_rtt, t_settings, t_urg, t_rcv, t_buf, t_early, t_est⟩ :=
     go_slice_tail_owes (config := config) (key := key)
     hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hak
     hurg hce_back hbytes hdata samp hsamp
@@ -1900,9 +1902,25 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
     · subst f
       rw [hinc']
       exact received_settings_field hmatch0 hact hno_syn t_settings
+    by_cases hsend_urgent : f = .urgent_sync
+    · subst f
+      have hoff : ackedStreamOffset inc.agreed (inc.proto ++ [.received x]) =
+          ackedStreamOffset inc.agreed inc.proto := by
+        conv_lhs => unfold ackedStreamOffset
+        rw [TcpLayerTopDataRfcRx.withPrefix_snoc, List.foldl_append, List.foldl_cons,
+          List.foldl_nil]
+        dsimp only
+        rw [← TcpLayerTopDataUserHelpers.sndState_snoc, hsame_una,
+          TcpProtoSpec.SendStream.lt32_self, Bool.and_false]
+        rfl
+      dsimp only [Fld.holds]
+      intro _
+      rw [hentries, TcpLayerTopDataArriveRfcCore.urgentEndOffset_snoc_rx, hagreed, hproto,
+        hoff, t_iss, t_urg.1, t_urg.2]
+      exact hmatch0.urgent_sync hft
     exact hfields f hts hack_timer hsnd hn hp ho hr he hw ha hc ht hs hb hy hl hg hfc hfs hph hv hba hst hwin hus huf
       hsent hwritten hbytes hlisten hsyn_sent hpassive hreopened hresumed hcarried hfin_closing hsyn_text
-      hsyn_peer htw hno_syns hecn_syn hsyn_probe hmss hroom hsyn_ws hag hrt hset
+      hsyn_peer htw hno_syns hecn_syn hsyn_probe hmss hroom hsyn_ws hag hrt hset hsend_urgent
   have hok : ProcRowOk mem laws config key s' l' at_ c' inc' :=
     goStep_slice_procRowOk (s' := s') hR hRows hNB hDue hslot hcs_nm hmatch0 env hrecv0 hdec hsg
       rfl hrep0 hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hak hce_back samp hsamp m
