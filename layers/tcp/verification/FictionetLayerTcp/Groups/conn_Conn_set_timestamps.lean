@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetInterfaceStreams.Groups.tcp_TcpHopLimit
 public import FictionetLayerTcp.Groups.congestion_Algorithm
+public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.alive_Conn_start_keeping
@@ -76,8 +77,58 @@ def conn.Conn.set_timestamps
     then
       if self.send.max = self.send.iss
       then ok { self with state := s, offer_timestamps := enabled }
+      else
+        let b2 ←
+          match s with
+          | conn.State.Closed => ok false
+          | conn.State.Listen => ok false
+          | conn.State.SynSent => ok false
+          | conn.State.SynReceived => ok true
+          | conn.State.Established => ok false
+          | conn.State.FinWait1 => ok false
+          | conn.State.FinWait2 => ok false
+          | conn.State.CloseWait => ok false
+          | conn.State.Closing => ok false
+          | conn.State.LastAck => ok false
+          | conn.State.TimeWait => ok false
+        if b2
+        then
+          let (o, b3) ←
+            match self.opened with
+            | conn.Opened.Active => ok (conn.Opened.Active, false)
+            | conn.Opened.Passive => ok (conn.Opened.Passive, true)
+          if b3
+          then
+            ok
+              { self with state := s, opened := o, offer_timestamps := enabled
+              }
+          else ok { self with state := s, opened := o }
+        else ok { self with state := s }
+    else
+      let b2 ←
+        match s with
+        | conn.State.Closed => ok false
+        | conn.State.Listen => ok false
+        | conn.State.SynSent => ok false
+        | conn.State.SynReceived => ok true
+        | conn.State.Established => ok false
+        | conn.State.FinWait1 => ok false
+        | conn.State.FinWait2 => ok false
+        | conn.State.CloseWait => ok false
+        | conn.State.Closing => ok false
+        | conn.State.LastAck => ok false
+        | conn.State.TimeWait => ok false
+      if b2
+      then
+        let (o, b3) ←
+          match self.opened with
+          | conn.Opened.Active => ok (conn.Opened.Active, false)
+          | conn.Opened.Passive => ok (conn.Opened.Passive, true)
+        if b3
+        then
+          ok { self with state := s, opened := o, offer_timestamps := enabled }
+        else ok { self with state := s, opened := o }
       else ok { self with state := s }
-    else ok { self with state := s }
 
 /-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B, E>}::apply_setting]:
     Source: 'layers/tcp/src/conn.rs'
