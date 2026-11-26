@@ -26,7 +26,6 @@ namespace TcpLayerTopHandshakeSynSentFolded
 /-- The native reset branch on a SYN-SENT segment with a valid ACK. -/
 def SynSentResetGuard {Bf Rn : Type} (row : conn.Conn Bf Rn)
     (flags : U8) (wireAck : U32) : Prop :=
-  ((flags &&& arrive.SYN) != 0#u8) = false ∧
   ((flags &&& arrive.ACK) != 0#u8) = true ∧
   ((flags &&& arrive.RST) != 0#u8) = true ∧
   (∀ ack, seq.lift_seq row.send.una wireAck = ok ack →
@@ -190,22 +189,28 @@ theorem arrive_synSent_quiet {M Bf Rn Rw Ow : Type}
     cases outcome <;> simp only [SynSentQuietOutcome] at guard
     case dropSilent =>
       have drop : SynSentDropGuard row sg.flags sg.ack := guard
-      have synFalse : spec.header.flags.syn = false := by
+      have synFalse (notRst : spec.header.flags.rst = false) : spec.header.flags.syn = false := by
+        have nativeNotRst := wireRst.symm.trans notRst
+        have noSyn := drop.1.resolve_right (fun rst => by rw [nativeNotRst] at rst; cases rst)
         rw [flagSpec]
         exact TcpLayerArrive.ok_inj ((TcpLayerArrive.has_syn sg.flags).symm.trans (by
-          rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, drop.1]))
+          rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, noSyn]))
       by_cases ackEnabled : spec.header.flags.ack = true
       · have check := drop.2 (wireAck.symm.trans ackEnabled) ack lift
         simp only [Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, ackEnabled,
-          true_and, Option.getD_some, badWire, check, ← wireRst, synFalse]
-        cases spec.header.flags.rst <;> simp
+          true_and, Option.getD_some, badWire, check, ← wireRst]
+        cases rst : spec.header.flags.rst
+        · simp [synFalse rst]
+        · simp
       · have ackOff := Bool.eq_false_iff.mpr ackEnabled
-        cases spec.header.flags.rst <;> simp [ackOff, synFalse]
+        cases rst : spec.header.flags.rst
+        · simp [ackOff, synFalse rst]
+        · simp [ackOff]
     case reset =>
       have reset : SynSentResetGuard row sg.flags sg.ack := guard
-      have good := reset.2.2.2 ack lift
-      have ackEnabled := wireAck.trans reset.2.1
-      have rstEnabled := wireRst.trans reset.2.2.1
+      have good := reset.2.2 ack lift
+      have ackEnabled := wireAck.trans reset.1
+      have rstEnabled := wireRst.trans reset.2.1
       simp only [Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, ackEnabled,
         true_and, Option.getD_some, badWire, good, rstEnabled]
     case replyRst =>
@@ -285,7 +290,7 @@ theorem arrive_synSent_quiet {M Bf Rn Rw Ow : Type}
     obtain ⟨after, rows', resetNative, take, count, get, other⟩ :=
       TcpLayerTopHandshakeSynSentDropStep.take_general_synSent_reset_ack
         mem laws base net bytes sy ce effective decode segment notIgnored nativeFind slot state
-        clockAtMax oldClock quietAtClock far unaLimit una reset.1 reset.2.1 reset.2.2.1 reset.2.2.2
+        clockAtMax oldClock quietAtClock far unaLimit una reset.1 reset.2.1 reset.2.2
     have advice : (row.retrans.negative_advice_owed || base.advice_owed) = base.advice_owed := by
       cases has : base.advice_owed
       · rw [baseRel.host_queue.advice_owed_sound has at_ row slot]
