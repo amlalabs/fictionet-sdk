@@ -533,7 +533,7 @@ theorem abort_spec (c : conn.Conn B E) :
           c'.reset = conn.Reset.Owed c.ends w (c.tos &&& 252#u8) c.hop_limit
             (match c.agreed.stamps with | .On => true | .Off => false)
             (match c.agreed.stamps with | .On => tv | .Off => 0#u32)
-            (match c.agreed.stamps with | .On => c.ts_recent | .Off => 0#u32)) ∧
+            0#u32) ∧
         (¬ AbortSends c.state → c'.reset = c.reset)) := by
   obtain ⟨w, hw, hwv⟩ := TcpLayerArrive.wire_val c.send.max
   obtain ⟨tv, htv, htvv⟩ := tx_tsval_spec iR iM eR eM c
@@ -577,7 +577,7 @@ theorem abort_spec (c : conn.Conn B E) :
     let r' : conn.Reset := conn.Reset.Owed c.ends w' (c.tos &&& 252#u8) c.hop_limit
       (match c.agreed.stamps with | .On => true | .Off => false)
       (match c.agreed.stamps with | .On => tv | .Off => 0#u32)
-      (match c.agreed.stamps with | .On => c.ts_recent | .Off => 0#u32)
+      0#u32
     let c' : conn.Conn B E := { c with
       state := conn.State.Closed,
       owes := true,
