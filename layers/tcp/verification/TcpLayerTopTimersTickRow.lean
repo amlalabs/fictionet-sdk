@@ -1391,7 +1391,7 @@ theorem userTimeoutExpiredAt_eq_false_of_not_reached {Bf Rn : Type}
     userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false := by
   by_cases hms : row.user_timeout_ms = seq.FAR
   · apply userTimeoutExpiredAt_eq_false_of_none_timeout
-    have hset := hrm.settings_sync.2.2.2.2.1
+    have hset := hrm.settings_sync.2.2.2.1
     rw [hms] at hset; simpa using hset
   by_cases hmax : row.send.una.val < row.send.max.val
   · by_cases hpa : probesAnswered inc.agreed inc.proto = true
@@ -1428,7 +1428,7 @@ theorem userTimeoutExpiredAt_eq_false_of_not_reached {Bf Rn : Type}
               have : now.val ≠ seq.FAR.val := fun h => hnow_eq (UScalar.eq_of_val_eq h)
               omega
             omega
-      have hset := hrm.settings_sync.2.2.2.2.1
+      have hset := hrm.settings_sync.2.2.2.1
       simp only [hms, ↓reduceIte] at hset
       have heo := earliestOutstanding_of_row hrm hft hiss huna hdiff
       simp only [hmax, ↓reduceIte] at heo
@@ -1493,7 +1493,7 @@ theorem idle_due_true_rfc {Bf Rn : Type}
           have hsyn_f : (row.send.una == row.send.iss) = false := by
             simp [beq_eq_false_iff_ne, hsyn]
           exact absurd ⟨hw, by rw [hp], hsyn_f⟩ hnz_cond
-    have hset := hrm.settings_sync.2.2.2.2.1
+    have hset := hrm.settings_sync.2.2.2.1
     simp only [hms_ne, ↓reduceIte] at hset
     have heo := earliestOutstanding_of_row hrm hft hiss huna hdiff
     simp only [hmax, ↓reduceIte] at heo
@@ -1515,7 +1515,7 @@ theorem idle_due_true_rfc {Bf Rn : Type}
     have heo := earliestOutstanding_of_row hrm hft hiss huna hdiff
     simp only [hmax, ↓reduceIte] at heo
     have hka_on : (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true := by
-      have hset := hrm.settings_sync.2.2.2.2.2.1
+      have hset := hrm.settings_sync.2.2.2.2.1
       rw [hset]; simp [hka2.1]
     have hprobes : 2 ≤ keepAlivesUnanswered inc.agreed inc.proto := by
       have := (hrm.alive_sync hft).1
@@ -1548,199 +1548,70 @@ theorem check_retrans_r1_r2_spec {B E : Type}
       row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes
     let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
     let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.retrans.r2_ms
-    let elapsed : Nat := now.val - since.val
+    let blocked := ¬ zwpAnswered ∧ since ≠ seq.FAR ∧
+      r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
+      conn.R1_RETRANSMISSIONS.val ≤ row.retrans.retransmissions.val
     ∃ allow row',
       arrive.Conn.check_retrans_r1_r2 bR bM eR eM row now = ok (allow, row') ∧
-      (allow = false →
-        ¬ zwpAnswered ∧ since ≠ seq.FAR ∧ r2.val < seq.FAR.val ∧ r2.val ≤ elapsed ∧
-        row' = { row with resend := conn.Resend.No }) ∧
-      (allow = true →
-        (zwpAnswered ∨ since = seq.FAR ∨ elapsed < row.retrans.r1_ms.val) ∧ row' = row ∨
-        (¬ zwpAnswered ∧ since ≠ seq.FAR ∧
-         ¬ (r2.val < seq.FAR.val ∧ r2.val ≤ elapsed) ∧
-         row.retrans.r1_ms.val ≤ elapsed ∧
-         ∃ mask : U8,
-           (mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-           row' = { row with
-             cold_mask := mask,
-             retrans := { row.retrans with r1_advised := true, negative_advice_owed := true },
-             reports :=
-               match row.retrans.r1_advised, row.reports.enabled with
-               | false, conn.ReportSwitch.On => { row.reports with r1 := true, pending := true }
-               | _, _ => row.reports })) := by
+      (allow = false → blocked ∧ row' = { row with resend := conn.Resend.No }) ∧
+      (allow = true → row' = row ∧ ¬ blocked) := by
   dsimp only
-  have hrow_pa : ∀ (a : conn.Answered), a = row.probe_answered →
-      { row with probe_answered := a } = row := fun a ha => by rw [ha]
-  have hrow_no_pa : ∀ (a : conn.Answered), a = row.probe_answered →
-      { row with resend := conn.Resend.No, probe_answered := a } =
-      { row with resend := conn.Resend.No } := fun a ha => by rw [ha]
   set since : U64 :=
     if (!decide (row.send.una = row.send.iss) && (row.send.window == 0#u64)) = true
     then row.retrans.probe_since else row.retrans.una_since
   set r2 : U64 := if decide (row.send.una = row.send.iss) = true
     then row.retrans.r2_syn_ms else row.retrans.r2_ms
-  have hsince_eq : (if (decide (¬ (row.send.una = row.send.iss)) && decide (row.send.window = 0#u64)) = true
+  have hsince_eq : (if (decide (row.send.una ≠ row.send.iss) &&
+      decide (row.send.window = 0#u64)) = true
       then ok row.retrans.probe_since else ok row.retrans.una_since) = ok since := by
-    by_cases h1 : row.send.una = row.send.iss <;> by_cases h2 : row.send.window = 0#u64 <;>
-      simp [since, h1, h2]
+    by_cases syn : row.send.una = row.send.iss <;>
+      by_cases window : row.send.window = 0#u64 <;> simp [since, syn, window]
   have hr2_eq : (if row.send.una = row.send.iss
       then ok row.retrans.r2_syn_ms else ok row.retrans.r2_ms) = ok r2 := by
-    by_cases h1 : row.send.una = row.send.iss <;> simp [r2, h1]
-  by_cases hza : row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧
-      row.probe_answered = conn.Answered.Yes
-  · refine ⟨true, row, ?_, (fun h => by cases h), (fun _ => Or.inl ⟨Or.inl hza, rfl⟩)⟩
-    unfold arrive.Conn.check_retrans_r1_r2
-    rw [hza.2.2]
-    simp only [bind_ok, uncurry_apply_pair, Bool.and_true]
-    have hc : (decide (¬row.send.una = row.send.iss) && decide (row.send.window = 0#u64)) = true := by
-      simp [hza.1, hza.2.1]
-    simp only [hc, ↓reduceIte, hrow_pa _ hza.2.2.symm]
-  · by_cases hfar : since = seq.FAR
-    · refine ⟨true, row, ?_, (fun h => by cases h),
-        (fun _ => Or.inl ⟨Or.inr (Or.inl hfar), rfl⟩)⟩
-      unfold arrive.Conn.check_retrans_r1_r2
-      cases hpa : row.probe_answered
-      · simp only [bind_ok, uncurry_apply_pair, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-        rw [hsince_eq, bind_ok]
-        simp only [hfar, ↓reduceIte, hrow_pa _ hpa.symm]
-      · have hnc : ¬ ((decide (¬row.send.una = row.send.iss) && decide (row.send.window = 0#u64)) = true) := by
-          simp only [Bool.and_eq_true, decide_eq_true_eq]
-          rintro ⟨h1, h2⟩; exact hza ⟨h1, h2, hpa⟩
-        simp only [bind_ok, uncurry_apply_pair, Bool.and_true]
-        rw [ite_eq_right hnc, hsince_eq, bind_ok]
-        simp only [hfar, ↓reduceIte, hrow_pa _ hpa.symm]
-    · obtain ⟨el, hel, helv⟩ := seq_sub0_spec now since
-      by_cases hr2_hit : r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val
-      · have hr2_b : (decide (r2 < seq.FAR) && decide (el >= r2)) = true := by
-          simp [UScalar.lt_equiv, uscalar_ge_iff, helv, hr2_hit.1, hr2_hit.2]
-        refine ⟨false, { row with resend := conn.Resend.No }, ?_,
-          (fun _ => ⟨hza, hfar, hr2_hit.1, hr2_hit.2, rfl⟩), (fun h => by cases h)⟩
-        unfold arrive.Conn.check_retrans_r1_r2
-        cases hpa : row.probe_answered
-        · simp only [bind_ok, uncurry_apply_pair, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-          rw [hsince_eq, bind_ok]
-          simp only [hfar, ↓reduceIte]
-          rw [hel, bind_ok, hr2_eq, bind_ok]
-          simp only [hr2_b, ↓reduceIte, hrow_no_pa _ hpa.symm]
-        · have hnc : ¬ ((decide (¬row.send.una = row.send.iss) && decide (row.send.window = 0#u64)) = true) := by
-            simp only [Bool.and_eq_true, decide_eq_true_eq]
-            rintro ⟨h1, h2⟩; exact hza ⟨h1, h2, hpa⟩
-          simp only [bind_ok, uncurry_apply_pair, Bool.and_true]
-          rw [ite_eq_right hnc, hsince_eq, bind_ok]
-          simp only [hfar, ↓reduceIte]
-          rw [hel, bind_ok, hr2_eq, bind_ok]
-          simp only [hr2_b, ↓reduceIte, hrow_no_pa _ hpa.symm]
-      · have hr2_b : ¬ ((decide (r2 < seq.FAR) && decide (el >= r2)) = true) := by
-          simp only [Bool.and_eq_true, decide_eq_true_eq, UScalar.lt_equiv, uscalar_ge_iff, helv]
-          exact hr2_hit
-        by_cases hr1_hit : row.retrans.r1_ms.val ≤ now.val - since.val
-        · have hr1_b : el >= row.retrans.r1_ms := by
-            simpa [uscalar_ge_iff, helv] using hr1_hit
-          set rep' : conn.Reports :=
-            match row.retrans.r1_advised, row.reports.enabled with
-            | false, conn.ReportSwitch.On => { row.reports with r1 := true, pending := true }
-            | _, _ => row.reports
-          set rowMid : conn.Conn B E :=
-            { row with
-              retrans := { row.retrans with r1_advised := true, negative_advice_owed := true },
-              reports := rep' }
-          obtain ⟨mask, hmask, hcm_eq⟩ := refresh_cold_mask_spec bR bM eR eM rowMid
-          refine ⟨true, { rowMid with cold_mask := mask }, ?_, (fun h => by cases h),
-            (fun _ => Or.inr ⟨hza, hfar, hr2_hit, hr1_hit, mask, hcm_eq, rfl⟩)⟩
-          unfold arrive.Conn.check_retrans_r1_r2
-          cases hpa : row.probe_answered
-          · simp only [bind_ok, uncurry_apply_pair, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-            rw [hsince_eq, bind_ok]
-            simp only [hfar, ↓reduceIte]
-            rw [hel, bind_ok, hr2_eq, bind_ok, ite_eq_right hr2_b, ite_eq_left hr1_b]
-            cases hadv : row.retrans.r1_advised with
-            | true =>
-              simp only [↓reduceIte, bind_ok, uncurry_apply_pair]
-              have hmid : { row with
-                  probe_answered := conn.Answered.No,
-                  retrans := { row.retrans with r1_advised := true, negative_advice_owed := true },
-                  reports := row.reports } = rowMid := by
-                dsimp only [rowMid, rep']; rw [hadv, ← hpa]
-              rw [hmid, hmask, bind_ok]
-              congr 2; dsimp only [rowMid]; rw [hpa]
-            | false =>
-              simp only [Bool.false_eq_true, ↓reduceIte]
-              cases he : row.reports.enabled with
-              | Off =>
-                simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-                have hmid : { row with
-                    probe_answered := conn.Answered.No,
-                    retrans := { row.retrans with r1_advised := true, negative_advice_owed := true },
-                    reports := { row.reports with enabled := conn.ReportSwitch.Off, r1 := row.reports.r1, pending := row.reports.pending } } = rowMid := by
-                  dsimp only [rowMid, rep']; rw [hadv, he, ← hpa]
-                  congr 1; cases hrp : row.reports; simp only [hrp] at he; subst he; rfl
-                rw [hmid, hmask, bind_ok]
-                congr 2; dsimp only [rowMid]; rw [hpa]
-              | On =>
-                simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
-                have hmid : { row with
-                    probe_answered := conn.Answered.No,
-                    retrans := { row.retrans with r1_advised := true, negative_advice_owed := true },
-                    reports := { row.reports with enabled := conn.ReportSwitch.On, r1 := true, pending := true } } = rowMid := by
-                  dsimp only [rowMid, rep']; rw [hadv, he, ← hpa]
-                rw [hmid, hmask, bind_ok]
-                congr 2; dsimp only [rowMid]; rw [hpa]
-          · have hnc : ¬ ((decide (¬row.send.una = row.send.iss) && decide (row.send.window = 0#u64)) = true) := by
-              simp only [Bool.and_eq_true, decide_eq_true_eq]
-              rintro ⟨h1, h2⟩; exact hza ⟨h1, h2, hpa⟩
-            simp only [bind_ok, uncurry_apply_pair, Bool.and_true]
-            rw [ite_eq_right hnc, hsince_eq, bind_ok]
-            simp only [hfar, ↓reduceIte]
-            rw [hel, bind_ok, hr2_eq, bind_ok, ite_eq_right hr2_b, ite_eq_left hr1_b]
-            cases hadv : row.retrans.r1_advised with
-            | true =>
-              simp only [↓reduceIte, bind_ok, uncurry_apply_pair]
-              have hmid : { row with
-                  probe_answered := conn.Answered.Yes,
-                  retrans := { row.retrans with r1_advised := true, negative_advice_owed := true },
-                  reports := row.reports } = rowMid := by
-                dsimp only [rowMid, rep']; rw [hadv, ← hpa]
-              rw [hmid, hmask, bind_ok]
-              congr 2; dsimp only [rowMid]; rw [hpa]
-            | false =>
-              simp only [Bool.false_eq_true, ↓reduceIte]
-              cases he : row.reports.enabled with
-              | Off =>
-                simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-                have hmid : { row with
-                    probe_answered := conn.Answered.Yes,
-                    retrans := { row.retrans with r1_advised := true, negative_advice_owed := true },
-                    reports := { row.reports with enabled := conn.ReportSwitch.Off, r1 := row.reports.r1, pending := row.reports.pending } } = rowMid := by
-                  dsimp only [rowMid, rep']; rw [hadv, he, ← hpa]
-                  congr 1; cases hrp : row.reports; simp only [hrp] at he; subst he; rfl
-                rw [hmid, hmask, bind_ok]
-                congr 2; dsimp only [rowMid]; rw [hpa]
-              | On =>
-                simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
-                have hmid : { row with
-                    probe_answered := conn.Answered.Yes,
-                    retrans := { row.retrans with r1_advised := true, negative_advice_owed := true },
-                    reports := { row.reports with enabled := conn.ReportSwitch.On, r1 := true, pending := true } } = rowMid := by
-                  dsimp only [rowMid, rep']; rw [hadv, he, ← hpa]
-                rw [hmid, hmask, bind_ok]
-                congr 2; dsimp only [rowMid]; rw [hpa]
-        · have hr1_b : ¬ (el >= row.retrans.r1_ms) := by
-            simpa [uscalar_ge_iff, helv] using hr1_hit
-          refine ⟨true, row, ?_, (fun h => by cases h),
-            (fun _ => Or.inl ⟨Or.inr (Or.inr (by omega)), rfl⟩)⟩
-          unfold arrive.Conn.check_retrans_r1_r2
-          cases hpa : row.probe_answered
-          · simp only [bind_ok, uncurry_apply_pair, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-            rw [hsince_eq, bind_ok]
-            simp only [hfar, ↓reduceIte]
-            rw [hel, bind_ok, hr2_eq, bind_ok, ite_eq_right hr2_b, ite_eq_right hr1_b, hrow_pa _ hpa.symm]
-          · have hnc : ¬ ((decide (¬row.send.una = row.send.iss) && decide (row.send.window = 0#u64)) = true) := by
-              simp only [Bool.and_eq_true, decide_eq_true_eq]
-              rintro ⟨h1, h2⟩; exact hza ⟨h1, h2, hpa⟩
-            simp only [bind_ok, uncurry_apply_pair, Bool.and_true]
-            rw [ite_eq_right hnc, hsince_eq, bind_ok]
-            simp only [hfar, ↓reduceIte]
-            rw [hel, bind_ok, hr2_eq, bind_ok, ite_eq_right hr2_b, ite_eq_right hr1_b, hrow_pa _ hpa.symm]
+    by_cases syn : row.send.una = row.send.iss <;> simp [r2, syn]
+  unfold arrive.Conn.check_retrans_r1_r2
+  by_cases below : row.retrans.retransmissions < conn.R1_RETRANSMISSIONS
+  · exact ⟨true, row, by simp [below], Bool.noConfusion,
+      fun _ => ⟨rfl, fun hit => (Nat.not_le_of_lt below) hit.2.2.2.2⟩⟩
+  rw [ite_eq_right below]
+  have count : conn.R1_RETRANSMISSIONS.val ≤ row.retrans.retransmissions.val := by
+    exact Nat.le_of_not_gt below
+  by_cases answered : row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧
+      row.probe_answered = .Yes
+  · refine ⟨true, row, ?_, Bool.noConfusion,
+      fun _ => ⟨rfl, fun hit => hit.1 answered⟩⟩
+    have guard : (decide (row.send.una ≠ row.send.iss) &&
+        decide (row.send.window = 0#u64)) = true := by
+      simp [answered.1, answered.2.1]
+    simp only [answered.2.2, bind_ok, uncurry_apply_pair, Bool.and_true, guard, ite_true]
+    rw [← answered.2.2]
+  cases probe : row.probe_answered <;> simp only [bind_ok, uncurry_apply_pair]
+  case' No => simp only [Bool.and_false, Bool.false_eq_true, ite_false]
+  case' Yes =>
+    have notExempt : ¬ ((decide (row.send.una ≠ row.send.iss) &&
+        decide (row.send.window = 0#u64)) = true) := by
+      simp only [Bool.and_eq_true, decide_eq_true_eq]
+      exact fun h => answered ⟨h.1, h.2, probe⟩
+    rw [Bool.and_true, ite_eq_right notExempt]
+  all_goals
+    rw [hsince_eq, bind_ok]
+    by_cases stopped : since = seq.FAR
+    · exact ⟨true, row, by simp [stopped, ← probe], Bool.noConfusion,
+        fun _ => ⟨rfl, fun hit => hit.2.1 stopped⟩⟩
+    rw [ite_eq_right stopped]
+    obtain ⟨elapsed, elapsedRead, elapsedValue⟩ := seq_sub0_spec now since
+    rw [elapsedRead, bind_ok, hr2_eq, bind_ok]
+    by_cases due : r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val
+    · have ready : (decide (r2 < seq.FAR) && decide (elapsed >= r2)) = true := by
+        simp [UScalar.lt_equiv, uscalar_ge_iff, elapsedValue, due.1, due.2]
+      exact ⟨false, { row with resend := .No }, by rw [ite_eq_left ready, ← probe],
+        fun _ => ⟨⟨by simpa only [probe] using answered, stopped, due.1, due.2, count⟩,
+          by rw [← probe]⟩, Bool.noConfusion⟩
+    · have notReady : ¬ ((decide (r2 < seq.FAR) && decide (elapsed >= r2)) = true) := by
+        simpa only [Bool.and_eq_true, decide_eq_true_eq, UScalar.lt_equiv, uscalar_ge_iff,
+          elapsedValue] using due
+      exact ⟨true, row, by rw [ite_eq_right notReady, ← probe], Bool.noConfusion,
+        fun _ => ⟨rfl, fun hit => due ⟨hit.2.2.1, hit.2.2.2.1⟩⟩⟩
 
 #print axioms timers_settle_spec
 #print axioms refresh_cold_mask_spec
