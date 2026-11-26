@@ -2634,6 +2634,10 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
           · rw [hpres.reports_close]; exact hrows.live_no_close_report i row hslot (by rw [← hpres.state]; exact hne)
           · exact hrows.live_no_close_report j rj hsj hne
+        est_fin_unsent := fun j rj hsj => by
+          rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+          · rw [hpres.state, hpres.send]; exact hrows.est_fin_unsent i row hslot
+          · exact hrows.est_fin_unsent j rj hsj
         rx_shift_eq := fun j rj hsj => by
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
           · rw [hpres.recv]; exact hrows.rx_shift_eq i row hslot
@@ -3447,6 +3451,10 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · rw [hpres.reports_close]; exact hrows.live_no_close_report nm.row row hslot (by rw [← hpres.state]; exact hne)
             · exact hrows.live_no_close_report j rj hsj hne
+          est_fin_unsent := fun j rj hsj => by
+            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+            · rw [hpres.state, hpres.send]; exact hrows.est_fin_unsent nm.row row hslot
+            · exact hrows.est_fin_unsent j rj hsj
           rx_shift_eq := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · rw [hpres.recv]; exact hrows.rx_shift_eq nm.row row hslot

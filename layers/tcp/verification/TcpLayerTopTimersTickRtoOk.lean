@@ -2001,6 +2001,7 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     cold_mask_sound := fields.cold_sound
     live_no_reset := by simpa only [state, fields.reset_eq] using slot.live_no_reset
     live_no_close_report := by simpa only [state, fields.close_report_eq] using slot.live_no_close_report
+    est_fin_unsent := by simpa only [state, fin] using slot.est_fin_unsent
     rx_shift_eq := by simpa only [recvBuf] using slot.rx_shift_eq
     retrans_limits_wf := by
       simpa only [stableLimits.1, stableLimits.2, fields.syn_limit_eq] using slot.retrans_limits_wf

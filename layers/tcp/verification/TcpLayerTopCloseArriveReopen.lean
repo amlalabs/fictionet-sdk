@@ -1820,6 +1820,10 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
             rw [htp02.reports]
             exact hRows.live_no_close_report j row hslot (by rw [htw]; intro h; cases h)
           · exact hRows.live_no_close_report j r' hsl0 hst
+        est_fin_unsent := fun j r' hsl' established => by
+          rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
+          · rw [hrf.state] at established; cases established
+          · exact hRows.est_fin_unsent j r' hsl0 established
         rx_shift_eq := fun j r' hsl' => by
           rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
           · rw [hrf.recv_buffer, htp02.recv]; exact hRows.rx_shift_eq j row hslot

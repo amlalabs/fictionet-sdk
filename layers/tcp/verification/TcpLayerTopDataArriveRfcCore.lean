@@ -2167,7 +2167,7 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
     · simp only [cs', heq, ↓reduceIte] at hinc0
       exact hRows.listen_start_clean _ hnm_l inc0 hinc0 hns
   have hRows' : RowsInv mem laws config key s' cs' (l ++ [ev]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', hls', ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', hls', ?_, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hs'_cnt]; exact hc, hle⟩
     · intro i r0 g hs' hnm
       have hnm_l := (hnames_eq _).mp hnm
@@ -2186,6 +2186,10 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0; rw [hreports]; exact hRows.live_no_close_report at_ row hslot (hstate ▸ hne0)
       · exact hRows.live_no_close_report i r0 hs hne0
+    · intro i r0 hs'
+      rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
+      · subst i; subst r0; rw [hstate, hsend]; exact hRows.est_fin_unsent at_ row hslot
+      · exact hRows.est_fin_unsent i r0 hs
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0; rw [hrecv_f]; exact hRows.rx_shift_eq at_ row hslot

@@ -284,6 +284,7 @@ structure ChangedRows {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   cold_mask_sound : ColdMaskSound row'
   live_no_reset : row'.state ≠ .Closed → row'.reset = conn.Reset.None
   live_no_close_report : row'.state ≠ .Closed → row'.reports.close = conn.CloseReport.None
+  est_fin_unsent : row'.state = .Established → ∀ at' : U64, row'.send.fin ≠ conn.Fin.Sent at'
   rx_shift_eq :
     tcpShiftFor ((bufLaw laws).view row'.recv.buffer.storage).length =
       tcpShiftFor config.receive_bytes.val
@@ -488,7 +489,7 @@ theorem rowsInv_after
     · exact hRows.listen_start_clean _ hnm_l inc0 hold next
   refine
     { count_ok := ?_, gen_mono := ?_, cold_mask_sound := ?_, live_no_reset := ?_,
-      live_no_close_report := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_,
+      live_no_close_report := ?_, est_fin_unsent := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_,
       syn_una_iss_sync := ?_, ts_offset_sync := ?_, receive_shift_sync := ?_,
       pre_sync_clean := ?_, send_max_le_buf := ?_, reopen_no_syn_data := hreop_clean',
       listen_start_clean := listenClean, all_syns_ws := ?_, slot_wf := ?_,
@@ -511,6 +512,10 @@ theorem rowsInv_after
     rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
     · exact C.live_no_close_report
     · exact hRows.live_no_close_report i r0 hs
+  · intro i r0 hs0
+    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
+    · exact C.est_fin_unsent
+    · exact hRows.est_fin_unsent i r0 hs
   · intro i r0 hs0
     rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
     · exact C.rx_shift_eq
@@ -627,6 +632,7 @@ theorem changedRows_now_owes {n' : U64} {ow : Bool}
     { cold_mask_sound := hRows.cold_mask_sound at_ row H.slot
       live_no_reset := hRows.live_no_reset at_ row H.slot
       live_no_close_report := hRows.live_no_close_report at_ row H.slot
+      est_fin_unsent := hRows.est_fin_unsent at_ row H.slot
       rx_shift_eq := hRows.rx_shift_eq at_ row H.slot
       retrans_limits_wf := hRows.retrans_limits_wf at_ row H.slot
       syn_una_iss_sync := hRows.syn_una_iss_sync at_ row H.slot

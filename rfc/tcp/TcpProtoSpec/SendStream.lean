@@ -3184,6 +3184,17 @@ theorem sndFlight_lt_half_of_eventOk {net : Network} {cfg : LocalConfig} {a : Ag
   have bound := sndFlight_le_window_max_of_eventOk events selected
   split_ifs at bound <;> omega
 
+/-- A FIN can be recorded only after the peer's SYN. -/
+theorem ourFinSeq_none_of_peerSyn_none {net : Network} {cfg : LocalConfig} {a : Agreed}
+    {p : List Event} (events : ∀ pe ∈ withPrefix p, EventOk net cfg a pe)
+    (noPeer : (peerSyn p).isSome = false) : ourFinSeq p = none := by
+  cases fin : ourFinSeq p with
+  | none => rfl
+  | some n =>
+    have peer := ((sndOctetsInv_of_eventOk events).2.2.2.1 n fin).2.2
+    rw [noPeer] at peer
+    cases peer
+
 /-- Before ISS is chosen, no send window is set. -/
 theorem wnd_none_of_iss_none {net : Network} {cfg : LocalConfig} {a : Agreed}
     {p : List Event} (events : ∀ pe ∈ withPrefix p, EventOk net cfg a pe)
