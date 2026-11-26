@@ -54,6 +54,9 @@ entries (`ReactEntry`: RTT samples, reports, congestion steps,
   `rcv_sync`, `recv_buf_bytes`, `recv_early_bytes`, `agreed_scaling_sync`,
   `rx_urgent_sync`, `rx_urgent_floor`, `state_sync`, `live_sync`,
   `agreed_sync`;
+* `ts_sync`: `go_slice_ts_sync` against the arrival alone, carried over the
+  reaction's `cwndReduced` events, which `tsState` and `bytesSent` ignore
+  (`ts_sync_react`);
 * `owed_conn_replies`: the arrival and its reaction owe no new reply, so
   `DueInv`'s clause for the old row carries over.
 
@@ -71,7 +74,7 @@ What is not proved here is named, each as its own premise:
   `RowsInv` clause says so, and `state_sync` needs it (an ACK covering a
   sent FIN would make `ourFinAcked` true on a row that stays ESTABLISHED);
 * the other fields of `RowMatchesInc` (`hfields`), each named by its `Fld`:
-  `no_pending_obl`, `ts_sync`, `cong_sync`, `ecn_sync`, `owed_sync`,
+  `no_pending_obl`, `cong_sync`, `ecn_sync`, `owed_sync`,
   `urgent_sync`, `alive_sync`, `ack_allowance_sync`, `ack_timer_unacked`,
   `retrans_sync`, `rto_sync`, `retrans_timer_ge_lastSend`, `sent_before`;
 * `ack_deadline_armed`, the persist half of `zwp_armed`,
@@ -285,6 +288,38 @@ theorem listening_react (tr es : List (Entry Msg)) (hes : ∀ e ∈ es, ReactEnt
   rw [lastCall_append_burst tr es (fun e he => burstEntry_of_react (hes e he)), TcpLayerTopDataRfc.proj_append,
     ended_cwnd _ _ hws, peerSyn_cwnd _ _ hws, ourSyns_cwnd _ _ hws]
 
+open TcpLayerTopDataGeneralGoAckObs (cwndOnly_proj txs_cwnd) in
+open TcpLayerTopDataProcBurstObs (cwndReduced_proto_obs) in
+/-- `RowMatchesInc.ts_sync` reads the log through `tsState` and `bytesSent`,
+which the reaction's `cwndReduced` events leave as they are. -/
+theorem ts_sync_react {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {row : conn.Conn Bf Rn}
+    {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    (hes : ∀ e ∈ es, ReactEntry e)
+    (h : Fld.ts_sync.holds lwB lwE l nm row (procInc inc [.received x m])) :
+    Fld.ts_sync.holds lwB lwE l' nm' row (procInc inc (.received x m :: es)) := by
+  have hws := cwndOnly_proj hes
+  have hp1 : (procInc inc [.received x m]).proto = inc.proto ++ [.received x] := by
+    rw [proto_procInc]; simp [proj]
+  have hts : tsState inc.agreed (inc.proto ++ [.received x] ++ proj es) =
+      tsState inc.agreed (inc.proto ++ [.received x]) :=
+    cwnd_list (tsState inc.agreed)
+      (fun p t => (cwndReduced_proto_obs inc.agreed p t).2.2.2.2.2.2.2.1) _ _ hws
+  have hbs : ∀ t, bytesSent (inc.proto ++ [.received x] ++ proj es) t =
+      bytesSent (inc.proto ++ [.received x]) t := by
+    intro t; unfold bytesSent; rw [txs_cwnd _ _ hws]
+  have ha1 : (procInc inc [.received x m]).agreed = inc.agreed := rfl
+  have ha2 : (procInc inc (.received x m :: es)).agreed = inc.agreed := rfl
+  dsimp only [Fld.holds] at h ⊢
+  rw [proto_procInc, ha2]
+  rw [hp1, ha1] at h
+  rw [hts]
+  simp only [hbs]
+  exact h
+
 theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -368,7 +403,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       f ≠ .listening_eq → f ≠ .phase_eq →
       f ≠ .rcv_sync → f ≠ .recv_buf_bytes → f ≠ .recv_early_bytes → f ≠ .agreed_scaling_sync →
       f ≠ .rx_urgent_sync → f ≠ .rx_urgent_floor → f ≠ .state_sync →
-      f ≠ .live_sync → f ≠ .agreed_sync →
+      f ≠ .live_sync → f ≠ .agreed_sync → f ≠ .ts_sync →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     -- the other clauses of `ProcRowOk`
     (h_ack_deadline_armed : ∀ idx rx, inc'.proto[idx]? = some (.received rx) →
@@ -967,8 +1002,15 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       · exact Bool.or_eq_true_iff.mpr
           (Or.inl (TcpLayerTopDataProcSnd.crossingAckSeen_mono_snoc_rx inc.proto x h))
       · exact Bool.or_eq_true_iff.mpr (Or.inr h)
+    by_cases h45 : f = .ts_sync
+    · subst h45
+      rw [hinc', hid]
+      rw [hx]
+      exact ts_sync_react hes (TcpLayerTopDataGeneralGo.go_slice_ts_sync (bufLaw laws) (runsLaw laws)
+        (l' := l) (nm' := slotRecordId at_ c) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge'
+        hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes _ _ samp m)
     exact hfields f h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21
-      h22 h23 h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h40 h41 h42 h43 h44
+      h22 h23 h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h40 h41 h42 h43 h44 h45
   -- The idle clauses.
   have hidl_dl := hNB.idle_deadlines_exact at_ c hslot
   have hidle_cl : (c'.user_timeout_at ≠ seq.FAR →
