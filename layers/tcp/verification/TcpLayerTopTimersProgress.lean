@@ -1258,9 +1258,83 @@ theorem offer_tail_some
       obtain ⟨h1, _, h3, h4, _⟩ := offer_reset_facts mem hRows _ s1 at_ now (some len) h
       exact ⟨h1, by rw [h3]; exact hc1, Or.inl (h4 len rfl)⟩
 
-/-- The real offer writes a denied retransmission back without output. Existing
-report and advice flags are propagated, the builder is retained, and the host
-clock is the same effective clock used by the planner. -/
+private theorem offer_tail_prepared_row
+    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64)
+    (initial row : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw)
+    (flags : U8) (built : output.Built) (len : Usize)
+    (owes : initial.owes = true) (noReset : initial.reset = .None)
+    (planned : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst initial s.key s.built (effNow s now) =
+        ok (flags, row, built))
+    (ready : (flags &&& 1#u8) ≠ 0#u8)
+    (length : output.Built.length built = ok len) :
+    offerTail mem s at_ now initial back = ok (some len, { s with
+      rows := back (some row), prepared := .Row at_, built := built, clock := effNow s now,
+      reports_owed := if flags > 1#u8 then s.reports_owed || ((flags &&& 2#u8) != 0#u8)
+        else s.reports_owed,
+      advice_owed := if flags > 1#u8 then s.advice_owed || ((flags &&& 4#u8) != 0#u8)
+        else s.advice_owed }) := by
+  have nonzero : flags ≠ 0#u8 := by
+    intro zero
+    apply ready
+    rw [zero]
+    decide
+  have sameRow : ({ initial with owes := true, reset := conn.Reset.None } : conn.Conn Bf Rn) = initial := by
+    rw [← owes, ← noReset]
+  unfold offerTail
+  simp only [owes, noReset, ↓reduceIte, bind_ok, uncurry_apply_pair, sameRow]
+  unfold effNow at planned ⊢
+  by_cases advanced : now > s.clock
+  all_goals
+    simp only [advanced, ↓reduceIte, bind_ok, uncurry_apply_pair] at planned ⊢
+    rw [planned]
+    simp only [bind_ok, uncurry_apply_pair, nonzero, ↓reduceIte]
+    by_cases reports : flags > 1#u8 <;>
+      simp only [reports, ready, ↓reduceIte, length, lift, bind_ok]
+
+#print axioms offer_tail_prepared_row
+
+private theorem offer_tail_unprepared_row
+    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64)
+    (initial row : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw)
+    (reports advice : Bool)
+    (owes : initial.owes = true) (noReset : initial.reset = .None) :
+    let pending : U8 := if reports then 0#u8 ||| 2#u8 else 0#u8
+    let flags : U8 := if advice then pending ||| 4#u8 else pending
+    plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst initial s.key s.built (effNow s now) =
+        ok (flags, row, s.built) →
+    offerTail mem s at_ now initial back = ok (none, { s with
+      rows := back (some row), clock := effNow s now,
+      reports_owed := s.reports_owed || reports, advice_owed := s.advice_owed || advice }) := by
+  dsimp only
+  intro planned
+  have sameRow : ({ initial with owes := true, reset := conn.Reset.None } : conn.Conn Bf Rn) = initial := by
+    rw [← owes, ← noReset]
+  have both : (2#u8 ||| 4#u8) = 6#u8 := by decide
+  have reportBits : (2#u8 &&& 1#u8) = 0#u8 ∧
+      ((2#u8 &&& 2#u8) != 0#u8) = true ∧ ((2#u8 &&& 4#u8) != 0#u8) = false := by decide
+  have adviceBits : (4#u8 &&& 1#u8) = 0#u8 ∧
+      ((4#u8 &&& 2#u8) != 0#u8) = false ∧ ((4#u8 &&& 4#u8) != 0#u8) = true := by decide
+  have bothBits : (6#u8 &&& 1#u8) = 0#u8 ∧
+      ((6#u8 &&& 2#u8) != 0#u8) = true ∧ ((6#u8 &&& 4#u8) != 0#u8) = true := by decide
+  unfold offerTail
+  simp only [owes, noReset, ↓reduceIte, bind_ok, uncurry_apply_pair, sameRow]
+  unfold effNow at planned ⊢
+  by_cases advanced : now > s.clock
+  all_goals
+    simp only [advanced, ↓reduceIte, bind_ok, uncurry_apply_pair] at planned ⊢
+    rw [planned]
+    simp only [bind_ok, uncurry_apply_pair]
+    cases reports <;> cases advice <;>
+      simp [lift, bind_ok, both, reportBits.1, reportBits.2.1,
+        reportBits.2.2, adviceBits.1, adviceBits.2.1, adviceBits.2.2,
+        bothBits.1, bothBits.2.1, bothBits.2.2]
+
+/-- The real offer suppresses the denied retransmission and carries an owed
+ACK through the normal builder and selected row writeback. -/
 theorem offer_tail_denied_spec
     (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64)
     (initial row checked : conn.Conn Bf Rn)
@@ -1286,44 +1360,65 @@ theorem offer_tail_denied_spec
       (reached → wake.val = min row.timers.retransmit.val
         (min row.timers.ack.val (min row.timers.time_wait.val (min seq.FAR.val row.timers.idle.val)))) ∧
       (¬ reached → wake = row.timers.wake) ∧
-      offerTail mem s at_ now initial back = ok (none,
-        { s with
-          rows := back (some { row with
-            resend := conn.Resend.No,
-            owes := false,
-            timers := { row.timers with
-              persist := if reached then seq.FAR else row.timers.persist,
-              wake := wake } }),
-          reports_owed := s.reports_owed || row.reports.pending,
-          advice_owed := s.advice_owed || row.retrans.negative_advice_owed,
-          clock := effNow s now }) := by
-  obtain ⟨wake, whenReached, whenNotReached, planner⟩ :=
+      let current : conn.Conn Bf Rn := { row with
+        resend := .No,
+        timers := { row.timers with
+          persist := if reached then seq.FAR else row.timers.persist, wake := wake } }
+      let clocked := { current with now := if effNow s now > current.now then effNow s now else current.now }
+      let install := fun next : conn.Conn Bf Rn => { s with
+        rows := back (some next), clock := effNow s now,
+        reports_owed := s.reports_owed || row.reports.pending,
+        advice_owed := s.advice_owed || row.retrans.negative_advice_owed }
+      let chooseAck := output.Conn.plan_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst current
+      (chooseAck = ok none →
+        offerTail mem s at_ now initial back = ok (none, install { current with owes := false })) ∧
+      (∀ ack, chooseAck = ok (some ack) →
+        let build := output.Conn.build mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst clocked ack
+        (build = ok none → offerTail mem s at_ now initial back = ok (none, install clocked)) ∧
+        (∀ built len, build = ok (some built) → output.Built.length built = ok len →
+          offerTail mem s at_ now initial back =
+            ok (some len, { install clocked with prepared := .Row at_, built := built }))) := by
+  obtain ⟨wake, whenReached, whenNotReached, operational⟩ :=
     TcpLayerTopTimersEmitRow.plan_row_denied_shape mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst initial row checked s.key s.built (effNow s now)
       seats plan syn selected planned earlier occupies denied
   refine ⟨wake, whenReached, whenNotReached, ?_⟩
-  have sameRow : ({ initial with owes := true, reset := conn.Reset.None } : conn.Conn Bf Rn) = initial := by
-    rw [← owes, ← noReset]
-  have both : (2#u8 ||| 4#u8) = 6#u8 := by decide
-  have reportBits : (2#u8 &&& 1#u8) = 0#u8 ∧
-      ((2#u8 &&& 2#u8) != 0#u8) = true ∧ ((2#u8 &&& 4#u8) != 0#u8) = false := by decide
-  have adviceBits : (4#u8 &&& 1#u8) = 0#u8 ∧
-      ((4#u8 &&& 2#u8) != 0#u8) = false ∧ ((4#u8 &&& 4#u8) != 0#u8) = true := by decide
-  have bothBits : (6#u8 &&& 1#u8) = 0#u8 ∧
-      ((6#u8 &&& 2#u8) != 0#u8) = true ∧ ((6#u8 &&& 4#u8) != 0#u8) = true := by decide
-  unfold offerTail
-  simp only [owes, noReset, ↓reduceIte, bind_ok, uncurry_apply_pair, sameRow]
-  unfold effNow at planner ⊢
-  by_cases advanced : now > s.clock
-  all_goals
-    simp only [advanced, ↓reduceIte, bind_ok, uncurry_apply_pair] at planner ⊢
-    rw [planner]
-    simp only [bind_ok, uncurry_apply_pair]
-    cases reports : row.reports.pending <;> cases advice : row.retrans.negative_advice_owed <;>
-      simp [reports, advice, lift, bind_ok, both, reportBits.1, reportBits.2.1,
-        reportBits.2.2, adviceBits.1, adviceBits.2.1, adviceBits.2.2,
-        bothBits.1, bothBits.2.1, bothBits.2.2]
+  dsimp only at operational ⊢
+  constructor
+  · intro noAck
+    apply offer_tail_unprepared_row mem s at_ now initial _ back row.reports.pending
+      row.retrans.negative_advice_owed owes noReset
+    rw [operational, noAck, bind_ok]
+  · intro ack selectedAck
+    constructor
+    · intro missing
+      apply offer_tail_unprepared_row mem s at_ now initial _ back row.reports.pending
+        row.retrans.negative_advice_owed owes noReset
+      rw [operational, selectedAck, bind_ok]
+      dsimp only
+      rw [missing, bind_ok]
+    · intro built len written length
+      let pending : U8 := if row.reports.pending then 0#u8 ||| 2#u8 else 0#u8
+      let flags : U8 := if row.retrans.negative_advice_owed then pending ||| 4#u8 else pending
+      obtain ⟨ready, reportBit, adviceBit⟩ :
+          ((flags ||| 1#u8) &&& 1#u8) ≠ 0#u8 ∧
+          (((flags ||| 1#u8) &&& 2#u8) != 0#u8) = row.reports.pending ∧
+          (((flags ||| 1#u8) &&& 4#u8) != 0#u8) = row.retrans.negative_advice_owed := by
+        cases reports : row.reports.pending <;> cases advice : row.retrans.negative_advice_owed <;>
+          simp only [flags, pending, reports, advice, Bool.false_eq_true, ↓reduceIte] <;> decide
+      have write := offer_tail_prepared_row mem s at_ now initial _ back (flags ||| 1#u8) built len
+        owes noReset (by
+          rw [operational, selectedAck, bind_ok]
+          dsimp only
+          rw [written, bind_ok]) ready length
+      rw [reportBit, adviceBit] at write
+      cases reports : row.reports.pending <;> cases advice : row.retrans.negative_advice_owed <;>
+        simpa [flags, pending, reports, advice] using write
 
 #print axioms offer_tail_denied_spec
 
