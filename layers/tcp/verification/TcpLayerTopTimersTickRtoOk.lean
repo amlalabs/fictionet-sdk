@@ -2254,6 +2254,10 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
       fields.generation_eq (kept .ends (by decide)) (kept .bound (by decide)) fields.reset_eq
       live (Or.inl state) (fun _ bit => ⟨live, fields.deferred_eq ▸ bit⟩)
       (TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm inc.pair es)
+      (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close (by
+        intro e found _
+        rcases mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;>
+          intro equal <;> cases equal))
       (fun x found => (tagQuiet x found).1) (fun x found => (tagQuiet x found).2)
       (fun x found => by obtain ⟨a, b, c, d, _⟩ := quiet x found; exact ⟨a, b, c, d⟩)
       (fun x found => (quiet x found).2.2.2.2.1)

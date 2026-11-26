@@ -393,6 +393,7 @@ theorem tcpTopRel_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     intro i r; simp only [SlotSome, hcnt, hrow]
   refine
     { kept := hRel.kept
+      no_wire_close := hRel.no_wire_close
       clock_inv :=
         { key_eq := hk.trans hRel.clock_inv.key_eq
           non_decreasing := hRel.clock_inv.non_decreasing

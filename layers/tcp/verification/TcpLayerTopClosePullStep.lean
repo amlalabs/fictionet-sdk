@@ -296,7 +296,12 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       exact ⟨(hslotIff j r).mp hsl, hst, hlast, rmi_now hm hh.symm r.now (Nat.le_refl _)⟩
     · rintro ⟨hsl, hst, hlast, hm⟩
       exact ⟨(hslotIff j r).mpr hsl, hst, hlast, rmi_now hm hh r.now (Nat.le_refl _)⟩
-  refine { kept := hk, clock_inv := ?_, host_queue := ?_, witness := ⟨cs, ?_, ?_, ?_, ?_⟩ }
+  refine
+    { kept := hk
+      clock_inv := ?_
+      host_queue := ?_
+      witness := ⟨cs, ?_, ?_, ?_, ?_⟩
+      no_wire_close := hh.symm ▸ hrel.no_wire_close }
   · refine
       { key_eq := hc.key_eq
         non_decreasing := hk.allowed.2.2.2
@@ -566,7 +571,12 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
         rmi_reports (r := { r with reports := rs }) (rs := r.reports) hen.symm hm hhost.symm
       exact Or.inl ⟨rfl, rfl, hslI, hst, hlast, hm0⟩
     · exact Or.inr ⟨hne, hsl0, hst, hlast, rmi_now hm hhost.symm r'.now (Nat.le_refl _)⟩
-  refine { kept := hk, clock_inv := ?_, host_queue := ?_, witness := ⟨cs, ?_, ?_, ?_, ?_⟩ }
+  refine
+    { kept := hk
+      clock_inv := ?_
+      host_queue := ?_
+      witness := ⟨cs, ?_, ?_, ?_, ?_⟩
+      no_wire_close := hhost.symm ▸ hrel.no_wire_close }
   · refine
       { key_eq := hc.key_eq
         non_decreasing := hk.allowed.2.2.2

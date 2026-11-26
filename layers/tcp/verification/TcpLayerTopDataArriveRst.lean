@@ -1464,7 +1464,14 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
           have hend_t := (hRows'.closed_inc_ended nm0 hnm0 inc0 hinc0 hno).1
           rw [hm0.not_ended] at hend_t; cases hend_t
         exact Or.inl ⟨hnm_l, hinc_l, hno_l⟩
-  exact ⟨⟨hkept', hclk', hq', cs2, hR2, hRows', hNB', hDue'⟩, hat', hot'⟩
+  have noWireReceive : NoWireClose (toHostLog [ev1]) :=
+    NoWireClose.conn (by intro _ equal; cases equal)
+  have noWireReport : NoWireClose (toHostLog [ev2]) :=
+    NoWireClose.conn (by intro _ equal; cases equal)
+  have noWireClose : NoWireClose (toHostLog [ev1, ev2]) :=
+    noWireReceive.appendCalls noWireReport
+  exact ⟨⟨hkept', hclk', hq', ⟨cs2, hR2, hRows', hNB', hDue'⟩,
+    hrel.no_wire_close.appendCalls noWireClose⟩, hat', hot'⟩
 
 /-- An out-of-window reset or a segment missing its negotiated timestamp
 leaves the selected row unchanged. At a quiet ESTABLISHED row the actual

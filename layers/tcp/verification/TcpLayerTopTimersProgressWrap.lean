@@ -279,7 +279,8 @@ theorem prepare_owed_reset_step
     exact { kept := hRel2.kept
             clock_inv := { hRel2.clock_inv with }
             host_queue := { hRel2.host_queue with }
-            witness := ⟨cs, hR, { hRows with }, { hnb with }, { hdue with }⟩ }
+            witness := ⟨cs, hR, { hRows with }, { hnb with }, { hdue with }⟩
+            no_wire_close := hRel2.no_wire_close }
   have hpos3 : 0 < s3.owed_len.val := by
     change 0 < s2.owed_len.val; rw [hs2_len]; exact hpos
   have hhead : ((owedLaw laws).view s3.owed).val[s3.owed_start.val]'hRel3.clock_inv.owed_start_lt = o := by

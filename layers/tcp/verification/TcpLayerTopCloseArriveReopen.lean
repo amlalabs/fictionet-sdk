@@ -2298,7 +2298,10 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
       rw [hdowns, hmade]; exact hd
   have hrel' : TcpTopRel mem laws config key s' l' (h ++ [.below b]) :=
     { kept := hkept', clock_inv := hClk', host_queue := hQ',
-      witness := ⟨cs', hR', hRows', hNb', hDue'⟩ }
+      witness := ⟨cs', hR', hRows', hNb', hDue'⟩
+      no_wire_close := by
+        rw [hhost_eq]
+        exact hrel.no_wire_close.append (NoWireClose.conn (by intro _ equal; cases equal)) }
   -- Prove `OnTime` (unparameterized!)
   have honTime : OnTime (tcpHostForm config.receive_bytes key) l es
       ((tcpHostForm config.receive_bytes key).clock l now)

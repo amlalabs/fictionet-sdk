@@ -2828,6 +2828,9 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
   have hRel' : TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ xs) := by as_aux_lemma =>
     refine
       { kept := hKept'
+        no_wire_close := by
+          rw [hthl]
+          exact hRel.no_wire_close.append (NoWireClose.conn (by intro _ equal; cases equal))
         clock_inv := hclock'
         host_queue :=
           { owed_match := by
@@ -3330,6 +3333,7 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   have hRel' : TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ xs) := by
     refine
       { kept := hKept'
+        no_wire_close := hthl.symm ▸ hRel.no_wire_close
         clock_inv :=
           { key_eq := hf_k.trans hRel.clock_inv.key_eq
             non_decreasing := hnd'
