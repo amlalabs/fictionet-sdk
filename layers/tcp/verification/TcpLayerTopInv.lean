@@ -193,6 +193,7 @@ def rowPendingReports {Bf Rn : Type} (row : conn.Conn Bf Rn) : List Report :=
    | .None => []
    | .Normal => [.closedNormally]
    | .Aborted => [.aborted]
+   | .Refused => [.refused]
    | .UserTimeout => [.userTimeout]
    | .Closing => [.closing]) ++
   (if row.reports.urgent then [.urgent row.reports.urgent_remaining.val] else []) ++

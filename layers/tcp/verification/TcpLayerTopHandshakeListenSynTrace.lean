@@ -1938,16 +1938,23 @@ private theorem agree_full_spec {B E : Type}
   have ho_le : o.val ≤ 1460 := by rw [ho_val]; cases c.ends.network <;> simp [netMaxMss]
   have hi5_le : (core.num.U64.saturating_sub i4 opts).val ≤ 1460 := by
     rw [TcpLayerScoreboard.sat_val]; omega
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨cg, hcg, hcg_mss, -, -, hcg_rec, -, -, -⟩ :=
     congestion_opened_spec (core.num.U64.saturating_sub i4 opts) c.send.iss rep (by omega)
   rw [hcg, bind_ok] at h
+  -- After a lost SYN only cwnd differs (one SMSS, RFC 5681 section 3.1).
+  obtain ⟨cg1, hcg1, h⟩ := bind_ok_inv h
+  have hcg1_eq : cg1.mss = cg.mss ∧ cg1.recover = cg.recover := by
+    split at hcg1 <;> (obtain rfl := ok_inj hcg1; exact ⟨rfl, rfl⟩)
   obtain ⟨m2, hm2, -⟩ := refresh_cold_mask_spec bR bM eR eM _
   rw [hm2] at h
   obtain rfl := ok_inj h
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, hts_facts.1, hts_facts.2.1, hrs_le.1, ?_, ?_, hts_facts.2.2.2,
     rfl, rfl, rfl, hrs_le.2.1, ho_val, rfl, hrs_le.2.2⟩
-  · refine ⟨by rw [hcg_mss]; omega, by rw [hcg_rec, hiss], by rw [hcg_rec, hiss]; simp [seq.CYCLE, seq.LIMIT]⟩
+  · refine ⟨by rw [hcg1_eq.1, hcg_mss]; omega, by rw [hcg1_eq.2, hcg_rec, hiss],
+      by rw [hcg1_eq.2, hcg_rec, hiss]; simp [seq.CYCLE, seq.LIMIT]⟩
   · dsimp only
     rw [TcpLayerScoreboard.sat_val, hi4v, hi3v, hpeer_val, ho_val, hts_facts.2.2.1]
     omega

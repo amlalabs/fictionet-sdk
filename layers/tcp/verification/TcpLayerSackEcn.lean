@@ -2300,6 +2300,8 @@ private theorem hold_early_ecn_eq
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
   split at h
   · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
   · simp only [lift, bind_ok] at h
@@ -2339,92 +2341,6 @@ private theorem hold_early_ecn_eq
         have h2 := record_sack_recent_ecn_eq iR iM eR eM _ c2 _ _ hc2
         obtain ⟨_, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ h
         rw [hm]; exact ⟨h2.1.trans h1.1, h2.2.trans h1.2⟩
-
-private theorem join_early_held_ecn_eq
-    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c c' : conn.Conn B E) (h : arrive.Conn.join_early_held iR iM eR eM c = ok c') :
-    c'.ecn = c.ecn ∧ c'.reopen = c.reopen := by
-  unfold arrive.Conn.join_early_held at h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  split at h
-  · obtain ⟨_, -, h⟩ := bind_ok_inv h
-    simp only [lift, bind_ok] at h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ h
-    rw [hm]; exact ⟨rfl, rfl⟩
-  · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
-
-private theorem text_taken_ecn_eq
-    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c c' : conn.Conn B E) (h : arrive.Conn.text_taken iR iM eR eM c = ok c') :
-    c'.ecn = c.ecn ∧ c'.reopen = c.reopen := by
-  unfold arrive.Conn.text_taken at h
-  simp only [lift, bind_ok] at h
-  split at h
-  · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
-  · unfold arrive.Conn.text_taken_delayed at h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    split at h
-    · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
-    · split at h
-      · obtain ⟨_, -, h⟩ := bind_ok_inv h
-        unfold conn.Conn.set_ack at h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        rw [← ok_inj h]; exact ⟨rfl, rfl⟩
-      · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
-
-private theorem take_text_ecn_eq
-    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (pos : U64) (w : Bool)
-    (h : arrive.Conn.take_text iR iM eR eM c seg bytes pos = ok (w, c')) :
-    c'.ecn = c.ecn ∧ c'.reopen = c.reopen := by
-  unfold arrive.Conn.take_text at h
-  split at h
-  · obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
-    have h1 := hold_early_ecn_eq iR iM eR eM c c1 _ _ _ _ hc1
-    rw [← (Prod.mk.inj (ok_inj h)).2]; exact h1
-  · obtain ⟨_, -, h⟩ := bind_ok_inv h
-    simp only [lift, bind_ok] at h
-    split at h
-    · rw [← (Prod.mk.inj (ok_inj h)).2]; exact ⟨rfl, rfl⟩
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨⟨c1, _⟩, hc1, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      have h1 : c1.ecn = c.ecn ∧ c1.reopen = c.reopen := by
-        split at hc1
-        · obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨⟨_, _⟩, -, hc1⟩ := bind_ok_inv hc1
-          simp only [uncurry_apply_pair, lift, bind_ok] at hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          rw [← (Prod.mk.inj (ok_inj hc1)).1]; exact ⟨rfl, rfl⟩
-        · obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨c2, hc2, hc1⟩ := bind_ok_inv hc1
-          have h2 := write_uncovered_ecn_eq iR iM eR eM c c2 _ _ hc2
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          obtain ⟨c3, hc3, hc1⟩ := bind_ok_inv hc1
-          have h3 : c3.ecn = c2.ecn ∧ c3.reopen = c2.reopen := by
-            split at hc3
-            · rw [← ok_inj hc3]; exact ⟨rfl, rfl⟩
-            · have hj := join_early_held_ecn_eq iR iM eR eM _ c3 hc3; exact hj
-          rw [← (Prod.mk.inj (ok_inj hc1)).1]
-          exact ⟨h3.1.trans h2.1, h3.2.trans h2.2⟩
-      obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
-      have h2 := text_taken_ecn_eq iR iM eR eM _ c2 hc2
-      rw [← (Prod.mk.inj (ok_inj h)).2]
-      exact ⟨h2.1.trans h1.1, h2.2.trans h1.2⟩
 
 private theorem arrive_fin_ecn_eq
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -2471,6 +2387,101 @@ private theorem arrive_fin_ecn_eq
            · have h1 := arm_idle_ecn_eq iR iM eR eM _ c' h; exact ⟨h1.1, by rw [h1.2.2]⟩
            · rw [← ok_inj h]; exact ⟨rfl, rfl⟩)
 
+private theorem join_early_held_ecn_eq
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E) (h : arrive.Conn.join_early_held iR iM eR eM c = ok c') :
+    c'.ecn = c.ecn ∧ c'.reopen.from_tw = c.reopen.from_tw := by
+  unfold arrive.Conn.join_early_held at h
+  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
+  have e1 : c1.ecn = c.ecn ∧ c1.reopen.from_tw = c.reopen.from_tw := by
+    split at hc1
+    · obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
+      simp only [lift, bind_ok] at hc1
+      obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
+      obtain ⟨_, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ hc1
+      rw [hm]; exact ⟨rfl, rfl⟩
+    · rw [← ok_inj hc1]; exact ⟨rfl, rfl⟩
+  -- RCV.NXT at a FIN kept ahead of it: the FIN is taken.
+  split at h
+  · have e2 := arrive_fin_ecn_eq iR iM eR eM c1 c' h
+    exact ⟨e2.1.trans e1.1, e2.2.trans e1.2⟩
+  · rw [← ok_inj h]; exact e1
+
+private theorem text_taken_ecn_eq
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E) (h : arrive.Conn.text_taken iR iM eR eM c = ok c') :
+    c'.ecn = c.ecn ∧ c'.reopen = c.reopen := by
+  unfold arrive.Conn.text_taken at h
+  simp only [lift, bind_ok] at h
+  split at h
+  · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
+  · unfold arrive.Conn.text_taken_delayed at h
+    obtain ⟨_, -, h⟩ := bind_ok_inv h
+    split at h
+    · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
+    · split at h
+      · obtain ⟨_, -, h⟩ := bind_ok_inv h
+        unfold conn.Conn.set_ack at h
+        obtain ⟨_, -, h⟩ := bind_ok_inv h
+        rw [← ok_inj h]; exact ⟨rfl, rfl⟩
+      · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
+
+private theorem take_text_ecn_eq
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (pos : U64) (w : Bool)
+    (h : arrive.Conn.take_text iR iM eR eM c seg bytes pos = ok (w, c')) :
+    c'.ecn = c.ecn ∧ c'.reopen.from_tw = c.reopen.from_tw := by
+  unfold arrive.Conn.take_text at h
+  split at h
+  · obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
+    have h1 := hold_early_ecn_eq iR iM eR eM c c1 _ _ _ _ hc1
+    rw [← (Prod.mk.inj (ok_inj h)).2]; exact ⟨h1.1, by rw [h1.2]⟩
+  · obtain ⟨_, -, h⟩ := bind_ok_inv h
+    simp only [lift, bind_ok] at h
+    split at h
+    · rw [← (Prod.mk.inj (ok_inj h)).2]; exact ⟨rfl, rfl⟩
+    · obtain ⟨_, -, h⟩ := bind_ok_inv h
+      obtain ⟨_, -, h⟩ := bind_ok_inv h
+      obtain ⟨_, -, h⟩ := bind_ok_inv h
+      obtain ⟨_, -, h⟩ := bind_ok_inv h
+      obtain ⟨_, -, h⟩ := bind_ok_inv h
+      obtain ⟨_, -, h⟩ := bind_ok_inv h
+      obtain ⟨⟨c1, _⟩, hc1, h⟩ := bind_ok_inv h
+      simp only [uncurry_apply_pair] at h
+      have h1 : c1.ecn = c.ecn ∧ c1.reopen.from_tw = c.reopen.from_tw := by
+        split at hc1
+        · obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
+          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
+          obtain ⟨⟨_, _⟩, -, hc1⟩ := bind_ok_inv hc1
+          simp only [uncurry_apply_pair, lift, bind_ok] at hc1
+          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
+          rw [← (Prod.mk.inj (ok_inj hc1)).1]; exact ⟨rfl, rfl⟩
+        · obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
+          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
+          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
+          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
+          obtain ⟨c2, hc2, hc1⟩ := bind_ok_inv hc1
+          have h2 := write_uncovered_ecn_eq iR iM eR eM c c2 _ _ hc2
+          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
+          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
+          obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
+          obtain ⟨c3, hc3, hc1⟩ := bind_ok_inv hc1
+          have h3 : c3.ecn = c2.ecn ∧ c3.reopen.from_tw = c2.reopen.from_tw := by
+            split at hc3
+            · rw [← ok_inj hc3]; exact ⟨rfl, rfl⟩
+            · have hj := join_early_held_ecn_eq iR iM eR eM _ c3 hc3; exact hj
+          rw [← (Prod.mk.inj (ok_inj hc1)).1]
+          exact ⟨h3.1.trans h2.1, h3.2.trans (by rw [h2.2])⟩
+      obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
+      have h2 := text_taken_ecn_eq iR iM eR eM _ c2 hc2
+      rw [← (Prod.mk.inj (ok_inj h)).2]
+      exact ⟨h2.1.trans h1.1, (by rw [h2.2]; exact h1.2)⟩
+
 private theorem arrive_text_ecn_eq
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -2493,7 +2504,7 @@ private theorem arrive_text_ecn_eq
     · rw [← ok_inj hc1]; exact ⟨rfl, rfl⟩
   obtain ⟨⟨c2, _⟩, hc2, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
-  have h2 : c2.ecn = c1.ecn ∧ c2.reopen = c1.reopen := by
+  have h2 : c2.ecn = c1.ecn ∧ c2.reopen.from_tw = c1.reopen.from_tw := by
     split at hc2
     · obtain ⟨_, -, hc2⟩ := bind_ok_inv hc2
       split at hc2
@@ -2514,7 +2525,11 @@ private theorem arrive_text_ecn_eq
     · split at hc3
       · exact arrive_fin_ecn_eq iR iM eR eM c2 c3 hc3
       · rw [← ok_inj hc3]; exact ⟨rfl, rfl⟩
-    · rw [← ok_inj hc3]; exact ⟨rfl, rfl⟩
+    · split at hc3
+      · obtain ⟨_, -, hc3⟩ := bind_ok_inv hc3
+        obtain ⟨_, rfl⟩ := TcpLayerTier1.hold_fin_frame iR iM eR eM _ _ _ hc3
+        exact ⟨rfl, rfl⟩
+      · rw [← ok_inj hc3]; exact ⟨rfl, rfl⟩
   have hftw : c3.reopen.from_tw = false := by rw [h3.2, h2.2, h1.2, hno_tw]
   split at h
   · unfold arrive.Conn.reset at h
@@ -2533,7 +2548,9 @@ private theorem arrive_text_ecn_eq
         obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
         simp only [lift, bind_ok] at hc4
         rw [← ok_inj hc4]
-      · obtain ⟨c_cl, hc_cl, hc4⟩ := bind_ok_inv hc4
+      · obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
+        obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
+        obtain ⟨c_cl, hc_cl, hc4⟩ := bind_ok_inv hc4
         have hcl_ecn : c_cl.ecn = c3.ecn := by
           unfold arrive.Conn.close_row at hc_cl
           obtain ⟨_, -, hc_cl⟩ := bind_ok_inv hc_cl

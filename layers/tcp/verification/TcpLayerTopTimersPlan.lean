@@ -1919,6 +1919,10 @@ private theorem take_report_some_of_pending {B E : Type}
     simp only [hcl, bind_ok, Bool.false_eq_true, ↓reduceIte] at ht
     obtain ⟨_, _, ht⟩ := bind_ok_inv ht
     cases (Prod.mk.inj (ok_inj ht)).1
+  | Refused =>
+    simp only [hcl, bind_ok, Bool.false_eq_true, ↓reduceIte] at ht
+    obtain ⟨_, _, ht⟩ := bind_ok_inv ht
+    cases (Prod.mk.inj (ok_inj ht)).1
   | Closing =>
     simp only [hcl, bind_ok, Bool.false_eq_true, ↓reduceIte] at ht
     obtain ⟨_, _, ht⟩ := bind_ok_inv ht

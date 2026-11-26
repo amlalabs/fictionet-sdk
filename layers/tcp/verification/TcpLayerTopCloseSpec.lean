@@ -622,6 +622,7 @@ def firstReport (r : conn.Reports) : Option conn.Report :=
   match r.close with
   | .Normal => some .ClosedNormally
   | .Aborted => some .Aborted
+  | .Refused => some .Refused
   | .UserTimeout => some .UserTimeout
   | .Closing => some .Closing
   | .None =>

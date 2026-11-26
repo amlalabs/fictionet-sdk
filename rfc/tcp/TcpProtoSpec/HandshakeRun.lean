@@ -379,6 +379,16 @@ theorem in_time :
     | 2 => cases hj
     | n + 3 => simp [activeRun, extend, activeLog] at hj
 
+/-- The passive side's <SYN,ACK> leaves room for data (`noSendRoom` is
+false for it). -/
+theorem passiveRun_room (m : Nat) (z : Tx) (hz : passiveRun m = .sent z)
+    (_ : z.seg.header.flags.syn = true) : noSendRoom true z.seg = false := by
+  match m with
+  | 0 => cases hz
+  | 1 => cases hz; decide +kernel
+  | 2 => cases hz
+  | n + 3 => simp [passiveRun, extend, passiveLog] at hz
+
 /-- **The premises of `active_established` hold**, with the active side's
 <SYN> sent (entry 0), and the theorem applies: the active side's connection
 becomes established. Both connections are in fact established after the
@@ -394,7 +404,8 @@ theorem witness :
     (∃ n, established agreed (pre activeRun n) = true) ∧
     established agreed (pre activeRun 3) = true ∧ established peerAgreed (pre passiveRun 3) = true := by
   have hest := active_established activeRun_valid passiveRun_valid passiveRun_passive (by decide) (by decide)
-    carries_ab carries_ba (extend_time passiveLog) passiveRun_repliesSent 0 openSyn rfl (by decide +kernel)
+    carries_ab carries_ba (extend_time passiveLog) passiveRun_repliesSent passiveRun_room 0 openSyn rfl
+    (by decide +kernel)
   refine ⟨activeRun_valid, passiveRun_valid, passiveRun_passive, by decide, by decide, carries_ab, carries_ba,
     extend_time passiveLog, passiveRun_repliesSent, rfl, by decide +kernel, hest, ?_, ?_⟩
   · rw [show pre activeRun 3 = pre (extend activeLog) 3 from rfl, extend_pre_le activeLog 3 (by decide)]

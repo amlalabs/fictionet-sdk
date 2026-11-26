@@ -3354,7 +3354,9 @@ theorem arrive_text_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Sli
           obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
           simp only [lift, bind_ok] at hc4
           rw [← ok_inj hc4]
-        · obtain ⟨c_cl, hc_cl, hc4⟩ := bind_ok_inv hc4
+        · obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
+          obtain ⟨_, -, hc4⟩ := bind_ok_inv hc4
+          obtain ⟨c_cl, hc_cl, hc4⟩ := bind_ok_inv hc4
           have hcl : c_cl.recv_cold.ts_recent_at = c3.recv_cold.ts_recent_at := by
             unfold arrive.Conn.close_row at hc_cl
             obtain ⟨_, -, hc_cl⟩ := bind_ok_inv hc_cl

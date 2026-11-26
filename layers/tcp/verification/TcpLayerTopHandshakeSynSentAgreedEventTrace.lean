@@ -79,7 +79,7 @@ theorem actionOk_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
   simp only [sndState_agreed_noProc a a' p h, phase_agreed a a' h,
     rstEchoAccepted_agreed cfg a a' h, timeWait_false a h, timeWait_false a' h,
     peerFinSeq_none a h, peerFinSeq_none a' h, rfc6191Honor_agreed _ a a' h,
-    syncedActionOk_agreed cfg a a' h]
+    syncedActionOk_agreed cfg a a' h, Bool.false_eq_true, false_and, false_or]
 
 /-- `RecvOk` of a segment that is not processed, after a log where no
 received segment was processed, does not depend on `Agreed`. -/

@@ -447,7 +447,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_or_setting
         have hi1 : i + 1 < tr.length := hNoReset i x m hi hact
         obtain ⟨k, tk, hir, hk⟩ := (hCloseRep i hi1).1 x m hi hact
         have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-        exact ⟨k, tk, by rwa [inResponse_snoc_le tr e (by omega)], by rwa [getElem?_snoc_lt hklt]⟩
+        exact ⟨k, tk, by rwa [inResponse_snoc_le tr e (by omega)],
+          by rw [getElem?_snoc_lt hklt, take_snoc_le tr e (by omega)]; exact hk⟩
       · have hilt := lt_of_getElem?_snoc_ne hi (by simp [e])
         rw [getElem?_snoc_lt hilt] at hi
         have hi1 : i + 1 < tr.length := hNoClosed i ti cl hi hfin
@@ -699,7 +700,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_or_setting
       rw [getElem?_snoc_lt hilt] at hi
       rcases hAbortClose i ti hi with
         ⟨j, hji, tj, hj⟩ | ⟨j, hji, tj, bs, er, hj, hrec, ht1, hr1⟩ |
-        ⟨j, hji, tj, ie, hj, hhard, hinf⟩ | ⟨j, hji, tj, hj, hrcvd⟩ | ⟨j, hji, tj, hj⟩
+        ⟨j, hji, tj, ie, hj, hhard, hinf⟩ | ⟨j, hji, tj, hj, hrcvd⟩ | ⟨j, hji, tj, hj⟩ | ⟨j, hji, xr, mr, hj, hab⟩
       · exact Or.inl ⟨j, hji, tj, by rwa [getElem?_snoc_lt (by omega)]⟩
       · exact Or.inr (Or.inl ⟨j, hji, tj, bs, er, by rwa [getElem?_snoc_lt (by omega)], hrec,
           by rwa [hproj'], by rwa [hproj']⟩)
@@ -707,7 +708,11 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_or_setting
           by rwa [take_snoc_le tr e (by omega)]⟩))
       · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨j, hji, tj, by rwa [getElem?_snoc_lt (by omega)],
           by rwa [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)]⟩)))
-      · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, hji, tj, by rwa [getElem?_snoc_lt (by omega)]⟩)))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨j, hji, tj, by rwa [getElem?_snoc_lt (by omega)]⟩))))
+      · have hjl := TcpProtoSpec.lt_of_inResponse hji
+        exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨j,
+          by rw [TcpProtoSpec.inResponse_append tr [e] j i (by omega)]; exact hji, xr, mr,
+          by rwa [getElem?_snoc_lt (by omega)], by rwa [take_snoc_le tr e (by omega)]⟩))))
     -- RefusedOk
     · exact forall_prefixes_snoc hRefused trivial
     -- CloseCallOk
@@ -783,6 +788,12 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_or_setting
         · have hji := lt_of_inResponse hir
           exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, trc, by rwa [inResponse_snoc_le tr e (by omega)],
             by rwa [getElem?_snoc_lt (by omega)]⟩)))
+      | refused =>
+        obtain ⟨j, x, m, hir, hj, hact, hph⟩ := hrs
+        have hji := lt_of_inResponse hir
+        exact ⟨j, x, m, by rwa [inResponse_snoc_le tr e (by omega)],
+          by rwa [getElem?_snoc_lt (by omega)], hact,
+          by rwa [take_snoc_le tr e (by omega)]⟩
       | closing =>
         obtain ⟨j, tu, hir, hj, hph, hq⟩ := hrs
         have hji := lt_of_inResponse hir

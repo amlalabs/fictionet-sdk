@@ -98,8 +98,8 @@ structure SynRecvEnv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   snd_max_wnd : (sndState a p).maxWnd = c.send.max_window.val
 
 /-- The row `reset` makes of an actively opened `SYN-RECEIVED` row
-(`reset_syn_recv_spec`): CLOSED, buffers flushed, an aborted report. -/
-def abortedRow (c : conn.Conn B E) (m : U8) (rs : conn.ReopenState) : conn.Conn B E :=
+(`reset_syn_recv_spec`): CLOSED, buffers flushed, a "connection refused" report. -/
+def refusedRow (c : conn.Conn B E) (m : U8) (rs : conn.ReopenState) : conn.Conn B E :=
   { c with
     state := .Closed,
     owes := match c.reset with | .None => false | .Owed _ _ _ _ _ _ _ => true,
@@ -116,7 +116,7 @@ def abortedRow (c : conn.Conn B E) (m : U8) (rs : conn.ReopenState) : conn.Conn 
       early := { c.recv.early with len := 0#usize } },
     keep_alive_at := seq.FAR,
     user_timeout_at := seq.FAR,
-    reports := { c.reports with close := .Aborted, pending := true },
+    reports := { c.reports with close := .Refused, pending := true },
     reopen := rs,
     sacked := { c.sacked with len := 0#usize } }
 
@@ -146,7 +146,7 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
       (hrst : arv.segment.header.flags.rst = true)
       (hactive : c.opened = .Active) (hnotw : c.reopen.from_tw = false)
       (hrow : arrive.Conn.reset iR iM eR eM c = ok c' ∧ ColdMaskSound c' ∧
-        ∃ (m : U8) (rs' : conn.ReopenState), c' = abortedRow c m rs' ∧
+        ∃ (m : U8) (rs' : conn.ReopenState), c' = refusedRow c m rs' ∧
           (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧
           rs'.from_tw = false ∧ rs'.tw_at_far = false ∧ rs'.saved.active = false)
   /-- An <RST> at RCV.NXT or a SYN at or past it on a passively opened row:

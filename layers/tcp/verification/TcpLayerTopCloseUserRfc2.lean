@@ -537,7 +537,8 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
       have hi1 := hNoReset i x m hi hact
       obtain ⟨k, tk, hir, hk⟩ := (hClRep i hi1).1 x m hi hact
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-      exact ⟨k, tk, by rwa [inResponse_snoc_le tr _ (by omega)], by rwa [getElem?_snoc_lt hklt]⟩
+      exact ⟨k, tk, by rwa [inResponse_snoc_le tr _ (by omega)],
+        by rw [getElem?_snoc_lt hklt, take_snoc_le tr _ (by omega)]; exact hk⟩
     · have hilt := lt_of_getElem?_snoc_ne hi (hne_cl ti cl).symm
       rw [getElem?_snoc_lt hilt] at hi
       have hi1 := hNoClosed i ti cl hi hfin
@@ -933,6 +934,12 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
       · have hji := lt_of_inResponse' hir
         exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, trc, by rwa [inResponse_snoc_le tr _ (by omega)],
           by rwa [getElem?_snoc_lt (by omega)]⟩)))
+    | refused =>
+      obtain ⟨j, x, m, hir, hj, hact, hph⟩ := hrs
+      have hji := lt_of_inResponse' hir
+      exact ⟨j, x, m, by rwa [inResponse_snoc_le tr _ (by omega)],
+        by rwa [getElem?_snoc_lt (by omega)], hact,
+        by rwa [take_snoc_le tr _ (by omega)]⟩
     | closing =>
       obtain ⟨j, tu, hir, hj, hph, hq⟩ := hrs
       have hji := lt_of_inResponse' hir
@@ -1459,7 +1466,8 @@ private theorem endpoint_snoc_close_early_core
       have hi1 := hNoReset i x m hi hact
       obtain ⟨k, tk, hir, hk⟩ := (hClRep i hi1).1 x m hi hact
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-      exact ⟨k, tk, by rwa [inResponse_snoc_le tr e (by omega)], by rwa [getElem?_snoc_lt hklt]⟩
+      exact ⟨k, tk, by rwa [inResponse_snoc_le tr e (by omega)],
+        by rw [getElem?_snoc_lt hklt, take_snoc_le tr e (by omega)]; exact hk⟩
     · have hilt := lt_of_getElem?_snoc_ne hi (hne_cl_fin ti cl hfin).symm
       rw [getElem?_snoc_lt hilt] at hi
       have hi1 := hNoClosed i ti cl hi hfin
@@ -1713,7 +1721,7 @@ private theorem endpoint_snoc_close_early_core
     rw [getElem?_snoc_lt hilt] at hi
     rcases hAbortClose i ti hi with
       ⟨j, hji, tj, hj⟩ | ⟨j, hji, tj, bs, er, hj, hrec, ht1, hr1⟩ |
-      ⟨j, hji, tj, ie, hj, hhard, hinf⟩ | ⟨j, hji, tj, hj, hrcvd⟩ | ⟨j, hji, tj, hj⟩
+      ⟨j, hji, tj, ie, hj, hhard, hinf⟩ | ⟨j, hji, tj, hj, hrcvd⟩ | ⟨j, hji, tj, hj⟩ | ⟨j, hji, xr, mr, hj, hab⟩
     · exact Or.inl ⟨j, hji, tj, by rwa [getElem?_snoc_lt (by omega)]⟩
     · exact Or.inr (Or.inl ⟨j, hji, tj, bs, er, by rwa [getElem?_snoc_lt (by omega)], hrec,
         by rw [htxs_eq]; exact ht1, by rw [hrxs_eq]; exact hr1⟩)
@@ -1721,7 +1729,11 @@ private theorem endpoint_snoc_close_early_core
         by rwa [take_snoc_le tr e (by omega)]⟩))
     · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨j, hji, tj, by rwa [getElem?_snoc_lt (by omega)],
         by rwa [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)]⟩)))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, hji, tj, by rwa [getElem?_snoc_lt (by omega)]⟩)))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨j, hji, tj, by rwa [getElem?_snoc_lt (by omega)]⟩))))
+    · have hjl := TcpProtoSpec.lt_of_inResponse hji
+      exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨j,
+        by rw [TcpProtoSpec.inResponse_append _ _ j i (by omega)]; exact hji, xr, mr, by rwa [getElem?_snoc_lt (by omega)],
+        by rwa [take_snoc_le tr e (by omega)]⟩))))
   -- RefusedOk
   · exact forall_prefixes_snoc hRefused (by rcases he_kind with rfl | rfl | rfl <;> trivial)
   -- CloseCallOk
@@ -1850,6 +1862,12 @@ private theorem endpoint_snoc_close_early_core
         · have hji := lt_of_inResponse' hir
           exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, trc, by rwa [inResponse_snoc_le tr e (by omega)],
             by rwa [getElem?_snoc_lt (by omega)]⟩)))
+      | refused =>
+        obtain ⟨j, x, m, hir, hj, hact, hph⟩ := hrs
+        have hji := lt_of_inResponse' hir
+        exact ⟨j, x, m, by rwa [inResponse_snoc_le tr e (by omega)],
+          by rwa [getElem?_snoc_lt (by omega)], hact,
+          by rwa [take_snoc_le tr e (by omega)]⟩
       | closing =>
         obtain ⟨j, tu, hir, hj, hph, hq⟩ := hrs
         have hji := lt_of_inResponse' hir

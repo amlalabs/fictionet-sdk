@@ -32,6 +32,7 @@ explicitly; naming a service does not prove its implementation.
 | 9293 §3.7.1 | Implement MSS advertisement and reception | `parseOptions`, `SendRules`, `SendMss` |
 | 9293 §3.7.1 | Use the family-specific MSS when no offer exists | `defaultSendMss`, `sendMssNow` |
 | 9293 §3.7.1 | Bound payload by peer and local transport limits | `effSndMss`, `SegmentSizeOk`, `SendOk` |
+| 9293 §3.7.1 (named rule) | A SYN whose effective send MSS would be zero may be answered with a reset; an abort cause | `noSendRoom`, `ListenOk`, `AbortCloseOk` |
 | 9293 §3.7.1 | Base advertised MSS on actual receive capability | `SendRules`, `LocalConfig.mmsR` |
 | 9293 §3.8.5 | Support urgency, including arbitrarily long urgent sequences | `Segment.urgentPointer?`, `SendRules` |
 | 9293 §3.8.5 | Point urgency past the last urgent octet | `Segment.urgentPointer?`, `SendRules` |
@@ -1709,6 +1710,71 @@ def effSndMss (sendMss mmsS tcpHdrSize ipOptionSize : Nat) : Nat :=
 
 /- RFC 9293 §3.7.1, verbatim:
 
+     The maximum size of a segment that a TCP endpoint really sends, the
+     "effective send MSS", MUST be the smaller (MUST-16) of the send MSS
+     (that reflects the available reassembly buffer size at the remote
+     host, the EMTU_R [19]) and the largest transmission size permitted by
+     the IP layer (EMTU_S [19]):
+
+     Eff.snd.MSS = min(SendMSS+20, MMS_S) - TCPhdrsize - IPoptionsize
+
+     *  TCPhdrsize is the size of the fixed TCP header and any options.
+
+  RFC 9293 sets no rule for a send MSS that leaves no room for data. This
+  specification names one (an exception to the SYN processing of
+  §3.10.7.2 and §3.10.7.3, and an abort cause in `AbortCloseOk`): a
+  connection whose effective send MSS is zero can never send data, since
+  every segment it sends MUST stay within Eff.snd.MSS (MUST-16), so the SYN
+  that would set it up may be answered with a reset instead of being
+  processed.
+-/
+
+/-- Timestamps will be used on the connection a SYN `s` sets up: this side
+offers them (`ourTs`: its own SYN carried the option, or, for a SYN it
+answers, its SYN,ACK would) and `s` carries the option. RFC 7323 §3.2:
+"Once TSopt has been successfully negotiated, that is both <SYN> and
+<SYN,ACK> contain TSopt, the TSopt MUST be sent in every non-<RST> segment
+for the duration of the connection". -/
+def tsUsedWith (ourTs : Bool) (s : Segment) : Bool :=
+  ourTs && !s.tsValues.isEmpty
+
+/-- TCPhdrsize of the segments a connection sends: the twenty octets of the
+fixed header, and the twelve of the Timestamps option (ten, padded; RFC 7323
+§3.2, Appendix A) when Timestamps are used (`tsUsed`, `tsUsedWith`), since
+then it goes in every segment (RFC 7323 §3.2). -/
+def synHdrSize (tsUsed : Bool) : Nat :=
+  20 + (if tsUsed then 12 else 0)
+
+/-- The effective send MSS of the connection the SYN `s` would set up is zero
+whatever MMS_S IP gives: the MSS option of `s` leaves no octet past
+TCPhdrsize, with the Timestamps option counted only when Timestamps will be
+used (`tsUsed`; `effSndMss_zero_of_noSendRoom`). A SYN without an MSS option
+sets the default SendMSS (536 or 1220, MUST-15), which always leaves
+room. -/
+def noSendRoom (tsUsed : Bool) (s : Segment) : Bool :=
+  s.mssValues.any fun m => decide (m + 20 ≤ synHdrSize tsUsed)
+
+/-- A SYN that leaves room with the Timestamps option counted leaves room
+whether or not Timestamps are used. -/
+theorem noSendRoom_false_of_true (tsUsed : Bool) (s : Segment) (h : noSendRoom true s = false) :
+    noSendRoom tsUsed s = false := by
+  unfold noSendRoom synHdrSize at *
+  rw [List.any_eq_false] at *
+  intro m hm hle
+  apply h m hm
+  cases tsUsed <;> simp_all <;> omega
+
+theorem effSndMss_zero_of_noSendRoom (tsUsed : Bool) (s : Segment) (h : noSendRoom tsUsed s = true) :
+    ∃ m ∈ s.mssValues, ∀ mmsS, effSndMss m mmsS (synHdrSize tsUsed) 0 = 0 := by
+  unfold noSendRoom at h
+  obtain ⟨m, hm, hle⟩ := List.any_eq_true.mp h
+  refine ⟨m, hm, fun mmsS => ?_⟩
+  have := of_decide_eq_true hle
+  unfold effSndMss
+  omega
+
+/- RFC 9293 §3.7.1, verbatim:
+
   3.7.1.  Maximum Segment Size Option
 
      TCP endpoints MUST implement both sending and receiving the MSS
@@ -2894,15 +2960,26 @@ deriving DecidableEq, Repr
 reset segment should be formed for any arriving ACK-bearing segment",
 `<SEQ=SEG.ACK><CTL=RST>`; a SYN opens a connection; anything else is dropped
 ("Drop the segment and return"). A SYN the address rules of §3.9.2.3
-silence is ignored before these checks (`discardsSyn`). -/
-def ListenOk (e : Arrival) : ListenOutcome → Prop
+silence is ignored before these checks (`discardsSyn`). One named exception
+(not an RFC 9293 rule): a SYN whose effective send MSS would be zero
+(`noSendRoom`, §3.7.1) may be answered with the reset of `RstFormOk`
+(`<SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>`) instead of opening a
+connection that could never send. The Timestamps option counts in
+TCPhdrsize only when Timestamps would be used: the listener's SYN,ACK would
+carry the option (`tsForNew`, a setting of the listener) and the SYN
+carries it. -/
+def ListenOk (tsForNew : Bool) (e : Arrival) : ListenOutcome → Prop
   | .ignore =>
       discardsSyn e = true ∨ e.segment.header.flags.rst = true ∨
       (e.segment.header.flags.rst = false ∧ e.segment.header.flags.ack = false ∧
         e.segment.header.flags.syn = false)
   | .reply r =>
       discardsSyn e = false ∧
-      e.segment.header.flags.rst = false ∧ e.segment.header.flags.ack = true ∧ RstFormOk e.segment r
+      e.segment.header.flags.rst = false ∧
+      (e.segment.header.flags.ack = true ∨
+        (e.segment.header.flags.syn = true ∧
+          noSendRoom (tsUsedWith tsForNew e.segment) e.segment = true)) ∧
+      RstFormOk e.segment r
   | .opens =>
       discardsSyn e = false ∧
       e.segment.header.flags.rst = false ∧ e.segment.header.flags.ack = false ∧
@@ -3282,6 +3359,15 @@ structure Agreed where
   §5.3 conditions its algorithm on PAWS being used. Timestamp echoing and
   the peer-facing sender clock requirements apply independently. -/
   pawsEnabled : Bool := true
+  /-- Local setting, not a value negotiated on the wire: a <SYN,ACK> this
+  side sends in response to a new <SYN> that carries the Timestamps option
+  carries it too. RFC 6191 §2: "the phrase "TCP Timestamps would be enabled
+  for the new incarnation for the connection" means that the incoming SYN
+  segment contains a TCP Timestamps option ... and that the SYN/ACK segment
+  that would be sent in response to it would also contain a Timestamps
+  option". Used for a <SYN> that may reopen TIME-WAIT (`rfc6191Honor`,
+  `twReopenOk`) and, for a listener, for a <SYN> in LISTEN (`ListenOk`). -/
+  tsForNew : Bool := false
 deriving DecidableEq, Repr
 
 /- RFC 7323 §2.2, verbatim:
@@ -6275,6 +6361,20 @@ def rfc6191Honor (tsForNew : Bool) (a : Agreed) (p : List Event) (s : Segment) :
             and RSTs.
 -/
 
+/-- This side's SYN segments in `p` carried the Timestamps option. -/
+def ourTsOffered (p : List Event) : Bool :=
+  (ourSyns p).any fun o => !o.tsValues.isEmpty
+
+/-- A <SYN> that may reopen a connection in TIME-WAIT (RFC 9293 §3.6.1
+MAY-2, RFC 6191 §2) reopens it (`RxAction.reopen`), or, by the named
+exception of `noSendRoom` (RFC 9293 §3.7.1), when the new incarnation's
+effective send MSS would be zero (Timestamps counted when this side's SYN,ACK
+would carry them, `Agreed.tsForNew`, and the SYN carries them), is answered
+with a reset (`RxAction.replyRst`), the connection left in TIME-WAIT. -/
+def twReopenOk (a : Agreed) (x : Rx) : Prop :=
+  x.d.action = .reopen ∨
+    (noSendRoom (tsUsedWith a.tsForNew x.seg) x.seg = true ∧ x.d.action = .replyRst)
+
 def ActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Prop :=
   let s := x.seg
   let f := s.header.flags
@@ -6294,15 +6394,23 @@ def ActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Prop :
         x.d.action = (if f.rst then RxAction.dropSilent else RxAction.replyRst)
       else if f.rst = true then
         x.d.action = (if f.ack then RxAction.reset else RxAction.dropSilent)
-      else if f.syn = true then x.d.action = .process
+      else if f.syn = true then
+        -- The named exception of `noSendRoom` (RFC 9293 §3.7.1): a SYN or
+        -- SYN,ACK leaving an effective send MSS of zero (Timestamps counted
+        -- when both this side's SYN and `s` carry them) may be answered with
+        -- a reset instead of being processed. For a SYN,ACK (its ACK is
+        -- acceptable here) the abort in response is an `AbortCloseOk` cause;
+        -- a <SYN> answered so leaves the connection in SYN-SENT.
+        x.d.action = .process ∨
+          (noSendRoom (tsUsedWith (ourTsOffered p) s) s = true ∧ x.d.action = .replyRst)
       else x.d.action = .dropSilent
     | .synReceived | .synchronized =>
       (timeWait a p = true ∧ s.isInitialSyn = true ∧ f.rst = false ∧
         ((x.d.verdict ≠ .rejectSendAck ∧ x.d.verdict ≠ .dropMissingTs ∧
             (x.d.inWindow = true ∨ (peerFinSeq a p).any (fun fin => lt32 fin s.header.seq) = true) ∧
-            x.d.action = .reopen) ∨
+            twReopenOk a x) ∨
          (cfg.rfc6191 = true ∧
-            x.d.action = (if rfc6191Honor cfg.timestampsForNew a p s then .reopen else .dropSilent)))) ∨
+            if rfc6191Honor a.tsForNew a p s then twReopenOk a x else x.d.action = .dropSilent))) ∨
       (if x.d.verdict = .rejectSendAck then x.d.action = .replyAck
        else if x.d.verdict = .dropMissingTs then x.d.action = .dropSilent
        else if f.rst = true ∧ cfg.rfc5961Rst = true then SyncedActionOk cfg a p x x.d.action

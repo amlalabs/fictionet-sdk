@@ -142,7 +142,16 @@ theorem abortCloseOk_noProc (net : Network) (a a' : Agreed) {tr : List (Entry Me
     fun j e => seqInFlight_noProc a a' (noProc_take h j) e
   have hr : ∀ j, rcvdData a (proj (tr.take j)) = rcvdData a' (proj (tr.take j)) :=
     fun j => rcvdData_noProc a a' (noProc_take h j)
-  simpa only [hs, hr] using hR
+  have hp : ∀ j, phase a (proj (tr.take j)) = phase a' (proj (tr.take j)) :=
+    fun j => phase_noProc a a' (noProc_take h j)
+  have hst : ∀ j, sndState a (proj (tr.take j)) = sndState a' (proj (tr.take j)) :=
+    fun j => sndState_agreed_noProc a a' _ (noProc_take h j)
+  have hn : ∀ j x, synSentNoRoomAbort a (proj (tr.take j)) x =
+      synSentNoRoomAbort a' (proj (tr.take j)) x := by
+    intro j x
+    unfold synSentNoRoomAbort
+    rw [hp j, hst j]
+  simpa only [hs, hr, hn] using hR
 
 theorem closeCallOk_noProc (a a' : Agreed) {tr : List (Entry Message)} (reopened : Bool)
     (h : NoProc (proj tr)) (hR : CloseCallOk a tr reopened) : CloseCallOk a' tr reopened := by
@@ -164,6 +173,13 @@ theorem icmpOk_noProc (cfg : EndpointConfig) (a a' : Agreed) {tr : List (Entry M
   have ho : ∀ j, owedReplies a (proj (tr.take j)) = owedReplies a' (proj (tr.take j)) :=
     fun j => owedReplies_noProc a a' (noProc_take h j)
   simpa only [hs, ho] using hR
+
+theorem closeReportOk_noProc (a a' : Agreed) {tr : List (Entry Message)}
+    (h : NoProc (proj tr)) (hR : CloseReportOk a tr) : CloseReportOk a' tr := by
+  unfold CloseReportOk resetReport at hR ⊢
+  have hp : ∀ j, phase a (proj (tr.take j)) = phase a' (proj (tr.take j)) :=
+    fun j => phase_noProc a a' (noProc_take h j)
+  simpa only [hp] using hR
 
 theorem reportSoundOk_noProc (cfg : EndpointConfig) (a a' : Agreed) {tr : List (Entry Message)}
     (h : NoProc (proj tr)) (hR : ReportSoundOk cfg a tr) : ReportSoundOk cfg a' tr := by

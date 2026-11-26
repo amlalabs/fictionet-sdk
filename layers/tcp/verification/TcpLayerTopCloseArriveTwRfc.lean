@@ -1258,7 +1258,7 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
       have hi1 : i + 1 < tr.length := hNoReset i xr mr hi hact
       obtain ⟨k, tk, hir, hk⟩ := (hCloseRep i hi1).1 xr mr hi hact
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-      exact ⟨k, tk, by rwa [inResponse_snoc_le_tw tr e (by omega)], by rwa [getElem?_snoc_lt_tw hklt]⟩
+      exact ⟨k, tk, by rwa [inResponse_snoc_le_tw tr e (by omega)], by rw [getElem?_snoc_lt_tw hklt, take_snoc_le_tw tr e (by omega)]; exact hk⟩
     · have hilt := lt_of_getElem?_snoc_ne_tw hi (entry_not_wire_of_received x m (.closed ti cl)).symm
       rw [getElem?_snoc_lt_tw hilt] at hi
       exact False.elim (hno_closed_in_tr i ti cl hi)
@@ -1581,6 +1581,12 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
       · have hji := lt_of_inResponse_tw hir
         exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, trc, by rwa [inResponse_snoc_le_tw tr e (by omega)],
           by rwa [getElem?_snoc_lt_tw (by omega)]⟩)))
+    | refused =>
+      obtain ⟨j, x, m, hir, hj, hact, hph⟩ := hrs
+      have hji := lt_of_inResponse_tw hir
+      exact ⟨j, x, m, by rwa [inResponse_snoc_le_tw tr e (by omega)],
+        by rwa [getElem?_snoc_lt_tw (by omega)], hact,
+        by rwa [take_snoc_le_tw tr e (by omega)]⟩
     | closing =>
       obtain ⟨j, tu, hir, hj, hph, hq⟩ := hrs
       have hji := lt_of_inResponse_tw hir
@@ -2219,7 +2225,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
         · exact Or.inr (Or.inr (Or.inl ⟨t', y, by rwa [getElem?_snoc_lt_tw (by omega)]⟩))
         · exact Or.inr (Or.inr (Or.inr ⟨xr, mr, by rwa [getElem?_snoc_lt_tw (by omega)], h1, h2,
             by rwa [take_snoc_le_tw tr1 er (by omega)], by rwa [take_snoc_le_tw tr1 er (by omega)]⟩))
-    · -- CloseReportOk: handles `i = tr.length` via `k = tr.length + 1` (`er = .report x.t .aborted`)!
+    · -- CloseReportOk: handles `i = tr.length` via `k = tr.length + 1` (`er = .report x.t .aborted`, `resetReport` in TIME-WAIT)!
       intro i hi_lt
       refine ⟨fun xr mr hi hact => ?_, fun ti cl hi hfin => ?_⟩
       · have hilt1 := lt_of_getElem?_snoc_ne_tw hi (hne_r_recv xr mr).symm
@@ -2228,11 +2234,13 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
         · subst hieq
           refine ⟨tr.length + 1, x.t, ?_, ?_⟩
           · unfold inResponse; simp; intro k hk; exact Or.inl hk
-          · rw [List.getElem?_append_right (by rw [htr1_len])]; simp [htr1_len, er]
+          · rw [List.getElem?_append_right (by rw [htr1_len])]
+            simp [htr1_len, er, tr1, List.take_left, resetReport, hph_sync]
         · have hi1 : i + 1 < tr1.length := by rw [htr1_len]; omega
           obtain ⟨k, tk, hir, hk⟩ := (hCloseRep1 i hi1).1 xr mr hi hact
           have hklt : k < tr1.length := (List.getElem?_eq_some_iff.mp hk).1
-          exact ⟨k, tk, by rwa [inResponse_snoc_le_tw tr1 er (by omega)], by rwa [getElem?_snoc_lt_tw hklt]⟩
+          exact ⟨k, tk, by rwa [inResponse_snoc_le_tw tr1 er (by omega)],
+            by rw [getElem?_snoc_lt_tw hklt, take_snoc_le_tw tr1 er (by omega)]; exact hk⟩
       · have hilt1 := lt_of_getElem?_snoc_ne_tw hi (hne_r_wire (.closed ti cl)).symm
         rw [getElem?_snoc_lt_tw hilt1] at hi
         exact False.elim (hno_closed_tr1 i ti cl hi)
@@ -2542,6 +2550,12 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
           · have hji := lt_of_inResponse_tw hir
             exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, trc, by rwa [inResponse_snoc_le_tw tr1 er (by omega)],
               by rwa [getElem?_snoc_lt_tw (by omega)]⟩)))
+        | refused =>
+          obtain ⟨j, x, m, hir, hj, hact, hph⟩ := hrs
+          have hji := lt_of_inResponse_tw hir
+          exact ⟨j, x, m, by rwa [inResponse_snoc_le_tw tr1 er (by omega)],
+            by rwa [getElem?_snoc_lt_tw (by omega)], hact,
+            by rwa [take_snoc_le_tw tr1 er (by omega)]⟩
         | closing =>
           obtain ⟨j, tu, hir, hj, hph, hq⟩ := hrs
           have hji := lt_of_inResponse_tw hir

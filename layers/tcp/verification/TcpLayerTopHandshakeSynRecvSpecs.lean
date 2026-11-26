@@ -157,7 +157,7 @@ theorem reset_syn_recv_spec {B E : Type}
               early := { c.recv.early with len := 0#usize } },
             keep_alive_at := seq.FAR,
             user_timeout_at := seq.FAR,
-            reports := { c.reports with close := .Aborted, pending := true },
+            reports := { c.reports with close := .Refused, pending := true },
             reopen := rs,
             sacked := { c.sacked with len := 0#usize } } ∧
           (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧
@@ -176,10 +176,12 @@ theorem reset_syn_recv_spec {B E : Type}
         let self1 ← if b1 && b2 then
             arrive.Conn.listen_again bR bM eR eM { c with state := conn.State.SynReceived, opened := o }
           else do
+            let b3 ← ok true
+            let cr ← if b3 then ok conn.CloseReport.Refused else ok conn.CloseReport.Aborted
             let self2 ← arrive.Conn.close_row bR bM eR eM
               { c with
                 state := conn.State.SynReceived, opened := o,
-                reports := { c.reports with close := conn.CloseReport.Aborted, pending := true } }
+                reports := { c.reports with close := cr, pending := true } }
             let r ← ring.Ring.clear bR bM self2.send.buffer
             let r1 ← ring.Ring.clear bR bM self2.recv.buffer
             let r2 ← assemble.Runs.clear eR eM self2.recv.early
@@ -232,15 +234,15 @@ theorem reset_syn_recv_spec {B E : Type}
           | conn.Opened.Passive => ok (conn.Opened.Passive, true)) = ok (conn.Opened.Active, false) := by
         rw [hop]
       rw [hmatch, bind_ok]
-      simp only [uncurry_apply_pair, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+      simp only [uncurry_apply_pair, Bool.and_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
       have hc_id : ({ c with
           state := conn.State.SynReceived, opened := conn.Opened.Active,
-          reports := { c.reports with close := conn.CloseReport.Aborted, pending := true } } : conn.Conn B E) =
-          { c with reports := { c.reports with close := conn.CloseReport.Aborted, pending := true } } := by
+          reports := { c.reports with close := conn.CloseReport.Refused, pending := true } } : conn.Conn B E) =
+          { c with reports := { c.reports with close := conn.CloseReport.Refused, pending := true } } := by
         cases c; cases hst; cases hop; rfl
       rw [hc_id]
       obtain ⟨m1, rs, hcr, hm1_def, hrs_ft, hrs_tw, hrs_act⟩ := close_row_spec bR bM eR eM
-        { c with reports := { c.reports with close := conn.CloseReport.Aborted, pending := true } }
+        { c with reports := { c.reports with close := conn.CloseReport.Refused, pending := true } }
       rw [hcr, bind_ok]
       unfold ring.Ring.clear assemble.Runs.clear
       simp only [bind_ok]

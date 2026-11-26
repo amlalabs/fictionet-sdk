@@ -9,12 +9,12 @@ RFC 9293 §3.10.7.4 (second check, SYN-RECEIVED): "If this connection was
 initiated with an active OPEN (i.e., came from SYN-SENT state), then the
 connection was refused; signal the user 'connection refused'. ... enter the
 CLOSED state and delete the TCB". `classify_synReceived`'s `reset` outcome:
-`arrive.Conn.reset` closes the row (`abortedRow`) and owes the aborted
-report; no reply.
+`arrive.Conn.reset` closes the row (`refusedRow`) and owes the "connection
+refused" report; no reply.
 
 `synRecv_arm_reset` concludes `ArriveObl` by its first disjunct, through the
 shared reset step `TcpLayerTopDataArriveRst.arrive_reset_step_rel` (the log
-gains `.received x m` and the queued `.aborted` report). Its premises past the
+gains `.received x m` and the queued `.refused` report). Its premises past the
 front's are the classifier's: the row's facts (`SynRecvEnv`) and the `reset`
 outcome.
 -/
@@ -78,11 +78,11 @@ theorem synRecv_arm_reset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
-        ok (.None, abortedRow { row with now := eff } m rs'))
+        ok (.None, refusedRow { row with now := eff } m rs'))
     (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes key) inc.agreed
       inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .reset false rs.queued none))
-    (hcold : ColdMaskSound (abortedRow { row with now := eff } m rs'))
+    (hcold : ColdMaskSound (refusedRow { row with now := eff } m rs'))
     (hm0 : (m.val &&& conn.COLD_DEFERRED.val) = 0)
     (hrs_far : rs'.tw_at_far = false) :
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
@@ -102,10 +102,10 @@ theorem synRecv_arm_reset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     (x := openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival .reset false
       rs.queued none)
     (m := segIn.ip)
-    (row' := abortedRow { row with now := eff } m rs')
-    (s' := { ({ s2 with rows := back2 (some (abortedRow { row with now := eff } m rs')) } :
+    (row' := refusedRow { row with now := eff } m rs')
+    (s' := { ({ s2 with rows := back2 (some (refusedRow { row with now := eff } m rs')) } :
       Tcp M Bf Rn Rw Ow) with
-        reports_owed := (abortedRow { row with now := eff } m rs').reports.pending || s2.reports_owed })
+        reports_owed := (refusedRow { row with now := eff } m rs').reports.pending || s2.reports_owed })
     hRel hR hRows hNB hDue hslot hft (by rw [hsr]; intro h0; cases h0)
     (by rw [env.phase]; intro h0; cases h0) hcs_nm hm rfl
     hxt hb hfits hretR hdisp
@@ -119,7 +119,8 @@ theorem synRecv_arm_reset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     rfl
     (fun h0 => hRel.host_queue.advice_owed_sound h0 at_ row hslot)
     ⟨rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl rfl rfl rfl rfl
-    env.challenge_le hrs_far rfl rfl rfl
+    env.challenge_le hrs_far (Or.inr ⟨rfl, rfl⟩)
+    (by unfold resetReport; rw [env.phase]; rfl) rfl rfl rfl
     (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.1)
     (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.2.1)
     rfl rfl rfl rfl rfl rfl hm0 hcold

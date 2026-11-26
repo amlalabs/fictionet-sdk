@@ -486,8 +486,16 @@ ignores or answers with a reset is no connection's (RFC 9293 §3.4.1: "A
 connection is defined by a pair of sockets"; the pair is filled in by the
 SYN it takes, §3.10.7.2) and is the host's `listen` event, and a SYN the
 address rules silence is the host's `ignored` event (MUST-57, MUST-63). -/
-def ListenLogged (x : Rx) : Prop :=
-  x.d.action = .process ∧ ListenOk x.arrival .opens
+def ListenLogged (tsForNew : Bool) (x : Rx) : Prop :=
+  x.d.action = .process ∧ ListenOk tsForNew x.arrival .opens
+
+/-- The listener setting of the record `nm` after the events `pre`: whether
+the <SYN,ACK> its connection log would send to a new <SYN> carrying the
+Timestamps option carries it too (`Agreed.tsForNew` of the log it is in). -/
+def tsForNewAt (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) (nm : Nat) : Bool :=
+  match current (cs nm) (subLog nm pre).length with
+  | some (c, _) => c.agreed.tsForNew
+  | none => false
 
 /- RFC 9293 §3.9.2.2, verbatim:
 
@@ -545,7 +553,7 @@ def EvOk (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) : HostE
     match x.ev, x.pair with
     | .entry (.received r _), some p =>
       ∃ w, Dispatch (held cs pre) (pairOf p r) r.arrival w ∧ Holds cs pre nm w ∧
-        ∀ l, w = .listen l → ListenLogged r
+        ∀ l, w = .listen l → ListenLogged (tsForNewAt cs pre nm) r
     | .entry (.icmp _ e), _ =>
       ∃ p, e.protocol = 6 ∧ icmpQuotedPair e = some p ∧ Holds cs pre nm (.tcb p) ∧
         (∀ q, x.pair = some q → q = p)
@@ -557,7 +565,7 @@ def EvOk (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) : HostE
   | .listen _ nm a reply =>
     a.s.ip.localAddress = a.destination ∧ a.Accepted ∧ ReplyOk a reply ∧
       ∃ l, Dispatch (held cs pre) a.pair a.arrival (.listen l) ∧ Holds cs pre nm (.listen l) ∧
-        ListenOk a.arrival (outcome reply)
+        ListenOk (tsForNewAt cs pre nm) a.arrival (outcome reply)
   | .ignored _ a =>
     a.s.ip.localAddress = a.destination ∧ a.Accepted ∧ Dispatch (held cs pre) a.pair a.arrival .ignored
   | .discarded _ src dst s e =>

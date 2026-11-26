@@ -513,7 +513,7 @@ theorem endpointFinished_openActive_reclaimed {M : Type}
     · intro i t0 hi
       match i with
       | 0 | 1 | _ + 3 => simp [tr] at hi
-      | 2 => exact Or.inr (Or.inr (Or.inr (Or.inr ⟨1, by omega, t', rfl⟩)))
+      | 2 => exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨1, by omega, t', rfl⟩))))
     -- RefusedOk, CloseCallOk, LossDetectedOk, SynRequiresOpenOk, UserTimeoutOk, ReportSoundOk
     · intro pe hpe; simp only [tr, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false] at hpe
       rcases hpe with h | h | h <;> (rw [h]; trivial)

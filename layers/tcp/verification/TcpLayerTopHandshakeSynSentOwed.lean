@@ -93,9 +93,12 @@ theorem action_of_peerSyn_none {net : Network} {cfg : LocalConfig} {a : Agreed}
           · rw [hact]; cases ha0 : x.seg.header.flags.ack <;> simp
           · split at hact
             · rename_i hs
-              refine Or.inr (Or.inr (Or.inr ⟨hact, ?_⟩))
-              unfold Segment.isSyn
-              exact hs
+              -- A SYN leaving no send room may be answered with a reset (`noSendRoom`).
+              rcases hact with hact | ⟨-, hact⟩
+              · refine Or.inr (Or.inr (Or.inr ⟨hact, ?_⟩))
+                unfold Segment.isSyn
+                exact hs
+              · exact Or.inr (Or.inl hact)
             · exact Or.inl hact
 
 /-- Removing the reset a sent RST answers keeps only replies that were owed. -/

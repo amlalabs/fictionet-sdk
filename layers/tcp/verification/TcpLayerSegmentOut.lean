@@ -184,11 +184,24 @@ theorem sendable_counted_bounds (c : conn.Conn B E) (unsent mss v : U64)
         v.val ≤ c.send.max.val - c.send.next.val) := by
   unfold output.Conn.sendable_counted at h
   obtain ⟨t, ht, h⟩ := bind_ok_inv h
+  obtain ⟨⟨phase0, timeout⟩, hphase0, h⟩ := bind_ok_inv h
+  have samePhase : phase0 = c.congestion.recovery := by
+    cases phase : c.congestion.recovery <;> rw [phase] at hphase0 <;>
+      exact (Prod.mk.inj (ok_inj hphase0)).1.symm
+  obtain ⟨limit, hlimit, h⟩ := bind_ok_inv h
   obtain ⟨edge, hedge, h⟩ := bind_ok_inv h
   obtain ⟨fast, hfast, h⟩ := bind_ok_inv h
-  obtain ⟨limit, hlimit, h⟩ := bind_ok_inv h
+  rw [samePhase] at hfast
   have edgeVal := add_ok _ _ _ hedge
-  have limitVal := initial_window_segments_val _ _ hlimit
+  -- The count is one segment after a lost SYN (RFC 5681 section 3.1), else
+  -- the initial window's count; never more than the latter.
+  have limitVal : limit.val ≤ TcpProtoSpec.initialWindowSegments c.congestion.mss.val := by
+    split at hlimit
+    · obtain rfl := ok_inj hlimit
+      have one : (1#u64).val = 1 := rfl
+      unfold TcpProtoSpec.initialWindowSegments
+      split_ifs <;> omega
+    · exact (initial_window_segments_val _ _ hlimit).le
   have noFast (outside : c.congestion.recovery ≠ .Fast) : fast = false := by
     cases phase : c.congestion.recovery with
     | None => rw [phase] at hfast; exact (ok_inj hfast).symm
@@ -210,7 +223,7 @@ theorem sendable_counted_bounds (c : conn.Conn B E) (unsent mss v : U64)
       exact edgeEq)
     have nativeCount : c.send_cold.iw_sent >= limit := by
       change limit.val ≤ c.send_cold.iw_sent.val
-      rwa [limitVal]
+      omega
     have fastFalse := noFast outside
     exact (uncapped (by simp [sameEdge, fastFalse, nativeCount])).elim
 

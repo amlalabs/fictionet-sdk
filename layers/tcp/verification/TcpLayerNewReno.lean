@@ -336,19 +336,18 @@ variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.
 `TcpProtoSpec.NewReno.RecoveryAckOk`, where the retransmission is owed
 exactly when fast recovery goes on: a partial acknowledgment makes the next
 segment out the first unacknowledged one (`resend = First`, "retransmit the
-first unacknowledged segment") and stops the RTT sample
-(`karn.active = false`), and a full one owes none (`resend = No`). -/
+first unacknowledged segment") and leaves the RTT sample as it was (`karn`
+unchanged: the hole is not resent yet, and sending it again clears the
+sample, RFC 6298 section 3), and a full one owes none (`resend = No`). -/
 theorem conn_recovery_ack_rfc (x d : conn.Conn B E) (acked ack : U64) (flight : Nat)
     (hfast : x.congestion.recovery = .Fast) (hrepair : x.congestion.repair = .Partial)
     (h : arrive.Conn.recovery_ack iR iM eR eM x acked ack = ok d) :
-    let epSent : U64 := if ack ≥ x.send_cold.ep_round_end then 0#u64 else x.send_cold.ep_seg_sent
     TcpProtoSpec.NewReno.RecoveryAckOk nr⟦x.congestion⟧ ack.val acked.val flight
       (match d.congestion.recovery with | .Fast => true | _ => false) nr⟦d.congestion⟧ ∧
     (d.congestion.recovery = .Fast →
-      d.resend = (if (x.send.una >= x.send_cold.rxt) && (epSent < x.send_cold.ep_seg_budget) then .First else .No) ∧
-      d.karn.active = false) ∧
+      d.resend = (if x.send.una >= x.send_cold.rxt then .First else .No) ∧
+      d.karn = x.karn) ∧
     (d.congestion.recovery ≠ .Fast → d.resend = .No) := by
-  dsimp only
   obtain ⟨c, d1, hc, hd1, hnp, hp⟩ := TcpLayerArrive.recovery_ack_steps iR iM eR eM x d acked ack h
   obtain ⟨hspec, -, -, hrep⟩ :=
     recovery_ack_rfc x.congestion c acked ack flight hfast hrepair hc

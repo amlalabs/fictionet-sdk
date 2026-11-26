@@ -95,6 +95,45 @@ theorem rowPendingReports_set_aborted {Bf Rn : Type} {row row' : conn.Conn Bf Rn
   rw [hrep, hcl]
   simp
 
+theorem upsertReport_close (prs : List (Nat × Report)) (nm : Nat) (r : Report)
+    (hr : r = .aborted ∨ r = .refused) :
+    upsertReport prs nm r = prs ++ [(nm, r)] := by
+  unfold upsertReport
+  have hgo : ∀ l : List (Nat × Report), upsertReport.go nm r l = (false, l) := by
+    intro l
+    induction l with
+    | nil => rfl
+    | cons p rest ih =>
+      rcases p with ⟨n, r'⟩
+      unfold upsertReport.go
+      have hsame : sameReportSlot r' r = false := by
+        rcases hr with rfl | rfl <;> cases r' <;> rfl
+      simp [hsame, ih]
+  rw [hgo prs]
+  rfl
+
+theorem rowPendingReports_close_not_mem {Bf Rn : Type} {row : conn.Conn Bf Rn} {r : Report}
+    (hcl : row.reports.close = .None) (hr : r = .aborted ∨ r = .refused) :
+    r ∉ rowPendingReports row := by
+  unfold rowPendingReports
+  rw [hcl]
+  intro hm
+  simp only [List.nil_append, List.mem_append] at hm
+  rcases hr with rfl | rfl <;> rcases hm with (h1 | h2) | h3
+  all_goals first
+    | (split at h1 <;> simp at h1)
+    | (split at h2 <;> simp at h2)
+    | (split at h3 <;> simp at h3)
+
+theorem rowPendingReports_set_close {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    {crep : conn.CloseReport} {r : Report}
+    (hcl : row.reports.close = .None)
+    (hrep : row'.reports = { row.reports with close := crep, pending := true })
+    (hcr : (crep = .Aborted ∧ r = .aborted) ∨ (crep = .Refused ∧ r = .refused)) :
+    rowPendingReports row' = r :: rowPendingReports row := by
+  unfold rowPendingReports
+  rcases hcr with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> (rw [hrep, hcl]; simp)
+
 private theorem proj_snoc_report {Message : Type} (tr : List (Entry Message)) (t : Nat) (r : Report) :
     proj (tr ++ [.report t r]) = proj tr := by
   unfold proj; rw [List.filterMap_append]; simp [Entry.event?]
@@ -199,15 +238,15 @@ private theorem sndState_iss_none_of_ourSyns_nil_rst (a : Agreed) (p : List Even
 
 theorem noPendingEndpointObligations_snoc_reset_report {Message : Type}
     (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
-    (x : Rx) (m : RecvMore) (t_rep : Nat) (hrst : x.d.action = .reset)
+    (x : Rx) (m : RecvMore) (t_rep : Nat) (r_rep : Report) (hrst : x.d.action = .reset)
     (hflt : (sndState a (proj tr)).iss.isSome = true →
       ((sndState a (proj tr)).nxt - (sndState a (proj tr)).una).toNat ≤ 2147483648)
     (hnp : NoPendingEndpointObligations cfg a tr reopened) :
-    NoPendingEndpointObligations cfg a (tr ++ [.received x m, .report t_rep .aborted]) reopened := by
+    NoPendingEndpointObligations cfg a (tr ++ [.received x m, .report t_rep r_rep]) reopened := by
   have hne : x.d.action ≠ .process := by rw [hrst]; decide
   have hlt_of_ne : ∀ {k : Nat} {e0 : Entry Message},
-      (tr ++ [Entry.received x m, Entry.report t_rep .aborted])[k]? = some e0 →
-      e0 ≠ .received x m → e0 ≠ .report t_rep .aborted → k < tr.length := by
+      (tr ++ [Entry.received x m, Entry.report t_rep r_rep])[k]? = some e0 →
+      e0 ≠ .received x m → e0 ≠ .report t_rep r_rep → k < tr.length := by
     intro k e0 hk hne1 hne2
     have hlen := (List.getElem?_eq_some_iff.mp hk).1
     simp at hlen
@@ -258,7 +297,7 @@ theorem noPendingEndpointObligations_snoc_reset_report {Message : Type}
     intro hest hfin uOff hu hlt_u hup
     obtain ⟨k, t, n, hik, hkr, hk, hn⟩ := h3 i x' m' hi hact hest hfin uOff hu hlt_u hup
     have hkl : k < tr.length := Nat.lt_of_lt_of_le hkr (reactionEnd_le_length tr i hlt)
-    exact ⟨k, t, n, hik, by rw [reactionEnd_snoc_two tr x m t_rep .aborted hlt]; exact hkr,
+    exact ⟨k, t, n, hik, by rw [reactionEnd_snoc_two tr x m t_rep r_rep hlt]; exact hkr,
       by rw [getElem?_snoc_two_lt hkl]; exact hk, hn⟩
   · -- 4. soft icmp
     intro i t e hi hs hinf hrep
@@ -286,7 +325,7 @@ theorem noPendingEndpointObligations_snoc_reset_report {Message : Type}
     rw [take_snoc_two_le (Nat.le_of_lt hlt)] at hnone ⊢
     obtain ⟨k, t', c, hik, hkr, hk, hss⟩ := h7 i t y hi hnone
     have hkl : k < tr.length := Nat.lt_of_lt_of_le hkr (reactionEnd_le_length tr i hlt)
-    exact ⟨k, t', c, hik, by rw [reactionEnd_snoc_two tr x m t_rep .aborted hlt]; exact hkr,
+    exact ⟨k, t', c, hik, by rw [reactionEnd_snoc_two tr x m t_rep r_rep hlt]; exact hkr,
       by rw [getElem?_snoc_two_lt hkl]; exact hk, hss⟩
   · -- 8. repairs
     intro i x' m' hi hrep
@@ -296,7 +335,7 @@ theorem noPendingEndpointObligations_snoc_reset_report {Message : Type}
       rw [take_snoc_two_le (Nat.le_of_lt hlt)] at hrep
       obtain ⟨k, t, c, hik, hkr, hk, hcw⟩ := h8 i x' m' hi hrep
       have hkl : k < tr.length := Nat.lt_of_lt_of_le hkr (reactionEnd_le_length tr i hlt)
-      exact ⟨k, t, c, hik, by rw [reactionEnd_snoc_two tr x m t_rep .aborted hlt]; exact hkr,
+      exact ⟨k, t, c, hik, by rw [reactionEnd_snoc_two tr x m t_rep r_rep hlt]; exact hkr,
         by rw [getElem?_snoc_two_lt hkl]; exact hk, hcw⟩
     · have hi_cases : i = tr.length ∨ i = tr.length + 1 := by omega
       rcases hi_cases with rfl | rfl
@@ -315,7 +354,7 @@ theorem noPendingEndpointObligations_snoc_reset_report {Message : Type}
     rw [take_snoc_two_le (Nat.le_of_lt hlt)] at hcond ⊢
     obtain ⟨k, t', c, pc, hik, hkr, hk, hpc, h1', h2', h3', h4'⟩ := h9 i t y hi hcond
     have hkl : k < tr.length := Nat.lt_of_lt_of_le hkr (reactionEnd_le_length tr i hlt)
-    exact ⟨k, t', c, pc, hik, by rw [reactionEnd_snoc_two tr x m t_rep .aborted hlt]; exact hkr,
+    exact ⟨k, t', c, pc, hik, by rw [reactionEnd_snoc_two tr x m t_rep r_rep hlt]; exact hkr,
       by rw [getElem?_snoc_two_lt hkl]; exact hk, hpc, h1', h2', h3', h4'⟩
   · -- 10. Karn RTT sample
     intro i j s n x' m' hij hi hj hss hso hout
@@ -328,17 +367,17 @@ theorem noPendingEndpointObligations_snoc_reset_report {Message : Type}
       rw [take_snoc_two_le (by omega)] at hout
       obtain ⟨k, hik, hkr, t, r, hk⟩ := h10 i j s n x' m' hij hi hj hss hso hout
       have hkl : k < tr.length := Nat.lt_of_lt_of_le hkr (reactionEnd_le_length tr j hltj)
-      exact ⟨k, hik, by rw [reactionEnd_snoc_two tr x m t_rep .aborted hltj]; exact hkr,
+      exact ⟨k, hik, by rw [reactionEnd_snoc_two tr x m t_rep r_rep hltj]; exact hkr,
         t, r, by rw [getElem?_snoc_two_lt hkl]; exact hk⟩
     · have hj_cases : j = tr.length ∨ j = tr.length + 1 := by omega
       rcases hj_cases with rfl | rfl
       · rw [List.getElem?_append_right (Nat.le_refl _)] at hj
         simp at hj; obtain ⟨rfl, rfl⟩ := hj
         rw [take_snoc_two_le (Nat.le_refl _), List.take_length] at hout
-        have htake_1 : (tr ++ [Entry.received x m, Entry.report t_rep .aborted]).take (tr.length + 1) =
+        have htake_1 : (tr ++ [Entry.received x m, Entry.report t_rep r_rep]).take (tr.length + 1) =
             tr ++ [Entry.received x m] := by
-          have : tr ++ [Entry.received x m, Entry.report t_rep .aborted] =
-              (tr ++ [Entry.received x m]) ++ [Entry.report t_rep .aborted] := by simp
+          have : tr ++ [Entry.received x m, Entry.report t_rep r_rep] =
+              (tr ++ [Entry.received x m]) ++ [Entry.report t_rep r_rep] := by simp
           rw [this, List.take_append_of_le_length (by simp), List.take_of_length_le (by simp)]
         rw [htake_1, proj_snoc_received, sndState_snoc_nonProcess a (proj tr) x hne] at hout
         obtain ⟨y, _, hout_y, hlt_y⟩ := hout
@@ -361,10 +400,10 @@ theorem noPendingEndpointObligations_snoc_reset_report {Message : Type}
     have hkl : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
     refine ⟨k, t', by rw [getElem?_snoc_two_lt hkl]; exact hk, ?_⟩
     rcases hresp with h1' | ⟨j, te, hji, hj, hr1, hr2⟩
-    · exact Or.inl (by rw [inResponse_snoc_two_of_le tr x m t_rep .aborted i k hkl]; exact h1')
+    · exact Or.inl (by rw [inResponse_snoc_two_of_le tr x m t_rep r_rep i k hkl]; exact h1')
     · exact Or.inr ⟨j, te, hji, by rw [getElem?_snoc_two_lt (by omega)]; exact hj,
-        by rw [inResponse_snoc_two_of_le tr x m t_rep .aborted j i hlt]; exact hr1,
-        by rw [inResponse_snoc_two_of_le tr x m t_rep .aborted j k hkl]; exact hr2⟩
+        by rw [inResponse_snoc_two_of_le tr x m t_rep r_rep j i hlt]; exact hr1,
+        by rw [inResponse_snoc_two_of_le tr x m t_rep r_rep j k hkl]; exact hr2⟩
 
 private theorem incReopens_snoc_last_reset {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
@@ -500,7 +539,7 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
-    {x : Rx} {m : RecvMore}
+    {x : Rx} {m : RecvMore} {rep : Report} {crep : conn.CloseReport}
     (hrel : TcpTopRel mem laws config key s l h)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l)
@@ -559,7 +598,9 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
     (hack_delay : row'.ack_delay_ms = row.ack_delay_ms)
     (hchal : row'.challenge.count.val ≤ row'.challenge.limit.val)
     (hreopen_tw : row'.reopen.tw_at_far = false)
-    (hreports : row'.reports = { row.reports with close := .Aborted, pending := true })
+    (hcrep : (crep = .Aborted ∧ rep = .aborted) ∨ (crep = .Refused ∧ rep = .refused))
+    (hrep_ph : rep = resetReport inc.agreed inc.proto)
+    (hreports : row'.reports = { row.reports with close := crep, pending := true })
     (hrx_edge : row'.recv.edge = row.recv.edge)
     (hrx_next : row'.recv.next = row.recv.next)
     (hrx_wf : RingWf (bufLaw laws) row'.recv.buffer)
@@ -577,11 +618,15 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
     let t := r.clock l now
     let nm := slotRecordId at_ row
     let ev1 : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)
-    let ev2 : CallsEv Msg := .queueReport nm t .aborted
+    let ev2 : CallsEv Msg := .queueReport nm t rep
     TcpTopRel mem laws config key s' (l ++ [ev1, ev2]) (h ++ [.below b]) ∧
     r.At t [ev1, ev2] ∧
     OnTime r l [ev1, ev2] t t := by
   intro r t nm ev1 ev2
+  have hrep_or : rep = .aborted ∨ rep = .refused := by
+    rcases hcrep with ⟨-, h⟩ | ⟨-, h⟩
+    · exact Or.inl h
+    · exact Or.inr h
   have hne : x.d.action ≠ .process := by rw [hrst]; decide
   have hnc : crossingSynAck inc.proto x = false := crossingSynAck_false_of_reset inc.proto x hrst
   have hne_cl : row.state ≠ .Closed := fun hcl => by rw [hcl] at hft; exact False.elim hft
@@ -632,7 +677,7 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
       rw [hnone] at hiss_some; cases hiss_some
   -- Intermediate & final incarnations:
   let inc1 : Inc Msg := { inc with own := inc.own ++ [.entry (.received x m)] }
-  let inc2 : Inc Msg := { inc1 with own := inc1.own ++ [.entry (.report t .aborted)] }
+  let inc2 : Inc Msg := { inc1 with own := inc1.own ++ [.entry (.report t rep)] }
   let cs1 : Nat → List (Inc Msg) := fun n => if n = nm then init ++ [inc1] else cs n
   let cs2 : Nat → List (Inc Msg) := fun n => if n = nm then init ++ [inc2] else cs1 n
   have hcs2_eq : ∀ n, cs2 n = if n = nm then init ++ [inc2] else cs n := by
@@ -641,8 +686,8 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
     show entries (inc.carried ++ (inc.own ++ [.entry (.received x m)])) =
       entries (inc.carried ++ inc.own) ++ [.received x m]
     rw [← List.append_assoc, entries_snoc_entry]
-  have hent2 : entries inc2.log = entries inc.log ++ [.received x m, .report t .aborted] := by
-    show entries (inc.carried ++ ((inc.own ++ [.entry (.received x m)]) ++ [.entry (.report t .aborted)])) = _
+  have hent2 : entries inc2.log = entries inc.log ++ [.received x m, .report t rep] := by
+    show entries (inc.carried ++ ((inc.own ++ [.entry (.received x m)]) ++ [.entry (.report t rep)])) = _
     rw [← List.append_assoc, entries_snoc_entry, ← List.append_assoc, entries_snoc_entry, List.append_assoc]
     rfl
   have hproto1 : inc1.proto = inc.proto ++ [.received x] := by
@@ -650,7 +695,7 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
     rw [hent1, proj_snoc_received]
   have hproto2 : inc2.proto = inc.proto ++ [.received x] := by
     show proj (entries inc2.log) = _
-    have : entries inc2.log = (entries inc.log ++ [.received x m]) ++ [.report t .aborted] := by
+    have : entries inc2.log = (entries inc.log ++ [.received x m]) ++ [.report t rep] := by
       rw [hent2]; simp
     rw [this, proj_snoc_report, proj_snoc_received]; rfl
   have hend2 : ended inc2.proto = true := by rw [hproto2]; exact ended_snoc_reset inc.proto x hrst
@@ -729,8 +774,8 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
     · exact hown_ok e0 he0
     · trivial
   have htr2 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed ((entries inc.log ++ [.received x m]) ++ [.report t .aborted]) inc.start.isReopened := by
-    refine endpointTraceUntimed_snoc_nonWireReact (Or.inr (Or.inr ⟨t, .aborted, rfl⟩)) htr1
+      inc.agreed ((entries inc.log ++ [.received x m]) ++ [.report t rep]) inc.start.isReopened := by
+    refine endpointTraceUntimed_snoc_nonWireReact (Or.inr (Or.inr ⟨t, rep, rfl⟩)) htr1
       (fun y hy => by
         rcases List.mem_append.mp hy with hy | hy
         · have := htime_tr0 y hy; rw [hxt] at this; exact this
@@ -741,7 +786,8 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
       intro i hi_end
       have hi_eq : i = (entries inc.log).length := by simp at hi_end; omega
       subst hi_eq
-      refine ⟨fun _ _ _ _ => ⟨t, rfl⟩, fun t0 c0 hi _ => by simp at hi⟩
+      refine ⟨fun _ _ _ _ => ⟨t, ?_⟩, fun t0 c0 hi _ => by simp at hi⟩
+      rw [hrep_ph, List.take_left]; rfl
     · -- hicmp_tail
       intro i _ _ hi_end hi; have : i = (entries inc.log).length := by simp at hi_end; omega
       subst this; simp at hi
@@ -771,14 +817,27 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
     · intro _ _ h; cases h
     · intro _ _ h; cases h
     · intro _ _ h; cases h
-    · intro _ _ _ _ h; cases h
+    · intro _ _ _ _ h
+      injection h with _ h
+      rcases hrep_or with h' | h' <;> rw [h'] at h <;> cases h
     · -- hrep_sound
       intro t0 r0 hrep_eq
       injection hrep_eq with ht0 hr0; subst hr0
-      refine Or.inl ⟨(entries inc.log).length, x, m, ?_, by simp, hrst⟩
-      have hlen : (entries inc.log ++ [Entry.received x m]).length = (entries inc.log).length + 1 := by simp
-      rw [hlen]
-      exact TcpProtoSpec.inResponse_next _ _
+      have hresp : inResponse (entries inc.log ++ [Entry.received x m] ++ [Entry.report t rep])
+          (entries inc.log).length (entries inc.log ++ [Entry.received x m]).length = true := by
+        have hlen : (entries inc.log ++ [Entry.received x m]).length = (entries inc.log).length + 1 := by simp
+        rw [hlen]
+        exact TcpProtoSpec.inResponse_next _ _
+      rcases hcrep with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr] at hresp ⊢
+      · exact Or.inl ⟨(entries inc.log).length, x, m, hresp, by simp, hrst⟩
+      · refine ⟨(entries inc.log).length, x, m, hresp, by simp, hrst, ?_⟩
+        rw [List.take_left]
+        have hph := hrep_ph
+        rw [hr] at hph
+        unfold resetReport at hph
+        split at hph
+        · assumption
+        · cases hph
   have hinc2_ok : inc2.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig := by
     refine ⟨net, hnet, fun e0 he0 => ?_, ?_⟩
     · simp only [inc2, inc1, List.mem_append, List.mem_singleton] at he0
@@ -787,7 +846,7 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
       · trivial
       · trivial
     · show EndpointTraceUntimed _ _ _ _ _ inc.agreed (entries inc2.log) inc.start.isReopened
-      have : entries inc2.log = (entries inc.log ++ [.received x m]) ++ [.report t .aborted] := by
+      have : entries inc2.log = (entries inc.log ++ [.received x m]) ++ [.report t rep] := by
         rw [hent2]; simp
       rw [this]; exact htr2
   -- 2. `HostReads` across `ev1` then `ev2`:
@@ -815,11 +874,11 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
       (toHostLog (l ++ [ev1, ev2])) cs2 := by
     have hlog_eq : toHostLog (l ++ [ev1, ev2]) =
         (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) ++
-        [.conn nm ⟨none, none, .entry (.report t .aborted)⟩] := by
+        [.conn nm ⟨none, none, .entry (.report t rep)⟩] := by
       rw [toHostLog_append]; simp [ev1, ev2, toHostLog, List.append_assoc]
     rw [hlog_eq]
     refine hostReads_snoc_conn_nonWireReact (nm := nm) (init := init) (last := inc1)
-      (Or.inr (Or.inr ⟨t, .aborted, rfl⟩)) hR1
+      (Or.inr (Or.inr ⟨t, rep, rfl⟩)) hR1
       (by rw [names_append]; exact List.mem_append_left _ hmatch0.in_names)
       (by simp [cs1]) ?_ hinc2_ok ?_
     · intro ev0 hev0 te hte
@@ -892,20 +951,20 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
   have hq' : HostQueueInv mem laws s' (l ++ [ev1, ev2]) := by
     obtain ⟨ost, host, hlen_ost, hrep_ost, hnodup_ab, hab_fwd, hab_bwd⟩ := hq_inv.owed_match
     obtain ⟨prs, hprs, hnodup_prs, hpend_iff, hprs_iff⟩ := hq_inv.pending_reports_match
-    have hprs_l' : pendingReports (l ++ [ev1, ev2]) = some (prs ++ [(nm, .aborted)]) := by
+    have hprs_l' : pendingReports (l ++ [ev1, ev2]) = some (prs ++ [(nm, rep)]) := by
       unfold pendingReports; rw [pendingReportsFrom_append]
       rw [show pendingReportsFrom [] l = some prs from hprs]
-      simp only [Option.bind_some, pendingReportsFrom, reportsStep, ev1, ev2, upsertReport_aborted]
-    have hnot_in_prs : (nm, Report.aborted) ∉ prs := by
+      simp only [Option.bind_some, pendingReportsFrom, reportsStep, ev1, ev2, upsertReport_close _ _ _ hrep_or]
+    have hnot_in_prs : (nm, rep) ∉ prs := by
       intro hmem
-      obtain ⟨i, r0, hsi, hrid, hrp⟩ := (hprs_iff nm .aborted).mp hmem
+      obtain ⟨i, r0, hsi, hrid, hrp⟩ := (hprs_iff nm rep).mp hmem
       by_cases hi : i = at_
       · subst i
         obtain ⟨_, _, _, hr1⟩ := hsi; obtain ⟨_, _, _, hr0⟩ := hslot
         rw [hr0] at hr1; have hr_eq := Option.some.inj (ok_inj hr1); subst r0
-        exact rowPendingReports_aborted_not_mem hlive_cl hrp
+        exact rowPendingReports_close_not_mem hlive_cl hrep_or hrp
       · exact hother_id_ne i r0 hi hrid
-    have hnodup_prs' : (prs ++ [(nm, Report.aborted)]).Nodup := by
+    have hnodup_prs' : (prs ++ [(nm, rep)]).Nodup := by
       rw [List.nodup_append]
       exact ⟨hnodup_prs, List.nodup_singleton _, fun a ha b hb heq => by
         simp only [List.mem_singleton] at hb; subst hb; subst heq; exact hnot_in_prs ha⟩
@@ -940,10 +999,10 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
       rcases hslot_rel i r0 hsi with ⟨hi_eq, hr_eq⟩ | ⟨_, hsi0⟩
       · subst i; subst r0; exact hadv_row hadv0
       · exact hq_inv.advice_owed_sound hadv0 i r0 hsi0
-    · refine ⟨prs ++ [(nm, .aborted)], hprs_l', hnodup_prs', fun i r0 hsi => ?_, fun nm0 rp => ?_⟩
+    · refine ⟨prs ++ [(nm, rep)], hprs_l', hnodup_prs', fun i r0 hsi => ?_, fun nm0 rp => ?_⟩
       · rcases hslot_rel i r0 hsi with ⟨hi_eq, hr_eq⟩ | ⟨_, hsi0⟩
         · subst i; subst r0
-          rw [rowPendingReports_set_aborted hlive_cl hreports, hreports]
+          rw [rowPendingReports_set_close hlive_cl hreports hcrep, hreports]
           simp
         · exact hpend_iff i r0 hsi0
       · simp only [List.mem_append, List.mem_singleton, Prod.mk.injEq]
@@ -953,14 +1012,14 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
           · rcases hslot_fwd i r0 hsi with ⟨hi_eq, hr_eq⟩ | ⟨_, hsi'⟩
             · subst i; subst r0
               exact ⟨at_, row', hslot_at', by rw [hrec_id']; exact hrid,
-                by rw [rowPendingReports_set_aborted hlive_cl hreports]; exact List.mem_cons_of_mem _ hrp⟩
+                by rw [rowPendingReports_set_close hlive_cl hreports hcrep]; exact List.mem_cons_of_mem _ hrp⟩
             · exact ⟨i, r0, hsi', hrid, hrp⟩
           · exact ⟨at_, row', hslot_at', hrec_id',
-              by rw [rowPendingReports_set_aborted hlive_cl hreports]; exact List.mem_cons_self⟩
+              by rw [rowPendingReports_set_close hlive_cl hreports hcrep]; exact List.mem_cons_self⟩
         · rintro ⟨i, r0, hsi, hrid, hrp⟩
           rcases hslot_rel i r0 hsi with ⟨hi_eq, hr_eq⟩ | ⟨_, hsi0⟩
           · subst i; subst r0
-            rw [rowPendingReports_set_aborted hlive_cl hreports, List.mem_cons] at hrp
+            rw [rowPendingReports_set_close hlive_cl hreports hcrep, List.mem_cons] at hrp
             rcases hrp with rfl | hrp0
             · right; exact ⟨by rw [hrec_id'] at hrid; exact hrid.symm, rfl⟩
             · left; exact ⟨at_, row, hslot, by rw [hrec_id'] at hrid; exact hrid, hrp0⟩
@@ -978,7 +1037,7 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
     intro i r0 inc0 hne_i hm0
     have hto : toHostLog (l ++ [ev1, ev2]) =
         (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) ++
-        [.conn nm ⟨none, none, .entry (.report t .aborted)⟩] := by
+        [.conn nm ⟨none, none, .entry (.report t rep)⟩] := by
       rw [toHostLog_append]; simp [ev1, ev2, toHostLog, List.append_assoc]
     have hsub_eq : subLog (slotRecordId i r0) (toHostLog (l ++ [ev1, ev2])) =
         subLog (slotRecordId i r0) (toHostLog l) := by
@@ -1169,13 +1228,13 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
         refine ⟨net, hnet, ?_, ?_, ?_, fun _ => hend2, ?_, fun _ => Or.inr hend2, fun _ => hend2,
           fun _ _ _ _ _ => Or.inr (Or.inr hend2), fun _ _ _ _ _ _ _ => Or.inr hend2⟩
         · show EndpointTraceUntimed _ _ _ _ _ inc.agreed (entries inc2.log) inc.start.isReopened
-          have : entries inc2.log = (entries inc.log ++ [.received x m]) ++ [.report t .aborted] := by
+          have : entries inc2.log = (entries inc.log ++ [.received x m]) ++ [.report t rep] := by
             rw [hent2]; simp
           rw [this]; exact htr2
         · rw [hproto2]; exact owedReplies_snoc_reset inc.agreed inc.proto x hrst
         · rw [hproto2]; exact pendingAbort_snoc_rx inc.agreed inc.proto x
         · rw [hent2]
-          exact noPendingEndpointObligations_snoc_reset_report tcpEndpointConfig inc.agreed _ _ x m t hrst hflt_at
+          exact noPendingEndpointObligations_snoc_reset_report tcpEndpointConfig inc.agreed _ _ x m t rep hrst hflt_at
             hmatch0.no_pending_obl
       · have hinc_l : inc0 ∈ cs nm0 := by
           rw [hcs2_eq] at hinc0

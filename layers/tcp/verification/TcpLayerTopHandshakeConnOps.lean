@@ -1325,15 +1325,24 @@ theorem agree_spec {B E : Type}
   have hi5_le : (core.num.U64.saturating_sub i4 tsTuple.2.2.2.2).val ≤ 1460 := by
     rw [TcpLayerScoreboard.sat_val]
     omega
+  rw [bind_eq_ok (v := (c.state, (match c.state with | .SynSent => true | _ => false))) (by cases c.state <;> rfl)]
+  simp only [uncurry_apply_pair]
+  rw [bind_eq_ok (v := (match c.congestion.recovery with | .Timeout => true | _ => false))
+    (by cases c.congestion.recovery <;> rfl)]
   obtain ⟨cg, hcg, hcg_mss, -, -, hcg_rec, hcg_ry, -, -⟩ :=
     congestion_opened_spec (core.num.U64.saturating_sub i4 tsTuple.2.2.2.2) c.send.iss rep (by omega)
   rw [hcg, bind_ok]
-  obtain ⟨m, hm, hcd⟩ := refresh_cold_mask_spec bR bM eR eM _
-  rw [hm]
-  refine ⟨_, rfl, rfl, rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl, hi5_le, ho_eq, hss_le, hrs_le, hcg_mss, hcg_rec, hcg_ry,
-    cold_mask_val_and_eq hcd⟩
-  cases c.ends; rfl
+  -- After a lost SYN the initial window is one SMSS (RFC 5681 section 3.1);
+  -- either way the congestion state keeps the SMSS, recover point and phase.
+  split_ifs
+  all_goals
+    rw [bind_ok]
+    obtain ⟨m, hm, hcd⟩ := refresh_cold_mask_spec bR bM eR eM _
+    rw [hm]
+    refine ⟨_, rfl, rfl, rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      rfl, rfl, rfl, hi5_le, ho_eq, hss_le, hrs_le, hcg_mss, hcg_rec, hcg_ry,
+      cold_mask_val_and_eq hcd⟩
+    cases c.ends; rfl
 
 theorem open_active_full_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

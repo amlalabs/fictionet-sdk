@@ -605,6 +605,8 @@ theorem reset_non_syn_recv_spec {B E : Type}
   rw [bind_eq_ok (v := (c.opened, match c.opened with | .Active => false | .Passive => true))
     (by cases c.opened <;> rfl)]
   simp only [uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  rw [bind_eq_ok (v := false) (by cases h : c.state <;> simp_all)]
+  simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
   obtain ⟨m, rs, hcr, hcd, -, -, -⟩ := close_row_spec bR bM eR eM
     { c with reports := { c.reports with close := .Aborted, pending := true } }
   rw [hcr, bind_ok]
@@ -1017,6 +1019,9 @@ private theorem arrive_syn_sent_setup {B E α : Type}
     obtain ⟨_, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
     obtain ⟨_, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
     obtain ⟨_, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
+    obtain ⟨⟨_, _⟩, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
+    obtain ⟨_, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
+    obtain ⟨_, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
     obtain ⟨_, _, hs1⟩ := TcpLayerScoreboard.bind_ok_inv hs1
     obtain ⟨m, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM _
     rw [hm] at hs1
@@ -1071,6 +1076,7 @@ private theorem arrive_syn_sent_reset_extra {B E : Type}
   have ho0' : o0 = c.opened := by cases h : c.opened <;> simp_all
   subst ho0'
   simp only [uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hs1
+  simp only [hst, bind_ok, Bool.false_eq_true, ↓reduceIte] at hs1
   obtain ⟨m0, rs0, hcr, -, -, -, -⟩ := close_row_spec bR bM eR eM _
   rw [hcr, bind_ok] at hs1
   unfold ring.Ring.clear assemble.Runs.clear at hs1

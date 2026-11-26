@@ -426,10 +426,12 @@ segment, once it has sent its SYN, the active side takes a <SYN,ACK> whose ACK
 field is its ISS + 1: in SYN-SENT that ACK is acceptable ("If SND.UNA < SEG.ACK
 =< SND.NXT, then the ACK is acceptable"), the segment is processed, the peer's
 SYN is taken and this side's SYN is acknowledged, so the connection is
-established. -/
+established. The <SYN,ACK> leaves room for data (`noSendRoom`; one that
+leaves none may be answered with a reset instead, `ActionOk`). -/
 theorem active_step {i : Nat} (hnp : NoProcessed r i) (hloc : net.localGroup = false)
     (hsyns : (ourSyns (pre r i)).isEmpty = false)
     (y : Rx) (hy : r i = .received y) (hfacts : y.arrival.broadcastDestination = false ∧ y.arrival.sourceValid = true)
+    (hroom : noSendRoom (tsUsedWith (ourTsOffered (pre r i)) y.seg) y.seg = false)
     (hsyn : y.seg.header.flags.syn = true) (hack : y.seg.header.flags.ack = true)
     (hrst : y.seg.header.flags.rst = false) (sA : UInt32)
     (hiss : ∀ m x, r m = .sent x → x.seg.header.flags.syn = true → x.seg.header.seq = sA)
@@ -460,7 +462,7 @@ theorem active_step {i : Nat} (hnp : NoProcessed r i) (hloc : net.localGroup = f
       simp only [hsyns, Bool.false_eq_true, ↓reduceIte, hrst, Bool.and_false] at hact
       rw [hiss', hnxt, hak, hack] at hact
       simp only [Option.getD_some, n2, n3, Bool.false_eq_true, or_self, and_false, ↓reduceIte,
-        hsyn] at hact
+        hsyn, hroom, false_and, or_false] at hact
       exact hact
     refine ⟨hproc, ?_⟩
     unfold established
@@ -729,7 +731,8 @@ addresses; the passive side never sends an initial <SYN>, its clock grows
 and it sends the replies it owes (`RepliesSent`). Once the active side has
 sent its <SYN>, its connection becomes established: the peer's <SYN,ACK>
 is taken and its own SYN acknowledged (RFC 9293 §3.5 Figure 6, §3.10.7.2,
-§3.10.7.3). -/
+§3.10.7.3). The passive side's <SYN,ACK> leaves room for data
+(`noSendRoom`, `hroomB`): one that leaves none may be answered with a reset. -/
 theorem active_established
     {SecretA : Type} {cfgOfA : SecretA → LocalConfig} {secA : SecretA} {netA : Network} {tolA : Nat}
     {aA : Agreed} {ra : Nat → Event}
@@ -741,6 +744,7 @@ theorem active_established
     (hlocA : netA.localGroup = false) (hlocB : netB.localGroup = false)
     (hab : Carries ra rb) (hba : Carries rb ra)
     (htimeB : ∀ t, ∃ n, t ≤ (rb n).time) (hrepB : RepliesSent aB rb)
+    (hroomB : ∀ m z, rb m = .sent z → z.seg.header.flags.syn = true → noSendRoom true z.seg = false)
     (i0 : Nat) (x0 : Tx) (hx0 : ra i0 = .sent x0) (hsyn0 : x0.seg.isInitialSyn = true) :
     ∃ n, established aA (pre ra n) = true := by
   have hsyn0' : x0.seg.header.flags.syn = true := by
@@ -842,7 +846,13 @@ theorem active_established
                       split at hact
                       · rcases hact_rst with h1 | h1 <;> (rw [h1] at hact; cases hact)
                       · simp only [hack_y, Bool.false_eq_true, false_and, ↓reduceIte] at hact
-                        split_ifs at hact <;> (rcases hact_rst with h1 | h1 <;> (rw [h1] at hact; cases hact))
+                        -- A <SYN> without ACK never reaches `ra`: every SYN of `rb` carries an ACK.
+                        split_ifs at hact <;> first
+                          | (obtain ⟨m', z', hz', _, hseg', _⟩ := hba.taken n y hr
+                             have hzs : z'.seg.header.flags.syn = true := by rw [← hseg']; assumption
+                             have hza := (hsynB m' z' hz' hzs).1
+                             rw [← hseg', hack_y] at hza; cases hza)
+                          | (rcases hact_rst with h1 | h1 <;> (rw [h1] at hact; cases hact))
         | sent x =>
           rw [hr] at hm; simp only [owedStep] at hm
           have hsub : ∀ (l l' : List Reply), removeAnsweredRst x.seg l = some l' →
@@ -964,8 +974,9 @@ theorem active_established
     obtain ⟨_, _, _, _, _, hf1, hf2, _⟩ := hba.taken i1 y1 hi1
     have hsyns1 := hsyns_before k z i1 y1 hz hzsyn hi1 hlt_zy1
     obtain ⟨hack, hrst, hak, _⟩ := hsynB k z hz hzsyn
-    rw [← hy1seg] at hzsyn hack hrst hak
-    exact hno ⟨i1, y1, hi1, (active_step hva (hnp_all i1) hlocA hsyns1 y1 hi1 ⟨hf1, hf2⟩ hzsyn hack hrst _ hissA hak).1⟩
+    have hroom1 := noSendRoom_false_of_true (tsUsedWith (ourTsOffered (pre ra i1)) z.seg) _ (hroomB k z hz hzsyn)
+    rw [← hy1seg] at hzsyn hack hrst hak hroom1
+    exact hno ⟨i1, y1, hi1, (active_step hva (hnp_all i1) hlocA hsyns1 y1 hi1 ⟨hf1, hf2⟩ hroom1 hzsyn hack hrst _ hissA hak).1⟩
   -- The first segment `ra` processes establishes the connection.
   classical
   let istar := Nat.find hex
@@ -976,7 +987,8 @@ theorem active_established
   have hsyn' : zs.seg.header.flags.syn = true := by rw [← hseg]; exact hsyn
   have hsyns_star := hsyns_before m zs istar ys hzs hsyn' hys hlt_zys
   obtain ⟨hack, hrst, hak, _⟩ := hsynB m zs hzs hsyn'
-  rw [← hseg] at hack hrst hak
-  exact ⟨istar + 1, (active_step hva hnp hlocA hsyns_star ys hys ⟨hs1, hs2⟩ hsyn hack hrst _ hissA hak).2⟩
+  have hroom := noSendRoom_false_of_true (tsUsedWith (ourTsOffered (pre ra istar)) zs.seg) _ (hroomB m zs hzs hsyn')
+  rw [← hseg] at hack hrst hak hroom
+  exact ⟨istar + 1, (active_step hva hnp hlocA hsyns_star ys hys ⟨hs1, hs2⟩ hroom hsyn hack hrst _ hissA hak).2⟩
 
 end TcpProtoSpec.Handshake
