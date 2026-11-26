@@ -3298,9 +3298,9 @@ theorem unspecified_syn_sources_are_discarded :
     Lookup.Dispatch dispRecListen dispPair (synArrivalFrom (.v4 (BitVec.ofNat 32 42))) .ignored ∧
     Lookup.Dispatch dispRecListen dispPair (synArrivalFrom (.v6 0)) .ignored ∧
     discardsSyn (synArrivalFrom (.v4 (BitVec.ofNat 32 0x0a000002))) = false := by
-  exact ⟨show discardsSyn (synArrivalFrom (.v4 0)) = true by decide,
-    show discardsSyn (synArrivalFrom (.v4 (BitVec.ofNat 32 42))) = true by decide,
-    show discardsSyn (synArrivalFrom (.v6 0)) = true by decide,
+  exact ⟨show Lookup.discardsIngress (synArrivalFrom (.v4 0)) = true by decide,
+    show Lookup.discardsIngress (synArrivalFrom (.v4 (BitVec.ofNat 32 42))) = true by decide,
+    show Lookup.discardsIngress (synArrivalFrom (.v6 0)) = true by decide,
     by decide⟩
 
 /-- **2H `#361` Positive:** A valid unicast SYN (`discardsSyn = false`) may be
@@ -3324,8 +3324,8 @@ theorem h2_lookup_dispatch_discarded_syn_neg :
     Lookup.Dispatch dispRecListen dispPair dispBadSrcSynArr .ignored := by
   refine ⟨fun h => absurd h.1 (by decide), fun h => absurd h.1 (by decide),
     fun h => absurd h.1 (by decide), fun h => absurd h.1 (by decide),
-    show discardsSyn dispBcastSynArr = true by decide,
-    show discardsSyn dispBadSrcSynArr = true by decide⟩
+    show Lookup.discardsIngress dispBcastSynArr = true by decide,
+    show Lookup.discardsIngress dispBadSrcSynArr = true by decide⟩
 
 /-! ### 2H `T5` `CloseCause.toListenTimeout` (`#365`/`#370`): Passive/reopened SYN-RECEIVED R2 return -/
 

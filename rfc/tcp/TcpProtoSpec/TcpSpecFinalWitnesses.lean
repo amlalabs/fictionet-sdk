@@ -333,6 +333,30 @@ theorem rfc9293_3_10_7_1_unicast_ack_reset :
   simp [discardsSyn, discardsBroadcast, bcastAck, mkSeg, Flags.ofNat, fAck]
   decide
 
+private def ackPair : Lookup.Pair AddressesRoutes.Address :=
+  ⟨⟨addr1, lp⟩, ⟨addr2, rp⟩⟩
+
+private def connected : Lookup.Records AddressesRoutes.Address :=
+  ⟨[ackPair], []⟩
+
+/-- A broadcast ACK is discarded even when its socket pair matches a TCB. -/
+theorem broadcast_ack_bypasses_existing_connection :
+    discardsSyn bcastAck = false ∧
+    Lookup.Dispatch connected ackPair bcastAck .ignored ∧
+    ¬ Lookup.Dispatch connected ackPair bcastAck (.tcb ackPair) := by
+  refine ⟨by decide, Lookup.dispatch_discard_group _ _ _ rfl, ?_⟩
+  intro admitted
+  exact absurd admitted.1 (by decide)
+
+/-- Switching the destination facts to unicast admits the same ACK. -/
+theorem unicast_ack_reaches_existing_connection :
+    let unicast := { bcastAck with broadcastDestination := false }
+    Lookup.Dispatch connected ackPair unicast (.tcb ackPair) ∧
+    ¬ Lookup.Dispatch connected ackPair unicast .ignored := by
+  refine ⟨⟨by decide, rfl, by simp [connected]⟩, ?_⟩
+  intro discarded
+  exact absurd (show Lookup.discardsIngress _ = true from discarded) (by decide)
+
 end Broadcast
 
 /-! ## Row 7: the challenge ACK throttle may be host-wide -/

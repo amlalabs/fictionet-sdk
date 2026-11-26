@@ -34,8 +34,8 @@ The host's events (`HostEv`):
   LISTEN takes to open a connection is an event of that record: "A
   connection starts; its log begins with this segment"
   (`ListenOutcome.opens`).
-* `ignored`: a SYN the address rules have TCP ignore, dropped before any
-  record sees it (MUST-57, MUST-63; `Lookup.Went.ignored`).
+* `ignored`: a segment the address rules discard before any record sees
+  it (`Lookup.Went.ignored`).
 * `discarded`: octets IP handed TCP that are not a segment, dropped before
   any record sees them (`Received net bs (.drop e)`, MUST-3).
 * `refused`: a passive OPEN that returned an error (`HostEntry.refused`).
@@ -219,7 +219,7 @@ inductive HostEv (Message : Type) where
   /-- A segment the record `nm` in LISTEN took, ignored or answered with
   the reply (§3.10.7.2). -/
   | listen (t : Nat) (nm : Nat) (a : Arriving) (reply : Option (Segment × Bytes))
-  /-- A SYN dropped before any record saw it (MUST-57, MUST-63). -/
+  /-- A segment the address rules discard before any record sees it. -/
   | ignored (t : Nat) (a : Arriving)
   /-- Octets dropped before any record saw them, for the error they have. -/
   | discarded (t : Nat) (source destination : Address) (s : SegmentIn) (e : DecodeError)
@@ -568,8 +568,8 @@ held by that record (RFC 9293 §3.9.2.2 MUST-54); octets a record dropped or
 reset went to the TCB of their pair; a segment processed in CLOSED went there
 by `Dispatch`, with the reply `ClosedOk` allows; a segment a record in LISTEN
 ignored or answered went there by `Dispatch`, with an outcome `ListenOk`
-allows; a SYN dropped before any record is one `Dispatch` lets the host
-drop; octets dropped before any record have the error (`Received`); a
+allows; a segment discarded at ingress is one `Dispatch` lets the host
+discard; octets dropped before any record have the error (`Received`); a
 refused passive OPEN gives the local address it awaits. -/
 def EvOk (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) : HostEv Message → Prop
   | .conn nm x =>
@@ -596,6 +596,14 @@ def EvOk (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) : HostE
       ∃ net, network ⟨⟨dst, (parseHeader s.bytes).dstPort⟩, ⟨src, (parseHeader s.bytes).srcPort⟩⟩ =
         some net ∧ Received net s.bytes (.drop e)
   | .refused _ l la _ => la = l.address
+
+/-- A group destination permits the host to discard a decoded segment
+before any record sees it. -/
+theorem evOk_ignored_group (cs : Nat → List (Inc Message)) (pre : List (HostEv Message))
+    (t : Nat) (a : Arriving) (localAddress : a.s.ip.localAddress = a.destination)
+    (accepted : a.Accepted) (group : a.s.facts.broadcastDestination = true) :
+    EvOk cs pre (.ignored t a) :=
+  ⟨localAddress, accepted, dispatch_discard_group _ _ _ group⟩
 
 /-- Per-incarnation host OPEN rules (RFC 9293 §3.9.1.1 MUST-41, MUST-42):
 * MUST-41: a passive OPEN starts a new record with no earlier event.
