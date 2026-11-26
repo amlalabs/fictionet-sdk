@@ -284,6 +284,7 @@ structure SentEndpointObl {M : Type} (net : Network) (cfg : EndpointConfig) (a :
     | none =>
       openedPassively tr = true → returnRoutes tr ≠ [] →
         ∃ r ∈ returnRoutes tr, m.sourceRoute = some r
+  recovery_round_ok : RecoveryRoundOk a (tr ++ [Entry.sent x m]) cfg.rto
   lossRec7_ok :
     ∀ i s n ep r, (tr ++ [Entry.sent x m])[i]? = some (.sent s n) →
       streamSend a (proj ((tr ++ [Entry.sent x m]).take i)) s.seg = true →
@@ -809,16 +810,16 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
     -- PushOk
     · intro hnf; exact forall_prefixes_snoc (hPush hnf) (hobl.push_new hnf)
     -- IcmpOk
-    · refine ⟨fun i ti ci hi => ?_, fun i ti ie hi _ => ?_⟩
+    · refine ⟨⟨fun i ti ci hi => ?_, fun i ti ie hi _ => ?_⟩, ?_⟩
       · have hilt := lt_of_getElem?_snoc_ne hi (hne_rep ti _)
         rw [List.getElem?_append_left hilt] at hi
-        exact hIcmp.1 i ti ci hi
+        exact hIcmp.1.1 i ti ci hi
       · have hilt := lt_of_getElem?_snoc_ne hi (hne_icmp ti ie)
         rw [List.getElem?_append_left hilt] at hi
         refine ⟨fun hsoft hinf hron => ?_, fun hsoft k hik hrep => ?_⟩
         · rw [List.take_append_of_le_length (by omega)] at hinf hron
           have hi1 : i + 1 < tr.length := hNoIcmp i ti ie hi hsoft hinf hron
-          obtain ⟨t', ht'⟩ := (hIcmp.2 i ti ie hi hi1).1 hsoft hinf hron
+          obtain ⟨t', ht'⟩ := (hIcmp.1.2 i ti ie hi hi1).1 hsoft hinf hron
           exact ⟨t', by rwa [List.getElem?_append_left hi1]⟩
         · refine ⟨fun y n hk hrst => ?_, fun tk hk => ?_⟩
           · have hk_le : k < tr.length + 1 := by
@@ -838,7 +839,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
                 fun j hij hjk => by
                   obtain ⟨t', r, hj⟩ := hrep j hij hjk
                   exact ⟨t', r, by rwa [List.getElem?_append_left (by omega)] at hj⟩
-              exact ((hIcmp.2 i ti ie hi hi1).2 hsoft k hik hrep').1 y n hk hrst
+              exact ((hIcmp.1.2 i ti ie hi hi1).2 hsoft k hik hrep').1 y n hk hrst
           · have hklt := lt_of_getElem?_snoc_ne hk (hne_cl tk .abort)
             have hi1 : i + 1 < tr.length := by omega
             rw [List.getElem?_append_left hklt] at hk
@@ -846,11 +847,16 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
               fun j hij hjk => by
                 obtain ⟨t', r, hj⟩ := hrep j hij hjk
                 exact ⟨t', r, by rwa [List.getElem?_append_left (by omega)] at hj⟩
-            exact ((hIcmp.2 i ti ie hi hi1).2 hsoft k hik hrep').2 tk hk
+            exact ((hIcmp.1.2 i ti ie hi hi1).2 hsoft k hik hrep').2 tk hk
+      · apply hIcmp.2.append_neutral [e]
+        · intro k t0 ic
+          cases k <;> simp [e]
+        · intro k t0 n
+          cases k <;> simp [e]
     -- IpFieldsOk
     · exact forall_prefixes_snoc hIpFields hobl.ipFields_new
     -- LossRecoveryOk
-    · refine ⟨fun i ti y hi _ hep => ?_, fun i j s n r m' ep hij hi hj hss hep hout => ?_,
+    · refine ⟨fun i ti y hi _ hep => ?_, hobl.recovery_round_ok,
         fun i r m' hi hrep _ => ?_, fun i r m' hi hrep k tk cv hrek hk hcub hmid pc hpc => ?_,
         fun i j s n r m' hi hrep i' hii' hi'j hi' hss r' m'' hj hout hmid => ?_,
         fun i ti y hi _ => ?_, hobl.lossRec7_ok⟩
@@ -861,20 +867,6 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
         have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
         exact ⟨k, tk, cv, hik, by rwa [reactionEnd_snoc_sent tr x m hilt],
           by rwa [List.getElem?_append_left hklt], hle⟩
-      · have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv r m')
-        have hilt : i < tr.length := by omega
-        rw [List.getElem?_append_left hilt] at hi; rw [List.getElem?_append_left hjlt] at hj
-        rw [List.take_append_of_le_length (by omega)] at hss hep
-        rw [List.take_append_of_le_length (by omega), List.take_append_of_le_length (by omega)] at hout
-        simp only [tr', List.length_append, List.length_singleton]
-        rw [range_filter_snoc_false tr.length _ (by simp; omega)]
-        refine le_trans (le_of_eq (congrArg List.length ?_))
-          (hLossRec.2.1 i j s n r m' ep hij hi hj hss hep hout)
-        apply List.filter_congr
-        intro k hk
-        have hklt : k < tr.length := List.mem_range.mp hk
-        rw [List.getElem?_append_left hklt, List.take_append_of_le_length (by omega),
-          List.take_append_of_le_length (show i ≤ tr.length by omega)]
       · have hilt := lt_of_getElem?_snoc_ne hi (hne_recv r m')
         rw [List.getElem?_append_left hilt] at hi
         rw [List.take_append_of_le_length (by omega)] at hrep

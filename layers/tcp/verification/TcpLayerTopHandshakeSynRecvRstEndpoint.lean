@@ -178,7 +178,7 @@ caller supplies the facts about the `SendMore` it logs (`hloc`, `hipf`,
 theorem sentEndpointObl_replyRst {M : Type} (net : Network) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (sIn : Segment) (t : Nat) (stamp : Option UInt32) (held : UInt32 → Bool) (m : SendMore)
     (hR1 : R1Ok cfg a tr)
-    (hLR : LossRecoveryOk a tr)
+    (hLR : LossRecoveryOk a tr cfg.rto)
     (hloc : m.localAddress = net.localAddress)
     (hipf : m.ttl = ttlNow cfg tr ∧
       match userRoute tr with
@@ -223,6 +223,9 @@ theorem sentEndpointObl_replyRst {M : Type} (net : Network) (cfg : EndpointConfi
       open_refused := ?_
       push_new := ?_
       ipFields_new := hipf
+      recovery_round_ok := recoveryRoundOk_snoc_noStreamSend hLR.2.1 (fun y n h => by
+        obtain ⟨rfl, _⟩ := Entry.sent.inj h.symm
+        exact hss _)
       lossRec7_ok := lossRec7_snoc_nonStream a tr _ m (hss _) hLR.2.2.2.2.2.2
       locAddr_new := hlocAddr
       sendData_new := ?_
