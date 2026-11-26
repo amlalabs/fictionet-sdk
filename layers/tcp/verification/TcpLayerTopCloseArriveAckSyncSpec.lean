@@ -126,7 +126,9 @@ def AckDuplicateOutcome (before after : conn.Conn B E) (seg : arrive.Seg)
         (before.send.max.val - before.send.una.val) before.congestion.mss.val ∧
       (before.congestion.repair = congestion.Repair.Partial →
         after.congestion.cwnd.val = dupCwnd before.cc.algorithm after.congestion.ssthresh.val
-          before.congestion.mss.val)))
+          before.congestion.mss.val))) ∧
+  (duplicate = true → DuplicateFirstGuard before seg.window → PrevLossCap before = true →
+    PreviousLossCapOutcome before after.congestion)
 
 /-- The advancing, duplicate or no-op ACK stage of `arrive_ack_with` (after the SACK and
 ECE steps, on the row `self2` they leave): the row it returns, its kept invariants and fields,
@@ -278,8 +280,8 @@ private theorem ack_stage_spec
     · have hlt_m : self2.send.una.val < self2.send.max.val := by
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hdup; exact hdup.2
       obtain ⟨cm3, rs3, cg3, ka3, ecn3, sc3, cb3, hdup_run, hwf3, hdef3, hcms3,
-        he3_1, he3_2, _, hu3, hua3, hpm3, htba3, htb3, hto3, fresh, notFresh⟩ :=
-        duplicate_total_spec iR iM eR eM lwE self2 seg.window ece_on hcms2 hsk1_inv
+        he3_1, he3_2, _, hu3, hua3, hpm3, htba3, htb3, hto3, fresh, notFresh, cap⟩ :=
+        duplicate_total_cap_spec iR iM eR eM lwE self2 seg.window ece_on hcms2 hsk1_inv
           (by change seq.CYCLE.val ≤ c.send.una.val; omega) hlt_m hmax_lim hwf2
       refine ⟨{ self2 with
           cold_mask := cm3, resend := rs3, congestion := cg3,
@@ -297,7 +299,7 @@ private theorem ack_stage_spec
         fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hua3⟩, ?_⟩
       intro _
       dsimp only [AckDuplicateOutcome]
-      refine ⟨rfl, rfl, ?_, fun _ guard => fresh guard⟩
+      refine ⟨rfl, rfl, ?_, fun _ guard => fresh guard, fun _ guard capped => cap guard capped⟩
       rintro (impossible | notGuard)
       · exact False.elim (impossible hdup)
       · exact notFresh notGuard
@@ -312,7 +314,8 @@ private theorem ack_stage_spec
         fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_⟩
       intro _
       dsimp only [AckDuplicateOutcome]
-      exact ⟨rfl, rfl, fun _ => rfl, fun impossible _ => False.elim (hdup impossible)⟩
+      exact ⟨rfl, rfl, fun _ => rfl, fun impossible _ => False.elim (hdup impossible),
+        fun impossible _ _ => False.elim (hdup impossible)⟩
 
 /-- Total 2H spec for `arrive.Conn.arrive_ack_with` on any non-`TimeWait`
 synchronized state (`Established`, `FinWait1`, `FinWait2`, `CloseWait`,

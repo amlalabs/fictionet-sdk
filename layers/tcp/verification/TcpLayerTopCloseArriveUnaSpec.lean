@@ -1486,7 +1486,15 @@ def PrevLossCap (c : conn.Conn B E) : Bool :=
   ((c.send_cold.prev_loss_end != 0#u64) && (c.send.una >= c.send_cold.prev_loss_start)) &&
     (c.send.una < c.send_cold.prev_loss_end)
 
-theorem duplicate_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
+/-- The repeated-loss cap decreases the previous congestion values, apart
+from their segment floors, and retains the algorithm's cap. -/
+def PreviousLossCapOutcome (c : conn.Conn B E) (cg : congestion.Congestion) : Prop :=
+  (cg.cwnd.val < c.congestion.cwnd.val ∨ c.congestion.cwnd.val ≤ cg.mss.val) ∧
+  (cg.ssthresh.val < c.congestion.ssthresh.val ∨ c.congestion.ssthresh.val ≤ 2 * cg.mss.val) ∧
+  cg.cwnd.val ≤ (if isCubic c.cc.algorithm then cg.ssthresh.val
+    else max (c.congestion.cwnd.val / 2) cg.mss.val)
+
+theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
     (window : U16) (ece_block : Bool)
     (hcms : ColdMaskSound c)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
@@ -1527,12 +1535,14 @@ theorem duplicate_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
             (c.send.max.val - c.send.una.val) c.congestion.mss.val ∧
           (c.congestion.repair = congestion.Repair.Partial →
             cg.cwnd.val = dupCwnd c.cc.algorithm cg.ssthresh.val c.congestion.mss.val))) ∧
-      (¬ DuplicateFirstGuard c window → ka = c.karn.active) := by
+      (¬ DuplicateFirstGuard c window → ka = c.karn.active) ∧
+      (DuplicateFirstGuard c window → PrevLossCap c = true → PreviousLossCapOutcome c cg) := by
   unfold arrive.Conn.duplicate
   by_cases hskip : (¬ c.has_rx_ack_window) || (c.last_rx_ack_window != window)
   · refine ⟨c.cold_mask, c.resend, c.congestion, c.karn.active, c.ecn, c.send_cold, c.cc.cubic,
       by simp only [hskip, ↓reduceIte], hwf, rfl, hcms, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      fun hg => absurd hskip (by rw [hg.1, hg.2.1]; simp), fun _ => rfl⟩
+      fun hg => absurd hskip (by rw [hg.1, hg.2.1]; simp), fun _ => rfl,
+      fun hg => absurd hskip (by rw [hg.1, hg.2.1]; simp)⟩
   · have hsk : c.has_rx_ack_window = true ∧ c.last_rx_ack_window = window := by
       revert hskip
       cases c.has_rx_ack_window <;> by_cases hw : c.last_rx_ack_window = window <;> simp [hw]
@@ -1693,7 +1703,8 @@ theorem duplicate_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
           cg3.recovery = cg2.recovery ∧ cg3.recover = cg2.recover ∧ cg3.mss = cg2.mss ∧
           cg3.repair = cg2.repair ∧ cg3.ssthresh.val ≤ cg2.ssthresh.val ∧
           (cg3 = cg2 ∨ cg3.cwnd.val ≤ cg3.ssthresh.val) ∧
-          (PrevLossCap c = false → cg3 = cg2)) ∧
+          (PrevLossCap c = false → cg3 = cg2) ∧
+          (was_fast = false → PrevLossCap c = true → PreviousLossCapOutcome c cg3)) ∧
         (res1 ≠ conn.Resend.First → ka1 = c.karn.active ∧ cg3 = cg2) := by
       cases hres1 : res1 with
       | No | Lost =>
@@ -1758,34 +1769,39 @@ theorem duplicate_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
             cg3.recovery = cg2.recovery ∧ cg3.recover = cg2.recover ∧ cg3.mss = cg2.mss ∧
             cg3.repair = cg2.repair ∧ cg3.ssthresh.val ≤ cg2.ssthresh.val ∧
             (cg3 = cg2 ∨ cg3.cwnd.val ≤ cg3.ssthresh.val) ∧
-            (PrevLossCap c = false → cg3 = cg2) := by
+            (PrevLossCap c = false → cg3 = cg2) ∧
+            (was_fast = false → PrevLossCap c = true → PreviousLossCapOutcome c cg3) := by
           by_cases hcond : ((((¬ was_fast) && (self2.send_cold.prev_loss_end != 0#u64)) &&
               (c.send.una >= self2.send_cold.prev_loss_start)) &&
               (c.send.una < self2.send_cold.prev_loss_end))
-          · obtain ⟨i, hi, _⟩ := seq_sub0_spec c.congestion.ssthresh 1#u64
+          · obtain ⟨i, hi, hiv⟩ := seq_sub0_spec c.congestion.ssthresh 1#u64
             have h2v : (2#u64).val = 2 := rfl
-            obtain ⟨i1, hi1, _⟩ := ok_of_spec
+            obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec
               (UScalar.mul_spec (x := 2#u64) (y := cg2.mss) (by rw [u64_max_eq, h2v]; have := hwf2.1; omega))
-            obtain ⟨sc, hsc, _⟩ := seq_max64_total i i1
+            obtain ⟨sc, hsc, hscv⟩ := seq_max64_total i i1
             obtain ⟨sst, hsst, hsstv⟩ := seq_min64_total cg2.ssthresh sc
             have hcap : ∃ cw_cap : U64,
                 (match c.cc.algorithm with
                  | .Reno => do let i2 ← c.congestion.cwnd / 2#u64; seq.max64 i2 cg2.mss
                  | .Cubic => if c.congestion.cwnd > cg2.mss then c.congestion.cwnd - 1#u64 else ok c.congestion.cwnd) =
-                ok cw_cap := by
-              cases c.cc.algorithm with
+                ok cw_cap ∧
+                (cw_cap.val < c.congestion.cwnd.val ∨ c.congestion.cwnd.val ≤ cg2.mss.val) ∧
+                (c.cc.algorithm = .Reno → cw_cap.val = max (c.congestion.cwnd.val / 2) cg2.mss.val) := by
+              cases halg : c.cc.algorithm with
               | Reno =>
-                obtain ⟨q, hq, _⟩ := UScalar.div_spec (x := c.congestion.cwnd) (y := 2#u64) (by decide)
-                obtain ⟨m, hm, _⟩ := seq_max64_total q cg2.mss
-                exact ⟨m, by simp only [hq, bind_ok, hm]⟩
+                obtain ⟨q, hq, hqv⟩ := UScalar.div_spec (x := c.congestion.cwnd) (y := 2#u64) (by decide)
+                obtain ⟨m, hm, hmv⟩ := seq_max64_total q cg2.mss
+                refine ⟨m, by simp only [hq, bind_ok, hm], ?_, fun _ => ?_⟩
+                · rw [hmv, hqv]; change max (c.congestion.cwnd.val / 2) cg2.mss.val < _ ∨ _; omega
+                · rw [hmv, hqv]; rfl
               | Cubic =>
                 by_cases hgt : c.congestion.cwnd > cg2.mss
                 · have hgv : cg2.mss.val < c.congestion.cwnd.val := hgt
                   have h1v : (1#u64).val = 1 := rfl
-                  obtain ⟨s, hs, _⟩ := ok_of_spec (UScalar.sub_spec (x := c.congestion.cwnd) (y := 1#u64) (by rw [h1v]; omega))
-                  exact ⟨s, by simp [hgt, hs]⟩
-                · exact ⟨c.congestion.cwnd, by simp [hgt]⟩
-            obtain ⟨cw_cap, hcap⟩ := hcap
+                  obtain ⟨s, hs, hsv⟩ := ok_of_spec (UScalar.sub_spec (x := c.congestion.cwnd) (y := 1#u64) (by rw [h1v]; omega))
+                  exact ⟨s, by simp [hgt, hs], Or.inl (by rw [hsv.1]; omega), fun h => by cases h⟩
+                · exact ⟨c.congestion.cwnd, by simp [hgt], Or.inr (by change ¬ cg2.mss.val < c.congestion.cwnd.val at hgt; omega), fun h => by cases h⟩
+            obtain ⟨cw_cap, hcap, hcaplt, hcapR⟩ := hcap
             obtain ⟨i2, hi2, hi2v⟩ := seq_min64_total sst cw_cap
             have hcapc : PrevLossCap c = true := by
               have hc := hcond
@@ -1793,14 +1809,29 @@ theorem duplicate_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
               obtain ⟨⟨⟨_, hA⟩, hB⟩, hC⟩ := hc
               simp only [self2, base2, hplE2, hplS2] at hA hB hC
               simp only [PrevLossCap, hA, hB, hC, Bool.and_self]
-            exact ⟨{ cg2 with cwnd := i2, ssthresh := sst },
+            refine ⟨{ cg2 with cwnd := i2, ssthresh := sst },
               by simp only [hcond, ↓reduceIte, hi, bind_ok, hi1, hsc, hsst, hcap, hi2, self2, base2], hwf2,
               rfl, rfl, rfl, rfl, by show sst.val ≤ cg2.ssthresh.val; rw [hsstv]; omega,
               Or.inr (by show i2.val ≤ sst.val; rw [hi2v]; omega),
-              fun h => absurd (hcapc.symm.trans h) (by decide)⟩
+              fun h => absurd (hcapc.symm.trans h) (by decide), ?_⟩
+            intro _ _
+            dsimp only [PreviousLossCapOutcome]
+            refine ⟨?_, ?_, ?_⟩
+            · rw [hi2v]; omega
+            · rw [hsstv, hscv, hiv, hi1v]
+              change min cg2.ssthresh.val (max (c.congestion.ssthresh.val - 1) (2 * cg2.mss.val)) < _ ∨ _
+              omega
+            · rw [hi2v]
+              cases halg : c.cc.algorithm with
+              | Reno => simp only [isCubic, Bool.false_eq_true, ↓reduceIte]; rw [hcapR halg]; exact Nat.min_le_right _ _
+              | Cubic => simp only [isCubic, ↓reduceIte]; exact Nat.min_le_left _ _
           · exact ⟨cg2, by simp only [hcond, Bool.false_eq_true, ↓reduceIte, self2, base2], hwf2,
-              rfl, rfl, rfl, rfl, le_refl _, Or.inl rfl, fun _ => rfl⟩
-        obtain ⟨cg3, hc3_ok, hwf3, hrcy3, hrcv3, hm3, hrep3, hss3, hcw3, hcap3⟩ := hc3
+              rfl, rfl, rfl, rfl, le_refl _, Or.inl rfl, fun _ => rfl, by
+                intro hwfast hcap
+                apply False.elim
+                apply hcond
+                simpa [self2, base2, hplE2, hplS2, hwfast, PrevLossCap] using hcap⟩
+        obtain ⟨cg3, hc3_ok, hwf3, hrcy3, hrcv3, hm3, hrep3, hss3, hcw3, hcap3, hcapBounds⟩ := hc3
         set ecn1 : conn.EcnState := match c.agreed.ecn with
           | .Off => c.ecn | .On => { c.ecn with cwr_owed := true, reduced_until := c.send.max }
         have hecn1 : (do
@@ -1821,7 +1852,7 @@ theorem duplicate_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
           by dsimp only [ecn1]; cases c.agreed.ecn <;> rfl,
           by dsimp only [ecn1]; cases c.agreed.ecn <;> rfl,
           hu2, hua2, hpm2, htba2, htb2, hto2,
-          fun _ => ⟨rfl, rfl, rfl, hlfB, hrcy3, hrcv3, hm3, hrep3, hss3, hcw3, hcap3⟩, fun h => absurd rfl h⟩
+          fun _ => ⟨rfl, rfl, rfl, hlfB, hrcy3, hrcv3, hm3, hrep3, hss3, hcw3, hcap3, hcapBounds⟩, fun h => absurd rfl h⟩
         rw [hs2_ok, bind_ok, hc3_ok, bind_ok]
         cases hec : c.agreed.ecn with
         | Off =>
@@ -1927,7 +1958,7 @@ theorem duplicate_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
             cw2.val = dupCwnd c.cc.algorithm cg3.ssthresh.val c.congestion.mss.val)) := by
       intro hg
       have hres : res1 = conn.Resend.First := hiff1.mpr hg.2.2
-      obtain ⟨hr1, hk1, hrxt1, hlf1, hrcy3', hrcv3', hm3', hrep3', hss3', hcw3', hcap3'⟩ := hs1F hres
+      obtain ⟨hr1, hk1, hrxt1, hlf1, hrcy3', hrcv3', hm3', hrep3', hss3', hcw3', hcap3', _⟩ := hs1F hres
       obtain ⟨hrc1, hrv1, hmm1, hrp1, hss1, hcw1⟩ := hfirst1 hres
       rw [hflv] at hss1
       have hwfa : was_fast = false := by
@@ -1965,28 +1996,97 @@ theorem duplicate_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
         ecn := ecn1, send_cold := sc2, cc := { c.cc with cubic := cb1 } } :=
       coldMaskSound_of_fields hsound1 rfl rfl rfl rfl hua2 hple2
         id id rfl rfl rfl rfl rfl rfl id rfl rfl
-    refine ⟨cm1, rs2, { cg3 with cwnd := cw2 }, ka1, ecn1, sc2, cb1, ?_,
+    refine ⟨cm1, rs2, { cg3 with cwnd := cw2 }, ka1, ecn1, sc2, cb1, ?run,
       hwf3, hdef1, hsound2, he1, he2, he3,
       hu2.trans hu1, hua2.trans hua1, hpm2.trans hpm1, htba2.trans htba1, htb2.trans htb1, hto2.trans hto1,
-      hG, hNG⟩
-    rw [hflight, bind_ok]
-    refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (c.congestion.recovery, was_fast))).trans ?_
-    · dsimp only [was_fast]; cases c.congestion.recovery <;> rfl
-    simp only [bind_ok, uncurry_apply_pair]
-    refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (cg1, cb1, c.cc.algorithm, res1))).trans ?_
-    · exact hdup_ok
-    simp only [bind_ok, uncurry_apply_pair, hcg2_ok]
-    cases res1 <;> (
-      simp only [bind_ok] at hs1_ok ⊢
-      refine (congrArg (fun x => Std.bind x _) hs1_ok).trans ?_
-      rw [bind_ok]
-      exact hfin_ok)
+      hG, hNG, ?caps⟩
+    case caps =>
+      intro hg hcap
+      have hres : res1 = conn.Resend.First := hiff1.mpr hg.2.2
+      have hwfa : was_fast = false := by
+        have hnf := hg.2.2.1
+        dsimp only [was_fast]
+        cases hrc : c.congestion.recovery with
+        | Fast => exact absurd hrc hnf
+        | None | Timeout => rfl
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, caps⟩ := hs1F hres
+      obtain ⟨hcw, hss, hbound⟩ := caps hwfa hcap
+      have hcwle := hcwF hwfa
+      dsimp only [PreviousLossCapOutcome] at hcw hss hbound ⊢
+      refine ⟨?_, hss, ?_⟩
+      · rcases hcw with h | h
+        · exact Or.inl (lt_of_le_of_lt hcwle h)
+        · exact Or.inr h
+      · exact le_trans hcwle hbound
+    case run =>
+      rw [hflight, bind_ok]
+      refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (c.congestion.recovery, was_fast))).trans ?_
+      · dsimp only [was_fast]; cases c.congestion.recovery <;> rfl
+      simp only [bind_ok, uncurry_apply_pair]
+      refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (cg1, cb1, c.cc.algorithm, res1))).trans ?_
+      · exact hdup_ok
+      simp only [bind_ok, uncurry_apply_pair, hcg2_ok]
+      cases res1 <;> (
+        simp only [bind_ok] at hs1_ok ⊢
+        refine (congrArg (fun x => Std.bind x _) hs1_ok).trans ?_
+        rw [bind_ok]
+        exact hfin_ok)
+
+theorem duplicate_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
+    (window : U16) (ece_block : Bool)
+    (hcms : ColdMaskSound c)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (huna_lo : seq.CYCLE.val ≤ c.send.una.val)
+    (huna_lt_max : c.send.una.val < c.send.max.val) (hmax_lim : c.send.max.val ≤ seq.LIMIT.val)
+    (hwf : CongestionWf c.congestion c.cc.cubic) :
+    ∃ (cm : U8) (rs : conn.Resend) (cg : congestion.Congestion) (ka : Bool)
+      (ecn' : conn.EcnState) (sc : conn.SendCold) (cb : congestion.Cubic),
+      arrive.Conn.duplicate iR iM eR eM c window ece_block =
+        ok { c with
+          cold_mask := cm, resend := rs, congestion := cg,
+          karn := { c.karn with active := ka },
+          ecn := ecn', send_cold := sc,
+          cc := { c.cc with cubic := cb } } ∧
+      CongestionWf cg cb ∧
+      (cm.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      ColdMaskSound { c with
+          cold_mask := cm, resend := rs, congestion := cg,
+          karn := { c.karn with active := ka },
+          ecn := ecn', send_cold := sc,
+          cc := { c.cc with cubic := cb } } ∧
+      ecn'.enabled = c.ecn.enabled ∧ ecn'.ece_owed = c.ecn.ece_owed ∧
+      ecn'.timer_hold = c.ecn.timer_hold ∧
+      sc.urgent = c.send_cold.urgent ∧ sc.urgent_active = c.send_cold.urgent_active ∧
+      sc.path_mss = c.send_cold.path_mss ∧
+      sc.ts_bytes_at = c.send_cold.ts_bytes_at ∧ sc.ts_bytes = c.send_cold.ts_bytes ∧
+      sc.ts_offset = c.send_cold.ts_offset ∧
+      (DuplicateFirstGuard c window →
+        rs = conn.Resend.First ∧ ka = false ∧
+        sc.rxt = c.send.una ∧ sc.loss_flight.val = c.send.max.val - c.send.una.val ∧
+        cg.recovery = congestion.Recovery.Fast ∧ cg.recover.val = c.send.max.val - 1 ∧
+        cg.mss = c.congestion.mss ∧
+        cg.ssthresh.val ≤ lossThresholdFor (isCubic c.cc.algorithm)
+          (c.send.max.val - c.send.una.val) c.congestion.mss.val ∧
+        (cg.cwnd.val ≤ c.congestion.cwnd.val ∨ cg.cwnd.val ≤ cg.ssthresh.val + 3 * c.congestion.mss.val) ∧
+        (ece_block = false → PrevLossCap c = false →
+          cg.ssthresh.val = lossThresholdFor (isCubic c.cc.algorithm)
+            (c.send.max.val - c.send.una.val) c.congestion.mss.val ∧
+          (c.congestion.repair = congestion.Repair.Partial →
+            cg.cwnd.val = dupCwnd c.cc.algorithm cg.ssthresh.val c.congestion.mss.val))) ∧
+      (¬ DuplicateFirstGuard c window → ka = c.karn.active) := by
+  obtain ⟨cm, rs, cg, ka, ecn, sc, cb, run, wf, deferred, sound, enabled, ece, hold,
+    urgent, urgentActive, path, tsAt, ts, offset, fresh, unchanged, _⟩ :=
+    duplicate_total_cap_spec iR iM eR eM lwE c window ece_block hcms hsacked
+      huna_lo huna_lt_max hmax_lim hwf
+  exact ⟨cm, rs, cg, ka, ecn, sc, cb, run, wf, deferred, sound, enabled, ece, hold,
+    urgent, urgentActive, path, tsAt, ts, offset, fresh, unchanged⟩
 
 end ConnUna
 
 #print axioms TcpLayerTopCloseArriveUnaSpec.ring_consume_spec
 #print axioms TcpLayerTopCloseArriveUnaSpec.runs_prune_below_total
 #print axioms TcpLayerTopCloseArriveUnaSpec.advance_una_inner_total_spec
+#print axioms TcpLayerTopCloseArriveUnaSpec.duplicate_total_cap_spec
 #print axioms TcpLayerTopCloseArriveUnaSpec.duplicate_total_spec
 
 end TcpLayerTopCloseArriveUnaSpec
