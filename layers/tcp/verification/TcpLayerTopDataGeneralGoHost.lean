@@ -1297,6 +1297,8 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
       f ≠ .syn_recv_reopened → f ≠ .syn_recv_not_resumed → f ≠ .syn_recv_listen_carried →
       f ≠ .fin_in_closing → f ≠ .syn_unacked_no_text → f ≠ .syn_ack_peer_sync →
       f ≠ .tw_una_max →
+      f ≠ .unsent_syn_no_syns → f ≠ .ecn_setup_syn_ack → f ≠ .syn_probe_unanswered →
+      f ≠ .receive_mss_ok → f ≠ .path_room → f ≠ .our_syns_ws →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc') :
     ∃ rows',
       let s' : Tcp M Bf Rn Rw Ow := { s with
@@ -1368,7 +1370,7 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
   have hno_syn : x.seg.header.flags.syn = false := by rw [hx]; exact hsyn
   have hsame_una := sndState_una_snoc_rx_at_una inc.agreed inc.proto x
     (by rw [hx, env.snd_una]; exact hak)
-  obtain ⟨-, hpeer_syns, -, -, hfin_seq, -⟩ :=
+  obtain ⟨-, hpeer_syns, hcrossing, hours, hfin_seq, -⟩ :=
     TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x hno_syn
   obtain ⟨-, -, -, -, -, -, -, -, -, hlistening, hclose_call, habort_call⟩ :=
     TcpLayerTopDataProcSnd.settings_observers_snoc_process_open inc.agreed tcpEndpointConfig
@@ -1391,6 +1393,15 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
   -- the processed row is ESTABLISHED with the old agreement: `pre_sync_clean` holds
   -- vacuously and `receive_shift_sync` is the old row's
   have hft : HasFourTuple c.state := by rw [hest]; trivial
+  have hsyn_acked : c'.send.una ≠ c'.send.iss := by
+    intro he
+    rw [t_una, t_iss] at he
+    rcases (hRows.syn_una_iss_sync at_ c hslot hft).2 he with hs | hs | hs <;>
+      rw [hest] at hs <;> cases hs
+  have hmax_ne_iss : c'.send.max.val ≠ c'.send.iss.val := by
+    have hle : c'.send.iss.val ≤ c'.send.una.val := by rw [t_iss, t_una]; exact env.iss_le_una
+    intro h
+    exact hsyn_acked (UScalar.eq_of_val_eq (by omega))
   have hphase_after : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized := by
     rw [hx]
     unfold phase
@@ -1670,9 +1681,36 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
     · subst f; simp [Fld.holds, t_st]
     by_cases htw : f = .tw_una_max
     · subst f; simp [Fld.holds, t_st]
+    by_cases hno_syns : f = .unsent_syn_no_syns
+    · subst f; simp [Fld.holds, hmax_ne_iss]
+    by_cases hecn_syn : f = .ecn_setup_syn_ack
+    · subst f; simp [Fld.holds, hsyn_acked]
+    by_cases hsyn_probe : f = .syn_probe_unanswered
+    · subst f; simp [Fld.holds, hsyn_acked]
+    by_cases hmss : f = .receive_mss_ok
+    · subst f
+      dsimp only [Fld.holds]
+      intro _
+      rw [t_agr]
+      exact hmatch0.receive_mss_ok hft
+    by_cases hroom : f = .path_room
+    · subst f
+      dsimp only [Fld.holds]
+      rw [hproto]
+      intro e he t n hmtu
+      rcases List.mem_append.mp he with hn | hn
+      · exact hmatch0.path_room e hn t n hmtu
+      · rw [List.mem_singleton] at hn
+        subst e
+        rcases hmtu with hm | hm <;> cases hm
+    by_cases hsyn_ws : f = .our_syns_ws
+    · subst f
+      dsimp only [Fld.holds]
+      rw [hproto, hcrossing, hours]
+      exact hmatch0.our_syns_ws
     exact hfields f hts hack_timer hsnd hn hp ho hr he hw ha hc ht hs hb hy hl hg hfc hfs hph hv hba hst hwin
       hsent hwritten hbytes hlisten hsyn_sent hpassive hreopened hresumed hcarried hfin_closing hsyn_text
-      hsyn_peer htw
+      hsyn_peer htw hno_syns hecn_syn hsyn_probe hmss hroom hsyn_ws
   have hok : ProcRowOk mem laws config key s' l' at_ c' inc' :=
     goStep_slice_procRowOk (s' := s') hR hRows hNB hDue hslot hcs_nm hmatch0 env hrecv0 hdec hsg
       rfl hrep0 hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hak hce_back samp hsamp m
