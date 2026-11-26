@@ -37,6 +37,7 @@ structure Datagram (P : Type _) where
   «end» : Std.U32
   specific : Specific
   link : fictionet_interface_packets.LinkCast
+  destination_unicast : Bool
   reply_allowed : Bool
   directed_broadcast : Bool
   source_directed_broadcast : Bool

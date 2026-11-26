@@ -28,19 +28,29 @@ def specific
   (d : fictionet_interface_datagrams.Datagram (Slice Std.U8)) :
   Result (Option fictionet_core.addresses.Address)
   := do
-  match destination with
-  | fictionet_core.addresses.Address.V4 dst =>
-    let i ← lift (core.num.U32.from_be_bytes dst)
-    let b ← group4 i
-    if b || d.directed_broadcast
-    then
-      match d.specific with
-      | fictionet_interface_datagrams.Specific.Destination =>
-        ok (some destination)
-      | fictionet_interface_datagrams.Specific.Own4 a =>
-        ok (some (fictionet_core.addresses.Address.V4 a))
-      | fictionet_interface_datagrams.Specific.Unknown => ok none
-    else ok (some destination)
-  | fictionet_core.addresses.Address.V6 _ => ok (some destination)
+  let (s, b) ←
+    match d.specific with
+    | fictionet_interface_datagrams.Specific.Destination =>
+      ok (fictionet_interface_datagrams.Specific.Destination, true)
+    | fictionet_interface_datagrams.Specific.Own4 _ => ok (d.specific, false)
+    | fictionet_interface_datagrams.Specific.Unknown =>
+      ok (fictionet_interface_datagrams.Specific.Unknown, false)
+  if b
+  then ok (some destination)
+  else
+    match destination with
+    | fictionet_core.addresses.Address.V4 dst =>
+      let i ← lift (core.num.U32.from_be_bytes dst)
+      let b1 ← group4 i
+      if b1 || d.directed_broadcast
+      then
+        match s with
+        | fictionet_interface_datagrams.Specific.Destination =>
+          ok (some destination)
+        | fictionet_interface_datagrams.Specific.Own4 a =>
+          ok (some (fictionet_core.addresses.Address.V4 a))
+        | fictionet_interface_datagrams.Specific.Unknown => ok none
+      else ok (some destination)
+    | fictionet_core.addresses.Address.V6 _ => ok (some destination)
 
 end fictionet_layer_udp
