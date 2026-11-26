@@ -11,9 +11,9 @@ follows only the first time R1 is reached with reports on (§3.8.3 (e)); when it
 fresh (already advised, or reports off) the negative advice alone comes before the R2
 close entries (`timerCloseEntries t .r2Timeout` or `.r2ToListen`).
 
-* `r2_measures_snoc`: an entry that is not a segment, not `setR2` and not
-  `setUserTimeout` leaves every outstanding position's R1/R2 thresholds, transmissions
-  and `reached` verdicts, and the user-timeout verdict, as they were.
+* `r2_measures_snoc`: metadata other than timer expiry, `setR2` or
+  `setUserTimeout` preserves each outstanding position's retry measures and
+  the user-timeout verdict.
 * `r2_cond_snoc_negAdv`: the R2 close conditions (`TimerCloseCond` `.r2Timeout` and
   `.r2ToListen`) at `t` survive `.negativeAdvice t`.
 * `r2_negAdv_rfc`: the log grown by `.negativeAdvice t` is still a valid endpoint trace
@@ -30,17 +30,19 @@ set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickCloseR2Rfc
 
-/-- An entry that is not a segment, not a `setR2` and not a `setUserTimeout` call keeps
-the R1/R2 measures of every outstanding position and the user-timeout verdict. -/
+/-- Metadata other than timer expiry or timeout settings preserves the retry measures
+of every outstanding position and the user-timeout verdict. -/
 theorem r2_measures_snoc {M : Type} (cfg : EndpointConfig) (a : Agreed) (t : Nat)
     (xs : List (Entry M)) (e : Entry M)
     (hnt : IsNonWireTxRx e)
+    (hnexp : ∀ te, e ≠ .timerExpired te)
     (hnr2 : ∀ t' r, e ≠ .user t' (.setR2 r))
     (hnut : ∀ t' ms, e ≠ .user t' (.setUserTimeout ms)) :
     (∀ y, outstanding (sndState a (proj xs)) y = true →
       thresholds cfg a (xs ++ [e]) y = thresholds cfg a xs y ∧
       transmissions a (xs ++ [e]) y = transmissions a xs y ∧
-      ∀ th, reached a (xs ++ [e]) y t th = reached a xs y t th) ∧
+      ∀ th, reached a (xs ++ [e]) y t th = reached a xs y t th ∧
+        r2ReachedAtTimeout a (xs ++ [e]) y t th = r2ReachedAtTimeout a xs y t th) ∧
     userTimeoutExpiredAt a (xs ++ [e]) t = userTimeoutExpiredAt a xs t := by
   have hsnd := TcpLayerTopTimersUserTimeout.proj_snoc_nonTxRx_sndState a xs e hnt
   have hr2_eq : r2Now cfg (xs ++ [e]) = r2Now cfg xs := by
@@ -74,11 +76,52 @@ theorem r2_measures_snoc {M : Type} (cfg : EndpointConfig) (a : Agreed) (t : Nat
     | _ => simp
   have hregime : zeroWindowRegime a (proj (xs ++ [e])) = zeroWindowRegime a (proj xs) := by
     simp only [zeroWindowRegime, adoptedZero, effectiveWindow, hsnd]
+  have hpos : earliestOutstanding a (proj (xs ++ [e])) = earliestOutstanding a (proj xs) := by
+    unfold earliestOutstanding
+    rw [hsnd]
+  have htime : retransmissionTimeouts a (xs ++ [e]) y = retransmissionTimeouts a xs y := by
+    rw [retransmissionTimeouts_snoc_other a xs y e hnexp hnt.2.1, hpos]
+    by_cases hy : earliestOutstanding a (proj xs) = some y
+    · simp [hy]
+    · have hz : retransmissionTimeouts a xs y = 0 := by
+        revert hy
+        induction xs using List.reverseRecOn with
+        | nil => intro _; rfl
+        | append_singleton pre x _ =>
+          intro hy
+          unfold retransmissionTimeouts
+          rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons,
+            List.foldl_nil]
+          simp [hy]
+      simp [hy, hz]
+  have htimeExpiry :
+      retransmissionTimeouts a ((xs ++ [e]) ++ [.timerExpired t]) y =
+        retransmissionTimeouts a (xs ++ [.timerExpired t]) y := by
+    rw [retransmissionTimeouts_snoc_timeout, retransmissionTimeouts_snoc_timeout,
+      hpos, hregime, hpt, htime]
+  have hcount (n : Nat) : reached a (xs ++ [e]) y t (.count n) = reached a xs y t (.count n) := by
+    unfold reached effectiveTransmissions
+    rw [hregime, hpt, htx]
+  have helapsed (ms : Nat) :
+      reached a (xs ++ [e]) y t (.elapsed ms) = reached a xs y t (.elapsed ms) := by
+    unfold reached
+    rw [hregime, hpt, hst]
   refine ⟨hth, htx, fun th => ?_⟩
-  unfold reached
   cases th with
-  | count n => unfold effectiveTransmissions; rw [hregime, hpt, htx]
-  | elapsed ms => rw [hregime, hpt, hst]
+  | count n => exact ⟨hcount n, hcount n⟩
+  | elapsed ms => exact ⟨helapsed ms, helapsed ms⟩
+  | timeouts n => exact ⟨by simp only [reached, htime],
+      by simp only [r2ReachedAtTimeout, reached, htimeExpiry]⟩
+  | timeoutsAndElapsed n ms =>
+    constructor
+    · rw [reached_timeoutsAndElapsed, reached_timeoutsAndElapsed, helapsed]
+      simp only [reached, htime]
+    · change reached a ((xs ++ [e]) ++ [.timerExpired t]) y t (.timeoutsAndElapsed n ms) =
+        reached a (xs ++ [.timerExpired t]) y t (.timeoutsAndElapsed n ms)
+      rw [reached_timeoutsAndElapsed, reached_timeoutsAndElapsed,
+        reached_elapsed_snoc_timeout a (xs ++ [e]) y t ms (by rwa [hsnd]),
+        reached_elapsed_snoc_timeout a xs y t ms hout, helapsed]
+      simp only [reached, htimeExpiry]
 
 theorem negAdv_nonTxRx {M : Type} (t : Nat) : IsNonWireTxRx (.negativeAdvice t : Entry M) :=
   ⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h),
@@ -130,7 +173,7 @@ theorem r2_cond_snoc_negAdv {M : Type} (cfg : EndpointConfig) (a : Agreed)
       TimerCloseCond cfg a (tr ++ [.negativeAdvice t]) t kind) := by
   have hproj := proj_snoc_negAdv tr t
   obtain ⟨hinv, hut⟩ := r2_measures_snoc cfg a t tr (.negativeAdvice t) (negAdv_nonTxRx t)
-    (fun _ _ h => by cases h) (fun _ _ h => by cases h)
+    (fun _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ h => by cases h)
   have hr2_trans : TimerCloseCond cfg a tr t .r2Timeout →
       TimerCloseCond cfg a (tr ++ [.negativeAdvice t]) t .r2Timeout := by
     intro ⟨hutf, ⟨y, r2, hpa, heo, hth2, hr2, hsyn⟩, hece⟩
@@ -138,7 +181,7 @@ theorem r2_cond_snoc_negAdv {M : Type} (cfg : EndpointConfig) (a : Agreed)
       TcpLayerTopTimersUserTimeout.outstanding_of_earliestOutstanding heo
     obtain ⟨hth, htx, hre⟩ := hinv y hout
     exact ⟨by rw [hut, hutf], ⟨y, r2, by rw [hproj]; exact hpa, by rw [hproj]; exact heo,
-      by rw [hth, hth2], by rw [hre, hr2],
+      by rw [hth, hth2], by rw [(hre r2).2, hr2],
       fun haw f hf => hsyn (by rw [hproj] at haw; exact haw) f (by rw [htx] at hf; exact hf)⟩,
       eceCond_snoc_negAdv cfg a tr t hece⟩
   refine ⟨hut, fun kind hk hcond => ?_⟩
