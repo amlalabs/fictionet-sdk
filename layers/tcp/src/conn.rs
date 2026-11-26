@@ -716,10 +716,6 @@ pub struct Agreed {
 /// section 3.8.3, MUST-20..23).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RetransLimits {
-    /// Retransmissions of the current SND.UNA (or zero-window probe) since
-    /// it was first sent, for R1: reached at [`R1_RETRANSMISSIONS`]
-    /// (MUST-20, SHLD-10).
-    pub retransmissions: u8,
     /// R2 retransmission threshold for data in milliseconds; `FAR` for
     /// infinity (MUST-20, MUST-21).
     pub r2_ms: u64,
@@ -732,11 +728,15 @@ pub struct RetransLimits {
     /// processed ACK while `send.window == 0`, or `FAR` if none (RFC 9293
     /// section 3.8.6.1 MUST-37, `probeTransmissions`).
     pub probe_since: u64,
+    /// Retransmissions of the current SND.UNA (or zero-window probe) since
+    /// it was first sent, for R1: reached at [`R1_RETRANSMISSIONS`]
+    /// (MUST-20, SHLD-10).
+    pub retransmissions: u8,
+    /// Whether R1 negative advice was already raised for the current SND.UNA.
+    pub r1_advised: bool,
     /// Whether at least one zero-window probe has been sent in this incarnation
     /// (`probesAnswered`).
     pub probe_seen: bool,
-    /// Whether R1 negative advice was already raised for the current SND.UNA.
-    pub r1_advised: bool,
     /// Negative advice owed to IP (RFC 9293 section 3.8.3 (b)).
     pub negative_advice_owed: bool,
 }
@@ -744,13 +744,13 @@ pub struct RetransLimits {
 impl RetransLimits {
     /// Default RFC 9293 section 3.8.3 limits.
     pub const DEFAULT: Self = Self {
-        retransmissions: 0,
         r2_ms: DEFAULT_R2_MS,
         r2_syn_ms: MIN_R2_SYN_MS,
         una_since: 0,
         probe_since: FAR,
-        probe_seen: false,
+        retransmissions: 0,
         r1_advised: false,
+        probe_seen: false,
         negative_advice_owed: false,
     };
 }
