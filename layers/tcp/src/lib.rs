@@ -1027,7 +1027,9 @@ impl<M: Memory> Tcp<M> {
         };
         let at = if self.tick_row_for_take(at, now) {
             let Some(at2) = self.find_for(network, source_port, destination_port) else {
-                if self.owed_len == self.owed.as_ref().len() {
+                // An arriving RST is never answered (RFC 9293 3.10.7.1), so
+                // it needs no reset slot.
+                if (self.owed_len == self.owed.as_ref().len()) & !has(seg.flags, RST) {
                     return Arrived::Untaken;
                 }
                 let ends = ends_of(network, source_port, destination_port);
