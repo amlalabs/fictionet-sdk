@@ -81,7 +81,7 @@ theorem go_log {Bf Rn : Type}
     (hft : HasFourTuple row.state) (hft' : HasFourTuple row'.state)
     (hss' : row'.state ≠ .SynSent) (hsr' : row'.state ≠ .SynReceived)
     (hnagle : row'.nagle = row.nagle) (halg : row'.cc.algorithm = row.cc.algorithm)
-    (hr1 : row'.retrans.r1_ms = row.retrans.r1_ms) (hr2 : row'.retrans.r2_ms = row.retrans.r2_ms)
+    (hr2 : row'.retrans.r2_ms = row.retrans.r2_ms)
     (hut : row'.user_timeout_ms = row.user_timeout_ms)
     (hka : row'.keep_alive_ms = row.keep_alive_ms)
     (hrep : row'.reports.enabled = row.reports.enabled)
@@ -95,8 +95,7 @@ theorem go_log {Bf Rn : Type}
       cubicOn (entries inc'.log) =
         (match row'.cc.algorithm with | .Cubic => true | .Reno => false) ∧
       r2AboveR1 tcpEndpointConfig.r1 (r2Now tcpEndpointConfig (entries inc'.log)) =
-        (if row'.retrans.r2_ms = seq.FAR then none else some (.elapsed row'.retrans.r2_ms.val)) ∧
-      row'.retrans.r1_ms.val = 3000 ∧
+        (if row'.retrans.r2_ms = seq.FAR then none else some (.timeoutsAndElapsed 3 row'.retrans.r2_ms.val)) ∧
       userTimeoutNow (entries inc'.log) =
         (if row'.user_timeout_ms = seq.FAR then none else some row'.user_timeout_ms.val) ∧
       (keepAliveNow tcpEndpointConfig (entries inc'.log)).1 = (row'.keep_alive_ms != seq.FAR) ∧
@@ -121,19 +120,18 @@ theorem go_log {Bf Rn : Type}
       lastCall (entries inc'.log) f = lastCall (entries inc.log) f := by
     intro α f; rw [hent]; exact lastCall_append_burst _ es hes f
   obtain ⟨hcl, hab, -⟩ := any_call_append_burst (entries inc.log) es hes
-  obtain ⟨s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11⟩ := hm.settings_sync
-  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  obtain ⟨s1, s2, s3, s4, s5, s6, s7, s8, s9, s10⟩ := hm.settings_sync
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · unfold nagleOn; rw [hlc, hnagle]; exact s1
   · unfold cubicOn; rw [hlc, halg]; exact s2
   · unfold r2Now; rw [hlc, hr2]; exact s3
-  · rw [hr1]; exact s4
-  · unfold userTimeoutNow; rw [hlc, hut]; exact s5
+  · unfold userTimeoutNow; rw [hlc, hut]; exact s4
+  · unfold keepAliveNow; rw [hlc, hka]; exact s5
   · unfold keepAliveNow; rw [hlc, hka]; exact s6
-  · unfold keepAliveNow; rw [hlc, hka]; exact s7
-  · unfold reportsOn; rw [hlc, hrep]; exact s8
-  · unfold diffservNow; rw [hlc, htos]; exact s9
-  · unfold ttlNow; rw [hlc, hhop]; exact s10
-  · unfold openedPassively; rw [hlc, hopened]; exact s11
+  · unfold reportsOn; rw [hlc, hrep]; exact s7
+  · unfold diffservNow; rw [hlc, htos]; exact s8
+  · unfold ttlNow; rw [hlc, hhop]; exact s9
+  · unfold openedPassively; rw [hlc, hopened]; exact s10
   · rw [hent, hab]; exact hm.no_abort_call
   · rw [hent, hcl, hfin]; exact hm.fin_called_iff hft
   · rw [hrmss]; exact hm.receive_mss_ok hft
