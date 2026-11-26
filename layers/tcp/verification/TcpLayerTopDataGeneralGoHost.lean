@@ -1137,10 +1137,7 @@ private theorem same_ack_send_fields {M Bf Rn Rw Ow : Type} {mem : memory.Memory
   obtain ⟨hsend_stream, hsent_new⟩ := TcpLayerTopDataGeneralGoAckBuf.stream_after_burst
     inc.agreed (entries inc.log) x m [] (fun _ h => by cases h)
   refine ⟨?_, ?_, ?_⟩
-  · change HasFourTuple c'.state → ∀ y : Nat, textStart c' ≤ y →
-      y < min (textStart c' + c'.send.buffer.len.val) (c'.send.una.val + 2147483648) →
-      TcpProtoSpec.sentBefore inc'.agreed inc'.proto (UInt32.ofNat y) =
-        decide (y < c'.send.max.val)
+  · dsimp only [Fld.holds]
     rw [hproto, hagreed, htext_start, t_send_buf, t_una, t_max]
     intro _ y hlo hhi
     have hsent_octets : sentOctets inc.agreed (inc.proto ++ [.received x]) =
@@ -1151,25 +1148,13 @@ private theorem same_ack_send_fields {M Bf Rn Rw Ow : Type} {mem : memory.Memory
     unfold TcpProtoSpec.sentBefore
     rw [hsent_octets]
     exact hmatch0.sent_before hft y hlo hhi
-  · change HasFourTuple c'.state →
-      TcpProtoSpec.written (entries inc'.log) =
-        TcpProtoSpec.sentNew inc'.agreed (entries inc'.log) +
-          (textStart c' + c'.send.buffer.len.val - max c'.send.max.val (textStart c'))
+  · dsimp only [Fld.holds]
     intro _
     rw [hentries, hagreed, hsent_new, htext_start, t_send_buf, t_max]
     unfold TcpProtoSpec.written
     rw [hsend_stream]
     exact hmatch0.written_eq hft
-  · change HasFourTuple c'.state →
-      let data := sendStream (entries inc'.log)
-      let finAcked : Nat :=
-        match c'.send.fin with
-        | .Sent at' => if at'.val < c'.send.una.val then 1 else 0
-        | _ => 0
-      let off := textStart c' - (c'.send.iss.val + 1) - finAcked
-      data.length = off + c'.send.buffer.len.val ∧
-      ∀ k, k < c'.send.buffer.len.val →
-        data[off + k]? = some (ringByteAt (bufLaw laws) c'.send.buffer k)
+  · dsimp only [Fld.holds]
     intro _
     rw [hentries, hsend_stream, t_fin_eq, t_una, t_iss, htext_start, t_send_buf]
     exact hmatch0.send_buf_bytes hft
@@ -1308,6 +1293,10 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
       f ≠ .early_above_next → f ≠ .state_sync →
       f ≠ .rx_ack_window_sync →
       f ≠ .sent_before → f ≠ .written_eq → f ≠ .send_buf_bytes →
+      f ≠ .listen_sync → f ≠ .syn_sent_syns → f ≠ .syn_recv_passive →
+      f ≠ .syn_recv_reopened → f ≠ .syn_recv_not_resumed → f ≠ .syn_recv_listen_carried →
+      f ≠ .fin_in_closing → f ≠ .syn_unacked_no_text → f ≠ .syn_ack_peer_sync →
+      f ≠ .tw_una_max →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc') :
     ∃ rows',
       let s' : Tcp M Bf Rn Rw Ow := { s with
@@ -1661,8 +1650,29 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
     · subst f
       rw [hinc']
       exact hsend_fields.2.2
+    by_cases hlisten : f = .listen_sync
+    · subst f; simp [Fld.holds, t_st]
+    by_cases hsyn_sent : f = .syn_sent_syns
+    · subst f; simp [Fld.holds, t_st]
+    by_cases hpassive : f = .syn_recv_passive
+    · subst f; simp [Fld.holds, t_st]
+    by_cases hreopened : f = .syn_recv_reopened
+    · subst f; simp [Fld.holds, t_st]
+    by_cases hresumed : f = .syn_recv_not_resumed
+    · subst f; simp [Fld.holds, t_st]
+    by_cases hcarried : f = .syn_recv_listen_carried
+    · subst f; simp [Fld.holds, t_st]
+    by_cases hfin_closing : f = .fin_in_closing
+    · subst f; simp [Fld.holds, t_st]
+    by_cases hsyn_text : f = .syn_unacked_no_text
+    · subst f; simp [Fld.holds, t_st]
+    by_cases hsyn_peer : f = .syn_ack_peer_sync
+    · subst f; simp [Fld.holds, t_st]
+    by_cases htw : f = .tw_una_max
+    · subst f; simp [Fld.holds, t_st]
     exact hfields f hts hack_timer hsnd hn hp ho hr he hw ha hc ht hs hb hy hl hg hfc hfs hph hv hba hst hwin
-      hsent hwritten hbytes
+      hsent hwritten hbytes hlisten hsyn_sent hpassive hreopened hresumed hcarried hfin_closing hsyn_text
+      hsyn_peer htw
   have hok : ProcRowOk mem laws config key s' l' at_ c' inc' :=
     goStep_slice_procRowOk (s' := s') hR hRows hNB hDue hslot hcs_nm hmatch0 env hrecv0 hdec hsg
       rfl hrep0 hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hak hce_back samp hsamp m
