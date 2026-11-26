@@ -824,14 +824,18 @@ abbrev FragBody6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               (fictionet_interface_datagrams.Datagram (Slice U8))
               (fictionet_interface_datagrams.Errored (Slice U8)))
             fictionet_interface_packets.Taken)
-    (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb) : Prop :=
+    (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+    (tableOk : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly) → Prop :=
+      ReasmV6Inv (hostOf c e4 e6 g4 g6))
+    (heldOk : Ip M A4 A6 R4 R6 Sl Re Ms Mb → Whole.State → Prop :=
+      fun state log => Nonempty (V6HeldData mem c e4 e6 g4 g6 state log)) : Prop :=
   (a = .Done ∧ s' = s ∧
     Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv6 (wire p.val) (cast != .Unicast) .none) q) ∨
   (a = .Done ∧ s'.host.now.val = t ∧
     HostSameCore { s.host with now := eff } { s'.host with pmtu6 := s.host.pmtu6 } ∧
     ∃ q1, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
         (.frag6 t (wire p.val) (cast != .Unicast) at_f.val field) q1 ∧
-      ((IpInv mem c e4 e6 g4 g6 s' q1 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm ∧ q1.sent4 = q.sent4) ∨
+      ((IpInv mem c e4 e6 g4 g6 s' q1 ∧ tableOk q1.reasm ∧ q1.sent4 = q.sent4) ∨
        (∃ ev2 q2,
          Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 ev2 q2 ∧
          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev2 = [] ∧
@@ -840,12 +844,41 @@ abbrev FragBody6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev2 = [] ∧
          ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev2 = none ∨
           (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev2 = some t) ∧
-         IpInv mem c e4 e6 g4 g6 s' q2 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q2.reasm ∧ q2.sent4 = q.sent4))) ∨
+         IpInv mem c e4 e6 g4 g6 s' q2 ∧ tableOk q2.reasm ∧ q2.sent4 = q.sent4))) ∨
   (a = .Held ∧ s'.host.now.val = t ∧
     HostSameCore { s.host with now := eff } { s'.host with pmtu6 := s.host.pmtu6 } ∧
     ∃ q1, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
         (.frag6 t (wire p.val) (cast != .Unicast) at_f.val field) q1 ∧
-      Nonempty (V6HeldData mem c e4 e6 g4 g6 s' q1) ∧ q1.sent4 = q.sent4)
+      heldOk s' q1 ∧ q1.sent4 = q.sent4)
+
+/-- Changing only retained certificates preserves the same source events,
+returned state and completed or held disposition. -/
+theorem FragBody6.map {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {t : Nat} {eff : U64} {cast : fictionet_interface_packets.LinkCast}
+    {p : Slice U8} {at_f : Usize} {field : Nat}
+    {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State}
+    {a : fictionet_core.layer.Arrival
+      (fictionet_interface_datagrams.Up
+        (fictionet_interface_datagrams.Datagram (Slice U8))
+        (fictionet_interface_datagrams.Errored (Slice U8))) fictionet_interface_packets.Taken}
+    {before after : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly) → Prop}
+    {heldBefore heldAfter : Ip M A4 A6 R4 R6 Sl Re Ms Mb → Whole.State → Prop}
+    (tableMap : ∀ qr, before qr → after qr)
+    (heldMap : ∀ state log, heldBefore state log → heldAfter state log)
+    (body : FragBody6 mem c e4 e6 g4 g6 t eff cast p at_f field s q a s' before heldBefore) :
+    FragBody6 mem c e4 e6 g4 g6 t eff cast p at_f field s q a s' after heldAfter := by
+  rcases body with drop | ⟨done, clock, core, q1, step, result⟩ | ⟨held, clock, core, q1, step, data, sent4⟩
+  · exact Or.inl drop
+  · refine Or.inr (Or.inl ⟨done, clock, core, q1, step, ?_⟩)
+    rcases result with ⟨inv', table, sent4⟩ |
+      ⟨ev, q2, next, below, above, up, down, time, inv', table, sent4⟩
+    · exact Or.inl ⟨inv', tableMap _ table, sent4⟩
+    · exact Or.inr ⟨ev, q2, next, below, above, up, down, time, inv', tableMap _ table, sent4⟩
+  · exact Or.inr (Or.inr ⟨held, clock, core, q1, step, heldMap _ _ data, sent4⟩)
+
+#print axioms FragBody6.map
 
 /-- **Specification of `v6.gather`** on a decoded IPv6 fragment (`h.tail = .Fragment at_f`): the fragment is
 dropped, or `Ip::expire_key` first ends the reassembly of its key when its deadline has come, and then

@@ -323,6 +323,33 @@ theorem expire_key6_static_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 #print axioms expire_key6_static_spec
 
+theorem expire_key6_carried_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (hinv : IpInv mem c e4 e6 g4 g6 s q)
+    (live : Prop) (hinv6 : ReasmV6Carried (hostOf c e4 e6 g4 g6) live q.reasm)
+    (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
+    (key : reasm.Key) (hcanon : KeyCanonical key) (hv6 : key.version = .V6)
+    (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) :
+    ∃ s1 q0 pre, Ip.expire_key mem s key eff = ok s1 ∧
+      ArrivalPre6 mem c e4 e6 g4 g6 eff s s1 q q0 pre
+        (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) ∧
+      IpInv mem c e4 e6 g4 g6 s1 q0 ∧ ReasmV6Carried (hostOf c e4 e6 g4 g6) live q0.reasm ∧
+      s1.reasm.count = s.reasm.count ∧ s1.reasm.data_max = s.reasm.data_max ∧
+      s1.reasm.holding = s.reasm.holding ∧ s1.host.config = s.host.config ∧
+      s1.host.now.val ≤ eff.val ∧ q0.sent4 = q.sent4 ∧
+      (pre = [] → s1 = s ∧ q0 = q) ∧ (∀ e ∈ q0.reasm, e ∈ q.reasm) ∧
+      (∀ r, (keyOf key, r) ∈ q0.reasm → eff.val < r.first + timeout (hostOf c e4 e6 g4 g6) (keyOf key)) := by
+  obtain ⟨s1, q0, pre, run, before, inv', stored, count, dataMax, holding, config, clock,
+    sent4, unchanged, subset, future⟩ :=
+    expire_key6_static_spec mem c e4 e6 g4 g6 s q hinv hinv6.1
+      hunf key hcanon hv6 eff heff_ge
+  have carried : ReasmV6Carried (hostOf c e4 e6 g4 g6) live q0.reasm :=
+    ⟨stored, fun input k r member keyV6 => hinv6.2 input k r (subset (k, r) member) keyV6⟩
+  exact ⟨s1, q0, pre, run, before, inv', carried, count, dataMax, holding, config, clock,
+    sent4, unchanged, subset, future⟩
+
 theorem expire_key6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
@@ -340,21 +367,20 @@ theorem expire_key6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       s1.host.now.val ≤ eff.val ∧ q0.sent4 = q.sent4 ∧
       (pre = [] → s1 = s ∧ q0 = q) ∧ (∀ e ∈ q0.reasm, e ∈ q.reasm) ∧
       (∀ r, (keyOf key, r) ∈ q0.reasm → eff.val < r.first + timeout (hostOf c e4 e6 g4 g6) (keyOf key)) := by
-  obtain ⟨s1, q0, pre, run, before, inv', _, count, dataMax, holding, config, clock,
+  obtain ⟨s1, q0, pre, run, before, inv', carried, count, dataMax, holding, config, clock,
     sent4, unchanged, subset, future⟩ :=
-    expire_key6_static_spec mem c e4 e6 g4 g6 s q hinv (reasmV6Inv_stored hinv6)
-      hunf key hcanon hv6 eff heff_ge
-  have live0 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q0.reasm := by
-    intro k r member keyV6
-    exact hinv6 k r (subset (k, r) member) keyV6
-  have live : ArrivalPre6 mem c e4 e6 g4 g6 eff s s1 q q0 pre := by
+    expire_key6_carried_spec mem c e4 e6 g4 g6 s q hinv True
+      ⟨reasmV6Inv_stored hinv6, fun _ => hinv6⟩ hunf key hcanon hv6 eff heff_ge
+  have live0 := carried.2 True.intro
+  have beforeLive : ArrivalPre6 mem c e4 e6 g4 g6 eff s s1 q q0 pre := by
     rcases before with empty | ⟨ev, single, step, below, above, up, down, time, inv0, _, now0, sent0, core⟩
     · exact Or.inl empty
     · exact Or.inr ⟨ev, single, step, below, above, up, down, time, inv0, live0, now0, sent0, core⟩
-  exact ⟨s1, q0, pre, run, live, inv', live0, count, dataMax, holding, config, clock,
+  exact ⟨s1, q0, pre, run, beforeLive, inv', live0, count, dataMax, holding, config, clock,
     sent4, unchanged, subset, future⟩
 
 #print axioms end_slot6_spec
+#print axioms expire_key6_carried_spec
 #print axioms expire_key6_spec
 
 end IpLayerV6
