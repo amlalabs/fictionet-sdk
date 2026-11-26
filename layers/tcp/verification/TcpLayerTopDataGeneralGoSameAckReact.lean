@@ -600,7 +600,7 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hce_back hbytes hdata samp hsamp
     m
   obtain ⟨-, -, k_una, k_next, k_now, h'st, h'tw, h'twf, h'wake, hsend, k_iss, k_max, k_buf, k_fin, k_rtt,
-    k_ro, -, k_rt, k_us, k_ps, k_os, k_idle, k_kam, k_utm, k_off, k_on, _⟩ :=
+    k_ro, -, k_rt, k_us, k_ps, k_os, k_idle, k_kam, k_utm, k_off, k_on, -, k_echo⟩ :=
     go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin
       hfin hverd hak hbytes o_kam o_utm o_iff o_os
@@ -800,6 +800,7 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     live_no_reset := h_live_no_reset
     live_no_close_report := h_live_no_close_report
     est_fin_none := fun _ => by rw [k_fin]; exact hRows.est_fin_none at_ c hslot hest
+    echo_negotiated := k_echo (hRows.echo_negotiated at_ c hslot)
     rx_shift_eq := h_rx_shift_eq
     retrans_limits_wf := h_retrans_limits_wf
     syn_una_iss_sync := fun _ => by

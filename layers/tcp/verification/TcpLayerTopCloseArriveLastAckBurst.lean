@@ -34,6 +34,7 @@ structure LastAckCloseRel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     (laws : TcpStorageLaws mem) (config : memory.Config) (i : Usize)
     (row c' : conn.Conn Bf Rn) (now1 : U64) : Prop where
   state : c'.state = conn.State.Closed
+  echo_negotiated : EchoRow row → EchoRow c'
   now_le : c'.now.val ≤ now1.val
   generation : c'.generation = row.generation
   reset : c'.reset = conn.Reset.None

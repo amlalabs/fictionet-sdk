@@ -531,6 +531,8 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       deferred_at := hda, count := hcnt, other := hother, at_row := hat,
       not_closed := rNC, not_syn_sent := rNS,
       not_established := (fun h => by cases h),
+      echo_negotiated := ⟨(hRows.echo_negotiated at_ row hslot).2 (hm.syn_recv_reopened hst hreop),
+        SavedEcho.inactive rfl⟩,
       generation := rfl, reset := rfl, reports_kept := ⟨rfl, rfl, rfl⟩, negative_advice := rfl,
       cold := hcold,
       now_le := by

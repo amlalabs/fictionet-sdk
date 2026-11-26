@@ -572,7 +572,8 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
     (hsacked_len : row'.sacked.len = 0#usize)
     (hdef0 : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (hcold' : ColdMaskSound row')
-    (hnow' : row'.now.val ≤ s'.clock.val) :
+    (hnow' : row'.now.val ≤ s'.clock.val)
+    (echo : EchoRow row') :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -1034,7 +1035,7 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
     · simp only [same, ↓reduceIte] at member
       exact hRows.listen_start_clean nm0 oldNamed inc0 member listens
   have hRows' : RowsInv mem laws config key s' cs2 (l ++ [ev1, ev2]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', listenClean,
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', listenClean,
       ?_, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hs'_cnt]; exact hc, hle⟩
     · intro i r0 g hs' hnm
@@ -1058,6 +1059,10 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0; rw [hstate] at established; cases established
       · exact hRows.est_fin_none i r0 hs established
+    · intro i r0 hs'
+      rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
+      · exact echo
+      · exact hRows.echo_negotiated i r0 hs
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0; rw [hrx_st]; exact hRows.rx_shift_eq at_ row hslot
@@ -1644,6 +1649,7 @@ theorem take_general_silent_drop_step_rel {M Bf Rn Rw Ow : Type}
     (hreply_owes := by intro impossible; rw [hdrop] at impossible; cases impossible)
     (hreply_ack := by intro impossible; rw [hdrop] at impossible; cases impossible)
     (hts_sync' := hts)
+    (echo := hRows.echo_negotiated at_ row hslot)
     (hece_sync' := by
       rw [TcpLayerTopHandshakeSynSentDropSpec.eceOn_snoc_rx hce hne]
       exact (hm.ecn_sync hft).2.2.2.1)

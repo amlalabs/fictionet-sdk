@@ -223,6 +223,7 @@ theorem return_listen_close_step_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (
       (TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _) rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl
       (TcpLayerTopCloseHelpers.coldMask_clear_deferred_iw R.cold_mask).1 hrs2.2 rfl rfl rfl
+      ⟨(hk.echo hold.echo_negotiated).1, SavedEcho.inactive hrs2.1⟩
 
   · intro postClock postQueue postRows
     have activeBefore : ActiveRowInc mem laws s cs l at_ row inc := by

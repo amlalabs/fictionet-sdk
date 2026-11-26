@@ -138,6 +138,7 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
       (hrow : NonProcRow c c')
       (hece : c'.ecn.ece_owed = (c.ecn.ece_owed || ceHon))
       (hreply : act = .replyAck → c'.owes = true ∧ c'.ack_owed = true)
+      (hce_ecn : ceHon = true → c.agreed.ecn = .On)
   /-- An <RST> at RCV.NXT on an actively opened row: the connection is reset. -/
   | reset
       (hnone : reply = .None)
