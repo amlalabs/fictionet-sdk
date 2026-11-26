@@ -25,8 +25,7 @@ use fictionet_layer_link::{
 use fictionet_layer_udp::{ADDRESSES as UDP_ADDRESSES, Addresses as UdpAddresses};
 
 pub use tx::{
-    EthPlan, IpOnlyPlan, IpPlan, IpStep, LinkPlan, RawUdpPlan, RawUdpStep, TcpEthStep, TcpIpStep,
-    UdpEthStep, UdpIpStep,
+    EthPlan, IpOnlyPlan, IpPlan, IpStep, LinkPlan, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep,
 };
 
 /// High bit reserved on generation stamps so a facade can flag auxiliary
@@ -601,6 +600,39 @@ impl Stack {
         }
         self.configure6();
         true
+    }
+
+    /// Whether a binding acquires the host's IPv4 address, and IP so takes
+    /// a unicast UDP datagram for it to an address the host does not hold
+    /// (`fictionet_layer_ip::Acquiring`, RFC 2131 section 4.1). Only on a
+    /// link that addresses its frames: on a bare IP medium a frame says
+    /// nothing of whom it is for, and the acquisition takes broadcasts
+    /// alone.
+    #[cold]
+    #[inline(never)]
+    pub const fn set_acquiring4(&mut self, acquiring: bool) {
+        self.ip.host.acquiring4 = if acquiring & matches!(self.link.medium, LinkMedium::Ethernet) {
+            fictionet_layer_ip::Acquiring::OnLink
+        } else {
+            fictionet_layer_ip::Acquiring::No
+        };
+    }
+
+    /// Learns that the IPv4 neighbour `address` is at the link address
+    /// `link` (RFC 826's merge, as for an ARP packet from it), so a
+    /// datagram to it goes there with no ARP request: a DHCP server's reply
+    /// to the address it gives a client that cannot answer ARP for it yet
+    /// (RFC 2131 section 4.1: "the server unicasts DHCPOFFER and DHCPACK
+    /// messages to the client's hardware address and 'yiaddr' address").
+    #[cold]
+    #[inline(never)]
+    pub fn learn_neighbour4(&mut self, address: u32, link: [u8; 6]) {
+        let _ = self.link.learn(
+            address,
+            link,
+            self.last_now,
+            fictionet_layer_link::Insert::Yes,
+        );
     }
 
     /// Joins an IPv4 multicast group and queues an `IGMPv2` Membership Report.

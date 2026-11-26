@@ -17,7 +17,7 @@ workspace = true
 cubic = ["fictionet-layer-tcp/cubic"]
 default = ["cubic"]
 # Inline hints stop forcing inlining, for the smallest code.
-small = ["fictionet-core/small", "fictionet-interface-datagrams/small", "fictionet-interface-frames/small", "fictionet-interface-packets/small", "fictionet-layer-ip/small", "fictionet-layer-link/small", "fictionet-layer-tcp/small", "fictionet-layer-udp/small", "fictionet-proto-udp/small"]
+small = ["fictionet-core/small", "fictionet-interface-datagrams/small", "fictionet-interface-frames/small", "fictionet-interface-packets/small", "fictionet-layer-ip/small", "fictionet-layer-link/small", "fictionet-layer-tcp/small", "fictionet-layer-udp/small"]
 
 [dependencies]
 fictionet-core = { path = "../core" }
@@ -28,4 +28,3 @@ fictionet-layer-ip = { path = "../layers/ip" }
 fictionet-layer-link = { path = "../layers/link" }
 fictionet-layer-tcp = { path = "../layers/tcp", default-features = false }
 fictionet-layer-udp = { path = "../layers/udp" }
-fictionet-proto-udp = { path = "../protocols/udp" }

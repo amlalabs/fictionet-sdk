@@ -11,6 +11,7 @@ public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
+public import FictionetLayerUdp.Groups.unspecified_source
 public import FictionetLayerUdp.Groups.fits
 public import FictionetLayerUdp.Groups.Udp_deferred_chosen
 public import FictionetLayerUdp.Groups.Udp_first
@@ -76,27 +77,33 @@ def Udp.unsendable
     Clause0_Payload Clause0_Rows Clause0_Addresses))
   := do
   let o ← Udp.first memoryMemoryInst self «at»
-  let (held, waits) ←
+  let (self1, held, waits, not_local) ←
     match o with
-    | none => ok (false, false)
+    | none => ok (self, false, false, false)
     | some m =>
       do
-      let b ← Udp.held_source memoryMemoryInst self m
-      let b1 ← Udp.awaits_source memoryMemoryInst self m
-      ok (b, b1)
+      let b ← unspecified_source memoryMemoryInst m
+      if b
+      then
+        let fits1 ← fits_family m.remote m.len self.size4_max self.size6_max
+        ok (self, false, false, fits1)
+      else
+        let b1 ← Udp.held_source memoryMemoryInst self m
+        let b2 ← Udp.awaits_source memoryMemoryInst self m
+        ok (self, b1, b2, false)
   if waits
   then
-    let self1 ←
-      Udp.deferred_chosen memoryMemoryInst { self with chosen := «at» } now
-    ok (fictionet_core.layer.Pulled.Nothing, self1)
+    let self2 ←
+      Udp.deferred_chosen memoryMemoryInst { self1 with chosen := «at» } now
+    ok (fictionet_core.layer.Pulled.Nothing, self2)
   else
-    let self1 ←
+    let self2 ←
       if held
-      then ok self
-      else Udp.refuse memoryMemoryInst self «at»
+      then ok self1
+      else Udp.refuse memoryMemoryInst self1 «at»
     let (o1, row_mut_back) ←
       memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
-        self1.rows «at»
+        self2.rows «at»
     let t ←
       match o1 with
       | none => ok (row_mut_back none)
@@ -104,22 +111,30 @@ def Udp.unsendable
         do
         let a ←
           memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref
-            self1.addresses
+            self2.addresses
         let s1 ←
           Socket.check_source
             memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
             memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
             memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
             memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s
-            self1.source4 self1.source6 a
+            self2.source4 self2.source6 a
         ok (row_mut_back (some s1))
     if held
-    then ok (fictionet_core.layer.Pulled.Nothing, { self1 with rows := t })
+    then ok (fictionet_core.layer.Pulled.Nothing, { self2 with rows := t })
     else
-      ok (fictionet_core.layer.Pulled.Up
-        (fictionet_interface_datagrams_with_ports.FromUdp.Sent
-        (fictionet_interface_datagrams_with_ports.SendOutcome.Refused
-        fictionet_interface_datagrams_with_ports.SendRefusal.DoesNotFit)),
-        { self1 with rows := t })
+      if not_local
+      then
+        ok (fictionet_core.layer.Pulled.Up
+          (fictionet_interface_datagrams_with_ports.FromUdp.Sent
+          (fictionet_interface_datagrams_with_ports.SendOutcome.Refused
+          fictionet_interface_datagrams_with_ports.SendRefusal.SourceNotLocal)),
+          { self2 with rows := t })
+      else
+        ok (fictionet_core.layer.Pulled.Up
+          (fictionet_interface_datagrams_with_ports.FromUdp.Sent
+          (fictionet_interface_datagrams_with_ports.SendOutcome.Refused
+          fictionet_interface_datagrams_with_ports.SendRefusal.DoesNotFit)),
+          { self2 with rows := t })
 
 end fictionet_layer_udp

@@ -2059,6 +2059,77 @@ def LeaseTimesOk (t1 t2 expiry : Option Nat) : Prop :=
   (ltT t1 t2 ∧ ltT t2 expiry) ∨ (expiry = none ∧ t1 = none ∧ t2 = none)
 
 /- RFC text (verbatim):
+RFC 2131 4.4.5:
+  Times T1 and T2 are configurable by the server through options.  T1
+  defaults to (0.5 * duration_of_lease).  T2 defaults to (0.875 *
+  duration_of_lease).  Times T1 and T2 SHOULD be chosen with some
+  random "fuzz" around a fixed value, to avoid synchronization of
+  client reacquisition.
+-/
+/-- §4.4.5: the default T1 (`num/den` = 1/2) or T2 (7/8) of a lease of `d`
+timed from `sentAt`, in milliseconds; never (`none`) for an infinite lease. -/
+def defaultTimer (sentAt num den : Nat) : Duration → Option Nat
+  | .seconds n => some (sentAt + 1000 * n * num / den)
+  | .infinity => none
+
+/- RFC text (verbatim):
+RFC 2132 9.11:
+  This option specifies the time interval from address assignment until
+  the client transitions to the RENEWING state.
+
+RFC 2132 9.12:
+  This option specifies the time interval from address assignment until
+  the client transitions to the REBINDING state.
+-/
+/-- §4.4.5 and RFC 2132 §9.11, §9.12: the T1 (option 58) or T2 (option 59)
+a DHCPACK gives, timed from `sentAt`, else the default `fallback`. -/
+def givenTimer (sentAt : Nat) (ack : Message) (code : UInt8) (fallback : Option Nat) :
+    Option Nat :=
+  match ack.durationOpt code with
+  | some (.seconds n) => some (sentAt + 1000 * n)
+  | some .infinity => none
+  | none => fallback
+
+/- RFC text (verbatim):
+RFC 2131 4.4.5:
+  The client maintains two times, T1 and T2, that specify the times at
+  which the client tries to extend its lease on its network address.
+  T1 is the time at which the client enters the RENEWING state and
+  attempts to contact the server that originally issued the client's
+  network address.  T2 is the time at which the client enters the
+  REBINDING state and attempts to contact any server. T1 MUST be
+  earlier than T2, which, in turn, MUST be earlier than the time at
+  which the client's lease will expire.
+-/
+/-- §4.4.5: the client's T1 and T2 for the lease `l` a DHCPACK gives. "T1
+MUST be earlier than T2, which, in turn, MUST be earlier than the time at
+which the client's lease will expire" is a rule on the client's times, and
+"T1 defaults to (0.5 * duration_of_lease). T2 defaults to (0.875 *
+duration_of_lease)": when the server's T1 and T2 (with the default for a
+missing one) are in order (`LeaseTimesOk`), each the server gives is the
+client's; a missing one, and one out of order, takes the default, which the
+client may fuzz (`LeaseTimesShould`), so it is only held in order. A missing
+timer of an infinite lease is never. Only a lease too short for even the
+defaults to be in order (zero seconds) has its timers at its expiry, which
+has then come: the lease has expired at once (§4.4.5).
+
+Weakened: stricter-than-RFC check removed. The spec required the server's T1
+and T2 to be in order for the ACK to give a lease at all; RFC 2131 does not
+say to refuse such an ACK, and the client now takes the lease with the
+defaults. -/
+def LeaseTimers (sentAt : Nat) (ack : Message) (l : Lease) : Prop :=
+  ∃ d, ack.durationOpt 51 = some d ∧
+    (LeaseTimesOk (givenTimer sentAt ack 58 (defaultTimer sentAt 1 2 d))
+        (givenTimer sentAt ack 59 (defaultTimer sentAt 7 8 d)) l.expiry →
+      (∀ x, ack.durationOpt 58 = some x → l.t1 = givenTimer sentAt ack 58 none) ∧
+      (∀ x, ack.durationOpt 59 = some x → l.t2 = givenTimer sentAt ack 59 none)) ∧
+    (d = .infinity →
+      (ack.durationOpt 58 = none → l.t1 = none) ∧ (ack.durationOpt 59 = none → l.t2 = none)) ∧
+    (LeaseTimesOk l.t1 l.t2 l.expiry ∨
+      (¬ LeaseTimesOk (defaultTimer sentAt 1 2 d) (defaultTimer sentAt 7 8 d) l.expiry ∧
+        l.t1 = l.expiry ∧ l.t2 = l.expiry))
+
+/- RFC text (verbatim):
 RFC 2131 4.1:
   The 'server identifier' field is used both to identify a DHCP server
   in a DHCP message and as a destination address from clients to
@@ -2082,31 +2153,34 @@ RFC 2131 4.1:
 -/
 /-- A lease the client may record from DHCPACK `ack` to a request sent at
 `sentAt` (§3.3, §4.4.1, §4.4.2, §4.4.5): expiry = send time + lease time;
-client moments are milliseconds, wire durations are seconds.
-provided T1 and T2 are the intervals specified by RFC 2132 §9.11 and
-§9.12, measured from that send time. Unspecified timers obey
-`LeaseTimesOk`, with the defaults and random fuzz in `LeaseTimesShould`.
-The ACK names its server (Table 3: 'server identifier' MUST), which the
-client keeps for RENEWING and DHCPRELEASE ("DHCP clients MUST use the
-IP address provided in the 'server identifier' option for any unicast
-requests to the DHCP server", RFC 2131 §4.1), and its 'yiaddr' is an
-address a host may have (RFC 1122 §3.2.1.3, `usableAddress`): the client
-sends its renewals from it (RFC 2131 §4.4.5). -/
+client moments are milliseconds, wire durations are seconds. T1 and T2 are
+`LeaseTimers`: the intervals RFC 2132 §9.11 and §9.12 give, measured from
+that send time, when they are in order, else the defaults, with the random
+fuzz in `LeaseTimesShould`. The ACK names its server (Table 3: 'server
+identifier' MUST), which the client keeps for RENEWING and DHCPRELEASE
+("DHCP clients MUST use the IP address provided in the 'server identifier'
+option for any unicast requests to the DHCP server", RFC 2131 §4.1), and
+its 'yiaddr' is an address a host may have (RFC 1122 §3.2.1.3,
+`usableAddress`): the client sends its renewals from it (RFC 2131 §4.4.5). -/
 def LeaseFrom (sentAt : Nat) (ack : Message) (l : Lease) : Prop :=
   l.addr = ack.yiaddr ∧
   ack.serverId = some l.server ∧
   usableAddress ack.yiaddr (ack.addrOpt 1) = true ∧
   (match ack.durationOpt 51 with
    | some (.seconds n) => l.expiry = some (sentAt + 1000 * n)
-   | some .infinity => l.expiry = none ∧
-     (ack.durationOpt 58 = none → l.t1 = none) ∧
-     (ack.durationOpt 59 = none → l.t2 = none)
+   | some .infinity => l.expiry = none
    | none => False) ∧
-  (∀ d, ack.durationOpt 58 = some d →
-    l.t1 = (match d with | .seconds n => some (sentAt + 1000 * n) | .infinity => none)) ∧
-  (∀ d, ack.durationOpt 59 = some d →
-    l.t2 = (match d with | .seconds n => some (sentAt + 1000 * n) | .infinity => none)) ∧
-  LeaseTimesOk l.t1 l.t2 l.expiry
+  LeaseTimers sentAt ack l
+
+/-- A finite lease with no T1 or T2 given whose timers are in order has
+`LeaseTimers`. -/
+theorem leaseTimers_of_ordered {sentAt : Nat} {ack : Message} {l : Lease} {d : Duration}
+    (hd : ack.durationOpt 51 = some d) (h58 : ack.durationOpt 58 = none)
+    (h59 : ack.durationOpt 59 = none)
+    (hinf : d = .infinity → l.t1 = none ∧ l.t2 = none)
+    (hok : LeaseTimesOk l.t1 l.t2 l.expiry) : LeaseTimers sentAt ack l :=
+  ⟨d, hd, fun _ => ⟨fun _ h => (by rw [h58] at h; cases h), fun _ h => (by rw [h59] at h; cases h)⟩,
+    fun hi => ⟨fun _ => (hinf hi).1, fun _ => (hinf hi).2⟩, Or.inl hok⟩
 
 /- RFC text (verbatim):
 RFC 2131 4.4.5:
@@ -2121,12 +2195,16 @@ options. T1 defaults to (0.5 * duration_of_lease). T2 defaults to
 (0.875 * duration_of_lease). Times T1 and T2 SHOULD be chosen with some
 random "fuzz" around a fixed value, to avoid synchronization of client
 reacquisition." Server values when given; the fuzz is stated as within
-`fuzz`. -/
+`fuzz`. Stated for the server's values in order: out of order, `LeaseTimers`
+pins each timer out of order to its default (weakened: the fuzz is not
+claimed there). -/
 def LeaseTimesShould (fuzz sentAt : Nat) (ack : Message) (l : Lease) : Prop :=
   match ack.durationOpt 51 with
   | some (.seconds n) =>
     let base1 := match ack.durationOpt 58 with | some (.seconds x) => 1000 * x | _ => 1000 * n / 2
     let base2 := match ack.durationOpt 59 with | some (.seconds x) => 1000 * x | _ => 1000 * n * 7 / 8
+    LeaseTimesOk (givenTimer sentAt ack 58 (defaultTimer sentAt 1 2 (.seconds n)))
+      (givenTimer sentAt ack 59 (defaultTimer sentAt 7 8 (.seconds n))) (some (sentAt + 1000 * n)) →
     (∃ x, l.t1 = some x ∧ sentAt + base1 ≤ x + fuzz ∧ x ≤ sentAt + base1 + fuzz) ∧
     (∃ x, l.t2 = some x ∧ sentAt + base2 ≤ x + fuzz ∧ x ≤ sentAt + base2 + fuzz)
   | _ => True
@@ -2642,9 +2720,10 @@ inductive ClientStep : ClientState → ClientEvent → ClientState → List (Cli
   /-- Sections 3.7, 4.4.1 and 4.4.5: an ACK whose lease parameters
   cannot describe a coherent lease of the requested address cannot
   initialize or renew the client. In particular, matching xid and hardware
-  do not make an inverted T1/T2 pair, another address than the one
-  requested, or an address no host may have usable. Keep waiting for a
-  usable response. -/
+  do not make another address than the one requested, or an address no host
+  may have, usable. (Out-of-order T1 and T2 do not make an ACK unusable:
+  the client uses the defaults, `LeaseTimers`.) Keep waiting for a usable
+  response. -/
   | unusableAck (s : ClientState) (m : Message) (u : Bool) (now : Nat) :
       (s.phase = .requesting ∨ s.phase = .rebooting ∨ s.phase = .renewing ∨ s.phase = .rebinding) →
       s.matches m → m.msgType = some .ack →

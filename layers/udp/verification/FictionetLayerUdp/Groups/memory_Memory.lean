@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Rows
 public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.memory_Addresses
+public import FictionetLayerUdp.Groups.Bootstrap
 public import FictionetLayerUdp.Groups.Socket
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -27,6 +28,7 @@ namespace fictionet_layer_udp
     Visibility: public -/
 structure memory.Memory (Self : Type _) (Self_Meta : Type _) (Self_Payload :
   Type _) (Self_Rows : Type _) (Self_Addresses : Type _) where
+  BOOTSTRAP : Result Bootstrap
   coreconvertAsRefSelf_MetaSliceMetaInst : core.convert.AsRef Self_Meta (Slice
     Meta)
   coreconvertAsMutSelf_MetaSliceMetaInst : core.convert.AsMut Self_Meta (Slice

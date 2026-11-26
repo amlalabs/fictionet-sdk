@@ -582,6 +582,6 @@ impl DnsRuntime {
             return DnsArrival::Claimed;
         };
         let route = EngineRoute::Tcp { key };
-        take_reply(engine, &mut self.tx_queue, sockets, &route, &msg, payload)
+        take_reply(engine, sockets, &route, &msg, payload)
     }
 }

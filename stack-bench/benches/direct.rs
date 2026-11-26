@@ -222,6 +222,7 @@ mod direct {
         type Payload = Vec<u8>;
         type Rows = SingleUdpRow;
         type Addresses = fictionet_layer_udp::Addresses;
+        const BOOTSTRAP: fictionet_layer_udp::Bootstrap = fictionet_layer_udp::Bootstrap::Acquiring;
     }
 
     type Stack = Chain<Chain<Link<LinkArrays>, Ip<IpArena>>, Pair<Tcp<DirectTcp>, Udp<DirectUdp>>>;
@@ -317,6 +318,7 @@ mod direct {
             checked4: fictionet_layer_udp::SourceCheck::Unchecked,
             checked6: fictionet_layer_udp::SourceCheck::Unchecked,
             remote: None,
+            bootstrap: fictionet_layer_udp::Bootstrap::Off,
             rx: UdpQueue::new(vec![Meta::EMPTY; UDP_META], vec![0; UDP_BYTES]),
             tx: UdpQueue::new(vec![Meta::EMPTY; UDP_META], vec![0; UDP_BYTES]),
         };
