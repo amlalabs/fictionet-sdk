@@ -1710,6 +1710,25 @@ impl<M: Memory> Udp<M> {
         fits_family(&m.remote, m.len, self.size4_max, self.size6_max)
     }
 
+    /// The entry of the first datagram queued on the socket at `at`, and
+    /// whether it goes from the unspecified address (`bootstrap_send`, with
+    /// the socket's permission as it is now).
+    #[allow(
+        clippy::inline_always,
+        reason = "read on every datagram prepare chooses"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn first_boot(&self, at: usize) -> Option<(Meta, bool)> {
+        let Some(s) = self.rows.row(at) else {
+            return None;
+        };
+        let Some(m) = s.tx.front() else {
+            return None;
+        };
+        let boot = bootstrap_send(s.bootstrap, &m.local, &m.remote);
+        Some((m, boot))
+    }
+
     /// Whether the datagram queued with `m` on the socket at `at` goes from
     /// the unspecified address (`bootstrap_send`, with the socket's
     /// permission as it is now).
@@ -2162,14 +2181,13 @@ impl<M: Memory> Udp<M> {
             Some(a) => self.acquiring_sender(req.src_port, &a, &req.destination),
             None => None,
         };
-        let local = match acquiring {
-            Some(_) => Address::v4(0),
+        let (local, initializing) = match acquiring {
+            Some(_) => (Address::v4(0), true),
             None => match self.choose_source(req.source, &req.destination) {
-                Ok(a) => a,
+                Ok(a) => (a, false),
                 Err(why) => return FromUdp::Sent(SendOutcome::Refused(why)),
             },
         };
-        let initializing = acquiring.is_some();
         let tos = match req.tos {
             Some(t) => t,
             None => 0,
@@ -2407,15 +2425,10 @@ impl<M: Memory> Layer for Udp<M> {
             self.chosen = usize::MAX;
             return None;
         };
-        let Some(s) = self.rows.row(at) else {
+        let Some((m, boot)) = self.first_boot(at) else {
             self.chosen = usize::MAX;
             return None;
         };
-        let Some(m) = s.tx.front() else {
-            self.chosen = usize::MAX;
-            return None;
-        };
-        let boot = bootstrap_send(s.bootstrap, &m.local, &m.remote);
         if !self.sendable(&m, boot) {
             self.chosen = usize::MAX;
             return None;
