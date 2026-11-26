@@ -35,7 +35,7 @@ namespace TcpLayerTopTimersDeferred
 cleared and `owes` set when the mark was on, else the row as it was. -/
 def clrRow {Bf Rn : Type} (r : conn.Conn Bf Rn) : conn.Conn Bf Rn :=
   if (r.cold_mask &&& conn.COLD_DEFERRED) != 0#u8 then
-    { r with owes := true, cold_mask := r.cold_mask &&& ~~~conn.COLD_DEFERRED }
+    { r with owes := true, incarnation.cold_mask := r.incarnation.cold_mask &&& ~~~conn.COLD_DEFERRED }
   else r
 
 /-- The row as the host's walk leaves it: cleared when rows were deferred. -/
@@ -103,14 +103,14 @@ private theorem walkRow_cold_mask_sound {Bf Rn : Type} (b : Bool) (r : conn.Conn
 
 /-- `clrRow` changes only `owes` and `cold_mask`. -/
 theorem clrRow_eq {Bf Rn : Type} (r : conn.Conn Bf Rn) :
-    ∃ o c, clrRow r = { r with owes := o, cold_mask := c } := by
+    ∃ o c, clrRow r = { r with owes := o, incarnation.cold_mask := c } := by
   unfold clrRow
   split
   · exact ⟨_, _, rfl⟩
   · exact ⟨r.owes, r.cold_mask, rfl⟩
 
 theorem walkRow_eq {Bf Rn : Type} (b : Bool) (r : conn.Conn Bf Rn) :
-    ∃ o c, walkRow b r = { r with owes := o, cold_mask := c } := by
+    ∃ o c, walkRow b r = { r with owes := o, incarnation.cold_mask := c } := by
   unfold walkRow
   split
   · exact clrRow_eq r
@@ -123,7 +123,7 @@ theorem rmi_with {Bf Rn : Type}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     (l : List (CallsEv Msg)) (nm : Nat)
     (row : conn.Conn Bf Rn) (o : Bool) (c : U8) (inc : Inc Msg) :
-    RowMatchesInc lwB lwE l nm { row with owes := o, cold_mask := c } inc ↔
+    RowMatchesInc lwB lwE l nm { row with owes := o, incarnation.cold_mask := c } inc ↔
       RowMatchesInc lwB lwE l nm row inc :=
   ⟨fun h => { h with }, fun h => { h with }⟩
 
