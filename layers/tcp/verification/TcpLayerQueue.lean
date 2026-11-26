@@ -299,27 +299,6 @@ private theorem offer_plan_branch_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (n
           if res = 0#u8 then
             let t := row_mut_back (some c)
             ok (none, { s with rows := t, built := b1, clock := i })
-          else if res > 1#u8 then
-            let i1 ← lift (res &&& 2#u8)
-            let i2 ← lift (res &&& 4#u8)
-            let i3 ← lift (res &&& 1#u8)
-            if i3 = 0#u8 then
-              let t := row_mut_back (some c)
-              ok (none,
-                { s with
-                  rows := t, built := b1,
-                  reports_owed := (s.reports_owed || (i1 != 0#u8)),
-                  advice_owed := (s.advice_owed || (i2 != 0#u8)),
-                  clock := i })
-            else
-              let i4 ← output.Built.length b1
-              let t := row_mut_back (some c)
-              ok (some i4,
-                { s with
-                  rows := t, prepared := (Prepared.Row at'), built := b1,
-                  reports_owed := (s.reports_owed || (i1 != 0#u8)),
-                  advice_owed := (s.advice_owed || (i2 != 0#u8)),
-                  clock := i })
           else
             let i1 ← output.Built.length b1
             let t := row_mut_back (some c)
@@ -339,14 +318,8 @@ private theorem offer_plan_branch_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (n
       simp only [uncurry] at h
       split at h
       · finp
-      · split at h
-        · simp only [lift, bind_ok] at h
-          split at h
-          · finp
-          · obtain ⟨_, _, h⟩ := bind_ok_inv h
-            finp
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          finp
+      · obtain ⟨_, _, h⟩ := bind_ok_inv h
+        finp
     · exact offer_reset_queue lw _ _ _ _ _ h hq
   · finp
 
@@ -649,6 +622,7 @@ theorem take_general_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segm
           obtain ⟨o1, _, h⟩ := bind_ok_inv h
           cases o1 with
           | none =>
+            obtain ⟨_, _, h⟩ := bind_ok_inv h
             obtain ⟨_, _, h⟩ := bind_ok_inv h
             apply ite_ok h
             · intro h; finp
