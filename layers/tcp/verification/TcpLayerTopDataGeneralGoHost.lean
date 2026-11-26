@@ -986,7 +986,10 @@ theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort c.now.val - v.2)
     (l' : List (CallsEv Msg)) (inc' : Inc Msg) :
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' →
+    c'.recv.fin = false ∧
+    (∀ r ∈ TcpLayerSackInv.boardOf ((runsLaw laws).view c'.recv.early.rows) c'.recv.early.len,
+      c'.recv.next.val < r.1) ∧
+    (RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' →
       RingWf (bufLaw laws) c'.recv.buffer ∧
       RingWf (bufLaw laws) c'.send.buffer ∧
       config.receive_bytes.val ≤ ((bufLaw laws).view c'.recv.buffer.storage).length ∧
@@ -1035,8 +1038,7 @@ theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         c'.recv.edge.val - c'.recv.next.val ≤
           ((bufLaw laws).view c'.recv.buffer.storage).length - c'.recv.buffer.len.val ∧
         RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' ∧
-          c'.generation.val > 0) := by
-  intro hm'
+          c'.generation.val > 0)) := by
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hwf := hRows.slot_wf at_ c hslot
   have w_rtx := hwf.2.1
@@ -1064,8 +1066,8 @@ theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   have hroom5 : c5.recv.edge.val - c5.recv.next.val ≤
       ((bufLaw laws).view c5.recv.buffer.storage).length - c5.recv.buffer.len.val := by
     rw [h5recv]; exact hroom
-  obtain ⟨b_wf, b_slen, b_elen, b_runs, b_nge, b_nle, b_edge, b_irs, -, b_agr, b_st, b_room,
-    -, -, -⟩ := TcpLayerTopDataGeneralGoTextBounds.text_open_bounds (bufLaw laws) (runsLaw laws)
+  obtain ⟨b_wf, b_slen, b_elen, b_runs, b_nge, b_nle, b_edge, b_irs, b_fin, b_agr, b_st, b_room,
+    b_next_clear, -, -⟩ := TcpLayerTopDataGeneralGoTextBounds.text_open_bounds (bufLaw laws) (runsLaw laws)
       hpost hroom5
   simp only [h5recv] at b_slen b_elen b_nge b_edge b_irs
   have h6st : c6.state = .Established := b_st.trans h5st
@@ -1076,6 +1078,9 @@ theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     rw [hc']; show c6.generation = c.generation
     rw [← h5gen]; obtain ⟨heq, -⟩ := hpost; rw [heq]
   have hev : c6.recv.edge.val = c.recv.edge.val := by rw [b_edge]
+  refine ⟨by rw [e_recv, b_fin, h5recv]; exact hrfin, ?_, fun hm' => ?_⟩
+  · rw [e_recv]
+    exact TcpLayerTopDataEarlyAbove.above_of_runs b_runs b_next_clear
   refine ⟨by rw [e_recv]; exact b_wf, by rw [k_buf]; exact w_rtx,
     by rw [e_recv, b_slen]; exact w_rb, by rw [k_buf]; exact w_sb,
     by rw [e_recv, b_elen]; exact w_er, r_sk, r_sb, by rw [e_recv]; exact b_runs, r_ad, r_ch,
@@ -1229,6 +1234,7 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
       f ≠ .sent_le_now → f ≠ .rcv_sync → f ≠ .recv_buf_bytes → f ≠ .recv_early_bytes →
       f ≠ .listening_eq → f ≠ .agreed_scaling_sync → f ≠ .fin_called_iff → f ≠ .fin_sent_iff →
       f ≠ .phase_eq → f ≠ .live_sync →
+      f ≠ .early_above_next → f ≠ .state_sync →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc') :
     ∃ rows',
       let s' : Tcp M Bf Rn Rw Ow := { s with
@@ -1393,7 +1399,8 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
       rw [hg']
   -- `slot_wf`: the receive side from the text stage's certificate, the send side,
   -- RTT state, agreement and generation the old row's (`go_slice_slot_wf`)
-  have h_slot_wf := go_slice_slot_wf (config := config) (key := key) hRows hslot hmatch0 env
+  obtain ⟨h_no_recv_fin, h_early_above, h_slot_wf⟩ :=
+    go_slice_slot_wf (config := config) (key := key) hRows hslot hmatch0 env
     hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hak hce_back hbytes hdata
     samp hsamp l' inc'
   have hmatch_fields : ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync →
@@ -1519,7 +1526,43 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
         TcpLayerTopDataProcSnd.connectionLive_snoc_process_open inc.agreed (entries inc.log)
           x m inc.start.isReopened hact hphase hphase_after hmatch0.not_ended]
       exact (hmatch0.live_sync hft).1
-    exact hfields f hts hack_timer hsnd hn hp ho hr he hw ha hc ht hs hb hy hl hg hfc hfs hph hv
+    by_cases hba : f = .early_above_next
+    · subst f
+      exact fun _ => h_early_above
+    by_cases hst : f = .state_sync
+    · subst f
+      change HasFourTuple c'.state →
+        timeWait inc'.agreed inc'.proto = (match c'.state with | .TimeWait => true | _ => false) ∧
+        closing inc'.agreed inc'.proto = (match c'.state with | .Closing => true | _ => false) ∧
+        lastAck inc'.agreed inc'.proto = (match c'.state with | .LastAck => true | _ => false) ∧
+        ourFinAcked inc'.agreed inc'.proto =
+          (match c'.state with | .FinWait2 | .TimeWait => true | _ => false)
+      intro _
+      have hnss : c.state ≠ .SynSent := by rw [hest]; intro h; cases h
+      obtain ⟨-, -, -, -, -, hpeer, -⟩ := hmatch0.rcv_sync hft hnss
+      obtain ⟨-, -, -, -, -, hpeer_new, -⟩ := t_rcv
+      rw [hrfin] at hpeer
+      rw [h_no_recv_fin, ← hx] at hpeer_new
+      have hpeer_eq : peerFinSeq inc.agreed (inc.proto ++ [.received x]) =
+          peerFinSeq inc.agreed inc.proto := by
+        cases hnew : peerFinSeq inc.agreed (inc.proto ++ [.received x]) <;>
+          cases hold : peerFinSeq inc.agreed inc.proto <;>
+          simp_all only [Option.isSome_some, Option.isSome_none, Bool.true_eq_false]
+      have huna := sndState_una_snoc_rx_at_una inc.agreed inc.proto x
+        (by rw [hx, env.snd_una]; exact hak)
+      obtain ⟨hfin_acked, hlast, hwait, hclosing⟩ :=
+        TcpLayerTopDataProcSnd.state_flags_snoc_process_open_nofin inc.agreed inc.proto x hno_syn hpeer_eq
+      obtain ⟨-, -, hlast_old, hfin_acked_old⟩ := hmatch0.state_sync hft
+      rw [hest] at hlast_old hfin_acked_old
+      rw [hproto, hagreed, t_st]
+      refine ⟨?_, ?_, hlast.trans hlast_old, ?_⟩
+      · rw [hwait, hpeer]
+        simp
+      · rw [hclosing, hpeer]
+        simp
+      · rw [hfin_acked, huna]
+        exact hfin_acked_old
+    exact hfields f hts hack_timer hsnd hn hp ho hr he hw ha hc ht hs hb hy hl hg hfc hfs hph hv hba hst
   have hok : ProcRowOk mem laws config key s' l' at_ c' inc' :=
     goStep_slice_procRowOk (s' := s') hR hRows hNB hDue hslot hcs_nm hmatch0 env hrecv0 hdec hsg
       rfl hrep0 hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hak hce_back samp hsamp m
