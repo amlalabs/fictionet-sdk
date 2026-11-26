@@ -1187,10 +1187,9 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
-    /// A SYN in LISTEN also owes a reset when it leaves no send room.
-    /// A fresh connection starts with a path allowance and default MSS
-    /// larger than the Timestamps option, so only an explicit MSS can
-    /// reduce the available room to zero.
+    /// A SYN opening a listener or reopening TIME-WAIT owes a reset when it
+    /// leaves no send room. A fresh connection starts with a path allowance
+    /// and default MSS larger than the Timestamps option.
     #[cold]
     #[inline(never)]
     fn listen_syn_would_owe_reset(&self, at: usize, seg: &Seg, mss: Option<u16>) -> bool {
@@ -1203,11 +1202,16 @@ impl<M: Memory> Tcp<M> {
         let Some(row) = self.rows.row(at) else {
             return false;
         };
-        matches!(row.incarnation.state, State::Listen)
-            && (mss == 0
-                || (u64::from(mss) <= arrive::TIMESTAMPS_LEN
-                    && row.settings.offer_timestamps
-                    && seg.stamps.is_some()))
+        let no_room = mss == 0
+            || (u64::from(mss) <= arrive::TIMESTAMPS_LEN
+                && row.settings.offer_timestamps
+                && seg.stamps.is_some());
+        no_room
+            && match row.incarnation.state {
+                State::Listen => true,
+                State::TimeWait => row.can_reopen_time_wait(seg),
+                _ => false,
+            }
     }
 
     /// The next segment owed at `now`, chosen and kept for `emit`: a reset
