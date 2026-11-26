@@ -2602,7 +2602,7 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     if row.syn_unsent() {
         seat_syn_iss(row, key, now);
     }
-    let plan = match row.plan() {
+    let mut plan = match row.plan() {
         Planned::Segment(plan) => plan,
         Planned::Held => {
             row.owes = false;
@@ -2624,12 +2624,16 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
             flags |= 4;
         }
         if !allow {
-            row.owes = false;
             if reached(row.timers.persist, now) {
                 row.timers.persist = FAR;
                 row.timers.settle();
             }
-            return flags;
+            // A denied retransmission does not cancel an owed acknowledgment.
+            let Some(ack) = row.plan_ack() else {
+                row.owes = false;
+                return flags;
+            };
+            plan = ack;
         }
     }
     if now > row.now {
