@@ -93,7 +93,8 @@ theorem idle_on_off {B E : Type}
     (x : conn.Conn B E) (h : x.idle = .Off) :
     alive.Conn.idle_on iR iM eR eM x = ok false := by
   unfold alive.Conn.idle_on
-  rw [h]
+  have h' : x.incarnation.idle = .Off := h
+  rw [h']
 
 /-- With the idle probe off, hearing from the peer changes nothing. -/
 theorem heard_off {B E : Type}
@@ -106,15 +107,19 @@ theorem heard_off {B E : Type}
   rfl
 
 theorem send_fin_eta {B E : Type} (x : conn.Conn B E) (f : conn.Fin) (h : x.send.fin = f) :
-    ({ x with send := { x.send with fin := f } } : conn.Conn B E) = x := by
+    ({ x with incarnation := { x.incarnation with send := { x.incarnation.send with fin := f } } } :
+      conn.Conn B E) = x := by
   subst h; rfl
 
 theorem agreed_stamps_eta {B E : Type} (x : conn.Conn B E) (s : conn.Stamps) (h : x.agreed.stamps = s) :
-    ({ x with agreed := { x.agreed with stamps := s } } : conn.Conn B E) = x := by
+    ({ x with incarnation := { x.incarnation with
+        agreed := { x.incarnation.agreed with stamps := s } } } : conn.Conn B E) = x := by
   subst h; rfl
 
 theorem agreed_ecn_eta {B E : Type} (x : conn.Conn B E) (e : conn.Ecn) (h : x.agreed.ecn = e) :
-    ({ x with agreed := { x.agreed with ecn := e }, ecn := x.ecn } : conn.Conn B E) = x := by
+    ({ x with incarnation := { x.incarnation with
+        agreed := { x.incarnation.agreed with ecn := e }, ecn := x.incarnation.ecn } } :
+      conn.Conn B E) = x := by
   subst h; rfl
 
 /-- Timestamps agreed. -/
@@ -130,7 +135,8 @@ theorem after_ack_none {B E : Type}
     (x : conn.Conn B E) (h : x.send.fin = .None) :
     arrive.Conn.after_ack iR iM eR eM x = ok (.Go, x) := by
   unfold arrive.Conn.after_ack
-  simp only [h, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
+  have h' : x.incarnation.send.fin = .None := h
+  simp only [h', bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
     send_fin_eta x .None h]
 
 /-- `advance_una` is `advance_una_inner` with no ECN-Echo hold. -/
@@ -158,12 +164,13 @@ theorem receive_window_congr {B E : Type}
     (x y : conn.Conn B E) (h : x.recv = y.recv) :
     conn.Conn.receive_window iR iM eR eM x = conn.Conn.receive_window iR iM eR eM y := by
   unfold conn.Conn.receive_window
-  rw [h]
+  have h' : x.incarnation.recv = y.incarnation.recv := h
+  rw [h']
 
 theorem room_congr {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (x y : conn.Conn B E) (h : x.recv = y.recv) :
+    (x y : conn.Conn B E) (h : x.recv_buffer = y.recv_buffer) :
     conn.Conn.room iR iM eR eM x = conn.Conn.room iR iM eR eM y := by
   unfold conn.Conn.room
   rw [h]
@@ -175,7 +182,7 @@ theorem update_window_out {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     {x y : conn.Conn B E} {p a : U64} {f : U16} (hsh : x.agreed.send_shift.val ≤ 14)
     (h : arrive.Conn.update_window iR iM eR eM x p a f = ok y) :
-    y = { x with send := { x.send with window := y.send.window, wl1 := y.send.wl1, wl2 := y.send.wl2 } } ∧
+    y = { x with incarnation.send := { x.send with window := y.send.window, wl1 := y.send.wl1, wl2 := y.send.wl2 } } ∧
     (y.send.window.val = f.val * 2 ^ x.agreed.send_shift.val ∨ y.send.window = x.send.window) := by
   obtain ⟨c', hc', hce, hw, -⟩ :=
     TcpLayerTopDataArriveCore.arrive_update_window_spec iR iM eR eM x p a f hsh
@@ -214,9 +221,13 @@ def tsAfter {B E : Type} (x : conn.Conn B E) (stamps : Option (U32 × U32)) : co
   | .On, some (v, _) =>
     if x.recv.next ≤ x.last_ack_sent then
       if core.num.U32.wrapping_sub v x.ts_recent < 2147483648#u32 then
-        { x with ts_recent := v, recv_cold := { x.recv_cold with ts_recent_at := x.now } }
+        { x with incarnation := { x.incarnation with
+            ts_recent := v,
+            recv_cold := { x.incarnation.recv_cold with ts_recent_at := x.now } } }
       else if core.num.U64.saturating_sub x.now x.recv_cold.ts_recent_at > 2073600000#u64 then
-        { x with ts_recent := v, recv_cold := { x.recv_cold with ts_recent_at := x.now } }
+        { x with incarnation := { x.incarnation with
+            ts_recent := v,
+            recv_cold := { x.incarnation.recv_cold with ts_recent_at := x.now } } }
       else x
     else x
   | _, _ => x
@@ -232,7 +243,9 @@ theorem tsAfter_none {B E : Type} (x : conn.Conn B E) : tsAfter x none = x := by
 
 theorem tsAfter_frame {B E : Type} (x : conn.Conn B E) (stamps : Option (U32 × U32)) :
     tsAfter x stamps =
-      { x with ts_recent := (tsAfter x stamps).ts_recent, recv_cold := (tsAfter x stamps).recv_cold } := by
+      { x with incarnation := { x.incarnation with
+          ts_recent := (tsAfter x stamps).ts_recent,
+          recv_cold := (tsAfter x stamps).recv_cold } } := by
   unfold tsAfter
   cases x.agreed.stamps <;> cases stamps
   · rfl
@@ -270,23 +283,24 @@ theorem take_text_inorder_eq {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (x c2 : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
     (w rm : U64) (i15 : Usize) (sl : Slice U8) (taken : Usize) (buf : ring.Ring B) (nxt : U64)
-    (htpos : seg.text > 0#usize) (hearly : x.recv.early.len = 0#usize)
+    (htpos : seg.text > 0#usize) (hearly : x.early.len = 0#usize)
     (hw : conn.Conn.receive_window iR iM eR eM x = ok w) (htw : UScalar.cast .U64 seg.text ≤ w)
     (hrm : conn.Conn.room iR iM eR eM x = ok rm) (htrm : UScalar.cast .U64 seg.text ≤ rm)
     (hi15 : seg.«at» + seg.text = ok i15)
     (hsl : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) bytes
       { start := seg.«at», «end» := i15 } = ok sl)
-    (hwr : ring.Ring.write iR iM x.recv.buffer sl = ok (taken, buf))
+    (hwr : ring.Ring.write iR iM x.recv_buffer sl = ok (taken, buf))
     (hnxt : x.recv.next + UScalar.cast .U64 taken = ok nxt)
     (htt : arrive.Conn.text_taken iR iM eR eM
-      { x with changed := true, recv := { x.recv with next := nxt, buffer := buf } } = ok c2) :
+      { x with changed := true, incarnation := { x.incarnation with
+          recv := { x.incarnation.recv with next := nxt } }, recv_buffer := buf } = ok c2) :
     ∃ b, arrive.Conn.take_text iR iM eR eM x seg bytes x.recv.next = ok (b, c2) := by
   have hnlt : ¬ (x.recv.next > x.recv.next) := by scalar_tac
   obtain ⟨z, hz, hzv, -⟩ :=
     ok_of_spec (UScalar.sub_spec (x := x.recv.next) (y := x.recv.next) (Nat.le_refl _))
   have hz0 : z.val = 0 := by rw [hzv]; omega
   cases x
-  simp only at hearly hw hrm hwr hnxt htt hnlt hz ⊢
+  simp only [conn.Conn.recv] at hearly hw hrm hwr hnxt htt hnlt hz ⊢
   unfold arrive.Conn.take_text
   have hskip : (UScalar.cast .Usize z).val = 0 := by
     rw [UScalar.cast_val_eq, hz0]; simp
@@ -330,8 +344,8 @@ theorem arrive_text_data_eq {B E : Type}
     arrive.Conn.arrive_text iR iM eR eM x seg bytes =
       (if c2.recv.next >= seq.LIMIT then arrive.Conn.reset iR iM eR eM c2 else ok c2) := by
   obtain ⟨hsyn, -, hfin, hurg, -, -, -⟩ := pred_has seg.flags hflg
-  cases x
-  simp only at hst hpos hw htt ⊢
+  rcases x with ⟨⟨st⟩⟩
+  simp only [conn.Conn.state, conn.Conn.recv] at hst hpos hw htt ⊢
   subst hst
   unfold arrive.Conn.arrive_text
   simp only [bind_ok, uncurry_apply_pair, hpos, hsyn, lift, from_false, add_zero_ok, hurg,
@@ -353,8 +367,8 @@ theorem arrive_text_empty_eq {B E : Type}
     arrive.Conn.arrive_text iR iM eR eM x seg bytes =
       (if x.recv.next >= seq.LIMIT then arrive.Conn.reset iR iM eR eM x else ok x) := by
   obtain ⟨hsyn, -, hfin, hurg, -, -, -⟩ := pred_has seg.flags hflg
-  cases x
-  simp only at hst hpos ⊢
+  rcases x with ⟨⟨st⟩⟩
+  simp only [conn.Conn.state, conn.Conn.recv] at hst hpos ⊢
   subst hst
   unfold arrive.Conn.arrive_text
   simp only [bind_ok, uncurry_apply_pair, hpos, hsyn, lift, from_false, add_zero_ok, hurg,
