@@ -885,7 +885,7 @@ theorem go_slice_recv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
       ok (reply, c'))
     -- the slice
     (hsui : c.send.una = c.send.iss →
-      c.state = .SynSent ∨ c.state = .SynReceived ∨ c.state = .FinWait1)
+      c.state = .SynSent ∨ c.state = .SynReceived ∨ c.state = .FinWait1 ∨ c.state = .Closing)
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     -- the segment's octets
@@ -981,7 +981,7 @@ theorem go_slice_recv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     rcases Nat.lt_or_ge c.send.iss.val c.send.una.val with h | h
     · exact h
     · have heq : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by omega)
-      rcases hsui heq with h0 | h0 | h0 <;> rw [hest] at h0 <;> cases h0
+      rcases hsui heq with h0 | h0 | h0 | h0 <;> rw [hest] at h0 <;> cases h0
   have hsynA : (sndState inc.agreed inc.proto).synAcked = true := by
     have hss := hm.snd_sync hft (by have := env.una_le_max; omega)
     rw [hss.2.2.2.1]; exact decide_eq_true hiu
@@ -1485,6 +1485,64 @@ theorem third_duplicate_ack_loss_trigger (lwB : PoolProofs.Lawful iR iM)
 
 #print axioms third_duplicate_ack_loss_trigger
 
+
+open TcpLayerTopCloseArriveAckSpec TcpLayerTopCloseArriveAckSyncSpec in
+/-- The actual successful ACK check exposes the prepared row and the duplicate
+outcome when the ACK advances no bytes. -/
+theorem go_slice_duplicate_ack_outcome (lwB : PoolProofs.Lawful iR iM)
+    (lwE : PoolProofs.Lawful eR eM)
+    {c after : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    {seg : arrive.Seg} {ack : U64}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (env : OpenEnv lwB lwE c a p rs) (established : c.state = .Established)
+    (run : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, after))
+    (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
+    (unadvanced : ack.val ≤ c.send.una.val) :
+    ∃ (mw : U64) (before : conn.Conn B E),
+      mw.val = max c.send.max_window.val (seg.window.val * 2 ^ c.agreed.send_shift.val) ∧
+      (do
+        let initial := { c with send := { c.send with max_window := mw } }
+        let prepared ← if (sack_len > 0#u8) &&
+            (match c.agreed.sack with | .Off => false | .On => true) then
+          arrive.Conn.ingest_sack_blocks iR iM eR eM initial sack sack_len
+          else ok initial
+        if (match c.agreed.ecn with | .Off => false | .On => true) &&
+            ((seg.flags &&& arrive.ECE) != 0#u8) then
+          arrive.Conn.handle_ece iR iM eR eM prepared
+          else ok prepared) = ok before ∧
+      before.send.una = c.send.una ∧ before.send.max = c.send.max ∧
+      before.karn = c.karn ∧ before.cc.algorithm = c.cc.algorithm ∧
+      before.send_cold = c.send_cold ∧ EceAckFrame c.congestion before.congestion ∧
+      AckDuplicateOutcome before after seg ack
+        ((match c.agreed.ecn with | .Off => false | .On => true) &&
+          ((seg.flags &&& arrive.ECE) != 0#u8)) := by
+  have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
+  have unaLimit : c.send.una.val < seq.LIMIT.val :=
+    Nat.lt_of_le_of_lt env.una_le_max env.max_lim
+  obtain ⟨actual, step, row, selected, actualLift, outside, _, _, _, _, _, _, _, duplicate⟩ :=
+    arrive_ack_with_sync_total_detail_spec iR iM eR eM lwB lwE c seg sack sack_len
+      env.state env.cold env.send_buf env.sacked env.iss_lo
+      (Nat.lt_of_le_of_lt env.iss_le_una unaLimit) env.iss_le_una env.una_le_max
+      (Nat.le_of_lt env.max_lim) unaLimit env.next_lim env.send_shift env.cong
+      env.rtt_valid env.rtt_bounded flight
+  rw [lifted] at actualLift
+  have sameAck := TcpLayerArrive.ok_inj actualLift
+  subst actual
+  rw [run] at selected
+  obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
+  subst step row
+  have inRange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
+    by_contra wrong
+    have dropped : arrive.Step.Go = .Drop := (outside (by omega)).1
+    cases dropped
+  exact duplicate (by rw [established]; intro h; cases h)
+    (by rw [established]; intro h; cases h) (by rw [established]; intro h; cases h)
+    inRange (Nat.not_lt_of_ge unadvanced)
+
+#print axioms go_slice_duplicate_ack_outcome
 
 open TcpLayerTopCloseArriveAckSpec TcpLayerTopCloseArriveAckSyncSpec
   TcpLayerTopCloseArriveUnaSpec in
@@ -2108,7 +2166,7 @@ theorem goStep_slice_urgent_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     rcases Nat.lt_or_ge c.send.iss.val c.send.una.val with hlt | hge
     · exact hlt
     · have heq : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by omega)
-      rcases hsui heq with h0 | h0 | h0 <;> rw [hest] at h0 <;> cases h0
+      rcases hsui heq with h0 | h0 | h0 | h0 <;> rw [hest] at h0 <;> cases h0
   -- The host's times are at most the call's clock.
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ x.t := by
     intro ev hev te hte
@@ -2235,7 +2293,7 @@ theorem goStep_slice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     rcases Nat.lt_or_ge c.send.iss.val c.send.una.val with hlt | hge
     · exact hlt
     · have heq : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by omega)
-      rcases hsui heq with h0 | h0 | h0 <;> rw [hest] at h0 <;> cases h0
+      rcases hsui heq with h0 | h0 | h0 | h0 <;> rw [hest] at h0 <;> cases h0
   -- The host's times are at most the call's clock.
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ x.t := by
     intro ev hev te hte
@@ -3800,7 +3858,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
       c'.user_timeout_at = c.user_timeout_at ∧ c'.keep_alive_owed = c.keep_alive_owed ∧
       c'.keep_alive_from = c.keep_alive_from ∧ c'.last_heard = c.last_heard) ∧
     (c.idle = .On → c'.keep_alive_owed = .No ∧ c'.keep_alive_from = c.now ∧
-      c'.last_heard = c.now ∧ IdleClauses c') := by
+      c'.last_heard = c.now ∧ IdleClauses c') ∧ c'.agreed = c.agreed := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
     exact this
@@ -3839,7 +3897,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   have hA : isAcc = true := hacc_true L W isAcc hL hW hacc
   obtain ⟨hkeep, -⟩ := go_stage_rx lwB lwE env hest hgo hc3
     (hc4a hA) (fun hs => hc4b (fun _ => hs)) hc5a hc5b
-  obtain ⟨h5recv, -, -, h5st, -, -, -, h5now, -, -, -⟩ := hkeep
+  obtain ⟨h5recv, -, -, h5st, h5agreed, -, -, h5now, -, -, -⟩ := hkeep
   obtain ⟨-, -, hncl⟩ := htail hA
   -- The ACK check.
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
@@ -3985,7 +4043,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
       by rw [v.send_cold, h3_cold]; exact s_urg, by rw [v.retransmit, h3rt]; exact s_rt, by rw [v.retrans, v3ret]; exact s_us,
       by rw [v.retrans, v3ret]; exact s_ps, by rw [v.outstanding_since, v3os]; exact s_os,
       v.idle.trans (v3id.trans h2idle), v.keep_alive_ms.trans (v3kam.trans h2kam),
-      v.user_timeout_ms.trans (v3utm.trans h2utm), fun hoff => ?_, fun hon => ?_⟩
+      v.user_timeout_ms.trans (v3utm.trans h2utm), fun hoff => ?_, fun hon => ?_, ?_⟩
     · have hc32 : c3 = c2 := by
         have h := hc3
         unfold alive.Conn.heard at h
@@ -4006,6 +4064,9 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
         hc3
       exact ⟨v.keep_alive_owed.trans k1, v.keep_alive_from.trans (k2.trans h2now),
         v.last_heard.trans (k3.trans h2now), hcl.congr v⟩
+    · show c6.agreed = c.agreed
+      rw [heq]
+      exact h5agreed
   · show c6.rtt_config = _
     rw [e6.1, h54.1, h43.1, h3.1]
   · show c6.timers.persist = _ ∨ c6.timers.persist = _
@@ -4081,7 +4142,7 @@ theorem goStep_slice_timers {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     (c'.timers.persist ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c'.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c'.timers.persist.val) ∧
-    (c'.timers.persist ≠ seq.FAR → c'.send.next = c'.send.una) ∧
+    PersistWake s.clock c' ∧
     (c'.state = .TimeWait →
       c'.timers.time_wait.val =
         min (TcpProtoSpec.twAnchor inc'.agreed inc'.proto + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
@@ -4095,7 +4156,7 @@ theorem goStep_slice_timers {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -, hos0, -, -, -,
     -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-  obtain ⟨hrtt, hper, huna, hnxt, hnow, hst, -⟩ :=
+  obtain ⟨hrtt, hper, huna, hnxt, hnow, hst, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hagr⟩ :=
     go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle
       (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hak hbytes
       hwf.2.2.2.2.2.2.2.2.2.2.1 hwf.2.2.2.2.2.2.2.2.2.2.2.1 hwf.2.2.2.2.2.2.2.2.2.2.2.2.1 hos0
@@ -4110,7 +4171,8 @@ theorem goStep_slice_timers {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
   · intro hp
     have hpc : c'.timers.persist = c.timers.persist := hper.resolve_right hp
     rw [hpc] at hp
-    rw [huna, hnxt]; exact hNB.persist_at_una at_ c inc hact hp
+    rw [huna, hnxt, hagr, hpc]
+    exact hNB.persist_at_una at_ c inc hact hp
   · intro htw; rw [hst] at htw; cases htw
   · rw [hrtt]; exact hNB.rtt_min_floor at_ c hslot
 
@@ -5180,7 +5242,7 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hce_back hbytes hdata samp hsamp
     m
   obtain ⟨-, -, k_una, k_next, k_now, h'st, h'tw, h'twf, h'wake, hsend, k_iss, k_max, k_buf, k_fin, k_rtt,
-    k_ro, -, k_rt, k_us, k_ps, k_os, k_idle, k_kam, k_utm, k_off, k_on⟩ :=
+    k_ro, -, k_rt, k_us, k_ps, k_os, k_idle, k_kam, k_utm, k_off, k_on, _⟩ :=
     go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin
       hfin hverd hak hbytes o_kam o_utm o_iff o_os
@@ -5190,7 +5252,7 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     have hle0 := env.iss_le_una
     by_contra hge
     have heq : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by omega)
-    rcases hne heq with h | h | h <;> rw [hest] at h <;> cases h
+    rcases hne heq with h | h | h | h <;> rw [hest] at h <;> cases h
   have hshift := TcpLayerTopDataGeneralEnvTrace.snd_shift_of_slot hR (Or.inl hest)
     (by rw [hcs_nm]; simp) hmatch0 hsa env.una_le_max
   -- The clock clauses of `slot_wf`: SND.UNA's, the outstanding, keep-alive, last-heard and
@@ -5336,7 +5398,7 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     syn_una_iss_sync := fun _ => by
       refine ⟨(fun h => by rw [h'st] at h; rcases h with h | h <;> cases h), fun h => ?_⟩
       rw [k_una, k_iss] at h
-      rcases (hRows.syn_una_iss_sync at_ c hslot hft).2 h with h1 | h1 | h1 <;>
+      rcases (hRows.syn_una_iss_sync at_ c hslot hft).2 h with h1 | h1 | h1 | h1 <;>
         rw [hest] at h1 <;> cases h1
     ts_offset_sync := h_ts_offset_sync
     receive_shift_sync := h_receive_shift_sync
@@ -5366,7 +5428,7 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
           connRtoU64_val_far]
         omega
     persist_floor := t1
-    persist_at_una := t2
+    persist_at_una := t2.clock_mono hclk
     time_wait_exact := t3
     time_wait_only := fun _ => by
       obtain ⟨a, b⟩ := hNB.time_wait_only at_ c hslot (by rw [hest]; intro hh; cases hh)
