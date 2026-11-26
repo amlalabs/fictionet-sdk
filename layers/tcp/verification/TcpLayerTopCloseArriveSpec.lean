@@ -1,4 +1,5 @@
 import TcpLayerTopTimersTickCalmMask
+import TcpLayerTopTimersRtoSpecs
 import TcpLayerTopCloseSpec
 import TcpLayerAcceptable
 import TcpLayerTopInv
@@ -28,6 +29,18 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveSpec
+
+/-- A pending congestion echo requires negotiated ECN. The same assertion
+applies to the pair of fields saved when TIME-WAIT is reopened. -/
+def EchoNegotiated (agreed : conn.Agreed) (ecn : conn.EcnState) : Prop :=
+  ecn.ece_owed = true → agreed.ecn = .On
+
+theorem EchoNegotiated.off {agreed : conn.Agreed} {ecn : conn.EcnState}
+    (echo : EchoNegotiated agreed ecn) (off : agreed.ecn = .Off) :
+    ecn.ece_owed = false := by
+  cases owed : ecn.ece_owed
+  · rfl
+  · cases off.symm.trans (echo owed)
 
 section conn
 variable {B E : Type}
@@ -364,6 +377,24 @@ theorem enter_time_wait_spec (c : conn.Conn B E) (now : U64) :
     by simp [conn.Timers.NONE], by simp [conn.Timers.NONE], by simp [conn.Timers.NONE],
     by simp [conn.Timers.NONE], hi1v, rfl⟩
   simp only [h2msl, bind_ok, lift, hsub, hw, htw_far, i1]
+
+theorem enter_time_wait_echo_negotiated {c row : conn.Conn B E} {now : U64}
+    (run : conn.Conn.enter_time_wait iR iM eR eM c now = ok row)
+    (echo : EchoNegotiated c.agreed c.ecn) : EchoNegotiated row.agreed row.ecn := by
+  obtain ⟨_, selected, _⟩ := enter_time_wait_spec iR iM eR eM c now
+  have same := Result.ok_injective (run.symm.trans selected)
+  rw [same]
+  exact echo
+
+theorem restore_time_wait_echo_negotiated {c row : conn.Conn B E}
+    (run : arrive.Conn.restore_time_wait iR iM eR eM c = ok row)
+    (echo : EchoNegotiated c.reopen.saved.agreed c.reopen.saved.ecn) :
+    EchoNegotiated row.agreed row.ecn := by
+  obtain ⟨_, _, _, actual, _, selected, _, _, restored⟩ :=
+    TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM c
+  have same : row = actual := Result.ok_injective (run.symm.trans selected)
+  rw [same, restored]
+  exact echo
 
 /-! ## `can_reopen_time_wait_spec` -/
 
@@ -1025,6 +1056,15 @@ theorem reset_settings_spec (c : conn.Conn B E) :
   intro c0
   unfold user.Conn.reset_settings
   exact refresh_cold_mask_spec iR iM eR eM c0
+
+theorem reset_settings_echo_negotiated {c row : conn.Conn B E}
+    (run : user.Conn.reset_settings iR iM eR eM c = ok row) :
+    EchoNegotiated row.agreed row.ecn := by
+  obtain ⟨_, selected, _⟩ := reset_settings_spec iR iM eR eM c
+  have same := Result.ok_injective (run.symm.trans selected)
+  rw [same]
+  intro owed
+  exact absurd owed (by simp [conn.EcnState.OFF])
 
 /-! ## `reopen_from_time_wait_spec` -/
 
@@ -2256,6 +2296,28 @@ theorem reopen_from_time_wait_spec (lwB : PoolProofs.Lawful iR iM)
     h59, h60, h61, h62, h63, h64, h65, h66, h67, h68, h69, h70, h71, h72, hidden1,
     hidden2, hidden3, hidden4, hidden5, hidden6, h79, h80, h81, h82, h83, h84, h85, h86, h87, h88⟩
 
+
+/-- A reopened row starts with its echo cleared and keeps the old pair
+for a possible restore. -/
+theorem reopen_echo_negotiated (lwB : PoolProofs.Lawful iR iM)
+    {c c' : conn.Conn B E} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {seg : arrive.Seg} {ends : conn.Ends} {now : U64}
+    (run : arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now = ok c')
+    (echo : EchoNegotiated c.agreed c.ecn) :
+    EchoNegotiated c'.agreed c'.ecn ∧ EchoNegotiated c'.reopen.saved.agreed c'.reopen.saved.ecn := by
+  obtain ⟨actual, selected, facts⟩ := reopen_from_time_wait_spec iR iM eR eM lwB c decoded seg ends now
+  have same : actual = c' := Result.ok_injective (selected.symm.trans run)
+  subst actual
+  have clear : c'.ecn = conn.EcnState.OFF := by
+    repeat (obtain ⟨_, facts⟩ := facts)
+    assumption
+  repeat (obtain ⟨_, facts⟩ := facts)
+  constructor
+  · rw [clear]
+    intro owed
+    exact absurd owed (by simp [conn.EcnState.OFF])
+  · rw [facts]
+    exact echo
 
 /-- Reopening saves the previous incarnation's actual estimator. -/
 theorem reopen_saved_rtt (lwB : PoolProofs.Lawful iR iM)

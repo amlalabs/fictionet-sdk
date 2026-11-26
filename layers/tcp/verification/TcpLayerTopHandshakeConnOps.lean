@@ -902,7 +902,7 @@ private theorem start_sending_with_initial_count_spec {B E : Type}
         min c'.timers.retransmit.val (min c'.timers.persist.val
           (min c'.timers.time_wait.val (min c'.timers.ack.val c'.timers.idle.val))) ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
-      c'.rtt.estimate = none ∧ c'.send_cold.iw_sent = 0#u64 := by
+      c'.rtt.estimate = none ∧ c'.send_cold.iw_sent = 0#u64 ∧ c'.ecn.ece_owed = false := by
   unfold user.Conn.start_sending
   obtain ⟨start, urg, hs1, hstartv, -⟩ := seat_iss_spec bR bM eR eM c 0#u32
   have hstart_eq : start = seq.CYCLE :=
@@ -948,7 +948,7 @@ private theorem start_sending_with_initial_count_spec {B E : Type}
     rfl, rfl, rfl, rfl, rfl,
     by simp [conn.Timers.NONE], by simp [conn.Timers.NONE],
     by simp [conn.Timers.NONE], by simp [conn.Timers.NONE],
-    by simpa [conn.Timers.NONE] using hw, (cold_mask_val_and_eq hcd).trans hcd0⟩, empty, by simp only [conn.SendCold.EMPTY]⟩
+    by simpa [conn.Timers.NONE] using hw, (cold_mask_val_and_eq hcd).trans hcd0⟩, empty, by simp only [conn.SendCold.EMPTY], by simp [conn.EcnState.OFF]⟩
 
 
 theorem start_sending_full_spec {B E : Type}
@@ -1016,10 +1016,21 @@ theorem start_sending_initial_count {B E : Type}
     (lw : PoolProofs.Lawful bR bM) (c row : conn.Conn B E)
     (run : user.Conn.start_sending bR bM eR eM c = ok row) :
     row.send_cold.iw_sent = 0#u64 := by
-  obtain ⟨actual, ⟨selected, _⟩, _, count⟩ := start_sending_with_initial_count_spec bR bM eR eM lw c
+  obtain ⟨actual, ⟨selected, _⟩, _, count, _⟩ := start_sending_with_initial_count_spec bR bM eR eM lw c
   rw [run] at selected
   obtain rfl := Result.ok_injective selected
   exact count
+
+/-- Starting the send side clears any echo left by an earlier incarnation. -/
+theorem start_sending_echo_clear {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM) (c row : conn.Conn B E)
+    (run : user.Conn.start_sending bR bM eR eM c = ok row) :
+    row.ecn.ece_owed = false := by
+  obtain ⟨actual, ⟨selected, _⟩, _, _, clear⟩ := start_sending_with_initial_count_spec bR bM eR eM lw c
+  obtain rfl : row = actual := Result.ok_injective (run.symm.trans selected)
+  exact clear
 
 #print axioms start_sending_initial_count
 
