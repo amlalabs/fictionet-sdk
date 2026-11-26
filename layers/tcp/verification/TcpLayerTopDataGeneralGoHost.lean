@@ -866,7 +866,7 @@ private theorem advancing_ack_send_readback {B E : Type}
     maxSeq, phase.1, buffer.1, buffer.2, afterAgreed, phase.2, fun syn => karn established syn advancing rfl⟩
 
 open TcpLayerTopCloseArriveAckSpec TcpLayerTopDataGeneralGoAckObs
-  TcpLayerTopDataGeneralGoLog in
+  TcpLayerTopDataGeneralGoLog TcpLayerTopDataProcBurst in
 /-- A native Karn sample uses the elapsed time of its original send in the
 actual endpoint history. -/
 theorem advancing_ack_karn_sample_history {B E : Type}
@@ -893,14 +893,8 @@ theorem advancing_ack_karn_sample_history {B E : Type}
       ⟨RttProofs.config c.rtt_config, env.rtt_valid⟩
       (RttProofs.tcp c.rtt) (RttProofs.sample sample) ∧
     (RttProofs.sample sample).Eligible ∧ after.karn.active = false ∧
-    acksNew inc.agreed inc.proto x = true ∧
-    ∃ i sent more, i < (entries inc.log).length ∧
-      (entries inc.log)[i]? = some (.sent sent more) ∧
-      streamSend inc.agreed (proj ((entries inc.log).take i)) sent.seg = true ∧
-      (∃ y, occupies sent.seg y = true ∧ outstanding (sndState inc.agreed inc.proto) y = true ∧
-        lt32 y (sndState inc.agreed (inc.proto ++ [.received x])).una = true) ∧
-      sample.acknowledged_at.val - sample.sent_at.val = x.t - sent.t ∧
-      sentOnce inc.agreed (entries inc.log) i sent := by
+    ReceiveRttWitness inc.agreed (entries inc.log) x
+      (sample.acknowledged_at.val - sample.sent_at.val) := by
   obtain ⟨inRange, _, iss, una, maxSeq, _, _, _, _, state, observations⟩ :=
     advancing_ack_send_readback (row := after) lwB lwE env established run lifted advancing rfl
   have update := (observations synAcked).2 tv tsval
@@ -926,12 +920,100 @@ theorem advancing_ack_karn_sample_history {B E : Type}
       intro stillActive
       have beyond := ((observations synAcked).1.2.2 stillActive).2
       exact (Nat.not_lt_of_ge picked.2.1) beyond
-    exact ⟨update, ⟨picked.2.2, Or.inl rfl⟩, cleared,
+    obtain ⟨acks, i, sent, more, index, entry, stream, covered, elapsed, once⟩ :=
       karn_sample_history matched four picked.1 env.iss_le_una flight
-        picked.2.1 inRange postUna clock⟩
+        picked.2.1 inRange postUna clock
+    exact ⟨update, ⟨picked.2.2, Or.inl rfl⟩, cleared,
+      acks, i, sent, more, index, entry, stream, covered, elapsed, Or.inl once⟩
   · simp [ackRttSample, stamps, picked] at selected
 
 #print axioms advancing_ack_karn_sample_history
+
+open TcpLayerTopDataGeneralGoLog TcpLayerTopDataProcBurst TcpLayerTopDataProcBurstObs
+  TcpLayerTopDataProcNoPend TcpLayerTopFrame in
+/-- Record the selected native sample after the receive and transfer the Karn
+and timeout fields to the resulting endpoint history. -/
+theorem record_received_karn_sample {B E : Type} {Secret : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {l l' : List (CallsEv Msg)} {nm : Nat} {c row : conn.Conn B E}
+    {inc : Inc Msg} {x : Rx} {m : RecvMore} {sample : fictionet_core.rtt.TcpSample}
+    (matched : RowMatchesInc lwB lwE l nm c inc) (four : HasFourTuple c.state)
+    (establishedBefore : established inc.agreed inc.proto = true)
+    (establishedAfter : established inc.agreed (inc.proto ++ [.received x]) = true)
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm tcpEndpointConfig inc.agreed
+      (entries inc.log ++ [.received x m]) inc.start.isReopened)
+    (pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+      (entries inc.log) inc.start.isReopened)
+    (process : x.d.action = .process)
+    (order : ∀ e ∈ entries inc.log, e.time ≤ x.t)
+    (valid : (RttProofs.config c.rtt_config).Valid)
+    (config : c.rtt_config =
+      { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64,
+        maximum := some 60000#u64 })
+    (contained : RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
+      (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate)
+    (update : RttProofs.tcp row.rtt = RttSpec.FiniteTcp.observe
+      ⟨RttProofs.config c.rtt_config, valid⟩ (RttProofs.tcp c.rtt) (RttProofs.sample sample))
+    (eligible : (RttProofs.sample sample).Eligible) (cleared : row.karn.active = false)
+    (witness : ReceiveRttWitness inc.agreed (entries inc.log) x
+      (sample.acknowledged_at.val - sample.sent_at.val)) :
+    let es := [Entry.received x m, Entry.rtt x.t (sample.acknowledged_at.val - sample.sent_at.val)]
+    let inc' := procInc inc es
+    EndpointTraceUntimed cfgOf secret net tolPpm tcpEndpointConfig inc'.agreed
+      (entries inc'.log) inc.start.isReopened ∧
+    Fld.karn_sync.holds lwB lwE l' nm row inc' ∧
+    Fld.rto_sync.holds lwB lwE l' nm row inc' ∧
+    RttSpec.Precision.ContainsEstimate (RttProofs.tcp row.rtt).estimate
+      (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate := by
+  let r := sample.acknowledged_at.val - sample.sent_at.val
+  let received := entries inc.log ++ [Entry.received x m]
+  have establishedReceived : established inc.agreed (proj received) = true := by
+    rw [show proj received = inc.proto ++ [.received x] from
+      TcpLayerTopDataRfcRx.proj_snoc_received (entries inc.log) x m]
+    exact establishedAfter
+  have keep : rtoAfter tcpEndpointConfig.rto inc.agreed received =
+      rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log) :=
+    rtoAfter_snoc_unchanged_est _ _ _ _ establishedBefore trivial
+  have horizon : (rtoAfter tcpEndpointConfig.rto inc.agreed (received ++ [.rtt x.t r])).rto
+      ≤ (RttSpec.clockLimit : Rat) := by
+    rw [rtoAfter_snoc_rtt_est _ _ _ _ _ establishedReceived]
+    dsimp only
+    change min (60000 : Rat) _ ≤ _
+    exact le_trans (min_le_left _ _) (by decide)
+  obtain ⟨estimate, short, conservative⟩ := rtoAfter_snoc_rtt_observe _
+    inc.agreed received x.t r ⟨RttProofs.config c.rtt_config, valid⟩
+    (RttProofs.tcp c.rtt) (RttProofs.tcp row.rtt) (RttProofs.sample sample)
+    establishedReceived rfl rfl (by dsimp; rw [config]; rfl)
+    (by dsimp; rw [config]; rfl) (by dsimp; rw [config]; rfl)
+    (by rw [keep]; exact contained) (by rw [keep]; exact (matched.rto_sync four).2)
+    eligible rfl update horizon
+  let logged := procInc inc [Entry.received x m, Entry.rtt x.t r]
+  have logEq : entries logged.log = received ++ [.rtt x.t r] := by
+    dsimp only [logged, received]
+    rw [procInc_entries, List.append_assoc, List.singleton_append]
+  have agreement : logged.agreed = inc.agreed := rfl
+  change EndpointTraceUntimed cfgOf secret net tolPpm tcpEndpointConfig logged.agreed
+      (entries logged.log) inc.start.isReopened ∧
+    Fld.karn_sync.holds lwB lwE l' nm row logged ∧
+    Fld.rto_sync.holds lwB lwE l' nm row logged ∧
+    RttSpec.Precision.ContainsEstimate (RttProofs.tcp row.rtt).estimate
+      (rtoAfter tcpEndpointConfig.rto logged.agreed (entries logged.log)).estimate
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [logEq, agreement]
+    exact proc_rx_rtt_trace_ok trace pending process order witness
+  · exact karn_cleared_by_rtt_reaction lwB lwE cleared
+      (fun e h => by simp at h; subst e; exact Or.inl ⟨x.t, r, rfl⟩) (j := 0) rfl
+  · dsimp only [Fld.holds]
+    intro _
+    rw [logEq, agreement]
+    exact ⟨conservative, short⟩
+  · rw [logEq, agreement]
+    exact estimate
+
+#print axioms record_received_karn_sample
 
 open TcpLayerTopCloseArriveAckSpec in
 /-- Read the selected RTT observation at the actual receive writeback. -/
@@ -974,6 +1056,33 @@ theorem go_slice_advancing_rtt_observation {B E : Type}
   exact (observations synAcked).2
 
 #print axioms go_slice_advancing_rtt_observation
+
+open TcpLayerTopCloseArriveAckSpec TcpLayerTopDataGeneralGoLog
+  TcpLayerTopDataGeneralGoAckObs TcpLayerTopFrame in
+/-- When the native ACK selects no sample, the receive and its reaction keep
+the timeout relation against the unchanged native estimator. -/
+theorem advancing_ack_rto_sync_without_sample {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c row : conn.Conn B E}
+    {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    {stamps : Option (U32 × U32)} {ack : U64} {tv : U32}
+    {valid : (RttProofs.config c.rtt_config).Valid}
+    (matched : RowMatchesInc lwB lwE l nm c inc) (four : HasFourTuple c.state)
+    (beforeEstablished : established inc.agreed inc.proto = true)
+    (afterEstablished : established inc.agreed (inc.proto ++ [.received x]) = true)
+    (reaction : ∀ e ∈ es, ReactEntry e) (noSamples : ∀ e ∈ es, e.isRtt = false)
+    (observation : AckRttObservation iR iM eR eM c stamps ack row.rtt valid)
+    (tsval : conn.Conn.tx_tsval iR iM eR eM c = ok tv)
+    (selected : ackRttSample c stamps ack tv = none) :
+    Fld.holds lwB lwE l' nm' row (procInc inc (.received x m :: es)) .rto_sync := by
+  have native := observation tv tsval
+  rw [selected] at native
+  exact rto_sync_receive_react_no_sample matched four beforeEstablished afterEstablished
+    reaction noSamples native
+
+#print axioms advancing_ack_rto_sync_without_sample
 
 open TcpLayerTopDataGeneralGoLog TcpLayerTopDataGeneralGoAckObs TcpLayerTopFrame in
 /-- The selected advancing ACK and the receive writeback preserve the
