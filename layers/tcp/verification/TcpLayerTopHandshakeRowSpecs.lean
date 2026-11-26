@@ -1,5 +1,7 @@
 import TcpLayerTopHandshakeSpecs
 import TcpLayerHost
+import TcpLayerTopTimersTickRow
+import TcpLayerUser
 
 /-! # Phase 1 (`Handshake`) datagram, segment, and row-level `*_spec` lemmas
 
@@ -764,5 +766,411 @@ theorem call_set_refused {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       · simp [hjn]
     exact call_refused_of_rowsEquiv now eff (.Set nm setting) data out .ConnectionDoesNotExist
       .connectionDoesNotExist hRel heff hcall heq trivial
+
+/-! ## Native settings and unchanged row fields -/
+
+/-- ECN SET stores the requested offer for the next handshake. It changes
+the wire offer before a SYN is emitted or while the socket is idle. -/
+theorem apply_setting_ecn_readback {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (on : Bool) :
+    let offer : conn.Ecn := if on then .On else .Off
+    let next := { row with settings := { row.settings with offer_ecn := offer } }
+    conn.Conn.apply_setting bR bM eR eM row (.Ecn on) =
+      if (match row.incarnation.state with
+          | .Closed | .Listen => true
+          | .SynSent => decide (row.incarnation.send.max = row.incarnation.send.iss)
+          | _ => false)
+      then conn.Conn.refresh_cold_mask bR bM eR eM {
+        next with incarnation := {
+          next.incarnation with ecn := { next.incarnation.ecn with enabled := offer } } }
+      else ok next := by
+  cases row with
+  | mk incarnation =>
+    cases incarnation with
+    | mk state =>
+      cases state <;> cases on <;>
+        simp [conn.Conn.apply_setting, conn.Conn.set_ecn, bind_ok, uncurry_apply_pair]
+
+/-- ACK delay is capped at 200 ms and lives in the persistent settings. -/
+theorem apply_setting_ackDelay_readback {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (ms : U64) :
+    let delay := if 200#u64 < ms then 200#u64 else ms
+    conn.Conn.apply_setting bR bM eR eM row (.AckDelayMs ms) =
+      ok { row with settings := { row.settings with ack_delay_ms := delay } } ∧
+    delay.val = min ms.val 200 := by
+  constructor
+  · unfold conn.Conn.apply_setting
+    by_cases h : 200#u64 < ms <;> simp [h]
+  · split <;> scalar_tac
+
+theorem apply_setting_challengeLimit_readback {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (limit : U32) :
+    let count := if limit < row.incarnation.challenge.count then limit else row.incarnation.challenge.count
+    conn.Conn.apply_setting bR bM eR eM row (.ChallengeAckLimit limit) =
+      ok { row with settings := { row.settings with challenge_limit := limit }, incarnation := {
+        row.incarnation with challenge := { row.incarnation.challenge with count := count } } } ∧
+    count.val = min row.incarnation.challenge.count.val limit.val := by
+  constructor
+  · unfold conn.Conn.apply_setting conn.Conn.set_challenge_ack_limit
+    by_cases lower : limit < row.incarnation.challenge.count <;> simp [lower]
+  · split <;> scalar_tac
+
+theorem apply_setting_challengeInterval_readback {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (ms : U64) :
+    let interval := if ms = 0#u64 then 1#u64 else ms
+    conn.Conn.apply_setting bR bM eR eM row (.ChallengeAckIntervalMs ms) =
+      ok { row with settings := { row.settings with challenge_interval_ms := interval } } ∧
+    interval.val = max 1 ms.val := by
+  constructor
+  · unfold conn.Conn.apply_setting conn.Conn.set_challenge_ack_interval
+    by_cases zero : ms = 0#u64 <;> simp [zero]
+  · split <;> scalar_tac
+
+theorem idle_on_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) :
+    ∃ b : Bool, alive.Conn.idle_on bR bM eR eM c = ok b := by
+  unfold alive.Conn.idle_on
+  cases c.incarnation.idle <;> exact ⟨_, rfl⟩
+
+theorem clamp_idle_ms_spec (ms : U64) :
+    ∃ v : U64, alive.clamp_idle_ms ms = ok v ∧
+      (ms = seq.FAR → v = seq.FAR) ∧
+      (ms ≠ seq.FAR → v.val = if ms.val = 0 then 1 else min ms.val (U64.max / 4)) := by
+  unfold alive.clamp_idle_ms
+  by_cases hf : ms = seq.FAR
+  · simp only [hf, ↓reduceIte]
+    exact ⟨seq.FAR, rfl, fun _ => rfl, fun h => False.elim (h rfl)⟩
+  · simp only [hf, ↓reduceIte]
+    by_cases hz : ms = 0#u64
+    · simp only [hz, ↓reduceIte]
+      refine ⟨1#u64, rfl, fun h => False.elim h, fun _ => ?_⟩
+      simp
+    · simp only [hz, ↓reduceIte]
+      have hmax_ok : ∃ m : U64, alive.MAX_IDLE_MS = ok m ∧ m.val = U64.max / 4 := by
+        unfold alive.MAX_IDLE_MS
+        obtain ⟨m, hm, hmv⟩ := UScalar.div_spec (x := seq.FAR) (y := 4#u64) (by decide)
+        refine ⟨m, hm, ?_⟩
+        rw [hmv]
+        have hfar : seq.FAR.val = U64.max := by
+          simp [seq.FAR, core.num.U64.MAX, U64.max_eq, U64.rMax]
+        have h4 : (4#u64 : U64).val = 4 := rfl
+        rw [hfar, h4]
+      obtain ⟨m, hm, hmv⟩ := hmax_ok
+      rw [hm, bind_ok]
+      have hnz : ms.val ≠ 0 := fun h => hz (UScalar.eq_of_val_eq h)
+      by_cases hgt : ms > m
+      · simp only [hgt, ↓reduceIte]
+        refine ⟨m, rfl, fun h => False.elim h, fun _ => ?_⟩
+        simp only [hnz, ↓reduceIte, hmv]
+        have : m.val < ms.val := by scalar_tac
+        omega
+      · simp only [hgt, ↓reduceIte]
+        refine ⟨ms, rfl, fun h => False.elim h, fun _ => ?_⟩
+        simp only [hnz, ↓reduceIte]
+        have : ms.val ≤ m.val := by scalar_tac
+        omega
+
+/-- Structural predicate capturing all fields preserved by `conn.Conn.apply_setting`
+(every field referenced by `RowsInv`, `NotBeforeInv`, `DueInv`, `HostQueueInv`,
+and `ClockInv` except `owes` which can only change `false → true`, `timers.idle`/
+`timers.wake` which remain settled, and `cold_mask` whose `COLD_DEFERRED` bit is
+preserved). -/
+structure SettingPreserves {B E : Type} (c c' : conn.Conn B E) : Prop where
+  state           : c'.state = c.state
+  generation      : c'.generation = c.generation
+  ends            : c'.ends = c.ends
+  bound           : c'.bound = c.bound
+  opened          : c'.opened = c.opened
+  reopen          : c'.reopen = c.reopen
+  send            : c'.send = c.send
+  send_buffer     : c'.send_buffer = c.send_buffer
+  recv_buffer     : c'.recv_buffer = c.recv_buffer
+  early           : c'.early = c.early
+  recv            : c'.recv = c.recv
+  agreed          : c'.agreed = c.agreed
+  congestion      : c'.congestion = c.congestion
+  rtt             : c'.rtt = c.rtt
+  rtt_config      : c'.rtt_config = c.rtt_config
+  sacked          : c'.sacked = c.sacked
+  isn             : c'.isn = c.isn
+  reset           : c'.reset = c.reset
+  now             : c'.now = c.now
+  tx_base_sum     : c'.tx_base_sum = c.tx_base_sum
+  tx_max_len      : c'.tx_max_len = c.tx_max_len
+  ack_owed        : c'.ack_owed = c.ack_owed
+  last_ack_sent   : c'.last_ack_sent = c.last_ack_sent
+  last_send       : c'.last_send = c.last_send
+  tw_at_far       : c'.incarnation.tw_at_far = c.incarnation.tw_at_far
+  ts_recent       : c'.ts_recent = c.ts_recent
+  resend          : c'.resend = c.resend
+  send_cold       : { c'.send_cold with active_ts_offer := .Current } =
+      { c.send_cold with active_ts_offer := .Current }
+  recv_cold       : c'.recv_cold = c.recv_cold
+  reports_pending : c'.reports.pending = c.reports.pending
+  reports_close   : c'.reports.close = c.reports.close
+  reports_urgent  : c'.reports.urgent = c.reports.urgent
+  reports_icmp    : c'.reports.icmp = c.reports.icmp
+  reports_r1      : c'.reports.r1 = c.reports.r1
+  retrans_una     : c'.retrans.una_since = c.retrans.una_since
+  retrans_r2_syn  : c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms
+  retrans_r1_adv  : c'.retrans.r1_advised = true → c.retrans.r1_advised = true
+  retrans_neg     : c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed
+  timer_retx      : c'.timers.retransmit = c.timers.retransmit
+  timer_persist   : c'.timers.persist = c.timers.persist
+  timer_tw        : c'.timers.time_wait = c.timers.time_wait
+  timer_ack       : c'.timers.ack = c.timers.ack
+  timers_settled  : c.timers.wake.val =
+      min c.timers.retransmit.val (min c.timers.persist.val
+        (min c.timers.time_wait.val (min c.timers.ack.val c.timers.idle.val))) →
+      c'.timers.wake.val =
+      min c'.timers.retransmit.val (min c'.timers.persist.val
+        (min c'.timers.time_wait.val (min c'.timers.ack.val c'.timers.idle.val)))
+  owes_mono       : c.owes = true → c'.owes = true
+  cold_deferred   : (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+      (c.cold_mask.val &&& conn.COLD_DEFERRED.val)
+
+theorem settingPreserves_refl {B E : Type} (c : conn.Conn B E) : SettingPreserves c c where
+  state := rfl; generation := rfl; ends := rfl; bound := rfl; opened := rfl; reopen := rfl
+  send := rfl; send_buffer := rfl; recv_buffer := rfl; early := rfl; recv := rfl; agreed := rfl; congestion := rfl; rtt := rfl; rtt_config := rfl
+  sacked := rfl; isn := rfl; reset := rfl; now := rfl; tx_base_sum := rfl; tx_max_len := rfl
+  ack_owed := rfl; last_ack_sent := rfl; last_send := rfl; tw_at_far := rfl; ts_recent := rfl
+  resend := rfl; send_cold := rfl; recv_cold := rfl
+  reports_pending := rfl; reports_close := rfl; reports_urgent := rfl; reports_icmp := rfl; reports_r1 := rfl
+  retrans_una := rfl; retrans_r2_syn := rfl; retrans_r1_adv := id; retrans_neg := rfl
+  timer_retx := rfl; timer_persist := rfl; timer_tw := rfl; timer_ack := rfl
+  timers_settled := id; owes_mono := id; cold_deferred := rfl
+
+theorem settingPreserves_trans {B E : Type} {c1 c2 c3 : conn.Conn B E}
+    (h12 : SettingPreserves c1 c2) (h23 : SettingPreserves c2 c3) :
+    SettingPreserves c1 c3 where
+  state := h23.state.trans h12.state
+  generation := h23.generation.trans h12.generation
+  ends := h23.ends.trans h12.ends
+  bound := h23.bound.trans h12.bound
+  opened := h23.opened.trans h12.opened
+  reopen := h23.reopen.trans h12.reopen
+  send := h23.send.trans h12.send
+  send_buffer := h23.send_buffer.trans h12.send_buffer
+  recv_buffer := h23.recv_buffer.trans h12.recv_buffer
+  early := h23.early.trans h12.early
+  recv := h23.recv.trans h12.recv
+  agreed := h23.agreed.trans h12.agreed
+  congestion := h23.congestion.trans h12.congestion
+  rtt := h23.rtt.trans h12.rtt
+  rtt_config := h23.rtt_config.trans h12.rtt_config
+  sacked := h23.sacked.trans h12.sacked
+  isn := h23.isn.trans h12.isn
+  reset := h23.reset.trans h12.reset
+  now := h23.now.trans h12.now
+  tx_base_sum := h23.tx_base_sum.trans h12.tx_base_sum
+  tx_max_len := h23.tx_max_len.trans h12.tx_max_len
+  ack_owed := h23.ack_owed.trans h12.ack_owed
+  last_ack_sent := h23.last_ack_sent.trans h12.last_ack_sent
+  last_send := h23.last_send.trans h12.last_send
+  tw_at_far := h23.tw_at_far.trans h12.tw_at_far
+  ts_recent := h23.ts_recent.trans h12.ts_recent
+  resend := h23.resend.trans h12.resend
+  send_cold := h23.send_cold.trans h12.send_cold
+  recv_cold := h23.recv_cold.trans h12.recv_cold
+  reports_pending := h23.reports_pending.trans h12.reports_pending
+  reports_close := h23.reports_close.trans h12.reports_close
+  reports_urgent := h23.reports_urgent.trans h12.reports_urgent
+  reports_icmp := h23.reports_icmp.trans h12.reports_icmp
+  reports_r1 := h23.reports_r1.trans h12.reports_r1
+  retrans_una := h23.retrans_una.trans h12.retrans_una
+  retrans_r2_syn := h23.retrans_r2_syn.trans h12.retrans_r2_syn
+  retrans_r1_adv := fun h => h12.retrans_r1_adv (h23.retrans_r1_adv h)
+  retrans_neg := h23.retrans_neg.trans h12.retrans_neg
+  timer_retx := h23.timer_retx.trans h12.timer_retx
+  timer_persist := h23.timer_persist.trans h12.timer_persist
+  timer_tw := h23.timer_tw.trans h12.timer_tw
+  timer_ack := h23.timer_ack.trans h12.timer_ack
+  timers_settled := fun h => h23.timers_settled (h12.timers_settled h)
+  owes_mono := fun h => h23.owes_mono (h12.owes_mono h)
+  cold_deferred := h23.cold_deferred.trans h12.cold_deferred
+
+private theorem setting_preserves_refresh {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) :
+    ∃ c', conn.Conn.refresh_cold_mask bR bM eR eM c = ok c' ∧ SettingPreserves c c' := by
+  obtain ⟨mask, run, deferred⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM c
+  refine ⟨_, run, { settingPreserves_refl c with cold_deferred := deferred }⟩
+
+private theorem setting_preserves_start_keeping {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) :
+    ∃ c', alive.Conn.start_keeping bR bM eR eM c = ok c' ∧ SettingPreserves c c' := by
+  unfold alive.Conn.start_keeping
+  obtain ⟨idle, run⟩ := idle_on_spec bR bM eR eM c
+  rw [run, bind_ok]
+  cases idle
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    split <;> refine ⟨_, rfl, ?_⟩ <;> constructor <;> first | rfl | exact id
+  · exact ⟨_, rfl, settingPreserves_refl c⟩
+
+private theorem setting_preserves_settle_idle {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) :
+    ∃ c', alive.Conn.settle_idle bR bM eR eM c = ok c' ∧ SettingPreserves c c' := by
+  unfold alive.Conn.settle_idle
+  simp only [lift, bind_ok]
+  split <;> refine ⟨_, rfl, ?_⟩ <;> constructor <;> first | rfl | exact id
+
+private theorem setting_preserves_arm_idle {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E)
+    (hiss : HasFourTuple c.state → c.send.iss.val ≤ c.send.una.val) :
+    ∃ c', alive.Conn.arm_idle bR bM eR eM c = ok c' ∧ SettingPreserves c c' := by
+  obtain ⟨ka, ut, idle, wake, run, _, _, _, settled⟩ :=
+    TcpLayerTopTimersTickRow.arm_idle_spec bR bM eR eM c hiss
+  refine ⟨_, run, { settingPreserves_refl c with timers_settled := fun _ => ?_ }⟩
+  simpa only [conn.Conn.timers, Nat.min_assoc, Nat.min_left_comm, Nat.min_comm] using settled
+
+private theorem setting_preserves_arm_after_settle {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c1 : conn.Conn B E) (frame : SettingPreserves c c1)
+    (hiss : HasFourTuple c.state → c.send.iss.val ≤ c.send.una.val) :
+    ∃ c', (do
+      let settled ← alive.Conn.settle_idle bR bM eR eM c1
+      alive.Conn.arm_idle bR bM eR eM settled) = ok c' ∧ SettingPreserves c c' := by
+  obtain ⟨c2, run, hsettled⟩ := setting_preserves_settle_idle bR bM eR eM c1
+  have frame2 := settingPreserves_trans frame hsettled
+  have hiss2 : HasFourTuple c2.state → c2.send.iss.val ≤ c2.send.una.val := by
+    rw [frame2.state, frame2.send]
+    exact hiss
+  obtain ⟨c', armed, harm⟩ := setting_preserves_arm_idle bR bM eR eM c2 hiss2
+  exact ⟨c', by rw [run, bind_ok, armed], settingPreserves_trans frame2 harm⟩
+
+theorem apply_setting_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (setting : fictionet_interface_streams.tcp.TcpSetting)
+    (hiss : HasFourTuple c.state → c.send.iss.val ≤ c.send.una.val) :
+    ∃ c', conn.Conn.apply_setting bR bM eR eM c setting = ok c' ∧ SettingPreserves c c' := by
+  have refreshed {c1 : conn.Conn B E} (frame : SettingPreserves c c1) :
+      ∃ c', conn.Conn.refresh_cold_mask bR bM eR eM c1 = ok c' ∧ SettingPreserves c c' := by
+    obtain ⟨c', run, hmask⟩ := setting_preserves_refresh bR bM eR eM c1
+    exact ⟨c', run, settingPreserves_trans frame hmask⟩
+  cases setting with
+  | Nagle on =>
+    cases on
+    · unfold conn.Conn.apply_setting user.Conn.set_nagle user.Conn.release_nagle
+      cases hst : c.incarnation.state <;> simp only [hst, Bool.false_eq_true, Bool.false_and,
+        Bool.true_and, ↓reduceIte, bind_ok, uncurry_apply_pair]
+      all_goals try split
+      all_goals
+        refine ⟨_, rfl, ?_⟩
+        constructor <;> first | rfl | exact hst.symm | exact id | intro; rfl
+    · simp only [conn.Conn.apply_setting, user.Conn.set_nagle, ↓reduceIte, bind_ok]
+      refine ⟨_, rfl, ?_⟩
+      constructor <;> first | rfl | exact id
+  | R2Ms ms =>
+    refine ⟨_, rfl, ?_⟩
+    constructor <;> first | rfl | exact id
+  | R1Ms ms => exact ⟨c, rfl, settingPreserves_refl c⟩
+  | UserTimeoutMs ms =>
+    unfold conn.Conn.apply_setting alive.Conn.set_user_timeout
+    obtain ⟨c1, started, hf⟩ := setting_preserves_start_keeping bR bM eR eM c
+    obtain ⟨_, clamped, _, _⟩ := clamp_idle_ms_spec ms
+    dsimp only
+    rw [started, bind_ok]
+    by_cases disable : c1.settings.user_timeout_ms = seq.FAR <;>
+      by_cases outstanding : c1.incarnation.send.max > c1.incarnation.send.una
+    all_goals
+      simp only [disable, outstanding, ↓reduceIte, bind_ok, uncurry_apply_pair]
+      rw [clamped, bind_ok]
+      cases hst : c1.incarnation.state <;> simp only [hst, bind_ok, uncurry_apply_pair,
+          Bool.false_eq_true, ↓reduceIte] <;>
+          exact setting_preserves_arm_after_settle bR bM eR eM c _
+            (settingPreserves_trans hf (by constructor <;>
+              first | rfl | exact hst.symm | exact id | intro; rfl)) hiss
+  | KeepAliveMs ms =>
+    unfold conn.Conn.apply_setting alive.Conn.set_keep_alive
+    obtain ⟨c1, started, hf⟩ := setting_preserves_start_keeping bR bM eR eM c
+    obtain ⟨_, clamped, _, _⟩ := clamp_idle_ms_spec ms
+    dsimp only
+    rw [started, bind_ok]
+    by_cases disabled : c1.settings.keep_alive_ms = seq.FAR <;> by_cases disable : ms = seq.FAR
+    all_goals
+      have run := clamped
+      try rw [disable] at run
+      simp only [disabled, disable, ↓reduceIte, bind_ok, run]
+      cases hst : c1.incarnation.state <;> simp only [hst, bind_ok, uncurry_apply_pair,
+        Bool.false_eq_true, ↓reduceIte] <;>
+        exact setting_preserves_arm_after_settle bR bM eR eM c _
+          (settingPreserves_trans hf (by constructor <;>
+            first | rfl | exact hst.symm | exact id | intro; rfl)) hiss
+  | Reports on =>
+    unfold conn.Conn.apply_setting conn.Conn.set_reports
+    cases h : c.settings.reports <;> cases on <;>
+      simp only [h, bind_ok, Bool.false_and, Bool.true_and, Bool.and_false,
+        Bool.and_true, Bool.false_eq_true, ↓reduceIte] <;>
+      refine ⟨_, rfl, ?_⟩ <;> constructor <;>
+      first | rfl | exact id | intro h; cases h
+  | Tos v =>
+    unfold conn.Conn.apply_setting conn.Conn.set_tos
+    simp only [lift, bind_ok]
+    apply refreshed
+    constructor <;> first | rfl | exact id
+  | HopLimit limit =>
+    unfold conn.Conn.apply_setting conn.Conn.set_hop_limit
+    cases limit with
+    | Default =>
+      dsimp only
+      obtain ⟨c', run, frame⟩ := refreshed (c1 := { c with settings.hop_limit := none })
+        (by constructor <;> first | rfl | exact id)
+      exact ⟨c', by simp [run], frame⟩
+    | Set ms =>
+      dsimp only
+      by_cases zero : ms = 0#u8
+      · exact ⟨c, by simp [zero], settingPreserves_refl c⟩
+      · obtain ⟨c', run, frame⟩ := refreshed
+          (c1 := { c with settings.hop_limit := some ms })
+          (by constructor <;> first | rfl | exact id)
+        exact ⟨c', by simp [zero, run], frame⟩
+  | Timestamps on =>
+    unfold conn.Conn.apply_setting
+    refine ⟨_, TcpLayerUser.set_timestamps_readback bR bM eR eM c on, ?_⟩
+    constructor <;> first | rfl | exact id
+  | Ecn on =>
+    rw [apply_setting_ecn_readback bR bM eR eM c on]
+    dsimp only
+    by_cases updateWire : (match c.incarnation.state with
+        | .Closed | .Listen => true
+        | .SynSent => decide (c.incarnation.send.max = c.incarnation.send.iss)
+        | _ => false) = true
+    · simp only [updateWire, ↓reduceIte]
+      apply refreshed
+      constructor <;> first | rfl | exact id
+    · simp only [updateWire, ↓reduceIte]
+      refine ⟨_, rfl, ?_⟩
+      constructor <;> first | rfl | exact id
+  | AckDelayMs ms =>
+    refine ⟨_, (apply_setting_ackDelay_readback bR bM eR eM c ms).1, ?_⟩
+    constructor <;> first | rfl | exact id
+  | Cubic on =>
+    cases on <;> simp only [conn.Conn.apply_setting, conn.Conn.set_congestion_control,
+      Bool.false_eq_true, ↓reduceIte] <;> apply refreshed <;> constructor <;> first | rfl | exact id
+  | ChallengeAckLimit limit =>
+    refine ⟨_, (apply_setting_challengeLimit_readback bR bM eR eM c limit).1, ?_⟩
+    constructor <;> first | rfl | exact id
+  | ChallengeAckIntervalMs ms =>
+    refine ⟨_, (apply_setting_challengeInterval_readback bR bM eR eM c ms).1, ?_⟩
+    constructor <;> first | rfl | exact id
 
 end TcpLayerTopHandshakeRowSpecs
