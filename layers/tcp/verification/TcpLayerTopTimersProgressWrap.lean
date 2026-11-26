@@ -655,6 +655,26 @@ theorem choose_rows_cold_of_offer
 
 #print axioms choose_rows_cold_of_offer
 
+/-- A successful first offer ends the ordinary scan without visiting another slot. -/
+theorem choose_len_of_first_row_offer
+    {s after : Tcp M Bf Rn Rw Ow} {now : U64} {i count len : Usize}
+    (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (nonempty : (0#usize : Usize) < count)
+    (first : i = if s.turn < count then s.turn else 0#usize)
+    (empty : s.owed_len = 0#usize) (clear : s.deferred_mask = 0#u8)
+    (offered : Tcp.offer mem s i now = ok (some len, after)) :
+    Tcp.choose_len mem s now = ok (some len, after) := by
+  have start : (if s.turn < count then ok s.turn else ok 0#usize) = ok i := by
+    rw [first]
+    split <;> rfl
+  unfold Tcp.choose_len
+  simp only [empty, clear, lt_irrefl, decide_false, bne_self_eq_false, Bool.false_or,
+    Bool.false_eq_true, ↓reduceIte, counted, bind_ok, start]
+  rw [Tcp.choose_len_loop1]
+  simp only [nonempty, ↓reduceIte, offered, bind_ok, uncurry_apply_pair]
+
+#print axioms choose_len_of_first_row_offer
+
 /-- With no queued output and no deferrals, successful offers at every
 visited slot complete the ordinary length selection. -/
 theorem choose_len_of_row_offers_when_empty
@@ -781,6 +801,54 @@ theorem choose_rows_cold_quiet_full_spec (laws : TcpStorageLaws mem)
 
 #print axioms choose_rows_cold_quiet_full_spec
 
+/-- The public header reads the actual chosen row and its selected output. -/
+theorem prepare_selected_row
+    {s chosen : Tcp M Bf Rn Rw Ow} {now : U64} {len i : Usize} {row : conn.Conn Bf Rn}
+    (choice : Tcp.choose_len mem s now = ok (some len, chosen))
+    (slot : chosen.prepared = .Row i)
+    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row chosen.rows i = ok (some row)) :
+    ∃ hd, (tcpTakes mem).LayerInst.prepare s now = ok (some hd, chosen) ∧ hd.len = len := by
+  obtain ⟨tos, call⟩ := TcpLayerTopDataTake.conn_tx_tos_spec
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    row chosen.built.plan.seq chosen.built.plan.text chosen.built.plan.flags
+  have ipFields : tx_ip_fields mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row chosen.built.plan = ok (tos, row.hop_limit) := by
+    unfold tx_ip_fields
+    rw [call, bind_ok]
+  let cold := (row.cold_mask &&& conn.COLD_TX) != 0#u8
+  let requestTos := if cold then tos else 0#u8
+  let requestHop := if cold then row.hop_limit else none
+  obtain ⟨payload, length⟩ := TcpLayerHost.length_ok len
+  obtain ⟨request, send⟩ :
+      ∃ request, send_of_with row.ends.network len requestTos requestHop = ok request := by
+    unfold send_of_with
+    cases row.ends.network <;>
+      (simp only [TcpLayerTopTimersEmitRow.addresses_of_spec, bind_ok, length]
+       exact ⟨_, rfl⟩)
+  have same : ({ chosen with prepared := .Row i } : Tcp M Bf Rn Rw Ow) = chosen := by
+    rw [← slot]
+  refine ⟨{ len := len, requested := request, least := 0#usize }, ?_, rfl⟩
+  show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
+  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+  rw [choice, bind_ok]
+  simp only [uncurry_apply_pair, slot, read, bind_ok, lift]
+  by_cases active : cold = true
+  · have active' : ((row.cold_mask &&& conn.COLD_TX) != 0#u8) = true := active
+    have actual : send_of_with row.ends.network len tos row.hop_limit = ok request :=
+      by simpa only [requestTos, requestHop, active, ↓reduceIte] using send
+    simp only [active', ↓reduceIte, ipFields, bind_ok, uncurry_apply_pair, actual]
+    rw [same]
+  · have inactive : ((row.cold_mask &&& conn.COLD_TX) != 0#u8) = false :=
+      Bool.eq_false_iff.mpr active
+    have actual : send_of_with row.ends.network len 0#u8 none = ok request :=
+      by simpa only [requestTos, requestHop, cold, inactive, Bool.false_eq_true, ↓reduceIte] using send
+    simp only [inactive, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair, actual]
+    rw [same]
+
+#print axioms prepare_selected_row
+
 /-- A concrete length selection is enough to produce the public header.
 The real selection identifies either the owed-queue head or an occupied
 row, and the corresponding header read completes in both cases. -/
@@ -806,44 +874,7 @@ theorem prepare_some_of_choose_len
     unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
     rw [choice, bind_ok]
     simp only [uncurry_apply_pair, reset, (owedLaw laws).as_ref, bind_ok, atHead, send]
-  · obtain ⟨tos, call⟩ := TcpLayerTopDataTake.conn_tx_tos_spec
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row chosen.built.plan.seq chosen.built.plan.text chosen.built.plan.flags
-    have ipFields : tx_ip_fields mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row chosen.built.plan = ok (tos, row.hop_limit) := by
-      unfold tx_ip_fields
-      rw [call, bind_ok]
-    let cold := (row.cold_mask &&& conn.COLD_TX) != 0#u8
-    let requestTos := if cold then tos else 0#u8
-    let requestHop := if cold then row.hop_limit else none
-    obtain ⟨payload, length⟩ := TcpLayerHost.length_ok len
-    obtain ⟨request, send⟩ :
-        ∃ request, send_of_with row.ends.network len requestTos requestHop = ok request := by
-      unfold send_of_with
-      cases row.ends.network <;>
-        (simp only [TcpLayerTopTimersEmitRow.addresses_of_spec, bind_ok, length]
-         exact ⟨_, rfl⟩)
-    have same : ({ chosen with prepared := .Row i } : Tcp M Bf Rn Rw Ow) = chosen := by
-      rw [← slot]
-    refine ⟨{ len := len, requested := request, least := 0#usize }, ?_, rfl⟩
-    show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
-    unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-    rw [choice, bind_ok]
-    simp only [uncurry_apply_pair, slot, read, bind_ok, lift]
-    by_cases active : cold = true
-    · have active' : ((row.cold_mask &&& conn.COLD_TX) != 0#u8) = true := active
-      have actual : send_of_with row.ends.network len tos row.hop_limit = ok request :=
-        by simpa only [requestTos, requestHop, active, ↓reduceIte] using send
-      simp only [active', ↓reduceIte, ipFields, bind_ok, uncurry_apply_pair, actual]
-      rw [same]
-    · have inactive : ((row.cold_mask &&& conn.COLD_TX) != 0#u8) = false :=
-        Bool.eq_false_iff.mpr active
-      have actual : send_of_with row.ends.network len 0#u8 none = ok request :=
-        by simpa only [requestTos, requestHop, cold, inactive, Bool.false_eq_true, ↓reduceIte] using send
-      simp only [inactive, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair, actual]
-      rw [same]
+  · exact prepare_selected_row mem choice slot read
 
 #print axioms prepare_some_of_choose_len
 
@@ -1060,15 +1091,7 @@ theorem prepare_first_pending_reset_step
   rw [counted] at sizeRead
   obtain rfl := ok_inj sizeRead
   have nonempty : (0#usize : Usize) < count := Nat.lt_of_le_of_lt (Nat.zero_le i.val) bound
-  have start : (if s.turn < count then ok s.turn else ok 0#usize) = ok i := by
-    rw [first]
-    split <;> rfl
-  have selected : Tcp.choose_len mem s now = ok (some len, after) := by
-    unfold Tcp.choose_len
-    simp only [empty, clear, lt_irrefl, decide_false, bne_self_eq_false, Bool.false_or,
-      Bool.false_eq_true, ↓reduceIte, counted, bind_ok, start]
-    rw [Tcp.choose_len_loop1]
-    simp only [nonempty, ↓reduceIte, offered, bind_ok, uncurry_apply_pair]
+  have selected := choose_len_of_first_row_offer mem counted nonempty first empty clear offered
   have deferral : after.deferred_mask ≠ 0#u8 → after.deferred_at = effNow after now := by
     rw [mask, clear]
     exact fun differs => (differs rfl).elim
