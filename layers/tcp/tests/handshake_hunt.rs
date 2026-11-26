@@ -971,6 +971,87 @@ fn time_wait_reopen_syn_with_mss_zero_is_reset() {
     assert_eq!(got[0].0.fields.flags & (F_RST | F_SYN), F_RST);
 }
 
+#[test]
+fn time_wait_reopen_defers_a_reply_only_when_the_reset_queue_is_full() {
+    for (mss, offer_timestamps, fresh, needs_reset) in [
+        (0, false, true, true),
+        (12, true, true, true),
+        (12, false, true, false),
+        (13, true, true, false),
+        (0, true, false, false),
+    ] {
+        let (_, mut b) = closed_after_timestamp_offer(true, true);
+        b.rows[0].set_timestamps(offer_timestamps);
+        let row = &b.rows[0];
+        let sequence = fictionet_layer_tcp::wire(row.incarnation.recv.next).wrapping_add(100_000);
+        let recent = row.incarnation.ts_recent;
+        let value = if fresh {
+            recent.wrapping_add(1)
+        } else {
+            recent.wrapping_sub(1)
+        };
+        let syn = Outgoing {
+            source_port: 10000,
+            destination_port: 80,
+            sequence,
+            acknowledgment: 0,
+            flags: F_SYN,
+            window: 65535,
+            urgent: 0,
+            options: Summary {
+                mss: Some(mss),
+                timestamps: Some(segment::Timestamps { value, echo: 0 }),
+                ..Summary::absent()
+            },
+        };
+        let unmatched = bytes_of(
+            &A_TO_B,
+            &Outgoing {
+                destination_port: 81,
+                ..syn
+            },
+            &[],
+        );
+        for _ in 0..RESETS {
+            assert_eq!(
+                b.take(&A_TO_B, &unmatched, Syns::Taken, 1_000),
+                Arrived::Closed
+            );
+        }
+        assert_eq!(b.owed_len, RESETS);
+
+        let packet = bytes_of(&A_TO_B, &syn, &[]);
+        let arrived = b.take(&A_TO_B, &packet, Syns::Taken, 1_000);
+        if needs_reset {
+            assert_eq!(arrived, Arrived::Untaken);
+            assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
+            assert_eq!(b.owed_len, RESETS);
+            let mut out = [0; 60];
+            assert!(b.pull(&mut out, 1_000).is_some());
+            assert_eq!(
+                b.take(&A_TO_B, &packet, Syns::Taken, 1_000),
+                Arrived::Row(0)
+            );
+            assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
+            let replies = drain(&mut b, 1_000);
+            assert_eq!(replies.len(), RESETS);
+            let reset = replies.last().unwrap().0.fields;
+            assert_eq!(reset.source_port, 80);
+            assert_eq!(reset.flags & (F_RST | F_SYN | F_ACK), F_RST | F_ACK);
+            assert_eq!(reset.acknowledgment, sequence.wrapping_add(1));
+        } else {
+            assert_eq!(arrived, Arrived::Row(0));
+            assert_eq!(b.owed_len, RESETS);
+            let state = if fresh {
+                State::SynReceived
+            } else {
+                State::TimeWait
+            };
+            assert_eq!(b.rows[0].incarnation.state, state);
+        }
+    }
+}
+
 /// RFC 9293 3.10.7.4 / 3.10.7.1: an arriving RST is never answered. An RST
 /// that selects a due TIME-WAIT row, which the arrival's tick then removes,
 /// finds no listener: it is taken by the CLOSED rules even when the host
