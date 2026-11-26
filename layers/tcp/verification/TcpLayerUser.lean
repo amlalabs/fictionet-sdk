@@ -328,6 +328,22 @@ theorem open_active_rfc {B E M : Type} (c : conn.Conn B E) (net : TcpProtoSpec.N
     rw [hgrp] at hg
     exact open_active_rejects c ends hu hg port hs
 
+/-- The Timestamp offer for the current active SYN, as read by retransmission
+and negotiation. A later user request lives in the separate future setting. -/
+def connSynTimestampOffer {B E : Type} (row : conn.Conn B E) : Bool :=
+  match row.send_cold.active_ts_offer with
+  | .Current => row.offer_timestamps
+  | .Off => false
+  | .On => true
+
+theorem syn_timestamp_offer_readback {B E : Type}
+    (br : core.convert.AsRef B (Slice U8)) (bm : core.convert.AsMut B (Slice U8))
+    (er : core.convert.AsRef E (Slice assemble.Run)) (em : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) :
+    conn.Conn.syn_timestamp_offer br bm er em row = ok (connSynTimestampOffer row) := by
+  unfold conn.Conn.syn_timestamp_offer connSynTimestampOffer
+  cases row.send_cold.active_ts_offer <;> rfl
+
 /-- Setting the future offer saves the already-emitted active SYN's offer
 at the first later setting call. The current agreement and other row
 fields are preserved. -/
@@ -373,6 +389,7 @@ theorem set_timestamps_preserves_sent_syn_offer {B E : Type}
   cases hOffer : row.send_cold.active_ts_offer <;> simp [conn.Conn.syn_timestamp_offer, hOffer]
   cases row.offer_timestamps <;> rfl
 
+#print axioms syn_timestamp_offer_readback
 #print axioms set_timestamps_readback
 #print axioms set_timestamps_preserves_sent_syn_offer
 #print axioms calls_sockets
