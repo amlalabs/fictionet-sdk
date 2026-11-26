@@ -199,7 +199,7 @@ private theorem reactionEnd_snoc_at_end (tr : List (Entry Message)) (e : Entry M
 * timestamp monotonicity (`∀ y ∈ tr, y.time ≤ x.t`)
 * local IP address matching `net.localAddress` (`m.localAddress = net.localAddress`)
 * return-route option backing (`x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood`)
-* the 3 new-ACK congestion/recovery window bounds at `j = tr.length` (vacuous
+* the two new-ACK congestion/recovery window bounds at `j = tr.length` (vacuous
   when `x` does not advance `SND.UNA`). -/
 theorem endpointTraceUntimed_snoc_received {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
@@ -225,16 +225,6 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
         | some (.congestion _ c), some pc =>
           if cubicOn (tr.take k) = false ∧ pc.ssthresh < pc.cwnd ∧ caGrowth a (tr.take k) = true then c.cwnd - pc.cwnd else 0
         | _, _ => 0).sum ≤ maxSmssInRange tr i (tr.length - 1))
-    (hloss_rec2_new : ∀ i s n ep, i < tr.length → tr[i]? = some (.sent s n) →
-      streamSend a (proj (tr.take i)) s.seg = true → (lossEpisode a (tr.take i)).1 = some ep →
-      (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
-        lt32 y (sndState a (proj tr ++ [.received x])).una = true) →
-      (((List.range tr.length).filter fun k => decide (i ≤ k) &&
-        (match tr[k]? with
-         | some (.sent z _) => streamSend a (proj (tr.take k)) z.seg && decide (0 < z.seg.segLen) &&
-             (lossEpisodeStart a (tr.take i)).isSome &&
-             (lossEpisodeStart a (tr.take k) == lossEpisodeStart a (tr.take i))
-         | _ => false)).length) ≤ max (ep.segments / 2) 1)
     (hloss_rec5_new : ∀ i s n rx0 m0, i < tr.length → tr[i]? = some (.received rx0 m0) →
       repairs a (tr.take i) rx0 = true →
       ∀ i', i < i' → i' < tr.length → tr[i']? = some (.sent s n) →
@@ -733,47 +723,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
       have hre_le := reactionEnd_le_length tr i hlti
       exact ⟨k, t', c, hik, by rw [reactionEnd_snoc_nonReaction tr e i hlti hnr]; exact hkre,
         by rw [getElem?_snoc_lt (by omega)]; exact hk, hc⟩
-    · intro i j s n rx0 m0 ep hij hi hj hss hep hocc
-      by_cases hltj : j < tr.length
-      · rw [getElem?_snoc_lt hltj] at hj
-        have hlti : i < tr.length := by omega
-        rw [getElem?_snoc_lt hlti] at hi
-        rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss hep
-        rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
-        rw [List.length_append, List.length_singleton]
-        refine Nat.le_trans (Nat.le_of_eq ?_) (hLossRec.2.1 i j s n rx0 m0 ep hij hi hj hss hep hocc)
-        congr 1
-        rw [range_filter_snoc_lt tr.length _ (j - 1) (by omega) (fun k hk => by
-          simp only [Bool.and_eq_true, decide_eq_true_eq] at hk; omega)]
-        apply List.filter_congr
-        intro k hk
-        rw [List.mem_range] at hk
-        rw [getElem?_snoc_lt hk, take_snoc_of_le (Nat.le_of_lt hk), take_snoc_of_le (show i ≤ tr.length by omega)]
-      · by_cases heqj : j = tr.length
-        · subst heqj
-          simp only [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self, List.getElem?_cons_zero,
-            Option.some.injEq, Entry.received.injEq] at hj
-          obtain ⟨rfl, rfl⟩ := hj
-          rw [getElem?_snoc_lt hij] at hi
-          rw [take_snoc_of_le (Nat.le_of_lt hij)] at hss hep
-          rw [take_snoc_of_le (Nat.le_refl _), List.take_length] at hocc
-          have htake_all : (tr ++ [e]).take (tr.length + 1) = tr ++ [e] := by
-            rw [List.take_of_length_le (by simp)]
-          rw [htake_all, proj_snoc_received] at hocc
-          rw [List.length_append, List.length_singleton]
-          refine Nat.le_trans (Nat.le_of_eq ?_) (hloss_rec2_new i s n ep hij hi hss hep hocc)
-          congr 1
-          rw [List.range_succ, List.filter_append]
-          simp only [List.filter_cons, List.filter_nil, Nat.lt_irrefl, decide_false,
-            Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, List.append_nil]
-          apply List.filter_congr
-          intro k hk
-          rw [List.mem_range] at hk
-          rw [getElem?_snoc_lt hk, take_snoc_of_le (Nat.le_of_lt hk), take_snoc_of_le (show i ≤ tr.length by omega)]
-          simp [hk]
-          rfl
-        · have : (tr ++ [e]).length ≤ j := by simp; omega
-          rw [List.getElem?_eq_none this] at hj; cases hj
+    · exact recoveryRoundOk_snoc_nonSend hLossRec.2.1 (rx_ne_sent x m)
     · intro i rx0 m0 hi hrep hre
       by_cases hlti : i < tr.length
       · rw [getElem?_snoc_lt hlti] at hi
