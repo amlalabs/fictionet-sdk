@@ -4362,7 +4362,7 @@ it is agreed, RFC 7323 §3.2: "the TSopt MUST be sent in every non-<RST>
 segment"; the Data Offset counts 32-bit words, RFC 9293 §3.1), and the IP
 options every segment carries (`routeOptionFloor`). -/
 def smssCap (lcfg : LocalConfig) (net : Network) (a : Agreed) (tr : List (Entry Message)) : Nat :=
-  effSndMss (sendMssNow net.version a (proj tr)) (pathLimit lcfg (proj tr))
+  effSndMss (sendMssNow net.version a (proj tr)) (pathLimit (lcfg.pathVersion net.version) (proj tr))
     (fixedHeaderLen + (if tsOkNow a (proj tr) then 12 else 0)) (routeOptionFloor net tr)
 
 /-- Every congestion record follows the rules, SMSS is no more than the
@@ -6501,7 +6501,7 @@ def IcmpPathMtuOk (cfg : LocalConfig) (a : Agreed) (tr : List (Entry Message)) :
   ∀ i t e, tr[i]? = some (.icmp t e) →
     let p := proj (tr.take i)
     let noReduction := ∀ t' limit, tr[i + 1]? ≠ some (.wire (.pathMtuReduced t' limit))
-    match e.pathMtuFeedback a p (pathLimit cfg p) with
+    match e.pathMtuFeedback a p (pathLimit (cfg.pathVersion (if e.ipv6 then .v6 else .v4)) p) with
     | some (.explicit limit) => tr[i + 1]? = some (.wire (.pathMtuReduced t limit))
     | some (.legacy current alreadyBelowQuote) =>
       (∃ limit, 48 ≤ limit ∧ limit < current ∧ tr[i + 1]? = some (.wire (.pathMtuReduced t limit))) ∨
@@ -6524,7 +6524,8 @@ theorem IcmpPathMtuOk.append_neutral {cfg : LocalConfig} {a : Agreed}
       exact hold
     · rw [List.getElem?_append_right (Nat.le_of_not_gt hn)]
       have absent : tr[i + 1]? = none := List.getElem?_eq_none (Nat.le_of_not_gt hn)
-      cases result : e.pathMtuFeedback a (proj (tr.take i)) (pathLimit cfg (proj (tr.take i))) with
+      cases result : e.pathMtuFeedback a (proj (tr.take i))
+          (pathLimit (cfg.pathVersion (if e.ipv6 then .v6 else .v4)) (proj (tr.take i))) with
       | none => exact notReduction _
       | some feedback =>
         rw [result, absent] at hold
@@ -7613,7 +7614,7 @@ header and any options"), and the IP options of its source route
 (`sourceRouteOptionSize`). -/
 def effSndMssNow (lcfg : LocalConfig) (net : Network) (a : Agreed) (tr : List (Entry Message))
     (x : Tx) (m : SendMore) : Nat :=
-  effSndMss (sendMssNow net.version a (proj tr)) (pathLimit lcfg (proj tr))
+  effSndMss (sendMssNow net.version a (proj tr)) (pathLimit (lcfg.pathVersion net.version) (proj tr))
     (4 * x.seg.header.dataOffset) (sourceRouteOptionSize net.version m.sourceRoute)
 
 /-- RCV.USER after `tr` (RFC 9293 §3.8.6.2.2: "RCV.USER octets of this

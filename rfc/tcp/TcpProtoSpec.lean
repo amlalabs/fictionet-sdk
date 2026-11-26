@@ -3584,6 +3584,8 @@ structure LocalConfig where
   RFC 7323 §5.7). An observed environment input; path discovery lowers it
   and confirms larger values up to it (`pathLimit`). -/
   initialPathLimit : Nat := 65515
+  /-- IPv6 MMS_S at OPEN when the host supplies separate path limits. -/
+  initialIpv6PathLimit : Option Nat := none
   /-- Optional stricter RST acceptance using TSecr (RFC 7323 §5.2). The
   fixed local policy receives previously sent TSvals and the received echo,
   never the RST TSval; its result cannot update timestamp state. -/
@@ -3707,6 +3709,22 @@ def LocalConfig.tsValue (cfg : LocalConfig) (net : Network) (lp rp : UInt16) (t 
      IPv4 576 byte default MTU) for non-local destinations, rather than
      deriving it from the MTUs of connected interfaces as recommended.
 -/
+
+/-- Read the path limit for the connection's IP version. -/
+def LocalConfig.pathVersion (cfg : LocalConfig) (version : IpVersion) : LocalConfig :=
+  match version with
+  | .v4 => cfg
+  | .v6 =>
+    match cfg.initialIpv6PathLimit with
+    | none => cfg
+    | some limit => { cfg with initialPathLimit := limit }
+
+@[simp] theorem LocalConfig.pathVersion_v4 (cfg : LocalConfig) :
+    cfg.pathVersion .v4 = cfg := rfl
+
+@[simp] theorem LocalConfig.pathVersion_v6_default (cfg : LocalConfig)
+    (h : cfg.initialIpv6PathLimit = none) : cfg.pathVersion .v6 = cfg := by
+  simp [LocalConfig.pathVersion, h]
 
 /-- MMS_S now: the largest transport message the IP layer lets the
 connection send after `p`, excluding the fixed IP header (RFC 9293 §3.7.1:
@@ -7623,10 +7641,11 @@ size"). The exact
 `ReopenIsnOk`) is not blocked by a SHOULD rule in the MUST layer while
 MUST-8 (`IsnClockOk`) and MUST-9 (`IsnKeyedOk`) remain in `ValidTrace`. -/
 def SendOk (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Tx) : Prop :=
-  Encodes net x.seg x.bytes ∧ SendRules net cfg a p x ∧ PathMtuSendOk cfg a p x ∧
+  let pathCfg := cfg.pathVersion net.version
+  Encodes net x.seg x.bytes ∧ SendRules net cfg a p x ∧ PathMtuSendOk pathCfg a p x ∧
   x.bytes.length + x.loc.ipOptionSize ≤ maxSegmentLen net ∧
-  x.bytes.length + x.loc.ipOptionSize ≤ mmsSFor cfg p x ∧
-  SegmentSizeOk (sendMssNow net.version a p) (mmsSFor cfg p x) x.loc.ipOptionSize x.seg
+  x.bytes.length + x.loc.ipOptionSize ≤ mmsSFor pathCfg p x ∧
+  SegmentSizeOk (sendMssNow net.version a p) (mmsSFor pathCfg p x) x.loc.ipOptionSize x.seg
 
 /- RFC 9293 §3.10.5, verbatim:
 
@@ -7778,8 +7797,9 @@ def EventOk (net : Network) (cfg : LocalConfig) (a : Agreed) (pe : List Event ×
   | .pathMtuReduced _ n | .pathMtuConfirmed _ n =>
       fixedHeaderLen ≤ n ∧ n ≤ maxSegmentLen net
   | .pathProbeRequested _ seq n =>
-      seq = (sndState a pe.1).nxt ∧ pathLimit cfg pe.1 < n ∧
-      n ≤ cfg.initialPathLimit ∧ n ≤ maxSegmentLen net
+      let pathCfg := cfg.pathVersion net.version
+      seq = (sndState a pe.1).nxt ∧ pathLimit pathCfg pe.1 < n ∧
+      n ≤ pathCfg.initialPathLimit ∧ n ≤ maxSegmentLen net
   | .closed t c => CloseOk a pe.1 t c
 
 /-- Data octets sent by time `t`. -/
@@ -7967,7 +7987,8 @@ def ValidTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
   ConnectionPortsOk tr ∧ fixedHeaderLen ≤ (cfgOf secret).mmsR ∧ (cfgOf secret).mmsR ≤ maxSegmentLen net ∧
   (∀ cap, (cfgOf secret).maxSndWndCap = some cap →
     (sndState a tr).maxWnd ≤ cap ∧ cap ≤ 65535 * 2 ^ maxShift) ∧
-  fixedHeaderLen ≤ (cfgOf secret).initialPathLimit ∧ (cfgOf secret).initialPathLimit ≤ maxSegmentLen net ∧
+  fixedHeaderLen ≤ ((cfgOf secret).pathVersion net.version).initialPathLimit ∧
+  ((cfgOf secret).pathVersion net.version).initialPathLimit ≤ maxSegmentLen net ∧
   TimesOk tr ∧
   ((txs tr).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
     TsClockOk (cfgOf secret).clock tolPpm (bytesSent tr) mslMs) ∧
