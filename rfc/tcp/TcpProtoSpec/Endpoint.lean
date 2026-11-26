@@ -2021,14 +2021,19 @@ def lossEpisode (a : Agreed) (tr : List (Entry Message)) : Option LossEpisode ×
       match acc.1 with
       | some e =>
         if le32 e.recover afterSt.una && acksNew a (proj pe.1) x then
-          let endEst := afterSt.una + UInt32.ofNat (max e.flight 1)
-          let wEnd := if lt32 endEst afterSt.nxt then afterSt.nxt else endEst
-          (none, some { start := afterSt.una, windowEnd := wEnd })
+          if afterSt.una == afterSt.nxt then (none, none)
+          else
+            let endEst := afterSt.una + UInt32.ofNat (max e.flight 1)
+            let wEnd := if lt32 endEst afterSt.nxt then afterSt.nxt else endEst
+            (none, some { start := afterSt.una, windowEnd := wEnd })
         else acc
       | none =>
         match acc.2 with
         | some w =>
-          if acksNew a (proj pe.1) x && le32 w.windowEnd afterSt.una then (none, none) else acc
+          if acksNew a (proj pe.1) x &&
+              (le32 w.windowEnd afterSt.una || afterSt.una == afterSt.nxt)
+          then (none, none)
+          else acc
         | none => acc
     | .timerExpired _ =>
       let st := sndState a (proj pe.1)
