@@ -37,11 +37,13 @@ report's `queueReport`, in the same order.
   processed row's `ProcRowOk`.
 * `goStep_adv`: `goStep_adv_react` joined with
   `TcpLayerTopDataGeneralGoAdvRow.goStep_adv_procRowOk`. The record's log step
-  gives `no_pending_obl` and `pending_report_pullable`; `AdvReactionOk`'s
-  RTT obligation gives the reaction entries' RTT sample for a covered Karn
-  marker. What stays open is named there: `w_rto_hold`,
-  `w_karn_covered`, and the fields of the processed row's match that
-  `goStep_adv_procRowOk` does not prove.
+  gives `no_pending_obl` and `pending_report_pullable`; the receive's RTT
+  sample is the run's own (`w_rtt_native`), which gives `karn_sync`,
+  `rto_sync`, `retrans_timer_ge_lastSend` and the estimator containment
+  after the step. What stays open is named there: `w_rto_hold`,
+  `w_karn_covered`, `w_rtt_contained`,
+  `w_last_send_rto`, `hrs_rtt`, and the fields of the processed row's match
+  that `goStep_adv_procRowOk` does not prove.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -866,14 +868,39 @@ theorem adv_reactEntry (t : Nat) (optRtt optUrg : Option Nat) (optCong : Option 
   · exact reaction_ackObs (reactions_at t optRtt optCong emitCwndRed rs hrs e
       (List.mem_append_right _ he)).1
 
+/-- After the run's own RTT sample, no reaction entry is a sample: the urgent
+report, the congestion step, the window cut, and the further reactions `rs`
+when none of them is. -/
+theorem tail_noRtt (t : Nat) (optUrg : Option Nat) (optCong : Option CongestionVars)
+    (emitCwndRed : Bool) (rs : List (Entry Msg)) (hrs : ∀ e ∈ rs, e.isRtt = false) :
+    ∀ e ∈ optEntry optUrg (fun n => Entry.report (Message := Msg) t (.urgent n)) ++
+      tailEs t optCong emitCwndRed rs, e.isRtt = false := by
+  intro e he
+  simp only [tailEs, List.mem_append] at he
+  rcases he with hu | (hc | hw) | hr
+  · cases optUrg with
+    | none => simp [optEntry] at hu
+    | some n => simp only [optEntry, List.mem_singleton] at hu; rw [hu]; rfl
+  · cases optCong with
+    | none => simp [optEntry] at hc
+    | some c => simp only [optEntry, List.mem_singleton] at hc; rw [hc]; rfl
+  · cases emitCwndRed with
+    | false => simp [TcpLayerTopDataProcBurst.optCwnd] at hw
+    | true => simp [TcpLayerTopDataProcBurst.optCwnd] at hw; rw [hw]; rfl
+  · exact hrs e hr
+
+#print axioms tail_noRtt
+
 /-- The advancing ACK's slice step with its processed row: `goStep_adv_react`
 (the host reads the receive and its reactions, and `ProcOut` holds given the
 row's `ProcRowOk`) and `TcpLayerTopDataGeneralGoAdvRow.goStep_adv_procRowOk`
 (the row's `ProcRowOk`), joined. The record's own log step gives
 `no_pending_obl` and `pending_report_pullable` (no endpoint obligation is
-pending after the receive and its reactions), and the sample `sample_karn`
-takes when the ACK covers an active Karn marker (`w_karn_sampled`) is the
-first reaction entry, which gives `karn_sync`. -/
+pending after the receive and its reactions). The receive's RTT sample is
+the run's own (`w_rtt_native`), so the sample `sample_karn` takes for a
+covered Karn marker is the first reaction entry (`karn_sync`), and
+`rto_sync`, `retrans_timer_ge_lastSend` and the estimator containment of the
+processed row follow (`TcpLayerTopDataGeneralGoAdvRtt`). -/
 theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -962,10 +989,22 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     -- the run clears an active Karn marker with timestamps off only when this ACK covers it
     (w_karn_covered : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
       c.karn.seq.val ≤ ack.val)
-    -- the reaction carries the sample `sample_karn` takes when this ACK covers the active
-    -- Karn marker with timestamps off
-    (w_karn_sampled : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
-      c.karn.seq.val ≤ ack.val → ∃ r, optRtt = some r)
+    -- the receive's RTT sample is the run's own (`ackRttSample`: the echoed timestamp, or
+    -- Karn's timed segment), none when the run takes none, and no further reaction is a sample
+    (w_rtt_native : ∀ tv : U32, conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv →
+      optRtt = (TcpLayerTopCloseArriveAckSpec.ackRttSample c sg.stamps ack tv).map
+        fun sample => sample.acknowledged_at.val - sample.sent_at.val)
+    (hrs_rtt : ∀ e ∈ rs, e.isRtt = false)
+    -- the native estimate contains the RFC 6298 estimate after the old log
+    (w_rtt_contained : RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
+      (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate)
+    -- without a sample, the RTO `lastSend` gives the new SND.UNA is at most the old log's
+    (w_last_send_rto : optRtt = none → ∀ t0 r0,
+      lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log) (UInt32.ofNat ack.val) =
+        some (t0, r0) →
+      r0 ≤ (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto)
     -- the host clock after the call
     (hclk : s.clock.val ≤ s'.clock.val) (hnow' : c.now.val ≤ s'.clock.val) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -996,10 +1035,13 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
         f ≠ .rx_urgent_sync → f ≠ .rx_urgent_floor → f ≠ .state_sync →
         f ≠ .live_sync → f ≠ .agreed_sync → f ≠ .ts_sync → f ≠ .ack_timer_unacked →
         f ≠ .no_pending_obl → f ≠ .ack_allowance_sync → f ≠ .sent_before →
+        f ≠ .rto_sync → f ≠ .retrans_timer_ge_lastSend → f ≠ .retrans_sync →
         f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc') →
         ProcOut mem laws config key s' cs l
           ((tcpHostForm config.receive_bytes key).clock l now)
-          at_ c c' init inc x m rest inc' optUrg) := by
+          at_ c c' init inc x m rest inc' optUrg ∧
+        RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
+          (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate) := by
   obtain ⟨hseg, hbytes, hdata, hurgp⟩ :=
     segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
   obtain ⟨c5, c6, h6, hk, hearly, hread⟩ := goStep_adv_react (s' := s') hrel hR hRows hslot
@@ -1009,35 +1051,48 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   refine ⟨c5, c6, h6, hk, hearly, ?_⟩
   intro x optUrg es rest inc' l'
   obtain ⟨hrecvx, hnp, himp⟩ := hread
-  refine ⟨hrecvx, fun hfields => himp ?_⟩
+  refine ⟨hrecvx, fun hfields => ?_⟩
   have hx : x = openRx c c.now.val bts arv .process (ce && ecnOn c)
       (boardSeqs (boardOf ((runsLaw laws).view c'.recv.early.rows) c'.recv.early.len)) samp := by
     show _ = openRx c c.now.val bts arv .process (ce && ecnOn c) _ samp
     rw [hearly]
   have hxt : x.t = c.now.val := rfl
   have hrsx : ∀ e ∈ rs, Reaction e ∧ e.time = x.t := hrs
-  refine TcpLayerTopDataGeneralGoAdvRow.goStep_adv_procRowOk (s' := s') (x := x) (inc' := inc')
+  -- The old log's entries are no later than the row's clock.
+  have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
+    intro ev hev te hte
+    have h1 := hrel.clock_inv.host_time_le ev hev te hte
+    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+      rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
+    rw [hnow]; omega
+  have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=
+    TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc
+      (by rw [hcs_nm]; simp)
+  have hes_split : es = optEntry optRtt (Entry.rtt c.now.val) ++
+      (optEntry optUrg (fun n => Entry.report x.t (.urgent n)) ++
+        tailEs x.t optCong emitCwndRed rs) := by
+    show burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs = _
+    rw [burstEs_append, List.append_assoc]
+    rfl
+  refine (TcpLayerTopDataGeneralGoAdvRow.goStep_adv_procRowOk (s' := s') (x := x) (inc' := inc')
     (l' := l') (es := es) (rest := rest)
     hR hRows hNB hDue hslot hcs_nm hmatch0 env hrecv hdec hsg hbts hrep hdisc hce hrst hsyn hack
     hgo hrun hest hrfin hfin hverd hurg hlift hadv hce_back samp hsamp m hx
     (adv_reactEntry x.t optRtt optUrg optCong emitCwndRed rs hrsx) rfl rfl
     (toHostLog_advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emitCwndRed rs)
-    w_rto_hold w_karn_covered ?_ ?_ (fun hn => absurd hnp hn) hclk hnow'
-  · intro hoff hcl hact_k hcov
-    obtain ⟨r, hr⟩ := w_karn_sampled hoff hcl hact_k hcov
-    refine ⟨0, x.t, r, ?_⟩
-    show (burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs)[0]? = _
-    rw [hr]
-    rfl
+    w_rto_hold w_karn_covered optRtt _ hes_split
+    (tail_noRtt x.t optUrg optCong emitCwndRed rs hrs_rtt) w_rtt_native htime w_rtt_contained
+    w_last_send_rto ?_ (fun hn => absurd hnp hn) hclk hnow').elim
+    fun hrow hcont => ⟨himp hrow, hcont⟩
   · intro f h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 h23
       h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h40 h41 h42 h43 h44 h45 h46
-      h47 h48
+      h47 h48 h49 h50 h51
     by_cases hnpo : f = .no_pending_obl
     · subst hnpo
       exact hnp
     · exact hfields f h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21
         h22 h23 h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h40 h41 h42 h43
-        h44 h45 h46 hnpo h47 h48
+        h44 h45 h46 hnpo h47 h48 h49 h50 h51
 
 #print axioms goStep_adv
 
