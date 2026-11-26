@@ -98,16 +98,13 @@ theorem time_wait_arrival_tick {M Bf Rn Rw Ow : Type}
   · intro recoverable
     simpa only [List.append_assoc] using onTimeTick (onTimeClock recoverable)
 
-/-- Reuse the actual decoded segment for the second lookup. When it finds
-no matching row, the native receive continues on the ticked host. -/
-theorem time_wait_arrival_after_tick {M Bf Rn Rw Ow : Type}
+/-- The native clock and tick suffix, followed by the next lookup of the
+same received segment. -/
+def TimeWaitArrivalAfterTick {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
-    (target : TargetsRow mem s b i row hasFin)
-    (deadline : TcpLayerTopCloseSpec.isTimeWaitDue row (effNow s now) = true) :
+    (now : U64) (b : Bl) (i : Usize) : Prop :=
     let clock := effNow s now
     let steppedHost := stepped s now
     ∃ proto dg src dst net bytes decoded seg sy,
@@ -134,7 +131,21 @@ theorem time_wait_arrival_after_tick {M Bf Rn Rw Ow : Type}
          (Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
             ok none ∧
           ∀ ce, Tcp.take_general mem s net bytes sy ce now =
-            Tcp.take_general mem after net bytes sy ce clock)) := by
+            Tcp.take_general mem after net bytes sy ce clock))
+
+/-- Reuse the actual decoded segment for the second lookup. When it finds
+no matching row, the native receive continues on the ticked host. -/
+theorem time_wait_arrival_after_tick {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
+    (target : TargetsRow mem s b i row hasFin)
+    (deadline : TcpLayerTopCloseSpec.isTimeWaitDue row (effNow s now) = true) :
+    TimeWaitArrivalAfterTick (mem := mem) (laws := laws) (config := config) (key := key)
+      (s := s) (l := l) (h := h) now b i := by
+  unfold TimeWaitArrivalAfterTick
   dsimp only
   let clock := effNow s now
   let steppedHost := stepped s now
