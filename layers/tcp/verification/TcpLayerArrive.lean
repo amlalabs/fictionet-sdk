@@ -3534,7 +3534,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
             let b9 ← match e0 with | conn.Ecn.Off => ok false | conn.Ecn.On => ok true
             let self6 ← arrive.Conn.arrive_text iR iM eR eM { self4 with agreed := { self4.agreed with ecn := e0 }, ecn := es } sg bytes
             let self7 ← if inW = true then ok self6
-              else if L > 0#u64 then do
+              else do
                 let (s1, b10) ← match self6.state with
                   | conn.State.Closed => ok (conn.State.Closed, true)
                   | conn.State.Listen => ok (conn.State.Listen, false)
@@ -3549,7 +3549,6 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
                   | conn.State.TimeWait => ok (conn.State.TimeWait, false)
                 let b11 ← if b10 = true then ok self6.ack_owed else ok true
                 ok { self6 with state := s1, ack_owed := b11 }
-              else ok self6
             let (s1, b10) ← match self7.state with
               | conn.State.Closed => ok (conn.State.Closed, true)
               | conn.State.Listen => ok (conn.State.Listen, false)
