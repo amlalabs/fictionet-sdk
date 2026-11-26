@@ -766,7 +766,6 @@ impl<'a> Takes<'a> for StubNet {
                 end: u32::from(end),
                 specific: Specific::Destination,
                 link: LinkCast::Unicast,
-                destination_unicast: true,
                 reply_allowed: true,
                 directed_broadcast: false,
                 source_directed_broadcast: false,

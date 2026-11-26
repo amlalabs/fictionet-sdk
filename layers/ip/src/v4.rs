@@ -327,7 +327,6 @@ fn datagram<'a, M: Memory>(
             specific(host, ours)
         },
         link,
-        destination_unicast: ours & (h.destination >> 28 != 14) & matches!(link, LinkCast::Unicast),
         reply_allowed: may_report4(h.source, cast, link),
         directed_broadcast: directed,
         // `addressed4` refused a directed-broadcast source.

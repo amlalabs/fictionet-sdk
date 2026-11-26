@@ -57,8 +57,6 @@ pub struct Datagram<P> {
     /// `link`: how the link frame carrying it was addressed (RFC 1122 2.4,
     /// 3.2.2; RFC 4443 2.4 (e.4), (e.5)).
     pub link: LinkCast,
-    /// The IP destination and its link frame both address this host alone.
-    pub destination_unicast: bool,
     /// `replyAllowed`: IP's verdict that an ICMP error may answer this
     /// datagram (RFC 1122 3.2.2, RFC 4443 2.4 (e)).
     pub reply_allowed: bool,
