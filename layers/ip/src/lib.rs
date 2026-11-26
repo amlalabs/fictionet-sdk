@@ -500,7 +500,9 @@ impl<M: Memory> Host<M> {
         if matches!(old, Address::V4(_)) {
             return Some(old);
         }
-        let header = ipv6::fixed(self.icmp.message_bytes(at))?;
+        let Some(header) = ipv6::fixed(self.icmp.message_bytes(at)) else {
+            return None;
+        };
         let unspecified_mld = header.source == 0 && header.destination == mld::ALL_MLDV2_ROUTERS;
         if !unspecified_mld && !self.holds6(header.source) {
             return None;
