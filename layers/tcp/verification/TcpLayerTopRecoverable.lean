@@ -139,17 +139,17 @@ theorem established_no_close_requested {M Bf Rn Rw Ow : Type}
     (rows : RowsInv mem laws config key s cs l)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (active : ActiveRowInc mem laws s cs l i row inc) (established : row.state = .Established)
-    (origin : ∀ nm (tag : Tagged Msg) t, CallsEv.host (.conn nm tag) ∈ l →
-      tag.ev ≠ .entry (.wire (.closeRequested t))) :
+    (origin : NoWireClose (toHostLog l)) :
     ∀ t, Event.closeRequested t ∉ inc.proto := by
   obtain ⟨slot, _, last, matched⟩ := active
   have tuple : HasFourTuple row.state := by rw [established]; trivial
   have fin := rows.est_fin_none i row slot established
   apply matched.no_close_requested_of_fin_none tuple fin
   intro t wire
-  obtain ⟨tag, member, shape⟩ :=
-    wire_close_origin_of_calls reads matched.in_names (List.mem_of_getLast? last) wire
-  exact origin _ tag t member shape
+  have record := reads.1 _ matched.in_names
+  obtain ⟨tag, member, shape⟩ := TcpLayerTopHandshakeHostLog.wire_close_origin record
+    (List.mem_of_getLast? last) wire
+  exact origin _ tag t (mem_subLog member) shape
 
 #print axioms established_no_close_requested
 
