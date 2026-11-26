@@ -65,7 +65,7 @@ theorem icmp_quoted_pair_and_seq
       AddressesRoutes.decodeAddress true (((tcpOcts orig.val).drop 8).take 16 |>.map fun b => (⟨b.toBitVec⟩ : Wire.Byte)) = some (.v6 s.bv) ∧
       AddressesRoutes.decodeAddress true (((tcpOcts orig.val).drop 24).take 16 |>.map fun b => (⟨b.toBitVec⟩ : Wire.Byte)) = some (.v6 d.bv))
     (hv6_eq : v6 = (tcpErroredOf e).ipv6)
-    (hv6_net : v6 = (match net with | .V4 _ _ => false | .V6 _ _ => true))
+    (hv6_net : v6 = quotedNetworkIpv6 net)
     (hv6_orig : v6 = decide (byteAt (tcpOcts orig.val) 0 / 16 = 6))
     (hi7 : i7.val = (quoted.val[0]'(by omega)).val * 256 + (quoted.val[1]'(by omega)).val)
     (hi13 : i13.val = (quoted.val[2]'(by omega)).val * 256 + (quoted.val[3]'(by omega)).val)
@@ -107,10 +107,10 @@ theorem icmp_quoted_pair_and_seq
     cases net with
     | V4 s d =>
       obtain ⟨hs, hd⟩ := hqe_v4 s d rfl
-      simp [hqe_len, ← List.map_take, ← List.map_drop, hs, hd, endsToPair]
+      simp [hqe_len, ← List.map_take, ← List.map_drop, hs, hd, endsToPair, quotedNetworkIpv6]
     | V6 s d =>
       obtain ⟨h40, hs, hd⟩ := hqe_v6 s d rfl
-      simp [h40, ← List.map_take, ← List.map_drop, hs, hd, endsToPair]
+      simp [h40, ← List.map_take, ← List.map_drop, hs, hd, endsToPair, quotedNetworkIpv6]
   · unfold IcmpError.quotedSeq
     rw [ite_eq_left (by omega : 8 ≤ (tcpErroredOf e).quoted.length), hbe32_4]
 
