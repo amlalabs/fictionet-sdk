@@ -1142,7 +1142,7 @@ theorem abort_syn_sent_spec {B E : Type}
       row2.recv.early.len = 0#usize ∧
       row2.sacked = row.sacked ∧
       (row2.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
-      row2.cold_mask = (row.cold_mask &&& ~~~conn.COLD_DEFERRED) := by
+      row2.cold_mask = (row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)) := by
   unfold user.Conn.abort user.Conn.abort_refusal
   simp only [hst, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
   have hrow_id : ({ row with state := .SynSent } : conn.Conn B E) = row := by
@@ -1154,7 +1154,7 @@ theorem abort_syn_sent_spec {B E : Type}
         ok { row with
           state := .Closed, owes := false, ack_owed := false, changed := true,
           keep_alive_owed := conn.KeepAlive.No,
-          cold_mask := row.cold_mask &&& ~~~conn.COLD_DEFERRED,
+          cold_mask := row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
           timers := conn.Timers.NONE,
           send := { row.send with fin := .None },
           keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
@@ -1163,12 +1163,14 @@ theorem abort_syn_sent_spec {B E : Type}
     refine ⟨rs, hrs, htwf, ?_⟩
     unfold arrive.Conn.close_row; simp [hrs, hrst, lift, bind_ok]
   obtain ⟨rs, _, htwf, hcr⟩ := hcr
-  have hcm0_def : ((row.cold_mask &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_DEFERRED.val) = 0 := by
-    have h1 : (row.cold_mask &&& ~~~conn.COLD_DEFERRED).val =
-        (row.cold_mask.bv &&& ~~~conn.COLD_DEFERRED.bv).toNat := rfl
+  have hcm0_def : ((row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&&
+      conn.COLD_DEFERRED.val) = 0 := by
+    have h1 : (row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val =
+        (row.cold_mask.bv &&& ~~~(conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv)).toNat := rfl
     have h2 : conn.COLD_DEFERRED.val = conn.COLD_DEFERRED.bv.toNat := rfl
     rw [h1, h2, ← BitVec.toNat_and, BitVec.and_assoc]
-    have hzero : (~~~conn.COLD_DEFERRED.bv &&& conn.COLD_DEFERRED.bv) = 0#8 := by ext i; simp
+    have hzero : (~~~(conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv) &&& conn.COLD_DEFERRED.bv) = 0#8 := by
+      unfold conn.COLD_DEFERRED conn.COLD_IW; decide
     rw [hzero, BitVec.and_zero]; rfl
   rw [hcr, bind_ok]
   unfold ring.Ring.clear assemble.Runs.clear

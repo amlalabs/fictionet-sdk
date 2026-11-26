@@ -761,12 +761,14 @@ private theorem close_row_sack_sync {B E : Type}
     (hsync : SackColdSync c) : SackColdSync c' := by
   unfold arrive.Conn.close_row at h
   obtain ⟨rs, -, h⟩ := bind_ok_inv h
-  have hcm : (c.cold_mask &&& ~~~conn.COLD_DEFERRED) &&& conn.COLD_RX = c.cold_mask &&& conn.COLD_RX := by
+  have hcm : (c.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)) &&& conn.COLD_RX =
+      c.cold_mask &&& conn.COLD_RX := by
     apply UScalar.eq_of_val_eq
-    have hnot : (~~~conn.COLD_DEFERRED).val = 251 := by unfold conn.COLD_DEFERRED; decide
+    have hnot : (~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val = 243 := by
+      unfold conn.COLD_DEFERRED conn.COLD_IW; decide
     have hrx : conn.COLD_RX.val = 2 := by unfold conn.COLD_RX; decide
-    have h251_2 : 251 &&& 2 = 2 := by decide
-    rw [UScalar.val_and, UScalar.val_and, UScalar.val_and, hnot, hrx, Nat.and_assoc, h251_2]
+    have h243_2 : 243 &&& 2 = 2 := by decide
+    rw [UScalar.val_and, UScalar.val_and, UScalar.val_and, hnot, hrx, Nat.and_assoc, h243_2]
   cases hr : c.reset <;> simp only [hr, lift, bind_ok, uncurry_apply_pair] at h <;>
     (obtain rfl := ok_inj h; intro hz; exact hsync (by rw [← hcm]; exact hz))
 

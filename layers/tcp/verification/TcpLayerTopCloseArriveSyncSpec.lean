@@ -336,7 +336,7 @@ theorem reset_sync_spec (c : conn.Conn B E) (hns : c.state ≠ conn.State.SynRec
           owes := resetOwes c.reset,
           ack_owed := false,
           changed := true,
-          cold_mask := c.cold_mask &&& ~~~conn.COLD_DEFERRED,
+          cold_mask := c.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
           timers := conn.Timers.NONE,
           send := { c.send with
             fin := conn.Fin.None,
@@ -359,7 +359,7 @@ theorem reset_sync_spec (c : conn.Conn B E) (hns : c.state ≠ conn.State.SynRec
       owes := resetOwes c.reset,
       ack_owed := false,
       changed := true,
-      cold_mask := c.cold_mask &&& ~~~conn.COLD_DEFERRED,
+      cold_mask := c.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
       timers := conn.Timers.NONE,
       send := { c.send with
         fin := conn.Fin.None,
@@ -378,12 +378,13 @@ theorem reset_sync_spec (c : conn.Conn B E) (hns : c.state ≠ conn.State.SynRec
     rw [hdef]
     dsimp only [c1]
     have hbv_val : ∀ u : U8, u.val = u.bv.toNat := fun _ => rfl
-    have hbv : ((c.cold_mask &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_DEFERRED.val) =
-        (((c.cold_mask.bv &&& ~~~conn.COLD_DEFERRED.bv) &&& conn.COLD_DEFERRED.bv) : BitVec 8).toNat := by
+    have hbv : ((c.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_DEFERRED.val) =
+        (((c.cold_mask.bv &&& ~~~(conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv)) &&& conn.COLD_DEFERRED.bv) :
+          BitVec 8).toNat := by
       rw [hbv_val, hbv_val, ← BitVec.toNat_and]; rfl
     rw [hbv, BitVec.and_assoc]
-    have hnot : (~~~conn.COLD_DEFERRED.bv &&& conn.COLD_DEFERRED.bv : BitVec 8) = 0#8 := by
-      unfold conn.COLD_DEFERRED; decide
+    have hnot : (~~~(conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv) &&& conn.COLD_DEFERRED.bv : BitVec 8) = 0#8 := by
+      unfold conn.COLD_DEFERRED conn.COLD_IW; decide
     rw [hnot, BitVec.and_zero]; rfl
   refine ⟨cm, ?_, hdef0, hsound⟩
   unfold arrive.Conn.reset
