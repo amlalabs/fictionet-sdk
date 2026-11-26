@@ -1322,14 +1322,22 @@ theorem offer_tail_held_timers_spec
           rows := back (some { row with
             owes := false,
             timers := { row.timers with persist := persist, wake := wake } }),
-          clock := effNow s now }) := by
-  obtain ⟨persist, wake, holding, settled, floor, armed⟩ :=
-    TcpLayerTopTimersEmitRow.hold_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          clock := effNow s now }) ∧
+      (persist ≠ seq.FAR → row.send.next ≠ row.send.una →
+        row.agreed.stamps = .On ∧
+        persist = core.num.U64.saturating_add (effNow s now) 1#u64 ∧
+        ∃ room, output.Conn.ts_byte_room mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst { row with owes := false } = ok room ∧
+          (room = 0#u64 ∨ room < row.agreed.send_mss)) := by
+  obtain ⟨persist, wake, holding, settled, floor, armed, timestamp⟩ :=
+    TcpLayerTopTimersEmitRow.hold_spec_with_timestamp_wake mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with owes := false } (effNow s now)
       previousFloor rtoPositive
   exact ⟨persist, wake, holding, settled, floor, armed,
-    offer_tail_held_spec mem s at_ now initial row back seats owes noReset syn selected planned holding⟩
+    offer_tail_held_spec mem s at_ now initial row back seats owes noReset syn selected planned holding,
+    timestamp⟩
 
 #print axioms offer_tail_held_spec
 #print axioms offer_tail_held_timers_spec
