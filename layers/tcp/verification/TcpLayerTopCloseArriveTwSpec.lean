@@ -519,11 +519,9 @@ theorem time_wait_arrive_echo {B E : Type}
           let clears : Bool := enabled && ((seg.flags &&& arrive.CWR) != 0#u8)
           let ec := if clears then { stamped.ecn with ece_owed := false } else stamped.ecn
           have heldEcho : EchoNegotiated stamped.agreed ec := by
-            dsimp only [ec]
-            cases clears
-            · exact afterStamps.1
-            · intro owed
-              cases owed
+            intro off
+            have clear : clears = false := by simp [clears, enabled, off]
+            simpa only [ec, clear, Bool.false_eq_true, ↓reduceIte] using afterStamps.1 off
           let needsEcho : Bool := ce && enabled
           have afterMark : EchoRow textRow := by
             dsimp only at mark
@@ -537,7 +535,7 @@ theorem time_wait_arrive_echo {B E : Type}
                 cases he : stamped.agreed.ecn <;> simp [needsEcho, enabled, he] at marked ⊢
               obtain ⟨_, shaped, _, _⟩ := mark
               rw [shaped]
-              exact ⟨fun _ => negotiated, afterStamps.2⟩
+              exact ⟨EchoNegotiated.of_on negotiated, afterStamps.2⟩
           have textEcho := time_wait_text_echo iR iM eR eM textRun
             (stagedState.trans ackFrame.2.1)
             (by rw [stagedRecv, ackFrame.2.2.1]; exact fin)

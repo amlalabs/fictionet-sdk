@@ -143,10 +143,14 @@ theorem synRecv_arm_nonProc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
   case echo =>
     have prior := hRows.echo_negotiated at_ row hslot
     refine ⟨?_, prior.2⟩
-    intro owed
-    change ece = true at owed
-    rw [show ece = (row.ecn.ece_owed || ceHon) from hece, Bool.or_eq_true] at owed
-    exact owed.elim prior.1 hce_ecn
+    intro off
+    change row.agreed.ecn = .Off at off
+    obtain ⟨notOwed, noHold, noReduction⟩ := prior.1 off
+    have unmarked : ceHon = false := Bool.eq_false_iff.mpr (fun marked =>
+      conn.Ecn.noConfusion (off.symm.trans (hce_ecn marked)))
+    refine ⟨?_, noHold, noReduction⟩
+    change ece = false
+    rw [hece, notOwed, unmarked]
   case hts =>
     -- Timestamps: the row's timestamp fields are unchanged and its clock did not go back.
     intro hst tc htc
