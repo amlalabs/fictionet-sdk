@@ -22,6 +22,7 @@ struct Pipe {
     rx: Shared,
     tx: Shared,
     medium: Medium,
+    mtu: usize,
     sent: Rc<RefCell<usize>>,
 }
 
@@ -62,10 +63,7 @@ impl Device for Pipe {
     fn capabilities(&self) -> DeviceCapabilities {
         let mut caps = DeviceCapabilities::default();
         caps.medium = self.medium;
-        caps.max_transmission_unit = match self.medium {
-            Medium::Ethernet => 1514,
-            _ => 1500,
-        };
+        caps.max_transmission_unit = self.mtu;
         caps
     }
 }
@@ -102,6 +100,14 @@ struct World {
 
 impl World {
     fn new(medium: Medium) -> Self {
+        let mtu = match medium {
+            Medium::Ethernet => 1514,
+            _ => 1500,
+        };
+        Self::with_mtu(medium, mtu)
+    }
+
+    fn with_mtu(medium: Medium, mtu: usize) -> Self {
         let x: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let y: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let log: Shared = Rc::new(RefCell::new(VecDeque::new()));
@@ -111,6 +117,7 @@ impl World {
             rx: x.clone(),
             tx: y.clone(),
             medium,
+            mtu,
             sent: n.clone(),
         };
         let mut db = Pipe {
@@ -118,6 +125,7 @@ impl World {
             rx: y,
             tx: x,
             medium,
+            mtu,
             sent: n,
         };
         let a = iface(&mut da, 1, A);
@@ -682,13 +690,7 @@ fn ipv6_tcp_bulk_transfer_exceeding_1220b_succeeds() {
     );
 }
 
-#[test]
-fn a_router_advertisement_s_mtu_is_used() {
-    // RFC 4861 6.3.4: "hosts SHOULD copy the option's value into LinkMTU".
-    // After an advertisement with an MTU option of 1280, no IPv6 packet over
-    // 1280 octets leaves, and a small one still goes.
-    let mut w = World::new(Medium::Ethernet);
-    w.run(2000, 100);
+fn offer_router_mtu(w: &mut World, mtu: u32) {
     let router_ip: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_00ff;
     let router_mac = [2, 0, 0, 0, 0, 0xff];
     let mut ra = vec![
@@ -699,7 +701,8 @@ fn a_router_advertisement_s_mtu_is_used() {
         1, 1, // Source Link-Layer Address
     ];
     ra.extend_from_slice(&router_mac);
-    ra.extend_from_slice(&[5, 1, 0, 0, 0, 0, 0x05, 0x00]); // MTU 1280
+    ra.extend_from_slice(&[5, 1, 0, 0]); // MTU option
+    ra.extend_from_slice(&mtu.to_be_bytes());
     let all_nodes: u128 = 0xff02_0000_0000_0000_0000_0000_0000_0001;
     let frame = eth_icmpv6(
         [0x33, 0x33, 0, 0, 0, 1],
@@ -711,6 +714,29 @@ fn a_router_advertisement_s_mtu_is_used() {
     w.da.rx.borrow_mut().push_back(frame);
     w.now += 1;
     w.settle();
+}
+
+#[test]
+fn router_advertisement_mtu_is_capped_by_the_interface() {
+    let mut w = World::with_mtu(Medium::Ethernet, 1414);
+    w.run(2000, 100);
+    let configured = w.a.udp_max_sizes(v6(A), v6(B), 0);
+    assert_eq!(configured.1, 1360);
+
+    offer_router_mtu(&mut w, 1280);
+    assert_eq!(w.a.udp_max_sizes(v6(A), v6(B), 0).1, 1240);
+    offer_router_mtu(&mut w, 1500);
+    assert_eq!(w.a.udp_max_sizes(v6(A), v6(B), 0), configured);
+}
+
+#[test]
+fn a_router_advertisement_s_mtu_is_used() {
+    // RFC 4861 6.3.4: "hosts SHOULD copy the option's value into LinkMTU".
+    // After an advertisement with an MTU option of 1280, no IPv6 packet over
+    // 1280 octets leaves, and a small one still goes.
+    let mut w = World::new(Medium::Ethernet);
+    w.run(2000, 100);
+    offer_router_mtu(&mut w, 1280);
     let meta = || vec![udp::PacketMetadata::EMPTY; 4];
     let mut u1 = udp::Socket::new(
         udp::PacketBuffer::new(meta(), vec![0; 4096]),

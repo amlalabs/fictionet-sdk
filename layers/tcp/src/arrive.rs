@@ -529,44 +529,40 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.changed = true;
     }
 
-    /// Whether a SYN arriving in TIME-WAIT may reopen the connection directly
-    /// (RFC 6191 section 2, RFC 9293 section 3.6.1 MAY-2 / SHLD-4). Not while
-    /// an acknowledgment is owed or its delayed-ACK timer runs: reopening is
-    /// a MAY (RFC 1122 section 4.2.2.13), and the TIME-WAIT row restored if
-    /// the SYN turns out to be an old duplicate keeps no owed ACK, so the
-    /// SYN gets the usual TIME-WAIT answer instead.
+    /// Whether an eligible SYN can reopen this TIME-WAIT row.
     #[must_use]
     pub const fn can_reopen_time_wait(&self, seg: &Seg) -> bool {
+        matches!(self.time_wait_syn_freshness(seg), Some(true))
+    }
+
+    /// Classifies a bare SYN on a reusable TIME-WAIT row under RFC 6191.
+    /// When the row cannot be reused, the usual arrival checks still apply.
+    const fn time_wait_syn_freshness(&self, seg: &Seg) -> Option<bool> {
         if !matches!(self.state, State::TimeWait) {
-            return false;
+            return None;
         }
         if self.ack_owed | (self.timers.ack != FAR) {
-            return false;
+            return None;
         }
         if self.recv.buffer.len > 0 {
-            return false;
+            return None;
         }
         if self.send.max >= LIMIT - (1u64 << 33) {
-            return false;
+            return None;
         }
         if !has(seg.flags, SYN) | has(seg.flags, ACK) | has(seg.flags, RST) | has(seg.flags, FIN) {
-            return false;
+            return None;
         }
         let seq_gt = lt32(wire(self.recv.next).wrapping_sub(1), seg.seq);
-        // RFC 6191 section 2: Timestamps decide only when the new
-        // incarnation will use them: the SYN carries the option and this
-        // end offers them (`reopen_from_time_wait` keeps a passively opened
-        // row's Timestamps offer and resets the rest). Otherwise
-        // the sequence number alone decides, even when the previous
-        // incarnation used them.
         let offers = matches!(self.opened, Opened::Passive) & self.offer_timestamps;
-        if matches!(self.agreed.stamps, Stamps::On)
-            && offers
-            && let Some((tsval, _)) = seg.stamps
-        {
-            return lt32(self.ts_recent, tsval) | ((tsval == self.ts_recent) & seq_gt);
+        if offers && let Some((tsval, _)) = seg.stamps {
+            return Some(
+                !matches!(self.agreed.stamps, Stamps::On)
+                    | lt32(self.ts_recent, tsval)
+                    | ((tsval == self.ts_recent) & seq_gt),
+            );
         }
-        seq_gt
+        Some(seq_gt)
     }
 
     /// Reopens a TIME-WAIT row on a fresh SYN (RFC 6191 section 2, RFC 9293
@@ -655,7 +651,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         ce: bool,
         now: u64,
     ) -> Reply {
-        if self.can_reopen_time_wait(&seg) {
+        if let Some(fresh) = self.time_wait_syn_freshness(&seg) {
+            if !fresh {
+                return Reply::None;
+            }
             self.reopen_from_time_wait(decoded, seg, ends, now);
             if self.agreed.send_mss == 0 {
                 // No room for text (RFC 9293 section 3.7.1): back to
