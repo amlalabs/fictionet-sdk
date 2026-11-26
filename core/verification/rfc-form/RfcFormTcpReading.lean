@@ -439,14 +439,14 @@ explicit `Prop` alias (never an axiom). -/
 def ChaChaIsPrf (receiveBytes : Usize) : Prop :=
   IsnPrfOk (tcpLocalConfigOf receiveBytes)
 
-/-- `TcpProtoSpec.EndpointConfig` matching RFC 9293 / RFC 6298 defaults of
-`layers/tcp`. -/
+/-- `TcpProtoSpec.EndpointConfig` matching the TCP layer defaults.
+R1 counts three retransmission timeouts. -/
 def tcpEndpointConfig : EndpointConfig where
   rto := { alpha := 1 / 8, beta := 1 / 4, granularity := 1, initial := 1000,
            floor := 1000, cap := some 60000 }
-  r1 := .elapsed 3000
+  r1 := .timeouts 3
   r2 := some (.elapsed 180000)
-  r1Syn := .elapsed 3000
+  r1Syn := .timeouts 3
   r2Syn := some (.elapsed 180000)
   keepIdle := 7200000
   keepAliveOctet := false
