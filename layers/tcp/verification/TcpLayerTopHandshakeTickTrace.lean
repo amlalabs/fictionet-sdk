@@ -275,17 +275,49 @@ theorem effectiveTransmissions_snoc_none {M : Type} (a : Agreed) (tr : List (Ent
 
 theorem reached_snoc_none {M : Type} (a : Agreed) (tr : List (Entry M)) (e : Entry M)
     (he : e.event? = none) (hns : ∀ x m, e ≠ .sent x m) (hnr : ∀ x m, e ≠ .received x m)
-    (y : UInt32) (now : Nat) (th : Threshold)
+    (hnt : ∀ t, e ≠ .timerExpired t) (y : UInt32) (now : Nat) (th : Threshold)
     (hout : outstanding (sndState a (proj tr)) y = true) :
     reached a (tr ++ [e]) y now th = reached a tr y now th := by
+  have htime : retransmissionTimeouts a (tr ++ [e]) y = retransmissionTimeouts a tr y := by
+    rw [retransmissionTimeouts_snoc_other a tr y e hnt hnr, proj_snoc_none tr e he]
+    by_cases hy : earliestOutstanding a (proj tr) = some y
+    · simp [hy]
+    · have hz : retransmissionTimeouts a tr y = 0 := by
+        revert hy
+        induction tr using List.reverseRecOn with
+        | nil => intro _; rfl
+        | append_singleton pre x _ =>
+          intro hy
+          unfold retransmissionTimeouts
+          rw [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+          simp [hy]
+      simp [hy, hz]
+  have helapsed (ms : Nat) :
+      reached a (tr ++ [e]) y now (.elapsed ms) = reached a tr y now (.elapsed ms) := by
+    unfold reached
+    rw [proj_snoc_none tr e he, probeTransmissions_snoc_none a tr e he hns hnr y hout,
+      stalledSince_snoc_none a tr e he hns hnr y hout]
   cases th with
   | count n =>
     unfold reached
     rw [effectiveTransmissions_snoc_none a tr e he hns hnr y hout]
-  | elapsed ms =>
-    unfold reached
-    rw [proj_snoc_none tr e he, probeTransmissions_snoc_none a tr e he hns hnr y hout,
-      stalledSince_snoc_none a tr e he hns hnr y hout]
+  | elapsed ms => exact helapsed ms
+  | timeouts n => simp only [reached, htime]
+  | timeoutsAndElapsed n ms =>
+    rw [reached_timeoutsAndElapsed, reached_timeoutsAndElapsed, helapsed]
+    simp only [reached, htime]
+
+private theorem reached_snoc_timeout {M : Type} (a : Agreed) (tr : List (Entry M))
+    (y : UInt32) (t : Nat) (r2 : Threshold)
+    (hout : outstanding (sndState a (proj tr)) y = true) :
+    reached a (tr ++ [.timerExpired t]) y t r2 = r2ReachedAtTimeout a tr y t r2 := by
+  cases r2 with
+  | count n =>
+    unfold r2ReachedAtTimeout reached
+    rw [effectiveTransmissions_snoc_none a tr (.timerExpired t) rfl
+      (fun _ _ h => by cases h) (fun _ _ h => by cases h) y hout]
+  | elapsed ms => exact reached_elapsed_snoc_timeout a tr y t ms hout
+  | timeouts _ | timeoutsAndElapsed _ _ => rfl
 
 theorem lastCall_snoc_nonUser {M α : Type} (tr : List (Entry M)) (e : Entry M)
     (hnu : ∀ t c, e ≠ .user t c) (f : UserCall → Option α) :
@@ -468,16 +500,16 @@ private theorem endpointTraceUntimed_and_noPending_tick
       userTimeoutExpiredAt a tr t = false ∧
       probesAnswered a (proj tr) = false ∧
       ∃ y r2, earliestOutstanding a (proj tr) = some y ∧
-        (thresholds cfg a tr y).2 = some r2 ∧ reached a tr y t r2 = true ∧
+        (thresholds cfg a tr y).2 = some r2 ∧ r2ReachedAtTimeout a tr y t r2 = true ∧
         (awaitingSynAck a (proj tr) = true → ∀ f, (transmissions a tr y).2 = some f → f + 180000 ≤ t))
     (hrto_live : (kind = .rtoOnly ∨ kind = .rtoR1Off ∨ kind = .rtoR1On) →
       userTimeoutExpiredAt a tr t = false ∧
       (∀ y, earliestOutstanding a (proj tr) = some y →
-        ∀ r2, (thresholds cfg a tr y).2 = some r2 → reached a tr y t r2 = true →
+        ∀ r2, (thresholds cfg a tr y).2 = some r2 → r2ReachedAtTimeout a tr y t r2 = true →
         probesAnswered a (proj tr) = true))
     (hr1_on : kind = .rtoR1On →
       ∃ y, outstanding (sndState a (proj tr)) y = true ∧
-        reached a tr y t (thresholds cfg a tr y).1 = true ∧
+        reached a (tr ++ [.timerExpired t]) y t (thresholds cfg a tr y).1 = true ∧
         probesAnswered a (proj tr) = false) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ kind.suffix M t) reopened ∧
     NoPendingEndpointObligations cfg a (tr ++ kind.suffix M t) reopened := by
@@ -751,7 +783,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
           rw [htk]; dsimp only
           rw [proj_snoc_none tr (.timerExpired t) rfl,
             thresholds_snoc_none cfg a tr (.timerExpired t) rfl (fun _ _ h => by cases h) y,
-            reached_snoc_none a tr (.timerExpired t) rfl (fun _ _ h => by cases h) (fun _ _ h => by cases h) y t r2 hout,
+            reached_snoc_timeout a tr y t r2 hout,
             transmissions_snoc_none a tr (.timerExpired t) rfl (fun _ _ h => by cases h) y hout]
           exact ⟨hpa, heo, hr2, hreach, hsyn⟩
         | rtoOnly | rtoR1Off | rtoR1On =>
@@ -1460,8 +1492,8 @@ private theorem endpointTraceUntimed_and_noPending_tick
               rw [proj_snoc_none tr (.timerExpired t) rfl]; exact hout
             rw [thresholds_snoc_none cfg a _ (.negativeAdvice t) rfl (fun _ _ h => by cases h) y,
               thresholds_snoc_none cfg a tr (.timerExpired t) rfl (fun _ _ h => by cases h) y,
-              reached_snoc_none a _ (.negativeAdvice t) rfl (fun _ _ h => by cases h) (fun _ _ h => by cases h) y t _ hout1,
-              reached_snoc_none a tr (.timerExpired t) rfl (fun _ _ h => by cases h) (fun _ _ h => by cases h) y t _ hout]
+              reached_snoc_none a _ (.negativeAdvice t) rfl (fun _ _ h => by cases h)
+                (fun _ _ h => by cases h) (fun _ h => by cases h) y t _ hout1]
             exact hreach
           · rw [htk, proj_snoc_none _ (.negativeAdvice t) rfl, proj_snoc_none _ (.timerExpired t) rfl]
             exact hpa
@@ -1765,7 +1797,7 @@ theorem endpointTraceUntimed_tick_r2Close
     (y : UInt32) (r2 : Threshold)
     (heo : earliestOutstanding a (proj tr) = some y)
     (hr2 : (thresholds cfg a tr y).2 = some r2)
-    (hreach : reached a tr y t r2 = true)
+    (hreach : r2ReachedAtTimeout a tr y t r2 = true)
     (hsyn : awaitingSynAck a (proj tr) = true → ∀ f, (transmissions a tr y).2 = some f → f + 180000 ≤ t) :
     let tr' : List (Entry M) := tr ++ [.timerExpired t, .wire (.closed t .timeout), .report t .aborted]
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened ∧
@@ -1806,7 +1838,7 @@ theorem endpointTraceUntimed_tick_rtoOnly
     (hnest : established a (proj tr) = false)
     (hutf : userTimeoutExpiredAt a tr t = false)
     (hnr2 : ∀ y, earliestOutstanding a (proj tr) = some y →
-      ∀ r2, (thresholds cfg a tr y).2 = some r2 → reached a tr y t r2 = true →
+      ∀ r2, (thresholds cfg a tr y).2 = some r2 → r2ReachedAtTimeout a tr y t r2 = true →
       probesAnswered a (proj tr) = true) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.timerExpired t]) reopened ∧
     NoPendingEndpointObligations cfg a (tr ++ [.timerExpired t]) reopened :=
@@ -1825,7 +1857,7 @@ theorem endpointTraceUntimed_tick_rtoR1Off
     (hnest : established a (proj tr) = false)
     (hutf : userTimeoutExpiredAt a tr t = false)
     (hnr2 : ∀ y, earliestOutstanding a (proj tr) = some y →
-      ∀ r2, (thresholds cfg a tr y).2 = some r2 → reached a tr y t r2 = true →
+      ∀ r2, (thresholds cfg a tr y).2 = some r2 → r2ReachedAtTimeout a tr y t r2 = true →
       probesAnswered a (proj tr) = true) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
       (tr ++ [.timerExpired t, .negativeAdvice t]) reopened ∧
@@ -1846,10 +1878,10 @@ theorem endpointTraceUntimed_tick_rtoR1On
     (hnest : established a (proj tr) = false)
     (hutf : userTimeoutExpiredAt a tr t = false)
     (hnr2 : ∀ y, earliestOutstanding a (proj tr) = some y →
-      ∀ r2, (thresholds cfg a tr y).2 = some r2 → reached a tr y t r2 = true →
+      ∀ r2, (thresholds cfg a tr y).2 = some r2 → r2ReachedAtTimeout a tr y t r2 = true →
       probesAnswered a (proj tr) = true)
     (hr1 : ∃ y, outstanding (sndState a (proj tr)) y = true ∧
-      reached a tr y t (thresholds cfg a tr y).1 = true ∧
+      reached a (tr ++ [.timerExpired t]) y t (thresholds cfg a tr y).1 = true ∧
       probesAnswered a (proj tr) = false) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
       (tr ++ [.timerExpired t, .negativeAdvice t, .report t .excessiveRetransmission]) reopened ∧
