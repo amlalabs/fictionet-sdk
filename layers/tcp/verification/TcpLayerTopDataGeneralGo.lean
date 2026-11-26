@@ -769,7 +769,7 @@ theorem time_wait_arrive_ack_echo {B E : Type}
     refine ⟨actualStep, after, ackRun, noReset _, noReset, fun _ => ⟨?_, ?_⟩⟩
     · rw [afterRecv]
       exact recv
-    · intro staged stagedState stagedRecv _ _ _ _
+    · intro staged stagedState stagedRecv _ _ _ _ _
       obtain ⟨final, actual, _, _⟩ := TcpLayerTopCloseArriveSyncSpec.arrive_text_no_data_spec
         iR iM eR eM staged seg bytes (Or.inr (Or.inr (Or.inr (stagedState.trans afterState))))
         (by rw [stagedRecv, afterRecv]; exact fin) (by rw [stagedRecv, afterRecv]; exact recv)
