@@ -92,7 +92,7 @@ theorem hca_rx_of_cong_sync {Bf Rn : Type}
   obtain ⟨-, huna, hnxt⟩ := snd_una_nxt hm hft hsyn
   have hout' : outstanding (sndState inc.agreed inc.proto) y = true := hout
   obtain ⟨yN, h1, h2, hyN⟩ := outstanding_nat _ _ _ y huna hnxt hle hspan hout'
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hca⟩ := hm.cong_sync hft hest
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hca, -⟩ := hm.cong_sync hft hest
   have hocc' : occupies s.seg (UInt32.ofNat yN) = true := by rw [hyN]; exact hocc
   have hcs := hca i s n hi hs hss yN h1 h2 hocc'
   simp only [] at hcs

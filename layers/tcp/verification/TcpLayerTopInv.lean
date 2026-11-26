@@ -383,9 +383,438 @@ def rowAvoidanceHistory {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) :
         (row.congestion.round_end.val ≤ y → caSum = 0) ∧
         (y < row.congestion.round_end.val → caSum ≤ maxSmssInRange tr i (tr.length - 1))
 
+/-- The growth budget after a repair (RFC 5681 section 4.3: after the repair,
+congestion avoidance), over outstanding segments sent after it: while no loss
+or timeout follows the repair and no record after its reaction burst lowers
+cwnd, ssthresh is at most cwnd outside TIME-WAIT, and the cwnd growth recorded since a later
+send is zero at or past `round_end` and at most the largest SMSS since the
+send before it. -/
+def rowRepairHistory {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  let tr := entries inc.log
+  ∀ i x0 m0, i < tr.length → tr[i]? = some (.received x0 m0) →
+    repairs inc.agreed (tr.take i) x0 = true →
+    (∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
+      (match e' with
+       | .lossDetected _ _ | .timerExpired _ => False
+       | .congestion _ c' =>
+           reactionEnd tr i ≤ k →
+           ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
+       | _ => True)) →
+    (row.state ≠ .TimeWait → row.congestion.ssthresh.val ≤ row.congestion.cwnd.val) ∧
+    ∀ i' s n, i < i' → i' < tr.length → tr[i']? = some (.sent s n) →
+      streamSend inc.agreed (proj (tr.take i')) s.seg = true →
+      ∀ y : Nat, row.send.una.val ≤ y → y < row.send.max.val →
+        occupies s.seg (UInt32.ofNat y) = true →
+        let gSum := (((List.range tr.length).filter (fun k => i' < k ∧ k ≤ tr.length - 1)).map
+          fun k => match tr[k]?, congestionNow (tr.take k) with
+            | some (.congestion _ c), some pc =>
+              if cubicOn (tr.take k) = false then c.cwnd - pc.cwnd else 0
+            | _, _ => 0).sum
+        (row.congestion.round_end.val ≤ y → gSum = 0) ∧
+        (y < row.congestion.round_end.val → gSum ≤ maxSmssInRange tr i' (tr.length - 1))
+
 /-- The row invariant and the frame read the same congestion history. -/
 def rowCongestionHistory {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
-  rowPreviousLoss row inc ∧ rowAvoidanceHistory row inc
+  rowPreviousLoss row inc ∧ rowAvoidanceHistory row inc ∧ rowRepairHistory row inc
+
+/-! ### `rowRepairHistory` across appended entries that grow nothing -/
+
+theorem repairHist_reactionEnd_append {M : Type} (tr es : List (Entry M)) (i : Nat)
+    (h : reactionEnd tr i < tr.length) : reactionEnd (tr ++ es) i = reactionEnd tr i := by
+  unfold reactionEnd at h ⊢
+  dsimp only at h ⊢
+  have hlen : ((tr.drop (i + 1)).takeWhile Entry.isReaction).length < (tr.drop (i + 1)).length := by
+    rw [List.length_drop]; omega
+  rw [List.drop_append_of_le_length (by omega), List.takeWhile_append]
+  split
+  · rename_i heq; exact absurd heq (Nat.ne_of_lt hlen)
+  · rfl
+
+/-- Sums over the entries after `i'` of a log with entries appended: the old
+terms agree and the appended ones are zero. -/
+theorem repairHist_sum_append (L E i' : Nat) (F G : Nat → Nat)
+    (hFG : ∀ k < L, F k = G k) (hz : ∀ k, L ≤ k → k < L + E → F k = 0) :
+    (((List.range (L + E)).filter (fun k => decide (i' < k ∧ k ≤ L + E - 1))).map F).sum =
+      (((List.range L).filter (fun k => decide (i' < k ∧ k ≤ L - 1))).map G).sum := by
+  have e1 : (List.range (L + E)).filter (fun k => decide (i' < k ∧ k ≤ L + E - 1)) =
+      (List.range (L + E)).filter (fun k => decide (i' < k)) := by
+    apply List.filter_congr; intro k hk; rw [List.mem_range] at hk
+    simp only [decide_eq_decide]; omega
+  have e2 : (List.range L).filter (fun k => decide (i' < k ∧ k ≤ L - 1)) =
+      (List.range L).filter (fun k => decide (i' < k)) := by
+    apply List.filter_congr; intro k hk; rw [List.mem_range] at hk
+    simp only [decide_eq_decide]; omega
+  rw [e1, e2]
+  have hL : (((List.range L).filter (fun k => decide (i' < k))).map F).sum =
+      (((List.range L).filter (fun k => decide (i' < k))).map G).sum := by
+    congr 1
+    apply List.map_congr_left
+    intro k hk
+    exact hFG k (List.mem_range.mp (List.mem_filter.mp hk).1)
+  rw [← hL]
+  clear hL e1 e2
+  induction E with
+  | zero => rfl
+  | succ E ih =>
+    rw [show L + (E + 1) = (L + E) + 1 by omega, List.range_succ, List.filter_append,
+      List.map_append, List.sum_append, ih (fun k h1 h2 => hz k h1 (by omega))]
+    have h0 : (([L + E].filter (fun k => decide (i' < k))).map F).sum = 0 := by
+      by_cases hc : i' < L + E
+      · rw [List.filter_cons_of_pos (by simpa using hc), List.filter_nil, List.map_singleton,
+          List.sum_singleton]
+        exact hz (L + E) (by omega) (by omega)
+      · rw [List.filter_cons_of_neg (by simpa using hc), List.filter_nil]; rfl
+    rw [h0, Nat.add_zero]
+
+theorem repairHist_foldl_max_ge (l : List Nat) (a : Nat) : a ≤ l.foldl max a := by
+  induction l generalizing a with
+  | nil => exact Nat.le_refl _
+  | cons y l ih => exact Nat.le_trans (Nat.le_max_left a y) (ih (max a y))
+
+theorem repairHist_foldl_max_range_add (n m : Nat) (P Q : Nat → Bool) (F G : Nat → Option Nat)
+    (hPQ : ∀ k < n, P k = Q k) (hFG : ∀ k < n, F k = G k) :
+    (((List.range n).filter Q).filterMap G).foldl max 0 ≤
+      (((List.range (n + m)).filter P).filterMap F).foldl max 0 := by
+  rw [List.range_add, List.filter_append, List.filterMap_append, List.foldl_append]
+  have h1 : ((List.range n).filter P).filterMap F = ((List.range n).filter Q).filterMap G := by
+    rw [List.filter_congr (fun k hk => hPQ k (List.mem_range.mp hk))]
+    apply List.filterMap_congr
+    intro k hk
+    exact hFG k (List.mem_range.mp (List.mem_filter.mp hk).1)
+  rw [h1]
+  exact repairHist_foldl_max_ge _ _
+
+theorem repairHist_maxSmss_append {M : Type} (tr es : List (Entry M)) (i : Nat) :
+    maxSmssInRange tr i (tr.length - 1) ≤
+      maxSmssInRange (tr ++ es) i ((tr ++ es).length - 1) := by
+  unfold maxSmssInRange
+  rw [List.length_append]
+  exact repairHist_foldl_max_range_add tr.length es.length _ _ _ _
+    (fun k hk => by simp only [decide_eq_decide]; omega)
+    (fun k hk => by rw [List.getElem?_append_left hk])
+
+
+/-- After a timer expiry with no receive after it, no repair before it has an
+expiry-free tail, so `rowRepairHistory` holds of any row. -/
+theorem rowRepairHistory_after_timer {Bf Rn : Type} {c : conn.Conn Bf Rn} {inc : Inc Msg}
+    (tr es : List (Entry Msg)) (t : Nat)
+    (hlog : entries inc.log = tr ++ Entry.timerExpired t :: es)
+    (hes : ∀ e ∈ es, ∀ x m, e ≠ .received x m) :
+    rowRepairHistory c inc := by
+  unfold rowRepairHistory
+  dsimp only
+  rw [hlog]
+  intro i x0 m0 hi hget _ hprem
+  have hiL : i < tr.length := by
+    by_contra hge
+    rcases Nat.lt_or_ge tr.length i with hlt | hle
+    · obtain ⟨j, rfl⟩ : ∃ j, i = tr.length + 1 + j := ⟨i - tr.length - 1, by omega⟩
+      rw [List.getElem?_append_right (by omega),
+        show tr.length + 1 + j - tr.length = j + 1 by omega, List.getElem?_cons_succ] at hget
+      exact absurd rfl (hes _ (List.mem_of_getElem? hget) x0 m0)
+    · rw [show i = tr.length by omega, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
+        List.getElem?_cons_zero] at hget
+      cases hget
+  exact (hprem tr.length hiL (by simp) (.timerExpired t)
+    (by rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]; rfl)).elim
+
+
+/-- A log entry that ends the premise of `rowRepairHistory` for every repair
+before it: a loss detection or a timer expiry. -/
+theorem rowRepairHistory_of_kill {Bf Rn : Type} {c : conn.Conn Bf Rn} {inc : Inc Msg}
+    (k : Nat) (e : Entry Msg) (hk : (entries inc.log)[k]? = some e)
+    (hkill : (∃ t y, e = .lossDetected t y) ∨ ∃ t, e = .timerExpired t)
+    (hnorep : ∀ i x m, k < i → (entries inc.log)[i]? = some (.received x m) →
+      repairs inc.agreed ((entries inc.log).take i) x = false) :
+    rowRepairHistory c inc := by
+  unfold rowRepairHistory
+  dsimp only
+  intro i x0 m0 hi hget hrep hprem
+  rcases Nat.lt_trichotomy i k with hlt | heq | hgt
+  · have hkL : k < (entries inc.log).length := by
+      by_contra h; rw [List.getElem?_eq_none (by omega)] at hk; cases hk
+    rcases hkill with ⟨t, y, rfl⟩ | ⟨t, rfl⟩
+    · exact (hprem k hlt hkL _ hk).elim
+    · exact (hprem k hlt hkL _ hk).elim
+  · subst heq; rw [hget] at hk
+    rcases hkill with ⟨t, y, rfl⟩ | ⟨t, rfl⟩ <;> cases hk
+  · rw [hnorep i x0 m0 hgt hget] at hrep; cases hrep
+
+theorem lossEpisode_snoc_step (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (h : (lossEpisode a tr).1 = none) (he : ∀ t y, e ≠ .lossDetected t y) :
+    (lossEpisode a (tr ++ [e])).1 = none := by
+  unfold lossEpisode at h ⊢
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  generalize List.foldl _ (none, none) (prefixes tr) = acc at h ⊢
+  obtain ⟨a1, a2⟩ := acc
+  dsimp only at h
+  subst h
+  cases e with
+  | lossDetected t y => exact absurd rfl (he t y)
+  | sent x m =>
+    dsimp only
+    cases a2 with
+    | none => rfl
+    | some w =>
+      dsimp only
+      split
+      · split <;> rfl
+      · rfl
+  | received x m =>
+    dsimp only
+    cases a2 with
+    | none => rfl
+    | some w => dsimp only; split <;> rfl
+  | timerExpired t => rfl
+  | _ => rfl
+
+theorem lossEpisode_none_append (a : Agreed) (L rest : List (Entry Msg))
+    (h : (lossEpisode a L).1 = none) (hrest : ∀ e ∈ rest, ∀ t y, e ≠ .lossDetected t y) :
+    (lossEpisode a (L ++ rest)).1 = none := by
+  induction rest using List.reverseRecOn with
+  | nil => rw [List.append_nil]; exact h
+  | append_singleton rs e ih =>
+    rw [← List.append_assoc]
+    exact lossEpisode_snoc_step a _ e (ih (fun e' he' => hrest e' (List.mem_append_left _ he')))
+      (hrest e (List.mem_append_right _ (List.mem_singleton_self e)))
+
+/-- After a repairing receive no loss episode runs. -/
+theorem lossEpisode_after_repair (a : Agreed) (tr : List (Entry Msg)) (x : Rx) (m : RecvMore)
+    (hrep : repairs a tr x = true) : (lossEpisode a (tr ++ [.received x m])).1 = none := by
+  unfold repairs at hrep
+  unfold lossEpisode at hrep ⊢
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  generalize List.foldl _ (none, none) (prefixes tr) = acc at hrep ⊢
+  obtain ⟨a1, a2⟩ := acc
+  cases a1 with
+  | none => cases hrep
+  | some ep =>
+    dsimp only at hrep ⊢
+    have hp : proj (tr ++ [Entry.received x m]) = proj tr ++ [.received x] := by
+      unfold proj; rw [List.filterMap_append]; rfl
+    rw [hp, hrep]
+    rfl
+
+/-- In a log with a loss episode running, every repairing receive is followed
+by a loss detection. -/
+theorem lossDetected_after_repair (a : Agreed) (tr : List (Entry Msg)) (i : Nat) (x : Rx)
+    (m : RecvMore) (hi : tr[i]? = some (.received x m)) (hrep : repairs a (tr.take i) x = true)
+    (hep : (lossEpisode a tr).1.isSome = true) :
+    ∃ k t y, i < k ∧ tr[k]? = some (.lossDetected t y) := by
+  have hiL : i < tr.length := by
+    by_contra h; rw [List.getElem?_eq_none (by omega)] at hi; cases hi
+  obtain ⟨_, hti⟩ := List.getElem?_eq_some_iff.mp hi
+  have hsplit : tr = (tr.take i ++ [.received x m]) ++ tr.drop (i + 1) := by
+    conv_lhs => rw [← List.take_append_drop i tr, List.drop_eq_getElem_cons hiL, hti]
+    simp
+  by_contra hno
+  have hrest : ∀ e ∈ tr.drop (i + 1), ∀ t y, e ≠ .lossDetected t y := by
+    intro e he t y hey
+    subst hey
+    obtain ⟨j, hj⟩ := List.mem_iff_getElem?.mp he
+    rw [List.getElem?_drop] at hj
+    exact hno ⟨i + 1 + j, t, y, by omega, hj⟩
+  have hnone := lossEpisode_none_append a _ _ (lossEpisode_after_repair a _ x m hrep) hrest
+  rw [hsplit, hnone] at hep
+  cases hep
+
+/-- While a loss episode runs, every repair in the log is followed by a loss
+detection, so `rowRepairHistory` holds of any row after entries that make no
+repair. -/
+theorem rowRepairHistory_in_episode {Bf Rn : Type} {c' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (es : List (Entry Msg))
+    (hlog : entries inc'.log = entries inc.log ++ es) (hag : inc'.agreed = inc.agreed)
+    (hep : (lossEpisode inc.agreed (entries inc.log)).1.isSome = true)
+    (hnoRepair : ∀ j x m, es[j]? = some (.received x m) →
+      repairs inc.agreed ((entries inc.log ++ es).take ((entries inc.log).length + j)) x = false) :
+    rowRepairHistory c' inc' := by
+  unfold rowRepairHistory
+  dsimp only
+  rw [hlog, hag]
+  set tr := entries inc.log with htr
+  intro i x0 m0 hi hget hrep hprem
+  have hiL : i < tr.length := by
+    by_contra hge
+    obtain ⟨j, rfl⟩ : ∃ j, i = tr.length + j := ⟨i - tr.length, by omega⟩
+    rw [List.getElem?_append_right (by omega), show tr.length + j - tr.length = j by omega] at hget
+    rw [hnoRepair j x0 m0 hget] at hrep
+    cases hrep
+  rw [List.getElem?_append_left hiL] at hget
+  rw [List.take_append_of_le_length (Nat.le_of_lt hiL)] at hrep
+  obtain ⟨k, t, y, hik, hk⟩ := lossDetected_after_repair inc.agreed tr i x0 m0 hget hrep hep
+  have hkL : k < tr.length := by
+    by_contra h; rw [List.getElem?_eq_none (by omega)] at hk; cases hk
+  exact (hprem k hik (by rw [List.length_append]; omega) (.lossDetected t y)
+    (by rw [List.getElem?_append_left hkL]; exact hk)).elim
+
+theorem repairHist_takeWhile_le {α : Type} (p : α → Bool) (l : List α) (k : Nat) (e : α)
+    (h : l[k]? = some e) (hp : p e = false) : (l.takeWhile p).length ≤ k := by
+  induction l generalizing k with
+  | nil => cases h
+  | cons a l ih =>
+    cases k with
+    | zero =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at h
+      subst h
+      simp [List.takeWhile_cons, hp]
+    | succ k =>
+      simp only [List.getElem?_cons_succ] at h
+      rw [List.takeWhile_cons]
+      split
+      · simp only [List.length_cons]; exact Nat.succ_le_succ (ih k h)
+      · simp
+
+/-- A record after the old log that lowers cwnd ends the premise of
+`rowRepairHistory` for every repair in the old log (the receive or ICMP entry
+before it is not a reaction), so `rowRepairHistory` holds of any row after
+entries that make no repair. -/
+theorem rowRepairHistory_of_cut {Bf Rn : Type} {c' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (es : List (Entry Msg))
+    (hlog : entries inc'.log = entries inc.log ++ es) (hag : inc'.agreed = inc.agreed)
+    (e0 : Entry Msg) (he0 : es[0]? = some e0) (hr0 : e0.isReaction = false)
+    (j : Nat) (t : Nat) (cv pc : CongestionVars) (hj : es[j]? = some (.congestion t cv))
+    (hpc : congestionNow ((entries inc.log ++ es).take ((entries inc.log).length + j)) = some pc)
+    (hlt : cv.cwnd < pc.cwnd)
+    (hnoRepair : ∀ j x m, es[j]? = some (.received x m) →
+      repairs inc.agreed ((entries inc.log ++ es).take ((entries inc.log).length + j)) x = false) :
+    rowRepairHistory c' inc' := by
+  unfold rowRepairHistory
+  dsimp only
+  rw [hlog, hag]
+  set tr := entries inc.log with htr
+  intro i x0 m0 hi hget hrep hprem
+  have hiL : i < tr.length := by
+    by_contra hge
+    obtain ⟨j, rfl⟩ : ∃ j, i = tr.length + j := ⟨i - tr.length, by omega⟩
+    rw [List.getElem?_append_right (by omega), show tr.length + j - tr.length = j by omega] at hget
+    rw [hnoRepair j x0 m0 hget] at hrep
+    cases hrep
+  have hjL : j < es.length := by
+    by_contra h; rw [List.getElem?_eq_none (by omega)] at hj; cases hj
+  have hre : reactionEnd (tr ++ es) i ≤ tr.length := by
+    unfold reactionEnd
+    dsimp only
+    have hget0 : ((tr ++ es).drop (i + 1))[tr.length - (i + 1)]? = some e0 := by
+      rw [List.getElem?_drop, show i + 1 + (tr.length - (i + 1)) = tr.length by omega,
+        List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]
+      exact he0
+    have := repairHist_takeWhile_le Entry.isReaction _ _ _ hget0 hr0
+    omega
+  have h := hprem (tr.length + j) (by omega) (by rw [List.length_append]; omega)
+    (.congestion t cv)
+    (by rw [List.getElem?_append_right (by omega), show tr.length + j - tr.length = j by omega]
+        exact hj)
+  have := h (by omega) pc hpc
+  omega
+
+/-- `rowRepairHistory` across entries appended after the old log that make no
+repair and record no cwnd growth, with ssthresh not raised, cwnd not lowered, `round_end` kept or moved to SND.MAX,
+SND.UNA not lowered, SND.MAX not raised, and TIME-WAIT not left. -/
+theorem rowRepairHistory_append {Bf Rn : Type} {c c' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (es : List (Entry Msg)) (hold : rowRepairHistory c inc)
+    (hlog : entries inc'.log = entries inc.log ++ es) (hag : inc'.agreed = inc.agreed)
+    (hss : c'.congestion.ssthresh.val ≤ c.congestion.ssthresh.val)
+    (hcw : c.congestion.cwnd.val ≤ c'.congestion.cwnd.val)
+    (hre : c'.congestion.round_end.val = c.congestion.round_end.val ∨
+      c'.congestion.round_end.val = c.send.max.val)
+    (huna : c.send.una.val ≤ c'.send.una.val) (hmax : c'.send.max.val ≤ c.send.max.val)
+    (hst : c'.state ≠ .TimeWait → c.state ≠ .TimeWait)
+    (hnoRepair : ∀ j x m, es[j]? = some (.received x m) →
+      repairs inc.agreed ((entries inc.log ++ es).take ((entries inc.log).length + j)) x = false)
+    (hnoGrow : ∀ j t cv pc, es[j]? = some (.congestion t cv) →
+      congestionNow ((entries inc.log ++ es).take ((entries inc.log).length + j)) = some pc →
+      cv.cwnd ≤ pc.cwnd) :
+    rowRepairHistory c' inc' := by
+  unfold rowRepairHistory at hold ⊢
+  dsimp only at hold ⊢
+  rw [hlog, hag]
+  set tr := entries inc.log with htr
+  intro i x0 m0 hi hget hrep hprem
+  -- the repair is one of the old log's receives
+  have hiL : i < tr.length := by
+    by_contra hge
+    obtain ⟨j, rfl⟩ : ∃ j, i = tr.length + j := ⟨i - tr.length, by omega⟩
+    rw [List.getElem?_append_right (by omega), show tr.length + j - tr.length = j by omega] at hget
+    rw [hnoRepair j x0 m0 hget] at hrep
+    cases hrep
+  have hget' : tr[i]? = some (.received x0 m0) := by
+    rw [List.getElem?_append_left hiL] at hget; exact hget
+  have hrep' : repairs inc.agreed (tr.take i) x0 = true := by
+    rw [List.take_append_of_le_length (Nat.le_of_lt hiL)] at hrep; exact hrep
+  have hprem' : ∀ k, i < k → k < tr.length → ∀ e', tr[k]? = some e' →
+      (match e' with
+       | .lossDetected _ _ | .timerExpired _ => False
+       | .congestion _ c' =>
+           reactionEnd tr i ≤ k →
+           ∀ pc', congestionNow (tr.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
+       | _ => True) := by
+    intro k hk1 hk2 e' he
+    have h := hprem k hk1 (by rw [List.length_append]; omega) e'
+      (by rw [List.getElem?_append_left hk2]; exact he)
+    cases e' <;> try exact h
+    intro hre' pc' hpc'
+    exact h (by rw [repairHist_reactionEnd_append _ _ _ (by omega)]; exact hre') pc'
+      (by rw [List.take_append_of_le_length (by omega)]; exact hpc')
+  obtain ⟨hssOld, hsum⟩ := hold i x0 m0 hiL hget' hrep' hprem'
+  refine ⟨fun h => by have := hssOld (hst h); omega, ?_⟩
+  intro i' s n hii' hi' hget2 hstream y hy1 hy2 hocc
+  -- the appended terms are zero
+  have hz : ∀ k, tr.length ≤ k → k < tr.length + es.length →
+      (match (tr ++ es)[k]?, congestionNow ((tr ++ es).take k) with
+        | some (.congestion _ c), some pc =>
+          if cubicOn ((tr ++ es).take k) = false then c.cwnd - pc.cwnd else 0
+        | _, _ => 0) = 0 := by
+    intro k hk1 hk2
+    obtain ⟨j, rfl⟩ : ∃ j, k = tr.length + j := ⟨k - tr.length, by omega⟩
+    rw [List.getElem?_append_right (by omega), show tr.length + j - tr.length = j by omega]
+    cases hj : es[j]? with
+    | none => rfl
+    | some e =>
+      cases e with
+      | congestion t cv =>
+        cases hpc : congestionNow ((tr ++ es).take (tr.length + j)) with
+        | none => rfl
+        | some pc =>
+          dsimp only
+          rw [Nat.sub_eq_zero_of_le (hnoGrow j t cv pc hj hpc)]
+          split <;> rfl
+      | _ => rfl
+  have hlenA : (tr ++ es).length = tr.length + es.length := List.length_append
+  by_cases hi'L : i' < tr.length
+  · have hget2' : tr[i']? = some (.sent s n) := by
+      rw [List.getElem?_append_left hi'L] at hget2; exact hget2
+    have hstream' : streamSend inc.agreed (proj (tr.take i')) s.seg = true := by
+      rw [List.take_append_of_le_length (Nat.le_of_lt hi'L)] at hstream; exact hstream
+    obtain ⟨o1, o2⟩ := hsum i' s n hii' hi'L hget2' hstream' y (by omega) (by omega) hocc
+    have heq := repairHist_sum_append tr.length es.length i' _ _
+      (fun k hk => by
+        show (match (tr ++ es)[k]?, congestionNow ((tr ++ es).take k) with
+          | some (.congestion _ c), some pc =>
+            if cubicOn ((tr ++ es).take k) = false then c.cwnd - pc.cwnd else 0
+          | _, _ => 0) = (match tr[k]?, congestionNow (tr.take k) with
+          | some (.congestion _ c), some pc =>
+            if cubicOn (tr.take k) = false then c.cwnd - pc.cwnd else 0
+          | _, _ => 0)
+        rw [List.getElem?_append_left hk, List.take_append_of_le_length (Nat.le_of_lt hk)])
+      hz
+    have hM := repairHist_maxSmss_append tr es i'
+    rw [hlenA] at hM
+    rw [hlenA, heq]
+    rcases hre with hre | hre
+    · rw [hre]
+      exact ⟨o1, fun h => Nat.le_trans (o2 h) hM⟩
+    · rw [hre]
+      refine ⟨fun h => absurd h (by omega), fun _ => ?_⟩
+      by_cases hr : c.congestion.round_end.val ≤ y
+      · rw [o1 hr]; exact Nat.zero_le _
+      · exact Nat.le_trans (o2 (by omega)) hM
+  · rw [hlenA, repairHist_sum_append tr.length es.length i' _ _ (fun _ _ => rfl) hz]
+    have hnil : (List.range tr.length).filter (fun k => decide (i' < k ∧ k ≤ tr.length - 1)) = [] :=
+      List.filter_eq_nil_iff.mpr (fun k hk => by
+        rw [List.mem_range] at hk; simp only [decide_eq_true_eq]; omega)
+    rw [hnil]
+    exact ⟨fun _ => rfl, fun _ => Nat.zero_le _⟩
+
 
 /-- Full row <-> incarnation refinement map between a live row `row` (at record
 ID `nm`) and its current `HostForm.Inc` incarnation `inc` across Phases 1–4. -/

@@ -534,9 +534,16 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       rcases s59 with ⟨h0, h1⟩ | ⟨w0, h1, h2⟩
       · rw [h1]; exact h0
       · rw [h1]; exact h2
-    · dsimp only
-      intro i s n _ _ _ y hy1 hy2
-      exact absurd (Nat.lt_of_le_of_lt hy1 hy2) (Nat.lt_irrefl _)
+    · refine ⟨?_, ?_⟩
+      · dsimp only
+        intro i s n _ _ _ y hy1 hy2
+        exact absurd (Nat.lt_of_le_of_lt hy1 hy2) (Nat.lt_irrefl _)
+      · -- the restored row is in TIME-WAIT with nothing outstanding
+        unfold rowRepairHistory
+        dsimp only
+        intro _ _ _ _ _ _ _
+        exact ⟨fun h => absurd rfl h,
+          fun _ _ _ _ _ _ _ y hy1 hy2 => absurd (Nat.lt_of_le_of_lt hy1 hy2) (Nat.lt_irrefl _)⟩
   · -- ecn_sync
     rw [hP, hE]
     refine ⟨s60, s61, s62, s63, s64, s65, fun h => s66 ?_, fun h => absurd rfl h,
