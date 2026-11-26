@@ -96,9 +96,6 @@ def
       let (_, self1) ← Tcp.step_clock memoryMemoryInst self now
       let self2 ← Tcp.report memoryMemoryInst self1 e
       ok (fictionet_core.layer.Arrival.Done, self2)
-  | fictionet_interface_datagrams.Up.PathMtu _ _ =>
-    let (_, self1) ← Tcp.step_clock memoryMemoryInst self now
-    ok (fictionet_core.layer.Arrival.Done, self1)
   | fictionet_interface_datagrams.Up.ProbeDue _ _ =>
     let (_, self1) ← Tcp.step_clock memoryMemoryInst self now
     ok (fictionet_core.layer.Arrival.Done, self1)

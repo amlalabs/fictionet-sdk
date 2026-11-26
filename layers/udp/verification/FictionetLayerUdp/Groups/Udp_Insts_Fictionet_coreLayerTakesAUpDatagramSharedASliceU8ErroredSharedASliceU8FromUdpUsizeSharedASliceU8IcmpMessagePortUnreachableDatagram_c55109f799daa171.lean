@@ -68,8 +68,6 @@ def
     | fictionet_interface_datagrams.Upward.Error _ e =>
       let a ← Udp.report memoryMemoryInst self e
       ok (a, self)
-  | fictionet_interface_datagrams.Up.PathMtu _ _ =>
-    ok (fictionet_core.layer.Arrival.Done, self)
   | fictionet_interface_datagrams.Up.ProbeDue _ _ =>
     ok (fictionet_core.layer.Arrival.Done, self)
 
