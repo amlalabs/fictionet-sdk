@@ -1034,7 +1034,9 @@ private theorem coldRx_false_of_mask_zero {c : conn.Conn B E}
 /-- The retransmission clocks after `advance_una_inner` moved SND.UNA to `ack`: SND.UNA's
 time kept or set to now, the probe time kept or cleared, the outstanding time kept or set to
 now, and the retransmission timer off, at least now plus the RTO after the ACK's sample, or,
-on a full ACK without ECN-Echo while the RFC 3168 section 6.1.2 hold is on, kept as it was. -/
+on a full ACK without ECN-Echo while the RFC 3168 section 6.1.2 hold is on, kept as it was.
+On a partial ACK (data still outstanding), SND.UNA's time is now, the R1 advice is cleared,
+and with idle on the outstanding time is now. -/
 def AdvanceUnaTimers (c c' : conn.Conn B E) (ack : U64) (ece_block : Bool) : Prop :=
   (c'.retrans.una_since = c.retrans.una_since ∨ c'.retrans.una_since = c.now) ∧
   (c'.retrans.probe_since = c.retrans.probe_since ∨ c'.retrans.probe_since = seq.FAR) ∧
@@ -1042,7 +1044,9 @@ def AdvanceUnaTimers (c c' : conn.Conn B E) (ack : U64) (ece_block : Bool) : Pro
   (c'.timers.retransmit = seq.FAR ∨
     (core.num.U64.saturating_add c.now (connRtoU64 c')).val ≤ c'.timers.retransmit.val ∨
     (ack = c.send.max ∧ ece_block = false ∧ c.ecn.timer_hold = true ∧
-      c'.timers.retransmit = c.timers.retransmit))
+      c'.timers.retransmit = c.timers.retransmit)) ∧
+  (ack.val < c.send.max.val → c'.retrans.una_since = c.now ∧ c'.retrans.r1_advised = false ∧
+    (c.idle = .On → c'.outstanding_since = c.now))
 
 private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
@@ -1425,7 +1429,9 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
         (tm.retransmit = seq.FAR ∨
           (core.num.U64.saturating_add self1.now (connRtoU64 self1)).val ≤ tm.retransmit.val ∨
           (ack = self1.send.max ∧ ece_block = false ∧ self1.ecn.timer_hold = true ∧
-            tm.retransmit = self1.timers.retransmit)) := by
+            tm.retransmit = self1.timers.retransmit)) ∧
+        (ack.val < self1.send.max.val → ret.una_since = self1.now ∧ ret.r1_advised = false ∧
+          (self1.idle = .On → os = self1.now)) := by
     by_cases hge : ack >= self1.send.max
     · have noPartial : ¬ ack.val < self1.send.max.val := by
         have ge : self1.send.max.val ≤ ack.val := hge
@@ -1442,7 +1448,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
           by simp only [hrx, ↓reduceIte]; change Std.bind (conn.Conn.set_retransmit iR iM eR eM base seq.FAR) _ = _; rw [hsr, bind_ok],
           tm, base.retrans, self1.outstanding_since,
           rfl, ha, htw, hp, hi, Or.inl (by rw [hre, ha, htw, hp, hi]; exact hw), rfl, rfl, rfl, rfl, rfl, id, ⟨fun partialAck => (noPartial partialAck).elim, fun _ rx _ => (rx hrx).elim,
-            Or.inl rfl, Or.inr rfl, Or.inl rfl, Or.inl hre⟩⟩
+            Or.inl rfl, Or.inr rfl, Or.inl rfl, Or.inl hre, fun p => (noPartial p).elim⟩⟩
       · simp only [hrx, ↓reduceIte]
         cases hth : self1.ecn.timer_hold with
         | false =>
@@ -1452,7 +1458,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
             tm, base.retrans,
             self1.outstanding_since, rfl, ha, htw, hp, hi,
             Or.inl (by rw [hre, ha, htw, hp, hi]; exact hw), rfl, rfl, rfl, rfl, rfl, id, ⟨fun partialAck => (noPartial partialAck).elim, fun _ _ hold => by simp only [hth, Bool.false_eq_true] at hold,
-              Or.inl rfl, Or.inr rfl, Or.inl rfl, Or.inl hre⟩⟩
+              Or.inl rfl, Or.inr rfl, Or.inl rfl, Or.inl hre, fun p => (noPartial p).elim⟩⟩
         | true =>
           simp only [↓reduceIte]
           cases hece : ece_block with
@@ -1460,7 +1466,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
             exact ⟨{ base with changed := true }, by simp only [Bool.false_eq_true, ↓reduceIte]; rfl,
               self1.timers, base.retrans, self1.outstanding_since,
               rfl, rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl, rfl, rfl, id, ⟨fun partialAck => (noPartial partialAck).elim, fun _ _ _ => rfl,
-                Or.inl rfl, Or.inr rfl, Or.inl rfl, Or.inr (Or.inr ⟨fullEq, by trivial, by trivial, by trivial⟩)⟩⟩
+                Or.inl rfl, Or.inr rfl, Or.inl rfl, Or.inr (Or.inr ⟨fullEq, by trivial, by trivial, by trivial⟩), fun p => (noPartial p).elim⟩⟩
           | true =>
             obtain ⟨rto, hrto⟩ := rto_ms_total iR iM eR eM base
             set at_ := core.num.U64.saturating_add self1.now rto
@@ -1477,7 +1483,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
                 tm, base.retrans, self1.outstanding_since,
                 rfl, ha, htw, hp, hi, Or.inl (by rw [hre, ha, htw, hp, hi]; exact hw), rfl, rfl, rfl, rfl, rfl, id, ⟨fun partialAck => (noPartial partialAck).elim, fun _ _ _ => Or.inr (by rw [hre]; change at_ = core.num.U64.saturating_add self1.now (connRtoU64 self1); rw [← rtoEq]),
                   Or.inl rfl, Or.inr rfl, Or.inl rfl, Or.inr (Or.inl (Nat.le_of_eq (congrArg UScalar.val
-                    (by rw [hre, ← rtoEq]))))⟩⟩
+                    (by rw [hre, ← rtoEq])))), fun p => (noPartial p).elim⟩⟩
             · have keptFinite : self1.timers.retransmit ≠ seq.FAR := by
                 intro equal
                 simp [equal] at hc2
@@ -1494,7 +1500,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
               exact ⟨{ base with changed := true }, by simp only [hc2, Bool.false_eq_true, ↓reduceIte]; rfl,
                 self1.timers, base.retrans, self1.outstanding_since,
                 rfl, rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl, rfl, rfl, id, ⟨fun partialAck => (noPartial partialAck).elim, fun _ _ _ => Or.inl ⟨rfl, keptFinite, deadlineLe⟩,
-                  Or.inl rfl, Or.inr rfl, Or.inl rfl, Or.inr (Or.inl deadlineLe)⟩⟩
+                  Or.inl rfl, Or.inr rfl, Or.inl rfl, Or.inr (Or.inl deadlineLe), fun p => (noPartial p).elim⟩⟩
     · simp only [hge, ↓reduceIte]
       let base := { self1 with retrans := { self1.retrans with una_since := self1.now, r1_advised := false } }
       obtain ⟨rto, hrto⟩ := rto_ms_total iR iM eR eM base
@@ -1576,7 +1582,8 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
         refine ⟨{ base with changed := true, timers := tm }, ?_,
           tm, base.retrans, self1.outstanding_since,
           rfl, ha, htw, hp, hi, hw, rfl, rfl, rfl, rfl, rfl, (fun h => by cases h), ⟨fun _ => timerArmed, fun full _ _ => (hge (by rw [full])).elim,
-            Or.inr rfl, Or.inl rfl, Or.inl rfl, Or.inr (Or.inl deadlineLe)⟩⟩
+            Or.inr rfl, Or.inl rfl, Or.inl rfl, Or.inr (Or.inl deadlineLe),
+            fun _ => ⟨rfl, rfl, fun hon => by unfold alive.Conn.idle_on at hb; simp [hon] at hb⟩⟩⟩
         rw [hrto, bind_ok]
         simp only [lift, bind_ok]
         rw [hs2_ok, bind_ok, hb, bind_ok]
@@ -1586,14 +1593,15 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
         refine ⟨{ base with changed := true, timers := tm, outstanding_since := self1.now }, ?_,
           tm, base.retrans, self1.now,
           rfl, ha, htw, hp, hi, hw, rfl, rfl, rfl, rfl, rfl, (fun h => by cases h), ⟨fun _ => timerArmed, fun full _ _ => (hge (by rw [full])).elim,
-            Or.inr rfl, Or.inl rfl, Or.inr rfl, Or.inr (Or.inl deadlineLe)⟩⟩
+            Or.inr rfl, Or.inl rfl, Or.inr rfl, Or.inr (Or.inl deadlineLe),
+            fun _ => ⟨rfl, rfl, fun _ => rfl⟩⟩⟩
         rw [hrto, bind_ok]
         simp only [lift, bind_ok]
         rw [hs2_ok, bind_ok, hb, bind_ok]
         simp only [↓reduceIte]
         rfl
   obtain ⟨c', htail_ok, tm, ret, os, hc'_eq, ha, htw, hp, hi, hw_or,
-    hr1, hr2, hr2s, hps, hnao, hr1a, timerArmed, timerTail, t_us, t_ps, t_os, t_rt⟩ := htail
+    hr1, hr2, hr2s, hps, hnao, hr1a, timerArmed, timerTail, t_us, t_ps, t_os, t_rt, t_part⟩ := htail
   have hcms' : ColdMaskSound c' := by
     rw [hc'_eq]
     exact coldMaskSound_of_fields h_cms1 rfl rfl rfl rfl rfl rfl id id rfl rfl rfl rfl rfl rfl hr1a rfl rfl
@@ -1677,7 +1685,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
         dsimp only [c1] at observed
         rw [dataRtt data] at observed
         exact observed
-      · refine ⟨?_, ?_, ?_, ?_⟩
+      · refine ⟨?_, ?_, ?_, ?_, ?_⟩
         · rw [← s1_us, ← h_now]; exact t_us
         · rw [← s1_ps]; exact t_ps
         · rw [← s1_os, ← h_now]; exact t_os
@@ -1686,6 +1694,9 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
           · exact Or.inr (Or.inl (by rw [← h_now]; exact h))
           · exact Or.inr (Or.inr ⟨full.trans hs1_max, ece, by rw [← h_ecn]; exact hold,
               by rw [kept, h_tm]⟩)
+        · intro partialAck
+          obtain ⟨u, r, o⟩ := t_part (by rw [hs1_max]; exact partialAck)
+          exact ⟨u.trans h_now, r, fun hon => (o (h_id.trans hon)).trans h_now⟩
 
 theorem advance_una_inner_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
