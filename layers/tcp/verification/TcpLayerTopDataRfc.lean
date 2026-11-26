@@ -535,25 +535,11 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
   · unfold KeepAliveOk; rw [forall_snoc]; refine ⟨hKeepAlive, ?_⟩
     rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> trivial
   -- 15. CongestionRecordsOk
-  · unfold CongestionRecordsOk; refine ⟨?_, ?_, ?_⟩
-    · rw [forall_snoc]; refine ⟨hCongRec.1, ?_⟩
-      rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> trivial
-    · intro i t hi hest hcn hout j x m hij hj hss hdata
-      obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (isDataUserEntry_not_sent he x m)
-      have hlti : i < tr.length := by omega
-      rw [getElem?_snoc_lt hlti] at hi
-      rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hest hcn hout ⊢
-      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss
-      obtain ⟨k, t', c, hk1, hk2, hk, hcw, hss2⟩ := hCongRec.2.1 i t hi hest hcn hout j x m hij hj' hss hdata
-      exact ⟨k, t', c, hk1, hk2, by rw [getElem?_snoc_lt (by omega)]; exact hk, hcw, hss2⟩
-    · intro i x m hi hacks hrec hep pc hpc j s n hij hj hss hdata
-      obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (isDataUserEntry_not_sent he s n)
-      have hlti : i < tr.length := by omega
-      rw [getElem?_snoc_lt hlti] at hi
-      rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hacks hrec hep hpc
-      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss
-      obtain ⟨k, t', c, hk1, hk2, hk, hcw⟩ := hCongRec.2.2 i x m hi hacks hrec hep pc hpc j s n hij hj' hss hdata
-      exact ⟨k, t', c, hk1, hk2, by rw [getElem?_snoc_lt (by omega)]; exact hk, hcw⟩
+  · exact hCongRec.snoc_nonSend_nonRecord (isDataUserEntry_not_sent he)
+      (by
+        intro t c hx
+        rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
+          cases hx)
   -- 16. CaPerRttOk
   · intro i j s n x m hij hi hj hss hocc
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (isDataUserEntry_not_received he x m)
@@ -1103,8 +1089,10 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
         exact Or.inr ⟨j, tc, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
           by rw [getElem?_snoc_lt (by omega)]; exact hj,
           by rw [take_snoc_of_le (by omega)]; exact hexp⟩
-  -- 45. TimestampOfferOk
-  · refine timestampOfferOk_snoc (fun x m hx => ?_) (fun x m hx => ?_) hTsOffer
+  -- Timestamp offers, challenge limits and the opening ISN
+  · refine ⟨?_, hTsOffer.2.1.snoc_nonReceive (isDataUserEntry_not_received he),
+      hTsOffer.2.2.snoc_nonSend (isDataUserEntry_not_sent he)⟩
+    refine timestampOfferOk_snoc (fun x m hx => ?_) (fun x m hx => ?_) hTsOffer.1
     all_goals
       rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> cases hx
 

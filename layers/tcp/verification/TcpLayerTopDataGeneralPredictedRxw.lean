@@ -323,10 +323,12 @@ private theorem ep_round_check_rxw (x d : conn.Conn B E) (covered a : Bool) (b :
       conn.Conn.rto_ms iR iM eR eM x := rfl
   simp only [sameRto, rxw]
   refine bind_ok_step rtt ?_
+  simp only [lift, bind_ok] at h ⊢
   obtain ⟨⟨_, _⟩, repair, h⟩ := bind_ok_inv h
   refine bind_ok_step repair ?_
   simp only [uncurry_apply_pair] at h ⊢
-  simp only [lift, bind_ok] at h ⊢
+  obtain ⟨_, bound, h⟩ := bind_ok_inv h
+  refine bind_ok_step bound ?_
   split at h <;> rename_i ht <;> simp only [ht, ↓reduceIte] <;>
     rw [← ok_inj h]; rfl
 

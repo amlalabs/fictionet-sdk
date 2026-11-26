@@ -1878,7 +1878,7 @@ theorem owe_challenge_ack_rfc {B E : Type}
     (c.challenge.limit.val ≤ effCount →
       c'.ack_owed = c.ack_owed ∧ c'.challenge.count.val = effCount) ∧
     (∀ cfg : TcpProtoSpec.LocalConfig, cfg.ackThrottle = true →
-      TcpProtoSpec.ChallengeOk cfg
+      TcpProtoSpec.ChallengeOk cfg (decide (c.challenge.limit.val ≤ effCount))
         (if effCount < c.challenge.limit.val then .replyAck else .dropSilent)) := by
   dsimp only
   unfold conn.Conn.owe_challenge_ack at h
@@ -1910,13 +1910,14 @@ theorem owe_challenge_ack_rfc {B E : Type}
       exact ⟨hp.1.symm, by rw [← hp.2]; rfl⟩
   have hchal : ∀ cfg : TcpProtoSpec.LocalConfig, cfg.ackThrottle = true →
       TcpProtoSpec.ChallengeOk cfg
+        (decide (c.challenge.limit.val ≤ (if roll then 0 else c.challenge.count.val)))
         (if (if roll then 0 else c.challenge.count.val) < c.challenge.limit.val
           then .replyAck else .dropSilent) := by
     intro cfg hth
     unfold TcpProtoSpec.ChallengeOk
     by_cases hlt' : (if roll then 0 else c.challenge.count.val) < c.challenge.limit.val
     · rw [ite_eq_left hlt']; exact Or.inl rfl
-    · rw [ite_eq_right hlt']; exact Or.inr ⟨hth, rfl⟩
+    · rw [ite_eq_right hlt']; exact Or.inr ⟨hth, decide_eq_true (Nat.le_of_not_gt hlt'), rfl⟩
   by_cases hlt : cnt1 < c.challenge.limit
   · have hlt_v : cnt1.val < c.challenge.limit.val := hlt
     rw [ite_eq_left hlt] at h

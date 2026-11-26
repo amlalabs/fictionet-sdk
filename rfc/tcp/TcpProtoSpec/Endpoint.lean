@@ -4417,6 +4417,69 @@ def CongestionRecordsOk (lcfg : LocalConfig) (net : Network) (a : Agreed)
       streamSend a (proj (tr.take j)) s.seg = true → s.seg.data ≠ [] →
       ∃ k t' c, i < k ∧ k < j ∧ tr[k]? = some (.congestion t' c))
 
+private theorem old_entry_of_snoc {tr : List (Entry Message)} {e wanted : Entry Message}
+    {i : Nat} (found : (tr ++ [e])[i]? = some wanted) (different : e ≠ wanted) :
+    i < tr.length ∧ tr[i]? = some wanted := by
+  by_cases earlier : i < tr.length
+  · rw [List.getElem?_append_left earlier] at found
+    exact ⟨earlier, found⟩
+  · have bound := (List.getElem?_eq_some_iff.mp found).1
+    have index : i = tr.length := by
+      simp only [List.length_append, List.length_singleton] at bound
+      omega
+    subst i
+    rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self] at found
+    exact (different (Option.some.inj found)).elim
+
+/-- An entry without a send or a congestion record preserves the existing
+congestion observations and their ordering. -/
+theorem CongestionRecordsOk.snoc_nonSend_nonRecord
+    {lcfg : LocalConfig} {net : Network} {a : Agreed} {tr : List (Entry Message)} {e : Entry Message}
+    (h : CongestionRecordsOk lcfg net a tr)
+    (notSent : ∀ x m, e ≠ .sent x m) (notRecord : ∀ t c, e ≠ .congestion t c) :
+    CongestionRecordsOk lcfg net a (tr ++ [e]) := by
+  have atOld {i : Nat} (hi : i < tr.length) :
+      (tr ++ [e])[i]? = tr[i]? := List.getElem?_append_left hi
+  have prefixOld {i : Nat} (hi : i ≤ tr.length) :
+      (tr ++ [e]).take i = tr.take i := List.take_append_of_le_length hi
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro pe member
+    rw [prefixes_append_singleton, List.mem_append] at member
+    rcases member with old | new
+    · exact h.1 pe old
+    · simp only [List.mem_singleton] at new
+      subst pe
+      cases e <;> dsimp only
+      all_goals first | trivial | exact (notRecord _ _ rfl).elim
+  · intro i t ti est cong out j x m ij sent stream payload
+    obtain ⟨hj, sentOld⟩ := old_entry_of_snoc sent (notSent x m)
+    have hi : i < tr.length := Nat.lt_trans ij hj
+    rw [atOld hi] at ti
+    rw [prefixOld (Nat.le_of_lt hi)] at est cong out ⊢
+    rw [prefixOld (Nat.le_of_lt hj)] at stream
+    obtain ⟨k, t', c, ik, kj, record, cwnd, ss⟩ :=
+      h.2.1 i t ti est cong out j x m ij sentOld stream payload
+    exact ⟨k, t', c, ik, kj, by rw [atOld (Nat.lt_trans kj hj)]; exact record, cwnd, ss⟩
+  · intro i x m received advances recovery episode pc record j seg info ij sent stream payload
+    obtain ⟨hj, sentOld⟩ := old_entry_of_snoc sent (notSent seg info)
+    have hi : i < tr.length := Nat.lt_trans ij hj
+    rw [atOld hi] at received
+    rw [prefixOld (Nat.le_of_lt hi)] at advances recovery episode record
+    rw [prefixOld (Nat.le_of_lt hj)] at stream
+    obtain ⟨k, t, c, ik, kj, old, cwnd⟩ :=
+      h.2.2.1 i x m received advances recovery episode pc record j seg info ij sentOld stream payload
+    exact ⟨k, t, c, ik, kj, by rw [atOld (Nat.lt_trans kj hj)]; exact old, cwnd⟩
+  · intro i t n feedback pc record cap j seg info ij sent stream payload
+    obtain ⟨hj, sentOld⟩ := old_entry_of_snoc sent (notSent seg info)
+    have hi : i < tr.length := Nat.lt_trans ij hj
+    rw [atOld hi] at feedback
+    rw [prefixOld (Nat.le_of_lt hi)] at record
+    rw [prefixOld (by omega : i + 1 ≤ tr.length)] at cap
+    rw [prefixOld (Nat.le_of_lt hj)] at stream
+    obtain ⟨k, t', c, ik, kj, old⟩ :=
+      h.2.2.2 i t n feedback pc record cap j seg info ij sentOld stream payload
+    exact ⟨k, t', c, ik, kj, by rw [atOld (Nat.lt_trans kj hj)]; exact old⟩
+
 /-- The largest SMSS recorded in congestion entries with index in `(lo, hi]`. -/
 def maxSmssInRange (tr : List (Entry Message)) (lo hi : Nat) : Nat :=
   (((List.range tr.length).filter (fun k => lo < k ∧ k ≤ hi)).filterMap fun k =>
@@ -6977,6 +7040,38 @@ def ChallengeThrottleOk (lcfg : LocalConfig) (cfg : EndpointConfig) (a : Agreed)
             decide (x.t < y.t + challengeIntervalNow cfg (tr.take i))
         | _ => false).length)
 
+/-- A non-receive entry leaves the challenge ACK count at each
+previous arrival unchanged. -/
+theorem ChallengeThrottleOk.snoc_nonReceive
+    {lcfg : LocalConfig} {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {e : Entry Message}
+    (h : ChallengeThrottleOk lcfg cfg a tr) (notReceived : ∀ x m, e ≠ .received x m) :
+    ChallengeThrottleOk lcfg cfg a (tr ++ [e]) := by
+  intro i x m received
+  obtain ⟨hi, old⟩ := old_entry_of_snoc received (notReceived x m)
+  obtain ⟨host, localAck⟩ := h i x m old
+  refine ⟨host, fun throttled => ?_⟩
+  rw [List.take_append_of_le_length (Nat.le_of_lt hi)]
+  have sameCount :
+      (List.range i).filter (fun j =>
+        match ((tr ++ [e])[j]? : Option (Entry Message)) with
+        | some (.received y _) =>
+          challengeAnswered lcfg a (proj ((tr ++ [e]).take j)) y &&
+            decide (x.t < y.t + challengeIntervalNow cfg (tr.take i))
+        | _ => false) =
+      (List.range i).filter (fun j =>
+        match (tr[j]? : Option (Entry Message)) with
+        | some (.received y _) =>
+          challengeAnswered lcfg a (proj (tr.take j)) y &&
+            decide (x.t < y.t + challengeIntervalNow cfg (tr.take i))
+        | _ => false) := by
+    apply List.filter_congr
+    intro j member
+    have hj := List.mem_range.mp member
+    rw [List.getElem?_append_left (Nat.lt_trans hj hi),
+      List.take_append_of_le_length (Nat.le_of_lt (Nat.lt_trans hj hi))]
+  rw [sameCount]
+  exact localAck throttled
+
 /-! ## The MUST rules together -/
 
 /- RFC 9293 §3.8.6.2.1 (MUST-38) and §3.8.6.2.2 (MUST-39):
@@ -7070,6 +7165,21 @@ def IsnClockDrivenOk (net : Network) (cfg : LocalConfig) (a : Agreed)
   reopened = false → ∀ pe ∈ prefixes tr, match pe.2 with
     | .sent x _ => IsnFormulaOk net cfg a (proj pe.1) x
     | _ => True
+
+/-- A non-send entry leaves all initial sequence choices unchanged. -/
+theorem IsnClockDrivenOk.snoc_nonSend
+    {net : Network} {cfg : LocalConfig} {a : Agreed}
+    {tr : List (Entry Message)} {e : Entry Message} {reopened : Bool}
+    (h : IsnClockDrivenOk net cfg a tr reopened) (notSent : ∀ x m, e ≠ .sent x m) :
+    IsnClockDrivenOk net cfg a (tr ++ [e]) reopened := by
+  intro fresh pe member
+  rw [prefixes_append_singleton, List.mem_append] at member
+  rcases member with old | new
+  · exact h fresh pe old
+  · simp only [List.mem_singleton] at new
+    subst pe
+    cases e <;> dsimp only
+    all_goals first | trivial | exact (notSent _ _ rfl).elim
 
 /-- A correct endpoint log: its protocol log is a `TcpProtoSpec.ValidTrace`,
 and the endpoint's values and observations meet the MUST rules above. -/
