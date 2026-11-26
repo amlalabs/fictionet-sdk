@@ -102,7 +102,7 @@ private theorem no_closed_abort_of_not_ended {M : Type} {tr : List (Entry M)}
 /-! ## 2. Per-segment obligations for `Entry.sent x m` -/
 
 /-- Exact `.sent`-specific obligations at the new last entry `(tr, Entry.sent x m)`. -/
-structure SentEndpointObl {M : Type} (net : Network) (cfg : EndpointConfig) (a : Agreed)
+structure SentEndpointObl {M : Type} (net : Network) (lcfg : LocalConfig) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (x : Tx) (m : SendMore) : Prop where
   retxTim_new :
     let q := proj tr
@@ -121,7 +121,10 @@ structure SentEndpointObl {M : Type} (net : Network) (cfg : EndpointConfig) (a :
           ∃ k e, k < tr.length ∧ tr[k]? = some e ∧ t0 ≤ e.time ∧
             (match e with | .timerExpired _ => True | _ => False) ∧
             ∀ j, k < j → j < tr.length → ∀ s m', tr[j]? = some (.sent s m') →
-              occupies s.seg y = false ∨ streamSend a (proj (tr.take j)) s.seg = false))
+              occupies s.seg y = false ∨ streamSend a (proj (tr.take j)) s.seg = false)) ∨
+      (∃ j t n, tr[j]? = some (.wire (.pathMtuReduced t n)) ∧
+        inResponse tr j tr.length = true ∧
+        ∃ s, lastTxOf a tr y = some s ∧ n < s.bytes.length + s.loc.ipOptionSize)
   timResend_new :
     ∀ i t, i < tr.length → tr[i]? = some (.timerExpired t) →
       earliestOutstanding a (proj (tr.take i)) ≠ none →
@@ -173,6 +176,12 @@ structure SentEndpointObl {M : Type} (net : Network) (cfg : EndpointConfig) (a :
       streamSend a (proj tr) x.seg = true → x.seg.data ≠ [] →
       ∃ k t c, i < k ∧ k < tr.length ∧ tr[k]? = some (.congestion t c) ∧
         c.cwnd ≤ pc.ssthresh
+  congRec_new_pmtu :
+    ∀ i t limit, i < tr.length → tr[i]? = some (.wire (.pathMtuReduced t limit)) →
+      ∀ pc, congestionNow (tr.take i) = some pc →
+      smssCap lcfg net a (tr.take (i + 1)) < pc.smss →
+      streamSend a (proj tr) x.seg = true → x.seg.data ≠ [] →
+      ∃ k t' c, i < k ∧ k < tr.length ∧ tr[k]? = some (.congestion t' c)
   cwndBnd_new :
     let p := proj tr
     let st := sndState a p
@@ -183,7 +192,7 @@ structure SentEndpointObl {M : Type} (net : Network) (cfg : EndpointConfig) (a :
         (((withPrefix p).filter fun q => match q.2 with
           | .sent t => established a q.1 && streamSend a q.1 t.seg && 0 < newOctets a q.1 t.seg
           | _ => false).length) < iwSegs) ∧
-      let sackUsed := (rxs p).any (fun r => !r.seg.sackValues.isEmpty)
+      let sackUsed := (rxs p).any (fun r => !r.seg.sackValues.isEmpty) || sackAgreed p
       let limited := decide (1 ≤ dupAcks a tr ∧ dupAcks a tr ≤ 2) && !inRecovery a tr &&
         (!sackUsed || newSackInfo p)
       let rwnd := ((peerAckWindow a p).map (·.2)).getD 0
@@ -307,6 +316,7 @@ structure SentEndpointObl {M : Type} (net : Network) (cfg : EndpointConfig) (a :
     streamSend a p x.seg = true →
     ∀ i < x.seg.data.length, sentBefore a p (x.seg.firstDataSeq + UInt32.ofNat i) = false →
       (sendStream tr)[sentNew a tr + newIndex a p x.seg i]? = some (x.seg.data.getD i 0)
+  isn_new : IsnFormulaOk net lcfg a (proj tr) x
   finAfter_new :
     x.seg.header.flags.fin = true → x.seg.header.flags.rst = false →
     tr.any Entry.closeCall = true ∧
@@ -328,10 +338,13 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
     (hne : ended (proj tr) = false)
     (hno_abort : tr.any Entry.abortCall = false)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [Entry.sent x m])))
-    (hobl : SentEndpointObl net cfg a tr x m)
+    (hobl : SentEndpointObl net (cfgOf secret) cfg a tr x m)
     (timestamp : x.seg.isSynAck = true → passiveOpen (proj tr) = true →
       ∀ syn, peerInitialSyn (proj tr) = some syn →
-        (!x.seg.tsValues.isEmpty) = (tsOfferSetting a tr reopened && !syn.tsValues.isEmpty)) :
+        (!x.seg.tsValues.isEmpty) =
+          (match (txs (proj tr)).find? (fun tx => tx.seg.isSynAck) with
+          | some first => !first.seg.tsValues.isEmpty
+          | none => tsOfferSetting a tr reopened && !syn.tsValues.isEmpty)) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [Entry.sent x m]) reopened ∧
     NoPendingEndpointObligations cfg a (tr ++ [Entry.sent x m]) reopened := by
   let e : Entry M := Entry.sent x m
@@ -356,7 +369,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
      hOpen, hPush, hIcmp, hIpFields, hLossRec,
      hLocAddr, hRetRoute, hSendData, hSendAfter, hFinAfter,
      hAbortCall, hRecvData, hAbortClose, hRefused, hCloseCall,
-     hLossDet, hSynReq, hUserTim, hRepSound, hTsOffer⟩
+     hLossDet, hSynReq, hUserTim, hRepSound, hTsOffer, hChallenge, hIsn⟩
   rcases hno with
     ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2,
      hNoLoss1, hNoRepairs, hNoLoss2, hNoRtt, hNoUtExp, hNoUtClose⟩
@@ -364,7 +377,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
   -- Part 1: EndpointTraceUntimed
   · refine ⟨?_, ?_, hCfgV, hTsEq, hvalid',
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     -- ShapeOk
     · intro y hy
       rw [List.mem_append, List.mem_singleton] at hy
@@ -496,7 +509,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
     -- CongestionRecordsOk
     · refine ⟨forall_prefixes_snoc hCongRec.1 trivial,
         fun i ti hi hest hcs heo j y n hij hj hss hdata => ?_,
-        fun i r m' hi hacks hrec hlep pc hpc j s n hij hj hss hdata => ?_⟩
+        fun i r m' hi hacks hrec hlep pc hpc j s n hij hj hss hdata => ?_,
+        fun i ti lim hi pc hpc hcap j s n hij hj hss hdata => ?_⟩
       · have hilt := lt_of_getElem?_snoc_ne hi (hne_tim ti)
         rw [List.getElem?_append_left hilt] at hi
         rw [List.take_append_of_le_length (by omega)] at hest hcs heo
@@ -537,8 +551,27 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
           rw [List.getElem?_append_left hjlt] at hj
           rw [List.take_append_of_le_length (by omega)] at hss
           obtain ⟨k, tk, cv, hik, hkj, hk, hle⟩ :=
-            hCongRec.2.2 i r m' hi hacks hrec hlep pc hpc j s n hij hj hss hdata
+            hCongRec.2.2.1 i r m' hi hacks hrec hlep pc hpc j s n hij hj hss hdata
           exact ⟨k, tk, cv, hik, hkj, by rwa [List.getElem?_append_left (by omega)], hle⟩
+      · have hilt := lt_of_getElem?_snoc_ne hi (by simp [e])
+        rw [List.getElem?_append_left hilt] at hi
+        rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hpc
+        rw [List.take_append_of_le_length (by omega : i + 1 ≤ tr.length)] at hcap
+        have hj_le : j < tr.length + 1 := by
+          have := (List.getElem?_eq_some_iff.mp hj).1; simpa [tr'] using this
+        obtain ⟨k, tk, cv, hik, hkj, hk⟩ :
+            ∃ k tk cv, i < k ∧ k < j ∧ tr[k]? = some (.congestion tk cv) := by
+          by_cases hjeq : j = tr.length
+          · subst j
+            simp only [tr', e, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
+              List.getElem?_cons_zero, Option.some.injEq, Entry.sent.injEq] at hj
+            obtain ⟨rfl, rfl⟩ := hj
+            rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length] at hss
+            exact hobl.congRec_new_pmtu i ti lim hilt hi pc hpc hcap hss hdata
+          · rw [List.getElem?_append_left (by omega)] at hj
+            rw [List.take_append_of_le_length (by omega)] at hss
+            exact hCongRec.2.2.2 i ti lim hi pc hpc hcap j s n hij hj hss hdata
+        exact ⟨k, tk, cv, hik, hkj, by rwa [List.getElem?_append_left (by omega)]⟩
     -- CaPerRttOk
     · intro i j s n r m' hij hi hj hss hout
       have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv r m')
@@ -1106,6 +1139,9 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
         rw [List.getElem?_append_left before] at entry
         rw [List.take_append_of_le_length (Nat.le_of_lt before)] at waiting ⊢
         exact hTsOffer.2 i received more entry waiting
+    · exact hChallenge.snoc_nonReceive hne_recv
+    · intro fresh
+      exact forall_prefixes_snoc (hIsn fresh) hobl.isn_new
   -- Part 2: NoPendingEndpointObligations
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r m' hi hact
