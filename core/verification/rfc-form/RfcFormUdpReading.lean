@@ -302,7 +302,6 @@ def udpReading :
   up := fun t u =>
     match t with
     | .record (.Icmp _ rp e) => u = .result (.icmp (.passedUp (udpPortOfRec rp) (udpIcmpOf e)))
-    | .record (.PathMtu n) => u = .result (.path (.notified (udpPathNoticeOf n)))
     | .record (.IpResult _ (.Refused f)) =>
         u = .result (.sendError (.passedUp (udpIpRefusalOf f)))
     | .record (.Sent (.Refused r)) =>
