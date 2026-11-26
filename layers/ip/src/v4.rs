@@ -551,11 +551,15 @@ fn fragmentation_needed<M: Memory>(host: &mut Host<M>, local: u32, message: &[u8
         } else {
             total
         };
-        for plateau in [32_000, 17_914, 8166, 4352, 2002, 1492, 1006, 508, 296] {
+        let plateaus = [32_000, 17_914, 8166, 4352, 2002, 1492, 1006, 508, 296];
+        let mut index = 0;
+        while index < plateaus.len() {
+            let plateau = plateaus[index];
             if plateau < corrected {
                 host.lower_pmtu4(destination, plateau);
                 return;
             }
+            index += 1;
         }
         host.lower_pmtu4(destination, 68);
     } else if announced < total {
