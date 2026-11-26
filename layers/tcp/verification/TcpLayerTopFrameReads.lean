@@ -100,7 +100,7 @@ def Part.Same {Bf Rn : Type} : Part → conn.Conn Bf Rn → conn.Conn Bf Rn → 
   | .ackOwed, r, r' => r'.ack_owed = r.ack_owed
   | .nagle, r, r' => r'.nagle = r.nagle
   | .ccAlgorithm, r, r' => r'.cc.algorithm = r.cc.algorithm
-  | .retransLimits, r, r' => r'.retrans.r1_ms = r.retrans.r1_ms ∧ r'.retrans.r2_ms = r.retrans.r2_ms
+  | .retransLimits, r, r' => r'.retrans.r2_ms = r.retrans.r2_ms
   | .retransState, r, r' =>
     r'.retrans.una_since = r.retrans.una_since ∧ r'.retrans.probe_since = r.retrans.probe_since ∧
     r'.retrans.r1_advised = r.retrans.r1_advised
