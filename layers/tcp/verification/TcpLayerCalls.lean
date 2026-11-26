@@ -1582,10 +1582,12 @@ private theorem take_general_dispatch_core {M Bf Rn Rw Ow : Type} {mem : memory.
            | none =>
              dsimp only at htake
              rw [hs1_owed, hs1_len, lw.as_ref, bind_ok] at htake
+             obtain ⟨_, _, htake⟩ := bind_ok_inv htake
              split at htake
-             · rename_i heq
+             · rename_i hguard
+               simp only [Bool.and_eq_true, decide_eq_true_eq] at hguard
                have hfull : s.owed_len.val = (lw.view s.owed).length := by
-                 have := congrArg UScalar.val heq; rwa [Slice.len_val] at this
+                 have := congrArg UScalar.val hguard.1; rwa [Slice.len_val] at this
                obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj htake)
                exact Or.inr (Or.inl ⟨e1.symm, ⟨true, by rwa [← e2]⟩, hfull⟩)
              · obtain ⟨_, _, htake⟩ := bind_ok_inv htake
