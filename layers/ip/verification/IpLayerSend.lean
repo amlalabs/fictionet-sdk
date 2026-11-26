@@ -846,6 +846,93 @@ private theorem originatedOptions_nil (me : BitVec 32) (clockMs : Nat) :
     ∃ time, Ipv4OriginatedOptions me clockMs time [] [] :=
   ⟨none, (fun _ h => by cases h), rfl, (fun _ _ _ h _ => by cases h)⟩
 
+private theorem natBytes16_take13 (x : Nat) : (natBytes 16 x).take 13 = natBytes 13 (x / 2 ^ 24) := by
+  rw [show (16 : Nat) = 13 + 1 + 1 + 1 from rfl, natBytes_succ, natBytes_succ, natBytes_succ]
+  simp only [List.append_assoc]
+  rw [List.take_left' (length_natBytes _ _), Nat.div_div_eq_div_mul, Nat.div_div_eq_div_mul]
+  norm_num
+
+private theorem solicitedNode6_natBytes (x : Nat) (hx : x < 2 ^ 128) :
+    solicitedNode6 (natBytes 16 x) = decide (x / 2 ^ 24 = SOLICITED_NODE_PREFIX.val) := by
+  have hc : ([0xff, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0xff] : List UInt8) =
+      natBytes 13 SOLICITED_NODE_PREFIX.val := by
+    unfold SOLICITED_NODE_PREFIX; decide
+  unfold solicitedNode6
+  rw [natBytes16_take13, hc, length_natBytes]
+  simp only [beq_self_eq_true, Bool.true_and]
+  apply Bool.eq_iff_iff.mpr
+  simp only [beq_iff_eq, decide_eq_true_eq]
+  constructor
+  · intro h
+    exact natBytes_inj 13 _ _ (by simp; omega)
+      (by have := SOLICITED_NODE_PREFIX.hmax; unfold SOLICITED_NODE_PREFIX; decide) h
+  · intro h; rw [h]
+
+private theorem allRouters6_natBytes (x : Nat) (hx : x < 2 ^ 128) :
+    (natBytes 16 x == allRouters6) = decide (x = ALL_ROUTERS6.val) := by
+  have hc : allRouters6 = natBytes 16 ALL_ROUTERS6.val := by
+    unfold allRouters6 ALL_ROUTERS6; decide
+  rw [hc]
+  apply Bool.eq_iff_iff.mpr
+  simp only [beq_iff_eq, decide_eq_true_eq]
+  constructor
+  · intro h; exact natBytes16_inj _ _ hx (by unfold ALL_ROUTERS6; decide) h
+  · intro h; rw [h]
+
+/-- `Initialization6Send` reads no payload. -/
+private theorem init6_payload (rq : fictionet_interface_datagrams.IpSend U32 Unit) (p p' : List UInt8) :
+    Initialization6Send (sendOf rq p) = Initialization6Send (sendOf rq p') := rfl
+
+/-- The native IPv6 initialization test (`initialization6`) answers the spec's
+`Initialization6Send` for the same request: an initializing ICMPv6 datagram with Hop Limit
+255 to a solicited-node group or to all-routers. -/
+private theorem initialization6_eq (rq r : fictionet_interface_datagrams.IpSend U32 Unit)
+    (da : Std.Array U8 16#usize) (pay : List UInt8)
+    (hdst : rq.destination = .V6 da) (hinit : r.initializing = rq.initializing)
+    (hproto : r.protocol = rq.protocol) (hhop : r.hop_limit = rq.hop_limit) :
+    initialization6 r (core.num.U128.from_be_bytes da) =
+      ok (Initialization6Send (sendOf rq pay)) := by
+  obtain ⟨d24, hd24, hd24v⟩ := ok_of_spec (show core.num.U128.from_be_bytes da >>> 24#i32
+      ⦃ x => x.val = (core.num.U128.from_be_bytes da).val / 2 ^ 24 ⦄ by
+    step as ⟨x, hx, _⟩; rw [hx, Nat.shiftRight_eq_div_pow])
+  have hdw : (sendOf rq pay).destination = natBytes 16 (core.num.U128.from_be_bytes da).val := by
+    simp only [sendOf, RfcFormIpReading.ipSendOf, hdst, RfcFormIpReading.ipAddrOf, ipWire_eq_wire]
+    exact (u128_from_be_bytes_wire da).symm
+  have hlt := u128_lt (core.num.U128.from_be_bytes da)
+  unfold initialization6 Initialization6Send
+  rw [hd24, bind_ok, hdw, solicitedNode6_natBytes _ hlt, allRouters6_natBytes _ hlt, hinit, hproto, hhop]
+  simp only [sendOf, RfcFormIpReading.ipSendOf]
+  have hp : decide (rq.protocol = fictionet_proto_ip.ipv6.ICMPV6) = (rq.protocol.val == 58) := by
+    apply Bool.eq_iff_iff.mpr
+    simp only [beq_iff_eq, decide_eq_true_eq]
+    unfold fictionet_proto_ip.ipv6.ICMPV6
+    constructor
+    · intro h; rw [h]; rfl
+    · intro h; exact UScalar.eq_of_val_eq h
+  have hs : decide (d24 = SOLICITED_NODE_PREFIX) =
+      decide ((core.num.U128.from_be_bytes da).val / 2 ^ 24 = SOLICITED_NODE_PREFIX.val) := by
+    rw [← hd24v]
+    apply Bool.eq_iff_iff.mpr
+    simp only [decide_eq_true_eq]
+    exact ⟨fun h => by rw [h], fun h => UScalar.eq_of_val_eq h⟩
+  have ha : decide (core.num.U128.from_be_bytes da = ALL_ROUTERS6) =
+      decide ((core.num.U128.from_be_bytes da).val = ALL_ROUTERS6.val) := by
+    apply Bool.eq_iff_iff.mpr
+    simp only [decide_eq_true_eq]
+    exact ⟨fun h => by rw [h], fun h => UScalar.eq_of_val_eq h⟩
+  cases hh : rq.hop_limit with
+  | none => simp [hp]
+  | some h =>
+    simp only [hp, hs, ha, Option.map_some]
+    split
+    · simp only [bind_ok]; rfl
+    · rename_i hne
+      have hb : (some h.val == some 255) = false := by
+        simp only [beq_eq_false_iff_ne, ne_eq, Option.some.injEq]
+        intro e; exact hne (UScalar.eq_of_val_eq e)
+      simp only [bind_ok, Bool.and_false, Bool.false_and]
+      simp [hb]
+
 /-- When `ipv4.write` succeeds on `out` with `DF=1, ID=0` and the parameters of `rq`,
 the resulting atomic datagram satisfies `Ipv4Built`. -/
 private theorem ipv4_built_of_write (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
@@ -856,7 +943,9 @@ private theorem ipv4_built_of_write (c : Config) (e4 : List Cidr4) (e6 : List Ci
     (hsrc_eq : rq.source = .V4 s) (hdst_eq : rq.destination = .V4 d)
     (h20 : 20 ≤ out.length) (hmax : out.length ≤ 65535)
     (httl : (rq.hop_limit.getD c.hop_limit).val ≠ 0)
-    (hsrc_ok : ((core.num.U32.from_be_bytes s).val / 2 ^ 24 = 0 ∧ rq.initializing = true) ∨
+    (hsrc_ok : ((core.num.U32.from_be_bytes s).val / 2 ^ 24 = 0 ∧ rq.initializing = true ∧
+        rq.protocol.val = 17 ∧ (core.num.U32.from_be_bytes s).val = 0 ∧
+        (core.num.U32.from_be_bytes d).val = 4294967295) ∨
       ((core.num.U32.from_be_bytes s).val / 2 ^ 24 ≠ 0 ∧
         e4.any (fun e => e.address == core.num.U32.from_be_bytes s) = true))
     (hdst_nz : (core.num.U32.from_be_bytes d).val / 2 ^ 24 ≠ 0)
@@ -909,11 +998,11 @@ private theorem ipv4_built_of_write (c : Config) (e4 : List Cidr4) (e6 : List Ci
   have hmay : Ipv4HostMaySend (hostAddresses (hostOf c e4 e6 g4 g6)) rq.initializing
       true false dg := by
     refine ⟨by omega, ?_, ?_, ?_, fun h => Bool.noConfusion h⟩
-    · rcases hsrc_ok with ⟨hs0, hinit⟩ | ⟨hsnz, hheld⟩
+    · rcases hsrc_ok with ⟨_, hinit, hudp, hs0, hdmax⟩ | ⟨hsnz, hheld⟩
       · right
-        refine ⟨hinit, ?_⟩
-        unfold v4IsThisNetwork
-        rw [hsrc_n]; omega
+        refine ⟨hinit, by rw [hsrc_n]; exact hs0, ?_, by rw [hproto]; exact hudp⟩
+        unfold v4IsLimitedBroadcast
+        rw [hdst_n, hdmax]; rfl
       · left
         have hheld' : ∃ e ∈ e4, e.address = src32 := by
           simpa [List.any_eq_true, beq_iff_eq] using hheld
@@ -985,7 +1074,7 @@ private theorem ipv6_built_of_write (c : Config) (e4 : List Cidr4) (e6 : List Ci
       ((core.num.U128.from_be_bytes d).val / 2 ^ 112) % 16 = 0))
     (hs1 : (core.num.U128.from_be_bytes s).val ≠ 1)
     (hsmc : (core.num.U128.from_be_bytes s).val / 2 ^ 120 ≠ 255)
-    (hs_ok : ((core.num.U128.from_be_bytes s).val = 0 ∧ rq.initializing = true) ∨
+    (hs_ok : ((core.num.U128.from_be_bytes s).val = 0 ∧ Initialization6Send (sendOf rq []) = true) ∨
       ((core.num.U128.from_be_bytes s).val ≠ 0 ∧
         e6.any (fun e => e.address == core.num.U128.from_be_bytes s) = true)) :
     ∃ out',
@@ -1062,7 +1151,8 @@ private theorem ipv6_built_of_write (c : Config) (e4 : List Cidr4) (e6 : List Ci
     · simp only [v6IsMulticast, v6MulticastScope, pkdst, decide_eq_true_eq]
       exact hdmc
     · intro _; simp only [v6Loopback, pksrc, pkdst]; exact ⟨hs1, hd1⟩
-  have hunspec : unspecified6 (wire s.val) = true → rq.initializing = true := by
+  have hunspec : unspecified6 (wire s.val) = true →
+      Initialization6Send (sendOf rq (wire (out.val.drop 40))) = true := by
     intro hu
     have hzero : src128.val = 0 := by
       have h1 : natBytes 16 src128.val = wire s.val := u128_from_be_bytes_wire s
@@ -1079,7 +1169,7 @@ private theorem ipv6_built_of_write (c : Config) (e4 : List Cidr4) (e6 : List Ci
         exact hbi.trans hz.symm
       exact natBytes16_inj src128.val 0 (u128_lt _) (by norm_num) hall0
     rcases hs_ok with ⟨_, hinit⟩ | ⟨hnz, _⟩
-    · exact hinit
+    · rw [init6_payload rq _ []]; exact hinit
     · exact absurd hzero hnz
   have hsrc6_eq : source6 (wire out'.val) = wire s.val := by
     unfold source6 slice
@@ -1296,7 +1386,9 @@ private theorem wrap4_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (sa da : Std.Array U8 4#usize) (now : U64) (out out' : Slice U8)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hsrc_eq : rq.source = .V4 sa) (hdst_eq : rq.destination = .V4 da)
-    (hsrc_ok : ((core.num.U32.from_be_bytes sa).val / 2 ^ 24 = 0 ∧ rq.initializing = true) ∨
+    (hsrc_ok : ((core.num.U32.from_be_bytes sa).val / 2 ^ 24 = 0 ∧ rq.initializing = true ∧
+        rq.protocol.val = 17 ∧ (core.num.U32.from_be_bytes sa).val = 0 ∧
+        (core.num.U32.from_be_bytes da).val = 4294967295) ∨
       ((core.num.U32.from_be_bytes sa).val / 2 ^ 24 ≠ 0 ∧
         e4.any (fun e => e.address == core.num.U32.from_be_bytes sa) = true))
     (_hdst_nz : (core.num.U32.from_be_bytes da).val / 2 ^ 24 ≠ 0)
@@ -1767,12 +1859,14 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       | some h => right; simp [ttl, hhl]
     let most4 : U32 := s.host.payload_max.1
     have hmost4_val : most4.val = c.mtu.val - 20 := hpmax.1
+    let boot4 : Bool := rq.initializing && decide (rq.protocol = UDP) && decide (src32 = 0#u32) &&
+      decide (dst32 = core.num.U32.MAX)
     have hhf_v4 : Host.header_for mem s.host rq =
         ((if ttl = 0#u8 then ok (.Never .Arguments)
          else do
            let i ← src32 >>> 24#i32
            if i = 0#u32 then
-             if rq.initializing = true then do
+             if boot4 = true then do
                let i1 ← dst32 >>> 24#i32
                if (decide (i1 = 0#u32) || decide (i1 = 127#u32)) = true then ok (.Never .Arguments)
                else do
@@ -1815,10 +1909,11 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           ((if ttl = 0#u8 then ok (.Never .Arguments)
            else do
              let source ← lift (core.num.U32.from_be_bytes sa)
+             let destination ← lift (core.num.U32.from_be_bytes da)
              let i ← source >>> 24#i32
-             if i = 0#u32 then
-               if rq.initializing = true then do
-                 let destination ← lift (core.num.U32.from_be_bytes da)
+             if i = 0#u32 then do
+               let b ← initialization4 rq source destination
+               if b = true then do
                  let i1 ← destination >>> 24#i32
                  if (decide (i1 = 0#u32) || decide (i1 = 127#u32)) = true then ok (.Never .Arguments)
                  else do
@@ -1851,7 +1946,6 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
              else do
                let b ← Host.holds4 mem s.host source
                if b = true then do
-                 let destination ← lift (core.num.U32.from_be_bytes da)
                  let i1 ← destination >>> 24#i32
                  if (decide (i1 = 0#u32) || decide (i1 = 127#u32)) = true then ok (.Never .Arguments)
                  else do
@@ -1897,7 +1991,8 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         congr 1; funext i
         by_cases hi0 : i = 0#u32
         · simp only [hi0, ↓reduceIte]
-          by_cases hinit : rq.initializing = true
+          rw [show initialization4 rq src32 dst32 = ok boot4 from rfl, bind_ok]
+          by_cases hinit : boot4 = true
           · simp only [hinit, ↓reduceIte]
             congr 1; funext i1
             by_cases hd0 : (decide (i1 = 0#u32) || decide (i1 = 127#u32)) = true
@@ -1968,7 +2063,8 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       -- Helper for the common post-source-check IPv4 body (given `hop_eval` matching `hop4For`)
       have hbody4 :
           ∀ (hopAct : Result (Option fictionet_core.addresses.Address)),
-          ((src32.val / 2 ^ 24 = 0 ∧ rq.initializing = true) ∨
+          ((src32.val / 2 ^ 24 = 0 ∧ rq.initializing = true ∧ rq.protocol.val = 17 ∧
+              src32.val = 0 ∧ dst32.val = 4294967295) ∨
            (src32.val / 2 ^ 24 ≠ 0 ∧ e4.any (fun e => e.address == src32) = true)) →
           hopAct = ok ((hop4For c e4 (redirOf s.host) src32 dst32 rq.tos).map
             (fun y => .V4 (core.num.U32.to_be_bytes y))) →
@@ -2347,8 +2443,13 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         rw [hcfg, hs4eq] at hrv; rw [hr, hrv]
       by_cases hs0 : src32.val / 2 ^ 24 = 0
       · have heq0 : s24 = 0#u32 := UScalar.eq_of_val_eq (by rw [hs24v, hs0]; rfl)
-        by_cases hinit : rq.initializing = true
-        · obtain ⟨o, ho, hrest⟩ := hbody4 _ (Or.inl ⟨hs0, hinit⟩) hnh4_spec
+        by_cases hinit : boot4 = true
+        · have hboot : rq.initializing = true ∧ rq.protocol.val = 17 ∧
+              src32.val = 0 ∧ dst32.val = 4294967295 := by
+            simp only [boot4, Bool.and_eq_true, decide_eq_true_eq] at hinit
+            obtain ⟨⟨⟨hi, hp⟩, hs⟩, hd⟩ := hinit
+            refine ⟨hi, by rw [hp]; unfold UDP; rfl, by rw [hs]; rfl, by rw [hd]; rfl⟩
+          obtain ⟨o, ho, hrest⟩ := hbody4 _ (Or.inl ⟨hs0, hboot⟩) hnh4_spec
           refine ⟨o, ?_, hrest⟩
           rw [hhf_v4]; simp only [httl0, ↓reduceIte, hs24, bind_ok, heq0, hinit]; exact ho
         · have hhf : Host.header_for mem s.host rq = ok (.Never .Arguments) := by
@@ -2362,9 +2463,23 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               rw [← u32_from_be_bytes_wire sa, addr4_natBytes] at h1
               exact congrArg BitVec.toNat h1
             have htn : v4IsThisNetwork dg.header.src := by unfold v4IsThisNetwork; rw [hdg_src]; omega
-            rcases hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, hnt, _⟩ | ⟨hi, _⟩
+            rcases hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, hnt, _⟩ | ⟨hi, hs00, hlb, hp17⟩
             · exact hnt htn
-            · exact hinit hi)
+            · have hdg_dst : dg.header.dst.toNat = dst32.val := by
+                have h1 : dg.header.dst = addr4 (wire da.val) := by
+                  simpa [sendOf, RfcFormIpReading.ipSendOf, hdst_eq, RfcFormIpReading.ipAddrOf,
+                    ipWire_eq_wire] using hb.2.2.2.2.1
+                rw [← u32_from_be_bytes_wire da, addr4_natBytes] at h1
+                exact congrArg BitVec.toNat h1
+              have hproto : dg.header.protocol.toNat = rq.protocol.val := by
+                simpa [sendOf, RfcFormIpReading.ipSendOf] using hb.2.2.2.2.2.1
+              unfold v4IsLimitedBroadcast at hlb
+              apply hinit
+              simp only [boot4, Bool.and_eq_true, decide_eq_true_eq]
+              refine ⟨⟨⟨hi, ?_⟩, ?_⟩, ?_⟩
+              · unfold UDP; exact UScalar.eq_of_val_eq (by rw [← hproto, hp17]; rfl)
+              · exact UScalar.eq_of_val_eq (by rw [← hdg_src, hs00]; rfl)
+              · exact UScalar.eq_of_val_eq (by rw [← hdg_dst, hlb]; rfl))
       · have hne0 : s24 ≠ 0#u32 := by intro h; exact hs0 (by rw [← hs24v, h]; rfl)
         by_cases hheld : e4.any (fun e => e.address == src32) = true
         · have hcache_or_nh :
@@ -2406,14 +2521,14 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                 simpa [sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, RfcFormIpReading.ipAddrOf, ipWire_eq_wire] using hb.2.2.2.1
               rw [← u32_from_be_bytes_wire sa, addr4_natBytes] at h1
               exact congrArg BitVec.toNat h1
-            rcases hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨hown, _⟩ | ⟨_, htn⟩
+            rcases hb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨hown, _⟩ | ⟨_, hs00, _⟩
             · simp only [hostAddresses, hostOf_local4, hdg_src, List.any_eq_true, beq_iff_eq] at hown
               obtain ⟨e, he, heq⟩ := hown
               have hval_eq := natBytes4_inj src32.val e.address.val (u32_lt _) (u32_lt _) heq
               apply hheld
               simp only [List.any_eq_true, beq_iff_eq]
               exact ⟨e, he, UScalar.eq_of_val_eq hval_eq.symm⟩
-            · unfold v4IsThisNetwork at htn; rw [hdg_src] at htn; omega)
+            · rw [hdg_src] at hs00; omega)
 
 private theorem ipv6_built_bytes_ge (cfg : HostConfig) (req : Send) (fr : StackBoundary.Frame)
     (hbf : Ipv6Built cfg req fr) :
@@ -2461,7 +2576,7 @@ private theorem header_spec_v6_now {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       (core.num.U128.from_be_bytes da).val / 2 ^ 112 % 16 ≠ 0)
     (hs1 : (core.num.U128.from_be_bytes sa).val ≠ 1)
     (hsmc : (core.num.U128.from_be_bytes sa).val / 2 ^ 120 ≠ 255)
-    (hs_ok : ((core.num.U128.from_be_bytes sa).val = 0 ∧ rq.initializing = true) ∨
+    (hs_ok : ((core.num.U128.from_be_bytes sa).val = 0 ∧ Initialization6Send (sendOf rq []) = true) ∨
       ((core.num.U128.from_be_bytes sa).val ≠ 0 ∧
         e6.any (fun e => e.address == core.num.U128.from_be_bytes sa) = true))
     (hfh_nh : FirstHop (hostOf c e4 e6 g4 g6) q.paths
@@ -2625,6 +2740,11 @@ private theorem header_spec_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         q.paths, q.sent6Frag, Or.inl ⟨rfl, rfl, rfl⟩, by cases q; simp⟩,
       rfl, rfl, rfl, rfl, rfl⟩
   set dst128 := core.num.U128.from_be_bytes da
+  let boot6 : Bool := Initialization6Send (sendOf rq [])
+  have hinit6 : ∀ r : fictionet_interface_datagrams.IpSend U32 Unit,
+      r.initializing = rq.initializing → r.protocol = rq.protocol → r.hop_limit = rq.hop_limit →
+      initialization6 r dst128 = ok boot6 :=
+    fun r a b c => initialization6_eq rq r da [] hdst_eq a b c
   have hv6_send : (sendOf rq (List.replicate rq.payload.val 0)).ipv6 = true := by
     simp [sendOf, RfcFormIpReading.ipSendOf, hdst_eq]
   let most6 : U32 := s.host.payload_max.2
@@ -2715,7 +2835,7 @@ private theorem header_spec_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
            else if (src128 = 1#u128 || s120 = 255#u128) = true then
             ok (.Err (.Never .Arguments))
            else if src128 = 0#u128 then
-            if rq.initializing = true then do
+            if boot6 = true then do
               let o ← Host.next_hop6 mem s.host dst128
               ok (.Ok o)
             else ok (.Err (.Never .Arguments))
@@ -2757,7 +2877,7 @@ private theorem header_spec_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           cases hb : ((dst128 = 0#u128 || dst128 = 1#u128) ||
               (d120 = 255#u128 && (UScalar.cast .U8 d112 &&& 15#u8) = 0#u8))
           · simp only [Bool.false_eq_true, ↓reduceIte]
-            rw [hs120]; simp only [bind_ok]; rfl
+            rw [hs120]; simp only [bind_ok, hinit6]; rfl
           · simp only [↓reduceIte]
       have hd_bad_iff : ((dst128 = 0#u128 || dst128 = 1#u128) || (d120 = 255#u128 && scope = 0#u8)) = true ↔
           (dst128.val = 0 ∨ dst128.val = 1 ∨ (dst128.val / 2 ^ 120 = 255 ∧ (dst128.val / 2 ^ 112) % 16 = 0)) := by
@@ -2830,7 +2950,7 @@ private theorem header_spec_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             Bool.eq_false_iff.mpr (fun h => hsbad (hs_bad_iff.mp h))
           push Not at hsbad
           obtain ⟨hs1, hsmc⟩ := hsbad
-          by_cases hs0_noinit : src128 = 0#u128 ∧ rq.initializing = false
+          by_cases hs0_noinit : src128 = 0#u128 ∧ boot6 = false
           · have hhf : Host.header_for mem s.host rq = ok (.Never .Arguments) := by
               unfold Host.header_for
               rw [hdst_eq]; dsimp only; simp only [lift, bind_ok]
@@ -2846,7 +2966,10 @@ private theorem header_spec_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                 rw [← u128_from_be_bytes_wire sa, show core.num.U128.from_be_bytes sa = 0#u128 from hs0_noinit.1]
                 decide
               have := hu (by simp [sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, RfcFormIpReading.ipAddrOf, ipWire_eq_wire, hun])
-              simp [sendOf, RfcFormIpReading.ipSendOf, hs0_noinit.2] at this)
+              rw [init6_payload rq _ []] at this
+              have hf : boot6 = false := hs0_noinit.2
+              simp only [boot6] at hf
+              rw [hf] at this; cases this)
           · -- Check whether source is unheld non-zero (`Sending.Later`)!
             by_cases hsrc_later : src128 ≠ 0#u128 ∧ e6.any (fun e => e.address == src128) = false
             · obtain ⟨hsne0, hnotheld⟩ := hsrc_later
@@ -2962,12 +3085,12 @@ private theorem header_spec_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                 subst hwant
                 exact ⟨Or.inl rfl, hwake_lt 0#u64 (by simp [U64.max, U64.numBits])⟩
             · -- Source is valid (`0` with `initializing = true`, or held in `e6`):
-              have hs_ok : (src128.val = 0 ∧ rq.initializing = true) ∨
+              have hs_ok : (src128.val = 0 ∧ boot6 = true) ∨
                   (src128.val ≠ 0 ∧ e6.any (fun e => e.address == src128) = true) := by
                 by_cases hz : src128 = 0#u128
                 · left
-                  have hinit : rq.initializing = true := by
-                    cases h : rq.initializing
+                  have hinit : boot6 = true := by
+                    cases h : boot6
                     · exact absurd ⟨hz, h⟩ hs0_noinit
                     · rfl
                   exact ⟨by rw [hz]; rfl, hinit⟩
