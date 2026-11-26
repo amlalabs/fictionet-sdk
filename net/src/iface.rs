@@ -34,7 +34,9 @@ use fictionet_layer_link::Medium as LinkMedium;
 use fictionet_layer_tcp::{
     Built, Conn, Memory as TcpMemory, NO_RESET, Owed as TcpOwed, Prepared, RESETS, Tcp,
 };
-use fictionet_layer_udp::{Memory as UdpMemory, Meta, Socket as UdpRow, Udp};
+use fictionet_layer_udp::{
+    Addresses as UdpAddresses, Memory as UdpMemory, Meta, Socket as UdpRow, Udp,
+};
 #[cfg(feature = "socket-dns")]
 use fictionet_proto_udp::datagram as udp_datagram;
 #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
@@ -327,6 +329,7 @@ impl Interface {
         let (s4, s6) = self.stack.sizes();
         sockets.udp.source4 = v4;
         sockets.udp.source6 = v6;
+        sockets.udp_addresses = self.stack.addresses();
         sockets.udp.size4_max = s4;
         sockets.udp.size6_max = s6;
         sockets.tcp.link_mtu = self.stack.link_mtu();
@@ -521,7 +524,9 @@ impl Interface {
     ) -> bool {
         let slice = &mut sockets.tcp.rows.storage.as_mut()
             [sockets.bounds.udp_start..sockets.bounds.udp_end];
-        let mut udp = sockets.udp.make_tx_view::<REV>(slice, start_at);
+        let mut udp = sockets
+            .udp
+            .make_tx_view::<REV>(slice, &sockets.udp_addresses, start_at);
         let mut sent = false;
         if IS_IP {
             loop {
@@ -1207,6 +1212,7 @@ impl<'b, 'a, const REV: bool> UdpMemory for UdpView<'b, 'a, REV> {
     type Meta = ManagedSlice<'a, Meta>;
     type Payload = ManagedSlice<'a, u8>;
     type Rows = UdpRowsMut<'b, 'a, REV>;
+    type Addresses = &'b UdpAddresses;
 }
 
 /// Read-only UDP memory view for `&self` wake queries.
@@ -1216,6 +1222,7 @@ impl<'b, 'a, const REV: bool> UdpMemory for UdpRefView<'b, 'a, REV> {
     type Meta = ManagedSlice<'a, Meta>;
     type Payload = ManagedSlice<'a, u8>;
     type Rows = UdpRowsRef<'b, 'a, REV>;
+    type Addresses = &'b UdpAddresses;
 }
 
 /// Persistent host-level UDP state stored alongside the socket slice.
@@ -1258,10 +1265,12 @@ impl UdpState {
     const fn make_tx_view<'b, 'a, const REV: bool>(
         &self,
         slice: &'b mut [SocketStorage<'a>],
+        addresses: &'b UdpAddresses,
         turn: usize,
     ) -> Udp<UdpView<'b, 'a, REV>> {
         Udp {
             rows: UdpRowsMut(slice),
+            addresses,
             turn,
             chosen: usize::MAX,
             source4: self.source4,
@@ -1296,9 +1305,11 @@ impl UdpState {
     const fn make_full_view<'b, 'a, const REV: bool>(
         &self,
         slice: &'b mut [SocketStorage<'a>],
+        addresses: &'b UdpAddresses,
     ) -> Udp<UdpView<'b, 'a, REV>> {
         Udp {
             rows: UdpRowsMut(slice),
+            addresses,
             turn: self.turn,
             chosen: self.chosen,
             source4: self.source4,
@@ -1331,9 +1342,11 @@ impl UdpState {
     const fn make_ref_view<'b, 'a, const REV: bool>(
         &self,
         slice: &'b [SocketStorage<'a>],
+        addresses: &'b UdpAddresses,
     ) -> Udp<UdpRefView<'b, 'a, REV>> {
         Udp {
             rows: UdpRowsRef(slice),
+            addresses,
             turn: self.turn,
             chosen: self.chosen,
             source4: self.source4,
@@ -1400,6 +1413,8 @@ enum AddedKind {
 pub struct SocketSet<'a> {
     tcp: Tcp<TcpArena<'a>>,
     udp: UdpState,
+    /// The host's addresses UDP may send from (RFC 1122 section 3.3.4.2).
+    udp_addresses: UdpAddresses,
     bounds: SlotBounds,
     seeded: bool,
     config_gen: u64,
@@ -1465,6 +1480,7 @@ impl<'a> SocketSet<'a> {
                 link_mtu: (0, 0),
             },
             udp: UdpState::new(),
+            udp_addresses: UdpAddresses::NONE,
             bounds,
             seeded: false,
             config_gen: 0,
@@ -1899,11 +1915,11 @@ impl<'a> SocketSet<'a> {
     fn unblock_udp_cold(&mut self) {
         let slice = &mut self.tcp.rows.storage.as_mut()[self.bounds.udp_start..self.bounds.udp_end];
         if udp_reverse(&self.bounds) {
-            let mut udp = self.udp.make_full_view::<true>(slice);
+            let mut udp = self.udp.make_full_view::<true>(slice, &self.udp_addresses);
             udp.unblocked();
             self.udp.save_full_view(&udp);
         } else {
-            let mut udp = self.udp.make_full_view::<false>(slice);
+            let mut udp = self.udp.make_full_view::<false>(slice, &self.udp_addresses);
             udp.unblocked();
             self.udp.save_full_view(&udp);
         }
@@ -1946,11 +1962,11 @@ impl<'a> SocketSet<'a> {
             let slice =
                 &mut self.tcp.rows.storage.as_mut()[self.bounds.udp_start..self.bounds.udp_end];
             if udp_reverse(&self.bounds) {
-                let mut udp = self.udp.make_full_view::<true>(slice);
+                let mut udp = self.udp.make_full_view::<true>(slice, &self.udp_addresses);
                 let _ = udp.pull(now);
                 self.udp.save_full_view(&udp);
             } else {
-                let mut udp = self.udp.make_full_view::<false>(slice);
+                let mut udp = self.udp.make_full_view::<false>(slice, &self.udp_addresses);
                 let _ = udp.pull(now);
                 self.udp.save_full_view(&udp);
             }
@@ -2077,9 +2093,13 @@ impl<'a> SocketSet<'a> {
         let udp_wake = if self.bounds.udp_count > 0 {
             let slice = &self.tcp.rows.storage.as_ref()[self.bounds.udp_start..self.bounds.udp_end];
             if udp_reverse(&self.bounds) {
-                self.udp.make_ref_view::<true>(slice).wake()
+                self.udp
+                    .make_ref_view::<true>(slice, &self.udp_addresses)
+                    .wake()
             } else {
-                self.udp.make_ref_view::<false>(slice).wake()
+                self.udp
+                    .make_ref_view::<false>(slice, &self.udp_addresses)
+                    .wake()
             }
         } else {
             u64::MAX
@@ -2114,7 +2134,7 @@ impl<'a> SocketSet<'a> {
         below: fictionet_layer_ip::Above<'x>,
     ) -> Option<fictionet_layer_ip::Refusal<'x>> {
         let slice = &mut self.tcp.rows.storage.as_mut()[self.bounds.udp_start..self.bounds.udp_end];
-        let mut udp = self.udp.make_tx_view::<REV>(slice, 0);
+        let mut udp = self.udp.make_tx_view::<REV>(slice, &self.udp_addresses, 0);
         match udp.arrive(now, below) {
             Arrival::Up(FromUdp::Icmp { handle, e, .. }) => {
                 self.handle_udp_icmp(handle, e.message);
