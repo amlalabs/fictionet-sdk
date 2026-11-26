@@ -5,6 +5,7 @@ import TcpLayerTopHandshakeSynRecvOpen
 import TcpLayerTopHandshakeArriveDispatch
 import TcpLayerTopDataGeneralGoHost
 import TcpLayerTopHandshakeSynRecvEnv
+import TcpLayerTopHandshakeSynRecvTotal
 
 /-! # The SYN-RECEIVED arrival with no timer due (`arrive_handshake_synReceived`, WIP)
 
@@ -25,9 +26,10 @@ Premises past `synRecv_front`'s and the arrival's own reading (`haddr`,
 `hbytes`, `hce`, `hce_eq`, `hbelow_eq`, `hloc_eq`, `hret`, `hprep`, as
 Worker 1's LISTEN and untaken dispatches take them) that are not yet proved
 and stand here as named premises until they land: the classifier's row facts
-the invariant does not carry (`hsent`, `hcap`, `hco`; see `synRecvEnv_of_slot`), `hnc` (no crossing SYN,ACK on an actively opened row: a simultaneous open), `hopen_ok` (the row's run
-returns) and `hproc` (the process arm). The saved incarnation supplies the
-path MTU bounds used when the receive restores TIME-WAIT.
+the invariant does not carry (`hsent`, `hcap`, `hco`; see `synRecvEnv_of_slot`),
+`hnc` (a crossing SYN,ACK on an actively opened row) and `hproc` (the process arm).
+The selected row and decoder give the native receive result. The saved
+incarnation supplies the path MTU bounds when the receive restores TIME-WAIT.
 
 The segment the host form reads is the one `decode_received_rfc_with_options`
 names for the octets (`takeSeg`): it is accepted, its header is the decoded
@@ -116,14 +118,6 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       ∀ y : Rx, y.arrival = (arrOf srcA dstA segIn (TcpLayerTopDataGeneralGoHost.takeSeg hdec)).arrival →
         y.seg.isSynAck = true →
         crossingSynAck inc.proto y = false)
-    (hopen_ok : ∀ (eff : U64) (sg : arrive.Seg) (ends : conn.Ends),
-      eff.val = max now.val s.clock.val →
-      arrive.seg_of decoded (Slice.len bytes) = ok sg →
-      ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends →
-      ∃ reply c', arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
-          ok (reply, c'))
     (hproc : SynRecvProcArm) :
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   set seg := TcpLayerTopDataGeneralGoHost.takeSeg hdec with hseg_def
@@ -212,7 +206,15 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     obtain ⟨rs, env⟩ := TcpLayerTopHandshakeSynRecvEnv.synRecvEnv_of_slot hRows hR hslot hsr hgl hm
       hsent hcap (hco cs inc hR hRows hgl hm) eff hn
     have hsr1 : ({ row with now := eff } : conn.Conn Bf Rn).state = .SynReceived := hsr
-    obtain ⟨reply, c', hopen⟩ := hopen_ok eff sg ends heff F.seg_of F.ends_of_eq
+    have edgeBound : row.recv.edge.val < seq.LIMIT.val - 1 := by
+      have limits := hwf
+      repeat' first | exact limits.1 | replace limits := limits.2
+    have edgeFits : row.recv.edge.val < seq.LIMIT.val :=
+      Nat.lt_of_lt_of_le edgeBound (Nat.sub_le _ _)
+    obtain ⟨reply, c', hopen⟩ :=
+      TcpLayerTopHandshakeSynRecvTotal.arrive_open_with_syn_received_decoded_total_spec
+        (bufLaw laws) (runsLaw laws) { row with now := eff } net decoded bytes ce hsr1
+        env.open_wf edgeFits hdec eff sg ends F.seg_of
     obtain ⟨sack, sackLen, ce', hgen_eq, hce'⟩ :=
       TcpLayerTopHandshakeSynRecvOpen.arrive_open_with_synReceived_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
