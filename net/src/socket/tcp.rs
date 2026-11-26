@@ -845,12 +845,14 @@ impl<'a> Socket<'a> {
         Ok(r)
     }
 
-    /// The state of the receive side for a read (RECEIVE).
+    /// The state of the receive side for a read (RECEIVE). Before the
+    /// connection is open (LISTEN, SYN-SENT, SYN-RECEIVED) nothing can be
+    /// read: `InvalidState`, as smoltcp answers.
     const fn readable(&self) -> Result<(), RecvError> {
         match self.conn.receive() {
-            Receive::Ready => Ok(()),
+            Receive::Ready if self.may_recv() => Ok(()),
+            Receive::Ready | Receive::DoesNotExist => Err(RecvError::InvalidState),
             Receive::Closing => Err(RecvError::Finished),
-            Receive::DoesNotExist => Err(RecvError::InvalidState),
         }
     }
 
