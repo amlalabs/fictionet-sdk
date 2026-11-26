@@ -540,6 +540,18 @@ private theorem v6_gather_keep_zero_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     have hinv_dst : destination6 ((wire p.val).take (limit6 (wire p.val))) = destination6 (wire p.val) := by
       have h40l : 40 ≤ (wire p.val).length := by omega
       rw [destination6_eq _ (by omega), destination6_eq _ h40l, hpre_inv.2.2.1]
+    have headerAdmitted : Addressed6 (hostOf c e4 e6 g4 g6)
+        (zero6of (hostOf c e4 e6 g4 g6) (wire p.val) (limit6 (wire p.val))
+          at_f.val h.field.val (cast != .Unicast)).header := by
+      dsimp only [zero6of]
+      unfold Addressed6 at haddr ⊢
+      rw [hhdr_src, hhdr_dst]
+      exact haddr
+    have invokingAdmitted : Addressed6 (hostOf c e4 e6 g4 g6)
+        ((wire p.val).take (limit6 (wire p.val))) := by
+      unfold Addressed6 at haddr ⊢
+      rw [hinv_src, hinv_dst]
+      exact haddr
     refine
       { head40 := by simp [zero6of, htake_len]; exact h40_atf
         fieldPos := by simp [zero6of, htake_len]; exact hfld_pos
@@ -548,14 +560,13 @@ private theorem v6_gather_keep_zero_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           rw [List.getElem?_set_ne (by rcases hfld_pos with h6 | ⟨h40f, _⟩ <;> omega),
             List.getElem?_take_of_lt (by omega)]
           exact hv6_p
-        headerAddr := by
-          dsimp only [zero6of]; unfold Addressed6 at haddr ⊢
-          rw [hhdr_src, hhdr_dst]; exact haddr
+        headerSource := ⟨headerAdmitted.2.2.1, headerAdmitted.2.2.2.1⟩
+        headerAddr := headerAdmitted
         inv40 := by dsimp only [zero6of]; omega
         invV6 := by dsimp only [zero6of]; rw [hpre_inv.1]; exact hv6_p
-        invAddr := by
-          dsimp only [zero6of]; unfold Addressed6 at haddr ⊢
-          rw [hinv_src, hinv_dst]; exact haddr
+        invDestination := addressed6_static_dst_props (hostOf c e4 e6 g4 g6)
+          ((wire p.val).take (limit6 (wire p.val))) (by rw [hinv_len]; omega) invokingAdmitted
+        invAddr := invokingAdmitted
         invInspect := by dsimp only [zero6of]; rw [hinv_insp, hinv_len]
         invFragExt := by dsimp only [zero6of]; exact hinv_fext
         invUpperShift := by
