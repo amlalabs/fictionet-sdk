@@ -1680,6 +1680,46 @@ theorem go_slice_karn_writeback (lwB : PoolProofs.Lawful iR iM)
 
 #print axioms go_slice_karn_writeback
 
+
+open TcpLayerTopCloseArriveAckSyncSpec TcpLayerTopCloseArriveUnaSpec
+  TcpLayerTopDataGeneralGoLog TcpLayerTopFrame in
+/-- The fresh loss and final row frame establish Karn's matched-row field
+for the receive log, including an optional urgent report. -/
+theorem go_slice_third_duplicate_karn_field (lwB : PoolProofs.Lawful iR iM)
+    (lwE : PoolProofs.Lawful eR eM)
+    {before after row : conn.Conn B E} {l : List (CallsEv Msg)} {nm : Nat}
+    {inc : Inc Msg} {x : Rx} {m : RecvMore} {urgent : Option Nat}
+    {seg : arrive.Seg} {ack : U64} {ece reduced : Bool}
+    (hdup : ((((ack = before.send.una) && (seg.text = 0#usize)) &&
+      (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) = true)
+    (hguard : DuplicateFirstGuard before seg.window)
+    (hout : AckDuplicateOutcome before after seg ack ece)
+    (hrow : row.karn = after.karn) :
+    let ur : List (Entry Msg) := TcpLayerTopDataProcBurst.optEntry urgent (fun n => Entry.report x.t (.urgent n))
+    let cv : CongestionVars := ⟨after.congestion.cwnd.val, after.congestion.ssthresh.val,
+      after.congestion.mss.val⟩
+    let rest := Entry.lossDetected x.t (UInt32.ofNat before.send.una.val) ::
+      TcpLayerTopDataProcBurst.optEntry (some cv) (Entry.congestion x.t) ++
+      TcpLayerTopDataProcBurst.optCwnd reduced x.t
+    Fld.karn_sync.holds lwB lwE l nm row (procInc inc ((Entry.received x m :: ur) ++ rest)) := by
+  let ur : List (Entry Msg) := TcpLayerTopDataProcBurst.optEntry urgent (fun n => Entry.report x.t (.urgent n))
+  have ⟨hclear, hwitness⟩ :=
+    go_slice_third_duplicate_karn (tr := entries inc.log ++ Entry.received x m :: ur)
+      (reduced := reduced) x.t hdup hguard hout
+  have hclear' : row.karn.active = false := by rw [hrow, hclear]
+  dsimp only [Fld.holds]
+  intro _
+  constructor
+  · intro h
+    rw [hclear'] at h
+    cases h
+  · rw [TcpLayerTopDataGeneralGoLog.procInc_entries, ← List.append_assoc]
+    intro _ _ i sx more _ hsent _ _ _ _ _ _
+    obtain ⟨k, hik, hlen, hk⟩ := hwitness i sx more hsent
+    exact Or.inr ⟨k, .lossDetected x.t _, hik, hlen, hk, trivial⟩
+
+#print axioms go_slice_third_duplicate_karn_field
+
 /-- On an open row, no position the log calls outstanding lies below SND.UNA. -/
 theorem not_lt32_una_of_outstanding (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
