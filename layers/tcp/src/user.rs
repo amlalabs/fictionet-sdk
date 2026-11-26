@@ -249,7 +249,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.send.iss,
             crate::congestion::Repair::Partial,
         );
-        self.reset = Reset::None;
+        // A reset an ABORT still owes is the deleted connection's: it stays
+        // owed and goes before this one's first segment (section 3.10.5).
         self.cold_mask &= !COLD_DEFERRED;
         self.start_idle();
         self.refresh_cold_mask();
