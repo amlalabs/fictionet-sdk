@@ -414,6 +414,8 @@ inductive UserCall where
   | setNagle (on : Bool)
   | setCubic (on : Bool)
   | setTimestampOffer (on : Bool)
+  | setEcnOffer (on : Bool)
+  | setAckDelay (ms : Nat)
   | setR2 (r2 : Option Threshold)
   | setUserTimeout (ms : Option Nat)
   | setKeepAlive (on : Bool) (idleMs : Nat)
@@ -1031,6 +1033,61 @@ def lastCall {α : Type} (tr : List (Entry Message)) (f : UserCall → Option α
     | .user _ c => f c
     | _ => none).head?
 
+/-- Per-connection policy requested through SET calls. -/
+structure Settings where
+  nagle : Bool := true
+  cubic : Bool := false
+  timestamps : Bool := false
+  ecn : Bool := false
+  r2 : Option Threshold := none
+  userTimeout : Option Nat := none
+  keepAlive : Bool × Nat := (false, 2 * 60 * 60 * 1000)
+  reports : Bool := true
+  diffserv : Nat := 0
+  ttl : Nat := 64
+  ackDelayMs : Nat := 0
+  challengeLimit : Nat := 10
+  challengeIntervalMs : Nat := 1000
+deriving DecidableEq, Repr
+
+/-- Read all settings from the latest successful calls on a connection. -/
+abbrev Settings.read (defaults : Settings) (tr : List (Entry Message)) : Settings where
+  nagle := (lastCall tr fun | .setNagle on => some on | _ => none).getD defaults.nagle
+  cubic := (lastCall tr fun | .setCubic on => some on | _ => none).getD defaults.cubic
+  timestamps := (lastCall tr fun | .setTimestampOffer on => some on | _ => none).getD defaults.timestamps
+  ecn := (lastCall tr fun | .setEcnOffer on => some on | _ => none).getD defaults.ecn
+  r2 := (lastCall tr fun | .setR2 r => some r | _ => none).getD defaults.r2
+  userTimeout := (lastCall tr fun | .setUserTimeout ms => some ms | _ => none).getD defaults.userTimeout
+  keepAlive := (lastCall tr fun | .setKeepAlive on ms => some (on, ms) | _ => none).getD defaults.keepAlive
+  reports := (lastCall tr fun | .setReports on => some on | _ => none).getD defaults.reports
+  diffserv := (lastCall tr fun | .setDiffserv v => some v | _ => none).getD defaults.diffserv
+  ttl := (lastCall tr fun | .setTtl v => some v | _ => none).getD defaults.ttl
+  ackDelayMs := (lastCall tr fun | .setAckDelay ms => some (min ms 200) | _ => none).getD defaults.ackDelayMs
+  challengeLimit := (lastCall tr fun | .setChallengeLimit n => some n | _ => none).getD defaults.challengeLimit
+  challengeIntervalMs :=
+    (lastCall tr fun | .setChallengeInterval ms => some (max 1 ms) | _ => none).getD defaults.challengeIntervalMs
+
+/-- The host supplies the defaults for new connections. -/
+abbrev settingsNow (cfg : EndpointConfig) (tr : List (Entry Message)) : Settings :=
+  Settings.read {
+    nagle := cfg.nagle
+    r2 := cfg.r2
+    keepAlive := (false, cfg.keepIdle)
+    reports := cfg.reports
+    diffserv := cfg.diffserv
+    ttl := cfg.ttl
+    challengeLimit := cfg.challengeLimit
+    challengeIntervalMs := cfg.challengeIntervalMs
+  } tr
+
+/-- Whether an application call contributes to the connection's settings. -/
+def UserCall.isSetting : UserCall → Bool
+  | .setNagle _ | .setCubic _ | .setTimestampOffer _ | .setEcnOffer _
+  | .setAckDelay _ | .setR2 _ | .setUserTimeout _ | .setKeepAlive _ _
+  | .setReports _ | .setDiffserv _ | .setTtl _ | .setChallengeLimit _
+  | .setChallengeInterval _ => true
+  | _ => false
+
 /- RFC 9293 §3.7.4, verbatim:
 
   A TCP implementation SHOULD implement the Nagle algorithm to coalesce
@@ -1041,7 +1098,7 @@ def lastCall {α : Type} (tr : List (Entry Message)) (f : UserCall → Option α
 
 /-- Nagle in force (MUST-17). -/
 def nagleOn (cfg : EndpointConfig) (tr : List (Entry Message)) : Bool :=
-  (lastCall tr fun | .setNagle on => some on | _ => none).getD cfg.nagle
+  (settingsNow cfg tr).nagle
 
 /- RFC 9438 §4.6, verbatim:
 
@@ -1053,11 +1110,11 @@ def nagleOn (cfg : EndpointConfig) (tr : List (Entry Message)) : Bool :=
 /-- Whether RFC 9438 CUBIC congestion control is selected on this connection
 (default `false`, i.e., RFC 5681 NewReno). -/
 def cubicOn (tr : List (Entry Message)) : Bool :=
-  (lastCall tr fun | .setCubic on => some on | _ => none).getD false
+  (Settings.read {} tr).cubic
 
 /-- The most recent request to offer Timestamps in a future handshake. -/
 def timestampOfferNow (_a : Agreed) (tr : List (Entry Message)) : Bool :=
-  (lastCall tr fun | .setTimestampOffer on => some on | _ => none).getD false
+  (Settings.read {} tr).timestamps
 
 /- RFC 6191 §2, verbatim:
 
@@ -1073,7 +1130,7 @@ def timestampOfferNow (_a : Agreed) (tr : List (Entry Message)) : Bool :=
 Timestamps. The most recent call wins. A reopened connection starts
 with the Timestamps use negotiated for its new incarnation. -/
 def tsOfferSetting (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) : Bool :=
-  (lastCall tr fun | .setTimestampOffer on => some on | _ => none).getD (reopened && a.tsOk)
+  (Settings.read { timestamps := reopened && a.tsOk } tr).timestamps
 
 /-- Appending a successful setting call makes its value the future offer. -/
 theorem tsOfferSetting_snoc_set (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
@@ -1175,7 +1232,7 @@ theorem timestampOfferOk_append {a : Agreed} {tr : List (Entry Message)} {r : Bo
 
 /-- R2 for data in force (MUST-21). -/
 def r2Now (cfg : EndpointConfig) (tr : List (Entry Message)) : Option Threshold :=
-  (lastCall tr fun | .setR2 r => some r | _ => none).getD cfg.r2
+  (settingsNow cfg tr).r2
 
 /- RFC 9293 §3.9.1.1, verbatim:
 
@@ -1187,7 +1244,7 @@ def r2Now (cfg : EndpointConfig) (tr : List (Entry Message)) : Option Threshold 
 
 /-- The user timeout in force. -/
 def userTimeoutNow (tr : List (Entry Message)) : Option Nat :=
-  (lastCall tr fun | .setUserTimeout ms => some ms | _ => none).getD none
+  (Settings.read {} tr).userTimeout
 
 /- RFC 9293 §3.8.4, verbatim:
 
@@ -1206,7 +1263,7 @@ def userTimeoutNow (tr : List (Entry Message)) : Option Nat :=
 /-- Keep-alives on and their interval (MUST-24, MUST-25, MUST-27): "they
 MUST default to off (MUST-25)". -/
 def keepAliveNow (cfg : EndpointConfig) (tr : List (Entry Message)) : Bool × Nat :=
-  (lastCall tr fun | .setKeepAlive on idle => some (on, idle) | _ => none).getD (false, cfg.keepIdle)
+  (settingsNow cfg tr).keepAlive
 
 /- RFC 9293 §3.9.1.8, verbatim:
 
@@ -1217,7 +1274,7 @@ def keepAliveNow (cfg : EndpointConfig) (tr : List (Entry Message)) : Bool × Na
 
 /-- ERROR_REPORT calls on (SHLD-20). -/
 def reportsOn (cfg : EndpointConfig) (tr : List (Entry Message)) : Bool :=
-  (lastCall tr fun | .setReports on => some on | _ => none).getD cfg.reports
+  (settingsNow cfg tr).reports
 
 /- RFC 5961 §7, verbatim:
 
@@ -1234,11 +1291,11 @@ def reportsOn (cfg : EndpointConfig) (tr : List (Entry Message)) : Bool :=
 /-- The number of challenge ACKs that can be sent out in a given interval,
 in force (RFC 5961 §7 item 1). -/
 def challengeLimitNow (cfg : EndpointConfig) (tr : List (Entry Message)) : Nat :=
-  (lastCall tr fun | .setChallengeLimit n => some n | _ => none).getD cfg.challengeLimit
+  (settingsNow cfg tr).challengeLimit
 
 /-- That interval in ms, in force (RFC 5961 §7 item 2). -/
 def challengeIntervalNow (cfg : EndpointConfig) (tr : List (Entry Message)) : Nat :=
-  (lastCall tr fun | .setChallengeInterval ms => some ms | _ => none).getD cfg.challengeIntervalMs
+  (settingsNow cfg tr).challengeIntervalMs
 
 /- RFC 9293 §3.9.1.9, verbatim:
 
@@ -1251,7 +1308,7 @@ def challengeIntervalNow (cfg : EndpointConfig) (tr : List (Entry Message)) : Na
 -/
 
 def diffservNow (cfg : EndpointConfig) (tr : List (Entry Message)) : Nat :=
-  (lastCall tr fun | .setDiffserv v => some v | _ => none).getD cfg.diffserv
+  (settingsNow cfg tr).diffserv
 
 /- RFC 9293 §3.9.2, verbatim:
 
@@ -1260,7 +1317,7 @@ def diffservNow (cfg : EndpointConfig) (tr : List (Entry Message)) : Nat :=
 -/
 
 def ttlNow (cfg : EndpointConfig) (tr : List (Entry Message)) : Nat :=
-  (lastCall tr fun | .setTtl v => some v | _ => none).getD cfg.ttl
+  (settingsNow cfg tr).ttl
 
 /- RFC 9293 §3.9.2.1, verbatim:
 
