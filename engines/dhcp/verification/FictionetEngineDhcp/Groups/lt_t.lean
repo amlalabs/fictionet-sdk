@@ -27,4 +27,52 @@ def lt_t (a : Option Std.U64) (b : Option Std.U64) : Result Bool := do
               | none => ok true
               | some y => ok (x < y)
 
+/-- [fictionet_engine_dhcp::times_ok]:
+    Source: 'engines/dhcp/src/lib.rs' -/
+def times_ok
+  (t1 : Option Std.U64) (t2 : Option Std.U64) («end» : Option Std.U64) :
+  Result Bool
+  := do
+  let b ← lt_t t1 t2
+  let b1 ← lt_t t2 «end»
+  let b2 ← match t1 with
+             | none => ok true
+             | some _ => ok false
+  let b3 ← match t2 with
+             | none => ok true
+             | some _ => ok false
+  let b4 ← match «end» with
+             | none => ok true
+             | some _ => ok false
+  ok ((b && b1) || ((b2 && b3) && b4))
+
+/-- [fictionet_engine_dhcp::lease_timers]:
+    Source: 'engines/dhcp/src/lib.rs' -/
+def lease_timers
+  (given1 : Option Std.U64) (given2 : Option Std.U64)
+  (default1 : Option Std.U64) (default2 : Option Std.U64)
+  («end» : Option Std.U64) :
+  Result ((Option Std.U64) × (Option Std.U64))
+  := do
+  let b ← times_ok given1 given2 «end»
+  if b
+  then ok (given1, given2)
+  else
+    let b1 ← lt_t given2 «end»
+    let t2 ← if b1
+               then ok given2
+               else ok default2
+    let b2 ← lt_t given1 t2
+    let t1 ← if b2
+               then ok given1
+               else ok default1
+    let b3 ← times_ok t1 t2 «end»
+    if b3
+    then ok (t1, t2)
+    else
+      let b4 ← times_ok default1 default2 «end»
+      if b4
+      then ok (default1, default2)
+      else ok («end», «end»)
+
 end fictionet_engine_dhcp
