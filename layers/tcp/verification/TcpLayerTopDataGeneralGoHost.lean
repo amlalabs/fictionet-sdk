@@ -1607,7 +1607,9 @@ theorem go_slice_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       (RttProofs.config c'.rtt_config).Valid ∧ (RttProofs.tcp c'.rtt).Bounded ∧
       (∀ at' : U64, c'.send.fin = conn.Fin.Sent at' →
         (c'.send.una.val ≤ at'.val → at'.val = textStart c' + c'.send.buffer.len.val) ∧
-        (at'.val < c'.send.una.val → c'.send.buffer.len.val = 0)) := by
+        (at'.val < c'.send.una.val → c'.send.buffer.len.val = 0)) ∧
+      c'.send.max.val ≤ textStart c' + c'.send.buffer.len.val +
+        (match c'.send.fin with | .Sent at' => if c'.send.una.val ≤ at'.val then 1 else 0 | _ => 0) := by
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨issFloor, issUna, unaNext, nextMax, maxLimit, flightLimit, w_wn, w_mw, w_ss, -, -, -, hle, -, -, hedge, -, -, -, -, -, -, -, -,
@@ -1713,10 +1715,56 @@ theorem go_slice_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     have compare : c.send.next < ack ↔ c.send.next.val < ack.val := Iff.rfl
     simpa only [apply_ite, compare] using
       ack_slot_sequence_bounds issUna unaNext nextMax hrange.2 flightLimit
+  have sendSpace : c2.send.max.val ≤ textStart c2 + c2.send.buffer.len.val +
+      (match c2.send.fin with | .Sent at' => if c2.send.una.val ≤ at'.val then 1 else 0 | _ => 0) := by
+    have original := hRows.send_max_le_buf at_ c hslot hft
+    have farAck : ack.val ≤ seq.FAR.val := by
+      have farLimit : seq.LIMIT.val ≤ seq.FAR.val := by unfold seq.LIMIT seq.FAR; decide
+      omega
+    cases sent : c.send.fin with
+    | None | Queued =>
+      simp only [sent] at original
+      simp only [finKept, sent]
+      by_cases advancing : c.send.una.val < ack.val
+      · have removed := (hwin2 hrange).2.2.1 advancing
+        simp only [sent, Nat.min_eq_left farAck] at removed
+        unfold textStart at original ⊢
+        rw [iss, una, maxSeq, removed.1]
+        simp only [advancing, ↓reduceIte]
+        omega
+      · have buffer := (hwin2 hrange).2.2.2 advancing
+        unfold textStart at original ⊢
+        rw [iss, una, maxSeq, buffer]
+        simpa only [advancing, ↓reduceIte] using original
+    | Sent fin =>
+      have before := oldFin fin sent
+      have afterFin := finGeometry fin (finKept.trans sent)
+      simp only [sent] at original
+      simp only [finKept, sent]
+      unfold textStart at original before afterFin ⊢
+      rw [maxSeq, iss]
+      have grows : c.send.una.val ≤ c2.send.una.val := by rw [una]; split <;> omega
+      by_cases oldOutstanding : c.send.una.val ≤ fin.val
+      · have position := before.1 oldOutstanding
+        simp only [oldOutstanding, ↓reduceIte] at original
+        by_cases outstanding : c2.send.una.val ≤ fin.val
+        · have position' := afterFin.1 outstanding
+          simp only [outstanding, ↓reduceIte]
+          rw [iss] at position'
+          omega
+        · have past : fin.val < c2.send.una.val := by omega
+          have empty := afterFin.2 past
+          have bound : c2.send.una.val ≤ c.send.max.val := by rw [una]; split <;> omega
+          simp only [outstanding, ↓reduceIte]
+          omega
+      · have empty := before.2 (by omega)
+        simp only [oldOutstanding, ↓reduceIte] at original
+        omega
   refine ⟨r_sk, r_sb, r_ad, r_ch, r_wn, r_mw, r_tx, r_cg, ?_⟩
   simp only [textStart, e_send, sendCapacity, rowRttConfig, rttConfig, rowRtt]
   exact ⟨ring, hwf.2.2.2.1, (by rw [iss]; exact issFloor), coordinates.1, coordinates.2.1,
-    coordinates.2.2.1, (by rw [maxSeq]; exact maxLimit), coordinates.2.2.2, env.rtt_valid, bounded, by simpa only [textStart] using finGeometry⟩
+    coordinates.2.2.1, (by rw [maxSeq]; exact maxLimit), coordinates.2.2.2, env.rtt_valid, bounded, (by simpa only [textStart] using finGeometry),
+    (by simpa only [textStart] using sendSpace)⟩
 
 #print axioms go_slice_slot_rest
 
@@ -2056,7 +2104,7 @@ theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hce_back hbytes hdata samp hsamp
   obtain ⟨h5recv, -, -, h5st, h5agr, h5gen, -⟩ := hk
   obtain ⟨r_sk, r_sb, r_ad, r_ch, r_wn, r_mw, r_tx, r_cg, ring, capacity,
-    issFloor, issUna, unaNext, nextMax, maxLimit, flightLimit, rttConfig, rttBound, finGeometry⟩ :=
+    issFloor, issUna, unaNext, nextMax, maxLimit, flightLimit, rttConfig, rttBound, finGeometry, -⟩ :=
     go_slice_slot_rest hRows hslot hmatch0 env hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd
       hbytes
   obtain ⟨-, -, -, -, -, hpost⟩ := hx
