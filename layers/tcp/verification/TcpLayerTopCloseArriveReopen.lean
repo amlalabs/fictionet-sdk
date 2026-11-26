@@ -2070,7 +2070,6 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
             rw [hdl_ent, htp02.send, htp02.ecn_red]
             exact fun reduced => oldEcn.2.2.2.2.2.2.1 (Or.inr reduced),
           by rw [hdl_ent, hdl_proto, htp02.send, htp02.send_cold]; exact hrmi.urgent_sync h4t,
-          by rw [hdl_proto, htp02.send, htp02.probe_answered]; exact (hrmi.alive_sync h4t).2.2,
           by rw [htp02.rtt]; exact (by
             obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, bounded, _⟩ := connected h4t
             exact bounded),
