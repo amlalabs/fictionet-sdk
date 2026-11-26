@@ -368,6 +368,21 @@ private theorem obs_replace_rows_trans {a b c : Tcp M Bf Rn Rw Ow}
   change { a with rows := c.rows } = { b with rows := c.rows } at step
   exact step.trans second.1
 
+private theorem same_row_writeback_obs (laws : TcpStorageLaws mem)
+    {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
+    {back : Option (conn.Conn Bf Rn) → Rw}
+    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row))
+    (write : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back)) :
+    TcpObsEq mem { s with rows := back (some row) } s := by
+  obtain ⟨sameCount, sameRead⟩ := laws.rows.2.1 s.rows i row back write row
+  refine ⟨rfl, sameCount, fun j => ?_⟩
+  change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) j = _
+  rw [sameRead]
+  split
+  · rename_i same
+    rw [same, read]
+  · rfl
+
 /-- A pending row reset with queue space is selected by the native offer.
 The initial row writeback preserves the observations used by the host relation. -/
 theorem offer_pending_reset_rel
@@ -392,16 +407,8 @@ theorem offer_pending_reset_rel
   obtain ⟨found, back, actualRead, write⟩ := laws.rows.1 s.rows i
   rw [read] at actualRead
   obtain rfl := ok_inj actualRead
-  obtain ⟨sameCount, sameRead⟩ := laws.rows.2.1 s.rows i row back write row
   let written : Tcp M Bf Rn Rw Ow := { s with rows := back (some row) }
-  have observed : TcpObsEq mem written s := by
-    refine ⟨rfl, sameCount, fun j => ?_⟩
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) j = _
-    rw [sameRead]
-    split
-    · rename_i same
-      rw [same, read]
-    · rfl
+  have observed := same_row_writeback_obs mem laws read write
   have writtenSlot : SlotSome mem written i row :=
     ⟨count, observed.2.1.trans counted, bound, (observed.2.2 i).trans read⟩
   obtain ⟨after, es, run, prepared, positive, clock, mask, atTime, afterRel, atEvents, onTime⟩ :=
@@ -417,6 +424,40 @@ theorem offer_pending_reset_rel
   exact ⟨_, after, es, offered.trans run, prepared, positive, clock, mask, atTime, afterRel, atEvents, onTime⟩
 
 #print axioms offer_pending_reset_rel
+
+/-- At the current clock, an offer from a deferred due row owing no output
+does not change the row table observations or the host fields. -/
+theorem offer_deferred_due_quiet
+    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (i : Usize) (now : U64)
+    (row : conn.Conn Bf Rn)
+    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row))
+    (sameClock : effNow s now = s.clock)
+    (due : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val)
+    (deferred : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
+    (quiet : row.owes = false) :
+    ∃ after, Tcp.offer mem s i now = ok (none, after) ∧ TcpObsEq mem after s := by
+  have borrow {current : Tcp M Bf Rn Rw Ow}
+      (present : mem.fictionet_corelayerRowsSelf_RowsConnInst.row current.rows i = ok (some row)) :
+      ∃ back, mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut current.rows i =
+        ok (some row, back) := by
+    obtain ⟨found, back, actual, write⟩ := laws.rows.1 current.rows i
+    rw [present] at actual
+    obtain rfl := ok_inj actual
+    exact ⟨back, write⟩
+  obtain ⟨firstBack, firstWrite⟩ := borrow read
+  have firstObs := same_row_writeback_obs mem laws read firstWrite
+  have firstRead := (firstObs.2.2 i).trans read
+  obtain ⟨tickBack, tickWrite⟩ := borrow firstRead
+  have tickObs := same_row_writeback_obs mem laws firstRead tickWrite
+  have tickRead := (tickObs.2.2 i).trans firstRead
+  obtain ⟨planBack, planWrite⟩ := borrow tickRead
+  have planObs := same_row_writeback_obs mem laws tickRead planWrite
+  refine ⟨_, ?_, obs_replace_rows_trans mem planObs (obs_replace_rows_trans mem tickObs firstObs)⟩
+  rw [TcpLayerTopTimersProgress.offer_of_due mem now firstWrite due,
+    TcpLayerTopTimersProgress.offer_after_tick_of_deferred_row mem tickWrite deferred planWrite, sameClock]
+  simp only [TcpLayerTopTimersProgress.offerTail, quiet, Bool.false_eq_true, ↓reduceIte]
+
+#print axioms offer_deferred_due_quiet
 
 private theorem offer_reset_full_spec (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (i : Usize) (now : U64)
