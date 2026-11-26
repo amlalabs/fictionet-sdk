@@ -2,12 +2,15 @@ import TcpLayerTopTimersTickCloseIdle
 import TcpLayerTopTimersTickRelCalm
 import TcpLayerTopTimersReset
 import TcpLayerTopCloseSpec
+import TcpLayerTopCloseArriveUntaken
+import TcpLayerTopHandshakeSynRecvTake
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopTimersChosen TcpLayerTopTimersTickEarly
+open TcpLayerTopAssembly TcpLayerTopCloseArriveUntaken
 open TcpLayerTopTimersTickTake TcpLayerTopTimersTickRelCalm
 open TcpLayerTopTimersTickSlot TcpLayerTopTimersTickRelOut
 
@@ -95,6 +98,77 @@ theorem time_wait_arrival_tick {M Bf Rn Rw Ow : Type}
   · intro recoverable
     simpa only [List.append_assoc] using onTimeTick (onTimeClock recoverable)
 
+/-- Reuse the actual decoded segment for the second lookup. When it finds
+no matching row, the native receive continues on the ticked host. -/
+theorem time_wait_arrival_after_tick {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
+    (target : TargetsRow mem s b i row hasFin)
+    (deadline : TcpLayerTopCloseSpec.isTimeWaitDue row (effNow s now) = true) :
+    let clock := effNow s now
+    let steppedHost := stepped s now
+    ∃ proto dg src dst net bytes decoded seg sy,
+      b = .Upward (.Transport proto dg) ∧
+      fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
+      network_of src dst = ok (some net) ∧
+      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes ∧
+      fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) ∧
+      arrive.seg_of decoded (Slice.len bytes) = ok seg ∧
+      syns_of dg = ok sy ∧ syn_ignored seg.flags sy net = ok false ∧
+      Tcp.find_for mem steppedHost net decoded.fields.source_port decoded.fields.destination_port =
+        ok (some i) ∧
+      ∃ after current events,
+        Tcp.step_clock mem s now = ok (clock, steppedHost) ∧
+        Tcp.tick_row_for_take mem steppedHost i clock = ok (true, after) ∧
+        TickFrame mem steppedHost after i ∧
+        SlotSome mem after i current ∧ current.state = .Closed ∧
+        TcpTopRel mem laws config key after (l ++ events) h ∧
+        (tcpHostForm config.receive_bytes key).At clock.val events ∧
+        OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val ∧
+        ((∃ next nextRow, SlotSome mem after next nextRow ∧
+          Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
+            ok (some next)) ∨
+         (Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
+            ok none ∧
+          ∀ ce, Tcp.take_general mem s net bytes sy ce now =
+            Tcp.take_general mem after net bytes sy ce clock)) := by
+  dsimp only
+  let clock := effNow s now
+  let steppedHost := stepped s now
+  obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, input, addresses, network, datagram,
+    decode, syns, keep, find, slot, _⟩ := target
+  obtain ⟨_, _, _, offset, _⟩ := decode_received_ok_hdr_facts decode
+  obtain ⟨seg, segment, _, _, flags, _⟩ := seg_of_spec decoded bytes offset
+  have keepSegment : syn_ignored seg.flags sy net = ok false := by rw [flags]; exact keep
+  have rowsSame : steppedHost.rows = s.rows := by
+    unfold steppedHost stepped
+    split <;> rfl
+  have findBefore : Tcp.find_for mem steppedHost net decoded.fields.source_port
+      decoded.fields.destination_port = ok (some i) := by
+    unfold Tcp.find_for at find ⊢
+    rwa [rowsSame]
+  obtain ⟨after, current, events, step, tick, frame, currentSlot, closed, kept, atEvents, onTime⟩ :=
+    time_wait_arrival_tick now rel slot deadline
+  refine ⟨proto, dg, src, dst, net, bytes, decoded, seg, sy, input, addresses, network,
+    datagram, decode, segment, syns, keepSegment, findBefore, after, current, events,
+    step, tick, frame, currentSlot, closed, kept, atEvents, onTime, ?_⟩
+  rcases TcpLayerTopHandshakeSynRecvTake.find_after_tick_spec laws after i current true net
+    decoded.fields.source_port decoded.fields.destination_port currentSlot with next | ⟨_, noMatch⟩
+  · exact Or.inl next
+  · refine Or.inr ⟨noMatch, ?_⟩
+    have afterClock : after.clock = clock := frame.clock.trans (stepped_clock s now)
+    have stepAfter : Tcp.step_clock mem after clock = ok (clock, after) := by
+      simpa only [effNow, stepped, afterClock, lt_irrefl, ↓reduceIte] using
+        step_clock_eq mem after clock
+    intro ce
+    exact TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_eq mem
+      s steppedHost after net bytes sy ce now clock decoded seg i step stepAfter
+      decode segment keepSegment findBefore tick noMatch
+
 #print axioms time_wait_arrival_tick
+#print axioms time_wait_arrival_after_tick
 
 end TcpLayerTopCloseArriveDue
