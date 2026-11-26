@@ -517,8 +517,6 @@ theorem stall_step (cfg : EndpointConfig) (a : Agreed) (y : UInt32) (now : Nat)
     | _ => rfl
   have hth_s : thresholds cfg a (xs ++ [e]) y = thresholds cfg a xs y := by
     unfold thresholds; rw [hsnd, hr2_s]
-  have hpaw_s : peerAckWindow a (proj (xs ++ [e])) = peerAckWindow a (proj xs) := by
-    unfold peerAckWindow; rw [hsnd]
   have hst_s := TcpLayerTopTimersUserTimeout.stalledSince_snoc_nonTxRx a xs e y hnt hout
   have hpt_s : probeTransmissions a (xs ++ [e]) y = probeTransmissions a xs y := by
     unfold probeTransmissions
@@ -539,7 +537,7 @@ theorem stall_step (cfg : EndpointConfig) (a : Agreed) (y : UInt32) (now : Nat)
     | received r m => exact absurd rfl (hnt.2.1 r m)
     | _ => simp
   have hregime_s : zeroWindowRegime a (proj (xs ++ [e])) = zeroWindowRegime a (proj xs) := by
-    simp only [zeroWindowRegime, hsnd, hpaw_s]
+    simp only [zeroWindowRegime, adoptedZero, effectiveWindow, hsnd]
   refine ⟨hth_s, hst_s, hpt_s, htx_s, fun th => ?_⟩
   cases th with
   | count n => unfold reached effectiveTransmissions; rw [hregime_s, hpt_s, htx_s]

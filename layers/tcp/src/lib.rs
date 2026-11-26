@@ -931,8 +931,9 @@ impl<M: Memory> Tcp<M> {
                             if offered > row.send.max_window {
                                 row.send.max_window = offered;
                             }
+                            let una = row.send.una;
                             row.advance_una(ack, stamps);
-                            row.update_window_scaled(row.recv.next, ack, offered);
+                            row.take_window(row.recv.next, una, ack, offered);
                             if matches!(row.agreed.stamps, Stamps::On)
                                 && let Some((value, _)) = stamps
                                 && row.recv.next <= row.last_ack_sent

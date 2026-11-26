@@ -151,6 +151,10 @@ theorem peerAckWindow_noProc (a a' : Agreed) {p : List Event} (h : NoProc p) :
     peerAckWindow a p = peerAckWindow a' p := by
   unfold peerAckWindow; rw [sndState_agreed_noProc a a' p h]
 
+theorem adoptedZero_noProc (a a' : Agreed) {p : List Event} (h : NoProc p) :
+    adoptedZero a p = adoptedZero a' p := by
+  unfold adoptedZero effectiveWindow; rw [sndState_agreed_noProc a a' p h]
+
 theorem sentAcks_noProc (a a' : Agreed) {p : List Event} (h : NoProc p) :
     sentAcks a p = sentAcks a' p := by
   unfold sentAcks

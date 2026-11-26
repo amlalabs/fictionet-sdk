@@ -36,6 +36,7 @@ explicitly; naming a service does not prove its implementation.
 | 9293 §3.8.5 | Support urgency, including arbitrarily long urgent sequences | `Segment.urgentPointer?`, `SendRules` |
 | 9293 §3.8.5 | Point urgency past the last urgent octet | `Segment.urgentPointer?`, `SendRules` |
 | 9293 §3.8.6 | Tolerate a retracted send window | `DataWindowOk` |
+| 9293 §§3.8, 3.8.6 | Send no octet past the highest right edge the peer offered | `OfferedEdgeOk`, `maxOfferedEdge`, `effectiveWindow`, `isEffProbe` |
 | 9293 §3.8.6.1 | Support zero-window probes, one octet at SND.UNA | `isProbe`, `DataWindowOk` |
 | 9293 §3.8.6.3 | Acknowledge within the half-second limit | `AckDeadlinesOk`, `ackDelayMs` |
 | 5681 §4.2 | At most one ACK for each arriving segment, window updates apart | `AckCountOk`, `bareAck`, `windowUpdate` |
@@ -3994,6 +3995,12 @@ structure SndState where
   synAcked : Bool := false
   /-- (SND.WL1, SND.WL2, SND.WND in octets). -/
   wnd : Option (UInt32 × UInt32 × Nat)
+  /-- The effective send width: octets from SND.UNA to the right edge of the
+  last adopted window, 0 once SND.UNA reaches or passes that edge. A window
+  update sets it to SND.WND; an ACK that moves SND.UNA without updating the
+  window takes the octets acknowledged off it, saturating at 0, so the edge
+  stays where the peer put it however far SND.UNA moves (§3.8.6, MUST-34). -/
+  effWnd : Nat := 0
   maxWnd : Nat
 deriving DecidableEq, Repr
 
@@ -4093,15 +4100,18 @@ def sndStep (a : Agreed) (st : SndState) (pe : List Event × Event) : SndState :
       let newer : Bool := (!st.synAcked && advances) || match st.wnd with
         | none => true
         | some (wl1, wl2, _) => lt32 wl1 r.seg.header.seq || (wl1 == r.seg.header.seq && le32 wl2 ak)
+      let adopt := le32 st.una ak && le32 ak st.nxt && newer
       { st with
         una := if advances then ak else st.una
         synAcked := st.synAcked || (st.iss == some st.una && advances)
-        wnd := if le32 st.una ak && le32 ak st.nxt && newer then some (r.seg.header.seq, ak, w) else st.wnd
+        wnd := if adopt then some (r.seg.header.seq, ak, w) else st.wnd
+        effWnd := if adopt then w else if advances then st.effWnd - (ak - st.una).toNat else st.effWnd
         maxWnd := max st.maxWnd w }
     else if r.d.action == .process && r.seg.isInitialSyn && st.iss.isSome && st.wnd.isNone then
       let w := peerWindow r.seg 0
       { st with
         wnd := some (r.seg.header.seq, r.seg.header.ack, w)
+        effWnd := w
         maxWnd := max st.maxWnd w }
     else st
   | _ => st
@@ -6776,6 +6786,216 @@ def DataWindowOk (a : Agreed) (p : List Event) (s : Segment) : Prop :=
       (sentBefore a p y = true ∧ OrigInWindow a p y ∧
         (sendCount a p y = 1 ∨ distance < 2 ^ sndShiftNow a p))
 
+/-
+RFC 9293 §3.8.6, verbatim:
+
+  A TCP receiver SHOULD NOT shrink the window, i.e., move the right
+  window edge to the left (SHLD-14).  However, a sending TCP peer MUST
+  be robust against window shrinking, which may cause the "usable
+  window" (see Section 3.8.6.2.1) to become negative (MUST-34).
+
+  If this happens, the sender SHOULD NOT send new data (SHLD-15), but
+  SHOULD retransmit normally the old unacknowledged data between
+  SND.UNA and SND.UNA+SND.WND (SHLD-16).  The sender MAY also
+  retransmit old data beyond SND.UNA+SND.WND (MAY-7), but SHOULD NOT
+  time out the connection if data beyond the right window edge is not
+  acknowledged (SHLD-17).  If the window shrinks to zero, the TCP
+  implementation MUST probe it in the standard way (described below)
+  (MUST-35).
+
+RFC 9293 §3.8, verbatim:
+
+  The window sent in each segment indicates the range of sequence
+  numbers the sender of the window (the data receiver) is currently
+  prepared to accept.
+
+The window a segment offers is the range SEG.ACK to SEG.ACK + SEG.WND
+(scaled by Snd.Wind.Shift, RFC 7323 §2.3). The right edge is where the peer
+says its buffer ends. §3.8.6 allows the peer to move that edge left (a shrink)
+and then forgives a sender whose data already sits past it. It never lets a
+sender put data past an edge the peer did not offer.
+
+`DataWindowOk` judges sends against SND.UNA + SND.WND, with SND.WND kept by
+the literal update rule of §3.10.7.4: SND.WND is taken only from a segment
+that passes the SND.WL1/SND.WL2 test. An ACK that advances SND.UNA on a
+segment that fails that test (SEG.SEQ < SND.WL1) moves SND.UNA and keeps
+SND.WND, so SND.UNA + SND.WND slides right by the octets acknowledged, to a
+point no segment of the peer offered. `OfferedEdgeOk` is the rule that
+catches it: every data octet sent lies before the highest right edge any
+processed, acceptable ACK of the peer offered so far.
+
+Which segments offer an edge: every processed segment with ACK whose SEG.ACK
+is acceptable for a window update (SND.UNA =< SEG.ACK =< SND.NXT,
+§3.10.7.4), whether or not it passes the SND.WL1/SND.WL2 test, since the
+test only orders updates and does not make the peer's offer untrue; and, in a
+simultaneous open, the peer's processed initial SYN, which sets SND.WND from
+SND.UNA (§3.10.7.3 fourth check). The highest such edge is the largest in
+sequence order (`lt32`): offered edges only move right as the peer's ACK
+advances, and the rule needs no more than that maximum.
+
+The effective send window is measured from SND.UNA to the last adopted
+edge SND.WL2 + SND.WND. An accepted shrink moves this edge left, while a
+stale ACK retains it. Its width is sub0(edge, SND.UNA), kept step by step
+(`SndState.effWnd`, `effectiveWindow`).
+Before our SYN is acknowledged, an initial SYN's header ACK is not an
+acknowledgment of our sequence space: its unscaled window starts at SND.UNA. `DataWindowOk` and `peerAckWindow` keep the
+literal §3.10.7.4 window as a separate check.
+
+Exceptions, both from the RFC:
+
+* A zero-window probe (§3.8.6.1, MUST-36) judged on the effective window: a
+  segment of one octet, the octet at SND.UNA, while the effective width is 0
+  (`isEffProbe`). Its timing (§3.8.6.1 SHLD-29, SHLD-30) is a SHOULD and
+  needs the RTO, so it is stated at the endpoint, next to the literal
+  `ProbeTimingOk`, as `ProbeTimingEffOk` (TcpProtoSpec.Endpoint).
+* A keep-alive (§3.8.4) sits at SND.NXT - 1, already sent, and resets carry
+  no stream data (§3.5.3); `DataWindowOk` exempts both the same way.
+
+Retransmissions need no exception: an octet sent before was before the
+highest edge then, and the highest edge never moves left. That is what makes
+MAY-7 ("retransmit old data beyond SND.UNA+SND.WND") consistent with this
+rule after the peer shrank its window.
+-/
+
+/-- The right edge one log entry offers, if any: SEG.ACK + SEG.WND (scaled)
+of a processed ACK with SND.UNA =< SEG.ACK =< SND.NXT, or SND.UNA + SEG.WND
+(unscaled) of a processed initial SYN in a simultaneous open, the same
+segments and windows `sndStep` considers, before its SND.WL1/SND.WL2 test. -/
+def offeredEdge (a : Agreed) (pe : List Event × Event) : Option UInt32 :=
+  let st := sndState a pe.1
+  match pe.2 with
+  | .received r =>
+    if r.d.action == .process && r.seg.header.flags.ack && st.iss.isSome then
+      let ak := r.seg.header.ack
+      if le32 st.una ak && le32 ak st.nxt then
+        some (ak + UInt32.ofNat (peerWindow r.seg (sndShiftNow a pe.1)))
+      else none
+    else if r.d.action == .process && r.seg.isInitialSyn && st.iss.isSome && st.wnd.isNone then
+      some (st.una + UInt32.ofNat (peerWindow r.seg 0))
+    else none
+  | _ => none
+
+/-- A usable processed ACK leaves UNA at its ACK number, whether or not
+its window passes the update ordering test. Its offered edge therefore has
+exactly the received width relative to post-ACK UNA. The window tuple is
+either retained or replaced with that same ACK and width. -/
+theorem offeredEdge_received_post_una (a : Agreed) (p : List Event) (r : Rx)
+    (processed : r.d.action = .process) (ack : r.seg.header.flags.ack = true)
+    (selected : (sndState a p).iss.isSome = true)
+    (lower : le32 (sndState a p).una r.seg.header.ack = true)
+    (upper : le32 r.seg.header.ack (sndState a p).nxt = true) :
+    let before := sndState a p
+    let after := sndStep a before (p, .received r)
+    let width := peerWindow r.seg (sndShiftNow a p)
+    after.una = r.seg.header.ack ∧
+      offeredEdge a (p, .received r) = some (after.una + UInt32.ofNat width) ∧
+      (after.wnd = before.wnd ∨
+        after.wnd = some (r.seg.header.seq, after.una, width)) := by
+  dsimp only
+  have una :
+      (if lt32 (sndState a p).una r.seg.header.ack &&
+          le32 r.seg.header.ack (sndState a p).nxt then
+        r.seg.header.ack else (sndState a p).una) = r.seg.header.ack := by
+    by_cases equal : (sndState a p).una = r.seg.header.ack
+    · simp [equal]
+    · have forward : lt32 (sndState a p).una r.seg.header.ack = true := by
+        simpa [le32, equal] using lower
+      simp [forward, upper]
+  have post : (sndStep a (sndState a p) (p, .received r)).una = r.seg.header.ack := by
+    simpa [sndStep, processed, ack, selected] using una
+  refine ⟨post, ?_, ?_⟩
+  · rw [post]
+    simp [offeredEdge, processed, ack, selected, lower, upper]
+  · rw [post]
+    simp only [sndStep, processed, beq_self_eq_true, ack, selected,
+      Bool.true_and, Bool.and_true, ↓reduceIte, lower, upper]
+    split <;> split <;> simp
+
+/-- For an ordinary ACK the post-ACK offer uses the actual scaled window
+field. A SYN's unscaled window is handled by the preceding general fact. -/
+theorem offeredEdge_received_scaled (a : Agreed) (p : List Event) (r : Rx)
+    (processed : r.d.action = .process) (ack : r.seg.header.flags.ack = true)
+    (notSyn : r.seg.header.flags.syn = false)
+    (selected : (sndState a p).iss.isSome = true)
+    (lower : le32 (sndState a p).una r.seg.header.ack = true)
+    (upper : le32 r.seg.header.ack (sndState a p).nxt = true) :
+    offeredEdge a (p, .received r) =
+      some ((sndStep a (sndState a p) (p, .received r)).una +
+        UInt32.ofNat (r.seg.header.window.toNat * 2 ^ sndShiftNow a p)) := by
+  have offered := (offeredEdge_received_post_una a p r processed ack selected lower upper).2.1
+  simpa [peerWindow, Segment.isSyn, notSyn] using offered
+
+/-- If this actual ACK changes the adopted tuple, its new edge is exactly
+the same candidate already measured from post-ACK UNA. -/
+theorem offeredEdge_received_adopted (a : Agreed) (p : List Event) (r : Rx)
+    (processed : r.d.action = .process) (ack : r.seg.header.flags.ack = true)
+    (selected : (sndState a p).iss.isSome = true)
+    (lower : le32 (sndState a p).una r.seg.header.ack = true)
+    (upper : le32 r.seg.header.ack (sndState a p).nxt = true)
+    (changed : (sndStep a (sndState a p) (p, .received r)).wnd ≠ (sndState a p).wnd) :
+    (sndStep a (sndState a p) (p, .received r)).wnd =
+      some (r.seg.header.seq, (sndStep a (sndState a p) (p, .received r)).una,
+        peerWindow r.seg (sndShiftNow a p)) := by
+  exact (offeredEdge_received_post_una a p r processed ack selected lower upper).2.2.resolve_left changed
+
+#print axioms offeredEdge_received_post_una
+#print axioms offeredEdge_received_scaled
+#print axioms offeredEdge_received_adopted
+
+/-- The larger of two edges in sequence order. -/
+def laterEdge (e : Option UInt32) (c : Option UInt32) : Option UInt32 :=
+  match e, c with
+  | none, c => c
+  | some e, none => some e
+  | some e, some c => some (if lt32 e c then c else e)
+
+/-- The highest right edge the peer has offered after the log. -/
+def maxOfferedEdge (a : Agreed) (tr : List Event) : Option UInt32 :=
+  (withPrefix tr).foldl (fun e pe => laterEdge e (offeredEdge a pe)) none
+
+/-- The engine's effective send window: SND.UNA and the distance to the
+last adopted right edge (`SndState.effWnd`), zero once SND.UNA reaches or
+passes that edge. A window update sets the width to SND.WND, so before our
+SYN is acknowledged the peer's unscaled SYN window starts at SND.UNA; an ACK
+that moves SND.UNA without an update takes the octets acknowledged off the
+width, saturating at 0. The width is kept step by step, not recomputed as
+SND.WL2 + SND.WND - SND.UNA in sequence space: stale ACKs can move SND.UNA
+any distance past the retained edge, and past half the sequence space the
+modular comparison would call that edge ahead again. None before a window
+has been adopted. The literal window remains `peerAckWindow`, and the
+historical bound `maxOfferedEdge`. -/
+def effectiveWindow (a : Agreed) (tr : List Event) : Option (UInt32 × Nat) :=
+  let st := sndState a tr
+  st.wnd.map fun _ => (st.una, st.effWnd)
+
+/-- The effective send window (`effectiveWindow`) is zero: the last adopted
+edge is not ahead of SND.UNA. This is the one zero-window test the engine's
+observers read (zero-window probes, the zero-window regime of the
+retransmission timer); `peerAckWindow` stays the literal §3.10.7.4 window. -/
+def adoptedZero (a : Agreed) (tr : List Event) : Bool :=
+  (effectiveWindow a tr).any fun (_, w) => w == 0
+
+/-- A zero-window probe judged on the effective window (RFC 9293 §3.8.6.1):
+one octet, the one at SND.UNA, sent while the effective width is 0. -/
+def isEffProbe (a : Agreed) (tr : List Event) (s : Segment) : Bool :=
+  s.data.length == 1 && s.firstDataSeq == (sndState a tr).una && adoptedZero a tr
+
+/-- RFC 9293 §3.8, §3.8.6: every data octet of a sent segment lies before the
+highest right edge the peer has offered. The one exception is a zero-window
+probe on the effective window (§3.8.6.1, `isEffProbe`): one octet at
+SND.UNA while the effective width is 0. Retransmissions of octets before the
+edge pass as any octet before it. Keep-alives and resets are exempt as in
+`DataWindowOk`. Before the peer offered any window there is no edge, and
+`DataWindowOk` alone governs (data only on a SYN). -/
+def OfferedEdgeOk (a : Agreed) (p : List Event) (s : Segment) : Prop :=
+  if keepAliveForm (sndState a p) s then True else
+  s.header.flags.rst = false →
+  match maxOfferedEdge a p with
+  | none => True
+  | some e =>
+    ∀ i < s.data.length,
+      lt32 (s.firstDataSeq + UInt32.ofNat i) e = true ∨ isEffProbe a p s = true
+
 /- RFC 9293 §3.4, verbatim:
 
   duplicate detection in the presence of retransmission.  The numbering
@@ -6981,6 +7201,8 @@ encoding.
   value 65535 is permitted; other values preserving that property are also
   permitted. The field is never left unconstrained on overflow.
 * Data within the peer's window (`DataWindowOk`).
+* No data octet past the highest right edge the peer offered, the one octet
+  at SND.UNA apart (§3.8, §3.8.6; `OfferedEdgeOk`).
 * ECN (RFC 3168 §6.1.1-§6.1.6): an ECN-setup <SYN,ACK> only after an
   ECN-setup SYN was received; ECT only on a segment with data (not a SYN
   segment, §6.1.1; not a pure ACK, §6.1.4) that retransmits no octet
@@ -7077,7 +7299,8 @@ def SendRules (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) 
   (ectEver p = true → f.syn = false → cwrPending a p = false → f.cwr = false) ∧
   (f.syn = false → f.ack = true → f.rst = false →
       (f.ece = true → eceOn p = true) ∧
-      (ecnRequired p = true → eceOn p = true → f.ece = true))
+      (ecnRequired p = true → eceOn p = true → f.ece = true)) ∧
+  OfferedEdgeOk a p s
 
 /- RFC 9293 §3.4.1, verbatim:
 
@@ -8567,7 +8790,7 @@ theorem wireSynTrace :
       Segment.wsValues, Segment.tsValues, Segment.sackValues,
       Segment.hasSackPermitted, Segment.isEcnSetupSynAck,
       LocalConfig.tsValue, maxShift, Flags.ofNat, Nat.testBit, parseHeader, byteAt, be16At, be32At,
-      exSyn, inRange32]
+      exSyn, inRange32, OfferedEdgeOk, maxOfferedEdge]
   unfold ValidTrace
   rw [exWireCfgOf_zero]
   refine ⟨?_, by decide, by decide, ?_, by decide, by decide, ?_, ?_, ?_, ?_, ?_, ?_⟩

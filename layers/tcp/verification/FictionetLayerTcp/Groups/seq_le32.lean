@@ -3,6 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.seq_wire
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -60,21 +62,32 @@ def arrive.Conn.update_window_scaled
       }
   else ok self
 
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::update_window]:
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::take_window]:
     Source: 'layers/tcp/src/arrive.rs' -/
-def arrive.Conn.update_window
+def arrive.Conn.take_window
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (position : Std.U64) (ack : Std.U64)
-  (field : Std.U16) :
+  assemble.Run)) (self : conn.Conn B E) (position : Std.U64) (una : Std.U64)
+  (ack : Std.U64) (window : Std.U64) :
   Result (conn.Conn B E)
   := do
-  let i ← lift (UScalar.cast .U64 field)
-  let window ← i <<< self.agreed.send_shift
-  arrive.Conn.update_window_scaled coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-    coreconvertAsMutESliceRunInst self position ack window
+  let self1 ←
+    arrive.Conn.update_window_scaled coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self position ack window
+  if (self1.send.wl1 != position) || (self1.send.wl2 != ack)
+  then
+    let i ← ack - una
+    let i1 ← seq.sub0 self.send.window i
+    if i1 = 0#u64
+    then
+      alive.Conn.zwp_acked coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        { self1 with send := { self1.send with window := i1 } }
+    else ok { self1 with send := { self1.send with window := i1 } }
+  else ok self1
 
 end fictionet_layer_tcp

@@ -73,7 +73,7 @@ theorem abortRst_sendRules (cfg : LocalConfig) (a : Agreed) (p : List Event)
   cases ho : owedReplies a p <;>
     simp [hf, hopt, hdata, hwin, hseq, hloc, hect, hab, Segment.mssValues, Segment.wsValues,
       Segment.tsValues, Segment.sackValues, Segment.hasSackPermitted, Segment.isSynAck,
-      Segment.isEcnSetupSynAck, SendSequenceOk, DataWindowOk, keepAliveForm, newData]
+      Segment.isEcnSetupSynAck, SendSequenceOk, DataWindowOk, OfferedEdgeOk, keepAliveForm, newData]
 
 theorem abortRst_sendOk {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {net : Network} {tolPpm : Nat} {a : Agreed} {p : List Event}

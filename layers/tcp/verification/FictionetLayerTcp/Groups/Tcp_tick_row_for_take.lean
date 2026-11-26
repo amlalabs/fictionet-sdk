@@ -1115,12 +1115,12 @@ def Tcp.take
                               { row.send with max_window := i34, fin := f }
                         } ack stamps
                     let row2 ←
-                      arrive.Conn.update_window_scaled
+                      arrive.Conn.take_window
                         memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                         memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                         memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                         memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                        row1 row1.recv.next ack offered
+                        row1 row1.recv.next row.send.una ack offered
                     let (s1, b4) ←
                       match row2.agreed.stamps with
                       | conn.Stamps.Off => ok (conn.Stamps.Off, false)

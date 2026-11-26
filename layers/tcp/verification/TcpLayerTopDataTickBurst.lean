@@ -127,7 +127,7 @@ theorem reached_snoc_of_obs_eq (a : Agreed) (tr tr' : List (Entry Message))
     (hpr : probeTransmissions a tr' y = probeTransmissions a tr y) :
     reached a tr' y now th = reached a tr y now th := by
   have hregime : zeroWindowRegime a (proj tr') = zeroWindowRegime a (proj tr) := by
-    unfold zeroWindowRegime peerAckWindow
+    unfold zeroWindowRegime adoptedZero effectiveWindow
     rw [hsnd]
   cases th with
   | count n =>
