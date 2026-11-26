@@ -520,7 +520,7 @@ private theorem plan_text_le_1460 {B E : Type}
           else ok (output.Planned.Segment { seq := c1.send.next, text := 1#u64, flags := i1 })
         else do
           let b1 ← match c1.keep_alive_owed with | .No => ok false | .Owed => ok true
-          if b1 && (c1.send.max = c1.send.una) then do
+          if (b1 && (c1.send.max = c1.send.una)) && (¬ c1.ack_owed) then do
             let i ← c1.send.next - 1#u64
             ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
           else do
