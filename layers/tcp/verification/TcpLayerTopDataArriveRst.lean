@@ -1,5 +1,7 @@
 import TcpLayerTopDataArriveRfcCore
 import TcpLayerTopDataRfcReactTrace
+import TcpLayerTopDataGeneralGoHost
+import TcpLayerTopDataGeneralDefs
 
 /-! # Phase 2 arrival: accepted in-order RST closing an open data row (`TcpLayerTopDataArriveRst`)
 
@@ -1457,6 +1459,90 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
           rw [hm0.not_ended] at hend_t; cases hend_t
         exact Or.inl ⟨hnm_l, hinc_l, hno_l⟩
   exact ⟨⟨hkept', hclk', hq', cs2, hR2, hRows', hNB', hDue'⟩, hat', hot'⟩
+
+/-- An out-of-window reset or a segment missing its negotiated timestamp
+leaves the selected row unchanged. At a quiet ESTABLISHED row the actual
+host take writes that row back, retaining all observable host fields apart
+from its effective clock. The general-route equation is explicit. -/
+theorem take_general_silent_drop_row {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow) (netR : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
+    {l : List (CallsEv Msg)} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {sg : arrive.Seg} {at_ : Usize} {c : conn.Conn Bf Rn}
+    (hq : HostQueueInv mem laws s l)
+    (hdec : fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded))
+    (hsg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
+    (hign : syn_ignored sg.flags sy netR = ok false)
+    (hfind : Tcp.find_for mem s netR decoded.fields.source_port
+      decoded.fields.destination_port = ok (some at_))
+    (hslot : SlotSome mem s at_ c)
+    (hest : c.state = .Established)
+    (hnow : c.now.val = max now.val s.clock.val)
+    (hquiet : ((c.timers.wake <= c.now) && (c.timers.wake < seq.FAR)) = false)
+    (hfar : ((c.now = seq.FAR) && c.reopen.tw_at_far) = false)
+    (htx : RingWf (bufLaw laws) c.send.buffer)
+    (hrx : RingWf (bufLaw laws) c.recv.buffer)
+    (hnlo : 4294967296 ≤ c.recv.next.val) (hnhi : c.recv.next.val < 2 ^ 62)
+    (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool}
+    (hroute : ∀ ends, arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c decoded sg bytes ends ce c.now =
+        arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce')
+    (hdrop :
+      ((Flags.ofNat sg.flags.val).rst = true ∧
+        sg.seq.val ≠ c.recv.next.val % 4294967296 ∧
+        ¬ rstInCurrentWindow 0 (c.recv.edge.val - c.recv.next.val)
+          ((UInt32.ofNat sg.seq.val - UInt32.ofNat c.recv.next.val).toNat : Int)) ∨
+      ((Flags.ofNat sg.flags.val).rst = false ∧
+        TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = true)) :
+    ∃ sf, Tcp.take_general mem s netR bytes sy ce now = ok (.Row at_, sf) ∧
+      TcpLayerTopDataGeneralDefs.TcpObsEq mem sf { s with clock := c.now } := by
+  have run : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce' =
+        ok (arrive.Reply.None, c) := by
+    rcases hdrop with ⟨hrst, hseq, hout⟩ | ⟨hrst, hmissing⟩
+    · obtain ⟨c', hr, _, _, _, _, _, _, _, _, _⟩ :=
+        TcpLayerTopDataArriveAck.arrive_reset_check_sync_spec (bufLaw laws) (runsLaw laws)
+          c sg.seq (by rw [hest]; intro h; cases h) htx hrx hnhi
+      have same := (TcpLayerArrive.arrive_reset_eq _ _ _ _ c c' sg.seq hnlo hnhi hwnd hr).2.2 hseq hout
+      subst c'
+      unfold arrive.Conn.arrive_open_general_with
+      rw [TcpLayerArrive.has_rst, bind_ok, hrst]
+      simp only [↓reduceIte, hr, bind_ok]
+    · unfold arrive.Conn.arrive_open_general_with
+      rw [TcpLayerArrive.has_rst, bind_ok, hrst]
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      cases hs : c.agreed.stamps <;>
+        simp only [TcpLayerTopDataGeneralOpenBranch.missingStamp, hs, Bool.false_and,
+          Bool.true_and, Bool.false_eq_true] at hmissing
+      simp only [bind_ok, uncurry_apply_pair, hmissing, Bool.true_and, ↓reduceIte]
+      rw [← hs]
+  obtain ⟨rows', takeRun, count, selected, other⟩ :=
+    TcpLayerTopDataGeneralGoHost.take_general_go_row mem laws s netR bytes sy ce now
+      hdec hsg hign hfind hslot hest hnow hquiet hfar hroute run
+  have reports : (s.reports_owed || c.reports.pending || c.reports.pending) = s.reports_owed := by
+    cases hs : s.reports_owed with
+    | true => simp
+    | false => rw [hq.reports_owed_sound hs at_ c hslot]; rfl
+  have advice : (s.advice_owed || c.retrans.negative_advice_owed) = s.advice_owed := by
+    cases hs : s.advice_owed with
+    | true => simp
+    | false => rw [hq.advice_owed_sound hs at_ c hslot]; rfl
+  rw [reports, advice] at takeRun
+  refine ⟨{ s with clock := c.now, rows := rows' }, takeRun, rfl, count, ?_⟩
+  intro j
+  by_cases same : j = at_
+  · subst j
+    obtain ⟨_, _, _, original⟩ := hslot
+    exact selected.trans original.symm
+  · exact other j same
+
+#print axioms take_general_silent_drop_row
 
 #print axioms arrive_reset_step_rel
 
