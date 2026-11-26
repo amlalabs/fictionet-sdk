@@ -551,7 +551,7 @@ theorem time_wait_arrive_echo {B E : Type}
         by_cases marked : ce = true ∧ c.agreed.ecn = .On
         · obtain ⟨_, shape, _, _⟩ := silent.1 marked
           rw [shape]
-          exact ⟨fun _ => marked.2, echo.2⟩
+          exact ⟨EchoNegotiated.of_on marked.2, echo.2⟩
         · rw [silent.2 marked]
           exact echo
 

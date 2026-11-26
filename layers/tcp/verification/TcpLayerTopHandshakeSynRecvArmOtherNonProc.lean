@@ -150,7 +150,8 @@ theorem synRecv_arm_nonProc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       conn.Ecn.noConfusion (off.symm.trans (hce_ecn marked)))
     refine ⟨?_, noHold, noReduction⟩
     change ece = false
-    rw [hece, notOwed, unmarked]
+    have eceEq : ece = (row.ecn.ece_owed || ceHon) := hece
+    rw [eceEq, notOwed, unmarked]
   case hts =>
     -- Timestamps: the row's timestamp fields are unchanged and its clock did not go back.
     intro hst tc htc
