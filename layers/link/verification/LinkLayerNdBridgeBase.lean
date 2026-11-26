@@ -475,7 +475,7 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
       have ht' : t' = t := htime_eq t' rfl; subst t'
       have hm_f := missedAt_false hmiss hnm hnod
       exact ⟨hm_f, hnod, hmatch⟩
-    | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ =>
+    | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ | holdBack | forget _ _ =>
       subst hmiss; exact ⟨hnm, hnod, hmatch⟩
     | request _ _ _ _ _ | reply _ _ | send _ _ => simp [_root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps] at hdn
     | taken => simp [_root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps] at hab
@@ -866,6 +866,8 @@ private theorem step_clock_const {c : _root_.Link.Calls.Config}
     | reply _ _ => obtain ⟨_, _, -, -, rfl⟩ := hse; exact hclk
     | send _ _ => obtain ⟨-, rfl⟩ := hse; exact hclk
     | taken => subst hse; exact hclk
+    | holdBack => obtain ⟨-, rfl⟩ := hse; exact hclk
+    | forget _ _ => obtain ⟨-, -, rfl⟩ := hse; exact hclk
   | ipv6DisabledDrop _ _ => obtain ⟨-, -, -, -, rfl⟩ := hstep; exact hclk
   | tick t' => have ht' := hte t' rfl; obtain ⟨-, _, _, rfl⟩ := hstep; exact ht'
   | nd _ _ t' _ _ out _ =>
