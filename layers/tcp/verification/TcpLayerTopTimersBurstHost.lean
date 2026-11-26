@@ -641,8 +641,8 @@ theorem prepared_ack_callbacks {M Bf Rn Rw Ow : Type}
         SlotSome mem refused i
           { sent with send_cold := { sent.send_cold with timer_resent_end := row.send_cold.timer_resent_end } } := by
   have empty : (UScalar.cast .Usize s.built.plan.text).val = 0 := by
-    rw [noText]
-    rfl
+    rw [noText, UScalar.cast_val_eq]
+    exact Nat.zero_mod _
   obtain ⟨bytes, written, length⟩ :=
     write_of_built_total mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst buffer row s.built out cold tx built ring
