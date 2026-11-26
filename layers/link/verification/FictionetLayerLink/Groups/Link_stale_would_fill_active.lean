@@ -5,8 +5,8 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.nd_Nd_place_loop
 public import FictionetLayerLink.Groups.nd_Nd_cache_len
+public import FictionetLayerLink.Groups.nd_Nd_entry
 public import FictionetLayerLink.Groups.nd_Nd_active_count_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

@@ -5,7 +5,7 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.discovery_Link_resolve6
+public import FictionetLayerLink.Groups.nd_Nd_active_count_loop
 public import FictionetLayerLink.Groups.Link_advance
 public import FictionetLayerLink.Groups.Link_ask_at
 @[expose] public section
