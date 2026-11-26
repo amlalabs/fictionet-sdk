@@ -96,7 +96,7 @@ theorem refresh_cold_mask_spec {B E : Type}
       c' = { c with cold_mask := c'.cold_mask } ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
         (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
-  obtain ⟨i2, _, hev, hdef⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_eval bR bM eR eM c
+  obtain ⟨i2, _, hev, hdef, _⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_eval bR bM eR eM c
   exact ⟨_, hev, rfl, hdef⟩
 
 theorem receive_window_spec {B E : Type}

@@ -40,7 +40,7 @@ theorem refresh_cold_mask_sound {B E : Type}
     (c c' : conn.Conn B E)
     (h : conn.Conn.refresh_cold_mask bR bM eR eM c = ok c') :
     c' = { c with cold_mask := c'.cold_mask } ∧ ColdMaskSound c' := by
-  obtain ⟨rx, shift, run, _⟩ :=
+  obtain ⟨rx, shift, run, _, _⟩ :=
     TcpLayerTopTimersTickRow.refresh_cold_mask_eval bR bM eR eM c
   rw [run] at h
   obtain rfl := ok_inj h

@@ -147,11 +147,12 @@ theorem timers_settle_spec (t : conn.Timers) :
 private theorem cold_mask_shl_preserved (btx brx : Bool) (m : U8) :
     ∃ i2 : U8, (UScalar.cast_fromBool .U8 brx) <<< 1#i32 = ok i2 ∧
       ((((UScalar.cast_fromBool .U8 btx ||| i2) ||| (m &&& (conn.COLD_DEFERRED ||| conn.COLD_IW))).val) &&&
-        conn.COLD_DEFERRED.val) = (m.val &&& conn.COLD_DEFERRED.val) := by
+        conn.COLD_DEFERRED.val) = (m.val &&& conn.COLD_DEFERRED.val) ∧
+      (((UScalar.cast_fromBool .U8 btx ||| i2) ||| (m &&& (conn.COLD_DEFERRED ||| conn.COLD_IW))) &&&
+        (conn.COLD_DEFERRED ||| conn.COLD_IW)) = m &&& (conn.COLD_DEFERRED ||| conn.COLD_IW) := by
   obtain ⟨i2, hi2, hi2v, -⟩ := ok_of_spec
     (UScalar.ShiftLeft_IScalar_spec (UScalar.cast_fromBool .U8 brx) 1#i32
       (UScalar.size .U8) (by decide) (by decide) rfl)
-  refine ⟨i2, hi2, ?_⟩
   set i0 := UScalar.cast_fromBool .U8 btx
   set i5 : U8 := (i0 ||| i2) ||| (m &&& (conn.COLD_DEFERRED ||| conn.COLD_IW))
   have hdef : conn.COLD_DEFERRED.val = 4 := by unfold conn.COLD_DEFERRED; decide
@@ -167,15 +168,22 @@ private theorem cold_mask_shl_preserved (btx brx : Bool) (m : U8) :
   have hi3_lt : (i0 ||| i2).val < 4 := by
     rw [UScalar.val_or]
     rcases hi0_cases with h0 | h0 <;> rcases hi2_cases with h2 | h2 <;> rw [h0, h2] <;> decide
-  have hbit : (i0.val ||| i2.val) &&& 4 = 0 := by
-    have low : ∀ n < 4, n &&& 4 = 0 := by decide
-    rw [← UScalar.val_or]
-    exact low _ hi3_lt
+  have lowBits : ∀ n < 4, n &&& 4 = 0 ∧ n &&& 12 = 0 := by decide
+  obtain ⟨deferred, kept⟩ := lowBits _ hi3_lt
+  rw [UScalar.val_or] at deferred kept
   have hiw : conn.COLD_IW.val = 8 := by unfold conn.COLD_IW; decide
   have hkept : ((4 ||| 8) &&& 4 : Nat) = 4 := by decide
-  unfold i5
-  simp only [UScalar.val_or, UScalar.val_and, hdef, hiw]
-  rw [Nat.and_or_distrib_right, hbit, Nat.zero_or, Nat.and_assoc, hkept]
+  refine ⟨i2, hi2, ?_, UScalar.eq_of_val_eq ?_⟩
+  · change i5.val &&& conn.COLD_DEFERRED.val = m.val &&& conn.COLD_DEFERRED.val
+    unfold i5
+    simp only [UScalar.val_or, UScalar.val_and, hdef, hiw]
+    rw [Nat.and_or_distrib_right, deferred, Nat.zero_or, Nat.and_assoc, hkept]
+  · change (i5 &&& (conn.COLD_DEFERRED ||| conn.COLD_IW)).val =
+      (m &&& (conn.COLD_DEFERRED ||| conn.COLD_IW)).val
+    unfold i5
+    simp only [UScalar.val_or, UScalar.val_and, hdef, hiw]
+    change ((i0.val ||| i2.val) ||| (m.val &&& 12)) &&& 12 = m.val &&& 12
+    rw [Nat.and_or_distrib_right, kept, Nat.zero_or, Nat.and_assoc, Nat.and_self]
 
 theorem refresh_cold_mask_eval {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -186,7 +194,9 @@ theorem refresh_cold_mask_eval {B E : Type}
       conn.Conn.refresh_cold_mask bR bM eR eM c =
         ok { c with cold_mask := ((UScalar.cast_fromBool .U8 (coldTx c)) ||| i2) ||| (c.cold_mask &&& (conn.COLD_DEFERRED ||| conn.COLD_IW)) } ∧
       ((((UScalar.cast_fromBool .U8 (coldTx c)) ||| i2) ||| (c.cold_mask &&& (conn.COLD_DEFERRED ||| conn.COLD_IW))).val &&&
-        conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+        conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      ((((UScalar.cast_fromBool .U8 (coldTx c)) ||| i2) ||| (c.cold_mask &&& (conn.COLD_DEFERRED ||| conn.COLD_IW))) &&&
+        (conn.COLD_DEFERRED ||| conn.COLD_IW)) = c.cold_mask &&& (conn.COLD_DEFERRED ||| conn.COLD_IW) := by
   unfold conn.Conn.refresh_cold_mask
   have hstep {α β : Type} {m : Result α} {a : α} {f : α → Result β} (hm : m = ok a) :
       Std.bind m f = f a := by rw [hm, bind_ok]
@@ -261,9 +271,9 @@ theorem refresh_cold_mask_eval {B E : Type}
     have hsack_eq : decide (c.sacked.len > 0#usize) = decide (0 < c.sacked.len.val) := by
       show decide ((0#usize).val < c.sacked.len.val) = decide (0 < c.sacked.len.val); rfl
     rw [halg_not, hsack_eq]; rfl
-  obtain ⟨i2, hi2, hdef⟩ := cold_mask_shl_preserved (coldTx c) (coldRx c) c.cold_mask
+  obtain ⟨i2, hi2, hdef, hkept⟩ := cold_mask_shl_preserved (coldTx c) (coldRx c) c.cold_mask
   simp only [htx_eq, hrx_eq, lift, bind_ok, hi2]
-  exact ⟨i2, rfl, rfl, hdef⟩
+  exact ⟨i2, rfl, rfl, hdef, hkept⟩
 
 theorem refresh_cold_mask_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -271,7 +281,7 @@ theorem refresh_cold_mask_spec {B E : Type}
     (row : conn.Conn B E) :
     ∃ mask : U8, conn.Conn.refresh_cold_mask bR bM eR eM row = ok { row with cold_mask := mask } ∧
       (mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
-  obtain ⟨_, _, run, deferred⟩ := refresh_cold_mask_eval bR bM eR eM row
+  obtain ⟨_, _, run, deferred, _⟩ := refresh_cold_mask_eval bR bM eR eM row
   exact ⟨_, run, deferred⟩
 
 theorem ring_clear_spec {B : Type}

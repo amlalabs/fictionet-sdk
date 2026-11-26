@@ -89,15 +89,15 @@ private theorem coldMaskSound_of_state_change {c c' : conn.Conn B E}
     unfold coldRx at hrx ⊢
     rwa [h5, h6, h7, h12, h13, h14, h3, h4, h11, h15] at hrx
 
-private theorem mask_tx_rx_of_clear_deferred (m : U8) :
-    ((m &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_TX.val) = (m.val &&& conn.COLD_TX.val) ∧
-    ((m &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_RX.val) = (m.val &&& conn.COLD_RX.val) := by
-  have htx : (~~~conn.COLD_DEFERRED).val &&& conn.COLD_TX.val = conn.COLD_TX.val := by
-    unfold conn.COLD_DEFERRED conn.COLD_TX; decide
-  have hrx : (~~~conn.COLD_DEFERRED).val &&& conn.COLD_RX.val = conn.COLD_RX.val := by
-    unfold conn.COLD_DEFERRED conn.COLD_RX; decide
-  have ha : (m &&& ~~~conn.COLD_DEFERRED).val = m.val &&& (~~~conn.COLD_DEFERRED).val :=
-    BitVec.toNat_and m.bv (~~~conn.COLD_DEFERRED).bv
+private theorem mask_tx_rx_of_clear_close_bits (m : U8) :
+    ((m &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_TX.val) = (m.val &&& conn.COLD_TX.val) ∧
+    ((m &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_RX.val) = (m.val &&& conn.COLD_RX.val) := by
+  have htx : (~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_TX.val = conn.COLD_TX.val := by
+    unfold conn.COLD_DEFERRED conn.COLD_IW conn.COLD_TX; decide
+  have hrx : (~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_RX.val = conn.COLD_RX.val := by
+    unfold conn.COLD_DEFERRED conn.COLD_IW conn.COLD_RX; decide
+  have ha : (m &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val = m.val &&& (~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val :=
+    BitVec.toNat_and m.bv (~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).bv
   constructor
   · rw [ha, Nat.and_assoc, htx]
   · rw [ha, Nat.and_assoc, hrx]
@@ -954,10 +954,10 @@ theorem accept_ack_sync_retransmit_spec
              fun _ h _ => absurd hst h⟩⟩⟩
       · -- LastAck -> Closed
         obtain ⟨rfl, hc'_eq⟩ := hla (h6_st.trans hst)
-        have htxrx := mask_tx_rx_of_clear_deferred self6.cold_mask
+        have htxrx := mask_tx_rx_of_clear_close_bits self6.cold_mask
         have hcms' : ColdMaskSound c' := by
           rw [hc'_eq]
-          have htx_c : ColdMaskSound { self6 with state := .Closed, cold_mask := self6.cold_mask &&& ~~~conn.COLD_DEFERRED } :=
+          have htx_c : ColdMaskSound { self6 with state := .Closed, cold_mask := self6.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW) } :=
             coldMaskSound_of_state_change h6_cms rfl rfl rfl rfl rfl rfl rfl
               (fun h => by cases h) rfl rfl rfl rfl rfl rfl rfl htxrx.1 htxrx.2
           constructor
@@ -972,11 +972,11 @@ theorem accept_ack_sync_retransmit_spec
               exact hrx
         have hdef0 : (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
           rw [hc'_eq]
-          have h1 : (self6.cold_mask &&& ~~~conn.COLD_DEFERRED).val =
-              self6.cold_mask.val &&& (~~~conn.COLD_DEFERRED).val :=
-            BitVec.toNat_and self6.cold_mask.bv (~~~conn.COLD_DEFERRED).bv
-          have h2 : (~~~conn.COLD_DEFERRED).val &&& conn.COLD_DEFERRED.val = 0 := by
-            unfold conn.COLD_DEFERRED; decide
+          have h1 : (self6.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val =
+              self6.cold_mask.val &&& (~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val :=
+            BitVec.toNat_and self6.cold_mask.bv (~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).bv
+          have h2 : (~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_DEFERRED.val = 0 := by
+            unfold conn.COLD_DEFERRED conn.COLD_IW; decide
           rw [h1, Nat.and_assoc, h2, Nat.and_zero]
         refine ⟨hcms', by rw [hdef0, hc'_eq],
           by rw [hc'_eq]; exact h3_wf, by rw [hc'_eq]; exact h3_bd, by rw [hc'_eq]; exact h3_rcfg,
