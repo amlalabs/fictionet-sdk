@@ -80,6 +80,18 @@ pub enum Stamps {
     On,
 }
 
+/// The current active SYN's Timestamps offer after a future setting changed.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SynTimestampOffer {
+    /// The current handshake still uses the row's future setting.
+    Current,
+    /// The transmitted SYN did not offer Timestamps.
+    Off,
+    /// The transmitted SYN offered Timestamps.
+    On,
+}
+
 /// Whether small segments wait while data is unacknowledged (RFC 9293
 /// section 3.7.4, Nagle).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -608,8 +620,9 @@ pub struct SendCold {
     pub ts_bytes: u32,
     /// Per-connection timestamp clock offset (RFC 7323 section 7.1).
     pub ts_offset: u32,
-    /// Whether our initial SYN offered timestamps before a crossing SYN
-    /// arrived without them.
+    /// The first active SYN's offer, if the future setting has changed.
+    pub active_ts_offer: SynTimestampOffer,
+    /// Whether the crossed SYN,ACK can still complete Timestamp negotiation.
     pub crossing_ts_offer: bool,
 }
 
@@ -639,6 +652,7 @@ impl SendCold {
         ts_bytes_at: 0,
         ts_bytes: 0,
         ts_offset: 0,
+        active_ts_offer: SynTimestampOffer::Current,
         crossing_ts_offer: false,
     };
 }
@@ -1429,14 +1443,28 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// Enables or disables offering RFC 7323 Timestamps in the next
-    /// handshake. A passive handshake keeps its agreed Timestamps while
-    /// retaining the setting for a return to LISTEN.
+    /// handshake. An offer already sent in a SYN and an agreement already
+    /// made by accepting a SYN are kept for the current handshake.
     pub const fn set_timestamps(&mut self, enabled: bool) {
-        if matches!(self.state, State::Closed | State::Listen)
-            || (matches!(self.state, State::SynSent) && self.send.max == self.send.iss)
-            || (matches!(self.state, State::SynReceived) && matches!(self.opened, Opened::Passive))
+        if matches!(self.state, State::SynSent)
+            && self.send.iss < self.send.max
+            && matches!(self.send_cold.active_ts_offer, SynTimestampOffer::Current)
         {
-            self.offer_timestamps = enabled;
+            self.send_cold.active_ts_offer = if self.offer_timestamps {
+                SynTimestampOffer::On
+            } else {
+                SynTimestampOffer::Off
+            };
+        }
+        self.offer_timestamps = enabled;
+    }
+
+    /// The offer bound to the current handshake, if its initial SYN was sent.
+    pub(crate) const fn syn_timestamp_offer(&self) -> bool {
+        match self.send_cold.active_ts_offer {
+            SynTimestampOffer::Current => self.offer_timestamps,
+            SynTimestampOffer::Off => false,
+            SynTimestampOffer::On => true,
         }
     }
 
