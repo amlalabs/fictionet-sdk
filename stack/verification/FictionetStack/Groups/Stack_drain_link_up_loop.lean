@@ -19,6 +19,7 @@ public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack
+public import FictionetStack.Groups.link_notice_is_unreachable
 public import FictionetStack.Groups.deliver_link_up_notice
 public import FictionetStack.Groups.Stack_sync_link_due
 @[expose] public section
@@ -36,6 +37,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_stack
 /-- [fictionet_stack::{fictionet_stack::Stack}::drain_link_up]: loop 0:
@@ -55,7 +59,7 @@ def Stack.drain_link_up_loop
   fictionet_layer_ip.routes.Route6 8#usize) (Array
   fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
   fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize))
-  (now : Std.U64) (done1 : Bool) :
+  (b : Bool) (now : Std.U64) (done1 : Bool) :
   Result ((fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
     Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
     fictionet_layer_link.nd.Own 4#usize) (Array
@@ -66,10 +70,11 @@ def Stack.drain_link_up_loop
     fictionet_layer_ip.routes.Route4 8#usize) (Array
     fictionet_layer_ip.routes.Route6 8#usize) (Array
     fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
-    fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize)))
+    fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize)) ×
+    Bool)
   := do
   if done1
-  then ok (l, i)
+  then ok (l, i, b)
   else
     let (p, l1) ←
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
@@ -77,20 +82,23 @@ def Stack.drain_link_up_loop
         l now
     match p with
     | fictionet_core.layer.Pulled.Up record =>
+      let b1 ← link_notice_is_unreachable record
       let (is_done, i1) ← deliver_link_up_notice i now record
       massert is_done
-      Stack.drain_link_up_loop l1 i1 now done1
+      Stack.drain_link_up_loop l1 i1 (b || b1) now done1
     | fictionet_core.layer.Pulled.Taken =>
-      Stack.drain_link_up_loop l1 i now true
+      Stack.drain_link_up_loop l1 i b now true
     | fictionet_core.layer.Pulled.Nothing =>
-      Stack.drain_link_up_loop l1 i now true
+      Stack.drain_link_up_loop l1 i b now true
 partial_fixpoint
 
 /-- [fictionet_stack::{fictionet_stack::Stack}::drain_link_up]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 def Stack.drain_link_up (self : Stack) : Result Stack := do
-  let (l, i) ← Stack.drain_link_up_loop self.link self.ip self.last_now false
-  Stack.sync_link_due { self with link := l, ip := i }
+  let (l, i, b) ←
+    Stack.drain_link_up_loop self.link self.ip self.link_failed self.last_now
+      false
+  Stack.sync_link_due { self with link := l, ip := i, link_failed := b }
 
 end fictionet_stack
