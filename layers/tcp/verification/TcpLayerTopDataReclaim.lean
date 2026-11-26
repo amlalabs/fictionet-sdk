@@ -299,14 +299,15 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
         exact ⟨by rw [take_snoc_of_le (by omega)]; exact hts,
           i, s, n, hij, by rw [getElem?_snoc_lt (by omega)]; exact hi, hdt, hech⟩
   -- 10. RttPerRttOk
-  · intro i j s n x m hij hre hi hj hss hso hocc _hno_ret
+  · intro i j s n x m hij hre hi hj hss hso hocc hsampling
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (rs_ne_received he x m)
     have hlti : i < tr.length := by omega
     rw [getElem?_snoc_lt hlti] at hi
     rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss
     rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
     rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hso
-    obtain ⟨k, hik, hkre, t0, r, hk⟩ := hnp10 i j s n x m hij hi hj' hss hso hocc
+    have hsamp := (rttSamplingPossible_append a tr [e] i j hltj).mp hsampling
+    obtain ⟨k, hik, hkre, t0, r, hk⟩ := hnp10 i j s n x m hij hi hj' hss hso hocc hsamp
     have hre_le := reactionEnd_le_length tr j hltj
     exact ⟨k, hik, by rw [reactionEnd_snoc_nonReaction tr e j hltj hnr]; exact hkre,
       t0, r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
@@ -758,7 +759,8 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hk; omega)]
       apply List.filter_congr
       intro k hk; rw [List.mem_range] at hk
-      rw [getElem?_snoc_lt hk, take_snoc_of_le (Nat.le_of_lt hk)]
+      rw [getElem?_snoc_lt hk, take_snoc_of_le (Nat.le_of_lt hk),
+        take_snoc_of_le (Nat.le_of_lt hlti)]
     · intro i x m hi hrep _
       obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (rs_ne_received he x m)
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hrep
@@ -1125,14 +1127,15 @@ theorem noPending_snoc_nonClosed {cfg : EndpointConfig} {a : Agreed}
     have hre_le := reactionEnd_le_length tr i hlti
     exact ⟨k, t', c, pc, hik, by rw [reactionEnd_snoc_nonReaction tr e i hlti hnr]; exact hkre,
       by rw [getElem?_snoc_lt (by omega)]; exact hk, hpc, hcw, hss, hcw2, hss2⟩
-  · intro i j s n x m hij hi hj hss hso hocc
+  · intro i j s n x m hij hi hj hss hso hocc hsampling
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (hne_rx x m)
     have hlti : i < tr.length := by omega
     rw [getElem?_snoc_lt hlti] at hi
     rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss
     rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
     rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hso
-    obtain ⟨k, hik, hkre, t', r, hk⟩ := h10 i j s n x m hij hi hj' hss hso hocc
+    have hsamp := (rttSamplingPossible_append a tr [e] i j hltj).mp hsampling
+    obtain ⟨k, hik, hkre, t', r, hk⟩ := h10 i j s n x m hij hi hj' hss hso hocc hsamp
     have hre_le := reactionEnd_le_length tr j hltj
     exact ⟨k, hik, by rw [reactionEnd_snoc_nonReaction tr e j hltj hnr]; exact hkre,
       t', r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
