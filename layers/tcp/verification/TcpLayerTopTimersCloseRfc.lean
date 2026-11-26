@@ -466,10 +466,10 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
      hR1, hR2, hTimClose, hKeepAlive, hCongRec,
      hCaPerRtt, hCwndBnd, hEceTim, hEcnResp, hCwndRed,
      hCloseRep, hUrgRep, hSendUrg, hWinUpd, hUserState,
-     hOpen, hPush, hIcmp, hIpFields, hLossRec,
+     hOpen, hPush, ⟨hIcmp, hIcmpPmtu⟩, hIpFields, hLossRec,
      hLocAddr, hRetRoute, hSendData, hSendAfter, hFinAfter,
      hAbortCall, hRecvData, hAbortClose, hRefused, hCloseCall,
-     hLossDet, hSynReq, hUserTim, hRepSound, hTsOffer⟩
+     hLossDet, hSynReq, hUserTim, hRepSound, hTsOffer, hChallenge, hIsn⟩
   rcases hno with
     ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2,
      hNoLoss1, hNoRepairs, hNoLoss2, hNoRtt, hNoUtExp, hNoUtClose⟩
@@ -481,7 +481,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
   -- Part 1: EndpointTraceUntimed
   · refine ⟨?_, ?_, hCfgV, hTsEq, hvalid',
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     -- ShapeOk
     · intro x hx
       rw [List.mem_append] at hx
@@ -745,7 +745,8 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
     · refine ⟨forall_prefixes_append hCongRec.1 (fun pre e he => by
           cases kind <;> (simp only [es, timerCloseEntries, List.mem_cons, List.not_mem_nil, or_false] at he; rcases he with rfl | rfl | rfl <;> trivial)),
         fun i ti hi hest hcs heo j x m hij hj hss hdata => ?_,
-        fun i x m hi hacks hrec hlep pc hpc j s n hij hj hss hdata => ?_⟩
+        fun i x m hi hacks hrec hlep pc hpc j s n hij hj hss hdata => ?_,
+        fun i ti lim hi pc hpc hcap j s n hij hj hss hdata => ?_⟩
       · have hjlt := lt_of_getElem?_append_ne hj (fun w hw => hne_sent w hw x m)
         have hilt : i < tr.length := by omega
         rw [List.getElem?_append_left hilt] at hi; rw [List.getElem?_append_left hjlt] at hj
@@ -761,8 +762,17 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
         rw [List.take_append_of_le_length (by omega)] at hacks hrec hlep hpc
         rw [List.take_append_of_le_length (by omega)] at hss
         obtain ⟨k, tk, cv, hik, hkj, hk, hle⟩ :=
-          hCongRec.2.2 i x m hi hacks hrec hlep pc hpc j s n hij hj hss hdata
+          hCongRec.2.2.1 i x m hi hacks hrec hlep pc hpc j s n hij hj hss hdata
         exact ⟨k, tk, cv, hik, hkj, by rwa [List.getElem?_append_left (by omega)], hle⟩
+      · have hjlt := lt_of_getElem?_append_ne hj (fun w hw => hne_sent w hw s n)
+        have hilt : i < tr.length := by omega
+        rw [List.getElem?_append_left hilt] at hi
+        rw [List.getElem?_append_left hjlt] at hj
+        rw [List.take_append_of_le_length (by omega)] at hpc hss
+        rw [List.take_append_of_le_length (by omega : i + 1 ≤ tr.length)] at hcap
+        obtain ⟨k, tk, cv, hik, hkj, hk⟩ :=
+          hCongRec.2.2.2 i ti lim hi pc hpc hcap j s n hij hj hss hdata
+        exact ⟨k, tk, cv, hik, hkj, by rwa [List.getElem?_append_left (by omega)]⟩
     -- CaPerRttOk
     · intro i j s n x m hij hi hj hss hout
       have hjlt := lt_of_getElem?_append_ne hj (fun w hw => hne_recv w hw x m)
@@ -1002,8 +1012,8 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
     -- PushOk
     · intro hnf; exact forall_prefixes_append (hPush hnf) (fun pre e he => by
         cases kind <;> (simp only [es, timerCloseEntries, List.mem_cons, List.not_mem_nil, or_false] at he; rcases he with rfl | rfl | rfl <;> trivial))
-    -- IcmpOk
-    · refine ⟨fun i ti ci hi => ?_, fun i ti ie hi _ => ?_⟩
+    -- IcmpOk and IcmpPathMtuOk
+    · refine ⟨⟨fun i ti ci hi => ?_, fun i ti ie hi _ => ?_⟩, ?_⟩
       · have hilt := lt_of_getElem?_append_ne hi (fun w hw => by
           cases kind <;> (simp only [es, timerCloseEntries, List.mem_cons, List.not_mem_nil, or_false] at hw; rcases hw with rfl | rfl | rfl <;> simp))
         rw [List.getElem?_append_left hilt] at hi
@@ -1033,11 +1043,17 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
                 obtain ⟨t', r, hj⟩ := hrep j hij hjk
                 exact ⟨t', r, by rwa [List.getElem?_append_left (by omega)] at hj⟩
             exact ((hIcmp.2 i ti ie hi hi1).2 hsoft k hik hrep').2 tk hk
+      · apply hIcmpPmtu.append_neutral es
+        · intro i ti error entry
+          exact hne_icmp _ (List.mem_of_getElem? entry) ti error rfl
+        · intro i ti lim entry
+          have member := List.mem_of_getElem? entry
+          cases kind <;> simp [es, timerCloseEntries] at member
     -- IpFieldsOk
     · exact forall_prefixes_append hIpFields (fun pre e he => by
         cases kind <;> (simp only [es, timerCloseEntries, List.mem_cons, List.not_mem_nil, or_false] at he; rcases he with rfl | rfl | rfl <;> trivial))
     -- LossRecoveryOk
-    · refine ⟨fun i ti y hi _ hep => ?_, fun i j s n x m ep hij hi hj hss hep hout => ?_,
+    · refine ⟨fun i ti y hi _ hep => ?_, ?_,
         fun i x m hi hrep _ => ?_, fun i x m hi hrep k tk cv hrek hk hcub hmid pc hpc => ?_,
         fun i j s n x m hi hrep i' hii' hi'j hi' hss x' m' hj hout hmid => ?_,
         fun i ti y hi _ => ?_, fun i s n ep r hi hss hep hmin => ?_⟩
@@ -1047,29 +1063,8 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
         obtain ⟨k, tk, cv, hik, hkre, hk, hle⟩ := hNoLoss1 i ti y hi hep
         have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
         exact ⟨k, tk, cv, hik, by rwa [hre_eq hilt], by rwa [List.getElem?_append_left hklt], hle⟩
-      · have hjlt := lt_of_getElem?_append_ne hj (fun w hw => hne_recv w hw x m)
-        have hilt : i < tr.length := by omega
-        rw [List.getElem?_append_left hilt] at hi; rw [List.getElem?_append_left hjlt] at hj
-        rw [List.take_append_of_le_length (by omega)] at hss hep
-        rw [List.take_append_of_le_length (by omega), List.take_append_of_le_length (by omega)] at hout
-        simp only [tr', List.length_append]
-        rw [range_filter_append_none tr.length es.length _ (fun k h1 _ => by
-          have hkge : tr.length ≤ k := h1
-          have hmem : ∀ x' m', (tr ++ es)[k]? ≠ some (.sent x' m') := fun x' m' hk =>
-            hne_sent _ (List.mem_of_getElem? (by rwa [List.getElem?_append_right hkge] at hk)) x' m' rfl
-          cases hg : (tr ++ es)[k]? with
-          | none => simp
-          | some e =>
-            cases e with
-            | sent x' m' => exact absurd hg (hmem x' m')
-            | _ => simp)]
-        refine le_trans (le_of_eq (congrArg List.length ?_))
-          (hLossRec.2.1 i j s n x m ep hij hi hj hss hep hout)
-        apply List.filter_congr
-        intro k hk
-        have hklt : k < tr.length := List.mem_range.mp hk
-        rw [List.getElem?_append_left hklt, List.take_append_of_le_length (by omega),
-          List.take_append_of_le_length (show i ≤ tr.length by omega)]
+      · exact TcpLayerTopTimersUserTimeout.property_append_of_snoc (P := fun q => RecoveryRoundOk a q cfg.rto) hLossRec.2.1
+          (fun _ e member prior => recoveryRoundOk_snoc_nonSend prior (hne_sent e member))
       · have hilt := lt_of_getElem?_append_ne hi (fun w hw => hne_recv w hw x m)
         rw [List.getElem?_append_left hilt] at hi
         rw [List.take_append_of_le_length (by omega)] at hrep
@@ -1541,6 +1536,10 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
     · exact timestampOfferOk_append
         (fun e member => ⟨fun x m same => (hne_sent e member x m same).elim,
           hne_recv e member⟩) hTsOffer
+    · exact TcpLayerTopTimersUserTimeout.property_append_of_snoc hChallenge
+        (fun _ e member prior => ChallengeThrottleOk.snoc_nonReceive prior (hne_recv e member))
+    · exact TcpLayerTopTimersUserTimeout.property_append_of_snoc (P := fun q => IsnClockDrivenOk net (cfgOf secret) a q reopened) hIsn
+        (fun _ e member prior => IsnClockDrivenOk.snoc_nonSend prior (hne_sent e member))
   -- Part 2: NoPendingEndpointObligations
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i x m hi hact
