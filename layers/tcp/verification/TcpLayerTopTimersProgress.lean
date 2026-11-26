@@ -1091,7 +1091,7 @@ theorem offer_planned_nothing_records
 #print axioms plan_new_cold_zero_fin_nothing_cap
 
 /-- `offerTail` returning `none`: the clock moves forward to at most `max s.clock now`,
-host metadata is untouched, and only the row at `at_` may change. -/
+only the row at `at_` may change, and ordinary planning preserves its flight timer. -/
 theorem offer_tail_none
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row : conn.Conn Bf Rn)
@@ -1107,7 +1107,10 @@ theorem offer_tail_none
     mem.fictionet_corelayerRowsSelf_RowsConnInst.count s1.rows =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
     (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) := by
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
+    (row.reset = .None → ∃ after,
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some after) ∧
+      after.timers.retransmit = row.timers.retransmit) := by
   unfold offerTail at h
   cases howes : row.owes with
   | false =>
@@ -1115,10 +1118,11 @@ theorem offer_tail_none
     rcases Prod.mk.inj (ok_inj h) with ⟨_, hs⟩; subst hs
     obtain ⟨hc1, hread1⟩ := hRows.2.1 s.rows at_ row back hmut row
     exact ⟨le_refl _, Nat.le_max_left _ _, rfl, rfl, rfl, rfl, hc1,
-      fun j hj => by rw [hread1 j]; simp [hj]⟩
+      fun j hj => by rw [hread1 j]; simp [hj],
+      fun _ => ⟨row, by rw [hread1 at_]; simp, rfl⟩⟩
   | true =>
     simp only [howes, ↓reduceIte] at h
-    obtain ⟨⟨r, b1⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+    obtain ⟨⟨r, b1⟩, resetChoice, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     cases b1 with
     | true =>
       simp only [↓reduceIte] at h
@@ -1129,14 +1133,20 @@ theorem offer_tail_none
           have : s.clock.val < now.val := hgt; omega
         · rename_i hgt; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hie)
           have : ¬ s.clock.val < now.val := hgt; omega
-      obtain ⟨⟨res, c, b3⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+      obtain ⟨⟨res, c, b3⟩, planned, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+      have timer : c.timers.retransmit = row.timers.retransmit :=
+        TcpLayerTopTimersEmitRow.plan_row_retransmit_eq mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst
+          { row with owes := true, reset := r } c s.key s.built b3 eff2 res planned
       by_cases hres0 : res = 0#u8
       · simp only [hres0, ↓reduceIte] at h
         rcases Prod.mk.inj (ok_inj h) with ⟨_, hs⟩; subst hs
         obtain ⟨hc1, hread1⟩ := hRows.2.1 s.rows at_ row back hmut c
         exact ⟨by change s.clock.val ≤ i_clk.val; omega,
           by change i_clk.val ≤ _; omega, rfl, rfl, rfl, rfl, hc1,
-          fun j hj => by rw [hread1 j]; simp [hj]⟩
+          fun j hj => by rw [hread1 j]; simp [hj],
+          fun _ => ⟨c, by rw [hread1 at_]; simp, timer⟩⟩
       · simp only [hres0, ↓reduceIte] at h
         by_cases hres1 : res > 1#u8
         · simp only [hres1, ↓reduceIte, lift, bind_ok] at h
@@ -1146,7 +1156,8 @@ theorem offer_tail_none
             obtain ⟨hc1, hread1⟩ := hRows.2.1 s.rows at_ row back hmut c
             exact ⟨by change s.clock.val ≤ i_clk.val; omega,
               by change i_clk.val ≤ _; omega, rfl, rfl, rfl, rfl, hc1,
-              fun j hj => by rw [hread1 j]; simp [hj]⟩
+              fun j hj => by rw [hread1 j]; simp [hj],
+              fun _ => ⟨c, by rw [hread1 at_]; simp, timer⟩⟩
           · simp only [hi3, ↓reduceIte] at h
             obtain ⟨_, _, h⟩ := bind_ok_inv h
             cases (Prod.mk.inj (ok_inj h)).1
@@ -1159,11 +1170,32 @@ theorem offer_tail_none
       obtain ⟨h1, h2, h3, _, h5⟩ := offer_reset_facts mem hRows _ s1 at_ now none h
       obtain ⟨h5_owed, h5_dm, h5_da, h5_turn, h5_rows⟩ := h5 rfl
       refine ⟨h1, by change s1.clock.val ≤ max now.val s.clock.val at h2; omega,
-        h5_owed, h5_dm, h5_da, h5_turn, by rw [h3]; exact hc1, fun j hj => ?_⟩
-      rw [h5_rows j hj]
-      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row
-        (back (some { row with owes := true, reset := r })) j = _
-      rw [hread1 j]; simp [hj]
+        h5_owed, h5_dm, h5_da, h5_turn, by rw [h3]; exact hc1, ?_, ?_⟩
+      · intro j hj
+        rw [h5_rows j hj]
+        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row
+          (back (some { row with owes := true, reset := r })) j = _
+        rw [hread1 j]; simp [hj]
+      · intro noReset
+        rw [noReset] at resetChoice
+        cases (Prod.mk.inj (ok_inj resetChoice)).2
+
+/-- A non-due public offer with no output writes back the selected flight timer. -/
+theorem offer_not_due_none_retransmit
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    {s after : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row : conn.Conn Bf Rn}
+    {back : Option (conn.Conn Bf Rn) → Rw} (now : U64)
+    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (notDue : row.timers.wake < seq.FAR → effNow s now < row.timers.wake)
+    (noReset : row.reset = .None) (run : Tcp.offer mem s at_ now = ok (none, after)) :
+    ∃ next, mem.fictionet_corelayerRowsSelf_RowsConnInst.row after.rows at_ = ok (some next) ∧
+      next.timers.retransmit = row.timers.retransmit := by
+  rw [offer_of_not_due mem now read notDue] at run
+  obtain ⟨_, _, _, _, _, _, _, _, timer⟩ :=
+    offer_tail_none mem hRows s after at_ now row back read run
+  exact timer noReset
+
+#print axioms offer_not_due_none_retransmit
 
 /-- `offerTail` returning `some len`: the clock does not go back, the count is kept, and
 either a reset was prepared or the row at `at_` was. -/
@@ -1613,7 +1645,8 @@ theorem offer_after_tick_none_facts
   obtain ⟨o1, back1, hrow1, hmut1⟩ := hRows.1 self1.rows at_
   rw [hmut1, bind_ok] at h; simp only [uncurry_apply_pair] at h
   rw [hr1] at hrow1; obtain rfl := ok_inj hrow1
-  obtain ⟨hA, hB, hC, hD, hE, hF, hG, hH⟩ := offer_tail_none mem hRows self1 s1 at_ now r1 back1 hmut1 h
+  obtain ⟨hA, hB, hC, hD, hE, hF, hG, hH, _⟩ :=
+    offer_tail_none mem hRows self1 s1 at_ now r1 back1 hmut1 h
   rw [hclk1] at hA hB
   exact ⟨hA, hB, hC.trans hown1, hD.trans hdm1, hE.trans hda1, hF.trans hturn1, hG.trans hc1,
     fun j hj => (hH j hj).trans (hrest1 j hj)⟩
@@ -1711,13 +1744,15 @@ theorem offer_none_facts
         rw [hread0 j]; simp [hj]
       · have hle' : ¬ (row.timers.wake <= eff) := hle
         simp only [hle', ↓reduceIte] at h
-        obtain ⟨hA, hB, hC, hD, hE, hF, hG, hH⟩ := offer_tail_none mem hRows s s1 at_ now row back0 hmut0 h
+        obtain ⟨hA, hB, hC, hD, hE, hF, hG, hH, _⟩ :=
+          offer_tail_none mem hRows s s1 at_ now row back0 hmut0 h
         refine ⟨hA, hB, hC, hD, hE, hF, hG, hH, fun row' hrow' _ h2 => ?_⟩
         obtain rfl := hrow_eq row' hrow'
         omega
     · have hwf' : ¬ (row.timers.wake < seq.FAR) := hwf
       simp only [hwf', ↓reduceIte] at h
-      obtain ⟨hA, hB, hC, hD, hE, hF, hG, hH⟩ := offer_tail_none mem hRows s s1 at_ now row back0 hmut0 h
+      obtain ⟨hA, hB, hC, hD, hE, hF, hG, hH, _⟩ :=
+        offer_tail_none mem hRows s s1 at_ now row back0 hmut0 h
       refine ⟨hA, hB, hC, hD, hE, hF, hG, hH, fun row' hrow' h1 _ => ?_⟩
       obtain rfl := hrow_eq row' hrow'
       exact absurd h1 hwf
