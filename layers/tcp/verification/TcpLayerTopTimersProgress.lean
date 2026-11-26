@@ -1478,8 +1478,6 @@ theorem slotInv_denied_ack_selected
       timers := { row.timers with
         persist := if reached then seq.FAR else row.timers.persist
         wake := wake } }
-    (∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i after) after inc) →
     SlotInv laws config key cs l eff ro ao i after := by
   have nowLe : row.now.val ≤ eff.val := h.row_now_le.trans clock
   have clockEq : (if eff > row.now then eff else row.now) = eff := by
@@ -1490,7 +1488,6 @@ theorem slotInv_denied_ack_selected
       omega
   dsimp only
   rw [clockEq]
-  intro frame
   let after : conn.Conn Bf Rn := { row with
     resend := .No
     now := eff
@@ -1498,6 +1495,10 @@ theorem slotInv_denied_ack_selected
       persist := if row.timers.persist.val ≤ eff.val ∧ row.timers.persist.val < seq.FAR.val
         then seq.FAR else row.timers.persist
       wake := wake } }
+  have frame : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
+      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i after) after inc := by
+    intro inc matched
+    exact row_matches_planner_writeback mem matched row.owes .No eff _ wake nowLe
   have hback : ∀ inc, ActiveAt laws cs l i after inc → ActiveAt laws cs l i row inc :=
     fun inc active => TcpLayerTopTimersTickCalmIdle.activeAt_back' h active rfl rfl
   have rd : RowReadyOrDeferred after := Or.inl ready
