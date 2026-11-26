@@ -68,8 +68,8 @@ private theorem lastAck_close_row_core {M Bf Rn Rw Ow : Type} {mem : memory.Memo
   have hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
       c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck :=
     Or.inr (Or.inr (Or.inr (Or.inr (Or.inr hla))))
-  obtain ⟨ack', step', c2', hrun', hlift', -, hinr⟩ :=
-    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec _ _ _ _
+  obtain ⟨ack', step', c2', hrun', hlift', -, hinr, -, -, -, -, -, -, -, -, ecnOff⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
       (bufLaw laws) (runsLaw laws) c sg sack sack_len hstate env.cold env.send_buf env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
@@ -81,7 +81,7 @@ private theorem lastAck_close_row_core {M Bf Rn Rw Ow : Type} {mem : memory.Memo
   obtain rfl := TcpLayerArrive.ok_inj hlift'
   obtain ⟨h1, h2, -, -, h5, h6, h7, h8, h9, -, h11, -, -, -, h15, h16, -, agreed, -, -, -, h22, -, -,
     -, h26, -, -, -, -, h31, h32, h33, -, -, -, h37, -, -, h40, -, -, -, h44, h45, h46, -, h48,
-    -, -, -, -, -, -, echoOwed, -, -, h58⟩ := hinr hin
+    -, -, -, -, -, -, -, -, -, h58⟩ := hinr hin
   -- `after_ack` did not answer `Go`: our FIN is acknowledged.
   have hfa : ∃ at' : U64, c.send.fin = conn.Fin.Sent at' ∧
       at'.val < (if c.send.una.val < ack.val then ack.val else c.send.una.val) := by
@@ -104,11 +104,16 @@ private theorem lastAck_close_row_core {M Bf Rn Rw Ow : Type} {mem : memory.Memo
   exact
     { state := hcl
       echo_negotiated := fun echo => by
-        refine ⟨fun owed => (congrArg conn.Agreed.ecn agreed).trans
-          (echo.1 (echoOwed.symm.trans owed)), ?_⟩
-        change SavedEcho c2.reopen
-        rw [hreopen]
-        exact SavedEcho.inactive rfl
+        constructor
+        · intro off
+          change c2.agreed.ecn = .Off at off
+          have prior : c.agreed.ecn = .Off := (congrArg conn.Agreed.ecn agreed).symm.trans off
+          change c2.ecn.ece_owed = false ∧ c2.ecn.timer_hold = false ∧ c2.ecn.reduced_until = 0#u64
+          rw [ecnOff prior]
+          exact echo.1 prior
+        · change SavedEcho c2.reopen
+          rw [hreopen]
+          exact SavedEcho.inactive rfl
       now_le := by show c2.now.val ≤ now1.val; rw [h16]; exact hnow
       generation := h37
       reset := by show c2.reset = _; rw [h31, hreset]

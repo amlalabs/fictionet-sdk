@@ -452,8 +452,7 @@ theorem saved_none_echo {saved : conn.TimeWaitSaved}
   obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
   obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
   obtain rfl := (Result.ok_injective run).symm
-  intro owed
-  exact absurd owed (by simp [conn.EcnState.OFF])
+  exact EchoNegotiated.reset _
 
 theorem reopen_none_echo {reopen : conn.ReopenState}
     (run : conn.ReopenState.NONE = ok reopen) :
@@ -479,7 +478,7 @@ theorem reset_closed_echo_row {c row : conn.Conn B E}
   obtain ⟨_, clearSaved, run⟩ := TcpLayerScoreboard.bind_ok_inv run
   obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
   obtain rfl := (Result.ok_injective run).symm
-  exact ⟨fun owed => absurd owed (by simp [conn.EcnState.OFF]), reopen_none_echo clearSaved⟩
+  exact ⟨EchoNegotiated.reset _, reopen_none_echo clearSaved⟩
 
 end
 
