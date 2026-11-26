@@ -7,6 +7,7 @@ public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.seq_HALF
+public import FictionetLayerTcp.Groups.conn_ReopenState_has_saved
 public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
 public import FictionetLayerTcp.Groups.arrive_Conn_restore_time_wait
 public import FictionetLayerTcp.Groups.conn_Conn_owe_challenge_ack
@@ -53,10 +54,7 @@ def arrive.Conn.arrive_open_syn
     | conn.State.TimeWait => ok (conn.State.TimeWait, false)
   if b
   then
-    let (o, b1) ←
-      match self.reopen.saved with
-      | none => ok (none, false)
-      | some _ => ok (self.reopen.saved, true)
+    let b1 ← conn.ReopenState.has_saved self.reopen
     if self.reopen.from_tw && b1
     then
       if i >= self.incarnation.recv.next
@@ -65,23 +63,13 @@ def arrive.Conn.arrive_open_syn
           arrive.Conn.restore_time_wait coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
-            {
-              self
-                with
-                incarnation := { self.incarnation with state := s },
-                reopen := { self.reopen with saved := o }
-            }
+            { self with incarnation := { self.incarnation with state := s } }
         ok (true, self1)
       else
         ok (false,
-          {
-            self
-              with
-              incarnation := { self.incarnation with state := s },
-              reopen := { self.reopen with saved := o }
-          })
+          { self with incarnation := { self.incarnation with state := s } })
     else
-      let (o1, b2) ←
+      let (o, b2) ←
         match self.incarnation.opened with
         | conn.Opened.Active => ok (conn.Opened.Active, false)
         | conn.Opened.Passive => ok (conn.Opened.Passive, true)
@@ -97,8 +85,7 @@ def arrive.Conn.arrive_open_syn
                 self
                   with
                   incarnation :=
-                    { self.incarnation with state := s, opened := o1 },
-                  reopen := { self.reopen with saved := o }
+                    { self.incarnation with state := s, opened := o }
               }
           ok (true, self1)
         else
@@ -107,8 +94,7 @@ def arrive.Conn.arrive_open_syn
               self
                 with
                 incarnation :=
-                  { self.incarnation with state := s, opened := o1 },
-                reopen := { self.reopen with saved := o }
+                  { self.incarnation with state := s, opened := o }
             })
       else
         let self1 ←
@@ -119,8 +105,7 @@ def arrive.Conn.arrive_open_syn
               self
                 with
                 incarnation :=
-                  { self.incarnation with state := s, opened := o1 },
-                reopen := { self.reopen with saved := o }
+                  { self.incarnation with state := s, opened := o }
             }
         if self1.incarnation.ack_owed
         then ok (true, { self1 with owes := true })

@@ -25,6 +25,7 @@ public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.alive_Conn_keep_alive_due
+public import FictionetLayerTcp.Groups.conn_ReopenState_has_saved
 public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
 public import FictionetLayerTcp.Groups.arrive_Conn_restore_time_wait
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
@@ -133,10 +134,7 @@ def output.Conn.retransmit_timeout
       | conn.State.Closing => ok (conn.State.Closing, false)
       | conn.State.LastAck => ok (conn.State.LastAck, false)
       | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-    let (o, b4) ←
-      match self1.reopen.saved with
-      | none => ok (none, false)
-      | some _ => ok (self1.reopen.saved, true)
+    let b4 ← conn.ReopenState.has_saved self1.reopen
     if (b3 && self1.reopen.from_tw) && b4
     then
       let self2 ←
@@ -162,8 +160,7 @@ def output.Conn.retransmit_timeout
                       }
                 },
               settings := s1,
-              reports := r,
-              reopen := { self1.reopen with saved := o }
+              reports := r
           }
       let b5 ←
         conn.Conn.time_wait_due coreconvertAsRefBSliceU8Inst
@@ -199,7 +196,7 @@ def output.Conn.retransmit_timeout
         | conn.State.Closing => ok false
         | conn.State.LastAck => ok false
         | conn.State.TimeWait => ok false
-      let (o1, b6) ←
+      let (o, b6) ←
         match self1.incarnation.opened with
         | conn.Opened.Active => ok (conn.Opened.Active, false)
         | conn.Opened.Passive => ok (conn.Opened.Passive, true)
@@ -217,7 +214,7 @@ def output.Conn.retransmit_timeout
                     with
                     state := s2,
                     cold_mask := i1,
-                    opened := o1,
+                    opened := o,
                     retrans :=
                       {
                         self1.incarnation.retrans
@@ -228,8 +225,7 @@ def output.Conn.retransmit_timeout
                       }
                 },
               settings := s1,
-              reports := r,
-              reopen := { self1.reopen with saved := o }
+              reports := r
           }
       else
         let r1 ←
@@ -256,7 +252,7 @@ def output.Conn.retransmit_timeout
                     with
                     state := s2,
                     cold_mask := i1,
-                    opened := o1,
+                    opened := o,
                     retrans :=
                       {
                         self1.incarnation.retrans
@@ -269,7 +265,6 @@ def output.Conn.retransmit_timeout
               settings := s1,
               reports :=
                 { r with close := conn.CloseReport.Aborted, pending := true },
-              reopen := { self1.reopen with saved := o },
               sacked := r5,
               send_buffer := r1,
               recv_buffer := r3,

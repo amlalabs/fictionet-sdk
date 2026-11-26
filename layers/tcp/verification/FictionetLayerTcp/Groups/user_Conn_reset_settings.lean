@@ -53,6 +53,7 @@ def user.Conn.reset_settings
               keep_alive_owed := conn.KeepAlive.No,
               keep_alive_at := seq.FAR,
               user_timeout_at := seq.FAR,
+              soft_error := none,
               retrans := conn.RetransLimits.DEFAULT,
               challenge := conn.ChallengeLimit.DEFAULT,
               ecn := conn.EcnState.OFF,

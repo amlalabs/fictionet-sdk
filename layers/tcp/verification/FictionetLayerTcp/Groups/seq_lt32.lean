@@ -66,15 +66,14 @@ def arrive.Conn.time_wait_syn_freshness
     if self.incarnation.ack_owed || (self.incarnation.timers.ack != seq.FAR)
     then ok none
     else
-      let i ← lift (self.recv_buffer.len ||| self.send_buffer.len)
-      let i1 ← lift (i ||| self.early.len)
-      let i2 ← lift (i1 ||| self.sacked.len)
-      if i2 != 0#usize
+      if (((self.recv_buffer.len != 0#usize) || (self.send_buffer.len !=
+        0#usize)) || (self.early.len != 0#usize)) || (self.sacked.len !=
+        0#usize)
       then ok none
       else
-        let i3 ← 1#u64 <<< 33#i32
-        let i4 ← seq.LIMIT - i3
-        if self.incarnation.send.max >= i4
+        let i ← 1#u64 <<< 33#i32
+        let i1 ← seq.LIMIT - i
+        if self.incarnation.send.max >= i1
         then ok none
         else
           let b1 ← arrive.has seg.flags arrive.SYN
@@ -84,9 +83,9 @@ def arrive.Conn.time_wait_syn_freshness
           if (((¬ b1) || b2) || b3) || b4
           then ok none
           else
-            let i5 ← seq.wire self.incarnation.recv.next
-            let i6 ← lift (core.num.U32.wrapping_sub i5 1#u32)
-            let seq_gt ← seq.lt32 i6 seg.seq
+            let i2 ← seq.wire self.incarnation.recv.next
+            let i3 ← lift (core.num.U32.wrapping_sub i2 1#u32)
+            let seq_gt ← seq.lt32 i3 seg.seq
             if self.settings.offer_timestamps
             then
               match seg.stamps with
