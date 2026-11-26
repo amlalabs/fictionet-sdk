@@ -12,7 +12,7 @@ use fictionet_interface_packets::{AddressReport, AddressRequest, Frame, IpInput,
 use fictionet_layer_link::nd::{
     ALL_NODES, ALL_ROUTERS, DELAY_FIRST_PROBE_TIME_MS, IsRouter, Reach, solicited_node,
 };
-use fictionet_layer_link::{Arenas, Arrays, Config, HEADER, Link, Medium, OwnState};
+use fictionet_layer_link::{Arenas, Arrays, Config, HEADER, Link, Medium, Memory, OwnState};
 
 /// A link on arrays of the default sizes.
 fn made(medium: Medium, address: [u8; 6], seed: u64) -> Link<Arrays> {
@@ -177,7 +177,7 @@ fn read(f: &[u8]) -> Sent {
     }
 }
 
-fn install(l: &mut Link<Arrays>, address: u128) {
+fn install<M: Memory>(l: &mut Link<M>, address: u128) {
     l.request(
         0,
         AddressRequest::Install {
@@ -189,7 +189,7 @@ fn install(l: &mut Link<Arrays>, address: u128) {
     );
 }
 
-fn drain(l: &mut Link<Arrays>, now: u64) -> Vec<Vec<u8>> {
+fn drain<M: Memory>(l: &mut Link<M>, now: u64) -> Vec<Vec<u8>> {
     let mut frames = Vec::new();
     while let Some(h) = l.prepare(now) {
         let mut out = vec![0xaa; h.len];
@@ -515,6 +515,88 @@ fn an_unresolved_neighbour_is_solicited_then_reached() {
     l.wrap(3600, &hop(YOU), &mut out);
     assert_eq!(&out[..6], &PEER);
     assert_eq!(&out[12..14], &[0x86, 0xdd]);
+}
+
+#[test]
+fn each_resolving_neighbor_keeps_its_pending_advertisement() {
+    struct LargerCache;
+
+    impl Memory for LargerCache {
+        type Addresses = <Arrays as Memory>::Addresses;
+        type Neighbours = <Arrays as Memory>::Neighbours;
+        type Own = <Arrays as Memory>::Own;
+        type Neighbours6 = [fictionet_layer_link::nd::Neighbour6; 9];
+        type Routers6 = <Arrays as Memory>::Routers6;
+        type Owed = <Arrays as Memory>::Owed;
+    }
+
+    let defaults = Arenas::arrays();
+    let mut link = Link::<LargerCache>::new(
+        &Config {
+            neighbours6: 9,
+            ..Config::DEFAULT
+        },
+        Arenas {
+            addresses: defaults.addresses,
+            neighbours: defaults.neighbours,
+            own: defaults.own,
+            neighbours6: [fictionet_layer_link::nd::NO_NEIGHBOUR6; 9],
+            routers6: defaults.routers6,
+            owed: defaults.owed,
+        },
+        Medium::Ethernet,
+        OURS,
+        7,
+    )
+    .expect("the configured layout");
+    install(&mut link, ME);
+    for now in [0, 1000, 2000] {
+        drain(&mut link, now);
+    }
+    assert!(link.nd.own_in(ME, OwnState::Assigned));
+    let peers = link.owed.len();
+    for offset in 0..peers {
+        let address = YOU + offset as u128;
+        let solicitation = icmp6(OURS, PEER, address, ME, 255, &ns(ME, None));
+        assert!(matches!(
+            link.arrive(
+                3000,
+                Wire {
+                    bytes: &solicitation
+                }
+            ),
+            Arrival::Done
+        ));
+    }
+    let requests = not_rs(drain(&mut link, 3000));
+    assert_eq!(
+        requests.iter().filter(|frame| frame.kind == 135).count(),
+        peers
+    );
+    for offset in 0..peers {
+        let address = YOU + offset as u128;
+        let advertisement = icmp6(
+            OURS,
+            PEER,
+            address,
+            ME,
+            255,
+            &na(false, true, true, address, Some(PEER)),
+        );
+        let _ = link.arrive(
+            3100,
+            Wire {
+                bytes: &advertisement,
+            },
+        );
+        let replies = not_rs(drain(&mut link, 3100));
+        assert!(
+            replies
+                .iter()
+                .any(|frame| frame.kind == 136 && frame.destination == address),
+            "pending reply to {address:x} was displaced by another neighbor"
+        );
+    }
 }
 
 #[test]
