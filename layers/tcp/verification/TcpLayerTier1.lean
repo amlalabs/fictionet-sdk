@@ -380,7 +380,8 @@ theorem retrans_limits_control_rfc {B E : Type}
 /-- RFC 9293 §3.8.3 (MUST-20..23, `R1Ok`, `R2Ok`, `TimeoutCloseOk`), §3.6
 (MUST-12), §3.9.1.8 (MUST-47), and §3.8.6.1 (MUST-37): on retransmission timer
 expiry (`output.Conn.retransmit_timeout`):
-- When the due timeout reaches the R1 count and the elapsed R2 limit, using
+- When the due timeout passes the R1 count (R2 greater than R1, §3.8.3 (c))
+  and the elapsed R2 limit, using
   `r2_syn_ms` while the local SYN is unacknowledged, an unanswered stall closes
   (`Closed`), queues `CloseReport.Aborted` (`TcpProtoSpec.Report.aborted`) with
   `reports.pending = true`, and flushes send, receive, early, and SACK buffers.
@@ -406,6 +407,7 @@ private theorem restore_time_wait_fields {B E : Type}
   unfold arrive.Conn.restore_time_wait at h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   simp only [lift, bind_ok] at h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -444,7 +446,7 @@ theorem r1_r2_thresholds_rfc {B E : Type}
     let counted := core.num.U8.saturating_add c.retrans.retransmissions 1#u8
     let zwpAnswered : Prop :=
       c.send.window = 0#u64 ∧ c.probe_answered = .Yes ∧ syn = false
-    ((since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ counted.val ∧
+    ((since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val < counted.val ∧
         r2.val < seq.FAR.val ∧ r2.val ≤ elapsed ∧ ¬ zwpAnswered) →
       (c.state = .SynReceived ∧ c.reopen.from_tw = true ∧ c.reopen.saved.active = true →
         c'.state = .TimeWait ∨
@@ -555,10 +557,10 @@ theorem r1_r2_thresholds_rfc {B E : Type}
         decide_eq_true hge_r1, decide_eq_true_eq]
       exact ⟨⟨rfl, rfl⟩, fun hz => hnot_zwp (hzwp_iff.mp hz)⟩
   have hcond_iff :
-      (((((decide (since < seq.FAR) && decide (dueCount ≥ conn.R1_RETRANSMISSIONS)) &&
+      (((((decide (since < seq.FAR) && decide (dueCount > conn.R1_RETRANSMISSIONS)) &&
         decide (r2 < seq.FAR)) && decide (el ≥ r2)) &&
         decide ¬((decide ¬(c.send.una = c.send.iss) && decide (c.send.window = 0#u64)) && b) = true) = true) ↔
-      (since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤
+      (since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val <
         (core.num.U8.saturating_add c.retrans.retransmissions 1#u8).val ∧
         r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
         ¬ (c.send.window = 0#u64 ∧ c.probe_answered = .Yes ∧
@@ -568,13 +570,13 @@ theorem r1_r2_thresholds_rfc {B E : Type}
     · rintro ⟨⟨⟨⟨finite, count⟩, r2Finite⟩, elapsed⟩, noAnswer⟩
       have unanswered := fun h => noAnswer (by
         simpa only [Bool.and_eq_true, decide_eq_true_eq] using hzwp_iff.mpr h)
-      have count' : conn.R1_RETRANSMISSIONS.val ≤ dueCount.val := count
+      have count' : conn.R1_RETRANSMISSIONS.val < dueCount.val := count
       rw [countOnExpiry finite unanswered] at count'
       have elapsed' : r2.val ≤ el.val := elapsed
       rw [hel_val] at elapsed'
       exact ⟨finite, count', r2Finite, elapsed', unanswered⟩
     · rintro ⟨finite, count, r2Finite, elapsed, unanswered⟩
-      have count' : dueCount ≥ conn.R1_RETRANSMISSIONS := by
+      have count' : dueCount > conn.R1_RETRANSMISSIONS := by
         rw [countOnExpiry finite unanswered]
         exact count
       have elapsed' : el ≥ r2 := by
@@ -681,7 +683,7 @@ theorem r1_r2_thresholds_rfc {B E : Type}
             exact ⟨hb1, hb2, fun hf hon => ⟨(hrep hf hon).1, rfl⟩⟩,
           ⟨hdef.1, hdef.2.1, hdef.2.2.2⟩⟩
   · rename_i hcond
-    have hnot_p : ¬ (since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤
+    have hnot_p : ¬ (since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val <
         (core.num.U8.saturating_add c.retrans.retransmissions 1#u8).val ∧
         r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
         ¬ (c.send.window = 0#u64 ∧ c.probe_answered = .Yes ∧ decide (c.send.una = c.send.iss) = false)) :=
@@ -1915,13 +1917,10 @@ theorem owe_challenge_ack_rfc {B E : Type}
 
 /-- The row's reading of `TcpProtoSpec.Agreed.tsForNew` (RFC 6191 §2: "the
 SYN/ACK segment that would be sent in response to it would also contain a
-Timestamps option"). A passively opened row (a listener, and the connection it
-takes) offers Timestamps as its setting says, `offer_timestamps`, which a
-reopen from TIME-WAIT keeps (`reopen_from_time_wait`). An actively opened row
-takes the defaults a passive OPEN starts from on a reopen (`reset_settings`),
-Timestamps off. -/
-def rowTsForNew {B E : Type} (c : conn.Conn B E) : Bool :=
-  (match c.opened with | .Passive => true | .Active => false) && c.offer_timestamps
+Timestamps option"): the row's Timestamps offer, `offer_timestamps`, which a
+reopen from TIME-WAIT keeps for the SYN,ACK it sends (`reopen_from_time_wait`),
+whoever opened the row. -/
+def rowTsForNew {B E : Type} (c : conn.Conn B E) : Bool := c.offer_timestamps
 
 /-- The freshness test for a bare SYN on a reusable TIME-WAIT row.
 When both incarnations use Timestamps, a newer TSval suffices and an equal
@@ -2071,14 +2070,15 @@ theorem time_wait_syn_freshness_rfc {B E : Type}
               omega
             exact UInt32.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq hsub)
           rw [hw, bind_ok, lift, bind_ok, lt32_eq, hw1, bind_ok]
-          cases c.opened <;> cases c.offer_timestamps <;>
-            simp only [bind_ok, Bool.false_eq_true, Bool.and_false, Bool.and_true, ↓reduceIte]
-          cases seg.stamps with
-          | none => rfl
-          | some p =>
-            rcases p with ⟨tsval, _⟩
-            cases c.agreed.stamps <;> simp only [uncurry_apply_pair, bind_ok] <;>
-              rw [lt32_eq, bind_ok] <;> simp
+          cases c.offer_timestamps
+          · simp
+          · simp only [↓reduceIte]
+            cases seg.stamps with
+            | none => rfl
+            | some p =>
+              rcases p with ⟨tsval, _⟩
+              cases c.agreed.stamps <;> simp only [uncurry_apply_pair, bind_ok] <;>
+                rw [lt32_eq, bind_ok] <;> simp
   | _ => simp
 
 /-- The native TIME-WAIT admission guard applies RFC 6191's timestamp and
@@ -2154,6 +2154,7 @@ theorem restore_time_wait_reset_rfc {B E : Type}
       ok c_rst.reopen.saved = conn.TimeWaitSaved.NONE := by
     unfold arrive.Conn.restore_time_wait at h_rst
     obtain ⟨tws, htws, h_rst⟩ := bind_ok_inv h_rst
+    obtain ⟨_, _, h_rst⟩ := bind_ok_inv h_rst
     obtain ⟨_, _, h_rst⟩ := bind_ok_inv h_rst
     obtain ⟨_, _, h_rst⟩ := bind_ok_inv h_rst
     obtain ⟨w, hw⟩ := timers_settle_eq { conn.Timers.NONE with time_wait := c.reopen.saved.time_wait_at }

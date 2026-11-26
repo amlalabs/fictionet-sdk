@@ -159,7 +159,7 @@ theorem retransmissionTimeouts_noProc (a a' : Agreed) {tr : List (Entry Message)
 
 theorem reached_noProc (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr))
     (y : UInt32) (now : Nat) (th : Threshold) : reached a tr y now th = reached a' tr y now th := by
-  cases th with
+  induction th with
   | count _ => simp only [reached, effectiveTransmissions_noProc a a' h]
   | elapsed _ =>
     simp only [reached, zeroWindowRegime_agreed_noProc a a' h, probeTransmissions_noProc a a' h,
@@ -169,6 +169,7 @@ theorem reached_noProc (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (
     simp only [reached, retransmissionTimeouts_noProc a a' h,
       zeroWindowRegime_agreed_noProc a a' h, probeTransmissions_noProc a a' h,
       stalledSince_noProc a a' h]
+  | both b c ihb ihc => rw [reached_both, reached_both, ihb, ihc]
 
 theorem thresholds_noProc (cfg : EndpointConfig) (a a' : Agreed) {tr : List (Entry Message)}
     (h : NoProc (proj tr)) (y : UInt32) : thresholds cfg a tr y = thresholds cfg a' tr y := by

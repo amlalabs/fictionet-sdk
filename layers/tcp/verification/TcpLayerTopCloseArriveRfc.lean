@@ -530,7 +530,8 @@ theorem incReopens_snoc_reopen {Secret : Type}
         start := .reopened,
         agreed := aNew,
         carried := [.entry (.received y m)],
-        own := [] } : Inc TcpLayerTopInv.Msg)) :
+        own := [] } : Inc TcpLayerTopInv.Msg))
+    (htsNew : aNew.tsOk = (c.agreed.tsForNew && !x.seg.tsValues.isEmpty)) :
     let c' := TcpLayerTopRecoverable.extendLast c (.entry (.received x m))
     let cNew : Inc TcpLayerTopInv.Msg :=
       { pair := c.pair, start := .reopened, agreed := aNew,
@@ -567,7 +568,7 @@ theorem incReopens_snoc_reopen {Secret : Type}
     subst net
     refine ⟨hvu_c', hvu_new,
       ⟨x, y, [], by rw [hproto_c']; simp, hx_reop, by rw [hproto_new], hyt, hyb, hyarr⟩,
-      ?_, ?_⟩
+      ?_, ?_, ?_⟩
     · intro iss hiss
       change (sndState cNew.agreed cNew.proto).iss = some iss at hiss
       rw [hproto_new, sndState_singleton_received_iss] at hiss
@@ -576,6 +577,11 @@ theorem incReopens_snoc_reopen {Secret : Type}
       · rw [hproto_new] at hzlast; simp at hzlast; subst hzlast
         rw [hy_proc] at hzact; cases hzact
       · rw [hproto_new] at ht0; simp at ht0
+    · intro x0 hx0
+      rw [hproto_c'] at hx0
+      simp at hx0
+      subst hx0
+      exact htsNew
   have hpre_time_le : ∀ b ∈ pre, ∀ last, b.proto.getLast? = some last → last.time ≤ x.t := by
     intro b hb last hlast
     have hb_mem : b ∈ cs nm := by rw [hcs]; exact List.mem_append_left _ hb
@@ -641,8 +647,8 @@ theorem incReopens_snoc_reopen {Secret : Type}
           have hcr'_is : c'.start.isResumed = true := hcr_is
           simp only [List.map_cons, List.map_nil, resumedOwn, hcr'_is, ↓reduceIte]
           simp only [List.map_cons, List.map_nil, resumedOwn, hcr_is, ↓reduceIte] at hro0
-          obtain ⟨h1, h2, h3, h4, h5⟩ := hro0
-          refine ⟨h1, h2, h3, h4, ?_⟩
+          obtain ⟨h1, h2, h3, h4, h5, hTie⟩ := hro0
+          refine ⟨h1, h2, h3, h4, ?_, hTie⟩
           intro htl
           obtain ⟨_, htim0⟩ := h5 htl
           have hfol_dc : Follows (some a.toConn) d.toConn c.toConn := by
@@ -727,7 +733,8 @@ theorem hostReads_snoc_reopen {Secret : Type}
         start := .reopened,
         agreed := aNew,
         carried := [.entry (.received y m)],
-        own := [] } : Inc TcpLayerTopInv.Msg)) :
+        own := [] } : Inc TcpLayerTopInv.Msg))
+    (htsNew : aNew.tsOk = (c.agreed.tsForNew && !x.seg.tsValues.isEmpty)) :
     let cNew : Inc TcpLayerTopInv.Msg :=
       { pair := c.pair, start := .reopened, agreed := aNew,
         carried := [.entry (.received y m)], own := [] }
@@ -737,7 +744,7 @@ theorem hostReads_snoc_reopen {Secret : Type}
   set c' := TcpLayerTopRecoverable.extendLast c (.entry (.received x m)) with hc'
   set cs' := csReopen cs nm pre c (.entry (.received x m)) cNew with hcs'
   have hre : IncReopens cfgOf secret tolPpm (pre ++ [c', cNew]) :=
-    incReopens_snoc_reopen hR hnm hcs ht hx_reop hy_proc hyt hyb hyarr hok_c' hok_new
+    incReopens_snoc_reopen hR hnm hcs ht hx_reop hy_proc hyt hyb hyarr hok_c' hok_new htsNew
   obtain ⟨hrec, hrules⟩ := hR
   have hcs'nm : cs' nm = pre ++ [c', cNew] := by
     rw [hcs']; unfold csReopen; simp only [↓reduceIte, hc']

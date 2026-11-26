@@ -107,8 +107,11 @@ theorem r2_measures_snoc {M : Type} (cfg : EndpointConfig) (a : Agreed) (t : Nat
     unfold reached
     rw [hregime, hpt, hst]
   refine ⟨hth, htx, fun th => ?_⟩
-  cases th with
+  induction th with
   | count n => exact ⟨hcount n, hcount n⟩
+  | both b c ihb ihc =>
+    exact ⟨by rw [reached_both, reached_both, ihb.1, ihc.1],
+      by simp only [r2ReachedAtTimeout, ihb.2, ihc.2]⟩
   | elapsed ms => exact ⟨helapsed ms, helapsed ms⟩
   | timeouts n => exact ⟨by simp only [reached, htime],
       by simp only [r2ReachedAtTimeout, reached, htimeExpiry]⟩

@@ -89,7 +89,9 @@ theorem retransmissionTimeouts_noProc {q : List (Entry Message)} (h : NoProc (pr
 
 theorem reached_noProc {q : List (Entry Message)} (h : NoProc (proj q)) (y : UInt32) (now : Nat)
     (th : Threshold) : reached a q y now th = reached a' q y now th := by
-  cases th <;> simp only [reached, effectiveTransmissions_noProc a a' h,
+  induction th with
+  | both b c ihb ihc => rw [reached_both, reached_both, ihb, ihc]
+  | _ => simp only [reached, effectiveTransmissions_noProc a a' h,
     zeroWindowRegime_agreed_noProc a a' h, probeTransmissions_noProc a a' h,
     stalledSince_noProc a a' h, retransmissionTimeouts_noProc a a' h]
 
@@ -101,7 +103,9 @@ theorem r2ReachedAtTimeout_noProc {q : List (Entry Message)} (h : NoProc (proj q
     rw [List.filterMap_append]
     exact List.append_nil _
   have after : NoProc (proj (q ++ [.timerExpired now])) := same ▸ h
-  cases threshold <;> simp only [r2ReachedAtTimeout, reached_noProc a a' h, reached_noProc a a' after]
+  induction threshold with
+  | both b c ihb ihc => simp only [r2ReachedAtTimeout, ihb, ihc]
+  | _ => simp only [r2ReachedAtTimeout, reached_noProc a a' h, reached_noProc a a' after]
 
 theorem thresholds_noProc (cfg : EndpointConfig) {q : List (Entry Message)} (h : NoProc (proj q))
     (y : UInt32) : thresholds cfg a q y = thresholds cfg a' q y := by

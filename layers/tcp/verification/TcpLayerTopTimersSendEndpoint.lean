@@ -144,7 +144,7 @@ structure SentEndpointObl {M : Type} (net : Network) (cfg : EndpointConfig) (a :
       ∀ r2, (thresholds cfg a tr y).2 = some r2 →
         (match r2 with
          | .count n => (effectiveTransmissions a tr y).1 < n
-         | .elapsed _ | .timeouts _ | .timeoutsAndElapsed _ _ => reached a tr y x.t r2 = false) ∨
+         | .elapsed _ | .timeouts _ | .timeoutsAndElapsed _ _ | .both _ _ => reached a tr y x.t r2 = false) ∨
         probesAnswered a (proj tr) = true
   keepAlive_new :
     let p := proj tr

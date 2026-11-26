@@ -205,7 +205,7 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
   TcpProtoSpec.cubicOn pTr =
     (match sv.algorithm with | .Cubic => true | .Reno => false) ∧
   TcpProtoSpec.r2AboveR1 tcpEndpointConfig.r1 (TcpProtoSpec.r2Now tcpEndpointConfig pTr) =
-    (if sv.r2_ms = seq.FAR then none else some (.timeoutsAndElapsed 3 sv.r2_ms.val)) ∧
+    (if sv.r2_ms = seq.FAR then none else some (.timeoutsAndElapsed 4 sv.r2_ms.val)) ∧
   TcpProtoSpec.userTimeoutNow pTr =
     (if sv.user_timeout_ms = seq.FAR then none else some sv.user_timeout_ms.val) ∧
   (TcpProtoSpec.keepAliveNow tcpEndpointConfig pTr).1 =

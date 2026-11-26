@@ -1000,7 +1000,7 @@ structure RowMatchesInc {Bf Rn : Type}
     cubicOn (entries inc.log) =
       (match row.cc.algorithm with | .Cubic => true | .Reno => false) ∧
     r2AboveR1 tcpEndpointConfig.r1 (r2Now tcpEndpointConfig (entries inc.log)) =
-      (if row.retrans.r2_ms = seq.FAR then none else some (.timeoutsAndElapsed 3 row.retrans.r2_ms.val)) ∧
+      (if row.retrans.r2_ms = seq.FAR then none else some (.timeoutsAndElapsed 4 row.retrans.r2_ms.val)) ∧
     userTimeoutNow (entries inc.log) =
       (if row.user_timeout_ms = seq.FAR then none else some row.user_timeout_ms.val) ∧
     (keepAliveNow tcpEndpointConfig (entries inc.log)).1 =
@@ -1661,7 +1661,7 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       TcpProtoSpec.cubicOn pTr =
         (match sv.algorithm with | .Cubic => true | .Reno => false) ∧
       TcpProtoSpec.r2AboveR1 tcpEndpointConfig.r1 (TcpProtoSpec.r2Now tcpEndpointConfig pTr) =
-        (if sv.r2_ms = seq.FAR then none else some (.timeoutsAndElapsed 3 sv.r2_ms.val)) ∧
+        (if sv.r2_ms = seq.FAR then none else some (.timeoutsAndElapsed 4 sv.r2_ms.val)) ∧
       TcpProtoSpec.userTimeoutNow pTr =
         (if sv.user_timeout_ms = seq.FAR then none else some sv.user_timeout_ms.val) ∧
       (TcpProtoSpec.keepAliveNow tcpEndpointConfig pTr).1 =

@@ -992,9 +992,9 @@ theorem incReopens_extendLast {pre : List (Inc Message)} {c : Inc Message} {e : 
         have hnet_eq : net_a = net := by
           rw [← hpair, hnet] at hnet_a; exact (Option.some.inj hnet_a).symm
         subst hnet_eq
-        obtain ⟨h1, -, ⟨x, y, tail, hx, hxreop, hop, ht1, hbs, har⟩, hisn, -⟩ :=
+        obtain ⟨h1, -, ⟨x, y, tail, hx, hxreop, hop, ht1, hbs, har⟩, hisn, -, hTie⟩ :=
           hRex.1 hreop net_a hnet_a
-        refine ⟨h1, hvalid', ?_, ?_, ?_⟩
+        refine ⟨h1, hvalid', ?_, ?_, ?_, hTie⟩
         · refine ⟨x, y, tail ++ proj (entries [e]), hx, hxreop, ?_, ht1, hbs, har⟩
           rw [show c'.proto = c'.toConn.proto from rfl, hc', proto_extendLast_eq,
             show c.toConn.proto = c.proto from rfl, hop, List.cons_append]
@@ -1018,8 +1018,8 @@ theorem incReopens_extendLast {pre : List (Inc Message)} {c : Inc Message} {e : 
               have hres_c : c.toConn.start.isResumed = true := hres
               simp only [hres', ↓reduceIte]
               simp only [hres_c, ↓reduceIte] at hres0
-              obtain ⟨h1, h2, h3, h4, h5⟩ := hres0
-              refine ⟨h1, h2, h3, h4, fun htl => ?_⟩
+              obtain ⟨h1, h2, h3, h4, h5, hTie⟩ := hres0
+              refine ⟨h1, h2, h3, h4, fun htl => ?_, hTie⟩
               obtain ⟨-, h5t⟩ := h5 htl
               have hpair_da : d.pair = a.pair := by
                 simp only [List.cons_append, List.nil_append, PairsLinked] at hPx
@@ -2746,13 +2746,13 @@ theorem endpointTraceUntimed_snoc_closed_normal
      hOpen, hPush, hIcmp, hIpFields, hLossRec,
      hLocAddr, hRetRoute, hSendData, hSendAfter, hFinAfter,
      hAbortCall, hRecvData, hAbortClose, hRefused, hCloseCall,
-     hLossDet, hSynReq, hUserTim, hRepSound⟩
+     hLossDet, hSynReq, hUserTim, hRepSound, hTsOffer⟩
   rcases hno with
     ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2,
      hNoLoss1, hNoRepairs, hNoLoss2, hNoRtt, hNoUtExp, hNoUtClose⟩
   refine ⟨?_, ?_, hCfgV, hTsEq, hvalid',
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro x hx
     rw [List.mem_append, List.mem_singleton] at hx
     rcases hx with h | rfl
@@ -3300,6 +3300,7 @@ theorem endpointTraceUntimed_snoc_closed_normal
       · have hji := lt_of_inResponse hir
         exact Or.inr ⟨j, tc, by rwa [inResponse_snoc_le tr e (by omega)], by rwa [getElem?_snoc_lt (by omega)],
           by rwa [take_snoc_le tr e (by omega)]⟩
+  · exact timestampOfferOk_snoc (fun _ _ h => by cases h) (fun _ _ h => by cases h) hTsOffer
 
 /-- Appending `.report t .closedNormally` right after `.wire (.closed t cause)`
 (where `cause = .finished ∨ cause = .timeWaitDone`) preserves `EndpointTraceUntimed`
@@ -3368,7 +3369,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_report_closedNormally
      hOpen, hPush, hIcmp, hIpFields, hLossRec,
      hLocAddr, hRetRoute, hSendData, hSendAfter, hFinAfter,
      hAbortCall, hRecvData, hAbortClose, hRefused, hCloseCall,
-     hLossDet, hSynReq, hUserTim, hRepSound⟩
+     hLossDet, hSynReq, hUserTim, hRepSound, hTsOffer⟩
   rcases hno with
     ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2,
      hNoLoss1, hNoRepairs, hNoLoss2, hNoRtt, hNoUtExp, hNoUtClose⟩
@@ -3393,7 +3394,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_report_closedNormally
   constructor
   · refine ⟨?_, ?_, hCfgV, hTsEq, by rw [hproj]; exact hVal,
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro x hx
       rw [List.mem_append, List.mem_singleton] at hx
       rcases hx with h | rfl; exact hShape x h; trivial
@@ -4001,6 +4002,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_report_closedNormally
           have : tr1.length = tr.length + 1 := by simp [htr1_def]
           rw [this]; exact inResponse_next tr2 tr.length,
           by simp [tr2, tr1], hc⟩
+    -- ListenSynAckTsOk
+    · exact timestampOfferOk_snoc (fun _ _ h => by cases h) (fun _ _ h => by cases h) hTsOffer
   -- NoPendingEndpointObligations on `tr2 = tr ++ [.wire (.closed t cause)] ++ [.report t .closedNormally]`!
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i x m hi hact
@@ -4606,14 +4609,14 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
      hOpen, hPush, hIcmp, hIpFields, hLossRec,
      hLocAddr, hRetRoute, hSendData, hSendAfter, hFinAfter,
      hAbortCall, hRecvData, hAbortClose, hRefused, hCloseCall,
-     hLossDet, hSynReq, hUserTim, hRepSound⟩
+     hLossDet, hSynReq, hUserTim, hRepSound, hTsOffer⟩
   rcases hno with
     ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2,
      hNoLoss1, hNoRepairs, hNoLoss2, hNoRtt, hNoUtExp, hNoUtClose⟩
   constructor
   · refine ⟨?_, ?_, hCfgV, hTsEq, hvalid',
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro x hx
       rw [List.mem_append, List.mem_singleton] at hx
       rcases hx with h | rfl; exact hShape x h; trivial
@@ -5333,6 +5336,10 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
         · have hji := lt_of_inResponse hir
           exact Or.inr ⟨j, tc, by rwa [inResponse_snoc_le tr e (by omega)], by rwa [getElem?_snoc_lt (by omega)],
             by rwa [take_snoc_le tr e (by omega)]⟩
+    · refine timestampOfferOk_snoc (fun _ _ h => ?_) (fun _ _ h => by cases h) hTsOffer
+      cases h
+      show tx.seg.isSynAck = false
+      simp only [Segment.isSynAck, hsyn_false, Bool.false_and]
   -- NoPendingEndpointObligations preserved!
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i x n hi hact

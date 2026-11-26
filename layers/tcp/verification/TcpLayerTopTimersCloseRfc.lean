@@ -343,13 +343,14 @@ private theorem snoc_timerExpired_reached {M : Type} (a : Agreed)
     (tr : List (Entry M)) (t : Nat) (y : UInt32) (th : Threshold)
     (hout : outstanding (sndState a (proj tr)) y = true) :
     reached a (tr ++ [Entry.timerExpired t]) y t th = r2ReachedAtTimeout a tr y t th := by
-  cases th with
+  induction th with
   | count n =>
     unfold r2ReachedAtTimeout reached effectiveTransmissions
     rw [snoc_timerExpired_proj, snoc_timerExpired_probeTransmissions a tr t y hout,
       snoc_timerExpired_transmissions a tr t y hout]
   | elapsed ms => exact reached_elapsed_snoc_timeout a tr y t ms hout
   | timeouts _ | timeoutsAndElapsed _ _ => rfl
+  | both b c ihb ihc => rw [reached_both, ihb, ihc]; rfl
 
 private theorem outstanding_of_earliest {a : Agreed} {p : List Event} {y : UInt32}
     (hy : earliestOutstanding a p = some y) :

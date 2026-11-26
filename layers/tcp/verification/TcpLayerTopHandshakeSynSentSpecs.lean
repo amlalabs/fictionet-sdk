@@ -807,6 +807,7 @@ theorem restore_time_wait_spec {B E : Type}
     rw [htws, bind_ok]
     simp only [lift, bind_ok]
     rw [bind_eq_ok (v := idle1) (by dsimp only [idle1, sv]; split <;> rfl)]
+    rw [bind_eq_ok (v := match sv.offer with | .On => true | .Off => false) (by cases sv.offer <;> rfl)]
     rw [hw, bind_ok]
     unfold ring.Ring.clear assemble.Runs.clear
     simp only [bind_ok]

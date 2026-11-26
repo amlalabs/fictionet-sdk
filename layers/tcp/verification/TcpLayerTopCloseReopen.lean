@@ -955,8 +955,8 @@ theorem incReopens_extendLast_nonToListen {Secret M : Type}
           have hcr'_is : c'.start.isResumed = true := hcr_is
           simp only [List.map_cons, List.map_nil, resumedOwn, hcr'_is, ↓reduceIte]
           simp only [List.map_cons, List.map_nil, resumedOwn, hcr_is, ↓reduceIte] at hro0
-          obtain ⟨h1, h2, h3, h4, h5⟩ := hro0
-          refine ⟨h1, h2, h3, h4, ?_⟩
+          obtain ⟨h1, h2, h3, h4, h5, hTie⟩ := hro0
+          refine ⟨h1, h2, h3, h4, ?_, hTie⟩
           intro htl
           obtain ⟨_, htim0⟩ := h5 htl
           have hfol_dc : Follows (some a.toConn) d.toConn c.toConn := by

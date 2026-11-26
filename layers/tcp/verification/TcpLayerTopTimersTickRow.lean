@@ -1550,7 +1550,7 @@ theorem check_retrans_r1_r2_spec {B E : Type}
     let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.retrans.r2_ms
     let blocked := ¬ zwpAnswered ∧ since ≠ seq.FAR ∧
       r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
-      conn.R1_RETRANSMISSIONS.val ≤ row.retrans.retransmissions.val
+      conn.R1_RETRANSMISSIONS.val < row.retrans.retransmissions.val
     ∃ allow row',
       arrive.Conn.check_retrans_r1_r2 bR bM eR eM row now = ok (allow, row') ∧
       (allow = false → blocked ∧ row' = { row with resend := conn.Resend.No }) ∧
@@ -1570,12 +1570,12 @@ theorem check_retrans_r1_r2_spec {B E : Type}
       then ok row.retrans.r2_syn_ms else ok row.retrans.r2_ms) = ok r2 := by
     by_cases syn : row.send.una = row.send.iss <;> simp [r2, syn]
   unfold arrive.Conn.check_retrans_r1_r2
-  by_cases below : row.retrans.retransmissions < conn.R1_RETRANSMISSIONS
+  by_cases below : row.retrans.retransmissions ≤ conn.R1_RETRANSMISSIONS
   · exact ⟨true, row, by simp [below], Bool.noConfusion,
-      fun _ => ⟨rfl, fun hit => (Nat.not_le_of_lt below) hit.2.2.2.2⟩⟩
+      fun _ => ⟨rfl, fun hit => (Nat.not_lt_of_le below) hit.2.2.2.2⟩⟩
   rw [ite_eq_right below]
-  have count : conn.R1_RETRANSMISSIONS.val ≤ row.retrans.retransmissions.val := by
-    exact Nat.le_of_not_gt below
+  have count : conn.R1_RETRANSMISSIONS.val < row.retrans.retransmissions.val := by
+    exact Nat.lt_of_not_le below
   by_cases answered : row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧
       row.probe_answered = .Yes
   · refine ⟨true, row, ?_, Bool.noConfusion,

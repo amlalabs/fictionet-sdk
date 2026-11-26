@@ -128,10 +128,10 @@ theorem reopenOkUntimed_snoc_toListen {Secret : Type} (cfgOf : Secret → LocalC
     (hv' : ValidTraceUntimed cfgOf secret net tolPpm aNew (opened ++ [.received x]))
     (hvold : ValidTraceUntimed cfgOf secret net tolPpm aOld old.dropLast) :
     ReopenOkUntimed cfgOf secret net tolPpm aOld old aNew (opened ++ [.received x]) [] := by
-  obtain ⟨h1, -, ⟨x0, y, tail, hx, hxreop, hop, ht1, hbs, har⟩, hisn, -⟩ := hro
+  obtain ⟨h1, -, ⟨x0, y, tail, hx, hxreop, hop, ht1, hbs, har⟩, hisn, -, hTie⟩ := hro
   have hnp : x.d.action ≠ .process := by rw [hact]; decide
   refine ⟨h1, hv', ⟨x0, y, tail ++ [.received x], hx, hxreop, by rw [hop]; rfl, ht1, hbs, har⟩,
-    ?_, ?_⟩
+    ?_, ?_, hTie⟩
   · intro iss hss
     rw [sndState_snoc_rx_nonProcess aNew opened x hnp] at hss
     exact hisn iss hss

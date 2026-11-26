@@ -959,8 +959,8 @@ theorem incReopens_append_finish {Secret : Type}
         have hnet_eq : net0 = net := by rw [← ha_pair, hnet] at hnet0; exact (Option.some.inj hnet0).symm
         subst hnet_eq
         have hro0 := hro.1 hst_c net0 hnet0
-        obtain ⟨hv_a, _, ⟨x, y, tail, hgl_a, hreop_x, hc_eq, ht_xy, hb_xy, ha_xy⟩, hisn, _⟩ := hro0
-        refine ⟨hv_a, hvalid, ⟨x, y, tail ++ proj suf, hgl_a, hreop_x, ?_, ht_xy, hb_xy, ha_xy⟩, ?_, ?_⟩
+        obtain ⟨hv_a, _, ⟨x, y, tail, hgl_a, hreop_x, hc_eq, ht_xy, hb_xy, ha_xy⟩, hisn, _, hTie⟩ := hro0
+        refine ⟨hv_a, hvalid, ⟨x, y, tail ++ proj suf, hgl_a, hreop_x, ?_, ht_xy, hb_xy, ha_xy⟩, ?_, ?_, hTie⟩
         · rw [hc'_proto, hc_eq, List.cons_append]
         · intro iss hiss
           rw [hc'_proto, sndState_append_finish hvf hrst_only] at hiss
@@ -993,8 +993,8 @@ theorem incReopens_append_finish {Secret : Type}
               have hnet_eq : net0 = net := by
                 rw [← hd_pair, ← hc_pair, hnet] at hnet0; exact (Option.some.inj hnet0).symm
               subst hnet_eq
-              obtain ⟨hv_a, hv_d, hxy, hisn, hres_old⟩ := hro0
-              refine ⟨hv_a, hv_d, hxy, hisn, fun htl => ?_⟩
+              obtain ⟨hv_a, hv_d, hxy, hisn, hres_old, hTie⟩ := hro0
+              refine ⟨hv_a, hv_d, hxy, hisn, fun htl => ?_, hTie⟩
               have hfol_dc := hlk_tail.1.2.2
               rw [show c.toConn.start = .resumed r_flag from hr_eq] at hfol_dc
               obtain ⟨bc, hbc, hcar_c, hag_c, -⟩ := hfol_dc

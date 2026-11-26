@@ -108,6 +108,7 @@ theorem restore_time_wait_cold {B E : Type}
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨self1, href, h⟩ := bind_ok_inv h
   obtain rfl := ok_inj h
   have hc := (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound bR bM eR eM _ self1 href).2

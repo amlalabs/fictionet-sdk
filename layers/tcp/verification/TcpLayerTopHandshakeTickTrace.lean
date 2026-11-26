@@ -297,7 +297,7 @@ theorem reached_snoc_none {M : Type} (a : Agreed) (tr : List (Entry M)) (e : Ent
     unfold reached
     rw [proj_snoc_none tr e he, probeTransmissions_snoc_none a tr e he hns hnr y hout,
       stalledSince_snoc_none a tr e he hns hnr y hout]
-  cases th with
+  induction th with
   | count n =>
     unfold reached
     rw [effectiveTransmissions_snoc_none a tr e he hns hnr y hout]
@@ -306,18 +306,20 @@ theorem reached_snoc_none {M : Type} (a : Agreed) (tr : List (Entry M)) (e : Ent
   | timeoutsAndElapsed n ms =>
     rw [reached_timeoutsAndElapsed, reached_timeoutsAndElapsed, helapsed]
     simp only [reached, htime]
+  | both b c ihb ihc => rw [reached_both, reached_both, ihb, ihc]
 
 private theorem reached_snoc_timeout {M : Type} (a : Agreed) (tr : List (Entry M))
     (y : UInt32) (t : Nat) (r2 : Threshold)
     (hout : outstanding (sndState a (proj tr)) y = true) :
     reached a (tr ++ [.timerExpired t]) y t r2 = r2ReachedAtTimeout a tr y t r2 := by
-  cases r2 with
+  induction r2 with
   | count n =>
     unfold r2ReachedAtTimeout reached
     rw [effectiveTransmissions_snoc_none a tr (.timerExpired t) rfl
       (fun _ _ h => by cases h) (fun _ _ h => by cases h) y hout]
   | elapsed ms => exact reached_elapsed_snoc_timeout a tr y t ms hout
   | timeouts _ | timeoutsAndElapsed _ _ => rfl
+  | both b c ihb ihc => rw [reached_both, ihb, ihc]; rfl
 
 theorem lastCall_snoc_nonUser {M α : Type} (tr : List (Entry M)) (e : Entry M)
     (hnu : ∀ t c, e ≠ .user t c) (f : UserCall → Option α) :
