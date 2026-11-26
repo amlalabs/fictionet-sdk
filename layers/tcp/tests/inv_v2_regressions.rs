@@ -6140,6 +6140,75 @@ fn reg_v21_441_path_mtu_skips_congestion_mss_when_not_fast_and_3_dupacks() {
     );
 }
 
+#[test]
+fn path_mtu_reduces_smss_after_timeout_and_duplicate_acks() {
+    use fictionet_interface_datagrams::IcmpMessage;
+    use fictionet_layer_tcp::Recovery;
+
+    let mut local = make_large_host(1, 32_768, 252);
+    let mut peer = make_large_host(1, 32_768, 253);
+    establish_pair(&mut local, &mut peer, 0, 19079, 80, 10);
+    local.rows[0]
+        .send(b"warmup")
+        .expect("queue a window sample");
+    settle(&mut local, &mut peer, 15);
+    local.rows[0].set_nagle(false);
+    local.rows[0].send(&[7; 1000]).expect("queue one segment");
+
+    let mut output = [0; 1600];
+    local.pull(&mut output, 20).expect("send outstanding data");
+    let deadline = local.rows[0].timers.retransmit;
+    assert!(deadline < FAR);
+    local
+        .pull(&mut output, deadline)
+        .expect("retransmit on timeout");
+
+    let network = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let row = &local.rows[0];
+    assert_eq!(row.congestion.recovery, Recovery::Timeout);
+    let duplicate = build_seg(
+        &network,
+        80,
+        19079,
+        wire(row.recv.next),
+        wire(row.send.una),
+        ACK,
+        row.last_rx_ack_window,
+        &[],
+    );
+    for now in deadline + 1..=deadline + 3 {
+        assert_eq!(
+            local.take(&network, &duplicate, Syns::Taken, now),
+            fictionet_layer_tcp::Arrived::Row(0)
+        );
+    }
+    let row = &mut local.rows[0];
+    assert_eq!(row.congestion.recovery, Recovery::Timeout);
+    assert_eq!(row.congestion.duplicate_acks, 3);
+    assert!(row.send.una <= row.congestion.recover);
+    let old = row.congestion;
+    row.icmp_error(
+        IcmpMessage {
+            kind: 3,
+            code: 4,
+            rest: [0, 0, 0x02, 0x40],
+        },
+        false,
+        wire(row.send.una),
+    );
+
+    assert_eq!(row.agreed.send_mss, 536);
+    assert_eq!(row.congestion.mss, row.agreed.send_mss);
+    assert_eq!(row.congestion.recovery, old.recovery);
+    assert_eq!(row.congestion.recover, old.recover);
+    assert_eq!(row.congestion.duplicate_acks, old.duplicate_acks);
+    assert_eq!(row.congestion.cwnd, old.cwnd);
+    assert_eq!(row.congestion.ssthresh, old.ssthresh);
+}
+
 /// v2.1c (`#449`): `accept_syn` must recompute `shift_for(recv.buffer.capacity())`
 /// instead of reading `agreed.receive_shift`, so a listener that previously saw
 /// a no-Window-Scale peer still offers the full receive shift on the next SYN.

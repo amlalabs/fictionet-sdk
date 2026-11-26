@@ -248,10 +248,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.agreed.send_mss = mss;
             self.owes = true;
         }
-        if mss < self.congestion.mss
-            && (matches!(self.congestion.recovery, crate::congestion::Recovery::Fast)
-                || self.congestion.duplicate_acks < 3)
-        {
+        if mss < self.congestion.mss {
             self.congestion.mss = mss;
         }
     }
