@@ -353,24 +353,24 @@ theorem set_timestamps_readback {B E : Type}
     (row : conn.Conn B E) (on : Bool) :
     conn.Conn.set_timestamps br bm er em row on =
       ok { row with
-        offer_timestamps := on
-        send_cold := { row.send_cold with
-          active_ts_offer := match row.state with
-            | .SynSent =>
-              if row.send.iss < row.send.max then
-                match row.send_cold.active_ts_offer with
-                | .Current => if row.offer_timestamps then .On else .Off
-                | .Off => .Off
-                | .On => .On
-              else row.send_cold.active_ts_offer
-            | _ => row.send_cold.active_ts_offer } } := by
+        settings := { row.settings with offer_timestamps := on }
+        incarnation := { row.incarnation with
+          send_cold := { row.send_cold with
+            active_ts_offer := match row.state with
+              | .SynSent =>
+                if row.send.iss < row.send.max then
+                  match row.send_cold.active_ts_offer with
+                  | .Current => if row.offer_timestamps then .On else .Off
+                  | .Off => .Off
+                  | .On => .On
+                else row.send_cold.active_ts_offer
+              | _ => row.send_cold.active_ts_offer } } } := by
   unfold conn.Conn.set_timestamps
-  cases hState : row.state <;> simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-  all_goals try (rw [← hState])
+  simp only [conn.Conn.state, conn.Conn.send, conn.Conn.send_cold, conn.Conn.offer_timestamps]
+  cases row.incarnation.state <;> simp [bind_ok, uncurry_apply_pair]
   split
-  · cases hOffer : row.send_cold.active_ts_offer <;>
-      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-    cases row.offer_timestamps <;> rfl
+  · cases row.incarnation.send_cold.active_ts_offer <;> simp [bind_ok, uncurry_apply_pair]
+    split <;> rfl
   · rfl
 
 /-- A setting made after the active SYN was physically sent cannot change
@@ -386,8 +386,11 @@ theorem set_timestamps_preserves_sent_syn_offer {B E : Type}
   rw [set_timestamps_readback, hState, ite_eq_left hSent] at hSet
   rw [ok.injEq] at hSet
   subst row'
-  cases hOffer : row.send_cold.active_ts_offer <;> simp [conn.Conn.syn_timestamp_offer, hOffer]
-  cases row.offer_timestamps <;> rfl
+  simp only [conn.Conn.send_cold, conn.Conn.offer_timestamps, conn.Conn.syn_timestamp_offer]
+  cases row.incarnation.send_cold.active_ts_offer
+  · by_cases h : row.settings.offer_timestamps = true <;> simp [h]
+  · rfl
+  · rfl
 
 #print axioms syn_timestamp_offer_readback
 #print axioms set_timestamps_readback
@@ -429,12 +432,12 @@ theorem set_keep_alive_off_readback {row final : conn.Conn B E}
     final.keep_alive_ms = seq.FAR ∧ final.probes_unanswered = 0#u8 ∧ final.keep_alive_owed = .No := by
   unfold alive.Conn.set_keep_alive at h
   obtain ⟨prepared, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  have resetCount : (if prepared.keep_alive_ms = seq.FAR then ok (0#u8)
-      else if seq.FAR = seq.FAR then ok (0#u8) else ok prepared.probes_unanswered) = ok (0#u8) := by
-    split
-    · rfl
-    · rw [ite_eq_left rfl]
+  obtain ⟨inc, _, h⟩ := bind_ok_inv h
+  have resetCount : (if prepared.settings.keep_alive_ms = seq.FAR then
+      ok { inc with probes_unanswered := 0#u8 }
+      else if seq.FAR = seq.FAR then ok { inc with probes_unanswered := 0#u8 } else ok inc) =
+      ok { inc with probes_unanswered := 0#u8 } := by
+    simp
   have disabled : alive.clamp_idle_ms seq.FAR = ok seq.FAR := by
     unfold alive.clamp_idle_ms
     rw [ite_eq_left rfl]
@@ -461,7 +464,7 @@ theorem set_user_timeout_keep_alive_readback {row final : conn.Conn B E} {delay 
   have before : prepared.keep_alive_ms = row.keep_alive_ms ∧
       prepared.probes_unanswered.val ≤ row.probes_unanswered.val := by
     unfold alive.Conn.start_keeping alive.Conn.idle_on at keep
-    cases idle : row.idle with
+    cases idle : row.incarnation.idle with
     | Off =>
       simp only [idle, bind_ok, Bool.false_eq_true, ↓reduceIte] at keep
       split at keep <;> (rw [← Result.ok_injective keep]; exact ⟨rfl, Nat.zero_le _⟩)
@@ -469,8 +472,13 @@ theorem set_user_timeout_keep_alive_readback {row final : conn.Conn B E} {delay 
       simp only [idle, bind_ok, ↓reduceIte] at keep
       rw [← Result.ok_injective keep]
       exact ⟨rfl, le_rfl⟩
-  obtain ⟨⟨_, _, _, _⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
+  obtain ⟨inc, hinc, h⟩ := bind_ok_inv h
+  have hprobes : inc.probes_unanswered = prepared.incarnation.probes_unanswered := by
+    split at hinc
+    · obtain ⟨⟨_, _⟩, _, hResult⟩ := bind_ok_inv hinc
+      simp only [uncurry_apply_pair] at hResult
+      rw [← Result.ok_injective hResult]
+    · rw [← Result.ok_injective hinc]
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
@@ -480,7 +488,9 @@ theorem set_user_timeout_keep_alive_readback {row final : conn.Conn B E} {delay 
   rw [hms, hcount]
   unfold alive.Conn.settle_idle at settledRun
   simp only [lift, bind_ok] at settledRun
-  split at settledRun <;> (rw [← Result.ok_injective settledRun]; exact before)
+  split at settledRun <;>
+    (rw [← Result.ok_injective settledRun]
+     exact ⟨before.1, hprobes.le.trans before.2⟩)
 
 #print axioms set_user_timeout_keep_alive_readback
 
