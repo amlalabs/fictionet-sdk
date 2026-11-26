@@ -1112,6 +1112,43 @@ private theorem crossing_offer_check {B E : Type} (c : conn.Conn B E) :
     have off : c.offer_timestamps = false := Bool.eq_false_iff.mpr disabled
     simp [off]
 
+/-- An admitted SYN with zero effective send MSS cannot establish the
+connection. A corresponding acknowledgment closes the opening before the
+reset reply is returned. -/
+theorem arrive_syn_sent_zero_mss_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {c : conn.Conn B E} {mss : Option U16} {ws : Option U8}
+    {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg}
+    {bytes : Slice U8} {shift : U8} {ack : U64}
+    (hrst : arrive.has seg.flags arrive.RST = ok false)
+    (hsyn : arrive.has seg.flags arrive.SYN = ok true)
+    (hmss : arrive.Conn.send_mss_for bR bM eR eM { c with owes := true }
+      mss (core.option.Option.is_some seg.stamps) = ok 0#u64)
+    (reply : arrive.Reply) (replyRun : arrive.reset_for seg = ok reply) :
+    (arrive.has seg.flags arrive.ACK = ok false →
+      arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack seg bytes shift =
+        ok (reply, { c with owes := true })) ∧
+    (arrive.has seg.flags arrive.ACK = ok true →
+      seq.lift_seq c.send.una seg.ack = ok ack →
+      c.send.iss < ack → ack ≤ c.send.max →
+      ∀ row, (if c.send.una < ack then
+        arrive.Conn.reset bR bM eR eM { c with owes := true } else ok { c with owes := true }) = ok row →
+      arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack seg bytes shift = ok (reply, row)) := by
+  constructor
+  · intro hack
+    unfold arrive.Conn.arrive_syn_sent
+    simp only [hack, hrst, hsyn, hmss, replyRun, bind_ok, Bool.false_eq_true, ↓reduceIte]
+  · intro hack hlift low high row reset
+    unfold arrive.Conn.arrive_syn_sent
+    have above : ¬ ack ≤ c.send.iss := not_le_of_gt low
+    have below : ¬ ack > c.send.max := not_lt_of_ge high
+    simp only [hack, hlift, above, below, hrst, hsyn, hmss, replyRun, bind_ok,
+      decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte, high, decide_true, Bool.and_true]
+    simp only [decide_eq_true_eq, reset, bind_ok]
+
+#print axioms arrive_syn_sent_zero_mss_spec
+
 /-- Named projections for SYN-SENT arrival when the outgoing MSS allows text
 (leaving any trailing `arrive_text` call on `Established` parameterized by `htext`). -/
 theorem arrive_syn_sent_spec {B E : Type}
