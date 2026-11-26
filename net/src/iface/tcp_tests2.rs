@@ -1561,3 +1561,20 @@ fn test_duplicate_seq_ack() {
         }],
     );
 }
+
+/// A `connect` refused for its arguments leaves a socket in TIME-WAIT as it
+/// was, as smoltcp's does: the socket is reset only for a connect that is
+/// carried out.
+#[test]
+fn test_refused_connect_keeps_time_wait() {
+    let mut s = socket_time_wait(false);
+    let unspecified = crate::wire::IpEndpoint::new(
+        crate::wire::IpAddress::Ipv4(crate::wire::Ipv4Address::new(192, 168, 1, 2)),
+        0,
+    );
+    assert_eq!(
+        s.connect(unspecified, LOCAL_END),
+        Err(crate::socket::tcp::ConnectError::Unaddressable)
+    );
+    assert_eq!(s.state(), State::TimeWait);
+}
