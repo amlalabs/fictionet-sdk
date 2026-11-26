@@ -683,13 +683,7 @@ theorem r3_c6_pos :
       rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
       (dsimp only [r3c6PosTr] at hi; try cases hi)
     exact ⟨6, 20, r3c6CwndInfl, by omega, by decide +kernel, rfl, by decide +kernel⟩
-  · -- Clause 2: no .sent during lossEpisode
-    intro i j s n x m e _ hs _ _ he
-    have hlt : i < 8 := (List.getElem?_eq_some_iff.1 hs).1
-    rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 by omega) with
-      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-      (dsimp only [r3c6PosTr] at hs; try cases hs)
-    all_goals (change none = some e at he; cases he)
+  · unfold RecoveryRoundOk; decide +kernel
   · -- Clause 3: no repairing ACK
     intro i x m hi hrep _
     have hlt : i < 8 := (List.getElem?_eq_some_iff.1 hi).1
@@ -1698,21 +1692,7 @@ theorem item29_loss_recovery_floor_pos :
       rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
       (dsimp only [i29Pos1Tr] at hi; try cases hi)
     exact ⟨6, 20, r3c6CwndRed, by omega, by decide +kernel, rfl, by decide +kernel⟩
-  · -- Clause 2
-    intro i j s n x m e hij hs hr hss hep hocc
-    have hlti : i < 11 := (List.getElem?_eq_some_iff.1 hs).1
-    have hltj : j < 11 := (List.getElem?_eq_some_iff.1 hr).1
-    rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 by omega) with
-      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-      (dsimp only [i29Pos1Tr] at hs; try cases hs) <;>
-      try (change none = some e at hep; cases hep)
-    rcases (show j = 8 ∨ j = 9 ∨ j = 10 by omega) with rfl | rfl | rfl <;>
-      (dsimp only [i29Pos1Tr] at hr; try cases hr)
-    have heq : e = { recover := 1005, flight := 4, segments := 1 } := by
-      have h7 : (lossEpisode agreed (i29Pos1Tr.take 7)).1 = some { recover := 1005, flight := 4, segments := 1 } := rfl
-      rw [h7] at hep; exact Option.some.inj hep.symm
-    subst heq
-    decide +kernel
+  · unfold RecoveryRoundOk; decide +kernel
   · -- Clause 3
     intro i x m hi hrep _
     have hlt : i < 11 := (List.getElem?_eq_some_iff.1 hi).1
@@ -1767,18 +1747,18 @@ theorem item29_loss_recovery_floor_pos :
 during recovery violates `LossRecoveryOk` Clause 2 (`2 > max (1 / 2) 1 = 1`). -/
 theorem item29_loss_recovery_floor_neg_seg1 : ¬ LossRecoveryOk agreed i29Neg1Tr := by
   intro h
-  have hcl := h.2.1 7 9 i29Retx1 sMore i29Ack1 rMore { recover := 1005, flight := 4, segments := 1 }
-    (by omega) rfl rfl (by decide +kernel) rfl ⟨1001, by decide +kernel, by decide +kernel, by decide +kernel⟩
-  revert hcl
+  have round := h.2.1
+  revert round
+  unfold RecoveryRoundOk
   decide +kernel
 
 /-- **2G Item 29 Negative (b):** With `e.segments = 4`, sending 3 segments in one RTT
 during recovery violates `LossRecoveryOk` Clause 2 (`3 > max (4 / 2) 1 = 2`). -/
 theorem item29_loss_recovery_floor_neg_seg4 : ¬ LossRecoveryOk agreed i29Neg4Tr := by
   intro h
-  have hcl := h.2.1 10 13 i29Retx1 sMore i29Ack4 rMore { recover := 1017, flight := 16, segments := 4 }
-    (by omega) rfl rfl (by decide +kernel) rfl ⟨1001, by decide +kernel, by decide +kernel, by decide +kernel⟩
-  revert hcl
+  have round := h.2.1
+  revert round
+  unfold RecoveryRoundOk
   decide +kernel
 
 /-! ## Consecutive loss recovery budgets -/
@@ -1831,21 +1811,13 @@ theorem consecutive_recovery_openings_distinct :
 
 /-- The ACK covering the earlier retransmission follows a second episode with
 the same outstanding flight. Each episode sends one segment against its cap. -/
-theorem consecutive_recovery_budgets_allowed : LossRecoveryOk agreed twoRecoveryEpisodes := by
+private theorem consecutive_recovery_budget_arithmetic : LossRecoveryOk agreed twoRecoveryEpisodes := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i t y h _ _
     rcases lossRecoveryIndices h with rfl | rfl
     · exact ⟨6, 20, r3c6CwndRed, by omega, by decide +kernel, rfl, by decide +kernel⟩
     · exact ⟨11, 31, recoveryCwnd, by omega, by decide +kernel, rfl, by decide +kernel⟩
-  · intro i j s n x m e hij hs hr _ he _
-    rcases sentRecoveryIndices hs with rfl | rfl | rfl | rfl | rfl <;>
-      try (change none = some e at he; cases he)
-    · change some {recover := 1005, segments := 1, flight := 4} = some e at he
-      cases he
-      rcases receivedRecoveryIndices hr with rfl | rfl <;> first | omega | decide +kernel
-    · change some {recover := 1005, segments := 1, flight := 4} = some e at he
-      cases he
-      rcases receivedRecoveryIndices hr with rfl | rfl <;> first | omega | decide +kernel
+  · unfold RecoveryRoundOk; decide +kernel
   · intro i x m hi hRepair _
     rcases receivedRecoveryIndices hi with rfl | rfl
     · obtain ⟨rfl, rfl⟩ := Entry.received.inj (Option.some.inj hi)
@@ -1914,10 +1886,9 @@ private def overBudgetRecovery : List (Entry Unit) :=
 one-segment cap, even with the earlier episode excluded from the count. -/
 theorem consecutive_recovery_excess_rejected : ¬ LossRecoveryOk agreed overBudgetRecovery := by
   intro h
-  have hCount := h.2.1 12 14 laterRetransmission sMore finalRecoveryAck rMore
-    { recover := 1005, segments := 1, flight := 4 } (by omega) rfl rfl (by decide +kernel) rfl
-    ⟨1001, by decide +kernel, by decide +kernel, by decide +kernel⟩
-  revert hCount
+  have round := h.2.1
+  revert round
+  unfold RecoveryRoundOk
   decide +kernel
 
 /-! ## 2H Audit Spec Witnesses (S1, WALL #2, F1, F3, F5, F7, C4, C6) -/
@@ -3018,6 +2989,116 @@ def leadBThreeRttTr : List (Entry Unit) :=
    .sent (mkTx 43 1013 5001 fAck (data := [13, 14])) (sMore),
    .sent (mkTx 43 1015 5001 fAck (data := [15, 16])) (sMore)]
 
+private def sackRoundPrefix : List (Entry Unit) :=
+  [.sent (mkTx 1 1000 0 fSyn (opts := [.sackPermitted])) sMore,
+   .received (mkRx 10 5000 1001 fSynAck 0 (opts := [.sackPermitted])) rMore] ++
+  (leadBSilentTr.drop 2).take 12
+
+private def sackEntryFeedback (enough : Bool) : Rx :=
+  let blocks : List SackBlock := [{ left := 1003, right := 1004 },
+    { left := 1005, right := 1006 }, { left := 1007, right := 1008 }]
+  mkRx 20 5001 1001 fAck 5001 (window := 65534)
+    (opts := [.sack (if enough then blocks else blocks.take 2)])
+
+private def sackEntryTrace (enough : Bool) : List (Entry Unit) :=
+  sackRoundPrefix.take 9 ++ [.received (sackEntryFeedback enough) rMore, .lossDetected 20 1001]
+
+/-- The negotiated scoreboard opens recovery when its loss predicate is true,
+although the arrival changes the window and cannot be the third duplicate ACK. -/
+theorem negotiated_sack_loss_on_changed_window_allowed :
+    LossDetectedOk agreed (sackEntryTrace true) := by
+  intro pe found
+  simp only [sackEntryTrace, sackRoundPrefix, leadBSilentTr, List.take,
+    List.drop, List.cons_append, List.nil_append, prefixes, prefixesAux,
+    List.mem_cons, List.not_mem_nil, or_false] at found
+  rcases found with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals try trivial
+  exact ⟨by decide +kernel, Or.inl ⟨by decide +kernel,
+    Or.inr (by decide +kernel)⟩, fun _ => rfl⟩
+
+/-- Two short blocks at the same ACK cannot initiate a loss episode. -/
+theorem negotiated_sack_loss_needs_sufficient_evidence :
+    ¬ LossDetectedOk agreed (sackEntryTrace false) := by
+  intro valid
+  have hm : ((sackEntryTrace false).take 10, Entry.lossDetected 20 1001) ∈
+      prefixes (sackEntryTrace false) := by
+    simp [sackEntryTrace, sackRoundPrefix, leadBSilentTr, prefixes, prefixesAux]
+  obtain ⟨_, reason, _⟩ := valid _ hm
+  rcases reason with ⟨_, count | lost⟩ | ⟨hsack, _⟩ | ⟨episode, _, _⟩
+  · exact absurd count.1 (by decide +kernel)
+  · exact absurd lost (by decide +kernel)
+  · exact absurd hsack (by decide +kernel)
+  · exact absurd episode (by decide +kernel)
+
+#print axioms negotiated_sack_loss_on_changed_window_allowed
+#print axioms negotiated_sack_loss_needs_sufficient_evidence
+
+private def sackRoundFeedback : Rx :=
+  mkRx 24 5001 1001 fAck 5001 (opts := [.sack [{ left := 1005, right := 1009 }]])
+
+private def sackRoundPrefixWithFeedback : List (Entry Unit) :=
+  sackRoundPrefix ++ [.sent lbR1 sMore, .sent lbR3 sMore,
+    .received sackRoundFeedback rMore]
+
+/-- SACK of a retransmission closes the earlier interval and permits the
+sender to repair the remaining hole below that block. -/
+theorem recovery_sack_of_retransmission_releases_next_send :
+    let tr := sackRoundPrefixWithFeedback ++ [.sent { lbR2 with t := 25 } sMore]
+    recoveryRoundAck agreed tr 14 16 sackRoundFeedback = true ∧
+      RecoveryRoundOk agreed tr := by
+  constructor
+  · decide +kernel
+  · unfold RecoveryRoundOk
+    decide +kernel
+
+/-- A third send before any feedback exceeds the budget of two. -/
+theorem recovery_third_send_before_feedback_rejected :
+    ¬ RecoveryRoundOk agreed (sackRoundPrefix ++
+      [.sent lbR1 sMore, .sent lbR3 sMore, .sent lbR2 sMore]) := by
+  unfold RecoveryRoundOk
+  decide +kernel
+
+#print axioms recovery_sack_of_retransmission_releases_next_send
+#print axioms recovery_third_send_before_feedback_rejected
+
+private def elapsedRoundTail (t : Nat) : List (Entry Unit) :=
+  [.sent lbR1 sMore, .sent lbR3 sMore,
+   .received { lbDup3 with t := t } rMore, .sent { lbR2 with t := t } sMore]
+
+/-- An arrival at the smoothed RTT can release the next SACK recovery send
+even when the arrival acknowledges no recovery segment. -/
+theorem recovery_sack_elapsed_round_allowed :
+    let tr := sackRoundPrefix ++ elapsedRoundTail 32
+    recoveryRoundAck agreed tr 14 16 { lbDup3 with t := 32 } = false ∧
+      RecoveryRoundOk agreed tr := by
+  constructor
+  · decide +kernel
+  · unfold RecoveryRoundOk
+    decide +kernel
+
+private def sackZeroRttRoundPrefix : List (Entry Unit) :=
+  [.sent (mkTx 10 1000 0 fSyn (opts := [.sackPermitted])) sMore,
+   .received (mkRx 10 5000 1001 fSynAck 0 (opts := [.sackPermitted])) rMore,
+   .rtt 10 0] ++ sackRoundPrefix.drop 3
+
+/-- A zero RTT sample still requires the clock to advance before an arrival
+can release a recovery send without acknowledgment. -/
+theorem recovery_sack_zero_rtt_same_millisecond_rejected :
+    ¬ RecoveryRoundOk agreed (sackZeroRttRoundPrefix ++ elapsedRoundTail 23) := by
+  unfold RecoveryRoundOk
+  decide +kernel
+
+/-- Without negotiated SACK, elapsed time alone never releases the next
+recovery send. -/
+theorem recovery_without_sack_elapsed_round_rejected :
+    ¬ RecoveryRoundOk agreed (leadBSilentTr.take 14 ++ elapsedRoundTail 32) := by
+  unfold RecoveryRoundOk
+  decide +kernel
+
+#print axioms recovery_sack_elapsed_round_allowed
+#print axioms recovery_sack_zero_rtt_same_millisecond_rejected
+#print axioms recovery_without_sack_elapsed_round_rejected
+
 /-- **2H Lead B Negative:** Sending 4 segments in a silent burst at `t = 23`
 with `minRttSample = 9` and `e.segments = 4` (bound `2`) FAILS `LossRecoveryOk` Clause 7. -/
 theorem h2_leadB_silent_burst_neg : ¬ LossRecoveryOk agreed leadBSilentTr := by
@@ -3480,7 +3561,7 @@ namespace CausalAvoidance
 
 /-- The peer explicitly negotiates the four-octet MSS used by the records. -/
 def agreed : Agreed := { TcpAuditR3Witnesses.agreed with sendMss := 4 }
-def peerInitial : Rx := mkRx 10 5000 1001 fSynAck 0 (opts := [.mss 4])
+def peerInitial : Rx := mkRx 10 5000 1001 fSynAck 0 (opts := [.mss 4, .sackPermitted])
 
 /-- Use the existing canonical encoder, retaining all non-framing fields. -/
 def sent (x : Tx) : Tx :=
@@ -3490,6 +3571,8 @@ def received (x : Rx) : Rx :=
   { x with
     arrival := { x.arrival with segment := WireRoundTrip.sent net x.seg }
     bytes := WireRoundTrip.encode net x.seg }
+
+def sackSyn : Tx := sent (mkTx 1 1000 0 fSyn (opts := [.sackPermitted]))
 
 def firstData : Tx := sent (mkTx 12 1001 5001 fAck (data := [1, 2, 3, 4]))
 def secondData : Tx := sent (mkTx 13 1005 5001 fAck (data := [5, 6, 7, 8]))
@@ -3507,7 +3590,7 @@ while a conservative congestion record deflates cwnd below one SMSS.
 The timeout has outstanding data and is followed by an ordinary
 ACK and exactly one SMSS of congestion-avoidance growth. -/
 def common : List (Entry Unit) :=
-  [.sent (sent openSyn) sMore,
+  [.sent sackSyn sMore,
    .received (received peerInitial) rMore,
    .sent (sent synAckAck) sMore,
    .congestion 11 { cwnd := 16, ssthresh := 8, smss := 4 },
@@ -3606,18 +3689,24 @@ theorem packets_encoded :
     refine ⟨?_, by decide +kernel⟩
     intro option member
     cases member
-  have mss : WireRoundTrip.OptionsEncodable [.mss 4] := by
+  have sack : WireRoundTrip.OptionsEncodable [.sackPermitted] := by
     refine ⟨?_, by decide +kernel⟩
     intro option member
-    have same : option = .mss 4 := by simpa only [List.mem_singleton] using member
-    subst option
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl
     trivial
+  have mss : WireRoundTrip.OptionsEncodable [.mss 4, .sackPermitted] := by
+    refine ⟨?_, by decide +kernel⟩
+    intro option member
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl <;> trivial
   intro entry member
   simp only [positive, common, List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals first
     | trivial
     | exact WireRoundTrip.encode_encodes net _ empty (by decide +kernel)
+    | exact WireRoundTrip.encode_encodes net _ sack (by decide +kernel)
     | exact WireRoundTrip.encode_encodes net _ mss (by decide +kernel)
 
 /-- The loss detection is backed by the actual duplicate-ACK history. -/
@@ -3628,7 +3717,7 @@ theorem loss_detection_authorized : LossDetectedOk agreed positive := by
   rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals try trivial
   dsimp only
-  refine ⟨by decide +kernel, Or.inl ⟨by decide +kernel, by decide +kernel⟩, ?_⟩
+  refine ⟨by decide +kernel, Or.inl ⟨by decide +kernel, Or.inl ⟨by decide +kernel, by decide +kernel⟩⟩, ?_⟩
   intro _
   rfl
 
@@ -3646,12 +3735,18 @@ theorem congestion_records_legal :
     simp only [positive, common, prefixes, prefixesAux, List.cons_append, List.nil_append,
       List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-    all_goals first | trivial | (simp [CongestionStepOk, congestionNow, lastTrigger, Entry.isReaction]; decide +kernel)
+    all_goals first
+      | trivial
+      | (refine ⟨Or.inl (by decide +kernel), ?_⟩; change 3 ≤ 20 + 4; decide +kernel)
+      | (simp [CongestionStepOk, congestionNow, lastTrigger, Entry.isReaction]; decide +kernel)
   · intro pe member
     simp only [negative, common, prefixes, prefixesAux, List.cons_append, List.nil_append,
       List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-    all_goals first | trivial | (simp [CongestionStepOk, congestionNow, lastTrigger, Entry.isReaction]; decide +kernel)
+    all_goals first
+      | trivial
+      | (refine ⟨Or.inl (by decide +kernel), ?_⟩; change 3 ≤ 20 + 4; decide +kernel)
+      | (simp [CongestionStepOk, congestionNow, lastTrigger, Entry.isReaction]; decide +kernel)
 
 /-- The small SMSS is negotiated in the actual encoded peer SYN,ACK. -/
 theorem peer_mss_agreed : SendMss net.version (received peerInitial).seg agreed.sendMss := by
@@ -3762,7 +3857,7 @@ theorem fast_loss_authorized : LossDetectedOk agreed fastTrace := by
   rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals try trivial
   dsimp only
-  refine ⟨by decide +kernel, Or.inl ⟨by decide +kernel, by decide +kernel⟩, ?_⟩
+  refine ⟨by decide +kernel, Or.inl ⟨by decide +kernel, Or.inl ⟨by decide +kernel, by decide +kernel⟩⟩, ?_⟩
   intro _
   rfl
 
@@ -4069,5 +4164,435 @@ theorem outstanding_budget_after_path_mtu_reduction :
   decide +kernel
 
 #print axioms outstanding_budget_after_path_mtu_reduction
+
+section RecoveryEntry
+
+open CausalAvoidance
+
+private def blockedEntryPrefix (localSack peerSack : Bool) : List (Entry Unit) :=
+  let incoming := mkRx 10 5000 1001 fSynAck 0
+    (opts := if peerSack then [.mss 4, .sackPermitted] else [.mss 4])
+  [.sent (if localSack then sackSyn else sent openSyn) sMore,
+    .received (received incoming) rMore, .sent (sent synAckAck) sMore,
+    .sent firstData sMore, .received (duplicate 17) rMore,
+    .received (duplicate 18) rMore, .received (duplicate 19) rMore]
+
+private def blockedEntryTrace (localSack peerSack : Bool) : List (Entry Unit) :=
+  blockedEntryPrefix localSack peerSack ++ [.lossDetected 19 1001]
+
+theorem blocked_third_duplicate_loss_allowed_with_sack :
+    LossDetectedOk CausalAvoidance.agreed (blockedEntryTrace true true) := by
+  intro pe hp
+  simp only [blockedEntryTrace, blockedEntryPrefix, List.cons_append, List.nil_append,
+    prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false] at hp
+  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals try trivial
+  exact ⟨by decide +kernel, Or.inl ⟨by decide +kernel, Or.inl ⟨by decide +kernel,
+    by decide +kernel⟩⟩, fun _ => rfl⟩
+
+theorem blocked_third_duplicate_loss_rejected_with_newreno :
+    ¬ LossDetectedOk CausalAvoidance.agreed (blockedEntryTrace false true) := by
+  intro h
+  have hp : (blockedEntryPrefix false true, Entry.lossDetected 19 1001) ∈
+      prefixes (blockedEntryTrace false true) := by
+    simp only [blockedEntryTrace, blockedEntryPrefix, List.cons_append, List.nil_append,
+      prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false]
+    exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr trivial))))))
+  have loss := h _ hp
+  dsimp only at loss
+  rcases loss.2.1 with ⟨hs, _⟩ | ⟨_, hfast⟩ | ⟨hloss, _, _⟩
+  · exact absurd hs (by decide +kernel)
+  · exact absurd hfast (by decide +kernel)
+  · exact absurd hloss (by decide +kernel)
+
+private def partialRecoveryWith (ack : UInt32) (useSack : Bool) : List (Entry Unit) :=
+  let firstAck := received (mkRx 13 5001 1005 fAck 5001)
+  let dup (t : Nat) := received (mkRx t 5001 1005 fAck 5001)
+  [.sent (if useSack then sackSyn else sent openSyn) sMore,
+    .received (received (if useSack then peerInitial else
+      mkRx 10 5000 1001 fSynAck 0 (opts := [.mss 4]))) rMore,
+    .sent (sent synAckAck) sMore, .sent firstData sMore, .received firstAck rMore,
+    .sent secondData sMore, .sent thirdData sMore, .sent fourthData sMore,
+    .received (dup 17) rMore, .received (dup 18) rMore, .received (dup 19) rMore,
+    .lossDetected 19 1005, .congestion 19 { cwnd := 20, ssthresh := 8, smss := 4 },
+    .sent (sent (mkTx 20 1005 5001 fAck (data := [5, 6, 7, 8]))) sMore,
+    .received (received (mkRx 21 5001 ack fAck 5001)) rMore]
+
+private def partialRecoveryPrefix := partialRecoveryWith 1013 false
+
+theorem partial_ack_deflation_allowed :
+    CongestionStepOk CausalAvoidance.agreed partialRecoveryPrefix
+      (congestionNow partialRecoveryPrefix) { cwnd := 16, ssthresh := 8, smss := 4 } := by
+  refine ⟨Or.inl (by decide +kernel), ?_⟩
+  change 16 ≤ 20 - 8 + 4
+  decide +kernel
+
+theorem partial_ack_unchanged_window_rejected :
+    ¬ CongestionStepOk CausalAvoidance.agreed partialRecoveryPrefix
+      (congestionNow partialRecoveryPrefix) { cwnd := 20, ssthresh := 8, smss := 4 } := by
+  intro h
+  have hbound := h.2
+  change 20 ≤ 20 - 8 + 4 at hbound
+  omega
+
+private def cubicPartialRecoveryPrefix : List (Entry Unit) :=
+  .user 0 (.setCubic true) :: partialRecoveryPrefix
+
+theorem cubic_partial_ack_deflation_allowed :
+    CongestionStepOk CausalAvoidance.agreed cubicPartialRecoveryPrefix
+      (congestionNow cubicPartialRecoveryPrefix) { cwnd := 16, ssthresh := 8, smss := 4 } := by
+  refine ⟨Or.inl (by decide +kernel), ?_⟩
+  change 16 ≤ 20 - 8 + 4
+  decide +kernel
+
+theorem cubic_partial_ack_unchanged_window_rejected :
+    ¬ CongestionStepOk CausalAvoidance.agreed cubicPartialRecoveryPrefix
+      (congestionNow cubicPartialRecoveryPrefix) { cwnd := 20, ssthresh := 8, smss := 4 } := by
+  intro h
+  have hbound := h.2
+  change 20 ≤ 20 - 8 + 4 at hbound
+  omega
+
+#print axioms cubic_partial_ack_deflation_allowed
+#print axioms cubic_partial_ack_unchanged_window_rejected
+
+/-- A two-octet ACK deflates NewReno without adding back an SMSS. -/
+theorem sub_mss_partial_ack_deflation_allowed :
+    let pre := partialRecoveryWith 1007 false
+    CongestionStepOk CausalAvoidance.agreed pre (congestionNow pre)
+      { cwnd := 18, ssthresh := 8, smss := 4 } := by
+  refine ⟨Or.inl (by decide +kernel), ?_⟩
+  change 18 ≤ 20 - 2
+  decide +kernel
+
+theorem sub_mss_partial_ack_unchanged_window_rejected :
+    let pre := partialRecoveryWith 1007 false
+    ¬ CongestionStepOk CausalAvoidance.agreed pre (congestionNow pre)
+      { cwnd := 20, ssthresh := 8, smss := 4 } := by
+  dsimp only
+  intro h
+  have hbound := h.2
+  change 20 ≤ 20 - 2 at hbound
+  omega
+
+/-- Both SYNs negotiate SACK, so a partial ACK can leave the window unchanged. -/
+theorem sack_partial_ack_unchanged_window_allowed :
+    let pre := partialRecoveryWith 1007 true
+    CongestionStepOk CausalAvoidance.agreed pre (congestionNow pre)
+      { cwnd := 20, ssthresh := 8, smss := 4 } := by
+  refine ⟨Or.inl (by decide +kernel), ?_⟩
+  change 20 ≤ 20 + 4
+  decide +kernel
+
+theorem sack_partial_ack_excess_growth_rejected :
+    let pre := .user 0 (.setCubic true) :: partialRecoveryWith 1007 true
+    ¬ CongestionStepOk CausalAvoidance.agreed pre (congestionNow pre)
+      { cwnd := 25, ssthresh := 8, smss := 4 } := by
+  dsimp only
+  intro h
+  have hbound := h.2
+  change 25 ≤ 20 + 4 at hbound
+  omega
+
+#print axioms sub_mss_partial_ack_deflation_allowed
+#print axioms sub_mss_partial_ack_unchanged_window_rejected
+#print axioms sack_partial_ack_unchanged_window_allowed
+#print axioms sack_partial_ack_excess_growth_rejected
+
+private def sackAck (t : Nat) (ack : UInt32) : Rx :=
+  received (mkRx t 5001 ack fAck 5001)
+
+private def recoveryRecord : CongestionVars := { cwnd := 4, ssthresh := 8, smss := 4 }
+
+private def repeatedRecovery : List (Entry Unit) :=
+  [.sent sackSyn sMore, .received (received peerInitial) rMore, .sent (sent synAckAck) sMore,
+   .sent firstData sMore,
+   .received (sackAck 17 1001) rMore, .received (sackAck 18 1001) rMore, .received (sackAck 19 1001) rMore,
+   .lossDetected 19 1001, .congestion 19 recoveryRecord, .sent { firstData with t := 20 } sMore,
+   .received (sackAck 30 1005) rMore, .congestion 30 recoveryRecord,
+   .sent { secondData with t := 31 } sMore, .received (sackAck 32 1009) rMore,
+   .sent { thirdData with t := 33 } sMore,
+   .received (sackAck 34 1009) rMore, .received (sackAck 35 1009) rMore, .received (sackAck 36 1009) rMore,
+   .lossDetected 36 1009, .congestion 36 recoveryRecord, .sent { thirdData with t := 37 } sMore,
+   .received (sackAck 38 1013) rMore, .congestion 38 recoveryRecord, .user 39 .status]
+
+private theorem repeatedRecovery_index {i : Nat} {e : Entry Unit}
+    (h : repeatedRecovery[i]? = some e) :
+    i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 13 ∨ i = 14 ∨ i = 15 ∨ i = 16 ∨ i = 17 ∨ i = 18 ∨ i = 19 ∨ i = 20 ∨ i = 21 ∨ i = 22 ∨ i = 23 := by
+  have hb : i < 24 := (List.getElem?_eq_some_iff.1 h).1
+  omega
+
+private theorem repeatedRecovery_sent {i : Nat} {x : Tx} {m : SendMore}
+    (h : repeatedRecovery[i]? = some (.sent x m)) :
+    i = 0 ∨ i = 2 ∨ i = 3 ∨ i = 9 ∨ i = 12 ∨ i = 14 ∨ i = 20 := by
+  rcases repeatedRecovery_index h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp_all [repeatedRecovery]
+
+private theorem repeatedRecovery_received {i : Nat} {x : Rx} {m : RecvMore}
+    (h : repeatedRecovery[i]? = some (.received x m)) :
+    i = 1 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 10 ∨ i = 13 ∨
+      i = 15 ∨ i = 16 ∨ i = 17 ∨ i = 21 := by
+  rcases repeatedRecovery_index h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp_all [repeatedRecovery]
+
+private theorem repeatedRecovery_loss {i t : Nat} {y : UInt32}
+    (h : repeatedRecovery[i]? = some (.lossDetected t y)) : i = 7 ∨ i = 18 := by
+  rcases repeatedRecovery_index h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp_all [repeatedRecovery]
+
+private theorem repeatedRecovery_congestion {i t : Nat} {c : CongestionVars}
+    (h : repeatedRecovery[i]? = some (.congestion t c)) :
+    (i = 8 ∨ i = 11 ∨ i = 19 ∨ i = 22) ∧ c = recoveryRecord := by
+  rcases repeatedRecovery_index h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp_all [repeatedRecovery]
+
+private theorem repeatedRecovery_repairs {i : Nat} {x : Rx} {m : RecvMore}
+    (h : repeatedRecovery[i]? = some (.received x m))
+    (repairsAck : repairs CausalAvoidance.agreed (repeatedRecovery.take i) x = true) :
+    i = 10 ∨ i = 21 := by
+  rcases repeatedRecovery_received h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals first
+    | exact Or.inl rfl
+    | exact Or.inr rfl
+    | obtain ⟨rfl, rfl⟩ := Entry.received.inj (Option.some.inj h)
+      exact absurd repairsAck (by decide +kernel)
+
+private theorem repeatedRecovery_loss_valid : LossDetectedOk CausalAvoidance.agreed repeatedRecovery := by
+  intro pe hp
+  simp only [repeatedRecovery, prefixes, prefixesAux, List.cons_append, List.nil_append,
+    List.mem_cons, List.not_mem_nil, or_false] at hp
+  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals first
+    | trivial
+    | exact ⟨by decide +kernel, Or.inl ⟨by decide +kernel, Or.inl
+        ⟨by decide +kernel, by decide +kernel⟩⟩, fun _ => rfl⟩
+
+/-- An ACK repairs the first loss and a later clean ACK clears its previous
+loss window. The next duplicate-ACK event can open another valid episode. -/
+theorem consecutive_recovery_budgets_allowed :
+    LossRecoveryOk CausalAvoidance.agreed repeatedRecovery ∧
+      LossDetectedOk CausalAvoidance.agreed repeatedRecovery := by
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, repeatedRecovery_loss_valid⟩
+  · intro i t y hi _ _
+    rcases repeatedRecovery_loss hi with rfl | rfl
+    · exact ⟨8, 19, recoveryRecord, by omega, by decide +kernel, rfl, by decide +kernel⟩
+    · exact ⟨19, 36, recoveryRecord, by omega, by decide +kernel, rfl, by decide +kernel⟩
+  · unfold RecoveryRoundOk; decide +kernel
+  · intro i x m hi repair _
+    rcases repeatedRecovery_repairs hi repair with rfl | rfl
+    · exact ⟨11, 30, recoveryRecord, by omega, by decide +kernel, rfl, by decide +kernel⟩
+    · exact ⟨22, 38, recoveryRecord, by omega, by decide +kernel, rfl, by decide +kernel⟩
+  · intro i x m hi repair k t c hk hc _ between pc hpc
+    obtain ⟨_, rfl⟩ := repeatedRecovery_congestion hc
+    change 4 ≤ pc.cwnd + 4
+    omega
+  · intro i j s n x m hi repair i' hii' hi'j hsend hstream x' m' hj hcovered
+    dsimp only
+    intro _
+    rcases repeatedRecovery_repairs hi repair with rfl | rfl
+    · rcases repeatedRecovery_sent hsend with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> try omega
+      all_goals
+        rcases repeatedRecovery_received hj with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+          first | omega | decide +kernel
+    · rcases repeatedRecovery_sent hsend with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> omega
+  · intro i t y hi _
+    dsimp only
+    intro later
+    rcases repeatedRecovery_loss hi with rfl | rfl <;>
+      exact False.elim (by
+        change ((none : Option LossEpisode).isSome = true ∧ _) ∨
+          ((none : Option LossEpisode).isNone = true ∧
+            ∃ w, (none : Option PrevLossWindow) = some w ∧ _) at later
+        rcases later with ⟨h, _⟩ | ⟨_, _, h, _⟩ <;> cases h)
+  · intro i _ _ _ _ hi _ _ sampled
+    have hsample := congrArg Option.isSome sampled
+    simp only [Option.isSome_some] at hsample
+    rcases repeatedRecovery_sent hi with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      exact absurd hsample (by decide +kernel)
+
+#print axioms consecutive_recovery_budgets_allowed
+
+end RecoveryEntry
+
+section RefusalReport
+
+private def peerRefusal : Rx := mkRx 15 5001 1001 fRst 5001 (action := .reset)
+private def activeRefusalTrace : List (Entry Unit) :=
+  [.user 0 (.openActive none false none), .sent openSyn sMore,
+    .received (mkRx 10 5000 0 fSyn 0) rMore,
+    .received peerRefusal rMore, .report 15 .refused]
+
+private def establishedRefusalTrace : List (Entry Unit) :=
+  [.user 0 (.openActive none false none), .sent openSyn sMore,
+    .received peerSynAck rMore, .sent synAckAck sMore,
+    .received peerRefusal rMore, .report 15 .refused]
+
+theorem active_syn_received_refusal_report_allowed :
+    ReportSoundOk ecfg agreed activeRefusalTrace := by
+  intro i t r hi
+  have hlt : i < 5 := (List.getElem?_eq_some_iff.1 hi).1
+  rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 by omega) with
+    rfl | rfl | rfl | rfl | rfl <;> try cases hi
+  exact ⟨3, peerRefusal, rMore, by decide +kernel, rfl, rfl, by decide +kernel⟩
+
+theorem established_refusal_report_rejected :
+    ¬ ReportSoundOk ecfg agreed establishedRefusalTrace := by
+  intro h
+  obtain ⟨j, x, m, _, hr, _, hp⟩ := h 5 15 .refused rfl
+  have hlt : j < 6 := (List.getElem?_eq_some_iff.1 hr).1
+  rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl <;> try cases hr
+  all_goals exact absurd hp (by decide +kernel)
+
+end RefusalReport
+
+#print axioms blocked_third_duplicate_loss_allowed_with_sack
+#print axioms blocked_third_duplicate_loss_rejected_with_newreno
+#print axioms partial_ack_deflation_allowed
+#print axioms partial_ack_unchanged_window_rejected
+#print axioms active_syn_received_refusal_report_allowed
+#print axioms established_refusal_report_rejected
+private def pathFeedbackFlight : List (Entry Unit) :=
+  [.sent openSyn sMore, .received peerSynAck rMore, .sent synAckAck sMore,
+    .sent (mkTx 20 1001 5001 fAck (data := List.replicate 536 1)) sMore]
+
+private def pathFeedbackNotice : IcmpError Unit :=
+  let notice := mkIcmp false 3 4 (some 1001)
+  { notice with
+    control := { notice.control with bytes := [3, 4, 0, 0, 0, 0, 2, 8] }
+    originalHeader := [0x45, 0, 2, 64, 0, 0, 0x40, 0, 64, 6, 0, 0, 10, 0, 0, 1, 10, 0, 0, 2] }
+
+set_option maxRecDepth 4096 in
+private theorem pathFeedbackRead :
+    pathFeedbackNotice.pathMtuFeedback agreed (proj pathFeedbackFlight)
+      (pathLimit exWireConfig (proj pathFeedbackFlight)) = some (.explicit 500) := by
+  decide +kernel
+
+set_option maxRecDepth 4096 in
+theorem fragmentation_needed_updates_limit :
+    let tr := pathFeedbackFlight ++ [.icmp 22 pathFeedbackNotice, .wire (.pathMtuReduced 22 500)]
+    IcmpPathMtuOk exWireConfig agreed tr ∧ pathLimit exWireConfig (proj tr) = 500 := by
+  refine ⟨?_, by decide +kernel⟩
+  intro i t e hi
+  have hlt : i < 6 := (List.getElem?_eq_some_iff.1 hi).1
+  rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl <;> try cases hi
+  dsimp only
+  rw [show (pathFeedbackFlight ++ [Entry.icmp 22 pathFeedbackNotice,
+    .wire (.pathMtuReduced 22 500)]).take 4 = pathFeedbackFlight from rfl, pathFeedbackRead]
+  rfl
+
+set_option maxRecDepth 4096 in
+theorem fragmentation_needed_old_limit_rejected :
+    ¬ IcmpPathMtuOk exWireConfig agreed
+      (pathFeedbackFlight ++ [.icmp 22 pathFeedbackNotice, .user 23 .status]) := by
+  intro h
+  have missing := h 4 22 pathFeedbackNotice rfl
+  dsimp only at missing
+  rw [show (pathFeedbackFlight ++ [Entry.icmp 22 pathFeedbackNotice,
+    .user 23 .status]).take 4 = pathFeedbackFlight from rfl, pathFeedbackRead] at missing
+  cases missing
+
+#print axioms fragmentation_needed_updates_limit
+#print axioms fragmentation_needed_old_limit_rejected
+
+private def pathNoticeWithMtu (mtu : Nat) : IcmpError Unit :=
+  { pathFeedbackNotice with
+    control := { pathFeedbackNotice.control with
+      bytes := [3, 4, 0, 0, 0, 0, UInt8.ofNat (mtu / 256), UInt8.ofNat mtu] } }
+
+private theorem pathNoticeIndex (notice : IcmpError Unit) (answer : Entry Unit)
+    (other : ∀ t e, answer ≠ .icmp t e) {i t : Nat} {e : IcmpError Unit}
+    (found : (pathFeedbackFlight ++ [.icmp 22 notice, answer])[i]? = some (.icmp t e)) :
+    i = 4 ∧ t = 22 ∧ e = notice := by
+  have bound : i < 6 := (List.getElem?_eq_some_iff.mp found).1
+  rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl
+  · cases found
+  · cases found
+  · cases found
+  · cases found
+  · cases found
+    exact ⟨rfl, rfl, rfl⟩
+  · exact (other _ _ (Option.some.inj found)).elim
+
+set_option maxRecDepth 4096 in
+/-- A valid IPv4 report that agrees with or exceeds the current limit is
+accepted as an input with no reduction. -/
+theorem nonreducing_ipv4_mtu_reports_are_ignored (mtu : Nat)
+    (amount : mtu = 1520 ∨ mtu = 1600) :
+    let tr := pathFeedbackFlight ++ [.icmp 22 (pathNoticeWithMtu mtu), .user 23 .status]
+    IcmpPathMtuOk exWireConfig agreed tr ∧ pathLimit exWireConfig (proj tr) = 1500 := by
+  refine ⟨?_, ?_⟩
+  · intro i t e found
+    obtain ⟨rfl, rfl, rfl⟩ := pathNoticeIndex _ _ (by intro _ _ impossible; cases impossible) found
+    dsimp only
+    have ignored : (pathNoticeWithMtu mtu).pathMtuFeedback agreed (proj pathFeedbackFlight)
+        (pathLimit exWireConfig (proj pathFeedbackFlight)) = none := by
+      rcases amount with rfl | rfl <;> decide +kernel
+    rw [show (pathFeedbackFlight ++ [Entry.icmp 22 (pathNoticeWithMtu mtu),
+      .user 23 .status]).take 4 = pathFeedbackFlight from rfl, ignored]
+    intro next limit contradict
+    cases contradict
+  · rcases amount with rfl | rfl <;> decide +kernel
+
+set_option maxRecDepth 4096 in
+/-- An ignored IPv4 report cannot justify a reduction, even to a different
+value that would itself be within the normal MTU bounds. -/
+theorem nonreducing_ipv4_mtu_report_does_not_authorize_reduction :
+    ¬ IcmpPathMtuOk exWireConfig agreed
+      (pathFeedbackFlight ++ [.icmp 22 (pathNoticeWithMtu 1600), .wire (.pathMtuReduced 22 900)]) := by
+  intro ok
+  have reaction := ok 4 22 (pathNoticeWithMtu 1600) rfl
+  dsimp only at reaction
+  have ignored : (pathNoticeWithMtu 1600).pathMtuFeedback agreed (proj pathFeedbackFlight)
+      (pathLimit exWireConfig (proj pathFeedbackFlight)) = none := by decide +kernel
+  rw [show (pathFeedbackFlight ++ [Entry.icmp 22 (pathNoticeWithMtu 1600),
+      .wire (.pathMtuReduced 22 900)]).take 4 = pathFeedbackFlight from rfl, ignored] at reaction
+  exact reaction 22 900 rfl
+
+set_option maxRecDepth 4096 in
+private theorem legacyPathNoticeRead :
+    (pathNoticeWithMtu 0).pathMtuFeedback agreed (proj pathFeedbackFlight)
+      (pathLimit exWireConfig (proj pathFeedbackFlight)) = some (.legacy 1500 false) := by
+  decide +kernel
+
+set_option maxRecDepth 4096 in
+/-- A zero report allows different safe reductions rather than requiring a
+particular plateau. -/
+theorem legacy_ipv4_mtu_allows_different_reductions (limit : Nat) (floor : 48 ≤ limit) (lower : limit < 1500) :
+    let tr := pathFeedbackFlight ++ [.icmp 22 (pathNoticeWithMtu 0), .wire (.pathMtuReduced 22 limit)]
+    IcmpPathMtuOk exWireConfig agreed tr ∧ pathLimit exWireConfig (proj tr) = limit := by
+  refine ⟨?_, ?_⟩
+  · intro i t e found
+    obtain ⟨rfl, rfl, rfl⟩ := pathNoticeIndex _ _ (by intro _ _ impossible; cases impossible) found
+    dsimp only
+    rw [show (pathFeedbackFlight ++ [Entry.icmp 22 (pathNoticeWithMtu 0),
+      .wire (.pathMtuReduced 22 limit)]).take 4 = pathFeedbackFlight from rfl, legacyPathNoticeRead]
+    exact Or.inl ⟨limit, floor, lower, rfl⟩
+  · change min 1500 limit = limit
+    exact Nat.min_eq_right (Nat.le_of_lt lower)
+
+set_option maxRecDepth 4096 in
+/-- A legacy report cannot justify going below 68 IPv4 octets or keeping
+the same limit under a reduction record. -/
+theorem legacy_ipv4_mtu_rejects_unsafe_reductions (limit : Nat)
+    (outOfRange : limit < 48 ∨ 1500 ≤ limit) :
+    ¬ IcmpPathMtuOk exWireConfig agreed
+      (pathFeedbackFlight ++ [.icmp 22 (pathNoticeWithMtu 0), .wire (.pathMtuReduced 22 limit)]) := by
+  intro ok
+  have reaction := ok 4 22 (pathNoticeWithMtu 0) rfl
+  dsimp only at reaction
+  rw [show (pathFeedbackFlight ++ [Entry.icmp 22 (pathNoticeWithMtu 0),
+      .wire (.pathMtuReduced 22 limit)]).take 4 = pathFeedbackFlight from rfl, legacyPathNoticeRead] at reaction
+  rcases reaction with ⟨chosen, floor, lower, record⟩ | ⟨below, _⟩
+  · have same : limit = chosen := by
+      change some (Entry.wire (.pathMtuReduced 22 limit)) =
+        some (Entry.wire (.pathMtuReduced 22 chosen)) at record
+      cases record
+      rfl
+    omega
+  · cases below
+
+#print axioms nonreducing_ipv4_mtu_reports_are_ignored
+#print axioms nonreducing_ipv4_mtu_report_does_not_authorize_reduction
+#print axioms legacy_ipv4_mtu_allows_different_reductions
+#print axioms legacy_ipv4_mtu_rejects_unsafe_reductions
 
 end TcpProtoSpec.TcpAuditR3Witnesses

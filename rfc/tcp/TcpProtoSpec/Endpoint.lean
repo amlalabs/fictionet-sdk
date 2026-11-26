@@ -259,6 +259,45 @@ def IcmpError.quotedDf {Message : Type} (e : IcmpError Message) : Bool :=
   !e.ipv6 && decide (7 ≤ e.originalHeader.length) &&
     decide (((e.originalHeader.getD 6 0).toNat &&& 0x40) ≠ 0)
 
+/-- An explicit next-hop MTU determines a transport limit. A legacy zero
+report leaves the search policy free to choose a lower estimate. -/
+inductive PathMtuFeedback where
+  | explicit (limit : Nat)
+  | legacy (currentLimit : Nat) (alreadyBelowQuote : Bool)
+  deriving DecidableEq, Repr
+
+/-- Path MTU feedback already routed to this connection. A valid explicit
+report can only lower the current transport limit. Legacy zero reports do
+not select a search algorithm (RFC 1191 §§3, 5, 6.4). -/
+def IcmpError.pathMtuFeedback {Message : Type} (e : IcmpError Message)
+    (a : Agreed) (p : List Event) (currentLimit : Nat) : Option PathMtuFeedback := do
+  guard (e.protocol == 6 && decide (8 ≤ e.control.bytes.length) && e.seqInFlight a p)
+  if e.ipv6 then
+    guard (e.type == 2)
+    let mtu := be32At e.control.bytes 4
+    guard (decide (1280 ≤ mtu))
+    let limit := mtu - 40
+    guard (decide (limit < currentLimit))
+    pure (.explicit limit)
+  else
+    guard (e.type == 3 && e.code == 4)
+    let mtu := be16At e.control.bytes 6
+    if mtu ≠ 0 then
+      guard (decide (68 ≤ mtu))
+      let limit := mtu - 20
+      guard (decide (limit < currentLimit))
+      pure (.explicit limit)
+    else
+      let h := e.originalHeader
+      guard (decide (4 ≤ h.length))
+      let total := be16At h 2
+      guard (decide (0 < total))
+      guard (decide (48 < currentLimit))
+      let options := if tsOkNow a p then 12 else 0
+      let currentMtu := min currentLimit (sendMssNow .v4 a p + 20 + options) + 20
+      let quotedLength := if currentMtu ≤ total then total - 4 * (byteAt h 0 % 16) else total
+      pure (.legacy currentLimit (decide (currentLimit + 20 < quotedLength)))
+
 /- RFC 9293 §3.9.1.1, verbatim:
 
   Format: OPEN (local port, remote socket, active/passive [, timeout]
@@ -1999,6 +2038,10 @@ def newRenoRecoveryEnd (a : Agreed) (tr : List (Entry Message)) : Option UInt32 
       else bound
     | _ => bound) none
 
+/-- Both SYNs permit SACK for this connection. -/
+def sackAgreed (p : List Event) : Bool :=
+  (ourSyns p).any (·.hasSackPermitted) && (peerSyn p).any (·.seg.hasSackPermitted)
+
 /-- The duplicate ACK passes the RFC 6582 section 3.2 entry test. -/
 def entersFastRecovery (a : Agreed) (tr : List (Entry Message)) (x : Rx) : Bool :=
   isDuplicateAck a (proj tr) x && decide (dupAcks a tr = 2) &&
@@ -2066,11 +2109,13 @@ def inRecovery (a : Agreed) (tr : List (Entry Message)) : Bool :=
    (RFC 6675 §5.1). -/
 def LossDetectedOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ pe ∈ prefixes tr, match pe.2 with
-    | .lossDetected _ y =>
-      let st := sndState a (proj pe.1)
+    | .lossDetected t y =>
+      let p := proj pe.1
+      let st := sndState a p
       outstanding st y = true ∧
-      ((3 ≤ dupAcks a pe.1 ∧ y = st.una) ∨
-       sackIsLost a pe.1 y = true ∨
+      ((sackAgreed p = true ∧
+          ((3 ≤ dupAcks a pe.1 ∧ y = st.una) ∨ sackIsLost a pe.1 y = true)) ∨
+       (sackAgreed p = false ∧ fastRetransmitLoss a pe.1 t y = true) ∨
        ((lossEpisode a pe.1).1.isSome = true ∧ y = st.una ∧
          match lastTrigger pe.1 with
          | some (j, .received x _) => acksNew a (proj (pe.1.take j)) x = true
@@ -3996,8 +4041,10 @@ def CongestionStepOk (a : Agreed) (tr : List (Entry Message)) (pc : Option Conge
           if acksNew a q x then
             (if (lossEpisode a pre).1.isSome then
                if repairs a pre x then c.cwnd ≤ c.ssthresh
-               else if cubicOn pre then (pc.cwnd ≤ pc.ssthresh → c.cwnd ≤ pc.cwnd + c.smss)
-               else c.cwnd ≤ pc.cwnd + c.smss
+               else
+                 let acked := ((sndState a (q ++ [.received x])).una - (sndState a q).una).toNat
+                 if sackAgreed q then c.cwnd ≤ pc.cwnd + c.smss
+                 else c.cwnd ≤ pc.cwnd - acked + (if c.smss ≤ acked then c.smss else 0)
              else if inRecovery a pre then c.cwnd ≤ pc.ssthresh
              else if cubicOn pre then (pc.cwnd ≤ pc.ssthresh → c.cwnd ≤ pc.cwnd + c.smss)
              else c.cwnd ≤ pc.cwnd + c.smss)
@@ -4315,6 +4362,170 @@ def minRttSample (tr : List (Entry Message)) : Option Nat :=
     | .rtt _ r => some (match acc with | none => r | some m => min m r)
     | _ => acc) none
 
+/-- A processed ACK covers a segment's starting position cumulatively or
+with an accepted in-flight SACK block. -/
+def recoveryAckCovers (a : Agreed) (tr : List (Entry Message)) (x : Rx)
+    (y : UInt32) : Bool :=
+  let p := proj tr
+  let before := sndState a p
+  let after := sndState a (p ++ [.received x])
+  x.d.action == .process && x.seg.header.flags.ack && outstanding before y &&
+    (lt32 y after.una ||
+      (sackAgreed p && le32 x.seg.header.ack before.nxt &&
+        (x.seg.sackValues.flatten.any fun b =>
+          lt32 before.una b.left && le32 b.right before.nxt && b.holds y)))
+
+/-- The ACK covers the starting position of a segment sent in the interval,
+including a retransmission. -/
+def recoveryRoundAck (a : Agreed) (tr : List (Entry Message)) (start stop : Nat)
+    (x : Rx) : Bool :=
+  (List.range stop).any fun k =>
+    decide (start ≤ k) &&
+      match tr[k]? with
+      | some (.sent z _) => streamSend a (proj (tr.take k)) z.seg &&
+          decide (0 < z.seg.segLen) && recoveryAckCovers a (tr.take stop) x z.seg.header.seq
+      | _ => false
+
+/-- RFC 6298 defaults for standalone recovery traces. -/
+def recoveryRtoProfile : RtoProfile :=
+  { alpha := 1 / 8, beta := 1 / 4, granularity := 1, initial := 1000, floor := 1000, cap := none }
+
+/-- Count the episode's sends until a received segment acknowledges a
+segment sent in the interval, or the observed prefix ends. With negotiated
+SACK, a received segment can also close the interval after one smoothed
+round trip, with a one millisecond minimum. -/
+def recoveryRoundBound (a : Agreed) (tr : List (Entry Message)) (i : Nat)
+    (rto : RtoProfile := recoveryRtoProfile) : Bool :=
+  match tr[i]?, (lossEpisode a (tr.take i)).1 with
+  | some (.sent x _), some ep =>
+    let stream := streamSend a (proj (tr.take i)) x.seg && decide (0 < x.seg.segLen)
+    if !stream then true else
+    let prior := tr.take i
+    let marker := lossEpisodeStart a prior
+    let smoothed := (rtoAfter rto a prior).estimate.map Prod.fst
+    let roundTrip := max 1 (smoothed.getD rto.initial)
+    let elapsed := fun (y : Rx) =>
+      sackAgreed (proj prior) && decide ((x.t : Rat) + roundTrip ≤ (y.t : Rat))
+    let endIndex := ((List.range tr.length).find? fun j =>
+      decide (i < j) &&
+        match tr[j]? with
+        | some (.received y _) => recoveryRoundAck a tr i j y || elapsed y
+        | _ => false).getD tr.length
+    let count := ((List.range endIndex).filter fun k =>
+      decide (i ≤ k) &&
+        match tr[k]? with
+        | some (.sent y _) => streamSend a (proj (tr.take k)) y.seg &&
+            decide (0 < y.seg.segLen) && (lossEpisodeStart a (tr.take k) == marker)
+        | _ => false).length
+    decide (count ≤ max (ep.segments / 2) 1)
+  | _, _ => true
+
+/-- Every prefix of a loss-recovery round respects the original flight cap. -/
+def RecoveryRoundOk (a : Agreed) (tr : List (Entry Message))
+    (rto : RtoProfile := recoveryRtoProfile) : Prop :=
+  ((List.range tr.length).all (fun i => recoveryRoundBound a tr i rto)) = true
+
+private theorem recoveryRoundAck_snoc {a : Agreed} {tr : List (Entry Message)}
+    {e : Entry Message} {start stop : Nat} {x : Rx} (hstop : stop ≤ tr.length) :
+    recoveryRoundAck a (tr ++ [e]) start stop x = recoveryRoundAck a tr start stop x := by
+  unfold recoveryRoundAck
+  apply Bool.eq_iff_iff.mpr
+  simp only [List.any_eq_true]
+  constructor <;> rintro ⟨k, hk, h⟩ <;> refine ⟨k, hk, ?_⟩
+  all_goals
+    have hlt := List.mem_range.mp hk
+    have hktr : k < tr.length := Nat.lt_of_lt_of_le hlt hstop
+    simp only [List.getElem?_append_left hktr, List.take_append_of_le_length (Nat.le_of_lt hktr),
+      List.take_append_of_le_length hstop] at *
+    exact h
+
+private theorem recoveryRoundBound_snoc_nonSend {a : Agreed} {tr : List (Entry Message)}
+    {e : Entry Message} {i : Nat} {rto : RtoProfile} (hi : i < tr.length)
+    (he : ∀ s n, e ≠ .sent s n) :
+    recoveryRoundBound a (tr ++ [e]) i rto = recoveryRoundBound a tr i rto := by
+  rw [recoveryRoundBound, recoveryRoundBound, List.getElem?_append_left hi,
+    List.take_append_of_le_length (Nat.le_of_lt hi)]
+  cases h : tr[i]? with
+  | none => rfl
+  | some entry =>
+    cases entry <;> try rfl
+    rename_i x n
+    cases hLoss : (lossEpisode a (tr.take i)).1 with
+    | none => rfl
+    | some ep =>
+      let smoothed := (rtoAfter rto a (tr.take i)).estimate.map Prod.fst
+      let roundTrip := max 1 (smoothed.getD rto.initial)
+      let feedback (log : List (Entry Message)) (j : Nat) :=
+        decide (i < j) &&
+          match log[j]? with
+          | some (.received y _) =>
+            recoveryRoundAck a log i j y ||
+              (sackAgreed (proj (tr.take i)) &&
+                decide ((x.t : Rat) + roundTrip ≤ (y.t : Rat)))
+          | _ => false
+      let sends (log : List (Entry Message)) (k : Nat) :=
+        decide (i ≤ k) &&
+          match log[k]? with
+          | some (.sent y _) => streamSend a (proj (log.take k)) y.seg &&
+              decide (0 < y.seg.segLen) && (lossEpisodeStart a (log.take k) == lossEpisodeStart a (tr.take i))
+          | _ => false
+      have hfeedback : (List.range tr.length).find? (feedback (tr ++ [e])) =
+          (List.range tr.length).find? (feedback tr) := by
+        apply List.find?_congr
+        intro j hj
+        have hjlt := List.mem_range.mp hj
+        simp only [feedback, List.getElem?_append_left hjlt, recoveryRoundAck_snoc (Nat.le_of_lt hjlt)]
+      have hsends : ∀ stop ≤ tr.length,
+          ((List.range stop).filter (sends (tr ++ [e]))) = (List.range stop).filter (sends tr) := by
+        intro stop hstop
+        apply List.filter_congr
+        intro k hk
+        have hktr := Nat.lt_of_lt_of_le (List.mem_range.mp hk) hstop
+        simp only [sends, List.getElem?_append_left hktr, List.take_append_of_le_length (Nat.le_of_lt hktr)]
+      have hlast : sends (tr ++ [e]) tr.length = false := by
+        simp only [sends, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self, List.getElem?_cons_zero]
+        cases e <;> simp_all
+      have hcounts :
+          (List.range (((List.range (tr ++ [e]).length).find? (feedback (tr ++ [e]))).getD
+              (tr ++ [e]).length)).filter (sends (tr ++ [e])) =
+          (List.range (((List.range tr.length).find? (feedback tr)).getD tr.length)).filter (sends tr) := by
+        rw [List.length_append, List.length_singleton, List.range_succ, List.find?_append, hfeedback]
+        cases hfound : (List.range tr.length).find? (feedback tr) with
+        | some stop =>
+          have hstop := Nat.le_of_lt (List.mem_range.mp (List.mem_of_find?_eq_some hfound))
+          simpa using hsends stop hstop
+        | none =>
+          cases hfinal : feedback (tr ++ [e]) tr.length with
+          | true => simpa [List.find?_cons, hfinal] using hsends tr.length (Nat.le_refl _)
+          | false =>
+            simpa [List.find?_cons, hfinal, List.range_succ, List.filter_append, hlast] using
+              hsends tr.length (Nat.le_refl _)
+      change (if !(streamSend a (proj (tr.take i)) x.seg && decide (0 < x.seg.segLen)) then true else
+          decide (((List.range (((List.range (tr ++ [e]).length).find? (feedback (tr ++ [e]))).getD
+            (tr ++ [e]).length)).filter (sends (tr ++ [e]))).length ≤ max (ep.segments / 2) 1)) =
+        (if !(streamSend a (proj (tr.take i)) x.seg && decide (0 < x.seg.segLen)) then true else
+          decide (((List.range (((List.range tr.length).find? (feedback tr)).getD tr.length)).filter
+            (sends tr)).length ≤ max (ep.segments / 2) 1))
+      rw [hcounts]
+
+/-- Appending an entry that transmits no segment can close a pending recovery
+round, and leaves the number of transmissions in every checked round unchanged. -/
+theorem recoveryRoundOk_snoc_nonSend {a : Agreed} {tr : List (Entry Message)}
+    {e : Entry Message} {rto : RtoProfile} (h : RecoveryRoundOk a tr rto)
+    (he : ∀ s n, e ≠ .sent s n) : RecoveryRoundOk a (tr ++ [e]) rto := by
+  unfold RecoveryRoundOk at h ⊢
+  apply List.all_eq_true.mpr
+  intro i hi
+  have hle : i ≤ tr.length := by
+    have := List.mem_range.mp hi
+    simpa using this
+  rcases Nat.lt_or_eq_of_le hle with hlt | rfl
+  · rw [recoveryRoundBound_snoc_nonSend hlt he]
+    exact List.all_eq_true.mp h i (List.mem_range.mpr hlt)
+  · simp only [recoveryRoundBound, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
+      List.getElem?_cons_zero]
+    cases e <;> simp_all
+
 /-- RFC 5681 §4.3, the general principles of loss recovery algorithms.
 
 * "when the first loss in a window of data is detected, ssthresh MUST be set
@@ -4324,10 +4535,14 @@ def minRttSample (tr : List (Entry Message)) : Option Nat :=
 * "until all lost segments in the window of data in question are repaired,
   the number of segments transmitted in each RTT MUST be no more than half
   the number of outstanding segments when the loss was detected": between
-  the transmission of a segment in the episode and the ACK that
-  acknowledges it, at most `max (e.segments / 2) 1` segments go out (the floor
+  an episode send and the first acknowledgment covering the start of a
+  segment sent in the round, at most `max (e.segments / 2) 1` segments go
+  out. With SACK, an arriving segment also ends the interval once the
+  send is at least one smoothed RTT old (at least one millisecond).
+  The initial RTO supplies the interval until the estimator has a sample.
+  The floor
   `1` is the minimum needed to retransmit the lost segment when `e.segments = 1`,
-  consistent with equation (4)'s non-zero floor).
+  consistent with equation (4)'s non-zero floor.
 * "after all loss in the given window of segments has been successfully
   retransmitted, cwnd MUST be set to no more than ssthresh and congestion
   avoidance MUST be used to further increase cwnd": the immediate reaction
@@ -4350,21 +4565,13 @@ repairing ACK's reaction burst (e.g., an RFC 5681 §4.1 idle restart setting
 "Therefore, a TCP SHOULD set cwnd to no more than RW before beginning
 transmission if the TCP has not sent data in an interval exceeding the
 retransmission timeout", RFC 5681 §4.1). -/
-def LossRecoveryOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
+def LossRecoveryOk (a : Agreed) (tr : List (Entry Message))
+    (rto : RtoProfile := recoveryRtoProfile) : Prop :=
   (∀ i t y, tr[i]? = some (.lossDetected t y) → reactionEnd tr i < tr.length →
     (lossEpisode a (tr.take i)).1 = none →
     ∃ k t' c, i < k ∧ k < reactionEnd tr i ∧ tr[k]? = some (.congestion t' c) ∧
       c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a (proj (tr.take i))) c.smss) ∧
-  (∀ i j s n x m e, i < j → tr[i]? = some (.sent s n) → tr[j]? = some (.received x m) →
-    streamSend a (proj (tr.take i)) s.seg = true → (lossEpisode a (tr.take i)).1 = some e →
-    (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr.take j))) y = true ∧
-      lt32 y (sndState a (proj (tr.take (j + 1)))).una = true) →
-    let start := lossEpisodeStart a (tr.take i)
-    (((List.range tr.length).filter fun k => decide (i ≤ k) && decide (k < j) &&
-      (match tr[k]? with
-       | some (.sent z _) => streamSend a (proj (tr.take k)) z.seg && decide (0 < z.seg.segLen) &&
-           start.isSome && (lossEpisodeStart a (tr.take k) == start)
-       | _ => false)).length) ≤ max (e.segments / 2) 1) ∧
+  RecoveryRoundOk a tr rto ∧
   (∀ i x m, tr[i]? = some (.received x m) → repairs a (tr.take i) x = true →
     reactionEnd tr i < tr.length →
     ∃ k t c, i < k ∧ k < reactionEnd tr i ∧ tr[k]? = some (.congestion t c) ∧ c.cwnd ≤ c.ssthresh) ∧
@@ -5896,6 +6103,50 @@ def IcmpOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Pro
           x.seg.header.flags.rst = true → owedReplies a (proj (tr.take k)) ≠ []) ∧
       ∀ t' : Nat, tr[k]? ≠ some (.wire (.closed t' .abort))))
 
+/-- A reducing explicit report supplies its limit in the same reaction.
+An old-style report can use any strictly smaller estimate at or above
+the IPv4 floor. A quote already larger than the current estimate can leave
+it unchanged. Ignored feedback cannot create another reduction. -/
+def IcmpPathMtuOk (cfg : LocalConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
+  ∀ i t e, tr[i]? = some (.icmp t e) →
+    let p := proj (tr.take i)
+    let noReduction := ∀ t' limit, tr[i + 1]? ≠ some (.wire (.pathMtuReduced t' limit))
+    match e.pathMtuFeedback a p (pathLimit cfg p) with
+    | some (.explicit limit) => tr[i + 1]? = some (.wire (.pathMtuReduced t limit))
+    | some (.legacy current alreadyBelowQuote) =>
+      (∃ limit, 48 ≤ limit ∧ limit < current ∧ tr[i + 1]? = some (.wire (.pathMtuReduced t limit))) ∨
+      (alreadyBelowQuote = true ∧ noReduction)
+    | none => noReduction
+
+theorem IcmpPathMtuOk.append_neutral {cfg : LocalConfig} {a : Agreed}
+    {tr : List (Entry Message)} (h : IcmpPathMtuOk cfg a tr) (tail : List (Entry Message))
+    (notIcmp : ∀ (i t : Nat) (e : IcmpError Message), tail[i]? ≠ some (Entry.icmp t e))
+    (notReduction : ∀ (i t n : Nat), tail[i]? ≠ some (Entry.wire (.pathMtuReduced t n))) :
+    IcmpPathMtuOk cfg a (tr ++ tail) := by
+  intro i t e he
+  by_cases hi : i < tr.length
+  · rw [List.getElem?_append_left hi] at he
+    have hold := h i t e he
+    dsimp only at hold ⊢
+    rw [List.take_append_of_le_length (Nat.le_of_lt hi)]
+    by_cases hn : i + 1 < tr.length
+    · rw [List.getElem?_append_left hn]
+      exact hold
+    · rw [List.getElem?_append_right (Nat.le_of_not_gt hn)]
+      have absent : tr[i + 1]? = none := List.getElem?_eq_none (Nat.le_of_not_gt hn)
+      cases result : e.pathMtuFeedback a (proj (tr.take i)) (pathLimit cfg (proj (tr.take i))) with
+      | none => exact notReduction _
+      | some feedback =>
+        rw [result, absent] at hold
+        cases feedback with
+        | explicit limit => cases hold
+        | legacy current below =>
+          rcases hold with ⟨limit, _, _, impossible⟩ | ⟨already, _⟩
+          · cases impossible
+          · exact Or.inr ⟨already, notReduction _⟩
+  · rw [List.getElem?_append_right (Nat.le_of_not_gt hi)] at he
+    exact False.elim (notIcmp _ t e he)
+
 /- RFC 9293 §3.9.2, verbatim:
 
   Time to Live (TTL):  The TTL value used to send TCP segments MUST be
@@ -6422,8 +6673,8 @@ def EndpointTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
   EcnResponseOk a tr ∧ CwndReducedOk a tr ∧
   CloseReportOk a tr ∧ UrgentReportOk a tr ∧ SendUrgentOk a tr ∧ WindowUpdateBackedOk a tr ∧
   UserCallsStateOk a tr reopened ∧
-  OpenOk net tr ∧ PushOk cfg a tr ∧ IcmpOk cfg a tr ∧
-  IpFieldsOk cfg tr ∧ LossRecoveryOk a tr ∧ LocalAddressOk tr ∧ ReturnRouteFromOptionOk tr ∧
+  OpenOk net tr ∧ PushOk cfg a tr ∧ (IcmpOk cfg a tr ∧ IcmpPathMtuOk (cfgOf secret) a tr) ∧
+  IpFieldsOk cfg tr ∧ LossRecoveryOk a tr cfg.rto ∧ LocalAddressOk tr ∧ ReturnRouteFromOptionOk tr ∧
   SendDataOk a tr ∧ SendAfterCloseOk tr ∧ FinAfterCloseOk a tr ∧ AbortCallOk tr ∧ ReceiveDataOk a tr ∧
   AbortCloseOk net a tr ∧ RefusedOk net a tr reopened ∧ CloseCallOk a tr reopened ∧
   LossDetectedOk a tr ∧ SynRequiresOpenOk a tr reopened ∧ UserTimeoutOk a tr ∧ ReportSoundOk cfg a tr ∧

@@ -76,7 +76,6 @@ def Ev.Ok (net : Network) : Ev Message → Prop
 inductive FromIp (Message : Type) where
   | segment (s : SegmentIn)
   | icmp (e : IcmpError Message)
-  | pathMtuReduced (transportLimit : Nat)
   | pathMtuConfirmed (transportLimit : Nat)
   | pathProbeRequested (seq : UInt32) (transportLimit : Nat)
   | interfaceMtus (mtus : List Nat)
@@ -102,7 +101,6 @@ inductive ToIp where
 def Ev.below : Ev Message → List (FromIp Message)
   | .entry (.received x m) => [.segment (x.input m)]
   | .entry (.icmp _ e) => [.icmp e]
-  | .entry (.wire (.pathMtuReduced _ l)) => [.pathMtuReduced l]
   | .entry (.wire (.pathMtuConfirmed _ l)) => [.pathMtuConfirmed l]
   | .entry (.wire (.pathProbeRequested _ seq l)) => [.pathProbeRequested seq l]
   | .entry (.interfaceMtus _ mtus) => [.interfaceMtus mtus]
@@ -397,8 +395,8 @@ def EndpointTraceUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
   EcnResponseOk a tr ∧ CwndReducedOk a tr ∧
   CloseReportOk a tr ∧ UrgentReportOk a tr ∧ SendUrgentOk a tr ∧ WindowUpdateBackedOk a tr ∧
   UserCallsStateOk a tr reopened ∧
-  OpenOk net tr ∧ PushOk cfg a tr ∧ IcmpOk cfg a tr ∧
-  IpFieldsOk cfg tr ∧ LossRecoveryOk a tr ∧ LocalAddressOk tr ∧ ReturnRouteFromOptionOk tr ∧
+  OpenOk net tr ∧ PushOk cfg a tr ∧ (IcmpOk cfg a tr ∧ IcmpPathMtuOk (cfgOf secret) a tr) ∧
+  IpFieldsOk cfg tr ∧ LossRecoveryOk a tr cfg.rto ∧ LocalAddressOk tr ∧ ReturnRouteFromOptionOk tr ∧
   SendDataOk a tr ∧ SendAfterCloseOk tr ∧ FinAfterCloseOk a tr ∧ AbortCallOk tr ∧ ReceiveDataOk a tr ∧
   AbortCloseOk net a tr ∧ RefusedOk net a tr reopened ∧ CloseCallOk a tr reopened ∧
   LossDetectedOk a tr ∧ SynRequiresOpenOk a tr reopened ∧ UserTimeoutOk a tr ∧ ReportSoundOk cfg a tr ∧

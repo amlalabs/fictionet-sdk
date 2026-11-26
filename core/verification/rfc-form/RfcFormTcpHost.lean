@@ -1,6 +1,7 @@
 import RfcFormTcp
 import TcpProtoSpec.Lookup
 import AddressesRoutes
+import IpHostPaths
 
 /-! # `rfc/tcp` read as core's `Rfc`, for a whole host
 
@@ -139,6 +140,27 @@ def network (p : Pair Address) : Option Network :=
   | .v4 l, .v4 r => some (.ipv4 l r)
   | .v6 l, .v6 r => some (.ipv6 l r)
   | _, _ => none
+
+open FictionetSpec.Ip.Host in
+/-- RFC 8201 §§5.2 and 5.4. Given a validated reduction and its resulting
+current IP state, an ordinary TCP send on the same IPv6 path uses the new
+limit. IP's path representation decides which flows share the estimate.
+The transport protocol of the packet that prompted the feedback is immaterial
+to this read of the path limit. -/
+def Ipv6PathMtuSendOk (cfg : HostConfig) (before after : HostPaths) (now : Nat)
+    (observed : PathKey) (reported : Nat) (net : Network) (trafficClass : Nat) (x : Tx) : Prop :=
+  match net with
+  | .ipv4 .. => True
+  | .ipv6 src dst =>
+    let path : PathKey :=
+      ⟨true, FictionetSpec.Ip.natBytes 16 src.toNat, FictionetSpec.Ip.natBytes 16 dst.toNat, trafficClass⟩
+    observed.ipv6 = true → observed.destination = path.destination →
+      pmtuKey cfg observed = pmtuKey cfg path →
+      TooBigReceived6 cfg before now observed reported true after →
+      after.estimate cfg observed < before.estimate cfg observed →
+      now ≤ x.t → x.pathProbeLimit = none →
+      let limit := after.sendLimit cfg path - 40
+      x.loc.mmsS ≤ limit ∧ x.bytes.length + x.loc.ipOptionSize ≤ limit
 
 /-- What an OPEN names beside its `UserCall` (RFC 9293 §3.9.1.1, "OPEN
 (local port, remote socket, active/passive ...)"): an active OPEN its local
