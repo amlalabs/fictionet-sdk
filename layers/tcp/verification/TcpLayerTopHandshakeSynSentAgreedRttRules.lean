@@ -240,6 +240,14 @@ theorem rttClearOk_agreed_noProc (p : RtoProfile) {tr : List (Entry Message)}
   have h1 : NoProc (proj r) := noProc_pe1 h hpe
   cases e <;> first | trivial | simpa only [rtoAfter_noProc a a' p h1] using H'
 
+theorem lastTxOf_noProc {tr : List (Entry Message)} (h : NoProc (proj tr)) (y : UInt32) :
+    lastTxOf a tr y = lastTxOf a' tr y := by
+  unfold lastTxOf
+  apply foldl_congr_mem
+  intro pe member acc
+  have hpre := noProc_pe1 h member
+  cases pe.2 <;> simp only [streamSend_noProc a a' hpre]
+
 /-- RFC 6298 §5: "a segment is never retransmitted too early", with the
 exemptions of RFC 5681 §§3.2, 4.3 and RFC 6675 §4, for any `Agreed` before a
 segment is processed. -/
@@ -257,7 +265,7 @@ theorem retransmitTimingOk_agreed_noProc (p : RtoProfile) {tr : List (Entry Mess
         sackIsLost_noProc a a' h1, sndState_agreed_noProc a a' (proj r) h1,
         dupAcks_noProc a a' h1, take_lossEpisode a a' h1, take_acksNew a a' h1,
         take_sndState a a' h1, lastSend_noProc a a' p h1, isProbe_noProc a a' h1,
-        take_streamSend a a' h1] using H'
+        take_streamSend a a' h1, lastTxOf_noProc a a' h1] using H'
 
 /-- RFC 2018 §5.1: after a timeout "the data sender MUST ignore prior SACK
 information in determining which data to retransmit", for any `Agreed`
