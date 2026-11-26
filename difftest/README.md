@@ -104,7 +104,9 @@ DNS clients are not built.
   the window and exact, SYN in ESTABLISHED, data right of the window, old
   duplicates, ACK of unsent data and too-old ACKs, no ACK bit, bad checksum,
   segments to closed and listening ports, SYN-RECEIVED and SYN-SENT with bad
-  ACKs and resets, simultaneous open, TIME-WAIT's FIN, a zero-window probe.
+  ACKs and resets, simultaneous open, TIME-WAIT's FIN, a zero-window probe,
+  and pure ACKs out of sequence into a zero receive window (answered with
+  an ACK, though the zero-window allowance takes their ACK field).
   Each step names the RFC 9293 (and RFC 5961) answer and runs against
   Fictionet, smoltcp and Linux (column `linux`).
 - `send`: the sending path, from a crafted receiver. The stack under test
