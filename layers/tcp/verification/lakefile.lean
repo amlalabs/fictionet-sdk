@@ -205,7 +205,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingTw
 
 -- Phase 3 (close): CLOSING -> TIME-WAIT through the actual take path (closing_take_general_timeWait).
-lean_lib TcpLayerTopCloseArriveClosingHost
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingHost
 
 -- Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (lastAck_close_row).
 @[default_target] lean_lib TcpLayerTopCloseArriveLastAckRow
