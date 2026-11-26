@@ -103,6 +103,9 @@ structure IpInv0 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   its bounds. -/
   pmtu : q.paths.paths = IpLayerPmtu.pmtuPaths s.host.pmtu6.val ∧
     IpLayerPmtu.TableOk c.mtu.val s.host.pmtu6.val
+  /-- The IPv4 transport query sees the current tagged cache and its MTU floor. -/
+  pmtu4 : q.pmtu4 = IpLayerPmtu.ipv4CacheOf s.host.pmtu4 ∧
+    ∀ row ∈ s.host.pmtu4.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val
 
 /-- `IpInv0` and no slot of the reassembly table is held (the held slot of an arrival that completed a datagram
 is the one case where `IpInv0` holds and this does not). -/
@@ -412,7 +415,7 @@ theorem emit_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         limit := hinv.limit, limit4 := hinv.limit4, limitNow := Nat.le_trans hinv.limitNow heff_ge,
         paths := hpaths', sent4Atomic := hinv.sent4Atomic,
         heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults,
-        frozen := hinv.frozen_of rfl rfl rfl hcnt rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := ⟨hcache.2.2.1.trans hinv.pmtu.1, hinv.pmtu.2⟩ }
+        frozen := hinv.frozen_of rfl rfl rfl hcnt rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := ⟨hcache.2.2.1.trans hinv.pmtu.1, hinv.pmtu.2⟩, pmtu4 := hinv.pmtu4 }
     exact ⟨s', out', q', hemit, hout_len, hout_wire, heff_val, hcnt, rfl, rfl, rfl, hstep, hinv'⟩
   · have his6_f : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false :=
       Bool.eq_false_iff.mpr his6
@@ -446,7 +449,7 @@ theorem emit_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           · exact hinv.sent4Atomic p hm
           · exact hdg_at,
         heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults,
-        frozen := hinv.frozen_of rfl rfl rfl hcnt rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := ⟨hcache.2.2.1.trans hinv.pmtu.1, hinv.pmtu.2⟩ }
+        frozen := hinv.frozen_of rfl rfl rfl hcnt rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := ⟨hcache.2.2.1.trans hinv.pmtu.1, hinv.pmtu.2⟩, pmtu4 := hinv.pmtu4 }
     exact ⟨s', out', q', hemit, hout_len, hout_wire, heff_val, hcnt, rfl, rfl, rfl, hstep, hinv'⟩
 
 theorem unsent_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
@@ -485,7 +488,7 @@ theorem unsent_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       icmpSize := by rw [hsz]; exact hinv.icmpSize,
       owedOk := fun x hx => hinv.owedOk x (by rw [howed]; exact List.mem_cons_of_mem _ hx),
       limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
-      sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults, frozen := hinv.frozen_of rfl rfl rfl hcnt rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := hinv.pmtu }
+      sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults, frozen := hinv.frozen_of rfl rfl rfl hcnt rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := hinv.pmtu, pmtu4 := hinv.pmtu4 }
   exact ⟨s', q', hunsent, rfl, hcnt, rfl, rfl, rfl, hstep, hinv'⟩
 
 /-- RFC 1122 3.4 `GET_MAXSIZES` API call (`Ip.max_sizes4`) refines `Whole.Step.maxSizes`. -/
@@ -503,43 +506,22 @@ theorem max_sizes4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           ans.1.val ans.2.val) q := by
   obtain ⟨hlo, hhi⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
   have hcfg := hinv.cfgEq
-  have hlenMax : LENGTH_MAX = 65535#usize := by unfold LENGTH_MAX; rfl
-  have hhdr4 : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
-  have hstep : Ip.max_sizes4 mem s now query ⦃ ans =>
-      ans.1.val = c.mtu.val - 20 ∧ ans.2.val = c.mtu.val - 20 ⦄ := by
-    unfold Ip.max_sizes4
-    rw [hcfg, hlenMax, hhdr4]
-    have hgt : c.mtu > 576#usize ∨ c.mtu.val = 576 := by
-      by_cases h : c.mtu > 576#usize
-      · exact Or.inl h
-      · exact Or.inr (by scalar_tac)
-    have hem : (if c.mtu > 576#usize then ok c.mtu else ok 576#usize) ⦃ em => em.val = c.mtu.val ⦄ := by
-      rcases hgt with h | h
-      · simp [h, WP.spec_ok]
-      · have hng : ¬ (c.mtu > 576#usize) := by scalar_tac
-        simp [hng, WP.spec_ok, h]
-    step with hem as ⟨em, hemv⟩
-    have hnotgt : ¬ (em > 65535#usize) := by scalar_tac
-    simp only [hnotgt, ↓reduceIte]
-    step as ⟨diff, hdiff⟩
-    simp only [lift, bind_ok]
-    cases hp : s.host.payload_max with
-    | mk m4 m6 =>
-      change ok (UScalar.cast UScalarTy.U32 diff, m4) ⦃ ans => ans.1.val = c.mtu.val - 20 ∧ ans.2.val = c.mtu.val - 20 ⦄
-      rw [WP.spec_ok]
-      refine ⟨?_, by have := hinv.pmax.1; rw [hp] at this; exact this⟩
-      rw [UScalar.cast_val_eq, hdiff]
-      have hlt : c.mtu.val - 20 < 2 ^ UScalarTy.U32.numBits := by
-        have : 65535 < 2 ^ UScalarTy.U32.numBits := by decide
-        omega
-      rw [Nat.mod_eq_of_lt (by omega)]; omega
-  obtain ⟨ans, hans, h1, h2⟩ := ok_of_spec hstep
-  refine ⟨ans, hans, ⟨rfl, ?_, ?_⟩, rfl⟩
-  · simp only [hostOf, RfcFormIpReading.ipHostOf, ipv4MinReassembly]
+  have hrecv : (hostOf c e4 e6 g4 g6).emtu4 = s.host.config.mtu.val := by
+    rw [hcfg]
+    simp only [hostOf, RfcFormIpReading.ipHostOf, ipv4MinReassembly]
     omega
-  · rw [sendLimit_hostOf]
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    omega
+  have hsend : q.paths.sendLimit (hostOf c e4 e6 g4 g6)
+      ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩ =
+        s.host.config.mtu.val := by
+    rw [sendLimit_hostOf, hcfg]
+    rfl
+  obtain ⟨ans, hans, hspec⟩ := IpLayerPmtu.max_sizes4_observed mem s now query (hostOf c e4 e6 g4 g6) q.paths
+    (by rw [hcfg]; exact hlo) (by rw [hcfg]; exact hhi)
+    (by rw [hcfg]; exact hinv.pmax.1) hrecv hsend
+    (hinv.pmtu4.2 _ (by unfold IpLayerPmtu.pathSlot4; exact List.getElem_mem _))
+  refine ⟨ans, hans, ?_, rfl⟩
+  rw [hinv.pmtu4.1]
+  exact hspec
 
 /-! ## Universal recoverability and finished states -/
 
@@ -1404,6 +1386,7 @@ private theorem wrap4_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       host_new.routes6_len = s.host.routes6_len ∧
       host_new.config = s.host.config ∧
       host_new.payload_max = s.host.payload_max ∧ host_new.pmtu6 = s.host.pmtu6 ∧
+      host_new.pmtu4 = s.host.pmtu4 ∧
       host_new.v4 = s.host.v4 ∧ host_new.v4_len = s.host.v4_len ∧
       host_new.v6 = s.host.v6 ∧ host_new.v6_len = s.host.v6_len ∧
       host_new.groups4 = s.host.groups4 ∧ host_new.groups4_len = s.host.groups4_len ∧
@@ -1556,7 +1539,7 @@ private theorem wrap4_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         rcases hsrc_ok with ⟨hz, _⟩ | ⟨_, hh⟩
         · exact absurd hz hsrc_nz
         · exact hh
-      refine ⟨host_new, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, heff_ge,
+      refine ⟨host_new, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, heff_ge,
         ?_, ?_, ?_⟩
       · rw [hstep0, hne_l]; simp only [↓reduceIte]; rw [hcache_ok, bind_ok]
         change (fictionet_proto_ip.ipv4.write out
@@ -1602,7 +1585,7 @@ private theorem wrap4_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           have : cond = false := Bool.eq_false_iff.mpr hcond
           simpa [cond, hBase, Bool.not_eq_true'] using this
         rw [hcond_f]; simp only [Bool.false_eq_true, ↓reduceIte]
-      refine ⟨host_new, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, heff_ge,
+      refine ⟨host_new, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, heff_ge,
         ?_, ?_, ?_⟩
       · rw [hstep0, hne_l]; simp only [↓reduceIte]; rw [hcache_ok, bind_ok]
         change (fictionet_proto_ip.ipv4.write out
@@ -1618,7 +1601,7 @@ private theorem wrap4_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           exact ⟨s.host.redirect4_src, s.host.redirect4_dst, s.host.redirect4_tos, s.host.redirect4_gw,
             by simp [redirOf, hset], by simp [redirOf, host_new, hbf], hqz, hnm⟩
   · -- `last4.1 == dst32`: `cache_hop4` does not run (`host_new = hBase`)
-    refine ⟨hBase, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, heff_ge,
+    refine ⟨hBase, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, heff_ge,
       hinv.last4, hinv.last4Redir, Or.inl rfl⟩
     rw [hstep0, ite_eq_right_iff.mpr (fun h => absurd h hne_l), bind_ok]
     change (fictionet_proto_ip.ipv4.write out
@@ -2314,7 +2297,7 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                 obtain ⟨out', dg, hw, hlen', hdrop', henc, htot, htos, hdg_at, hbuilt⟩ :=
                   ipv4_built_of_write c e4 e6 g4 g6 hinv.cfgOk rq sa da out 0
                     hsrc_eq hdst_eq h20 (by omega) httl_nz hsrc_ok hdst0 hdst_nlb
-                obtain ⟨host_new, hwrap, hhost_r4, hhost_r6, hcfg', hpmax', hpmtu', hv4', hv4l',
+                obtain ⟨host_new, hwrap, hhost_r4, hhost_r6, hcfg', hpmax', hpmtu', hpmtu4', hv4', hv4l',
                   hv6', hv6l', hg4', hg4l', hg6', hg6l', hl6', hicmp', hlim', hlim4', hnow_ge,
                   hlast4', hlast4Redir', hredir_case⟩ :=
                   wrap4_no_routes mem c e4 e6 g4 g6 s q rq sa da now out out' hinv
@@ -2403,7 +2386,9 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                     sound := hinv.sound, v4Live := hinv.v4Live,
                     pmtu := by
                       simp only [s', q', hpmtu']
-                      exact ⟨hcache_fin.2.2.1.trans hinv.pmtu.1, hinv.pmtu.2⟩ }
+                      exact ⟨hcache_fin.2.2.1.trans hinv.pmtu.1, hinv.pmtu.2⟩,
+                    pmtu4 := by
+                      simpa only [s', q', hpmtu4'] using hinv.pmtu4 }
                 exact ⟨s', out', .send4 t 0 (sendOf rq (wire (out.val.drop 20))) (.sent (natBytes 4 nh.val) [dg]) [fr] .sent,
                   q', hwrap, hlen', hdrop', hstep, rfl, rfl, rfl, rfl, rfl, hnow_ge, by simp [s', hicmp'], rfl, rfl, hinv'⟩
               · have hbuf_max : 20 + (List.replicate rq.payload.val (0 : UInt8)).length ≤ Usize.max := by
@@ -2675,7 +2660,7 @@ private theorem header_spec_v6_now {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         limitNow := by show s.host.limit.last.val ≤ eff.val; have := hinv.limitNow; omega,
         paths := hpaths', sent4Atomic := hinv.sent4Atomic,
         heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults,
-        frozen := hinv.frozen_of rfl rfl rfl rfl rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := ⟨hcache'.2.2.1.trans hinv.pmtu.1, hinv.pmtu.2⟩ }
+        frozen := hinv.frozen_of rfl rfl rfl rfl rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := ⟨hcache'.2.2.1.trans hinv.pmtu.1, hinv.pmtu.2⟩, pmtu4 := hinv.pmtu4 }
     exact ⟨s', out', .send6 t (sendOf rq (wire (out.val.drop 40))) [fr] .sent, q',
       hwrap, hlen', hdrop', hstep, rfl, rfl, rfl, rfl, rfl, heff_ge, rfl, rfl, rfl, hinv'⟩
   · have hbuf_max : 40 + (List.replicate rq.payload.val (0 : UInt8)).length ≤ Usize.max := by
@@ -3384,7 +3369,7 @@ theorem want_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         icmpCountHalf := hinv.icmpCountHalf, icmpSize := hinv.icmpSize, owedOk := hinv.owedOk,
         limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
         sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults,
-        frozen := hinv.frozen_of rfl rfl rfl rfl rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := hinv.pmtu }
+        frozen := hinv.frozen_of rfl rfl rfl rfl rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := hinv.pmtu, pmtu4 := hinv.pmtu4 }
     simp only [bind_ok, ↓reduceIte]
     let eff : U64 := if now > s.host.now then now else s.host.now
     have heff_ok : (if now > s.host.now then ok now else ok s.host.now) = ok eff := by

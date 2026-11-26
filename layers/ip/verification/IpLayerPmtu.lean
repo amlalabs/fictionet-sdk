@@ -304,6 +304,226 @@ theorem u32_sat_sub_val (a b : U32) :
   have := Nat.two_pow_pos UScalarTy.U32.numBits
   scalar_tac
 
+/-- The cache entry selected by the IPv4 destination. -/
+def pathSlot4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (dst : U32) : PathMtu4 :=
+  h.pmtu4.val[dst.val % 61]'(by simpa using Nat.mod_lt dst.val (by decide : 0 < 61))
+
+/-- Read the native array as a cache of occupied, destination-tagged slots. -/
+def ipv4CacheOf (slots : Std.Array PathMtu4 61#usize) : Whole.Pmtu4Cache :=
+  fun i =>
+    let row := slots.val[i.val]'(by simp)
+    if row.mtu = 0#u16 then none else some (row.destination.bv, row.mtu.val)
+
+theorem ipv4CacheOf_limit {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (link : Nat) (dst : U32) :
+    (ipv4CacheOf h.pmtu4).limit link dst.bv =
+      if (pathSlot4 h dst).mtu ≠ 0#u16 ∧ (pathSlot4 h dst).destination = dst then
+        min link (pathSlot4 h dst).mtu.val else link := by
+  unfold Whole.Pmtu4Cache.limit ipv4CacheOf Whole.Pmtu4Cache.slot
+  change (match (if (pathSlot4 h dst).mtu = 0#u16 then none
+      else some ((pathSlot4 h dst).destination.bv, (pathSlot4 h dst).mtu.val)) with
+    | some (tag, mtu) => if tag = dst.bv then min link mtu else link
+    | none => link) = _
+  have htag : (pathSlot4 h dst).destination.bv = dst.bv ↔
+      (pathSlot4 h dst).destination = dst :=
+    ⟨fun h => UScalar.eq_of_val_eq (congrArg BitVec.toNat h), fun h => congrArg UScalar.bv h⟩
+  by_cases hz : (pathSlot4 h dst).mtu = 0#u16 <;> simp [hz, htag]
+
+private theorem pmtu4_slot_spec (dst : U32) :
+    ∃ i : Usize, UScalar.cast .Usize dst % PMTU4_SLOTS = ok i ∧ i.val = dst.val % 61 := by
+  have hw : 32 ≤ UScalarTy.Usize.numBits := by
+    cases System.Platform.numBits_eq <;> simp [UScalarTy.numBits, *]
+  have hd : (UScalar.cast .Usize dst).val = dst.val := by
+    rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt]
+    exact (by simpa [UScalarTy.numBits] using dst.hmax : dst.val < 2 ^ 32).trans_le
+      (Nat.pow_le_pow_right (by decide) hw)
+  have h61 : PMTU4_SLOTS = 61#usize := by simp [PMTU4_SLOTS]
+  obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.rem_spec (UScalar.cast .Usize dst) (y := PMTU4_SLOTS)
+    (by rw [h61]; decide))
+  exact ⟨i, hi, by simpa [hd, h61] using hiv⟩
+
+/-- The send payload limit at a destination, using the matching learned MTU when present. -/
+theorem payload_max4_native {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (dst : U32) :
+    ∃ r, Host.payload_max4 mem h dst = ok r ∧
+      r.val = if (pathSlot4 h dst).mtu ≠ 0#u16 ∧ (pathSlot4 h dst).destination = dst
+        then min h.payload_max.1.val ((pathSlot4 h dst).mtu.val - 20) else h.payload_max.1.val := by
+  obtain ⟨i, hi, hi'⟩ := pmtu4_slot_spec dst
+  obtain ⟨e, he, hev⟩ := ok_of_spec (Array.index_usize_spec h.pmtu4 i
+    (by rw [hi']; simpa [Array.length] using Nat.mod_lt dst.val (by decide : 0 < 61)))
+  have hslot : e = pathSlot4 h dst := by
+    rw [hev]
+    unfold pathSlot4
+    congr
+  unfold Host.payload_max4
+  rw [lift, bind_ok, hi, bind_ok, he, bind_ok, ← hslot]
+  rcases hpl : h.payload_max with ⟨link, other⟩
+  by_cases hh : e.mtu ≠ 0#u16 ∧ e.destination = dst
+  · simp [hh, lift]
+    let payload := core.num.U32.saturating_sub (UScalar.cast .U32 e.mtu) (UScalar.cast .U32 v4.HEADER)
+    have hval : payload.val = e.mtu.val - 20 := by
+      unfold payload
+      rw [u32_sat_sub_val, UScalar.cast_val_eq, UScalar.cast_val_eq]
+      have h1 : e.mtu.val < 2 ^ UScalarTy.U32.numBits := by
+        have := e.mtu.hmax
+        scalar_tac
+      have h2 : v4.HEADER.val = 20 := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
+      rw [Nat.mod_eq_of_lt h1, h2]
+      rfl
+    change ∃ r, (if payload < link then ok payload else ok link) = ok r ∧
+      r.val = min link.val (e.mtu.val - 20)
+    by_cases hb : payload < link
+    · exact ⟨payload, by simp [hb], by rw [← hval, min_eq_right (Nat.le_of_lt hb)]⟩
+    · exact ⟨link, by simp [hb], by rw [← hval, min_eq_left (Nat.le_of_not_gt hb)]⟩
+  · push Not at hh
+    by_cases hm : e.mtu = 0#u16
+    · simp [hm]
+    · simp [hm, hh hm]
+
+/-- Reducing an IPv4 path MTU changes exactly the tagged slot selected by the
+destination. The 68-byte floor is checked by the report reader. -/
+theorem lower_pmtu4_observed {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (dst : U32) (mtu : U16) (link : Nat)
+    (hlink : 68 ≤ link) (hwidth : link ≤ 65535)
+    (hpayload : h.payload_max.1.val = link - 20) (hmtu : 68 ≤ mtu.val)
+    (hfloor : (pathSlot4 h dst).mtu ≠ 0#u16 → 68 ≤ (pathSlot4 h dst).mtu.val) :
+    ∃ p : Std.Array PathMtu4 61#usize,
+      Host.lower_pmtu4 mem h dst mtu = ok { h with pmtu4 := p } ∧
+      ipv4CacheOf p = (ipv4CacheOf h.pmtu4).lower link dst.bv mtu.val := by
+  obtain ⟨r, hr, hrv⟩ := payload_max4_native mem h dst
+  have hlimit : r.val + 20 = (ipv4CacheOf h.pmtu4).limit link dst.bv := by
+    rw [ipv4CacheOf_limit, hrv, hpayload]
+    split
+    · rename_i hh
+      have := hfloor hh.1
+      omega
+    · omega
+  have hrbound : r.val ≤ link - 20 := by
+    rw [hrv, hpayload]
+    split
+    · exact min_le_left _ _
+    · exact Nat.le_refl _
+  have h20 : v4.HEADER.val = 20 := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
+  have hwidth32 : 65535 < 2 ^ UScalarTy.U32.numBits := by decide
+  have hcast : (UScalar.cast .U32 v4.HEADER).val = 20 := by
+    rw [UScalar.cast_val_eq, h20, Nat.mod_eq_of_lt (by omega)]
+  have hmtuCast : (UScalar.cast .U32 mtu).val = mtu.val := by
+    have := mtu.hmax
+    rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt (by scalar_tac)]
+  obtain ⟨threshold, hthreshold, htval⟩ :=
+    ok_of_spec (UScalar.add_spec (x := r) (y := UScalar.cast .U32 v4.HEADER) (by scalar_tac))
+  have htotal : threshold.val = (ipv4CacheOf h.pmtu4).limit link dst.bv := by
+    rw [htval, hcast, hlimit]
+  have hcmp : (UScalar.cast .U32 mtu < threshold) ↔
+      mtu.val < (ipv4CacheOf h.pmtu4).limit link dst.bv := by
+    change (UScalar.cast .U32 mtu).val < threshold.val ↔ _
+    rw [hmtuCast, htotal]
+  unfold Host.lower_pmtu4 Whole.Pmtu4Cache.lower
+  simp only [lift, bind_ok]
+  have hconvert : core.convert.num.FromU32U16.from mtu = UScalar.cast .U32 mtu := rfl
+  rw [hconvert, hr, bind_ok, hthreshold, bind_ok]
+  by_cases hh : mtu.val < (ipv4CacheOf h.pmtu4).limit link dst.bv
+  · obtain ⟨i, hi, hiv⟩ := pmtu4_slot_spec dst
+    obtain ⟨p, hp, hpv⟩ := ok_of_spec (Array.update_spec h.pmtu4 i ⟨dst, mtu⟩
+      (by rw [hiv]; simpa [Array.length] using Nat.mod_lt dst.val (by decide : 0 < 61)))
+    refine ⟨p, by simp [hcmp.mpr hh, hi, hp], ?_⟩
+    simp only [hh, ↓reduceIte]
+    funext j
+    have hi' : i.val = (Whole.Pmtu4Cache.slot dst.bv).val := hiv
+    by_cases he : j = Whole.Pmtu4Cache.slot dst.bv
+    · have hj : j.val = i.val := by rw [he, hi']
+      have hm : mtu ≠ 0#u16 := fun e => by rw [e] at hmtu; contradiction
+      simp only [ipv4CacheOf, hpv, Array.set_val_eq, hj, List.getElem_set_self]
+      rw [ite_eq_right hm, ite_eq_left he]
+    · have hj : i.val ≠ j.val := fun e => he (Fin.ext (e.symm.trans hi'))
+      simp [ipv4CacheOf, hpv, Array.set_val_eq, he, List.getElem_set_ne hj]
+  · have hn : ¬ UScalar.cast .U32 mtu < threshold := fun e => hh (hcmp.mp e)
+    exact ⟨h.pmtu4, by rw [ite_eq_right hn], by rw [ite_eq_right hh]⟩
+
+/-- The IPv4 receive limit is based on the link, and the send limit uses the
+cache entry for the remote address when the entry matches. -/
+theorem max_sizes4_native {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (query : U32 × U32 × U8)
+    (hlo : 576 ≤ s.host.config.mtu.val) (hhi : s.host.config.mtu.val ≤ 65535)
+    (hpayload : s.host.payload_max.1.val = s.host.config.mtu.val - 20) :
+    ∃ ans : U32 × U32,
+      Ip.max_sizes4 mem s now query = ok ans ∧ ans.1.val = s.host.config.mtu.val - 20 ∧
+      ans.2.val =
+        if (pathSlot4 s.host query.2.1).mtu ≠ 0#u16 ∧
+            (pathSlot4 s.host query.2.1).destination = query.2.1 then
+          min (s.host.config.mtu.val - 20) ((pathSlot4 s.host query.2.1).mtu.val - 20)
+        else s.host.config.mtu.val - 20 := by
+  apply ok_of_spec
+  have hlenMax : LENGTH_MAX = 65535#usize := by unfold LENGTH_MAX; rfl
+  have hhdr4 : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
+  unfold Ip.max_sizes4
+  rw [hlenMax, hhdr4]
+  have hgt : s.host.config.mtu > 576#usize ∨ s.host.config.mtu.val = 576 := by
+    by_cases h : s.host.config.mtu > 576#usize
+    · exact Or.inl h
+    · exact Or.inr (by scalar_tac)
+  have hem : (if s.host.config.mtu > 576#usize then ok s.host.config.mtu else ok 576#usize) ⦃ em => em.val = s.host.config.mtu.val ⦄ := by
+    rcases hgt with h | h
+    · simp [h, WP.spec_ok]
+    · have hng : ¬ (s.host.config.mtu > 576#usize) := by scalar_tac
+      simp [hng, WP.spec_ok, h]
+  obtain ⟨em, hem', hemv⟩ := ok_of_spec hem
+  rw [hem', bind_ok]
+  have hnotgt : ¬ (em > 65535#usize) := by scalar_tac
+  simp only [hnotgt, ↓reduceIte]
+  obtain ⟨diff, hdiff', hdiff⟩ := ok_of_spec (UScalar.sub_spec (x := em) (y := 20#usize) (by scalar_tac))
+  rw [hdiff', bind_ok, bind_ok]
+  obtain ⟨r, hr, hrv⟩ := payload_max4_native mem s.host query.2.1
+  rcases query with ⟨src, dst, tos⟩
+  dsimp only at hr hrv
+  change (do
+    let payload ← Host.payload_max4 mem s.host dst
+    ok (UScalar.cast .U32 diff, payload)) ⦃ _ ⦄
+  rw [hr, bind_ok, WP.spec_ok]
+  refine ⟨?_, by rw [hrv, hpayload]⟩
+  have diffVal : diff.val = em.val - 20 := hdiff.1
+  have hlt : s.host.config.mtu.val - 20 < 2 ^ UScalarTy.U32.numBits := by
+    have : 65535 < 2 ^ UScalarTy.U32.numBits := by decide
+    omega
+  rw [UScalar.cast_val_eq, diffVal, hemv, Nat.mod_eq_of_lt hlt]
+
+/-- The native query answers the IPv4 maximum-size rule under the cache
+reading. The caller establishes the floor of each occupied slot. -/
+theorem max_sizes4_observed {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (query : U32 × U32 × U8)
+    (cfg : HostConfig) (paths : HostPaths)
+    (hlo : 576 ≤ s.host.config.mtu.val) (hhi : s.host.config.mtu.val ≤ 65535)
+    (hpayload : s.host.payload_max.1.val = s.host.config.mtu.val - 20)
+    (hrcv : cfg.emtu4 = s.host.config.mtu.val)
+    (hsnd : paths.sendLimit cfg
+        ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩ =
+      s.host.config.mtu.val)
+    (hfloor : (pathSlot4 s.host query.2.1).mtu ≠ 0#u16 →
+      68 ≤ (pathSlot4 s.host query.2.1).mtu.val) :
+    ∃ ans : U32 × U32,
+      Ip.max_sizes4 mem s now query = ok ans ∧
+      Whole.MaxSizesWithPmtu4 cfg paths (ipv4CacheOf s.host.pmtu4)
+        ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩ ans.1.val ans.2.val := by
+  obtain ⟨ans, hquery, hr, hs⟩ := max_sizes4_native mem s now query hlo hhi hpayload
+  refine ⟨ans, hquery, rfl, ?_, ?_⟩
+  · change ans.1.val + 20 = cfg.emtu4
+    omega
+  · change ans.2.val + 20 =
+      (ipv4CacheOf s.host.pmtu4).limit (paths.sendLimit cfg
+        ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩)
+        (addr4 (natBytes 4 query.2.1.val))
+    rw [hsnd, addr4_natBytes, ipv4CacheOf_limit, hs]
+    split
+    · rename_i h
+      have := hfloor h.1
+      omega
+    · omega
+
 theorem pmtu6_slot_spec (d : U128) :
     ∃ s : Usize, pmtu6_slot d = ok s ∧ s.val = d.val % 61 := by
   unfold pmtu6_slot

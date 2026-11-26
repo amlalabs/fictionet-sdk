@@ -63,6 +63,64 @@ open FictionetSpec.Ip (Ipv4Datagram Icmp4Action Icmp6Action Icmp4ErrorContext Ip
   icmp4Meaning Ipv4IdentificationUnique Ipv6IdentificationUnique Ipv6Split
   Ipv6Fragmentation Ipv6Parts natBytes)
 
+/-- The destination and MTU kept in each slot of the IPv4 transport size cache. -/
+abbrev Pmtu4Cache := Fin 61 → Option (BitVec 32 × Nat)
+
+/-- The slot selected by the IPv4 destination. -/
+def Pmtu4Cache.slot (destination : BitVec 32) : Fin 61 :=
+  ⟨destination.toNat % 61, Nat.mod_lt _ (by decide)⟩
+
+/-- Use a cached MTU only for the destination that occupies the slot. -/
+def Pmtu4Cache.limit (cache : Pmtu4Cache) (link : Nat) (destination : BitVec 32) : Nat :=
+  match cache (slot destination) with
+  | some (tag, mtu) => if tag = destination then min link mtu else link
+  | none => link
+
+/-- A lower estimate replaces the old entry in its slot. -/
+def Pmtu4Cache.lower (cache : Pmtu4Cache) (link : Nat) (destination : BitVec 32)
+    (mtu : Nat) : Pmtu4Cache :=
+  if mtu < cache.limit link destination then
+    fun i => if i = slot destination then some (destination, mtu) else cache i
+  else cache
+
+/-- Learn from the parsed fields of a validated Fragmentation Needed quote
+(RFC 1191 sections 3 and 5). A zero report uses the first plateau below the
+corrected quoted length and replaces the slot only when that estimate is lower. -/
+def Pmtu4Cache.learn (cache : Pmtu4Cache) (link : Nat) (destination : BitVec 32)
+    (reported total header : Nat) : Pmtu4Cache :=
+  if total ≤ 68 ∨ total ≤ header then cache
+  else if reported = 0 then
+    let corrected := if cache.limit link destination ≤ total then total - header else total
+    let mtu := ([32000, 17914, 8166, 4352, 2002, 1492, 1006, 508, 296].find?
+      (fun p => p < corrected)).getD 68
+    cache.lower link destination mtu
+  else if reported < total then cache.lower link destination (max 68 reported)
+  else cache
+
+/-- Apply the IPv4 maximum-size rule with the learned ceiling for this query.
+The configuration used by other steps is unchanged. -/
+def MaxSizesWithPmtu4 (cfg : HostConfig) (paths : HostPaths) (cache : Pmtu4Cache)
+    (k : PathKey) (mmsR mmsS : Nat) : Prop :=
+  MaxSizes4 { cfg with mtu4 := cache.limit (paths.sendLimit cfg k) (addr4 k.destination),
+                       discover4 := false } paths k false mmsR mmsS
+
+/-- A verified Fragmentation Needed quote can update the path to the
+quoted destination. Other ICMP messages leave the transport size cache alone. -/
+def Pmtu4Cache.observeIcmp (cache : Pmtu4Cache) (cfg : HostConfig)
+    (packet : List UInt8) (link : StackBoundary.LinkCast) : Pmtu4Cache :=
+  let recipient := destination4 packet
+  let message := payload4 packet
+  let quote := message.drop 8
+  let remote := addr4 (destination4 quote)
+  if cfg.local4 recipient = true ∧ link ≠ .broadcast ∧
+      Wire.onesSum (FictionetSpec.Ip.toWire message) = 65535 ∧
+      FictionetSpec.Ip.icmpType message = 3 ∧ FictionetSpec.Ip.icmpCode message = 4 ∧
+      (quotedProtocol4 quote).isSome = true ∧ source4 quote = recipient ∧
+      remote.toNat / 2 ^ 24 ≠ 0 ∧ remote.toNat / 2 ^ 24 ≠ 127 ∧ remote.toNat / 2 ^ 28 < 14 then
+    cache.learn cfg.mtu4 remote (FictionetSpec.Ip.be16 message 6)
+      (FictionetSpec.Ip.v4TotalLength quote) (FictionetSpec.Ip.v4HeaderLen quote)
+  else cache
+
 /-- The host's state as `rfc/ip` reads it:
 * `paths`: routing cache and PMTU state (`HostPaths`),
 * `owed`: ICMP messages decided and not yet sent, in order,
@@ -97,6 +155,8 @@ structure State where
   held : Option Key := none
   /-- Whether an application is acquiring this interface’s IPv4 address. -/
   acquiring4 : Bool := false
+  /-- IPv4 path MTUs learned for transport size queries in this configuration. -/
+  pmtu4 : Pmtu4Cache := fun _ => none
 
 /-- A host starts with its paths' initial state, nothing owed, no error or
 packet sent, no open reassembly, and no held reassembled unit, with room to
@@ -105,7 +165,8 @@ datagrams", RFC 1122 3.3.2) and to owe at least one ICMP message (an Echo
 Reply, RFC 1122 3.2.2.6). -/
 def State.Initial (q : State) : Prop :=
   q.paths.Initial ∧ q.owed = [] ∧ q.errors6 = [] ∧ q.sent4 = [] ∧ q.sent6 = [] ∧
-    q.sent6Frag = [] ∧ q.reasm = [] ∧ q.held = none ∧ 1 ≤ q.slots ∧ 1 ≤ q.ring ∧ q.acquiring4 = false
+    q.sent6Frag = [] ∧ q.reasm = [] ∧ q.held = none ∧ 1 ≤ q.slots ∧ 1 ≤ q.ring ∧ q.acquiring4 = false ∧
+    q.pmtu4 = (fun _ => none)
 
 /-- Why the transports hand a datagram back: no transport takes its protocol
 ("the user addressed does not exist", RFC 791 3.3; "the designated transport
@@ -693,7 +754,8 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         RecvIcmp4 cfg p link out ch.timestampOption ∧
         ∃ paths owed', Answer4 cfg ch now q.paths p link act owe paths ∧
           Rerouted cfg paths q.owed owed' ∧
-          q' = { q with paths := paths, owed := owed' ++ owe }
+          q' = { q with paths := paths, owed := owed' ++ owe,
+                        pmtu4 := q.pmtu4.observeIcmp cfg p link }
   | .icmp6 now p _ out act owe, q' =>
       (match act with
        | .toUpperLayer _ _ => RecvIcmp6 cfg p out
@@ -822,6 +884,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         ∃ paths owed', Answer4 cfg ch now q.paths full link act owe paths ∧
           Rerouted cfg paths q.owed owed' ∧
           q' = { q with paths := paths, owed := owed' ++ owe,
+                        pmtu4 := q.pmtu4.observeIcmp cfg full link,
                         reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
                         held := if q.held = some k then none else q.held }
   | .dropReasm4 k, q' =>
@@ -955,7 +1018,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
       q' = { q with owed := q.owed.filter (fun f => decide (f.nextHop ≠ nh)) }
   | .raise now k pmtu, q' => ∃ paths, PmtuRaised cfg q.paths now k pmtu paths ∧ q' = { q with paths := paths }
   | .forget now k, q' => ∃ paths, PathForgotten cfg q.paths now k paths ∧ q' = { q with paths := paths }
-  | .maxSizes k mmsR mmsS, q' => MaxSizes4 cfg q.paths k false mmsR mmsS ∧ q' = q
+  | .maxSizes k mmsR mmsS, q' => MaxSizesWithPmtu4 cfg q.paths q.pmtu4 k mmsR mmsS ∧ q' = q
   | .setAcquiring4 acquiring, q' => q' = { q with acquiring4 := acquiring }
 
 /-- Control-only inputs for IP: only ICMPv4 packets, accepted ICMPv6 packets, or
