@@ -348,7 +348,7 @@ theorem conn_recovery_ack_rfc (x d : conn.Conn B E) (acked ack : U64) (flight : 
       d.resend = (if x.send.una >= x.send_cold.rxt then .First else .No) ∧
       d.karn = x.karn) ∧
     (d.congestion.recovery ≠ .Fast → d.resend = .No) := by
-  obtain ⟨c, d1, hc, hd1, hnp, hp⟩ := TcpLayerArrive.recovery_ack_steps iR iM eR eM x d acked ack h
+  obtain ⟨_, c, d1, _, hc, hd1, hnp, hp⟩ := TcpLayerArrive.recovery_ack_steps iR iM eR eM x d acked ack h
   obtain ⟨hspec, -, -, hrep⟩ :=
     recovery_ack_rfc x.congestion c acked ack flight hfast hrepair hc
   obtain ⟨h1, h2, -⟩ := TcpLayerArrive.recovery_acked_cases iR iM eR eM _ d1 hd1
@@ -388,8 +388,8 @@ theorem conn_recovery_ack_full_rfc (x d : conn.Conn B E) (acked ack : U64) (flig
           { x.send_cold with
             prev_loss_start := ack, prev_loss_end := endEst,
             sack_resent := 0#u64, ep_seg_budget := 0#u64,
-            ep_seg_sent := 0#u64, ep_round_end := 0#u64 } } := by
-  obtain ⟨c, d1, hc, hd1, _, hp⟩ := TcpLayerArrive.recovery_ack_steps iR iM eR eM x d acked ack h
+            ep_seg_sent := 0#u64 } } := by
+  obtain ⟨_, c, d1, _, hc, hd1, _, hp⟩ := TcpLayerArrive.recovery_ack_steps iR iM eR eM x d acked ack h
   obtain ⟨hspec, hnone, -⟩ := recovery_ack_full_rfc x.congestion c acked ack flight hfull hc
   obtain ⟨h1, -, -⟩ := TcpLayerArrive.recovery_acked_cases iR iM eR eM _ d1 hd1
   have e := h1 (fun hf : c.recovery = .Fast => by rw [hnone] at hf; cases hf)
@@ -406,17 +406,18 @@ theorem conn_recovery_ack_sack_rfc (x d : conn.Conn B E) (acked ack : U64)
     (hfast : x.congestion.recovery = .Fast) (hrepair : x.congestion.repair = .Sack)
     (hpartial : ¬ x.congestion.recover.val < ack.val)
     (h : arrive.Conn.recovery_ack iR iM eR eM x acked ack = ok d) :
-    let epSent : U64 := if ack ≥ x.send_cold.ep_round_end then 0#u64 else x.send_cold.ep_seg_sent
-    ∃ c, congestion.recovery_ack x.congestion acked ack = ok c ∧
+    ∃ epSent c,
+      arrive.Conn.ep_round_ack iR iM eR eM x ack =
+        ok { x with send_cold := { x.send_cold with ep_seg_sent := epSent } } ∧
+      congestion.recovery_ack x.congestion acked ack = ok c ∧
       arrive.Conn.sack_recovery iR iM eR eM
         { x with congestion := c, send_cold := { x.send_cold with ep_seg_sent := epSent } } = ok d := by
-  dsimp only
-  obtain ⟨c, d1, hc, hd1, hnp, _⟩ := TcpLayerArrive.recovery_ack_steps iR iM eR eM x d acked ack h
+  obtain ⟨epSent, c, d1, epRun, hc, hd1, hnp, _⟩ := TcpLayerArrive.recovery_ack_steps iR iM eR eM x d acked ack h
   rw [hnp hpartial]
   obtain ⟨-, -, -, -, hrep, hrec, -⟩ :=
     recovery_ack_sack_rfc x.congestion c acked ack hrepair hpartial hc
   obtain ⟨-, -, h3⟩ := TcpLayerArrive.recovery_acked_cases iR iM eR eM _ d1 hd1
-  exact ⟨c, hc, h3 (hrec.trans hfast) (hrep.trans hrepair)⟩
+  exact ⟨epSent, c, epRun, hc, h3 (hrec.trans hfast) (hrep.trans hrepair)⟩
 
 end Conn
 
