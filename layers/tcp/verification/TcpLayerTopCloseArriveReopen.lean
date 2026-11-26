@@ -2368,6 +2368,65 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
   show t' = (tcpHostForm config.receive_bytes key).clock l now
   rw [← hnow1_clk]; exact ht'.symm
 
+/-- Dispatch a live TIME-WAIT arrival by its decoded native reopen guard.
+The continuation receives the negative guard for the same datagram. -/
+theorem arrive_phase3_reopen_or_stay {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
+    {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (target : TargetsRow mem s b i row hasFin) (timeWait : row.state = .TimeWait)
+    (notDue : isTimeWaitDue row (if now > s.clock then now else s.clock) = false)
+    (notUserTimeout : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
+      row.user_timeout_at.val ≤ (if now > s.clock then now else s.clock).val))
+    (stay : (∀ decoded seg,
+      (∃ proto dg src dst net bytes sy,
+        b = .Upward (.Transport proto dg) ∧
+        fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
+        network_of src dst = ok (some net) ∧
+        fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes ∧
+        fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) ∧
+        arrive.seg_of decoded (Slice.len bytes) = ok seg ∧
+        syns_of dg = ok sy ∧ syn_ignored decoded.fields.flags sy net = ok false ∧
+        Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i)) →
+      canReopenTw row seg = false) → ArriveObl mem laws config key s l h now b) :
+    ArriveObl mem laws config key s l h now b := by
+  have witness := target
+  obtain ⟨proto, dg, src, dst, net, bytes, decoded, _, arrival, addr, network, octets,
+    decode, _, _, _, _, _⟩ := witness
+  obtain ⟨_, _, _, offset, _⟩ := decode_received_ok_hdr_facts decode
+  obtain ⟨seg, readSeg, _⟩ := seg_of_spec decoded bytes offset
+  have sameSegment : ∀ {proto' dg' src' dst' net' bytes' decoded' seg'},
+      b = .Upward (.Transport proto' dg') →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg' = ok (src', dst') →
+      network_of src' dst' = ok (some net') →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg' = ok bytes' →
+      fictionet_proto_tcp.segment.decode_received net' bytes' = ok (.Ok decoded') →
+      arrive.seg_of decoded' (Slice.len bytes') = ok seg' → seg' = seg := by
+    intro proto' dg' src' dst' net' bytes' decoded' seg' arrival' addr' network' octets' decode' readSeg'
+    rw [arrival] at arrival'
+    cases arrival'
+    rw [addr] at addr'
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective addr')
+    rw [network] at network'
+    obtain rfl := Option.some.inj (Result.ok_injective network')
+    rw [octets] at octets'
+    obtain rfl := Result.ok_injective octets'
+    rw [decode] at decode'
+    have matched := Result.ok_injective decode'
+    cases matched
+    rw [readSeg] at readSeg'
+    exact (Result.ok_injective readSeg').symm
+  cases guard : canReopenTw row seg
+  · apply stay
+    rintro _ _ ⟨_, _, _, _, _, _, _, a, addresses, net, octets, decoded, read, -⟩
+    rw [sameSegment a addresses net octets decoded read, guard]
+  · refine arrive_phase3_reopen mem laws config key now b rel target timeWait notDue notUserTimeout ?_
+    rintro _ _ ⟨_, _, _, _, _, _, _, a, addresses, net, octets, decoded, read, -⟩
+    rw [sameSegment a addresses net octets decoded read, guard]
+
 #print axioms TcpLayerTopCloseArriveReopen.arrive_phase3_reopen
+#print axioms TcpLayerTopCloseArriveReopen.arrive_phase3_reopen_or_stay
 
 end TcpLayerTopCloseArriveReopen
