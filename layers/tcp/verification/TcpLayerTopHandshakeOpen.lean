@@ -3347,8 +3347,9 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
             · exact hrows0.est_fin_none j rj hsj established
           echo_negotiated := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · exact TcpLayerTopHandshakeConnOps.open_active_echo _ _ _ _ (bufLaw laws) hoa
+            · have opened := TcpLayerTopHandshakeConnOps.open_active_echo _ _ _ _ (bufLaw laws) hoa
                 (hrows0.echo_negotiated at_ row hslot)
+              exact opened
             · exact hrows0.echo_negotiated j rj hsj
           rx_shift_eq := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
