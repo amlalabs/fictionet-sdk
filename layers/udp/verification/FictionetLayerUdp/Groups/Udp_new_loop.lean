@@ -12,6 +12,7 @@ public import FictionetLayerUdp.Groups.memory_Layout
 public import FictionetLayerUdp.Groups.memory_Arenas
 public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.memory_HostConfig
+public import FictionetLayerUdp.Groups.source4_of_loop
 public import FictionetLayerUdp.Groups.any_group_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -118,12 +119,16 @@ def Udp.new
             then
               let rows ←
                 Udp.new_loop memoryMemoryInst count arenas.rows 0#usize
+              let a1 ←
+                memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref
+                  arenas.addresses
+              let i ← source4_of host.source4 a1
               ok (some
                 {
                   rows,
                   turn := 0#usize,
                   chosen := core.num.Usize.MAX,
-                  source4 := host.source4,
+                  source4 := i,
                   source6 := host.source6,
                   addresses := arenas.addresses,
                   size4_max := host.size4_max,

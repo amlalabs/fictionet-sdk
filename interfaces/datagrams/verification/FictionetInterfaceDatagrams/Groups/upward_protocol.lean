@@ -36,7 +36,6 @@ def Up.Insts.Fictionet_coreLayerRouted.protocol
   {D : Type _} {E : Type _} (self : Up D E) : Result Std.U8 := do
   match self with
   | Up.Upward u => upward_protocol u
-  | Up.PathMtu protocol _ => ok protocol
   | Up.ProbeDue protocol _ => ok protocol
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl fictionet_core::layer::Routed for fictionet_interface_datagrams::Up<D, E>}]
