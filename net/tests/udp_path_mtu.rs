@@ -243,3 +243,35 @@ fn packet_too_big_reaches_the_udp_socket_as_the_mtu_drops() {
     }
     host.send(to, 500);
 }
+
+#[test]
+fn udp_max_sizes_follows_the_ipv4_destination_path() {
+    let local = IpAddress::Ipv4(LOCAL4);
+    let remote = IpAddress::Ipv4(REMOTE4);
+    let other = IpAddress::v4(192, 168, 1, 3);
+    let mut host = Host::new(IpCidr::new(local, 24));
+    let before = host.iface.udp_max_sizes(local, remote, 0);
+    assert_eq!(before.1, 1480);
+
+    let sent = host.send(IpEndpoint::new(remote, REMOTE_PORT), 1400);
+    host.arrive(frag_needed(&sent, 1300));
+
+    assert_eq!(host.iface.udp_max_sizes(local, remote, 0), (before.0, 1280));
+    assert_eq!(host.iface.udp_max_sizes(local, other, 0), before);
+}
+
+#[test]
+fn udp_max_sizes_follows_the_ipv6_destination_path() {
+    let local = IpAddress::Ipv6(Ipv6Address::from_bits(LOCAL6));
+    let remote = IpAddress::Ipv6(Ipv6Address::from_bits(REMOTE6));
+    let other = IpAddress::Ipv6(Ipv6Address::from_bits(REMOTE6 + 1));
+    let mut host = Host::new(IpCidr::new(local, 64));
+    let before = host.iface.udp_max_sizes(local, remote, 0);
+    assert_eq!(before.1, 1460);
+
+    let sent = host.send(IpEndpoint::new(remote, REMOTE_PORT), 1400);
+    host.arrive(too_big(&sent, 1400));
+
+    assert_eq!(host.iface.udp_max_sizes(local, remote, 0), (before.0, 1360));
+    assert_eq!(host.iface.udp_max_sizes(local, other, 0), before);
+}

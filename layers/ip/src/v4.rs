@@ -519,9 +519,47 @@ fn icmp<'a, M: Memory>(
     if (kind != 3) & (kind != 11) & (kind != 12) {
         return Arrival::Done;
     }
+    if kind == 3 && code == 4 && matches!(arrived.cast, Cast4::Ours) {
+        fragmentation_needed(host, h.destination, message);
+    }
     match quoted(host, &h, arrived, d) {
         Some(e) => Arrival::Up(e),
         None => Arrival::Done,
+    }
+}
+
+/// Learn the path of the quoted packet when the ICMP recipient sent it.
+fn fragmentation_needed<M: Memory>(host: &mut Host<M>, local: u32, message: &[u8]) {
+    let invoking = &message[8..];
+    let Some(original) = ipv4::quoted(invoking) else {
+        return;
+    };
+    let source = u32::from_be_bytes([invoking[12], invoking[13], invoking[14], invoking[15]]);
+    let destination = u32::from_be_bytes([invoking[16], invoking[17], invoking[18], invoking[19]]);
+    if source != local || !is_unicast4(destination) {
+        return;
+    }
+    let total = u16::from_be_bytes([invoking[2], invoking[3]]);
+    if total <= 68 || usize::from(total) <= original.header_len {
+        return;
+    }
+    let announced = u16::from_be_bytes([message[6], message[7]]);
+    if announced == 0 {
+        let estimate = host.payload_max4(destination) + HEADER as u32;
+        let corrected = if u32::from(total) >= estimate {
+            total.saturating_sub(original.header_len as u16)
+        } else {
+            total
+        };
+        for plateau in [32_000, 17_914, 8166, 4352, 2002, 1492, 1006, 508, 296] {
+            if plateau < corrected {
+                host.lower_pmtu4(destination, plateau);
+                return;
+            }
+        }
+        host.lower_pmtu4(destination, 68);
+    } else if announced < total {
+        host.lower_pmtu4(destination, announced.max(68));
     }
 }
 
