@@ -71,10 +71,16 @@ What is not proved here is named, each as its own premise:
   the RFC 3168 section 6.1.2 hold on a full ACK without ECN-Echo. Its floor
   against the RTO after this ACK's sample does not follow from the old
   row's floor: the sample can raise the RTO past the stored deadline;
-* `w_karn_sample`: when this ACK cleared an active Karn marker with
-  timestamps off (RFC 6298 section 3, `sample_karn`), the reaction entries
-  `es` record an RTT sample; `karn_sync` then follows
-  (`karn_cleared_by_rtt_reaction`);
+* `w_karn_covered`: the run clears an active Karn marker with timestamps
+  off only when this ACK covers it (`sample_karn`). The NewReno partial-ACK
+  branch of `recovery_acked` (arrive.rs, `karn.active = false` after
+  `ep_partial := Seen`) clears the marker without covering it, so this
+  premise does not hold there;
+* `w_rtt_owed`: the RTT sample RFC 6298 section 3 owes for a once-sent
+  segment the ACK newly acknowledges is in the reaction entries (the
+  `hrtt_new` obligation of `proc_rx_react_burst_ok`). With
+  `w_karn_covered` and the old row's `karn_sync`, `karn_sync` of the
+  processed row follows (`karn_owed_sample`, `karn_cleared_by_rtt_reaction`);
 * `w_est_fin_unsent`: an ESTABLISHED row has not sent its FIN; no
   `RowsInv` clause says so, and `state_sync` needs it (an ACK covering a
   sent FIN would make `ourFinAcked` true on a row that stays ESTABLISHED);
@@ -350,6 +356,53 @@ theorem ack_armed_react {Bf Rn : Type} {row : conn.Conn Bf Rn} {clock : Nat}
   · exact Or.inr (Or.inl ⟨a, b, c.imp (TcpLayerTopDataKept.ackDeferredBelow_mono hsub) id⟩)
   · exact Or.inr (Or.inr h4)
 
+open TcpLayerTopDataGeneralGoAckObs (proto_procInc) in
+/-- An active Karn marker that an ACK covers names a once-sent segment the ACK
+newly acknowledges (`karn_sync`): the RTT sample the RFC owes for it
+(`w_rtt_owed`) is in the reaction entries. -/
+theorem karn_owed_sample {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
+    {rs : ReceiveState} {x : Rx} {m : RecvMore} {es : List (Entry Msg)} {ack : U64}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hnew : (sndState (procInc inc [.received x m]).agreed
+      (procInc inc [.received x m]).proto).una = UInt32.ofNat ack.val)
+    (hamx : ack.val ≤ c.send.max.val)
+    (hact_k : c.karn.active = true) (hcov : c.karn.seq.val ≤ ack.val)
+    (w_rtt_owed : ∀ i s n, i < (entries inc.log).length →
+      (entries inc.log)[i]? = some (.sent s n) →
+      streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true →
+      sentOnce inc.agreed (entries inc.log) i s →
+      (∃ y, occupies s.seg y = true ∧ outstanding (sndState inc.agreed inc.proto) y = true ∧
+        lt32 y (sndState inc.agreed (inc.proto ++ [Event.received x])).una = true) →
+      ∃ (j t delay : Nat), es[j]? = some (Entry.rtt t delay)) :
+    ∃ (j t delay : Nat), es[j]? = some (Entry.rtt t delay) := by
+  obtain ⟨hlo, hhi, i, s0, n0, hi, hent, -, hstream, honce, hocc⟩ := (hm.karn_sync hft).1 hact_k
+  apply w_rtt_owed i s0 n0 hi hent hstream honce
+  have hfl := env.flight_le
+  have hum := env.una_le_max
+  have hiu := env.iss_le_una
+  refine ⟨UInt32.ofNat (c.karn.seq.val - 1), hocc, ?_, ?_⟩
+  · obtain ⟨o_is, o_un, o_mx, -⟩ := hm.snd_sync hft (by omega)
+    unfold TcpProtoSpec.outstanding
+    rw [o_is, o_un, o_mx]
+    simp only [Option.isSome_some, Bool.true_and]
+    rw [TcpLayerTopDataProcPos.inRange32_iff_nat,
+      TcpLayerTopDataProcPos.ofNat32_sub_toNat (by omega) (by omega),
+      TcpLayerTopDataProcPos.ofNat32_sub_toNat (by omega) (by omega)]
+    omega
+  · have hp1 : (procInc inc [.received x m]).proto = inc.proto ++ [.received x] := by
+      rw [proto_procInc]; simp [proj]
+    have hnew' : (sndState inc.agreed (inc.proto ++ [Event.received x])).una =
+        UInt32.ofNat ack.val := by
+      rw [← hp1]; exact hnew
+    rw [hnew', TcpLayerArrive.lt32_nat, TcpLayerArrive.ofNat32, TcpLayerArrive.ofNat32]
+    simp only [decide_eq_true_eq]
+    omega
+
 open TcpLayerTopDataGeneralGoAckObs (cwndOnly_proj txs_cwnd) in
 open TcpLayerTopDataProcBurstObs (cwndReduced_proto_obs) in
 /-- `RowMatchesInc.ts_sync` reads the log through `tsState` and `bytesSent`,
@@ -448,8 +501,18 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         min (t_arm + max 1000 c2.rtt.rto.val) seq.FAR.val ≤ c2.timers.retransmit.val)
     -- an ESTABLISHED row has not sent its FIN (no `RowsInv` clause says so)
     (w_est_fin_unsent : ∀ at' : U64, c.send.fin ≠ conn.Fin.Sent at')
-    -- the RTT sample of a Karn marker this ACK cleared, in the reaction entries
-    (w_karn_sample : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
+    -- the run clears an active Karn marker with timestamps off only when this ACK covers it
+    -- (RFC 6298 section 3: `sample_karn`)
+    (w_karn_covered : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
+      c.karn.seq.val ≤ ack.val)
+    -- the RTT sample the RFC owes for a once-sent segment this ACK newly acknowledges
+    -- (`hrtt_new` of `TcpLayerTopDataProcBurst.proc_rx_react_burst_ok`), in the reaction entries
+    (w_rtt_owed : ∀ i s n, i < (entries inc.log).length →
+      (entries inc.log)[i]? = some (.sent s n) →
+      streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true →
+      sentOnce inc.agreed (entries inc.log) i s →
+      (∃ y, occupies s.seg y = true ∧ outstanding (sndState inc.agreed inc.proto) y = true ∧
+        lt32 y (sndState inc.agreed (inc.proto ++ [Event.received x])).una = true) →
       ∃ (j t delay : Nat), es[j]? = some (Entry.rtt t delay))
     -- the other fields of the processed row's match
     (hfields : ∀ f : Fld, f ≠ .snd_sync → f ≠ .written_eq → f ≠ .send_buf_bytes →
@@ -628,6 +691,22 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
   have hsend_fields := TcpLayerTopDataGeneralGoHost.advancing_ack_send_fields (l' := l')
     (nm' := slotRecordId at_ c') (x := x) (m := m) (bufLaw laws) (runsLaw laws) env hmatch0 hest
     hgo hlift hadv frame hes (hRows.send_max_le_buf at_ c hslot hft) o_fin
+  -- A Karn marker this ACK covers names a once-sent segment it newly acknowledges, whose
+  -- RTT sample the RFC owes.
+  have w_karn_sample : c'.agreed.stamps = .Off → c'.karn.active = false →
+      c.karn.active = true → ∃ (j t delay : Nat), es[j]? = some (Entry.rtt t delay) := by
+    intro hoff hcl hact_k
+    have hft2 : HasFourTuple c'.state := by rw [t_st]; trivial
+    have hlt2 : c'.send.iss.val < c'.send.max.val := by
+      rw [congrArg UScalar.val k_iss, congrArg UScalar.val k_max]
+      exact Nat.lt_of_lt_of_le hsa env.una_le_max
+    have h := TcpLayerTopDataGeneralGoAckSndRow.go_snd_sync (m := m) (x := x) (bufLaw laws)
+      (runsLaw laws) env hmatch0 hest hsa hshift hseg hsyn hack harr_x hact_x hgo t_send hft2 hlt2
+    have hnew := h.2.1
+    rw [k_una] at hnew
+    exact karn_owed_sample env hmatch0 hft hnew (le_of_eq_of_le (congrArg UScalar.val k_una).symm
+        (le_of_le_of_eq (Nat.le_trans t_un t_nm) (congrArg UScalar.val k_max)))
+      hact_k (w_karn_covered hoff hcl hact_k) w_rtt_owed
   have hkarn : Fld.karn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     by_cases hcl : c'.agreed.stamps = .Off ∧ c'.karn.active = false ∧ c.karn.active = true
     · obtain ⟨j, t, delay, sample⟩ := w_karn_sample hcl.1 hcl.2.1 hcl.2.2
