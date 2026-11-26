@@ -529,21 +529,7 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
       have hre_le := reactionEnd_le_length tr i hlti
       exact ⟨k, t', c, hik, by rw [reactionEnd_snoc_nonReaction tr e i hlti hnr]; exact hkre,
         by rw [getElem?_snoc_lt (by omega)]; exact hk, hc⟩
-    · intro i j s n x m ep hij hi hj hss hep hocc
-      obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (ta_ne_received he x m)
-      have hlti : i < tr.length := by omega
-      rw [getElem?_snoc_lt hlti] at hi
-      rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss hep
-      rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
-      rw [List.length_append, List.length_singleton]
-      refine Nat.le_trans (Nat.le_of_eq ?_) (hLossRec.2.1 i j s n x m ep hij hi hj' hss hep hocc)
-      congr 1
-      rw [range_filter_snoc_lt tr.length _ (j - 1) (by omega) (fun k hk => by
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hk; omega)]
-      apply List.filter_congr
-      intro k hk
-      rw [List.mem_range] at hk
-      rw [getElem?_snoc_lt hk, take_snoc_of_le (Nat.le_of_lt hk)]
+    · exact recoveryRoundOk_snoc_nonSend hLossRec.2.1 (ta_ne_sent he)
     · intro i x m hi hrep _
       obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (ta_ne_received he x m)
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hrep
