@@ -1261,8 +1261,9 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
       exact hNB.rto_floor i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 hrt_ne
     · intro i r0 inc0 hact_i hper_ne
       exact hNB.persist_floor i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 hper_ne
-    · intro i r0 inc0 hact_i hper_ne
-      exact hNB.persist_at_una i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 hper_ne
+    · intro i r0 inc0 hact_i
+      exact (hNB.persist_at_una i r0 inc0 (hact_to_old i r0 inc0 hact_i).2).clock_mono (by
+        rw [hs'_clk]; omega)
     · intro i r0 inc0 hact_i htw
       exact hNB.time_wait_exact i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 htw
     · intro i r0 hs' hne_tw

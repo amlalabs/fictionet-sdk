@@ -2446,12 +2446,14 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
         obtain ⟨ta, hta1, hta2⟩ := hNB.persist_floor at_ row inc hact0_at hper_ne
         exact ⟨ta, Nat.le_trans hta1 hnow_ge, hta2⟩
       · exact hNB.persist_floor i r0 inc0 hact0 hper_ne
-    · intro i r0 inc0 hact_i hper_ne
+    · intro i r0 inc0 hact_i
+      have clock : s.clock.val ≤ s'.clock.val := by rw [hs'_clk]; exact Nat.le_max_right _ _
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0
-        rw [htimers] at hper_ne; rw [hsend]
-        exact hNB.persist_at_una at_ row inc hact0_at hper_ne
-      · exact hNB.persist_at_una i r0 inc0 hact0 hper_ne
+        unfold PersistWake
+        rw [htimers, hsend, hagreed]
+        exact (hNB.persist_at_una at_ row inc hact0_at).clock_mono clock
+      · exact (hNB.persist_at_una i r0 inc0 hact0).clock_mono clock
     · intro i r0 inc0 hact_i htw
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0; exact absurd (hstate ▸ htw) hnot_tw

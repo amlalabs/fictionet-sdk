@@ -935,7 +935,8 @@ private theorem call_abort_tw_expired
     · exact {
         rto_floor := fun j r' c hact hne0 => hnb.rto_floor j r' c (hactBack j r' c hact).2 hne0
         persist_floor := fun j r' c hact hne0 => hnb.persist_floor j r' c (hactBack j r' c hact).2 hne0
-        persist_at_una := fun j r' c hact hne0 => hnb.persist_at_una j r' c (hactBack j r' c hact).2 hne0
+        persist_at_una := fun j r' c hact =>
+          (hnb.persist_at_una j r' c (hactBack j r' c hact).2).clock_mono hle
         time_wait_exact := fun j r' c hact htw => hnb.time_wait_exact j r' c (hactBack j r' c hact).2 htw
         time_wait_only := fun j r' hsl hntw => by
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
@@ -1922,7 +1923,8 @@ private theorem call_abort_no_sends
     · exact {
         rto_floor := fun j r' c hact hne0 => hnb.rto_floor j r' c (hactBack j r' c hact).2 hne0
         persist_floor := fun j r' c hact hne0 => hnb.persist_floor j r' c (hactBack j r' c hact).2 hne0
-        persist_at_una := fun j r' c hact hne0 => hnb.persist_at_una j r' c (hactBack j r' c hact).2 hne0
+        persist_at_una := fun j r' c hact =>
+          (hnb.persist_at_una j r' c (hactBack j r' c hact).2).clock_mono hle
         time_wait_exact := fun j r' c hact htw => hnb.time_wait_exact j r' c (hactBack j r' c hact).2 htw
         time_wait_only := fun j r' hsl hntw => by
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
@@ -2961,7 +2963,8 @@ theorem call_abort
           exact {
             rto_floor := fun j r' c hact hne0 => hnb.rto_floor j r' c (hactBack j r' c hact).2 hne0
             persist_floor := fun j r' c hact hne0 => hnb.persist_floor j r' c (hactBack j r' c hact).2 hne0
-            persist_at_una := fun j r' c hact hne0 => hnb.persist_at_una j r' c (hactBack j r' c hact).2 hne0
+            persist_at_una := fun j r' c hact =>
+              (hnb.persist_at_una j r' c (hactBack j r' c hact).2).clock_mono hle
             time_wait_exact := fun j r' c hact htw => hnb.time_wait_exact j r' c (hactBack j r' c hact).2 htw
             time_wait_only := fun j r' hsl hntw => by
               rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩

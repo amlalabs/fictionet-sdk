@@ -1117,10 +1117,11 @@ theorem tcpTopRel_set_ts_offset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
         rcases (hact_iff i r0 inc).mp ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
         · exact hnb.persist_floor at_ row inc ha0 hpt
         · exact hnb.persist_floor i r0 inc ha0 hpt
-      persist_at_una := fun i r0 inc ha hpt => by
+      persist_at_una := fun i r0 inc ha => by
+        rw [hf_clk]
         rcases (hact_iff i r0 inc).mp ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
-        · exact hnb.persist_at_una at_ row inc ha0 hpt
-        · exact hnb.persist_at_una i r0 inc ha0 hpt
+        · exact hnb.persist_at_una at_ row inc ha0
+        · exact hnb.persist_at_una i r0 inc ha0
       time_wait_exact := fun i r0 inc ha htw => by
         rcases (hact_iff i r0 inc).mp ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
         · exact hnb.time_wait_exact at_ row inc ha0 htw
@@ -1535,7 +1536,9 @@ theorem step_flush_row_reset_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     · refine
         { rto_floor := fun j rj c0 ha => hnb.rto_floor j rj c0 (hact_cases j rj c0 ha).2
           persist_floor := fun j rj c0 ha => hnb.persist_floor j rj c0 (hact_cases j rj c0 ha).2
-          persist_at_una := fun j rj c0 ha => hnb.persist_at_una j rj c0 (hact_cases j rj c0 ha).2
+          persist_at_una := fun j rj c0 ha => by
+            rw [hfl_clk]
+            exact (hnb.persist_at_una j rj c0 (hact_cases j rj c0 ha).2).clock_mono hclk_le
           time_wait_exact := fun j rj c0 ha => hnb.time_wait_exact j rj c0 (hact_cases j rj c0 ha).2
           time_wait_only := fun j rj hsj hne => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
@@ -1914,7 +1917,8 @@ theorem call_open_passive_refused_port_in_use {M Bf Rn Rw Ow : Type}
     · exact
         { rto_floor := fun i r0 c0 ha => hnb.rto_floor i r0 c0 (hact_mp i r0 c0 ha)
           persist_floor := fun i r0 c0 ha => hnb.persist_floor i r0 c0 (hact_mp i r0 c0 ha)
-          persist_at_una := fun i r0 c0 ha => hnb.persist_at_una i r0 c0 (hact_mp i r0 c0 ha)
+          persist_at_una := fun i r0 c0 ha =>
+            (hnb.persist_at_una i r0 c0 (hact_mp i r0 c0 ha)).clock_mono hclk_le
           time_wait_exact := fun i r0 c0 ha => hnb.time_wait_exact i r0 c0 (hact_mp i r0 c0 ha)
           time_wait_only := hnb.time_wait_only
           user_timeout_valid := hnb.user_timeout_valid
@@ -2532,7 +2536,8 @@ private theorem step_fresh_open_passive {M Bf Rn Rw Ow : Type} {mem : memory.Mem
           persist_at_una := fun j rj c0 ha => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · intro hc; simp [hr'_tm, conn.Timers.NONE] at hc
-            · exact hnb.persist_at_una j rj c0 ha0
+            · dsimp only [s']; rw [hi_clk]
+              exact (hnb.persist_at_una j rj c0 ha0).clock_mono hclk_le
           time_wait_exact := fun j rj c0 ha => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · intro hc; rw [hr'_st] at hc; cases hc
@@ -3465,7 +3470,8 @@ private theorem step_fresh_open_active {M Bf Rn Rw Ow : Type} {mem : memory.Memo
           persist_at_una := fun j rj c0 ha => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · intro hc; exact False.elim (hc hr'_tp)
-            · exact hnb0.persist_at_una j rj c0 ha0
+            · dsimp only [s']; rw [hi_clk]
+              exact (hnb0.persist_at_una j rj c0 ha0).clock_mono hclk_le
           time_wait_exact := fun j rj c0 ha => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · intro hc; rw [hr'_st] at hc; cases hc

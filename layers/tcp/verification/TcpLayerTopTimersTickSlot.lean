@@ -384,7 +384,7 @@ structure SlotInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     ∃ t_arm, t_arm ≤ row.now.val ∧
       min (t_arm + 1) seq.FAR.val ≤ row.timers.persist.val
   persist_at_una : ∀ inc, ActiveAt laws cs l i row inc →
-    row.timers.persist ≠ seq.FAR → row.send.next = row.send.una
+    PersistWake clk row
   time_wait_exact : ∀ inc, ActiveAt laws cs l i row inc →
     row.state = .TimeWait →
     row.timers.time_wait.val =

@@ -904,8 +904,9 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
         exact ⟨s1, s2, s3, pre, prev, by simp [cs', hne_id, hcs_eq], hrest⟩ }
   have hNb' : NotBeforeInv mem laws s' cs' (l ++ es) :=
     { rto_floor := fun j rj c0 ha hne => hnb.rto_floor j rj c0 (hact_other j rj c0 ha).2 hne
-      persist_at_una := fun j rj c0 ha hne =>
-        hnb.persist_at_una j rj c0 (hact_other j rj c0 ha).2 hne
+      persist_at_una := fun j rj c0 ha =>
+        (hnb.persist_at_una j rj c0 (hact_other j rj c0 ha).2).clock_mono
+          (by rw [hf_clk]; exact hclk_le)
       persist_floor := fun j rj c0 ha hne => hnb.persist_floor j rj c0 (hact_other j rj c0 ha).2 hne
       time_wait_exact := fun j rj c0 ha htw => hnb.time_wait_exact j rj c0 (hact_other j rj c0 ha).2 htw
       time_wait_only := fun j rj hsj hntw => by

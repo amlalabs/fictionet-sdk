@@ -1357,15 +1357,25 @@ theorem offer_tail_held_timers_spec
         ∃ room, output.Conn.ts_byte_room mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst { row with owes := false } = ok room ∧
-          (room = 0#u64 ∨ room < row.agreed.send_mss)) := by
+          (room = 0#u64 ∨ room < row.agreed.send_mss)) ∧
+      PersistWake (effNow s now)
+        { row with owes := false, timers := { row.timers with persist := persist, wake := wake } } := by
   obtain ⟨persist, wake, holding, settled, floor, armed, timestamp⟩ :=
     TcpLayerTopTimersEmitRow.hold_spec_with_timestamp_wake mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with owes := false } (effNow s now)
       previousFloor rtoPositive
-  exact ⟨persist, wake, holding, settled, floor, armed,
+  refine ⟨persist, wake, holding, settled, floor, armed,
     offer_tail_held_spec mem s at_ now initial row back seats owes noReset syn selected planned holding,
-    timestamp⟩
+    timestamp, ?_⟩
+  intro finite
+  by_cases una : row.send.next = row.send.una
+  · exact Or.inl una
+  · obtain ⟨stamps, retry, _⟩ := timestamp finite una
+    refine Or.inr ⟨stamps, ?_⟩
+    change persist.val ≤ (effNow s now).val + 1
+    rw [retry, TcpLayerTopTimersTickRow.u64_sat_add_val]
+    exact Nat.min_le_left _ _
 
 #print axioms offer_tail_held_spec
 #print axioms offer_tail_held_timers_spec

@@ -496,9 +496,9 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
     refine
       { rto_floor := ?_
         persist_floor := ?_
-        persist_at_una := fun i r' inc ha hp => by
+        persist_at_una := fun i r' inc ha => by
           obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
-          exact hnb.persist_at_una i r inc ha0 hp
+          exact (hnb.persist_at_una i r inc ha0).clock_mono hs.clock_le
         time_wait_exact := ?_
         time_wait_only := ?_
         user_timeout_valid := ?_
