@@ -225,7 +225,7 @@ theorem thresholds_of_row {Bf Rn : Type}
     (hr2s : row.retrans.r2_syn_ms = 180000#u64)
     (hsyn_acked : (sndState inc.agreed inc.proto).synAcked = false ↔ row.send.una = row.send.iss) :
     let y := UInt32.ofNat row.send.una.val
-    let r2 : U64 := if decide (row.send.una = row.send.iss) then row.retrans.r2_syn_ms else row.retrans.r2_ms
+    let r2 : U64 := if decide (row.send.una = row.send.iss) then row.retrans.r2_syn_ms else row.settings.r2_ms
     thresholds tcpEndpointConfig inc.agreed (entries inc.log) y =
       (.timeouts 3, if r2 = seq.FAR then none else some (.timeoutsAndElapsed 4 r2.val)) := by
   dsimp only
@@ -393,7 +393,7 @@ theorem r2_timeout_close_rfc {Bf Rn : Type}
       let syn : Bool := decide (row.send.una = row.send.iss)
       let zwp : Bool := !syn && (row.send.window == 0#u64)
       let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
-      let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.retrans.r2_ms
+      let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.settings.r2_ms
       since.val < seq.FAR.val ∧ r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
       ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     CloseOk inc.agreed inc.proto now.val .timeout ∧
@@ -409,7 +409,7 @@ theorem r2_timeout_close_rfc {Bf Rn : Type}
     hece_ok i x m hi ha hece hecn hred c hc hcwnd (fun j h1 h2 e' hj => by
       have h := hno_te j h1 h2 e' hj; cases e' <;> exact h)⟩
   set syn : Bool := decide (row.send.una = row.send.iss)
-  set r2 : U64 := if syn then row.retrans.r2_syn_ms else row.retrans.r2_ms
+  set r2 : U64 := if syn then row.retrans.r2_syn_ms else row.settings.r2_ms
   have hr2_ne : r2 ≠ seq.FAR := fun h => by rw [h] at hr2_hit; omega
   have hpa_f : probesAnswered inc.agreed inc.proto = false := by
     by_cases hs : row.send.una = row.send.iss
@@ -419,7 +419,7 @@ theorem r2_timeout_close_rfc {Bf Rn : Type}
       | true =>
         obtain ⟨hw, hp⟩ := ((hrm.alive_sync hft).2.2 hnot_tw).mpr hpa
         exact absurd ⟨hs, hw, hp⟩ hr2_hit.2.2.2
-  have heo := earliestOutstanding_of_row hrm hft hiss (by omega) hdiff
+  have heo := earliestOutstanding_of_row hrm hft hiss (Nat.le_of_lt hmax) hdiff
   rw [ite_eq_left hmax] at heo
   have hth := thresholds_of_row hrm hft hiss hmax hr2s hsyn_acked
   have hfinite : (if row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64
@@ -699,8 +699,8 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
         unfold earliestOutstanding at *
         simpa only [hsnd] using heo_x
       have hr2_s : r2Now cfg (xs ++ [e]) = r2Now cfg xs := by
-        unfold r2Now lastCall
-        rw [List.reverse_append, List.reverse_singleton, List.singleton_append, List.filterMap_cons]
+        unfold r2Now settingsNow
+        rw [Settings.read_append]
         cases e with
         | user t' c =>
           cases c with
