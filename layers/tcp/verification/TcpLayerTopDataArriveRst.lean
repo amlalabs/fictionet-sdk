@@ -2,6 +2,7 @@ import TcpLayerTopDataArriveRfcCore
 import TcpLayerTopDataRfcReactTrace
 import TcpLayerTopDataGeneralGoHost
 import TcpLayerTopDataGeneralDefs
+import TcpLayerTopHandshakeSynSentDropSpec
 
 /-! # Phase 2 arrival: accepted in-order RST closing an open data row (`TcpLayerTopDataArriveRst`)
 
@@ -1541,6 +1542,102 @@ theorem take_general_silent_drop_row {M Bf Rn Rw Ow : Type}
     obtain ⟨_, _, _, original⟩ := hslot
     exact selected.trans original.symm
   · exact other j same
+
+/-- The actual silent-drop host certificate supplies the complete state
+frame for the existing receive-history and timing step. -/
+theorem take_general_silent_drop_step_rel {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
+    {netR : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
+    {at_ : Usize} {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
+    {rs : ReceiveState} {x : Rx} {m : RecvMore}
+    (hrel : TcpTopRel mem laws config key s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hNB : NotBeforeInv mem laws s cs l) (hDue : DueInv mem laws s cs l)
+    (hslot : SlotSome mem s at_ row) (hest : row.state = .Established)
+    (hcs : cs (slotRecordId at_ row) = init ++ [inc])
+    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv (bufLaw laws) (runsLaw laws)
+      row inc.agreed inc.proto rs)
+    (hnow : row.now.val = max now.val s.clock.val)
+    (source : ∃ sf, Tcp.take_general mem s netR bytes sy ce now = ok (.Row at_, sf) ∧
+      TcpLayerTopDataGeneralDefs.TcpObsEq mem sf { s with clock := row.now })
+    (hdrop : x.d.action = .dropSilent) (hce : x.d.ceHonored = false)
+    (hinv : x.d.invalidate = TcpLayerTopDataGeneralRx.rxInv row x.seg)
+    (hnc : crossingSynAck inc.proto x = false)
+    (hq : x.d.queued = rs.queued)
+    (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
+    (hb : tcpReading.below (downs h) (.record b) =
+      .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
+    (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
+      x.seg.header.srcPort = inc.pair.remoteSocket.port ∧ m.localAddress = inc.pair.localSocket.address)
+    (hret : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
+    (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
+    (hrecv : ∀ net, network inc.pair = some net →
+      RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x) :
+    let r := tcpHostForm config.receive_bytes key
+    let ev : CallsEv Msg := .host (.conn (slotRecordId at_ row)
+      ⟨some inc.pair, none, .entry (.received x m)⟩)
+    ∃ sf, Tcp.take_general mem s netR bytes sy ce now = ok (.Row at_, sf) ∧
+      TcpTopRel mem laws config key sf (l ++ [ev]) (h ++ [.below b]) ∧
+      r.At (r.clock l now) [ev] ∧ OnTime r l [ev] (r.clock l now) (r.clock l now) := by
+  intro r ev
+  obtain ⟨sf, run, obs⟩ := source
+  let rows := sf.rows
+  let final : Tcp M Bf Rn Rw Ow := { s with clock := row.now, rows := rows }
+  have heq : sf = final := by
+    have eq := congrArg (fun host : Tcp M Bf Rn Rw Ow => ({ host with rows := sf.rows } : Tcp M Bf Rn Rw Ow)) obs.1
+    exact eq
+  rw [heq] at run obs
+  refine ⟨final, run, ?_⟩
+  have hft : HasFourTuple row.state := by rw [hest]; trivial
+  have hne : x.d.action ≠ .process := by rw [hdrop]; decide
+  have hts : row.agreed.stamps = conn.Stamps.On →
+      ∀ tc, tsState inc.agreed (inc.proto ++ [.received x]) = some tc →
+        tc.st.tsRecent = UInt32.ofNat row.ts_recent.val ∧
+        tc.st.lastAckSent = UInt32.ofNat row.last_ack_sent.val ∧
+        tc.lastRecordMs = row.recv_cold.ts_recent_at.val ∧
+        (tc.st.tsRecentValid = false →
+          TcpProtoSpec.tsIdleLimitMs < row.now.val - row.recv_cold.ts_recent_at.val) ∧
+        row.last_ack_sent.val ≤ row.recv.next.val ∧
+        row.recv.edge.val - row.last_ack_sent.val ≤ 1073741824 := by
+    intro hon tc htc
+    have hon' : TcpLayerTopDataGeneralRx.rxTsOn row = true := by
+      simp only [TcpLayerTopDataGeneralRx.rxTsOn, hon]
+    have kept := TcpLayerTopDataGeneralRx.tsState_snoc_open_stay inc.agreed inc.proto row row x
+      env.peer_syn env.paws env.ts_now env.ts_some env.ts_sync hinv hne rfl rfl rfl (le_refl _) hon' tc htc
+    have someTs := env.ts_some hon'
+    cases old : tsState inc.agreed inc.proto with
+    | none => rw [old] at someTs; cases someTs
+    | some prior =>
+      obtain ⟨_, _, _, _, _, _, priorFacts⟩ := hm.ts_sync hft hon
+      have priorBounds := priorFacts prior old
+      exact ⟨kept.1, kept.2.1, kept.2.2.1, kept.2.2.2, priorBounds.2.2.2.2⟩
+  apply arrive_nonProcess_step_rel (s' := final) (row' := row)
+    (hrel := hrel) (hR := hR) (hRows := hRows) (hNB := hNB) (hDue := hDue)
+    (hslot := hslot) (hft := hft)
+    (hnot_tw := by rw [hest]; intro h0; cases h0)
+    (hph_ne := by rw [env.phase]; intro h0; cases h0)
+    (hcs_nm := hcs) (hmatch0 := hm) (hact := Or.inr hdrop) (hnc := hnc)
+    (hq := fun rs' hrs => by rw [env.rcv] at hrs; cases hrs; exact hq)
+    (hxt := hxt) (hb := hb) (hfits := hfits) (hretRoute := hret)
+    (hdispatch := hdispatch) (hrecv := hrecv) (hs'_clk := hnow)
+    (hs'_cnt := obs.2.1) (hs'_other := fun j _ => obs.2.2 j)
+    (hs'_at := by obtain ⟨_, _, _, read⟩ := hslot; exact (obs.2.2 at_).trans read)
+    (hchal := env.challenge_le) (hnow' := le_refl _) (hnow_ge := le_refl _)
+    (hcold' := env.cold) (howes_mono := id) (hack_mono := id)
+    (hreply_owes := by intro impossible; rw [hdrop] at impossible; cases impossible)
+    (hreply_ack := by intro impossible; rw [hdrop] at impossible; cases impossible)
+    (hts_sync' := hts)
+    (hece_sync' := by
+      rw [TcpLayerTopHandshakeSynSentDropSpec.eceOn_snoc_rx hce hne]
+      exact (hm.ecn_sync hft).2.2.2.1)
+  all_goals rfl
+
+#print axioms take_general_silent_drop_step_rel
 
 #print axioms take_general_silent_drop_row
 
