@@ -4308,13 +4308,13 @@ theorem AckKeep.trans {c1 c2 c3 : conn.Conn B E} (h1 : AckKeep c1 c2) (h2 : AckK
   obtain ⟨b1, b2, b3, b4, b5⟩ := h2
   exact ⟨b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, b5.trans a5⟩
 
-private theorem refresh_ack {c c' : conn.Conn B E}
+theorem refresh_ack {c c' : conn.Conn B E}
     (h : conn.Conn.refresh_cold_mask iR iM eR eM c = ok c') :
     AckKeep c c' ∧ c'.ack_owed = c.ack_owed ∧ c'.recv.next = c.recv.next := by
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM c c' h
   exact ⟨AckKeep.refl _, rfl, rfl⟩
 
-private theorem note_urgent_ack {c c' : conn.Conn B E} {seg : arrive.Seg} {base : U64}
+theorem note_urgent_ack {c c' : conn.Conn B E} {seg : arrive.Seg} {base : U64}
     (h : arrive.Conn.note_urgent iR iM eR eM c seg base = ok c') :
     AckKeep c c' ∧ c'.ack_owed = c.ack_owed ∧ c'.recv.next = c.recv.next := by
   unfold arrive.Conn.note_urgent at h
@@ -4331,7 +4331,7 @@ private theorem note_urgent_ack {c c' : conn.Conn B E} {seg : arrive.Seg} {base 
     · rw [← ok_inj h]; exact ⟨AckKeep.refl _, rfl, rfl⟩
   · rw [← ok_inj h]; exact ⟨AckKeep.refl _, rfl, rfl⟩
 
-private theorem write_uncovered_ack {c c' : conn.Conn B E} {pos : U64} {data : Slice U8}
+theorem write_uncovered_ack {c c' : conn.Conn B E} {pos : U64} {data : Slice U8}
     (h : arrive.Conn.write_uncovered iR iM eR eM c pos data = ok c') :
     AckKeep c c' ∧ c'.ack_owed = c.ack_owed := by
   unfold arrive.Conn.write_uncovered at h
@@ -4347,7 +4347,7 @@ private theorem write_uncovered_ack {c c' : conn.Conn B E} {pos : U64} {data : S
     rw [← ok_inj h]; exact ⟨AckKeep.refl _, rfl⟩
   · rw [← ok_inj h]; exact ⟨AckKeep.refl _, rfl⟩
 
-private theorem record_sack_recent_ack {c c' : conn.Conn B E} {s e : U64}
+theorem record_sack_recent_ack {c c' : conn.Conn B E} {s e : U64}
     (h : arrive.Conn.record_sack_recent iR iM eR eM c s e = ok c') :
     AckKeep c c' ∧ c'.ack_owed = c.ack_owed ∧ c'.recv.next = c.recv.next := by
   unfold arrive.Conn.record_sack_recent at h
@@ -4356,7 +4356,7 @@ private theorem record_sack_recent_ack {c c' : conn.Conn B E} {s e : U64}
   simp only [uncurry_apply_pair] at h
   rw [← ok_inj h]; exact ⟨AckKeep.refl _, rfl, rfl⟩
 
-private theorem hold_early_ack {c c' : conn.Conn B E} {at_ text : Usize} {bytes : Slice U8}
+theorem hold_early_ack {c c' : conn.Conn B E} {at_ text : Usize} {bytes : Slice U8}
     {pos : U64}
     (h : arrive.Conn.hold_early iR iM eR eM c at_ text bytes pos = ok c') :
     AckKeep c c' ∧ c'.ack_owed = true ∧ c'.recv.next = c.recv.next := by
@@ -4415,7 +4415,7 @@ private theorem hold_early_ack {c c' : conn.Conn B E} {at_ text : Usize} {bytes 
           d4.trans (b4.trans a4), d5.trans (b5.trans a5)⟩, d6.trans (b6.trans a6),
           d7.trans (b7.trans hn1)⟩
 
-private theorem join_early_held_ack {c c' : conn.Conn B E}
+theorem join_early_held_ack {c c' : conn.Conn B E}
     (h : arrive.Conn.join_early_held iR iM eR eM c = ok c') :
     AckKeep c c' ∧ c'.ack_owed = true := by
   unfold arrive.Conn.join_early_held at h
@@ -4569,7 +4569,7 @@ theorem take_text_arm {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U
 
 /-- `reset` on an ESTABLISHED row closes it (RFC 9293 section 3.10.7.4: the
 connection is aborted; no saved TIME-WAIT and no LISTEN to return to). -/
-private theorem reset_closed {c d : conn.Conn B E} (hst : c.state = .Established)
+theorem reset_closed {c d : conn.Conn B E} (hst : c.state = .Established)
     (h : arrive.Conn.reset iR iM eR eM c = ok d) : d.state = .Closed := by
   unfold arrive.Conn.reset at h
   rw [hst] at h
