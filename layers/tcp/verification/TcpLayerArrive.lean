@@ -880,9 +880,8 @@ theorem duplicate_frame (x d : conn.Conn B E) (window : U16) (ece_block : Bool)
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     split at h
-    · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-      obtain ⟨r1, r2, r3⟩ := sack_recovery_frame iR iM eR eM _ _ hx2
-      split at h <;> (rw [← ok_inj h]; exact ⟨r1.trans h1.1, r2.trans h1.2.1, by rw [r3]; exact h1.2.2⟩)
+    · obtain ⟨r1, r2, r3⟩ := sack_recovery_frame iR iM eR eM _ d h
+      exact ⟨r1.trans h1.1, r2.trans h1.2.1, by rw [r3]; exact h1.2.2⟩
     · rw [← ok_inj h]; exact h1
 
 theorem note_urgent_frame (x d : conn.Conn B E) (sg : arrive.Seg) (base : U64)
@@ -1285,10 +1284,9 @@ theorem duplicate_ef (x d : conn.Conn B E) (window : U16) (ece_block : Bool)
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     split at h
-    · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-      obtain ⟨_, _, _, e⟩ := sack_recovery_changes iR iM eR eM _ _ hx2
-      subst e
-      split at h <;> (rw [← ok_inj h]; exact h1)
+    · obtain ⟨_, _, _, e⟩ := sack_recovery_changes iR iM eR eM _ d h
+      rw [e]
+      exact h1
     · rw [← ok_inj h]; exact h1
 
 theorem update_window_scaled_ef (x d : conn.Conn B E) (p a w : U64)
