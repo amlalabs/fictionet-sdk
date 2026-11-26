@@ -1592,7 +1592,7 @@ theorem v6_icmp_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       ⟨fun hno => absurd herr (hno err), fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
     have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
         (.icmp6 now.val (wire p.val) (link != .Unicast) .none .discard []) q :=
-      ⟨rfl, at_.val, q.paths, q.sent6Frag, hacc, hans, by cases q; simp⟩
+      ⟨rfl, at_.val, q.paths, q.sent6Frag, hacc, (by rw [cfg6_none hinv.linkMtu.2]; exact hans), by cases q; simp⟩
     exact ⟨.Done, s.host, .none, .discard, [], q, hdisp, hstep, rfl, hinv, hostSameCore_refl s.host, rfl⟩
   | some msg =>
     obtain ⟨hno_err, hck, hmean⟩ := hom_spec
@@ -1659,7 +1659,7 @@ theorem v6_icmp_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
              fun ⟨e, he⟩ => absurd he (hno_err e)⟩
           have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
               (.icmp6 now.val (wire p.val) (link != .Unicast) .none .discard []) { q with paths := paths1 } :=
-            ⟨rfl, at_.val, paths1, q.sent6Frag, hacc, hans, by cases q; simp⟩
+            ⟨rfl, at_.val, paths1, q.sent6Frag, hacc, (by rw [cfg6_none hinv.linkMtu.2]; exact hans), by cases q; simp⟩
           exact ⟨.Done, h1, .none, .discard, [], { q with paths := paths1 }, hbody_eq, hstep, rfl, hinv1, hcore1,
             hlim1⟩
         · -- `invokingProtocol (m.drop 8) = some pr` with `pr ∈ {58, 50, 51}` -> `upper6 pr = false` -> `RecvIcmp6 ... .none`!
@@ -1681,7 +1681,7 @@ theorem v6_icmp_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
               (.icmp6 now.val (wire p.val) (link != .Unicast) .none (.toUpperLayer pr x) [])
               { q with paths := paths1 } :=
-            ⟨hrec_none, at_.val, paths1, q.sent6Frag, hacc, hans, by cases q; simp⟩
+            ⟨hrec_none, at_.val, paths1, q.sent6Frag, hacc, (by rw [cfg6_none hinv.linkMtu.2]; exact hans), by cases q; simp⟩
           exact ⟨.Done, h1, .none, .toUpperLayer pr x, [], { q with paths := paths1 }, hbody_eq, hstep, rfl, hinv1,
             hcore1, hlim1⟩
       | some u =>
@@ -1738,7 +1738,7 @@ theorem v6_icmp_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             (.icmp6 now.val (wire p.val) (link != .Unicast)
               (.error pr (error6 (wire p.val) at_.val (some (destination6 (wire p.val))) (m.drop 8) pr up))
               (.toUpperLayer pr x) []) { q with paths := paths1 } :=
-          ⟨hrec, at_.val, paths1, q.sent6Frag, hacc, hans, by cases q; simp⟩
+          ⟨hrec, at_.val, paths1, q.sent6Frag, hacc, (by rw [cfg6_none hinv.linkMtu.2]; exact hans), by cases q; simp⟩
         exact ⟨.Up u, h1, _, _, [], { q with paths := paths1 }, hbody_eq, hstep, hread, hinv1, hcore1, hlim1⟩
     have hnd_of_err : ∀ (x : Icmp6Message), icmp6Meaning m = some x → errorQuote6 x = some (m.drop 8) →
         icmp6NdNoFragmentType (icmpType m) = false := by
@@ -1801,7 +1801,7 @@ theorem v6_icmp_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           unfold Icmp6AllowedAction; simp [hlt_bv, hmean]
         have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
             (.icmp6 now.val (wire p.val) (link != .Unicast) .none .discard []) q :=
-          ⟨rfl, at_.val, q.paths, q.sent6Frag, hacc, hans, by cases q; simp⟩
+          ⟨rfl, at_.val, q.paths, q.sent6Frag, hacc, (by rw [cfg6_none hinv.linkMtu.2]; exact hans), by cases q; simp⟩
         exact ⟨.Done, s.host, .none, .discard, [], q,
           by rw [hdisp]; exact v6_step_bind (show lift (UScalar.cast .Usize mtu) = ok _ from rfl) (by rw [v6_if_t hlt1280]),
           hstep, rfl, hinv, hostSameCore_refl s.host, rfl⟩
@@ -1871,7 +1871,7 @@ theorem v6_icmp_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
           (.icmp6 now.val (wire p.val) (link != .Unicast) .none
             (.toIcmpUser (.echoReply 0 (BitVec.ofNat 16 e.identifier.val) (BitVec.ofNat 16 e.sequence.val) (m.drop 8))) []) q :=
-        ⟨rfl, at_.val, q.paths, q.sent6Frag, hacc, hans, by cases q; simp⟩
+        ⟨rfl, at_.val, q.paths, q.sent6Frag, hacc, (by rw [cfg6_none hinv.linkMtu.2]; exact hans), by cases q; simp⟩
       exact ⟨.Done, s.host, .none, _, [], q, hdisp, hstep, rfl, hinv, hostSameCore_refl s.host, rfl⟩
     | V6Unknown k code =>
       dsimp only at hmean hdisp
@@ -1902,7 +1902,7 @@ theorem v6_icmp_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           · simp [hmean, hnd, ipChoices, RfcFormIpReading.ipHostChoices]
         have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
             (.icmp6 now.val (wire p.val) (link != .Unicast) .none .discard []) q :=
-          ⟨rfl, at_.val, q.paths, q.sent6Frag, hacc, hans, by cases q; simp⟩
+          ⟨rfl, at_.val, q.paths, q.sent6Frag, hacc, (by rw [cfg6_none hinv.linkMtu.2]; exact hans), by cases q; simp⟩
         exact ⟨.Done, s.host, .none, .discard, [], q, by rw [hdisp, v6_if_f hk], hstep, rfl, hinv, hostSameCore_refl s.host, rfl⟩
     | V6EchoRequest req =>
       dsimp only at hmean hdisp
@@ -1942,7 +1942,7 @@ theorem v6_icmp_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           exact ⟨hmean, Or.inr ⟨trivial, Or.inl (by rw [← hdst_mc_iff]; exact hmd)⟩⟩
         have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
             (.icmp6 now.val (wire p.val) (link != .Unicast) .none .discard []) q :=
-          ⟨rfl, at_.val, q.paths, q.sent6Frag, hacc, hans, by cases q; simp⟩
+          ⟨rfl, at_.val, q.paths, q.sent6Frag, hacc, (by rw [cfg6_none hinv.linkMtu.2]; exact hans), by cases q; simp⟩
         exact ⟨.Done, s.host, .none, .discard, [], q,
           by rw [hdisp]; exact v6_step_bind hmc_ok (by rw [hmc_v, v6_if_t hmd]),
           hstep, rfl, hinv, hostSameCore_refl s.host, rfl⟩
@@ -1961,7 +1961,7 @@ theorem v6_icmp_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               (.icmp6 now.val (wire p.val) (link != .Unicast) .none act owe)
               { q with owed := q.owed ++ owe } :=
             ⟨by cases act with | toUpperLayer _ _ => exact hnot_up | _ => rfl,
-              at_.val, q.paths, q.sent6Frag, hacc, hans, rfl⟩
+              at_.val, q.paths, q.sent6Frag, hacc, (by rw [cfg6_none hinv.linkMtu.2]; exact hans), rfl⟩
           exact ⟨.Done, h', .none, act, owe, { q with owed := q.owed ++ owe }, hicmp_ok, hstep, rfl, hinv', hostSameCore_pmtu hcore', hlim'⟩
         · omega
     | _ =>
