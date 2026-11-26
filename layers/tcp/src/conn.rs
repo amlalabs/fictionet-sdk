@@ -1529,6 +1529,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return None;
         }
         let cl = self.reports.close;
+        // A single timeout can reach R1 and R2 together. Report the
+        // delivery problem before the abort already queued behind it.
+        if self.reports.r1 && matches!(cl, CloseReport::Aborted) {
+            self.reports.r1 = false;
+            return Some(Report::ExcessiveRetransmission);
+        }
         if !matches!(cl, CloseReport::None) {
             self.reports.close = CloseReport::None;
             self.refresh_has_report();
