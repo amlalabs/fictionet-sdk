@@ -437,7 +437,7 @@ theorem r2_timeout_close_rfc {Bf Rn : Type}
     dsimp only
     rw [ite_eq_right hr2_ne]
   · have hout := TcpLayerTopTimersUserTimeout.outstanding_of_earliestOutstanding heo
-    rw [r2ReachedAtTimeout, reached_timeoutsAndElapsed, reached_elapsed_snoc_timeout _ _ _ _ _ hout,
+    rw [r2ReachedAtTimeout.eq_def, reached_timeoutsAndElapsed, reached_elapsed_snoc_timeout _ _ _ _ _ hout,
       hreach, Bool.and_eq_true]
     exact ⟨decide_eq_true hcount, decide_eq_true ⟨hr2_hit.1, hr2_hit.2.2.1⟩⟩
   · intro haw f hf
