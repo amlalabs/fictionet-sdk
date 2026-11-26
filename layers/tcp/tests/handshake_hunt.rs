@@ -407,3 +407,148 @@ fn reset_in_active_syn_received_reports_refused() {
     assert_eq!(a.rows[0].state, State::Closed);
     assert_eq!(format!("{:?}", a.rows[0].take_report()), "Some(Refused)");
 }
+
+const F_RST: u8 = 0x04;
+
+/// A SYN,ACK for A's SYN from `active`, with these options.
+fn syn_ack_for(iss: u32, options: Summary) -> Vec<u8> {
+    bytes_of(
+        &B_TO_A,
+        &from_b(5000, iss.wrapping_add(1), F_SYN | F_ACK, options),
+        &[],
+    )
+}
+
+/// An effective send MSS of 0 (RFC 9293 section 3.7.1) leaves no room for
+/// text: the connection could never send. A SYN,ACK making it 0 is
+/// answered with a reset `<SEQ=SEG.ACK><CTL=RST>` and the user told.
+#[test]
+fn syn_ack_with_mss_zero_is_reset_and_reported() {
+    let (mut a, iss) = active(0);
+    let mut options = Summary::absent();
+    options.mss = Some(0);
+    let _ = a.take(&B_TO_A, &syn_ack_for(iss, options), Syns::Taken, 10);
+    assert_eq!(a.rows[0].state, State::Closed);
+    assert_eq!(
+        a.rows[0].take_report(),
+        Some(fictionet_layer_tcp::Report::Aborted)
+    );
+    let got = drain(&mut a, 10);
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].0.fields.flags & (F_RST | F_SYN), F_RST);
+    assert_eq!(got[0].0.fields.sequence, iss.wrapping_add(1));
+}
+
+/// The same when the peer's MSS of 12 leaves no room beside the twelve
+/// octets of the Timestamps option every segment then carries.
+#[test]
+fn syn_ack_with_mss_twelve_and_timestamps_is_reset_and_reported() {
+    let mut a = made(1, 65536, 7);
+    let ends = Ends {
+        network: A_TO_B,
+        local_port: 10000,
+        remote_port: 80,
+    };
+    a.connect(0, ends, 0).unwrap();
+    a.rows[0].set_timestamps(true);
+    let got = drain(&mut a, 0);
+    let iss = got[0].0.fields.sequence;
+    let tsval = got[0]
+        .0
+        .options
+        .timestamps
+        .expect("SYN offers Timestamps")
+        .value;
+    let mut options = Summary::absent();
+    options.mss = Some(12);
+    options.timestamps = Some(segment::Timestamps {
+        value: 1,
+        echo: tsval,
+    });
+    let _ = a.take(&B_TO_A, &syn_ack_for(iss, options), Syns::Taken, 10);
+    assert_eq!(a.rows[0].state, State::Closed);
+    assert_eq!(
+        a.rows[0].take_report(),
+        Some(fictionet_layer_tcp::Report::Aborted)
+    );
+    let got = drain(&mut a, 10);
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].0.fields.flags & (F_RST | F_SYN), F_RST);
+}
+
+/// A SYN in SYN-SENT (simultaneous open) making the send MSS 0 is
+/// answered with `<SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>`.
+#[test]
+fn simultaneous_syn_with_mss_zero_is_reset_and_reported() {
+    let (mut a, _) = active(0);
+    let mut options = Summary::absent();
+    options.mss = Some(0);
+    let syn = bytes_of(&B_TO_A, &from_b(5000, 0, F_SYN, options), &[]);
+    let _ = a.take(&B_TO_A, &syn, Syns::Taken, 10);
+    assert_eq!(a.rows[0].state, State::Closed);
+    assert_eq!(
+        a.rows[0].take_report(),
+        Some(fictionet_layer_tcp::Report::Aborted)
+    );
+    let got = drain(&mut a, 10);
+    assert_eq!(got.len(), 1);
+    assert_eq!(
+        got[0].0.fields.flags & (F_RST | F_SYN | F_ACK),
+        F_RST | F_ACK
+    );
+    assert_eq!(got[0].0.fields.acknowledgment, 5001);
+}
+
+/// A SYN with MSS 0 to a listener is answered with a reset; the listener
+/// keeps listening (no connection was made, so nothing is reported).
+#[test]
+fn listen_syn_with_mss_zero_is_reset() {
+    let mut b = passive_b();
+    let mut options = Summary::absent();
+    options.mss = Some(0);
+    let syn = Outgoing {
+        source_port: 10000,
+        destination_port: 80,
+        sequence: 7000,
+        acknowledgment: 0,
+        flags: F_SYN,
+        window: 65535,
+        urgent: 0,
+        options,
+    };
+    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 0);
+    assert_eq!(b.rows[0].state, State::Listen);
+    assert_eq!(b.rows[0].take_report(), None);
+    let got = drain(&mut b, 0);
+    assert_eq!(got.len(), 1);
+    assert_eq!(
+        got[0].0.fields.flags & (F_RST | F_SYN | F_ACK),
+        F_RST | F_ACK
+    );
+    assert_eq!(got[0].0.fields.acknowledgment, 7001);
+}
+
+/// A SYN with MSS 0 that would reopen a TIME-WAIT row is answered with a
+/// reset; the row stays in TIME-WAIT.
+#[test]
+fn time_wait_reopen_syn_with_mss_zero_is_reset() {
+    let (_, mut b) = closed_with_timestamps(true);
+    let next = fictionet_layer_tcp::wire(b.rows[0].recv.next);
+    let mut options = Summary::absent();
+    options.mss = Some(0);
+    let syn = Outgoing {
+        source_port: 10000,
+        destination_port: 80,
+        sequence: next.wrapping_add(100_000),
+        acknowledgment: 0,
+        flags: F_SYN,
+        window: 65535,
+        urgent: 0,
+        options,
+    };
+    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
+    assert_eq!(b.rows[0].state, State::TimeWait);
+    let got = drain(&mut b, 1_000);
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].0.fields.flags & (F_RST | F_SYN), F_RST);
+}

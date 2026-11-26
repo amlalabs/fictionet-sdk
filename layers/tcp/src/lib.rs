@@ -2757,6 +2757,12 @@ fn listen<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
         let ts_off = ts_offset(key, &ends);
         row.accept_syn(mss, window_scale, sack_permitted, seg, ends, now);
         row.send_cold.ts_offset = ts_off;
+        if row.agreed.send_mss == 0 {
+            // An effective send MSS of 0 (RFC 9293 section 3.7.1) leaves no
+            // room for text: back to LISTEN, the SYN answered with a reset.
+            row.reset();
+            return arrive::reset_for(seg);
+        }
     }
     Reply::None
 }

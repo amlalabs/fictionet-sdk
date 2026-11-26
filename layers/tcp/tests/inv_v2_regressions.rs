@@ -4556,7 +4556,8 @@ fn reg_2h_h5_pmtu_in_syn_sent_survives_agree() {
 }
 
 /// 2H H6 (RFC 9293 §3.7.1 MUST-16): With peer MSS 0 (`Eff.snd.MSS == 0`), the
-/// persist timer must NOT emit a 1-octet segment.
+/// connection could never send: the SYN,ACK is answered with a reset, the
+/// user told, and no text is ever transmitted.
 #[test]
 fn reg_2h_h6_peer_mss_zero_persist_never_sends_text() {
     let mut a = make_host(1, RESETS, 8);
@@ -4594,9 +4595,18 @@ fn reg_2h_h6_peer_mss_zero_persist_never_sends_text() {
         &[],
     );
     let _ = a.take(&peer, &sa, Syns::Taken, 110);
-    let _ = drain_2h(&mut a, 110);
-    assert_eq!(a.rows[0].agreed.send_mss, 0);
-    let _ = a.rows[0].send(b"data").expect("send");
+    let segs = drain_2h(&mut a, 110);
+    assert_eq!(segs.len(), 1);
+    assert_eq!(
+        segs[0].2 & (fictionet_layer_tcp::RST | SYN),
+        fictionet_layer_tcp::RST
+    );
+    assert_eq!(a.rows[0].state, State::Closed);
+    assert_eq!(
+        a.rows[0].take_report(),
+        Some(fictionet_layer_tcp::Report::Aborted)
+    );
+    assert!(a.rows[0].send(b"data").is_err());
     for t in [120u64, 400, 1200, 3000, 7000] {
         let segs = drain_2h(&mut a, t);
         assert!(
