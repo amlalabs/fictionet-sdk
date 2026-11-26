@@ -364,7 +364,7 @@ open TcpLayerTopDataRunsMem (inBoard boardSeqs)
 /-- The fields of a row that the `Go` tail after the ACK check never writes. -/
 def ackView {B E : Type} (x : conn.Conn B E) :=
   (x.sacked, x.send, x.ack_delay_ms, x.challenge, x.congestion, x.cc, x.ends, x.tx_base_sum,
-    x.tx_max_len, x.rtt_config)
+    x.tx_max_len, x.rtt_config, x.timers.persist, x.timers.time_wait, x.reopen.tw_at_far, x.state)
 
 /-- The established pre-FIN receive tail keeps the ACK view, RTT state,
 clock, retransmission deadline, Karn marker and timestamp agreement. -/
@@ -459,13 +459,12 @@ theorem go_slice_ack_view_with_retransmit {B E : Type}
     cases h1
   have h2recv : c2.recv = c.recv := (hin hrange).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   -- `heard`.
-  obtain ⟨c3', hc3', hc3eq, h3retransmit, _⟩ := TcpLayerTopDataArriveAck.alive_heard_spec iR iM eR eM c2 c2.now
+  obtain ⟨c3', hc3', hc3eq, h3retransmit, _, h3timeWait, h3persist⟩ := TcpLayerTopDataArriveAck.alive_heard_spec iR iM eR eM c2 c2.now
   rw [hc3] at hc3'
   obtain rfl := TcpLayerArrive.ok_inj hc3'
   have v3 : view c3 = view c2 := by
-    dsimp only [view]
-    rw [h3retransmit, hc3eq]
-    rfl
+    dsimp only [view, ackView]
+    rw [h3retransmit, h3timeWait, h3persist, hc3eq]
   -- `note_timestamp`.
   have v4 : view c4 = view c3 := by
     cases hs : c3.agreed.stamps
@@ -519,10 +518,14 @@ theorem go_slice_ack_view_with_retransmit {B E : Type}
   dsimp only [ArriveTextOpenPost] at hpost
   obtain ⟨heq, _, _, _, _, _, _, htake⟩ := hpost
   dsimp only [TakeTextBytesPost] at htake
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, retransmit, _⟩ := htake
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, retransmit, timeWait, persist, _⟩ := htake
   have h6st : c6.state = .Established := by rw [heq]; exact h5st
   have v6 : view c6 = view c5 := by
-    have base : ackView c6 = ackView c5 := by rw [heq]; rfl
+    have base : ackView c6 = ackView c5 := by
+      unfold ackView
+      rw [heq]
+      dsimp only
+      rw [persist, timeWait]
     have rtt : c6.rtt = c5.rtt := by rw [heq]
     have now : c6.now = c5.now := by rw [heq]
     have state : c6.state = c5.state := by rw [heq]
@@ -544,6 +547,89 @@ theorem go_slice_ack_view_with_retransmit {B E : Type}
 
 
 #print axioms go_slice_ack_view_with_retransmit
+
+/-- The actual ACK and receive tail keep or clear persist. A retained
+persist wake keeps its existing cursor or timestamp retry justification. -/
+theorem go_slice_persist_wake {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {reply : arrive.Reply}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hwf : RingWf lwB c.recv.buffer)
+    (hruns : RunsInv lwE c.recv.early c.recv.next.val
+      (min c.recv.edge.val
+        (c.recv.next.val + ((lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val))))
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)
+    (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
+    (hseg : SegRel sg arv.segment)
+    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (clock : U64) (prior : PersistWake clock c) :
+    (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
+    PersistWake clock c' ∧
+    c'.timers.time_wait = c.timers.time_wait ∧ c'.reopen.tw_at_far = c.reopen.tw_at_far ∧
+    c'.state = .Established ∧ c'.now = c.now ∧ c'.rtt_config = c.rtt_config := by
+  obtain ⟨view, _, rowNow, _, state, _, stamps⟩ :=
+    go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
+      hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes
+  simp only [ackView, Prod.mk.injEq] at view
+  obtain ⟨_, send, _, _, _, _, _, _, _, config, persistTail, timeWaitTail, farTail, stateTail⟩ := view
+  have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
+  obtain ⟨ack, step, actual, selected, _, outside, inside, _, persist, _, timeWait, _⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec
+      iR iM eR eM lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked
+      env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded flight
+  rw [hgo] at selected
+  obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
+  subst sameStep sameRow
+  have range : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
+    by_contra wrong
+    have impossible := (outside (by omega)).1
+    cases impossible
+  obtain ⟨_, _, _, _, configAck, _, _, _, _, _, una, _, next, _, _, now, _, agreed, _⟩ := inside range
+  have notClosing : c.state ≠ .Closing := by rw [hest]; intro h; cases h
+  have notLast : c.state ≠ .LastAck := by rw [hest]; intro h; cases h
+  obtain ⟨timeWaitAck, farAck, _⟩ := timeWait notClosing notLast
+  refine ⟨by rw [persistTail]; exact persist, ?_, timeWaitTail.trans timeWaitAck,
+    farTail.trans farAck, stateTail.trans state, rowNow.trans now, config.trans configAck⟩
+  intro finite
+  have kept : c2.timers.persist = c.timers.persist :=
+    persist.resolve_right (fun far => finite (persistTail.trans far))
+  have oldFinite : c.timers.persist ≠ seq.FAR := fun far => finite (persistTail.trans (kept.trans far))
+  rcases prior oldFinite with seated | retry
+  · left
+    rw [send]
+    apply UScalar.eq_of_val_eq
+    rw [next, una]
+    by_cases advances : c.send.una.val < ack.val
+    · have follows : c.send.next < ack := by change c.send.next.val < ack.val; rw [seated]; exact advances
+      simp only [advances, follows, ↓reduceIte]
+    · simp only [advances, ↓reduceIte]
+      exact congrArg (·.val) seated
+  · right
+    refine ⟨stamps.trans ((congrArg (·.stamps) agreed).trans retry.1), ?_⟩
+    rw [persistTail, kept]
+    exact retry.2
+
+#print axioms go_slice_persist_wake
 
 /-- An advancing ACK that leaves sent sequence space outstanding retains a
 finite retransmission timer or the exact clock-saturation alternative through
@@ -1620,7 +1706,7 @@ theorem go_slice_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1
       hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes
   simp only [ackView, Prod.mk.injEq] at hv
-  obtain ⟨e_sk, e_send, e_ad, e_ch, e_cg, e_cc, e_ends, e_tbs, e_tml, rowRttConfig⟩ := hv
+  obtain ⟨e_sk, e_send, e_ad, e_ch, e_cg, e_cc, e_ends, e_tbs, e_tml, rowRttConfig, _, _, _, _⟩ := hv
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -2957,6 +3043,22 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
     exact hfields f hts hack_timer hsnd hn hp ho hr he hw ha hc ht hs hb hy hl hg hfc hfs hph hv hba hst hwin hus huf
       hsent hwritten hbytes hlisten hsyn_sent hpassive hreopened hresumed hcarried hfin_closing hsyn_text
       hsyn_peer htw hno_syns hecn_syn hsyn_probe hmss hroom hsyn_ws hag hrt hset hsend_urgent
+  have timerWf := hRows.slot_wf at_ c hslot
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, recvLe, -, -, recvLimit, -, -, -, -, -, -,
+    -, -, -, -, -, recvRoom, -⟩ := timerWf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  have active : ActiveRowInc mem laws s cs l at_ c inc :=
+    ⟨hslot, (by rw [hest]; intro closed; cases closed), (by rw [hcs_nm]; simp), hmatch0⟩
+  obtain ⟨persist, persistWake, timeWait, farFlag, state, nowEq, configEq⟩ :=
+    go_slice_persist_wake (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.1
+      timerWf.2.2.2.2.2.2.2.1 recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun
+      hest hrfin hfin hverd hbytes s.clock (hNB.persist_at_una at_ c inc active)
+  have persistFloor : c'.timers.persist ≠ seq.FAR →
+      ∃ t, t ≤ c'.now.val ∧ min (t + 1) seq.FAR.val ≤ c'.timers.persist.val := by
+    intro finite
+    have kept := persist.resolve_right finite
+    have oldFinite : c.timers.persist ≠ seq.FAR := fun far => finite (kept.trans far)
+    obtain ⟨t, before, floor⟩ := hNB.persist_floor at_ c inc active oldFinite
+    exact ⟨t, by rw [nowEq]; exact before, by rw [kept]; exact floor⟩
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, sendSpace⟩ :=
     go_slice_slot_rest hRows hslot hmatch0 env hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes
   have hok : ProcRowOk mem laws config key s' l' at_ c' inc' :=
@@ -2964,6 +3066,8 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
       rfl hrep0 hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hak hce_back samp hsamp m
       hx hinc' hl' hmatch_fields h_gen_mono h_cold_mask_sound h_live_no_reset h_live_no_close_report
       h_rx_shift_eq h_retrans_limits_wf h_ts_offset_sync h_receive_shift_sync h_pre_sync_clean
+      ⟨persistFloor, persistWake, (fun tw => by rw [state] at tw; cases tw),
+        (by rw [configEq]; exact hNB.rtt_min_floor at_ c hslot)⟩
       sendSpace h_slot_wf h_owed_conn_replies (by show s.clock.val ≤ c.now.val; omega)
       (by show c.now.val ≤ c.now.val; exact Nat.le_refl _) hready
       (fun _ _ hlen he => Or.inl (Or.inl (t_len (by rw [he]; omega))))

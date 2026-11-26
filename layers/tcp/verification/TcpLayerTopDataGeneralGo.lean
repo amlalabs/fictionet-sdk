@@ -5137,11 +5137,11 @@ Proved here: `RowMatchesInc.ts_sync` (`go_slice_ts_sync`),
 `snd_shift_of_slot`) and
 `ack_timer_unacked` inside `slot_wf`'s match (`goStep_slice_ack_armed`); the
 timer clauses `persist_floor`, `persist_at_una`, `time_wait_exact`,
-`rtt_min_floor` (`goStep_slice_timers`); `time_wait_only` and
+`rtt_min_floor` from the supplied actual receive certificate; `time_wait_only` and
 `timers_wake_eq` (`go_slice_keep` and the old row's `NotBeforeInv`);
 `active_open_syn_due` (the row stays ESTABLISHED); `ack_deadline_armed`
-(`goStep_slice_ack_armed`); `syn_una_iss_sync` and `send_max_le_buf` (the
-send side kept); `rto_floor` (the retransmission timer kept, or armed by
+(`goStep_slice_ack_armed`); `syn_una_iss_sync` (the send side kept) and
+`send_max_le_buf` from its actual source certificate; `rto_floor` (the retransmission timer kept, or armed by
 `handle_ece` at now + RTO); `user_timeout_valid`, `idle_positive_and_eligible`
 and `idle_deadlines_exact` (idle off: kept; idle on: `heard` re-arms);
 `from_tw_clear` (the reopen state kept, and an ESTABLISHED row is not
@@ -5245,6 +5245,19 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       c'.send.max.val ≤ c'.send.iss.val + 1 ∧
       c'.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧
       c'.recv.early.len = 0#usize))
+    (h_timers :
+      (c'.timers.persist ≠ seq.FAR →
+        ∃ t_arm, t_arm ≤ c'.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c'.timers.persist.val) ∧
+      PersistWake s.clock c' ∧
+      (c'.state = .TimeWait →
+        c'.timers.time_wait.val =
+          min (TcpProtoSpec.twAnchor inc'.agreed inc'.proto + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
+        c'.reopen.tw_at_far =
+          decide (TcpProtoSpec.twAnchor inc'.agreed inc'.proto + 2 * TcpProtoSpec.mslMs = seq.FAR.val)) ∧
+      (1000 ≤ c'.rtt_config.minimum.val ∧
+        c'.rtt_config =
+          { granularity := 1#u64, initial_rto := 1000#u64,
+            minimum := 1000#u64, maximum := some 60000#u64 }))
     (h_send_max_le_buf : c'.send.max.val ≤ textStart c' + c'.send.buffer.len.val +
       (match c'.send.fin with | .Sent at' => if c'.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
     (h_slot_wf : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' →
@@ -5339,8 +5352,7 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   have o_iff := hwf.2.2.2.2.2.2.2.2.2.2.2.2.1
   have hact : ActiveRowInc mem laws s cs l at_ c inc :=
     ⟨hslot, (by rw [hest]; intro hh; cases hh), (by rw [hcs_nm]; simp), hmatch0⟩
-  obtain ⟨t1, t2, t3, t4⟩ := goStep_slice_timers (inc' := inc') hRows hNB hslot hcs_nm hmatch0 env
-    hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hak hbytes
+  obtain ⟨t1, t2, t3, t4⟩ := h_timers
   have hts := go_slice_ts_sync (bufLaw laws) (runsLaw laws) (l' := l') (nm' := slotRecordId at_ c')
     (bts := bts)
     env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hrst hsyn hack
