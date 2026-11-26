@@ -146,15 +146,18 @@ theorem timers_settle_spec (t : conn.Timers) :
 
 private theorem cold_mask_shl_preserved (btx brx : Bool) (m : U8) :
     ∃ i2 : U8, (UScalar.cast_fromBool .U8 brx) <<< 1#i32 = ok i2 ∧
-      ((((UScalar.cast_fromBool .U8 btx ||| i2) ||| (m &&& (conn.COLD_DEFERRED ||| conn.COLD_IW))).val) &&&
+      ((((UScalar.cast_fromBool .U8 btx ||| i2) |||
+        (m &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED))).val) &&&
         conn.COLD_DEFERRED.val) = (m.val &&& conn.COLD_DEFERRED.val) ∧
-      (((UScalar.cast_fromBool .U8 btx ||| i2) ||| (m &&& (conn.COLD_DEFERRED ||| conn.COLD_IW))) &&&
-        (conn.COLD_DEFERRED ||| conn.COLD_IW)) = m &&& (conn.COLD_DEFERRED ||| conn.COLD_IW) := by
+      (((UScalar.cast_fromBool .U8 btx ||| i2) |||
+        (m &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED))) &&&
+        ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) =
+        m &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED) := by
   obtain ⟨i2, hi2, hi2v, -⟩ := ok_of_spec
     (UScalar.ShiftLeft_IScalar_spec (UScalar.cast_fromBool .U8 brx) 1#i32
       (UScalar.size .U8) (by decide) (by decide) rfl)
   set i0 := UScalar.cast_fromBool .U8 btx
-  set i5 : U8 := (i0 ||| i2) ||| (m &&& (conn.COLD_DEFERRED ||| conn.COLD_IW))
+  set i5 : U8 := (i0 ||| i2) ||| (m &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED))
   have hdef : conn.COLD_DEFERRED.val = 4 := by unfold conn.COLD_DEFERRED; decide
   have hi2_le : i2.val = (UScalar.cast_fromBool .U8 brx).val * 2 := by
     have hsz : UScalar.size .U8 = 256 := by simp only [UScalar.size, UScalarTy.numBits]; decide
@@ -168,21 +171,22 @@ private theorem cold_mask_shl_preserved (btx brx : Bool) (m : U8) :
   have hi3_lt : (i0 ||| i2).val < 4 := by
     rw [UScalar.val_or]
     rcases hi0_cases with h0 | h0 <;> rcases hi2_cases with h2 | h2 <;> rw [h0, h2] <;> decide
-  have lowBits : ∀ n < 4, n &&& 4 = 0 ∧ n &&& 12 = 0 := by decide
+  have lowBits : ∀ n < 4, n &&& 4 = 0 ∧ n &&& 28 = 0 := by decide
   obtain ⟨deferred, kept⟩ := lowBits _ hi3_lt
   rw [UScalar.val_or] at deferred kept
   have hiw : conn.COLD_IW.val = 8 := by unfold conn.COLD_IW; decide
-  have hkept : ((4 ||| 8) &&& 4 : Nat) = 4 := by decide
+  have hlim : conn.COLD_LIMITED.val = 16 := by unfold conn.COLD_LIMITED; decide
+  have hkept : ((4 ||| 8 ||| 16) &&& 4 : Nat) = 4 := by decide
   refine ⟨i2, hi2, ?_, UScalar.eq_of_val_eq ?_⟩
   · change i5.val &&& conn.COLD_DEFERRED.val = m.val &&& conn.COLD_DEFERRED.val
     unfold i5
-    simp only [UScalar.val_or, UScalar.val_and, hdef, hiw]
+    simp only [UScalar.val_or, UScalar.val_and, hdef, hiw, hlim]
     rw [Nat.and_or_distrib_right, deferred, Nat.zero_or, Nat.and_assoc, hkept]
-  · change (i5 &&& (conn.COLD_DEFERRED ||| conn.COLD_IW)).val =
-      (m &&& (conn.COLD_DEFERRED ||| conn.COLD_IW)).val
+  · change (i5 &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED)).val =
+      (m &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED)).val
     unfold i5
-    simp only [UScalar.val_or, UScalar.val_and, hdef, hiw]
-    change ((i0.val ||| i2.val) ||| (m.val &&& 12)) &&& 12 = m.val &&& 12
+    simp only [UScalar.val_or, UScalar.val_and, hdef, hiw, hlim]
+    change ((i0.val ||| i2.val) ||| (m.val &&& 28)) &&& 28 = m.val &&& 28
     rw [Nat.and_or_distrib_right, kept, Nat.zero_or, Nat.and_assoc, Nat.and_self]
 
 theorem refresh_cold_mask_eval {B E : Type}
@@ -192,11 +196,15 @@ theorem refresh_cold_mask_eval {B E : Type}
     ∃ i2 : U8,
       (UScalar.cast_fromBool .U8 (coldRx c)) <<< 1#i32 = ok i2 ∧
       conn.Conn.refresh_cold_mask bR bM eR eM c =
-        ok { c with cold_mask := ((UScalar.cast_fromBool .U8 (coldTx c)) ||| i2) ||| (c.cold_mask &&& (conn.COLD_DEFERRED ||| conn.COLD_IW)) } ∧
-      ((((UScalar.cast_fromBool .U8 (coldTx c)) ||| i2) ||| (c.cold_mask &&& (conn.COLD_DEFERRED ||| conn.COLD_IW))).val &&&
+        ok { c with cold_mask := ((UScalar.cast_fromBool .U8 (coldTx c)) ||| i2) |||
+          (c.cold_mask &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) } ∧
+      ((((UScalar.cast_fromBool .U8 (coldTx c)) ||| i2) |||
+        (c.cold_mask &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED))).val &&&
         conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-      ((((UScalar.cast_fromBool .U8 (coldTx c)) ||| i2) ||| (c.cold_mask &&& (conn.COLD_DEFERRED ||| conn.COLD_IW))) &&&
-        (conn.COLD_DEFERRED ||| conn.COLD_IW)) = c.cold_mask &&& (conn.COLD_DEFERRED ||| conn.COLD_IW) := by
+      ((((UScalar.cast_fromBool .U8 (coldTx c)) ||| i2) |||
+        (c.cold_mask &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED))) &&&
+        ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) =
+        c.cold_mask &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED) := by
   unfold conn.Conn.refresh_cold_mask
   have hstep {α β : Type} {m : Result α} {a : α} {f : α → Result β} (hm : m = ok a) :
       Std.bind m f = f a := by rw [hm, bind_ok]
@@ -255,7 +263,6 @@ theorem refresh_cold_mask_eval {B E : Type}
     unfold coldTx
     cases c.agreed.stamps <;> cases c.congestion.recovery <;>
       simp [Bool.or_assoc]
-    congr 8
   have hrx_eq :
       (((((((((c.send_cold.urgent_active || (c.send_cold.prev_loss_end != 0#u64)) ||
         (match c.congestion.recovery with | .Fast => true | _ => false)) ||
@@ -275,7 +282,7 @@ theorem refresh_cold_mask_eval {B E : Type}
   simp only [htx_eq, hrx_eq, lift, bind_ok, hi2]
   exact ⟨i2, rfl, rfl, hdef, hkept⟩
 
-/-- Refreshing the fast path flags retains the two independent stored bits. -/
+/-- Refreshing the fast path flags retains the deferred and initial-window bits. -/
 theorem refresh_cold_mask_stored_bits {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -284,11 +291,13 @@ theorem refresh_cold_mask_stored_bits {B E : Type}
       (mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       (mask.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val) := by
   obtain ⟨_, _, run, deferred, kept⟩ := refresh_cold_mask_eval bR bM eR eM row
-  have iw : (conn.COLD_DEFERRED ||| conn.COLD_IW).val &&& conn.COLD_IW.val = conn.COLD_IW.val := by
-    unfold conn.COLD_DEFERRED conn.COLD_IW
+  have iw :
+      ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED).val &&& conn.COLD_IW.val =
+        conn.COLD_IW.val := by
+    unfold conn.COLD_DEFERRED conn.COLD_IW conn.COLD_LIMITED
     decide
   refine ⟨_, run, deferred, ?_⟩
-  have same := congrArg (fun mask : U8 => mask.val &&& conn.COLD_IW.val) kept
+  have same := congrArg (fun value : U8 => value.val &&& conn.COLD_IW.val) kept
   simpa only [UScalar.val_and, Nat.and_assoc, iw] using same
 
 #print axioms refresh_cold_mask_stored_bits

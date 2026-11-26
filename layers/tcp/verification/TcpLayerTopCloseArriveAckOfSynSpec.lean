@@ -11,7 +11,7 @@ in SYN-RECEIVED, and in any other state while SND.UNA = ISS, for an ACK that
 advances SND.UNA; the rest of the fifth check is `accept_ack`.
 
 * `refresh_cold_mask_deferred_spec`: `refresh_cold_mask` reads the old mask
-  only through its deferred bit.
+  only through its deferred, initial-window, and limited-transmit bits.
 * `refresh_cold_mask_again_spec`: refreshing a refreshed row changes nothing.
 * `ack_of_syn_spec`: the row `ack_of_syn` hands to `refresh_cold_mask`.
 * `ack_of_syn_other_spec`, `ack_of_syn_syn_recv_spec`: the resulting row.
@@ -62,21 +62,21 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- `refresh_cold_mask` keeps the `COLD_DEFERRED` and `COLD_IW` bits. -/
+/-- `refresh_cold_mask` keeps the deferred, initial-window, and limited-transmit bits. -/
 theorem refresh_cold_mask_kept (x : conn.Conn B E) (m : U8)
     (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok { x with cold_mask := m }) :
-    (m &&& (conn.COLD_DEFERRED ||| conn.COLD_IW)) = (x.cold_mask &&& (conn.COLD_DEFERRED ||| conn.COLD_IW)) := by
+    (m &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) = (x.cold_mask &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) := by
   obtain ⟨i, _, run, _, kept⟩ :=
     TcpLayerTopTimersTickRow.refresh_cold_mask_eval iR iM eR eM x
   rw [run] at h
   have same := congrArg conn.Conn.cold_mask (TcpLayerArrive.ok_inj h)
-  exact (congrArg (· &&& (conn.COLD_DEFERRED ||| conn.COLD_IW)) same).symm.trans kept
+  exact (congrArg (· &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) same).symm.trans kept
 
 /-- `refresh_cold_mask` reads the old cold mask only through its
-`COLD_DEFERRED` and `COLD_IW` bits. -/
+deferred, initial-window, and limited-transmit bits. -/
 theorem refresh_cold_mask_deferred_spec (x : conn.Conn B E) (m : U8)
-    (hu : (m &&& (conn.COLD_DEFERRED ||| conn.COLD_IW)) =
-      (x.cold_mask &&& (conn.COLD_DEFERRED ||| conn.COLD_IW))) :
+    (hu : (m &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) =
+      (x.cold_mask &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED))) :
     conn.Conn.refresh_cold_mask iR iM eR eM { x with cold_mask := m } =
       conn.Conn.refresh_cold_mask iR iM eR eM x := by
   unfold conn.Conn.refresh_cold_mask
