@@ -6,6 +6,7 @@ import TcpLayerTopHandshakeArriveDispatch
 import TcpLayerTopDataGeneralGoHost
 import TcpLayerTopHandshakeSynRecvEnv
 import TcpLayerTopHandshakeSynRecvTotal
+import TcpLayerTopTimersProgressWrap
 
 /-! # The SYN-RECEIVED arrival with no timer due (`arrive_handshake_synReceived`, WIP)
 
@@ -45,6 +46,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopHandshakeArriveBase
 open TcpLayerTopHandshakeSynRecvFront TcpLayerTopHandshakeSynRecvClassifyEnv
 open TcpLayerTopHandshakeSynRecvDispatchProc
+open TcpLayerTopTimersChosen (effNow)
 open TcpLayerTopHandshakeSynRecvClassify (CrossingTimestampOutcome)
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
 
@@ -58,6 +60,16 @@ private theorem crossingSynAck_false_of_not_syn_ack (p : List Event) (x : Rx)
     (noSynAck : x.seg.isSynAck = false) : crossingSynAck p x = false := by
   unfold crossingSynAck
   split <;> simp [noSynAck]
+
+private theorem crossingOffers_of_passiveOpen {B E : Type} (row : conn.Conn B E)
+    (a : Agreed) (p : List Event) (passive : passiveOpen p = true) :
+    TcpLayerTopDataGeneralEnvTrace.CrossingOffers row a p := by
+  intro _ crossing _
+  simp [passiveOpen] at passive
+  simp [crossingSyns] at crossing
+  obtain ⟨segment, inSyns, initial⟩ := crossing.1
+  rw [passive segment inSyns] at initial
+  cases initial
 
 theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -99,7 +111,8 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
     (hret : segIn.facts.returnRoute = none)
-    (hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (hprep : (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 →
+      s.deferred_at = effNow s now → 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     -- Not yet proved (see the module comment).
     -- The classifier's row facts (`synRecvEnv_of_slot`) past the invariant: the <SYN,ACK>
     -- was sent, and `CrossingOffers` holds after a simultaneous open.
@@ -109,6 +122,7 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       RowsInv mem laws config key s cs l →
       (cs (slotRecordId at_ row)).getLast? = some inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
+      passiveOpen inc.proto = false →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
     -- An ordinary outcome in the active-open case uses this trace fact.
     (hnc : ∀ inc : Inc Msg,
@@ -214,14 +228,27 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr := fun _ => hwr_ok
   by_cases hU : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true
   · obtain ⟨hfull, rfl⟩ := hU
-    exact TcpLayerTopHandshakeSynRecvArmOtherUntaken.synRecv_arm_untaken F hRel hslot hsr hprep hfull
+    have ready : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now := by
+      intro positive
+      by_cases clearFlag : (s.deferred_mask &&& DEFERRED_OWED) = 0#u8
+      · exact TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_no_def_owed mem now hRel positive
+          (Or.inl clearFlag)
+      by_cases current : s.deferred_at = effNow s now
+      · exact hprep clearFlag current positive
+      · exact TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_no_def_owed mem now hRel positive
+          (Or.inr current)
+    exact TcpLayerTopHandshakeSynRecvArmOtherUntaken.synRecv_arm_untaken F hRel hslot hsr ready hfull
       hwr_ok hnet_of hfind hrec_raw hseg_hdr hbytes_eq hbelow_eq htake_arr
   · -- The row takes the segment: its run, read by the classifier.
     have heff := F.eff_eq
     have hn : row.now.val ≤ eff.val := by
       rw [heff]; exact Nat.le_trans (hRel.clock_inv.row_now_le at_ row hslot) (Nat.le_max_right _ _)
+    have offers : TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto := by
+      cases passive : passiveOpen inc.proto
+      · exact hco cs inc hR hRows hgl hm passive
+      · exact crossingOffers_of_passiveOpen row inc.agreed inc.proto passive
     obtain ⟨rs, env⟩ := TcpLayerTopHandshakeSynRecvEnv.synRecvEnv_of_slot hRows hR hslot hsr hgl hm
-      hsent (hco cs inc hR hRows hgl hm) eff hn
+      hsent offers eff hn
     have hsr1 : ({ row with now := eff } : conn.Conn Bf Rn).state = .SynReceived := hsr
     have edgeBound : row.recv.edge.val < seq.LIMIT.val - 1 := by
       have limits := hwf

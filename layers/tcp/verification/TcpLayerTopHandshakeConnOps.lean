@@ -903,7 +903,8 @@ private theorem start_sending_with_initial_count_spec {B E : Type}
         min c'.timers.retransmit.val (min c'.timers.persist.val
           (min c'.timers.time_wait.val (min c'.timers.ack.val c'.timers.idle.val))) ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
-      c'.rtt.estimate = none ∧ c'.send_cold.iw_sent = 0#u64 ∧ c'.ecn.ece_owed = false := by
+      c'.rtt.estimate = none ∧ c'.send_cold.iw_sent = 0#u64 ∧
+      (c'.ecn.ece_owed = false ∧ c'.ecn.timer_hold = false ∧ c'.ecn.reduced_until = 0#u64) := by
   unfold user.Conn.start_sending
   obtain ⟨start, urg, hs1, hstartv, -⟩ := seat_iss_spec bR bM eR eM c 0#u32
   have hstart_eq : start = seq.CYCLE :=
@@ -1031,7 +1032,7 @@ theorem start_sending_echo_clear {B E : Type}
     row.ecn.ece_owed = false := by
   obtain ⟨actual, ⟨selected, _⟩, _, _, clear⟩ := start_sending_with_initial_count_spec bR bM eR eM lw c
   obtain rfl : row = actual := Result.ok_injective (run.symm.trans selected)
-  exact clear
+  exact clear.1
 
 theorem start_sending_echo_row {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -1043,11 +1044,7 @@ theorem start_sending_echo_row {B E : Type}
   obtain ⟨actual, ⟨selected, _, _, _, _, _, reopen, _⟩, _, _, clear⟩ :=
     start_sending_with_initial_count_spec bR bM eR eM lw c
   obtain rfl : row = actual := Result.ok_injective (run.symm.trans selected)
-  refine ⟨fun owed => ?_, ?_⟩
-  · rw [clear] at owed
-    cases owed
-  · rw [reopen]
-    exact saved
+  exact ⟨fun _ => clear, by rw [reopen]; exact saved⟩
 
 #print axioms start_sending_initial_count
 
@@ -1396,13 +1393,12 @@ theorem open_active_echo {B E : Type}
     obtain ⟨_, refreshed, run⟩ := TcpLayerScoreboard.bind_ok_inv run
     have same := (Prod.mk.inj (Result.ok_injective run)).2
     rw [← same]
-    have live := start_sending_echo_clear bR bM eR eM lw _ _ started
+    obtain ⟨actual, ⟨selected, _⟩, _, _, clear⟩ :=
+      start_sending_with_initial_count_spec bR bM eR eM lw _
+    rw [started] at selected
+    obtain rfl := Result.ok_injective selected
     have next := TcpLayerTopCloseArriveSpec.refresh_cold_mask_echo bR bM eR eM refreshed (by
-      refine ⟨?_, TcpLayerTopStart.reopen_none_echo cleared⟩
-      intro owed
-      change _ = true at owed
-      rw [live] at owed
-      cases owed)
+      exact ⟨fun _ => clear, TcpLayerTopStart.reopen_none_echo cleared⟩)
     exact next
 
 /-- The CONNECT clock step preserves the rows. The selected row is
@@ -1503,7 +1499,7 @@ theorem accept_syn_echo {B E : Type}
   have live : TcpLayerTopInv.EchoNegotiated agreed agreedRow.ecn := by
     split at negotiated
     · rw [← Result.ok_injective negotiated]
-      exact fun _ => rfl
+      exact TcpLayerTopInv.EchoNegotiated.of_on rfl
     · rw [← Result.ok_injective negotiated]
       exact afterAgree.1
   obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run

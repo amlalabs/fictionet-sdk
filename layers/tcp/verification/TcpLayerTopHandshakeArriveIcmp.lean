@@ -883,7 +883,9 @@ theorem arrive_icmp_row_unchanged_log {M Bf Rn Rw Ow : Type} {mem : memory.Memor
       echo_negotiated := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact EchoRow.frame (hrows.echo_negotiated at_ row hslot)
-            hag_other.2.2.2.1 (congrArg conn.EcnState.ece_owed hecn_eq) hreop_eq
+            hag_other.2.2.2.1 (congrArg conn.EcnState.ece_owed hecn_eq)
+            (fun hold => (congrArg conn.EcnState.timer_hold hecn_eq).trans hold)
+            (congrArg conn.EcnState.reduced_until hecn_eq) hreop_eq
         · exact hrows.echo_negotiated j rj hsj
       rx_shift_eq := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩

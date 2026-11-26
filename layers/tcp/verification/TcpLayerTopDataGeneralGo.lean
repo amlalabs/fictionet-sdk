@@ -457,11 +457,8 @@ def tailEcn {B E : Type} (c : conn.Conn B E) (sg : arrive.Seg) : conn.EcnState :
 theorem tail_ecn_echo_negotiated {B E : Type} (c : conn.Conn B E) (sg : arrive.Seg)
     (echo : TcpLayerTopInv.EchoNegotiated c.agreed c.ecn) :
     TcpLayerTopInv.EchoNegotiated c.agreed (tailEcn c sg) := by
-  simp only [tailEcn]
-  split
-  · intro owed
-    cases owed
-  · exact echo
+  intro off
+  simpa only [tailEcn, off, ecnB, Bool.false_and, Bool.false_eq_true, ↓reduceIte] using echo off
 
 theorem tail_ecn_cwr_clear {B E : Type} (c : conn.Conn B E) (sg : arrive.Seg)
     (echo : TcpLayerTopInv.EchoNegotiated c.agreed c.ecn)
@@ -666,7 +663,7 @@ theorem go_tail_echo_negotiated {B E : Type}
       { before with ecn := { tailEcn before sg with ece_owed := true } }
     have same := Result.ok_injective ((marked acceptMark.1 acceptMark.2).symm.trans actual)
     rw [same]
-    exact ⟨fun _ => acceptMark.2, echo.2⟩
+    exact ⟨EchoNegotiated.of_on acceptMark.2, echo.2⟩
   · rw [unmarked (fun ceMarked => by
         cases hp : before.agreed.ecn
         · rfl
@@ -4075,7 +4072,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
-  obtain ⟨ack, step', c2', hstep', hlift, hout, hin2, -, hpersist, -, htwk, hwin2, hsame, _⟩ :=
+  obtain ⟨ack, step', c2', hstep', hlift, hout, hin2, -, hpersist, -, htwk, hwin2, hsame, -, -, ecnOff⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec iR iM eR eM lwB lwE
       c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
@@ -4109,7 +4106,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     rw [hackv]; exact ⟨Nat.sub_le _ _, env.una_le_max⟩
   obtain ⟨-, -, -, -, h2rtt, -, -, -, -, h2iss, h2una, h2max, h2next, -, h2recv, h2now, -, h2agreed, -,
     -, -, h2idle, -, -, -, -, -, -, -, -, -, h2kam, h2utm, h2lh, h2kaf, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, h2echo, -, -, h2fa⟩ := hin2 hrange
+    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2fa⟩ := hin2 hrange
   have hnlt : ¬ c.send.una.val < ack.val := by omega
   have h2una' : c2.send.una = c.send.una := by rw [h2una]; simp [hnlt]
   have h2next' : c2.send.next = c.send.next := by rw [h2next]; simp [hnlt]
@@ -4238,8 +4235,12 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     · show c6.agreed = c.agreed ∧ (EchoRow c → EchoRow c6)
       refine ⟨by rw [heq]; exact h5agreed, ?_⟩
       intro echo
-      have afterAck := EchoRow.frame echo (congrArg conn.Agreed.ecn h2agreed) h2echo
-        s_ro
+      have afterAck : EchoRow c2 := ⟨by
+        intro off
+        have prior : c.agreed.ecn = .Off := (congrArg conn.Agreed.ecn h2agreed).symm.trans off
+        rw [ecnOff prior]
+        exact echo.1 prior,
+        by rw [s_ro]; exact echo.2⟩
       have beforeText := go_pre_text_echo iR iM eR eM hc3 (hc4a hA)
         (fun hs => hc4b (fun _ => hs)) hc5a hc5b afterAck
       rw [heq]

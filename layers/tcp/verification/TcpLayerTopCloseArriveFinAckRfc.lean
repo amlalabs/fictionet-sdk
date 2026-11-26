@@ -313,6 +313,69 @@ theorem finAcked_snoc_ack (a : Agreed) (p : List Event) (x : Rx)
     simp only [hlt, ↓reduceIte]
     exact ⟨hu, hof', hfa una (le_refl _) (by omega) hu⟩
 
+/-- The actual successful FIN-WAIT-1 ACK only moves to FIN-WAIT-2 when
+it crosses the sent FIN. The FIN marker, clock, and receiver are preserved. -/
+theorem finWait1_native_go {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {c after : conn.Conn B E} {a : Agreed} {p : List Event}
+    {rs : ReceiveState} {seg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c a p rs)
+    (state : c.state = .FinWait1)
+    (native : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sackLen = ok (.Go, after)) :
+    ∃ ack, seq.lift_seq c.send.una seg.ack = ok ack ∧
+      (c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val) ∧
+      after.send.una = (if c.send.una.val < ack.val then ack else c.send.una) ∧
+      after.recv = c.recv ∧ after.now = c.now ∧ after.send.fin = c.send.fin ∧
+      after.state = (if (match c.send.fin with
+        | .Sent at' => decide (at'.val < after.send.una.val)
+        | _ => false) then .FinWait2 else .FinWait1) := by
+  have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
+  have unaLimit := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
+  obtain ⟨ack, step, result, ran, lifted, outside, inside, _⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec
+      (iR := iR) (iM := iM) (eR := eR) (eM := eM) lwB lwE c seg sack sackLen
+      env.state env.cold env.send_buf env.sacked env.iss_lo
+      (Nat.lt_of_le_of_lt env.iss_le_una unaLimit) env.iss_le_una env.una_le_max
+      (Nat.le_of_lt env.max_lim) unaLimit env.next_lim env.send_shift env.cong
+      env.rtt_valid env.rtt_bounded flight
+  rw [native] at ran
+  obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj ran)
+  subst step result
+  have inRange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
+    by_contra wrong
+    have dropped : arrive.Step.Go = .Drop := (outside (by omega)).1
+    cases dropped
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, una, _, _, _, recv, clock, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, _, afterAck⟩ := inside inRange
+  let acked : Bool := match c.send.fin with
+    | .Sent at' => decide (at'.val < after.send.una.val)
+    | _ => false
+  have decision : (match c.send.fin with
+      | .Sent at' => decide (at'.val < (if c.send.una.val < ack.val then ack.val else c.send.una.val))
+      | _ => false) = acked := by
+    dsimp only [acked]
+    rw [una]
+    cases c.send.fin with
+    | None | Queued => rfl
+    | Sent at' =>
+      by_cases advance : c.send.una.val < ack.val <;> simp only [advance, ↓reduceIte]
+  refine ⟨ack, lifted, inRange, una, recv, clock, ?_⟩
+  change after.send.fin = c.send.fin ∧ after.state = (if acked then .FinWait2 else .FinWait1)
+  cases verdict : acked with
+  | false =>
+    obtain ⟨_, sameState, _, _, _, fin, _⟩ := afterAck.1 (decision.trans verdict)
+    exact ⟨fin, by simpa only [verdict, Bool.false_eq_true, ↓reduceIte] using sameState.trans state⟩
+  | true =>
+    obtain ⟨_, wait2, _, _, _, _, fin, _⟩ := (afterAck.2 (decision.trans verdict)).1 state
+    exact ⟨fin, by simpa only [verdict, ↓reduceIte] using wait2⟩
+
 /-- Link the actual accepted ACK to the post-arrival FIN decision on a
 FIN-WAIT-1 row. Both unchanged and advancing SND.UNA use the same lifted
 ACK readback. A queued but unsent FIN cannot be acknowledged. -/
@@ -360,32 +423,14 @@ theorem finWait1_fin_acked_of_go {B E : Type}
       omega
     have snd := hm.snd_sync tuple sent
     have iss : (sndState inc.agreed inc.proto).iss.isSome = true := by rw [snd.1]; rfl
-    have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
-      rw [UScalarTy.Usize_numBits_eq]
-      have := env.flight_le
-      rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
-    have unaLimit := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
-    obtain ⟨ack, step, result, ran, lifted, outside, inside, _⟩ :=
-      TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec
-        (iR := iR) (iM := iM) (eR := eR) (eM := eM) lwB lwE c seg sack sackLen
-        env.state env.cold env.send_buf env.sacked env.iss_lo
-        (Nat.lt_of_le_of_lt env.iss_le_una unaLimit) env.iss_le_una env.una_le_max
-        (Nat.le_of_lt env.max_lim) unaLimit env.next_lim env.send_shift env.cong
-        env.rtt_valid env.rtt_bounded flight
-    rw [native] at ran
-    obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj ran)
-    subst step result
-    have inRange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
-      by_contra wrong
-      have dropped : arrive.Step.Go = .Drop := (outside (by omega)).1
-      cases dropped
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, una, _⟩ := inside inRange
+    obtain ⟨ack, lifted, inRange, una, _, _, _, _⟩ := finWait1_native_go env state native
     have unaLo : 4294967296 ≤ c.send.una.val := by
       have cycle : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
       exact (cycle ▸ env.iss_lo).trans env.iss_le_una
     have unaBound : c.send.una.val < 2 ^ 62 := by
       have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
-      simpa only [limit] using unaLimit
+      rw [← limit]
+      exact Nat.lt_of_le_of_lt env.una_le_max env.max_lim
     obtain ⟨liftedAck, liftRead, liftValue⟩ := TcpLayerAcceptable.ok_of_spec
       (TcpLayerAcceptable.lift_seq_spec c.send.una seg.ack unaBound)
     have same := TcpLayerArrive.ok_inj (liftRead.symm.trans lifted)
@@ -398,6 +443,7 @@ theorem finWait1_fin_acked_of_go {B E : Type}
     rw [una, log]
     split <;> rfl
 
+#print axioms finWait1_native_go
 #print axioms finWait1_fin_acked_of_go
 
 /-- **The log of a LAST-ACK row after the arrival** (RFC 9293 §3.10.7.4): a
