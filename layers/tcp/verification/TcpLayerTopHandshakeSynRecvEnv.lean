@@ -57,6 +57,24 @@ private theorem ourFinSeq_none_of_sr (a : Agreed) (p : List Event) (hph : phase 
     rw [hps, h] at hph
     simp at hph
 
+/-- Before the local SYN goes out, the row and history both have an empty
+send flight. An arriving ACK within the sent interval cannot advance UNA. -/
+theorem unsent_synRecv_of_slot
+    (hRows : RowsInv mem laws config key s cs l)
+    (hslot : SlotSome mem s i row)
+    (hsr : row.state = .SynReceived)
+    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
+    (hunsent : ¬ row.send.iss.val < row.send.max.val) :
+    ourSyns inc.proto = [] ∧ row.send.una = row.send.iss ∧
+      row.send.next.val = row.send.max.val ∧
+      ∀ ack : U64, ack.val ≤ row.send.max.val → ack.val ≤ row.send.una.val := by
+  have hft : HasFourTuple row.state := by rw [hsr]; trivial
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := hRows.slot_wf i row hslot
+  obtain ⟨_, hi, hu, hn, _⟩ := bounds hft
+  have hmax : row.send.max.val = row.send.iss.val := by omega
+  have huna := (hRows.syn_una_iss_sync i row hslot hft).1 (Or.inr hsr)
+  exact ⟨hm.unsent_syn_no_syns hft hmax, huna, by omega, fun ack hAck => by omega⟩
+
 theorem synRecvEnv_of_slot
     (hRows : RowsInv mem laws config key s cs l)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
