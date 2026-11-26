@@ -716,8 +716,10 @@ pub struct Agreed {
 /// section 3.8.3, MUST-20..23).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RetransLimits {
-    /// R1 retransmission threshold in milliseconds (MUST-20, SHLD-10).
-    pub r1_ms: u64,
+    /// Retransmissions of the current SND.UNA (or zero-window probe) since
+    /// it was first sent, for R1: reached at [`R1_RETRANSMISSIONS`]
+    /// (MUST-20, SHLD-10).
+    pub retransmissions: u8,
     /// R2 retransmission threshold for data in milliseconds; `FAR` for
     /// infinity (MUST-20, MUST-21).
     pub r2_ms: u64,
@@ -742,7 +744,7 @@ pub struct RetransLimits {
 impl RetransLimits {
     /// Default RFC 9293 section 3.8.3 limits.
     pub const DEFAULT: Self = Self {
-        r1_ms: DEFAULT_R1_MS,
+        retransmissions: 0,
         r2_ms: DEFAULT_R2_MS,
         r2_syn_ms: MIN_R2_SYN_MS,
         una_since: 0,
@@ -1068,8 +1070,10 @@ impl Cc {
     };
 }
 
-/// Default R1 retransmission threshold in milliseconds (RFC 9293 section 3.8.3).
-pub const DEFAULT_R1_MS: u64 = 3_000;
+/// R1 as a count of retransmissions of the same data (RFC 9293 section
+/// 3.8.3, SHLD-10: "The value of R1 SHOULD correspond to at least 3
+/// retransmissions, at the current RTO").
+pub const R1_RETRANSMISSIONS: u8 = 3;
 /// Default R2 retransmission threshold for data in milliseconds (RFC 9293
 /// section 3.8.3, SHLD-11 >= 100 s).
 pub const DEFAULT_R2_MS: u64 = 180_000;
@@ -1312,7 +1316,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             TcpSetting::Nagle(on) => self.set_nagle(on),
             TcpSetting::R2Ms(ms) => self.set_r2(ms),
             // RFC 9293 section 3.8.3 mandates user-configurable R2 (MUST-21),
-            // not R1; keep default R1 (DEFAULT_R1_MS = 3000) across Call::Set.
+            // not R1: R1 stays R1_RETRANSMISSIONS across Call::Set.
             TcpSetting::R1Ms(_) => {}
             TcpSetting::UserTimeoutMs(ms) => self.set_user_timeout(ms),
             TcpSetting::KeepAliveMs(ms) => self.set_keep_alive(ms),
@@ -1400,21 +1404,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// Sets the R2 retransmission threshold in milliseconds (`FAR` for
-    /// infinity; RFC 9293 section 3.8.3, MUST-21). Kept strictly greater than
-    /// R1 per RFC 9293 section 3.8.3 (c) ("threshold R2 greater than R1").
+    /// infinity; RFC 9293 section 3.8.3, MUST-21).
     pub const fn set_r2(&mut self, ms: u64) {
-        let floor = self.retrans.r1_ms.saturating_add(1);
-        self.retrans.r2_ms = if ms < floor { floor } else { ms };
-    }
-
-    /// Sets the R1 retransmission threshold in milliseconds (RFC 9293
-    /// section 3.8.3, MUST-20), raising R2 if needed to keep `R2 > R1`.
-    pub const fn set_r1(&mut self, ms: u64) {
-        self.retrans.r1_ms = ms;
-        let floor = ms.saturating_add(1);
-        if self.retrans.r2_ms < floor {
-            self.retrans.r2_ms = floor;
-        }
+        self.retrans.r2_ms = ms;
     }
 
     /// Takes any pending negative advice to IP (RFC 9293 section 3.8.3 (b)).

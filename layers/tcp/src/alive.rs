@@ -237,6 +237,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if self.retrans.probe_since != FAR {
             self.retrans.probe_since = FAR;
             self.retrans.r1_advised = false;
+            self.retrans.retransmissions = 0;
         }
         self.refresh_cold_mask();
     }

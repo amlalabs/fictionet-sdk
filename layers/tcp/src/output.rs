@@ -1280,6 +1280,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             if occupies & ((self.timers.retransmit == FAR) | (prev_max == self.send.una)) {
                 self.retrans.una_since = now;
                 self.retrans.r1_advised = false;
+                self.retrans.retransmissions = 0;
                 let at = now.saturating_add(rto);
                 if (self.timers.retransmit == FAR) | (at > self.timers.retransmit) {
                     self.timers.retransmit = at;
@@ -1466,7 +1467,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         };
         let answered = self.probe_answered;
         let zwp_answered = zwp & matches!(answered, Answered::Yes);
-        if has_since & (elapsed >= self.retrans.r1_ms) & !zwp_answered {
+        if has_since
+            & (self.retrans.retransmissions >= crate::conn::R1_RETRANSMISSIONS)
+            & !zwp_answered
+        {
             self.retrans.negative_advice_owed = true;
             if !self.retrans.r1_advised {
                 self.retrans.r1_advised = true;

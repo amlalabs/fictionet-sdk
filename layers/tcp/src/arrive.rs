@@ -322,6 +322,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.rtt = Estimator::begin_data(self.rtt);
         self.sample_from_ack(seg.stamps, self.send.una);
         self.retrans.r1_advised = false;
+        self.retrans.retransmissions = 0;
         self.retrans.probe_since = FAR;
         // SND.UNA = ISS + 1: the initial window (RFC 5681 section 3.1).
         self.cold_mask |= COLD_IW;
@@ -1381,6 +1382,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.reopen.saved = TimeWaitSaved::NONE;
         }
         self.retrans.r1_advised = false;
+        self.retrans.retransmissions = 0;
         self.sample_from_ack(stamps, ack);
         let was_fast = matches!(self.congestion.recovery, Recovery::Fast);
         let prev_recover = self.congestion.recover;
@@ -1547,6 +1549,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             self.retrans.una_since = self.now;
             self.retrans.r1_advised = false;
+            self.retrans.retransmissions = 0;
             let at = self.now.saturating_add(self.rto_ms());
             if ((self.cold_mask & COLD_RX) == 0)
                 || !self.ecn.timer_hold
@@ -1618,7 +1621,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.resend = Resend::No;
             return false;
         }
-        if elapsed >= self.retrans.r1_ms {
+        let retransmissions = self.retrans.retransmissions.saturating_add(1);
+        self.retrans.retransmissions = retransmissions;
+        if retransmissions >= crate::conn::R1_RETRANSMISSIONS {
             self.retrans.negative_advice_owed = true;
             if !self.retrans.r1_advised {
                 self.retrans.r1_advised = true;

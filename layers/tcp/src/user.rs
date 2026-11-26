@@ -231,6 +231,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.retrans.probe_since = FAR;
         self.retrans.probe_seen = false;
         self.retrans.r1_advised = false;
+        self.retrans.retransmissions = 0;
         self.retrans.negative_advice_owed = false;
         self.karn.active = false;
         let ecn_on = self.ecn.enabled;
