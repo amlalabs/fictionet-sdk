@@ -837,6 +837,97 @@ theorem audit2_row11b_offer_on_syn_ack_without_ts_rejected :
   · have := (listenTr_rule _ _ _).1 h
     revert this; decide +kernel
 
+private def futureOfferAgreed (initial future : Bool) : Agreed :=
+  { agreed with tsOk := initial, pawsEnabled := initial, tsForNew := future }
+
+private def passiveTimeWaitTrace (initial : Bool) : List (Entry Unit) :=
+  let options v e := if initial then [.timestamps v e] else []
+  let timestamp v := if initial then some v else none
+  listenTr initial true initial ++
+    [.user 7 (.setTimestampOffer (!initial)),
+     .received (mkRx 8 5001 1001 fAck 5001 (opts := options 8 6) (tsVal := timestamp 8)) rMore,
+     .user 9 .close,
+     .sent (mkTx 10 1001 5001 fAckFin (opts := options 10 8)) sMore,
+     .received (mkRx 11 5001 1002 fAckFin 5001 (opts := options 11 10) (tsVal := timestamp 11)) rMore,
+     .sent (mkTx 12 1002 5002 fAck (opts := options 12 11)) sMore]
+
+private def nextPassiveSyn (initial : Bool) : Rx :=
+  { twSyn 4000 (some 200) (if initial then .dropSilent else .reopen) with t := 13 }
+
+private theorem passive_time_wait_reads_future_offer (initial : Bool) :
+    TimestampOfferOk (futureOfferAgreed initial (!initial))
+      (passiveTimeWaitTrace initial ++ [.received (nextPassiveSyn initial) rMore]) false := by
+  refine ⟨?_, ?_⟩
+  · intro j x m hj hsa _ s hs
+    have hlt : j < 11 := List.getElem?_eq_some_iff.1 hj |>.1
+    rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨
+        j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 ∨ j = 10 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      simp only [passiveTimeWaitTrace, listenTr, List.cons_append, List.nil_append,
+        List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq,
+        Entry.sent.injEq] at hj
+    all_goals
+      obtain ⟨rfl, rfl⟩ := hj
+    · have peer : peerInitialSyn
+          (proj ((passiveTimeWaitTrace initial ++ [Entry.received (nextPassiveSyn initial) rMore]).take 3)) =
+          some (lSyn true).seg := by cases initial <;> decide +kernel
+      rw [peer] at hs
+      cases hs
+      cases initial <;> decide +kernel
+    · exact absurd hsa (by cases initial <;> decide +kernel)
+    · exact absurd hsa (by cases initial <;> decide +kernel)
+  · intro i x m hi htw
+    have hlt : i < 11 := List.getElem?_eq_some_iff.1 hi |>.1
+    rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨
+        i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      simp only [passiveTimeWaitTrace, listenTr, List.cons_append, List.nil_append,
+        List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq,
+        Entry.received.injEq] at hi
+    · exact absurd htw (by cases initial <;> decide +kernel)
+    · exact absurd htw (by cases initial <;> decide +kernel)
+    · exact absurd htw (by cases initial <;> decide +kernel)
+    · cases initial <;> decide +kernel
+
+/-- After offering Timestamps on the first <SYN,ACK>, a subsequent request
+disables them for the later TIME-WAIT decision. -/
+theorem time_wait_uses_disabled_future_timestamp_offer :
+    let a := futureOfferAgreed true false
+    let tr := passiveTimeWaitTrace true
+    timeWait a (proj tr) = true ∧
+    TimestampOfferOk a (tr ++ [.received (nextPassiveSyn true) rMore]) false ∧
+    ActionOk cfg6191 a (proj tr) (nextPassiveSyn true) := by
+  exact ⟨by decide +kernel, passive_time_wait_reads_future_offer true, by decide +kernel⟩
+
+/-- A handshake without Timestamps can enable the offer for the next
+incarnation, so TIME-WAIT can honor a new SYN carrying the option. -/
+theorem time_wait_uses_enabled_future_timestamp_offer :
+    let a := futureOfferAgreed false true
+    let tr := passiveTimeWaitTrace false
+    timeWait a (proj tr) = true ∧
+    TimestampOfferOk a (tr ++ [.received (nextPassiveSyn false) rMore]) false ∧
+    ActionOk cfg6191 a (proj tr) (nextPassiveSyn false) := by
+  exact ⟨by decide +kernel, passive_time_wait_reads_future_offer false, by decide +kernel⟩
+
+private def changedOfferRetry (initial retry : Bool) : List (Entry Unit) :=
+  listenTr initial true initial ++
+    [.user 7 (.setTimestampOffer (!initial)), .sent { lSynAck retry with t := 8 } sMore]
+
+/-- A retransmitted <SYN,ACK> cannot drop or add the Timestamps option merely
+because a new setting was accepted after its first transmission. -/
+theorem passive_syn_ack_retry_cannot_change_timestamp_presence (initial : Bool) :
+    ¬ TimestampOfferOk agreed (changedOfferRetry initial (!initial)) false := by
+  intro h
+  have retry := h.1 5 _ _ rfl (by cases initial <;> decide +kernel)
+    (by cases initial <;> decide +kernel) (lSyn true).seg
+    (by cases initial <;> decide +kernel)
+  revert retry
+  cases initial <;> decide +kernel
+
+#print axioms time_wait_uses_disabled_future_timestamp_offer
+#print axioms time_wait_uses_enabled_future_timestamp_offer
+#print axioms passive_syn_ack_retry_cannot_change_timestamp_presence
+
 #print axioms audit2_row10_no_ts_old_ts_syn_lower_seq_reopen_rejected
 #print axioms audit2_row10_ts_syn_ack_reopen_allowed
 #print axioms audit2_row11c_tw_zero_mss_reset_without_ts_syn_ack_rejected

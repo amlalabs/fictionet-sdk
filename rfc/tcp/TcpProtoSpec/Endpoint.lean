@@ -1055,14 +1055,9 @@ def nagleOn (cfg : EndpointConfig) (tr : List (Entry Message)) : Bool :=
 def cubicOn (tr : List (Entry Message)) : Bool :=
   (lastCall tr fun | .setCubic on => some on | _ => none).getD false
 
-/-- Read the accepted Timestamps offer from the connection's history.
-TCP can change the offer until either SYN participates in the handshake. -/
-def timestampOfferNow (a : Agreed) (tr : List (Entry Message)) : Bool :=
-  ((prefixes tr).filterMap fun (pre, e) =>
-    match e with
-    | .user _ (.setTimestampOffer on) =>
-      if phase a (proj pre) = .start then some on else none
-    | _ => none).getLast?.getD false
+/-- The most recent request to offer Timestamps in a future handshake. -/
+def timestampOfferNow (_a : Agreed) (tr : List (Entry Message)) : Bool :=
+  (lastCall tr fun | .setTimestampOffer on => some on | _ => none).getD false
 
 /- RFC 6191 §2, verbatim:
 
@@ -1074,25 +1069,19 @@ def timestampOfferNow (a : Agreed) (tr : List (Entry Message)) : Bool :=
       Timestamps option (i.e., the server has enabled TCP Timestamps).
 -/
 
-/-- This side's Timestamps setting after `tr`: whether a <SYN,ACK> it sends in
-response to a <SYN> that carries the Timestamps option carries it too (RFC
-6191 §2: "the SYN/ACK segment that would be sent in response to it would also
-contain a Timestamps option"). It is read from the connection's own log: for a
-connection that was not reopened from TIME-WAIT, the setting its calls made
-before either SYN (`timestampOfferNow`); for one reopened from TIME-WAIT,
-whether it uses Timestamps (`Agreed.tsOk`, which `ReopenTsForNewOk` ties to the
-setting the TIME-WAIT connection decided with). -/
+/-- The setting for a future <SYN,ACK> in response to a peer offering
+Timestamps. The most recent call wins. A reopened connection starts
+with the Timestamps use negotiated for its new incarnation. -/
 def tsOfferSetting (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) : Bool :=
-  if reopened then a.tsOk else timestampOfferNow a tr
+  (lastCall tr fun | .setTimestampOffer on => some on | _ => none).getD (reopened && a.tsOk)
 
 /-- This side's Timestamps setting binds what it sends and what it decides
 with (RFC 6191 §2, RFC 7323 §3.2).
 
-* On a connection that never sent an initial <SYN>, every <SYN,ACK> carries
-  the Timestamps option exactly when the peer's <SYN> carried it and the
-  setting (`tsOfferSetting`) offers it. For a connection opened from LISTEN
-  this is the listener's setting, the one `ListenOk` reads for the zero-MSS
-  exception.
+* On a connection that never sent an initial <SYN>, the first <SYN,ACK>
+  carries the Timestamps option exactly when the peer's <SYN> carried it
+  and the setting offers it. Subsequent <SYN,ACK> transmissions keep that
+  option presence.
 * At every segment that arrives in TIME-WAIT, `Agreed.tsForNew`, the value
   RFC 6191 §2's "would be enabled for the new incarnation" reads
   (`rfc6191Honor`, `TimeWaitReuseOk`, `twReopenOk`), is that setting: it is
@@ -1101,7 +1090,10 @@ def TimestampOfferOk (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) 
   (∀ j x m, tr[j]? = some (.sent x m) → x.seg.isSynAck = true →
     passiveOpen (proj (tr.take j)) = true →
     ∀ s, peerInitialSyn (proj (tr.take j)) = some s →
-      (!x.seg.tsValues.isEmpty) = (tsOfferSetting a (tr.take j) reopened && !s.tsValues.isEmpty)) ∧
+      (!x.seg.tsValues.isEmpty) =
+        (match (txs (proj (tr.take j))).find? (fun tx => tx.seg.isSynAck) with
+        | some first => !first.seg.tsValues.isEmpty
+        | none => tsOfferSetting a (tr.take j) reopened && !s.tsValues.isEmpty)) ∧
   (∀ i x m, tr[i]? = some (.received x m) → timeWait a (proj (tr.take i)) = true →
     a.tsForNew = tsOfferSetting a (tr.take i) reopened)
 

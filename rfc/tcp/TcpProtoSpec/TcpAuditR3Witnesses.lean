@@ -206,14 +206,14 @@ private theorem lt32_of_toNat {a b : UInt32} (h1 : a.toNat < b.toNat)
 /-- Common active-open handshake prefix (non-ECN, no timestamps). -/
 def openSyn : Tx := mkTx 1 1000 0 fSyn
 
-/-- The listening decision uses the offer in effect at that point, and a
-later request cannot change an offer after the local SYN went out. -/
+/-- Each decision about a future offer sees the latest request, including
+one made after the local SYN. -/
 theorem timestamp_offer_follows_mutable_settings :
     let enabled : List (Entry Unit) := [.user 0 (.setTimestampOffer true)]
     timestampOfferNow agreed enabled = true ∧
     timestampOfferNow agreed (enabled ++ [.user 1 (.setTimestampOffer false)]) = false ∧
     timestampOfferNow agreed
-      (enabled ++ [.sent openSyn sMore, .user 2 (.setTimestampOffer false)]) = true := by
+      (enabled ++ [.sent openSyn sMore, .user 2 (.setTimestampOffer false)]) = false := by
   decide
 def peerSynAck : Rx := mkRx 10 5000 1001 fSynAck 0
 def synAckAck : Tx := mkTx 11 1001 5001 fAck
