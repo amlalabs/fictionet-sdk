@@ -1687,8 +1687,8 @@ theorem host_add4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (haddr : ∃ s4, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4 ∧
       h.v4_len.val ≤ s4.length ∧ s4.val.take h.v4_len.val = e4) :
     ∃ b h', Host.add4 mem h cidr = ok (b, h') ∧
-      h'.config = h.config ∧ h'.v6 = h.v6 ∧ h'.v6_len = h.v6_len ∧
-      h'.last4 = h.last4 ∧ h'.last6 = h.last6 ∧ h'.identification = h.identification ∧
+      (h'.config = h.config ∧ h'.link_mtu6 = h.link_mtu6) ∧ h'.v6 = h.v6 ∧ h'.v6_len = h.v6_len ∧
+      h'.last4 = h.last4 ∧ h'.last6 = h.last6 ∧
       h'.limit = h.limit ∧ h'.limit4 = h.limit4 ∧ h'.icmp = h.icmp ∧
       h'.payload_max = h.payload_max ∧ h'.routes4_len = h.routes4_len ∧
       h'.routes6_len = h.routes6_len ∧ h'.now = h.now ∧ h'.want_wake = h.want_wake ∧ h'.pmtu6 = h.pmtu6 ∧
@@ -1699,7 +1699,7 @@ theorem host_add4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   obtain ⟨s4, hs4, hle, heq⟩ := haddr
   obtain ⟨back, hmut, hback⟩ := hlaws.mut4 h.v4 s4 hs4
   by_cases hge : h.v4_len >= Slice.len s4
-  · refine ⟨false, { h with v4 := back s4 }, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+  · refine ⟨false, { h with v4 := back s4 }, ?_, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun hc => Bool.noConfusion hc⟩
     unfold Host.add4
     rw [hmut, bind_ok]
@@ -1713,7 +1713,7 @@ theorem host_add4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     have hadd_spec : h.v4_len + 1#usize ⦃ i1 => i1.val = h.v4_len.val + 1 ⦄ := by
       step as ⟨i1, hi1⟩; omega
     obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec hadd_spec
-    refine ⟨true, { h with v4 := back s4', v4_len := i1 }, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    refine ⟨true, { h with v4 := back s4', v4_len := i1 }, ?_, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       fun _ => ⟨s4', hback s4' hlen', by show i1.val ≤ s4'.length; omega, ?_⟩⟩
     · unfold Host.add4
@@ -1748,8 +1748,8 @@ abbrev HostAdd6Frame {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (e6 : List Cidr6) (cidr : Cidr6)
     (b : Bool) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop :=
-      h'.config = h.config ∧ h'.v4 = h.v4 ∧ h'.v4_len = h.v4_len ∧
-      h'.last4 = h.last4 ∧ h'.last6 = h.last6 ∧ h'.identification = h.identification ∧
+      (h'.config = h.config ∧ h'.link_mtu6 = h.link_mtu6) ∧ h'.v4 = h.v4 ∧ h'.v4_len = h.v4_len ∧
+      h'.last4 = h.last4 ∧ h'.last6 = h.last6 ∧
       h'.limit = h.limit ∧ h'.limit4 = h.limit4 ∧ h'.icmp = h.icmp ∧
       h'.payload_max = h.payload_max ∧ h'.routes4_len = h.routes4_len ∧
       h'.routes6_len = h.routes6_len ∧ h'.now = h.now ∧ h'.want_wake = h.want_wake ∧ h'.pmtu6 = h.pmtu6 ∧
@@ -1775,7 +1775,7 @@ theorem host_add6_readback_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   obtain ⟨s6, hs6, hle, heq⟩ := haddr
   obtain ⟨back, hmut, hback⟩ := hlaws.mut6 h.v6 s6 hs6
   by_cases hge : h.v6_len >= Slice.len s6
-  · refine ⟨false, { h with v6 := back s6 }, ?_, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+  · refine ⟨false, { h with v6 := back s6 }, ?_, ⟨⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, (fun _ => rfl), fun hc => Bool.noConfusion hc⟩,
       rfl, fun _ => ⟨s6, hback s6 rfl, heq⟩⟩
     unfold Host.add6
@@ -1790,7 +1790,7 @@ theorem host_add6_readback_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     have hadd_spec : h.v6_len + 1#usize ⦃ i1 => i1.val = h.v6_len.val + 1 ⦄ := by
       step as ⟨i1, hi1⟩; omega
     obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec hadd_spec
-    refine ⟨true, { h with v6 := back s6', v6_len := i1 }, ?_, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    refine ⟨true, { h with v6 := back s6', v6_len := i1 }, ?_, ⟨⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, (fun hb => Bool.noConfusion hb), fun _ => ⟨s6', hback s6' hlen', by show i1.val ≤ s6'.length; omega, ?_⟩⟩,
       rfl, fun hb => Bool.noConfusion hb⟩
@@ -1853,8 +1853,8 @@ theorem host_add6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (haddr : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6 ∧
       h.v6_len.val ≤ s6.length ∧ s6.val.take h.v6_len.val = e6) :
     ∃ b h', Host.add6 mem h cidr = ok (b, h') ∧
-      h'.config = h.config ∧ h'.v4 = h.v4 ∧ h'.v4_len = h.v4_len ∧
-      h'.last4 = h.last4 ∧ h'.last6 = h.last6 ∧ h'.identification = h.identification ∧
+      (h'.config = h.config ∧ h'.link_mtu6 = h.link_mtu6) ∧ h'.v4 = h.v4 ∧ h'.v4_len = h.v4_len ∧
+      h'.last4 = h.last4 ∧ h'.last6 = h.last6 ∧
       h'.limit = h.limit ∧ h'.limit4 = h.limit4 ∧ h'.icmp = h.icmp ∧
       h'.payload_max = h.payload_max ∧ h'.routes4_len = h.routes4_len ∧
       h'.routes6_len = h.routes6_len ∧ h'.now = h.now ∧ h'.want_wake = h.want_wake ∧ h'.pmtu6 = h.pmtu6 ∧
@@ -1863,8 +1863,8 @@ theorem host_add6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       (b = true → ∃ s6', mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h'.v6 = ok s6' ∧
         h'.v6_len.val ≤ s6'.length ∧ s6'.val.take h'.v6_len.val = e6 ++ [cidr]) := by
   obtain ⟨b, h', h⟩ := host_add6_with_false_frame_spec mem hlaws h e6 cidr haddr
-  obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, -, -, hpost⟩ := h
-  exact ⟨b, h', h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, hpost⟩
+  obtain ⟨h0, h1, h2, h3, h4, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, -, -, hpost⟩ := h
+  exact ⟨b, h', h0, h1, h2, h3, h4, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, hpost⟩
 
 #print axioms host_add6_with_false_frame_spec
 #print axioms host_add6_spec
@@ -1876,9 +1876,9 @@ theorem host_join_group4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (hmem : ∀ x, (h.groups4.val.take h.groups4_len.val).any (fun g => decide (g = x)) =
       g4.any (fun g => decide (g = x))) :
     ∃ b h', Host.join_group4 mem h group = ok (b, h') ∧
-      h'.config = h.config ∧ h'.v4 = h.v4 ∧ h'.v4_len = h.v4_len ∧
+      (h'.config = h.config ∧ h'.link_mtu6 = h.link_mtu6) ∧ h'.v4 = h.v4 ∧ h'.v4_len = h.v4_len ∧
       h'.v6 = h.v6 ∧ h'.v6_len = h.v6_len ∧
-      h'.last4 = h.last4 ∧ h'.last6 = h.last6 ∧ h'.identification = h.identification ∧
+      h'.last4 = h.last4 ∧ h'.last6 = h.last6 ∧
       h'.limit = h.limit ∧ h'.limit4 = h.limit4 ∧ h'.icmp = h.icmp ∧
       h'.payload_max = h.payload_max ∧ h'.routes4_len = h.routes4_len ∧
       h'.routes6_len = h.routes6_len ∧ h'.now = h.now ∧ h'.want_wake = h.want_wake ∧ h'.pmtu6 = h.pmtu6 ∧
@@ -1972,7 +1972,7 @@ theorem host_join_group4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           rw [htake, List.any_append, List.any_append, hmem x]
   obtain ⟨b, s1, i1, hmjoin_eq, hsl1, hi1_le, hm_post⟩ := hmjoin
   refine ⟨b, { h with groups4_len := i1, groups4 := Array.from_slice h.groups4 s1 }, ?_,
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     rfl, rfl, rfl, rfl, hi1_le, fun hb => ?_⟩
   · unfold Host.join_group4
     simp only [lift, Array.to_slice_mut, bind_ok]
@@ -1991,9 +1991,9 @@ theorem host_join_group6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (hmem : ∀ x, (h.groups6.val.take h.groups6_len.val).any (fun g => decide (g = x)) =
       g6.any (fun g => decide (g = x))) :
     ∃ b h', Host.join_group6 mem h group = ok (b, h') ∧
-      h'.config = h.config ∧ h'.v4 = h.v4 ∧ h'.v4_len = h.v4_len ∧
+      (h'.config = h.config ∧ h'.link_mtu6 = h.link_mtu6) ∧ h'.v4 = h.v4 ∧ h'.v4_len = h.v4_len ∧
       h'.v6 = h.v6 ∧ h'.v6_len = h.v6_len ∧
-      h'.last4 = h.last4 ∧ h'.last6 = h.last6 ∧ h'.identification = h.identification ∧
+      h'.last4 = h.last4 ∧ h'.last6 = h.last6 ∧
       h'.limit = h.limit ∧ h'.limit4 = h.limit4 ∧ h'.icmp = h.icmp ∧
       h'.payload_max = h.payload_max ∧ h'.routes4_len = h.routes4_len ∧
       h'.routes6_len = h.routes6_len ∧ h'.now = h.now ∧ h'.want_wake = h.want_wake ∧ h'.pmtu6 = h.pmtu6 ∧
@@ -2095,7 +2095,7 @@ theorem host_join_group6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           rw [htake, List.any_append, List.any_append, hmem x]
   obtain ⟨b, s1, i1, hmjoin_eq, hsl1, hi1_le, hm_post⟩ := hmjoin
   refine ⟨b, { h with groups6_len := i1, groups6 := Array.from_slice h.groups6 s1 }, ?_,
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     rfl, rfl, rfl, rfl, hi1_le, fun hb => ?_⟩
   · unfold Host.join_group6
     simp only [lift, Array.to_slice_mut, bind_ok]

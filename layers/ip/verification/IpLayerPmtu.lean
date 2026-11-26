@@ -363,17 +363,35 @@ theorem too_big6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     ∃ (p : Std.Array Pmtu6 61#usize) (a : U32),
       Host.too_big6 mem h now d mtu = ok { h with pmtu6 := p } ∧
       p.val = h.pmtu6.val.set (d.val % 61) ⟨a, now⟩ ∧
-      a.val = min mtu.val (if (slot h.pmtu6.val (d.val % 61)).mtu.val = 0 then h.config.mtu.val
+      a.val = min mtu.val (if (slot h.pmtu6.val (d.val % 61)).mtu.val = 0 then
+        (if h.link_mtu6 = 0#u32 then h.config.mtu.val else h.link_mtu6.val)
         else (slot h.pmtu6.val (d.val % 61)).mtu.val) := by
+  let linkMtu : Usize := if h.link_mtu6 = 0#u32 then h.config.mtu else UScalar.cast .Usize h.link_mtu6
+  have hlink : Host.mtu6 mem h = ok linkMtu := by
+    unfold Host.mtu6 linkMtu
+    split <;> rfl
+  have hlinkVal : linkMtu.val = if h.link_mtu6 = 0#u32 then h.config.mtu.val else h.link_mtu6.val := by
+    by_cases noLink : h.link_mtu6 = 0#u32
+    · simp [linkMtu, noLink]
+    · simp only [linkMtu, noLink, ↓reduceIte, UScalar.cast_val_eq]
+      apply Nat.mod_eq_of_lt
+      have bound : h.link_mtu6.val < 2 ^ 32 := h.link_mtu6.hBounds
+      change h.link_mtu6.val < 2 ^ System.Platform.numBits
+      rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
+  have hlinkBound : linkMtu.val < 2 ^ 32 := by
+    rw [hlinkVal]
+    split
+    · exact hmtu
+    · exact h.link_mtu6.hBounds
   obtain ⟨s, hs, hsv⟩ := pmtu6_slot_spec d
   have hslt : s.val < 61 := by rw [hsv]; exact Nat.mod_lt _ (by decide)
   set e := slot h.pmtu6.val s.val with he
-  let est : U32 := if e.mtu = 0#u32 then UScalar.cast .U32 h.config.mtu else e.mtu
-  have hest : est.val = (if e.mtu.val = 0 then h.config.mtu.val else e.mtu.val) := by
+  let est : U32 := if e.mtu = 0#u32 then UScalar.cast .U32 linkMtu else e.mtu
+  have hest : est.val = (if e.mtu.val = 0 then linkMtu.val else e.mtu.val) := by
     by_cases h0 : e.mtu = 0#u32
     · have : e.mtu.val = 0 := by rw [h0]; rfl
       simp only [est, h0, ↓reduceIte, UScalar.cast_val_eq]
-      exact Nat.mod_eq_of_lt (by simpa using hmtu)
+      exact Nat.mod_eq_of_lt (by simpa using hlinkBound)
     · have hne : e.mtu.val ≠ 0 := fun h => h0 (UScalar.eq_of_val_eq (by simpa using h))
       simp [est, h0, hne]
   let a : U32 := if mtu < est then mtu else est
@@ -386,14 +404,14 @@ theorem too_big6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   have hlen : s.val < h.pmtu6.length := by
     have := h.pmtu6.property; simp [Array.length] at *; omega
   obtain ⟨p, hp, hpv⟩ := ok_of_spec (Array.update_spec h.pmtu6 s ⟨a, now⟩ hlen)
-  refine ⟨p, a, ?_, by rw [hpv, Array.set_val_eq, ← hsv], by rw [ha, hest, ← hsv]⟩
-  have hest_ok : (if e.mtu = 0#u32 then ok (UScalar.cast .U32 h.config.mtu) else ok e.mtu)
+  refine ⟨p, a, ?_, by rw [hpv, Array.set_val_eq, ← hsv], by rw [ha, hest, hlinkVal, ← hsv]⟩
+  have hest_ok : (if e.mtu = 0#u32 then ok (UScalar.cast .U32 linkMtu) else ok e.mtu)
       = (ok est : Result U32) := by by_cases h0 : e.mtu = 0#u32 <;> simp [est, h0]
   have ha_ok : (if mtu < est then ok mtu else ok est) = (ok a : Result U32) := by
     by_cases hlt : mtu < est <;> simp [a, hlt]
   unfold Host.too_big6
   simp only [lift, bind_ok]
-  rw [hs, bind_ok, index_slot h.pmtu6 s hslt, bind_ok, ← he, hest_ok, bind_ok, ha_ok, bind_ok,
+  rw [hlink, bind_ok, hs, bind_ok, index_slot h.pmtu6 s hslt, bind_ok, ← he, hest_ok, bind_ok, ha_ok, bind_ok,
     hp, bind_ok]
 
 end IpLayerPmtu
