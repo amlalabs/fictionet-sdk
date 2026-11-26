@@ -106,7 +106,6 @@ def PathNotice.Insts.CoreCmpEq : core.cmp.Eq PathNotice := {
 @[discriminant isize]
 inductive Up (D : Type _) (E : Type _) where
 | Upward : Upward D E → Up D E
-| PathMtu : Std.U8 → PathNotice → Up D E
 | ProbeDue : Std.U8 → PathNotice → Up D E
 
 end fictionet_interface_datagrams
