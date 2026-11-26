@@ -260,9 +260,44 @@ theorem needsAck_fin {a : Agreed} {p : List Event} {x : Rx} {old : ReceiveState}
   rw [hnext]
   exact lt32_add old.next (d + 1) (by omega) h.dist
 
-/-- **A bare FIN at RCV.NXT** (no text, no SYN) with an open receive window
-is in order with `d = 0`: its one position is the FIN, at RCV.NXT, inside the
-window the receiver advertised. -/
+/-- A FIN with all of its text inside the receive window, starting at
+RCV.NXT, supplies every position through the FIN. -/
+theorem fin_in_order_at_next {a : Agreed} {p : List Event} {x : Rx} {old : ReceiveState}
+    (hst : receiveState a p = some old) (hfn : old.fin = none) (hfd : old.finDone = false)
+    (htk : x.taken = true) (hfin : x.seg.header.flags.fin = true)
+    (hsyn : x.seg.header.flags.syn = false)
+    (hready : established a (p ++ [.received x]) = true)
+    (hpeer : (peerSyn p).isSome = true)
+    (hseq : x.seg.header.seq = old.next) (hnxt : x.d.rcvNxt = old.next)
+    (hwnd : x.seg.data.length + 1 ≤ x.d.rcvWnd)
+    (hdist : x.seg.data.length + 1 < 2147483648) :
+    FinInOrder a p x old x.seg.data.length := by
+  have hlen : x.seg.segLen = x.seg.data.length + 1 := by
+    simp [Segment.segLen, hsyn, hfin]
+  have hpos (i : Nat) (hi : i ≤ x.seg.data.length) :
+      old.next + UInt32.ofNat i ∈ receivePositions a p x := by
+    have hnone : (peerSyn p).isNone = false := by
+      cases h : peerSyn p with
+      | none => rw [h] at hpeer; cases hpeer
+      | some _ => rfl
+    unfold receivePositions
+    rw [List.mem_filter, hnone, hseq, hnxt]
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    refine ⟨List.mem_map.mpr ⟨i, List.mem_range.mpr (by omega), rfl⟩, ?_⟩
+    rw [le32_add _ _ (by omega), Bool.true_and]
+    have hin : inRange32 old.next x.d.rcvWnd (old.next + UInt32.ofNat i) = true := by
+      rw [TcpProtoSpec.SendStream.inRange32_toNat, UInt32.add_comm old.next, UInt32.add_sub_cancel]
+      simp only [UInt32.toNat_ofNat', decide_eq_true_eq]
+      rw [Nat.mod_eq_of_lt (by omega : i < 2 ^ 32)]
+      omega
+    simp [hin]
+  refine ⟨hst, hfn, hfd, htk, hfin, hready, hdist, ?_, ?_, ?_⟩
+  · rw [hlen, hseq, Nat.add_sub_cancel]
+  · exact List.contains_iff_mem.mpr (hpos _ (Nat.le_refl _))
+  · intro i hi
+    exact List.mem_append_right _ (hpos i (Nat.le_of_lt hi))
+
+/-- A bare FIN at RCV.NXT is in order when the receive window is open. -/
 theorem bare_fin_in_order {a : Agreed} {p : List Event} {x : Rx} {old : ReceiveState}
     (hst : receiveState a p = some old) (hfn : old.fin = none) (hfd : old.finDone = false)
     (htk : x.taken = true) (hfin : x.seg.header.flags.fin = true)
@@ -272,31 +307,8 @@ theorem bare_fin_in_order {a : Agreed} {p : List Event} {x : Rx} {old : ReceiveS
     (hseq : x.seg.header.seq = old.next) (hnxt : x.d.rcvNxt = old.next)
     (hwnd : 0 < x.d.rcvWnd) :
     FinInOrder a p x old 0 := by
-  have hlen : x.seg.segLen = 1 := by
-    unfold Segment.segLen; rw [hdata, hsyn, hfin]; rfl
-  have hpos : receivePositions a p x = [old.next] := by
-    unfold receivePositions
-    rw [hlen]
-    have hnone : (peerSyn p).isNone = false := by
-      cases h : peerSyn p with
-      | none => rw [h] at hpeer; cases hpeer
-      | some _ => rfl
-    simp only [List.range_one, List.map_cons, List.map_nil, hnone, Bool.false_eq_true,
-      ↓reduceIte, hseq, hnxt]
-    have h0 : old.next + UInt32.ofNat 0 = old.next := by
-      apply UInt32.toNat_inj.mp; rw [add_toNat]; have := old.next.toNat_lt; omega
-    rw [h0]
-    have hle : le32 old.next old.next = true := by simp [le32]
-    have hin : inRange32 old.next x.d.rcvWnd old.next = true := by
-      rw [TcpProtoSpec.SendStream.inRange32_toNat, UInt32.sub_self]
-      simpa using hwnd
-    simp [hle, hin]
-  have h0 : old.next + UInt32.ofNat 0 = old.next := by
-    apply UInt32.toNat_inj.mp; rw [add_toNat]; have := old.next.toNat_lt; omega
-  refine ⟨hst, hfn, hfd, htk, hfin, hready, by omega, ?_, ?_, ?_⟩
-  · rw [hlen, hseq]
-  · rw [hpos, h0]; simp
-  · intro i hi; omega
+  simpa [hdata] using fin_in_order_at_next hst hfn hfd htk hfin hsyn hready hpeer hseq hnxt
+    (by simp only [hdata, List.length_nil, Nat.zero_add]; omega) (by simp [hdata])
 
 end TcpLayerTopCloseArriveFinLog
 
@@ -306,4 +318,5 @@ end TcpLayerTopCloseArriveFinLog
 #print axioms TcpLayerTopCloseArriveFinLog.receiveState_fin
 #print axioms TcpLayerTopCloseArriveFinLog.peerFinSeq_fin
 #print axioms TcpLayerTopCloseArriveFinLog.needsAck_fin
+#print axioms TcpLayerTopCloseArriveFinLog.fin_in_order_at_next
 #print axioms TcpLayerTopCloseArriveFinLog.bare_fin_in_order
