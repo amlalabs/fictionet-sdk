@@ -270,7 +270,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     cubicOn (entries inc.log) =
       (match row.cc.algorithm with | .Cubic => true | .Reno => false) ∧
     r2AboveR1 tcpEndpointConfig.r1 (r2Now tcpEndpointConfig (entries inc.log)) =
-      (if row.retrans.r2_ms = seq.FAR then none else some (.timeoutsAndElapsed 3 row.retrans.r2_ms.val)) ∧
+      (if row.retrans.r2_ms = seq.FAR then none else some (.timeoutsAndElapsed 4 row.retrans.r2_ms.val)) ∧
     userTimeoutNow (entries inc.log) =
       (if row.user_timeout_ms = seq.FAR then none else some row.user_timeout_ms.val) ∧
     (keepAliveNow tcpEndpointConfig (entries inc.log)).1 =
@@ -308,8 +308,8 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
       row.congestion.recover.val + 1 ≤ row.send.max.val ∧
       row.send_cold.ep_seg_budget.val ≤ max (ep.segments / 2) 1 ∧
       row.send_cold.ep_seg_sent.val ≤ row.send_cold.ep_seg_budget.val ∧
-      row.send.una.val ≤ row.send_cold.ep_round_end.val ∧
-      row.send_cold.ep_round_end.val ≤ row.send.max.val ∧
+      (row.send_cold.ep_seg_sent.val > 0 → row.send_cold.ep_first_seq.val < row.send.max.val) ∧
+      (row.send_cold.ep_seg_sent.val > 0 → row.send_cold.ep_last_seq.val < row.send.max.val) ∧
       ∀ i s n, i < (entries inc.log).length →
         (entries inc.log)[i]? = some (.sent s n) →
         streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true →
