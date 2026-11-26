@@ -33,6 +33,36 @@ inductive RtoOutcome {B E : Type} (row : conn.Conn B E) (now : U64) where
   | backoff (row' : conn.Conn B E) (zwp : Bool) (c' : congestion.Congestion)
       (cb' : congestion.Cubic) (rtt' : fictionet_core.rtt.Tcp) (mask : U8)
 
+/-- The Limited Transmit state reset at the start of a retransmission timeout. -/
+abbrev clearLimitedTransmit {B E : Type} (row : conn.Conn B E) : conn.Conn B E :=
+  let limited := (row.cold_mask &&& conn.COLD_LIMITED) != 0#u8
+  { row with
+    cold_mask := if limited then row.cold_mask &&& ~~~ conn.COLD_LIMITED else row.cold_mask
+    send_cold := { row.send_cold with
+      limited_sent := if limited then 0#u64 else row.send_cold.limited_sent
+      limited_credit := if limited then 0#u8 else row.send_cold.limited_credit } }
+
+private theorem clearLimitedTransmit_run {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) :
+    conn.Conn.clear_limited_transmit bR bM eR eM row = ok (clearLimitedTransmit row) := by
+  unfold conn.Conn.clear_limited_transmit clearLimitedTransmit
+  simp only [lift, bind_ok]
+  split <;> rename_i h <;> simp [h]
+
+private theorem clearLimitedTransmit_deferred {B E : Type} (row : conn.Conn B E) :
+    ((clearLimitedTransmit row).cold_mask.val &&& conn.COLD_DEFERRED.val) =
+      (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+  unfold clearLimitedTransmit
+  dsimp only
+  split
+  · rw [UScalar.val_and, Nat.and_assoc]
+    congr 1
+    unfold conn.COLD_LIMITED conn.COLD_DEFERRED
+    decide
+  · rfl
+
 /-- The count immediately after this RTO, before either retry threshold is checked. -/
 def rtoExpiryCount {B E : Type} (row : conn.Conn B E) : U8 :=
   let zwp := decide (row.send.una ≠ row.send.iss) && decide (row.send.window = 0#u64)
@@ -203,8 +233,9 @@ private theorem retransmit_timeout_r2 {B E : Type}
     let r1Hit : Prop := since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val ∧ ¬ zwpAnswered
     let rowR1 : conn.Conn B E :=
       if r1Hit then
-        { row with
-          cold_mask := if row.retrans.r1_advised then row.cold_mask else row.cold_mask ||| conn.COLD_RX,
+        { clearLimitedTransmit row with
+          cold_mask := if row.retrans.r1_advised then (clearLimitedTransmit row).cold_mask
+            else (clearLimitedTransmit row).cold_mask ||| conn.COLD_RX,
           retrans := { row.retrans with
             retransmissions := rtoExpiryCount row
             r1_advised := true
@@ -213,7 +244,7 @@ private theorem retransmit_timeout_r2 {B E : Type}
             match row.retrans.r1_advised, row.reports.enabled with
             | false, conn.ReportSwitch.On => { row.reports with r1 := true, pending := true }
             | _, _ => row.reports }
-      else { row with retrans := { row.retrans with retransmissions := rtoExpiryCount row } }
+      else { clearLimitedTransmit row with retrans := { row.retrans with retransmissions := rtoExpiryCount row } }
     ∃ row',
       output.Conn.retransmit_timeout bR bM eR eM row now = ok row' ∧
       (row.state = .SynReceived ∧ row.reopen.from_tw = true ∧ row.reopen.saved.active = true →
@@ -252,21 +283,19 @@ private theorem retransmit_timeout_r2 {B E : Type}
             reopen := rs }) := by
   dsimp only at h2 ⊢
   unfold output.Conn.retransmit_timeout
+  rw [clearLimitedTransmit_run bR bM eR eM row, bind_ok]
+  dsimp only [clearLimitedTransmit]
   set syn : Bool := decide (row.send.una = row.send.iss)
   set zwp : Bool := !syn && (row.send.window == 0#u64)
   set since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
-  have hsince_eq : (if (decide (¬ (row.send.una = row.send.iss)) && decide (row.send.window = 0#u64)) = true
-      then ok row.retrans.probe_since else ok row.retrans.una_since) = ok since := by
+  rw [bind_eq_of_ok (v := since) (by
     by_cases h1 : row.send.una = row.send.iss <;> by_cases h2' : row.send.window = 0#u64 <;>
-      simp [since, zwp, syn, h1, h2']
-  rw [hsince_eq, bind_ok]
+      simp [since, zwp, syn, h1, h2'])]
   obtain ⟨el, hel, helv⟩ := seq_sub0_spec now since
   rw [hel, bind_ok]
   set r2 : U64 := if syn then row.retrans.r2_syn_ms else row.retrans.r2_ms
-  have hr2_eq : (if row.send.una = row.send.iss
-      then ok row.retrans.r2_syn_ms else ok row.retrans.r2_ms) = ok r2 := by
-    by_cases h1 : row.send.una = row.send.iss <;> simp [r2, syn, h1]
-  rw [hr2_eq, bind_ok]
+  rw [bind_eq_of_ok (v := r2) (by
+    by_cases h1 : row.send.una = row.send.iss <;> simp [r2, syn, h1])]
   set pa : Bool := match row.probe_answered with | .Yes => true | .No => false
   have hpa_iff : pa = true ↔ row.probe_answered = conn.Answered.Yes := by
     dsimp only [pa]; cases row.probe_answered <;> simp
@@ -282,8 +311,9 @@ private theorem retransmit_timeout_r2 {B E : Type}
         r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧ ¬ zwpAns
   set rowR1 : conn.Conn B E :=
     if r1Hit then
-      { row with
-        cold_mask := if row.retrans.r1_advised then row.cold_mask else row.cold_mask ||| conn.COLD_RX,
+      { clearLimitedTransmit row with
+        cold_mask := if row.retrans.r1_advised then (clearLimitedTransmit row).cold_mask
+          else (clearLimitedTransmit row).cold_mask ||| conn.COLD_RX,
         retrans := { row.retrans with
           retransmissions := rtoExpiryCount row
           r1_advised := true
@@ -292,7 +322,7 @@ private theorem retransmit_timeout_r2 {B E : Type}
           match row.retrans.r1_advised, row.reports.enabled with
           | false, conn.ReportSwitch.On => { row.reports with r1 := true, pending := true }
           | _, _ => row.reports }
-    else { row with retrans := { row.retrans with retransmissions := rtoExpiryCount row } }
+    else { clearLimitedTransmit row with retrans := { row.retrans with retransmissions := rtoExpiryCount row } }
   have hr1_cond_iff :
       (((decide (since < seq.FAR) && decide (rtoExpiryCount row >= conn.R1_RETRANSMISSIONS)) &&
         decide (¬ ((decide (¬ (row.send.una = row.send.iss)) && decide (row.send.window = 0#u64)) &&
@@ -328,7 +358,7 @@ private theorem retransmit_timeout_r2 {B E : Type}
     simp only [Bool.and_eq_true, decide_eq_true_eq, UScalar.lt_equiv, uscalar_ge_iff,
       helv, hpa_iff, r2Hit, zwpAns]
     tauto
-  have hrowR1_eq : { row with
+  have hrowR1_eq : { clearLimitedTransmit row with
       state := row.state,
       cold_mask := rowR1.cold_mask,
       retrans := { row.retrans with
@@ -340,7 +370,7 @@ private theorem retransmit_timeout_r2 {B E : Type}
     by_cases h1 : r1Hit
     · rw [ite_eq_left h1]
     · rw [ite_eq_right h1]
-  have hrowR1_eq2 : { row with
+  have hrowR1_eq2 : { clearLimitedTransmit row with
       state := row.state,
       cold_mask := rowR1.cold_mask,
       opened := row.opened,
@@ -408,7 +438,7 @@ private theorem retransmit_timeout_r2 {B E : Type}
             early := { rowR1.recv.early with len := 0#usize } },
           reports := { rowR1.reports with close := conn.CloseReport.Aborted, pending := true },
           sacked := { rowR1.sacked with len := 0#usize } }
-      have hmid_eq : { row with
+      have hmid_eq : { clearLimitedTransmit row with
           state := row.state,
           cold_mask := rowR1.cold_mask,
           send := { row.send with buffer := { row.send.buffer with start := 0#usize, len := 0#usize } },
@@ -512,8 +542,9 @@ private theorem retransmit_timeout_backoff {B E : Type}
     let r1Hit : Prop := since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val ∧ ¬ zwpAnswered
     let rowR1 : conn.Conn B E :=
       if r1Hit then
-        { row with
-          cold_mask := if row.retrans.r1_advised then row.cold_mask else row.cold_mask ||| conn.COLD_RX,
+        { clearLimitedTransmit row with
+          cold_mask := if row.retrans.r1_advised then (clearLimitedTransmit row).cold_mask
+            else (clearLimitedTransmit row).cold_mask ||| conn.COLD_RX,
           retrans := { row.retrans with
             retransmissions := rtoExpiryCount row
             r1_advised := true
@@ -522,7 +553,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
             match row.retrans.r1_advised, row.reports.enabled with
             | false, conn.ReportSwitch.On => { row.reports with r1 := true, pending := true }
             | _, _ => row.reports }
-      else { row with retrans := { row.retrans with retransmissions := rtoExpiryCount row } }
+      else { clearLimitedTransmit row with retrans := { row.retrans with retransmissions := rtoExpiryCount row } }
     ∃ row',
       output.Conn.retransmit_timeout bR bM eR eM row now = ok row' ∧
       ((row.send.max = row.send.una ∧ WaitingBackoff rowR1 row' now) ∨
@@ -577,27 +608,25 @@ private theorem retransmit_timeout_backoff {B E : Type}
           send_cold := { rowR1.send_cold with
             prev_loss_start := pls', prev_loss_end := ple',
             sack_resent := 0#u64, ep_seg_budget := 0#u64,
-            ep_seg_sent := 0#u64, ep_round_end := 0#u64 },
+            ep_seg_sent := 0#u64 },
           sacked := { rowR1.sacked with len := 0#usize },
           cc := { rowR1.cc with cubic := cb' } } ∧ ColdMaskSound row')) ∧
       (RttProofs.tcp row'.rtt).estimate = (RttProofs.tcp row.rtt).estimate := by
   dsimp only at h2 ⊢
   unfold output.Conn.retransmit_timeout
+  rw [clearLimitedTransmit_run bR bM eR eM row, bind_ok]
+  dsimp only [clearLimitedTransmit]
   set syn : Bool := decide (row.send.una = row.send.iss)
   set zwp : Bool := !syn && (row.send.window == 0#u64)
   set since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
-  have hsince_eq : (if (decide (¬ (row.send.una = row.send.iss)) && decide (row.send.window = 0#u64)) = true
-      then ok row.retrans.probe_since else ok row.retrans.una_since) = ok since := by
+  rw [bind_eq_of_ok (v := since) (by
     by_cases h1 : row.send.una = row.send.iss <;> by_cases h2' : row.send.window = 0#u64 <;>
-      simp [since, zwp, syn, h1, h2']
-  rw [hsince_eq, bind_ok]
+      simp [since, zwp, syn, h1, h2'])]
   obtain ⟨el, hel, helv⟩ := seq_sub0_spec now since
   rw [hel, bind_ok]
   set r2 : U64 := if syn then row.retrans.r2_syn_ms else row.retrans.r2_ms
-  have hr2_eq : (if row.send.una = row.send.iss
-      then ok row.retrans.r2_syn_ms else ok row.retrans.r2_ms) = ok r2 := by
-    by_cases h1 : row.send.una = row.send.iss <;> simp [r2, syn, h1]
-  rw [hr2_eq, bind_ok]
+  rw [bind_eq_of_ok (v := r2) (by
+    by_cases h1 : row.send.una = row.send.iss <;> simp [r2, syn, h1])]
   set pa : Bool := match row.probe_answered with | .Yes => true | .No => false
   have hpa_iff : pa = true ↔ row.probe_answered = conn.Answered.Yes := by
     dsimp only [pa]; cases row.probe_answered <;> simp
@@ -613,8 +642,9 @@ private theorem retransmit_timeout_backoff {B E : Type}
         r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧ ¬ zwpAns
   set rowR1 : conn.Conn B E :=
     if r1Hit then
-      { row with
-        cold_mask := if row.retrans.r1_advised then row.cold_mask else row.cold_mask ||| conn.COLD_RX,
+      { clearLimitedTransmit row with
+        cold_mask := if row.retrans.r1_advised then (clearLimitedTransmit row).cold_mask
+          else (clearLimitedTransmit row).cold_mask ||| conn.COLD_RX,
         retrans := { row.retrans with
           retransmissions := rtoExpiryCount row
           r1_advised := true
@@ -623,7 +653,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
           match row.retrans.r1_advised, row.reports.enabled with
           | false, conn.ReportSwitch.On => { row.reports with r1 := true, pending := true }
           | _, _ => row.reports }
-    else { row with retrans := { row.retrans with retransmissions := rtoExpiryCount row } }
+    else { clearLimitedTransmit row with retrans := { row.retrans with retransmissions := rtoExpiryCount row } }
   have hr1_cond_iff :
       (((decide (since < seq.FAR) && decide (rtoExpiryCount row >= conn.R1_RETRANSMISSIONS)) &&
         decide (¬ ((decide (¬ (row.send.una = row.send.iss)) && decide (row.send.window = 0#u64)) &&
@@ -801,22 +831,24 @@ private theorem retransmit_timeout_backoff {B E : Type}
       send_cold := { rowR1.send_cold with
         prev_loss_start := pls', prev_loss_end := ple',
         sack_resent := 0#u64, ep_seg_budget := 0#u64,
-        ep_seg_sent := 0#u64, ep_round_end := 0#u64 },
+        ep_seg_sent := 0#u64 },
       sacked := { rowR1.sacked with len := 0#usize },
       cc := { rowR1.cc with cubic := cb' } }
   have hrowR1_fields :
       (rowR1.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       rowR1.rtt_config = row.rtt_config ∧
       rowR1.rtt = row.rtt ∧ rowR1.send = row.send ∧ rowR1.timers = row.timers ∧
-      rowR1.karn = row.karn ∧ rowR1.ecn = row.ecn ∧ rowR1.send_cold = row.send_cold ∧
-      rowR1.sacked = row.sacked ∧ rowR1.cc = row.cc := by
+      rowR1.karn = row.karn ∧ rowR1.ecn = row.ecn ∧ rowR1.sacked = row.sacked ∧
+      rowR1.cc = row.cc := by
     dsimp only [rowR1]
     by_cases h1 : r1Hit
     · rw [ite_eq_left h1]
-      refine ⟨?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      exact r1_cold_mask_deferred row.retrans.r1_advised row.cold_mask
-    · rw [ite_eq_right h1]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  have hpm_eq : { row with
+      refine ⟨?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact (r1_cold_mask_deferred row.retrans.r1_advised (clearLimitedTransmit row).cold_mask).trans
+        (clearLimitedTransmit_deferred row)
+    · rw [ite_eq_right h1]
+      exact ⟨clearLimitedTransmit_deferred row, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have hpm_eq : { clearLimitedTransmit row with
       agreed := row.agreed,
       cold_mask := rowR1.cold_mask,
       congestion := c',
@@ -827,10 +859,10 @@ private theorem retransmit_timeout_backoff {B E : Type}
       karn := { row.karn with active := false },
       reports := rowR1.reports,
       ecn := { row.ecn with cwr_owed := cwr_owed', reduced_until := red_until', timer_hold := false },
-      send_cold := { row.send_cold with
+      send_cold := { (clearLimitedTransmit row).send_cold with
         prev_loss_start := pls', prev_loss_end := ple',
         sack_resent := 0#u64, ep_seg_budget := 0#u64,
-        ep_seg_sent := 0#u64, ep_round_end := 0#u64 },
+        ep_seg_sent := 0#u64 },
       sacked := { row.sacked with len := 0#usize },
       cc := { row.cc with cubic := cb' } } = rowPreMask := by
     dsimp only [rowPreMask, rowR1]
@@ -902,8 +934,9 @@ theorem retransmit_timeout_spec {B E : Type}
         r2.val < seq.FAR.val ∧ r2.val ≤ elapsed ∧ ¬ zwpAnswered
     let rowR1 : conn.Conn B E :=
       if r1Hit then
-        { row with
-          cold_mask := if row.retrans.r1_advised then row.cold_mask else row.cold_mask ||| conn.COLD_RX,
+        { clearLimitedTransmit row with
+          cold_mask := if row.retrans.r1_advised then (clearLimitedTransmit row).cold_mask
+            else (clearLimitedTransmit row).cold_mask ||| conn.COLD_RX,
           retrans := { row.retrans with
             retransmissions := rtoExpiryCount row
             r1_advised := true
@@ -912,7 +945,7 @@ theorem retransmit_timeout_spec {B E : Type}
             match row.retrans.r1_advised, row.reports.enabled with
             | false, conn.ReportSwitch.On => { row.reports with r1 := true, pending := true }
             | _, _ => row.reports }
-      else { row with retrans := { row.retrans with retransmissions := rtoExpiryCount row } }
+      else { clearLimitedTransmit row with retrans := { row.retrans with retransmissions := rtoExpiryCount row } }
     ∃ row',
       output.Conn.retransmit_timeout bR bM eR eM row now = ok row' ∧
       (r2Hit →
@@ -1003,7 +1036,7 @@ theorem retransmit_timeout_spec {B E : Type}
             send_cold := { rowR1.send_cold with
               prev_loss_start := pls', prev_loss_end := ple',
               sack_resent := 0#u64, ep_seg_budget := 0#u64,
-              ep_seg_sent := 0#u64, ep_round_end := 0#u64 },
+              ep_seg_sent := 0#u64 },
             sacked := { rowR1.sacked with len := 0#usize },
             cc := { rowR1.cc with cubic := cb' } } ∧ ColdMaskSound row')) := by
   dsimp only
