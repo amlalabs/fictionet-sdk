@@ -1540,7 +1540,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.retrans.probe_since = FAR;
             if ((self.cold_mask & COLD_RX) == 0) || !self.ecn.timer_hold {
                 self.set_retransmit(FAR);
-            } else if ece_block {
+            } else {
+                // The full ACK may have raised the RTO while keeping the ECN hold.
                 let at = self.now.saturating_add(self.rto_ms());
                 if (self.timers.retransmit == FAR) | (at > self.timers.retransmit) {
                     self.set_retransmit(at);
