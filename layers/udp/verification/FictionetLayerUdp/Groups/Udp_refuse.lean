@@ -5,7 +5,7 @@ public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetLayerUdp.Groups.UNFIT
 public import FictionetLayerUdp.Groups.Queue_pop
 public import FictionetLayerUdp.Groups.Udp
-public import FictionetLayerUdp.Groups.memory_Addresses
+public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.fits
 public import FictionetLayerUdp.Groups.Udp_first
 @[expose] public section

@@ -8,10 +8,11 @@ public import FictionetInterfaceDatagramsWithPorts.Groups.SendOutcome
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRefusal
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRequest
 public import FictionetLayerUdp.Groups.PROTOCOL
-public import FictionetLayerUdp.Groups.Checksummed
+public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.wrap_slot
+public import FictionetLayerUdp.Groups.group4
 public import FictionetLayerUdp.Groups.Udp
-public import FictionetLayerUdp.Groups.memory_Addresses
+public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.is_dhcp_init_broadcast
 public import FictionetLayerUdp.Groups.fits
 public import FictionetLayerUdp.Groups.Udp_choose_source
@@ -41,8 +42,8 @@ def Udp.send_loop
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (t : Clause0_Rows) (a : fictionet_core.addresses.Address) (i : Std.U16)
   (s : Slice Std.U8) («local» : fictionet_core.addresses.Address)
-  (i1 : Std.U16) (tos : Std.U8) (o : Option Std.U8) (b : Bool)
-  (count : Std.Usize) («at» : Std.Usize) :
+  (i1 : Std.U16) (sc : SourceCheck) (tos : Std.U8) (o : Option Std.U8)
+  (b : Bool) (count : Std.Usize) («at» : Std.Usize) :
   Result (Clause0_Rows × Bool)
   := do
   if «at» < count
@@ -54,21 +55,22 @@ def Udp.send_loop
     | none =>
       let at1 ← «at» + 1#usize
       let t1 := row_mut_back none
-      Udp.send_loop memoryMemoryInst t1 a i s «local» i1 tos o b count at1
+      Udp.send_loop memoryMemoryInst t1 a i s «local» i1 sc tos o b count at1
     | some s1 =>
       let (b1, q) ←
         Queue.push memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
           memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
           memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
           memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s1.tx
-          «local» a i (Entry.Outbound i1 tos o b) s
+          «local» a i (Entry.Outbound i1 sc tos o b) s
       if b1
       then let t1 := row_mut_back (some { s1 with tx := q })
            ok (t1, true)
       else
         let at1 ← «at» + 1#usize
         let t1 := row_mut_back (some { s1 with tx := q })
-        Udp.send_loop memoryMemoryInst t1 a i s «local» i1 tos o b count at1
+        Udp.send_loop memoryMemoryInst t1 a i s «local» i1 sc tos o b count
+          at1
   else ok (t, false)
 partial_fixpoint
 
@@ -102,12 +104,17 @@ def Udp.send
         let tos ← match req.tos with
                     | none => ok 0#u8
                     | some t => ok t
+        let a1 ←
+          memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref
+            self.addresses
+        let sc ← check self.source4 self.source6 a1 a
         let count ←
           memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
             self.rows
         let (t, queued) ←
           Udp.send_loop memoryMemoryInst self.rows req.destination req.dst_port
-            req.data a req.src_port tos req.ttl req.dont_fragment count 0#usize
+            req.data a req.src_port sc tos req.ttl req.dont_fragment count
+            0#usize
         if queued
         then
           ok (fictionet_interface_datagrams_with_ports.FromUdp.Sent

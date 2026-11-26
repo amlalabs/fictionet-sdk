@@ -155,11 +155,11 @@ def user.Conn.start_sending
             {
               self1.retrans
                 with
-                retransmissions := 0#u8,
                 una_since := self1.now,
                 probe_since := seq.FAR,
-                probe_seen := false,
+                retransmissions := 0#u8,
                 r1_advised := false,
+                probe_seen := false,
                 negative_advice_owed := false
             },
           karn := { self1.karn with active := false },

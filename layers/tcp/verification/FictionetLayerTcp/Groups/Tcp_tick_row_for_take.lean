@@ -23,6 +23,7 @@ public import FictionetLayerTcp.Groups.arrive_ECE
 public import FictionetLayerTcp.Groups.arrive_CWR
 public import FictionetLayerTcp.Groups.arrive_TS_IDLE_LIMIT_MS
 public import FictionetLayerTcp.Groups.arrive_Reply
+public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.arrive_seg_of
 public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.seq_wire
@@ -229,7 +230,8 @@ def Tcp.take_general
               memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
                 self2.owed
             let i1 := Slice.len s
-            if self2.owed_len = i1
+            let b2 ← arrive.has seg.flags arrive.RST
+            if (self2.owed_len = i1) && (¬ b2)
             then ok (Arrived.Untaken, self2)
             else
               let ends ←
