@@ -206,7 +206,7 @@ theorem listenRow_r1_match {l' : List (CallsEv Msg)} {rowI : conn.Conn Bf Rn}
   have h0 := listenRow_match_of (d := listenAfter inc) hm hst hop htw rfl rfl rfl rfl rs hnames
     hawait cfgOf secret net timestamps hv0 hloc
   exact TcpLayerTopTimersTickReturnRows.rmi_r1 h0 (fun h _ => h) true true _
-    (TcpLayerTopTimersTickReturnRows.r1Reports_enabled rowI) (cm &&& ~~~conn.COLD_DEFERRED)
+    (TcpLayerTopTimersTickReturnRows.r1Reports_enabled rowI) (cm &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW))
 
 end
 

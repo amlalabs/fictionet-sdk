@@ -935,7 +935,7 @@ theorem arrive_init_recovery_budget_spec {B E : Type}
         send_cold := { c.send_cold with
           ep_seg_budget := c'.send_cold.ep_seg_budget,
           ep_seg_sent := 0#u64,
-          ep_round_end := una } } := by
+          ep_round_end := una, ep_partial := .NotYet } } := by
   unfold arrive.Conn.init_recovery_budget
   have hbind_cont {α β : Type} {m : Result α} {f : α → Result β} {P : α → Prop} {Q : β → Prop}
       (hm : ∃ a, m = ok a ∧ P a) (hf : ∀ a, P a → ∃ b, f a = ok b ∧ Q b) :
