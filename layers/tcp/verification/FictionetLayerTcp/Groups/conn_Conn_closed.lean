@@ -23,13 +23,13 @@ public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.conn_MSS_V4
 public import FictionetLayerTcp.Groups.conn_EcnState_OFF
+public import FictionetLayerTcp.Groups.conn_DEFAULT_CHALLENGE_INTERVAL_MS
 public import FictionetLayerTcp.Groups.conn_SendCold_EMPTY
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.conn_KarnRtt_OFF
 public import FictionetLayerTcp.Groups.conn_RecvCold_EMPTY
 public import FictionetLayerTcp.Groups.congestion_Cubic_INITIAL
-public import FictionetLayerTcp.Groups.conn_DEFAULT_CHALLENGE_INTERVAL_MS
 public import FictionetLayerTcp.Groups.conn_MIN_R2_SYN_MS
 public import FictionetLayerTcp.Groups.assemble_Runs_new
 public import FictionetLayerTcp.Groups.conn_Reports_EMPTY

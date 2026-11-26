@@ -4,6 +4,7 @@ public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.congestion_Cubic
 public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.conn_Ecn
+public import FictionetLayerTcp.Groups.conn_ChallengeLimit
 public import FictionetLayerTcp.Groups.conn_ReportSwitch
 public import FictionetLayerTcp.Groups.conn_Scaling
 public import FictionetLayerTcp.Groups.conn_Sack
@@ -15,7 +16,6 @@ public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.congestion_Repair
-public import FictionetLayerTcp.Groups.conn_ChallengeLimit
 public import FictionetLayerTcp.Groups.conn_IcmpReport
 public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.conn_KarnRtt
@@ -54,6 +54,8 @@ public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.conn_MSS_V4
 public import FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
 public import FictionetLayerTcp.Groups.conn_EcnState_OFF
+public import FictionetLayerTcp.Groups.conn_DEFAULT_CHALLENGE_LIMIT
+public import FictionetLayerTcp.Groups.conn_DEFAULT_CHALLENGE_INTERVAL_MS
 public import FictionetLayerTcp.Groups.conn_SendCold_EMPTY
 public import FictionetLayerTcp.Groups.congestion_initial_window
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
@@ -109,8 +111,6 @@ public import FictionetLayerTcp.Groups.user_Conn_seat_iss
 public import FictionetLayerTcp.Groups.output_shift_for_loop
 public import FictionetLayerTcp.Groups.conn_RecvCold_EMPTY
 public import FictionetLayerTcp.Groups.congestion_Cubic_INITIAL
-public import FictionetLayerTcp.Groups.conn_DEFAULT_CHALLENGE_LIMIT
-public import FictionetLayerTcp.Groups.conn_DEFAULT_CHALLENGE_INTERVAL_MS
 public import FictionetLayerTcp.Groups.conn_MIN_R2_SYN_MS
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.arrive_Conn_ack_of_syn
