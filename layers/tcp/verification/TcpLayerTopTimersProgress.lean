@@ -1422,6 +1422,145 @@ theorem offer_tail_denied_spec
 
 #print axioms offer_tail_denied_spec
 
+/-- A selected fallback acknowledgment keeps the slot ready while denial clears
+only resend and a reached persist deadline. No send event is credited here. -/
+theorem slotInv_denied_ack_selected
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
+    (h : SlotInv laws config key cs l clk ro ao i row)
+    (ready : row.owes = true) (four : HasFourTuple row.state)
+    (eff wake : U64) (clock : clk.val ≤ eff.val)
+    (whenReached : row.timers.persist.val ≤ eff.val ∧ row.timers.persist.val < seq.FAR.val →
+      wake.val = min row.timers.retransmit.val
+        (min row.timers.ack.val (min row.timers.time_wait.val (min seq.FAR.val row.timers.idle.val))))
+    (whenNotReached : ¬ (row.timers.persist.val ≤ eff.val ∧ row.timers.persist.val < seq.FAR.val) →
+      wake = row.timers.wake) :
+    let reached : Prop := row.timers.persist.val ≤ eff.val ∧ row.timers.persist.val < seq.FAR.val
+    let after : conn.Conn Bf Rn := { row with
+      resend := .No
+      now := if eff > row.now then eff else row.now
+      timers := { row.timers with
+        persist := if reached then seq.FAR else row.timers.persist
+        wake := wake } }
+    (∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
+      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i after) after inc) →
+    SlotInv laws config key cs l eff ro ao i after := by
+  have nowLe : row.now.val ≤ eff.val := h.row_now_le.trans clock
+  have clockEq : (if eff > row.now then eff else row.now) = eff := by
+    split
+    · rfl
+    · apply UScalar.eq_of_val_eq
+      have : ¬ row.now.val < eff.val := by assumption
+      omega
+  dsimp only
+  rw [clockEq]
+  intro frame
+  let after : conn.Conn Bf Rn := { row with
+    resend := .No
+    now := eff
+    timers := { row.timers with
+      persist := if row.timers.persist.val ≤ eff.val ∧ row.timers.persist.val < seq.FAR.val
+        then seq.FAR else row.timers.persist
+      wake := wake } }
+  have hback : ∀ inc, ActiveAt laws cs l i after inc → ActiveAt laws cs l i row inc :=
+    fun inc active => TcpLayerTopTimersTickCalmIdle.activeAt_back' h active rfl rfl
+  have rd : RowReadyOrDeferred after := Or.inl ready
+  have persistKept : after.timers.persist ≠ seq.FAR →
+      after.timers.persist = row.timers.persist := by
+    intro finite
+    dsimp only [after] at finite ⊢
+    by_cases hit : row.timers.persist.val ≤ eff.val ∧ row.timers.persist.val < seq.FAR.val
+    · simp only [ite_eq_left hit] at finite
+      exact (finite rfl).elim
+    · simp only [ite_eq_right hit]
+  have settled : after.timers.wake.val = min after.timers.retransmit.val
+      (min after.timers.ack.val (min after.timers.time_wait.val
+        (min after.timers.persist.val after.timers.idle.val))) := by
+    dsimp only [after]
+    by_cases hit : row.timers.persist.val ≤ eff.val ∧ row.timers.persist.val < seq.FAR.val
+    · simpa [hit] using whenReached hit
+    · simpa only [hit, ↓reduceIte, whenNotReached hit] using h.timers_wake_eq
+  refine
+    { row_now_le := Nat.le_refl _
+      reports_owed_sound := h.reports_owed_sound
+      advice_owed_sound := h.advice_owed_sound
+      cold_mask_sound := h.cold_mask_sound
+      live_no_reset := h.live_no_reset
+      live_no_close_report := h.live_no_close_report
+      rx_shift_eq := h.rx_shift_eq
+      retrans_limits_wf := h.retrans_limits_wf
+      syn_una_iss_sync := h.syn_una_iss_sync
+      ts_offset_sync := h.ts_offset_sync
+      receive_shift_sync := h.receive_shift_sync
+      pre_sync_clean := h.pre_sync_clean
+      send_max_le_buf := h.send_max_le_buf
+      slot_wf := ?_
+      reopen_saved_sync := ?_
+      rto_floor := ?_
+      persist_floor := ?_
+      persist_at_una := ?_
+      time_wait_exact := fun inc active => h.time_wait_exact inc (hback inc active)
+      time_wait_only := h.time_wait_only
+      user_timeout_valid := h.user_timeout_valid
+      idle_positive_and_eligible := ?_
+      idle_deadlines_exact := h.idle_deadlines_exact
+      rtt_min_floor := h.rtt_min_floor
+      timers_wake_eq := settled
+      owed_conn_replies := fun _ _ _ => rd
+      active_open_syn_due := fun _ _ _ _ => rd
+      ack_deadline_armed := ?_
+      unacked_rto_armed := fun inc t active outstanding =>
+        ⟨(h.unacked_rto_armed inc t (hback inc active) outstanding).1, Or.inl rd⟩
+      zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl rd, fun _ => Or.inl rd⟩
+      fin_queued_progress := fun _ _ _ => Or.inl rd
+      fin_queued_ready := fun _ _ _ _ _ => rd
+      unsent_progress := fun _ _ _ _ _ _ => Or.inl rd
+      pending_reset_tracked := fun _ => ready
+      pending_report_pullable := fun inc active => h.pending_report_pullable inc (hback inc active) }
+  · obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, _, _, bounds⟩ := h.slot_wf
+    refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13,
+      fun closed => (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four closed).elim,
+      fun listen => (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four listen).elim, ?_⟩
+    intro ft
+    obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
+      a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29,
+      inc, last, matched, generation⟩ := bounds ft
+    refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
+      a17, a18, a19, a20, a21.trans nowLe, a22.trans nowLe, a23.trans nowLe, a24.trans nowLe,
+      a25, a26, a27, a28, ?_, inc, last, frame inc matched, generation⟩
+    exact a29.imp_right fun old => old.trans nowLe
+  · intro inc active reopened
+    obtain ⟨state, saved, start, pre, prev, history, body⟩ := h.reopen_saved_sync inc (hback inc active) reopened
+    exact ⟨state, saved, start, pre, prev, history,
+      TcpLayerTopTimersTickSlot.reopenBody_now_mono body nowLe⟩
+  · intro inc active finite
+    obtain ⟨at_, before, floor⟩ := h.rto_floor inc (hback inc active) finite
+    exact ⟨at_, before.trans nowLe, floor⟩
+  · intro inc active finite
+    have kept := persistKept finite
+    obtain ⟨at_, before, floor⟩ := h.persist_floor inc (hback inc active)
+      (by rw [← kept]; exact finite)
+    exact ⟨at_, before.trans nowLe, by rw [kept]; exact floor⟩
+  · intro inc active finite
+    have kept := persistKept finite
+    have old := (h.persist_at_una inc (hback inc active)).clock_mono clock
+    exact old (by rw [← kept]; exact finite) |>.imp_right fun ⟨stamps, bound⟩ =>
+      ⟨stamps, by rw [kept]; exact bound⟩
+  · intro finite
+    obtain ⟨eligible, at_, before, bound⟩ := h.idle_positive_and_eligible finite
+    exact ⟨eligible, at_, before.trans nowLe, bound⟩
+  · intro inc idx rx active received needed unanswered
+    obtain ⟨closed, listen, syn, armed⟩ :=
+      h.ack_deadline_armed inc idx rx (hback inc active) received needed unanswered
+    refine ⟨closed, listen, syn, ?_⟩
+    rcases armed with ⟨ack, _⟩ | ⟨ack, _, _⟩ | timer
+    · exact Or.inl ⟨ack, ready⟩
+    · exact Or.inl ⟨ack, ready⟩
+    · exact Or.inr (Or.inr timer)
+
+#print axioms slotInv_denied_ack_selected
+
 /-- The actual held planner result is written back with no output, retaining the
 builder and host report/advice state at the selected effective clock. -/
 theorem offer_tail_held_spec
