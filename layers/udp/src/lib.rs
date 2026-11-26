@@ -1822,19 +1822,6 @@ const fn overlaps(port: &ReceivePort, req: &BindRequest) -> bool {
     (port.port == req.port) & address & remote & family
 }
 
-/// Effective `MMS_S` from a `PathNotice` MTU, floored at the IPv4 (68) or
-/// IPv6 (1280) minimum MTU less the fixed IP header length (RFC 1191 3;
-/// RFC 8201 5.2).
-const fn pmtu_mms(v4: bool, mtu: u32) -> usize {
-    if v4 {
-        let clamped = if mtu < 68 { 68 } else { mtu };
-        (clamped - 20) as usize
-    } else {
-        let clamped = if mtu < 1280 { 1280 } else { mtu };
-        (clamped - 40) as usize
-    }
-}
-
 impl<'a, M: Memory> Takes<'a> for Udp<M> {
     type Below = FromIp<'a>;
     type Above = ToUser<'a>;
@@ -1854,24 +1841,7 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
         match below {
             Up::Upward(Upward::Transport { d, .. }) => self.take(d),
             Up::Upward(Upward::Error { e, .. }) => self.report(e),
-            Up::PathMtu { notice, .. } => {
-                match notice.destination {
-                    Address::V4(_) => {
-                        let mms = pmtu_mms(true, notice.mtu);
-                        if mms < self.size4_max {
-                            self.size4_max = mms;
-                        }
-                    }
-                    Address::V6(_) => {
-                        let mms = pmtu_mms(false, notice.mtu);
-                        if mms < self.size6_max {
-                            self.size6_max = mms;
-                        }
-                    }
-                }
-                Arrival::Up(FromUdp::PathMtu(notice))
-            }
-            Up::ProbeDue { .. } => Arrival::Done,
+            Up::PathMtu { .. } | Up::ProbeDue { .. } => Arrival::Done,
         }
     }
 
@@ -1884,8 +1854,8 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
     fn held_refused(&self, _why: RecvError) {}
 
     /// Hands up any pending IP SEND refusal from `unsent` (RFC 1122 3.4,
-    /// 4.1.4), or refuses a queued datagram that can no longer be sent after
-    /// a PMTU decrease (RFC 1191 6.2; RFC 8201 5.2); otherwise nothing.
+    /// 4.1.4), or refuses a queued datagram UDP may not send (`sendable`);
+    /// otherwise nothing.
     #[allow(
         clippy::inline_always,
         reason = "asked before every prepare: fast check on an option"
@@ -1937,8 +1907,8 @@ impl<M: Memory> Layer for Udp<M> {
 
     /// The next datagram a socket queued that UDP may send. Returns `None`
     /// while a SEND error awaits `pull`, when no non-deferred socket has a
-    /// queued datagram, or when the next queued datagram no longer fits and
-    /// awaits `pull` to report `SendRefusal::DoesNotFit`.
+    /// queued datagram, or when UDP may not send the next queued datagram
+    /// (`sendable`) and it awaits `pull` to report `SendRefusal::DoesNotFit`.
     #[allow(
         clippy::inline_always,
         reason = "straight-line check keeps prepare inlined in the fused pass"

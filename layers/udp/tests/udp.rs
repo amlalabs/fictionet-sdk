@@ -5,8 +5,7 @@
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Layer, Pulled, Takes};
 use fictionet_interface_datagrams::{
-    Datagram, Errored, LinkCast, PathNotice, Query, Reply, SendRefusal, SendResult, Specific, Up,
-    Upward,
+    Datagram, Errored, LinkCast, Query, Reply, SendRefusal, SendResult, Specific, Up, Upward,
 };
 use fictionet_interface_datagrams_with_ports::{
     BindOutcome, BindRefusal, BindRequest, FromUdp, SendOutcome, SendRefusal as UdpSendRefusal,
@@ -1007,22 +1006,6 @@ fn bind_refuses_non_local_and_family_mismatch_and_send_propagates_df_and_errors(
         })
     ));
     assert!(matches!(u.pull(0), Pulled::Nothing));
-    let notice = PathNotice {
-        source: Address::v4(ME),
-        destination: Address::v4(YOU),
-        tos: 0,
-        mtu: 1200,
-    };
-    assert!(matches!(
-        u.arrive(
-            0,
-            Up::PathMtu {
-                protocol: 17,
-                notice
-            }
-        ),
-        Arrival::Up(FromUdp::PathMtu(n)) if n == notice
-    ));
 }
 
 #[test]
@@ -1076,7 +1059,7 @@ fn icmp_non_udp_protocol_discarded_and_bind_remote_port_zero_refused() {
 }
 
 #[test]
-fn round3_audit_net0_overlaps_and_pmtu_update() {
+fn round3_audit_net0_and_overlaps() {
     let rows = vec![row(0), row(0)];
     let host = HostConfig {
         source4: ME,
@@ -1124,92 +1107,6 @@ fn round3_audit_net0_overlaps_and_pmtu_update() {
             outcome: BindOutcome::Bound(_),
             handle: Some(1)
         })
-    ));
-
-    // R3-C2: queued send invalidated by PathMtu decrease is refused via pull,
-    // Query::MaxSizes reflects the lowered PMTU, and a larger PathMtu never raises MMS_S.
-    let payload = [0xABu8; 100];
-    assert!(matches!(
-        u.call(
-            0,
-            ToUdp::Send(SendRequest {
-                src_port: 5000,
-                source: Some(Address::v4(ME)),
-                destination: Address::v4(YOU),
-                dst_port: 53,
-                data: &payload,
-                options: &[],
-                ttl: None,
-                tos: None,
-                dont_fragment: true,
-                checksum_off: false,
-            }),
-            &mut out
-        ),
-        Some(FromUdp::Sent(SendOutcome::Sent { .. }))
-    ));
-    let drop_notice = PathNotice {
-        source: Address::v4(ME),
-        destination: Address::v4(YOU),
-        tos: 0,
-        mtu: 68,
-    };
-    assert!(matches!(
-        u.arrive(
-            0,
-            Up::PathMtu {
-                protocol: 17,
-                notice: drop_notice
-            }
-        ),
-        Arrival::Up(FromUdp::PathMtu(n)) if n == drop_notice
-    ));
-    assert!(matches!(
-        u.call(
-            0,
-            ToUdp::Query(Query::MaxSizes {
-                local_address: Address::v4(ME),
-                remote: Address::v4(YOU),
-                tos: 0,
-            }),
-            &mut out
-        ),
-        Some(FromUdp::Reply(Reply::MaxSizes { send: 48, .. }))
-    ));
-    // Queued 100-byte send no longer fits; prepare returns None and pull reports DoesNotFit.
-    assert!(u.prepare(0).is_none());
-    assert!(matches!(
-        u.pull(0),
-        Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
-            UdpSendRefusal::DoesNotFit
-        )))
-    ));
-    assert!(matches!(u.pull(0), Pulled::Nothing));
-    // Subsequent 9000-byte PathNotice does not raise MMS_S above 48.
-    let high_notice = PathNotice {
-        source: Address::v4(ME),
-        destination: Address::v4(YOU),
-        tos: 0,
-        mtu: 9000,
-    };
-    let _ = u.arrive(
-        0,
-        Up::PathMtu {
-            protocol: 17,
-            notice: high_notice,
-        },
-    );
-    assert!(matches!(
-        u.call(
-            0,
-            ToUdp::Query(Query::MaxSizes {
-                local_address: Address::v4(ME),
-                remote: Address::v4(YOU),
-                tos: 0,
-            }),
-            &mut out
-        ),
-        Some(FromUdp::Reply(Reply::MaxSizes { send: 48, .. }))
     ));
 }
 

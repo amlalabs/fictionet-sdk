@@ -30,7 +30,7 @@
 
 pub use fictionet_core::Address;
 use fictionet_interface_datagrams::{
-    Datagram, HostView, IpSend, PathNotice, Query, Reply, SendResult, TransportError,
+    Datagram, HostView, IpSend, Query, Reply, SendResult, TransportError,
 };
 
 /// A receive port, `Udp.ReceivePort`: a port within one local address or
@@ -476,9 +476,6 @@ pub enum FromUdp<H, B, M> {
         /// The result.
         result: SendResult,
     },
-    /// A Path MTU change notice passed up to the application (`Udp.PathResult.notified`;
-    /// RFC 1191 6.2; RFC 8201 5.2).
-    PathMtu(PathNotice),
     /// A receive operation whose caller-supplied buffer was shorter than the
     /// oldest datagram held on `handle` (`needed` octets: data plus received IP
     /// options); the datagram remains held unchanged (`Udp.Result.receiveTooSmall`).

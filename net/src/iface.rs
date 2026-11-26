@@ -1321,8 +1321,6 @@ impl UdpState {
     const fn save_full_view<const REV: bool>(&mut self, udp: &Udp<UdpView<'_, '_, REV>>) {
         self.turn = udp.turn;
         self.chosen = udp.chosen;
-        self.size4_max = udp.size4_max;
-        self.size6_max = udp.size6_max;
         self.send_error = udp.send_error;
         self.send_error_at = udp.send_error_at;
         self.ephemeral_binds = udp.ephemeral_binds;
@@ -2108,27 +2106,6 @@ impl<'a> SocketSet<'a> {
         }
     }
 
-    #[cold]
-    #[inline(never)]
-    fn handle_udp_pmtu(
-        &mut self,
-        pmtu: fictionet_interface_datagrams::PathNotice,
-        new_s4: usize,
-        new_s6: usize,
-    ) {
-        self.udp.size4_max = new_s4;
-        self.udp.size6_max = new_s6;
-        for slot in &mut self.tcp.rows.storage.as_mut()[self.bounds.udp_start..self.bounds.udp_end]
-        {
-            if let Some(Socket::Udp(s)) = &mut slot.socket
-                && s.is_open()
-            {
-                s.path_mtu = Some(pmtu);
-                self.arrived_changed = true;
-            }
-        }
-    }
-
     #[allow(clippy::inline_always, reason = "keeps mixed-set ingress fused")]
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn arrive_udp<'x, const CHECK_DNS: bool, const REV: bool>(
@@ -2138,16 +2115,9 @@ impl<'a> SocketSet<'a> {
     ) -> Option<fictionet_layer_ip::Refusal<'x>> {
         let slice = &mut self.tcp.rows.storage.as_mut()[self.bounds.udp_start..self.bounds.udp_end];
         let mut udp = self.udp.make_tx_view::<REV>(slice, 0);
-        let outcome = udp.arrive(now, below);
-        let new_s4 = udp.size4_max;
-        let new_s6 = udp.size6_max;
-        match outcome {
+        match udp.arrive(now, below) {
             Arrival::Up(FromUdp::Icmp { handle, e, .. }) => {
                 self.handle_udp_icmp(handle, e.message);
-                None
-            }
-            Arrival::Up(FromUdp::PathMtu(pmtu)) => {
-                self.handle_udp_pmtu(pmtu, new_s4, new_s6);
                 None
             }
             Arrival::Up(_) => {
