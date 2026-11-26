@@ -549,6 +549,8 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 @[default_target] lean_lib TcpLayerTopDataGeneralGoReact
 -- Phase 2 Data: a congestion record (and cwndReduced) as the reaction after the same-ACK receive.
 @[default_target] lean_lib TcpLayerTopDataGeneralGoReactCong
+-- Phase 2 Data: cong_sync of the processed row on the same-ACK slice.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoSameAckCong
 
 -- Phase 1 SYN-RECEIVED arrival (Claude worker tcp-pw-synrecv), merged for its reset lemmas.
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextArrive
