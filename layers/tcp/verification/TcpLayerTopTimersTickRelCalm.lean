@@ -2,6 +2,7 @@ import TcpLayerTopTimersTickRelOut
 import TcpLayerTopTimersTickCalmRel
 import TcpLayerTopTimersTickCloseRow
 import TcpLayerTopHandshakeSynRecvSettle
+import TcpLayerTopDataGeneralRowWith
 
 /-! # Phase 4 (`TcpLayerTopTimersTickRelCalm`): a due tick that logs nothing gives `TickRowOut`
 
@@ -70,6 +71,34 @@ theorem output_tick_exists
   obtain ⟨row1, htick, _⟩ := TcpLayerTopTimersTickRto.output_tick_spec bR bM eR eM row now
     iss una flight mss configEq valid bounded rtoMin rtoMax idle
   exact ⟨row1, htick⟩
+
+/-- The selected row can complete the timer check inside `arrive_row_with`.
+Finite wakes run the exact native tick. A quiet check only advances the
+row clock, including for listeners reached by redispatch. -/
+theorem arrival_row_tick_exists
+    (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
+    (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} (now : U64)
+    (slot : SlotInv laws config key cs l clk ro ao i row) :
+    ∃ ready, TcpLayerTopDataGeneralRowWith.rowTick bR bM eR eM row now = ok ready ∧
+      ((row.timers.wake ≤ now ∧ row.timers.wake < seq.FAR) →
+        output.Conn.tick bR bM eR eM row now = ok ready) ∧
+      (¬ (row.timers.wake ≤ now ∧ row.timers.wake < seq.FAR) →
+        ready = { row with now := if now > row.now then now else row.now }) := by
+  by_cases wake : row.timers.wake ≤ now ∧ row.timers.wake < seq.FAR
+  · have due : TickDue row now := Or.inl wake
+    obtain ⟨ready, native⟩ := output_tick_exists bR bM eR eM now slot
+      (hasFourTuple_of_due slot due)
+    refine ⟨ready, ?_, (fun _ => native), (fun quiet => False.elim (quiet wake))⟩
+    simp only [TcpLayerTopDataGeneralRowWith.rowTick, Bool.and_eq_true, decide_eq_true_eq, wake,
+      ↓reduceIte]
+    exact (output_tick_bumped bR bM eR eM row now).trans native
+  · refine ⟨_, ?_, (fun due => False.elim (wake due)), (fun _ => rfl)⟩
+    simp only [TcpLayerTopDataGeneralRowWith.rowTick, Bool.and_eq_true, decide_eq_true_eq, wake,
+      ↓reduceIte]
+
+#print axioms arrival_row_tick_exists
 
 /-- The due tick with no host events keeps the same incarnation histories. -/
 theorem tick_row_out_calm_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
