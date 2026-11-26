@@ -123,14 +123,17 @@ theorem lossEpisode_snoc_received {M : Type} (a : Agreed) (tr : List (Entry M))
       match (lossEpisode a tr).1 with
       | some e =>
         if le32 e.recover afterSt.una && acksNew a (proj tr) x then
-          let endEst := afterSt.una + UInt32.ofNat (max e.flight 1)
-          let wEnd := if lt32 endEst afterSt.nxt then afterSt.nxt else endEst
-          (none, some { start := afterSt.una, windowEnd := wEnd })
+          if afterSt.una == afterSt.nxt then (none, none)
+          else
+            let endEst := afterSt.una + UInt32.ofNat (max e.flight 1)
+            let wEnd := if lt32 endEst afterSt.nxt then afterSt.nxt else endEst
+            (none, some { start := afterSt.una, windowEnd := wEnd })
         else lossEpisode a tr
       | none =>
         match (lossEpisode a tr).2 with
         | some w =>
-          if acksNew a (proj tr) x && le32 w.windowEnd afterSt.una then (none, none)
+          if acksNew a (proj tr) x && (le32 w.windowEnd afterSt.una || afterSt.una == afterSt.nxt)
+          then (none, none)
           else lossEpisode a tr
         | none => lossEpisode a tr := by
   unfold lossEpisode
