@@ -1,4 +1,5 @@
 import TcpLayerTopDataGeneralGoAdvTail
+import TcpLayerTopDataGeneralGoSameAck
 
 /-! # The processed row of an advancing ACK (`TcpLayerTopDataGeneralGoAdvRow`)
 
@@ -89,7 +90,10 @@ What is not proved here is named, each as its own premise:
 * the other fields of `RowMatchesInc` (`hfields`), each named by its `Fld`:
   `no_pending_obl` (given by `TcpLayerTopDataGeneralGoAdvReact.goStep_adv`),
   `cong_sync`, `ecn_sync`, `owed_sync`, `urgent_sync`, `alive_sync`,
-  `ack_allowance_sync`, `retrans_sync`, `rto_sync`, `retrans_timer_ge_lastSend`, `sent_before`;
+  `retrans_sync`, `rto_sync`, `retrans_timer_ge_lastSend`. Proved here:
+  `ack_allowance_sync` (`go_slice_unack`, `ack_allowance_sync_react`) and
+  `sent_before` (`advancing_ack_sent_before`, carried over the reaction's
+  `cwndReduced` events);
 * `pending_report_pullable` (given by `goStep_adv`).
 -/
 
@@ -437,6 +441,45 @@ theorem ts_sync_react {Bf Rn : Type}
   simp only [hbs]
   exact h
 
+open TcpLayerTopDataGeneralGoAckObs (CwndOnly) in
+/-- `RowMatchesInc.ack_allowance_sync` of the row `c'` a processed arrival left
+from `c`, for the record's new protocol log with the arrival's `.received` and
+`cwndReduced` events appended: those events leave the ACK allowance as the
+`.received` alone does (`same_ack_ack_allowance_sync`). -/
+theorem ack_allowance_sync_react {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {x : Rx} {ws : List Event}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hnss : c.state ≠ .SynSent) (hws : CwndOnly ws)
+    (hproto : inc'.proto = inc.proto ++ [.received x] ++ ws) (hagreed : inc'.agreed = inc.agreed)
+    (hact : x.d.action = .process)
+    (hunack : c'.recv.unacknowledged.val ≤ c.recv.unacknowledged.val + 1) :
+    Fld.ack_allowance_sync.holds lwB lwE l' nm' c' inc' := by
+  dsimp only [Fld.holds]
+  intro _ _
+  obtain ⟨old1, old2, -⟩ := hm.ack_allowance_sync hft hnss
+  have hcw : ackAllowance inc.agreed (inc.proto ++ [.received x] ++ ws) =
+      ackAllowance inc.agreed (inc.proto ++ [.received x]) :=
+    cwnd_list (ackAllowance inc.agreed)
+      (fun p t => (TcpLayerTopDataProcBurstObs.ackAllowance_and_keepAlives_snoc_cwndReduced
+        inc.agreed p t).1) _ ws hws
+  rw [hproto, hagreed, hcw, (TcpLayerTopDataProcBurstObs.ackAllowance_and_keepAlives_snoc_received
+    inc.agreed inc.proto x hact).1]
+  cases hz : (ackAllowance inc.agreed inc.proto).2
+  · rw [hz] at old2
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    exact ⟨by omega, (fun h => by simp at h), (fun _ => Or.inl (by omega))⟩
+  · have zero := old2 hz
+    simp only [↓reduceIte]
+    have zv : (0#u8).val = 0 := rfl
+    rw [zero, zv] at hunack
+    exact ⟨hunack, (fun h => by simp at h), (fun _ => Or.inl (by omega))⟩
+
+#print axioms ack_allowance_sync_react
+
 theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -531,6 +574,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       f ≠ .rcv_sync → f ≠ .recv_buf_bytes → f ≠ .recv_early_bytes → f ≠ .agreed_scaling_sync →
       f ≠ .rx_urgent_sync → f ≠ .rx_urgent_floor → f ≠ .state_sync →
       f ≠ .live_sync → f ≠ .agreed_sync → f ≠ .ts_sync → f ≠ .ack_timer_unacked →
+      f ≠ .ack_allowance_sync → f ≠ .sent_before →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     -- the other clauses of `ProcRowOk`
     (h_pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig
@@ -693,6 +737,30 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
   have hsend_fields := TcpLayerTopDataGeneralGoHost.advancing_ack_send_fields (l' := l')
     (nm' := slotRecordId at_ c') (x := x) (m := m) (bufLaw laws) (runsLaw laws) env hmatch0 hest
     hgo hlift hadv frame hes (hRows.send_max_le_buf at_ c hslot hft) o_fin
+  -- `sent_before` (`advancing_ack_sent_before`, over the reaction's `cwndReduced` events).
+  have hsb : Fld.sent_before.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
+    have hmem : inc ∈ cs (slotRecordId at_ c) := by rw [hcs_nm]; simp
+    obtain ⟨_, _, _, htr⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
+    have h := advancing_ack_sent_before (l' := l') (nm' := slotRecordId at_ c') (x := x) (m := m)
+      (bufLaw laws) (runsLaw laws) htr env hmatch0 hest hsa hshift hseg hsyn hack
+      harr_x hact_x hgo hlift hadv frame o_fin
+    dsimp only [Fld.holds] at h ⊢
+    intro hft' y hlo hhi
+    have h1 := h hft' y hlo hhi
+    have hws0 := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
+    have hcw : sentBefore inc.agreed (inc.proto ++ [.received x] ++ proj es) (UInt32.ofNat y) =
+        sentBefore inc.agreed (inc.proto ++ [.received x]) (UInt32.ofNat y) :=
+      cwnd_list (fun p => sentBefore inc.agreed p (UInt32.ofNat y))
+        (fun p t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed p t
+          ).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 (UInt32.ofNat y)) _ _ hws0
+    have hp1 : (procInc inc [Entry.received x m]).proto = inc.proto ++ [.received x] := by
+      rw [proto_procInc inc x m []]; exact List.append_nil _
+    have hp2 : inc'.proto = inc.proto ++ [.received x] ++ proj es := by
+      rw [hinc', proto_procInc]
+    have ha1 : (procInc inc [Entry.received x m]).agreed = inc.agreed := rfl
+    rw [hp1, ha1] at h1
+    rw [hp2, show inc'.agreed = inc.agreed by rw [hinc']; rfl, hcw]
+    exact h1
   -- A Karn marker this ACK covers names a once-sent segment it newly acknowledges, whose
   -- RTT sample the RFC owes.
   have w_karn_sample : c'.agreed.stamps = .Off → c'.karn.active = false →
@@ -1145,9 +1213,19 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       exact ts_sync_react hes (TcpLayerTopDataGeneralGo.go_slice_ts_sync (bufLaw laws) (runsLaw laws)
         (l' := l) (nm' := slotRecordId at_ c) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge'
         hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes _ _ samp m)
+    by_cases h47 : f = .ack_allowance_sync
+    · subst h47
+      exact ack_allowance_sync_react hmatch0 hft hnss (TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes)
+        hproto hagreed hact_x
+        (TcpLayerTopDataGeneralGoSameAck.go_slice_unack (bufLaw laws) (runsLaw laws) env hmatch0
+          hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle hedge' hseg hrst hsyn hack hgo hrun hest hrfin hfin
+          hverd hbytes)
+    by_cases h48 : f = .sent_before
+    · subst h48
+      exact hsb
     exact hfields f h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21
       h22 h23 h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h40 h41 h42 h43 h44 h45
-      h46
+      h46 h47 h48
   -- The idle clauses.
   have hidl_dl := hNB.idle_deadlines_exact at_ c hslot
   have hidle_cl : (c'.user_timeout_at ≠ seq.FAR →
