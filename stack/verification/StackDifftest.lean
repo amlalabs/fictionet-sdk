@@ -3,6 +3,7 @@ import LinkProtoSpec
 import LinkNdHost
 import IpProtoSpec
 import IpLayerDropTo
+import IpLayerPrepare
 import LinkLayerState
 import LinkLayerNdCore
 import LinkLayerNdBridge
@@ -2681,5 +2682,151 @@ theorem emit_ip_ready_source (s : Stack) (plan : tx.IpOnlyPlan)
   rw [padded, Std.bind_ok, synced, Std.bind_ok]
 
 #print axioms emit_ip_ready_source
+
+/-- A successful prepare identifies the actual settled queue head used by emit. -/
+theorem ip_prepared_emit_leaf {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4)
+    (e6 : List fictionet_layer_ip.Cidr6) (g4 : List U32) (g6 : List U128)
+    (before ready : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+    (q : FictionetSpec.Ip.Host.Whole.State) (now emitNow : U64)
+    (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
+    (inv : IpLayerSend.IpInv mem c e4 e6 g4 g6 before q)
+    (inv6 : IpLayerV6.ReasmV6Inv (IpLayerHost.hostOf c e4 e6 g4 g6) q.reasm)
+    (unfinished : ∀ e ∈ q.reasm, ¬ ∃ n z, FictionetSpec.Ip.Host.Finished e.2 n z)
+    (prepared : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
+      mem before now = ok (some hd, ready)) :
+    ∃ (head : StackBoundary.Frame) (rest : List StackBoundary.Frame),
+      IpLayerQueue.Owes mem ready.host.icmp (head :: rest) ∧
+      hd.len.val = head.bytes.length ∧
+      IpLayerWire.addrOf hd.requested.next_hop = head.nextHop ∧
+      hd.requested.bytes.val = head.bytes.length ∧ hd.requested.tos.val = head.tos ∧
+      ∀ body : Slice U8, body.length = head.bytes.length →
+        ∃ ip packet,
+          fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
+            mem ready emitNow body = ok (ip, packet) ∧
+          packet.length = head.bytes.length ∧ IpLayerWire.wire packet.val = head.bytes ∧
+          ip.host.now.val = max emitNow.val ready.host.now.val ∧
+          IpLayerQueue.Owes mem ip.host.icmp rest := by
+  obtain ⟨o, settled, q', ds, es, run, settledInv, _, facts⟩ :=
+    IpLayerExpire.ip_prepare_spec mem c e4 e6 g4 g6 before q now inv inv6 unfinished
+  have emptyNone := facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have front := facts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  rw [prepared, ok.injEq, Prod.mk.injEq] at run
+  rcases run with ⟨rfl, rfl⟩
+  cases owed : q'.owed with
+  | nil =>
+    have impossible := emptyNone owed
+    cases impossible
+  | cons head rest =>
+    obtain ⟨chosen, same, span, _, hop, bytes, tos, _, fits⟩ := front head rest owed
+    cases same
+    refine ⟨head, rest, ?_, span, hop, bytes, tos, ?_⟩
+    · simpa only [owed] using settledInv.owed
+    · intro body room
+      obtain ⟨ip, packet, after, emitted, packetLen, packetBytes, clock, _, _, _, remaining, _, afterInv⟩ :=
+        IpLayerSend.emit_spec mem c e4 e6 g4 g6 ready q' emitNow emitNow.val
+          head rest body settledInv owed room fits
+      exact ⟨ip, packet, emitted, packetLen, packetBytes, clock, by
+        simpa only [remaining] using afterInv.owed⟩
+
+#print axioms ip_prepared_emit_leaf
+
+/-- The current Link header supplies its actual suffix-preserving wrap writer. -/
+theorem link_now_wrap_leaf {c : _root_.Link.Calls.Config}
+    (s : Stack) (plan : tx.IpOnlyPlan) (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)
+    {l h} (related : LinkLayerTop.TopRel c s.link l h)
+    (header : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
+      LinkLayerState.Mem s.link plan.request = ok (.Now hd))
+    (linkSpan : plan.link_len = hd.len)
+    (packetSpan : plan.total.val - plan.link_len.val = plan.request.bytes.val)
+    (linkFits : plan.link_len.val ≤ plan.total.val) :
+    ∀ prefixBytes : Slice U8, prefixBytes.length = plan.total.val →
+      ∃ link frame,
+        fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
+          LinkLayerState.Mem s.link s.last_now plan.request prefixBytes = ok (link, frame) ∧
+        frame.length = plan.total.val ∧
+        frame.val.drop plan.link_len.val = prefixBytes.val.drop plan.link_len.val := by
+  obtain ⟨o, chose, nowLaw, _, _⟩ :=
+    LinkLayerTop.link_header_spec (LinkLayerNdBridge.topDeps c) plan.request related
+  change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
+    LinkLayerState.Mem s.link plan.request = ok o at chose
+  rw [header, ok.injEq] at chose
+  subst o
+  obtain ⟨_, _, wrapLaw, _⟩ := nowLaw hd rfl
+  intro prefixBytes room
+  obtain ⟨link, frame, es, wrapped, frameLen, suffix, _⟩ :=
+    wrapLaw s.last_now prefixBytes (by rw [room, ← linkSpan]; exact linkFits)
+      (by rw [room, ← linkSpan]; exact packetSpan)
+  exact ⟨link, frame, wrapped, frameLen.trans room, by simpa only [linkSpan] using suffix⟩
+
+#print axioms link_now_wrap_leaf
+
+/-- A real fresh IP plan and current Link resolution supply the positive callback. -/
+theorem prepare_ip_emit_owned_source {linkConfig : _root_.Link.Calls.Config}
+    (s settled : Stack) (c : fictionet_layer_ip.Config)
+    (e4 : List fictionet_layer_ip.Cidr4) (e6 : List fictionet_layer_ip.Cidr6)
+    (g4 : List U32) (g6 : List U128) (q : FictionetSpec.Ip.Host.Whole.State)
+    (ipHeader : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
+    (linkHeader : fictionet_core.layer.Header fictionet_interface_frames.Device)
+    {l h} (related : LinkLayerTop.TopRel linkConfig s.link l h)
+    (inv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 s.ip q)
+    (inv6 : IpLayerV6.ReasmV6Inv (IpLayerHost.hostOf c e4 e6 g4 g6) q.reasm)
+    (unfinished : ∀ e ∈ q.reasm, ¬ ∃ n z, FictionetSpec.Ip.Host.Finished e.2 n z)
+    (prepared : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 s.ip s.last_now = ok (some ipHeader, settled.ip))
+    (resolved : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
+      LinkLayerState.Mem s.link ipHeader.requested = ok (.Now linkHeader))
+    (sumFits : linkHeader.len.val + ipHeader.len.val ≤ Usize.max) :
+    ∃ (plan : tx.IpOnlyPlan) (ready : Stack) (head : StackBoundary.Frame)
+      (rest : List StackBoundary.Frame),
+      tx.Stack.prepare_ip s = ok (some (.Emit plan), ready) ∧
+      IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 ready.ip.host.icmp (head :: rest) ∧
+      plan.request = ipHeader.requested ∧
+      IpLayerWire.addrOf plan.request.next_hop = head.nextHop ∧
+      ∀ out : Slice U8, out.length = plan.frame_len.val →
+        ∃ (next : Stack) (written : Slice U8),
+          tx.Stack.emit_ip ready plan out = ok (next, written) ∧
+          IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 next.ip.host.icmp rest ∧
+          next.ip.host.now.val = max ready.last_now.val ready.ip.host.now.val ∧
+          written.length = plan.frame_len.val ∧
+          IpLayerWire.wire ((written.val.drop plan.link_len.val).take head.bytes.length) = head.bytes := by
+  obtain ⟨head, rest, owed, ipSpan, hop, requestBytes, _, ipLeaf⟩ :=
+    ip_prepared_emit_leaf IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 s.ip settled.ip q s.last_now s.last_now
+      ipHeader inv inv6 unfinished prepared
+  obtain ⟨plan, ready, planned, request, linkSpan, totalSpan, frameSpan, ipState, linkState, clock⟩ :=
+    prepare_ip_ready_from_current_header s settled.ip ipHeader linkHeader prepared resolved sumFits
+  refine ⟨plan, ready, head, rest, planned, ?_, request, ?_, ?_⟩
+  · simpa only [ipState] using owed
+  · simpa only [request] using hop
+  · intro out room
+    have packetSpan : plan.total.val = plan.link_len.val + head.bytes.length := by
+      rw [totalSpan, linkSpan, ipSpan]
+    have frameFits : plan.total ≤ plan.frame_len := by
+      change plan.total.val ≤ plan.frame_len.val
+      rw [frameSpan]
+      exact Nat.le_max_left _ _
+    have currentHeader : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
+        LinkLayerState.Mem ready.link plan.request = ok (.Now linkHeader) := by
+      simpa only [linkState, request] using resolved
+    have currentRel : LinkLayerTop.TopRel linkConfig ready.link l h := by
+      simpa only [linkState] using related
+    have wrapped := link_now_wrap_leaf ready plan linkHeader currentRel currentHeader linkSpan
+      (by rw [request, requestBytes, packetSpan]; omega)
+      (by rw [packetSpan]; omega)
+    have emittedLeaf : ∀ body : Slice U8, body.length = head.bytes.length →
+        ∃ ip packet,
+          fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
+            IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 ready.ip ready.last_now body = ok (ip, packet) ∧
+          packet.length = head.bytes.length ∧ IpLayerWire.wire packet.val = head.bytes ∧
+          ip.host.now.val = max ready.last_now.val ready.ip.host.now.val ∧
+          IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 ip.host.icmp rest := by
+      simpa only [ipState, clock] using ipLeaf
+    obtain ⟨next, written, body, packet, prefixBytes, frame, emitted, _, postClock, remaining,
+      writtenLen, _, _, _, _, _, writtenBytes, _⟩ :=
+      emit_ip_ready_source ready plan head rest out packetSpan frameFits room emittedLeaf wrapped
+    exact ⟨next, written, emitted, remaining, postClock, writtenLen, writtenBytes⟩
+
+#print axioms prepare_ip_emit_owned_source
 
 end StackDifftest
