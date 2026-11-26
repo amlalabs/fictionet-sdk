@@ -537,7 +537,8 @@ theorem plan_nothing_no_reply
       rw [initial] at unaNext
       have unaIss : row.send.una = row.send.iss :=
         UScalar.eq_of_val_eq (Nat.le_antisymm unaNext issUna)
-      rcases (h.syn_una_iss_sync four).2 unaIss with state | state | state <;> rw [tw] at state <;> cases state
+      rcases (h.syn_una_iss_sync four).2 unaIss with state | state | state | state <;>
+        rw [tw] at state <;> cases state
     · change output.Conn.plan _ _ _ _ row = ok output.Planned.Nothing at nothing
       cases state : row.state
       all_goals
