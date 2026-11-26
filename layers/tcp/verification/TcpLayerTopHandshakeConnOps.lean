@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeHostSpecs
+import TcpLayerTopCloseArriveSpec
 
 /-! # Phase 1 connection-operation `*_spec` lemmas
 
@@ -1031,6 +1032,22 @@ theorem start_sending_echo_clear {B E : Type}
   obtain ⟨actual, ⟨selected, _⟩, _, _, clear⟩ := start_sending_with_initial_count_spec bR bM eR eM lw c
   obtain rfl : row = actual := Result.ok_injective (run.symm.trans selected)
   exact clear
+
+theorem start_sending_echo_row {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM) (c row : conn.Conn B E)
+    (run : user.Conn.start_sending bR bM eR eM c = ok row)
+    (saved : TcpLayerTopCloseArriveSpec.EchoNegotiated c.reopen.saved.agreed c.reopen.saved.ecn) :
+    TcpLayerTopCloseArriveSpec.EchoRow row := by
+  obtain ⟨actual, ⟨selected, _, _, _, _, _, reopen, _⟩, _, _, clear⟩ :=
+    start_sending_with_initial_count_spec bR bM eR eM lw c
+  obtain rfl : row = actual := Result.ok_injective (run.symm.trans selected)
+  refine ⟨fun owed => ?_, ?_⟩
+  · rw [clear] at owed
+    cases owed
+  · rw [reopen]
+    exact saved
 
 #print axioms start_sending_initial_count
 
