@@ -792,7 +792,7 @@ theorem arm_persist_spec {B E : Type}
           fun h => by rcases h with h1 | h2; exact absurd heq h1; exact absurd h2 hu0,
           fun _ => ⟨fun h => by rcases h with h1 | h2; exact absurd h1 hpf.1; omega, fun _ => rfl⟩⟩
 
-theorem hold_spec {B E : Type}
+private theorem hold_spec_with_timestamp_wake {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (now : U64)
@@ -807,15 +807,16 @@ theorem hold_spec {B E : Type}
       (p' ≠ seq.FAR → ∃ t_arm, t_arm ≤ now.val ∧ min (t_arm + 1) seq.FAR.val ≤ p'.val) ∧
       (row.send.next = row.send.una ∧
         0 < row.send.buffer.len.val - (row.send.next.val - row.send.una.val) →
-        p' ≠ seq.FAR ∨ seq.FAR.val ≤ now.val + max 1000 row.rtt.rto.val) := by
+        p' ≠ seq.FAR ∨ seq.FAR.val ≤ now.val + max 1000 row.rtt.rto.val) ∧
+      (p' ≠ seq.FAR → row.send.next ≠ row.send.una →
+        row.agreed.stamps = .On ∧ p' = core.num.U64.saturating_add now 1#u64 ∧
+        ∃ room, output.Conn.ts_byte_room bR bM eR eM row = ok room ∧
+          (room = 0#u64 ∨ room < row.agreed.send_mss)) := by
   unfold output.Conn.hold
   obtain ⟨p1, hp1, hp1_off, hp1_on⟩ := arm_persist_spec bR bM eR eM row now
   rw [hp1, bind_ok]
   set row1 : conn.Conn B E := { row with timers := { row.timers with persist := p1 } }
   set stOn : Bool := match row.agreed.stamps with | .On => true | .Off => false
-  have hst_bind : ∀ {γ : Type _} (f : conn.Stamps × Bool → Result γ) (m : Result (conn.Stamps × Bool)),
-      m = ok (row.agreed.stamps, stOn) → (do let x ← m; f x) = f (row.agreed.stamps, stOn) :=
-    fun _ _ hm => by rw [hm, bind_ok]
   have hrow1_st : { row1 with agreed := { row1.agreed with stamps := row.agreed.stamps } } = row1 := rfl
   obtain ⟨room, hroom⟩ := TcpLayerTopTimersPlan.ts_byte_room_total bR bM eR eM row1
   set next_ms : U64 := core.num.U64.saturating_add now 1#u64
@@ -838,41 +839,10 @@ theorem hold_spec {B E : Type}
         · right; by_contra h2; exact hcond ⟨h1, by omega⟩
         · exact Or.inl h1
       exact absurd (hp1_off hdisj) hne
-  have hts_step : ∀ {p' w' : U64},
-      (do
-        let t ←
-          if (stOn && ((room = 0#u64) || (room < row1.agreed.send_mss))) = true
-          then do
-            let nm ← lift (core.num.U64.saturating_add now 1#u64)
-            let p2 ← if nm < row1.timers.persist then ok nm else ok row1.timers.persist
-            ok { row1.timers with persist := p2 }
-          else ok row1.timers
-        let t1 ← conn.Timers.settle t
-        ok { row1 with timers := t1 }) =
-        ok { row with timers := { row.timers with persist := p', wake := w' } } →
-      (do
-        let (s, b) ← match row1.agreed.stamps with
-          | conn.Stamps.Off => ok (conn.Stamps.Off, false)
-          | conn.Stamps.On => ok (conn.Stamps.On, true)
-        let i ← output.Conn.ts_byte_room bR bM eR eM { row1 with agreed := { row1.agreed with stamps := s } }
-        let t ←
-          if (b && ((i = 0#u64) || (i < row1.agreed.send_mss))) = true
-          then do
-            let nm ← lift (core.num.U64.saturating_add now 1#u64)
-            let p2 ← if nm < row1.timers.persist then ok nm else ok row1.timers.persist
-            ok { row1.timers with persist := p2 }
-          else ok row1.timers
-        let t1 ← conn.Timers.settle t
-        ok { row1 with agreed := { row1.agreed with stamps := s }, timers := t1 }) =
-        ok { row with timers := { row.timers with persist := p', wake := w' } } := by
-    intro p' w' h; rw [hst_bind _ _ (by dsimp only [stOn, row1]; cases row.agreed.stamps <;> rfl)]
-    simp only [uncurry_apply_pair, hrow1_st, hroom, bind_ok]
-    exact h
-  clear hst_bind hts_step
   set p2 : U64 := if (stOn && (decide (room = 0#u64) || decide (room < row1.agreed.send_mss))) = true
     then (if next_ms < p1 then next_ms else p1) else p1
   obtain ⟨w', hw', hw'v⟩ := timers_settle_spec { row.timers with persist := p2 }
-  refine ⟨p2, w', ?_, hw'v, ?_, ?_⟩
+  refine ⟨p2, w', ?_, hw'v, ?_, ?_, ?_⟩
   · refine Eq.trans (by
       have hm : ∀ {γ} (m : Result (conn.Stamps × Bool)) (f : conn.Stamps × Bool → Result γ),
           m = ok (row.agreed.stamps, stOn) → (do let x ← m; f x) = f (row.agreed.stamps, stOn) :=
@@ -932,7 +902,60 @@ theorem hold_spec {B E : Type}
         · left; intro hf; rw [hf] at hv; omega
       · push Not at hpf
         left; rw [(hp1_on hcond).2 ⟨hpf.1, hpf.2⟩]; exact hpf.1
+  · intro finite ahead
+    have noPersist : p1 = seq.FAR := hp1_off (Or.inl ahead)
+    by_cases capped : (stOn && (decide (room = 0#u64) || decide (room < row1.agreed.send_mss))) = true
+    · by_cases earlier : next_ms < p1
+      · have retry : p2 = next_ms := by dsimp only [p2]; rw [ite_eq_left capped, ite_eq_left earlier]
+        simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at capped
+        have stamps : row.agreed.stamps = .On := by
+          cases h : row.agreed.stamps <;> simp [stOn, h] at capped ⊢
+        refine ⟨stamps, retry, room, ?_, capped.2⟩
+        exact hroom
+      · have same : p2 = p1 := by dsimp only [p2]; rw [ite_eq_left capped, ite_eq_right earlier]
+        exact (finite (same.trans noPersist)).elim
+    · have same : p2 = p1 := by dsimp only [p2]; rw [ite_eq_right capped]
+      exact (finite (same.trans noPersist)).elim
 
+theorem hold_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (now : U64)
+    (hprev_pers : row.timers.persist ≠ seq.FAR →
+      ∃ t_arm, t_arm ≤ now.val ∧ min (t_arm + 1) seq.FAR.val ≤ row.timers.persist.val)
+    (hrto_lo : 1 ≤ row.rtt.rto.val) :
+    ∃ p' w' : U64,
+      output.Conn.hold bR bM eR eM row now =
+        ok { row with timers := { row.timers with persist := p', wake := w' } } ∧
+      w'.val = min row.timers.retransmit.val
+        (min row.timers.ack.val (min row.timers.time_wait.val (min p'.val row.timers.idle.val))) ∧
+      (p' ≠ seq.FAR → ∃ t_arm, t_arm ≤ now.val ∧ min (t_arm + 1) seq.FAR.val ≤ p'.val) ∧
+      (row.send.next = row.send.una ∧
+        0 < row.send.buffer.len.val - (row.send.next.val - row.send.una.val) →
+        p' ≠ seq.FAR ∨ seq.FAR.val ≤ now.val + max 1000 row.rtt.rto.val) := by
+  obtain ⟨persist, wake, result, settled, floor, armed, _⟩ :=
+    hold_spec_with_timestamp_wake bR bM eR eM row now hprev_pers hrto_lo
+  exact ⟨persist, wake, result, settled, floor, armed⟩
+
+/-- A finite hold wake with the cursor still past UNA is the timestamp
+byte-cap retry at the next clock millisecond. -/
+theorem hold_timestamp_wake {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (now : U64)
+    (hprev_pers : row.timers.persist ≠ seq.FAR →
+      ∃ t_arm, t_arm ≤ now.val ∧ min (t_arm + 1) seq.FAR.val ≤ row.timers.persist.val)
+    (hrto_lo : 1 ≤ row.rtt.rto.val) :
+    ∃ p' w' : U64,
+      output.Conn.hold bR bM eR eM row now =
+        ok { row with timers := { row.timers with persist := p', wake := w' } } ∧
+      (p' ≠ seq.FAR → row.send.next ≠ row.send.una →
+        row.agreed.stamps = .On ∧ p' = core.num.U64.saturating_add now 1#u64 ∧
+        ∃ room, output.Conn.ts_byte_room bR bM eR eM row = ok room ∧
+          (room = 0#u64 ∨ room < row.agreed.send_mss)) := by
+  obtain ⟨persist, wake, result, _, _, _, timestamp⟩ :=
+    hold_spec_with_timestamp_wake bR bM eR eM row now hprev_pers hrto_lo
+  exact ⟨persist, wake, result, timestamp⟩
 
 /-- The actual planner suppresses a denied retransmission without building a segment.
 Its flags retain existing report and advice work; an expired persist timer is cleared
@@ -999,5 +1022,6 @@ theorem plan_row_denied_shape {B E : Type}
 #print axioms seat_syn_iss_spec
 #print axioms arm_persist_spec
 #print axioms hold_spec
+#print axioms hold_timestamp_wake
 
 end TcpLayerTopTimersEmitRow
