@@ -6,6 +6,7 @@ public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagramsWithPorts.Groups.BindOutcome
 public import FictionetInterfaceDatagramsWithPorts.Groups.BindRefusal
 public import FictionetInterfaceDatagramsWithPorts.Groups.BindRequest
+public import FictionetInterfaceDatagramsWithPorts.Groups.BootstrapOutcome
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetInterfaceDatagramsWithPorts.Groups.ToUdp
 public import FictionetLayerUdp.Groups.same_family
@@ -17,6 +18,8 @@ public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.Udp_own
 public import FictionetLayerUdp.Groups.Udp_query
 public import FictionetLayerUdp.Groups.Udp_choose_source
+public import FictionetLayerUdp.Groups.Udp_end_bootstrap
+public import FictionetLayerUdp.Groups.Udp_permit_bootstrap_loop
 public import FictionetLayerUdp.Groups.port_family
 public import FictionetLayerUdp.Groups.Udp_find_free_row_loop
 @[expose] public section
@@ -498,5 +501,23 @@ def Udp.call
           memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s handle out
       let t := row_mut_back (some s1)
       ok (o1, { self with rows := t }, out1)
+  | fictionet_interface_datagrams_with_ports.ToUdp.PermitBootstrap handle =>
+    let (r, self1) ← Udp.permit_bootstrap memoryMemoryInst self handle
+    match r with
+    | core.result.Result.Ok _ =>
+      ok (some (fictionet_interface_datagrams_with_ports.FromUdp.Bootstrap
+        handle
+        fictionet_interface_datagrams_with_ports.BootstrapOutcome.Permitted),
+        self1, out)
+    | core.result.Result.Err _ =>
+      ok (some (fictionet_interface_datagrams_with_ports.FromUdp.Bootstrap
+        handle
+        fictionet_interface_datagrams_with_ports.BootstrapOutcome.Refused),
+        self1, out)
+  | fictionet_interface_datagrams_with_ports.ToUdp.EndBootstrap handle =>
+    let self1 ← Udp.end_bootstrap memoryMemoryInst self handle
+    ok (some (fictionet_interface_datagrams_with_ports.FromUdp.Bootstrap handle
+      fictionet_interface_datagrams_with_ports.BootstrapOutcome.Ended), self1,
+      out)
 
 end fictionet_layer_udp

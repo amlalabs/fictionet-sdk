@@ -8,8 +8,8 @@ use fictionet_interface_datagrams::{
     Datagram, Errored, LinkCast, Query, Reply, SendRefusal, SendResult, Specific, Up, Upward,
 };
 use fictionet_interface_datagrams_with_ports::{
-    BindOutcome, BindRefusal, BindRequest, FromUdp, SendOutcome, SendRefusal as UdpSendRefusal,
-    SendRequest, ToUdp,
+    BindOutcome, BindRefusal, BindRequest, BootstrapOutcome, FromUdp, SendOutcome,
+    SendRefusal as UdpSendRefusal, SendRequest, ToUdp,
 };
 use fictionet_layer_udp::{
     Addresses, Arenas, Bootstrap, BootstrapRefusal, Config, EPHEMERAL_MAX, EPHEMERAL_MIN, Entry,
@@ -1945,9 +1945,9 @@ fn only_an_acquiring_binding_sends_from_the_unspecified_address() {
     assert_eq!(v.rows[0].bootstrap, Bootstrap::Off);
 }
 
-/// With an address held, the forged source and the stale datagram go from
-/// the held address and are not initializing; a renewal from the held
-/// address goes as any datagram (RFC 2131 section 4.4.5).
+/// With an address held, the forged source goes from the held address and
+/// is not initializing, and the stale datagram is refused; a renewal from
+/// the held address goes as any datagram (RFC 2131 section 4.4.5).
 #[test]
 fn with_an_address_held_nothing_but_the_acquisition_goes_from_zero() {
     let me = Address::v4(ME);
@@ -1986,6 +1986,22 @@ fn with_an_address_held_nothing_but_the_acquisition_goes_from_zero() {
     let mut frame = vec![0u8; h.len];
     u.emit(0, &mut frame);
     assert!(datagram::verify(&udp_addresses(unspec, bcast), &frame));
+
+    // Queued while acquiring, the acquisition ended before it went: it
+    // never goes from the held address in its place, but is refused.
+    assert!(matches!(
+        send_from(&mut u, 68, Some(unspec), bcast, b"stale"),
+        Some(FromUdp::Sent(SendOutcome::Sent { o, .. })) if o.initializing
+    ));
+    u.end_bootstrap(0);
+    assert!(u.prepare(0).is_none());
+    assert!(matches!(
+        u.pull(0),
+        Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
+            UdpSendRefusal::SourceNotLocal
+        )))
+    ));
+    assert!(u.rows[0].tx.front().is_none());
 }
 
 /// In a memory whose sockets may never hold the permission, it is refused,
@@ -2045,6 +2061,37 @@ fn a_memory_without_the_permission_never_gives_it() {
     ));
     assert!(u.rows[0].tx.push(unspec, bcast, 67, out(68), b"discover"));
     assert!(u.prepare(0).is_none());
+}
+
+/// The permission is given and taken back by the application's calls, so
+/// both are in what it asked of UDP.
+#[test]
+fn the_permission_is_a_call() {
+    let mut u = acquiring_layer(0, 68);
+    let mut out = [0u8; 8];
+    assert!(matches!(
+        u.call(0, ToUdp::PermitBootstrap(0), &mut out),
+        Some(FromUdp::Bootstrap {
+            handle: 0,
+            outcome: BootstrapOutcome::Permitted
+        })
+    ));
+    assert_eq!(u.rows[0].bootstrap, Bootstrap::Acquiring);
+    assert!(matches!(
+        u.call(0, ToUdp::PermitBootstrap(1), &mut out),
+        Some(FromUdp::Bootstrap {
+            handle: 1,
+            outcome: BootstrapOutcome::Refused
+        })
+    ));
+    assert!(matches!(
+        u.call(0, ToUdp::EndBootstrap(0), &mut out),
+        Some(FromUdp::Bootstrap {
+            handle: 0,
+            outcome: BootstrapOutcome::Ended
+        })
+    ));
+    assert_eq!(u.rows[0].bootstrap, Bootstrap::Off);
 }
 
 /// The permission is a wildcard IPv4 binding's, and the port's alone.

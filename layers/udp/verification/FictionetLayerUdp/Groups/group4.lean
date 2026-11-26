@@ -97,12 +97,21 @@ def Queue.check_sources_loop
     let s ← coreconvertAsRefMSliceMetaInst.as_ref t
     let m ← Slice.index_usize s slot
     match m.entry with
-    | Entry.Outbound source_port _ tos hop_limit dont_fragment =>
-      let b ← same_family m.local m.remote
+    | Entry.Outbound source_port source tos hop_limit dont_fragment =>
+      let b ←
+        match source with
+        | SourceCheck.Unchecked => ok false
+        | SourceCheck.Held => ok false
+        | SourceCheck.Unspecified => ok true
       let sc ←
         if b
-        then check source4 source6 addresses m.local
-        else ok SourceCheck.Unchecked
+        then ok SourceCheck.Unspecified
+        else
+          do
+          let b1 ← same_family m.local m.remote
+          if b1
+          then check source4 source6 addresses m.local
+          else ok SourceCheck.Unchecked
       let (s1, as_mut_back) ← coreconvertAsMutMSliceMetaInst.as_mut t
       let (m1, index_mut_back) ← Slice.index_mut_usize s1 slot
       let seen1 ← seen + 1#usize

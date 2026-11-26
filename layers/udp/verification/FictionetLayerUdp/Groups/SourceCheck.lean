@@ -27,6 +27,7 @@ namespace fictionet_layer_udp
 inductive SourceCheck where
 | Unchecked : SourceCheck
 | Held : SourceCheck
+| Unspecified : SourceCheck
 
 /-- [fictionet_layer_udp::Entry]
     Source: 'layers/udp/src/lib.rs'

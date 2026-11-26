@@ -157,10 +157,6 @@ def Udp.send
         let tos ← match req.tos with
                     | none => ok 0#u8
                     | some t => ok t
-        let a ←
-          memoryMemoryInst.coreconvertAsRefSelf_AddressesAddressesInst.as_ref
-            self.addresses
-        let sc ← check self.source4 self.source6 a «local»
         let (o1, row_mut_back) ←
           memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
             self.rows «at»
@@ -177,7 +173,8 @@ def Udp.send
                 memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
                 memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst 
                 s.tx «local» req.destination req.dst_port (Entry.Outbound
-                req.src_port sc tos req.ttl req.dont_fragment) req.data
+                req.src_port SourceCheck.Unspecified tos req.ttl
+                req.dont_fragment) req.data
             let t1 := row_mut_back (some { s with tx := q })
             ok (t1, queued1)
         if queued

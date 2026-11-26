@@ -7,6 +7,7 @@ public import FictionetLayerUdp.Groups.HEADER
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.resolved
+public import FictionetLayerUdp.Groups.unspecified_source
 public import FictionetLayerUdp.Groups.send_of
 public import FictionetLayerUdp.Groups.Udp_next_sender_loop
 public import FictionetLayerUdp.Groups.Udp_next_sender_deferred_loop
@@ -62,22 +63,19 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       match o with
       | none => ok (none, { self1 with chosen := core.num.Usize.MAX })
       | some m =>
-        let boot ← Udp.boots memoryMemoryInst self1 at1 m
-        let b ← Udp.sendable memoryMemoryInst self1 m boot
+        let b ← unspecified_source memoryMemoryInst m
         if b
-        then
-          let (self2, «local») ←
-            if boot
-            then ok (self1, m.local)
-            else
-              do
-              let local1 ← resolved m.local self1.source4 self1.source6
-              ok (self1, local1)
-          let i ← HEADER + m.len
-          let is ← send_of «local» m.remote m.entry i boot
-          ok (some { len := i, requested := is, least := 0#usize },
-            { self2 with chosen := at1 })
-        else ok (none, { self1 with chosen := core.num.Usize.MAX })
+        then Udp.prepare_unspecified memoryMemoryInst self1 at1 m
+        else
+          let b1 ← Udp.sendable memoryMemoryInst self1 m
+          if b1
+          then
+            let «local» ← resolved m.local self1.source4 self1.source6
+            let i ← HEADER + m.len
+            let is ← send_of «local» m.remote m.entry i false
+            ok (some { len := i, requested := is, least := 0#usize },
+              { self1 with chosen := at1 })
+          else ok (none, { self1 with chosen := core.num.Usize.MAX })
   | some _ => ok (none, { self with chosen := core.num.Usize.MAX })
 
 end fictionet_layer_udp
