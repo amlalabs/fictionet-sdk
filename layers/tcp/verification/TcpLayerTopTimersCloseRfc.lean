@@ -469,7 +469,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
      hOpen, hPush, hIcmp, hIpFields, hLossRec,
      hLocAddr, hRetRoute, hSendData, hSendAfter, hFinAfter,
      hAbortCall, hRecvData, hAbortClose, hRefused, hCloseCall,
-     hLossDet, hSynReq, hUserTim, hRepSound⟩
+     hLossDet, hSynReq, hUserTim, hRepSound, hTsOffer⟩
   rcases hno with
     ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2,
      hNoLoss1, hNoRepairs, hNoLoss2, hNoRtt, hNoUtExp, hNoUtClose⟩
@@ -481,7 +481,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
   -- Part 1: EndpointTraceUntimed
   · refine ⟨?_, ?_, hCfgV, hTsEq, hvalid',
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     -- ShapeOk
     · intro x hx
       rw [List.mem_append] at hx
@@ -1538,6 +1538,9 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
           have hm := List.mem_of_getElem? hi
           simp only [es, timerCloseEntries, List.mem_cons, List.not_mem_nil, or_false] at hm
           rcases hm with h | h <;> cases h
+    · exact timestampOfferOk_append
+        (fun e member => ⟨fun x m same => (hne_sent e member x m same).elim,
+          hne_recv e member⟩) hTsOffer
   -- Part 2: NoPendingEndpointObligations
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i x m hi hact
