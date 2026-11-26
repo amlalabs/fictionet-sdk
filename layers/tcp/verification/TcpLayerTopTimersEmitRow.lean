@@ -792,7 +792,7 @@ theorem arm_persist_spec {B E : Type}
           fun h => by rcases h with h1 | h2; exact absurd heq h1; exact absurd h2 hu0,
           fun _ => ⟨fun h => by rcases h with h1 | h2; exact absurd h1 hpf.1; omega, fun _ => rfl⟩⟩
 
-private theorem hold_spec_with_timestamp_wake {B E : Type}
+theorem hold_spec_with_timestamp_wake {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (now : U64)
