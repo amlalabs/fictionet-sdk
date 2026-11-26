@@ -1282,6 +1282,13 @@ theorem retransmit_timeout_clears_sack_rfc
       c'.karn = c.karn ∧ c'.ecn = c.ecn ∧ c'.resend = c.resend ∧
       c'.send = c.send ∧ c'.congestion = c.congestion) := by
   unfold output.Conn.retransmit_timeout at h
+  obtain ⟨cleared, clearRun, h⟩ := bind_ok_inv h
+  have fields : cleared = { c with cold_mask := cleared.cold_mask, send_cold := cleared.send_cold } := by
+    unfold conn.Conn.clear_limited_transmit at clearRun
+    simp only [lift, bind_ok] at clearRun
+    split at clearRun <;> rw [← ok_inj clearRun]
+  rw [fields] at h
+  dsimp only at h
   obtain ⟨since, -, h⟩ := bind_ok_inv h
   obtain ⟨elapsed, -, h⟩ := bind_ok_inv h
   obtain ⟨r2, -, h⟩ := bind_ok_inv h
