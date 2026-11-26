@@ -1607,7 +1607,12 @@ theorem goStep_slice_urgent_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       c'.recv.irs.val + 1 ≤ c'.recv.urgent.val ∧
       (c'.recv_cold.urgent_signaled = false →
         ∀ v, rcvUpOffset inc.agreed (inc.proto ++ [.received x]) = some v →
-          v ≤ (receivedStream (entries inc.log)).length) := by
+          v ≤ (receivedStream (entries inc.log)).length) ∧
+      ArriveTextOpenPost (bufLaw laws) (runsLaw laws) c5 c6 sg bytes ∧
+      (c6.state ≠ .Closed → ∃ u, conn.Conn.unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c6 = ok u ∧
+        c' = { c6 with owes := c6.owes || tailOwes c6 u }) := by
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hsui := (hRows.syn_una_iss_sync at_ c hslot hft).2
   obtain ⟨c5, c6, h6, hk, -, hx, hcl, hncl⟩ :=
@@ -1643,7 +1648,7 @@ theorem goStep_slice_urgent_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     (bufLaw laws) (runsLaw laws) hR hcs_nm env hmatch0 hest hiu hnet hrecvx rfl hsyn
     hurg_ok hurg_new (by show arv.segment.header.ack = _; rw [hak, env.snd_una])
     (hports _) htimeH hlocal hret hfits hdispatch
-  refine ⟨hrecvx, ?_, ?_, hnone, hsome, hur, hlo, hsignal⟩
+  refine ⟨hrecvx, ?_, ?_, hnone, hsome, hur, hlo, hsignal, hx.2.2.2.2.2, hncl⟩
   · cases optUrg <;> simpa only [es, rest] using hreads
   · rw [show inc' = procInc inc (Entry.received x m :: es) from rfl,
       TcpLayerTopDataGeneralGoLog.procInc_entries]
@@ -1965,6 +1970,186 @@ theorem go_slice_acks {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 #print axioms go_slice_acks_urgent
 
 end SliceAcks
+
+section SliceUrgentOut
+
+open TcpLayerTopDataProcText TcpLayerTopDataGeneralGoTextSpec TcpLayerTopDataGeneralGoTextRecv
+open TcpLayerTopDataGeneralGoLog (procInc)
+open TcpLayerSackInv (boardOf)
+open TcpLayerTopDataRunsMem (boardSeqs)
+
+/-- The actual optional urgent report satisfies the host's processed-row
+contract once the ordinary post-row invariant is established. -/
+theorem goStep_slice_urgent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
+    {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    -- `GoStep`'s hypotheses this slice reads
+    (hrel : TcpTopRel mem laws config key s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hslot : SlotSome mem s at_ c)
+    (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hrecv : Received net bts (.accept arv.segment))
+    (hseg : SegRel sg arv.segment)
+    (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
+    (hce : ce = true → arv.ce = true)
+    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
+        ok (arrive.Reply.None, c'))
+    -- the slice
+    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hurgp : arv.segment.header.urgent.toNat = sg.urgent.val)
+    (hak : arv.segment.header.ack = UInt32.ofNat c.send.una.val)
+    -- what `Tcp.take` furnishes and `GoStep` does not carry
+    (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hdata : ∀ i, i < sg.text.val →
+      arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
+    (hnet : network inc.pair = some net)
+    (m : RecvMore) (hlocal : m.localAddress = net.localAddress)
+    (hret : arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
+    (samp : Option UInt32)
+    (hsamp : ∀ q sample, samp = some sample →
+      tsOkNow inc.agreed inc.proto = true ∧
+      acksNew inc.agreed inc.proto (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) = true ∧
+      ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
+        sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net arv.segment.header.dstPort
+          arv.segment.header.srcPort c.now.val - v.2)
+    (hports : ∀ q, ConnectionPortsOk
+      (inc.proto ++ [.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp)]))
+    (hfits : arv.segment.header.dstPort = inc.pair.localSocket.port ∧
+      arv.segment.header.srcPort = inc.pair.remoteSocket.port ∧
+      m.localAddress = inc.pair.localSocket.address)
+    (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair arv (.tcb inc.pair))
+    (hfresh : (tcpHostForm config.receive_bytes key).Recoverable l
+        ((tcpHostForm config.receive_bytes key).clock l now) →
+      ∀ idx r, inc.proto[idx]? = some (.received r) →
+        needsAck inc.agreed (inc.proto.take idx) r = true →
+        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key).clock l now →
+        ∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
+          tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) :
+    ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
+      StageKeep c c5 ∧ c'.recv.early = c6.recv.early ∧
+      let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
+          (boardSeqs (boardOf ((runsLaw laws).view c6.recv.early.rows) c6.recv.early.len)) samp;
+      let optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg;
+      let es : List (Entry Msg) :=
+        TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n));
+      let rest : List (CallsEv Msg) := match optUrg with
+        | none => []
+        | some n => [.queueReport (slotRecordId at_ c) x.t (.urgent n)];
+      let inc' := procInc inc (Entry.received x m :: es);
+      let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest;
+      RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
+      NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
+        (entries inc'.log) inc'.start.isReopened ∧
+      (ProcRowOk mem laws config key s' l' at_ c' inc' →
+        ProcOut mem laws config key s' cs l
+          ((tcpHostForm config.receive_bytes key).clock l now)
+          at_ c c' init inc x m rest inc' optUrg) := by
+  obtain ⟨c5, c6, h6, hk, hearly, hread⟩ := goStep_slice_urgent_reads
+    hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun
+    hest hrfin hfin hverd hurgp hak hce_back hbytes hdata hnet m hlocal hret samp hsamp
+    hports hfits hdispatch
+  refine ⟨c5, c6, h6, hk, hearly, ?_⟩
+  intro x optUrg es rest inc' l'
+  obtain ⟨hrecvx, hreads, hnp, hnone, hsome, _, _, _, hpost, htail⟩ := hread
+  have hst6 : c6.state = .Established := by rw [hpost.1]; exact hk.2.2.2.1
+  obtain ⟨u, _, hfinal⟩ := htail (by rw [hst6]; intro h; cases h)
+  have gen : c'.generation = c.generation := by rw [hfinal, hpost.1]; exact hk.2.2.2.2.2.1
+  have ends : c'.ends = c.ends := by rw [hfinal, hpost.1]; exact hk.2.2.2.2.2.2.1
+  have state : c'.state = .Established := by rw [hfinal]; exact hst6
+  have clk : c'.now = c.now := by rw [hfinal, hpost.1]; exact hk.2.2.2.2.2.2.2.1
+  have adv : c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed := by
+    rw [hfinal, hpost.1]; exact hk.2.2.2.2.2.2.2.2.2.2.1
+  have defbit : (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+      (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+    have takepost := hpost.2.2.2.2.2.2.2
+    dsimp only [TakeTextBytesPost] at takepost
+    have postmask := takepost.2.2.2.2.2.2.2.2.2.1
+    rw [hfinal]
+    exact postmask.trans hk.2.2.2.2.2.2.2.2.2.1
+  have hmem : inc ∈ cs (slotRecordId at_ c) := by
+    rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
+  have proto : inc'.proto = inc.proto ++ [.received x] := by
+    rw [show inc' = procInc inc (Entry.received x m :: es) from rfl,
+      TcpLayerTopDataGeneralGoTextRecv.procInc_proto]
+    have erased : ∀ o : Option Nat, proj (TcpLayerTopDataProcBurst.optEntry o
+        (fun n => Entry.report (Message := Msg) x.t (.urgent n))) = [] := by
+      intro o; cases o <;> rfl
+    rw [erased, List.append_nil]
+  refine ⟨hrecvx, hnp, fun hok => ?_⟩
+  refine
+    { time := hnow
+      rest_internal := ?_
+      rest_reports := ?_
+      rest_urgent := ?_
+      reads := hreads
+      carried := rfl
+      syns := ?_
+      acks := by
+        have ha := go_slice_acks_urgent (x := x) (m := m) (optUrg := optUrg)
+          hrel hR hRows hcs_nm hmatch0 hnow hfresh
+        cases hopt : optUrg <;> simpa only [es, rest, inc', hopt] using ha
+      gen := gen
+      ends := ends
+      not_closed := by rw [state]; intro h; cases h
+      not_listen := by rw [state]; intro h; cases h
+      now_le := by rw [clk]; exact Nat.le_of_eq hnow
+      deferred := defbit
+      reports_none := fun hn => (hnone hn).2
+      reports_some := hsome
+      advice := adv
+      ok := hok }
+  · intro e he
+    cases hopt : optUrg with
+    | none => simp [rest, hopt] at he
+    | some n =>
+      simp only [rest, hopt, List.mem_singleton] at he
+      subst e
+      exact Or.inr (Or.inl ⟨.urgent n, rfl⟩)
+  · intro e he r hr
+    cases hopt : optUrg with
+    | none => simp [rest, hopt] at he
+    | some n =>
+      simp only [rest, hopt, List.mem_singleton] at he
+      subst e
+      cases he
+      exact ⟨n, rfl, rfl⟩
+  · intro n hn
+    cases hopt : optUrg with
+    | none => rw [hopt] at hn; cases hn
+    | some k =>
+      rw [hopt] at hn
+      obtain rfl := Option.some.inj hn
+      simp [rest, hopt]
+  · rw [proto]
+    exact TcpLayerTopDataGeneralGoSyns.syns_agree_append_quiet _ _
+      (fun e he => by
+        rw [List.mem_singleton] at he; subst he
+        exact ⟨rfl, fun r hr => by cases hr; exact hsyn⟩)
+      (hRows.all_syns_ws _ hmatch0.in_names inc hmem)
+
+#print axioms goStep_slice_urgent
+
+end SliceUrgentOut
+
 
 section SliceFresh
 
