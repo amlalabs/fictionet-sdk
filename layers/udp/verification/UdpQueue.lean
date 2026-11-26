@@ -533,46 +533,77 @@ theorem check_sources_loop_spec {M : Type} (refM : core.convert.AsRef M (Slice M
       · exact UdpQueue.mod_ne h (by omega)
       · exact fun e => UdpQueue.mod_ne h (by omega) e.symm
     rcases hent' : m.entry with ⟨sp, sc, tos, hl, df⟩ | ⟨a, b, c⟩
-    · obtain ⟨fam, hfam⟩ := same_family_total m.local m.remote
-      obtain ⟨sc', hsc'⟩ : ∃ sc', (if fam then check s4 s6 ad m.local else ok SourceCheck.Unchecked) =
-          ok sc' := by
-        cases fam
-        · exact ⟨_, rfl⟩
-        · obtain ⟨x, hx⟩ := check_total s4 s6 ad m.local
-          exact ⟨x, by simp [hx]⟩
-      obtain ⟨back, hmut, hback⟩ := lawful_of hM hm
-      set m' : Meta := { m with entry := .Outbound sp sc' tos hl df } with hm'def
-      set s2 := met.set slot m' with hs2
-      have hs2l : s2.length = met.length := by rw [hs2]; simp
-      have hm2 : refM.as_ref (back s2) = ok s2 := hback s2 hs2l
-      have hs2v : ∀ j (hj : j < es.length), seen1.val ≤ j →
-          s2.val[(start.val + j) % entries.val]? = some es[j] := by
-        intro j hj hj'
-        have hne : (start.val + j) % entries.val ≠ slot.val := hother j hj (by omega)
-        rw [hs2, Slice.set_val_eq, List.getElem?_set_ne (Ne.symm hne)]
-        exact hslots j hj (by omega)
-      obtain ⟨t', met', hloop, hm', hml', hkeep, hnew⟩ :=
-        ih seen1 (back s2) s2 (by omega) (by omega) hm2 (by rw [hs2l, hml]) hs2v
-      refine ⟨t', met', ?_, hm', by rw [hml', hs2l], fun j hj => ?_, fun j hj hj' => ?_⟩
-      · unfold Queue.check_sources_loop
-        have hc : seen < len := by scalar_tac
-        simp [hc, hi2, hslot, hm, hmi, hent', hfam, hsc', hmut, hseen1, Slice.index_mut_usize]
-        exact hloop
-      · rw [hkeep j (by omega), hs2, Slice.set_val_eq]
-        have hne : (start.val + j) % entries.val ≠ slot.val := hother j (by omega) (by omega)
-        rw [List.getElem?_set_ne (Ne.symm hne)]
-      · by_cases hjs : j = seen.val
-        · subst hjs
-          refine ⟨m', ?_, ⟨_, by rw [hm'def, hm_es], Or.inr ⟨sp, sc, tos, hl, df, sc', ?_, rfl, ?_⟩⟩⟩
-          · rw [hkeep seen.val (by omega), hs2, Slice.set_val_eq, ← hsl,
+    · cases sc
+      case Unspecified =>
+        obtain ⟨back, hmut, hback⟩ := lawful_of hM hm
+        set s2 := met.set slot m with hs2
+        have hs2l : s2.length = met.length := by rw [hs2]; simp
+        have hm2 : refM.as_ref (back s2) = ok s2 := hback s2 hs2l
+        have hs2v : ∀ j (hj : j < es.length), seen1.val ≤ j →
+            s2.val[(start.val + j) % entries.val]? = some es[j] := by
+          intro j hj hj'
+          have hne : (start.val + j) % entries.val ≠ slot.val := hother j hj (by omega)
+          rw [hs2, Slice.set_val_eq, List.getElem?_set_ne (Ne.symm hne)]
+          exact hslots j hj (by omega)
+        obtain ⟨t', met', hloop, hm', hml', hkeep, hnew⟩ :=
+          ih seen1 (back s2) s2 (by omega) (by omega) hm2 (by rw [hs2l, hml]) hs2v
+        have hmm : ({ m with entry := Entry.Outbound sp SourceCheck.Unspecified tos hl df } : Meta) = m := by
+          rw [← hent']
+        refine ⟨t', met', ?_, hm', by rw [hml', hs2l], fun j hj => ?_, fun j hj hj' => ?_⟩
+        · unfold Queue.check_sources_loop
+          have hc : seen < len := by scalar_tac
+          simp [hc, hi2, hslot, hm, hmi, hent', hmut, hseen1, Slice.index_mut_usize, hmm]
+          exact hloop
+        · rw [hkeep j (by omega), hs2, Slice.set_val_eq]
+          have hne : (start.val + j) % entries.val ≠ slot.val := hother j (by omega) (by omega)
+          rw [List.getElem?_set_ne (Ne.symm hne)]
+        · by_cases hjs : j = seen.val
+          · subst hjs
+            refine ⟨m, ?_, by rw [hm_es]; exact sameBut_refl _ _ _ _⟩
+            rw [hkeep seen.val (by omega), hs2, Slice.set_val_eq, ← hsl,
               List.getElem?_set_self (by simpa using hslotlt)]
-          · rw [← hm_es]; exact hent'
-          · intro hsf
-            rw [← hm_es, hfam, Result.ok.injEq] at hsf
-            subst hsf
-            rw [← hm_es]
-            simpa using hsc'
-        · exact hnew j hj (by omega)
+          · exact hnew j hj (by omega)
+      all_goals
+        obtain ⟨fam, hfam⟩ := same_family_total m.local m.remote
+        obtain ⟨sc', hsc'⟩ : ∃ sc', (if fam then check s4 s6 ad m.local else ok SourceCheck.Unchecked) =
+            ok sc' := by
+          cases fam
+          · exact ⟨_, rfl⟩
+          · obtain ⟨x, hx⟩ := check_total s4 s6 ad m.local
+            exact ⟨x, by simp [hx]⟩
+        obtain ⟨back, hmut, hback⟩ := lawful_of hM hm
+        set m' : Meta := { m with entry := .Outbound sp sc' tos hl df } with hm'def
+        set s2 := met.set slot m' with hs2
+        have hs2l : s2.length = met.length := by rw [hs2]; simp
+        have hm2 : refM.as_ref (back s2) = ok s2 := hback s2 hs2l
+        have hs2v : ∀ j (hj : j < es.length), seen1.val ≤ j →
+            s2.val[(start.val + j) % entries.val]? = some es[j] := by
+          intro j hj hj'
+          have hne : (start.val + j) % entries.val ≠ slot.val := hother j hj (by omega)
+          rw [hs2, Slice.set_val_eq, List.getElem?_set_ne (Ne.symm hne)]
+          exact hslots j hj (by omega)
+        obtain ⟨t', met', hloop, hm', hml', hkeep, hnew⟩ :=
+          ih seen1 (back s2) s2 (by omega) (by omega) hm2 (by rw [hs2l, hml]) hs2v
+        refine ⟨t', met', ?_, hm', by rw [hml', hs2l], fun j hj => ?_, fun j hj hj' => ?_⟩
+        · unfold Queue.check_sources_loop
+          have hc : seen < len := by scalar_tac
+          simp [hc, hi2, hslot, hm, hmi, hent', hfam, hsc', hmut, hseen1, Slice.index_mut_usize]
+          exact hloop
+        · rw [hkeep j (by omega), hs2, Slice.set_val_eq]
+          have hne : (start.val + j) % entries.val ≠ slot.val := hother j (by omega) (by omega)
+          rw [List.getElem?_set_ne (Ne.symm hne)]
+        · by_cases hjs : j = seen.val
+          · subst hjs
+            refine ⟨m', ?_, ⟨_, by rw [hm'def, hm_es], Or.inr ⟨sp, _, tos, hl, df, sc',
+              by rw [← hm_es]; exact hent', rfl, ?_⟩⟩⟩
+            · rw [hkeep seen.val (by omega), hs2, Slice.set_val_eq, ← hsl,
+                List.getElem?_set_self (by simpa using hslotlt)]
+            · intro hsf
+              rw [← hm_es, hfam, Result.ok.injEq] at hsf
+              subst hsf
+              rw [← hm_es]
+              simpa using hsc'
+          · exact hnew j hj (by omega)
     · obtain ⟨t', met', hloop, hm', hml', hkeep, hnew⟩ :=
         ih seen1 t met (by omega) (by omega) hm hml (fun j hj hj' => hslots j hj (by omega))
       refine ⟨t', met', ?_, hm', hml', fun j hj => hkeep j (by omega), fun j hj hj' => ?_⟩
