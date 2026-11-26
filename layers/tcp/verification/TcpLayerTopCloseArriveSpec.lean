@@ -1544,26 +1544,26 @@ private theorem exactBind {α β : Type} {x : Result α} {k : α → Result β} 
     (h : x = ok a) : (do let v ← x; k v) = k a := by rw [h, bind_ok]
 
 private theorem agree_reopen_spec (c : conn.Conn B E)
-    (hrec : c.congestion.recovery ≠ .Timeout)
-    (hpath : c.send_cold.path_mss = seq.FAR)
-    (hoffer : TcpLayerUser.connSynTimestampOffer c = c.offer_timestamps)
-    (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
+    (hrec : c.incarnation.congestion.recovery ≠ .Timeout)
+    (hpath : c.incarnation.send_cold.path_mss = seq.FAR)
+    (hoffer : TcpLayerUser.connSynTimestampOffer c = c.settings.offer_timestamps)
+    (hiss_lo : seq.CYCLE.val ≤ c.incarnation.send.iss.val) (hiss_hi : c.incarnation.send.iss.val < seq.LIMIT.val)
     (mss : Option U16) (window_scale : Option U8) (stamps : Option (U32 × U32))
     (sack_permitted : fictionet_proto_tcp.segment.Permitted) (offered_shift : U8) :
-    let ours : U64 := netOursMss c.ends.network
-    let defMss : U64 := netDefMss c.ends.network
+    let ours : U64 := netOursMss c.incarnation.ends.network
+    let defMss : U64 := netDefMss c.incarnation.ends.network
     let peer : Nat := match mss with | none => defMss.val | some m => m.val
-    let stamp := negotiatedStamp c.offer_timestamps stamps
+    let stamp := negotiatedStamp c.settings.offer_timestamps stamps
     let sendMss : Nat := min peer ours.val - (stampBytes stamp).val
     let repair : congestion.Repair := match sack_permitted with | .Yes => .Sack | .No => .Partial
     ∃ mssU64 : U64, ∃ cg : congestion.Congestion, ∃ cm2 : U8,
       arrive.Conn.agree iR iM eR eM c mss window_scale stamps sack_permitted offered_shift =
         ok { c with
-          cold_mask := cm2,
-          ts_recent := stamp.getD c.ts_recent,
-          recv_cold := if stamp.isSome then { c.recv_cold with ts_recent_at := c.now } else c.recv_cold,
-          karn := if stamp.isSome then { c.karn with active := false } else c.karn,
-          agreed := { c.agreed with
+          incarnation.cold_mask := cm2,
+          incarnation.ts_recent := stamp.getD c.incarnation.ts_recent,
+          incarnation.recv_cold := if stamp.isSome then { c.incarnation.recv_cold with ts_recent_at := c.now } else c.incarnation.recv_cold,
+          incarnation.karn := if stamp.isSome then { c.incarnation.karn with active := false } else c.incarnation.karn,
+          incarnation.agreed := { c.incarnation.agreed with
             send_mss := mssU64,
             receive_mss := ours,
             send_shift := optSndShift window_scale,
@@ -1571,17 +1571,17 @@ private theorem agree_reopen_spec (c : conn.Conn B E)
             stamps := stampMode stamp,
             scaling := optScaling window_scale,
             sack := optSack sack_permitted },
-          congestion := cg } ∧
+          incarnation.congestion := cg } ∧
       mssU64.val = sendMss ∧
       CongestionWf cg congestion.Cubic.INITIAL ∧
-      cg.mss = mssU64 ∧ cg.recover = c.send.iss ∧ cg.repair = repair ∧
+      cg.mss = mssU64 ∧ cg.recover = c.incarnation.send.iss ∧ cg.repair = repair ∧
       cg.recovery = congestion.Recovery.None ∧ cg.duplicate_acks = 0#u64 ∧
       cg.ssthresh.val = 1073725440 ∧
       cg.cwnd.val = (if sendMss > 2190 then 2 * sendMss else if sendMss > 1095 then 3 * sendMss else 4 * sendMss) ∧
-      (cm2.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+      (cm2.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
   intro ours defMss peer stamp sendMss repair
   have hours_le : ours.val ≤ 1460 := by
-    dsimp only [ours, netOursMss]; cases c.ends.network <;> simp only [conn.MSS_V4, conn.MSS_V6] <;> decide
+    dsimp only [ours, netOursMss]; cases c.incarnation.ends.network <;> simp only [conn.MSS_V4, conn.MSS_V6] <;> decide
   set peerU64 : U64 := match mss with | none => defMss | some m => UScalar.cast .U64 m
   have hpeer_v : peerU64.val = peer := by
     dsimp only [peerU64, peer]
@@ -1592,7 +1592,7 @@ private theorem agree_reopen_spec (c : conn.Conn B E)
       rw [UScalar.cast_val_eq]; simp only [UScalarTy.numBits]
       exact Nat.mod_eq_of_lt (by omega)
   obtain ⟨boundedMss, hmss_min, hmss_v⟩ := min64_spec peerU64 ours
-  have hmss_path : seq.min64 boundedMss c.send_cold.path_mss = ok boundedMss := by
+  have hmss_path : seq.min64 boundedMss c.incarnation.send_cold.path_mss = ok boundedMss := by
     rw [hpath]; unfold seq.min64
     have hfar : seq.FAR.val = 18446744073709551615 := by simp [seq.FAR, core.num.U64.MAX, U64.rMax]
     have hlt : boundedMss < seq.FAR := by change boundedMss.val < seq.FAR.val; omega
@@ -1606,12 +1606,12 @@ private theorem agree_reopen_spec (c : conn.Conn B E)
   have hmss_le : mssU64.val ≤ 1460 := by
     rw [hmss_eq]; dsimp only [sendMss]; omega
   obtain ⟨cg, hcg, hcg_wf, hcg_mss, hcg_rec, hcg_rep, hcg_ry, hcg_da, hcg_ss, hcg_cw⟩ :=
-    congestion_opened_ok mssU64 c.send.iss repair (by omega) hiss_lo hiss_hi
+    congestion_opened_ok mssU64 c.incarnation.send.iss repair (by omega) hiss_lo hiss_hi
   let c_pre_cm : conn.Conn B E := { c with
-    ts_recent := stamp.getD c.ts_recent,
-    recv_cold := if stamp.isSome then { c.recv_cold with ts_recent_at := c.now } else c.recv_cold,
-    karn := if stamp.isSome then { c.karn with active := false } else c.karn,
-    agreed := { c.agreed with
+    incarnation.ts_recent := stamp.getD c.incarnation.ts_recent,
+    incarnation.recv_cold := if stamp.isSome then { c.incarnation.recv_cold with ts_recent_at := c.now } else c.incarnation.recv_cold,
+    incarnation.karn := if stamp.isSome then { c.incarnation.karn with active := false } else c.incarnation.karn,
+    incarnation.agreed := { c.incarnation.agreed with
       send_mss := mssU64,
       receive_mss := ours,
       send_shift := optSndShift window_scale,
@@ -1619,30 +1619,30 @@ private theorem agree_reopen_spec (c : conn.Conn B E)
       stamps := stampMode stamp,
       scaling := optScaling window_scale,
       sack := optSack sack_permitted },
-    congestion := cg }
+    incarnation.congestion := cg }
   obtain ⟨cm2, hrcm2, hdef2, _⟩ := refresh_cold_mask_spec iR iM eR eM c_pre_cm
   have hrun : arrive.Conn.agree iR iM eR eM c mss window_scale stamps sack_permitted offered_shift =
-      ok { c_pre_cm with cold_mask := cm2 } := by
+      ok { c_pre_cm with incarnation.cold_mask := cm2 } := by
     have hmss_run (d : conn.Conn B E)
-        (hnet : d.ends.network = c.ends.network)
-        (hoff : TcpLayerUser.connSynTimestampOffer d = c.offer_timestamps)
-        (hcap : d.send_cold.path_mss = c.send_cold.path_mss) :
+        (hnet : d.incarnation.ends.network = c.incarnation.ends.network)
+        (hoff : TcpLayerUser.connSynTimestampOffer d = c.settings.offer_timestamps)
+        (hcap : d.incarnation.send_cold.path_mss = c.incarnation.send_cold.path_mss) :
         arrive.Conn.send_mss_for iR iM eR eM d mss stamps.isSome = ok mssU64 := by
       unfold arrive.Conn.send_mss_for arrive.Conn.receive_mss
       have hGet (n : fictionet_proto_tcp.segment.Network) :
-          conn.Conn.syn_timestamp_offer iR iM eR eM { d with ends := { d.ends with network := n } }
-            = ok c.offer_timestamps :=
+          conn.Conn.syn_timestamp_offer iR iM eR eM { d with incarnation.ends := { d.incarnation.ends with network := n } }
+            = ok c.settings.offer_timestamps :=
         (TcpLayerUser.syn_timestamp_offer_readback iR iM eR eM _).trans (congrArg ok hoff)
       rw [hnet, hcap]
-      cases hn : c.ends.network <;> cases hm : mss <;>
+      cases hn : c.incarnation.ends.network <;> cases hm : mss <;>
         simp only [peerU64, defMss, ours, netDefMss, netOursMss, hn, hm] at hmss_min <;>
         simp only [hn, hm, bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true,
           ↓reduceIte]
       all_goals
         rw [hGet, bind_ok]
-        have hbytes : (if c.offer_timestamps && stamps.isSome then arrive.TIMESTAMPS_LEN else 0#u64) =
+        have hbytes : (if c.settings.offer_timestamps && stamps.isSome then arrive.TIMESTAMPS_LEN else 0#u64) =
             stampBytes stamp := by
-          cases h : c.offer_timestamps <;> cases hst : stamps <;>
+          cases h : c.settings.offer_timestamps <;> cases hst : stamps <;>
             simp [stamp, negotiatedStamp, stampBytes, h, hst]
         rw [← hbytes] at hmss_sub
         split <;> simp_all only [bind_ok, Bool.false_eq_true, ↓reduceIte, hmss_min, hmss_path]
@@ -1650,7 +1650,7 @@ private theorem agree_reopen_spec (c : conn.Conn B E)
     let sh2 := optRcvShift window_scale offered_shift
     let scale := optScaling window_scale
     have hreceive : arrive.Conn.receive_mss iR iM eR eM c = ok ours := by
-      cases hc : c.ends.network <;> simp [arrive.Conn.receive_mss, ours, netOursMss, hc, bind_ok]
+      cases hc : c.incarnation.ends.network <;> simp [arrive.Conn.receive_mss, ours, netOursMss, hc, bind_ok]
     unfold arrive.Conn.agree
     rw [hreceive, bind_ok]
     rw [exactBind (a := (sh1, sh2, scale)) (by
@@ -1662,18 +1662,18 @@ private theorem agree_reopen_spec (c : conn.Conn B E)
     simp only [uncurry_apply_pair]
     have hGet :
         conn.Conn.syn_timestamp_offer iR iM eR eM
-          { c with agreed := {
-              c.agreed with
+          { c with incarnation.agreed := {
+              c.incarnation.agreed with
               receive_mss := ours
               send_shift := sh1
               receive_shift := sh2
-              scaling := scale } } = ok c.offer_timestamps :=
+              scaling := scale } } = ok c.settings.offer_timestamps :=
       (TcpLayerUser.syn_timestamp_offer_readback iR iM eR eM _).trans (congrArg ok hoffer)
     rw [hGet, bind_ok]
-    rw [exactBind (a := (stamp.getD c.ts_recent, stampMode stamp,
-        if stamp.isSome then { c.karn with active := false } else c.karn,
-        if stamp.isSome then { c.recv_cold with ts_recent_at := c.now } else c.recv_cold, stamps)) (by
-      cases hoff : c.offer_timestamps
+    rw [exactBind (a := (stamp.getD c.incarnation.ts_recent, stampMode stamp,
+        if stamp.isSome then { c.incarnation.karn with active := false } else c.incarnation.karn,
+        if stamp.isSome then { c.incarnation.recv_cold with ts_recent_at := c.now } else c.incarnation.recv_cold, stamps)) (by
+      cases hoff : c.settings.offer_timestamps
       all_goals
         cases hst : stamps with
         | none => simp [stamp, negotiatedStamp, stampMode, hoff, hst]
@@ -1684,10 +1684,10 @@ private theorem agree_reopen_spec (c : conn.Conn B E)
     have hmss_updated (sk : conn.Sack) :
         arrive.Conn.send_mss_for iR iM eR eM
           { c with
-            ts_recent := stamp.getD c.ts_recent,
-            karn := if stamp.isSome then { c.karn with active := false } else c.karn,
-            recv_cold := if stamp.isSome then { c.recv_cold with ts_recent_at := c.now } else c.recv_cold,
-            agreed := { c.agreed with
+            incarnation.ts_recent := stamp.getD c.incarnation.ts_recent,
+            incarnation.karn := if stamp.isSome then { c.incarnation.karn with active := false } else c.incarnation.karn,
+            incarnation.recv_cold := if stamp.isSome then { c.incarnation.recv_cold with ts_recent_at := c.now } else c.incarnation.recv_cold,
+            incarnation.agreed := { c.incarnation.agreed with
               receive_mss := ours, send_shift := sh1, receive_shift := sh2,
               stamps := stampMode stamp, scaling := scale, sack := sk } }
           mss (core.option.Option.is_some stamps) = ok mssU64 :=
@@ -1695,10 +1695,10 @@ private theorem agree_reopen_spec (c : conn.Conn B E)
     cases hsp : sack_permitted
     all_goals
       simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hmss_updated]
-      rw [exactBind (a := (c.state, match c.state with | .SynSent => true | _ => false))
-        (by cases c.state <;> rfl)]
+      rw [exactBind (a := (c.incarnation.state, match c.incarnation.state with | .SynSent => true | _ => false))
+        (by cases c.incarnation.state <;> rfl)]
       simp only [uncurry_apply_pair]
-      rw [exactBind (a := false) (by revert hrec; cases c.congestion.recovery <;> simp)]
+      rw [exactBind (a := false) (by revert hrec; cases c.incarnation.congestion.recovery <;> simp)]
       simp only [repair, hsp] at hcg
       rw [hcg, bind_ok]
       simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
