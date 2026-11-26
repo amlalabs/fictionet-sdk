@@ -583,41 +583,41 @@ theorem init_recovery_budget_total_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (flight una next : U64) :
     ∃ (bud : U64), arrive.Conn.init_recovery_budget iR iM eR eM c flight una next =
-      ok { c with send_cold := { c.send_cold with ep_seg_budget := bud, ep_seg_sent := 0#u64, ep_round_end := una, ep_partial := .NotYet } } := by
+      ok { c with incarnation.send_cold := { c.incarnation.send_cold with ep_seg_budget := bud, ep_seg_sent := 0#u64, ep_partial := .NotYet } } := by
   unfold arrive.Conn.init_recovery_budget
-  let fl : U64 := match c.send.fin with
+  let fl : U64 := match c.incarnation.send.fin with
     | conn.Fin.Sent at' => if (at' >= una) && (at' < next) then 1#u64 else 0#u64
     | _ => 0#u64
   have hfl_le : fl.val ≤ 1 := by
     dsimp only [fl]
-    cases c.send.fin with
+    cases c.incarnation.send.fin with
     | None | Queued => dsimp; decide
     | Sent at' => by_cases h : (at' >= una) && (at' < next) <;> simp only [h, Bool.false_eq_true, ↓reduceIte] <;> decide
-  have hsyn_le : (UScalar.cast_fromBool .U64 ((una = c.send.iss) && (next > una))).val ≤ 1 := by
-    cases ((una = c.send.iss) && (next > una)) <;> decide
+  have hsyn_le : (UScalar.cast_fromBool .U64 ((una = c.incarnation.send.iss) && (next > una))).val ≤ 1 := by
+    cases ((una = c.incarnation.send.iss) && (next > una)) <;> decide
   obtain ⟨i, hi, _⟩ := ok_of_spec
-    (UScalar.add_spec (x := UScalar.cast_fromBool .U64 ((una = c.send.iss) && (next > una))) (y := fl) (by
+    (UScalar.add_spec (x := UScalar.cast_fromBool .U64 ((una = c.incarnation.send.iss) && (next > una))) (y := fl) (by
       rw [u64_max_eq]; omega))
   obtain ⟨df, hdf, _⟩ := seq_sub0_spec flight i
   have hest : ∃ est : U64,
-      (if c.congestion.mss > 0#u64 then do
-         let i1 ← c.congestion.mss - 1#u64
-         core.num.U64.saturating_add df i1 / c.congestion.mss
+      (if c.incarnation.send_cold.largest_flight_segment > 0#u64 then do
+         let i1 ← c.incarnation.send_cold.largest_flight_segment - 1#u64
+         core.num.U64.saturating_add df i1 / c.incarnation.send_cold.largest_flight_segment
        else ok 0#u64) = ok est := by
-    by_cases hpos : c.congestion.mss > 0#u64
-    · have hpv : 0 < c.congestion.mss.val := hpos
+    by_cases hpos : c.incarnation.send_cold.largest_flight_segment > 0#u64
+    · have hpv : 0 < c.incarnation.send_cold.largest_flight_segment.val := hpos
       have h1v : (1#u64).val = 1 := rfl
-      obtain ⟨i1, hi1, _⟩ := ok_of_spec (UScalar.sub_spec (x := c.congestion.mss) (y := 1#u64) (by rw [h1v]; omega))
-      obtain ⟨q, hq, _⟩ := UScalar.div_spec (x := core.num.U64.saturating_add df i1) (y := c.congestion.mss) (by omega)
+      obtain ⟨i1, hi1, _⟩ := ok_of_spec (UScalar.sub_spec (x := c.incarnation.send_cold.largest_flight_segment) (y := 1#u64) (by rw [h1v]; omega))
+      obtain ⟨q, hq, _⟩ := UScalar.div_spec (x := core.num.U64.saturating_add df i1) (y := c.incarnation.send_cold.largest_flight_segment) (by omega)
       exact ⟨q, by simp only [hpos, ↓reduceIte, hi1, bind_ok, lift, hq]⟩
     · exact ⟨0#u64, by simp [hpos]⟩
   obtain ⟨est, hest⟩ := hest
   obtain ⟨i1, hi1, _⟩ := UScalar.div_spec (x := est) (y := 2#u64) (by decide)
   obtain ⟨bud, hbud, _⟩ := seq_max64_total i1 1#u64
   refine ⟨bud, ?_⟩
-  refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (c.send.fin, fl))).trans ?_
+  refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (c.incarnation.send.fin, fl))).trans ?_
   · dsimp only [fl]
-    cases c.send.fin with
+    cases c.incarnation.send.fin with
     | None | Queued => rfl
     | Sent at' =>
       by_cases h : (at' >= una) && (at' < next) <;>
