@@ -553,7 +553,7 @@ theorem smoothed_rtt_total (t : fictionet_core.rtt.Tcp) :
     obtain ⟨q, hq, _⟩ := ok_of_spec (UScalar.div_ceil.spec est.smoothed.upper fictionet_core.rtt.SCALE hnz)
     exact ⟨some (UScalar.cast .U64 q), by simp only [core.num.U128.div_ceil, hq, bind_ok, lift]⟩
 
-private theorem ep_round_check_total (c : conn.Conn B E) (covered : Bool) :
+theorem ep_round_check_total (c : conn.Conn B E) (covered : Bool) :
     ∃ segments : U64,
       arrive.Conn.ep_round_check iR iM eR eM c covered =
         ok { c with incarnation.send_cold.ep_seg_sent := segments } := by
