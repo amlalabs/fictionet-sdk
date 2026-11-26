@@ -20,6 +20,8 @@ import TcpLayerTopDataGeneralEnvTrace
 import TcpLayerTopHandshakeStatusSet
 import TcpLayerCalls
 import TcpLayerTopCloseArriveUntaken
+import TcpLayerTopCloseArriveSpec
+import TcpLayerTopCloseArriveSyncSpec
 
 /-! # The processed row of an open-row arrival: statement (`TcpLayerTopDataGeneralGo`)
 
@@ -453,6 +455,23 @@ def tailEcn {B E : Type} (c : conn.Conn B E) (sg : arrive.Seg) : conn.EcnState :
   if ecnB c.agreed.ecn && (TcpProtoSpec.Flags.ofNat sg.flags.val).cwr then { c.ecn with ece_owed := false }
   else c.ecn
 
+theorem tail_ecn_echo_negotiated {B E : Type} (c : conn.Conn B E) (sg : arrive.Seg)
+    (echo : TcpLayerTopInv.EchoNegotiated c.agreed c.ecn) :
+    TcpLayerTopInv.EchoNegotiated c.agreed (tailEcn c sg) := by
+  simp only [tailEcn]
+  split
+  · intro owed
+    cases owed
+  · exact echo
+
+theorem tail_ecn_cwr_clear {B E : Type} (c : conn.Conn B E) (sg : arrive.Seg)
+    (echo : TcpLayerTopInv.EchoNegotiated c.agreed c.ecn)
+    (cwr : (TcpProtoSpec.Flags.ofNat sg.flags.val).cwr = true) :
+    (tailEcn c sg).ece_owed = false := by
+  cases ecn : c.agreed.ecn
+  · simpa only [tailEcn, ecn, ecnB, Bool.false_and, Bool.false_eq_true, ↓reduceIte] using echo.off ecn
+  · simp [tailEcn, ecn, ecnB, cwr]
+
 /-- The `Go` tail of `arrive_open_general_with` on a segment without `<RST>`
 or SYN, with `<ACK>`, past the first checks, whose ACK check answered `Go`
 from `c2`: `heard`, then `note_timestamp` when the segment is acceptable and
@@ -629,6 +648,54 @@ theorem aogw_go_tail {B E : Type}
       have hcl : c6.state = .Closed := hb10.mp rfl
       have e := Prod.mk.inj (ok_inj h)
       exact ⟨e.1.symm, fun _ => e.2.symm, fun hn => absurd hcl hn⟩
+
+/-- The receive path can set the echo only in the negotiated branch.
+The other branch preserves the invariant through the CWR update. -/
+theorem go_tail_echo_negotiated {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {before after : conn.Conn B E} {sg : arrive.Seg} {ce : Bool}
+    (echo : TcpLayerTopInv.EchoRow before)
+    (marked : ce = true → before.agreed.ecn = .On →
+      conn.Conn.refresh_cold_mask iR iM eR eM
+        { before with ecn := { tailEcn before sg with ece_owed := true } } = ok after)
+    (unmarked : (ce = true → before.agreed.ecn = .Off) →
+      after = { before with ecn := tailEcn before sg }) :
+    TcpLayerTopInv.EchoRow after := by
+  by_cases acceptMark : ce = true ∧ before.agreed.ecn = .On
+  · obtain ⟨_, actual, _⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec iR iM eR eM
+      { before with ecn := { tailEcn before sg with ece_owed := true } }
+    have same := Result.ok_injective ((marked acceptMark.1 acceptMark.2).symm.trans actual)
+    rw [same]
+    exact ⟨fun _ => acceptMark.2, echo.2⟩
+  · rw [unmarked (fun ceMarked => by
+        cases hp : before.agreed.ecn
+        · rfl
+        · exact False.elim (acceptMark ⟨ceMarked, hp⟩))]
+    exact ⟨tail_ecn_echo_negotiated before sg echo.1, echo.2⟩
+
+/-- The ACK receive tail preserves the echo through idle, timestamp, and
+congestion processing before the payload is handled. -/
+theorem go_pre_text_echo {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {c2 c3 c4 c5 : conn.Conn B E} {sg : arrive.Seg} {ce : Bool}
+    (heard : alive.Conn.heard iR iM eR eM c2 c2.now = ok c3)
+    (stamp : c3.agreed.stamps = .On → arrive.Conn.note_timestamp iR iM eR eM c3 sg = ok c4)
+    (noStamp : c3.agreed.stamps = .Off → c4 = c3)
+    (marked : ce = true → c4.agreed.ecn = .On →
+      conn.Conn.refresh_cold_mask iR iM eR eM
+        { c4 with ecn := { tailEcn c4 sg with ece_owed := true } } = ok c5)
+    (unmarked : (ce = true → c4.agreed.ecn = .Off) →
+      c5 = { c4 with ecn := tailEcn c4 sg })
+    (echo : EchoRow c2) : EchoRow c5 := by
+  have afterHeard := TcpLayerTopCloseArriveSpec.heard_echo iR iM eR eM heard echo
+  have afterStamp : EchoRow c4 := by
+    cases stamps : c3.agreed.stamps
+    · rw [noStamp stamps]
+      exact afterHeard
+    · exact TcpLayerTopCloseArriveSpec.note_timestamp_echo iR iM eR eM (stamp stamps) afterHeard
+  exact go_tail_echo_negotiated iR iM eR eM afterStamp marked unmarked
 
 end GoTail
 
@@ -3963,7 +4030,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
       c'.user_timeout_at = c.user_timeout_at ∧ c'.keep_alive_owed = c.keep_alive_owed ∧
       c'.keep_alive_from = c.keep_alive_from ∧ c'.last_heard = c.last_heard) ∧
     (c.idle = .On → c'.keep_alive_owed = .No ∧ c'.keep_alive_from = c.now ∧
-      c'.last_heard = c.now ∧ IdleClauses c') ∧ c'.agreed = c.agreed := by
+      c'.last_heard = c.now ∧ IdleClauses c') ∧ c'.agreed = c.agreed ∧ (EchoRow c → EchoRow c') := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
     exact this
@@ -4041,9 +4108,9 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     exact (TcpLayerAcceptable.at_next c.send.una.val sg.ack.val hU hw).mpr he
   have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
     rw [hackv]; exact ⟨Nat.sub_le _ _, env.una_le_max⟩
-  obtain ⟨-, -, -, -, h2rtt, -, -, -, -, h2iss, h2una, h2max, h2next, -, h2recv, h2now, -, -, -,
+  obtain ⟨-, -, -, -, h2rtt, -, -, -, -, h2iss, h2una, h2max, h2next, -, h2recv, h2now, -, h2agreed, -,
     -, -, h2idle, -, -, -, -, -, -, -, -, -, h2kam, h2utm, h2lh, h2kaf, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2fa⟩ := hin2 hrange
+    -, -, -, -, -, -, -, -, -, -, -, -, h2echo, -, -, h2fa⟩ := hin2 hrange
   have hnlt : ¬ c.send.una.val < ack.val := by omega
   have h2una' : c2.send.una = c.send.una := by rw [h2una]; simp [hnlt]
   have h2next' : c2.send.next = c.send.next := by rw [h2next]; simp [hnlt]
@@ -4169,9 +4236,15 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
         hc3
       exact ⟨v.keep_alive_owed.trans k1, v.keep_alive_from.trans (k2.trans h2now),
         v.last_heard.trans (k3.trans h2now), hcl.congr v⟩
-    · show c6.agreed = c.agreed
+    · show c6.agreed = c.agreed ∧ (EchoRow c → EchoRow c6)
+      refine ⟨by rw [heq]; exact h5agreed, ?_⟩
+      intro echo
+      have afterAck := EchoRow.frame echo (congrArg conn.Agreed.ecn h2agreed) h2echo
+        s_ro
+      have beforeText := go_pre_text_echo iR iM eR eM hc3 (hc4a hA)
+        (fun hs => hc4b (fun _ => hs)) hc5a hc5b afterAck
       rw [heq]
-      exact h5agreed
+      exact beforeText
   · show c6.rtt_config = _
     rw [e6.1, h54.1, h43.1, h3.1]
   · show c6.timers.persist = _ ∨ c6.timers.persist = _
@@ -4261,7 +4334,7 @@ theorem goStep_slice_timers {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -, hos0, -, -, -,
     -, hroom, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-  obtain ⟨hrtt, hper, huna, hnxt, hnow, hst, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hagr⟩ :=
+  obtain ⟨hrtt, hper, huna, hnxt, hnow, hst, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ⟨hagr, -⟩⟩ :=
     go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1 hroom hle
       (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hak hbytes
       hwf.2.2.2.2.2.2.2.2.2.2.1 hwf.2.2.2.2.2.2.2.2.2.2.2.1 hwf.2.2.2.2.2.2.2.2.2.2.2.2.1 hos0
@@ -5361,7 +5434,7 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hce_back hbytes hdata samp hsamp
     m
   obtain ⟨-, -, k_una, k_next, k_now, h'st, h'tw, h'twf, h'wake, hsend, k_iss, k_max, k_buf, k_fin, k_rtt,
-    k_ro, -, k_rt, k_us, k_ps, k_os, k_idle, k_kam, k_utm, k_off, k_on, _⟩ :=
+    k_ro, -, k_rt, k_us, k_ps, k_os, k_idle, k_kam, k_utm, k_off, k_on, -, k_echo⟩ :=
     go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
       hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin
       hfin hverd hak hbytes o_kam o_utm o_iff o_os
@@ -5513,6 +5586,7 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     live_no_reset := h_live_no_reset
     live_no_close_report := h_live_no_close_report
     est_fin_none := fun _ => by rw [k_fin]; exact hRows.est_fin_none at_ c hslot hest
+    echo_negotiated := k_echo (hRows.echo_negotiated at_ c hslot)
     rx_shift_eq := h_rx_shift_eq
     retrans_limits_wf := h_retrans_limits_wf
     syn_una_iss_sync := fun _ => by

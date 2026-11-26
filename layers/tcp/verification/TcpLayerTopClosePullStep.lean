@@ -359,6 +359,8 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           hrows.live_no_close_report i r ((hslotIff i r).mp hsl) hst
         est_fin_none := fun i r hsl =>
           hrows.est_fin_none i r ((hslotIff i r).mp hsl)
+        echo_negotiated := fun i r hsl =>
+          hrows.echo_negotiated i r ((hslotIff i r).mp hsl)
         rx_shift_eq := fun i r hsl =>
           hrows.rx_shift_eq i r ((hslotIff i r).mp hsl)
         retrans_limits_wf := fun i r hsl =>
@@ -686,6 +688,10 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact hrows.est_fin_none i r hslI
           · exact hrows.est_fin_none j r' hsl0
+        echo_negotiated := fun j r' hsl => by
+          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
+          · subst j; subst r'; exact hrows.echo_negotiated i r hslI
+          · exact hrows.echo_negotiated j r' hsl0
         rx_shift_eq := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'; exact hrows.rx_shift_eq i r hslI
@@ -883,6 +889,31 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
           absurd ha.2.2.2.no_pending_obl hno }
 
 /-! ## Master `pull_core` theorem -/
+
+/-- A pending row report makes the actual pull return an upward item. -/
+theorem pull_up_of_pending_report
+    (rows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn} (now : U64)
+    (slot : TcpLayerTopInv.SlotSome mem s i row) (owed : s.reports_owed = true)
+    (pending : row.reports.pending = true) (report : firstReport row.reports ≠ none) :
+    ∃ item after, (TcpLayerTopInv.tcpTakes mem).pull s now = ok (.Up item, after) := by
+  obtain ⟨count, counted, bound, observed⟩ := slot
+  let clocked : Tcp M Bf Rn Rw Ow := if s.clock.val < now.val then { s with clock := now } else s
+  have table : clocked.rows = s.rows := by unfold clocked; split <;> rfl
+  obtain ⟨result, updated, flag, pulled, outcome⟩ :=
+    pull_report_spec mem rows clocked count (by rw [table]; exact counted)
+  rcases outcome with ⟨_, _, skimmed⟩ |
+    ⟨j, foundRow, _, _, _, _, _, _, _, _, _, _, _, _, _, translated, _, rfl⟩
+  · obtain ⟨found, read, noReport, _⟩ := (skimmed.2 i).1 (Nat.zero_le _) bound
+    rw [table, observed] at read
+    exact (report (noReport row (TcpLayerScoreboard.ok_inj read).symm pending)).elim
+  · refine ⟨.Report { «name» := { row := j, generation := foundRow.generation }, report := translated },
+      { clocked with rows := updated, reports_owed := flag }, ?_⟩
+    show Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull mem s now = _
+    rw [takes_pull_spec, ite_eq_left owed]
+    exact pulled
+
+#print axioms pull_up_of_pending_report
 
 theorem pull_core {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hrel : TcpTopRel mem laws config key s l h) :

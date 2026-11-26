@@ -75,6 +75,7 @@ theorem go_tail_keep {B E : Type}
     c'.outstanding_since = c2.outstanding_since ∧ c'.reopen = c2.reopen ∧
     c'.idle = c2.idle ∧ c'.keep_alive_ms = c2.keep_alive_ms ∧
     c'.user_timeout_ms = c2.user_timeout_ms ∧ c'.agreed = c2.agreed ∧
+    c'.send_cold = c2.send_cold ∧
     (c2.idle = .Off → c'.timers.idle = c2.timers.idle ∧ c'.keep_alive_at = c2.keep_alive_at ∧
       c'.user_timeout_at = c2.user_timeout_at ∧ c'.keep_alive_owed = c2.keep_alive_owed ∧
       c'.keep_alive_from = c2.keep_alive_from ∧ c'.last_heard = c2.last_heard) ∧
@@ -86,7 +87,7 @@ theorem go_tail_keep {B E : Type}
       ¬ (c2.keep_alive_ms = seq.FAR ∧ c2.user_timeout_ms = seq.FAR) →
       c2.send.iss.val ≤ c2.send.una.val → c2.outstanding_since.val ≤ c2.now.val →
       c'.keep_alive_owed = .No ∧ c'.keep_alive_from = c2.now ∧ c'.last_heard = c2.now ∧
-      IdleClauses c') := by
+      IdleClauses c') ∧ (EchoRow c2 → EchoRow c') := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
     exact this
@@ -155,8 +156,8 @@ theorem go_tail_keep {B E : Type}
       c3.rtt = c2.rtt ∧ c3.reopen = c2.reopen ∧ c3.retrans = c2.retrans ∧
       c3.outstanding_since = c2.outstanding_since ∧ c3.idle = c2.idle ∧
       c3.keep_alive_ms = c2.keep_alive_ms ∧ c3.user_timeout_ms = c2.user_timeout_ms ∧
-      c3.agreed = c2.agreed := by
-    rw [hc3eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      c3.agreed = c2.agreed ∧ c3.send_cold = c2.send_cold := by
+    rw [hc3eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   -- `note_timestamp`.
   have h43 : c4.rtt_config = c3.rtt_config ∧ c4.timers = c3.timers ∧ c4.agreed = c3.agreed ∧
       IdleView c3 c4 := by
@@ -235,11 +236,13 @@ theorem go_tail_keep {B E : Type}
     ((h43.2.2.2.trans h54.2.2.2).trans v56).trans
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl⟩
-  obtain ⟨g_cfg, g_send, g_now, g_rtt, g_reopen, g_retrans, g_os, g_idle, g_kam, g_utm, g_agreed⟩ := h3
+  obtain ⟨g_cfg, g_send, g_now, g_rtt, g_reopen, g_retrans, g_os, g_idle, g_kam, g_utm, g_agreed,
+    g_cold⟩ := h3
   refine ⟨v.retransmit.trans h3rt, ?_, ?_, ?_, v.send.trans g_send, v.now.trans g_now, h6st,
     v.rtt.trans g_rtt, ?_, v.retrans.trans g_retrans, v.outstanding_since.trans g_os,
     v.reopen.trans g_reopen, v.idle.trans g_idle, v.keep_alive_ms.trans g_kam,
-    v.user_timeout_ms.trans g_utm, ?_, fun hoff => ?_, fun hon hka hut hnb hiss hos => ?_⟩
+    v.user_timeout_ms.trans g_utm, ?_, v.send_cold.trans g_cold, fun hoff => ?_,
+    fun hon hka hut hnb hiss hos => ?_, ?_⟩
   · show c6.timers.persist = _
     rw [h6per, h54.2.1, h43.2.1]
     exact h3per
@@ -273,6 +276,12 @@ theorem go_tail_keep {B E : Type}
       (c2 := c2) (c3 := c3) hka hut hon hnb hiss hos hc3
     exact ⟨v.keep_alive_owed.trans k1, v.keep_alive_from.trans k2, v.last_heard.trans k3,
       hcl.congr v⟩
+  · intro echo
+    have beforeText := go_pre_text_echo iR iM eR eM hc3 (hc4a hA)
+      (fun hs => hc4b (fun _ => hs)) hc5a hc5b echo
+    change EchoRow c6
+    rw [heq]
+    exact beforeText
 
 #print axioms go_tail_keep
 

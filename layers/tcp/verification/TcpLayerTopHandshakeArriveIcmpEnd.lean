@@ -730,6 +730,10 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · intro established; cases established
         · exact hrows.est_fin_none j rj hsj
+      echo_negotiated := fun j rj hsj => by
+        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
+        · exact ⟨(hrows.echo_negotiated at_ row hslot).1, SavedEcho.inactive hftwf⟩
+        · exact hrows.echo_negotiated j rj hsj
       rx_shift_eq := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact hrows.rx_shift_eq at_ row hslot

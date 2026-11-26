@@ -99,7 +99,8 @@ theorem slotInv_closed {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv M
     (htwf : row1.reopen.tw_at_far = false)
     (hka_at : row1.keep_alive_at = seq.FAR)
     (hut_at : row1.user_timeout_at = seq.FAR)
-    (hkao : row1.keep_alive_owed = conn.KeepAlive.No) :
+    (hkao : row1.keep_alive_owed = conn.KeepAlive.No)
+    (echo : EchoRow row1) :
     SlotInv laws config key cs' l' clk ro' ao' i row1 := by
   obtain ⟨hN1, hN2, hN3, hN4, hN5, hN6⟩ := timers_none
   have hnot4 : ¬ HasFourTuple row1.state := by rw [hst]; simp [HasFourTuple]
@@ -116,6 +117,7 @@ theorem slotInv_closed {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv M
       live_no_reset := fun h => absurd hst h
       live_no_close_report := fun h => absurd hst h
       est_fin_none := fun established => by rw [hst] at established; cases established
+      echo_negotiated := echo
       rx_shift_eq := by rw [hrecv_st]; exact h0.rx_shift_eq
       retrans_limits_wf := by rw [hr1, hr2s, hr2]; exact h0.retrans_limits_wf
       syn_una_iss_sync := fun h => absurd h hnot4

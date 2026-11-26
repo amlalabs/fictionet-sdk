@@ -3,6 +3,8 @@ import TcpLayerTopTimersReset
 import TcpLayerTopTimersTickCalmMask
 import TcpLayerTopTimersRtoSpecs
 import TcpLayerTopTimersSendEndpoint
+import TcpLayerTopDataRing
+import TcpLayerTopDataKept
 
 /-!
 # Phase 4 (`TcpLayerTopTimersBurstHost`): `write_ok_of_built`, `offer_burst_le`,
@@ -26,6 +28,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopTimersChosen TcpLayerTopTimersBurst
   TcpLayerTopTimersBurstRows TcpLayerTopTimersBurstSent TcpLayerTopTimersProgress
 open TcpLayerTopTimersWake (far_val)
+open TcpLayerTopDataKept (owedState_snoc_host pendingReports_snoc_host nonDecreasing_append_at latest_le_clock)
 open TcpLayerTopTimersDeferred (clear_deferred_spec)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec min64_val)
 
@@ -218,6 +221,443 @@ theorem build_header_and_len {B E : Type}
           cases hs : c.agreed.stamps <;> rw [hs] at h1 <;> omega
         refine ⟨rfl, ?_, hml_hi, fun _ => hhl_v, fun ht => by rw [hnf] at ht; cases ok_inj ht⟩
         rw [hml_val]; exact hhl.2.2.2
+
+/-- Once the header has been written, the two native writer paths use
+the same bounded ring read and checksum seal. -/
+private theorem write_payload_and_seal_total {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful iR iM) (row : conn.Conn B E) (built : output.Built) (out headed : Slice U8)
+    (sum : fictionet_codec.checksum.Internet)
+    (sumHeld : ∃ octets, CodecMeaning.Holds sum octets)
+    (headedLength : headed.length = out.length)
+    (ring : RingWf lw row.send.buffer)
+    (size : out.length = built.header.val + (UScalar.cast .Usize built.plan.text).val)
+    (bounded : out.length ≤ 65535) (minHeader : 18 ≤ built.header.val)
+    (span : (UScalar.cast .Usize built.plan.text).val > 0 →
+      built.plan.seq.val - row.send.una.val + (UScalar.cast .Usize built.plan.text).val ≤
+        row.send.buffer.len.val) :
+    ∃ final, (do
+      let (out1, sum1) ←
+        if UScalar.cast .Usize built.plan.text > 0#usize then do
+          let rawOffset ← seq.sub0 built.plan.seq row.send.una
+          let (part, put) ← core.slice.index.Slice.index_mut
+            (core.slice.index.SliceIndexRangeFromUsizeSlice U8) headed { start := built.header }
+          let (checksum, payload) ← output.Conn.copy_text iR iM eR eM row sum (UScalar.cast .Usize rawOffset) part
+          ok (put payload, checksum)
+        else ok (headed, sum)
+      let (part, put) ← core.slice.index.Slice.index_mut
+        (core.slice.index.SliceIndexRangeToUsizeSlice U8) out1 { «end» := built.header }
+      let sealed ← fictionet_proto_tcp.segment.seal part sum1
+      ok (true, put sealed)) = ok (true, final) ∧ final.length = out.length := by
+  let text := UScalar.cast .Usize built.plan.text
+  change out.length = built.header.val + text.val at size
+  have headerInOut : built.header.val ≤ out.length := by omega
+  have fitsSizeT : 65543 ≤ Usize.max := by scalar_tac
+  obtain ⟨_, holds⟩ := sumHeld
+  let finish (buf : Slice U8) (checksum : fictionet_codec.checksum.Internet) :
+      Result (Bool × Slice U8) := do
+    let (head, put) ← core.slice.index.Slice.index_mut
+      (core.slice.index.SliceIndexRangeToUsizeSlice U8) buf { «end» := built.header }
+    let sealed ← fictionet_proto_tcp.segment.seal head checksum
+    ok (true, put sealed)
+  have finished (buf : Slice U8) (checksum : fictionet_codec.checksum.Internet)
+      (same : buf.length = out.length)
+      (correct : ∃ octets, CodecMeaning.Holds checksum octets) :
+      ∃ final, finish buf checksum = ok (true, final) ∧ final.length = out.length := by
+    obtain ⟨octets, hsum⟩ := correct
+    obtain ⟨⟨head, put⟩, read, _, headSize, putValue⟩ := ok_of_spec
+      (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec
+        { «end» := built.header } buf (by rw [same]; exact headerInOut))
+    obtain ⟨value, valueRun, _⟩ := ok_of_spec (CodecMeaning.value_holds checksum octets hsum)
+    obtain ⟨sealed, sealRun, _⟩ := ok_of_spec
+      (TcpSegmentRfc.put16_spec head 16#usize value (by
+        rw [headSize]
+        change (16#usize).val + 2 ≤ built.header.val
+        have sixteen : (16#usize).val = 16 := rfl
+        omega))
+    refine ⟨put sealed, ?_, ?_⟩
+    · unfold finish fictionet_proto_tcp.segment.seal
+      simp only [Slice.index_mut_SliceIndexRangeToUsizeSliceInst, read, bind_ok,
+        uncurry_apply_pair, valueRun, sealRun]
+    · change (put sealed).val.length = out.length
+      rw [putValue, TcpLayerTopDataRing.setSlice_length]
+      exact same
+  by_cases textPositive : UScalar.cast .Usize built.plan.text > 0#usize
+  · have textPositiveValue : 0 < text.val := textPositive
+    obtain ⟨rawOffset, subOffset, rawValue⟩ := TcpLayerTopTimersTickRow.seq_sub0_spec
+      built.plan.seq row.send.una
+    let offset := UScalar.cast .Usize rawOffset
+    have offs : offset.val ≤ rawOffset.val := by
+      change (UScalar.cast .Usize rawOffset).val ≤ rawOffset.val
+      rw [UScalar.cast_val_eq]
+      exact Nat.mod_le _ _
+    obtain ⟨⟨payload, putPayload⟩, readPayload, _, payloadLength, putPayloadValue⟩ := ok_of_spec
+      (core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut.step_spec
+        { start := built.header } headed (by rw [headedLength]; exact headerInOut))
+    have payloadSize : payload.length = text.val := by
+      rw [payloadLength, headedLength, size]
+      change built.header.val + text.val - built.header.val = text.val
+      omega
+    have fitsPayload : offset.val + payload.length ≤ row.send.buffer.len.val := by
+      have good := span textPositiveValue
+      change built.plan.seq.val - row.send.una.val + text.val ≤ row.send.buffer.len.val at good
+      rw [payloadSize]
+      omega
+    obtain ⟨checksum, copied, copyRun, _, checksumRun⟩ :=
+      TcpLayerTopDataRing.copy_text_total eR eM lw row sum offset payload ring fitsPayload (by rw [payloadSize]; omega)
+    have completeLength : (putPayload copied).length = out.length := by
+      change (putPayload copied).val.length = out.length
+      rw [putPayloadValue, TcpLayerTopDataRing.setSlice_length]
+      exact headedLength
+    have completeChecksum : ∃ octets, CodecMeaning.Holds checksum octets := by
+      rw [checksumRun]
+      exact ⟨_, CodecMeaning.holds_foldl copied.val _ _ holds⟩
+    dsimp only [offset] at copyRun
+    simp only [textPositive, ↓reduceIte, subOffset, bind_ok, lift,
+      Slice.index_mut_SliceIndexRangeFromUsizeSliceInst, readPayload, uncurry_apply_pair, copyRun]
+    exact finished (putPayload copied) checksum completeLength completeChecksum
+  · simp only [textPositive, ↓reduceIte, bind_ok, uncurry_apply_pair]
+    exact finished headed sum headedLength ⟨_, holds⟩
+
+/-- A built full-header packet with a bounded send span writes and seals
+the native output, including the payload from either side of a ring wrap. -/
+theorem write_full_header_total {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful iR iM) (row : conn.Conn B E) (built : output.Built) (out : Slice U8)
+    (cold : ColdTxSound row) (tx : TxChecksumAndMtuOk row)
+    (made : output.Conn.build iR iM eR eM row built.plan = ok (some built))
+    (full : output.Conn.needs_full_header iR iM eR eM row built.plan = ok true)
+    (ring : RingWf lw row.send.buffer)
+    (size : out.length = built.header.val + (UScalar.cast .Usize built.plan.text).val)
+    (span : (UScalar.cast .Usize built.plan.text).val > 0 →
+      built.plan.seq.val - row.send.una.val + (UScalar.cast .Usize built.plan.text).val ≤
+        row.send.buffer.len.val) :
+    ∃ final, output.Conn.write iR iM eR eM row built out = ok (true, final) ∧
+      final.length = out.length := by
+  let text := UScalar.cast .Usize built.plan.text
+  obtain ⟨_, bounded, maximum, _, head⟩ :=
+    build_header_and_len iR iM eR eM row built.plan built cold tx made
+  obtain ⟨outgoing, outgoingRun, headerFits⟩ := head full
+  have minHeader : 20 ≤ built.header.val := by
+    change _ ∧ _ ∧ built.header.val = _ ∧ _ at headerFits
+    omega
+  change built.header.val + text.val ≤ row.tx_max_len.val at bounded
+  change out.length = built.header.val + text.val at size
+  have headerInOut : built.header.val ≤ out.length := by omega
+  have fitsSizeT : 65543 ≤ Usize.max := by scalar_tac
+  obtain ⟨len, add, lenValue⟩ := ok_of_spec
+    (UScalar.add_spec (x := built.header) (y := text) (by
+      rw [TcpLayerTopDataRing.usize_max_eq]
+      omega))
+  have addBuilt : built.header + UScalar.cast .Usize built.plan.text = ok len := add
+  have outLen : Slice.len out = len := by
+    apply UScalar.eq_of_val_eq
+    rw [Slice.len_val, size, lenValue]
+  obtain ⟨⟨header, putHeader⟩, readHeader, _, headLength, putHeaderValue⟩ := ok_of_spec
+    (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec
+      { «end» := built.header } out headerInOut)
+  have headLen : Slice.len header = built.header := by
+    apply UScalar.eq_of_val_eq
+    rw [Slice.len_val]
+    exact headLength
+  let extras := Array.to_slice (Std.Array.empty U8)
+  have empty : extras.length = 0 := by simp [extras, Std.Array.empty]
+  obtain ⟨⟨started, written⟩, beginRun, beginFacts⟩ :=
+    ok_of_spec (TcpSegmentRfc.begin_spec row.ends.network outgoing extras header text)
+  cases started with
+  | none =>
+    exact (beginFacts.2 (by rw [empty, headLen]; exact headerFits)).elim
+  | some sum =>
+    obtain ⟨_, _, holds⟩ := beginFacts
+    have beginNative : output.Conn.begin_syn iR iM eR eM row built header
+        (UScalar.cast .Usize built.plan.text) =
+        ok (some sum, written) := by
+      unfold output.Conn.begin_syn
+      simp only [outgoingRun, bind_ok, lift]
+      exact beginRun
+    let headed := putHeader written
+    have headedLength : headed.length = out.length := by
+      change (putHeader written).val.length = out.val.length
+      rw [putHeaderValue, TcpLayerTopDataRing.setSlice_length]
+    unfold output.Conn.write
+    simp only [lift, bind_ok, addBuilt, outLen, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
+      full, Slice.index_mut_SliceIndexRangeToUsizeSliceInst, readHeader, uncurry_apply_pair, beginNative]
+    exact write_payload_and_seal_total eR eM lw row built out headed sum ⟨_, holds⟩ headedLength
+      ring size (by omega) (by omega) span
+
+#print axioms write_full_header_total
+
+/-- The cached compact header path constructs the native output for both
+timestamp modes, reusing the same payload copy and seal as the full header. -/
+theorem write_compact_header_total {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful iR iM) (row : conn.Conn B E) (built : output.Built) (out : Slice U8)
+    (cold : ColdTxSound row) (tx : TxChecksumAndMtuOk row)
+    (made : output.Conn.build iR iM eR eM row built.plan = ok (some built))
+    (compact : output.Conn.needs_full_header iR iM eR eM row built.plan = ok false)
+    (ring : RingWf lw row.send.buffer)
+    (size : out.length = built.header.val + (UScalar.cast .Usize built.plan.text).val)
+    (span : (UScalar.cast .Usize built.plan.text).val > 0 →
+      built.plan.seq.val - row.send.una.val + (UScalar.cast .Usize built.plan.text).val ≤
+        row.send.buffer.len.val) :
+    ∃ final, output.Conn.write iR iM eR eM row built out = ok (true, final) ∧
+      final.length = out.length := by
+  let text := UScalar.cast .Usize built.plan.text
+  obtain ⟨_, bounded, maximum, head, _⟩ :=
+    build_header_and_len iR iM eR eM row built.plan built cold tx made
+  have compactLength := head compact
+  have minHeader : 20 ≤ built.header.val := by
+    rw [compactLength]
+    cases row.agreed.stamps <;> decide
+  change built.header.val + text.val ≤ row.tx_max_len.val at bounded
+  change out.length = built.header.val + text.val at size
+  have headerInOut : built.header.val ≤ out.length := by omega
+  have fitsSizeT : 65535 ≤ Usize.max := by scalar_tac
+  obtain ⟨len, add, lenValue⟩ := ok_of_spec
+    (UScalar.add_spec (x := built.header) (y := text) (by
+      rw [TcpLayerTopDataRing.usize_max_eq]
+      omega))
+  have addBuilt : built.header + UScalar.cast .Usize built.plan.text = ok len := add
+  have outLen : Slice.len out = len := by
+    apply UScalar.eq_of_val_eq
+    rw [Slice.len_val, size, lenValue]
+  obtain ⟨⟨header, putHeader⟩, readHeader, _, headLength, putHeaderValue⟩ := ok_of_spec
+    (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec
+      { «end» := built.header } out headerInOut)
+  obtain ⟨pseudo, pseudoRun, baseValue⟩ := tx.1
+  have baseBound : row.tx_base_sum.val < 137438953472 := by
+    obtain ⟨atZero, zeroRun, _, _, _, bound⟩ := ok_of_spec
+      (TcpSegmentRfc.pseudo_sum_spec row.ends.network 0#usize (by decide))
+    unfold fictionet_proto_tcp.segment.pseudo_sum at zeroRun
+    rw [pseudoRun, bind_ok] at zeroRun
+    simp only [lift, bind_ok] at zeroRun
+    have value := add_ok _ _ _ zeroRun
+    rw [TcpLayerArrive.cast_usize_u64] at value
+    have zero : (0#usize).val = 0 := rfl
+    have localPort := row.ends.local_port.hBounds
+    have remotePort := row.ends.remote_port.hBounds
+    change row.ends.local_port.val < 65536 at localPort
+    change row.ends.remote_port.val < 65536 at remotePort
+    omega
+  obtain ⟨wirePosition, positionRun, _⟩ := TcpLayerArrive.wire_val built.plan.seq
+  obtain ⟨wireAck, ackRun, _⟩ := TcpLayerArrive.wire_val row.recv.next
+  obtain ⟨stamp, stampRun, _⟩ := TcpLayerTopCloseSpec.tx_tsval_spec iR iM eR eM row
+  let acknowledgment : U32 := if (built.plan.flags &&& arrive.ACK) != 0#u8 then wireAck else 0#u32
+  have ackField :
+      (if (built.plan.flags &&& arrive.ACK) != 0#u8 then do
+        let wire ← seq.wire row.recv.next
+        ok (row, wire)
+       else ok (row, 0#u32)) = ok (row, acknowledgment) := by
+    rw [ackRun]
+    simp only [bind_ok, acknowledgment]
+    split <;> rfl
+  let options : Option (U32 × U32) :=
+    match row.agreed.stamps with
+    | .Off => none
+    | .On => some (stamp, row.ts_recent)
+  have headerSize : header.length = if options.isSome then 32 else 20 := by
+    rw [headLength, compactLength]
+    cases status : row.agreed.stamps <;> simp [options, status]
+  obtain ⟨sum, written, beginNative, _⟩ := TcpLayerSegmentOut.begin_established_total
+    row.tx_base_sum row.tx_max_len row.ends.local_port row.ends.remote_port
+    wirePosition acknowledgment built.plan.flags built.window options header text
+    baseBound maximum headerSize (by rw [headLength]; exact bounded)
+  obtain ⟨_, _, holds⟩ := TcpLayerSegmentOut.begin_established_spec row.ends.network
+    row.tx_base_sum pseudo row.tx_max_len row.ends.local_port row.ends.remote_port
+    wirePosition acknowledgment built.plan.flags built.window options header text sum written
+      pseudoRun baseValue tx.2 beginNative
+  let headed := putHeader written
+  have headedLength : headed.length = out.length := by
+    change (putHeader written).val.length = out.val.length
+    rw [putHeaderValue, TcpLayerTopDataRing.setSlice_length]
+  have finished := write_payload_and_seal_total eR eM lw row built out headed sum ⟨_, holds⟩ headedLength
+    ring size (by omega) (by omega) span
+  have beginRun : fictionet_proto_tcp.segment.begin_established row.tx_base_sum row.tx_max_len
+      row.ends.local_port row.ends.remote_port wirePosition acknowledgment built.plan.flags built.window
+      options header (UScalar.cast .Usize built.plan.text) = ok (some sum, written) := beginNative
+  unfold output.Conn.write
+  simp only [lift, bind_ok, addBuilt, outLen, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
+    compact, ackField, uncurry_apply_pair]
+  cases status : row.agreed.stamps
+  · have restored : ({ row with agreed := { row.agreed with stamps := .Off } } : conn.Conn B E) = row := by
+      rw [← status]
+    simp only [status, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair, restored,
+      positionRun, Slice.index_mut_SliceIndexRangeToUsizeSliceInst, readHeader]
+    rw [show options = none from by simp [options, status]] at beginRun
+    simp only [beginRun, bind_ok, uncurry_apply_pair]
+    exact finished
+  · have restored : ({ row with agreed := { row.agreed with stamps := .On } } : conn.Conn B E) = row := by
+      rw [← status]
+    simp only [status, ↓reduceIte, lift, bind_ok, uncurry_apply_pair, restored, stampRun,
+      positionRun, Slice.index_mut_SliceIndexRangeToUsizeSliceInst, readHeader]
+    rw [show options = some (stamp, row.ts_recent) from by simp [options, status]] at beginRun
+    simp only [beginRun, bind_ok, uncurry_apply_pair]
+    exact finished
+
+#print axioms write_compact_header_total
+
+/-- Both native header paths finish a built packet with an in-bounds send span. -/
+theorem write_of_built_total {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful iR iM) (row : conn.Conn B E) (built : output.Built) (out : Slice U8)
+    (cold : ColdTxSound row) (tx : TxChecksumAndMtuOk row)
+    (made : output.Conn.build iR iM eR eM row built.plan = ok (some built))
+    (ring : RingWf lw row.send.buffer)
+    (size : out.length = built.header.val + (UScalar.cast .Usize built.plan.text).val)
+    (span : (UScalar.cast .Usize built.plan.text).val > 0 →
+      built.plan.seq.val - row.send.una.val + (UScalar.cast .Usize built.plan.text).val ≤
+        row.send.buffer.len.val) :
+    ∃ final, output.Conn.write iR iM eR eM row built out = ok (true, final) ∧
+      final.length = out.length := by
+  let full : Bool :=
+    ((built.plan.flags &&& arrive.SYN) != 0#u8) || ((row.cold_mask &&& conn.COLD_TX) != 0#u8)
+  have choose : output.Conn.needs_full_header iR iM eR eM row built.plan = ok full := by
+    unfold output.Conn.needs_full_header
+    simp only [lift, bind_ok, full]
+  cases verdict : full with
+  | false =>
+    exact write_compact_header_total eR eM lw row built out cold tx made
+      (choose.trans (congrArg ok verdict)) ring size span
+  | true =>
+    exact write_full_header_total eR eM lw row built out cold tx made
+      (choose.trans (congrArg ok verdict)) ring size span
+
+#print axioms write_of_built_total
+
+/-- A transmitted row packet extends the call log and the layer wire log together. -/
+theorem kept_snoc_row_sent {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+    {l : List (CallsEv Msg)} {h : List LayerEv}
+    (kept : Kept (tcpHostForm receiveBytes key) tcpReading l h)
+    (now : U64) (nm : Nat) (pair : Lookup.Pair Address) (tx : Tx) (more : SendMore)
+    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (out : Slice U8)
+    (time : tx.t = (tcpHostForm receiveBytes key).clock l now)
+    (host : (HostForm.form Msg (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig).Allowed
+      (toHostLog l ++ [.conn nm ⟨some pair, none, .entry (.sent tx more)⟩]))
+    (wire : tcpReading.down (.unit rq out.val)
+      (.conn pair.localSocket.address pair.remoteSocket.address
+        (.segment tx.bytes tx.ect tx.dontFragment more))) :
+    let ev : CallsEv Msg := .host (.conn nm ⟨some pair, none, .entry (.sent tx more)⟩)
+    Kept (tcpHostForm receiveBytes key) tcpReading (l ++ [ev]) (h ++ [.down (.unit rq out.val)]) ∧
+    (tcpHostForm receiveBytes key).At ((tcpHostForm receiveBytes key).clock l now) [ev] := by
+  intro ev
+  have evTime : ev.time = some tx.t := rfl
+  have atTime : (tcpHostForm receiveBytes key).At ((tcpHostForm receiveBytes key).clock l now) [ev] := by
+    intro e he te ht
+    have eq := List.mem_singleton.mp he
+    subst e
+    change ev.time = some te at ht
+    exact (Option.some.inj (ht.symm.trans evTime)).trans time
+  obtain ⟨ost, owed⟩ := kept.allowed.2.1
+  obtain ⟨prs, reports⟩ := kept.allowed.2.2.1
+  have allowed : (tcpHostForm receiveBytes key).Allowed (l ++ [ev]) := by
+    refine ⟨?_, ⟨ost, ?_⟩, ⟨prs, ?_⟩, ?_⟩
+    · change (HostForm.form Msg (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig).Allowed
+        (toHostLog (l ++ [ev]))
+      rw [toHostLog_append]
+      exact host
+    · exact owedState_snoc_host owed rfl
+    · exact pendingReports_snoc_host reports
+    · exact nonDecreasing_append_at kept.allowed.2.2.2 (latest_le_clock l now) atTime
+  exact ⟨TcpLayerTopDataKept.kept_step kept allowed rfl rfl List.Forall₂.nil
+    (List.Forall₂.cons wire List.Forall₂.nil), atTime⟩
+
+/-- An IP refusal retains the logical sent entry and records the refusal at the boundary. -/
+theorem kept_snoc_row_unsent {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+    {l : List (CallsEv Msg)} {h : List LayerEv}
+    (kept : Kept (tcpHostForm receiveBytes key) tcpReading l h)
+    (now : U64) (nm : Nat) (pair : Lookup.Pair Address) (tx : Tx) (more : SendMore)
+    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (why : Nr)
+    (time : tx.t = (tcpHostForm receiveBytes key).clock l now)
+    (host : (HostForm.form Msg (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig).Allowed
+      (toHostLog l ++ [.conn nm ⟨some pair, none, .entry (.sent tx more)⟩]))
+    (wire : tcpReading.down (.request rq)
+      (.conn pair.localSocket.address pair.remoteSocket.address
+        (.segment tx.bytes tx.ect tx.dontFragment more))) :
+    let ev : CallsEv Msg := .unsentSeg nm pair tx more (tcpIpRefusalOf why)
+    Kept (tcpHostForm receiveBytes key) tcpReading (l ++ [ev]) (h ++ [.down (.request rq), .unsent why]) ∧
+    (tcpHostForm receiveBytes key).At ((tcpHostForm receiveBytes key).clock l now) [ev] := by
+  intro ev
+  have evTime : ev.time = some tx.t := rfl
+  have atTime : (tcpHostForm receiveBytes key).At ((tcpHostForm receiveBytes key).clock l now) [ev] := by
+    intro e he te ht
+    have eq := List.mem_singleton.mp he
+    subst e
+    change ev.time = some te at ht
+    exact (Option.some.inj (ht.symm.trans evTime)).trans time
+  obtain ⟨ost, owed⟩ := kept.allowed.2.1
+  obtain ⟨prs, reports⟩ := kept.allowed.2.2.1
+  have allowed : (tcpHostForm receiveBytes key).Allowed (l ++ [ev]) := by
+    refine ⟨?_, ⟨ost, ?_⟩, ⟨prs, ?_⟩, ?_⟩
+    · change (HostForm.form Msg (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig).Allowed
+        (toHostLog (l ++ [ev]))
+      rw [toHostLog_append]
+      exact host
+    · unfold owedState at owed ⊢
+      rw [owedFrom_append, owed]
+      rfl
+    · unfold pendingReports at reports ⊢
+      rw [pendingReportsFrom_append, reports]
+      rfl
+    · exact nonDecreasing_append_at kept.allowed.2.2.2 (latest_le_clock l now) atTime
+  exact ⟨TcpLayerTopDataKept.kept_step kept allowed rfl rfl List.Forall₂.nil
+    (List.Forall₂.cons wire List.Forall₂.nil), atTime⟩
+
+#print axioms kept_snoc_row_sent
+#print axioms kept_snoc_row_unsent
+
+/-- An ACK-only selected row has actual emit and refusal continuations from
+a built packet. The refusal installs the row but retains the resend frontier. -/
+theorem prepared_ack_callbacks {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow}
+    {i : Usize} {row : conn.Conn Bf Rn}
+    (rows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (buffer : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst)
+    (now : U64) (out : Slice U8)
+    (prepared : s.prepared = .Row i) (present : SlotSome mem s i row)
+    (cold : ColdTxSound row) (tx : TxChecksumAndMtuOk row)
+    (built : output.Conn.build mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.built.plan = ok (some s.built))
+    (ring : RingWf buffer row.send.buffer)
+    (size : out.length = s.built.header.val)
+    (noResend : row.resend = .No)
+    (flags : s.built.plan.flags = arrive.ACK) (noText : s.built.plan.text = 0#u64)
+    (seqMax : s.built.plan.seq ≤ row.send.max)
+    (recvShift : row.agreed.receive_shift.val ≤ 14)
+    (recvNext : row.recv.next.val < seq.LIMIT.val - 1)
+    (sendOrder : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val) :
+    ∃ sent after bytes,
+      (tcpTakes mem).LayerInst.emit s now out = ok (after, bytes) ∧
+      bytes.length = out.length ∧
+      after.clock = effNow s now ∧ after.prepared = .Nothing ∧ SlotSome mem after i sent ∧
+      ∀ why : Nr, ∃ refused,
+        (tcpTakes mem).LayerInst.unsent s now why = ok refused ∧
+        refused.clock = effNow s now ∧ refused.prepared = .Nothing ∧
+        SlotSome mem refused i
+          { sent with send_cold := { sent.send_cold with timer_resent_end := row.send_cold.timer_resent_end } } := by
+  have empty : (UScalar.cast .Usize s.built.plan.text).val = 0 := by
+    rw [noText, UScalar.cast_val_eq]
+    exact Nat.zero_mod _
+  obtain ⟨bytes, written, length⟩ :=
+    write_of_built_total mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst buffer row s.built out cold tx built ring
+      (by rw [empty, Nat.add_zero]; exact size)
+      (fun positive => by rw [empty] at positive; exact False.elim (Nat.lt_irrefl _ positive))
+  obtain ⟨sent, sentRun⟩ := TcpLayerTopTimersEmitSent.sent_ack_total
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    row s.built (effNow s now) noResend flags noText seqMax recvShift recvNext sendOrder
+  obtain ⟨after, emitted, clocked, cleared, installed⟩ :=
+    emit_row_of_write_and_sent mem rows now out bytes prepared present written sentRun
+  exact ⟨sent, after, bytes, emitted, length, clocked, cleared, installed,
+    fun why => unsent_row_of_sent mem rows now why prepared present sentRun⟩
+
+#print axioms prepared_ack_callbacks
 
 /-- `output.Conn.write` ALWAYS returns `true` when `b` came from `output.Conn.build`
 and `out.length = b.header + b.plan.text`. -/
@@ -2355,6 +2795,96 @@ theorem prepare_unsent_burst_lt {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
         hready.next_max hready.una_max hready.rto_ge hready.ka_ms_ok hready.ut_ms_ok hready.idle_ok
         hready.plan_facts hsent)
       hunsent) hb
+
+/-- A selected ACK row supplies both native output continuations and their
+burst decrease. The host admission and wire interpretation are shared with
+the corresponding sent and refused log entries. -/
+theorem prepare_ack_output_progress {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s prepared : Tcp M Bf Rn Rw Ow} {l preparedLog : List (CallsEv Msg)} {h : List LayerEv}
+    {i : Usize} {row : conn.Conn Bf Rn}
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (rel : TcpTopRel mem laws config key s l h)
+    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, prepared))
+    (preparedRel : TcpTopRel mem laws config key prepared preparedLog h)
+    (selected : prepared.prepared = .Row i) (present : SlotSome mem prepared i row)
+    (tuple : HasFourTuple row.state) (noResend : row.resend = .No)
+    (flags : prepared.built.plan.flags = arrive.ACK) (noText : prepared.built.plan.text = 0#u64)
+    (pair : Lookup.Pair Address) (tx : Tx) (more : SendMore)
+    (time : tx.t = (effNow prepared now).val)
+    (host : (HostForm.form Msg (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig).Allowed
+      (toHostLog preparedLog ++ [.conn (slotRecordId i row)
+        ⟨some pair, none, .entry (.sent tx more)⟩]))
+    (emitWire : ∀ (out : Slice U8) (after : Tcp M Bf Rn Rw Ow) (bytes : Slice U8),
+      out.length = hd.len.val →
+      (tcpTakes mem).LayerInst.emit prepared now out = ok (after, bytes) →
+      tcpReading.down (.unit hd.requested bytes.val)
+        (.conn pair.localSocket.address pair.remoteSocket.address
+          (.segment tx.bytes tx.ect tx.dontFragment more)))
+    (refusalWire : tcpReading.down (.request hd.requested)
+      (.conn pair.localSocket.address pair.remoteSocket.address
+        (.segment tx.bytes tx.ect tx.dontFragment more))) :
+    let m := tcpTakes mem
+    let r := tcpHostForm config.receive_bytes key
+    let sent : CallsEv Msg := .host (.conn (slotRecordId i row) ⟨some pair, none, .entry (.sent tx more)⟩)
+    let refused : Nr → CallsEv Msg := fun why => .unsentSeg (slotRecordId i row) pair tx more (tcpIpRefusalOf why)
+    (∀ out : Slice U8, out.length = hd.len.val →
+      ∃ after bytes, m.LayerInst.emit prepared now out = ok (after, bytes) ∧
+        bytes.length = hd.len.val ∧ burst mem after < burst mem s ∧
+        Kept r tcpReading (preparedLog ++ [sent]) (h ++ [.down (.unit hd.requested bytes.val)]) ∧
+        r.At (r.clock preparedLog now) [sent]) ∧
+    (∀ why : Nr, ∃ after, m.LayerInst.unsent prepared now why = ok after ∧
+      burst mem after < burst mem s ∧
+      Kept r tcpReading (preparedLog ++ [refused why]) (h ++ [.down (.request hd.requested), .unsent why]) ∧
+      r.At (r.clock preparedLog now) [refused why]) := by
+  intro m r sent refused
+  obtain ⟨_, reset | ⟨j, chosen, hp, hs, ready⟩⟩ := prepare_some_spec now hd rel prep
+  · rw [selected] at reset
+    cases reset
+  rw [selected] at hp
+  have index : j = i := (Prepared.Row.inj hp).symm
+  subst j
+  obtain ⟨_, _, _, chosenAt⟩ := hs
+  have rowAt : mem.fictionet_corelayerRowsSelf_RowsConnInst.row prepared.rows i = ok (some row) := by
+    obtain ⟨_, _, _, read⟩ := present
+    exact read
+  have same : chosen = row := Option.some.inj (ok_inj (chosenAt.symm.trans rowAt))
+  subst chosen
+  obtain ⟨_, _, rows, _, _⟩ := preparedRel.witness
+  obtain ⟨_, ring, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := rows.slot_wf i row present
+  obtain ⟨_, _, _, _, _, _, _, _, _, shift, _, _, recvEdge, _, _, edgeLimit, _⟩ := bounds tuple
+  have empty : (UScalar.cast .Usize prepared.built.plan.text).val = 0 := by
+    rw [noText, UScalar.cast_val_eq]
+    exact Nat.zero_mod _
+  have atTime : tx.t = r.clock preparedLog now :=
+    time.trans (TcpLayerTopTimersReset.effNow_eq_clock now preparedRel.clock_inv)
+  obtain ⟨finalRow, sentRun⟩ := TcpLayerTopTimersEmitSent.sent_ack_total
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    row prepared.built (effNow prepared now) noResend flags noText ready.plan_facts.seq_le_max
+    shift (lt_of_le_of_lt recvEdge edgeLimit) (fun _ => ready.iss_una)
+  constructor
+  · intro out hout
+    obtain ⟨bytes, write, length⟩ :=
+      write_of_built_total mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) row prepared.built out
+        ready.cold_tx_sound ready.tx_ok ready.built_ok ring (hout.trans ready.len_eq)
+        (fun positive => by rw [empty] at positive; exact False.elim (Nat.lt_irrefl _ positive))
+    obtain ⟨after, emit, _, _, _⟩ :=
+      emit_row_of_write_and_sent mem laws.rows now out bytes selected present write sentRun
+    obtain ⟨kept, atSent⟩ := kept_snoc_row_sent preparedRel.kept now (slotRecordId i row)
+      pair tx more hd.requested bytes atTime host (emitWire out after bytes hout emit)
+    exact ⟨after, bytes, emit, length.trans hout,
+      prepare_emit_burst_lt now hd out bytes rel prep hout emit, kept, atSent⟩
+  · intro why
+    obtain ⟨after, failed, _, _, _⟩ :=
+      unsent_row_of_sent mem laws.rows now why selected present sentRun
+    obtain ⟨kept, atRefused⟩ := kept_snoc_row_unsent preparedRel.kept now (slotRecordId i row)
+      pair tx more hd.requested why atTime host refusalWire
+    exact ⟨after, failed, prepare_unsent_burst_lt now hd why rel prep failed, kept, atRefused⟩
+
+#print axioms prepare_ack_output_progress
 
 theorem prepare_emit_retransmit_armed {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}

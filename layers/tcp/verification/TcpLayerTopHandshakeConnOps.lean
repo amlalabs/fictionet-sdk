@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeHostSpecs
+import TcpLayerTopCloseArriveSpec
 
 /-! # Phase 1 connection-operation `*_spec` lemmas
 
@@ -902,7 +903,7 @@ private theorem start_sending_with_initial_count_spec {B E : Type}
         min c'.timers.retransmit.val (min c'.timers.persist.val
           (min c'.timers.time_wait.val (min c'.timers.ack.val c'.timers.idle.val))) ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
-      c'.rtt.estimate = none ∧ c'.send_cold.iw_sent = 0#u64 := by
+      c'.rtt.estimate = none ∧ c'.send_cold.iw_sent = 0#u64 ∧ c'.ecn.ece_owed = false := by
   unfold user.Conn.start_sending
   obtain ⟨start, urg, hs1, hstartv, -⟩ := seat_iss_spec bR bM eR eM c 0#u32
   have hstart_eq : start = seq.CYCLE :=
@@ -948,7 +949,7 @@ private theorem start_sending_with_initial_count_spec {B E : Type}
     rfl, rfl, rfl, rfl, rfl,
     by simp [conn.Timers.NONE], by simp [conn.Timers.NONE],
     by simp [conn.Timers.NONE], by simp [conn.Timers.NONE],
-    by simpa [conn.Timers.NONE] using hw, (cold_mask_val_and_eq hcd).trans hcd0⟩, empty, by simp only [conn.SendCold.EMPTY]⟩
+    by simpa [conn.Timers.NONE] using hw, (cold_mask_val_and_eq hcd).trans hcd0⟩, empty, by simp only [conn.SendCold.EMPTY], by simp [conn.EcnState.OFF]⟩
 
 
 theorem start_sending_full_spec {B E : Type}
@@ -1016,10 +1017,37 @@ theorem start_sending_initial_count {B E : Type}
     (lw : PoolProofs.Lawful bR bM) (c row : conn.Conn B E)
     (run : user.Conn.start_sending bR bM eR eM c = ok row) :
     row.send_cold.iw_sent = 0#u64 := by
-  obtain ⟨actual, ⟨selected, _⟩, _, count⟩ := start_sending_with_initial_count_spec bR bM eR eM lw c
+  obtain ⟨actual, ⟨selected, _⟩, _, count, _⟩ := start_sending_with_initial_count_spec bR bM eR eM lw c
   rw [run] at selected
   obtain rfl := Result.ok_injective selected
   exact count
+
+/-- Starting the send side clears any echo left by an earlier incarnation. -/
+theorem start_sending_echo_clear {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM) (c row : conn.Conn B E)
+    (run : user.Conn.start_sending bR bM eR eM c = ok row) :
+    row.ecn.ece_owed = false := by
+  obtain ⟨actual, ⟨selected, _⟩, _, _, clear⟩ := start_sending_with_initial_count_spec bR bM eR eM lw c
+  obtain rfl : row = actual := Result.ok_injective (run.symm.trans selected)
+  exact clear
+
+theorem start_sending_echo_row {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM) (c row : conn.Conn B E)
+    (run : user.Conn.start_sending bR bM eR eM c = ok row)
+    (saved : TcpLayerTopInv.SavedEcho c.reopen) :
+    TcpLayerTopInv.EchoRow row := by
+  obtain ⟨actual, ⟨selected, _, _, _, _, _, reopen, _⟩, _, _, clear⟩ :=
+    start_sending_with_initial_count_spec bR bM eR eM lw c
+  obtain rfl : row = actual := Result.ok_injective (run.symm.trans selected)
+  refine ⟨fun owed => ?_, ?_⟩
+  · rw [clear] at owed
+    cases owed
+  · rw [reopen]
+    exact saved
 
 #print axioms start_sending_initial_count
 
@@ -1334,6 +1362,158 @@ theorem agree_spec {B E : Type}
     rfl, rfl, rfl, hi5_le, ho_eq, hss_le, hrs_le, hcg_mss, hcg_rec, hcg_ry,
     cold_mask_val_and_eq hcd⟩
   cases c.ends; rfl
+
+/-- Active OPEN clears the live echo and discards any old saved echo. -/
+theorem open_active_echo {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM) {c row : conn.Conn B E}
+    {ends : conn.Ends} {now : U64} {reply : core.result.Result Unit user.CallError}
+    (run : user.Conn.open_active bR bM eR eM c ends now = ok (reply, row))
+    (echo : TcpLayerTopInv.EchoRow c) :
+    TcpLayerTopInv.EchoRow row := by
+  unfold user.Conn.open_active at run
+  obtain ⟨refusal, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  cases refusal with
+  | some _ =>
+    have same := (Prod.mk.inj (Result.ok_injective run)).2
+    rw [← same]
+    exact echo
+  | none =>
+    obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+    obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+    obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+    obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+    obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+    obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+    obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+    obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+    obtain ⟨_, started, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+    obtain ⟨⟨_, _⟩, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+    simp only [uncurry_apply_pair] at run
+    obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+    obtain ⟨_, cleared, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+    obtain ⟨_, refreshed, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+    have same := (Prod.mk.inj (Result.ok_injective run)).2
+    rw [← same]
+    have live := start_sending_echo_clear bR bM eR eM lw _ _ started
+    have next := TcpLayerTopCloseArriveSpec.refresh_cold_mask_echo bR bM eR eM refreshed (by
+      refine ⟨?_, TcpLayerTopStart.reopen_none_echo cleared⟩
+      intro owed
+      change _ = true at owed
+      rw [live] at owed
+      cases owed)
+    exact next
+
+/-- The CONNECT clock step preserves the rows. The selected row is
+initialized by OPEN and stored with its timestamp offset. -/
+theorem tcp_connect_echo {M B E R O : Type} {mem : memory.Memory M B E R O}
+    (laws : TcpStorageLaws mem)
+    {s next : Tcp M B E R O} {i n : Usize} {ends : conn.Ends} {now : U64}
+    {reply : core.result.Result Name user.CallError}
+    (run : Tcp.connect mem s i ends now = ok (reply, next))
+    (count : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
+    (echo : TcpLayerTopInv.RowsEcho mem s) :
+    TcpLayerTopInv.RowsEcho mem next := by
+  unfold Tcp.connect at run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  dsimp only at run
+  split at run
+  · rw [← (Prod.mk.inj (Result.ok_injective run)).2]
+    exact echo
+  · obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+    split at run
+    · rw [← (Prod.mk.inj (Result.ok_injective run)).2]
+      exact echo
+    · obtain ⟨⟨_, stepped⟩, stamp, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+      simp only [uncurry_apply_pair] at run
+      obtain ⟨eff, actual, _⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem s now
+      have same : stepped = { s with clock := eff } :=
+        (Prod.mk.inj (Result.ok_injective (stamp.symm.trans actual))).2
+      have rows : stepped.rows = s.rows := by rw [same]
+      have before := echo.frame rows
+      have countBefore : mem.fictionet_corelayerRowsSelf_RowsConnInst.count stepped.rows = ok n := by
+        rw [rows]
+        exact count
+      obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+      obtain ⟨⟨selected, back⟩, pick, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+      simp only [uncurry_apply_pair] at run
+      cases selected with
+      | none =>
+        rw [← (Prod.mk.inj (Result.ok_injective run)).2]
+        exact before.frame (laws.rows.2.2.2 stepped.rows i back pick)
+      | some _ =>
+        obtain ⟨⟨status, _⟩, opened, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+        simp only [uncurry_apply_pair] at run
+        have after := open_active_echo _ _ _ _ (bufLaw laws) opened
+          (before.picked laws.rows countBefore pick)
+        cases status <;>
+          rw [← (Prod.mk.inj (Result.ok_injective run)).2] <;>
+          exact before.store laws.rows pick rfl after
+
+/-- The advertised edge update has no effect on either echo obligation. -/
+theorem offer_window_echo {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {c row : conn.Conn B E}
+    (run : arrive.Conn.offer_window bR bM eR eM c = ok row)
+    (echo : TcpLayerTopInv.EchoRow c) :
+    TcpLayerTopInv.EchoRow row := by
+  unfold arrive.Conn.offer_window at run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  rw [← Result.ok_injective run]
+  exact echo
+
+/-- Receiving the opening SYN initializes the live echo. Negotiating ECN
+after that initialization keeps the echo valid. -/
+theorem accept_syn_echo {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM) {c row : conn.Conn B E}
+    {mss : Option U16} {scale : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
+    {seg : arrive.Seg} {ends : conn.Ends} {now : U64}
+    (run : user.Conn.accept_syn bR bM eR eM c mss scale sack seg ends now = ok row)
+    (saved : TcpLayerTopInv.SavedEcho c.reopen) :
+    TcpLayerTopInv.EchoRow row := by
+  unfold user.Conn.accept_syn at run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, started, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  have afterStart := start_sending_echo_row bR bM eR eM lw _ _ started saved
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨agreedRow, agree, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  have afterAgree := TcpLayerTopCloseArriveSpec.agree_echo bR bM eR eM agree afterStart
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨agreed, negotiated, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  have live : TcpLayerTopInv.EchoNegotiated agreed agreedRow.ecn := by
+    split at negotiated
+    · rw [← Result.ok_injective negotiated]
+      exact fun _ => rfl
+    · rw [← Result.ok_injective negotiated]
+      exact afterAgree.1
+  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, refreshed, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  obtain ⟨_, offered, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+  have next := offer_window_echo bR bM eR eM offered
+    (TcpLayerTopCloseArriveSpec.refresh_cold_mask_echo bR bM eR eM refreshed
+      ⟨live, afterAgree.2⟩)
+  rw [← Result.ok_injective run]
+  exact next
 
 theorem open_active_full_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

@@ -383,7 +383,8 @@ theorem return_tw_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
       · left; rw [hcs', List.dropLast_concat]; simpa using hc
       · right; left; rfl
       · right; right; rfl
-    · exact TcpLayerTopTimersTickReturnTwSlot.slotInv_restored hI hst hsvI y my hlastp hw hmask
+    · have pending : rI.reopen.from_tw = true := hftw
+      exact TcpLayerTopTimersTickReturnTwSlot.slotInv_restored hI hst pending hsvI y my hlastp hw hmask
         hcold (by show now.val ≤ s.clock.val; rw [hnow])
         (fun h0 => by simp only [raiseFlags, Bool.or_eq_false_iff] at h0; exact h0.1)
         (fun h0 => by simp [raiseFlags, twOf, TcpLayerTopHandshakeSynRecvEndNextResumed.restoredRow] at h0)

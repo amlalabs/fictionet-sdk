@@ -57,6 +57,12 @@ def IdleKept {B E : Type} (row row' : conn.Conn B E) (now : U64) : Prop :=
        (min r1.timers.ack.val (min r1.timers.time_wait.val
          (min r1.timers.persist.val idle_t.val))))
 
+theorem IdleKept.echo {B E : Type} {row row' : conn.Conn B E} {now : U64}
+    (step : IdleKept row row' now) (echo : EchoRow row) : EchoRow row' := by
+  rcases step with rfl | ⟨_, r1, _, _, _, _, shape, rfl, _⟩
+  · exact echo
+  · rcases shape with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact echo
+
 /-- The user timeout is neither reached nor due by the `now = FAR` branch. -/
 def IdleNoClose {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
   ¬ (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ∧
@@ -181,6 +187,7 @@ theorem slotInv_owes_true {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       live_no_reset := h.live_no_reset
       live_no_close_report := h.live_no_close_report
       est_fin_none := h.est_fin_none
+      echo_negotiated := h.echo_negotiated
       rx_shift_eq := h.rx_shift_eq
       retrans_limits_wf := h.retrans_limits_wf
       syn_una_iss_sync := h.syn_una_iss_sync
@@ -294,6 +301,7 @@ theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
         live_no_reset := h.live_no_reset
         live_no_close_report := h.live_no_close_report
         est_fin_none := h.est_fin_none
+        echo_negotiated := h.echo_negotiated
         rx_shift_eq := h.rx_shift_eq
         retrans_limits_wf := h.retrans_limits_wf
         syn_una_iss_sync := h.syn_una_iss_sync
