@@ -160,6 +160,9 @@ package layerTcp where
 
 -- Phase 3 (close): total 2H Aeneas *_spec lemmas for arrive_text on open states.
 @[default_target] lean_lib TcpLayerTopCloseArriveTextSpec
+@[default_target] lean_lib TcpLayerTopCloseArriveTotal
+@[default_target] lean_lib TcpLayerTopCloseArriveWalk
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvTotal
 
 -- Phase 3 (close): pure TcpProtoSpec FIN-arrival RFC lemmas (isDuplicateAck_fin_false, etc.).
 @[default_target] lean_lib TcpLayerTopCloseArriveOpenFinRfc
