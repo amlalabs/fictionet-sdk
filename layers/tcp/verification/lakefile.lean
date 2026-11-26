@@ -565,6 +565,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopDataGeneralGoReact
 -- Phase 2 Data: a congestion record (and cwndReduced) as the reaction after the same-ACK receive.
 @[default_target] lean_lib TcpLayerTopDataGeneralGoReactCong
+-- Phase 2 Data: cong_sync of the processed row on the same-ACK slice.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoSameAckCong
 
 -- Phase 2 Data: the advancing-ACK slice of GoStep (the receive tail and the processed row).
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAdvTail
