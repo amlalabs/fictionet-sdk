@@ -2279,8 +2279,8 @@ private theorem ip_meets_rfc_aux {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             ok (fictionet_core.layer.Arrival.Done, { s with host := h })) = _
           rw [hlp, bind_tc_ok]
         have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.linkMtu lp) q := by
-          show q = { q with linkMtu6 := linkMtuAfter q.linkMtu6 lp }
-          have : linkMtuAfter q.linkMtu6 lp = q.linkMtu6 := by
+          show q = { q with linkMtu6 := linkMtuAfter (hostOf c e4 e6 g4 g6).mtu6 q.linkMtu6 lp }
+          have : linkMtuAfter (hostOf c e4 e6 g4 g6).mtu6 q.linkMtu6 lp = q.linkMtu6 := by
             simp [linkMtuAfter, lp, RfcFormIpReading.ipLinkParametersOf, hbig]
           rw [this]
         have hrun' := Machines.Rfc.Runs.snoc hrun hstep

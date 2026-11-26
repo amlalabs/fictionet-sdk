@@ -99,13 +99,12 @@ structure State where
   (`dropReasm*`), expired (`expireReasm*`), or released by the caller
   (`.releaseHeld now k`). -/
   held : Option Key := none
-  /-- The IPv6 link MTU the link last handed up (`linkMtuAfter`, RFC 4861
-  6.3.4), or `none` while it handed up none: then the configured
-  `HostConfig.mtu6`. -/
+  /-- The current IPv6 link MTU, capped at `HostConfig.mtu6`
+  (`linkMtuAfter`, RFC 4861 6.3.4), or `none` before a valid notice. -/
   linkMtu6 : Option Nat := none
 
-/-- The configuration as IPv6 uses it in `q`: the IPv6 link MTU the link last
-handed up (RFC 4861 6.3.4), else the configured one. -/
+/-- The configuration as IPv6 uses it in `q`, including the effective
+IPv6 link MTU. -/
 def State.cfg6 (cfg : HostConfig) (q : State) : HostConfig := cfg.withLinkMtu6 q.linkMtu6
 
 /-- A host starts with its paths' initial state, nothing owed, no error or
@@ -979,7 +978,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
      minimum link MTU [IPv6] and does not exceed the maximum LinkMTU value
      specified in the link-type-specific document (e.g., [IPv6-ETHER]).
   -/
-  | .linkMtu l, q' => q' = { q with linkMtu6 := linkMtuAfter q.linkMtu6 l }
+  | .linkMtu l, q' => q' = { q with linkMtu6 := linkMtuAfter cfg.mtu6 q.linkMtu6 l }
 
 /-- Control-only inputs for IP: only ICMPv4 packets, accepted ICMPv6 packets, or
 malformed IPv6 packets that may trigger an ICMPv6 Parameter Problem. Valid
