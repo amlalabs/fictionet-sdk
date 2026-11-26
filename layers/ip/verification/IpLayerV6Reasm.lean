@@ -1515,7 +1515,8 @@ theorem ipv6_rejoin_eq_rebuildEcn6 (cfg : HostConfig) (unit : Slice U8) (field :
 structure V6HeldData {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) where
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (storedCfg : HostConfig := hostOf c e4 e6 g4 g6) where
   idx : Usize
   k : FictionetSpec.Ip.Host.Key
   r : FictionetSpec.Ip.Host.Reassembly
@@ -1567,14 +1568,16 @@ structure V6HeldData {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           (.toUpperLayer pr x) [] sent6Frag st' true) ∧
       V6Released c e4 e6 g4 g6 unit x ∧ Icmp6Reads (wire unit.val) pos x)
   hostInv : IpInv0 mem c e4 e6 g4 g6 s { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)), held := none }
-  reasm6Inv : ReasmV6Inv (hostOf c e4 e6 g4 g6) (q.reasm.filter (fun e => decide (e.1 ≠ k)))
+  reasm6Inv : ReasmV6Inv storedCfg (q.reasm.filter (fun e => decide (e.1 ≠ k)))
 
-theorem v6_reassembled_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+/-- Current packet admission governs completion; other stored fragments
+retain their earlier recognition profile and original slot semantics. -/
+theorem v6_reassembled_stored_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
-    (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
+    (storedCfg : HostConfig) (hinv6 : ReasmV6Inv storedCfg q.reasm)
     (now : U64) (hnow_eq : now.val = s.host.now.val) (atIdx : Usize)
     (hat : atIdx.val < s.reasm.count.val)
     (ss : Slice reasm.Slot) (bs : Slice U8)
@@ -1591,10 +1594,13 @@ theorem v6_reassembled_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (htot_ne : (ss.val[atIdx.val]'hvl).total ≠ reasm.UNKNOWN)
     (hfin : Finished r (ss.val[atIdx.val]'hvl).total.val z)
     (hreasm : Reassembles r.fragments (ss.val[atIdx.val]'hvl).total.val
-      (wire (slotDataBytes bs s.reasm.data_max.val atIdx.val (ss.val[atIdx.val]'hvl).total.val))) :
+      (wire (slotDataBytes bs s.reasm.data_max.val atIdx.val (ss.val[atIdx.val]'hvl).total.val)))
+    (current : Bytes) (admitted : Addressed6 (hostOf c e4 e6 g4 g6) current)
+    (currentKey : ∀ source destination ident, k = .v6 source destination ident →
+      destination6 current = destination) :
     ∃ a s', v6.reassembled mem s now atIdx = ok (a, s') ∧
       HostSameCore s.host { s'.host with pmtu6 := s.host.pmtu6 } ∧
-      ((a = .Held ∧ Nonempty (V6HeldData mem c e4 e6 g4 g6 s' { q with held := some k })) ∨
+      ((a = .Held ∧ Nonempty (V6HeldData mem c e4 e6 g4 g6 s' { q with held := some k } storedCfg)) ∨
        (a = .Done ∧ ∃ ev q',
          Whole.Step (hostOf c e4 e6 g4 g6) ipChoices { q with held := some k } ev q' ∧
          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = [] ∧
@@ -1604,11 +1610,11 @@ theorem v6_reassembled_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
          ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = none ∨
           (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some now.val) ∧
          IpInv mem c e4 e6 g4 g6 s' q' ∧
-         ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm ∧
+         ReasmV6Inv storedCfg q'.reasm ∧
          q'.sent4 = q.sent4)) := by
   let sl := ss.val[atIdx.val]'hvl
   let qrRest := q.reasm.filter (fun e => decide (e.1 ≠ k))
-  have hinv6_rest : ReasmV6Inv (hostOf c e4 e6 g4 g6) qrRest := reasmV6Inv_filter hinv6 _
+  have hinv6_rest : ReasmV6Inv storedCfg qrRest := reasmV6Inv_filter hinv6 _
   obtain ⟨hvl0, hslot⟩ := reasm_slot_spec mem s.reasm atIdx hinv.reasm.wf hat ss hss
   have hsl0 : ss.val[atIdx.val]'hvl0 = sl := rfl; rw [hsl0] at hslot
   have hnf_sl : ∀ ss0, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok ss0 →
@@ -1630,7 +1636,13 @@ theorem v6_reassembled_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   obtain ⟨_, hhd128, hlg_eq, hv6_m⟩ := hzero_m z hfin.2.2
   rw [hv6_sl] at hv6_m
   obtain ⟨_, hnext_eq, hfield_eq, hzh_eq, _, hecn_first, _⟩ := hv6_m
-  have hzok : V6ZeroOk (hostOf c e4 e6 g4 g6) z := (hinv6 k r hmem hk_v6).1 z hfin.2.2
+  have hzok : V6ZeroOk storedCfg z := (hinv6 k r hmem hk_v6).1 z hfin.2.2
+  have currentHeader : Addressed6 (hostOf c e4 e6 g4 g6) z.header := by
+    obtain ⟨source, destination, ident, keyed⟩ := hk_v6
+    have storedKey := (hinv6 k r hmem ⟨source, destination, ident, keyed⟩).2.2 z hfin.2.2
+      source destination ident keyed
+    exact addressed6_of_current_destination c e4 e6 g4 g6 hinv.cfgOk storedCfg z.header current
+      hzok.head40 hzok.headerAddr admitted (storedKey.trans (currentKey source destination ident keyed).symm)
   have hlg_cast : (sl.cast != .Unicast) = z.linkGroup := by
     rw [hlg_eq]; cases sl.cast <;> simp [linkOf, bne]
   have hwf_s := hinv.reasm.wf
@@ -1778,8 +1790,13 @@ theorem v6_reassembled_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     exact hecn_nmix h9
   obtain ⟨code, hcode_ok, hcode_rfc⟩ := ecn_rfc (r.fragments.map Fragment.ecn) sl.ecn ecn0 hecn_fold hecn0_in hnomix_in
   by_cases hfit65 : unit.length - 40 ≤ 65535
-  · obtain ⟨unit1, hrej_ok, hlen1, hfull_eq, haddr1, hpl1⟩ :=
-      ipv6_rejoin_eq_rebuildEcn6 (hostOf c e4 e6 g4 g6) unit sl.field sl.next code hdrRaw body z hunit_app hzh_eq hfield_eq hzok hcode_rfc.1 hfit65
+  · obtain ⟨unit1, hrej_ok, hlen1, hfull_eq, sourceEq, destinationEq, hpl1⟩ :=
+      ipv6_rejoin_eq_rebuildEcn6_static unit sl.field sl.next code hdrRaw body z hunit_app hzh_eq hfield_eq
+        hzok.head40 hzok.fieldPos hcode_rfc.1 hfit65
+    have haddr1 : Addressed6 (hostOf c e4 e6 g4 g6) (wire unit1.val) := by
+      unfold Addressed6 at currentHeader ⊢
+      rw [sourceEq, destinationEq]
+      exact currentHeader
     have hnot_tl : ¬ r.TooLong := by
       rintro ⟨z', hz', hgt⟩
       rw [hfin.2.2, Option.some.injEq] at hz'; subst hz'
@@ -1962,7 +1979,7 @@ theorem v6_reassembled_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           (¬ ∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire unit1.val) 58 pos) →
           v6.reassembled mem s now atIdx = ok (.Done, { host := s.host, reasm := r2 }) →
           ∃ a s', v6.reassembled mem s now atIdx = ok (a, s') ∧ HostSameCore s.host { s'.host with pmtu6 := s.host.pmtu6 } ∧
-            ((a = .Held ∧ Nonempty (V6HeldData mem c e4 e6 g4 g6 s' { q with held := some k })) ∨
+            ((a = .Held ∧ Nonempty (V6HeldData mem c e4 e6 g4 g6 s' { q with held := some k } storedCfg)) ∨
              (a = .Done ∧ ∃ ev q', Whole.Step (hostOf c e4 e6 g4 g6) ipChoices { q with held := some k } ev q' ∧
                (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = [] ∧
                (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev = [] ∧
@@ -1970,7 +1987,7 @@ theorem v6_reassembled_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev = [] ∧
                ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = none ∨
                 (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some now.val) ∧
-               IpInv mem c e4 e6 g4 g6 s' q' ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm ∧ q'.sent4 = q.sent4)) := by
+               IpInv mem c e4 e6 g4 g6 s' q' ∧ ReasmV6Inv storedCfg q'.reasm ∧ q'.sent4 = q.sent4)) := by
         intro hno58 hrun
         have hstep_c6 : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
             (.completeReasm6 k (wire unit1.val) (sl.cast != .Unicast) .none) { q with reasm := qrRest } :=
@@ -2536,5 +2553,58 @@ theorem reasm6_delivers_internal {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             rw [List.drop_append, List.drop_eq_nil_of_le (by omega), List.nil_append, hhdr_len, Nat.add_sub_cancel_left]
             exact hbody_match f hf
     · exfalso; have hw := hacc_u.2.2; rw [hacc58.2.2] at hw; injection hw with hp _; exact hne58 hp.symm
+
+#print axioms v6_reassembled_stored_spec
+
+theorem v6_reassembled_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (hinv : IpInv mem c e4 e6 g4 g6 s q)
+    (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
+    (now : U64) (hnow_eq : now.val = s.host.now.val) (atIdx : Usize)
+    (hat : atIdx.val < s.reasm.count.val)
+    (ss : Slice reasm.Slot) (bs : Slice U8)
+    (hss : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok ss)
+    (hbs : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref s.reasm.memory = ok bs)
+    (hvl : atIdx.val < ss.val.length)
+    (hgath : (ss.val[atIdx.val]'hvl).phase = .Gathering)
+    (hv6_sl : (ss.val[atIdx.val]'hvl).key.version = .V6)
+    (k : FictionetSpec.Ip.Host.Key) (r : FictionetSpec.Ip.Host.Reassembly)
+    (z : FictionetSpec.Ip.Host.Zero)
+    (hmem : (k, r) ∈ q.reasm)
+    (hmatch : SlotMatches (hostOf c e4 e6 g4 g6) s.reasm.data_max.val bs atIdx.val
+      (ss.val[atIdx.val]'hvl) k r)
+    (htot_ne : (ss.val[atIdx.val]'hvl).total ≠ reasm.UNKNOWN)
+    (hfin : Finished r (ss.val[atIdx.val]'hvl).total.val z)
+    (hreasm : Reassembles r.fragments (ss.val[atIdx.val]'hvl).total.val
+      (wire (slotDataBytes bs s.reasm.data_max.val atIdx.val (ss.val[atIdx.val]'hvl).total.val))) :
+    ∃ a s', v6.reassembled mem s now atIdx = ok (a, s') ∧
+      HostSameCore s.host { s'.host with pmtu6 := s.host.pmtu6 } ∧
+      ((a = .Held ∧ Nonempty (V6HeldData mem c e4 e6 g4 g6 s' { q with held := some k })) ∨
+       (a = .Done ∧ ∃ ev q',
+         Whole.Step (hostOf c e4 e6 g4 g6) ipChoices { q with held := some k } ev q' ∧
+         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = [] ∧
+         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev = [] ∧
+         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
+         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev = [] ∧
+         ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = none ∨
+          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some now.val) ∧
+         IpInv mem c e4 e6 g4 g6 s' q' ∧
+         ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm ∧
+         q'.sent4 = q.sent4)) := by
+  have keyV6 : ∃ source destination ident, k = .v6 source destination ident := by
+    have keyed := hmatch.keyEq
+    unfold keyOf at keyed
+    rw [hv6_sl] at keyed
+    exact ⟨_, _, _, keyed⟩
+  have zeroOk := (hinv6 k r hmem keyV6).1 z hfin.2.2
+  exact v6_reassembled_stored_spec mem c e4 e6 g4 g6 s q hinv (hostOf c e4 e6 g4 g6) hinv6
+    now hnow_eq atIdx hat ss bs hss hbs hvl hgath hv6_sl k r z hmem hmatch htot_ne hfin hreasm
+    z.header zeroOk.headerAddr
+    (fun source destination ident keyed =>
+      (hinv6 k r hmem ⟨source, destination, ident, keyed⟩).2.2 z hfin.2.2 source destination ident keyed)
+
+#print axioms v6_reassembled_spec
 
 end IpLayerV6
