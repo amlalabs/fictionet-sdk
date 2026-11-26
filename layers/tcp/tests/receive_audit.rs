@@ -398,3 +398,81 @@ fn fin_ahead_of_rcv_nxt_is_taken_when_the_gap_fills() {
         assert_eq!(a.rows[0].state, State::FinWait2, "bare FIN {bare}");
     }
 }
+
+/// The TCP checksum of `seg` from `A` to `B`, its checksum field taken as
+/// zero.
+fn checksum_up(seg: &[u8]) -> u16 {
+    let mut sum: u32 = 0;
+    for w in [A >> 16, A & 0xffff, B >> 16, B & 0xffff, 6, seg.len() as u32] {
+        sum += w;
+    }
+    for (i, pair) in seg.chunks(2).enumerate() {
+        let hi = if i == 8 { 0 } else { pair[0] as u32 };
+        let lo = if i == 8 { 0 } else { pair.get(1).copied().unwrap_or(0) as u32 };
+        sum += (hi << 8) | lo;
+    }
+    while sum > 0xffff {
+        sum = (sum & 0xffff) + (sum >> 16);
+    }
+    !(sum as u16)
+}
+
+/// A segment with the header of `like`, sequence number `seq`, no FIN, and
+/// `len` octets of text.
+fn text_at(like: &[u8], seq: u32, len: usize) -> Vec<u8> {
+    let off = (like[12] >> 4) as usize * 4;
+    let mut seg = like[..off].to_vec();
+    seg[4..8].copy_from_slice(&seq.to_be_bytes());
+    seg[13] &= !1;
+    seg.extend(std::iter::repeat_n(9u8, len));
+    let sum = checksum_up(&seg);
+    seg[16..18].copy_from_slice(&sum.to_be_bytes());
+    seg
+}
+
+/// RFC 9293 section 3.10.7.4: once the FIN is kept ahead of RCV.NXT, text
+/// after it cannot extend the stream. Text past the held FIN, out of order
+/// or in a segment that fills the gap and runs past the FIN, is not taken;
+/// when the gap fills, the FIN is taken and RCV.NXT is one past it.
+#[test]
+fn text_past_a_held_fin_does_not_extend_the_stream() {
+    for in_order in [false, true] {
+        let (mut a, mut b) = pair(made(4096, 4096, 8, 1), made(4096, 4096, 8, 2), false);
+        let segs = small_segments(&mut a, &mut b, 2);
+        let mut out = vec![0u8; 1600];
+        a.rows[0].close().unwrap();
+        let (n, _) = a.pull(&mut out, 2).unwrap();
+        let fin = out[..n].to_vec();
+        assert_ne!(fin[13] & 1, 0, "a bare FIN after the text");
+        let first = word(&segs[0], 4);
+        let fin_seq = word(&fin, 4);
+        assert_eq!(fin_seq, first.wrapping_add(40));
+        // The second segment and the FIN arrive ahead of RCV.NXT and are held.
+        let _ = b.take(&up(), &segs[1], Syns::Taken, 3);
+        let _ = b.take(&up(), &fin, Syns::Taken, 3);
+        if in_order {
+            // Text from RCV.NXT that runs 20 octets past the held FIN.
+            let _ = b.take(&up(), &text_at(&segs[0], first, 60), Syns::Taken, 3);
+        } else {
+            // Text past the held FIN, then the segment that fills the gap.
+            let _ = b.take(&up(), &text_at(&segs[0], fin_seq, 20), Syns::Taken, 3);
+            let _ = b.take(&up(), &segs[0], Syns::Taken, 3);
+        }
+        assert_eq!(
+            b.rows[0].state,
+            State::CloseWait,
+            "in order {in_order}: the held FIN is taken when the gap fills"
+        );
+        assert_eq!(
+            b.rows[0].receive_queue(),
+            40,
+            "in order {in_order}: no text past the FIN is taken"
+        );
+        let (n, _) = b.pull(&mut out, 3).unwrap();
+        assert_eq!(
+            word(&out[..n], 8),
+            fin_seq.wrapping_add(1),
+            "in order {in_order}: the ACK is one past the FIN"
+        );
+    }
+}
