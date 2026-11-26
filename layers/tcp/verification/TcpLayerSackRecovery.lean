@@ -195,7 +195,7 @@ private theorem data_mss_bounds {B E : Type}
                 cases st <;> simp only [↓reduceIte, Bool.false_eq_true] at hmb <;>
                   (obtain rfl := ok_inj hmb; decide)
               split at hraw
-              · rename_i hlt; obtain rfl := ok_inj hraw; have : c.recv.early.len.val < mb.val := hlt; omega
+              · rename_i hlt; obtain rfl := ok_inj hraw; have : c.early.len.val < mb.val := hlt; omega
               · obtain rfl := ok_inj hraw; exact hmbv
             have hblk_le_both : blk.val ≤ fit.val ∧ blk.val ≤ raw.val := by
               simp only [lift, bind_ok] at hblk
@@ -251,6 +251,7 @@ private theorem data_mss_bounds {B E : Type}
         rw [← hmeq, hextra] at hm; simp only [Result.match.ok] at hm
         have hexv : extra.val = 8 * blk.val := by rw [hm.2.1, hblkv]; rfl
         have hlt := hcap_le.2.1 hst
+        simp only [conn.Conn.agreed] at hdmv hlt ⊢
         omega
       | Off =>
         rw [hst] at hb; obtain rfl := ok_inj hb
@@ -262,6 +263,7 @@ private theorem data_mss_bounds {B E : Type}
         have hm1v : m1.val = 8 * blk.val := by rw [hm.2.1, hblkv]; rfl
         have hexv : extra.val = 4 + m1.val := add_ok 4#u64 m1 extra hextra
         have hlt := hcap_le.2.2 hst
+        simp only [conn.Conn.agreed] at hdmv hlt ⊢
         omega
 
 theorem plan_lost_within (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : output.Plan)
@@ -328,7 +330,7 @@ theorem plan_lost_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : o
     (hap : Apart board⟦lw.view c.sacked.rows, c.sacked.len⟧)
     (hin : ∀ r ∈ board⟦lw.view c.sacked.rows, c.sacked.len⟧,
       c.send.una.val ≤ r.1 ∧ r.2 ≤ c.send.max.val)
-    (_hbuf : c.send.max.val - c.send.una.val ≤ c.send.buffer.len.val + 1)
+    (_hbuf : c.send.max.val - c.send.una.val ≤ c.send_buffer.len.val + 1)
     (hmss0 : 0 < c.agreed.send_mss.val)
     (hmss : c.agreed.send_mss.val ≤ c.congestion.mss.val) :
     NextSeg1Ok board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.congestion.mss.val c.send.una.val
@@ -351,7 +353,7 @@ theorem plan_lost_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : o
       omega
     obtain ⟨hR, hmin, hun⟩ := hN.1 hltv
     obtain ⟨i, hi, h⟩ := bind_ok_inv h
-    have hiv : i.val = c.send.buffer.len.val := by
+    have hiv : i.val = c.send_buffer.len.val := by
       rw [← ok_inj hi]; exact cast_usize_u64 _
     obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
     have hi1v := sub0_val hi1
@@ -406,7 +408,7 @@ theorem plan_lost_none_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E)
     (hap : Apart board⟦lw.view c.sacked.rows, c.sacked.len⟧)
     (hin : ∀ r ∈ board⟦lw.view c.sacked.rows, c.sacked.len⟧,
       c.send.una.val ≤ r.1 ∧ r.2 ≤ c.send.max.val)
-    (_hbuf : c.send.max.val - c.send.una.val ≤ c.send.buffer.len.val + 1)
+    (_hbuf : c.send.max.val - c.send.una.val ≤ c.send_buffer.len.val + 1)
     (hmss0 : 0 < c.agreed.send_mss.val) :
     (∀ s, ¬ Rule1 board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.congestion.mss.val
       c.send.una.val c.send.max.val c.send_cold.rxt.val s) ∨
@@ -439,7 +441,7 @@ theorem plan_lost_none_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E)
       omega
     obtain ⟨hR, hmin, hun⟩ := hN.1 hltv
     obtain ⟨i, hi, h⟩ := bind_ok_inv h
-    have hiv : i.val = c.send.buffer.len.val := by
+    have hiv : i.val = c.send_buffer.len.val := by
       rw [← ok_inj hi]; exact cast_usize_u64 _
     obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
     have hi1v := sub0_val hi1
@@ -473,7 +475,9 @@ theorem plan_lost_none_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E)
       unfold Rule1 at hR'
       obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hR'
       have hhi := highest_le (fun r hr => (hin r hr).2)
-      have htxt0_pos : 0 < text0.val := by omega
+      have htxt0_pos : 0 < text0.val := by
+        simp only [conn.Conn.send] at *
+        omega
       simp only [Bool.or_eq_true, decide_eq_true_eq] at hcw
       rcases hcw with hz | hgt
       · have htz : text.val = 0 := congrArg UScalar.val hz
@@ -513,27 +517,27 @@ theorem sack_recovery_rfc (lw : PoolProofs.Lawful rE mE) (c c' : conn.Conn B E)
         min c.congestion.cwnd.val
           (c.congestion.ssthresh.val + (c.send.max.val - c.send.una.val - p)) ∧
       (c.resend = conn.Resend.First →
-        c' = { c with
+        c' = { c with incarnation := { c.incarnation with
           congestion := c'.congestion,
-          send_cold := { c.send_cold with sack_resent := 0#u64 } }) ∧
+          send_cold := { c.send_cold with sack_resent := 0#u64 } } }) ∧
       (c.resend ≠ conn.Resend.First →
         ((c.send_cold.ep_seg_sent.val < c.send_cold.ep_seg_budget.val ∧
             RoomOk c.congestion.ssthresh.val p c.congestion.mss.val ∧
             ∃ s, Rule1 board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.congestion.mss.val
               c.send.una.val c.send.max.val c.send_cold.rxt.val s) →
-          c' = { c with
+          c' = { c with incarnation := { c.incarnation with
               resend := conn.Resend.Lost,
               congestion := c'.congestion,
-              send_cold := { c.send_cold with room := c'.send_cold.room, sack_resent := 0#u64 } } ∧
+              send_cold := { c.send_cold with room := c'.send_cold.room, sack_resent := 0#u64 } } } ∧
           c'.send_cold.room.val = c.congestion.ssthresh.val - p) ∧
         (¬ (c.send_cold.ep_seg_sent.val < c.send_cold.ep_seg_budget.val ∧
             RoomOk c.congestion.ssthresh.val p c.congestion.mss.val ∧
             ∃ s, Rule1 board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.congestion.mss.val
               c.send.una.val c.send.max.val c.send_cold.rxt.val s) →
-          c' = { c with
+          c' = { c with incarnation := { c.incarnation with
             resend := conn.Resend.No,
             congestion := c'.congestion,
-            send_cold := { c.send_cold with sack_resent := 0#u64 } })) := by
+            send_cold := { c.send_cold with sack_resent := 0#u64 } } })) := by
   intro p hp
   unfold arrive.Conn.sack_recovery at h
   obtain ⟨edge, hedge, h⟩ := bind_ok_inv h
@@ -562,7 +566,9 @@ theorem sack_recovery_rfc (lw : PoolProofs.Lawful rE mE) (c c' : conn.Conn B E)
   have hsatv := core.num.U64.saturating_add_val_eq c.congestion.ssthresh j
   have hcwnd_le : c.congestion.cwnd.val ≤ UScalar.max .U64 := by scalar_tac
   have hcw : j2.val = min c.congestion.cwnd.val
-      (c.congestion.ssthresh.val + (c.send.max.val - c.send.una.val - p)) := by omega
+      (c.congestion.ssthresh.val + (c.send.max.val - c.send.una.val - p)) := by
+    simp only [conn.Conn.congestion] at hsatv hj2v hcwnd_le ⊢
+    omega
   rcases resend_cases c.resend with hr | hr | hr
   rotate_left
   · -- A fast retransmit is owed.
@@ -642,27 +648,27 @@ private theorem resent_else (c c' : conn.Conn B E) (i S text : U64) (R : conn.Re
         decide (core.num.U64.saturating_add c.send_cold.ep_seg_sent 1#u64 ≥
           c.send_cold.ep_seg_budget)) = true then
         ok
-          { c with
+          { c with incarnation := { c.incarnation with
             resend := conn.Resend.No,
             send_cold :=
               { c.send_cold with
                 rxt := i, room := core.num.U64.saturating_sub c.send_cold.room text,
-                sack_resent := S } }
+                sack_resent := S } } }
       else
         ok
-          { c with
+          { c with incarnation := { c.incarnation with
             resend := R,
             send_cold :=
               { c.send_cold with
                 rxt := i, room := core.num.U64.saturating_sub c.send_cold.room text,
-                sack_resent := S } }) =
+                sack_resent := S } } }) =
       ok c') :
-    c' = { c with
+    c' = { c with incarnation := { c.incarnation with
         resend := c'.resend,
         send_cold :=
           { c.send_cold with
             rxt := c'.send_cold.rxt, room := c'.send_cold.room,
-            sack_resent := c'.send_cold.sack_resent } } ∧
+            sack_resent := c'.send_cold.sack_resent } } } ∧
     c'.send_cold.sack_resent = S ∧ c'.send_cold.rxt = i ∧
     c'.send_cold.room.val = c.send_cold.room.val - text.val ∧
     (c'.resend = conn.Resend.Lost ↔
@@ -721,15 +727,16 @@ cwnd - pipe >= 1 SMSS, return to (C.1)"), and the RFC 5681 §4.3 per-episode
 segment budget still has room. No other field changes. -/
 theorem resent_rfc (c c' : conn.Conn B E) (start text prev_max : U64)
     (h : output.Conn.resent rB mB rE mE c start text prev_max = ok c') :
-    ((prev_max.val ≤ start.val ∨ text.val = 0) → c' = { c with resend := conn.Resend.No }) ∧
+    ((prev_max.val ≤ start.val ∨ text.val = 0) →
+      c' = { c with incarnation := { c.incarnation with resend := conn.Resend.No } }) ∧
     (start.val < prev_max.val → 0 < text.val →
       RetransmittedOk start.val text.val c'.send_cold.rxt.val ∧
-      c' = { c with
+      c' = { c with incarnation := { c.incarnation with
           resend := c'.resend,
           send_cold :=
             { c.send_cold with
               rxt := c'.send_cold.rxt, room := c'.send_cold.room,
-              sack_resent := c'.send_cold.sack_resent } } ∧
+              sack_resent := c'.send_cold.sack_resent } } } ∧
       (c.congestion.repair = congestion.Repair.Sack →
         c'.send_cold.sack_resent.val =
           min (UScalar.max .U64) (c.send_cold.sack_resent.val + text.val)) ∧
@@ -882,6 +889,7 @@ theorem plan_first_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : 
       obtain ⟨j4, hj4, hsa⟩ := bind_ok_inv hsa
       have hj4v := min64_val hj4
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsa)
+      simp only [conn.Conn.send, conn.Conn.send_cold] at *
       rcases hF with ⟨_, e1, e2⟩ | ⟨f1, f2, f3, f4⟩
       · omega
       rcases f4 with ⟨g1, g2, g3⟩ | ⟨g1, g2⟩
@@ -891,9 +899,9 @@ theorem plan_first_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : 
       · intro hh
         rcases hh with h0 | ⟨hr, hu⟩
         · omega
-        · have hsu : hs.val = c.send.una.val := by
+        · have hsu : hs.val = c.incarnation.send.una.val := by
             by_contra hne
-            have hsk := f3 c.send.una.val (by omega) (by omega)
+            have hsk := f3 c.incarnation.send.una.val (by omega) (by omega)
             rw [hu] at hsk
             cases hsk
           exact UScalar.eq_of_val_eq hsu
@@ -917,7 +925,8 @@ theorem plan_first_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : 
       obtain ⟨k3, hk3, hsa⟩ := bind_ok_inv hsa
       have hk3v := min64_val hk3
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsa)
-      refine ⟨by omega, by omega, fun _ => rfl, fun hlen => ⟨?_, fun _ => rfl⟩⟩
+      simp only [conn.Conn.send, conn.Conn.send_cold] at *
+      refine ⟨by omega, by omega, fun _ => trivial, fun hlen => ⟨?_, fun _ => trivial⟩⟩
       intro s0 h1 h2 h3
       exfalso
       rcases hF with ⟨e0, _, _⟩ | ⟨f1, f2, f3, f4⟩
@@ -959,17 +968,17 @@ theorem plan_owed_rfc (c : conn.Conn B E) (hts : c.agreed.stamps = conn.Stamps.O
       omega
     simp [hle]
   refine ⟨fun hr pl hl => ?_, fun hr hl => ?_, fun hr pl hf => ?_⟩
-  · have hc : ({ c with resend := conn.Resend.Lost } : conn.Conn B E) = c := by rw [← hr]
+  · have hc : ({ c with incarnation := { c.incarnation with resend := conn.Resend.Lost } } : conn.Conn B E) = c := by rw [← hr]
     unfold output.Conn.plan_owed output.Conn.plan_resend
     simp only [hr, bind_ok, uncurry_apply_pair, ↓reduceIte, hc, hl, output.Conn.stamp_held, hroom, hnot_gt, Bool.false_eq_true]
-  · have hc : ({ c with resend := conn.Resend.Lost } : conn.Conn B E) = c := by rw [← hr]
+  · have hc : ({ c with incarnation := { c.incarnation with resend := conn.Resend.Lost } } : conn.Conn B E) = c := by rw [← hr]
     unfold output.Conn.plan_owed output.Conn.plan_resend
     simp only [hr, bind_ok, uncurry_apply_pair, ↓reduceIte, hc, hl]
   · rcases resend_cases c.resend with h1 | h1 | h1
-    · have hc : ({ c with resend := conn.Resend.No } : conn.Conn B E) = c := by rw [← h1]
+    · have hc : ({ c with incarnation := { c.incarnation with resend := conn.Resend.No } } : conn.Conn B E) = c := by rw [← h1]
       unfold output.Conn.plan_owed output.Conn.plan_resend
       simp only [h1, bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, hc, hf, output.Conn.stamp_held, hroom, hnot_gt]
-    · have hc : ({ c with resend := conn.Resend.First } : conn.Conn B E) = c := by rw [← h1]
+    · have hc : ({ c with incarnation := { c.incarnation with resend := conn.Resend.First } } : conn.Conn B E) = c := by rw [← h1]
       unfold output.Conn.plan_owed output.Conn.plan_resend
       simp only [h1, bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, hc, hf, output.Conn.stamp_held, hroom, hnot_gt]
     · exact absurd h1 hr
@@ -1011,20 +1020,21 @@ segment owed `r` and the congestion window `cwnd`. -/
 @[expose] def exConn (c0 : conn.Conn (Slice U8) (Slice assemble.Run)) (r : conn.Resend)
     (cwnd : U64) : conn.Conn (Slice U8) (Slice assemble.Run) :=
   { c0 with
-    cold_mask := 0#u8
-    resend := r
-    send :=
-      { c0.send with
-        una := 10#u64, max := 24#u64, window := 20#u64, fin := conn.Fin.None,
-        buffer := { c0.send.buffer with len := 14#usize } }
-    send_cold :=
-      { c0.send_cold with
-        rxt := 10#u64, room := 2#u64, sack_resent := 0#u64,
-        ep_seg_budget := 2#u64, ep_seg_sent := 0#u64 }
-    congestion :=
-      { c0.congestion with
-        cwnd := cwnd, ssthresh := 6#u64, mss := 2#u64, repair := congestion.Repair.Sack }
-    agreed := { c0.agreed with send_mss := 2#u64, stamps := conn.Stamps.Off }
+    incarnation := { c0.incarnation with
+      cold_mask := 0#u8
+      resend := r
+      send :=
+        { c0.send with
+          una := 10#u64, max := 24#u64, window := 20#u64, fin := conn.Fin.None }
+      send_cold :=
+        { c0.send_cold with
+          rxt := 10#u64, room := 2#u64, sack_resent := 0#u64,
+          ep_seg_budget := 2#u64, ep_seg_sent := 0#u64 }
+      congestion :=
+        { c0.congestion with
+          cwnd := cwnd, ssthresh := 6#u64, mss := 2#u64, repair := congestion.Repair.Sack }
+      agreed := { c0.agreed with send_mss := 2#u64, stamps := conn.Stamps.Off } }
+    send_buffer := { c0.send_buffer with len := 14#usize }
     sacked := { rows := exRows, len := 1#usize } }
 
 variable (c0 : conn.Conn (Slice U8) (Slice assemble.Run)) (r : conn.Resend) (w : U64)
@@ -1043,7 +1053,7 @@ theorem ex_within :
 /-- The example's send buffer holds the 14 octets from `una` to `max`. -/
 theorem ex_buffer :
     (exConn c0 r w).send.max.val - (exConn c0 r w).send.una.val ≤
-      (exConn c0 r w).send.buffer.len.val + 1 := by
+      (exConn c0 r w).send_buffer.len.val + 1 := by
   simp [exConn]
 
 theorem ex_send_mss_pos : 0 < (exConn c0 r w).agreed.send_mss.val := by
