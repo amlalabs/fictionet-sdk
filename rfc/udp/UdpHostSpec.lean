@@ -434,13 +434,21 @@ structure PathNotice where
   deriving DecidableEq
 
 /-- The host's state that the rules read: its receive ports, the datagrams
-held for them that the application has not yet received (oldest first), and
-the count of sends handed to IP whose error indication has not been consumed
-(RFC 1122 3.4). -/
+held for them that the application has not yet received (oldest first), the
+count of sends handed to IP whose error indication has not been consumed
+(RFC 1122 3.4), and the receive ports that hold the permission to send from
+the unspecified address while the host acquires its address (`bootstrap`,
+RFC 1122 3.2.1.3 (a); given and taken back by the application's calls,
+`Event.permitBootstrap` and `Event.endBootstrap`). -/
 structure State where
   ports : List ReceivePort
   held : List Held := []
   sent : Nat := 0
+  bootstrap : List ReceivePort := []
+
+/-- A receive port of port `port` holds the bootstrap permission: what a send
+from that port reads as `SendFacts.bootstrap`. -/
+def State.Boots (st : State) (port : Nat) : Bool := st.bootstrap.any (fun p => p.port == port)
 
 /-- The receive port holds a datagram the application has not received. -/
 def State.Waiting (st : State) (p : ReceivePort) : Prop := ∃ h ∈ st.held, h.port = p
@@ -570,6 +578,19 @@ def ArrivalAllowedIn (st : State) (s : ReceiveSettings) (ctx : RecvCtx) (a : Arr
 context of the datagram's IP header (`Arrival.ctx`). -/
 def ArrivalAllowed (st : State) (s : ReceiveSettings) (a : Arrival) (r : ArrivalResult) : Prop :=
   ∃ ctx, a.ctx s = some ctx ∧ ArrivalAllowedIn st s ctx a r
+
+/-- Every outcome allowed for a unicast IP took only for the host's address
+acquisition (`rfc/ip`'s `Ipv4AcquiringTakes`): a datagram not destined for
+the host, which RFC 2131 4.1 has a server send "to the client's hardware
+address and 'yiaddr' address" before the client holds that address. The
+arrival rules apply with the receive ports that hold the bootstrap permission
+(`State.bootstrap`) as the only ones: it goes to such a port of its port, or
+to none, and never asks for a Port Unreachable (RFC 1122 3.2.1.3: "A host
+MUST silently discard an incoming datagram that is not destined for the
+host"). -/
+def AcquiredArrivalAllowed (st : State) (s : ReceiveSettings) (a : Arrival)
+    (r : ArrivalResult) : Prop :=
+  ArrivalAllowed { st with ports := st.bootstrap } s a r ∧ r ≠ .unclaimed true
 
 /-- The allowed outcomes with the SHOULDs added.
 * "If a datagram arrives addressed to a UDP port for which there is no
@@ -1499,9 +1520,18 @@ arguments or local network error".
 inductive SendErrorResult where
   | passedUp (reason : StackBoundary.SendRefusal)
 
+/-- What became of a call about the bootstrap permission: the receive port
+holds it (`permitted`), was not given it (`refused`), or no longer holds it
+(`ended`). -/
+inductive BootstrapResult where
+  | permitted
+  | refused
+  | ended
+
 /-- What happens at UDP's two interfaces. -/
 inductive Event (Message : Type) where
   | arrival (s : ReceiveSettings) (a : Arrival)
+  | acquiredArrival (s : ReceiveSettings) (a : Arrival)
   | icmp (hostAddresses : List Address) (sendTunnelPorts : TunnelPorts) (e : IcmpError Message)
   | send (f : SendFacts) (req : SendRequest)
   | query (host : HostView) (q : Query)
@@ -1511,6 +1541,8 @@ inductive Event (Message : Type) where
   | receive (p : ReceivePort) (bufCap : Option Nat := none)
   | probeDue (n : PathNotice)
   | sendError (reason : StackBoundary.SendRefusal)
+  | permitBootstrap (p : ReceivePort)
+  | endBootstrap (p : ReceivePort)
 
 /-- What UDP gives back for an event. -/
 inductive Result (Message : Type) where
@@ -1524,6 +1556,7 @@ inductive Result (Message : Type) where
   | receiveTooSmall (needed : Nat)
   | probe (r : ProbeResult)
   | sendError (r : SendErrorResult)
+  | bootstrap (r : BootstrapResult)
 
 /-- The state after an arrival's outcome: a delivered datagram is held for its
 receive port. -/
@@ -1544,6 +1577,8 @@ error about a datagram it sent, which goes up to the sending receive port
 SEND larger than the PMTU (`sendError`) (RFC 1191 6.2; RFC 8201 5.2). -/
 def Step {Message : Type} (st : State) : Event Message → Result Message → State → Prop
   | .arrival s a, .arrival r, st' => ArrivalAllowed st s a r ∧ st' = st.afterArrival r
+  | .acquiredArrival s a, .arrival r, st' =>
+      AcquiredArrivalAllowed st s a r ∧ st' = st.afterArrival r
   | .icmp h tp e, .icmp r, st' => IcmpAllowed st.ports h tp e r ∧ st' = st
   | .send f req, .send r, st' =>
       SendAllowed f req r ∧
@@ -1556,7 +1591,8 @@ def Step {Message : Type} (st : State) : Event Message → Result Message → St
         | .bound p => p :: st.ports
         | .refused _ => st.ports }
   | .close p, .closed, st' =>
-      st' = { st with ports := st.ports.erase p, held := st.held.filter (fun h => h.port != p) }
+      st' = { st with ports := st.ports.erase p, held := st.held.filter (fun h => h.port != p),
+                      bootstrap := st.bootstrap.filter (fun q => q != p) }
   | .receive p _, .received r, st' =>
       ∃ held', ReceiveAllowed st.held p r held' ∧ st' = { st with held := held' }
   | .receive p (some cap), .receiveTooSmall needed, st' =>
@@ -1566,6 +1602,12 @@ def Step {Message : Type} (st : State) : Event Message → Result Message → St
   | .probeDue _, .probe .declined, st' => st' = st
   | .sendError reason, .sendError (.passedUp reason'), st' =>
       0 < st.sent ∧ reason' = reason ∧ st' = { st with sent := st.sent - 1 }
+  | .permitBootstrap p, .bootstrap .permitted, st' =>
+      p ∈ st.ports ∧ BootstrapBinding st.ports p ∧
+        st' = { st with bootstrap := p :: st.bootstrap.filter (fun q => q != p) }
+  | .permitBootstrap _, .bootstrap .refused, st' => st' = st
+  | .endBootstrap p, .bootstrap .ended, st' =>
+      st' = { st with bootstrap := st.bootstrap.filter (fun q => q != p) }
   | _, _, _ => False
 
 /-! ## Facts about the rules -/
@@ -1989,6 +2031,66 @@ theorem dhcp_limited_broadcast_recv_neg :
     subst hctx'
     exact hforb rfl (Or.inl (by decide))
 
+/-- The unicast DHCPOFFER RFC 2131 4.1 has a server send "to the client's
+hardware address and 'yiaddr' address" (192.0.2.77) before the client holds
+it: an arrival IP took only for the host's address acquisition. -/
+private def acquiredOfferArrival : Arrival :=
+  { source := [192, 0, 2, 1], destination := [192, 0, 2, 77],
+    specificDestination := some [192, 0, 2, 77],
+    bytes := [0, 67, 0, 68, 0, 11, 0, 0, 97, 98, 99],
+    options := [], tos := 0, replyAllowed := false, directedBroadcast := false,
+    interfaceAddresses := [], link := .unicast, sourceDirectedBroadcast := false,
+    fromOutside := true, sourceAnycast := false }
+
+private def acquiredOfferDelivered : Delivered :=
+  { srcPort := some 67, dstPort := 68, data := [97, 98, 99],
+    addrs := .v4 [192, 0, 2, 1] [192, 0, 2, 77] rfl rfl,
+    checksummed := false, specificDestination := some [192, 0, 2, 77] }
+
+/-- Positive witness (RFC 2131 4.1): the acquired unicast offer goes to the
+wildcard binding of port 68 that holds the bootstrap permission. -/
+theorem acquired_offer_pos :
+    AcquiredArrivalAllowed { ports := [dhcpWildPort], bootstrap := [dhcpWildPort] } {}
+      acquiredOfferArrival (.deliver dhcpWildPort acquiredOfferDelivered [] none) := by
+  refine ⟨⟨acquiredOfferArrival.ctxAt {} (.v4 [192, 0, 2, 1] [192, 0, 2, 77] rfl rfl), rfl, ?_,
+    List.mem_singleton_self _, ⟨rfl, Or.inl rfl, trivial⟩, rfl, Or.inl rfl⟩, by simp⟩
+  exact ⟨⟨67, 68, 11, 0⟩, by decide, ⟨by decide, by decide⟩, by decide,
+    Or.inr ⟨rfl, Or.inl rfl, Or.inl rfl, by decide, rfl⟩, rfl, rfl, by decide, rfl, rfl,
+    by simp [SpecificDestinationValid, Arrival.ctxAt, acquiredOfferArrival]⟩
+
+/-- Negative witnesses (RFC 1122 3.2.1.3): the acquired unicast never goes to
+a binding without the bootstrap permission, an ordinary wildcard binding of
+the same port among them, and never asks for a Port Unreachable. -/
+theorem acquired_offer_neg :
+    (¬ AcquiredArrivalAllowed { ports := [dhcpWildPort] } {} acquiredOfferArrival
+        (.deliver dhcpWildPort acquiredOfferDelivered [] none)) ∧
+    (∀ st : State, ¬ AcquiredArrivalAllowed st {} acquiredOfferArrival (.unclaimed true)) := by
+  refine ⟨?_, fun st h => h.2 rfl⟩
+  rintro ⟨⟨_, _, _, hm, _⟩, _⟩
+  cases hm
+
+/-- Positive witness: a lone wildcard binding of port 68 is given the
+permission, and a send from port 68 then reads it (`State.Boots`). -/
+theorem permit_bootstrap_pos :
+    Step (Message := Unit) { ports := [dhcpWildPort] } (.permitBootstrap dhcpWildPort)
+      (.bootstrap .permitted) { ports := [dhcpWildPort], bootstrap := [dhcpWildPort] } ∧
+    State.Boots { ports := [dhcpWildPort], bootstrap := [dhcpWildPort] } 68 = true :=
+  ⟨⟨List.mem_singleton_self _, bootstrap_binding_pos, rfl⟩, by decide⟩
+
+/-- Negative witnesses: a binding that shares its port is not given the
+permission; without it a send from that port does not read it; closing the
+binding takes it back. -/
+theorem permit_bootstrap_neg :
+    (∀ st', ¬ Step (Message := Unit) { ports := [dhcpWildPort, dhcpBoundPort] }
+        (.permitBootstrap dhcpWildPort) (.bootstrap .permitted) st') ∧
+    State.Boots { ports := [dhcpWildPort] } 68 = false ∧
+    (∀ st', Step (Message := Unit) { ports := [dhcpWildPort], bootstrap := [dhcpWildPort] }
+        (.close dhcpWildPort) .closed st' → State.Boots st' 68 = false) := by
+  refine ⟨fun st' h => bootstrap_binding_shared_neg h.2.1, by decide, ?_⟩
+  intro st' h
+  subst h
+  decide
+
 /-- Positive and negative witnesses for `BindRefusal.tableFull`. -/
 theorem bind_tableFull_pos :
     BindRefusalAllowed [exHost] [exBufPort]
@@ -2069,6 +2171,10 @@ theorem send_bufferFull_and_options_witnesses :
 #print axioms bootstrap_binding_shared_neg
 #print axioms bootstrap_binding_bound_neg
 #print axioms bootstrap_binding_remote_neg
+#print axioms acquired_offer_pos
+#print axioms acquired_offer_neg
+#print axioms permit_bootstrap_pos
+#print axioms permit_bootstrap_neg
 #print axioms dhcp_limited_broadcast_recv_pos
 #print axioms dhcp_limited_broadcast_recv_neg
 #print axioms bind_tableFull_pos
