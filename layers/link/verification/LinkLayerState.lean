@@ -1821,4 +1821,104 @@ theorem StateInv.flush_expired {c : _root_.Link.Calls.Config} {s : ArrayLink}
       (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout) :=
   inv.flush_expired_aux q.arp.table.length (le_refl _)
 
+/-- Invert a successful Result bind. -/
+theorem bind_success {α β : Type} {r : Result α} {f : α → Result β} {y : β}
+    (h : (r >>= f) = ok y) : ∃ x, r = ok x ∧ f x = ok y := by
+  cases r with
+  | ret x => exact ⟨x, rfl, by simpa only [bind_tc_ok] using h⟩
+  | vis e k => simp only [bind_tc_vis, vis_not_ok] at h
+  | div => simp only [bind_tc_div, div_not_ok] at h
+
+private theorem emit_dad_owed_up_eq (s next : ArrayLink) (now : U64) (idx : Usize)
+    (out written : Slice U8) (run : discovery.Link.emit_dad Mem s now idx out = ok (next, written)) :
+    next.owed_up_len = s.owed_up_len := by
+  unfold discovery.Link.emit_dad at run
+  repeat' obtain ⟨_, _, run⟩ := bind_success run
+  exact (congrArg (fun result => result.1.owed_up_len) (Result.ok_injective run)).symm
+
+private theorem emit_ns_owed_up_eq (s next : ArrayLink) (now : U64) (idx : Usize)
+    (out written : Slice U8) (run : discovery.Link.emit_ns Mem s now idx out = ok (next, written)) :
+    next.owed_up_len = s.owed_up_len := by
+  unfold discovery.Link.emit_ns at run
+  repeat' obtain ⟨_, _, run⟩ := bind_success run
+  exact (congrArg (fun result => result.1.owed_up_len) (Result.ok_injective run)).symm
+
+private theorem emit_rs_owed_up_eq (s next : ArrayLink) (now : U64)
+    (out written : Slice U8) (run : discovery.Link.emit_rs Mem s now out = ok (next, written)) :
+    next.owed_up_len = s.owed_up_len := by
+  unfold discovery.Link.emit_rs at run
+  repeat' obtain ⟨_, _, run⟩ := bind_success run
+  exact (congrArg (fun result => result.1.owed_up_len) (Result.ok_injective run)).symm
+
+private theorem write_nd_ready_owed_up_eq (s next : ArrayLink) (now : U64)
+    (out written : Slice U8) (ready : Bool)
+    (run : discovery.Link.write_nd_ready Mem s now out = ok (ready, next, written)) :
+    next.owed_up_len = s.owed_up_len := by
+  unfold discovery.Link.write_nd_ready at run
+  obtain ⟨idx, _, run⟩ := bind_success run
+  split at run
+  · obtain ⟨⟨after, wire⟩, emitted, finished⟩ := bind_success run
+    have same : after = next := congrArg (fun result => result.2.1) (Result.ok_injective finished)
+    rw [← same]
+    exact emit_dad_owed_up_eq s after now idx out wire emitted
+  · obtain ⟨idx, _, run⟩ := bind_success run
+    obtain ⟨_, _, run⟩ := bind_success run
+    split at run
+    · obtain ⟨⟨after, wire⟩, emitted, finished⟩ := bind_success run
+      have same : after = next := congrArg (fun result => result.2.1) (Result.ok_injective finished)
+      rw [← same]
+      exact emit_ns_owed_up_eq s after now idx out wire emitted
+    · obtain ⟨_, _, run⟩ := bind_success run
+      split at run
+      · obtain ⟨⟨after, wire⟩, emitted, finished⟩ := bind_success run
+        have same : after = next := congrArg (fun result => result.2.1) (Result.ok_injective finished)
+        rw [← same]
+        exact emit_rs_owed_up_eq s after now out wire emitted
+      · exact (congrArg (fun result => result.2.1.owed_up_len) (Result.ok_injective run)).symm
+
+private theorem write_request_owed_up_eq (s next : ArrayLink) (out written : Slice U8)
+    (run : Link.write_request Mem s out = ok (next, written)) :
+    next.owed_up_len = s.owed_up_len := by
+  unfold Link.write_request at run
+  repeat' obtain ⟨_, _, run⟩ := bind_success run
+  split at run
+  · exact (congrArg (fun result => result.1.owed_up_len) (Result.ok_injective run)).symm
+  · repeat' obtain ⟨_, _, run⟩ := bind_success run
+    exact (congrArg (fun result => result.1.owed_up_len) (Result.ok_injective run)).symm
+
+private theorem pop_owed_up_eq (s next : ArrayLink) (offset : Usize) (item : Owed)
+    (run : Link.pop_owed Mem s offset = ok (item, next)) :
+    next.owed_up_len = s.owed_up_len := by
+  unfold Link.pop_owed at run
+  repeat' obtain ⟨_, _, run⟩ := bind_success run
+  exact (congrArg (fun result => result.2.owed_up_len) (Result.ok_injective run)).symm
+
+/-- A Link control emission itself neither enqueues nor removes upward records. -/
+theorem emit_owed_up_eq (s next : ArrayLink) (now : U64) (out written : Slice U8)
+    (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
+      Mem s now out = ok (next, written)) :
+    next.owed_up_len = s.owed_up_len := by
+  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at run
+  rw [advance_spec, Std.bind_ok] at run
+  generalize clocked : (if now > s.now then now else s.now) = clock at run
+  obtain ⟨_, _, run⟩ := bind_success run
+  split at run
+  · obtain ⟨⟨ready, after, wire⟩, emitted, run⟩ := bind_success run
+    simp only [uncurry_apply_pair] at run
+    have sameUp := write_nd_ready_owed_up_eq _ after _ out wire ready emitted
+    split at run
+    · obtain ⟨rfl, _⟩ := Prod.mk.inj (Result.ok_injective run)
+      exact sameUp
+    · exact (write_request_owed_up_eq _ _ _ _ run).trans sameUp
+  · obtain ⟨⟨item, after⟩, popped, run⟩ := bind_success run
+    simp only [uncurry_apply_pair] at run
+    have sameUp := pop_owed_up_eq _ after _ item popped
+    cases item <;>
+      (repeat' obtain ⟨_, _, run⟩ := bind_success run)
+    all_goals
+      obtain ⟨rfl, _⟩ := Prod.mk.inj (Result.ok_injective run)
+      exact sameUp
+
+#print axioms emit_owed_up_eq
+
 end LinkLayerState

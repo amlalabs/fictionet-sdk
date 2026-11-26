@@ -52,11 +52,8 @@ private local instance : DecidableEq nd.Reach := fun a b => by
 
 /-- Invert a `Result` bind equal to `ok y`. -/
 theorem result_bind_eq_ok {α β : Type} {r : Result α} {f : α → Result β} {y : β}
-    (h : (r >>= f) = ok y) : ∃ x, r = ok x ∧ f x = ok y := by
-  cases r with
-  | ret x => exact ⟨x, rfl, by simpa only [bind_tc_ok] using h⟩
-  | vis e k => simp only [bind_tc_vis, vis_not_ok] at h
-  | div => simp only [bind_tc_div, div_not_ok] at h
+    (h : (r >>= f) = ok y) : ∃ x, r = ok x ∧ f x = ok y :=
+  LinkLayerState.bind_success h
 
 /-! ## Section 1: `CleanAt` and universal `Overdue`-preservation for non-`.nd` steps -/
 

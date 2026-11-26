@@ -4,6 +4,7 @@ import LinkNdHost
 import IpProtoSpec
 import IpLayerDropTo
 import LinkLayerState
+import LinkLayerNdCore
 import TcpProtoSpec
 
 /-! # Stack differential-testing fix proofs
@@ -1849,5 +1850,98 @@ theorem sync6_queue_clock (s s' : Stack) (changed : Bool)
     exact ⟨hi, hn, fun h => Bool.noConfusion h, fun _ => hconfigured⟩
 
 #print axioms sync6_queue_clock
+
+/-- When actual Link preparation has no upward notice to drain, native
+prepare_link keeps the complete IP state while installing the selected
+Link state and refreshing its deadline. -/
+theorem prepare_link_empty_up_frame (s next : Stack) (link : LinkLayerState.ArrayLink)
+    (header : Option (fictionet_core.layer.Header fictionet_interface_frames.Device))
+    (plan : Option tx.LinkPlan)
+    (prepared : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
+      LinkLayerState.Mem s.link s.last_now = ok (header, link))
+    (empty : link.owed_up_len = 0#usize)
+    (run : tx.Stack.prepare_link s = ok (plan, next)) :
+    next.ip = s.ip ∧ next.link = link ∧ next.last_now = s.last_now := by
+  unfold tx.Stack.prepare_link at run
+  rw [prepared, Std.bind_ok] at run
+  simp only [uncurry_apply_pair, empty, gt_iff_lt, lt_self_iff_false, ↓reduceIte, Std.bind_ok] at run
+  obtain ⟨synced, synced_eq, run⟩ := LinkLayerState.bind_success run
+  have same : synced = next := by
+    cases header with
+    | none => exact (Prod.mk.inj (Result.ok_injective run)).2
+    | some hd =>
+      dsimp only at run
+      split at run <;> exact (Prod.mk.inj (Result.ok_injective run)).2
+  subst next
+  unfold Stack.sync_link_due at synced_eq
+  split at synced_eq <;>
+    (obtain rfl := Result.ok_injective synced_eq; exact ⟨rfl, rfl, rfl⟩)
+
+#print axioms prepare_link_empty_up_frame
+
+/-- A completed native Link callback leaves the entire IP state and its
+pending FIFO unchanged. Emission also retains the upward notice count;
+preparation and its possible notice drain are separate operations. -/
+theorem emit_link_queue_frame (s next : Stack) (plan : tx.LinkPlan)
+    (out written : Slice U8)
+    (run : tx.Stack.emit_link s plan out = ok (next, written)) :
+    next.ip = s.ip ∧ next.link.owed_up_len = s.link.owed_up_len ∧
+      next.last_now = s.last_now := by
+  unfold tx.Stack.emit_link at run
+  dsimp only at run
+  split at run
+  · obtain ⟨⟨body, back⟩, indexed, run⟩ := LinkLayerState.bind_success run
+    obtain ⟨⟨link, wire⟩, emitted, run⟩ := LinkLayerState.bind_success run
+    have up := LinkLayerState.emit_owed_up_eq s.link link s.last_now body wire emitted
+    obtain ⟨padded, padded_eq, run⟩ := LinkLayerState.bind_success run
+    obtain ⟨synced, synced_eq, run⟩ := LinkLayerState.bind_success run
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
+    unfold Stack.sync_link_due at synced_eq
+    split at synced_eq <;>
+      (obtain rfl := Result.ok_injective synced_eq; exact ⟨rfl, up, rfl⟩)
+  · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
+    exact ⟨rfl, rfl, rfl⟩
+
+#print axioms emit_link_queue_frame
+
+/-- The actual before-deadline prepare path has no notice drain, so it
+retains the whole IP FIFO and exposes an empty upward queue for the next
+native callback. The effective clock includes the old Link clock. -/
+theorem prepare_link_before_due_queue_frame {c : _root_.Link.Calls.Config}
+    (s prepared : Stack) (q : _root_.Link.Calls.State) (plan : Option tx.LinkPlan)
+    (inv : LinkLayerState.StateInv c s.link q)
+    (early : max s.last_now.val s.link.now.val < s.link.due.val)
+    (empty : s.link.owed_up_len = 0#usize)
+    (run : tx.Stack.prepare_link s = ok (plan, prepared)) :
+    prepared.ip = s.ip ∧ prepared.link.owed_up_len = 0#usize ∧
+      prepared.last_now = s.last_now := by
+  have native := run
+  unfold tx.Stack.prepare_link at native
+  obtain ⟨⟨header, link⟩, selected, _⟩ := LinkLayerState.bind_success native
+  have up := LinkLayerNdCore.prepare_owed_up_eq_before_due inv s.last_now early header selected
+  obtain ⟨ip, installed, clock⟩ :=
+    prepare_link_empty_up_frame s prepared link header plan selected (up.trans empty) run
+  exact ⟨ip, by rw [installed]; exact up.trans empty, clock⟩
+
+/-- One actually completed competing Link callback retains the entire IP
+state. Device room and token availability remain separate external facts;
+no future deadline equality or another scheduled visit is asserted. -/
+theorem prepare_emit_link_before_due_queue_frame {c : _root_.Link.Calls.Config}
+    (s prepared next : Stack) (q : _root_.Link.Calls.State) (plan : tx.LinkPlan)
+    (out written : Slice U8) (inv : LinkLayerState.StateInv c s.link q)
+    (early : max s.last_now.val s.link.now.val < s.link.due.val)
+    (empty : s.link.owed_up_len = 0#usize)
+    (selected : tx.Stack.prepare_link s = ok (some plan, prepared))
+    (emitted : tx.Stack.emit_link prepared plan out = ok (next, written)) :
+    prepared.ip = s.ip ∧ next.ip = s.ip ∧
+      prepared.link.owed_up_len = 0#usize ∧ next.link.owed_up_len = 0#usize ∧
+      next.last_now = s.last_now := by
+  obtain ⟨ip, up, clock⟩ := prepare_link_before_due_queue_frame s prepared q (some plan)
+    inv early empty selected
+  obtain ⟨ip', up', clock'⟩ := emit_link_queue_frame prepared next plan out written emitted
+  exact ⟨ip, ip'.trans ip, up, up'.trans up, clock'.trans clock⟩
+
+#print axioms prepare_link_before_due_queue_frame
+#print axioms prepare_emit_link_before_due_queue_frame
 
 end StackDifftest
