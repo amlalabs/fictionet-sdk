@@ -144,7 +144,7 @@ theorem matches_peer_spec {B E : Type} (row : conn.Conn B E)
       (m = Match.Connection ↔ MatchesPeerConn row net sp dp) ∧
       (m = Match.Listener ↔ MatchesPeerListen row net dp) := by
   unfold matches_peer
-  cases hst : row.state with
+  cases hst : row.incarnation.state with
   | Closed =>
     refine ⟨Match.No, by simp [matches_peer_early], ?_, ?_⟩
     · simp [MatchesPeerConn, HasFourTuple, hst]
@@ -152,8 +152,8 @@ theorem matches_peer_spec {B E : Type} (row : conn.Conn B E)
   | Listen =>
     obtain ⟨b1, hb1, hb1_iff⟩ := bound_to_peer_spec row.bound net
     simp only [bind_ok, ↓reduceIte, matches_peer_early, hb1]
-    by_cases hcond : ((row.ends.local_port = dp) && b1) = true
-    · have hcond' : row.ends.local_port = dp ∧ b1 = true := by
+    by_cases hcond : ((row.incarnation.ends.local_port = dp) && b1) = true
+    · have hcond' : row.incarnation.ends.local_port = dp ∧ b1 = true := by
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
         exact hcond
       refine ⟨Match.Listener, by simp [hcond], ?_, ?_⟩
@@ -168,17 +168,17 @@ theorem matches_peer_spec {B E : Type} (row : conn.Conn B E)
         simp [hp, hb1_iff.mpr hbd]
   | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
     simp only [bind_ok, ↓reduceIte, matches_peer_early, Bool.false_eq_true]
-    by_cases hp : ((row.ends.local_port != dp) || (row.ends.remote_port != sp)) = true
-    · have hp' : row.ends.local_port ≠ dp ∨ row.ends.remote_port ≠ sp := by
+    by_cases hp : ((row.incarnation.ends.local_port != dp) || (row.incarnation.ends.remote_port != sp)) = true
+    · have hp' : row.incarnation.ends.local_port ≠ dp ∨ row.incarnation.ends.remote_port ≠ sp := by
         simpa [Bool.or_eq_true, bne_iff_ne] using hp
       refine ⟨Match.No, by simp [hp], ?_, ?_⟩
       · simp only [reduceCtorEq, false_iff, MatchesPeerConn, HasFourTuple, hst, true_and]
         rintro ⟨h1, h2, -⟩; rcases hp' with h | h <;> exact h (by assumption)
       · simp [MatchesPeerListen, hst]
-    · have hp' : row.ends.local_port = dp ∧ row.ends.remote_port = sp := by
+    · have hp' : row.incarnation.ends.local_port = dp ∧ row.incarnation.ends.remote_port = sp := by
         simp only [Bool.or_eq_true, bne_iff_ne, not_or, not_not] at hp
         exact hp
-      cases hrn : row.ends.network with
+      cases hrn : row.incarnation.ends.network with
       | V4 l r =>
         cases net with
         | V4 p u =>
@@ -394,22 +394,22 @@ theorem find_for_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 private theorem matches_row_conn_spec {B E : Type} (row : conn.Conn B E) (ends : conn.Ends) :
     ∃ m, matches_row row ends = ok m ∧
-      (m = Match.Connection ↔ HasFourTuple row.state ∧ row.ends = ends) := by
+      (m = Match.Connection ↔ HasFourTuple row.incarnation.state ∧ row.incarnation.ends = ends) := by
   unfold matches_row
-  cases hst : row.state with
+  cases hst : row.incarnation.state with
   | Closed =>
     exact ⟨Match.No, by simp, by simp [HasFourTuple, hst]⟩
   | Listen =>
     obtain ⟨b1, hb1⟩ : ∃ b1, bound_to row.bound ends.network = ok b1 := by
       unfold bound_to
       cases row.bound <;> cases ends.network <;> exact ⟨_, rfl⟩
-    cases hcond : (decide (row.ends.local_port = ends.local_port) && b1) with
+    cases hcond : (decide (row.incarnation.ends.local_port = ends.local_port) && b1) with
     | true =>
       exact ⟨Match.Listener, by simp only [hb1, bind_ok, hcond, ↓reduceIte]; rfl, by simp [HasFourTuple, hst]⟩
     | false =>
       exact ⟨Match.No, by simp only [hb1, bind_ok, hcond, Bool.false_eq_true, ↓reduceIte]; rfl, by simp [HasFourTuple, hst]⟩
   | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
-    obtain ⟨b, hb, hb_iff⟩ := same_ends_spec row.ends ends
+    obtain ⟨b, hb, hb_iff⟩ := same_ends_spec row.incarnation.ends ends
     cases b with
     | true =>
       exact ⟨Match.Connection, by simp [hb], by simp [HasFourTuple, hst, hb_iff.mp rfl]⟩
@@ -514,11 +514,11 @@ private theorem connect_conflicts_loop_spec {M Bf Rn Rw Ow : Type}
     (hfuel : count.val - i.val ≤ fuel)
     (hprev : ∀ j : Usize, j.val < i.val → j ≠ skip → ∀ r,
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok (some r) →
-      ¬ (HasFourTuple r.state ∧ r.ends = ends)) :
+      ¬ (HasFourTuple r.incarnation.state ∧ r.incarnation.ends = ends)) :
     ∃ b, Tcp.connect_conflicts_loop mem t skip ends count i = ok b ∧
       (b = true ↔ ∃ j : Usize, j.val < count.val ∧ j ≠ skip ∧
         ∃ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok (some r) ∧
-          HasFourTuple r.state ∧ r.ends = ends) := by
+          HasFourTuple r.incarnation.state ∧ r.incarnation.ends = ends) := by
   induction fuel generalizing i with
   | zero =>
     unfold Tcp.connect_conflicts_loop
@@ -552,8 +552,8 @@ private theorem connect_conflicts_loop_spec {M Bf Rn Rw Ow : Type}
             subst hjeq; rw [ho] at hr; cases ok_inj hr
         | some row =>
           dsimp only
-          obtain ⟨b1, hb1, hb1_iff⟩ := same_ends_spec row.ends ends
-          cases hst : row.state with
+          obtain ⟨b1, hb1, hb1_iff⟩ := same_ends_spec row.incarnation.ends ends
+          cases hst : row.incarnation.state with
           | Closed | Listen =>
             simp only [bind_ok, hb1, Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hi1]
             apply ih i1 (by omega)
@@ -616,16 +616,16 @@ theorem connect_conflicts_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
 private theorem row_listen_conflicts_spec {B E : Type} (row : conn.Conn B E)
     (port : U16) (bound : conn.Bound) :
     ∃ b, row_listen_conflicts row port bound = ok b ∧
-      (b = true ↔ row.state = .Listen ∧ row.ends.local_port = port ∧
+      (b = true ↔ row.incarnation.state = .Listen ∧ row.incarnation.ends.local_port = port ∧
         bounds_overlap row.bound bound = ok true) := by
   unfold row_listen_conflicts
-  by_cases hp : (row.ends.local_port != port) = true
+  by_cases hp : (row.incarnation.ends.local_port != port) = true
   · simp only [hp, ↓reduceIte]
-    have hp' : row.ends.local_port ≠ port := by simpa [bne_iff_ne] using hp
+    have hp' : row.incarnation.ends.local_port ≠ port := by simpa [bne_iff_ne] using hp
     exact ⟨false, rfl, by simp [hp']⟩
   · simp only [hp, ↓reduceIte]
-    have hp' : row.ends.local_port = port := UScalar.eq_of_val_eq (by simpa [bne_iff_ne] using hp)
-    cases hst : row.state with
+    have hp' : row.incarnation.ends.local_port = port := UScalar.eq_of_val_eq (by simpa [bne_iff_ne] using hp)
+    cases hst : row.incarnation.state with
     | Listen =>
       have hov : ∃ b, bounds_overlap row.bound bound = ok b := by
         unfold bounds_overlap
@@ -1009,11 +1009,11 @@ theorem host_status_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     (s : Tcp M Bf Rn Rw Ow) (nm : fictionet_interface_streams.tcp.TcpName) :
     ∃ ans, Tcp.host_status mem s nm = ok ans ∧
       ((∃ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) ∧
-          row.generation = nm.generation ∧ row.state ≠ .Closed ∧
-          ∃ st, tcp_state_of row.state = ok (some st) ∧ ans = .Status st) ∨
+          row.generation = nm.generation ∧ row.incarnation.state ≠ .Closed ∧
+          ∃ st, tcp_state_of row.incarnation.state = ok (some st) ∧ ans = .Status st) ∨
        ((mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok none ∨
           ∃ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) ∧
-            (row.generation ≠ nm.generation ∨ row.state = .Closed)) ∧
+            (row.generation ≠ nm.generation ∨ row.incarnation.state = .Closed)) ∧
         ans = .Refused .ConnectionDoesNotExist)) := by
   unfold Tcp.host_status
   obtain ⟨o, _, ho, -⟩ := hRows.1 s.rows nm.row
@@ -1027,7 +1027,7 @@ theorem host_status_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         Or.inr ⟨Or.inr ⟨row, ho, Or.inl hne'⟩, rfl⟩⟩
     · have heq : row.generation = nm.generation :=
         UScalar.eq_of_val_eq (by simpa [bne_iff_ne] using hne)
-      cases hst : row.state with
+      cases hst : row.incarnation.state with
       | Closed =>
         exact ⟨.Refused .ConnectionDoesNotExist, by rw [ho, bind_ok]; simp [hne, tcp_state_of, hst],
           Or.inr ⟨Or.inr ⟨row, ho, Or.inr hst⟩, rfl⟩⟩
