@@ -1377,14 +1377,14 @@ theorem row_cache : ∀ r, some r ∈ [some row] → r.state = .Established →
     lawfulOwed, testHost, testHost, [some row], 1#usize, plainDatagram, v4, sl [], .Taken, 0#u64,
     .Dropped, testHost_count, rfl, fun _ _ => by simp [testMem, sliceRows, testHost, sl1],
     fun _ _ => ⟨fun _ => testHost.rows, by simp [testMem, sliceRows, testHost, sl1], rfl⟩,
-    row_cache, plain_syns_of, take_empty_dropped, trivial⟩)
+    row_cache, by unfold TcpLayerCalls.UnicastDestination; decide, plain_syns_of, take_empty_dropped, trivial⟩)
   (mutant Tcp.take := fun _ s _ _ _ _ => ok (.Closed, s))
   (refutes := fun claim => by
     have h := claim (mem := testMem) lawfulOwed testHost testHost [some row] 1#usize
       plainDatagram v4 (sl []) .Taken 0#u64 .Closed testHost_count rfl
       (fun _ _ => by simp [testMem, sliceRows, testHost, sl1])
       (fun _ _ => ⟨fun _ => testHost.rows, by simp [testMem, sliceRows, testHost, sl1], rfl⟩)
-      row_cache plain_syns_of rfl
+      row_cache (by unfold TcpLayerCalls.UnicastDestination; decide) plain_syns_of rfl
     rcases h with ⟨_, hdrop, _, _⟩ | ⟨_, hacc, _⟩
     · cases hdrop
     · have h20 := hacc.1; simp [TcpProtoSpec.fixedHeaderLen, sl] at h20)
