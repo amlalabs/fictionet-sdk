@@ -1603,7 +1603,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// and nothing is owed again. A partial one, without SACK (RFC 6582
     /// section 3.2 step 3): "retransmit the first unacknowledged segment".
     /// With SACK the scoreboard answers
-    /// ([`sack_recovery`](Self::sack_recovery)).
+    /// ([`sack_recovery`](Self::sack_recovery)). The Karn marker stays:
+    /// owing the hole again makes nothing ambiguous until it is resent,
+    /// which clears the marker (`sent_karn`, RFC 6298 section 3).
     #[cold]
     #[inline(never)]
     fn recovery_acked(&mut self) {
@@ -1625,7 +1627,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             self.resend = Resend::No;
         }
-        self.karn.active = false;
     }
 
     /// Initializes the RFC 5681 §4.3 per-episode segment budget (`e.segments / 2`
