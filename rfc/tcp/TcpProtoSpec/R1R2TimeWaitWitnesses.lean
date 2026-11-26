@@ -447,6 +447,9 @@ def twSyn (seq : UInt32) (ts : Option UInt32) (act : RxAction) (mss : UInt16 := 
     (opts := [.mss mss] ++ (match ts with | some v => [.timestamps v 0] | none => []))
     (action := act) (inWindow := false) (tsVal := ts)
 
+private def withTimestampOffer (x : Rx) (offer : Bool) : Rx :=
+  { x with d := { x.d with timestampOffer := offer } }
+
 /-- The new incarnation's <SYN,ACK>, with Timestamps when `ts`. -/
 def twSynAck (ts : Bool) : Tx :=
   mkTx 41 7000 4001 fSynAck (opts := [.mss 1460] ++ (if ts then [.timestamps 41 7] else []))
@@ -491,20 +494,20 @@ Timestamps; a SYN with Timestamps and a lower sequence number reopens it, and
 the new incarnation's <SYN,ACK> carries no Timestamps option. Timestamps would
 not be enabled for the new incarnation, so RFC 6191 §2 honors the SYN only if
 its sequence number is greater: it must be dropped. Whatever the old
-incarnation claims as `tsForNew`, `ReopenOk` rejects it: `true` makes the new
+incarnation observes as the offer, `ReopenOk` rejects it: `true` makes the new
 incarnation use Timestamps (`ReopenTsForNewOk`), which its <SYN,ACK> denies;
 `false` leaves the reopen outside `ActionOk`. -/
 theorem audit2_row10_no_ts_old_ts_syn_lower_seq_reopen_rejected
     (secret : Nat) (net : Network) (tolPpm : Nat) (b : Bool) (aNew : Agreed)
     (rest : List Event) :
-    ¬ ReopenOk (fun _ => cfg6191) secret net tolPpm { agreed with tsForNew := b }
-      (proj c4ActiveTr ++ [.received row10Syn]) aNew
+    ¬ ReopenOk (fun _ => cfg6191) secret net tolPpm agreed
+      (proj c4ActiveTr ++ [.received (withTimestampOffer row10Syn b)]) aNew
       [.received row10SynNew, .sent (twSynAck false)] rest := by
   rintro ⟨hvOld, hvNew, -, -, -, htie⟩
   cases b
   · exact absurd (actionOk_of_validTrace_last hvOld (by decide)) (by decide +kernel)
   · have hts : aNew.tsOk = true := by
-      rw [htie row10Syn (by simp)]
+      rw [htie (withTimestampOffer row10Syn true) (by simp)]
       decide +kernel
     have hf := synAck_without_ts_rejects_tsOk row10SynNew (twSynAck false) hvNew
       (by decide +kernel) (by decide +kernel) (by decide +kernel)
@@ -513,12 +516,12 @@ theorem audit2_row10_no_ts_old_ts_syn_lower_seq_reopen_rejected
 
 /-- **Positive, audit 2 row 10.** The same SYN, with the new incarnation's
 <SYN,ACK> carrying Timestamps: Timestamps would be enabled, and RFC 6191 §2
-honors the SYN whatever its sequence number. The tie holds with `tsForNew`,
+honors the SYN whatever its sequence number. The recorded offer matches,
 `ActionOk` takes the reopen, and the <SYN,ACK> meets `TimestampOfferOk`. -/
 theorem audit2_row10_ts_syn_ack_reopen_allowed :
-    ReopenTsForNewOk { agreed with tsForNew := true } (proj c4ActiveTr ++ [.received row10Syn])
+    ReopenTsForNewOk (proj c4ActiveTr ++ [.received (withTimestampOffer row10Syn true)])
       { agreed with tsOk := true } ∧
-    ActionOk cfg6191 { agreed with tsForNew := true } (proj c4ActiveTr) row10Syn ∧
+    ActionOk cfg6191 agreed (proj c4ActiveTr) (withTimestampOffer row10Syn true) ∧
     TimestampOfferOk { agreed with tsOk := true }
       ([.received row10SynNew rMore, .sent (twSynAck true) sMore] : List (Entry Unit)) true := by
   refine ⟨?_, by decide +kernel, ?_⟩
@@ -554,25 +557,29 @@ def row11cReopenNew : Rx := twSyn 6001 (some 8) .process
 /-- **Negative, audit 2 row 11c.** The reset counted twelve octets of
 Timestamps in TCPhdrsize, but the new incarnation's <SYN,ACK> shows that
 Timestamps would not be used, so Eff.snd.MSS was twelve and the reset had no
-cause. With `tsForNew` true the new incarnation must use Timestamps, which
+cause. With the offer enabled the new incarnation must use Timestamps, which
 its <SYN,ACK> denies; with it false the reset fails `ActionOk`. -/
 theorem audit2_row11c_tw_zero_mss_reset_without_ts_syn_ack_rejected
     (secret : Nat) (net : Network) (tolPpm : Nat) (b : Bool) (aNew : Agreed)
     (rest : List Event) :
-    ¬ ReopenOk (fun _ => cfg6191) secret net tolPpm { agreed with tsForNew := b }
-      (proj c4ActiveTr ++ [.received row11cTiny, .received row11cReopen]) aNew
+    ¬ ReopenOk (fun _ => cfg6191) secret net tolPpm agreed
+      (proj c4ActiveTr ++ [.received (withTimestampOffer row11cTiny b),
+        .received (withTimestampOffer row11cReopen b)]) aNew
       [.received row11cReopenNew, .sent (twSynAck false)] rest := by
   rintro ⟨hvOld, hvNew, -, -, -, htie⟩
   cases b
-  · have hmem : (proj c4ActiveTr, Event.received row11cTiny) ∈
-        withPrefix (proj c4ActiveTr ++ [.received row11cTiny, .received row11cReopen]) := by
-      rw [show proj c4ActiveTr ++ [Event.received row11cTiny, .received row11cReopen] =
-          (proj c4ActiveTr ++ [.received row11cTiny]) ++ [.received row11cReopen] by simp,
+  · have hmem : (proj c4ActiveTr, Event.received (withTimestampOffer row11cTiny false)) ∈
+        withPrefix (proj c4ActiveTr ++ [.received (withTimestampOffer row11cTiny false),
+          .received (withTimestampOffer row11cReopen false)]) := by
+      rw [show proj c4ActiveTr ++ [Event.received (withTimestampOffer row11cTiny false),
+          .received (withTimestampOffer row11cReopen false)] =
+          (proj c4ActiveTr ++ [.received (withTimestampOffer row11cTiny false)]) ++
+            [.received (withTimestampOffer row11cReopen false)] by simp,
         withPrefix_append, withPrefix_append]
       simp
     exact absurd (actionOk_of_validTrace_mem hvOld hmem (by decide)) (by decide +kernel)
   · have hts : aNew.tsOk = true := by
-      rw [htie row11cReopen (by simp)]
+      rw [htie (withTimestampOffer row11cReopen true) (by simp)]
       decide +kernel
     have hf := synAck_without_ts_rejects_tsOk row11cReopenNew (twSynAck false) hvNew
       (by decide +kernel) (by decide +kernel) (by decide +kernel)
@@ -611,18 +618,18 @@ def item16SynNew : Rx := twSyn 4000 (some 200) .process
 and the SYN's TSval is newer, but the new incarnation's <SYN,ACK> carries no
 Timestamps option: Timestamps would not be enabled, so only a greater
 sequence number honors the SYN, and this one is lower. `ReopenOk` rejects the
-reopen for either value of `tsForNew`. -/
+reopen for either arrival offer. -/
 theorem audit1_item16_newer_tsval_lower_seq_reopen_without_ts_syn_ack_rejected
     (secret : Nat) (net : Network) (tolPpm : Nat) (b : Bool) (aNew : Agreed)
     (rest : List Event) :
-    ¬ ReopenOk (fun _ => cfg6191) secret net tolPpm { agreedTs with tsForNew := b }
-      (proj tsTwTr ++ [.received item16Syn]) aNew
+    ¬ ReopenOk (fun _ => cfg6191) secret net tolPpm agreedTs
+      (proj tsTwTr ++ [.received (withTimestampOffer item16Syn b)]) aNew
       [.received item16SynNew, .sent (twSynAck false)] rest := by
   rintro ⟨hvOld, hvNew, -, -, -, htie⟩
   cases b
   · exact absurd (actionOk_of_validTrace_last hvOld (by decide)) (by decide +kernel)
   · have hts : aNew.tsOk = true := by
-      rw [htie item16Syn (by simp)]
+      rw [htie (withTimestampOffer item16Syn true) (by simp)]
       decide +kernel
     have hf := synAck_without_ts_rejects_tsOk item16SynNew (twSynAck false) hvNew
       (by decide +kernel) (by decide +kernel) (by decide +kernel)
@@ -632,7 +639,7 @@ theorem audit1_item16_newer_tsval_lower_seq_reopen_without_ts_syn_ack_rejected
 /-- **Positive, audit 1 item 16.** The same SYN with the <SYN,ACK> carrying
 Timestamps: a newer TSval honors it regardless of the sequence number. -/
 theorem audit1_item16_newer_tsval_lower_seq_reopen_with_ts_syn_ack_allowed :
-    ActionOk cfg6191 { agreedTs with tsForNew := true } (proj tsTwTr) item16Syn := by
+    ActionOk cfg6191 agreedTs (proj tsTwTr) (withTimestampOffer item16Syn true) := by
   decide +kernel
 
 /-! ### The setting the TIME-WAIT connection decides with (audit 2 row 10, drop side) -/
@@ -649,16 +656,16 @@ def dropSideSyn (act : RxAction) : Rx := twSyn 4000 (some 200) act
 Timestamps, the SYN carries a newer TSval and a lower sequence number, and the
 host offers Timestamps, so they would be enabled for the new incarnation: RFC
 6191 §2 honors the SYN. Silently dropping it is rejected whatever the
-connection claims as `tsForNew`: `false` is not its setting
+connection records as the arrival offer: `false` is not its setting
 (`TimestampOfferOk`), and with `true` the drop fails `ActionOk`. -/
 theorem audit2_row10_drop_side_honor_required_rejected (b : Bool) :
-    ¬ (TimestampOfferOk { agreedTs with tsForNew := b }
-        (tsTwOfferTr ++ [.received (dropSideSyn .dropSilent) rMore]) false ∧
-      ActionOk cfg6191 { agreedTs with tsForNew := b } (proj tsTwOfferTr)
-        (dropSideSyn .dropSilent)) := by
+    ¬ (TimestampOfferOk agreedTs
+        (tsTwOfferTr ++ [.received (withTimestampOffer (dropSideSyn .dropSilent) b) rMore]) false ∧
+      ActionOk cfg6191 agreedTs (proj tsTwOfferTr)
+        (withTimestampOffer (dropSideSyn .dropSilent) b)) := by
   rintro ⟨hoff, hact⟩
   cases b
-  · have h := hoff.2 tsTwOfferTr.length (dropSideSyn .dropSilent) rMore (by simp)
+  · have h := hoff.2 tsTwOfferTr.length (withTimestampOffer (dropSideSyn .dropSilent) false) rMore (by simp)
       (by decide +kernel)
     revert h
     decide +kernel
@@ -666,13 +673,13 @@ theorem audit2_row10_drop_side_honor_required_rejected (b : Bool) :
     decide +kernel
 
 /-- **Positive, audit 2 row 10, drop side.** The same SYN honored: the
-connection decides with its own setting, `tsForNew = true`, and `ActionOk`
+connection decides with its own enabled setting, and `ActionOk`
 takes the reopen. -/
 theorem audit2_row10_drop_side_honored_allowed :
-    TimestampOfferOk { agreedTs with tsForNew := true }
-      (tsTwOfferTr ++ [.received (dropSideSyn .reopen) rMore]) false ∧
-    ActionOk cfg6191 { agreedTs with tsForNew := true } (proj tsTwOfferTr)
-      (dropSideSyn .reopen) := by
+    TimestampOfferOk agreedTs
+      (tsTwOfferTr ++ [.received (withTimestampOffer (dropSideSyn .reopen) true) rMore]) false ∧
+    ActionOk cfg6191 agreedTs (proj tsTwOfferTr)
+      (withTimestampOffer (dropSideSyn .reopen) true) := by
   refine ⟨⟨fun j x m hj hsa _ s hs => ?_, fun i x m hi htw => ?_⟩, by decide +kernel⟩
   · have hlt : j < 9 := (List.getElem?_eq_some_iff.1 hj).1
     rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 by omega) with
@@ -683,7 +690,10 @@ theorem audit2_row10_drop_side_honored_allowed :
   · have hlt : i < 9 := (List.getElem?_eq_some_iff.1 hi).1
     rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 by omega) with
       rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-      first | exact absurd htw (by decide +kernel) | decide +kernel
+      simp only [tsTwOfferTr, tsTwTr, List.cons_append, List.nil_append, List.getElem?_cons_zero,
+        List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq, Entry.received.injEq] at hi
+    all_goals obtain ⟨rfl, rfl⟩ := hi
+    all_goals first | exact absurd htw (by decide +kernel) | decide +kernel
 
 /-! ### Every branch of RFC 6191 §2 -/
 
@@ -723,24 +733,25 @@ incarnation with Timestamps, older TSval, greater sequence number) is
 silently dropped: `TimeWaitReuseOk` allows it, and the drop owes no reply
 (`owedReplies` stays empty: no ACK, no challenge ACK). -/
 theorem rfc6191_silent_drop_allowed :
-    TimeWaitReuseOk { agreedTs with tsForNew := true }
-      (tsTwTr ++ [.received (twSyn 6000 (some 50) .dropSilent) rMore]) ∧
-    owedReplies { agreedTs with tsForNew := true }
-      (proj (tsTwTr ++ [.received (twSyn 6000 (some 50) .dropSilent) rMore])) = [] := by
+    TimeWaitReuseOk agreedTs
+      (tsTwOfferTr ++ [.received (twSyn 6000 (some 50) .dropSilent) rMore]) ∧
+    owedReplies agreedTs
+      (proj (tsTwOfferTr ++ [.received (twSyn 6000 (some 50) .dropSilent) rMore])) = [] := by
   refine ⟨?_, by decide +kernel⟩
   intro pe hpe
-  have hp : prefixes (tsTwTr ++ [.received (twSyn 6000 (some 50) .dropSilent) rMore]) =
-      [([], .sent tsSyn sMore),
-       ([.sent tsSyn sMore], .received tsSynAck rMore),
-       (tsTwTr.take 2, .sent tsAck sMore),
-       (tsTwTr.take 3, .user 15 .close),
-       (tsTwTr.take 4, .received tsPeerFin rMore),
-       (tsTwTr.take 5, .sent tsOurFin sMore),
-       (tsTwTr.take 6, .received tsPeerAck rMore),
-       (tsTwTr, .received (twSyn 6000 (some 50) .dropSilent) rMore)] := rfl
+  have hp : prefixes (tsTwOfferTr ++ [.received (twSyn 6000 (some 50) .dropSilent) rMore]) =
+      [([], .user 0 (.setTimestampOffer true)),
+       (tsTwOfferTr.take 1, .sent tsSyn sMore),
+       (tsTwOfferTr.take 2, .received tsSynAck rMore),
+       (tsTwOfferTr.take 3, .sent tsAck sMore),
+       (tsTwOfferTr.take 4, .user 15 .close),
+       (tsTwOfferTr.take 5, .received tsPeerFin rMore),
+       (tsTwOfferTr.take 6, .sent tsOurFin sMore),
+       (tsTwOfferTr.take 7, .received tsPeerAck rMore),
+       (tsTwOfferTr, .received (twSyn 6000 (some 50) .dropSilent) rMore)] := rfl
   rw [hp] at hpe
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hpe
-  rcases hpe with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  rcases hpe with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
     trivial
 
 /-- **Negative, silent drop.** The same SYN answered with an ACK (a challenge
@@ -748,15 +759,15 @@ ACK is `RxAction.replyAck` too), or taken to reopen, violates
 `TimeWaitReuseOk`: RFC 6191 §2 "Otherwise, silently drop the incoming SYN
 segment". -/
 theorem rfc6191_drop_with_ack_or_reopen_rejected :
-    ¬ TimeWaitReuseOk { agreedTs with tsForNew := true }
-      (tsTwTr ++ [.received (twSyn 6000 (some 50) .replyAck) rMore]) ∧
-    ¬ TimeWaitReuseOk { agreedTs with tsForNew := true }
-      (tsTwTr ++ [.received (twSyn 6000 (some 50) .reopen) rMore]) := by
+    ¬ TimeWaitReuseOk agreedTs
+      (tsTwOfferTr ++ [.received (twSyn 6000 (some 50) .replyAck) rMore]) ∧
+    ¬ TimeWaitReuseOk agreedTs
+      (tsTwOfferTr ++ [.received (twSyn 6000 (some 50) .reopen) rMore]) := by
   refine ⟨fun h => ?_, fun h => ?_⟩
-  · have h1 := h _ (mem_prefixes_snoc tsTwTr (.received (twSyn 6000 (some 50) .replyAck) rMore))
+  · have h1 := h _ (mem_prefixes_snoc tsTwOfferTr (.received (twSyn 6000 (some 50) .replyAck) rMore))
     revert h1
     decide +kernel
-  · have h1 := h _ (mem_prefixes_snoc tsTwTr (.received (twSyn 6000 (some 50) .reopen) rMore))
+  · have h1 := h _ (mem_prefixes_snoc tsTwOfferTr (.received (twSyn 6000 (some 50) .reopen) rMore))
     revert h1
     decide +kernel
 
@@ -764,7 +775,7 @@ theorem rfc6191_drop_with_ack_or_reopen_rejected :
 the new incarnation and a greater sequence number, dropping the SYN violates
 `TimeWaitReuseOk`. -/
 theorem rfc6191_honor_required_drop_rejected :
-    ¬ TimeWaitReuseOk { agreedTs with tsForNew := false }
+    ¬ TimeWaitReuseOk agreedTs
       (tsTwTr ++ [.received (twSyn 6000 (some 50) .dropSilent) rMore]) := by
   intro h
   have h1 := h _ (mem_prefixes_snoc tsTwTr (.received (twSyn 6000 (some 50) .dropSilent) rMore))
@@ -790,7 +801,7 @@ def listenTr (offer synTs ackTs : Bool) : List (Entry Unit) :=
 private theorem listenTr_rule (offer synTs ackTs : Bool) :
     TimestampOfferOk agreed (listenTr offer synTs ackTs) false ↔
       ((!(lSynAck ackTs).seg.tsValues.isEmpty) =
-        (timestampOfferNow agreed ((listenTr offer synTs ackTs).take 3) &&
+        (timestampOfferNow agreed ((listenTr offer synTs ackTs).take 2) &&
           !(lSyn synTs).seg.tsValues.isEmpty)) := by
   constructor
   · intro h
@@ -837,8 +848,8 @@ theorem audit2_row11b_offer_on_syn_ack_without_ts_rejected :
   · have := (listenTr_rule _ _ _).1 h
     revert this; decide +kernel
 
-private def futureOfferAgreed (initial future : Bool) : Agreed :=
-  { agreed with tsOk := initial, pawsEnabled := initial, tsForNew := future }
+private def futureOfferAgreed (initial : Bool) : Agreed :=
+  { agreed with tsOk := initial, pawsEnabled := initial }
 
 private def passiveTimeWaitTrace (initial : Bool) : List (Entry Unit) :=
   let options v e := if initial then [.timestamps v e] else []
@@ -852,10 +863,11 @@ private def passiveTimeWaitTrace (initial : Bool) : List (Entry Unit) :=
      .sent (mkTx 12 1002 5002 fAck (opts := options 12 11)) sMore]
 
 private def nextPassiveSyn (initial : Bool) : Rx :=
-  { twSyn 4000 (some 200) (if initial then .dropSilent else .reopen) with t := 13 }
+  { withTimestampOffer (twSyn 4000 (some 200) (if initial then .dropSilent else .reopen))
+      (!initial) with t := 13 }
 
 private theorem passive_time_wait_reads_future_offer (initial : Bool) :
-    TimestampOfferOk (futureOfferAgreed initial (!initial))
+    TimestampOfferOk (futureOfferAgreed initial)
       (passiveTimeWaitTrace initial ++ [.received (nextPassiveSyn initial) rMore]) false := by
   refine ⟨?_, ?_⟩
   · intro j x m hj hsa _ s hs
@@ -884,6 +896,7 @@ private theorem passive_time_wait_reads_future_offer (initial : Bool) :
       simp only [passiveTimeWaitTrace, listenTr, List.cons_append, List.nil_append,
         List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq,
         Entry.received.injEq] at hi
+    all_goals obtain ⟨rfl, rfl⟩ := hi
     · exact absurd htw (by cases initial <;> decide +kernel)
     · exact absurd htw (by cases initial <;> decide +kernel)
     · exact absurd htw (by cases initial <;> decide +kernel)
@@ -892,7 +905,7 @@ private theorem passive_time_wait_reads_future_offer (initial : Bool) :
 /-- After offering Timestamps on the first <SYN,ACK>, a subsequent request
 disables them for the later TIME-WAIT decision. -/
 theorem time_wait_uses_disabled_future_timestamp_offer :
-    let a := futureOfferAgreed true false
+    let a := futureOfferAgreed true
     let tr := passiveTimeWaitTrace true
     timeWait a (proj tr) = true ∧
     TimestampOfferOk a (tr ++ [.received (nextPassiveSyn true) rMore]) false ∧
@@ -902,12 +915,118 @@ theorem time_wait_uses_disabled_future_timestamp_offer :
 /-- A handshake without Timestamps can enable the offer for the next
 incarnation, so TIME-WAIT can honor a new SYN carrying the option. -/
 theorem time_wait_uses_enabled_future_timestamp_offer :
-    let a := futureOfferAgreed false true
+    let a := futureOfferAgreed false
     let tr := passiveTimeWaitTrace false
     timeWait a (proj tr) = true ∧
     TimestampOfferOk a (tr ++ [.received (nextPassiveSyn false) rMore]) false ∧
     ActionOk cfg6191 a (proj tr) (nextPassiveSyn false) := by
   exact ⟨by decide +kernel, passive_time_wait_reads_future_offer false, by decide +kernel⟩
+
+private def offerChangedBeforeSynAck (initial wireOffer : Bool) : List (Entry Unit) :=
+  [.user 1 (.openPassive none), .user 2 (.setTimestampOffer initial),
+   .received (lSyn true) rMore, .user 6 (.setTimestampOffer (!initial)),
+   .sent { lSynAck wireOffer with t := 7 } sMore]
+
+/-- A request following the peer SYN leaves the first SYN,ACK tied to the
+offer in effect at acceptance. -/
+theorem passive_syn_acceptance_fixes_timestamp_presence (initial wireOffer : Bool) :
+    TimestampOfferOk agreed (offerChangedBeforeSynAck initial wireOffer) false ↔
+      wireOffer = initial := by
+  constructor
+  · intro h
+    have observed := h.1 4 _ _ rfl (by cases wireOffer <;> decide +kernel)
+      (by cases initial <;> cases wireOffer <;> decide +kernel) (lSyn true).seg
+      (by cases initial <;> cases wireOffer <;> decide +kernel)
+    revert observed
+    cases initial <;> cases wireOffer <;> decide +kernel
+  · intro h
+    subst wireOffer
+    refine ⟨?_, ?_⟩
+    · intro j x m hj hsa _ peer hp
+      have hjlt : j < 5 := (List.getElem?_eq_some_iff.1 hj).1
+      rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 by omega) with
+        rfl | rfl | rfl | rfl | rfl <;>
+        simp only [offerChangedBeforeSynAck, List.getElem?_cons_zero, List.getElem?_cons_succ,
+          Option.some.injEq, reduceCtorEq, Entry.sent.injEq] at hj
+      obtain ⟨rfl, rfl⟩ := hj
+      have firstPeer : peerInitialSyn (proj ((offerChangedBeforeSynAck initial initial).take 4)) =
+          some (lSyn true).seg := by cases initial <;> decide +kernel
+      rw [firstPeer] at hp
+      cases hp
+      cases initial <;> decide +kernel
+    · intro j x m hj htw
+      have hjlt : j < 5 := (List.getElem?_eq_some_iff.1 hj).1
+      rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 by omega) with
+        rfl | rfl | rfl | rfl | rfl <;> exact absurd htw (by cases initial <;> decide +kernel)
+
+private def timeWaitOfferOff : List (Entry Unit) :=
+  tsTwTr ++ [.user 37 (.setTimestampOffer false)]
+
+private def timeWaitDrop : Rx := { dropSideSyn .dropSilent with t := 38 }
+
+private def timeWaitOfferOn : List (Entry Unit) :=
+  timeWaitOfferOff ++ [.received timeWaitDrop rMore, .user 39 (.setTimestampOffer true)]
+
+private def timeWaitReopen : Rx := withTimestampOffer (dropSideSyn .reopen) true
+
+private theorem timeWait_offer_history_ok :
+    TimestampOfferOk agreedTs (timeWaitOfferOn ++ [.received timeWaitReopen rMore]) false := by
+  refine ⟨?_, ?_⟩
+  · intro j x m hj hsa _ _ _
+    have hlt : j < 11 := (List.getElem?_eq_some_iff.1 hj).1
+    rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨
+        j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 ∨ j = 10 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      simp only [timeWaitOfferOn, timeWaitOfferOff, tsTwTr, List.cons_append, List.nil_append,
+        List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq,
+        Entry.sent.injEq] at hj
+    all_goals obtain ⟨rfl, rfl⟩ := hj
+    all_goals exact absurd hsa (by decide +kernel)
+  · intro j x m hj htw
+    have hlt : j < 11 := (List.getElem?_eq_some_iff.1 hj).1
+    rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨
+        j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 ∨ j = 10 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      simp only [timeWaitOfferOn, timeWaitOfferOff, tsTwTr, List.cons_append, List.nil_append,
+        List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq,
+        Entry.received.injEq] at hj
+    all_goals obtain ⟨rfl, rfl⟩ := hj
+    all_goals first | exact absurd htw (by decide +kernel) | decide +kernel
+
+/-- The same TIME-WAIT row drops a SYN with the offer off, then honors the
+same timestamp and sequence after a user call enables the offer. -/
+theorem time_wait_reads_each_arrival_after_setting :
+    timeWait agreedTs (proj timeWaitOfferOff) = true ∧
+    timeWait agreedTs (proj timeWaitOfferOn) = true ∧
+    TimestampOfferOk agreedTs (timeWaitOfferOn ++ [.received timeWaitReopen rMore]) false ∧
+    ActionOk cfg6191 agreedTs (proj timeWaitOfferOff) timeWaitDrop ∧
+    ActionOk cfg6191 agreedTs (proj timeWaitOfferOn) timeWaitReopen ∧
+    ReopenTsForNewOk (proj timeWaitOfferOn ++ [.received timeWaitReopen]) agreedTs := by
+  refine ⟨by decide +kernel, by decide +kernel, timeWait_offer_history_ok,
+    by decide +kernel, by decide +kernel, ?_⟩
+  intro x hx
+  have he : x = timeWaitReopen := Event.received.inj (Option.some.inj (hx.symm.trans rfl))
+  subst x
+  decide +kernel
+
+/-- A wire decision cannot supply its own offer when the settings history
+says otherwise, in either direction. -/
+theorem time_wait_rejects_invented_timestamp_offers :
+    ¬ TimestampOfferOk agreedTs
+      (timeWaitOfferOff ++ [.received (withTimestampOffer timeWaitReopen true) rMore]) false ∧
+    ¬ TimestampOfferOk agreedTs
+      (timeWaitOfferOn ++ [.received (withTimestampOffer timeWaitDrop false) rMore]) false := by
+  refine ⟨?_, ?_⟩
+  · intro h
+    have seen := h.2 timeWaitOfferOff.length (withTimestampOffer timeWaitReopen true) rMore
+      (by simp) (by decide +kernel)
+    revert seen
+    decide +kernel
+  · intro h
+    have seen := h.2 timeWaitOfferOn.length (withTimestampOffer timeWaitDrop false) rMore
+      (by simp) (by decide +kernel)
+    revert seen
+    decide +kernel
 
 private def changedOfferRetry (initial retry : Bool) : List (Entry Unit) :=
   listenTr initial true initial ++
