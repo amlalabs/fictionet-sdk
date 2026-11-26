@@ -557,7 +557,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     let pipe_cwnd = sub0(self.congestion.cwnd, self.send_cold.sack_resent);
                     let pipe_win = min64(self.send.window, pipe_cwnd);
                     let pipe_room = sub0(self.send.una.saturating_add(pipe_win), self.send.next);
-                    min64(raw, pipe_room)
+                    // RFC 6675 section 5, steps C and C.5: new data goes
+                    // only while "cwnd - pipe >= 1 SMSS".
+                    let cwnd_room = sub0(self.send.una.saturating_add(pipe_cwnd), self.send.next);
+                    if cwnd_room < self.congestion.mss {
+                        0
+                    } else {
+                        min64(raw, pipe_room)
+                    }
                 } else {
                     raw
                 }
