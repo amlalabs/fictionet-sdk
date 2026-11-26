@@ -679,6 +679,50 @@ theorem rtt_expire_preserves_rto_sync {M : Type} (a : Agreed) (tr : List (Entry 
 #print axioms congestion_cubic_timeout_spec
 #print axioms rtoAfter_snoc_timerExpired
 #print axioms rtt_expire_spec
+/-- A native retransmission backoff retains the estimate represented in the
+endpoint history for the recorded expiry. -/
+theorem rtt_expire_preserves_estimate_containment {M : Type}
+    (cfg : fictionet_core.rtt.TcpConfig) (a : Agreed) (tr : List (Entry M)) (t : Nat)
+    (before after : fictionet_core.rtt.Tcp) (syn : Bool)
+    (valid : (RttProofs.config cfg).Valid) (bounded : (RttProofs.tcp before).Bounded)
+    (run : fictionet_core.rtt.Tcp.expire cfg before syn = ok after)
+    (outstanding : (earliestOutstanding a (proj tr)).isSome = true)
+    (contains : RttSpec.Precision.ContainsEstimate (RttProofs.tcp before).estimate
+      (rtoAfter tcpEndpointConfig.rto a tr).estimate) :
+    RttSpec.Precision.ContainsEstimate (RttProofs.tcp after).estimate
+      (rtoAfter tcpEndpointConfig.rto a (tr ++ [.timerExpired t])).estimate := by
+  obtain ⟨actual, expired, native⟩ :=
+    ok_of_spec (RttProofs.tcp_expire_spec cfg before syn valid bounded)
+  rw [run] at expired
+  obtain rfl := Result.ok_injective expired
+  rw [native, rtoAfter_snoc_timerExpired _ _ _ _ outstanding]
+  exact contains
+
+/-- Receiving the ACK that starts data can reset the short-SYN timeout
+without changing the estimator represented in the endpoint log. -/
+theorem rtt_begin_data_preserves_estimate_containment {M : Type}
+    (p : RtoProfile) (a : Agreed) (tr : List (Entry M)) (x : Rx) (m : RecvMore)
+    (before after : fictionet_core.rtt.Tcp)
+    (run : fictionet_core.rtt.Tcp.begin_data before = ok after)
+    (contains : RttSpec.Precision.ContainsEstimate (RttProofs.tcp before).estimate
+      (rtoAfter p a tr).estimate) :
+    RttSpec.Precision.ContainsEstimate (RttProofs.tcp after).estimate
+      (rtoAfter p a (tr ++ [.received x m])).estimate := by
+  obtain ⟨actual, started, native⟩ := ok_of_spec (RttProofs.tcp_begin_data_spec before)
+  rw [run] at started
+  obtain rfl := Result.ok_injective started
+  have logged : (rtoAfter p a (tr ++ [.received x m])).estimate = (rtoAfter p a tr).estimate := by
+    conv_lhs => unfold rtoAfter
+    rw [prefixes_snoc_rto, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    change (rtoStep p a (rtoAfter p a tr) (tr, .received x m)).estimate = _
+    unfold rtoStep
+    dsimp only
+    split <;> rfl
+  rw [native, logged]
+  exact contains
+
+#print axioms rtt_expire_preserves_estimate_containment
+#print axioms rtt_begin_data_preserves_estimate_containment
 #print axioms rtt_expire_preserves_rto_sync
 
 end TcpLayerTopTimersTickRto
