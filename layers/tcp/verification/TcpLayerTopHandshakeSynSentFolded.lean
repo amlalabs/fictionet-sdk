@@ -2,6 +2,7 @@ import TcpLayerTopDataPhase
 import TcpLayerTopHandshakeSynSentDropStep
 import TcpLayerTopHandshakeSynSentResetStep
 import TcpLayerTopHandshakeArrivalRoute
+import TcpLayerTopHandshakeListenBackpressure
 import TcpLayerSynSent
 
 open Aeneas Aeneas.Std Result
@@ -287,7 +288,73 @@ def QuietSynSentNonProcess {Bf Rn : Type} (time : Nat) (row : conn.Conn Bf Rn)
   ¬ (row.timers.wake.val ≤ time ∧ row.timers.wake < seq.FAR) ∧
   ∃ close, SynSentQuietOutcome row flags wireAck close
 
-/-- Remaining SYN-SENT arrivals after the decoded quiet drop and reset branches. -/
+/-- The native quiet SYN-SENT branch that requires a reset slot. -/
+def QuietSynSentFullReset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
+    (time : Nat) (row : conn.Conn Bf Rn) (flags : U8) (wireAck : U32) : Prop :=
+  s.owed_len.val = ((owedLaw laws).view s.owed).length ∧
+  row.send.iss.val < row.send.max.val ∧
+  ¬ (row.timers.wake.val ≤ time ∧ row.timers.wake < seq.FAR) ∧
+  ((flags &&& arrive.RST) != 0#u8) = false ∧
+  ((flags &&& arrive.ACK) != 0#u8) = true ∧
+  ∀ ack, seq.lift_seq row.send.una wireAck = ok ack →
+    ((ack <= row.send.iss) || (ack > row.send.max)) = true
+
+/-- Backpressure on an invalid ACK that needs a reset leaves the packet offered
+and advances both the host and selected SYN-SENT row clocks. -/
+theorem arrive_synSent_full_reset {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
+    {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
+    {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns}
+    {slot : Usize} {row : conn.Conn Bf Rn}
+    (rel : TcpTopRel mem laws config key s l h)
+    (prepare : s.owed_len.val = ((owedLaw laws).view s.owed).length →
+      OwesPrepare (tcpTakes mem) s now)
+    (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
+    (network : network_of src dst = ok (some net))
+    (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (syns : syns_of dg = ok sy)
+    (ignore : syn_ignored decoded.fields.flags sy net = ok false)
+    (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
+      ok (some slot))
+    (selected : SlotSome mem s slot row) (state : row.state = .SynSent)
+    (guard : QuietSynSentFullReset laws s ((tcpHostForm config.receive_bytes key).clock l now)
+      row decoded.fields.flags decoded.fields.acknowledgment) :
+    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+  obtain ⟨full, sent, quiet, noRst, ackSet, badAck⟩ := guard
+  obtain ⟨ce, ceRead⟩ := TcpLayerTopHandshakeRowSpecs.ce_of_spec net dg
+  obtain ⟨input, below, inputBytes, _⟩ := below_transport_eq h proto dg addresses network datagram
+  refine TcpLayerTopHandshakeListenBackpressure.arrive_handshake_reset_full now proto dg
+    src dst net bytes sy ce input decoded slot row rel (fun _ => prepare full) network decode ignore
+    find selected (Or.inr ⟨state, sent, quiet⟩) full ?_ inputBytes below ?_
+  · intro sg parsed
+    obtain ⟨_, _, _, dataFits, _⟩ :=
+      TcpLayerTopDataTake.decode_received_ok_bounds net bytes decoded decode
+    obtain ⟨actual, actualParse, _, wireAck, flags, _, _, _, _, _⟩ :=
+      seg_of_spec decoded bytes dataFits
+    obtain rfl := TcpLayerArrive.ok_inj (parsed.symm.trans actualParse)
+    obtain ⟨_, _, rows, _, _⟩ := rel.witness
+    have tuple : HasFourTuple row.state := by rw [state]; trivial
+    obtain ⟨_, _, unaNext, nextMax, maxLimit, _⟩ :=
+      (rows.slot_wf slot row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 tuple
+    have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
+    have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
+    obtain ⟨_, _, _, rowRead⟩ := selected
+    obtain ⟨ack, lift, wouldReset⟩ :=
+      TcpLayerTopHandshakeSynSentTake.row_would_owe_reset_synSent_spec
+        mem s slot row sg rowRead state unaLimit
+    rw [wireAck] at lift
+    rw [wouldReset, flags, noRst, ackSet]
+    simp only [Bool.false_eq_true, ↓reduceIte, badAck ack lift]
+  · intro r after take
+    refine takes_arrive_of_take_with_ce mem s after now proto dg (r := r) addresses network datagram syns ceRead ?_
+    cases ce <;> simpa only [Tcp.take_with_ce, Bool.false_eq_true, ↓reduceIte] using take
+
+/-- Remaining SYN-SENT arrivals after the decoded quiet and full reset ring branches. -/
 def SynSentRemainder {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) : Prop :=
@@ -304,6 +371,8 @@ def SynSentRemainder {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
     SlotSome mem s slot row → row.state = .SynSent →
     ¬ QuietSynSentNonProcess ((tcpHostForm config.receive_bytes key).clock l now) row decoded.fields.flags decoded.fields.acknowledgment →
+    ¬ QuietSynSentFullReset laws s ((tcpHostForm config.receive_bytes key).clock l now)
+      row decoded.fields.flags decoded.fields.acknowledgment →
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg))
 
 /-- Select the checked SYN-SENT nonprocessing branch from the dispatcher inputs and pass the
@@ -313,6 +382,8 @@ theorem connected_synSent_of_remainder {M Bf Rn Rw Ow : Type}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (rel : TcpTopRel mem laws config key s l h)
+    (prepare : s.owed_len.val = ((owedLaw laws).view s.owed).length →
+      OwesPrepare (tcpTakes mem) s now)
     (remainder : SynSentRemainder mem laws config key s l h now) :
     TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival mem laws config key s l h now .SynSent := by
   classical
@@ -340,10 +411,15 @@ theorem connected_synSent_of_remainder {M Bf Rn Rw Ow : Type}
       rfl
     subst decoded'
     exact outcome
-  · exact remainder proto dg src dst net bytes decoded sy slot row addresses network datagram decode
-      syns ignore find selected state quiet
+  · by_cases full : QuietSynSentFullReset laws s ((tcpHostForm config.receive_bytes key).clock l now)
+        row decoded.fields.flags decoded.fields.acknowledgment
+    · exact arrive_synSent_full_reset rel prepare addresses network datagram decode syns ignore
+        find selected state full
+    · exact remainder proto dg src dst net bytes decoded sy slot row addresses network datagram decode
+        syns ignore find selected state quiet full
 
 #print axioms arrive_synSent_quiet
+#print axioms arrive_synSent_full_reset
 #print axioms connected_synSent_of_remainder
 
 end TcpLayerTopHandshakeSynSentFolded
