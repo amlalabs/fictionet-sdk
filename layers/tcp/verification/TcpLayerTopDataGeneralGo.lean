@@ -1344,7 +1344,7 @@ theorem goStep_slice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair arv (.tcb inc.pair)) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧ StageKeep c c5 ∧
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧ StageKeep c c5 ∧ c'.recv.early = c6.recv.early ∧
       let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
           (boardSeqs (boardOf ((runsLaw laws).view c6.recv.early.rows) c6.recv.early.len)) samp;
       let inc' := procInc inc [Entry.received x m];
@@ -1365,7 +1365,11 @@ theorem goStep_slice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨c5, c6, h6, hk, hx, hcl, hncl⟩ :=
     goStep_slice_recv hRows hslot hmatch0 env hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest
       hrfin hfin hverd hce_back hbytes hdata samp hsamp
-  refine ⟨c5, c6, h6, hk, ?_⟩
+  have hearly : c'.recv.early = c6.recv.early := by
+    by_cases h6c : c6.state = .Closed
+    · rw [hcl h6c]
+    · obtain ⟨u, -, hu⟩ := hncl h6c; rw [hu]
+  refine ⟨c5, c6, h6, hk, hearly, ?_⟩
   intro x inc' t l'
   have hrecvx := hx.1
   refine ⟨hrecvx, fun hacks hok => ?_⟩
@@ -1618,7 +1622,7 @@ theorem goStep_slice_fresh {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
           tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧ StageKeep c c5 ∧
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧ StageKeep c c5 ∧ c'.recv.early = c6.recv.early ∧
       let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
           (boardSeqs (boardOf ((runsLaw laws).view c6.recv.early.rows) c6.recv.early.len)) samp;
       let inc' := procInc inc [Entry.received x m];
@@ -1627,8 +1631,8 @@ theorem goStep_slice_fresh {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
       (ProcRowOk mem laws config key s' l' at_ c' inc' →
       ProcOut mem laws config key s' cs l t at_ c c' init inc x m [] inc' none) := by
-  obtain ⟨c5, c6, h6, hk, hx⟩ := goStep_slice hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hurg hak hce_back hbytes hdata hnet m hlocal hret samp hsamp hports hfits hdispatch
-  refine ⟨c5, c6, h6, hk, ?_⟩
+  obtain ⟨c5, c6, h6, hk, he, hx⟩ := goStep_slice hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hurg hak hce_back hbytes hdata hnet m hlocal hret samp hsamp hports hfits hdispatch
+  refine ⟨c5, c6, h6, hk, he, ?_⟩
   intro x inc' t l'
   exact ⟨hx.1, fun hok => hx.2 (go_slice_acks hrel hR hRows hcs_nm hmatch0 hnow hfresh) hok⟩
 
@@ -1754,7 +1758,7 @@ theorem goStep_slice_take {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
           tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧ StageKeep c c5 ∧
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧ StageKeep c c5 ∧ c'.recv.early = c6.recv.early ∧
       let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
           (boardSeqs (boardOf ((runsLaw laws).view c6.recv.early.rows) c6.recv.early.len)) samp;
       let inc' := procInc inc [Entry.received x m];
