@@ -715,14 +715,12 @@ theorem advance_una_inner_frame (x d : conn.Conn B E) (ack : U64)
       rw [← ok_inj h]
       exact ⟨by rw [r1]; exact h1.1, by rw [r2]; exact h1.2.1, by rw [r3]; exact h1.2.2⟩
     · split at h
-      · split at h
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          split at h
-          · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-            obtain ⟨r1, r2, r3⟩ := set_retransmit_frame iR iM eR eM _ _ _ hx2
-            rw [← ok_inj h]
-            exact ⟨by rw [r1]; exact h1.1, by rw [r2]; exact h1.2.1, by rw [r3]; exact h1.2.2⟩
-          · rw [← ok_inj h]; exact h1
+      · obtain ⟨_, _, h⟩ := bind_ok_inv h
+        split at h
+        · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
+          obtain ⟨r1, r2, r3⟩ := set_retransmit_frame iR iM eR eM _ _ _ hx2
+          rw [← ok_inj h]
+          exact ⟨by rw [r1]; exact h1.1, by rw [r2]; exact h1.2.1, by rw [r3]; exact h1.2.2⟩
         · rw [← ok_inj h]; exact h1
       · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
         obtain ⟨r1, r2, r3⟩ := set_retransmit_frame iR iM eR eM _ _ _ hx2
@@ -827,8 +825,6 @@ theorem zwp_acked_frame (x d : conn.Conn B E) (h : alive.Conn.zwp_acked iR iM eR
     d.recv = x.recv ∧ d.state = x.state ∧ d.send = x.send := by
   unfold alive.Conn.zwp_acked at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
   obtain ⟨r1, r2, r3⟩ := refresh_cold_mask_frame iR iM eR eM _ d h
   exact ⟨r1, r2, r3⟩
 
@@ -1166,13 +1162,11 @@ theorem advance_una_inner_ef (x d : conn.Conn B E) (ack : U64)
       have r1 := set_retransmit_ef iR iM eR eM _ _ _ hx2
       rw [← ok_inj h]; exact r1.trans h1
     · split at h
-      · split at h
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          split at h
-          · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-            have r1 := set_retransmit_ef iR iM eR eM _ _ _ hx2
-            rw [← ok_inj h]; exact r1.trans h1
-          · rw [← ok_inj h]; exact h1
+      · obtain ⟨_, _, h⟩ := bind_ok_inv h
+        split at h
+        · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
+          have r1 := set_retransmit_ef iR iM eR eM _ _ _ hx2
+          rw [← ok_inj h]; exact r1.trans h1
         · rw [← ok_inj h]; exact h1
       · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
         have r1 := set_retransmit_ef iR iM eR eM _ _ _ hx2
@@ -1239,8 +1233,6 @@ theorem zwp_acked_ef (x d : conn.Conn B E) (h : alive.Conn.zwp_acked iR iM eR eM
     d.recv_cold.early_fin = x.recv_cold.early_fin := by
   unfold alive.Conn.zwp_acked at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
   exact (refresh_cold_mask_ef iR iM eR eM _ d h :)
 
 theorem init_recovery_budget_ef (x d : conn.Conn B E) (flight una next : U64)
@@ -3595,11 +3587,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
             | arrive.Step.Go => ok (arrive.Reply.None, { self2 with owes := b7 })
             | arrive.Step.Drop => ok (arrive.Reply.None, { self2 with owes := b7 })
             | arrive.Step.Reset r => ok (r, { self2 with owes := b7 })
-        else do
-          let (e0, b6) ← match self1.agreed.ecn with
-            | conn.Ecn.Off => ok (conn.Ecn.Off, false)
-            | conn.Ecn.On => ok (conn.Ecn.On, true)
-          ok (arrive.Reply.None, { self1 with agreed := { self1.agreed with ecn := e0 } })) = ok (reply, c') := by
+        else ok (arrive.Reply.None, self1)) = ok (reply, c') := by
     intro hr hnm
     have hmf : (negotiated && core.option.Option.is_none sg.stamps) = false :=
       Bool.eq_false_iff.mpr (fun ht => hnm (hmiss_iff.mp ht))
@@ -3811,10 +3799,6 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     have h1 := hno_rst hr hnm
     simp only [hPf, hinT, not_true_eq_false, decide_false, Bool.false_and, Bool.or_self,
       Bool.false_eq_true, ↓reduceIte, hs, ha, bind_ok, uncurry_apply_pair] at h1
-    obtain ⟨⟨e0, _⟩, he0, h1⟩ := bind_ok_inv h1
-    have he0_eq : e0 = c.agreed.ecn := by
-      cases hx : c.agreed.ecn <;> rw [hx] at he0 <;> exact (Prod.mk.inj (ok_inj he0)).1.symm
-    subst he0_eq
     have e := ok_inj h1
     simp only [Prod.mk.injEq] at e
     exact ⟨e.1.symm, e.2.symm⟩
