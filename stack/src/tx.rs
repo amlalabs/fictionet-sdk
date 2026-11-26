@@ -587,29 +587,36 @@ impl Stack {
                 link_request: ip_hdr.requested,
             });
         }
-        let hop = ip_hdr.requested.next_hop;
-        if matches!(hop, Address::V4(_)) & (self.link.addresses_len == 0) {
+        self.prepare_udp_unresolved_eth(udp, now, &ip_hdr.requested)
+    }
+
+    /// Refuses a datagram whose next hop failed resolution. Otherwise asks
+    /// the link to resolve the hop and defers the chosen socket.
+    #[cold]
+    #[inline(never)]
+    fn prepare_udp_unresolved_eth<M: UdpMemory>(
+        &mut self,
+        udp: &mut Udp<M>,
+        now: u64,
+        request: &Frame<u32>,
+    ) -> UdpEthStep {
+        let hop = request.next_hop;
+        if self.link.resolution_failed(hop)
+            || (matches!(hop, Address::V4(_)) && self.link.addresses_len == 0)
+        {
             udp.unsent(now, SendRefusal::LocalNetwork);
             drain_udp_pulls(udp, now);
             return UdpEthStep::Retry;
         }
-        self.link.want(now, &ip_hdr.requested);
-        if self.defer_udp_eth(udp, now) {
+        self.link.want(now, request);
+        self.sync_link_due();
+        let was_chosen = udp.chosen != usize::MAX;
+        udp.deferred(now);
+        if was_chosen | (self.link.owed_len > 0) {
             UdpEthStep::DrainLink
         } else {
             UdpEthStep::None
         }
-    }
-
-    /// Cold tail of [`Self::prepare_udp_eth`] after `link.want`: marks the
-    /// prepared UDP socket deferred and returns whether to drain link / retry.
-    #[cold]
-    #[inline(never)]
-    fn defer_udp_eth<M: UdpMemory>(&mut self, udp: &mut Udp<M>, now: u64) -> bool {
-        self.sync_link_due();
-        let was_chosen = udp.chosen != usize::MAX;
-        udp.deferred(now);
-        was_chosen | (self.link.owed_len > 0)
     }
 
     /// Emits a prepared UDP datagram over Ethernet into `out`, zero-padding
