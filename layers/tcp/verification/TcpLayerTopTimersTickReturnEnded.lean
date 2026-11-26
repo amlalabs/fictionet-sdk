@@ -61,8 +61,9 @@ theorem proj_retEntries (t : Nat) (fresh : Bool) : proj (retEntries t fresh) = [
   cases fresh <;> rfl
 
 theorem retEntries_quiet (t : Nat) (fresh : Bool) : ∀ e ∈ retEntries t fresh, QuietEntry e :=
-  fun e he => TcpLayerTopTimersTickCloseLog.closeEntry_quiet
-    (retAll_close t fresh e (List.mem_append_left _ he))
+  fun e he => by
+    cases fresh <;> simp [retEntries] at he <;>
+      rcases he with rfl | he <;> first | trivial | rcases he with rfl | rfl <;> trivial
 
 theorem retEntries_time (t : Nat) (fresh : Bool) : ∀ e ∈ retEntries t fresh, e.time = t :=
   fun e he => TcpLayerTopTimersTickCloseLog.closeEntry_time

@@ -68,8 +68,11 @@ theorem closeEvs_no_wire_close_of_close {nm t : Nat} {p : Lookup.Pair AddressesR
   rcases closes e member with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl <;>
     intro equal <;> cases equal
 
-theorem closeEntry_quiet {t : Nat} {e : Entry Msg} (h : CloseEntry t e) : QuietEntry e := by
-  rcases h with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl <;> trivial
+theorem closeEntry_quiet {t : Nat} {e : Entry Msg} (h : CloseEntry t e)
+    (notHard : ∀ t0 passive, e ≠ .wire (.closed t0 (.hardIcmp passive))) : QuietEntry e := by
+  rcases h with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl <;> try trivial
+  cases c <;> try trivial
+  exact (notHard _ _ rfl).elim
 
 theorem closeEntry_time {t : Nat} {e : Entry Msg} (h : CloseEntry t e) : e.time = t := by
   rcases h with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl <;> rfl
