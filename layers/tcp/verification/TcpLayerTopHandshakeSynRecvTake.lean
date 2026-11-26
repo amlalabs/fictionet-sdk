@@ -406,6 +406,35 @@ theorem find_after_tick_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       obtain ⟨row, selectedSlot, _⟩ := found selected rfl
       exact Or.inl ⟨selected, row, selectedSlot, lookup⟩
 
+/-- After the selected row expires and the second lookup finds no match,
+the rest of the native take is exactly a closed-port take on the ticked host
+at the effective clock. This lets the closed-port proof consume the actual
+timer writeback and event prefix. -/
+theorem take_general_after_tick_no_match_eq {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow)
+    (s clocked ticked : Tcp M Bf Rn Rw Ow)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (syns : Syns) (ce : Bool) (now eff : U64)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
+    (slot : Usize)
+    (clock : Tcp.step_clock mem s now = ok (eff, clocked))
+    (clockTicked : Tcp.step_clock mem ticked eff = ok (eff, ticked))
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
+    (keep : syn_ignored seg.flags syns net = ok false)
+    (selected : Tcp.find_for mem clocked net decoded.fields.source_port
+      decoded.fields.destination_port = ok (some slot))
+    (tick : Tcp.tick_row_for_take mem clocked slot eff = ok (true, ticked))
+    (noMatch : Tcp.find_for mem ticked net decoded.fields.source_port
+      decoded.fields.destination_port = ok none) :
+    Tcp.take_general mem s net bytes syns ce now =
+      Tcp.take_general mem ticked net bytes syns ce eff := by
+  unfold Tcp.take_general
+  simp only [clock, clockTicked, bind_ok, uncurry_apply_pair, decode, segment, keep,
+    Bool.false_eq_true, ↓reduceIte, selected, tick, noMatch]
+
+#print axioms take_general_after_tick_no_match_eq
+
 /-- When the tick closes the selected row, a second lookup with no match takes
 the closed-port path in the actual arrival. Both outcomes retain the tick's
 writeback. The closed outcome also applies the exact reset queue operation. -/
