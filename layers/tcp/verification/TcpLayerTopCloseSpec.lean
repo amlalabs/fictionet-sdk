@@ -31,76 +31,38 @@ def resetOwes : conn.Reset → Bool
   | .None => false
   | .Owed .. => true
 
-/-- Pure `conn.TimeWaitSaved` value of `conn.TimeWaitSaved.NONE`. -/
-def timeWaitSavedNoneVal : conn.TimeWaitSaved :=
-  { active := false, tw_at_far := false, time_wait_at := seq.FAR,
-    recv_next := seq.CYCLE, recv_irs := seq.CYCLE, recv_edge := seq.CYCLE, recv_urgent := seq.CYCLE,
-    last_ack_sent := seq.CYCLE, has_rx_ack_window := false, last_rx_ack_window := 0#u16,
-    send_fin := conn.Fin.None, send_iss := seq.CYCLE, send_max := seq.CYCLE,
-    send_max_window := 0#u64, send_window := 0#u64, send_wl1 := seq.CYCLE, send_wl2 := seq.CYCLE,
-    cc_state :=
-      { cwnd := 2144#u64, ssthresh := 1073725440#u64, mss := conn.DEFAULT_MSS_V4,
-        duplicate_acks := 0#u64, recovery := congestion.Recovery.None, round_end := 0#u64,
-        recover := 0#u64, repair := congestion.Repair.Partial },
-    ecn := conn.EcnState.OFF, send_cold := conn.SendCold.EMPTY,
-    probe_answered := conn.Answered.No,
-    rtt := { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false },
-    ts_recent := 0#u32, ts_recent_at := 0#u64,
-    agreed :=
-      { send_mss := conn.DEFAULT_MSS_V4, receive_mss := conn.MSS_V4,
-        send_shift := 0#u8, receive_shift := 0#u8, stamps := conn.Stamps.Off,
-        scaling := conn.Scaling.Off, sack := conn.Sack.Off, ecn := conn.Ecn.Off },
-    tos := 0#u8, hop_limit := none, nagle := conn.Nagle.On,
-    reports_enabled := conn.ReportSwitch.On, r2_ms := conn.DEFAULT_R2_MS,
-    user_timeout_ms := seq.FAR, keep_alive_ms := seq.FAR,
-    algorithm := congestion.Algorithm.Reno, opened := conn.Opened.Active,
-    challenge := conn.ChallengeLimit.DEFAULT, offer := conn.Stamps.Off }
-
 /-- Pure `conn.ReopenState` value of `conn.ReopenState.NONE`. -/
 def reopenStateNoneVal : conn.ReopenState :=
-  { saved := timeWaitSavedNoneVal, from_tw := false, tw_at_far := false, prev_max := seq.CYCLE }
+  { saved := none, from_tw := false, prev_max := seq.CYCLE }
 
-theorem reopenState_NONE_eq : conn.ReopenState.NONE = ok reopenStateNoneVal := by
-  have hlw : congestion.LARGEST_WINDOW = ok 1073725440#u64 := by
-    unfold congestion.LARGEST_WINDOW; rfl
-  have hiw : congestion.initial_window conn.DEFAULT_MSS_V4 = ok 2144#u64 := by
-    unfold congestion.initial_window conn.DEFAULT_MSS_V4
-    have h1 : ¬ (536#u64 > 2190#u64) := by decide
-    have h2 : ¬ (536#u64 > 1095#u64) := by decide
-    simp only [h1, h2, ↓reduceIte]; rfl
-  have hcg : congestion.Congestion.new conn.DEFAULT_MSS_V4 =
-      ok timeWaitSavedNoneVal.cc_state := by
-    unfold congestion.Congestion.new; rw [hiw, bind_ok, hlw, bind_ok]; rfl
-  have hrtt : fictionet_core.rtt.Tcp.new fictionet_core.rtt.TcpConfig.DEFAULT =
-      ok timeWaitSavedNoneVal.rtt := by
-    unfold fictionet_core.rtt.Tcp.new fictionet_core.rtt.TcpConfig.DEFAULT
-    simp only [lift, bind_ok]
-    have hcast : UScalar.cast UScalarTy.U128 1000#u64 = 1000#u128 := by
-      apply UScalar.eq_of_val_eq; rw [UScalar.cast_val_eq]; decide
-    rw [hcast]; rfl
-  unfold conn.ReopenState.NONE conn.TimeWaitSaved.NONE
-  rw [hcg, bind_ok, hrtt, bind_ok]; simp only [bind_ok]; rfl
+theorem reopenState_NONE_eq : conn.ReopenState.NONE = reopenStateNoneVal := by
+  unfold conn.ReopenState.NONE reopenStateNoneVal
+  rfl
 
-/-- `Conn::close_row`: the row is CLOSED, its timers stopped, no ACK owed,
-no FIN, no longer deferred and out of the initial window's count; it owes output exactly when it still holds a
-pending reset; everything else is kept. -/
+/-- The closed row retains the application's settings and backing storage. -/
+abbrev closedRow (c : conn.Conn B E) : conn.Conn B E :=
+  { c with
+    owes := resetOwes c.reset,
+    changed := true,
+    reopen := reopenStateNoneVal,
+    incarnation := { c.incarnation with
+      state := conn.State.Closed,
+      ack_owed := false,
+      cold_mask := c.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
+      timers := conn.Timers.NONE,
+      send := { c.send with fin := conn.Fin.None },
+      keep_alive_at := seq.FAR,
+      user_timeout_at := seq.FAR,
+      keep_alive_owed := conn.KeepAlive.No,
+      tw_at_far := false } }
+
+/-- `Conn::close_row` closes the incarnation and stops its timers. A pending
+reset still leaves output owed. -/
 theorem close_row_spec (c : conn.Conn B E) :
-    arrive.Conn.close_row iR iM eR eM c =
-      ok { c with
-        state := conn.State.Closed,
-        owes := resetOwes c.reset,
-        ack_owed := false,
-        changed := true,
-        cold_mask := c.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
-        timers := conn.Timers.NONE,
-        send := { c.send with fin := conn.Fin.None },
-        keep_alive_at := seq.FAR,
-        user_timeout_at := seq.FAR,
-        keep_alive_owed := conn.KeepAlive.No,
-        reopen := reopenStateNoneVal } := by
+    arrive.Conn.close_row iR iM eR eM c = ok (closedRow c) := by
   unfold arrive.Conn.close_row
   rw [reopenState_NONE_eq]
-  cases h : c.reset <;> simp [lift, h, resetOwes]
+  cases h : c.reset <;> simp [closedRow, lift, h, resetOwes]
 
 /-- The states CLOSE refuses with "connection closing" when no FIN is
 queued yet (`close_refusal`): FIN-WAIT-1, FIN-WAIT-2, CLOSING, LAST-ACK
@@ -180,10 +142,10 @@ computes `user_timeout_at := finWait1UserTimeout c`, and settles `timers.idle`. 
 theorem arm_idle_finWait1_spec (c : conn.Conn B E) (hst : c.state = conn.State.FinWait1) :
     ∃ w : U64,
       alive.Conn.arm_idle iR iM eR eM c =
-        ok { c with
+        ok { c with incarnation := { c.incarnation with
           timers := { c.timers with idle := finWait1UserTimeout c, wake := w },
           keep_alive_at := seq.FAR,
-          user_timeout_at := finWait1UserTimeout c } ∧
+          user_timeout_at := finWait1UserTimeout c } } ∧
       w.val = min c.timers.retransmit.val
         (min c.timers.ack.val
           (min c.timers.time_wait.val
@@ -204,22 +166,23 @@ theorem arm_idle_finWait1_spec (c : conn.Conn B E) (hst : c.state = conn.State.F
   unfold alive.Conn.arm_idle
   have hut : ∀ ka : conn.KeepAlive,
       alive.Conn.user_timeout_deadline iR iM eR eM
-        { c with state := conn.State.FinWait1, keep_alive_owed := ka, keep_alive_at := seq.FAR } =
+        { c with incarnation := { c.incarnation with
+          state := conn.State.FinWait1, keep_alive_owed := ka, keep_alive_at := seq.FAR } } =
         ok (finWait1UserTimeout c) := fun ka => by
     rw [user_timeout_deadline_eq iR iM eR eM _ rfl]
     simp [finWait1UserTimeout, connRtoU64]
   have hst_eta : ∀ ka : conn.KeepAlive, c.keep_alive_owed = ka →
-      { c with
+      { c with incarnation := { c.incarnation with
         state := conn.State.FinWait1,
         keep_alive_owed := ka,
         timers := { c.timers with idle := finWait1UserTimeout c, wake := w },
         keep_alive_at := seq.FAR,
-        user_timeout_at := finWait1UserTimeout c } =
-      { c with
+        user_timeout_at := finWait1UserTimeout c } } =
+      { c with incarnation := { c.incarnation with
         keep_alive_owed := ka,
         timers := { c.timers with idle := finWait1UserTimeout c, wake := w },
         keep_alive_at := seq.FAR,
-        user_timeout_at := finWait1UserTimeout c } := fun _ _ => by
+        user_timeout_at := finWait1UserTimeout c } } := fun _ _ => by
     rw [← hst]
   cases hka : c.keep_alive_owed with
   | No => simp [hst, hka, hut, hm, hw, hst_eta _ hka]
@@ -227,7 +190,7 @@ theorem arm_idle_finWait1_spec (c : conn.Conn B E) (hst : c.state = conn.State.F
 
 /-- The text of row `c` not yet sent: `Conn::unsent`. -/
 def unsentNat (c : conn.Conn B E) : Nat :=
-  c.send.buffer.len.val - (c.send.next.val - c.send.una.val)
+  c.send_buffer.len.val - (c.send.next.val - c.send.una.val)
 
 /-- `cold_mask` once CLOSE has run on row `c` without closing it: `COLD_IW`
 cleared when no text is unsent (`Conn::close`). -/
@@ -293,7 +256,7 @@ theorem unsent_spec (c : conn.Conn B E) :
   obtain ⟨sent, hsent, hsentv⟩ :=
     TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.sub0_spec c.send.next c.send.una)
   obtain ⟨u, hu, huv⟩ := TcpLayerAcceptable.ok_of_spec
-    (TcpLayerAcceptable.sub0_spec (UScalar.cast .U64 c.send.buffer.len) sent)
+    (TcpLayerAcceptable.sub0_spec (UScalar.cast .U64 c.send_buffer.len) sent)
   simp only [hsent, lift, hu, bind_ok]
   refine ⟨u, rfl, ?_⟩
   rw [huv, TcpLayerArrive.cast_usize_u64, hsentv]
@@ -307,9 +270,11 @@ theorem close_finish_spec (c : conn.Conn B E) :
         let i1 ← lift (~~~conn.COLD_IW)
         let i2 ← lift (c.cold_mask &&& i1)
         ok ((core.result.Result.Ok () : core.result.Result Unit user.CallError),
-          { c with changed := true, cold_mask := i2 })
+          { c with changed := true, incarnation := { c.incarnation with cold_mask := i2 } })
       else ok (core.result.Result.Ok (), { c with changed := true })) =
-    ok (core.result.Result.Ok (), { c with changed := true, cold_mask := closeIwMask c }) := by
+    ok (core.result.Result.Ok (), { c with
+      changed := true
+      incarnation := { c.incarnation with cold_mask := closeIwMask c } }) := by
   obtain ⟨u, hu, huv⟩ := unsent_spec iR iM eR eM c
   rw [hu, bind_ok]
   unfold closeIwMask
@@ -338,54 +303,33 @@ theorem close_spec (c : conn.Conn B E) :
         res = .Err user.CallError.ConnectionClosing ∧ c' = c) ∧
       (c.send.fin = conn.Fin.None → c.state = conn.State.Listen →
         res = .Ok () ∧
-        c' = { c with
-          owes := resetOwes c.reset,
-          state := conn.State.Closed,
-          ack_owed := false,
-          changed := true,
-          cold_mask := c.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
-          timers := conn.Timers.NONE,
-          send := { c.send with fin := conn.Fin.None },
-          keep_alive_at := seq.FAR,
-          user_timeout_at := seq.FAR,
-          keep_alive_owed := conn.KeepAlive.No,
-          reopen := reopenStateNoneVal }) ∧
+        c' = closedRow c) ∧
       (c.send.fin = conn.Fin.None → c.state = conn.State.SynSent →
         res = .Ok () ∧
-        c' = { c with
-          owes := resetOwes c.reset,
-          state := conn.State.Closed,
-          ack_owed := false,
-          changed := true,
-          cold_mask := c.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
-          timers := conn.Timers.NONE,
-          keep_alive_at := seq.FAR,
-          user_timeout_at := seq.FAR,
-          keep_alive_owed := conn.KeepAlive.No,
-          reopen := reopenStateNoneVal,
-          reports := if c.send.buffer.len.val > 0
+        c' = closedRow { c with
+          reports := if c.send_buffer.len.val > 0
             then { c.reports with close := conn.CloseReport.Closing, pending := true }
             else c.reports,
-          send := { c.send with
-            fin := conn.Fin.None,
-            buffer := { c.send.buffer with start := 0#usize, len := 0#usize } } }) ∧
+          send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize } }) ∧
       (c.send.fin = conn.Fin.None →
         (c.state = conn.State.SynReceived ∨ c.state = conn.State.CloseWait) →
         res = .Ok () ∧
         c' = { c with
           owes := true,
           changed := true,
-          cold_mask := closeIwMask c,
-          send := { c.send with fin := conn.Fin.Queued } }) ∧
+          incarnation := { c.incarnation with
+            cold_mask := closeIwMask c,
+            send := { c.send with fin := conn.Fin.Queued } } }) ∧
       (c.send.fin = conn.Fin.None → c.state = conn.State.Established →
         res = .Ok () ∧
         (c.idle = conn.Idle.Off →
           c' = { c with
             owes := true,
             changed := true,
-            cold_mask := closeIwMask c,
-            state := conn.State.FinWait1,
-            send := { c.send with fin := conn.Fin.Queued } }) ∧
+            incarnation := { c.incarnation with
+              cold_mask := closeIwMask c,
+              state := conn.State.FinWait1,
+              send := { c.send with fin := conn.Fin.Queued } } }) ∧
         (c.idle = conn.Idle.On →
           ∃ w : U64,
             w.val = min c.timers.retransmit.val
@@ -395,12 +339,13 @@ theorem close_spec (c : conn.Conn B E) :
             c' = { c with
               owes := true,
               changed := true,
-              cold_mask := closeIwMask c,
-              state := conn.State.FinWait1,
-              send := { c.send with fin := conn.Fin.Queued },
-              keep_alive_at := seq.FAR,
-              user_timeout_at := finWait1UserTimeout c,
-              timers := { c.timers with idle := finWait1UserTimeout c, wake := w } })) := by
+              incarnation := { c.incarnation with
+                cold_mask := closeIwMask c,
+                state := conn.State.FinWait1,
+                send := { c.send with fin := conn.Fin.Queued },
+                keep_alive_at := seq.FAR,
+                user_timeout_at := finWait1UserTimeout c,
+                timers := { c.timers with idle := finWait1UserTimeout c, wake := w } } })) := by
   unfold user.Conn.close user.Conn.close_refusal
   simp only [close_finish_spec]
   cases hf : c.send.fin with
@@ -420,8 +365,11 @@ theorem close_spec (c : conn.Conn B E) :
       cases hi : c.idle with
       | Off =>
         refine ⟨.Ok (), { c with
-            owes := true, changed := true, cold_mask := closeIwMask c, state := conn.State.FinWait1,
-            send := { c.send with fin := conn.Fin.Queued } }, ?_,
+            owes := true, changed := true,
+            incarnation := { c.incarnation with
+              cold_mask := closeIwMask c
+              state := conn.State.FinWait1
+              send := { c.send with fin := conn.Fin.Queued } } }, ?_,
           fun h => absurd rfl h,
           fun _ h => (nomatch h),
           fun _ h => (nomatch h),
@@ -434,17 +382,24 @@ theorem close_spec (c : conn.Conn B E) :
       | On =>
         set c0 : conn.Conn B E :=
           { c with
-            state := conn.State.FinWait1, owes := true, idle := conn.Idle.On,
-            send := { c.send with fin := conn.Fin.Queued } }
+            owes := true,
+            incarnation := { c.incarnation with
+              state := conn.State.FinWait1
+              idle := conn.Idle.On
+              send := { c.send with fin := conn.Fin.Queued } } }
         obtain ⟨w, harm, hwv⟩ := arm_idle_finWait1_spec iR iM eR eM c0 rfl
         have hfut : finWait1UserTimeout c0 = finWait1UserTimeout c := by
           simp [finWait1UserTimeout, connRtoU64, c0]
         rw [hfut] at harm hwv
         refine ⟨.Ok (), { c with
-            owes := true, changed := true, cold_mask := closeIwMask c, state := conn.State.FinWait1,
-            send := { c.send with fin := conn.Fin.Queued },
-            keep_alive_at := seq.FAR, user_timeout_at := finWait1UserTimeout c,
-            timers := { c.timers with idle := finWait1UserTimeout c, wake := w } }, ?_,
+            owes := true, changed := true,
+            incarnation := { c.incarnation with
+              cold_mask := closeIwMask c
+              state := conn.State.FinWait1
+              send := { c.send with fin := conn.Fin.Queued }
+              keep_alive_at := seq.FAR
+              user_timeout_at := finWait1UserTimeout c
+              timers := { c.timers with idle := finWait1UserTimeout c, wake := w } } }, ?_,
           fun h => absurd rfl h,
           fun _ h => (nomatch h),
           fun _ h => (nomatch h),
@@ -457,14 +412,14 @@ theorem close_spec (c : conn.Conn B E) :
         rfl
     | SynSent =>
       simp [hs, ClosingState, close_row_spec, ring.Ring.clear, closeIwMask, unsentNat,
-        mask_clear_again]
-      split <;> rename_i h0 <;> simp_all
+        closedRow, conn.Conn.cold_mask, mask_clear_again]
+      split <;> simp_all
     | SynReceived | CloseWait =>
       simp [hs, ClosingState, closeIwMask, unsentNat]
       rfl
     | _ =>
       simp [hs, ClosingState, close_row_spec, ring.Ring.clear, closeIwMask, unsentNat,
-        mask_clear_again]
+        closedRow, conn.Conn.cold_mask, mask_clear_again]
 
 /-- A record update that sets `ecn` to the value it has changes nothing. -/
 theorem agreed_ecn_eta (a : conn.Agreed) (e : conn.Ecn) (h : a.ecn = e) :
@@ -509,24 +464,10 @@ theorem abort_spec (c : conn.Conn B E) :
         res = .Err user.CallError.ConnectionDoesNotExist ∧ c' = c) ∧
       (c.state ≠ conn.State.Closed →
         res = .Ok () ∧
-        c' = { c with
-          state := conn.State.Closed,
-          owes := resetOwes c'.reset,
-          ack_owed := false,
-          changed := true,
-          cold_mask := c.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
-          timers := conn.Timers.NONE,
-          keep_alive_at := seq.FAR,
-          user_timeout_at := seq.FAR,
-          keep_alive_owed := conn.KeepAlive.No,
-          reopen := reopenStateNoneVal,
-          reset := c'.reset,
-          send := { c.send with
-            fin := conn.Fin.None,
-            buffer := { c.send.buffer with start := 0#usize, len := 0#usize } },
-          recv := { c.recv with
-            buffer := { c.recv.buffer with start := 0#usize, len := 0#usize },
-            early := { c.recv.early with len := 0#usize } } } ∧
+        c' = { closedRow { c with reset := c'.reset } with
+          send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
+          recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
+          early := { c.early with len := 0#usize } } ∧
         (AbortSends c.state → ∃ w tv : U32,
           w.val = (if c.send.iss.val < c.send.max.val then c.send.max.val % 4294967296 else 0) ∧
           UInt32.ofNat tv.val = UInt32.ofNat c.now.val + UInt32.ofNat c.send_cold.ts_offset.val ∧
@@ -549,23 +490,10 @@ theorem abort_spec (c : conn.Conn B E) :
     unfold user.Conn.abort user.Conn.abort_refusal
     simp [hs]
   | Listen | SynSent | Closing | LastAck | TimeWait =>
-    let c' : conn.Conn B E := { c with
-      state := conn.State.Closed,
-      owes := resetOwes c.reset,
-      ack_owed := false,
-      changed := true,
-      cold_mask := c.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
-      timers := conn.Timers.NONE,
-      keep_alive_at := seq.FAR,
-      user_timeout_at := seq.FAR,
-      keep_alive_owed := conn.KeepAlive.No,
-      reopen := reopenStateNoneVal,
-      send := { c.send with
-        fin := conn.Fin.None,
-        buffer := { c.send.buffer with start := 0#usize, len := 0#usize } },
-      recv := { c.recv with
-        buffer := { c.recv.buffer with start := 0#usize, len := 0#usize },
-        early := { c.recv.early with len := 0#usize } } }
+    let c' : conn.Conn B E := { closedRow c with
+      send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
+      recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
+      early := { c.early with len := 0#usize } }
     refine ⟨.Ok (), c', ?_, (fun h => by cases h), fun _ =>
       ⟨rfl, rfl, (fun h => by exact False.elim h), fun _ => rfl⟩⟩
     unfold user.Conn.abort user.Conn.abort_refusal
@@ -578,24 +506,10 @@ theorem abort_spec (c : conn.Conn B E) :
       (match c.agreed.stamps with | .On => true | .Off => false)
       (match c.agreed.stamps with | .On => tv | .Off => 0#u32)
       0#u32
-    let c' : conn.Conn B E := { c with
-      state := conn.State.Closed,
-      owes := true,
-      ack_owed := false,
-      changed := true,
-      cold_mask := c.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
-      timers := conn.Timers.NONE,
-      keep_alive_at := seq.FAR,
-      user_timeout_at := seq.FAR,
-      keep_alive_owed := conn.KeepAlive.No,
-      reopen := reopenStateNoneVal,
-      reset := r',
-      send := { c.send with
-        fin := conn.Fin.None,
-        buffer := { c.send.buffer with start := 0#usize, len := 0#usize } },
-      recv := { c.recv with
-        buffer := { c.recv.buffer with start := 0#usize, len := 0#usize },
-        early := { c.recv.early with len := 0#usize } } }
+    let c' : conn.Conn B E := { closedRow { c with reset := r' } with
+      send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
+      recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
+      early := { c.early with len := 0#usize } }
     have hw'_val : w'.val = (if c.send.iss.val < c.send.max.val then c.send.max.val % 4294967296 else 0) := by
       dsimp only [w']; split_ifs <;> [exact hwv; rfl]
     refine ⟨.Ok (), c', ?_, (fun h => by cases h), fun _ =>
@@ -636,13 +550,13 @@ def firstReport (r : conn.Reports) : Option conn.Report :=
 def isTimeWaitDue {B E : Type} (c : conn.Conn B E) (now : U64) : Bool :=
   (match c.state with | .TimeWait => true | _ => false) &&
     ((decide (c.timers.time_wait.val < seq.FAR.val) && decide (c.timers.time_wait.val ≤ now.val)) ||
-     (decide (now = seq.FAR) && c.reopen.tw_at_far))
+     (decide (now = seq.FAR) && c.tw_at_far))
 
 theorem isTimeWaitDue_eq_true_iff {B E : Type} (c : conn.Conn B E) (now : U64) :
     isTimeWaitDue c now = true ↔
       c.state = conn.State.TimeWait ∧
       ((c.timers.time_wait.val < seq.FAR.val ∧ c.timers.time_wait.val ≤ now.val) ∨
-       (now = seq.FAR ∧ c.reopen.tw_at_far = true)) := by
+       (now = seq.FAR ∧ c.tw_at_far = true)) := by
   unfold isTimeWaitDue
   cases hst : c.state <;> simp [hst]
 
@@ -659,9 +573,9 @@ theorem time_wait_due_spec (c : conn.Conn B E) (now : U64) :
     · have h2 : ¬ (c.timers.time_wait.val ≤ now.val) := hle
       by_cases hf : now = seq.FAR
       · exfalso; have h1 : c.timers.time_wait.val < seq.FAR.val := hlt; subst hf; omega
-      · cases htw : c.reopen.tw_at_far <;> simp [hlt, hle, h2, hf, htw]
+      · cases htw : c.tw_at_far <;> simp [hlt, hle, h2, hf, htw]
   · have h1 : ¬ (c.timers.time_wait.val < seq.FAR.val) := hlt
-    by_cases hf : now = seq.FAR <;> cases htw : c.reopen.tw_at_far <;> simp [hlt, h1, hf, htw]
+    by_cases hf : now = seq.FAR <;> cases htw : c.tw_at_far <;> simp [hlt, h1, hf, htw]
 
 /-- `output.Conn.tick` when `time_wait_due` holds at `now`: sets `CloseReport.Normal`
 with `pending := true`, runs `close_row`, and updates `now` to `max c.now now`. -/
@@ -669,20 +583,9 @@ theorem tick_time_wait_due_spec (c : conn.Conn B E) (now : U64)
     (hdue : conn.Conn.time_wait_due iR iM eR eM
       { c with now := if c.now.val < now.val then now else c.now } now = ok true) :
     output.Conn.tick iR iM eR eM c now =
-      ok { c with
+      ok (closedRow { c with
         now := if c.now.val < now.val then now else c.now,
-        state := conn.State.Closed,
-        owes := resetOwes c.reset,
-        ack_owed := false,
-        changed := true,
-        cold_mask := c.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
-        timers := conn.Timers.NONE,
-        send := { c.send with fin := conn.Fin.None },
-        keep_alive_at := seq.FAR,
-        user_timeout_at := seq.FAR,
-        keep_alive_owed := conn.KeepAlive.No,
-        reopen := reopenStateNoneVal,
-        reports := { c.reports with close := conn.CloseReport.Normal, pending := true } } := by
+        reports := { c.reports with close := conn.CloseReport.Normal, pending := true } }) := by
   unfold output.Conn.tick
   have hnow : (if now > c.now then ok now else ok c.now) =
       ok (if c.now.val < now.val then now else c.now) := by
@@ -706,7 +609,6 @@ theorem take_report_spec (c : conn.Conn B E) :
       (c.reports.pending = false → o = none ∧ rs = c.reports) ∧
       (c.reports.pending = true →
         o = firstReport c.reports ∧
-        rs.enabled = c.reports.enabled ∧
         (o = none → reportCount c.reports = 0 ∧ rs = { c.reports with pending := false }) ∧
         (o ≠ none → reportCount rs + 1 = reportCount c.reports ∧
           rs.pending = decide (reportCount rs ≠ 0))) := by
@@ -834,18 +736,7 @@ theorem host_abort_spec (hR : Machines.Storage.RowsLawful mem.fictionet_corelaye
       (∀ r, o = some r → r.generation = nm.generation →
         let r0 := { r with now := if r.now.val < now.val then now else r.now }
         (isTimeWaitDue r now = true →
-          let r1 := { r0 with
-            state := conn.State.Closed,
-            owes := resetOwes r.reset,
-            ack_owed := false,
-            changed := true,
-            cold_mask := r.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
-            timers := conn.Timers.NONE,
-            send := { r.send with fin := conn.Fin.None },
-            keep_alive_at := seq.FAR,
-            user_timeout_at := seq.FAR,
-            keep_alive_owed := conn.KeepAlive.No,
-            reopen := reopenStateNoneVal,
+          let r1 := closedRow { r0 with
             reports := { r.reports with close := conn.CloseReport.Normal, pending := true } }
           ans = .Refused .ConnectionDoesNotExist ∧
           RowSet mem s.rows t nm.row r1 ∧
@@ -944,18 +835,7 @@ theorem host_abort_spec (hR : Machines.Storage.RowsLawful mem.fictionet_corelaye
         have hr0_now : (if r0.now.val < now.val then now else r0.now) = r0.now := by
           dsimp only [r0]; by_cases h : r.now.val < now.val <;> simp [h]
         rw [hr0_now] at htick
-        let r1 := { r0 with
-          state := conn.State.Closed,
-          owes := resetOwes r.reset,
-          ack_owed := false,
-          changed := true,
-          cold_mask := r.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
-          timers := conn.Timers.NONE,
-          send := { r.send with fin := conn.Fin.None },
-          keep_alive_at := seq.FAR,
-          user_timeout_at := seq.FAR,
-          keep_alive_owed := conn.KeepAlive.No,
-          reopen := reopenStateNoneVal,
+        let r1 := closedRow { r0 with
           reports := { r.reports with close := conn.CloseReport.Normal, pending := true } }
         have hab1 : user.Conn.abort mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
