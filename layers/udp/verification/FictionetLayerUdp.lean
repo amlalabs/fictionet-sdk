@@ -68,6 +68,7 @@ public import FictionetLayerUdp.Groups.matches_remote
 public import FictionetLayerUdp.Groups.send_of
 public import FictionetLayerUdp.Groups.Udp_find_loop
 public import FictionetLayerUdp.Groups.Udp_find_acquiring_loop
+public import FictionetLayerUdp.Groups.Udp_queue_arrival
 public import FictionetLayerUdp.Groups.Udp_own
 public import FictionetLayerUdp.Groups.Udp_sender_loop
 public import FictionetLayerUdp.Groups.Udp_check_sources_loop
@@ -78,7 +79,6 @@ public import FictionetLayerUdp.Groups.Udp_deferred_chosen
 public import FictionetLayerUdp.Groups.Udp_wake_deferred_loop
 public import FictionetLayerUdp.Groups.Udp_first
 public import FictionetLayerUdp.Groups.Udp_sendable
-public import FictionetLayerUdp.Groups.Udp_first_boot
 public import FictionetLayerUdp.Groups.Udp_boots
 public import FictionetLayerUdp.Groups.Udp_refuse
 public import FictionetLayerUdp.Groups.Udp_held_source

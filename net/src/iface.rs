@@ -371,7 +371,8 @@ impl Interface {
         let udp_before = sockets.udp_rx_total();
         sockets.arrived_changed = false;
         let stack = &mut self.stack;
-        rx.consume(|frame| stack.deliver_frame(sockets, frame));
+        let mut direct = DirectSockets(sockets);
+        rx.consume(|frame| stack.deliver_frame(&mut direct, frame));
         if self.stack.sync6() {
             self.sync_sockets_slow(sockets);
         }
@@ -497,7 +498,12 @@ impl Interface {
         reason = "eliminates wrapper frame between drain_udp_tx and the medium loop; both media's loops stay in this one body"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    fn drain_udp_tx_body<D: Device + ?Sized, const IS_IP: bool, const REV: bool>(
+    fn drain_udp_tx_body<
+        D: Device + ?Sized,
+        const IS_IP: bool,
+        const REV: bool,
+        const AUX: bool,
+    >(
         &mut self,
         timestamp: Instant,
         device: &mut D,
@@ -506,7 +512,7 @@ impl Interface {
     ) -> bool {
         let slice = &mut sockets.tcp.rows.storage.as_mut()
             [sockets.bounds.udp_start..sockets.bounds.udp_end];
-        let mut udp = sockets.udp.make_tx_view::<REV>(
+        let mut udp = sockets.udp.make_tx_view::<REV, AUX>(
             slice,
             &mut sockets.kept[..],
             &sockets.udp_addresses,
@@ -530,7 +536,7 @@ impl Interface {
                         });
                         sent = true;
                         if udp.rows.0.len() == 1
-                            && udp.rows.1.is_empty()
+                            && (!AUX || udp.rows.1.is_empty())
                             && matches!(
                                 udp.rows.0[0].socket,
                                 Some(Socket::Udp(ref s)) if s.row.tx.len == 0
@@ -566,7 +572,7 @@ impl Interface {
                         });
                         sent = true;
                         if udp.rows.0.len() == 1
-                            && udp.rows.1.is_empty()
+                            && (!AUX || udp.rows.1.is_empty())
                             && matches!(
                                 udp.rows.0[0].socket,
                                 Some(Socket::Udp(ref s)) if s.row.tx.len == 0
@@ -585,26 +591,26 @@ impl Interface {
     /// Emits queued outbound UDP datagrams in a dedicated right-associated
     /// loop so UDP TX stays fused without bloating TCP's `Interface::poll`.
     #[inline(never)]
-    fn drain_udp_tx_fwd<D: Device + ?Sized, const IS_IP: bool>(
+    fn drain_udp_tx_fwd<D: Device + ?Sized, const IS_IP: bool, const AUX: bool>(
         &mut self,
         timestamp: Instant,
         device: &mut D,
         sockets: &mut SocketSet<'_>,
         start_at: usize,
     ) -> bool {
-        self.drain_udp_tx_body::<D, IS_IP, false>(timestamp, device, sockets, start_at)
+        self.drain_udp_tx_body::<D, IS_IP, false, AUX>(timestamp, device, sockets, start_at)
     }
 
     #[cold]
     #[inline(never)]
-    fn drain_udp_tx_rev<D: Device + ?Sized, const IS_IP: bool>(
+    fn drain_udp_tx_rev<D: Device + ?Sized, const IS_IP: bool, const AUX: bool>(
         &mut self,
         timestamp: Instant,
         device: &mut D,
         sockets: &mut SocketSet<'_>,
         start_at: usize,
     ) -> bool {
-        self.drain_udp_tx_body::<D, IS_IP, true>(timestamp, device, sockets, start_at)
+        self.drain_udp_tx_body::<D, IS_IP, true, AUX>(timestamp, device, sockets, start_at)
     }
 
     /// UDP's turn ahead of TCP's, after the device ran out of tokens while
@@ -624,9 +630,9 @@ impl Interface {
         }
         let turn = sockets.udp.turn;
         if udp_reverse(&sockets.bounds) {
-            self.drain_udp_tx_rev::<D, IS_IP>(timestamp, device, sockets, turn)
+            self.drain_udp_tx_rev::<D, IS_IP, AUX>(timestamp, device, sockets, turn)
         } else {
-            self.drain_udp_tx_fwd::<D, IS_IP>(timestamp, device, sockets, turn)
+            self.drain_udp_tx_fwd::<D, IS_IP, AUX>(timestamp, device, sockets, turn)
         }
     }
 
@@ -751,9 +757,9 @@ impl Interface {
                 // other socket's when the device takes few frames.
                 let turn = sockets.udp.turn;
                 let sent = if udp_reverse(&sockets.bounds) {
-                    self.drain_udp_tx_rev::<D, IS_IP>(timestamp, device, sockets, turn)
+                    self.drain_udp_tx_rev::<D, IS_IP, AUX>(timestamp, device, sockets, turn)
                 } else {
-                    self.drain_udp_tx_fwd::<D, IS_IP>(timestamp, device, sockets, turn)
+                    self.drain_udp_tx_fwd::<D, IS_IP, AUX>(timestamp, device, sockets, turn)
                 };
                 if sent {
                     changed = true;
@@ -908,11 +914,12 @@ impl Interface {
         let mut received = false;
         while let Some((rx, _)) = device.receive(eff_ts) {
             let stack = &mut self.stack;
+            let mut direct = DirectSockets(sockets);
             rx.consume(|frame| {
                 if IS_IP {
-                    stack.deliver_frame_ip(sockets, frame);
+                    stack.deliver_frame_ip(&mut direct, frame);
                 } else {
-                    stack.deliver_frame_eth(sockets, frame);
+                    stack.deliver_frame_eth(&mut direct, frame);
                 }
             });
             received = true;
@@ -1147,21 +1154,27 @@ pub(crate) fn open_kept<'a>(
 }
 
 /// Mutable view of the UDP sockets inside a [`SocketSet`]'s storage slice,
-/// then the UDP sockets the set keeps ([`ServiceSocket`]).
-pub(crate) struct UdpRowsMut<'b, 'a, const REV: bool>(
+/// then, with `AUX`, the UDP sockets the set keeps ([`ServiceSocket`]).
+/// A set keeps them only for its `DHCPv4` and DNS sockets: the paths that
+/// run with none of those (`!SocketSet::has_aux`) take the view without.
+pub(crate) struct UdpRowsMut<'b, 'a, const REV: bool, const AUX: bool>(
     &'b mut [SocketStorage<'a>],
     &'b mut [ServiceSocket<'a>],
 );
 
-impl<'a, const REV: bool> Rows<UdpQueues<'a>> for UdpRowsMut<'_, 'a, REV> {
+impl<'a, const REV: bool, const AUX: bool> Rows<UdpQueues<'a>> for UdpRowsMut<'_, 'a, REV, AUX> {
     #[inline]
     fn count(&self) -> usize {
-        self.0.len() + self.1.len()
+        if AUX {
+            self.0.len() + self.1.len()
+        } else {
+            self.0.len()
+        }
     }
     #[inline]
     fn row(&self, at: usize) -> Option<&UdpQueues<'a>> {
         let slots = self.0.len();
-        if at >= slots {
+        if AUX && at >= slots {
             return match self.1.get(at - slots) {
                 Some(kept) => Some(&kept.socket.row),
                 None => None,
@@ -1178,7 +1191,7 @@ impl<'a, const REV: bool> Rows<UdpQueues<'a>> for UdpRowsMut<'_, 'a, REV> {
     #[inline]
     fn row_mut(&mut self, at: usize) -> Option<&mut UdpQueues<'a>> {
         let slots = self.0.len();
-        if at >= slots {
+        if AUX && at >= slots {
             return match self.1.get_mut(at - slots) {
                 Some(kept) => Some(&mut kept.socket.row),
                 None => None,
@@ -1195,21 +1208,25 @@ impl<'a, const REV: bool> Rows<UdpQueues<'a>> for UdpRowsMut<'_, 'a, REV> {
 }
 
 /// Read-only view of the UDP sockets inside a [`SocketSet`]'s storage
-/// slice, then the UDP sockets the set keeps.
-pub(crate) struct UdpRowsRef<'b, 'a, const REV: bool>(
+/// slice, then, with `AUX`, the UDP sockets the set keeps.
+pub(crate) struct UdpRowsRef<'b, 'a, const REV: bool, const AUX: bool>(
     &'b [SocketStorage<'a>],
     &'b [ServiceSocket<'a>],
 );
 
-impl<'a, const REV: bool> Rows<UdpQueues<'a>> for UdpRowsRef<'_, 'a, REV> {
+impl<'a, const REV: bool, const AUX: bool> Rows<UdpQueues<'a>> for UdpRowsRef<'_, 'a, REV, AUX> {
     #[inline]
     fn count(&self) -> usize {
-        self.0.len() + self.1.len()
+        if AUX {
+            self.0.len() + self.1.len()
+        } else {
+            self.0.len()
+        }
     }
     #[inline]
     fn row(&self, at: usize) -> Option<&UdpQueues<'a>> {
         let slots = self.0.len();
-        if at >= slots {
+        if AUX && at >= slots {
             return match self.1.get(at - slots) {
                 Some(kept) => Some(&kept.socket.row),
                 None => None,
@@ -1230,23 +1247,41 @@ impl<'a, const REV: bool> Rows<UdpQueues<'a>> for UdpRowsRef<'_, 'a, REV> {
 }
 
 /// Mutable UDP memory view borrowing the set's storage slice.
-pub(crate) struct UdpView<'b, 'a, const REV: bool>(core::marker::PhantomData<&'b mut &'a ()>);
+pub(crate) struct UdpView<'b, 'a, const REV: bool, const AUX: bool>(
+    core::marker::PhantomData<&'b mut &'a ()>,
+);
 
-impl<'b, 'a, const REV: bool> UdpMemory for UdpView<'b, 'a, REV> {
+impl<'b, 'a, const REV: bool, const AUX: bool> UdpMemory for UdpView<'b, 'a, REV, AUX> {
     type Meta = ManagedSlice<'a, Meta>;
     type Payload = ManagedSlice<'a, u8>;
-    type Rows = UdpRowsMut<'b, 'a, REV>;
+    type Rows = UdpRowsMut<'b, 'a, REV, AUX>;
     type Addresses = &'b UdpAddresses;
+    const BOOTSTRAP: fictionet_layer_udp::Bootstrap = bootstrap_of(AUX);
 }
 
 /// Read-only UDP memory view for `&self` wake queries.
-pub(crate) struct UdpRefView<'b, 'a, const REV: bool>(core::marker::PhantomData<&'b &'a ()>);
+pub(crate) struct UdpRefView<'b, 'a, const REV: bool, const AUX: bool>(
+    core::marker::PhantomData<&'b &'a ()>,
+);
 
-impl<'b, 'a, const REV: bool> UdpMemory for UdpRefView<'b, 'a, REV> {
+impl<'b, 'a, const REV: bool, const AUX: bool> UdpMemory for UdpRefView<'b, 'a, REV, AUX> {
     type Meta = ManagedSlice<'a, Meta>;
     type Payload = ManagedSlice<'a, u8>;
-    type Rows = UdpRowsRef<'b, 'a, REV>;
+    type Rows = UdpRowsRef<'b, 'a, REV, AUX>;
     type Addresses = &'b UdpAddresses;
+    const BOOTSTRAP: fictionet_layer_udp::Bootstrap = bootstrap_of(AUX);
+}
+
+/// The most a UDP view's sockets may hold of the permission to send from
+/// the unspecified address: only a socket the set keeps for a `DHCPv4`
+/// socket holds it (`SocketSet::permit_kept`), so only a view with those
+/// (`AUX`) may.
+const fn bootstrap_of(aux: bool) -> fictionet_layer_udp::Bootstrap {
+    if aux {
+        fictionet_layer_udp::Bootstrap::Acquiring
+    } else {
+        fictionet_layer_udp::Bootstrap::Off
+    }
 }
 
 /// Persistent host-level UDP state stored alongside the socket slice.
@@ -1310,13 +1345,13 @@ impl UdpState {
         clippy::inline_always,
         reason = "inlining eliminates Udp view copies on hot TX/RX paths"
     )]
-    const fn make_tx_view<'b, 'a, const REV: bool>(
+    const fn make_tx_view<'b, 'a, const REV: bool, const AUX: bool>(
         &self,
         slice: &'b mut [SocketStorage<'a>],
         kept: &'b mut [ServiceSocket<'a>],
         addresses: &'b UdpAddresses,
         turn: usize,
-    ) -> Udp<UdpView<'b, 'a, REV>> {
+    ) -> Udp<UdpView<'b, 'a, REV, AUX>> {
         Udp {
             rows: UdpRowsMut(slice, kept),
             addresses,
@@ -1339,7 +1374,10 @@ impl UdpState {
         clippy::inline_always,
         reason = "inlining eliminates Udp view copies on hot TX/RX paths"
     )]
-    const fn save_tx_view<const REV: bool>(&mut self, udp: &Udp<UdpView<'_, '_, REV>>) {
+    const fn save_tx_view<const REV: bool, const AUX: bool>(
+        &mut self,
+        udp: &Udp<UdpView<'_, '_, REV, AUX>>,
+    ) {
         self.turn = udp.turn;
         self.send_error = udp.send_error;
         self.send_error_at = udp.send_error_at;
@@ -1356,7 +1394,7 @@ impl UdpState {
         slice: &'b mut [SocketStorage<'a>],
         kept: &'b mut [ServiceSocket<'a>],
         addresses: &'b UdpAddresses,
-    ) -> Udp<UdpView<'b, 'a, REV>> {
+    ) -> Udp<UdpView<'b, 'a, REV, true>> {
         Udp {
             rows: UdpRowsMut(slice, kept),
             addresses,
@@ -1379,7 +1417,7 @@ impl UdpState {
         clippy::inline_always,
         reason = "inlining eliminates Udp view copies on hot RX/pull paths"
     )]
-    const fn save_full_view<const REV: bool>(&mut self, udp: &Udp<UdpView<'_, '_, REV>>) {
+    const fn save_full_view<const REV: bool>(&mut self, udp: &Udp<UdpView<'_, '_, REV, true>>) {
         self.turn = udp.turn;
         self.chosen = udp.chosen;
         self.send_error = udp.send_error;
@@ -1394,7 +1432,7 @@ impl UdpState {
         slice: &'b [SocketStorage<'a>],
         kept: &'b [ServiceSocket<'a>],
         addresses: &'b UdpAddresses,
-    ) -> Udp<UdpRefView<'b, 'a, REV>> {
+    ) -> Udp<UdpRefView<'b, 'a, REV, true>> {
         Udp {
             rows: UdpRowsRef(slice, kept),
             addresses,
@@ -2495,7 +2533,7 @@ impl<'a> SocketSet<'a> {
 
     #[allow(clippy::inline_always, reason = "keeps mixed-set ingress fused")]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    fn arrive_udp<'x, const REV: bool>(
+    fn arrive_udp<'x, const REV: bool, const AUX: bool>(
         &mut self,
         now: u64,
         below: fictionet_layer_ip::Above<'x>,
@@ -2503,7 +2541,7 @@ impl<'a> SocketSet<'a> {
         let slice = &mut self.tcp.rows.storage.as_mut()[self.bounds.udp_start..self.bounds.udp_end];
         let mut udp =
             self.udp
-                .make_tx_view::<REV>(slice, &mut self.kept[..], &self.udp_addresses, 0);
+                .make_tx_view::<REV, AUX>(slice, &mut self.kept[..], &self.udp_addresses, 0);
         match udp.arrive(now, below) {
             Arrival::Up(FromUdp::Icmp { handle, e, .. }) => {
                 self.handle_udp_icmp(handle, e.message);
@@ -2519,27 +2557,27 @@ impl<'a> SocketSet<'a> {
     }
 
     #[inline(never)]
-    fn arrive_udp_fwd<'x>(
+    fn arrive_udp_fwd<'x, const AUX: bool>(
         &mut self,
         now: u64,
         below: fictionet_layer_ip::Above<'x>,
     ) -> Option<fictionet_layer_ip::Refusal<'x>> {
-        self.arrive_udp::<false>(now, below)
+        self.arrive_udp::<false, AUX>(now, below)
     }
 
     #[cold]
     #[inline(never)]
-    fn arrive_udp_rev<'x>(
+    fn arrive_udp_rev<'x, const AUX: bool>(
         &mut self,
         now: u64,
         below: fictionet_layer_ip::Above<'x>,
     ) -> Option<fictionet_layer_ip::Refusal<'x>> {
-        self.arrive_udp::<true>(now, below)
+        self.arrive_udp::<true, AUX>(now, below)
     }
 
     #[allow(clippy::inline_always, reason = "keeps mixed-set ingress fused")]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    fn arrive_upper<'x>(
+    fn arrive_upper<'x, const AUX: bool>(
         &mut self,
         now: u64,
         below: fictionet_layer_ip::Above<'x>,
@@ -2553,11 +2591,33 @@ impl<'a> SocketSet<'a> {
         }
         if number == fictionet_layer_udp::PROTOCOL {
             if udp_reverse(&self.bounds) {
-                return self.arrive_udp_rev(now, below);
+                return self.arrive_udp_rev::<AUX>(now, below);
             }
-            return self.arrive_udp_fwd(now, below);
+            return self.arrive_udp_fwd::<AUX>(now, below);
         }
         Some(PairRefusal::Neither(below))
+    }
+}
+
+/// A [`SocketSet`] the hot ingress paths hand up to after they checked
+/// `!sockets.has_aux()`: it keeps no UDP sockets for `DHCPv4` or DNS
+/// sockets, so UDP's view of it has none to look at.
+struct DirectSockets<'s, 'a>(&'s mut SocketSet<'a>);
+
+impl Upper for DirectSockets<'_, '_> {
+    #[allow(clippy::inline_always, reason = "keeps mixed-set ingress fused")]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn arrive<'a>(
+        &mut self,
+        now: u64,
+        above: fictionet_layer_ip::Above<'a>,
+    ) -> Option<fictionet_layer_ip::Refusal<'a>> {
+        self.0.arrive_upper::<false>(now, above)
+    }
+
+    fn link_resolved(&mut self) {
+        self.0.tcp.unblocked();
+        self.0.unblock_udp();
     }
 }
 
@@ -2569,7 +2629,7 @@ impl Upper for SocketSet<'_> {
         now: u64,
         above: fictionet_layer_ip::Above<'a>,
     ) -> Option<fictionet_layer_ip::Refusal<'a>> {
-        self.arrive_upper(now, above)
+        self.arrive_upper::<true>(now, above)
     }
 
     fn link_resolved(&mut self) {

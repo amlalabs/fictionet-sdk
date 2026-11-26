@@ -10,6 +10,7 @@ public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.Queue_front
 public import FictionetLayerUdp.Groups.Queue_front_data
 public import FictionetLayerUdp.Groups.Queue_pop
+public import FictionetLayerUdp.Groups.Bootstrap
 public import FictionetLayerUdp.Groups.udp_addresses
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
@@ -73,10 +74,19 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
           match m.entry with
           | Entry.Outbound source_port _ _ _ _ => ok source_port
           | Entry.Datagram _ _ _ => ok s.port
-        let b ← bootstrap_send s.bootstrap m.local m.remote
+        let b ← memoryMemoryInst.BOOTSTRAP
+        let b1 ←
+          match b with
+          | Bootstrap.Off => ok false
+          | Bootstrap.Acquiring => ok true
         let «local» ←
-          if b
-          then ok m.local
+          if b1
+          then
+            do
+            let b2 ← bootstrap_send s.bootstrap m.local m.remote
+            if b2
+            then ok m.local
+            else resolved m.local self.source4 self.source6
           else resolved m.local self.source4 self.source6
         let o2 ← udp_addresses «local» m.remote
         let out1 ←
