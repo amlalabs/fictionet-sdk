@@ -36,9 +36,9 @@ variable {B E : Type}
 
 private theorem idle_on_spec (x : conn.Conn B E) :
     alive.Conn.idle_on iR iM eR eM x =
-      ok (match x.idle with | conn.Idle.Off => false | conn.Idle.On => true) := by
+      ok (match x.incarnation.idle with | conn.Idle.Off => false | conn.Idle.On => true) := by
   unfold alive.Conn.idle_on
-  cases x.idle <;> rfl
+  cases h : x.incarnation.idle <;> simp [h]
 
 /-! ## `seq.lt32`, `arrive.has`, and general `alive.Conn.arm_idle` -/
 
@@ -245,61 +245,61 @@ theorem arm_idle_general_spec (c : conn.Conn B E) :
     ∃ idl w : U64,
       alive.Conn.arm_idle iR iM eR eM c =
         ok { c with
-          timers := { c.timers with idle := idl, wake := w },
-          keep_alive_at := keepAliveVal c,
-          user_timeout_at := userTimeoutVal c } ∧
+          incarnation.timers := { c.incarnation.timers with idle := idl, wake := w },
+          incarnation.keep_alive_at := keepAliveVal c,
+          incarnation.user_timeout_at := userTimeoutVal c } ∧
       idl.val = min (keepAliveVal c).val (userTimeoutVal c).val ∧
-      w.val = min c.timers.retransmit.val
-        (min c.timers.ack.val
-          (min c.timers.time_wait.val
-            (min c.timers.persist.val idl.val))) := by
+      w.val = min c.incarnation.timers.retransmit.val
+        (min c.incarnation.timers.ack.val
+          (min c.incarnation.timers.time_wait.val
+            (min c.incarnation.timers.persist.val idl.val))) := by
   obtain ⟨idl, hidl, hidlv⟩ := min64_spec (keepAliveVal c) (userTimeoutVal c)
-  obtain ⟨w, hw, hwv⟩ := timers_settle_spec { c.timers with idle := idl }
+  obtain ⟨w, hw, hwv⟩ := timers_settle_spec { c.incarnation.timers with idle := idl }
   refine ⟨idl, w, ?_, hidlv, hwv⟩
-  have hst_eta : ∀ st, c.state = st → ({ c with state := st } : conn.Conn B E) = c := fun _ h => by rw [← h]
-  have hst_ka : ∀ st ka, c.state = st →
-      ({ c with state := st, keep_alive_at := ka } : conn.Conn B E) = { c with keep_alive_at := ka } :=
+  have hst_eta : ∀ st, c.incarnation.state = st → ({ c with incarnation.state := st } : conn.Conn B E) = c := fun _ h => by rw [← h]
+  have hst_ka : ∀ st ka, c.incarnation.state = st →
+      ({ c with incarnation.state := st, incarnation.keep_alive_at := ka } : conn.Conn B E) = { c with incarnation.keep_alive_at := ka } :=
     fun _ _ h => by rw [← h]
-  have hst_end : ∀ st tm ka ut, c.state = st →
-      ({ c with state := st, timers := tm, keep_alive_at := ka, user_timeout_at := ut } : conn.Conn B E) =
-      { c with timers := tm, keep_alive_at := ka, user_timeout_at := ut } :=
+  have hst_end : ∀ st tm ka ut, c.incarnation.state = st →
+      ({ c with incarnation.state := st, incarnation.timers := tm, incarnation.keep_alive_at := ka, incarnation.user_timeout_at := ut } : conn.Conn B E) =
+      { c with incarnation.timers := tm, incarnation.keep_alive_at := ka, incarnation.user_timeout_at := ut } :=
     fun _ _ _ _ h => by rw [← h]
-  have hut_any : ∀ ka, userTimeoutVal { c with keep_alive_at := ka } = userTimeoutVal c := fun _ => by
+  have hut_any : ∀ ka, userTimeoutVal { c with incarnation.keep_alive_at := ka } = userTimeoutVal c := fun _ => by
     simp [userTimeoutVal, connRtoU64]
-  have htail : ∀ (st : conn.State) (ka : U64), c.state = st → ka = keepAliveVal c →
+  have htail : ∀ (st : conn.State) (ka : U64), c.incarnation.state = st → ka = keepAliveVal c →
       (do
-        let i ← alive.Conn.user_timeout_deadline iR iM eR eM { c with state := st, keep_alive_at := ka }
+        let i ← alive.Conn.user_timeout_deadline iR iM eR eM { c with incarnation.state := st, incarnation.keep_alive_at := ka }
         let i1 ← seq.min64 ka i
-        let t ← conn.Timers.settle { c.timers with idle := i1 }
-        ok { c with state := st, timers := t, keep_alive_at := ka, user_timeout_at := i }) =
+        let t ← conn.Timers.settle { c.incarnation.timers with idle := i1 }
+        ok { c with incarnation.state := st, incarnation.timers := t, incarnation.keep_alive_at := ka, incarnation.user_timeout_at := i }) =
       ok { c with
-        timers := { c.timers with idle := idl, wake := w },
-        keep_alive_at := keepAliveVal c,
-        user_timeout_at := userTimeoutVal c } := by
+        incarnation.timers := { c.incarnation.timers with idle := idl, wake := w },
+        incarnation.keep_alive_at := keepAliveVal c,
+        incarnation.user_timeout_at := userTimeoutVal c } := by
     intro st ka hst hka
     rw [hst_ka st ka hst, user_timeout_deadline_general_spec, hut_any, bind_ok,
       hka, hidl, bind_ok, hw, bind_ok, hst_end st _ _ _ hst]
-  have hka_val : ∀ (st : conn.State) (inelig : Bool), c.state = st →
-      inelig = !(match c.state with | .Established | .FinWait2 | .CloseWait => true | _ => false) →
-      (if ((c.keep_alive_ms = seq.FAR) || inelig) || (c.send.max != c.send.una) then ok seq.FAR
+  have hka_val : ∀ (st : conn.State) (inelig : Bool), c.incarnation.state = st →
+      inelig = !(match c.incarnation.state with | .Established | .FinWait2 | .CloseWait => true | _ => false) →
+      (if ((c.keep_alive_ms = seq.FAR) || inelig) || (c.incarnation.send.max != c.incarnation.send.una) then ok seq.FAR
        else do
-         let by_idle ← lift (core.num.U64.saturating_add c.keep_alive_from c.keep_alive_ms)
-         if c.probes_unanswered > 0#u8 then
-           let i ← conn.Conn.rto_ms iR iM eR eM { c with state := st }
-           let i1 ← lift (core.num.U64.saturating_add c.keep_alive_from i)
+         let by_idle ← lift (core.num.U64.saturating_add c.incarnation.keep_alive_from c.keep_alive_ms)
+         if c.incarnation.probes_unanswered > 0#u8 then
+           let i ← conn.Conn.rto_ms iR iM eR eM { c with incarnation.state := st }
+           let i1 ← lift (core.num.U64.saturating_add c.incarnation.keep_alive_from i)
            seq.max64 by_idle i1
          else ok by_idle) =
-      ok (if (c.keep_alive_ms = seq.FAR) || inelig || (c.send.max != c.send.una) then seq.FAR
+      ok (if (c.keep_alive_ms = seq.FAR) || inelig || (c.incarnation.send.max != c.incarnation.send.una) then seq.FAR
           else
-            let by_idle := core.num.U64.saturating_add c.keep_alive_from c.keep_alive_ms
-            if c.probes_unanswered > 0#u8 then
-              max64Val by_idle (core.num.U64.saturating_add c.keep_alive_from (connRtoU64 c))
+            let by_idle := core.num.U64.saturating_add c.incarnation.keep_alive_from c.keep_alive_ms
+            if c.incarnation.probes_unanswered > 0#u8 then
+              max64Val by_idle (core.num.U64.saturating_add c.incarnation.keep_alive_from (connRtoU64 c))
             else by_idle) := by
     intro st inelig hst _
-    by_cases hcond : ((c.keep_alive_ms = seq.FAR) || inelig || (c.send.max != c.send.una)) = true
+    by_cases hcond : ((c.keep_alive_ms = seq.FAR) || inelig || (c.incarnation.send.max != c.incarnation.send.una)) = true
     · simp only [hcond, ↓reduceIte]
     · simp only [hcond, Bool.false_eq_true, ↓reduceIte, lift, bind_ok]
-      by_cases hp : c.probes_unanswered > 0#u8
+      by_cases hp : c.incarnation.probes_unanswered > 0#u8
       · simp only [hp, ↓reduceIte, hst_eta _ hst, rto_ms_spec, bind_ok, lift, max64_spec]
       · simp only [hp, ↓reduceIte]
   unfold alive.Conn.arm_idle
@@ -321,12 +321,12 @@ theorem enter_time_wait_spec (c : conn.Conn B E) (now : U64) :
     ∃ tm : conn.Timers,
       conn.Conn.enter_time_wait iR iM eR eM c now =
         ok { c with
-          state := conn.State.TimeWait,
+          incarnation.state := conn.State.TimeWait,
           changed := true,
-          timers := tm,
-          keep_alive_at := seq.FAR,
-          user_timeout_at := seq.FAR,
-          reopen := { c.reopen with tw_at_far := decide (now.val + 2 * TcpProtoSpec.mslMs = seq.FAR.val) } } ∧
+          incarnation.timers := tm,
+          incarnation.keep_alive_at := seq.FAR,
+          incarnation.user_timeout_at := seq.FAR,
+          incarnation.tw_at_far := decide (now.val + 2 * TcpProtoSpec.mslMs = seq.FAR.val) } ∧
       tm.retransmit = seq.FAR ∧ tm.ack = seq.FAR ∧ tm.persist = seq.FAR ∧ tm.idle = seq.FAR ∧
       tm.time_wait.val = min (now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
       tm.wake = tm.time_wait := by
