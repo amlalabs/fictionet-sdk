@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayerUser
 import TcpProtoSpec
 import TcpSegmentRfc
 import TcpProtoSpec.Endpoint
@@ -37,6 +38,8 @@ open fictionet_layer_tcp
 set_option autoImplicit false
 
 namespace TcpLayerTier1
+
+open TcpLayerUser (connSynTimestampOffer syn_timestamp_offer_readback)
 
 /-! ## Basic Aeneas and arithmetic helpers -/
 
@@ -1936,7 +1939,7 @@ theorem owe_challenge_ack_rfc {B E : Type}
     exact ⟨hwc_eq.1, fun hlt' => by rw [← hwc_eq.2] at hlt'; omega,
       fun _ => ⟨rfl, hwc_eq.2⟩, hchal⟩
 
-/-- The row's reading of `TcpProtoSpec.Agreed.tsForNew` (RFC 6191 §2: "the
+/-- The current offer the row reads at an arrival in TIME-WAIT (RFC 6191 §2: "the
 SYN/ACK segment that would be sent in response to it would also contain a
 Timestamps option"): the row's Timestamps offer, `offer_timestamps`, which a
 reopen from TIME-WAIT keeps for the SYN,ACK it sends (`reopen_from_time_wait`),
@@ -1965,8 +1968,8 @@ open TcpProtoSpec in
 /-- A SYN admitted by the native freshness test meets the RFC reuse test.
 The receive and timestamp projections are supplied by the row and decode relations. -/
 theorem timeWaitSynFresh_honor {B E : Type} (c : conn.Conn B E) (seg : arrive.Seg)
-    (a : Agreed) (p : List Event) (s : Segment)
-    (hOffer : a.tsForNew = rowTsForNew c)
+    (a : Agreed) (p : List Event) (s : Segment) {offer : Bool}
+    (hOffer : offer = rowTsForNew c)
     (hSequence : s.header.seq = UInt32.ofNat seg.seq.val)
     (hFin : peerFinSeq a p = some (UInt32.ofNat c.recv.next.val - 1))
     (hIncoming : s.tsValues.head? = seg.stamps.map fun pair =>
@@ -1974,7 +1977,7 @@ theorem timeWaitSynFresh_honor {B E : Type} (c : conn.Conn B E) (seg : arrive.Se
     (hOld : tsOkNow a p = true →
       c.agreed.stamps = .On ∧ lastTsVal a p = some (UInt32.ofNat c.ts_recent.val))
     (hFresh : timeWaitSynFresh c seg = true) :
-    rfc6191Honor a.tsForNew a p s = true := by
+    rfc6191Honor offer a p s = true := by
   have hMod : UInt32.ofNat (c.recv.next.val % 4294967296) =
       UInt32.ofNat c.recv.next.val := by
     apply UInt32.toNat_inj.mp
@@ -2449,11 +2452,15 @@ theorem send_mss_for_val {B E : Type}
     (c : conn.Conn B E) (mss : Option U16) (b : Bool) (v : U64)
     (h : arrive.Conn.send_mss_for iR iM eR eM c mss b = ok v) :
     v.val = min (min (peerSendMss c.ends.network mss) (ownMss c.ends.network))
-        c.send_cold.path_mss.val - (if c.offer_timestamps && b then 12 else 0) := by
+        c.send_cold.path_mss.val - (if connSynTimestampOffer c && b then 12 else 0) := by
   unfold arrive.Conn.send_mss_for at h
   obtain ⟨⟨n, v6⟩, hnv, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   obtain ⟨peer, hpeer, h⟩ := bind_ok_inv h
+  have hOffer : conn.Conn.syn_timestamp_offer iR iM eR eM
+      { c with ends := { c.ends with network := n } } = ok (connSynTimestampOffer c) :=
+    syn_timestamp_offer_readback iR iM eR eM _
+  rw [hOffer, bind_ok] at h
   obtain ⟨opts, hopts, h⟩ := bind_ok_inv h
   obtain ⟨ours, hours, h⟩ := bind_ok_inv h
   obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
@@ -2482,7 +2489,7 @@ theorem send_mss_for_val {B E : Type}
     simp only [ownMss]
     cases hne : c.ends.network <;> simp only [hne, bind_ok, Bool.false_eq_true, ↓reduceIte] at hours <;>
       obtain rfl := ok_inj hours <;> rfl
-  have hoptsv : opts.val = (if c.offer_timestamps && b then 12 else 0) := by
+  have hoptsv : opts.val = (if connSynTimestampOffer c && b then 12 else 0) := by
     split at hopts
     · rename_i hc; obtain rfl := ok_inj hopts; simp only [hc, ↓reduceIte]; simp [arrive.TIMESTAMPS_LEN]
     · rename_i hc; obtain rfl := ok_inj hopts; simp only [hc, Bool.false_eq_true, ↓reduceIte]; rfl
@@ -2510,8 +2517,8 @@ theorem agree_parts {B E : Type}
     (offered_shift : U8) (c' : conn.Conn B E)
     (hagree : arrive.Conn.agree iR iM eR eM c mss window_scale stamps sack_permitted offered_shift = ok c') :
     arrive.Conn.send_mss_for iR iM eR eM c mss stamps.isSome = ok c'.agreed.send_mss ∧
-    (c.offer_timestamps = false → c'.agreed.stamps = .Off ∧ c'.ts_recent = c.ts_recent) ∧
-    (c.offer_timestamps = true →
+    (connSynTimestampOffer c = false → c'.agreed.stamps = .Off ∧ c'.ts_recent = c.ts_recent) ∧
+    (connSynTimestampOffer c = true →
       (stamps = none → c'.agreed.stamps = .Off) ∧
       (∀ tv te, stamps = some (tv, te) →
         c'.agreed.stamps = .On ∧ c'.ts_recent = tv ∧ c'.karn.active = false)) := by
@@ -2519,6 +2526,15 @@ theorem agree_parts {B E : Type}
   obtain ⟨ours, -, hagree⟩ := bind_ok_inv hagree
   obtain ⟨⟨i, i1, s⟩, -, hagree⟩ := bind_ok_inv hagree
   simp only [uncurry_apply_pair] at hagree
+  have hOffer : conn.Conn.syn_timestamp_offer iR iM eR eM
+      { c with
+        agreed := { c.agreed with
+          receive_mss := ours
+          send_shift := i
+          receive_shift := i1
+          scaling := s } } = ok (connSynTimestampOffer c) :=
+    syn_timestamp_offer_readback iR iM eR eM _
+  rw [hOffer, bind_ok] at hagree
   obtain ⟨⟨i2, s1, kr, rc, stamps1⟩, hst_res, hagree⟩ := bind_ok_inv hagree
   simp only [uncurry_apply_pair] at hagree
   obtain ⟨b, -, hagree⟩ := bind_ok_inv hagree
@@ -2566,7 +2582,7 @@ private theorem agree_timestamps_negotiation {B E : Type}
     (sack_permitted : fictionet_proto_tcp.segment.Permitted)
     (offered_shift : U8) (c' : conn.Conn B E)
     (hagree : arrive.Conn.agree iR iM eR eM c mss window_scale stamps sack_permitted offered_shift = ok c') :
-    (c.offer_timestamps = false →
+    (connSynTimestampOffer c = false →
       c'.agreed.stamps = .Off ∧ c'.ts_recent = c.ts_recent ∧
       c'.agreed.send_mss.val = min (min
         (match mss with
@@ -2574,7 +2590,7 @@ private theorem agree_timestamps_negotiation {B E : Type}
           | some m => m.val)
         (match c.ends.network with | .V4 _ _ => conn.MSS_V4.val | .V6 _ _ => conn.MSS_V6.val))
         c.send_cold.path_mss.val) ∧
-    (c.offer_timestamps = true →
+    (connSynTimestampOffer c = true →
       (stamps = none → c'.agreed.stamps = .Off) ∧
       (∀ tv te, stamps = some (tv, te) →
         c'.agreed.stamps = .On ∧ c'.ts_recent = tv ∧ c'.karn.active = false ∧
@@ -2689,11 +2705,11 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
       conn.Conn.set_timestamps iR iM eR eM c enabled = ok { c with offer_timestamps := enabled }) ∧
     (c.agreed.stamps = .Off →
       ∃ opts, output.Conn.options iR iM eR eM c arrive.SYN false = ok opts ∧
-        (c.offer_timestamps = false → opts.timestamps = none) ∧
-        (c.offer_timestamps = true →
+        (connSynTimestampOffer c = false → opts.timestamps = none) ∧
+        (connSynTimestampOffer c = true →
           ∃ w, conn.Conn.tx_tsval iR iM eR eM c = ok w ∧
             opts.timestamps = some { value := w, echo := 0#u32 })) ∧
-    (c.offer_timestamps = false →
+    (connSynTimestampOffer c = false →
       c'.agreed.stamps = .Off ∧ c'.ts_recent = c.ts_recent ∧
       c'.agreed.send_mss.val = min (min
         (match mss with
@@ -2701,7 +2717,7 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
           | some m => m.val)
         (match c.ends.network with | .V4 _ _ => conn.MSS_V4.val | .V6 _ _ => conn.MSS_V6.val))
         c.send_cold.path_mss.val) ∧
-    (c.offer_timestamps = true →
+    (connSynTimestampOffer c = true →
       (stamps = none → c'.agreed.stamps = .Off) ∧
       (∀ tv te, stamps = some (tv, te) →
         c'.agreed.stamps = .On ∧ c'.ts_recent = tv ∧ c'.karn.active = false ∧
@@ -2717,10 +2733,12 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
     · unfold conn.Conn.set_timestamps; simp [h]
     · unfold conn.Conn.set_timestamps; simp [h, hm]
   · intro hoff
-    cases hot : c.offer_timestamps <;> cases hsc : c.agreed.scaling <;> cases hsk : c.agreed.sack
+    cases hsnap : c.send_cold.active_ts_offer <;> cases offer : c.offer_timestamps <;>
+      cases hsc : c.agreed.scaling <;> cases hsk : c.agreed.sack
     all_goals
       unfold output.Conn.options fictionet_proto_tcp.segment.Summary.absent conn.Conn.tx_tsval
-      simp only [hoff, hot, hsc, hsk, arrive.SYN, arrive.ACK, seq.wire, lift, bind_ok,
+        conn.Conn.syn_timestamp_offer connSynTimestampOffer
+      simp only [hoff, hsnap, offer, hsc, hsk, arrive.SYN, arrive.ACK, seq.wire, lift, bind_ok,
         uncurry_apply_pair,
         show (2#u8 &&& 2#u8 != 0#u8) = true from by decide,
         show (2#u8 &&& 16#u8 = 0#u8) = true from by decide,
