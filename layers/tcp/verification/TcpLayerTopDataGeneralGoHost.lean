@@ -462,10 +462,13 @@ host whose slot `at_` holds the processed row `c'`, and that host meets
 What the take path does not furnish is named: the reading of the datagram
 (`hb`), the pair's network, ports and IP facts, the RTT sample, the ACK
 timing of the old log (`hfresh`), and every clause of `ProcRowOk` that
-`goStep_slice_procRowOk` takes as a premise but the five the run gives
-(`go_slice_tail_owes`: the Ready transport, the persist half of `zwp_armed`,
-`fin_queued_progress`, `fin_queued_ready`, `unsent_progress`), each stated
-for the host's clock after the call (`c.now`) and its reports bit. -/
+`goStep_slice_procRowOk` takes as a premise but the six proved here: the
+five the run gives (`go_slice_tail_owes`: the Ready transport, the persist
+half of `zwp_armed`, `fin_queued_progress`, `fin_queued_ready`,
+`unsent_progress`) and `owed_conn_replies` (an accepted segment processed in a
+synchronized phase demands no reply, so `DueInv`'s clause for the old row
+carries over). The premises are stated for the host's clock after the call
+(`c.now`) and its reports bit. -/
 theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -639,8 +642,6 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
           ((bufLaw laws).view c'.recv.buffer.storage).length - c'.recv.buffer.len.val ∧
         RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' ∧
           c'.generation.val > 0))
-    (h_owed_conn_replies : TcpProtoSpec.owedReplies inc'.agreed inc'.proto ≠ [] →
-      RowReadyOrDeferred c')
     (h_pending_reset_tracked : c'.reset ≠ conn.Reset.None → c'.owes = true)
     (h_pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig
         inc'.agreed (entries inc'.log) inc'.start.isReopened →
@@ -689,6 +690,30 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
   have hx6 : x = openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c)
       (boardSeqs (boardOf ((runsLaw laws).view c6.recv.early.rows) c6.recv.early.len)) samp := by
     rw [hx, hearly]
+  -- `owed_conn_replies`: an accepted segment processed in a synchronized phase demands
+  -- no reply, so the replies owed are the old log's; `DueInv` gives the old row ready
+  -- or deferred, and the run keeps it so.
+  have h_owed_conn_replies : TcpProtoSpec.owedReplies inc'.agreed inc'.proto ≠ [] →
+      RowReadyOrDeferred c' := by
+    intro hne
+    apply hready
+    have hact : ActiveRowInc mem laws s cs l at_ c inc :=
+      ⟨hslot, (by rw [hest]; intro hh; cases hh), (by rw [hcs_nm]; simp), hmatch0⟩
+    apply hDue.owed_conn_replies at_ c inc hact
+    have hphase : phase inc.agreed inc.proto = .synchronized := by
+      rw [hmatch0.phase_eq]; unfold rowPhase; rw [hest]
+    have hstep : owedReplies inc.agreed (inc.proto ++ [.received x]) =
+        owedReplies inc.agreed inc.proto := by
+      unfold owedReplies
+      rw [TcpLayerTopCloseArriveOpenFinRfc.withPrefix_snoc_of, List.foldl_append, List.foldl_cons,
+        List.foldl_nil]
+      subst hx
+      simp [TcpProtoSpec.owedStep, TcpProtoSpec.demandedReply, openRx, hphase, hverd]
+    have hp' : inc'.proto = inc.proto ++ [.received x] := by
+      rw [hinc', TcpLayerTopDataGeneralGoAckObs.proto_procInc]; simp [proj]
+    have ha' : inc'.agreed = inc.agreed := by rw [hinc']; rfl
+    rw [hp', ha', hstep] at hne
+    exact hne
   have hok : ProcRowOk mem laws config key s' l' at_ c' inc' :=
     goStep_slice_procRowOk (s' := s') hR hRows hNB hDue hslot hcs_nm hmatch0 env hrecv0 hdec hsg
       rfl hrep0 hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hak hce_back samp hsamp m
