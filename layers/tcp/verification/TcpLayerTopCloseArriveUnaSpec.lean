@@ -407,63 +407,6 @@ theorem runs_pipe_total {E : Type}
     (UScalar.add_spec (x := p) (y := hp) (by rw [u64_max_eq]; omega))
   exact ⟨tot, by simp only [hloop, bind_ok, uncurry_apply_pair, hhp, htot], by omega⟩
 
-private theorem first_hole_loop_total (rows : Slice assemble.Run) (len : Usize)
-    (hlen : len.val ≤ rows.length) (max : U64) :
-    ∀ fuel (cur : U64) (i : Usize), len.val - i.val ≤ fuel → i.val ≤ len.val →
-      ∃ a b : U64, assemble.first_hole_loop rows len max cur i = ok (a, b) := by
-  have h1u : (1#usize).val = 1 := rfl
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro cur i hfuel _
-    have hge : ¬ (i < len) := by change ¬ (i.val < len.val); omega
-    rw [assemble.first_hole_loop]
-    exact ⟨cur, max, by simp [hge]⟩
-  | succ k ih =>
-    intro cur i hfuel hile
-    rw [assemble.first_hole_loop]
-    by_cases hlt : i < len
-    · have hltv : i.val < len.val := hlt
-      obtain ⟨run, hrun, _⟩ := slice_index_total rows i (by omega)
-      have hmaxU := usize_max_ge_slice_len rows
-      obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (UScalar.add_spec (x := i) (y := 1#usize) (by omega))
-      simp only [hlt, ↓reduceIte, hrun, bind_ok]
-      by_cases h1 : run.«end» <= cur
-      · obtain ⟨a, b, hrec⟩ := ih cur i1 (by omega) (by omega)
-        exact ⟨a, b, by simp only [h1, ↓reduceIte, hi1, bind_ok, hrec]⟩
-      · by_cases h2 : run.start > cur
-        · obtain ⟨m, hm, _⟩ := seq_min64_total run.start max
-          exact ⟨cur, m, by simp only [h1, h2, ↓reduceIte, hm, bind_ok]⟩
-        · by_cases h3 : run.«end» >= max
-          · exact ⟨max, max, by simp [h1, h2, h3]⟩
-          · obtain ⟨a, b, hrec⟩ := ih run.«end» i1 (by omega) (by omega)
-            exact ⟨a, b, by simp only [h1, h2, h3, ↓reduceIte, hi1, bind_ok, hrec]⟩
-    · exact ⟨cur, max, by simp [hlt]⟩
-
-theorem runs_first_hole_total {E : Type}
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (lwE : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (fr max : U64)
-    (hlen : r.len.val ≤ (lwE.view r.rows).length) :
-    ∃ a b : U64, assemble.Runs.first_hole eR eM r fr max = ok (a, b) := by
-  unfold assemble.Runs.first_hole assemble.first_hole
-  rw [lwE.as_ref, bind_ok]
-  by_cases hge : fr >= max
-  · exact ⟨fr, fr, by simp [hge]⟩
-  · simp only [hge, ↓reduceIte]
-    have h0u : (0#usize).val = 0 := rfl
-    exact first_hole_loop_total (lwE.view r.rows) r.len hlen max r.len.val fr 0#usize
-      (by omega) (Nat.zero_le _)
-
-private theorem smoothed_rtt_total (t : fictionet_core.rtt.Tcp) :
-    ∃ o : Option U64, fictionet_core.rtt.Tcp.smoothed_rtt t = ok o := by
-  unfold fictionet_core.rtt.Tcp.smoothed_rtt
-  cases h : t.estimate with
-  | none => exact ⟨none, rfl⟩
-  | some est =>
-    have hnz : fictionet_core.rtt.SCALE.val ≠ 0 := by unfold fictionet_core.rtt.SCALE; decide
-    obtain ⟨q, hq, _⟩ := ok_of_spec (UScalar.div_ceil.spec est.smoothed.upper fictionet_core.rtt.SCALE hnz)
-    exact ⟨some (UScalar.cast .U64 q), by simp only [core.num.U128.div_ceil, hq, bind_ok, lift]⟩
-
 private theorem begin_data_total (t : fictionet_core.rtt.Tcp)
     (hbound : (RttProofs.tcp t).Bounded) :
     ∃ t' : fictionet_core.rtt.Tcp, fictionet_core.rtt.Tcp.begin_data t = ok t' ∧
