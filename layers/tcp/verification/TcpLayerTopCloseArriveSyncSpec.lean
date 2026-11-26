@@ -76,14 +76,14 @@ theorem seq_le32_spec (a b : U32) :
 
 theorem conn_unsent_spec (c : conn.Conn B E) :
     ∃ u : U64, conn.Conn.unsent iR iM eR eM c = ok u ∧
-      u.val = c.send.buffer.len.val - (c.send.next.val - c.send.una.val) := by
+      u.val = c.send_buffer.len.val - (c.incarnation.send.next.val - c.incarnation.send.una.val) := by
   unfold conn.Conn.unsent
-  obtain ⟨s1, hs1, hs1v⟩ := seq_sub0_spec c.send.next c.send.una
-  obtain ⟨s2, hs2, hs2v⟩ := seq_sub0_spec (UScalar.cast .U64 c.send.buffer.len) s1
-  have hcast : (UScalar.cast .U64 c.send.buffer.len).val = c.send.buffer.len.val := by
+  obtain ⟨s1, hs1, hs1v⟩ := seq_sub0_spec c.incarnation.send.next c.incarnation.send.una
+  obtain ⟨s2, hs2, hs2v⟩ := seq_sub0_spec (UScalar.cast .U64 c.send_buffer.len) s1
+  have hcast : (UScalar.cast .U64 c.send_buffer.len).val = c.send_buffer.len.val := by
     rw [UScalar.cast_val_eq]
-    have hlt : c.send.buffer.len.val < 2 ^ 64 := by
-      have hb : c.send.buffer.len.val < 2 ^ UScalarTy.Usize.numBits := c.send.buffer.len.hBounds
+    have hlt : c.send_buffer.len.val < 2 ^ 64 := by
+      have hb : c.send_buffer.len.val < 2 ^ UScalarTy.Usize.numBits := c.send_buffer.len.hBounds
       have hs : 2 ^ UScalarTy.Usize.numBits ≤ 2 ^ 64 := by
         rcases System.Platform.numBits_eq with h | h <;> simp [UScalarTy.numBits, h]
       omega
@@ -129,34 +129,34 @@ theorem segment_length_spec_sync (seg : arrive.Seg) (htext : seg.text.val ≤ 65
 theorem owe_challenge_ack_spec (c : conn.Conn B E) :
     ∃ c' : conn.Conn B E, conn.Conn.owe_challenge_ack iR iM eR eM c = ok c' ∧
       ∃ (sent : Bool) (ch : conn.ChallengeLimit),
-        c' = { c with ack_owed := if sent then true else c.ack_owed, challenge := ch } ∧
-        ch.limit = c.challenge.limit ∧
-        ch.interval_ms = c.challenge.interval_ms ∧
-        (c.challenge.count.val ≤ c.challenge.limit.val → ch.count.val ≤ ch.limit.val) := by
+        c' = { c with incarnation.ack_owed := if sent then true else c.incarnation.ack_owed, incarnation.challenge := ch } ∧
+        c'.settings.challenge_limit = c.settings.challenge_limit ∧
+        c'.settings.challenge_interval_ms = c.settings.challenge_interval_ms ∧
+        (c.incarnation.challenge.count.val ≤ c.settings.challenge_limit.val → ch.count.val ≤ c.settings.challenge_limit.val) := by
   unfold conn.Conn.owe_challenge_ack
-  obtain ⟨diff, hdiff, _⟩ := seq_sub0_spec c.now c.challenge.window_ms
+  obtain ⟨diff, hdiff, _⟩ := seq_sub0_spec c.now c.incarnation.challenge.window_ms
   simp only [hdiff, bind_ok]
-  set i1 := if (c.challenge.count = 0#u32) || (diff >= c.challenge.interval_ms)
-    then c.now else c.challenge.window_ms
-  set i2 := if (c.challenge.count = 0#u32) || (diff >= c.challenge.interval_ms)
-    then 0#u32 else c.challenge.count
-  have hpair : (if (c.challenge.count = 0#u32) || (diff >= c.challenge.interval_ms)
-      then ok (c.now, 0#u32) else ok (c.challenge.window_ms, c.challenge.count)) = ok (i1, i2) := by
+  set i1 := if (c.incarnation.challenge.count = 0#u32) || (diff >= c.settings.challenge_interval_ms)
+    then c.now else c.incarnation.challenge.window_ms
+  set i2 := if (c.incarnation.challenge.count = 0#u32) || (diff >= c.settings.challenge_interval_ms)
+    then 0#u32 else c.incarnation.challenge.count
+  have hpair : (if (c.incarnation.challenge.count = 0#u32) || (diff >= c.settings.challenge_interval_ms)
+      then ok (c.now, 0#u32) else ok (c.incarnation.challenge.window_ms, c.incarnation.challenge.count)) = ok (i1, i2) := by
     dsimp only [i1, i2]; split <;> rfl
   rw [hpair, bind_ok]
-  by_cases hlt : i2 < c.challenge.limit
-  · have hltv : i2.val < c.challenge.limit.val := hlt
-    have hmax : c.challenge.limit.val ≤ UScalar.max UScalarTy.U32 := by
-      have hb : c.challenge.limit.val < 2 ^ UScalarTy.U32.numBits := c.challenge.limit.hBounds
+  by_cases hlt : i2 < c.settings.challenge_limit
+  · have hltv : i2.val < c.settings.challenge_limit.val := hlt
+    have hmax : c.settings.challenge_limit.val ≤ UScalar.max UScalarTy.U32 := by
+      have hb : c.settings.challenge_limit.val < 2 ^ UScalarTy.U32.numBits := c.settings.challenge_limit.hBounds
       rw [UScalar.max_def]; simp [UScalarTy.numBits] at hb ⊢; omega
     obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec
       (UScalar.add_spec (x := i2) (y := 1#u32) (by have h1 : (1#u32).val = 1 := rfl; omega))
-    refine ⟨{ c with ack_owed := true, challenge := { c.challenge with window_ms := i1, count := i3 } },
-      ?_, true, { c.challenge with window_ms := i1, count := i3 }, rfl, rfl, rfl, fun _ => by
+    refine ⟨{ c with incarnation.ack_owed := true, incarnation.challenge := { c.incarnation.challenge with window_ms := i1, count := i3 } },
+      ?_, true, { c.incarnation.challenge with window_ms := i1, count := i3 }, rfl, rfl, rfl, fun _ => by
         have h1 : (1#u32).val = 1 := rfl; dsimp only; omega⟩
     simp only [uncurry_apply_pair, hlt, ↓reduceIte, hi3, bind_ok]
-  · refine ⟨{ c with challenge := { c.challenge with window_ms := i1, count := i2 } },
-      ?_, false, { c.challenge with window_ms := i1, count := i2 }, rfl, rfl, rfl, fun hle => by
+  · refine ⟨{ c with incarnation.challenge := { c.incarnation.challenge with window_ms := i1, count := i2 } },
+      ?_, false, { c.incarnation.challenge with window_ms := i1, count := i2 }, rfl, rfl, rfl, fun hle => by
         have h0 : (0#u32).val = 0 := rfl
         dsimp only [i2]; split <;> omega⟩
     simp only [uncurry_apply_pair, hlt, ↓reduceIte]
@@ -166,16 +166,16 @@ theorem paws_rejects_fields_spec (c : conn.Conn B E) (flags : U8)
     (stamps : Option (U32 × U32)) :
     arrive.Conn.paws_rejects_fields iR iM eR eM c flags stamps =
       ok (if ((flags &&& arrive.RST) != 0#u8) then false
-          else match c.agreed.stamps, stamps with
+          else match c.incarnation.agreed.stamps, stamps with
             | .On, some (v, _) =>
-              TcpProtoSpec.lt32 (UInt32.ofNat v.val) (UInt32.ofNat c.ts_recent.val) &&
-              decide (c.now.val - c.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs)
+              TcpProtoSpec.lt32 (UInt32.ofNat v.val) (UInt32.ofNat c.incarnation.ts_recent.val) &&
+              decide (c.now.val - c.incarnation.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs)
             | _, _ => false) := by
   unfold arrive.Conn.paws_rejects_fields
   rw [arrive_has_spec, bind_ok]
   cases hrst : ((flags &&& arrive.RST) != 0#u8)
   · simp only [Bool.false_eq_true, ↓reduceIte]
-    cases hst : c.agreed.stamps with
+    cases hst : c.incarnation.agreed.stamps with
     | Off => simp
     | On =>
       simp only [bind_ok, ↓reduceIte]
@@ -184,10 +184,10 @@ theorem paws_rejects_fields_spec (c : conn.Conn B E) (flags : U8)
       | some p =>
         rcases p with ⟨v, echo⟩
         simp only [uncurry_apply_pair, seq_lt32_spec, bind_ok]
-        cases hlt : TcpProtoSpec.lt32 (UInt32.ofNat v.val) (UInt32.ofNat c.ts_recent.val)
+        cases hlt : TcpProtoSpec.lt32 (UInt32.ofNat v.val) (UInt32.ofNat c.incarnation.ts_recent.val)
         · simp
         · simp only [↓reduceIte, Bool.true_and]
-          obtain ⟨d, hd, hdv⟩ := seq_sub0_spec c.now c.recv_cold.ts_recent_at
+          obtain ⟨d, hd, hdv⟩ := seq_sub0_spec c.now c.incarnation.recv_cold.ts_recent_at
           rw [hd, bind_ok, ts_idle_limit_ms_spec, bind_ok]
           congr 1
           have hlim : (2073600000#u64).val = TcpProtoSpec.tsIdleLimitMs := by decide
@@ -201,26 +201,26 @@ theorem paws_rejects_fields_spec (c : conn.Conn B E) (flags : U8)
 theorem paws_rejects_spec (c : conn.Conn B E) (seg : arrive.Seg) :
     arrive.Conn.paws_rejects iR iM eR eM c seg =
       ok (if ((seg.flags &&& arrive.RST) != 0#u8) then false
-          else match c.agreed.stamps, seg.stamps with
+          else match c.incarnation.agreed.stamps, seg.stamps with
             | .On, some (v, _) =>
-              TcpProtoSpec.lt32 (UInt32.ofNat v.val) (UInt32.ofNat c.ts_recent.val) &&
-              decide (c.now.val - c.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs)
+              TcpProtoSpec.lt32 (UInt32.ofNat v.val) (UInt32.ofNat c.incarnation.ts_recent.val) &&
+              decide (c.now.val - c.incarnation.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs)
             | _, _ => false) :=
   paws_rejects_fields_spec iR iM eR eM c seg.flags seg.stamps
 
 /-- Total spec for 2H `arrive.Conn.note_timestamp` (with antipode/24-day idle guard). -/
 theorem note_timestamp_spec (c : conn.Conn B E) (seg : arrive.Seg)
-    (hrx_lim : c.recv.next.val < seq.LIMIT.val) :
+    (hrx_lim : c.incarnation.recv.next.val < seq.LIMIT.val) :
     ∃ c', arrive.Conn.note_timestamp iR iM eR eM c seg = ok c' ∧
       match seg.stamps with
       | none => c' = c
       | some (val, _) =>
-        ∃ pos : U64, seq.lift_seq c.recv.next seg.seq = ok pos ∧
+        ∃ pos : U64, seq.lift_seq c.incarnation.recv.next seg.seq = ok pos ∧
           let upd : Bool := decide (pos.val ≤ c.last_ack_sent.val) &&
-            (TcpProtoSpec.le32 (UInt32.ofNat c.ts_recent.val) (UInt32.ofNat val.val) ||
-              decide (TcpProtoSpec.tsIdleLimitMs < c.now.val - c.recv_cold.ts_recent_at.val))
+            (TcpProtoSpec.le32 (UInt32.ofNat c.incarnation.ts_recent.val) (UInt32.ofNat val.val) ||
+              decide (TcpProtoSpec.tsIdleLimitMs < c.now.val - c.incarnation.recv_cold.ts_recent_at.val))
           c' = if upd then
-                 { c with ts_recent := val, recv_cold := { c.recv_cold with ts_recent_at := c.now } }
+                 { c with incarnation.ts_recent := val, incarnation.recv_cold := { c.incarnation.recv_cold with ts_recent_at := c.now } }
                else c := by
   unfold arrive.Conn.note_timestamp
   cases hst : seg.stamps with
@@ -228,21 +228,21 @@ theorem note_timestamp_spec (c : conn.Conn B E) (seg : arrive.Seg)
   | some p =>
     rcases p with ⟨val, echo⟩
     have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
-    obtain ⟨pos, hpos, _⟩ := ok_of_spec (lift_seq_spec c.recv.next seg.seq (by omega))
-    obtain ⟨d, hd, hdv⟩ := seq_sub0_spec c.now c.recv_cold.ts_recent_at
+    obtain ⟨pos, hpos, _⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next seg.seq (by omega))
+    obtain ⟨d, hd, hdv⟩ := seq_sub0_spec c.now c.incarnation.recv_cold.ts_recent_at
     have hidle : (2073600000#u64).val = TcpProtoSpec.tsIdleLimitMs := by decide
     refine ⟨_, ?_, pos, hpos, rfl⟩
     simp only [uncurry_apply_pair, hpos, bind_ok]
     by_cases hle : pos <= c.last_ack_sent
     · have hlev : pos.val ≤ c.last_ack_sent.val := hle
       simp only [hle, hlev, decide_true, Bool.true_and, ↓reduceIte, seq_le32_spec, bind_ok]
-      cases hle32 : TcpProtoSpec.le32 (UInt32.ofNat c.ts_recent.val) (UInt32.ofNat val.val)
+      cases hle32 : TcpProtoSpec.le32 (UInt32.ofNat c.incarnation.ts_recent.val) (UInt32.ofNat val.val)
       · simp only [Bool.false_or, Bool.false_eq_true, ↓reduceIte, hd, bind_ok, ts_idle_limit_ms_spec]
         by_cases hgt : d > 2073600000#u64
         · have hgtv : (2073600000#u64).val < d.val := hgt
-          simp [hgt, show TcpProtoSpec.tsIdleLimitMs < c.now.val - c.recv_cold.ts_recent_at.val by omega]
+          simp [hgt, show TcpProtoSpec.tsIdleLimitMs < c.now.val - c.incarnation.recv_cold.ts_recent_at.val by omega]
         · have hgtv : ¬ ((2073600000#u64).val < d.val) := hgt
-          simp [hgt, show ¬ (TcpProtoSpec.tsIdleLimitMs < c.now.val - c.recv_cold.ts_recent_at.val) by omega]
+          simp [hgt, show ¬ (TcpProtoSpec.tsIdleLimitMs < c.now.val - c.incarnation.recv_cold.ts_recent_at.val) by omega]
       · simp
     · have hlev : ¬ (pos.val ≤ c.last_ack_sent.val) := hle
       simp [hle, hlev]
@@ -250,45 +250,45 @@ theorem note_timestamp_spec (c : conn.Conn B E) (seg : arrive.Seg)
 /-- Total spec for `alive.Conn.heard`. -/
 theorem heard_spec (c : conn.Conn B E) (now : U64) :
     ∃ c', alive.Conn.heard iR iM eR eM c now = ok c' ∧
-      (c.idle = conn.Idle.Off → c' = c) ∧
-      (c.idle = conn.Idle.On →
+      (c.incarnation.idle = conn.Idle.Off → c' = c) ∧
+      (c.incarnation.idle = conn.Idle.On →
         let c1 : conn.Conn B E := { c with
-          keep_alive_owed := conn.KeepAlive.No,
-          probes_unanswered := 0#u8,
-          last_heard := now,
-          keep_alive_from := now }
+          incarnation.keep_alive_owed := conn.KeepAlive.No,
+          incarnation.probes_unanswered := 0#u8,
+          incarnation.last_heard := now,
+          incarnation.keep_alive_from := now }
         ∃ tm : conn.Timers,
           c' = { c1 with
-            keep_alive_at := keepAliveVal c1,
-            user_timeout_at := userTimeoutVal c1,
-            timers := tm } ∧
-          tm.retransmit = c.timers.retransmit ∧
-          tm.ack = c.timers.ack ∧
-          tm.time_wait = c.timers.time_wait ∧
-          tm.persist = c.timers.persist ∧
+            incarnation.keep_alive_at := keepAliveVal c1,
+            incarnation.user_timeout_at := userTimeoutVal c1,
+            incarnation.timers := tm } ∧
+          tm.retransmit = c.incarnation.timers.retransmit ∧
+          tm.ack = c.incarnation.timers.ack ∧
+          tm.time_wait = c.incarnation.timers.time_wait ∧
+          tm.persist = c.incarnation.timers.persist ∧
           tm.idle.val = min (keepAliveVal c1).val (userTimeoutVal c1).val ∧
-          tm.wake.val = min c.timers.retransmit.val
-            (min c.timers.ack.val (min c.timers.time_wait.val (min c.timers.persist.val tm.idle.val)))) := by
+          tm.wake.val = min c.incarnation.timers.retransmit.val
+            (min c.incarnation.timers.ack.val (min c.incarnation.timers.time_wait.val (min c.incarnation.timers.persist.val tm.idle.val)))) := by
   unfold alive.Conn.heard alive.Conn.idle_on
-  cases hi : c.idle with
+  cases hi : c.incarnation.idle with
   | Off =>
     refine ⟨c, by simp [hi], fun _ => rfl, fun h => by cases h⟩
   | On =>
     let c1 : conn.Conn B E := { c with
-      keep_alive_owed := conn.KeepAlive.No,
-      probes_unanswered := 0#u8,
-      last_heard := now,
-      keep_alive_from := now }
+      incarnation.keep_alive_owed := conn.KeepAlive.No,
+      incarnation.probes_unanswered := 0#u8,
+      incarnation.last_heard := now,
+      incarnation.keep_alive_from := now }
     obtain ⟨idl, w, harm, hidlv, hwv⟩ := arm_idle_general_spec iR iM eR eM c1
     refine ⟨_, ?_, (fun h => by cases h), fun _ =>
-      ⟨{ c1.timers with idle := idl, wake := w }, rfl, rfl, rfl, rfl, rfl, hidlv, hwv⟩⟩
+      ⟨{ c1.incarnation.timers with idle := idl, wake := w }, rfl, rfl, rfl, rfl, rfl, hidlv, hwv⟩⟩
     have hc1_idle :
         ({ c with
-          idle := conn.Idle.On,
-          keep_alive_owed := conn.KeepAlive.No,
-          probes_unanswered := 0#u8,
-          last_heard := now,
-          keep_alive_from := now } : conn.Conn B E) = c1 := by
+          incarnation.idle := conn.Idle.On,
+          incarnation.keep_alive_owed := conn.KeepAlive.No,
+          incarnation.probes_unanswered := 0#u8,
+          incarnation.last_heard := now,
+          incarnation.keep_alive_from := now } : conn.Conn B E) = c1 := by
       dsimp only [c1]; rw [hi]
     simp only [hi, bind_ok, ↓reduceIte]
     rw [hc1_idle, harm]
@@ -297,20 +297,20 @@ theorem heard_spec (c : conn.Conn B E) (now : U64) :
 /-- Total spec for `alive.Conn.zwp_acked`. -/
 theorem zwp_acked_spec (c : conn.Conn B E) :
     let c1 : conn.Conn B E := { c with
-      probe_answered := if c.retrans.probe_seen then conn.Answered.Yes else c.probe_answered,
-      outstanding_since := c.now,
-      retrans := { c.retrans with
+      incarnation.probe_answered := if c.incarnation.retrans.probe_seen then conn.Answered.Yes else c.incarnation.probe_answered,
+      incarnation.outstanding_since := c.now,
+      incarnation.retrans := { c.incarnation.retrans with
         una_since := c.now,
         probe_since := seq.FAR,
         retransmissions := 0#u8,
         r1_advised := false } }
-    ∃ cm : U8, alive.Conn.zwp_acked iR iM eR eM c = ok { c1 with cold_mask := cm } ∧
-      (cm.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-      ColdMaskSound { c1 with cold_mask := cm } := by
+    ∃ cm : U8, alive.Conn.zwp_acked iR iM eR eM c = ok { c1 with incarnation.cold_mask := cm } ∧
+      (cm.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      ColdMaskSound { c1 with incarnation.cold_mask := cm } := by
   let c1 : conn.Conn B E := { c with
-    probe_answered := if c.retrans.probe_seen then conn.Answered.Yes else c.probe_answered,
-    outstanding_since := c.now,
-    retrans := { c.retrans with
+    incarnation.probe_answered := if c.incarnation.retrans.probe_seen then conn.Answered.Yes else c.incarnation.probe_answered,
+    incarnation.outstanding_since := c.now,
+    incarnation.retrans := { c.incarnation.retrans with
       una_since := c.now,
       probe_since := seq.FAR,
       retransmissions := 0#u8,
@@ -318,56 +318,54 @@ theorem zwp_acked_spec (c : conn.Conn B E) :
   obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM c1
   refine ⟨cm, ?_, hdef, hsound⟩
   unfold alive.Conn.zwp_acked
-  have ha : (if c.retrans.probe_seen then ok conn.Answered.Yes else ok c.probe_answered) =
-      ok (if c.retrans.probe_seen then conn.Answered.Yes else c.probe_answered) := by
+  have ha : (if c.incarnation.retrans.probe_seen then ok conn.Answered.Yes else ok c.incarnation.probe_answered) =
+      ok (if c.incarnation.retrans.probe_seen then conn.Answered.Yes else c.incarnation.probe_answered) := by
     split <;> rfl
   rw [ha, bind_ok]
   exact hcm
 
 /-- Total spec for 2H `arrive.Conn.reset` in any non-`SynReceived` state. -/
-theorem reset_sync_spec (c : conn.Conn B E) (hns : c.state ≠ conn.State.SynReceived) :
+theorem reset_sync_spec (c : conn.Conn B E) (hns : c.incarnation.state ≠ conn.State.SynReceived) :
     ∃ cm : U8,
       let c1 : conn.Conn B E :=
         { c with
-          state := conn.State.Closed,
+          incarnation.state := conn.State.Closed,
           owes := resetOwes c.reset,
-          ack_owed := false,
+          incarnation.ack_owed := false,
           changed := true,
-          cold_mask := c.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
-          timers := conn.Timers.NONE,
-          send := { c.send with
-            fin := conn.Fin.None,
-            buffer := { c.send.buffer with start := 0#usize, len := 0#usize } },
-          recv := { c.recv with
-            buffer := { c.recv.buffer with start := 0#usize, len := 0#usize },
-            early := { c.recv.early with len := 0#usize } },
+          incarnation.cold_mask := c.incarnation.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
+          incarnation.timers := conn.Timers.NONE,
+          incarnation.send.fin := conn.Fin.None,
+          incarnation.tw_at_far := false,
+          send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
+          recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
+          early := { c.early with len := 0#usize },
           sacked := { c.sacked with len := 0#usize },
-          keep_alive_at := seq.FAR,
-          user_timeout_at := seq.FAR,
-          keep_alive_owed := conn.KeepAlive.No,
+          incarnation.keep_alive_at := seq.FAR,
+          incarnation.user_timeout_at := seq.FAR,
+          incarnation.keep_alive_owed := conn.KeepAlive.No,
           reopen := reopenStateNoneVal,
           reports := { c.reports with close := conn.CloseReport.Aborted, pending := true } }
-      arrive.Conn.reset iR iM eR eM c = ok { c1 with cold_mask := cm } ∧
+      arrive.Conn.reset iR iM eR eM c = ok { c1 with incarnation.cold_mask := cm } ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = 0 ∧
-      ColdMaskSound { c1 with cold_mask := cm } := by
+      ColdMaskSound { c1 with incarnation.cold_mask := cm } := by
   let c1 : conn.Conn B E :=
     { c with
-      state := conn.State.Closed,
+      incarnation.state := conn.State.Closed,
       owes := resetOwes c.reset,
-      ack_owed := false,
+      incarnation.ack_owed := false,
       changed := true,
-      cold_mask := c.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
-      timers := conn.Timers.NONE,
-      send := { c.send with
-        fin := conn.Fin.None,
-        buffer := { c.send.buffer with start := 0#usize, len := 0#usize } },
-      recv := { c.recv with
-        buffer := { c.recv.buffer with start := 0#usize, len := 0#usize },
-        early := { c.recv.early with len := 0#usize } },
+      incarnation.cold_mask := c.incarnation.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
+      incarnation.timers := conn.Timers.NONE,
+      incarnation.send.fin := conn.Fin.None,
+      incarnation.tw_at_far := false,
+      send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
+      recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
+      early := { c.early with len := 0#usize },
       sacked := { c.sacked with len := 0#usize },
-      keep_alive_at := seq.FAR,
-      user_timeout_at := seq.FAR,
-      keep_alive_owed := conn.KeepAlive.No,
+      incarnation.keep_alive_at := seq.FAR,
+      incarnation.user_timeout_at := seq.FAR,
+      incarnation.keep_alive_owed := conn.KeepAlive.No,
       reopen := reopenStateNoneVal,
       reports := { c.reports with close := conn.CloseReport.Aborted, pending := true } }
   obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM c1
@@ -375,8 +373,8 @@ theorem reset_sync_spec (c : conn.Conn B E) (hns : c.state ≠ conn.State.SynRec
     rw [hdef]
     dsimp only [c1]
     have hbv_val : ∀ u : U8, u.val = u.bv.toNat := fun _ => rfl
-    have hbv : ((c.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_DEFERRED.val) =
-        (((c.cold_mask.bv &&& ~~~(conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv)) &&& conn.COLD_DEFERRED.bv) :
+    have hbv : ((c.incarnation.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)).val &&& conn.COLD_DEFERRED.val) =
+        (((c.incarnation.cold_mask.bv &&& ~~~(conn.COLD_DEFERRED.bv ||| conn.COLD_IW.bv)) &&& conn.COLD_DEFERRED.bv) :
           BitVec 8).toNat := by
       rw [hbv_val, hbv_val, ← BitVec.toNat_and]; rfl
     rw [hbv, BitVec.and_assoc]
@@ -385,73 +383,72 @@ theorem reset_sync_spec (c : conn.Conn B E) (hns : c.state ≠ conn.State.SynRec
     rw [hnot, BitVec.and_zero]; rfl
   refine ⟨cm, ?_, hdef0, hsound⟩
   unfold arrive.Conn.reset
-  have hst_eta : ∀ o, c.opened = o →
+  have hst_eta : ∀ o, c.incarnation.opened = o →
       ({ c with
-        state := c.state,
-        opened := o,
+        incarnation.state := c.incarnation.state,
+        incarnation.opened := o,
         reports := { c.reports with close := conn.CloseReport.Aborted, pending := true } } : conn.Conn B E) =
       { c with reports := { c.reports with close := conn.CloseReport.Aborted, pending := true } } := by
     intro o ho; rw [← ho]
-  cases hst : c.state with
+  cases hst : c.incarnation.state with
   | SynReceived => exact absurd hst hns
   | Closed | Listen | SynSent | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
     simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    cases ho : c.opened <;> (
+    cases ho : c.incarnation.opened <;> (
       simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
       have hsub := hst_eta _ ho
       rw [hst] at hsub
       rw [hsub, close_row_spec, bind_ok]
-      simp only [ring.Ring.clear, assemble.Runs.clear, bind_ok]
-      rw [← ho]
-      have hcm' : conn.Conn.refresh_cold_mask iR iM eR eM c1 = ok { c1 with cold_mask := cm } := hcm
+      simp only [closedRow, conn.Conn.send, conn.Conn.cold_mask, ring.Ring.clear, assemble.Runs.clear, bind_ok]
+      rw [← ho, TcpLayerTier1.reopen_has_saved_eq, bind_ok]
+      have hcm' : conn.Conn.refresh_cold_mask iR iM eR eM c1 = ok { c1 with incarnation.cold_mask := cm } := hcm
       change (do
         let self2 ← conn.Conn.refresh_cold_mask iR iM eR eM c1
-        ok { self2 with changed := true }) = ok { c1 with cold_mask := cm }
+        ok { self2 with changed := true }) = ok { c1 with incarnation.cold_mask := cm }
       rw [hcm', bind_ok])
 
 /-- Total spec for 2H `arrive.Conn.arrive_reset` in any non-`SynReceived` state. -/
 theorem arrive_reset_sync_spec (c : conn.Conn B E) (sequence : U32)
-    (hns : c.state ≠ conn.State.SynReceived)
-    (hrx_lim : c.recv.next.val < seq.LIMIT.val)
-    (hW : c.recv.edge.val - c.recv.next.val ≤ 1073741824) :
-    ∃ pos : U64, seq.lift_seq c.recv.next sequence = ok pos ∧
+    (hns : c.incarnation.state ≠ conn.State.SynReceived)
+    (hrx_lim : c.incarnation.recv.next.val < seq.LIMIT.val)
+    (hW : c.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤ 1073741824) :
+    ∃ pos : U64, seq.lift_seq c.incarnation.recv.next sequence = ok pos ∧
       ∃ c' : conn.Conn B E, arrive.Conn.arrive_reset iR iM eR eM c sequence = ok c' ∧
-        (pos = c.recv.next →
+        (pos = c.incarnation.recv.next →
           ∃ cm : U8,
             c' = { c with
-              state := conn.State.Closed,
+              incarnation.state := conn.State.Closed,
               owes := resetOwes c.reset,
-              ack_owed := false,
+              incarnation.ack_owed := false,
               changed := true,
-              cold_mask := cm, timers := conn.Timers.NONE,
-              send := { c.send with
-                fin := conn.Fin.None,
-                buffer := { c.send.buffer with start := 0#usize, len := 0#usize } },
-              recv := { c.recv with
-                buffer := { c.recv.buffer with start := 0#usize, len := 0#usize },
-                early := { c.recv.early with len := 0#usize } },
+              incarnation.cold_mask := cm, incarnation.timers := conn.Timers.NONE,
+              incarnation.send.fin := conn.Fin.None,
+              incarnation.tw_at_far := false,
+              send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
+              recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
+              early := { c.early with len := 0#usize },
               sacked := { c.sacked with len := 0#usize },
-              keep_alive_at := seq.FAR,
-              user_timeout_at := seq.FAR,
-              keep_alive_owed := conn.KeepAlive.No,
+              incarnation.keep_alive_at := seq.FAR,
+              incarnation.user_timeout_at := seq.FAR,
+              incarnation.keep_alive_owed := conn.KeepAlive.No,
               reopen := reopenStateNoneVal,
               reports := { c.reports with close := conn.CloseReport.Aborted, pending := true } } ∧
             (cm.val &&& conn.COLD_DEFERRED.val) = 0 ∧
             ColdMaskSound c') ∧
-        (pos ≠ c.recv.next →
-          c.recv.next.val < pos.val ∧ pos.val < c.recv.next.val + (c.recv.edge.val - c.recv.next.val) →
+        (pos ≠ c.incarnation.recv.next →
+          c.incarnation.recv.next.val < pos.val ∧ pos.val < c.incarnation.recv.next.val + (c.incarnation.recv.edge.val - c.incarnation.recv.next.val) →
           ∃ (sent : Bool) (ch : conn.ChallengeLimit),
-            let c1 := { c with ack_owed := if sent then true else c.ack_owed, challenge := ch }
-            c' = (if c1.ack_owed then { c1 with owes := true } else c1) ∧
-            ch.limit = c.challenge.limit ∧
-            ch.interval_ms = c.challenge.interval_ms ∧
-            (c.challenge.count.val ≤ c.challenge.limit.val → ch.count.val ≤ ch.limit.val)) ∧
-        (pos ≠ c.recv.next →
-          ¬ (c.recv.next.val < pos.val ∧ pos.val < c.recv.next.val + (c.recv.edge.val - c.recv.next.val)) →
+            let c1 := { c with incarnation.ack_owed := if sent then true else c.incarnation.ack_owed, incarnation.challenge := ch }
+            c' = (if c1.incarnation.ack_owed then { c1 with owes := true } else c1) ∧
+            c'.settings.challenge_limit = c.settings.challenge_limit ∧
+            c'.settings.challenge_interval_ms = c.settings.challenge_interval_ms ∧
+            (c.incarnation.challenge.count.val ≤ c.settings.challenge_limit.val → ch.count.val ≤ c.settings.challenge_limit.val)) ∧
+        (pos ≠ c.incarnation.recv.next →
+          ¬ (c.incarnation.recv.next.val < pos.val ∧ pos.val < c.incarnation.recv.next.val + (c.incarnation.recv.edge.val - c.incarnation.recv.next.val)) →
           c' = c) := by
   have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
-  obtain ⟨pos, hpos, _⟩ := ok_of_spec (lift_seq_spec c.recv.next sequence (by omega))
-  by_cases heq : pos = c.recv.next
+  obtain ⟨pos, hpos, _⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next sequence (by omega))
+  by_cases heq : pos = c.incarnation.recv.next
   · obtain ⟨cm, hrst, hdef0, hsound⟩ := reset_sync_spec iR iM eR eM c hns
     refine ⟨pos, hpos, _, ?_, (fun _ => ⟨cm, rfl, hdef0, hsound⟩),
       (fun hne => absurd heq hne), (fun hne => absurd heq hne)⟩
@@ -459,103 +456,105 @@ theorem arrive_reset_sync_spec (c : conn.Conn B E) (sequence : U32)
     rw [hpos, bind_ok]
     simp only [heq, ↓reduceIte, hrst]
   · obtain ⟨wnd, hwnd, hwndv⟩ : ∃ wnd : U64, conn.Conn.receive_window iR iM eR eM c = ok wnd ∧
-        wnd.val = c.recv.edge.val - c.recv.next.val := by
-      unfold conn.Conn.receive_window; exact seq_sub0_spec c.recv.edge c.recv.next
-    have hwrap : (core.num.U64.wrapping_add c.recv.next wnd).val = c.recv.next.val + wnd.val := by
-      change (c.recv.next.bv + wnd.bv).toNat = c.recv.next.bv.toNat + wnd.bv.toNat
+        wnd.val = c.incarnation.recv.edge.val - c.incarnation.recv.next.val := by
+      unfold conn.Conn.receive_window; exact seq_sub0_spec c.incarnation.recv.edge c.incarnation.recv.next
+    have hwrap : (core.num.U64.wrapping_add c.incarnation.recv.next wnd).val = c.incarnation.recv.next.val + wnd.val := by
+      change (c.incarnation.recv.next.bv + wnd.bv).toNat = c.incarnation.recv.next.bv.toNat + wnd.bv.toNat
       rw [BitVec.toNat_add]
       exact Nat.mod_eq_of_lt (by
-        have h1 : c.recv.next.bv.toNat = c.recv.next.val := rfl
+        have h1 : c.incarnation.recv.next.bv.toNat = c.incarnation.recv.next.val := rfl
         have h2 : wnd.bv.toNat = wnd.val := rfl
         omega)
-    have hinw : seq.in_window c.recv.next wnd pos =
-        ok (decide (c.recv.next.val ≤ pos.val ∧ pos.val < c.recv.next.val + wnd.val)) := by
+    have hinw : seq.in_window c.incarnation.recv.next wnd pos =
+        ok (decide (c.incarnation.recv.next.val ≤ pos.val ∧ pos.val < c.incarnation.recv.next.val + wnd.val)) := by
       unfold seq.in_window
       simp only [lift, bind_ok]
       congr 1
-      by_cases h1 : c.recv.next <= pos
-      · have h1v : c.recv.next.val ≤ pos.val := h1
-        by_cases h2 : pos < core.num.U64.wrapping_add c.recv.next wnd
-        · have h2v : pos.val < (core.num.U64.wrapping_add c.recv.next wnd).val := h2
-          simp [h1, h2, show c.recv.next.val ≤ pos.val ∧ pos.val < c.recv.next.val + wnd.val by omega]
-        · have h2v : ¬ (pos.val < (core.num.U64.wrapping_add c.recv.next wnd).val) := h2
-          simp [h1, h2, show ¬ (c.recv.next.val ≤ pos.val ∧ pos.val < c.recv.next.val + wnd.val) by omega]
-      · have h1v : ¬ (c.recv.next.val ≤ pos.val) := h1
-        simp [h1, show ¬ (c.recv.next.val ≤ pos.val ∧ pos.val < c.recv.next.val + wnd.val) by omega]
-    have hpos_ne_val : pos.val ≠ c.recv.next.val := fun hv => heq (UScalar.eq_of_val_eq hv)
-    by_cases hin : c.recv.next.val < pos.val ∧ pos.val < c.recv.next.val + (c.recv.edge.val - c.recv.next.val)
+      by_cases h1 : c.incarnation.recv.next <= pos
+      · have h1v : c.incarnation.recv.next.val ≤ pos.val := h1
+        by_cases h2 : pos < core.num.U64.wrapping_add c.incarnation.recv.next wnd
+        · have h2v : pos.val < (core.num.U64.wrapping_add c.incarnation.recv.next wnd).val := h2
+          simp [h1, h2, show c.incarnation.recv.next.val ≤ pos.val ∧ pos.val < c.incarnation.recv.next.val + wnd.val by omega]
+        · have h2v : ¬ (pos.val < (core.num.U64.wrapping_add c.incarnation.recv.next wnd).val) := h2
+          simp [h1, h2, show ¬ (c.incarnation.recv.next.val ≤ pos.val ∧ pos.val < c.incarnation.recv.next.val + wnd.val) by omega]
+      · have h1v : ¬ (c.incarnation.recv.next.val ≤ pos.val) := h1
+        simp [h1, show ¬ (c.incarnation.recv.next.val ≤ pos.val ∧ pos.val < c.incarnation.recv.next.val + wnd.val) by omega]
+    have hpos_ne_val : pos.val ≠ c.incarnation.recv.next.val := fun hv => heq (UScalar.eq_of_val_eq hv)
+    by_cases hin : c.incarnation.recv.next.val < pos.val ∧ pos.val < c.incarnation.recv.next.val + (c.incarnation.recv.edge.val - c.incarnation.recv.next.val)
     · obtain ⟨c1, howe, sent, ch, hc1, hlim_eq, hint_eq, hch_le⟩ := owe_challenge_ack_spec iR iM eR eM c
-      refine ⟨pos, hpos, if c1.ack_owed then { c1 with owes := true } else c1, ?_,
+      refine ⟨pos, hpos, if c1.incarnation.ack_owed then { c1 with owes := true } else c1, ?_,
         (fun h => absurd h heq),
-        (fun _ _ => ⟨sent, ch, by rw [hc1], hlim_eq, hint_eq, hch_le⟩),
+        (fun _ _ => ⟨sent, ch, by rw [hc1],
+          by split <;> exact hlim_eq, by split <;> exact hint_eq, hch_le⟩),
         (fun _ hnot => absurd hin hnot)⟩
       unfold arrive.Conn.arrive_reset
       rw [hpos, bind_ok]
       simp only [heq, ↓reduceIte, hwnd, bind_ok, hinw, hwndv,
-        show c.recv.next.val ≤ pos.val ∧ pos.val < c.recv.next.val + (c.recv.edge.val - c.recv.next.val) by omega,
+        show c.incarnation.recv.next.val ≤ pos.val ∧ pos.val < c.incarnation.recv.next.val + (c.incarnation.recv.edge.val - c.incarnation.recv.next.val) by omega,
         and_self, decide_true, howe]
-      cases c1.ack_owed <;> rfl
+      cases c1.incarnation.ack_owed <;> rfl
     · refine ⟨pos, hpos, c, ?_,
         (fun h => absurd h heq),
         (fun _ h => absurd h hin),
         (fun _ _ => rfl)⟩
       unfold arrive.Conn.arrive_reset
       rw [hpos, bind_ok]
-      have hnot_in : ¬ (c.recv.next.val ≤ pos.val ∧ pos.val < c.recv.next.val + (c.recv.edge.val - c.recv.next.val)) := by
+      have hnot_in : ¬ (c.incarnation.recv.next.val ≤ pos.val ∧ pos.val < c.incarnation.recv.next.val + (c.incarnation.recv.edge.val - c.incarnation.recv.next.val)) := by
         omega
       simp only [heq, ↓reduceIte, hwnd, bind_ok, hinw, hwndv, hnot_in, decide_false, Bool.false_eq_true]
 
 /-- Total spec for `arrive.Conn.arrive_open_syn` in any non-`SynReceived` state. -/
 theorem arrive_open_syn_sync_spec (c : conn.Conn B E) (seg : arrive.Seg)
-    (hns : c.state ≠ conn.State.SynReceived)
-    (hrx_lim : c.recv.next.val < seq.LIMIT.val) :
+    (hns : c.incarnation.state ≠ conn.State.SynReceived)
+    (hrx_lim : c.incarnation.recv.next.val < seq.LIMIT.val) :
     ∃ c', arrive.Conn.arrive_open_syn iR iM eR eM c seg = ok (true, c') ∧
       ∃ (sent : Bool) (ch : conn.ChallengeLimit),
-        let c1 := { c with ack_owed := if sent then true else c.ack_owed, challenge := ch }
-        c' = (if c1.ack_owed then { c1 with owes := true } else c1) ∧
-        ch.limit = c.challenge.limit ∧
-        ch.interval_ms = c.challenge.interval_ms ∧
-        (c.challenge.count.val ≤ c.challenge.limit.val → ch.count.val ≤ ch.limit.val) := by
+        let c1 := { c with incarnation.ack_owed := if sent then true else c.incarnation.ack_owed, incarnation.challenge := ch }
+        c' = (if c1.incarnation.ack_owed then { c1 with owes := true } else c1) ∧
+        c'.settings.challenge_limit = c.settings.challenge_limit ∧
+        c'.settings.challenge_interval_ms = c.settings.challenge_interval_ms ∧
+        (c.incarnation.challenge.count.val ≤ c.settings.challenge_limit.val → ch.count.val ≤ c.settings.challenge_limit.val) := by
   have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
-  obtain ⟨_, hpos, _⟩ := ok_of_spec (lift_seq_spec c.recv.next seg.seq (by omega))
+  obtain ⟨_, hpos, _⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next seg.seq (by omega))
   obtain ⟨c1, howe, sent, ch, hc1, hlim_eq, hint_eq, hch_le⟩ := owe_challenge_ack_spec iR iM eR eM c
-  refine ⟨if c1.ack_owed then { c1 with owes := true } else c1, ?_,
-    sent, ch, by rw [hc1], hlim_eq, hint_eq, hch_le⟩
+  refine ⟨if c1.incarnation.ack_owed then { c1 with owes := true } else c1, ?_,
+    sent, ch, by rw [hc1], by split <;> exact hlim_eq,
+    by split <;> exact hint_eq, hch_le⟩
   unfold arrive.Conn.arrive_open_syn
   rw [hpos, bind_ok]
-  have heta : { c with state := c.state } = c := rfl
-  cases hst : c.state with
+  have heta : { c with incarnation.state := c.incarnation.state } = c := rfl
+  cases hst : c.incarnation.state with
   | SynReceived => exact absurd hst hns
   | Closed | Listen | SynSent | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
     simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
     rw [← hst, heta, howe, bind_ok]
-    cases c1.ack_owed <;> rfl
+    cases c1.incarnation.ack_owed <;> rfl
 
 /-- Total spec for `arrive.Conn.arrive_text` when `takes_text = false` (`CloseWait`,
-`Closing`, `LastAck`, `TimeWait`) and `c.recv.fin = true`. -/
+`Closing`, `LastAck`, `TimeWait`) and `c.incarnation.recv.fin = true`. -/
 theorem arrive_text_no_data_spec (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
-    (hstate : c.state = conn.State.CloseWait ∨ c.state = conn.State.Closing ∨
-              c.state = conn.State.LastAck ∨ c.state = conn.State.TimeWait)
-    (hrfin : c.recv.fin = true)
-    (hrx_lim : c.recv.next.val < seq.LIMIT.val) :
+    (hstate : c.incarnation.state = conn.State.CloseWait ∨ c.incarnation.state = conn.State.Closing ∨
+              c.incarnation.state = conn.State.LastAck ∨ c.incarnation.state = conn.State.TimeWait)
+    (hrfin : c.incarnation.recv.fin = true)
+    (hrx_lim : c.incarnation.recv.next.val < seq.LIMIT.val) :
     ∃ c', arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok c' ∧
       (((seg.flags &&& arrive.FIN) != 0#u8) = false → c' = c) ∧
       (((seg.flags &&& arrive.FIN) != 0#u8) = true →
-        (c.state = conn.State.TimeWait →
+        (c.incarnation.state = conn.State.TimeWait →
           ∃ tm : conn.Timers,
             c' = { c with
-              state := conn.State.TimeWait, changed := true, ack_owed := true, timers := tm,
-              keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
-              reopen := { c.reopen with tw_at_far := decide (c.now.val + 2 * TcpProtoSpec.mslMs = seq.FAR.val) } } ∧
+              incarnation.state := conn.State.TimeWait, changed := true, incarnation.ack_owed := true, incarnation.timers := tm,
+              incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
+              incarnation.tw_at_far := decide (c.now.val + 2 * TcpProtoSpec.mslMs = seq.FAR.val) } ∧
             tm.retransmit = seq.FAR ∧ tm.ack = seq.FAR ∧ tm.persist = seq.FAR ∧ tm.idle = seq.FAR ∧
             tm.time_wait.val = min (c.now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
             tm.wake = tm.time_wait) ∧
-        (c.state ≠ conn.State.TimeWait → c' = { c with ack_owed := true })) := by
+        (c.incarnation.state ≠ conn.State.TimeWait → c' = { c with incarnation.ack_owed := true })) := by
   have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
-  obtain ⟨pos, hpos, hpos_v⟩ := ok_of_spec (lift_seq_spec c.recv.next seg.seq (by omega))
-  have hpos_le : pos.val ≤ c.recv.next.val + 2147483648 := by
+  obtain ⟨pos, hpos, hpos_v⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next seg.seq (by omega))
+  have hpos_le : pos.val ≤ c.incarnation.recv.next.val + 2147483648 := by
     rw [hpos_v]; unfold TcpLayerAcceptable.lifted
-    have hdist_lt : TcpLayerAcceptable.dist c.recv.next.val seg.seq.val < 4294967296 := by
+    have hdist_lt : TcpLayerAcceptable.dist c.incarnation.recv.next.val seg.seq.val < 4294967296 := by
       unfold TcpLayerAcceptable.dist; exact Nat.mod_lt _ (by decide)
     split <;> omega
   have hfrom_le : (core.convert.num.FromU64Bool.from ((seg.flags &&& arrive.SYN) != 0#u8)).val ≤ 1 := by
@@ -565,9 +564,9 @@ theorem arrive_text_no_data_spec (c : conn.Conn B E) (seg : arrive.Seg) (bytes :
   obtain ⟨tp, htp, _⟩ := ok_of_spec
     (UScalar.add_spec (x := pos)
       (y := core.convert.num.FromU64Bool.from ((seg.flags &&& arrive.SYN) != 0#u8)) (by omega))
-  have hnot_lim : ¬ (c.recv.next >= seq.LIMIT) := by
-    intro h; have : c.recv.next.val ≥ seq.LIMIT.val := h; omega
-  have heta : { c with state := c.state } = c := rfl
+  have hnot_lim : ¬ (c.incarnation.recv.next >= seq.LIMIT) := by
+    intro h; have : c.incarnation.recv.next.val ≥ seq.LIMIT.val := h; omega
+  have heta : { c with incarnation.state := c.incarnation.state } = c := rfl
   have hcase : ∀ (b_fin : Bool), ((seg.flags &&& arrive.FIN) != 0#u8) = b_fin →
       arrive.Conn.arrive_text iR iM eR eM c seg bytes =
         if b_fin then
@@ -580,16 +579,18 @@ theorem arrive_text_no_data_spec (c : conn.Conn B E) (seg : arrive.Seg) (bytes :
       rw [hst]
       simp only [bind_ok, uncurry_apply_pair, lift, hpos, arrive_has_spec, htp, hfin,
         Bool.and_false, Bool.false_and, Bool.and_true, Bool.false_eq_true, ↓reduceIte]
-      rw [← hst, heta]
+      have statePreserved (st : conn.State) (eq : c.incarnation.state = st) :
+          ({ c with incarnation.state := st } : conn.Conn B E) = c := by
+        exact congrArg (fun st => { c with incarnation.state := st }) eq.symm
       cases b_fin
-      · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, hnot_lim]
-      · simp only [↓reduceIte, hrfin, Bool.true_or])
+      · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, hnot_lim, statePreserved _ hst]
+      · simp only [↓reduceIte, hrfin, Bool.true_or, statePreserved _ hst])
   cases hfin : ((seg.flags &&& arrive.FIN) != 0#u8)
   · refine ⟨c, by rw [hcase false hfin]; rfl, fun _ => rfl, fun h => by cases h⟩
   · obtain ⟨c', haf, hrf_t, _⟩ := arrive_fin_spec iR iM eR eM c hrx_lim
     have hspec_rf := hrf_t hrfin
-    have hnot_lim' : ¬ (c'.recv.next >= seq.LIMIT) := by
-      by_cases htw : c.state = conn.State.TimeWait
+    have hnot_lim' : ¬ (c'.incarnation.recv.next >= seq.LIMIT) := by
+      by_cases htw : c.incarnation.state = conn.State.TimeWait
       · obtain ⟨tm, hc', _⟩ := hspec_rf.1 htw; rw [hc']; exact hnot_lim
       · rw [hspec_rf.2 htw]; exact hnot_lim
     refine ⟨c', ?_, (fun h => by cases h), fun _ => hspec_rf⟩
@@ -599,11 +600,11 @@ theorem arrive_text_no_data_spec (c : conn.Conn B E) (seg : arrive.Seg) (bytes :
 /-- For any Phase 3 arrival (`state ≠ Established` or `FIN = true`), header
 prediction is always `false`, so `arrive_open` equals `arrive_open_general`. -/
 theorem arrive_open_eq_general_of_phase3 (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
-    (hp3 : c.state ≠ conn.State.Established ∨ ((seg.flags &&& arrive.FIN) != 0#u8) = true) :
+    (hp3 : c.incarnation.state ≠ conn.State.Established ∨ ((seg.flags &&& arrive.FIN) != 0#u8) = true) :
     arrive.Conn.arrive_open iR iM eR eM c seg bytes =
       arrive.Conn.arrive_open_general iR iM eR eM c seg bytes := by
   unfold arrive.Conn.arrive_open
-  obtain ⟨w, hw, _⟩ := TcpLayerArrive.wire_val c.recv.next
+  obtain ⟨w, hw, _⟩ := TcpLayerArrive.wire_val c.incarnation.recv.next
   have hmask_ne : ((seg.flags &&& arrive.FIN) != 0#u8) = true →
       (seg.flags &&& ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
         arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) ≠ arrive.ACK := by
@@ -631,14 +632,14 @@ theorem arrive_open_eq_general_of_phase3 (c : conn.Conn B E) (seg : arrive.Seg) 
     rw [heq] at hbit0
     exact hbit0 hack0
   have heta : ∀ (fi : conn.Fin) (id_ : conn.Idle) (st : conn.Stamps),
-      c.send.fin = fi → c.idle = id_ → c.agreed.stamps = st →
+      c.incarnation.send.fin = fi → c.incarnation.idle = id_ → c.incarnation.agreed.stamps = st →
       ({ c with
-        state := c.state,
-        idle := id_,
-        agreed := { c.agreed with stamps := st },
-        send := { c.send with fin := fi } } : conn.Conn B E) = c := by
+        incarnation.state := c.incarnation.state,
+        incarnation.idle := id_,
+        incarnation.agreed := { c.incarnation.agreed with stamps := st },
+        incarnation.send := { c.incarnation.send with fin := fi } } : conn.Conn B E) = c := by
     intro fi id_ st hfi hid_ hst; rw [← hfi, ← hid_, ← hst]
-  cases hst : c.state with
+  cases hst : c.incarnation.state with
   | Established =>
     rcases hp3 with hne | hfin
     · exact absurd hst hne
@@ -646,13 +647,13 @@ theorem arrive_open_eq_general_of_phase3 (c : conn.Conn B E) (seg : arrive.Seg) 
           arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) = arrive.ACK) = false :=
         decide_eq_false (hmask_ne hfin)
       simp only [bind_ok, uncurry_apply_pair, lift, hw]
-      cases hf : c.send.fin <;> cases hi : c.idle <;> cases hs : c.agreed.stamps <;> (
+      cases hf : c.incarnation.send.fin <;> cases hi : c.incarnation.idle <;> cases hs : c.incarnation.agreed.stamps <;> (
         have he := heta _ _ _ hf hi hs; rw [hst] at he
         simp only [bind_ok, uncurry_apply_pair, he, paws_rejects_fields_spec,
           Bool.true_and, hne_ack, Bool.false_and, Bool.false_eq_true, ↓reduceIte])
   | Closed | Listen | SynSent | SynReceived | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
     simp only [bind_ok, uncurry_apply_pair, lift, hw]
-    cases hf : c.send.fin <;> cases hi : c.idle <;> cases hs : c.agreed.stamps <;> (
+    cases hf : c.incarnation.send.fin <;> cases hi : c.incarnation.idle <;> cases hs : c.incarnation.agreed.stamps <;> (
       have he := heta _ _ _ hf hi hs; rw [hst] at he
       simp only [bind_ok, uncurry_apply_pair, he, paws_rejects_fields_spec,
         Bool.false_and, Bool.false_eq_true, ↓reduceIte])
@@ -663,13 +664,13 @@ to a single `arrive.Conn.arrive_open_general_with` call with exact effective
 theorem arrive_open_with_reduce_spec (c : conn.Conn B E)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
     (bytes : Slice U8) (ends : conn.Ends) (ce : Bool) (now : U64)
-    (hno_reopen : canReopenTw c seg = false)
-    (hp3 : c.state ≠ conn.State.Established ∨ ((seg.flags &&& arrive.FIN) != 0#u8) = true) :
+    (ordinary : reopenTwScope c seg = false)
+    (hp3 : c.incarnation.state ≠ conn.State.Established ∨ ((seg.flags &&& arrive.FIN) != 0#u8) = true) :
     let useWith : Bool :=
-      ((match c.agreed.sack with | .On => true | .Off => false) &&
+      ((match c.incarnation.agreed.sack with | .On => true | .Off => false) &&
         decide (decoded.options.sack_len > 0#u8) &&
         ((seg.flags &&& arrive.ACK) != 0#u8)) ||
-      (ce && (match c.agreed.ecn with | .On => true | .Off => false))
+      (ce && (match c.incarnation.agreed.ecn with | .On => true | .Off => false))
     let sack' : Array fictionet_proto_tcp.segment.SackBlock 4#usize :=
       if useWith then decoded.options.sack else Array.repeat 4#usize { left := 0#u32, right := 0#u32 }
     let sack_len' : U8 := if useWith then decoded.options.sack_len else 0#u8
@@ -677,19 +678,19 @@ theorem arrive_open_with_reduce_spec (c : conn.Conn B E)
     arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends ce now =
       arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes sack' sack_len' ce' := by
   unfold arrive.Conn.arrive_open_with
-  rw [can_reopen_time_wait_spec, hno_reopen, bind_ok]
+  rw [time_wait_syn_freshness_spec, ordinary]
   simp only [Bool.false_eq_true, ↓reduceIte, arrive_has_spec, bind_ok]
   have heta : ∀ (e : conn.Ecn) (s : conn.Sack),
-      c.agreed.ecn = e → c.agreed.sack = s →
-      ({ c with agreed := { c.agreed with sack := s, ecn := e } } : conn.Conn B E) = c := by
+      c.incarnation.agreed.ecn = e → c.incarnation.agreed.sack = s →
+      ({ c with incarnation.agreed := { c.incarnation.agreed with sack := s, ecn := e } } : conn.Conn B E) = c := by
     intro e s he hs; rw [← he, ← hs]
-  cases he : c.agreed.ecn <;> cases hs : c.agreed.sack <;> (
+  cases he : c.incarnation.agreed.ecn <;> cases hs : c.incarnation.agreed.sack <;> (
     have h_eq := heta _ _ he hs
     simp only [bind_ok, uncurry_apply_pair, h_eq]
-    by_cases hcond : ((((match c.agreed.sack with | .On => true | .Off => false) &&
+    by_cases hcond : ((((match c.incarnation.agreed.sack with | .On => true | .Off => false) &&
         decide (decoded.options.sack_len > 0#u8)) &&
         ((seg.flags &&& arrive.ACK) != 0#u8)) ||
-      (ce && (match c.agreed.ecn with | .On => true | .Off => false))) = true
+      (ce && (match c.incarnation.agreed.ecn with | .On => true | .Off => false))) = true
     · simp only [he, hs] at hcond ⊢
       simp only [hcond, ↓reduceIte]
     · simp only [he, hs] at hcond ⊢
@@ -701,17 +702,17 @@ theorem arrive_open_with_reduce_spec (c : conn.Conn B E)
 window field noted, nothing else. -/
 theorem accept_ack_tw_spec (x : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack offered : U64)
-    (hst : x.state = conn.State.TimeWait)
-    (hoff : (core.convert.num.FromU64U16.from seg.window <<< x.agreed.send_shift) = ok offered) :
+    (hst : x.incarnation.state = conn.State.TimeWait)
+    (hoff : (core.convert.num.FromU64U16.from seg.window <<< x.incarnation.agreed.send_shift) = ok offered) :
     arrive.Conn.accept_ack iR iM eR eM x seg sack sack_len ack =
       ok (arrive.Step.Go, { x with
-        has_rx_ack_window := true,
-        last_rx_ack_window := seg.window,
-        send := { x.send with
-          max_window := if offered > x.send.max_window then offered else x.send.max_window } }) := by
+        incarnation.has_rx_ack_window := true,
+        incarnation.last_rx_ack_window := seg.window,
+        incarnation.send := { x.incarnation.send with
+          max_window := if offered > x.incarnation.send.max_window then offered else x.incarnation.send.max_window } }) := by
   unfold arrive.Conn.accept_ack
   simp only [lift, bind_ok, hoff]
-  by_cases hgt : offered > x.send.max_window <;>
+  by_cases hgt : offered > x.incarnation.send.max_window <;>
     simp only [hgt, ↓reduceIte, bind_ok, hst, uncurry_apply_pair]
 
 /-- Total spec for 2H `arrive.Conn.arrive_ack_with` in `TimeWait`. An in-range
@@ -720,64 +721,64 @@ ACK advances SND.UNA it also takes the window from the segment (RFC 9293
 section 3.10.7.4). -/
 theorem arrive_ack_with_tw_spec (c : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
-    (hstate : c.state = conn.State.TimeWait)
-    (huna_lim : c.send.una.val < seq.LIMIT.val) (hrx_lim : c.recv.next.val < seq.LIMIT.val)
-    (hsh : c.agreed.send_shift.val ≤ 14) :
-    ∃ ack : U64, seq.lift_seq c.send.una seg.ack = ok ack ∧
+    (hstate : c.incarnation.state = conn.State.TimeWait)
+    (huna_lim : c.incarnation.send.una.val < seq.LIMIT.val) (hrx_lim : c.incarnation.recv.next.val < seq.LIMIT.val)
+    (hsh : c.incarnation.agreed.send_shift.val ≤ 14) :
+    ∃ ack : U64, seq.lift_seq c.incarnation.send.una seg.ack = ok ack ∧
       ∃ step c', arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c') ∧
-        let bad := ack.val < c.send.una.val - c.send.max_window.val ∨ ack.val > c.send.max.val
-        (bad → step = arrive.Step.Drop ∧ c' = { c with ack_owed := true }) ∧
+        let bad := ack.val < c.incarnation.send.una.val - c.incarnation.send.max_window.val ∨ ack.val > c.incarnation.send.max.val
+        (bad → step = arrive.Step.Drop ∧ c' = { c with incarnation.ack_owed := true }) ∧
         (¬ bad → step = arrive.Step.Go ∧
           ∃ maxw' : U64,
-            maxw'.val = max (seg.window.val * 2 ^ c.agreed.send_shift.val) c.send.max_window.val ∧
-            (¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) →
+            maxw'.val = max (seg.window.val * 2 ^ c.incarnation.agreed.send_shift.val) c.incarnation.send.max_window.val ∧
+            (¬ (c.incarnation.send.una = c.incarnation.send.iss ∧ c.incarnation.send.una.val < ack.val) →
               c' = { c with
-                has_rx_ack_window := true,
-                last_rx_ack_window := seg.window,
-                send := { c.send with max_window := maxw' } }) ∧
-            (c.send.una = c.send.iss ∧ c.send.una.val < ack.val →
+                incarnation.has_rx_ack_window := true,
+                incarnation.last_rx_ack_window := seg.window,
+                incarnation.send := { c.incarnation.send with max_window := maxw' } }) ∧
+            (c.incarnation.send.una = c.incarnation.send.iss ∧ c.incarnation.send.una.val < ack.val →
               ∃ (wnd pos : U64) (cm : U8),
-                seq.lift_seq c.recv.next seg.seq = ok pos ∧
-                wnd.val = seg.window.val * 2 ^ c.agreed.send_shift.val ∧
+                seq.lift_seq c.incarnation.recv.next seg.seq = ok pos ∧
+                wnd.val = seg.window.val * 2 ^ c.incarnation.agreed.send_shift.val ∧
                 c' = { c with
-                  has_rx_ack_window := true,
-                  last_rx_ack_window := seg.window,
-                  cold_mask := cm, send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := maxw' } })) := by
+                  incarnation.has_rx_ack_window := true,
+                  incarnation.last_rx_ack_window := seg.window,
+                  incarnation.cold_mask := cm, incarnation.send := { c.incarnation.send with window := wnd, wl1 := pos, wl2 := ack, max_window := maxw' } })) := by
   have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
-  obtain ⟨ack, hack, _⟩ := ok_of_spec (lift_seq_spec c.send.una seg.ack (by omega))
-  obtain ⟨low, hlow, hlowv⟩ := seq_sub0_spec c.send.una c.send.max_window
-  by_cases hbad : (ack < low) || (ack > c.send.max)
-  · have hbadp : ack.val < c.send.una.val - c.send.max_window.val ∨ ack.val > c.send.max.val := by
+  obtain ⟨ack, hack, _⟩ := ok_of_spec (lift_seq_spec c.incarnation.send.una seg.ack (by omega))
+  obtain ⟨low, hlow, hlowv⟩ := seq_sub0_spec c.incarnation.send.una c.incarnation.send.max_window
+  by_cases hbad : (ack < low) || (ack > c.incarnation.send.max)
+  · have hbadp : ack.val < c.incarnation.send.una.val - c.incarnation.send.max_window.val ∨ ack.val > c.incarnation.send.max.val := by
       rw [Bool.or_eq_true, decide_eq_true_eq, decide_eq_true_eq] at hbad
       rcases hbad with h1 | h2
       · left; have : ack.val < low.val := h1; omega
       · right; exact h2
-    refine ⟨ack, hack, arrive.Step.Drop, { c with ack_owed := true }, ?_,
+    refine ⟨ack, hack, arrive.Step.Drop, { c with incarnation.ack_owed := true }, ?_,
       fun _ => ⟨rfl, rfl⟩, fun hnot => absurd hbadp hnot⟩
     unfold arrive.Conn.arrive_ack_with
     rw [hack, bind_ok, hlow, bind_ok]
     simp only [hbad, ↓reduceIte]
-  · have hgoodp : ¬ (ack.val < c.send.una.val - c.send.max_window.val ∨ ack.val > c.send.max.val) := by
+  · have hgoodp : ¬ (ack.val < c.incarnation.send.una.val - c.incarnation.send.max_window.val ∨ ack.val > c.incarnation.send.max.val) := by
       intro h; apply hbad
       rw [Bool.or_eq_true, decide_eq_true_eq, decide_eq_true_eq]
       rcases h with h1 | h2
       · left; change ack.val < low.val; omega
       · right; exact h2
-    have hin : ((ack < low) || (ack > c.send.max)) = false := Bool.eq_false_iff.mpr hbad
-    have hns : c.state ≠ conn.State.SynReceived := by rw [hstate]; intro h; cases h
+    have hin : ((ack < low) || (ack > c.incarnation.send.max)) = false := Bool.eq_false_iff.mpr hbad
+    have hns : c.incarnation.state ≠ conn.State.SynReceived := by rw [hstate]; intro h; cases h
     obtain ⟨offered, hoff, hoff_val⟩ :=
-      TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec seg.window c.agreed.send_shift hsh
+      TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec seg.window c.incarnation.agreed.send_shift hsh
     obtain ⟨hnt_run, ht_run⟩ :=
       TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec iR iM eR eM c seg sack sack_len
         ack low hack hlow hin hns
-    by_cases ht : c.send.una = c.send.iss ∧ c.send.una.val < ack.val
-    · obtain ⟨pos, hpos, -⟩ := ok_of_spec (lift_seq_spec c.recv.next seg.seq (by omega))
+    by_cases ht : c.incarnation.send.una = c.incarnation.send.iss ∧ c.incarnation.send.una.val < ack.val
+    · obtain ⟨pos, hpos, -⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next seg.seq (by omega))
       obtain ⟨cm, -, -, -, hrun⟩ := ht_run ht offered pos hpos hoff
-      set mw : U64 := if offered > c.send.max_window then offered else c.send.max_window with hmw
-      have hmwv : mw.val = max c.send.max_window.val offered.val :=
-        TcpLayerTopCloseArriveAckOfSynSpec.max_if_val offered c.send.max_window
+      set mw : U64 := if offered > c.incarnation.send.max_window then offered else c.incarnation.send.max_window with hmw
+      have hmwv : mw.val = max c.incarnation.send.max_window.val offered.val :=
+        TcpLayerTopCloseArriveAckOfSynSpec.max_if_val offered c.incarnation.send.max_window
       have hacc := accept_ack_tw_spec iR iM eR eM
-        { c with cold_mask := cm, send := { c.send with window := offered, wl1 := pos, wl2 := ack, max_window := mw } }
+        { c with incarnation.cold_mask := cm, incarnation.send := { c.incarnation.send with window := offered, wl1 := pos, wl2 := ack, max_window := mw } }
         seg sack sack_len ack offered hstate hoff
       refine ⟨ack, hack, arrive.Step.Go, _, hrun.trans hacc, fun h => absurd h hgoodp,
         fun _ => ⟨rfl, if offered > mw then offered else mw, ?_, fun hn => absurd ht hn,
@@ -787,29 +788,29 @@ theorem arrive_ack_with_tw_spec (c : conn.Conn B E) (seg : arrive.Seg)
       · simp only [hgt, ↓reduceIte]; have : ¬ (mw.val < offered.val) := hgt; omega
     · have hacc := accept_ack_tw_spec iR iM eR eM c seg sack sack_len ack offered hstate hoff
       refine ⟨ack, hack, arrive.Step.Go, _, (hnt_run ht).trans hacc, fun h => absurd h hgoodp,
-        fun _ => ⟨rfl, if offered > c.send.max_window then offered else c.send.max_window, ?_,
+        fun _ => ⟨rfl, if offered > c.incarnation.send.max_window then offered else c.incarnation.send.max_window, ?_,
           fun _ => rfl, fun h => absurd h ht⟩⟩
-      by_cases hgt : offered > c.send.max_window
-      · simp only [hgt, ↓reduceIte]; have : c.send.max_window.val < offered.val := hgt; omega
-      · simp only [hgt, ↓reduceIte]; have : ¬ (c.send.max_window.val < offered.val) := hgt; omega
+      by_cases hgt : offered > c.incarnation.send.max_window
+      · simp only [hgt, ↓reduceIte]; have : c.incarnation.send.max_window.val < offered.val := hgt; omega
+      · simp only [hgt, ↓reduceIte]; have : ¬ (c.incarnation.send.max_window.val < offered.val) := hgt; omega
 
 private theorem arrive_open_general_ack_go_eval (c c2 c3 c4 c5 c6 : conn.Conn B E)
     (seg : arrive.Seg) (bytes : Slice U8)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ce : Bool)
     (len wnd lifted_seq u : U64) (paws acc zwAllow : Bool)
     (hrst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
-    (hmiss_bool : ((match c.agreed.stamps with | .On => true | .Off => false) &&
+    (hmiss_bool : ((match c.incarnation.agreed.stamps with | .On => true | .Off => false) &&
         core.option.Option.is_none seg.stamps) = false)
     (hlen : arrive.segment_length seg = ok len)
     (hpaws_eq : arrive.Conn.paws_rejects iR iM eR eM c seg = ok paws)
     (hwnd : conn.Conn.receive_window iR iM eR eM c = ok wnd)
-    (hacc_eq : arrive.acceptable c.recv.next wnd seg.seq len = ok acc)
-    (hlifted : seq.lift_seq c.recv.next seg.seq = ok lifted_seq)
+    (hacc_eq : arrive.acceptable c.incarnation.recv.next wnd seg.seq len = ok acc)
+    (hlifted : seq.lift_seq c.incarnation.recv.next seg.seq = ok lifted_seq)
     (hzw_eq :
       (((decide (wnd = 0#u64) && decide (¬ ((seg.flags &&& arrive.SYN) != 0#u8) = true)) &&
-        ((decide (lifted_seq = c.recv.next) &&
+        ((decide (lifted_seq = c.incarnation.recv.next) &&
           (((seg.flags &&& arrive.ACK) != 0#u8) || ((seg.flags &&& arrive.URG) != 0#u8))) ||
-         (decide (lifted_seq = core.num.U64.saturating_add c.recv.next 1#u64) &&
+         (decide (lifted_seq = core.num.U64.saturating_add c.incarnation.recv.next 1#u64) &&
           ((seg.flags &&& arrive.ACK) != 0#u8))))) = zwAllow)
     (hrej_f : (paws || ((!acc) && (!zwAllow))) = false)
     (hsyn : ((seg.flags &&& arrive.SYN) != 0#u8) = false)
@@ -817,49 +818,49 @@ private theorem arrive_open_general_ack_go_eval (c c2 c3 c4 c5 c6 : conn.Conn B 
     (haa : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (arrive.Step.Go, c2))
     (hheard : alive.Conn.heard iR iM eR eM c2 c2.now = ok c3)
     (hc4_spec :
-      if acc && (match c3.agreed.stamps with | .On => true | .Off => false)
+      if acc && (match c3.incarnation.agreed.stamps with | .On => true | .Off => false)
       then arrive.Conn.note_timestamp iR iM eR eM c3 seg = ok c4
       else c4 = c3)
     (hc5_spec :
       let es : conn.EcnState :=
-        if (match c4.agreed.ecn with | .On => true | .Off => false) &&
+        if (match c4.incarnation.agreed.ecn with | .On => true | .Off => false) &&
            ((seg.flags &&& arrive.CWR) != 0#u8)
-        then { c4.ecn with ece_owed := false } else c4.ecn
-      if ce && acc && (match c4.agreed.ecn with | .On => true | .Off => false) then
-        conn.Conn.refresh_cold_mask iR iM eR eM { c4 with ecn := { es with ece_owed := true } } = ok c5
-      else c5 = { c4 with ecn := es })
+        then { c4.incarnation.ecn with ece_owed := false } else c4.incarnation.ecn
+      if ce && acc && (match c4.incarnation.agreed.ecn with | .On => true | .Off => false) then
+        conn.Conn.refresh_cold_mask iR iM eR eM { c4 with incarnation.ecn := { es with ece_owed := true } } = ok c5
+      else c5 = { c4 with incarnation.ecn := es })
     (htxt : arrive.Conn.arrive_text iR iM eR eM c5 seg bytes = ok c6)
     (hu : conn.Conn.unsent iR iM eR eM
-      (if !acc && (match c6.state with | .Closed => false | _ => true)
-       then { c6 with ack_owed := true } else c6) = ok u)
+      (if !acc && (match c6.incarnation.state with | .Closed => false | _ => true)
+       then { c6 with incarnation.ack_owed := true } else c6) = ok u)
     (hu_gt0 :
-      let c7 := if !acc && (match c6.state with | .Closed => false | _ => true)
-                then { c6 with ack_owed := true } else c6
-      decide (u > 0#u64) = decide (0 < c7.send.buffer.len.val - (c7.send.next.val - c7.send.una.val))) :
-    let c7 := if !acc && (match c6.state with | .Closed => false | _ => true)
-              then { c6 with ack_owed := true } else c6
+      let c7 := if !acc && (match c6.incarnation.state with | .Closed => false | _ => true)
+                then { c6 with incarnation.ack_owed := true } else c6
+      decide (u > 0#u64) = decide (0 < c7.send_buffer.len.val - (c7.incarnation.send.next.val - c7.incarnation.send.una.val))) :
+    let c7 := if !acc && (match c6.incarnation.state with | .Closed => false | _ => true)
+              then { c6 with incarnation.ack_owed := true } else c6
     let unsentPos : Bool :=
-      decide (0 < c7.send.buffer.len.val - (c7.send.next.val - c7.send.una.val))
+      decide (0 < c7.send_buffer.len.val - (c7.incarnation.send.next.val - c7.incarnation.send.una.val))
     let shouldOwe : Bool :=
-      c7.ack_owed || unsentPos ||
-      (match c7.send.fin with | .None => false | _ => true) ||
-      (match c7.resend with | .No => false | _ => true) ||
-      (match c7.keep_alive_owed with | .Owed => true | .No => false) ||
-      decide (c7.send.next = c7.send.iss)
-    let cFinal := if (match c7.state with | .Closed => false | _ => true) && shouldOwe
+      c7.incarnation.ack_owed || unsentPos ||
+      (match c7.incarnation.send.fin with | .None => false | _ => true) ||
+      (match c7.incarnation.resend with | .No => false | _ => true) ||
+      (match c7.incarnation.keep_alive_owed with | .Owed => true | .No => false) ||
+      decide (c7.incarnation.send.next = c7.incarnation.send.iss)
+    let cFinal := if (match c7.incarnation.state with | .Closed => false | _ => true) && shouldOwe
                   then { c7 with owes := true } else c7
     arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes sack sack_len ce =
       ok (arrive.Reply.None, cFinal) := by
   intro c7 unsentPos shouldOwe cFinal
-  have he_c : ({ c with agreed := { c.agreed with stamps := c.agreed.stamps } } : conn.Conn B E) = c := rfl
+  have he_c : ({ c with incarnation.agreed := { c.incarnation.agreed with stamps := c.incarnation.agreed.stamps } } : conn.Conn B E) = c := rfl
   have hnot_acc : decide (¬ acc = true) = (!acc) := by cases acc <;> rfl
   have hnot_zw : decide (¬ zwAllow = true) = (!zwAllow) := by cases zwAllow <;> rfl
   unfold arrive.Conn.arrive_open_general_with
   rw [arrive_has_spec, bind_ok]
   simp only [hrst, Bool.false_eq_true, ↓reduceIte]
   refine (congrArg (fun x => Std.bind x _)
-    (show _ = ok (c.agreed.stamps, match c.agreed.stamps with | .On => true | .Off => false) from by
-      cases c.agreed.stamps <;> rfl)).trans ?_
+    (show _ = ok (c.incarnation.agreed.stamps, match c.incarnation.agreed.stamps with | .On => true | .Off => false) from by
+      cases c.incarnation.agreed.stamps <;> rfl)).trans ?_
   simp only [bind_ok, uncurry_apply_pair, hmiss_bool, Bool.false_eq_true, ↓reduceIte,
     hlen, he_c, hpaws_eq, hwnd, hacc_eq, hlifted, arrive_has_spec, lift, hzw_eq,
     hnot_acc, hnot_zw]
@@ -868,8 +869,8 @@ private theorem arrive_open_general_ack_go_eval (c c2 c3 c4 c5 c6 : conn.Conn B 
     uncurry_apply_pair, hheard]
   -- Step c3 -> c4
   refine (congrArg (fun x => Std.bind x _) (show _ = ok c4 from by
-    have he3 : ({ c3 with agreed := { c3.agreed with stamps := c3.agreed.stamps } } : conn.Conn B E) = c3 := rfl
-    cases ha_b : acc <;> cases hs3 : c3.agreed.stamps <;> (
+    have he3 : ({ c3 with incarnation.agreed := { c3.incarnation.agreed with stamps := c3.incarnation.agreed.stamps } } : conn.Conn B E) = c3 := rfl
+    cases ha_b : acc <;> cases hs3 : c3.incarnation.agreed.stamps <;> (
       simp only [ha_b, hs3, Bool.false_and, Bool.true_and, Bool.false_eq_true,
         ↓reduceIte, bind_ok, uncurry_apply_pair] at hc4_spec ⊢
       try (rw [← hs3, he3])
@@ -877,26 +878,26 @@ private theorem arrive_open_general_ack_go_eval (c c2 c3 c4 c5 c6 : conn.Conn B 
   rw [bind_ok]
   -- Step c4 -> c5
   let es : conn.EcnState :=
-    if (match c4.agreed.ecn with | .On => true | .Off => false) &&
+    if (match c4.incarnation.agreed.ecn with | .On => true | .Off => false) &&
        ((seg.flags &&& arrive.CWR) != 0#u8)
-    then { c4.ecn with ece_owed := false } else c4.ecn
+    then { c4.incarnation.ecn with ece_owed := false } else c4.incarnation.ecn
   refine (congrArg (fun x => Std.bind x _)
-    (show _ = ok (c4.agreed.ecn, match c4.agreed.ecn with | .On => true | .Off => false) from by
-      cases c4.agreed.ecn <;> rfl)).trans ?_
+    (show _ = ok (c4.incarnation.agreed.ecn, match c4.incarnation.agreed.ecn with | .On => true | .Off => false) from by
+      cases c4.incarnation.agreed.ecn <;> rfl)).trans ?_
   simp only [bind_ok, uncurry_apply_pair, arrive_has_spec]
   refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok es)).trans ?_
-  · by_cases h : ((match c4.agreed.ecn with | .On => true | .Off => false) &&
+  · by_cases h : ((match c4.incarnation.agreed.ecn with | .On => true | .Off => false) &&
         ((seg.flags &&& arrive.CWR) != 0#u8)) = true <;>
       simp only [es, h, Bool.false_eq_true, ↓reduceIte]
   rw [bind_ok]
   refine (congrArg (fun x => Std.bind x _)
-    (?_ : _ = ok (match c4.agreed.ecn with | .On => true | .Off => false))).trans ?_
-  · cases c4.agreed.ecn <;> rfl
+    (?_ : _ = ok (match c4.incarnation.agreed.ecn with | .On => true | .Off => false))).trans ?_
+  · cases c4.incarnation.agreed.ecn <;> rfl
   rw [bind_ok]
   refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok c5)).trans ?_
-  · have he4 : ∀ ec, ({ c4 with agreed := { c4.agreed with ecn := c4.agreed.ecn }, ecn := ec } : conn.Conn B E) =
-        { c4 with ecn := ec } := fun _ => rfl
-    by_cases hce_on : (ce && acc && (match c4.agreed.ecn with | .On => true | .Off => false)) = true
+  · have he4 : ∀ ec, ({ c4 with incarnation.agreed := { c4.incarnation.agreed with ecn := c4.incarnation.agreed.ecn }, incarnation.ecn := ec } : conn.Conn B E) =
+        { c4 with incarnation.ecn := ec } := fun _ => rfl
+    by_cases hce_on : (ce && acc && (match c4.incarnation.agreed.ecn with | .On => true | .Off => false)) = true
     · simp only [hce_on, ↓reduceIte, he4] at hc5_spec ⊢; exact hc5_spec
     · simp only [hce_on, Bool.false_eq_true, ↓reduceIte, he4, es] at hc5_spec ⊢; rw [hc5_spec]
   rw [bind_ok, htxt, bind_ok]
@@ -905,70 +906,70 @@ private theorem arrive_open_general_ack_go_eval (c c2 c3 c4 c5 c6 : conn.Conn B 
     cases ha_b : acc
     · simp only [ha_b, c7, Bool.not_false, Bool.true_and, ↓reduceIte, Bool.false_eq_true]
       refine (congrArg (fun x => Std.bind x _)
-        (show _ = ok (c6.state, match c6.state with | .Closed => true | _ => false) from by
-          cases c6.state <;> rfl)).trans ?_
+        (show _ = ok (c6.incarnation.state, match c6.incarnation.state with | .Closed => true | _ => false) from by
+          cases c6.incarnation.state <;> rfl)).trans ?_
       simp only [bind_ok, uncurry_apply_pair]
-      have he6 : ({ c6 with state := c6.state, ack_owed := c6.ack_owed } : conn.Conn B E) = c6 := rfl
-      have he6a : ({ c6 with state := c6.state, ack_owed := true } : conn.Conn B E) =
-          { c6 with ack_owed := true } := rfl
-      by_cases hcl6 : (match c6.state with | .Closed => true | _ => false) = true
-      · have hnot6 : (match c6.state with | .Closed => false | _ => true) = false := by
-          cases hc : c6.state <;> simp [hc] at hcl6 ⊢
+      have he6 : ({ c6 with incarnation.state := c6.incarnation.state, incarnation.ack_owed := c6.incarnation.ack_owed } : conn.Conn B E) = c6 := rfl
+      have he6a : ({ c6 with incarnation.state := c6.incarnation.state, incarnation.ack_owed := true } : conn.Conn B E) =
+          { c6 with incarnation.ack_owed := true } := rfl
+      by_cases hcl6 : (match c6.incarnation.state with | .Closed => true | _ => false) = true
+      · have hnot6 : (match c6.incarnation.state with | .Closed => false | _ => true) = false := by
+          cases hc : c6.incarnation.state <;> simp [hc] at hcl6 ⊢
         simp only [hcl6, hnot6, Bool.false_eq_true, ↓reduceIte, bind_ok, he6]
-      · have hnot6 : (match c6.state with | .Closed => false | _ => true) = true := by
-          cases hc : c6.state <;> simp [hc] at hcl6 ⊢
+      · have hnot6 : (match c6.incarnation.state with | .Closed => false | _ => true) = true := by
+          cases hc : c6.incarnation.state <;> simp [hc] at hcl6 ⊢
         simp only [hcl6, hnot6, Bool.false_eq_true, ↓reduceIte, bind_ok, he6a]
     · simp [ha_b, c7])).trans ?_
   rw [bind_ok]
   -- Step c7 -> cFinal
   refine (congrArg (fun x => Std.bind x _)
-    (show _ = ok (c7.state, match c7.state with | .Closed => true | _ => false) from by
-      cases c7.state <;> rfl)).trans ?_
+    (show _ = ok (c7.incarnation.state, match c7.incarnation.state with | .Closed => true | _ => false) from by
+      cases c7.incarnation.state <;> rfl)).trans ?_
   simp only [bind_ok, uncurry_apply_pair]
-  have he7 : ({ c7 with state := c7.state } : conn.Conn B E) = c7 := rfl
-  by_cases hcl : (match c7.state with | .Closed => true | _ => false) = true
-  · have hnotcl : (match c7.state with | .Closed => false | _ => true) = false := by
-      cases hc : c7.state <;> simp [hc] at hcl ⊢
+  have he7 : ({ c7 with incarnation.state := c7.incarnation.state } : conn.Conn B E) = c7 := rfl
+  by_cases hcl : (match c7.incarnation.state with | .Closed => true | _ => false) = true
+  · have hnotcl : (match c7.incarnation.state with | .Closed => false | _ => true) = false := by
+      cases hc : c7.incarnation.state <;> simp [hc] at hcl ⊢
     simp only [hcl, hnotcl, cFinal, Bool.false_and, Bool.false_eq_true, ↓reduceIte, he7]
-  · have hnotcl : (match c7.state with | .Closed => false | _ => true) = true := by
-      cases hc : c7.state <;> simp [hc] at hcl ⊢
+  · have hnotcl : (match c7.incarnation.state with | .Closed => false | _ => true) = true := by
+      cases hc : c7.incarnation.state <;> simp [hc] at hcl ⊢
     simp only [hcl, Bool.false_eq_true, ↓reduceIte]
     refine (congrArg (fun x => Std.bind x _) (hu : _ = ok u)).trans ?_
     rw [bind_ok]
     refine (congrArg (fun x => Std.bind x _)
-      (?_ : _ = ok (c7.send.fin, match c7.send.fin with | .None => true | _ => false))).trans ?_
-    · cases c7.send.fin <;> rfl
+      (?_ : _ = ok (c7.incarnation.send.fin, match c7.incarnation.send.fin with | .None => true | _ => false))).trans ?_
+    · cases c7.incarnation.send.fin <;> rfl
     simp only [bind_ok, uncurry_apply_pair]
     refine (congrArg (fun x => Std.bind x _)
-      (?_ : _ = ok (c7.resend, match c7.resend with | .No => true | _ => false))).trans ?_
-    · cases c7.resend <;> rfl
+      (?_ : _ = ok (c7.incarnation.resend, match c7.incarnation.resend with | .No => true | _ => false))).trans ?_
+    · cases c7.incarnation.resend <;> rfl
     simp only [bind_ok, uncurry_apply_pair]
     refine (congrArg (fun x => Std.bind x _)
-      (?_ : _ = ok (c7.keep_alive_owed, match c7.keep_alive_owed with | .Owed => true | .No => false))).trans ?_
-    · cases c7.keep_alive_owed <;> rfl
+      (?_ : _ = ok (c7.incarnation.keep_alive_owed, match c7.incarnation.keep_alive_owed with | .Owed => true | .No => false))).trans ?_
+    · cases c7.incarnation.keep_alive_owed <;> rfl
     simp only [bind_ok, uncurry_apply_pair]
     have hcond_eq :
-        (((((c7.ack_owed || decide (u > 0#u64)) ||
-          decide (¬ (match c7.send.fin with | .None => true | _ => false) = true)) ||
-          decide (¬ (match c7.resend with | .No => true | _ => false) = true)) ||
-          (match c7.keep_alive_owed with | .Owed => true | .No => false)) ||
-          decide (c7.send.next = c7.send.iss)) = shouldOwe := by
+        (((((c7.incarnation.ack_owed || decide (u > 0#u64)) ||
+          decide (¬ (match c7.incarnation.send.fin with | .None => true | _ => false) = true)) ||
+          decide (¬ (match c7.incarnation.resend with | .No => true | _ => false) = true)) ||
+          (match c7.incarnation.keep_alive_owed with | .Owed => true | .No => false)) ||
+          decide (c7.incarnation.send.next = c7.incarnation.send.iss)) = shouldOwe := by
       dsimp only [shouldOwe, unsentPos]
       rw [hu_gt0]
-      have hf_b : decide (¬ (match c7.send.fin with | .None => true | _ => false) = true) =
-          (match c7.send.fin with | .None => false | _ => true) := by cases c7.send.fin <;> rfl
-      have hr_b : decide (¬ (match c7.resend with | .No => true | _ => false) = true) =
-          (match c7.resend with | .No => false | _ => true) := by cases c7.resend <;> rfl
+      have hf_b : decide (¬ (match c7.incarnation.send.fin with | .None => true | _ => false) = true) =
+          (match c7.incarnation.send.fin with | .None => false | _ => true) := by cases c7.incarnation.send.fin <;> rfl
+      have hr_b : decide (¬ (match c7.incarnation.resend with | .No => true | _ => false) = true) =
+          (match c7.incarnation.resend with | .No => false | _ => true) := by cases c7.incarnation.resend <;> rfl
       rw [hf_b, hr_b]
     have he7b :
         ({ c7 with
-           state := c7.state, owes := true, resend := c7.resend,
-           keep_alive_owed := c7.keep_alive_owed, send := { c7.send with fin := c7.send.fin } } : conn.Conn B E) =
+           incarnation.state := c7.incarnation.state, owes := true, incarnation.resend := c7.incarnation.resend,
+           incarnation.keep_alive_owed := c7.incarnation.keep_alive_owed, incarnation.send := { c7.incarnation.send with fin := c7.incarnation.send.fin } } : conn.Conn B E) =
         { c7 with owes := true } := rfl
     have he7c :
         ({ c7 with
-           state := c7.state, resend := c7.resend,
-           keep_alive_owed := c7.keep_alive_owed, send := { c7.send with fin := c7.send.fin } } : conn.Conn B E) =
+           incarnation.state := c7.incarnation.state, incarnation.resend := c7.incarnation.resend,
+           incarnation.keep_alive_owed := c7.incarnation.keep_alive_owed, incarnation.send := { c7.incarnation.send with fin := c7.incarnation.send.fin } } : conn.Conn B E) =
         c7 := rfl
     simp only [cFinal, hnotcl, Bool.true_and, hcond_eq, he7b, he7c]
     by_cases hso : shouldOwe = true <;> simp only [hso, Bool.false_eq_true, ↓reduceIte]
@@ -978,33 +979,33 @@ private theorem arrive_open_general_no_ack_eval (c : conn.Conn B E)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ce : Bool)
     (len wnd lifted_seq : U64) (paws acc zwAllow : Bool)
     (hrst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
-    (hmiss_bool : ((match c.agreed.stamps with | .On => true | .Off => false) &&
+    (hmiss_bool : ((match c.incarnation.agreed.stamps with | .On => true | .Off => false) &&
         core.option.Option.is_none seg.stamps) = false)
     (hlen : arrive.segment_length seg = ok len)
     (hpaws_eq : arrive.Conn.paws_rejects iR iM eR eM c seg = ok paws)
     (hwnd : conn.Conn.receive_window iR iM eR eM c = ok wnd)
-    (hacc_eq : arrive.acceptable c.recv.next wnd seg.seq len = ok acc)
-    (hlifted : seq.lift_seq c.recv.next seg.seq = ok lifted_seq)
+    (hacc_eq : arrive.acceptable c.incarnation.recv.next wnd seg.seq len = ok acc)
+    (hlifted : seq.lift_seq c.incarnation.recv.next seg.seq = ok lifted_seq)
     (hzw_eq :
       (((decide (wnd = 0#u64) && decide (¬ ((seg.flags &&& arrive.SYN) != 0#u8) = true)) &&
-        ((decide (lifted_seq = c.recv.next) &&
+        ((decide (lifted_seq = c.incarnation.recv.next) &&
           (((seg.flags &&& arrive.ACK) != 0#u8) || ((seg.flags &&& arrive.URG) != 0#u8))) ||
-         (decide (lifted_seq = core.num.U64.saturating_add c.recv.next 1#u64) &&
+         (decide (lifted_seq = core.num.U64.saturating_add c.incarnation.recv.next 1#u64) &&
           ((seg.flags &&& arrive.ACK) != 0#u8))))) = zwAllow)
     (hrej_f : (paws || ((!acc) && (!zwAllow))) = false)
     (hsyn : ((seg.flags &&& arrive.SYN) != 0#u8) = false)
     (hack : ((seg.flags &&& arrive.ACK) != 0#u8) = false) :
     arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes sack sack_len ce =
       ok (arrive.Reply.None, c) := by
-  have he_c : ({ c with agreed := { c.agreed with stamps := c.agreed.stamps } } : conn.Conn B E) = c := rfl
+  have he_c : ({ c with incarnation.agreed := { c.incarnation.agreed with stamps := c.incarnation.agreed.stamps } } : conn.Conn B E) = c := rfl
   have hnot_acc : decide (¬ acc = true) = (!acc) := by cases acc <;> rfl
   have hnot_zw : decide (¬ zwAllow = true) = (!zwAllow) := by cases zwAllow <;> rfl
   unfold arrive.Conn.arrive_open_general_with
   rw [arrive_has_spec, bind_ok]
   simp only [hrst, Bool.false_eq_true, ↓reduceIte]
   refine (congrArg (fun x => Std.bind x _)
-    (show _ = ok (c.agreed.stamps, match c.agreed.stamps with | .On => true | .Off => false) from by
-      cases c.agreed.stamps <;> rfl)).trans ?_
+    (show _ = ok (c.incarnation.agreed.stamps, match c.incarnation.agreed.stamps with | .On => true | .Off => false) from by
+      cases c.incarnation.agreed.stamps <;> rfl)).trans ?_
   simp only [bind_ok, uncurry_apply_pair, hmiss_bool, Bool.false_eq_true, ↓reduceIte,
     hlen, he_c, hpaws_eq, hwnd, hacc_eq, hlifted, arrive_has_spec, lift, hzw_eq,
     hnot_acc, hnot_zw]
@@ -1013,11 +1014,11 @@ private theorem arrive_open_general_no_ack_eval (c : conn.Conn B E)
 
 /-- Clearing an ECN echo obligation preserves the cold mask's over-approximation. -/
 theorem cold_mask_clear_ece {c : conn.Conn B E} (sound : ColdMaskSound c) :
-    ColdMaskSound { c with ecn := { c.ecn with ece_owed := false } } := by
+    ColdMaskSound { c with incarnation.ecn := { c.incarnation.ecn with ece_owed := false } } := by
   constructor
   · intro cold
     apply sound.1
-    cases old : c.ecn.ece_owed <;>
+    cases old : c.incarnation.ecn.ece_owed <;>
       simp_all only [coldTx, old, Bool.or_false, Bool.or_true, Bool.true_or]
   · exact sound.2
 
@@ -1028,23 +1029,24 @@ TSopt, PAWS/unacceptable (with `zw_allow`), SYN challenge ACK, non-ACK, and dele
 theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg)
     (bytes : Slice U8) (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
     (sack_len : U8) (ce : Bool)
-    (hns : c.state ≠ conn.State.SynReceived)
-    (hB : 4294967296 ≤ c.recv.next.val) (hrx_lim : c.recv.next.val < seq.LIMIT.val)
-    (hW : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
+    (hns : c.incarnation.state ≠ conn.State.SynReceived)
+    (hB : 4294967296 ≤ c.incarnation.recv.next.val) (hrx_lim : c.incarnation.recv.next.val < seq.LIMIT.val)
+    (hW : c.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤ 1073741824)
     (htext : seg.text.val ≤ 65535)
     (hack_total :
       ((seg.flags &&& arrive.RST) != 0#u8) = false →
-      ¬ (c.agreed.stamps = conn.Stamps.On ∧ seg.stamps.isNone = true) →
+      ¬ (c.incarnation.agreed.stamps = conn.Stamps.On ∧ seg.stamps.isNone = true) →
       ((seg.flags &&& arrive.SYN) != 0#u8) = false →
       ((seg.flags &&& arrive.ACK) != 0#u8) = true →
       ∃ step c2, arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c2) ∧
         step ≠ arrive.Step.Reset (arrive.Reply.Reset seg.ack) ∧
         (∀ r, step ≠ arrive.Step.Reset r) ∧
         (step = arrive.Step.Go →
-          c2.recv.next.val < seq.LIMIT.val ∧
+          c2.incarnation.recv.next.val < seq.LIMIT.val ∧
           ∀ c5 : conn.Conn B E,
-            c5.state = c2.state → c5.recv = c2.recv → c5.send = c2.send →
-            c5.agreed = c2.agreed → c5.now = c2.now → c5.idle = c2.idle →
+            c5.incarnation.state = c2.incarnation.state → c5.incarnation.recv = c2.incarnation.recv → c5.incarnation.send = c2.incarnation.send →
+            c5.incarnation.agreed = c2.incarnation.agreed → c5.now = c2.now → c5.incarnation.idle = c2.incarnation.idle →
+            c5.recv_buffer = c2.recv_buffer → c5.early = c2.early →
             (ColdMaskSound c2 → ColdMaskSound c5) →
             ∃ c6, arrive.Conn.arrive_text iR iM eR eM c5 seg bytes = ok c6)) :
     let lenNat : Nat := seg.text.val +
@@ -1052,20 +1054,20 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
       (if ((seg.flags &&& arrive.FIN) != 0#u8) then 1 else 0)
     let paws : Bool :=
       if ((seg.flags &&& arrive.RST) != 0#u8) then false
-      else match c.agreed.stamps, seg.stamps with
+      else match c.incarnation.agreed.stamps, seg.stamps with
         | .On, some (v, _) =>
-          TcpProtoSpec.lt32 (UInt32.ofNat v.val) (UInt32.ofNat c.ts_recent.val) &&
-          decide (c.now.val - c.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs)
+          TcpProtoSpec.lt32 (UInt32.ofNat v.val) (UInt32.ofNat c.incarnation.ts_recent.val) &&
+          decide (c.now.val - c.incarnation.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs)
         | _, _ => false
-    let acc : Bool := TcpLayerAcceptable.layerOk c.recv.next.val (c.recv.edge.val - c.recv.next.val)
+    let acc : Bool := TcpLayerAcceptable.layerOk c.incarnation.recv.next.val (c.incarnation.recv.edge.val - c.incarnation.recv.next.val)
       seg.seq.val lenNat
-    ∃ lifted_seq : U64, seq.lift_seq c.recv.next seg.seq = ok lifted_seq ∧
+    ∃ lifted_seq : U64, seq.lift_seq c.incarnation.recv.next seg.seq = ok lifted_seq ∧
       let zwAllow : Bool :=
-        decide (c.recv.edge.val - c.recv.next.val = 0) &&
+        decide (c.incarnation.recv.edge.val - c.incarnation.recv.next.val = 0) &&
         (!((seg.flags &&& arrive.SYN) != 0#u8)) &&
-        ((decide (lifted_seq.val = c.recv.next.val) &&
+        ((decide (lifted_seq.val = c.incarnation.recv.next.val) &&
           (((seg.flags &&& arrive.ACK) != 0#u8) || ((seg.flags &&& arrive.URG) != 0#u8))) ||
-         (decide (lifted_seq.val = c.recv.next.val + 1) && ((seg.flags &&& arrive.ACK) != 0#u8)))
+         (decide (lifted_seq.val = c.incarnation.recv.next.val + 1) && ((seg.flags &&& arrive.ACK) != 0#u8)))
       ∃ c', arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes sack sack_len ce =
           ok (arrive.Reply.None, c') ∧
         -- Branch 1: RST
@@ -1073,18 +1075,18 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
           arrive.Conn.arrive_reset iR iM eR eM c seg.seq = ok c') ∧
         -- Branch 2: non-RST, missing TSopt when stamps On
         (((seg.flags &&& arrive.RST) != 0#u8) = false →
-          c.agreed.stamps = conn.Stamps.On → seg.stamps = none → c' = c) ∧
+          c.incarnation.agreed.stamps = conn.Stamps.On → seg.stamps = none → c' = c) ∧
         -- Branch 3: non-RST, not missing TSopt, PAWS or (!acc && !zwAllow)
         (((seg.flags &&& arrive.RST) != 0#u8) = false →
-          ¬ (c.agreed.stamps = conn.Stamps.On ∧ seg.stamps = none) →
+          ¬ (c.incarnation.agreed.stamps = conn.Stamps.On ∧ seg.stamps = none) →
           (paws = true ∨ (acc = false ∧ zwAllow = false)) →
-          (paws = true → c' = { c with owes := true, ack_owed := true }) ∧
+          (paws = true → c' = { c with owes := true, incarnation.ack_owed := true }) ∧
           (paws = false →
-            arrive.Conn.time_wait_again iR iM eR eM { c with owes := true, ack_owed := true }
+            arrive.Conn.time_wait_again iR iM eR eM { c with owes := true, incarnation.ack_owed := true }
               seg.flags seg.seq seg.text = ok c')) ∧
         -- Branch 4: non-RST, not missing TSopt, !paws, (acc || zwAllow)
         (((seg.flags &&& arrive.RST) != 0#u8) = false →
-          ¬ (c.agreed.stamps = conn.Stamps.On ∧ seg.stamps = none) →
+          ¬ (c.incarnation.agreed.stamps = conn.Stamps.On ∧ seg.stamps = none) →
           paws = false → (acc = true ∨ zwAllow = true) →
           -- 4a: SYN
           (((seg.flags &&& arrive.SYN) != 0#u8) = true →
@@ -1098,39 +1100,39 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
             ((seg.flags &&& arrive.ACK) != 0#u8) = true →
             ∃ step c2, arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c2) ∧
               ((step = arrive.Step.Drop ∧
-                c' = { c2 with owes := if c2.ack_owed then true else c2.owes }) ∨
+                c' = { c2 with owes := if c2.incarnation.ack_owed then true else c2.owes }) ∨
                (step = arrive.Step.Go ∧
                 ∃ c3 c4 c5 c6,
                   alive.Conn.heard iR iM eR eM c2 c2.now = ok c3 ∧
-                  (if acc && (match c3.agreed.stamps with | .On => true | .Off => false)
+                  (if acc && (match c3.incarnation.agreed.stamps with | .On => true | .Off => false)
                    then arrive.Conn.note_timestamp iR iM eR eM c3 seg = ok c4
                    else c4 = c3) ∧
-                  (let es := if (match c4.agreed.ecn with | .On => true | .Off => false) &&
+                  (let es := if (match c4.incarnation.agreed.ecn with | .On => true | .Off => false) &&
                                 ((seg.flags &&& arrive.CWR) != 0#u8)
-                             then { c4.ecn with ece_owed := false } else c4.ecn
-                   if ce && acc && (match c4.agreed.ecn with | .On => true | .Off => false) then
-                     ∃ cm5 : U8, c5 = { c4 with cold_mask := cm5, ecn := { es with ece_owed := true } } ∧
-                       (cm5.val &&& conn.COLD_DEFERRED.val) = (c4.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+                             then { c4.incarnation.ecn with ece_owed := false } else c4.incarnation.ecn
+                   if ce && acc && (match c4.incarnation.agreed.ecn with | .On => true | .Off => false) then
+                     ∃ cm5 : U8, c5 = { c4 with incarnation.cold_mask := cm5, incarnation.ecn := { es with ece_owed := true } } ∧
+                       (cm5.val &&& conn.COLD_DEFERRED.val) = (c4.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
                        ColdMaskSound c5
-                   else c5 = { c4 with ecn := es }) ∧
+                   else c5 = { c4 with incarnation.ecn := es }) ∧
                   arrive.Conn.arrive_text iR iM eR eM c5 seg bytes = ok c6 ∧
-                  c5.state = c2.state ∧ c5.recv = c2.recv ∧ c5.send = c2.send ∧
-                  c5.agreed = c2.agreed ∧ c5.timers.persist = c2.timers.persist ∧
-                  c'.send = c6.send ∧ c'.timers.persist = c6.timers.persist ∧
-                  let c7 := if !acc && (match c6.state with | .Closed => false | _ => true)
-                            then { c6 with ack_owed := true } else c6
+                  c5.incarnation.state = c2.incarnation.state ∧ c5.incarnation.recv = c2.incarnation.recv ∧ c5.incarnation.send = c2.incarnation.send ∧
+                  c5.incarnation.agreed = c2.incarnation.agreed ∧ c5.incarnation.timers.persist = c2.incarnation.timers.persist ∧
+                  c'.incarnation.send = c6.incarnation.send ∧ c'.incarnation.timers.persist = c6.incarnation.timers.persist ∧
+                  let c7 := if !acc && (match c6.incarnation.state with | .Closed => false | _ => true)
+                            then { c6 with incarnation.ack_owed := true } else c6
                   let unsentPos : Bool :=
-                    decide (0 < c7.send.buffer.len.val - (c7.send.next.val - c7.send.una.val))
+                    decide (0 < c7.send_buffer.len.val - (c7.incarnation.send.next.val - c7.incarnation.send.una.val))
                   let shouldOwe : Bool :=
-                    c7.ack_owed || unsentPos ||
-                    (match c7.send.fin with | .None => false | _ => true) ||
-                    (match c7.resend with | .No => false | _ => true) ||
-                    (match c7.keep_alive_owed with | .Owed => true | .No => false) ||
-                    decide (c7.send.next = c7.send.iss)
-                  c' = if (match c7.state with | .Closed => false | _ => true) && shouldOwe
+                    c7.incarnation.ack_owed || unsentPos ||
+                    (match c7.incarnation.send.fin with | .None => false | _ => true) ||
+                    (match c7.incarnation.resend with | .No => false | _ => true) ||
+                    (match c7.incarnation.keep_alive_owed with | .Owed => true | .No => false) ||
+                    decide (c7.incarnation.send.next = c7.incarnation.send.iss)
+                  c' = if (match c7.incarnation.state with | .Closed => false | _ => true) && shouldOwe
                        then { c7 with owes := true } else c7)))) := by
   have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
-  obtain ⟨lifted_seq, hlifted, _⟩ := ok_of_spec (lift_seq_spec c.recv.next seg.seq (by omega))
+  obtain ⟨lifted_seq, hlifted, _⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next seg.seq (by omega))
   refine ⟨lifted_seq, hlifted, ?_⟩
   by_cases hrst_b : ((seg.flags &&& arrive.RST) != 0#u8) = true
   · obtain ⟨_, _, c', har, _, _, _⟩ := arrive_reset_sync_spec iR iM eR eM c seg.seq hns hrx_lim hW
@@ -1142,10 +1144,10 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
     rw [arrive_has_spec, bind_ok]
     simp only [hrst_b, ↓reduceIte, har, bind_ok]
   · have hrst : ((seg.flags &&& arrive.RST) != 0#u8) = false := Bool.eq_false_iff.mpr hrst_b
-    have hst_eta : ∀ st : conn.Stamps, c.agreed.stamps = st →
-        ({ c with agreed := { c.agreed with stamps := st } } : conn.Conn B E) = c := fun st h => by
+    have hst_eta : ∀ st : conn.Stamps, c.incarnation.agreed.stamps = st →
+        ({ c with incarnation.agreed := { c.incarnation.agreed with stamps := st } } : conn.Conn B E) = c := fun st h => by
       rw [← h]
-    by_cases hmiss : c.agreed.stamps = conn.Stamps.On ∧ seg.stamps = none
+    by_cases hmiss : c.incarnation.agreed.stamps = conn.Stamps.On ∧ seg.stamps = none
     · refine ⟨c, ?_, (fun h => absurd (hrst.symm.trans h) (by decide)),
         (fun _ _ _ => rfl),
         (fun _ h => absurd hmiss h),
@@ -1156,11 +1158,11 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
       simp only [hrst, Bool.false_eq_true, ↓reduceIte, hmiss.1, hmiss.2, bind_ok, uncurry_apply_pair,
         hnone, Bool.and_self]
       rw [hst_eta _ hmiss.1]
-    · have hno_miss_isNone : ¬ (c.agreed.stamps = conn.Stamps.On ∧ seg.stamps.isNone = true) := by
+    · have hno_miss_isNone : ¬ (c.incarnation.agreed.stamps = conn.Stamps.On ∧ seg.stamps.isNone = true) := by
         rintro ⟨h1, h2⟩; exact hmiss ⟨h1, Option.isNone_iff_eq_none.mp h2⟩
-      have hmiss_bool : ((match c.agreed.stamps with | .On => true | .Off => false) &&
+      have hmiss_bool : ((match c.incarnation.agreed.stamps with | .On => true | .Off => false) &&
           core.option.Option.is_none seg.stamps) = false := by
-        cases hst : c.agreed.stamps <;> cases hss : seg.stamps
+        cases hst : c.incarnation.agreed.stamps <;> cases hss : seg.stamps
         · rfl
         · rfl
         · exact absurd ⟨hst, hss⟩ hmiss
@@ -1172,30 +1174,30 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
         have h2 : (if ((seg.flags &&& arrive.FIN) != 0#u8) = true then 1 else 0) ≤ 1 := by split <;> omega
         omega
       obtain ⟨wnd, hwnd, hwndv⟩ : ∃ wnd : U64, conn.Conn.receive_window iR iM eR eM c = ok wnd ∧
-          wnd.val = c.recv.edge.val - c.recv.next.val := by
-        unfold conn.Conn.receive_window; exact seq_sub0_spec c.recv.edge c.recv.next
+          wnd.val = c.incarnation.recv.edge.val - c.incarnation.recv.next.val := by
+        unfold conn.Conn.receive_window; exact seq_sub0_spec c.incarnation.recv.edge c.incarnation.recv.next
       set lenNat : Nat := seg.text.val +
         (if ((seg.flags &&& arrive.SYN) != 0#u8) then 1 else 0) +
         (if ((seg.flags &&& arrive.FIN) != 0#u8) then 1 else 0)
       set paws : Bool :=
         if ((seg.flags &&& arrive.RST) != 0#u8) then false
-        else match c.agreed.stamps, seg.stamps with
+        else match c.incarnation.agreed.stamps, seg.stamps with
           | .On, some (v, _) =>
-            TcpProtoSpec.lt32 (UInt32.ofNat v.val) (UInt32.ofNat c.ts_recent.val) &&
-            decide (c.now.val - c.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs)
+            TcpProtoSpec.lt32 (UInt32.ofNat v.val) (UInt32.ofNat c.incarnation.ts_recent.val) &&
+            decide (c.now.val - c.incarnation.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs)
           | _, _ => false
-      set acc : Bool := TcpLayerAcceptable.layerOk c.recv.next.val (c.recv.edge.val - c.recv.next.val)
+      set acc : Bool := TcpLayerAcceptable.layerOk c.incarnation.recv.next.val (c.incarnation.recv.edge.val - c.incarnation.recv.next.val)
         seg.seq.val lenNat
       have hpaws_eq : arrive.Conn.paws_rejects iR iM eR eM c seg = ok paws :=
         paws_rejects_spec iR iM eR eM c seg
-      have hacc_eq : arrive.acceptable c.recv.next wnd seg.seq len = ok acc := by
+      have hacc_eq : arrive.acceptable c.incarnation.recv.next wnd seg.seq len = ok acc := by
         obtain ⟨b, hb, hbv⟩ := ok_of_spec
-          (TcpLayerAcceptable.acceptable_spec c.recv.next wnd seg.seq len
+          (TcpLayerAcceptable.acceptable_spec c.incarnation.recv.next wnd seg.seq len
             (by omega) (by omega) (by omega) (by omega))
         rw [hb, hbv, hwndv, hlenv]
-      have hsat_next : (core.num.U64.saturating_add c.recv.next 1#u64).val = c.recv.next.val + 1 := by
-        change (min (UScalar.max UScalarTy.U64) (c.recv.next.val + (1#u64).val)) %
-          2 ^ UScalarTy.U64.numBits = c.recv.next.val + 1
+      have hsat_next : (core.num.U64.saturating_add c.incarnation.recv.next 1#u64).val = c.incarnation.recv.next.val + 1 := by
+        change (min (UScalar.max UScalarTy.U64) (c.incarnation.recv.next.val + (1#u64).val)) %
+          2 ^ UScalarTy.U64.numBits = c.incarnation.recv.next.val + 1
         have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
           rw [UScalar.max_def]; simp [UScalarTy.numBits]
         have hpow : (2 ^ UScalarTy.U64.numBits : Nat) = 18446744073709551616 := by
@@ -1204,32 +1206,32 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
         rw [hmax, hpow, h1]
         omega
       set zwAllow : Bool :=
-        decide (c.recv.edge.val - c.recv.next.val = 0) &&
+        decide (c.incarnation.recv.edge.val - c.incarnation.recv.next.val = 0) &&
         (!((seg.flags &&& arrive.SYN) != 0#u8)) &&
-        ((decide (lifted_seq.val = c.recv.next.val) &&
+        ((decide (lifted_seq.val = c.incarnation.recv.next.val) &&
           (((seg.flags &&& arrive.ACK) != 0#u8) || ((seg.flags &&& arrive.URG) != 0#u8))) ||
-         (decide (lifted_seq.val = c.recv.next.val + 1) && ((seg.flags &&& arrive.ACK) != 0#u8)))
+         (decide (lifted_seq.val = c.incarnation.recv.next.val + 1) && ((seg.flags &&& arrive.ACK) != 0#u8)))
       have hzw_eq :
           (((decide (wnd = 0#u64) && decide (¬ ((seg.flags &&& arrive.SYN) != 0#u8) = true)) &&
-            ((decide (lifted_seq = c.recv.next) &&
+            ((decide (lifted_seq = c.incarnation.recv.next) &&
               (((seg.flags &&& arrive.ACK) != 0#u8) || ((seg.flags &&& arrive.URG) != 0#u8))) ||
-             (decide (lifted_seq = core.num.U64.saturating_add c.recv.next 1#u64) &&
+             (decide (lifted_seq = core.num.U64.saturating_add c.incarnation.recv.next 1#u64) &&
               ((seg.flags &&& arrive.ACK) != 0#u8))))) = zwAllow := by
-        have hw0 : decide (wnd = 0#u64) = decide (c.recv.edge.val - c.recv.next.val = 0) := by
+        have hw0 : decide (wnd = 0#u64) = decide (c.incarnation.recv.edge.val - c.incarnation.recv.next.val = 0) := by
           by_cases h : wnd = 0#u64
           · subst h; simp [hwndv.symm]
           · have hne : wnd.val ≠ 0 := fun hv => h (UScalar.eq_of_val_eq hv)
-            simp [h, show c.recv.edge.val - c.recv.next.val ≠ 0 by omega]
-        have hl0 : decide (lifted_seq = c.recv.next) = decide (lifted_seq.val = c.recv.next.val) := by
-          by_cases h : lifted_seq = c.recv.next
+            simp [h, show c.incarnation.recv.edge.val - c.incarnation.recv.next.val ≠ 0 by omega]
+        have hl0 : decide (lifted_seq = c.incarnation.recv.next) = decide (lifted_seq.val = c.incarnation.recv.next.val) := by
+          by_cases h : lifted_seq = c.incarnation.recv.next
           · subst h; simp
-          · have hne : lifted_seq.val ≠ c.recv.next.val := fun hv => h (UScalar.eq_of_val_eq hv)
+          · have hne : lifted_seq.val ≠ c.incarnation.recv.next.val := fun hv => h (UScalar.eq_of_val_eq hv)
             simp [h, hne]
-        have hl1 : decide (lifted_seq = core.num.U64.saturating_add c.recv.next 1#u64) =
-            decide (lifted_seq.val = c.recv.next.val + 1) := by
-          by_cases h : lifted_seq = core.num.U64.saturating_add c.recv.next 1#u64
+        have hl1 : decide (lifted_seq = core.num.U64.saturating_add c.incarnation.recv.next 1#u64) =
+            decide (lifted_seq.val = c.incarnation.recv.next.val + 1) := by
+          by_cases h : lifted_seq = core.num.U64.saturating_add c.incarnation.recv.next 1#u64
           · rw [h, hsat_next]; simp
-          · have hne : lifted_seq.val ≠ c.recv.next.val + 1 := fun hv =>
+          · have hne : lifted_seq.val ≠ c.incarnation.recv.next.val + 1 := fun hv =>
               h (UScalar.eq_of_val_eq (by rw [hsat_next]; exact hv))
             simp [h, hne]
         have hsyn_neg : decide (¬ ((seg.flags &&& arrive.SYN) != 0#u8) = true) =
@@ -1242,9 +1244,9 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
       have hco :
           ({ c with
             owes := true,
-            ack_owed := true,
-            agreed := { c.agreed with stamps := c.agreed.stamps } } : conn.Conn B E) =
-          { c with owes := true, ack_owed := true } := rfl
+            incarnation.ack_owed := true,
+            incarnation.agreed := { c.incarnation.agreed with stamps := c.incarnation.agreed.stamps } } : conn.Conn B E) =
+          { c with owes := true, incarnation.ack_owed := true } := rfl
       by_cases hrej : paws = true ∨ (acc = false ∧ zwAllow = false)
       · have hrej_b : (paws || ((!acc) && (!zwAllow))) = true := by
           rcases hrej with h | ⟨h1, h2⟩
@@ -1252,7 +1254,7 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
           · simp [h1, h2]
         cases hp : paws
         · obtain ⟨c', htw, _⟩ := time_wait_again_spec iR iM eR eM
-            { c with owes := true, ack_owed := true } seg.flags seg.seq seg.text hrx_lim htext
+            { c with owes := true, incarnation.ack_owed := true } seg.flags seg.seq seg.text hrx_lim htext
           refine ⟨c', ?_, (fun h => absurd (hrst.symm.trans h) (by decide)),
             (fun _ h1 h2 => absurd ⟨h1, h2⟩ hmiss),
             (fun _ _ _ => ⟨(fun h => by cases h), fun _ => htw⟩),
@@ -1263,7 +1265,7 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
           unfold arrive.Conn.arrive_open_general_with
           rw [arrive_has_spec, bind_ok]
           simp only [hrst, Bool.false_eq_true, ↓reduceIte]
-          cases hst : c.agreed.stamps <;> (
+          cases hst : c.incarnation.agreed.stamps <;> (
             have hmb := hmiss_bool; rw [hst] at hmb
             have he := hst_eta _ hst
             simp only [bind_ok, uncurry_apply_pair, hmb, Bool.false_eq_true, ↓reduceIte,
@@ -1273,8 +1275,8 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
             simp only [↓reduceIte, hp, Bool.false_eq_true]
             rw [← hst, hco]
             simp only [TcpLayerArrive.crossing_timestamp_inactive iR iM eR eM
-              { c with owes := true, ack_owed := true } seg (Or.inl hns), ite_self, bind_ok, htw])
-        · refine ⟨{ c with owes := true, ack_owed := true }, ?_,
+              { c with owes := true, incarnation.ack_owed := true } seg (Or.inl hns), ite_self, bind_ok, htw])
+        · refine ⟨{ c with owes := true, incarnation.ack_owed := true }, ?_,
             (fun h => absurd (hrst.symm.trans h) (by decide)),
             (fun _ h1 h2 => absurd ⟨h1, h2⟩ hmiss),
             (fun _ _ _ => ⟨fun _ => rfl, (fun h => by cases h)⟩),
@@ -1282,7 +1284,7 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
           unfold arrive.Conn.arrive_open_general_with
           rw [arrive_has_spec, bind_ok]
           simp only [hrst, Bool.false_eq_true, ↓reduceIte]
-          cases hst : c.agreed.stamps <;> (
+          cases hst : c.incarnation.agreed.stamps <;> (
             have hmb := hmiss_bool; rw [hst] at hmb
             have he := hst_eta _ hst
             simp only [bind_ok, uncurry_apply_pair, hmb, Bool.false_eq_true, ↓reduceIte,
@@ -1314,7 +1316,7 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
           unfold arrive.Conn.arrive_open_general_with
           rw [arrive_has_spec, bind_ok]
           simp only [hrst, Bool.false_eq_true, ↓reduceIte]
-          cases hst : c.agreed.stamps <;> (
+          cases hst : c.incarnation.agreed.stamps <;> (
             have hmb := hmiss_bool; rw [hst] at hmb
             have he := hst_eta _ hst
             simp only [bind_ok, uncurry_apply_pair, hmb, Bool.false_eq_true, ↓reduceIte,
@@ -1329,8 +1331,8 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
             cases step with
             | Reset r => exact absurd rfl (hno_rst r)
             | Drop =>
-              set b7 := if c2.ack_owed then true else c2.owes
-              have hb7 : (if c2.ack_owed then ok true else ok c2.owes) = ok b7 := by
+              set b7 := if c2.incarnation.ack_owed then true else c2.owes
+              have hb7 : (if c2.incarnation.ack_owed then ok true else ok c2.owes) = ok b7 := by
                 dsimp only [b7]; split <;> rfl
               refine ⟨{ c2 with owes := b7 }, ?_,
                 (fun h => absurd (hrst.symm.trans h) (by decide)),
@@ -1342,7 +1344,7 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
               unfold arrive.Conn.arrive_open_general_with
               rw [arrive_has_spec, bind_ok]
               simp only [hrst, Bool.false_eq_true, ↓reduceIte]
-              cases hst : c.agreed.stamps <;> (
+              cases hst : c.incarnation.agreed.stamps <;> (
                 have hmb := hmiss_bool; rw [hst] at hmb
                 have he := hst_eta _ hst
                 simp only [bind_ok, uncurry_apply_pair, hmb, Bool.false_eq_true, ↓reduceIte,
@@ -1354,28 +1356,28 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
             | Go =>
               obtain ⟨hc2_lim, htxt_total⟩ := hgo rfl
               obtain ⟨c3, hheard, hheard_off, hheard_on⟩ := heard_spec iR iM eR eM c2 c2.now
-              have hc3_pres : c3.state = c2.state ∧ c3.recv = c2.recv ∧ c3.send = c2.send ∧
-                  c3.agreed = c2.agreed ∧ c3.now = c2.now ∧ c3.idle = c2.idle ∧
-                  c3.timers.persist = c2.timers.persist ∧
+              have hc3_pres : c3.incarnation.state = c2.incarnation.state ∧ c3.incarnation.recv = c2.incarnation.recv ∧ c3.incarnation.send = c2.incarnation.send ∧
+                  c3.incarnation.agreed = c2.incarnation.agreed ∧ c3.now = c2.now ∧ c3.incarnation.idle = c2.incarnation.idle ∧
+                  c3.incarnation.timers.persist = c2.incarnation.timers.persist ∧
                   (ColdMaskSound c2 → ColdMaskSound c3) := by
-                cases hi : c2.idle
+                cases hi : c2.incarnation.idle
                 · rw [hheard_off hi]; exact ⟨rfl, rfl, rfl, rfl, rfl, hi, rfl, id⟩
                 · obtain ⟨tm, hc3, _, _, _, timer, _, _⟩ := hheard_on hi
                   rw [hc3]; exact ⟨rfl, rfl, rfl, rfl, rfl, hi, timer, id⟩
               have hc4_ex : ∃ c4,
-                  (if acc && (match c3.agreed.stamps with | .On => true | .Off => false)
+                  (if acc && (match c3.incarnation.agreed.stamps with | .On => true | .Off => false)
                    then arrive.Conn.note_timestamp iR iM eR eM c3 seg = ok c4
                    else c4 = c3) ∧
-                  c4.state = c2.state ∧ c4.recv = c2.recv ∧ c4.send = c2.send ∧
-                  c4.agreed = c2.agreed ∧ c4.now = c2.now ∧ c4.idle = c2.idle ∧
-                  c4.timers.persist = c2.timers.persist ∧
+                  c4.incarnation.state = c2.incarnation.state ∧ c4.incarnation.recv = c2.incarnation.recv ∧ c4.incarnation.send = c2.incarnation.send ∧
+                  c4.incarnation.agreed = c2.incarnation.agreed ∧ c4.now = c2.now ∧ c4.incarnation.idle = c2.incarnation.idle ∧
+                  c4.incarnation.timers.persist = c2.incarnation.timers.persist ∧
                   (ColdMaskSound c2 → ColdMaskSound c4) := by
-                by_cases hcond : (acc && (match c3.agreed.stamps with | .On => true | .Off => false)) = true
+                by_cases hcond : (acc && (match c3.incarnation.agreed.stamps with | .On => true | .Off => false)) = true
                 · obtain ⟨c4, hnt, hnt_spec⟩ := note_timestamp_spec iR iM eR eM c3 seg
                     (by rw [hc3_pres.2.1]; exact hc2_lim)
-                  have h4p : c4.state = c3.state ∧ c4.recv = c3.recv ∧ c4.send = c3.send ∧
-                      c4.agreed = c3.agreed ∧ c4.now = c3.now ∧ c4.idle = c3.idle ∧
-                      c4.timers.persist = c3.timers.persist ∧
+                  have h4p : c4.incarnation.state = c3.incarnation.state ∧ c4.incarnation.recv = c3.incarnation.recv ∧ c4.incarnation.send = c3.incarnation.send ∧
+                      c4.incarnation.agreed = c3.incarnation.agreed ∧ c4.now = c3.now ∧ c4.incarnation.idle = c3.incarnation.idle ∧
+                      c4.incarnation.timers.persist = c3.incarnation.timers.persist ∧
                       (ColdMaskSound c3 → ColdMaskSound c4) := by
                     cases hss : seg.stamps with
                     | none => rw [hss] at hnt_spec; rw [hnt_spec]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, id⟩
@@ -1392,69 +1394,90 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
                 · exact ⟨c3, by simp [hcond], hc3_pres⟩
               obtain ⟨c4, hc4_spec, h4s, h4r, h4sd, h4a, h4n, h4i, h4p, h4cold⟩ := hc4_ex
               let es : conn.EcnState :=
-                if (match c4.agreed.ecn with | .On => true | .Off => false) &&
+                if (match c4.incarnation.agreed.ecn with | .On => true | .Off => false) &&
                    ((seg.flags &&& arrive.CWR) != 0#u8)
-                then { c4.ecn with ece_owed := false } else c4.ecn
+                then { c4.incarnation.ecn with ece_owed := false } else c4.incarnation.ecn
               have hc5_ex : ∃ c5,
-                  (if ce && acc && (match c4.agreed.ecn with | .On => true | .Off => false) then
+                  (if ce && acc && (match c4.incarnation.agreed.ecn with | .On => true | .Off => false) then
                     conn.Conn.refresh_cold_mask iR iM eR eM
-                      { c4 with ecn := { es with ece_owed := true } } = ok c5 ∧
-                    ∃ cm5 : U8, c5 = { c4 with cold_mask := cm5, ecn := { es with ece_owed := true } } ∧
-                      (cm5.val &&& conn.COLD_DEFERRED.val) = (c4.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+                      { c4 with incarnation.ecn := { es with ece_owed := true } } = ok c5 ∧
+                    ∃ cm5 : U8, c5 = { c4 with incarnation.cold_mask := cm5, incarnation.ecn := { es with ece_owed := true } } ∧
+                      (cm5.val &&& conn.COLD_DEFERRED.val) = (c4.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
                       ColdMaskSound c5
-                   else c5 = { c4 with ecn := es }) ∧
-                  c5.state = c2.state ∧ c5.recv = c2.recv ∧ c5.send = c2.send ∧
-                  c5.agreed = c2.agreed ∧ c5.now = c2.now ∧ c5.idle = c2.idle ∧
-                  c5.timers.persist = c2.timers.persist ∧
+                   else c5 = { c4 with incarnation.ecn := es }) ∧
+                  c5.incarnation.state = c2.incarnation.state ∧ c5.incarnation.recv = c2.incarnation.recv ∧ c5.incarnation.send = c2.incarnation.send ∧
+                  c5.incarnation.agreed = c2.incarnation.agreed ∧ c5.now = c2.now ∧ c5.incarnation.idle = c2.incarnation.idle ∧
+                  c5.incarnation.timers.persist = c2.incarnation.timers.persist ∧
                   (ColdMaskSound c2 → ColdMaskSound c5) := by
-                by_cases hce_on : (ce && acc && (match c4.agreed.ecn with | .On => true | .Off => false)) = true
+                by_cases hce_on : (ce && acc && (match c4.incarnation.agreed.ecn with | .On => true | .Off => false)) = true
                 · obtain ⟨cm5, hcm5, hdef5, hsound5⟩ :=
-                    refresh_cold_mask_spec iR iM eR eM { c4 with ecn := { es with ece_owed := true } }
-                  refine ⟨{ c4 with cold_mask := cm5, ecn := { es with ece_owed := true } },
+                    refresh_cold_mask_spec iR iM eR eM { c4 with incarnation.ecn := { es with ece_owed := true } }
+                  refine ⟨{ c4 with incarnation.cold_mask := cm5, incarnation.ecn := { es with ece_owed := true } },
                     by simp only [hce_on, ↓reduceIte]; exact ⟨hcm5, cm5, rfl, hdef5, hsound5⟩,
                     h4s, h4r, h4sd, h4a, h4n, h4i, h4p, fun _ => hsound5⟩
-                · refine ⟨{ c4 with ecn := es }, by simp [hce_on],
+                · refine ⟨{ c4 with incarnation.ecn := es }, by simp [hce_on],
                     h4s, h4r, h4sd, h4a, h4n, h4i, h4p, ?_⟩
                   intro sound
                   dsimp only [es]
-                  by_cases clear : ((match c4.agreed.ecn with | .On => true | .Off => false) &&
+                  by_cases clear : ((match c4.incarnation.agreed.ecn with | .On => true | .Off => false) &&
                       ((seg.flags &&& arrive.CWR) != 0#u8)) = true
                   · rw [ite_eq_left clear]
                     exact cold_mask_clear_ece (h4cold sound)
                   · rw [ite_eq_right clear]
                     exact h4cold sound
               obtain ⟨c5, hc5_spec, h5s, h5r, h5sd, h5a, h5n, h5i, h5p, h5cold⟩ := hc5_ex
-              obtain ⟨c6, htxt⟩ := htxt_total c5 h5s h5r h5sd h5a h5n h5i h5cold
+              obtain ⟨_, _, _, _, c3Buffer, c3Early⟩ :=
+                TcpLayerArrive.heard_frame iR iM eR eM c2 c3 c2.now hheard
+              have c4Storage : c4.recv_buffer = c3.recv_buffer ∧ c4.early = c3.early := by
+                by_cases notes : (acc && (match c3.incarnation.agreed.stamps with
+                    | .On => true | .Off => false)) = true
+                · rw [ite_eq_left notes] at hc4_spec
+                  obtain ⟨_, _, _, _, _, _, _, _, hb, he⟩ :=
+                    TcpLayerArrive.note_timestamp_full_frame iR iM eR eM c3 c4 seg hc4_spec
+                  exact ⟨hb, he⟩
+                · rw [ite_eq_right notes] at hc4_spec
+                  rw [hc4_spec]; exact ⟨rfl, rfl⟩
+              have c5Storage : c5.recv_buffer = c4.recv_buffer ∧ c5.early = c4.early := by
+                by_cases marks : (ce && acc && (match c4.incarnation.agreed.ecn with
+                    | .On => true | .Off => false)) = true
+                · rw [ite_eq_left marks] at hc5_spec
+                  obtain ⟨_, _, row, _, _⟩ := hc5_spec
+                  rw [row]; exact ⟨rfl, rfl⟩
+                · rw [ite_eq_right marks] at hc5_spec
+                  rw [hc5_spec]; exact ⟨rfl, rfl⟩
+              obtain ⟨c6, htxt⟩ := htxt_total c5 h5s h5r h5sd h5a h5n h5i
+                (c5Storage.1.trans (c4Storage.1.trans c3Buffer))
+                (c5Storage.2.trans (c4Storage.2.trans c3Early)) h5cold
               let c7 : conn.Conn B E :=
-                if !acc && (match c6.state with | .Closed => false | _ => true)
-                then { c6 with ack_owed := true } else c6
+                if !acc && (match c6.incarnation.state with | .Closed => false | _ => true)
+                then { c6 with incarnation.ack_owed := true } else c6
               let unsentPos : Bool :=
-                decide (0 < c7.send.buffer.len.val - (c7.send.next.val - c7.send.una.val))
+                decide (0 < c7.send_buffer.len.val - (c7.incarnation.send.next.val - c7.incarnation.send.una.val))
               let shouldOwe : Bool :=
-                c7.ack_owed || unsentPos ||
-                (match c7.send.fin with | .None => false | _ => true) ||
-                (match c7.resend with | .No => false | _ => true) ||
-                (match c7.keep_alive_owed with | .Owed => true | .No => false) ||
-                decide (c7.send.next = c7.send.iss)
+                c7.incarnation.ack_owed || unsentPos ||
+                (match c7.incarnation.send.fin with | .None => false | _ => true) ||
+                (match c7.incarnation.resend with | .No => false | _ => true) ||
+                (match c7.incarnation.keep_alive_owed with | .Owed => true | .No => false) ||
+                decide (c7.incarnation.send.next = c7.incarnation.send.iss)
               let cFinal : conn.Conn B E :=
-                if (match c7.state with | .Closed => false | _ => true) && shouldOwe
+                if (match c7.incarnation.state with | .Closed => false | _ => true) && shouldOwe
                 then { c7 with owes := true } else c7
-              have hc7 : c7.send = c6.send ∧ c7.timers.persist = c6.timers.persist := by
+              have hc7 : c7.incarnation.send = c6.incarnation.send ∧ c7.incarnation.timers.persist = c6.incarnation.timers.persist := by
                 by_cases amend : (!acc &&
-                    (match c6.state with | .Closed => false | _ => true)) = true
+                    (match c6.incarnation.state with | .Closed => false | _ => true)) = true
                 · dsimp only [c7]; rw [ite_eq_left amend]; exact ⟨rfl, rfl⟩
                 · dsimp only [c7]; rw [ite_eq_right amend]; exact ⟨rfl, rfl⟩
-              have hf : cFinal.send = c6.send ∧ cFinal.timers.persist = c6.timers.persist := by
-                by_cases owes : ((match c7.state with | .Closed => false | _ => true) && shouldOwe) = true
+              have hf : cFinal.send = c6.incarnation.send ∧ cFinal.timers.persist = c6.incarnation.timers.persist := by
+                by_cases owes : ((match c7.incarnation.state with | .Closed => false | _ => true) && shouldOwe) = true
                 · dsimp only [cFinal]; rw [ite_eq_left owes]; exact hc7
                 · dsimp only [cFinal]; rw [ite_eq_right owes]; exact hc7
               have hc5_prop :
-                  (if ce && acc && (match c4.agreed.ecn with | .On => true | .Off => false) then
-                    ∃ cm5 : U8, c5 = { c4 with cold_mask := cm5, ecn := { es with ece_owed := true } } ∧
-                      (cm5.val &&& conn.COLD_DEFERRED.val) = (c4.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+                  (if ce && acc && (match c4.incarnation.agreed.ecn with | .On => true | .Off => false) then
+                    ∃ cm5 : U8, c5 = { c4 with incarnation.cold_mask := cm5, incarnation.ecn := { es with ece_owed := true } } ∧
+                      (cm5.val &&& conn.COLD_DEFERRED.val) = (c4.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
                       ColdMaskSound c5
-                   else c5 = { c4 with ecn := es }) := by
-                by_cases h : (ce && acc && (match c4.agreed.ecn with | .On => true | .Off => false)) = true
+                   else c5 = { c4 with incarnation.ecn := es }) := by
+                by_cases h : (ce && acc && (match c4.incarnation.agreed.ecn with | .On => true | .Off => false)) = true
                 · simp only [h, ↓reduceIte] at hc5_spec ⊢; exact hc5_spec.2
                 · simp only [h, ↓reduceIte] at hc5_spec ⊢; exact hc5_spec
               refine ⟨cFinal, ?_,
@@ -1470,14 +1493,14 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
                 dsimp only [unsentPos]
                 by_cases h : u > 0#u64
                 · have hv : 0 < u.val := h
-                  simp [h, show 0 < c7.send.buffer.len.val - (c7.send.next.val - c7.send.una.val) by omega]
+                  simp [h, show 0 < c7.send_buffer.len.val - (c7.incarnation.send.next.val - c7.incarnation.send.una.val) by omega]
                 · have hv : ¬ (0 < u.val) := h
-                  simp [h, show ¬ (0 < c7.send.buffer.len.val - (c7.send.next.val - c7.send.una.val)) by omega]
+                  simp [h, show ¬ (0 < c7.send_buffer.len.val - (c7.incarnation.send.next.val - c7.incarnation.send.una.val)) by omega]
               have hc5_exec :
-                  if ce && acc && (match c4.agreed.ecn with | .On => true | .Off => false) then
-                    conn.Conn.refresh_cold_mask iR iM eR eM { c4 with ecn := { es with ece_owed := true } } = ok c5
-                  else c5 = { c4 with ecn := es } := by
-                by_cases h : (ce && acc && (match c4.agreed.ecn with | .On => true | .Off => false)) = true
+                  if ce && acc && (match c4.incarnation.agreed.ecn with | .On => true | .Off => false) then
+                    conn.Conn.refresh_cold_mask iR iM eR eM { c4 with incarnation.ecn := { es with ece_owed := true } } = ok c5
+                  else c5 = { c4 with incarnation.ecn := es } := by
+                by_cases h : (ce && acc && (match c4.incarnation.agreed.ecn with | .On => true | .Off => false)) = true
                 · simp only [h, ↓reduceIte] at hc5_spec ⊢; exact hc5_spec.1
                 · simp only [h, ↓reduceIte] at hc5_spec ⊢; exact hc5_spec
               exact arrive_open_general_ack_go_eval iR iM eR eM c c2 c3 c4 c5 c6 seg
