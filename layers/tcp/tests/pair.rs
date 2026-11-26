@@ -1723,7 +1723,7 @@ const LIFECYCLE_ENDS: Ends = Ends {
     remote_port: 80,
 };
 
-fn listener_in_time_wait(unread: &[u8]) -> (Host, Host) {
+fn listener_in_time_wait(unread: &[u8], challenge_acks: u32) -> (Host, Host) {
     let mut peer = host(1, 31);
     let mut listener = configured_listener();
     peer.connect(0, LIFECYCLE_ENDS, 2).unwrap();
@@ -1734,6 +1734,12 @@ fn listener_in_time_wait(unread: &[u8]) -> (Host, Host) {
     if !unread.is_empty() {
         assert_eq!(peer.rows[0].send(unread).unwrap(), unread.len());
         settle(&mut peer, &mut listener, 3);
+    }
+    let in_window =
+        fictionet_layer_tcp::wire(listener.rows[0].incarnation.recv.next).wrapping_add(1);
+    for _ in 0..challenge_acks {
+        receive_lifecycle_segment(&mut listener, 4, in_window, fictionet_layer_tcp::RST);
+        assert_eq!(settle(&mut peer, &mut listener, 4), 1);
     }
     listener.rows[0].close().unwrap();
     settle(&mut peer, &mut listener, 10);
@@ -1771,7 +1777,7 @@ fn receive_lifecycle_segment(listener: &mut Host, now: u64, sequence: u32, flags
 
 #[test]
 fn settings_survive_a_successful_time_wait_reopen() {
-    let (mut peer, mut listener) = listener_in_time_wait(&[]);
+    let (mut peer, mut listener) = listener_in_time_wait(&[], 0);
     let old_next = fictionet_layer_tcp::wire(listener.rows[0].incarnation.recv.next);
     peer.connect(0, LIFECYCLE_ENDS, 100).unwrap();
     peer.rows[0].set_ecn(true);
@@ -1798,7 +1804,7 @@ fn settings_survive_a_successful_time_wait_reopen() {
 #[test]
 fn settings_updated_during_a_failed_reopen_survive_time_wait_restoration() {
     use fictionet_interface_streams::tcp::TcpSetting;
-    let (_, mut listener) = listener_in_time_wait(&[]);
+    let (_, mut listener) = listener_in_time_wait(&[], 0);
     let deadline = listener.rows[0].incarnation.timers.time_wait;
     let next = listener.rows[0].incarnation.recv.next;
     let new_syn = fictionet_layer_tcp::wire(next).wrapping_add(100);
@@ -1817,9 +1823,30 @@ fn settings_updated_during_a_failed_reopen_survive_time_wait_restoration() {
 }
 
 #[test]
+fn a_lower_challenge_limit_applies_to_the_restored_bucket() {
+    use fictionet_interface_streams::tcp::TcpSetting;
+    let (_, mut listener) = listener_in_time_wait(&[], 4);
+    assert_eq!(listener.rows[0].incarnation.challenge.count, 4);
+    let deadline = listener.rows[0].incarnation.timers.time_wait;
+    let new_syn =
+        fictionet_layer_tcp::wire(listener.rows[0].incarnation.recv.next).wrapping_add(100);
+
+    receive_lifecycle_segment(&mut listener, 100, new_syn, fictionet_layer_tcp::SYN);
+    assert_eq!(listener.rows[0].incarnation.state, State::SynReceived);
+    set_lifecycle_setting(&mut listener, 101, TcpSetting::ChallengeAckLimit(2));
+    let reset_seq = fictionet_layer_tcp::wire(listener.rows[0].incarnation.recv.next);
+    receive_lifecycle_segment(&mut listener, 102, reset_seq, fictionet_layer_tcp::RST);
+
+    assert_eq!(listener.rows[0].incarnation.state, State::TimeWait);
+    assert_eq!(listener.rows[0].incarnation.timers.time_wait, deadline);
+    assert_eq!(listener.rows[0].incarnation.challenge.count, 2);
+    assert_lifecycle_settings(&listener.rows[0], 2, 2300);
+}
+
+#[test]
 fn unread_text_keeps_the_time_wait_incarnation() {
     let unread = b"read after close";
-    let (_, mut listener) = listener_in_time_wait(unread);
+    let (_, mut listener) = listener_in_time_wait(unread, 0);
     let deadline = listener.rows[0].incarnation.timers.time_wait;
     let next = listener.rows[0].incarnation.recv.next;
     assert_eq!(listener.rows[0].readable(), (unread.as_slice(), &[][..]));
