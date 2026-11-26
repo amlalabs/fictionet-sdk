@@ -6,18 +6,14 @@ public import FictionetCore.Groups.layer_Arrival
 public import FictionetInterfaceDatagrams.Groups.Errored
 public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Specific
-public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetInterfacePackets.Groups.Taken
-public import FictionetProtoIp.Groups.ipv4_Header
 public import FictionetProtoIp.Groups.ipv4_rejoin
 public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.icmp_Icmp_on_path4
 public import FictionetLayerIp.Groups.mask4
 public import FictionetLayerIp.Groups.Host
-public import FictionetLayerIp.Groups.Host_tick
-public import FictionetLayerIp.Groups.Host_set_now
 public import FictionetLayerIp.Groups.Host_is_direct4_loop
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_base
@@ -28,7 +24,6 @@ public import FictionetLayerIp.Groups.v4_broadcast_of
 public import FictionetLayerIp.Groups.reasm_Reassembly_recount_loop
 public import FictionetLayerIp.Groups.reasm_same_key
 public import FictionetLayerIp.Groups.v4_taken
-public import FictionetLayerIp.Groups.v4_Arrived
 public import FictionetLayerIp.Groups.v4_datagram
 public import FictionetLayerIp.Groups.reasm_ecn_of
 public import FictionetLayerIp.Groups.reasm_Reassembly_hold
@@ -56,6 +51,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::on_arrival_net]: loop 0:
@@ -492,179 +490,5 @@ def v4.fragment
               let r2 ← reasm.Reassembly.free memoryMemoryInst r1 «at»
               ok (fictionet_core.layer.Arrival.Done,
                 { host := { ip1.host with now := eff }, reasm := r2 })
-
-/-- [fictionet_layer_ip::v4::icmp]:
-    Source: 'layers/ip/src/v4.rs' -/
-def v4.icmp
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
-  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (now : Std.U64) (arrived : v4.Arrived)
-  (d : Slice Std.U8) :
-  Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
-    (fictionet_interface_datagrams.Datagram (Slice Std.U8))
-    (fictionet_interface_datagrams.Errored (Slice Std.U8)))
-    fictionet_interface_packets.Taken) × (Host M Clause0_Addresses4
-    Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
-    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes))
-  := do
-  let o ← v4.taken d
-  match o with
-  | none => ok (fictionet_core.layer.Arrival.Done, host)
-  | some h =>
-    let message ←
-      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-        Std.U8) d { start := h.header_len, «end» := h.total_len }
-    let i := Slice.len message
-    let i1 ← fictionet_codec.checksum.internet message
-    if (i < 8#usize) || (i1 != 0#u16)
-    then
-      let (now1, host1) ← Host.tick memoryMemoryInst host now
-      if host1.routes4_len != 0#usize
-      then
-        let host2 ← Host.set_now memoryMemoryInst host1 now1
-        ok (fictionet_core.layer.Arrival.Done, host2)
-      else ok (fictionet_core.layer.Arrival.Done, host1)
-    else
-      let kind ← Slice.index_usize message 0#usize
-      let code ← Slice.index_usize message 1#usize
-      if kind = 8#u8
-      then
-        let b ←
-          match arrived.cast with
-          | v4.Cast4.Ours => ok true
-          | v4.Cast4.Broadcast => ok false
-          | v4.Cast4.Multicast => ok false
-          | v4.Cast4.Not => ok false
-        if (code = 0#u8) && b
-        then
-          if host.icmp.len > 0#usize
-          then
-            let host1 ← Host.settle_owed memoryMemoryInst host now
-            if host1.icmp.len > 0#usize
-            then ok (fictionet_core.layer.Arrival.Done, host1)
-            else
-              let (now1, host2) ← Host.tick memoryMemoryInst host1 now
-              let host3 ←
-                if host2.routes4_len != 0#usize
-                then Host.set_now memoryMemoryInst host2 now1
-                else ok host2
-              let i2 ← Slice.index_usize message 4#usize
-              let i3 ← Slice.index_usize message 5#usize
-              let i4 ←
-                lift (core.num.U16.from_be_bytes
-                  (Array.make 2#usize [ i2, i3 ]))
-              let i5 ← Slice.index_usize message 6#usize
-              let i6 ← Slice.index_usize message 7#usize
-              let i7 ←
-                lift (core.num.U16.from_be_bytes
-                  (Array.make 2#usize [ i5, i6 ]))
-              let host4 ←
-                v4.echo memoryMemoryInst host3 h
-                  { identifier := i4, sequence := i7 } d
-              ok (fictionet_core.layer.Arrival.Done, host4)
-          else
-            let (now1, host1) ← Host.tick memoryMemoryInst host now
-            let host2 ←
-              if host1.routes4_len != 0#usize
-              then Host.set_now memoryMemoryInst host1 now1
-              else ok host1
-            let i2 ← Slice.index_usize message 4#usize
-            let i3 ← Slice.index_usize message 5#usize
-            let i4 ←
-              lift (core.num.U16.from_be_bytes (Array.make 2#usize [ i2, i3 ]))
-            let i5 ← Slice.index_usize message 6#usize
-            let i6 ← Slice.index_usize message 7#usize
-            let i7 ←
-              lift (core.num.U16.from_be_bytes (Array.make 2#usize [ i5, i6 ]))
-            let host3 ←
-              v4.echo memoryMemoryInst host2 h
-                { identifier := i4, sequence := i7 } d
-            ok (fictionet_core.layer.Arrival.Done, host3)
-        else
-          let (now1, host1) ← Host.tick memoryMemoryInst host now
-          if host1.routes4_len != 0#usize
-          then
-            let host2 ← Host.set_now memoryMemoryInst host1 now1
-            ok (fictionet_core.layer.Arrival.Done, host2)
-          else ok (fictionet_core.layer.Arrival.Done, host1)
-      else
-        if kind = 5#u8
-        then
-          if host.icmp.len > 0#usize
-          then
-            let host1 ← Host.settle_owed memoryMemoryInst host now
-            if host1.icmp.len > 0#usize
-            then ok (fictionet_core.layer.Arrival.Done, host1)
-            else
-              let (now1, host2) ← Host.tick memoryMemoryInst host1 now
-              let host3 ←
-                if host2.routes4_len != 0#usize
-                then Host.set_now memoryMemoryInst host2 now1
-                else ok host2
-              let host4 ←
-                v4.handle_redirect memoryMemoryInst host3 h.source message
-              ok (fictionet_core.layer.Arrival.Done, host4)
-          else
-            let (now1, host1) ← Host.tick memoryMemoryInst host now
-            let host2 ←
-              if host1.routes4_len != 0#usize
-              then Host.set_now memoryMemoryInst host1 now1
-              else ok host1
-            let host3 ←
-              v4.handle_redirect memoryMemoryInst host2 h.source message
-            ok (fictionet_core.layer.Arrival.Done, host3)
-        else
-          let (now1, host1) ← Host.tick memoryMemoryInst host now
-          let host2 ←
-            if host1.routes4_len != 0#usize
-            then Host.set_now memoryMemoryInst host1 now1
-            else ok host1
-          if ((kind != 3#u8) && (kind != 11#u8)) && (kind != 12#u8)
-          then ok (fictionet_core.layer.Arrival.Done, host2)
-          else
-            let o1 ← v4.quoted memoryMemoryInst host2 h arrived d
-            match o1 with
-            | none => ok (fictionet_core.layer.Arrival.Done, host2)
-            | some e => ok (fictionet_core.layer.Arrival.Up e, host2)
-
-/-- [fictionet_layer_ip::v4::deliver]:
-    Source: 'layers/ip/src/v4.rs' -/
-def v4.deliver
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
-  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (now : Std.U64) (h : fictionet_proto_ip.ipv4.Header)
-  (arrived : v4.Arrived) (d : Slice Std.U8) :
-  Result ((fictionet_core.layer.Arrival (fictionet_interface_datagrams.Up
-    (fictionet_interface_datagrams.Datagram (Slice Std.U8))
-    (fictionet_interface_datagrams.Errored (Slice Std.U8)))
-    fictionet_interface_packets.Taken) × (Host M Clause0_Addresses4
-    Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
-    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes))
-  := do
-  if h.protocol = v4.ICMP
-  then v4.icmp memoryMemoryInst host now arrived d
-  else
-    let s ←
-      core.slice.index.Slice.index
-        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
-        { «end» := h.total_len }
-    let datagram ←
-      v4.datagram memoryMemoryInst host h arrived.cast arrived.link s
-    ok (fictionet_core.layer.Arrival.Up
-      (fictionet_interface_datagrams.Up.Upward
-      (fictionet_interface_datagrams.Upward.Transport h.protocol datagram)),
-      host)
 
 end fictionet_layer_ip

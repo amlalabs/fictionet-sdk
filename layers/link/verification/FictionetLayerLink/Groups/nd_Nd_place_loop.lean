@@ -81,8 +81,11 @@ def nd.Nd.entry
   let i := Slice.len cache
   if «at» = i
   then ok none
-  else let n ← Slice.index_usize cache «at»
-       ok (some n.entry)
+  else
+    let n ← Slice.index_usize cache «at»
+    if n.failed
+    then ok none
+    else ok (some n.entry)
 
 /-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::resolved]:
     Source: 'layers/link/src/nd.rs'

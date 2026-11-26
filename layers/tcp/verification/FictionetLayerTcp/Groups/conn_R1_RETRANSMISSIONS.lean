@@ -2,12 +2,10 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
-public import FictionetLayerTcp.Groups.conn_ReportSwitch
 public import FictionetLayerTcp.Groups.conn_Answered
 public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.seq_sub0
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -41,74 +39,33 @@ def arrive.Conn.check_retrans_r1_r2
   assemble.Run)) (self : conn.Conn B E) (now : Std.U64) :
   Result (Bool × (conn.Conn B E))
   := do
-  let (a, b) ←
-    match self.probe_answered with
-    | conn.Answered.No => ok (conn.Answered.No, false)
-    | conn.Answered.Yes => ok (conn.Answered.Yes, true)
-  if ((¬ (self.send.una = self.send.iss)) && (self.send.window = 0#u64)) && b
-  then ok (true, { self with probe_answered := a })
+  if self.retrans.retransmissions < conn.R1_RETRANSMISSIONS
+  then ok (true, self)
   else
-    let since ←
-      if (¬ (self.send.una = self.send.iss)) && (self.send.window = 0#u64)
-      then ok self.retrans.probe_since
-      else ok self.retrans.una_since
-    if since = seq.FAR
+    let (a, b) ←
+      match self.probe_answered with
+      | conn.Answered.No => ok (conn.Answered.No, false)
+      | conn.Answered.Yes => ok (conn.Answered.Yes, true)
+    if ((¬ (self.send.una = self.send.iss)) && (self.send.window = 0#u64)) &&
+      b
     then ok (true, { self with probe_answered := a })
     else
-      let elapsed ← seq.sub0 now since
-      let r2 ←
-        if self.send.una = self.send.iss
-        then ok self.retrans.r2_syn_ms
-        else ok self.retrans.r2_ms
-      if (r2 < seq.FAR) && (elapsed >= r2)
-      then
-        ok (false, { self with resend := conn.Resend.No, probe_answered := a })
+      let since ←
+        if (¬ (self.send.una = self.send.iss)) && (self.send.window = 0#u64)
+        then ok self.retrans.probe_since
+        else ok self.retrans.una_since
+      if since = seq.FAR
+      then ok (true, { self with probe_answered := a })
       else
-        let retransmissions ←
-          lift (core.num.U8.saturating_add self.retrans.retransmissions 1#u8)
-        if retransmissions >= conn.R1_RETRANSMISSIONS
+        let elapsed ← seq.sub0 now since
+        let r2 ←
+          if self.send.una = self.send.iss
+          then ok self.retrans.r2_syn_ms
+          else ok self.retrans.r2_ms
+        if (r2 < seq.FAR) && (elapsed >= r2)
         then
-          let (b1, r) ←
-            if self.retrans.r1_advised
-            then ok (self.retrans.r1_advised, self.reports)
-            else
-              do
-              let (rs, b2) ←
-                match self.reports.enabled with
-                | conn.ReportSwitch.Off => ok (conn.ReportSwitch.Off, false)
-                | conn.ReportSwitch.On => ok (conn.ReportSwitch.On, true)
-              let (b3, b4) ←
-                if b2
-                then ok (true, true)
-                else ok (self.reports.r1, self.reports.pending)
-              ok (true,
-                { self.reports with enabled := rs, r1 := b3, pending := b4 })
-          let self1 ←
-            conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              {
-                self
-                  with
-                  probe_answered := a,
-                  retrans :=
-                    {
-                      self.retrans
-                        with
-                        retransmissions,
-                        r1_advised := b1,
-                        negative_advice_owed := true
-                    },
-                  reports := r
-              }
-          ok (true, self1)
-        else
-          ok (true,
-            {
-              self
-                with
-                probe_answered := a,
-                retrans := { self.retrans with retransmissions }
-            })
+          ok (false,
+            { self with resend := conn.Resend.No, probe_answered := a })
+        else ok (true, { self with probe_answered := a })
 
 end fictionet_layer_tcp

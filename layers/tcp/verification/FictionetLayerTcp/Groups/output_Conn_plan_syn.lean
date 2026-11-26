@@ -233,19 +233,11 @@ def plan_row
       let i1 ← lift (plan.flags &&& i)
       if (plan.text > 0#u64) || (i1 != 0#u8)
       then
-        let (allow, row2) ←
+        let (b1, row2) ←
           arrive.Conn.check_retrans_r1_r2 coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst row1 now
-        let flags ←
-          if row2.reports.pending
-          then ok (0#u8 ||| 2#u8)
-          else ok 0#u8
-        let flags1 ←
-          if row2.retrans.negative_advice_owed
-          then ok (flags ||| 4#u8)
-          else ok flags
-        if allow
+        if b1
         then
           let i2 ← if now > row2.now
                      then ok now
@@ -255,14 +247,12 @@ def plan_row
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst { row2 with now := i2 } plan
           match o with
-          | none => ok (flags1, { row2 with now := i2 }, built)
-          | some b1 =>
-            let flags2 ← lift (flags1 ||| 1#u8)
-            ok (flags2, { row2 with now := i2 }, b1)
+          | none => ok (0#u8, { row2 with now := i2 }, built)
+          | some b2 => ok (1#u8, { row2 with now := i2 }, b2)
         else
-          let b1 ← seq.reached row2.timers.persist now
+          let b2 ← seq.reached row2.timers.persist now
           let t ←
-            if b1
+            if b2
             then conn.Timers.settle { row2.timers with persist := seq.FAR }
             else ok row2.timers
           let o ←
@@ -270,8 +260,7 @@ def plan_row
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst { row2 with timers := t }
           match o with
-          | none =>
-            ok (flags1, { row2 with owes := false, timers := t }, built)
+          | none => ok (0#u8, { row2 with owes := false, timers := t }, built)
           | some ack =>
             let i2 ← if now > row2.now
                        then ok now
@@ -282,10 +271,8 @@ def plan_row
                 coreconvertAsMutESliceRunInst
                 { row2 with now := i2, timers := t } ack
             match o1 with
-            | none => ok (flags1, { row2 with now := i2, timers := t }, built)
-            | some b2 =>
-              let flags2 ← lift (flags1 ||| 1#u8)
-              ok (flags2, { row2 with now := i2, timers := t }, b2)
+            | none => ok (0#u8, { row2 with now := i2, timers := t }, built)
+            | some b3 => ok (1#u8, { row2 with now := i2, timers := t }, b3)
       else
         let i2 ← if now > row1.now
                    then ok now
@@ -296,9 +283,7 @@ def plan_row
             coreconvertAsMutESliceRunInst { row1 with now := i2 } plan
         match o with
         | none => ok (0#u8, { row1 with now := i2 }, built)
-        | some b1 =>
-          let flags ← lift (0#u8 ||| 1#u8)
-          ok (flags, { row1 with now := i2 }, b1)
+        | some b1 => ok (1#u8, { row1 with now := i2 }, b1)
     else
       let i ← if now > row1.now
                 then ok now
@@ -309,9 +294,7 @@ def plan_row
           coreconvertAsMutESliceRunInst { row1 with now := i } plan
       match o with
       | none => ok (0#u8, { row1 with now := i }, built)
-      | some b1 =>
-        let flags ← lift (0#u8 ||| 1#u8)
-        ok (flags, { row1 with now := i }, b1)
+      | some b1 => ok (1#u8, { row1 with now := i }, b1)
   | output.Planned.Held =>
     let row2 ←
       output.Conn.hold coreconvertAsRefBSliceU8Inst

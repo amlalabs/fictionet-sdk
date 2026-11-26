@@ -73,8 +73,8 @@ public import FictionetLayerTcp.Groups.arrive_seg_of
 public import FictionetLayerTcp.Groups.seq_in_window
 public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.seq_wire
-public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V6
 public import FictionetLayerTcp.Groups.conn_MSS_V6
+public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V6
 public import FictionetLayerTcp.Groups.congestion_Congestion_opened
 public import FictionetLayerTcp.Groups.seq_LIMIT
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
@@ -403,7 +403,7 @@ public import FictionetLayerTcp.Groups.output_Conn_resend_waits
 public import FictionetLayerTcp.Groups.ring_Ring_run_at
 public import FictionetLayerTcp.Groups.output_Conn_begin_syn
 public import FictionetLayerTcp.Groups.Tcp_take_owed
-public import FictionetLayerTcp.Groups.Tcp_deferred_chosen
+public import FictionetLayerTcp.Groups.output_Conn_arm_deferred_first
 public import FictionetLayerTcp.Groups.Tcp_earliest_near_max_loop
 public import FictionetLayerTcp.Groups.Tcp_connect_conflicts_loop
 public import FictionetLayerTcp.Groups.Tcp_listen_conflicts_loop

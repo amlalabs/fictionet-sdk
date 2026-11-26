@@ -12,6 +12,7 @@ public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.icmp_Icmp_place
 public import FictionetLayerIp.Groups.icmp_Icmp_move_message_loop
 public import FictionetLayerIp.Groups.icmp_Limit
+public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.mask6
 public import FictionetLayerIp.Groups.Host
@@ -32,6 +33,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::routes::lookup6]: loop 0:
@@ -230,8 +234,8 @@ def Host.revalidate_owed6_loop
   (t3 : Clause0_Routes4) (t4 : Clause0_Routes6) (i8 : Std.U64) (i9 : Std.U32)
   (i10 : Std.U32) (i11 : Std.U8) (b : Bool) (i12 : Std.U32) (i13 : Std.Usize)
   (i14 : Std.Usize) (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
-  (a2 : Array Pmtu6 61#usize) (i15 : Std.U32) (now : Std.U64)
-  (kept : Std.Usize) (index : Std.Usize) :
+  (a2 : Array Pmtu6 61#usize) (i15 : Std.U32) (a3 : Array PathMtu4 61#usize)
+  (now : Std.U64) (kept : Std.Usize) (index : Std.Usize) :
   Result (Clause0_Messages × Clause0_MessageBytes × Std.Usize × Std.Usize ×
     Std.Usize × Std.Usize)
   := do
@@ -274,14 +278,15 @@ def Host.revalidate_owed6_loop
           groups4 := a,
           groups6 := a1,
           pmtu6 := a2,
-          link_mtu6 := i15
+          link_mtu6 := i15,
+          pmtu4 := a3
         } «from» message.hop now
     match hop with
     | none =>
       let index1 ← index + 1#usize
       Host.revalidate_owed6_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1
-        i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 a2 i15 now kept
-        index1
+        i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 a2 i15 a3 now
+        kept index1
     | some hop1 =>
       let «to» ← icmp.Icmp.place memoryMemoryInst i2 kept
       let i16 ←
@@ -298,7 +303,7 @@ def Host.revalidate_owed6_loop
       let t5 := as_mut_back s2
       Host.revalidate_owed6_loop memoryMemoryInst c t i t1 i1 p t2 l l1
         { i16 with queue := t5 } p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12
-        i13 i14 a a1 a2 i15 now kept1 index1
+        i13 i14 a a1 a2 i15 a3 now kept1 index1
   else ok (i2.queue, i2.bytes, i2.count, i2.size, i2.start, kept)
 partial_fixpoint
 
@@ -327,7 +332,8 @@ def Host.revalidate_owed6
       self.last4_until self.last6_until self.routes4 self.routes6
       self.want_wake self.redirect4_src self.redirect4_dst self.redirect4_tos
       self.redirect4_set self.redirect4_gw self.groups4_len self.groups6_len
-      self.groups4 self.groups6 self.pmtu6 self.link_mtu6 now1 0#usize 0#usize
+      self.groups4 self.groups6 self.pmtu6 self.link_mtu6 self.pmtu4 now1
+      0#usize 0#usize
   ok
     {
       self

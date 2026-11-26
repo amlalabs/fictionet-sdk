@@ -19,6 +19,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v6::{impl core::cmp::PartialEq<fictionet_layer_ip::v6::Report6> for fictionet_layer_ip::v6::Report6}::eq]:
     Source: 'layers/ip/src/v6.rs'

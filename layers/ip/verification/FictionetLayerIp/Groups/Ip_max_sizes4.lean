@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.LENGTH_MAX
 public import FictionetLayerIp.Groups.v4_HEADER
+public import FictionetLayerIp.Groups.Host_payload_max4
 public import FictionetLayerIp.Groups.reasm_Reassembly
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -21,6 +22,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::max_sizes4]:
     Source: 'layers/ip/src/lib.rs'
@@ -35,23 +39,23 @@ def Ip.max_sizes4
   (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes) (_now : Std.U64)
-  (_query : (Std.U32 × Std.U32 × Std.U8)) :
+  (query : (Std.U32 × Std.U32 × Std.U8)) :
   Result (Std.U32 × Std.U32)
   := do
   let emtu_r ←
     if self.host.config.mtu > 576#usize
     then ok self.host.config.mtu
     else ok 576#usize
-  if emtu_r > LENGTH_MAX
-  then
-    let i ← LENGTH_MAX - v4.HEADER
-    let mms_r ← lift (UScalar.cast .U32 i)
-    let (i1, _) := self.host.payload_max
-    ok (mms_r, i1)
-  else
-    let i ← emtu_r - v4.HEADER
-    let mms_r ← lift (UScalar.cast .U32 i)
-    let (i1, _) := self.host.payload_max
-    ok (mms_r, i1)
+  let mms_r ←
+    if emtu_r > LENGTH_MAX
+    then do
+         let i ← LENGTH_MAX - v4.HEADER
+         ok (UScalar.cast .U32 i)
+    else do
+         let i ← emtu_r - v4.HEADER
+         ok (UScalar.cast .U32 i)
+  let (_, i, _) := query
+  let i1 ← Host.payload_max4 memoryMemoryInst self.host i
+  ok (mms_r, i1)
 
 end fictionet_layer_ip

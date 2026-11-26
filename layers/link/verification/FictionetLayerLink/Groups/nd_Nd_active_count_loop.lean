@@ -64,7 +64,7 @@ def nd.Nd.active_count_loop
       | nd.Reach.Delay => ok true
       | nd.Reach.Probe => ok true
     let count1 ←
-      if (n.address != 0#u128) && b
+      if ((n.address != 0#u128) && (¬ n.failed)) && b
       then count + 1#usize
       else ok count
     let at1 ← «at» + 1#usize
@@ -196,11 +196,11 @@ def discovery.Link.prune_owed_loop0
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
   (size : Std.Usize) (k : Std.Usize) :
   Result (Medium × (Array Std.U8 6#usize) × Clause0_Addresses × Std.Usize ×
-    Clause0_Neighbours × Std.U64 × (nd.Nd M Clause0_Addresses
-    Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
-    Clause0_Owed) × Clause0_Owed × Std.Usize × Std.Usize × (Array OwedUp
-    16#usize) × Std.Usize × Std.Usize × Std.U64 × Std.U64 × When ×
-    Std.U64)
+    (Array Std.U32 5#usize) × Clause0_Neighbours × Std.U64 × (nd.Nd M
+    Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+    Clause0_Routers6 Clause0_Owed) × Clause0_Owed × Std.Usize × Std.Usize ×
+    (Array OwedUp 16#usize) × Std.Usize × Std.Usize × Std.U64 × Std.U64 ×
+    When × Std.U64)
   := do
   if k < self.owed_len
   then
@@ -223,9 +223,9 @@ def discovery.Link.prune_owed_loop0
     discovery.Link.prune_owed_loop0 memoryMemoryInst self1 now size k1
   else
     ok (self.medium, self.address, self.addresses, self.addresses_len,
-      self.neighbours, self.keep_ms, self.nd, self.owed, self.owed_start,
-      self.owed_len, self.owed_up, self.owed_up_start, self.owed_up_len,
-      self.now, self.due, self.unheld_since, self.arp_due)
+      self.ipv4_broadcasts, self.neighbours, self.keep_ms, self.nd, self.owed,
+      self.owed_start, self.owed_len, self.owed_up, self.owed_up_start,
+      self.owed_up_len, self.now, self.due, self.unheld_since, self.arp_due)
 partial_fixpoint
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::prune_owed]: loop 1:
@@ -242,11 +242,11 @@ def discovery.Link.prune_owed_loop1
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (size : Std.Usize)
   (j : Std.Usize) :
   Result (Medium × (Array Std.U8 6#usize) × Clause0_Addresses × Std.Usize ×
-    Clause0_Neighbours × Std.U64 × (nd.Nd M Clause0_Addresses
-    Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
-    Clause0_Owed) × Clause0_Owed × Std.Usize × Std.Usize × (Array OwedUp
-    16#usize) × Std.Usize × Std.Usize × Std.U64 × Std.U64 × When ×
-    Std.U64)
+    (Array Std.U32 5#usize) × Clause0_Neighbours × Std.U64 × (nd.Nd M
+    Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+    Clause0_Routers6 Clause0_Owed) × Clause0_Owed × Std.Usize × Std.Usize ×
+    (Array OwedUp 16#usize) × Std.Usize × Std.Usize × Std.U64 × Std.U64 ×
+    When × Std.U64)
   := do
   if j < self.owed_len
   then
@@ -310,9 +310,9 @@ def discovery.Link.prune_owed_loop1
             { self with owed := t } size j1
   else
     ok (self.medium, self.address, self.addresses, self.addresses_len,
-      self.neighbours, self.keep_ms, self.nd, self.owed, self.owed_start,
-      self.owed_len, self.owed_up, self.owed_up_start, self.owed_up_len,
-      self.now, self.due, self.unheld_since, self.arp_due)
+      self.ipv4_broadcasts, self.neighbours, self.keep_ms, self.nd, self.owed,
+      self.owed_start, self.owed_len, self.owed_up, self.owed_up_start,
+      self.owed_up_len, self.now, self.due, self.unheld_since, self.arp_due)
 partial_fixpoint
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::prune_owed]:
@@ -337,23 +337,24 @@ def discovery.Link.prune_owed
   let s ←
     memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self2.owed
   let size := Slice.len s
-  let (m, a, t, i, t1, i1, n, t2, i2, i3, a1, i4, i5, i6, i7, w, i8) ←
+  let (m, a, t, i, a1, t1, i1, n, t2, i2, i3, a2, i4, i5, i6, i7, w, i8) ←
     discovery.Link.prune_owed_loop0 memoryMemoryInst self2 now size 0#usize
-  let (m1, a2, t3, i9, t4, i10, n1, t5, i11, i12, a3, i13, i14, i15, i16, w1,
-    i17) ←
+  let (m1, a3, t3, i9, a4, t4, i10, n1, t5, i11, i12, a5, i13, i14, i15, i16,
+    w1, i17) ←
     discovery.Link.prune_owed_loop1 memoryMemoryInst
       {
         medium := m,
         address := a,
         addresses := t,
         addresses_len := i,
+        ipv4_broadcasts := a1,
         neighbours := t1,
         keep_ms := i1,
         nd := n,
         owed := t2,
         owed_start := i2,
         owed_len := i3,
-        owed_up := a1,
+        owed_up := a2,
         owed_up_start := i4,
         owed_up_len := i5,
         now := i6,
@@ -364,16 +365,17 @@ def discovery.Link.prune_owed
   ok
     {
       medium := m1,
-      address := a2,
+      address := a3,
       addresses := t3,
       addresses_len := i9,
+      ipv4_broadcasts := a4,
       neighbours := t4,
       keep_ms := i10,
       nd := n1,
       owed := t5,
       owed_start := i11,
       owed_len := i12,
-      owed_up := a3,
+      owed_up := a5,
       owed_up_start := i13,
       owed_up_len := i14,
       now := i15,

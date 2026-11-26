@@ -42,6 +42,7 @@ def conn.SendCold.EMPTY : conn.SendCold :=
     timer_resent_end := 0#u64,
     ep_partial := conn.PartialAck.NotYet,
     path_mss := seq.FAR,
+    largest_flight_segment := 0#u64,
     ts_bytes_at := 0#u64,
     ts_bytes := 0#u32,
     ts_offset := 0#u32,
