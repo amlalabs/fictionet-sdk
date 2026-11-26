@@ -132,25 +132,93 @@ theorem sendable_unsent_val (c : conn.Conn B E) (unsent mss v : U64)
       · exact Or.inr ⟨by omega, by omega⟩
     · left; rw [← ok_inj h]; rfl
 
-/-- The text `sendable_counted` allows: at most what `sendable_unsent`
-allows, held to text sent before once the initial window's segments of new
-text have gone. -/
+private theorem initial_window_segments_val (mss limit : U64)
+    (run : congestion.initial_window_segments mss = ok limit) :
+    limit.val = TcpProtoSpec.initialWindowSegments mss.val := by
+  unfold congestion.initial_window_segments at run
+  unfold TcpProtoSpec.initialWindowSegments
+  split at run
+  · rename_i large
+    obtain rfl := ok_inj run
+    have value : 2190 < mss.val := large
+    rw [ite_eq_left value]
+    rfl
+  · rename_i small
+    have value : ¬ 2190 < mss.val := small
+    rw [ite_eq_right value]
+    split at run
+    · rename_i medium
+      obtain rfl := ok_inj run
+      have value : 1095 < mss.val := medium
+      rw [ite_eq_left value]
+      rfl
+    · rename_i small
+      obtain rfl := ok_inj run
+      have value : ¬ 1095 < mss.val := small
+      rw [ite_eq_right value]
+      rfl
+
+/-- The counted planner keeps the ordinary byte bound and caps text at the
+previous send maximum when the initial segment count is exhausted outside Fast. -/
+theorem sendable_counted_bounds (c : conn.Conn B E) (unsent mss v : U64)
+    (h : output.Conn.sendable_counted iR iM eR eM c unsent mss = ok v) :
+    ∃ t, output.Conn.sendable_unsent iR iM eR eM c unsent mss = ok t ∧ v.val ≤ t.val ∧
+      (c.congestion.recovery ≠ .Fast → c.send.una.val = c.send.iss.val + 1 →
+        TcpProtoSpec.initialWindowSegments c.congestion.mss.val ≤ c.send_cold.iw_sent.val →
+        v.val ≤ c.send.max.val - c.send.next.val) := by
+  unfold output.Conn.sendable_counted at h
+  obtain ⟨t, ht, h⟩ := bind_ok_inv h
+  obtain ⟨edge, hedge, h⟩ := bind_ok_inv h
+  obtain ⟨fast, hfast, h⟩ := bind_ok_inv h
+  obtain ⟨limit, hlimit, h⟩ := bind_ok_inv h
+  have edgeVal := add_ok _ _ _ hedge
+  have limitVal := initial_window_segments_val _ _ hlimit
+  have noFast (outside : c.congestion.recovery ≠ .Fast) : fast = false := by
+    cases phase : c.congestion.recovery with
+    | None => rw [phase] at hfast; exact (ok_inj hfast).symm
+    | Fast => exact (outside phase).elim
+    | Timeout => rw [phase] at hfast; exact (ok_inj hfast).symm
+  refine ⟨t, ht, ?_⟩
+  split at h
+  · obtain ⟨room, hroom, h⟩ := bind_ok_inv h
+    have hv := min64_val _ _ _ h
+    obtain ⟨actual, actualRun, roomVal⟩ := ok_of_spec (sub0_spec c.send.max c.send.next)
+    rw [hroom] at actualRun
+    obtain rfl := ok_inj actualRun
+    exact ⟨by omega, fun _ _ _ => by omega⟩
+  · rename_i uncapped
+    obtain rfl := ok_inj h
+    refine ⟨Nat.le_refl _, fun outside edgeEq exhausted => ?_⟩
+    have sameEdge : c.send.una = edge := UScalar.eq_of_val_eq (by
+      rw [edgeVal]
+      exact edgeEq)
+    have nativeCount : c.send_cold.iw_sent >= limit := by
+      change limit.val ≤ c.send_cold.iw_sent.val
+      rwa [limitVal]
+    have fastFalse := noFast outside
+    exact (uncapped (by simp [sameEdge, fastFalse, nativeCount])).elim
+
+/-- The text `sendable_counted` allows is at most the ordinary byte planner's text. -/
 theorem sendable_counted_le (c : conn.Conn B E) (unsent mss v : U64)
     (h : output.Conn.sendable_counted iR iM eR eM c unsent mss = ok v) :
     ∃ t, output.Conn.sendable_unsent iR iM eR eM c unsent mss = ok t ∧ v.val ≤ t.val := by
-  unfold output.Conn.sendable_counted at h
-  obtain ⟨t, ht, h⟩ := bind_ok_inv h
-  refine ⟨t, ht, ?_⟩
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  split at h
-  · obtain ⟨_, -, h⟩ := bind_ok_inv h
-    have hv := min64_val _ _ _ h
-    omega
-  · have e := ok_inj h
-    subst e
-    exact le_refl _
+  obtain ⟨t, run, bound, _⟩ := sendable_counted_bounds iR iM eR eM c unsent mss v h
+  exact ⟨t, run, bound⟩
+
+/-- An exhausted initial count cannot extend the sender's previous maximum
+unless the actual source has entered Fast recovery. -/
+theorem sendable_counted_initial_cap (c : conn.Conn B E) (unsent mss v : U64)
+    (outside : c.congestion.recovery ≠ .Fast)
+    (edge : c.send.una.val = c.send.iss.val + 1)
+    (exhausted : TcpProtoSpec.initialWindowSegments c.congestion.mss.val ≤
+      c.send_cold.iw_sent.val)
+    (run : output.Conn.sendable_counted iR iM eR eM c unsent mss = ok v) :
+    v.val ≤ c.send.max.val - c.send.next.val := by
+  obtain ⟨_, _, _, cap⟩ := sendable_counted_bounds iR iM eR eM c unsent mss v run
+  exact cap outside edge exhausted
+
+#print axioms sendable_counted_bounds
+#print axioms sendable_counted_initial_cap
 
 /-- The text `sendable_counted` allows: as `sendable_unsent_val`. -/
 theorem sendable_counted_val (c : conn.Conn B E) (unsent mss v : U64)
