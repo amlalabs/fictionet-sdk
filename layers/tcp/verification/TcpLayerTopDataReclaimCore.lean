@@ -36,7 +36,7 @@ def abortRstSeg (srcPort dstPort : UInt16) (seq : UInt32) : Segment :=
 def abortRstTx (net : Network) (srcPort dstPort : UInt16) (seq : UInt32) (t : Nat) : Tx :=
   { t := t, bytes := encode net (abortRstSeg srcPort dstPort seq),
     seg := sent net (abortRstSeg srcPort dstPort seq), ect := false,
-    loc := { rcvWnd := 0, mmsS := 20, ipOptionSize := 0, sndUp := none, held := fun _ => false } }
+    loc := { rcvWnd := 0, ipOptionSize := 0, sndUp := none, held := fun _ => false } }
 
 theorem abortRstTx_length (net : Network) (sp dp : UInt16) (seq : UInt32) (t : Nat) :
     (abortRstTx net sp dp seq t).bytes.length = 20 := by
@@ -67,7 +67,7 @@ theorem abortRst_sendRules (cfg : LocalConfig) (a : Agreed) (p : List Event)
     SendRules net cfg a p (abortRstTx net sp dp (sndState a p).nxt t) := by
   obtain ⟨hf, hopt, hdata, hwin, _, _, hseq, _⟩ := abortRstTx_seg net sp dp (sndState a p).nxt t
   have hloc : (abortRstTx net sp dp (sndState a p).nxt t).loc =
-      { rcvWnd := 0, mmsS := 20, ipOptionSize := 0, sndUp := none, held := fun _ => false } := rfl
+      { rcvWnd := 0, ipOptionSize := 0, sndUp := none, held := fun _ => false } := rfl
   have hect : (abortRstTx net sp dp (sndState a p).nxt t).ect = false := rfl
   unfold SendRules
   cases ho : owedReplies a p <;>
@@ -82,7 +82,7 @@ theorem abortRst_sendOk {Secret : Type} {cfgOf : Secret → LocalConfig} {secret
     (hab : abortMayRst a p = true) :
     SendOk net (cfgOf secret) a p (abortRstTx net sp dp (sndState a p).nxt t) := by
   have hlen := abortRstTx_length net sp dp (sndState a p).nxt t
-  have hpl : fixedHeaderLen ≤ pathLimit (cfgOf secret) p := by
+  have hpl : fixedHeaderLen ≤ pathLimit ((cfgOf secret).pathVersion net.version) p := by
     apply pathLimit_ge _ _ hv.2.2.2.2.1
     intro e he t0 n hn
     obtain ⟨q, hq⟩ := withPrefixAux_mem [] p e he
@@ -90,17 +90,20 @@ theorem abortRst_sendOk {Secret : Type} {cfgOf : Secret → LocalConfig} {secret
     rcases hn with rfl | rfl <;> exact hev.2.2.2.2.2.2.1
   have hmax : 20 ≤ maxSegmentLen net := by cases net <;> simp [maxSegmentLen]
   refine ⟨abortRstTx_encodes net sp dp _ t, abortRst_sendRules _ a p net sp dp t hab,
-    ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_⟩
   · intro _ _
     refine ⟨rfl, ?_⟩
-    show 20 ≤ pathLimit (cfgOf secret) p ∧ (abortRstTx net sp dp (sndState a p).nxt t).bytes.length + 0 ≤ _
-    rw [hlen]; exact ⟨hpl, hpl⟩
-  · show (abortRstTx net sp dp (sndState a p).nxt t).bytes.length + 0 ≤ _
-    rw [hlen]; exact hmax
-  · show (abortRstTx net sp dp (sndState a p).nxt t).bytes.length + 0 ≤ 20
+    change (abortRstTx net sp dp (sndState a p).nxt t).bytes.length + 0 ≤
+      pathLimit ((cfgOf secret).pathVersion net.version) p
     rw [hlen]
-  · exact Nat.le_refl _
-  · exact hmax
+    exact hpl
+  · change (abortRstTx net sp dp (sndState a p).nxt t).bytes.length + 0 ≤ maxSegmentLen net
+    rw [hlen]
+    exact hmax
+  · change (abortRstTx net sp dp (sndState a p).nxt t).bytes.length + 0 ≤
+      pathLimit ((cfgOf secret).pathVersion net.version) p
+    rw [hlen]
+    exact hpl
   · unfold SegmentSizeOk
     rw [(abortRstTx_seg net sp dp _ t).2.2.1]
     exact Nat.zero_le _
