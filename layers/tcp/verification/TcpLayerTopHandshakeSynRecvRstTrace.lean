@@ -67,7 +67,7 @@ theorem validTraceUntimed_connRst {Secret : Type}
         | .received x => some (x.seg.header.dstPort, x.seg.header.srcPort)
         | _ => none),
       pe = (x.seg.header.dstPort, x.seg.header.srcPort))
-    (hpl : rstLen stamp ≤ pathLimit (cfgOf secret) (p ++ [Event.received x])) :
+    (hpl : rstLen stamp ≤ pathLimit ((cfgOf secret).pathVersion net.version) (p ++ [Event.received x])) :
     ValidTraceUntimed cfgOf secret net tolPpm a
       ((p ++ [Event.received x]) ++ [Event.sent (replyRstTx net x.seg t stamp held)]) := by
   have hv1 := validTraceUntimed_snoc_rx cfgOf secret net tolPpm a p x hvu ht hne hnrst hnpab hnla
