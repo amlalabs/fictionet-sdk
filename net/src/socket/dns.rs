@@ -719,22 +719,14 @@ impl core::error::Error for StartQueryError {}
 
 /// Error returned by [`Socket::get_query_result`].
 ///
-/// A name that does not exist and a name with no address are told apart
-/// from a failure to get an answer (RFC 1034 section 5.2.3: a temporary
-/// failure "should not be signalled as a name or data not present error to
-/// applications").
+/// Use [`Socket::query_failure_reason`] before taking a result to inspect
+/// the cause of a failure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GetQueryResultError {
     /// The query has not finished yet.
     Pending,
-    /// No answer was got: every server timed out, failed or refused, no
-    /// server was usable, or the answer was a CNAME loop (RFC 1034 section
-    /// 3.6.2). Asking again later may succeed.
+    /// The query ended without addresses.
     Failed,
-    /// The name does not exist (NXDOMAIN, RFC 1034 section 5.2.1).
-    NoSuchName,
-    /// The name exists and has no address of the type asked for.
-    NoData,
 }
 
 impl fmt::Display for GetQueryResultError {
@@ -742,13 +734,22 @@ impl fmt::Display for GetQueryResultError {
         match self {
             Self::Pending => f.write_str("DNS query is still pending"),
             Self::Failed => f.write_str("DNS query failed"),
-            Self::NoSuchName => f.write_str("DNS name does not exist"),
-            Self::NoData => f.write_str("DNS name has no address of that type"),
         }
     }
 }
 
 impl core::error::Error for GetQueryResultError {}
+
+/// Reason a completed DNS query ended without addresses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QueryFailureReason {
+    /// No usable answer arrived, for example because of a timeout or CNAME loop.
+    NoAnswer,
+    /// The name does not exist (NXDOMAIN, RFC 1034 section 5.2.1).
+    NoSuchName,
+    /// The response contained no addresses of the requested type.
+    NoData,
+}
 
 /// Fixed-capacity, allocation-free list of IP addresses returned by a
 /// completed DNS query, matching smoltcp's `heapless::Vec` result ergonomics.
@@ -935,7 +936,7 @@ impl DnsQuery {
 enum QueryState {
     Pending(PendingQuery),
     Completed(QueryResult),
-    Failure(GetQueryResultError),
+    Failure(QueryFailureReason),
 }
 
 #[derive(Clone, Copy)]
@@ -1245,10 +1246,27 @@ impl<'a> Socket<'a> {
                 *slot = None;
                 Ok(result)
             }
-            QueryState::Failure(why) => {
+            QueryState::Failure(_) => {
                 *slot = None;
-                Err(why)
+                Err(GetQueryResultError::Failed)
             }
+        }
+    }
+
+    /// Reads the failure reason without freeing the slot. Returns `None`
+    /// while the query is pending or after it succeeds.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `handle` refers to a free or out-of-bounds query slot.
+    pub fn query_failure_reason(&self, handle: QueryHandle) -> Option<QueryFailureReason> {
+        match self.queries[handle.0]
+            .as_ref()
+            .expect("DNS query handle refers to a free slot")
+            .state
+        {
+            QueryState::Failure(reason) => Some(reason),
+            QueryState::Pending(_) | QueryState::Completed(_) => None,
         }
     }
 
@@ -1499,12 +1517,12 @@ impl<'a> Socket<'a> {
 
     /// Fails the pending query in slot `slot`. True if it was pending.
     fn fail(&mut self, slot: usize) -> bool {
-        self.fail_with(slot, GetQueryResultError::Failed)
+        self.fail_with(slot, QueryFailureReason::NoAnswer)
     }
 
     /// Ends the pending query in slot `slot` with `why`. True if it was
     /// pending.
-    fn fail_with(&mut self, slot: usize, why: GetQueryResultError) -> bool {
+    fn fail_with(&mut self, slot: usize, why: QueryFailureReason) -> bool {
         let pending = matches!(
             self.queries[slot],
             Some(DnsQuery {
@@ -1525,7 +1543,7 @@ impl<'a> Socket<'a> {
         // The engine's reply step left only NOERROR and NXDOMAIN; NXDOMAIN
         // is authoritative non-existence.
         if msg.full_rcode() == 3 {
-            return self.fail_with(slot, GetQueryResultError::NoSuchName);
+            return self.fail_with(slot, QueryFailureReason::NoSuchName);
         }
         let (start_name, qtype) = match &self.queries[slot] {
             Some(DnsQuery {
@@ -1535,9 +1553,9 @@ impl<'a> Socket<'a> {
             _ => return false,
         };
         let new_state = match extract_addresses(msg, payload, start_name, qtype) {
-            None => QueryState::Failure(GetQueryResultError::Failed),
+            None => QueryState::Failure(QueryFailureReason::NoAnswer),
             Some(addresses) if addresses.is_empty() => {
-                QueryState::Failure(GetQueryResultError::NoData)
+                QueryState::Failure(QueryFailureReason::NoData)
             }
             Some(addresses) => QueryState::Completed(addresses),
         };
