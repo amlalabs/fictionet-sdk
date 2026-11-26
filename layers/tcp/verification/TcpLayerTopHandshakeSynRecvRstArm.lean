@@ -179,7 +179,7 @@ theorem arrive_replyRst_synRecv_step_rel {M Bf Rn Rw Ow : Type}
     hrel hR hRows hNB hDue hslot (Or.inr hst) hcs_nm hmatch0 hph hnet hact hack hnc hxt hb hfits
     hretRoute hdispatch hrecv hhold hmore_loc hipf hs'_clk hs'_start hs'_cap hs'_len hs'_lt
     hs'_old hs'_new hitem hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other n' hn hn' hs'_at
-    (fun h0 => by rw [h0, Bool.or_true]) hmatch'
+    (fun h0 => by rw [h0, Bool.or_true]) (fun _ => hmatch')
 
 #print axioms arrive_replyRst_synRecv_step_rel
 
