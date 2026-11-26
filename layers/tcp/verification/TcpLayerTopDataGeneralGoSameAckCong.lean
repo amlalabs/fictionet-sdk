@@ -1141,10 +1141,14 @@ variable {B E : Type}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
 /-- The reaction a same-ACK arrival records when it starts no fast retransmit:
-nothing when cwnd and ssthresh are kept, else the congestion record of the
-row's values, and `cwndReduced` when `reduced`. -/
+nothing when cwnd, ssthresh and `reduced_until` are kept, else the congestion
+record of the row's values, and `cwndReduced` when `reduced`. A `handle_ece`
+cut at one segment can keep cwnd and ssthresh; it moves `reduced_until`, and
+RFC 3168 section 6.1.2 counts it as a reduction (`lastReductionOffset`), so it
+is recorded. -/
 def quietReaction (c c' : conn.Conn B E) (t : Nat) (reduced : Bool) : List (Entry Msg) :=
-  if c'.congestion.cwnd = c.congestion.cwnd ∧ c'.congestion.ssthresh = c.congestion.ssthresh then []
+  if c'.congestion.cwnd = c.congestion.cwnd ∧ c'.congestion.ssthresh = c.congestion.ssthresh ∧
+      c'.ecn.reduced_until = c.ecn.reduced_until then []
   else Entry.congestion t
       ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩ ::
     TcpLayerTopDataProcBurst.optCwnd reduced t
@@ -1360,9 +1364,9 @@ theorem same_ack_cong_sync_slice (lwB : PoolProofs.Lawful iR iM)
     have hb : sg.window.val < 65536 := sg.window.hBounds
     exact (Nat.mod_eq_of_lt hb).symm
   · by_cases hu : c'.congestion.cwnd = c.congestion.cwnd ∧
-        c'.congestion.ssthresh = c.congestion.ssthresh
+        c'.congestion.ssthresh = c.congestion.ssthresh ∧ c'.ecn.reduced_until = c.ecn.reduced_until
     · left
-      refine ⟨?_, hu.1, hu.2⟩
+      refine ⟨?_, hu.1, hu.2.1⟩
       unfold quietReaction; rw [ite_eq_left_of_eq_true _ _ (eq_true hu)]
     · right
       refine ⟨x.t, reduced, ?_⟩
