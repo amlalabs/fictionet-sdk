@@ -706,6 +706,8 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
+        obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+        simp only [uncurry_apply_pair] at h
         obtain ⟨s3, hs3, h⟩ := bind_ok_inv h
         obtain ⟨i4, _, h⟩ := bind_ok_inv h
         obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj h)

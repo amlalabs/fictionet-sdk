@@ -185,7 +185,7 @@ def defSendCold : conn.SendCold :=
     sack_resent := 0#u64, ep_seg_budget := 0#u64, ep_seg_sent := 0#u64, iw_sent := 0#u64,
     ep_round_end := 0#u64, timer_resent_end := 0#u64, ep_partial := .NotYet,
     path_mss := 536#u64, ts_bytes_at := 0#u64,
-    ts_bytes := 0#u32, ts_offset := 0#u32 }
+    ts_bytes := 0#u32, ts_offset := 0#u32, crossing_ts_offer := false }
 def defCong : congestion.Congestion :=
   { cwnd := 0#u64, ssthresh := 0#u64, mss := 0#u64, duplicate_acks := 0#u64,
     recovery := .None, round_end := 0#u64, recover := 0#u64, repair := .Partial }
@@ -342,8 +342,18 @@ theorem arrive_open_refuses {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       TcpLayerArrive.has_urg, bind_ok, hurg]
     simp only [hstam, hrst, lift, bind_ok, hne0, hne1, decide_false, Bool.and_false, Bool.false_and,
       Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true, Bool.false_or, ↓reduceIte]
-    rw [time_wait_again_est iR iM eR eM { c with agreed := { c.agreed with stamps := .Off }, ack_owed := true, owes := true } sg.flags sg.seq sg.text hst, bind_ok]
-    exact ⟨_, _, rfl⟩
+    let challenge : conn.Conn B E := { c with agreed := { c.agreed with stamps := .Off }, ack_owed := true, owes := true }
+    have same := TcpLayerArrive.crossing_timestamp_inactive iR iM eR eM challenge sg
+      (Or.inl (by change c.state ≠ .SynReceived; rw [hst]; intro impossible; cases impossible))
+    refine ⟨.None, challenge, ?_⟩
+    change (do
+      let crossed ← if sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
+        arrive.Conn.crossing_syn_ack_timestamp iR iM eR eM challenge sg
+        else ok challenge
+      let out ← arrive.Conn.time_wait_again iR iM eR eM crossed sg.flags sg.seq sg.text
+      ok (arrive.Reply.None, out)) = ok (.None, challenge)
+    rw [same, ite_self, bind_ok,
+      time_wait_again_est iR iM eR eM challenge sg.flags sg.seq sg.text hst, bind_ok]
   unfold arrive.Conn.arrive_open
   rw [hst]
   simp only [lift, bind_ok, uncurry_apply_pair]
@@ -460,7 +470,10 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
       rfl).2.1 (by decide +kernel) (by decide) (fun hm => by simp [row] at hm)
       (fun hz => by rcases hz.2.2.1 with ⟨h0, _⟩ | ⟨h0, _⟩ <;> (revert h0; decide))
     have h2 := h.2.2 (fun x => by have := x.1; simp [row] at this)
-    have := congrArg conn.Conn.owes h2
+    simp only [TcpLayerArrive.crossing_timestamp_inactive asRef asMut asRefRuns asMutRuns
+      { row with ack_owed := true, owes := true } sg (Or.inl (by intro impossible; cases impossible)),
+      ite_self] at h2
+    have := congrArg conn.Conn.owes (TcpLayerArrive.ok_inj h2)
     simp [row] at this)
   (pin := 3742210236134749549)
 

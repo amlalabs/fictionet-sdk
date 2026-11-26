@@ -1287,7 +1287,9 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
               hnot_acc, hnot_zw]
             rw [hrej_b]
             simp only [↓reduceIte, hp, Bool.false_eq_true]
-            rw [← hst, hco, htw, bind_ok])
+            rw [← hst, hco]
+            simp only [TcpLayerArrive.crossing_timestamp_inactive iR iM eR eM
+              { c with owes := true, ack_owed := true } seg (Or.inl hns), ite_self, bind_ok, htw])
         · refine ⟨{ c with owes := true, ack_owed := true }, ?_,
             (fun h => absurd (hrst.symm.trans h) (by decide)),
             (fun _ h1 h2 => absurd ⟨h1, h2⟩ hmiss),
