@@ -1912,7 +1912,7 @@ theorem configure6_queue_clock (s s' : Stack)
 
 /-- The actual configurator owes exactly the surviving queued frames under its
 new gateway and installed IPv6 addresses. -/
-theorem configure6_owed_queue (s s' : Stack) (frames : List StackBoundary.Frame)
+theorem configure6_owed_geometry (s s' : Stack) (frames : List StackBoundary.Frame)
     (laws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
     (owed : IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 s.ip.host.icmp frames)
     (countBound : s.ip.host.icmp.count.val + s.ip.host.icmp.count.val ≤ Usize.max)
@@ -1920,7 +1920,9 @@ theorem configure6_owed_queue (s s' : Stack) (frames : List StackBoundary.Frame)
     (run : Stack.configure6 s = ok s') :
     IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 s'.ip.host.icmp
       (frames.filterMap (IpLayerDropTo.revalidate_frame6 s'.ip.host.config.gateway6
-        (s'.ip.host.v6.val.take s'.ip.host.v6_len.val))) := by
+        (s'.ip.host.v6.val.take s'.ip.host.v6_len.val))) ∧
+      s'.ip.host.icmp.count = s.ip.host.icmp.count ∧ s'.ip.host.icmp.size = s.ip.host.icmp.size ∧
+      s'.ip.host.icmp.start = s.ip.host.icmp.start := by
   obtain ⟨_, _, host, gateway, _, _, addresses, addressCount, config, _, _, _, _, _,
     queue, capacity, routes, queueRun⟩ := configure6_queue_clock s s' laws run
   let ready : fictionet_layer_ip.Host _ _ _ _ _ _ _ _ _ :=
@@ -1943,18 +1945,34 @@ theorem configure6_owed_queue (s s' : Stack) (frames : List StackBoundary.Frame)
     have fits : ready.v6_len.val ≤ ready.v6.to_slice.length := by
       have four : (4#usize).val = 4 := by scalar_tac
       simpa only [ready, Slice.length, Std.Array.val_to_slice, host.v6.property, four] using capacity
-    obtain ⟨updated, result, _, _, _, _, output⟩ := IpLayerDropTo.revalidate_owed6_spec
+    obtain ⟨updated, result, _, count, size, start, output⟩ := IpLayerDropTo.revalidate_owed6_spec
       mem laws ready s.last_now ready.v6.to_slice rfl fits noRoutes frames input room
     have same := Result.ok_injective (result.symm.trans queueRun)
-    rw [same] at output
-    rw [addresses, addressCount, config]
-    simpa only [ready, Std.Array.val_to_slice] using output
+    rw [same] at output count size start
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · rw [addresses, addressCount, config]
+      simpa only [ready, Std.Array.val_to_slice] using output
+    · exact count.trans (congrArg fictionet_layer_ip.icmp.Icmp.count queue)
+    · exact size.trans (congrArg fictionet_layer_ip.icmp.Icmp.size queue)
+    · exact start.trans (congrArg fictionet_layer_ip.icmp.Icmp.start queue)
   · simp only [pending, ↓reduceIte] at queueRun
     have zero : s.ip.host.icmp.len.val = 0 := by simpa using pending
     have empty : frames = [] := List.eq_nil_of_length_eq_zero (owed.2.2.2.2.2.1.trans zero)
     rw [empty, List.filterMap_nil, queueRun.2]
-    simpa only [empty] using owed
+    exact ⟨by simpa only [empty] using owed, rfl, rfl, rfl⟩
 
+theorem configure6_owed_queue (s s' : Stack) (frames : List StackBoundary.Frame)
+    (laws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
+    (owed : IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 s.ip.host.icmp frames)
+    (countBound : s.ip.host.icmp.count.val + s.ip.host.icmp.count.val ≤ Usize.max)
+    (noStatic : s.ip.host.routes6_len = 0#usize)
+    (run : Stack.configure6 s = ok s') :
+    IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 s'.ip.host.icmp
+      (frames.filterMap (IpLayerDropTo.revalidate_frame6 s'.ip.host.config.gateway6
+        (s'.ip.host.v6.val.take s'.ip.host.v6_len.val))) :=
+  (configure6_owed_geometry s s' frames laws owed countBound noStatic run).1
+
+#print axioms configure6_owed_geometry
 #print axioms configure6_owed_queue
 
 /-- Native sync retains the host clock. Equal generations preserve the
@@ -2001,7 +2019,7 @@ theorem sync6_host_frame (s s' : Stack) (changed : Bool)
 
 /-- The actual sync either keeps the original queue or produces the
 configuration step's exact filtered FIFO. -/
-theorem sync6_owed_queue (s s' : Stack) (changed : Bool) (frames : List StackBoundary.Frame)
+theorem sync6_owed_geometry (s s' : Stack) (changed : Bool) (frames : List StackBoundary.Frame)
     (laws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
     (owed : IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 s.ip.host.icmp frames)
     (countBound : s.ip.host.icmp.count.val + s.ip.host.icmp.count.val ≤ Usize.max)
@@ -2011,14 +2029,27 @@ theorem sync6_owed_queue (s s' : Stack) (changed : Bool) (frames : List StackBou
       (if changed then
         frames.filterMap (IpLayerDropTo.revalidate_frame6 s'.ip.host.config.gateway6
           (s'.ip.host.v6.val.take s'.ip.host.v6_len.val))
-       else frames) := by
+       else frames) ∧ s'.ip.host.icmp.count = s.ip.host.icmp.count ∧
+       s'.ip.host.icmp.size = s.ip.host.icmp.size ∧ s'.ip.host.icmp.start = s.ip.host.icmp.start := by
   obtain ⟨_, unchanged, configured⟩ := sync6_queue_clock s s' changed laws run
   cases changed with
   | false =>
     rw [unchanged rfl]
-    exact owed
-  | true => exact configure6_owed_queue s s' frames laws owed countBound noStatic (configured rfl)
+    exact ⟨owed, rfl, rfl, rfl⟩
+  | true => exact configure6_owed_geometry s s' frames laws owed countBound noStatic (configured rfl)
 
+theorem sync6_owed_queue (s s' : Stack) (changed : Bool) (frames : List StackBoundary.Frame)
+    (laws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
+    (owed : IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 s.ip.host.icmp frames)
+    (countBound : s.ip.host.icmp.count.val + s.ip.host.icmp.count.val ≤ Usize.max)
+    (noStatic : s.ip.host.routes6_len = 0#usize)
+    (run : Stack.sync6 s = ok (changed, s')) :
+    IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 s'.ip.host.icmp
+      (if changed then frames.filterMap (IpLayerDropTo.revalidate_frame6 s'.ip.host.config.gateway6
+        (s'.ip.host.v6.val.take s'.ip.host.v6_len.val)) else frames) :=
+  (sync6_owed_geometry s s' changed frames laws owed countBound noStatic run).1
+
+#print axioms sync6_owed_geometry
 #print axioms sync6_owed_queue
 
 open FictionetSpec.Ip FictionetSpec.Ip.Host in
@@ -2062,6 +2093,259 @@ theorem sync6_owed_refines (s s' : Stack) (changed : Bool)
         (inv.owedOk packet pending) survives
 
 #print axioms sync6_owed_refines
+
+section Sync6Reassembly
+
+open FictionetSpec.Ip FictionetSpec.Ip.Host
+open IpLayerHost IpLayerReassemble IpLayerV6
+
+private theorem slotMatches_config_frame {cfg cfg' : HostConfig}
+    {dataMax i : Nat} {bs : Slice U8} {slot : fictionet_layer_ip.reasm.Slot}
+    {key : Key} {entry : Reassembly}
+    (sameTimeout : timeout cfg' = timeout cfg)
+    (sameIpv4 : destined4 cfg' = destined4 cfg)
+    (matched : SlotMatches cfg dataMax bs i slot key entry) :
+    SlotMatches cfg' dataMax bs i slot key entry where
+  keyEq := matched.keyEq
+  keyCanon := matched.keyCanon
+  phaseMatch := matched.phaseMatch
+  deadlineEq := by rw [sameTimeout]; exact matched.deadlineEq
+  firstEq := matched.firstEq
+  timeoutEq := by rw [sameTimeout]; exact matched.timeoutEq
+  lastWitness := matched.lastWitness
+  gathering := by
+    intro active
+    simpa only [sameIpv4] using matched.gathering active
+
+private theorem reasmInv_config_frame {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+    {cfg cfg' : HostConfig}
+    {reasm : fictionet_layer_ip.reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb}
+    {table : List (Key × Reassembly)}
+    (sameTimeout : timeout cfg' = timeout cfg)
+    (sameIpv4 : destined4 cfg' = destined4 cfg)
+    (matched : ReasmInv mem cfg reasm table) : ReasmInv mem cfg' reasm table where
+  wf := matched.wf
+  pairwise := matched.pairwise
+  matchSlices := by
+    intro slots bytes hslots hbytes
+    obtain ⟨earliest, active, present⟩ := matched.matchSlices slots bytes hslots hbytes
+    refine ⟨earliest, ?_, ?_⟩
+    · intro i bound valid isActive
+      obtain ⟨entry, member, entryMatch⟩ := active i bound valid isActive
+      exact ⟨entry, member, slotMatches_config_frame sameTimeout sameIpv4 entryMatch⟩
+    · intro key entry member
+      obtain ⟨i, bound, valid, isActive, entryMatch⟩ := present key entry member
+      exact ⟨i, bound, valid, isActive, slotMatches_config_frame sameTimeout sameIpv4 entryMatch⟩
+
+/-- Actual synchronization preserves current slot matching and stored IPv6
+facts. This does not assert that the newly installed configuration is valid. -/
+theorem sync6_reasm_inv (s s' : Stack) (changed : Bool)
+    {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
+    {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128} {q : Whole.State}
+    (inv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 s.ip q)
+    (stored : ReasmV6Stored (protocolConfig6 (hostOf c e4 e6 g4 g6)) q.reasm)
+    (run : Stack.sync6 s = ok (changed, s')) :
+    let addresses := if changed then s'.ip.host.v6.val.take s'.ip.host.v6_len.val else e6
+    ReasmInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      (hostOf s'.ip.host.config e4 addresses g4 g6) s'.ip.reasm q.reasm ∧
+      ReasmV6Stored (protocolConfig6 (hostOf s'.ip.host.config e4 addresses g4 g6)) q.reasm ∧
+      s'.ip.host.now = s.ip.host.now ∧ s'.last_now = s.last_now := by
+  obtain ⟨⟨clock, unchanged, configured⟩, reasm, watermark⟩ := sync6_state_frame s s' changed inv.memLaws run
+  refine ⟨?_, stored, clock, watermark⟩
+  rw [reasm]
+  cases changed with
+  | false =>
+    rw [unchanged rfl, inv.cfgEq]
+    exact inv.reasm
+  | true =>
+    obtain ⟨_, _, _, gateway, _, _, _, _, config, _⟩ :=
+      configure6_queue_clock s s' inv.memLaws (configured rfl)
+    refine reasmInv_config_frame (cfg := hostOf c e4 e6 g4 g6) ?_ ?_ inv.reasm
+    · rw [config, inv.cfgEq]
+      funext key
+      cases key <;> rfl
+    · rw [config, inv.cfgEq]
+      rfl
+
+#print axioms sync6_reasm_inv
+
+/-- The native writer supplies every unchanged configuration field.
+Address validity and IPv6 MTU support are separate missing validations. -/
+theorem sync6_config_ok (s s' : Stack) (changed : Bool)
+    {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
+    {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128} {q : Whole.State}
+    (inv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 s.ip q)
+    (run : Stack.sync6 s = ok (changed, s'))
+    (addressesValid : changed = true → ∀ e ∈ s'.ip.host.v6.val.take s'.ip.host.v6_len.val,
+      e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1)
+    (ipv6Mtu : changed = true → s'.ip.host.v6.val.take s'.ip.host.v6_len.val ≠ [] → 1280 ≤ c.mtu.val) :
+    ConfigOk s'.ip.host.config e4
+      (if changed then s'.ip.host.v6.val.take s'.ip.host.v6_len.val else e6) g4 g6 := by
+  obtain ⟨_, unchanged, configured⟩ := sync6_queue_clock s s' changed inv.memLaws run
+  cases changed with
+  | false =>
+    rw [unchanged rfl, inv.cfgEq]
+    exact inv.cfgOk
+  | true =>
+    obtain ⟨_, _, _, gateway, _, _, _, _, config, _⟩ :=
+      configure6_queue_clock s s' inv.memLaws (configured rfl)
+    rw [config, inv.cfgEq]
+    obtain ⟨minimum, maximum, hop, reasm, any, valid4, _, groups4, groups6⟩ := inv.cfgOk
+    refine ⟨?_, maximum, hop, reasm, any, valid4, addressesValid rfl, groups4, groups6⟩
+    change (if s'.ip.host.v6.val.take s'.ip.host.v6_len.val = [] then 576 else 1280) ≤ c.mtu.val
+    split_ifs with empty
+    · split_ifs at minimum <;> omega
+    · exact ipv6Mtu rfl empty
+
+#print axioms sync6_config_ok
+
+private theorem reasm_v4_expirable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+    {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
+    {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128}
+    {reasm : fictionet_layer_ip.reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb}
+    {table : List (Key × Reassembly)}
+    (valid : ConfigOk c e4 e6 g4 g6)
+    (matched : ReasmInv mem (hostOf c e4 e6 g4 g6) reasm table) :
+    ∀ key entry, (key, entry) ∈ table → (∃ source destination protocol ident,
+      key = .v4 source destination protocol ident) →
+      ∀ redir paths, PathsInv c redir paths →
+        V4ExpirableWith (hostOf c e4 e6 g4 g6) paths (IpLayerSend.OwedFrameOk c e4 e6 g4 g6 redir) entry := by
+  intro key entry member ⟨source, destination, protocol, ident, keyV4⟩ redir paths pathsOk
+  obtain ⟨slots, bytes, hslots, hbytes, _⟩ := matched.wf.memSlices
+  obtain ⟨_, _, present⟩ := matched.matchSlices slots bytes hslots hbytes
+  obtain ⟨i, _, inSlots, _, entryMatch⟩ := present key entry member
+  let slot := slots.val[i]'inSlots
+  have version : slot.key.version = .V4 := by
+    have keyed := entryMatch.keyEq
+    rw [keyV4] at keyed
+    unfold keyOf at keyed
+    cases hv : slot.key.version with
+    | V4 => rfl
+    | V6 => rw [hv] at keyed; cases keyed
+  have canonical := entryMatch.keyCanon
+  change KeyCanonical slot.key at canonical
+  unfold KeyCanonical at canonical
+  rw [version] at canonical
+  let src : U32 := UScalar.ofNatCore slot.key.source.val canonical.1
+  let dst : U32 := UScalar.ofNatCore slot.key.destination.val canonical.2.1
+  rcases entryMatch.phaseMatch with ⟨gathering, _⟩ | ⟨_, abandoned⟩
+  · apply IpLayerV4.v4_expirable_of_zero c e4 e6 g4 g6 valid entry src dst slot.key.protocol ?_ redir paths pathsOk
+    intro zero presentZero
+    obtain ⟨_, _, _, _, _, _, _, _, saved⟩ := entryMatch.gathering gathering
+    obtain ⟨_, _, _, stored⟩ := saved zero presentZero
+    rw [version] at stored
+    obtain ⟨_, minHead, maxHead, _, header, _, trusted, offset, more, headLen, totalLen,
+      srcBytes, dstBytes, addressed, proto, _⟩ := stored
+    refine ⟨by rw [headLen]; exact header, trusted, offset, more, by omega, by omega, totalLen, ?_, ?_, addressed, proto⟩
+    · change source4 zero.invoking = natBytes 4 (slot.key.source.val % 2 ^ 32) at srcBytes
+      simpa only [src, UScalar.ofNatCore_val_eq, Nat.mod_eq_of_lt canonical.1] using srcBytes
+    · change destination4 zero.invoking = natBytes 4 (slot.key.destination.val % 2 ^ 32) at dstBytes
+      simpa only [dst, UScalar.ofNatCore_val_eq, Nat.mod_eq_of_lt canonical.2.1] using dstBytes
+  · exact Or.inl (Or.inr (Or.inl abandoned))
+
+/-- The current trusted native IPv4 slots supply their timeout-response
+certificate under the separately validated current configuration. -/
+theorem sync6_v4_expirable (s s' : Stack) (changed : Bool)
+    {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
+    {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128} {q : Whole.State}
+    (inv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 s.ip q)
+    (stored : ReasmV6Stored (protocolConfig6 (hostOf c e4 e6 g4 g6)) q.reasm)
+    (run : Stack.sync6 s = ok (changed, s'))
+    (valid : ConfigOk s'.ip.host.config e4
+      (if changed then s'.ip.host.v6.val.take s'.ip.host.v6_len.val else e6) g4 g6) :
+    let addresses := if changed then s'.ip.host.v6.val.take s'.ip.host.v6_len.val else e6
+    ∀ key entry, (key, entry) ∈ q.reasm → (∃ source destination protocol ident,
+      key = .v4 source destination protocol ident) →
+      ∀ redir paths, PathsInv s'.ip.host.config redir paths →
+        V4ExpirableWith (hostOf s'.ip.host.config e4 addresses g4 g6) paths
+          (IpLayerSend.OwedFrameOk s'.ip.host.config e4 addresses g4 g6 redir) entry :=
+  reasm_v4_expirable valid (sync6_reasm_inv s s' changed inv stored run).1
+
+#print axioms sync6_v4_expirable
+
+/-- Actual synchronization supplies the current IP invariant once its new
+IPv6 address validity and MTU requirements have independently been established.
+No historical RFC run is changed or claimed here. -/
+theorem sync6_post_inv (s s' : Stack) (changed : Bool)
+    {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
+    {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128} {q : Whole.State}
+    (inv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 s.ip q)
+    (stored : ReasmV6Stored (protocolConfig6 (hostOf c e4 e6 g4 g6)) q.reasm)
+    (run : Stack.sync6 s = ok (changed, s'))
+    (addressesValid : changed = true → ∀ e ∈ s'.ip.host.v6.val.take s'.ip.host.v6_len.val,
+      e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1)
+    (ipv6Mtu : changed = true → s'.ip.host.v6.val.take s'.ip.host.v6_len.val ≠ [] → 1280 ≤ c.mtu.val) :
+    let addresses := if changed then s'.ip.host.v6.val.take s'.ip.host.v6_len.val else e6
+    let post : Whole.State := { q with
+      owed := if changed then q.owed.filterMap
+        (IpLayerDropTo.revalidate_frame6 s'.ip.host.config.gateway6 addresses) else q.owed
+      paths := if changed then { q.paths with routes := q.paths.routes.filter (fun e => !e.key.ipv6) } else q.paths }
+    IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
+      s'.ip.host.config e4 addresses g4 g6 s'.ip post ∧
+      ReasmV6Stored (protocolConfig6 (hostOf s'.ip.host.config e4 addresses g4 g6)) post.reasm := by
+  obtain ⟨_, unchanged, configured⟩ := sync6_queue_clock s s' changed inv.memLaws run
+  cases changed with
+  | false =>
+    rw [unchanged rfl]
+    simpa only [inv.cfgEq, Bool.false_eq_true, ↓reduceIte] using And.intro inv stored
+  | true =>
+    have four : (4#usize).val = 4 := by scalar_tac
+    simp only [↓reduceIte]
+    have valid := sync6_config_ok s s' true inv run addressesValid ipv6Mtu
+    have shape := (sync6_host_frame s s' true inv.memLaws run).2 rfl
+    obtain ⟨_, reasm, _⟩ := sync6_state_frame s s' true inv.memLaws run
+    obtain ⟨_, _, host, gateway, _, _, _, addressCount, config, _, _, _, _, _, _, capacity, _⟩ :=
+      configure6_queue_clock s s' inv.memLaws (configured rfl)
+    have sameMtu : s'.ip.host.config.mtu = c.mtu := by rw [config, inv.cfgEq]
+    have sameHop4 : hop4For s'.ip.host.config e4 = hop4For c e4 := by rw [config, inv.cfgEq]; rfl
+    have sameLimit4 : FictionetSpec.Ip.Host.limit4
+        (hostOf s'.ip.host.config e4 (s'.ip.host.v6.val.take s'.ip.host.v6_len.val) g4 g6) =
+        FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) := by rw [config, inv.cfgEq]; rfl
+    obtain ⟨owed, count, size, _⟩ := sync6_owed_geometry s s' true q.owed inv.memLaws inv.owed
+      inv.icmpCountHalf inv.defaults.2.2 run
+    obtain ⟨_, paths, owedOk⟩ := sync6_owed_refines s s' true inv run
+    refine ⟨{
+      memLaws := inv.memLaws
+      cfgEq := rfl
+      cfgOk := valid
+      pmax := by rw [shape, sameMtu]; exact inv.pmax
+      addr4 := by rw [shape]; exact inv.addr4
+      addr6 := ⟨s'.ip.host.v6.to_slice, rfl, ?_, by simp only [Std.Array.val_to_slice]⟩
+      groups4 := by rw [shape]; exact inv.groups4
+      groups6 := by rw [shape]; exact inv.groups6
+      last4 := by rw [shape, sameHop4]; exact inv.last4
+      last4Redir := by rw [shape]; exact inv.last4Redir
+      last6 := by
+        rw [shape]
+        intro source destination hop impossible
+        have contradiction := congrArg (fun value => value.2.2) impossible
+        cases contradiction
+      reasm := (sync6_reasm_inv s s' true inv stored run).1
+      reasmV4Ok := sync6_v4_expirable s s' true (q := q) inv stored run valid
+      owed := owed
+      icmpCountHalf := by rw [count]; exact inv.icmpCountHalf
+      icmpSize := by rw [size, sameMtu]; exact inv.icmpSize
+      owedOk := owedOk
+      limit := by rw [shape]; exact inv.limit
+      limit4 := by rw [shape]; exact inv.limit4
+      limitNow := by rw [shape]; exact inv.limitNow
+      paths := paths
+      sent4Atomic := inv.sent4Atomic
+      heldNone := inv.heldNone
+      defaults := by rw [shape]; simpa only [config, inv.cfgEq] using inv.defaults
+      frozen := by rw [reasm, count, sameLimit4]; exact inv.frozen
+      sound := inv.sound
+      v4Live := inv.v4Live
+      pmtu := by rw [shape, sameMtu]; exact inv.pmtu
+      holdNone := by rw [reasm]; exact inv.holdNone }, stored⟩
+    rw [addressCount]
+    simpa only [Slice.length, Std.Array.val_to_slice, s'.ip.host.v6.property, four] using capacity
+
+#print axioms sync6_post_inv
+
+end Sync6Reassembly
 
 /-- When actual Link preparation has no upward notice to drain, native
 prepare_link keeps the complete IP state while installing the selected
