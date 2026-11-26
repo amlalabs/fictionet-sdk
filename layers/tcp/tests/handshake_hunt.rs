@@ -252,3 +252,136 @@ fn time_wait_reopen_by_syn_without_timestamps() {
         "a SYN,ACK answers the SYN"
     );
 }
+
+/// A from port 10000 to B:80, both offering Timestamps, B with TOS 0x28
+/// set on its listener; the connection agreed Timestamps and was closed,
+/// `b_first` saying which end closed first and so waits in TIME-WAIT.
+fn closed_with_timestamps(b_first: bool) -> (Host, Host) {
+    let mut a = made(1, 65536, 7);
+    let mut b = passive_b();
+    b.rows[0].set_timestamps(true);
+    b.rows[0].set_tos(0x28);
+    a.connect(
+        0,
+        Ends {
+            network: A_TO_B,
+            local_port: 10000,
+            remote_port: 80,
+        },
+        0,
+    )
+    .unwrap();
+    a.rows[0].set_timestamps(true);
+    settle(&mut a, &mut b, 0);
+    assert_eq!(b.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::On);
+    assert_eq!(a.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::On);
+    if b_first {
+        b.rows[0].close().unwrap();
+        settle(&mut a, &mut b, 10);
+        a.rows[0].close().unwrap();
+    } else {
+        a.rows[0].close().unwrap();
+        settle(&mut a, &mut b, 10);
+        b.rows[0].close().unwrap();
+    }
+    settle(&mut a, &mut b, 20);
+    (a, b)
+}
+
+/// The connection reopened from TIME-WAIT takes the listener's settings, as
+/// a fresh passive open would: B listened offering Timestamps with TOS
+/// 0x28, so a SYN with a newer TSval past the peer's FIN reopens B with
+/// Timestamps agreed (RFC 6191 section 2) and the same TOS.
+#[test]
+fn time_wait_reopen_keeps_the_listener_settings() {
+    let (_, mut b) = closed_with_timestamps(true);
+    assert_eq!(b.rows[0].state, State::TimeWait);
+    let next = fictionet_layer_tcp::wire(b.rows[0].recv.next);
+    let mut options = Summary::absent();
+    options.timestamps = Some(segment::Timestamps {
+        value: b.rows[0].ts_recent.wrapping_add(1_000),
+        echo: 0,
+    });
+    let syn = Outgoing {
+        source_port: 10000,
+        destination_port: 80,
+        sequence: next.wrapping_add(100_000),
+        acknowledgment: 0,
+        flags: F_SYN,
+        window: 65535,
+        urgent: 0,
+        options,
+    };
+    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
+    assert_eq!(b.rows[0].state, State::SynReceived);
+    assert_eq!(b.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::On);
+    assert_eq!(b.rows[0].tos, 0x28);
+    let got = drain(&mut b, 1_000);
+    assert!(
+        got.iter()
+            .any(|(d, _)| d.fields.flags & (F_SYN | F_ACK) == F_SYN | F_ACK
+                && d.options.timestamps.is_some()),
+        "a SYN,ACK with Timestamps answers the SYN"
+    );
+}
+
+/// RFC 6191 section 2: an actively opened row has no listener, so its
+/// reopened connection takes the reset settings and does not offer
+/// Timestamps; a SYN with an older TSval but a sequence number past the
+/// peer's FIN is then honored by its sequence number.
+#[test]
+fn time_wait_reopen_active_row_honors_older_tsval_by_sequence() {
+    let (mut a, _) = closed_with_timestamps(false);
+    assert_eq!(a.rows[0].state, State::TimeWait);
+    let next = fictionet_layer_tcp::wire(a.rows[0].recv.next);
+    let mut options = Summary::absent();
+    options.timestamps = Some(segment::Timestamps {
+        value: a.rows[0].ts_recent.wrapping_sub(1_000),
+        echo: 0,
+    });
+    let syn = Outgoing {
+        source_port: 80,
+        destination_port: 10000,
+        sequence: next.wrapping_add(100_000),
+        acknowledgment: 0,
+        flags: F_SYN,
+        window: 65535,
+        urgent: 0,
+        options,
+    };
+    let _ = a.take(&B_TO_A, &bytes_of(&B_TO_A, &syn, &[]), Syns::Taken, 1_000);
+    assert_eq!(a.rows[0].state, State::SynReceived);
+    assert_eq!(a.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::Off);
+    let got = drain(&mut a, 1_000);
+    assert!(
+        got.iter()
+            .any(|(d, _)| d.fields.flags & (F_SYN | F_ACK) == F_SYN | F_ACK),
+        "a SYN,ACK answers the SYN"
+    );
+}
+
+/// The listener offered Timestamps, so the reopened connection would use
+/// them: a SYN with an older TSval is not honored (RFC 6191 section 2) and
+/// the row stays in TIME-WAIT.
+#[test]
+fn time_wait_reopen_listener_with_timestamps_refuses_older_tsval() {
+    let (_, mut b) = closed_with_timestamps(true);
+    let next = fictionet_layer_tcp::wire(b.rows[0].recv.next);
+    let mut options = Summary::absent();
+    options.timestamps = Some(segment::Timestamps {
+        value: b.rows[0].ts_recent.wrapping_sub(1_000),
+        echo: 0,
+    });
+    let syn = Outgoing {
+        source_port: 10000,
+        destination_port: 80,
+        sequence: next.wrapping_add(100_000),
+        acknowledgment: 0,
+        flags: F_SYN,
+        window: 65535,
+        urgent: 0,
+        options,
+    };
+    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
+    assert_eq!(b.rows[0].state, State::TimeWait);
+}

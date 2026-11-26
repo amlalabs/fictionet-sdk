@@ -507,10 +507,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return false;
         }
         let seq_gt = lt32(wire(self.recv.next).wrapping_sub(1), seg.seq);
-        // RFC 6191 section 2: a SYN without a Timestamps option will not
-        // enable them for the new incarnation, so its sequence number
-        // alone decides, even when the previous incarnation used them.
+        // RFC 6191 section 2: Timestamps decide only when the new
+        // incarnation will use them: the SYN carries the option and this
+        // end offers them (`reopen_from_time_wait` keeps a passively opened
+        // row's settings and resets an actively opened one's). Otherwise
+        // the sequence number alone decides, even when the previous
+        // incarnation used them.
+        let offers = matches!(self.opened, Opened::Passive) & self.offer_timestamps;
         if matches!(self.agreed.stamps, Stamps::On)
+            && offers
             && let Some((tsval, _)) = seg.stamps
         {
             return seq_gt & (lt32(self.ts_recent, tsval) | (tsval == self.ts_recent));
@@ -521,7 +526,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Reopens a TIME-WAIT row on a fresh SYN (RFC 6191 section 2, RFC 9293
     /// section 3.6.1 MAY-2): saves the TIME-WAIT state in case the SYN turns
     /// out to be an old duplicate, records `tw_prev_max` so the new ISS is
-    /// strictly greater, and transitions to SYN-RECEIVED.
+    /// strictly greater, and transitions to SYN-RECEIVED. The new connection
+    /// takes the listener's settings, as a fresh passive open would: a
+    /// passively opened row keeps its own (it was the listener); an actively
+    /// opened row had none and takes the defaults a passive OPEN starts from.
     #[cold]
     #[inline(never)]
     pub fn reopen_from_time_wait(
@@ -570,7 +578,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let prev_max = self.send.max;
         let prev_ts_offset = self.send_cold.ts_offset;
         self.reopen.tw_at_far = false;
-        self.reset_settings();
+        if matches!(self.opened, Opened::Passive) {
+            self.keep_alive_owed = crate::conn::KeepAlive::No;
+            self.keep_alive_at = FAR;
+            self.user_timeout_at = FAR;
+        } else {
+            self.reset_settings();
+        }
         self.accept_syn(
             decoded.options.mss,
             decoded.options.window_scale,
