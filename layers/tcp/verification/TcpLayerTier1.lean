@@ -863,7 +863,10 @@ theorem take_report_rfc {B E : Type}
     (c.reports.pending = true → c.reports.close = .Normal →
       rep = some .ClosedNormally ∧ c'.reports.close = .None) ∧
     (c.reports.pending = true → c.reports.close = .Aborted →
-      rep = some .Aborted ∧ c'.reports.close = .None) ∧
+      if c.reports.r1 then
+        rep = some .ExcessiveRetransmission ∧ c'.reports.close = .Aborted ∧
+          c'.reports.r1 = false ∧ c'.reports.pending = true
+      else rep = some .Aborted ∧ c'.reports.close = .None) ∧
     (c.reports.pending = true → c.reports.close = .Closing →
       rep = some .Closing ∧ c'.reports.close = .None) ∧
     (c.reports.pending = true → c.reports.close = .None → c.reports.urgent = true →
@@ -883,34 +886,38 @@ theorem take_report_rfc {B E : Type}
     have e := Prod.mk.inj (ok_inj h)
     exact ⟨e.1.symm, e.2.symm⟩
   · intro hp hcl
-    rw [hp, hcl] at h
-    simp only [↓reduceIte, bind_ok, uncurry_apply_pair, Bool.false_eq_true,
-      refresh_has_report_eq] at h
-    have e := Prod.mk.inj (ok_inj h)
-    exact ⟨e.1.symm, by rw [← e.2]⟩
+    cases hr : c.reports.r1 <;>
+      simp_all only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
+        refresh_has_report_eq] <;>
+      have e := Prod.mk.inj (ok_inj h) <;>
+      exact ⟨e.1.symm, by rw [← e.2]⟩
   · intro hp hcl
-    rw [hp, hcl] at h
-    simp only [↓reduceIte, bind_ok, uncurry_apply_pair, Bool.false_eq_true,
-      refresh_has_report_eq] at h
-    have e := Prod.mk.inj (ok_inj h)
-    exact ⟨e.1.symm, by rw [← e.2]⟩
+    cases hr : c.reports.r1
+    · simp_all only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
+        refresh_has_report_eq]
+      have e := Prod.mk.inj (ok_inj h)
+      exact ⟨e.1.symm, by rw [← e.2]⟩
+    · simp_all only [bind_ok, uncurry_apply_pair, ↓reduceIte]
+      have e := Prod.mk.inj (ok_inj h)
+      exact ⟨e.1.symm, by rw [← e.2], by rw [← e.2], by rw [← e.2]⟩
   · intro hp hcl
-    rw [hp, hcl] at h
-    simp only [↓reduceIte, bind_ok, uncurry_apply_pair, Bool.false_eq_true,
-      refresh_has_report_eq] at h
-    have e := Prod.mk.inj (ok_inj h)
-    exact ⟨e.1.symm, by rw [← e.2]⟩
+    cases hr : c.reports.r1 <;>
+      simp_all only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
+        refresh_has_report_eq] <;>
+      have e := Prod.mk.inj (ok_inj h) <;>
+      exact ⟨e.1.symm, by rw [← e.2]⟩
   · intro hp hcl hurg
-    rw [hp, hcl, hurg] at h
-    simp only [↓reduceIte, bind_ok, uncurry_apply_pair, refresh_has_report_eq] at h
-    have e := Prod.mk.inj (ok_inj h)
-    exact ⟨e.1.symm, by rw [← e.2]⟩
+    cases hr : c.reports.r1 <;>
+      simp_all only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
+        refresh_has_report_eq] <;>
+      have e := Prod.mk.inj (ok_inj h) <;>
+      exact ⟨e.1.symm, by rw [← e.2]⟩
   · intro hp hcl hurg hicmp
-    rw [hp, hcl, hurg, hicmp] at h
-    simp only [↓reduceIte, bind_ok, uncurry_apply_pair, Bool.false_eq_true,
-      refresh_has_report_eq] at h
-    have e := Prod.mk.inj (ok_inj h)
-    exact ⟨e.1.symm, by rw [← e.2]⟩
+    cases hr : c.reports.r1 <;>
+      simp_all only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
+        refresh_has_report_eq] <;>
+      have e := Prod.mk.inj (ok_inj h) <;>
+      exact ⟨e.1.symm, by rw [← e.2]⟩
   · intro hp hcl hurg hicmp hr1
     rw [hp, hcl, hurg, hicmp, hr1] at h
     simp only [↓reduceIte, bind_ok, uncurry_apply_pair, Bool.false_eq_true,
@@ -1356,7 +1363,10 @@ theorem upward_reports_and_urgent_rfc {M Bf Rn Rw Ow Message : Type}
     ((c.reports.pending = true → c.reports.close = .Normal →
         rep = some .ClosedNormally ∧ c_rep.reports.close = .None) ∧
       (c.reports.pending = true → c.reports.close = .Aborted →
-        rep = some .Aborted ∧ c_rep.reports.close = .None) ∧
+        if c.reports.r1 then
+          rep = some .ExcessiveRetransmission ∧ c_rep.reports.close = .Aborted ∧
+            c_rep.reports.r1 = false ∧ c_rep.reports.pending = true
+        else rep = some .Aborted ∧ c_rep.reports.close = .None) ∧
       (c.reports.pending = true → c.reports.close = .Closing →
         rep = some .Closing ∧ c_rep.reports.close = .None) ∧
       (c.reports.pending = true → c.reports.close = .None → c.reports.urgent = true →
