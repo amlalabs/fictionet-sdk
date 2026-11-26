@@ -185,7 +185,8 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
         rw [hrst_eq] at hstep
         obtain ⟨e1, e2⟩ := ok_pair_inj hstep
         obtain ⟨hrep, hcc⟩ := hng (by rw [← e1]; intro hh; cases hh)
-        refine Outcome.replyRst (by rw [hrep, ← e1]; rfl) ?_ hrst_eq (by rw [hcc, ← e2])
+        refine Outcome.replyRst (by rw [hrep, ← e1]; rfl) ?_ hrst_eq (by rw [hcc, ← e2]) has hrs
+          ⟨ack, hack_l, hrange.1, by omega⟩
         refine hunproc .replyRst false (by decide) (fun hh => by cases hh) ?_
         refine actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
         refine sr_ack rb key a p _ _ env.phase hrs (hsynX _ _ _ _) has ?_

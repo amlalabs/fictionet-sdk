@@ -1,0 +1,153 @@
+import TcpLayerTopHandshakeSynRecvFront
+import TcpLayerTopDataGeneralRx
+import TcpLayerTopDataTake
+
+/-! # Phase 1 (`Handshake`): the SYN-RECEIVED arrival as the record's log reads it
+
+The arms of the SYN-RECEIVED arrival log the decision `openRx` on the row
+after its clock step (`{ row with now := eff }`), at the stepped clock, on
+the octets and IP facts the host form read (`arrOf`). These lemmas give the
+host-side facts every step theorem (`arrive_nonProcess_step_rel`,
+`arrive_reset_step_rel`) takes for that decision:
+
+* `input_arrOf`: the decision's input is the segment the host form read;
+* `synRecv_rx_facts`: its time is the clock, the host form's reading below is
+  the segment on the record's pair, its ports and local address fit the
+  pair, it names no return route, it goes to the record (`Dispatch .tcb`),
+  and the pair's network is the swapped segment network.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv TcpLayerTopAssembly
+open TcpLayerTopHandshakeSynRecvFront TcpLayerTopHandshakeArriveBase
+open TcpLayerTopDataGeneralRx
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopHandshakeSynRecvArmOtherRx
+
+/-- The decision's input is the segment the host form read. -/
+theorem input_arrOf {B E : Type} (srcA dstA : fictionet_core.addresses.Address)
+    (segIn : TcpProtoSpec.SegmentIn) (seg : TcpProtoSpec.Segment) (c : conn.Conn B E) (t : Nat)
+    (act : RxAction) (ceHon : Bool) (q : List UInt32) (samp : Option UInt32) :
+    (openRx c t segIn.bytes (arrOf srcA dstA segIn seg).arrival act ceHon q samp).input segIn.ip =
+      segIn := by
+  obtain ⟨b, ⟨u, bd, sv, mo, ce, rr⟩, ip⟩ := segIn
+  rfl
+
+/-- The record's pair is the arrival's pair. -/
+theorem pair_of_front {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {now : U64}
+    {srcA dstA : fictionet_core.addresses.Address}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {sg : arrive.Seg} {ends : conn.Ends} {inc : Inc Msg}
+    (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+      eff s0 s2 back2 sg ends)
+    (hft : HasFourTuple row.state)
+    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc) :
+    inc.pair = (arrOf srcA dstA segIn seg).pair :=
+  (hm.pair_eq hft).symm.trans F.pair_eq.symm
+
+/-- The host-side facts of the decision `openRx` on the row after its clock
+step, at the stepped clock, on the segment the host form read. -/
+theorem synRecv_rx_facts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
+    {srcA dstA : fictionet_core.addresses.Address}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {sg : arrive.Seg} {ends : conn.Ends} {cs : Nat → List (Inc Msg)} {inc : Inc Msg}
+    (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+      eff s0 s2 back2 sg ends)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hft : HasFourTuple row.state)
+    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
+    (hret : segIn.facts.returnRoute = none)
+    (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
+      .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
+    (hnet_pair : ∀ sp dp : UInt16,
+      HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ = some (netSwap (netOf net)))
+    (act : RxAction) (ceHon : Bool) (q : List UInt32) (samp : Option UInt32) :
+    let x := openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
+      act ceHon q samp
+    x.t = (tcpHostForm config.receive_bytes key).clock l now ∧
+    tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
+      .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input segIn.ip)) ∧
+    (x.seg.header.dstPort = inc.pair.localSocket.port ∧
+      x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
+      segIn.ip.localAddress = inc.pair.localSocket.address) ∧
+    (x.arrival.returnRoute.isSome → segIn.ip.ipOptions.any ipOptionUnderstood) ∧
+    Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair) ∧
+    network inc.pair = some (netSwap (netOf net)) := by
+  intro x
+  have hpair := pair_of_front F hft hm
+  refine ⟨F.clock_eq.symm, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [hbelow_eq, input_arrOf, hpair]; rfl
+  · rw [hpair]; exact ⟨rfl, rfl, hloc_eq⟩
+  · intro hs
+    have : x.arrival.returnRoute = none := hret
+    rw [this] at hs; cases hs
+  · rw [hpair]; exact (F.dispatch cs hR hRows).1
+  · rw [hpair]; exact hnet_pair _ _
+
+/-- `take_general` always finds the send-side marks of a reset it might owe. -/
+theorem resetMarks_exists {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) :
+    ∃ tos hop, TcpLayerTopHandshakeSynRecvTake.ResetMarks iR iM eR eM c tos hop := by
+  by_cases hcl : c.state = .Closed ∨ c.state = .Listen
+  · exact ⟨0#u8, none, fun _ => ⟨rfl, rfl⟩, fun h => absurd hcl (by tauto)⟩
+  · obtain ⟨tos, htos⟩ := TcpLayerTopDataTake.conn_tx_tos_spec iR iM eR eM c 0#u64 0#u64 arrive.RST
+    exact ⟨tos, c.hop_limit, fun h => absurd h hcl, fun _ => ⟨htos, rfl⟩⟩
+
+/-- The take when the row answers no reply and does not go back to LISTEN:
+`.Row at_`, the row written back, its report flag noted. -/
+theorem synRecv_take_none {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {now : U64}
+    {srcA dstA : fictionet_core.addresses.Address}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {sg : arrive.Seg} {ends : conn.Ends} {c' : conn.Conn Bf Rn}
+    (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+      eff s0 s2 back2 sg ends)
+    (hsr : row.state = .SynReceived)
+    (wr : Bool)
+    (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
+      Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
+    (hnot : ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true))
+    (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+        ok (.None, c'))
+    (hnl : c'.state ≠ .Listen) :
+    (if ce then Tcp.take_with_ce mem s net bytes syns true now
+      else Tcp.take mem s net bytes syns now) =
+      ok (.Row at_, { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
+        reports_owed := c'.reports.pending || s2.reports_owed }) := by
+  obtain ⟨present, ecr, hmarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
+  obtain ⟨tos, hop, hRM⟩ := resetMarks_exists mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+    mem.coreconvertAsMutSelf_RunsSliceRunInst c'
+  have hS : TcpLayerTopHandshakeSynRecvTake.SettleStep mem { s2 with rows := back2 (some c') } at_
+      { row with now := eff } c' { s2 with rows := back2 (some c') } :=
+    ⟨fun h => absurd h.2 hnl, fun _ => rfl⟩
+  exact ((F.take_spec hsr wr present ecr hmarks hrw).2 hnot .None c' tos hop _ hopen hRM hS).1 rfl
+
+end TcpLayerTopHandshakeSynRecvArmOtherRx
