@@ -757,6 +757,10 @@ theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · exact absurd hclose.state hst
         · exact hRows.live_no_close_report j r' hsl0 hst
+      est_fin_unsent := fun j r' hsl' established => by
+        rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
+        · rw [hclose.state] at established; cases established
+        · exact hRows.est_fin_unsent j r' hsl0 established
       rx_shift_eq := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · rw [hclose.recv_storage]; exact hRows.rx_shift_eq j row hslot

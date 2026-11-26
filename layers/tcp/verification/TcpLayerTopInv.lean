@@ -898,6 +898,8 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   live_no_reset : ∀ i row, SlotSome mem s i row → row.state ≠ .Closed → row.reset = conn.Reset.None
   live_no_close_report : ∀ i row, SlotSome mem s i row → row.state ≠ .Closed →
     row.reports.close = conn.CloseReport.None
+  est_fin_unsent : ∀ i row, SlotSome mem s i row →
+    row.state = .Established → ∀ at' : U64, row.send.fin ≠ conn.Fin.Sent at'
   rx_shift_eq : ∀ i row, SlotSome mem s i row →
     tcpShiftFor ((bufLaw laws).view row.recv.buffer.storage).length =
       tcpShiftFor config.receive_bytes.val

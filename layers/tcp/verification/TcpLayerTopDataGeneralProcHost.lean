@@ -476,7 +476,7 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
     · rw [hcs'_other nm0 same] at member
       exact hRows.listen_start_clean nm0 oldNamed inc0 member next
   have hRows' : RowsInv mem laws config key s' cs' (l ++ es) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', listenClean,
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', listenClean,
       ?_, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hs'_cnt]; exact hc, hle⟩
     · intro i r0 g hs0 hnm
@@ -495,6 +495,10 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
       rcases hslot_rel i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0; exact hok.live_no_close_report hne0
       · exact hRows.live_no_close_report i r0 hs hne0
+    · intro i r0 hs0 established
+      rcases hslot_rel i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
+      · subst i; subst r0; exact hok.est_fin_unsent established
+      · exact hRows.est_fin_unsent i r0 hs established
     · intro i r0 hs0
       rcases hslot_rel i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0; exact hok.rx_shift_eq

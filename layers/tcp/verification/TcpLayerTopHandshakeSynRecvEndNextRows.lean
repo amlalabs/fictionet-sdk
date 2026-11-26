@@ -213,7 +213,7 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key s s' cs l now at_ r
     fun i r0 hi => endCs_ne cs (hother i r0 hi)
   refine
     { count_ok := ?_, gen_mono := ?_, cold_mask_sound := ?_, live_no_reset := ?_,
-      live_no_close_report := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_,
+      live_no_close_report := ?_, est_fin_unsent := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_,
       syn_una_iss_sync := ?_, ts_offset_sync := ?_, receive_shift_sync := ?_,
       pre_sync_clean := ?_, send_max_le_buf := ?_,
       reopen_no_syn_data := endNext_reopClean H hRows, listen_start_clean := ?_,
@@ -237,6 +237,10 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key s s' cs l now at_ r
     rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
     · rw [H.reports_kept.1]; exact hRows.live_no_close_report i row H.slot hne_cl
     · exact hRows.live_no_close_report i r0 hs hne0
+  · intro i r0 hs' established
+    rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
+    · exact False.elim (H.not_established established)
+    · exact hRows.est_fin_unsent i r0 hs established
   · intro i r0 hs'
     rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
     · rw [H.rx_storage]; exact hRows.rx_shift_eq i row H.slot

@@ -155,6 +155,7 @@ theorem slotInv_ecn_release
       cold_mask_sound := hsound'
       live_no_reset := h.live_no_reset
       live_no_close_report := h.live_no_close_report
+      est_fin_unsent := h.est_fin_unsent
       rx_shift_eq := h.rx_shift_eq
       retrans_limits_wf := h.retrans_limits_wf
       syn_una_iss_sync := h.syn_una_iss_sync

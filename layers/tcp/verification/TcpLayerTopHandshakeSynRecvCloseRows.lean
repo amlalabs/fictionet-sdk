@@ -120,7 +120,7 @@ theorem close_rowsInv (H : CloseStep mem laws config key s s' cs l now at_ row r
     TcpLayerTopDataRelOnTime.closed_inc_ended_timed_of_rowsInv hclk' hR' hreop' hlis' hnm0 hinc0 hend
   refine
     { count_ok := ?_, gen_mono := ?_, cold_mask_sound := ?_, live_no_reset := ?_,
-      live_no_close_report := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_,
+      live_no_close_report := ?_, est_fin_unsent := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_,
       syn_una_iss_sync := ?_, ts_offset_sync := ?_, receive_shift_sync := ?_,
       pre_sync_clean := ?_, send_max_le_buf := ?_, reopen_no_syn_data := hreop',
       listen_start_clean := hlis', all_syns_ws := ?_, slot_wf := ?_,
@@ -143,6 +143,10 @@ theorem close_rowsInv (H : CloseStep mem laws config key s s' cs l now at_ row r
     rcases close_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
     · exact absurd H.closed hne0
     · exact hRows.live_no_close_report i r0 hs hne0
+  · intro i r0 hs' established
+    rcases close_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
+    · rw [H.closed] at established; cases established
+    · exact hRows.est_fin_unsent i r0 hs established
   · intro i r0 hs'
     rcases close_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
     · rw [H.rx_storage]; exact hRows.rx_shift_eq i row H.slot
