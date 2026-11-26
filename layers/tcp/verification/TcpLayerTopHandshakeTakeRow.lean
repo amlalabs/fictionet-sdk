@@ -25,15 +25,15 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeTakeRow
 
-private theorem seg_stamps_none (sg : arrive.Seg) (h : sg.stamps = none) :
+theorem seg_stamps_none (sg : arrive.Seg) (h : sg.stamps = none) :
     ({ sg with stamps := none } : arrive.Seg) = sg := by
   cases sg; cases h; rfl
 
-private theorem seg_stamps_some (sg : arrive.Seg) (p : U32 × U32) (h : sg.stamps = some p) :
+theorem seg_stamps_some (sg : arrive.Seg) (p : U32 × U32) (h : sg.stamps = some p) :
     ({ sg with stamps := some p } : arrive.Seg) = sg := by
   cases sg; cases h; rfl
 
-private theorem with_state_self {B E : Type} (r : conn.Conn B E) (st : conn.State)
+theorem with_state_self {B E : Type} (r : conn.Conn B E) (st : conn.State)
     (h : r.state = st) : ({ r with state := st } : conn.Conn B E) = r := by
   subst h; rfl
 
