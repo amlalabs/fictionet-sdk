@@ -102,7 +102,7 @@ def arrive.Conn.can_reopen_time_wait
                 | some p =>
                   let (tsval, _) := p
                   let b7 ← seq.lt32 self.ts_recent tsval
-                  ok (seq_gt && (b7 || (tsval = self.ts_recent)))
+                  ok (b7 || ((tsval = self.ts_recent) && seq_gt))
               else ok seq_gt
             else ok seq_gt
   else ok false
