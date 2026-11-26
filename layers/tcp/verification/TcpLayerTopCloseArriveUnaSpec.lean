@@ -2012,13 +2012,14 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
           (c.congestion.repair = congestion.Repair.Partial →
             cg.cwnd.val = dupCwnd c.cc.algorithm cg.ssthresh.val c.congestion.mss.val))) ∧
       (¬ DuplicateFirstGuard c window → ka = c.karn.active) ∧
-      (DuplicateFirstGuard c window → PrevLossCap c = true → PreviousLossCapOutcome c cg) := by
+      (DuplicateFirstGuard c window → PrevLossCap c = true → PreviousLossCapOutcome c cg) ∧
+      (c.agreed.ecn = .Off → ecn' = c.ecn) := by
   unfold arrive.Conn.duplicate
   by_cases hskip : (¬ c.has_rx_ack_window) || (c.last_rx_ack_window != window)
   · refine ⟨c.cold_mask, c.resend, c.congestion, c.karn.active, c.ecn, c.send_cold, c.cc.cubic,
       by simp only [hskip, ↓reduceIte], hwf, rfl, hcms, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       fun hg => absurd hskip (by rw [hg.1, hg.2.1]; simp), fun _ => rfl,
-      fun hg => absurd hskip (by rw [hg.1, hg.2.1]; simp)⟩
+      (fun hg => absurd hskip (by rw [hg.1, hg.2.1]; simp)), fun _ => rfl⟩
   · have hsk : c.has_rx_ack_window = true ∧ c.last_rx_ack_window = window := by
       revert hskip
       cases c.has_rx_ack_window <;> by_cases hw : c.last_rx_ack_window = window <;> simp [hw]
@@ -2170,6 +2171,7 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
           karn := { c.karn with active := ka1 }, ecn := ecn1, send_cold := sc1,
           cc := { c.cc with cubic := cb1 } } ∧
         ecn1.enabled = c.ecn.enabled ∧ ecn1.ece_owed = c.ecn.ece_owed ∧ ecn1.timer_hold = c.ecn.timer_hold ∧
+        (c.agreed.ecn = .Off → ecn1 = c.ecn) ∧
         sc1.urgent = c.send_cold.urgent ∧ sc1.urgent_active = c.send_cold.urgent_active ∧
         sc1.path_mss = c.send_cold.path_mss ∧
         sc1.ts_bytes_at = c.send_cold.ts_bytes_at ∧ sc1.ts_bytes = c.send_cold.ts_bytes ∧
@@ -2197,7 +2199,7 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
             send_cold := c.send_cold, cc := { c.cc with cubic := cb1 } } :=
           coldMaskSound_of_fields hcms rfl rfl rfl rfl rfl rfl hfast_was (fun h => htimeout (hrcy2 ▸ h)) rfl rfl rfl rfl rfl rfl id rfl rfl
         refine ⟨c.cold_mask, c.resend, cg2, c.karn.active, c.ecn, c.send_cold, ?_,
-          hwf2, rfl, hsound, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+          hwf2, rfl, hsound, rfl, rfl, rfl, (fun _ => rfl), rfl, rfl, rfl, rfl, rfl, rfl,
           (fun h => by cases h), fun _ => ⟨rfl, rfl⟩⟩
         simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
       | First =>
@@ -2327,6 +2329,7 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
           by dsimp only [ecn1]; cases c.agreed.ecn <;> rfl,
           by dsimp only [ecn1]; cases c.agreed.ecn <;> rfl,
           by dsimp only [ecn1]; cases c.agreed.ecn <;> rfl,
+          (fun off => by simp only [ecn1, off]),
           hu2, hua2, hpm2, htba2, htb2, hto2,
           fun _ => ⟨rfl, rfl, rfl, hlfB, hrcy3, hrcv3, hm3, hrep3, hss3, hcw3, hcap3, hcapBounds⟩, fun h => absurd rfl h⟩
         rw [hs2_ok, bind_ok, hc3_ok, bind_ok]
@@ -2353,7 +2356,7 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
           change conn.Conn.refresh_cold_mask iR iM eR eM _ = _
           rw [show _ = c_pre from heta, hcm1]
     obtain ⟨cm1, rs1, cg3, ka1, ecn1, sc1, hs1_ok, hwf3, hdef1, hsound1,
-      he1, he2, he3, hu1, hua1, hpm1, htba1, htb1, hto1, hs1F, hs1N⟩ := hs1
+      he1, he2, he3, heOff, hu1, hua1, hpm1, htba1, htb1, hto1, hs1F, hs1N⟩ := hs1
     let self1 : conn.Conn B E := { c with
       cold_mask := cm1, resend := rs1, congestion := cg3,
       karn := { c.karn with active := ka1 }, ecn := ecn1, send_cold := sc1,
@@ -2475,7 +2478,7 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
     refine ⟨cm1, rs2, { cg3 with cwnd := cw2 }, ka1, ecn1, sc2, cb1, ?run,
       hwf3, hdef1, hsound2, he1, he2, he3,
       hu2.trans hu1, hua2.trans hua1, hpm2.trans hpm1, htba2.trans htba1, htb2.trans htb1, hto2.trans hto1,
-      hG, hNG, ?caps⟩
+      hG, hNG, ?caps, heOff⟩
     case caps =>
       intro hg hcap
       have hres : res1 = conn.Resend.First := hiff1.mpr hg.2.2

@@ -293,7 +293,7 @@ private theorem arrive_row_with_reopen_spec {B E : Type}
       exact ⟨{ row1 with now := now1 }, rfl,
         ⟨htp1.state, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl⟩, hntw1⟩
+         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, id⟩, hntw1⟩
   obtain ⟨row1b, hrun1b, htp1b, hntw1b⟩ := hrow1_step
   have htp02 : TwPreserved row0 row1b now1 := htp1.trans htp1b
   have hcan2 := htp02.can_reopen htw0 seg hcan
@@ -1835,7 +1835,7 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
           rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
           · exact reopen_echo_negotiated _ _ _ _ (bufLaw laws) hreop_ok
               (EchoRow.frame (hRows.echo_negotiated j row hslot)
-                (congrArg conn.Agreed.ecn htp02.agreed) htp02.ecn_ece
+                (congrArg conn.Agreed.ecn htp02.agreed) htp02.ecn_ece htp02.ecn_hold htp02.ecn_red
                 htp02.reopen).1
           · exact hRows.echo_negotiated j r' hsl0
         rx_shift_eq := fun j r' hsl' => by

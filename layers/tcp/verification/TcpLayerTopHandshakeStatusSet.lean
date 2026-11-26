@@ -2640,7 +2640,8 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           · exact hrows.est_fin_none j rj hsj
         echo_negotiated := fun j rj hsj => by
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-          · exact EchoRow.frame (hrows.echo_negotiated i row hslot) (congrArg conn.Agreed.ecn hpres.agreed) hstep.ecn_ece hpres.reopen
+          · exact EchoRow.frame (hrows.echo_negotiated i row hslot) (congrArg conn.Agreed.ecn hpres.agreed)
+              hstep.ecn_ece (hstep.ecn_th.trans ·) hstep.ecn_red hpres.reopen
           · exact hrows.echo_negotiated j rj hsj
         rx_shift_eq := fun j rj hsj => by
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
@@ -3465,7 +3466,8 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
             · exact hrows.est_fin_none j rj hsj
           echo_negotiated := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · exact EchoRow.frame (hrows.echo_negotiated nm.row row hslot) (congrArg conn.Agreed.ecn hpres.agreed) hwf.ecn_ece hpres.reopen
+            · exact EchoRow.frame (hrows.echo_negotiated nm.row row hslot) (congrArg conn.Agreed.ecn hpres.agreed)
+                hwf.ecn_ece (hwf.ecn_th.trans ·) hwf.ecn_red hpres.reopen
             · exact hrows.echo_negotiated j rj hsj
           rx_shift_eq := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩

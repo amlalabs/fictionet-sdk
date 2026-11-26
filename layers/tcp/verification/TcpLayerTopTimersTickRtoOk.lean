@@ -1514,8 +1514,9 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
   case ecn_sync =>
     change row.ecn.ece_owed = r.ecn.ece_owed ∧ row.ecn.timer_hold = false ∧
       row.ecn.cwr_owed = (if rtoZwp r then r.ecn.cwr_owed else
-        match r.agreed.ecn with | .Off => r.ecn.cwr_owed | .On => true) at ecn
-    obtain ⟨echo, hold, cwr⟩ := ecn
+        match r.agreed.ecn with | .Off => r.ecn.cwr_owed | .On => true) ∧
+      (r.agreed.ecn = .Off → row.ecn.reduced_until = r.ecn.reduced_until) at ecn
+    obtain ⟨echo, hold, cwr, _⟩ := ecn
     refine ecn_sync_backoff hrm (unchanged .state (by decide)) (unchanged .agreed (by decide))
       echo ?_ ?_ ?_ hold clk.val (rtoCong inc r row.congestion) (rtoR1Hit r clk) (rtoR1Report r clk)
     · intro before
@@ -2070,8 +2071,12 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     live_no_reset := by simpa only [state, fields.reset_eq] using slot.live_no_reset
     live_no_close_report := by simpa only [state, fields.close_report_eq] using slot.live_no_close_report
     est_fin_none := by simpa only [state, fin] using slot.est_fin_none
-    echo_negotiated := EchoRow.frame slot.echo_negotiated (congrArg conn.Agreed.ecn agreed)
-      ecn.1 fields.reopen_eq
+    echo_negotiated := ⟨by
+      intro off
+      have priorOff : r.agreed.ecn = .Off := (congrArg conn.Agreed.ecn agreed).symm.trans off
+      obtain ⟨owed, _, reduced⟩ := slot.echo_negotiated.1 priorOff
+      exact ⟨ecn.1.trans owed, ecn.2.1, (ecn.2.2.2 priorOff).trans reduced⟩,
+      by rw [fields.reopen_eq]; exact slot.echo_negotiated.2⟩
     rx_shift_eq := by simpa only [recvBuf] using slot.rx_shift_eq
     retrans_limits_wf := by
       simpa only [stableLimits.1, stableLimits.2, fields.syn_limit_eq] using slot.retrans_limits_wf
