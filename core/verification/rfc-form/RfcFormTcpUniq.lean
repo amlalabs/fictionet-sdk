@@ -1431,6 +1431,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                     | closed _ c0 =>
                       cases c0 with
                       | toListenTimeout => simp only at hnext2; split at hnext2 <;> cases hnext2
+                      | hardIcmp passive => cases passive <;> simp at hnext2
                       | _ => simp at hnext2
                     | _ => simp at hnext2
                 obtain ⟨x, hx_last, _⟩ := hlast_rx
@@ -1602,6 +1603,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                       split at h
                       · cases h
                       · rename_i hnr; simp only [hnr, ↓reduceIte]; rfl
+                    | hardIcmp _ => exact h
                     | _ => simp at h
                   | _ => simp at h
               cases r₂ with
@@ -1642,6 +1644,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                               split at hli
                               · cases hli
                               · rename_i hnr; simp only [hnr, ↓reduceIte]; rfl
+                            | hardIcmp _ => exact hli
                             | _ => simp at hli
                           | _ => simp at hli
                       exact hns.trans hns2
@@ -1858,6 +1861,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                               by_cases hr : c₁.toConn.start = .reopened
                               · exact hr
                               · simp only [hr, ↓reduceIte] at hns_r; cases hns_r
+                            | hardIcmp passive => cases passive <;> simp at hns_r
                             | _ => simp at hns_r
                           | _ => simp at hns_r
                       obtain ⟨-, -, hb_rel, hb_last⟩ := hb b₁ b₂ rfl rfl

@@ -1733,6 +1733,47 @@ theorem m6_pos_icmp_demux_evOk :
   refine ⟨hq, p1, rfl, hq, ?_, fun _ h => (Option.some.inj h).symm⟩
   exact r3c9Pos_recordAt_1_after_2
 
+private def hardIcmpForP1 : IcmpError Unit :=
+  mkIcmpError4 6 [10, 0, 0, 1] [10, 0, 0, 2] 12345 80 syn1Tx.seg.header.seq |>
+    fun e => { e with control := { e.control with bytes := [3, 3, 0, 0, 0, 0, 0, 0] } }
+
+private def hardIcmpTag : Tagged Unit := ⟨some p1, none, .entry (.icmp 5 hardIcmpForP1)⟩
+
+private def hardIcmpActiveClose : HostEv Unit :=
+  .conn 1 ⟨some p1, none, .entry (.wire (.closed 5 (.hardIcmp false)))⟩
+
+theorem active_opening_hard_icmp_closes_without_reset :
+    let c : Inc Unit := ⟨⟨.fresh, exWireAgreed, [],
+      [(evOpenActive p1 1).ev, evSyn1.ev, hardIcmpTag.ev]⟩, p1⟩
+    EvOk (fun n => if n = 1 then [c] else []) ((r3c9PosLog.take 2) ++ [.conn 1 hardIcmpTag])
+      hardIcmpActiveClose ∧
+    nextStart { c.toConn with own := c.own ++ [.entry (.wire (.closed 5 (.hardIcmp false)))] } =
+      .fresh := by
+  dsimp only
+  constructor
+  · refine ⟨hardIcmpTag, hardIcmpForP1, _, _, rfl, rfl, rfl, rfl, ?_,
+      ?_, Or.inr (by decide), ?_, ?_, ?_⟩
+    · decide +kernel
+    · decide +kernel
+    · decide +kernel
+    · decide +kernel
+    · change CloseOk exWireAgreed [.sent syn1Tx] 5 (.hardIcmp false)
+      exact Or.inl (phase_sent_syn _ _ (by decide +kernel))
+  · rfl
+
+theorem opening_hard_icmp_close_rejects_missing_error (cs : Nat → List (Inc Unit)) :
+    ¬ EvOk cs (r3c9PosLog.take 2) hardIcmpActiveClose := by
+  rintro ⟨tag, e, _, _, previous, event, _⟩
+  have syn : (subLog 1 (r3c9PosLog.take 2)).getLast? = some evSyn1 := rfl
+  have same := Option.some.inj (syn.symm.trans previous)
+  rw [← same] at event
+  cases event
+
+theorem hard_icmp_close_rejects_established {a : Agreed} {p : List Event} {t : Nat}
+    {passive : Bool} (state : phase a p = .synchronized) :
+    ¬ CloseOk a p t (.hardIcmp passive) := by
+  simp [CloseOk, state]
+
 /-- `M6` negative witness (1): an ICMP error quoting `p2`'s ports delivered to
 record `1` (which holds TCB `p1`) violates `HostForm.EvOk` — BOTH with
 `x.pair = some p1` AND with `x.pair = none`. -/
@@ -1979,6 +2020,13 @@ private def incPassiveSynRecvTimeout : Inc Unit :=
     [ (evOpenPassiveTag (some addr1) 10).ev
     , peerSynEv
     , .entry (.wire (.closed 50 .toListenTimeout)) ]⟩, p1⟩
+
+theorem passive_hard_icmp_close_keeps_listener_collision_rule :
+    let c : Conn Unit :=
+      { incPassiveSynRecvTimeout.toConn with
+        own := incPassiveSynRecvTimeout.own.dropLast ++ [.entry (.wire (.closed 50 (.hardIcmp true)))] }
+    nextStart c = .listen ∧ nextStart c none true = .fresh := by
+  exact ⟨rfl, rfl⟩
 
 private def incListenReturn : Inc Unit :=
   ⟨⟨.listen, exWireAgreed,
