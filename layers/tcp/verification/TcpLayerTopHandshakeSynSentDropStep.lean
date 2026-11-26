@@ -423,7 +423,7 @@ theorem arrive_transport_synSent_no_controls_ce {M Bf Rn Rw Ow : Type}
     hxt hb hfits hretRoute hdispatch net bytes sy true hdec hseg hign hfind
     hnow hwake htw hnrst hnsyn hnack
   obtain ⟨src0, dst0, net0, bytes0, sy0, ce0, segIn,
-    haddr0, hnet0, hbytes0, hsy0, hce0, -, -, -, -, -, -, htake_arr⟩ :=
+    haddr0, hnet0, hbytes0, hsy0, hce0, -, -, -, -, -, below, _, htake_arr⟩ :=
       TcpLayerTopHandshakeArriveBase.arrive_transport_setup mem proto dg h
   rw [haddr] at haddr0
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj haddr0)
@@ -438,7 +438,14 @@ theorem arrive_transport_synSent_no_controls_ce {M Bf Rn Rw Ow : Type}
   have ht : (if true then Tcp.take_with_ce mem s net bytes sy true now
       else Tcp.take mem s net bytes sy now) = ok (.Row at_, s') := by
     simpa only [Tcp.take_with_ce, ↓reduceIte] using htake
-  have harr := htake_arr s s' now (.Row at_) ht
+  have belowRx := below.symm.trans (by simpa only [hb_transport] using hb)
+  have input := congrArg (fun event : CallsBelow Msg => match event with
+    | .host (.segment _ _ item) => some item
+    | _ => none) belowRx
+  have unicast : segIn.facts.broadcastDestination = false := by
+    rw [Option.some.inj input]
+    exact (Bool.or_eq_false_iff.mp (show Lookup.discardsIngress x.arrival = false from hdispatch.1)).1
+  have harr := htake_arr s s' now (.Row at_) unicast ht
   rw [← hb_transport] at harr
   let ev : CallsEv Msg := .host (.conn (slotRecordId at_ row)
     ⟨some inc.pair, none, .entry (.received x m)⟩)

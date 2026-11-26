@@ -242,7 +242,13 @@ theorem arrive_transport_setup {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf 
           some (netSwap (netOf net))) ∧
       tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
         .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn) ∧
+      (∀ (s : Tcp M Bf Rn Rw Ow) (now eff : U64),
+        segIn.facts.broadcastDestination = true →
+        Tcp.step_clock mem s now = ok (eff, { s with clock := eff }) →
+        (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) =
+          ok (.Done, { s with clock := eff })) ∧
       (∀ (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (r : Arrived),
+        segIn.facts.broadcastDestination = false →
         (if ce then Tcp.take_with_ce mem s net bytes syns true now
          else Tcp.take mem s net bytes syns now) = ok (r, s') →
         (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) := by
@@ -334,18 +340,22 @@ theorem arrive_transport_setup {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf 
              returnRoute := none
              sourceUnspecified := unspecifiedSource (tcpToAddr srcA) } : StackBoundary.Arrival Unit)) hbd hsv)))
   refine ⟨srcA, dstA, net, bytes, syns, ce, segIn,
-    haddr, hnet_of, hbytes, hsyns, hce, rfl, rfl, rfl, rfl, hnet_pair, hbelow_eq, ?_⟩
-  intro s s' now r ht
-  simp only [tcpTakes,
-    Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive]
-  cases ce with
-  | true =>
-    simp only [↓reduceIte] at ht
-    simp only [haddr, hnet_of, hsyns, hce, hbytes, ht, bind_ok, uncurry_apply_pair, ↓reduceIte]
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at ht
-    simp only [haddr, hnet_of, hsyns, hce, hbytes, ht, bind_ok, uncurry_apply_pair,
-      Bool.false_eq_true, ↓reduceIte]
+    haddr, hnet_of, hbytes, hsyns, hce, rfl, rfl, rfl, rfl, hnet_pair, hbelow_eq, ?_, ?_⟩
+  · intro s now eff group clock
+    have arrived := TcpLayerHost.arrive_discard_group mem s now proto dg srcA dstA net
+      haddr hnet_of (by cases net <;> exact group)
+    rw [arrived]
+    unfold Tcp.step_clock at clock
+    by_cases advance : now > s.clock
+    · simp only [advance, ↓reduceIte] at clock ⊢
+      obtain ⟨rfl, _⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj clock)
+      rfl
+    · simp only [advance, ↓reduceIte] at clock ⊢
+      obtain ⟨rfl, _⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj clock)
+      rfl
+  · intro s s' now r group taken
+    exact TcpLayerHost.arrive_take_unicast mem s now proto dg srcA dstA net bytes syns ce r s'
+      haddr hnet_of (by cases net <;> exact group) hbytes hsyns hce taken
 
 /-! ## `ArriveObl` for malformed/dropped segments (unchanged `s`) -/
 
@@ -395,6 +405,52 @@ theorem arrive_transport_discarded_same {M Bf Rn Rw Ow : Type} {mem : memory.Mem
     (by simp [he, CallsEv.down, HostEv.down, downs, answer])
   exact ⟨.Done, { s with clock := eff }, harr, trivial, Or.inl ⟨[.host he], hRel', hAt, hOT,
     (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+
+/-- A decoded group arrival records silent discard, with only the native
+host clock advanced. This holds for every connection phase. -/
+theorem arrive_transport_group {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (src dst : fictionet_core.addresses.Address)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (input : TcpProtoSpec.SegmentIn) (seg : TcpProtoSpec.Segment)
+    (rel : TcpTopRel mem laws config key s l h)
+    (effVal : eff.val = max s.clock.val now.val)
+    (hostTime : ∀ e ∈ toHostLog l, ∀ t, e.time = some t →
+      t ≤ (tcpHostForm config.receive_bytes key).clock l now)
+    (arrived : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) =
+      ok (.Done, { s with clock := eff }))
+    (group : input.facts.broadcastDestination = true)
+    (inputBytes : input.bytes = tcpOcts bytes.val)
+    (localAddress : input.ip.localAddress = tcpToAddr dst)
+    (pairNet : ∀ sp dp : UInt16,
+      HostForm.network ⟨⟨tcpToAddr dst, dp⟩, ⟨tcpToAddr src, sp⟩⟩ =
+        some (netSwap (netOf net)))
+    (below : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
+      .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
+    (wire : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg)) :
+    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+  let arriving : HostForm.Arriving := ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩
+  let t := (tcpHostForm config.receive_bytes key).clock l now
+  let event : HostEv Msg := .ignored t arriving
+  have accepted : arriving.Accepted :=
+    ⟨netSwap (netOf net), pairNet _ _, by rw [inputBytes]; exact received_swap _ _ _ wire⟩
+  obtain ⟨nextRel, timing, onTime⟩ := step_host_non_conn_event
+    (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
+    now eff event rel effVal hostTime
+    (fun _ _ hc => by simp [event] at hc) rfl rfl
+    (fun _ cs _ => HostForm.evOk_ignored_group cs (toHostLog l) t arriving localAddress accepted group)
+    (fun _ _ _ hc => by simp [event] at hc)
+    (by simp [event, arriving, CallsEv.below, HostEv.below, hostBelowToCalls, tookBelow, answer, below])
+    (by simp [event, CallsEv.above, HostEv.above, tookAbove, answer])
+    (by simp [event, CallsEv.up, HostEv.up, ups, answer])
+    (by simp [event, CallsEv.down, HostEv.down, downs, answer])
+  exact ⟨.Done, _, arrived, trivial, Or.inl ⟨[.host event], nextRel, timing, onTime,
+    (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+
+#print axioms arrive_transport_setup
+#print axioms arrive_transport_group
 
 /-! ## `ArriveObl` for MUST-57 / MUST-63 `syn_ignored` segments (any `s`) -/
 
@@ -568,7 +624,7 @@ theorem arrive_transport_ignored {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
   obtain ⟨hRel', hAt, hOT⟩ := step_host_non_conn_event
     (xs := .below (.Upward (.Transport proto dg)) :: answer .Done) now eff he hRel heff hhost_le
     (fun _ _ hc => by simp [he] at hc) rfl rfl
-    (fun _ _ _ => ⟨hloc_eq, hacc, by simp [TcpProtoSpec.Lookup.Dispatch, hdisc_true]⟩)
+    (fun _ _ _ => ⟨hloc_eq, hacc, by simp [TcpProtoSpec.Lookup.Dispatch, Lookup.discardsIngress, hdisc_true]⟩)
     (fun _ _ _ hc => by simp [he] at hc)
     (by simp [he, arr, CallsEv.below, HostEv.below, hostBelowToCalls, tookBelow, answer, hbelow_eq])
     (by simp [he, CallsEv.above, HostEv.above, tookAbove, answer])

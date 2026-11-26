@@ -2881,13 +2881,15 @@ theorem arrive_transport_listen_syn_decoded
       ok (some at_))
     (selected : SlotSome mem s at_ row)
     (listen : row.state = .Listen)
+    (unicast : (dg.directed_broadcast ||
+      (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
     (rst : (Flags.ofNat decoded.fields.flags.val).rst = false)
     (ack : (Flags.ofNat decoded.fields.flags.val).ack = false)
     (syn : (Flags.ofNat decoded.fields.flags.val).syn = true) :
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨src', dst', net', bytes', syns', ce, input,
     actualAddresses, actualNetwork, actualDatagram, actualSyns, -, inputBytes, inputLocal,
-    broadcast, sourceValid, -, read, finish⟩ := arrive_transport_setup mem proto dg h
+    broadcast, sourceValid, -, read, _, finish⟩ := arrive_transport_setup mem proto dg h
   have pair : (src', dst') = (src, dst) := ok_inj (actualAddresses.symm.trans addresses)
   obtain ⟨sourceEq, destEq⟩ := Prod.mk.inj pair
   subst src'
@@ -2956,6 +2958,6 @@ theorem arrive_transport_listen_syn_decoded
     rel network decode admitSyn find selected listen
     (by rw [flags]; exact rst) (by rw [flags]; exact ack) synFlag receivedWire header
     mssChoice scaleChoice timestampChoice inputBytes inputLocal ipOptions returnRoute
-    inputAdmitted localUnicast read (fun r s' => finish s s' now r)
+    inputAdmitted localUnicast read (fun r s' => finish s s' now r (broadcast.trans unicast))
 
 end TcpLayerTopHandshakeArriveListenSyn
