@@ -866,14 +866,59 @@ private theorem advancing_ack_send_readback {B E : Type}
     maxSeq, phase.1, buffer.1, buffer.2, afterAgreed, phase.2, fun syn => karn established syn advancing rfl⟩
 
 open TcpLayerTopDataProcBurst in
-/-- A native Karn update and the endpoint history that accounts for its duration. -/
-def NativeKarnSample {B E : Type} (c after : conn.Conn B E) (inc : Inc Msg) (x : Rx)
+/-- A native RTT update and the endpoint history that accounts for its duration. -/
+def NativeReceiveRttSample {B E : Type} (c after : conn.Conn B E) (inc : Inc Msg) (x : Rx)
     (sample : fictionet_core.rtt.TcpSample) (valid : (RttProofs.config c.rtt_config).Valid) : Prop :=
   RttProofs.tcp after.rtt = RttSpec.FiniteTcp.observe
     ⟨RttProofs.config c.rtt_config, valid⟩ (RttProofs.tcp c.rtt) (RttProofs.sample sample) ∧
   (RttProofs.sample sample).Eligible ∧ after.karn.active = false ∧
   ReceiveRttWitness inc.agreed (entries inc.log) x
     (sample.acknowledged_at.val - sample.sent_at.val)
+
+open TcpLayerTopCloseArriveAckSpec TcpLayerTopDataGeneralGoAckObs
+  TcpLayerTopDataGeneralGoLog in
+private theorem advancing_ack_history_readback {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c after : conn.Conn B E}
+    {inc : Inc Msg} {rs : ReceiveState} {arv : Arrival} {x : Rx} (m : RecvMore)
+    {seg : arrive.Seg} {ack : U64}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (matched : RowMatchesInc lwB lwE l nm c inc)
+    (established : c.state = .Established) (synAcked : c.send.iss.val < c.send.una.val)
+    (shift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
+    (decode : SegRel seg arv.segment) (noSyn : arv.segment.header.flags.syn = false)
+    (isAck : arv.segment.header.flags.ack = true)
+    (arrival : x.arrival = arv) (process : x.d.action = .process)
+    (run : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sackLen = ok (.Go, after))
+    (lifted : seq.lift_seq c.send.una seg.ack = ok ack) (advancing : c.send.una.val < ack.val) :
+    ack.val ≤ c.send.max.val ∧
+    (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val ∧
+    acksNew inc.agreed inc.proto x = true ∧
+    TcpLayerTopCloseArriveAckSyncSpec.AckAdvancingKarn c after ack ∧
+    AckRttObservation iR iM eR eM c seg.stamps ack after.rtt env.rtt_valid := by
+  obtain ⟨inRange, _, iss, una, maxSeq, _, _, _, _, state, observations⟩ :=
+    advancing_ack_send_readback (row := after) lwB lwE env established run lifted advancing rfl
+  have afterFour : HasFourTuple after.state := by rw [state]; trivial
+  have sent := TcpLayerTopDataGeneralGoAckSndRow.go_snd_sync (m := m) lwB lwE env
+    matched established synAcked shift decode noSyn isAck arrival process run rfl afterFour
+    (by rw [iss, maxSeq]; have := env.una_le_max; omega)
+  have postUna : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val := by
+    have value := sent.2.1
+    rw [una, proto_procInc,
+      show (procInc inc [Entry.received x m]).agreed = inc.agreed from rfl] at value
+    simpa only [proj, List.filterMap_nil, List.append_nil] using value
+  have flight := env.flight_le
+  have ackNew : acksNew inc.agreed inc.proto x = true := by
+    unfold acksNew
+    rw [env.snd_una, postUna, ← TcpProtoSpec.SerialEquivalence.lt32_eq]
+    simp only [TcpProtoSpec.Before.lt32,
+      TcpLayerTopDataProcPos.ofNat32_sub_toNat (Nat.le_of_lt advancing) (by omega),
+      Bool.and_eq_true, decide_eq_true_eq]
+    constructor <;> omega
+  exact ⟨inRange, postUna, ackNew, observations synAcked⟩
 
 open TcpLayerTopCloseArriveAckSpec TcpLayerTopDataGeneralGoAckObs
   TcpLayerTopDataGeneralGoLog TcpLayerTopDataProcBurst in
@@ -899,21 +944,13 @@ theorem advancing_ack_karn_sample_history {B E : Type}
     (stamps : c.agreed.stamps = .Off)
     (tsval : conn.Conn.tx_tsval iR iM eR eM c = ok tv)
     (selected : ackRttSample c seg.stamps ack tv = some sample) :
-    NativeKarnSample c after inc x sample env.rtt_valid := by
-  obtain ⟨inRange, _, iss, una, maxSeq, _, _, _, _, state, observations⟩ :=
-    advancing_ack_send_readback (row := after) lwB lwE env established run lifted advancing rfl
-  have update := (observations synAcked).2 tv tsval
+    NativeReceiveRttSample c after inc x sample env.rtt_valid := by
+  obtain ⟨inRange, postUna, _, marker, observation⟩ :=
+    advancing_ack_history_readback lwB lwE m env matched established synAcked shift
+      decode noSyn isAck arrival process run lifted advancing
+  have update := observation tv tsval
   rw [selected] at update
   have four : HasFourTuple c.state := by rw [established]; trivial
-  have afterFour : HasFourTuple after.state := by rw [state]; trivial
-  have sent := TcpLayerTopDataGeneralGoAckSndRow.go_snd_sync (m := m) lwB lwE env
-    matched established synAcked shift decode noSyn isAck arrival process run rfl afterFour
-    (by rw [iss, maxSeq]; have := env.una_le_max; omega)
-  have postUna : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val := by
-    have value := sent.2.1
-    rw [una, proto_procInc,
-      show (procInc inc [Entry.received x m]).agreed = inc.agreed from rfl] at value
-    simpa only [proj, List.filterMap_nil, List.append_nil] using value
   by_cases picked : c.karn.active = true ∧ c.karn.seq.val ≤ ack.val ∧
       c.karn.sent_at.val ≤ c.now.val
   · simp only [ackRttSample, stamps, picked, true_and, ↓reduceIte, Option.some.injEq] at selected
@@ -923,7 +960,7 @@ theorem advancing_ack_karn_sample_history {B E : Type}
     have cleared : after.karn.active = false := by
       apply Bool.eq_false_iff.mpr
       intro stillActive
-      have beyond := ((observations synAcked).1.2.2 stillActive).2
+      have beyond := (marker.2.2 stillActive).2.1
       exact (Nat.not_lt_of_ge picked.2.1) beyond
     obtain ⟨acks, i, sent, more, index, entry, stream, covered, elapsed, once⟩ :=
       karn_sample_history matched four picked.1 env.iss_le_una flight
@@ -934,11 +971,76 @@ theorem advancing_ack_karn_sample_history {B E : Type}
 
 #print axioms advancing_ack_karn_sample_history
 
+open TcpLayerTopCloseArriveAckSpec TcpLayerTopDataProcBurst in
+/-- Match an advancing timestamp sample to an earlier sent echo with a
+certified age within one wire clock period. -/
+theorem advancing_ack_timestamp_sample_history {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c after : conn.Conn B E}
+    {inc : Inc Msg} {rs : ReceiveState} {arv : Arrival} {x : Rx} (m : RecvMore)
+    {seg : arrive.Seg} {ack : U64} {tv : U32} {sample : fictionet_core.rtt.TcpSample}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (matched : RowMatchesInc lwB lwE l nm c inc)
+    (established : c.state = .Established) (synAcked : c.send.iss.val < c.send.una.val)
+    (shift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
+    (decode : SegRel seg arv.segment) (noSyn : arv.segment.header.flags.syn = false)
+    (isAck : arv.segment.header.flags.ack = true)
+    (arrival : x.arrival = arv) (process : x.d.action = .process) (clock : x.t = c.now.val)
+    (run : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sackLen = ok (.Go, after))
+    (lifted : seq.lift_seq c.send.una seg.ack = ok ack) (advancing : c.send.una.val < ack.val)
+    {value echo : U32} {i : Nat} {sent : Tx} {more : SendMore} {sentStamp : UInt32 × UInt32}
+    (enabled : c.agreed.stamps = .On) (stamps : seg.stamps = some (value, echo))
+    (negotiated : tsOkNow inc.agreed inc.proto = true)
+    (index : i < (entries inc.log).length) (entry : (entries inc.log)[i]? = some (.sent sent more))
+    (sentHasStamp : sentStamp ∈ sent.seg.tsValues)
+    (echoMatches : UInt32.ofNat echo.val = sentStamp.1)
+    (encoded : sentStamp.1 = UInt32.ofNat sent.t + UInt32.ofNat c.send_cold.ts_offset.val)
+    (chronology : sent.t ≤ x.t) (fresh : x.t - sent.t < 4294967296)
+    (tsval : conn.Conn.tx_tsval iR iM eR eM c = ok tv)
+    (selected : ackRttSample c seg.stamps ack tv = some sample) :
+    NativeReceiveRttSample c after inc x sample env.rtt_valid := by
+  obtain ⟨_, _, ackNew, marker, observation⟩ :=
+    advancing_ack_history_readback lwB lwE m env matched established synAcked shift
+      decode noSyn isAck arrival process run lifted advancing
+  have update := observation tv tsval
+  rw [selected] at update
+  have cleared : after.karn.active = false := by
+    apply Bool.eq_false_iff.mpr
+    intro active
+    have off := (marker.2.2 active).2.2
+    rw [enabled] at off
+    cases off
+  have rxStamp : (UInt32.ofNat value.val, UInt32.ofNat echo.val) ∈ x.seg.tsValues := by
+    change (UInt32.ofNat value.val, UInt32.ofNat echo.val) ∈ x.arrival.segment.tsValues
+    rw [arrival]
+    apply List.mem_of_head?
+    exact (by simpa only [stamps, Option.map_some] using decode.stamps.symm)
+  by_cases accepted : (core.num.U32.wrapping_sub tv echo).val < 2147483648
+  · simp only [ackRttSample, enabled, stamps, accepted, ↓reduceIte, Option.some.injEq] at selected
+    subst sample
+    have elapsed := ack_timestamp_elapsed iR iM eR eM c tsval (echoMatches.trans encoded)
+      (by rw [← clock]; exact chronology)
+    rw [← clock, Nat.mod_eq_of_lt fresh] at elapsed
+    refine ⟨update, ⟨Nat.zero_le _, Or.inl rfl⟩, cleared, ackNew, Or.inr
+      ⟨negotiated, i, sent, more, index, entry, ?_,
+        (UInt32.ofNat value.val, UInt32.ofNat echo.val), rxStamp, sentStamp, sentHasStamp, echoMatches⟩⟩
+    change (core.num.U32.wrapping_sub tv echo).val - 0 = x.t - sent.t
+    rwa [Nat.sub_zero]
+  · have rejected : ackRttSample c seg.stamps ack tv = none := by
+      simp only [ackRttSample, enabled, stamps, accepted, ↓reduceIte]
+    rw [rejected] at selected
+    cases selected
+
+#print axioms advancing_ack_timestamp_sample_history
+
 open TcpLayerTopDataGeneralGoLog TcpLayerTopDataProcBurst TcpLayerTopDataProcBurstObs
   TcpLayerTopDataProcNoPend TcpLayerTopFrame in
 /-- Record the selected native sample after the receive and transfer the Karn
 and timeout fields to the resulting endpoint history. -/
-theorem record_received_karn_sample {B E : Type} {Secret : Type}
+theorem record_received_rtt_sample {B E : Type} {Secret : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
@@ -960,7 +1062,7 @@ theorem record_received_karn_sample {B E : Type} {Secret : Type}
         maximum := some 60000#u64 })
     (contained : RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate)
-    (native : NativeKarnSample c after inc x sample valid)
+    (native : NativeReceiveRttSample c after inc x sample valid)
     (sameRtt : row.rtt = after.rtt) (sameKarn : row.karn = after.karn) :
     let es := [Entry.received x m, Entry.rtt x.t (sample.acknowledged_at.val - sample.sent_at.val)]
     let inc' := procInc inc es
@@ -1021,7 +1123,7 @@ theorem record_received_karn_sample {B E : Type} {Secret : Type}
   · rw [logEq, agreement]
     exact estimate
 
-#print axioms record_received_karn_sample
+#print axioms record_received_rtt_sample
 
 open TcpLayerTopCloseArriveAckSpec in
 /-- Read the selected RTT observation at the actual receive writeback. -/
