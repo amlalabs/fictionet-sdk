@@ -14,10 +14,10 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentFolded
 
-/-- The native SYN-SENT drop with no control bit works on the actual folded
+/-- The native SYN-SENT drop with neither SYN nor ACK works on the actual folded
 receive base as well as the direct CE route. Its selected row has already
 sent its SYN and has no due work at the arrival clock. -/
-theorem arrive_synSent_no_controls {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_no_syn_ack {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -33,7 +33,6 @@ theorem arrive_synSent_no_controls {M Bf Rn Rw Ow : Type}
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       (∀ sg, arrive.seg_of decoded (Slice.len bytes) = ok sg →
-        ((sg.flags &&& arrive.RST) != 0#u8) = false ∧
         ((sg.flags &&& arrive.SYN) != 0#u8) = false ∧
         ((sg.flags &&& arrive.ACK) != 0#u8) = false)) :
     ArriveObl mem laws config key s l h now b := by
@@ -64,13 +63,9 @@ theorem arrive_synSent_no_controls {M Bf Rn Rw Ow : Type}
   obtain ⟨sg, segment, _, _, flags, _, _, _, _, _⟩ :=
     TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes dataFits
   have notIgnored : syn_ignored sg.flags sy net = ok false := by rw [flags]; exact ignore
-  obtain ⟨noReset, noSyn, noAck⟩ := controls hb addresses netRead datagram decode sg segment
+  obtain ⟨noSyn, noAck⟩ := controls hb addresses netRead datagram decode sg segment
   obtain ⟨spec, received, _, _, _, _, _, _, _, _, _, flagSpec, _, _, _, sourcePort, destPort⟩ :=
     decode_received_ok_spec_facts decode segment
-  have resetFalse : spec.header.flags.rst = false := by
-    rw [flagSpec]
-    exact TcpLayerArrive.ok_inj ((TcpLayerArrive.has_rst sg.flags).symm.trans (by
-      rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, noReset]))
   have synFalse : spec.header.flags.syn = false := by
     rw [flagSpec]
     exact TcpLayerArrive.ok_inj ((TcpLayerArrive.has_syn sg.flags).symm.trans (by
@@ -107,7 +102,8 @@ theorem arrive_synSent_no_controls {M Bf Rn Rw Ow : Type}
           verdict := .outsideWindow
           action := .dropSilent
           ceHonored := false
-          queued := ((receiveState inc.agreed inc.proto).map (·.queued)).getD [] } }
+          queued := ((receiveState inc.agreed inc.proto).map (·.queued)).getD []
+          rstEcho := if spec.header.flags.rst then (spec.tsValues.map (·.2)).head? else none } }
   let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
   have reading : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)) := by
@@ -129,10 +125,12 @@ theorem arrive_synSent_no_controls {M Bf Rn Rw Ow : Type}
     ⟨noIgnore, rfl, heldPair⟩
   have action : ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x := by
     have phase := TcpLayerTopHandshakeSynSentDropStep.phase_synSent_of_row matched state sent
+    have echoAccepted := TcpLayerTopHandshakeSynSentRecv.rstEchoAccepted_tcp config.receive_bytes key
+      inc.agreed inc.proto x
     unfold ActionOk
-    rw [phase]
+    rw [phase, echoAccepted]
     dsimp only [x, Rx.seg, dgArrival]
-    simp [resetFalse, synFalse, ackFalse]
+    cases spec.header.flags.rst <;> simp [synFalse, ackFalse]
   obtain ⟨nativeClock, _, nativeTime, _, _⟩ :=
     TcpLayerTopHandshakeSpecs.step_clock_spec mem base effective
   have clockAtMax : nativeClock.val = max effective.val base.clock.val :=
@@ -162,12 +160,17 @@ theorem arrive_synSent_no_controls {M Bf Rn Rw Ow : Type}
     TcpLayerTopHandshakeSynSentDropStep.take_general_synSent_drop_step_rel
       baseRel reads rows notBefore due slot state sent list matched
       (x := x) (m := m) rfl (fun n hn => by rw [pairNetwork] at hn; cases hn; exact received)
-      (by change (if spec.header.flags.rst then _ else _); rw [resetFalse]; rfl)
+      (by
+        dsimp only [x, Rx.seg, dgArrival]
+        by_cases reset : spec.header.flags.rst = true
+        · simpa only [reset, ↓reduceIte] using
+            TcpLayerTopDataGeneralRxRecv.optionChoice_head (spec.tsValues.map (·.2))
+        · simp only [reset, Bool.false_eq_true, ↓reduceIte])
       rfl rfl rfl rfl rfl (fun _ _ => by split <;> first | rfl | exact action)
       rfl (by change false = spec.header.flags.syn; rw [synFalse])
       clock.symm reading ports (by change false = true → _; intro impossible; cases impossible)
       dispatch net bytes sy ce decode segment notIgnored nativeFind clockAtMax oldClock quietAtClock far
-      noReset noSyn noAck
+      noSyn noAck
   rw [clock] at atTime onTime
   exact ⟨at_, after, _, take, related, atTime, onTime⟩
 
@@ -175,7 +178,6 @@ theorem arrive_synSent_no_controls {M Bf Rn Rw Ow : Type}
 def QuietSynSentDrop {Bf Rn : Type} (time : Nat) (row : conn.Conn Bf Rn) (flags : U8) : Prop :=
   row.send.iss.val < row.send.max.val ∧
   ¬ (row.timers.wake.val ≤ time ∧ row.timers.wake < seq.FAR) ∧
-  ((flags &&& arrive.RST) != 0#u8) = false ∧
   ((flags &&& arrive.SYN) != 0#u8) = false ∧
   ((flags &&& arrive.ACK) != 0#u8) = false
 
@@ -214,7 +216,7 @@ theorem connected_synSent_of_remainder {M Bf Rn Rw Ow : Type}
     have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row hasFin :=
       ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addresses, network, datagram, decode,
         syns, ignore, find, selected, rfl⟩
-    refine arrive_synSent_no_controls rel target state quiet.1 quiet.2.1 ?_
+    refine arrive_synSent_no_syn_ack rel target state quiet.1 quiet.2.1 ?_
     intro proto' dg' src' dst' net' bytes' decoded' transport addresses' network' datagram' decode' sg segment
     have sameDatagram : dg' = dg := by cases transport; rfl
     subst dg'
@@ -239,7 +241,7 @@ theorem connected_synSent_of_remainder {M Bf Rn Rw Ow : Type}
   · exact remainder proto dg src dst net bytes decoded sy slot row addresses network datagram decode
       syns ignore find selected state quiet
 
-#print axioms arrive_synSent_no_controls
+#print axioms arrive_synSent_no_syn_ack
 #print axioms connected_synSent_of_remainder
 
 end TcpLayerTopHandshakeSynSentFolded
