@@ -206,6 +206,9 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 -- Phase 3 (close): our FIN on a LAST-ACK row and the ACK that acknowledges it.
 @[default_target] lean_lib TcpLayerTopCloseArriveFinAckRfc
 
+-- Phase 3 (close): the peer's FIN in the receive log (RCV.NXT over the FIN, peerFinSeq, needsAck).
+@[default_target] lean_lib TcpLayerTopCloseArriveFinLog
+
 -- Phase 4: clearing Form 2 deferrals (Layer.unblocked keeps TcpTopRel).
 @[default_target] lean_lib TcpLayerTopTimersDeferred
 
