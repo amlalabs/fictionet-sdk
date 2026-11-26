@@ -279,13 +279,13 @@ theorem loss_detected_burst_ok {Secret : Type}
 def ReceiveRttWitness (a : Agreed) (tr : List (Entry Message)) (x : Rx) (r : Nat) : Prop :=
   let p := proj tr
   acksNew a p x = true ∧
-  ∃ i s n, i < tr.length ∧ tr[i]? = some (.sent s n) ∧
+  ((∃ i s n, i < tr.length ∧ tr[i]? = some (.sent s n) ∧
     streamSend a (proj (tr.take i)) s.seg = true ∧
     (∃ y, occupies s.seg y = true ∧ outstanding (sndState a p) y = true ∧
       lt32 y (sndState a (p ++ [Event.received x])).una = true) ∧
-    r = x.t - s.t ∧
-    (sentOnce a tr i s ∨
-      (tsOkNow a p = true ∧ ∃ q ∈ x.seg.tsValues, ∃ v ∈ s.seg.tsValues, q.2 = v.1))
+    r = x.t - s.t ∧ sentOnce a tr i s) ∨
+   (tsOkNow a p = true ∧ ∃ i s n, i < tr.length ∧ tr[i]? = some (.sent s n) ∧
+     r = x.t - s.t ∧ ∃ q ∈ x.seg.tsValues, ∃ v ∈ s.seg.tsValues, q.2 = v.1))
 
 /-- Append the sampled duration immediately after the certified receive. -/
 theorem proc_rx_rtt_trace_ok {Secret : Type}
@@ -314,15 +314,23 @@ theorem proc_rx_rtt_trace_ok {Secret : Type}
     (fun i t0 hi h hexp => False.elim (htail.2.2.2.2.2 i t0 hi h hexp))
     (fun t0 r0 hr0 => by
       obtain ⟨rfl, rfl⟩ := Entry.rtt.inj hr0
-      obtain ⟨hacks, i, s, n, hilt, hi, hss, hocc, hdt, hok⟩ := sample
+      obtain ⟨hacks, evidence⟩ := sample
       refine ⟨tr.length, x, m, by simp,
         lastTrigger_append_head_react tr (.received x m) [] rfl (fun _ h => by cases h),
-        by rw [drop_append_head_react]; rfl, ?_, i, s, n, hilt, ?_, ?_, ?_, hdt, ?_⟩
+        by rw [drop_append_head_react]; rfl, ?_, ?_⟩
       · rw [take_append_head_react]; exact hacks
-      · rw [getElem?_snoc_lt hilt]; exact hi
-      · rw [take_snoc_of_le (Nat.le_of_lt hilt)]; exact hss
-      · rw [take_append_head_react]; exact hocc
-      · rw [take_append_head_react]; exact hok)
+      · rcases evidence with ⟨i, sent, n, index, entry, stream, covered, elapsed, once⟩ |
+            ⟨stamps, i, sent, n, index, entry, elapsed, echo⟩
+        · left
+          refine ⟨i, sent, n, index, ?_, ?_, ?_, elapsed, ?_⟩
+          · rw [getElem?_snoc_lt index]; exact entry
+          · rw [take_snoc_of_le (Nat.le_of_lt index)]; exact stream
+          · rw [take_append_head_react]; exact covered
+          · rw [take_append_head_react]; exact once
+        · right
+          refine ⟨?_, i, sent, n, index, ?_, elapsed, echo⟩
+          · rw [take_append_head_react]; exact stamps
+          · rw [getElem?_snoc_lt index]; exact entry)
     (fun _ _ h => by cases h) (fun _ _ h => by cases h)
     (fun _ _ h => by cases h) (fun _ _ h => by cases h)
     (fun _ _ _ _ h => by cases h) (fun _ _ h => by cases h)
