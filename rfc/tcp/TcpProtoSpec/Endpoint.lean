@@ -4423,12 +4423,20 @@ private theorem old_entry_of_snoc {tr : List (Entry Message)} {e wanted : Entry 
     rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self] at found
     exact (different (Option.some.inj found)).elim
 
-/-- An entry without a send or a congestion record preserves the existing
-congestion observations and their ordering. -/
-theorem CongestionRecordsOk.snoc_nonSend_nonRecord
+/-- A new congestion record must respect the current path limit and the
+recorded SMSS until the log confirms a larger path. -/
+def CongestionRecordOk (lcfg : LocalConfig) (net : Network) (a : Agreed)
+    (tr : List (Entry Message)) (c : CongestionVars) : Prop :=
+  CongestionStepOk a tr (congestionNow tr) c ∧ c.smss ≤ smssCap lcfg net a tr ∧
+    (∀ pc, congestionNow tr = some pc → c.smss ≤ pc.smss ∨ pathConfirmedSinceRecord tr = true)
+
+/-- A non-send entry preserves the existing congestion obligations. A new
+congestion record must additionally satisfy the conditions at the old prefix. -/
+theorem CongestionRecordsOk.snoc_nonSend
     {lcfg : LocalConfig} {net : Network} {a : Agreed} {tr : List (Entry Message)} {e : Entry Message}
     (h : CongestionRecordsOk lcfg net a tr)
-    (notSent : ∀ x m, e ≠ .sent x m) (notRecord : ∀ t c, e ≠ .congestion t c) :
+    (notSent : ∀ x m, e ≠ .sent x m)
+    (record : ∀ t c, e = .congestion t c → CongestionRecordOk lcfg net a tr c) :
     CongestionRecordsOk lcfg net a (tr ++ [e]) := by
   have atOld {i : Nat} (hi : i < tr.length) :
       (tr ++ [e])[i]? = tr[i]? := List.getElem?_append_left hi
@@ -4442,7 +4450,7 @@ theorem CongestionRecordsOk.snoc_nonSend_nonRecord
     · simp only [List.mem_singleton] at new
       subst pe
       cases e <;> dsimp only
-      all_goals first | trivial | exact (notRecord _ _ rfl).elim
+      all_goals first | trivial | exact record _ _ rfl
   · intro i t ti est cong out j x m ij sent stream payload
     obtain ⟨hj, sentOld⟩ := old_entry_of_snoc sent (notSent x m)
     have hi : i < tr.length := Nat.lt_trans ij hj
@@ -4471,6 +4479,15 @@ theorem CongestionRecordsOk.snoc_nonSend_nonRecord
     obtain ⟨k, t', c, ik, kj, old⟩ :=
       h.2.2.2 i t n feedback pc record cap j seg info ij sentOld stream payload
     exact ⟨k, t', c, ik, kj, by rw [atOld (Nat.lt_trans kj hj)]; exact old⟩
+
+/-- An entry without a send or a congestion record preserves the existing
+congestion observations and their ordering. -/
+theorem CongestionRecordsOk.snoc_nonSend_nonRecord
+    {lcfg : LocalConfig} {net : Network} {a : Agreed} {tr : List (Entry Message)} {e : Entry Message}
+    (h : CongestionRecordsOk lcfg net a tr)
+    (notSent : ∀ x m, e ≠ .sent x m) (notRecord : ∀ t c, e ≠ .congestion t c) :
+    CongestionRecordsOk lcfg net a (tr ++ [e]) :=
+  h.snoc_nonSend notSent (fun t c existsRecord => (notRecord t c existsRecord).elim)
 
 /-- The largest SMSS recorded in congestion entries with index in `(lo, hi]`. -/
 def maxSmssInRange (tr : List (Entry Message)) (lo hi : Nat) : Nat :=
