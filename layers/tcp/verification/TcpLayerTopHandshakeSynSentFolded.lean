@@ -1,5 +1,6 @@
 import TcpLayerTopDataPhase
 import TcpLayerTopHandshakeSynSentDropStep
+import TcpLayerTopHandshakeArrivalRoute
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -159,6 +160,76 @@ theorem arrive_synSent_no_controls {M Bf Rn Rw Ow : Type}
   rw [clock] at atTime onTime
   exact ⟨at_, after, _, take, related, atTime, onTime⟩
 
+/-- True when the matching SYN-SENT row can take the checked drop branch. -/
+def QuietSynSentDrop {Bf Rn : Type} (time : Nat) (row : conn.Conn Bf Rn) (flags : U8) : Prop :=
+  row.send.iss.val < row.send.max.val ∧
+  row.now.val = time ∧
+  ¬ (row.timers.wake ≤ row.now ∧ row.timers.wake < seq.FAR) ∧
+  ((flags &&& arrive.RST) != 0#u8) = false ∧
+  ((flags &&& arrive.SYN) != 0#u8) = false ∧
+  ((flags &&& arrive.ACK) != 0#u8) = false
+
+/-- Remaining SYN-SENT arrivals after the decoded quiet drop is handled. -/
+def SynSentRemainder {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize)
+    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) : Prop :=
+  ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
+    fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+    network_of src dst = ok (some net) →
+    fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+    fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+    syns_of dg = ok sy →
+    syn_ignored decoded.fields.flags sy net = ok false →
+    Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
+    SlotSome mem s slot row → row.state = .SynSent →
+    ¬ QuietSynSentDrop ((tcpHostForm config.receive_bytes key).clock l now) row decoded.fields.flags →
+    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg))
+
+/-- Select the checked SYN-SENT drop from the dispatcher inputs and pass the
+complement, with the same source equations, to the other SYN-SENT leaves. -/
+theorem connected_synSent_of_remainder {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
+    (rel : TcpTopRel mem laws config key s l h)
+    (remainder : SynSentRemainder mem laws config key s l h now) :
+    TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival mem laws config key s l h now .SynSent := by
+  classical
+  intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode syns ignore find selected state
+  by_cases quiet : QuietSynSentDrop ((tcpHostForm config.receive_bytes key).clock l now) row decoded.fields.flags
+  · let hasFin := ((decoded.fields.flags.val &&& arrive.FIN.val) != 0)
+    have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row hasFin :=
+      ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addresses, network, datagram, decode,
+        syns, ignore, find, selected, rfl⟩
+    refine arrive_synSent_no_controls rel target state quiet.1 quiet.2.1 quiet.2.2.1 ?_
+    intro proto' dg' src' dst' net' bytes' decoded' transport addresses' network' datagram' decode' sg segment
+    have sameDatagram : dg' = dg := by cases transport; rfl
+    subst dg'
+    rw [addresses] at addresses'
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj addresses')
+    rw [network] at network'
+    obtain rfl := Option.some.inj (TcpLayerArrive.ok_inj network')
+    rw [datagram] at datagram'
+    obtain rfl := TcpLayerArrive.ok_inj datagram'
+    rw [decode] at decode'
+    have sameDecode : decoded = decoded' := by
+      have equal := TcpLayerArrive.ok_inj decode'
+      cases equal
+      rfl
+    subst decoded'
+    obtain ⟨_, _, _, fits, _⟩ := TcpLayerTopDataTake.decode_received_ok_bounds net bytes decoded decode
+    obtain ⟨known, knownSpec, _, _, knownFlags, _, _, _, _, _⟩ := seg_of_spec decoded bytes fits
+    rw [knownSpec] at segment
+    obtain rfl := TcpLayerArrive.ok_inj segment
+    rw [knownFlags]
+    exact quiet.2.2.2
+  · exact remainder proto dg src dst net bytes decoded sy slot row addresses network datagram decode
+      syns ignore find selected state quiet
+
 #print axioms arrive_synSent_no_controls
+#print axioms connected_synSent_of_remainder
 
 end TcpLayerTopHandshakeSynSentFolded
