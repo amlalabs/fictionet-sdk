@@ -1703,7 +1703,7 @@ private theorem configure6_loop_queue_clock
     host'.icmp = host.icmp ∧ host'.now = host.now ∧
       host'.config = host.config ∧ host'.v4 = host.v4 ∧ host'.v4_len = host.v4_len ∧
       host'.v6_len.val ≤ 4 ∧ host'.last4 = host.last4 ∧
-      host'.redirect4_set = host.redirect4_set ∧ host'.redirect4_gw = host.redirect4_gw := by
+      IpLayerHost.redirOf host' = IpLayerHost.redirOf host := by
   generalize hd : limit.val - j.val = n
   induction n using Nat.strong_induction_on generalizing j host host' with
   | h n ih =>
@@ -1717,7 +1717,7 @@ private theorem configure6_loop_queue_clock
       have hframe : host1.icmp = host.icmp ∧ host1.now = host.now ∧
           host1.config = host.config ∧ host1.v4 = host.v4 ∧ host1.v4_len = host.v4_len ∧
           host1.v6_len.val ≤ 4 ∧ host1.last4 = host.last4 ∧
-          host1.redirect4_set = host.redirect4_set ∧ host1.redirect4_gw = host.redirect4_gw := by
+          IpLayerHost.redirOf host1 = IpLayerHost.redirOf host := by
         by_cases ha : assigned = true
         · simp only [ha, ↓reduceIte] at hhost1
           have haddr : ∃ s6,
@@ -1728,11 +1728,11 @@ private theorem configure6_loop_queue_clock
               have hf : (4#usize).val = 4 := by scalar_tac
               simpa only [Slice.length, Std.Array.val_to_slice, host.v6.property, hf] using hbound, by rw [Std.Array.val_to_slice]⟩
           obtain ⟨b, h1, hadd, hcfg, hv4, hv4len, last4, -, -, -, -, hicmp, -, -, -, hnow,
-            -, -, redirectSet, redirectGateway, -, -, -, -, hfalse, htrue⟩ :=
+            -, -, -, -, -, -, -, -, redirect, hfalse, htrue⟩ :=
               IpLayerHost.host_add6_with_false_frame_spec IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 hlaws host _ cidr haddr
           rw [hadd, Std.bind_ok] at hhost1
           obtain rfl := Result.ok_injective hhost1
-          refine ⟨hicmp, hnow, hcfg, hv4, hv4len, ?_, last4, redirectSet, redirectGateway⟩
+          refine ⟨hicmp, hnow, hcfg, hv4, hv4len, ?_, last4, redirect⟩
           cases hb : b with
           | false => rw [hfalse hb]; exact hbound
           | true =>
@@ -1743,7 +1743,7 @@ private theorem configure6_loop_queue_clock
             simpa only [Slice.length, Std.Array.val_to_slice, h1.v6.property, hf] using hlen
         · simp only [ha, ↓reduceIte] at hhost1
           obtain rfl := Result.ok_injective hhost1
-          exact ⟨rfl, rfl, rfl, rfl, rfl, hbound, rfl, rfl, rfl⟩
+          exact ⟨rfl, rfl, rfl, rfl, rfl, hbound, rfl, rfl⟩
       obtain ⟨j2, hj2, tail⟩ := (do_eq_ok_iff _ _ _).mp run
       obtain ⟨j3, hj3, hjval⟩ := ok_of_spec
         (Usize.add_spec (x := j) (y := 1#usize) (by scalar_tac))
@@ -1754,15 +1754,14 @@ private theorem configure6_loop_queue_clock
         have hone : (1#usize).val = 1 := by scalar_tac
         rw [hjval, hone]
         omega
-      obtain ⟨icmp, clock, config, v4, v4Len, capacity, last4, redirectSet, redirectGateway⟩ := hframe
-      obtain ⟨hi, hn, hc, h4, h4len, hb, hlast4, hredirectSet, hredirectGateway⟩ :=
+      obtain ⟨icmp, clock, config, v4, v4Len, capacity, last4, redirect⟩ := hframe
+      obtain ⟨hi, hn, hc, h4, h4len, hb, hlast4, hredirect⟩ :=
         ih _ hless host1 host' j2 capacity tail rfl
       exact ⟨hi.trans icmp, hn.trans clock, hc.trans config, h4.trans v4,
-        h4len.trans v4Len, hb, hlast4.trans last4, hredirectSet.trans redirectSet,
-        hredirectGateway.trans redirectGateway⟩
+        h4len.trans v4Len, hb, hlast4.trans last4, hredirect.trans redirect⟩
     · simp only [hj, ↓reduceIte] at run
       obtain rfl := Result.ok_injective run
-      exact ⟨rfl, rfl, rfl, rfl, rfl, hbound, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, hbound, rfl, rfl⟩
 
 #print axioms configure6_loop_queue_clock
 
@@ -1786,8 +1785,7 @@ theorem configure6_queue_clock (s s' : Stack)
       s'.ip.host.config = { s.ip.host.config with gateway6 := gateway } ∧
       s'.ip.host.last4 = s.ip.host.last4 ∧ s'.ip.host.last6 = (0#u128, 0#u128, none) ∧
       s'.ip.host.last6_until = core.num.U64.MAX ∧ s'.generation = s.link.nd.generation ∧
-      s'.ip.host.redirect4_set = s.ip.host.redirect4_set ∧
-      s'.ip.host.redirect4_gw = s.ip.host.redirect4_gw := by
+      IpLayerHost.redirOf s'.ip.host = IpLayerHost.redirOf s.ip.host := by
   unfold Stack.configure6 at run
   obtain ⟨host, hloop, run⟩ := (do_eq_ok_iff _ _ _).mp run
   obtain ⟨⟨link, gateway⟩, hgateway, run⟩ := (do_eq_ok_iff _ _ _).mp run
@@ -1803,7 +1801,7 @@ theorem configure6_queue_clock (s s' : Stack)
       obtain ⟨chosen, hchosen, hret⟩ := (do_eq_ok_iff _ _ _).mp hgateway
       obtain ⟨hl, he⟩ := Prod.mk.inj (Result.ok_injective hret)
       exact ⟨hl.symm, he ▸ hchosen⟩
-  obtain ⟨icmp, clock, config, _, _, _, last4, redirectSet, redirectGateway⟩ :=
+  obtain ⟨icmp, clock, config, _, _, _, last4, redirect⟩ :=
     configure6_loop_queue_clock hlaws s.addrs6 s.addrs6_len s.link
       { s.ip.host with v6_len := 0#usize } host 0#usize (by scalar_tac) hloop
   obtain ⟨⟨v4, v6⟩, haddresses, run⟩ := (do_eq_ok_iff _ _ _).mp run
@@ -1812,7 +1810,7 @@ theorem configure6_queue_clock (s s' : Stack)
     obtain ⟨value, hvalue, run⟩ := (do_eq_ok_iff _ _ _).mp run
   obtain rfl := Result.ok_injective run
   refine ⟨icmp, clock, hgw.1, host, gateway, hloop, hgw.2, rfl, rfl, ?_,
-    last4, rfl, rfl, ?_, redirectSet, redirectGateway⟩
+    last4, rfl, rfl, ?_, redirect⟩
   · change { host.config with gateway6 := gateway } = _
     rw [config]
   · rw [hgw.1]
