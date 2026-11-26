@@ -25,7 +25,8 @@ reassembly of the arriving fragment's key because its deadline had come (`Ip::ex
 def ArrivalPre6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (eff : U64)
-    (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q q0 : Whole.State) (pre : List Whole.Ev) : Prop :=
+    (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q q0 : Whole.State) (pre : List Whole.Ev)
+    (zeroOk : FictionetSpec.Ip.Host.Zero → Prop := V6ZeroOk (hostOf c e4 e6 g4 g6)) : Prop :=
   (pre = [] ∧ s1 = s ∧ q0 = q) ∨
   (∃ ev0, pre = [ev0] ∧ Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev0 q0 ∧
     (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev0 = [] ∧
@@ -33,18 +34,18 @@ def ArrivalPre6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev0 = [] ∧
     (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev0 = [] ∧
     (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev0 = some eff.val ∧
-    IpInv mem c e4 e6 g4 g6 s1 q0 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q0.reasm ∧
+    IpInv mem c e4 e6 g4 g6 s1 q0 ∧ ReasmV6Entries zeroOk q0.reasm ∧
     s1.host.now = eff ∧ q0.sent4 = q.sent4 ∧
     HostSameCore { s.host with now := eff } s1.host)
 
 /-- `Ip::end_slot` on an active slot with an IPv6 key whose reassembly `r_ent` is unfinished and past its
 deadline `eff`: one `expireReasm6` step, the slot freed, `IpInv` kept. -/
-theorem end_slot6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+theorem end_slot6_static_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
-    (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
+    (hinv6 : ReasmV6Stored (protocolConfig6 (hostOf c e4 e6 g4 g6)) q.reasm)
     (atIdx : Usize) (eff : U64) (heff_ge : s.host.now.val ≤ eff.val)
     (hat : atIdx.val < s.reasm.count.val)
     (ss : Slice reasm.Slot) (bs : Slice U8)
@@ -148,8 +149,9 @@ theorem end_slot6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       | Held => simp [b1, hp] at hb1_t
     have hhd_pos_n : 0 < sl.head.val := by scalar_tac
     obtain ⟨h1, owe, hto_ok, hstep, hinv_m, hcore1, hlen_h1, hsz_owe⟩ :=
-      v6_timed_out_spec mem c e4 e6 g4 g6 { s with host := { s.host with now := eff } } q
-        hinv_eff hinv6 atIdx eff rfl hat ss bs hss hbs hvl hgath hhd_pos_n hv6 k r_ent hmem hmatch hexp_rfc hunf
+      v6_timed_out_static_spec mem c e4 e6 g4 g6 { s with host := { s.host with now := eff } } q
+        hinv_eff atIdx eff rfl hat ss bs hss hbs hvl hgath hhd_pos_n hv6 k r_ent hmem hmatch hexp_rfc hunf
+        (hinv6 k r_ent hmem hk6).1
     have hinv1 := hmk_inv h1 { q.owe q.paths owe with errors6 := q.errors6 ++ (owe.map (fun _ => eff.val)).toList }
       hinv_m rfl
     refine ⟨h1, r1, owe, ?_, hstep, hinv1, hcnt1, hdm1, hhold1, hcore1, hlen_h1, hsz_owe, hslices⟩
@@ -191,20 +193,62 @@ theorem end_slot6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     simp only [hcond_f, Bool.false_eq_true, ↓reduceIte, bind_ok]
     exact end_bind hfree_ok rfl
 
-/-- `Ip::expire_key` for a key of an IPv6 datagram: the slot of `key`, when its deadline has come, is ended by
-one `expireReasm6`; afterwards no reassembly of `key` is past its deadline at `eff`. -/
-theorem expire_key6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+#print axioms end_slot6_static_spec
+
+theorem end_slot6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
+    (atIdx : Usize) (eff : U64) (heff_ge : s.host.now.val ≤ eff.val)
+    (hat : atIdx.val < s.reasm.count.val)
+    (ss : Slice reasm.Slot) (bs : Slice U8)
+    (hss : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok ss)
+    (hbs : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref s.reasm.memory = ok bs)
+    (hvl : atIdx.val < ss.val.length)
+    (hsl_act : (ss.val[atIdx.val]'hvl).phase.isActive = true)
+    (hv6 : (ss.val[atIdx.val]'hvl).key.version = .V6)
+    (r_ent : FictionetSpec.Ip.Host.Reassembly)
+    (hmem : (keyOf (ss.val[atIdx.val]'hvl).key, r_ent) ∈ q.reasm)
+    (hmatch : SlotMatches (hostOf c e4 e6 g4 g6) s.reasm.data_max.val bs atIdx.val
+      (ss.val[atIdx.val]'hvl) (keyOf (ss.val[atIdx.val]'hvl).key) r_ent)
+    (hunf : ¬ ∃ n z, Finished r_ent n z)
+    (hexp_rfc : r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[atIdx.val]'hvl).key) ≤ eff.val) :
+    ∃ h1 r1 owe,
+      Ip.end_slot mem s atIdx eff = ok { host := h1, reasm := r1 } ∧
+      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
+        (.expireReasm6 eff.val (keyOf (ss.val[atIdx.val]'hvl).key) owe)
+        { q.owe q.paths owe with
+          reasm := q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key)),
+          errors6 := q.errors6 ++ (owe.map (fun _ => eff.val)).toList } ∧
+      IpInv mem c e4 e6 g4 g6 { host := h1, reasm := r1 }
+        { q.owe q.paths owe with
+          reasm := q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key)),
+          errors6 := q.errors6 ++ (owe.map (fun _ => eff.val)).toList } ∧
+      r1.count = s.reasm.count ∧ r1.data_max = s.reasm.data_max ∧ r1.holding = s.reasm.holding ∧
+      HostSameCore { s.host with now := eff } h1 ∧
+      h1.icmp.len.val ≤ s.host.icmp.len.val + 1 ∧ (∀ f, owe = some f → f.bytes.length ≤ 1280) ∧
+      (∀ ss1, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r1.slots = ok ss1 →
+        ss1.val = ss.val.set atIdx.val { ss.val[atIdx.val]'hvl with phase := .Free }) :=
+  end_slot6_static_spec mem c e4 e6 g4 g6 s q hinv (reasmV6Inv_stored hinv6)
+    atIdx eff heff_ge hat ss bs hss hbs hvl hsl_act hv6 r_ent hmem hmatch hunf hexp_rfc
+
+/-- `Ip::expire_key` for a key of an IPv6 datagram: the slot of `key`, when its deadline has come, is ended by
+one `expireReasm6`; afterwards no reassembly of `key` is past its deadline at `eff`. -/
+theorem expire_key6_static_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (hinv : IpInv mem c e4 e6 g4 g6 s q)
+    (hinv6 : ReasmV6Stored (protocolConfig6 (hostOf c e4 e6 g4 g6)) q.reasm)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
     (key : reasm.Key) (hcanon : KeyCanonical key) (hv6 : key.version = .V6)
     (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) :
     ∃ s1 q0 pre, Ip.expire_key mem s key eff = ok s1 ∧
-      ArrivalPre6 mem c e4 e6 g4 g6 eff s s1 q q0 pre ∧
-      IpInv mem c e4 e6 g4 g6 s1 q0 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q0.reasm ∧
+      ArrivalPre6 mem c e4 e6 g4 g6 eff s s1 q q0 pre
+        (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) ∧
+      IpInv mem c e4 e6 g4 g6 s1 q0 ∧ ReasmV6Stored (protocolConfig6 (hostOf c e4 e6 g4 g6)) q0.reasm ∧
       s1.reasm.count = s.reasm.count ∧ s1.reasm.data_max = s.reasm.data_max ∧
       s1.reasm.holding = s.reasm.holding ∧ s1.host.config = s.host.config ∧
       s1.host.now.val ≤ eff.val ∧
@@ -249,14 +293,14 @@ theorem expire_key6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       subst hq_eq
       have hv6' : (ss.val[idx.val]'hvl').key.version = .V6 := by rw [hkey_eq]; exact hv6
       obtain ⟨h1, r1, owe, hend, hstep, hinv1, hcnt1, hdm1, hhold1, hcore1, _, _, _⟩ :=
-        end_slot6_spec mem c e4 e6 g4 g6 s q hinv hinv6 idx eff heff_ge hlt ss bs hss hbs hvl' hsl_act hv6'
+        end_slot6_static_spec mem c e4 e6 g4 g6 s q hinv hinv6 idx eff heff_ge hlt ss bs hss hbs hvl' hsl_act hv6'
           r_e2 hmem2 hmatch2 (hunf _ hmem2) hexp2
       rw [hkey_eq] at hstep hinv1
       have hnow1 : h1.now = eff := hcore1.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
       have hcfg1 : h1.config = s.host.config := hcore1.1
       refine ⟨{ host := h1, reasm := r1 }, _, [.expireReasm6 eff.val (keyOf key) owe], ?_,
-        Or.inr ⟨_, rfl, ?_, rfl, rfl, rfl, rfl, rfl, hinv1, reasmV6Inv_filter hinv6 _, hnow1, rfl, hcore1⟩,
-        hinv1, reasmV6Inv_filter hinv6 _, hcnt1, hdm1, hhold1, hcfg1, le_of_eq (by rw [hnow1]), rfl,
+        Or.inr ⟨_, rfl, ?_, rfl, rfl, rfl, rfl, rfl, hinv1, reasmV6Stored_filter hinv6 _, hnow1, rfl, hcore1⟩,
+        hinv1, reasmV6Stored_filter hinv6 _, hcnt1, hdm1, hhold1, hcfg1, le_of_eq (by rw [hnow1]), rfl,
         (fun h => by cases h), (fun e he => (List.mem_filter.mp he).1), ?_⟩
       · unfold Ip.expire_key
         refine end_bind hfind ?_
@@ -276,5 +320,41 @@ theorem expire_key6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       simp only [hlt, show ¬ (idx < s.reasm.count) from by scalar_tac, ↓reduceIte]
     · intro r hr
       exact absurd hr (hmiss hidx r)
+
+#print axioms expire_key6_static_spec
+
+theorem expire_key6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (hinv : IpInv mem c e4 e6 g4 g6 s q)
+    (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
+    (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
+    (key : reasm.Key) (hcanon : KeyCanonical key) (hv6 : key.version = .V6)
+    (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) :
+    ∃ s1 q0 pre, Ip.expire_key mem s key eff = ok s1 ∧
+      ArrivalPre6 mem c e4 e6 g4 g6 eff s s1 q q0 pre ∧
+      IpInv mem c e4 e6 g4 g6 s1 q0 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q0.reasm ∧
+      s1.reasm.count = s.reasm.count ∧ s1.reasm.data_max = s.reasm.data_max ∧
+      s1.reasm.holding = s.reasm.holding ∧ s1.host.config = s.host.config ∧
+      s1.host.now.val ≤ eff.val ∧ q0.sent4 = q.sent4 ∧
+      (pre = [] → s1 = s ∧ q0 = q) ∧ (∀ e ∈ q0.reasm, e ∈ q.reasm) ∧
+      (∀ r, (keyOf key, r) ∈ q0.reasm → eff.val < r.first + timeout (hostOf c e4 e6 g4 g6) (keyOf key)) := by
+  obtain ⟨s1, q0, pre, run, before, inv', _, count, dataMax, holding, config, clock,
+    sent4, unchanged, subset, future⟩ :=
+    expire_key6_static_spec mem c e4 e6 g4 g6 s q hinv (reasmV6Inv_stored hinv6)
+      hunf key hcanon hv6 eff heff_ge
+  have live0 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q0.reasm := by
+    intro k r member keyV6
+    exact hinv6 k r (subset (k, r) member) keyV6
+  have live : ArrivalPre6 mem c e4 e6 g4 g6 eff s s1 q q0 pre := by
+    rcases before with empty | ⟨ev, single, step, below, above, up, down, time, inv0, _, now0, sent0, core⟩
+    · exact Or.inl empty
+    · exact Or.inr ⟨ev, single, step, below, above, up, down, time, inv0, live0, now0, sent0, core⟩
+  exact ⟨s1, q0, pre, run, live, inv', live0, count, dataMax, holding, config, clock,
+    sent4, unchanged, subset, future⟩
+
+#print axioms end_slot6_spec
+#print axioms expire_key6_spec
 
 end IpLayerV6
