@@ -610,6 +610,7 @@ theorem rmi_other_slot {l l' : List (CallsEv Msg)} {nm n : Nat}
   retrans_sync := h.retrans_sync
   rto_sync := h.rto_sync
   retrans_timer_ge_lastSend := h.retrans_timer_ge_lastSend
+  last_send_rto := h.last_send_rto
   ts_sync := h.ts_sync
   settings_sync := h.settings_sync
   cong_sync := h.cong_sync
@@ -695,6 +696,7 @@ theorem rmi_other_slot_back {l l' : List (CallsEv Msg)} {nm n : Nat}
   retrans_sync := h.retrans_sync
   rto_sync := h.rto_sync
   retrans_timer_ge_lastSend := h.retrans_timer_ge_lastSend
+  last_send_rto := h.last_send_rto
   ts_sync := h.ts_sync
   settings_sync := h.settings_sync
   cong_sync := h.cong_sync

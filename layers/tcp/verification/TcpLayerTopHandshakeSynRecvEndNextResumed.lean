@@ -476,6 +476,12 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       rto_sync := fun _ => by rw [hE]; exact ⟨s72, s73⟩
       retrans_timer_ge_lastSend := fun _ h => by
         exfalso; apply h; show conn.Timers.NONE.retransmit = seq.FAR; unfold conn.Timers.NONE; rfl
+      last_send_rto := fun _ _ y _ _ hout _ => by
+        exfalso
+        rw [hP, hA] at hout
+        unfold outstanding at hout
+        rw [s23, s24, UInt32.sub_self] at hout
+        simp [TcpLayerAcceptable.inRange32_eq] at hout
       karn_sync := fun _ => ⟨fun h => by simp [R, restoredRow, conn.KarnRtt.OFF] at h,
         fun _ _ i s n _ _ _ _ y hy1 hy2 => absurd (Nat.lt_of_le_of_lt hy1 hy2) (Nat.lt_irrefl _)⟩
       sent_before := fun _ y hy1 hy2 => ?_

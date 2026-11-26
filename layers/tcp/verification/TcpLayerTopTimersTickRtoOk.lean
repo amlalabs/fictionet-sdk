@@ -111,6 +111,57 @@ open TcpLayerTopTimersTickLogParts (awaitsAt_append_conns names_subset_append)
 open TcpLayerTopTimersTickRtoRmiLog
 open TcpLayerTopTimersTickRtoRmiQuiet
 
+/-- One step of the RFC 6298 fold keeps the RTO between 0 and the 60 s cap. -/
+theorem rtoStep_range {M : Type} (a : Agreed) (st : RtoState) (pe : List (Entry M) × Entry M)
+    (h : 0 ≤ st.rto ∧ st.rto ≤ 60000) :
+    0 ≤ (rtoStep tcpEndpointConfig.rto a st pe).rto ∧
+      (rtoStep tcpEndpointConfig.rto a st pe).rto ≤ 60000 := by
+  have hcap : tcpEndpointConfig.rto.cap = some 60000 := rfl
+  have hb : ∀ d, 0 ≤ tcpEndpointConfig.rto.bound d ∧ tcpEndpointConfig.rto.bound d ≤ 60000 := by
+    intro d
+    unfold RtoProfile.bound
+    rw [hcap]
+    refine ⟨le_min (by norm_num) ?_, min_le_left _ _⟩
+    exact le_trans (show (0 : Rat) ≤ 1000 by norm_num) (le_max_left _ _)
+  have hst1 : ∀ st1 : RtoState, 0 ≤ st1.rto ∧ st1.rto ≤ 60000 → ∀ b : Bool,
+      0 ≤ (if b = true then { st1 with rto := 3000, shortSyn := false } else st1).rto ∧
+        (if b = true then { st1 with rto := 3000, shortSyn := false } else st1).rto ≤ 60000 := by
+    intro st1 h1 b
+    cases b
+    · exact h1
+    · show (0 : Rat) ≤ 3000 ∧ (3000 : Rat) ≤ 60000
+      norm_num
+  obtain ⟨q, e⟩ := pe
+  unfold rtoStep
+  dsimp only
+  apply hst1
+  cases e with
+  | rtt t r =>
+    dsimp only
+    split <;> exact hb _
+  | rttCleared t => exact h
+  | timerExpired t =>
+    dsimp only
+    split
+    · simp only [hcap]
+      exact ⟨le_min (by norm_num) (by linarith [h.1]), min_le_left _ _⟩
+    · exact h
+  | _ => exact h
+
+/-- The RTO after any log is between 0 and the 60 s cap (RFC 6298 section 2.5). -/
+theorem rtoAfter_range {M : Type} (a : Agreed) (tr : List (Entry M)) :
+    0 ≤ (rtoAfter tcpEndpointConfig.rto a tr).rto ∧
+      (rtoAfter tcpEndpointConfig.rto a tr).rto ≤ 60000 := by
+  unfold rtoAfter
+  generalize prefixes tr = ps
+  suffices hs : ∀ st : RtoState, 0 ≤ st.rto ∧ st.rto ≤ 60000 →
+      0 ≤ (ps.foldl (rtoStep tcpEndpointConfig.rto a) st).rto ∧
+        (ps.foldl (rtoStep tcpEndpointConfig.rto a) st).rto ≤ 60000 from
+    hs _ (by show (0 : Rat) ≤ 1000 ∧ (1000 : Rat) ≤ 60000; norm_num)
+  induction ps with
+  | nil => intro st h; exact h
+  | cons pe ps ih => intro st h; exact ih _ (rtoStep_range a st pe h)
+
 /-- The log observations kept by the emitted timer, congestion and report
 entries. The timer, congestion, ECN and Karn fields use their own step facts. -/
 def backoffKept : List Obs :=
@@ -1368,6 +1419,25 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
   frame_rest
   case listen_sync =>
     exact listen_sync_backoff four (unchanged .state (by decide))
+  case last_send_rto =>
+    -- the expiry doubles the RTO up to its cap and sends nothing
+    have ks := kept .syns (by decide)
+    have kd := kept .snd (by decide)
+    simp only [Obs.Kept, keptOf] at ks kd
+    dsimp only [Fld.holds]
+    intro _ hest y t0 r0 hout hls
+    simp only [appendOwn_agreed] at hest hout
+    rw [ks.2.2.2.2.2.2] at hest
+    rw [kd.1] at hout
+    simp only [appendOwn_agreed, appendOwn_entries, entries_map_entry, rtoEntries,
+      lastSend_backoff] at hls
+    simp only [appendOwn_agreed, appendOwn_entries, entries_map_entry, rtoEntries,
+      rtoAfter_backoff,
+      TcpLayerTopTimersTickRto.rtoAfter_snoc_timerExpired _ _ _ _ outstandingInLog]
+    have old := hrm.last_send_rto four hest y t0 r0 hout hls
+    obtain ⟨lo, hi⟩ := rtoAfter_range inc.agreed (entries inc.log)
+    show r0 ≤ min 60000 (2 * (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto)
+    exact le_min (le_trans old hi) (by linarith)
   case cong_sync =>
     intro _ establishedAfter
     have logAfter : entries (Inc.appendOwn inc (es.map Ev.entry)).log = entries inc.log ++ es := by

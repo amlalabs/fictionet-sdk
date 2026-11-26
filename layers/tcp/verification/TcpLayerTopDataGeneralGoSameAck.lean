@@ -170,6 +170,80 @@ theorem same_ack_retrans_timer_ge_lastSend {Bf Rn : Type}
 
 #print axioms same_ack_retrans_timer_ge_lastSend
 
+/-- A received segment moves neither ISS nor SND.NXT of the log's send variables. -/
+theorem sndState_snoc_rx_iss_nxt (a : Agreed) (p : List Event) (x : Rx) :
+    (sndState a (p ++ [.received x])).iss = (sndState a p).iss ∧
+      (sndState a (p ++ [.received x])).nxt = (sndState a p).nxt := by
+  rw [TcpLayerTopDataUserHelpers.sndState_snoc]
+  unfold sndStep
+  simp only
+  split
+  · exact ⟨rfl, rfl⟩
+  · split <;> exact ⟨rfl, rfl⟩
+
+/-- `RowMatchesInc.last_send_rto` after an ACK of SND.UNA: the arrival sends nothing,
+takes no sample and leaves the RTO of the established log, ISS, SND.UNA and SND.NXT. -/
+theorem same_ack_last_send_rto {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {x : Rx} {m : RecvMore}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hentries : entries inc'.log = entries inc.log ++ [Entry.received x m])
+    (hagreed : inc'.agreed = inc.agreed)
+    (hproto : inc'.proto = inc.proto ++ [.received x])
+    (hest : established inc.agreed inc.proto = true)
+    (hak : x.seg.header.ack = (sndState inc.agreed inc.proto).una) :
+    TcpLayerTopFrame.Fld.last_send_rto.holds lwB lwE l' nm' c' inc' := by
+  dsimp only [TcpLayerTopFrame.Fld.holds]
+  intro _ _ y t0 r0 hout hls
+  rw [hentries, hagreed, TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt
+    tcpEndpointConfig.rto inc.agreed (entries inc.log) (Entry.received x m) _ trivial] at hls
+  rw [hentries, hagreed, TcpLayerTopDataProcBurstObs.rtoAfter_snoc_unchanged_est _ _ _ _ hest
+    trivial]
+  rw [hproto, hagreed] at hout
+  obtain ⟨hiss, hnxt⟩ := sndState_snoc_rx_iss_nxt inc.agreed inc.proto x
+  have huna := TcpLayerTopDataGeneralGo.sndState_una_snoc_rx_at_una inc.agreed inc.proto x hak
+  unfold outstanding at hout
+  rw [hiss, hnxt, huna] at hout
+  exact hm.last_send_rto hft hest y t0 r0 hout hls
+
+#print axioms same_ack_last_send_rto
+
+/-- `same_ack_last_send_rto` on the ESTABLISHED slice: the row's SYN is acknowledged, so the
+log is established. -/
+theorem same_ack_last_send_rto_slice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
+    {at_ : Usize} {nm' : Nat} {c c' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {rs : ReceiveState}
+    {x : Rx} {m : RecvMore}
+    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hest : c.state = .Established)
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hentries : entries inc'.log = entries inc.log ++ [Entry.received x m])
+    (hagreed : inc'.agreed = inc.agreed)
+    (hproto : inc'.proto = inc.proto ++ [.received x])
+    (hak : x.seg.header.ack = UInt32.ofNat c.send.una.val) :
+    TcpLayerTopFrame.Fld.last_send_rto.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
+  have hft : HasFourTuple c.state := by rw [hest]; trivial
+  have hsa : c.send.iss.val < c.send.una.val := by
+    have hne := (hRows.syn_una_iss_sync at_ c hslot hft).2
+    have hle0 := env.iss_le_una
+    by_contra hge
+    have heq : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by omega)
+    rcases hne heq with h | h | h | h <;> rw [hest] at h <;> cases h
+  have hest_old : established inc.agreed inc.proto = true := by
+    have hs := (hmatch0.snd_sync hft (Nat.lt_of_lt_of_le hsa env.una_le_max)).2.2.2.1
+    unfold established
+    rw [env.peer_syn, hs, decide_eq_true hsa]
+    rfl
+  exact same_ack_last_send_rto hmatch0 hft hentries hagreed hproto hest_old
+    (by rw [env.snd_una]; exact hak)
+
+#print axioms same_ack_last_send_rto_slice
+
 section Unack
 
 open TcpLayerArrive (ok_inj bind_ok_inv)
@@ -610,6 +684,10 @@ theorem take_general_go_same_ack {M Bf Rn Rw Ow : Type}
       (slotRecordId at_ c') c' inc' :=
     same_ack_ack_allowance_sync hmatch0 hft (by rw [hest]; intro h; cases h) hproto hagreed
       (by rw [hx]; rfl) hunack
+  have hlastrto : Fld.last_send_rto.holds (bufLaw laws) (runsLaw laws) l'
+      (slotRecordId at_ c') c' inc' :=
+    same_ack_last_send_rto_slice hRows hslot hest hmatch0 env hentries hagreed hproto
+      (by rw [hx]; exact hak)
   -- the fields `take_general_go_slice` takes, from the named premises
   have hfields : ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync →
       f ≠ .in_names → f ≠ .pair_eq → f ≠ .no_pending_obl → f ≠ .no_owed_rst →
@@ -630,6 +708,8 @@ theorem take_general_go_same_ack {M Bf Rn Rw Ow : Type}
       f ≠ .settings_sync → f ≠ .urgent_sync →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     intro f
+    by_cases hlr : f = .last_send_rto
+    · subst hlr; intros; exact hlastrto
     cases f <;> intros <;>
       first
         | exact hcong | exact hecn | exact howed | exact halive | exact hallow

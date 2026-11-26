@@ -41,8 +41,7 @@ report's `queueReport`, in the same order.
   sample is the run's own (`w_rtt_native`), which gives `karn_sync`,
   `rto_sync`, `retrans_timer_ge_lastSend` and the estimator containment
   after the step. What stays open is named there: `w_rto_hold`,
-  `w_est_fin_unsent`, `w_karn_covered`, `w_rtt_contained`,
-  `w_last_send_rto`, `hrs_rtt`, and the fields of the processed row's match
+  `w_est_fin_unsent`, `w_karn_covered`, `w_rtt_contained`, `hrs_rtt`, and the fields of the processed row's match
   that `goStep_adv_procRowOk` does not prove.
 -/
 
@@ -1002,11 +1001,6 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     -- the native estimate contains the RFC 6298 estimate after the old log
     (w_rtt_contained : RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate)
-    -- without a sample, the RTO `lastSend` gives the new SND.UNA is at most the old log's
-    (w_last_send_rto : optRtt = none → ∀ t0 r0,
-      lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log) (UInt32.ofNat ack.val) =
-        some (t0, r0) →
-      r0 ≤ (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto)
     -- the host clock after the call
     (hclk : s.clock.val ≤ s'.clock.val) (hnow' : c.now.val ≤ s'.clock.val) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -1038,6 +1032,7 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
         f ≠ .live_sync → f ≠ .agreed_sync → f ≠ .ts_sync → f ≠ .ack_timer_unacked →
         f ≠ .no_pending_obl → f ≠ .ack_allowance_sync → f ≠ .sent_before →
         f ≠ .rto_sync → f ≠ .retrans_timer_ge_lastSend → f ≠ .retrans_sync → f ≠ .urgent_sync →
+        f ≠ .last_send_rto →
         f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc') →
         ProcOut mem laws config key s' cs l
           ((tcpHostForm config.receive_bytes key).clock l now)
@@ -1084,17 +1079,17 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (toHostLog_advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emitCwndRed rs)
     w_rto_hold w_est_fin_unsent w_karn_covered optRtt _ hes_split
     (tail_noRtt x.t optUrg optCong emitCwndRed rs hrs_rtt) w_rtt_native htime w_rtt_contained
-    w_last_send_rto ?_ (fun hn => absurd hnp hn) hclk hnow').elim
+    ?_ (fun hn => absurd hnp hn) hclk hnow').elim
     fun hrow hcont => ⟨himp hrow, hcont⟩
   · intro f h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 h23
       h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h40 h41 h42 h43 h44 h45 h46
-      h47 h48 h49 h50 h51 h52
+      h47 h48 h49 h50 h51 h52 h53
     by_cases hnpo : f = .no_pending_obl
     · subst hnpo
       exact hnp
     · exact hfields f h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21
         h22 h23 h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h40 h41 h42 h43
-        h44 h45 h46 hnpo h47 h48 h49 h50 h51 h52
+        h44 h45 h46 hnpo h47 h48 h49 h50 h51 h52 h53
 
 #print axioms goStep_adv
 

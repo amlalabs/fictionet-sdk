@@ -1934,6 +1934,17 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
           simp [hest_f]
         rw [hrto_eq]; exact hrm.rto_sync hft
       retrans_timer_ge_lastSend := fun _ hne => absurd rfl hne
+      last_send_rto := fun hft _ y _ _ hout _ => by
+        rw [hproto'] at hout
+        change outstanding (sndState inc.agreed inc.proto) y = true at hout
+        have h := heo_none hft
+        unfold outstanding at hout
+        rw [Bool.and_eq_true] at hout
+        by_cases hne : (sndState inc.agreed inc.proto).una = (sndState inc.agreed inc.proto).nxt
+        · have h2 := hout.2
+          rw [hne, UInt32.sub_self] at h2
+          simp [TcpLayerAcceptable.inRange32_eq] at h2
+        · simp [earliestOutstanding, hout.1, hne] at h
       karn_sync := fun hft => by
         obtain ⟨k1, _⟩ := hrm.karn_sync hft
         refine ⟨fun ha => by obtain ⟨a1, a2, _⟩ := k1 ha; rw [huna_eq] at a1; omega,

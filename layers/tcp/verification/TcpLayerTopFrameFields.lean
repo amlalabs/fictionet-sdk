@@ -2,7 +2,7 @@ import TcpLayerTopInv
 
 /-! # The fields of `RowMatchesInc`, one by one (`TcpLayerTopFrameFields`)
 
-`RowMatchesInc lwB lwE l nm row inc` is a structure of 54 fields. A step that
+`RowMatchesInc lwB lwE l nm row inc` is a structure of 58 fields. A step that
 changes a row or appends to its record's log re-proves the structure; most of
 its fields read nothing the step changed. The frame (`TcpLayerTopFrame`) lets a
 step prove only the fields it touches. For that it needs the fields as data:
@@ -78,6 +78,7 @@ inductive Fld where
   | retrans_sync
   | rto_sync
   | retrans_timer_ge_lastSend
+  | last_send_rto
   | karn_sync
   | sent_before
   | written_eq
@@ -430,6 +431,10 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
       lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log)
         (UInt32.ofNat row.send.una.val) = some (t0, r0) →
       (t0 : Rat) + r0 ≤ (row.timers.retransmit.val : Rat)
+  | .last_send_rto => HasFourTuple row.state → established inc.agreed inc.proto = true →
+    ∀ y t0 r0, outstanding (sndState inc.agreed inc.proto) y = true →
+      lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log) y = some (t0, r0) →
+      r0 ≤ (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto
   | .karn_sync => HasFourTuple row.state →
     (row.karn.active = true →
       let tr := entries inc.log
@@ -516,7 +521,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h.receive_mss_ok, h.path_room, h.syn_unacked_no_text, h.syn_ack_peer_sync,
       h.ecn_setup_syn_ack, h.urgent_sync, h.alive_sync, h.ack_allowance_sync,
       h.ack_timer_unacked, h.syn_probe_unanswered, h.tw_una_max, h.retrans_sync,
-      h.rto_sync, h.retrans_timer_ge_lastSend, h.karn_sync, h.sent_before, h.written_eq,
+      h.rto_sync, h.retrans_timer_ge_lastSend, h.last_send_rto, h.karn_sync, h.sent_before, h.written_eq,
       h.send_buf_bytes, h.recv_buf_bytes, h.recv_early_bytes, h.early_above_next,
       h.rx_urgent_floor
       ]
@@ -533,7 +538,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h Fld.settings_sync, h Fld.cong_sync, h Fld.ecn_sync, h Fld.owed_sync,
       h Fld.receive_mss_ok, h Fld.path_room, h Fld.syn_unacked_no_text, h Fld.syn_ack_peer_sync,
       h Fld.ecn_setup_syn_ack, h Fld.urgent_sync, h Fld.alive_sync, h Fld.ack_allowance_sync,
-      h Fld.ack_timer_unacked, h Fld.syn_probe_unanswered, h Fld.tw_una_max, h Fld.retrans_sync, h Fld.rto_sync, h Fld.retrans_timer_ge_lastSend, h Fld.karn_sync,
+      h Fld.ack_timer_unacked, h Fld.syn_probe_unanswered, h Fld.tw_una_max, h Fld.retrans_sync, h Fld.rto_sync, h Fld.retrans_timer_ge_lastSend, h Fld.last_send_rto, h Fld.karn_sync,
       h Fld.sent_before, h Fld.written_eq, h Fld.send_buf_bytes, h Fld.recv_buf_bytes,
       h Fld.recv_early_bytes, h Fld.early_above_next, h Fld.rx_urgent_floor
       ⟩
