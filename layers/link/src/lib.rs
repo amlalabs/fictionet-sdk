@@ -414,7 +414,7 @@ impl<M: Memory> Link<M> {
 
     #[cold]
     #[inline(never)]
-    fn broadcast4(&self, address: u32) -> bool {
+    const fn broadcast4(&self, address: u32) -> bool {
         if address == u32::MAX {
             return true;
         }
