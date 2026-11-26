@@ -228,12 +228,6 @@ scoped notation:max "tcpReadingN" =>
                  ip := { localAddress := dst, ipOptions := [] } })
        | .record (.Upward (.Error _ e)) =>
            TcpProtoSpec.HostCalls.CallsBelow.icmp (erroredN e)
-       | .record (.PathMtu _ pn) =>
-           TcpProtoSpec.HostCalls.CallsBelow.pathNotice
-             (toAddrN (fictionet_interface_datagrams.PathNotice.source pn))
-             (toAddrN (fictionet_interface_datagrams.PathNotice.destination pn))
-             (fictionet_interface_datagrams.PathNotice.tos pn).val
-             (fictionet_interface_datagrams.PathNotice.mtu pn).val
        | .record (.ProbeDue _ pn) =>
            TcpProtoSpec.HostCalls.CallsBelow.pathNotice
              (toAddrN (fictionet_interface_datagrams.PathNotice.source pn))
@@ -2415,34 +2409,6 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
       have hdef_clk : sClk.deferred_mask = 0#u8 ∨ (sClk.deferred_mask = DEFERRED_OWED ∧ 0 < sClk.owed_len.val) := by
         rw [hsClk_dm, hsClk_len]; exact hdef_s
       cases b with
-      | PathMtu p pn =>
-        have harr : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-            mem s now (.PathMtu p pn) = ok (.Done, sClk) := by
-          unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-          dsimp only; rw [hsc, bind_ok]; simp only [uncurry_apply_pair]
-        let ev : TcpProtoSpec.HostCalls.CallsEv Msg :=
-          .unmatchedPath t (toAddrN pn.source) (toAddrN pn.destination) pn.tos.val pn.mtu.val
-        have hnd' : TcpProtoSpec.HostCalls.NonDecreasing (l ++ [ev]) :=
-          nonDecreasing_snoc cfgOf secret tolPpm cfg hnd rfl ht_ge
-        have hoq' : TcpProtoSpec.HostCalls.owedState (l ++ [ev]) = some { replies := q, aborts := [] } := by
-          unfold TcpProtoSpec.HostCalls.owedState at hoq ⊢
-          rw [TcpProtoSpec.HostCalls.owedFrom_append, hoq]; rfl
-        have hprs' : TcpProtoSpec.HostCalls.pendingReports (l ++ [ev]) = some [] := by
-          unfold TcpProtoSpec.HostCalls.pendingReports at hprs ⊢
-          rw [TcpProtoSpec.HostCalls.pendingReportsFrom_append, hprs]; rfl
-        have hnc' : HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog (l ++ [ev])) := by
-          rw [TcpProtoSpec.HostCalls.toHostLog_append]
-          simpa [ev, TcpProtoSpec.HostCalls.toHostLog] using hnc
-        have hk' : Kept rfc rd (l ++ [ev]) (h ++ .below (.PathMtu p pn) :: answer .Done) :=
-          kept_step cfgOf secret tolPpm cfg hk (allowedOf hnc' hoq' hprs' hnd')
-            (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.below, tookBelow, rd, answer])
-            (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.above, tookAbove, answer])
-            (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.up, ups, answer])
-            (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.down, downs, answer])
-        exact ⟨.Done, sClk, harr, trivial, Or.inl ⟨[ev],
-          ⟨q, hcl_clk, hsClk_rep.trans hrep_s, hdef_clk, hqm_clk, hoq', hprs', hnd', hnc', hk'⟩,
-          (fun e he t' ht' => by rw [List.mem_singleton] at he; subst he; cases ht'; rfl),
-          (fun _ => recov hnc' hoq' hprs' hnd' _), (fun h => by cases h), (fun _ h => by cases h)⟩⟩
       | ProbeDue p pn =>
         have harr : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
             mem s now (.ProbeDue p pn) = ok (.Done, sClk) := by

@@ -607,27 +607,7 @@ theorem take_falls_to_general_of_not_estab {M Bf Rn Rw Ow : Type} {mem : memory.
   · simp only [h20, ↓reduceIte]
     exact ⟨s1, tcpRowsEquiv_refl mem s1, rfl⟩
 
-/-! ## Complete `ArriveObl` proofs for `PathMtu` and `ProbeDue` -/
-
-theorem arrive_path_mtu {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (p : U8) (pn : fictionet_interface_datagrams.PathNotice)
-    (hRel : TcpTopRel mem laws config key s l h) :
-    ArriveObl mem laws config key s l h now (.PathMtu p pn) := by
-  obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
-  let t := (tcpHostForm config.receive_bytes key).clock l now
-  let ev : CallsEv Msg := .unmatchedPath t (tcpToAddr pn.source) (tcpToAddr pn.destination) pn.tos.val pn.mtu.val
-  have harr : (tcpTakes mem).arrive s now (.PathMtu p pn) = ok (.Done, { s with clock := eff }) := by
-    simp only [tcpTakes,
-      Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive,
-      hclk, bind_ok, uncurry_apply_pair]
-  obtain ⟨hRel', hAt, hOT⟩ := step_noop_event (xs := [.below (.PathMtu p pn)]) now eff ev hRel heff rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ h => by simp [ev] at h)
-    (by simp [ev, CallsEv.below, tookBelow, tcpReading])
-    (by simp [ev, CallsEv.above, tookAbove])
-    (by simp [ev, CallsEv.up, ups])
-    (by simp [ev, CallsEv.down, downs])
-  exact ⟨.Done, { s with clock := eff }, harr, trivial, Or.inl ⟨[ev], hRel', hAt, hOT, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+/-! ## Arrival of a path probe notice -/
 
 theorem arrive_probe_due {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}

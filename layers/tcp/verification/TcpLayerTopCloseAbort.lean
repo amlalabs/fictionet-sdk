@@ -1262,7 +1262,7 @@ private theorem pathLimit_ge_32_of_kept (receiveBytes : Usize) (key : Std.Array 
             simp only [List.mem_singleton] at hhead; subst hhead
             cases x with
             | Upward up => cases up <;> (rintro (⟨_, h0⟩ | ⟨_, h0⟩) <;> cases h0)
-            | PathMtu _ _ | ProbeDue _ _ => rintro (⟨_, h0⟩ | ⟨_, h0⟩) <;> cases h0
+            | ProbeDue _ _ => rintro (⟨_, h0⟩ | ⟨_, h0⟩) <;> cases h0
           | unsent f =>
             simp only [List.mem_singleton] at hhead; subst hhead
             rintro (⟨_, h0⟩ | ⟨_, h0⟩) <;> cases h0
