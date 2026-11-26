@@ -95,6 +95,8 @@ structure State where
   (`dropReasm*`), expired (`expireReasm*`), or released by the caller
   (`.releaseHeld now k`). -/
   held : Option Key := none
+  /-- Whether an application is acquiring this interface’s IPv4 address. -/
+  acquiring4 : Bool := false
 
 /-- A host starts with its paths' initial state, nothing owed, no error or
 packet sent, no open reassembly, and no held reassembled unit, with room to
@@ -103,7 +105,7 @@ datagrams", RFC 1122 3.3.2) and to owe at least one ICMP message (an Echo
 Reply, RFC 1122 3.2.2.6). -/
 def State.Initial (q : State) : Prop :=
   q.paths.Initial ∧ q.owed = [] ∧ q.errors6 = [] ∧ q.sent4 = [] ∧ q.sent6 = [] ∧
-    q.sent6Frag = [] ∧ q.reasm = [] ∧ q.held = none ∧ 1 ≤ q.slots ∧ 1 ≤ q.ring
+    q.sent6Frag = [] ∧ q.reasm = [] ∧ q.held = none ∧ 1 ≤ q.slots ∧ 1 ≤ q.ring ∧ q.acquiring4 = false
 
 /-- Why the transports hand a datagram back: no transport takes its protocol
 ("the user addressed does not exist", RFC 791 3.3; "the designated transport
@@ -138,6 +140,7 @@ inductive FromTransport where
   | advice (sense : Advice) (k : PathKey)
   | handBack (p : List UInt8) (link : StackBoundary.LinkCast) (why : HandBack)
   | maxSizes (k : PathKey)
+  | setAcquiring4 (acquiring : Bool)
   | releaseHeld
 
 /-- What IP hands down to the link: a frame, or a frame request the link
@@ -545,6 +548,7 @@ inductive Ev where
   | raise (now : Nat) (k : PathKey) (pmtu : Nat)
   | forget (now : Nat) (k : PathKey)
   | maxSizes (k : PathKey) (mmsR mmsS : Nat)
+  | setAcquiring4 (acquiring : Bool)
 
 /-- The path an owed ICMP message's octets name: IPv6 or IPv4 by its version. -/
 def frameKey (f : StackBoundary.Frame) : PathKey :=
@@ -670,7 +674,7 @@ it: they are this host's own replies and errors, so the indication RFC 4861
 7.2.2 asks for has no one to go to. -/
 def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
   | .recv4 p link out, q' =>
-      Recv4 cfg p link out ch.timestampOption ∧
+      Recv4WithAcquiring cfg q.acquiring4 p link out ch.timestampOption ∧
         ¬ (FictionetSpec.Ip.v4Protocol p = 1 ∧ Accepted4 cfg p link ch.timestampOption) ∧
         (Frag4Input cfg p link ch.timestampOption → FragDrop4 cfg q p) ∧
         q' = q
@@ -952,6 +956,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
   | .raise now k pmtu, q' => ∃ paths, PmtuRaised cfg q.paths now k pmtu paths ∧ q' = { q with paths := paths }
   | .forget now k, q' => ∃ paths, PathForgotten cfg q.paths now k paths ∧ q' = { q with paths := paths }
   | .maxSizes k mmsR mmsS, q' => MaxSizes4 cfg q.paths k false mmsR mmsS ∧ q' = q
+  | .setAcquiring4 acquiring, q' => q' = { q with acquiring4 := acquiring }
 
 /-- Control-only inputs for IP: only ICMPv4 packets, accepted ICMPv6 packets, or
 malformed IPv6 packets that may trigger an ICMPv6 Parameter Problem. Valid
@@ -1020,6 +1025,7 @@ def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down
         | .advice sense k => [.advice sense k]
         | .handBack4 _ p link why _ | .handBack6 _ p link why _ => [.handBack p link why]
         | .maxSizes k _ _ => [.maxSizes k]
+        | .setAcquiring4 acquiring => [.setAcquiring4 acquiring]
         | .releaseHeld .. => [.releaseHeld]
         | _ => [])
       (fun

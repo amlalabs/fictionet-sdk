@@ -2835,7 +2835,7 @@ theorem r3_m2_positive_recv4_ts_false :
   have hdst : destination4 tsOverflowDatagram4 = hostIp4 := by
     unfold tsOverflowDatagram4 hostIp4; decide +kernel
   refine ⟨rfl, received4 testCfg tsOverflowDatagram4 .unicast (some hostIp4) [hostIp4],
-    ⟨hacc, by omega, by omega, by simp [testCfg], some hostIp4, [hostIp4],
+    Or.inl ⟨hacc, by omega, by omega, by simp [testCfg], some hostIp4, [hostIp4],
       by rw [hdst]; exact specDest_hostIp4, ifaceAddrs4, rfl⟩,
     (fun h => by omega),
     (fun h => absurd hacc.2.1 h.2.2.2),
@@ -2850,7 +2850,7 @@ theorem r3_m2_negative_recv4_ts_false_drop_rejected :
     unfold Accepted4 WellFormed4 Whole4 Addressed4 Clean4 optionsFault4 routeOpen4
       ChecksumVerifies testCfg testCh tsOverflowDatagram4 hostIp4 dirBcast4
     decide +kernel
-  exact hrecv ⟨hacc, by unfold tsOverflowDatagram4; decide +kernel,
+  exact hrecv.1 ⟨hacc, by unfold tsOverflowDatagram4; decide +kernel,
     by unfold testCfg tsOverflowDatagram4; decide +kernel⟩
 
 /-! ## R3-m4: `Step.outUnsent` checks `FirstHop` (while accepting any link `SendRefusal`) -/
