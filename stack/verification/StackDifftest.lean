@@ -1704,7 +1704,11 @@ private theorem configure6_loop_queue_clock
       host'.config = host.config ∧ host'.v4 = host.v4 ∧ host'.v4_len = host.v4_len ∧
       host'.v6_len.val ≤ 4 ∧ host'.last4 = host.last4 ∧
       IpLayerHost.redirOf host' = IpLayerHost.redirOf host ∧ host'.routes6_len = host.routes6_len ∧
-      host' = { host with v6 := host'.v6, v6_len := host'.v6_len } := by
+      host' = { host with v6 := host'.v6, v6_len := host'.v6_len } ∧
+      (∀ e ∈ host'.v6.val.take host'.v6_len.val,
+        e ∈ host.v6.val.take host.v6_len.val ∨
+        (e ∈ a.val.take limit.val ∧ ∃ reported, fictionet_layer_link.discovery.Link.report LinkLayerState.Mem
+          link e.address = ok (some (.Assigned reported)))) := by
   generalize hd : limit.val - j.val = n
   induction n using Nat.strong_induction_on generalizing j host host' with
   | h n ih =>
@@ -1712,6 +1716,17 @@ private theorem configure6_loop_queue_clock
     by_cases hj : j < limit
     · simp only [hj, ↓reduceIte] at run
       obtain ⟨cidr, hcidr, run⟩ := (do_eq_ok_iff _ _ _).mp run
+      have cidrMem : cidr ∈ a.val.take limit.val := by
+        unfold Std.Array.index_usize at hcidr
+        simp only [Std.Array.getElem?_Usize_eq] at hcidr
+        cases found : a.val[j.val]? with
+        | none => simp [found] at hcidr
+        | some e =>
+          simp only [found, ok.injEq] at hcidr
+          subst e
+          apply List.mem_of_getElem?
+          rw [List.getElem?_take_of_lt (show j.val < limit.val from hj)]
+          exact found
       obtain ⟨report, hreport, run⟩ := (do_eq_ok_iff _ _ _).mp run
       obtain ⟨assigned, hassigned, run⟩ := (do_eq_ok_iff _ _ _).mp run
       obtain ⟨host1, hhost1, run⟩ := (do_eq_ok_iff _ _ _).mp run
@@ -1719,9 +1734,21 @@ private theorem configure6_loop_queue_clock
           host1.config = host.config ∧ host1.v4 = host.v4 ∧ host1.v4_len = host.v4_len ∧
           host1.v6_len.val ≤ 4 ∧ host1.last4 = host.last4 ∧
           IpLayerHost.redirOf host1 = IpLayerHost.redirOf host ∧ host1.routes6_len = host.routes6_len ∧
-          host1 = { host with v6 := host1.v6, v6_len := host1.v6_len } := by
+          host1 = { host with v6 := host1.v6, v6_len := host1.v6_len } ∧
+          (∀ e ∈ host1.v6.val.take host1.v6_len.val,
+            e ∈ host.v6.val.take host.v6_len.val ∨
+            (e ∈ a.val.take limit.val ∧ ∃ reported, fictionet_layer_link.discovery.Link.report LinkLayerState.Mem
+              link e.address = ok (some (.Assigned reported)))) := by
         by_cases ha : assigned = true
         · simp only [ha, ↓reduceIte] at hhost1
+          have receipt : ∃ reported, fictionet_layer_link.discovery.Link.report LinkLayerState.Mem
+              link cidr.address = ok (some (.Assigned reported)) := by
+            rw [ha] at hassigned
+            cases report with
+            | none => simp at hassigned
+            | some result =>
+              cases result <;> simp at hassigned
+              exact ⟨_, hreport⟩
           have haddr : ∃ s6,
               IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6 ∧
               host.v6_len.val ≤ s6.length ∧ s6.val.take host.v6_len.val =
@@ -1729,24 +1756,40 @@ private theorem configure6_loop_queue_clock
             ⟨host.v6.to_slice, rfl, by
               have hf : (4#usize).val = 4 := by scalar_tac
               simpa only [Slice.length, Std.Array.val_to_slice, host.v6.property, hf] using hbound, by rw [Std.Array.val_to_slice]⟩
-          obtain ⟨b, h1, hadd, fields, shape⟩ :=
-            IpLayerHost.host_add6_state_frame_spec IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 hlaws host _ cidr haddr
+          obtain ⟨b, h1, hadd, fields, shape, readback⟩ :=
+            IpLayerHost.host_add6_readback_spec IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 hlaws host _ cidr haddr
           obtain ⟨hcfg, hv4, hv4len, last4, -, -, -, -, hicmp, -, -, routes6, hnow,
             -, -, -, -, -, -, -, -, redirect, hfalse, htrue⟩ := fields
           rw [hadd, Std.bind_ok] at hhost1
           obtain rfl := Result.ok_injective hhost1
-          refine ⟨hicmp, hnow, hcfg, hv4, hv4len, ?_, last4, redirect, routes6, shape⟩
-          cases hb : b with
-          | false => rw [hfalse hb]; exact hbound
-          | true =>
-            obtain ⟨s6', href, hlen, -⟩ := htrue hb
-            have he : s6' = h1.v6.to_slice := (Result.ok_injective href).symm
-            rw [he] at hlen
-            have hf : (4#usize).val = 4 := by scalar_tac
-            simpa only [Slice.length, Std.Array.val_to_slice, h1.v6.property, hf] using hlen
+          refine ⟨hicmp, hnow, hcfg, hv4, hv4len, ?_, last4, redirect, routes6, shape, ?_⟩
+          · cases hb : b with
+            | false => rw [hfalse hb]; exact hbound
+            | true =>
+              obtain ⟨s6', href, hlen, -⟩ := htrue hb
+              have he : s6' = h1.v6.to_slice := (Result.ok_injective href).symm
+              rw [he] at hlen
+              have hf : (4#usize).val = 4 := by scalar_tac
+              simpa only [Slice.length, Std.Array.val_to_slice, h1.v6.property, hf] using hlen
+          · cases hb : b with
+            | false =>
+              obtain ⟨s6', href, entries⟩ := readback hb
+              have he : s6' = h1.v6.to_slice := (Result.ok_injective href).symm
+              rw [he, Std.Array.val_to_slice] at entries
+              intro e present
+              exact Or.inl (entries ▸ present)
+            | true =>
+              obtain ⟨s6', href, _, entries⟩ := htrue hb
+              have he : s6' = h1.v6.to_slice := (Result.ok_injective href).symm
+              rw [he, Std.Array.val_to_slice] at entries
+              intro e present
+              rw [entries, List.mem_append, List.mem_singleton] at present
+              rcases present with old | rfl
+              · exact Or.inl old
+              · exact Or.inr ⟨cidrMem, receipt⟩
         · simp only [ha, ↓reduceIte] at hhost1
           obtain rfl := Result.ok_injective hhost1
-          exact ⟨rfl, rfl, rfl, rfl, rfl, hbound, rfl, rfl, rfl, rfl⟩
+          exact ⟨rfl, rfl, rfl, rfl, rfl, hbound, rfl, rfl, rfl, rfl, fun _ present => Or.inl present⟩
       obtain ⟨j2, hj2, tail⟩ := (do_eq_ok_iff _ _ _).mp run
       obtain ⟨j3, hj3, hjval⟩ := ok_of_spec
         (Usize.add_spec (x := j) (y := 1#usize) (by
@@ -1759,17 +1802,21 @@ private theorem configure6_loop_queue_clock
         have hone : (1#usize).val = 1 := by scalar_tac
         rw [hjval, hone]
         omega
-      obtain ⟨icmp, clock, config, v4, v4Len, capacity, last4, redirect, routes6, shape⟩ := hframe
-      obtain ⟨hi, hn, hc, h4, h4len, hb, hlast4, hredirect, hroutes6, tailShape⟩ :=
+      obtain ⟨icmp, clock, config, v4, v4Len, capacity, last4, redirect, routes6, shape, entries⟩ := hframe
+      obtain ⟨hi, hn, hc, h4, h4len, hb, hlast4, hredirect, hroutes6, tailShape, tailEntries⟩ :=
         ih _ hless host1 host' j2 capacity tail rfl
       refine ⟨hi.trans icmp, hn.trans clock, hc.trans config, h4.trans v4,
-        h4len.trans v4Len, hb, hlast4.trans last4, hredirect.trans redirect, hroutes6.trans routes6, ?_⟩
-      calc
-        host' = { host1 with v6 := host'.v6, v6_len := host'.v6_len } := tailShape
-        _ = { host with v6 := host'.v6, v6_len := host'.v6_len } := by rw [shape]
+        h4len.trans v4Len, hb, hlast4.trans last4, hredirect.trans redirect, hroutes6.trans routes6, ?_, ?_⟩
+      · calc
+          host' = { host1 with v6 := host'.v6, v6_len := host'.v6_len } := tailShape
+          _ = { host with v6 := host'.v6, v6_len := host'.v6_len } := by rw [shape]
+      · intro e present
+        rcases tailEntries e present with prior | selected
+        · exact entries e prior
+        · exact Or.inr selected
     · simp only [hj, ↓reduceIte] at run
       obtain rfl := Result.ok_injective run
-      exact ⟨rfl, rfl, rfl, rfl, rfl, hbound, rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, hbound, rfl, rfl, rfl, rfl, fun _ present => Or.inl present⟩
 
 #print axioms configure6_loop_queue_clock
 
@@ -1818,11 +1865,14 @@ abbrev Configure6HostFrame (s s' : Stack) : Prop :=
 
 /-- The same native configuration walk preserves every host field outside
 the actual address, gateway, IPv6 cache and owed queue updates. -/
-theorem configure6_host_frame (s s' : Stack)
+theorem configure6_install_frame (s s' : Stack)
     (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
     (run : Stack.configure6 s = ok s') :
     Configure6QueueFrame s s' ∧ s'.ip.reasm = s.ip.reasm ∧ s'.last_now = s.last_now ∧
-      Configure6HostFrame s s' := by
+      Configure6HostFrame s s' ∧
+      (∀ e ∈ s'.ip.host.v6.val.take s'.ip.host.v6_len.val,
+        e ∈ s.addrs6.val.take s.addrs6_len.val ∧ ∃ reported, fictionet_layer_link.discovery.Link.report LinkLayerState.Mem
+          s.link e.address = ok (some (.Assigned reported))) := by
   unfold Stack.configure6 at run
   obtain ⟨host, hloop, run⟩ := (do_eq_ok_iff _ _ _).mp run
   obtain ⟨⟨link, gateway⟩, hgateway, run⟩ := (do_eq_ok_iff _ _ _).mp run
@@ -1838,7 +1888,7 @@ theorem configure6_host_frame (s s' : Stack)
       obtain ⟨chosen, hchosen, hret⟩ := (do_eq_ok_iff _ _ _).mp hgateway
       obtain ⟨hl, he⟩ := Prod.mk.inj (Result.ok_injective hret)
       exact ⟨hl.symm, he ▸ hchosen⟩
-  obtain ⟨icmp, clock, config, _, _, capacity, last4, redirect, routes6, hostShape⟩ :=
+  obtain ⟨icmp, clock, config, _, _, capacity, last4, redirect, routes6, hostShape, entries⟩ :=
     configure6_loop_queue_clock hlaws s.addrs6 s.addrs6_len s.link
       { s.ip.host with v6_len := 0#usize } host 0#usize (by scalar_tac) hloop
   obtain ⟨updated, queueRun, run⟩ := (do_eq_ok_iff _ _ _).mp run
@@ -1872,7 +1922,15 @@ theorem configure6_host_frame (s s' : Stack)
     rw [frame]
     dsimp only [ready]
     rw [hostShape]
-  refine ⟨?_, rfl, rfl, completeFrame⟩
+  refine ⟨?_, rfl, rfl, completeFrame, ?_⟩
+  rotate_left
+  · intro e present
+    rw [frame] at present
+    change e ∈ host.v6.val.take host.v6_len.val at present
+    rcases entries e present with old | selected
+    · have zero : (0#usize).val = 0 := rfl
+      simp only [zero, List.take_zero, List.not_mem_nil] at old
+    · exact selected
   refine ⟨?_, hgw.1, host, gateway, hloop, hgw.2, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_, icmp, capacity, routes6, ?_⟩
   · rw [frame]; exact clock
@@ -1894,6 +1952,14 @@ theorem configure6_host_frame (s s' : Stack)
       obtain rfl := Result.ok_injective queueRun
       exact ⟨rfl, icmp⟩
 
+theorem configure6_host_frame (s s' : Stack)
+    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
+    (run : Stack.configure6 s = ok s') :
+    Configure6QueueFrame s s' ∧ s'.ip.reasm = s.ip.reasm ∧ s'.last_now = s.last_now ∧
+      Configure6HostFrame s s' := by
+  obtain ⟨queue, reasm, clock, host, _⟩ := configure6_install_frame s s' hlaws run
+  exact ⟨queue, reasm, clock, host⟩
+
 theorem configure6_state_frame (s s' : Stack)
     (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
     (run : Stack.configure6 s = ok s') :
@@ -1906,6 +1972,7 @@ theorem configure6_queue_clock (s s' : Stack)
     (run : Stack.configure6 s = ok s') : Configure6QueueFrame s s' :=
   (configure6_state_frame s s' hlaws run).1
 
+#print axioms configure6_install_frame
 #print axioms configure6_host_frame
 #print axioms configure6_state_frame
 #print axioms configure6_queue_clock
@@ -2100,14 +2167,14 @@ open FictionetSpec.Ip FictionetSpec.Ip.Host
 open IpLayerHost IpLayerReassemble IpLayerV6
 
 /-- An actual assigned-address report refers to a valid native own address. -/
-theorem link_assigned_address_valid {cfg : _root_.Link.Calls.Config}
+theorem link_assigned_query_valid {cfg : _root_.Link.Calls.Config}
     {link : LinkLayerState.ArrayLink} {q : _root_.Link.Calls.State}
-    (inv : LinkLayerState.StateInv cfg link q) (address : U128)
+    (inv : LinkLayerState.StateInv cfg link q) (address reported : U128)
     (run : fictionet_layer_link.discovery.Link.report LinkLayerState.Mem link address =
-      ok (some (.Assigned address))) :
+      ok (some (.Assigned reported))) :
     address ≠ 0#u128 ∧ address ≠ 1#u128 ∧ address.val / 2 ^ 120 ≠ 255 := by
-  obtain ⟨report, reported, reading⟩ := LinkLayerNdCore.report_spec inv address
-  have same := Result.ok_injective (reported.symm.trans run)
+  obtain ⟨report, result, reading⟩ := LinkLayerNdCore.report_spec inv address
+  have same := Result.ok_injective (result.symm.trans run)
   subst report
   simp only [Option.map_some, LinkLayerState.readAddressReport] at reading
   unfold _root_.Link.Calls.State.reportOf at reading
@@ -2138,7 +2205,42 @@ theorem link_assigned_address_valid {cfg : _root_.Link.Calls.Config}
   · cases found : q.dups.find? (fun d => d.1.toList == LinkLayerState.bytes16 address) <;>
       simp only [found, Option.some.injEq, reduceCtorEq] at reading
 
+theorem link_assigned_address_valid {cfg : _root_.Link.Calls.Config}
+    {link : LinkLayerState.ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : LinkLayerState.StateInv cfg link q) (address : U128)
+    (run : fictionet_layer_link.discovery.Link.report LinkLayerState.Mem link address =
+      ok (some (.Assigned address))) :
+    address ≠ 0#u128 ∧ address ≠ 1#u128 ∧ address.val / 2 ^ 120 ≠ 255 :=
+  link_assigned_query_valid inv address address run
+
+/-- Every installed CIDR is selected by the actual address walk and satisfies
+the input prefix bound and the Link own-address validity certificate. -/
+theorem sync6_installed_addresses_valid (s s' : Stack) (changed : Bool)
+    {cfg : _root_.Link.Calls.Config} {linkState : _root_.Link.Calls.State}
+    (laws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000)
+    (linkInv : LinkLayerState.StateInv cfg s.link linkState)
+    (prefixes : ∀ e ∈ s.addrs6.val.take s.addrs6_len.val, e.«prefix».val ≤ 128)
+    (run : Stack.sync6 s = ok (changed, s')) :
+    changed = true → ∀ e ∈ s'.ip.host.v6.val.take s'.ip.host.v6_len.val,
+      e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1 := by
+  intro changedYes e present
+  obtain ⟨_, _, configured⟩ := sync6_queue_clock s s' changed laws run
+  have installed := (configure6_install_frame s s' laws (configured changedYes)).2.2.2.2
+  obtain ⟨source, reported, receipt⟩ := installed e present
+  obtain ⟨nonzero, nonloopback, nonmulticast⟩ := link_assigned_query_valid linkInv e.address reported receipt
+  refine ⟨prefixes e source, nonmulticast, ?_, ?_⟩
+  · intro zero
+    apply nonzero
+    apply UScalar.eq_of_val_eq
+    exact zero
+  · intro one
+    apply nonloopback
+    apply UScalar.eq_of_val_eq
+    exact one
+
+#print axioms link_assigned_query_valid
 #print axioms link_assigned_address_valid
+#print axioms sync6_installed_addresses_valid
 
 private theorem slotMatches_config_frame {cfg cfg' : HostConfig}
     {dataMax i : Nat} {bs : Slice U8} {slot : fictionet_layer_ip.reasm.Slot}
