@@ -893,11 +893,11 @@ impl<M: Memory> Link<M> {
     #[inline(never)]
     pub fn resolution_failed(&self, hop: Address) -> bool {
         match hop {
-            Address::V4(a) => self
-                .neighbours
-                .as_ref()
-                .get(self.place_of(u32::from_be_bytes(a)))
-                .is_some_and(|n| matches!(n.kept, Kept::Failed) && self.now < n.until),
+            Address::V4(a) => self.neighbours.as_ref().iter().any(|n| {
+                matches!(n.kept, Kept::Failed)
+                    && n.address == u32::from_be_bytes(a)
+                    && self.now < n.until
+            }),
             Address::V6(a) => self
                 .nd
                 .cache
