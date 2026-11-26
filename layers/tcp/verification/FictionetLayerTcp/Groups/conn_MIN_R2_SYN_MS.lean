@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_ReportSwitch
+public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_Nagle
 public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_RetransLimits
@@ -15,9 +16,9 @@ public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
 public import FictionetLayerTcp.Groups.conn_EcnState_OFF
+public import FictionetLayerTcp.Groups.conn_DEFAULT_CHALLENGE_INTERVAL_MS
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.congestion_Cubic_INITIAL
-public import FictionetLayerTcp.Groups.conn_DEFAULT_CHALLENGE_INTERVAL_MS
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -103,32 +104,33 @@ def arrive.Conn.reopen_from_time_wait
   (ends : conn.Ends) (now : Std.U64) :
   Result (conn.Conn B E)
   := do
-  let (o, b) ←
-    match self.opened with
-    | conn.Opened.Active => ok (conn.Opened.Active, false)
-    | conn.Opened.Passive => ok (conn.Opened.Passive, true)
+  let s ←
+    if self.offer_timestamps
+    then ok conn.Stamps.On
+    else ok conn.Stamps.Off
   let self1 ←
     user.Conn.reset_settings coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst
-      {
-        self
-          with
-          opened := o, reopen := { self.reopen with tw_at_far := false }
-      }
+      { self with reopen := { self.reopen with tw_at_far := false } }
   let self2 ←
     user.Conn.accept_syn coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst
-      { self1 with offer_timestamps := (b && self.offer_timestamps) }
+      { self1 with offer_timestamps := self.offer_timestamps }
       decoded.options.mss decoded.options.window_scale
       decoded.options.sack_permitted seg ends now
+  let (s1, b) ←
+    match self2.agreed.stamps with
+    | conn.Stamps.Off => ok (conn.Stamps.Off, false)
+    | conn.Stamps.On => ok (conn.Stamps.On, true)
   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
     coreconvertAsMutESliceRunInst
     {
       self2
         with
+        agreed := { self2.agreed with stamps := s1 },
         opened := conn.Opened.Active,
         reopen :=
           {
@@ -169,13 +171,16 @@ def arrive.Conn.reopen_from_time_wait
                   user_timeout_ms := self.user_timeout_ms,
                   keep_alive_ms := self.keep_alive_ms,
                   algorithm := self.cc.algorithm,
-                  opened := self.opened
+                  opened := self.opened,
+                  challenge := self.challenge,
+                  offer := s
                 },
               from_tw := true,
               prev_max := self.send.max
           },
         send_cold :=
-          { self2.send_cold with ts_offset := self.send_cold.ts_offset }
+          { self2.send_cold with ts_offset := self.send_cold.ts_offset },
+        offer_timestamps := b
     }
 
 end fictionet_layer_tcp
