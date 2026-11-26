@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerIp.Groups.icmp_Icmp
 public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.icmp_Limit
+public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.Config
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -20,6 +21,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::Host]
@@ -61,5 +65,6 @@ structure Host (M : Type _) (Clause0_Addresses4 : Type _) (Clause0_Addresses6 :
   groups6 : Array Std.U128 8#usize
   pmtu6 : Array Pmtu6 61#usize
   link_mtu6 : Std.U32
+  pmtu4 : Array PathMtu4 61#usize
 
 end fictionet_layer_ip

@@ -7,6 +7,7 @@ public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.NO_CIDR4
 public import FictionetLayerIp.Groups.NO_CIDR6
+public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.NO_PMTU6
 public import FictionetLayerIp.Groups.Cidr4_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.Cidr6_Insts_CoreCloneClone_clone
@@ -32,6 +33,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::multicast::NO_GROUP4]
@@ -63,6 +67,7 @@ def Host.new
   let a := Array.repeat 8#usize multicast.NO_GROUP4
   let a1 := Array.repeat 8#usize multicast.NO_GROUP6
   let a2 := Array.repeat 61#usize NO_PMTU6
+  let a3 := Array.repeat 61#usize NO_PMTU4
   let (s, as_mut_back) ←
     memoryMemoryInst.coreconvertAsMutSelf_Addresses4SliceCidr4Inst.as_mut v4
   let s1 ← core.slice.Slice.fill Cidr4.Insts.CoreCloneClone s NO_CIDR4
@@ -114,7 +119,8 @@ def Host.new
       groups4 := a,
       groups6 := a1,
       pmtu6 := a2,
-      link_mtu6 := 0#u32
+      link_mtu6 := 0#u32,
+      pmtu4 := a3
     }
 
 end fictionet_layer_ip

@@ -8,6 +8,7 @@ public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.v4_HEADER
+public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.mask4
 public import FictionetLayerIp.Groups.Host
@@ -35,6 +36,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::broadcast_of]:
@@ -98,9 +102,10 @@ def v4.Host.addressed4_loop
   (t3 : Clause0_Routes4) (t4 : Clause0_Routes6) (i8 : Std.U64) (i9 : Std.U32)
   (i10 : Std.U32) (i11 : Std.U8) (b : Bool) (i12 : Std.U32) (i13 : Std.Usize)
   (i14 : Std.Usize) (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
-  (a2 : Array Pmtu6 61#usize) (i15 : Std.U32) (source : Std.U32)
-  (destination : Std.U32) (link : fictionet_interface_packets.LinkCast)
-  (cast : v4.Cast4) (addresses : Slice Cidr4) («at» : Std.Usize) :
+  (a2 : Array Pmtu6 61#usize) (i15 : Std.U32) (a3 : Array PathMtu4 61#usize)
+  (source : Std.U32) (destination : Std.U32)
+  (link : fictionet_interface_packets.LinkCast) (cast : v4.Cast4)
+  (addresses : Slice Cidr4) («at» : Std.Usize) :
   Result v4.Cast4
   := do
   if «at» < i
@@ -112,7 +117,7 @@ def v4.Host.addressed4_loop
       let cast1 ← v4.classify4 cast cidr destination
       let at1 ← «at» + 1#usize
       v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
-        i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 a2 i15 source
+        i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 a2 i15 a3 source
         destination link cast1 addresses at1
     | some b1 =>
       if b1 = source
@@ -121,7 +126,7 @@ def v4.Host.addressed4_loop
         let cast1 ← v4.classify4 cast cidr destination
         let at1 ← «at» + 1#usize
         v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
-          i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 a2 i15 source
+          i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 a2 i15 a3 source
           destination link cast1 addresses at1
   else
     let b1 ←
@@ -184,7 +189,8 @@ def v4.Host.addressed4_loop
                 groups4 := a,
                 groups6 := a1,
                 pmtu6 := a2,
-                link_mtu6 := i15
+                link_mtu6 := i15,
+                pmtu4 := a3
               } destination
           if b3
           then ok v4.Cast4.Multicast
@@ -239,7 +245,8 @@ def v4.Host.addressed4_loop
                         groups4 := a,
                         groups6 := a1,
                         pmtu6 := a2,
-                        link_mtu6 := i15
+                        link_mtu6 := i15,
+                        pmtu4 := a3
                       } destination
                   if b6
                   then ok v4.Cast4.Ours
@@ -297,7 +304,8 @@ def v4.Host.addressed4_loop
                       groups4 := a,
                       groups6 := a1,
                       pmtu6 := a2,
-                      link_mtu6 := i15
+                      link_mtu6 := i15,
+                      pmtu4 := a3
                     } destination
                 if b5
                 then ok v4.Cast4.Ours
@@ -355,7 +363,8 @@ def v4.Host.addressed4_loop
                     groups4 := a,
                     groups6 := a1,
                     pmtu6 := a2,
-                    link_mtu6 := i15
+                    link_mtu6 := i15,
+                    pmtu4 := a3
                   } destination
               if b5
               then ok v4.Cast4.Ours
@@ -402,8 +411,8 @@ def v4.Host.addressed4
       self.last4_until self.last6_until self.routes4 self.routes6
       self.want_wake self.redirect4_src self.redirect4_dst self.redirect4_tos
       self.redirect4_set self.redirect4_gw self.groups4_len self.groups6_len
-      self.groups4 self.groups6 self.pmtu6 self.link_mtu6 source destination
-      link cast addresses 0#usize
+      self.groups4 self.groups6 self.pmtu6 self.link_mtu6 self.pmtu4 source
+      destination link cast addresses 0#usize
 
 /-- [fictionet_layer_ip::v4::timed_out]:
     Source: 'layers/ip/src/v4.rs'

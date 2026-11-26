@@ -7,7 +7,6 @@ public import FictionetLayerLink.Groups.nd_Solicit
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.Kept
-public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Nd_place_loop
 public import FictionetLayerLink.Groups.elapsed
@@ -21,11 +20,10 @@ public import FictionetLayerLink.Groups.nd_Event
 public import FictionetLayerLink.Groups.nd_DELAY_FIRST_PROBE_TIME_MS
 public import FictionetLayerLink.Groups.nd_Nd_first_empty_loop
 public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
-public import FictionetLayerLink.Groups.OWED_UP
 public import FictionetLayerLink.Groups.discovery_same_reach
-public import FictionetLayerLink.Groups.discovery_Link_drop_owed_na_to_loop
 public import FictionetLayerLink.Groups.when_latest
 public import FictionetLayerLink.Groups.discovery_Link_resolve_owed_na_loop
+public import FictionetLayerLink.Groups.discovery_Link_drop_owed_na_to_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -123,56 +121,134 @@ def discovery.Link.apply6
     | nd.Queued.Keep => ok false
     | nd.Queued.Send => ok false
     | nd.Queued.Unreachable => ok true
-  let self2 ←
-    if b1
-    then
-      do
-      let (_, self3) ←
-        Link.owe_up memoryMemoryInst self1 (OwedUp.Unreachable address)
-      discovery.Link.drop_owed_na_to memoryMemoryInst self3 address
-    else ok self1
-  let «at» ← nd.Nd.place memoryMemoryInst self2.nd address
-  match after1 with
-  | none =>
-    let i ← nd.Nd.cache_len memoryMemoryInst self2.nd
-    if «at» < i
-    then
-      let s ←
-        memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
-          self2.nd.cache
-      let evicted ← Slice.index_usize s «at»
-      let self3 ←
-        discovery.Link.note_ns_evicted memoryMemoryInst self2
-          evicted.ns_spaced_from
-      let (s1, as_mut_back) ←
-        memoryMemoryInst.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut
-          self3.nd.cache
-      let s2 ← Slice.update s1 «at» nd.NO_NEIGHBOUR6
-      let t := as_mut_back s2
-      ok { self3 with nd := { self3.nd with cache := t } }
-    else ok self2
-  | some en =>
-    let i ← nd.Nd.cache_len memoryMemoryInst self2.nd
-    if «at» = i
-    then
-      let at1 ← nd.Nd.victim memoryMemoryInst self2.nd
-      if at1 = i
-      then ok self2
+  if b1
+  then discovery.Link.fail_resolution6 memoryMemoryInst self1 now address
+  else
+    let «at» ← nd.Nd.place memoryMemoryInst self1.nd address
+    match after1 with
+    | none =>
+      let i ← nd.Nd.cache_len memoryMemoryInst self1.nd
+      if «at» < i
+      then
+        let s ←
+          memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
+            self1.nd.cache
+        let evicted ← Slice.index_usize s «at»
+        let self2 ←
+          discovery.Link.note_ns_evicted memoryMemoryInst self1
+            evicted.ns_spaced_from
+        let (s1, as_mut_back) ←
+          memoryMemoryInst.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut
+            self2.nd.cache
+        let s2 ← Slice.update s1 «at» nd.NO_NEIGHBOUR6
+        let t := as_mut_back s2
+        ok { self2 with nd := { self2.nd with cache := t } }
+      else ok self1
+    | some en =>
+      let i ← nd.Nd.cache_len memoryMemoryInst self1.nd
+      if «at» = i
+      then
+        let at1 ← nd.Nd.victim memoryMemoryInst self1.nd
+        if at1 = i
+        then ok self1
+        else
+          let s ←
+            memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
+              self1.nd.cache
+          let before ← Slice.index_usize s at1
+          let self2 ←
+            if («at» = i) && (before.address != 0#u128)
+            then
+              discovery.Link.note_ns_evicted memoryMemoryInst self1
+                before.ns_spaced_from
+            else ok self1
+          let b2 ← discovery.same_reach before.entry.reach en.reach
+          let ns_spaced_from ←
+            if «at» = i
+            then ok self2.nd.ns_unheld
+            else ok before.ns_spaced_from
+          let (want_ns, b3) ←
+            match actions.solicit with
+            | nd.Solicit.Nothing => ok (nd.Solicit.Nothing, true)
+            | nd.Solicit.Multicast => ok (nd.Solicit.Multicast, false)
+            | nd.Solicit.Unicast => ok (nd.Solicit.Unicast, false)
+          let want_ns1 ←
+            if b3
+            then
+              if ((«at» = i) || before.failed) || (¬ b2)
+              then ok nd.Solicit.Nothing
+              else ok before.want_ns
+            else ok want_ns
+          let b4 ←
+            match confirmed with
+            | discovery.Confirmed.No => ok false
+            | discovery.Confirmed.Yes => ok true
+          let (r, b5) ←
+            match en.reach with
+            | nd.Reach.Incomplete => ok (nd.Reach.Incomplete, false)
+            | nd.Reach.Reachable => ok (nd.Reach.Reachable, true)
+            | nd.Reach.Stale => ok (nd.Reach.Stale, false)
+            | nd.Reach.Delay => ok (nd.Reach.Delay, false)
+            | nd.Reach.Probe => ok (nd.Reach.Probe, false)
+          let b6 ←
+            match want_ns with
+            | nd.Solicit.Nothing => ok true
+            | nd.Solicit.Multicast => ok false
+            | nd.Solicit.Unicast => ok false
+          let (i1, i2, i3) ←
+            if ((((«at» = i) || before.failed) || (¬ b2)) || (b4 && b5)) ||
+              ((¬ (((«at» = i) || before.failed) || (¬ b2))) && (¬ b6))
+            then
+              do
+              let i4 ←
+                if ((«at» = i) || before.failed) || (¬ b2)
+                then ok 0#u8
+                else ok before.sent
+              let i5 ←
+                match r with
+                | nd.Reach.Incomplete => ok core.num.U64.MAX
+                | nd.Reach.Reachable =>
+                  do
+                  let i6 ←
+                    lift (core.num.U64.saturating_add now
+                      self2.nd.reachable_ms)
+                  discovery.active_at i6
+                | nd.Reach.Stale => ok core.num.U64.MAX
+                | nd.Reach.Delay =>
+                  do
+                  let i6 ←
+                    lift (core.num.U64.saturating_add now
+                      nd.DELAY_FIRST_PROBE_TIME_MS)
+                  discovery.active_at i6
+                | nd.Reach.Probe => ok core.num.U64.MAX
+              ok (now, i5, i4)
+            else ok (before.since, before.deadline, before.sent)
+          discovery.Link.finish_apply6 memoryMemoryInst self2 now at1
+            {
+              address,
+              entry := en,
+              since := i1,
+              deadline := i2,
+              sent := i3,
+              failed := false,
+              want_ns := want_ns1,
+              ns_spaced_from
+            }
       else
         let s ←
           memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
-            self2.nd.cache
-        let before ← Slice.index_usize s at1
-        let self3 ←
+            self1.nd.cache
+        let before ← Slice.index_usize s «at»
+        let self2 ←
           if («at» = i) && (before.address != 0#u128)
           then
-            discovery.Link.note_ns_evicted memoryMemoryInst self2
+            discovery.Link.note_ns_evicted memoryMemoryInst self1
               before.ns_spaced_from
-          else ok self2
+          else ok self1
         let b2 ← discovery.same_reach before.entry.reach en.reach
         let ns_spaced_from ←
           if «at» = i
-          then ok self3.nd.ns_unheld
+          then ok self2.nd.ns_unheld
           else ok before.ns_spaced_from
         let (want_ns, b3) ←
           match actions.solicit with
@@ -182,7 +258,7 @@ def discovery.Link.apply6
         let want_ns1 ←
           if b3
           then
-            if («at» = i) || (¬ b2)
+            if ((«at» = i) || before.failed) || (¬ b2)
             then ok nd.Solicit.Nothing
             else ok before.want_ns
           else ok want_ns
@@ -203,12 +279,12 @@ def discovery.Link.apply6
           | nd.Solicit.Multicast => ok false
           | nd.Solicit.Unicast => ok false
         let (i1, i2, i3) ←
-          if (((«at» = i) || (¬ b2)) || (b4 && b5)) || ((¬ ((«at» = i) ||
-            (¬ b2))) && (¬ b6))
+          if ((((«at» = i) || before.failed) || (¬ b2)) || (b4 && b5)) ||
+            ((¬ (((«at» = i) || before.failed) || (¬ b2))) && (¬ b6))
           then
             do
             let i4 ←
-              if («at» = i) || (¬ b2)
+              if ((«at» = i) || before.failed) || (¬ b2)
               then ok 0#u8
               else ok before.sent
             let i5 ←
@@ -217,7 +293,7 @@ def discovery.Link.apply6
               | nd.Reach.Reachable =>
                 do
                 let i6 ←
-                  lift (core.num.U64.saturating_add now self3.nd.reachable_ms)
+                  lift (core.num.U64.saturating_add now self2.nd.reachable_ms)
                 discovery.active_at i6
               | nd.Reach.Stale => ok core.num.U64.MAX
               | nd.Reach.Delay =>
@@ -229,97 +305,17 @@ def discovery.Link.apply6
               | nd.Reach.Probe => ok core.num.U64.MAX
             ok (now, i5, i4)
           else ok (before.since, before.deadline, before.sent)
-        discovery.Link.finish_apply6 memoryMemoryInst self3 now at1
+        discovery.Link.finish_apply6 memoryMemoryInst self2 now «at»
           {
             address,
             entry := en,
             since := i1,
             deadline := i2,
             sent := i3,
+            failed := false,
             want_ns := want_ns1,
             ns_spaced_from
           }
-    else
-      let s ←
-        memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
-          self2.nd.cache
-      let before ← Slice.index_usize s «at»
-      let self3 ←
-        if («at» = i) && (before.address != 0#u128)
-        then
-          discovery.Link.note_ns_evicted memoryMemoryInst self2
-            before.ns_spaced_from
-        else ok self2
-      let b2 ← discovery.same_reach before.entry.reach en.reach
-      let ns_spaced_from ←
-        if «at» = i
-        then ok self3.nd.ns_unheld
-        else ok before.ns_spaced_from
-      let (want_ns, b3) ←
-        match actions.solicit with
-        | nd.Solicit.Nothing => ok (nd.Solicit.Nothing, true)
-        | nd.Solicit.Multicast => ok (nd.Solicit.Multicast, false)
-        | nd.Solicit.Unicast => ok (nd.Solicit.Unicast, false)
-      let want_ns1 ←
-        if b3
-        then
-          if («at» = i) || (¬ b2)
-          then ok nd.Solicit.Nothing
-          else ok before.want_ns
-        else ok want_ns
-      let b4 ←
-        match confirmed with
-        | discovery.Confirmed.No => ok false
-        | discovery.Confirmed.Yes => ok true
-      let (r, b5) ←
-        match en.reach with
-        | nd.Reach.Incomplete => ok (nd.Reach.Incomplete, false)
-        | nd.Reach.Reachable => ok (nd.Reach.Reachable, true)
-        | nd.Reach.Stale => ok (nd.Reach.Stale, false)
-        | nd.Reach.Delay => ok (nd.Reach.Delay, false)
-        | nd.Reach.Probe => ok (nd.Reach.Probe, false)
-      let b6 ←
-        match want_ns with
-        | nd.Solicit.Nothing => ok true
-        | nd.Solicit.Multicast => ok false
-        | nd.Solicit.Unicast => ok false
-      let (i1, i2, i3) ←
-        if (((«at» = i) || (¬ b2)) || (b4 && b5)) || ((¬ ((«at» = i) ||
-          (¬ b2))) && (¬ b6))
-        then
-          do
-          let i4 ←
-            if («at» = i) || (¬ b2)
-            then ok 0#u8
-            else ok before.sent
-          let i5 ←
-            match r with
-            | nd.Reach.Incomplete => ok core.num.U64.MAX
-            | nd.Reach.Reachable =>
-              do
-              let i6 ←
-                lift (core.num.U64.saturating_add now self3.nd.reachable_ms)
-              discovery.active_at i6
-            | nd.Reach.Stale => ok core.num.U64.MAX
-            | nd.Reach.Delay =>
-              do
-              let i6 ←
-                lift (core.num.U64.saturating_add now
-                  nd.DELAY_FIRST_PROBE_TIME_MS)
-              discovery.active_at i6
-            | nd.Reach.Probe => ok core.num.U64.MAX
-          ok (now, i5, i4)
-        else ok (before.since, before.deadline, before.sent)
-      discovery.Link.finish_apply6 memoryMemoryInst self3 now «at»
-        {
-          address,
-          entry := en,
-          since := i1,
-          deadline := i2,
-          sent := i3,
-          want_ns := want_ns1,
-          ns_spaced_from
-        }
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::neighbour_timer]:
     Source: 'layers/link/src/discovery.rs' -/
@@ -335,43 +331,48 @@ def discovery.Link.neighbour_timer
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
   := do
-  match n.entry.reach with
-  | nd.Reach.Incomplete =>
-    let b ← elapsed now n.since self.nd.retrans_ms
-    if b
-    then
-      let (after1, actions) ←
-        nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent)
-      discovery.Link.apply6 memoryMemoryInst self now n.address after1 actions
-        discovery.Confirmed.No
-    else ok self
-  | nd.Reach.Reachable =>
-    let b ← elapsed now n.since self.nd.reachable_ms
-    if b
-    then
-      let (after1, actions) ←
-        nd.nud_step (some n.entry) nd.Event.ReachableTimeout
-      discovery.Link.apply6 memoryMemoryInst self now n.address after1 actions
-        discovery.Confirmed.No
-    else ok self
-  | nd.Reach.Stale => ok self
-  | nd.Reach.Delay =>
-    let b ← elapsed now n.since nd.DELAY_FIRST_PROBE_TIME_MS
-    if b
-    then
-      let (after1, actions) ←
-        nd.nud_step (some n.entry) nd.Event.DelayTimeout
-      discovery.Link.apply6 memoryMemoryInst self now n.address after1 actions
-        discovery.Confirmed.No
-    else ok self
-  | nd.Reach.Probe =>
-    let b ← elapsed now n.since self.nd.retrans_ms
-    if b
-    then
-      let (after1, actions) ←
-        nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent)
-      discovery.Link.apply6 memoryMemoryInst self now n.address after1 actions
-        discovery.Confirmed.No
-    else ok self
+  if n.failed
+  then
+    discovery.Link.apply6 memoryMemoryInst self now n.address none
+      nd.NO_ACTIONS discovery.Confirmed.No
+  else
+    match n.entry.reach with
+    | nd.Reach.Incomplete =>
+      let b ← elapsed now n.since self.nd.retrans_ms
+      if b
+      then
+        let (after1, actions) ←
+          nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent)
+        discovery.Link.apply6 memoryMemoryInst self now n.address after1
+          actions discovery.Confirmed.No
+      else ok self
+    | nd.Reach.Reachable =>
+      let b ← elapsed now n.since self.nd.reachable_ms
+      if b
+      then
+        let (after1, actions) ←
+          nd.nud_step (some n.entry) nd.Event.ReachableTimeout
+        discovery.Link.apply6 memoryMemoryInst self now n.address after1
+          actions discovery.Confirmed.No
+      else ok self
+    | nd.Reach.Stale => ok self
+    | nd.Reach.Delay =>
+      let b ← elapsed now n.since nd.DELAY_FIRST_PROBE_TIME_MS
+      if b
+      then
+        let (after1, actions) ←
+          nd.nud_step (some n.entry) nd.Event.DelayTimeout
+        discovery.Link.apply6 memoryMemoryInst self now n.address after1
+          actions discovery.Confirmed.No
+      else ok self
+    | nd.Reach.Probe =>
+      let b ← elapsed now n.since self.nd.retrans_ms
+      if b
+      then
+        let (after1, actions) ←
+          nd.nud_step (some n.entry) (nd.Event.RetransTimeout n.sent)
+        discovery.Link.apply6 memoryMemoryInst self now n.address after1
+          actions discovery.Confirmed.No
+      else ok self
 
 end fictionet_layer_link

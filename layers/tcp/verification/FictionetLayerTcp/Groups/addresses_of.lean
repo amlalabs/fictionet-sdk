@@ -53,10 +53,17 @@ def syn_ignored_at
   if b
   then ok true
   else
+    let unspecified ←
+      match network with
+      | fictionet_proto_tcp.segment.Network.V4 source _ =>
+        do
+        let i ← source >>> 24#i32
+        ok (i = 0#u32)
+      | fictionet_proto_tcp.segment.Network.V6 source _ => ok (source = 0#u128)
     let (source, destination) ← addresses_of network
     let b1 ← fictionet_core.endpoints.Address.is_group source
     let b2 ← fictionet_core.endpoints.Address.is_group destination
-    ok (b1 || b2)
+    ok ((unspecified || b1) || b2)
 
 /-- [fictionet_layer_tcp::syn_ignored]:
     Source: 'layers/tcp/src/lib.rs'

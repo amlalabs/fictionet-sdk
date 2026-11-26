@@ -15,6 +15,7 @@ public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.icmp_Limit
+public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.Host_tick
@@ -44,6 +45,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v6::solicited_node]:
@@ -76,8 +80,8 @@ def v6.Host.for_us6_loop
   (t3 : Clause0_Routes4) (t4 : Clause0_Routes6) (i8 : Std.U64) (i9 : Std.U32)
   (i10 : Std.U32) (i11 : Std.U8) (b : Bool) (i12 : Std.U32) (i13 : Std.Usize)
   (i14 : Std.Usize) (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
-  (a2 : Array Pmtu6 61#usize) (i15 : Std.U32) (destination : Std.U128)
-  (addresses : Slice Cidr6) («at» : Std.Usize) :
+  (a2 : Array Pmtu6 61#usize) (i15 : Std.U32) (a3 : Array PathMtu4 61#usize)
+  (destination : Std.U128) (addresses : Slice Cidr6) («at» : Std.Usize) :
   Result Bool
   := do
   if «at» < i1
@@ -89,7 +93,7 @@ def v6.Host.for_us6_loop
     else
       let at1 ← «at» + 1#usize
       v6.Host.for_us6_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4
-        i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 a2 i15 destination
+        i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 a2 i15 a3 destination
         addresses at1
   else
     let i16 ← destination >>> 120#i32
@@ -127,7 +131,8 @@ def v6.Host.for_us6_loop
             groups4 := a,
             groups6 := a1,
             pmtu6 := a2,
-            link_mtu6 := i15
+            link_mtu6 := i15,
+            pmtu4 := a3
           } destination
       if b1
       then ok true
@@ -165,7 +170,8 @@ def v6.Host.for_us6_loop
               groups4 := a,
               groups6 := a1,
               pmtu6 := a2,
-              link_mtu6 := i15
+              link_mtu6 := i15,
+              pmtu4 := a3
             } destination
         else ok false
     else
@@ -202,7 +208,8 @@ def v6.Host.for_us6_loop
             groups4 := a,
             groups6 := a1,
             pmtu6 := a2,
-            link_mtu6 := i15
+            link_mtu6 := i15,
+            pmtu4 := a3
           } destination
       else ok false
 partial_fixpoint
@@ -234,8 +241,8 @@ def v6.Host.for_us6
       self.last4_until self.last6_until self.routes4 self.routes6
       self.want_wake self.redirect4_src self.redirect4_dst self.redirect4_tos
       self.redirect4_set self.redirect4_gw self.groups4_len self.groups6_len
-      self.groups4 self.groups6 self.pmtu6 self.link_mtu6 destination addresses
-      0#usize
+      self.groups4 self.groups6 self.pmtu6 self.link_mtu6 self.pmtu4
+      destination addresses 0#usize
 
 /-- [fictionet_layer_ip::v6::arrive]:
     Source: 'layers/ip/src/v6.rs'

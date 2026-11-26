@@ -51,12 +51,12 @@ def arrive.Conn.init_recovery_budget
   let i ← syn_len + fin_len
   let data_flight ← seq.sub0 flight i
   let est_segs ←
-    if self.congestion.mss > 0#u64
+    if self.send_cold.largest_flight_segment > 0#u64
     then
       do
-      let i1 ← self.congestion.mss - 1#u64
+      let i1 ← self.send_cold.largest_flight_segment - 1#u64
       let i2 ← lift (core.num.U64.saturating_add data_flight i1)
-      i2 / self.congestion.mss
+      i2 / self.send_cold.largest_flight_segment
     else ok 0#u64
   let i1 ← est_segs / 2#u64
   let i2 ← seq.max64 i1 1#u64

@@ -10,10 +10,10 @@ public import FictionetLayerLink.Groups.discovery_Link_parameters
 public import FictionetLayerLink.Groups.discovery_Link_confirm6
 public import FictionetLayerLink.Groups.nd_needs_dad
 public import FictionetLayerLink.Groups.discovery_Link_report
+public import FictionetLayerLink.Groups.Link_next_arp_loop
 public import FictionetLayerLink.Groups.Link_place4_loop
 public import FictionetLayerLink.Groups.Link_ours_loop
 public import FictionetLayerLink.Groups.Link_advance
-public import FictionetLayerLink.Groups.Link_next_arp_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -538,7 +538,12 @@ def arrive.Conn.advance_una_inner
         conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
-          { self2 with retrans := { self2.retrans with probe_since := seq.FAR }
+          {
+            self2
+              with
+              retrans := { self2.retrans with probe_since := seq.FAR },
+              send_cold :=
+                { self2.send_cold with largest_flight_segment := 0#u64 }
           } seq.FAR
       ok { self3 with changed := true }
     else
@@ -551,7 +556,9 @@ def arrive.Conn.advance_una_inner
             {
               self2
                 with
-                retrans := { self2.retrans with probe_since := seq.FAR }
+                retrans := { self2.retrans with probe_since := seq.FAR },
+                send_cold :=
+                  { self2.send_cold with largest_flight_segment := 0#u64 }
             }
         let «at» ← lift (core.num.U64.saturating_add self2.now i5)
         if (self2.timers.retransmit = seq.FAR) || («at» >
@@ -564,7 +571,9 @@ def arrive.Conn.advance_una_inner
               {
                 self2
                   with
-                  retrans := { self2.retrans with probe_since := seq.FAR }
+                  retrans := { self2.retrans with probe_since := seq.FAR },
+                  send_cold :=
+                    { self2.send_cold with largest_flight_segment := 0#u64 }
               } «at»
           ok { self3 with changed := true }
         else
@@ -573,7 +582,9 @@ def arrive.Conn.advance_una_inner
               self2
                 with
                 changed := true,
-                retrans := { self2.retrans with probe_since := seq.FAR }
+                retrans := { self2.retrans with probe_since := seq.FAR },
+                send_cold :=
+                  { self2.send_cold with largest_flight_segment := 0#u64 }
             }
       else
         let self3 ←
@@ -583,7 +594,9 @@ def arrive.Conn.advance_una_inner
             {
               self2
                 with
-                retrans := { self2.retrans with probe_since := seq.FAR }
+                retrans := { self2.retrans with probe_since := seq.FAR },
+                send_cold :=
+                  { self2.send_cold with largest_flight_segment := 0#u64 }
             } seq.FAR
         ok { self3 with changed := true }
   else

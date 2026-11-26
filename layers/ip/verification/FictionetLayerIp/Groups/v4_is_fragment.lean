@@ -14,6 +14,7 @@ public import FictionetLayerIp.Groups.v4_Cast4
 public import FictionetLayerIp.Groups.v4_broadcast_of
 public import FictionetLayerIp.Groups.v4_taken
 public import FictionetLayerIp.Groups.v4_on_arrival_net_loop
+public import FictionetLayerIp.Groups.v4_fragmentation_needed_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,6 +30,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::is_fragment]:

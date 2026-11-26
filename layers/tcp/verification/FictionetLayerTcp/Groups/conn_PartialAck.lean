@@ -45,6 +45,7 @@ structure conn.SendCold where
   timer_resent_end : Std.U64
   ep_partial : conn.PartialAck
   path_mss : Std.U64
+  largest_flight_segment : Std.U64
   ts_bytes_at : Std.U64
   ts_bytes : Std.U32
   ts_offset : Std.U32

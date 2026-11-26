@@ -12,6 +12,7 @@ public import FictionetLayerLink.Groups.Link_next_arp_loop
 public import FictionetLayerLink.Groups.Link_first_empty_loop
 public import FictionetLayerLink.Groups.Link_unheld_live
 public import FictionetLayerLink.Groups.Link_wanted_loop
+public import FictionetLayerLink.Groups.Link_fail_due_arp_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -47,17 +48,18 @@ def Link.request_header
   if self.now < self.arp_due
   then ok (none, self)
   else
-    let i ← Link.wanted memoryMemoryInst self self.now
-    let i1 ← Link.neighbours_len memoryMemoryInst self
+    let self1 ← Link.fail_due_arp memoryMemoryInst self self.now
+    let i ← Link.wanted memoryMemoryInst self1 self.now
+    let i1 ← Link.neighbours_len memoryMemoryInst self1
     if i = i1
     then
-      let due ← Link.next_arp memoryMemoryInst self
-      let b ← Link.unheld_live memoryMemoryInst self self.now
+      let due ← Link.next_arp memoryMemoryInst self1
+      let b ← Link.unheld_live memoryMemoryInst self1 self.now
       let due1 ←
-        if (self.addresses_len = 0#usize) && b
+        if (self1.addresses_len = 0#usize) && b
         then
           do
-          let unheld ← when_ready_at self.unheld_since self.keep_ms
+          let unheld ← when_ready_at self1.unheld_since self1.keep_ms
           let unheld1 ←
             if unheld = core.num.U64.MAX
             then core.num.U64.MAX - 1#u64
@@ -67,11 +69,12 @@ def Link.request_header
           else ok due
         else ok due
       let i2 ← core.num.U64.MAX - 1#u64
-      let i3 ← Link.free_place memoryMemoryInst self self.now
-      if ((due1 = core.num.U64.MAX) && (self.now >= i2)) && (i3 = i1)
-      then ok (none, { self with arp_due := i2 })
-      else ok (none, { self with arp_due := due1 })
+      let i3 ← Link.free_place memoryMemoryInst self1 self.now
+      let i4 ← Link.neighbours_len memoryMemoryInst self1
+      if ((due1 = core.num.U64.MAX) && (self.now >= i2)) && (i3 = i4)
+      then ok (none, { self1 with arp_due := i2 })
+      else ok (none, { self1 with arp_due := due1 })
     else
-      ok (some { len := MIN_FRAME, requested := (), least := 0#usize }, self)
+      ok (some { len := MIN_FRAME, requested := (), least := 0#usize }, self1)
 
 end fictionet_layer_link

@@ -16,6 +16,7 @@ public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.MIN_FRAME
 public import FictionetLayerLink.Groups.MTU
 public import FictionetLayerLink.Groups.Link_unheld_live
+public import FictionetLayerLink.Groups.Link_resolution_failed_closure
 public import FictionetLayerLink.Groups.Link_destination
 public import FictionetLayerLink.Groups.Link_write_request
 public import FictionetLayerLink.Groups.Link_stale_would_fill_active
@@ -130,13 +131,21 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
               { len := HEADER, requested := (), least := MIN_FRAME })
         else
           let b2 ←
-            Link.unheld_live memoryMemoryInst { self1 with medium := m }
-              self1.now
-          if (self1.addresses_len = 0#usize) && (¬ b2)
+            Link.resolution_failed memoryMemoryInst { self1 with medium := m }
+              a
+          if b2
           then
             ok (fictionet_core.layer.Sending.Never
               fictionet_interface_datagrams.SendRefusal.LocalNetwork)
-          else ok fictionet_core.layer.Sending.Later
+          else
+            let b3 ←
+              Link.unheld_live memoryMemoryInst { self1 with medium := m }
+                self1.now
+            if (self1.addresses_len = 0#usize) && (¬ b3)
+            then
+              ok (fictionet_core.layer.Sending.Never
+                fictionet_interface_datagrams.SendRefusal.LocalNetwork)
+            else ok fictionet_core.layer.Sending.Later
       | fictionet_core.addresses.Address.V6 a1 =>
         let addr ← lift (core.num.U128.from_be_bytes a1)
         if (addr = 0#u128) || (addr = 1#u128)
@@ -158,13 +167,21 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
               ok (fictionet_core.layer.Sending.Now
                 { len := HEADER, requested := (), least := MIN_FRAME })
           else
-            let i ← nd.Nd.assigned_source memoryMemoryInst self1.nd
-            let b2 ← nd.Nd.has_tentative memoryMemoryInst self1.nd
-            if (i = 0#u128) && (¬ b2)
+            let b2 ←
+              Link.resolution_failed memoryMemoryInst
+                { self1 with medium := m } a
+            if b2
             then
               ok (fictionet_core.layer.Sending.Never
                 fictionet_interface_datagrams.SendRefusal.LocalNetwork)
-            else ok fictionet_core.layer.Sending.Later
+            else
+              let i ← nd.Nd.assigned_source memoryMemoryInst self1.nd
+              let b3 ← nd.Nd.has_tentative memoryMemoryInst self1.nd
+              if (i = 0#u128) && (¬ b3)
+              then
+                ok (fictionet_core.layer.Sending.Never
+                  fictionet_interface_datagrams.SendRefusal.LocalNetwork)
+              else ok fictionet_core.layer.Sending.Later
 
 /-- Trait implementation: [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_packets::Frame<u32>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}]
     Source: 'layers/link/src/lib.rs' -/

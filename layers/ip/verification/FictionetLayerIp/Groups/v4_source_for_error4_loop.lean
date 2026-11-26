@@ -5,6 +5,7 @@ public import FictionetLayerIp.Groups.icmp_Icmp
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.icmp_Limit
+public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.Host
 public import FictionetLayerIp.Groups.Host_is_direct4_loop
@@ -23,6 +24,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::v4::source_for_error4]: loop 0:
@@ -47,8 +51,8 @@ def v4.source_for_error4_loop
   (t3 : Clause0_Routes4) (t4 : Clause0_Routes6) (i8 : Std.U64) (i9 : Std.U32)
   (i10 : Std.U32) (i11 : Std.U8) (b : Bool) (i12 : Std.U32) (i13 : Std.Usize)
   (i14 : Std.Usize) (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
-  (a2 : Array Pmtu6 61#usize) (i15 : Std.U32) (dst : Std.U32) (src : Std.U32)
-  (addresses : Slice Cidr4) (i16 : Std.Usize) :
+  (a2 : Array Pmtu6 61#usize) (i15 : Std.U32) (a3 : Array PathMtu4 61#usize)
+  (dst : Std.U32) (src : Std.U32) (addresses : Slice Cidr4) (i16 : Std.Usize) :
   Result Std.U32
   := do
   if i16 < i
@@ -86,7 +90,8 @@ def v4.source_for_error4_loop
           groups4 := a,
           groups6 := a1,
           pmtu6 := a2,
-          link_mtu6 := i15
+          link_mtu6 := i15,
+          pmtu4 := a3
         } c1.address src 0#u8
     let b1 := core.option.Option.is_some o
     if b1
@@ -94,7 +99,7 @@ def v4.source_for_error4_loop
     else
       let i17 ← i16 + 1#usize
       v4.source_for_error4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
-        i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 a2 i15 dst src
+        i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 a2 i15 a3 dst src
         addresses i17
   else ok dst
 partial_fixpoint
@@ -127,7 +132,7 @@ def v4.source_for_error4
       host.last4_until host.last6_until host.routes4 host.routes6
       host.want_wake host.redirect4_src host.redirect4_dst host.redirect4_tos
       host.redirect4_set host.redirect4_gw host.groups4_len host.groups6_len
-      host.groups4 host.groups6 host.pmtu6 host.link_mtu6 dst src addresses
-      0#usize
+      host.groups4 host.groups6 host.pmtu6 host.link_mtu6 host.pmtu4 dst src
+      addresses 0#usize
 
 end fictionet_layer_ip

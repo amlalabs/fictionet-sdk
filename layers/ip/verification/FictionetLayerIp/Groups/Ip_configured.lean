@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.v4_HEADER
+public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.Host_mtu6
 public import FictionetLayerIp.Groups.reasm_Reassembly
 @[expose] public section
@@ -20,6 +21,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::configured]:
@@ -39,6 +43,7 @@ def Ip.configured
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes)
   := do
+  let a := Array.repeat 61#usize NO_PMTU4
   let (i, _) ← payload_limits self.host.config.mtu
   let i1 ←
     Host.mtu6 memoryMemoryInst
@@ -50,7 +55,8 @@ def Ip.configured
           last4_until := core.num.U64.MAX,
           last6_until := core.num.U64.MAX,
           redirect4_set := false,
-          redirect4_gw := 0#u32
+          redirect4_gw := 0#u32,
+          pmtu4 := a
       }
   let (_, i2) ← payload_limits i1
   ok
@@ -67,7 +73,8 @@ def Ip.configured
               last4_until := core.num.U64.MAX,
               last6_until := core.num.U64.MAX,
               redirect4_set := false,
-              redirect4_gw := 0#u32
+              redirect4_gw := 0#u32,
+              pmtu4 := a
           }
     }
 

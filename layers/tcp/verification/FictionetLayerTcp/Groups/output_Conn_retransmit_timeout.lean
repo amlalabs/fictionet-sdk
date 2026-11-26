@@ -72,18 +72,22 @@ def output.Conn.retransmit_timeout
     match self.probe_answered with
     | conn.Answered.No => ok false
     | conn.Answered.Yes => ok true
-  let (i, b1, b2, r) ←
-    if ((since < seq.FAR) && (self.retrans.retransmissions >=
-      conn.R1_RETRANSMISSIONS)) && (¬ (((¬ (self.send.una = self.send.iss))
-      && (self.send.window = 0#u64)) && b))
+  let i ←
+    if (since < seq.FAR) && (¬ (((¬ (self.send.una = self.send.iss)) &&
+      (self.send.window = 0#u64)) && b))
+    then ok (core.num.U8.saturating_add self.retrans.retransmissions 1#u8)
+    else ok self.retrans.retransmissions
+  let (i1, b1, b2, r) ←
+    if ((since < seq.FAR) && (i >= conn.R1_RETRANSMISSIONS)) && (¬ (((¬
+      (self.send.una = self.send.iss)) && (self.send.window = 0#u64)) && b))
     then
       do
-      let (i1, b3, r1) ←
+      let (i2, b3, r1) ←
         if self.retrans.r1_advised
         then ok (self.cold_mask, self.retrans.r1_advised, self.reports)
         else
           do
-          let i2 ← lift (self.cold_mask ||| conn.COLD_RX)
+          let i3 ← lift (self.cold_mask ||| conn.COLD_RX)
           let b4 ←
             match self.reports.enabled with
             | conn.ReportSwitch.Off => ok false
@@ -92,13 +96,14 @@ def output.Conn.retransmit_timeout
             if b4
             then ok (true, true)
             else ok (self.reports.r1, self.reports.pending)
-          ok (i2, true, { self.reports with r1 := b5, pending := b6 })
-      ok (i1, b3, true, r1)
+          ok (i3, true, { self.reports with r1 := b5, pending := b6 })
+      ok (i2, b3, true, r1)
     else
       ok (self.cold_mask, self.retrans.r1_advised,
         self.retrans.negative_advice_owed, self.reports)
-  if (((since < seq.FAR) && (r2 < seq.FAR)) && (elapsed >= r2)) && (¬ (((¬
-    (self.send.una = self.send.iss)) && (self.send.window = 0#u64)) && b))
+  if ((((since < seq.FAR) && (i >= conn.R1_RETRANSMISSIONS)) && (r2 < 
+    seq.FAR)) && (elapsed >= r2)) && (¬ (((¬ (self.send.una = self.send.iss))
+    && (self.send.window = 0#u64)) && b))
   then
     let (s, b3) ←
       match self.state with
@@ -123,12 +128,14 @@ def output.Conn.retransmit_timeout
             self
               with
               state := s,
-              cold_mask := i,
+              cold_mask := i1,
               retrans :=
                 {
                   self.retrans
                     with
-                    r1_advised := b1, negative_advice_owed := b2
+                    retransmissions := i,
+                    r1_advised := b1,
+                    negative_advice_owed := b2
                 },
               reports := r
           }
@@ -179,13 +186,15 @@ def output.Conn.retransmit_timeout
             self
               with
               state := s,
-              cold_mask := i,
+              cold_mask := i1,
               opened := o,
               retrans :=
                 {
                   self.retrans
                     with
-                    r1_advised := b1, negative_advice_owed := b2
+                    retransmissions := i,
+                    r1_advised := b1,
+                    negative_advice_owed := b2
                 },
               reports := r
           }
@@ -209,7 +218,7 @@ def output.Conn.retransmit_timeout
             self
               with
               state := s,
-              cold_mask := i,
+              cold_mask := i1,
               send := { self.send with buffer := r1 },
               recv := { self.recv with buffer := r3, early := r4 },
               opened := o,
@@ -217,149 +226,201 @@ def output.Conn.retransmit_timeout
                 {
                   self.retrans
                     with
-                    r1_advised := b1, negative_advice_owed := b2
+                    retransmissions := i,
+                    r1_advised := b1,
+                    negative_advice_owed := b2
                 },
               reports :=
                 { r with close := conn.CloseReport.Aborted, pending := true },
               sacked := r5
           }
   else
-    let r1 ←
-      assemble.Runs.clear coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self.sacked
-    let (r3, b3) ←
-      match self.congestion.recovery with
-      | congestion.Recovery.None => ok (congestion.Recovery.None, false)
-      | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
-      | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
-    let (i1, i2) ←
-      if b3
-      then
-        do
-        let i3 ←
-          lift (core.num.U64.saturating_add self.congestion.recover 1#u64)
-        let span ← seq.max64 self.send_cold.loss_flight 1#u64
-        let i4 ← lift (core.num.U64.saturating_add self.send.max span)
-        ok (i3, i4)
-      else ok (self.send_cold.prev_loss_start, self.send_cold.prev_loss_end)
-    let (a, c, b4, i3, c1) ←
-      if (¬ (self.send.una = self.send.iss)) && (self.send.window = 0#u64)
-      then
-        do
-        let i4 ← seq.sub0 self.send.max 1#u64
-        ok (self.agreed,
+    if self.send.max = self.send.una
+    then
+      let t ←
+        fictionet_core.rtt.Tcp.expire self.rtt_config self.rtt (self.send.una =
+          self.send.iss)
+      let i2 ←
+        conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
           {
-            self.congestion
+            self
               with
-              duplicate_acks := 0#u64,
-              recovery := congestion.Recovery.None,
-              recover := i4
-          }, self.ecn.cwr_owed, self.ecn.reduced_until, self.cc)
-      else
-        do
-        let (e, b5) ←
-          match self.agreed.ecn with
-          | conn.Ecn.Off => ok (conn.Ecn.Off, false)
-          | conn.Ecn.On => ok (conn.Ecn.On, true)
-        let (b6, i4) ←
-          if b5
-          then ok (true, self.send.max)
-          else ok (self.ecn.cwr_owed, self.ecn.reduced_until)
-        let flight ← congestion.flight self.send.una self.send.max
-        let (c2, c3) ←
-          match self.cc.algorithm with
-          | congestion.Algorithm.Reno =>
-            do
-            let c4 ←
-              congestion.timeout { self.congestion with recovery := r3 } flight
-                self.send.max (self.send.una < self.send_cold.timer_resent_end)
-            ok (c4, self.cc.cubic)
-          | congestion.Algorithm.Cubic =>
-            congestion.cubic_timeout { self.congestion with recovery := r3 }
-              self.cc.cubic flight self.send.max (self.send.una <
-              self.send_cold.timer_resent_end)
-        ok ({ self.agreed with ecn := e }, c2, b6, i4,
-          { self.cc with cubic := c3 })
-    let self1 ←
-      conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst
+              cold_mask := i1,
+              rtt := t,
+              retrans :=
+                {
+                  self.retrans
+                    with
+                    retransmissions := i,
+                    r1_advised := b1,
+                    negative_advice_owed := b2
+                },
+              reports := r
+          }
+      let i3 ← lift (core.num.U64.saturating_add now i2)
+      ok
         {
           self
             with
-            cold_mask := i,
-            agreed := a,
-            congestion := c,
+            cold_mask := i1,
+            timers := { self.timers with retransmit := i3 },
+            rtt := t,
             retrans :=
-              { self.retrans with r1_advised := b1, negative_advice_owed := b2
-              },
-            karn := { self.karn with active := false },
-            reports := r,
-            ecn :=
               {
-                self.ecn
+                self.retrans
                   with
-                  cwr_owed := b4, reduced_until := i3, timer_hold := false
+                  retransmissions := i,
+                  r1_advised := b1,
+                  negative_advice_owed := b2
               },
-            send_cold :=
-              {
-                self.send_cold
-                  with
-                  prev_loss_start := i1,
-                  prev_loss_end := i2,
-                  sack_resent := 0#u64,
-                  ep_seg_budget := 0#u64,
-                  ep_seg_sent := 0#u64,
-                  ep_round_end := 0#u64
-              },
-            sacked := r1,
-            cc := c1
+            reports := r
         }
-    let t ←
-      fictionet_core.rtt.Tcp.expire self1.rtt_config self1.rtt (self.send.una =
-        self.send.iss)
-    let i4 ←
-      if self.send.una = self.send.iss
-      then ok self1.send.iss
-      else ok self1.send.una
-    let i5 ←
-      conn.Conn.unsent coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst
+    else
+      let r1 ←
+        assemble.Runs.clear coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self.sacked
+      let (r3, b3) ←
+        match self.congestion.recovery with
+        | congestion.Recovery.None => ok (congestion.Recovery.None, false)
+        | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
+        | congestion.Recovery.Timeout =>
+          ok (congestion.Recovery.Timeout, false)
+      let (i2, i3) ←
+        if b3
+        then
+          do
+          let i4 ←
+            lift (core.num.U64.saturating_add self.congestion.recover 1#u64)
+          let span ← seq.max64 self.send_cold.loss_flight 1#u64
+          let i5 ← lift (core.num.U64.saturating_add self.send.max span)
+          ok (i4, i5)
+        else ok (self.send_cold.prev_loss_start, self.send_cold.prev_loss_end)
+      let (a, c, b4, i4, c1) ←
+        if (¬ (self.send.una = self.send.iss)) && (self.send.window = 0#u64)
+        then
+          do
+          let i5 ← seq.sub0 self.send.max 1#u64
+          ok (self.agreed,
+            {
+              self.congestion
+                with
+                duplicate_acks := 0#u64,
+                recovery := congestion.Recovery.None,
+                recover := i5
+            }, self.ecn.cwr_owed, self.ecn.reduced_until, self.cc)
+        else
+          do
+          let (e, b5) ←
+            match self.agreed.ecn with
+            | conn.Ecn.Off => ok (conn.Ecn.Off, false)
+            | conn.Ecn.On => ok (conn.Ecn.On, true)
+          let (b6, i5) ←
+            if b5
+            then ok (true, self.send.max)
+            else ok (self.ecn.cwr_owed, self.ecn.reduced_until)
+          let flight ← congestion.flight self.send.una self.send.max
+          let (c2, c3) ←
+            match self.cc.algorithm with
+            | congestion.Algorithm.Reno =>
+              do
+              let c4 ←
+                congestion.timeout { self.congestion with recovery := r3 }
+                  flight self.send.max (self.send.una <
+                  self.send_cold.timer_resent_end)
+              ok (c4, self.cc.cubic)
+            | congestion.Algorithm.Cubic =>
+              congestion.cubic_timeout { self.congestion with recovery := r3 }
+                self.cc.cubic flight self.send.max (self.send.una <
+                self.send_cold.timer_resent_end)
+          ok ({ self.agreed with ecn := e }, c2, b6, i5,
+            { self.cc with cubic := c3 })
+      let self1 ←
+        conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self
+              with
+              cold_mask := i1,
+              agreed := a,
+              congestion := c,
+              retrans :=
+                {
+                  self.retrans
+                    with
+                    retransmissions := i,
+                    r1_advised := b1,
+                    negative_advice_owed := b2
+                },
+              karn := { self.karn with active := false },
+              reports := r,
+              ecn :=
+                {
+                  self.ecn
+                    with
+                    cwr_owed := b4, reduced_until := i4, timer_hold := false
+                },
+              send_cold :=
+                {
+                  self.send_cold
+                    with
+                    prev_loss_start := i2,
+                    prev_loss_end := i3,
+                    sack_resent := 0#u64,
+                    ep_seg_budget := 0#u64,
+                    ep_seg_sent := 0#u64,
+                    ep_round_end := 0#u64
+                },
+              sacked := r1,
+              cc := c1
+          }
+      let t ←
+        fictionet_core.rtt.Tcp.expire self1.rtt_config self1.rtt (self.send.una
+          = self.send.iss)
+      let i5 ←
+        if self.send.una = self.send.iss
+        then ok self1.send.iss
+        else ok self1.send.una
+      let i6 ←
+        conn.Conn.unsent coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self1
+              with
+              resend := conn.Resend.No,
+              send := { self1.send with next := i5 },
+              rtt := t
+          }
+      let t1 ←
+        if ((self1.send.window = 0#u64) && (i6 > 0#u64)) && (¬ (self.send.una
+          = self.send.iss))
+        then ok { self1.timers with persist := now }
+        else ok self1.timers
+      let i7 ←
+        conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self1
+              with
+              resend := conn.Resend.No,
+              timers := t1,
+              send := { self1.send with next := i5 },
+              rtt := t
+          }
+      let i8 ← lift (core.num.U64.saturating_add now i7)
+      ok
         {
           self1
             with
             resend := conn.Resend.No,
-            send := { self1.send with next := i4 },
+            timers := { t1 with retransmit := i8 },
+            send := { self1.send with next := i5 },
             rtt := t
         }
-    let t1 ←
-      if ((self1.send.window = 0#u64) && (i5 > 0#u64)) && (¬ (self.send.una =
-        self.send.iss))
-      then ok { self1.timers with persist := now }
-      else ok self1.timers
-    let i6 ←
-      conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst
-        {
-          self1
-            with
-            resend := conn.Resend.No,
-            timers := t1,
-            send := { self1.send with next := i4 },
-            rtt := t
-        }
-    let i7 ← lift (core.num.U64.saturating_add now i6)
-    ok
-      {
-        self1
-          with
-          resend := conn.Resend.No,
-          timers := { t1 with retransmit := i7 },
-          send := { self1.send with next := i4 },
-          rtt := t
-      }
 
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::tick]:
     Source: 'layers/tcp/src/output.rs'
@@ -412,12 +473,8 @@ def output.Conn.tick
         let self2 ←
           if b2
           then
-            if self1.send.max > self1.send.una
+            if (self1.send.max = self1.send.una) && self1.ecn.timer_hold
             then
-              output.Conn.retransmit_timeout coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst self1 now
-            else
               conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                 coreconvertAsMutESliceRunInst
@@ -427,6 +484,10 @@ def output.Conn.tick
                     timers := { self1.timers with retransmit := seq.FAR },
                     ecn := { self1.ecn with timer_hold := false }
                 }
+            else
+              output.Conn.retransmit_timeout coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst self1 now
           else ok self1
         let b3 ← seq.reached self2.timers.ack now
         let (b4, i1) ←
@@ -497,12 +558,8 @@ def output.Conn.tick
           let self2 ←
             if b2
             then
-              if self1.send.max > self1.send.una
+              if (self1.send.max = self1.send.una) && self1.ecn.timer_hold
               then
-                output.Conn.retransmit_timeout coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst self1 now
-              else
                 conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                   coreconvertAsMutESliceRunInst
@@ -512,6 +569,10 @@ def output.Conn.tick
                       timers := { self1.timers with retransmit := seq.FAR },
                       ecn := { self1.ecn with timer_hold := false }
                   }
+              else
+                output.Conn.retransmit_timeout coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst self1 now
             else ok self1
           let b3 ← seq.reached self2.timers.ack now
           let (b4, i1) ←

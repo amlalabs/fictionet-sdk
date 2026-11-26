@@ -10,6 +10,7 @@ public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.conn_Timers_settle
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
@@ -274,27 +275,41 @@ def output.Conn.sent
         if plan.text > 0#u64
         then
           do
-          let i66 ← lift (conn.COLD_TX ||| conn.COLD_IW)
-          let i67 ← lift (self5.cold_mask &&& i66)
+          let i66 ←
+            seq.max64 self5.send_cold.largest_flight_segment plan.text
+          let i67 ← lift (conn.COLD_TX ||| conn.COLD_IW)
+          let i68 ← lift (self5.cold_mask &&& i67)
           let self6 ←
-            if i67 != 0#u8
+            if i68 != 0#u8
             then
               output.Conn.sent_cold coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst self5 plan self.send.max «end»
-                now
-            else ok self5
-          let i68 ← seq.sub0 now self6.last_send
+                coreconvertAsMutESliceRunInst
+                {
+                  self5
+                    with
+                    send_cold :=
+                      { self5.send_cold with largest_flight_segment := i66 }
+                } plan self.send.max «end» now
+            else
+              ok
+                {
+                  self5
+                    with
+                    send_cold :=
+                      { self5.send_cold with largest_flight_segment := i66 }
+                }
+          let i69 ← seq.sub0 now self6.last_send
           let self7 ←
-            if i68 > rto
+            if i69 > rto
             then
               do
-              let i69 ← now - self6.last_send
+              let i70 ← now - self6.last_send
               output.Conn.sent_idle_restart coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst self6 i69 rto
+                coreconvertAsMutESliceRunInst self6 i70 rto
             else ok self6
-          let (i69, b14) ←
+          let (i70, b14) ←
             if self7.timers.persist != seq.FAR
             then ok (seq.FAR, true)
             else ok (self7.timers.persist, timer_changed)
@@ -303,7 +318,7 @@ def output.Conn.sent
             self7.ts_recent, self7.cold_mask, self7.has_rx_ack_window,
             self7.last_rx_ack_window, self7.now, self7.last_ack_sent, now,
             self7.ack_delay_ms, self7.ends, self7.tx_base_sum,
-            self7.tx_max_len, self7.agreed, self7.timers.retransmit, i69,
+            self7.tx_max_len, self7.agreed, self7.timers.retransmit, i70,
             self7.timers.time_wait, self7.timers.ack, self7.timers.idle,
             self7.timers.wake, self7.send, self7.recv, self7.congestion,
             self7.rtt, self7.rtt_config, self7.opened, self7.isn,
@@ -334,29 +349,36 @@ def output.Conn.sent
             self5.reports, self5.challenge, self5.reopen, self5.ecn,
             self5.send_cold, self5.sacked, self5.recv_cold, self5.cc,
             self5.offer_timestamps, timer_changed)
-      let (i66, rl2, b14) ←
+      let (i66, rl2, es2, b14) ←
         if («end» != plan.seq) && ((i49 = seq.FAR) || (self.send.max =
           s3.una))
         then
           do
+          let rl3 ←
+            if (i49 = seq.FAR) || es1.timer_hold
+            then
+              ok
+                {
+                  rl1
+                    with
+                    una_since := now,
+                    retransmissions := 0#u8,
+                    r1_advised := false
+                }
+            else ok rl1
           let «at» ← lift (core.num.U64.saturating_add now rto)
           let (i67, b15) ←
             if (i49 = seq.FAR) || («at» > i49)
             then ok («at», true)
             else ok (i49, timer_changed2)
-          ok (i67,
-            {
-              rl1
-                with
-                una_since := now, retransmissions := 0#u8, r1_advised := false
-            }, b15)
-        else ok (i49, rl1, timer_changed2)
+          ok (i67, rl3, es1, b15)
+        else ok (i49, rl1, es1, timer_changed2)
       ok (s2, b8, b9, b10, n1, i39, r7, ka1, i40, i41, b11, i42, i43, i44, i45,
         i46, e1, i47, i48, a2, i66, i50, i51, i52, i53, i54, s3.iss, 
         s3.una, s3.next, s3.max, s3.window, s3.wl1, s3.wl2, s3.max_window,
         s3.buffer, s3.fin, r8, c2, t1, tc1, o3, i55, i56, a3, b12, r9, i57,
         i58, i59, i60, i61, i62, i63, o4, i64, rl2, kr1, i65, o5, r10, cl1,
-        rs1, es1, sc1, r11, rc1, c3, b13, b14)
+        rs1, es2, sc1, r11, rc1, c3, b13, b14)
     else
       ok (self5.state, self5.owes, self5.ack_owed, self5.changed, self5.nagle,
         self5.idle, self5.resend, self5.keep_alive_owed, self5.ts_recent,

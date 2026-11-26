@@ -53,17 +53,21 @@ def conn.SendCold.Insts.CoreCmpPartialEqSendCold.eq
                           then
                             if self.path_mss = other.path_mss
                             then
-                              if self.ts_bytes_at = other.ts_bytes_at
+                              if self.largest_flight_segment =
+                                other.largest_flight_segment
                               then
-                                if self.ts_bytes = other.ts_bytes
+                                if self.ts_bytes_at = other.ts_bytes_at
                                 then
-                                  if self.ts_offset = other.ts_offset
+                                  if self.ts_bytes = other.ts_bytes
                                   then
-                                    if self.crossing_ts_offer =
-                                      other.crossing_ts_offer
+                                    if self.ts_offset = other.ts_offset
                                     then
-                                      conn.PartialAck.Insts.CoreCmpPartialEqPartialAck.eq
-                                        self.ep_partial other.ep_partial
+                                      if self.crossing_ts_offer =
+                                        other.crossing_ts_offer
+                                      then
+                                        conn.PartialAck.Insts.CoreCmpPartialEqPartialAck.eq
+                                          self.ep_partial other.ep_partial
+                                      else ok false
                                     else ok false
                                   else ok false
                                 else ok false

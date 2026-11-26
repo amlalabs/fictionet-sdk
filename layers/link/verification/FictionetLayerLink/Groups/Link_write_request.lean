@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.ArpOut
-public import FictionetLayerLink.Groups.Want
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.ring_at
@@ -14,9 +13,9 @@ public import FictionetLayerLink.Groups.ndwire_write
 public import FictionetLayerLink.Groups.write_header
 public import FictionetLayerLink.Groups.IPV6
 public import FictionetLayerLink.Groups.MIN_FRAME
-public import FictionetLayerLink.Groups.Link_advance
 public import FictionetLayerLink.Groups.Link_neighbours_len
 public import FictionetLayerLink.Groups.Link_next_arp_loop
+public import FictionetLayerLink.Groups.Link_advance
 public import FictionetLayerLink.Groups.Link_wanted_loop
 public import FictionetLayerLink.Groups.ndwire_fixed_len
 public import FictionetLayerLink.Groups.Link_write_arp
@@ -64,13 +63,14 @@ def Link.write_request
       memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
         self.neighbours
     let (n1, index_mut_back) ← Slice.index_mut_usize s1 «at»
+    let i1 ← n1.sent + 1#u8
     let a := Array.repeat 6#usize 0#u8
     let s2 ←
       memoryMemoryInst.coreconvertAsRefSelf_AddressesSliceU32Inst.as_ref
         self.addresses
-    let i1 ← Slice.index_usize s2 0#usize
+    let i2 ← Slice.index_usize s2 0#usize
     let s3 :=
-      index_mut_back { n1 with want := Want.No, asked := (When.At self.now) }
+      index_mut_back { n1 with sent := i1, asked := (When.At self.now) }
     let t := as_mut_back s3
     let out1 ←
       Link.write_arp memoryMemoryInst { self with neighbours := t }
@@ -78,10 +78,10 @@ def Link.write_request
           operation := 1#u16,
           target_link := a,
           target := n.address,
-          sender := i1
+          sender := i2
         } out
-    let i2 ← Link.next_arp memoryMemoryInst { self with neighbours := t }
-    ok ({ self with neighbours := t, arp_due := i2 }, out1)
+    let i3 ← Link.next_arp memoryMemoryInst { self with neighbours := t }
+    ok ({ self with neighbours := t, arp_due := i3 }, out1)
 
 /-- [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_packets::Frame<u32>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::emit]:
     Source: 'layers/link/src/lib.rs'

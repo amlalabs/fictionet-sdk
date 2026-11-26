@@ -73,7 +73,12 @@ def Link.free
       memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
         self.neighbours
     let n ← Slice.index_usize s «at»
-    spaced n.asked now
+    match n.kept with
+    | Kept.Empty => if now >= n.until
+                    then spaced n.asked now
+                    else ok false
+    | Kept.Unresolved => ok false
+    | Kept.Resolved => spaced n.asked now
 
 /-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::first_free]: loop 0:
     Source: 'layers/link/src/lib.rs'
