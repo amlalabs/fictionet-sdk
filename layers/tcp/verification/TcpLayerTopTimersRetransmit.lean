@@ -1061,14 +1061,17 @@ theorem retransmit_timeout_spec {B E : Type}
       retransmit_timeout_backoff bR bM eR eM row now _huna _hdiff hmss hcfg hvalid hbounded hrto_lo hrto_hi h2
     exact ⟨row', hok, fun ht => absurd ht h2, fun _ => hbo⟩
 
-/-- A due SYN retry before the elapsed close limit keeps the row and send
+/-- A due SYN retry below the counted close limit keeps the row and send
 state, advances the retry count, and schedules the backed-off deadline. -/
 theorem retransmit_timeout_waiting_syn_readback {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row after : conn.Conn B E) (now : U64)
     (syn : row.send.una = row.send.iss) (noFlight : row.send.max = row.send.una)
-    (beforeR2 : now.val - row.retrans.una_since.val < row.retrans.r2_syn_ms.val)
+    (beforeR2 : ¬ (row.retrans.una_since.val < seq.FAR.val ∧
+      conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val ∧
+      row.retrans.r2_syn_ms.val < seq.FAR.val ∧
+      row.retrans.r2_syn_ms.val ≤ now.val - row.retrans.una_since.val))
     (mss : row.congestion.mss.val ≤ 65535)
     (cfg : row.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64,
                               minimum := 1000#u64, maximum := some 60000#u64 })
@@ -1079,6 +1082,7 @@ theorem retransmit_timeout_waiting_syn_readback {B E : Type}
     after.incarnation.retrans.retransmissions = rtoExpiryCount row ∧
       after.incarnation.send = row.incarnation.send ∧
       after.incarnation.state = row.incarnation.state ∧
+      after.incarnation.retrans.una_since = row.incarnation.retrans.una_since ∧
       after.incarnation.rtt.rto.val = min 60000 (2 * row.incarnation.rtt.rto.val) ∧
       after.incarnation.timers.retransmit.val =
         min (now.val + after.incarnation.rtt.rto.val) seq.FAR.val := by
@@ -1091,15 +1095,14 @@ theorem retransmit_timeout_waiting_syn_readback {B E : Type}
     retransmit_timeout_spec bR bM eR eM row now le window mss cfg valid bounded floor cap
   obtain rfl := ok_inj (result.symm.trans run)
   have waiting := backoff (by
-    simp only [syn, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    intro h
-    exact Nat.not_le_of_lt beforeR2 h.2.2.2.1)
+    simpa only [syn, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true,
+      ↓reduceIte, ne_eq, not_true_eq_false, false_and, not_false_eq_true, and_true] using beforeR2)
   rcases waiting with ⟨_, rtt, deadline, _, doubled, _, _, _, timer, shape⟩ | ⟨conflict, _⟩
   · by_cases hit : row.retrans.una_since.val < seq.FAR.val ∧
         conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val <;>
       simp only [syn, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true,
         ne_eq, not_true_eq_false, false_and, not_false_eq_true, and_true, hit, ↓reduceIte] at shape doubled <;>
-      rw [shape] <;> exact ⟨rfl, rfl, rfl, doubled, timer⟩
+      rw [shape] <;> exact ⟨rfl, rfl, rfl, rfl, doubled, timer⟩
   · exact (conflict noFlight).elim
 
 open Classical in
