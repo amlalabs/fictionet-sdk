@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import FictionetInterfaceDatagrams.Groups.DatagramSharedASliceU8_addresses
 import TcpProtoSpec.Lookup
 import TcpProtoSpec.Endpoint
 import LayerRfc
@@ -23,6 +24,7 @@ in the call form (`Calls.MeetsRfc`, `core/verification/LayerRfc.lean`):
   the fact the whole-stack joins take of each layer above the link. -/
 
 open Aeneas Aeneas.Std Result
+open TcpLayerArrive (bind_ok_inv)
 open fictionet_layer_tcp
 
 set_option autoImplicit false
@@ -47,6 +49,9 @@ local notation "connNet " n:max => (match n with
     TcpProtoSpec.Network.ipv4 (UScalar.bv dst) (UScalar.bv src)
   | fictionet_proto_tcp.segment.Network.V6 src dst =>
     TcpProtoSpec.Network.ipv6 (UScalar.bv dst) (UScalar.bv src) : TcpProtoSpec.Network)
+
+private def transportLocalGroup (n : fictionet_proto_tcp.segment.Network) : Bool :=
+  (connNet n).localGroup
 
 local notation "sourceAddress " n:max => (match n with
   | fictionet_proto_tcp.segment.Network.V4 src _ => AddressesRoutes.Address.v4 src.bv
@@ -170,7 +175,7 @@ theorem groups_eq (n : fictionet_proto_tcp.segment.Network) :
       let b2 ← fictionet_core.endpoints.Address.is_group destination
       ok (unspecified || b1 || b2)) =
     ok (TcpProtoSpec.unspecifiedSource (sourceAddress n) ||
-      (connNet n).remoteGroup || (connNet n).localGroup) := by
+      (connNet n).remoteGroup || transportLocalGroup n) := by
   cases n with
   | V4 s d =>
     rw [addresses_of_v4, bind_ok]
@@ -182,7 +187,7 @@ theorem groups_eq (n : fictionet_proto_tcp.segment.Network) :
           (fictionet_core.addresses.Address.V4 (core.num.U32.to_be_bytes d))
         ok (unspecified || b1 || b2)) = _
     simp [unspecified_source_eq, group_v4, TcpProtoSpec.Network.remoteGroup,
-      TcpProtoSpec.Network.localGroup]
+      TcpProtoSpec.Network.localGroup, transportLocalGroup]
   | V6 s d =>
     rw [addresses_of_v6, bind_ok]
     change (do
@@ -193,14 +198,14 @@ theorem groups_eq (n : fictionet_proto_tcp.segment.Network) :
           (fictionet_core.addresses.Address.V6 (core.num.U128.to_be_bytes d))
         ok (unspecified || b1 || b2)) = _
     simp [unspecified_source_eq, group_v6, TcpProtoSpec.Network.remoteGroup,
-      TcpProtoSpec.Network.localGroup]
+      TcpProtoSpec.Network.localGroup, transportLocalGroup]
 
 /-- Read the native destination group test over the network's destination. -/
 private theorem destination_group_eq
     {source destination : fictionet_core.addresses.Address}
     {n : fictionet_proto_tcp.segment.Network}
     (network : network_of source destination = ok (some n)) :
-    fictionet_core.endpoints.Address.is_group destination = ok (connNet n).localGroup := by
+    fictionet_core.endpoints.Address.is_group destination = ok (transportLocalGroup n) := by
   cases source with
   | V4 src =>
     cases destination with
@@ -235,9 +240,9 @@ theorem transport_destination_admitted
       ok ((!isGroup && !d.directed_broadcast) &&
         (match d.link with | .Unicast => true | _ => false))) =
       ok (!(d.directed_broadcast ||
-        (match d.link with | .Unicast => false | _ => true) || (connNet n).localGroup)) := by
+        (match d.link with | .Unicast => false | _ => true) || transportLocalGroup n)) := by
   rw [destination_group_eq network, bind_ok]
-  cases d.link <;> cases d.directed_broadcast <;> cases (connNet n).localGroup <;> rfl
+  cases d.link <;> cases d.directed_broadcast <;> cases transportLocalGroup n <;> rfl
 
 /-! ## SYNs the address rules ignore -/
 
@@ -294,7 +299,7 @@ theorem syn_ignored_rfc (d : fictionet_interface_datagrams.Datagram (Slice U8))
       simp only [Bool.or_eq_false_iff] at hb
       obtain ⟨⟨h1, h2⟩, h3, h4⟩ := hb
       rw [h1, h2, h3, h4]
-      simp only [Bool.false_or, Bool.not_false, Bool.true_and, Bool.not_not]
+      simp only [Bool.false_or, Bool.not_false, Bool.true_and, Bool.not_not, transportLocalGroup]
       ac_rfl
     · simp only [↓reduceIte, bind_ok, ok.injEq]
       simp only [Bool.or_eq_true] at hb
@@ -312,6 +317,66 @@ local notation "tcpTakes " a:max =>
   Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
     a
 
+theorem transport_network_readback {α : Type}
+    (d : fictionet_interface_datagrams.Datagram (Slice U8))
+    (s t : fictionet_core.addresses.Address) (n : fictionet_proto_tcp.segment.Network)
+    (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses d = ok (s, t))
+    (network : network_of s t = ok (some n))
+    (k : Option fictionet_proto_tcp.segment.Network → Result α) :
+    (do
+      let ipv6 ← fictionet_interface_datagrams.DatagramSharedASliceU8.has_ipv6_header d
+      let net ← if ipv6 then do
+        let (source, destination) ← fictionet_interface_datagrams.DatagramSharedASliceU8.ipv6_endpoints d
+        let high ← destination >>> 120#i32
+        if high = 255#u128 then ok none
+        else ok (some (fictionet_proto_tcp.segment.Network.V6 source destination))
+      else do
+        let (source, destination) ← fictionet_interface_datagrams.DatagramSharedASliceU8.ipv4_endpoints d
+        let high ← destination >>> 28#i32
+        if (high != 14#u32) && (destination != core.num.U32.MAX)
+        then ok (some (fictionet_proto_tcp.segment.Network.V4 source destination)) else ok none
+      k net) = k (if transportLocalGroup n then none else some n) := by
+  have group := destination_group_eq network
+  unfold fictionet_interface_datagrams.DatagramSharedASliceU8.addresses at addresses
+  obtain ⟨v6, family, addresses⟩ := bind_ok_inv addresses
+  rw [family, bind_ok]
+  cases v6 with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at addresses ⊢
+    obtain ⟨src, source, addresses⟩ := bind_ok_inv addresses
+    obtain ⟨dst, destination, addresses⟩ := bind_ok_inv addresses
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj addresses)
+    simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at network
+    subst n
+    simp only [fictionet_interface_datagrams.DatagramSharedASliceU8.ipv4_endpoints,
+      source, destination, lift, bind_ok, uncurry_apply_pair]
+    obtain ⟨high, shifted, _, _⟩ := ok_of_spec
+      (UScalar.ShiftRight_IScalar_spec (core.num.U32.from_be_bytes dst) 28#i32 (by decide) (by decide))
+    rw [shifted, bind_ok]
+    unfold fictionet_core.endpoints.Address.is_group at group
+    simp only [lift, bind_ok, shifted] at group
+    by_cases multicast : high = 14#u32
+    · simp [multicast] at group ⊢
+      simp_all
+    · by_cases broadcast : core.num.U32.from_be_bytes dst = core.num.U32.MAX <;>
+        simp [multicast, broadcast] at group ⊢ <;> simp_all
+  | true =>
+    simp only [↓reduceIte] at addresses ⊢
+    obtain ⟨src, source, addresses⟩ := bind_ok_inv addresses
+    obtain ⟨dst, destination, addresses⟩ := bind_ok_inv addresses
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj addresses)
+    simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at network
+    subst n
+    simp only [fictionet_interface_datagrams.DatagramSharedASliceU8.ipv6_endpoints,
+      source, destination, lift, bind_ok, uncurry_apply_pair]
+    obtain ⟨high, shifted, _, _⟩ := ok_of_spec
+      (UScalar.ShiftRight_IScalar_spec (core.num.U128.from_be_bytes dst) 120#i32 (by decide) (by decide))
+    rw [shifted, bind_ok]
+    unfold fictionet_core.endpoints.Address.is_group at group
+    simp only [lift, bind_ok, shifted] at group
+    by_cases multicast : high = 255#u128 <;>
+      simp [multicast] at group ⊢ <;> simp_all
+
 /-- A datagram addressed to a group advances the host clock and returns
 before reading the TCP segment or selecting a row. -/
 theorem arrive_discard_group (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
@@ -322,23 +387,22 @@ theorem arrive_discard_group (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
       ok (source, destination))
     (network : network_of source destination = ok (some n))
     (group : (d.directed_broadcast ||
-      (match d.link with | .Unicast => false | _ => true) || (connNet n).localGroup) = true) :
+      (match d.link with | .Unicast => false | _ => true) || transportLocalGroup n) = true) :
     (tcpTakes mem).arrive s now (.Upward (.Transport protocol d)) =
       ok (.Done, if now > s.clock then { s with clock := now } else s) := by
-  obtain ⟨addressGroup, readGroup, groupFacts⟩ :
-      ∃ addressGroup, fictionet_core.endpoints.Address.is_group destination = ok addressGroup ∧
-        (d.directed_broadcast ||
-          (match d.link with | .Unicast => false | _ => true) || addressGroup) = true :=
-    ⟨_, destination_group_eq network, group⟩
   show Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
     mem s now (.Upward (.Transport protocol d)) = _
-  unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-  simp only [addresses, bind_ok, uncurry_apply_pair, network]
-  rw [readGroup, bind_ok]
-  cases link : d.link <;> cases directed : d.directed_broadcast <;> cases addressGroup <;>
-    simp_all
-  all_goals
+  simp only [Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive]
+  rw [transport_network_readback d source destination n addresses network]
+  by_cases addressGroup : transportLocalGroup n = true
+  · simp only [addressGroup, ↓reduceIte]
     by_cases advance : s.clock.val < now.val <;> simp [Tcp.step_clock, UScalar.lt_equiv, advance]
+  · have unicast : transportLocalGroup n = false := Bool.eq_false_of_not_eq_true addressGroup
+    rw [unicast] at group
+    simp only [unicast, Bool.false_eq_true, ↓reduceIte]
+    cases link : d.link <;> cases directed : d.directed_broadcast <;>
+      simp [link, directed, Tcp.step_clock] at group ⊢ <;>
+      (by_cases advance : s.clock.val < now.val <;> simp [UScalar.lt_equiv, advance])
 
 /-- The clock-only native arrival is the host form's silent discard for
 a decoded segment carrying the actual group destination facts. -/
@@ -355,7 +419,7 @@ theorem arrive_discard_group_rfc {Message : Type}
     (network : network_of source destination = ok (some n))
     (broadcast : a.s.facts.broadcastDestination =
       (d.directed_broadcast ||
-        (match d.link with | .Unicast => false | _ => true) || (connNet n).localGroup))
+        (match d.link with | .Unicast => false | _ => true) || transportLocalGroup n))
     (group : a.s.facts.broadcastDestination = true)
     (localAddress : a.s.ip.localAddress = a.destination) (accepted : a.Accepted) :
     (tcpTakes mem).arrive s now (.Upward (.Transport protocol d)) =
@@ -376,7 +440,7 @@ theorem arrive_take_unicast (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
       ok (source, destination))
     (network : network_of source destination = ok (some n))
     (group : (d.directed_broadcast ||
-      (match d.link with | .Unicast => false | _ => true) || (connNet n).localGroup) = false)
+      (match d.link with | .Unicast => false | _ => true) || transportLocalGroup n) = false)
     (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram d = ok bytes)
     (readSyns : syns_of d = ok syns) (readCe : ce_of n d = ok ce)
     (taken : (if ce then Tcp.take_with_ce mem s n bytes syns true now
@@ -395,9 +459,9 @@ theorem arrive_take_unicast (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
     rw [← link]
   show Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
     mem s now (.Upward (.Transport protocol d)) = _
-  unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-  simp only [addresses, bind_ok, uncurry_apply_pair, network, destination_group_eq network,
-    link, directed, addressGroup, Bool.false_eq_true, not_false_eq_true, decide_true,
+  simp only [Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive]
+  rw [transport_network_readback d source destination n addresses network]
+  simp only [bind_ok, uncurry_apply_pair, link, directed, addressGroup, Bool.false_eq_true, not_false_eq_true, decide_true,
     Bool.true_and, ↓reduceIte, readSource, same, readCe]
   cases ce <;> simp_all only [Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair]
 
