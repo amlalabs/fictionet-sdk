@@ -1267,8 +1267,6 @@ preserves the send and loss-recovery state, until R2 closes the row. -/
 theorem retransmit_timeout_clears_sack_rfc
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E) (now : U64)
-    (savedTimeWait : ∀ saved, c.reopen.from_tw = true → c.reopen.saved = some saved →
-      saved.state = conn.State.TimeWait)
     (h : output.Conn.retransmit_timeout iR iM eR eM c now = ok c') :
     (c.incarnation.state = conn.State.SynReceived ∧
       (c'.incarnation.state = conn.State.TimeWait ∨ c'.incarnation.state = conn.State.Listen ∨
@@ -1316,7 +1314,6 @@ theorem retransmit_timeout_clears_sack_rfc
       have hsome : c.reopen.saved.isSome = true := by
         cases hs : c.reopen.saved <;> simp [conn.ReopenState.has_saved, hs] at readSaved ⊢
       obtain ⟨saved, hs⟩ := Option.isSome_iff_exists.mp hsome
-      have hstate := savedTimeWait saved hrtw.1.2 hs
       obtain ⟨self1, hrtw_eq, h⟩ := bind_ok_inv h
       unfold arrive.Conn.restore_time_wait at hrtw_eq
       simp only [hs, lift, bind_ok, ring.Ring.clear, assemble.Runs.clear] at hrtw_eq
@@ -1325,7 +1322,7 @@ theorem retransmit_timeout_clears_sack_rfc
       have hsettled : settled.incarnation.state = .TimeWait := by
         unfold alive.Conn.settle_idle at settledRun
         simp only [lift, bind_ok] at settledRun
-        split at settledRun <;> rw [← ok_inj settledRun] <;> simp only [hstate]
+        split at settledRun <;> rw [← ok_inj settledRun]
       obtain ⟨self1', hself1', hrtw_eq⟩ := bind_ok_inv hrtw_eq
       obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM settled self1' hself1'
       have hs1_eq := ok_inj hrtw_eq
