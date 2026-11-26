@@ -138,7 +138,7 @@ theorem ecn_release_trace {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
         dsimp only [TimerAuxEntry.toEntry]
         rw [TcpLayerTopTimersTickRfc.proj_snoc_timerExpired]
         exact htr.2.2.2.2.1)
-      (ecn_release_cond hrm hft hntw hiss huna hret)
+      (ecn_release_cond hrm hft hntw hiss huna hret) trivial
   exact ⟨h1, h2⟩
 
 /-- **The record's last log with the expiry is correct for its pair.** -/

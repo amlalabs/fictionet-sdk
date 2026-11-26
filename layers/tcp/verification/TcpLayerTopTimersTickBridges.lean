@@ -66,7 +66,7 @@ private theorem r2_negAdv_step {Secret M : Type}
   obtain ⟨htr_na, hno_na, hbar_na⟩ :=
     endpointTraceUntimed_and_noPending_snoc_aux cfgOf secret net tolPpm cfg a tr reopened t
       .negativeAdvice htr hno ht (fun h => by cases h)
-      (by dsimp only [TimerAuxEntry.toEntry]; rw [hproj_na]; exact hvalid0) trivial
+      (by dsimp only [TimerAuxEntry.toEntry]; rw [hproj_na]; exact hvalid0) trivial trivial
   dsimp only [TimerAuxEntry.toEntry] at htr_na hno_na hbar_na
   refine ⟨htr_na, hno_na, hbar_na, hproj_na, fun y hy => ?_⟩
   rw [List.mem_append, List.mem_singleton] at hy
@@ -94,7 +94,7 @@ private theorem r2_reportR1_step {Secret M : Type}
   obtain ⟨htr_r1, hno_r1, _⟩ :=
     endpointTraceUntimed_and_noPending_snoc_aux cfgOf secret net tolPpm cfg a
       tr reopened t .reportR1 htr hno ht (fun _ => hbar)
-      (by dsimp only [TimerAuxEntry.toEntry]; rw [hproj_r1]; exact hvalid0) hr1
+      (by dsimp only [TimerAuxEntry.toEntry]; rw [hproj_r1]; exact hvalid0) hr1 trivial
   dsimp only [TimerAuxEntry.toEntry] at htr_r1 hno_r1
   refine ⟨htr_r1, hno_r1, hproj_r1, fun y hy => ?_⟩
   rw [List.mem_append, List.mem_singleton] at hy
