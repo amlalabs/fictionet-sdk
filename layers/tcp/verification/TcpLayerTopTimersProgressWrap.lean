@@ -958,6 +958,59 @@ theorem prepare_records_of_empty_queue_offers
 
 #print axioms prepare_records_of_empty_queue_offers
 
+/-- Finish a native length selection which has already chosen a reset.
+Both the public header and its continuations use the same queue head. -/
+theorem prepare_selected_reset
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (len : Usize)
+    (selected : Tcp.choose_len mem s now = ok (some len, after))
+    (afterRel : TcpTopRel mem laws config key after l h)
+    (prepared : after.prepared = .Reset) (positive : 0 < after.owed_len.val)
+    (deferral : after.deferred_mask ≠ 0#u8 → after.deferred_at = effNow after now)
+    (head : Owed) (headAt : Slice.index_usize ((owedLaw laws).view after.owed) after.owed_start = ok head)
+    (lenEq : len = TcpLayerTopTimersReset.owedHdrLen head) :
+    let m := tcpTakes mem
+    let r := tcpHostForm config.receive_bytes key
+    let Rel := TcpTopRel mem laws config key
+    ∃ hd, m.LayerInst.prepare s now = ok (some hd, after) ∧
+      hd.len.val ≤ TcpProtoSpec.maxIpPayload ∧
+        (∀ out : Slice U8, out.length = hd.len.val →
+          ∃ after' out' es', m.LayerInst.emit after now out = ok (after', out') ∧
+            out'.length = hd.len.val ∧
+            Rel after' (l ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
+            r.At (r.clock l now) es' ∧
+            OnTime r l es' (r.clock l now) (r.clock l now)) ∧
+        (∀ f : Nr, ∃ after' es', m.LayerInst.unsent after now f = ok after' ∧
+          Rel after' (l ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
+          r.At (r.clock l now) es' ∧
+          OnTime r l es' (r.clock l now) (r.clock l now)) ∧
+        (∃ after' es', m.LayerInst.deferred after now = ok after' ∧
+          Rel after' (l ++ es') h ∧
+          r.At (r.clock l now) es' ∧
+          OnTime r l es' (r.clock l now) (r.clock l now)) := by
+  intro m r Rel
+  obtain ⟨request, send⟩ := TcpLayerHost.send_of_owed_ok head len
+  have run : m.LayerInst.prepare s now =
+      ok (some { len := len, requested := request, least := 0#usize }, after) := by
+    show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
+    unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    rw [selected, bind_ok]
+    simp only [uncurry_apply_pair, prepared, (owedLaw laws).as_ref, bind_ok, headAt, send]
+  obtain ⟨readHead, actualRead, indexed⟩ := ok_of_spec
+    (Slice.index_usize_spec ((owedLaw laws).view after.owed) after.owed_start afterRel.clock_inv.owed_start_lt)
+  rw [headAt] at actualRead
+  have headEq : ((owedLaw laws).view after.owed).val[after.owed_start.val]'afterRel.clock_inv.owed_start_lt =
+      head := indexed.symm.trans (ok_inj actualRead).symm
+  rw [lenEq] at send
+  obtain ⟨limit, emit, unsent, deferred⟩ :=
+    prepare_reset_continuations mem now afterRel prepared positive deferral head headEq request send
+  refine ⟨_, run, ?_, ?_, unsent, deferred⟩
+  · simpa only [lenEq] using limit
+  · simpa only [lenEq] using emit
+
+#print axioms prepare_selected_reset
+
 /-- With an empty owed queue and no deferrals, the first visited reset row
 supplies the public header and all three prepare continuations. -/
 theorem prepare_first_pending_reset_step
@@ -1014,29 +1067,136 @@ theorem prepare_first_pending_reset_step
       Bool.false_eq_true, ↓reduceIte, counted, bind_ok, start]
     rw [Tcp.choose_len_loop1]
     simp only [nonempty, ↓reduceIte, offered, bind_ok, uncurry_apply_pair]
-  obtain ⟨request, send⟩ := TcpLayerHost.send_of_owed_ok head len
-  have run : m.LayerInst.prepare s now =
-      ok (some { len := len, requested := request, least := 0#usize }, after) := by
-    show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
-    unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-    rw [selected, bind_ok]
-    simp only [uncurry_apply_pair, prepared, (owedLaw laws).as_ref, bind_ok, headAt, send]
-  obtain ⟨readHead, actualRead, indexed⟩ := ok_of_spec
-    (Slice.index_usize_spec ((owedLaw laws).view after.owed) after.owed_start afterRel.clock_inv.owed_start_lt)
-  rw [headAt] at actualRead
-  have headEq : ((owedLaw laws).view after.owed).val[after.owed_start.val]'afterRel.clock_inv.owed_start_lt =
-      head := indexed.symm.trans (ok_inj actualRead).symm
   have deferral : after.deferred_mask ≠ 0#u8 → after.deferred_at = effNow after now := by
     rw [mask, clear]
     exact fun differs => (differs rfl).elim
-  rw [lenEq] at send
-  obtain ⟨limit, emit, unsent, deferred⟩ :=
-    prepare_reset_continuations mem now afterRel prepared positive deferral head headEq request send
-  refine ⟨_, after, es, run, afterRel, atEvents, ?_, onTime, ?_, unsent, deferred⟩
-  · simpa only [lenEq] using limit
-  · simpa only [lenEq] using emit
+  obtain ⟨hd, run, limit, emit, unsent, deferred⟩ :=
+    prepare_selected_reset mem now len selected afterRel prepared positive deferral head headAt lenEq
+  exact ⟨hd, after, es, run, afterRel, atEvents, limit, onTime, emit, unsent, deferred⟩
 
 #print axioms prepare_first_pending_reset_step
+
+/-- With no queued resets or deferrals, visit quiet slots until the first
+pending reset or exhaustion. Both outcomes preserve the actual host log. -/
+theorem prepare_mixed_quiet_reset_rows
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (rel : TcpTopRel mem laws config key s l h)
+    (empty : s.owed_len = 0#usize) (clear : s.deferred_mask = 0#u8)
+    (rows : ∀ i row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) →
+      (row.timers.wake < seq.FAR → effNow s now < row.timers.wake) ∧
+      (row.owes = true → row.reset ≠ .None)) :
+    let m := tcpTakes mem
+    let r := tcpHostForm config.receive_bytes key
+    let Rel := TcpTopRel mem laws config key
+    ∃ o after es, m.LayerInst.prepare s now = ok (o, after) ∧
+      Rel after (l ++ es) h ∧ r.At (r.clock l now) es ∧
+      OnTime r l es (r.clock l now) (r.clock l now) ∧
+      (∀ hd, o = some hd → hd.len.val ≤ TcpProtoSpec.maxIpPayload ∧
+        (∀ out : Slice U8, out.length = hd.len.val →
+          ∃ after' out' es', m.LayerInst.emit after now out = ok (after', out') ∧
+            out'.length = hd.len.val ∧
+            Rel after' (l ++ es ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
+            r.At (r.clock (l ++ es) now) es' ∧
+            OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
+        (∀ f : Nr, ∃ after' es', m.LayerInst.unsent after now f = ok after' ∧
+          Rel after' (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
+          r.At (r.clock (l ++ es) now) es' ∧
+          OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
+        (∃ after' es', m.LayerInst.deferred after now = ok after' ∧
+          Rel after' (l ++ es ++ es') h ∧
+          r.At (r.clock (l ++ es) now) es' ∧
+          OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now))) := by
+  intro m r Rel
+  obtain ⟨_, _, rowInv, _, _⟩ := rel.witness
+  obtain ⟨count, counted, _⟩ := rowInv.count_ok
+  let Ready (length : Option Usize) (current : Tcp M Bf Rn Rw Ow) : Prop :=
+    match length with
+    | none => TcpObsEq mem current s
+    | some len => ∃ es head, current.prepared = .Reset ∧ 0 < current.owed_len.val ∧
+        current.deferred_mask = 0#u8 ∧ Rel current (l ++ es) h ∧
+        r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
+        Slice.index_usize ((owedLaw laws).view current.owed) current.owed_start = ok head ∧
+        len = TcpLayerTopTimersReset.owedHdrLen head
+  have visit (current : Tcp M Bf Rn Rw Ow) (i : Usize)
+      (observed : Ready none current) (inside : i < count) :
+      ∃ len next, Tcp.offer mem current i now = ok (len, next) ∧ Ready len next := by
+    change TcpObsEq mem current s at observed
+    obtain ⟨present, back, read, write⟩ := laws.rows.1 current.rows i
+    cases present with
+    | none =>
+      refine ⟨none, current, ?_, observed⟩
+      unfold Tcp.offer
+      rw [write, bind_ok, uncurry_apply_pair, laws.rows.2.2.2 current.rows i back write]
+    | some row =>
+      obtain ⟨future, pending⟩ := rows i row ((observed.2.2 i).symm.trans read)
+      have clock := congrArg (fun t : Tcp M Bf Rn Rw Ow => t.clock) observed.1
+      change current.clock = s.clock at clock
+      have time : effNow current now = effNow s now := by
+        unfold effNow
+        rw [clock]
+      have currentFuture : row.timers.wake < seq.FAR → effNow current now < row.timers.wake := by
+        rw [time]
+        exact future
+      cases owes : row.owes with
+      | false =>
+        have run : Tcp.offer mem current i now = ok (none, { current with rows := back (some row) }) := by
+          rw [TcpLayerTopTimersProgress.offer_of_not_due mem now write currentFuture]
+          simp only [TcpLayerTopTimersProgress.offerTail, owes, Bool.false_eq_true, ↓reduceIte]
+        exact ⟨none, _, run, obs_replace_rows_trans mem (same_row_writeback_obs mem laws read write) observed⟩
+      | true =>
+        cases reset : row.reset with
+        | None => exact (pending owes reset).elim
+        | Owed ends sequence tos hop present value echo =>
+          have here : TcpTopRel mem laws config key current l h :=
+            TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq observed rel
+          have slot : SlotSome mem current i row := ⟨count, observed.2.1.trans counted, inside, read⟩
+          have depth := congrArg (fun t : Tcp M Bf Rn Rw Ow => t.owed_len) observed.1
+          change current.owed_len = s.owed_len at depth
+          have room : current.owed_len.val < ((owedLaw laws).view current.owed).length := by
+            rw [depth, empty]
+            exact here.clock_inv.owed_cap_pos
+          have mask := congrArg (fun t : Tcp M Bf Rn Rw Ow => t.deferred_mask) observed.1
+          change current.deferred_mask = s.deferred_mask at mask
+          obtain ⟨len, next, es, run, prepared, positive, _, keptMask, _, kept, atNow, onTime, head, headAt, size⟩ :=
+            offer_pending_reset_rel mem now i row ends sequence tos hop present value echo
+              here slot currentFuture owes reset room
+          exact ⟨some len, next, run, es, head, prepared, positive, keptMask.trans (mask.trans clear),
+            kept, atNow, onTime, headAt, size⟩
+  obtain ⟨len, after, chosen, ready⟩ :=
+    choose_len_of_row_offers_when_empty mem s now count counted empty clear Ready (TcpObsEq.refl mem s) visit
+  cases len with
+  | none =>
+    change TcpObsEq mem after s at ready
+    let final : Tcp M Bf Rn Rw Ow := { after with prepared := .Nothing }
+    have run : m.LayerInst.prepare s now = ok (none, final) := by
+      show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
+      unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+      rw [chosen, bind_ok]
+      rfl
+    have throughRows := TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq ready rel
+    have kept : Rel final l h := by
+      obtain ⟨cs, reads, sameRows, notBefore, due⟩ := throughRows.witness
+      exact { kept := throughRows.kept
+              clock_inv := { throughRows.clock_inv with }
+              host_queue := { throughRows.host_queue with }
+              witness := ⟨cs, reads, { sameRows with }, { notBefore with }, { due with }⟩ }
+    refine ⟨none, final, [], run, by simpa only [List.append_nil] using kept, ?_, ?_,
+      fun _ impossible => nomatch impossible⟩
+    · intro _ member
+      cases member
+    · intro recoverable
+      simpa only [List.append_nil] using recoverable
+  | some len =>
+    change Tcp.choose_len mem s now = ok (some len, after) at chosen
+    obtain ⟨es, head, prepared, positive, mask, kept, atNow, onTime, headAt, size⟩ := ready
+    obtain ⟨hd, run, limit, emit, unsent, deferred⟩ := prepare_selected_reset mem now len chosen kept
+      prepared positive (fun impossible => (impossible mask).elim) head headAt size
+    exact ⟨some hd, after, es, run, kept, atNow, onTime, fun _ same => by
+      cases (Option.some.inj same)
+      exact ⟨limit, emit, unsent, deferred⟩⟩
+
+#print axioms prepare_mixed_quiet_reset_rows
 
 /-- With the owed head deferred at this clock, any completed native cold
 walk yields a public header: a selected row takes precedence, and a scan
