@@ -186,21 +186,23 @@ def boundToAddr : conn.Bound → Option AddressesRoutes.Address
   | .V4 a => some (.v4 a.bv)
   | .V6 a => some (.v6 a.bv)
 
-/-- Pending asynchronous reports held in `row.reports`, in `pull_report` drain
-order (`close`, `urgent`, `icmp`, `r1`). -/
+/-- Pending reports in native drain order. The R1 report comes first when
+an abort was queued with it. -/
 def rowPendingReports {Bf Rn : Type} (row : conn.Conn Bf Rn) : List Report :=
-  (match row.reports.close with
-   | .None => []
-   | .Normal => [.closedNormally]
-   | .Aborted => [.aborted]
-   | .Refused => [.refused]
-   | .UserTimeout => [.userTimeout]
-   | .Closing => [.closing]) ++
-  (if row.reports.urgent then [.urgent row.reports.urgent_remaining.val] else []) ++
-  (if row.reports.icmp.active then
-     [.icmp row.reports.icmp.ipv6 row.reports.icmp.kind.val row.reports.icmp.code.val]
-   else []) ++
-  (if row.reports.r1 then [.excessiveRetransmission] else [])
+  let close := match row.reports.close with
+    | .None => []
+    | .Normal => [.closedNormally]
+    | .Aborted => [.aborted]
+    | .Refused => [.refused]
+    | .UserTimeout => [.userTimeout]
+    | .Closing => [.closing]
+  let urgent := if row.reports.urgent then [.urgent row.reports.urgent_remaining.val] else []
+  let icmp := if row.reports.icmp.active then
+    [.icmp row.reports.icmp.ipv6 row.reports.icmp.kind.val row.reports.icmp.code.val]
+    else []
+  let r1 := if row.reports.r1 then [.excessiveRetransmission] else []
+  if row.reports.close = .Aborted then r1 ++ close ++ urgent ++ icmp
+  else close ++ urgent ++ icmp ++ r1
 
 /-- Cached incremental checksum constant and max segment length invariant
 (required by `TcpLayerCalls.take_dispatch_rfc`, `TcpLayerSegmentOut`, and
