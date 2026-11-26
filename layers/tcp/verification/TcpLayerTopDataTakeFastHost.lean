@@ -227,4 +227,129 @@ theorem take_general_open_run {M Bf Rn Rw Ow : Type}
       refine ⟨rfl, back2 (some row1), ?_, hrows⟩ <;>
       simp only [hs2, Bool.or_false, Bool.or_true]
 
+/-- The fast path's option step, when it keeps the segment: the decoder's
+Timestamps are the fast path's, there are no SACK blocks, PAWS keeps the
+segment, and Timestamps are present when agreed. -/
+theorem fast_options_true {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (d : fictionet_proto_tcp.segment.Decoded)
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok d))
+    (row : conn.Conn Bf Rn) (i3 : U32) (flags : U8) (a : conn.Agreed) (opt_sum : U64)
+    (stamps : Option (U32 × U32))
+    (hdo_cases : UScalar.cast .Usize i3 = 5#usize ∨ UScalar.cast .Usize i3 = 8#usize)
+    (hdo : (UScalar.cast .Usize i3).val = bytes.val[12]!.val / 16)
+    (hblock : (if UScalar.cast .Usize i3 = 8#usize then do
+        let o0 ← be32 bytes 20#usize
+        let o11 ← be32 bytes 24#usize
+        let o2 ← be32 bytes 28#usize
+        let i18 ← lift (core.convert.num.FromU64U32.from o0)
+        let i19 ← lift (core.convert.num.FromU64U32.from o11)
+        let i20 ← i18 + i19
+        let i21 ← lift (core.convert.num.FromU64U32.from o2)
+        let sum ← i20 + i21
+        let (ok_ts, ts) ←
+          if o0 = 16844810#u32 then ok (true, some (o11, o2))
+          else do
+            let i22 ← o0 >>> 16#i32
+            let i23 ← lift (UScalar.cast .U16 o2)
+            if (i22 = 2058#u32) && (i23 = 0#u16) then do
+              let i24 ← o0 <<< 16#i32
+              let i25 ← o11 >>> 16#i32
+              let i26 ← lift (i24 ||| i25)
+              let i27 ← o11 <<< 16#i32
+              let i28 ← o2 >>> 16#i32
+              let i29 ← lift (i27 ||| i28)
+              ok (true, some (i26, i29))
+            else ok (false, none)
+        let b4 ← arrive.Conn.paws_rejects_fields
+          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+          row flags ts
+        let (b5, i22, o3) ←
+          if ok_ts
+          then do
+            let b6 ← if b4 then ok false else ok true
+            ok (b6, sum, ts)
+          else ok (false, sum, ts)
+        ok (row.agreed, b5, i22, o3)
+      else do
+        let (s1, b4) ←
+          match row.agreed.stamps with
+          | conn.Stamps.Off => ok (conn.Stamps.Off, true)
+          | conn.Stamps.On => ok (conn.Stamps.On, false)
+        ok ({ row.agreed with stamps := s1 }, b4, 0#u64, none)) = ok (a, true, opt_sum, stamps)) :
+    (match d.options.timestamps with
+      | none => none
+      | some t => some (t.value, t.echo)) = stamps ∧
+    d.options.sack_len = 0#u8 ∧
+    arrive.Conn.paws_rejects_fields mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row flags stamps = ok false ∧
+    (stamps.isSome = true ∨ row.agreed.stamps = .Off) := by
+  have hlift : ∀ {α : Type} (x : α), lift x = ok x := fun _ => rfl
+  by_cases h8 : UScalar.cast .Usize i3 = 8#usize
+  · have hdo8 : bytes.val[12]!.val / 16 = 8 := by rw [← hdo, h8]; rfl
+    simp only [h8, ↓reduceIte] at hblock
+    obtain ⟨o0, ho0, hblock⟩ := bind_ok_inv hblock
+    obtain ⟨o11, ho11, hblock⟩ := bind_ok_inv hblock
+    obtain ⟨o2, ho2, hblock⟩ := bind_ok_inv hblock
+    simp only [hlift, bind_ok] at hblock
+    obtain ⟨i20, -, hblock⟩ := bind_ok_inv hblock
+    obtain ⟨sum, -, hblock⟩ := bind_ok_inv hblock
+    obtain ⟨⟨ok_ts, ts⟩, hots, hblock⟩ := bind_ok_inv hblock
+    simp only [uncurry_apply_pair] at hblock
+    obtain ⟨b4, hb4, hblock⟩ := bind_ok_inv hblock
+    obtain ⟨⟨b5, i22, o3⟩, hb5, hblock⟩ := bind_ok_inv hblock
+    simp only [uncurry_apply_pair] at hblock
+    obtain ⟨-, hb5t, -, rfl⟩ : a = row.agreed ∧ b5 = true ∧ i22 = opt_sum ∧ o3 = stamps := by
+      have := ok_inj hblock; simp only [Prod.mk.injEq] at this
+      exact ⟨this.1.symm, this.2.1, this.2.2.1, this.2.2.2⟩
+    subst hb5t
+    have hts_ok : ok_ts = true ∧ b4 = false ∧ o3 = ts := by
+      cases ok_ts <;> cases b4 <;> simp at hb5
+      exact ⟨rfl, rfl, hb5.2.symm⟩
+    obtain ⟨rfl, rfl, rfl⟩ := hts_ok
+    by_cases hc0 : o0 = 16844810#u32
+    · simp only [hc0, ↓reduceIte] at hots
+      obtain ⟨-, hts⟩ := Prod.mk.inj (ok_inj hots)
+      subst hts
+      obtain ⟨hm, hsl⟩ := TcpLayerTopDataTakeFastDecode.fast_options_nop_nop_ts net bytes d hdec hdo8
+        o0 o11 o2 ho0 ho11 ho2 hc0
+      exact ⟨hm, hsl, hb4, Or.inl rfl⟩
+    · simp only [hc0, ↓reduceIte] at hots
+      obtain ⟨i22', hi22, hots⟩ := bind_ok_inv hots
+      split at hots
+      · rename_i hc
+        obtain ⟨i24, hi24, hots⟩ := bind_ok_inv hots
+        obtain ⟨i25, hi25, hots⟩ := bind_ok_inv hots
+        obtain ⟨i27, hi27, hots⟩ := bind_ok_inv hots
+        obtain ⟨i28, hi28, hots⟩ := bind_ok_inv hots
+        obtain ⟨-, hts⟩ := Prod.mk.inj (ok_inj hots)
+        subst hts
+        obtain ⟨hm, hsl⟩ := TcpLayerTopDataTakeFastDecode.fast_options_ts_eol_eol net bytes d hdec hdo8
+          o0 o11 o2 i22' i24 i25 i27 i28 ho0 ho11 ho2 hi22 hc hi24 hi25 hi27 hi28
+        exact ⟨hm, hsl, hb4, Or.inl rfl⟩
+      · obtain ⟨h1, -⟩ := Prod.mk.inj (ok_inj hots); cases h1
+  · have hdo5 : bytes.val[12]!.val / 16 = 5 := by
+      rcases hdo_cases with h5 | h8'
+      · rw [← hdo, h5]; rfl
+      · exact absurd h8' h8
+    simp only [h8, ↓reduceIte] at hblock
+    obtain ⟨⟨st, b4⟩, hm, hblock⟩ := bind_ok_inv hblock
+    simp only [uncurry_apply_pair] at hblock
+    have hb := ok_inj hblock
+    simp only [Prod.mk.injEq] at hb
+    obtain ⟨-, hb4, -, hst⟩ := hb
+    subst hb4 hst
+    cases hsa : row.agreed.stamps with
+    | On => rw [hsa] at hm; cases (Prod.mk.inj (ok_inj hm)).2
+    | Off =>
+      obtain ⟨hnone, hsl⟩ := TcpLayerTopDataTakeFastDecode.fast_options_none net bytes d hdec hdo5
+      refine ⟨by rw [hnone], hsl, ?_, Or.inr rfl⟩
+      unfold arrive.Conn.paws_rejects_fields
+      rw [TcpLayerTopDataArriveText.arrive_has_spec, bind_ok]
+      split
+      · rfl
+      · simp only [hsa, bind_ok, Bool.false_eq_true, ↓reduceIte]
+
 end TcpLayerTopDataTakeFastHost
