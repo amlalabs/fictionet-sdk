@@ -2473,14 +2473,15 @@ theorem written_new_octets_initial_count
     (matching : RowMatchesInc lwB lwE l nm old inc) (four : HasFourTuple old.state)
     (live : established inc.agreed inc.proto = true)
     (iss_una : old.send.iss.val ≤ old.send.una.val)
-    (una_max : old.send.una.val ≤ old.send.max.val)
-    (start_max : built.plan.seq.val ≤ old.send.max.val)
-    (start_una : old.send.una.val ≤ built.plan.seq.val)
-    (end_una : built.plan.seq.val + built.plan.text.val ≤ old.send.una.val + old.send.buffer.len.val)
-    (end_half : built.plan.seq.val + built.plan.text.val ≤ old.send.una.val + 2147483648)
-    (no_syn : built.plan.flags.val.testBit 1 = false)
-    (text_bound : built.plan.text.val ≤ 1073741826)
+    (next_order : old.send.una.val ≤ old.send.next.val)
+    (next_max : old.send.next.val ≤ old.send.max.val)
     (sender_span : old.send.max.val - old.send.una.val ≤ 1073741826)
+    (window_bound : old.send.window.val ≤ 1073741824)
+    (span : 0 < built.plan.text.val → old.send.una.val ≤ built.plan.seq.val ∧
+      built.plan.seq.val + built.plan.text.val ≤ old.send.una.val + old.send.buffer.len.val ∧
+      built.plan.flags.val.testBit 1 = false)
+    (sack : TcpLayerSackInv.SackBoardInv lwE old)
+    (plan : output.Conn.plan bR bM eR eM old = ok (.Segment built.plan))
     (pseudo : ∃ pc, fictionet_proto_tcp.segment.pseudo_const old.ends.network = ok pc ∧
       old.tx_base_sum.val = pc.val + old.ends.local_port.val + old.ends.remote_port.val)
     (maximum : fictionet_proto_tcp.segment.max_segment_len old.ends.network = ok old.tx_max_len)
@@ -2505,6 +2506,13 @@ theorem written_new_octets_initial_count
           then core.num.U64.saturating_add old.send_cold.iw_sent 1#u64
           else old.send_cold.iw_sent
         else old.send_cold.iw_sent := by
+  have planned := TcpLayerSegmentOut.plan_ok bR bM eR eM old built.plan plan
+    (TcpLayerSackInv.hlost_of_sack_inv lwE sack)
+  obtain ⟨start_max, text_bound, endpoint⟩ := TcpLayerSegmentOut.PlanOk.native_bounds old built.plan
+    planned next_order next_max sender_span window_bound
+  have una_max : old.send.una.val ≤ old.send.max.val := le_trans next_order next_max
+  have end_half : built.plan.seq.val + built.plan.text.val ≤ old.send.una.val + 2147483648 := by
+    omega
   obtain ⟨packet, read, seq, _, _, length, syn, _⟩ :=
     TcpLayerSegmentOut.segment_written_rfc_with_flags bR bM eR eM old built.plan built out out'
       start_max text_bound sender_span pseudo maximum buffer build write
@@ -2512,15 +2520,22 @@ theorem written_new_octets_initial_count
     have equality := read.symm.trans decoded
     exact Except.ok.inj equality
   subst packet
-  have first : x.seg.firstDataSeq = UInt32.ofNat built.plan.seq.val := by
-    unfold Segment.firstDataSeq
-    rw [syn, no_syn]
-    exact seq
   have stream : streamSend inc.agreed inc.proto x.seg = true := by
     cases h : streamSend inc.agreed inc.proto x.seg
     · simp only [newOctets, h, Bool.false_eq_true, ↓reduceIte] at fresh
       omega
     · rfl
+  have positive : 0 < built.plan.text.val := by
+    by_contra absent
+    have empty : built.plan.text.val = 0 := by omega
+    simp only [newOctets, stream, ↓reduceIte, length, empty, List.range_zero,
+      List.filter_nil, List.length_nil] at fresh
+    omega
+  obtain ⟨start_una, end_una, no_syn⟩ := span positive
+  have first : x.seg.firstDataSeq = UInt32.ofNat built.plan.seq.val := by
+    unfold Segment.firstDataSeq
+    rw [syn, no_syn]
+    exact seq
   obtain ⟨base, _, start_live, end_live_buffer⟩ := established_plan_live_span matching four live
     iss_una una_max built.plan start_una end_una
   have end_live : built.plan.seq.val + built.plan.text.val ≤
@@ -2530,7 +2545,6 @@ theorem written_new_octets_initial_count
     built.plan.seq.val old.send.max.val (textStart old)
     (min (textStart old + old.send.buffer.len.val) (old.send.una.val + 2147483648))
     built.plan.text.val stream first length start_max start_live end_live (matching.sent_before four)
-  have positive : 0 < built.plan.text.val := by omega
   have extended : old.send.max.val < built.plan.seq.val + built.plan.text.val := by omega
   obtain ⟨endSeq, cursor, count⟩ := sent_initial_count bR bM eR eM now old row built rto_lower sent
   have grows : old.send.max.val < endSeq.val := by

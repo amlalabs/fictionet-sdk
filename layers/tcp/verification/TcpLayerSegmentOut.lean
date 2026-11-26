@@ -2335,6 +2335,36 @@ theorem segment_written_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     iR iM eR eM c pl b out out' hsq htlt hN2 hsum hml hbuf hbuild hw
   exact ⟨s, decoded, seq, ack, data, length⟩
 
+/-- The native plan alternatives stay within the existing send-window and
+outstanding-byte limits, including the single persist probe octet. -/
+theorem PlanOk.native_bounds {B E : Type} (c : conn.Conn B E) (pl : output.Plan)
+    (hpo : PlanOk c pl)
+    (hN : c.send.una.val ≤ c.send.next.val) (hX : c.send.next.val ≤ c.send.max.val)
+    (hN2 : c.send.max.val - c.send.una.val ≤ 1073741826)
+    (hW : c.send.window.val ≤ 1073741824) :
+    pl.seq.val ≤ c.send.max.val ∧ pl.text.val ≤ 1073741826 ∧
+      pl.seq.val + pl.text.val ≤ c.send.una.val + 1073741827 := by
+  have htlt : pl.text.val ≤ 1073741826 := by
+    rcases hpo with ⟨-, h0 | ⟨h1', -⟩ | ⟨h1', -⟩⟩ | ⟨-, h0⟩ | ⟨h0', h1', -, -⟩ | ⟨-, h0, -⟩ <;> omega
+  have hsq : pl.seq.val ≤ c.send.max.val := by
+    rcases hpo with ⟨e, -⟩ | ⟨e, -⟩ | ⟨-, -, -, e | e⟩ | ⟨e, -, -⟩
+    · rw [e]; exact hX
+    · rw [e]
+    · rw [e]; omega
+    · omega
+    · omega
+  have endpoint : pl.seq.val + pl.text.val ≤ c.send.una.val + 1073741827 := by
+    rcases hpo with ⟨h1, h0 | ⟨h2, -⟩ | ⟨h2, -⟩⟩ | ⟨h1, h0⟩ | ⟨-, h2, -, -⟩ | ⟨h1, h0, -⟩
+    · rw [h1]; omega
+    · rw [h1]; omega
+    · rw [h1]; omega
+    · rw [h1]; omega
+    · omega
+    · omega
+  exact ⟨hsq, htlt, endpoint⟩
+
+#print axioms PlanOk.native_bounds
+
 /-- RFC 9293 sections 3.1, 3.4, 3.8.4 and 3.8.6.2.1, RFC 5681 sections 3.1
 and 3.2: the segment a pull writes. For the segment `plan` chooses, `build`
 builds and `write` writes (the steps `Tcp::choose` and `Tcp::write_chosen`
@@ -2410,15 +2440,7 @@ theorem segment_out_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
         (pl.seq = c.send.una ∨ pl.seq.val + pl.text.val ≤ c.send.max.val)) ∨
       (pl.seq.val + 1 = c.send.next.val ∧ pl.text.val = 0 ∧ c.send.max = c.send.una)) := by
   have hpo := plan_ok iR iM eR eM c pl hplan hlost
-  have htlt : pl.text.val ≤ 1073741826 := by
-    rcases hpo with ⟨-, h0 | ⟨h1', -⟩ | ⟨h1', -⟩⟩ | ⟨-, h0⟩ | ⟨h0', h1', -, -⟩ | ⟨-, h0, -⟩ <;> omega
-  have hsq : pl.seq.val ≤ c.send.max.val := by
-    rcases hpo with ⟨e, -⟩ | ⟨e, -⟩ | ⟨-, -, -, e | e⟩ | ⟨e, -, -⟩
-    · rw [e]; exact hX
-    · rw [e]
-    · rw [e]; omega
-    · omega
-    · omega
+  obtain ⟨hsq, htlt, _⟩ := PlanOk.native_bounds c pl hpo hN hX hN2 hW
   obtain ⟨s, k1, k2, k3, k4, k5⟩ := segment_written_rfc iR iM eR eM c pl b out out' hsq htlt hN2
     hsum hml hbuf hbuild hw
   refine ⟨s, k1, k2, k3, k4, k5, ?_⟩
