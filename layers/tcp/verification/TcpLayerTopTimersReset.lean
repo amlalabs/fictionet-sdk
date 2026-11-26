@@ -103,9 +103,18 @@ theorem kept_append_same_host_silent {receiveBytes : Usize} {key : Std.Array U8 
     (hnd : NonDecreasing (l ++ [ev])) :
     Kept (tcpHostForm receiveBytes key) tcpReading (l ++ [ev]) h := by
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · refine ⟨?_, howed, hprs, hnd⟩
-    have h1 := hKept.allowed.1
-    rwa [toHostLog_append, hhost, List.append_nil]
+  · have hostEq : toHostLog (l ++ [ev]) = toHostLog l := by
+      simp only [toHostLog_append, hhost, List.append_nil]
+    refine ⟨?_, howed, hprs, hnd, ?_, ?_⟩
+    · rw [hostEq]
+      exact hKept.allowed.1
+    · apply unmatchedIcmpOk_append hKept.allowed.2.2.2.2.1
+      intro event mem t feedback eq
+      simp only [List.mem_singleton] at mem
+      rw [mem] at eq
+      rw [eq] at hbelow
+      cases hbelow
+    · simpa only [HostChallengeThrottleOk, hostEq] using hKept.allowed.2.2.2.2.2
   · rw [List.flatMap_append]
     change l.flatMap CallsEv.below ++ (ev.below ++ []) = _
     rw [hbelow, List.append_nil, List.append_nil]
@@ -147,9 +156,18 @@ theorem kept_append_down_unit {receiveBytes : Usize} {key : Std.Array U8 32#usiz
     (hnd : NonDecreasing (l ++ [ev])) :
     Kept (tcpHostForm receiveBytes key) tcpReading (l ++ [ev]) (h ++ [.down (.unit rq octets)]) := by
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · refine ⟨?_, howed, hprs, hnd⟩
-    have h1 := hKept.allowed.1
-    rwa [toHostLog_append, hhost, List.append_nil]
+  · have hostEq : toHostLog (l ++ [ev]) = toHostLog l := by
+      simp only [toHostLog_append, hhost, List.append_nil]
+    refine ⟨?_, howed, hprs, hnd, ?_, ?_⟩
+    · rw [hostEq]
+      exact hKept.allowed.1
+    · apply unmatchedIcmpOk_append hKept.allowed.2.2.2.2.1
+      intro event mem t feedback eq
+      simp only [List.mem_singleton] at mem
+      rw [mem] at eq
+      rw [eq] at hbelow
+      cases hbelow
+    · simpa only [HostChallengeThrottleOk, hostEq] using hKept.allowed.2.2.2.2.2
   · rw [List.flatMap_append, tookBelow_append]
     change l.flatMap CallsEv.below ++ (ev.below ++ []) = tookBelow tcpReading [] h ++ ([] ++ [])
     rw [hbelow, List.append_nil, List.append_nil, List.append_nil]
@@ -190,9 +208,18 @@ theorem kept_append_down_unsent {receiveBytes : Usize} {key : Std.Array U8 32#us
     Kept (tcpHostForm receiveBytes key) tcpReading (l ++ [ev])
       (h ++ [.down (.request rq), .unsent f]) := by
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · refine ⟨?_, howed, hprs, hnd⟩
-    have h1 := hKept.allowed.1
-    rwa [toHostLog_append, hhost, List.append_nil]
+  · have hostEq : toHostLog (l ++ [ev]) = toHostLog l := by
+      simp only [toHostLog_append, hhost, List.append_nil]
+    refine ⟨?_, howed, hprs, hnd, ?_, ?_⟩
+    · rw [hostEq]
+      exact hKept.allowed.1
+    · apply unmatchedIcmpOk_append hKept.allowed.2.2.2.2.1
+      intro event mem t feedback eq
+      simp only [List.mem_singleton] at mem
+      rw [mem] at eq
+      rw [eq] at hbelow
+      cases hbelow
+    · simpa only [HostChallengeThrottleOk, hostEq] using hKept.allowed.2.2.2.2.2
   · rw [List.flatMap_append, tookBelow_append]
     change l.flatMap CallsEv.below ++ (ev.below ++ []) =
       tookBelow tcpReading [] h ++ ([] ++ ([CallsBelow.sendError (tcpIpRefusalOf f)] ++ []))
@@ -286,7 +313,7 @@ theorem recoverable_back_of_equiv_own {receiveBytes : Usize} {key : Std.Array U8
     (hrec : (tcpHostForm receiveBytes key).Recoverable (l ++ [ev])
       ((tcpHostForm receiveBytes key).latest (l ++ [ev]))) :
     (tcpHostForm receiveBytes key).Recoverable l ((tcpHostForm receiveBytes key).latest l) := by
-  obtain ⟨ext, hex_own, hex_from, ⟨cs, hR, hack, hlive⟩, howed_fin, hprs_fin, hnd_fin⟩ := hrec
+  obtain ⟨ext, hex_own, hex_from, ⟨cs, hR, hack, hlive⟩, howed_fin, hprs_fin, hnd_fin, icmp_fin, challenge_fin⟩ := hrec
   have hlat : (tcpHostForm receiveBytes key).latest (l ++ [ev]) = t := by
     rw [latest_append, latest_singleton _ _ t ht]; omega
   have hdef_iff : ∀ nm rx, AckDeferredBelow (l ++ ev' :: ext) nm rx ↔
@@ -356,7 +383,26 @@ theorem recoverable_back_of_equiv_own {receiveBytes : Usize} {key : Std.Array U8
             htw, hnp, hcl, hab, hrt, hact⟩
       exact hmap _ (hlive nm hnm)
   · have hnd' : NonDecreasing (l ++ ev :: ext) := by simpa [List.append_assoc] using hnd_fin
-    exact nonDecreasing_swap_same_time (ht.trans ht'.symm) hnd'
+    refine ⟨nonDecreasing_swap_same_time (ht.trans ht'.symm) hnd', ?_, ?_⟩
+    · have prefixSafe : UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig l := by
+        intro i t feedback atEvent protocol pair quote reading reads
+        have before := (List.getElem?_eq_some_iff.mp atEvent).1
+        have history : (l ++ [ev] ++ ext).take i = l.take i := by
+          rw [List.append_assoc, List.take_append_of_le_length (Nat.le_of_lt before)]
+        have safeAt := icmp_fin i t feedback (by
+          rwa [List.getElem?_append_left (by simp; omega), List.getElem?_append_left before])
+          protocol pair quote reading
+        rw [history] at safeAt
+        exact safeAt reads
+      apply unmatchedIcmpOk_append prefixSafe
+      intro e mem t feedback he
+      have owned : (tcpHostForm receiveBytes key).Own e := by
+        rcases List.mem_cons.mp mem with rfl | tail
+        · exact hown'
+        · exact hex_own e tail
+      subst e
+      cases owned.1
+    · simpa only [HostChallengeThrottleOk, hhost_eq] using challenge_fin
 
 private theorem rowsInv_same_host_same_rows {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -591,7 +637,7 @@ theorem step_clock_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         ((tcpHostForm config.receive_bytes key).clock l now) := by
       rw [hclk_eq]
       exact onTime_of_rel_same_host hci hClk' hQ' hR hRows hRows' hsame
-        (Nat.le_of_lt hgtv) (le_refl now.val)
+        (Nat.le_of_lt hgtv) (le_refl now.val) hKept'.allowed.2.2.2.2.1
     exact ⟨⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩,
     hsame.symm ▸ hRel.no_wire_close⟩, hR', hRows', hnb', hdue', hAt, hOnTime⟩
   · have hstep : stepped s now = s := by unfold stepped; simp [hgt]
@@ -1484,7 +1530,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       ((tcpHostForm config.receive_bytes key).clock l now) := by
     rw [← effNow_eq_clock now hci]
     exact onTime_of_rel_same_host hci hClk' hQ' hR hRows hRows' hsame hclk_le
-      (by change s1.clock.val ≤ (effNow s now).val; rw [hs1_clk])
+      (by change s1.clock.val ≤ (effNow s now).val; rw [hs1_clk]) hKept'.allowed.2.2.2.2.1
   exact ⟨s'', [ev], hdef_eq, ⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩,
     hsame.symm ▸ hRel.no_wire_close⟩, hAt, hOnTime⟩
 
@@ -2188,7 +2234,7 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
       ((tcpHostForm config.receive_bytes key).clock l now) := by
     rw [← effNow_eq_clock now hci]
     exact onTime_of_rel_same_host hci hClk' hQ' hR hRows hRows' hsame hclk_le
-      (by change s2.clock.val ≤ (effNow s now).val; rw [h2_clk, hs1_clk])
+      (by change s2.clock.val ≤ (effNow s now).val; rw [h2_clk, hs1_clk]) hKept'.allowed.2.2.2.2.1
   exact ⟨s', [ev], hoffer, rfl, by change 0 < s2.owed_len.val; rw [h2_ol]; omega,
     by change s2.clock = _; rw [h2_clk, hs1_clk],
     by change s2.deferred_mask = _; rw [h2_dm, hs1_dm],
@@ -2704,7 +2750,7 @@ private theorem pop_owed_rel_core
       ((tcpHostForm config.receive_bytes key).clock l now) := by
     rw [← effNow_eq_clock now hci]
     exact onTime_of_rel_same_host hci hClk' hQ' hR hRows hRows' hsame hclk_le
-      (by change s1.clock.val ≤ (effNow s now).val; rw [hs1_clk])
+      (by change s1.clock.val ≤ (effNow s now).val; rw [hs1_clk]) hKept'.allowed.2.2.2.2.1
   exact ⟨⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩,
     hsame.symm ▸ hRel.no_wire_close⟩, hAt, hOnTime⟩
 
