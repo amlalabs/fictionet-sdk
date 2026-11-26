@@ -1350,54 +1350,59 @@ private theorem offer_window_fresh_ok (lwB : PoolProofs.Lawful iR iM) (c : conn.
   rw [hmax_eq]
   exact ⟨edge, rfl, by omega, by omega, by omega, by omega, by omega⟩
 
+private def reopenIdle (settings : conn.Settings) : conn.Idle :=
+  if (settings.keep_alive_ms &&& settings.user_timeout_ms) = seq.FAR then .Off else .On
+
 private theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn B E)
-    (hka : c.keep_alive_ms = seq.FAR) (hut : c.user_timeout_ms = seq.FAR) :
-    let sl := lwB.view c.recv.buffer.storage
+    (hclosed : c.incarnation.state = .Closed) :
+    let sl := lwB.view c.recv_buffer.storage
     ∃ shU8 : U8, ∃ cm1 : U8, ∃ cg0 : congestion.Congestion,
       user.Conn.start_sending iR iM eR eM c =
         ok { c with
-          ack_owed := false,
-          cold_mask := cm1,
-          keep_alive_owed := conn.KeepAlive.No,
-          probes_unanswered := 0#u8,
-          probe_answered := conn.Answered.No,
-          last_heard := c.now,
-          keep_alive_from := c.now,
-          outstanding_since := c.now,
-          keep_alive_at := seq.FAR,
-          user_timeout_at := seq.FAR,
-          agreed := { c.agreed with
+          incarnation.ack_owed := false,
+          incarnation.cold_mask := cm1,
+          incarnation.keep_alive_owed := conn.KeepAlive.No,
+          incarnation.probes_unanswered := 0#u8,
+          incarnation.probe_answered := conn.Answered.No,
+          incarnation.last_heard := c.now,
+          incarnation.keep_alive_from := c.now,
+          incarnation.outstanding_since := c.now,
+          incarnation.keep_alive_at := seq.FAR,
+          incarnation.user_timeout_at := seq.FAR,
+          incarnation.agreed := { c.incarnation.agreed with
             send_shift := 0#u8,
             receive_shift := shU8,
             stamps := conn.Stamps.Off,
             scaling := conn.Scaling.Off,
             sack := conn.Sack.Off,
             ecn := conn.Ecn.Off },
-          timers := conn.Timers.NONE,
-          send := { c.send with
+          incarnation.timers := conn.Timers.NONE,
+          incarnation.send := { c.incarnation.send with
             iss := seq.CYCLE, una := seq.CYCLE, next := seq.CYCLE, max := seq.CYCLE, wl2 := seq.CYCLE,
             window := 0#u64, max_window := 0#u64,
-            buffer := { c.send.buffer with start := 0#usize, len := 0#usize },
             fin := conn.Fin.None },
-          recv := { c.recv with
-            buffer := { c.recv.buffer with start := 0#usize, len := 0#usize },
-            unacknowledged := 0#u8, fin := false,
-            early := { c.recv.early with len := 0#usize } },
-          congestion := cg0,
-          rtt := { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false },
-          rtt_config := { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 },
-          isn := conn.Isn.Due,
-          retrans := { c.retrans with
+          incarnation.recv := { c.incarnation.recv with
+            unacknowledged := 0#u8, fin := false },
+          early := { c.early with len := 0#usize },
+          send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
+          recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
+          incarnation.congestion := cg0,
+          incarnation.rtt := { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false },
+          incarnation.rtt_config := { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 },
+          incarnation.isn := conn.Isn.Due,
+          incarnation.soft_error := none,
+          incarnation.idle := reopenIdle c.settings,
+          incarnation.retrans := { c.incarnation.retrans with
             una_since := c.now, probe_since := seq.FAR, retransmissions := 0#u8, probe_seen := false,
             r1_advised := false, negative_advice_owed := false },
-          karn := { c.karn with active := false },
-          ecn := { conn.EcnState.OFF with enabled := c.ecn.enabled },
-          send_cold := conn.SendCold.EMPTY,
-          has_rx_ack_window := false,
-          last_rx_ack_window := 0#u16,
+          incarnation.karn := { c.incarnation.karn with active := false },
+          incarnation.ecn := { conn.EcnState.OFF with enabled := c.settings.offer_ecn },
+          incarnation.send_cold := conn.SendCold.EMPTY,
+          incarnation.has_rx_ack_window := false,
+          incarnation.last_rx_ack_window := 0#u16,
           sacked := { c.sacked with len := 0#usize },
-          recv_cold := conn.RecvCold.EMPTY,
-          cc := { c.cc with cubic := congestion.Cubic.INITIAL } } ∧
+          incarnation.recv_cold := conn.RecvCold.EMPTY,
+          incarnation.cc := { cubic := congestion.Cubic.INITIAL } } ∧
       shU8.val = TcpProtoSpec.HostCalls.tcpShiftFor sl.length ∧
       shU8.val ≤ 14 ∧
       (cm1.val &&& conn.COLD_DEFERRED.val) = 0 ∧
@@ -1426,88 +1431,92 @@ private theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : co
   obtain ⟨cg0, hcg0, -, -, -, -, hcg0_ry, -⟩ := congestion_opened_ok conn.DEFAULT_MSS_V4 seq.CYCLE congestion.Repair.Partial
     (by unfold conn.DEFAULT_MSS_V4; decide) (Nat.le_refl _) (by omega)
   let c_pre_idle : conn.Conn B E := { c with
-    ack_owed := false,
-    cold_mask := c.cold_mask &&& ~~~conn.COLD_DEFERRED,
-    keep_alive_owed := conn.KeepAlive.No,
-    probes_unanswered := 0#u8,
-    probe_answered := conn.Answered.No,
-    last_heard := c.now,
-    keep_alive_from := c.now,
-    outstanding_since := c.now,
-    agreed := { c.agreed with
+    incarnation.ack_owed := false,
+    incarnation.cold_mask := c.incarnation.cold_mask &&& ~~~conn.COLD_DEFERRED,
+    incarnation.keep_alive_owed := conn.KeepAlive.No,
+    incarnation.probes_unanswered := 0#u8,
+    incarnation.probe_answered := conn.Answered.No,
+    incarnation.last_heard := c.now,
+    incarnation.keep_alive_from := c.now,
+    incarnation.outstanding_since := c.now,
+    incarnation.agreed := { c.incarnation.agreed with
       send_shift := 0#u8,
       receive_shift := shU8,
       stamps := conn.Stamps.Off,
       scaling := conn.Scaling.Off,
       sack := conn.Sack.Off,
       ecn := conn.Ecn.Off },
-    timers := conn.Timers.NONE,
-    send := { c.send with
+    incarnation.timers := conn.Timers.NONE,
+    incarnation.send := { c.incarnation.send with
       iss := seq.CYCLE, una := seq.CYCLE, next := seq.CYCLE, max := seq.CYCLE, wl2 := seq.CYCLE,
       window := 0#u64, max_window := 0#u64,
-      buffer := { c.send.buffer with start := 0#usize, len := 0#usize },
       fin := conn.Fin.None },
-    recv := { c.recv with
-      buffer := { c.recv.buffer with start := 0#usize, len := 0#usize },
-      unacknowledged := 0#u8, fin := false,
-      early := { c.recv.early with len := 0#usize } },
-    congestion := cg0,
-    rtt := { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false },
-    rtt_config := { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 },
-    isn := conn.Isn.Due,
-    retrans := { c.retrans with
+    incarnation.recv := { c.incarnation.recv with
+      unacknowledged := 0#u8, fin := false },
+    early := { c.early with len := 0#usize },
+    send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
+    recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
+    incarnation.congestion := cg0,
+    incarnation.rtt := { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false },
+    incarnation.rtt_config := { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 },
+    incarnation.isn := conn.Isn.Due,
+    incarnation.soft_error := none,
+    incarnation.idle := reopenIdle c.settings,
+    incarnation.retrans := { c.incarnation.retrans with
       una_since := c.now, probe_since := seq.FAR, retransmissions := 0#u8, probe_seen := false,
       r1_advised := false, negative_advice_owed := false },
-    karn := { c.karn with active := false },
-    ecn := { conn.EcnState.OFF with enabled := c.ecn.enabled },
-    send_cold := conn.SendCold.EMPTY,
-    has_rx_ack_window := false,
-    last_rx_ack_window := 0#u16,
+    incarnation.karn := { c.incarnation.karn with active := false },
+    incarnation.ecn := { conn.EcnState.OFF with enabled := c.settings.offer_ecn },
+    incarnation.send_cold := conn.SendCold.EMPTY,
+    incarnation.has_rx_ack_window := false,
+    incarnation.last_rx_ack_window := 0#u16,
     sacked := { c.sacked with len := 0#usize },
-    recv_cold := conn.RecvCold.EMPTY,
-    cc := { c.cc with cubic := congestion.Cubic.INITIAL } }
+    incarnation.recv_cold := conn.RecvCold.EMPTY,
+    incarnation.cc := { cubic := congestion.Cubic.INITIAL } }
   obtain ⟨idl0, w0, harm0, hidl0v, hw0v⟩ := arm_idle_general_spec iR iM eR eM c_pre_idle
-  have hka0 : keepAliveVal c_pre_idle = seq.FAR := by unfold keepAliveVal; simp [c_pre_idle, hka]
-  have hut0 : userTimeoutVal c_pre_idle = seq.FAR := by unfold userTimeoutVal; simp [c_pre_idle, hut]
+  have hka0 : keepAliveVal c_pre_idle = seq.FAR := by unfold keepAliveVal; simp [c_pre_idle, hclosed]
+  have hut0 : userTimeoutVal c_pre_idle = seq.FAR := by unfold userTimeoutVal; simp [c_pre_idle, hclosed]
   rw [hka0, hut0] at harm0 hidl0v
   have hidl0_eq : idl0 = seq.FAR := UScalar.eq_of_val_eq (by simpa using hidl0v)
   have hw0_eq : w0 = seq.FAR := UScalar.eq_of_val_eq (by rw [hw0v, hidl0_eq]; simp [c_pre_idle, conn.Timers.NONE])
   rw [hidl0_eq, hw0_eq] at harm0
   have htim_none : ({ conn.Timers.NONE with idle := seq.FAR, wake := seq.FAR } : conn.Timers) = conn.Timers.NONE := by
     simp [conn.Timers.NONE]
-  let c_idle := { c_pre_idle with keep_alive_at := seq.FAR, user_timeout_at := seq.FAR }
+  let c_idle := { c_pre_idle with incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR }
   have harm0' : alive.Conn.arm_idle iR iM eR eM c_pre_idle = ok c_idle := by
     rw [harm0]; congr 1; simp only [c_pre_idle, c_idle, htim_none]
   obtain ⟨cm1, hrcm1, hdef1, _⟩ := refresh_cold_mask_spec iR iM eR eM c_idle
   have hseat_ok : ∃ sc', user.Conn.seat_iss iR iM eR eM c 0#u32 =
       ok { c with
-        send := { c.send with iss := seq.CYCLE, una := seq.CYCLE, next := seq.CYCLE, max := seq.CYCLE, wl2 := seq.CYCLE },
-        isn := conn.Isn.Seated,
-        send_cold := sc' } := by
+        incarnation.send := { c.incarnation.send with iss := seq.CYCLE, una := seq.CYCLE, next := seq.CYCLE, max := seq.CYCLE, wl2 := seq.CYCLE },
+        incarnation.isn := conn.Isn.Seated,
+        incarnation.send_cold := sc' } := by
     unfold user.Conn.seat_iss
     rw [lift, bind_ok, hseat0, bind_ok]
-    cases hu : c.send_cold.urgent_active
-    · exact ⟨c.send_cold, by simp [hu]⟩
+    cases hu : c.incarnation.send_cold.urgent_active
+    · exact ⟨c.incarnation.send_cold, by simp [hu]⟩
     · let u_new : U64 := core.num.U64.saturating_add (core.num.U64.saturating_add seq.CYCLE 1#u64)
-        (core.num.U64.saturating_sub c.send_cold.urgent (core.num.U64.saturating_add c.send.iss 1#u64))
-      refine ⟨{ c.send_cold with urgent := u_new }, ?_⟩
+        (core.num.U64.saturating_sub c.incarnation.send_cold.urgent (core.num.U64.saturating_add c.incarnation.send.iss 1#u64))
+      refine ⟨{ c.incarnation.send_cold with urgent := u_new }, ?_⟩
       simp only [hu, ↓reduceIte, lift, seq.sub0, bind_ok, u_new]
   obtain ⟨sc', hseat_run⟩ := hseat_ok
-  have hrun : user.Conn.start_sending iR iM eR eM c = ok { c_idle with cold_mask := cm1 } := by
+  have hrun : user.Conn.start_sending iR iM eR eM c = ok { c_idle with incarnation.cold_mask := cm1 } := by
     unfold user.Conn.start_sending assemble.Runs.clear ring.Ring.clear ring.Ring.capacity
-    have hsl : lwB.view c.recv.buffer.storage = sl := rfl
+    have hsl : lwB.view c.recv_buffer.storage = sl := rfl
     change Std.bind (user.Conn.seat_iss iR iM eR eM c 0#u32) _ = _
     rw [hseat_run, bind_ok, bind_ok, bind_ok, bind_ok, bind_ok, lwB.as_ref, bind_ok, hsl, bind_ok]
     unfold output.shift_for
     rw [hsh_ok, bind_ok, hrtt_def, bind_ok, hrtt_new, bind_ok, hcg0, bind_ok, lift, bind_ok, lift, bind_ok]
-    unfold alive.Conn.start_idle
-    change Std.bind (alive.Conn.arm_idle iR iM eR eM c_pre_idle)
-      (fun c1 => conn.Conn.refresh_cold_mask iR iM eR eM c1) = _
-    rw [harm0', bind_ok, hrcm1]
+    unfold alive.Conn.settle_idle
+    simp only [lift, bind_ok]
+    by_cases hidle : (c.settings.keep_alive_ms &&& c.settings.user_timeout_ms) = seq.FAR <;>
+      simp only [hidle, ↓reduceIte, bind_ok, alive.Conn.start_idle] <;>
+      simp only [c_pre_idle, reopenIdle, hidle, ↓reduceIte] at harm0' <;>
+      rw [harm0', bind_ok, hrcm1]
   have hdef_zero : (cm1.val &&& conn.COLD_DEFERRED.val) = 0 := by
     rw [hdef1]
-    have h1 : (c.cold_mask &&& ~~~conn.COLD_DEFERRED).val = c.cold_mask.val &&& (~~~conn.COLD_DEFERRED).val :=
-      BitVec.toNat_and c.cold_mask.bv (~~~conn.COLD_DEFERRED).bv
+    have h1 : (c.incarnation.cold_mask &&& ~~~conn.COLD_DEFERRED).val = c.incarnation.cold_mask.val &&& (~~~conn.COLD_DEFERRED).val :=
+      BitVec.toNat_and c.incarnation.cold_mask.bv (~~~conn.COLD_DEFERRED).bv
     have h2 : (~~~conn.COLD_DEFERRED).val &&& conn.COLD_DEFERRED.val = 0 := by
       unfold conn.COLD_DEFERRED; decide
     rw [h1, Nat.and_assoc, h2, Nat.and_zero]
