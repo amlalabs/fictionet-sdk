@@ -2450,12 +2450,30 @@ private theorem offerTail_none_quiet
               have hr2_timers : row2.timers = row_p.timers := by
                 obtain ⟨_, _, _, _, _, rfl⟩ := hcr_f rfl; rfl
               obtain ⟨b_p, hb_p, hplan⟩ := bind_ok_inv hplan
+              obtain ⟨t_p, ht_p, hplan⟩ := bind_ok_inv hplan
+              obtain ⟨ack, hack, hfinal⟩ := bind_ok_inv hplan
+              have hno_ack : ack = none := by
+                cases ack with
+                | none => rfl
+                | some ack =>
+                  obtain ⟨i_ack, _, hfinal⟩ := bind_ok_inv hfinal
+                  obtain ⟨out, hout, hfinal⟩ := bind_ok_inv hfinal
+                  cases out with
+                  | none =>
+                    have htext := plan_ack_text_zero _ _ _ _ _ ack hack
+                    exact False.elim (build_some_of_text_le _ _ _ _
+                      { row2 with now := i_ack, timers := t_p } ack
+                      (by rw [htext]; exact Nat.zero_le _) hout)
+                  | some built =>
+                    simp only [lift, bind_ok] at hfinal
+                    obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hfinal)
+                    exact False.elim (hor1_ne fl1 hbit0)
+              simp only [hno_ack] at hfinal
               cases b_p with
               | true =>
-                simp only [↓reduceIte] at hplan
-                obtain ⟨t_p, ht_p, hplan⟩ := bind_ok_inv hplan
+                simp only [↓reduceIte] at ht_p
                 have hr3_eq : row3 = { row2 with owes := false, timers := t_p } :=
-                  (Prod.mk.inj (Prod.mk.inj (ok_inj hplan)).2).1.symm
+                  (Prod.mk.inj (Prod.mk.inj (ok_inj hfinal)).2).1.symm
                 obtain ⟨htp_eq, htp_wake⟩ := timers_settle_wake _ t_p ht_p
                 refine ⟨row3, hslot3, by rw [hr3_eq], fun hlt => ?_, fun hne => ?_⟩
                 · obtain ⟨h1, h2, h3, h4, _⟩ := hwake1 hlt
@@ -2468,9 +2486,10 @@ private theorem offerTail_none_quiet
                   rw [hr2_timers, hrp_f.2.2.1] at hne ⊢
                   exact hack1 hne
               | false =>
-                simp only [Bool.false_eq_true, ↓reduceIte] at hplan
+                simp only [Bool.false_eq_true, ↓reduceIte] at ht_p
+                obtain rfl := ok_inj ht_p
                 have hr3_eq : row3 = { row2 with owes := false } :=
-                  (Prod.mk.inj (Prod.mk.inj (ok_inj hplan)).2).1.symm
+                  (Prod.mk.inj (Prod.mk.inj (ok_inj hfinal)).2).1.symm
                 have hpers_gt : eff.val < seq.FAR.val → eff.val < row2.timers.persist.val := by
                   intro hlt
                   unfold seq.reached at hb_p
@@ -2966,10 +2985,21 @@ private theorem offerTail_none_preserves_deferred
               | false =>
                 simp only [Bool.false_eq_true, ↓reduceIte] at hplan
                 obtain ⟨_, _, hplan⟩ := bind_ok_inv hplan
-                split at hplan
-                · obtain ⟨_, _, hplan⟩ := bind_ok_inv hplan
+                obtain ⟨_, _, hplan⟩ := bind_ok_inv hplan
+                obtain ⟨ack, _, hplan⟩ := bind_ok_inv hplan
+                cases ack with
+                | none =>
                   obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); rw [hdef2, hcmp]
-                · obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); rw [hdef2, hcmp]
+                | some ack =>
+                  obtain ⟨_, _, hplan⟩ := bind_ok_inv hplan
+                  obtain ⟨out, _, hplan⟩ := bind_ok_inv hplan
+                  cases out with
+                  | none =>
+                    obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); rw [hdef2, hcmp]
+                  | some built =>
+                    simp only [lift, bind_ok] at hplan
+                    obtain ⟨rfl, _, _⟩ := Prod.mk.inj (ok_inj hplan)
+                    exact False.elim (hor1_ne fl1 hbit0)
             · obtain ⟨_, _, hplan⟩ := bind_ok_inv hplan
               obtain ⟨o, _, hplan⟩ := bind_ok_inv hplan
               cases o with
