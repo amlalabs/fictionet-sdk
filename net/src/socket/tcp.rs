@@ -310,6 +310,21 @@ const fn bound_address(bound: Bound) -> Option<IpAddress> {
 }
 
 /// A duration in whole milliseconds, `u64::MAX` for none.
+/// The longest delayed-ACK time in milliseconds, matching the TCP layer's
+/// setting. RFC 9293 section 3.8.6.3 requires a delay under half a second.
+const MAX_ACK_DELAY_MS: u64 = 200;
+
+/// The delayed-ACK time in milliseconds for `duration`, at most
+/// [`MAX_ACK_DELAY_MS`].
+const fn ack_delay_ms(duration: Duration) -> u64 {
+    let ms = duration.total_millis();
+    if ms > MAX_ACK_DELAY_MS {
+        MAX_ACK_DELAY_MS
+    } else {
+        ms
+    }
+}
+
 const fn millis_or_far(duration: Option<Duration>) -> u64 {
     match duration {
         Some(d) => d.total_millis(),
@@ -453,13 +468,13 @@ impl<'a> Socket<'a> {
     }
 
     /// Whether data may still arrive: ESTABLISHED, FIN-WAIT-1 or
-    /// FIN-WAIT-2, or data waits to be read.
+    /// FIN-WAIT-2, or data waits to be read (`can_recv`).
     #[must_use]
     pub const fn may_recv(&self) -> bool {
         matches!(
             self.conn.state,
             Row::Established | Row::FinWait1 | Row::FinWait2
-        ) | (self.conn.recv.buffer.len > 0)
+        ) | self.can_recv()
     }
 
     /// Whether data can be sent now: `may_send` and room in the buffer.
@@ -468,10 +483,12 @@ impl<'a> Socket<'a> {
         self.may_send() & (self.conn.send.buffer.room() > 0)
     }
 
-    /// Whether data waits to be read.
+    /// Whether data waits to be read. Not in CLOSED: the octets a
+    /// connection left unread went with it, and RECEIVE there is refused
+    /// (RFC 9293 section 3.10.3, CLOSED STATE).
     #[must_use]
     pub const fn can_recv(&self) -> bool {
-        self.conn.recv.buffer.len > 0
+        (self.conn.recv.buffer.len > 0) && !matches!(self.conn.state, Row::Closed)
     }
 
     /// The receive buffer's size.
@@ -572,7 +589,7 @@ impl<'a> Socket<'a> {
     pub const fn set_ack_delay(&mut self, duration: Option<Duration>) {
         self.ack_delay = duration;
         self.conn.ack_delay_ms = match duration {
-            Some(d) => d.total_millis(),
+            Some(d) => ack_delay_ms(d),
             None => 0,
         };
     }
@@ -663,7 +680,7 @@ impl<'a> Socket<'a> {
             self.conn.set_keep_alive(millis_or_far(self.keep_alive));
         }
         if let Some(d) = self.ack_delay {
-            self.conn.ack_delay_ms = d.total_millis();
+            self.conn.ack_delay_ms = ack_delay_ms(d);
         }
         if self.hop_limit.is_some() {
             let _ = self.conn.set_hop_limit(self.hop_limit);
@@ -828,12 +845,14 @@ impl<'a> Socket<'a> {
         Ok(r)
     }
 
-    /// The state of the receive side for a read (RECEIVE).
+    /// The state of the receive side for a read (RECEIVE). Before the
+    /// connection is open (LISTEN, SYN-SENT, SYN-RECEIVED) nothing can be
+    /// read: `InvalidState`, as smoltcp answers.
     const fn readable(&self) -> Result<(), RecvError> {
         match self.conn.receive() {
-            Receive::Ready => Ok(()),
+            Receive::Ready if self.may_recv() => Ok(()),
+            Receive::Ready | Receive::DoesNotExist => Err(RecvError::InvalidState),
             Receive::Closing => Err(RecvError::Finished),
-            Receive::DoesNotExist => Err(RecvError::InvalidState),
         }
     }
 

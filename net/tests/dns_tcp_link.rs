@@ -200,11 +200,11 @@ impl Net {
         let mut stream = Vec::new();
         for _ in 0..20 {
             self.settle();
-            let n = self
-                .sh
-                .get_mut::<tcp::Socket>(self.tcp53)
-                .recv_slice(&mut buf)
-                .unwrap();
+            let socket = self.sh.get_mut::<tcp::Socket>(self.tcp53);
+            if !socket.can_recv() {
+                continue;
+            }
+            let n = socket.recv_slice(&mut buf).unwrap();
             stream.extend_from_slice(&buf[..n]);
             if stream.len() >= 2 && stream.len() == 2 + be16(&stream, 0) {
                 return (q, stream[2..].to_vec());
@@ -373,11 +373,11 @@ impl Net {
         let mut buf = vec![0; 4096];
         for _ in 0..rounds {
             self.settle();
-            let n = self
-                .sh
-                .get_mut::<tcp::Socket>(self.tcp53)
-                .recv_slice(&mut buf)
-                .unwrap();
+            let socket = self.sh.get_mut::<tcp::Socket>(self.tcp53);
+            if !socket.can_recv() {
+                continue;
+            }
+            let n = socket.recv_slice(&mut buf).unwrap();
             stream.extend_from_slice(&buf[..n]);
             while stream.len() >= 2 && stream.len() >= 2 + be16(stream, 0) {
                 let size = be16(stream, 0);
