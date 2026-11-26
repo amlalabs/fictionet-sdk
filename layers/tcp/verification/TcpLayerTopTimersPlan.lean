@@ -745,23 +745,59 @@ theorem plan_new_initial_total (row : conn.Conn B E) (unsent : U64)
     rw [htxt, bind_ok]
     exact plan_new_text_total iR iM eR eM { row with agreed := row.agreed } unsent text hwin hnext
 
+/-- Limited Transmit planning is total for a valid segment size. -/
+theorem plan_limited_transmit_total (row : conn.Conn B E) (unsent : U64)
+    (hmss : row.congestion.mss.val ≤ 65535) :
+    ∃ p, output.Conn.plan_limited_transmit iR iM eR eM row unsent = ok p := by
+  unfold output.Conn.plan_limited_transmit
+  obtain ⟨flight, hflight, _⟩ := sub0_exists row.send.max row.send.una
+  rw [hflight, bind_ok]
+  split
+  · exact ⟨none, rfl⟩
+  · obtain ⟨mss, hm, _⟩ := data_mss_cold_total iR iM eR eM row
+    obtain ⟨available, ha, _⟩ := min64_exists unsent mss
+    obtain ⟨room, hr⟩ := ts_byte_room_total iR iM eR eM row
+    obtain ⟨text, ht, _⟩ := min64_exists available room
+    rw [hm, bind_ok, ha, bind_ok, hr, bind_ok, ht, bind_ok]
+    have hmul : (2#u64).val * row.congestion.mss.val ≤ UScalar.max .U64 := by
+      rw [uscalar_u64_max]
+      change 2 * row.congestion.mss.val ≤ 18446744073709551615
+      omega
+    obtain ⟨bonus, hb, _⟩ := ok_of_spec
+      (UScalar.mul_spec (x := 2#u64) (y := row.congestion.mss) hmul)
+    rw [hb, bind_ok]
+    simp only [lift, bind_ok]
+    obtain ⟨limit, hl, _⟩ := min64_exists row.send.window
+      (core.num.U64.saturating_add row.congestion.cwnd bonus)
+    obtain ⟨left, hv, _⟩ := sub0_exists limit flight
+    rw [hl, bind_ok, hv, bind_ok]
+    split
+    · exact ⟨none, rfl⟩
+    · exact ⟨_, rfl⟩
+
 /-- `Conn::plan_new_cold` is total. -/
 theorem plan_new_cold_total (row : conn.Conn B E) (unsent : U64)
     (hiss : row.send.iss.val < U64.max)
     (hnext : 1 ≤ row.send.next.val)
     (hwin : row.send.una.val + row.send.window.val ≤ U64.max)
-    (hu2 : 2 * unsent.val ≤ U64.max) :
+    (hu2 : 2 * unsent.val ≤ U64.max) (hmss : row.congestion.mss.val ≤ 65535) :
     ∃ p, output.Conn.plan_new_cold iR iM eR eM row unsent = ok p := by
   unfold output.Conn.plan_new_cold
-  simp only [lift, bind_ok]
-  split
-  · exact plan_new_initial_total iR iM eR eM row unsent hiss hnext hwin hu2
-  · exact plan_new_tx_total iR iM eR eM row unsent false hiss hnext hwin hu2
+  obtain ⟨limited, hlimited⟩ := plan_limited_transmit_total iR iM eR eM row unsent hmss
+  rw [hlimited, bind_ok]
+  cases limited with
+  | some p => exact ⟨output.Planned.Segment p, rfl⟩
+  | none =>
+    simp only [lift, bind_ok]
+    split
+    · exact plan_new_initial_total iR iM eR eM row unsent hiss hnext hwin hu2
+    · exact plan_new_tx_total iR iM eR eM row unsent false hiss hnext hwin hu2
 
 private def planNewBody (r0 : conn.Conn B E) (u : U64) : Result output.Planned := do
   let i ← lift (conn.COLD_TX ||| conn.COLD_IW)
-  let i1 ← lift (r0.cold_mask &&& i)
-  if i1 != 0#u8 then output.Conn.plan_new_cold iR iM eR eM r0 u
+  let i1 ← lift (i ||| conn.COLD_LIMITED)
+  let i2 ← lift (r0.cold_mask &&& i1)
+  if i2 != 0#u8 then output.Conn.plan_new_cold iR iM eR eM r0 u
   else
     let (a, text) ←
       if u > 0#u64 then
@@ -774,12 +810,12 @@ private theorem planNewBody_total (r0 : conn.Conn B E) (u : U64)
     (hiss : r0.send.iss.val < U64.max)
     (hnext : 1 ≤ r0.send.next.val)
     (hwin : r0.send.una.val + r0.send.window.val ≤ U64.max)
-    (hu2 : 2 * u.val ≤ U64.max) :
+    (hu2 : 2 * u.val ≤ U64.max) (hmss : r0.congestion.mss.val ≤ 65535) :
     ∃ p, planNewBody iR iM eR eM r0 u = ok p := by
   unfold planNewBody
   simp only [lift, bind_ok]
   split
-  · exact plan_new_cold_total iR iM eR eM r0 u hiss hnext hwin hu2
+  · exact plan_new_cold_total iR iM eR eM r0 u hiss hnext hwin hu2 hmss
   · have htxt : ∃ text : U64,
         (if u > 0#u64 then
           do let text1 ← output.Conn.sendable_unsent iR iM eR eM r0 u r0.agreed.send_mss
@@ -797,7 +833,7 @@ theorem plan_new_total (row : conn.Conn B E)
     (hiss : row.send.iss.val < U64.max)
     (hnext : 1 ≤ row.send.next.val)
     (hwin : row.send.una.val + row.send.window.val ≤ U64.max)
-    (hbuf2 : 2 * row.send.buffer.len.val ≤ U64.max) :
+    (hbuf2 : 2 * row.send.buffer.len.val ≤ U64.max) (hmss : row.congestion.mss.val ≤ 65535) :
     ∃ p, output.Conn.plan_new iR iM eR eM row = ok p := by
   unfold output.Conn.plan_new
   obtain ⟨u, hu, huv⟩ := unsent_total iR iM eR eM row
@@ -824,13 +860,13 @@ theorem plan_new_total (row : conn.Conn B E)
       · have hcf : (b && (¬ b1)) = false := Bool.eq_false_iff.mpr hc
         simp only [hcf, Bool.false_eq_true, ↓reduceIte]
         exact planNewBody_total iR iM eR eM
-          { row with keep_alive_owed := owed, send := { row.send with fin := f } } 0#u64 hiss hnext hwin h0b
+          { row with keep_alive_owed := owed, send := { row.send with fin := f } } 0#u64 hiss hnext hwin h0b hmss
     cases hf : row.send.fin <;> cases hk : row.keep_alive_owed <;> (
       rw [bind_ok]; simp only [uncurry_apply_pair]
       rw [bind_ok]; simp only [uncurry_apply_pair]
       exact hstep _ _ _ _ hf.symm hk.symm)
   · simp only [hu0, ↓reduceIte]
-    exact planNewBody_total iR iM eR eM row u hiss hnext hwin hu2
+    exact planNewBody_total iR iM eR eM row u hiss hnext hwin hu2 hmss
 
 private theorem lost_edge_loop_total (rows : Slice assemble.Run) (len : Usize) (mss : U64)
     (lo hi : Nat)
@@ -1217,16 +1253,20 @@ private theorem plan_new_text_zero_not_held (row : conn.Conn B E)
 private theorem plan_new_cold_zero_not_held (row : conn.Conn B E)
     (run : output.Conn.plan_new_cold iR iM eR eM row 0#u64 = ok output.Planned.Held) : False := by
   unfold output.Conn.plan_new_cold at run
-  simp only [lift, bind_ok] at run
-  split at run
-  · unfold output.Conn.plan_new_initial at run
+  obtain ⟨limited, -, run⟩ := bind_ok_inv run
+  cases limited with
+  | some _ => cases ok_inj run
+  | none =>
     simp only [lift, bind_ok] at run
     split at run
-    · exact plan_new_tx_zero_not_held iR iM eR eM row true run
-    · simp only [show ¬ ((0#u64 : U64) > 0#u64) from by decide, ↓reduceIte,
-        bind_ok, uncurry_apply_pair] at run
-      exact plan_new_text_zero_not_held iR iM eR eM _ run
-  · exact plan_new_tx_zero_not_held iR iM eR eM row false run
+    · unfold output.Conn.plan_new_initial at run
+      simp only [lift, bind_ok] at run
+      split at run
+      · exact plan_new_tx_zero_not_held iR iM eR eM row true run
+      · simp only [show ¬ ((0#u64 : U64) > 0#u64) from by decide, ↓reduceIte,
+          bind_ok, uncurry_apply_pair] at run
+        exact plan_new_text_zero_not_held iR iM eR eM _ run
+    · exact plan_new_tx_zero_not_held iR iM eR eM row false run
 
 private theorem planNewBody_zero_not_held (row : conn.Conn B E)
     (run : planNewBody iR iM eR eM row 0#u64 = ok output.Planned.Held) : False := by
@@ -1426,7 +1466,7 @@ theorem planOf_total {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
         simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
         have hwith : ({ row with resend := conn.Resend.No } : conn.Conn Bf Rn) = row := by rw [← hr]
         rw [hwith]
-        exact plan_new_total _ _ _ _ row hiss hnext hwin hbuf2
+        exact plan_new_total _ _ _ _ row hiss hnext hwin hbuf2 hmss
       | First =>
         simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
         have hwith : ({ row with resend := conn.Resend.First } : conn.Conn Bf Rn) = row := by rw [← hr]
@@ -1447,7 +1487,7 @@ theorem planOf_total {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
             rw [ho1, bind_ok]
             cases o1 <;> exact ⟨_, rfl⟩
           · exact ⟨_, rfl⟩
-        | none => exact plan_new_total _ _ _ _ row hiss hnext hwin hbuf2
+        | none => exact plan_new_total _ _ _ _ row hiss hnext hwin hbuf2 hmss
       | Lost =>
         simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
         have hwith : ({ row with resend := conn.Resend.Lost } : conn.Conn Bf Rn) = row := by rw [← hr]
@@ -1468,7 +1508,7 @@ theorem planOf_total {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
             rw [ho1, bind_ok]
             cases o1 <;> exact ⟨_, rfl⟩
           · exact ⟨_, rfl⟩
-        | none => exact plan_new_total _ _ _ _ row hiss hnext hwin hbuf2
+        | none => exact plan_new_total _ _ _ _ row hiss hnext hwin hbuf2 hmss
   cases hst : row.state with
   | Closed | Listen =>
     obtain ⟨o, ho, _⟩ := plan_ack_total _ _ _ _ row
@@ -1661,15 +1701,19 @@ private theorem plan_new_cold_ack_owed (row : conn.Conn B E) (u : U64) (p : outp
     (h1 : row.state ≠ .Closed) (h2 : row.state ≠ .Listen) (h3 : row.state ≠ .SynSent) :
     ∃ pl, p = output.Planned.Segment pl := by
   unfold output.Conn.plan_new_cold at h
-  simp only [lift, bind_ok] at h
-  split at h
-  · unfold output.Conn.plan_new_initial at h
+  obtain ⟨limited, -, h⟩ := bind_ok_inv h
+  cases limited with
+  | some pl => exact ⟨pl, (ok_inj h).symm⟩
+  | none =>
     simp only [lift, bind_ok] at h
     split at h
-    · exact plan_new_tx_ack_owed iR iM eR eM row u true p h ha h1 h2 h3
-    · obtain ⟨⟨a, text⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-      exact plan_new_text_ack_owed iR iM eR eM { row with agreed := a } u text p h ha h1 h2 h3
-  · exact plan_new_tx_ack_owed iR iM eR eM row u false p h ha h1 h2 h3
+    · unfold output.Conn.plan_new_initial at h
+      simp only [lift, bind_ok] at h
+      split at h
+      · exact plan_new_tx_ack_owed iR iM eR eM row u true p h ha h1 h2 h3
+      · obtain ⟨⟨a, text⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+        exact plan_new_text_ack_owed iR iM eR eM { row with agreed := a } u text p h ha h1 h2 h3
+    · exact plan_new_tx_ack_owed iR iM eR eM row u false p h ha h1 h2 h3
 
 private theorem planNewBody_ack_owed (r0 : conn.Conn B E) (u : U64) (p : output.Planned)
     (hb : planNewBody iR iM eR eM r0 u = ok p)
@@ -2149,16 +2193,20 @@ theorem plan_ne_nothing_of_unsent_pos {B E : Type}
     have cold_ne : output.Conn.plan_new_cold iR iM eR eM c1 u = ok output.Planned.Nothing → False := by
       intro h
       unfold output.Conn.plan_new_cold at h
-      simp only [lift, bind_ok] at h
-      split at h
-      · unfold output.Conn.plan_new_initial at h
+      obtain ⟨limited, -, h⟩ := bind_ok_inv h
+      cases limited with
+      | some _ => cases ok_inj h
+      | none =>
         simp only [lift, bind_ok] at h
         split at h
-        · exact tx_ne c1 true h
-        · obtain ⟨⟨a, text⟩, _, h⟩ := bind_ok_inv h
-          simp only [uncurry_apply_pair] at h
-          exact text_ne { c1 with agreed := a } text h
-      · exact tx_ne c1 false h
+        · unfold output.Conn.plan_new_initial at h
+          simp only [lift, bind_ok] at h
+          split at h
+          · exact tx_ne c1 true h
+          · obtain ⟨⟨a, text⟩, _, h⟩ := bind_ok_inv h
+            simp only [uncurry_apply_pair] at h
+            exact text_ne { c1 with agreed := a } text h
+        · exact tx_ne c1 false h
     unfold output.Conn.plan_new at h
     rw [hu1, bind_ok] at h
     simp only [hu_ne, ↓reduceIte, lift, bind_ok] at h
