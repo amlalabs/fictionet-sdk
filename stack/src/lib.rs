@@ -611,11 +611,8 @@ impl Stack {
     #[cold]
     #[inline(never)]
     pub const fn set_acquiring4(&mut self, acquiring: bool) {
-        self.ip.host.acquiring4 = if acquiring & matches!(self.link.medium, LinkMedium::Ethernet) {
-            fictionet_layer_ip::Acquiring::OnLink
-        } else {
-            fictionet_layer_ip::Acquiring::No
-        };
+        self.ip
+            .set_acquiring4(acquiring & matches!(self.link.medium, LinkMedium::Ethernet));
     }
 
     /// Learns that the IPv4 neighbour `address` is at the link address

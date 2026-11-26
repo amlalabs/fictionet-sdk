@@ -418,7 +418,7 @@ pub struct Host<M: Memory> {
     /// Whether a binding of the host's acquires its IPv4 address on a link
     /// that addresses its frames, and so takes a unicast for it (`v4`'s
     /// `acquiring4`, RFC 2131 section 4.1) (cold tail).
-    pub acquiring4: Acquiring,
+    acquiring4: Acquiring,
     pmtu4: [PathMtu4; PMTU4_SLOTS],
 }
 
@@ -1539,6 +1539,16 @@ impl<M: Memory> Ip<M> {
             payload_limits(self.host.config.mtu).0,
             payload_limits(self.host.mtu6()).1,
         );
+    }
+
+    /// Records whether an application is acquiring this interface's IPv4
+    /// address on a link that addresses its frames.
+    pub const fn set_acquiring4(&mut self, acquiring: bool) {
+        self.host.acquiring4 = if acquiring {
+            Acquiring::OnLink
+        } else {
+            Acquiring::No
+        };
     }
 
     /// Ends every reassembly whose deadline has come by `now` (RFC 1122
