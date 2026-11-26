@@ -2618,14 +2618,13 @@ theorem call_abort
           (.conn inc.pair.localSocket.address inc.pair.remoteSocket.address tx more) := by
         unfold OwedItemMatches abortResetOwed
         dsimp only
+        obtain ⟨_, _, _, _, _, _, _, hds, httl, _⟩ := hm.settings_sync
         refine ⟨hnet_info.2.1, hnet_info.2.2.1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-        · have hds := hm.settings_sync.2.2.2.2.2.2.2.2.1
-          have hds1 : diffservNow tcpEndpointConfig tr1 = diffservNow tcpEndpointConfig (entries inc.log) := by
+        · have hds1 : diffservNow tcpEndpointConfig tr1 = diffservNow tcpEndpointConfig (entries inc.log) := by
             unfold diffservNow lastCall; rw [List.reverse_append, List.filterMap_append]; simp
           change tos'.val / 4 = diffservNow tcpEndpointConfig tr1
           rw [hds1, hds]; exact tos_mask_div4 r.tos
         · intro v hv
-          have httl := hm.settings_sync.2.2.2.2.2.2.2.2.2.1
           have httl1 : ttlNow tcpEndpointConfig tr1 = ttlNow tcpEndpointConfig (entries inc.log) := by
             unfold ttlNow lastCall; rw [List.reverse_append, List.filterMap_append]; simp
           change v.val = ttlNow tcpEndpointConfig tr1
