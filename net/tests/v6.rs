@@ -681,3 +681,72 @@ fn ipv6_tcp_bulk_transfer_exceeding_1220b_succeeds() {
         "Item 26: 10 KB IPv6 TCP transfer must complete cleanly with MSS_V6 = 1220"
     );
 }
+
+#[test]
+fn a_router_advertisement_s_mtu_is_used() {
+    // RFC 4861 6.3.4: "hosts SHOULD copy the option's value into LinkMTU".
+    // After an advertisement with an MTU option of 1280, no IPv6 packet over
+    // 1280 octets leaves, and a small one still goes.
+    let mut w = World::new(Medium::Ethernet);
+    w.run(2000, 100);
+    let router_ip: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_00ff;
+    let router_mac = [2, 0, 0, 0, 0, 0xff];
+    let mut ra = vec![
+        134, 0, 0, 0, // Type 134, Code 0, Checksum
+        0, 0, 0, 60, // Router Lifetime 60 s
+        0, 0, 0, 0, // Reachable Time
+        0, 0, 0, 0, // Retrans Timer
+        1, 1, // Source Link-Layer Address
+    ];
+    ra.extend_from_slice(&router_mac);
+    ra.extend_from_slice(&[5, 1, 0, 0, 0, 0, 0x05, 0x00]); // MTU 1280
+    let all_nodes: u128 = 0xff02_0000_0000_0000_0000_0000_0000_0001;
+    let frame = eth_icmpv6(
+        [0x33, 0x33, 0, 0, 0, 1],
+        router_mac,
+        router_ip,
+        all_nodes,
+        ra,
+    );
+    w.da.rx.borrow_mut().push_back(frame);
+    w.now += 1;
+    w.settle();
+    let meta = || vec![udp::PacketMetadata::EMPTY; 4];
+    let mut u1 = udp::Socket::new(
+        udp::PacketBuffer::new(meta(), vec![0; 4096]),
+        udp::PacketBuffer::new(meta(), vec![0; 4096]),
+    );
+    u1.bind(5000).unwrap();
+    let mut u2 = udp::Socket::new(
+        udp::PacketBuffer::new(meta(), vec![0; 4096]),
+        udp::PacketBuffer::new(meta(), vec![0; 4096]),
+    );
+    u2.bind(5001).unwrap();
+    let ua = w.sa.add(u1);
+    w.sb.add(u2);
+    w.log.borrow_mut().clear();
+    let _ =
+        w.sa.get_mut::<udp::Socket<'_>>(ua)
+            .send_slice(&[7; 1300], (v6(B), 5001));
+    w.now += 1;
+    w.settle();
+    w.sa.get_mut::<udp::Socket<'_>>(ua)
+        .send_slice(&[8; 4], (v6(B), 5001))
+        .unwrap();
+    w.now += 1;
+    w.settle();
+    let mut small = 0;
+    for f in w.log.borrow().iter() {
+        if u16::from_be_bytes([f[12], f[13]]) != 0x86dd {
+            continue;
+        }
+        let p = &f[14..];
+        let length = 40 + usize::from(u16::from_be_bytes([p[4], p[5]]));
+        assert!(length <= 1280, "an IPv6 packet of {length} octets left");
+        let source = u128::from_be_bytes(p[8..24].try_into().unwrap());
+        if (source == A) && (p[6] == 17) {
+            small += 1;
+        }
+    }
+    assert_eq!(small, 1, "the small datagram went");
+}
