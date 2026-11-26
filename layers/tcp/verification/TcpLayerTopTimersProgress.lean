@@ -323,6 +323,26 @@ theorem offer_after_tick_clock_update
 #print axioms offer_of_due
 #print axioms offer_after_tick_clock_update
 
+/-- The non-due offer reaches its planner before a finite persist-field
+deadline, including when a user call previously advanced the row clock. -/
+theorem offer_not_due_persist_not_reached
+    {s : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn} (now : U64)
+    (clock : row.now.val ≤ s.clock.val)
+    (wake : row.timers.wake.val ≤ row.timers.persist.val)
+    (notDue : row.timers.wake < seq.FAR → effNow s now < row.timers.wake) :
+    seq.reached row.timers.persist row.now = ok false := by
+  have rowClock : row.now.val ≤ (effNow s now).val := by
+    rw [effNow_val]
+    exact clock.trans (Nat.le_max_right _ _)
+  have notReached : ¬ (row.timers.persist.val ≤ row.now.val ∧
+      row.timers.persist.val < seq.FAR.val) := by
+    rintro ⟨due, finite⟩
+    have future : (effNow s now).val < row.timers.wake.val := notDue (Nat.lt_of_le_of_lt wake finite)
+    exact (Nat.not_lt_of_ge (wake.trans (due.trans rowClock))) future
+  simp [TcpLayerTopTimersTickRow.seq_reached_eq, notReached]
+
+#print axioms offer_not_due_persist_not_reached
+
 private theorem offer_slot_update {laws : TcpStorageLaws mem}
     {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {old row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
