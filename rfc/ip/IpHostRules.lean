@@ -4403,12 +4403,12 @@ RFC 8200 5:
   octets or greater.
 -/
 /-- The IPv6 link MTU IP uses after the link hands up its parameters `l`,
-`current` the one it used before (`none`: none handed up yet, the
-configured `HostConfig.mtu6`): the handed-up `LinkMTU` when it is at least
-the minimum link MTU of 1280 octets (RFC 8200 5), else the one before. The
-link applies the link type's maximum before it hands the value up. -/
-def linkMtuAfter (current : Option Nat) (l : StackBoundary.LinkParameters) : Option Nat :=
-  if 1280 ≤ l.linkMtu then some l.linkMtu else current
+capped at the configured interface maximum. A handed-up `LinkMTU` below
+1280 octets (RFC 8200 5) leaves `current` in effect. When `current` is
+`none`, the host uses the configured maximum. -/
+def linkMtuAfter (configured : Nat) (current : Option Nat)
+    (l : StackBoundary.LinkParameters) : Option Nat :=
+  if 1280 ≤ l.linkMtu then some (min l.linkMtu configured) else current
 
 /-- The configuration with the IPv6 link MTU `m` IP uses now (`none`: the
 configured one). -/
