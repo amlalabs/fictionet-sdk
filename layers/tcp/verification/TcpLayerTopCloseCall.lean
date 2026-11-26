@@ -1215,7 +1215,9 @@ private theorem call_close_sync
       alive_sync := fun _ => by
         rw [hinc1_proto, keepAlivesUnanswered_snoc_closeRequested, rxs_snoc_closeRequested,
           lastKeepAliveTime_snoc_closeRequested, probesAnswered_snoc_closeRequested, hr1_eq']
-        exact hm.alive_sync hft_r
+        obtain ⟨count, clocks, answered⟩ := hm.alive_sync hft_r
+        have live : r.state ≠ .TimeWait := by rcases hsync_st with h | h | h <;> simp [h]
+        exact ⟨count, clocks, fun _ => answered live⟩
       ack_allowance_sync := fun _ _ => by
         rw [hinc1_proto, ackAllowance_snoc_closeRequested, owedReplies_snoc_closeRequested, hr1_eq']
         exact hm.ack_allowance_sync hft_r hr_ne_ss
@@ -1627,7 +1629,7 @@ private theorem call_close_sync
           f21, f22, f23, f24, f25, f26, f27, f28, f29, f30,
           f31, f32, f33, f34, f35, f36, f37, f38, f39, f40, f41,
           f42, f43, f44, f45, f46, f47, f48, f49, f50, f51, f52, f53, f54, f55, f56, f57, f58, f59,
-          f60, f61, f62, f63, f64, f65, f66, f67, f68, f69, f70, f71, f72, f73, f74, f75, f76, f77,
+          f60, f61, f62, f63, f64, f65, f66, f67, f69, f70, f71, f72, f73, f74, f75, f76, f77,
           f78, f79, f80, f81, f82, f83, f84, f85, f86, f87, f88, f89, f90, frest⟩ :=
           hrows.reopen_saved_sync nm.row r inc ha0 hftw
         have hpre_eq : pre = pre0 ++ [prev] := by
@@ -1645,7 +1647,7 @@ private theorem call_close_sync
           f21, f22, f23, f24, f25, f26, f27, f28, f29, f30,
           f31, f32, f33, f34, f35, f36, f37, f38, f39, f40, ?_,
           f42, f43, f44, f45, f46, f47, f48, f49, f50, f51, f52, f53, f54, f55, f56, f57, f58, f59,
-          f60, f61, f62, f63, f64, f65, f66, f67, f68, f69, f70, f71, f72, f73, f74, f75, f76, f77,
+          f60, f61, f62, f63, f64, f65, f66, f67, f69, f70, f71, f72, f73, f74, f75, f76, f77,
           f78, f79, f80, f81, f82, f83, f84, f85, f86, f87, f88, f89,
           fun t0 ht0 => by rw [f90 t0 (Nat.le_trans hX.1 ht0), f90 X.val hX.1], frest⟩
         intro hst_on

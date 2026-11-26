@@ -90,7 +90,7 @@ theorem slotInv_restored {s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Ms
   dsimp only at hsv'
   obtain ⟨_, _, _, _, _, _, howedR, _, _, _, _, _, _, _, s15, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, s77, _, _, _, _, _, _, _, s85, s86, _, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, s77, _, _, _, _, _, _, _, s85, s86, _, _,
     hnoack, _, _, hsh1, hsh2, hka, hut, _⟩ := hsv'
   obtain ⟨at', hfin, _, _⟩ := s15
   obtain ⟨hrt, hpe, hid0, hutR, htwe, hidle, hwake⟩ := restoredRow_timers tws mask w hsv y my hlast hw

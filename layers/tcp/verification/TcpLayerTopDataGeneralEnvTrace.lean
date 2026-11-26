@@ -236,9 +236,8 @@ theorem ts_now_rcv_shift_of_slot_of_crossingOffers
 
 /-- Snd.Wind.Shift in force is the row's send shift once our SYN is
 acknowledged: the connection is then established, so a crossed handshake has
-settled its options (`agreed_sync`) and `AgreedOk` fixes the shift (as
-`TcpLayerTopCloseArriveTwSpec.agreed_shifts_and_tsOk_of_settled`, which is
-outside the default build). -/
+settled its options (`agreed_sync`) and `AgreedOk` fixes the shift
+(`TcpLayerTopDataGeneralEnvTraceSyn.agreed_shifts_and_tsOk_of_settled`). -/
 theorem snd_shift_of_slot
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
@@ -263,24 +262,8 @@ theorem snd_shift_of_slot
     unfold established
     rw [hps, hsa', decide_eq_true hsa]
     rfl
-  obtain ⟨hws, -⟩ := hAg.2 hhs
-  unfold sndShiftNow
-  rw [hhs, Bool.true_and]
-  by_cases hw : windowScaleSeen inc.proto = true
-  · simp only [hw, ↓reduceIte]; exact hag_snd
-  · simp only [hw, Bool.false_eq_true, ↓reduceIte]
-    cases hcs : crossingSyns inc.proto
-    · simp only [hcs, Bool.false_eq_true, ↓reduceIte] at hws
-      rcases hws with ⟨⟨-, h0⟩, -⟩ | ⟨-, ⟨ps, hps', sc, hsc, -⟩, hours⟩
-      · rw [← hag_snd, h0]
-      · exfalso
-        apply hw
-        unfold windowScaleSeen
-        rw [Bool.and_eq_true]
-        exact ⟨hours, List.any_eq_true.mpr ⟨ps, hps', by cases h : ps.wsValues <;> simp_all⟩⟩
-    · simp only [hcs, hw, Bool.false_eq_true, ↓reduceIte] at hws
-      simp only [hag_set hest hcs, ↓reduceIte] at hws
-      rw [← hag_snd, hws.2]
+  exact (TcpLayerTopDataGeneralEnvTraceSyn.agreed_shifts_and_tsOk_of_settled hAg hhs
+    (hag_set hest)).2.1.trans hag_snd
 
 /-- The log facts of an open row, from the invariant and the endpoint trace,
 given `CrossingOffers` for the one case the invariant leaves open. -/
