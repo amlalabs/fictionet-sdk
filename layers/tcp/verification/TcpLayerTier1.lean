@@ -2003,6 +2003,53 @@ theorem timeWaitSynFresh_honor {B E : Type} (c : conn.Conn B E) (seg : arrive.Se
       cases hSeg : seg.stamps <;> simp [hOldTs, hStamps, hNew, hSeg] at hFresh ⊢ <;>
       assumption
 
+open TcpProtoSpec in
+/-- The TIME-WAIT freshness test gives the same decision as RFC 6191 when
+the row has the established timestamp agreement. -/
+theorem timeWaitSynFresh_eq_honor {B E : Type} (c : conn.Conn B E) (seg : arrive.Seg)
+    (a : Agreed) (p : List Event) (s : Segment) {offer : Bool}
+    (hOffer : offer = rowTsForNew c)
+    (hSequence : s.header.seq = UInt32.ofNat seg.seq.val)
+    (hFin : peerFinSeq a p = some (UInt32.ofNat c.incarnation.recv.next.val - 1))
+    (hIncoming : s.tsValues.head? = seg.stamps.map fun pair =>
+      (UInt32.ofNat pair.1.val, UInt32.ofNat pair.2.val))
+    (hOld : tsOkNow a p = (match c.incarnation.agreed.stamps with | .On => true | .Off => false))
+    (hRecent : tsOkNow a p = true →
+      lastTsVal a p = some (UInt32.ofNat c.incarnation.ts_recent.val)) :
+    timeWaitSynFresh c seg = rfc6191Honor offer a p s := by
+  have hMod : UInt32.ofNat (c.incarnation.recv.next.val % 4294967296) =
+      UInt32.ofNat c.incarnation.recv.next.val := by
+    apply UInt32.toNat_inj.mp
+    change (c.incarnation.recv.next.val % 4294967296) % 4294967296 = c.incarnation.recv.next.val % 4294967296
+    exact Nat.mod_mod _ _
+  have hEmpty : s.tsValues.isEmpty = seg.stamps.isNone := by
+    rw [← Option.isNone_map (f := fun pair : U32 × U32 =>
+      (UInt32.ofNat pair.1.val, UInt32.ofNat pair.2.val)), ← hIncoming]
+    cases s.tsValues <;> rfl
+  have hEqual (v : U32) :
+      (UInt32.ofNat c.incarnation.ts_recent.val == UInt32.ofNat v.val) =
+        decide (v = c.incarnation.ts_recent) := by
+    by_cases same : v = c.incarnation.ts_recent
+    · simp [same]
+    · have different : UInt32.ofNat c.incarnation.ts_recent.val ≠ UInt32.ofNat v.val := by
+        intro eq
+        have natEq := congrArg UInt32.toNat eq
+        rw [UInt32.toNat_ofNat_of_lt' c.incarnation.ts_recent.hBounds,
+          UInt32.toNat_ofNat_of_lt' v.hBounds] at natEq
+        exact same (UScalar.eq_of_val_eq natEq.symm)
+      simp [same, beq_eq_false_iff_ne.mpr different]
+  unfold timeWaitSynFresh rfc6191Honor
+  rw [hMod, hOffer, hSequence, hFin, hIncoming, hEmpty]
+  cases old : c.incarnation.agreed.stamps with
+  | Off =>
+    have hOff : tsOkNow a p = false := by rw [hOld, old]
+    cases wanted : rowTsForNew c <;> cases stamps : seg.stamps <;>
+      simp [hOff]
+  | On =>
+    have hOn : tsOkNow a p = true := by rw [hOld, old]
+    cases wanted : rowTsForNew c <;> cases stamps : seg.stamps <;>
+      simp [hOn, hRecent hOn, hEqual]
+
 /-- The row and wire predicates that must hold before freshness is examined. -/
 def timeWaitSynScope {B E : Type} (c : conn.Conn B E) (seg : arrive.Seg) : Bool :=
   (match c.incarnation.state with | .TimeWait => true | _ => false) &&
@@ -2891,6 +2938,7 @@ theorem take_general_reset_queue_full {M Bf Rn Rw Ow : Type}
     | true => rfl
 
 
+#print axioms timeWaitSynFresh_eq_honor
 #print axioms opening_syn_would_owe_reset_spec
 #print axioms listen_syn_would_owe_reset_spec
 #print axioms listen_syn_would_owe_reset_decoded
