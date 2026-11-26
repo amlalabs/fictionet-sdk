@@ -593,9 +593,8 @@ private theorem plan_text_le_1460 {B E : Type}
       have hm_le := data_mss_cold_le iR iM eR eM c1 m hm_ok
       obtain ⟨ts_room, _, h⟩ := bind_ok_inv h
       obtain ⟨⟨r, in_fast⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+      obtain ⟨hold, _, h⟩ := bind_ok_inv h
       split at h
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        exact htail_cold { c1 with congestion := { c1.congestion with recovery := r } } unsent m ts_room _ (by omega) h
       · obtain ⟨⟨s, r1, txt⟩, htxt, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
         have htxt_le : txt.val ≤ m.val := by
           split at htxt
@@ -628,6 +627,8 @@ private theorem plan_text_le_1460 {B E : Type}
         · obtain ⟨_, _, h⟩ := bind_ok_inv h
           exact htail_cold { c1 with send := s, congestion := { c1.congestion with recovery := r, repair := r1 } }
             unsent m ts_room _ (by omega) h
+      · obtain ⟨_, _, h⟩ := bind_ok_inv h
+        exact htail_cold { c1 with congestion := { c1.congestion with recovery := r } } unsent m ts_room _ (by omega) h
   have hnew_text : ∀ (c1 : conn.Conn B E) (unsent txt : U64),
       c1.agreed.send_mss.val ≤ 1460 → txt.val ≤ c1.agreed.send_mss.val →
       output.Conn.plan_new_text iR iM eR eM c1 unsent txt = ok (output.Planned.Segment pl) →
