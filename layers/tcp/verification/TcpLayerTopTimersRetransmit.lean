@@ -92,7 +92,8 @@ private theorem retransmit_rto_tail {B E : Type}
       rtt'.rto.val = min 60000 (2 * self1.rtt.rto.val) ∧
       1000 ≤ rtt'.rto.val ∧ rtt'.rto.val ≤ 60000 ∧
       rtt'.short_syn_timeout = (self1.rtt.short_syn_timeout || syn) ∧
-      retrans'.val = min (now.val + rtt'.rto.val) seq.FAR.val := by
+      retrans'.val = min (now.val + rtt'.rto.val) seq.FAR.val ∧
+      (RttProofs.tcp rtt').estimate = (RttProofs.tcp self1.rtt).estimate := by
   dsimp only
   set syn : Bool := decide (una = iss)
   set next' : U64 := if syn then iss else una
@@ -102,6 +103,14 @@ private theorem retransmit_rto_tail {B E : Type}
     then now else self1.timers.persist
   obtain ⟨rtt', hrtt_ex, hrtt_bd, hrtt_v, hrtt_lo, hrtt_hi, hrtt_ss⟩ :=
     rtt_expire_spec self1.rtt_config self1.rtt syn hcfg hvalid hbounded hrto_lo hrto_hi
+  have estimate : (RttProofs.tcp rtt').estimate = (RttProofs.tcp self1.rtt).estimate := by
+    obtain ⟨actual, selected, exactState⟩ := ok_of_spec
+      (RttProofs.tcp_expire_spec self1.rtt_config self1.rtt syn hvalid hbounded)
+    rw [hrtt_ex] at selected
+    have same := ok_inj selected
+    subst actual
+    rw [exactState]
+    rfl
   have hi3 : (if una = iss then ok self1.send.iss else ok self1.send.una) = ok next' := by
     rw [hiss, huna]
     by_cases h1 : una = iss
@@ -146,7 +155,7 @@ private theorem retransmit_rto_tail {B E : Type}
       have : rowRto.rtt = rtt' := rfl
       rw [this] at hrto_ms_v; omega
     rw [show retrans' = core.num.U64.saturating_add now rto_u64 from rfl, u64_sat_add_val, hms_eq]
-  refine ⟨rtt', retrans', ?_, hrtt_bd, hrtt_v, hrtt_lo, hrtt_hi, hrtt_ss, hretrans_v⟩
+  refine ⟨rtt', retrans', ?_, hrtt_bd, hrtt_v, hrtt_lo, hrtt_hi, hrtt_ss, hretrans_v, estimate⟩
   rw [hrtt_ex, bind_ok, hi3, bind_ok, hu, bind_ok, ht1, bind_ok, hrto_ms, bind_ok]
   simp only [lift, bind_ok]
   rfl
@@ -425,7 +434,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
       else row
     ∃ row',
       output.Conn.retransmit_timeout bR bM eR eM row now = ok row' ∧
-      ∃ (c' : congestion.Congestion) (cb' : congestion.Cubic) (rtt' : fictionet_core.rtt.Tcp) (mask : U8)
+      (∃ (c' : congestion.Congestion) (cb' : congestion.Cubic) (rtt' : fictionet_core.rtt.Tcp) (mask : U8)
         (cwr_owed' : Bool) (red_until' pls' ple' next' persist' retrans' : U64),
         (mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
         (RttProofs.tcp rtt').Bounded ∧
@@ -477,7 +486,8 @@ private theorem retransmit_timeout_backoff {B E : Type}
             sack_resent := 0#u64, ep_seg_budget := 0#u64,
             ep_seg_sent := 0#u64, ep_round_end := 0#u64 },
           sacked := { rowR1.sacked with len := 0#usize },
-          cc := { rowR1.cc with cubic := cb' } } ∧ ColdMaskSound row' := by
+          cc := { rowR1.cc with cubic := cb' } } ∧ ColdMaskSound row') ∧
+      (RttProofs.tcp row'.rtt).estimate = (RttProofs.tcp row.rtt).estimate := by
   dsimp only at h2 ⊢
   unfold output.Conn.retransmit_timeout
   set syn : Bool := decide (row.send.una = row.send.iss)
@@ -723,12 +733,12 @@ private theorem retransmit_timeout_backoff {B E : Type}
   have hrtt_m : rowM.rtt = row.rtt := (congrArg conn.Conn.rtt hrowM).trans hrowR1_fields.2.2.1
   have hsend_m : rowM.send = row.send := (congrArg conn.Conn.send hrowM).trans hrowR1_fields.2.2.2.1
   have htim_m : rowM.timers = row.timers := (congrArg conn.Conn.timers hrowM).trans hrowR1_fields.2.2.2.2.1
-  obtain ⟨rtt', retrans', htail_eq, hrtt_bd, hrtt_v, hrtt_lo, hrtt_hi, hrtt_ss, hretrans_v⟩ :=
+  obtain ⟨rtt', retrans', htail_eq, hrtt_bd, hrtt_v, hrtt_lo, hrtt_hi, hrtt_ss, hretrans_v, estimate⟩ :=
     retransmit_rto_tail bR bM eR eM rowM row.send.una row.send.iss now
       (congrArg (·.una) hsend_m) (congrArg (·.iss) hsend_m)
       (hcfg_m.trans hcfg) (by rw [hcfg_m]; exact hvalid) (by rw [hrtt_m]; exact hbounded)
       (by rw [hrtt_m]; exact hrto_lo) (by rw [hrtt_m]; exact hrto_hi)
-  rw [hrtt_m] at hrtt_v hrtt_ss
+  rw [hrtt_m] at hrtt_v hrtt_ss estimate
   set next' : U64 := if syn then row.send.iss else row.send.una
   set persist' : U64 :=
     if (row.send.window = 0#u64) ∧ !syn ∧
@@ -742,7 +752,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
   refine ⟨_, htail_eq,
     ⟨c', cb', rtt', mask, cwr_owed', red_until', pls', ple', next', persist', retrans',
      hcm_orig, hrtt_bd, hrtt_v, hrtt_lo, hrtt_hi, hrtt_ss, rfl, hretrans_v,
-     hprev_loss, hcc_zwp, hcc_nzwp, rfl, ?_, ?_⟩⟩
+     hprev_loss, hcc_zwp, hcc_nzwp, rfl, ?_, ?_⟩, ?_⟩
   · rw [hpers_m]
     cases hrowM
     rfl
@@ -750,6 +760,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
       bR bM eR eM _ _ hmask).2
     cases hrowM
     exact sound
+  · exact estimate
 
 open Classical in
 theorem retransmit_timeout_spec {B E : Type}
@@ -885,9 +896,44 @@ theorem retransmit_timeout_spec {B E : Type}
       since.val < seq.FAR.val ∧ r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧ ¬ zwpAnswered
   · obtain ⟨row', hok, hr2⟩ := retransmit_timeout_r2 bR bM eR eM row now h2
     exact ⟨row', hok, fun _ => hr2, fun hn => absurd h2 hn⟩
-  · obtain ⟨row', hok, hbo⟩ :=
+  · obtain ⟨row', hok, hbo, _⟩ :=
       retransmit_timeout_backoff bR bM eR eM row now _huna _hdiff hmss hcfg hvalid hbounded hrto_lo hrto_hi h2
     exact ⟨row', hok, fun ht => absurd ht h2, fun _ => hbo⟩
+
+open Classical in
+/-- The actual non-closing timeout branch retains the estimator endpoints
+while backing off its timeout and updating congestion and retransmission state. -/
+theorem retransmit_timeout_backoff_estimate {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row result : conn.Conn B E) (now : U64)
+    (una : row.send.una.val ≤ row.send.max.val)
+    (flight : row.send.max.val - row.send.una.val ≤ 1073741826)
+    (mss : row.congestion.mss.val ≤ 65535)
+    (cfg : row.rtt_config =
+      { granularity := 1#u64, initial_rto := 1000#u64,
+        minimum := 1000#u64, maximum := some 60000#u64 })
+    (valid : (RttProofs.config row.rtt_config).Valid)
+    (bounded : (RttProofs.tcp row.rtt).Bounded)
+    (floor : 1000 ≤ row.rtt.rto.val) (cap : row.rtt.rto.val ≤ 60000)
+    (backoff : ¬ (
+      let syn : Bool := decide (row.send.una = row.send.iss)
+      let zwp : Bool := !syn && (row.send.window == 0#u64)
+      let answered : Prop :=
+        row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes
+      let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
+      let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.retrans.r2_ms
+      since.val < seq.FAR.val ∧ r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧ ¬ answered))
+    (run : output.Conn.retransmit_timeout bR bM eR eM row now = ok result) :
+    (RttProofs.tcp result.rtt).estimate = (RttProofs.tcp row.rtt).estimate := by
+  obtain ⟨actual, selected, _, estimate⟩ :=
+    retransmit_timeout_backoff bR bM eR eM row now una flight mss cfg valid bounded floor cap backoff
+  rw [run] at selected
+  have same := ok_inj selected
+  subst actual
+  exact estimate
+
+#print axioms retransmit_timeout_backoff_estimate
 
 #print axioms retransmit_timeout_spec
 
