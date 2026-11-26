@@ -122,6 +122,7 @@ public import FictionetLayerTcp.Groups.congestion_covers
 public import FictionetLayerTcp.Groups.congestion_flight
 public import FictionetLayerTcp.Groups.congestion_loss_threshold
 public import FictionetLayerTcp.Groups.arrive_Conn_init_recovery_budget
+public import FictionetLayerTcp.Groups.arrive_Conn_cap_successive_loss
 public import FictionetLayerTcp.Groups.congestion_sack_window
 public import FictionetLayerTcp.Groups.assemble_hole_pipe
 public import FictionetLayerTcp.Groups.assemble_lost_edge_loop
@@ -141,6 +142,7 @@ public import FictionetLayerTcp.Groups.congestion_CUBIC_DELTA_MAX_MS
 public import FictionetLayerTcp.Groups.congestion_icbrt_loop
 public import FictionetLayerTcp.Groups.congestion_cubic_on_ece
 public import FictionetLayerTcp.Groups.arrive_Step
+public import FictionetLayerTcp.Groups.arrive_Conn_enter_sack_recovery
 public import FictionetLayerTcp.Groups.assemble_Runs_add
 public import FictionetLayerTcp.Groups.arrive_Conn_note_timestamp
 public import FictionetLayerTcp.Groups.conn_Conn_owe_challenge_ack
