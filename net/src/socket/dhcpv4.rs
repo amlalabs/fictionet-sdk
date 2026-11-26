@@ -1058,12 +1058,17 @@ impl<'a> Socket<'a> {
             if let dhcp::Value::Held(n) = dhcp::option(bytes, overload, 6, &mut opt_buf) {
                 let mut i = 0;
                 while i + 4 <= n && dns_servers.len < DHCP_MAX_DNS_SERVER_COUNT {
-                    let _ = dns_servers.push(Ipv4Address::new(
+                    let server = Ipv4Address::new(
                         opt_buf[i],
                         opt_buf[i + 1],
                         opt_buf[i + 2],
                         opt_buf[i + 3],
-                    ));
+                    );
+                    // Only a unicast address can be a query's destination
+                    // (RFC 1122 section 3.2.1.3); smoltcp keeps only those.
+                    if !(server.is_unspecified() | server.is_broadcast() | server.is_multicast()) {
+                        let _ = dns_servers.push(server);
+                    }
                     i += 4;
                 }
             }
