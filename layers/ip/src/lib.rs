@@ -286,6 +286,31 @@ const fn initialization4(send: &Send, source: u32, destination: u32) -> bool {
     send.initializing & (send.protocol == UDP) & (source == 0) & (destination == u32::MAX)
 }
 
+/// The top 104 bits of every solicited-node multicast group,
+/// `FF02:0:0:0:0:1:FF00::/104` (RFC 4291 section 2.7.1).
+const SOLICITED_NODE_PREFIX: u128 = 0x00ff_0200_0000_0000_0000_0000_01ff;
+
+/// The all-routers multicast group `FF02::2` (RFC 4291 section 2.7.1).
+const ALL_ROUTERS6: u128 = 0xff02_0000_0000_0000_0000_0000_0000_0002;
+
+/// Whether an IPv6 SEND from the unspecified address `::` to `destination`
+/// is one of address initialization, the datagram itself saying so: an
+/// initializing `ICMPv6` datagram with Hop Limit 255 to a solicited-node
+/// group (Duplicate Address Detection's Neighbor Solicitation, RFC 4862
+/// section 5.4.2: "the IP Source Address is set to the unspecified
+/// address" and "the solicited-node multicast address of the target") or
+/// to all-routers (a Router Solicitation, RFC 4861 sections 6.3.7 and 4.1).
+/// RFC 4291 section 2.5.2: `::` is used "in the Source Address field of any
+/// IPv6 packets sent by an initializing host before it has learned its own
+/// address". The initialization flag alone is not enough.
+const fn initialization6(send: &Send, destination: u128) -> bool {
+    let group = ((destination >> 24) == SOLICITED_NODE_PREFIX) | (destination == ALL_ROUTERS6);
+    send.initializing
+        & (send.protocol == ipv6::ICMPV6)
+        & matches!(send.hop_limit, Some(255))
+        & group
+}
+
 /// The mask of a prefix of `prefix` bits of 32.
 #[cfg_attr(not(feature = "small"), inline(always))]
 #[must_use]
@@ -1214,7 +1239,7 @@ impl<M: Memory> Host<M> {
             return Err(Sending::Never(SendRefusal::Arguments));
         }
         if source == 0 {
-            if !send.initializing {
+            if !initialization6(send, destination) {
                 return Err(Sending::Never(SendRefusal::Arguments));
             }
         } else {

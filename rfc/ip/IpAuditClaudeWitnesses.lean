@@ -674,4 +674,73 @@ theorem acquiring_discards_fragment :
 #print axioms acquiring_discards_non_udp
 #print axioms acquiring_discards_fragment
 
+/-! ## IPv6 address initialization: the unspecified source `::`
+
+`Ipv6Built` lets a send go from `::` only when the datagram is one of address
+initialization (`Initialization6Send`): an initializing ICMPv6 datagram with
+Hop Limit 255 to a solicited-node group (Duplicate Address Detection's
+Neighbor Solicitation, RFC 4862 5.4.2) or to the all-routers group (a Router
+Solicitation, RFC 4861 6.3.7, 4.1). The initialization flag alone is not
+enough. -/
+
+/-- The unspecified address `::`. -/
+def unspec6 : List UInt8 := List.replicate 16 0
+
+/-- The solicited-node group of `2001:db8::1:2:3`: `FF02::1:FF02:0003`. -/
+def solNode6 : List UInt8 := [0xff, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0xff, 0x02, 0x00, 0x03]
+
+/-- A unicast address, `2001:db8::1`. -/
+def uni6 : List UInt8 := [0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+
+/-- A send from `::` to `dst` of protocol `proto`, Hop Limit `hl`, the
+initialization flag `init`. -/
+def fromUnspec6 (dst : List UInt8) (proto : Nat) (hl : Option Nat) (init : Bool) : Send :=
+  { ipv6 := true, source := unspec6, destination := dst, protocol := proto, tos := 0,
+    hopLimit := hl, dontFragment := false, options := [], payload := [], initializing := init }
+
+/-- Positive: Duplicate Address Detection's Neighbor Solicitation from `::`
+to the target's solicited-node group is a send of address initialization. -/
+theorem dad_ns_from_unspec_initializes :
+    Initialization6Send (fromUnspec6 solNode6 58 (some 255) true) = true := by decide
+
+/-- Positive: a Router Solicitation from `::` to all-routers is one. -/
+theorem rs_from_unspec_initializes :
+    Initialization6Send (fromUnspec6 allRouters6 58 (some 255) true) = true := by decide
+
+/-- Negative: the initialization flag alone is not enough: TCP from `::` is
+built by no packet. -/
+theorem tcp_from_unspec_not_built (cfg : HostConfig) (f : StackBoundary.Frame) :
+    ¬ Ipv6Built cfg (fromUnspec6 uni6 6 (some 255) true) f := by
+  rintro ⟨-, -, -, h, -⟩
+  exact absurd (h (by decide)) (by decide)
+
+/-- Negative: an ICMPv6 datagram from `::` to a unicast address (an Echo
+Request, a Neighbor Solicitation not for Duplicate Address Detection) is
+built by no packet. -/
+theorem icmp_unicast_from_unspec_not_built (cfg : HostConfig) (f : StackBoundary.Frame) :
+    ¬ Ipv6Built cfg (fromUnspec6 uni6 58 (some 255) true) f := by
+  rintro ⟨-, -, -, h, -⟩
+  exact absurd (h (by decide)) (by decide)
+
+/-- Negative: a Neighbor Solicitation from `::` with a Hop Limit other than
+255 (one a receiver discards, RFC 4861 7.1.1) is built by no packet. -/
+theorem ns_hop_limit_from_unspec_not_built (cfg : HostConfig) (f : StackBoundary.Frame) :
+    ¬ Ipv6Built cfg (fromUnspec6 solNode6 58 (some 64) true) f := by
+  rintro ⟨-, -, -, h, -⟩
+  exact absurd (h (by decide)) (by decide)
+
+/-- Negative: without the initialization flag, not even the Neighbor
+Solicitation goes from `::`. -/
+theorem ns_without_init_not_built (cfg : HostConfig) (f : StackBoundary.Frame) :
+    ¬ Ipv6Built cfg (fromUnspec6 solNode6 58 (some 255) false) f := by
+  rintro ⟨-, -, -, h, -⟩
+  exact absurd (h (by decide)) (by decide)
+
+#print axioms dad_ns_from_unspec_initializes
+#print axioms rs_from_unspec_initializes
+#print axioms tcp_from_unspec_not_built
+#print axioms icmp_unicast_from_unspec_not_built
+#print axioms ns_hop_limit_from_unspec_not_built
+#print axioms ns_without_init_not_built
+
 end FictionetSpec.Ip.AuditClaudeWitnesses
