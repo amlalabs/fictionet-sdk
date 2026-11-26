@@ -54,7 +54,10 @@ theorem arrive_open_general_with_total_of_branches (c : conn.Conn B E)
     (ack : ∃ step ackRow, arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sackLen =
       ok (step, ackRow) ∧ (step = .Go →
         ackRow.incarnation.recv.next.val < seq.LIMIT.val ∧ ColdMaskSound ackRow ∧
-        ∀ row, row.incarnation.state = ackRow.incarnation.state → row.incarnation.recv = ackRow.incarnation.recv → ColdMaskSound row →
+        ∀ row, row.incarnation.state = ackRow.incarnation.state → row.incarnation.recv = ackRow.incarnation.recv →
+          row.recv_buffer = ackRow.recv_buffer → row.early = ackRow.early →
+          row.incarnation.recv_cold.early_fin = ackRow.incarnation.recv_cold.early_fin →
+          ColdMaskSound row →
           ∃ final, arrive.Conn.arrive_text iR iM eR eM row seg bytes = ok final)) :
     ∃ reply row, arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes sack sackLen ce =
       ok (reply, row) := by
@@ -151,13 +154,17 @@ theorem arrive_open_general_with_total_of_branches (c : conn.Conn B E)
             obtain ⟨rxBound, initialSound, textTotal⟩ := onGo rfl
             obtain ⟨heard, heardRun, off, on⟩ := heard_spec iR iM eR eM row row.now
             rw [heardRun, bind_ok]
-            have heardFrame : heard.incarnation.state = row.incarnation.state ∧ heard.incarnation.recv = row.incarnation.recv ∧ ColdMaskSound heard := by
+            have heardFrame : heard.incarnation.state = row.incarnation.state ∧
+                heard.incarnation.recv = row.incarnation.recv ∧
+                heard.recv_buffer = row.recv_buffer ∧ heard.early = row.early ∧
+                heard.incarnation.recv_cold.early_fin = row.incarnation.recv_cold.early_fin ∧
+                ColdMaskSound heard := by
               cases idle : row.idle
               · rw [off idle]
-                exact ⟨rfl, rfl, initialSound⟩
+                exact ⟨rfl, rfl, rfl, rfl, rfl, initialSound⟩
               · obtain ⟨_, eq, _⟩ := on idle
                 rw [eq]
-                exact ⟨rfl, rfl, initialSound⟩
+                exact ⟨rfl, rfl, rfl, rfl, rfl, initialSound⟩
             have stampStage : ∃ row',
                 (if acc = true then (do
                   let (tag, enabled) ← match heard.incarnation.agreed.stamps with
@@ -168,7 +175,10 @@ theorem arrive_open_general_with_total_of_branches (c : conn.Conn B E)
                       { heard with incarnation.agreed := { heard.incarnation.agreed with stamps := tag } } seg
                   else ok { heard with incarnation.agreed := { heard.incarnation.agreed with stamps := tag } })
                 else ok heard) = ok row' ∧
-                row'.state = row.incarnation.state ∧ row'.recv = row.incarnation.recv ∧ ColdMaskSound row' := by
+                row'.state = row.incarnation.state ∧ row'.recv = row.incarnation.recv ∧
+                row'.recv_buffer = row.recv_buffer ∧ row'.early = row.early ∧
+                row'.incarnation.recv_cold.early_fin = row.incarnation.recv_cold.early_fin ∧
+                ColdMaskSound row' := by
               cases accepted : acc <;> cases tag : heard.incarnation.agreed.stamps
               · exact ⟨heard, rfl, heardFrame⟩
               · exact ⟨heard, rfl, heardFrame⟩
@@ -188,7 +198,7 @@ theorem arrive_open_general_with_total_of_branches (c : conn.Conn B E)
                   obtain ⟨_, _, shape⟩ := stampShape
                   rw [shape]
                   split <;> exact heardFrame
-            obtain ⟨stamped, stampRun, stampState, stampRecv, stampSound⟩ := stampStage
+            obtain ⟨stamped, stampRun, stampState, stampRecv, stampBuffer, stampEarly, stampFin, stampSound⟩ := stampStage
             refine receive_bind_total (actual := stamped) ?_ ?_
             · cases a : acc <;> cases tag : heard.incarnation.agreed.stamps <;>
                 simpa only [a, tag, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] using stampRun
@@ -217,14 +227,17 @@ theorem arrive_open_general_with_total_of_branches (c : conn.Conn B E)
                 else ok { stamped with
                   incarnation.agreed := { stamped.incarnation.agreed with ecn := stamped.incarnation.agreed.ecn }
                   incarnation.ecn := cleared }) = ok edited ∧
-              edited.state = row.incarnation.state ∧ edited.recv = row.incarnation.recv ∧ ColdMaskSound edited := by
+              edited.state = row.incarnation.state ∧ edited.recv = row.incarnation.recv ∧
+              edited.recv_buffer = row.recv_buffer ∧ edited.early = row.early ∧
+              edited.incarnation.recv_cold.early_fin = row.incarnation.recv_cold.early_fin ∧
+              ColdMaskSound edited := by
               by_cases mark : (ce && acc && onEcn) = true
               · obtain ⟨cm, result, _, sound⟩ := refresh_cold_mask_spec iR iM eR eM
                   { stamped with incarnation.ecn := { cleared with ece_owed := true } }
                 refine ⟨{ stamped with incarnation.ecn := { cleared with ece_owed := true }, incarnation.cold_mask := cm },
-                  ?_, stampState, stampRecv, sound⟩
+                  ?_, stampState, stampRecv, stampBuffer, stampEarly, stampFin, sound⟩
                 simpa only [mark, ↓reduceIte, agreedEta] using result
-              · refine ⟨{ stamped with incarnation.ecn := cleared }, ?_, stampState, stampRecv, ?_⟩
+              · refine ⟨{ stamped with incarnation.ecn := cleared }, ?_, stampState, stampRecv, stampBuffer, stampEarly, stampFin, ?_⟩
                 · simp only [mark, Bool.false_eq_true, ↓reduceIte, agreedEta]
                 · dsimp only [cleared]
                   by_cases clear : (onEcn && ((seg.flags &&& arrive.CWR) != 0#u8)) = true
@@ -232,8 +245,8 @@ theorem arrive_open_general_with_total_of_branches (c : conn.Conn B E)
                     exact cold_mask_clear_ece stampSound
                   · rw [ite_eq_right clear]
                     exact stampSound
-            obtain ⟨edit, editRun, editState, editRecv, editSound⟩ := markStage
-            obtain ⟨final, textRun⟩ := textTotal edit editState editRecv editSound
+            obtain ⟨edit, editRun, editState, editRecv, editBuffer, editEarly, editFin, editSound⟩ := markStage
+            obtain ⟨final, textRun⟩ := textTotal edit editState editRecv editBuffer editEarly editFin editSound
             rw [editRun, bind_ok, textRun, bind_ok]
             refine receive_bind_exists ?_ ?_
             · by_cases accepted : acc = true
