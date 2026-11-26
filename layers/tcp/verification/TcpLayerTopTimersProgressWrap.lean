@@ -469,14 +469,16 @@ private theorem offer_reset_full_spec (laws : TcpStorageLaws mem)
     rw [full]
   simp only [enough, ↓reduceIte]
 
-/-- A quiet offer can only write back the same row when no output is owed
-or the only output is a row-local reset and the host reset queue is full. -/
+/-- A quiet offer keeps the same rows, including a deferred due row at the
+current clock and a row-local reset blocked by the full host queue. -/
 private theorem offer_quiet_full_spec (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (i : Usize) (now : U64)
     (full : s.owed_len = Slice.len ((owedLaw laws).view s.owed))
     (quiet : ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) →
-      ¬ (row.timers.wake ≤ effNow s now ∧ row.timers.wake < seq.FAR) ∧
-      (row.owes = false ∨ row.reset ≠ conn.Reset.None)) :
+      (¬ (row.timers.wake ≤ effNow s now ∧ row.timers.wake < seq.FAR) ∧
+        (row.owes = false ∨ row.reset ≠ conn.Reset.None)) ∨
+      (effNow s now = s.clock ∧ row.timers.wake ≤ effNow s now ∧ row.timers.wake < seq.FAR ∧
+        (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧ row.owes = false)) :
     ∃ after, Tcp.offer mem s i now = ok (none, after) ∧ TcpObsEq mem after s := by
   obtain ⟨o, back, read, write⟩ := laws.rows.1 s.rows i
   cases o with
@@ -485,10 +487,9 @@ private theorem offer_quiet_full_spec (laws : TcpStorageLaws mem)
     unfold Tcp.offer
     rw [write, bind_ok, uncurry_apply_pair, laws.rows.2.2.2 s.rows i back write]
   | some row =>
-    obtain ⟨count, other⟩ := laws.rows.2.1 s.rows i row back write row
-    let after : Tcp M Bf Rn Rw Ow := { s with rows := back (some row) }
-    refine ⟨after, ?_, rfl, count, ?_⟩
-    · obtain ⟨wake, owed⟩ := quiet row read
+    rcases quiet row read with ⟨wake, owed⟩ | ⟨clock, due, finite, deferred, noOutput⟩
+    · let after : Tcp M Bf Rn Rw Ow := { s with rows := back (some row) }
+      refine ⟨after, ?_, same_row_writeback_obs mem laws read write⟩
       rw [TcpLayerTopTimersProgress.offer_of_not_due mem now write
         (fun finite => Nat.lt_of_not_ge fun reached => wake ⟨reached, finite⟩)]
       unfold TcpLayerTopTimersProgress.offerTail
@@ -506,13 +507,7 @@ private theorem offer_quiet_full_spec (laws : TcpStorageLaws mem)
               conn.Conn Bf Rn) = row := by rw [← shape, ← owes]
           rw [eta]
           exact offer_reset_full_spec mem laws after i now full
-    · intro j
-      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) j = _
-      rw [other]
-      split
-      · rename_i same
-        rw [same, read]
-      · rfl
+    · exact offer_deferred_due_quiet mem laws s i now row read clock ⟨due, finite⟩ deferred noOutput
 
 /-- Complete the native cold scan from a verified offer at each visited slot.
 `Ready` carries the state facts between offers. `Admits` records which row
@@ -607,8 +602,10 @@ theorem choose_rows_cold_quiet_full_spec (laws : TcpStorageLaws mem)
     (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
     (full : s.owed_len = Slice.len ((owedLaw laws).view s.owed))
     (quiet : ∀ i row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) →
-      ¬ (row.timers.wake ≤ effNow s now ∧ row.timers.wake < seq.FAR) ∧
-      (row.owes = false ∨ row.reset ≠ conn.Reset.None)) :
+      (¬ (row.timers.wake ≤ effNow s now ∧ row.timers.wake < seq.FAR) ∧
+        (row.owes = false ∨ row.reset ≠ conn.Reset.None)) ∨
+      (effNow s now = s.clock ∧ row.timers.wake ≤ effNow s now ∧ row.timers.wake < seq.FAR ∧
+        (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧ row.owes = false)) :
     ∃ after, Tcp.choose_rows_cold mem s now = ok (none, after) ∧ TcpObsEq mem after s := by
   obtain ⟨choice, after, run, obs, noChoice⟩ := choose_rows_cold_of_offer mem s now count counted
     (fun current => TcpObsEq mem current s) (fun choice => choice = none) (TcpObsEq.refl mem s) rfl (by
@@ -624,7 +621,7 @@ theorem choose_rows_cold_quiet_full_spec (laws : TcpStorageLaws mem)
         rw [sameClock]
       obtain ⟨middle, offered, step⟩ :=
         offer_quiet_full_spec mem laws current i now (by rw [sameOwed, sameLen]; exact full)
-          (fun row read => by rw [sameEff]; exact quiet i row ((obs.2.2 i).symm.trans read))
+          (fun row read => by rw [sameEff, sameClock]; exact quiet i row ((obs.2.2 i).symm.trans read))
       exact ⟨none, middle, offered, obs_replace_rows_trans mem step obs, fun _ _ impossible => by cases impossible⟩)
   subst choice
   exact ⟨after, run, obs⟩
@@ -807,8 +804,10 @@ theorem owes_prepare_of_full_queue_on_quiet_rows
     (rel : TcpTopRel mem laws config key s l h)
     (full : s.owed_len = Slice.len ((owedLaw laws).view s.owed))
     (quiet : ∀ i row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) →
-      ¬ (row.timers.wake ≤ effNow s now ∧ row.timers.wake < seq.FAR) ∧
-      (row.owes = false ∨ row.reset ≠ conn.Reset.None)) :
+      (¬ (row.timers.wake ≤ effNow s now ∧ row.timers.wake < seq.FAR) ∧
+        (row.owes = false ∨ row.reset ≠ conn.Reset.None)) ∨
+      (row.timers.wake ≤ effNow s now ∧ row.timers.wake < seq.FAR ∧
+        (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧ row.owes = false)) :
     OwesPrepare (tcpTakes mem) s now := by
   have positive : 0 < s.owed_len.val := by
     rw [full, Slice.len_val]
@@ -831,7 +830,10 @@ theorem owes_prepare_of_full_queue_on_quiet_rows
   obtain ⟨count, counted, _⟩ := rows.count_ok
   obtain ⟨_, walked, _⟩ := choose_rows_cold_quiet_full_spec mem laws clocked (effNow s now) count
     (by rw [clockedEq]; exact counted) (by rw [clockedEq]; exact full)
-    (fun i row read => by rw [clockedEff]; rw [clockedEq] at read; exact quiet i row read)
+    (fun i row read => by
+      rw [clockedEff, TcpLayerTopTimersChosen.stepped_clock s now]
+      rw [clockedEq] at read
+      exact (quiet i row read).imp id (fun due => ⟨rfl, due⟩))
   exact owes_prepare_of_deferred_owed_of_cold_walk mem now rel positive mask deferred walked
 
 #print axioms owes_prepare_of_full_queue_on_quiet_rows
