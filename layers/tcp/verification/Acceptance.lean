@@ -2874,7 +2874,7 @@ theorem owe_challenge_throttled_wit :
   (refutes := fun claim => by
     have h := claim asRef asMut asRefRuns asMutRuns rowT ackSegR
     simp [rowT, rowA, ackSegR, seq.LIMIT, seq.FAR] at h)
-  (pin := 14396179303347651076)
+  (pin := 2450751918624164498)
 
 /-! ### Reopen ISN guard and combined Gap 6 witness (`plan_row`) -/
 
@@ -3594,7 +3594,7 @@ theorem owe_chal_tw_ok :
       hchal hrst rfl syn_unsent_reopen_wit rfl hplan).2.2.1 rfl rfl rfl
     have hst := h.2.1
     cases hst)
-  (pin := 13635525036206095917)
+  (pin := 12094980245641723743)
 
 /-! ## Whole-layer TCP top theorem (`TcpLayerTop.tcp_meets_rfc`) -/
 
