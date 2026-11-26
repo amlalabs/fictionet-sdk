@@ -1052,7 +1052,10 @@ impl<M: Memory> Tcp<M> {
         } else {
             at
         };
-        if (self.owed_len == self.owed.as_ref().len()) && self.row_would_owe_reset(at, &seg) {
+        if self.owed_len == self.owed.as_ref().len()
+            && (self.row_would_owe_reset(at, &seg)
+                || self.listen_syn_would_owe_reset(at, &seg, decoded.options.mss))
+        {
             return Arrived::Untaken;
         }
         let (reply, reported, rst_tos, rst_hop, relisten) = match self.rows.row_mut(at) {
@@ -1173,6 +1176,29 @@ impl<M: Memory> Tcp<M> {
             }
             _ => false,
         }
+    }
+
+    /// A SYN in LISTEN also owes a reset when it leaves no send room.
+    /// A fresh connection starts with a path allowance and default MSS
+    /// larger than the Timestamps option, so only an explicit MSS can
+    /// reduce the available room to zero.
+    #[cold]
+    #[inline(never)]
+    fn listen_syn_would_owe_reset(&self, at: usize, seg: &Seg, mss: Option<u16>) -> bool {
+        let Some(mss) = mss else {
+            return false;
+        };
+        if !has(seg.flags, SYN) || has(seg.flags, RST) {
+            return false;
+        }
+        let Some(row) = self.rows.row(at) else {
+            return false;
+        };
+        matches!(row.state, State::Listen)
+            && (mss == 0
+                || (u64::from(mss) <= arrive::TIMESTAMPS_LEN
+                    && row.offer_timestamps
+                    && seg.stamps.is_some()))
     }
 
     /// The next segment owed at `now`, chosen and kept for `emit`: a reset

@@ -762,6 +762,68 @@ fn listen_syn_with_mss_zero_is_reset() {
     assert_eq!(got[0].0.fields.acknowledgment, 7001);
 }
 
+#[test]
+fn listen_defers_syn_only_if_the_reset_queue_is_full_and_send_room_is_zero() {
+    for (mss, offer_timestamps, needs_reset) in [
+        (0, false, true),
+        (12, true, true),
+        (12, false, false),
+        (13, true, false),
+    ] {
+        let mut b = passive_b();
+        b.rows[0].set_timestamps(offer_timestamps);
+        let syn = Outgoing {
+            source_port: 10000,
+            destination_port: 80,
+            sequence: 7000,
+            acknowledgment: 0,
+            flags: F_SYN,
+            window: 65535,
+            urgent: 0,
+            options: Summary {
+                mss: Some(mss),
+                timestamps: Some(segment::Timestamps { value: 1, echo: 0 }),
+                ..Summary::absent()
+            },
+        };
+        let to_closed = bytes_of(
+            &A_TO_B,
+            &Outgoing {
+                destination_port: 81,
+                ..syn
+            },
+            &[],
+        );
+        for _ in 0..RESETS {
+            assert_eq!(b.take(&A_TO_B, &to_closed, Syns::Taken, 0), Arrived::Closed);
+        }
+        assert_eq!(b.owed_len, RESETS);
+
+        let packet = bytes_of(&A_TO_B, &syn, &[]);
+        let arrived = b.take(&A_TO_B, &packet, Syns::Taken, 0);
+        if needs_reset {
+            assert_eq!(arrived, Arrived::Untaken);
+            assert_eq!(b.rows[0].state, State::Listen);
+            assert_eq!(b.owed_len, RESETS);
+            let mut out = [0; 60];
+            assert!(b.pull(&mut out, 0).is_some());
+            assert_eq!(b.take(&A_TO_B, &packet, Syns::Taken, 0), Arrived::Row(0));
+            assert_eq!(b.rows[0].state, State::Listen);
+            assert_eq!(b.rows[0].take_report(), None);
+            let replies = drain(&mut b, 0);
+            assert_eq!(replies.len(), RESETS);
+            let reset = replies.last().unwrap().0.fields;
+            assert_eq!(reset.source_port, 80);
+            assert_eq!(reset.flags & (F_RST | F_SYN | F_ACK), F_RST | F_ACK);
+            assert_eq!(reset.acknowledgment, 7001);
+        } else {
+            assert_eq!(arrived, Arrived::Row(0));
+            assert_eq!(b.rows[0].state, State::SynReceived);
+            assert_eq!(b.owed_len, RESETS);
+        }
+    }
+}
+
 /// A SYN with MSS 0 that would reopen a TIME-WAIT row is answered with a
 /// reset; the row stays in TIME-WAIT.
 #[test]
