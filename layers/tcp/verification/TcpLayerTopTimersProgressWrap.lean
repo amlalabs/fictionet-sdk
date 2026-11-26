@@ -726,6 +726,37 @@ theorem owes_prepare_of_deferred_owed_of_cold_walk
 
 #print axioms owes_prepare_of_deferred_owed_of_cold_walk
 
+/-- Successful offers at each visited slot discharge the prepare obligation
+of a nonempty owed queue, including when its head is deferred. -/
+theorem owes_prepare_of_owed_pos_of_row_offers
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (rel : TcpTopRel mem laws config key s l h) (positive : 0 < s.owed_len.val)
+    (count : Usize) (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (Ready : Tcp M Bf Rn Rw Ow → Prop)
+    (start : Ready (TcpLayerTopTimersChosen.stepped s now))
+    (offer : ∀ current i, Ready current → i < count →
+      ∃ offered next, Tcp.offer mem current i (effNow s now) = ok (offered, next) ∧ Ready next) :
+    OwesPrepare (tcpTakes mem) s now := by
+  by_cases mask : (s.deferred_mask &&& DEFERRED_OWED) = 0#u8
+  · exact owes_prepare_of_owed_pos_no_def_owed mem now rel positive (.inl mask)
+  by_cases deferred : s.deferred_at = effNow s now
+  · let clocked := TcpLayerTopTimersChosen.stepped s now
+    have clockedRows : clocked.rows = s.rows := by
+      unfold clocked TcpLayerTopTimersChosen.stepped
+      split <;> rfl
+    have clockedCount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count clocked.rows = ok count := by
+      rw [clockedRows, counted]
+    obtain ⟨_, _, walked, _⟩ := choose_rows_cold_of_offer mem clocked (effNow s now) count clockedCount
+      Ready (fun _ => True) start trivial (by
+        intro current i ready bound
+        obtain ⟨offered, next, offeredEq, nextReady⟩ := offer current i ready bound
+        exact ⟨offered, next, offeredEq, nextReady, fun _ _ _ _ => trivial⟩)
+    exact owes_prepare_of_deferred_owed_of_cold_walk mem now rel positive mask deferred walked
+  · exact owes_prepare_of_owed_pos_no_def_owed mem now rel positive (.inr deferred)
+
+#print axioms owes_prepare_of_owed_pos_of_row_offers
+
 /-- A full reset queue can prepare its head even if deferred at the current
 clock, when every row is quiet and any pending row reset is blocked by the
 full queue. The cold scan is executed before the native reset fallback. -/
