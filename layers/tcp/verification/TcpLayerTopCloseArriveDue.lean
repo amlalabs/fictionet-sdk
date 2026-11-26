@@ -3,6 +3,7 @@ import TcpLayerTopTimersTickRelCalm
 import TcpLayerTopTimersReset
 import TcpLayerTopCloseSpec
 import TcpLayerTopCloseArriveUntaken
+import TcpLayerTopCloseArriveCommon
 import TcpLayerTopHandshakeSynRecvTake
 import TcpLayerTopHandshakeSynRecvFront
 import TcpLayerTopHandshakeTakeRow
@@ -302,8 +303,82 @@ theorem time_wait_arrival_after_tick {M Bf Rn Rw Ow : Type}
       s steppedHost after net bytes sy ce now clock decoded seg i step stepAfter
       decode segment keepSegment findBefore tick lookupAfter
 
+/-- The native public arrival reaches the tick continuation through the
+actual CE or folded-header route. The snapshot used for the tick retains
+the original history and the row table returned by that route. -/
+def TimeWaitTransportAfterTick {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (b : Bl) (i : Usize) : Prop :=
+  ∃ proto dg src dst net bytes sy start,
+    b = .Upward (.Transport proto dg) ∧
+    fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
+    network_of src dst = ok (some net) ∧
+    fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes ∧
+    syns_of dg = ok sy ∧
+    TimeWaitArrivalAfterTick (mem := mem) (laws := laws) (config := config) (key := key)
+      (s := start) (l := l) (h := h) now b i ∧
+    ∀ result after,
+      Tcp.take_general mem start net bytes sy (TcpLayerTopCloseArriveCommon.dgCeBit dg) now =
+        ok (result, after) →
+      (tcpTakes mem).arrive s now b = ok (.Done, after)
+
+theorem time_wait_transport_after_tick {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
+    (target : TargetsRow mem s b i row hasFin)
+    (deadline : TcpLayerTopCloseSpec.isTimeWaitDue row (effNow s now) = true) :
+    TimeWaitTransportAfterTick (mem := mem) (laws := laws) (config := config) (key := key)
+      (s := s) (l := l) (h := h) now b i := by
+  obtain ⟨state, _⟩ := (TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff row (effNow s now)).mp deadline
+  obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, input, addresses, network, datagram,
+    decode, syns, keep, find, slot, fin⟩ := target
+  let ce := TcpLayerTopCloseArriveCommon.dgCeBit dg
+  have ceRead : ce_of net dg = ok ce :=
+    TcpLayerTopCloseArriveCommon.ce_of_eq_dgCeBit addresses network
+  have phase : IsClosingState row.state ∨ (IsOpenDataState row.state ∧ hasFin = true) :=
+    Or.inl (by rw [state]; trivial)
+  obtain ⟨rows, same, takes⟩ :=
+    take_with_ce_phase3_to_general_received mem laws s net bytes sy ce now decode find slot fin phase
+  let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
+  let clock := effNow s now
+  let clocked : Tcp M Bf Rn Rw Ow := { start with clock := clock }
+  change Tcp.take_with_ce mem s net bytes sy ce now =
+    Tcp.take_general mem clocked net bytes sy ce clock at takes
+  have equiv : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem start s :=
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2⟩
+  have startRel := TcpLayerTopHandshakeRowSpecs.tcpTopRel_of_rowsEquiv equiv rel
+  have startFind := find_for_congr_ok mem (s1 := start) same net _ _ find
+  have startSlot : SlotSome mem start i row := by
+    obtain ⟨count, counted, bounds, read⟩ := slot
+    exact ⟨count, same.1.trans counted, bounds, (same.2 i).trans read⟩
+  have startTarget : TargetsRow mem start b i row hasFin :=
+    ⟨proto, dg, src, dst, net, bytes, decoded, sy, input, addresses, network, datagram, decode,
+      syns, keep, startFind, startSlot, fin⟩
+  have clockStart : Tcp.step_clock mem start now = ok (clock, clocked) := by
+    unfold Tcp.step_clock clocked clock effNow
+    split <;> rfl
+  have clockClocked : Tcp.step_clock mem clocked clock = ok (clock, clocked) := by
+    unfold Tcp.step_clock
+    simp [clocked]
+  have general : Tcp.take_general mem start net bytes sy ce now =
+      Tcp.take_general mem clocked net bytes sy ce clock := by
+    unfold Tcp.take_general
+    simp only [clockStart, clockClocked]
+  refine ⟨proto, dg, src, dst, net, bytes, sy, start, input, addresses, network, datagram, syns,
+    time_wait_arrival_after_tick now b startRel startTarget deadline, ?_⟩
+  intro result after run
+  rw [input]
+  exact takes_arrive_of_take_with_ce mem s after now proto dg addresses network datagram syns ceRead
+    (takes.trans (general.symm.trans run))
+
 #print axioms take_general_after_tick_listener_spec
 #print axioms time_wait_arrival_tick
 #print axioms time_wait_arrival_after_tick
+#print axioms time_wait_transport_after_tick
 
 end TcpLayerTopCloseArriveDue
