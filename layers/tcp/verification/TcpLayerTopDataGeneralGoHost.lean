@@ -364,7 +364,7 @@ open TcpLayerTopDataRunsMem (inBoard boardSeqs)
 /-- The fields of a row that the `Go` tail after the ACK check never writes. -/
 def ackView {B E : Type} (x : conn.Conn B E) :=
   (x.sacked, x.send, x.ack_delay_ms, x.challenge, x.congestion, x.cc, x.ends, x.tx_base_sum,
-    x.tx_max_len, x.rtt_config, x.timers.persist, x.timers.time_wait, x.reopen.tw_at_far, x.state)
+    x.tx_max_len, x.rtt_config, x.timers.persist, x.timers.time_wait, x.reopen.tw_at_far, x.state, x.ecn.timer_hold)
 
 /-- The established pre-FIN receive tail keeps the ACK view, RTT state,
 clock, retransmission deadline, Karn marker and timestamp agreement. -/
@@ -489,14 +489,18 @@ theorem go_slice_ack_view_with_retransmit {B E : Type}
         { c4 with ecn := { tailEcn c4 sg with ece_owed := true } }
       rw [hc5a hce.1 hce.2] at hm5
       obtain rfl := TcpLayerArrive.ok_inj hm5
-      rfl
+      dsimp only [view, ackView]
+      unfold tailEcn
+      split <;> rfl
     · have hoff : ce = true → c4.agreed.ecn = .Off := by
         intro hc
         cases he : c4.agreed.ecn
         · rfl
         · exact absurd ⟨hc, he⟩ hce
       rw [hc5b hoff]
-      rfl
+      dsimp only [view, ackView]
+      unfold tailEcn
+      split <;> rfl
   -- The text stage.
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hmin : min c.recv.edge.val
@@ -585,7 +589,7 @@ theorem go_slice_persist_wake {B E : Type}
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes
   simp only [ackView, Prod.mk.injEq] at view
-  obtain ⟨_, send, _, _, _, _, _, _, _, config, persistTail, timeWaitTail, farTail, stateTail⟩ := view
+  obtain ⟨_, send, _, _, _, _, _, _, _, config, persistTail, timeWaitTail, farTail, stateTail, _⟩ := view
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -1262,6 +1266,82 @@ theorem go_slice_rto_range {B E : Type}
 
 #print axioms go_slice_rto_range
 
+/-- A full ECE ACK that keeps the ECN hold supplies the actual receive
+row's timeout floor using its post-sample timeout, without retaining an old
+estimator equality. -/
+theorem go_slice_full_ece_rto_floor {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {reply : arrive.Reply}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hwf : RingWf lwB c.recv.buffer)
+    (hruns : RunsInv lwE c.recv.early c.recv.next.val
+      (min c.recv.edge.val
+        (c.recv.next.val + ((lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val))))
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)
+    (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
+    (hseg : SegRel sg arv.segment)
+    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (synAcked : c.send.iss.val < c.send.una.val)
+    (config : c.rtt_config =
+      { granularity := 1#u64, initial_rto := 1000#u64,
+        minimum := 1000#u64, maximum := some 60000#u64 })
+    (floor : 1000 ≤ c.rtt.rto.val) (cap : c.rtt.rto.val ≤ 60000)
+    (lifted : seq.lift_seq c.send.una sg.ack = ok c.send.max)
+    (outstanding : c.send.una.val < c.send.max.val)
+    (ece : ((match c.agreed.ecn with | .Off => false | .On => true) &&
+      ((sg.flags &&& arrive.ECE) != 0#u8)) = true)
+    (held : c'.ecn.timer_hold = true) :
+    ∃ t, t ≤ c'.now.val ∧
+      min (t + max 1000 c'.rtt.rto.val) seq.FAR.val ≤ c'.timers.retransmit.val := by
+  obtain ⟨view, sameRtt, sameNow, sameTimer, _, _, _⟩ :=
+    go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
+      hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes
+  simp only [ackView, Prod.mk.injEq] at view
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, sameHold⟩ := view
+  have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
+  have native := TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_full_ece_deadline
+    iR iM eR eM lwB lwE c sg sack sack_len c.send.max
+    (by have := env.una_le_max; omega) env.cold env.send_buf env.sacked env.iss_lo
+    (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+    env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+    (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+    env.cong env.rtt_valid env.rtt_bounded flight c2 hest synAcked outstanding rfl lifted hgo ece
+    (sameHold.symm.trans held)
+  have rtoSame : TcpLayerTopCloseSpec.connRtoU64 c' = TcpLayerTopCloseSpec.connRtoU64 c2 := by
+    unfold TcpLayerTopCloseSpec.connRtoU64
+    rw [sameRtt]
+  have bound : (core.num.U64.saturating_add c'.now (TcpLayerTopCloseSpec.connRtoU64 c')).val ≤ c'.timers.retransmit.val := by
+    rw [sameNow, rtoSame, sameTimer]
+    exact native
+  have range := go_slice_rto_range lwB lwE env hm hwf hruns hroom hle hedge
+    hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes synAcked config floor cap
+  have far : 60000 ≤ seq.FAR.val := by
+    unfold seq.FAR
+    decide
+  have clamp : min c'.rtt.rto.val seq.FAR.val = c'.rtt.rto.val := Nat.min_eq_left (by omega)
+  rw [TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far, TcpLayerTopDataGeneralGo.connRtoU64_val_far, clamp] at bound
+  refine ⟨c'.now.val, le_rfl, ?_⟩
+  simpa only [Nat.max_eq_right range.1] using bound
+
+#print axioms go_slice_full_ece_rto_floor
+
 open TcpLayerTopCloseArriveAckSpec TcpLayerTopDataGeneralGoLog
   TcpLayerTopDataGeneralGoAckObs TcpLayerTopFrame in
 /-- When the native ACK selects no sample, the receive and its reaction keep
@@ -1803,7 +1883,7 @@ theorem go_slice_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1
       hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes
   simp only [ackView, Prod.mk.injEq] at hv
-  obtain ⟨e_sk, e_send, e_ad, e_ch, e_cg, e_cc, e_ends, e_tbs, e_tml, rowRttConfig, _, _, _, _⟩ := hv
+  obtain ⟨e_sk, e_send, e_ad, e_ch, e_cg, e_cc, e_ends, e_tbs, e_tml, rowRttConfig, _, _, _, _, _⟩ := hv
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
