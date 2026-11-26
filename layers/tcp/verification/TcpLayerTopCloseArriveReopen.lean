@@ -418,9 +418,9 @@ private theorem optionChoice_head_map {α : Type} (l : List α) :
   | nil => trivial
   | cons h t => exact List.mem_cons_self ..
 
-private theorem canReopenTw_flags_facts {B E : Type} {row : conn.Conn B E}
+private theorem reopenTwScope_flags_facts {B E : Type} {row : conn.Conn B E}
     {seg : arrive.Seg} {segSpec : TcpProtoSpec.Segment}
-    (hcan : canReopenTw row seg = true)
+    (hscope : reopenTwScope row seg = true)
     (hfl : segSpec.header.flags = TcpProtoSpec.Flags.ofNat seg.flags.val) :
     segSpec.header.flags.syn = true ∧
     segSpec.header.flags.ack = false ∧
@@ -428,7 +428,7 @@ private theorem canReopenTw_flags_facts {B E : Type} {row : conn.Conn B E}
     segSpec.header.flags.fin = false ∧
     segSpec.isSyn = true ∧
     segSpec.isInitialSyn = true := by
-  have scope := (Bool.and_eq_true_iff.mp hcan).1
+  have scope := hscope
   simp only [reopenTwScope, TcpLayerTier1.timeWaitSynScope, Bool.and_eq_true,
     Bool.not_eq_true'] at scope
   obtain ⟨⟨⟨hsyn, hack⟩, hrst⟩, hfin⟩ := scope.2
@@ -438,6 +438,18 @@ private theorem canReopenTw_flags_facts {B E : Type} {row : conn.Conn B E}
   have hf : segSpec.header.flags.fin = false := by simpa only [hfl] using hfin
   refine ⟨hs, ha, hr, hf, hs, ?_⟩
   simp [Segment.isInitialSyn, hs, ha]
+
+private theorem canReopenTw_flags_facts {B E : Type} {row : conn.Conn B E}
+    {seg : arrive.Seg} {segSpec : TcpProtoSpec.Segment}
+    (hcan : canReopenTw row seg = true)
+    (hfl : segSpec.header.flags = TcpProtoSpec.Flags.ofNat seg.flags.val) :
+    segSpec.header.flags.syn = true ∧
+    segSpec.header.flags.ack = false ∧
+    segSpec.header.flags.rst = false ∧
+    segSpec.header.flags.fin = false ∧
+    segSpec.isSyn = true ∧
+    segSpec.isInitialSyn = true :=
+  reopenTwScope_flags_facts (Bool.and_eq_true_iff.mp hcan).1 hfl
 
 private theorem tsValues_eq_filterMap (s : TcpProtoSpec.Segment) :
     s.tsValues = s.options.filterMap TcpSegmentRfc.tsOf := rfl
@@ -491,10 +503,13 @@ private theorem reopen_recvOk_old {M Bf Rn Rw Ow : Type}
     (hstmp_eq : seg.stamps = (decoded.options.timestamps.map fun ts => (ts.value, ts.echo)))
     (hdis_f : discardsSyn (dgArrival dg net segSpec) = false)
     (hloc_f : (segSpec.header.flags.syn && (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false)
-    (hcan : canReopenTw row seg = true) (action : RxAction)
-    (reply : action = .reopen ∨
-      noSendRoom (tsUsedWith row.settings.offer_timestamps segSpec) segSpec = true ∧
-      action = .replyRst) :
+    (action : RxAction)
+    (outcome : (canReopenTw row seg = true ∧ (action = .reopen ∨
+        noSendRoom (tsUsedWith row.settings.offer_timestamps segSpec) segSpec = true ∧
+        action = .replyRst)) ∨
+      (reopenTwScope row seg = true ∧ TcpLayerTier1.timeWaitSynFresh row seg = false ∧
+        tsOkNow inc.agreed inc.proto =
+          (match row.agreed.stamps with | .On => true | .Off => false) ∧ action = .dropSilent)) :
     ∃ x_reop : Rx,
       x_reop.t = now1.val ∧
       x_reop.bytes = tcpOcts bytes.val ∧
@@ -525,7 +540,9 @@ private theorem reopen_recvOk_old {M Bf Rn Rw Ow : Type}
   have hpf_eq : peerFinSeq inc.agreed inc.proto = some (UInt32.ofNat row.recv.next.val - 1) := by
     have h1 := peerFinSeq_eq_rcvNxt_sub_one het0.2.2.2.2.1 hrs hrs_fd
     rw [← hrs_nxt]; exact h1
-  obtain ⟨_, hack, hrst, _, _, hisInit⟩ := canReopenTw_flags_facts hcan hfl_eq
+  have eligible : reopenTwScope row seg = true :=
+    outcome.elim (fun opened => (Bool.and_eq_true_iff.mp opened.1).1) And.left
+  obtain ⟨_, hack, hrst, _, _, hisInit⟩ := reopenTwScope_flags_facts eligible hfl_eq
   have hIncoming : segSpec.tsValues.head? = seg.stamps.map fun pair =>
       (UInt32.ofNat pair.1.val, UInt32.ofNat pair.2.val) := by
     rw [tsValues_eq_filterMap, ← hrep.ts, hstmp_eq]
@@ -551,9 +568,20 @@ private theorem reopen_recvOk_old {M Bf Rn Rw Ow : Type}
       rw [hState] at existsState
       cases existsState
     | some state => exact congrArg some (hTsRead.2.2.2.2.2.2 state hState).1
-  have hHonor := TcpLayerTier1.timeWaitSynFresh_honor row seg inc.agreed inc.proto segSpec
-    (offer := row.settings.offer_timestamps) rfl hseq_eq hpf_eq hIncoming hOld
-    (Bool.and_eq_true_iff.mp hcan).2
+  have hDecision : if rfc6191Honor row.settings.offer_timestamps inc.agreed inc.proto segSpec then
+      action = .reopen ∨ noSendRoom (tsUsedWith row.settings.offer_timestamps segSpec) segSpec = true ∧
+        action = .replyRst
+    else action = .dropSilent := by
+    rcases outcome with ⟨fresh, reply⟩ | ⟨_, stale, stamps, reply⟩
+    · have honor := TcpLayerTier1.timeWaitSynFresh_honor row seg inc.agreed inc.proto segSpec
+        (offer := row.settings.offer_timestamps) rfl hseq_eq hpf_eq hIncoming hOld
+        (Bool.and_eq_true_iff.mp fresh).2
+      simpa only [honor, ↓reduceIte] using reply
+    · have honor := TcpLayerTier1.timeWaitSynFresh_eq_honor row seg inc.agreed inc.proto segSpec
+        (offer := row.settings.offer_timestamps) rfl hseq_eq hpf_eq hIncoming stamps
+        (fun enabled => (hOld enabled).2)
+      rw [← honor, stale]
+      exact reply
   let rcvNxt : UInt32 := UInt32.ofNat row.recv.next.val
   classical
   let inWin : Bool := decide (acceptable rcvNxt 0 segSpec = true ∨
@@ -587,7 +615,7 @@ private theorem reopen_recvOk_old {M Bf Rn Rw Ow : Type}
     · dsimp only; split <;> [split <;> rfl; rfl]
     · dsimp only; split <;> [split <;> rfl; (split <;> rfl)]
   have notProcess : action ≠ .process := by
-    rcases reply with rfl | ⟨_, rfl⟩ <;> decide
+    rcases outcome with ⟨_, rfl | ⟨_, rfl⟩⟩ | ⟨_, _, _, rfl⟩ <;> decide
   have hnot_hs : isHandshakeSyn inc.proto x_reop = false := by
     unfold isHandshakeSyn crossingSynAck
     simp only [x_reop, Rx.seg, dgArrival, d, dPre, Segment.isSynAck, hack, Bool.and_false,
@@ -630,8 +658,7 @@ private theorem reopen_recvOk_old {M Bf Rn Rw Ow : Type}
     refine ⟨htw_proto, hisInit, hrst, Or.inr ⟨rfl, ?_⟩⟩
     change if rfc6191Honor row.settings.offer_timestamps inc.agreed inc.proto segSpec then
       twReopenOk x_reop else _
-    rw [hHonor]
-    exact reply
+    exact hDecision
   · intro h; cases h
   · intro h; rw [hsy_t] at h; cases h
   · intro _
@@ -1297,8 +1324,8 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
   -- Construct `x_reop`, `y_syn`, `m`, `aNew`, `xTag`, `es`, `cs'`
   let net' := netSwap (TcpSegmentRfc.netOf net)
   obtain ⟨x_reop, hxt, hxb, hxs, hxarr, hxact, hxoffer, hxchallenge, hrecv_old⟩ :=
-    reopen_recvOk_old hR hact htw hrec_net hrep hseq_s hfl_s hstmp_d hdis_f hloc_f hcan
-      .reopen (Or.inl rfl)
+    reopen_recvOk_old hR hact htw hrec_net hrep hseq_s hfl_s hstmp_d hdis_f hloc_f
+      .reopen (Or.inl ⟨hcan, Or.inl rfl⟩)
   let aNew : Agreed :=
     { sendMss := (decoded.options.mss.map (·.val)).getD (defaultSendMss net'.version)
       rcvShift := if decoded.options.window_scale.isSome then tcpShiftFor config.receive_bytes.val else 0
