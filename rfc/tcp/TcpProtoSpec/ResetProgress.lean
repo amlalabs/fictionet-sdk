@@ -199,7 +199,7 @@ theorem pathLimit_ge (cfg : LocalConfig) (p : List Event) (h0 : fixedHeaderLen �
 
 theorem pathLimit_valid {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {net : Network} {tolPpm : Nat} {a : Agreed} {tr : List Event}
-    (hv : ValidTrace cfgOf secret net tolPpm a tr) : fixedHeaderLen ≤ pathLimit (cfgOf secret) tr := by
+    (hv : ValidTrace cfgOf secret net tolPpm a tr) : fixedHeaderLen ≤ pathLimit ((cfgOf secret).pathVersion net.version) tr := by
   apply pathLimit_ge _ _ hv.2.2.2.2.1
   intro e he t n hn
   obtain ⟨q, hq⟩ := withPrefixAux_mem [] tr e he
@@ -372,13 +372,13 @@ theorem reset_sendOk {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : 
   refine ⟨resetTx_encodes net o _, reset_sendRules _ a tr net o _ hown, ?_, ?_, ?_, ?_⟩
   · intro _ _
     refine ⟨rfl, ?_⟩
-    show (resetTx net o (lastTime tr)).bytes.length + 0 ≤ pathLimit (cfgOf secret) tr
+    show (resetTx net o (lastTime tr)).bytes.length + 0 ≤ pathLimit ((cfgOf secret).pathVersion net.version) tr
     rw [hlen]
     exact hpl
   · show (resetTx net o (lastTime tr)).bytes.length + 0 ≤ _
     rw [hlen]
     exact hmax
-  · show (resetTx net o (lastTime tr)).bytes.length + 0 ≤ pathLimit (cfgOf secret) tr
+  · show (resetTx net o (lastTime tr)).bytes.length + 0 ≤ pathLimit ((cfgOf secret).pathVersion net.version) tr
     rw [hlen]
     exact hpl
   · unfold SegmentSizeOk

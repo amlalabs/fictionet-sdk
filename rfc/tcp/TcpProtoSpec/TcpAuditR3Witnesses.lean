@@ -4485,7 +4485,9 @@ theorem fragmentation_needed_updates_limit :
     rfl | rfl | rfl | rfl | rfl | rfl <;> try cases hi
   dsimp only
   rw [show (pathFeedbackFlight ++ [Entry.icmp 22 pathFeedbackNotice,
-    .wire (.pathMtuReduced 22 500)]).take 4 = pathFeedbackFlight from rfl, pathFeedbackRead]
+    .wire (.pathMtuReduced 22 500)]).take 4 = pathFeedbackFlight from rfl,
+    show exWireConfig.pathVersion (if pathFeedbackNotice.ipv6 = true then .v6 else .v4) =
+      exWireConfig from rfl, pathFeedbackRead]
   rfl
 
 set_option maxRecDepth 4096 in
@@ -4496,7 +4498,9 @@ theorem fragmentation_needed_old_limit_rejected :
   have missing := h 4 22 pathFeedbackNotice rfl
   dsimp only at missing
   rw [show (pathFeedbackFlight ++ [Entry.icmp 22 pathFeedbackNotice,
-    .user 23 .status]).take 4 = pathFeedbackFlight from rfl, pathFeedbackRead] at missing
+    .user 23 .status]).take 4 = pathFeedbackFlight from rfl,
+    show exWireConfig.pathVersion (if pathFeedbackNotice.ipv6 = true then .v6 else .v4) =
+      exWireConfig from rfl, pathFeedbackRead] at missing
   cases missing
 
 #print axioms fragmentation_needed_updates_limit
@@ -4537,7 +4541,9 @@ theorem nonreducing_ipv4_mtu_reports_are_ignored (mtu : Nat)
         (pathLimit exWireConfig (proj pathFeedbackFlight)) = none := by
       rcases amount with rfl | rfl <;> decide +kernel
     rw [show (pathFeedbackFlight ++ [Entry.icmp 22 (pathNoticeWithMtu mtu),
-      .user 23 .status]).take 4 = pathFeedbackFlight from rfl, ignored]
+      .user 23 .status]).take 4 = pathFeedbackFlight from rfl,
+    show exWireConfig.pathVersion (if (pathNoticeWithMtu mtu).ipv6 = true then .v6 else .v4) =
+        exWireConfig from rfl, ignored]
     intro next limit contradict
     cases contradict
   · rcases amount with rfl | rfl <;> decide +kernel
@@ -4554,7 +4560,9 @@ theorem nonreducing_ipv4_mtu_report_does_not_authorize_reduction :
   have ignored : (pathNoticeWithMtu 1600).pathMtuFeedback agreed (proj pathFeedbackFlight)
       (pathLimit exWireConfig (proj pathFeedbackFlight)) = none := by decide +kernel
   rw [show (pathFeedbackFlight ++ [Entry.icmp 22 (pathNoticeWithMtu 1600),
-      .wire (.pathMtuReduced 22 900)]).take 4 = pathFeedbackFlight from rfl, ignored] at reaction
+      .wire (.pathMtuReduced 22 900)]).take 4 = pathFeedbackFlight from rfl,
+      show exWireConfig.pathVersion (if (pathNoticeWithMtu 1600).ipv6 = true then .v6 else .v4) =
+      exWireConfig from rfl, ignored] at reaction
   exact reaction 22 900 rfl
 
 set_option maxRecDepth 4096 in
@@ -4574,7 +4582,9 @@ theorem legacy_ipv4_mtu_allows_different_reductions (limit : Nat) (floor : 48 �
     obtain ⟨rfl, rfl, rfl⟩ := pathNoticeIndex _ _ (by intro _ _ impossible; cases impossible) found
     dsimp only
     rw [show (pathFeedbackFlight ++ [Entry.icmp 22 (pathNoticeWithMtu 0),
-      .wire (.pathMtuReduced 22 limit)]).take 4 = pathFeedbackFlight from rfl, legacyPathNoticeRead]
+      .wire (.pathMtuReduced 22 limit)]).take 4 = pathFeedbackFlight from rfl,
+    show exWireConfig.pathVersion (if (pathNoticeWithMtu 0).ipv6 = true then .v6 else .v4) =
+      exWireConfig from rfl, legacyPathNoticeRead]
     exact Or.inl ⟨limit, floor, lower, rfl⟩
   · change min 1500 limit = limit
     exact Nat.min_eq_right (Nat.le_of_lt lower)
@@ -4590,7 +4600,9 @@ theorem legacy_ipv4_mtu_rejects_unsafe_reductions (limit : Nat)
   have reaction := ok 4 22 (pathNoticeWithMtu 0) rfl
   dsimp only at reaction
   rw [show (pathFeedbackFlight ++ [Entry.icmp 22 (pathNoticeWithMtu 0),
-      .wire (.pathMtuReduced 22 limit)]).take 4 = pathFeedbackFlight from rfl, legacyPathNoticeRead] at reaction
+      .wire (.pathMtuReduced 22 limit)]).take 4 = pathFeedbackFlight from rfl,
+    show exWireConfig.pathVersion (if (pathNoticeWithMtu 0).ipv6 = true then .v6 else .v4) =
+      exWireConfig from rfl, legacyPathNoticeRead] at reaction
   rcases reaction with ⟨chosen, floor, lower, record⟩ | ⟨below, _⟩
   · have same : limit = chosen := by
       change some (Entry.wire (.pathMtuReduced 22 limit)) =

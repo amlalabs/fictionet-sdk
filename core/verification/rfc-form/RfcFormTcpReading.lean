@@ -422,6 +422,8 @@ configuration (`receive_bytes`) and secret key (`key`).
 SYN MSS `1220` satisfies `v + 20 ≤ mmsR`, RFC 9293 §3.7.1). -/
 noncomputable def tcpLocalConfigOf (receiveBytes : Usize)
     (key : Std.Array U8 32#usize) : LocalConfig where
+  initialPathLimit := 1480
+  initialIpv6PathLimit := some 1240
   mmsR := 1480
   rcvBuff := receiveBytes.val
   rcvShiftWanted := tcpShiftFor receiveBytes.val
@@ -436,6 +438,11 @@ noncomputable def tcpLocalConfigOf (receiveBytes : Usize)
   ackThrottle := true
   rfc6191 := true
   timestampsForNew := false
+
+theorem tcpLocalConfigOf_path_limits (receiveBytes : Usize) (key : Std.Array U8 32#usize) :
+    pathLimit ((tcpLocalConfigOf receiveBytes key).pathVersion .v4) [] = 1480 ∧
+    pathLimit ((tcpLocalConfigOf receiveBytes key).pathVersion .v6) [] = 1240 :=
+  ⟨rfl, rfl⟩
 
 /-- Named cryptographic assumption (RFC 6528 §3 / RFC 9293 §3.4.1 MUST-9):
 20-round ChaCha20 keyed ISN hash (`tcpIsnOffset`) is a PRF whose output on

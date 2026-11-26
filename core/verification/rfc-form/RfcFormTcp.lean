@@ -363,7 +363,8 @@ def ValidTraceUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
   ConnectionPortsOk tr ∧ fixedHeaderLen ≤ (cfgOf secret).mmsR ∧ (cfgOf secret).mmsR ≤ maxSegmentLen net ∧
   (∀ cap, (cfgOf secret).maxSndWndCap = some cap →
     (sndState a tr).maxWnd ≤ cap ∧ cap ≤ 65535 * 2 ^ maxShift) ∧
-  fixedHeaderLen ≤ (cfgOf secret).initialPathLimit ∧ (cfgOf secret).initialPathLimit ≤ maxSegmentLen net ∧
+  fixedHeaderLen ≤ ((cfgOf secret).pathVersion net.version).initialPathLimit ∧
+  ((cfgOf secret).pathVersion net.version).initialPathLimit ≤ maxSegmentLen net ∧
   TimesOk tr ∧
   ((txs tr).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
     TsClockOk (cfgOf secret).clock tolPpm (bytesSent tr) mslMs) ∧
