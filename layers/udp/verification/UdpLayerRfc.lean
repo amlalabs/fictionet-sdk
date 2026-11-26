@@ -2505,6 +2505,22 @@ def checkedOf : Entry → Bool
   | .Outbound _ .Held _ _ _ => true
   | _ => false
 
+/-- The Source Port a queued entry was queued from. -/
+def portOfEntry : Entry → U16
+  | .Outbound sp _ _ _ _ => sp
+  | .Datagram _ _ _ => 0#u16
+
+/-- What `goes_unspecified` answers: `bootstrap_send`, under the port the
+datagram was queued from. -/
+def goesOf {M P : Type} (s : Socket M P) (m : Meta) : Bool :=
+  bootSendOf s.bootstrap m.local m.remote && decide (portOfEntry m.entry = s.port)
+
+theorem goes_unspecified_eq {M P : Type} (s : Socket M P) (m : Meta) :
+    goes_unspecified s m = ok (goesOf s m) := by
+  unfold goes_unspecified goesOf
+  rcases m.entry with ⟨sp, sc, t, hl, df⟩ | ⟨a, b, k⟩ <;>
+    simp only [bootstrap_send_eq, portOfEntry, bind_ok] <;> congr
+
 /-- `sendable`: the source checked when the datagram was queued, or
 `source_ok`, and the datagram fits. -/
 theorem sendable_eq {X M P R A : Type} (refM : core.convert.AsRef M (Slice Meta))
@@ -2573,10 +2589,10 @@ theorem boots_eq {X M P R A : Type} (b : Bootstrap) (refM : core.convert.AsRef M
     (self : Udp X M P R A) (at' : Usize) (s : Socket M P) (m : Meta)
     (hs : rowsI.row self.rows at' = ok (some s)) :
     Udp.boots ⟨ok b, refM, mutM, refP, mutP, rowsI, refA⟩ self at' m =
-      ok (unspecOf m.entry && acquiringOf b && bootSendOf s.bootstrap m.local m.remote) := by
+      ok (unspecOf m.entry && acquiringOf b && goesOf s m) := by
   unfold Udp.boots
   rw [unspecified_source_spec b refM mutM refP mutP rowsI refA m]
-  cases unspecOf m.entry <;> cases acquiringOf b <;> simp [hs, bootstrap_send_eq]
+  cases unspecOf m.entry <;> cases acquiringOf b <;> simp [hs, goes_unspecified_eq]
 
 /-- What `sendable_unspecified` answers (`boots_eq`, then `fits_family`). -/
 theorem sendable_unspecified_eq {X M P R A : Type} (b : Bootstrap) (refM : core.convert.AsRef M (Slice Meta))
@@ -2585,7 +2601,7 @@ theorem sendable_unspecified_eq {X M P R A : Type} (b : Bootstrap) (refM : core.
     (self : Udp X M P R A) (at' : Usize) (s : Socket M P) (m : Meta)
     (hs : rowsI.row self.rows at' = ok (some s)) :
     Udp.sendable_unspecified ⟨ok b, refM, mutM, refP, mutP, rowsI, refA⟩ self at' m =
-      if unspecOf m.entry && acquiringOf b && bootSendOf s.bootstrap m.local m.remote then
+      if unspecOf m.entry && acquiringOf b && goesOf s m then
         fits_family m.remote m.len self.size4_max self.size6_max
       else ok false := by
   unfold Udp.sendable_unspecified
@@ -2680,7 +2696,7 @@ theorem prepare_spec {X M P R A : Type} (refM : core.convert.AsRef M (Slice Meta
             ((unspecOf m.entry && acquiringOf b) = false ∧
               Udp.sendable ⟨ok b, refM, mutM, refP, mutP, rowsI, refA⟩ self m = ok false ∨
              (unspecOf m.entry && acquiringOf b) = true ∧
-              (bootSendOf s.bootstrap m.local m.remote = false ∨
+              (goesOf s m = false ∨
                fits_family m.remote m.len self.size4_max self.size6_max = ok false))
       | some h => ∃ at' s met m i rq, self1.chosen = at' ∧ at'.val < n.val ∧
           rowsI.row self1.rows at' = ok (some s) ∧ s.tx.len ≠ 0#usize ∧
@@ -2691,7 +2707,7 @@ theorem prepare_spec {X M P R A : Type} (refM : core.convert.AsRef M (Slice Meta
             (∃ addrR, resolved m.local self1.source4 self1.source6 = ok addrR ∧
               send_of addrR m.remote m.entry i false = ok rq) ∨
            (unspecOf m.entry && acquiringOf b) = true ∧
-            bootSendOf s.bootstrap m.local m.remote = true ∧
+            goesOf s m = true ∧
             fits_family m.remote m.len self1.size4_max self1.size6_max = ok true ∧
             send_of m.local m.remote m.entry i true = ok rq) := by
   have hrow : ∀ i, ∃ o, rowsI.row self.rows i = ok o := fun i => by
@@ -2763,7 +2779,7 @@ theorem prepare_spec {X M P R A : Type} (refM : core.convert.AsRef M (Slice Meta
           rw [hc', hcv'.2 (hcv.1 rfl)]
     · rw [hu] at hus
       have hsu := sendable_unspecified_eq b refM mutM refP mutP rowsI refA self at' s m hs
-      cases hbs : bootSendOf s.bootstrap m.local m.remote
+      cases hbs : goesOf s m
       · rw [hu, hbs] at hsu
         refine ⟨none, { self with chosen := core.num.Usize.MAX }, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           Or.inr ⟨at', s, met, m, hatn, hs, hne, hmet, hmm, Or.inr ⟨hu, Or.inl hbs⟩⟩⟩
@@ -3199,7 +3215,7 @@ theorem send_rfc {X M P R A : Type}
             ((unspecOf m.entry && acquiringOf b) = false ∧
                 source_ok m.local m.remote self.source4 self.source6 = ok false ∨
               (unspecOf m.entry && acquiringOf b) = true ∧
-                bootSendOf s.bootstrap m.local m.remote = false ∨
+                goesOf s m = false ∨
               ∀ (f : Udp.Host.SendFacts) (req : Udp.Host.SendRequest),
                 req.destination.isV4 = (match (generalizing := false) m.remote with
                   | .V4 _ => true | .V6 _ => false) →
@@ -3309,7 +3325,7 @@ theorem send_rfc {X M P R A : Type}
               resolved m.local self1.source4 self1.source6 = ok src) ∨
             (unspecified_source (⟨ok b, refM, mutM, refP, mutP, rowsI, refA⟩ :
                 memory.Memory X M P R A) m = ok true ∧
-              bootstrap_send s.bootstrap m.local m.remote = ok true ∧ src = m.local)) ∧
+              goes_unspecified s m = ok true ∧ src = m.local)) ∧
           (∃ A, SameIp src m.remote A) ∧
           ((resolved m.local self.source4 self.source6 = ok src ∧
               (match (generalizing := false) src with
@@ -3361,12 +3377,14 @@ theorem send_rfc {X M P R A : Type}
         have hus : unspecified_source (⟨ok b, refM, mutM, refP, mutP, rowsI, refA⟩ :
             memory.Memory X M P R A) m = ok true := by
           rw [unspecified_source_spec, hu]
-        obtain ⟨hbsA, hv4, hz, hbc, ⟨A, hA⟩⟩ := bootSendOf_true hbs
+        have hbs' : bootSendOf s.bootstrap m.local m.remote = true := by
+          unfold goesOf at hbs; simp only [Bool.and_eq_true] at hbs; exact hbs.1
+        obtain ⟨hbsA, hv4, hz, hbc, ⟨A, hA⟩⟩ := bootSendOf_true hbs'
         have hmark : sc = .Unspecified ∧ b = .Acquiring := by
           rw [hent] at hu
           cases sc <;> cases b <;> simp [unspecOf, acquiringOf] at hu ⊢
         refine ⟨m.local, true, hrq.symm, Or.inl rfl,
-          Or.inr ⟨hus, by rw [bootstrap_send_eq, hbs], rfl⟩, ⟨A, hA⟩,
+          Or.inr ⟨hus, by rw [goes_unspecified_eq, hbs], rfl⟩, ⟨A, hA⟩,
           Or.inr ⟨rfl, rfl, hmark.1, hmark.2, hbsA, fun f hf => Or.inr ?_⟩⟩
         · rw [hostAddr_eq, hostAddr_eq]
           simp [Udp.Host.InitializationSend, hf, hv4, hz, hbc]

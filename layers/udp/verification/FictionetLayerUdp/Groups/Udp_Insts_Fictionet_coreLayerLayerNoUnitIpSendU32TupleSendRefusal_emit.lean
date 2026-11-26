@@ -79,7 +79,7 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
           if b
           then
             do
-            let b1 ← bootstrap_send s.bootstrap m.local m.remote
+            let b1 ← goes_unspecified s { m with entry := e }
             if b1
             then ok m.local
             else resolved m.local self.source4 self.source6

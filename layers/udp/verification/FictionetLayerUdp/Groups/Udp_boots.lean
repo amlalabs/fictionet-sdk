@@ -46,7 +46,7 @@ def Udp.boots
         self.rows «at»
     match o with
     | none => ok false
-    | some s => bootstrap_send s.bootstrap m.local m.remote
+    | some s => goes_unspecified s m
   else ok false
 
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::sendable_unspecified]:

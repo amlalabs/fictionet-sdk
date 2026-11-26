@@ -1938,6 +1938,29 @@ fn only_an_acquiring_binding_sends_from_the_unspecified_address() {
     ));
     u.end_bootstrap(0);
     assert!(u.prepare(0).is_none());
+    u.rows[0].tx.clear();
+    // Queued, then the socket closed and bound to another port with the
+    // permission again: the datagram queued from port 68 goes no more.
+    assert!(matches!(
+        send_from(&mut u, 68, Some(unspec), bcast, b"old"),
+        Some(FromUdp::Sent(SendOutcome::Refused(_)))
+    ));
+    assert_eq!(u.permit_bootstrap(0), Ok(()));
+    assert!(matches!(
+        send_from(&mut u, 68, Some(unspec), bcast, b"old"),
+        Some(FromUdp::Sent(SendOutcome::Sent { .. }))
+    ));
+    u.rows[0].close();
+    assert!(matches!(
+        u.rows[0].bind(&BindRequest {
+            address: None,
+            port: 69,
+            remote: None,
+        }),
+        BindOutcome::Bound(_)
+    ));
+    assert_eq!(u.permit_bootstrap(0), Ok(()));
+    assert!(u.prepare(0).is_none());
     // Closing the binding ends it too.
     let mut v = acquiring_layer(0, 68);
     assert_eq!(v.permit_bootstrap(0), Ok(()));
@@ -2102,6 +2125,8 @@ fn the_permission_needs_an_unshared_wildcard_ipv4_binding() {
     assert_eq!(u.permit_bootstrap(9), Err(BootstrapRefusal::NotBound));
     let mut v = acquiring_layer(0, 68);
     v.rows[0].address = Some(Address::v4(ME));
+    assert_eq!(v.permit_bootstrap(0), Err(BootstrapRefusal::NotAnyIpv4));
+    v.rows[0].address = Some(Address::V4([0; 4]));
     assert_eq!(v.permit_bootstrap(0), Err(BootstrapRefusal::NotAnyIpv4));
     v.rows[0].address = None;
     v.rows[0].remote = Some((Address::v4(YOU), 67));
