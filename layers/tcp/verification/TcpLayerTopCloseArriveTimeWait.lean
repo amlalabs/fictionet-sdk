@@ -1,4 +1,5 @@
 import TcpLayerTopCloseArriveTwClassify
+import TcpLayerTopCloseArriveReopen
 import TcpLayerTopDataArriveRfcCore
 import TcpLayerTopCloseArriveOpenFinRfc
 import TcpLayerTopFrameHost
@@ -2586,6 +2587,46 @@ theorem arrive_phase3_timeWait {M Bf Rn Rw Ow : Type}
       hnet_pair harr hcnt_f hget_fi hget_fne hxt hxb hxarr hact_rst hrecv_ok hag_ok hrs hdone hrst
       hports htw_lt h2g.crossing_settled (by rw [hxarr]; exact hdis_f)
 
+/-- A live TIME-WAIT arrival takes the verified reopen path or the stay path,
+using the guard computed from the received segment. -/
+theorem arrive_phase3_timeWait_live {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (config : memory.Config) (key : Std.Array U8 32#usize)
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (b : Bl)
+    (hrel : TcpTopRel mem laws config key s l h)
+    {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (htarg : TargetsRow mem s b i row hasFin)
+    (htw : row.state = conn.State.TimeWait)
+    (hnot_tw : isTimeWaitDue row (if now > s.clock then now else s.clock) = false)
+    (hnot_ut : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
+      row.user_timeout_at.val ≤ (if now > s.clock then now else s.clock).val))
+    (h2g_all : ∀ cs,
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+      RowsInv mem laws config key s cs l →
+      ∀ inc, ActiveRowInc mem laws s cs l i row inc →
+      ∀ decoded seg segSpec,
+        (∃ proto dg src dst net bytes sy,
+          b = .Upward (.Transport proto dg) ∧
+          fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
+          network_of src dst = ok (some net) ∧
+          fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes ∧
+          fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) ∧
+          arrive.seg_of decoded (Slice.len bytes) = ok seg ∧
+          Received (netSwap (TcpSegmentRfc.netOf net)) (tcpOcts bytes.val) (.accept segSpec) ∧
+          TcpSegmentRfc.Rep decoded.options segSpec.options ∧
+          syns_of dg = ok sy ∧ syn_ignored decoded.fields.flags sy net = ok false ∧
+          Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i)) →
+        TwPre2GHyp row inc seg segSpec)
+    (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
+      ActiveRowInc mem laws s cs l i row inc → TwStayRel row c' now1 inc x → TwStayOpen row c' inc x) :
+    ArriveObl mem laws config key s l h now b := by
+  apply TcpLayerTopCloseArriveReopen.arrive_phase3_reopen_or_stay now b hrel htarg htw hnot_tw hnot_ut
+  intro noReopen
+  exact arrive_phase3_timeWait mem laws config key now b hrel htarg htw hnot_tw hnot_ut
+    noReopen h2g_all hopen_all
+
 #print axioms TcpLayerTopCloseArriveTimeWait.arrive_phase3_timeWait
+#print axioms TcpLayerTopCloseArriveTimeWait.arrive_phase3_timeWait_live
 
 end TcpLayerTopCloseArriveTimeWait
