@@ -1,4 +1,5 @@
 import RfcFormTcpHost
+import TcpProtoSpec.WireRoundTrip
 
 /-! # `rfc/tcp` read as core's `Rfc`, for a layer of calls
 
@@ -514,6 +515,17 @@ def CallsEv.time : CallsEv Message → Option Nat
 def NonDecreasing (log : List (CallsEv Message)) : Prop :=
   List.Pairwise (fun a b => ∀ ta tb, a.time = some ta → b.time = some tb → ta ≤ tb) log
 
+/-- A LISTEN SYN can require a reset when the first decoded MSS option leaves
+no send room with the Timestamps offer of the listener that receives it. -/
+def listenSynNeedsReset (cs : Nat → List (Inc Message)) (pre : List (HostEv Message))
+    (src dst : Address) (input : SegmentIn) : Prop :=
+  ∃ s nm w,
+    let a : Arriving := ⟨src, dst, input, s⟩
+    input.ip.localAddress = dst ∧ a.Accepted ∧ s.isInitialSyn = true ∧
+      s.header.flags.rst = false ∧ Lookup.Dispatch (held cs pre) a.pair a.arrival (.listen w) ∧
+      Holds cs pre nm (.listen w) ∧
+      ∃ m, s.mssValues.head? = some m ∧ m + 20 ≤ synHdrSize (tsUsedWith (tsForNewAt cs pre nm) s)
+
 /-- `rfc/tcp` read as core's `Rfc` for a whole TCP host in the call form:
 * `Allowed` projects directly to `HostForm.form.Allowed (toHostLog log)` (100%
   unchanged safety rules), keeps two-stage pending resets (`owedState`) and
@@ -524,10 +536,9 @@ def NonDecreasing (log : List (CallsEv Message)) : Prop :=
   (`owedState log = some OwedState.empty`), and every queued upward report has
   been pulled (`pendingReports log = some []`).
 * `controlOnly` covers segments that could owe a stateless `<RST>` while the
-  bounded owed-reset ring is full: unmatched CLOSED ports, `LISTEN` + `ACK`
-  (no `RST`), `SYN-SENT` / `SYN-RECEIVED` + `ACK` (no `RST`), or non-`RST`
-  segments to a TCB whose close/timeout timer (`TIME-WAIT`, retransmission,
-  or keep-alive user timeout) may close it on `tick`. -/
+  bounded owed-reset ring is full: unmatched CLOSED ports, a LISTEN ACK or a
+  LISTEN SYN with no send room, `SYN-SENT` / `SYN-RECEIVED` with ACK, or a TCB
+  whose close or timeout timer may close it on `tick`. -/
 def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secret : Secret)
     (tolPpm : Nat) (cfg : EndpointConfig) :
     Rfc (CallsEv Message) (CallsBelow Message) Up Above Down where
@@ -559,12 +570,13 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
                  p.localSocket.port = hdr.dstPort ∧ p.remoteSocket.port = hdr.srcPort)) ∧
             (∀ w ∈ (held cs (toHostLog log)).listening,
               ¬ (w.port = hdr.dstPort ∧ (w.address = none ∨ w.address = some dst)))) ∨
-           (hdr.flags.rst = false ∧ hdr.flags.ack = true ∧
-            (∀ p ∈ (held cs (toHostLog log)).tcbs,
-              ¬ (p.localSocket.address = dst ∧ p.remoteSocket.address = src ∧
-                 p.localSocket.port = hdr.dstPort ∧ p.remoteSocket.port = hdr.srcPort)) ∧
-            ∃ w ∈ (held cs (toHostLog log)).listening,
-              w.port = hdr.dstPort ∧ (w.address = none ∨ w.address = some dst)) ∨
+           ((hdr.flags.rst = false ∧ hdr.flags.ack = true ∧
+             (∀ p ∈ (held cs (toHostLog log)).tcbs,
+               ¬ (p.localSocket.address = dst ∧ p.remoteSocket.address = src ∧
+                  p.localSocket.port = hdr.dstPort ∧ p.remoteSocket.port = hdr.srcPort)) ∧
+             ∃ w ∈ (held cs (toHostLog log)).listening,
+               w.port = hdr.dstPort ∧ (w.address = none ∨ w.address = some dst)) ∨
+            listenSynNeedsReset cs (toHostLog log) src dst s) ∨
            (hdr.flags.rst = false ∧
             ∃ nm ∈ names (toHostLog log), ∃ c evs,
               current (cs nm) (subLog nm (toHostLog log)).length = some (c, evs) ∧
@@ -587,6 +599,13 @@ section Bridge
 
 variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig}
+
+theorem controlOnly_of_listenSynNeedsReset {log : List (CallsEv Message)}
+    {cs : Nat → List (Inc Message)} {src dst : Address} {input : SegmentIn}
+    (reads : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs)
+    (needsReset : listenSynNeedsReset cs (toHostLog log) src dst input) :
+    (form Message cfgOf secret tolPpm cfg).controlOnly log (.host (.segment src dst input)) :=
+  ⟨cs, reads, Or.inr (Or.inl (Or.inr needsReset))⟩
 
 /-- Every `Allowed` log of `HostCalls.form` projects directly to an `Allowed`
 log of `HostForm.form`. -/
@@ -1305,9 +1324,81 @@ theorem witness_controlOnly_active_start_ack_pos_neg :
     (phase exWireAgreed (proj (entries evPas)) = .start ∧ activeOpen evPas = false) := by
   decide +kernel
 
+private def listenResetSrc : Address := .v4 0x0a000001#32
+private def listenResetDst : Address := .v4 0x0a000002#32
+private def listenResetNet : Network := .ipv4 0x0a000002#32 0x0a000001#32
+
+private def listenResetSyn : Segment :=
+  { synSeg with options := [.mss 12, .timestamps 1 0] }
+
+private def listenResetInput : SegmentIn :=
+  { bytes := WireRoundTrip.encode listenResetNet listenResetSyn
+    ip := ⟨listenResetDst, []⟩
+    facts := { segment := () } }
+
+private def listenResetDecoded : Segment := WireRoundTrip.sent listenResetNet listenResetSyn
+
+private def listenResetAwaits : Lookup.Awaits Address := ⟨some listenResetDst, 2, none⟩
+
+private def listenResetOpen : Tagged Unit :=
+  ⟨none, some (.passive listenResetAwaits), .entry (.user 1 (.openPassive (some listenResetDst)))⟩
+
+private def listenResetSetting (offered : Bool) : Tagged Unit :=
+  ⟨none, none, .entry (.user 2 (.setTimestampOffer offered))⟩
+
+private def listenResetLog (offered : Bool) : List (HostEv Unit) :=
+  [.conn 1 listenResetOpen, .conn 1 (listenResetSetting offered)]
+
+private def listenResetRecords (offered : Bool) (nm : Nat) : List (Inc Unit) :=
+  if nm = 1 then
+    [{ start := .fresh, agreed := testAgreed, carried := [],
+       own := [listenResetOpen.ev, (listenResetSetting offered).ev], pair := testPair }]
+  else []
+
+set_option maxRecDepth 4096 in
+private theorem listenResetDecode :
+    decode listenResetNet listenResetInput.bytes = .ok listenResetDecoded := by
+  decide +kernel
+
+/-- This initial SYN advertises just enough room for the Timestamps
+option. The listener that offers Timestamps can defer it for its reset. -/
+theorem listener_offer_allows_deferring_syn_without_send_room :
+    listenSynNeedsReset (listenResetRecords true) (listenResetLog true) listenResetSrc listenResetDst
+      listenResetInput := by
+  refine ⟨listenResetDecoded, 1, listenResetAwaits, rfl, ⟨listenResetNet, rfl, ?_⟩,
+    rfl, rfl, ?_, rfl, ⟨12, rfl, by decide +kernel⟩⟩
+  · exact (Wire.received_accept_iff_decode _ _ _ _ listenResetDecode).2 rfl
+  · refine ⟨rfl, by decide +kernel, by decide +kernel, rfl, ?_, ?_⟩
+    · intro address same
+      exact (Option.some.inj same).symm
+    · intro _ remote
+      cases remote
+
+/-- The same decoded SYN still has send room when the listener has disabled
+its Timestamps offer, so it cannot be deferred for a reset. -/
+theorem listener_without_offer_keeps_syn_with_send_room :
+    ¬ listenSynNeedsReset (listenResetRecords false) (listenResetLog false) listenResetSrc listenResetDst
+      listenResetInput := by
+  rintro ⟨s, nm, w, _, ⟨net, hn, hr⟩, _, _, _, hholds, m, hm, hlimit⟩
+  have hnet : net = listenResetNet := by exact (Option.some.inj hn).symm
+  subst net
+  have hs := (Wire.received_accept_iff_decode _ _ _ _ listenResetDecode).mp hr
+  change s = listenResetDecoded at hs
+  subst s
+  have named : nm = 1 := by
+    by_contra hne
+    simp [Holds, recordAt, listenResetRecords, hne, stateOf, current] at hholds
+  subst nm
+  have hvalue : m = 12 := by exact (Option.some.inj hm).symm
+  subst m
+  exact (by decide +kernel : ¬ 12 + 20 ≤ synHdrSize
+    (tsUsedWith (tsForNewAt (listenResetRecords false) (listenResetLog false) 1) listenResetDecoded)) hlimit
+
 end Witnesses
 
 #print axioms Witnesses.witness_controlOnly_active_start_ack_pos_neg
+#print axioms Witnesses.listener_offer_allows_deferring_syn_without_send_room
+#print axioms Witnesses.listener_without_offer_keeps_syn_with_send_room
 
 #print axioms calls_allowed_projects_to_hostForm
 #print axioms calls_finished_no_defer_projects_to_hostForm

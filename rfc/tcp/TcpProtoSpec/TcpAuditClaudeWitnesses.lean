@@ -337,6 +337,8 @@ theorem claude_m15_neg :
 
 /-! ## C2: `LossDetectedOk` + per-position recovery exemption in `RetransmitTimingOk` -/
 
+private def sackRecoverySyn : Tx := mkTx 1 1000 0 fSyn (opts := [.sackPermitted])
+
 def c2D1 : Tx := mkTx 12 1001 5001 fAck (data := [1, 2])
 def c2D2 : Tx := mkTx 13 1003 5001 fAck (data := [3, 4])
 def c2D3 : Tx := mkTx 14 1005 5001 fAck (data := [5, 6])
@@ -348,8 +350,11 @@ def c2Retx1 : Tx := mkTx 23 1001 5001 fAck (data := [1, 2])
 def c2Retx1Again : Tx := mkTx 24 1001 5001 fAck (data := [1, 2])
 def c2PartAck : Rx := mkRx 25 5001 1003 fAck 5001
 
+def c2PeerSynAck : Rx :=
+  mkRx 10 5000 1001 fSynAck 0 (opts := [.sackPermitted])
+
 def c2Base : List (Entry Unit) :=
-  [.sent openSyn (sMore), .received peerSynAck (rMore), .sent synAckAck (sMore),
+  [.sent sackRecoverySyn (sMore), .received c2PeerSynAck (rMore), .sent synAckAck (sMore),
    .sent c2D1 (sMore), .sent c2D2 (sMore), .sent c2D3 (sMore), .sent c2D4 (sMore)]
 
 def c2PosTr : List (Entry Unit) :=
@@ -378,8 +383,8 @@ theorem claude_c2_pos :
   refine ⟨by decide +kernel, ?_, ?_⟩
   · unfold LossDetectedOk
     have hpre : prefixes c2PosTr =
-        [([], .sent openSyn (sMore)),
-         (c2PosTr.take 1, .received peerSynAck (rMore)),
+        [([], .sent sackRecoverySyn (sMore)),
+         (c2PosTr.take 1, .received c2PeerSynAck (rMore)),
          (c2PosTr.take 2, .sent synAckAck (sMore)),
          (c2PosTr.take 3, .sent c2D1 (sMore)),
          (c2PosTr.take 4, .sent c2D2 (sMore)),
@@ -403,8 +408,8 @@ theorem claude_c2_pos :
       decide +kernel
   · unfold RetransmitTimingOk
     have hpre : prefixes (c2PosTr.take 12) =
-        [([], .sent openSyn (sMore)),
-         (c2PosTr.take 1, .received peerSynAck (rMore)),
+        [([], .sent sackRecoverySyn (sMore)),
+         (c2PosTr.take 1, .received c2PeerSynAck (rMore)),
          (c2PosTr.take 2, .sent synAckAck (sMore)),
          (c2PosTr.take 3, .sent c2D1 (sMore)),
          (c2PosTr.take 4, .sent c2D2 (sMore)),
@@ -462,9 +467,9 @@ theorem claude_c2_neg :
     ¬ RetransmitTimingOk rtoStd agreed c2NegDoubleRetx := by
   refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩
   · have h1 := h (c2Base, .lossDetected 16 1001) (mem_prefixes_last _ _)
-    rcases h1.2.1 with ⟨hdup, _⟩ | hsack | ⟨hep, _, _⟩
-    · exact absurd hdup (by decide +kernel)
-    · exact absurd hsack (by decide +kernel)
+    rcases h1.2.1 with ⟨_, evidence⟩ | ⟨hnoSack, _⟩ | ⟨hep, _, _⟩
+    · exact absurd evidence (by decide +kernel)
+    · exact absurd hnoSack (by decide +kernel)
     · exact absurd hep (by decide +kernel)
   · have h1 := h (c2NegPostRto.take 11, .lossDetected 1025 1001) (mem_prefixes_last _ _)
     have hrp := h1.2.2 (by decide +kernel)

@@ -491,7 +491,8 @@ private theorem endpointTrace_openActive_syn (tOpen : Nat) (tx : Tx)
     · intro hnew
       simp [newOctets, hdata] at hnew
   · -- IcmpOk
-    refine ⟨fun i _ _ hi => by match i with | 0 | 1 | i + 2 => simp [tr] at hi,
+    refine ⟨⟨fun i _ _ hi => by match i with | 0 | 1 | i + 2 => simp [tr] at hi,
+            fun i _ _ hi => by match i with | 0 | 1 | i + 2 => simp [tr] at hi⟩,
             fun i _ _ hi => by match i with | 0 | 1 | i + 2 => simp [tr] at hi⟩
   · -- IpFieldsOk
     intro pe hp; rw [hpref] at hp
@@ -502,7 +503,7 @@ private theorem endpointTrace_openActive_syn (tOpen : Nat) (tx : Tx)
       simp [userRoute, lastCall, openedPassively]
   · -- LossRecoveryOk
     refine ⟨fun i _ _ hi => by match i with | 0 | 1 | i + 2 => simp [tr] at hi,
-            fun _ j _ _ _ _ _ _ _ hj => by match j with | 0 | 1 | j + 2 => simp [tr] at hj,
+            rfl,
             fun i _ _ hi => by match i with | 0 | 1 | i + 2 => simp [tr] at hi,
             fun i _ _ hi => by match i with | 0 | 1 | i + 2 => simp [tr] at hi,
             fun i _ _ _ _ _ hi => by match i with | 0 | 1 | i + 2 => simp [tr] at hi,
@@ -682,13 +683,14 @@ private theorem endpointTrace_passive_closed (t : Nat) :
   · intro _ pe hp; rw [hpref] at hp
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
     rcases hp with rfl | rfl | rfl <;> trivial
-  · refine ⟨fun i _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi,
+  · refine ⟨⟨fun i _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi,
+            fun i _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi⟩,
             fun i _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi⟩
   · intro pe hp; rw [hpref] at hp
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
     rcases hp with rfl | rfl | rfl <;> trivial
   · refine ⟨fun i _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi,
-            fun _ j _ _ _ _ _ _ _ hj => by match j with | 0 | 1 | 2 | j + 3 => simp [tr] at hj,
+            rfl,
             fun i _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi,
             fun i _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi,
             fun i _ _ _ _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi,
@@ -805,11 +807,12 @@ private theorem endpointTrace_passive_only (t : Nat) :
         refine ⟨rfl, fun _ _ hm => by simp [tr] at hm, fun _ _ hm => by simp [tr] at hm⟩
     | i + 1 => simp [tr] at hi
   · intro _ pe hp; rw [hpref] at hp; simp only [List.mem_singleton] at hp; subst hp; trivial
-  · refine ⟨fun i _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi,
+  · refine ⟨⟨fun i _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi,
+            fun i _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi⟩,
             fun i _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi⟩
   · intro pe hp; rw [hpref] at hp; simp only [List.mem_singleton] at hp; subst hp; trivial
   · refine ⟨fun i _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi,
-            fun _ j _ _ _ _ _ _ _ hj => by match j with | 0 | j + 1 => simp [tr] at hj,
+            rfl,
             fun i _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi,
             fun i _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi,
             fun i _ _ _ _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi,

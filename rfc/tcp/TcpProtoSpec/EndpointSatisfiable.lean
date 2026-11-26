@@ -582,10 +582,7 @@ theorem wit_lossRecovery : LossRecoveryOk agreed wit := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i t y h
     wit_at i h
-  · intro i j s n x m e hij hs hx _ he
-    wit_at i hs
-    all_goals obtain ⟨rfl, rfl⟩ := hs
-    all_goals exact absurd he (ne_some_of_isNone (by decide +kernel) e)
+  · unfold RecoveryRoundOk; decide +kernel
   · intro i x m h hr
     wit_at i h
     all_goals obtain ⟨rfl, rfl⟩ := h
@@ -686,7 +683,7 @@ theorem wit_valid :
    wit_timeoutResend, wit_rttSamples, wit_rttPerRtt, wit_r1, wit_r2, wit_timeoutClose, wit_keepAlive,
    wit_congestion, wit_caPerRtt, wit_cwndBound, wit_eceTimer, wit_ecnResponse, wit_cwndReduced,
    wit_closeReport, wit_urgentReport, wit_sendUrgent, wit_windowUpdateBacked, wit_userCallsState,
-   wit_open, wit_push, wit_icmp, wit_ipFields, wit_lossRecovery, wit_localAddress, wit_returnRoute,
+   wit_open, wit_push, ⟨wit_icmp, fun i _ _ h => by wit_at i h⟩, wit_ipFields, wit_lossRecovery, wit_localAddress, wit_returnRoute,
    wit_sendData, wit_sendAfterClose, wit_finAfterClose, wit_abortCall, wit_receiveData,
    wit_abortClose, wit_refused, wit_closeCall,
    wit_lossDetected, wit_synRequiresOpen, wit_userTimeout, wit_reportSound, wit_timestampOffer⟩
