@@ -2188,8 +2188,8 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
       · exact hRows.live_no_close_report i r0 hs hne0
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0; rw [hstate, hsend]; exact hRows.est_fin_unsent at_ row hslot
-      · exact hRows.est_fin_unsent i r0 hs
+      · subst i; subst r0; rw [hstate, hsend]; exact hRows.est_fin_none at_ row hslot
+      · exact hRows.est_fin_none i r0 hs
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0; rw [hrecv_f]; exact hRows.rx_shift_eq at_ row hslot

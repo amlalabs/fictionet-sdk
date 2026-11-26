@@ -1057,7 +1057,7 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
     · intro i r0 hs' established
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0; rw [hstate] at established; cases established
-      · exact hRows.est_fin_unsent i r0 hs established
+      · exact hRows.est_fin_none i r0 hs established
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0; rw [hrx_st]; exact hRows.rx_shift_eq at_ row hslot

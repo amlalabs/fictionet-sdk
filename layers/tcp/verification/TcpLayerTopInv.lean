@@ -901,8 +901,8 @@ structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   live_no_reset : ∀ i row, SlotSome mem s i row → row.state ≠ .Closed → row.reset = conn.Reset.None
   live_no_close_report : ∀ i row, SlotSome mem s i row → row.state ≠ .Closed →
     row.reports.close = conn.CloseReport.None
-  est_fin_unsent : ∀ i row, SlotSome mem s i row →
-    row.state = .Established → ∀ at' : U64, row.send.fin ≠ conn.Fin.Sent at'
+  est_fin_none : ∀ i row, SlotSome mem s i row →
+    row.state = .Established → row.send.fin = .None
   rx_shift_eq : ∀ i row, SlotSome mem s i row →
     tcpShiftFor ((bufLaw laws).view row.recv.buffer.storage).length =
       tcpShiftFor config.receive_bytes.val
@@ -1491,6 +1491,30 @@ def HostWakeEq {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-! ## Top-level frozen relational invariant `TcpTopInv` / `TcpTopRel` -/
 
+/-- CLOSE requests in the native history are stored as application calls. -/
+def NoWireClose (log : List (HostEv Msg)) : Prop :=
+  ∀ nm (tag : Tagged Msg) t, HostEv.conn nm tag ∈ log →
+    tag.ev ≠ .entry (.wire (.closeRequested t))
+
+theorem NoWireClose.nil : NoWireClose [] := by
+  intro _ _ _ member
+  cases member
+
+theorem NoWireClose.append {l r : List (HostEv Msg)}
+    (left : NoWireClose l) (right : NoWireClose r) : NoWireClose (l ++ r) := by
+  intro nm tag t member
+  rcases List.mem_append.mp member with inLeft | inRight
+  · exact left nm tag t inLeft
+  · exact right nm tag t inRight
+
+theorem NoWireClose.conn {nm : Nat} {tag : Tagged Msg}
+    (wellFormed : ∀ t, tag.ev ≠ .entry (.wire (.closeRequested t))) :
+    NoWireClose [.conn nm tag] := by
+  intro _ tag' t member
+  have same := (HostEv.conn.inj (List.mem_singleton.mp member)).2
+  rw [same]
+  exact wellFormed t
+
 /-- Frozen v2 4-group relational invariant for `Tcp` over `HostCalls.form`. -/
 structure TcpTopInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config)
@@ -1513,6 +1537,56 @@ abbrev TcpTopRel {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   TcpTopInv mem laws config key
 
 /-! ## Convenience projections for Phases 1–4 -/
+
+/-- An ESTABLISHED slot cannot have a sent FIN. -/
+theorem RowsInv.est_fin_unsent {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (rows : RowsInv mem laws config key s cs l) (i : Usize) (row : conn.Conn Bf Rn)
+    (slot : SlotSome mem s i row) (established : row.state = .Established)
+    (at' : U64) : row.send.fin ≠ conn.Fin.Sent at' := by
+  rw [rows.est_fin_none i row slot established]
+  intro sent
+  cases sent
+
+/-- A row with no FIN marker has no application CLOSE in its matched log. -/
+theorem RowMatchesInc.no_close_call_of_fin_none {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (matched : RowMatchesInc lwB lwE l nm row inc)
+    (live : HasFourTuple row.state) (fin : row.send.fin = .None) :
+    (entries inc.log).any Entry.closeCall = false := by
+  cases closeCall : (entries inc.log).any Entry.closeCall with
+  | false => rfl
+  | true => exact False.elim (((matched.fin_called_iff live).mpr closeCall) fin)
+
+/-- In a matched log that records CLOSE using the application entry, the
+absence of a FIN marker excludes every protocol CLOSE request. -/
+theorem RowMatchesInc.no_close_requested_of_fin_none {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (matched : RowMatchesInc lwB lwE l nm row inc)
+    (live : HasFourTuple row.state) (fin : row.send.fin = .None)
+    (wire : ∀ t, Entry.wire (.closeRequested t) ∉ entries inc.log) :
+    ∀ t, Event.closeRequested t ∉ inc.proto := by
+  intro t requested
+  change Event.closeRequested t ∈ proj (entries inc.log) at requested
+  obtain ⟨entry, member, project⟩ := List.mem_filterMap.mp requested
+  cases entry <;> simp [Entry.event?] at project
+  case wire event =>
+    subst event
+    exact wire t member
+  case user time call =>
+    cases call <;> simp [Entry.event?] at project
+    have closed : (entries inc.log).any Entry.closeCall = true :=
+      List.any_eq_true.mpr ⟨Entry.user time .close, member, rfl⟩
+    rw [matched.no_close_call_of_fin_none live fin] at closed
+    cases closed
 
 /-- Extract `hlost` directly from `RowsInv` for any present slot `i`. -/
 theorem hlost_of_rowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
