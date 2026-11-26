@@ -1652,6 +1652,164 @@ theorem slotInv_denied_ack_selected
 
 #print axioms slotInv_denied_ack_selected
 
+/-- A non-due offer that selects an acknowledgment after retransmission denial
+writes the real prepared row and keeps the same chosen connection histories.
+Only the effective host-clock event is appended; no transmission is credited. -/
+theorem offer_denied_ack_records
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {cs : Nat → List (Inc Msg)} {i : Usize} {row checked : conn.Conn Bf Rn}
+    {back : Option (conn.Conn Bf Rn) → Rw}
+    (now : U64) (relation : TcpTopRel mem laws config key s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
+    (slot : SlotSome mem s i row)
+    (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (notDue : row.timers.wake < seq.FAR → effNow s now < row.timers.wake)
+    (owes : row.owes = true) (noReset : row.reset = .None)
+    (seated : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false)
+    (plan : output.Plan)
+    (planned : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok (.Segment plan))
+    (earlier : plan.seq < row.send.max)
+    (occupies : ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true)
+    (denied : arrive.Conn.check_retrans_r1_r2 mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row (effNow s now) = ok (false, checked))
+    (timers : conn.Timers)
+    (cleanup : (if row.timers.persist.val ≤ (effNow s now).val ∧ row.timers.persist.val < seq.FAR.val
+      then conn.Timers.settle { row.timers with persist := seq.FAR }
+      else ok row.timers) = ok timers)
+    (ack : output.Plan)
+    (selectedAck : output.Conn.plan_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with resend := .No, timers := timers } = ok (some ack))
+    (built : output.Built) (len : Usize)
+    (builtAck : output.Conn.build mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst
+        { row with resend := .No, now := effNow s now, timers := timers } ack = ok (some built))
+    (length : output.Built.length built = ok len) :
+    let es : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+    let after := { s with
+      rows := back (some { row with resend := .No, now := effNow s now, timers := timers })
+      prepared := .Row i
+      built := built
+      clock := effNow s now
+      reports_owed := s.reports_owed || row.reports.pending
+      advice_owed := s.advice_owed || row.retrans.negative_advice_owed }
+    Tcp.offer mem s i now = ok (some len, after) ∧
+    TcpTopRel mem laws config key after (l ++ es) h ∧
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs ∧
+    RowsInv mem laws config key after cs (l ++ es) ∧
+    NotBeforeInv mem laws after cs (l ++ es) ∧ DueInv mem laws after cs (l ++ es) ∧
+    (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) es ∧
+    OnTime (tcpHostForm config.receive_bytes key) l es
+      ((tcpHostForm config.receive_bytes key).clock l now)
+      ((tcpHostForm config.receive_bytes key).clock l now) := by
+  dsimp only
+  have rowClock : row.now.val ≤ (effNow s now).val := by
+    have bounded := relation.clock_inv.row_now_le i row slot
+    rw [effNow_val]
+    exact bounded.trans (Nat.le_max_right _ _)
+  have clockEq : (if effNow s now > row.now then effNow s now else row.now) = effNow s now := by
+    split
+    · rfl
+    · apply UScalar.eq_of_val_eq
+      have : ¬ row.now.val < (effNow s now).val := by assumption
+      omega
+  obtain ⟨wake, whenReached, whenNotReached, frame, noAck, withAck⟩ :=
+    offer_tail_denied_spec mem s i now row row checked back false plan owes noReset seated rfl
+      planned earlier occupies denied
+  have timerEq : timers = { row.timers with
+      persist := if row.timers.persist.val ≤ (effNow s now).val ∧ row.timers.persist.val < seq.FAR.val
+        then seq.FAR else row.timers.persist
+      wake := wake } := by
+    by_cases hit : row.timers.persist.val ≤ (effNow s now).val ∧ row.timers.persist.val < seq.FAR.val
+    · rw [ite_eq_left hit] at cleanup
+      obtain ⟨nextWake, settled, value⟩ := TcpLayerTopTimersTickRow.timers_settle_spec
+        { row.timers with persist := seq.FAR }
+      obtain rfl := TcpLayerScoreboard.ok_inj (cleanup.symm.trans settled)
+      have sameWake : nextWake = wake := UScalar.eq_of_val_eq (value.trans (whenReached hit).symm)
+      simp only [ite_eq_left hit, sameWake]
+    · rw [ite_eq_right hit] at cleanup
+      obtain rfl := TcpLayerScoreboard.ok_inj cleanup
+      simp only [ite_eq_right hit, whenNotReached hit]
+  dsimp only at withAck
+  rw [clockEq, ← timerEq] at withAck
+  have call := (offer_of_not_due mem now mutable notDue).trans
+    ((withAck ack selectedAck).2 built len builtAck length)
+  have four : HasFourTuple row.state := by
+    unfold output.Conn.plan_ack at selectedAck
+    obtain ⟨inactive, classified, selectedAck⟩ := TcpLayerScoreboard.bind_ok_inv selectedAck
+    cases state : row.state <;> simp only [state] at classified
+    all_goals first
+      | trivial
+      | obtain rfl := TcpLayerScoreboard.ok_inj classified
+        simp at selectedAck
+  obtain ⟨_, sameRows, nextClock, _, nextRel, nextReads, nextRows, nextNotBefore, nextDue, atClock, timely⟩ :=
+    TcpLayerTopTimersReset.step_clock_rel_with_reads now relation reads rows notBefore due
+  have nextSlot : SlotSome mem (stepped s now) i row := by
+    unfold SlotSome
+    rw [sameRows]
+    exact slot
+  have nextMutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+      (stepped s now).rows i = ok (some row, back) := by rwa [sameRows]
+  let nextRow : conn.Conn Bf Rn := { row with resend := .No, now := effNow s now, timers := timers }
+  let after : Tcp M Bf Rn Rw Ow := { s with
+    rows := back (some nextRow), prepared := .Row i, built := built, clock := effNow s now,
+    reports_owed := s.reports_owed || row.reports.pending,
+    advice_owed := s.advice_owed || row.retrans.negative_advice_owed }
+  obtain ⟨sameCount, readBack⟩ := laws.rows.2.1 (stepped s now).rows i row back nextMutable nextRow
+  have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i nextRow := by
+    refine { clock := nextClock.symm
+             owed := ?_
+             owed_start := ?_
+             owed_len := ?_
+             key_eq := ?_
+             turn := ?_
+             deferred_mask := ?_
+             deferred_at := ?_
+             count := sameCount
+             other := ?_
+             at_row := ?_ }
+    all_goals first
+      | intro j different
+        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some nextRow)) j = _
+        rw [readBack]; simp only [different, ↓reduceIte]
+      | change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some nextRow)) i = _
+        rw [readBack]; simp
+      | unfold after stepped; split <;> rfl
+  have reportsForward : (stepped s now).reports_owed = true → after.reports_owed = true := by
+    by_cases advanced : now > s.clock <;> simp only [after, stepped, advanced, ↓reduceIte, Bool.or_eq_true] <;>
+      exact fun yes => Or.inl yes
+  have adviceForward : (stepped s now).advice_owed = true → after.advice_owed = true := by
+    by_cases advanced : now > s.clock <;> simp only [after, stepped, advanced, ↓reduceIte, Bool.or_eq_true] <;>
+      exact fun yes => Or.inl yes
+  have newSlot (invariant : SlotInv laws config key cs (l ++ (if now > s.clock then [.clockTick now.val] else [])) (stepped s now).clock
+      (stepped s now).reports_owed (stepped s now).advice_owed i row) :
+      SlotInv laws config key cs (l ++ (if now > s.clock then [.clockTick now.val] else [])) after.clock after.reports_owed after.advice_owed i nextRow := by
+    have transported := slotInv_denied_ack_selected mem invariant owes four (effNow s now) wake
+      (by rw [nextClock]) whenReached whenNotReached
+    dsimp only at transported
+    rw [clockEq, ← timerEq] at transported
+    exact TcpLayerTopTimersTickFrame.slotInv_host transported rfl reportsForward adviceForward
+  obtain ⟨rel', rows', notBefore', due'⟩ :=
+    TcpLayerTopTimersTickFrame.rel_of_slot_update_with_records nextRel nextReads nextRows nextNotBefore
+      nextDue nextSlot update reportsForward adviceForward rfl rfl rfl rfl rfl rfl rfl rfl
+      (fun inc matched => by
+        dsimp only [nextRow]
+        rw [timerEq]
+        exact row_matches_planner_writeback mem matched row.owes .No _ _ wake rowClock)
+      newSlot
+  exact ⟨call, rel', nextReads, rows', notBefore', due', atClock, timely⟩
+
+#print axioms offer_denied_ack_records
+
 /-- The actual held planner result is written back with no output, retaining the
 builder and host report/advice state at the selected effective clock. -/
 theorem offer_tail_held_spec
