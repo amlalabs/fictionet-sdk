@@ -4187,6 +4187,51 @@ and leaves SND.WND. -/
 def peerAckWindow (a : Agreed) (tr : List Event) : Option (UInt32 × Nat) :=
   (sndState a tr).wnd.map fun w => ((sndState a tr).una, w.2.2)
 
+/-- Without a transmitted SYN, the sender cannot have acknowledged its SYN. -/
+theorem sndState_synAcked_false_of_ourSyns_nil (a : Agreed) (p : List Event)
+    (h : ourSyns p = []) : (sndState a p).synAcked = false := by
+  have hgen : ∀ (pre rest : List Event) (st : SndState),
+      st.iss = none → st.synAcked = false →
+      (∀ e ∈ rest, match e with | .sent x => x.seg.isSyn = false | _ => True) →
+      ((withPrefixAux pre rest).foldl (sndStep a) st).synAcked = false := by
+    intro pre rest
+    induction rest generalizing pre with
+    | nil => intro st _ hsa _; exact hsa
+    | cons e rs ih =>
+      intro st hiss hsa hns
+      have he := hns e List.mem_cons_self
+      have hrs := fun x hx => hns x (List.mem_cons_of_mem _ hx)
+      simp only [withPrefixAux, List.foldl_cons]
+      cases e with
+      | sent x =>
+        dsimp only at he
+        have hstep : sndStep a st (pre, .sent x) = st := by
+          dsimp only [sndStep]; split
+          · rfl
+          · rw [hiss]; simp [he]
+        rw [hstep]; exact ih (pre ++ [.sent x]) st hiss hsa hrs
+      | received x =>
+        have hstep : sndStep a st (pre, .received x) = st := by
+          simp [sndStep, hiss]
+        rw [hstep]; exact ih (pre ++ [.received x]) st hiss hsa hrs
+      | _ =>
+        exact ih _ st hiss hsa hrs
+  apply hgen [] p SndState.init rfl rfl
+  intro e he
+  cases e with
+  | sent x =>
+    cases hsyn : x.seg.isSyn with
+    | false => exact hsyn
+    | true =>
+      exfalso
+      have hmem : x.seg ∈ ourSyns p := by
+        unfold ourSyns
+        exact List.mem_filter.mpr ⟨List.mem_map.mpr ⟨x, List.mem_filterMap.mpr ⟨.sent x, he, rfl⟩, rfl⟩, hsyn⟩
+      rw [h] at hmem; cases hmem
+  | _ => trivial
+
+#print axioms sndState_synAcked_false_of_ourSyns_nil
+
 /-- The connection is established once the peer's SYN was processed and
 our SYN was acknowledged (§3.10.7.3, §3.10.7.4). That event is latched;
 comparing current SND.UNA against ISS would fail after half the sequence
