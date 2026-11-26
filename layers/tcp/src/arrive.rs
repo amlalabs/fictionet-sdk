@@ -451,7 +451,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub const fn reset(&mut self) {
         if matches!(self.incarnation.state, State::SynReceived)
             & self.reopen.from_tw
-            & matches!(self.reopen.saved, Some(_))
+            & self.reopen.has_saved()
         {
             self.restore_time_wait();
             return;
@@ -1044,7 +1044,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let syn_in_win =
             lift_seq(self.incarnation.recv.next, seg.seq) >= self.incarnation.recv.next;
         if matches!(self.incarnation.state, State::SynReceived) {
-            if self.reopen.from_tw & matches!(self.reopen.saved, Some(_)) {
+            if self.reopen.from_tw & self.reopen.has_saved() {
                 if syn_in_win {
                     self.restore_time_wait();
                     return true;
@@ -1546,17 +1546,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.ep_round_ack(ack);
         }
         if ece_block {
-            self.incarnation.congestion.duplicate_acks = 0;
+            let congestion = &mut self.incarnation.congestion;
+            congestion.duplicate_acks = 0;
             if was_fast {
                 if ack > prev_recover {
-                    self.incarnation.congestion.recovery = Recovery::None;
-                    let capped = min64(
-                        self.incarnation.congestion.cwnd,
-                        self.incarnation.congestion.ssthresh,
-                    );
-                    self.incarnation.congestion.cwnd = capped;
-                    self.incarnation.congestion.ssthresh = capped;
-                    self.incarnation.congestion.round_end = self.incarnation.send.max;
+                    congestion.recovery = Recovery::None;
+                    let capped = min64(congestion.cwnd, congestion.ssthresh);
+                    congestion.cwnd = capped;
+                    congestion.ssthresh = capped;
+                    congestion.round_end = self.incarnation.send.max;
                     #[cfg(feature = "cubic")]
                     {
                         self.incarnation.cc.cubic.epoch_active = false;
@@ -1565,13 +1563,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 } else {
                     // A partial ACK still deflates cwnd (RFC 6582 section
                     // 3.2 step 3); ECE only keeps it from growing.
-                    let c = congestion::recovery_ack(self.incarnation.congestion, acked, ack);
-                    self.incarnation.congestion.cwnd =
-                        min64(self.incarnation.congestion.cwnd, c.cwnd);
+                    let c = congestion::recovery_ack(*congestion, acked, ack);
+                    congestion.cwnd = min64(congestion.cwnd, c.cwnd);
                     self.recovery_acked();
                 }
             } else {
-                self.incarnation.congestion.recovery = Recovery::None;
+                congestion.recovery = Recovery::None;
             }
         } else {
             let next = self.incarnation.send.max;

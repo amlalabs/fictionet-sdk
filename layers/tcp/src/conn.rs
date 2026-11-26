@@ -774,6 +774,15 @@ impl ReopenState {
         from_tw: false,
         prev_max: CYCLE,
     };
+
+    /// Whether a prior TIME-WAIT incarnation can be restored.
+    #[allow(
+        clippy::redundant_pattern_matching,
+        reason = "Aeneas translates the option match directly"
+    )]
+    pub(crate) const fn has_saved(&self) -> bool {
+        matches!(self.saved, Some(_))
+    }
 }
 
 /// The configuration set by the application over the lifetime of a row.
@@ -1113,7 +1122,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// A closed row on the buffers `rx` and `tx` and the run tables
     /// `early` (the early text held) and `sacked` (the scoreboard).
     #[must_use]
-    pub fn closed(rx: B, tx: B, early: E, sacked: E) -> Self {
+    pub const fn closed(rx: B, tx: B, early: E, sacked: E) -> Self {
         Self {
             incarnation: Incarnation::EMPTY,
             settings: Settings::DEFAULT,
@@ -1135,7 +1144,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Reinitializes the row while retaining its backing allocations.
     #[cold]
     #[inline(never)]
-    pub fn reset_closed_in_place(&mut self) {
+    pub const fn reset_closed_in_place(&mut self) {
         self.incarnation = Incarnation::EMPTY;
         self.settings = Settings::DEFAULT;
         self.owes = false;

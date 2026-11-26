@@ -110,7 +110,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// the peer offered (Fs = 1/2). Then as much as the window, cwnd and
     /// one segment take. In the initial window, once its segments of new
     /// text have gone, only text sent before goes again
-    /// ([`sendable_counted`](Self::sendable_counted)).
+    /// (`sendable_counted`).
     #[must_use]
     pub const fn sendable(&self) -> u64 {
         self.sendable_counted(self.unsent(), self.data_mss())
@@ -1203,89 +1203,73 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     const fn sent_cold(&mut self, plan: &Plan, prev_max: u64, end: u64, now: u64) {
-        if (self.incarnation.send_cold.limited_credit > 0)
+        let row = &mut self.incarnation;
+        if (row.send_cold.limited_credit > 0)
             & (plan.text > 0)
             & (plan.seq == prev_max)
-            & (sub0(prev_max, self.incarnation.send.una) >= self.incarnation.congestion.cwnd)
+            & (sub0(prev_max, row.send.una) >= row.congestion.cwnd)
         {
-            self.incarnation.send_cold.limited_credit -= 1;
-            self.incarnation.send_cold.limited_sent = self
-                .incarnation
-                .send_cold
-                .limited_sent
-                .saturating_add(plan.text);
+            row.send_cold.limited_credit -= 1;
+            row.send_cold.limited_sent = row.send_cold.limited_sent.saturating_add(plan.text);
         }
-        if (self.incarnation.cold_mask & COLD_IW) != 0 {
+        if (row.cold_mask & COLD_IW) != 0 {
             if (plan.text > 0) & (end > prev_max) {
-                self.incarnation.send_cold.iw_sent =
-                    self.incarnation.send_cold.iw_sent.saturating_add(1);
+                row.send_cold.iw_sent = row.send_cold.iw_sent.saturating_add(1);
             }
             // With `COLD_TX` clear none of the work below applies.
-            if (self.incarnation.cold_mask & COLD_TX) == 0 {
+            if (row.cold_mask & COLD_TX) == 0 {
                 return;
             }
         }
         if self.incarnation.send.window == 0 {
             self.sent_zwp(plan, end, now);
         }
-        if self.incarnation.ecn.cwr_owed
-            & matches!(self.incarnation.agreed.ecn, Ecn::On)
+        let row = &mut self.incarnation;
+        if row.ecn.cwr_owed
+            & matches!(row.agreed.ecn, Ecn::On)
             & (plan.flags & SYN == 0)
             & (plan.text > 0)
             & (plan.seq.saturating_add(plan.text) > prev_max)
-            & (self.incarnation.send.window > 0)
+            & (row.send.window > 0)
         {
-            self.incarnation.ecn.cwr_owed = false;
+            row.ecn.cwr_owed = false;
             self.refresh_cold_mask();
         }
-        if matches!(
-            self.incarnation.congestion.recovery,
-            congestion::Recovery::Timeout
-        ) & (plan.seq < prev_max)
+        let row = &mut self.incarnation;
+        if matches!(row.congestion.recovery, congestion::Recovery::Timeout)
+            & (plan.seq < prev_max)
             & (end > plan.seq)
-            & ((self.incarnation.send.window > 0) | ((plan.flags & SYN) != 0))
+            & ((row.send.window > 0) | ((plan.flags & SYN) != 0))
         {
-            let tracked_end = self.incarnation.send_cold.timer_resent_end;
+            let tracked_end = row.send_cold.timer_resent_end;
             // A gap below SND.UNA is already acknowledged. A gap above it
             // cannot serve as evidence that the first outstanding octet went.
-            if plan.seq <= max64(self.incarnation.send.una, tracked_end) {
-                self.incarnation.send_cold.timer_resent_end =
-                    max64(tracked_end, min64(end, prev_max));
+            if plan.seq <= max64(row.send.una, tracked_end) {
+                row.send_cold.timer_resent_end = max64(tracked_end, min64(end, prev_max));
             }
         }
-        if matches!(
-            self.incarnation.congestion.recovery,
-            congestion::Recovery::Fast
-        ) & (end > plan.seq)
-        {
-            if (self.incarnation.send_cold.ep_seg_sent == 0)
-                | (now != self.incarnation.send_cold.ep_last_at)
-            {
-                self.incarnation.send_cold.ep_first_seq = plan.seq;
+        if matches!(row.congestion.recovery, congestion::Recovery::Fast) & (end > plan.seq) {
+            if (row.send_cold.ep_seg_sent == 0) | (now != row.send_cold.ep_last_at) {
+                row.send_cold.ep_first_seq = plan.seq;
             }
-            self.incarnation.send_cold.ep_seg_sent =
-                self.incarnation.send_cold.ep_seg_sent.saturating_add(1);
-            self.incarnation.send_cold.ep_last_seq = plan.seq;
-            self.incarnation.send_cold.ep_last_at = now;
+            row.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent.saturating_add(1);
+            row.send_cold.ep_last_seq = plan.seq;
+            row.send_cold.ep_last_at = now;
         }
-        if (self.incarnation.send_cold.prev_loss_end != 0)
-            & !matches!(
-                self.incarnation.congestion.recovery,
-                congestion::Recovery::Fast
-            )
-            & (self.incarnation.send.una == self.incarnation.send_cold.prev_loss_start)
-            & (self.incarnation.send.max > self.incarnation.send_cold.prev_loss_end)
+        if (row.send_cold.prev_loss_end != 0)
+            & !matches!(row.congestion.recovery, congestion::Recovery::Fast)
+            & (row.send.una == row.send_cold.prev_loss_start)
+            & (row.send.max > row.send_cold.prev_loss_end)
         {
-            self.incarnation.send_cold.prev_loss_end = self.incarnation.send.max;
+            row.send_cold.prev_loss_end = row.send.max;
         }
-        if matches!(self.incarnation.agreed.stamps, Stamps::On) & (plan.text > 0) {
+        if matches!(row.agreed.stamps, Stamps::On) & (plan.text > 0) {
             let delta = plan.text as u32;
-            if now > self.incarnation.send_cold.ts_bytes_at {
-                self.incarnation.send_cold.ts_bytes_at = now;
-                self.incarnation.send_cold.ts_bytes = delta;
+            if now > row.send_cold.ts_bytes_at {
+                row.send_cold.ts_bytes_at = now;
+                row.send_cold.ts_bytes = delta;
             } else {
-                self.incarnation.send_cold.ts_bytes =
-                    self.incarnation.send_cold.ts_bytes.saturating_add(delta);
+                row.send_cold.ts_bytes = row.send_cold.ts_bytes.saturating_add(delta);
             }
         }
     }
@@ -1666,7 +1650,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if has_since & r2_count & (r2 < FAR) & (elapsed >= r2) & !zwp_answered {
             if matches!(self.incarnation.state, State::SynReceived)
                 & self.reopen.from_tw
-                & matches!(self.reopen.saved, Some(_))
+                & self.reopen.has_saved()
             {
                 self.restore_time_wait();
                 if self.time_wait_due(now) {
