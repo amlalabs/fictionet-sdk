@@ -245,4 +245,22 @@ theorem arrive_ack_with_syn_recv_spec (c : conn.Conn B E) (sg : arrive.Seg)
     · rw [hrow]; exact hsound
     · rw [hrow]; exact heq
 
+/-- A row that has sent none of its SYN flight can only drop an ACK or
+reply with a reset. Neither outcome changes its connection state. -/
+theorem arrive_ack_with_before_synAck_spec (c : conn.Conn B E) (sg : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
+    (hst : c.state = .SynReceived) (hU2 : c.send.una.val < 2 ^ 62)
+    (hR2 : c.recv.next.val < 2 ^ 62) (hsh : c.agreed.send_shift.val ≤ 14)
+    (hempty : c.send.max.val ≤ c.send.una.val) :
+    arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len =
+        ok (.Drop, { c with ack_owed := true }) ∨
+      arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len =
+        ok (.Reset (.Reset sg.ack), c) := by
+  obtain ⟨ack, _, drop, reset, _⟩ :=
+    arrive_ack_with_syn_recv_spec iR iM eR eM c sg sack sack_len hst hU2 hR2 hsh
+  by_cases outside : ack.val < c.send.una.val - c.send.max_window.val ∨
+      c.send.max.val < ack.val
+  · exact Or.inl (drop outside)
+  · exact Or.inr (reset (by omega) (by omega) (by omega))
+
 end TcpLayerTopHandshakeSynRecvClassifyAck
