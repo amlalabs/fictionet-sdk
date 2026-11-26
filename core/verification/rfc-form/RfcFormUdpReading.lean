@@ -271,7 +271,6 @@ def udpReading :
     | .never f => .sendError (udpIpRefusalOf f)
     | .record (.Upward (.Transport _ dg)) => .arrival (udpArrivalOf dg)
     | .record (.Upward (.Error _ e)) => .icmp (udpErroredOf e)
-    | .record (.PathMtu _ pn) => .pathMtu (udpPathNoticeOf pn)
     | .record (.ProbeDue _ pn) => .probeDue (udpPathNoticeOf pn)
   above := fun ups w =>
     match w with
@@ -410,7 +409,6 @@ noncomputable def udpLayerFacts (source4 : U32) (source6 : U128)
   hostAddresses := udpHostAddresses source4 source6 other4 other6
   sendTunnelPorts := Udp.noTunnelPorts
   localFragmentation := false
-  pathScope := .perFamilyMin
   maxPorts := some slotCount
   sendBuffer := some payloadBytes.val
   maxSendOptions := some 0
@@ -432,7 +430,6 @@ noncomputable def udpLayerFacts (source4 : U32) (source6 : U128)
           else some (udpToAddress (.V6 (core.num.U128.to_be_bytes source6)))
       mmsS := if req.destination.isV4 then size4Max.val else size6Max.val
       localFragmentation := false
-      pathScope := .perFamilyMin
       sendBuffer := some payloadBytes.val
       maxOptions := some 0 }
   host :=
@@ -447,8 +444,7 @@ noncomputable def udpLayerFacts (source4 : U32) (source6 : U128)
               else some (udpToAddress (.V6 (core.num.U128.to_be_bytes source6)))
           getMaxSizes := fun _ remote _ =>
             if remote.isV4 then (Udp.Host.lengthLimit true 0, size4Max.val)
-            else (Udp.Host.lengthLimit false 0, size6Max.val)
-          pathScope := .perFamilyMin } }
+            else (Udp.Host.lengthLimit false 0, size6Max.val) } }
   ephemeral := { range := Udp.Ephemeral.Range.whole, algorithm := .simple }
   ephemeralDraw := fun k _ _ => by
     classical
