@@ -359,11 +359,28 @@ theorem retrans_timer_ge_lastSend_backoff {row : conn.Conn Bf Rn} {now : U64}
   exact le_trans (hrm.retrans_timer_ge_lastSend four before outstanding t0 r0 sent)
     (Nat.cast_le.mpr advance)
 
+/-- The actual backoff and its recorded expiry preserve the estimate. -/
+private theorem estimate_containment_backoff {row : conn.Conn Bf Rn}
+    (now : U64)
+    (native : (RttProofs.tcp row.rtt).estimate = (RttProofs.tcp r.rtt).estimate)
+    (outstanding : (earliestOutstanding inc.agreed (proj (entries inc.log))).isSome = true)
+    (before : RttSpec.Precision.ContainsEstimate (RttProofs.tcp r.rtt).estimate
+      (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate) :
+    let es := rtoEntries inc r row.congestion now
+    let after := Inc.appendOwn inc (es.map Ev.entry)
+    RttSpec.Precision.ContainsEstimate (RttProofs.tcp row.rtt).estimate
+      (rtoAfter tcpEndpointConfig.rto after.agreed (entries after.log)).estimate := by
+  simp only [appendOwn_agreed, appendOwn_entries, entries_map_entry, rtoEntries,
+    rtoAfter_backoff, TcpLayerTopTimersTickRto.rtoAfter_snoc_timerExpired _ _ _ _ outstanding, native]
+  exact before
+
 /-- The backed-off estimator follows the RFC fold at the expiry, using the
 earlier samples to determine whether an unacknowledged SYN had a short RTO. -/
 theorem rto_sync_backoff {row : conn.Conn Bf Rn}
     (hrm : RowMatchesInc lwB lwE l nm r inc) (state : Part.state.Same r row)
-    (bounds : HasFourTuple r.state → RowBounds r) (outstanding : r.send.una.val < r.send.max.val)
+    (bounds : HasFourTuple r.state → RowBounds r)
+    (hasSent : r.send.iss.val < r.send.max.val)
+    (outstanding : (earliestOutstanding inc.agreed (proj (entries inc.log))).isSome = true)
     (samples : RttSamplesOk inc.agreed (entries inc.log))
     (deadline : row.rtt.rto.val = min 60000 (2 * r.rtt.rto.val))
     (syn : row.rtt.short_syn_timeout =
@@ -375,14 +392,8 @@ theorem rto_sync_backoff {row : conn.Conn Bf Rn}
   simp only [Fld.holds, appendOwn_agreed, appendOwn_entries, entries_map_entry,
     rtoAfter_backoff, sameState]
   intro four
-  obtain ⟨issUna, _, flight⟩ := bounds four
-  obtain ⟨iss, _, _, acked, _⟩ := hrm.snd_sync four (by omega)
-  have outstandingSeq :=
-    TcpLayerTopTimersTickRow.earliestOutstanding_of_row hrm four issUna (by omega) flight
-  have present : (earliestOutstanding inc.agreed (proj (entries inc.log))).isSome = true := by
-    change (earliestOutstanding inc.agreed inc.proto).isSome = true
-    rw [outstandingSeq]
-    simp [outstanding]
+  obtain ⟨issUna, _, _⟩ := bounds four
+  obtain ⟨iss, _, _, acked, _⟩ := hrm.snd_sync four hasSent
   have waiting : decide (r.send.una = r.send.iss) =
       awaitingSynAck inc.agreed (proj (entries inc.log)) := by
     change _ = ((sndState inc.agreed inc.proto).iss.isSome &&
@@ -396,7 +407,7 @@ theorem rto_sync_backoff {row : conn.Conn Bf Rn}
         omega
       simp [same, advances]
   exact TcpLayerTopTimersTickRto.rtt_expire_preserves_rto_sync inc.agreed (entries inc.log)
-    t r.rtt row.rtt (decide (r.send.una = r.send.iss)) present waiting
+    t r.rtt row.rtt (decide (r.send.una = r.send.iss)) outstanding waiting
     (hrm.rto_sync four).1 (hrm.rto_sync four).2 deadline syn
     (TcpLayerTopTimersTickRto.rtoAfter_short_syn_condition tcpEndpointConfig.rto inc.agreed
       (entries inc.log) (by decide) samples)
@@ -1265,17 +1276,26 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     let es := rtoEntries inc r row.congestion clk
     let after := Inc.appendOwn inc (es.map Ev.entry)
     after.Ok cfgOf secret 0 tcpEndpointConfig ∧ ResentByTimerSync row after ∧
-    RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es.map (closeEv nm inc.pair)) nm row after := by
+    RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es.map (closeEv nm inc.pair)) nm row after ∧
+    (RttSpec.Precision.ContainsEstimate (RttProofs.tcp r.rtt).estimate
+      (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate →
+      RttSpec.Precision.ContainsEstimate (RttProofs.tcp row.rtt).estimate
+        (rtoAfter tcpEndpointConfig.rto after.agreed (entries after.log)).estimate) := by
   dsimp only
+  obtain ⟨nativeEstimate, shape⟩ := tick_rto_shape_with_estimate _ _ _ _ slot rfl branch run
   obtain ⟨four, _, _, _, _, _, _, _, _, _, _, _, _, karn, deadline, rto, shortSyn,
-    unaSince, probeSince, advice, ackTimer, ackOwed, ackCause, next, alive, ecn, congestionAfter, loss, _, _, _, unchanged⟩ :=
-    tick_rto_shape _ _ _ _ slot rfl branch run
+    unaSince, probeSince, advice, ackTimer, ackOwed, ackCause, next, alive, ecn, congestionAfter, loss, _, _, _, unchanged⟩ := shape
   obtain ⟨_, _, noIdleClose, due, outstanding, noR2⟩ := branch
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, timeoutRange, idleOff, _, _, live⟩ := slot.slot_wf
   obtain ⟨_, issUna, unaNext, nextMax, maxBelow, flight, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, unaTime, _, _, _, _, _, _, probeTime, _⟩ := live four
   have bounds : HasFourTuple r.state → RowBounds r := fun _ =>
     ⟨issUna, unaNext.trans nextMax, flight⟩
+  have outstandingInLog : (earliestOutstanding inc.agreed (proj (entries inc.log))).isSome = true := by
+    change (earliestOutstanding inc.agreed inc.proto).isSome = true
+    rw [TcpLayerTopTimersTickRow.earliestOutstanding_of_row hrm four issUna
+      (unaNext.trans nextMax) flight, ite_eq_left outstanding]
+    rfl
   have hasSent : r.send.iss.val < r.send.max.val := by omega
   have started : phase inc.agreed inc.proto ≠ .start := by
     rw [hrm.phase_eq]
@@ -1343,7 +1363,8 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
   have resentAfter := resentByTimerSync_backoff resent (unchanged .sendUna (by decide)) loss.1
     clk.val (rtoCong inc r row.congestion) (!rtoZwp r && ectEver inc.proto)
     (rtoR1Hit r clk) (rtoR1Report r clk)
-  refine ⟨validAfter, resentAfter, rowMatchesInc_frame hrm bounds backoffChangedParts unchanged backoffKept kept ?_⟩
+  refine ⟨validAfter, resentAfter, ?_, estimate_containment_backoff clk nativeEstimate outstandingInLog⟩
+  refine rowMatchesInc_frame hrm bounds backoffChangedParts unchanged backoffKept kept ?_
   frame_rest
   case listen_sync =>
     exact listen_sync_backoff four (unchanged .state (by decide))
@@ -1460,7 +1481,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
       (probeTime.imp id (fun earlier => earlier.trans slot.row_now_le))
       r1 r2Syn r2 noSynProbe unaSince probeSince advice row.congestion
   case rto_sync =>
-    exact rto_sync_backoff hrm (unchanged .state (by decide)) bounds outstanding samples
+    exact rto_sync_backoff hrm (unchanged .state (by decide)) bounds hasSent outstandingInLog samples
       rto shortSyn clk.val (rtoCong inc r row.congestion)
       (!rtoZwp r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk)
   case retrans_timer_ge_lastSend =>
@@ -2161,7 +2182,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
     exact rowAvoidanceHistory_backoff r row inc s.clock.val (rtoCong inc r row.congestion)
       (!rtoZwp r && ectEver inc.proto) (rtoR1Hit r s.clock) (rtoR1Report r s.clock)
       prior.2 (kept .sendUna (by decide)) (kept .sendMax (by decide)) congestion.2.2.2.2.1
-  obtain ⟨validAfter, _, matchAfter⟩ :=
+  obtain ⟨validAfter, _, matchAfter, _⟩ :=
     row_matches_backoff slot matched branch run samples valid timed resent episodeSpan historyAfter
   have hostRead : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ evs)) records := host_reads_backoff reads named last oldTimes matched.not_ended validAfter
