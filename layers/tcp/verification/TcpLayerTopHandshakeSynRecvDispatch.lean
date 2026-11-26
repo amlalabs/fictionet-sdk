@@ -3,6 +3,7 @@ import TcpLayerTopHandshakeSynRecvFrontStep
 import TcpLayerTopHandshakeSynRecvArmOtherUntaken
 import TcpLayerTopHandshakeSynRecvOpen
 import TcpLayerTopHandshakeArriveDispatch
+import TcpLayerTopDataGeneralGoHost
 
 /-! # The SYN-RECEIVED arrival with no timer due (`arrive_handshake_synReceived`, WIP)
 
@@ -23,10 +24,13 @@ Premises past `synRecv_front`'s and the arrival's own reading (`haddr`,
 `hbytes`, `hce`, `hce_eq`, `hbelow_eq`, `hloc_eq`, `hret`, `hprep`, as
 Worker 1's LISTEN and untaken dispatches take them) that are not yet proved
 and stand here as named premises until they land: `henv` (the classifier's
-`SynRecvEnv` of the row after its clock step), `hsegrel` (the decoded segment
-as the row reads it), `hnc` (no crossing SYN,ACK), `hopen_ok` (the row's run
+`SynRecvEnv` of the row after its clock step), `hnc` (no crossing SYN,ACK), `hopen_ok` (the row's run
 returns), `hproc` (the process arm) and `hpath` (the TIME-WAIT log's path MTU
 events, for the return to TIME-WAIT).
+
+The segment the host form reads is the one `decode_received_rfc_with_options`
+names for the octets (`takeSeg`): it is accepted, its header is the decoded
+fields, and the row's `seg_of` reads it (`SegRel`, `segRel_of_take`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -51,7 +55,7 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     (srcA dstA : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
     (segIn : TcpProtoSpec.SegmentIn)
-    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
+    (decoded : fictionet_proto_tcp.segment.Decoded)
     (at_ : Usize) (row : conn.Conn Bf Rn)
     (hRel : TcpTopRel mem laws config key s l h)
     -- `synRecv_front`'s premises.
@@ -63,18 +67,6 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     (hslot : SlotSome mem s at_ row)
     (hsr : row.state = .SynReceived)
     (hwake : ¬ (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR))
-    (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
-    (hseg_hdr : seg.header =
-      { srcPort := UInt16.ofNat decoded.fields.source_port.val
-        dstPort := UInt16.ofNat decoded.fields.destination_port.val
-        seq := UInt32.ofNat decoded.fields.sequence.val
-        ack := UInt32.ofNat decoded.fields.acknowledgment.val
-        dataOffset := decoded.fields.data_offset.val
-        reserved := decoded.fields.reserved.val
-        flags := TcpProtoSpec.Flags.ofNat decoded.fields.flags.val
-        window := UInt16.ofNat decoded.fields.window.val
-        checksum := UInt16.ofNat decoded.fields.checksum.val
-        urgent := UInt16.ofNat decoded.fields.urgent.val })
     (hbytes_eq : segIn.bytes = tcpOcts bytes.val)
     (hbcast_eq : segIn.facts.broadcastDestination =
       (dg.directed_broadcast ||
@@ -105,10 +97,9 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       (cs (slotRecordId at_ row)).getLast? = some inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       ∃ rs, SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
-    (hsegrel : ∀ sg, arrive.seg_of decoded (Slice.len bytes) = ok sg → SegRel sg seg)
     (hnc : ∀ inc : Inc Msg,
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-      ∀ y : Rx, y.arrival = (arrOf srcA dstA segIn seg).arrival → crossingSynAck inc.proto y = false)
+      ∀ y : Rx, y.arrival = (arrOf srcA dstA segIn (TcpLayerTopDataGeneralGoHost.takeSeg hdec)).arrival → crossingSynAck inc.proto y = false)
     (hopen_ok : ∀ (eff : U64) (sg : arrive.Seg) (ends : conn.Ends),
       eff.val = max now.val s.clock.val →
       arrive.seg_of decoded (Slice.len bytes) = ok sg →
@@ -126,6 +117,26 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       ∀ e ∈ prev.proto.dropLast, ∀ t n,
         (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) → TcpProtoSpec.fixedHeaderLen + 12 ≤ n) :
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+  set seg := TcpLayerTopDataGeneralGoHost.takeSeg hdec with hseg_def
+  have hspec := Classical.choose_spec (TcpLayerCalls.decode_received_rfc_with_options net bytes _ hdec)
+  have hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg) := by
+    have h1 := hspec.1
+    revert h1
+    cases net <;> exact id
+  have hseg_hdr : seg.header =
+      { srcPort := UInt16.ofNat decoded.fields.source_port.val
+        dstPort := UInt16.ofNat decoded.fields.destination_port.val
+        seq := UInt32.ofNat decoded.fields.sequence.val
+        ack := UInt32.ofNat decoded.fields.acknowledgment.val
+        dataOffset := decoded.fields.data_offset.val
+        reserved := decoded.fields.reserved.val
+        flags := TcpProtoSpec.Flags.ofNat decoded.fields.flags.val
+        window := UInt16.ofNat decoded.fields.window.val
+        checksum := UInt16.ofNat decoded.fields.checksum.val
+        urgent := UInt16.ofNat decoded.fields.urgent.val } := hspec.2.1
+  have hsegrel : ∀ sg, arrive.seg_of decoded (Slice.len bytes) = ok sg → SegRel sg seg := fun sg hsg =>
+    (TcpLayerTopDataGeneralGo.segRel_of_take hdec hsg (TcpLayerTopDataGeneralGoHost.takeSeg_spec hdec).1
+      (TcpLayerTopDataGeneralGoHost.takeSeg_spec hdec).2).1
   obtain ⟨eff, s0, s2, back2, sg, ends, F⟩ := TcpLayerTopHandshakeSynRecvFrontStep.synRecv_front now dg
     srcA dstA net bytes syns ce segIn decoded seg at_ row hRel hnet_of hdec hsyns hign hfind hslot hsr
     hwake hrec_raw hseg_hdr hbytes_eq hbcast_eq hsrcv_eq hnet_pair
