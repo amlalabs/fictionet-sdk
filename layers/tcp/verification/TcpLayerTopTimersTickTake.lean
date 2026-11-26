@@ -36,7 +36,7 @@ def TickRun {B E : Type}
     (row : conn.Conn B E) (now : U64) (row1 : conn.Conn B E) : Prop :=
   let row0 : conn.Conn B E := { row with now := if now > row.now then now else row.now }
   if (row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) ∨
-      (now = seq.FAR ∧ row.reopen.tw_at_far = true)
+      (now = seq.FAR ∧ row.incarnation.tw_at_far = true)
   then output.Conn.tick bR bM eR eM row0 now = ok row1
   else row1 = row0
 
@@ -75,16 +75,16 @@ theorem tick_row_for_take_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf 
   have hi : (if now > row.now then (ok now : Result U64) else ok row.now) = ok i := by
     rw [hi_def]; split <;> rfl
   have hrow0 : ∀ x, row.state = x →
-      ({ row with state := x, now := i } : conn.Conn Bf Rn) = { row with now := i } := by
+      ({ row with incarnation.state := x, now := i } : conn.Conn Bf Rn) = { row with now := i } := by
     intro x hx; rw [← hx]
-  have hrow1 : ∀ x, row1.state = x → ({ row1 with state := x } : conn.Conn Bf Rn) = row1 := by
+  have hrow1 : ∀ x, row1.state = x → ({ row1 with incarnation.state := x } : conn.Conn Bf Rn) = row1 := by
     intro x hx; rw [← hx]
   have hstep : (if decide (row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) = true
       then output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := i } now
-      else if ((now = seq.FAR) && row.reopen.tw_at_far) = true
+      else if ((now = seq.FAR) && row.incarnation.tw_at_far) = true
         then output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -97,20 +97,20 @@ theorem tick_row_for_take_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf 
       simp only [hw, decide_true, ↓reduceIte]; exact hrun
     · have hd : decide (row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) = false :=
         decide_eq_false hw
-      by_cases ht : now = seq.FAR ∧ row.reopen.tw_at_far = true
-      · have hb : ((now = seq.FAR) && row.reopen.tw_at_far) = true := by
+      by_cases ht : now = seq.FAR ∧ row.incarnation.tw_at_far = true
+      · have hb : ((now = seq.FAR) && row.incarnation.tw_at_far) = true := by
           rw [ht.2]; simp only [Bool.and_true, decide_eq_true_eq]; exact ht.1
         have hor : (row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) ∨
-            (now = seq.FAR ∧ row.reopen.tw_at_far = true) := Or.inr ht
+            (now = seq.FAR ∧ row.incarnation.tw_at_far = true) := Or.inr ht
         simp only [hor, ↓reduceIte] at hrun
         simp only [hd, Bool.false_eq_true, ↓reduceIte, hb]
         exact hrun
       · have hnor : ¬ ((row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) ∨
-            (now = seq.FAR ∧ row.reopen.tw_at_far = true)) := by
+            (now = seq.FAR ∧ row.incarnation.tw_at_far = true)) := by
           rintro (h | h); exact hw h; exact ht h
         simp only [hnor, ↓reduceIte] at hrun
-        have hb : ((now = seq.FAR) && row.reopen.tw_at_far) = false := by
-          cases htw : row.reopen.tw_at_far
+        have hb : ((now = seq.FAR) && row.incarnation.tw_at_far) = false := by
+          cases htw : row.incarnation.tw_at_far
           · simp
           · simp only [Bool.and_true, decide_eq_false_iff_not]
             exact fun h0 => ht ⟨h0, htw⟩
