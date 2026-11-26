@@ -14,8 +14,7 @@ public import FictionetLayerUdp.Groups.udp_addresses
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.resolved
-public import FictionetLayerUdp.Groups.bootstrap_send
-public import FictionetLayerUdp.Groups.unspecified_source
+public import FictionetLayerUdp.Groups.Udp_boots
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -45,6 +44,9 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
   Result ((Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
     × (Slice Std.U8))
   := do
+  let boots ←
+    Udp.first_boots memoryMemoryInst { self with chosen := core.num.Usize.MAX }
+      self.chosen
   let (o, row_mut_back) ←
     memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
       self.rows self.chosen
@@ -70,19 +72,13 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
         let t := row_mut_back o
         ok ({ self with rows := t, chosen := core.num.Usize.MAX }, out)
       else
-        let (e, port) ←
+        let port ←
           match m.entry with
-          | Entry.Outbound source_port _ _ _ _ => ok (m.entry, source_port)
-          | Entry.Datagram _ _ _ => ok (m.entry, s.port)
-        let b ← unspecified_source memoryMemoryInst { m with entry := e }
+          | Entry.Outbound source_port _ _ _ _ => ok source_port
+          | Entry.Datagram _ _ _ => ok s.port
         let «local» ←
-          if b
-          then
-            do
-            let b1 ← goes_unspecified s { m with entry := e }
-            if b1
-            then ok m.local
-            else resolved m.local self.source4 self.source6
+          if boots
+          then ok m.local
           else resolved m.local self.source4 self.source6
         let o2 ← udp_addresses «local» m.remote
         let out1 ←

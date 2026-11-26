@@ -5,12 +5,15 @@ public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetLayerUdp.Groups.HEADER
 public import FictionetLayerUdp.Groups.SourceCheck
+public import FictionetLayerUdp.Groups.Bootstrap
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.bootstrap_send
 public import FictionetLayerUdp.Groups.unspecified_source
 public import FictionetLayerUdp.Groups.fits
 public import FictionetLayerUdp.Groups.send_of
+public import FictionetLayerUdp.Groups.Udp_find_acquiring_loop
+public import FictionetLayerUdp.Groups.Udp_first
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,18 +38,22 @@ def Udp.boots
   : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  («at» : Std.Usize) (m : Meta) :
+  (m : Meta) :
   Result Bool
   := do
   let b ← unspecified_source memoryMemoryInst m
   if b
   then
-    let o ←
-      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row 
-        self.rows «at»
-    match o with
-    | none => ok false
-    | some s => goes_unspecified s m
+    let port ←
+      match m.entry with
+      | Entry.Outbound source_port _ _ _ _ => ok source_port
+      | Entry.Datagram _ _ _ => ok 0#u16
+    let b1 ← bootstrap_send Bootstrap.Acquiring m.local m.remote
+    if b1
+    then
+      let o ← Udp.find_acquiring memoryMemoryInst self port
+      ok (core.option.Option.is_some o)
+    else ok false
   else ok false
 
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::sendable_unspecified]:
@@ -56,10 +63,10 @@ def Udp.sendable_unspecified
   : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  («at» : Std.Usize) (m : Meta) :
+  (m : Meta) :
   Result Bool
   := do
-  let b ← Udp.boots memoryMemoryInst self «at» m
+  let b ← Udp.boots memoryMemoryInst self m
   if b
   then fits_family m.remote m.len self.size4_max self.size6_max
   else ok false
@@ -76,7 +83,7 @@ def Udp.prepare_unspecified
     (fictionet_interface_datagrams.IpSend Std.U32 Unit))) × (Udp M
     Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses))
   := do
-  let b ← Udp.sendable_unspecified memoryMemoryInst self «at» m
+  let b ← Udp.sendable_unspecified memoryMemoryInst self m
   if b
   then
     let i ← HEADER + m.len
@@ -84,5 +91,20 @@ def Udp.prepare_unspecified
     ok (some { len := i, requested := is, least := 0#usize },
       { self with chosen := «at» })
   else ok (none, { self with chosen := core.num.Usize.MAX })
+
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::first_boots]:
+    Source: 'layers/udp/src/lib.rs' -/
+def Udp.first_boots
+  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
+  : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+  (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+  («at» : Std.Usize) :
+  Result Bool
+  := do
+  let o ← Udp.first memoryMemoryInst self «at»
+  match o with
+  | none => ok false
+  | some m => Udp.boots memoryMemoryInst self m
 
 end fictionet_layer_udp
