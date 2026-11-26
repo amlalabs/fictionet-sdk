@@ -1753,8 +1753,12 @@ private structure TwBranchEnv {M Bf Rn Rw Ow : Type}
           tc.lastRecordMs = row.recv_cold.ts_recent_at.val ∧
           (tc.st.tsRecentValid = false → tsIdleLimitMs < now1.val - row.recv_cold.ts_recent_at.val)
         | some (v, _) =>
-          if ((seg.flags &&& arrive.RST) != 0#u8) = false ∧ twPawsBool c1 seg = false ∧ twInWin row segSpec = true ∧
-              le32 (UInt32.ofNat seg.seq.val) (UInt32.ofNat row.last_ack_sent.val) = true
+          if ((seg.flags &&& arrive.RST) != 0#u8) = false ∧ act = .process ∧
+              segSpec.header.flags.syn = false ∧ segSpec.header.flags.ack = true ∧
+              twInWin row segSpec = true ∧
+              le32 (UInt32.ofNat seg.seq.val) (UInt32.ofNat row.last_ack_sent.val) = true ∧
+              (le32 (UInt32.ofNat row.ts_recent.val) (UInt32.ofNat v.val) = true ∨
+                tsIdleLimitMs < now1.val - row.recv_cold.ts_recent_at.val)
           then
             tc.st.tsRecent = UInt32.ofNat v.val ∧
             tc.st.lastAckSent = UInt32.ofNat row.last_ack_sent.val ∧
@@ -1848,22 +1852,25 @@ private structure TwBranchEnv {M Bf Rn Rw Ow : Type}
        decide (twAnchor inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)]) + 2 * mslMs = seq.FAR.val)) ∧
     tm.wake.val = min tm.retransmit.val (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val)))
 
-private structure TwTsSummary {Bf Rn : Type} (row c1 cTs : conn.Conn Bf Rn) (now1 : U64)
+/-- What `note_timestamp` leaves on the row `cX` it runs on (after `arrive_ack_with` and
+`heard` on the ACK `Go` path): every field but the timestamp pair is unchanged, and the
+timestamp pair is the RFC's after the processed arrival. -/
+private structure TwTsSummary {Bf Rn : Type} (row c1 cX cTs : conn.Conn Bf Rn) (now1 : U64)
     (inc : Inc Msg) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (seg : arrive.Seg) (segSpec : TcpProtoSpec.Segment) (rs : ReceiveState) : Prop where
-  core : TwCoreEq c1 cTs
-  mw : cTs.send.max_window = c1.send.max_window
-  ch : cTs.challenge = c1.challenge
-  ece : cTs.ecn.ece_owed = c1.ecn.ece_owed
-  ow : cTs.owes = c1.owes
-  ao : cTs.ack_owed = c1.ack_owed
-  tim : cTs.timers = c1.timers
-  twf : cTs.reopen.tw_at_far = c1.reopen.tw_at_far
-  kaa : cTs.keep_alive_at = c1.keep_alive_at
-  uta : cTs.user_timeout_at = c1.user_timeout_at
-  ts : ∀ act, cTs.agreed.stamps = conn.Stamps.On →
-    ∀ tc, tsState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)]) = some tc →
+  core : TwCoreEq cX cTs
+  mw : cTs.send.max_window = cX.send.max_window
+  ch : cTs.challenge = cX.challenge
+  ece : cTs.ecn.ece_owed = cX.ecn.ece_owed
+  ow : cTs.owes = cX.owes
+  ao : cTs.ack_owed = cX.ack_owed
+  tim : cTs.timers = cX.timers
+  twf : cTs.reopen.tw_at_far = cX.reopen.tw_at_far
+  kaa : cTs.keep_alive_at = cX.keep_alive_at
+  uta : cTs.user_timeout_at = cX.user_timeout_at
+  ts : cTs.agreed.stamps = conn.Stamps.On →
+    ∀ tc, tsState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs .process)]) = some tc →
       tc.st.tsRecent = UInt32.ofNat cTs.ts_recent.val ∧
       tc.st.lastAckSent = UInt32.ofNat cTs.last_ack_sent.val ∧
       tc.lastRecordMs = cTs.recv_cold.ts_recent_at.val ∧
@@ -2395,91 +2402,158 @@ private theorem tw_branch_rst {M Bf Rn Rw Ow : Type}
 
 private theorem tw_branch_ack_ts {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {row c1 c2 c' cTs : conn.Conn Bf Rn} {now1 : U64} {inc : Inc Msg}
+    {row c1 c2 c' cX cTs : conn.Conn Bf Rn} {now1 : U64} {inc : Inc Msg}
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {seg : arrive.Seg} {segSpec : TcpProtoSpec.Segment} {rs : ReceiveState}
     (env : TwBranchEnv mem config key row c1 c2 c' now1 inc dg net bytes seg segSpec rs)
-    (hpaws_f : twPawsBool c1 seg = false)
-    (hinw_t : twInWin row segSpec = true)
     (hrst_f : ((seg.flags &&& arrive.RST) != 0#u8) = false)
-    (hts_spec : match c1.agreed.stamps with
-      | conn.Stamps.On =>
+    (hsyn_f : ((seg.flags &&& arrive.SYN) != 0#u8) = false)
+    (hack_f : ((seg.flags &&& arrive.ACK) != 0#u8) = true)
+    (hx_ag : cX.agreed = c1.agreed) (hx_recv : cX.recv = c1.recv)
+    (hx_tsr : cX.ts_recent = c1.ts_recent) (hx_rc : cX.recv_cold = c1.recv_cold)
+    (hx_las : cX.last_ack_sent = c1.last_ack_sent) (hx_now : cX.now = c1.now)
+    (hts_spec :
+      if twInWin row segSpec && (match cX.agreed.stamps with | .On => true | .Off => false) then
         arrive.Conn.note_timestamp
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          c1 seg = ok cTs
-      | conn.Stamps.Off => cTs = c1) :
-    TwTsSummary row c1 cTs now1 inc dg net bytes seg segSpec rs := by
-  cases hst_c1 : c1.agreed.stamps with
+          cX seg = ok cTs
+      else cTs = cX) :
+    TwTsSummary row c1 cX cTs now1 inc dg net bytes seg segSpec rs := by
+  have hsyn_s : segSpec.header.flags.syn = false := by rw [env.hfl_syn, hsyn_f]
+  have hack_s : segSpec.header.flags.ack = true := by rw [env.hfl_ack, hack_f]
+  have hx_tsr_row : cX.ts_recent = row.ts_recent := hx_tsr.trans env.hc1_pres.ts_recent
+  have hx_las_row : cX.last_ack_sent = row.last_ack_sent := hx_las.trans env.hc1_pres.last_ack_sent
+  have hx_rc_row : cX.recv_cold = row.recv_cold := hx_rc.trans env.hc1_pres.recv_cold
+  have hx_now1 : cX.now = now1 := hx_now.trans env.hc1_pres.now
+  have hx_st_row : cX.agreed.stamps = row.agreed.stamps := by rw [hx_ag, env.hc1_pres.agreed]
+  -- `cTs = cX` and the RFC leaves the timestamp pair as it was
+  have hsame : cTs = cX →
+      (row.agreed.stamps = conn.Stamps.On →
+        ∀ tc, tsState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs .process)]) = some tc →
+          tc.st.tsRecent = UInt32.ofNat row.ts_recent.val ∧
+          tc.st.lastAckSent = UInt32.ofNat row.last_ack_sent.val ∧
+          tc.lastRecordMs = row.recv_cold.ts_recent_at.val ∧
+          (tc.st.tsRecentValid = false → tsIdleLimitMs < now1.val - row.recv_cold.ts_recent_at.val)) →
+      TwTsSummary row c1 cX cTs now1 inc dg net bytes seg segSpec rs := by
+    intro hc hts
+    subst hc
+    refine ⟨TwCoreEq.refl _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun hon tc htc => ?_⟩
+    rw [hx_tsr_row, hx_las_row, hx_rc_row, hx_now1]
+    exact hts (hx_st_row ▸ hon) tc htc
+  cases hst_x : cX.agreed.stamps with
   | Off =>
-    rw [hst_c1] at hts_spec; subst cTs
-    exact ⟨TwCoreEq.refl c1, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      fun _ h => by rw [hst_c1] at h; cases h⟩
+    rw [hst_x] at hts_spec
+    simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte] at hts_spec
+    exact hsame hts_spec (fun h => by rw [← hx_st_row, hst_x] at h; cases h)
   | On =>
-    rw [hst_c1] at hts_spec
-    obtain ⟨cTs', hnt, hnt_eq⟩ := note_timestamp_spec
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      c1 seg env.hc1_rxl
-    rw [hts_spec] at hnt; obtain rfl := Result.ok_injective hnt
-    have hst_row : row.agreed.stamps = conn.Stamps.On := by rw [← env.hc1_pres.agreed]; exact hst_c1
-    obtain ⟨tc0, htc0⟩ : ∃ tc0, tsState inc.agreed inc.proto = some tc0 := by
-      have h := env.h2g.ts_isSome hst_row
-      cases h0 : tsState inc.agreed inc.proto with
-      | none => rw [h0] at h; cases h
-      | some tc0 => exact ⟨tc0, rfl⟩
-    obtain ⟨hlas_le, hedge_las⟩ := env.hts_las_sync hst_row tc0 htc0
-    cases hsp : seg.stamps with
-    | none =>
-      rw [hsp] at hnt_eq; subst cTs
-      refine ⟨TwCoreEq.refl c1, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun act _ tc htc => ?_⟩
-      have h := (env.hpaws_rxEff act).2 hst_row tc htc
-      rw [hsp] at h
-      rw [env.hc1_pres.ts_recent, env.hc1_pres.last_ack_sent, env.hc1_pres.recv_cold, env.hc1_pres.now]; exact h
-    | some pr =>
-      rcases pr with ⟨v, echo⟩
-      rw [hsp] at hnt_eq
-      obtain ⟨pos, hlift, hcTs_eq⟩ := hnt_eq
-      have hseq_tn : segSpec.header.seq.toNat = seg.seq.val := by
-        rw [env.hseq_s, UInt32.toNat_ofNat_of_lt' (by simpa using seg.seq.hBounds)]
-      have hL_le : segSpec.segLen ≤ 65537 := by
-        rw [env.hsegLen_eq]
-        have h1 : (if ((seg.flags &&& arrive.SYN) != 0#u8) = true then 1 else 0) ≤ 1 := by split <;> omega
-        have h2 : (if ((seg.flags &&& arrive.FIN) != 0#u8) = true then 1 else 0) ≤ 1 := by split <;> omega
-        have := env.htext_le; omega
-      have hlift_row : seq.lift_seq row.recv.next seg.seq = ok pos := by rw [← env.hc1_pres.recv]; exact hlift
-      have hle_eq : decide (pos.val ≤ row.last_ack_sent.val) =
-          le32 (UInt32.ofNat seg.seq.val) (UInt32.ofNat row.last_ack_sent.val) := by
-        rw [← env.hseq_s]
-        have := env.hnxt_edge
-        exact lift_seq_le_lastAckSent_iff_le32 env.hB env.hrx_lim env.hW_le hL_le hlas_le (by omega) hinw_t hseq_tn hlift_row
-      by_cases hpos_le : pos.val ≤ c1.last_ack_sent.val
-      · have hpos_le_row : pos.val ≤ row.last_ack_sent.val := by rw [env.hc1_pres.last_ack_sent] at hpos_le; exact hpos_le
-        have hcTs_r : cTs = { c1 with ts_recent := v, recv_cold := { c1.recv_cold with ts_recent_at := c1.now } } := by
-          simp only [hpos_le, ↓reduceIte] at hcTs_eq; exact hcTs_eq
-        rw [hcTs_r]
-        have hle_t : le32 (UInt32.ofNat seg.seq.val) (UInt32.ofNat row.last_ack_sent.val) = true := by
-          rw [← hle_eq, decide_eq_true hpos_le_row]
-        refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun act _ tc htc => ?_⟩
-        have h := (env.hpaws_rxEff act).2 hst_row tc htc
+    have hst_row : row.agreed.stamps = conn.Stamps.On := by rw [← hx_st_row]; exact hst_x
+    cases hinw : twInWin row segSpec
+    · rw [hinw] at hts_spec
+      simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hts_spec
+      refine hsame hts_spec (fun _ tc htc => ?_)
+      have h := (env.hpaws_rxEff .process).2 hst_row tc htc
+      cases hsp : seg.stamps with
+      | none => rw [hsp] at h; exact h
+      | some pr =>
+        rcases pr with ⟨v, echo⟩
         rw [hsp] at h
-        simp only [hrst_f, hpaws_f, hinw_t, hle_t, and_self, ↓reduceIte] at h
-        dsimp only; rw [env.hc1_pres.last_ack_sent, env.hc1_pres.now]
-        exact ⟨h.1, h.2.1, h.2.2.1, fun hv => by rw [h.2.2.2] at hv; cases hv⟩
-      · have hpos_gt_row : ¬ (pos.val ≤ row.last_ack_sent.val) := by rw [← env.hc1_pres.last_ack_sent]; exact hpos_le
-        have hcTs_r : cTs = c1 := by simp only [hpos_le, ↓reduceIte] at hcTs_eq; exact hcTs_eq
-        rw [hcTs_r]
-        have hle_f : le32 (UInt32.ofNat seg.seq.val) (UInt32.ofNat row.last_ack_sent.val) = false := by
-          rw [← hle_eq, decide_eq_false hpos_gt_row]
-        refine ⟨TwCoreEq.refl c1, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun act _ tc htc => ?_⟩
-        have h := (env.hpaws_rxEff act).2 hst_row tc htc
-        rw [hsp] at h
-        simp only [hle_f, Bool.false_eq_true, and_false, ↓reduceIte] at h
-        rw [env.hc1_pres.ts_recent, env.hc1_pres.last_ack_sent, env.hc1_pres.recv_cold, env.hc1_pres.now]; exact h
+        simp only [hinw, Bool.false_eq_true, false_and, and_false, ↓reduceIte] at h
+        exact h
+    · rw [hinw, hst_x] at hts_spec
+      simp only [Bool.and_self, ↓reduceIte] at hts_spec
+      have hx_rxl : cX.recv.next.val < seq.LIMIT.val := by rw [hx_recv]; exact env.hc1_rxl
+      obtain ⟨cTs', hnt, hnt_eq⟩ := TcpLayerTopCloseArriveSyncSpec.note_timestamp_spec
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        cX seg hx_rxl
+      rw [hts_spec] at hnt; obtain rfl := Result.ok_injective hnt
+      obtain ⟨tc0, htc0⟩ : ∃ tc0, tsState inc.agreed inc.proto = some tc0 := by
+        have h := env.h2g.ts_isSome hst_row
+        cases h0 : tsState inc.agreed inc.proto with
+        | none => rw [h0] at h; cases h
+        | some tc0 => exact ⟨tc0, rfl⟩
+      obtain ⟨hlas_le, hedge_las⟩ := env.hts_las_sync hst_row tc0 htc0
+      cases hsp : seg.stamps with
+      | none =>
+        rw [hsp] at hnt_eq
+        refine hsame hnt_eq (fun _ tc htc => ?_)
+        have h := (env.hpaws_rxEff .process).2 hst_row tc htc
+        rw [hsp] at h; exact h
+      | some pr =>
+        rcases pr with ⟨v, echo⟩
+        rw [hsp] at hnt_eq
+        obtain ⟨pos, hlift, hcTs_eq⟩ := hnt_eq
+        have hseq_tn : segSpec.header.seq.toNat = seg.seq.val := by
+          rw [env.hseq_s, UInt32.toNat_ofNat_of_lt' (by simpa using seg.seq.hBounds)]
+        have hL_le : segSpec.segLen ≤ 65537 := by
+          rw [env.hsegLen_eq]
+          have h1 : (if ((seg.flags &&& arrive.SYN) != 0#u8) = true then 1 else 0) ≤ 1 := by split <;> omega
+          have h2 : (if ((seg.flags &&& arrive.FIN) != 0#u8) = true then 1 else 0) ≤ 1 := by split <;> omega
+          have := env.htext_le; omega
+        have hlift_row : seq.lift_seq row.recv.next seg.seq = ok pos := by
+          rw [← env.hc1_pres.recv, ← hx_recv]; exact hlift
+        have hle_eq : decide (pos.val ≤ row.last_ack_sent.val) =
+            le32 (UInt32.ofNat seg.seq.val) (UInt32.ofNat row.last_ack_sent.val) := by
+          rw [← env.hseq_s]
+          have := env.hnxt_edge
+          exact lift_seq_le_lastAckSent_iff_le32 env.hB env.hrx_lim env.hW_le hL_le hlas_le (by omega) hinw hseq_tn hlift_row
+        have hupd_eq : (decide (pos.val ≤ cX.last_ack_sent.val) &&
+            (TcpProtoSpec.le32 (UInt32.ofNat cX.ts_recent.val) (UInt32.ofNat v.val) ||
+              decide (TcpProtoSpec.tsIdleLimitMs < cX.now.val - cX.recv_cold.ts_recent_at.val))) =
+            (le32 (UInt32.ofNat seg.seq.val) (UInt32.ofNat row.last_ack_sent.val) &&
+              (le32 (UInt32.ofNat row.ts_recent.val) (UInt32.ofNat v.val) ||
+                decide (tsIdleLimitMs < now1.val - row.recv_cold.ts_recent_at.val))) := by
+          rw [hx_las_row, hx_tsr_row, hx_now1, hx_rc_row, hle_eq]
+        rw [hupd_eq] at hcTs_eq
+        have hcond_iff : (le32 (UInt32.ofNat seg.seq.val) (UInt32.ofNat row.last_ack_sent.val) &&
+            (le32 (UInt32.ofNat row.ts_recent.val) (UInt32.ofNat v.val) ||
+              decide (tsIdleLimitMs < now1.val - row.recv_cold.ts_recent_at.val))) = true ↔
+            (((seg.flags &&& arrive.RST) != 0#u8) = false ∧ RxAction.process = RxAction.process ∧
+              segSpec.header.flags.syn = false ∧ segSpec.header.flags.ack = true ∧
+              twInWin row segSpec = true ∧
+              le32 (UInt32.ofNat seg.seq.val) (UInt32.ofNat row.last_ack_sent.val) = true ∧
+              (le32 (UInt32.ofNat row.ts_recent.val) (UInt32.ofNat v.val) = true ∨
+                tsIdleLimitMs < now1.val - row.recv_cold.ts_recent_at.val)) := by
+          simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, hrst_f, hsyn_s, hack_s, hinw,
+            true_and]
+        cases hupd : (le32 (UInt32.ofNat seg.seq.val) (UInt32.ofNat row.last_ack_sent.val) &&
+            (le32 (UInt32.ofNat row.ts_recent.val) (UInt32.ofNat v.val) ||
+              decide (tsIdleLimitMs < now1.val - row.recv_cold.ts_recent_at.val)))
+        · rw [hupd] at hcTs_eq
+          simp only [Bool.false_eq_true, ↓reduceIte] at hcTs_eq
+          refine hsame hcTs_eq (fun _ tc htc => ?_)
+          have h := (env.hpaws_rxEff .process).2 hst_row tc htc
+          rw [hsp] at h
+          have hn : ¬ (((seg.flags &&& arrive.RST) != 0#u8) = false ∧ RxAction.process = RxAction.process ∧
+              segSpec.header.flags.syn = false ∧ segSpec.header.flags.ack = true ∧
+              twInWin row segSpec = true ∧
+              le32 (UInt32.ofNat seg.seq.val) (UInt32.ofNat row.last_ack_sent.val) = true ∧
+              (le32 (UInt32.ofNat row.ts_recent.val) (UInt32.ofNat v.val) = true ∨
+                tsIdleLimitMs < now1.val - row.recv_cold.ts_recent_at.val)) := by
+            rw [← hcond_iff, hupd]; decide
+          dsimp only at h
+          split at h
+          · next hc => exact absurd hc hn
+          · exact h
+        · rw [hupd] at hcTs_eq
+          simp only [↓reduceIte] at hcTs_eq
+          subst hcTs_eq
+          refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ tc htc => ?_⟩
+          have h := (env.hpaws_rxEff .process).2 hst_row tc htc
+          rw [hsp] at h
+          have hy := (hcond_iff.mp hupd)
+          dsimp only at h
+          split at h
+          rotate_left
+          · next hc => exact absurd hy hc
+          dsimp only
+          rw [hx_las_row, hx_now1]
+          exact ⟨h.1, h.2.1, h.2.2.1, fun hv => by rw [h.2.2.2] at hv; cases hv⟩
 
 private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -2951,8 +3025,12 @@ private theorem tw_paws_rxEff {Bf Rn : Type}
           tc.lastRecordMs = row.recv_cold.ts_recent_at.val ∧
           (tc.st.tsRecentValid = false → tsIdleLimitMs < now1.val - row.recv_cold.ts_recent_at.val)
         | some (v, _) =>
-          if ((seg.flags &&& arrive.RST) != 0#u8) = false ∧ twPawsBool c1 seg = false ∧ twInWin row segSpec = true ∧
-              le32 (UInt32.ofNat seg.seq.val) (UInt32.ofNat row.last_ack_sent.val) = true
+          if ((seg.flags &&& arrive.RST) != 0#u8) = false ∧ act = .process ∧
+              segSpec.header.flags.syn = false ∧ segSpec.header.flags.ack = true ∧
+              twInWin row segSpec = true ∧
+              le32 (UInt32.ofNat seg.seq.val) (UInt32.ofNat row.last_ack_sent.val) = true ∧
+              (le32 (UInt32.ofNat row.ts_recent.val) (UInt32.ofNat v.val) = true ∨
+                tsIdleLimitMs < now1.val - row.recv_cold.ts_recent_at.val)
           then
             tc.st.tsRecent = UInt32.ofNat v.val ∧
             tc.st.lastAckSent = UInt32.ofNat row.last_ack_sent.val ∧
@@ -2987,110 +3065,215 @@ private theorem tw_paws_rxEff {Bf Rn : Type}
     have htsVal_eq : twTsVal inc segSpec = seg.stamps.map (fun p => UInt32.ofNat p.1.val) := by
       dsimp only [twTsVal]; rw [hts_t]; simp only [↓reduceIte]
       exact tsValues_head_eq hrep hstmp_s
-    have hinv_eq : twInv row seg segSpec now1 = match seg.stamps with
-        | none => false
-        | some _ => !segSpec.header.flags.rst && decide (tsIdleLimitMs < now1.val - row.recv_cold.ts_recent_at.val) := by
-      dsimp only [twInv]; rw [hst]; cases seg.stamps <;> rfl
+    have hlt_le : ∀ a b : UInt32, lt32 a b = true → le32 b a = false := by
+      intro a b hlt
+      cases hl : le32 b a
+      · rfl
+      · exfalso
+        rw [← TcpProtoSpec.SerialEquivalence.lt32_eq] at hlt
+        unfold TcpProtoSpec.Before.lt32 at hlt
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hlt
+        unfold le32 at hl
+        rw [← TcpProtoSpec.SerialEquivalence.lt32_eq] at hl
+        unfold TcpProtoSpec.Before.lt32 at hl
+        simp only [Bool.or_eq_true, beq_iff_eq, Bool.and_eq_true, decide_eq_true_eq] at hl
+        rcases hl with heq | hl
+        · rw [heq, UInt32.sub_self, UInt32.toNat_zero] at hlt; omega
+        · have h1 := a.toNat_lt
+          have h2 := b.toNat_lt
+          rw [UInt32.toNat_sub] at hlt hl; omega
+    obtain ⟨st1, hst1⟩ : ∃ st1 : TsState, st1 =
+        (if twInv row seg segSpec now1 then { tc0.st with tsRecentValid := false } else tc0.st) := ⟨_, rfl⟩
+    obtain ⟨recd, hrecd⟩ : ∃ recd : Bool, recd =
+        ((act == .process) && !segSpec.header.flags.syn && segSpec.header.flags.ack &&
+          pawsRecords st1 segSpec (twTsVal inc segSpec) (twInWin row segSpec)) := ⟨_, rfl⟩
     have hrx_unfold : rxEffect inc.agreed (tsState inc.agreed inc.proto) inc.proto
           (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act) =
-        let st1 := if twInv row seg segSpec now1 then { tc0.st with tsRecentValid := false } else tc0.st
         ((paws st1 segSpec (twTsVal inc segSpec) (twInWin row segSpec)).1,
-         some { st := (paws st1 segSpec (twTsVal inc segSpec) (twInWin row segSpec)).2,
+         some { st := if recd then (paws st1 segSpec (twTsVal inc segSpec) (twInWin row segSpec)).2 else st1,
                 lastSegmentMs := now1.val,
-                lastRecordMs := if pawsRecords st1 segSpec (twTsVal inc segSpec) (twInWin row segSpec) then now1.val else tc0.lastRecordMs }) := by
+                lastRecordMs := if recd then now1.val else tc0.lastRecordMs }) := by
+      subst hst1 hrecd
       unfold rxEffect
       rw [hps_none, htc0, hts_t, h2g.paws_enabled]
       rfl
+    have hst1_r : st1.tsRecent = UInt32.ofNat row.ts_recent.val := by
+      rw [hst1]; split <;> exact htc_r
+    have hst1_las : st1.lastAckSent = UInt32.ofNat row.last_ack_sent.val := by
+      rw [hst1]; split <;> exact htc_las
+    have hst1_inv : st1.tsRecentValid = false → tsIdleLimitMs < now1.val - row.recv_cold.ts_recent_at.val := by
+      rw [hst1]; split
+      · next hinv =>
+        intro _
+        dsimp only [twInv] at hinv; rw [hst] at hinv
+        split at hinv
+        · simp only [Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true, decide_eq_true_eq] at hinv
+          exact hinv.2
+        · cases hinv
+      · intro hv; have := htc_inv hv; omega
+    have hst1_valid : ((seg.flags &&& arrive.RST) != 0#u8) = false → seg.stamps.isSome = true →
+        tsIdleLimitMs < now1.val - row.recv_cold.ts_recent_at.val → st1.tsRecentValid = false := by
+      intro hrst hsome hidle
+      have hinv : twInv row seg segSpec now1 = true := by
+        dsimp only [twInv]; rw [hst]
+        cases hsp : seg.stamps with
+        | none => rw [hsp] at hsome; cases hsome
+        | some _ => simp [hfl_rst, hrst, hidle]
+      rw [hst1, hinv]; rfl
+    have hpaws_c1 : twPawsBool c1 seg =
+        if ((seg.flags &&& arrive.RST) != 0#u8) then false
+        else match seg.stamps with
+          | some (v, _) => lt32 (UInt32.ofNat v.val) (UInt32.ofNat row.ts_recent.val) &&
+              decide (now1.val - row.recv_cold.ts_recent_at.val ≤ tsIdleLimitMs)
+          | none => false := by
+      dsimp only [twPawsBool]
+      rw [hc1_pres.agreed, hst, hc1_pres.now, hc1_pres.recv_cold, hc1_pres.ts_recent]
+      cases seg.stamps <;> rfl
     rw [htsStep_eq, hrx_unfold]
-    dsimp only
-    cases hrst : ((seg.flags &&& arrive.RST) != 0#u8)
-    · have hrst_s : segSpec.header.flags.rst = false := by rw [hfl_rst, hrst]
+    refine ⟨?_, fun _ tc htc => ?_⟩
+    · -- the verdict
+      dsimp only
+      unfold twVerd paws
+      rw [hpaws_c1, hfl_rst]
+      cases hrst : ((seg.flags &&& arrive.RST) != 0#u8)
+      · cases hsp : seg.stamps with
+        | none =>
+          have htsV : twTsVal inc segSpec = none := by rw [htsVal_eq, hsp]; rfl
+          simp only [htsV, Bool.false_eq_true, ↓reduceIte]
+        | some pr =>
+          rcases pr with ⟨v, echo⟩
+          have htsV : twTsVal inc segSpec = some (UInt32.ofNat v.val) := by rw [htsVal_eq, hsp]; rfl
+          simp only [htsV, hst1_r, Bool.false_eq_true, ↓reduceIte]
+          by_cases hidle : tsIdleLimitMs < now1.val - row.recv_cold.ts_recent_at.val
+          · have hv := hst1_valid hrst (by rw [hsp]; rfl) hidle
+            have hnle : decide (now1.val - row.recv_cold.ts_recent_at.val ≤ tsIdleLimitMs) = false :=
+              decide_eq_false (by omega)
+            simp only [hv, hnle, Bool.false_and, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+            cases twInWin row segSpec
+            · simp only [Bool.not_false, Bool.false_eq_true, ↓reduceIte]
+            · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+              split <;> rfl
+          · have hv : st1.tsRecentValid = true := by
+              cases h : st1.tsRecentValid
+              · exact absurd (hst1_inv h) hidle
+              · rfl
+            have hle : decide (now1.val - row.recv_cold.ts_recent_at.val ≤ tsIdleLimitMs) = true :=
+              decide_eq_true (by omega)
+            simp only [hv, hle, Bool.true_and, Bool.and_true]
+            cases lt32 (UInt32.ofNat v.val) (UInt32.ofNat row.ts_recent.val) <;>
+              cases twInWin row segSpec
+            · simp only [Bool.not_false, Bool.false_eq_true, ↓reduceIte]
+            · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+              split <;> rfl
+            · simp only [↓reduceIte]
+            · simp only [↓reduceIte]
+      · simp only [Bool.false_eq_true, ↓reduceIte]
+    · -- the timestamp state
+      obtain rfl := Option.some.inj htc
+      dsimp only
+      have hrec_t : recd = true →
+          ((seg.flags &&& arrive.RST) != 0#u8) = false ∧ act = .process ∧
+            segSpec.header.flags.syn = false ∧ segSpec.header.flags.ack = true ∧
+            ∃ v echo, seg.stamps = some (v, echo) ∧
+              (st1.tsRecentValid = false ∨ le32 (UInt32.ofNat row.ts_recent.val) (UInt32.ofNat v.val) = true) ∧
+              twInWin row segSpec = true ∧
+              le32 (UInt32.ofNat seg.seq.val) (UInt32.ofNat row.last_ack_sent.val) = true := by
+        intro hr
+        rw [hrecd] at hr
+        simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_eq_eq_not, Bool.not_true] at hr
+        obtain ⟨⟨⟨hact, hsyn⟩, hack⟩, hpr⟩ := hr
+        unfold pawsRecords at hpr
+        simp only [Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hpr
+        obtain ⟨hrst_s, hpr⟩ := hpr
+        have hrst : ((seg.flags &&& arrive.RST) != 0#u8) = false := by rw [← hfl_rst]; exact hrst_s
+        cases hsp : seg.stamps with
+        | none =>
+          have htsV : twTsVal inc segSpec = none := by rw [htsVal_eq, hsp]; rfl
+          rw [htsV] at hpr; cases hpr
+        | some pr =>
+          rcases pr with ⟨v, echo⟩
+          have htsV : twTsVal inc segSpec = some (UInt32.ofNat v.val) := by rw [htsVal_eq, hsp]; rfl
+          rw [htsV] at hpr
+          simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hpr
+          obtain ⟨⟨hval, hinw⟩, hle⟩ := hpr
+          refine ⟨hrst, hact, hsyn, hack, v, echo, rfl, ?_, hinw, ?_⟩
+          · rw [hst1_r] at hval; exact hval
+          · rw [← hseq_s, ← hst1_las]; exact hle
+      have hrec_f : recd = false → ¬ (((seg.flags &&& arrive.RST) != 0#u8) = false ∧ act = .process ∧
+            segSpec.header.flags.syn = false ∧ segSpec.header.flags.ack = true ∧
+            ∃ v echo, seg.stamps = some (v, echo) ∧
+              (le32 (UInt32.ofNat row.ts_recent.val) (UInt32.ofNat v.val) = true ∨
+                tsIdleLimitMs < now1.val - row.recv_cold.ts_recent_at.val) ∧
+              twInWin row segSpec = true ∧
+              le32 (UInt32.ofNat seg.seq.val) (UInt32.ofNat row.last_ack_sent.val) = true) := by
+        rintro hr ⟨hrst, hact, hsyn, hack, v, echo, hsp, hts, hinw, hle⟩
+        have htsV : twTsVal inc segSpec = some (UInt32.ofNat v.val) := by rw [htsVal_eq, hsp]; rfl
+        rw [hrecd] at hr
+        unfold pawsRecords at hr
+        rw [htsV] at hr
+        rcases hts with h | h
+        · simp [hst1_r, h, hinw, hst1_las, hseq_s, hle, hact, hsyn, hack, hfl_rst, hrst] at hr
+        · simp [hst1_valid hrst (by rw [hsp]; rfl) h, hinw, hst1_las, hseq_s, hle, hact, hsyn, hack,
+            hfl_rst, hrst] at hr
+      have hpr2 : recd = true → ∀ v echo, seg.stamps = some (v, echo) →
+          (paws st1 segSpec (twTsVal inc segSpec) (twInWin row segSpec)).2 =
+            { st1 with tsRecent := UInt32.ofNat v.val, tsRecentValid := true } := by
+        intro hr v echo hsp
+        obtain ⟨hrst, -, -, -, v', echo', hsp', hval, hinw, hle⟩ := hrec_t hr
+        rw [hsp] at hsp'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hsp')
+        have htsV : twTsVal inc segSpec = some (UInt32.ofNat v.val) := by rw [htsVal_eq, hsp]; rfl
+        have hrst_s : segSpec.header.flags.rst = false := by rw [hfl_rst, hrst]
+        unfold paws
+        rw [htsV, hrst_s, hinw]
+        have hnrej : (st1.tsRecentValid && lt32 (UInt32.ofNat v.val) st1.tsRecent) = false := by
+          rcases hval with h | h
+          · rw [h]; rfl
+          · rw [hst1_r]
+            cases hl : lt32 (UInt32.ofNat v.val) (UInt32.ofNat row.ts_recent.val)
+            · simp
+            · rw [hlt_le _ _ hl] at h; cases h
+        have hcond : ((!st1.tsRecentValid || le32 st1.tsRecent (UInt32.ofNat v.val)) &&
+            le32 segSpec.header.seq st1.lastAckSent) = true := by
+          rw [hst1_r, hst1_las, hseq_s, hle]
+          rcases hval with h | h
+          · rw [h]; rfl
+          · rw [h]; simp
+        simp only [hnrej, hcond, Bool.false_eq_true, Bool.not_true, ↓reduceIte]
       cases hsp : seg.stamps with
       | none =>
-        have hpaws_f : twPawsBool c1 seg = false := by dsimp only [twPawsBool]; rw [hrst, hc1_pres.agreed, hst, hsp]; rfl
-        have htsV : twTsVal inc segSpec = none := by rw [htsVal_eq, hsp]; rfl
-        have hinv_f : twInv row seg segSpec now1 = false := by rw [hinv_eq, hsp]
-        simp only [hinv_f, Bool.false_eq_true, ↓reduceIte, paws, pawsRecords, hrst_s, htsV,
-          twVerd, hpaws_f, Option.some.injEq]
-        exact ⟨trivial, fun _ tc htc => by
-          subst htc; exact ⟨htc_r, htc_las, htc_lr, fun hv => Nat.lt_of_lt_of_le (htc_inv hv) (by omega)⟩⟩
+        have hr : recd = false := by
+          cases h : recd
+          · rfl
+          · obtain ⟨-, -, -, -, v, echo, hsp', -⟩ := hrec_t h; rw [hsp] at hsp'; cases hsp'
+        simp only [hr, Bool.false_eq_true, ↓reduceIte]
+        exact ⟨hst1_r, hst1_las, htc_lr, hst1_inv⟩
       | some pr =>
         rcases pr with ⟨v, echo⟩
-        have htsV : twTsVal inc segSpec = some (UInt32.ofNat v.val) := by rw [htsVal_eq, hsp]; rfl
-        by_cases hidle_gt : tsIdleLimitMs < now1.val - row.recv_cold.ts_recent_at.val
-        · have hinv_t : twInv row seg segSpec now1 = true := by rw [hinv_eq, hsp, hrst_s]; simp [hidle_gt]
-          have hpaws_f : twPawsBool c1 seg = false := by
-            dsimp only [twPawsBool]
-            rw [hrst, hc1_pres.agreed, hst, hsp, hc1_pres.now, hc1_pres.recv_cold]
-            have hnot_le : ¬ (now1.val - row.recv_cold.ts_recent_at.val ≤ tsIdleLimitMs) := by omega
-            simp [hnot_le]
-          simp only [hinv_t, ↓reduceIte, paws, pawsRecords, hrst_s, htsV, Bool.false_and,
-            Bool.false_eq_true, Bool.not_false, Bool.true_or, Bool.true_and, twVerd, hpaws_f,
-            hseq_s, htc_las, Option.some.injEq]
-          cases hinw : twInWin row segSpec
-          · simp only [Bool.not_false, ↓reduceIte, Bool.false_eq_true, Bool.and_false, false_and]
-            exact ⟨trivial, fun _ tc htc => by subst htc; exact ⟨htc_r, rfl, htc_lr, fun _ => hidle_gt⟩⟩
-          · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, true_and]
-            cases hle : le32 (UInt32.ofNat seg.seq.val) (UInt32.ofNat row.last_ack_sent.val) <;>
-              simp only [hle, Bool.false_eq_true, ↓reduceIte]
-            · exact ⟨trivial, fun _ tc htc => by subst htc; exact ⟨htc_r, rfl, htc_lr, fun _ => hidle_gt⟩⟩
-            · exact ⟨trivial, fun _ tc htc => by subst htc; exact ⟨rfl, rfl, rfl, rfl⟩⟩
-        · have hinv_f : twInv row seg segSpec now1 = false := by rw [hinv_eq, hsp, hrst_s]; simp [hidle_gt]
-          have hle_now : now1.val - row.recv_cold.ts_recent_at.val ≤ tsIdleLimitMs := by omega
-          have hval_t : tc0.st.tsRecentValid = true := by
-            cases hv0 : tc0.st.tsRecentValid
-            · exfalso; have := htc_inv hv0; omega
-            · rfl
-          have hpaws_eq : twPawsBool c1 seg = lt32 (UInt32.ofNat v.val) (UInt32.ofNat row.ts_recent.val) := by
-            dsimp only [twPawsBool]
-            rw [hrst, hc1_pres.agreed, hst, hsp, hc1_pres.now, hc1_pres.recv_cold, hc1_pres.ts_recent]
-            simp [hle_now]
-          simp only [hinv_f, Bool.false_eq_true, ↓reduceIte, paws, pawsRecords, hrst_s, htsV,
-            hval_t, Bool.true_and, Bool.not_true, Bool.false_or, htc_r, htc_las, hseq_s, twVerd,
-            hpaws_eq, Option.some.injEq]
-          cases hlt : lt32 (UInt32.ofNat v.val) (UInt32.ofNat row.ts_recent.val)
-          · have hle_ts : le32 (UInt32.ofNat row.ts_recent.val) (UInt32.ofNat v.val) = true :=
-              h2g.no_ts_antipode hst v echo hsp hlt
-            simp only [hlt, hle_ts, Bool.false_eq_true, Bool.true_and, ↓reduceIte, true_and]
-            cases hinw : twInWin row segSpec
-            · simp only [Bool.not_false, ↓reduceIte, Bool.false_eq_true, false_and]
-              exact ⟨trivial, fun _ tc htc => by subst htc; exact ⟨htc_r, htc_las, htc_lr, fun h => by rw [hval_t] at h; cases h⟩⟩
-            · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, true_and]
-              cases hle : le32 (UInt32.ofNat seg.seq.val) (UInt32.ofNat row.last_ack_sent.val) <;>
-                simp only [hle, Bool.false_eq_true, ↓reduceIte]
-              · exact ⟨trivial, fun _ tc htc => by subst htc; exact ⟨htc_r, htc_las, htc_lr, fun h => by rw [hval_t] at h; cases h⟩⟩
-              · exact ⟨trivial, fun _ tc htc => by subst htc; exact ⟨rfl, rfl, rfl, rfl⟩⟩
-          · have hle_f : le32 (UInt32.ofNat row.ts_recent.val) (UInt32.ofNat v.val) = false := by
-              cases hl : le32 (UInt32.ofNat row.ts_recent.val) (UInt32.ofNat v.val)
-              · rfl
-              · exfalso
-                rw [← TcpProtoSpec.SerialEquivalence.lt32_eq] at hlt
-                unfold TcpProtoSpec.Before.lt32 at hlt
-                simp only [Bool.and_eq_true, decide_eq_true_eq] at hlt
-                unfold le32 at hl
-                rw [← TcpProtoSpec.SerialEquivalence.lt32_eq] at hl
-                unfold TcpProtoSpec.Before.lt32 at hl
-                simp only [Bool.or_eq_true, beq_iff_eq, Bool.and_eq_true, decide_eq_true_eq] at hl
-                rcases hl with heq | hl
-                · rw [heq, UInt32.sub_self, UInt32.toNat_zero] at hlt; omega
-                · have h1 := (UInt32.ofNat v.val).toNat_lt
-                  have h2 := (UInt32.ofNat row.ts_recent.val).toNat_lt
-                  rw [UInt32.toNat_sub] at hlt hl; omega
-            simp only [hlt, hle_f, ↓reduceIte, Bool.true_eq_false, Bool.false_and, Bool.and_false,
-              Bool.not_false, Bool.true_and, false_and, and_false]
-            exact ⟨trivial, fun _ tc htc => by subst htc; exact ⟨htc_r, htc_las, htc_lr, fun h => by rw [hval_t] at h; cases h⟩⟩
-    · have hrst_s : segSpec.header.flags.rst = true := by rw [hfl_rst, hrst]
-      have hpaws_f : twPawsBool c1 seg = false := by dsimp only [twPawsBool]; rw [hrst]; rfl
-      have hinv_f : twInv row seg segSpec now1 = false := by rw [hinv_eq]; cases seg.stamps <;> simp [hrst_s]
-      simp only [hinv_f, Bool.false_eq_true, ↓reduceIte, paws, pawsRecords, hrst_s,
-        twVerd, hpaws_f, Option.some.injEq]
-      refine ⟨trivial, fun _ tc htc => ?_⟩
-      subst htc
-      cases seg.stamps with
-      | none => exact ⟨htc_r, htc_las, htc_lr, fun hv => Nat.lt_of_lt_of_le (htc_inv hv) (by omega)⟩
-      | some pr =>
-        simp only [Bool.true_eq_false, false_and, ↓reduceIte]
-        exact ⟨htc_r, htc_las, htc_lr, fun hv => Nat.lt_of_lt_of_le (htc_inv hv) (by omega)⟩
+        dsimp only
+        cases hr : recd
+        · have hnc := hrec_f hr
+          have hnot : ¬ (((seg.flags &&& arrive.RST) != 0#u8) = false ∧ act = .process ∧
+              segSpec.header.flags.syn = false ∧ segSpec.header.flags.ack = true ∧
+              twInWin row segSpec = true ∧
+              le32 (UInt32.ofNat seg.seq.val) (UInt32.ofNat row.last_ack_sent.val) = true ∧
+              (le32 (UInt32.ofNat row.ts_recent.val) (UInt32.ofNat v.val) = true ∨
+                tsIdleLimitMs < now1.val - row.recv_cold.ts_recent_at.val)) :=
+            fun ⟨h1, h2, h3, h4, h5, h6, h7⟩ => hnc ⟨h1, h2, h3, h4, v, echo, hsp, h7, h5, h6⟩
+          simp only [hnot, Bool.false_eq_true, ↓reduceIte]
+          exact ⟨hst1_r, hst1_las, htc_lr, hst1_inv⟩
+        · obtain ⟨h1, h2, h3, h4, v', echo', hsp', hval, h5, h6⟩ := hrec_t hr
+          rw [hsp] at hsp'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hsp')
+          have h7 : le32 (UInt32.ofNat row.ts_recent.val) (UInt32.ofNat v.val) = true ∨
+              tsIdleLimitMs < now1.val - row.recv_cold.ts_recent_at.val :=
+            hval.elim (fun h => Or.inr (hst1_inv h)) Or.inl
+          have hyes : ((seg.flags &&& arrive.RST) != 0#u8) = false ∧ act = .process ∧
+              segSpec.header.flags.syn = false ∧ segSpec.header.flags.ack = true ∧
+              twInWin row segSpec = true ∧
+              le32 (UInt32.ofNat seg.seq.val) (UInt32.ofNat row.last_ack_sent.val) = true ∧
+              (le32 (UInt32.ofNat row.ts_recent.val) (UInt32.ofNat v.val) = true ∨
+                tsIdleLimitMs < now1.val - row.recv_cold.ts_recent_at.val) := ⟨h1, h2, h3, h4, h5, h6, h7⟩
+          rw [hpr2 hr v echo hsp]
+          simp only [hyes, and_self, ↓reduceIte, hst1_las, and_true]
 
 private theorem tw_mk_stay {Bf Rn : Type}
     {row c1 c2 : conn.Conn Bf Rn} {now1 : U64} {inc : Inc Msg}
