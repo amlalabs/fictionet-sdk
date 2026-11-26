@@ -370,7 +370,9 @@ private theorem advancing_ack_stage_spec
     (advancing : row.send.una.val < ack.val) :
     (ack.val < row.send.max.val → next.timers.retransmit ≠ seq.FAR ∨
       seq.FAR.val ≤ next.now.val + max 1000 next.rtt.rto.val) ∧
-    AckAdvancingKarn row next ack := by
+    AckAdvancingKarn row next ack ∧
+    (row.send.iss.val < row.send.una.val →
+      AckRttObservation iR iM eR eM row seg.stamps ack next.rtt valid) := by
   have copied : min ack.val (match row.send.fin with
         | .None => seq.FAR.val | .Queued => seq.FAR.val | .Sent at' => at'.val) -
       max row.send.una.val (row.send.iss.val + 1) < 2 ^ UScalarTy.Usize.numBits := by
@@ -381,12 +383,12 @@ private theorem advancing_ack_stage_spec
   have chosen : ((row.send.una < ack) && (ack <= row.send.max)) = true := by
     simp only [Bool.and_eq_true, decide_eq_true_eq]
     exact ⟨advancing, ackMax⟩
-  obtain ⟨actual, actualRun, armed, karn⟩ := advance_una_inner_retransmit_karn
+  obtain ⟨actual, actualRun, armed, seqEq, sentEq, active, observed⟩ := advance_una_inner_retransmit_karn
     iR iM eR eM lwB lwE row ack seg.stamps ece mask ring sack issLo issHi una advancing ackMax
     maxLim congestion valid bounded copied
   simp only [chosen, ↓reduceIte, actualRun] at run
   obtain rfl := TcpLayerArrive.ok_inj run
-  exact ⟨armed, karn⟩
+  exact ⟨armed, ⟨seqEq, sentEq, active⟩, observed⟩
 
 /-- `accept_ack` on any non-`TimeWait` synchronized state (`Established`,
 `FinWait1`, `FinWait2`, `CloseWait`, `Closing`, `LastAck`) for an ACK inside
@@ -570,7 +572,9 @@ private theorem accept_ack_sync_detail_spec
           AckDuplicateOutcome before c' seg ack
             ((match c.agreed.ecn with | .Off => false | .On => true) &&
               ((seg.flags &&& arrive.ECE) != 0#u8))) ∧
-      (c.state = .Established → c.send.una.val < ack.val → AckAdvancingKarn c c' ack) := by
+      (c.state = .Established → c.send.iss.val < c.send.una.val →
+        c.send.una.val < ack.val → AckAdvancingKarn c c' ack ∧
+          AckRttObservation iR iM eR eM c seg.stamps ack c'.rtt hvalid) := by
     have hlim62 : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
     have hw_lt : seg.window.val < 65536 := by
       have hb := seg.window.hBounds; simp [UScalarTy.numBits] at hb; omega
@@ -1046,11 +1050,12 @@ private theorem accept_ack_sync_detail_spec
       rw [ordinaryAfterAckRow hn1 hnc hnl]
       change AckDuplicateOutcome self2 self3 seg ack ece_on
       exact h3_duplicate hnadv
-    have advancingKarn (established : c.state = .Established) (adv : c.send.una.val < ack.val) :
-        AckAdvancingKarn c c' ack := by
+    have advancingObservation (established : c.state = .Established)
+        (data : c.send.iss.val < c.send.una.val) (adv : c.send.una.val < ack.val) :
+        AckAdvancingKarn c c' ack ∧ AckRttObservation iR iM eR eM c seg.stamps ack c'.rtt hvalid := by
       rw [ordinaryAfterAckRow (by simp [established]) (by simp [established])
         (by simp [established])]
-      exact (advanceStage adv).2
+      exact ⟨(advanceStage adv).2.1, (advanceStage adv).2.2 data⟩
     -- `after_ack` changes no send field but FIN in LAST-ACK: SND.WND, SND.WL1,
     -- SND.WL2 and the send buffer are those `take_window` and
     -- `advance_una_inner` left.
@@ -1095,8 +1100,8 @@ private theorem accept_ack_sync_detail_spec
       ⟨fun hle => ?winUp, fun hlt => ?winLow, fun hadv => ?bufAdv, fun hn => ?bufKeep⟩,
       sameAck, (fun hn1 hnc hnl hnadv =>
         ⟨mw', self2, hmw_val, postEceRun, rfl, rfl, rfl, rfl, rfl, h2_frame,
-          duplicateAfter hn1 hnc hnl hnadv⟩), advancingKarn⟩
-    all_goals clear armedFinal advancingKarn advanceStage
+          duplicateAfter hn1 hnc hnl hnadv⟩), advancingObservation⟩
+    all_goals clear armedFinal advancingObservation advanceStage
     case winUp =>
       obtain ⟨pos, hpos, hT, hF⟩ := h4_upd hle
       refine ⟨pos, hpos, fun h => ?_, fun h => ?_⟩
@@ -1996,7 +2001,8 @@ theorem arrive_ack_with_sync_total_detail_spec
             ((match c.agreed.ecn with | .Off => false | .On => true) &&
               ((seg.flags &&& arrive.ECE) != 0#u8))) ∧
       (c.state = .Established → c.send.iss.val < c.send.una.val →
-        c.send.una.val < ack.val → step = .Go → AckAdvancingKarn c c' ack) := by
+        c.send.una.val < ack.val → step = .Go → AckAdvancingKarn c c' ack ∧
+          AckRttObservation iR iM eR eM c seg.stamps ack c'.rtt hvalid) := by
   have hlim62 : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
   obtain ⟨ack, hack, _⟩ := ok_of_spec (lift_seq_spec c.send.una seg.ack (by omega))
   obtain ⟨low, hlow, hlowv⟩ := seq_sub0_spec c.send.una c.send.max_window
@@ -2046,7 +2052,7 @@ theorem arrive_ack_with_sync_total_detail_spec
         fun _ => hin', harmed, hpers, hAck, hTimeWait,
         (fun _ => ⟨fun hle => ?_, hlow', hbadv, hbkeep⟩),
         (fun a b d _ e => hSame a b d e), (fun a b d _ e => hDuplicate a b d e),
-        fun established _ advancing _ => hKarn established advancing⟩
+        fun established data advancing _ => hKarn established data advancing⟩
       obtain ⟨pos, hpos, hT, hF⟩ := hup hle
       exact ⟨pos, hpos, fun h => hT (h.resolve_left ht), fun _ hf => hF hf⟩
 

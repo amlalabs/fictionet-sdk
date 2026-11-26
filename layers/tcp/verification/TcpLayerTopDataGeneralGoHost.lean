@@ -812,9 +812,11 @@ private theorem advancing_ack_send_readback {B E : Type}
     (∀ k, k < row.send.buffer.len.val →
       ringByteAt lwB row.send.buffer k =
         ringByteAt lwB c.send.buffer ((min ack.val (finAt c) - textStart c) + k)) ∧
-    after.agreed = c.agreed ∧
+    after.agreed = c.agreed ∧ after.state = .Established ∧
     (c.send.iss.val < c.send.una.val →
-      TcpLayerTopCloseArriveAckSyncSpec.AckAdvancingKarn c after ack) := by
+      TcpLayerTopCloseArriveAckSyncSpec.AckAdvancingKarn c after ack ∧
+        TcpLayerTopCloseArriveAckSpec.AckRttObservation iR iM eR eM
+          c seg.stamps ack after.rtt env.rtt_valid) := by
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -839,7 +841,7 @@ private theorem advancing_ack_send_readback {B E : Type}
   obtain ⟨-, -, -, -, -, -, -, -, -, iss, una, maxSeq, _, _, _, afterNow, _, afterAgreed, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, afterFin⟩ :=
     inside inRange
-  have fin : after.send.fin = c.send.fin := by
+  have phase : after.send.fin = c.send.fin ∧ after.state = .Established := by
     obtain ⟨ordinary, acknowledged⟩ := afterFin
     have notFinWait : c.state ≠ .FinWait1 := by rw [established]; intro h; cases h
     have notClosing : c.state ≠ .Closing := by rw [established]; intro h; cases h
@@ -847,8 +849,10 @@ private theorem advancing_ack_send_readback {B E : Type}
     by_cases finAcked : (match c.send.fin with
         | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
         | _ => false) = true
-    · exact ((acknowledged finAcked).2.2.2 notFinWait notClosing notLast).2.2.2.2.2.1
-    · exact (ordinary (Bool.eq_false_iff.mpr finAcked)).2.2.2.2.2.1
+    · have result := (acknowledged finAcked).2.2.2 notFinWait notClosing notLast
+      exact ⟨result.2.2.2.2.2.1, result.2.1.trans established⟩
+    · have result := ordinary (Bool.eq_false_iff.mpr finAcked)
+      exact ⟨result.2.2.2.2.2.1, result.2.1.trans established⟩
   have send : row.send = after.send := congrArg (fun fields => fields.2.1) frame
   have buffer : after.send.buffer.len.val =
       c.send.buffer.len.val - (min ack.val (finAt c) - textStart c) ∧
@@ -859,7 +863,111 @@ private theorem advancing_ack_send_readback {B E : Type}
     cases h : c.send.fin <;> simpa only [finAt, textStart, h] using actualBuffer
   rw [send]
   exact ⟨inRange.2, afterNow, iss, by rw [una]; simp only [advancing, ↓reduceIte],
-    maxSeq, fin, buffer.1, buffer.2, afterAgreed, fun syn => karn established syn advancing rfl⟩
+    maxSeq, phase.1, buffer.1, buffer.2, afterAgreed, phase.2, fun syn => karn established syn advancing rfl⟩
+
+open TcpLayerTopCloseArriveAckSpec TcpLayerTopDataGeneralGoAckObs
+  TcpLayerTopDataGeneralGoLog in
+/-- A native Karn sample uses the elapsed time of its original send in the
+actual endpoint history. -/
+theorem advancing_ack_karn_sample_history {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c after : conn.Conn B E}
+    {inc : Inc Msg} {rs : ReceiveState} {arv : Arrival} {x : Rx} (m : RecvMore)
+    {seg : arrive.Seg} {ack : U64} {tv : U32} {sample : fictionet_core.rtt.TcpSample}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (matched : RowMatchesInc lwB lwE l nm c inc)
+    (established : c.state = .Established) (synAcked : c.send.iss.val < c.send.una.val)
+    (shift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
+    (decode : SegRel seg arv.segment) (noSyn : arv.segment.header.flags.syn = false)
+    (isAck : arv.segment.header.flags.ack = true)
+    (arrival : x.arrival = arv) (process : x.d.action = .process) (clock : x.t = c.now.val)
+    (run : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sackLen = ok (.Go, after))
+    (lifted : seq.lift_seq c.send.una seg.ack = ok ack) (advancing : c.send.una.val < ack.val)
+    (stamps : c.agreed.stamps = .Off)
+    (tsval : conn.Conn.tx_tsval iR iM eR eM c = ok tv)
+    (selected : ackRttSample c seg.stamps ack tv = some sample) :
+    RttProofs.tcp after.rtt = RttSpec.FiniteTcp.observe
+      ⟨RttProofs.config c.rtt_config, env.rtt_valid⟩
+      (RttProofs.tcp c.rtt) (RttProofs.sample sample) ∧
+    (RttProofs.sample sample).Eligible ∧ acksNew inc.agreed inc.proto x = true ∧
+    ∃ i sent more, i < (entries inc.log).length ∧
+      (entries inc.log)[i]? = some (.sent sent more) ∧
+      streamSend inc.agreed (proj ((entries inc.log).take i)) sent.seg = true ∧
+      (∃ y, occupies sent.seg y = true ∧ outstanding (sndState inc.agreed inc.proto) y = true ∧
+        lt32 y (sndState inc.agreed (inc.proto ++ [.received x])).una = true) ∧
+      sample.acknowledged_at.val - sample.sent_at.val = x.t - sent.t ∧
+      sentOnce inc.agreed (entries inc.log) i sent := by
+  obtain ⟨inRange, _, iss, una, maxSeq, _, _, _, _, state, observations⟩ :=
+    advancing_ack_send_readback (row := after) lwB lwE env established run lifted advancing rfl
+  have update := (observations synAcked).2 tv tsval
+  rw [selected] at update
+  have four : HasFourTuple c.state := by rw [established]; trivial
+  have afterFour : HasFourTuple after.state := by rw [state]; trivial
+  have sent := TcpLayerTopDataGeneralGoAckSndRow.go_snd_sync (m := m) lwB lwE env
+    matched established synAcked shift decode noSyn isAck arrival process run rfl afterFour
+    (by rw [iss, maxSeq]; have := env.una_le_max; omega)
+  have postUna : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val := by
+    have value := sent.2.1
+    rw [una, proto_procInc,
+      show (procInc inc [Entry.received x m]).agreed = inc.agreed from rfl] at value
+    simpa only [proj, List.filterMap_nil, List.append_nil] using value
+  by_cases picked : c.karn.active = true ∧ c.karn.seq.val ≤ ack.val ∧
+      c.karn.sent_at.val ≤ c.now.val
+  · simp only [ackRttSample, stamps, picked, true_and, ↓reduceIte, Option.some.injEq] at selected
+    subst sample
+    have flight : c.send.max.val - c.send.una.val < 2147483648 :=
+      Nat.lt_of_le_of_lt env.flight_le (by decide)
+    exact ⟨update, ⟨picked.2.2, Or.inl rfl⟩,
+      karn_sample_history matched four picked.1 env.iss_le_una flight
+        picked.2.1 inRange postUna clock⟩
+  · simp [ackRttSample, stamps, picked] at selected
+
+#print axioms advancing_ack_karn_sample_history
+
+open TcpLayerTopCloseArriveAckSpec in
+/-- Read the selected RTT observation at the actual receive writeback. -/
+theorem go_slice_advancing_rtt_observation {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {reply : arrive.Reply}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hwf : RingWf lwB c.recv.buffer)
+    (hruns : RunsInv lwE c.recv.early c.recv.next.val
+      (min c.recv.edge.val
+        (c.recv.next.val + ((lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val))))
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)
+    (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
+    (hseg : SegRel sg arv.segment)
+    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    {ack : U64} (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
+    (advancing : c.send.una.val < ack.val)
+    (synAcked : c.send.iss.val < c.send.una.val) :
+    AckRttObservation iR iM eR eM c sg.stamps ack c'.rtt env.rtt_valid := by
+  obtain ⟨frame, sameRtt, _⟩ :=
+    go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
+      hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, observations⟩ :=
+    advancing_ack_send_readback lwB lwE env hest hgo lifted advancing frame
+  rw [sameRtt]
+  exact (observations synAcked).2
+
+#print axioms go_slice_advancing_rtt_observation
 
 open TcpLayerTopDataGeneralGoLog TcpLayerTopDataGeneralGoAckObs TcpLayerTopFrame in
 /-- The selected advancing ACK and the receive writeback preserve the
@@ -900,10 +1008,10 @@ theorem go_slice_advancing_karn_received {B E : Type}
   obtain ⟨frame, _, _, _, _, marker, stamps⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes
-  obtain ⟨_, _, _, una, maxSeq, _, _, _, agreed, karn⟩ :=
+  obtain ⟨_, _, _, una, maxSeq, _, _, _, agreed, _, karn⟩ :=
     advancing_ack_send_readback lwB lwE env hest hgo lifted advancing frame
   have four : HasFourTuple c.state := by rw [hest]; trivial
-  exact advancing_ack_karn_received lwB lwE hm four (karn synAcked) marker una
+  exact advancing_ack_karn_received lwB lwE hm four (karn synAcked).1 marker una
     (Nat.le_of_lt advancing) maxSeq (by rw [stamps, agreed]) inactive reaction
 
 #print axioms go_slice_advancing_karn_received
