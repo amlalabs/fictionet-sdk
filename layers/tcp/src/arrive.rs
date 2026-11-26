@@ -265,6 +265,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.recv_cold.consumed = self.recv.next;
         self.last_ack_sent = self.recv.next;
         self.agree(mss, window_scale, seg.stamps, sack_permitted, shift);
+        if self.agreed.send_mss == 0 {
+            // An effective send MSS of 0 (RFC 9293 section 3.7.1) leaves no
+            // room for text: the connection could never send. Reset it,
+            // report it, and answer the segment with a reset.
+            self.reset();
+            return reset_for(seg);
+        }
         let ecn_enabled = matches!(self.ecn.enabled, Ecn::On);
         let syn_ack_ecn = has(seg.flags, ECE) & !has(seg.flags, CWR) & acceptable_ack;
         let sim_syn_ecn = has(seg.flags, ECE) & has(seg.flags, CWR) & !acceptable_ack;
@@ -622,6 +629,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     ) -> Reply {
         if self.can_reopen_time_wait(&seg) {
             self.reopen_from_time_wait(decoded, seg, ends, now);
+            if self.agreed.send_mss == 0 {
+                // No room for text (RFC 9293 section 3.7.1): back to
+                // TIME-WAIT, and the SYN answered with a reset.
+                self.reset();
+                return reset_for(seg);
+            }
             return Reply::None;
         }
         let has_ack = has(seg.flags, ACK);
