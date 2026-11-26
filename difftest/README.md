@@ -120,21 +120,23 @@ DNS clients are not built.
   partial, reordered and impossible ACKs, reneges on SACKed data, goes
   dark, loses the FIN, closes at once with the stack, offers a 100-octet
   window (sender SWS avoidance), shuts its window in the middle of timeout
-  recovery, loses the stack's first SYN or its own first SYN,ACK (one
-  segment until the first ACK of data), and loses three to five segments
-  of one window without SACK, with ACKs sent once and twice (`NewReno`:
-  each partial ACK repairs the next hole, and new data stays within the
-  cwnd RFC 5681 3.2 and RFC 6582 3.2 give, replayed from the wire). With
-  ECN asked for (Linux is set to ask; the in-process stacks here cannot,
-  so these cases note `not-exercised` there) the harness marks ECN-Echo on
-  every ACK after a loss (a partial ACK with ECE still deflates cwnd), and
-  sends a CE-marked data segment without ACK, which must set no ECN-Echo,
-  then one with ACK, which must. Cases with Nagle and small writes, a full
-  send buffer, writes during recovery, a pause (the restart window), an
-  ISS just below 2^32 (found by host seed), and random receivers (losses,
-  ACK losses, and a "chaos" receiver that does all of the above at random)
-  run over `--seeds` seeds. Each case checks that the stream arrives
-  whole, its own RFC requirement, and every monitor rule. They run on each
+  recovery (and opens it again: the octet the probes carried left to the
+  retransmission timer is the note `probe-octet`, which the RFC allows),
+  loses the stack's first SYN or its own first SYN,ACK (one segment until
+  the first ACK of data), and loses three to five segments of one window
+  without SACK, with ACKs sent once and twice (`NewReno`: each partial ACK
+  repairs the next hole, and new data stays within the cwnd RFC 5681 3.2
+  and RFC 6582 3.2 give, replayed from the wire). With ECN asked for
+  (Linux is set to ask; the in-process stacks here cannot, so these cases
+  note `not-exercised` there) the harness marks ECN-Echo on every ACK
+  after a loss (a partial ACK with ECE still deflates cwnd), and sends a
+  CE-marked data segment without ACK, which must set no ECN-Echo, then one
+  with ACK, which must. Cases with Nagle and small writes, a full send
+  buffer, writes during recovery, a pause (the restart window), an ISS
+  just below 2^32 (found by host seed), and random receivers (losses, ACK
+  losses, and a "chaos" receiver that does all of the above at random) run
+  over `--seeds` seeds. Each case checks that the stream arrives whole,
+  its own RFC requirement, and every monitor rule. They run on each
   in-process stack and on Linux (column `linux`). Every case runs by
   default, including those that find a bug not fixed yet.
 - `configs`: every socket setting, not one default: buffers (1024 to 1 MiB),

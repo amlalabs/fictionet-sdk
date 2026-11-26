@@ -2199,6 +2199,16 @@ fn idle_restart(r: &mut Remote<'_>) -> Result<(), String> {
 /// arrive, each sent before it is resent (the monitor's "seq-skipped"),
 /// and the probe goes at SND.NXT (RFC 9293 3.8.6.1).
 fn rto_then_zero_window(r: &mut Remote<'_>) -> Result<(), String> {
+    rto_then_shut(r)?;
+    r.ack(65535);
+    bulk(r, &RECEIVE, 60_000)
+}
+
+/// The part of [`rto_then_zero_window`] up to the window opening: a flight
+/// lost whole, the timer's resend taken alone with the window shut at its
+/// end, and 5 s of the stack's probes answered with the window still
+/// shut, none of them taken.
+fn rto_then_shut(r: &mut Remote<'_>) -> Result<(), String> {
     // Acknowledge up to 16 KiB with a wide window; what goes after the
     // last ACK is the flight that is lost.
     let start = r.now();
@@ -2252,8 +2262,53 @@ fn rto_then_zero_window(r: &mut Remote<'_>) -> Result<(), String> {
             r.ack(0);
         }
     }
+    Ok(())
+}
+
+/// As [`rto_then_zero_window`], and when the window opens, how soon the
+/// octet at RCV.NXT goes again: the zero-window probes carried it and the
+/// harness never took it, so it is the oldest octet not acknowledged and
+/// lies in the window now offered. A zero-window probe is not a
+/// retransmission by the timer (RFC 9293 3.8.6.1), so a sender that keeps
+/// SND.NXT at the probe's octet sends it at once; one whose probe moved
+/// SND.NXT past it leaves it to the retransmission timer. The RFC allows
+/// both (RFC 9293 3.8.6 asks only that the old unacknowledged data in the
+/// window be retransmitted "normally", SHLD-16), so a wait of 200 ms or
+/// more (the harness answers at once) is the note "probe-octet", not a
+/// failure.
+fn rto_zero_window_reopen(r: &mut Remote<'_>) -> Result<(), String> {
+    rto_then_shut(r)?;
+    let at = r.got;
     r.ack(65535);
-    bulk(r, &RECEIVE, 60_000)
+    let opened = r.now();
+    bulk(r, &RECEIVE, 60_000)?;
+    probe_octet_note(r, at, opened);
+    Ok(())
+}
+
+/// The note "probe-octet" when the octet at `at`, which zero-window probes
+/// carried and the harness never took, went again 200 ms or more after the
+/// window opened at `opened`, or never.
+fn probe_octet_note(r: &mut Remote<'_>, at: u64, opened: i64) {
+    let again = r
+        .log
+        .iter()
+        .find(|(t, s)| {
+            let start = r.off(s.seq);
+            *t >= opened && start <= at && at < start + s.payload.len() as u64
+        })
+        .map(|(t, _)| *t);
+    let detail = match again {
+        Some(t) if t - opened < 200_000 => return,
+        Some(t) => format!(
+            "the octet at {at}, carried by zero-window probes the peer never took, went again {} ms after the window opened: the retransmission timer's, though it lay in the window (RFC 9293 3.8.6.1: a zero-window probe is no timer resend; 3.8.6 SHLD-16: retransmit the old unacknowledged data in the window)",
+            (t - opened) / 1000
+        ),
+        None => format!(
+            "the octet at {at}, carried by zero-window probes the peer never took, never went again after the window opened"
+        ),
+    };
+    r.notes.push(("probe-octet", detail));
 }
 
 /// RFC 9293 3.10.7.4, fifth check: "if the ACK bit is off, drop the
@@ -3072,6 +3127,13 @@ pub fn all() -> Vec<Case> {
     all.push(Case {
         open: Open { ecn: true, ..OPEN },
         ..case("snd-ecn-ce-without-ack", ce_without_ack)
+    });
+    all.push(Case {
+        send: Send {
+            total: 256 * 1024,
+            ..SEND
+        },
+        ..case("snd-rto-zero-window-reopen", rto_zero_window_reopen)
     });
     for (name, open, send, policy) in random_cases() {
         all.push(Case {

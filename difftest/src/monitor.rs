@@ -51,6 +51,7 @@ impl Violation {
                 | "initial-window-unknown-smss"
                 | "loss-window-inferred"
                 | "not-exercised"
+                | "probe-octet"
         )
     }
 }
