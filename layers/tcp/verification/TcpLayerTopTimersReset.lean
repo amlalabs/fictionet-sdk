@@ -1442,7 +1442,8 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
       (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) es ∧
       OnTime (tcpHostForm config.receive_bytes key) l es
         ((tcpHostForm config.receive_bytes key).clock l now)
-        ((tcpHostForm config.receive_bytes key).clock l now) := by
+        ((tcpHostForm config.receive_bytes key).clock l now) ∧
+      Slice.index_usize ((owedLaw laws).view s'.owed) s'.owed_start = ok o_head := by
   dsimp only
   obtain ⟨cs, hR, hRows, hnb, hdue⟩ := hRel.witness
   have hci := hRel.clock_inv
@@ -1953,11 +1954,13 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     rw [← effNow_eq_clock now hci]
     exact onTime_of_rel_same_host hci hClk' hQ' hR hRows hRows' hsame hclk_le
       (by change s2.clock.val ≤ (effNow s now).val; rw [h2_clk, hs1_clk])
-  exact ⟨s', [ev], hoffer, rfl, by change 0 < s2.owed_len.val; rw [h2_ol]; omega,
+  refine ⟨s', [ev], hoffer, rfl, by change 0 < s2.owed_len.val; rw [h2_ol]; omega,
     by change s2.clock = _; rw [h2_clk, hs1_clk],
     by change s2.deferred_mask = _; rw [h2_dm, hs1_dm],
     by change s2.deferred_at = _; rw [h2_da, hs1_da],
-    ⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩⟩, hAt, hOnTime⟩
+    ⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩⟩, hAt, hOnTime, ?_⟩
+  change Slice.index_usize ((owedLaw laws).view s2.owed) s2.owed_start = _
+  exact ho1.trans (congrArg ok ho1_eq)
 
 end OfferReset
 
