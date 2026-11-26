@@ -65,7 +65,7 @@ private theorem reopen_all_acks_sent {M Bf Rn Rw Ow : Type}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (dueInv : DueInv mem laws s cs l) (active : ActiveRowInc mem laws s cs l i row inc)
-    (tw : row.state = .TimeWait) (seg : arrive.Seg) (can : canReopenTw row seg = true) :
+    (seg : arrive.Seg) (can : canReopenTw row seg = true) :
     ∀ idx rx, inc.proto[idx]? = some (.received rx) →
     needsAck inc.agreed (inc.proto.take idx) rx = true →
     ∃ k tx, idx < k ∧ inc.proto[k]? = some (.sent tx) ∧
@@ -561,7 +561,7 @@ private theorem reopen_recvOk_agreedOk_new {config : memory.Config} {key : Std.A
       { sendMss := (decoded.options.mss.map (·.val)).getD (defaultSendMss net'.version)
         rcvShift := if decoded.options.window_scale.isSome then tcpShiftFor config.receive_bytes.val else 0
         sndShift := (decoded.options.window_scale.map (fun s => min s.val 14)).getD 0
-        tsOk := false
+        tsOk := row.settings.offer_timestamps && !segSpec.tsValues.isEmpty
         pawsEnabled := true }
     let y_syn : Rx :=
       { t := now1.val
@@ -571,7 +571,7 @@ private theorem reopen_recvOk_agreedOk_new {config : memory.Config} {key : Std.A
           { rcvNxt := 0, rcvWnd := 0, inWindow := true,
             tsVal := (segSpec.tsValues.map (·.1)).head?, invalidate := false,
             rstEcho := none, verdict := .accept, action := .process, queued := [],
-            rttSampleTicks := none, ceHonored := false } }
+            rttSampleTicks := none, ceHonored := false, timestampOffer := row.settings.offer_timestamps } }
     RecvOk net' (tcpLocalConfigOf config.receive_bytes key) aNew [] y_syn ∧
     AgreedOk net'.version (tcpLocalConfigOf config.receive_bytes key).rcvShiftWanted [.received y_syn] aNew := by
   intro net' aNew y_syn
@@ -652,7 +652,7 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
       { sendMss := (decoded.options.mss.map (·.val)).getD (defaultSendMss (netSwap (TcpSegmentRfc.netOf net)).version)
         rcvShift := if decoded.options.window_scale.isSome then tcpShiftFor config.receive_bytes.val else 0
         sndShift := (decoded.options.window_scale.map (fun s => min s.val 14)).getD 0
-        tsOk := false
+        tsOk := row.settings.offer_timestamps && !segSpec.tsValues.isEmpty
         pawsEnabled := true })
     (hy_seg : y_syn.seg = segSpec)
     (hy_ce : y_syn.d.ceHonored = false)
@@ -1144,7 +1144,7 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
     hiss_lt_una, hfin_sent⟩ := timeWait_send_facts hR hRows hNb hact htw
   have hOldOwed : owedReplies inc.agreed inc.proto = [] :=
     no_owed_replies_of_reopen hrmi htw seg hcan (by rw [hnxt_una]; exact hiss_lt_una)
-  have hOldAcked := reopen_all_acks_sent hDue hact htw seg hcan
+  have hOldAcked := reopen_all_acks_sent hDue hact seg hcan
   -- Execute `Tcp.take_with_ce` → `Tcp.take_general` → `reopen_from_time_wait`
   have hp3 : IsClosingState row.state ∨ (IsOpenDataState row.state ∧ hasFin = true) :=
     Or.inl (by rw [htw]; trivial)
@@ -1201,7 +1201,7 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
     { sendMss := (decoded.options.mss.map (·.val)).getD (defaultSendMss net'.version)
       rcvShift := if decoded.options.window_scale.isSome then tcpShiftFor config.receive_bytes.val else 0
       sndShift := (decoded.options.window_scale.map (fun s => min s.val 14)).getD 0
-      tsOk := false
+      tsOk := row.settings.offer_timestamps && !segSpec.tsValues.isEmpty
       pawsEnabled := true }
   let y_syn : Rx :=
     { t := now1.val, bytes := tcpOcts bytes.val,
@@ -1209,7 +1209,7 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
       d := { rcvNxt := 0, rcvWnd := 0, inWindow := true,
              tsVal := (segSpec.tsValues.map (·.1)).head?, invalidate := false,
              rstEcho := none, verdict := .accept, action := .process, queued := [],
-             rttSampleTicks := none, ceHonored := false } }
+             rttSampleTicks := none, ceHonored := false, timestampOffer := row.settings.offer_timestamps } }
   obtain ⟨hrecv_new, hag_new⟩ :=
     reopen_recvOk_agreedOk_new (config := config) (key := key) hrec_net hrep hfl_s hdis_f hloc_f hcan
   let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
