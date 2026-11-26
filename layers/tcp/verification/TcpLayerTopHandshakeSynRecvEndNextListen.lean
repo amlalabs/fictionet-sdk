@@ -277,8 +277,8 @@ theorem listenRow_match_of {Bf Rn : Type}
   · rw [hlog, nagleOn_listenCarried, cubicOn_listenCarried, r2Now_listenCarried,
       userTimeoutNow_listenCarried, keepAliveNow_listenCarried, reportsOn_listenCarried,
       diffservNow_listenCarried, ttlNow_listenCarried]
-    obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, _⟩ := hss
-    refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, ?_⟩
+    obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, _⟩ := hss
+    refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, ?_⟩
     show openedPassively (entries (listenCarried inc.agreed inc.log)) =
       (match row.opened with | .Passive => true | .Active => false)
     rw [hop]
