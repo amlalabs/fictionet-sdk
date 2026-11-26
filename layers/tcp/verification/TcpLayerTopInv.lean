@@ -1488,6 +1488,30 @@ def HostWakeEq {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-! ## Top-level frozen relational invariant `TcpTopInv` / `TcpTopRel` -/
 
+/-- CLOSE requests in the native history are stored as application calls. -/
+def NoWireClose (log : List (HostEv Msg)) : Prop :=
+  ∀ nm (tag : Tagged Msg) t, HostEv.conn nm tag ∈ log →
+    tag.ev ≠ .entry (.wire (.closeRequested t))
+
+theorem NoWireClose.nil : NoWireClose [] := by
+  intro _ _ _ member
+  cases member
+
+theorem NoWireClose.append {l r : List (HostEv Msg)}
+    (left : NoWireClose l) (right : NoWireClose r) : NoWireClose (l ++ r) := by
+  intro nm tag t member
+  rcases List.mem_append.mp member with inLeft | inRight
+  · exact left nm tag t inLeft
+  · exact right nm tag t inRight
+
+theorem NoWireClose.conn {nm : Nat} {tag : Tagged Msg}
+    (wellFormed : ∀ t, tag.ev ≠ .entry (.wire (.closeRequested t))) :
+    NoWireClose [.conn nm tag] := by
+  intro _ tag' t member
+  have same := (HostEv.conn.inj (List.mem_singleton.mp member)).2
+  rw [same]
+  exact wellFormed t
+
 /-- Frozen v2 4-group relational invariant for `Tcp` over `HostCalls.form`. -/
 structure TcpTopInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config)
