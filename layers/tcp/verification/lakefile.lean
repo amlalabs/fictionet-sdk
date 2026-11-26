@@ -815,4 +815,5 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvArmRst
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvDispatchProc
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvDispatchOutcome
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvEnv
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvDispatch
