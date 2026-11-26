@@ -2688,6 +2688,11 @@ theorem arrive_transport_listen_syn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
         · rw [hr'_st] at established; cases established
         · exact hrows.est_fin_none j rj hs_old established
+      echo_negotiated := fun j rj hsj => by
+        rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
+        · exact TcpLayerTopHandshakeConnOps.accept_syn_echo _ _ _ _ (bufLaw laws) hacc
+            (hrows.echo_negotiated at_ row hslot).2
+        · exact hrows.echo_negotiated j rj hs_old
       rx_shift_eq := fun j rj hsj => by
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
         · exact hr'_rxsh

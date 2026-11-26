@@ -372,8 +372,7 @@ invariant gives. Each is an open item, named here and nowhere else:
 3. `ce_ignored`: the Rust sets ECN-Echo for a CE mark on a segment without ACK (dropped) or
    out of the window (RFC 3168 section 6.1.5), where the log takes no CE.
 4. `zero_window_ack`: a processed segment the zero-window allowance passes with no length
-   owes an ACK in the log, but the Go tail sets `ack_owed` only for a segment with length.
-5. `ece_ecn_off`: no invariant says a row without ECN owes no ECN-Echo. -/
+   owes an ACK in the log, but the Go tail sets `ack_owed` only for a segment with length. -/
 structure TwStayOpen {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (inc : Inc Msg) (x : Rx) : Prop where
   probes_idle_off : x.d.action = .process → row.idle = conn.Idle.Off → row.probes_unanswered = 0#u8
   ce_ignored : x.d.ceHonored = false →
@@ -382,7 +381,6 @@ structure TwStayOpen {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (inc : Inc Msg) (
     c'.ecn.ece_owed = true → eceOn (inc.proto ++ [.received x]) = true
   zero_window_ack : x.d.action = .process → x.d.verdict = .outsideWindow → x.seg.segLen = 0 →
     c'.ack_owed = true
-  ece_ecn_off : row.agreed.ecn = conn.Ecn.Off → row.ecn.ece_owed = false
 
 private theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -403,6 +401,7 @@ private theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
     (hdone : rs.finDone = true) (hq : x.d.queued = rs.queued) (hrn : x.d.rcvNxt = rs.next)
     (hps_some : (peerSyn inc.proto).isSome = true)
     (hstay : TwStayRel row c' now1 inc x)
+    (echo : EchoRow c')
     (hopen : TwStayOpen row c' inc x)
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ [.received x m]) inc.start.isReopened)
@@ -756,7 +755,9 @@ private theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
       · exfalso
         simp only [Bool.and_eq_true, beq_iff_eq] at hcp
         cases he : row.agreed.ecn
-        · have := hopen.ece_ecn_off he; rw [← heq, hece] at this; cases this
+        · have off := echo.1.off (by rw [hstay.agreed]; exact he)
+          rw [off] at hece
+          cases hece
         · exact hnc ⟨hcp.2, hcp.1, he⟩
       · simp only [hcp, Bool.false_eq_true, ↓reduceIte]; exact hold
     · have := hopen.ce_ignored hh hcase hece
@@ -978,6 +979,7 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
       (tcpLocalConfigOf config.receive_bytes key).rcvShiftWanted (inc.proto ++ [.received x]) inc.agreed)
     (hrs : receiveState inc.agreed inc.proto = some rs) (hq : x.d.queued = rs.queued) (hdone : rs.finDone = true)
     (hstay : TwStayRel row c' now1 inc x)
+    (echo : EchoRow c')
     (hports : ∀ y ∈ inc.proto.filterMap (fun e => match e with
       | .sent t => some (t.seg.header.srcPort, t.seg.header.dstPort)
       | .received r => some (r.seg.header.dstPort, r.seg.header.srcPort)
@@ -1117,7 +1119,7 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
     (hRows.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4t
   have hrmi' : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i c') c' inc' :=
     rmi_tw_stay hact htw huna_max hiss_lt (Nat.le_trans (hClk.row_now_le i row hslot) hclk_le)
-      hlh_le0 hkaf_le0 hxt hnsyn hact_stay hrs hdone hq hrn hps_some hstay hopen hno'
+      hlh_le0 hkaf_le0 hxt hnsyn hact_stay hrs hdone hq hrn hps_some hstay echo hopen hno'
       (by rw [hid_c']; exact hnm_in') hsettled
   have hslotWf' : SlotWf laws config cs' l' i c' :=
     slotWf_tw_stay hRows hact htw (Nat.le_trans (hClk.row_now_le i row hslot) hclk_le) hstay hlast_c' hrmi'
@@ -1296,6 +1298,10 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · rw [hstay.state] at established; cases established
         · exact hRows.est_fin_none j r' hsl0 established
+      echo_negotiated := fun j r' hsl' => by
+        rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
+        · exact echo
+        · exact hRows.echo_negotiated j r' hsl0
       rx_shift_eq := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · rw [hstay.recv]; exact hRows.rx_shift_eq j row hslot
@@ -1701,6 +1707,7 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
       (tcpLocalConfigOf config.receive_bytes key).rcvShiftWanted (inc.proto ++ [.received x]) inc.agreed)
     (hrs : receiveState inc.agreed inc.proto = some rs) (hdone : rs.finDone = true)
     (hrst : TwResetRel row c' now1)
+    (echo : EchoRow c')
     (hports : ∀ y ∈ inc.proto.filterMap (fun e => match e with
       | .sent t => some (t.seg.header.srcPort, t.seg.header.dstPort)
       | .received r => some (r.seg.header.dstPort, r.seg.header.srcPort)
@@ -2074,6 +2081,10 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · rw [hrst.state] at established; cases established
         · exact hRows.est_fin_none j r' hsl0 established
+      echo_negotiated := fun j r' hsl' => by
+        rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
+        · exact echo
+        · exact hRows.echo_negotiated j r' hsl0
       rx_shift_eq := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · rw [hrst.recv_buf]; exact hRows.rx_shift_eq j row hslot
@@ -2510,7 +2521,7 @@ theorem arrive_phase3_timeWait {M Bf Rn Rw Ow : Type}
       obtain rfl := Option.some.inj hinc_last
       exact ⟨(a :: rest).dropLast, (List.dropLast_append_getLast hne).symm⟩
   -- Run `tw_branch_classify`
-  obtain ⟨x, hxt, hxb, hxarr, hnsyn, hrecv_ok, hag_ok, ⟨rs, hrs, hq, hdone⟩, hstay_or_rst⟩ :=
+  obtain ⟨echo, x, hxt, hxb, hxarr, hnsyn, hrecv_ok, hag_ok, ⟨rs, hrs, hq, hdone⟩, hstay_or_rst⟩ :=
     tw_branch_classify mem laws config key hR hRows hNb hact htw huna_max hrecv_fin
       (Nat.le_trans (hClk.row_now_le i row hslot) hclk_le) hst02 hno_reop
       hrec_net hrep hfl_s hseq_s hack_s hwin_s htxt_s hstmp_s htext_le hdis_f hloc_f hnet_pair haow h2g
@@ -2581,7 +2592,7 @@ theorem arrive_phase3_timeWait {M Bf Rn Rw Ow : Type}
     exact finish_tw_stay mem laws config key now b hrel hR hRows hNb hDue hact hcs_eq htw
       huna_max hiss_lt hclk_le hnow1_clk hb_eq haddr hnet hbytes hrem_a.symm hloc_a.symm hloc_port hrem_port
       hnet_pair harr hcnt_f hget_fi hget_fne hxt hxb hxarr hnsyn hact_stay hrecv_ok hag_ok hrs hq
-      hdone hstay hports htw_lt h2g.crossing_settled (hopen_all cs inc c' x now1 hact hstay)
+      hdone hstay echo hports htw_lt h2g.crossing_settled (hopen_all cs inc c' x now1 hact hstay)
       (by rw [hxarr]; exact hdis_f)
   · have hrep_rst : (if c'.reports.pending = true then true else s.reports_owed) = true := by
       rw [hrst.reports]; rfl
@@ -2596,7 +2607,7 @@ theorem arrive_phase3_timeWait {M Bf Rn Rw Ow : Type}
         haddr hnet hbytes hsy hce (htwc.trans htg')
     exact finish_tw_reset mem laws config key now b hrel hR hRows hNb hDue hact hcs_eq htw
       huna_max hiss_lt hclk_le hnow1_clk hb_eq haddr hnet hbytes hrem_a.symm hloc_a.symm hloc_port hrem_port
-      hnet_pair harr hcnt_f hget_fi hget_fne hxt hxb hxarr hact_rst hrecv_ok hag_ok hrs hdone hrst
+      hnet_pair harr hcnt_f hget_fi hget_fne hxt hxb hxarr hact_rst hrecv_ok hag_ok hrs hdone hrst echo
       hports htw_lt h2g.crossing_settled (by rw [hxarr]; exact hdis_f)
 
 /-- A live TIME-WAIT arrival takes the verified reopen path or the stay path,
