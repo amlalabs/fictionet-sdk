@@ -410,8 +410,20 @@ impl<M: Memory> Link<M> {
             self.remove_router(address);
         }
         if matches!(actions.queued, nd::Queued::Unreachable) {
-            let _ = self.owe_up(crate::OwedUp::Unreachable(address));
+            let hop = fictionet_core::Address::V6(address.to_be_bytes());
+            if !self.owe_up(crate::OwedUp::Unreachable(hop)) {
+                return;
+            }
             self.drop_owed_na_to(address);
+            let at = self.nd.place(address);
+            if at < self.nd.cache_len() {
+                let deadline = active_at(now.saturating_add(crate::UNREACHABLE_MS));
+                let failed = &mut self.nd.cache.as_mut()[at];
+                failed.failed = true;
+                failed.deadline = deadline;
+                self.schedule(deadline);
+            }
+            return;
         }
         let mut at = self.nd.place(address);
         let Some(en) = after else {
@@ -433,7 +445,7 @@ impl<M: Memory> Link<M> {
         if fresh & (before.address != 0) {
             self.note_ns_evicted(before.ns_spaced_from);
         }
-        let moved = fresh | !same_reach(before.entry.reach, en.reach);
+        let moved = fresh | before.failed | !same_reach(before.entry.reach, en.reach);
         let unheld = self.nd.ns_unheld;
         let ns_spaced_from = if fresh { unheld } else { before.ns_spaced_from };
         let want_ns = if !matches!(actions.solicit, Solicit::Nothing) {
@@ -449,6 +461,7 @@ impl<M: Memory> Link<M> {
             since: before.since,
             deadline: before.deadline,
             sent: before.sent,
+            failed: false,
             want_ns,
             ns_spaced_from,
         };
@@ -964,6 +977,10 @@ impl<M: Memory> Link<M> {
 
     /// The timer of the neighbour `n` ran out (RFC 4861 section 7.3.3).
     fn neighbour_timer(&mut self, now: u64, n: Neighbour6) {
+        if n.failed {
+            self.apply6(now, n.address, None, nd::NO_ACTIONS, Confirmed::No);
+            return;
+        }
         let (event, duration) = match n.entry.reach {
             Reach::Reachable => (Event::ReachableTimeout, self.nd.reachable_ms),
             Reach::Delay => (Event::DelayTimeout, DELAY_FIRST_PROBE_TIME_MS),
