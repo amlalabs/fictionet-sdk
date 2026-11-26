@@ -147,7 +147,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// The options of a SYN or SYN,ACK, taken on (RFC 9293
     /// section 3.7.1, RFC 7323 sections 2.2 and 3.2): Eff.snd.MSS from the
     /// peer's MSS option or the default, window scaling when both sides
-    /// sent the option, timestamps when both did.
+    /// sent the option, timestamps when both did. After a lost SYN the
+    /// initial window is one SMSS (RFC 5681 section 3.1).
     #[cold]
     #[inline(never)]
     pub const fn agree(
@@ -211,8 +212,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             Repair::Partial
         };
+        // RFC 5681 section 3.1: "if the SYN or SYN/ACK is lost, the initial
+        // window used by a sender after a correctly transmitted SYN MUST be
+        // one segment consisting of at most SMSS bytes." In SYN-SENT only a
+        // retransmission timeout of the SYN leaves the recovery at Timeout.
+        let syn_resent = matches!(self.state, State::SynSent)
+            & matches!(self.congestion.recovery, Recovery::Timeout);
         self.congestion =
             congestion::Congestion::opened(self.agreed.send_mss, self.send.iss, repair);
+        if syn_resent {
+            self.congestion.cwnd = self.agreed.send_mss;
+        }
         self.refresh_cold_mask();
     }
 
