@@ -733,29 +733,42 @@ private theorem plan_new_fin_span (c : conn.Conn B E) (pl : output.Plan)
     intro c' u hceq huv hs
     rcases hceq with rfl
     unfold output.Conn.plan_new_cold at hs
-    obtain ⟨_, -, hs⟩ := bind_ok_inv hs
-    apply ite_ok hs
-    · intro hs
-      unfold output.Conn.plan_new_initial at hs
+    obtain ⟨limited, hlimited, hs⟩ := bind_ok_inv hs
+    cases limited with
+    | some p =>
+      have hplan := ok_inj hs
+      simp only [output.Planned.Segment.injEq] at hplan
+      subst p
+      obtain ⟨_, seq, flags, available⟩ :=
+        TcpLayerSegmentOut.plan_limited_transmit_ok iR iM eR eM c' u pl hlimited
+      refine ⟨finOk_of_bit0 _ _ (by rw [flags]; exact bit0_ack_psh), ?_⟩
+      intro positive
+      rw [seq, flags]
+      exact ⟨hN, by omega, bit1_ack_psh⟩
+    | none =>
       obtain ⟨_, -, hs⟩ := bind_ok_inv hs
       apply ite_ok hs
-      · intro hs; exact handle_tx c' u true rfl huv hs
       · intro hs
-        obtain ⟨⟨a, t⟩, hat, hs⟩ := bind_ok_inv hs
-        simp only [uncurry_apply_pair] at hs
-        have ⟨ha, textBound⟩ : a = c'.agreed ∧ t.val ≤ u.val := by
-          split at hat
-          · obtain ⟨amount, amountRun, hat⟩ := bind_ok_inv hat
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hat)
-            obtain ⟨ordinary, ordinaryRun, comparison⟩ :=
-              TcpLayerSegmentOut.sendable_counted_le iR iM eR eM c' u c'.agreed.send_mss amount amountRun
-            exact ⟨rfl, comparison.trans (TcpLayerSegmentOut.sendable_unsent_bounds iR iM eR eM
-              c' u c'.agreed.send_mss ordinary ordinaryRun).2⟩
-          · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hat)
-            exact ⟨rfl, Nat.zero_le _⟩
-        subst ha
-        exact handle_text u t huv textBound hs
-    · intro hs; exact handle_tx c' u false rfl huv hs
+        unfold output.Conn.plan_new_initial at hs
+        obtain ⟨_, -, hs⟩ := bind_ok_inv hs
+        apply ite_ok hs
+        · intro hs; exact handle_tx c' u true rfl huv hs
+        · intro hs
+          obtain ⟨⟨a, t⟩, hat, hs⟩ := bind_ok_inv hs
+          simp only [uncurry_apply_pair] at hs
+          have ⟨ha, textBound⟩ : a = c'.agreed ∧ t.val ≤ u.val := by
+            split at hat
+            · obtain ⟨amount, amountRun, hat⟩ := bind_ok_inv hat
+              obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hat)
+              obtain ⟨ordinary, ordinaryRun, comparison⟩ :=
+                TcpLayerSegmentOut.sendable_counted_le iR iM eR eM c' u c'.agreed.send_mss amount amountRun
+              exact ⟨rfl, comparison.trans (TcpLayerSegmentOut.sendable_unsent_bounds iR iM eR eM
+                c' u c'.agreed.send_mss ordinary ordinaryRun).2⟩
+            · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hat)
+              exact ⟨rfl, Nat.zero_le _⟩
+          subst ha
+          exact handle_text u t huv textBound hs
+      · intro hs; exact handle_tx c' u false rfl huv hs
   unfold output.Conn.plan_new at h
   obtain ⟨u, hu, h⟩ := bind_ok_inv h
   have huv : u.val = c.send.buffer.len.val - (c.send.next.val - c.send.una.val) :=
@@ -781,10 +794,12 @@ private theorem plan_new_fin_span (c : conn.Conn B E) (pl : output.Plan)
     · intro hs
       obtain ⟨_, -, hs⟩ := bind_ok_inv hs
       obtain ⟨_, -, hs⟩ := bind_ok_inv hs
+      obtain ⟨_, -, hs⟩ := bind_ok_inv hs
       apply ite_ok hs
       · intro hs; exact handle_cold _ u rfl huv hs
       · intro hs; exact handle_fast _ u rfl huv hs
   · intro hs
+    obtain ⟨_, -, hs⟩ := bind_ok_inv hs
     obtain ⟨_, -, hs⟩ := bind_ok_inv hs
     obtain ⟨_, -, hs⟩ := bind_ok_inv hs
     apply ite_ok hs
@@ -982,8 +997,7 @@ theorem segment_fin_rfc (c : conn.Conn B E) (pl : output.Plan)
   have hbp := TcpLayerSegmentOut.build_facts iR iM eR eM c pl b hbuild
   have hpow : 4294967296 ≤ 2 ^ System.Platform.numBits := by
     rcases System.Platform.numBits_eq with e | e <;> rw [e] <;> norm_num
-  have htlt : pl.text.val ≤ 1073741826 := by
-    rcases hpo with ⟨-, h0 | ⟨h1', -⟩ | ⟨h1', -⟩⟩ | ⟨-, h0⟩ | ⟨h0', h1', -, -⟩ | ⟨-, h0, -⟩ <;> omega
+  have htlt := (TcpLayerSegmentOut.PlanOk.native_bounds c pl hpo hN hX hN2 hW).2.1
   have hmax : 4294967295 ≤ Usize.max := by
     rw [Usize.max_def]; rcases System.Platform.numBits_eq with e | e <;> simp [Usize.numBits, e]
   obtain ⟨-, s2, -, -, hencs, -, -, -, hsyn, hfin, -, -⟩ := TcpLayerSegmentOut.write_facts iR iM eR eM c b out out'
@@ -1090,13 +1104,7 @@ theorem fin_after_close_rfc {M : Type} (c : conn.Conn B E) (pl : output.Plan)
     hplan hbuild hw x.seg hx
   obtain ⟨howed, hsyn, hus, hend, htext, hseq, hlen, -⟩ := hrow hfin
   have hpo := TcpLayerSegmentOut.plan_ok iR iM eR eM c pl hplan hlost
-  have hsq : pl.seq.val ≤ c.send.max.val := by
-    rcases hpo with ⟨e, -⟩ | ⟨e, -⟩ | ⟨-, -, -, e | e⟩ | ⟨e, -, -⟩
-    · rw [e]; exact hX
-    · rw [e]
-    · rw [e]; omega
-    · omega
-    · omega
+  have hsq := (TcpLayerSegmentOut.PlanOk.native_bounds c pl hpo hN hX hN2 hW).1
   refine ⟨finR howed, ?_⟩
   have hstream : TcpProtoSpec.streamSend a (TcpProtoSpec.proj tr) x.seg = true := by
     unfold TcpProtoSpec.streamSend TcpProtoSpec.keepAliveForm
