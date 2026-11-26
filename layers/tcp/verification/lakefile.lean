@@ -209,6 +209,9 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 -- Phase 3 (close): the peer's FIN in the receive log (RCV.NXT over the FIN, peerFinSeq, needsAck).
 @[default_target] lean_lib TcpLayerTopCloseArriveFinLog
 
+-- Phase 3 (close): arrive_fin per state against the log (TIME-WAIT, CLOSE-WAIT, CLOSING, stay).
+@[default_target] lean_lib TcpLayerTopCloseArriveFinStep
+
 -- Phase 4: clearing Form 2 deferrals (Layer.unblocked keeps TcpTopRel).
 @[default_target] lean_lib TcpLayerTopTimersDeferred
 
