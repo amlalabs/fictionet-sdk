@@ -4,6 +4,7 @@ import TcpProtoSpec.ResetProgress
 import TcpProtoSpec.WireRoundTrip
 import TcpLayerTopInv
 import TcpLayerTopHandshakeReclaim
+import TcpLayerTopHandshakeHostLog
 
 /-! # Recoverability of a TCP host log: the delete step through `HostReads`
 
@@ -92,6 +93,40 @@ theorem mem_subLog {n : Nat} {y : Tagged Message} :
     | _ =>
       simp only [subLog] at h
       exact List.mem_cons_of_mem _ (mem_subLog h)
+
+private theorem wire_close_mem_of_toHostLog {nm : Nat} {tag : Tagged Message} {t : Nat}
+    (shape : tag.ev = .entry (.wire (.closeRequested t))) :
+    ∀ (l : List (CallsEv Message)), HostEv.conn nm tag ∈ toHostLog l →
+      CallsEv.host (.conn nm tag) ∈ l := by
+  rcases tag with ⟨pair, opens, event⟩
+  dsimp only at shape
+  subst event
+  intro l
+  induction l with
+  | nil => intro member; cases member
+  | cons entry rest ih =>
+    intro member
+    cases entry <;> simp [toHostLog] at member
+    case host record =>
+      rcases member with equal | tail
+      · exact List.mem_cons.mpr (Or.inl (congrArg CallsEv.host equal))
+      · exact List.mem_cons_of_mem _ (ih tail)
+    all_goals exact List.mem_cons_of_mem _ (ih member)
+
+/-- The call log projection never introduces a wire-form CLOSE request. -/
+theorem wire_close_origin_of_calls {Secret : Type} {cfgOf : Secret → LocalConfig}
+    {secret : Secret} {tolerance : Nat} {cfg : EndpointConfig}
+    {l : List (CallsEv Message)} {cs : Nat → List (Inc Message)}
+    {nm : Nat} {inc : Inc Message} {t : Nat}
+    (reads : HostReads cfgOf secret tolerance cfg (toHostLog l) cs)
+    (named : nm ∈ names (toHostLog l)) (present : inc ∈ cs nm)
+    (wireClose : Entry.wire (.closeRequested t) ∈ entries inc.log) :
+    ∃ tag, CallsEv.host (.conn nm tag) ∈ l ∧ tag.ev = .entry (.wire (.closeRequested t)) := by
+  obtain ⟨tag, member, shape⟩ :=
+    TcpLayerTopHandshakeHostLog.wire_close_origin (reads.1 nm named) present wireClose
+  exact ⟨tag, wire_close_mem_of_toHostLog shape l (mem_subLog member), shape⟩
+
+#print axioms wire_close_origin_of_calls
 
 theorem subLog_of_mem {n : Nat} {y : Tagged Message} :
     ∀ {L : List (HostEv Message)}, HostEv.conn n y ∈ L → y ∈ subLog n L
