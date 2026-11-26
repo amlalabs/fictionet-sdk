@@ -389,20 +389,25 @@ noncomputable def udpSlotCount {R T : Type} (rowsI : fictionet_core.layer.Rows R
         rowsI.row rows (UScalar.ofNatCore i hi) = Aeneas.Std.Result.ok (some s))).length
   else 0
 
-/-- The host addresses configured from `(source4, source6)`. -/
-def udpHostAddresses (source4 : U32) (source6 : U128) : List Udp.Host.Address :=
+/-- The host addresses configured: the interface's `(source4, source6)`, and
+the host's other addresses `(other4, other6)`, any of which a datagram may go
+from (RFC 1122 3.3.4.2); `0` marks an empty place. -/
+def udpHostAddresses (source4 : U32) (source6 : U128) (other4 : List U32) (other6 : List U128) :
+    List Udp.Host.Address :=
   (if source4 = 0#u32 then []
    else [udpToAddress (.V4 (core.num.U32.to_be_bytes source4))]) ++
   (if source6 = 0#u128 then []
-   else [udpToAddress (.V6 (core.num.U128.to_be_bytes source6))])
+   else [udpToAddress (.V6 (core.num.U128.to_be_bytes source6))]) ++
+  (other4.filter (· != 0#u32)).map (fun x => udpToAddress (.V4 (core.num.U32.to_be_bytes x))) ++
+  (other6.filter (· != 0#u128)).map (fun x => udpToAddress (.V6 (core.num.U128.to_be_bytes x)))
 
 /-- `Udp.Host.Facts` determined purely from the UDP layer's constructor
 configuration (never from `s₀`). -/
 noncomputable def udpLayerFacts (source4 : U32) (source6 : U128)
-    (size4Max size6Max payloadBytes : Usize) (ephemeralSeed : U32)
+    (other4 : List U32) (other6 : List U128) (size4Max size6Max payloadBytes : Usize) (ephemeralSeed : U32)
     (slotCount : Nat) (drawFn : U32 → U32 → Aeneas.Std.Result U32) : Udp.Host.Facts where
   settings := { receiveBuffer := some payloadBytes.val }
-  hostAddresses := udpHostAddresses source4 source6
+  hostAddresses := udpHostAddresses source4 source6 other4 other6
   sendTunnelPorts := Udp.noTunnelPorts
   localFragmentation := false
   pathScope := .perFamilyMin
@@ -410,7 +415,7 @@ noncomputable def udpLayerFacts (source4 : U32) (source6 : U128)
   sendBuffer := some payloadBytes.val
   maxSendOptions := some 0
   sendFacts := fun _ req =>
-    { hostAddresses := udpHostAddresses source4 source6
+    { hostAddresses := udpHostAddresses source4 source6 other4 other6
       initialization :=
         decide (source4 = 0#u32 ∧
           req.source = some (Udp.Host.Address.v4 [0, 0, 0, 0] rfl) ∧
@@ -431,7 +436,7 @@ noncomputable def udpLayerFacts (source4 : U32) (source6 : U128)
       sendBuffer := some payloadBytes.val
       maxOptions := some 0 }
   host :=
-    { addresses := udpHostAddresses source4 source6
+    { addresses := udpHostAddresses source4 source6 other4 other6
       services :=
         { getSrcAddr := fun remote _ =>
             if remote.isV4 then
