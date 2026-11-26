@@ -6691,14 +6691,15 @@ fn karn_sample_after_partial_ack_before_the_hole_is_resent() {
     );
 }
 
-/// The same with the recovery segment budget spent (RFC 5681 section 4.3),
-/// so the partial ACK owes nothing yet.
+/// The same with the recovery segment budget spent (RFC 5681 section 4.3):
+/// the partial ACK still owes the hole (one retransmission per partial ACK,
+/// RFC 6582 section 3.2 step 3, whatever the budget has counted).
 #[test]
 fn karn_sample_after_partial_ack_with_the_budget_spent() {
     let (resend, before, after) = karn_partial_ack_then_ack_of_timed(172, |a| {
         a.rows[0].send_cold.ep_seg_sent = a.rows[0].send_cold.ep_seg_budget;
     });
-    assert_eq!(resend, "No");
+    assert_eq!(resend, "First");
     assert_ne!(
         after, before,
         "RFC 6298 section 3: N1 was sent once, so its ACK gives an RTT sample"
