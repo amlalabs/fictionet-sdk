@@ -1,4 +1,5 @@
 import TcpLayerTopCloseLog
+import TcpLayerTopTimersTickSlot
 
 /-! # Phase 3 (close): the invariant across a step that only moves clocks
 
@@ -131,7 +132,9 @@ theorem rmi_now {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {in
     obtain ⟨t1, t2, t3, t4, t5, t6, t7⟩ := h.ts_sync hft hst
     exact ⟨t1, t2, Nat.le_trans t3 hx, t4, t5, t6, fun tc htc => by
       obtain ⟨c1, c2, c3, c4, c5, c6⟩ := t7 tc htc
-      exact ⟨c1, c2, c3, fun hinv => by dsimp only; have := c4 hinv; omega, c5, c6⟩⟩
+      exact ⟨c1, c2, c3, fun hinv => by
+        change tsIdleLimitMs < x.val - r.recv_cold.ts_recent_at.val
+        exact Nat.lt_of_lt_of_le (c4 hinv) (Nat.sub_le_sub_right hx _), c5, c6⟩⟩
   settings_sync := h.settings_sync
   cong_sync := h.cong_sync
   ecn_sync := h.ecn_sync
@@ -168,19 +171,19 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- The `slot_wf` clause of `RowsInv` at one slot, word for word. -/
 def SlotWf (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (i : Usize)
     (row : conn.Conn Bf Rn) : Prop :=
-    RingWf (bufLaw laws) row.recv.buffer ∧
-    RingWf (bufLaw laws) row.send.buffer ∧
-    config.receive_bytes.val ≤ ((bufLaw laws).view row.recv.buffer.storage).length ∧
-    config.send_bytes.val ≤ ((bufLaw laws).view row.send.buffer.storage).length ∧
-    config.runs.val ≤ ((runsLaw laws).view row.recv.early.rows).length ∧
+    RingWf (bufLaw laws) row.recv_buffer ∧
+    RingWf (bufLaw laws) row.send_buffer ∧
+    config.receive_bytes.val ≤ ((bufLaw laws).view row.recv_buffer.storage).length ∧
+    config.send_bytes.val ≤ ((bufLaw laws).view row.send_buffer.storage).length ∧
+    config.runs.val ≤ ((runsLaw laws).view row.early.rows).length ∧
     config.runs.val ≤ ((runsLaw laws).view row.sacked.rows).length ∧
     TcpLayerSackInv.SackBoardInv (runsLaw laws) row ∧
-    TcpLayerSackInv.RunsInv (runsLaw laws) row.recv.early row.recv.next.val
+    TcpLayerSackInv.RunsInv (runsLaw laws) row.early row.recv.next.val
       (min row.recv.edge.val
         (row.recv.next.val +
-          (((bufLaw laws).view row.recv.buffer.storage).length - row.recv.buffer.len.val))) ∧
+          (((bufLaw laws).view row.recv_buffer.storage).length - row.recv_buffer.len.val))) ∧
     row.ack_delay_ms.val ≤ 200 ∧
-    row.challenge.count.val ≤ row.challenge.limit.val ∧
+    row.challenge.count.val ≤ row.settings.challenge_limit.val ∧
     (row.keep_alive_ms = seq.FAR ∨
       (1 ≤ row.keep_alive_ms.val ∧ row.keep_alive_ms.val ≤ seq.FAR.val / 4)) ∧
     (row.user_timeout_ms = seq.FAR ∨
@@ -223,10 +226,10 @@ def SlotWf (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (i : Usize)
       TxChecksumAndMtuOk row ∧
       CongestionWf row.congestion row.cc.cubic ∧
       (∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
-        (row.send.una.val ≤ at'.val → at'.val = textStart row + row.send.buffer.len.val) ∧
-        (at'.val < row.send.una.val → row.send.buffer.len.val = 0)) ∧
+        (row.send.una.val ≤ at'.val → at'.val = textStart row + row.send_buffer.len.val) ∧
+        (at'.val < row.send.una.val → row.send_buffer.len.val = 0)) ∧
       row.recv.edge.val - row.recv.next.val ≤
-        ((bufLaw laws).view row.recv.buffer.storage).length - row.recv.buffer.len.val ∧
+        ((bufLaw laws).view row.recv_buffer.storage).length - row.recv_buffer.len.val ∧
       (row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ row.now.val) ∧
       ∃ inc, (cs (slotRecordId i row)).getLast? = some inc ∧
         RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc ∧
@@ -480,29 +483,10 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       exact hrows.unique_listen i j r1 r2 hij hs10 hs20 hl1 hl2 hp
     · intro i r' inc ha hftw
       obtain ⟨r, x, rfl, hx, ha0⟩ := activeRowInc_back laws config hrows hs ha
-      obtain ⟨hs1, hs2, hs3, pre, prev, hcs,
-        f1, f2, f3, f4, f5, f6, f7, f8, f9, f10,
-        f11, f12, f13, f14, f15, f16, f17, f18, f19, f20,
-        f21, f22, f23, f24, f25, f26, f27, f28, f29, f30,
-        f31, f32, f33, f34, f35, f36, f37, f38, f39, f40, f41,
-        f42, f43, f44, f45, f46, f47, f48, f49, f50, f51, f52, f53, f54, f55, f56, f57, f58, f59,
-        f60, f61, f62, f63, f64, f65, f66, f67, f69, f70, f71, f72, f73, f74, f75, f76, f77,
-        f78, f79, f80, f81, f82, f83, f84, f85, f86, f87, f88, f89, f90, frest⟩ :=
+      obtain ⟨hst, hstart, saved, pre, prev, hsaved, hcs, hbody⟩ :=
         hrows.reopen_saved_sync i r inc ha0 hftw
-      refine ⟨hs1, hs2, hs3, pre, prev, hcs,
-        f1, f2, f3, f4, f5, f6, f7, f8, f9, f10,
-        f11, f12, f13, f14, f15, f16, f17, f18, f19, f20,
-        f21, f22, f23, f24, f25, f26, f27, f28, f29, f30,
-        f31, f32, f33, f34, f35, f36, f37, f38, f39, f40, ?_,
-        f42, f43, f44, f45, f46, f47, f48, f49, f50, f51, f52, f53, f54, f55, f56, f57, f58, f59,
-        f60, f61, f62, f63, f64, f65, f66, f67, f69, f70, f71, f72, f73, f74, f75, f76, f77,
-        f78, f79, f80, f81, f82, f83, f84, f85, f86, f87, f88,
-        (fun t ht => by rw [f89 t (Nat.le_trans hx ht), f89 x.val hx]), f90, frest⟩
-      intro hst_on
-      obtain ⟨t1, t2, t3, t4, t5, t6, t7⟩ := f41 hst_on
-      exact ⟨t1, t2, Nat.le_trans t3 hx, t4, t5, t6, fun tc htc => by
-        obtain ⟨c1, c2, c3, c4, c5, c6⟩ := t7 tc htc
-        exact ⟨c1, c2, c3, fun hinv => by dsimp only; have := c4 hinv; omega, c5, c6⟩⟩
+      exact ⟨hst, hstart, saved, pre, prev, hsaved, hcs,
+        TcpLayerTopTimersTickSlot.reopenBody_now_mono hbody hx⟩
   · -- NotBeforeInv
     refine
       { rto_floor := ?_
