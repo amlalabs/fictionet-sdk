@@ -736,9 +736,9 @@ def r3c6NegTr : List (Entry Unit) :=
    .sent r3c6D1 (sMore),          -- 4 (window 1: [1001, 1005))
    .lossDetected 20 1001,         -- 5
    .congestion 20 r3c6CwndRed,    -- 6 (cwnd = 2920 > 1460)
-   .received r3c6Ack1 (rMore),    -- 7 (repairs episode 1 at R = 1005; next window [1005, 1009))
-   .congestion 30 r3c6CwndRed,    -- 8
-   .sent r3c6D2 (sMore),          -- 9 (window 2: [1005, 1009))
+   .sent { r3c6D2 with t := 29 } (sMore),  -- the next flight is already outstanding
+   .received r3c6Ack1 (rMore),
+   .congestion 30 r3c6CwndRed,
    .lossDetected 40 1005,         -- 10 (loss in second successive window!)
    .congestion 40 r3c6CwndRed,    -- 11 (cwnd = pc.cwnd = 2920 > smss: NOT reduced!)
    .user 41 .status]              -- 12
@@ -768,6 +768,12 @@ theorem r3_c6_neg : ¬ LossRecoveryOk agreed r3c6NegTr := by
   subst hpcEq
   revert hcwnd
   decide +kernel
+
+/-- Repairing the full flight ends the previous loss window before any new send. -/
+theorem loss_episode_clears_after_draining_flight :
+    lossEpisode agreed (r3c6NegTr.take 7 ++
+      [.received r3c6Ack1 rMore, .sent r3c6D2 sMore]) = (none, none) := by
+  rfl
 
 /-! ## R3-C7: `inRecovery` / `dupAcks` Reset on `.timerExpired` & DupACK Guard -/
 
