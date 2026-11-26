@@ -207,7 +207,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
     {tr : List (Entry Message)} {reopened : Bool} {x : Rx} {m : RecvMore}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
     (hnp : NoPendingEndpointObligations cfg a tr reopened)
-    (htsTw : timeWait a (proj tr) = true → a.tsForNew = tsOfferSetting a tr reopened)
+    (htsTw : timeWait a (proj tr) = true → x.d.timestampOffer = tsOfferSetting a tr reopened)
     (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x)
     (hend : ended (proj tr) = false)
     (htime : ∀ y ∈ tr, y.time ≤ x.t)
@@ -1063,7 +1063,9 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
           by rw [take_snoc_of_le (by omega)]; exact hexp⟩
   -- 45. TimestampOfferOk
   · exact timestampOfferOk_snoc (fun s n isSent => (rx_ne_sent x m s n isSent).elim)
-      (fun _ _ _ htw => htsTw htw) hTsOffer
+      (fun _ _ observed htw => by
+        cases observed
+        exact htsTw htw) hTsOffer
   · apply hChallenge.snoc
     intro received more same
     cases same
