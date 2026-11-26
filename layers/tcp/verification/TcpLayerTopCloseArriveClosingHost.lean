@@ -1,6 +1,9 @@
 import TcpLayerTopCloseArriveLastAckFinish
 import TcpLayerTopCloseArriveClosingTw
+import TcpLayerTopCloseArriveFinAckRfc
+import TcpLayerTopCloseArriveTotal
 import TcpLayerTopDataGeneralGo
+import TcpLayerTopDataGeneralEnvTrace
 
 /-! # Phase 3 (close): CLOSING -> TIME-WAIT through the actual take path
 
@@ -660,15 +663,104 @@ Then `Tcp.take_general` answers `.Row i` with the host whose slot `i` holds a
 row in TIME-WAIT at the row's clock; the log after the arrival is in
 TIME-WAIT (not CLOSING, not LAST-ACK) with its anchor at the arrival, and the
 written row meets `NotBeforeInv.time_wait_exact` against it. -/
+private theorem closing_general_completes {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
+    {i : Usize} {row : conn.Conn Bf Rn} (ce : Bool)
+    (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s i row)
+    (state : row.state = .Closing)
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (segment : arrive.seg_of decoded (Slice.len bytes) = ok sg) :
+    let useWith :=
+      ((match row.agreed.sack with | .On => true | .Off => false) &&
+        decide (decoded.options.sack_len > 0#u8) && ((sg.flags &&& arrive.ACK) != 0#u8)) ||
+        (ce && (match row.agreed.ecn with | .On => true | .Off => false))
+    let sack := if useWith then decoded.options.sack
+      else Array.repeat 4#usize { left := 0#u32, right := 0#u32 }
+    let sackLen := if useWith then decoded.options.sack_len else 0#u8
+    let ce' := if useWith then ce else false
+    ∃ final, arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row sg bytes sack sackLen ce' = ok (.None, final) := by
+  intro useWith sack sackLen ce'
+  have live : HasFourTuple row.state := by rw [state]; trivial
+  have wf := TcpLayerTopDataTake.openRowWf_of_slot_state rows slot live (state := .Established)
+    (by simp [TcpLayerTopAssembly.IsOpenDataState])
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rowLive⟩ := rows.slot_wf i row slot
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, edge, _⟩ := rowLive live
+  obtain ⟨_, maxLen, _, offset, _⟩ := TcpLayerTopDataTake.decode_received_ok_bounds net bytes decoded decode
+  obtain ⟨seg, segRun, _, _, _, _, _, _, text, fit⟩ :=
+    TcpLayerTopDataTake.arrive_seg_of_spec decoded bytes offset maxLen
+  rw [segment] at segRun
+  have segEq : seg = sg := (ok_inj segRun).symm
+  subst seg
+  exact TcpLayerTopCloseArriveTotal.arrive_open_general_with_sync_total_spec (bufLaw laws) (runsLaw laws)
+    row sg bytes sack sackLen ce' (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl state))))) wf
+    (rows.cold_mask_sound i row slot) (by simp [TcpLayerTopCloseArriveTotal.TextReceiving, state])
+    (by omega) (by omega) (by omega)
+
+private theorem closing_fin_acked_from_source {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {sg : arrive.Seg} {seg : Segment} {ack : U64} {x : Rx}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s i row)
+    (last : (cs (slotRecordId i row)).getLast? = some inc)
+    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
+    (state : row.state = .Closing)
+    (segRel : TcpLayerTopDataGeneralRxBridge.SegRel sg seg)
+    (action : x.d.action = .process) (receiveSeg : x.seg = seg)
+    (ackFlag : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
+    (lift : seq.lift_seq row.send.una sg.ack = ok ack)
+    (inRange : row.send.una.val - row.send.max_window.val ≤ ack.val ∧ ack.val ≤ row.send.max.val)
+    (fin : ∃ atFin : U64, row.send.fin = conn.Fin.Sent atFin ∧
+      atFin.val < (if row.send.una.val < ack.val then ack.val else row.send.una.val)) :
+    ourFinAcked inc.agreed (inc.proto ++ [.received x]) = true := by
+  have live : HasFourTuple row.state := by rw [state]; trivial
+  have syncState : TcpLayerTopCloseArriveTotal.SyncState row.state :=
+    Or.inr (Or.inr (Or.inr (Or.inr (Or.inl state))))
+  have issLt := TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot rows reads slot syncState last matched
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, liveFacts⟩ := rows.slot_wf i row slot
+  obtain ⟨issCycle, issUna, unaNext, nextMax, maxLim, flight, _, maxWindow, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, finWf, _⟩ := liveFacts live
+  obtain ⟨_, _, _, history⟩ :=
+    (reads.1 (slotRecordId i row) matched.in_names).2.2.2.2.2.2.2.2 inc (List.mem_of_getLast? last)
+  obtain ⟨atFin, sentFin, ackFin⟩ := fin
+  obtain ⟨unaFin, maxFin, logFin⟩ := TcpLayerTopCloseArriveFinAckRfc.fin_unacked_position matched
+    (Or.inl state) atFin sentFin history issUna (by omega) finWf (rows.send_max_le_buf i row slot live)
+  obtain ⟨sendIss, sendUna, sendMax, _⟩ := matched.snd_sync live issLt
+  have ackBit : x.seg.header.flags.ack = true := by rw [receiveSeg, segRel.flags]; exact ackFlag
+  have ackWire : x.seg.header.ack = UInt32.ofNat sg.ack.val := by rw [receiveSeg]; exact segRel.ack
+  have cycle : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  obtain ⟨ack', run, lifted⟩ := ok_of_spec (lift_seq_spec row.send.una sg.ack (by omega))
+  rw [lift] at run
+  have liftedAck : ack.val = TcpLayerAcceptable.lifted row.send.una.val sg.ack.val :=
+    congrArg (fun x : U64 => x.val) (ok_inj run) |>.trans lifted
+  obtain ⟨_, _, finAcked⟩ := TcpLayerTopCloseArriveFinAckRfc.finAcked_snoc_ack inc.agreed inc.proto x
+    row.send.una.val row.send.max.val row.send.max_window.val sg.ack.val ack.val atFin.val
+    action ackBit (by rw [sendIss]; rfl) sendUna sendMax logFin ackWire (by scalar_tac)
+    (by omega) liftedAck inRange maxWindow unaFin maxFin flight
+  rw [finAcked, decide_eq_true ackFin]
+
 theorem closing_take_general_timeWait {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {rs : ReceiveState} {ack : U64} {seg : Segment} {x : Rx}
     (hslot : SlotSome mem s i row)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hReads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hLast : (cs (slotRecordId i row)).getLast? = some inc)
     (hmatch : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
     (env : TcpLayerTopDataGeneralClassify.OpenEnv (bufLaw laws) (runsLaw laws)
       row inc.agreed inc.proto rs)
@@ -690,21 +782,8 @@ theorem closing_take_general_timeWait {M Bf Rn Rw Ow : Type}
     (hin : row.send.una.val - row.send.max_window.val ≤ ack.val ∧ ack.val ≤ row.send.max.val)
     (hfin : ∃ at' : U64, row.send.fin = conn.Fin.Sent at' ∧
       at'.val < (if row.send.una.val < ack.val then ack.val else row.send.una.val))
-    (hxt : x.t = row.now.val)
-    (hofa : ourFinAcked inc.agreed (inc.proto ++ [.received x]) = true) :
-    let useWith : Bool :=
-      ((match row.agreed.sack with | .On => true | .Off => false) &&
-        decide (decoded.options.sack_len > 0#u8) && ((sg.flags &&& arrive.ACK) != 0#u8)) ||
-        (ce && (match row.agreed.ecn with | .On => true | .Off => false))
-    let sack := if useWith then decoded.options.sack
-      else Array.repeat 4#usize { left := 0#u32, right := 0#u32 }
-    let sack_len := if useWith then decoded.options.sack_len else 0#u8
-    let ce' := if useWith then ce else false
-    ∀ reply final,
-      arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row sg bytes sack sack_len ce' = ok (reply, final) →
-    ∃ rows_final,
+    (hxt : x.t = row.now.val) (hAction : x.d.action = .process) (hxSeg : x.seg = seg) :
+    ∃ final rows_final,
       Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with
           clock := row.now
@@ -725,21 +804,23 @@ theorem closing_take_general_timeWait {M Bf Rn Rw Ow : Type}
         min (twAnchor inc.agreed (inc.proto ++ [.received x]) + 2 * mslMs) seq.FAR.val ∧
       final.reopen.tw_at_far =
         decide (twAnchor inc.agreed (inc.proto ++ [.received x]) + 2 * mslMs = seq.FAR.val) := by
-  intro useWith sack sack_len ce' reply final run
+  obtain ⟨final, run⟩ := closing_general_completes ce hRows hslot hcl hdec hseg
   have hrfin := closing_recv_fin hmatch hcl
   obtain ⟨ends, hends, -, -, -⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net
     decoded.fields.source_port decoded.fields.destination_port
   obtain ⟨_, -, -, -, harr, htwF⟩ := closing_arrive_row_timeWait laws row s.key decoded sg
     bytes net decoded.fields.source_port decoded.fields.destination_port ce ends env hcl hrfin
-    hwake hends hsr hrst hsyn hack_flag hverd hlift hin hfin reply final run
+    hwake hends hsr hrst hsyn hack_flag hverd hlift hin hfin .None final run
   obtain ⟨rows_final, htake, hcount, hrow, hother⟩ := take_general_closing_row mem laws s net
     bytes sy ce now hdec hseg hign hfind hslot hcl hclk hwake htw harr
       ⟨by rw [htwF.state]; exact conn.State.noConfusion, by rw [htwF.state]; exact conn.State.noConfusion⟩
   have hclosing := TcpLayerTopCloseArriveClosingTw.closing_of_row hmatch hcl
+  have hofa := closing_fin_acked_from_source hReads hRows hslot hLast hmatch hcl
+    hsr hAction hxSeg hack_flag hlift hin hfin
   obtain ⟨htw1, hcl1, hla1, hanc, htwv, hfar⟩ :=
     TcpLayerTopCloseArriveClosingTw.closing_ack_timeWait inc.agreed inc.proto x row final
       hclosing hofa hxt htwF.time_wait htwF.tw_at_far
-  exact ⟨rows_final, htake, hcount, hrow, hother, htwF, htw1, hcl1, hla1, hanc, htwv, hfar⟩
+  exact ⟨final, rows_final, htake, hcount, hrow, hother, htwF, htw1, hcl1, hla1, hanc, htwv, hfar⟩
 
 #print axioms closing_take_general_timeWait
 
@@ -933,13 +1014,15 @@ theorem closing_arrive_row_stay {M Bf Rn Rw Ow : Type}
 written back still CLOSING by the actual `Tcp.take_general`. -/
 theorem closing_take_general_stay {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {rs : ReceiveState} {ack : U64} {seg : Segment}
     (hslot : SlotSome mem s i row)
+    (hRows : RowsInv mem laws config key s cs l)
     (hmatch : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
     (env : TcpLayerTopDataGeneralClassify.OpenEnv (bufLaw laws) (runsLaw laws)
       row inc.agreed inc.proto rs)
@@ -961,19 +1044,7 @@ theorem closing_take_general_stay {M Bf Rn Rw Ow : Type}
     (hin : row.send.una.val - row.send.max_window.val ≤ ack.val ∧ ack.val ≤ row.send.max.val)
     (hnfa : ∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
       (if row.send.una.val < ack.val then ack.val else row.send.una.val) ≤ at'.val) :
-    let useWith : Bool :=
-      ((match row.agreed.sack with | .On => true | .Off => false) &&
-        decide (decoded.options.sack_len > 0#u8) && ((sg.flags &&& arrive.ACK) != 0#u8)) ||
-        (ce && (match row.agreed.ecn with | .On => true | .Off => false))
-    let sack := if useWith then decoded.options.sack
-      else Array.repeat 4#usize { left := 0#u32, right := 0#u32 }
-    let sack_len := if useWith then decoded.options.sack_len else 0#u8
-    let ce' := if useWith then ce else false
-    ∀ reply final,
-      arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row sg bytes sack sack_len ce' = ok (reply, final) →
-    ∃ rows_final,
+    ∃ final rows_final,
       Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with
           clock := row.now
@@ -986,17 +1057,17 @@ theorem closing_take_general_stay {M Bf Rn Rw Ow : Type}
       (∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
         mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
       final.state = .Closing := by
-  intro useWith sack sack_len ce' reply final run
+  obtain ⟨final, run⟩ := closing_general_completes ce hRows hslot hcl hdec hseg
   have hrfin := closing_recv_fin hmatch hcl
   obtain ⟨ends, hends, -, -, -⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net
     decoded.fields.source_port decoded.fields.destination_port
   obtain ⟨_, -, -, -, harr, hclF⟩ := closing_arrive_row_stay laws row s.key decoded sg
     bytes net decoded.fields.source_port decoded.fields.destination_port ce ends env hcl hrfin
-    hwake hends hsr hrst hsyn hack_flag hverd hlift hin hnfa reply final run
+    hwake hends hsr hrst hsyn hack_flag hverd hlift hin hnfa .None final run
   obtain ⟨rows_final, htake, hcount, hrow, hother⟩ := take_general_closing_row mem laws s net
     bytes sy ce now hdec hseg hign hfind hslot hcl hclk hwake htw harr
       ⟨by rw [hclF]; exact conn.State.noConfusion, by rw [hclF]; exact conn.State.noConfusion⟩
-  exact ⟨rows_final, htake, hcount, hrow, hother, hclF⟩
+  exact ⟨final, rows_final, htake, hcount, hrow, hother, hclF⟩
 
 #print axioms closing_take_general_stay
 
