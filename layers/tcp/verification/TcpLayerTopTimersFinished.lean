@@ -19,7 +19,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRecoverable
 open TcpLayerTopTimersWake (Hot planOf walk MinIn NearWork far_val earliest_loop_spec near_max_loop_spec)
-open TcpLayerTopTimersChosen (earliest_spec effNow)
+open TcpLayerTopTimersChosen (earliest_spec effNow effNow_val)
 open TcpLayerTopTimersPlan (planOf_total ack_owed_plan_not_nothing pull_nothing_no_pending)
 open TcpLayerTopTimersWakeStep (isDefRow HotNonDefIn NonDefLeIn earliest_deferred_spec
   earliest_deferred_loop_spec dwalk dwalkEnd)
@@ -1246,7 +1246,7 @@ theorem prepare_quiet_and_time_wait_due
           rw [← TcpLayerTopTimersReset.effNow_eq_clock now currentRel.clock_inv, eff]
           exact TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
         obtain ⟨next, events, offer, kept, timed, onTime, _, frame, closed, slot, _, _, _, quiet, far⟩ :=
-          TcpLayerTopTimersTickRtoOk.offer_time_wait_due_records mem now currentRel present
+          TcpLayerTopTimersTickRtoOk.offer_time_wait_due_records now currentRel present
             (by rw [eff]; exact wake) notDeferred (by rw [eff]; exact expires)
         have nextEff : effNow next now = effNow s now := by
           apply UScalar.eq_of_val_eq
@@ -1280,11 +1280,13 @@ theorem prepare_quiet_and_time_wait_due
     rw [chosen, bind_ok]
     rfl
   obtain ⟨cs, reads, finalRows, notBefore, due⟩ := kept.witness
-  exact ⟨after, es, run, { kept := kept.kept
-    clock_inv := { kept.clock_inv with }
-    host_queue := { kept.host_queue with }
-    witness := ⟨cs, reads, { finalRows with }, { notBefore with }, { due with }⟩
-    no_wire_close := kept.no_wire_close }, timed, onTime⟩
+  have finalKept : TcpTopRel mem laws config key after (l ++ es) h :=
+    { kept := kept.kept
+      clock_inv := { kept.clock_inv with }
+      host_queue := { kept.host_queue with }
+      witness := ⟨cs, reads, { finalRows with }, { notBefore with }, { due with }⟩
+      no_wire_close := kept.no_wire_close }
+  exact ⟨after, es, run, finalKept, timed, onTime⟩
 
 #print axioms prepare_quiet_and_time_wait_due
 
