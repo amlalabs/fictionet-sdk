@@ -161,12 +161,16 @@ const fn syn_ignored_at(syns: Syns, network: &Network) -> bool {
     if matches!(syns, Syns::Ignored) {
         return true;
     }
-    let unspecified = match *network {
+    let (source, destination) = addresses_of(network);
+    syn_source_unspecified(network) | source.is_group() | destination.is_group()
+}
+
+#[inline]
+const fn syn_source_unspecified(network: &Network) -> bool {
+    match *network {
         Network::V4 { source, .. } => source >> 24 == 0,
         Network::V6 { source, .. } => source == 0,
-    };
-    let (source, destination) = addresses_of(network);
-    unspecified | source.is_group() | destination.is_group()
+    }
 }
 
 /// A local connection name, RFC 9293 section 3.9.1.1's.
