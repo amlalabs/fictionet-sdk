@@ -2787,7 +2787,8 @@ private theorem sent_end_facts {B E : Type}
       end1.val = built.plan.seq.val + built.plan.text.val +
         (if ((built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8 then 1 else 0) +
         (if ((built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8 then 1 else 0) ∧
-      (end1 ≠ built.plan.seq ↔ (0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)) := by
+      (end1 ≠ built.plan.seq ↔ (0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)) ∧
+      (self3.state = .Established → c.state = .Established ∧ self3.send.fin = c.send.fin) := by
   set syn_fin := built.plan.flags &&& (arrive.SYN ||| arrive.FIN)
   by_cases hsf0 : syn_fin = 0#u8
   · simp only [hsf0, ↓reduceIte] at hs3
@@ -2797,13 +2798,16 @@ private theorem sent_end_facts {B E : Type}
     have hsyn0 : (((0#u8 : U8) &&& arrive.SYN) != 0#u8) = false := by unfold arrive.SYN; decide
     have hfin0 : (((0#u8 : U8) &&& arrive.FIN) != 0#u8) = false := by unfold arrive.FIN; decide
     refine ⟨by cases self2; rfl, Or.inl (by rw [hs2_eq, hs1_eq]),
-      Or.inl (by rw [hs2_eq, hs1_eq]), by rw [hsf0, hsyn0, hfin0]; simp [he1v], ?_⟩
-    constructor
-    · intro hne; left; by_contra h0
-      apply hne; apply UScalar.eq_of_val_eq; omega
-    · rintro (hpos | hne)
-      · intro heq; have := congrArg UScalar.val heq; omega
-      · exact absurd hsf0 hne
+      Or.inl (by rw [hs2_eq, hs1_eq]), by rw [hsf0, hsyn0, hfin0]; simp [he1v], ?_, ?_⟩
+    · constructor
+      · intro hne; left; by_contra h0
+        apply hne; apply UScalar.eq_of_val_eq; omega
+      · rintro (hpos | hne)
+        · intro heq; have := congrArg UScalar.val heq; omega
+        · exact absurd hsf0 hne
+    · intro established
+      rw [hs2_eq, hs1_eq] at established ⊢
+      exact ⟨established, rfl⟩
   · simp only [hsf0, ↓reduceIte, lift, bind_ok] at hs3
     obtain ⟨self4, hs4, hs3⟩ := bind_ok_inv hs3
     obtain ⟨i3, hi3, hs3⟩ := bind_ok_inv hs3
@@ -2825,16 +2829,31 @@ private theorem sent_end_facts {B E : Type}
          (c.state = .Established ∧ self4.state = .FinWait1) ∨
          (c.state = .CloseWait ∧ self4.state = .LastAck)) ∧
         (self4.reopen = c.reopen ∨
-          (c.reopen.from_tw = true ∧ self4.reopen.from_tw = false)) := by
+          (c.reopen.from_tw = true ∧ self4.reopen.from_tw = false)) ∧
+        (self4.state = .Established → c.state = .Established ∧ self4.send.fin = c.send.fin) := by
       split at hs4
       · obtain ⟨i3', _, hs4⟩ := bind_ok_inv hs4
         obtain ⟨ha1, ha2, hReopen⟩ := after_fin_sent_fields iR iM eR eM _ self4 hs4
         rw [hs2_eq, hs1_eq] at ha2
         rw [show self2.reopen = c.reopen by rw [hs2_eq, hs1_eq]] at hReopen
-        exact ⟨by rw [ha1], ha2, hReopen⟩
+        refine ⟨by rw [ha1], ha2, hReopen, ?_⟩
+        intro established
+        obtain ⟨_, _, finSent⟩ :=
+          TcpLayerTopTimersEmitSent.after_fin_sent_spec iR iM eR eM _
+        have shape := ok_inj (hs4.symm.trans finSent)
+        rw [shape] at established
+        change (match self2.state with
+          | .SynReceived | .Established => conn.State.FinWait1
+          | .CloseWait => conn.State.LastAck
+          | state => state) = .Established at established
+        cases state : self2.state <;> simp [state] at established
       · obtain rfl := ok_inj hs4
-        exact ⟨by cases self2; rfl, Or.inl (by rw [hs2_eq, hs1_eq]), Or.inl (by rw [hs2_eq, hs1_eq])⟩
-    refine ⟨hs4_f.1, hs4_f.2.1, hs4_f.2.2, by omega, ?_⟩
+        refine ⟨by cases self2; rfl, Or.inl (by rw [hs2_eq, hs1_eq]),
+          Or.inl (by rw [hs2_eq, hs1_eq]), ?_⟩
+        intro established
+        rw [hs2_eq, hs1_eq] at established ⊢
+        exact ⟨established, rfl⟩
+    refine ⟨hs4_f.1, hs4_f.2.1, hs4_f.2.2.1, by omega, ?_, hs4_f.2.2.2⟩
     constructor
     · intro _; exact Or.inr hsf0
     · intro _ heq; have := congrArg UScalar.val heq; omega
@@ -3036,6 +3055,36 @@ private theorem sent_cursor_assemble {B E : Type}
         exact tend
       · exact tend
 
+private theorem sent_established_finish {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {c afterFlags afterCursor pre self6 self7 after : conn.Conn B E} {idle : Bool}
+    (flags : afterFlags.state = .Established →
+      c.state = .Established ∧ afterFlags.send.fin = c.send.fin)
+    (cursorState : afterCursor.state = afterFlags.state)
+    (cursorFin : afterCursor.send.fin = afterFlags.send.fin)
+    (preState : pre.state = afterCursor.state) (preSend : pre.send = afterCursor.send)
+    (arm : (if idle = true then alive.Conn.arm_idle iR iM eR eM pre else ok pre) = ok self6)
+    (armSend : self6.send = pre.send)
+    (settled : self7 = { self6 with timers := self7.timers })
+    (tailShape : after = { self7 with owes := after.owes })
+    (established : after.state = .Established) :
+    c.state = .Established ∧ after.send.fin = c.send.fin := by
+  have armState : self6.state = pre.state := by
+    cases idle
+    · simp only [Bool.false_eq_true, ↓reduceIte] at arm
+      rw [← ok_inj arm]
+    · simp only [↓reduceIte] at arm
+      exact (arm_idle_spec iR iM eR eM pre self6 arm).1
+  have beforeState : after.state = afterFlags.state := by
+    rw [tailShape, settled]
+    exact armState.trans (preState.trans cursorState)
+  obtain ⟨oldState, fin⟩ := flags (beforeState.symm.trans established)
+  refine ⟨oldState, ?_⟩
+  rw [tailShape, settled]
+  change self6.send.fin = c.send.fin
+  rw [armSend, preSend, cursorFin, fin]
+
 /-- One walk of the translated `output.Conn.sent`: the sender cursor, and the burst
 decrease under the burst premises. -/
 private theorem sent_walk {B E : Type}
@@ -3055,7 +3104,9 @@ private theorem sent_walk {B E : Type}
             then (TcpLayerTopTimersEmitSent.scIW c built.plan c.send.max endSeq).iw_sent
             else c.send_cold.iw_sent
           else c.send_cold.iw_sent
-        else c.send_cold.iw_sent)) ∧
+        else c.send_cold.iw_sent) ∧
+      (1000 ≤ c.rtt.rto.val → c1.state = .Established →
+        c.state = .Established ∧ c1.send.fin = c.send.fin)) ∧
     (c.send.next.val < seq.LIMIT.val →
      c.send.max.val < seq.LIMIT.val →
      c.send.iss.val ≤ c.send.una.val →
@@ -3092,7 +3143,7 @@ private theorem sent_walk {B E : Type}
   -- Step 3: `end` + `after_fin_sent`
   obtain ⟨⟨self3, end1⟩, hs3, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   have hs3_facts := sent_end_facts iR iM eR eM c self1 self2 self3 built end1 hs1_eq hs2_eq hs3
-  obtain ⟨hs3_eq, hs3_st, hs3_reopen, hend1_v, hend1_ne⟩ := hs3_facts
+  obtain ⟨hs3_eq, hs3_st, hs3_reopen, hend1_v, hend1_ne, hs3_established⟩ := hs3_facts
   -- Step 4: `sent_karn`
   obtain ⟨⟨st_s, st_b⟩, hst_s, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   have hst_eq : st_s = self3.agreed.stamps := by
@@ -3316,7 +3367,14 @@ private theorem sent_walk {B E : Type}
       exact hs1_cur.2.2
     have initial5 := scIW_count_congr self5 c built.plan c.send.max end1 count5
     simpa only [mask5, count5, initial5] using tupleCount
-  refine ⟨⟨end1, hcur, htimer, hcount⟩, fun hnext_lt hmax_lt _hiss_una hiss_next hnext_max huna_max hrto hka_ms
+  have hestablished (hrto : 1000 ≤ c.rtt.rto.val) (established : c1.state = .Established) :
+      c.state = .Established ∧ c1.send.fin = c.send.fin := by
+    have beforeArm := sent_pre6_bridge now pers1 c_tup self6_cold self5
+      (htup_all (by rw [s5_rtt]; exact hrto)).1 hs6_cold_f
+    have afterFlags : self5.send.fin = self3.send.fin := by rw [hs5_eq, hs4_eq]
+    exact sent_established_finish hs3_established s5_st afterFlags beforeArm.1
+      beforeArm.2.2.2.2.1 hs6_op armShape.2.1 tailShape.2.1 tailShape.1 established
+  refine ⟨⟨end1, hcur, htimer, hcount, hestablished⟩, fun hnext_lt hmax_lt _hiss_una hiss_next hnext_max huna_max hrto hka_ms
     hut_ms hidle hpf => ?_⟩
   have htup_all := htup_all (by rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq]; exact hrto)
   obtain ⟨cp_st, cp_ao, cp_res, cp_kao, cp_snd, cp_rtt, cp_isn, cp_pr, cp_pa, cp_rst,
@@ -3407,10 +3465,24 @@ theorem sent_initial_count {B E : Type}
             else c.send_cold.iw_sent
           else c.send_cold.iw_sent
         else c.send_cold.iw_sent := by
-  obtain ⟨endSeq, cursor, _, count⟩ := (sent_walk iR iM eR eM now c c1 built run).1
+  obtain ⟨endSeq, cursor, _, count, _⟩ := (sent_walk iR iM eR eM now c c1 built run).1
   exact ⟨endSeq, cursor, count rto_lower⟩
 
 #print axioms sent_initial_count
+
+/-- If the send leaves an ESTABLISHED row, it retains the state's FIN marker.
+Sending a FIN in that state takes the row to FIN-WAIT-1. -/
+theorem sent_established_fin_frame {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (now : U64) (c c1 : conn.Conn B E) (built : output.Built)
+    (run : output.Conn.sent iR iM eR eM c built now = ok c1)
+    (rtoLower : 1000 ≤ c.rtt.rto.val) (established : c1.state = .Established) :
+    c.state = .Established ∧ c1.send.fin = c.send.fin := by
+  obtain ⟨_, _, _, _, frame⟩ := (sent_walk iR iM eR eM now c c1 built run).1
+  exact frame rtoLower established
+
+#print axioms sent_established_fin_frame
 
 /-- **The sender cursor after `output.Conn.sent`** (`layers/tcp/src/output.rs`, `Conn::sent`):
 SND.UNA, SND.NXT, SND.MAX, the window, the recovery phase, `Resend::No`, and the timer
@@ -3515,6 +3587,34 @@ theorem write_chosen_row_retransmit_armed {M Bf Rn Rw Ow : Type}
   · rw [rows, readBack]
     simp
   · rwa [clock]
+
+/-- A successful write preserves the FIN marker of an ESTABLISHED row in its slot. -/
+theorem write_chosen_established_fin_frame {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow)
+    (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    {s s' : Tcp M Bf Rn Rw Ow} {old : conn.Conn Bf Rn}
+    {i : Usize} {now : U64} {out out' : Slice U8}
+    (present : SlotSome mem s i old) (prepared : s.prepared = .Row i)
+    (rtoLower : 1000 ≤ old.rtt.rto.val)
+    (writes : ∀ b result, output.Conn.write mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst old s.built out = ok (b, result) → b = true)
+    (run : Tcp.write_chosen mem s now out = ok (s', out')) :
+    ∃ row, SlotSome mem s' i row ∧
+      (row.state = .Established → old.state = .Established ∧ row.send.fin = old.send.fin) := by
+  obtain ⟨count, counted, bound, observed⟩ := present
+  obtain ⟨back, row, read, _, sent, _, rows, _⟩ :=
+    TcpLayerTopTimersBurst.write_chosen_row_spec mem storage
+      s s' now out out' i old prepared observed writes run
+  obtain ⟨sameCount, readBack⟩ := storage.2.1 s.rows i old back read row
+  refine ⟨row, ⟨count, ?_, bound, ?_⟩,
+    sent_established_fin_frame _ _ _ _ (effNow s now) old row s.built sent rtoLower⟩
+  · rw [rows]
+    exact sameCount.trans counted
+  · rw [rows, readBack]
+    simp
+
+#print axioms write_chosen_established_fin_frame
 
 /-- The actual refusal preserves the timer-resend frontier and retains or arms
 the retransmission timer through the engine's loss bookkeeping. -/
