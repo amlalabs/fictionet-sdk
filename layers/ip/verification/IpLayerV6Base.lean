@@ -465,6 +465,29 @@ theorem addressed6_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : Li
         rw [hostOf_groups6]; simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, List.any_eq_true]
         exact Or.inr ⟨hmc_g, Or.inr ⟨g, hg, rfl⟩⟩
 
+/-- Address admission implies these packet facts independently of later
+address or route changes. No current ownership is concluded here. -/
+theorem addressed6_static_dst_props (cfg : HostConfig) (p : Bytes) (h40 : 40 ≤ p.length)
+    (haddr : Addressed6 cfg p) :
+    v6Dst p ≠ 1 ∧ ¬ (v6IsMulticast (v6Dst p) = true ∧ v6MulticastScope (v6Dst p) = 0) := by
+  have hdst_eq : destination6 p = natBytes 16 (v6Dst p) := destination6_eq p h40
+  have hdst_lt : v6Dst p < 2 ^ 128 := by unfold v6Dst; exact IpLayerWire.beNat_lt p 24 16
+  obtain ⟨hnlb_d, _, _, _, hnsc0_d⟩ := haddr
+  constructor
+  · rw [hdst_eq, loopback6_natBytes _ hdst_lt] at hnlb_d
+    exact of_decide_eq_false hnlb_d
+  · rw [hdst_eq, scopeZero6_natBytes _ hdst_lt] at hnsc0_d
+    rintro ⟨hm, h0⟩
+    unfold v6IsMulticast at hm
+    unfold v6MulticastScope at h0
+    simp only [decide_eq_true_eq] at hm
+    simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not] at hnsc0_d
+    rcases hnsc0_d with h1 | h2
+    · exact h1 hm
+    · exact h2 (by omega)
+
+#print axioms addressed6_static_dst_props
+
 theorem addressed6_dst_props (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (hok : ConfigOk c e4 e6 g4 g6) (p : Bytes) (h40 : 40 ≤ p.length)
     (haddr : Addressed6 (hostOf c e4 e6 g4 g6) p) :
@@ -475,18 +498,8 @@ theorem addressed6_dst_props (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g
   have hdst_lt : v6Dst p < 2 ^ 128 := by unfold v6Dst; exact IpLayerWire.beNat_lt p 24 16
   have hbv_nat : (BitVec.ofNat 128 (v6Dst p)).toNat = v6Dst p := by
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hdst_lt]
-  obtain ⟨hnlb_d, hd, _, _, hnsc0_d⟩ := haddr
-  have hne1 : v6Dst p ≠ 1 := by
-    rw [hdst_eq, loopback6_natBytes _ hdst_lt] at hnlb_d; exact of_decide_eq_false hnlb_d
-  have hnsc0 : ¬ (v6IsMulticast (v6Dst p) = true ∧ v6MulticastScope (v6Dst p) = 0) := by
-    rw [hdst_eq, scopeZero6_natBytes _ hdst_lt] at hnsc0_d
-    rintro ⟨hm, h0⟩
-    unfold v6IsMulticast at hm; unfold v6MulticastScope at h0
-    simp only [decide_eq_true_eq] at hm
-    simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not] at hnsc0_d
-    rcases hnsc0_d with h1 | h2
-    · exact h1 hm
-    · exact h2 (by omega)
+  obtain ⟨hne1, hnsc0⟩ := addressed6_static_dst_props (hostOf c e4 e6 g4 g6) p h40 haddr
+  obtain ⟨_, hd, _, _, _⟩ := haddr
   refine ⟨hne1, hnsc0, ?_⟩
   unfold Ipv6DestinedForNode; dsimp only; rw [hbv_nat]
   simp only [Bool.or_eq_true, Bool.and_eq_true] at hd
