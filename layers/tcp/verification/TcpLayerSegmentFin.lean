@@ -562,10 +562,16 @@ private theorem plan_new_fin_span (c : conn.Conn B E) (pl : output.Plan)
                 obtain ⟨_, _, hsi⟩ := bind_ok_inv hsi
                 simp only [lift, bind_ok] at hsi
                 obtain ⟨_, _, hsi⟩ := bind_ok_inv hsi
+                obtain ⟨_, _, hsi⟩ := bind_ok_inv hsi
                 obtain ⟨amount, amountRun, hsi⟩ := bind_ok_inv hsi
-                have amountVal := min64_val _ _ _ amountRun
+                have amountBound : amount.val ≤ u.val := by
+                  split at amountRun
+                  · rw [← ok_inj amountRun]
+                    exact Nat.zero_le _
+                  · have amountVal := min64_val _ _ _ amountRun
+                    omega
                 obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsi)
-                exact ⟨rfl, by omega⟩
+                exact ⟨rfl, amountBound⟩
               · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsi)
                 exact ⟨rfl, by omega⟩
             simp only [uncurry_apply_pair] at htext
