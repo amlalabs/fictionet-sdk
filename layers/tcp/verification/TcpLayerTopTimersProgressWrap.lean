@@ -694,6 +694,52 @@ theorem prepare_some_of_choose_len
 
 #print axioms prepare_some_of_choose_len
 
+/-- With an empty owed queue and no deferrals, the first visited reset row
+can complete the public prepare and preserve the host relation. -/
+theorem prepare_first_pending_reset_rel
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (i count : Usize) (row : conn.Conn Bf Rn)
+    (ends : conn.Ends) (sequence : U32) (tos : U8) (hop : Option U8)
+    (present : Bool) (value echo : U32)
+    (rel : TcpTopRel mem laws config key s l h)
+    (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (first : i = if s.turn < count then s.turn else 0#usize)
+    (slot : SlotSome mem s i row)
+    (empty : s.owed_len = 0#usize) (clear : s.deferred_mask = 0#u8)
+    (future : row.timers.wake < seq.FAR → effNow s now < row.timers.wake)
+    (owes : row.owes = true) (reset : row.reset = .Owed ends sequence tos hop present value echo) :
+    ∃ hd after es, (tcpTakes mem).LayerInst.prepare s now = ok (some hd, after) ∧
+      after.prepared = .Reset ∧ 0 < after.owed_len.val ∧
+      TcpTopRel mem laws config key after (l ++ es) h ∧
+      (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) es ∧
+      OnTime (tcpHostForm config.receive_bytes key) l es
+        ((tcpHostForm config.receive_bytes key).clock l now)
+        ((tcpHostForm config.receive_bytes key).clock l now) := by
+  have room : s.owed_len.val < ((owedLaw laws).view s.owed).length := by
+    rw [empty]
+    exact rel.clock_inv.owed_cap_pos
+  obtain ⟨len, after, es, offered, prepared, positive, _, _, _, afterRel, atEvents, onTime⟩ :=
+    offer_pending_reset_rel mem now i row ends sequence tos hop present value echo
+      rel slot future owes reset room
+  obtain ⟨size, sizeRead, bound, _⟩ := slot
+  rw [counted] at sizeRead
+  obtain rfl := ok_inj sizeRead
+  have nonempty : (0#usize : Usize) < count := Nat.lt_of_le_of_lt (Nat.zero_le i.val) bound
+  have start : (if s.turn < count then ok s.turn else ok 0#usize) = ok i := by
+    rw [first]
+    split <;> rfl
+  have selected : Tcp.choose_len mem s now = ok (some len, after) := by
+    unfold Tcp.choose_len
+    simp only [empty, clear, lt_irrefl, decide_false, bne_self_eq_false, Bool.false_or,
+      Bool.false_eq_true, ↓reduceIte, counted, bind_ok, start]
+    rw [Tcp.choose_len_loop1]
+    simp only [nonempty, ↓reduceIte, offered, bind_ok, uncurry_apply_pair]
+  obtain ⟨hd, preparedRun, _⟩ := prepare_some_of_choose_len mem now len rel selected
+  exact ⟨hd, after, es, preparedRun, prepared, positive, afterRel, atEvents, onTime⟩
+
+#print axioms prepare_first_pending_reset_rel
+
 /-- With the owed head deferred at this clock, any completed native cold
 walk yields a public header: a selected row takes precedence, and a scan
 without a row falls back to the current owed-queue head. -/
