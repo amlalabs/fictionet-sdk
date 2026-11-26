@@ -436,11 +436,12 @@ theorem clear_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
 
 /-- `m'` is `m` with at most its source check changed, to what `check`
 answers against `s4`, `s6` and `ad` when the source and remote are of one
-family. -/
+family; an entry that names the unspecified address under the bootstrap
+permission (`SourceCheck::Unspecified`) keeps its mark. -/
 def SameBut (s4 : U32) (s6 : U128) (ad : memory.Addresses) (m m' : Meta) : Prop :=
   ∃ e, m' = { m with entry := e } ∧
     (e = m.entry ∨ ∃ sp sc t hl df sc', m.entry = .Outbound sp sc t hl df ∧
-      e = .Outbound sp sc' t hl df ∧
+      sc ≠ .Unspecified ∧ e = .Outbound sp sc' t hl df ∧
       (same_family m.local m.remote = ok true → check s4 s6 ad m.local = ok sc'))
 
 theorem sameBut_refl (s4 : U32) (s6 : U128) (ad : memory.Addresses) (m : Meta) :
@@ -595,7 +596,7 @@ theorem check_sources_loop_spec {M : Type} (refM : core.convert.AsRef M (Slice M
         · by_cases hjs : j = seen.val
           · subst hjs
             refine ⟨m', ?_, ⟨_, by rw [hm'def, hm_es], Or.inr ⟨sp, _, tos, hl, df, sc',
-              by rw [← hm_es]; exact hent', rfl, ?_⟩⟩⟩
+              (by rw [← hm_es]; exact hent'), (fun h => by cases h), rfl, ?_⟩⟩⟩
             · rw [hkeep seen.val (by omega), hs2, Slice.set_val_eq, ← hsl,
                 List.getElem?_set_self (by simpa using hslotlt)]
             · intro hsf
@@ -671,7 +672,8 @@ theorem check_source_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta)
     (s4 : U32) (s6 : U128) (ad : memory.Addresses) :
     ∃ s' es' met', Socket.check_source refM mutM refP mutP s s4 s6 ad = ok s' ∧
       s'.port = s.port ∧ s'.address = s.address ∧ s'.remote = s.remote ∧ s'.rx = s.rx ∧
-      s'.deferred = s.deferred ∧ s'.tx.payload = s.tx.payload ∧ s'.tx.start = s.tx.start ∧
+      s'.deferred = s.deferred ∧ s'.bootstrap = s.bootstrap ∧ s'.tx.payload = s.tx.payload ∧
+      s'.tx.start = s.tx.start ∧
       s'.tx.len = s.tx.len ∧ s'.tx.tail = s.tx.tail ∧
       View refM refP s'.tx es' met' pay ∧ List.Forall₂ (SameBut s4 s6 ad) es es' := by
   obtain ⟨q', es', met', hq, hp, hst, hl, ht, hv, hf⟩ :=
@@ -680,17 +682,17 @@ theorem check_source_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta)
   · obtain ⟨c4, hc4⟩ := check_total s4 s6 ad (.V4 (Array.repeat 4#usize 0#u8))
     obtain ⟨c6, hc6⟩ := check_total s4 s6 ad (.V6 (Array.repeat 16#usize 0#u8))
     refine ⟨{ s with address := none, checked4 := c4, checked6 := c6, tx := q' }, es', met', ?_,
-      rfl, rfl, rfl, rfl, rfl, hp, hst, hl, ht, hv, hf⟩
+      rfl, rfl, rfl, rfl, rfl, rfl, hp, hst, hl, ht, hv, hf⟩
     unfold Socket.check_source
     simp [ha, hc4, hc6, hq]
   · obtain ⟨ca, hca⟩ := check_total s4 s6 ad a
     rcases a with o | o
     · refine ⟨{ s with checked4 := ca, checked6 := SourceCheck.Unchecked, tx := q' }, es', met', ?_,
-        rfl, ha, rfl, rfl, rfl, hp, hst, hl, ht, hv, hf⟩
+        rfl, ha, rfl, rfl, rfl, rfl, hp, hst, hl, ht, hv, hf⟩
       unfold Socket.check_source
       simp [ha, hca, hq]
     · refine ⟨{ s with checked4 := SourceCheck.Unchecked, checked6 := ca, tx := q' }, es', met', ?_,
-        rfl, ha, rfl, rfl, rfl, hp, hst, hl, ht, hv, hf⟩
+        rfl, ha, rfl, rfl, rfl, rfl, hp, hst, hl, ht, hv, hf⟩
       unfold Socket.check_source
       simp [ha, hca, hq]
 

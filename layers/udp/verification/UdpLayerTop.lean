@@ -143,7 +143,8 @@ private theorem udpReading_below_eq (ds : List (Item Rd Rf)) (b : Took Bl Nr) :
     cases r with
     | Upward u =>
       cases u with
-      | Transport _ dg => exact congrArg Udp.Host.FromIp.arrival (udpArrivalOf_eq dg)
+      | Transport _ dg =>
+        rcases hh : dg.specific <;> simp [Udp.Host.udpReading, belowOf, hh, udpArrivalOf_eq dg]
       | Error _ e => exact congrArg Udp.Host.FromIp.icmp (udpErroredOf_eq e)
     | ProbeDue _ pn => exact congrArg Udp.Host.FromIp.probeDue (udpPathNoticeOf_eq pn)
 
@@ -164,6 +165,10 @@ private theorem udpReading_above_call_eq (ups : List Up') (qy : Qy) :
     | SrcAddr r t => cases r <;> rfl
     | MaxSizes l r t => cases l <;> cases r <;> rfl
     | Advise p l r t => cases l <;> cases r <;> rfl
+  | PermitBootstrap hd =>
+    exact congrArg Udp.Host.Call.permitBootstrap (udpHandlePort_eq ups hd)
+  | EndBootstrap hd =>
+    exact congrArg Udp.Host.Call.endBootstrap (udpHandlePort_eq ups hd)
 
 private theorem udpReading_up_iff (t : Up') (u : Udp.Host.Up Msg) :
     Udp.Host.udpReading.up t u ↔ upRel t u := by
@@ -210,6 +215,8 @@ private theorem udpReading_up_iff (t : Up') (u : Udp.Host.Up Msg) :
       | ReceiveTooSmall _ _ => simp [Udp.Host.udpReading, upRel, answerUp]
       | Icmp _ _ _ => simp [Udp.Host.udpReading, upRel, answerUp]
       | IpResult _ _ => simp [Udp.Host.udpReading, upRel, answerUp]
+      | Bootstrap _ o => cases o <;> simp [Udp.Host.udpReading, upRel, answerUp, bootstrapOf,
+          Udp.Host.udpBootstrapOf]
 
 private theorem udpReading_down_iff (d : Item Rd Rf) (o : Udp.Host.ToIp) :
     Udp.Host.udpReading.down d o ↔ downRel d o := by
@@ -272,10 +279,10 @@ private theorem kept_step {facts : Udp.Host.Facts}
 private theorem udpLayerFacts_eq {X M P R AD : Type}
     (rowsI : fictionet_core.layer.Rows R (Socket M P))
     (config : memory.Config) (host : memory.HostConfig) (arenas : memory.Arenas X M P R AD)
-    (s4 : U32) (ad : memory.Addresses) :
+    (s4 : U32) (ad : memory.Addresses) (b : Bootstrap) :
     let c : Cfg :=
       ⟨s4, host.source6, host.size4_max, host.size6_max,
-        config.payload_bytes.val, host.ephemeral_seed, Udp.Host.udpSlotCount rowsI arenas.rows, ad⟩
+        config.payload_bytes.val, host.ephemeral_seed, Udp.Host.udpSlotCount rowsI arenas.rows, ad, b⟩
     let facts := Udp.Host.udpLayerFacts s4 host.source6 ad.v4.val ad.v6.val
       host.size4_max host.size6_max
       config.payload_bytes host.ephemeral_seed (Udp.Host.udpSlotCount rowsI arenas.rows)
@@ -333,6 +340,7 @@ theorem udp_meets_rfc {X M P R AD : Type}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (config : memory.Config) (host : memory.HostConfig) (arenas : memory.Arenas X M P R AD)
     (s₀ : Udp X M P R AD)
+    (hBoot : ∃ b, mem.BOOTSTRAP = ok b)
     (start : Udp.new mem config host arenas = ok (some s₀)) :
     let ad := Udp.Host.readOr (mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref arenas.addresses)
       memory.Addresses.NONE
@@ -362,13 +370,14 @@ theorem udp_meets_rfc {X M P R AD : Type}
         (fun _ _ => True)
         Rel := by
   rcases mem with ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩
+  obtain ⟨b, hb⟩ := hBoot
   intro ad s4
   have hv4eq : (@Std.Array.val U32 memory.ADDRESSES ad.v4) = ad.v4.val := rfl
   have hv6eq : (@Std.Array.val U128 memory.ADDRESSES ad.v6) = ad.v6.val := rfl
   rw [hv4eq, hv6eq]
   set c : Cfg :=
     ⟨s4, host.source6, host.size4_max, host.size6_max,
-      config.payload_bytes.val, host.ephemeral_seed, Udp.Host.udpSlotCount rowsI arenas.rows, ad⟩
+      config.payload_bytes.val, host.ephemeral_seed, Udp.Host.udpSlotCount rowsI arenas.rows, ad, b⟩
     with hcdef
   set facts : Udp.Host.Facts :=
     Udp.Host.udpLayerFacts s4 host.source6 ad.v4.val ad.v6.val
@@ -376,11 +385,11 @@ theorem udp_meets_rfc {X M P R AD : Type}
       config.payload_bytes host.ephemeral_seed (Udp.Host.udpSlotCount rowsI arenas.rows)
       ephemeral_draw with hfactsdef
   obtain ⟨hf_set, hf_sbuf, hf_mopt, hf_maxp, hf_hosts, hf_tp, hf_frag, hf_send, hf_view,
-      hf_ef, hf_draw⟩ := udpLayerFacts_eq rowsI config host arenas s4 ad
+      hf_ef, hf_draw⟩ := udpLayerFacts_eq rowsI config host arenas s4 ad b
   have hM' : Lawful refM mutM := hM
   have hP' : Lawful refP mutP := hP
   have hRows' : RowsOk rowsI := ⟨⟨hRows.1, hRows.2.1⟩, hRows.2.2.1, hRows.2.2.2⟩
-  obtain ⟨n, hcfg, hsim0⟩ := new_sim refM mutM refP mutP rowsI refA BOOT hRows' config host arenas s₀ start
+  obtain ⟨n, hcfg, hsim0⟩ := new_sim refM mutM refP mutP rowsI refA BOOT hRows' config host arenas s₀ hb start
   have hcoh : facts.Coherent :=
     factsCoherent_of_cfg hcfg facts hf_set hf_sbuf hf_mopt hf_hosts hf_tp hf_frag
       hf_send hf_view (by rw [hf_ef]; exact ephemeralFacts_permitted)
@@ -519,6 +528,52 @@ theorem udp_meets_rfc {X M P R AD : Type}
             .nil
         have hsim'' : Sim refM refP rowsI refA BOOT c s' { q with host := host' }
             (ups (h ++ [.above (.call (.Close hd, out)), .up (.answer (x, out))])) n := by
+          rw [hups_call]; exact hsim'
+        refine ⟨(x, out), s', [ev], (by dsimp only; rw [hcall]; simp only [bind_ok]; rfl),
+          ⟨{ q with host := host' }, hrun', hk', hsim''⟩,
+          (fun _ _ _ ht => nomatch ht),
+          (fun _ => recoverable_udp hRows' facts hf_send hrun' hsim'' _)⟩
+      | PermitBootstrap hd =>
+        obtain ⟨x, s', hcall, r, host', hstep, hans, hsim'⟩ :=
+          permit_sim refM mutM refP mutP rowsI refA BOOT hRows' hsim now hd out
+        set ev : Udp.Host.Ev Msg := .step (.permitBootstrap (handlePort (ups h) hd)) (.bootstrap r)
+        have hfact : ev.Factual facts q := trivial
+        have hrstep : Udp.Host.RunStep (Message := Msg) q ev { q with host := host' } :=
+          ⟨(fun _ h => by cases h), (fun _ _ _ h => by cases h), hstep, rfl, rfl, rfl⟩
+        have hrun' := Rfc.Runs.snoc hrun ⟨hfact, hrstep⟩
+        have hk' : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ [ev])
+            (h ++ [.above (.call (.PermitBootstrap hd, out)), .up (.answer (x, out))]) :=
+          kept_step hrun hk (RunSteps.cons hfact hrstep .nil)
+            rfl
+            (by simp only [ev, Udp.Host.Ev.above, List.flatMap_cons, List.flatMap_nil,
+              List.append_nil, tookAbove, udpReading_above_call_eq, callOf])
+            (.cons ((udpReading_up_iff _ _).2 hans) .nil)
+            .nil
+        have hsim'' : Sim refM refP rowsI refA BOOT c s' { q with host := host' }
+            (ups (h ++ [.above (.call (.PermitBootstrap hd, out)), .up (.answer (x, out))])) n := by
+          rw [hups_call]; exact hsim'
+        refine ⟨(x, out), s', [ev], (by dsimp only; rw [hcall]; simp only [bind_ok]; rfl),
+          ⟨{ q with host := host' }, hrun', hk', hsim''⟩,
+          (fun _ _ _ ht => nomatch ht),
+          (fun _ => recoverable_udp hRows' facts hf_send hrun' hsim'' _)⟩
+      | EndBootstrap hd =>
+        obtain ⟨x, s', hcall, host', hstep, hans, hsim'⟩ :=
+          end_sim refM mutM refP mutP rowsI refA BOOT hRows' hsim now hd out
+        set ev : Udp.Host.Ev Msg := .step (.endBootstrap (handlePort (ups h) hd)) (.bootstrap .ended)
+        have hfact : ev.Factual facts q := trivial
+        have hrstep : Udp.Host.RunStep (Message := Msg) q ev { q with host := host' } :=
+          ⟨(fun _ h => by cases h), (fun _ _ _ h => by cases h), hstep, rfl, rfl, rfl⟩
+        have hrun' := Rfc.Runs.snoc hrun ⟨hfact, hrstep⟩
+        have hk' : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ [ev])
+            (h ++ [.above (.call (.EndBootstrap hd, out)), .up (.answer (x, out))]) :=
+          kept_step hrun hk (RunSteps.cons hfact hrstep .nil)
+            rfl
+            (by simp only [ev, Udp.Host.Ev.above, List.flatMap_cons, List.flatMap_nil,
+              List.append_nil, tookAbove, udpReading_above_call_eq, callOf])
+            (.cons ((udpReading_up_iff _ _).2 hans) .nil)
+            .nil
+        have hsim'' : Sim refM refP rowsI refA BOOT c s' { q with host := host' }
+            (ups (h ++ [.above (.call (.EndBootstrap hd, out)), .up (.answer (x, out))])) n := by
           rw [hups_call]; exact hsim'
         refine ⟨(x, out), s', [ev], (by dsimp only; rw [hcall]; simp only [bind_ok]; rfl),
           ⟨{ q with host := host' }, hrun', hk', hsim''⟩,
@@ -731,7 +786,7 @@ theorem udp_meets_rfc {X M P R AD : Type}
         obtain ⟨w', hw', hiff, -⟩ := wake_sim refM mutM refP mutP rowsI refA BOOT hRows' hsim1
         have hw0 :
             Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-              { coreconvertAsRefSelf_MetaSliceMetaInst := refM, coreconvertAsMutSelf_MetaSliceMetaInst := mutM,
+              { BOOTSTRAP := BOOT, coreconvertAsRefSelf_MetaSliceMetaInst := refM, coreconvertAsMutSelf_MetaSliceMetaInst := mutM,
                 coreconvertAsRefSelf_PayloadSliceU8Inst := refP, coreconvertAsMutSelf_PayloadSliceU8Inst := mutP,
                 fictionet_corelayerRowsSelf_RowsSocketInst := rowsI,
                 coreconvertAsRefSelf_AddressesAddressesInst := refA } s1 = ok w := hwake
@@ -813,7 +868,7 @@ theorem udp_meets_rfc {X M P R AD : Type}
           prepare_sim refM mutM refP mutP rowsI refA BOOT hM' hRows' hsim now
         have hprep0 :
             Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-              { coreconvertAsRefSelf_MetaSliceMetaInst := refM, coreconvertAsMutSelf_MetaSliceMetaInst := mutM,
+              { BOOTSTRAP := BOOT, coreconvertAsRefSelf_MetaSliceMetaInst := refM, coreconvertAsMutSelf_MetaSliceMetaInst := mutM,
                 coreconvertAsRefSelf_PayloadSliceU8Inst := refP, coreconvertAsMutSelf_PayloadSliceU8Inst := mutP,
                 fictionet_corelayerRowsSelf_RowsSocketInst := rowsI,
                 coreconvertAsRefSelf_AddressesAddressesInst := refA } s now = ok (none, s') := hprep
@@ -824,7 +879,7 @@ theorem udp_meets_rfc {X M P R AD : Type}
         obtain ⟨w', hwake', hiff, hdefw⟩ := wake_sim refM mutM refP mutP rowsI refA BOOT hRows' hsim1
         have hwake0 :
             Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-              { coreconvertAsRefSelf_MetaSliceMetaInst := refM, coreconvertAsMutSelf_MetaSliceMetaInst := mutM,
+              { BOOTSTRAP := BOOT, coreconvertAsRefSelf_MetaSliceMetaInst := refM, coreconvertAsMutSelf_MetaSliceMetaInst := mutM,
                 coreconvertAsRefSelf_PayloadSliceU8Inst := refP, coreconvertAsMutSelf_PayloadSliceU8Inst := mutP,
                 fictionet_corelayerRowsSelf_RowsSocketInst := rowsI,
                 coreconvertAsRefSelf_AddressesAddressesInst := refA } s' = ok w := hwake
@@ -905,7 +960,7 @@ theorem udp_meets_rfc {X M P R AD : Type}
           prepare_sim refM mutM refP mutP rowsI refA BOOT hM' hRows' hsim now
         have hprep0 :
             Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-              { coreconvertAsRefSelf_MetaSliceMetaInst := refM, coreconvertAsMutSelf_MetaSliceMetaInst := mutM,
+              { BOOTSTRAP := BOOT, coreconvertAsRefSelf_MetaSliceMetaInst := refM, coreconvertAsMutSelf_MetaSliceMetaInst := mutM,
                 coreconvertAsRefSelf_PayloadSliceU8Inst := refP, coreconvertAsMutSelf_PayloadSliceU8Inst := mutP,
                 fictionet_corelayerRowsSelf_RowsSocketInst := rowsI,
                 coreconvertAsRefSelf_AddressesAddressesInst := refA } s now = ok (some hd, s') := hprep
@@ -917,7 +972,7 @@ theorem udp_meets_rfc {X M P R AD : Type}
           emit_sim refM mutM refP mutP rowsI refA BOOT hRows' hsim1 hready now out hout facts hf_send
         have hemit0 :
             Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
-              { coreconvertAsRefSelf_MetaSliceMetaInst := refM, coreconvertAsMutSelf_MetaSliceMetaInst := mutM,
+              { BOOTSTRAP := BOOT, coreconvertAsRefSelf_MetaSliceMetaInst := refM, coreconvertAsMutSelf_MetaSliceMetaInst := mutM,
                 coreconvertAsRefSelf_PayloadSliceU8Inst := refP, coreconvertAsMutSelf_PayloadSliceU8Inst := mutP,
                 fictionet_corelayerRowsSelf_RowsSocketInst := rowsI,
                 coreconvertAsRefSelf_AddressesAddressesInst := refA } s' now out = ok (s'', out') := hemit
@@ -932,7 +987,7 @@ theorem udp_meets_rfc {X M P R AD : Type}
           prepare_sim refM mutM refP mutP rowsI refA BOOT hM' hRows' hsim now
         have hprep0 :
             Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-              { coreconvertAsRefSelf_MetaSliceMetaInst := refM, coreconvertAsMutSelf_MetaSliceMetaInst := mutM,
+              { BOOTSTRAP := BOOT, coreconvertAsRefSelf_MetaSliceMetaInst := refM, coreconvertAsMutSelf_MetaSliceMetaInst := mutM,
                 coreconvertAsRefSelf_PayloadSliceU8Inst := refP, coreconvertAsMutSelf_PayloadSliceU8Inst := mutP,
                 fictionet_corelayerRowsSelf_RowsSocketInst := rowsI,
                 coreconvertAsRefSelf_AddressesAddressesInst := refA } s now = ok (some hd, s') := hprep
@@ -944,7 +999,7 @@ theorem udp_meets_rfc {X M P R AD : Type}
           unsent_sim refM mutM refP mutP rowsI refA BOOT hRows' hsim1 hready now f facts hf_send
         have hunsent0 :
             Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
-              { coreconvertAsRefSelf_MetaSliceMetaInst := refM, coreconvertAsMutSelf_MetaSliceMetaInst := mutM,
+              { BOOTSTRAP := BOOT, coreconvertAsRefSelf_MetaSliceMetaInst := refM, coreconvertAsMutSelf_MetaSliceMetaInst := mutM,
                 coreconvertAsRefSelf_PayloadSliceU8Inst := refP, coreconvertAsMutSelf_PayloadSliceU8Inst := mutP,
                 fictionet_corelayerRowsSelf_RowsSocketInst := rowsI,
                 coreconvertAsRefSelf_AddressesAddressesInst := refA } s' now f = ok s'' := hunsent

@@ -1500,7 +1500,11 @@ impl<M: Memory> Udp<M> {
     /// Queues the datagram `d`, whose `octets` are its header and data,
     /// from `source_port`, on the socket at `at`, with its IP options and its
     /// specific destination `specific` (RFC 1122 4.1.3.2, 4.1.3.5).
-    #[allow(clippy::inline_always, reason = "every datagram taken is queued here")]
+    #[allow(
+        clippy::inline_always,
+        clippy::too_many_arguments,
+        reason = "every datagram taken is queued here, with the parts `take` already read"
+    )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn queue_arrival(
         &mut self,
@@ -2266,6 +2270,21 @@ impl<M: Memory> Udp<M> {
         self.find_acquiring(port)
     }
 
+    /// The socket a send names as its source, when the send is one under the
+    /// bootstrap permission (`acquiring_sender`); none for a send that names
+    /// no source.
+    fn acquiring_of(
+        &self,
+        source: Option<Address>,
+        port: u16,
+        destination: &Address,
+    ) -> Option<usize> {
+        match source {
+            Some(a) => self.acquiring_sender(port, &a, destination),
+            None => None,
+        }
+    }
+
     /// Turns on the socket at `at`'s permission to send from the
     /// unspecified address while the host acquires its address
     /// ([`Bootstrap`]). Refused unless the layer's memory lets a socket hold
@@ -2332,10 +2351,7 @@ impl<M: Memory> Udp<M> {
         ) {
             return FromUdp::Sent(SendOutcome::Refused(UdpSendRefusal::DoesNotFit));
         }
-        let acquiring = match req.source {
-            Some(a) => self.acquiring_sender(req.src_port, &a, &req.destination),
-            None => None,
-        };
+        let acquiring = self.acquiring_of(req.source, req.src_port, &req.destination);
         let (local, initializing) = match acquiring {
             Some(_) => (Address::v4(0), true),
             None => match self.choose_source(req.source, &req.destination) {
