@@ -410,7 +410,7 @@ theorem v4_reassembled_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       ReasmInv mem (hostOf c e4 e6 g4 g6) r1 qrRest → r1.count = s.reasm.count →
       r1.data_max = s.reasm.data_max →
       IpInv0 mem c e4 e6 g4 g6 { s with reasm := r1 } { q with reasm := qrRest } := fun r1 hr1 hc1 hd1 =>
-    { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk, pmax := hinv.pmax,
+    { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk, pmax := hinv.pmax, linkMtu := hinv.linkMtu,
       addr4 := hinv.addr4, addr6 := hinv.addr6, groups4 := hinv.groups4, groups6 := hinv.groups6,
       last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
       reasm := hr1,

@@ -1688,7 +1688,7 @@ theorem host_add4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       h.v4_len.val ≤ s4.length ∧ s4.val.take h.v4_len.val = e4) :
     ∃ b h', Host.add4 mem h cidr = ok (b, h') ∧
       h'.config = h.config ∧ h'.v6 = h.v6 ∧ h'.v6_len = h.v6_len ∧
-      h'.last4 = h.last4 ∧ h'.last6 = h.last6 ∧ h'.identification = h.identification ∧
+      h'.last4 = h.last4 ∧ h'.last6 = h.last6 ∧ h'.link_mtu6 = h.link_mtu6 ∧
       h'.limit = h.limit ∧ h'.limit4 = h.limit4 ∧ h'.icmp = h.icmp ∧
       h'.payload_max = h.payload_max ∧ h'.routes4_len = h.routes4_len ∧
       h'.routes6_len = h.routes6_len ∧ h'.now = h.now ∧ h'.want_wake = h.want_wake ∧ h'.pmtu6 = h.pmtu6 ∧
@@ -1749,7 +1749,7 @@ abbrev HostAdd6Frame {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (e6 : List Cidr6) (cidr : Cidr6)
     (b : Bool) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop :=
       h'.config = h.config ∧ h'.v4 = h.v4 ∧ h'.v4_len = h.v4_len ∧
-      h'.last4 = h.last4 ∧ h'.last6 = h.last6 ∧ h'.identification = h.identification ∧
+      h'.last4 = h.last4 ∧ h'.last6 = h.last6 ∧ h'.link_mtu6 = h.link_mtu6 ∧
       h'.limit = h.limit ∧ h'.limit4 = h.limit4 ∧ h'.icmp = h.icmp ∧
       h'.payload_max = h.payload_max ∧ h'.routes4_len = h.routes4_len ∧
       h'.routes6_len = h.routes6_len ∧ h'.now = h.now ∧ h'.want_wake = h.want_wake ∧ h'.pmtu6 = h.pmtu6 ∧
@@ -1854,7 +1854,7 @@ theorem host_add6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       h.v6_len.val ≤ s6.length ∧ s6.val.take h.v6_len.val = e6) :
     ∃ b h', Host.add6 mem h cidr = ok (b, h') ∧
       h'.config = h.config ∧ h'.v4 = h.v4 ∧ h'.v4_len = h.v4_len ∧
-      h'.last4 = h.last4 ∧ h'.last6 = h.last6 ∧ h'.identification = h.identification ∧
+      h'.last4 = h.last4 ∧ h'.last6 = h.last6 ∧ h'.link_mtu6 = h.link_mtu6 ∧
       h'.limit = h.limit ∧ h'.limit4 = h.limit4 ∧ h'.icmp = h.icmp ∧
       h'.payload_max = h.payload_max ∧ h'.routes4_len = h.routes4_len ∧
       h'.routes6_len = h.routes6_len ∧ h'.now = h.now ∧ h'.want_wake = h.want_wake ∧ h'.pmtu6 = h.pmtu6 ∧
@@ -1878,7 +1878,7 @@ theorem host_join_group4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     ∃ b h', Host.join_group4 mem h group = ok (b, h') ∧
       h'.config = h.config ∧ h'.v4 = h.v4 ∧ h'.v4_len = h.v4_len ∧
       h'.v6 = h.v6 ∧ h'.v6_len = h.v6_len ∧
-      h'.last4 = h.last4 ∧ h'.last6 = h.last6 ∧ h'.identification = h.identification ∧
+      h'.last4 = h.last4 ∧ h'.last6 = h.last6 ∧ h'.link_mtu6 = h.link_mtu6 ∧
       h'.limit = h.limit ∧ h'.limit4 = h.limit4 ∧ h'.icmp = h.icmp ∧
       h'.payload_max = h.payload_max ∧ h'.routes4_len = h.routes4_len ∧
       h'.routes6_len = h.routes6_len ∧ h'.now = h.now ∧ h'.want_wake = h.want_wake ∧ h'.pmtu6 = h.pmtu6 ∧
@@ -1993,7 +1993,7 @@ theorem host_join_group6_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     ∃ b h', Host.join_group6 mem h group = ok (b, h') ∧
       h'.config = h.config ∧ h'.v4 = h.v4 ∧ h'.v4_len = h.v4_len ∧
       h'.v6 = h.v6 ∧ h'.v6_len = h.v6_len ∧
-      h'.last4 = h.last4 ∧ h'.last6 = h.last6 ∧ h'.identification = h.identification ∧
+      h'.last4 = h.last4 ∧ h'.last6 = h.last6 ∧ h'.link_mtu6 = h.link_mtu6 ∧
       h'.limit = h.limit ∧ h'.limit4 = h.limit4 ∧ h'.icmp = h.icmp ∧
       h'.payload_max = h.payload_max ∧ h'.routes4_len = h.routes4_len ∧
       h'.routes6_len = h.routes6_len ∧ h'.now = h.now ∧ h'.want_wake = h.want_wake ∧ h'.pmtu6 = h.pmtu6 ∧

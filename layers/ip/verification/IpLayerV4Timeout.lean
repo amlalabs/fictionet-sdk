@@ -29,11 +29,11 @@ private theorem v4_source_for_error4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type
     ∀ (n : Nat) (k : Usize), host.v4_len.val - k.val ≤ n →
       ∃ from_,
         v4.source_for_error4_loop mem host.config host.v4 host.v4_len host.v6 host.v6_len
-          host.last4 host.last6 host.identification host.limit host.limit4 host.icmp
+          host.last4 host.last6 host.limit host.limit4 host.icmp
           host.payload_max host.routes4_len host.routes6_len host.now host.last4_until
           host.last6_until host.routes4 host.routes6 host.want_wake host.redirect4_src
           host.redirect4_dst host.redirect4_tos host.redirect4_set host.redirect4_gw
-          host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6 dst src s4 k = ok from_ ∧
+          host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6 host.link_mtu6 dst src s4 k = ok from_ ∧
         IsLocal4 e4 from_ ∧
         (hop4For c e4 (redirOf host) from_ src 0#u8 = none →
           ∀ e ∈ (s4.val.take host.v4_len.val).drop k.val,
@@ -74,7 +74,7 @@ private theorem v4_source_for_error4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type
         have hnh' : Host.next_hop4_for mem
             { config := host.config, v4 := host.v4, v4_len := host.v4_len, v6 := host.v6,
               v6_len := host.v6_len, last4 := host.last4, last6 := host.last6,
-              identification := host.identification, limit := host.limit, limit4 := host.limit4,
+              limit := host.limit, limit4 := host.limit4,
               icmp := host.icmp, payload_max := host.payload_max, routes4_len := host.routes4_len,
               routes6_len := host.routes6_len, now := host.now, last4_until := host.last4_until,
               last6_until := host.last6_until, routes4 := host.routes4, routes6 := host.routes6,
@@ -82,7 +82,7 @@ private theorem v4_source_for_error4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type
               redirect4_dst := host.redirect4_dst, redirect4_tos := host.redirect4_tos,
               redirect4_set := host.redirect4_set, redirect4_gw := host.redirect4_gw,
               groups4_len := host.groups4_len, groups6_len := host.groups6_len,
-              groups4 := host.groups4, groups6 := host.groups6, pmtu6 := host.pmtu6 }
+              groups4 := host.groups4, groups6 := host.groups6, pmtu6 := host.pmtu6, link_mtu6 := host.link_mtu6 }
             c1.address src 0#u8 = ok nh := hnh
         rw [hnh', bind_ok, hnh_eq]; rfl
       | none =>
@@ -94,7 +94,7 @@ private theorem v4_source_for_error4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type
           have hnh' : Host.next_hop4_for mem
               { config := host.config, v4 := host.v4, v4_len := host.v4_len, v6 := host.v6,
                 v6_len := host.v6_len, last4 := host.last4, last6 := host.last6,
-                identification := host.identification, limit := host.limit, limit4 := host.limit4,
+                limit := host.limit, limit4 := host.limit4,
                 icmp := host.icmp, payload_max := host.payload_max, routes4_len := host.routes4_len,
                 routes6_len := host.routes6_len, now := host.now, last4_until := host.last4_until,
                 last6_until := host.last6_until, routes4 := host.routes4, routes6 := host.routes6,
@@ -102,7 +102,7 @@ private theorem v4_source_for_error4_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type
                 redirect4_dst := host.redirect4_dst, redirect4_tos := host.redirect4_tos,
                 redirect4_set := host.redirect4_set, redirect4_gw := host.redirect4_gw,
                 groups4_len := host.groups4_len, groups6_len := host.groups6_len,
-                groups4 := host.groups4, groups6 := host.groups6, pmtu6 := host.pmtu6 }
+                groups4 := host.groups4, groups6 := host.groups6, pmtu6 := host.pmtu6, link_mtu6 := host.link_mtu6 }
               c1.address src 0#u8 = ok nh := hnh
           rw [hnh', bind_ok, hnh_eq]
           simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hk1, bind_ok, hrec]

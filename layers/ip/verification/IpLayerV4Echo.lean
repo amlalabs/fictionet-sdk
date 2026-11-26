@@ -770,7 +770,7 @@ theorem send_echo_with_route_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       have hinv' : IpInv mem c e4 e6 g4 g6 { s with host := { s.host with icmp := icmp' } }
           (q.owe q.paths (some f)) :=
         { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-          pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
+          pmax := hinv.pmax, linkMtu := hinv.linkMtu, addr4 := hinv.addr4, addr6 := hinv.addr6,
           groups4 := hinv.groups4, groups6 := hinv.groups6,
           last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
           reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok,
