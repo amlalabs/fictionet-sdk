@@ -377,8 +377,9 @@ theorem client_message_should_rfc (B M V D W S : Type) (OFFERS OUT : Usize)
 
 /-! ## 3. Lease timing, fuzzing, backoff, and restart delays -/
 
-/-- `Client.times` computes T1/T2/expiry satisfying `Dhcp.LeaseFrom`, `Dhcp.LeaseTimesOk`,
-and `Dhcp.LeaseTimesShould 0`, or rejects iff a mandatory lease precondition fails. -/
+/-- `Client.times` computes T1/T2/expiry satisfying `Dhcp.LeaseFrom` (the server's T1
+and T2 when in order, else the defaults, RFC 2131 §4.4.5) and `Dhcp.LeaseTimesShould 0`,
+or rejects iff a mandatory lease precondition fails. -/
 theorem client_times_rfc (B M V D W S : Type) (OFFERS OUT : Usize)
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (yiaddr : U32) (facts : Facts) (ack : Dhcp.Message)
@@ -389,22 +390,20 @@ theorem client_times_rfc (B M V D W S : Type) (OFFERS OUT : Usize)
       match r with
       | some t =>
         Dhcp.LeaseFrom self.request_at.val ack (specTimesLease yiaddr t) ∧
-        Dhcp.LeaseTimesOk (t.t1.map UScalar.val) (t.t2.map UScalar.val)
-          (t.expires.map UScalar.val) ∧
         Dhcp.LeaseTimesShould 0 self.request_at.val ack (specTimesLease yiaddr t)
       | none =>
         ¬ (ack.durationOpt 51 ≠ none ∧ ack.serverId ≠ none ∧
-          Dhcp.usableAddress ack.yiaddr (ack.addrOpt 1) = true ∧
-          Dhcp.ServerTimesMust ack) := by
+          Dhcp.usableAddress ack.yiaddr (ack.addrOpt 1) = true) := by
   obtain ⟨r, hr, hpost⟩ :=
     DhcpEngineValues.times_spec asRef cl inst self yiaddr facts ack hreq hyi hfacts
   refine ⟨r, hr, ?_⟩
   cases r with
   | none => exact hpost
-  | some t => exact ⟨hpost.1, hpost.2.1, hpost.2.2.1⟩
+  | some t => exact ⟨hpost.1, hpost.2.1⟩
 
-/-- `Client.fuzz` preserves `Dhcp.LeaseFrom` and `Dhcp.LeaseTimesOk`, and achieves
-`Dhcp.LeaseTimesShould` within the quarter-margin radius. -/
+/-- `Client.fuzz` preserves `Dhcp.LeaseFrom` and `Dhcp.LeaseTimesOk` of a lease whose
+timers are in order, and achieves `Dhcp.LeaseTimesShould` within the quarter-margin
+radius. -/
 theorem client_fuzz_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (entInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
@@ -412,6 +411,8 @@ theorem client_fuzz_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
     (hbounded : ∀ u, ∃ x, entInst.bounded entropy self.entropy_index u = ok x)
     (hfacts : specFactsMatch facts ack)
     (hfrom : Dhcp.LeaseFrom sentAt ack (specTimesLease yiaddr times))
+    (hok : Dhcp.LeaseTimesOk (times.t1.map UScalar.val) (times.t2.map UScalar.val)
+      (times.expires.map UScalar.val))
     (hshould0 : Dhcp.LeaseTimesShould 0 sentAt ack (specTimesLease yiaddr times)) :
     let radius := match times.t1, times.t2, times.expires with
       | some a, some b, some c => min (b.val - a.val) (c.val - b.val) / 4
@@ -422,7 +423,7 @@ theorem client_fuzz_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
         (fuzzed.expires.map UScalar.val) ∧
       Dhcp.LeaseTimesShould radius sentAt ack (specTimesLease yiaddr fuzzed) :=
   DhcpEngineValues.fuzz_lease_spec asRef cl inst entInst self entropy yiaddr facts times
-    sentAt ack hbounded hfacts hfrom hshould0
+    sentAt ack hbounded hfacts hfrom hok hshould0
 
 /-- `Client.schedule_retry` obeys RFC 2131 §4.1 `Dhcp.BackoffShould`. -/
 theorem client_backoff_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)

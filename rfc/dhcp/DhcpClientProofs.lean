@@ -345,11 +345,10 @@ theorem exAck_matches : exRequesting.matches exAck := by
   exact ⟨rfl, by decide +kernel⟩
 
 theorem exAck_lease : exRequesting.LeaseOf exAck exLease := by
-  refine ⟨⟨rfl, by decide +kernel, by decide +kernel, ?_, ?_, ?_, ?_⟩, rfl⟩
-  · rw [exAck_lease51]; rfl
-  · intro d hd; rw [exAck_t1] at hd; cases hd
-  · intro d hd; rw [exAck_t2] at hd; cases hd
-  · exact Or.inl ⟨rfl, rfl⟩
+  refine ⟨⟨rfl, by decide +kernel, by decide +kernel, ?_,
+    leaseTimers_of_ordered exAck_lease51 exAck_t1 exAck_t2 (fun h => by cases h)
+      (Or.inl ⟨rfl, rfl⟩)⟩, rfl⟩
+  rw [exAck_lease51]; rfl
 
 /-- The premise of `usable_ack_binds` holds, and the client does take the step
 to BOUND. -/
@@ -381,7 +380,36 @@ theorem expiry_ends_use_premise :
     subst hl
     simp [ltT, exLease, ClientEvent.time] at hx
 
+/-- §4.4.5, after the fallback to the defaults (`LeaseTimers`): whatever T1
+and T2 a server sends, the client's never pass its lease's expiry. -/
+theorem leaseFrom_timers_within {sentAt : Nat} {ack : Message} {l : Lease} {e : Nat}
+    (h : LeaseFrom sentAt ack l) (he : l.expiry = some e) :
+    (∀ x, l.t1 = some x → x ≤ e) ∧ (∀ x, l.t2 = some x → x ≤ e) := by
+  obtain ⟨-, -, -, -, d, -, -, -, hord⟩ := h
+  rcases hord with hok | ⟨-, h1, h2⟩
+  · unfold LeaseTimesOk at hok
+    rw [he] at hok
+    rcases hok with ⟨h12, h2e⟩ | ⟨hn, -, -⟩
+    · constructor
+      · intro x hx
+        rw [hx] at h12
+        cases ht2 : l.t2 with
+        | none => rw [ht2] at h2e; simp [ltT] at h2e
+        | some y =>
+          rw [ht2] at h12 h2e
+          simp only [ltT, decide_eq_true_eq] at h12 h2e
+          omega
+      · intro x hx
+        rw [hx] at h2e
+        simp only [ltT, decide_eq_true_eq] at h2e
+        omega
+    · cases hn
+  · rw [he] at h1 h2
+    exact ⟨fun x hx => by rw [h1] at hx; cases hx; exact Nat.le_refl _,
+      fun x hx => by rw [h2] at hx; cases hx; exact Nat.le_refl _⟩
+
 #print axioms clientInv_reach
+#print axioms leaseFrom_timers_within
 #print axioms recv_total
 #print axioms recv_inUse_total
 #print axioms reach_recv_total
