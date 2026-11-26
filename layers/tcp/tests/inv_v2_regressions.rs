@@ -6580,3 +6580,117 @@ fn check_timestamp_held_ack(ack_at: u64) {
     );
     assert_eq!(format!("{:?}", a.rows[0].resend), "No");
 }
+
+/// Karn's rule (RFC 6298 section 3) covers retransmitted segments only. In
+/// NewReno recovery without Timestamps, new data sent once during recovery
+/// is timed; a partial ACK owes the hole again, but until the hole is
+/// actually resent nothing is ambiguous. `before_a1` runs just before the
+/// partial ACK. Answers the resend the partial ACK owes and the smoothed RTT
+/// before and after the ACK of the timed segment, taken before any pull.
+fn karn_partial_ack_then_ack_of_timed(
+    seed: u32,
+    before_a1: impl Fn(&mut Host),
+) -> (String, Option<u64>, Option<u64>) {
+    use fictionet_layer_tcp::{Recovery, Repair, Stamps};
+    let mut a = make_large_host(1, 32_768, seed);
+    let mut b = make_large_host(1, 32_768, seed + 1);
+    establish_pair(&mut a, &mut b, 0, 19030, 80, 100);
+    let _ = a.rows[0].send(b"w").expect("warmup");
+    settle(&mut a, &mut b, 105);
+    assert_eq!(a.rows[0].agreed.stamps, Stamps::Off);
+    a.rows[0].set_nagle(false);
+    a.rows[0].congestion.repair = Repair::Partial;
+    let mss = a.rows[0].agreed.send_mss as usize;
+    a.rows[0].congestion.cwnd = (12 * mss) as u64;
+    let mut buf = [0u8; 1600];
+    let _ = a.rows[0].send(&vec![b'x'; 4 * mss]).expect("send 4 mss");
+    let mut sent = 0usize;
+    while a.pull(&mut buf, 110).is_some() {
+        sent += 1;
+    }
+    assert_eq!(sent, 4);
+    let una0 = a.rows[0].send.una;
+
+    // Three duplicate ACKs: fast retransmit of the first segment (H0).
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let wnd_raw = a.rows[0].last_rx_ack_window;
+    let ack_of = |a: &Host, ack: u64| {
+        build_seg(
+            &peer_net,
+            80,
+            19030,
+            wire(a.rows[0].recv.next),
+            wire(ack),
+            ACK,
+            wnd_raw,
+            &[],
+        )
+    };
+    for i in 0..3u64 {
+        let dup = ack_of(&a, una0);
+        let _ = a.take(&peer_net, &dup, Syns::Taken, 120 + i);
+    }
+    assert_eq!(a.rows[0].congestion.recovery, Recovery::Fast);
+    let (n, _) = a.pull(&mut buf, 130).expect("fast retransmit");
+    assert_eq!(
+        u32::from_be_bytes(buf[4..8].try_into().unwrap()),
+        wire(una0)
+    );
+    assert!(n > 20);
+
+    // New data N1 during recovery, sent once at 140: the timed segment.
+    let max_before = a.rows[0].send.max;
+    let _ = a.rows[0].send(&vec![b'n'; mss]).expect("send N1");
+    let _ = a.pull(&mut buf, 140).expect("N1 goes during recovery");
+    assert_eq!(
+        u32::from_be_bytes(buf[4..8].try_into().unwrap()),
+        wire(max_before)
+    );
+    let n1_end = a.rows[0].send.max;
+    assert!(n1_end > max_before);
+
+    // Partial ACK A1 of H0 alone: the hole H1 is owed again, not yet resent.
+    before_a1(&mut a);
+    let a1 = ack_of(&a, una0 + mss as u64);
+    let _ = a.take(&peer_net, &a1, Syns::Taken, 200);
+    assert_eq!(a.rows[0].send.una, una0 + mss as u64);
+    assert_eq!(a.rows[0].congestion.recovery, Recovery::Fast);
+    let resend = format!("{:?}", a.rows[0].resend);
+
+    // A2 acknowledges H1, the rest and N1, each sent once: the full ACK.
+    let before = a.rows[0].rtt.smoothed_rtt();
+    let a2 = ack_of(&a, n1_end);
+    let _ = a.take(&peer_net, &a2, Syns::Taken, 300);
+    assert_eq!(a.rows[0].send.una, n1_end);
+    (resend, before, a.rows[0].rtt.smoothed_rtt())
+}
+
+/// The partial ACK owes the hole again (RFC 6582 section 3.2 step 3).
+#[test]
+fn karn_sample_after_partial_ack_before_the_hole_is_resent() {
+    let (resend, before, after) = karn_partial_ack_then_ack_of_timed(170, |a| {
+        a.rows[0].send_cold.ep_seg_sent = 0;
+    });
+    assert_eq!(resend, "First");
+    assert_ne!(
+        after, before,
+        "RFC 6298 section 3: N1 was sent once, so its ACK gives an RTT sample"
+    );
+}
+
+/// The same with the recovery segment budget spent (RFC 5681 section 4.3),
+/// so the partial ACK owes nothing yet.
+#[test]
+fn karn_sample_after_partial_ack_with_the_budget_spent() {
+    let (resend, before, after) = karn_partial_ack_then_ack_of_timed(172, |a| {
+        a.rows[0].send_cold.ep_seg_sent = a.rows[0].send_cold.ep_seg_budget;
+    });
+    assert_eq!(resend, "No");
+    assert_ne!(
+        after, before,
+        "RFC 6298 section 3: N1 was sent once, so its ACK gives an RTT sample"
+    );
+}
