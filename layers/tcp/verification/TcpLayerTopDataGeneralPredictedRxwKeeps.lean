@@ -217,13 +217,11 @@ theorem advance_una_inner_keeps (x d : conn.Conn B E) (ack : U64) (stamps : Opti
       have r := set_retransmit_keeps iR iM eR eM _ _ _ hx2
       rw [← ok_inj h]; exact r.trans h1
     · split at h
-      · split at h
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          split at h
-          · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-            have r := set_retransmit_keeps iR iM eR eM _ _ _ hx2
-            rw [← ok_inj h]; exact r.trans h1
-          · rw [← ok_inj h]; exact h1
+      · obtain ⟨_, _, h⟩ := bind_ok_inv h
+        split at h
+        · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
+          have r := set_retransmit_keeps iR iM eR eM _ _ _ hx2
+          rw [← ok_inj h]; exact r.trans h1
         · rw [← ok_inj h]; exact h1
       · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
         have r := set_retransmit_keeps iR iM eR eM _ _ _ hx2
