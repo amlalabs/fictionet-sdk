@@ -2291,4 +2291,84 @@ theorem native_link_callback_rel {c : _root_.Link.Calls.Config}
 #print axioms native_link_callback_source
 #print axioms native_link_callback_rel
 
+/-- A supplied finite prefix of actual native callbacks extends one initial
+Link history. The existing burst bounds its length; callbacks retain the
+same IP state, clock and empty notice queue. The hypotheses provide the
+calls and their room, not a hardware scheduler or an eventual next token. -/
+theorem native_link_callback_prefix (c : _root_.Link.Calls.Config) :
+    ∃ burst : LinkLayerState.ArrayLink → Nat,
+      ∀ (count : Nat) (states : Nat → Stack) {l h},
+        LinkLayerTop.TopRel c (states 0).link l h →
+        (states 0).link.owed_up_len = 0#usize →
+        (∀ k, k < count →
+          max (states k).last_now.val (states k).link.now.val < (states k).link.due.val ∧
+          ∃ (selected : Stack) (plan : tx.LinkPlan) (out written : Slice U8),
+            tx.Stack.prepare_link (states k) = ok (some plan, selected) ∧
+            out.length = plan.frame_len.val ∧
+            tx.Stack.emit_link selected plan out = ok (states (k + 1), written)) →
+        ∃ events controls,
+          LinkLayerTop.TopRel c (states count).link (l ++ events) (h ++ controls) ∧
+          controls.length = count ∧
+          count + burst (states count).link ≤ burst (states 0).link ∧
+          (states count).ip = (states 0).ip ∧
+          (states count).last_now = (states 0).last_now ∧
+          (states count).link.owed_up_len = 0#usize ∧
+          (_root_.Link.Calls.rfc c).At
+            ((_root_.Link.Calls.rfc c).clock l (states 0).last_now) events ∧
+          Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l events
+            ((_root_.Link.Calls.rfc c).clock l (states 0).last_now)
+            ((_root_.Link.Calls.rfc c).clock l (states 0).last_now) := by
+  obtain ⟨burst, decreases⟩ := native_link_callback_burst_lt c
+  refine ⟨burst, ?_⟩
+  intro count states l h initial empty visits
+  have prefixFacts : ∀ k, k ≤ count → ∃ events controls,
+      LinkLayerTop.TopRel c (states k).link (l ++ events) (h ++ controls) ∧
+      controls.length = k ∧ k + burst (states k).link ≤ burst (states 0).link ∧
+      (states k).ip = (states 0).ip ∧ (states k).last_now = (states 0).last_now ∧
+      (states k).link.owed_up_len = 0#usize ∧
+      (_root_.Link.Calls.rfc c).At
+        ((_root_.Link.Calls.rfc c).clock l (states 0).last_now) events ∧
+      Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l events
+        ((_root_.Link.Calls.rfc c).clock l (states 0).last_now)
+        ((_root_.Link.Calls.rfc c).clock l (states 0).last_now) := by
+    intro k
+    induction k with
+    | zero =>
+      intro _
+      refine ⟨[], [], ?_, rfl, by omega, rfl, rfl, empty, ?_, ?_⟩
+      · simpa only [List.append_nil] using initial
+      · intro e member
+        simp at member
+      · intro recoverable
+        simpa only [List.append_nil] using recoverable
+    | succ k ih =>
+      intro within
+      obtain ⟨events, controls, related, length, budget, sameIp, sameClock, noUp, atOld, onOld⟩ := ih (by omega)
+      obtain ⟨early, selected, plan, out, written, prepared, room, emitted⟩ := visits k (by omega)
+      have decrease := decreases plan out written related early noUp prepared room emitted
+      obtain ⟨hd, _, _, wire, esPrepare, esEmit, _, _, _, nextRel, atNext, onNext⟩ :=
+        native_link_callback_rel plan out written related early noUp prepared room emitted
+      have relatedForFrame := related
+      obtain ⟨q, _, _, inv, _, _⟩ := relatedForFrame
+      obtain ⟨_, ipNext, _, noUpNext, clockNext⟩ := prepare_emit_link_before_due_queue_frame
+        (states k) selected (states (k + 1)) q plan out written inv early noUp prepared emitted
+      have clockEq : (_root_.Link.Calls.rfc c).clock (l ++ events) (states k).last_now =
+          (_root_.Link.Calls.rfc c).clock l (states 0).last_now := by
+        rw [sameClock]
+        exact Machines.Calls.clock_append_at atOld
+      rw [clockEq] at atNext onNext
+      refine ⟨events ++ (esPrepare ++ esEmit), controls ++ [.down (.unit hd.requested wire.val)],
+        ?_, ?_, by omega, ipNext.trans sameIp, clockNext.trans sameClock, noUpNext, ?_, ?_⟩
+      · simpa only [List.append_assoc] using nextRel
+      · simp only [List.length_append, List.length_singleton, length]
+      · intro e member
+        rcases List.mem_append.mp member with old | added
+        · exact atOld e old
+        · exact atNext e added
+      · intro recoverable
+        simpa only [List.append_assoc] using onNext (onOld recoverable)
+  exact prefixFacts count (Nat.le_refl _)
+
+#print axioms native_link_callback_prefix
+
 end StackDifftest
