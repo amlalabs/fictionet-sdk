@@ -582,6 +582,9 @@ pub struct SendCold {
     pub ts_bytes: u32,
     /// Per-connection timestamp clock offset (RFC 7323 section 7.1).
     pub ts_offset: u32,
+    /// Whether our initial SYN offered timestamps before a crossing SYN
+    /// arrived without them.
+    pub crossing_ts_offer: bool,
 }
 
 impl SendCold {
@@ -605,6 +608,7 @@ impl SendCold {
         ts_bytes_at: 0,
         ts_bytes: 0,
         ts_offset: 0,
+        crossing_ts_offer: false,
     };
 }
 

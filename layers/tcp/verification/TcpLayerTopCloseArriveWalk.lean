@@ -47,6 +47,7 @@ theorem arrive_open_general_with_total_of_branches (c : conn.Conn B E)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sackLen : U8) (ce : Bool)
     (lower : 4294967296 ≤ c.recv.next.val) (bounded : c.recv.next.val < seq.LIMIT.val)
     (windowBound : c.recv.edge.val - c.recv.next.val ≤ 1073741824) (text : seg.text.val ≤ 65535)
+    (sendIssBound : c.send.iss.val < seq.LIMIT.val)
     (reset : ∃ row, arrive.Conn.arrive_reset iR iM eR eM c seg.seq = ok row)
     (syn : ∃ handled row, arrive.Conn.arrive_open_syn iR iM eR eM c seg = ok (handled, row) ∧
       (handled = false → row = c))
@@ -96,10 +97,31 @@ theorem arrive_open_general_with_total_of_branches (c : conn.Conn B E)
     refine receive_ite_total (fun _ => ?_) (fun _ => ?_)
     · refine receive_ite_total (fun _ => ?_) (fun _ => ?_)
       · exact ⟨_, _, rfl⟩
-      · obtain ⟨row, run, _⟩ := time_wait_again_spec iR iM eR eM
-          { c with owes := true, ack_owed := true } seg.flags seg.seq seg.text bounded text
-        refine receive_bind_total (actual := row) ?_ ⟨_, _, rfl⟩
-        simpa only [← hTag] using run
+      · simp only [lift, bind_ok]
+        let challenge : conn.Conn B E := { c with owes := true, ack_owed := true }
+        have crossing : ∃ row,
+            (if seg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
+              arrive.Conn.crossing_syn_ack_timestamp iR iM eR eM challenge seg
+            else ok challenge) = ok row ∧ row.recv = c.recv := by
+          split
+          · obtain ⟨row, run, same | ⟨state, pending, peer, ack, value, echo, lifted, lo, hi, stamps⟩⟩ :=
+              TcpLayerArrive.crossing_timestamp_run iR iM eR eM challenge seg
+                (by change c.send.iss.val < 2 ^ 62; rwa [← limit])
+            · have recv := congrArg conn.Conn.recv same
+              exact ⟨row, run, recv⟩
+            · obtain ⟨_, _, _, _, update⟩ :=
+                TcpLayerArrive.crossing_timestamp_result iR iM eR eM challenge seg
+                  ack value echo state pending peer lifted ⟨lo, hi⟩ stamps
+              rw [run] at update
+              have recv := congrArg conn.Conn.recv (Result.ok_injective update)
+              exact ⟨row, run, recv⟩
+          · exact ⟨challenge, rfl, rfl⟩
+        obtain ⟨crossed, crossedRun, recv⟩ := crossing
+        refine receive_bind_total (actual := crossed) ?_ ?_
+        · simpa only [challenge, ← hTag] using crossedRun
+        obtain ⟨row, run, _⟩ := time_wait_again_spec iR iM eR eM crossed
+          seg.flags seg.seq seg.text (by rw [recv]; exact bounded) text
+        exact receive_bind_total run ⟨_, _, rfl⟩
     · obtain ⟨handled, synRow, synRun, sameRow⟩ := syn
       have synStage : ∃ pair : conn.Conn B E × Bool,
           (if ((seg.flags &&& arrive.SYN) != 0#u8) = true then

@@ -44,7 +44,8 @@ def conn.SendCold.EMPTY : conn.SendCold :=
     path_mss := seq.FAR,
     ts_bytes_at := 0#u64,
     ts_bytes := 0#u32,
-    ts_offset := 0#u32
+    ts_offset := 0#u32,
+    crossing_ts_offer := false
   }
 
 end fictionet_layer_tcp

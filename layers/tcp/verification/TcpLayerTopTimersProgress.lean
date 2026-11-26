@@ -2154,6 +2154,28 @@ theorem offer_after_tick_of_row_tick
 
 #print axioms offer_after_tick_of_row_tick
 
+/-- A deferred due row reaches the planner at the effective clock with the
+same row and host flags, without a timer event or return to LISTEN. -/
+theorem offer_after_tick_of_deferred_row
+    {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {now eff : U64} {row : conn.Conn Bf Rn}
+    {back planBack : Option (conn.Conn Bf Rn) → Rw}
+    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (deferred : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
+    (next : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut (back (some row)) at_ =
+      ok (some row, planBack)) :
+    Tcp.offer_after_tick mem s at_ now eff =
+      offerTail mem { s with rows := back (some row), clock := eff } at_ now row planBack := by
+  have skipped := (TcpLayerTopTimersTickRto.tick_if_not_deferred_spec
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    row eff (fun active => (deferred active).elim)).1 deferred
+  unfold Tcp.offer_after_tick
+  rw [read, bind_ok]
+  simp only [uncurry_apply_pair, skipped, bind_ok, Bool.false_eq_true, ↓reduceIte, next]
+  rfl
+
+#print axioms offer_after_tick_of_deferred_row
+
 /-- `Tcp.offer_after_tick` on a present row, returning `none`: the clock ends between
 `eff` and `max eff now`, host metadata is untouched, and only the row at `at_` may change. -/
 theorem offer_after_tick_none_facts
