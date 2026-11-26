@@ -346,6 +346,28 @@ def listenCarried (a : Agreed) (l : List (Ev Message)) : List (Ev Message) :=
     | .entry (.user _ c) => isListenerSetting c
     | _ => false
 
+theorem listenCarried_read (defaults : Settings) (a : Agreed) (l : List (Ev Message)) :
+    Settings.read defaults (entries (listenCarried a l)) = Settings.read defaults (entries l) := by
+  let pre := startPrefix a l
+  have hp : pre <+: l := by
+    unfold pre startPrefix
+    exact List.take_prefix _ _
+  have hsplit := List.take_append_drop pre.length l
+  rw [← List.prefix_iff_eq_take.mp hp] at hsplit
+  have hfilter : (l.drop pre.length).filter (fun
+      | .entry (.user _ c) => isListenerSetting c
+      | _ => false) = settingsCarried (l.drop pre.length) := by
+    unfold settingsCarried
+    apply List.filter_congr
+    intro e _
+    cases e with
+    | entry en => cases en <;> rfl
+    | _ => rfl
+  unfold listenCarried
+  change Settings.read defaults (entries (pre ++ _)) = _
+  rw [hfilter, HostCalls.Uniq.entries_append, Settings.read_append, settingsCarried_read,
+    ← Settings.read_append, ← HostCalls.Uniq.entries_append, hsplit]
+
 /-- A fresh incarnation starts from the incoming SYN and keeps the settings
 requested on the connection before it. -/
 def reopenCarried (l : List (Ev Message)) (y : Rx) (m : RecvMore) : List (Ev Message) :=
@@ -380,6 +402,27 @@ theorem resumeCarried_read (defaults : Settings) (old opened : List (Ev Message)
     Settings.read defaults (entries (resumeCarried old opened)) =
       Settings.read (Settings.read defaults (entries old.dropLast)) (entries opened) := by
   rw [resumeCarried, HostCalls.Uniq.entries_append, Settings.read_append, settingsCarried_read]
+
+/-- On a failed reopen the restored log reads the current settings of the
+tentative incarnation. -/
+theorem resumeCarried_read_latest (defaults : Settings) (old opened : List (Ev Message))
+    (x y : Rx) (mx my : RecvMore)
+    (hlast : old.getLast? = some (.entry (.received x mx))) :
+    Settings.read defaults (entries (resumeCarried old opened)) =
+      Settings.read defaults (entries (reopenCarried old y my ++ opened)) := by
+  have hne : old ≠ [] := by
+    intro he
+    rw [he] at hlast
+    cases hlast
+  obtain ⟨pre, last, hsp⟩ := (List.eq_nil_or_concat old).resolve_left hne
+  rw [List.concat_eq_append] at hsp
+  have hx : old.getLast? = some last := by rw [hsp]; simp
+  rw [hlast] at hx
+  cases hx
+  have hread : Settings.read defaults (entries old.dropLast) = Settings.read defaults (entries old) := by
+    rw [hsp, List.dropLast_concat, HostCalls.Uniq.entries_append, Settings.read_append]
+    rfl
+  rw [resumeCarried_read, hread, HostCalls.Uniq.entries_append, Settings.read_append, reopenCarried_read]
 
 /-- Where the log after `c` starts, read off how `c` ended: its last
 protocol event (carrying `before`'s `isReopened` flag when resuming TIME-WAIT).
