@@ -1473,14 +1473,7 @@ impl<M: Memory> Tcp<M> {
                 if let Some(conn) = self.rows.row_mut(row)
                     && conn.write(&self.built, out)
                 {
-                    if self.built.plan.seq < conn.send.max {
-                        if conn.sent_retransmission(&self.built, now) {
-                            self.advice_owed = true;
-                            self.reports_owed |= conn.reports.pending;
-                        }
-                    } else {
-                        conn.sent(&self.built, now);
-                    }
+                    conn.sent(&self.built, now);
                 }
                 // The row after it is looked at first next: a row that
                 // always has a segment holds up no other row's.
@@ -1584,6 +1577,7 @@ impl<M: Memory> Tcp<M> {
         match self.prepared {
             Prepared::Row(row) => {
                 if let Some(c) = self.rows.row_mut(row) {
+                    c.arm_deferred_first(&self.built.plan, now);
                     c.cold_mask |= COLD_DEFERRED;
                     c.owes = false;
                 }
