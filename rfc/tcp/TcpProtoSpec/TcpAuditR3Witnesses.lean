@@ -3633,6 +3633,31 @@ theorem stale_ack_effective_zero_keeps_initial_count :
 
 #print axioms stale_ack_effective_zero_keeps_initial_count
 
+/-- An ACK of an effective-window probe leaves the retained literal
+offer positive. The literal probe observer does not record that answer. -/
+theorem stale_window_probe_answer_observers :
+    let before := proj staleZero
+    let probe := sent (mkTx 1001 1004 5001 fAck (data := [4]))
+    let answer := received (mkRx 1002 5001 1004 fAck 5001)
+    let after := before ++ [.sent probe, .received answer]
+    adoptedZero agreed before = true ∧
+    isEffProbe agreed before probe.seg = true ∧
+    isProbe agreed before probe.seg = false ∧
+    adoptedZero agreed after = true ∧
+    peerAckWindow agreed after = some (1004, 3) ∧
+    probesAnswered agreed after = false ∧
+    Encodes net probe.seg probe.bytes ∧ Encodes net answer.seg answer.bytes := by
+  have empty : WireRoundTrip.OptionsEncodable [] := by
+    refine ⟨?_, by decide +kernel⟩
+    intro option member
+    cases member
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, by decide +kernel, by decide +kernel, ?_, ?_⟩
+  · exact WireRoundTrip.encode_encodes net _ empty (by decide +kernel)
+  · exact WireRoundTrip.encode_encodes net _ empty (by decide +kernel)
+
+#print axioms stale_window_probe_answer_observers
+
 /-- SYN-loss and zero-window timeouts do not end the initial count. -/
 theorem non_data_timeouts_keep_initial_count :
     recoveryEntered agreed ([.sent (sent openSyn) sMore, .timerExpired 1000] : List (Entry Unit)) = false ∧
