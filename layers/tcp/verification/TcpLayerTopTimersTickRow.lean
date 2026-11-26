@@ -1404,7 +1404,7 @@ theorem userTimeoutExpiredAt_eq_false_of_not_reached {Bf Rn : Type}
         | Off => exact absurd (hidle_off.mp ho).2 hms
       have hnot_zw : ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes) := by
         intro hzw
-        have := (hrm.alive_sync hft).2.2.mp hzw
+        have := ((hrm.alive_sync hft).2.2 hnot_tw).mp hzw
         rw [hpa_f] at this; cases this
       have hut_eq : row.user_timeout_at.val =
           min (row.outstanding_since.val + row.user_timeout_ms.val) seq.FAR.val := by
@@ -1489,7 +1489,7 @@ theorem idle_due_true_rfc {Bf Rn : Type}
       · cases hpa : probesAnswered inc.agreed inc.proto with
         | false => rfl
         | true =>
-          obtain ⟨hw, hp⟩ := (hrm.alive_sync hft).2.2.mpr hpa
+          obtain ⟨hw, hp⟩ := ((hrm.alive_sync hft).2.2 hnot_tw).mpr hpa
           have hsyn_f : (row.send.una == row.send.iss) = false := by
             simp [beq_eq_false_iff_ne, hsyn]
           exact absurd ⟨hw, by rw [hp], hsyn_f⟩ hnz_cond

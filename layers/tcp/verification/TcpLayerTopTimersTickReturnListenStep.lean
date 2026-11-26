@@ -139,7 +139,7 @@ theorem listen_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l :
   have hph : phase inc.agreed inc.proto ≠ .start := by
     rw [hm.phase_eq]; simp [rowPhase, hst]
   have hntw : row.state ≠ conn.State.TimeWait := by rw [hst]; exact fun h0 => by cases h0
-  have o1 := TcpLayerTopTimersTickReturnRfc.no_pa_of_syn_pa hm hft hsyn_pa
+  have o1 := TcpLayerTopTimersTickReturnRfc.no_pa_of_syn_pa hm hft hntw hsyn_pa
   have o4 := TcpLayerTopTimersTickReturnRfc.ece_ok_of_retransmit_due now hm hft hntw hrt
   obtain ⟨hl1, hl2, hl3⟩ := hold.retrans_limits_wf
   have hut_false := TcpLayerTopTimersTickReturnRfc.hut_false_of_idleNoClose now hm hst huna_iss

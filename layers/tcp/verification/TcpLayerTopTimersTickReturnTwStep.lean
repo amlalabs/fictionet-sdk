@@ -124,7 +124,7 @@ theorem tw_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : Lis
   have hph : phase inc.agreed inc.proto ≠ .start := by
     rw [hm.phase_eq]; simp [rowPhase, hst]
   have hntw : row.state ≠ conn.State.TimeWait := by rw [hst]; exact fun h0 => by cases h0
-  have o1 := TcpLayerTopTimersTickReturnRfc.no_pa_of_syn_pa hm hft hsyn_pa
+  have o1 := TcpLayerTopTimersTickReturnRfc.no_pa_of_syn_pa hm hft hntw hsyn_pa
   have o4 := TcpLayerTopTimersTickReturnRfc.ece_ok_of_retransmit_due now hm hft hntw hrt
   obtain ⟨hl1, hl2, hl3⟩ := hold.retrans_limits_wf
   have hut_false := TcpLayerTopTimersTickReturnRfc.hut_false_of_idleNoClose now hm hst huna_iss
@@ -231,7 +231,7 @@ theorem return_tw_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
   dsimp only at hsv'
   obtain ⟨s1, _, s3, _, _, _, _, _, _, s10, _, _, _, s14, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hphase, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hphase, _,
     _, _, _, _, _, _, _, hsyns, savedPath⟩ := hsv'
   obtain ⟨netP, hnetP, hetu⟩ := s10
   have hnet_inc : network inc.pair = some netP := by rw [← s1]; exact hnetP
@@ -432,7 +432,7 @@ theorem return_tw_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     dsimp only at noPending
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
       -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-      -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, noAckNeeded, -, -, -, -, -⟩ := noPending
+      -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, noAckNeeded, -, -, -, -, -⟩ := noPending
     have resumedTimed := TcpLayerTopHandshakeSynRecvEndNextCases.resumedNext_ack
       (l' := l ++ suffix) (t := t)
       prev inc y my hlastp (fun _ member => List.mem_append_left _ member) prevAck noAckNeeded
