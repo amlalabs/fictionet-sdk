@@ -365,10 +365,10 @@ values are the same. -/
 theorem tsForNew_current_snoc_own_extend_le {M : Type} (init : List (Inc M)) (inc : Inc M)
     (ev : Ev M) {k : Nat} (hk : k ≤ totalOwn (init ++ [inc])) :
     (match current (init ++ [{ inc with own := inc.own ++ [ev] }]) k with
-      | some (c, _) => c.agreed.tsForNew
+      | some (c, log) => timestampOfferNow c.agreed (entries log)
       | none => false) =
     (match current (init ++ [inc]) k with
-      | some (c, _) => c.agreed.tsForNew
+      | some (c, log) => timestampOfferNow c.agreed (entries log)
       | none => false) := by
   rw [current_snoc_own_extend_le init inc ev hk]
   cases hc : current (init ++ [inc]) k with
