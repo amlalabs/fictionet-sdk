@@ -2874,13 +2874,13 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
             Up::Upward(Upward::Transport { d, .. }) => {
                 let network = if d.has_ipv6_header() {
                     let (source, destination) = d.ipv6_endpoints();
-                    if destination >> 120 != 0xff {
+                    if destination >> 120 == 0xff {
+                        None
+                    } else {
                         Some(Network::V6 {
                             source,
                             destination,
                         })
-                    } else {
-                        None
                     }
                 } else {
                     let (source, destination) = d.ipv4_endpoints();
