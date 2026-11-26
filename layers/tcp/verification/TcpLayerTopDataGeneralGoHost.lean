@@ -1210,7 +1210,7 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
     (hfields : ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync →
-      f ≠ .in_names → f ≠ .pair_eq →
+      f ≠ .in_names → f ≠ .pair_eq → f ≠ .no_pending_obl → f ≠ .no_owed_rst →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc') :
     ∃ rows',
       let s' : Tcp M Bf Rn Rw Ow := { s with
@@ -1258,22 +1258,15 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
     rows := rows'
     reports_owed := s.reports_owed || c.reports.pending || c'.reports.pending
     advice_owed := s.advice_owed || c.retrans.negative_advice_owed }
-  obtain ⟨c5, c6, -, -, hearly, -, himp⟩ := goStep_slice_take (s' := s') hrel hR hRows hslot hcs_nm
+  obtain ⟨c5, c6, -, -, hearly, -, hnp, himp⟩ := goStep_slice_take (s' := s') hrel hR hRows hslot hcs_nm
     hmatch0 env hnow_t hrecv0 hdec hsg rfl hrep0 hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin
     hverd hurg hak hce_back hnet m hlocal hret samp hsamp hfits hfresh
   have hx6 : x = openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c)
       (boardSeqs (boardOf ((runsLaw laws).view c6.recv.early.rows) c6.recv.early.len)) samp := by
     rw [hx, hearly]
-  -- `owed_conn_replies`: an accepted segment processed in a synchronized phase demands
-  -- no reply, so the replies owed are the old log's; `DueInv` gives the old row ready
-  -- or deferred, and the run keeps it so.
-  have h_owed_conn_replies : TcpProtoSpec.owedReplies inc'.agreed inc'.proto ≠ [] →
-      RowReadyOrDeferred c' := by
-    intro hne
-    apply hready
-    have hact : ActiveRowInc mem laws s cs l at_ c inc :=
-      ⟨hslot, (by rw [hest]; intro hh; cases hh), (by rw [hcs_nm]; simp), hmatch0⟩
-    apply hDue.owed_conn_replies at_ c inc hact
+  -- An accepted segment processed in a synchronized phase leaves owed replies unchanged.
+  have howed : TcpProtoSpec.owedReplies inc'.agreed inc'.proto =
+      TcpProtoSpec.owedReplies inc.agreed inc.proto := by
     have hphase : phase inc.agreed inc.proto = .synchronized := by
       rw [hmatch0.phase_eq]; unfold rowPhase; rw [hest]
     have hstep : owedReplies inc.agreed (inc.proto ++ [.received x]) =
@@ -1286,8 +1279,15 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
     have hp' : inc'.proto = inc.proto ++ [.received x] := by
       rw [hinc', TcpLayerTopDataGeneralGoAckObs.proto_procInc]; simp [proj]
     have ha' : inc'.agreed = inc.agreed := by rw [hinc']; rfl
-    rw [hp', ha', hstep] at hne
-    exact hne
+    rw [hp', ha', hstep]
+  have h_owed_conn_replies : TcpProtoSpec.owedReplies inc'.agreed inc'.proto ≠ [] →
+      RowReadyOrDeferred c' := by
+    intro hne
+    apply hready
+    have hact : ActiveRowInc mem laws s cs l at_ c inc :=
+      ⟨hslot, (by rw [hest]; intro hh; cases hh), (by rw [hcs_nm]; simp), hmatch0⟩
+    apply hDue.owed_conn_replies at_ c inc hact
+    rwa [howed] at hne
   -- the processed row is ESTABLISHED with the old agreement: `pre_sync_clean` holds
   -- vacuously and `receive_shift_sync` is the old row's
   have hft : HasFourTuple c.state := by rw [hest]; trivial
@@ -1379,7 +1379,18 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
       intro _
       rw [t_ends, hinc']
       exact hmatch0.pair_eq hft
-    exact hfields f hts hack_timer hsnd hn hp
+    by_cases ho : f = .no_pending_obl
+    · subst f
+      change NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
+        (entries inc'.log) inc'.start.isReopened
+      rw [hinc', hx6]
+      exact hnp
+    by_cases hr : f = .no_owed_rst
+    · subst f
+      change ∀ o, TcpProtoSpec.Reply.rst o ∉ TcpProtoSpec.owedReplies inc'.agreed inc'.proto
+      rw [howed]
+      exact hmatch0.no_owed_rst
+    exact hfields f hts hack_timer hsnd hn hp ho hr
   have h_no_pending := hmatch_fields .no_pending_obl (by decide) (by decide) (by decide)
   have hok : ProcRowOk mem laws config key s' l' at_ c' inc' :=
     goStep_slice_procRowOk (s' := s') hR hRows hNB hDue hslot hcs_nm hmatch0 env hrecv0 hdec hsg
