@@ -48,7 +48,7 @@ pub const REASSEMBLY_BYTES: usize = reassembly_bytes(REASSEMBLY_DATA);
 pub const MESSAGE_BYTES: usize = QUEUE * MESSAGE_MAX;
 
 /// The most addresses an interface holds, matching smoltcp's default.
-pub const IFACE_MAX_ADDR_COUNT: usize = 5;
+pub const IFACE_MAX_ADDR_COUNT: usize = fictionet_layer_link::IPV4_BROADCASTS;
 
 /// The IP layer's memory in a [`Stack`]: fixed-size arrays for every table
 /// and byte arena, requiring no heap allocation.
@@ -481,15 +481,20 @@ impl Stack {
             link.address4(fictionet_interface_packets::Address4Request::Withdraw(held));
         }
 
+        let mut broadcasts = [0; IFACE_MAX_ADDR_COUNT];
         let mut i = 0;
         while i < len4 {
             let cidr = addrs4[i];
-            let _ = host.add4(cidr);
+            let added = host.add4(cidr);
+            if added && cidr.prefix < 31 {
+                broadcasts[i] = cidr.address | !fictionet_layer_ip::mask4(cidr.prefix);
+            }
             link.address4(fictionet_interface_packets::Address4Request::Install(
                 cidr.address,
             ));
             i += 1;
         }
+        link.set_ipv4_broadcasts(broadcasts);
 
         let mut j = 0;
         while j < len6 {

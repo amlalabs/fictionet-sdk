@@ -72,6 +72,8 @@ const UNREACHABLE_MS: u64 = 3_000;
 /// How many IPv4 addresses the link answers ARP for by default
 /// (`Config::addresses`).
 pub const ADDRESSES: usize = 4;
+/// Maximum number of subnet broadcasts supplied by the attached interface.
+pub const IPV4_BROADCASTS: usize = 5;
 
 /// What the link carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -235,6 +237,8 @@ pub struct Link<M: Memory> {
     pub addresses: M::Addresses,
     /// How many.
     pub addresses_len: usize,
+    /// Subnet-directed IPv4 broadcasts, with zero for unused entries.
+    ipv4_broadcasts: [u32; IPV4_BROADCASTS],
     /// The ARP cache.
     pub neighbours: M::Neighbours,
     /// How long a learned IPv4 address is kept, in milliseconds.
@@ -362,6 +366,7 @@ impl<M: Memory> Link<M> {
             address,
             addresses,
             addresses_len: 0,
+            ipv4_broadcasts: [0; IPV4_BROADCASTS],
             neighbours,
             keep_ms: KEEP_MS,
             nd: Nd::new(seed, own, neighbours6, routers6),
@@ -391,6 +396,43 @@ impl<M: Memory> Link<M> {
         }
         self.addresses_len = at;
         at
+    }
+
+    /// Replaces the attached subnets' directed broadcasts. Any prior cache
+    /// or pending resolution of these addresses is discarded.
+    pub fn set_ipv4_broadcasts(&mut self, broadcasts: [u32; IPV4_BROADCASTS]) {
+        self.ipv4_broadcasts = broadcasts;
+        let mut at = 0;
+        while at < self.neighbours_len() {
+            if self.broadcast4(self.neighbours.as_ref()[at].address) {
+                self.neighbours.as_mut()[at] = NO_NEIGHBOUR;
+            }
+            at += 1;
+        }
+        self.arp_due = self.next_arp();
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn broadcast4(&self, address: u32) -> bool {
+        if address == u32::MAX {
+            return true;
+        }
+        if address & 3 != 3 {
+            return false;
+        }
+        let mut at = 0;
+        while at < IPV4_BROADCASTS {
+            if self.ipv4_broadcasts[at] == address {
+                return true;
+            }
+            at += 1;
+        }
+        false
+    }
+
+    fn arp_group4(&self, address: u32) -> bool {
+        address >> 28 == 14 || self.broadcast4(address)
     }
 
     /// Where `address` is among this host's IPv4 addresses, or
@@ -630,6 +672,9 @@ impl<M: Memory> Link<M> {
     /// With no place free the triplet is not kept here, though RFC 826's
     /// table holds it: no ARP request goes until it is out of date.
     pub fn learn(&mut self, address: u32, link: [u8; 6], now: u64, insert: Insert) -> bool {
+        if self.arp_group4(address) {
+            return false;
+        }
         let until = now.saturating_add(self.keep_ms);
         let count = self.neighbours_len();
         let mut at = self.place_of(address);
@@ -747,6 +792,9 @@ impl<M: Memory> Link<M> {
         let sender_link = six(p, decoded.sender_hardware.start);
         let sender = be32(p, decoded.sender_protocol.start);
         let target = be32(p, decoded.target_protocol.start);
+        if self.arp_group4(sender) || self.arp_group4(target) {
+            return;
+        }
         let merged = self.learn(sender, sender_link, now, Insert::No);
         if !self.ours(target) {
             return;
@@ -773,7 +821,7 @@ impl<M: Memory> Link<M> {
     #[cold]
     #[inline(never)]
     pub fn resolve4(&mut self, now: u64, address: u32) {
-        if (address == u32::MAX) | ((address >> 28) == 14) {
+        if self.arp_group4(address) {
             return;
         }
         if self.failed4(now, address) {
@@ -922,7 +970,7 @@ impl<M: Memory> Link<M> {
     }
 
     /// The link address an Ethernet frame to the next hop `hop` goes to, at
-    /// the link's time: the broadcast address for the limited broadcast,
+    /// the link's time: the broadcast address for an IPv4 broadcast,
     /// the group's address for a group (RFC 1112 6.4, RFC 2464 7), the
     /// resolved address of a neighbour (RFC 826, RFC 4861 7.2).
     #[must_use]
@@ -934,13 +982,14 @@ impl<M: Memory> Link<M> {
     pub fn destination(&self, hop: &Address) -> Option<[u8; 6]> {
         match *hop {
             Address::V4(a) => {
-                if (a[0] == 255) & (a[1] == 255) & (a[2] == 255) & (a[3] == 255) {
+                let address = u32::from_be_bytes(a);
+                if a[3] & 3 == 3 && self.broadcast4(address) {
                     return Some(BROADCAST);
                 }
                 if a[0] >> 4 == 14 {
                     return Some([0x01, 0x00, 0x5e, a[1] & 0x7f, a[2], a[3]]);
                 }
-                self.lookup(u32::from_be_bytes(a), self.now)
+                self.lookup(address, self.now)
             }
             Address::V6(a) => {
                 if a[0] == 0xff {
