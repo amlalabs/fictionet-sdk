@@ -1011,6 +1011,36 @@ private theorem arrive_syn_sent_reset_extra {B E : Type}
   obtain rfl := TcpLayerScoreboard.ok_inj hs1
   exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
+private def crossingOffer {B E : Type} (c : conn.Conn B E) : Bool :=
+  c.offer_timestamps && decide (c.send.iss < c.send.max) &&
+    (match c.agreed.stamps with | .Off => true | .On => false)
+
+private def crossingOfferCheck {B E : Type} (c : conn.Conn B E) : Result (conn.Agreed × Bool) :=
+  if c.offer_timestamps then
+    if c.send.iss < c.send.max then do
+      let (stamps, pending) ← match c.agreed.stamps with
+        | .Off => ok (conn.Stamps.Off, true)
+        | .On => ok (conn.Stamps.On, false)
+      ok ({ c.agreed with stamps := stamps }, pending)
+    else ok (c.agreed, false)
+  else ok (c.agreed, false)
+
+private theorem crossing_offer_check {B E : Type} (c : conn.Conn B E) :
+    crossingOfferCheck c = ok (c.agreed, crossingOffer c) := by
+  unfold crossingOfferCheck crossingOffer
+  split
+  · rename_i enabled
+    split
+    · rename_i sent
+      cases stamps : c.agreed.stamps <;>
+        simp only [stamps, bind_ok, uncurry_apply_pair, enabled, sent, decide_true, Bool.true_and]
+      all_goals rw [← stamps]
+    · rename_i unsent
+      simp [enabled, unsent]
+  · rename_i disabled
+    have off : c.offer_timestamps = false := Bool.eq_false_iff.mpr disabled
+    simp [off]
+
 /-- Total, named-projection specification for `arrive.Conn.arrive_syn_sent` covering all branches
 (leaving any trailing `arrive_text` call on `Established` parameterized by `htext`). -/
 theorem arrive_syn_sent_spec {B E : Type}
@@ -1168,11 +1198,13 @@ theorem arrive_syn_sent_spec {B E : Type}
                 ok (arrive.Reply.None, self6)
               else ok (arrive.Reply.None, self5)
             else do
+              let (agreed, pending) ← crossingOfferCheck self3
               let self4 ← conn.Conn.refresh_cold_mask bR bM eR eM
                 { self3 with
-                  state := conn.State.SynReceived,
+                  state := conn.State.SynReceived, agreed := agreed,
                   send := { self3.send with
-                    window := i3, wl1 := self3.recv.irs, max_window := i3 } }
+                    window := i3, wl1 := self3.recv.irs, max_window := i3 },
+                  send_cold := { self3.send_cold with crossing_ts_offer := pending } }
               let i4 ← lift (core.convert.num.FromU64U32.from seg.ack)
               let i5 ← seq.CYCLE + i4
               ok (arrive.Reply.None,
@@ -1288,7 +1320,8 @@ theorem arrive_syn_sent_spec {B E : Type}
           · obtain ⟨m4, hm4, hcd4⟩ := refresh_cold_mask_spec bR bM eR eM
               { s3 with
                 state := conn.State.SynReceived,
-                send := { s3.send with window := i3, wl1 := s3.recv.irs, max_window := i3 } }
+                send := { s3.send with window := i3, wl1 := s3.recv.irs, max_window := i3 },
+                send_cold := { s3.send_cold with crossing_ts_offer := crossingOffer s3 } }
             obtain ⟨i5, hi5, -⟩ := ok_of_spec
               (UScalar.add_spec (x := seq.CYCLE) (y := core.convert.num.FromU64U32.from seg.ack) (by scalar_tac))
             have hcd4_v : (m4.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
@@ -1300,9 +1333,11 @@ theorem arrive_syn_sent_spec {B E : Type}
                   state := conn.State.SynReceived, ack_owed := true, cold_mask := m4,
                   send := { s3.send with
                     next := s3.send.iss, window := i3,
-                    wl1 := s3.recv.irs, wl2 := i5, max_window := i3 } }) := by
+                    wl1 := s3.recv.irs, wl2 := i5, max_window := i3 },
+                  send_cold := { s3.send_cold with crossing_ts_offer := crossingOffer s3 } }) := by
               dsimp only [k]
-              simp only [hrg, Bool.false_eq_true, ↓reduceIte, hm4, lift, bind_ok, hi5]
+              simp only [hrg, Bool.false_eq_true, ↓reduceIte, crossing_offer_check,
+                uncurry_apply_pair, hm4, lift, bind_ok, hi5]
             refine ⟨.None, _, hs3_eq.trans hk_eq,
               Or.inr (Or.inr (Or.inr ⟨rfl, rfl, rfl, h3_owes, h3_gen, h3_ends, h3_bnd, h3_op,
                 h3_reop, h3_now, h3_txb, h3_txm, h3_rc, by rw [h3_rtt]; exact hbnd,
@@ -1331,11 +1366,13 @@ theorem arrive_syn_sent_spec {B E : Type}
       | true =>
         simp only [↓reduceIte]
         let k : conn.Conn B E → U64 → Result (arrive.Reply × conn.Conn B E) := fun self3 i3 => do
+          let (agreed, pending) ← crossingOfferCheck self3
           let self4 ← conn.Conn.refresh_cold_mask bR bM eR eM
             { self3 with
-              state := conn.State.SynReceived,
+              state := conn.State.SynReceived, agreed := agreed,
               send := { self3.send with
-                window := i3, wl1 := self3.recv.irs, max_window := i3 } }
+                window := i3, wl1 := self3.recv.irs, max_window := i3 },
+              send_cold := { self3.send_cold with crossing_ts_offer := pending } }
           let i4 ← lift (core.convert.num.FromU64U32.from seg.ack)
           let i5 ← seq.CYCLE + i4
           ok (arrive.Reply.None,
@@ -1351,7 +1388,8 @@ theorem arrive_syn_sent_spec {B E : Type}
         obtain ⟨m4, hm4, hcd4⟩ := refresh_cold_mask_spec bR bM eR eM
           { s3 with
             state := conn.State.SynReceived,
-            send := { s3.send with window := i3, wl1 := s3.recv.irs, max_window := i3 } }
+            send := { s3.send with window := i3, wl1 := s3.recv.irs, max_window := i3 },
+                send_cold := { s3.send_cold with crossing_ts_offer := crossingOffer s3 } }
         obtain ⟨i5, hi5, -⟩ := ok_of_spec
           (UScalar.add_spec (x := seq.CYCLE) (y := core.convert.num.FromU64U32.from seg.ack) (by scalar_tac))
         have hcd4_v : (m4.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
@@ -1363,8 +1401,10 @@ theorem arrive_syn_sent_spec {B E : Type}
               state := conn.State.SynReceived, ack_owed := true, cold_mask := m4,
               send := { s3.send with
                 next := s3.send.iss, window := i3,
-                wl1 := s3.recv.irs, wl2 := i5, max_window := i3 } }) := by
-          dsimp only [k]; simp only [hm4, lift, bind_ok, hi5]
+                wl1 := s3.recv.irs, wl2 := i5, max_window := i3 },
+                  send_cold := { s3.send_cold with crossing_ts_offer := crossingOffer s3 } }) := by
+          dsimp only [k]
+          simp only [crossing_offer_check, uncurry_apply_pair, hm4, lift, bind_ok, hi5]
         refine ⟨.None, _, hs3_eq.trans hk_eq,
           Or.inr (Or.inr (Or.inr ⟨rfl, rfl, rfl, h3_owes, h3_gen, h3_ends, h3_bnd, h3_op,
             h3_reop, h3_now, h3_txb, h3_txm, h3_rc, by rw [h3_rtt]; exact hbnd,
