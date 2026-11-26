@@ -166,7 +166,9 @@ theorem return_listen_close_step_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (
         postCs (l ++ retEvs at_ row now fresh) →
       OnTime (tcpHostForm config.receive_bytes key) l (retEvs at_ row now fresh) t t) hRel hslot hup raiseFlags_ro
     raiseFlags_ao rfl rfl rfl rfl (by rw [hst]; exact fun h0 => by cases h0) (Or.inr rfl)
-    (fun h0 => absurd rfl h0) hhost hxopen (by rw [hnow]; exact hxtime) hsilent
+    (fun h0 => absurd rfl h0) hhost (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close_of_close
+      (TcpLayerTopTimersTickReturnEnded.retAll_close now.val fresh))
+    hxopen (by rw [hnow]; exact hxtime) hsilent
     (by rw [hnow]; exact htime) howed (TcpLayerTopTimersTickReturnEvents.retEvs_prs hrpr) hpend hR hRows hnb hdueBefore ?_)
   intro hold
   obtain ⟨pre, inc, net, hcs, hm, hnet, htr0, htw, hnreop, _, _, haw_l, _, hend⟩ :=

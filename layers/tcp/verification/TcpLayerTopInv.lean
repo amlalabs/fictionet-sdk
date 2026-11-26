@@ -1515,6 +1515,35 @@ theorem NoWireClose.conn {nm : Nat} {tag : Tagged Msg}
   rw [same]
   exact wellFormed t
 
+theorem NoWireClose.nonConn {event : HostEv Msg}
+    (other : ∀ nm tag, event ≠ .conn nm tag) : NoWireClose [event] := by
+  intro nm tag _ member
+  exact False.elim (other nm tag (List.mem_singleton.mp member).symm)
+
+theorem NoWireClose.taggedList {nm : Nat} {tags : List (Tagged Msg)}
+    (safe : ∀ tag ∈ tags, ∀ t, tag.ev ≠ .entry (.wire (.closeRequested t))) :
+    NoWireClose (tags.map (HostEv.conn nm)) := by
+  intro _ tag t member
+  obtain ⟨event, present, equal⟩ := List.mem_map.mp member
+  rw [← (HostEv.conn.inj equal).2]
+  exact safe event present t
+
+theorem NoWireClose.appendCalls {l es : List (CallsEv Msg)}
+    (before : NoWireClose (toHostLog l)) (added : NoWireClose (toHostLog es)) :
+    NoWireClose (toHostLog (l ++ es)) := by
+  rw [toHostLog_append]
+  exact before.append added
+
+theorem NoWireClose.call {event : CallsEv Msg}
+    (safe : ∀ nm (tag : Tagged Msg) t, event = .host (.conn nm tag) →
+      tag.ev ≠ .entry (.wire (.closeRequested t))) : NoWireClose (toHostLog [event]) := by
+  cases event
+  case host native =>
+    intro nm tag t member
+    exact safe nm tag t (congrArg CallsEv.host (List.mem_singleton.mp member).symm)
+  all_goals simp [NoWireClose, toHostLog]
+  all_goals aesop
+
 /-- Frozen v2 4-group relational invariant for `Tcp` over `HostCalls.form`. -/
 structure TcpTopInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config)
@@ -1528,6 +1557,7 @@ structure TcpTopInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     RowsInv mem laws config key s cs l ∧
     NotBeforeInv mem laws s cs l ∧
     DueInv mem laws s cs l
+  no_wire_close : NoWireClose (toHostLog l)
 
 /-- Relation alias passed to `MeetsRfc`. -/
 abbrev TcpTopRel {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)

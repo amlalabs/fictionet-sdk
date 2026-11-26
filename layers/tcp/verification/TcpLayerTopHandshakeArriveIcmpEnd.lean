@@ -984,7 +984,12 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
         rw [hf_ro]; cases row.reports.pending <;> simp [hp2] }
   have hRel' : TcpTopRel mem laws config key s' (l ++ es) (h ++ xs) :=
     { kept := hKept', clock_inv := hClk', host_queue := hQ',
-      witness := ⟨cs', hreads', hRows', hNb', hDue'⟩ }
+      witness := ⟨cs', hreads', hRows', hNb', hDue'⟩
+      no_wire_close := by
+        rw [hthl]
+        exact hRel.no_wire_close.append
+          ((NoWireClose.conn (by intro _ equal; cases equal)).append
+            (NoWireClose.conn (by intro _ equal; cases equal))) }
   have hAt : r.At t es := fun e0 he0 ta hta => by
     simp only [es, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he0
     rcases he0 with rfl | rfl <;> (simp only [r, Rfc.time, tcpHostForm, HostCalls.form, ev1, ev2, x1, x2,

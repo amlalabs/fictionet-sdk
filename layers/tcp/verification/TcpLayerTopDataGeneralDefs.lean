@@ -99,7 +99,7 @@ theorem tcpTopRel_of_obsEq_with_records {M Bf Rn Rw Ow : Type}
     funext nm inc
     unfold ActiveRowOwns
     rw [hS]
-  obtain ⟨hkept, hclk, hq, _⟩ := hrel
+  obtain ⟨hkept, hclk, hq, _, _⟩ := hrel
   have nextClock : ClockInv mem laws config.receive_bytes key a l :=
       { key_eq := hclk.key_eq
         non_decreasing := hclk.non_decreasing

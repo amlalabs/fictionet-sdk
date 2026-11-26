@@ -230,7 +230,8 @@ theorem tick_close_rel_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
         ((closeEntries now.val adv fresh expired cause r).map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) now.val now.val)
     hRel hslot hup raiseFlags_ro raiseFlags_ao hgen hends hbound
-    hreset hlive (Or.inr hst) (fun h0 => absurd hst h0) hhost hxopen
+    hreset hlive (Or.inr hst) (fun h0 => absurd hst h0) hhost
+    (closeEvs_no_wire_close_of_close (closeEntries_close now.val adv fresh expired cause r)) hxopen
     (by rw [hnow]; exact hxtime) hsilent (by rw [hnow]; exact htime) howed hprs hpend' hR hRows oldNotBefore oldDue ?_)
   intro hold
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft4⟩ := hold.slot_wf

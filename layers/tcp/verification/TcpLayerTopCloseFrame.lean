@@ -283,7 +283,12 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
   have hc := hrel.clock_inv
   have hq := hrel.host_queue
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
-  refine { kept := hk, clock_inv := ?_, host_queue := ?_, witness := ⟨cs, ?_, ?_, ?_, ?_⟩ }
+  refine
+    { kept := hk
+      clock_inv := ?_
+      host_queue := ?_
+      witness := ⟨cs, ?_, ?_, ?_, ?_⟩
+      no_wire_close := hl.host.symm ▸ hrel.no_wire_close }
   · -- ClockInv
     refine
       { key_eq := hs.key.trans hc.key_eq

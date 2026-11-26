@@ -134,12 +134,12 @@ native call history uses the application entry for CLOSE. -/
 theorem established_no_close_requested {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rows : RowsInv mem laws config key s cs l)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (active : ActiveRowInc mem laws s cs l i row inc) (established : row.state = .Established)
-    (origin : NoWireClose (toHostLog l)) :
+    (rel : TcpTopRel mem laws config key s l h) :
     ∀ t, Event.closeRequested t ∉ inc.proto := by
   obtain ⟨slot, _, last, matched⟩ := active
   have tuple : HasFourTuple row.state := by rw [established]; trivial
@@ -149,7 +149,7 @@ theorem established_no_close_requested {M Bf Rn Rw Ow : Type}
   have record := reads.1 _ matched.in_names
   obtain ⟨tag, member, shape⟩ := TcpLayerTopHandshakeHostLog.wire_close_origin record
     (List.mem_of_getLast? last) wire
-  exact origin _ tag t (mem_subLog member) shape
+  exact rel.no_wire_close _ tag t (mem_subLog member) shape
 
 #print axioms established_no_close_requested
 

@@ -49,6 +49,25 @@ theorem toHostLog_closeEvs (nm : Nat) (p : Lookup.Pair AddressesRoutes.Address) 
     have ih := toHostLog_closeEvs nm p rest
     cases e <;> simp only [List.map_cons, closeEv, toHostLog, ih] <;> rfl
 
+theorem closeEvs_no_wire_close {nm : Nat} {p : Lookup.Pair AddressesRoutes.Address}
+    {es : List (Entry Msg)}
+    (safe : ∀ e ∈ es, ∀ t, e ≠ .wire (.closeRequested t)) :
+    NoWireClose (toHostLog (es.map (closeEv nm p))) := by
+  rw [toHostLog_closeEvs]
+  apply NoWireClose.taggedList
+  intro tag member t
+  obtain ⟨entry, present, rfl⟩ := List.mem_map.mp member
+  intro same
+  exact safe entry present t (Ev.entry.inj same)
+
+theorem closeEvs_no_wire_close_of_close {nm t : Nat} {p : Lookup.Pair AddressesRoutes.Address}
+    {es : List (Entry Msg)}
+    (closes : ∀ e ∈ es, CloseEntry t e) : NoWireClose (toHostLog (es.map (closeEv nm p))) := by
+  apply closeEvs_no_wire_close
+  intro e member _
+  rcases closes e member with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl <;>
+    intro equal <;> cases equal
+
 theorem closeEntry_quiet {t : Nat} {e : Entry Msg} (h : CloseEntry t e) : QuietEntry e := by
   rcases h with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl <;> trivial
 

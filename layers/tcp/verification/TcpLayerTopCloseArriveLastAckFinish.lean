@@ -966,7 +966,26 @@ theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
           TcpProtoSpec.Ev.down]
       rw [hdowns, hmade]; exact hd
   have hrel' : TcpTopRel mem laws config key s' l' (h ++ [.below b]) :=
-    { kept := hkept', clock_inv := hClk', host_queue := hQ', witness := ⟨cs', hR', hRows', hNb', hDue'⟩ }
+    { kept := hkept'
+      clock_inv := hClk'
+      host_queue := hQ'
+      witness := ⟨cs', hR', hRows', hNb', hDue'⟩
+      no_wire_close := by
+        rw [hhost_eq]
+        apply hrel.no_wire_close.append
+        apply NoWireClose.taggedList
+        intro tag member _
+        rcases List.mem_append.mp member with earlier | report
+        · rcases List.mem_cons.mp earlier with rfl | reacted
+          · intro equal; cases equal
+          · obtain ⟨entry, inQs, rfl⟩ := List.mem_map.mp reacted
+            rcases List.mem_append.mp inQs with reaction | close
+            · rcases (hrsE entry reaction).1 with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
+                intro equal <;> cases equal
+            · obtain rfl := List.mem_singleton.mp close
+              intro equal; cases equal
+        · obtain rfl := List.mem_singleton.mp report
+          intro equal; cases equal }
   -- `OnTime`
   have honTime : OnTime (tcpHostForm config.receive_bytes key) l es
       ((tcpHostForm config.receive_bytes key).clock l now)
