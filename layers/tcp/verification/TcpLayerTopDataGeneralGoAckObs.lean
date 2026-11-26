@@ -1,5 +1,6 @@
 import TcpLayerTopDataRfcRx
 import TcpLayerTopDataGeneralGoLog
+import TcpLayerTopDataProcPos
 
 /-! # The protocol log after an ACK's burst (`TcpLayerTopDataGeneralGoAckObs`)
 
@@ -117,5 +118,54 @@ theorem observers_after (a : Agreed) (p : List Event) (x : Rx) (ws : List Event)
   · unfold ourFinSeq; rw [htxs]
   · intro t; unfold bytesSent; rw [htxs]
   · rw [rxs_cwnd _ _ hws, rxs_snoc_received]
+
+/-- A selected Karn marker identifies a real send newly acknowledged by
+this receive, with the same elapsed time as the native observation. -/
+theorem karn_sample_history {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
+    {x : Rx} {ack : Nat}
+    (matched : RowMatchesInc lwB lwE l nm c inc)
+    (four : HasFourTuple c.state) (active : c.karn.active = true)
+    (issUna : c.send.iss.val ≤ c.send.una.val)
+    (flight : c.send.max.val - c.send.una.val < 2147483648)
+    (ackMarker : c.karn.seq.val ≤ ack) (ackMax : ack ≤ c.send.max.val)
+    (postUna : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack)
+    (clock : x.t = c.now.val) :
+    acksNew inc.agreed inc.proto x = true ∧
+      ∃ i s n, i < (entries inc.log).length ∧ (entries inc.log)[i]? = some (.sent s n) ∧
+        streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true ∧
+        (∃ y, occupies s.seg y = true ∧ outstanding (sndState inc.agreed inc.proto) y = true ∧
+          lt32 y (sndState inc.agreed (inc.proto ++ [.received x])).una = true) ∧
+        c.now.val - c.karn.sent_at.val = x.t - s.t ∧ sentOnce inc.agreed (entries inc.log) i s := by
+  obtain ⟨unaMarker, markerMax, i, sent, n, index, entry, time, stream, once, occupies⟩ :=
+    (matched.karn_sync four).1 active
+  obtain ⟨iss, una, maxSeq, _⟩ := matched.snd_sync four (by omega)
+  have serial (a b : Nat) (ordered : a < b) (span : b - a < 2147483648) :
+      lt32 (UInt32.ofNat a) (UInt32.ofNat b) = true := by
+    rw [← TcpProtoSpec.SerialEquivalence.lt32_eq]
+    simp only [TcpProtoSpec.Before.lt32,
+      TcpLayerTopDataProcPos.ofNat32_sub_toNat (Nat.le_of_lt ordered) (by omega),
+      Bool.and_eq_true, decide_eq_true_eq]
+    constructor <;> omega
+  refine ⟨?_, i, sent, n, index, entry, stream,
+    ⟨UInt32.ofNat (c.karn.seq.val - 1), occupies, ?_, ?_⟩, ?_, once⟩
+  · unfold acksNew
+    rw [una, postUna]
+    exact serial _ _ (by omega) (by omega)
+  · unfold outstanding
+    rw [iss, una, maxSeq]
+    simp only [Option.isSome_some, Bool.true_and]
+    rw [TcpLayerTopDataProcPos.inRange32_iff_nat,
+      TcpLayerTopDataProcPos.ofNat32_sub_toNat (by omega) (by omega),
+      TcpLayerTopDataProcPos.ofNat32_sub_toNat (by omega) (by omega)]
+    omega
+  · rw [postUna]
+    exact serial _ _ (by omega) (by omega)
+  · rw [clock, time]
+
+#print axioms karn_sample_history
 
 end TcpLayerTopDataGeneralGoAckObs
