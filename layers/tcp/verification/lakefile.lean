@@ -543,6 +543,10 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 
 -- Phase 2 Data: the same-ACK slice of GoStep from the host take call.
 @[default_target] lean_lib TcpLayerTopDataGeneralGoHost
+-- Phase 2 Data: the same-ACK slice with retrans_timer_ge_lastSend proved and the other open fields named.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoSameAck
+-- Phase 2 Data: the same-ACK slice's processed arrival with its reaction entries after the receive.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoReact
 
 -- Phase 2 Data: the advancing-ACK slice of GoStep (the receive tail and the processed row).
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAdvTail
