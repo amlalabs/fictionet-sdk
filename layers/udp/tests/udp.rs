@@ -573,6 +573,67 @@ fn a_datagram_goes_from_any_host_address_and_not_from_a_foreign_one() {
     assert!(Udp::<Heap>::new(&CONFIG, &HostConfig::ZERO, arenas).is_none());
 }
 
+/// A host that holds an IPv4 address only among its other addresses, with
+/// no interface source address, sends from it as any host does: the layer
+/// takes the first held IPv4 address as its source whenever the addresses
+/// change, so the send is never a `DHCPv4` initialization one (RFC 1122
+/// section 3.2.1.3 (a): only a host that does not know its address yet
+/// sends from 0.0.0.0).
+#[test]
+fn a_held_address_without_a_primary_sends_normally() {
+    const OTHER: u32 = 0x0a00_0003;
+    let (you, other) = (Address::v4(YOU), Address::v4(OTHER));
+    let held = Addresses {
+        v4: [0, OTHER, 0, 0],
+        v6: [0; 4],
+    };
+    let host = HostConfig {
+        size4_max: 1480,
+        ..HostConfig::ZERO
+    };
+    let made = Udp::<Heap>::new(
+        &CONFIG,
+        &host,
+        Arenas {
+            rows: vec![row(0), row(0)],
+            addresses: held,
+        },
+    )
+    .expect("arenas fit");
+    let mut synced = layer();
+    synced.size4_max = 1480;
+    synced.addresses = held;
+    synced.check_sources();
+    for mut u in [made, synced] {
+        let mut scratch = [0u8; 64];
+        assert!(matches!(
+            u.call(
+                0,
+                ToUdp::Send(SendRequest {
+                    src_port: 80,
+                    source: Some(other),
+                    destination: you,
+                    dst_port: 4000,
+                    data: b"held",
+                    options: &[],
+                    ttl: None,
+                    tos: None,
+                    dont_fragment: false,
+                    checksum_off: false,
+                }),
+                &mut scratch
+            ),
+            Some(FromUdp::Sent(SendOutcome::Sent { o, .. })) if !o.initializing
+        ));
+        let h = u.prepare(0).expect("the address is the host's");
+        assert!(!h.requested.initializing);
+        assert_eq!(h.requested.source, other);
+        let mut buf = vec![0u8; h.len];
+        u.emit(0, &mut buf);
+        assert_eq!(buf, udp(other, you, 80, 4000, b"held", Checksum::Computed));
+    }
+}
+
 /// A bind checks the bound address once, and a datagram queued from it
 /// goes without looking it up again; when the host's addresses change and
 /// the bound one is gone, the socket's source is no longer checked, and

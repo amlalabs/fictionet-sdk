@@ -827,7 +827,7 @@ impl<M: Memory> Udp<M> {
             rows,
             turn: 0,
             chosen: usize::MAX,
-            source4: host.source4,
+            source4: source4_of(host.source4, addresses.as_ref()),
             source6: host.source6,
             addresses,
             size4_max: host.size4_max,
@@ -896,6 +896,25 @@ const fn any_group(addresses: &Addresses) -> bool {
         at += 1;
     }
     false
+}
+
+/// The interface's IPv4 source address: `source4`, or while that is `0`
+/// the first of `addresses` that is not a group address, so a host that
+/// holds an IPv4 address never sends as one that does not know its address
+/// yet (RFC 1122 section 3.2.1.3 (a)).
+const fn source4_of(source4: u32, addresses: &Addresses) -> u32 {
+    if source4 != 0 {
+        return source4;
+    }
+    let mut at = 0;
+    while at < ADDRESSES {
+        let a = addresses.v4[at];
+        if (a != 0) & !group4(a) {
+            return a;
+        }
+        at += 1;
+    }
+    0
 }
 
 /// Whether `a` is one of `addresses`, `0` never.
@@ -1480,11 +1499,14 @@ impl<M: Memory> Udp<M> {
         holds(self.source4, self.source6, self.addresses.as_ref(), a)
     }
 
-    /// Checks every socket's bound local address against the host's
-    /// addresses (`Socket::check_source`): called when they change.
+    /// Takes the first held IPv4 address as the source while there is none
+    /// (`source4_of`) and checks every socket's bound local address against
+    /// the host's addresses (`Socket::check_source`): called when they
+    /// change.
     #[cold]
     #[inline(never)]
     pub fn check_sources(&mut self) {
+        self.source4 = source4_of(self.source4, self.addresses.as_ref());
         let count = self.rows.count();
         let mut at = 0;
         while at < count {
