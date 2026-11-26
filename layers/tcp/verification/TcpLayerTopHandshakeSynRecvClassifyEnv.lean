@@ -176,6 +176,10 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
       (hstep : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len =
         ok (.Reset (.Reset sg.ack), c))
       (hrow : c' = { c with owes := c.ack_owed || c.owes })
+      (hack : arv.segment.header.flags.ack = true)
+      (hrst0 : arv.segment.header.flags.rst = false)
+      (hrange : ∃ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack ∧
+        c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.una.val)
   /-- An acceptable <ACK> past SND.UNA: the row goes to ESTABLISHED (or
   FIN-WAIT-1, `synAckedRow`) and `arrive_ack_with` runs on that row;
   `.process` meets `ActionOk` whatever the processing decides. A `Step` other
