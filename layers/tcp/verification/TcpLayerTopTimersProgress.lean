@@ -1682,6 +1682,144 @@ theorem slotInv_denied_ack_selected
 
 #print axioms slotInv_denied_ack_selected
 
+private theorem offer_fresh_native
+    {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row next : conn.Conn Bf Rn}
+    {back : Option (conn.Conn Bf Rn) → Rw} {built : output.Built} {len : Usize}
+    (now : U64)
+    (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (notDue : row.timers.wake < seq.FAR → effNow s now < row.timers.wake)
+    (owes : row.owes = true) (noReset : row.reset = .None)
+    (planRun : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) = ok (1#u8, next, built))
+    (builtLen : output.Built.length built = ok len) :
+    Tcp.offer mem s i now = ok (some len, { s with
+      rows := back (some next), prepared := .Row i, built := built, clock := effNow s now }) := by
+  have restore : ({ row with owes := true, reset := .None } : conn.Conn Bf Rn) = row := by
+    rw [← owes, ← noReset]
+  unfold Tcp.offer
+  rw [mutable, bind_ok]
+  simp only [uncurry_apply_pair]
+  have future (finite : row.timers.wake < seq.FAR) :
+      ¬ row.timers.wake ≤ effNow s now := Nat.not_le_of_lt (notDue finite)
+  by_cases finite : row.timers.wake < seq.FAR
+  all_goals
+    simp only [finite, ↓reduceIte, offer_effective_clock, bind_ok, future, owes, noReset,
+      uncurry_apply_pair, restore]
+    unfold effNow at planRun ⊢
+    by_cases advance : now > s.clock
+    all_goals
+      simp only [advance, ↓reduceIte, bind_ok, uncurry_apply_pair] at planRun ⊢
+      rw [planRun, bind_ok]
+      simp only [uncurry_apply_pair, builtLen, bind_ok]
+      rfl
+
+#print axioms offer_fresh_native
+
+private theorem plan_row_fresh
+    (row : conn.Conn Bf Rn) (key : Std.Array U8 32#usize)
+    (stored : output.Built) (now : U64) (plan : output.Plan) (built : output.Built)
+    (clock : row.now.val ≤ now.val)
+    (seated : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false)
+    (planned : planOf mem row = ok (.Segment plan))
+    (fresh : plan.seq < row.send.max →
+      ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = false)
+    (encoded : output.Conn.build mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := now } plan = ok (some built)) :
+    plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row key stored now =
+      ok (1#u8, { row with now := now }, built) := by
+  have update : (if now > row.now then ok now else ok row.now) = ok now := by
+    split
+    · rfl
+    · have notEarlier : ¬ row.now.val < now.val := by assumption
+      rw [show row.now = now by apply UScalar.eq_of_val_eq; omega]
+  change output.Conn.plan _ _ _ _ row = ok (output.Planned.Segment plan) at planned
+  unfold plan_row
+  simp only [seated, bind_ok, Bool.false_eq_true, ↓reduceIte, planned]
+  by_cases earlier : plan.seq < row.send.max
+  · simp only [earlier, ↓reduceIte, lift, bind_ok, fresh earlier, Bool.false_eq_true, update, encoded]
+  · simp only [earlier, ↓reduceIte, update, bind_ok, encoded]
+
+/-- A non-due row preparing fresh output or an ACK updates its clock and
+keeps the current connection history until the selected segment goes. -/
+theorem offer_fresh_records
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
+    (now : U64) (relation : TcpTopRel mem laws config key s l h)
+    (slot : SlotSome mem s i row)
+    (mutable : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back))
+    (notDue : row.timers.wake < seq.FAR → effNow s now < row.timers.wake)
+    (owes : row.owes = true) (noReset : row.reset = .None)
+    (seated : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false)
+    (plan : output.Plan) (planned : planOf mem row = ok (.Segment plan))
+    (fresh : plan.seq < row.send.max →
+      ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = false)
+    (built : output.Built) (len : Usize)
+    (encoded : output.Conn.build mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := effNow s now } plan = ok (some built))
+    (length : output.Built.length built = ok len) :
+    let r := tcpHostForm config.receive_bytes key
+    let es : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+    let nextRow : conn.Conn Bf Rn := { row with now := effNow s now }
+    let after : Tcp M Bf Rn Rw Ow := { s with
+      rows := back (some nextRow), prepared := .Row i, built := built, clock := effNow s now }
+    Tcp.offer mem s i now = ok (some len, after) ∧
+    TcpTopRel mem laws config key after (l ++ es) h ∧
+    SlotSome mem after i nextRow ∧
+    r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+  intro r es nextRow after
+  have clock : row.now.val ≤ (effNow s now).val := by
+    have prior := relation.clock_inv.row_now_le i row slot
+    rw [effNow_val]
+    exact prior.trans (Nat.le_max_right _ _)
+  have planRun :=
+    plan_row_fresh mem row s.key s.built (effNow s now) plan built clock seated planned fresh encoded
+  have run : Tcp.offer mem s i now = ok (some len, after) :=
+    offer_fresh_native mem now mutable notDue owes noReset planRun length
+  obtain ⟨steppedRel, atClock, timely⟩ := TcpLayerTopTimersReset.step_clock_rel now relation
+  have sameRows : (stepped s now).rows = s.rows := by
+    unfold stepped
+    split <;> rfl
+  have slotAtClock : SlotSome mem (stepped s now) i row := by
+    unfold SlotSome
+    rw [sameRows]
+    exact slot
+  have mutableAtClock : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+      (stepped s now).rows i = ok (some row, back) := by rwa [sameRows]
+  obtain ⟨sameCount, readBack⟩ :=
+    laws.rows.2.1 (stepped s now).rows i row back mutableAtClock nextRow
+  have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i nextRow := by
+    refine { clock := (stepped_clock s now).symm
+             owed := ?_, owed_start := ?_, owed_len := ?_, key_eq := ?_, turn := ?_
+             deferred_mask := ?_, deferred_at := ?_, count := sameCount
+             other := ?_, at_row := ?_ }
+    all_goals first
+      | intro j different
+        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some nextRow)) j = _
+        rw [readBack]
+        simp only [different, ↓reduceIte]
+      | change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some nextRow)) i = _
+        rw [readBack]
+        simp
+      | unfold after stepped
+        split <;> rfl
+  have kept := TcpLayerTopHandshakeSynRecvFrontNow.rel_row_now_bump steppedRel slotAtClock update
+    (by unfold after stepped; split <;> rfl) (by unfold after stepped; split <;> rfl)
+    clock (by rw [stepped_clock])
+  obtain ⟨count, counted, inside, _⟩ := slotAtClock
+  exact ⟨run, kept, ⟨count, update.count.trans counted, inside, update.at_row⟩, atClock, timely⟩
+
+#print axioms offer_fresh_records
+
 /-- A non-due offer that selects an acknowledgment after retransmission denial
 writes the real prepared row and keeps the same chosen connection histories.
 Only the effective host-clock event is appended; no transmission is credited. -/
