@@ -1020,14 +1020,13 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
     {i : Usize} {row : conn.Conn Bf Rn}
     (hsame : SameRows mem rows' s.rows)
-    (hdec : fictionet_proto_tcp.segment.decode net bytes = ok (.Ok decoded))
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok seg)
     (hign : syn_ignored seg.flags syns net = ok false)
     (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i))
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row))
     (htw : row.state = conn.State.TimeWait)
     (hrfin : row.recv.fin = true)
-    (hfin_sent : ∃ at', row.send.fin = conn.Fin.Sent at')
     (hB : 4294967296 ≤ row.recv.next.val) (hrx_lim : row.recv.next.val < seq.LIMIT.val)
     (hW : row.recv.edge.val - row.recv.next.val ≤ 1073741824)
     (huna_lim : row.send.una.val < seq.LIMIT.val) (hsh : row.agreed.send_shift.val ≤ 14)
@@ -1042,14 +1041,11 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
       min row.timers.retransmit.val (min row.timers.ack.val
         (min row.timers.time_wait.val (min row.timers.persist.val row.timers.idle.val))))
     (hrep_sound : row.reports.pending = true → s.reports_owed = true)
+    (hadv_sound : row.retrans.negative_advice_owed = true → s.advice_owed = true)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok row.ends)
     (hno_reop : canReopenTw row seg = false) :
     ∃ row2 c' rows_final,
       TwLiveStep row row2 now1 ∧
-      (row.idle = conn.Idle.On →
-        row2.timers.idle = seq.FAR ∧ row2.keep_alive_at = seq.FAR ∧
-        row2.user_timeout_at = seq.FAR ∧ row2.keep_alive_owed = conn.KeepAlive.No ∧
-        row2.probes_unanswered = 0#u8) ∧
       arrive.Conn.arrive_open_with
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -1077,9 +1073,9 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
     rw [hsame.2 i]; exact hrow
   have hnot_idl : ¬ (row.timers.idle.val < seq.FAR.val ∧ row.timers.idle.val ≤ now1.val) := by
     rw [hidle_eq]; exact hnot_ut
-  obtain ⟨row1, rows1, htick, hst1, hka1, -, -, hntw1, hnidl1, hcnt1, hget1_i, hget1_ne⟩ :=
+  obtain ⟨row1, rows1, htick, hst1, hka1, hut1, hid1, hntw1, hnidl1, hcnt1, hget1_i, hget1_ne⟩ :=
     tick_row_for_take_timeWait_live_step mem laws s1 i row now1 hrow1_get htw hnow hnot_tw
-      hnot_idl huna_max hka_far hwake0 hrep_sound
+      hnot_idl hidle_eq huna_max hka_far hwake0 hrep_sound hadv_sound
   obtain ⟨o1, back1, ho1, hrm1⟩ := laws.rows.1 rows1 i
   rw [hget1_i] at ho1; obtain rfl := Result.ok_injective ho1
   have huna1 : row1.send.una = row1.send.max := by rw [hst1.pres.send]; exact huna_max
@@ -1098,7 +1094,8 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
         tick_timeWait_live_step
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          row1 now1 hst1.pres.state hntw1 hnidl1 huna1 hka1 hst1.wake_eq
+          row1 now1 hst1.pres.state hntw1 hnidl1 (by rw [hid1, hut1]; exact hidle_eq) huna1 hka1
+          hst1.wake_eq
       exact ⟨r1b, hr1b, hst1b, hntw1b⟩
     · simp only [hw, decide_false, Bool.false_eq_true, ↓reduceIte]
       exact ⟨{ row1 with now := now1 }, rfl,
@@ -1113,17 +1110,11 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
           probes_le := le_refl _ },
         hntw1⟩
   obtain ⟨row1b, hrun1b, hst1b, hntw1b⟩ := hrow1_step
-  have huna1b : row1b.send.una = row1b.send.max := by rw [hst1b.pres.send]; exact huna1
-  obtain ⟨row2, hheard, hst2, hidle2⟩ := heard_timeWait_live_step
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row1b now1 hst1b.pres.state hst1b.pres.now huna1b hst1b.wake_eq
-  have hst02 : TwLiveStep row row2 now1 := hst1.trans (hst1b.trans hst2)
-  have htw_far_f : ((now1 = seq.FAR) && row2.reopen.tw_at_far) = false := by
+  have hst02 : TwLiveStep row row1b now1 := hst1.trans hst1b
+  have htw_far_f : ((now1 = seq.FAR) && row1b.reopen.tw_at_far) = false := by
     unfold isTimeWaitDue at hntw1b
     rw [hst1b.pres.state] at hntw1b
     simp only [Bool.true_and, Bool.or_eq_false_iff, Bool.and_eq_false_iff] at hntw1b
-    rw [hst2.pres.reopen]
     cases h1 : decide (now1 = seq.FAR) <;> cases h2 : row1b.reopen.tw_at_far
     · rfl
     · rfl
@@ -1132,76 +1123,145 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
       rcases hntw1b.2 with hf | hf
       · simp [h1] at hf
       · rw [h2] at hf; cases hf
-  have hno_reop2 : canReopenTw row2 seg = false := by
-    unfold canReopenTw at hno_reop ⊢
-    rw [hst02.pres.state, htw, hst02.pres.send, hst02.pres.recv, hst02.pres.agreed, hst02.pres.ts_recent] at *
-    exact hno_reop
-  obtain ⟨cm1, -, -, hwith⟩ := arrive_open_with_tw_spec
+  -- `canReopenTw` reads `ack_owed` and the ACK timer, which the tick only raises together
+  have hno_reop2 : canReopenTw row1b seg = false := by
+    cases hao2 : row1b.ack_owed
+    · have hao : row.ack_owed = false := by
+        cases h : row.ack_owed
+        · rfl
+        · rw [hst02.ack_owed_mono h] at hao2; cases hao2
+      have hack : row1b.timers.ack = row.timers.ack := by
+        rcases hst02.ack_eq_or_owed with h | ⟨_, h, _⟩
+        · exact h
+        · rw [h] at hao2; cases hao2
+      unfold canReopenTw at hno_reop ⊢
+      rw [hst02.pres.state, hst02.pres.send, hst02.pres.recv, hst02.pres.agreed,
+        hst02.pres.ts_recent, hao2, hack]
+      rw [htw, hao] at hno_reop
+      exact hno_reop
+    · unfold canReopenTw; rw [hao2]; simp
+  have hp3 : row1b.state ≠ conn.State.Established ∨ ((seg.flags &&& arrive.FIN) != 0#u8) = true :=
+    Or.inl (by rw [hst02.pres.state]; intro h; cases h)
+  have hred := TcpLayerTopCloseArriveSyncSpec.arrive_open_with_reduce_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row2 decoded seg bytes row.ends ce now1 hst02.pres.state hno_reop2
-    (by rw [hst02.pres.send]; exact huna_max) (by rw [hst02.pres.send]; exact huna_lim)
-  set c1_w : conn.Conn Bf Rn :=
-    if (match row2.agreed.sack with | .On => true | .Off => false) &&
-        (decoded.options.sack_len > 0#u8) && ((seg.flags &&& arrive.ACK) != 0#u8)
-      then { row2 with cold_mask := cm1 } else row2
-  have hc1_st : c1_w.state = conn.State.TimeWait := by
-    dsimp only [c1_w]; split_ifs <;> exact hst02.pres.state
-  have hc1_rfin : c1_w.recv.fin = true := by
-    dsimp only [c1_w]; split_ifs <;> rw [hst02.pres.recv] <;> exact hrfin
-  have hc1_fsent : ∃ at', c1_w.send.fin = conn.Fin.Sent at' := by
-    dsimp only [c1_w]; split_ifs <;> rw [hst02.pres.send] <;> exact hfin_sent
-  have hc1_B : 4294967296 ≤ c1_w.recv.next.val := by
-    dsimp only [c1_w]; split_ifs <;> rw [hst02.pres.recv] <;> exact hB
-  have hc1_rxl : c1_w.recv.next.val < seq.LIMIT.val := by
-    dsimp only [c1_w]; split_ifs <;> rw [hst02.pres.recv] <;> exact hrx_lim
-  have hc1_W : c1_w.recv.edge.val - c1_w.recv.next.val ≤ 1073741824 := by
-    dsimp only [c1_w]; split_ifs <;> rw [hst02.pres.recv] <;> exact hW
-  have hc1_una : c1_w.send.una.val < seq.LIMIT.val := by
-    dsimp only [c1_w]; split_ifs <;> rw [hst02.pres.send] <;> exact huna_lim
-  have hc1_sh : c1_w.agreed.send_shift.val ≤ 14 := by
-    dsimp only [c1_w]; split_ifs <;> rw [hst02.pres.agreed] <;> exact hsh
-  obtain ⟨c2, hgen, -, -⟩ := arrive_open_general_tw_spec
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    c1_w seg bytes hc1_st hc1_rfin hc1_fsent hc1_B hc1_rxl hc1_W hc1_una hc1_sh htext
-  obtain ⟨c', haow, -, -⟩ := hwith c2 hgen
+    row1b decoded seg bytes row.ends ce now1 hno_reop2 hp3
+  dsimp only at hred
+  have hns : row1b.state ≠ conn.State.SynReceived := by rw [hst02.pres.state]; intro h; cases h
+  have hB2 : 4294967296 ≤ row1b.recv.next.val := by rw [hst02.pres.recv]; exact hB
+  have hrx2 : row1b.recv.next.val < seq.LIMIT.val := by rw [hst02.pres.recv]; exact hrx_lim
+  have hW2 : row1b.recv.edge.val - row1b.recv.next.val ≤ 1073741824 := by rw [hst02.pres.recv]; exact hW
+  have hack_all : ∀ (sk : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (skl : U8),
+      ∃ step c2, arrive.Conn.arrive_ack_with
+          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+          row1b seg sk skl = ok (step, c2) ∧
+        step ≠ arrive.Step.Reset (arrive.Reply.Reset seg.ack) ∧
+        (∀ r, step ≠ arrive.Step.Reset r) ∧
+        (step = arrive.Step.Go →
+          c2.recv.next.val < seq.LIMIT.val ∧
+          ∀ c5 : conn.Conn Bf Rn,
+            c5.state = c2.state → c5.recv = c2.recv → c5.send = c2.send →
+            c5.agreed = c2.agreed → c5.now = c2.now → c5.idle = c2.idle →
+            ∃ c6, arrive.Conn.arrive_text
+              mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+              mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+              c5 seg bytes = ok c6) := by
+    intro sk skl
+    obtain ⟨ack, -, step, c2, hacw, hbad, hgood⟩ :=
+      TcpLayerTopCloseArriveSyncSpec.arrive_ack_with_tw_spec
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        row1b seg sk skl hst02.pres.state (by rw [hst02.pres.send]; exact huna_lim)
+        (by rw [hst02.pres.agreed]; exact hsh)
+    have hstep : step = arrive.Step.Drop ∨
+        (step = arrive.Step.Go ∧ c2.state = row1b.state ∧ c2.recv = row1b.recv) := by
+      by_cases hb : ack.val < row1b.send.una.val - row1b.send.max_window.val ∨ ack.val > row1b.send.max.val
+      · exact Or.inl (hbad hb).1
+      · obtain ⟨hs, maxw', hc2, -⟩ := hgood hb
+        subst hc2
+        exact Or.inr ⟨hs, rfl, rfl⟩
+    refine ⟨step, c2, hacw, ?_, ?_, ?_⟩
+    · rcases hstep with h | ⟨h, -⟩ <;> rw [h] <;> intro h' <;> cases h'
+    · intro r; rcases hstep with h | ⟨h, -⟩ <;> rw [h] <;> intro h' <;> cases h'
+    · intro hgo
+      rcases hstep with h | ⟨-, hst, hrecv⟩
+      · rw [h] at hgo; cases hgo
+      · refine ⟨by rw [hrecv]; exact hrx2, fun c5 h5st h5recv _ _ _ _ => ?_⟩
+        obtain ⟨c6, hc6, -, -⟩ := arrive_text_tw_spec
+          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+          c5 seg bytes (by rw [h5st, hst]; exact hst02.pres.state)
+          (by rw [h5recv, hrecv, hst02.pres.recv]; exact hrfin)
+          (by rw [h5recv, hrecv]; exact hrx2)
+        exact ⟨c6, hc6⟩
+  obtain ⟨c', haow⟩ : ∃ c', arrive.Conn.arrive_open_with
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row1b decoded seg bytes row.ends ce now1 = ok (arrive.Reply.None, c') := by
+    rw [hred]
+    obtain ⟨-, -, c', hgen, -⟩ := TcpLayerTopCloseArriveSyncSpec.arrive_open_general_with_sync_spec
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row1b seg bytes _ _ _ hns hB2 hrx2 hW2 htext (fun _ _ _ _ => hack_all _ _)
+    exact ⟨c', hgen⟩
+  have hrow1_tw : ({ row1 with state := conn.State.TimeWait } : conn.Conn Bf Rn) = row1 := by
+    rw [← hst1.pres.state]
   have harr_rw : arrive_row_with
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row1 decoded seg bytes net decoded.fields.source_port decoded.fields.destination_port ce now1 =
+      row1 s.key decoded seg bytes net decoded.fields.source_port decoded.fields.destination_port ce now1 =
       ok (arrive.Reply.None, c') := by
     unfold arrive_row_with
     have hi_eq : (if now1 > row1.now then ok now1 else ok row1.now) = ok now1 := by
       rw [hst1.pres.now]; simp
-    rw [hi_eq, bind_ok, seq_reached_eq_tw, bind_ok, hrun1b, bind_ok, hheard, bind_ok, hst2.pres.state]
+    rw [hi_eq, bind_ok, seq_reached_eq_tw, bind_ok, hrun1b, bind_ok, hst1b.pres.state]
     simp only [htw_far_f, Bool.false_eq_true, ↓reduceIte, hends, bind_ok, haow]
   obtain ⟨hcnt2, hupd2⟩ := laws.rows.2.1 rows1 i row1 back1 hrm1 c'
-  have hwo_false : Tcp.row_would_owe_reset mem s1 i seg now1 = ok false := by
-    have hcl : IsClosingState row.state ∨ IsOpenDataState row.state := Or.inl (by rw [htw]; trivial)
-    rw [row_would_owe_reset_phase3_spec mem s1 i row seg now1 hrow1_get hcl]
-    have hnot_lt : ¬ (row.send.una.val < row.send.max.val) := by rw [huna_max]; omega
-    simp [hnot_tw, hnot_lt, hnot_ut]
+  have hwo_false : Tcp.row_would_owe_reset mem { s1 with rows := rows1 } i seg = ok false :=
+    row_would_owe_reset_phase3_spec mem { s1 with rows := rows1 } i row1 seg hget1_i
+      (Or.inl (by rw [hst1.pres.state]; trivial))
   have hrep_if : (if c'.reports.pending = true then ok true else ok s.reports_owed) =
       ok (if c'.reports.pending = true then true else s.reports_owed) := by
     cases c'.reports.pending <;> rfl
-  refine ⟨row2, c', back1 (some c'), hst02,
-    fun hon => hidle2 (by rw [hst1b.pres.idle, hst1.pres.idle]; exact hon),
-    haow, ?_,
+  refine ⟨row1b, c', back1 (some c'), hst02, haow, ?_,
     hcnt2.trans (hcnt1.trans hsame.1),
     by simpa using hupd2 i,
     fun j hj => by rw [hupd2 j]; simp only [hj, ↓reduceIte]; rw [hget1_ne j hj]; exact hsame.2 j⟩
   unfold Tcp.take_general
   rw [hsc1, bind_ok]
-  simp only [uncurry_apply_pair, hdec, hseg, hign, hfind1, (owedLaw laws).as_ref, bind_ok,
-    Bool.false_eq_true, ↓reduceIte]
-  split
-  · simp only [hwo_false, Bool.false_eq_true, ↓reduceIte, htick, bind_ok, uncurry_apply_pair,
-      hrm1, harr_rw]
-    cases c'.state <;> simp [tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1]
-  · simp only [Bool.false_eq_true, ↓reduceIte, htick, bind_ok, uncurry_apply_pair,
-      hrm1, harr_rw]
-    cases c'.state <;> simp [tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1]
+  cases hsp : seg.stamps with
+  | none =>
+    have hso : ({ seg with stamps := none } : arrive.Seg) = seg := by rw [← hsp]
+    simp only [uncurry_apply_pair, hdec, hseg, hign, hsp, hso, hfind1, (owedLaw laws).as_ref, bind_ok,
+      Bool.false_eq_true, ↓reduceIte, htick]
+    split
+    · simp only [hwo_false, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair,
+        hrm1, hst1.pres.state, hrow1_tw]
+      rw [harr_rw]
+      cases hcs : c'.state <;> cases hp : c'.reports.pending <;>
+        simp [hcs, hp, tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1]
+    · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair,
+        hrm1, hst1.pres.state, hrow1_tw]
+      rw [harr_rw]
+      cases hcs : c'.state <;> cases hp : c'.reports.pending <;>
+        simp [hcs, hp, tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1]
+  | some p =>
+    rcases p with ⟨v, e⟩
+    have hso : ({ seg with stamps := some (v, e) } : arrive.Seg) = seg := by rw [← hsp]
+    simp only [uncurry_apply_pair, hdec, hseg, hign, hsp, hso, hfind1, (owedLaw laws).as_ref, bind_ok,
+      Bool.false_eq_true, ↓reduceIte, htick]
+    split
+    · simp only [hwo_false, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair,
+        hrm1, hst1.pres.state, hrow1_tw]
+      rw [harr_rw]
+      cases hcs : c'.state <;> cases hp : c'.reports.pending <;>
+        simp [hcs, hp, tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1]
+    · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair,
+        hrm1, hst1.pres.state, hrow1_tw]
+      rw [harr_rw]
+      cases hcs : c'.state <;> cases hp : c'.reports.pending <;>
+        simp [hcs, hp, tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1]
 
 /-! ## Section 2: Unified Stay / Reset post-state structures & branch classification -/
 
