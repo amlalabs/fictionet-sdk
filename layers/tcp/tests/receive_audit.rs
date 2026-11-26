@@ -403,12 +403,23 @@ fn fin_ahead_of_rcv_nxt_is_taken_when_the_gap_fills() {
 /// zero.
 fn checksum_up(seg: &[u8]) -> u16 {
     let mut sum: u32 = 0;
-    for w in [A >> 16, A & 0xffff, B >> 16, B & 0xffff, 6, seg.len() as u32] {
+    for w in [
+        A >> 16,
+        A & 0xffff,
+        B >> 16,
+        B & 0xffff,
+        6,
+        seg.len() as u32,
+    ] {
         sum += w;
     }
     for (i, pair) in seg.chunks(2).enumerate() {
         let hi = if i == 8 { 0 } else { pair[0] as u32 };
-        let lo = if i == 8 { 0 } else { pair.get(1).copied().unwrap_or(0) as u32 };
+        let lo = if i == 8 {
+            0
+        } else {
+            pair.get(1).copied().unwrap_or(0) as u32
+        };
         sum += (hi << 8) | lo;
     }
     while sum > 0xffff {
