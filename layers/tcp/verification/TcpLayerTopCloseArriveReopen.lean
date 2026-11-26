@@ -161,14 +161,19 @@ private theorem arrive_row_with_reopen_spec {B E : Type}
   exact arrive_open_with_reopen_accepts iR iM eR eM row1b c' decoded seg bytes
     row0.ends ce now1 hcan2 hreop_ok usable
 
-private theorem tx_tos_off_zero {B E : Type}
+private theorem tx_tos_rst_spec {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) (hecn : c.agreed.ecn = conn.Ecn.Off) (htos : c.tos = 0#u8) :
-    conn.Conn.tx_tos iR iM eR eM c 0#u64 0#u64 arrive.RST = ok 0#u8 := by
+    (c : conn.Conn B E) :
+    conn.Conn.tx_tos iR iM eR eM c 0#u64 0#u64 arrive.RST =
+      ok (c.settings.tos &&& 252#u8) := by
   unfold conn.Conn.tx_tos
-  rw [hecn, htos]
-  simp [bind_ok]
+  cases c.incarnation.agreed.ecn with
+  | Off => simp [bind_ok]
+  | On =>
+    have hbit : (arrive.RST &&& (arrive.SYN ||| arrive.RST) != 0#u8) = true := by
+      unfold arrive.SYN arrive.RST; decide
+    simp [bind_ok, lift, hbit]
 
 private theorem take_general_reopen_spec {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
@@ -236,8 +241,8 @@ private theorem take_general_reopen_spec {M Bf Rn Rw Ow : Type}
   have htx_tos : conn.Conn.tx_tos
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      c' 0#u64 0#u64 arrive.RST = ok 0#u8 :=
-    tx_tos_off_zero _ _ _ _ c' hrf.agreed_ecn hrf.tos
+      c' 0#u64 0#u64 arrive.RST = ok (c'.settings.tos &&& 252#u8) :=
+    tx_tos_rst_spec _ _ _ _ c'
   obtain ⟨hcnt2, hupd2⟩ := laws.rows.2.1 rows1 i row1 back1 hrm1 c'
   have hrep_eq : c'.reports.pending = row.reports.pending := by
     simp only [hrf.reports]; exact congrArg conn.Reports.pending htp02.reports
@@ -389,7 +394,35 @@ private theorem reopen_recvOk_old {M Bf Rn Rw Ow : Type}
   have hpf_eq : peerFinSeq inc.agreed inc.proto = some (UInt32.ofNat row.recv.next.val - 1) := by
     have h1 := peerFinSeq_eq_rcvNxt_sub_one het0.2.2.2.2.1 hrs hrs_fd
     rw [← hrs_nxt]; exact h1
-  obtain ⟨hsyn, hack, hrst, hfin, hisSyn, hisInit⟩ := canReopenTw_flags_facts hcan hfl_eq
+  obtain ⟨_, hack, hrst, _, _, hisInit⟩ := canReopenTw_flags_facts hcan hfl_eq
+  have hIncoming : segSpec.tsValues.head? = seg.stamps.map fun pair =>
+      (UInt32.ofNat pair.1.val, UInt32.ofNat pair.2.val) := by
+    rw [tsValues_eq_filterMap, ← hrep.ts, hstmp_eq]
+    cases decoded.options.timestamps <;> rfl
+  have hOld : tsOkNow inc.agreed inc.proto = true →
+      row.agreed.stamps = .On ∧ lastTsVal inc.agreed inc.proto =
+        some (UInt32.ofNat row.ts_recent.val) := by
+    intro hTs
+    have hAgreed : inc.agreed.tsOk = true := by
+      unfold tsOkNow at hTs
+      simp only [Bool.and_eq_true] at hTs
+      exact hTs.1.1.2
+    obtain ⟨_, _, _, hStamps, _, _⟩ := hrmi.agreed_sync h4t (by rw [htw]; intro h; cases h)
+    have hOn : row.agreed.stamps = .On := by
+      rw [hAgreed] at hStamps
+      cases h : row.agreed.stamps <;> simp [h] at hStamps ⊢
+    have hTsRead := hrmi.ts_sync h4t hOn
+    refine ⟨hOn, ?_⟩
+    unfold lastTsVal
+    cases hState : tsState inc.agreed inc.proto with
+    | none =>
+      have existsState := hTsRead.1 (by rw [htw]; intro h; cases h)
+      rw [hState] at existsState
+      cases existsState
+    | some state => exact congrArg some (hTsRead.2.2.2.2.2.2 state hState).1
+  have hHonor := TcpLayerTier1.timeWaitSynFresh_honor row seg inc.agreed inc.proto segSpec
+    (offer := row.settings.offer_timestamps) rfl hseq_eq hpf_eq hIncoming hOld
+    (Bool.and_eq_true_iff.mp hcan).2
   let rcvNxt : UInt32 := UInt32.ofNat row.recv.next.val
   classical
   let inWin : Bool := decide (acceptable rcvNxt 0 segSpec = true ∨
@@ -397,10 +430,16 @@ private theorem reopen_recvOk_old {M Bf Rn Rw Ow : Type}
       acceptable w.1 w.2 segSpec = true)
   let tsVal : Option UInt32 :=
     if tsOkNow inc.agreed inc.proto then (segSpec.tsValues.map (·.1)).head? else none
+  let invalidate : Bool :=
+    match tsState inc.agreed inc.proto with
+    | none => false
+    | some state =>
+      inc.agreed.pawsEnabled && tsOkNow inc.agreed inc.proto &&
+        decide (tsIdleLimitMs < now1.val - state.lastSegmentMs)
   let dPre : RxDecision :=
-    { rcvNxt := rcvNxt, rcvWnd := 0, inWindow := inWin, tsVal := tsVal, invalidate := false,
+    { rcvNxt := rcvNxt, rcvWnd := 0, inWindow := inWin, tsVal := tsVal, invalidate := invalidate,
       rstEcho := none, verdict := .accept, action := .reopen, queued := [],
-      rttSampleTicks := none, ceHonored := false }
+      rttSampleTicks := none, ceHonored := false, timestampOffer := row.settings.offer_timestamps }
   let xPre : Rx :=
     { t := now1.val, bytes := tcpOcts bytes.val,
       arrival := dgArrival dg net segSpec, d := dPre }
@@ -422,24 +461,6 @@ private theorem reopen_recvOk_old {M Bf Rn Rw Ow : Type}
     simp only [x_reop, Rx.seg, dgArrival, d, dPre, Segment.isSynAck, hack, Bool.and_false,
       Bool.false_and, Bool.or_false]
     split <;> simp
-  -- `canReopenTw = true` gives `seqGt = true`
-  have hseqGt : lt32 (UInt32.ofNat row.recv.next.val - 1) segSpec.header.seq = true := by
-    have hcan' := hcan
-    unfold canReopenTw at hcan'
-    rw [htw] at hcan'
-    have hmod_eq : UInt32.ofNat (row.recv.next.val % 4294967296) = UInt32.ofNat row.recv.next.val := by
-      apply UInt32.toNat_inj.mp
-      rw [TcpLayerArrive.ofNat32, TcpLayerArrive.ofNat32]
-      exact Nat.mod_mod _ _
-    simp only [Bool.true_and, Bool.and_eq_true, hmod_eq] at hcan'
-    rw [hseq_eq]
-    cases hst : row.agreed.stamps with
-    | Off => rw [hst] at hcan'; exact hcan'.2
-    | On =>
-      rw [hst] at hcan'
-      cases hts : seg.stamps with
-      | none => rw [hts] at hcan'; exact hcan'.2
-      | some p => rw [hts] at hcan'; exact (Bool.and_eq_true _ _ |>.mp hcan'.2).1
   refine ⟨x_reop, rfl, rfl, rfl, rfl, rfl, ?_⟩
   refine ⟨hrec_net, by simp [x_reop, Rx.seg, dgArrival, d, dPre, hrst], ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [hnot_hs]; simp only [Bool.false_eq_true, ↓reduceIte]
@@ -450,69 +471,18 @@ private theorem reopen_recvOk_old {M Bf Rn Rw Ow : Type}
     · simp only [hts, ↓reduceIte]; exact optionChoice_head_map _
     · simp only [hts, Bool.false_eq_true, ↓reduceIte]
   · left; rw [hrxEff_eq]
-  · -- `InvalidateOk`: `invalidate = false`, so show `¬ (∃ v, tsVal = some v ∧ lt32 v tc.st.tsRecent = true)`
-    unfold InvalidateOk
-    cases hts_st : tsState inc.agreed inc.proto with
-    | none => rfl
-    | some tc =>
-      by_cases hguard : (inc.agreed.pawsEnabled && tsOkNow inc.agreed inc.proto && !x_reop.seg.header.flags.rst) = true
-      · simp only [hguard, ↓reduceIte]
-        refine ⟨?_, fun h => by cases h⟩
-        rintro ⟨-, v, hv_eq, hlt_v⟩
-        exfalso
-        have hts_ok : tsOkNow inc.agreed inc.proto = true :=
-          (Bool.and_eq_true _ _ |>.mp (Bool.and_eq_true _ _ |>.mp hguard).1).2
-        have hts_ag : inc.agreed.tsOk = true := by
-          unfold tsOkNow at hts_ok
-          simp only [Bool.and_eq_true] at hts_ok
-          exact hts_ok.1.1.2
-        have hag_stamps : row.agreed.stamps = conn.Stamps.On := by
-          have hag := (hrmi.agreed_sync h4t (by rw [htw]; intro h; cases h)).2.2.2
-          rw [hts_ag] at hag
-          cases hs0 : row.agreed.stamps <;> simp [hs0] at hag ⊢
-        have htc_sync := ((hrmi.ts_sync h4t hag_stamps).2.2.2.2.2.2 tc hts_st).1
-        have hcan' := hcan
-        unfold canReopenTw at hcan'
-        rw [htw, hag_stamps] at hcan'
-        simp only [Bool.true_and, Bool.and_eq_true] at hcan'
-        cases hsp : seg.stamps with
-        | none =>
-          have absent : tsVal = some v := hv_eq
-          dsimp only [tsVal] at absent
-          rw [hts_ok] at absent
-          simp only [↓reduceIte] at absent
-          rw [tsValues_eq_filterMap, List.head?_map, ← hrep.ts] at absent
-          rw [hsp] at hstmp_eq
-          cases decoded.options.timestamps <;> simp_all
-        | some pr =>
-          rw [hsp] at hcan'
-          have hts_ge : lt32 (UInt32.ofNat row.ts_recent.val) (UInt32.ofNat pr.1.val) = true ∨
-              pr.1 = row.ts_recent := by
-            have h0 := (Bool.and_eq_true _ _ |>.mp hcan'.2).2
-            simp only [Bool.or_eq_true, decide_eq_true_eq] at h0
-            exact h0
-          -- Connect `v` to `UInt32.ofNat pr.1.val` via `hrep.ts`
-          have hv_pr : v = UInt32.ofNat pr.1.val := by
-            have hv0 : tsVal = some v := hv_eq
-            dsimp only [tsVal] at hv0
-            rw [hts_ok] at hv0; simp only [↓reduceIte] at hv0
-            rw [tsValues_eq_filterMap, List.head?_map, ← hrep.ts] at hv0
-            rw [hsp] at hstmp_eq
-            cases hdt : decoded.options.timestamps with
-            | none => rw [hdt] at hstmp_eq; cases hstmp_eq
-            | some ts0 =>
-              rw [hdt] at hstmp_eq hv0
-              simp only [Option.map_some, Option.some.injEq, TcpSegmentRfc.tsPair] at hstmp_eq hv0
-              rw [hstmp_eq]
-              exact hv0.symm
-          have hle_ts : le32 tc.st.tsRecent v = true := by
-            rw [htc_sync, hv_pr]
-            rcases hts_ge with hlt | heq
-            · unfold le32; simp [hlt]
-            · rw [heq]; unfold le32; simp
-          have := le32_not_lt32_reop hle_ts
-          rw [hlt_v] at this; cases this
-      · simp only [hguard, Bool.false_eq_true, ↓reduceIte]; rfl
+  · unfold InvalidateOk
+    cases hState : tsState inc.agreed inc.proto with
+    | none => simp [x_reop, d, dPre, invalidate, hState]
+    | some state =>
+      have hTimes := het0.2.2.2.2.1.2.2.2.2.2.2.1
+      have hOrder := (tsState_lastRecord_le_lastSegment _ _ hTimes state hState).1
+      simp only [x_reop, d, dPre, invalidate, hState, Rx.seg, dgArrival, hrst,
+        Bool.not_false, Bool.and_true]
+      by_cases hPaws : (inc.agreed.pawsEnabled && tsOkNow inc.agreed inc.proto) = true
+      · simp only [hPaws, Bool.true_and, ↓reduceIte, decide_eq_true_eq]
+        exact ⟨fun h => h.1, fun h => by omega⟩
+      · simp [hPaws]
   · unfold ReceiveQueueOk; cases receiveArrival inc.agreed inc.proto (receiveState inc.agreed inc.proto) x_reop <;> simp [x_reop, d, dPre]
   · unfold RttmOk; trivial
   · have hguard_f : (discardsSyn x_reop.arrival || (x_reop.seg.header.flags.syn && (netSwap (TcpSegmentRfc.netOf net)).localGroup)) = false := by
@@ -525,12 +495,10 @@ private theorem reopen_recvOk_old {M Bf Rn Rw Ow : Type}
     simp only [Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
     left
     refine ⟨htw_proto, hisInit, hrst, Or.inr ⟨rfl, ?_⟩⟩
-    unfold rfc6191Honor
-    have htsnew_f : (tcpLocalConfigOf config.receive_bytes key).timestampsForNew = false := rfl
-    rw [htsnew_f]
-    have hsg : (peerFinSeq inc.agreed inc.proto).any (fun f => lt32 f segSpec.header.seq) = true := by
-      rw [hpf_eq]; exact hseqGt
-    simp [x_reop, Rx.seg, dgArrival, d, dPre, hsg]
+    change if rfc6191Honor row.settings.offer_timestamps inc.agreed inc.proto segSpec then
+      twReopenOk x_reop else _
+    rw [hHonor]
+    exact Or.inl rfl
   · intro h; cases h
   · intro h; rw [hsy_t] at h; cases h
   · intro _
