@@ -109,7 +109,7 @@ def udpArrivalOf (dg : fictionet_interface_datagrams.Datagram (Slice U8)) : Udp.
       match dg.specific with
       | .Destination => some dst
       | .Own4 a => some (udpOcts a.val)
-      | .Unknown => none
+      | .Unknown | .Acquiring => none
     else some dst
   let bytes : Udp.Bytes :=
     if dg.start.val ≤ dg.«end».val ∧ dg.«end».val ≤ dg.packet.length then
@@ -174,7 +174,7 @@ def udpErroredOf (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     match e.specific with
     | .Destination => some dst
     | .Own4 a => some (udpOcts a.val)
-    | .Unknown => none
+    | .Unknown | .Acquiring => none
   let hdr : Udp.Bytes :=
     if e.start.val ≤ e.packet.length then udpOcts (e.packet.val.slice 0 e.start.val)
     else []
@@ -246,6 +246,13 @@ def udpBindRefusalOf : fictionet_interface_datagrams_with_ports.BindRefusal → 
   | .NoEphemeralPort => .noEphemeralPort
   | .TableFull => .tableFull
 
+/-- A translated `BootstrapOutcome` read as `Udp.Host.BootstrapResult`. -/
+def udpBootstrapOf : fictionet_interface_datagrams_with_ports.BootstrapOutcome →
+    Udp.Host.BootstrapResult
+  | .Permitted => .permitted
+  | .Refused => .refused
+  | .Ended => .ended
+
 /-- Shared `Reading` between the translated UDP layer's interface types and
 `Udp.Host.form`. -/
 def udpReading :
@@ -269,7 +276,10 @@ def udpReading :
   below := fun _ b =>
     match b with
     | .never f => .sendError (udpIpRefusalOf f)
-    | .record (.Upward (.Transport _ dg)) => .arrival (udpArrivalOf dg)
+    | .record (.Upward (.Transport _ dg)) =>
+        match dg.specific with
+        | .Acquiring => .acquired (udpArrivalOf dg)
+        | _ => .arrival (udpArrivalOf dg)
     | .record (.Upward (.Error _ e)) => .icmp (udpErroredOf e)
     | .record (.ProbeDue _ pn) => .probeDue (udpPathNoticeOf pn)
   above := fun ups w =>
@@ -295,6 +305,8 @@ def udpReading :
     | .call (.Query (.Advise p l r t), _) =>
         .query (.advise p (udpToAddress l) (udpToAddress r) ⟨t.bv⟩)
     | .call (.Receive hd, out) => .receive (udpHandlePort ups hd) (some out.length)
+    | .call (.PermitBootstrap hd, _) => .permitBootstrap (udpHandlePort ups hd)
+    | .call (.EndBootstrap hd, _) => .endBootstrap (udpHandlePort ups hd)
     | .unit rq _ => nomatch rq
     | .request rq => nomatch rq
     | .refusal _ => .upperRefusal
@@ -338,6 +350,7 @@ def udpReading :
             tos := hl.tos.map (fun t : U8 => (⟨t.bv⟩ : UInt8)) }))
     | .answer (some (.ReceiveTooSmall _ needed), _) =>
         u = .result (.receiveTooSmall needed.val)
+    | .answer (some (.Bootstrap _ o), _) => u = .result (.bootstrap (udpBootstrapOf o))
     | _ => False
   down := fun d o =>
     match d, o with
@@ -424,14 +437,9 @@ noncomputable def udpLayerFacts (source4 : U32) (source6 : U128)
   maxPorts := some slotCount
   sendBuffer := some payloadBytes.val
   maxSendOptions := some 0
-  sendFacts := fun _ req =>
+  sendFacts := fun _ boots req =>
     { hostAddresses := udpHostAddresses source4 source6 other4 other6
-      initialization :=
-        decide (source4 = 0#u32 ∧
-          req.source = some (Udp.Host.Address.v4 [0, 0, 0, 0] rfl) ∧
-          req.destination = Udp.Host.Address.v4 [255, 255, 255, 255] rfl ∧
-          req.srcPort = 68 ∧ req.dstPort = 67)
-      thisNetworkSource := fun _ => false
+      bootstrap := boots.any (fun p => p.port == req.srcPort)
       ownsSourcePort := true
       chosenSource :=
         if req.destination.isV4 then
