@@ -26,7 +26,6 @@ pub mod mld;
 pub mod multicast;
 mod reasm;
 mod routes;
-pub mod tx_frag;
 mod v4;
 mod v6;
 
@@ -44,10 +43,6 @@ pub use reasm::{
 pub use routes::{
     NO_ROUTE4, NO_ROUTE6, ROUTES, Route4, Route6, common_prefix_len6, earliest_expiry4,
     is_unicast4, is_unicast6, lookup4, lookup6, prefer6, scope6, select_source4, select_source6,
-};
-pub use tx_frag::{
-    FragmentPlan, MAX_PAYLOAD as TX_FRAG_MAX_PAYLOAD, MIN_MTU as TX_FRAG_MIN_MTU, TxFrag,
-    fragment_count, max_fragment_payload, plan_fragment, write_fragment_at,
 };
 pub use v4::HEADER as HEADER4;
 pub use v6::{HEADER as HEADER6, Problem};
@@ -289,9 +284,8 @@ pub const fn mask6(prefix: u8) -> u128 {
 
 /// The host's IP state apart from reassembly.
 ///
-/// Holds the configuration, addresses, static route tables, identification
-/// counter, ICMP messages owed, error rate limit, and last IPv4/IPv6 routes
-/// looked up.
+/// Holds the configuration, addresses, static route tables, ICMP messages
+/// owed, error rate limit, and last IPv4/IPv6 routes looked up.
 pub struct Host<M: Memory> {
     /// The configuration. A change to it is followed by `configured`.
     pub config: Config,
@@ -309,8 +303,6 @@ pub struct Host<M: Memory> {
     pub last4: (u32, Option<u32>),
     /// The last IPv6 `(source, destination)` pair routed, and its next hop.
     pub last6: (u128, u128, Option<u128>),
-    /// The next IPv4 Identification (RFC 6864).
-    pub identification: u16,
     /// The limit on the rate of ICMP errors sent. (Before `icmp`: in the
     /// Lean translation a field named like the module would shadow the
     /// module in the fields after it.)
@@ -393,7 +385,6 @@ impl<M: Memory> Host<M> {
             v6_len: 0,
             last4: (0, None),
             last6: (0, 0, None),
-            identification: 0,
             limit: Limit::new(),
             icmp: owed,
             payload_max: payload_limits(config.mtu),
@@ -791,19 +782,6 @@ impl<M: Memory> Host<M> {
         select_source6(self.v6.as_ref(), self.v6_len, destination)
     }
 
-    /// The IPv4 next hop for `destination`, as a raw IPv4 address, from
-    /// the last one looked up when it went to the same place.
-    #[cfg_attr(not(feature = "small"), inline(always))]
-    #[must_use]
-    pub fn route4_v4(&self, destination: u32) -> Option<u32> {
-        if let Some(hop) = self.last4.1
-            && self.last4.0 == destination
-        {
-            return Some(hop);
-        }
-        self.next_hop4_v4(destination)
-    }
-
     /// The IPv4 next hop for `destination`, as a raw IPv4 address, at
     /// `self.now`: on-link prefixes, then longest-prefix unexpired static
     /// route, then default gateway.
@@ -975,17 +953,6 @@ impl<M: Memory> Host<M> {
     #[inline(never)]
     pub fn next_hop4_at(&self, destination: u32, now: u64) -> Option<Address> {
         match self.next_hop4_v4_at(destination, now) {
-            Some(hop) => Some(Address::v4(hop)),
-            None => None,
-        }
-    }
-
-    /// The IPv4 next hop for `destination`, from the last one looked up
-    /// when it went to the same place.
-    #[cfg_attr(not(feature = "small"), inline(always))]
-    #[must_use]
-    pub fn route4(&self, destination: u32) -> Option<Address> {
-        match self.route4_v4(destination) {
             Some(hop) => Some(Address::v4(hop)),
             None => None,
         }
@@ -1253,70 +1220,6 @@ impl<M: Memory> Host<M> {
             },
             least: 0,
         })
-    }
-
-    /// Validates an IPv4 send request and stages `payload` into `tx` for
-    /// RFC 791 section 3.2 fragmentation over the host's configured MTU,
-    /// allocating one IPv4 Identification shared across all fragments.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`SendRefusal::Arguments`] for non-IPv4, zero TTL, invalid
-    /// source, or `0/8` / `127/8` destination; [`SendRefusal::NoRoute`] when
-    /// no route exists; [`SendRefusal::TooLarge`] when `send.dont_fragment`
-    /// is set, `mtu < 68`, or `payload` exceeds `65,515` or the `tx` arena.
-    #[cold]
-    #[inline(never)]
-    pub fn stage_ipv4_fragment<B: AsRef<[u8]> + AsMut<[u8]>>(
-        &mut self,
-        tx: &mut TxFrag<B>,
-        send: &Send,
-        payload: &[u8],
-    ) -> Result<usize, SendRefusal> {
-        let (Address::V4(s), Address::V4(d)) = (send.source, send.destination) else {
-            return Err(SendRefusal::Arguments);
-        };
-        let ttl = match send.hop_limit {
-            Some(h) => h,
-            None => self.config.hop_limit,
-        };
-        if ttl == 0 {
-            return Err(SendRefusal::Arguments);
-        }
-        let source = u32::from_be_bytes(s);
-        if source >> 24 == 0 {
-            if !send.initializing {
-                return Err(SendRefusal::Arguments);
-            }
-        } else if !self.holds4(source) {
-            return Err(SendRefusal::Arguments);
-        }
-        let destination = u32::from_be_bytes(d);
-        if (destination >> 24 == 0) | (destination >> 24 == 127) {
-            return Err(SendRefusal::Arguments);
-        }
-        let Some(next_hop) = self.route4(destination) else {
-            return Err(SendRefusal::NoRoute);
-        };
-        if send.dont_fragment {
-            return Err(SendRefusal::TooLarge);
-        }
-        let id = self.identification;
-        let header = ipv4::Outgoing {
-            tos: send.tos,
-            identification: id,
-            dont_fragment: false,
-            ttl,
-            protocol: send.protocol,
-            source,
-            destination,
-        };
-        let count = match tx.stage(header, next_hop, self.config.mtu, payload) {
-            Ok(c) => c,
-            Err(e) => return Err(e),
-        };
-        self.identification = id.wrapping_add(1);
-        Ok(count)
     }
 }
 
@@ -1739,9 +1642,8 @@ impl<M: Memory> Layer for Ip<M> {
                 if host.last4.0 != destination {
                     host.cache_hop4(source, destination, request.tos);
                 }
-                // RFC 6864 sections 4.1-4.2: unfragmented datagrams are sent
-                // as atomic (DF=1, ID=0); the identification counter + DF=0
-                // are used only by `stage_ipv4_fragment`.
+                // RFC 6864 sections 4.1-4.2: datagrams are sent unfragmented,
+                // as atomic (DF=1, ID=0).
                 let header = ipv4::Outgoing {
                     tos: request.tos,
                     identification: 0,
