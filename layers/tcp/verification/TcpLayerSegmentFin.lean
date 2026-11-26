@@ -1103,14 +1103,7 @@ theorem fin_after_close_rfc {M : Type} (c : conn.Conn B E) (pl : output.Plan)
     · unfold TcpProtoSpec.newOctets
       simp only [hstream, ↓reduceIte, hlen, h0, List.range_zero, List.filter_nil, List.length_nil]
       omega
-    · have hpl_end : pl.seq.val + pl.text.val ≤ c.send.una.val + 1073741827 := by
-        rcases hpo with ⟨h1, h0 | ⟨h2, -⟩ | ⟨h2, -⟩⟩ | ⟨h1, h0⟩ | ⟨-, h2, -, -⟩ | ⟨h1, h0, -⟩
-        · rw [h1]; omega
-        · rw [h1]; omega
-        · rw [h1]; omega
-        · rw [h1]; omega
-        · omega
-        · omega
+    · have hpl_end := (TcpLayerSegmentOut.PlanOk.native_bounds c pl hpo hN hX hN2 hW).2.2
       apply new_octets_from_span a (TcpProtoSpec.proj tr) x.seg pl.seq.val c.send.max.val
         c.send.una.val (min (c.send.una.val + c.send.buffer.len.val)
           (c.send.una.val + 2147483648)) pl.text.val hstream hfd hlen hsq hus
