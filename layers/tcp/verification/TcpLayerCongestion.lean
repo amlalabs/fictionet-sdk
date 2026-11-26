@@ -180,7 +180,7 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
       flight.val ≤
         TcpProtoSpec.flightSize a (TcpProtoSpec.proj tr.dropLast) -
           TcpProtoSpec.limitedSent a tr.dropLast →
-      (c.recovery ≠ .Fast → c.duplicate_acks.val + 1 = 3 →
+      ((TcpProtoSpec.newRenoRecoveryEnd a tr.dropLast).isNone = true ↔
         c.recover.val < una.val - 1) →
       congestion.duplicate_ack c flight una next = ok (c', res) →
       TcpProtoSpec.CongestionStepOk a tr (some cv⟦c⟧) cv⟦c'⟧) ∧
@@ -342,7 +342,11 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
         (List.getLast?_concat (l := pre) (a := TcpProtoSpec.Entry.received x m)) rfl
     have hdrop : (pre ++ [TcpProtoSpec.Entry.received x m]).drop (pre.length + 1) = [] := by
       exact List.drop_eq_nil_of_le (by simp)
-    simp only [List.dropLast_concat] at hacks hdup hloss hfl
+    simp only [List.dropLast_concat] at hacks hdup hloss hfl hcov
+    have hpre : TcpProtoSpec.dupAcks a pre = c.duplicate_acks.val := by
+      rw [TcpProtoSpec.dupAcks_snoc_received] at hcnt
+      simp [hacks, hdup] at hcnt
+      omega
     have htake : (pre ++ [TcpProtoSpec.Entry.received x m]).take (pre.length + 1) =
         pre ++ [TcpProtoSpec.Entry.received x m] :=
       List.take_of_length_le (by simp)
@@ -383,18 +387,18 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
           have hv : i.val = 3 := by rw [hi3]; rfl
           omega
         obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
+        have hentry : TcpProtoSpec.entersFastRecovery a pre x = b1 := by
+          have htwo : c.duplicate_acks.val = 2 := by omega
+          have hbound : (TcpProtoSpec.newRenoRecoveryEnd a pre).isNone = b1 :=
+            Bool.eq_iff_iff.mpr (hcov.trans (covers_val hb1).symm)
+          simp [TcpProtoSpec.entersFastRecovery, hdup, hpre, htwo, hloss, hbound]
         cases b1
-        · -- does not cover recover: impossible under hcov
-          exfalso
-          have hcv := hcov (by rw [hr]; intro hc; cases hc) h3
-          unfold congestion.covers at hb1
-          obtain ⟨subv, hsub_eq, hb1⟩ := bind_ok_inv hb1
-          have hsub := sub0_val hsub_eq
-          have h1v : (1#u64).val = 1 := rfl
-          have hgt : c.recover.val < subv.val := by omega
-          have hgt' : subv > c.recover := hgt
-          have heq := ok_inj hb1
-          simp [hgt'] at heq
+        · -- the third duplicate ACK does not cover recover
+          simp only [Bool.false_eq_true, ↓reduceIte] at h
+          obtain ⟨e1, -⟩ := Prod.mk.inj (ok_inj h)
+          subst e1
+          refine ⟨Or.inl (Nat.le_refl _), ?_⟩
+          simp [h3, hentry]
         · -- covers recover: fast retransmit
           simp only [↓reduceIte] at h
           obtain ⟨th, hth, h⟩ := bind_ok_inv h
@@ -406,8 +410,8 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
           have hthv := loss_threshold_rfc flight c.mss th hth
           have hmul := mul_ok_val hi1
           have hadd := sat_add_le hi2
-          refine ⟨Or.inr ⟨rfl, trivial, h3⟩, ?_⟩
-          simp only [h3, Nat.reduceLeDiff, false_and, true_and, and_self, ↓reduceIte]
+          refine ⟨Or.inr ⟨rfl, hentry⟩, ?_⟩
+          simp only [h3, hentry, Nat.reduceLeDiff, false_and, true_and, and_self, ↓reduceIte]
           constructor
           · unfold TcpProtoSpec.lossThresholdFor TcpProtoSpec.lossThreshold at hthv ⊢
             split <;> omega
@@ -426,11 +430,14 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
           have h3v : (3#u64).val = 3 := rfl
           change i.val = 3
           omega
+        have hentry : TcpProtoSpec.entersFastRecovery a pre x = false := by
+          have hne : c.duplicate_acks.val ≠ 2 := by omega
+          simp [TcpProtoSpec.entersFastRecovery, hpre, hne]
         refine ⟨Or.inl (Nat.le_refl _), ?_⟩
         by_cases hle2 : c.duplicate_acks.val + 1 ≤ 2
         · simp only [hle2, and_self, ↓reduceIte]
           exact Nat.le_refl _
-        · simp only [hle2, hne3, false_and, Bool.false_eq_true, or_self, ↓reduceIte]
+        · simp only [hle2, hentry, false_and, Bool.false_eq_true, or_self, ↓reduceIte]
           exact ⟨Nat.le_refl _, Nat.le_refl _⟩
   · -- timeout
     intro flight next c' resent tr t hlast hout hres hfl h
