@@ -472,7 +472,7 @@ theorem plan_ecn_hold_ok (c : conn.Conn B E) (u : U64) (pl : output.Plan)
             let b2 ← match c.keep_alive_owed with
               | conn.KeepAlive.No => ok false
               | conn.KeepAlive.Owed => ok true
-            if (b2 && decide (c.send.max = c.send.una)) = true then
+            if ((b2 && decide (c.send.max = c.send.una)) && (¬ c.ack_owed)) = true then
               let i ← c.send.next - 1#u64
               ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
             else
@@ -510,7 +510,7 @@ theorem plan_ecn_hold_ok (c : conn.Conn B E) (u : U64) (pl : output.Plan)
           obtain ⟨h1, h2⟩ := sub_ok _ _ _ hi
           have one : (1#u64 : U64).val = 1 := rfl
           have hmu : c.send.max = c.send.una := by
-            simp only [Bool.and_eq_true, decide_eq_true_eq] at hc2; exact hc2.2
+            simp only [Bool.and_eq_true, decide_eq_true_eq] at hc2; exact hc2.1.2
           refine Or.inr (Or.inr (Or.inr ⟨?_, rfl, hmu, rfl⟩))
           simp only; omega
         · obtain ⟨o, ho, ht⟩ := bind_ok_inv ht
@@ -600,7 +600,7 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
             let b4 ← match c'.keep_alive_owed with
               | conn.KeepAlive.No => ok false
               | conn.KeepAlive.Owed => ok true
-            if b4 && (c.send.max = c.send.una) then
+            if (b4 && (c.send.max = c.send.una)) && (¬ c.ack_owed) then
               let i1 ← c.send.next - 1#u64
               ok (output.Planned.Segment { seq := i1, text := 0#u64, flags := arrive.ACK })
             else
@@ -654,7 +654,7 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
           obtain ⟨h1, h2⟩ := sub_ok _ _ _ hi
           have one : (1#u64 : U64).val = 1 := rfl
           have hmu : c.send.max = c.send.una := by
-            simp only [Bool.and_eq_true, decide_eq_true_eq] at hc2; exact hc2.2
+            simp only [Bool.and_eq_true, decide_eq_true_eq] at hc2; exact hc2.1.2
           refine Or.inr (Or.inr (Or.inr ⟨?_, rfl, hmu, rfl⟩))
           simp only; omega
         · obtain ⟨o, ho, hs⟩ := bind_ok_inv hs
@@ -708,7 +708,7 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
               let b1 ← match c'.keep_alive_owed with
                 | conn.KeepAlive.No => ok false
                 | conn.KeepAlive.Owed => ok true
-              if b1 && (c1.send.max = c1.send.una) then
+              if (b1 && (c1.send.max = c1.send.una)) && (¬ c1.ack_owed) then
                 let i ← c1.send.next - 1#u64
                 ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
               else
@@ -742,7 +742,7 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
             obtain ⟨h1, h2⟩ := sub_ok _ _ _ hi
             have one : (1#u64 : U64).val = 1 := rfl
             have hmu : c'.send.max = c'.send.una := by
-              simp only [Bool.and_eq_true, decide_eq_true_eq] at hc2; rw [← hs1]; exact hc2.2
+              simp only [Bool.and_eq_true, decide_eq_true_eq] at hc2; rw [← hs1]; exact hc2.1.2
             refine Or.inr (Or.inr (Or.inr ⟨?_, rfl, hmu, rfl⟩))
             simp only; rw [← hs1]; omega
           · obtain ⟨o, ho, ht⟩ := bind_ok_inv ht
@@ -849,7 +849,7 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
           obtain ⟨h1, h2⟩ := sub_ok _ _ _ hi
           have one : (1#u64 : U64).val = 1 := rfl
           have hmu : c.send.max = c.send.una := by
-            simp only [Bool.and_eq_true, decide_eq_true_eq] at hc2; exact hc2.2
+            simp only [Bool.and_eq_true, decide_eq_true_eq] at hc2; exact hc2.1.2
           refine Or.inr (Or.inr (Or.inr ⟨?_, rfl, hmu, rfl⟩))
           simp only; omega
         · obtain ⟨o, ho, hs⟩ := bind_ok_inv hs

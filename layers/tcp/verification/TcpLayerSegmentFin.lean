@@ -143,7 +143,7 @@ private theorem plan_ecn_hold_fin_span (c : conn.Conn B E) (u : U64) (pl : outpu
             let b2 ← match c.keep_alive_owed with
               | conn.KeepAlive.No => ok false
               | conn.KeepAlive.Owed => ok true
-            if (b2 && decide (c.send.max = c.send.una)) = true then
+            if ((b2 && decide (c.send.max = c.send.una)) && (¬ c.ack_owed)) = true then
               let i ← c.send.next - 1#u64
               ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
             else
@@ -490,7 +490,7 @@ private theorem plan_new_fin_span (c : conn.Conn B E) (pl : output.Plan)
               let b1 ← match c'.keep_alive_owed with
                 | conn.KeepAlive.No => ok false
                 | conn.KeepAlive.Owed => ok true
-              if b1 && (c1.send.max = c1.send.una) then
+              if (b1 && (c1.send.max = c1.send.una)) && (¬ c1.ack_owed) then
                 let i ← c1.send.next - 1#u64
                 ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
               else

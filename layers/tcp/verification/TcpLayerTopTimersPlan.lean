@@ -427,7 +427,7 @@ theorem plan_ecn_hold_total (row : conn.Conn B E) (unsent : U64)
             ok (output.Planned.Segment { seq := row.send.next, text := 1#u64, flags := i1 })
         else
           let b2 ← match row.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
-          if b2 && (row.send.max = row.send.una) then
+          if (b2 && (row.send.max = row.send.una)) && (¬ row.ack_owed) then
             let i ← row.send.next - 1#u64
             ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
           else
@@ -505,7 +505,7 @@ theorem plan_new_tx_total (row : conn.Conn B E) (unsent : U64) (counted : Bool)
               ok (output.Planned.Segment { seq := r0.send.next, text := 1#u64, flags := i1 })
           else
             let b1 ← match row.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
-            if b1 && (r0.send.max = r0.send.una) then
+            if (b1 && (r0.send.max = r0.send.una)) && (¬ r0.ack_owed) then
               let i ← r0.send.next - 1#u64
               ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
             else
@@ -578,7 +578,7 @@ theorem plan_new_tx_total (row : conn.Conn B E) (unsent : U64) (counted : Bool)
                   ok (output.Planned.Segment { seq := s.next, text := 1#u64, flags := i1 })
               else
                 let b1 ← match row.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
-                if b1 && (s.max = s.una) then
+                if (b1 && (s.max = s.una)) && (¬ row.ack_owed) then
                   let i ← s.next - 1#u64
                   ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
                 else
@@ -600,7 +600,7 @@ theorem plan_new_tx_total (row : conn.Conn B E) (unsent : U64) (counted : Bool)
                 ok (output.Planned.Segment { seq := row.send.next, text := 1#u64, flags := i1 })
             else
               let b1 ← match row.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
-              if b1 && (row.send.max = row.send.una) then
+              if (b1 && (row.send.max = row.send.una)) && (¬ row.ack_owed) then
                 let i ← row.send.next - 1#u64
                 ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
               else
@@ -1125,7 +1125,7 @@ private theorem zero_output_tail_not_held (row : conn.Conn B E)
       let keep ← match row.keep_alive_owed with
         | .No => ok false
         | .Owed => ok true
-      if keep && (row.send.max = row.send.una) then
+      if (keep && (row.send.max = row.send.una)) && (¬ row.ack_owed) then
         let seq ← row.send.next - 1#u64
         ok (output.Planned.Segment { seq := seq, text := 0#u64, flags := arrive.ACK })
       else
@@ -1507,7 +1507,7 @@ private theorem plan_ecn_hold_ack_owed (row : conn.Conn B E) (u : U64) (p : outp
             ok (output.Planned.Segment { seq := row.send.next, text := 1#u64, flags := i1 })
         else
           let b2 ← match row.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
-          if b2 && (row.send.max = row.send.una) then
+          if (b2 && (row.send.max = row.send.una)) && (¬ row.ack_owed) then
             let i ← row.send.next - 1#u64
             ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
           else
@@ -1576,7 +1576,7 @@ private theorem plan_new_tx_ack_owed (row : conn.Conn B E) (u : U64) (counted : 
               ok (output.Planned.Segment { seq := r0.send.next, text := 1#u64, flags := i1 })
           else
             let b1 ← match row.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
-            if b1 && (r0.send.max = r0.send.una) then
+            if (b1 && (r0.send.max = r0.send.una)) && (¬ r0.ack_owed) then
               let i ← r0.send.next - 1#u64
               ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
             else
