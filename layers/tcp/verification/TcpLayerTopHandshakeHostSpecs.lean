@@ -557,6 +557,10 @@ theorem holds_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (Ho
 theorem evOk_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (HostEv Msg))
     (he e : HostEv Msg) (hnc : ∀ n x, he ≠ .conn n x) :
     HostForm.EvOk cs (pre ++ [he] ++ post) e ↔ HostForm.EvOk cs (pre ++ post) e := by
+  have htimestamp (nm : Nat) :
+      tsForNewAt cs (pre ++ [he] ++ post) nm = tsForNewAt cs (pre ++ post) nm := by
+    unfold tsForNewAt
+    rw [subLog_insert_non_conn nm pre post he hnc]
   cases e with
   | conn nm x =>
     simp only [HostForm.EvOk]
@@ -567,7 +571,7 @@ theorem evOk_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (Hos
         cases x.pair with
         | none => rfl
         | some p =>
-          simp only [held_insert_non_conn cs pre post he hnc, holds_insert_non_conn cs pre post he hnc]
+          simp only [held_insert_non_conn cs pre post he hnc, holds_insert_non_conn cs pre post he hnc, htimestamp]
       | icmp t err =>
         simp only [holds_insert_non_conn cs pre post he hnc]
       | _ => cases x.pair <;> rfl
@@ -582,7 +586,7 @@ theorem evOk_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (Hos
   | closed t a r =>
     simp only [HostForm.EvOk, held_insert_non_conn cs pre post he hnc]
   | listen t nm a r =>
-    simp only [HostForm.EvOk, held_insert_non_conn cs pre post he hnc, holds_insert_non_conn cs pre post he hnc]
+    simp only [HostForm.EvOk, held_insert_non_conn cs pre post he hnc, holds_insert_non_conn cs pre post he hnc, htimestamp]
   | ignored t a =>
     simp only [HostForm.EvOk, held_insert_non_conn cs pre post he hnc]
   | discarded _ _ _ _ _ => rfl
