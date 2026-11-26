@@ -171,8 +171,11 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
              decide (0 < z.seg.segLen) &&
              (lossEpisode prev.agreed (pTr.take k)).1.isSome
          | _ => false)).length) ≤ sv.send_cold.ep_seg_sent.val) ∧
-  (rtoRecoveryPoint prev.agreed pTr ≠ none →
-    sv.send_max.val ≤ sv.cc_state.recover.val + 1) ∧
+  ((rtoRecoveryPoint prev.agreed pTr ≠ none →
+      sv.send_max.val ≤ sv.cc_state.recover.val + 1) ∧
+    (∀ rp, rtoRecoveryPoint prev.agreed pTr = some rp →
+      rp = UInt32.ofNat (sv.cc_state.recover.val + 1) ∧
+      sv.cc_state.recover.val + 1 ≤ sv.send_max.val)) ∧
   (sv.send_cold.prev_loss_end = 0#u64 ∧ (lossEpisode prev.agreed pTr).2 = none ∨
     ∃ w, (lossEpisode prev.agreed pTr).2 = some w ∧ sv.send_cold.prev_loss_end ≠ 0#u64 ∧
       UInt32.ofNat sv.send_cold.prev_loss_start.val = w.start ∧

@@ -662,7 +662,7 @@ theorem same_ack_cong_sync_quiet
         | none => simp
         | some e =>
           rcases hrsC e (List.mem_of_getElem? hj) with ⟨t, cv, rfl⟩ | ⟨t, rfl⟩ <;> simp
-  · rw [hrtoE, huna, hrecover]; exact o9
+  · rw [hrtoE, huna, hrecover, hmax]; exact o9
   · rw [hwin, hrxs]; simp
   · intro r hr
     rw [hrxs] at hr
@@ -1518,7 +1518,8 @@ theorem same_ack_cong_sync_third
   -- the previous row's field
   have hold : Fld.cong_sync.holds lwB lwE l nm c inc := hm.cong_sync
   dsimp only [Fld.holds] at hold
-  obtain ⟨-, o2, o3, o4, o5, o6, -, -, -, -, -, o12⟩ := hold hft hestL
+  obtain ⟨-, o2, o3, o4, o5, o6, -, -, o9, -, -, o12⟩ := hold hft hestL
+  have g3 := hguard.2.2
   obtain ⟨g1, g2, -⟩ := hguard
   have hnoEp : (lossEpisode inc.agreed (entries inc.log)).1 = none := by
     cases h : (lossEpisode inc.agreed (entries inc.log)).1 with
@@ -1641,7 +1642,15 @@ theorem same_ack_cong_sync_third
       obtain ⟨hi', -⟩ := sent_index_before hqS (fun _ _ h => by rw [hrxd] at h; cases h) hget
       rw [List.take_append_of_le_length (Nat.le_of_lt hi')] at hle
       exact hfresh i _ (Nat.le_of_lt hi') hle (by rw [hl2])
-  · rw [hrtoE, huna, hrecover]; intro _; have := env.una_le_max; omega
+  · -- no post-RTO recovery point: the runtime's guard has SND.UNA past `recover + 1`
+    have hnoRto : rtoRecoveryPoint inc.agreed (entries inc.log) = none := by
+      cases h : rtoRecoveryPoint inc.agreed (entries inc.log) with
+      | none => rfl
+      | some _ =>
+        have := o9.1 (by rw [h]; simp)
+        omega
+    rw [hrtoE, hnoRto]
+    exact ⟨fun h => absurd rfl h, fun _ h => by cases h⟩
   · rw [hwin, hrxs]; simp
   · intro r hr
     rw [hrxs] at hr

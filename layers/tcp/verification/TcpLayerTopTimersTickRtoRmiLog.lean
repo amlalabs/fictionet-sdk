@@ -315,6 +315,26 @@ theorem lossEpisode_backoff (a : Agreed) (tr : List (Entry M)) (t : Nat) (cong :
   · intro e he p acc
     rcases restKind_of_mem he with ⟨c, rfl⟩ | rfl | rfl | rfl <;> rfl
 
+/-- The post-RTO recovery point after an RTO backoff: the timeout raises it
+to SND.NXT when data is outstanding (RFC 6675 section 5.1); the entries after
+it keep it. -/
+theorem rtoRecoveryPoint_backoff (a : Agreed) (tr : List (Entry M)) (t : Nat)
+    (cong : Option CongestionVars) (cr na rep : Bool) :
+    rtoRecoveryPoint a (tr ++ rtoBackoffEntries t cong cr na rep) =
+      (if (earliestOutstanding a (proj tr)).isSome then
+        match rtoRecoveryPoint a tr with
+        | none => some (sndState a (proj tr)).nxt
+        | some rp => some (if lt32 rp (sndState a (proj tr)).nxt then (sndState a (proj tr)).nxt
+            else rp)
+      else rtoRecoveryPoint a tr) := by
+  rw [append_backoff_eq]
+  unfold rtoRecoveryPoint
+  rw [foldl_prefixes_append_inert]
+  · rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append]
+    rfl
+  · intro e he p acc
+    rcases restKind_of_mem he with ⟨c, rfl⟩ | rfl | rfl | rfl <;> rfl
+
 theorem rtoAfter_backoff (p : RtoProfile) (a : Agreed) (tr : List (Entry M)) (t : Nat)
     (cong : Option CongestionVars) (cr na rep : Bool) :
     rtoAfter p a (tr ++ rtoBackoffEntries t cong cr na rep) = rtoAfter p a (tr ++ [Entry.timerExpired t]) := by

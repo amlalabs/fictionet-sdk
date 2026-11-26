@@ -325,8 +325,11 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
                decide (0 < z.seg.segLen) &&
                (lossEpisode inc.agreed ((entries inc.log).take k)).1.isSome
            | _ => false)).length) ≤ row.send_cold.ep_seg_sent.val) ∧
-    (rtoRecoveryPoint inc.agreed (entries inc.log) ≠ none →
-      row.send.una.val ≤ row.congestion.recover.val + 1) ∧
+    ((rtoRecoveryPoint inc.agreed (entries inc.log) ≠ none →
+        row.send.una.val ≤ row.congestion.recover.val + 1) ∧
+      (∀ rp, rtoRecoveryPoint inc.agreed (entries inc.log) = some rp →
+        rp = UInt32.ofNat (row.congestion.recover.val + 1) ∧
+        row.congestion.recover.val + 1 ≤ row.send.max.val)) ∧
     (row.has_rx_ack_window = true ↔
       ((rxs inc.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).isEmpty = false) ∧
     (∀ r, ((rxs inc.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).getLast? = some r →

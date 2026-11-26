@@ -428,8 +428,11 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
                  decide (0 < z.seg.segLen) &&
                  (lossEpisode last'.agreed (tr'.take k)).1.isSome
              | _ => false)).length) ≤ row'.send_cold.ep_seg_sent.val) ∧
-      (rtoRecoveryPoint last'.agreed tr' ≠ none →
-        row'.send.una.val ≤ row'.congestion.recover.val + 1) ∧
+      ((rtoRecoveryPoint last'.agreed tr' ≠ none →
+          row'.send.una.val ≤ row'.congestion.recover.val + 1) ∧
+        (∀ rp, rtoRecoveryPoint last'.agreed tr' = some rp →
+          rp = UInt32.ofNat (row'.congestion.recover.val + 1) ∧
+          row'.congestion.recover.val + 1 ≤ row'.send.max.val)) ∧
       (row'.has_rx_ack_window = true ↔
         ((rxs last'.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).isEmpty = false) ∧
       (∀ r, ((rxs last'.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).getLast? = some r →
