@@ -353,3 +353,37 @@ fn mutated_segments_never_panic() {
         b.rows[0].consume(have);
     }
 }
+
+/// The header-predicted path checks the checksum as the general one does:
+/// a segment with the Timestamps option of the usual layout, in order,
+/// with a bad checksum in its header, options or text, changes nothing.
+#[test]
+fn bad_checksums_on_the_predicted_path_are_dropped() {
+    let (_a, mut b) = pair();
+    let stamps = matches!(b.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::On);
+    let tsval = b.rows[0].ts_recent.wrapping_add(1);
+    let (rcv, snd) = wires(&b);
+    let area: Vec<u8> = if stamps {
+        let mut o = vec![1, 1, 8, 10];
+        o.extend_from_slice(&tsval.to_be_bytes());
+        o.extend_from_slice(&0u32.to_be_bytes());
+        o
+    } else {
+        Vec::new()
+    };
+    let offset = 5 + (area.len() / 4) as u8;
+    let good = raw(rcv, snd, ACK, offset, &area, b"hello");
+    let header_len = 4 * offset as usize;
+    for at in [0, 5, 13, 15, 19, header_len - 1, header_len, good.len() - 1] {
+        let mut bad = good.clone();
+        bad[at] ^= 0x40;
+        let before = seen(&b);
+        let r = b.take(&UP, &bad, Syns::Taken, 2);
+        assert!(matches!(r, Arrived::Dropped), "octet {at}: {r:?}");
+        assert_eq!(seen(&b), before, "octet {at}");
+        assert!(pulled(&mut b, 2).is_empty(), "octet {at}: a reply");
+    }
+    let r = b.take(&UP, &good, Syns::Taken, 2);
+    assert!(matches!(r, Arrived::Row(0)), "{r:?}");
+    assert_eq!(b.rows[0].receive_queue(), 5);
+}
