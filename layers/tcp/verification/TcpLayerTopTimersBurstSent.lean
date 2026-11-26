@@ -1444,6 +1444,16 @@ private theorem rowSendProgress_lt_of_same_next {B E : Type} (c self6 : conn.Con
     cases hao1 : c.ack_owed <;> cases hao2 : self6.ack_owed <;>
     simp only [hka1, hka2, hao1, hao2] at hka hao hlt ⊢ <;> omega
 
+private def SendResendFrame {B E : Type} (before after : conn.Conn B E) (plan : output.Plan) : Prop :=
+  (after.resend = before.resend ∧ after.send_cold.rxt = before.send_cold.rxt ∧
+    before.ack_owed = true ∧ plan.flags = arrive.ACK) ∨
+  ((before.resend = .No → after.resend = .No) ∧
+    (before.resend = .First → after.resend = .No) ∧
+    (before.resend = .Lost → after.resend = .No ∨
+      (after.resend = .Lost ∧ plan.text ≠ 0#u64 ∧
+        (before.send_cold.rxt.val < plan.seq.val + plan.text.val →
+          after.send_cold.rxt.val = plan.seq.val + plan.text.val))))
+
 private theorem sent_final_progress {B E : Type}
     (now : U64) (c self6 c1 : conn.Conn B E) (built : output.Built)
     (next1 max1 end1 : U64) (syn_fin : U8)
@@ -1481,13 +1491,7 @@ private theorem sent_final_progress {B E : Type}
     (hend1_v : end1.val = built.plan.seq.val + built.plan.text.val +
       (if (syn_fin &&& arrive.SYN) != 0#u8 then 1 else 0) +
       (if (syn_fin &&& arrive.FIN) != 0#u8 then 1 else 0))
-    (hres_no : c.resend = .No → self6.resend = .No)
-    (hres_first : c.resend = .First → self6.resend = .No)
-    (hres_lost : c.resend = .Lost →
-      self6.resend = .No ∨
-      (self6.resend = .Lost ∧ built.plan.text ≠ 0#u64 ∧
-        (c.send_cold.rxt.val < built.plan.seq.val + built.plan.text.val →
-          self6.send_cold.rxt.val = built.plan.seq.val + built.plan.text.val)))
+    (resendFrame : SendResendFrame c self6 built.plan)
     (hka_disj : self6.keep_alive_owed = c.keep_alive_owed ∨
       (c.keep_alive_owed = conn.KeepAlive.Owed ∧ self6.keep_alive_owed = conn.KeepAlive.No))
     (hka_clear : c.idle = .On →
@@ -1555,6 +1559,13 @@ private theorem sent_final_progress {B E : Type}
     split
     · exact le_rfl
     · exact Nat.le_max_right _ _
+  rcases resendFrame with ⟨kept, cursor, owed, ack⟩ | ⟨hres_no, hres_first, hres_lost⟩
+  · have keptRank : resendRank self6 = resendRank c := by
+      unfold resendRank
+      rw [kept, cursor]
+    have cleared : self6.ack_owed = false := (hack_t (by rw [ack]; unfold arrive.ACK; decide)).1
+    exact rowSendProgress_lt_of_same_next c self6 hsyn_le hnx_eq (le_of_eq keptRank)
+      hkao6_le hao6_le (Or.inr (Or.inr (by rw [cleared, owed]; decide)))
   rcases hpf.progress with ⟨hend_gt, occupies⟩ | hfirst | ⟨hlost, hrxt_lt, hend_le⟩ | ⟨hka_ow, hsq_lt, htx0, hfin0, _, _, hntw⟩ | ⟨hao_t, hack_ne, htx0⟩
   · exfalso
     rw [← hsyn_fin] at hend_gt occupies
@@ -1911,6 +1922,62 @@ private theorem sent_selected_fields {B E : Type}
     by rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq], by rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq],
     by rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq], by rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq]⟩
 
+private theorem resend_waits_ack {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (plan : output.Plan)
+    (run : output.Conn.resend_waits iR iM eR eM row plan = ok true) :
+    row.ack_owed = true ∧ plan.flags = arrive.ACK := by
+  unfold output.Conn.resend_waits at run
+  by_cases flags : plan.flags = arrive.ACK
+  · cases owed : row.ack_owed
+    · by_cases seq : plan.seq = row.send.max <;> simp [flags, seq, owed] at run
+    · exact ⟨rfl, flags⟩
+  · simp [flags] at run
+
+private theorem resent_frame {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row after : conn.Conn B E) (plan : output.Plan)
+    (pending : row.resend ≠ .No)
+    (run : output.Conn.resent iR iM eR eM row plan.seq plan.text row.send.max = ok after) :
+    after = { row with resend := after.resend, congestion := after.congestion, send_cold := after.send_cold } ∧
+    SendResendFrame row after plan := by
+  unfold output.Conn.resent at run
+  split at run
+  · obtain rfl := ok_inj run
+    exact ⟨rfl, Or.inr ⟨fun _ => rfl, fun _ => rfl, fun _ => Or.inl rfl⟩⟩
+  · rename_i notEmpty
+    have text : plan.text ≠ 0#u64 := fun zero => notEmpty (by simp [zero])
+    obtain ⟨endPos, advance, run⟩ := bind_ok_inv run
+    have endValue := add_ok_val64 plan.seq plan.text endPos advance
+    obtain ⟨⟨_, _⟩, _, run⟩ := bind_ok_inv run
+    simp only [uncurry_apply_pair] at run
+    obtain ⟨_, _, run⟩ := bind_ok_inv run
+    cases resend : row.resend with
+    | No => exact (pending resend).elim
+    | First =>
+      simp only [resend, bind_ok, ↓reduceIte] at run
+      obtain rfl := ok_inj run
+      refine ⟨rfl, Or.inr ?_⟩
+      simp [resend]
+    | Lost =>
+      simp only [resend, bind_ok, Bool.false_eq_true, ↓reduceIte] at run
+      obtain ⟨_, _, run⟩ := bind_ok_inv run
+      simp only [lift, bind_ok] at run
+      split at run
+      · obtain rfl := ok_inj run
+        refine ⟨rfl, Or.inr ?_⟩
+        simp [resend]
+      · obtain rfl := ok_inj run
+        refine ⟨rfl, Or.inr ⟨?_, ?_, fun _ => Or.inr ⟨rfl, text, fun _ => endValue⟩⟩⟩
+        · intro impossible
+          rw [resend] at impossible
+          cases impossible
+        · intro impossible
+          rw [resend] at impossible
+          cases impossible
+
 theorem sent_burst_lt {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -1938,55 +2005,35 @@ theorem sent_burst_lt {B E : Type}
   obtain ⟨⟨self1, plan⟩, hs1, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   have hs1_facts : plan = built.plan ∧
       self1 = { c with resend := self1.resend, congestion := self1.congestion, send_cold := self1.send_cold } ∧
-      (c.resend = .No → self1.resend = .No) ∧
-      (c.resend = .First → self1.resend = .No) ∧
-      (c.resend = .Lost →
-        self1.resend = .No ∨
-        (self1.resend = .Lost ∧ built.plan.text ≠ 0#u64 ∧
-          (c.send_cold.rxt.val < built.plan.seq.val + built.plan.text.val →
-            self1.send_cold.rxt.val = built.plan.seq.val + built.plan.text.val))) := by
+      SendResendFrame c self1 built.plan := by
     cases b0 with
     | true =>
       have hno : c.resend = .No := hb0_iff.1 rfl
       simp only [↓reduceIte] at hs1
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hs1)
-      exact ⟨rfl, by rw [hr0_eq], fun _ => hr0_eq.trans hno,
-        (fun hf => by rw [hno] at hf; cases hf), (fun hl => by rw [hno] at hl; cases hl)⟩
+      exact ⟨rfl, by rw [hr0_eq], Or.inr ⟨fun _ => hr0_eq.trans hno,
+        (fun hf => by rw [hno] at hf; cases hf), (fun hl => by rw [hno] at hl; cases hl)⟩⟩
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at hs1
-      obtain ⟨self2, hres, hs1⟩ := bind_ok_inv hs1
+      obtain ⟨self2, selected, hs1⟩ := bind_ok_inv hs1
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hs1)
       have hc_eq : { c with resend := r0 } = c := by rw [hr0_eq]
-      rw [hc_eq] at hres
-      unfold output.Conn.resent at hres
-      split at hres
-      · obtain rfl := ok_inj hres
-        exact ⟨rfl, rfl, fun _ => rfl, fun _ => rfl, fun _ => Or.inl rfl⟩
-      · rename_i hnot_skip
-        have htx_ne0 : built.plan.text ≠ 0#u64 := fun h0 => hnot_skip (by simp [h0])
-        obtain ⟨i_end, hi_end, hres⟩ := bind_ok_inv hres
-        have hi_endv := add_ok_val64 built.plan.seq built.plan.text i_end hi_end
-        obtain ⟨⟨_, _⟩, _, hres⟩ := bind_ok_inv hres; simp only [uncurry_apply_pair] at hres
-        obtain ⟨_, _, hres⟩ := bind_ok_inv hres
-        cases hc_res : c.resend with
-        | No => exact absurd (hb0_iff.2 hc_res) (by decide)
-        | First =>
-          simp only [hc_res, bind_ok, ↓reduceIte] at hres
-          obtain rfl := ok_inj hres
-          exact ⟨rfl, rfl, (fun hc => by cases hc), (fun _ => rfl),
-            (fun hc => by cases hc)⟩
-        | Lost =>
-          simp only [hc_res, bind_ok, Bool.false_eq_true, ↓reduceIte] at hres
-          obtain ⟨_, _, hres⟩ := bind_ok_inv hres
-          simp only [lift, bind_ok] at hres
-          split at hres
-          · obtain rfl := ok_inj hres
-            exact ⟨rfl, rfl, (fun hc => by cases hc),
-              (fun hc => by cases hc), (fun _ => Or.inl rfl)⟩
-          · obtain rfl := ok_inj hres
-            exact ⟨rfl, rfl, (fun hc => by cases hc),
-              (fun hc => by cases hc), (fun _ => Or.inr ⟨rfl, htx_ne0, fun _ => hi_endv⟩)⟩
-  obtain ⟨rfl, hs1_eq, hs1_no, hs1_first, hs1_lost⟩ := hs1_facts
+      rw [hc_eq] at selected
+      have branch :
+          (self2 = c ∧ c.ack_owed = true ∧ built.plan.flags = arrive.ACK) ∨
+          output.Conn.resent iR iM eR eM c built.plan.seq built.plan.text c.send.max = ok self2 := by
+        split at selected
+        · exact Or.inr selected
+        · obtain ⟨kept, guard, result⟩ := bind_ok_inv selected
+          cases kept
+          · exact Or.inr result
+          · obtain rfl := ok_inj result
+            exact Or.inl ⟨rfl, resend_waits_ack iR iM eR eM c built.plan guard⟩
+      rcases branch with ⟨rfl, owed, ack⟩ | hres
+      · exact ⟨rfl, rfl, Or.inl ⟨rfl, rfl, owed, ack⟩⟩
+      exact ⟨rfl, resent_frame iR iM eR eM c self2 built.plan
+        (fun no => absurd (hb0_iff.2 no) (by decide)) hres⟩
+  obtain ⟨rfl, hs1_eq, hs1_resend⟩ := hs1_facts
   -- Step 2: `idle_on` + `idle_sent`
   simp only [lift, bind_ok] at h
   obtain ⟨idle, hidle_on, h⟩ := bind_ok_inv h
@@ -2296,9 +2343,8 @@ theorem sent_burst_lt {B E : Type}
     (fun h0 => ⟨f_ao.trans (hs5_ack_f h0).1, f_ack.trans (hs5_ack_f h0).2⟩)
     (f_rst.trans s5_rst) (f_isn.trans s5_isn) (by rw [f_snd, s5_iss])
     (by rw [f_snd, s5_max]) (by rw [f_snd, s5_nxt]) hmax1_v hnext1_v hend1_v
-    (fun hno => by rw [f_res, s5_res]; exact hs1_no hno)
-    (fun hfi => by rw [f_res, s5_res]; exact hs1_first hfi)
-    (fun hlo => by rw [f_res, f_sc, s5_res, s5_rxt]; exact hs1_lost hlo)
+    (by unfold SendResendFrame at hs1_resend ⊢
+        rw [f_res, f_sc, s5_res, s5_rxt]; exact hs1_resend)
     (by rw [f_kao, s5_kao]; exact hs2_ka)
     (fun hon hka => by rw [f_kao, s5_kao]; exact ((hs2_idle hon).1.1 hka).1)
 
