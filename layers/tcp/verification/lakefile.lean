@@ -550,6 +550,8 @@ lean_lib TcpLayerTopCloseArriveTimeWait
 
 -- Phase 2 Data: the advancing-ACK slice of GoStep (the receive tail and the processed row).
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAdvTail
+-- The advancing ACK's RTT sample against rto_sync and the retransmission timer.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAdvRtt
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAdvRow
 -- Phase 2 Data: the advancing-ACK slice's processed arrival with the receive's own reactions.
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAdvReact
