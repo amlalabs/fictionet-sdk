@@ -519,7 +519,7 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                   prepared := Prepared.Nothing, built := output.Built.NONE,
                   reports_owed := false, advice_owed := false,
                   deferred_mask := 0#u8, deferred_at := seq.FAR,
-                  clock := 0#u64 }
+                  clock := 0#u64, link_mtu := (0#u32, 0#u32) }
                 i row' →
               RingWf lwB row'.recv.buffer ∧
               RingWf lwB row'.send.buffer ∧
@@ -658,8 +658,8 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                   (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
                 retrans_limits_wf := fun i row hslot => by
                   rw [(hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]
-                  unfold conn.RetransLimits.DEFAULT conn.DEFAULT_R1_MS conn.DEFAULT_R2_MS conn.MIN_R2_SYN_MS
-                  refine ⟨rfl, rfl, Or.inr (by decide)⟩
+                  unfold conn.RetransLimits.DEFAULT conn.MIN_R2_SYN_MS
+                  rfl
                 syn_una_iss_sync := fun i row hslot hft => by
                   have hst := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.1
                   rw [hst] at hft; exact False.elim hft
