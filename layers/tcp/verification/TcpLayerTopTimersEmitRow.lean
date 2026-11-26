@@ -1000,7 +1000,7 @@ theorem hold_timestamp_wake {B E : Type}
 
 /-- A denied retransmission falls back to the actual pure acknowledgment planner.
 The no-acknowledgment case clears the owed flag; a selected acknowledgment uses
-the same clock update and builder as normal output. Report and advice flags remain. -/
+the same clock update and builder as normal output. -/
 theorem plan_row_denied_shape {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -1013,8 +1013,6 @@ theorem plan_row_denied_shape {B E : Type}
     (occupies : ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true)
     (denied : arrive.Conn.check_retrans_r1_r2 bR bM eR eM row now = ok (false, checked)) :
     let reached : Prop := row.timers.persist.val ≤ now.val ∧ row.timers.persist.val < seq.FAR.val
-    let pending : U8 := if row.reports.pending then 0#u8 ||| 2#u8 else 0#u8
-    let flags : U8 := if row.retrans.negative_advice_owed then pending ||| 4#u8 else pending
     ∃ wake : U64,
       (reached → wake.val = min row.timers.retransmit.val
         (min row.timers.ack.val (min row.timers.time_wait.val (min seq.FAR.val row.timers.idle.val)))) ∧
@@ -1027,41 +1025,41 @@ theorem plan_row_denied_shape {B E : Type}
       plan_row bR bM eR eM initial key built now = (do
         let ack ← output.Conn.plan_ack bR bM eR eM current
         match ack with
-        | none => ok (flags, { current with owes := false }, built)
+        | none => ok (0#u8, { current with owes := false }, built)
         | some ack => do
           let clock := if now > current.now then now else current.now
           let out ← output.Conn.build bR bM eR eM { current with now := clock } ack
           match out with
-          | none => ok (flags, { current with now := clock }, built)
-          | some out => ok (flags ||| 1#u8, { current with now := clock }, out)) := by
+          | none => ok (0#u8, { current with now := clock }, built)
+          | some out => ok (1#u8, { current with now := clock }, out)) := by
   obtain ⟨allow, after, run, whenDenied, _⟩ := check_retrans_r1_r2_spec bR bM eR eM row now
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (run.symm.trans denied))
-  have checkedShape := (whenDenied rfl).2.2.2.2
+  have checkedShape := (whenDenied rfl).2
   cases checkedShape
   dsimp only
+  have liftClock :
+      (if now > row.now then ok now else ok row.now) =
+        ok (if now > row.now then now else row.now) := by
+    split <;> rfl
   have operational : plan_row bR bM eR eM initial key built now = (do
       let hit ← seq.reached row.timers.persist now
-      let pending : U8 := if row.reports.pending then 0#u8 ||| 2#u8 else 0#u8
-      let flags : U8 := if row.retrans.negative_advice_owed then pending ||| 4#u8 else pending
       let timers ← if hit then conn.Timers.settle { row.timers with persist := seq.FAR }
         else ok row.timers
       let current := { row with resend := conn.Resend.No, timers := timers }
       let ack ← output.Conn.plan_ack bR bM eR eM current
       match ack with
-      | none => ok (flags, { current with owes := false }, built)
+      | none => ok (0#u8, { current with owes := false }, built)
       | some ack => do
         let clock := if now > current.now then now else current.now
         let out ← output.Conn.build bR bM eR eM { current with now := clock } ack
         match out with
-        | none => ok (flags, { current with now := clock }, built)
-        | some out => ok (flags ||| 1#u8, { current with now := clock }, out)) := by
+        | none => ok (0#u8, { current with now := clock }, built)
+        | some out => ok (1#u8, { current with now := clock }, out)) := by
     unfold plan_row
     rw [syn, bind_ok, selected, bind_ok, planned, bind_ok]
     simp only [earlier, ↓reduceIte, lift, bind_ok, occupies, denied, uncurry_apply_pair]
-    cases row.reports.pending <;> cases row.retrans.negative_advice_owed <;>
-      simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
-    all_goals by_cases clock : now > row.now <;>
-      simp only [clock, ↓reduceIte, bind_ok, lift] <;> rfl
+    simp only [Bool.false_eq_true, ↓reduceIte, liftClock, bind_ok]
+    rfl
   by_cases hit : row.timers.persist.val ≤ now.val ∧ row.timers.persist.val < seq.FAR.val
   · obtain ⟨wake, settled, wakeEq⟩ := timers_settle_spec { row.timers with persist := seq.FAR }
     refine ⟨wake, fun _ => wakeEq, fun absent => False.elim (absent hit), ?_⟩
@@ -1132,13 +1130,13 @@ theorem plan_row_retransmit_eq {B E : Type}
     exact (hold_retransmit_eq bR bM eR eM _ _ now heldRun).trans selectedTimer
   | Segment plan =>
     dsimp only at run
-    have builtTimer (current : conn.Conn B E) (clock : U64) (initialFlags : U8)
+    have builtTimer (current : conn.Conn B E) (clock : U64)
         (chosen : output.Plan)
         (builtRun : (do
           let output ← output.Conn.build bR bM eR eM { current with now := clock } chosen
           match output with
-          | none => ok (initialFlags, { current with now := clock }, built)
-          | some out => ok (initialFlags ||| 1#u8, { current with now := clock }, out)) =
+          | none => ok (0#u8, { current with now := clock }, built)
+          | some out => ok (1#u8, { current with now := clock }, out)) =
             ok (flags, after, built')) :
         after.timers.retransmit = current.timers.retransmit := by
       obtain ⟨output, _, finished⟩ := bind_ok_inv builtRun
@@ -1149,8 +1147,6 @@ theorem plan_row_retransmit_eq {B E : Type}
       split at run
       · obtain ⟨⟨allow, checked⟩, checkedRun, run⟩ := bind_ok_inv run
         simp only [uncurry_apply_pair] at run
-        obtain ⟨pending, _, run⟩ := bind_ok_inv run
-        obtain ⟨initialFlags, _, run⟩ := bind_ok_inv run
         obtain ⟨actualAllow, actual, actualRun, denied, allowed⟩ :=
           check_retrans_r1_r2_spec bR bM eR eM selected now
         obtain ⟨sameAllow, sameRow⟩ := Prod.mk.inj (ok_inj (actualRun.symm.trans checkedRun))
@@ -1158,14 +1154,14 @@ theorem plan_row_retransmit_eq {B E : Type}
         subst actual
         have checkedTimer : checked.timers.retransmit = selected.timers.retransmit := by
           cases allow with
-          | false => rw [(denied rfl).2.2.2.2]
+          | false => rw [(denied rfl).2]
           | true =>
-            rcases allowed rfl with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;> rfl
+            rw [(allowed rfl).1]
         cases allow with
         | true =>
           simp only [↓reduceIte] at run
           obtain ⟨clock, _, finished⟩ := bind_ok_inv run
-          exact (builtTimer checked clock initialFlags plan finished).trans (checkedTimer.trans selectedTimer)
+          exact (builtTimer checked clock plan finished).trans (checkedTimer.trans selectedTimer)
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte] at run
           obtain ⟨hit, _, finished⟩ := bind_ok_inv run
@@ -1188,13 +1184,12 @@ theorem plan_row_retransmit_eq {B E : Type}
             exact timerEq.trans (checkedTimer.trans selectedTimer)
           | some ack =>
             obtain ⟨clock, _, finished⟩ := bind_ok_inv finished
-            exact (builtTimer { checked with timers := timers } clock initialFlags ack finished).trans
+            exact (builtTimer { checked with timers := timers } clock ack finished).trans
               (timerEq.trans (checkedTimer.trans selectedTimer))
       · obtain ⟨clock, _, finished⟩ := bind_ok_inv run
-        exact (builtTimer selected clock 0#u8 plan finished).trans selectedTimer
+        exact (builtTimer selected clock plan finished).trans selectedTimer
     · obtain ⟨clock, _, finished⟩ := bind_ok_inv run
-      simp only [lift, bind_ok] at finished
-      exact (builtTimer selected clock 0#u8 plan finished).trans selectedTimer
+      exact (builtTimer selected clock plan finished).trans selectedTimer
 
 #print axioms hold_retransmit_eq
 #print axioms plan_row_retransmit_eq
