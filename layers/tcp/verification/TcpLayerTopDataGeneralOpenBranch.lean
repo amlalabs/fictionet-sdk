@@ -1,4 +1,5 @@
 import TcpLayerArrive
+import TcpLayerTopCloseArriveSyncSpec
 
 /-! # `arrive_open_general_with`: its branches (`TcpLayerTopDataGeneralOpenBranch`)
 
@@ -20,8 +21,9 @@ stated through the callees' own results:
 
 The Rust values the checks use (`receive_window`, `segment_length`,
 `acceptable`, `lift_seq`, the PAWS verdict) are named by their own results;
-`TcpLayerArrive` gives each one's meaning. The `Go` tail is stated by its
-answer only.
+`TcpLayerArrive` gives each one's meaning. The `Go` tail retains its actual text input and output. Its bookkeeping
+preserves the output timer, clock and RTT, and its prefix preserves those
+fields from the ACK row when the receive cursor is below the sequence limit.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -356,6 +358,40 @@ theorem aogw_no_ack {B E : Type}
     have e' := Prod.mk.inj (ok_inj h)
     exact ⟨e'.1.symm, fun hc => absurd hc hce, fun _ => by rw [← e'.2]⟩
 
+private theorem heard_timer_frame {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c final : conn.Conn B E) (run : alive.Conn.heard iR iM eR eM c c.now = ok final) :
+    final.recv = c.recv ∧ final.timers.retransmit = c.timers.retransmit ∧
+      final.now = c.now ∧ final.rtt = c.rtt := by
+  obtain ⟨actual, eq, off, on⟩ := TcpLayerTopCloseArriveSyncSpec.heard_spec iR iM eR eM c c.now
+  rw [run] at eq
+  obtain rfl := ok_inj eq
+  cases idle : c.idle with
+  | Off => rw [off idle]; exact ⟨rfl, rfl, rfl, rfl⟩
+  | On =>
+    obtain ⟨tm, same, timer, _⟩ := on idle
+    rw [same]; exact ⟨rfl, timer, rfl, rfl⟩
+
+private theorem timestamp_timer_frame {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c final : conn.Conn B E) (sg : arrive.Seg) (bounded : c.recv.next.val < seq.LIMIT.val)
+    (run : arrive.Conn.note_timestamp iR iM eR eM c sg = ok final) :
+    final.timers.retransmit = c.timers.retransmit ∧ final.now = c.now ∧ final.rtt = c.rtt := by
+  obtain ⟨actual, eq, shape⟩ := TcpLayerTopCloseArriveSyncSpec.note_timestamp_spec
+    iR iM eR eM c sg bounded
+  rw [run] at eq
+  obtain rfl := ok_inj eq
+  cases stamps : sg.stamps with
+  | none => simp only [stamps] at shape; rw [shape]; exact ⟨rfl, rfl, rfl⟩
+  | some pair =>
+    rcases pair with ⟨value, echo⟩
+    simp only [stamps] at shape
+    obtain ⟨pos, _, shape⟩ := shape
+    rw [shape]
+    split <;> exact ⟨rfl, rfl, rfl⟩
+
 /-- With `<ACK>`: `arrive_ack_with`; a `Step` other than `Go` ends the run. -/
 theorem aogw_ack_with_text {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -378,7 +414,10 @@ theorem aogw_ack_with_text {B E : Type}
         ∃ textInput textOutput,
           arrive.Conn.arrive_text iR iM eR eM textInput sg bytes = ok textOutput ∧
           c'.timers.retransmit = textOutput.timers.retransmit ∧
-          c'.now = textOutput.now ∧ c'.rtt = textOutput.rtt) := by
+          c'.now = textOutput.now ∧ c'.rtt = textOutput.rtt ∧
+          (c2.recv.next.val < seq.LIMIT.val →
+            textInput.timers.retransmit = c2.timers.retransmit ∧
+            textInput.now = c2.now ∧ textInput.rtt = c2.rtt)) := by
   aogw_to_ack
   try rw [ite_t hya] at h
   obtain ⟨⟨step, c2⟩, hstep, h⟩ := bind_ok_inv h
@@ -402,16 +441,44 @@ theorem aogw_ack_with_text {B E : Type}
       have e' := Prod.mk.inj (ok_inj h)
       exact ⟨e'.1.symm, e'.2.symm⟩
   · rw [ite_t (hgo.mpr hg)] at h
-    obtain ⟨c3, -, h⟩ := bind_ok_inv h
-    obtain ⟨c4, -, h⟩ := bind_ok_inv h
+    obtain ⟨c3, hheard, h⟩ := bind_ok_inv h
+    obtain ⟨c4, htstamp, h⟩ := bind_ok_inv h
     obtain ⟨⟨e0, b7⟩, -, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     obtain ⟨b8, -, h⟩ := bind_ok_inv h
     obtain ⟨es, -, h⟩ := bind_ok_inv h
     obtain ⟨b9, -, h⟩ := bind_ok_inv h
-    obtain ⟨c5, -, h⟩ := bind_ok_inv h
+    obtain ⟨c5, hce, h⟩ := bind_ok_inv h
     obtain ⟨c6, htext, h⟩ := bind_ok_inv h
     obtain ⟨c7, hposted, h⟩ := bind_ok_inv h
+    have entered (bounded : c2.recv.next.val < seq.LIMIT.val) :
+        c5.timers.retransmit = c2.timers.retransmit ∧ c5.now = c2.now ∧ c5.rtt = c2.rtt := by
+      obtain ⟨hrecv, htimer, hnow, hrtt⟩ := heard_timer_frame iR iM eR eM c2 c3 hheard
+      have stamped : c4.timers.retransmit = c3.timers.retransmit ∧ c4.now = c3.now ∧ c4.rtt = c3.rtt := by
+        split at htstamp
+        · obtain ⟨⟨stamp, on⟩, matched, htstamp⟩ := bind_ok_inv htstamp
+          simp only [uncurry_apply_pair] at htstamp
+          obtain ⟨rfl, rfl⟩ := stamps_match_eq c3 stamp on matched
+          cases agreed : c3.agreed.stamps with
+          | Off =>
+            simp only [agreed, Bool.false_eq_true, ↓reduceIte] at htstamp
+            rw [← ok_inj htstamp]; exact ⟨rfl, rfl, rfl⟩
+          | On =>
+            simp only [agreed, ↓reduceIte] at htstamp
+            exact timestamp_timer_frame iR iM eR eM
+              { c3 with agreed := { c3.agreed with stamps := .On } } c4 sg
+              (by change c3.recv.next.val < _; rw [hrecv]; exact bounded) htstamp
+        · rw [← ok_inj htstamp]; exact ⟨rfl, rfl, rfl⟩
+      have marked : c5.timers.retransmit = c4.timers.retransmit ∧ c5.now = c4.now ∧ c5.rtt = c4.rtt := by
+        split at hce
+        · obtain ⟨mask, eq, _⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec
+            iR iM eR eM { c4 with agreed := { c4.agreed with ecn := e0 }, ecn := { es with ece_owed := true } }
+          rw [hce] at eq
+          obtain rfl := ok_inj eq
+          exact ⟨rfl, rfl, rfl⟩
+        · rw [← ok_inj hce]; exact ⟨rfl, rfl, rfl⟩
+      exact ⟨marked.1.trans (stamped.1.trans htimer),
+        marked.2.1.trans (stamped.2.1.trans hnow), marked.2.2.trans (stamped.2.2.trans hrtt)⟩
     have posted : c7.timers.retransmit = c6.timers.retransmit ∧
         c7.now = c6.now ∧ c7.rtt = c6.rtt := by
       split at hposted
@@ -430,7 +497,7 @@ theorem aogw_ack_with_text {B E : Type}
     split at h
     · rename_i hb
       obtain ⟨hr, hc⟩ := Prod.mk.inj (ok_inj h)
-      refine ⟨hr.symm, (fun hn _ => ?_), c5, c6, htext, ?_, ?_, ?_⟩
+      refine ⟨hr.symm, (fun hn _ => ?_), c5, c6, htext, ?_, ?_, ?_, entered⟩
       · exact (hn (by rw [← hc]; exact hclosed hb)).elim
       · rw [← hc]; exact posted.1
       · rw [← hc]; exact posted.2.1
@@ -447,13 +514,13 @@ theorem aogw_ack_with_text {B E : Type}
       simp only [uncurry_apply_pair] at h
       split at h
       · obtain ⟨hr, hc⟩ := Prod.mk.inj (ok_inj h)
-        refine ⟨hr.symm, (fun _ _ => by rw [← hc]), c5, c6, htext, ?_, ?_, ?_⟩
+        refine ⟨hr.symm, (fun _ _ => by rw [← hc]), c5, c6, htext, ?_, ?_, ?_, entered⟩
         · rw [← hc]; exact posted.1
         · rw [← hc]; exact posted.2.1
         · rw [← hc]; exact posted.2.2
       · rename_i hnot
         obtain ⟨hr, hc⟩ := Prod.mk.inj (ok_inj h)
-        refine ⟨hr.symm, (fun _ hq => ?_), c5, c6, htext, ?_, ?_, ?_⟩
+        refine ⟨hr.symm, (fun _ hq => ?_), c5, c6, htext, ?_, ?_, ?_, entered⟩
         · have hb := hqueued (by rw [← hc] at hq; exact hq)
           simp [hb] at hnot
         · rw [← hc]; exact posted.1
