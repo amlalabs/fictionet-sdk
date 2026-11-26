@@ -60,7 +60,7 @@ abbrev dwalk (s : Tcp M Bf Rn Rw Ow) (far1 : U64) (hasDef : Bool)
     (floor : U64) (count : Usize) (wake : U64) (at_ : Usize) : Result U64 :=
   Tcp.earliest_deferred_loop mem far1 s.rows s.owed s.owed_start s.owed_len s.key
     s.turn s.prepared s.built s.reports_owed s.advice_owed s.deferred_mask s.deferred_at s.clock
-    hasDef floor count wake at_
+    s.link_mtu hasDef floor count wake at_
 
 /-- How `earliest_deferred_loop` finishes at `at_ ≥ count`. -/
 def dwalkEnd (s : Tcp M Bf Rn Rw Ow) (far1 m : U64) : Result U64 :=
