@@ -392,6 +392,42 @@ fn ipv6_ptb_below_1280_discarded() {
     assert_eq!(a.rows[0].send_cold.path_mss, before_path);
 }
 
+#[test]
+fn packet_too_big_scales_the_initial_congestion_window() {
+    let (mut a, _b) = pair(false, 16384);
+    let old = a.rows[0].congestion;
+    assert!(old.cwnd > old.mss);
+    assert_eq!(a.rows[0].send.una, a.rows[0].send.iss + 1);
+    a.rows[0].send(&[5; 1460]).expect("queue initial data");
+    let mut out = [0; 1600];
+    let (n, _) = a.pull(&mut out, 2).expect("send initial data");
+    assert_eq!(
+        a.rows[0].icmp_error(too_big_v4(576), false, seq_of(&out[..n])),
+        Effect::Kept
+    );
+    assert_eq!(a.rows[0].congestion.mss, 536);
+    assert_eq!(a.rows[0].congestion.cwnd, old.cwnd * 536 / old.mss);
+}
+
+#[test]
+fn packet_too_big_after_a_data_ack_preserves_the_congestion_window() {
+    let (mut a, mut b) = pair(false, 16384);
+    a.rows[0].send(&[5; 1460]).expect("queue initial data");
+    settle(&mut a, &mut b, false, 2);
+    settle(&mut a, &mut b, false, 250);
+    assert!(a.rows[0].send.una > a.rows[0].send.iss + 1);
+    let old = a.rows[0].congestion;
+    a.rows[0].send(&[6; 1460]).expect("queue more data");
+    let mut out = [0; 1600];
+    let (n, _) = a.pull(&mut out, 251).expect("send another segment");
+    assert_eq!(
+        a.rows[0].icmp_error(too_big_v4(576), false, seq_of(&out[..n])),
+        Effect::Kept
+    );
+    assert_eq!(a.rows[0].congestion.mss, 536);
+    assert_eq!(a.rows[0].congestion.cwnd, old.cwnd);
+}
+
 /// RFC 1191 section 6.4: after a Datagram Too Big the segment is sent
 /// again no larger than the new PMTU (here at the retransmission timeout).
 #[test]

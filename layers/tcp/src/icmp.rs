@@ -143,7 +143,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return Effect::Kept;
         }
         if let Reading::TooBig(mtu) = said {
+            let old_mss = self.congestion.mss;
             self.path_mtu(mtu, quoted_total_len, quoted_ihl_bytes);
+            let new_mss = self.congestion.mss;
+            if new_mss < old_mss && self.send.una == self.send.iss.saturating_add(1) {
+                // Preserve the initial window's size in segments after a path reduction.
+                self.congestion.cwnd = ((u128::from(self.congestion.cwnd) * u128::from(new_mss))
+                    / u128::from(old_mss)) as u64;
+            }
             return Effect::Kept;
         }
         let abort = matches!(said, Reading::Hard)
