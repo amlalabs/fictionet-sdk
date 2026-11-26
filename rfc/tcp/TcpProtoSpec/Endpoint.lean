@@ -1101,6 +1101,20 @@ def Entry.setting : Entry Message → Bool
   | .user _ c => c.isSetting
   | _ => false
 
+/-- A suffix without successful setting calls preserves the requested policy. -/
+theorem Settings.read_of_noSettings (defaults : Settings) (tr : List (Entry Message))
+    (hs : ∀ e ∈ tr, e.setting = false) : Settings.read defaults tr = defaults := by
+  induction tr with
+  | nil => rfl
+  | cons e es ih =>
+    have he := hs e List.mem_cons_self
+    have hfirst : Settings.read defaults [e] = defaults := by
+      cases e with
+      | user t c => cases c <;> first | rfl | cases he
+      | _ => rfl
+    rw [show e :: es = [e] ++ es from rfl, Settings.read_append, hfirst]
+    exact ih (fun e hm => hs e (List.mem_cons_of_mem _ hm))
+
 /- RFC 9293 §3.7.4, verbatim:
 
   A TCP implementation SHOULD implement the Nagle algorithm to coalesce
