@@ -18,6 +18,14 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
+/-- [fictionet_layer_tcp::conn::PartialAck]
+    Source: 'layers/tcp/src/conn.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive conn.PartialAck where
+| NotYet : conn.PartialAck
+| Seen : conn.PartialAck
+
 /-- [fictionet_layer_tcp::conn::SendCold]
     Source: 'layers/tcp/src/conn.rs'
     Visibility: public -/
@@ -32,8 +40,10 @@ structure conn.SendCold where
   sack_resent : Std.U64
   ep_seg_budget : Std.U64
   ep_seg_sent : Std.U64
+  iw_sent : Std.U64
   ep_round_end : Std.U64
   timer_resent_end : Std.U64
+  ep_partial : conn.PartialAck
   path_mss : Std.U64
   ts_bytes_at : Std.U64
   ts_bytes : Std.U32

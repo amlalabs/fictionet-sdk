@@ -16,6 +16,7 @@ public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_FIN
+public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.arrive_ACK
@@ -272,26 +273,27 @@ def output.Conn.sent
         if plan.text > 0#u64
         then
           do
-          let i66 ← lift (self5.cold_mask &&& conn.COLD_TX)
+          let i66 ← lift (conn.COLD_TX ||| conn.COLD_IW)
+          let i67 ← lift (self5.cold_mask &&& i66)
           let self6 ←
-            if i66 != 0#u8
+            if i67 != 0#u8
             then
               output.Conn.sent_cold coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                 coreconvertAsMutESliceRunInst self5 plan self.send.max «end»
                 now
             else ok self5
-          let i67 ← seq.sub0 now self6.last_send
+          let i68 ← seq.sub0 now self6.last_send
           let self7 ←
-            if i67 > rto
+            if i68 > rto
             then
               do
-              let i68 ← now - self6.last_send
+              let i69 ← now - self6.last_send
               output.Conn.sent_idle_restart coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst self6 i68 rto
+                coreconvertAsMutESliceRunInst self6 i69 rto
             else ok self6
-          let (i68, b14) ←
+          let (i69, b14) ←
             if self7.timers.persist != seq.FAR
             then ok (seq.FAR, true)
             else ok (self7.timers.persist, timer_changed)
@@ -300,7 +302,7 @@ def output.Conn.sent
             self7.ts_recent, self7.cold_mask, self7.has_rx_ack_window,
             self7.last_rx_ack_window, self7.now, self7.last_ack_sent, now,
             self7.ack_delay_ms, self7.ends, self7.tx_base_sum,
-            self7.tx_max_len, self7.agreed, self7.timers.retransmit, i68,
+            self7.tx_max_len, self7.agreed, self7.timers.retransmit, i69,
             self7.timers.time_wait, self7.timers.ack, self7.timers.idle,
             self7.timers.wake, self7.send, self7.recv, self7.congestion,
             self7.rtt, self7.rtt_config, self7.opened, self7.isn,

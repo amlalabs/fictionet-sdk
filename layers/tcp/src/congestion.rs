@@ -68,6 +68,20 @@ pub const fn initial_window(mss: u64) -> u64 {
     }
 }
 
+/// The most segments of new data the initial window holds for an SMSS of
+/// `mss` (section 3.1): "MUST NOT be more than 2 segments" above 2190
+/// octets, 3 above 1095, else 4.
+#[must_use]
+pub const fn initial_window_segments(mss: u64) -> u64 {
+    if mss > 2190 {
+        2
+    } else if mss > 1095 {
+        3
+    } else {
+        4
+    }
+}
+
 impl Congestion {
     /// The state at the start of a connection whose SMSS is `mss`.
     #[must_use]

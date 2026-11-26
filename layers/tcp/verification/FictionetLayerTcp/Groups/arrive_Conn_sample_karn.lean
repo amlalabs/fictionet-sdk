@@ -12,6 +12,7 @@ public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_FIN
+public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.arrive_RST
@@ -131,6 +132,7 @@ def arrive.Conn.syn_acked
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst { self with rtt := t } seg.stamps
       self.send.una
+  let i ← lift (self1.cold_mask ||| conn.COLD_IW)
   let self2 ←
     conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -138,6 +140,7 @@ def arrive.Conn.syn_acked
       {
         self1
           with
+          cold_mask := i,
           retrans :=
             { self1.retrans with probe_since := seq.FAR, r1_advised := false }
       }
@@ -149,13 +152,13 @@ def arrive.Conn.syn_acked
         coreconvertAsMutESliceRunInst self2 seq.FAR
     else
       do
-      let i ←
+      let i1 ←
         conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
           { self2 with retrans := { self2.retrans with una_since := self2.now }
           }
-      let «at» ← lift (core.num.U64.saturating_add self2.now i)
+      let «at» ← lift (core.num.U64.saturating_add self2.now i1)
       conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst
