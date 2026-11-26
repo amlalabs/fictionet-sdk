@@ -42,7 +42,20 @@ entries (`ReactEntry`: RTT samples, reports, congestion steps,
   `after_ack`): SND.UNA's time, the probe time and the outstanding time are
   the old row's or now, the idle deadlines are kept with idle off, the
   TIME-WAIT reopen flag is cleared, and the retransmission timer is off or at
-  least now plus the RTO after this ACK's sample.
+  least now plus the RTO after this ACK's sample;
+* the log fields of `RowMatchesInc` across the arrival and its reaction (the
+  reaction adds only `cwndReduced` protocol events, which `peerSyn`,
+  `ourSyns`, `ourFinSeq`, `phase`, `ended`, `owedReplies` and the receive
+  observers ignore: `cwnd_list`, `receive_obs_cwnd`; `listening` and
+  `connectionLive` ignore reaction entries): `sent_le_now`, `fin_sent_iff`,
+  `no_abort_call`, `fin_called_iff`, `settings_sync`, `path_room`,
+  `our_syns_ws`, `rx_ack_window_sync`, `not_ended`, `not_awaiting_rst`,
+  `not_pending_abort`, `no_owed_rst`, `listening_eq`, `phase_eq`,
+  `rcv_sync`, `recv_buf_bytes`, `recv_early_bytes`, `agreed_scaling_sync`,
+  `rx_urgent_sync`, `rx_urgent_floor`, `state_sync`, `live_sync`,
+  `agreed_sync`;
+* `owed_conn_replies`: the arrival and its reaction owe no new reply, so
+  `DueInv`'s clause for the old row carries over.
 
 What is not proved here is named, each as its own premise:
 
@@ -54,9 +67,15 @@ What is not proved here is named, each as its own premise:
   timestamps off (RFC 6298 section 3, `sample_karn`), the reaction entries
   `es` record an RTT sample; `karn_sync` then follows
   (`karn_cleared_by_rtt_reaction`);
-* the other fields of `RowMatchesInc` (`hfields`), each named by its `Fld`;
-* `owed_conn_replies`, `ack_deadline_armed`, the persist half of
-  `zwp_armed`, `pending_report_pullable`.
+* `w_est_fin_unsent`: an ESTABLISHED row has not sent its FIN; no
+  `RowsInv` clause says so, and `state_sync` needs it (an ACK covering a
+  sent FIN would make `ourFinAcked` true on a row that stays ESTABLISHED);
+* the other fields of `RowMatchesInc` (`hfields`), each named by its `Fld`:
+  `no_pending_obl`, `ts_sync`, `cong_sync`, `ecn_sync`, `owed_sync`,
+  `urgent_sync`, `alive_sync`, `ack_allowance_sync`, `ack_timer_unacked`,
+  `retrans_sync`, `rto_sync`, `retrans_timer_ge_lastSend`, `sent_before`;
+* `ack_deadline_armed`, the persist half of `zwp_armed`,
+  `pending_report_pullable`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -278,6 +297,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     {rest : List (CallsEv Msg)}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
+    (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
@@ -351,8 +371,6 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       f ≠ .live_sync → f ≠ .agreed_sync →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     -- the other clauses of `ProcRowOk`
-    (h_owed_conn_replies : TcpProtoSpec.owedReplies inc'.agreed inc'.proto ≠ [] →
-      RowReadyOrDeferred c')
     (h_ack_deadline_armed : ∀ idx rx, inc'.proto[idx]? = some (.received rx) →
       TcpProtoSpec.needsAck inc'.agreed (inc'.proto.take idx) rx = true →
       (∀ k tx, idx < k → inc'.proto[k]? = some (.sent tx) →
@@ -1112,7 +1130,10 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         rcases (htwk hne2 hne3).2.2 with h2 | h2
         · exact h2
         · rw [h2]; exact hNB.timers_wake_eq at_ c hslot
-    owed_conn_replies := h_owed_conn_replies
+    owed_conn_replies := fun hne => by
+      apply hready
+      apply hDue.owed_conn_replies at_ c inc hact
+      rwa [hproto, hagreed, owedReplies_cwnd _ _ _ hws, howed] at hne
     active_open_syn_due := fun hss => by rw [t_st] at hss; cases hss
     ack_deadline_armed := h_ack_deadline_armed
     unacked_rto_armed := h_unacked
