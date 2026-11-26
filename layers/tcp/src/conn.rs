@@ -310,6 +310,9 @@ pub enum CloseReport {
     Normal,
     /// Aborted via peer RST or R2 timeout.
     Aborted,
+    /// Refused: a peer RST in SYN-RECEIVED reached from SYN-SENT (RFC 9293
+    /// §3.10.7.4).
+    Refused,
     /// Aborted via user timeout (RFC 9293 §3.10.8).
     UserTimeout,
     /// Queued SENDs answered with "error: closing" on CLOSE in SYN-SENT.
@@ -474,6 +477,9 @@ pub enum Report {
     ClosedNormally,
     /// Aborted (peer RST or R2 timeout; MUST-12).
     Aborted,
+    /// "connection refused": a peer RST in SYN-RECEIVED reached from
+    /// SYN-SENT (RFC 9293 §3.10.7.4).
+    Refused,
     /// Aborted due to user timeout (RFC 9293 §3.10.8).
     UserTimeout,
     /// "error: closing" for queued SENDs on CLOSE in SYN-SENT (§3.10.4).
@@ -1537,6 +1543,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return match cl {
                 CloseReport::Normal => Some(Report::ClosedNormally),
                 CloseReport::Aborted => Some(Report::Aborted),
+                CloseReport::Refused => Some(Report::Refused),
                 CloseReport::UserTimeout => Some(Report::UserTimeout),
                 CloseReport::Closing => Some(Report::Closing),
                 CloseReport::None => None,

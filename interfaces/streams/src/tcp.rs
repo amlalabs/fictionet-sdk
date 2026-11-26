@@ -46,6 +46,9 @@ pub enum TcpReport {
     ClosedNormally,
     /// Aborted (peer RST or R2 timeout; MUST-12).
     Aborted,
+    /// "connection refused": a peer RST in SYN-RECEIVED reached from
+    /// SYN-SENT (RFC 9293 §3.10.7.4).
+    Refused,
     /// Aborted due to user timeout (RFC 9293 §3.10.8, §3.9.1.1).
     UserTimeout,
     /// "error: closing" for queued SENDs on CLOSE in SYN-SENT (§3.10.4).
