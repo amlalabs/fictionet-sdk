@@ -63,7 +63,8 @@ private theorem withPrefix_snoc_s (p : List Event) (e : Event) :
     | cons x xs ih => simp only [List.cons_append, withPrefixAux, ih, List.append_assoc, List.nil_append]
   simpa [withPrefix] using aux [] p
 
-private theorem seqState_ackedStreamOffset {net : Network} {cfg : LocalConfig} {a : Agreed}
+/-- Read the send history and acknowledged byte offset from a checked endpoint trace. -/
+theorem seqState_ackedStreamOffset {net : Network} {cfg : LocalConfig} {a : Agreed}
     (tr : List (Entry Msg)) (hshape : ShapeOk tr)
     (hev : ∀ pe ∈ withPrefix (proj tr), EventOk net cfg a pe) :
     ((sndState a (proj tr)).iss = none ∧ TcpProtoSpec.SendStream.NoIss a (proj tr) ∧

@@ -1,5 +1,6 @@
 import TcpLayerTopDataGeneralGo
 import TcpLayerTopDataGeneralGoAckBuf
+import TcpLayerTopDataSend
 import TcpLayerTopDataGeneralRowWith
 import TcpLayerTopDataGeneralGoTextBounds
 import TcpLayerTopDataProcBurstObs
@@ -675,34 +676,27 @@ theorem go_slice_ack_view {B E : Type}
 
 #print axioms go_slice_ack_view
 
-open TcpLayerTopDataGeneralGoAckBuf TcpLayerTopDataGeneralGoAckObs
-  TcpLayerTopDataGeneralGoLog TcpLayerTopFrame in
-/-- An advancing ACK and the subsequent send-side frame supply the final row's
-written count and send-buffer bytes for the receive reaction. -/
-theorem advancing_ack_send_fields {B E : Type}
+open TcpLayerTopDataGeneralGoAckBuf in
+private theorem advancing_ack_send_readback {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c after row : conn.Conn B E}
-    {inc : Inc Msg} {rs : ReceiveState} {seg : arrive.Seg} {ack : U64}
+    {c after row : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState}
+    {seg : arrive.Seg} {ack : U64}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
-    {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (matched : RowMatchesInc lwB lwE l nm c inc)
     (established : c.state = .Established)
     (run : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sackLen = ok (.Go, after))
     (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
     (advancing : c.send.una.val < ack.val)
-    (frame : ackView row = ackView after)
-    (reaction : ∀ e ∈ es, ReactEntry e)
-    (sendBound : c.send.max.val ≤ textStart c + c.send.buffer.len.val +
-      (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
-    (finPosition : ∀ at' : U64, c.send.fin = .Sent at' →
-      (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send.buffer.len.val) ∧
-      (at'.val < c.send.una.val → c.send.buffer.len.val = 0)) :
-    let inc' := procInc inc (Entry.received x m :: es)
-    Fld.holds lwB lwE l' nm' row inc' .written_eq ∧
-      Fld.holds lwB lwE l' nm' row inc' .send_buf_bytes := by
+    (frame : ackView row = ackView after) :
+    ack.val ≤ c.send.max.val ∧
+    row.send.iss = c.send.iss ∧ row.send.una.val = ack.val ∧
+    row.send.max = c.send.max ∧ row.send.fin = c.send.fin ∧
+    row.send.buffer.len.val = c.send.buffer.len.val - (min ack.val (finAt c) - textStart c) ∧
+    (∀ k, k < row.send.buffer.len.val →
+      ringByteAt lwB row.send.buffer k =
+        ringByteAt lwB c.send.buffer ((min ack.val (finAt c) - textStart c) + k)) := by
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -745,19 +739,51 @@ theorem advancing_ack_send_fields {B E : Type}
           ringByteAt lwB c.send.buffer ((min ack.val (finAt c) - textStart c) + k) := by
     have actualBuffer := (window inRange).2.2.1 advancing
     cases h : c.send.fin <;> simpa only [finAt, textStart, h] using actualBuffer
-  obtain ⟨length, bytes⟩ := buffer
+  rw [send]
+  exact ⟨inRange.2, iss, by rw [una]; simp only [advancing, ↓reduceIte],
+    maxSeq, fin, buffer⟩
+
+open TcpLayerTopDataGeneralGoAckBuf TcpLayerTopDataGeneralGoAckObs
+  TcpLayerTopDataGeneralGoLog TcpLayerTopFrame in
+/-- An advancing ACK and the subsequent send-side frame supply the final row's
+written count and send-buffer bytes for the receive reaction. -/
+theorem advancing_ack_send_fields {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c after row : conn.Conn B E}
+    {inc : Inc Msg} {rs : ReceiveState} {seg : arrive.Seg} {ack : U64}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
+    {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (matched : RowMatchesInc lwB lwE l nm c inc)
+    (established : c.state = .Established)
+    (run : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sackLen = ok (.Go, after))
+    (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
+    (advancing : c.send.una.val < ack.val)
+    (frame : ackView row = ackView after)
+    (reaction : ∀ e ∈ es, ReactEntry e)
+    (sendBound : c.send.max.val ≤ textStart c + c.send.buffer.len.val +
+      (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
+    (finPosition : ∀ at' : U64, c.send.fin = .Sent at' →
+      (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send.buffer.len.val) ∧
+      (at'.val < c.send.una.val → c.send.buffer.len.val = 0)) :
+    let inc' := procInc inc (Entry.received x m :: es)
+    Fld.holds lwB lwE l' nm' row inc' .written_eq ∧
+      Fld.holds lwB lwE l' nm' row inc' .send_buf_bytes := by
+  obtain ⟨inFlight, iss, una, maxSeq, fin, length, bytes⟩ :=
+    advancing_ack_send_readback lwB lwE env established run lifted advancing frame
   have length' : row.send.buffer.len.val =
       if c.send.una.val < ack.val then
         c.send.buffer.len.val - min (min ack.val (finAt c) - textStart c) c.send.buffer.len.val
       else c.send.buffer.len.val := by
-    rw [send, length]
+    rw [length]
     simp only [advancing, ↓reduceIte]
     omega
   have bytes' (k : Nat) (hk : k < row.send.buffer.len.val) :
       ringByteAt lwB row.send.buffer k =
         ringByteAt lwB c.send.buffer (k + if c.send.una.val < ack.val then
           min (min ack.val (finAt c) - textStart c) c.send.buffer.len.val else 0) := by
-    rw [send] at hk ⊢
     rw [bytes k hk]
     simp only [advancing, ↓reduceIte]
     congr 1
@@ -766,19 +792,76 @@ theorem advancing_ack_send_fields {B E : Type}
   have syn : c.send.iss.val < c.send.max.val := by have := env.iss_le_una; omega
   have maxFar : c.send.max.val < seq.FAR.val :=
     Nat.lt_of_lt_of_le env.max_lim (by unfold seq.LIMIT seq.FAR; decide)
-  have iss' : row.send.iss = c.send.iss := by rw [send, iss]
   have una' : row.send.una.val = if c.send.una.val < ack.val then ack.val else c.send.una.val := by
-    rw [send, una]
     simp only [advancing, ↓reduceIte]
-  have max' : row.send.max = c.send.max := by rw [send, maxSeq]
-  have fin' : row.send.fin = c.send.fin := by rw [send, fin]
+    exact una
   dsimp only [Fld.holds]
   exact ⟨written_eq_go matched four reaction syn env.iss_le_una env.una_le_max maxFar
-      sendBound finPosition inRange.2 iss' max' una' length',
+      sendBound finPosition inFlight iss maxSeq una' length',
     send_buf_bytes_go matched four reaction syn env.iss_le_una env.una_le_max maxFar
-      sendBound finPosition inRange.2 iss' fin' una' length' bytes'⟩
+      sendBound finPosition inFlight iss fin una' length' bytes'⟩
 
 #print axioms advancing_ack_send_fields
+
+open TcpLayerTopDataGeneralGoLog TcpLayerTopFrame in
+/-- The actual ACK, the matched endpoint history and the send-side frame
+establish the outstanding send history of the processed row. -/
+theorem advancing_ack_sent_before {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {rb : Usize} {key : Std.Array U8 32#usize} {net : Network}
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c after row : conn.Conn B E}
+    {inc : Inc Msg} {rs : ReceiveState} {seg : arrive.Seg} {ack : U64}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
+    {arv : Arrival} {x : Rx} {m : RecvMore}
+    (trace : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig
+      inc.agreed (entries inc.log) inc.start.isReopened)
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (matched : RowMatchesInc lwB lwE l nm c inc)
+    (established : c.state = .Established) (synAcked : c.send.iss.val < c.send.una.val)
+    (shift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
+    (decode : SegRel seg arv.segment)
+    (noSyn : arv.segment.header.flags.syn = false)
+    (isAck : arv.segment.header.flags.ack = true)
+    (arrival : x.arrival = arv) (process : x.d.action = .process)
+    (run : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sackLen = ok (.Go, after))
+    (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
+    (advancing : c.send.una.val < ack.val)
+    (frame : ackView row = ackView after)
+    (finPosition : ∀ at' : U64, c.send.fin = .Sent at' →
+      (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send.buffer.len.val) ∧
+      (at'.val < c.send.una.val → c.send.buffer.len.val = 0)) :
+    Fld.holds lwB lwE l' nm' row (procInc inc [Entry.received x m]) .sent_before := by
+  have four : HasFourTuple c.state := by rw [established]; trivial
+  obtain ⟨inFlight, iss, una, maxSeq, _, length, _⟩ :=
+    advancing_ack_send_readback lwB lwE env established run lifted advancing frame
+  have synSent : c.send.iss.val < c.send.max.val := by omega
+  have send : row.send = after.send := congrArg (fun fields => fields.2.1) frame
+  have oldIss := (matched.snd_sync four synSent).1
+  rcases TcpLayerTopDataSend.seqState_ackedStreamOffset (entries inc.log)
+      trace.1 trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 with
+    ⟨missing, _, _⟩ | ⟨oldSyn, U, _, stream, _⟩
+  · change (sndState inc.agreed inc.proto).iss = none at missing
+    rw [missing] at oldIss
+    cases oldIss
+  · dsimp only [Fld.holds]
+    intro rowFour
+    have sent := TcpLayerTopDataGeneralGoAckSndRow.go_snd_sync (m := m) lwB lwE env
+      matched established synAcked shift decode noSyn isAck arrival process run send rowFour
+      (by rw [iss, maxSeq]; exact synSent)
+    have observed : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val := by
+      have next := sent.2.1
+      rw [una] at next
+      rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc,
+        show (procInc inc [Entry.received x m]).agreed = inc.agreed from rfl] at next
+      simpa only [proj, List.filterMap_nil, List.append_nil] using next
+    exact TcpLayerTopDataGeneralGoAckBuf.sent_before_advancing_go matched four stream
+      env.snd_una observed synAcked advancing inFlight env.flight_le
+      (Nat.le_trans (Nat.le_of_lt env.max_lim) (by unfold seq.LIMIT seq.FAR; decide))
+      finPosition iss una maxSeq length rowFour
+
+#print axioms advancing_ack_sent_before
 
 /-- Clearing `ece_owed` never raises `coldTx`. -/
 theorem coldTx_clear_ece {B E : Type} (x : conn.Conn B E)
