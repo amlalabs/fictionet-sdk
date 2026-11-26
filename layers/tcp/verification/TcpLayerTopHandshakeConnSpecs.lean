@@ -905,6 +905,7 @@ theorem call_refused_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
   obtain ⟨hRel1, hAt, hOT⟩ := step_noop_event
     (xs := [.above (.call (c, data, out)), .up (.answer (.Refused te, out))])
     now eff ev hRel heff rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ h => by simp [ev] at h)
+    (unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1 (by simp [ev]))
     (by simp [ev, CallsEv.below, tookBelow])
     (by simp [ev, CallsEv.above, tookAbove, ask])
     hup_ev

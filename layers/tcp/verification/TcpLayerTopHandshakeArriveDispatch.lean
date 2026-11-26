@@ -3049,6 +3049,7 @@ theorem arrive_transport_untaken {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
   obtain ⟨hRel1, hAt, hOT⟩ := step_noop_event
     (xs := [.offered (.Upward (.Transport proto dg))]) now eff ev hRel heff
     rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ hc => by simp [ev] at hc)
+    (unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1 (by simp [ev]))
     (by simp [ev, CallsEv.below, tookBelow])
     (by simp [ev, CallsEv.above, tookAbove])
     (by simp [ev, CallsEv.up, ups])
