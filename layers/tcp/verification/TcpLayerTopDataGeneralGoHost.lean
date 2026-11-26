@@ -228,6 +228,90 @@ theorem takeSeg_spec {netR : fictionet_proto_tcp.segment.Network} {bytes : Slice
 #print axioms takeSeg_spec
 
 open TcpLayerTopDataGeneralGo in
+/-- The end of the `Go` tail on the same-ACK slice (arrive.rs,
+`arrive_open_general_with`, the last `if` raising `self.owes`): the row is
+left ESTABLISHED, so a FIN queued or sent, or octets past SND.NXT in the send
+buffer, leave `owes` set. With SEG.ACK = SND.UNA the send side is the old
+row's (`go_slice_keep`), so SND.UNA ≤ SND.NXT ≤ SND.MAX still holds. -/
+theorem go_slice_tail_owes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
+    {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    (hRows : RowsInv mem laws config key s cs l)
+    (hslot : SlotSome mem s at_ c)
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hrecv : Received net bts (.accept arv.segment))
+    (hseg : SegRel sg arv.segment)
+    (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
+    (hce : ce = true → arv.ce = true)
+    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
+        ok (arrive.Reply.None, c'))
+    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hak : arv.segment.header.ack = UInt32.ofNat c.send.una.val)
+    (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (hdata : ∀ i, i < sg.text.val →
+      arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
+    (samp : Option UInt32)
+    (hsamp : ∀ q sample, samp = some sample →
+      tsOkNow inc.agreed inc.proto = true ∧
+      acksNew inc.agreed inc.proto (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) = true ∧
+      ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
+        sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net arv.segment.header.dstPort
+          arv.segment.header.srcPort c.now.val - v.2) :
+    (c'.send.fin ≠ conn.Fin.None → c'.owes = true) ∧
+    (c'.send.next.val - c'.send.una.val < c'.send.buffer.len.val → c'.owes = true) ∧
+    c'.send.una.val ≤ c'.send.next.val ∧ c'.send.next.val ≤ c'.send.max.val := by
+  have hft : HasFourTuple c.state := by rw [hest]; trivial
+  have hwf := hRows.slot_wf at_ c hslot
+  obtain ⟨-, -, w_un, w_nm, -, -, -, -, -, -, -, -, hle, -, -, hedge, -, -, -, -, -, -,
+    o_os, -, -, -, -, hroom, -, -⟩ := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  have o_kam := hwf.2.2.2.2.2.2.2.2.2.2.1
+  have o_utm := hwf.2.2.2.2.2.2.2.2.2.2.2.1
+  have o_iff := hwf.2.2.2.2.2.2.2.2.2.2.2.2.1
+  obtain ⟨-, -, k_una, k_next, -, -, -, -, -, -, -, k_max, -, -⟩ :=
+    go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1
+      hwf.2.2.2.2.2.2.2.1 hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hrfin
+      hfin hverd hak hbytes o_kam o_utm o_iff o_os
+  obtain ⟨c5, c6, -, hk, hx, -, hncl⟩ := goStep_slice_recv hRows hslot hmatch0 env hrecv hseg
+    hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hce_back hbytes hdata samp hsamp
+  obtain ⟨-, -, -, h5st, -⟩ := hk
+  obtain ⟨-, -, -, -, hpost⟩ := hx
+  have h6st : c6.state = .Established := by
+    dsimp only [TcpLayerTopDataProcText.ArriveTextOpenPost] at hpost; rw [hpost.1]; exact h5st
+  obtain ⟨u, hu, hc'⟩ := hncl (by rw [h6st]; intro hh; cases hh)
+  obtain ⟨u', hu', huv⟩ := TcpLayerTopDataFast.conn_unsent_spec
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c6
+  rw [hu] at hu'; obtain rfl := ok_inj hu'
+  have hsend : c'.send = c6.send := by rw [hc']
+  have howes : c'.owes = (c6.owes || tailOwes c6 u) := by rw [hc']
+  refine ⟨fun hf => ?_, fun hlt => ?_, by rw [k_una, k_next]; exact w_un,
+    by rw [k_next, k_max]; exact w_nm⟩
+  · rw [howes]; unfold tailOwes
+    rw [hsend] at hf
+    cases hfc : c6.send.fin with
+    | None => exact absurd hfc hf
+    | _ => simp
+  · rw [howes]; unfold tailOwes
+    rw [hsend] at hlt
+    have hpos : u.val > 0 := by rw [huv]; omega
+    simp [hpos]
+
+#print axioms go_slice_tail_owes
+
+open TcpLayerTopDataGeneralGo in
 open TcpLayerTopDataGeneralGoLog (procInc) in
 open TcpLayerSackInv (boardOf) in
 open TcpLayerTopDataRunsMem (boardSeqs) in
@@ -244,9 +328,11 @@ host whose slot `at_` holds the processed row `c'`, and that host meets
 What the take path does not furnish is named: the reading of the datagram
 (`hb`), the pair's network, ports and IP facts, the RTT sample, the ACK
 timing of the old log (`hfresh`), and every clause of `ProcRowOk` that
-`goStep_slice_procRowOk` takes as a premise (`hfields` to
-`h_pending_report_pullable`, `hready`, `h_zwp_persist`), each stated for
-the host's clock after the call (`c.now`) and its reports bit. -/
+`goStep_slice_procRowOk` takes as a premise but the four the end of the
+`Go` tail gives (`go_slice_tail_owes`: the persist half of `zwp_armed`,
+`fin_queued_progress`, `fin_queued_ready`, `unsent_progress`), each stated
+for the host's clock after the call (`c.now`) and its reports bit; `hready`
+is the Ready transport. -/
 theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -421,20 +507,6 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
       RowReadyOrDeferred c')
     -- Ready transport: a row ready to send or deferred stays so
     (hready : RowReadyOrDeferred c → RowReadyOrDeferred c')
-    -- the persist half of `zwp_armed` (SND.UNA = SND.NXT)
-    (h_zwp_persist : ∀ b, TcpProtoSpec.peerAckWindow inc'.agreed inc'.proto = some (b, 0) →
-      0 < c'.send.buffer.len.val → c'.send.una = c'.send.next →
-        RowReadyOrDeferred c' ∨ c'.timers.persist ≠ seq.FAR ∨
-          seq.FAR.val ≤ c.now.val + max 1000 c'.rtt.rto.val)
-    (h_fin_queued_progress : c'.send.fin = conn.Fin.Queued →
-      RowReadyOrDeferred c' ∨ c'.send.una.val < c'.send.max.val ∨
-        c'.timers.persist ≠ seq.FAR ∨ seq.FAR.val ≤ c.now.val + max 1000 c'.rtt.rto.val)
-    (h_fin_queued_ready : c'.send.fin = conn.Fin.Queued →
-      c'.send.una = c'.send.max → c'.send.buffer.len = 0#usize → RowReadyOrDeferred c')
-    (h_unsent_progress : HasFourTuple c'.state → c'.state ≠ .SynSent →
-      0 < c'.send.buffer.len.val → c'.send.una = c'.send.max →
-        RowReadyOrDeferred c' ∨ c'.timers.persist ≠ seq.FAR ∨
-          seq.FAR.val ≤ c.now.val + max 1000 c'.rtt.rto.val)
     (h_pending_reset_tracked : c'.reset ≠ conn.Reset.None → c'.owes = true)
     (h_pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig
         inc'.agreed (entries inc'.log) inc'.start.isReopened →
@@ -458,6 +530,12 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
       hfar hsel hrun
   obtain ⟨hrecv0, hrep0⟩ := takeSeg_spec hdec
   rw [← harv] at hrecv0 hrep0
+  obtain ⟨hseg, hbytes, hdata⟩ := segRel_of_take hdec hsg hrecv0 hrep0
+  -- the end of the `Go` tail leaves `owes` set for a queued or sent FIN and for
+  -- octets past SND.NXT: the four progress clauses of `ProcRowOk`
+  obtain ⟨t_fin, t_len, t_un, t_nm⟩ := go_slice_tail_owes (config := config) (key := key) hRows
+    hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd hak
+    hce_back hbytes hdata samp hsamp
   have hclk_t : (tcpHostForm config.receive_bytes key).clock l now = max now.val s.clock.val := by
     unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
     have hlat : (tcpHostForm config.receive_bytes key).latest l = s.clock.val :=
@@ -483,9 +561,14 @@ theorem take_general_go_slice {M Bf Rn Rw Ow : Type}
       hx hinc' hl' hfields h_gen_mono h_cold_mask_sound h_live_no_reset h_live_no_close_report
       h_rx_shift_eq h_retrans_limits_wf h_ts_offset_sync h_receive_shift_sync h_pre_sync_clean
       h_slot_wf h_owed_conn_replies (by show s.clock.val ≤ c.now.val; omega)
-      (by show c.now.val ≤ c.now.val; exact Nat.le_refl _) hready h_zwp_persist
-      h_fin_queued_progress h_fin_queued_ready h_unsent_progress h_pending_reset_tracked
-      h_pending_report_pullable
+      (by show c.now.val ≤ c.now.val; exact Nat.le_refl _) hready
+      (fun _ _ hlen he => Or.inl (Or.inl (t_len (by rw [he]; omega))))
+      (fun hq => Or.inl (Or.inl (t_fin (by rw [hq]; intro hh; cases hh))))
+      (fun hq _ _ => Or.inl (t_fin (by rw [hq]; intro hh; cases hh)))
+      (fun _ _ hlen he => Or.inl (Or.inl (t_len (by
+        have e : c'.send.una.val = c'.send.max.val := by rw [he]
+        omega))))
+      h_pending_reset_tracked h_pending_report_pullable
   subst hx6 hinc' hl'
   have hout := himp hok
   -- the reports and advice bits the host sets are the ones it had
