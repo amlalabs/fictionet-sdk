@@ -3123,8 +3123,9 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     -- at now + RTO by `handle_ece`; SND.UNA's and the outstanding time kept or set to
     -- now and the probe time kept or cleared by `zwp_acked`
     c'.rtt = c.rtt ∧ c'.reopen = c.reopen ∧
-    (c'.timers.retransmit = c.timers.retransmit ∨
-      c'.timers.retransmit = core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)) ∧
+    ((c'.timers.retransmit = c.timers.retransmit ∨
+       c'.timers.retransmit = core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)) ∧
+      (c.timers.retransmit ≠ seq.FAR → c.timers.retransmit.val ≤ c'.timers.retransmit.val)) ∧
     (c'.retrans.una_since = c.retrans.una_since ∨ c'.retrans.una_since = c.now) ∧
     (c'.retrans.probe_since = c.retrans.probe_since ∨ c'.retrans.probe_since = seq.FAR) ∧
     (c'.outstanding_since = c.outstanding_since ∨ c'.outstanding_since = c.now) ∧
@@ -4608,7 +4609,7 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     rw [heq] at ht0
     obtain ⟨hlt, hdisj⟩ := hDue.unacked_rto_armed at_ c inc t0 hact ht0
     refine ⟨by rw [k_una, k_max]; exact hlt, ?_⟩
-    rcases k_rt with hk | hk
+    rcases k_rt.1 with hk | hk
     · rcases hdisj with h | h | h
       · exact Or.inl (hready h)
       · exact Or.inr (Or.inl (by rw [hk]; exact h))
@@ -4692,7 +4693,7 @@ theorem goStep_slice_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         by rw [k_rtt]; exact o_rlo, by rw [k_rtt]; exact o_rhi, w_kaf.1, w_us, w_os, w_kaf.2,
         x25, x26, x27, x28, w_ps, x30⟩
     rto_floor := fun hne => by
-      rcases k_rt with h | h
+      rcases k_rt.1 with h | h
       · rw [h] at hne ⊢
         obtain ⟨t, ht, hfl⟩ := hNB.rto_floor at_ c inc hact hne
         exact ⟨t, by rw [k_now]; exact ht, by rw [k_rtt]; exact hfl⟩

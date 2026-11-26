@@ -810,7 +810,8 @@ theorem cubic_on_ece_total_spec (c : congestion.Congestion) (cb : congestion.Cub
 
 /-- Total spec for `arrive.Conn.handle_ece`, exposing the exact struct-update shape
 and preserving `CongestionWf`, `COLD_DEFERRED`, `ColdMaskSound`, and timer wake. The
-retransmission timer is kept or armed at now + RTO (saturating). -/
+retransmission timer is kept or armed at now + RTO (saturating). An already
+finite timer can only be extended. -/
 theorem handle_ece_total_spec (c : conn.Conn B E) (hwf : CongestionWf c.congestion c.cc.cubic) :
     ∃ (cm : U8) (tm : conn.Timers) (cg : congestion.Congestion)
       (ecn' : conn.EcnState) (cb : congestion.Cubic),
@@ -829,7 +830,9 @@ theorem handle_ece_total_spec (c : conn.Conn B E) (hwf : CongestionWf c.congesti
       (tm.wake.val = min tm.retransmit.val
         (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val))) ∨
        tm = c.timers) ∧
-      ecn'.enabled = c.ecn.enabled ∧ ecn'.ece_owed = c.ecn.ece_owed := by
+      ecn'.enabled = c.ecn.enabled ∧ ecn'.ece_owed = c.ecn.ece_owed ∧
+      (c.timers.retransmit ≠ seq.FAR →
+        c.timers.retransmit.val ≤ tm.retransmit.val) := by
   have hmss : c.congestion.mss.val ≤ 65535 := hwf.1
   have heta_c :
       ({ c with
@@ -838,7 +841,8 @@ theorem handle_ece_total_spec (c : conn.Conn B E) (hwf : CongestionWf c.congesti
   unfold arrive.Conn.handle_ece
   by_cases hguard : ((c.send.una < c.ecn.reduced_until) || (c.send.max <= c.ecn.reduced_until)) = true
   · refine ⟨c.cold_mask, c.timers, c.congestion, c.ecn, c.cc.cubic, ?_,
-      hwf, rfl, id, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl, rfl, rfl⟩
+      hwf, rfl, id, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl, rfl, rfl,
+      fun _ => Nat.le_refl _⟩
     simp only [hguard, ↓reduceIte, heta_c]
   · simp only [hguard, Bool.false_eq_true, ↓reduceIte]
     obtain ⟨flight, hfl, _⟩ : ∃ fl, congestion.flight c.send.una c.send.max = ok fl ∧
@@ -860,19 +864,26 @@ theorem handle_ece_total_spec (c : conn.Conn B E) (hwf : CongestionWf c.congesti
           tm.persist = c.timers.persist ∧ tm.idle = c.timers.idle ∧
           (tm.retransmit = c.timers.retransmit ∨ tm.retransmit = at_) ∧
           (tm.wake.val = min tm.retransmit.val
-            (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val))) ∨ tm = c.timers) := by
+            (min tm.ack.val (min tm.time_wait.val (min tm.persist.val tm.idle.val))) ∨ tm = c.timers) ∧
+          (c.timers.retransmit ≠ seq.FAR →
+            c.timers.retransmit.val ≤ tm.retransmit.val) := by
         by_cases hrt : ((c.timers.retransmit = seq.FAR) || (at_ > c.timers.retransmit)) = true
         · obtain ⟨w, hw, hwv⟩ := timers_settle_spec { c.timers with retransmit := at_ }
           refine ⟨{ c.timers with retransmit := at_, wake := w }, ?_, rfl, rfl, rfl, rfl,
-            Or.inr rfl, Or.inl hwv⟩
-          simp only [hrt, ↓reduceIte]
-          unfold conn.Conn.set_retransmit
-          dsimp only [c_ecn]
-          simp only [hw, bind_ok]
-        · refine ⟨c.timers, ?_, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl⟩
+            Or.inr rfl, Or.inl hwv, ?_⟩
+          · simp only [hrt, ↓reduceIte]
+            unfold conn.Conn.set_retransmit
+            dsimp only [c_ecn]
+            simp only [hw, bind_ok]
+          · intro hfinite
+            have hlt := (Bool.or_eq_true _ _).mp hrt |>.resolve_left
+              (fun h => hfinite (of_decide_eq_true h))
+            exact Nat.le_of_lt (of_decide_eq_true hlt)
+        · refine ⟨c.timers, ?_, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl,
+            fun _ => Nat.le_refl _⟩
           simp only [hrt, Bool.false_eq_true, ↓reduceIte]
           rfl
-      obtain ⟨tm, hs1, hta, httw, htp, hti, htrt, htwk⟩ := hself1
+      obtain ⟨tm, hs1, hta, httw, htp, hti, htrt, htwk, hdeadline⟩ := hself1
       rw [hs1, bind_ok]
       let s1 : conn.Conn B E := { c_ecn with timers := tm }
       have halg_ex : ∃ (i1 : U64),
@@ -897,7 +908,7 @@ theorem handle_ece_total_spec (c : conn.Conn B E) (hwf : CongestionWf c.congesti
       let s2 : conn.Conn B E := { c with timers := tm, congestion := cg1, ecn := ecn1 }
       obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM s2
       refine ⟨cm, tm, cg1, ecn1, c.cc.cubic, ?_, hwf, hdef, fun _ => hsound,
-        hta, httw, htp, hti, htrt, htwk, rfl, rfl⟩
+        hta, httw, htp, hti, htrt, htwk, rfl, rfl, hdeadline⟩
       refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (i1, c.cc))).trans ?_
       · cases halg : c.cc.algorithm
         · rw [halg] at halg_w
@@ -954,7 +965,8 @@ theorem handle_ece_total_spec (c : conn.Conn B E) (hwf : CongestionWf c.congesti
         ⟨by dsimp only [cg1]; rw [hi2_eq]; exact hwf.1,
          by dsimp only [cg1]; rw [hi5_eq]; exact hwf.2.1,
          by dsimp only [cg1]; rw [hi5_eq]; exact hwf.2.2⟩,
-        hdef, fun _ => hsound, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl, rfl, rfl⟩
+        hdef, fun _ => hsound, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl, rfl, rfl,
+        fun _ => Nat.le_refl _⟩
       refine (congrArg (fun x => Std.bind x _)
         (?_ : _ = ok (i, i1, i2, i3, r, i4, i5, r1, cb))).trans ?_
       · cases halg : c.cc.algorithm
