@@ -10,7 +10,8 @@ use fictionet_interface_packets::{
     Address4Request, Frame, IpInput, LinkAnswer, LinkCall, LinkCast, ToIp,
 };
 use fictionet_layer_link::{
-    Arenas, Arrays, BROADCAST, Config, HEADER, KEEP_MS, Link, MIN_FRAME, Medium, NEIGHBOURS, OWED,
+    Arenas, Arrays, BROADCAST, Config, HEADER, Insert, KEEP_MS, Link, MIN_FRAME, Medium,
+    NEIGHBOURS, OWED,
 };
 
 /// A link on arrays of the default sizes.
@@ -250,7 +251,7 @@ fn group_and_broadcast_hops_need_no_resolution() {
         Some([0x33, 0x33, 0, 0, 0, 1])
     );
     for address in [directed, u32::MAX, 0xe000_00fb] {
-        assert!(!l.learn(address, [2, 0, 0, 0, 0, 2], 0, Insert::Yes));
+        assert!(!l.learn(address, PEER, 0, Insert::Yes));
         assert_eq!(l.lookup(address, 0), None);
         l.resolve4(0, address);
     }
