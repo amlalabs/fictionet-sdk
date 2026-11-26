@@ -15215,9 +15215,9 @@ theorem prune_owed_up_eq_before_due {c : _root_.Link.Calls.Config}
 
 #print axioms prune_owed_up_eq_before_due
 
-theorem request_header_owed_up_eq (s next : ArrayLink) (header : Option (fictionet_core.layer.Header fictionet_interface_frames.Device))
+theorem request_header_state_frame (s next : ArrayLink) (header : Option (fictionet_core.layer.Header fictionet_interface_frames.Device))
     (run : Link.request_header Mem s = ok (header, next)) :
-    next.owed_up_len = s.owed_up_len := by
+    next = { s with arp_due := next.arp_due } := by
   unfold Link.request_header at run
   split at run
   · obtain ⟨_, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
@@ -15234,14 +15234,21 @@ theorem request_header_owed_up_eq (s next : ArrayLink) (header : Option (fiction
     · obtain ⟨_, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
       rfl
 
+theorem request_header_owed_up_eq (s next : ArrayLink) (header : Option (fictionet_core.layer.Header fictionet_interface_frames.Device))
+    (run : Link.request_header Mem s = ok (header, next)) :
+    next.owed_up_len = s.owed_up_len := by
+  have frame := request_header_state_frame s next header run
+  rw [frame]
+
 /-- Before the effective ND deadline, actual Link preparation retains
 its upward notice count even when it prunes queued frames or selects ARP. -/
-theorem prepare_owed_up_eq_before_due {c : _root_.Link.Calls.Config}
+theorem prepare_before_due_frame_spec {c : _root_.Link.Calls.Config}
     {s next : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (now : U64) (early : max now.val s.now.val < s.due.val)
     (result : Option (fictionet_core.layer.Header fictionet_interface_frames.Device))
     (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
-      Mem s now = ok (result, next)) : next.owed_up_len = s.owed_up_len := by
+      Mem s now = ok (result, next)) : next.owed_up_len = s.owed_up_len ∧
+      (result = none → discovery.Link.ready_owed_offset Mem next = ok next.owed_len) := by
   let clock : U64 := if now > s.now then now else s.now
   let advanced : ArrayLink := { s with now := clock }
   have clockVal : clock.val = max now.val s.now.val := by
@@ -15286,23 +15293,58 @@ theorem prepare_owed_up_eq_before_due {c : _root_.Link.Calls.Config}
       rfl
   obtain ⟨ready, ready_eq, run⟩ := LinkLayerState.bind_success run
   split at run
-  · split at run
+  · rename_i allUnready
+    have quietReady : discovery.Link.ready_owed_offset Mem pruned = ok pruned.owed_len := by
+      rwa [allUnready] at ready_eq
+    have requestFrame : ∀ (base : ArrayLink),
+        base = { pruned with due := base.due } →
+        Link.request_header Mem base = ok (result, next) →
+        next.owed_up_len = s.owed_up_len ∧
+          (result = none → discovery.Link.ready_owed_offset Mem next = ok next.owed_len) := by
+      intro base same request
+      have frame := request_header_state_frame base next result request
+      refine ⟨?_, fun _ => ?_⟩
+      · rw [frame, same]
+        exact retained
+      · rw [frame, same]
+        change discovery.Link.ready_owed_offset Mem pruned = ok pruned.owed_len
+        exact quietReady
+    split at run
     · obtain ⟨len, len_eq, run⟩ := LinkLayerState.bind_success run
       split at run
-      · obtain ⟨_, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
-        exact retained
+      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
+        exact ⟨retained, fun h => by cases h⟩
       · obtain ⟨due, due_eq, run⟩ := LinkLayerState.bind_success run
         split at run
-        · obtain ⟨_, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
-          exact retained
-        · exact (request_header_owed_up_eq _ _ _ run).trans retained
+        · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
+          exact ⟨retained, fun _ => quietReady⟩
+        · exact requestFrame { pruned with due := due } rfl run
     · split at run
-      · obtain ⟨_, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
-        exact retained
-      · exact (request_header_owed_up_eq _ _ _ run).trans retained
+      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
+        exact ⟨retained, fun _ => quietReady⟩
+      · exact requestFrame pruned rfl run
   · repeat' obtain ⟨_, _, run⟩ := LinkLayerState.bind_success run
-    obtain ⟨_, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
-    exact retained
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
+    exact ⟨retained, fun h => by cases h⟩
+
+theorem prepare_owed_up_eq_before_due {c : _root_.Link.Calls.Config}
+    {s next : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    (now : U64) (early : max now.val s.now.val < s.due.val)
+    (result : Option (fictionet_core.layer.Header fictionet_interface_frames.Device))
+    (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
+      Mem s now = ok (result, next)) : next.owed_up_len = s.owed_up_len :=
+  (prepare_before_due_frame_spec inv now early result run).1
+
+/-- The actual quiet prepared state contains no selectable outbound frame. -/
+theorem prepare_none_ready_offset_before_due {c : _root_.Link.Calls.Config}
+    {s next : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    (now : U64) (early : max now.val s.now.val < s.due.val)
+    (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
+      Mem s now = ok (none, next)) :
+    discovery.Link.ready_owed_offset Mem next = ok next.owed_len :=
+  (prepare_before_due_frame_spec inv now early none run).2 rfl
+
+#print axioms prepare_none_ready_offset_before_due
 
 /-- A real before-deadline selection and its completed emission keep an
 initially empty upward queue empty. This says nothing about device supply. -/
