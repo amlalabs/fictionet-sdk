@@ -1121,7 +1121,12 @@ impl Interface {
     pub fn poll_at(&mut self, timestamp: Instant, sockets: &SocketSet<'_>) -> Option<Instant> {
         let base = self.effective_timestamp(timestamp);
         let raw_ms = instant_to_ms(timestamp);
-        let next_ms = self.stack.next_poll_ms(raw_ms, sockets.wake());
+        let wake = if sockets.udp.deferred_at != u64::MAX && self.stack.link_failed() {
+            0
+        } else {
+            sockets.wake()
+        };
+        let next_ms = self.stack.next_poll_ms(raw_ms, wake);
         let mut wake = poll_at_micros(base.total_micros(), next_ms).map(Instant::from_micros_const);
         if sockets.has_aux() {
             wake = sockets.aux_poll_at(base, wake);
