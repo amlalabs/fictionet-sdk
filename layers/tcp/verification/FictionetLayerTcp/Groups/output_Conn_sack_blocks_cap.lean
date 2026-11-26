@@ -18,6 +18,7 @@ public import FictionetLayerTcp.Groups.arrive_URG
 public import FictionetLayerTcp.Groups.arrive_ECE
 public import FictionetLayerTcp.Groups.arrive_CWR
 public import FictionetLayerTcp.Groups.seq_wire
+public import FictionetLayerTcp.Groups.conn_Conn_syn_timestamp_offer
 public import FictionetLayerTcp.Groups.conn_Conn_tx_tsval
 public import FictionetLayerTcp.Groups.output_used_contains
 @[expose] public section
@@ -103,8 +104,13 @@ def output.Conn.options
     | conn.Stamps.On => ok (conn.Stamps.On, true)
   let i ← lift (flags &&& arrive.SYN)
   let i1 ← lift (flags &&& arrive.ACK)
+  let b ←
+    conn.Conn.syn_timestamp_offer coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst
+      { self with agreed := { self.agreed with stamps := s } }
   let options1 ←
-    if stamps_on || (((i != 0#u8) && (i1 = 0#u8)) && self.offer_timestamps)
+    if stamps_on || (((i != 0#u8) && (i1 = 0#u8)) && b)
     then
       do
       let i2 ←

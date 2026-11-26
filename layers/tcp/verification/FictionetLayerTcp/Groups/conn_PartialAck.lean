@@ -26,33 +26,4 @@ inductive conn.PartialAck where
 | NotYet : conn.PartialAck
 | Seen : conn.PartialAck
 
-/-- [fictionet_layer_tcp::conn::SendCold]
-    Source: 'layers/tcp/src/conn.rs'
-    Visibility: public -/
-structure conn.SendCold where
-  urgent : Std.U64
-  urgent_active : Bool
-  rxt : Std.U64
-  room : Std.U64
-  prev_loss_start : Std.U64
-  prev_loss_end : Std.U64
-  loss_flight : Std.U64
-  sack_resent : Std.U64
-  ep_seg_budget : Std.U64
-  ep_seg_sent : Std.U64
-  limited_sent : Std.U64
-  limited_credit : Std.U8
-  iw_sent : Std.U64
-  ep_last_seq : Std.U64
-  ep_first_seq : Std.U64
-  ep_last_at : Std.U64
-  timer_resent_end : Std.U64
-  ep_partial : conn.PartialAck
-  path_mss : Std.U64
-  largest_flight_segment : Std.U64
-  ts_bytes_at : Std.U64
-  ts_bytes : Std.U32
-  ts_offset : Std.U32
-  crossing_ts_offer : Bool
-
 end fictionet_layer_tcp
