@@ -24,7 +24,7 @@ Premises past `synRecv_front`'s and the arrival's own reading (`haddr`,
 `hbytes`, `hce`, `hce_eq`, `hbelow_eq`, `hloc_eq`, `hret`, `hprep`, as
 Worker 1's LISTEN and untaken dispatches take them) that are not yet proved
 and stand here as named premises until they land: `henv` (the classifier's
-`SynRecvEnv` of the row after its clock step), `hnc` (no crossing SYN,ACK), `hopen_ok` (the row's run
+`SynRecvEnv` of the row after its clock step), `hnc` (no crossing SYN,ACK on an actively opened row: a simultaneous open), `hopen_ok` (the row's run
 returns), `hproc` (the process arm) and `hpath` (the TIME-WAIT log's path MTU
 events, for the return to TIME-WAIT).
 
@@ -97,9 +97,13 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       (cs (slotRecordId at_ row)).getLast? = some inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       ∃ rs, SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
+    -- A crossing SYN,ACK (simultaneous open) is outside the classifier; a passively opened
+    -- log sent no initial SYN, so only an actively opened one needs this.
     (hnc : ∀ inc : Inc Msg,
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-      ∀ y : Rx, y.arrival = (arrOf srcA dstA segIn (TcpLayerTopDataGeneralGoHost.takeSeg hdec)).arrival → crossingSynAck inc.proto y = false)
+      passiveOpen inc.proto = false →
+      ∀ y : Rx, y.arrival = (arrOf srcA dstA segIn (TcpLayerTopDataGeneralGoHost.takeSeg hdec)).arrival →
+        crossingSynAck inc.proto y = false)
     (hopen_ok : ∀ (eff : U64) (sg : arrive.Seg) (ends : conn.Ends),
       eff.val = max now.val s.clock.val →
       arrive.seg_of decoded (Slice.len bytes) = ok sg →
@@ -134,6 +138,13 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         window := UInt16.ofNat decoded.fields.window.val
         checksum := UInt16.ofNat decoded.fields.checksum.val
         urgent := UInt16.ofNat decoded.fields.urgent.val } := hspec.2.1
+  have hnc' : ∀ inc : Inc Msg,
+      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
+      ∀ y : Rx, y.arrival = (arrOf srcA dstA segIn seg).arrival → crossingSynAck inc.proto y = false := by
+    intro inc hm y hy
+    cases hp : passiveOpen inc.proto with
+    | true => exact TcpLayerTopHandshakeSynRecvEndNextArrive.crossingSynAck_false_of_passiveOpen _ _ hp
+    | false => exact hnc inc hm hp y hy
   have hsegrel : ∀ sg, arrive.seg_of decoded (Slice.len bytes) = ok sg → SegRel sg seg := fun sg hsg =>
     (TcpLayerTopDataGeneralGo.segRel_of_take hdec hsg (TcpLayerTopDataGeneralGoHost.takeSeg_spec hdec).1
       (TcpLayerTopDataGeneralGoHost.takeSeg_spec hdec).2).1
@@ -210,11 +221,11 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       rw [hce_eq]; exact hce' h1
     have hO := TcpLayerTopHandshakeSynRecvClassify.classify_synReceived config.receive_bytes key
       (netSwap (netOf net)) (bufLaw laws) (runsLaw laws) env eff.val segIn.bytes
-      (arrOf srcA dstA segIn seg).arrival hseg rfl hrecvR hdisc (hnc inc hm) hceA hgen
+      (arrOf srcA dstA segIn seg).arrival hseg rfl hrecvR hdisc (hnc' inc hm) hceA hgen
     have hack_hdr : seg.header.ack = UInt32.ofNat decoded.fields.acknowledgment.val := by
       rw [hseg_hdr]
     exact TcpLayerTopHandshakeSynRecvDispatchOutcome.synRecv_of_outcome F hRel hR hRows hNB hDue hslot
       hsr hcs_nm hm haddr hnet_of hbytes hsyns hce hack_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr
-      wr hrw hU env hseg (hnc inc hm) hopen hO hproc (hpath cs inc hR hRows hm)
+      wr hrw hU env hseg (hnc' inc hm) hopen hO hproc (hpath cs inc hR hRows hm)
 
 end TcpLayerTopHandshakeSynRecvDispatch
