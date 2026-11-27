@@ -108,14 +108,15 @@ theorem noPending_snoc_reaction {cfg : EndpointConfig} {a : Agreed}
     have hkl : k < tr.length := Nat.lt_of_lt_of_le hk (reactionEnd_le_length tr i hlt)
     exact ⟨k, t', c, pc, hik, Nat.lt_of_lt_of_le hk (reactionEnd_snoc_reaction_ge hlt hr),
       by rw [getElem?_snoc_lt hkl]; exact hkv, hpc, hrest⟩
-  · intro i j s n x m hij hi hj hss honce hy
+  · intro i j s n x m hij hi hj hss honce hy possible
     obtain ⟨hltj, hj⟩ := index_of_nonReaction hr hj rfl
     have hlti : i < tr.length := by omega
     rw [getElem?_snoc_lt hlti] at hi
     rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss
     rw [take_snoc_of_le (Nat.le_of_lt hltj)] at honce
     rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega : j + 1 ≤ tr.length)] at hy
-    obtain ⟨k, hik, hk, t, r, hkv⟩ := h10 i j s n x m hij hi hj hss honce hy
+    have oldPossible := (rttSamplingPossible_append a tr [e] i j hltj).mp possible
+    obtain ⟨k, hik, hk, t, r, hkv⟩ := h10 i j s n x m hij hi hj hss honce hy oldPossible
     have hkl : k < tr.length := Nat.lt_of_lt_of_le hk (reactionEnd_le_length tr j hltj)
     exact ⟨k, hik, Nat.lt_of_lt_of_le hk (reactionEnd_snoc_reaction_ge hltj hr), t, r,
       by rw [getElem?_snoc_lt hkl]; exact hkv⟩
@@ -163,9 +164,9 @@ theorem tail_obligations_of_noPending {cfg : EndpointConfig} {a : Agreed}
       ic.soft = true → ic.seqInFlight a (proj (tr.take i)) = true →
       reportsOn cfg (tr.take i) = true → False) ∧
     (∀ i t0, i + 1 = tr.length → tr[i]? = some (.timerExpired t0) →
-      ∀ y, earliestOutstanding a (proj (tr.take i)) = some y →
+      ∀ y, earliestRtoPosition a (tr.take i) = some y →
       ∀ r2, (thresholds cfg a (tr.take i) y).2 = some r2 →
-      reached a (tr.take i) y t0 r2 = true → probesAnswered a (proj (tr.take i)) = false → False) ∧
+      r2ReachedAtTimeout a (tr.take i) y t0 r2 = true → probesAnswered a (proj (tr.take i)) = false → False) ∧
     (∀ i t0, tr[i]? = some (.user t0 .close) →
       connectionLive a (tr.take i) reopened = true →
       (phase a (proj (tr.take i)) = .start ∨ phase a (proj (tr.take i)) = .synSent) →
@@ -207,7 +208,8 @@ theorem congestion_burst_ok {Secret : Type}
     (htime : ∀ y ∈ tr, y.time ≤ t)
     (hlast : ∀ i t0, i + 1 = tr.length → tr[i]? ≠ some (.wire (.closed t0 .timeout)))
     (hstep : CongestionStepOk a tr (congestionNow tr) c)
-    (hsmss : c.smss ≤ sendMssNow net.version a (proj tr))
+    (hsmss : c.smss ≤ smssCap (cfgOf secret) net a tr ∧
+      ∀ pc, congestionNow tr = some pc → c.smss ≤ pc.smss ∨ pathConfirmedSinceRecord tr = true)
     (hca : ∀ i j s n x m, i < j → j < tr.length → tr[i]? = some (.sent s n) →
       tr[j]? = some (.received x m) →
       reactionEnd tr j = tr.length →
