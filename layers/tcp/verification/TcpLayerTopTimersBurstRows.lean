@@ -1,7 +1,7 @@
 import TcpLayerTopTimersDeferred
 import TcpLayerTopTimersBurst
 import TcpLayerTopTimersPlan
-import TcpLayerTopTimersTickRow
+import TcpLayerTopTimersEmitSent
 import TcpLayerTopTimersRtoSpecs
 import TcpLayerTopTimersRetransmit
 import TcpLayerSegmentOut
@@ -344,20 +344,32 @@ theorem plan_row_burst_and_mss {B E : Type}
         simp [seated]
       exact ⟨Or.inr ⟨hpa_eq, Or.inr ⟨htc_eq, Or.inr ⟨hrst_eq,
         Nat.le_of_lt (rowSendProgress_lt_of_syn_drop row _ (by rw [hsyn1, hsyn2]; exact Nat.zero_lt_one))⟩⟩⟩, mss⟩
-  obtain ⟨h1_le, h1_mss⟩ := h1
+  obtain ⟨seated_le, seated_mss⟩ := h1
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨restarted, restart_run, h⟩ := bind_ok_inv h
+  have restart_frame : rowBurstLe clk row1 restarted ∧ rowMssBudget restarted = rowMssBudget row1 := by
+    split at restart_run
+    · obtain ⟨_, _, rfl⟩ := TcpLayerTopTimersEmitSent.restart_after_idle_frame
+        iR iM eR eM row1 restarted now restart_run
+      exact ⟨rowBurstLe_refl clk row1, rfl⟩
+    · obtain rfl := ok_inj restart_run
+      exact ⟨rowBurstLe_refl clk row1, rfl⟩
+  have h1_le := rowBurstLe_trans seated_le restart_frame.1
+  have h1_mss := restart_frame.2.trans seated_mss
   obtain ⟨pl, _, h⟩ := bind_ok_inv h
   cases pl with
   | Segment p =>
-    by_cases hret : p.seq < row1.incarnation.send.max
+    by_cases hret : p.seq < restarted.incarnation.send.max
     · simp only [hret, ↓reduceIte, lift, bind_ok] at h
       by_cases htxt : ((decide (p.text > 0#u64) || ((p.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true)
       · simp only [htxt, ↓reduceIte] at h
         obtain ⟨⟨allow, row2⟩, hchk, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
         have h2_le : rowBurstLe clk row row2 :=
-          rowBurstLe_trans h1_le (check_retrans_r1_r2_burst_le iR iM eR eM clk now row1 row2 allow hchk)
+          rowBurstLe_trans h1_le (check_retrans_r1_r2_burst_le iR iM eR eM clk now restarted row2 allow hchk)
         have h2_mss : rowMssBudget row2 = rowMssBudget row := by
           obtain ⟨_, _, result, denied, allowed⟩ :=
-            TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec iR iM eR eM row1 now
+            TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec iR iM eR eM restarted now
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hchk.symm.trans result))
           cases allow
           · rw [(denied rfl).2]
@@ -430,7 +442,7 @@ theorem plan_row_burst_and_mss {B E : Type}
     obtain ⟨row2, hhold, h⟩ := bind_ok_inv h
     rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
     rcases Prod.mk.inj hr with ⟨rfl, _⟩
-    obtain ⟨e4, e3, e2, e1, mss⟩ := hold_burst_eq iR iM eR eM clk now { row1 with owes := false } row2 hhold
+    obtain ⟨e4, e3, e2, e1, mss⟩ := hold_burst_eq iR iM eR eM clk now { restarted with owes := false } row2 hhold
     exact ⟨rowBurstLe_trans h1_le (Or.inr ⟨e4, Or.inr ⟨e3, Or.inr ⟨e2, le_of_eq e1⟩⟩⟩),
       mss.trans h1_mss⟩
   | Nothing =>
