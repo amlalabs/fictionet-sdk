@@ -1357,10 +1357,22 @@ private theorem tick_body_burst_le {B E : Type}
               let b2 ← seq.reached self1.incarnation.timers.retransmit now
               let self2 ← if b2 then
                   if (decide (self1.incarnation.send.max = self1.incarnation.send.una) &&
-                      self1.incarnation.ecn.timer_hold) = true then
-                    conn.Conn.refresh_cold_mask iR iM eR eM
-                      { self1 with incarnation.timers.retransmit := seq.FAR,
+                      self1.incarnation.ecn.timer_hold) = true then do
+                    let (fh, pending) ← match self1.incarnation.retrans.first_handoff with
+                      | conn.FirstHandoff.None => ok (conn.FirstHandoff.None, false)
+                      | conn.FirstHandoff.Deferred => ok (conn.FirstHandoff.Deferred, true)
+                    let deadline ← if pending then do
+                        let rto ← conn.Conn.rto_ms iR iM eR eM
+                          { self1 with incarnation.retrans.first_handoff := fh,
+                                       incarnation.ecn.timer_hold := false }
+                        ok (core.num.U64.saturating_add self1.incarnation.retrans.una_since rto)
+                      else ok seq.FAR
+                    let ready ← conn.Conn.refresh_cold_mask iR iM eR eM
+                      { self1 with incarnation.timers.retransmit := deadline,
+                                   incarnation.retrans.first_handoff := fh,
                                    incarnation.ecn.timer_hold := false }
+                    let due ← seq.reached ready.incarnation.timers.retransmit now
+                    if due then output.Conn.retransmit_timeout iR iM eR eM ready now else ok ready
                   else output.Conn.retransmit_timeout iR iM eR eM self1 now
                 else ok self1
               let b3 ← seq.reached self2.incarnation.timers.ack now
@@ -1532,13 +1544,73 @@ private theorem tick_body_burst_le {B E : Type}
             · exact Or.inr (Or.inr ⟨rp, by rw [rcm, s1_cm]; exact hnodef, rst.trans s1_st, ⟨rreo.1.trans s1_reo.1, rreo.2.trans s1_reo.2⟩,
                 rtw.trans s1_tw, Nat.eq_zero_of_le_zero (s1_id0 ▸ rid), rack.trans s1_ack,
                 by rw [rret0]; exact Nat.zero_le _, (fun _ => ⟨rret0, hret1⟩), (fun hc => by cases hc)⟩)
-          · simp only [held, ↓reduceIte] at hself2
-            obtain ⟨hm_eq, hcm⟩ := refresh_cold_mask_spec iR iM eR eM _ self2 hself2
-            exact Or.inr (Or.inr ⟨by unfold probeAnsBit; rw [hm_eq], by rw [hcm, s1_cm]; exact hnodef,
-              by rw [hm_eq]; exact s1_st, by rw [hm_eq]; exact s1_reo,
-              by rw [hm_eq]; exact s1_tw, by rw [hm_eq]; exact s1_id0,
-              by rw [hm_eq]; exact s1_ack, by rw [hm_eq, timerReached_far]; exact Nat.zero_le _,
-              (fun _ => ⟨by rw [hm_eq, timerReached_far], hret1⟩), (fun hc => by cases hc)⟩)
+          · -- The hold release restores a retained deadline and runs it when due.
+            simp only [held, ↓reduceIte] at hself2
+            obtain ⟨⟨fh, pending⟩, _, hself2⟩ := bind_ok_inv hself2
+            simp only [uncurry_apply_pair] at hself2
+            obtain ⟨deadline, _, hself2⟩ := bind_ok_inv hself2
+            obtain ⟨ready, hready, hself2⟩ := bind_ok_inv hself2
+            obtain ⟨hm_eq, hcm⟩ := refresh_cold_mask_spec iR iM eR eM _ ready hready
+            obtain ⟨due, hdue, hself2⟩ := bind_ok_inv hself2
+            cases due with
+            | false =>
+              simp only [Bool.false_eq_true, ↓reduceIte] at hself2
+              obtain rfl := ok_inj hself2
+              have waiting : timerReached ready.incarnation.timers.retransmit now = 0 := by
+                apply timerReached_of_not
+                intro hr
+                have := (reached_iff _ now false hdue).2 ⟨hr.2, hr.1⟩
+                cases this
+              exact Or.inr (Or.inr ⟨by unfold probeAnsBit; rw [hm_eq], by rw [hcm, s1_cm]; exact hnodef,
+                by rw [hm_eq]; exact s1_st, by rw [hm_eq]; exact s1_reo,
+                by rw [hm_eq]; exact s1_tw, by rw [hm_eq]; exact s1_id0,
+                by rw [hm_eq]; exact s1_ack, by rw [waiting]; exact Nat.zero_le _,
+                (fun _ => ⟨waiting, hret1⟩), (fun hc => by cases hc)⟩)
+            | true =>
+              simp only [↓reduceIte] at hself2
+              have hr_cfg : (RttProofs.config ready.incarnation.rtt_config).Valid ∧
+                  (RttProofs.tcp ready.incarnation.rtt).Bounded ∧
+                  1000 ≤ ready.incarnation.rtt_config.minimum.val := by
+                rw [hm_eq]; exact ⟨s1_rcfg ▸ hcfg, s1_rtt ▸ hbnd, s1_rcfg ▸ hmin⟩
+              have hr_cap (cap : Nat)
+                  (configured : (RttProofs.config ready.rtt_config).maximum = some cap) :
+                  ready.rtt.rto.val ≤ cap := by
+                change (RttProofs.config ready.incarnation.rtt_config).maximum = some cap at configured
+                change ready.incarnation.rtt.rto.val ≤ cap
+                rw [hm_eq] at configured ⊢
+                change (RttProofs.config self1.incarnation.rtt_config).maximum = some cap at configured
+                change self1.incarnation.rtt.rto.val ≤ cap
+                rw [s1_rcfg] at configured
+                rw [s1_rtt]
+                exact hcap cap configured
+              have hr_cached : ready.timers.idle.val ≤ min (kaDeadline ready) (utDeadline ready) := by
+                rw [hm_eq]; exact s1_cached
+              rcases retransmit_timeout_burst iR iM eR eM now ready self2
+                  hr_cfg.1 hr_cfg.2.1 hr_cfg.2.2 hr_cap hr_cached hself2 with
+                hlt | ⟨hle, ⟨_, hcm0, hcl0, htim0⟩ | ⟨hsr, hlsn, hcm0, htim0⟩⟩ |
+                  ⟨rp, rcm, rst, rreo, rtw, rid, rack, rret0⟩
+              · have hp : probeAnsBit ready = probeAnsBit self1 := by unfold probeAnsBit; rw [hm_eq]
+                exact Or.inl (hp ▸ hlt)
+              · have hp : probeAnsBit ready = probeAnsBit self1 := by unfold probeAnsBit; rw [hm_eq]
+                exact Or.inr (Or.inl ⟨hp ▸ hle, Or.inl ⟨hcm0, hcl0, htim0, hret1⟩⟩)
+              · have hp : probeAnsBit ready = probeAnsBit self1 := by unfold probeAnsBit; rw [hm_eq]
+                have hrs : ready.incarnation.state = self1.incarnation.state := by rw [hm_eq]
+                exact Or.inr (Or.inl ⟨hp ▸ hle,
+                  Or.inr ⟨s1_st.symm.trans (hrs.symm.trans hsr), hlsn, hcm0, htim0, hret1⟩⟩)
+              · have hp : probeAnsBit ready = probeAnsBit self1 := by unfold probeAnsBit; rw [hm_eq]
+                have hrs : ready.incarnation.state = self1.incarnation.state := by rw [hm_eq]
+                have hrr : ready.reopen = self1.reopen ∧
+                    ready.incarnation.tw_at_far = self1.incarnation.tw_at_far := by rw [hm_eq]; exact ⟨rfl, rfl⟩
+                have hrtw : ready.incarnation.timers.time_wait = self1.incarnation.timers.time_wait := by
+                  rw [hm_eq]
+                have hrid : ready.incarnation.timers.idle = self1.incarnation.timers.idle := by rw [hm_eq]
+                have hrack : ready.incarnation.timers.ack = self1.incarnation.timers.ack := by rw [hm_eq]
+                exact Or.inr (Or.inr ⟨rp.trans hp, by rw [rcm, hcm, s1_cm]; exact hnodef,
+                  rst.trans (hrs.trans s1_st),
+                  ⟨rreo.1.trans (hrr.1.trans s1_reo.1), rreo.2.trans (hrr.2.trans s1_reo.2)⟩,
+                  rtw.trans (hrtw.trans s1_tw), Nat.eq_zero_of_le_zero (by have bound := rid; rw [hrid, s1_id0] at bound; exact bound),
+                  rack.trans (hrack.trans s1_ack),
+                  by rw [rret0]; exact Nat.zero_le _, (fun _ => ⟨rret0, hret1⟩), (fun hc => by cases hc)⟩)
       -- Combine `self2` and `ack` (`b3`)
       rcases hself2_props with hpa_lt | ⟨hpa_le, hcl2 | hlsn2⟩ |
           ⟨hp2, hcm2, hst2_eq, hreo2, htw2, hid2, hack2, hret2_le, hret2_t, hret2_f⟩

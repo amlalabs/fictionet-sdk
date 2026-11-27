@@ -1278,7 +1278,7 @@ structure TwResetRel {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (now1 : U64) : Pr
   reopen_tw_far : c'.incarnation.tw_at_far = false
   rtt_config : c'.rtt_config = row.rtt_config
   reports : c'.reports = { row.reports with close := conn.CloseReport.Aborted, pending := true }
-  retrans : c'.retrans = row.retrans
+  retrans : c'.retrans = { row.retrans with first_handoff := .None }
 
 /-- `TwStayRel` before the honored-CE case (identical to `TwStayRel` except `ecn_ece_imp`
 is weakened to `x.d.ceHonored = false → ...`, completed by `TwStayPre.to_rel`). -/
@@ -2623,7 +2623,8 @@ private theorem tw_branch_rst {M Bf Rn Rw Ow : Type}
         reopen_tw_far := rfl,
         rtt_config := hnr_core.rtt_config.trans env.hc1_pres.rtt_config,
         reports := by dsimp only; rw [hnr_core.reports, env.hc1_pres.reports],
-        retrans := hnr_core.retrans.trans env.hc1_pres.retrans }
+        retrans := congrArg (fun r : conn.RetransLimits => { r with first_handoff := .None })
+          (hnr_core.retrans.trans env.hc1_pres.retrans) }
   · by_cases hin : c1.recv.next.val < pos.val ∧ pos.val < c1.recv.next.val + (c1.recv.edge.val - c1.recv.next.val)
     swap
     · -- out-of-window `<RST>` → `.dropSilent`, row unchanged

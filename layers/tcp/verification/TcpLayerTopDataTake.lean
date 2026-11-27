@@ -1401,6 +1401,18 @@ theorem arrive_ingest_sack_sync_spec {B E : Type}
       sack sack_len inspect hinv (by rw [limit]; exact huna_lt)
   exact ⟨learned, _, run, rfl, inv, size, deferred, sound, sackColdSync_of_coldMaskSound sound⟩
 
+private theorem take_bind_cont {α β : Type} {m : Result α} {f : α → Result β}
+    {P : α → Prop} {Q : β → Prop}
+    (hm : ∃ a, m = ok a ∧ P a) (hf : ∀ a, P a → ∃ b, f a = ok b ∧ Q b) :
+    ∃ b, Std.bind m f = ok b ∧ Q b := by
+  obtain ⟨a, ha, hpa⟩ := hm; rw [ha, bind_ok]; exact hf a hpa
+
+private theorem take_bind_exists_cont {α β : Type} {m : Result α} {f : α → Result β}
+    {Q : β → Prop} (hm : ∃ a, m = ok a) (hf : ∀ a, ∃ b, f a = ok b ∧ Q b) :
+    ∃ b, Std.bind m f = ok b ∧ Q b := by
+  obtain ⟨a, ha⟩ := hm; rw [ha, bind_ok]; exact hf a
+
+
 /-- `output.Conn.tick` preserving `OpenArrivePost` for `OpenRowWf` rows. -/
 theorem output_tick_open_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
@@ -1469,15 +1481,7 @@ theorem output_tick_open_spec {B E : Type}
             rtt_b := by rw [hc1eq]; exact hwf.rtt_b
             cong_wf := by rw [hc1eq]; exact hwf.cong_wf
             tx_cache := by rw [hc1eq]; exact hwf.tx_cache }
-        have hstep_ret : ∃ c2,
-            (if ((c1.incarnation.timers.retransmit <= now) && (c1.incarnation.timers.retransmit < seq.FAR)) = true then
-              if (c1.incarnation.send.max = c1.incarnation.send.una) && c1.incarnation.ecn.timer_hold then
-                conn.Conn.refresh_cold_mask bR bM eR eM
-                  { c1 with incarnation.timers := { c1.incarnation.timers with retransmit := seq.FAR },
-                            incarnation.ecn := { c1.incarnation.ecn with timer_hold := false } }
-              else
-                output.Conn.retransmit_timeout bR bM eR eM c1 now
-             else ok c1) = ok c2 ∧
+        refine take_bind_cont (P := fun c2 : conn.Conn B E =>
             RingWf lwB c2.send_buffer ∧ RingWf lwB c2.recv_buffer ∧
             (lwB.view c2.send_buffer.storage).length = (lwB.view c.send_buffer.storage).length ∧
             (lwB.view c2.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
@@ -1491,8 +1495,8 @@ theorem output_tick_open_spec {B E : Type}
               (OpenRowWf lwB lwE c2 ∧
                (c2.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
                (c.incarnation.ack_owed = true → c2.incarnation.ack_owed = true))) ∧
-            c2.now.val = max now.val c.now.val := by
-          by_cases hr : ((c1.incarnation.timers.retransmit <= now) && (c1.incarnation.timers.retransmit < seq.FAR)) = true
+            c2.now.val = max now.val c.now.val) ?_ ?_
+        · by_cases hr : ((c1.incarnation.timers.retransmit <= now) && (c1.incarnation.timers.retransmit < seq.FAR)) = true
           · simp only [hr, ↓reduceIte]
             by_cases hhold : ((c1.incarnation.send.max = c1.incarnation.send.una) && c1.incarnation.ecn.timer_hold) = true
             swap
@@ -1573,10 +1577,28 @@ theorem output_tick_open_spec {B E : Type}
                         simp only [conn.Conn.ends, conn.Conn.tx_base_sum, conn.Conn.tx_max_len] at h ⊢
                         rw [hends2, htxb2, htxm2]; exact h }
                   exact Or.inr ⟨hwf2, by rw [hdef2, hc1eq], fun h => by rw [hack2, hc1eq]; exact h⟩
-            · simp only [hhold, ↓reduceIte]
+            · -- The hold release restores a retained deadline and runs the ordinary retry when due.
+              simp only [hhold, ↓reduceIte]
+              refine take_bind_cont (P := fun _ : conn.FirstHandoff × Bool => True) ?_ ?_
+              · cases c1.incarnation.retrans.first_handoff <;> exact ⟨_, rfl, trivial⟩
+              rintro ⟨fh, pending⟩ -
+              refine take_bind_exists_cont ?_ ?_
+              · split
+                · obtain ⟨r, hr, _⟩ := TcpLayerTopTimersTickRow.conn_rto_ms_spec bR bM eR eM
+                    ({ c1 with
+                      incarnation.retrans.first_handoff := fh,
+                      incarnation.ecn.timer_hold := false } : conn.Conn B E)
+                  exact ⟨_, by rw [hr, bind_ok]⟩
+                · exact ⟨_, rfl⟩
+              intro deadline
               obtain ⟨c2, hc2, hc2eq, hdef2, hsync2⟩ := refresh_cold_mask_sack_sync_spec bR bM eR eM
-                { c1 with incarnation.timers := { c1.incarnation.timers with retransmit := seq.FAR },
-                          incarnation.ecn := { c1.incarnation.ecn with timer_hold := false } }
+                ({ c1 with
+                  incarnation.timers.retransmit := deadline,
+                  incarnation.retrans.first_handoff := fh,
+                  incarnation.ecn.timer_hold := false } : conn.Conn B E)
+              refine take_bind_cont (P := fun r => r = c2) ⟨c2, hc2, rfl⟩ ?_
+              intro r2 hr2
+              rw [hr2]
               have hwf2 : OpenRowWf lwB lwE c2 :=
                 { hwf1 with
                   open_state := by rw [hc2eq]; exact hwf1.open_state
@@ -1604,7 +1626,85 @@ theorem output_tick_open_spec {B E : Type}
                   rtt_b := by rw [hc2eq]; exact hwf1.rtt_b
                   cong_wf := by rw [hc2eq]; exact hwf1.cong_wf
                   tx_cache := by rw [hc2eq]; exact hwf1.tx_cache }
-              exact ⟨c2, hc2, hwf2.wf_tx, hwf2.wf_rx, by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
+              split
+              · rename_i dueNow
+                obtain ⟨c3, hc2, htx2, hrx2, htxst, hrxst, hest, hsst, hsack_fl, hsack_any, hrttc2, hrttb2,
+                  hgen2, hends2, hnow2, hdisj⟩ :=
+                  TcpLayerTopDataTick.output_retransmit_timeout_guarded_spec lwB lwE c2 now
+                    (open_ne_synr hwf2.open_state)
+                    hwf2.wf_tx hwf2.wf_rx hwf2.cong_wf.1 hwf2.rtt_cfg hwf2.rtt_b
+                have hsack0 : c3.sacked.len = 0#usize := by
+                  by_cases hfl : c2.incarnation.send.max = c2.incarnation.send.una
+                  · rcases hsack_any with h0 | hsame
+                    · exact h0
+                    · have hinv := hwf2.sack_inv
+                      unfold SackBoardInv at hinv
+                      rw [hfl] at hinv
+                      have hs := TcpLayerSackInv.runsInv_to_sliceRunsOk hinv
+                      rw [hsame]
+                      apply UScalar.eq_of_val_eq
+                      show c2.sacked.len.val = 0
+                      by_contra hne
+                      obtain ⟨hb1, hb2, hb3⟩ := hs.bounds 0 (Nat.pos_of_ne_zero hne)
+                      omega
+                  · exact hsack_fl hfl
+                refine ⟨c3, hc2, htx2, hrx2, by rw [htxst, hc2eq, hc1eq], by rw [hrxst, hc2eq, hc1eq],
+                  by rw [hest, hc2eq, hc1eq], by rw [hsst, hc2eq, hc1eq], fun _ => hsack0, hrttc2, hrttb2,
+                  by rw [hgen2, hc2eq, hc1eq], by rw [hends2, hc2eq, hc1eq], ?_, ?_,
+                  by rw [hnow2, hc2eq, hc1eq]; exact hnow'v⟩
+                · rcases hdisj with ⟨-, hrep_cl⟩ | ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hrep2, -⟩
+                  · intro _; exact hrep_cl.1
+                  · intro h; exact hrep2 (by rw [hc2eq, hc1eq]; exact h)
+                · rcases hdisj with ⟨hcl, -⟩ | ⟨hst2, hiss2, huna2, hmax2, hwin2, hmaxw2, hsb2, hfin2, hrecv2,
+                    hrb2, hel2, hag2, -, hack2, -, -, -, -, -, -, -, htxb2, htxm2, hdef3, -, hm2, hrec2, -, -, -, -, -, hnxt2⟩
+                  · exact Or.inl hcl
+                  · have hwf3 : OpenRowWf lwB lwE c3 :=
+                      { open_state := by rw [hst2]; exact hwf2.open_state
+                        wf_tx := htx2
+                        wf_rx := hrx2
+                        sack_inv := sackBoardInv_of_empty lwE c3 hsack0
+                        sack_sync := fun _ => hsack0
+                        early_inv := by rw [hrecv2, hrb2, hel2]; exact hwf2.early_inv
+                        send_cycle := by rw [hiss2]; exact hwf2.send_cycle
+                        send_iss_una := by rw [hiss2, huna2]; exact hwf2.send_iss_una
+                        send_una_nxt := by
+                          by_cases hfl : c2.incarnation.send.max = c2.incarnation.send.una
+                          · rw [huna2, hnxt2.2 hfl]; exact hwf2.send_una_nxt
+                          · rw [huna2, hnxt2.1 hfl]
+                        send_nxt_max := by
+                          by_cases hfl : c2.incarnation.send.max = c2.incarnation.send.una
+                          · rw [hmax2, hnxt2.2 hfl]; exact hwf2.send_nxt_max
+                          · rw [hmax2, hnxt2.1 hfl]; have := hwf2.send_una_nxt; have := hwf2.send_nxt_max; omega
+                        send_max_lim := by rw [hmax2]; exact hwf2.send_max_lim
+                        send_span := by rw [hmax2, huna2]; exact hwf2.send_span
+                        send_win := by rw [hwin2]; exact hwf2.send_win
+                        send_max_win := by rw [hmaxw2]; exact hwf2.send_max_win
+                        send_shift := by rw [hag2]; exact hwf2.send_shift
+                        recv_shift := by rw [hag2]; exact hwf2.recv_shift
+                        recv_cycle := by rw [hrecv2]; exact hwf2.recv_cycle
+                        recv_irs_nxt := by rw [hrecv2]; exact hwf2.recv_irs_nxt
+                        recv_nxt_edge := by rw [hrecv2]; exact hwf2.recv_nxt_edge
+                        recv_win := by rw [hrecv2]; exact hwf2.recv_win
+                        recv_nxt_lim := by rw [hrecv2]; exact hwf2.recv_nxt_lim
+                        rtt_cfg := hrttc2
+                        rtt_b := hrttb2
+                        cong_wf := ⟨by rw [hm2]; exact hwf2.cong_wf.1,
+                          hrec2.elim (fun h => by rw [h]; exact hwf2.cong_wf.2.1)
+                            (fun h => by
+                              rw [h.2]; have := hwf2.send_cycle; have := hwf2.send_iss_una
+                              have := hwf2.send_una_nxt; have := hwf2.send_nxt_max
+                              have : c2.incarnation.send.max.val ≠ c2.incarnation.send.una.val :=
+                                fun e => h.1 (UScalar.eq_of_val_eq e)
+                              omega),
+                          hrec2.elim (fun h => by rw [h]; exact hwf2.cong_wf.2.2)
+                            (fun h => by rw [h.2]; have := hwf2.send_max_lim; omega)⟩
+                        tx_cache := by
+                          have h := hwf2.tx_cache
+                          unfold TxChecksumAndMtuOk at h ⊢
+                          simp only [conn.Conn.ends, conn.Conn.tx_base_sum, conn.Conn.tx_max_len] at h ⊢
+                          rw [hends2, htxb2, htxm2]; exact h }
+                    exact Or.inr ⟨hwf3, by rw [hdef3, hdef2, hc1eq], fun h => by rw [hack2, hc2eq, hc1eq]; exact h⟩
+              · exact ⟨c2, rfl, hwf2.wf_tx, hwf2.wf_rx, by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
                 by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], hsync2, hwf2.rtt_cfg, hwf2.rtt_b,
                 by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], fun h => by rw [hc2eq, hc1eq]; exact h,
                 Or.inr ⟨hwf2, by rw [hdef2]; dsimp only; rw [hc1eq], fun h => by rw [hc2eq, hc1eq]; exact h⟩,
@@ -1615,9 +1715,8 @@ theorem output_tick_open_spec {B E : Type}
               fun h => by rw [hc1eq]; exact h,
               Or.inr ⟨hwf1, by rw [hc1eq], fun h => by rw [hc1eq]; exact h⟩,
               by rw [hc1eq]; exact hnow'v⟩
-        obtain ⟨c2, hc2, htx2, hrx2, htxc, hrxc, hec, hsc, hsync2, hrttc2, hrttb2,
-          hgen2, hends2, hrep2, hdisj2, hnow2⟩ := hstep_ret
-        rw [hc2, bind_ok]
+        rintro c2 ⟨htx2, hrx2, htxc, hrxc, hec, hsc, hsync2, hrttc2, hrttb2,
+          hgen2, hends2, hrep2, hdisj2, hnow2⟩
         set ack_due := (c2.incarnation.timers.ack <= now) && (c2.incarnation.timers.ack < seq.FAR)
         set b5 := if ack_due = true then true else c2.incarnation.ack_owed
         set i1 := if ack_due = true then seq.FAR else c2.incarnation.timers.ack
