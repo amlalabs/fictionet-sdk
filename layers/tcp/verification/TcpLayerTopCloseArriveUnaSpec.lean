@@ -2333,6 +2333,38 @@ theorem enter_sack_recovery_outcome (lwE : PoolProofs.Lawful eR eM)
   · have go : ¬ stopsHere := fun stop => changed (stops stop)
     exact ⟨(enters go).1, (enters go).2.1⟩
 
+/-- A native entry into SACK recovery has loss evidence on the retained
+scoreboard even when the first outstanding octet itself is SACKed. -/
+theorem enter_sack_recovery_retained_loss (lwE : PoolProofs.Lawful eR eM)
+    {row next : conn.Conn B E} {ece : Bool}
+    (mask : ColdMaskSound row) (board : TcpLayerSackInv.SackBoardInv lwE row)
+    (floor : seq.CYCLE.val ≤ row.send.una.val) (ceiling : row.send.max.val ≤ seq.LIMIT.val)
+    (congestionOk : CongestionWf row.congestion row.cc.cubic)
+    (run : arrive.Conn.enter_sack_recovery iR iM eR eM row ece = ok next)
+    (changed : next ≠ row) :
+    row.congestion.recovery = .None ∧ row.congestion.recover.val ≤ row.send.una.val - 1 ∧
+      row.send.una.val < row.send.max.val ∧ next.congestion.recovery = .Fast ∧
+      next.resend = .First ∧ TcpProtoSpec.SackRecovery.isLost
+        (TcpLayerSackInv.boardOf (lwE.view row.sacked.rows) row.sacked.len)
+        row.congestion.mss.val row.send.una.val = true := by
+  obtain ⟨out, edge, edgeRun, outRun, _, _, _, _, stops, enters⟩ :=
+    enter_sack_recovery_total iR iM eR eM lwE row ece mask board floor ceiling congestionOk
+  rw [run] at outRun
+  have eq := TcpLayerArrive.ok_inj outRun
+  subst out
+  have allowed : ¬ (row.congestion.recovery ≠ .None ∨
+      row.send.una.val - 1 < row.congestion.recover.val ∨
+      row.send.max.val ≤ row.send.una.val ∨ edge.val ≤ row.send.una.val) :=
+    fun blocked => changed (stops blocked)
+  have conditions : row.congestion.recovery = .None ∧
+      row.congestion.recover.val ≤ row.send.una.val - 1 ∧
+      row.send.una.val < row.send.max.val ∧ row.send.una.val < edge.val := by
+    simpa only [not_or, not_ne_iff, not_lt, not_le] using allowed
+  rw [TcpLayerScoreboard.runs_lost_edge_eq eR eM lwE] at edgeRun
+  exact ⟨conditions.1, conditions.2.1, conditions.2.2.1, (enters allowed).1,
+    (enters allowed).2.1, TcpLayerScoreboard.lost_edge_implies_loss (lwE.view row.sacked.rows)
+      row.sacked.len row.congestion.mss edge edgeRun board.apart conditions.2.2.2⟩
+
 private theorem limited_credit_total (mask credit : U8) (grant : Bool)
     (room : grant = true → credit < 2#u8) :
     ∃ mask' credit' : U8,
