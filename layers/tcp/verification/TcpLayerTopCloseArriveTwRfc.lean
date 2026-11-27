@@ -491,6 +491,44 @@ theorem eceOn_snoc_received (p : List Event) (x : Rx) :
   rw [show rxs (p ++ [.received x]) = rxs p ++ [x] by simp [rxs, List.filterMap_append, Event.rx?],
     List.foldl_append, List.foldl_cons, List.foldl_nil]
 
+/-- A silent receive keeps the recorded timestamp and can only age its validity. -/
+theorem timeWait_silent_timestamp {a : Agreed} {p : List Event} {x : Rx} {c : TsConn}
+    (silent : x.d.action = .dropSilent) (read : tsState a p = some c)
+    (allowed : InvalidateOk a p x)
+    (past : c.st.tsRecentValid = false → tsIdleLimitMs < x.t - c.lastRecordMs) :
+    ∃ after, tsState a (p ++ [.received x]) = some after ∧
+      after.st.tsRecent = c.st.tsRecent ∧
+      after.st.lastAckSent = c.st.lastAckSent ∧
+      after.lastRecordMs = c.lastRecordMs ∧
+      (after.st.tsRecentValid = false → tsIdleLimitMs < x.t - after.lastRecordMs) := by
+  have append : tsState a (p ++ [.received x]) = (rxEffect a (some c) p x).2 := by
+    unfold tsState at read ⊢
+    rw [withPrefix_snoc_tw, List.foldl_append, List.foldl_cons, List.foldl_nil, read]
+    rfl
+  rw [append]
+  have notProcess : (x.d.action == .process) = false := by rw [silent]; rfl
+  unfold rxEffect
+  simp only [notProcess, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  by_cases peer : (peerSyn p).isNone = true
+  · simp only [peer, ↓reduceIte]
+    exact ⟨_, rfl, rfl, rfl, rfl, past⟩
+  · simp only [peer, ↓reduceIte]
+    cases stamps : tsOkNow a p
+    · simp only [stamps, Bool.false_eq_true, ↓reduceIte]
+      exact ⟨_, rfl, rfl, rfl, rfl, past⟩
+    · simp only [stamps, ↓reduceIte]
+      cases invalid : x.d.invalidate
+      · simp only [invalid, Bool.false_eq_true, ↓reduceIte]
+        exact ⟨_, rfl, rfl, rfl, rfl, past⟩
+      · simp only [invalid, ↓reduceIte]
+        refine ⟨_, rfl, rfl, rfl, rfl, fun _ => ?_⟩
+        unfold InvalidateOk at allowed
+        rw [read] at allowed
+        by_cases enabled : (a.pawsEnabled && tsOkNow a p && !x.seg.header.flags.rst) = true
+        · simp only [enabled, ↓reduceIte] at allowed
+          exact allowed.2 invalid
+        · simp [enabled, invalid] at allowed
+
 theorem cwrPending_snoc_received (a : Agreed) (p : List Event) (x : Rx) :
     cwrPending a (p ++ [.received x]) = cwrPending a p := by
   unfold cwrPending
