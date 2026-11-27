@@ -1068,18 +1068,23 @@ impl<M: Memory> Tcp<M> {
                     now,
                 );
                 let st = row.incarnation.state;
-                let (tos, hop) = if matches!(st, State::Closed | State::Listen) {
-                    (0, None)
+                // A connection's reset carries its TSval, the timestamp
+                // clock (RFC 7323 section 5.4); outside a connection, 0.
+                let (tos, hop, ts_val) = if matches!(st, State::Closed | State::Listen) {
+                    (0, None, 0)
                 } else {
-                    (row.tx_tos(0, 0, RST), row.settings.hop_limit)
+                    (
+                        row.tx_tos(0, 0, RST),
+                        row.settings.hop_limit,
+                        row.tx_tsval(),
+                    )
                 };
                 (
                     r,
                     row.reports.pending,
                     tos,
                     hop,
-                    // RFC 7323 section 5.4: TSval is the timestamp clock.
-                    row.tx_tsval(),
+                    ts_val,
                     was_syn_recv & matches!(st, State::Listen),
                 )
             }
