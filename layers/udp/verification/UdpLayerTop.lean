@@ -340,7 +340,6 @@ theorem udp_meets_rfc {X M P R AD : Type}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (config : memory.Config) (host : memory.HostConfig) (arenas : memory.Arenas X M P R AD)
     (s₀ : Udp X M P R AD)
-    (hBoot : ∃ b, mem.BOOTSTRAP = ok b)
     (start : Udp.new mem config host arenas = ok (some s₀)) :
     let ad := Udp.Host.readOr (mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref arenas.addresses)
       memory.Addresses.NONE
@@ -369,8 +368,10 @@ theorem udp_meets_rfc {X M P R AD : Type}
         Udp.Host.udpBack
         (fun _ _ => True)
         Rel := by
+  have captured := new_configures_bootstrap mem config host arenas s₀ start
   rcases mem with ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩
-  obtain ⟨b, hb⟩ := hBoot
+  set b := s₀.bootstrap.mode
+  have hb : BOOT = ok b := captured
   intro ad s4
   have hv4eq : (@Std.Array.val U32 memory.ADDRESSES ad.v4) = ad.v4.val := rfl
   have hv6eq : (@Std.Array.val U128 memory.ADDRESSES ad.v6) = ad.v6.val := rfl

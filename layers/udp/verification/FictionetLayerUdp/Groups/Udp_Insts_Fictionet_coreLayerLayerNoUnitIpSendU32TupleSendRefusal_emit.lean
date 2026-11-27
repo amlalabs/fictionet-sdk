@@ -11,8 +11,8 @@ public import FictionetLayerUdp.Groups.Queue_front
 public import FictionetLayerUdp.Groups.Queue_front_data
 public import FictionetLayerUdp.Groups.Queue_pop
 public import FictionetLayerUdp.Groups.udp_addresses
-public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
+public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.resolved
 public import FictionetLayerUdp.Groups.Udp_boots
 @[expose] public section

@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerUdp.Groups.Socket
-public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
+public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.source4_of_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

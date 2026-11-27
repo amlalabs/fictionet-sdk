@@ -795,6 +795,36 @@ const fn udp_addresses(source: &Address, destination: &Address) -> Option<datagr
     }
 }
 
+// Retains the memory's type without storing or borrowing any memory.
+trait BootstrapMarker {
+    type Empty;
+}
+impl<M> BootstrapMarker for M {
+    type Empty = ();
+}
+
+/// The bootstrap permission available to sockets in a UDP memory.
+pub struct BootstrapMode<M> {
+    mode: Bootstrap,
+    memory: core::marker::PhantomData<<M as BootstrapMarker>::Empty>,
+}
+
+impl<M: Memory> BootstrapMode<M> {
+    /// Reads the permission from this memory's configuration.
+    #[must_use]
+    pub const fn configured() -> Self {
+        Self {
+            mode: M::BOOTSTRAP,
+            memory: core::marker::PhantomData,
+        }
+    }
+
+    #[inline]
+    const fn acquiring(&self) -> bool {
+        matches!(M::BOOTSTRAP, Bootstrap::Acquiring) && matches!(self.mode, Bootstrap::Acquiring)
+    }
+}
+
 /// The UDP layer: the sockets, and which one sends first, in the arenas
 /// `M` names.
 pub struct Udp<M: Memory> {
@@ -832,6 +862,8 @@ pub struct Udp<M: Memory> {
     /// Timestamp at which one or more socket rows were deferred by the layer
     /// below, or `u64::MAX` when no socket row is deferred.
     pub deferred_at: u64,
+    /// The bootstrap permission captured when this layer was built.
+    pub bootstrap: BootstrapMode<M>,
 }
 
 impl<M: Memory> Udp<M> {
@@ -886,6 +918,7 @@ impl<M: Memory> Udp<M> {
             ephemeral_seed: host.ephemeral_seed,
             ephemeral_binds: 0,
             deferred_at: u64::MAX,
+            bootstrap: BootstrapMode::configured(),
         })
     }
 }
@@ -1276,14 +1309,14 @@ const fn bootstrap_send(bootstrap: Bootstrap, local: &Address, remote: &Address)
 /// its socket's bootstrap permission (`SourceCheck::Unspecified`), in a
 /// memory whose sockets may hold it (`Memory::BOOTSTRAP`): in one whose
 /// may not, UDP queues no such datagram.
-const fn unspecified_source<M: Memory>(m: &Meta) -> bool {
+const fn unspecified_source<M: Memory>(m: &Meta, mode: &BootstrapMode<M>) -> bool {
     matches!(
         m.entry,
         Entry::Outbound {
             source: SourceCheck::Unspecified,
             ..
         }
-    ) && matches!(M::BOOTSTRAP, Bootstrap::Acquiring)
+    ) && mode.acquiring()
 }
 
 /// Whether a datagram of `len` data octets fits: the UDP Length field and
@@ -1397,7 +1430,7 @@ impl<M: Memory> Udp<M> {
     #[cold]
     #[inline(never)]
     fn find_acquiring(&self, port: u16) -> Option<usize> {
-        if matches!(M::BOOTSTRAP, Bootstrap::Off) {
+        if !self.bootstrap.acquiring() {
             return None;
         }
         let count = self.rows.count();
@@ -1853,7 +1886,7 @@ impl<M: Memory> Udp<M> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn boots(&self, m: &Meta) -> bool {
-        if !unspecified_source::<M>(m) {
+        if !unspecified_source(m, &self.bootstrap) {
             return false;
         }
         let port = match m.entry {
@@ -1956,7 +1989,7 @@ impl<M: Memory> Udp<M> {
     fn unsendable<'a>(&mut self, at: usize, now: u64) -> Pulled<ToUser<'a>> {
         let (held, waits, not_local) = match self.first(at) {
             Some(m) => {
-                if unspecified_source::<M>(&m) {
+                if unspecified_source(&m, &self.bootstrap) {
                     let fits = fits_family(&m.remote, m.len, self.size4_max, self.size6_max);
                     (false, false, fits)
                 } else {
@@ -2295,7 +2328,7 @@ impl<M: Memory> Udp<M> {
     ///
     /// The [`BootstrapRefusal`] that says which of those does not hold.
     pub fn permit_bootstrap(&mut self, at: usize) -> Result<(), BootstrapRefusal> {
-        if matches!(M::BOOTSTRAP, Bootstrap::Off) {
+        if !self.bootstrap.acquiring() {
             return Err(BootstrapRefusal::NotHere);
         }
         let Some(s) = self.rows.row(at) else {
@@ -2549,7 +2582,7 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
         match at {
             Some(at) => match self.first(at) {
                 Some(m) => {
-                    let sendable = if unspecified_source::<M>(&m) {
+                    let sendable = if unspecified_source(&m, &self.bootstrap) {
                         self.sendable_unspecified(&m)
                     } else {
                         self.sendable(&m)
@@ -2607,7 +2640,7 @@ impl<M: Memory> Layer for Udp<M> {
             self.chosen = usize::MAX;
             return None;
         };
-        if unspecified_source::<M>(&m) {
+        if unspecified_source(&m, &self.bootstrap) {
             return self.prepare_unspecified(at, &m);
         }
         if !self.sendable(&m) {

@@ -505,6 +505,7 @@ structure Sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
     ((List.range n.val).flatMap g).Perm q.sending
   far : ∀ i : Usize, n.val ≤ i.val → handlePort ups i = nullPort
   boot : BootOk rowsI BOOT c s.rows q.host.bootstrap n
+  bootstrapMode : s.bootstrap.mode = c.boot
 
 /-- The rows read back what is written back (`RowsLaw`); a place past the
 count holds no row (core's `Rows`: "a place that holds no row of this kind
@@ -1555,7 +1556,7 @@ theorem sim_ups {X M P R AD : Type} {refM : core.convert.AsRef M (Slice Meta)}
   exact ⟨h.config, h.ephemeral, h.count, h.slots, h.ports, h.nodup, h.apart, h.heldPorts, h.errs,
     h.sentBound, ⟨g, fun i s' hi hs => row_congr (hg i s' hi hs) rfl (hu i),
       fun i hi hs => by rw [hu]; exact hn i hi hs, hp⟩, fun i hi => by rw [hu]; exact h.far i hi,
-    h.boot⟩
+    h.boot, h.bootstrapMode⟩
 
 theorem first_free {M P R : Type} (rowsI : fictionet_core.layer.Rows R (Socket M P)) (t : R)
     (n : Usize) (h : ∃ i : Usize, i.val < n.val ∧ Free rowsI t i) :
@@ -1774,7 +1775,7 @@ private theorem sim_bind_free {X M P R AD : Type} (refM : core.convert.AsRef M (
     by rw [show ({ s with rows := back (some s1), ephemeral_binds := eb' } : Udp X M P R AD).rows =
       back (some s1) from rfl, hcnt, hs.count],
     hslots, ?_, List.nodup_cons.2 ⟨hnotin, hs.nodup⟩, ?_,
-    fun h hh' => List.mem_cons_of_mem _ (hs.heldPorts h hh'), hs.errs, hs.sentBound, ?_, ?_, ?_⟩
+    fun h hh' => List.mem_cons_of_mem _ (hs.heldPorts h hh'), hs.errs, hs.sentBound, ?_, ?_, ?_, hs.bootstrapMode⟩
   · intro p'
     show p' ∈ p :: q.host.ports ↔ _
     rw [List.mem_cons, hs.ports p']
@@ -1920,7 +1921,7 @@ private theorem bind_ephemeral_sim {X M P R AD : Type} (refM : core.convert.AsRe
         { q with ephemeralBinds := q.ephemeralBinds + 1 } ups n :=
       ⟨hs.config, ⟨hs.ephemeral.1, heb1_val⟩, hs.count, hs.slots, hs.ports, hs.nodup, hs.apart,
         hs.heldPorts, hs.errs, hs.sentBound,
-        ⟨g0, fun i si hi hsi => row_congr (hg0 i si hi hsi) rfl rfl, hgn0, hperm0⟩, hs.far, hs.boot⟩
+        ⟨g0, fun i si hi hsi => row_congr (hg0 i si hi hsi) rfl rfl, hgn0, hperm0⟩, hs.far, hs.boot, hs.bootstrapMode⟩
     obtain ⟨po, hsel, heph, hpo⟩ := select_ephemeral_spec (X := X) refM mutM refP mutP rowsI refA BOOT hs_eb hR req rand
     have hreq_eq : ({ (bindOf req) with port := 0 } : Udp.Host.BindRequest) = bindOf req := by
       rcases req with ⟨addr, port, rem⟩
@@ -2377,7 +2378,7 @@ theorem close_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
             obtain ⟨j, sj, -, -, hpj, -, -, rfl⟩ := (hs.boot.2.1 _).1 hm
             have := congrArg Udp.Host.ReceivePort.port he
             simp only [portOfSock, hp0] at this
-            exact hpj (UScalar.eq_of_val_eq this)⟩, fun h => h.1⟩)⟩
+            exact hpj (UScalar.eq_of_val_eq this)⟩, fun h => h.1⟩), hs.bootstrapMode⟩
       · rw [hs.ports p']
         constructor
         · rintro ⟨j, sj, hj, hsj, hpj, rfl⟩
@@ -2442,7 +2443,7 @@ theorem close_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
         fun i hi => ?_,
         boot_close hs.boot hd s0 s1 hro hrow' rfl hother (fun p' => by
           show p' ∈ q.host.bootstrap.filter (fun q' => q' != p) ↔ _
-          simp [List.mem_filter, hpdef])⟩
+          simp [List.mem_filter, hpdef]), hs.bootstrapMode⟩
       · show p' ∈ q.host.ports.erase p ↔ _
         rw [hs.nodup.mem_erase_iff, hs.ports p']
         constructor
@@ -2538,7 +2539,7 @@ theorem sim_set_boot {X M P R AD : Type} {refM : core.convert.AsRef M (Slice Met
        rw [udpSlotCount_row_mut rowsI hRows hs.count hrow hrm, hs.slots],
     fun p => ?_, hs.nodup, fun i j si sj hi hj hsi hsj hpi hpj hij => ?_, hs.heldPorts, hs.errs,
     hs.sentBound, ⟨g, fun j sj hj hsj => ?_, fun j hj hsj => ?_, hperm⟩,
-    fun i hi => by rw [hu]; exact hs.far i hi, hB⟩
+    fun i hi => by rw [hu]; exact hs.far i hi, hB, hs.bootstrapMode⟩
   · show p ∈ q.host.ports ↔ _
     rw [hs.ports p]
     constructor
@@ -2670,26 +2671,33 @@ theorem permit_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta)
           answerUp (x, out) (.result (.bootstrap r)) ∧
           Sim refM refP rowsI refA BOOT c s' { q with host := host' } (ups ++ [.answer (x, out)]) n :=
     fun hc => ⟨_, s, hc, .refused, q.host, hrefused, rfl, by rw [hqh]; exact sim_ups hs (hu .Refused)⟩
+  have acquiring : BootstrapMode.acquiring
+      (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD) s.bootstrap =
+        ok (acquiringOf c.boot) := by
+    rw [hB]
+    exact bootstrap_acquiring_spec c.boot refM mutM refP mutP rowsI refA s.bootstrap hs.bootstrapMode
   cases hcb : c.boot with
   | Off =>
+    simp only [hB, hcb, acquiringOf] at acquiring
     apply hrefuse
-    unfold Udp.call; simp [Udp.permit_bootstrap, hB, hcb]
+    unfold Udp.call; simp [Udp.permit_bootstrap, acquiring, hB, hcb]
   | Acquiring =>
+  rw [hcb, acquiringOf] at acquiring
   have hB' := hB
   rw [hcb] at hB'
   subst hB'
   obtain ⟨o, back, hro, hrm⟩ := hRows.1.1 s.rows hd
   rcases o with _ | s0
   · apply hrefuse
-    unfold Udp.call; simp [Udp.permit_bootstrap, hro]
+    unfold Udp.call; simp [Udp.permit_bootstrap, acquiring, hro]
   by_cases hp0 : s0.port = 0#u16
   · apply hrefuse
-    unfold Udp.call; simp [Udp.permit_bootstrap, hro, hp0]
+    unfold Udp.call; simp [Udp.permit_bootstrap, acquiring, hro, hp0]
   by_cases har : (core.option.Option.is_some s0.address || core.option.Option.is_some s0.remote) = true
   · apply hrefuse
     have har2 : s0.address.isSome = true ∨ s0.remote.isSome = true := by
       simpa [core.option.Option.is_some] using har
-    unfold Udp.call; simp [Udp.permit_bootstrap, hro, hp0, har2]
+    unfold Udp.call; simp [Udp.permit_bootstrap, acquiring, hro, hp0, har2]
   have hna : s0.address = none := by
     cases h : s0.address
     · rfl
@@ -2707,14 +2715,14 @@ theorem permit_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta)
   rcases hm with ⟨rfl, rfl⟩ | ⟨rfl, rfl, hother⟩
   · apply hrefuse
     unfold Udp.call
-    simp only [Udp.permit_bootstrap, bind_ok, Bool.false_eq_true, ↓reduceIte, hro, hp0]
+    simp only [Udp.permit_bootstrap, acquiring, bind_ok, Bool.false_eq_true, ↓reduceIte, hro, hp0]
     simp [hna, hnr, hs.count, hloop]
   · have hcall0 : Udp.call (⟨ok .Acquiring, refM, mutM, refP, mutP, rowsI, refA⟩ :
         memory.Memory X M P R AD) s now (.PermitBootstrap hd) out =
         ok (some (.Bootstrap hd .Permitted),
           { s with rows := back (some { s0 with bootstrap := .Acquiring }) }, out) := by
       unfold Udp.call
-      simp only [Udp.permit_bootstrap, bind_ok, Bool.false_eq_true, ↓reduceIte, hro, hp0]
+      simp only [Udp.permit_bootstrap, acquiring, bind_ok, Bool.false_eq_true, ↓reduceIte, hro, hp0]
       simp [hna, hnr, hs.count, hloop]
     obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
     have hhd : handlePort ups hd = portOfSock s0 := by
@@ -3047,7 +3055,7 @@ theorem receive_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta
         hs.errs, hs.sentBound,
         ⟨g, fun j sj hj hsj => by rw [hsame] at hsj; exact row_congr (hg j sj hj hsj) rfl (hup _ _ j),
           fun j hj hsj => by rw [hsame] at hsj; rw [hup]; exact hgn j hj hsj, hperm⟩,
-        fun i hi => by rw [hup]; exact hs.far i hi, boot_same hs.boot rfl hsame⟩
+        fun i hi => by rw [hup]; exact hs.far i hi, boot_same hs.boot rfl hsame, hs.bootstrapMode⟩
     | cons m rest =>
       have hp0 : s0.port ≠ 0#u16 := fun e => by have := hes0 e; cases this
       have hfr := front_view refM mutM refP mutP hv
@@ -3082,7 +3090,7 @@ theorem receive_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta
             udpSlotCount_row_mut rowsI hRows hs.count hro hrm, hs.slots],
           ?_, hs.nodup, ?_, ?_, hs.errs,
           hs.sentBound, ?_, ?_,
-          boot_replace hs.boot rfl hd s0 s1 hro hrow' rfl rfl rfl rfl⟩
+          boot_replace hs.boot rfl hd s0 s1 hro hrow' rfl rfl rfl rfl, hs.bootstrapMode⟩
         · intro p
           rw [hs.ports p]
           constructor
@@ -3182,7 +3190,7 @@ theorem receive_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta
           hs.errs, hs.sentBound,
           ⟨g, fun j sj hj hsj => by rw [hsame] at hsj; exact row_congr (hg j sj hj hsj) rfl (hupTS _ _ j),
             fun j hj hsj => by rw [hsame] at hsj; rw [hupTS]; exact hgn j hj hsj, hperm⟩,
-          fun i hi => by rw [hupTS]; exact hs.far i hi, boot_same hs.boot rfl hsame⟩
+          fun i hi => by rw [hupTS]; exact hs.far i hi, boot_same hs.boot rfl hsame, hs.bootstrapMode⟩
 
 
 /-! ## Query -/
@@ -3582,7 +3590,7 @@ theorem acquiring_of_spec {X M P R AD : Type} {refM : core.convert.AsRef M (Slic
     · refine ⟨none, ?_, fun _ a' ha' hb => ?_, fun j h => by cases h⟩
       · unfold Udp.acquiring_of Udp.acquiring_sender; simp [bootstrap_send_eq, hbs]
       · simp only [Option.some.injEq] at ha'; subst ha'; rw [hbs] at hb; cases hb
-    · obtain ⟨r, hr, hiff, hsome⟩ := find_acquiring_spec refM mutM refP mutP rowsI refA c.boot s port n
+    · obtain ⟨r, hr, hiff, hsome⟩ := find_acquiring_spec refM mutM refP mutP rowsI refA c.boot s hs.bootstrapMode port n
         hs.count hrow
       have hfa : Udp.acquiring_of (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD)
           s (some a) port dst = ok r := by
@@ -3773,7 +3781,7 @@ theorem send_boot_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Me
       hs.heldPorts, hs.errs, hs.sentBound,
       ⟨g, fun i si hi hsi => by rw [hsame] at hsi; exact row_congr (hg i si hi hsi) rfl (hupBF i),
         fun i hi hsi => by rw [hsame] at hsi; rw [hupBF]; exact hgn i hi hsi, hperm⟩,
-      fun i hi => by rw [hupBF]; exact hs.far i hi, boot_same hs.boot rfl hsame⟩
+      fun i hi => by rw [hupBF]; exact hs.far i hi, boot_same hs.boot rfl hsame, hs.bootstrapMode⟩
   · -- Queued on the permitted socket: `.take`, from 0.0.0.0.
     obtain ⟨at', met', pay', hpaylen', hv', hkeep, hread⟩ := htrue rfl
     set o : fictionet_interface_datagrams.IpSend Unit Unit :=
@@ -3861,7 +3869,7 @@ theorem send_boot_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Me
           back (some { s0 with tx := q1 }) from rfl, hcnt1, hs.count],
         hslots', ?_, hs.nodup, ?_, hs.heldPorts, hs.errs, hs.sentBound, ?_,
         fun i hi => by rw [hup]; exact hs.far i hi,
-        boot_replace hs.boot rfl j s0 { s0 with tx := q1 } hjs0 hrow1 rfl rfl rfl rfl⟩
+        boot_replace hs.boot rfl j s0 { s0 with tx := q1 } hjs0 hrow1 rfl rfl rfl rfl, hs.bootstrapMode⟩
     · intro p
       rw [hs.ports p]
       constructor
@@ -4165,7 +4173,7 @@ theorem send_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
           hs.heldPorts, hs.errs, hs.sentBound,
           ⟨g, fun i si hi hsi => by rw [hsame] at hsi; exact row_congr (hg i si hi hsi) rfl (hupBF i),
             fun i hi hsi => by rw [hsame] at hsi; rw [hupBF]; exact hgn i hi hsi, hperm⟩,
-          fun i hi => by rw [hupBF]; exact hs.far i hi, boot_same hs.boot rfl hsame⟩
+          fun i hi => by rw [hupBF]; exact hs.far i hi, boot_same hs.boot rfl hsame, hs.bootstrapMode⟩
       · -- Queued onto row `j`: `.take` event.
         obtain ⟨j, s0, q', -, hjn, hjs0, hpush, hrow'⟩ := hbm
         set o : fictionet_interface_datagrams.IpSend Unit Unit :=
@@ -4257,7 +4265,7 @@ theorem send_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
         refine ⟨hs.config, hs.ephemeral, by rw [show ({ s with rows := t' } : Udp X M P R AD).rows = t' from rfl, hcnt'],
             hslots', ?_, hs.nodup, ?_, hs.heldPorts, hs.errs, hs.sentBound, ?_,
             fun i hi => by rw [hup]; exact hs.far i hi,
-            boot_replace hs.boot rfl j s0 { s0 with tx := q' } hjs0 hrow' rfl rfl rfl rfl⟩
+            boot_replace hs.boot rfl j s0 { s0 with tx := q' } hjs0 hrow' rfl rfl rfl rfl, hs.bootstrapMode⟩
         · intro p
           rw [hs.ports p]
           constructor
@@ -5946,7 +5954,7 @@ theorem take_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
             hs.heldPorts, hs.errs, hs.sentBound,
             ⟨g, fun i si hi hsi => by rw [hsame] at hsi; exact hg i si hi hsi,
               fun i hi hsi => by rw [hsame] at hsi; exact hgn i hi hsi, hperm⟩, hs.far,
-            boot_same hs.boot rfl hsame⟩
+            boot_same hs.boot rfl hsame, hs.bootstrapMode⟩
         · -- Delivered into `sj.rx`: `Sim` holds with `q.host.held ++ [⟨p, D, a.options, none⟩]`.
           obtain ⟨at', len, met', pay', hlenv, hpaylen, hv', hkeep, hread⟩ := htrue rfl
           set m1 : Meta := { m0 with offset := at', len := len } with hm1def
@@ -5987,7 +5995,7 @@ theorem take_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
             by rw [show ({ s with rows := back (some sj1) } : Udp X M P R AD).rows = back (some sj1) from rfl,
               udpSlotCount_row_mut rowsI hRows hs.count hsj hrm, hs.slots],
             ?_, hs.nodup, ?_, ?_, hs.errs,
-            hs.sentBound, ?_, hs.far, boot_replace hs.boot rfl j sj sj1 hsj hrow' rfl rfl rfl rfl⟩
+            hs.sentBound, ?_, hs.far, boot_replace hs.boot rfl j sj sj1 hsj hrow' rfl rfl rfl rfl, hs.bootstrapMode⟩
           · intro p'
             rw [hs.ports p']
             constructor
@@ -6224,7 +6232,7 @@ theorem take_acquiring_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Sli
                 rw [hd', ← hA.2]; rfl
       obtain ⟨sp, hspc, hsd⟩ := hspc_ex
       obtain ⟨fr, hfind, hfiff, hfsome⟩ := find_acquiring_spec (X := X) refM mutM refP mutP rowsI refA
-        c.boot s port n hs.count hrow
+        c.boot s hs.bootstrapMode port n hs.count hrow
       let D : Udp.Delivered := ⟨Udp.replyPort H.srcPort, H.dstPort,
         Udp.datagramData a.bytes H, ctx.addrs,
         if H.checksum = 0 then false else true, ctx.specificDestination⟩
@@ -6347,7 +6355,7 @@ theorem take_acquiring_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Sli
             hs.heldPorts, hs.errs, hs.sentBound,
             ⟨g, fun i si hi hsi => by rw [hsame] at hsi; exact hg i si hi hsi,
               fun i hi hsi => by rw [hsame] at hsi; exact hgn i hi hsi, hperm⟩, hs.far,
-            boot_same ⟨rfl, hBp, hBa⟩ rfl hsame⟩
+            boot_same ⟨rfl, hBp, hBa⟩ rfl hsame, hs.bootstrapMode⟩
         · -- Delivered into `sj.rx`: `Sim` holds with `q.host.held ++ [⟨p, D, a.options, none⟩]`.
           obtain ⟨at', len, met', pay', hlenv, hpaylen, hv', hkeep, hread⟩ := htrue rfl
           set m1 : Meta := { m0 with offset := at', len := len } with hm1def
@@ -6387,7 +6395,7 @@ theorem take_acquiring_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Sli
             by rw [show ({ s with rows := back (some sj1) } : Udp X M P R AD).rows = back (some sj1) from rfl,
               udpSlotCount_row_mut rowsI hRows hs.count hsj hrm, hs.slots],
             ?_, hs.nodup, ?_, ?_, hs.errs,
-            hs.sentBound, ?_, hs.far, boot_replace ⟨rfl, hBp, hBa⟩ rfl j sj sj1 hsj hrow' rfl rfl rfl rfl⟩
+            hs.sentBound, ?_, hs.far, boot_replace ⟨rfl, hBp, hBa⟩ rfl j sj sj1 hsj hrow' rfl rfl rfl rfl, hs.bootstrapMode⟩
           · intro p'
             rw [hs.ports p']
             constructor
@@ -6854,7 +6862,7 @@ theorem sim_tx_pop {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta)
       by show Udp.Host.udpSlotCount rowsI (back (some sock1)) = c.slotCount
          rw [udpSlotCount_row_mut rowsI hRows hs.count hrow hrm, hs.slots],
       ?_, hs.nodup, ?_, hs.heldPorts, herrs', hbound', ?_, hs.far,
-      boot_replace hs.boot rfl at' sock sock1 hrow hrow' rfl rfl rfl rfl⟩
+      boot_replace hs.boot rfl at' sock sock1 hrow hrow' rfl rfl rfl rfl, hs.bootstrapMode⟩
     · intro p
       rw [hs.ports p]
       constructor
@@ -6949,7 +6957,7 @@ theorem sim_check_source {X M P R AD : Type} (refM : core.convert.AsRef M (Slice
        rw [udpSlotCount_row_mut rowsI hRows hs.count hrow hrm, hs.slots],
     fun p => ?_, hs.nodup, fun i j si sj hi hj hsi hsj hpi hpj hij => ?_, hs.heldPorts, hs.errs,
     hs.sentBound, ⟨g, fun j sj hj hsj => ?_, fun j hj hsj => ?_, hperm⟩, hs.far,
-    boot_replace hs.boot rfl at' sock sock' hrow hrows hp hb ha hr⟩
+    boot_replace hs.boot rfl at' sock sock' hrow hrows hp hb ha hr, hs.bootstrapMode⟩
   · rw [hs.ports p]
     constructor
     · rintro ⟨i, si, hi, hsi, hpi, rfl⟩
@@ -7142,7 +7150,7 @@ theorem clear_deferred_spec {X M P R AD : Type} (refM : core.convert.AsRef M (Sl
         (fun i s0 hi hro => ⟨_, (hrow_rel i hi).2 s0 hro, rfl, rfl, rfl, rfl⟩)
         (fun i s' hi hro' => by
           obtain ⟨s0, hro, rfl⟩ := hrow_back i s' hi hro'
-          exact ⟨s0, hro, rfl, rfl, rfl, rfl⟩)⟩
+          exact ⟨s0, hro, rfl, rfl, rfl, rfl⟩), hs.bootstrapMode⟩
     · intro p
       rw [hs.ports p]
       constructor
@@ -7415,11 +7423,11 @@ theorem deferred_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Met
       by_cases hnl : next < n
       · refine ⟨{ s with turn := next, chosen := core.num.Usize.MAX, deferred_at := now }, ?_,
           ⟨hs.config, hs.ephemeral, hs.count, hs.slots, hs.ports, hs.nodup,
-            hs.apart, hs.heldPorts, hs.errs, hs.sentBound, hs.rows, hs.far, hs.boot⟩⟩
+            hs.apart, hs.heldPorts, hs.errs, hs.sentBound, hs.rows, hs.far, hs.boot, hs.bootstrapMode⟩⟩
         simp [hrm, hback, hnext, hnl]; intro h; scalar_tac
       · refine ⟨{ s with turn := 0#usize, chosen := core.num.Usize.MAX, deferred_at := now }, ?_,
           ⟨hs.config, hs.ephemeral, hs.count, hs.slots, hs.ports, hs.nodup,
-            hs.apart, hs.heldPorts, hs.errs, hs.sentBound, hs.rows, hs.far, hs.boot⟩⟩
+            hs.apart, hs.heldPorts, hs.errs, hs.sentBound, hs.rows, hs.far, hs.boot, hs.bootstrapMode⟩⟩
         simp [hrm, hback, hnext, hnl]; intro h; scalar_tac
     · set sock1 : Socket M P := { sock with deferred := true } with hsock1
       obtain ⟨hcnt1, hrow1⟩ := hRows.1.2 s.rows s.chosen sock back hrm sock1
@@ -7436,7 +7444,7 @@ theorem deferred_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Met
         obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
         refine ⟨hs.config, hs.ephemeral, by rw [hcnt1, hs.count], by rw [hslots1, hs.slots],
           ?_, hs.nodup, ?_, hs.heldPorts, hs.errs, hs.sentBound, ?_, hs.far,
-          boot_replace hs.boot rfl s.chosen sock sock1 hro hrow1 rfl rfl rfl rfl⟩
+          boot_replace hs.boot rfl s.chosen sock sock1 hro hrow1 rfl rfl rfl rfl, hs.bootstrapMode⟩
         · intro p
           rw [hs.ports p]
           constructor
@@ -7488,7 +7496,7 @@ theorem deferred_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Met
   · simp only [hcond, ↓reduceIte]
     exact ⟨{ s with chosen := core.num.Usize.MAX }, rfl,
       ⟨hs.config, hs.ephemeral, hs.count, hs.slots, hs.ports, hs.nodup, hs.apart, hs.heldPorts,
-        hs.errs, hs.sentBound, hs.rows, hs.far, hs.boot⟩⟩
+        hs.errs, hs.sentBound, hs.rows, hs.far, hs.boot, hs.bootstrapMode⟩⟩
 
 /-- `Layer.unblocked` clears all deferrals when `deferred_at ≠ U64.MAX` and is a
 no-op otherwise, preserving `Sim` with no RFC state change. -/
@@ -7657,7 +7665,7 @@ theorem pull_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
           Or.inl rfl, hs.config.2.2.2.2.2.2⟩, hs.ephemeral, hs.count, hs.slots, hs.ports, hs.nodup, hs.apart, hs.heldPorts, rfl,
         by simp [q'], ⟨g, fun i si hi hsi => row_congr (hg i si hi hsi) rfl (by rw [handlePort_append]),
           fun i hi hsi => by rw [handlePort_append]; exact hgn i hi hsi, hperm⟩,
-        fun i hi => by rw [handlePort_append]; exact hs.far i hi, hs.boot⟩
+        fun i hi => by rw [handlePort_append]; exact hs.far i hi, hs.boot, hs.bootstrapMode⟩
   | none =>
     obtain ⟨s1, r, hsel, hsim1, hse1, -, -, -, -, -, hm⟩ :=
       select_sender_spec refM mutM refP mutP rowsI refA BOOT hRows hs now
@@ -7682,17 +7690,17 @@ theorem pull_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
         have hrow1 : ∀ i, ∃ o, rowsI.row s1.rows i = ok o := fun i => by
           obtain ⟨o, _, h, _⟩ := hRows.1.1 s1.rows i; exact ⟨o, h⟩
         have hunsp : unspecified_source (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ :
-            memory.Memory X M P R AD) m = ok (unspecOf m.entry && acquiringOf c.boot) := by
-          rw [hB]; exact unspecified_source_spec c.boot refM mutM refP mutP rowsI refA m
+            memory.Memory X M P R AD) m s1.bootstrap = ok (unspecOf m.entry && acquiringOf c.boot) := by
+          rw [hB]; exact unspecified_source_spec c.boot refM mutM refP mutP rowsI refA m s1.bootstrap hsim1.bootstrapMode
         by_cases hU : (unspecOf m.entry && acquiringOf c.boot) = true
         · -- Queued from 0.0.0.0 under the bootstrap permission.
           have hus : unspecified_source (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ :
-              memory.Memory X M P R AD) m = ok true := by rw [hunsp, hU]
+              memory.Memory X M P R AD) m s1.bootstrap = ok true := by rw [hunsp, hU]
           obtain ⟨b, hb, hbv⟩ : ∃ b, Udp.sendable_unspecified (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ :
               memory.Memory X M P R AD) s1 m = ok b ∧
               (b = true ↔ (unspecOf m.entry && acquiringOf c.boot) = true ∧ BootsNow rowsI s1.rows n m ∧
                 fits_family m.remote m.len s1.size4_max s1.size6_max = ok true) := by
-            rw [hB]; exact sendable_unspecified_spec c.boot refM mutM refP mutP rowsI refA s1 m n
+            rw [hB]; exact sendable_unspecified_spec c.boot refM mutM refP mutP rowsI refA s1 hsim1.bootstrapMode m n
               hsim1.count hrow1
           cases b
           · -- Its port's binding no longer holds the permission, or it no longer fits:
@@ -7832,7 +7840,7 @@ theorem pull_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
               hse, bind_ok]
             rw [hsel]; simp [hfirst, hus, hb]
         have hus : unspecified_source (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ :
-            memory.Memory X M P R AD) m = ok false := by rw [hunsp]; simpa using hU
+            memory.Memory X M P R AD) m s1.bootstrap = ok false := by rw [hunsp]; simpa using hU
         obtain ⟨b, hb, hbv⟩ := sendable_spec refM mutM refP mutP rowsI refA BOOT s1 m
         cases b
         · -- Not sendable: it no longer fits (its source passed when it was queued), so
@@ -8025,7 +8033,7 @@ theorem bootstrap_of_bootsNow {X M P R AD : Type} {refM : core.convert.AsRef M (
 /-- `boots` of an entry without the mark, or in a memory whose sockets may
 not hold the permission: no. -/
 theorem boots_false_of {X M P R AD : Type} (mem : memory.Memory X M P R AD) (s : Udp X M P R AD)
-    (m : Meta) (h : unspecified_source mem m = ok false) : Udp.boots mem s m = ok false := by
+    (m : Meta) (h : unspecified_source mem m s.bootstrap = ok false) : Udp.boots mem s m = ok false := by
   unfold Udp.boots; simp [h]
 
 /-- The state `prepare = ok (some hd, s1)` leaves behind for `emit` or `unsent`. -/
@@ -8076,7 +8084,7 @@ theorem prepare_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta
   | some f =>
     refine ⟨none, { s with chosen := core.num.Usize.MAX }, ?_,
       ⟨hs.config, hs.ephemeral, hs.count, hs.slots, hs.ports, hs.nodup, hs.apart, hs.heldPorts,
-        by show q.errors = _; rw [hs.errs], hs.sentBound, hs.rows, hs.far, hs.boot⟩,
+        by show q.errors = _; rw [hs.errs], hs.sentBound, hs.rows, hs.far, hs.boot, hs.bootstrapMode⟩,
       (fun h => by cases h),
       fun _ s'' hpull => by
         have hU : s.send_error_at ≠ UNFIT := by
@@ -8097,7 +8105,7 @@ theorem prepare_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta
     rcases r with _ | at'
     · refine ⟨none, { s0 with chosen := core.num.Usize.MAX }, ?_,
         ⟨hsim0.config, hsim0.ephemeral, hsim0.count, hsim0.slots, hsim0.ports, hsim0.nodup,
-          hsim0.apart, hsim0.heldPorts, hsim0.errs, hsim0.sentBound, hsim0.rows, hsim0.far, hsim0.boot⟩,
+          hsim0.apart, hsim0.heldPorts, hsim0.errs, hsim0.sentBound, hsim0.rows, hsim0.far, hsim0.boot, hsim0.bootstrapMode⟩,
         (fun _ h1 h2 => hclr_def h1 h2),
         (fun _ _ _ => ⟨hse0', herrs, hm⟩), fun _ h => by cases h⟩
       unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
@@ -8120,17 +8128,17 @@ theorem prepare_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta
           have hrow0 : ∀ i, ∃ o, rowsI.row s0.rows i = ok o := fun i => by
             obtain ⟨o, _, h, _⟩ := hRows.1.1 s0.rows i; exact ⟨o, h⟩
           have hunsp : unspecified_source (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ :
-              memory.Memory X M P R AD) m = ok (unspecOf m.entry && acquiringOf c.boot) := by
-            rw [hB]; exact unspecified_source_spec c.boot refM mutM refP mutP rowsI refA m
+              memory.Memory X M P R AD) m s0.bootstrap = ok (unspecOf m.entry && acquiringOf c.boot) := by
+            rw [hB]; exact unspecified_source_spec c.boot refM mutM refP mutP rowsI refA m s0.bootstrap hsim0.bootstrapMode
           by_cases hU : (unspecOf m.entry && acquiringOf c.boot) = true
           · -- Queued from 0.0.0.0 under the bootstrap permission: `prepare_unspecified`.
             have hus : unspecified_source (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ :
-                memory.Memory X M P R AD) m = ok true := by rw [hunsp, hU]
+                memory.Memory X M P R AD) m s0.bootstrap = ok true := by rw [hunsp, hU]
             obtain ⟨b, hb, hbv⟩ : ∃ b, Udp.sendable_unspecified (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ :
                 memory.Memory X M P R AD) s0 m = ok b ∧
                 (b = true ↔ (unspecOf m.entry && acquiringOf c.boot) = true ∧ BootsNow rowsI s0.rows n m ∧
                   fits_family m.remote m.len s0.size4_max s0.size6_max = ok true) := by
-              rw [hB]; exact sendable_unspecified_spec c.boot refM mutM refP mutP rowsI refA s0 m n
+              rw [hB]; exact sendable_unspecified_spec c.boot refM mutM refP mutP rowsI refA s0 hsim0.bootstrapMode m n
                 hsim0.count hrow0
             cases b
             · -- Not sendable: `prepare` returns `none`, and `pull` refuses it, never `Nothing`.
@@ -8142,7 +8150,7 @@ theorem prepare_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta
               refine ⟨none, { s0 with chosen := core.num.Usize.MAX }, ?_,
                 ⟨hsim0.config, hsim0.ephemeral, hsim0.count, hsim0.slots, hsim0.ports, hsim0.nodup,
                   hsim0.apart, hsim0.heldPorts, by show q.errors = _; rw [hsim0.errs],
-                  hsim0.sentBound, hsim0.rows, hsim0.far, hsim0.boot⟩,
+                  hsim0.sentBound, hsim0.rows, hsim0.far, hsim0.boot, hsim0.bootstrapMode⟩,
                 (fun _ h1 h2 => hclr_def h1 h2),
                 fun _ s'' hpull => ?_, fun _ h => by cases h⟩
               · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
@@ -8208,7 +8216,7 @@ theorem prepare_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta
               refine ⟨some ⟨i, rq, 0#usize⟩, { s0 with chosen := at' }, ?_,
                 ⟨hsim0.config, hsim0.ephemeral, hsim0.count, hsim0.slots, hsim0.ports, hsim0.nodup,
                   hsim0.apart, hsim0.heldPorts, by show q.errors = _; rw [hsim0.errs],
-                  hsim0.sentBound, hsim0.rows, hsim0.far, hsim0.boot⟩,
+                  hsim0.sentBound, hsim0.rows, hsim0.far, hsim0.boot, hsim0.bootstrapMode⟩,
                 (fun _ h1 h2 => hclr_def h1 h2),
                 (fun h => by cases h), fun hd hhd => ?_⟩
               · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
@@ -8219,7 +8227,7 @@ theorem prepare_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta
                 exact ⟨hile, hse0', at', sock, met, pay, m, rest, m.local, true, rfl, hatn, hsock, hv,
                   hfam, hi, hrq, rfl, Or.inr ⟨rfl, rfl, hun1, hB', hbn⟩⟩
           have hus : unspecified_source (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ :
-              memory.Memory X M P R AD) m = ok false := by rw [hunsp]; simpa using hU
+              memory.Memory X M P R AD) m s0.bootstrap = ok false := by rw [hunsp]; simpa using hU
           obtain ⟨b, hb, hbv⟩ := sendable_spec refM mutM refP mutP rowsI refA BOOT s0 m
           cases b
           · -- Not sendable: `prepare` returns `none`, and `pull` returns `Up`, never `Nothing`.
@@ -8231,7 +8239,7 @@ theorem prepare_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta
             refine ⟨none, { s0 with chosen := core.num.Usize.MAX }, ?_,
               ⟨hsim0.config, hsim0.ephemeral, hsim0.count, hsim0.slots, hsim0.ports, hsim0.nodup,
                 hsim0.apart, hsim0.heldPorts, by show q.errors = _; rw [hsim0.errs],
-                hsim0.sentBound, hsim0.rows, hsim0.far, hsim0.boot⟩,
+                hsim0.sentBound, hsim0.rows, hsim0.far, hsim0.boot, hsim0.bootstrapMode⟩,
               (fun _ h1 h2 => hclr_def h1 h2),
               fun _ s'' hpull => ?_, fun _ h => by cases h⟩
             · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
@@ -8310,7 +8318,7 @@ theorem prepare_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta
             refine ⟨some ⟨i, rq, 0#usize⟩, { s0 with chosen := at' }, ?_,
               ⟨hsim0.config, hsim0.ephemeral, hsim0.count, hsim0.slots, hsim0.ports, hsim0.nodup,
                 hsim0.apart, hsim0.heldPorts, by show q.errors = _; rw [hsim0.errs],
-                hsim0.sentBound, hsim0.rows, hsim0.far, hsim0.boot⟩,
+                hsim0.sentBound, hsim0.rows, hsim0.far, hsim0.boot, hsim0.bootstrapMode⟩,
               (fun _ h1 h2 => hclr_def h1 h2),
               (fun h => by cases h), fun hd hhd => ?_⟩
             · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
@@ -8575,13 +8583,14 @@ theorem emit_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
     · refine ⟨false, ?_, by simpa using h3⟩
       unfold Udp.first_boots; rw [hfirst]; simp only [bind_ok]
       apply boots_false_of
-      rw [hs.boot.1, unspecified_source_spec c.boot refM mutM refP mutP rowsI refA m, h2 c.boot hs.boot.1]
+      rw [hs.boot.1, unspecified_source_spec c.boot refM mutM refP mutP rowsI refA m _ hs.bootstrapMode, h2 c.boot hs.boot.1]
     · refine ⟨true, ?_, by simp [h2]⟩
       unfold Udp.first_boots; rw [hfirst]; simp only [bind_ok]
       have hrow1 : ∀ i, ∃ o, rowsI.row s1.rows i = ok o := fun i => by
         obtain ⟨o, _, h, _⟩ := hRows.1.1 s1.rows i; exact ⟨o, h⟩
+      have capable : c.boot = .Acquiring := Result.ok_injective (hs.boot.1.symm.trans h4)
       obtain ⟨cb, hcb, hcbv⟩ := boots_spec .Acquiring refM mutM refP mutP rowsI refA
-        ({ s1 with chosen := core.num.Usize.MAX } : Udp X M P R AD) m n hs.count hrow1
+        ({ s1 with chosen := core.num.Usize.MAX } : Udp X M P R AD) (hs.bootstrapMode.trans capable) m n hs.count hrow1
       rw [h4, hcb, hcbv.2 ⟨by simp [h3, acquiringOf], h5⟩]
   have hemit : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
       ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ s1 now out = ok (s2, out2) := by
@@ -9235,6 +9244,39 @@ theorem source4_of_spec (s4 : U32) (ad : memory.Addresses) :
     exact h2 hi0 j x (Nat.zero_le _) hj
   · exact ⟨s4, by unfold source4_of; simp [h0], fun _ => rfl, fun h => absurd h h0⟩
 
+/-- Successful construction reads and records the memory's bootstrap capability. -/
+theorem new_configures_bootstrap {X M P R AD : Type} (mem : memory.Memory X M P R AD)
+    (config : memory.Config) (host : memory.HostConfig) (arenas : memory.Arenas X M P R AD)
+    (s₀ : Udp X M P R AD) (start : Udp.new mem config host arenas = ok (some s₀)) :
+    mem.BOOTSTRAP = ok s₀.bootstrap.mode := by
+  unfold Udp.new at start
+  split at start; · simp at start
+  obtain ⟨_, _, start⟩ := bind_eq_ok start
+  split at start; · simp at start
+  obtain ⟨_, _, start⟩ := bind_eq_ok start
+  split at start; · simp at start
+  obtain ⟨_, _, start⟩ := bind_eq_ok start
+  obtain ⟨_, _, start⟩ := bind_eq_ok start
+  split at start; · simp at start
+  obtain ⟨_, _, start⟩ := bind_eq_ok start
+  obtain ⟨_, _, start⟩ := bind_eq_ok start
+  split at start; · simp at start
+  obtain ⟨_, _, start⟩ := bind_eq_ok start
+  split at start
+  · obtain ⟨_, _, start⟩ := bind_eq_ok start
+    obtain ⟨_, _, start⟩ := bind_eq_ok start
+    obtain ⟨_, _, start⟩ := bind_eq_ok start
+    obtain ⟨mode, configured, start⟩ := bind_eq_ok start
+    unfold BootstrapMode.configured at configured
+    obtain ⟨b, memoryMode, configured⟩ := bind_eq_ok configured
+    have modeValue : mode = { mode := b, memory := () } := (Result.ok_injective configured).symm
+    have stored : s₀.bootstrap = mode := by
+      have frame := congrArg (fun value => value.bootstrap) (Option.some.inj (Result.ok_injective start))
+      exact frame.symm
+    rw [stored, modeValue]
+    exact memoryMode
+  · simp at start
+
 /-- Any layer constructed by `Udp.new mem config host arenas = ok (some s₀)`
 over lawful storage satisfies `CfgOk` and the initial simulation invariant `Sim`
 for `c` determined purely from `(config, host, arenas)` (never naming `s₀`). -/
@@ -9349,11 +9391,19 @@ theorem new_sim {X M P R AD : Type}
     obtain ⟨rows', hloop, hcnt', hslots', -, hpost⟩ :=
       new_loop_spec (X := X) refM mutM refP mutP rowsI refA BOOT hRows n n.val 0#usize arenas.rows
         (by simp) (by simp) hcnt
-    rw [hloop, bind_ok, had, bind_ok, hi4, bind_ok, Result.ok.injEq, Option.some.injEq] at hnew
+    rw [hloop, bind_ok, had, bind_ok, hi4, bind_ok] at hnew
+    have mode : BootstrapMode.configured
+        (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD) =
+        ok { mode := b, memory := () } := by
+      unfold BootstrapMode.configured
+      change (BOOT >>= _) = _
+      rw [hBOOT]
+      simp only [Bind.bind, bind_ok]
+    rw [mode, bind_ok, Result.ok.injEq, Option.some.injEq] at hnew
     subst hnew
     refine ⟨n, hcfgok, ?_⟩
     refine ⟨⟨rfl, rfl, rfl, rfl, had, Or.inl rfl, hcfgok⟩, ⟨rfl, rfl⟩, hcnt', hslots', ?_, List.nodup_nil, ?_,
-      (fun _ h => by cases h), rfl, (by simp), ?_, (fun _ _ => rfl), ⟨hBOOT, ?_, ?_⟩⟩
+      (fun _ h => by cases h), rfl, (by simp), ?_, (fun _ _ => rfl), ⟨hBOOT, ?_, ?_⟩, rfl⟩
     · intro p
       simp only [List.not_mem_nil, false_iff, not_exists, not_and]
       intro i sock hi hsi hp0

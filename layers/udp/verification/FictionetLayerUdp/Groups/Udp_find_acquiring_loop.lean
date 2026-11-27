@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerUdp.Groups.Bootstrap
-public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
+public import FictionetLayerUdp.Groups.Udp
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -63,17 +63,13 @@ def Udp.find_acquiring
   (port : Std.U16) :
   Result (Option Std.Usize)
   := do
-  let b ← memoryMemoryInst.BOOTSTRAP
-  let b1 ←
-    match b with
-    | Bootstrap.Off => ok true
-    | Bootstrap.Acquiring => ok false
-  if b1
-  then ok none
-  else
+  let b ← BootstrapMode.acquiring memoryMemoryInst self.bootstrap
+  if b
+  then
     let count ←
       memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
         self.rows
     Udp.find_acquiring_loop memoryMemoryInst self.rows port count 0#usize
+  else ok none
 
 end fictionet_layer_udp

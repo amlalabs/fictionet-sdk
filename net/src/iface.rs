@@ -1366,6 +1366,7 @@ impl UdpState {
             ephemeral_seed: 0,
             ephemeral_binds: 0,
             deferred_at: self.deferred_at,
+            bootstrap: fictionet_layer_udp::BootstrapMode::configured(),
         }
     }
 
@@ -1409,6 +1410,7 @@ impl UdpState {
             ephemeral_seed: self.ephemeral_seed,
             ephemeral_binds: self.ephemeral_binds,
             deferred_at: self.deferred_at,
+            bootstrap: fictionet_layer_udp::BootstrapMode::configured(),
         }
     }
 
@@ -1447,6 +1449,7 @@ impl UdpState {
             ephemeral_seed: self.ephemeral_seed,
             ephemeral_binds: self.ephemeral_binds,
             deferred_at: self.deferred_at,
+            bootstrap: fictionet_layer_udp::BootstrapMode::configured(),
         }
     }
 }
