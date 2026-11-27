@@ -465,6 +465,22 @@ impl Queued {
         }
     }
 
+    /// The handle of a query queued on TCP connection `key`.
+    fn tcp_query_on(&self, key: u64) -> Option<u64> {
+        match self {
+            Queued::Query { handle, route, .. } => {
+                if route.is_tcp(key) {
+                    Some(*handle)
+                } else {
+                    None
+                }
+            }
+            Queued::Connect { .. } => None,
+            Queued::Close { .. } => None,
+            Queued::Failed { .. } => None,
+        }
+    }
+
     /// The output this queued one stands for.
     fn emit(self) -> Output {
         match self {
@@ -890,8 +906,10 @@ impl<
     }
 
     /// `loseConnection`: drop the connection, its unsent writes, and reschedule the lookups that had a
-    /// transmission on it.
+    /// transmission on it. A query still queued on it never went out: its lookup gets back the TCP
+    /// send it counted to the connection's server first (`release_unsent`).
     fn lose_connection(&mut self, key: u64) {
+        self.release_unsent(key);
         self.connection_count = table::remove(
             &mut self.connections,
             self.connection_count,
@@ -899,6 +917,45 @@ impl<
         );
         table::drop_where(&mut self.output, &table::Uses(key));
         lookup::lose_all(&mut self.lookups, key, self.now);
+    }
+
+    /// Board decision (lost-unsent TCP queries, option (a)): every query still
+    /// queued on connection `key` is one its lookup counted as a TCP send to
+    /// the connection's server but that never went out; the lookup gets that
+    /// send back (`lookup::unsend`), so its TCP count is of queries the driver
+    /// took. The queue goes round once and keeps its order.
+    fn release_unsent(&mut self, key: u64) {
+        let remote = match reply::connection_remote(&self.connections, self.connection_count, key) {
+            Some(remote) => remote,
+            None => return,
+        };
+        let mut left = self.output.len();
+        while left > 0 {
+            match self.output.pop() {
+                Some(item) => {
+                    match item.tcp_query_on(key) {
+                        Some(handle) => self.unsend(handle, &remote),
+                        None => {}
+                    }
+                    let _ = self.output.push(item);
+                }
+                None => {}
+            }
+            left -= 1;
+        }
+    }
+
+    /// One TCP send to `remote` that never went out leaves the live lookup
+    /// with handle `handle`, if there is one.
+    fn unsend(&mut self, handle: u64, remote: &Endpoint) {
+        let at = self.lookups.find(&table::HandleIs(handle));
+        if at < self.lookups.count {
+            let slot = self.lookups.slot(at);
+            if slot < L {
+                let server = reply::server_at(&self.lookups.rows[slot], remote);
+                lookup::unsend(&mut self.lookups.rows[slot], server);
+            }
+        }
     }
 
     /// Drop the pending opens from `local` to `remote`.

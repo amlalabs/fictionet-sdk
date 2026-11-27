@@ -47,6 +47,20 @@ def Queued.uses (self : Queued) (key : Std.U64) : Result Bool := do
   | Queued.Close _ => ok false
   | Queued.Failed _ _ => ok false
 
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Queued}::tcp_query_on]:
+    Source: 'engines/dns/src/lib.rs' -/
+def Queued.tcp_query_on
+  (self : Queued) (key : Std.U64) : Result (Option Std.U64) := do
+  match self with
+  | Queued.Query handle route _ _ _ =>
+    let b ← Route.is_tcp route key
+    if b
+    then ok (some handle)
+    else ok none
+  | Queued.Connect _ _ => ok none
+  | Queued.Close _ => ok none
+  | Queued.Failed _ _ => ok none
+
 /-- [fictionet_engine_dns::{fictionet_engine_dns::Queued}::emit]:
     Source: 'engines/dns/src/lib.rs' -/
 def Queued.emit (self : Queued) : Result Output := do

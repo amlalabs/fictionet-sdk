@@ -15,7 +15,7 @@ public import FictionetEngineDns.Groups.message_octet
 public import FictionetEngineDns.Groups.reply_HeaderAction
 public import FictionetEngineDns.Groups.reply_edns_refused
 public import FictionetEngineDns.Groups.reply_Taken
-public import FictionetEngineDns.Groups.reply_connection_remote_loop
+public import FictionetEngineDns.Groups.reply_Dns_route_server
 public import FictionetEngineDns.Groups.rtt_tally
 public import FictionetEngineDns.Groups.retry_Dns_remove_server
 public import FictionetEngineDns.Groups.Pending_Insts_Fictionet_engine_dnsTableTestQueued_test
