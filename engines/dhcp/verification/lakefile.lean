@@ -328,3 +328,7 @@ package engineDhcp where
 @[default_target] lean_lib DhcpEngineClientStageRetry
 
 @[default_target] lean_lib DhcpEngineClientTop
+
+@[default_target] lean_lib DhcpEngineClientRfc
+
+@[default_target] lean_lib DhcpEngineClientCheck
