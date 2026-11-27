@@ -395,4 +395,102 @@ theorem Inv2.general {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     have := h.armed xs hxs y hy j hj hjc t0 (by unfold recordOfServer; exact ht0)
     rw [hr.2.2]; exact this
 
+theorem RowsSame.refl {S A L : Usize} (rows : Array (Pending S A) L) : RowsSame rows rows :=
+  fun _ _ => ⟨rfl, rfl, rfl⟩
+
+theorem RowsSame.trans {S A L : Usize} {a b c : Array (Pending S A) L} (h1 : RowsSame a b)
+    (h2 : RowsSame b c) : RowsSame a c :=
+  fun k hk => ⟨(h2 k hk).1.trans (h1 k hk).1, (h2 k hk).2.1.trans (h1 k hk).2.1,
+    (h2 k hk).2.2.trans (h1 k hk).2.2⟩
+
+theorem RowsSame.set {S A L : Usize} (rows : Array (Pending S A) L) (slot : Usize)
+    (hsl : slot.val < L.val) (p' : Pending S A)
+    (hp : SameRow (rows.val[slot.val]'(by rw [rows.property]; exact hsl)) p') :
+    RowsSame rows (Aeneas.Std.Array.set rows slot p') := by
+  intro k hk
+  simp only [Aeneas.Std.Array.set_val_eq, List.getElem_set]
+  split
+  · rename_i he; subst he; exact hp
+  · exact ⟨rfl, rfl, rfl⟩
+
+theorem lose_all_loop_same {L S A : Usize} (key now : U64) :
+    ∀ (sl : slots.Slots (Pending S A) L) (at_ : Usize),
+      Ok (lookup.lose_all_loop sl key now at_) (fun r => RowsSame sl.rows r.1 ∧
+        r.2.1 = sl.order ∧ r.2.2 = sl.count) := by
+  apply lookup.lose_all_loop.fixpoint_induct key now
+    (motive := fun f => ∀ (sl : slots.Slots (Pending S A) L) at_, Ok (f sl at_)
+      (fun r => RowsSame sl.rows r.1 ∧ r.2.1 = sl.order ∧ r.2.2 = sl.count))
+  · exact Ok.admissible2 (α := slots.Slots (Pending S A) L)
+      (γ := Array (Pending S A) L × Array U16 L × Usize)
+      (fun sl _ r => RowsSame sl.rows r.1 ∧ r.2.1 = sl.order ∧ r.2.2 = sl.count)
+  · intro f ih sl at_ r h
+    dsimp only at h
+    split at h
+    · ok_simp h
+      obtain ⟨a, ha, at1, -, h⟩ := h
+      obtain ⟨h1, h2, h3⟩ := ih _ at1 r h
+      have hsa : RowsSame sl.rows a := by
+        split at ha
+        · ok_simp ha
+          obtain ⟨i, -, slot, -, ha⟩ := ha
+          split at ha
+          · ok_simp ha
+            obtain ⟨p, back, hmut, p1, hp1, rfl⟩ := ha
+            obtain ⟨hsl, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
+            apply RowsSame.set _ _ hsl
+            unfold lookup.lose at hp1
+            ok_simp hp1
+            obtain ⟨b, -, hp1⟩ := hp1
+            split at hp1
+            · ok_simp hp1; obtain ⟨i, a, -, rfl⟩ := hp1; exact ⟨rfl, rfl, rfl⟩
+            · rw [ok_eq_ok] at hp1; subst hp1; exact ⟨rfl, rfl, rfl⟩
+          · rw [ok_eq_ok] at ha; subst ha; exact RowsSame.refl _
+        · rw [ok_eq_ok] at ha; subst ha; exact RowsSame.refl _
+      exact ⟨hsa.trans h1, h2, h3⟩
+    · rw [ok_eq_ok] at h; subst h; exact ⟨RowsSame.refl _, rfl, rfl⟩
+
+theorem qsends_drop_uses (key hh : U64) (d : Dns.Endpoint) (t : Nat) (xs : List Queued) :
+    (xs.filter fun x => !usesKey key x).filterMap (qsendOf hh d t) =
+      xs.filterMap (qsendOf hh d t) := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    have hx : (!usesKey key x) = false → qsendOf hh d t x = none := by
+      cases x with
+      | Query h' r id' q' opt' => cases r <;> simp [usesKey, qsendOf]
+      | _ => simp [usesKey]
+    rw [List.filter_cons]
+    split
+    · rename_i hf
+      simp only [List.filterMap_cons, ih]
+    · rename_i hf
+      simp only [List.filterMap_cons, hx (by simpa using hf), ih]
+
+/-- `lose_connection`: the connection's queued writes leave the queue (TCP
+queries, no UDP one) and its lookups' transmissions on it leave their rows. -/
+theorem lose_connection_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+    (s : Dns L S A C Q P X) (key : U64) (h : K m tr s) :
+    Ok (Dns.lose_connection s key) (K m tr) := by
+  intro s' h'
+  unfold Dns.lose_connection at h'
+  ok_simp h'
+  obtain ⟨i, a, -, q, hq, sl, hsl, rfl⟩ := h'
+  unfold lookup.lose_all at hsl
+  ok_simp hsl
+  obtain ⟨a1, a2, i1, hl, rfl⟩ := hsl
+  obtain ⟨hrs, ho, hc⟩ := lose_all_loop_same key s.now s.lookups 0#usize _ hl
+  obtain ⟨xs, hxs⟩ := h.2
+  obtain ⟨q', hq', hh'⟩ := DnsEngineCancel.drop_where_spec
+    table.Uses.Insts.Fictionet_engine_dnsTableTestQueued key (usesKey key) (uses_test key)
+    s.output xs hxs
+  rw [hq, ok_eq_ok] at hq'
+  subst hq'
+  refine ⟨Inv2.general h.1 ho hc hrs rfl (fun ys hys => ⟨xs, hxs, ?_, ?_⟩), _, hh'⟩
+  · intro y hy _
+    rw [QueueProofs.holds_unique _ _ _ hys hh'] at hy
+    exact (List.mem_filter.mp hy).1
+  · intro hh d t
+    rw [QueueProofs.holds_unique _ _ _ hys hh']
+    exact qsends_drop_uses key hh d t xs
+
 end DnsResolverLog
