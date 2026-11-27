@@ -99,7 +99,8 @@ theorem emitter_rfc (msg : dns_message.Message) (bytes : Slice U8) (sc : dns_mes
             n.val = (Dns.Encode.message m).length ∧
             (List.map (fun b : U8 => UInt8.ofBitVec b.bv) out'.val).take n.val =
               Dns.Encode.message m ∧
-            Dns.Encodes m ((List.map (fun b : U8 => UInt8.ofBitVec b.bv) out'.val).take n.val)
+            Dns.Encodes m ((List.map (fun b : U8 => UInt8.ofBitVec b.bv) out'.val).take n.val) ∧
+            out'.length = out.length
       | .Err _ => ¬ (Dns.Wire.MessageFits m ∧ Dns.SenderRules m) := by
   have hm : Mean msg bytes m := ⟨hh, hq, han, hns, har⟩
   have hq' : ∀ q ∈ msg.questions.val, q.name.wire.end.val ≤ bytes.length ∧
@@ -162,9 +163,9 @@ theorem emitter_rfc (msg : dns_message.Message) (bytes : Slice U8) (sc : dns_mes
     obtain ⟨c0, c1, c2, c3, h, p, hc0, hc1, hc2, hc3, hh', hp, rfl⟩ := hok hacc
     obtain ⟨hfits, hsend⟩ := hiff.mp hacc
     refine ⟨hfits, hsend, fun out hroom hmo => ?_⟩
-    obtain ⟨n, w', out', he, hn, ht⟩ := write_message msg bytes m hmax hm hacc c0 c1 c2 c3 h p
+    obtain ⟨n, w', out', he, hn, ht, hlen⟩ := write_message msg bytes m hmax hm hacc c0 c1 c2 c3 h p
       ⟨hc0, hc1, hc2, hc3⟩ hh' hp sc'.chains out hroom hmo
-    refine ⟨n, w', out', he, hn, ht, ?_⟩
+    refine ⟨n, w', out', he, hn, ht, ?_, hlen⟩
     have ht' : (List.map (fun b : U8 => UInt8.ofBitVec b.bv) out'.val).take n.val =
         Dns.Encode.message m := ht
     rw [ht']

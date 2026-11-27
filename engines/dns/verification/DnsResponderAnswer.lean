@@ -208,7 +208,7 @@ theorem answer_unsupported_rfc {M Z R B O S X : Type}
       exact Or.inr (Or.inr ⟨by rw [bad, responder.write.BADVERS]; rfl,
         optSeen (by simp [has])⟩)
   obtain ⟨length, self', out', run, r, decoded, value, qr, id, opcode,
-      _, _, _, _, question, answer, authority, opt, sender, -, -⟩ :=
+      _, _, _, _, question, answer, authority, opt, sender, -, -, -⟩ :=
     DnsResponderError.finish_header_only_rfc MI self Q Q.opt_present r0 rcode on out
       empty lawful stage sections hrc room limit
   have notImpVal : responder.write.NOTIMP.val = Dns.Rcode.notImp := by

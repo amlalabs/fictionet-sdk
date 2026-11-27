@@ -304,7 +304,7 @@ theorem answer_unsupported_whole (MI : responder.Memory M Z R B O S X)
     (m : Dns.Message) (hd : Dns.decodeLenient (wireOf query.val) = .ok m)
     (hqr : m.header.qr = false) (hop : m.header.opcode.val ≠ 0) :
     ∃ o self' out', responder.resolve.Server.answer MI self on query out ask = ok (o, self', out') ∧
-      Frame MI self self' ∧
+      Frame MI self self' ∧ out'.length = out.length ∧
       ∀ (p : Dns.Run.Responder) (t : Dns.Transport), p.opq = true → p.recursionAvailable = false →
         AnswerServes p t (wireOf query.val) o out' := by
   obtain ⟨h12, hqr8, Q, evs, hread, hid, hfl, -, hW, hopQ, -, hn, hs, -⟩ :=
@@ -325,11 +325,11 @@ theorem answer_unsupported_whole (MI : responder.Memory M Z R B O S X)
     · obtain ⟨_, opt, _, has, _, _⟩ := version.mp bad
       exact Or.inr (Or.inr ⟨by rw [bad, responder.write.BADVERS]; rfl,
         optSeen (by simp [has])⟩)
-  obtain ⟨length, self', out', run, r, -, value, -, -, -, -, -, -, -, -, -, -, ropt, sender,
+  obtain ⟨length, self', out', run, r, -, value, -, -, -, -, -, -, -, -, -, -, ropt, sender, hol,
       ⟨oo, hr, hlen, htake, hfits, hoo⟩, fr⟩ :=
     DnsResponderError.finish_header_only_rfc MI self Q Q.opt_present r0 rcode on out
       empty hlaw hstage hsect hrc hout hout'
-  refine ⟨.Reply length, self', out', route.trans run, fr, fun p t hopq hra => ?_⟩
+  refine ⟨.Reply length, self', out', route.trans run, fr, hol, fun p t hopq hra => ?_⟩
   subst hr
   have notImpVal : responder.write.NOTIMP.val = Dns.Rcode.notImp := by
     unfold responder.write.NOTIMP Dns.Rcode.notImp; rfl
@@ -517,7 +517,7 @@ theorem answer_count_whole (MI : responder.Memory M Z R B O S X)
     (m : Dns.Message) (hd : Dns.decodeLenient (wireOf query.val) = .ok m)
     (hqr : m.header.qr = false) (hop : m.header.opcode.val = 0) (hqd : m.question.length ≠ 1) :
     ∃ o self' out', responder.resolve.Server.answer MI self on query out ask = ok (o, self', out') ∧
-      Frame MI self self' ∧
+      Frame MI self self' ∧ out'.length = out.length ∧
       ∀ (p : Dns.Run.Responder) (t : Dns.Transport), p.opq = true → p.recursionAvailable = false →
         p.supportedOpcode m.header.opcode = true →
         (∀ z ∈ p.zones, Dns.ZoneStructure z.1 z.2.1 z.2.2) →
@@ -534,11 +534,11 @@ theorem answer_count_whole (MI : responder.Memory M Z R B O S X)
       simp [responder.write.FORMERR, Dns.Rcode.yxDomain]
     · obtain ⟨_, opt, _, has, _, _⟩ := version.mp bad
       exact Or.inr (Or.inr ⟨by rw [bad, responder.write.BADVERS]; rfl, by simp [has]⟩)
-  obtain ⟨length, self', out', run, r, -, value, -, -, -, -, -, -, -, -, -, -, ropt, sender,
+  obtain ⟨length, self', out', run, r, -, value, -, -, -, -, -, -, -, -, -, -, ropt, sender, hol,
       ⟨oo, hr, hlen, htake, hfits, hoo⟩, fr⟩ :=
     DnsResponderError.finish_header_only_rfc MI self Q Q.opt.isSome r0 rcode on out
       empty hlaw hstage hsect hrc hout hout'
-  refine ⟨.Reply length, self', out', route.trans run, fr, fun p t hopq hra hsup hzs => ?_⟩
+  refine ⟨.Reply length, self', out', route.trans run, fr, hol, fun p t hopq hra hsup hzs => ?_⟩
   subst hr
   have formErrVal : responder.write.FORMERR.val = Dns.Rcode.formErr := by
     unfold responder.write.FORMERR Dns.Rcode.formErr; rfl
