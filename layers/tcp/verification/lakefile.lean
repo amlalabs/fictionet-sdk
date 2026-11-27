@@ -586,6 +586,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentCrossingOffers
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentCrossingStep
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentCrossingRecv
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentCrossingArrive
 -- SYN-SENT: the resets for a SYN or SYN,ACK that leaves no send room.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentZeroMss
 -- SYN-SENT: the text stage of a SYN,ACK with URG, text or FIN.
