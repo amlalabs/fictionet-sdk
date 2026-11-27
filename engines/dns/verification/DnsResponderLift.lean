@@ -83,6 +83,48 @@ structure AnswerContracts {M Z R B O S X : Type} (MI : responder.Memory M Z R B 
     ∀ addresses conn, AnswerServes ((respOf config addresses).withData (dataOf MI s))
       (tOf on conn) (wireOf query.val) o out'
 
+/-- A successfully constructed responder owns the supplied arenas, with
+zero live rows and no served data. It keeps the arena views checked by
+the constructor for subsequent writes. -/
+theorem new_empty {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
+    (config : responder.Config) (arenas : responder.Arenas M Z R B O S X)
+    (s : responder.Server M Z R B O S X)
+    (run : responder.Server.new MI config arenas = ok (some s)) :
+    s.config = config ∧ s.arenas = arenas ∧ s.zones_len = 0#usize ∧ s.records_len = 0#usize ∧
+      s.blocked_len = 0#usize ∧ s.octets_len = 0#usize ∧ dataOf MI s = ⟨[], []⟩ ∧
+      512 ≤ config.udp_payload.val ∧
+      (∃ octets, MI.coreconvertAsRefSelf_OctetsSliceU8Inst.as_ref arenas.octets = ok octets) ∧
+      (∃ sections, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref arenas.sections = ok sections ∧
+        2 ≤ sections.length ∧ sections.length ≤ 65536) ∧
+      (∃ stage, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref arenas.stage = ok stage) := by
+  unfold responder.Server.new at run
+  by_cases hudp : config.udp_payload < 512#u16
+  · simp [hudp] at run
+  simp only [hudp, ↓reduceIte] at run
+  obtain ⟨octets, readOctets, run⟩ := bind_eq_ok run
+  obtain ⟨sections, readSections, run⟩ := bind_eq_ok run
+  split at run
+  · simp at run
+  rename_i sectionsFit
+  simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at sectionsFit
+  obtain ⟨sectionLow, sectionHigh⟩ := sectionsFit
+  obtain ⟨_, _, run⟩ := bind_eq_ok run
+  obtain ⟨_, _, run⟩ := bind_eq_ok run
+  obtain ⟨_, _, run⟩ := bind_eq_ok run
+  obtain ⟨_, _, run⟩ := bind_eq_ok run
+  obtain ⟨_, _, run⟩ := bind_eq_ok run
+  obtain ⟨size, _, run⟩ := bind_eq_ok run
+  obtain ⟨stage, readStage, run⟩ := bind_eq_ok run
+  by_cases hstage : Slice.len stage < size
+  · simp [hstage] at run
+  simp only [hstage, ↓reduceIte] at run
+  obtain ⟨_, _, run⟩ := bind_eq_ok run
+  simp only [Result.ok.injEq, Option.some.injEq] at run
+  subst s
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, by simp [dataOf, zoneRows, recordRows],
+    by scalar_tac, ⟨octets, readOctets⟩, ⟨sections, readSections, by scalar_tac, by scalar_tac⟩,
+    ⟨stage, readStage⟩⟩
+
 /-! ## UDP -/
 
 theorem udp_of_answer {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X}
