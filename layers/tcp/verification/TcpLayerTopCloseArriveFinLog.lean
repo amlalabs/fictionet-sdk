@@ -209,15 +209,16 @@ theorem receiveArrival_fin {a : Agreed} {p : List Event} {x : Rx} {old : Receive
   have hlen := cover_length qs old.next d (by omega) hcovq
   have hcons := consume_run qs d old.next qs.length
     (fun i hi => List.contains_iff_mem.mpr (hcovq i hi)) hstop hlen
-  refine ⟨_, rfl, hcons, rfl, ?_⟩
-  simp only [Option.any_some]
-  rw [hcons, ← add_succ, ← hf]
-  rw [lt32_nat]
-  have h1 : (f + 1).toNat = (f.toNat + 1) % 4294967296 := by rw [UInt32.toNat_add]; rfl
-  rw [h1]
-  have := f.toNat_lt
-  simp only [decide_eq_true_eq]
-  omega
+  have finished : lt32 f (consumePositions qs.length old.next qs) = true := by
+    rw [hcons, ← add_succ, ← hf]
+    rw [lt32_nat]
+    have h1 : (f + 1).toNat = (f.toNat + 1) % 4294967296 := by rw [UInt32.toNat_add]; rfl
+    rw [h1]
+    have := f.toNat_lt
+    simp only [decide_eq_true_eq]
+    omega
+  simp only [Option.any_some, finished, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+  exact ⟨_, rfl, hcons, rfl, rfl⟩
 
 /-- The receive state of the log with the in-order FIN appended: RCV.NXT is
 `f + 1`, the FIN is at `f` and done. -/
