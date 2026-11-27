@@ -36,64 +36,8 @@ namespace TcpLayerTopHandshakeSynSentAgreedRttRules
 
 variable {Message : Type} (a a' : Agreed)
 
-/-! ## RFC 9293 §3.8.3: transmissions of a position -/
-
-theorem transmissions_noProc {q : List (Entry Message)} (h : NoProc (proj q)) (y : UInt32) :
-    transmissions a q y = transmissions a' q y := by
-  unfold transmissions
-  apply foldl_congr_mem
-  intro pe hpe acc
-  obtain ⟨r, e⟩ := pe
-  have h1 : NoProc (proj r) := noProc_pe1 h hpe
-  have h2 : NoProc (proj (r ++ [e])) := noProc_pe h hpe
-  cases e <;> simp only [streamSend_noProc a a' h1, sndState_agreed_noProc a a' _ h2]
-
-theorem stalledSince_noProc {q : List (Entry Message)} (h : NoProc (proj q)) (y : UInt32) :
-    stalledSince a q y = stalledSince a' q y := by
-  unfold stalledSince
-  apply foldl_congr_mem
-  intro pe hpe acc
-  obtain ⟨r, e⟩ := pe
-  have h1 : NoProc (proj r) := noProc_pe1 h hpe
-  have h2 : NoProc (proj (r ++ [e])) := noProc_pe h hpe
-  cases e <;> simp only [streamSend_noProc a a' h1, sndState_agreed_noProc a a' (proj r) h1,
-    sndState_agreed_noProc a a' _ h2, zeroWindowRegime_agreed_noProc a a' h1, zeroWindowRegime_agreed_noProc a a' h2]
-
-theorem probeTransmissions_noProc {q : List (Entry Message)} (h : NoProc (proj q)) (y : UInt32) :
-    probeTransmissions a q y = probeTransmissions a' q y := by
-  unfold probeTransmissions
-  apply foldl_congr_mem
-  intro pe hpe acc
-  obtain ⟨r, e⟩ := pe
-  have h1 : NoProc (proj r) := noProc_pe1 h hpe
-  have h2 : NoProc (proj (r ++ [e])) := noProc_pe h hpe
-  cases e <;> simp only [streamSend_noProc a a' h1, sndState_agreed_noProc a a' _ h2,
-    zeroWindowRegime_agreed_noProc a a' h1, zeroWindowRegime_agreed_noProc a a' h2]
-
-theorem effectiveTransmissions_noProc {q : List (Entry Message)} (h : NoProc (proj q))
-    (y : UInt32) : effectiveTransmissions a q y = effectiveTransmissions a' q y := by
-  unfold effectiveTransmissions
-  rw [zeroWindowRegime_agreed_noProc a a' h, probeTransmissions_noProc a a' h, transmissions_noProc a a' h]
-
-theorem retransmissionTimeouts_noProc {q : List (Entry Message)} (h : NoProc (proj q))
-    (y : UInt32) : retransmissionTimeouts a q y = retransmissionTimeouts a' q y := by
-  unfold retransmissionTimeouts
-  apply foldl_congr_mem
-  intro pe hpe count
-  obtain ⟨r, e⟩ := pe
-  have before : NoProc (proj r) := noProc_pe1 h hpe
-  have after : NoProc (proj (r ++ [e])) := noProc_pe h hpe
-  cases e <;> simp only [earliestOutstanding_noProc a a' after,
-    zeroWindowRegime_agreed_noProc a a' before, zeroWindowRegime_agreed_noProc a a' after,
-    probeTransmissions_noProc a a' before]
-
-theorem reached_noProc {q : List (Entry Message)} (h : NoProc (proj q)) (y : UInt32) (now : Nat)
-    (th : Threshold) : reached a q y now th = reached a' q y now th := by
-  induction th with
-  | both b c ihb ihc => rw [reached_both, reached_both, ihb, ihc]
-  | _ => simp only [reached, effectiveTransmissions_noProc a a' h,
-    zeroWindowRegime_agreed_noProc a a' h, probeTransmissions_noProc a a' h,
-    stalledSince_noProc a a' h, retransmissionTimeouts_noProc a a' h]
+open TcpLayerTopHandshakeSynSentAgreedUserTimers (transmissions_noProc stalledSince_noProc
+  effectiveTransmissions_noProc reached_noProc thresholds_noProc userTimeoutExpiredAt_noProc)
 
 theorem r2ReachedAtTimeout_noProc {q : List (Entry Message)} (h : NoProc (proj q))
     (y : UInt32) (now : Nat) (threshold : Threshold) :
@@ -106,17 +50,6 @@ theorem r2ReachedAtTimeout_noProc {q : List (Entry Message)} (h : NoProc (proj q
   induction threshold with
   | both b c ihb ihc => simp only [r2ReachedAtTimeout, ihb, ihc]
   | _ => simp only [r2ReachedAtTimeout, reached_noProc a a' h, reached_noProc a a' after]
-
-theorem thresholds_noProc (cfg : EndpointConfig) {q : List (Entry Message)} (h : NoProc (proj q))
-    (y : UInt32) : thresholds cfg a q y = thresholds cfg a' q y := by
-  unfold thresholds
-  rw [sndState_agreed_noProc a a' (proj q) h]
-
-theorem userTimeoutExpiredAt_noProc {q : List (Entry Message)} (h : NoProc (proj q)) (t : Nat) :
-    userTimeoutExpiredAt a q t = userTimeoutExpiredAt a' q t := by
-  unfold userTimeoutExpiredAt
-  simp only [probesAnswered_noProc a a' h, earliestOutstanding_noProc a a' h,
-    stalledSince_noProc a a' h]
 
 /-! ## Every `tr.take n` of a log with `NoProc (proj tr)` -/
 
@@ -198,9 +131,21 @@ theorem take_r2ReachedAtTimeout (n : Nat) (y : UInt32) (now : Nat) (threshold : 
       r2ReachedAtTimeout a' (tr.take n) y now threshold :=
   r2ReachedAtTimeout_noProc a a' (noProc_take h n) y now threshold
 
+theorem take_deferredRtoOrigin (n : Nat) :
+    deferredRtoOrigin a (tr.take n) = deferredRtoOrigin a' (tr.take n) :=
+  TcpLayerTopHandshakeSynSentAgreedUserTimers.deferredRtoOrigin_noProc a a' (noProc_take h n)
+
+theorem take_earliestRtoPosition (n : Nat) :
+    earliestRtoPosition a (tr.take n) = earliestRtoPosition a' (tr.take n) :=
+  TcpLayerTopHandshakeSynSentAgreedUserTimers.earliestRtoPosition_noProc a a' (noProc_take h n)
+
+theorem take_ordinaryRtoStallSince (n : Nat) (y : UInt32) :
+    ordinaryRtoStallSince a (tr.take n) y = ordinaryRtoStallSince a' (tr.take n) y := by
+  simp only [ordinaryRtoStallSince, take_deferredRtoOrigin a a' h n, take_stalledSince a a' h n]
+
 theorem take_thresholds (cfg : EndpointConfig) (n : Nat) (y : UInt32) :
     thresholds cfg a (tr.take n) y = thresholds cfg a' (tr.take n) y :=
-  thresholds_noProc a a' cfg (noProc_take h n) y
+  thresholds_noProc cfg a a' (noProc_take h n) y
 
 theorem take_userTimeoutExpiredAt (n : Nat) (t : Nat) :
     userTimeoutExpiredAt a (tr.take n) t = userTimeoutExpiredAt a' (tr.take n) t :=
@@ -219,6 +164,12 @@ theorem sameStall_noProc {tr : List (Entry Message)} (h : NoProc (proj tr)) (y :
     (k j : Nat) : sameStall a tr y k j ↔ sameStall a' tr y k j := by
   unfold sameStall
   simp only [take_sndState a a' h, take_peerAckWindow a a' h]
+
+theorem sameR1Stall_noProc {tr : List (Entry Message)} (h : NoProc (proj tr))
+    (y : UInt32) (k j : Nat) : sameR1Stall a tr y k j ↔ sameR1Stall a' tr y k j := by
+  simp only [sameR1Stall, sameStall_noProc a a' h, sameDeferredSynStall,
+    take_deferredRtoOrigin a a' h, take_earliestRtoPosition a a' h,
+    take_ordinaryRtoStallSince a a' h, take_peerAckWindow a a' h]
 
 theorem take_sentOnce {tr : List (Entry Message)} (h : NoProc (proj tr)) (n i : Nat) (s : Tx) :
     sentOnce a (tr.take n) i s ↔ sentOnce a' (tr.take n) i s :=
@@ -305,7 +256,7 @@ theorem r1Ok_agreed_noProc (cfg : EndpointConfig) {tr : List (Entry Message)}
     (h : NoProc (proj tr)) (H : R1Ok cfg a tr) : R1Ok cfg a' tr := by
   unfold R1Ok at H ⊢
   simpa only [take_streamSend a a' h, take_reached a a' h, take_thresholds a a' h,
-    take_probesAnswered a a' h, sameStall_noProc a a' h] using H
+    take_probesAnswered a a' h, sameR1Stall_noProc a a' h] using H
 
 /-- RFC 9293 §3.8.3 (c): no transmission past R2, and the close when the
 timer next expires, for any `Agreed` before a segment is processed. -/
@@ -314,7 +265,7 @@ theorem r2Ok_agreed_noProc (cfg : EndpointConfig) {tr : List (Entry Message)}
   unfold R2Ok at H ⊢
   simpa only [take_streamSend a a' h, take_sndState a a' h, take_thresholds a a' h,
     take_effectiveTransmissions a a' h, take_reached a a' h, take_r2ReachedAtTimeout a a' h,
-    take_probesAnswered a a' h, take_earliestOutstanding a a' h,
+    take_probesAnswered a a' h, take_earliestRtoPosition a a' h,
     TcpLayerTopDataAgreedIndep.phase_agreed_indep a a'] using H
 
 /-- RFC 9293 §§3.8.3, 3.8.4, 3.9.1.1: a timeout closes the connection only for
@@ -325,7 +276,8 @@ theorem timeoutCloseOk_agreed_noProc (cfg : EndpointConfig) {tr : List (Entry Me
   unfold TimeoutCloseOk at H ⊢
   simpa only [take_probesAnswered a a' h, take_earliestOutstanding a a' h,
     take_thresholds a a' h, take_reached a a' h, take_awaitingSynAck a a' h,
-    take_transmissions a a' h, take_stalledSince a a' h, take_keepAlivesUnanswered a a' h,
+    take_earliestRtoPosition a a' h, take_ordinaryRtoStallSince a a' h,
+    take_stalledSince a a' h, take_keepAlivesUnanswered a a' h,
     take_lastKeepAliveTime a a' h, take_rtoAfter a a' h] using H
 
 /-- RFC 9293 §3.8.4: keep-alives only when on, idle, and spaced by the RTO,
