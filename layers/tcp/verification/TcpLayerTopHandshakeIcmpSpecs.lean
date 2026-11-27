@@ -1270,6 +1270,84 @@ theorem icmp_reading_spec (msg : fictionet_interface_datagrams.IcmpMessage) (v6 
       · simp only [hk3, ↓reduceIte]
         exact ⟨.Soft, rfl, (fun _ => by simp [hk4v]), (fun h => by cases h), (fun _ h => by cases h)⟩
 
+/-- The MTU in the native reading equals the MTU in the received message. -/
+theorem icmp_reading_mtu_wire
+    (e : fictionet_interface_datagrams.Errored (Slice U8))
+    (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (mtu : U32)
+    (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
+    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (reading : icmp.reading msg v6 = ok (.TooBig mtu)) :
+    mtu.val = if v6 then be32At (tcpErroredOf e).control.bytes 4
+      else be16At (tcpErroredOf e).control.bytes 6 := by
+  let rest (i : Nat) := msg.rest.val.getD i 0#u8
+  have restIndex (i : Usize) (bound : i.val < 4) :
+      Array.index_usize msg.rest i = ok (rest i.val) := by
+    obtain ⟨value, read, atIndex⟩ := ok_of_spec
+      (Array.index_usize_spec msg.rest i (by simpa using bound))
+    rw [read, atIndex]
+    unfold rest
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simpa using bound)]
+    rfl
+  have b0 := errored_message_rest_spec e msg message bounds 0 (by decide)
+  have b1 := errored_message_rest_spec e msg message bounds 1 (by decide)
+  have b2 := errored_message_rest_spec e msg message bounds 2 (by decide)
+  have b3 := errored_message_rest_spec e msg message bounds 3 (by decide)
+  have index0 : (0#usize).val = 0 := by decide
+  have index1 : (1#usize).val = 1 := by decide
+  have index2 : (2#usize).val = 2 := by decide
+  have index3 : (3#usize).val = 3 := by decide
+  change (rest 0).val = _ at b0
+  change (rest 1).val = _ at b1
+  change (rest 2).val = _ at b2
+  change (rest 3).val = _ at b3
+  obtain ⟨said, native, _, _, isMtu⟩ := icmp_reading_spec msg v6
+  have kind := isMtu mtu (TcpLayerScoreboard.ok_inj (native.symm.trans reading))
+  rcases kind with ⟨rfl, kind⟩ | ⟨rfl, kind, code⟩
+  · have kindEq : msg.kind = 2#u8 := UScalar.eq_of_val_eq kind
+    unfold icmp.reading at reading
+    simp only [kindEq, ↓reduceIte, restIndex 0#usize (by decide), restIndex 1#usize (by decide),
+      restIndex 2#usize (by decide), restIndex 3#usize (by decide), lift, bind_ok] at reading
+    obtain ⟨decoded, decode, value⟩ := quoted_be32_val (rest 0) (rest 1) (rest 2) (rest 3)
+    obtain ⟨high, highRead, -, -⟩ := ok_of_spec
+      (UScalar.ShiftLeft_IScalar_spec (UScalar.cast .U32 (rest 0)) 24#i32
+        (UScalar.size .U32) (by decide) (by decide) rfl)
+    obtain ⟨middle, middleRead, -, -⟩ := ok_of_spec
+      (UScalar.ShiftLeft_IScalar_spec (UScalar.cast .U32 (rest 1)) 16#i32
+        (UScalar.size .U32) (by decide) (by decide) rfl)
+    obtain ⟨low, lowRead, -, -⟩ := ok_of_spec
+      (UScalar.ShiftLeft_IScalar_spec (UScalar.cast .U32 (rest 2)) 8#i32
+        (UScalar.size .U32) (by decide) (by decide) rfl)
+    have fromByte (x : U8) : core.convert.num.FromU32U8.from x = UScalar.cast .U32 x := rfl
+    simp only [lift, bind_ok, fromByte, highRead, middleRead, lowRead] at decode
+    simp only [index0, index1, index2, index3, highRead, middleRead, lowRead, bind_ok] at reading
+    have first := TcpLayerScoreboard.ok_inj decode
+    have second : (high ||| middle ||| low ||| UScalar.cast .U32 (rest 3)) = mtu := by
+      simpa only [icmp.Reading.TooBig.injEq] using TcpLayerScoreboard.ok_inj reading
+    rw [← second, first]
+    simpa [be32At, be16At, b0, b1, b2, b3] using value
+  · have kindEq : msg.kind = 3#u8 := UScalar.eq_of_val_eq kind
+    have codeEq : msg.code = 4#u8 := UScalar.eq_of_val_eq code
+    have notQuench : (3#u8) ≠ 4#u8 := by decide
+    unfold icmp.reading at reading
+    simp only [kindEq, codeEq, notQuench, Bool.false_eq_true, ↓reduceIte, restIndex 2#usize (by decide),
+      restIndex 3#usize (by decide), lift, bind_ok] at reading
+    obtain ⟨shifted, shiftRead, shiftValue, -⟩ := ok_of_spec
+      (UScalar.ShiftLeft_IScalar_spec (UScalar.cast .U32 (rest 2)) 8#i32
+        (UScalar.size .U32) (by decide) (by decide) rfl)
+    simp only [index2, index3, shiftRead, bind_ok] at reading
+    obtain rfl : shifted ||| UScalar.cast .U32 (rest 3) = mtu := by
+      simpa only [icmp.Reading.TooBig.injEq] using TcpLayerScoreboard.ok_inj reading
+    have castValue (x : U8) : (UScalar.cast .U32 x).val = x.val := by
+      change (BitVec.setWidth 32 x.bv).toNat = x.bv.toNat
+      rw [BitVec.toNat_setWidth]
+      exact Nat.mod_eq_of_lt (by scalar_tac)
+    have shiftedValue : shifted.val = (rest 2).val * 2 ^ 8 := by
+      rw [shiftValue, castValue]
+      simp only [UScalar.size_def, UScalarTy.numBits, Nat.shiftLeft_eq]
+      exact Nat.mod_eq_of_lt (by scalar_tac)
+    rw [UScalar.val_or, shiftedValue, castValue, nat_mul_pow2_or_add (k := 8) (by scalar_tac)]
+    simp [be16At, b2, b3]
+
 /-- The native reading separates MTU feedback from other ICMP errors. -/
 theorem icmp_reading_not_mtu (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool)
     {said : icmp.Reading} (reading : icmp.reading msg v6 = ok said)
