@@ -1,5 +1,6 @@
 import TcpLayerTopHandshakeSynRecvTake
 import TcpLayerTier1
+import TcpLayerTopHandshakeConnSpecs
 
 /-! # Phase 1 (`Handshake`): `Tcp.take_general` for a LISTEN or SYN-SENT row
 
@@ -316,6 +317,99 @@ theorem take_general_after_tick_listen_spec {M Bf Rn Rw Ow : Type} (mem : memory
       exact (take_general_after_tick_listen_room_spec mem laws s net bytes sy ce now now1 decoded sg
         initial at_ clocked s2 row2 back ends present ecr hclk hdec hseg hign hmarks hfind htick
         next hmut hst2 hends true room).2 canTake
+
+/-- The listener reached after a closing tick consumes an ignored segment
+and writes its actual clock without queuing a reset. -/
+theorem take_general_after_tick_listen_ignore {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (s clocked ticked : Tcp M Bf Rn Rw Ow)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (sy : Syns) (ce : Bool) (now clock : U64)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
+    (initial index : Usize) (row : conn.Conn Bf Rn) (ends : conn.Ends)
+    (advance : Tcp.step_clock mem s now = ok (clock, clocked))
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
+    (keep : syn_ignored seg.flags sy net = ok false)
+    (find : Tcp.find_for mem clocked net decoded.fields.source_port decoded.fields.destination_port =
+      ok (some initial))
+    (tick : Tcp.tick_row_for_take mem clocked initial clock = ok (true, ticked))
+    (next : Tcp.find_for mem ticked net decoded.fields.source_port decoded.fields.destination_port =
+      ok (some index))
+    (readEnds : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
+    (slot : SlotSome mem ticked index row) (listens : row.state = .Listen)
+    (wakeFar : row.incarnation.timers.wake = seq.FAR) (rowClock : row.now.val ≤ clock.val)
+    (ignore : (seg.flags &&& arrive.RST) ≠ 0#u8 ∨ ((seg.flags &&& arrive.RST) = 0#u8 ∧
+      (seg.flags &&& arrive.ACK) = 0#u8 ∧ (seg.flags &&& arrive.SYN) = 0#u8)) :
+    ∃ back, mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut ticked.rows index =
+        ok (some row, back) ∧
+      Tcp.take_general mem s net bytes sy ce now = ok (.Row index,
+        { ticked with
+          rows := back (some { row with now := clock })
+          reports_owed := row.reports.pending || ticked.reports_owed }) := by
+  let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
+  let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
+  let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
+  let eM := mem.coreconvertAsMutSelf_RunsSliceRunInst
+  let ready := { row with now := clock }
+  have readRow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row ticked.rows index =
+      ok (some row) := by obtain ⟨_, _, _, read⟩ := slot; exact read
+  obtain ⟨observed, back, read, mutate⟩ := laws.rows.1 ticked.rows index
+  rw [readRow] at read
+  obtain rfl := Result.ok_injective read
+  have readyRun : arrive_row_with bR bM eR eM row ticked.key decoded seg bytes net
+      decoded.fields.source_port decoded.fields.destination_port ce clock =
+      listen bR bM eR eM ready ticked.key decoded.options.mss decoded.options.window_scale
+        decoded.options.sack_permitted seg ends clock := by
+    unfold arrive_row_with
+    have bump : (if clock > row.now then (ok clock : Result U64) else ok row.now) = ok clock := by
+      split
+      · rfl
+      · congr 1
+        exact UScalar.eq_of_val_eq (Nat.le_antisymm rowClock (Nat.le_of_not_gt ‹_›))
+    have wake : seq.reached row.incarnation.timers.wake clock = ok false := by
+      rw [wakeFar]
+      unfold seq.reached
+      simp
+    rw [bump, bind_ok, wake, bind_ok]
+    simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, ready, show row.incarnation.state = .Listen from listens, readEnds]
+  have silent : listen bR bM eR eM ready ticked.key decoded.options.mss decoded.options.window_scale
+      decoded.options.sack_permitted seg ends clock = ok (.None, ready) := by
+    have spec := TcpLayerTopHandshakeConnSpecs.listen_spec bR bM eR eM ready ticked.key
+      decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted seg ends clock
+    rcases ignore with reset | ⟨notReset, notAck, notSyn⟩
+    · exact spec.1 (bne_iff_ne.mpr reset)
+    · exact spec.2.2.2 notReset notAck notSyn
+  have hasFlag (flag : U8) : arrive.has seg.flags flag = ok ((seg.flags &&& flag) != 0#u8) := by
+    unfold arrive.has
+    simp [lift]
+  have first : Tcp.row_would_owe_reset mem ticked index seg = ok false := by
+    unfold Tcp.row_would_owe_reset
+    rw [readRow, bind_ok, hasFlag]
+    simp only [bind_ok]
+    rcases ignore with reset | ⟨notReset, notAck, _⟩
+    · simp [reset]
+    · simp [notReset, show row.incarnation.state = .Listen from listens, hasFlag, notAck]
+  have second : Tcp.listen_syn_would_owe_reset mem ticked index seg decoded.options.mss = ok false := by
+    rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem ticked index row seg decoded.options.mss
+      readRow listens]
+    rcases ignore with reset | ⟨_, _, notSyn⟩
+    · have bit := TcpLayerArrive.has_rst seg.flags
+      rw [hasFlag, bne_iff_ne.mpr reset] at bit
+      simp only [← Result.ok_injective bit, Bool.not_true, Bool.and_false, Bool.false_and]
+    · have bit := TcpLayerArrive.has_syn seg.flags
+      rw [hasFlag, notSyn] at bit
+      simp only [bne_self_eq_false] at bit
+      simp only [← Result.ok_injective bit, Bool.false_and]
+  obtain ⟨present, echo, stamps⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
+  obtain ⟨_, handle⟩ := take_general_after_tick_listen_spec mem laws s net bytes sy ce now clock
+    decoded seg initial index clocked ticked row back ends present echo advance decode segment keep
+    stamps find tick next mutate listens readEnds false false (fun _ => first) (fun _ => second)
+  have marks : ResetMarks bR bM eR eM ready 0#u8 none :=
+    ⟨fun _ => ⟨rfl, rfl⟩, fun state => absurd listens state.2⟩
+  exact ⟨back, mutate, (handle (by simp) .None ready 0#u8 none (readyRun.trans silent) marks).1 rfl⟩
+
+#print axioms take_general_after_tick_listen_ignore
 
 /-- `Tcp.take_general` for a segment `find_for` sends to a SYN-SENT row. -/
 theorem take_general_synSent_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
