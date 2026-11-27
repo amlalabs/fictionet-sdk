@@ -75,3 +75,7 @@ package engineDns where
 @[default_target] lean_lib DnsResponderOverflow
 -- The client's query octets against DnsProtoSpec (RFC 1035 4.1, 4.1.1, 4.2.1; RFC 6891 6.1.2).
 @[default_target] lean_lib DnsQueryWire
+-- What a stub resolver's whole run must show, from rfc/dns rules (RFC 1034
+-- 5.2.3; RFC 1035 2.3.4, 3.1, 4.1, 4.2.1; RFC 1122 3.2.1.3; RFC 5452 9.2;
+-- RFC 6891 6.2.3), with witnesses.
+@[default_target] lean_lib DnsResolverRun
