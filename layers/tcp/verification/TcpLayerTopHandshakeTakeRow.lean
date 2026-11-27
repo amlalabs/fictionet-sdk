@@ -85,7 +85,7 @@ private theorem selected_row_read {M Bf Rn Rw Ow : Type}
   rw [selected] at write
   simpa only [← (Prod.mk.inj (TcpLayerScoreboard.ok_inj write)).1] using read
 
-private theorem selected_row_syn_sent_guard {M Bf Rn Rw Ow : Type}
+theorem selected_row_syn_sent_guard {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn)
     (writeBack : Option (conn.Conn Bf Rn) → Rw)
@@ -131,7 +131,8 @@ macro "read_general_take" : tactic => `(tactic| (
 -- The shared writeback proof for the selected state.
 set_option hygiene false in
 macro "take_selected_row" hst2:ident opening:ident going:term "with" dispatch:tacticSeq : tactic => `(tactic| (
-  have synSentGuard := selected_row_syn_sent_guard mem laws s2 at_ row2 back hmut $going
+  have synSentGuard :=
+    TcpLayerTopHandshakeTakeRow.selected_row_syn_sent_guard mem laws s2 at_ row2 back hmut $going
   unfold TakeOut
   read_general_take
   all_goals
