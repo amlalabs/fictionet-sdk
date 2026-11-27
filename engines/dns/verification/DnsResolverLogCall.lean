@@ -91,6 +91,56 @@ theorem drain_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (out : Option Output) (s' : Dns L S A C Q P X) (h : K m tr s)
     (hd : Dns.step s .Drain = ok (out, s')) :
     K m (tr ++ (match out with | some o => [LEv.out s.now o] | none => [])) s' := by
-  sorry
+  obtain ⟨xs, hxs⟩ := h.2
+  unfold Dns.step at hd
+  ok_simp hd
+  obtain ⟨o, q, hpop, hd⟩ := hd
+  obtain ⟨q', hpop', hh'⟩ := QueueProofs.pop_spec s.output xs hxs
+  rw [hpop, ok_eq_ok, Prod.mk.injEq] at hpop'
+  obtain ⟨rfl, rfl⟩ := hpop'
+  cases xs with
+  | nil =>
+    simp only [List.head?_nil] at hd
+    rw [ok_eq_ok, Prod.mk.injEq] at hd
+    obtain ⟨rfl, rfl⟩ := hd
+    simp only [List.append_nil]
+    refine ⟨Inv2.general h.1 rfl rfl (RowsSame.refl _) rfl (fun ys hys => ⟨[], hxs, ?_, ?_⟩), _, hh'⟩
+    · intro y hy; rw [QueueProofs.holds_unique _ _ _ hys hh'] at hy; cases hy
+    · intro hh d t; rw [QueueProofs.holds_unique _ _ _ hys hh']; rfl
+  | cons x rest =>
+    simp only [List.head?_cons, List.tail_cons] at hd hh'
+    obtain ⟨o1, ho1, hd⟩ := DnsResolverInv.bind_eq_ok.mp hd
+    rw [ok_eq_ok, Prod.mk.injEq] at hd
+    obtain ⟨rfl, rfl⟩ := hd
+    simp only
+    have hbev : ∀ hh d, bevOf hh d (LEv.out s.now o1 : LEv S) = qsendOf hh d s.now.val x := by
+      intro hh d
+      cases x with
+      | Query h' r id q opt =>
+        unfold Queued.emit at ho1; rw [ok_eq_ok] at ho1; subst ho1
+        cases r <;> rfl
+      | Connect l r => unfold Queued.emit at ho1; rw [ok_eq_ok] at ho1; subst ho1; rfl
+      | Close k => unfold Queued.emit at ho1; rw [ok_eq_ok] at ho1; subst ho1; rfl
+      | Failed hf w => unfold Queued.emit at ho1; rw [ok_eq_ok] at ho1; subst ho1; rfl
+    have hrec : ∀ ys, QueueProofs.Holds q ys → ∀ hh d,
+        recordOfServer (tr ++ [LEv.out s.now o1]) ys s.now.val hh d =
+          recordOfServer tr (x :: rest) s.now.val hh d := by
+      intro ys hys hh d
+      rw [QueueProofs.holds_unique _ _ _ hys hh']
+      unfold recordOfServer
+      rw [lifeOf_snoc]
+      simp only [LEv.begins, Bool.false_eq_true, ↓reduceIte, List.filterMap_append,
+        List.filterMap_cons, List.filterMap_nil, hbev, List.append_assoc]
+      cases qsendOf hh d s.now.val x <;> simp
+    refine ⟨⟨h.1.slots, h.1.handles, fun p hp => ?_, h.1.servers, fun ys hys hh route id qq opt hm => ?_,
+      fun e he t ht => ?_, fun ys hys hh d => ?_, fun ys hys p hp j hj hjc t0 ht0 => ?_⟩, _, hh'⟩
+    · rw [lastBegin_snoc]; exact h.1.begun p hp
+    · rw [QueueProofs.holds_unique _ _ _ hys hh'] at hm
+      exact h.1.queries _ hxs hh route id qq opt (List.mem_cons_of_mem _ hm)
+    · rcases List.mem_append.mp he with he | he
+      · exact h.1.clock e he t ht
+      · simp at he; subst he; simp [LEv.time?] at ht; simp only; omega
+    · simp only; rw [hrec ys hys]; exact h.1.backoff _ hxs hh d
+    · simp only at ht0; rw [hrec ys hys] at ht0; exact h.1.armed _ hxs p hp j hj hjc t0 ht0
 
 end DnsResolverLog
