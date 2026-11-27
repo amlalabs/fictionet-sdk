@@ -1385,7 +1385,7 @@ theorem zoneAnswer_of_no_cname {q r : Message} {qn : Question} (hq : q.question 
         QuestionSelectsType qn.qtype.val a.type.val → ∃ x ∈ r.answer, SameRR x a) :
     ZoneAnswerComplete zone 1 configured q r := by
   have hnc : ∀ c ∈ configured, c.type.val ≠ RRType.cname := by decide
-  refine ⟨zoneStructure, ?_, ?_, ?_, ?_, fun _ _ _ _ _ _ _ x hx _ _ => hno x hx⟩
+  refine ⟨zoneStructure, ?_, ?_, ?_, ?_, fun _ _ _ _ _ _ _ _ x hx _ _ => hno x hx⟩
   · rintro hrc ⟨qn', hqn', hz, hc⟩
     rw [hq, List.mem_singleton] at hqn'; subst hqn'
     exact haa hrc hz hc
