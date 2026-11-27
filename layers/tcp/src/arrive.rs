@@ -1949,6 +1949,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             if !was_fast {
                 self.cap_successive_loss(una, prev_cwnd, prev_ssthresh);
             }
+            // RFC 5681 section 3.2 step 4: entering fast recovery, cwnd is
+            // ssthresh plus 3*SMSS. Under ECE the lower ssthresh kept above
+            // caps cwnd too.
+            if ece_block {
+                self.incarnation.congestion.cwnd = min64(
+                    self.incarnation.congestion.cwnd,
+                    self.incarnation
+                        .congestion
+                        .ssthresh
+                        .saturating_add(3 * self.incarnation.congestion.mss),
+                );
+            }
             self.incarnation.resend = Resend::First;
             self.incarnation.send_cold.rxt = una;
             self.incarnation.karn.active = false;

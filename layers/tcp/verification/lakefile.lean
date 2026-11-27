@@ -194,6 +194,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopCloseArriveTimeWait
 @[default_target] lean_lib TcpLayerTopCloseArrivalRoute
 @[default_target] lean_lib TcpLayerTopCloseArrivalInputs
+@[default_target] lean_lib TcpLayerTopCloseTwStay
+@[default_target] lean_lib TcpLayerTopCloseArriveTwLeaves
 
 -- Phase 3 (close): host-log and endpoint steps of the LAST-ACK -> CLOSED arrival.
 @[default_target] lean_lib TcpLayerTopCloseArriveLastAckLog
@@ -209,6 +211,9 @@ package layerTcp where
 
 -- Phase 3 (close): CLOSING -> TIME-WAIT through the actual take path (closing_take_general_timeWait).
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingHost
+
+-- Phase 3 (close): CLOSING and LAST-ACK arrivals from the selected row (closing, last_ack of CloseArrivalInputs).
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingLastAck
 
 -- Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (lastAck_close_row).
 @[default_target] lean_lib TcpLayerTopCloseArriveLastAckRow
@@ -452,6 +457,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentDropSpec
 -- Phase 1 SYN-SENT arrival (Claude worker tcp-pw-synsent): RowMatchesInc after a dropped segment.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentDropRow
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentConnRstRow
 -- Phase 1 SYN-SENT (Claude worker tcp-pw-synsent): Agreed independence before any processed segment.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedBase
 -- Phase 1 SYN-SENT (Claude worker tcp-pw-agreed-a3): the congestion functions under NoProc.

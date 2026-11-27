@@ -19,7 +19,8 @@ run or message aimed at the rule's requirement, which the rule refuses):
 * a refused zone transfer and a server failure are exempt from the per-zone
   answer rules (`TransferRefusal`, RFC 1034 4.3.5; `ServerFailure`, RFC 1035
   4.1.1), and the same refusal or a server failure claiming authority to a
-  standard query for a name the zone does not hold is not.
+  standard query for a name the zone does not hold is not;
+* a zone holds DS RRs only at its cuts (`ZoneStructure`, RFC 4034 5).
 -/
 
 namespace Dns.ResponderWitnesses
@@ -269,5 +270,54 @@ theorem server_failure_aa_rejected : ¬ ResponderFullOk Satisfiable.responder qA
     (.question _ rfl) (by decide)).2.1 gone_absent gone_no_dname).2.2.2
     (fun ⟨src, hw⟩ => no_wildcard _ _ hw)
   exact absurd hnx.1 (by decide)
+
+/-! ## DS on the parent side of a delegation -/
+
+/-- A DS RR (TYPE 43; key tag 12345, algorithm 8, digest type 2) owned by `n`. -/
+@[simp] def dsAt (n : Name) : RR := ⟨n, 43, 1, 3600, .fields [0x30, 0x39, 8, 2] [] []⟩
+
+/-- RFC 4034 5: the zone `ex.` with the delegation `sub.ex.` holds the DS RR
+for it at the cut, and meets `ZoneStructure`. -/
+theorem ds_at_cut : ZoneStructure zoneP 1 (configuredP ++ [dsAt subExN]) := by
+  refine ⟨by decide, ⟨ns1RR, by simp, rfl, rfl, rfl⟩, ⟨soaRR, by simp, rfl, rfl, rfl, ?_⟩,
+    ?_, List.pairwise_singleton _ _, ?_, ?_, ?_⟩
+  · intro r hr _ _ ht
+    simp at hr
+    rcases hr with rfl | rfl | rfl | rfl | rfl | rfl <;> simp [RRType.soa] at ht
+    exact sameRR_refl _
+  · intro c hc
+    simp at hc
+    subst hc
+    exact ⟨by decide, by decide, by decide, nsSubRR, by simp, by decide, rfl, rfl⟩
+  · intro r hr _ ht hb hne
+    simp at hr
+    rcases hr with rfl | rfl | rfl | rfl | rfl | rfl <;> simp [RRType.ns] at ht
+    · exact absurd (by decide) hne
+    · exact ⟨subExN, by simp, by decide⟩
+  · intro a ha ht
+    simp at ha
+    rcases ha with rfl | rfl | rfl | rfl | rfl | rfl <;> simp at ht
+  · intro a ha _ ht
+    simp at ha
+    rcases ha with rfl | rfl | rfl | rfl | rfl | rfl <;> simp at ht
+    exact ⟨subExN, by simp, by decide⟩
+
+/-- RFC 4034 5: a DS RR at the zone's own origin (the child side of the
+delegation above it) fails `ZoneStructure`. -/
+theorem ds_at_apex : ¬ ZoneStructure zoneP 1 (configuredP ++ [dsAt exN]) := by
+  intro h
+  obtain ⟨c, hc, he⟩ := h.2.2.2.2.2.2.2 (dsAt exN) (by simp) rfl rfl
+  simp at hc
+  subst hc
+  exact absurd he (by decide)
+
+/-- RFC 4034 5: a DS RR below the cut `sub.ex.`, at `www.sub.ex.`, where no
+delegation of the zone is, fails `ZoneStructure`. -/
+theorem ds_below_cut : ¬ ZoneStructure zoneP 1 (configuredP ++ [dsAt wwwSubN]) := by
+  intro h
+  obtain ⟨c, hc, he⟩ := h.2.2.2.2.2.2.2 (dsAt wwwSubN) (by simp) rfl rfl
+  simp at hc
+  subst hc
+  exact absurd he (by decide)
 
 end Dns.ResponderWitnesses

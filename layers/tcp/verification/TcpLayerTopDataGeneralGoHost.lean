@@ -2629,7 +2629,8 @@ private theorem fld_exhaust (f : Fld)
     (h47 : f ≠ .unsent_syn_no_syns) (h48 : f ≠ .ecn_setup_syn_ack)
     (h49 : f ≠ .syn_probe_unanswered) (h50 : f ≠ .receive_mss_ok) (h51 : f ≠ .path_room)
     (h52 : f ≠ .our_syns_ws) (h53 : f ≠ .agreed_sync) (h54 : f ≠ .rto_sync)
-    (h55 : f ≠ .settings_sync) (h56 : f ≠ .urgent_sync) (h57 : f ≠ .last_send_rto) : False := by
+    (h55 : f ≠ .settings_sync) (h56 : f ≠ .urgent_sync) (h57 : f ≠ .last_send_rto)
+    (h58 : f ≠ .kept_fin_backed) : False := by
   cases f <;> contradiction
 
 open TcpLayerTopDataGeneralGo in
@@ -2760,9 +2761,11 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     rw [t_est]
     rfl
   have hnss : c.state ≠ .SynSent := by rw [hest]; intro impossible; cases impossible
-  have urgentKept : c'.recv.irs = c.recv.irs ∧ c'.recv.urgent = c.recv.urgent ∧
-      c'.recv_cold.urgent_signaled = c.recv_cold.urgent_signaled := by
-    obtain ⟨preText, text, _, stage, _, textFacts, _, tail⟩ :=
+  obtain ⟨urgentKept, finalNoKept⟩ :
+      (c'.recv.irs = c.recv.irs ∧ c'.recv.urgent = c.recv.urgent ∧
+        c'.recv_cold.urgent_signaled = c.recv_cold.urgent_signaled) ∧
+      ¬ TcpLayerArrive.KeptFin c' := by
+    obtain ⟨preText, text, textRun, stage, _, textFacts, _, tail⟩ :=
       goStep_slice_recv hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun
         hest hrfin hnoKept hfin hverd hce_back hbytes hdata samp hsamp
     obtain ⟨_, _, _, _, _, post⟩ := textFacts
@@ -2781,13 +2784,38 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     have signaledEq : text.recv_cold.urgent_signaled = preText.recv_cold.urgent_signaled := by
       simpa only [mask, bne_self_eq_false, Bool.false_and, Bool.false_or] using signaled
     rw [rowEq]
-    refine ⟨?_, ?_, ?_⟩
+    refine ⟨⟨?_, ?_, ?_⟩, ?_⟩
     · change text.recv.irs = c.recv.irs
       rw [shape, stage.1]
     · change text.recv.urgent = c.recv.urgent
       rw [pointerEq, stage.1]
     · change text.recv_cold.urgent_signaled = c.recv_cold.urgent_signaled
       rw [signaledEq, stage.2.1]
+    · obtain ⟨recv, _, _, state, _, _, _, _, _, _, _, _, _, _, _, _, _, ring, runs, marker⟩ := stage
+      have wf := hRows.slot_wf at_ c hslot
+      obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, le, -, -, edge, -, -, -, -, -, -, -, -, -, -,
+        -, room, -⟩ := wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+      have absent : ¬ TcpLayerArrive.KeptFin preText := by
+        change ¬ (preText.recv.next.val ≤ preText.recv_cold.early_fin.val ∧
+          preText.recv_cold.early_fin.val < preText.recv.edge.val)
+        rw [recv, marker]
+        exact hnoKept
+      have noSyn := TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_syn sg.flags)
+        (by rw [← hseg.flags]; exact hsyn)
+      have noFin := TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin sg.flags)
+        (by rw [← hseg.flags]; exact hfin)
+      have cap : min c.recv.edge.val
+          (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
+          c.recv.edge.val := by omega
+      obtain ⟨checked, run, _, stayed⟩ := TcpLayerTopDataProcText.arrive_text_nofin_open_bytes_with_fin_frame
+        (bufLaw laws) (runsLaw laws) preText sg bytes (Or.inl state) (by rw [recv]; exact hrfin)
+        noSyn noFin (by rw [ring]; exact wf.1) (by rw [runs, recv, ← cap]; exact wf.2.2.2.2.2.2.2.1)
+        (by rw [recv, ring]; exact room) (by rw [recv]; exact le) (by rw [recv]; omega)
+        (by rw [runs, recv]; exact TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hmatch0.early_above_next hft))
+        hbytes absent
+      rw [textRun] at run
+      obtain rfl := TcpLayerArrive.ok_inj run
+      exact stayed
   have urgentObserver : rcvUpOffset inc'.agreed inc'.proto = rcvUpOffset inc.agreed inc.proto := by
     have noPeerFin : (peerFinSeq inc.agreed inc.proto).isNone = true := by
       obtain ⟨_, _, _, _, _, finSync, _⟩ := hmatch0.rcv_sync hft hnss
@@ -3115,11 +3143,18 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
   · subst f
     exact same_ack_last_send_rto_slice hRows hslot hest hmatch0 env hentries hagreed hproto
       (by rw [hx]; exact hak)
+  by_cases hkept : f = .kept_fin_backed
+  · subst f
+    intro _ present
+    have absent : keptPeerFin c' = none := (keptPeerFin_none_iff c').mpr
+      (fun facts => finalNoKept ⟨facts.2.1, facts.2.2⟩)
+    rw [absent] at present
+    cases present
   exact (fld_exhaust f hts hack_timer hsnd hobl hcong_f hecn_f howed_f halive_f hallow_f
     hretrans_f hkarn_f hrtimer_f hn hp hr he hw ha hc ht hs hb hy hl hg hfc hfs hph hv hba hst
     hwin hus huf hsent hwritten hbytes hlisten hsyn_sent hpassive hreopened hresumed hcarried
     hfin_closing hsyn_text hsyn_peer htw hno_syns hecn_syn hsyn_probe hmss hroom hsyn_ws hag hrt
-    hset hsend_urgent hlast_rto).elim
+    hset hsend_urgent hlast_rto hkept).elim
 
 #print axioms go_slice_match_fields
 

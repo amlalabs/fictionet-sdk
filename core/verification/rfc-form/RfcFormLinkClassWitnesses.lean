@@ -295,7 +295,7 @@ theorem router_expired_latches (m : Bool) (h : missedAt Checks.x withRouter (10 
 
 theorem router_expired_not_done (arp : Station.State) (addrs4 : List (Nat × Bytes))
     (dups : List (Ip6 × Bool)) (m : Bool) (h : missedAt Checks.x withRouter (10 ^ 9) m) :
-    ¬ Done Checks.x ⟨arp, addrs4, dups, { withRouter with missedDeadline := m }⟩ := by
+    ¬ Done Checks.x ⟨arp, addrs4, dups, { withRouter with missedDeadline := m }, []⟩ := by
   rintro ⟨-, -, hm, -⟩
   rw [router_expired_latches m h] at hm
   cases hm
@@ -304,7 +304,7 @@ theorem router_expired_not_done (arp : Station.State) (addrs4 : List (Nat × Byt
 the host is not done. -/
 theorem router_listed_not_done (arp : Station.State) (addrs4 : List (Nat × Bytes))
     (dups : List (Ip6 × Bool)) :
-    ¬ Done Checks.x ⟨arp, addrs4, dups, withRouter⟩ := by
+    ¬ Done Checks.x ⟨arp, addrs4, dups, withRouter, []⟩ := by
   rintro ⟨-, -, -, hnd⟩
   have := (hnd rfl).2.2.2.2.1 yLl
   simp [withRouter] at this
@@ -385,6 +385,136 @@ theorem retransmission_spaced (act : Action) (opts : List RawOption) (ip : IpFie
   rintro ⟨-, -, -, -, -, hsp, -⟩
   simp [NsSpacing, solicitingZ, soliciting, State.initial, Checks.x] at hsp
 
+open Link.Examples in
+private def arpProbe : Arp.Packet :=
+  { arpRequest with sha := Link.Examples.yMac.toList, spa := yIp, tpa := xIp }
+
+open Link.Examples in
+private def arpProbeFrame : Eth.Request :=
+  ⟨Eth.broadcast, Link.Examples.yMac, none, .typed etherTypeArp (Arp.bytes arpProbe)⟩
+
+private def arpProbeWire : Bytes :=
+  Link.Model.frame arpProbeFrame
+
+open Link.Examples in
+private def arpProbeEvent (t : Nat) : Ev :=
+  .station (.request t xIp arpProbe arpProbeFrame arpProbeWire)
+
+open Link.Examples in
+private def arpProbing (t : Nat) (attempts : List Nat) : State :=
+  let q := State.initial Checks.y
+  { q with arp := { q.arp with clock := t, asked := attempts.map ((xIp, ·)) } }
+
+open Link.Examples in
+private theorem arpProbeStep (t next : Nat) (attempts : List Nat)
+    (onTime : t ≤ next) (spaced : Arp.RequestSpacing (attempts ++ [next])) :
+    Step Checks.y (arpProbing t attempts) (arpProbeEvent next)
+      (arpProbing next (attempts ++ [next])) := by
+  have encoded : Arp.EthRequestEncodes ((arpProbing t attempts).station Checks.y).st
+      (arpProbing t attempts).arp.tbl etherTypeIPv4 xIp arpProbe arpProbeFrame arpProbeWire := by
+    refine ⟨rfl, ⟨by simp [arpProbing, State.initial, Station.State.tbl],
+      ⟨yIp, by simp [arpProbing, State.initial, State.station, Checks.y, Station.Checks.y, Station.Checks.yStation],
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, by unfold Arp.WellFormed; decide⟩, ⟨rfl, rfl, rfl, rfl⟩, ?_⟩
+    exact (Link.Model.encodes_frame (by decide +kernel)).1
+  have timestamps : ((arpProbing t attempts).arp.asked.filter (·.1 = xIp)).map (·.2) = attempts := by
+    clear spaced encoded
+    induction attempts with
+    | nil => rfl
+    | cons head tail ih =>
+      simpa [arpProbing] using congrArg (List.cons head) ih
+  refine ⟨(arpProbing next (attempts ++ [next])).arp, false,
+    ⟨onTime, by decide, ?_, Or.inl encoded, ?_, by simp [arpProbing]⟩,
+    ?_, rfl, (fun _ _ _ h => by cases h), Or.inr rfl⟩
+  · rintro ⟨_, _, _, _, eq, group⟩
+    change [192, 0, 2, 1] = _ at eq
+    have first := (List.cons.inj eq).1
+    rw [← first] at group
+    exact (by decide : (192 : UInt8).toNat / 16 ≠ 14) group
+  · rw [timestamps]
+    exact spaced
+  · change missedAt Checks.y (State.initial Checks.y).nd next false
+    have initFalse : (State.initial Checks.y).nd.missedDeadline = false := rfl
+    simp [missedAt, initFalse, Checks.initial_not_overdue]
+
+open Link.Examples in
+private def arpCooling : State :=
+  let q := arpProbing 3000 [0, 1000, 2000]
+  { q with failed4 := [(xIp, 6000)], nd := { q.nd with owedUp := [.unreachable xIp] } }
+
+set_option maxRecDepth 4096 in
+open Link.Examples in
+/-- Three spaced requests can reach the cooldown and queue an unreachable notice. -/
+theorem arp_failure_reachable :
+    Rfc.Runs (fun q => q = State.initial Checks.y) (Step Checks.y)
+      [arpProbeEvent 0, arpProbeEvent 1000, arpProbeEvent 2000, .tick 3000,
+        .arpResolutionFailed xIp] arpCooling := by
+  have tick : Step Checks.y (arpProbing 2000 [0, 1000, 2000]) (.tick 3000)
+      (arpProbing 3000 [0, 1000, 2000]) := by
+    refine ⟨by decide, false, ?_, rfl⟩
+    change missedAt Checks.y (State.initial Checks.y).nd 3000 false
+    have initFalse : (State.initial Checks.y).nd.missedDeadline = false := rfl
+    simp [missedAt, initFalse, Checks.initial_not_overdue]
+  have exhausted : Step Checks.y (arpProbing 3000 [0, 1000, 2000])
+      (.arpResolutionFailed xIp) arpCooling := by
+    refine ⟨rfl, rfl, by decide, by decide, ?_, ⟨by decide, 2000, rfl, by decide⟩, ?_, by decide, ?_⟩
+    · simp [State.ArpCoolingDown, arpProbing, State.initial]
+    · simp [arpProbing, State.initial]
+    · have expiry : min (2 ^ 64 - 1) (3000 + 3000) = 6000 := by decide +kernel
+      change arpCooling = { arpProbing 3000 [0, 1000, 2000] with
+        failed4 := (xIp, min (2 ^ 64 - 1) (3000 + 3000)) :: []
+        nd := { (arpProbing 3000 [0, 1000, 2000]).nd with owedUp := [.unreachable xIp] } }
+      rw [expiry]; rfl
+  have start : Rfc.Runs (fun q => q = State.initial Checks.y) (Step Checks.y) [] (arpProbing 0 []) :=
+    .nil rfl
+  exact .snoc (.snoc (.snoc (.snoc (.snoc start
+    (arpProbeStep 0 0 [] (by decide) (by unfold Arp.RequestSpacing; decide)))
+    (arpProbeStep 0 1000 [0] (by decide) (by unfold Arp.RequestSpacing; decide)))
+    (arpProbeStep 1000 2000 [0, 1000] (by decide) (by unfold Arp.RequestSpacing; decide))) tick) exhausted
+
+open Link.Examples in
+/-- The queued notice can be read and a send can be refused during cooldown. -/
+theorem arp_failure_reports_and_refuses :
+    (∃ q', Step Checks.y arpCooling (.up (.unreachable xIp)) q' ∧ q'.nd.owedUp = []) ∧
+    Step Checks.y arpCooling (.sendRefused xIp 64 .localNetwork) arpCooling := by
+  refine ⟨⟨_, ⟨[], [], rfl, rfl⟩, rfl⟩, ?_, rfl⟩
+  apply Or.inr
+  apply Or.inl
+  exact ⟨rfl, rfl, by decide, by decide, by simp [arpCooling, arpProbing, State.initial],
+    Or.inr ⟨6000, by simp [arpCooling], by decide⟩⟩
+
+open Link.Examples in
+/-- A fresh link cannot fabricate a failure for a next hop it never requested. -/
+theorem arp_failure_without_attempts (q' : State) :
+    ¬ Step Checks.y (State.initial Checks.y) (.arpResolutionFailed xIp) q' := by
+  intro step
+  have absent := step.2.2.2.2.2.1
+  simp [State.ArpRetriesExhausted, State.initial] at absent
+
+open Link.Examples in
+/-- The final retry must be unanswered for a full interval. -/
+theorem arp_failure_before_retry_deadline (q' : State) :
+    ¬ Step Checks.y (arpProbing 2999 [0, 1000, 2000]) (.arpResolutionFailed xIp) q' := by
+  intro step
+  have early := step.2.2.2.2.2.1
+  simp [State.ArpRetriesExhausted, arpProbing, State.initial] at early
+
+open Link.Examples in
+/-- The failure stops justifying send refusal when the cooldown ends. -/
+theorem arp_failure_refusal_expires :
+    ¬ SendRefusable (arpCooling.at 6000) xIp 64 .localNetwork := by
+  intro allowed
+  rcases allowed with ⟨wrong, _⟩ | ⟨_, _, _, _, _, absent | cooling⟩ | ⟨_, wrong, _⟩ | ⟨_, hop, wrong, _⟩
+  · cases wrong
+  · simp [State.at, arpCooling, arpProbing, State.initial, Checks.y, Station.Checks.y, Station.Checks.yStation] at absent
+  · obtain ⟨expiry, stored, active⟩ := cooling
+    change (xIp, expiry) ∈ [(xIp, 6000)] at stored
+    simp only [List.mem_singleton, Prod.mk.injEq] at stored
+    rw [stored.2] at active
+    exact (Nat.lt_irrefl 6000) active
+  · simp [xIp] at wrong
+  · have length := congrArg List.length wrong
+    simp [xIp] at length
+
 end ClassWitnesses
 end Calls
 
@@ -394,6 +524,44 @@ namespace Station
 namespace ClassWitnesses
 
 open Link.Eth Link.Examples
+
+/-- The station configured with the directed broadcast of its test network. -/
+private def directedBroadcast : Bytes := [192, 0, 2, 255]
+
+private def stationWithBroadcast : Config := { Checks.y with ipv4Broadcasts := [directedBroadcast] }
+
+private def directedArp : Arp.Packet := { arpRequest with spa := directedBroadcast }
+
+private def directedArpPayload : Bytes := Arp.bytes directedArp ++ List.replicate 18 0
+
+private def directedArpWire : Bytes :=
+  broadcast.toList ++ xMac.toList ++ [8, 6] ++ directedArpPayload
+
+private def directedArpFrame : Frame :=
+  ⟨broadcast, xMac, none, .typed etherTypeArp directedArpPayload⟩
+
+set_option maxRecDepth 4096 in
+/-- A recognized Ethernet ARP request from a configured directed broadcast is ignored. -/
+theorem directed_arp_sender_discarded :
+    Step stationWithBroadcast Checks.afterTook (.arpIgnored directedArpWire directedArpFrame) Checks.afterTook := by
+  have packet : Arp.ofFrame directedArpFrame = some (.ok directedArp) := rfl
+  refine ⟨⟨.envelope, false, Or.inl rfl⟩, ⟨.ok directedArp, packet⟩, ?_, rfl⟩
+  exact Or.inr (Or.inr ⟨directedArp, packet, rfl, Or.inl rfl⟩)
+
+/-- A recognized Ethernet ARP request with individual addresses cannot take the discard step. -/
+theorem ordinary_arp_sender_not_discarded (next : State) :
+    ¬ Step stationWithBroadcast Checks.afterTook (.arpIgnored Checks.requestFrame Checks.requestDecoded) next := by
+  intro h
+  rcases h.2.2.1 with foreign | ⟨llc, framed⟩ | ⟨packet, decoded, group⟩
+  · exact foreign (Or.inr (Or.inr (Or.inl rfl)))
+  · cases framed
+  · rw [Checks.request_packet, Option.some.injEq, Except.ok.injEq] at decoded
+    subst decoded
+    rcases group.2 with sender | target
+    · change false = true at sender
+      cases sender
+    · change false = true at target
+      cases target
 
 /-- Positive: right after Y learned X (at 0), X's entry is fresh under the
 one-minute timeout, so a send to X may map through it. -/

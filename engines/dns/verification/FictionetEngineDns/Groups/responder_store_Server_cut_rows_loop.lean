@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.zones_valid_name_loop
+public import FictionetEngineDns.Groups.zones_same_label
 public import FictionetEngineDns.Groups.responder_store_NS
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_ZoneRow
@@ -103,65 +104,70 @@ def responder.store.Server.add_zone
       2147483648#u32)
     then ok (core.result.Result.Err responder.Refusal.Data, self)
     else
-      let b1 ←
-        responder.store.Server.is_blocked MemoryInst self origin 0#usize
-      if b1
-      then ok (core.result.Result.Err responder.Refusal.Blocked, self)
+      let b1 ← zones.same_name ns.owner 0#usize origin 0#usize
+      if (ns.kind != responder.store.NS) || (¬ b1)
+      then ok (core.result.Result.Err responder.Refusal.Data, self)
       else
-        let r ←
-          responder.store.Server.zone_place_ok MemoryInst self origin «class»
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue _ =>
-          let i ←
-            responder.store.Server.cut_rows MemoryInst self origin «class»
-          let rows ← 3#usize + i
-          let s ←
-            MemoryInst.coreconvertAsRefSelf_ZonesSliceZoneRowInst.as_ref
-              self.arenas.zones
-          let i1 := Slice.len s
-          let i2 ← self.records_len + rows
-          let s1 ←
-            MemoryInst.coreconvertAsRefSelf_RecordsSliceRecordRowInst.as_ref
-              self.arenas.records
-          let i3 := Slice.len s1
-          if (self.zones_len >= i1) || (i2 > i3)
-          then ok (core.result.Result.Err responder.Refusal.NoRoom, self)
-          else
-            let (made, self1) ←
-              responder.store.Server.zone_rows MemoryInst self self.zones_len
-                origin «class» soa_ttl soa
-            match made with
-            | core.result.Result.Ok _ =>
-              let i4 ← self.zones_len + 1#usize
-              let i5 ← self.records_len + 1#usize
-              let self2 ←
-                responder.store.Server.mirror_cut MemoryInst
-                  { self1 with zones_len := i4, records_len := i5 }
-                  self.zones_len
-              let (r1, self3) ←
-                responder.store.Server.add_record MemoryInst self2
-                  self.zones_len ns
-              match r1 with
+        let b2 ←
+          responder.store.Server.is_blocked MemoryInst self origin 0#usize
+        if b2
+        then ok (core.result.Result.Err responder.Refusal.Blocked, self)
+        else
+          let r ←
+            responder.store.Server.zone_place_ok MemoryInst self origin
+              «class»
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+          match cf with
+          | core.ops.control_flow.ControlFlow.Continue _ =>
+            let i ←
+              responder.store.Server.cut_rows MemoryInst self origin «class»
+            let rows ← 3#usize + i
+            let s ←
+              MemoryInst.coreconvertAsRefSelf_ZonesSliceZoneRowInst.as_ref
+                self.arenas.zones
+            let i1 := Slice.len s
+            let i2 ← self.records_len + rows
+            let s1 ←
+              MemoryInst.coreconvertAsRefSelf_RecordsSliceRecordRowInst.as_ref
+                self.arenas.records
+            let i3 := Slice.len s1
+            if (self.zones_len >= i1) || (i2 > i3)
+            then ok (core.result.Result.Err responder.Refusal.NoRoom, self)
+            else
+              let (made, self1) ←
+                responder.store.Server.zone_rows MemoryInst self self.zones_len
+                  origin «class» soa_ttl soa
+              match made with
               | core.result.Result.Ok _ =>
-                ok (core.result.Result.Ok self.zones_len, self3)
+                let i4 ← self.zones_len + 1#usize
+                let i5 ← self.records_len + 1#usize
+                let self2 ←
+                  responder.store.Server.mirror_cut MemoryInst
+                    { self1 with zones_len := i4, records_len := i5 }
+                    self.zones_len
+                let (r1, self3) ←
+                  responder.store.Server.add_record MemoryInst self2
+                    self.zones_len ns
+                match r1 with
+                | core.result.Result.Ok _ =>
+                  ok (core.result.Result.Ok self.zones_len, self3)
+                | core.result.Result.Err why =>
+                  ok (core.result.Result.Err why,
+                    {
+                      self3
+                        with
+                        zones_len := self.zones_len,
+                        records_len := self.records_len,
+                        octets_len := self.octets_len
+                    })
               | core.result.Result.Err why =>
                 ok (core.result.Result.Err why,
-                  {
-                    self3
-                      with
-                      zones_len := self.zones_len,
-                      records_len := self.records_len,
-                      octets_len := self.octets_len
-                  })
-            | core.result.Result.Err why =>
-              ok (core.result.Result.Err why,
-                { self1 with octets_len := self.octets_len })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Std.Usize (core.convert.FromSame responder.Refusal) residual
-          ok (r1, self)
+                  { self1 with octets_len := self.octets_len })
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r1 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                Std.Usize (core.convert.FromSame responder.Refusal) residual
+            ok (r1, self)
   else ok (core.result.Result.Err responder.Refusal.Name, self)
 
 end fictionet_engine_dns

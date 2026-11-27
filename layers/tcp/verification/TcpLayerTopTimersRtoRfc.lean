@@ -276,6 +276,42 @@ theorem deferred_retry_after_open_window_receive (a : Agreed) (tr : List (Entry 
 
 #print axioms deferred_retry_after_open_window_receive
 
+private theorem deferredOrigin_after_same_receive {M : Type}
+    (a : Agreed) (tr : List (Entry M)) (x : Rx) (m : RecvMore)
+    (noReset : (x.seg.header.flags.ack && x.d.action == .process &&
+      (zeroWindowRegime a (proj tr) || zeroWindowRegime a (proj (tr ++ [.received x m])))) = false)
+    (sameWire : earliestOutstanding a (proj (tr ++ [.received x m])) = earliestOutstanding a (proj tr)) :
+    deferredRtoOrigin a (tr ++ [.received x m]) = deferredRtoOrigin a tr := by
+  unfold deferredRtoOrigin
+  rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append,
+    List.foldl_cons, List.foldl_nil]
+  dsimp only
+  simp [sameWire, noReset]
+
+/-- An ignored receive retains the deferred origin, including its absence
+before the first handoff. -/
+theorem deferredOrigin_after_nonprocess_receive {M : Type}
+    (a : Agreed) (tr : List (Entry M)) (x : Rx) (m : RecvMore)
+    (action : x.d.action ≠ .process)
+    (send : sndState a (proj (tr ++ [.received x m])) = sndState a (proj tr)) :
+    deferredRtoOrigin a (tr ++ [.received x m]) = deferredRtoOrigin a tr :=
+  deferredOrigin_after_same_receive a tr x m (by simp [action])
+    (by unfold earliestOutstanding; rw [send])
+
+/-- Plain observations do not change the deferred origin. -/
+theorem deferredOrigin_after_plain_entry {M : Type}
+    (a : Agreed) (tr : List (Entry M)) (e : Entry M)
+    (plain : match e with
+      | .lowerDeferred .. | .wire (.closed ..) | .received .. => False
+      | _ => True) :
+    deferredRtoOrigin a (tr ++ [e]) = deferredRtoOrigin a tr := by
+  unfold deferredRtoOrigin
+  rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append,
+    List.foldl_cons, List.foldl_nil]
+  cases e <;> try (first | exact False.elim plain | rfl)
+  case wire event =>
+    cases event <;> first | exact False.elim plain | rfl
+
 private theorem syn_retry_history_after_receive {M : Type}
     (a : Agreed) (tr : List (Entry M)) (x : Rx) (m : RecvMore) (y : UInt32)
     (noReset : (x.seg.header.flags.ack && x.d.action == .process &&
@@ -288,12 +324,7 @@ private theorem syn_retry_history_after_receive {M : Type}
       ordinaryRtoStallSince a history y = ordinaryRtoStallSince a tr y ∧
       retransmissionTimeouts a history y = retransmissionTimeouts a tr y := by
   dsimp only
-  have origin : deferredRtoOrigin a (tr ++ [.received x m]) = deferredRtoOrigin a tr := by
-    unfold deferredRtoOrigin
-    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append,
-      List.foldl_cons, List.foldl_nil]
-    dsimp only
-    simp [sameWire, noReset]
+  have origin := deferredOrigin_after_same_receive a tr x m noReset sameWire
   have kept : earliestRtoPosition a (tr ++ [.received x m]) = some y := by
     simpa only [earliestRtoPosition, sameWire, origin] using selected
   refine ⟨kept, ?_, ?_⟩
