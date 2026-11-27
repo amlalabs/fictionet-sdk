@@ -435,7 +435,7 @@ theorem handle_redirect_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults,
               frozen := hinv.frozen_of rfl rfl rfl (by simp [h', hc22]) rfl, sound := hinv.sound,
               v4Live := hinv.v4Live,
-              pmtu := hinv.pmtu, pmtu4 := hinv.pmtu4 }
+              pmtu := hinv.pmtu, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
           have hred_ok : Redirected q.paths (source4 w) kq (natBytes 4 gw.val) st' :=
             ⟨by simp [HostPaths.route, st'], fun e he => Or.inr (by simpa [st'] using he), rfl, rfl, Or.inl rfl⟩
           have hrerouted : Rerouted (hostOf c e4 e6 g4 g6) st' q.owed owed' := by

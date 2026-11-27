@@ -1842,7 +1842,7 @@ theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             paths := hinv.paths, sent4Atomic := hinv.sent4Atomic,
             heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults,
             frozen := hinv.frozen_of rfl rfl rfl (by simp [h', hback_eq]) rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := hinv.pmtu,
-            pmtu4 := hinv.pmtu4 }
+            pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
         refine ⟨h', ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           by simp [h', hback_eq],
           Or.inl ⟨Or.inr (Or.inr hfull), hinv'⟩⟩
@@ -2162,7 +2162,7 @@ theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
             sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults,
             frozen := hinv.frozen_of rfl rfl rfl (by simp [h', hcnt_eq']) rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := hinv.pmtu,
-            pmtu4 := hinv.pmtu4 }
+            pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
         have hcar4 : Carries4 dg f := ⟨henc4, by dsimp only [f]; rw [htos4]; rfl⟩
         have hwhole_dg : Ipv4Whole dg := ⟨hfo4, hmf4⟩
         have hsend_eq : v4.send mem s.host (from_, to_) msg data = ok h' := by
@@ -2574,6 +2574,59 @@ theorem acquired_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       unfold datagram4 byteAt
       rw [List.getElem?_take_of_lt (by omega)]
       exact hw.2.1
+
+/-- IPv4 arrival leaves the state in place on the acquisition fallback and
+logs its ordinary receive event. -/
+theorem unaddressed4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (h : fictionet_proto_ip.ipv4.Header)
+    (q : Whole.State)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (addresses : Slice Cidr4)
+    (read : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref s.host.v4 = ok addresses)
+    (fits : s.host.v4_len.val ≤ addresses.length)
+    (list : addresses.val.take s.host.v4_len.val = e4)
+    (mode : q.acquiring4 = (match s.host.acquiring4 with | .No => false | .OnLink => true))
+    (now : U64) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
+    (taken : v4.taken p = ok (some h))
+    (addressed : v4.Host.addressed4 mem s.host h.source h.destination link = ok .Not)
+    (ordinary : ¬ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link)) :
+    ∃ a u, v4.arrive mem s now link p = ok (a, s) ∧
+      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
+        (.recv4 (wire p.val) (castOf link) u) q ∧
+      ((a = .Done ∧ u = .none) ∨
+        ∃ up, a = .Up up ∧ ReadUp4 up (.upward u) ∧
+          ∀ pr dg, up = .Upward (.Transport pr dg) →
+            0 < dg.packet.length ∧ byteAt (wire dg.packet.val) 0 / 16 = 4) := by
+  let cfg := hostOf c e4 e6 g4 g6
+  let w := wire p.val
+  have receiveStep (u : FictionetSpec.Ip.Host.Upward)
+      (recv : Recv4WithAcquiring cfg q.acquiring4 w (castOf link) u true) :
+      Whole.Step cfg ipChoices q (.recv4 w (castOf link) u) q :=
+    ⟨recv, fun icmp => ordinary icmp.2.2.2.1,
+      fun frag => absurd frag.2.2.1 ordinary, rfl⟩
+  cases flag : s.host.acquiring4 with
+  | No =>
+    have modeOff : q.acquiring4 = false := by simpa only [flag] using mode
+    have recv : Recv4WithAcquiring cfg q.acquiring4 w (castOf link) .none true := by
+      rw [modeOff, recv4WithAcquiring_disabled]
+      exact fun regular => ordinary regular.1.2.2.1
+    refine ⟨.Done, .none, ?_, receiveStep .none recv, Or.inl ⟨rfl, rfl⟩⟩
+    have unchanged : { s.host with acquiring4 := .No } = s.host := by rw [← flag]
+    unfold v4.arrive
+    simp only [taken, addressed, flag, bind_ok, Bool.true_eq, ↓reduceIte]
+    change ok (fictionet_core.layer.Arrival.Done, { s with host := { s.host with acquiring4 := .No } }) = _
+    rw [unchanged]
+  | OnLink =>
+    obtain ⟨a, u, run, recv, result⟩ := acquired_spec mem s.host h c e4 e6 g4 g6
+      addresses read fits list q.acquiring4 mode link p taken ordinary
+    refine ⟨a, u, ?_, receiveStep u recv, result⟩
+    have unchanged : { s.host with acquiring4 := .OnLink } = s.host := by rw [← flag]
+    unfold v4.arrive
+    simp only [taken, addressed, flag, bind_ok, Bool.true_eq, ↓reduceIte]
+    change (v4.acquired mem { s.host with acquiring4 := .OnLink } link p >>= fun a' =>
+      ok (a', { s with host := { s.host with acquiring4 := .OnLink } })) = _
+    rw [unchanged, run, bind_tc_ok]
 
 theorem datagram_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
