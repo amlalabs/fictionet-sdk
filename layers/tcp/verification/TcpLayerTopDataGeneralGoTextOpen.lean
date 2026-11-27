@@ -1322,6 +1322,81 @@ private theorem needsAck_of_receiveState (a : Agreed) (p : List Event) (x : Rx)
   rw [read, prior]
   rfl
 
+/-- An advancing ACK with an accepted segment builds a valid receive event
+from the queue positions that the native text stage retained. -/
+theorem recvOk_of_advancing_ack {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+    {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    {sg : arrive.Seg} {ack : U64} {bts : Bytes} {arv : Arrival}
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c a p rs)
+    (segment : SegRel sg arv.segment)
+    (verdict : TcpLayerTopDataGeneralRx.rxVerd c arv.segment = .accept)
+    (noRst : arv.segment.header.flags.rst = false) (noSyn : arv.segment.header.flags.syn = false)
+    (hasAck : arv.segment.header.flags.ack = true)
+    (liftAck : seq.lift_seq c.send.una sg.ack = ok ack)
+    (advancing : c.send.una.val < ack.val) (sent : ack.val ≤ c.send.max.val)
+    (rx : Received net bts (.accept arv.segment))
+    (dispatched : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
+    (ce : Bool) (ceForward : ce = true → arv.ce = true)
+    (ceBack : arv.ce = true → c.agreed.ecn = .On → ce = true)
+    (ecn : ecnRequired p = true → c.agreed.ecn = .On)
+    (queue : List UInt32) (sample : Option UInt32)
+    (sampleOk : ∀ value, sample = some value →
+      tsOkNow a p = true ∧
+      acksNew a p (TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process
+        (ce && TcpLayerTopDataGeneralGoTextRecv.ecnOn c) queue sample) = true ∧
+      ∃ v ∈ arv.segment.tsValues, TcpLayerTopDataGeneralRx.rxTsVal c arv.segment = some v.1 ∧
+        value = (tcpLocalConfigOf rb key).tsValue net arv.segment.header.dstPort
+          arv.segment.header.srcPort c.now.val - v.2) :
+    let x := TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process
+      (ce && TcpLayerTopDataGeneralGoTextRecv.ecnOn c) queue sample
+    ReceiveQueueOk a p x → RecvOk net (tcpLocalConfigOf rb key) a p x := by
+  intro x queueOk
+  have unaLower : 4294967296 ≤ c.send.una.val := by
+    have lower := env.iss_lo.trans env.iss_le_una
+    rw [show seq.CYCLE.val = 4294967296 by unfold seq.CYCLE; decide] at lower
+    exact lower
+  have unaLimit : c.send.una.val < 2 ^ 62 := by
+    have bound := env.una_le_max.trans_lt env.max_lim
+    rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at bound
+    exact bound
+  obtain ⟨selected, lift, liftedAck⟩ := TcpLayerAcceptable.ok_of_spec
+    (TcpLayerAcceptable.lift_seq_spec c.send.una sg.ack unaLimit)
+  rw [liftAck] at lift
+  obtain rfl := TcpLayerArrive.ok_inj lift
+  have bounds : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    ⟨(Nat.sub_le c.send.una.val c.send.max_window.val).trans advancing.le, sent⟩
+  have processAck : ackAction true false (sndState a p).una (sndState a p).nxt
+      (sndState a p).maxWnd arv.segment.header.ack = .process := by
+    rw [env.snd_una, env.snd_nxt, env.snd_max_wnd, segment.ack]
+    rw [TcpLayerTopDataGeneralClassify.ackAction_open _ _ _ _ unaLower env.una_le_max
+      (by have := env.flight_le; have := env.una_le_max; omega) env.max_window_le
+      (by simpa using sg.ack.hBounds), ← liftedAck]
+    exact ite_eq_left_of_eq_true _ _ (eq_true bounds)
+  open TcpLayerTopDataGeneralRx in
+  have inWindow : rxInWin c arv.segment = true := by
+    cases missing : rxMissing c arv.segment <;> cases paws : rxPawsRej c arv.segment <;>
+      cases window : rxInWin c arv.segment <;>
+      first | rfl | simp [rxVerd, missing, paws, window] at verdict
+  have keepDecision : x.d.verdict ≠ .rejectSendAck := by
+    show TcpLayerTopDataGeneralRx.rxVerd c arv.segment ≠ _
+    rw [verdict]; intro h; cases h
+  have hasStamp : x.d.verdict ≠ .dropMissingTs := by
+    show TcpLayerTopDataGeneralRx.rxVerd c arv.segment ≠ _
+    rw [verdict]; intro h; cases h
+  have action : ActionOk (tcpLocalConfigOf rb key) a p x :=
+    TcpLayerTopDataGeneralRxAction.actionOk_synced rb key a p x env.phase env.time_wait
+      keepDecision hasStamp (Or.inr (Or.inl inWindow))
+      (TcpLayerTopDataGeneralRxAction.synced_ack rb key a p x _ env.phase
+        noRst noSyn hasAck processAck.symm)
+  exact TcpLayerTopDataGeneralGoTextRecv.recvOk_go rb key net env c.now.val bts arv rx rfl
+    dispatched hasStamp noRst noSyn hasAck ce ceForward ceBack ecn queue sample action queueOk sampleOk
+
+#print axioms recvOk_of_advancing_ack
+
 /-- An accepted partial receive reads its decision and octets from the row
 that keeps the peer FIN pending. The receive facts carry into the log after
 the allowed reaction entries. -/
@@ -1617,46 +1692,12 @@ theorem advancing_ack_receives_retained_fin {B E : Type}
     establishedHistory segment data noSyn noFin verdict fresh kept positionLifted runs consumed next
     received ringFrame empty edgeFrame irs (ce && TcpLayerTopDataGeneralGoTextRecv.ecnOn c) sample
   have connected : HasFourTuple c.state := by rw [establishedRow]; trivial
-  have unaLower : 4294967296 ≤ c.send.una.val := by
-    have lower := env.iss_lo.trans env.iss_le_una
-    rw [show seq.CYCLE.val = 4294967296 by unfold seq.CYCLE; decide] at lower
-    exact lower
-  have unaLimit : c.send.una.val < 2 ^ 62 := by
-    have bound := env.una_le_max.trans_lt env.max_lim
-    rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at bound
-    exact bound
-  obtain ⟨selected, lift, liftedAck⟩ := TcpLayerAcceptable.ok_of_spec
-    (TcpLayerAcceptable.lift_seq_spec c.send.una sg.ack unaLimit)
-  rw [liftAck] at lift
-  obtain rfl := TcpLayerArrive.ok_inj lift
-  have bounds : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
-    ⟨(Nat.sub_le c.send.una.val c.send.max_window.val).trans advancing.le, sent⟩
-  have processAck : ackAction true false (sndState inc.agreed inc.proto).una
-      (sndState inc.agreed inc.proto).nxt (sndState inc.agreed inc.proto).maxWnd
-      arv.segment.header.ack = .process := by
-    rw [env.snd_una, env.snd_nxt, env.snd_max_wnd, segment.ack]
-    rw [TcpLayerTopDataGeneralClassify.ackAction_open _ _ _ _ unaLower env.una_le_max
-      (by have := env.flight_le; have := env.una_le_max; omega) env.max_window_le
-      (by simpa using sg.ack.hBounds)]
-    rw [← liftedAck]
-    exact ite_eq_left_of_eq_true _ _ (eq_true bounds)
-  have keepDecision : x.d.verdict ≠ .rejectSendAck := by
-    show TcpLayerTopDataGeneralRx.rxVerd c arv.segment ≠ _
-    rw [verdict]; intro h; cases h
-  have hasStamp : x.d.verdict ≠ .dropMissingTs := by
-    show TcpLayerTopDataGeneralRx.rxVerd c arv.segment ≠ _
-    rw [verdict]; intro h; cases h
-  have action : ActionOk (tcpLocalConfigOf rb key) inc.agreed inc.proto x :=
-    TcpLayerTopDataGeneralRxAction.actionOk_synced rb key inc.agreed inc.proto x env.phase
-      env.time_wait keepDecision hasStamp (Or.inr (Or.inl inWindow))
-      (TcpLayerTopDataGeneralRxAction.synced_ack rb key inc.agreed inc.proto x _ env.phase
-        noRst noSyn hasAck processAck.symm)
   obtain ⟨queueOk, sync, buffer, early⟩ := receiveProof
   refine ⟨sacks, sackLen, marked, afterAck, native, go, una, noReply, closed, ackOwed, owes,
     timer, clock, rtt, markForward, markBack, ?_, queueOk, sync, buffer, early, ?_, ?_⟩
-  · exact TcpLayerTopDataGeneralGoTextRecv.recvOk_go rb key net env c.now.val bts arv rx rfl
-      dispatched hasStamp noRst noSyn hasAck ce ceForward ceBack
-      (rowMatch.ecn_sync connected).2.2.1 [] sample action queueOk sampleOk
+  · exact recvOk_of_advancing_ack rb key net env segment verdict noRst noSyn hasAck liftAck
+      advancing sent rx dispatched ce ceForward ceBack (rowMatch.ecn_sync connected).2.2.1
+      [] sample sampleOk queueOk
   · obtain ⟨after, afterState, afterNext, _⟩ := sync
     have taken : x.taken = true := by
       have accepted : x.d.verdict = .accept := verdict
