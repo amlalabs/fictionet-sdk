@@ -122,6 +122,12 @@ fn spoilers(s: &Scenario, out: &Outcome, i: usize) -> Vec<(&'static str, &'stati
             "RFC 9293 3.10.4 (LISTEN, SYN-SENT: delete the TCB)",
         ));
     }
+    if side.paused_into_closing {
+        v.push((
+            "unread-at-closing",
+            "RFC 9293 3.10.3 (RECEIVE in LAST-ACK, CLOSING, TIME-WAIT: \"connection closing\")",
+        ));
+    }
     if side.open_error.is_some() || out.peer_error[i].is_some() {
         v.push(("open-error", "RFC 9293 3.10.1"));
     }
@@ -645,8 +651,17 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                     f.missing.is_none() && !f.odd_middle && f.late.is_none() && f.overlap.is_none()
                 });
                 let tentative = v6 && item.at < TENTATIVE_US;
+                // RFC 1122 3.2.2.8 (MAY) and RFC 4443 2.4(f) (MUST) let a
+                // host rate-limit its ICMP errors: one owed per second.
+                let limited = s.udp.iter().enumerate().any(|(k, other)| {
+                    k != i
+                        && matches!(other.udp, Udp::Inbound { open: false, .. })
+                        && other.at <= item.at
+                        && item.at - other.at < 1_000_000
+                        && (other.at, k) < (item.at, i)
+                });
                 if !out.real_time && !open && !tentative {
-                    if valid && complete && !u.port_unreachable && size + 48 <= 1500 {
+                    if valid && complete && !limited && !u.port_unreachable && size + 48 <= 1500 {
                         j.findings.push(finding(
                             "port-unreachable",
                             "RFC 1122 4.1.3.1 (SHOULD), RFC 4443 3.1",
@@ -805,6 +820,53 @@ fn ptb_rule(out: &Outcome, j: &mut Judged) {
     }
 }
 
+/// A receiver that discards data it reported in a SACK block (a later
+/// cumulative ACK at or inside the block): RFC 2018 8 allows it, and calls
+/// it "discouraged, but may be used if the receiver runs out of buffer
+/// space". Gives the senders that did.
+fn renege_rule(out: &Outcome, j: &mut Judged) -> Vec<Direction> {
+    let mut blocks: std::collections::HashMap<(u16, u16), Vec<(u32, u32)>> =
+        std::collections::HashMap::new();
+    let mut found = Vec::new();
+    for e in out.events.iter().filter(|e| e.sent) {
+        let Some(f) = wire::parse(&e.frame) else {
+            continue;
+        };
+        let Packet::Ip(ip) = f.packet else { continue };
+        let Transport::Tcp(t) = ip.transport else {
+            continue;
+        };
+        if !t.has(wire::flag::ACK) || t.has(wire::flag::RST) || found.contains(&e.direction) {
+            continue;
+        }
+        let held = blocks.entry((t.sport, t.dport)).or_default();
+        if let Some((a, b)) = held.iter().find(|(a, b)| {
+            t.ack.wrapping_sub(*a) as i32 >= 0 && (t.ack.wrapping_sub(*b) as i32) < 0
+        }) {
+            found.push(e.direction);
+            j.findings.push(finding(
+                "sack-renege",
+                "RFC 2018 8 (discouraged unless out of buffer space)",
+                Level::Should,
+                if e.direction == Direction::Out {
+                    Who::Subject
+                } else {
+                    Who::Peer
+                },
+                "wire".into(),
+                format!(
+                    "at {} us: ACK {} on port {} after SACKing {a}..{b}: the SACKed data was discarded",
+                    e.time_us, t.ack, t.sport
+                ),
+            ));
+            continue;
+        }
+        held.retain(|(_, b)| (b.wrapping_sub(t.ack) as i32) > 0);
+        held.extend(t.options.sack.iter().copied());
+    }
+    found
+}
+
 /// Judges one run.
 #[must_use]
 pub fn judge(s: &Scenario, out: &Outcome) -> Judged {
@@ -823,7 +885,12 @@ pub fn judge(s: &Scenario, out: &Outcome) -> Judged {
     tcp_checks(s, out, &mut j);
     udp_checks(s, out, &mut j);
     ptb_rule(out, &mut j);
+    let reneged = renege_rule(out, &mut j);
     for v in &out.violations {
+        // A receiver that dropped SACKed data owes no ACK for it.
+        if v.rule == "ack-delay" && reneged.contains(&v.sender) {
+            continue;
+        }
         if v.must() {
             j.findings.push(finding(
                 v.rule,
