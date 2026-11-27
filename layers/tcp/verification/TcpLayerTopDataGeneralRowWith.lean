@@ -93,9 +93,33 @@ theorem arrive_row_with_timer_return_spec (row ready : conn.Conn B E) (key : Std
 
 #print axioms arrive_row_with_timer_return_spec
 
+/-- The post-receive option application is armed only for a row awaiting a crossed SYN,ACK. -/
+theorem crossing_awaited_read (c : conn.Conn B E) :
+    arrive.Conn.crossing_awaited bR bM eR eM c =
+      ok (match c.incarnation.state, c.incarnation.send_cold.crossing with
+        | .SynReceived, .Awaited => true
+        | _, _ => false) := by
+  unfold arrive.Conn.crossing_awaited
+  cases state : c.incarnation.state <;> cases cross : c.incarnation.send_cold.crossing <;>
+    simp [state, cross]
+
+private theorem restore_arrive_pair_order (run : Result (arrive.Reply × conn.Conn B E)) :
+    (do
+      let (row, reply) ← (do let (reply, row) ← run; ok (row, reply))
+      ok (reply, row)) = run := by
+  rw [Std.bind_assoc]
+  calc
+    _ = Std.bind run Result.ok := by
+      congr 1
+      funext value
+      cases value
+      simp only [bind_ok, uncurry_apply_pair]
+    _ = run := Std.bind_pure run
+
 theorem arrive_open_with_open_spec (c : conn.Conn B E)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice U8)
-    (ends : conn.Ends) (ce : Bool) (now : U64) (hne : c.incarnation.state ≠ .TimeWait) :
+    (ends : conn.Ends) (ce : Bool) (now : U64) (hne : c.incarnation.state ≠ .TimeWait)
+    (inactive : c.incarnation.state ≠ .SynReceived ∨ c.incarnation.send_cold.crossing ≠ .Awaited) :
     arrive.Conn.arrive_open_with bR bM eR eM c decoded seg bytes ends ce now =
       if ((match c.incarnation.agreed.sack with | .On => true | .Off => false) &&
             decide (decoded.options.sack_len > 0#u8) &&
@@ -106,13 +130,23 @@ theorem arrive_open_with_open_spec (c : conn.Conn B E)
       else arrive.Conn.arrive_open bR bM eR eM c seg bytes := by
   unfold arrive.Conn.arrive_open_with
   rw [TcpLayerTopDataArriveAck.arrive_time_wait_syn_freshness_ne bR bM eR eM c seg hne, bind_ok]
-  simp only [TcpLayerTopDataArriveText.arrive_has_spec, bind_ok]
+  have quiet : (match c.incarnation.state, c.incarnation.send_cold.crossing with
+      | .SynReceived, .Awaited => true
+      | _, _ => false) = false := by
+    rcases inactive with state | crossing
+    · cases current : c.incarnation.state <;> first | rfl | exact (state current).elim
+    · cases tag : c.incarnation.send_cold.crossing
+      case Awaited => exact (crossing tag).elim
+      all_goals cases c.incarnation.state <;> rfl
+  simp only [crossing_awaited_read, quiet,
+    TcpLayerTopDataArriveText.arrive_has_spec, bind_ok, Bool.false_eq_true, ↓reduceIte]
   have heta : ∀ (s : conn.Sack) (e : conn.Ecn), s = c.incarnation.agreed.sack →
       e = c.incarnation.agreed.ecn →
       ({ c with incarnation := { c.incarnation with
           agreed := { c.incarnation.agreed with sack := s, ecn := e } } } : conn.Conn B E) = c := by
     intro s e hs he; subst hs; subst he; rfl
   cases he : c.incarnation.agreed.ecn <;> cases hsk : c.incarnation.agreed.sack <;>
-    simp only [bind_ok, uncurry_apply_pair, heta _ _ hsk.symm he.symm]
+    simp only [bind_ok, uncurry_apply_pair, heta _ _ hsk.symm he.symm] <;>
+    split <;> exact restore_arrive_pair_order _
 
 end TcpLayerTopDataGeneralRowWith
