@@ -1,7 +1,7 @@
 import TcpLayerTopHandshakeArriveIcmp
 import TcpLayerTopClosePullStep
 import TcpLayerTopCloseArriveReopenRfc
-import TcpLayerTopHandshakeSynRecvSettle
+import TcpLayerTopHandshakeSynRecvCloseBlocked
 import TcpLayerTopTimersTickReturnListenLog
 
 /-! # Phase 1 (`Handshake`): ICMP `SynSent` Hard-Abort (`arrive_icmp_abort_syn_sent`) & Top `arrive_icmp_impl`
@@ -417,6 +417,72 @@ theorem passive_hard_icmp_not_reopened {M B E W O : Type} {mem : memory.Memory M
   obtain ⟨_, _, _, _, _, _, _, _, _, raw⟩ := matched.settings_sync
   rw [opened] at raw
   exact Bool.false_ne_true (role.symm.trans raw)
+
+/-- The native settle scan and the host rule select the same outcome for a
+passively opened row whose hard ICMP close returns it to LISTEN. -/
+theorem passive_hard_icmp_binding_conflict {M B E W O : Type}
+    {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {slot : Usize} {row : conn.Conn B E} {inc : Inc Msg}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (active : ActiveRowInc mem laws s cs l slot row inc)
+    (state : row.state = .SynReceived) (opened : row.opened = .Passive) :
+    let nm := slotRecordId slot row
+    TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s slot row.ends.local_port row.bound ↔
+      ∃ aw, awaitsAt nm (toHostLog l) = some aw ∧ otherListenerAt cs (toHostLog l) nm aw := by
+  have notReopened := passive_hard_icmp_not_reopened reads rows active opened
+  obtain ⟨slotAt, _, _, matched⟩ := active
+  obtain ⟨_, _, _, _, awaits, _, _⟩ := matched.syn_recv_listen_carried state opened notReopened
+  constructor
+  · intro conflict
+    exact TcpLayerTopHandshakeSynRecvCloseBlocked.blocked_of_conflict reads rows conflict awaits
+  · intro blocked
+    classical
+    by_contra noConflict
+    exact TcpLayerTopHandshakeSynRecvListenRules.not_blocked_of_rows reads rows slotAt state
+      (TcpLayerTopHandshakeSynRecvSettle.no_conflict_both s slot row noConflict) awaits blocked
+
+/-- Writing the restored row leaves exactly the old competitors for the
+listener binding. The native settlement reads the row that was written. -/
+theorem passive_hard_icmp_writeback_conflict {M B E W O : Type}
+    {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
+    {s : Tcp M B E W O} {slot : Usize} {row listener : conn.Conn B E}
+    {back : Option (conn.Conn B E) → W}
+    (old : SlotSome mem s slot row)
+    (write : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows slot = ok (some row, back))
+    (port : listener.ends.local_port = row.ends.local_port)
+    (bound : listener.bound = row.bound) :
+    let written := { s with rows := back (some listener) }
+    SlotSome mem written slot listener ∧
+      (TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem written slot
+        listener.ends.local_port listener.bound ↔
+        TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s slot row.ends.local_port row.bound) := by
+  intro written
+  obtain ⟨count, readback⟩ := laws.rows.2.1 s.rows slot row back write listener
+  obtain ⟨n, hcount, hslot, _⟩ := old
+  have sameCount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count written.rows =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows := count
+  have exactly : mem.fictionet_corelayerRowsSelf_RowsConnInst.row written.rows slot =
+      ok (some listener) := by
+    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some listener)) slot = _
+    rw [readback slot]
+    simp
+  refine ⟨⟨n, sameCount.trans hcount, hslot, exactly⟩, ?_⟩
+  have sameCompetitor (j : Usize) (r : conn.Conn B E) (other : j ≠ slot) :
+      SlotSome mem written j r ↔ SlotSome mem s j r := by
+    have sameRow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row written.rows j =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
+      change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some listener)) j = _
+      rw [readback j]
+      simp [other]
+    unfold SlotSome
+    rw [sameCount, sameRow]
+  rw [port, bound]
+  constructor <;> rintro ⟨j, r, other, found, state, same, overlap⟩
+  · exact ⟨j, r, other, (sameCompetitor j r other).mp found, state, same, overlap⟩
+  · exact ⟨j, r, other, (sameCompetitor j r other).mpr found, state, same, overlap⟩
 
 /-! ## Exact struct spec of `user.Conn.abort` in `SynSent` -/
 
