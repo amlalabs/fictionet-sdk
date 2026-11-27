@@ -3310,6 +3310,84 @@ private theorem selected_too_big_native_effect {B E : Type}
     exact ⟨reports, state, ends, send, soft, rfl, rfl, rfl, owes,
       by rw [window], threshold, mssBound⟩
 
+private theorem pre_established_path_reduction_una {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s i row)
+    (four : HasFourTuple row.state)
+    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
+    (issUna : row.send.iss.val ≤ row.send.una.val)
+    (sent : row.send.iss.val < row.send.max.val)
+    (preEstablished : established inc.agreed inc.proto ≠ true) :
+    row.send.una = row.send.iss := by
+  apply UScalar.eq_of_val_eq
+  by_contra unequal
+  have advanced : row.send.iss.val < row.send.una.val := by omega
+  have notOpening : ¬ (row.state = .SynSent ∨ row.state = .SynReceived) := by
+    intro opening
+    have same := (rows.syn_una_iss_sync i row slot four).1 opening
+    rw [same] at advanced
+    exact Nat.lt_irrefl _ advanced
+  have synchronized : rowPhase row = .synchronized := by
+    cases state : row.state <;>
+      simp [rowPhase, state, HasFourTuple] at four notOpening ⊢
+  have peer := TcpLayerTopDataGeneralEnv.peerSyn_of_sync inc.agreed inc.proto
+    (matched.phase_eq.trans synchronized)
+  have synAcked := (matched.snd_sync four sent).2.2.2.1
+  exact preEstablished (by simp [established, peer, synAcked, advanced])
+
+private theorem path_reduction_keeps_window_before_established {B E : Type}
+    {row reduced after : conn.Conn B E} {room ip options : Nat}
+    (written : PathMtuWrite row reduced room ip options)
+    (capped : if reduced.congestion.mss < row.congestion.mss ∧
+        reduced.send.una = core.num.U64.saturating_add reduced.send.iss 1#u64 then
+        ∃ cwnd : U64,
+          cwnd.val = reduced.congestion.cwnd.val * reduced.congestion.mss.val / row.congestion.mss.val ∧
+            after = { reduced with incarnation.congestion := { reduced.congestion with cwnd := cwnd } }
+        else after = reduced)
+    (una : row.send.una = row.send.iss)
+    (sent : row.send.iss.val < row.send.max.val) :
+    after = reduced ∧ after.congestion.cwnd = row.congestion.cwnd := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, shape⟩ := written
+  have send : reduced.send = row.send := by rw [shape]
+  have notAdvanced : reduced.send.una ≠ core.num.U64.saturating_add reduced.send.iss 1#u64 := by
+    rw [send, una]
+    intro advanced
+    have value := congrArg UScalar.val advanced
+    have maximum := TcpLayerTopTimersTickRow.u64_val_le_far row.send.max
+    rw [TcpLayerTopTimersTickRow.seq_FAR_val] at maximum
+    have sameMax : UScalar.max UScalarTy.U64 = U64.max := by
+      simp [U64.max, UScalar.max, U64.numBits, UScalarTy.numBits]
+    rw [core.num.U64.saturating_add_val_eq, show (1#u64 : U64).val = 1 from rfl] at value
+    rw [sameMax] at value
+    omega
+  rw [ite_eq_right (fun h => notAdvanced h.2)] at capped
+  exact ⟨capped, by rw [capped, shape]⟩
+
+#print axioms pre_established_path_reduction_una
+#print axioms path_reduction_keeps_window_before_established
+
+private theorem path_reduction_no_congestion_before_established {M Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry M)} {reopened : Bool}
+    {t limit : Nat} {ie : IcmpError M}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    (preEstablished : established a (proj tr) ≠ true) :
+    congestionNow (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) = none := by
+  have pending : established a (proj tr) = false := Bool.eq_false_iff.mpr preEstablished
+  have noneBefore := TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
+    trace.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 pending tr.length
+  rw [List.take_length] at noneBefore
+  rw [show tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)] =
+    (tr ++ [.icmp t ie]) ++ [.wire (.pathMtuReduced t limit)] by simp [List.append_assoc]]
+  rw [TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _ (by intros; intro h; cases h),
+    TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _ (by intros; intro h; cases h)]
+  exact noneBefore
+
+#print axioms path_reduction_no_congestion_before_established
+
 private theorem congestion_record_after_path_reduction {M : Type}
     (cfg : LocalConfig) (net : Network) (a : Agreed) (tr : List (Entry M))
     (t limit : Nat) (ie : IcmpError M) (previous current : CongestionVars)
