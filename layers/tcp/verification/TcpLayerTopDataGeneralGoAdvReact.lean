@@ -1724,6 +1724,9 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     Fld.sent_le_now.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     Fld.receive_mss_ok.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     Fld.our_syns_ws.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    Fld.agreed_scaling_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    Fld.agreed_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    Fld.path_room.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     Fld.early_above_next.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     Fld.live_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     Fld.state_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
@@ -2270,14 +2273,54 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     intro _
     rw [rowSettings.agreed]
     exact rowMatch.receive_mss_ok connected
+  obtain ⟨_, peerSyns, crossing, localSyns, _, _⟩ :=
+    TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x noSyn
+  have crossingAfter := (TcpLayerTopDataGeneralGoAdvRow.crossingSyns_cwnd _ _ quietProtocol).trans crossing
+  have peerSynsAfter := (TcpLayerTopDataGeneralGoAdvRow.receive_obs_cwnd inc.agreed
+    (inc.proto ++ [.received x]) (proj es) quietProtocol).2.2.2.2.2.2.2.2.1.trans peerSyns
+  have localSynsAfter := (TcpLayerTopDataGeneralGoAdvRow.ourSyns_cwnd _ _ quietProtocol).trans localSyns
   have synWindows : Fld.our_syns_ws.holds (bufLaw laws) (runsLaw laws) l'
       (slotRecordId at_ final) final inc' := by
     dsimp only [Fld.holds]
-    obtain ⟨_, _, crossing, localSyns, _, _⟩ :=
-      TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x noSyn
-    rw [protoAfter, TcpLayerTopDataGeneralGoAdvRow.crossingSyns_cwnd _ _ quietProtocol,
-      TcpLayerTopDataGeneralGoAdvRow.ourSyns_cwnd _ _ quietProtocol, crossing, localSyns]
+    rw [protoAfter, crossingAfter, localSynsAfter]
     exact rowMatch.our_syns_ws
+  have scalingSync : Fld.agreed_scaling_sync.holds (bufLaw laws) (runsLaw laws) l'
+      (slotRecordId at_ final) final inc' := by
+    dsimp only [Fld.holds]
+    intro _ _
+    rw [rowSettings.agreed, protoAfter, peerSynsAfter]
+    exact rowMatch.agreed_scaling_sync connected notSynSent
+  have agreedSync : Fld.agreed_sync.holds (bufLaw laws) (runsLaw laws) l'
+      (slotRecordId at_ final) final inc' := by
+    dsimp only [Fld.holds]
+    intro _ _
+    have ackSeen := TcpLayerTopDataGeneralGoAdvRow.cwnd_list crossingAckSeen
+      (fun p t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed p t
+        ).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1) (inc.proto ++ [.received x]) (proj es) quietProtocol
+    rw [rowSettings.agreed, rowSettings.ends, agreedAfter, protoAfter]
+    obtain ⟨mss, receiveShift, sendShift, timestamps, paws, settled⟩ :=
+      rowMatch.agreed_sync connected notSynSent
+    refine ⟨mss, receiveShift, sendShift, timestamps, paws, fun _ crossed => ?_⟩
+    rw [crossingAfter] at crossed
+    have oldOptions := settled establishedHistory crossed
+    unfold crossingOptionsSettled at oldOptions ⊢
+    rw [ackSeen, localSynsAfter, peerSynsAfter]
+    rcases Bool.or_eq_true_iff.mp oldOptions with observed | unchanged
+    · exact Bool.or_eq_true_iff.mpr
+        (Or.inl (TcpLayerTopDataProcSnd.crossingAckSeen_mono_snoc_rx inc.proto x observed))
+    · exact Bool.or_eq_true_iff.mpr (Or.inr unchanged)
+  have pathRoom : Fld.path_room.holds (bufLaw laws) (runsLaw laws) l'
+      (slotRecordId at_ final) final inc' := by
+    dsimp only [Fld.holds]
+    rw [protoAfter]
+    intro event found time mtu pathChange
+    rcases List.mem_append.mp found with prior | reaction
+    · rcases List.mem_append.mp prior with prior | received
+      · exact rowMatch.path_room event prior time mtu pathChange
+      · obtain rfl := List.mem_singleton.mp received
+        rcases pathChange with impossible | impossible <;> cases impossible
+    · obtain ⟨stamp, rfl⟩ := quietProtocol event reaction
+      rcases pathChange with impossible | impossible <;> cases impossible
   have earlyAbove : Fld.early_above_next.holds (bufLaw laws) (runsLaw laws) l'
       (slotRecordId at_ final) final inc' := fun _ => geometry.early_above_next
   have live : Fld.live_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' := by
@@ -2450,7 +2493,8 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     settingsReads, timeWaitClear, ackOwed, owes, mask, sendReady, unackedArmed,
     allowance, unacked, sndSync, receiveUna, written, sendBuffer, sentBefore, retransSync, urgentSync, ackWindowSync,
     generation, named, pair, phaseSync, notEnded, notAwaitingRst, notPendingAbort, noAbort, noOwedRst,
-    listening, finCalled, finSent, sentNow, receiveMss, synWindows, earlyAbove, live, stateSync, keptBacked,
+    listening, finCalled, finSent, sentNow, receiveMss, synWindows, scalingSync, agreedSync, pathRoom,
+    earlyAbove, live, stateSync, keptBacked,
     receive, needs, sync, buffer, early, urgent, (fun _ _ _ => urgentFloor),
     clear, ?_, karnSync, fun progress matched =>
       let row := processedRow progress matched
