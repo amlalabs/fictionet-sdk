@@ -2586,6 +2586,8 @@ def QuestionsMatch (msg : Slice U8) : List dns_message.Event → List Dns.Questi
       qev.kind.val = q.qtype.val ∧ qev.class.val = q.qclass.val ∧
       qev.name.wire.start.val < qev.name.wire.end.val ∧
       qev.name.wire.end.val + 4 ≤ msg.val.length ∧
+      (∃ tbl tbl', Dns.decodeQuestion wire(msg.val) tbl qev.name.wire.start.val =
+        .ok (q, qev.name.wire.end.val + 4, tbl')) ∧
       QuestionsMatch msg evs qs
   | _, _ => False
 
@@ -2616,7 +2618,7 @@ theorem questionsMatch_append (msg : Slice U8) : ∀ evs1 qs1 evs2 qs2,
   | cons e es ih =>
     intro qs1 evs2 qs2 h1 h2
     cases e <;> cases qs1 <;> simp [QuestionsMatch] at h1 ⊢
-    exact ⟨h1.1, h1.2.1, h1.2.2.1, h1.2.2.2.1, ih _ _ _ h1.2.2.2.2 h2⟩
+    exact ⟨h1.1, h1.2.1, h1.2.2.1, h1.2.2.2.1, h1.2.2.2.2.1, ih _ _ _ h1.2.2.2.2.2 h2⟩
 
 theorem recordsMatch_append (msg : Slice U8) (sec : dns_message.Section) : ∀ evs1 rs1 evs2 rs2,
     RecordsMatch msg sec evs1 rs1 → RecordsMatch msg sec evs2 rs2 →
@@ -2878,9 +2880,10 @@ theorem questions_loop (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usize
         simp only [hsec0, ↓reduceIte, Nat.add_sub_cancel, show (0 : Nat) ≠ 1 by decide,
           show (0 : Nat) ≠ 2 by decide, show (0 : Nat) ≠ 3 by decide] at hdone_iff hcont_props
         have hqmatch1 : QuestionsMatch msg [.Question qev] [q] := by
-          refine ⟨hqk, hqc, ?_, ?_, trivial⟩
+          refine ⟨hqk, hqc, ?_, ?_, ⟨tbl, tbl1, ?_⟩, trivial⟩
           · rw [hqs]; omega
           · omega
+          · rw [hqs, hqe]; exact hdq
         simp only [Bind.bind, Except.bind]
         cases hdqs : Dns.decodeQuestions wire(msg.val) k tbl1 e1 with
         | error errRest =>
@@ -3134,7 +3137,7 @@ theorem questionsMatch_length (msg : Slice U8) :
   | cons e es ih =>
     intro qs hm
     cases e <;> cases qs <;> simp [QuestionsMatch] at hm
-    exact congrArg Nat.succ (ih _ hm.2.2.2.2)
+    exact congrArg Nat.succ (ih _ hm.2.2.2.2.2)
 
 /-- Predicate that a single `dns_message.Record` event carries the fields of `o : Dns.Opt`. -/
 def OptRecMatches (msg : Slice U8) (rec : dns_message.Record) (o : Dns.Opt) : Prop :=
