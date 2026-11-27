@@ -11,8 +11,6 @@ import TcpLayerTopDataGeneralClassify
   case with the receiver's decision `openRx` (`TcpLayerTopDataGeneralRx`).
 * `recvOk_unprocessed_sr`: a decision that is not `.process` meets `RecvOk`
   once it meets `ActionOk`.
-* `openRowWf_synAcked`: the row the handshake-completing ACK makes
-  (`synAckedRow`) is a well-formed open row.
 * `syn_pos_iff`: an acceptable SYN lies at or past RCV.NXT (the Rust's test)
   exactly when its sequence number is in the window (`rfc/tcp`).
 -/
@@ -25,7 +23,6 @@ open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxAction TcpLayerTopDataGene
 open TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 open TcpLayerTopHandshakeSynRecvClassifyAck TcpLayerTopHandshakeSynRecvClassifyRfc
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
-open TcpLayerTopDataTake (OpenRowWf)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -42,14 +39,22 @@ structure SynRecvEnv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     (c : conn.Conn B E) (a : Agreed) (p : List Event) (rs : ReceiveState) : Prop where
   /-- The row is in SYN-RECEIVED. -/
   state : c.state = .SynReceived
-  /-- `OpenRowWf` of the row but for its state: the ring, run-table, sequence,
-  RTT, congestion and checksum facts of `RowsInv.slot_wf`, `SackColdSync` from
-  `RowsInv.cold_mask_sound`. -/
-  open_wf : OpenRowWf lwB lwE { c with state := .Established }
+  send_cycle : seq.CYCLE.val ≤ c.send.iss.val
+  send_iss_una : c.send.iss.val ≤ c.send.una.val
+  send_una_nxt : c.send.una.val ≤ c.send.next.val
+  send_nxt_max : c.send.next.val ≤ c.send.max.val
+  send_max_lim : c.send.max.val < seq.LIMIT.val
+  send_span : c.send.max.val - c.send.una.val ≤ 1073741826
+  send_max_win : c.send.max_window.val ≤ 1073725440
+  send_shift : c.agreed.send_shift.val ≤ 14
+  recv_cycle : seq.CYCLE.val ≤ c.recv.irs.val
+  recv_irs_nxt : c.recv.irs.val ≤ c.recv.next.val
+  recv_nxt_lim : c.recv.next.val < seq.LIMIT.val
+  recv_win : c.recv.edge.val - c.recv.next.val ≤ 1073741824
   /-- `RowsInv.cold_mask_sound`. -/
   cold : ColdMaskSound c
   /-- `RowsInv.slot_wf`. -/
-  challenge_le : c.challenge.count.val ≤ c.challenge.limit.val
+  challenge_le : c.challenge.count.val ≤ c.settings.challenge_limit.val
   /-- SND.UNA is ISS in SYN-RECEIVED (`RowsInv.syn_una_iss_sync`). -/
   una_iss : c.send.una = c.send.iss
   /-- No FIN was sent: a sent FIN would make the log synchronized
@@ -57,7 +62,7 @@ structure SynRecvEnv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   fin : c.send.fin = .None ∨ c.send.fin = .Queued
   /-- A row reopened from TIME-WAIT keeps the saved incarnation
   (`RowsInv.reopen_saved_sync`). -/
-  reopen_saved : c.reopen.from_tw = true → c.reopen.saved.active = true
+  reopen_saved : c.reopen.from_tw = true → c.reopen.saved.isSome = true
   /-- `RowMatchesInc.phase_eq`. -/
   phase : phase a p = .synReceived
   /-- `RowMatchesInc.state_sync`. -/
@@ -97,29 +102,6 @@ structure SynRecvEnv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   /-- `RowMatchesInc.snd_sync`. -/
   snd_max_wnd : (sndState a p).maxWnd = c.send.max_window.val
 
-/-- The row `reset` makes of an actively opened `SYN-RECEIVED` row
-(`reset_syn_recv_spec`): CLOSED, buffers flushed, a "connection refused" report. -/
-def refusedRow (c : conn.Conn B E) (m : U8) (rs : conn.ReopenState) : conn.Conn B E :=
-  { c with
-    state := .Closed,
-    owes := match c.reset with | .None => false | .Owed _ _ _ _ _ _ _ => true,
-    ack_owed := false,
-    changed := true,
-    keep_alive_owed := conn.KeepAlive.No,
-    cold_mask := m,
-    timers := conn.Timers.NONE,
-    send := { c.send with
-      buffer := { c.send.buffer with start := 0#usize, len := 0#usize },
-      fin := .None },
-    recv := { c.recv with
-      buffer := { c.recv.buffer with start := 0#usize, len := 0#usize },
-      early := { c.recv.early with len := 0#usize } },
-    keep_alive_at := seq.FAR,
-    user_timeout_at := seq.FAR,
-    reports := { c.reports with close := .Refused, pending := true },
-    reopen := rs,
-    sacked := { c.sacked with len := 0#usize } }
-
 /-- How a run of `arrive_open_general_with` on a `SYN-RECEIVED` row ended, with
 its reply. -/
 inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -131,13 +113,16 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
     (reply : arrive.Reply) : Prop where
   /-- Dropped, with no reply or with an ACK owed; the row changes only in what
   it owes. -/
-  | nonProc (act : RxAction) (ceHon : Bool)
+  | nonProc (act : RxAction) (ceHon throttled : Bool)
       (hnone : reply = .None)
       (hact : act = .dropSilent ∨ act = .replyAck)
-      (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p (openRx c t bts arv act ceHon rs.queued none))
+      (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled))
       (hrow : NonProcRow c c')
       (hece : c'.ecn.ece_owed = (c.ecn.ece_owed || ceHon))
       (hreply : act = .replyAck → c'.owes = true ∧ c'.ack_owed = true)
+      (hthrottle : throttled = true → act = .dropSilent ∧ ceHon = false ∧
+        ∃ challenged, conn.Conn.owe_challenge_ack iR iM eR eM c = ok challenged ∧
+          challenged.incarnation.ack_owed = false)
   /-- An <RST> at RCV.NXT on an actively opened row: the connection is reset. -/
   | reset
       (hnone : reply = .None)
@@ -148,7 +133,7 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
       (hrow : arrive.Conn.reset iR iM eR eM c = ok c' ∧ ColdMaskSound c' ∧
         ∃ (m : U8) (rs' : conn.ReopenState), c' = refusedRow c m rs' ∧
           (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧
-          rs'.from_tw = false ∧ rs'.tw_at_far = false ∧ rs'.saved.active = false)
+          rs'.from_tw = false ∧ rs'.saved = none)
   /-- An <RST> at RCV.NXT or a SYN at or past it on a passively opened row:
   back to LISTEN (`listenRow`; through `reset` the cold mask is refreshed). -/
   | toListenPassive
@@ -156,10 +141,10 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
       (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p (openRx c t bts arv .toListen false rs.queued none))
       (hpassive : c.opened = .Passive) (hnotw : c.reopen.from_tw = false)
       (hrow : ∃ rs' : conn.ReopenState,
-        rs'.from_tw = false ∧ rs'.tw_at_far = false ∧ rs'.saved.active = false ∧
+        rs'.from_tw = false ∧ rs'.saved = none ∧
         (arv.segment.header.flags.rst = false → c' = listenRow c rs') ∧
         (arv.segment.header.flags.rst = true →
-          ∃ m : U8, c' = { listenRow c rs' with cold_mask := m, changed := true } ∧
+          ∃ m : U8, c' = { listenRow c rs' with incarnation.cold_mask := m, changed := true } ∧
             (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c'))
   /-- An <RST> at RCV.NXT or a SYN at or past it on a row reopened from
   TIME-WAIT: back to the saved TIME-WAIT (`restore_time_wait`). -/
@@ -181,7 +166,7 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
       (hrange : ∃ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack ∧
         c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.una.val)
   /-- An acceptable <ACK> past SND.UNA: the row goes to ESTABLISHED (or
-  FIN-WAIT-1, `synAckedRow`) and `arrive_ack_with` runs on that row;
+  FIN-WAIT-1, `synAckedRow`) and `accept_ack` runs on that row;
   `.process` meets `ActionOk` whatever the processing decides. A `Step` other
   than `Go` ends the run there, `Go` goes on to the text and FIN. -/
   | process
@@ -198,7 +183,7 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
         seq.lift_seq c.recv.next sg.seq = ok wl1 ∧
         (cm.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
         ColdMaskSound (synAckedRow c w mw wl1 ack cm) ∧
-        arrive.Conn.arrive_ack_with iR iM eR eM (synAckedRow c w mw wl1 ack cm) sg sack sack_len =
+        arrive.Conn.accept_ack iR iM eR eM (synAckedRow c w mw wl1 ack cm) sg sack sack_len ack =
           ok (step, c2) ∧
         (step ≠ .Go → reply = TcpLayerTopDataGeneralOpenBranch.stepReply step ∧
           c' = { c2 with owes := c2.ack_owed || c2.owes }) ∧
@@ -213,12 +198,12 @@ theorem recvOk_unprocessed_sr (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     (hrecv : Received net bts (.accept arv.segment)) (ht : t = c.now.val)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
     (hnc : ∀ x : Rx, x.arrival = arv → crossingSynAck p x = false)
-    (act : RxAction) (ceHon : Bool) (hne : act ≠ .process)
+    (act : RxAction) (ceHon throttled : Bool) (hne : act ≠ .process)
     (hce1 : ceHon = true → arv.ce = true ∧ arv.segment.header.flags.rst = false)
-    (hact : ActionOk (tcpLocalConfigOf rb key) a p (openRx c t bts arv act ceHon rs.queued none)) :
-    RecvOk net (tcpLocalConfigOf rb key) a p (openRx c t bts arv act ceHon rs.queued none) := by
+    (hact : ActionOk (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled)) :
+    RecvOk net (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled) := by
   have hsy : synced a p = true := synced_of_sr a p env.phase
-  refine recvOk_sr net rb key a p c t bts arv act ceHon rs.queued none rs hrecv hsy
+  refine recvOk_sr net rb key a p c t bts arv act ceHon rs.queued none throttled rs hrecv hsy
     (peerSyn_of_sr a p env.phase) env.paws env.ts_now env.ts_some env.ts_sync env.lr_le ht env.rcv
     env.rcv_next (env.in_window _) env.wnd_bound ?_ hdisc ?_ hact
     (receiveQueueOk_unprocessed a p _ rs env.rcv hne rfl) (rttmOk_none net _ a p _ rfl) hce1
@@ -234,40 +219,6 @@ theorem recvOk_unprocessed_sr (rb : Usize) (key : Std.Array U8 32#usize) (net : 
       arv.segment.tsValues.isEmpty) = true
     rw [hsy, env.ts_now]
     simpa [rxMissing, Bool.and_assoc] using hm
-
-/-! ## The row the handshake-completing ACK makes -/
-
-theorem openRowWf_synAcked {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
-    {c : conn.Conn B E} (hwf : OpenRowWf lwB lwE { c with state := .Established })
-    (w mw wl1 wl2 : U64) (cm : U8) (hw : w.val ≤ 1073725440) (hmw : mw.val ≤ 1073725440)
-    (hcms : ColdMaskSound (synAckedRow c w mw wl1 wl2 cm)) :
-    OpenRowWf lwB lwE (synAckedRow c w mw wl1 wl2 cm) :=
-  { open_state := by
-      rcases synAckedRow_state c w mw wl1 wl2 cm with h | h <;> rw [h] <;> exact True.intro
-    wf_tx := hwf.wf_tx
-    wf_rx := hwf.wf_rx
-    sack_inv := hwf.sack_inv
-    sack_sync := TcpLayerTopDataTake.sackColdSync_of_coldMaskSound hcms
-    early_inv := hwf.early_inv
-    send_cycle := hwf.send_cycle
-    send_iss_una := hwf.send_iss_una
-    send_una_nxt := hwf.send_una_nxt
-    send_nxt_max := hwf.send_nxt_max
-    send_max_lim := hwf.send_max_lim
-    send_span := hwf.send_span
-    send_win := by show w.val ≤ 1073741824; omega
-    send_max_win := hmw
-    send_shift := hwf.send_shift
-    recv_shift := hwf.recv_shift
-    recv_cycle := hwf.recv_cycle
-    recv_irs_nxt := hwf.recv_irs_nxt
-    recv_nxt_edge := hwf.recv_nxt_edge
-    recv_win := hwf.recv_win
-    recv_nxt_lim := hwf.recv_nxt_lim
-    rtt_cfg := hwf.rtt_cfg
-    rtt_b := hwf.rtt_b
-    cong_wf := hwf.cong_wf
-    tx_cache := hwf.tx_cache }
 
 /-! ## The SYN's position -/
 
