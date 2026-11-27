@@ -641,10 +641,107 @@ theorem retained_fin_receive_of_row {B E : Type}
     env.wnd_le position inQueue acks remainder (rowMatch.recv_buf_bytes connected notSynSent)
     early runs outputQueue consumed next received ring empty edge irs
 
+/-- An accepted advancing ACK that fills the gap to a retained FIN
+produces a CLOSE-WAIT row and the receive decision for that row. -/
+theorem advancing_ack_receives_retained_fin {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)} {nm : Nat}
+    {inc : TcpProtoSpec.HostForm.Inc Msg} {rs : ReceiveState}
+    {c afterAck final : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
+    {ce : Bool} {reply : arrive.Reply} {ack position textPosition : U64}
+    {bts : Bytes} {arv : Arrival}
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (rowMatch : RowMatchesInc lwB lwE l nm c inc)
+    (establishedRow : c.state = .Established)
+    (establishedHistory : established inc.agreed inc.proto = true)
+    (segment : SegRel sg arv.segment)
+    (data : ∀ i, i < sg.text.val →
+      arv.segment.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
+    (noRst : arv.segment.header.flags.rst = false)
+    (noSyn : arv.segment.header.flags.syn = false) (noFin : arv.segment.header.flags.fin = false)
+    (hasAck : arv.segment.header.flags.ack = true)
+    (verdict : TcpLayerTopDataGeneralRx.rxVerd c arv.segment = .accept)
+    (go : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sackLen = ok (.Go, afterAck))
+    (run : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sackLen ce =
+      ok (reply, final))
+    (liftAck : seq.lift_seq c.send.una sg.ack = ok ack)
+    (advancing : c.send.una.val < ack.val) (sent : ack.val ≤ c.send.max.val)
+    (ring : RingWf lwB c.recv_buffer)
+    (runs : RunsInv lwE c.early c.recv.next.val
+      (min c.recv.edge.val (c.recv.next.val +
+        ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (kept : TcpLayerArrive.KeptFin c) (edge : c.recv.edge.val < seq.LIMIT.val)
+    (fresh : c.recv.fin = false)
+    (positionRun : seq.lift_seq c.recv.next sg.seq = ok position)
+    (textRun : position + core.convert.num.FromU64Bool.from ((sg.flags &&& arrive.SYN) != 0#u8) =
+      ok textPosition)
+    (textLifted : textPosition.val = lifted c.recv.next.val sg.seq.val)
+    (inOrder : textPosition.val ≤ c.recv.next.val)
+    (newText : c.recv.next.val - textPosition.val < sg.text.val)
+    (noFinBit : (sg.flags &&& arrive.FIN) = 0#u8)
+    (fit : sg.at.val + sg.text.val ≤ bytes.length)
+    (backed : ∃ held ∈ boardOf (lwE.view c.early.rows) c.early.len,
+      held.2 = c.recv_cold.early_fin.val ∧
+      held.1 ≤ c.recv.next.val + min
+        (min (min (sg.text.val - (c.recv.next.val - textPosition.val))
+          (c.recv.edge.val - c.recv.next.val))
+          ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+        (c.recv_cold.early_fin.val - c.recv.next.val))
+    (ceHonored : Bool) (sample : Option UInt32) :
+    afterAck.send.una = ack ∧ reply = .None ∧ final.state = .CloseWait ∧
+    let x := TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process ceHonored [] sample
+    ReceiveQueueOk inc.agreed inc.proto x ∧
+    RcvSyncAt lwE final inc.agreed (inc.proto ++ [.received x]) ∧
+    RecvBufAt lwB final inc.agreed (inc.proto ++ [.received x])
+      (receivedStream (entries inc.log)).length ∧
+    RecvEarlyAt lwB lwE final inc.agreed (inc.proto ++ [.received x]) := by
+  open TcpLayerTopDataGeneralRx in
+  have receiveChecks :
+      TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false ∧
+      TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg := by
+    have noMissing : rxMissing c arv.segment = false := by
+      cases h : rxMissing c arv.segment
+      · rfl
+      · simp [rxVerd, h] at verdict
+    have noPaws : rxPawsRej c arv.segment = false := by
+      cases h : rxPawsRej c arv.segment
+      · rfl
+      · simp [rxVerd, noMissing, h] at verdict
+    have inWindow : rxInWin c arv.segment = true := by
+      cases h : rxInWin c arv.segment
+      · simp [rxVerd, noMissing, noPaws, h] at verdict
+      · rfl
+    have nextLimit : c.recv.next.val < 2 ^ 62 := by
+      have bound := env.next_lim
+      rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at bound
+      exact bound
+    refine ⟨?_, ?_, ?_⟩
+    · rw [missingStamp_eq c segment noRst]; exact noMissing
+    · rw [pawsRejects_eq c segment]; exact noPaws
+    · intro L W accepted _ length window acceptable _
+      obtain ⟨W', computed, width⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
+      rw [window] at computed
+      obtain rfl := TcpLayerArrive.ok_inj computed
+      rw [acceptable_eq c segment env.next_lo nextLimit env.wnd_le L W accepted length width acceptable]
+      exact Or.inl inWindow
+  obtain ⟨una, noReply, closed, consumed, next, empty, edgeFrame, irs, _,
+    _, beforeFin, _, _, _, _, _, _, _, received, ringFrame⟩ :=
+    advancing_ack_joins_retained_fin lwB lwE env establishedRow run
+      (segment.flags ▸ noRst) receiveChecks.1 receiveChecks.2 (segment.flags ▸ noSyn)
+      (segment.flags ▸ hasAck) go liftAck advancing sent ring runs kept edge fresh positionRun
+      textRun inOrder newText noFinBit fit backed
+  exact ⟨una, noReply, closed, retained_fin_receive_of_row lwB lwE env rowMatch establishedRow
+    establishedHistory segment data noSyn noFin verdict fresh kept textLifted runs consumed next
+    received ringFrame empty edgeFrame irs ceHonored sample⟩
+
 #print axioms receive_from_completed_retained_fin
 #print axioms text_open_fin_from_queue
 #print axioms advancing_ack_joins_retained_fin
 #print axioms retained_fin_receive_of_row
+#print axioms advancing_ack_receives_retained_fin
 
 #print axioms text_open_accept
 
