@@ -3837,6 +3837,64 @@ theorem path_reduction_cong_sync {B E : Type}
 
 #print axioms path_reduction_cong_sync
 
+private theorem path_reduction_karn_sync {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
+    {l l' : List (CallsEv Msg)} {nm : Nat} {row after : conn.Conn B E} {old next : Inc Msg}
+    {suffix : List (Entry Msg)}
+    (matched : RowMatchesInc lwB lwE l nm row old)
+    (state : after.state = row.state) (karn : after.karn = row.karn)
+    (una : after.send.una = row.send.una) (max : after.send.max = row.send.max)
+    (stamps : after.agreed.stamps = row.agreed.stamps)
+    (log : entries next.log = entries old.log ++ suffix) (agreement : next.agreed = old.agreed)
+    (noSends : ∀ entry ∈ suffix, ∀ send more, entry ≠ .sent send more) :
+    TcpLayerTopFrame.Fld.karn_sync.holds lwB lwE l' nm after next := by
+  have sentOnceKept (prior tail : List (Entry Msg))
+      (quiet : ∀ entry ∈ tail, ∀ send more, entry ≠ .sent send more)
+      (i : Nat) (oldIndex : i < prior.length) (send : Tx) :
+      sentOnce old.agreed (prior ++ tail) i send ↔
+        sentOnce old.agreed prior i send := by
+    induction tail generalizing prior with
+    | nil => simp
+    | cons entry tail ih =>
+      have extended : i < (prior ++ [entry]).length := by simp; omega
+      rw [show prior ++ entry :: tail = (prior ++ [entry]) ++ tail by simp]
+      exact (ih _ (fun other member => quiet other (by simp [member])) extended).trans
+        (TcpLayerTopRowRecovery.sentOnce_snoc_iff (quiet entry (by simp)) oldIndex)
+  simp only [TcpLayerTopFrame.Fld.holds, state, karn, una, max, stamps, log, agreement]
+  intro four
+  obtain ⟨active, inactive⟩ := matched.karn_sync four
+  have once (i : Nat) (oldIndex : i < (entries old.log).length)
+      (send : Tx) :=
+    sentOnceKept (entries old.log) suffix noSends i oldIndex send
+  refine ⟨?_, ?_⟩
+  · intro enabled
+    obtain ⟨una, max, i, send, more, before, read, time, stream, single, occupies⟩ :=
+      active enabled
+    refine ⟨una, max, i, send, more, by simp; omega,
+      by rwa [List.getElem?_append_left before], time,
+      by rwa [List.take_append_of_le_length (Nat.le_of_lt before)],
+      (once i before send).mpr single, occupies⟩
+  · intro off disabled i send more inside read stream single y una max covers
+    have before : i < (entries old.log).length := by
+      by_contra outside
+      rw [List.getElem?_append_right (Nat.le_of_not_gt outside)] at read
+      exact noSends _ (List.mem_of_getElem? read) send more rfl
+    rw [List.getElem?_append_left before] at read
+    rw [List.take_append_of_le_length (Nat.le_of_lt before)] at stream
+    rcases inactive off disabled i send more before read stream
+        ((once i before send).mp single) y una max covers with
+      ⟨k, time, sample, after, within, sampleRead⟩ |
+      ⟨k, entry, after, within, cancelRead, cancels⟩
+    · exact Or.inl ⟨k, time, sample, after, by simp; omega,
+        by rwa [List.getElem?_append_left within]⟩
+    · refine Or.inr ⟨k, entry, after, by simp; omega,
+        by rwa [List.getElem?_append_left within], ?_⟩
+      cases entry with
+      | sent => rw [List.take_append_of_le_length (Nat.le_of_lt within)]; exact cancels
+      | _ => exact cancels
+
 /-- A path reduction adds a timed protocol event without introducing an ACK
 obligation or changing which incarnation is live. -/
 private theorem onTime_path_reduction {M Bf Rn Rw Ow : Type}
@@ -5621,7 +5679,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               simp only [suffix, List.mem_cons, List.not_mem_nil, or_false] at member
                               rcases member with rfl | rfl | rfl <;>
                                 refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩ <;>
-                                intros <;> simp only [pathEvent, Entry.wire.injEq, reduceCtorEq, not_false_eq_true]
+                                intros <;> simp only [ne_eq, pathEvent, Entry.wire.injEq, reduceCtorEq, not_false_eq_true]
                             have agreementRead : next.agreed = incPath.agreed := rfl
                             have protocolRead : next.proto = incPath.proto ++ [pathEvent] :=
                               reductionProto reported current
@@ -5865,29 +5923,25 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 change listenCarried incPath.agreed next.log =
                                   listenCarried incPath.agreed incPath.log
                                 rw [ownSuffix]
-                                apply TcpLayerTopTimersTickRtoRmiLog.listenCarried_append _ _ _ started
-                                intro entry member
-                                simp only [suffix, List.mem_cons, List.not_mem_nil, or_false] at member
-                                rcases member with rfl | rfl | rfl
-                                · refine ⟨fun _ _ impossible => by cases impossible, ?_⟩
-                                  intro ev read
-                                  change none = some ev at read
-                                  cases read
-                                · refine ⟨fun _ _ impossible => by cases impossible, ?_⟩
-                                  intro ev read
-                                  change some pathEvent = some ev at read
-                                  obtain rfl := Option.some.inj read
-                                  constructor
-                                  · intro send impossible
-                                    dsimp only [pathEvent] at impossible
-                                    cases impossible
-                                  · intro received impossible
-                                    dsimp only [pathEvent] at impossible
-                                    cases impossible
-                                · refine ⟨fun _ _ impossible => by cases impossible, ?_⟩
-                                  intro ev read
-                                  change none = some ev at read
-                                  cases read
+                                have quietListen : ∀ entry ∈ suffix,
+                                    (∀ time call, entry ≠ Entry.user time call) ∧
+                                    (∀ ev, entry.event? = some ev →
+                                      (∀ send, ev ≠ .sent send) ∧ (∀ received, ev ≠ .received received)) := by
+                                  intro entry member
+                                  simp only [suffix, List.mem_cons, List.not_mem_nil, or_false] at member
+                                  rcases member with rfl | rfl | rfl
+                                  · exact ⟨fun _ _ impossible => Entry.noConfusion impossible,
+                                      fun _ read => Option.noConfusion read⟩
+                                  · refine ⟨fun _ _ impossible => Entry.noConfusion impossible, ?_⟩
+                                    intro ev read
+                                    change some pathEvent = some ev at read
+                                    obtain rfl := Option.some.inj read
+                                    simp only [ne_eq, pathEvent, reduceCtorEq, not_false_eq_true, implies_true,
+                                      and_self]
+                                  · exact ⟨fun _ _ impossible => Entry.noConfusion impossible,
+                                      fun _ read => Option.noConfusion read⟩
+                                exact TcpLayerTopTimersTickRtoRmiLog.listenCarried_append
+                                  incPath.agreed suffix incPath.log started quietListen
                               · simp only [TcpLayerTopFrame.Obs.KeptTo, TcpLayerTopFrame.keptOf,
                                   protocolRead, agreementRead]
                                 refine ⟨?_, ?_, TcpLayerTopTimersUserTimeout.probesAnswered_snoc_nonTxRx _ _ _
@@ -5913,66 +5967,39 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 exact ⟨stalled, probes, fun k =>
                                   TcpLayerTopTimersTickRtoRmiLog.sameStall_append
                                     _ _ _ _ k noIo⟩
-                            have sentOnceKept (prior tail : List (Entry Msg))
-                                (quiet : ∀ entry ∈ tail, ∀ send more, entry ≠ .sent send more)
-                                (i : Nat) (oldIndex : i < prior.length) (send : Tx) :
-                                sentOnce incPath.agreed (prior ++ tail) i send ↔
-                                  sentOnce incPath.agreed prior i send := by
-                              induction tail generalizing prior with
-                              | nil => simp
-                              | cons entry tail ih =>
-                                have extended : i < (prior ++ [entry]).length := by simp; omega
-                                rw [show prior ++ entry :: tail = (prior ++ [entry]) ++ tail by simp]
-                                exact (ih _ (fun other member => quiet other (by simp [member])) extended).trans
-                                  (TcpLayerTopRowRecovery.sentOnce_snoc_iff (quiet entry (by simp)) oldIndex)
                             have karnKept : TcpLayerTopFrame.Fld.karn_sync.holds
                                 (bufLaw laws) (runsLaw laws)
                                 ((l ++ [.clockTick t]) ++ reductionBatch reported current)
+                                (slotRecordId at_ row) row1 next :=
+                              path_reduction_karn_sync (bufLaw laws) (runsLaw laws) matchedPath
+                                (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape])
+                                (by rw [rowShape]) (by rw [rowShape]) entriesRead agreementRead
+                                (fun entry member => (quietStall entry member).1.1)
+                            have congestionKept : TcpLayerTopFrame.Fld.cong_sync.holds
+                                (bufLaw laws) (runsLaw laws)
+                                ((l ++ [.clockTick t]) ++ reductionBatch reported current)
                                 (slotRecordId at_ row) row1 next := by
-                              simp only [TcpLayerTopFrame.Fld.holds, rowShape, entriesRead, agreementRead]
-                              intro four
-                              obtain ⟨active, inactive⟩ := matchedPath.karn_sync four
-                              have noSends (entry : Entry Msg) (member : entry ∈ suffix) :=
-                                (quietStall entry member).1.1
-                              have once (i : Nat) (oldIndex : i < (entries incPath.log).length)
-                                  (send : Tx) :=
-                                sentOnceKept (entries incPath.log) suffix noSends i oldIndex send
-                              refine ⟨?_, ?_⟩
-                              · intro enabled
-                                obtain ⟨una, max, i, send, more, before, read, time, stream, single, occupies⟩ :=
-                                  active enabled
-                                refine ⟨una, max, i, send, more, by simp; omega,
-                                  by rwa [List.getElem?_append_left before], time,
-                                  by rwa [List.take_append_of_le_length (Nat.le_of_lt before)],
-                                  (once i before send).mpr single, occupies⟩
-                              · intro off disabled i send more inside read stream single y una max covers
-                                have before : i < (entries incPath.log).length := by
-                                  by_contra outside
-                                  rw [List.getElem?_append_right (Nat.le_of_not_gt outside)] at read
-                                  exact noSends _ (List.mem_of_getElem? read) send more rfl
-                                rw [List.getElem?_append_left before] at read
-                                rw [List.take_append_of_le_length (Nat.le_of_lt before)] at stream
-                                rcases inactive off disabled i send more before read stream
-                                    ((once i before send).mp single) y una max covers with
-                                  ⟨k, time, sample, after, within, sampleRead⟩ |
-                                  ⟨k, entry, after, within, cancelRead, cancels⟩
-                                · exact Or.inl ⟨k, time, sample, after, by simp; omega,
-                                    by rwa [List.getElem?_append_left within]⟩
-                                · refine Or.inr ⟨k, entry, after, by simp; omega,
-                                    by rwa [List.getElem?_append_left within], ?_⟩
-                                  cases entry with
-                                  | sent => rw [List.take_append_of_le_length (Nat.le_of_lt within)]; exact cancels
-                                  | _ => exact cancels
+                              obtain ⟨_, _, _, _, _, _, agreed, _, segmentRead, _, window, _, segment⟩ :=
+                                nativeEffect
+                              obtain ⟨_, _, _, _, _, _, _, _, _, fitsReduced, _, _, reducedShape⟩ :=
+                                written
+                              have fits : row.agreed.send_mss.val ≤ row.congestion.mss.val →
+                                  row1.agreed.send_mss.val ≤ row1.congestion.mss.val := by
+                                rw [agreed, segmentRead, reducedShape]
+                                exact fitsReduced
+                              exact path_reduction_cong_sync (bufLaw laws) (runsLaw laws)
+                                matchedPath rowShape entriesRead agreementRead ⟨cwnd, ssthresh, smss⟩
+                                window segment fits
                             let provedFields : List TcpLayerTopFrame.Fld :=
                               [.agreed_sync, .listen_sync, .syn_sent_syns, .agreed_scaling_sync,
                                 .receive_mss_ok, .ecn_setup_syn_ack, .crossing_offers, .ts_sync,
-                                .ack_allowance_sync, .karn_sync]
+                                .ack_allowance_sync, .karn_sync, .cong_sync]
                             have proveField (field : TcpLayerTopFrame.Fld) (member : field ∈ provedFields) :
                                 field.holds (bufLaw laws) (runsLaw laws)
                                   ((l ++ [.clockTick t]) ++ reductionBatch reported current)
                                   (slotRecordId at_ row) row1 next := by
                               simp only [provedFields, List.mem_cons, List.not_mem_nil, or_false] at member
-                              rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+                              rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
                               · exact agreement
                               · intro state
                                 have four := hft
@@ -6010,6 +6037,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 rw [rowShape, allowanceRead, repliesRead]
                                 exact matchedPath.ack_allowance_sync
                               · exact karnKept
+                              · exact congestionKept
                             have postMatch : RowMatchesInc (bufLaw laws) (runsLaw laws)
                                 ((l ++ [.clockTick t]) ++ reductionBatch reported current)
                                 (slotRecordId at_ row) row1 next := by
