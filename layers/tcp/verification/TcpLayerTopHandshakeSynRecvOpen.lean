@@ -2,6 +2,8 @@ import TcpLayerArrive
 import TcpLayerTopDataArriveAck
 import TcpLayerTopCloseArriveAckOfSynSpec
 import TcpLayerTopTimersRtoSpecs
+import TcpLayerTopCloseArriveWalk
+import TcpLayerTopDataArriveText
 
 /-! # Phase 1 (`Handshake`): `arrive_open_with` on a `SYN-RECEIVED` row
 
@@ -353,5 +355,76 @@ theorem arrive_ack_syn_received_stage (c : conn.Conn B E) (sg : arrive.Seg)
     · rw [rowEq]; exact heq
 
 #print axioms arrive_ack_syn_received_stage
+
+/-- The SYN-RECEIVED dispatcher handles rejecting ACKs itself. For a
+valid advancing ACK it passes the exact row after ACK-of-SYN to the ordinary
+ACK handler. Its successful text continuation is total for the real row. -/
+theorem arrive_open_syn_received_returns_of_accept_ack
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (seg : arrive.Seg) (bytes : Slice U8) (ends : conn.Ends) (ce : Bool) (now : U64)
+    (state : c.incarnation.state = .SynReceived)
+    (rcvLow : 4294967296 ≤ c.incarnation.recv.next.val)
+    (rcvHi : c.incarnation.recv.next.val < seq.LIMIT.val)
+    (sndHi : c.incarnation.send.iss.val < seq.LIMIT.val) (unaHi : c.incarnation.send.una.val < seq.LIMIT.val)
+    (shift : c.incarnation.agreed.send_shift.val ≤ 14)
+    (win : c.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤ 1073741824)
+    (edge : c.incarnation.recv.edge.val < seq.LIMIT.val)
+    (ordered : c.incarnation.recv.next.val ≤ c.incarnation.recv.edge.val)
+    (ring : TcpLayerTopInv.RingWf lwB c.recv_buffer)
+    (early : TcpLayerSackInv.RunsInv lwE c.early c.incarnation.recv.next.val
+      (c.incarnation.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)))
+    (fit : seg.at.val + seg.text.val ≤ bytes.length) (text : seg.text.val ≤ 65535)
+    (accept :
+      ∀ (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8)
+        (w mw wl1 ack : U64) (cm : U8),
+        w.val = seg.window.val * 2 ^ c.incarnation.agreed.send_shift.val →
+        mw.val = max c.incarnation.send.max_window.val w.val →
+        c.incarnation.send.una.val < ack.val → ack.val ≤ c.incarnation.send.max.val →
+        TcpLayerTopInv.ColdMaskSound (synAckedRow c w mw wl1 ack cm) →
+        ∃ step next,
+          arrive.Conn.accept_ack iR iM eR eM (synAckedRow c w mw wl1 ack cm) seg sack len ack =
+            ok (step, next) ∧
+          (step = .Go → TcpLayerTopInv.ColdMaskSound next ∧
+            next.incarnation.recv = c.incarnation.recv ∧ next.incarnation.state ≠ .SynReceived)) :
+    ∃ reply next, arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends ce now = ok (reply, next) := by
+  obtain ⟨sack, len, mark, select, _⟩ :=
+    arrive_open_with_synReceived_spec iR iM eR eM c decoded seg bytes ends ce now state
+  rw [select]
+  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have rcv : c.incarnation.recv.next.val < 2 ^ 62 := by rwa [← limit]
+  have una : c.incarnation.send.una.val < 2 ^ 62 := by rwa [← limit]
+  apply TcpLayerTopCloseArriveWalk.arrive_open_general_with_total_of_branches
+    iR iM eR eM c seg bytes sack len mark rcvLow rcvHi win text sndHi
+    (arrive_reset_syn_received_total iR iM eR eM c seg.seq state rcv)
+    (arrive_open_syn_received_total iR iM eR eM c seg state rcv)
+  obtain ⟨ack, _, drop, reject, advance⟩ :=
+    arrive_ack_syn_received_stage iR iM eR eM c seg sack len state una rcv shift
+  by_cases range : c.incarnation.send.una.val - c.incarnation.send.max_window.val ≤ ack.val ∧
+      ack.val ≤ c.incarnation.send.max.val
+  · by_cases advancing : c.incarnation.send.una.val < ack.val
+    · obtain ⟨w, mw, wl1, cm, window, maxWindow, _, _, mask, stage⟩ :=
+        advance range.1 range.2 advancing
+      obtain ⟨step, next, run, go⟩ :=
+        accept sack len w mw wl1 ack cm window maxWindow advancing range.2 mask
+      have taken := stage.trans run
+      refine ⟨step, next, taken, fun hgo => ?_⟩
+      obtain ⟨sound, rx, nextState⟩ := go hgo
+      have ackGo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack len = ok (.Go, next) := by
+        rw [hgo] at taken; exact taken
+      obtain ⟨nextBuffer, nextEarly⟩ :=
+        TcpLayerArrive.arrive_ack_with_go_receive_storage iR iM eR eM c next seg sack len ackGo
+      refine ⟨by rw [rx]; exact rcvHi, sound, fun row sameState sameRecv sameBuf sameEarly _ _ => ?_⟩
+      have recv : row.recv = c.recv := sameRecv.trans rx
+      have stateFrame : row.state = next.state := sameState
+      have buffer := sameBuf.trans nextBuffer
+      have held := sameEarly.trans nextEarly
+      exact TcpLayerTopDataArriveText.arrive_text_returns_with_held_fin lwB lwE row seg bytes
+        (by rw [stateFrame]; exact nextState) (by rw [recv]; exact edge) (by rw [buffer]; exact ring)
+        (by rw [recv, buffer, held]; exact early) (by rw [recv]; exact ordered) fit (by omega)
+    · exact ⟨.Reset (.Reset seg.ack), c, reject range.1 range.2 (by omega), fun h => by cases h⟩
+  · exact ⟨.Drop, { c with incarnation.ack_owed := true }, drop (by omega), fun h => by cases h⟩
+
+#print axioms arrive_open_syn_received_returns_of_accept_ack
 
 end TcpLayerTopHandshakeSynRecvOpen
