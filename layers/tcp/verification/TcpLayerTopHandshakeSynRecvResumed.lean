@@ -125,6 +125,54 @@ private theorem carriedSettings_entries {M : Type} (log : List (Ev M)) :
     | reset t x err =>
       simpa [settingsCarried, Ev.setting, entries, Entry.setting] using ih
 
+/-- The resumed log keeps the old protocol entries and the successful setting
+calls that were made during the tentative handshake. -/
+theorem resumedNext_entries {M : Type} (prev inc : Inc M) :
+    entries (resumedNext prev inc).log = entries prev.log.dropLast ++
+      (entries inc.own).filter Entry.setting := by
+  change entries (resumeCarried prev.log inc.own ++ []) = _
+  rw [List.append_nil, resumeCarried, Uniq.entries_append, carriedSettings_entries]
+
+/-- The saved connection resumes with the setting values of the live row. -/
+theorem resumedNext_read_settings {M : Type} (defaults : Settings) (prev inc : Inc M)
+    (x y : Rx) (mx my : RecvMore)
+    (hclose : prev.log.getLast? = some (.entry (.received x mx)))
+    (hcarry : inc.carried = reopenCarried prev.log y my) :
+    Settings.read defaults (entries (resumedNext prev inc).log) =
+      Settings.read defaults (entries inc.log) := by
+  change Settings.read defaults (entries (resumeCarried prev.log inc.own ++ [])) =
+    Settings.read defaults (entries (inc.carried ++ inc.own))
+  rw [List.append_nil, hcarry]
+  exact resumeCarried_read_latest defaults prev.log inc.own x y mx my hclose
+
+/-- An observer unchanged by each SET reads the resumed history exactly as
+it read the previous connection before the reopening SYN. -/
+theorem resumedNext_read_previous {M A : Type} (prev inc : Inc M)
+    (read : List (Entry M) → A)
+    (unchanged : ∀ tr t c, TcpLayerTopHandshakeUserTrace.IsStatusOrSetting c →
+      read (tr ++ [.user t c]) = read tr) :
+    read (entries (resumedNext prev inc).log) = read (entries prev.log.dropLast) := by
+  rw [resumedNext_entries]
+  let base := entries prev.log.dropLast
+  suffices stable : ∀ suffix : List (Entry M),
+      (∀ e ∈ suffix, e.setting = true) → read (base ++ suffix) = read base by
+    exact stable _ (fun e member => (List.mem_filter.mp member).2)
+  intro suffix
+  induction suffix using List.reverseRecOn with
+  | nil => simp
+  | append_singleton suffix e ih =>
+    intro settings
+    rw [← List.append_assoc]
+    have he := settings e (List.mem_append_right _ List.mem_cons_self)
+    cases e with
+    | user t c =>
+      have hc : TcpLayerTopHandshakeUserTrace.IsStatusOrSetting c := by
+        cases c <;> simp_all [Entry.setting, UserCall.isSetting,
+          TcpLayerTopHandshakeUserTrace.IsStatusOrSetting]
+      rw [unchanged _ t c hc]
+      exact ih (fun x hx => settings x (List.mem_append_left _ hx))
+    | _ => cases he
+
 private theorem entryTimesOk_iff_pairwise {M : Type} (es : List (Entry M)) :
     EntryTimesOk es ↔ es.Pairwise (fun x y => x.time ≤ y.time) := by
   rw [EntryTimesOk, List.pairwise_iff_getElem]
