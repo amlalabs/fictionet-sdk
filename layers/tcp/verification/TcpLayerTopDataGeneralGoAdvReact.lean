@@ -1561,6 +1561,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       held.2 = final.recv_cold.early_fin.val) ∧
     TcpLayerTopDataGeneralGoTextOpen.PendingFinReceiveGeometry (bufLaw laws) (runsLaw laws) c final ∧
     TcpLayerTopDataGeneralGoHost.SlotSenderGeometry laws config final ∧
+    TcpLayerTopDataGeneralGoAdvTail.OpenTailSettingsFrame c final ∧
     final.ack_owed = true ∧ final.owes = true ∧ ColdMaskSound final ∧
     Fld.ack_allowance_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     Fld.ack_timer_unacked.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
@@ -1627,7 +1628,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     exact selected
   have noUrgBit := TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_urg sg.flags)
     (segment.flags ▸ noUrg)
-  obtain ⟨_, _, _, _, finalSend, _, _, rtt, _, _, _, _, _, _, _, _, _, ackView, _, _, _, _⟩ :=
+  obtain ⟨_, _, _, _, finalSend, _, _, rtt, _, _, _, _, _, _, _, _, _, ackView, _, _, rowSettings, _, _⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env rowMatch slotWf.1
       slotWf.2.2.2.2.2.2.2.1 room (kept.1.trans kept.2.le) (by omega)
       segment noRst noSyn hasAck selectedAck selectedOpen establishedRow freshFin
@@ -1701,7 +1702,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     rw [show inc'.proto = _ from TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m es,
       show inc'.agreed = inc.agreed from rfl, cwnd]
     exact seen
-  exact ⟨quiet, finalState, pending, marker, keptFinal, backing, geometry, sender, ackOwed, owes, mask,
+  exact ⟨quiet, finalState, pending, marker, keptFinal, backing, geometry, sender, rowSettings, ackOwed, owes, mask,
     allowance, unacked, sndSync, written, sendBuffer, sentBefore, receive, needs, sync, buffer, early, urgent,
     clear, out⟩
 

@@ -36,6 +36,16 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataGeneralGoAdvTail
 
+/-- Settings and row identity preserved by an established receive. -/
+structure OpenTailSettingsFrame {B E : Type} (c row : conn.Conn B E) : Prop where
+  agreed : row.agreed = c.agreed
+  generation : row.generation = c.generation
+  ends : row.ends = c.ends
+  reset : row.reset = c.reset
+  settings : row.settings = c.settings
+  syn_retry_limit : row.retrans.r2_syn_ms = c.retrans.r2_syn_ms
+  timestamp_offset : row.send_cold.ts_offset = c.send_cold.ts_offset
+
 /-- The receive tail after `arrive_ack_with` answered `Go` with `c2`.
 The retained FIN case takes in-order text whose cap stops before the
 backing run. -/
@@ -88,6 +98,7 @@ theorem go_tail_keep {B E : Type}
     c'.user_timeout_ms = c2.user_timeout_ms ∧ c'.agreed = c2.agreed ∧
     c'.send_cold = c2.send_cold ∧
     ackView c' = ackView c2 ∧ c'.karn = c2.karn ∧ c2.state = .Established ∧
+    OpenTailSettingsFrame c c' ∧
     (c2.idle = .Off → c'.timers.idle = c2.timers.idle ∧ c'.keep_alive_at = c2.keep_alive_at ∧
       c'.user_timeout_at = c2.user_timeout_at ∧ c'.keep_alive_owed = c2.keep_alive_owed ∧
       c'.keep_alive_from = c2.keep_alive_from ∧ c'.last_heard = c2.last_heard) ∧
@@ -139,8 +150,8 @@ theorem go_tail_keep {B E : Type}
   have hA : isAcc = true := hacc_true L W isAcc hL hW hacc
   obtain ⟨hkeep, -⟩ := go_stage_rx lwB lwE env hest hgo hc3
     (hc4a hA) (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b
-  obtain ⟨h5recv, -, -, h5st, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    stageRing, stageRuns, stageFin⟩ := hkeep
+  obtain ⟨h5recv, -, -, h5st, agreement, generation, ends, -, -, -, -, _, reset, settings, _,
+    synRetry, timestampOffset, stageRing, stageRuns, stageFin⟩ := hkeep
   obtain ⟨-, -, hncl⟩ := htail hA
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
@@ -253,6 +264,7 @@ theorem go_tail_keep {B E : Type}
     rw [h5recv, stageFin]
   have textFrame : c6.state = .Established ∧ c6.rtt_config = c5.rtt_config ∧
       c6.agreed = c5.agreed ∧ IdleView c5 c6 ∧ sender c6 = sender c5 ∧
+      OpenTailSettingsFrame c c6 ∧
       c6.timers.persist = c5.timers.persist ∧
       c6.timers.time_wait = c5.timers.time_wait ∧
       (c6.timers.wake.val = min c6.timers.retransmit.val
@@ -274,7 +286,8 @@ theorem go_tail_keep {B E : Type}
       obtain ⟨-, -, -, -, -, -, -, -, -, -, -, rt, tw, per, idle, wake, -⟩ := take
       rw [shape]
       refine ⟨h5st, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, idle, rt, rfl, rfl, rfl⟩, ?_, per, tw, wake⟩
+        rfl, rfl, rfl, idle, rt, rfl, rfl, rfl⟩, ?_,
+        ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset⟩, per, tw, wake⟩
       dsimp only [sender, ackView]
       rw [per, tw]
     · have stops : CappedTextBeforeFinRun iR iM eR eM lwB lwE c5 sg textPosition := by
@@ -291,10 +304,11 @@ theorem go_tail_keep {B E : Type}
       rw [timers.shape]
       refine ⟨h5st, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, timers.idle, timers.retransmit, rfl, rfl, rfl⟩,
-        ?_, timers.persist, timers.time_wait, timers.wake⟩
+        ?_, ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset⟩,
+        timers.persist, timers.time_wait, timers.wake⟩
       dsimp only [sender, ackView]
       rw [timers.persist, timers.time_wait]
-  obtain ⟨h6st, e6cfg, e6agreed, v56, senderText, h6per, h6tw, h6wake⟩ := textFrame
+  obtain ⟨h6st, e6cfg, e6agreed, v56, senderText, rowSettings, h6per, h6tw, h6wake⟩ := textFrame
   obtain ⟨u, -, rfl⟩ := hncl (by rw [h6st]; intro hh; cases hh)
   have v : IdleView c3 { c6 with owes := c6.owes || tailOwes c6 u } :=
     ((h43.2.2.2.1.trans h54.2.2.2.1).trans v56).trans
@@ -309,7 +323,9 @@ theorem go_tail_keep {B E : Type}
   refine ⟨v.retransmit.trans h3rt, ?_, ?_, ?_, v.send.trans g_send, v.now.trans g_now, h6st,
     v.rtt.trans g_rtt, ?_, v.retrans.trans g_retrans, v.outstanding_since.trans g_os,
     v.reopen.trans g_reopen, v.idle.trans g_idle, v.keep_alive_ms.trans g_kam,
-    v.user_timeout_ms.trans g_utm, ?_, v.send_cold.trans g_cold, view, karn, stateAfterAck, fun hoff => ?_,
+    v.user_timeout_ms.trans g_utm, ?_, v.send_cold.trans g_cold, view, karn, stateAfterAck,
+    ⟨rowSettings.agreed, rowSettings.generation, rowSettings.ends, rowSettings.reset,
+      rowSettings.settings, rowSettings.syn_retry_limit, rowSettings.timestamp_offset⟩, fun hoff => ?_,
     fun hon hka hut hnb hiss hos => ?_⟩
   · show c6.timers.persist = _
     rw [h6per, h54.2.1, h43.2.1]
