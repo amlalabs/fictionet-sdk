@@ -99,7 +99,7 @@ def Config.ipv4ArpGroup (c : Config) (address : Bytes) : Bool :=
       (last.toNat % 4 == 3 && c.ipv4Broadcasts.contains address)
   | _ => false
 
-/-- An IPv4 sender or target naming a group is discarded before learning or replying. -/
+/-- An IPv4 group sender or target makes a decoded packet eligible for the station's discard step. -/
 def Config.discardsArpGroup (c : Config) (p : Arp.Packet) : Prop :=
   p.pro = etherTypeIPv4 ∧ (c.ipv4ArpGroup p.spa = true ∨ c.ipv4ArpGroup p.tpa = true)
 
