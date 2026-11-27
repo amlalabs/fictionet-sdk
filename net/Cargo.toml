@@ -37,6 +37,10 @@ bench-smoltcp-cc = ["smoltcp/socket-tcp-reno", "smoltcp/socket-tcp-cubic"]
 # For the against bench only: adds lwIP 2.1.3 rows (`LWIP_SRC` names its
 # release directory). Off by default.
 bench-lwip = ["dep:cc"]
+# The clause checker's recorder of the TCP layer (layers/tcp/src/trace.rs):
+# the socket set's host and its rows recorded as `fictionet-layer-tcp`'s
+# feature `trace` says. Off by default.
+trace = ["fictionet-layer-tcp/trace"]
 
 [dependencies]
 fictionet-codec = { path = "../codec" }

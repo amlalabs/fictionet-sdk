@@ -3256,8 +3256,10 @@ fn wrap_seed(
 ) -> Option<u64> {
     let near = case.send.total;
     (from..from + tries).find(|seed| {
-        let mut w = SimWire::new(kind, *seed, port, harness, &case.open, &case.send);
-        let segments = w.run(100, harness);
+        let segments = crate::untraced(|| {
+            let mut w = SimWire::new(kind, *seed, port, harness, &case.open, &case.send);
+            w.run(100, harness)
+        });
         segments.iter().find(|t| t.has(flag::SYN)).is_some_and(|t| {
             let to_wrap = u64::from(t.seq.wrapping_neg());
             to_wrap > near / 4 && to_wrap < near / 2
@@ -3462,6 +3464,11 @@ fn run_sim(pairing: Pairing, options: &Options) -> Vec<Cell> {
                     None => continue,
                 }
             }
+            crate::trace_label(&format!(
+                "difftest.send.{}.{}.seed{draw}",
+                pairing.heading().replace('>', "-"),
+                case.name
+            ));
             let mut w = SimWire::new(kind, seed, ports.0, ports.1, &case.open, &case.send);
             let (problems, notes, ..) = run_case(&mut w, &case, ports, draw);
             let events = w.take_events();

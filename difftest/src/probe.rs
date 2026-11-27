@@ -1132,6 +1132,11 @@ fn run_sim(pairing: Pairing, options: &Options) -> Vec<Cell> {
         let port = 25_000 + index as u16;
         let harness = 45_000 + index as u16;
         let config = peer_host(options.seed + 300 + index as u64);
+        crate::trace_label(&format!(
+            "difftest.probe.{}.{}",
+            pairing.heading().replace('>', "-"),
+            probe.name
+        ));
         let stack: Box<dyn Stack> = pairing.subject().make(&config);
         let mut target = SimTarget::new(stack, probe.role, port, harness);
         let mut ctx = Ctx {

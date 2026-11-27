@@ -1679,6 +1679,8 @@ impl<'a> SocketSet<'a> {
                 deferred_at: u64::MAX,
                 clock: 0,
                 link_mtu: (0, 0),
+                #[cfg(feature = "trace")]
+                trace: fictionet_layer_tcp::trace::HostTrace::net(),
             },
             udp: UdpState::new(),
             udp_addresses: UdpAddresses::NONE,
