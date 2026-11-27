@@ -761,7 +761,7 @@ within the limits and meets the rules, is refused. -/
     simp only [Result.ok.injEq, Prod.mk.injEq] at he
     obtain ⟨rfl, -⟩ := he
     exact hres ⟨emptyDns_fits, emptyDns_sender⟩)
-  (pin := 17461945394011148746)
+  (pin := 8850045676018226945)
 
 #rfc_acceptance DnsEncRows.emitter_fullEncoding
   (witness := ⟨emptyMsg, none0, emptyScratch, emptyDns, none0_bound, rfl,
