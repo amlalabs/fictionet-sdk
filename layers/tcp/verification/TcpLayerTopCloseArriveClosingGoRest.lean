@@ -544,9 +544,9 @@ section ProcRow
 open TcpLayerTopDataGeneralProcRow (ProcRowOk)
 
 /-- The rows of `slot_wf` of the processed CLOSING or LAST-ACK row that
-`close_go_procRowOk` takes as named inputs: the SACK scoreboard and the send
-window. The other rows come from `close_go_slot_rows` (what the ACK stage
-keeps), `close_go_fin_rows` (the FIN's place), the old row (`CloseGoKeep`:
+`close_go_procRowOk` takes as named inputs: the SACK scoreboard. The other
+rows come from `close_go_slot_rows` (what the ACK stage keeps),
+`close_go_window`, `close_go_fin_rows` (the FIN's place), the old row (`CloseGoKeep`:
 the receive side, ISS, SND.MAX, the Agreed, the generation),
 `TcpLayerTopCloseArriveClosingGoTimers.close_go_timer_clauses` (the timer and
 clock rows), the state (the CLOSED and LISTEN rows) and
@@ -554,7 +554,6 @@ clock rows), the state (the CLOSED and LISTEN rows) and
 structure CloseGoSlotRest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (row : conn.Conn Bf Rn) : Prop where
   sack_board : TcpLayerSackInv.SackBoardInv (runsLaw laws) row
-  window : row.send.window.val ≤ 1073741824
 
 /-- The clauses of `ProcRowOk` of the processed CLOSING or LAST-ACK row that
 `close_go_procRowOk` takes as named inputs, each stated as `ProcRowOk` states
@@ -687,6 +686,83 @@ theorem close_go_slot_rows {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     · simp only [h1, ↓reduceIte]; exact o_nm
 
 #print axioms close_go_slot_rows
+
+/-- **The send window row of `slot_wf` for the processed CLOSING or LAST-ACK
+row**: the ACK stage takes SND.WND from the segment (at most 65535 scaled by at
+most 14), keeps it, or shrinks it by the octets the ACK covers (RFC 9293
+section 3.10.7.4, fifth check: "If SND.UNA =< SEG.ACK =< SND.NXT, the send
+window should be updated"). -/
+theorem close_go_window {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
+    {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {seg : Segment}
+    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hst : c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
+    (hseg : SegRel sg seg)
+    (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
+    (hack : seg.header.flags.ack = true)
+    (hverd : rxVerd c seg = .accept)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
+        ok (arrive.Reply.None, c'))
+    (hnotw : seg.header.flags.fin = false ∨ c2.state ≠ .TimeWait) :
+    c'.send.window.val ≤ 1073741824 := by
+  obtain ⟨-, -, -, hshape, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTail.close_tail_keep (bufLaw laws) (runsLaw laws) env hst hrfin
+      hseg hrst hsyn hack hverd hgo hrun hnotw
+  have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
+  obtain ⟨-, -, -, -, -, -, o_wn, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+    -, -, -, -⟩ := (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
+  obtain ⟨ack, step', c2', hstep', -, hout, -, -, -, -, -, hwinp, -, -⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
+      (bufLaw laws) (runsLaw laws) c sg sack sack_len env.state env.cold env.send_buf env.sacked
+      env.iss_lo
+      (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded hflight
+  rw [hgo] at hstep'
+  obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
+  subst hs1 hs2
+  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
+    by_contra hn
+    have h1 := (hout (by omega)).1
+    cases h1
+  obtain ⟨hw1, hw2, -, -⟩ := hwinp hrange
+  have hsend : c'.send = c2.send := by rw [hshape]
+  rw [hsend]
+  have hw_lt : sg.window.val < 65536 := by have := sg.window.hBounds; simpa using this
+  have hp : 2 ^ c.agreed.send_shift.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by decide) env.send_shift
+  have hprod : sg.window.val * 2 ^ c.agreed.send_shift.val ≤ 1073741824 :=
+    calc sg.window.val * 2 ^ c.agreed.send_shift.val ≤ 65535 * 2 ^ 14 :=
+          Nat.mul_le_mul (by omega) hp
+      _ ≤ 1073741824 := by norm_num
+  by_cases hle : c.send.una.val ≤ ack.val
+  · obtain ⟨pos, -, hT, hF⟩ := hw1 hle
+    by_cases hs : c.send.una = c.send.iss ∧ c.send.una.val < ack.val
+    · rw [(hT (Or.inl hs)).1]; exact hprod
+    · cases hcb : (TcpProtoSpec.lt32 (UInt32.ofNat c.send.wl1.val) (UInt32.ofNat pos.val) ||
+          (decide (UInt32.ofNat c.send.wl1.val = UInt32.ofNat pos.val) &&
+           TcpProtoSpec.le32 (UInt32.ofNat c.send.wl2.val) (UInt32.ofNat ack.val))) with
+      | true => rw [(hT (Or.inr hcb)).1]; exact hprod
+      | false =>
+        rw [(hF hs hcb).1]
+        split_ifs <;> omega
+  · rw [(hw2 (by omega)).1]; exact o_wn
+
+#print axioms close_go_window
 
 open TcpLayerTopCloseArriveClosingGoMatch in
 /-- **`ProcRowOk` of the processed CLOSING or LAST-ACK row** (an acceptable
@@ -854,7 +930,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
           by have := k.una_ge; have hi := congrArg UScalar.val k.iss; omega,
           g_un, g_nm, by rw [k.max]; exact o_ml,
           by have := k.una_ge; have hx := congrArg UScalar.val k.max; omega,
-          slotRest.window, g_mw, by rw [k.agreed]; exact o_ss,
+          close_go_window hRows hslot env hst hrfin hseg hrst hsyn hack hverd hgo hrun hnotw, g_mw, by rw [k.agreed]; exact o_ss,
           by rw [k.agreed]; exact o_rs, by rw [k.recv]; exact o_cirs, by rw [k.recv]; exact o_in,
           by rw [k.recv]; exact hle, by rw [k.recv]; exact o_ew, by rw [k.recv, k.agreed]; exact o_es,
           by rw [k.recv]; exact o_el, g_rv, g_rb, t_rlo, t_rhi, t_kaf,
