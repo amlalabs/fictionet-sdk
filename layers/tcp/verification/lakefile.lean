@@ -990,6 +990,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopCloseArrivePeerFin
 @[default_target] lean_lib TcpLayerTopDataArriveDue
 @[default_target] lean_lib TcpLayerTopDataArriveDueClose
+@[default_target] lean_lib TcpLayerTopDataArriveDueKeep
 @[default_target] lean_lib TcpLayerTopTimersColdReset
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentDue
 @[default_target] lean_lib TcpLayerTopPhases
