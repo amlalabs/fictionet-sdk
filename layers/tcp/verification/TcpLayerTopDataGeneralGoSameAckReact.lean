@@ -272,7 +272,7 @@ theorem cw_list {β : Type} (f : List Event → β)
 /-- The groups of log observers that quiet reaction entries keep. -/
 def reactKept : List Obs :=
   [.names, .live, .owed, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd, .streams,
-    .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .pathRoom, .ackAllowance]
+    .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .pathRoom, .ackAllowance, .settingsRead]
 
 open TcpLayerTopDataGeneralGoAckObs (CwndOnly cwndOnly_proj sndState_cwnd txs_cwnd rxs_cwnd) in
 open TcpLayerTopDataGeneralGoAdvRow in
@@ -302,6 +302,10 @@ theorem react_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     first
     | exact False.elim ((by decide : _ ∉ reactKept) kept)
     | simp only [Obs.Kept, keptOf, appendOwn_agreed, appendOwn_start, hentries, hproto]
+  case settingsRead =>
+    apply settingsReads_append_noSettings
+    intro entry member
+    rcases hes entry member with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
   case names =>
     intro n hn
     rw [toHostLog_append, TcpLayerTopDataRfc.names_append]
