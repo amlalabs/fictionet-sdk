@@ -308,7 +308,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     subst hr
     obtain ⟨H, os, he, -⟩ := hm
     simp at he)
-  (pin := 5296879719575547135)
+  (pin := 14088715068269998251)
 
 #rfc_acceptance LinkRfc.nd_rejects_rfc
   (witness := ⟨Unit, viewU, (), rxU, rxU_wf, rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl,
@@ -329,7 +329,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
       core.option.Option.take] at hr
     subst hr
     exact hm .hostReceivedRs ⟨rxU_wf, .routerSolicitation, rfl, by simp [Link.Nd.broken, rxU]⟩)
-  (pin := 5124031976811620061)
+  (pin := 13928871860642948505)
 
 #rfc_acceptance LinkRfc.nd_put_message_rfc
   (witness := ⟨envRs, .RouterSolicitation, sl [], Link.Examples.rsIp, by decide, rs_dst_eq,
@@ -343,7 +343,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     subst hr
     exact hm (by decide) Link.Examples.soliciting .none [] Link.Examples.rsWire
       (by decide) rs_encodes_example)
-  (pin := 3951074167070375239)
+  (pin := 11350212427492879195)
 
 /-- Four zero octets. -/
 def zeros4 : Slice U8 := sl (List.replicate 4 0#u8)
@@ -430,7 +430,7 @@ mutant refuses every option, which the theorem rules out for an option
     rw [ok.injEq] at hr
     subst hr
     exact hm)
-  (pin := 15766486430337972262)
+  (pin := 1411987978236589445)
 
 /-! The Redirected Header quote rule (`LinkRowRedirect`). -/
 
@@ -477,18 +477,18 @@ for them:
   sends no Redirect (RFC 4861 section 8.3) and no RA, and nothing implements
   ESP.
 
-Left here, not covered:
+Also in `LinkInterfaceSpec` (host/interface configuration views and
+invariants used by `LinkWireSpec`, proved by `layers/link` rather than this
+codec):
 * `Link.Nd.Sender.WellFormed` and `Link.Nd.Receiver.WellFormed`: conditions
   on the sending or receiving interface (its MTU, its MAC, the addresses it
-  has assigned, proxies or is checking), part of `Nd.Encodes` and
-  `Nd.Valid`, so they stay in the wire spec. The codec takes the interface
-  as given: they are hypotheses of `nd_put_message_rfc`, `nd_receive_rfc`
-  and `nd_rejects_rfc`, and the layer proves its interface meets them
+  has assigned, proxies or is checking). The codec takes the interface as
+  given as hypotheses of `nd_put_message_rfc`, `nd_receive_rfc` and
+  `nd_rejects_rfc`, and the link layer proves its interface meets them
   (`LinkLayerNdWire.sender_wellFormed`,
   `LinkLayerReceive.view_receiver_calls`).
-* Not rules: `Link.Nd.Sender.assigned`, `Link.Nd.Sender.dadInProgress` and
-  `Link.Nd.Sender.proxied` are fields of the sender's record (its address
-  state), listed because they are propositions. -/
+* `Link.Nd.Sender.assigned`, `Link.Nd.Sender.dadInProgress` and
+  `Link.Nd.Sender.proxied`: address-state fields of `Link.Nd.Sender`. -/
 
 #rfc_coverage (spec := LinkWireSpec)
   Link.Arp.decode => LinkRfc.arp_decode_rfc
@@ -526,10 +526,5 @@ Left here, not covered:
   Link.Nd.fixedReservedZero => LinkRfc.nd_fixed_emit_rfc
   Link.Nd.linkAddrOk => LinkRows.nd_option_link_addr_rfc
   Link.Nd.optionSenderOk => LinkRfc.nd_put_option_rfc
-  Link.Nd.Receiver.WellFormed => not covered
-  Link.Nd.Sender.WellFormed => not covered
-  Link.Nd.Sender.assigned => not covered
-  Link.Nd.Sender.dadInProgress => not covered
-  Link.Nd.Sender.proxied => not covered
 
 end LinkAcceptance
