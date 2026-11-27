@@ -310,7 +310,7 @@ private theorem arrive_fin_est_preserves {B E : Type} (iR : core.convert.AsRef B
     obtain ⟨ha1, ha2, ha3, ha4⟩ := arm_idle_preserves iR iM eR eM _ c' h
     exact ⟨ha1.trans hs1_send, ha2, ha3, by rw [(Prod.mk.inj ha4).1, (Prod.mk.inj hs1_recv).1]; exact hiv⟩
 
-private theorem arrive_text_syn_ack {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+theorem arrive_text_syn_ack {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
     (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E)
     (sg : arrive.Seg) (bytes : Slice U8)
