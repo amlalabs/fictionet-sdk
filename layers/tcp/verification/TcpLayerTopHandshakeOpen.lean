@@ -833,7 +833,7 @@ theorem rowMatchesInc_set_ts_offset {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (ts_off : U32) (hm : RowMatchesInc lwB lwE l nm row inc) :
-    RowMatchesInc lwB lwE l nm { row with send_cold := { row.send_cold with ts_offset := ts_off } } inc := by
+    RowMatchesInc lwB lwE l nm { row with incarnation.send_cold := { row.send_cold with ts_offset := ts_off } } inc := by
   cases hm; constructor <;> assumption
 
 private theorem rowMatchesInc_of_set_ts_offset {Bf Rn : Type}
@@ -842,7 +842,7 @@ private theorem rowMatchesInc_of_set_ts_offset {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (ts_off : U32)
-    (hm : RowMatchesInc lwB lwE l nm { row with send_cold := { row.send_cold with ts_offset := ts_off } } inc) :
+    (hm : RowMatchesInc lwB lwE l nm { row with incarnation.send_cold := { row.send_cold with ts_offset := ts_off } } inc) :
     RowMatchesInc lwB lwE l nm row inc := by
   cases hm; constructor <;> assumption
 
@@ -859,7 +859,7 @@ theorem tcpTopRel_set_ts_offset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
     (hrows_eq : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      if j = at_ then ok (some { row with send_cold := { row.send_cold with ts_offset := ts_off } })
+      if j = at_ then ok (some { row with incarnation.send_cold := { row.send_cold with ts_offset := ts_off } })
       else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
     (hts_sync : HasFourTuple row.state →
       let net := match row.ends.network with
@@ -869,7 +869,7 @@ theorem tcpTopRel_set_ts_offset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
         (UInt16.ofNat row.ends.remote_port.val)) % 4294967296) :
     TcpTopRel mem laws config key s' l h := by
   obtain ⟨hf_key, hf_clk, hf_owed, hf_olen, hf_ost, hf_turn, hf_dm, hf_da, hf_rep, hf_adv⟩ := hfields
-  let row' : conn.Conn Bf Rn := { row with send_cold := { row.send_cold with ts_offset := ts_off } }
+  let row' : conn.Conn Bf Rn := { row with incarnation.send_cold := { row.send_cold with ts_offset := ts_off } }
   have hslot_uniq : ∀ r1 r2, SlotSome mem s at_ r1 → SlotSome mem s at_ r2 → r1 = r2 :=
     fun r1 r2 ⟨_, _, _, h1⟩ ⟨_, _, _, h2⟩ => Option.some.inj (ok_inj (h1.symm.trans h2))
   have hslot_cases : ∀ j rj, SlotSome mem s' j rj ↔
