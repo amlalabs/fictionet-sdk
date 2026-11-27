@@ -4,8 +4,9 @@
 //! RFC quotes against the vendored RFC texts, `cargo xtask review-doc`
 //! writes the review document of the top theorems, `cargo xtask lemmas` searches
 //! the declarations of the built Lean modules, `cargo xtask difftest` runs the
-//! differential tests of the TCP/IP stack, and the `ci-` commands run the
-//! merge queue.
+//! differential tests of the TCP/IP stack, `cargo xtask clause-traces`
+//! records the clause checker's traces of real runs, and the `ci-` commands
+//! run the merge queue.
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::env;
@@ -24,6 +25,7 @@ use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 mod ci;
+mod clause_traces;
 mod difftest;
 mod lemmas;
 mod mutants;
@@ -63,8 +65,9 @@ fn run() -> io::Result<()> {
         Some("review-doc") => review_doc::command(root, arguments),
         Some("lemmas") => lemmas::command(root, arguments),
         Some("difftest") => difftest::command(root, arguments),
+        Some("clause-traces") => clause_traces::command(root, arguments),
         _ => Err(Error::other(
-            "expected aeneas, verify, mutants, rfc-quotes, review-doc, lemmas or difftest; use --help for usage",
+            "expected aeneas, verify, mutants, rfc-quotes, review-doc, lemmas, difftest or clause-traces; use --help for usage",
         )),
     }
 }
@@ -344,10 +347,11 @@ fn target() -> io::Result<PathBuf> {
 fn help() -> io::Result<()> {
     writeln!(
         io::stdout().lock(),
-        "{USAGE}\n{}\n{}\n{}",
+        "{USAGE}\n{}\n{}\n{}\n{}",
         review_doc::USAGE,
         lemmas::USAGE,
-        difftest::USAGE
+        difftest::USAGE,
+        clause_traces::USAGE
     )
 }
 

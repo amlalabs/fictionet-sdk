@@ -1,0 +1,16 @@
+[package]
+name = "fictionet-layer-tcp-trace-derive"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+# A proc-macro crate: named `-derive`, like the others, so the translation
+# (xtask) leaves it out of the crates fictionet-layer-tcp uses.
+description = "The attribute that records the TCP layer's entry points for the clause checker (feature trace of fictionet-layer-tcp)."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+proc-macro = true

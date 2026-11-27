@@ -32,6 +32,7 @@ members = [
     "engines/ssh",
     "engines/dhcp",
     "layers/*",
+    "layers/tcp/trace-derive",
     "difftest",
     "difftest/guest",
 ]
