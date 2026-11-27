@@ -121,7 +121,7 @@ theorem go_trace_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Netwo
     hm.not_ended hm.not_awaiting_rst hm.not_pending_abort hla env.time_wait hports rfl
     (fun last hl => TcpLayerTopHandshakeReclaim.entry_time_le_of_proj htime last
       (List.mem_of_getLast? hl)) hsyn hsettled hrecv
-  obtain ⟨hca_rx, _hloss2, hloss5, hrtt_ok, hcong_ok, hcwnd_ok, hrep_new, hrtt_new⟩ := hreact
+  obtain ⟨hca_rx, hloss5, hrtt_ok, hcong_ok, hcwnd_ok, hrep_new, hrtt_new⟩ := hreact
   have hburst := TcpLayerTopDataProcBurst.proc_rx_react_burst_ok (optRtt := optRtt)
     (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)
     htr hm.no_pending_obl hact (fun waiting => by

@@ -26,7 +26,7 @@ report's `queueReport`, in the same order.
 
 * `AdvReactionOk`: the RFC justifications of the receive's own reactions,
   each as `proc_rx_react_burst_ok` states it (the congestion avoidance and
-  loss budgets of the newly acknowledged sends, the RTT witness, the
+  post-repair growth budgets of the newly acknowledged sends, the RTT witness, the
   congestion step, the window cut, and the obligations the new ACK opens:
   repair, RTT sample).
 * `go_slice_trace_adv`: the endpoint rules and no pending obligation after
@@ -74,7 +74,7 @@ def burstEs (t : Nat) (optRtt optUrg : Option Nat) (optCong : Option CongestionV
 
 /-- The RFC justifications of the reactions a processed arrival `x` owes after
 the log `tr`, exactly as `proc_rx_react_burst_ok` takes them: the
-congestion-avoidance and loss budgets of each send the ACK newly
+congestion-avoidance and post-repair growth budgets of each send the ACK newly
 acknowledges, the RTT witness, the congestion step, the window cut, and the
 obligations the ACK opens (a repair's congestion step, and for a once-sent
 segment an RTT sample since its send or in this reaction). -/
@@ -91,15 +91,6 @@ def AdvReactionOk {Message : Type} (lcfg : LocalConfig) (net : Network) (a : Agr
       | some (.congestion _ c), some pc =>
         if cubicOn (tr.take k) = false ∧ pc.ssthresh < pc.cwnd ∧ caGrowth a (tr.take k) = true then c.cwnd - pc.cwnd else 0
       | _, _ => 0).sum ≤ maxSmssInRange tr i (tr.length - 1)) ∧
-  (∀ i s n ep, i < tr.length → tr[i]? = some (.sent s n) →
-    streamSend a (proj (tr.take i)) s.seg = true → (lossEpisode a (tr.take i)).1 = some ep →
-    (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
-      lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
-    (((List.range tr.length).filter fun k => decide (i ≤ k) &&
-      (match tr[k]? with
-       | some (.sent z _) => streamSend a (proj (tr.take k)) z.seg && decide (0 < z.seg.segLen) &&
-           (lossEpisode a (tr.take k)).1.isSome
-       | _ => false)).length) ≤ max (ep.segments / 2) 1) ∧
   (∀ i s n rx0 m0, i < tr.length → tr[i]? = some (.received rx0 m0) →
     repairs a (tr.take i) rx0 = true →
     ∀ i', i < i' → i' < tr.length → tr[i']? = some (.sent s n) →
@@ -284,7 +275,7 @@ theorem go_slice_trace_open (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
   have hV := validTraceUntimed_snoc_process_open_lastAck htr.2.2.2.2.1
     hm.not_ended hm.not_awaiting_rst hm.not_pending_abort hla env.time_wait hports rfl
     (fun last hl => entry_time_le_proj htime last (List.mem_of_getLast? hl)) hsyn hsettled hrecv
-  obtain ⟨hca_rx, _hloss2, hloss5, hrtt_ok, hcong_ok, hcwnd_ok, hrep_new, hrtt_new⟩ := hreact
+  obtain ⟨hca_rx, hloss5, hrtt_ok, hcong_ok, hcwnd_ok, hrep_new, hrtt_new⟩ := hreact
   have hburst := TcpLayerTopDataProcBurst.proc_rx_react_burst_ok (optRtt := optRtt)
     (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)
     htr hm.no_pending_obl hact (fun waiting => by
