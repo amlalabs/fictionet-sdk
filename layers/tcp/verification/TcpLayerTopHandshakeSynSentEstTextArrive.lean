@@ -741,7 +741,7 @@ theorem arrive_synSent_synAck_textOut {M Bf Rn Rw Ow : Type}
     matched.in_names list hstart noProc matched.not_ended (by rw [phaseEq]; decide) hostTimes rfl
     specSynOn ports dispatch
     traceAll clock.symm (fun hcr => matched.our_syns_ws hcr) (by rw [hA]; exact hf.generation)
-    (by rw [hA]; exact hf.ends) (by rw [hA]; exact hf.state)
+    (by rw [hA]; exact hf.ends) (Or.inl (by rw [hA]; exact hf.state))
     (by
       rw [hA]
       show offered.now.val ≤ _

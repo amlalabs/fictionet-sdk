@@ -801,7 +801,7 @@ theorem arrive_synSent_synAck_bare {M Bf Rn Rw Ow : Type}
     (t := r.clock (l ++ prelude) effective) a' reads
     matched.in_names list hstart noProc matched.not_ended (by rw [phaseEq]; decide) hostTimes rfl
     specSynOn ports dispatch
-    traceAll clock.symm (fun hcr => matched.our_syns_ws hcr) hf.generation hf.ends hf.state
+    traceAll clock.symm (fun hcr => matched.our_syns_ws hcr) hf.generation hf.ends (Or.inl hf.state)
     (by
       show after.now.val ≤ _
       rw [clock, hf.now]
