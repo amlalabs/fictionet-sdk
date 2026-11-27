@@ -1099,6 +1099,35 @@ theorem sent_cold_spec {B E : Type}
     · exact hsc sc hb hba hend
   · exact hsc _ limits.1 limits.2.1 limits.2.2
 
+private theorem sent_cold_history_fields {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row sent : conn.Conn B E) (plan : output.Plan) (prevMax endSeq now : U64)
+    (run : output.Conn.sent_cold bR bM eR eM row plan prevMax endSeq now = ok sent) :
+    sent.incarnation.retrans.una_since = row.incarnation.retrans.una_since ∧
+      sent.incarnation.retrans.retransmissions = row.incarnation.retrans.retransmissions ∧
+      sent.incarnation.last_send = row.incarnation.last_send := by
+  have tailKeeps (before : conn.Conn B E)
+      (tail : sentColdTail bR bM eR eM before plan prevMax endSeq now = ok sent) :
+      sent.incarnation.retrans.una_since = before.incarnation.retrans.una_since ∧
+        sent.incarnation.retrans.retransmissions = before.incarnation.retrans.retransmissions ∧
+        sent.incarnation.last_send = before.incarnation.last_send := by
+    obtain ⟨actual, executed, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      lastSend, _, _, _, _, _, clock, _, count, _⟩ :=
+      sent_cold_tail_spec bR bM eR eM before plan prevMax endSeq now
+    rw [tail] at executed
+    obtain rfl := Result.ok_injective executed
+    exact ⟨clock, count, lastSend⟩
+  rw [sent_cold_eq] at run
+  split at run
+  · split at run
+    · obtain rfl := Result.ok_injective run
+      exact ⟨rfl, rfl, rfl⟩
+    · have kept := tailKeeps _ run
+      exact kept
+  · have kept := tailKeeps _ run
+    exact kept
+
 /-- The cold send keeps the retry clock and count. -/
 theorem sent_cold_retry_fields {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -1107,25 +1136,17 @@ theorem sent_cold_retry_fields {B E : Type}
     (run : output.Conn.sent_cold bR bM eR eM row plan prevMax endSeq now = ok sent) :
     sent.incarnation.retrans.una_since = row.incarnation.retrans.una_since ∧
       sent.incarnation.retrans.retransmissions = row.incarnation.retrans.retransmissions := by
-  have tailKeeps (before : conn.Conn B E)
-      (tail : sentColdTail bR bM eR eM before plan prevMax endSeq now = ok sent) :
-      sent.incarnation.retrans.una_since = before.incarnation.retrans.una_since ∧
-        sent.incarnation.retrans.retransmissions = before.incarnation.retrans.retransmissions := by
-    obtain ⟨actual, executed, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      _, _, _, _, _, _, clock, _, count, _⟩ :=
-      sent_cold_tail_spec bR bM eR eM before plan prevMax endSeq now
-    rw [tail] at executed
-    obtain rfl := Result.ok_injective executed
-    exact ⟨clock, count⟩
-  rw [sent_cold_eq] at run
-  split at run
-  · split at run
-    · obtain rfl := Result.ok_injective run
-      exact ⟨rfl, rfl⟩
-    · have kept := tailKeeps _ run
-      exact kept
-  · have kept := tailKeeps _ run
-    exact kept
+  obtain ⟨clock, count, _⟩ := sent_cold_history_fields bR bM eR eM row sent plan prevMax endSeq now run
+  exact ⟨clock, count⟩
+
+/-- Cold send bookkeeping leaves the last text-send clock alone. -/
+theorem sent_cold_last_send {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row sent : conn.Conn B E) (plan : output.Plan) (prevMax endSeq now : U64)
+    (run : output.Conn.sent_cold bR bM eR eM row plan prevMax endSeq now = ok sent) :
+    sent.incarnation.last_send = row.incarnation.last_send :=
+  (sent_cold_history_fields bR bM eR eM row sent plan prevMax endSeq now run).2.2
 
 /-- The native cold send updates the timer retransmission frontier unless
 initial-window-only work returns before the cold tail. -/
@@ -1191,6 +1212,7 @@ theorem sent_cold_timer_end {B E : Type}
   simpa only [tx, and_false, ↓reduceIte] using
     sent_cold_timer_end_readback bR bM eR eM row row' plan prev_max endSeq now run
 
+#print axioms sent_cold_last_send
 #print axioms sent_cold_timer_end_readback
 #print axioms sent_cold_timer_end
 
