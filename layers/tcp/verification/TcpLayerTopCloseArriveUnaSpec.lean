@@ -2023,6 +2023,258 @@ def PreviousLossCapOutcome (c : conn.Conn B E) (cg : congestion.Congestion) : Pr
   cg.cwnd.val ≤ (if isCubic c.settings.algorithm then cg.ssthresh.val
     else max (c.incarnation.congestion.cwnd.val / 2) cg.mss.val)
 
+private theorem cap_successive_loss_total (row : conn.Conn B E) (previous : congestion.Congestion)
+    (mssBound : row.incarnation.congestion.mss.val ≤ 65535) :
+    ∃ (window threshold : U64),
+      arrive.Conn.cap_successive_loss iR iM eR eM row row.incarnation.send.una
+        previous.cwnd previous.ssthresh = ok { row with
+          incarnation.congestion.cwnd := window, incarnation.congestion.ssthresh := threshold } ∧
+      (PrevLossCap row = false →
+        window = row.incarnation.congestion.cwnd ∧ threshold = row.incarnation.congestion.ssthresh) ∧
+      threshold.val ≤ row.incarnation.congestion.ssthresh.val ∧
+      (PrevLossCap row = true →
+        threshold.val = min row.incarnation.congestion.ssthresh.val
+          (max (previous.ssthresh.val - 1) (2 * row.incarnation.congestion.mss.val)) ∧
+        window.val = min threshold.val (match row.settings.algorithm with
+          | .Reno => max (previous.cwnd.val / 2) row.incarnation.congestion.mss.val
+          | .Cubic => if previous.cwnd > row.incarnation.congestion.mss
+            then previous.cwnd.val - 1 else previous.cwnd.val)) := by
+  let cur := row.incarnation.congestion
+  by_cases outside : (((row.incarnation.send_cold.prev_loss_end = 0#u64) ||
+      (row.incarnation.send.una < row.incarnation.send_cold.prev_loss_start)) ||
+      (row.incarnation.send.una >= row.incarnation.send_cold.prev_loss_end)) = true
+  · have off : PrevLossCap row = false := by
+      simp only [Bool.or_eq_true, decide_eq_true_eq] at outside
+      rcases outside with (empty | before) | after
+      · simp [PrevLossCap, empty]
+      · have notInside : ¬ row.incarnation.send_cold.prev_loss_start ≤ row.incarnation.send.una :=
+          not_le.mpr before
+        simp [PrevLossCap, notInside]
+      · have notInside : ¬ row.incarnation.send.una < row.incarnation.send_cold.prev_loss_end :=
+          not_lt.mpr after
+        simp [PrevLossCap, notInside]
+    refine ⟨cur.cwnd, cur.ssthresh, ?_, fun _ => ⟨rfl, rfl⟩, Nat.le_refl _, ?_⟩
+    · simp only [arrive.Conn.cap_successive_loss, outside, ↓reduceIte]
+      rfl
+    · simp [off]
+  · have on : PrevLossCap row = true := by
+      simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at outside
+      have ⟨⟨live, afterStart⟩, beforeEnd⟩ := outside
+      have start := le_of_not_gt afterStart
+      have finish := lt_of_not_ge beforeEnd
+      simp [PrevLossCap, live, start, finish]
+    obtain ⟨less, lessRun, lessValue⟩ := seq_sub0_spec previous.ssthresh 1#u64
+    have hmss : cur.mss.val ≤ 65535 := mssBound
+    obtain ⟨floor, floorRun, floorValue⟩ := ok_of_spec
+      (UScalar.mul_spec (x := 2#u64) (y := cur.mss) (by
+        rw [u64_max_eq]; change 2 * cur.mss.val ≤ _; omega))
+    obtain ⟨limit, limitRun, limitValue⟩ := seq_max64_total less floor
+    obtain ⟨th, thRun, thValue⟩ := seq_min64_total cur.ssthresh limit
+    have tv : th.val = min cur.ssthresh.val (max (previous.ssthresh.val - 1) (2 * cur.mss.val)) := by
+      rw [thValue, limitValue, lessValue, floorValue]; rfl
+    have bound : th.val ≤ cur.ssthresh.val := by rw [thValue]; exact Nat.min_le_left _ _
+    have choose : ∃ cap : U64,
+        (match row.settings.algorithm with
+          | .Reno => do
+              let half ← previous.cwnd / 2#u64
+              let upper ← seq.max64 half cur.mss
+              ok (congestion.Algorithm.Reno, upper)
+          | .Cubic => do
+              let upper ← if previous.cwnd > cur.mss then previous.cwnd - 1#u64 else ok previous.cwnd
+              ok (congestion.Algorithm.Cubic, upper)) = ok (row.settings.algorithm, cap) ∧
+        cap.val = (match row.settings.algorithm with
+          | .Reno => max (previous.cwnd.val / 2) cur.mss.val
+          | .Cubic => if previous.cwnd > cur.mss then previous.cwnd.val - 1 else previous.cwnd.val) := by
+      cases algorithm : row.settings.algorithm with
+      | Reno =>
+        obtain ⟨half, halfRun, halfValue⟩ := UScalar.div_spec (x := previous.cwnd) (y := 2#u64) (by decide)
+        obtain ⟨cap, capRun, capValue⟩ := seq_max64_total half cur.mss
+        refine ⟨cap, by simp only [halfRun, capRun, bind_ok], ?_⟩
+        rw [capValue, halfValue]; rfl
+      | Cubic =>
+        by_cases above : previous.cwnd > cur.mss
+        · have positive : cur.mss.val < previous.cwnd.val := above
+          obtain ⟨cap, capRun, capValue, _⟩ := ok_of_spec
+            (UScalar.sub_spec (x := previous.cwnd) (y := 1#u64) (by change 1 ≤ _; omega))
+          exact ⟨cap, by simp only [above, ↓reduceIte, capRun, bind_ok],
+            by simpa only [above, ↓reduceIte, show (1#u64).val = 1 from rfl] using capValue⟩
+        · exact ⟨previous.cwnd, by simp only [above, ↓reduceIte, bind_ok], by simp only [above, ↓reduceIte]⟩
+    obtain ⟨cap, capRun, capValue⟩ := choose
+    obtain ⟨wnd, wndRun, wndValue⟩ := seq_min64_total th cap
+    refine ⟨wnd, th, ?_, by simp [on], bound, fun _ => ⟨tv, wndValue.trans (congrArg (min th.val) capValue)⟩⟩
+    unfold arrive.Conn.cap_successive_loss
+    have inactive : ¬ (((row.incarnation.send_cold.prev_loss_end = 0#u64) ||
+        (row.incarnation.send.una < row.incarnation.send_cold.prev_loss_start)) ||
+        (row.incarnation.send.una >= row.incarnation.send_cold.prev_loss_end)) = true := outside
+    dsimp only [cur] at capRun floorRun thRun
+    simp only [inactive, Bool.false_eq_true, ↓reduceIte, lessRun, bind_ok, floorRun, limitRun, thRun]
+    refine (congrArg (fun x => Std.bind x _) capRun).trans ?_
+    simp only [bind_ok, uncurry_apply_pair, wndRun]
+
+/-- The additional SACK pass can enter recovery once the scoreboard marks the first segment lost. -/
+theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
+    (ece : Bool) (maskSound : ColdMaskSound row)
+    (board : TcpLayerSackInv.SackBoardInv lwE row)
+    (floor : seq.CYCLE.val ≤ row.incarnation.send.una.val)
+    (ceiling : row.incarnation.send.max.val ≤ seq.LIMIT.val)
+    (congestionOk : CongestionWf row.incarnation.congestion row.incarnation.cc.cubic) :
+    ∃ (next : conn.Conn B E) (edge : U64),
+      assemble.Runs.lost_edge eR eM row.sacked row.incarnation.congestion.mss = ok edge ∧
+      arrive.Conn.enter_sack_recovery iR iM eR eM row ece = ok next ∧
+      next = { row with
+        incarnation.congestion := next.incarnation.congestion,
+        incarnation.cc := next.incarnation.cc, incarnation.send_cold := next.incarnation.send_cold,
+        incarnation.cold_mask := next.incarnation.cold_mask, incarnation.resend := next.incarnation.resend } ∧
+      CongestionWf next.incarnation.congestion next.incarnation.cc.cubic ∧ ColdMaskSound next ∧
+      (next.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+        (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      (let before := row.incarnation
+       let after := next.incarnation
+       let stops := before.congestion.recovery ≠ .None ∨ before.send.una.val - 1 < before.congestion.recover.val ∨
+         before.send.max.val ≤ before.send.una.val ∨ edge.val ≤ before.send.una.val
+       (stops → next = row) ∧ (¬ stops →
+         after.congestion.recovery = .Fast ∧ after.resend = .First ∧
+         after.congestion.recover.val = before.send.max.val - 1 ∧
+         after.send_cold.loss_flight.val = before.send.max.val - before.send.una.val ∧
+         after.congestion.mss = before.congestion.mss ∧ after.send_cold.sack_resent = 0#u64 ∧
+         after.send_cold.ep_seg_sent = 0#u64 ∧
+         after.congestion.ssthresh.val ≤ lossThresholdFor (isCubic row.settings.algorithm)
+           (before.send.max.val - before.send.una.val - before.send_cold.limited_sent.val)
+           before.congestion.mss.val)) := by
+  let old := row.incarnation
+  obtain ⟨edge, edgeRun, _⟩ := runs_lost_edge_total eR eM lwE row.sacked old.send.una.val old.send.max.val
+    board ceiling old.congestion.mss congestionOk.1
+  let stops := old.congestion.recovery ≠ .None ∨ old.send.una.val - 1 < old.congestion.recover.val ∨
+    old.send.max.val ≤ old.send.una.val ∨ edge.val ≤ old.send.una.val
+  by_cases stopped : stops
+  · exact ⟨row, edge, edgeRun, enter_sack_recovery_no_change iR iM eR eM row ece edge edgeRun stopped,
+      rfl, congestionOk, maskSound, rfl, fun _ => rfl, fun entered => (entered stopped).elim⟩
+  have tests : old.congestion.recovery = .None ∧
+      old.congestion.recover.val ≤ old.send.una.val - 1 ∧
+      old.send.una.val < old.send.max.val ∧ old.send.una.val < edge.val := by
+    simpa only [stops, not_or, not_ne_iff, not_lt, not_le] using stopped
+  obtain ⟨previous, previousRun, previousValue⟩ := seq_sub0_spec old.send.una 1#u64
+  have afterLast : ¬ previous < old.congestion.recover := by
+    change ¬ previous.val < _
+    exact not_lt.mpr (by simpa [previousValue] using tests.2.1)
+  obtain ⟨flight, flightRun, flightValue⟩ := seq_sub0_spec old.send.max old.send.una
+  obtain ⟨dataFlight, dataRun, dataValue⟩ := seq_sub0_spec flight old.send_cold.limited_sent
+  obtain ⟨recover, recoverRun, recoverValue⟩ := seq_sub0_spec old.send.max 1#u64
+  have properFlight : congestion.flight old.send.una old.send.max = ok flight := flightRun
+  have start : ∃ (cg : congestion.Congestion) (cc : conn.Cc),
+      (match row.settings.algorithm with
+        | .Reno => do
+            let threshold ← congestion.loss_threshold dataFlight old.congestion.mss
+            ok ({ old.congestion with recovery := .None, ssthresh := threshold }, old.cc)
+        | .Cubic => do
+            let (cg, cb) ← congestion.cubic_on_loss { old.congestion with recovery := .None }
+              old.cc.cubic dataFlight
+            ok (cg, ({ cubic := cb } : conn.Cc))) = ok (cg, cc) ∧
+      cg.mss = old.congestion.mss ∧ cg.ssthresh.val =
+        lossThresholdFor (isCubic row.settings.algorithm) dataFlight.val old.congestion.mss.val := by
+    cases algorithm : row.settings.algorithm with
+    | Reno =>
+      obtain ⟨threshold, run, value⟩ := loss_threshold_total_spec dataFlight old.congestion.mss congestionOk.1
+      exact ⟨{ old.congestion with recovery := .None, ssthresh := threshold }, old.cc,
+        by simp only [run, bind_ok], rfl, by simpa [isCubic, lossThresholdFor, lossThreshold] using value⟩
+    | Cubic =>
+      obtain ⟨cg, cb, run, mss, _, _, _, _, _, threshold, _⟩ := cubic_on_loss_total_spec
+        { old.congestion with recovery := .None } old.cc.cubic dataFlight congestionOk.1
+      exact ⟨cg, { cubic := cb }, by simp only [run, bind_ok, uncurry_apply_pair], mss,
+        by simpa [isCubic, lossThresholdFor, Nat.mul_comm 7] using threshold⟩
+  obtain ⟨cg, cc, startRun, mss, threshold⟩ := start
+  let entered := { row with incarnation.congestion := { cg with cwnd := cg.ssthresh }, incarnation.cc := cc }
+  obtain ⟨window, th, cappedRun, _, cappedBound, _⟩ := cap_successive_loss_total iR iM eR eM entered
+    old.congestion (by change cg.mss.val ≤ 65535; rw [mss]; exact congestionOk.1)
+  let capped := { entered with incarnation.congestion.cwnd := window, incarnation.congestion.ssthresh := th }
+  have clamped : ∃ window' th' : U64,
+      (if ece then do
+        let window' ← seq.min64 window old.congestion.cwnd
+        let th' ← seq.min64 th old.congestion.ssthresh
+        ok { capped with incarnation.congestion.cwnd := window', incarnation.congestion.ssthresh := th' }
+       else ok capped) = ok { capped with
+        incarnation.congestion.cwnd := window',
+        incarnation.congestion.ssthresh := th' } ∧ th'.val ≤ th.val := by
+    cases ece
+    · exact ⟨window, th, rfl, Nat.le_refl _⟩
+    · obtain ⟨w, wr, _⟩ := seq_min64_total window old.congestion.cwnd
+      obtain ⟨t, tr, tv⟩ := seq_min64_total th old.congestion.ssthresh
+      exact ⟨w, t, by simp only [↓reduceIte, wr, tr, bind_ok], by rw [tv]; exact Nat.min_le_left _ _⟩
+  obtain ⟨window', th', clampRun, clampBound⟩ := clamped
+  let adjusted := { capped with incarnation.congestion.cwnd := window', incarnation.congestion.ssthresh := th' }
+  let limited := (old.cold_mask &&& conn.COLD_LIMITED) != 0#u8
+  let clearedMask := if limited then old.cold_mask &&& ~~~conn.COLD_LIMITED else old.cold_mask
+  let clearedCold := if limited then { old.send_cold with limited_sent := 0#u64, limited_credit := 0#u8 }
+    else old.send_cold
+  let cleared := { adjusted with incarnation.cold_mask := clearedMask, incarnation.send_cold := clearedCold }
+  have clearRun : conn.Conn.clear_limited_transmit iR iM eR eM adjusted = ok cleared := by
+    unfold conn.Conn.clear_limited_transmit
+    simp only [lift, bind_ok]
+    change (if limited then _ else _) = _
+    split <;> rename_i branch <;>
+      simp only [cleared, clearedMask, clearedCold, branch, Bool.false_eq_true, ↓reduceIte] <;> rfl
+  have clearDeferred : clearedMask.val &&& conn.COLD_DEFERRED.val = old.cold_mask.val &&& conn.COLD_DEFERRED.val := by
+    unfold clearedMask
+    split
+    · rw [UScalar.val_and, Nat.and_assoc]
+      have separate : (~~~conn.COLD_LIMITED : U8).val &&& conn.COLD_DEFERRED.val = conn.COLD_DEFERRED.val := by
+        unfold conn.COLD_LIMITED conn.COLD_DEFERRED
+        decide
+      rw [separate]
+    · rfl
+  let recovering := { cleared with
+    incarnation.congestion.recovery := .Fast,
+    incarnation.congestion.recover := recover, incarnation.send_cold.loss_flight := flight,
+    incarnation.send_cold.sack_resent := 0#u64 }
+  obtain ⟨budget, budgetRun⟩ := init_recovery_budget_total_spec iR iM eR eM recovering flight old.send.una old.send.max
+  let accounted := { recovering with
+    incarnation.send_cold.ep_seg_budget := budget,
+    incarnation.send_cold.ep_seg_sent := 0#u64, incarnation.send_cold.ep_partial := .NotYet,
+    incarnation.resend := .First }
+  obtain ⟨newMask, maskRun, deferred, sound⟩ := refresh_cold_mask_spec iR iM eR eM accounted
+  let next := { accounted with incarnation.cold_mask := newMask }
+  refine ⟨next, edge, edgeRun, ?_, rfl, ?_, sound, deferred.trans clearDeferred, ?_⟩
+  · have nonempty : ¬ old.send.max ≤ old.send.una := not_le.mpr tests.2.2.1
+    have lost : ¬ edge ≤ old.send.una := not_le.mpr tests.2.2.2
+    unfold arrive.Conn.enter_sack_recovery
+    simp only [show row.incarnation.congestion.recovery = .None from tests.1,
+      bind_ok, uncurry_apply_pair, ↓reduceIte]
+    rw [previousRun, bind_ok]
+    dsimp only [old] at afterLast nonempty edgeRun lost properFlight dataRun startRun recoverRun budgetRun
+    simp only [afterLast, Bool.false_eq_true, ↓reduceIte, nonempty, edgeRun, lost, properFlight, bind_ok,
+      dataRun]
+    refine (congrArg (fun x => Std.bind x _) startRun).trans ?_
+    simp only [bind_ok, uncurry_apply_pair]
+    refine (congrArg (fun x => Std.bind x _) cappedRun).trans ?_
+    rw [bind_ok]
+    refine (congrArg (fun x => Std.bind x _) clampRun).trans ?_
+    rw [bind_ok]
+    refine (congrArg (fun x => Std.bind x _) clearRun).trans ?_
+    rw [bind_ok, recoverRun, bind_ok]
+    refine (congrArg (fun x => Std.bind x _) budgetRun).trans ?_
+    rw [bind_ok]
+    exact maskRun
+  · refine ⟨by change cg.mss.val ≤ 65535; rw [mss]; exact congestionOk.1, ?_, ?_⟩
+    · change seq.CYCLE.val ≤ recover.val
+      rw [recoverValue]
+      change seq.CYCLE.val ≤ old.send.max.val - 1
+      have strict := tests.2.2.1
+      change seq.CYCLE.val ≤ old.send.una.val at floor
+      omega
+    · change recover.val < seq.LIMIT.val
+      rw [recoverValue]
+      change old.send.max.val - 1 < seq.LIMIT.val
+      have strict := tests.2.2.1
+      change old.send.max.val ≤ seq.LIMIT.val at ceiling
+      omega
+  · refine ⟨fun impossible => (stopped impossible).elim, fun _ => ?_⟩
+    refine ⟨rfl, rfl, ?_, flightValue, mss, rfl, rfl, ?_⟩
+    · change recover.val = old.send.max.val - 1
+      rw [recoverValue]; rfl
+    · change th'.val ≤ _
+      rw [← flightValue, ← dataValue, ← threshold]
+      exact clampBound.trans cappedBound
+
 private theorem limited_credit_total (mask credit : U8) (grant : Bool)
     (room : grant = true → credit < 2#u8) :
     ∃ mask' credit' : U8,
