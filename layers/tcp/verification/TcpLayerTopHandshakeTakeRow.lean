@@ -109,7 +109,7 @@ macro "read_general_take" : tactic => `(tactic| (
 
 -- The shared writeback proof for the selected state.
 set_option hygiene false in
-macro "take_selected_row" hst2:ident opening:ident "after" dispatch:tacticSeq : tactic => `(tactic| (
+macro "take_selected_row" hst2:ident opening:ident "with" dispatch:tacticSeq : tactic => `(tactic| (
   unfold TakeOut
   read_general_take
   all_goals
@@ -174,7 +174,7 @@ macro "take_selected_row" hst2:ident opening:ident "after" dispatch:tacticSeq : 
 
 set_option hygiene false in
 macro "take_row_proof" hst2:ident opening:ident : tactic => `(tactic| (
-  take_selected_row $hst2:ident $opening:ident after
+  take_selected_row $hst2:ident $opening:ident with
     rw [hfind, bind_ok]
     dsimp only
     rw [htick, bind_ok]
@@ -244,7 +244,7 @@ theorem take_general_after_tick_listen_room_spec {M Bf Rn Rw Ow : Type} (mem : m
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr := (room full).elim
   have opening (full : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed)) :
       Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false := (room full).elim
-  take_selected_row hst2 opening after
+  take_selected_row hst2 opening with
     rw [hfind, bind_ok]
     dsimp only
     rw [htick, bind_ok]
@@ -284,7 +284,7 @@ theorem take_general_after_tick_listen_spec {M Bf Rn Rw Ow : Type} (mem : memory
       (wr || opening) present ecr := by
   cases opening
   · simp only [Bool.or_false]
-    take_selected_row hst2 hopening after
+    take_selected_row hst2 hopening with
       rw [hfind, bind_ok]
       dsimp only
       rw [htick, bind_ok]
