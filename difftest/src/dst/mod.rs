@@ -315,18 +315,14 @@ pub fn classify(scenario: &Scenario, runs: &[(Pairing, Judged)]) -> Vec<Classifi
                 .all(|(_, _, j)| !j.findings.iter().any(|f| f.item == item));
             let first = rows.first().map(|r| r.1);
             if clean && rows.iter().any(|r| Some(r.1) != first) {
-                let spoilers = rows[0].2.classes[i]
-                    .1
+                let mut all: Vec<(&str, &str)> = rows
                     .iter()
-                    .map(|(r, _)| *r)
-                    .collect::<Vec<_>>()
-                    .join("+");
-                let rfc = rows[0].2.classes[i]
-                    .1
-                    .iter()
-                    .map(|(_, f)| *f)
-                    .collect::<Vec<_>>()
-                    .join("; ");
+                    .flat_map(|r| r.2.classes[i].1.iter().copied())
+                    .collect();
+                all.sort_unstable();
+                all.dedup();
+                let spoilers = all.iter().map(|(r, _)| *r).collect::<Vec<_>>().join("+");
+                let rfc = all.iter().map(|(_, f)| *f).collect::<Vec<_>>().join("; ");
                 found.push(Classified {
                     stack: "all",
                     verdict: Verdict::Allowed,
@@ -382,6 +378,8 @@ pub struct Distinct {
     pub seed: u64,
     /// How many seeds showed it.
     pub seeds: u64,
+    /// The first of them (at most 40).
+    pub seed_list: Vec<u64>,
     /// The scenario shrunk.
     pub shrunk: Option<String>,
 }
@@ -423,11 +421,17 @@ impl Summary {
             seen.push(k.clone());
             self.distinct
                 .entry(k)
-                .and_modify(|d| d.seeds += 1)
+                .and_modify(|d| {
+                    d.seeds += 1;
+                    if d.seed_list.len() < 40 {
+                        d.seed_list.push(seed);
+                    }
+                })
                 .or_insert(Distinct {
                     first: c,
                     seed,
                     seeds: 1,
+                    seed_list: vec![seed],
                     shrunk: None,
                 });
         }
@@ -634,6 +638,22 @@ fn print_frames(out: &world::Outcome) -> String {
     .into_iter()
     .map(|l| (0, l))
     .collect();
+    if std::env::var_os("DST_DELIVERED").is_some() {
+        for e in out.events.iter().filter(|e| !e.sent) {
+            let line = crate::wire::parse(&e.frame)
+                .map(|f| crate::wire::summary(&f))
+                .unwrap_or_default();
+            let to = if e.direction == crate::link::Direction::In {
+                ">S"
+            } else {
+                ">P"
+            };
+            lines.push((
+                e.time_us,
+                format!("{:>10.6} {to} {line}", e.time_us as f64 / 1e6),
+            ));
+        }
+    }
     for (t, l) in &out.injected_lines {
         lines.push((*t, format!("{:>10.6} N> {l}", *t as f64 / 1e6)));
     }
@@ -868,6 +888,9 @@ fn render(summary: &Summary, o: &DstOptions, started: Instant) -> String {
             c.pairing,
             c.detail
         );
+        if o.verbose {
+            let _ = writeln!(t, "  seeds: {:?}", d.seed_list);
+        }
         if let Some(s) = &d.shrunk {
             let _ = writeln!(t, "  shrunk:\n{}", indent(s));
         }

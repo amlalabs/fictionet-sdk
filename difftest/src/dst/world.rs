@@ -92,6 +92,9 @@ pub struct SubjectSide {
     pub aborted_in: Option<TcpState>,
     /// Settings the stack does not have per socket.
     pub unsupported: Vec<TcpSetting>,
+    /// Whether the socket entered LAST-ACK, CLOSING or TIME-WAIT while the
+    /// application had stopped reading.
+    pub paused_into_closing: bool,
     /// When the connection was over for this side.
     pub done_at: Option<i64>,
     pause_until: i64,
@@ -105,6 +108,20 @@ impl SubjectSide {
     #[must_use]
     pub fn state(&self) -> Option<TcpState> {
         self.states.last().map(|(_, s)| *s)
+    }
+
+    /// Notes the socket's state at `now`.
+    fn record(&mut self, now: i64, state: TcpState) {
+        if self.state() != Some(state) {
+            self.states.push((now, state));
+            if matches!(
+                state,
+                TcpState::LastAck | TcpState::Closing | TcpState::TimeWait
+            ) && now < self.pause_until
+            {
+                self.paused_into_closing = true;
+            }
+        }
     }
 
     /// Whether it ever was in `state`.
@@ -950,9 +967,7 @@ impl Apps<'_> {
                 continue;
             };
             let state = stack.tcp_state(socket);
-            if self.sides[i].state() != Some(state) {
-                self.sides[i].states.push((now, state));
-            }
+            self.sides[i].record(now, state);
             if scripting {
                 for (k, a) in conn.actions.iter().enumerate() {
                     if self.sides[i].fired[k] {
@@ -997,9 +1012,7 @@ impl Apps<'_> {
                 }
             }
             let state = stack.tcp_state(socket);
-            if side.state() != Some(state) {
-                side.states.push((now, state));
-            }
+            side.record(now, state);
             if side.done_at.is_none()
                 && !scripting
                 && (side.closed_in.is_some() || side.aborted_in.is_some())
