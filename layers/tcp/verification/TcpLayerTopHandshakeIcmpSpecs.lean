@@ -1392,6 +1392,15 @@ theorem seqInFlight_eq_false_of_outside_lift {M : Type} {a : Agreed} {p : List E
       cases flight
   · exact Bool.eq_false_iff.mpr flight
 
+/-- An out-of-flight quote is recorded without a path reduction. -/
+theorem icmpPathMtuOk_snoc_of_outside_flight {M : Type} {cfg : LocalConfig} {a : Agreed}
+    {tr : List (Entry M)} (old : IcmpPathMtuOk cfg a tr) (t : Nat) (ie : IcmpError M)
+    (outside : ie.seqInFlight a (proj tr) = false) :
+    IcmpPathMtuOk cfg a (tr ++ [.icmp t ie]) := by
+  apply icmpPathMtuOk_append_icmp old t ie []
+  · simp
+  · simp [IcmpError.pathMtuFeedback, outside, guard, Option.bind]
+
 /-- Hard ICMP restores a passive row to LISTEN and clears an active row.
 Both paths retain settings and allocations and refresh the cold mask. -/
 theorem hard_icmp_close_spec {B E : Type}
