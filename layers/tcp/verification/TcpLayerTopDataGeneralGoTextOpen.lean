@@ -287,7 +287,7 @@ theorem text_open_fin_from_queue {B E : Type}
   have noNativeFin : (sg.flags &&& arrive.FIN) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hseg.flags]; exact noFin)
   obtain ⟨beforeFin, afterFin, actual, call, _, _, _, _, _, finished, finalNext,
-      take, sameRing, emptyRuns, sameEdge, sameIrs⟩ :=
+      take, sameRing, emptyRuns, sameEdge, sameIrs, _⟩ :=
     TcpLayerTopCloseArriveTextSpec.arrive_text_reaches_backed_fin_with_bytes bR bM eR eM lwB lwE c sg bytes
       position textPosition c.recv.next.val nativeState mask ring runs kept edge oldFin positionRun
       textPositionRun inOrder newText noNativeFin fit backed
@@ -440,15 +440,16 @@ theorem advancing_ack_joins_retained_fin {B E : Type}
           (c.recv.edge.val - c.recv.next.val))
           ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))
         (c.recv_cold.early_fin.val - c.recv.next.val)) :
-    c2.send.una = ack ∧ reply = .None ∧
+    c2.send.una = ack ∧ reply = .None ∧ final.state = .CloseWait ∧
+    final.recv.fin = true ∧ final.recv.next.val = c.recv_cold.early_fin.val + 1 ∧
+    final.early.len = 0#usize ∧
     ∃ (input output beforeFin : conn.Conn B E),
       input.recv = c.recv ∧ input.recv_buffer = c.recv_buffer ∧ input.early = c.early ∧
       input.recv_cold.early_fin = c.recv_cold.early_fin ∧
       arrive.Conn.arrive_text iR iM eR eM input sg bytes = ok output ∧
-      final.state = output.state ∧ output.recv.fin = true ∧
-      output.recv.next.val = c.recv_cold.early_fin.val + 1 ∧ output.early.len = 0#usize ∧
+      final.recv = output.recv ∧ final.early = output.early ∧
       TcpLayerTopCloseArriveTextSpec.BackedFinReceiveBytes lwB lwE c beforeFin sg bytes textPosition ∧
-      output.recv_buffer = beforeFin.recv_buffer := by
+      final.recv_buffer = beforeFin.recv_buffer := by
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -483,7 +484,8 @@ theorem advancing_ack_joins_retained_fin {B E : Type}
       reply final c run noRst stamp checks (Or.inl ⟨noSyn, rfl⟩) hasAck
   rw [go] at ackRun
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj ackRun)
-  obtain ⟨noReply, _, input, output, textInput, _, _, _, entered, finalState, _⟩ := tail rfl
+  obtain ⟨noReply, _, input, output, textInput, _, _, _, entered, finalState, _, finalRecv,
+    finalRing, finalEarly⟩ := tail rfl
   obtain ⟨_, _, _, inputRecv, inputState, inputRing, inputRuns, inputMarker, inputMask⟩ :=
     entered (by rw [recv]; exact env.next_lim)
   have hr := inputRecv.trans recv
@@ -499,7 +501,7 @@ theorem advancing_ack_joins_retained_fin {B E : Type}
     rw [hr, hf]
     exact kept
   obtain ⟨beforeFin, _, actual, arrived, _, _, _, _, _, consumed, next, received, sameRing,
-    empty, _, _⟩ :=
+    empty, _, _, closes⟩ :=
     TcpLayerTopCloseArriveTextSpec.arrive_text_reaches_backed_fin_with_bytes iR iM eR eM lwB lwE
       input sg bytes position textPosition c.recv.next.val (Or.inl (inputState.trans state))
       (inputMask mask) (by rw [hb]; exact ring) (by rw [he, hr, hb]; exact runs)
@@ -509,8 +511,10 @@ theorem advancing_ack_joins_retained_fin {B E : Type}
   rw [textInput] at arrived
   obtain rfl := TcpLayerArrive.ok_inj arrived
   rw [ite_eq_left advancing] at una
-  refine ⟨una, noReply, input, output, beforeFin, hr, hb, he, hf, textInput, finalState, consumed,
-    by rw [next, hf], empty, ?_, sameRing⟩
+  refine ⟨una, noReply, finalState.trans (closes (inputState.trans state)),
+    by rw [finalRecv, consumed], by rw [finalRecv, next, hf], by rw [finalEarly, empty],
+    input, output, beforeFin, hr, hb, he, hf, textInput, finalRecv, finalEarly, ?_,
+    finalRing.trans sameRing⟩
   simpa only [TcpLayerTopCloseArriveTextSpec.BackedFinReceiveBytes, hr, hb, he, hf] using received
 
 #print axioms text_open_fin_from_queue

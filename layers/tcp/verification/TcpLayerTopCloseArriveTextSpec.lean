@@ -1736,7 +1736,8 @@ theorem take_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM) 
       final.recv_buffer = afterFin.recv_buffer ∧ final.early = afterFin.early ∧
       beforeFin.recv.fin = false ∧
       beforeFin.recv.edge = c.recv.edge ∧ beforeFin.recv.irs = c.recv.irs ∧
-      final.recv.edge = afterFin.recv.edge ∧ final.recv.irs = afterFin.recv.irs := by
+      final.recv.edge = afterFin.recv.edge ∧ final.recv.irs = afterFin.recv.irs ∧
+      final.state = afterFin.state := by
   have finAhead : c.recv.next.val ≤ c.recv_cold.early_fin.val := kept.1
   have finInside : c.recv_cold.early_fin.val < c.recv.edge.val := kept.2
   have early : c.early.len ≠ 0#usize := by
@@ -1950,7 +1951,8 @@ theorem take_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM) 
         rw [ite_eq_left_of_eq_true _ _ (eq_true writtenAt),
           ite_eq_right_of_eq_false _ _ (eq_false held), Nat.add_sub_cancel_left, sliced]
   refine ⟨decide (capped = offered), beforeFin, afterFin, final, ?_,
-    finRun, stored, state, sender, now, done, finNext, ringBytes, rfl, rfl, beforeFresh, beforeEdge, beforeIrs, rfl, rfl⟩
+    finRun, stored, state, sender, now, done, finNext, ringBytes, rfl, rfl, beforeFresh,
+    beforeEdge, beforeIrs, rfl, rfl, rfl⟩
   have notAhead : ¬ position > c.recv.next := by change ¬ c.recv.next.val < position.val; omega
   have notSkipped : ¬ skipped ≥ seg.text := by change ¬ seg.text.val ≤ skipped.val; omega
   have noFlag : ((0#u8) != 0#u8) = false := by decide
@@ -2609,7 +2611,8 @@ theorem arrive_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM
       final.recv.fin = true ∧ final.recv.next.val = c.recv_cold.early_fin.val + 1 ∧
       BackedFinReceiveBytes lwB lwE c beforeFin seg bytes textPos ∧
       final.recv_buffer = beforeFin.recv_buffer ∧ final.early.len = 0#usize ∧
-      final.recv.edge = c.recv.edge ∧ final.recv.irs = c.recv.irs := by
+      final.recv.edge = c.recv.edge ∧ final.recv.irs = c.recv.irs ∧
+      (c.state = .Established → final.state = .CloseWait) := by
   have stateSelf : { c with incarnation.state := c.state } = c := by cases c; rfl
   have stateRun : (match c.state with
       | .Closed => ok (conn.State.Closed, false) | .Listen => ok (conn.State.Listen, false)
@@ -2658,7 +2661,7 @@ theorem arrive_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM
     exact Nat.sub_pos_of_lt (Nat.lt_of_le_of_lt keptS.1 keptS.2)
   obtain ⟨whole, beforeFin, afterFin, final, taken, finish, beforeNext, beforeState,
       beforeSend, beforeNow, consumed, next, storage, finalBuffer, finalRuns, beforeFresh,
-      beforeEdge, beforeIrs, finalEdge, finalIrs⟩ :=
+      beforeEdge, beforeIrs, finalEdge, finalIrs, finalState⟩ :=
     take_text_reaches_backed_fin_with_bytes iR iM eR eM lwB lwE s seg bytes textPos lo
       (by rw [sRing]; exact ringWf) (by rw [sEarly, sNext, sEdge, sRing]; exact runs)
       keptS (by rw [sEdge]; exact edge.le) (sFin.trans fresh)
@@ -2679,11 +2682,25 @@ theorem arrive_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM
     exact Nat.lt_trans kept.2 edge
   obtain ⟨ringAfterFin, runsAfterFin, edgeAfterFin, irsAfterFin⟩ :=
     arrive_fin_open_receive_frame actualState beforeFresh beforeBound finish
+  have closes : c.state = .Established → final.state = .CloseWait := by
+    intro established
+    have beforeEstablished := (beforeState.trans sState).trans established
+    obtain ⟨actual, run, _, completed⟩ := arrive_fin_spec iR iM eR eM beforeFin beforeBound
+    rw [finish] at run
+    obtain rfl := TcpLayerArrive.ok_inj run
+    obtain ⟨_, _, _, _, _, response, _⟩ := completed beforeFresh
+    obtain ⟨off, on⟩ := response beforeEstablished
+    rw [finalState]
+    cases idle : beforeFin.idle with
+    | Off => rw [off idle]
+    | On =>
+      obtain ⟨_, _, same, _⟩ := on idle
+      rw [same]
   refine ⟨beforeFin, afterFin, final, ?_, finish, beforeNext, beforeState.trans sState,
     beforeSend.trans sSend, beforeNow.trans sNow, consumed, next, storage',
     finalBuffer.trans ringAfterFin, by rw [finalRuns, runsAfterFin],
     finalEdge.trans (edgeAfterFin.trans (beforeEdge.trans sEdge)),
-    finalIrs.trans (irsAfterFin.trans (beforeIrs.trans sIrs))⟩
+    finalIrs.trans (irsAfterFin.trans (beforeIrs.trans sIrs)), closes⟩
   have noFlag : ((0#u8) != 0#u8) = false := by decide
   have urgentRun' : (if (((seg.flags &&& arrive.URG) != 0#u8) && true) && (¬ c.recv.fin) then
       arrive.Conn.note_urgent iR iM eR eM c seg c.recv.next else ok c) = ok s := by
