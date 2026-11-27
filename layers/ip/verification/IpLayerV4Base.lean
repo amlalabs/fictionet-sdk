@@ -28,7 +28,7 @@ def specOf (dst : List UInt8) : fictionet_interface_datagrams.Specific → Optio
   | .Destination => some dst
   | .Own4 a => some (wire a.val)
   | .Unknown => none
-  | .Acquiring => some dst
+  | .Acquiring => none
 
 /-- How an IPv4 `Datagram (Slice U8)` stands for `rfc/ip`'s `Received`. -/
 def ReadDatagram4 (d : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -2228,34 +2228,14 @@ theorem datagram_acquiring_native {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   unfold v4.datagram v4.may_report4
   cases link <;> simp [hshift, lift]
 
-theorem datagram_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (hok : ConfigOk c e4 e6 g4 g6)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s4 : Slice Cidr4)
-    (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
-    (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
-    (h : fictionet_proto_ip.ipv4.Header) (cast : v4.Cast4)
-    (link : fictionet_interface_packets.LinkCast) (pkt : Slice U8)
-    (w : List UInt8) (hw : WellFormed4 w) (hwh : Whole4 w) (hp1 : v4Protocol w ≠ 1)
-    (hpkt : wire pkt.val = datagram4 w)
-    (hhl : h.header_len.val = v4HeaderLen w) (htl : h.total_len.val = v4TotalLength w)
-    (hsrc : h.source.val = v4Src w) (hdst : h.destination.val = v4Dst w)
-    (hcast_ne : cast ≠ .Not) (hcast_acq : cast ≠ .Acquiring)
-    (haddr : Addressed4 (hostOf c e4 e6 g4 g6) w (castOf link))
-    (hours : cast = .Ours ↔ Addressed4 (hostOf c e4 e6 g4 g6) w (castOf link) ∧ IsLocal4 e4 h.destination ∧ link ≠ .Broadcast)
-    (hbc : cast = .Broadcast ↔ Addressed4 (hostOf c e4 e6 g4 g6) w (castOf link) ∧ IsBcast4 e4 h.destination ∧ ¬ IsLocal4 e4 h.destination) :
-    ∃ dg, v4.datagram mem host h cast link pkt = ok dg ∧
-      dg.packet = pkt ∧ dg.link = link ∧
-      ∃ spec interfaces, SpecDest (hostOf c e4 e6 g4 g6) false (destination4 w) spec ∧
-        InterfaceAddresses (hostOf c e4 e6 g4 g6) false interfaces ∧
-        ReadDatagram4 dg (received4 (hostOf c e4 e6 g4 g6) w (castOf link) spec interfaces) := by
-  have hdir_nm : ∀ e ∈ e4, e.«prefix».val < 31 → (directed e).toNat ≠ 4294967295 :=
-    fun e he hp => (hok.2.2.2.2.2.1 e he).2.2.2.2.1 hp
-  have hgroup4_mc : ∀ d, IsGroup4 g4 d → d.val / 2 ^ 28 = 14 := by
-    intro d hd; rcases hd with h1 | h2
-    · omega
-    · exact (hok.2.2.2.2.2.2.2.1 d h2).1
+private theorem datagram4_readback_fields (w : List UInt8) (hw : WellFormed4 w)
+    (h : fictionet_proto_ip.ipv4.Header) (hhl : h.header_len.val = v4HeaderLen w)
+    (htl : h.total_len.val = v4TotalLength w) :
+    source4 (datagram4 w) = source4 w ∧ destination4 (datagram4 w) = destination4 w ∧
+    slice (datagram4 w) (v4HeaderLen w) (v4TotalLength w - v4HeaderLen w) = payload4 w ∧
+    passedOptions4 (datagram4 w) = passedOptions4 w ∧ v4Tos (datagram4 w) = v4Tos w ∧
+    (UScalar.cast .U32 h.header_len : U32).val = v4HeaderLen w ∧
+    (UScalar.cast .U32 h.total_len : U32).val = v4TotalLength w := by
   have htl_le : v4TotalLength w ≤ w.length := hw.2.2.2.2.1
   have h20_le : 20 ≤ v4TotalLength w := by have := hw.2.2.1; have := hw.2.2.2.1; omega
   have hhl_le : v4HeaderLen w ≤ v4TotalLength w := hw.2.2.2.1
@@ -2284,6 +2264,61 @@ theorem datagram_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     rw [UScalar.cast_val_eq, htl]; exact Nat.mod_eq_of_lt (by
       have := IpLayerWire.beNat_lt w 2 2; unfold v4TotalLength be16
       change beNat w 2 2 < 4294967296; omega)
+  exact ⟨hsrc_w, hdst_w, hpay_w, hopt_w, htos_w, hhl_u32, htl_u32⟩
+
+/-- An acquisition datagram is read with its original address in the IPv4
+header and with no host-specific address. -/
+theorem datagram_acquiring_readback {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostConfig)
+    (h : fictionet_proto_ip.ipv4.Header) (link : fictionet_interface_packets.LinkCast)
+    (pkt : Slice U8) (w : List UInt8) (interfaces : List (List UInt8))
+    (hw : WellFormed4 w) (hpkt : wire pkt.val = datagram4 w)
+    (hhl : h.header_len.val = v4HeaderLen w) (htl : h.total_len.val = v4TotalLength w)
+    (dest : (cfg.broadcast4 (destination4 w) || zero4 (destination4 w)) = false)
+    (source : cfg.broadcast4 (source4 w) = false) :
+    ∃ dg, v4.datagram mem host h .Acquiring link pkt = ok dg ∧ dg.packet = pkt ∧
+      ReadDatagram4 dg { received4 cfg w (castOf link) none interfaces with replyAllowed := false } := by
+  obtain ⟨hs, hd, hp, ho, ht, hstart, hend⟩ := datagram4_readback_fields w hw h hhl htl
+  refine ⟨_, datagram_acquiring_native mem host h link pkt, rfl, ?_⟩
+  unfold ReadDatagram4 received4
+  exact ⟨by rw [hpkt, hs], by rw [hpkt, hd], rfl,
+    by rw [hpkt, hstart, hend, hp], by rw [hpkt, ho], by rw [hpkt, ht],
+    rfl, dest, rfl, source, rfl, rfl⟩
+
+theorem datagram_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (hok : ConfigOk c e4 e6 g4 g6)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (s4 : Slice Cidr4)
+    (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
+    (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
+    (h : fictionet_proto_ip.ipv4.Header) (cast : v4.Cast4)
+    (link : fictionet_interface_packets.LinkCast) (pkt : Slice U8)
+    (w : List UInt8) (hw : WellFormed4 w) (hwh : Whole4 w) (hp1 : v4Protocol w ≠ 1)
+    (hpkt : wire pkt.val = datagram4 w)
+    (hhl : h.header_len.val = v4HeaderLen w) (htl : h.total_len.val = v4TotalLength w)
+    (hsrc : h.source.val = v4Src w) (hdst : h.destination.val = v4Dst w)
+    (hcast_ne : cast ≠ .Not) (hcast_acq : cast ≠ .Acquiring)
+    (haddr : Addressed4 (hostOf c e4 e6 g4 g6) w (castOf link))
+    (hours : cast = .Ours ↔ Addressed4 (hostOf c e4 e6 g4 g6) w (castOf link) ∧ IsLocal4 e4 h.destination ∧ link ≠ .Broadcast)
+    (hbc : cast = .Broadcast ↔ Addressed4 (hostOf c e4 e6 g4 g6) w (castOf link) ∧ IsBcast4 e4 h.destination ∧ ¬ IsLocal4 e4 h.destination) :
+    ∃ dg, v4.datagram mem host h cast link pkt = ok dg ∧
+      dg.packet = pkt ∧ dg.link = link ∧
+      ∃ spec interfaces, SpecDest (hostOf c e4 e6 g4 g6) false (destination4 w) spec ∧
+        InterfaceAddresses (hostOf c e4 e6 g4 g6) false interfaces ∧
+        ReadDatagram4 dg (received4 (hostOf c e4 e6 g4 g6) w (castOf link) spec interfaces) := by
+  have hdir_nm : ∀ e ∈ e4, e.«prefix».val < 31 → (directed e).toNat ≠ 4294967295 :=
+    fun e he hp => (hok.2.2.2.2.2.1 e he).2.2.2.2.1 hp
+  have hgroup4_mc : ∀ d, IsGroup4 g4 d → d.val / 2 ^ 28 = 14 := by
+    intro d hd; rcases hd with h1 | h2
+    · omega
+    · exact (hok.2.2.2.2.2.2.2.1 d h2).1
+  obtain ⟨hsrc_w, hdst_w, hpay_w, hopt_w, htos_w, hhl_u32, htl_u32⟩ :=
+    datagram4_readback_fields w hw h hhl htl
+  have htl_le : v4TotalLength w ≤ w.length := hw.2.2.2.2.1
+  have h20_le : 20 ≤ v4TotalLength w := by have := hw.2.2.1; have := hw.2.2.2.1; omega
+  have hhl_le : v4HeaderLen w ≤ v4TotalLength w := hw.2.2.2.1
   obtain ⟨mr, hmr, hmr_eq⟩ : ∃ mr, v4.may_report4 h.source cast link = ok mr ∧
       mr = mayReport4 (hostOf c e4 e6 g4 g6) w (castOf link) := by
     unfold v4.may_report4
