@@ -23,6 +23,8 @@ require layerUdp from "../../layers/udp/verification"
 require linkSpec from "../../rfc/link"
 require protoIpSpec from "../../rfc/ip"
 require protoTcpSpec from "../../rfc/tcp"
+require protoUdpSpec from "../../rfc/udp"
+require rfcForm from "../../core/verification/rfc-form"
 
 package stackProofs where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -35,3 +37,6 @@ package stackProofs where
 
 -- Differential-testing fix proofs (link owed_up drain, poll wake, short-frame pad boundary).
 @[default_target] lean_lib StackDifftest
+
+-- Whole stack compatibility over the layer theorems.
+@[default_target] lean_lib StackHeadlineJoinCore
