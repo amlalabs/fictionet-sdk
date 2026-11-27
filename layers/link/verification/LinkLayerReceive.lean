@@ -1274,7 +1274,8 @@ theorem cache_is_router_in_loop_spec (cache : Slice nd.Neighbour6) (address : U1
     (k : Nat) (at' : Usize) (hk : cache.val.length - at'.val = k) (hle : at'.val ≤ cache.val.length) :
     nd.cache_is_router_in_loop cache address at' =
       ok ((cache.val.drop at'.val).any fun n =>
-        n.address == address && match n.entry.router with | .No => false | .Yes => true) := by
+        (decide (n.address = address) && decide (¬ n.failed = true)) &&
+          match n.entry.router with | .No => false | .Yes => true) := by
   induction k generalizing at' with
   | zero =>
     have heq : at'.val = cache.val.length := by omega
@@ -1290,36 +1291,27 @@ theorem cache_is_router_in_loop_spec (cache : Slice nd.Neighbour6) (address : U1
       simp only [Slice.index_usize, Slice.getElem?_Usize_eq, hlt, getElem?_pos]; rfl
     rw [hget, Std.bind_ok]
     rw [List.drop_eq_getElem_cons hlt, List.any_cons]
-    cases hr : cache.val[at'.val].entry.router with
-    | No =>
-      simp only [Std.bind_ok, Bool.and_false, ↓reduceIte, Bool.false_or]
-      obtain ⟨at1, hat1, hat1v⟩ := LinkStationSend.ok_of_spec
-        (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
-      have hat1v' : at1.val = at'.val + 1 := by simpa using hat1v
-      rw [hat1, Std.bind_ok]
-      have := ih at1 (by omega) (by omega)
-      simpa [hat1v'] using this
-    | Yes =>
-      simp only [Std.bind_ok, Bool.and_true]
-      by_cases he : cache.val[at'.val].address = address
-      · simp only [he, decide_true, ↓reduceIte]
-        change ok true = ok ((cache.val[at'.val].address == address) || _)
-        congr 1; simp [he]
-      · have hbeq : (cache.val[at'.val].address == address) = false := beq_false_of_ne he
-        simp only [he, decide_false, Bool.false_eq_true, ↓reduceIte]
-        change _ = ok ((cache.val[at'.val].address == address) || _)
-        rw [hbeq, Bool.false_or]
-        obtain ⟨at1, hat1, hat1v⟩ := LinkStationSend.ok_of_spec
-          (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
-        have hat1v' : at1.val = at'.val + 1 := by simpa using hat1v
-        rw [hat1, Std.bind_ok]
-        have := ih at1 (by omega) (by omega)
-        rwa [hat1v'] at this
+    obtain ⟨next, add, nextVal⟩ := LinkStationSend.ok_of_spec
+      (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
+    have nextIndex : next.val = at'.val + 1 := by simpa using nextVal
+    have tail := ih next (by omega) (by omega)
+    rw [nextIndex] at tail
+    cases hr : cache.val[at'.val].entry.router <;>
+      by_cases hfailed : cache.val[at'.val].failed = true <;>
+      by_cases heq : cache.val[at'.val].address = address <;>
+      simp [hr, hfailed, heq, add, Std.bind_ok, tail] <;>
+      first
+      | exact Or.inl ⟨heq, Bool.eq_false_iff.mpr hfailed⟩
+      | intro ha hf
+        first
+        | exact (heq ha).elim
+        | exact Bool.noConfusion (hfailed.symm.trans hf)
 
 theorem cache_is_router_in_spec (cache : Slice nd.Neighbour6) (address : U128) :
     nd.cache_is_router_in cache address =
       ok (address != 0#u128 && cache.val.any fun n =>
-        n.address == address && match n.entry.router with | .No => false | .Yes => true) := by
+        (decide (n.address = address) && decide (¬ n.failed = true)) &&
+          match n.entry.router with | .No => false | .Yes => true) := by
   unfold nd.cache_is_router_in
   by_cases hz : address = 0#u128
   · simp [hz]
@@ -1331,8 +1323,7 @@ theorem cache_is_router_in_spec (cache : Slice nd.Neighbour6) (address : U128) :
 theorem view_receiver_calls {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (ownSl : Slice nd.Own) (hownSl : ownSl.val = s.nd.own.val.take s.nd.own_len.val)
-    (hlive : ∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val)
-    (hfailed_router : ∀ n ∈ s.nd.cache.val, n.failed = true → n.entry.router = .No) :
+    (hlive : ∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val) :
     let v : ndwire.View :=
       { own := ownSl, dests := s.nd.dests.to_slice, cache := s.nd.cache.to_slice,
         routers := s.nd.routers.to_slice }
@@ -1548,7 +1539,8 @@ theorem view_receiver_calls {c : _root_.Link.Calls.Config} {s : ArrayLink}
                   · have hne : ip6Of r.address ≠ ip6Of h := fun e => hr (ip6Of_inj e)
                     simp [hr, hne]
               have hcr_eq : (h != 0#u128 && s.nd.cache.to_slice.val.any fun n =>
-                  n.address == h && match n.entry.router with | .No => false | .Yes => true) =
+                  (decide (n.address = h) && decide (¬ n.failed = true)) &&
+                    match n.entry.router with | .No => false | .Yes => true) =
                   (q.nd.cache (LinkWire.ip6 h.val)).any (·.isRouter) := by
                 rw [hip, inv.cache_eq]
                 simp only [Array.val_to_slice]
@@ -1592,26 +1584,30 @@ theorem view_receiver_calls {c : _root_.Link.Calls.Config} {s : ArrayLink}
                           (by rw [hnh]; exact hh0) (by rw [hEq]; exact hh0)
                           (by rw [hnh, hEq])
                       subst hieq; rfl
-                    have hno : n.entry.router = .No →
+                    have hno : n.failed = true ∨ n.entry.router = .No →
                         (s.nd.cache.val.any fun n =>
-                          n.address == h && match n.entry.router with | .No => false | .Yes => true) = false := by
-                      intro hr
+                          (decide (n.address = h) && decide (¬ n.failed = true)) &&
+                    match n.entry.router with | .No => false | .Yes => true) = false := by
+                      intro rejected
                       rw [List.any_eq_false]
                       intro n' hn'
                       by_cases hEq : n'.address = h
-                      · rw [honly n' hn' hEq]; simp [hr]
+                      · rw [honly n' hn' hEq]
+                        rcases rejected with failed | host
+                        · simp [failed]
+                        · simp [host]
                       · simp [hEq]
                     cases hfl : n.failed with
                     | true =>
                       simp only [Option.bind_some, hfl, ↓reduceIte, Option.any_none]
-                      exact hno (hfailed_router n hmem hfl)
+                      exact hno (Or.inl hfl)
                     | false =>
                       simp only [Option.bind_some, hfl, Bool.false_eq_true, ↓reduceIte, Option.any_some, readEntry]
                       cases hr : n.entry.router with
                       | Yes =>
                         rw [List.any_eq_true]
-                        exact ⟨n, hmem, by simp [hnh, hr]⟩
-                      | No => simpa using hno hr
+                        exact ⟨n, hmem, by simp [hnh, hr, hfl]⟩
+                      | No => simpa using hno (Or.inr hr)
               rw [halive_eq, hrt_eq, hcr_eq]
               cases ((q.nd.routers (LinkWire.ip6 h.val)).isSome || (q.nd.cache (LinkWire.ip6 h.val)).any (·.isRouter)) with
               | true => exact ⟨some h, by simp, by simp⟩
@@ -3031,8 +3027,7 @@ theorem read_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (hstart : 40 ≤ env.start.val) (hlt : env.start.val < env.end.val)
     (hend : env.end.val ≤ p.val.length) (hsize : env.end.val - env.start.val ≤ 65535)
     (ownSl : Slice nd.Own) (hownSl : ownSl.val = s.nd.own.val.take s.nd.own_len.val)
-    (hlive : ∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val)
-    (hfailed_router : ∀ n ∈ s.nd.cache.val, n.failed = true → n.entry.router = .No) :
+    (hlive : ∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val) :
     let ip : _root_.Link.Nd.IpFields :=
       { src := ip6Of env.source, dst := ip6Of env.destination,
         hopLimit := env.hop_limit.val,
@@ -3050,7 +3045,7 @@ theorem read_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
             (_root_.Link.Calls.mtus os).foldl (fun m x => if 1280 ≤ x ∧ x ≤ 1500 then x else m) cur =
               if rd.mtu = 0#u32 then cur else rd.mtu.val) := by
   intro ip icmp
-  obtain ⟨hcalls, hmtu_v, hmtu_rx, hwf⟩ := view_receiver_calls inv ownSl hownSl hlive hfailed_router
+  obtain ⟨hcalls, hmtu_v, hmtu_rx, hwf⟩ := view_receiver_calls inv ownSl hownSl hlive
   let v : ndwire.View :=
     { own := ownSl, dests := s.nd.dests.to_slice, cache := s.nd.cache.to_slice,
       routers := s.nd.routers.to_slice }
