@@ -89,6 +89,7 @@ package layerTcp where
 -- Path row facts carried next to RowMatchesInc (path_sync, mss_path, path floor; SMSS <= smssCap).
 @[default_target] lean_lib TcpLayerTopRowPath
 @[default_target] lean_lib TcpLayerTopRowPathNative
+@[default_target] lean_lib TcpLayerTopRowSack
 
 -- Base case (Tcp.new -> TcpTopRel) and Check B2 closed witness (tcp_starts_net_default).
 @[default_target] lean_lib TcpLayerTopStart
