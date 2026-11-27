@@ -1818,14 +1818,14 @@ theorem visit_rows (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
     {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply} {v : Dns.Name}
     (hv : Visits MI ask s rp at_ len first s' rp' v) :
     ∀ (A0 : List Dns.RR), AG MI config held .Answer A0 s rp → NameIn MI s rp at_ len →
-      rp.rcode = responder.write.NOERROR → (first = false → rp.aa = true) →
-      ZonesNested (dataOf MI s).zones → ∀ L', Built MI s' rp' L' →
+      rp.rcode = responder.write.NOERROR → (first = false → rp.aa = true) → ∀ L', Built MI s' rp' L' →
       ∀ p (hp : p < (zoneRows MI s).length), ((zoneRows MI s)[p]'hp).class = rp.qclass →
         (zoneOf MI s p ((zoneRows MI s)[p]'hp)).1.Contains v →
         AbsentRows (zoneOf MI s p ((zoneRows MI s)[p]'hp)) rp.qtype rp'.rcode rp'.aa L'.an v := by
   induction hv with
   | here hf hm hnl =>
-    intro A0 hI hn hrc haa hnest L' hb' p hp hcls hc
+    intro A0 hI hn hrc haa L' hb' p hp hcls hc
+    have hnest : ZonesNested (dataOf MI _).zones := DnsResponderStore.StoreGood.zonesNested MI (ag_good hI)
     cases hf with
     | done h1 =>
       exact step_rows MI hlaw ask hI hm hrc haa hnl hnest h1 (Or.inl rfl) (fun _ => ⟨rfl, rfl⟩)
@@ -1834,15 +1834,105 @@ theorem visit_rows (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
       exact step_rows MI hlaw ask hI hm hrc haa hnl hnest h1 (Or.inr ⟨_, _, rfl⟩) (fun h => by cases h)
         (fun a l h => by cases h; exact hf') L' hb' p hp hcls hc
   | later h1 hv' ih =>
-    intro A0 hI hn hrc haa hnest L' hb' p hp hcls hc
+    intro A0 hI hn hrc haa L' hb' p hp hcls hc
     rename_i s0 rp0 at0 len0 first0 s1 rp1 a l s'' rp'' v0
     obtain ⟨g1, rc1, aa1, hn1⟩ := (one_name_ag MI hlaw hI _ _ hn hrc _ ask h1).2 _ _ rfl
     obtain ⟨hk, hqt, hqc⟩ := one_name_keeps MI hlaw (ag_good hI) (ag_staged_le hI) _ _ hn _ ask h1
     have haa1 : rp1.aa = true := by rw [aa1]; cases first0 <;> simp [haa]
     obtain ⟨t, t2, rfl, -, -⟩ := hk
-    have := ih A0 g1 hn1 rc1 (fun _ => haa1) hnest L' hb' p hp (by rw [hqc]; exact hcls) hc
+    have := ih A0 g1 hn1 rc1 (fun _ => haa1) L' hb' p hp (by rw [hqc]; exact hcls) hc
     rw [hqt] at this
     exact this
+
+/-! ## The SOA a negative answer carries, against the zone's SOAs -/
+
+theorem sameRR_symm' {a b : Dns.RR} (h : Dns.SameRR a b) : Dns.SameRR b a := by
+  obtain ⟨⟨h1, h2, h3, h4, h5⟩, h6⟩ := h
+  exact ⟨⟨DnsResponderStore.eqv_symm h1, h2.symm, h3.symm, h4.symm, fun h30 => (h5 (h3 ▸ h30)).symm⟩, h6.symm⟩
+
+theorem sameRR_trans' {a b c : Dns.RR} (h1 : Dns.SameRR a b) (h2 : Dns.SameRR b c) : Dns.SameRR a c := by
+  obtain ⟨⟨a1, a2, a3, a4, a5⟩, a6⟩ := h1
+  obtain ⟨⟨b1, b2, b3, b4, b5⟩, b6⟩ := h2
+  exact ⟨⟨DnsResponderStore.eqv_trans a1 b1, a2.trans b2, a3.trans b3, a4.trans b4,
+    fun h30 => (a5 h30).trans (b5 (a3 ▸ h30))⟩, a6.trans b6⟩
+
+theorem sameRR_ttl (y : Dns.RR) (t : Fin (2 ^ 32)) : Dns.SameRR y { y with ttlRaw := t } :=
+  ⟨⟨DnsResponderStore.eqv_refl _, rfl, rfl, rfl, fun _ => rfl⟩, rfl⟩
+
+/-- A held zone's apex is in the zone: its cuts are strictly below it. -/
+theorem contains_apex (MI : responder.Memory M Z R B O S X) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} (hg : DnsResponderStore.StoreGood MI config s) (p : Nat)
+    (hp : p < (zoneRows MI s).length) {n : Dns.Name}
+    (hn : Dns.Name.Equiv n (zoneOf MI s p ((zoneRows MI s)[p]'hp)).1.origin) :
+    (zoneOf MI s p ((zoneRows MI s)[p]'hp)).1.Contains n := by
+  obtain ⟨-, -, -, hcuts, -⟩ := (hg.zones _ (DnsResponderStore.zoneOf_mem MI s p hp)).1
+  refine ⟨DnsResponderStore.below_of_eqv hn, fun c hc hb => ?_⟩
+  obtain ⟨-, hco, hne, -⟩ := hcuts c hc
+  have h1 : Dns.Name.AtOrBelow (zoneOf MI s p ((zoneRows MI s)[p]'hp)).1.origin c :=
+    DnsResponderStore.below_congr hn (DnsResponderStore.eqv_refl _) hb
+  have hco' : Dns.Name.canon (zoneOf MI s p ((zoneRows MI s)[p]'hp)).1.origin <:+ Dns.Name.canon c := hco
+  have h1' : Dns.Name.canon c <:+ Dns.Name.canon (zoneOf MI s p ((zoneRows MI s)[p]'hp)).1.origin := h1
+  exact hne (List.IsSuffix.eq_of_length h1' (le_antisymm h1'.length_le hco'.length_le))
+
+/-- The RR of a held zone's SOA row is owned by the zone's origin. -/
+theorem soa_name (MI : responder.Memory M Z R B O S X) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} (hg : DnsResponderStore.StoreGood MI config s) (z : Nat)
+    (hzl : z < (zoneRows MI s).length)
+    (hsl : ((zoneRows MI s)[z]'hzl).soa.val < (recordRows MI s).length) {y : Dns.RR}
+    (hy : rrOf (octetsOf MI s) ((recordRows MI s)[((zoneRows MI s)[z]'hzl).soa.val]'hsl) = some y) :
+    y.name = (zoneOf MI s z ((zoneRows MI s)[z]'hzl)).1.origin := by
+  obtain ⟨rs, hrs, -, -, hown, hownl⟩ := (hg.zoneRowsOk z hzl).soa
+  have hrs' : (recordRows MI s)[((zoneRows MI s)[z]'hzl).soa.val]'hsl = rs :=
+    Option.some.inj ((List.getElem?_eq_getElem hsl).symm.trans hrs)
+  obtain ⟨y', hy'⟩ := hg.rows _ (List.getElem_mem hsl)
+  have e : y' = y := by rw [hy'.rr] at hy; exact Option.some.inj hy
+  subst e
+  have h1 := hy'.owner
+  rw [hrs', hown, hownl] at h1
+  have h2 := origin_at MI hg z hzl
+  have := (DnsResponderStore.nameAt_of h1).symm.trans (DnsResponderStore.nameAt_of h2)
+  exact Option.some.inj this
+
+/-- The SOA `negative_soa` sends, `sent`, against every SOA of the zone at
+its origin, `source`: `source` has the SOA's fields with the same MINIMUM,
+`sent` is the same RR (one SOA per zone, `ZoneStructure`), and its TTL is
+the lesser of `source`'s TTL (one per RRSet, RFC 2181 5.2) and the clamped
+MINIMUM: the conclusion of `Dns.NegativeSoaTtl` (RFC 2308 3). -/
+theorem soa_sent (MI : responder.Memory M Z R B O S X) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} (hg : DnsResponderStore.StoreGood MI config s) (p : Nat)
+    (hp : p < (zoneRows MI s).length) {y : Dns.RR}
+    (hy : y ∈ (zoneOf MI s p ((zoneRows MI s)[p]'hp)).2.2) (hyt : y.type.val = Dns.RRType.soa)
+    (hyn : Dns.Name.Equiv y.name (zoneOf MI s p ((zoneRows MI s)[p]'hp)).1.origin)
+    {mn rn : Dns.Name} {ser rf rt ex mi : Fin (2 ^ 32)} (hyr : y.rdata = .soa mn rn ser rf rt ex mi)
+    {sent : Dns.RR} (hsent : sent = { y with ttlRaw := sent.ttlRaw })
+    (httl : sent.ttlRaw.val = min y.ttl (Dns.ttlClamp mi.val)) :
+    ∀ source ∈ (zoneOf MI s p ((zoneRows MI s)[p]'hp)).2.2, source.type.val = Dns.RRType.soa →
+      Dns.Name.Equiv source.name (zoneOf MI s p ((zoneRows MI s)[p]'hp)).1.origin →
+      ∃ mn' rn' ser' rf' rt' ex' mi', source.rdata = .soa mn' rn' ser' rf' rt' ex' mi' ∧
+        Dns.SameRR source sent ∧ sent.ttlRaw.val = min source.ttl (Dns.ttlClamp mi'.val) := by
+  intro source hs hst hsn
+  obtain ⟨-, -, ⟨s0, hs0, -, -, -, huniq⟩, -⟩ := (hg.zones _ (DnsResponderStore.zoneOf_mem MI s p hp)).1
+  have hfy := zone_rr_facts MI hg p hp y hy
+  have hfs := zone_rr_facts MI hg p hp source hs
+  have h0s := huniq source hs (contains_apex MI hg p hp hsn) hfs.1 hst
+  have h0y := huniq y hy (contains_apex MI hg p hp hyn) hfy.1 hyt
+  have hsy : Dns.SameRR source y := sameRR_trans' (sameRR_symm' h0s) h0y
+  have hcanon := hsy.2
+  rw [hyr] at hcanon
+  obtain ⟨mn', rn', ser', rf', rt', ex', mi', hsr, hmi⟩ : ∃ mn' rn' ser' rf' rt' ex' mi',
+      source.rdata = .soa mn' rn' ser' rf' rt' ex' mi' ∧ mi' = mi := by
+    cases hr : source.rdata <;> rw [hr] at hcanon <;> simp [Dns.RData.canon] at hcanon
+    case soa mn' rn' ser' rf' rt' ex' mi' => exact ⟨mn', rn', ser', rf', rt', ex', mi', rfl, hcanon.2.2.2.2.2.2⟩
+  have held : ∀ x ∈ (zoneOf MI s p ((zoneRows MI s)[p]'hp)).2.2, x ∈ (dataOf MI s).held := by
+    intro x hx
+    obtain ⟨j, hj, -, hjr⟩ := (DnsResponderStore.mem_zoneRRs MI s p x).mp hx
+    exact held_of_row MI s j hj hjr
+  have httl' : y.ttlRaw = source.ttlRaw := hg.ttls y (held y hy) source (held source hs) (sameRR_symm' hsy).1
+  refine ⟨mn', rn', ser', rf', rt', ex', mi', hsr, ?_, ?_⟩
+  · rw [hsent]; exact sameRR_trans' hsy (sameRR_ttl y _)
+  · rw [httl, hmi]
+    unfold Dns.RR.ttl
+    rw [httl']
 
 end DnsResponderLookupAbsent
 
@@ -1857,3 +1947,4 @@ end DnsResponderLookupAbsent
 #print axioms DnsResponderLookupAbsent.follows_ag
 #print axioms DnsResponderLookupAbsent.step_rows
 #print axioms DnsResponderLookupAbsent.visit_rows
+#print axioms DnsResponderLookupAbsent.soa_sent
