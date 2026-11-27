@@ -17,12 +17,16 @@ segment is not taken (`synRecv_arm_untaken`); else the row runs
 a crossing SYN,ACK, `classify_unsent` reads the run, and `unsent_of_outcome`
 takes the outcome by its arm (`TcpLayerTopHandshakeSynRecvUnsentArms`).
 
-Named premise past `connected_synRecv_of_routes`' own: `hfresh`, three facts
-of a row whose SYN,ACK has not gone that no invariant carries yet: ISS is the
-placeholder `start_sending` seats (`seat_iss 0`, ISS = CYCLE), RCV.WND is the
-unscaled one `accept_syn`'s `offer_syn_window` offers (at most 65535), and the
-row awaits no crossing SYN,ACK (`Crossing::Awaited` is set only once our SYN
-went, `arrive_syn_sent`, and `start_sending` clears it).
+Named premise past `connected_synRecv_of_routes`' own: `hfresh`, two facts of
+a row whose SYN,ACK has not gone (`RowReads.unsent_wnd`,
+`RowReads.unsent_crossing`): RCV.WND is the unscaled one `accept_syn`'s
+`offer_syn_window` offers (at most 65535), and the row awaits no crossing
+SYN,ACK (`Crossing::Awaited` is set only once our SYN went, `arrive_syn_sent`,
+and `start_sending` clears it). The route needs no fact of ISS: the ISS may be
+the CYCLE placeholder or one `prepare` seated (`seat_syn_iss`) before the layer
+below took the SYN,ACK, and the reset for SEG.ACK = 0 is `<SEQ=0>` either way;
+with the reset ring full it is dropped and the segment is offered back
+(`unsent_arm_replyRst0_full`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -94,7 +98,9 @@ theorem unsent_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
     (hnot : ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true))
     (uenv : UnsentEnv { row with now := eff } inc.agreed inc.proto rs)
-    (hiss : row.send.iss = seq.CYCLE)
+    (hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
+    (hbytes_eq : segIn.bytes = tcpOcts bytes.val)
     (hsegrel : SegRel sg seg)
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -172,15 +178,23 @@ theorem unsent_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
       rw [← hflags]; exact hack
     have hle2 : s2.owed_len.val ≤ ((owedLaw laws).view s2.owed).length := by
       rw [F.owed_len, F.owed]; exact hRel.clock_inv.owed_len_le
-    have huna : ({ row with now := eff } : conn.Conn Bf Rn).send.una = seq.CYCLE :=
-      uenv.una_iss.trans hiss
-    have hroom2 := room_of_replyRst0 laws s2 at_ { row with now := eff } sg wr F.at2 hsr huna
-      hrstF hackF hack0 hrw hnot hle2
-    have hroom : s.owed_len.val < ((owedLaw laws).view s.owed).length := by
-      rw [F.owed_len, F.owed] at hroom2; exact hroom2
-    exact unsent_arm_replyRst0 hRel F hsr hslot haddr hnet_of hbytes hsyns hce hunicast hbelow_eq
-      hloc_eq hretRoute hseg_hdr hroom hR hRows hNB hDue hcs_nm hm hnetI uenv hack0 (by exact hopen)
-      hrecv hack
+    by_cases hroom2 : s2.owed_len.val < ((owedLaw laws).view s2.owed).length
+    · have hroom : s.owed_len.val < ((owedLaw laws).view s.owed).length := by
+        rw [F.owed_len, F.owed] at hroom2; exact hroom2
+      exact unsent_arm_replyRst0 hRel F hsr hslot haddr hnet_of hbytes hsyns hce hunicast hbelow_eq
+        hloc_eq hretRoute hseg_hdr hroom hR hRows hNB hDue hcs_nm hm hnetI uenv hack0 (by exact hopen)
+        hrecv hack
+    · -- The ring is full and the take's check answered `false`: the reset is dropped.
+      have hfull : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) := by
+        apply UScalar.eq_of_val_eq
+        rw [Slice.len_val]
+        omega
+      have hwr0 : Tcp.row_would_owe_reset mem s2 at_ sg = ok false := by
+        cases wr with
+        | false => exact hrw hfull
+        | true => exact absurd ⟨hfull, rfl⟩ hnot
+      exact unsent_arm_replyRst0_full F hRel hslot hsr hprep hfull hwr0 hrec_raw hflags hbytes_eq
+        hbelow_eq htake_arr hrstF hackF hopen
 
 /-- The unsent route with no timer due and no crossing SYN,ACK awaited (see
 the module comment). -/
@@ -227,7 +241,7 @@ theorem unsent_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
     (hret : segIn.facts.returnRoute = none)
     (hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (hunsent : row.send.max.val ≤ row.send.iss.val)
-    (hfresh : row.send.iss = seq.CYCLE ∧ row.recv.edge.val - row.recv.next.val ≤ 65535)
+    (hwnd : row.recv.edge.val - row.recv.next.val ≤ 65535)
     (hchallenge : ∀ inc : Inc Msg,
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
@@ -287,7 +301,7 @@ theorem unsent_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
   · have heff := F.eff_eq
     have hn : row.now.val ≤ eff.val := by
       rw [heff]; exact Nat.le_trans (hRel.clock_inv.row_now_le at_ row hslot) (Nat.le_max_right _ _)
-    obtain ⟨rs, uenv⟩ := unsentEnv_of_slot hRows hR hslot hsr hgl hm hunsent hfresh.2 eff
+    obtain ⟨rs, uenv⟩ := unsentEnv_of_slot hRows hR hslot hsr hgl hm hunsent hwnd eff
     have hsr1 : ({ row with now := eff } : conn.Conn Bf Rn).state = .SynReceived := hsr
     have timedSlot := TcpLayerTopHandshakeSynRecvEndNextListenSlot.slotWf_now_bump
       (TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows hslot) hn
@@ -322,7 +336,7 @@ theorem unsent_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
       rw [hseg_hdr]
     exact unsent_of_outcome F hRel hR hRows hNB hDue hslot hsr hcs_nm hm haddr hnet_of hbytes hsyns
       hce (hbcast_eq.symm.trans hnot_broadcast) hack_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr
-      wr hrw hU uenv hfresh.1 hseg hopen hO (hchallenge inc hm)
+      wr hrw hU uenv hprep hrec_raw hbytes_eq hseg hopen hO (hchallenge inc hm)
 
 /-- The `unsent` route of `connected_synRecv_of_routes` (see the module
 comment). -/
@@ -335,8 +349,7 @@ theorem unsent_route {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws 
       (fun row => row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR))
     (hfresh : ∀ (at_ : Usize) (row : conn.Conn Bf Rn), SlotSome mem s at_ row →
       row.state = .SynReceived → row.send.max = row.send.iss →
-      row.send.iss = seq.CYCLE ∧ row.recv.edge.val - row.recv.next.val ≤ 65535 ∧
-        row.incarnation.send_cold.crossing ≠ .Awaited)
+      row.recv.edge.val - row.recv.next.val ≤ 65535 ∧ row.incarnation.send_cold.crossing ≠ .Awaited)
     (hchallenge : ∀ (at_ : Usize) (row : conn.Conn Bf Rn), SlotSome mem s at_ row →
       row.state = .SynReceived → ∀ inc : Inc Msg,
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
@@ -360,7 +373,7 @@ theorem unsent_route {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws 
     have h2 := hwf.2.2.1
     have h3 := hwf.2.2.2.1
     omega
-  obtain ⟨hiss, hwnd, pending⟩ := hfresh slot row selected state hmax
+  obtain ⟨hwnd, pending⟩ := hfresh slot row selected state hmax
   -- The reading of the datagram (as `connected_synRecv_of_routes`).
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,
     dataRead, synsRead, ceRead, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below,
@@ -400,7 +413,7 @@ theorem unsent_route {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws 
   exact unsent_dispatch now proto dg src dst net bytes sy ce input decoded slot row rel network decode
     syns ignore find selected state pending wake inputBytes sourceMatch (broadcast.trans unicast)
     broadcast sourceValid pairNet addresses datagram ceRead ceEq below inputLocal returnRoute prepare
-    unsent ⟨hiss, hwnd⟩ (hchallenge slot row selected state)
+    unsent hwnd (hchallenge slot row selected state)
 
 #print axioms unsent_of_outcome
 #print axioms unsent_dispatch
