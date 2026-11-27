@@ -18,6 +18,7 @@ impl Instant {
     pub const ZERO: Self = Self::from_micros_const(0);
 
     /// The instant `micros` microseconds after the start.
+    #[inline]
     pub fn from_micros<T: Into<i64>>(micros: T) -> Self {
         Self {
             micros: micros.into(),
@@ -25,12 +26,14 @@ impl Instant {
     }
 
     /// As `from_micros`, usable in constants.
+    #[inline]
     #[must_use]
     pub const fn from_micros_const(micros: i64) -> Self {
         Self { micros }
     }
 
     /// The instant `millis` milliseconds after the start.
+    #[inline]
     pub fn from_millis<T: Into<i64>>(millis: T) -> Self {
         Self {
             micros: millis.into() * 1000,
@@ -38,6 +41,7 @@ impl Instant {
     }
 
     /// As `from_millis`, usable in constants.
+    #[inline]
     #[must_use]
     pub const fn from_millis_const(millis: i64) -> Self {
         Self {
@@ -46,6 +50,7 @@ impl Instant {
     }
 
     /// The instant `secs` seconds after the start.
+    #[inline]
     pub fn from_secs<T: Into<i64>>(secs: T) -> Self {
         Self {
             micros: secs.into() * 1_000_000,
@@ -61,30 +66,35 @@ impl Instant {
     }
 
     /// The fractional milliseconds part.
+    #[inline]
     #[must_use]
     pub const fn millis(&self) -> i64 {
         self.total_millis() % 1000
     }
 
     /// The fractional microseconds part.
+    #[inline]
     #[must_use]
     pub const fn micros(&self) -> i64 {
         self.micros % 1_000_000
     }
 
     /// The whole seconds.
+    #[inline]
     #[must_use]
     pub const fn secs(&self) -> i64 {
         self.micros / 1_000_000
     }
 
     /// The whole milliseconds since the start.
+    #[inline]
     #[must_use]
     pub const fn total_millis(&self) -> i64 {
         self.micros / 1000
     }
 
     /// The microseconds since the start.
+    #[inline]
     #[must_use]
     pub const fn total_micros(&self) -> i64 {
         self.micros
@@ -109,12 +119,14 @@ impl fmt::Display for Instant {
 
 impl ops::Add<Duration> for Instant {
     type Output = Self;
+    #[inline]
     fn add(self, rhs: Duration) -> Self {
         Self::from_micros(self.micros + rhs.total_micros() as i64)
     }
 }
 
 impl ops::AddAssign<Duration> for Instant {
+    #[inline]
     fn add_assign(&mut self, rhs: Duration) {
         self.micros += rhs.total_micros() as i64;
     }
@@ -122,12 +134,14 @@ impl ops::AddAssign<Duration> for Instant {
 
 impl ops::Sub<Duration> for Instant {
     type Output = Self;
+    #[inline]
     fn sub(self, rhs: Duration) -> Self {
         Self::from_micros(self.micros - rhs.total_micros() as i64)
     }
 }
 
 impl ops::SubAssign<Duration> for Instant {
+    #[inline]
     fn sub_assign(&mut self, rhs: Duration) {
         self.micros -= rhs.total_micros() as i64;
     }
@@ -135,6 +149,7 @@ impl ops::SubAssign<Duration> for Instant {
 
 impl ops::Sub<Self> for Instant {
     type Output = Duration;
+    #[inline]
     fn sub(self, rhs: Self) -> Duration {
         Duration::from_micros((self.micros - rhs.micros).unsigned_abs())
     }
@@ -153,12 +168,14 @@ impl Duration {
     pub const MAX: Self = Self::from_micros(u64::MAX);
 
     /// `micros` microseconds.
+    #[inline]
     #[must_use]
     pub const fn from_micros(micros: u64) -> Self {
         Self { micros }
     }
 
     /// `millis` milliseconds.
+    #[inline]
     #[must_use]
     pub const fn from_millis(millis: u64) -> Self {
         Self {
@@ -167,6 +184,7 @@ impl Duration {
     }
 
     /// `secs` seconds.
+    #[inline]
     #[must_use]
     pub const fn from_secs(secs: u64) -> Self {
         Self {
@@ -175,30 +193,35 @@ impl Duration {
     }
 
     /// The fractional milliseconds part.
+    #[inline]
     #[must_use]
     pub const fn millis(&self) -> u64 {
         self.total_millis() % 1000
     }
 
     /// The fractional microseconds part.
+    #[inline]
     #[must_use]
     pub const fn micros(&self) -> u64 {
         self.micros % 1_000_000
     }
 
     /// The whole seconds.
+    #[inline]
     #[must_use]
     pub const fn secs(&self) -> u64 {
         self.micros / 1_000_000
     }
 
     /// The whole milliseconds.
+    #[inline]
     #[must_use]
     pub const fn total_millis(&self) -> u64 {
         self.micros / 1000
     }
 
     /// The microseconds.
+    #[inline]
     #[must_use]
     pub const fn total_micros(&self) -> u64 {
         self.micros

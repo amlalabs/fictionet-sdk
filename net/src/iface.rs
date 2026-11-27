@@ -195,7 +195,7 @@ impl Interface {
 
     /// The IPv4 source address for `dst_addr`.
     #[must_use]
-    pub fn get_source_address_ipv4(&self, dst_addr: &Ipv4Address) -> Option<Ipv4Address> {
+    pub const fn get_source_address_ipv4(&self, dst_addr: &Ipv4Address) -> Option<Ipv4Address> {
         self.inner.get_source_address_ipv4(dst_addr)
     }
 
@@ -246,7 +246,7 @@ impl Interface {
         reason = "single-point clock clamp stays inline in poll entry points"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    const fn advance_time(&mut self, timestamp: Instant) -> Instant {
+    const fn advance_time<const IS_IP: bool>(&mut self, timestamp: Instant) -> Instant {
         if timestamp.total_micros() == self.inner.now.total_micros() {
             return timestamp;
         }
@@ -257,7 +257,9 @@ impl Interface {
         );
         if clamped.ms_advanced {
             let _ = self.stack.advance_clock(clamped.ms);
-            self.stack.advance_link_now();
+            if !IS_IP {
+                self.stack.advance_link_now();
+            }
         }
         let eff = Instant::from_micros_const(clamped.micros);
         self.inner.now = eff;
@@ -349,7 +351,7 @@ impl Interface {
     /// pending route updates, expires timed-out IP reassembly slots, and syncs
     /// link-layer IPv6 changes.
     pub fn poll_maintenance(&mut self, timestamp: Instant) {
-        let _ = self.advance_time(timestamp);
+        let _ = self.advance_time::<false>(timestamp);
         if self.inner.routes.changed {
             self.configure();
         }
@@ -434,7 +436,7 @@ impl Interface {
         device: &mut D,
         sockets: &mut SocketSet<'_>,
     ) -> PollIngressSingleResult {
-        let eff_ts = self.advance_time(timestamp);
+        let eff_ts = self.advance_time::<false>(timestamp);
         if self.inner.routes.changed {
             self.configure();
         }
@@ -510,6 +512,13 @@ impl Interface {
         sockets: &mut SocketSet<'_>,
         start_at: usize,
     ) -> bool {
+        if (sockets.udp.deferred_at != u64::MAX)
+            | sockets.udp.send_error.is_some()
+            | (!IS_IP && self.stack.link_failed())
+        {
+            return self
+                .drain_udp_tx_cold::<D, IS_IP, REV>(timestamp, device, sockets, start_at, false);
+        }
         let slice = &mut sockets.tcp.rows.storage.as_mut()
             [sockets.bounds.udp_start..sockets.bounds.udp_end];
         let mut udp = sockets.udp.make_tx_view::<REV, AUX>(
@@ -519,6 +528,107 @@ impl Interface {
             start_at,
         );
         let mut sent = false;
+        if IS_IP {
+            while (udp.deferred_at == u64::MAX) & udp.send_error.is_none() {
+                match self.stack.prepare_udp_ip(&mut udp) {
+                    UdpIpStep::None => {
+                        sockets.udp.save_tx_view(&udp);
+                        return sent || sockets.refuse_unsendable_udp(self.stack.last_now());
+                    }
+                    UdpIpStep::Retry => sent = true,
+                    UdpIpStep::Emit(plan) => {
+                        let Some(tx) = device.transmit(timestamp) else {
+                            sockets.udp.save_tx_view(&udp);
+                            return sent;
+                        };
+                        tx.consume(plan.total, |buf| {
+                            self.stack.emit_udp_ip(&mut udp, &plan, buf);
+                        });
+                        sent = true;
+                        if udp.rows.0.len() == 1 && (!AUX || udp.rows.1.is_empty()) {
+                            udp.turn = 0;
+                            if matches!(
+                                udp.rows.0[0].socket,
+                                Some(Socket::Udp(ref s)) if s.row.tx.len == 0
+                            ) {
+                                sockets.udp.save_tx_view(&udp);
+                                return sent;
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            while (udp.deferred_at == u64::MAX) & udp.send_error.is_none() {
+                match self.stack.prepare_udp_eth(&mut udp) {
+                    UdpEthStep::None => {
+                        sockets.udp.save_tx_view(&udp);
+                        return sent || sockets.refuse_unsendable_udp(self.stack.last_now());
+                    }
+                    UdpEthStep::Retry => sent = true,
+                    UdpEthStep::DrainLink => {
+                        let turn = udp.turn;
+                        sockets.udp.save_tx_view(&udp);
+                        if Self::drain_link(&mut self.stack, timestamp, device) {
+                            sent = true;
+                        }
+                        if self.stack.has_link_owed() {
+                            return sent;
+                        }
+                        return self.drain_udp_tx_cold::<D, IS_IP, REV>(
+                            timestamp, device, sockets, turn, sent,
+                        );
+                    }
+                    UdpEthStep::Emit(plan) => {
+                        let Some(tx) = device.transmit(timestamp) else {
+                            sockets.udp.save_tx_view(&udp);
+                            return sent;
+                        };
+                        tx.consume(plan.frame_len, |buf| {
+                            self.stack.emit_udp_eth(&mut udp, &plan, buf);
+                        });
+                        sent = true;
+                        if udp.rows.0.len() == 1 && (!AUX || udp.rows.1.is_empty()) {
+                            udp.turn = 0;
+                            if matches!(
+                                udp.rows.0[0].socket,
+                                Some(Socket::Udp(ref s)) if s.row.tx.len == 0
+                            ) {
+                                sockets.udp.save_tx_view(&udp);
+                                return sent;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let turn = udp.turn;
+        sockets.udp.save_tx_view(&udp);
+        self.drain_udp_tx_cold::<D, IS_IP, REV>(timestamp, device, sockets, turn, sent)
+    }
+
+    #[allow(
+        clippy::too_many_lines,
+        reason = "cold deferred and link-drain fallback for both IP and Ethernet media"
+    )]
+    #[cold]
+    #[inline(never)]
+    fn drain_udp_tx_cold<D: Device + ?Sized, const IS_IP: bool, const REV: bool>(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        sockets: &mut SocketSet<'_>,
+        start_at: usize,
+        mut sent: bool,
+    ) -> bool {
+        let slice = &mut sockets.tcp.rows.storage.as_mut()
+            [sockets.bounds.udp_start..sockets.bounds.udp_end];
+        let mut udp = sockets.udp.make_tx_view::<REV, true>(
+            slice,
+            &mut sockets.kept[..],
+            &sockets.udp_addresses,
+            start_at,
+        );
         if IS_IP {
             loop {
                 match self.stack.prepare_udp_ip(&mut udp) {
@@ -536,7 +646,7 @@ impl Interface {
                         });
                         sent = true;
                         if udp.rows.0.len() == 1
-                            && (!AUX || udp.rows.1.is_empty())
+                            && udp.rows.1.is_empty()
                             && matches!(
                                 udp.rows.0[0].socket,
                                 Some(Socket::Udp(ref s)) if s.row.tx.len == 0
@@ -572,7 +682,7 @@ impl Interface {
                         });
                         sent = true;
                         if udp.rows.0.len() == 1
-                            && (!AUX || udp.rows.1.is_empty())
+                            && udp.rows.1.is_empty()
                             && matches!(
                                 udp.rows.0[0].socket,
                                 Some(Socket::Udp(ref s)) if s.row.tx.len == 0
@@ -704,7 +814,7 @@ impl Interface {
             if udp_went_first {
                 changed |= self.udp_turn_first::<D, IS_IP, AUX>(timestamp, device, sockets);
             }
-            if (sockets.bounds.tcp_count > 0) | (sockets.tcp.owed_len > 0) {
+            if (sockets.tcp.rows.tcp_end > 0) | (sockets.tcp.owed_len > 0) {
                 if IS_IP {
                     loop {
                         match self.stack.prepare_tcp_ip(&mut sockets.tcp) {
@@ -746,6 +856,17 @@ impl Interface {
                                     self.stack.emit_tcp_eth(&mut sockets.tcp, &plan, buf);
                                 });
                                 changed = true;
+                                if (sockets.tcp.rows.tcp_end == 1)
+                                    & (sockets.tcp.owed_len == 0)
+                                    & !matches!(
+                                        sockets.tcp.rows.storage.first(),
+                                        Some(SocketStorage {
+                                            socket: Some(Socket::Tcp(s)),
+                                        }) if s.conn.owes
+                                    )
+                                {
+                                    break;
+                                }
                             }
                         }
                     }
@@ -826,7 +947,7 @@ impl Interface {
         device: &mut D,
         sockets: &mut SocketSet<'_>,
     ) -> PollResult {
-        let eff_ts = self.advance_time(timestamp);
+        let eff_ts = self.advance_time::<false>(timestamp);
         if self.inner.due {
             self.routes_or_ports_due(sockets);
         }
@@ -886,6 +1007,7 @@ impl Interface {
     #[inline(never)]
     fn routes_or_ports_due(&mut self, sockets: &mut SocketSet<'_>) {
         self.inner.due = false;
+        sockets.tcp.rows.tcp_end = sockets.bounds.tcp_end;
         if self.inner.routes.changed {
             self.configure();
         }
@@ -901,7 +1023,7 @@ impl Interface {
         device: &mut D,
         sockets: &mut SocketSet<'_>,
     ) -> PollResult {
-        let eff_ts = self.advance_time(timestamp);
+        let eff_ts = self.advance_time::<IS_IP>(timestamp);
         if self.inner.due {
             self.routes_or_ports_due(sockets);
         }
@@ -2108,6 +2230,7 @@ impl<'a> SocketSet<'a> {
         #[cfg(feature = "socket-dns")]
         if let Some(runtime) = self.dns_runtime.as_deref_mut() {
             changed |= runtime.take_replies(&mut self.tcp.rows.storage, &mut self.kept, now_ms);
+            self.tcp.rows.tcp_end = self.bounds.tcp_end;
         }
         #[cfg(feature = "socket-dhcpv4")]
         {
@@ -2133,6 +2256,7 @@ impl<'a> SocketSet<'a> {
             return false;
         };
         let changed = runtime.drive(&mut self.tcp.rows.storage, &mut self.kept, cx, now_ms);
+        self.tcp.rows.tcp_end = self.bounds.tcp_end;
         self.sync_kept();
         changed
     }
@@ -2187,6 +2311,7 @@ impl<'a> SocketSet<'a> {
 
     /// The sockets with their handles, to change, in handle order.
     pub fn iter_mut(&mut self) -> impl Iterator<Item = (SocketHandle, &mut Socket<'a>)> {
+        self.tcp.rows.tcp_end = self.bounds.tcp_end;
         self.tcp
             .rows
             .storage
@@ -2199,6 +2324,7 @@ impl<'a> SocketSet<'a> {
     #[cfg(all(test, feature = "std"))]
     #[inline]
     pub(crate) fn with_tcp<R>(&mut self, f: impl FnOnce(&mut Tcp<TcpArena<'a>>) -> R) -> R {
+        self.tcp.rows.tcp_end = self.bounds.tcp_end;
         f(&mut self.tcp)
     }
 
@@ -2213,7 +2339,18 @@ impl<'a> SocketSet<'a> {
     #[cold]
     #[inline(never)]
     fn link_resolved_cold(&mut self) {
-        self.tcp.unblocked();
+        if self.bounds.tcp_end == 1
+            && (self.tcp.deferred_mask == 0)
+            && let Some(Socket::Tcp(s)) = &self.tcp.rows.storage[0].socket
+            && matches!(s.conn.incarnation.state, fictionet_layer_tcp::State::Closed)
+            && !s.conn.owes
+            && !s.conn.changed
+        {
+            self.tcp.rows.tcp_end = 0;
+        } else {
+            self.tcp.rows.tcp_end = self.bounds.tcp_end;
+            self.tcp.unblocked();
+        }
         self.unblock_udp();
     }
 
@@ -2251,7 +2388,7 @@ impl<'a> SocketSet<'a> {
         if self.bounds.tcp_count == 0 {
             return;
         }
-        for slot in &mut self.tcp.rows.storage.as_mut()[..self.tcp.rows.tcp_end] {
+        for slot in &mut self.tcp.rows.storage.as_mut()[..self.bounds.tcp_end] {
             if let Some(Socket::Tcp(s)) = &mut slot.socket {
                 s.conn.changed = false;
             }
@@ -2496,8 +2633,17 @@ impl<'a> SocketSet<'a> {
 
     #[inline]
     fn wake(&self) -> u64 {
-        let tcp_wake = if (self.bounds.tcp_count > 0) | (self.tcp.owed_len > 0) {
+        let tcp_wake = if (self.tcp.rows.tcp_end > 0) | (self.tcp.owed_len > 0) {
             self.tcp.earliest()
+        } else if (self.bounds.tcp_end == 1)
+            && matches!(
+                self.tcp.rows.storage.as_ref().first(),
+                Some(SocketStorage {
+                    socket: Some(Socket::Tcp(s)),
+                }) if s.conn.owes
+            )
+        {
+            0
         } else {
             u64::MAX
         };
@@ -2545,10 +2691,39 @@ impl<'a> SocketSet<'a> {
         now: u64,
         below: fictionet_layer_ip::Above<'x>,
     ) -> Option<fictionet_layer_ip::Refusal<'x>> {
+        if !matches!(
+            below,
+            fictionet_interface_datagrams::Up::Upward(
+                fictionet_interface_datagrams::Upward::Transport { ref d, .. }
+            ) if !matches!(d.specific, fictionet_interface_datagrams::Specific::Acquiring)
+        ) {
+            return self.arrive_udp_cold::<REV>(now, below);
+        }
         let slice = &mut self.tcp.rows.storage.as_mut()[self.bounds.udp_start..self.bounds.udp_end];
         let mut udp =
             self.udp
                 .make_tx_view::<REV, AUX>(slice, &mut self.kept[..], &self.udp_addresses, 0);
+        match udp.arrive(now, below) {
+            Arrival::Up(_) => {
+                self.arrived_changed = true;
+                None
+            }
+            Arrival::Held | Arrival::Done => None,
+            Arrival::Refused(why) => Some(PairRefusal::Refused(why)),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn arrive_udp_cold<'x, const REV: bool>(
+        &mut self,
+        now: u64,
+        below: fictionet_layer_ip::Above<'x>,
+    ) -> Option<fictionet_layer_ip::Refusal<'x>> {
+        let slice = &mut self.tcp.rows.storage.as_mut()[self.bounds.udp_start..self.bounds.udp_end];
+        let mut udp =
+            self.udp
+                .make_full_view::<REV>(slice, &mut self.kept[..], &self.udp_addresses);
         match udp.arrive(now, below) {
             Arrival::Up(FromUdp::Icmp { handle, e, .. }) => {
                 self.handle_udp_icmp(handle, e.message);
@@ -2591,6 +2766,7 @@ impl<'a> SocketSet<'a> {
     ) -> Option<fictionet_layer_ip::Refusal<'x>> {
         let number = below.protocol();
         if number == fictionet_layer_tcp::PROTOCOL {
+            self.tcp.rows.tcp_end = self.bounds.tcp_end;
             return match self.tcp.arrive(now, below) {
                 Arrival::Refused(why) => Some(PairRefusal::Refused(why)),
                 Arrival::Up(_) | Arrival::Held | Arrival::Done => None,
@@ -2623,7 +2799,10 @@ impl Upper for DirectSockets<'_, '_> {
     }
 
     fn link_resolved(&mut self) {
-        self.0.tcp.unblocked();
+        if self.0.tcp.deferred_mask != 0 {
+            self.0.tcp.rows.tcp_end = self.0.bounds.tcp_end;
+            self.0.tcp.unblocked();
+        }
         self.0.unblock_udp();
     }
 }
@@ -2640,7 +2819,10 @@ impl Upper for SocketSet<'_> {
     }
 
     fn link_resolved(&mut self) {
-        self.tcp.unblocked();
+        if self.tcp.deferred_mask != 0 {
+            self.tcp.rows.tcp_end = self.bounds.tcp_end;
+            self.tcp.unblocked();
+        }
         self.unblock_udp();
     }
 }

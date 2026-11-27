@@ -19,12 +19,14 @@ pub enum ManagedSlice<'a, T> {
 }
 
 impl<'a, T: 'a> From<&'a mut [T]> for ManagedSlice<'a, T> {
+    #[inline]
     fn from(slice: &'a mut [T]) -> Self {
         Self::Borrowed(slice)
     }
 }
 
 impl<'a, T: 'a, const N: usize> From<&'a mut [T; N]> for ManagedSlice<'a, T> {
+    #[inline]
     fn from(array: &'a mut [T; N]) -> Self {
         Self::Borrowed(&mut array[..])
     }
@@ -32,6 +34,7 @@ impl<'a, T: 'a, const N: usize> From<&'a mut [T; N]> for ManagedSlice<'a, T> {
 
 #[cfg(feature = "alloc")]
 impl<T> From<Vec<T>> for ManagedSlice<'_, T> {
+    #[inline]
     fn from(vec: Vec<T>) -> Self {
         Self::Owned(vec)
     }

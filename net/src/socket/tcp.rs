@@ -114,6 +114,7 @@ impl core::fmt::Display for State {
     }
 }
 
+#[inline]
 const fn state_of(state: Row) -> State {
     match state {
         Row::Closed => State::Closed,
@@ -186,6 +187,7 @@ pub struct SocketBuffer<'a> {
 
 impl<'a> SocketBuffer<'a> {
     /// A buffer over `storage`.
+    #[inline]
     pub fn new<S: Into<ManagedSlice<'a, u8>>>(storage: S) -> Self {
         Self {
             storage: storage.into(),
@@ -193,6 +195,7 @@ impl<'a> SocketBuffer<'a> {
     }
 
     /// Its size.
+    #[inline]
     #[must_use]
     pub fn capacity(&self) -> usize {
         self.storage.len()
@@ -261,6 +264,7 @@ impl core::fmt::Debug for Socket<'_> {
 }
 
 /// The ends of a connection from `local` to `remote`.
+#[inline]
 const fn ends_of(local: IpAddress, local_port: u16, remote: IpEndpoint) -> Option<Ends> {
     let network = match (local, remote.addr) {
         (IpAddress::Ipv4(s), IpAddress::Ipv4(d)) => Network::V4 {
@@ -281,6 +285,7 @@ const fn ends_of(local: IpAddress, local_port: u16, remote: IpEndpoint) -> Optio
 }
 
 /// Whether an interface prefix makes `remote` a directed broadcast.
+#[inline]
 fn is_directed_broadcast(cx: &Context, remote: Ipv4Address) -> bool {
     let addresses = cx.ip_addrs();
     let mut at = 0;
@@ -300,6 +305,7 @@ fn is_directed_broadcast(cx: &Context, remote: Ipv4Address) -> bool {
 }
 
 /// The address a listening row is bound to, as the wire module has it.
+#[inline]
 const fn bound_address(bound: Bound) -> Option<IpAddress> {
     match bound {
         Bound::Any => None,
@@ -430,6 +436,7 @@ impl<'a> Socket<'a> {
     }
 
     /// The connection's state.
+    #[inline]
     #[must_use]
     pub const fn state(&self) -> State {
         state_of(self.conn.incarnation.state)
@@ -438,17 +445,20 @@ impl<'a> Socket<'a> {
     /// Takes the last soft ICMP error about the connection (RFC 1122
     /// section 4.2.3.9: TCP "SHOULD make the information available to the
     /// application"). smoltcp has no such call.
+    #[inline]
     pub const fn take_icmp_error(&mut self) -> Option<fictionet_interface_datagrams::IcmpMessage> {
         self.conn.incarnation.soft_error.take()
     }
 
     /// Whether the socket is open: neither CLOSED nor TIME-WAIT.
+    #[inline]
     #[must_use]
     pub const fn is_open(&self) -> bool {
         !matches!(self.conn.incarnation.state, Row::Closed | Row::TimeWait)
     }
 
     /// Whether the socket listens.
+    #[inline]
     #[must_use]
     pub const fn is_listening(&self) -> bool {
         matches!(self.conn.incarnation.state, Row::Listen)
@@ -456,6 +466,7 @@ impl<'a> Socket<'a> {
 
     /// Whether the socket has a connection, in any state but CLOSED,
     /// LISTEN and TIME-WAIT.
+    #[inline]
     #[must_use]
     pub const fn is_active(&self) -> bool {
         !matches!(
@@ -466,6 +477,7 @@ impl<'a> Socket<'a> {
 
     /// Whether data may still be sent: ESTABLISHED or CLOSE-WAIT, before
     /// `close`.
+    #[inline]
     #[must_use]
     pub const fn may_send(&self) -> bool {
         matches!(
@@ -479,6 +491,7 @@ impl<'a> Socket<'a> {
 
     /// Whether data may still arrive: ESTABLISHED, FIN-WAIT-1 or
     /// FIN-WAIT-2, or data waits to be read (`can_recv`).
+    #[inline]
     #[must_use]
     pub const fn may_recv(&self) -> bool {
         matches!(
@@ -488,6 +501,7 @@ impl<'a> Socket<'a> {
     }
 
     /// Whether data can be sent now: `may_send` and room in the buffer.
+    #[inline]
     #[must_use]
     pub fn can_send(&self) -> bool {
         self.may_send() & (self.conn.send_buffer.room() > 0)
@@ -496,24 +510,28 @@ impl<'a> Socket<'a> {
     /// Whether data waits to be read. Not in CLOSED: the octets a
     /// connection left unread went with it, and RECEIVE there is refused
     /// (RFC 9293 section 3.10.3, CLOSED STATE).
+    #[inline]
     #[must_use]
     pub const fn can_recv(&self) -> bool {
         (self.conn.recv_buffer.len > 0) && !matches!(self.conn.incarnation.state, Row::Closed)
     }
 
     /// The receive buffer's size.
+    #[inline]
     #[must_use]
     pub fn recv_capacity(&self) -> usize {
         self.conn.recv_buffer.capacity()
     }
 
     /// The send buffer's size.
+    #[inline]
     #[must_use]
     pub fn send_capacity(&self) -> usize {
         self.conn.send_buffer.capacity()
     }
 
     /// The octets waiting to be read.
+    #[inline]
     #[must_use]
     pub const fn recv_queue(&self) -> usize {
         self.conn.receive_queue()
@@ -521,12 +539,14 @@ impl<'a> Socket<'a> {
 
     /// The octets in the send buffer: not yet sent, or not yet
     /// acknowledged.
+    #[inline]
     #[must_use]
     pub const fn send_queue(&self) -> usize {
         self.conn.send_queue()
     }
 
     /// The local endpoint of a connection.
+    #[inline]
     #[must_use]
     pub const fn local_endpoint(&self) -> Option<IpEndpoint> {
         if matches!(self.conn.incarnation.state, Row::Closed | Row::Listen) {
@@ -540,6 +560,7 @@ impl<'a> Socket<'a> {
     }
 
     /// The remote endpoint of a connection.
+    #[inline]
     #[must_use]
     pub const fn remote_endpoint(&self) -> Option<IpEndpoint> {
         if matches!(self.conn.incarnation.state, Row::Closed | Row::Listen) {
@@ -557,6 +578,7 @@ impl<'a> Socket<'a> {
 
     /// What the socket listens on, or listened on before its connection;
     /// the unspecified endpoint for an active socket.
+    #[inline]
     #[must_use]
     pub const fn listen_endpoint(&self) -> IpListenEndpoint {
         if matches!(
@@ -669,12 +691,14 @@ impl<'a> Socket<'a> {
 
     /// A socket in TIME-WAIT is ended by ABORT (section 3.10.5: "delete the
     /// TCB"), so it can be opened again.
+    #[inline]
     const fn leave_time_wait(&mut self) {
         if matches!(self.conn.incarnation.state, Row::TimeWait) {
             let _ = self.conn.abort();
         }
     }
 
+    #[inline]
     const fn apply_open_settings(&mut self, settings: fictionet_layer_tcp::Settings) {
         if settings.user_timeout_ms != u64::MAX {
             self.conn.set_user_timeout(settings.user_timeout_ms);
@@ -683,8 +707,9 @@ impl<'a> Socket<'a> {
             self.conn.set_keep_alive(settings.keep_alive_ms);
         }
         self.conn.settings = settings;
-        self.conn
-            .set_ecn(matches!(settings.offer_ecn, fictionet_layer_tcp::Ecn::On));
+        if matches!(settings.offer_ecn, fictionet_layer_tcp::Ecn::On) {
+            self.conn.set_ecn(true);
+        }
     }
 
     /// Listens on `local_endpoint` (a passive OPEN).
@@ -692,6 +717,7 @@ impl<'a> Socket<'a> {
     /// # Errors
     ///
     /// `Unaddressable` for port zero, `InvalidState` when open.
+    #[inline]
     pub fn listen<T: Into<IpListenEndpoint>>(
         &mut self,
         local_endpoint: T,
@@ -733,6 +759,7 @@ impl<'a> Socket<'a> {
     /// for an unspecified remote address or port, a broadcast or multicast
     /// remote, an unspecified local address, or a remote no local address
     /// reaches.
+    #[inline]
     pub fn connect<T, U>(
         &mut self,
         cx: &mut Context,
@@ -782,7 +809,7 @@ impl<'a> Socket<'a> {
             Ok(()) => {
                 self.apply_open_settings(settings);
                 self.port_drawn = local.port == 0;
-                cx.due |= self.port_drawn;
+                cx.due = true;
                 Ok(())
             }
             Err(CallError::ConnectionAlreadyExists) => Err(ConnectError::InvalidState),
@@ -814,6 +841,7 @@ impl<'a> Socket<'a> {
         clippy::missing_const_for_fn,
         reason = "wakes registered wakers when the async feature is enabled"
     )]
+    #[inline]
     pub fn close(&mut self) {
         let _ = self.conn.close();
         #[cfg(feature = "async")]
@@ -832,6 +860,7 @@ impl<'a> Socket<'a> {
         clippy::missing_const_for_fn,
         reason = "wakes registered wakers when the async feature is enabled"
     )]
+    #[inline]
     pub fn abort(&mut self) {
         let _ = self.conn.abort();
         #[cfg(feature = "async")]

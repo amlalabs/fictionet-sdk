@@ -244,6 +244,7 @@ pub enum IpAddress {
 
 impl IpAddress {
     /// The IPv4 address `a.b.c.d`.
+    #[inline]
     #[must_use]
     pub const fn v4(a: u8, b: u8, c: u8, d: u8) -> Self {
         Self::Ipv4(Ipv4Address::new(a, b, c, d))
@@ -255,12 +256,14 @@ impl IpAddress {
         clippy::many_single_char_names,
         reason = "smoltcp's signature"
     )]
+    #[inline]
     #[must_use]
     pub const fn v6(a: u16, b: u16, c: u16, d: u16, e: u16, f: u16, g: u16, h: u16) -> Self {
         Self::Ipv6(Ipv6Address::new(a, b, c, d, e, f, g, h))
     }
 
     /// The IP version of this address.
+    #[inline]
     #[must_use]
     pub const fn version(&self) -> IpVersion {
         match self {
@@ -270,6 +273,7 @@ impl IpAddress {
     }
 
     /// Whether it is the unspecified address of its family.
+    #[inline]
     #[must_use]
     pub const fn is_unspecified(&self) -> bool {
         match self {
@@ -280,12 +284,14 @@ impl IpAddress {
 }
 
 impl From<Ipv4Address> for IpAddress {
+    #[inline]
     fn from(address: Ipv4Address) -> Self {
         Self::Ipv4(address)
     }
 }
 
 impl From<Ipv6Address> for IpAddress {
+    #[inline]
     fn from(address: Ipv6Address) -> Self {
         Self::Ipv6(address)
     }
@@ -361,6 +367,7 @@ impl fmt::Display for Ipv4Cidr {
 }
 
 /// The IPv4 mask of a prefix length.
+#[inline]
 pub(crate) const fn mask4(prefix_len: u8) -> u32 {
     if prefix_len == 0 {
         0
@@ -471,18 +478,21 @@ impl IpCidr {
     }
 
     /// The address.
+    #[inline]
     #[must_use]
     pub const fn address(&self) -> IpAddress {
         self.address
     }
 
     /// The prefix length.
+    #[inline]
     #[must_use]
     pub const fn prefix_len(&self) -> u8 {
         self.prefix_len
     }
 
     /// Whether `address` is in this network.
+    #[inline]
     #[must_use]
     pub const fn contains_addr(&self, address: &IpAddress) -> bool {
         match (self.address, address) {
@@ -498,12 +508,14 @@ impl IpCidr {
 }
 
 impl From<Ipv4Cidr> for IpCidr {
+    #[inline]
     fn from(cidr: Ipv4Cidr) -> Self {
         Self::new(IpAddress::Ipv4(cidr.address), cidr.prefix_len)
     }
 }
 
 impl From<Ipv6Cidr> for IpCidr {
+    #[inline]
     fn from(cidr: Ipv6Cidr) -> Self {
         Self::new(IpAddress::Ipv6(cidr.address), cidr.prefix_len)
     }
@@ -526,6 +538,7 @@ pub struct IpEndpoint {
 
 impl IpEndpoint {
     /// `addr:port`.
+    #[inline]
     #[must_use]
     pub const fn new(addr: IpAddress, port: u16) -> Self {
         Self { addr, port }
@@ -533,6 +546,7 @@ impl IpEndpoint {
 }
 
 impl<T: Into<IpAddress>> From<(T, u16)> for IpEndpoint {
+    #[inline]
     fn from((addr, port): (T, u16)) -> Self {
         Self::new(addr.into(), port)
     }
@@ -558,6 +572,7 @@ pub struct IpListenEndpoint {
 
 impl IpListenEndpoint {
     /// Whether the port is set.
+    #[inline]
     #[must_use]
     pub const fn is_specified(&self) -> bool {
         self.port != 0
@@ -565,12 +580,14 @@ impl IpListenEndpoint {
 }
 
 impl From<u16> for IpListenEndpoint {
+    #[inline]
     fn from(port: u16) -> Self {
         Self { addr: None, port }
     }
 }
 
 impl From<IpEndpoint> for IpListenEndpoint {
+    #[inline]
     fn from(endpoint: IpEndpoint) -> Self {
         Self {
             addr: Some(endpoint.addr),
@@ -580,6 +597,7 @@ impl From<IpEndpoint> for IpListenEndpoint {
 }
 
 impl<T: Into<IpAddress>> From<(T, u16)> for IpListenEndpoint {
+    #[inline]
     fn from((addr, port): (T, u16)) -> Self {
         Self {
             addr: Some(addr.into()),
