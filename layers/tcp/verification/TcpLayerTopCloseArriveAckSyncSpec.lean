@@ -238,6 +238,44 @@ private theorem ack_sack_stage_spec (lwE : PoolProofs.Lawful eR eM) (row : conn.
       · simp only [enabled, lower, ↓reduceIte]
     · simp only [enabled, Bool.false_eq_true, ↓reduceIte]
 
+/-- The optional SACK check starts recovery only on the selected in-range
+ACK, with loss evidence on the scoreboard present after the ACK update. -/
+def AckSackStageOutcome (lwE : PoolProofs.Lawful eR eM) (row next : conn.Conn B E)
+    (oldUna ack : U64) (hasSack : Bool) : Prop :=
+  next = row ∨ hasSack = true ∧ oldUna ≤ ack ∧ ack ≤ row.send.max ∧
+    row.congestion.recovery = .None ∧ row.congestion.recover.val ≤ row.send.una.val - 1 ∧
+    row.send.una.val < row.send.max.val ∧ next.congestion.recovery = .Fast ∧
+    next.resend = .First ∧ TcpProtoSpec.SackRecovery.isLost
+      (TcpLayerSackInv.boardOf (lwE.view row.sacked.rows) row.sacked.len)
+      row.congestion.mss.val row.send.una.val = true
+
+theorem ack_sack_stage_outcome (lwE : PoolProofs.Lawful eR eM) {row next : conn.Conn B E}
+    (oldUna ack : U64) (hasSack ece : Bool)
+    (mask : ColdMaskSound row) (board : TcpLayerSackInv.SackBoardInv lwE row)
+    (floor : seq.CYCLE.val ≤ row.send.una.val) (ceiling : row.send.max.val ≤ seq.LIMIT.val)
+    (congestionOk : CongestionWf row.congestion row.cc.cubic)
+    (run : (if hasSack then
+      if oldUna ≤ ack then
+        if ack ≤ row.send.max then arrive.Conn.enter_sack_recovery iR iM eR eM row ece else ok row
+      else ok row
+     else ok row) = ok next) :
+    AckSackStageOutcome eR eM lwE row next oldUna ack hasSack := by
+  by_cases changed : next = row
+  · exact Or.inl changed
+  · by_cases active : hasSack = true ∧ oldUna ≤ ack ∧ ack ≤ row.send.max
+    · simp only [active.1, active.2.1, active.2.2, ↓reduceIte] at run
+      exact Or.inr ⟨active.1, active.2.1, active.2.2,
+        enter_sack_recovery_retained_loss iR iM eR eM lwE mask board floor ceiling congestionOk run changed⟩
+    · exfalso
+      apply changed
+      apply (TcpLayerArrive.ok_inj ?_).symm
+      by_cases enabled : hasSack = true
+      · by_cases lower : oldUna ≤ ack
+        · have upper : ¬ ack ≤ row.send.max := fun upper => active ⟨enabled, lower, upper⟩
+          simpa only [enabled, lower, upper, ↓reduceIte] using run
+        · simpa only [enabled, lower, ↓reduceIte] using run
+      · simpa only [enabled, Bool.false_eq_true, ↓reduceIte] using run
+
 /-- The advancing, duplicate or no-op ACK stage of `arrive_ack_with` (after the SACK and
 ECE steps, on the row `self2` they leave): the row it returns, its kept invariants and fields,
 and its timers: the delayed-ACK, persist and TIME-WAIT timers and the TIME-WAIT far flag kept,
