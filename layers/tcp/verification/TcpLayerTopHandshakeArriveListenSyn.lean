@@ -3617,8 +3617,6 @@ theorem arrive_transport_listener_zero_mss
     (input : SegmentIn) (decoded : fictionet_proto_tcp.segment.Decoded)
     (slot : Usize) (row : conn.Conn Bf Rn)
     (rel : TcpTopRel mem laws config key host log events)
-    (recover : ∀ {s l h}, TcpTopRel mem laws config key s l h →
-      (tcpHostForm config.receive_bytes key).Recoverable l ((tcpHostForm config.receive_bytes key).latest l))
     (network : network_of src dst = ok (some net))
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (admit : syn_ignored decoded.fields.flags sy net = ok false)
@@ -3814,14 +3812,9 @@ theorem arrive_transport_listener_zero_mss
         rel.host_queue.reports_owed_sound disabled slot row selected
       have clockedDisabled : clocked.reports_owed = false := clockedReports.trans (startReports.trans disabled)
       simp [disabled, noReport, clockedDisabled]
-  have hostTime : ∀ event ∈ toHostLog log, ∀ time, event.time = some time → time ≤ t := by
-    intro event member time recorded
-    have before := rel.clock_inv.host_time_le event member time recorded
-    rw [rel.clock_inv.clock_eq] at before
-    exact Nat.le_trans before (Nat.le_max_right _ _)
   obtain ⟨baseRel, atTime, onTime⟩ := step_host_reply_owe
     (s' := base) (xs := [.below (.Upward (.Transport proto dg))])
-    now eff ev he incoming reply wireReply item rel recover effVal hostTime
+    now eff ev he incoming reply wireReply item rel effVal
     rfl (fun _ _ h => by simp [he] at h) rfl rfl (fun _ => rfl) (fun _ => rfl)
     (fun _ _ h => by simp [ev] at h)
     (fun cs reads rows => by

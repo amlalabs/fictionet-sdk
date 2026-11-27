@@ -573,9 +573,6 @@ theorem finish_time_wait_due_closed {M Bf Rn Rw Ow : Type}
       (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false)
     (unmatched : Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port = ok none)
     (room : after.owed_len.val < ((owedLaw laws).view after.owed).length)
-    (recover : ∀ {host log history}, TcpTopRel mem laws config key host log history →
-      (tcpHostForm config.receive_bytes key).Recoverable log
-        ((tcpHostForm config.receive_bytes key).latest log))
     (clockAfter : after.clock = clock)
     (clockBefore : clock.val = (tcpHostForm config.receive_bytes key).clock l now)
     (prior : TcpTopRel mem laws config key after (l ++ events) h)
@@ -606,13 +603,9 @@ theorem finish_time_wait_due_closed {M Bf Rn Rw Ow : Type}
   have suffixClock : (tcpHostForm config.receive_bytes key).clock (l ++ events) clock = clock.val := by
     unfold Rfc.clock
     rw [← prior.clock_inv.clock_eq, clockAfter, Nat.max_self]
-  have hostTime : ∀ event ∈ toHostLog (l ++ events), ∀ time, event.time = some time →
-      time ≤ (tcpHostForm config.receive_bytes key).clock (l ++ events) clock := by
-    rw [suffixClock, ← clockAfter]
-    exact prior.clock_inv.host_time_le
   obtain ⟨next, suffix, _, raw, related, atTime, onTime⟩ :=
     TcpLayerTopHandshakeArriveDispatch.arrive_transport_closed clock proto dg src dst net bytes sy ce
-      input decoded segment prior recover hostTime network decode syns keepsSyn unmatched room wire header
+      input decoded segment prior network decode syns keepsSyn unmatched room wire header
       inputBytes inputLocal localAddress broadcast sourceValid pairNet below
       (fun r next => finish after next clock r localAddress)
   have took : Tcp.take_with_ce mem after net bytes sy ce clock = ok (.Closed, next) := by
@@ -646,10 +639,7 @@ theorem arrive_time_wait_due_room {M Bf Rn Rw Ow : Type}
     (target : TargetsRow mem s b i row hasFin)
     (deadline : TcpLayerTopCloseSpec.isTimeWaitDue row (effNow s now) = true)
     (unicast : TcpLayerTopCloseArriveCommon.DestinationUnicast b)
-    (room : s.owed_len.val < ((owedLaw laws).view s.owed).length)
-    (recover : ∀ {host log history}, TcpTopRel mem laws config key host log history →
-      (tcpHostForm config.receive_bytes key).Recoverable log
-        ((tcpHostForm config.receive_bytes key).latest log)) :
+    (room : s.owed_len.val < ((owedLaw laws).view s.owed).length) :
     ArriveObl mem laws config key s l h now b ∨
       ∃ rows after events index listener net sourcePort destinationPort,
         let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
@@ -707,7 +697,7 @@ theorem arrive_time_wait_due_room {M Bf Rn Rw Ow : Type}
       exact run
     rw [input]
     exact .inl (finish_time_wait_due_closed now (effNow start now) proto dg addresses network data
-      decode syns ceRead keep (unicast _ _ _ _ _ input addresses network) unmatched roomAfter recover
+      decode syns ceRead keep (unicast _ _ _ _ _ input addresses network) unmatched roomAfter
       clockAfter clockBefore kept atTime onTime take)
 
 /-- A reset delivered after the TIME-WAIT timeout is consumed even if
@@ -721,9 +711,6 @@ theorem arrive_time_wait_due_rst {M Bf Rn Rw Ow : Type}
     (target : TargetsRow mem s b i row hasFin)
     (deadline : TcpLayerTopCloseSpec.isTimeWaitDue row (effNow s now) = true)
     (unicast : TcpLayerTopCloseArriveCommon.DestinationUnicast b)
-    (recover : ∀ {host log history}, TcpTopRel mem laws config key host log history →
-      (tcpHostForm config.receive_bytes key).Recoverable log
-        ((tcpHostForm config.receive_bytes key).latest log))
     (isReset : ∀ proto dg net bytes decoded seg,
       b = .Upward (.Transport proto dg) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
@@ -795,7 +782,7 @@ theorem arrive_time_wait_due_rst {M Bf Rn Rw Ow : Type}
     have clockAfter : after.clock = effNow start now := frame.clock.trans (stepped_clock start now)
     obtain ⟨suffix, related, later, timed⟩ :=
       TcpLayerTopHandshakeArriveDispatch.observe_closed_port_reset (effNow start now) proto dg
-        kept recover clockAfter view network unmatched wire (by rw [header]) (by rw [header])
+        kept clockAfter view network unmatched wire (by rw [header]) (by rw [header])
         wireRst inputBytes inputLocal (broadcast.trans (unicast _ _ _ _ _ input addresses network))
         pairNet below
     have clockBefore : (effNow start now).val = (tcpHostForm config.receive_bytes key).clock l now :=
@@ -845,9 +832,6 @@ theorem finish_time_wait_due_listener_ignored
     (slot : SlotSome mem after index row) (listens : row.state = .Listen)
     (ignore : (seg.flags &&& arrive.RST) ≠ 0#u8 ∨ ((seg.flags &&& arrive.RST) = 0#u8 ∧
       (seg.flags &&& arrive.ACK) = 0#u8 ∧ (seg.flags &&& arrive.SYN) = 0#u8))
-    (recover : ∀ {host log history}, TcpTopRel mem laws config key host log history →
-      (tcpHostForm config.receive_bytes key).Recoverable log
-        ((tcpHostForm config.receive_bytes key).latest log))
     (clockAfter : after.clock = clock)
     (clockBefore : clock.val = (tcpHostForm config.receive_bytes key).clock l now)
     (prior : TcpTopRel mem laws config key after (l ++ events) h)
@@ -932,7 +916,7 @@ theorem finish_time_wait_due_listener_ignored
     advance decode segment admitted find tick next readEnds slot listens wakeFar localTime ignore
   have arrived := publicRun _ _ raw
   obtain ⟨suffix, related, atTime, onTime⟩ :=
-    TcpLayerTopHandshakeArriveDispatch.observe_listener_ignored_segment clock proto dg prior recover
+    TcpLayerTopHandshakeArriveDispatch.observe_listener_ignored_segment clock proto dg prior
       clockAfter slot listens mutate network next pair inputLocal accepted eligible ignores below
   refine ⟨.Done, _, arrived, trivial, .inl ⟨events ++ suffix, ?_, ?_, ?_, ?_, ?_⟩⟩
   · simpa only [answer, ← List.append_assoc] using related
