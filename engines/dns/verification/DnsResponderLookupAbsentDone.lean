@@ -111,7 +111,103 @@ theorem zones_absent (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     simp only [echoReply]; exact hkind
   exact absentRules_congr hvn (absentRules_of_rows hrows hqt hfr hfa rfl)
 
+/-! ## `Dns.NegativeSoaTtl` from the walk's names -/
+
+/-- What the reply `rp'` (RRs `L'`) ends with at the visited name `v`, for
+every held zone row `p` of the query's class `qclass` that contains `v`
+(but its origin when `pd` exempts the zone): with NXDOMAIN or NOERROR, a
+CNAME owned by `v` is in the answer (the walk went on from `v`), or with
+NOERROR an RR at `v` the QTYPE selects is (a positive answer), or the zone's
+SOA at its origin went to the authority section with TTL
+`min SOA.TTL (ttlClamp MINIMUM)` (`negative`, RFC 2308 3). -/
+def NegEnd (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X) (qclass qtype : U16)
+    (rp' : responder.write.Reply) (L' : Secs) (pd : Dns.Zone × Fin (2 ^ 16) × List Dns.RR → Prop)
+    (v : Dns.Name) : Prop :=
+  ∀ p (hp : p < (zoneRows MI s).length), ((zoneRows MI s)[p]'hp).class = qclass →
+    (zoneOf MI s p ((zoneRows MI s)[p]'hp)).1.Contains v →
+    ¬ (pd (zoneOf MI s p ((zoneRows MI s)[p]'hp)) ∧
+      Dns.Name.Equiv v (zoneOf MI s p ((zoneRows MI s)[p]'hp)).1.origin) →
+    (rp'.rcode = responder.write.NXDOMAIN ∨ rp'.rcode = responder.write.NOERROR) →
+    (∃ x ∈ L'.an, x.type.val = Dns.RRType.cname ∧ x.rclass = DnsResponderRun.fin16 qclass ∧
+      Dns.Name.Equiv x.name v) ∨
+    (rp'.rcode = responder.write.NOERROR ∧ ∃ r ∈ L'.an, r.rclass = DnsResponderRun.fin16 qclass ∧
+      Dns.Name.Equiv r.name v ∧ Dns.QuestionSelectsType qtype.val r.type.val) ∨
+    (∃ y ∈ (zoneOf MI s p ((zoneRows MI s)[p]'hp)).2.2, y.type.val = Dns.RRType.soa ∧
+      Dns.Name.Equiv y.name (zoneOf MI s p ((zoneRows MI s)[p]'hp)).1.origin ∧
+      ∃ (mn rn : Dns.Name) (ser rf rt ex mi : Fin (2 ^ 32)), y.rdata = .soa mn rn ser rf rt ex mi ∧
+        ∃ sent ∈ L'.ns, sent = { y with ttlRaw := sent.ttlRaw } ∧
+          sent.ttlRaw.val = min y.ttl (Dns.ttlClamp mi.val))
+
+/-- `Dns.NegativeSoaTtl` (RFC 2308 3, RFC 2181 8, RFC 1034 4.3.2 step 3a)
+for every served zone of a complete answer, given that the reached names
+are the visited ones (`ReachedVisited`) and what the reply ends with at each
+visited name (`NegEnd`, with the zone's `Dns.Run.ParentDsAt` as the
+exemption). -/
+theorem zones_negative (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config s query ask m q Q asked t len1 s1 self1 rp1 L}
+    (hc : DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L)
+    (hreach : ReachedVisited MI ask (staged0 s t) (echoReply Q.opt.isSome responder.write.NOERROR len1 asked)
+      0#usize (echoReply Q.opt.isSome responder.write.NOERROR len1 asked).qname_len true self1 rp1 L.an q
+      q.qclass)
+    (hend : ∀ v, Visits MI ask (staged0 s t) (echoReply Q.opt.isSome responder.write.NOERROR len1 asked)
+      0#usize (echoReply Q.opt.isSome responder.write.NOERROR len1 asked).qname_len true self1 rp1 v →
+      NegEnd MI (staged0 s t) asked.class asked.kind rp1 L (Dns.Run.ParentDsAt (dataOf MI s).zones m) v) :
+    ∀ addresses, ∀ z ∈ ((respOf config addresses).withData (dataOf MI s)).zones,
+      Dns.NegativeSoaTtl z.1 z.2.2 m (fullOf config.udp_payload Q rp1 q L)
+        (Dns.Run.ParentDsAt ((respOf config addresses).withData (dataOf MI s)).zones m z) := by
+  intro addresses z hz source hsrc hst hsn hrc hpre
+  obtain ⟨qn, hqn, hqc, n, han, ⟨hcn, hpd⟩, hnoc⟩ := hpre
+  have hrc6 := DnsResponderLookupMisc.done_rcode MI hlaw hc
+  obtain ⟨hg, hd, hqr, hop, hq1, hver0, hxfr, hcls, hread, hid, hfl, hkind, hclass, hn, hs, ht, hlen1, hl1, hat1,
+    hfol, hb, hf⟩ := hc
+  rw [hq1, List.mem_singleton] at hqn
+  subst hqn
+  have hz' : z ∈ (dataOf MI s).zones := hz
+  obtain ⟨p, hp, rfl⟩ := DnsResponderLookupExact.mem_zones MI s hz'
+  have hsc : source.rclass = (zoneOf MI s p ((zoneRows MI s)[p]'hp)).2.1 :=
+    (zone_rr_facts MI hg p hp source hsrc).1
+  have hcl : qn.qclass = source.rclass := by
+    rcases hqc with h | h
+    · exact h
+    · exact (hcls (Or.inr (by rw [h]; decide))).elim
+  have hcl2 : qn.qclass = (zoneOf MI s p ((zoneRows MI s)[p]'hp)).2.1 := hcl.trans hsc
+  have han' : Dns.AnswerName qn L.an qn.qclass n := by rw [hcl]; exact han
+  obtain ⟨v, hv, hvn⟩ := hreach n han'
+  have hcls' : ((zoneRows MI (staged0 s t))[p]'hp).class = asked.class := by
+    apply UScalar.eq_of_val_eq
+    have e := congrArg Fin.val hcl2
+    simp only [zoneOf, DnsResponderStore.fin16_val] at e
+    rw [hclass, e]; rfl
+  have hfq : DnsResponderRun.fin16 asked.class = source.rclass := by
+    apply Fin.ext; rw [DnsResponderStore.fin16_val, hclass, hcl]
+  -- the full reply's RCODE is the reply's
+  have hid16 : Q.id.val < 2 ^ 16 := by scalar_tac
+  have hfr := full_rcode config.udp_payload Q rp1 qn L hid16 hrc6
+  have hrc' : rp1.rcode = responder.write.NXDOMAIN ∨ rp1.rcode = responder.write.NOERROR := by
+    rcases hrc with e | ⟨e, -⟩
+    · left; apply UScalar.eq_of_val_eq; rw [DnsResponderLookupMisc.NXDOMAIN_val, ← hfr]; exact e
+    · right; apply UScalar.eq_of_val_eq; rw [DnsResponderLookupMisc.NOERROR_val, ← hfr]; exact e
+  rcases hend v hv p hp hcls' (contains_congr (DnsResponderStore.eqv_symm hvn) hcn)
+    (fun ⟨h1, h2⟩ => hpd ⟨h1, DnsResponderStore.eqv_trans (DnsResponderStore.eqv_symm hvn) h2⟩) hrc' with
+    ⟨x, hx, hx5, hxc, hxn⟩ | ⟨hno, r, hr, hrcl, hrn, hsel⟩ | ⟨y, hy, hyt, hyn, mn, rn, ser, rf, rt, ex, mi, hyr, sent,
+      hsm, hsy, httl⟩
+  · exact absurd ⟨x, hx, hx5, hxc.trans hfq, DnsResponderStore.eqv_trans hxn hvn⟩ hnoc
+  · exfalso
+    rcases hrc with e | ⟨-, hnt⟩
+    · rw [hfr, hno, DnsResponderLookupMisc.NOERROR_val] at e; cases e
+    · refine hnt fun qn' hqn' _ => ?_
+      rw [hq1, List.mem_singleton] at hqn'
+      subst hqn'
+      refine ⟨r, hr, hrcl.trans hfq, ?_, ?_⟩
+      · exact Dns.AnswerName.equiv n r.name han
+          (DnsResponderStore.eqv_trans (DnsResponderStore.eqv_symm hvn) (DnsResponderStore.eqv_symm hrn))
+      · rw [← hkind]; exact hsel
+  · obtain ⟨mn', rn', ser', rf', rt', ex', mi', hsr, hsame, httl'⟩ :=
+      soa_sent MI hg p hp hy hyt hyn hyr hsy httl source hsrc hst hsn
+    exact ⟨mn', rn', ser', rf', rt', ex', mi', hsr, sent, hsm, hsame, httl'⟩
+
 end DnsResponderLookupAbsentDone
 
 #print axioms DnsResponderLookupAbsentDone.absentRules_of_rows
 #print axioms DnsResponderLookupAbsentDone.zones_absent
+#print axioms DnsResponderLookupAbsentDone.zones_negative
