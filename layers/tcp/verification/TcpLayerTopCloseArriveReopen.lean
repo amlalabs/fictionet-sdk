@@ -232,7 +232,8 @@ private theorem arrive_row_with_reopen_retained {B E : Type}
     ∃ final, arrive_row_with iR iM eR eM row key decoded seg bytes net
         decoded.fields.source_port decoded.fields.destination_port ce now = ok (reply, final) ∧
       final.incarnation.state = .TimeWait ∧
-      final.incarnation.ends = row.incarnation.ends ∧ final.settings = row.settings := by
+      final.incarnation.ends = row.incarnation.ends ∧ final.settings = row.settings ∧
+      (canReopenTw row seg = false → TwPreserved row final now) := by
   obtain ⟨stepped, tick, kept, notDue⟩ :=
     tick_live_time_wait_before_arrival iR iM eR eM row now tw keepAlive noFlight live notIdle idle held
   rw [arrive_row_with_time_wait_reduce iR iM eR eM row stepped key decoded seg bytes net
@@ -241,7 +242,7 @@ private theorem arrive_row_with_reopen_retained {B E : Type}
   · have scope' := (kept.reopen_scope_eq tw seg).trans scope
     have stale' := kept.cannot_reopen tw seg stale
     exact ⟨stepped, arrive_open_with_stale_spec iR iM eR eM stepped decoded seg bytes row.ends
-      ce now scope' stale', kept.state, kept.ends, kept.settings⟩
+      ce now scope' stale', kept.state, kept.ends, kept.settings, fun _ => kept⟩
   · have admitted := kept.can_reopen tw seg fresh
     have zero' : min (TcpLayerTier1.peerSendMss stepped.ends.network decoded.options.mss)
         (TcpLayerTier1.ownMss stepped.ends.network) -
@@ -251,7 +252,8 @@ private theorem arrive_row_with_reopen_retained {B E : Type}
       arrive_open_with_reopen_no_room iR iM eR eM lwB stepped decoded seg bytes ce now admitted zero'
         reply reset
     rw [kept.ends] at arrived
-    exact ⟨final, arrived, state, restoredEnds.trans kept.ends, settings.trans kept.settings⟩
+    exact ⟨final, arrived, state, restoredEnds.trans kept.ends, settings.trans kept.settings,
+      fun stale => by rw [fresh] at stale; cases stale⟩
 
 private theorem tx_tos_rst_spec {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -601,6 +603,7 @@ private theorem take_general_reopen_retained {M Bf Rn Rw Ow : Type}
     ∃ final finalRows,
       final.incarnation.state = .TimeWait ∧ final.incarnation.ends = row.incarnation.ends ∧
       final.settings = row.settings ∧
+      (canReopenTw row seg = false → TwPreserved row final now) ∧
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count finalRows =
         mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row finalRows slot = ok (some final) ∧
@@ -646,7 +649,7 @@ private theorem take_general_reopen_retained {M Bf Rn Rw Ow : Type}
   have tickedEnds : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ticked.ends := by
     rwa [kept.ends]
   have flight : ticked.send.una = ticked.send.max := by simpa only [kept.send] using noFlight
-  obtain ⟨final, received, state, restoredEnds, settings⟩ := arrive_row_with_reopen_retained
+  obtain ⟨final, received, state, restoredEnds, settings, stillQuiet⟩ := arrive_row_with_reopen_retained
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     (bufLaw laws) ticked step.key decoded seg bytes net ce now kept.now kept.state ka flight
@@ -669,7 +672,9 @@ private theorem take_general_reopen_retained {M Bf Rn Rw Ow : Type}
     · exact False.elim (room full)
   obtain ⟨countFinal, atFinal⟩ := laws.rows.2.1 tickedRows slot ticked put mutate final
   refine ⟨final, put (some final), state, restoredEnds.trans kept.ends, settings.trans kept.settings,
-    countFinal.trans (countTicked.trans same.1), by simpa using atFinal slot, ?_, ?_⟩
+    ?_, countFinal.trans (countTicked.trans same.1), by simpa using atFinal slot, ?_, ?_⟩
+  · intro stale
+    exact kept.trans (stillQuiet (kept.cannot_reopen tw seg stale))
   · intro j different
     rw [atFinal j, ite_eq_right different]
     exact (getOther j different).trans (same.2 j)
