@@ -2811,6 +2811,48 @@ theorem done_addrs (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
   rw [← List.append_assoc]
   exact hy
 
+/-! ## No two copies of one RR in the reply (RFC 2181 5): from its sections -/
+
+/-- The reply holds no two copies of one RR when each section holds none and
+RRs of different sections are of different RRSets. -/
+theorem noDup_of_parts {an ns gl ex : List Dns.RR}
+    (han : an.Pairwise (fun a b => ¬ Dns.SameRR a b)) (hns : ns.Pairwise (fun a b => ¬ Dns.SameRR a b))
+    (hgl : gl.Pairwise (fun a b => ¬ Dns.SameRR a b)) (hex : ex.Pairwise (fun a b => ¬ Dns.SameRR a b))
+    (hA : ∀ a ∈ an, ∀ b ∈ ns ++ (gl ++ ex), ¬ Dns.SameRRSet a b)
+    (hN : ∀ a ∈ ns, ∀ b ∈ gl ++ ex, ¬ Dns.SameRRSet a b)
+    (hE : ∀ r ∈ ex, ∀ x ∈ an ++ ns ++ gl, ¬ Dns.SameRRSet x r) :
+    (an ++ ns ++ (gl ++ ex)).Pairwise (fun a b => ¬ Dns.SameRR a b) := by
+  have nr : ∀ a b, ¬ Dns.SameRRSet a b → ¬ Dns.SameRR a b := fun a b h h' => h h'.1
+  refine List.pairwise_append.mpr ⟨List.pairwise_append.mpr ⟨han, hns, fun a ha b hb =>
+    nr _ _ (hA a ha b (List.mem_append_left _ hb))⟩, List.pairwise_append.mpr ⟨hgl, hex, fun a ha b hb =>
+    nr _ _ (hE b hb a (List.mem_append_right _ ha))⟩, fun a ha b hb => ?_⟩
+  rcases List.mem_append.mp ha with ha | ha
+  · exact nr _ _ (hA a ha b (List.mem_append_right _ hb))
+  · exact nr _ _ (hN a ha b hb)
+
+/-- `DoneGroups.noDup` (RFC 2181 5) of a complete answer from: no two copies
+of one RR within the answer, authority, glue and other address sections,
+and no answer RR of an authority RR's RRSet (the premise of
+`DnsResponderLookupMisc.done_answerSep_of`); the other sections are apart by
+`done_answerSep_of`, `done_authoritySep` and `done_extraSep`. -/
+theorem done_noDup_of (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {s : responder.Server M Z R B O S X} {query : Slice U8} {ask : responder.Ask}
+    {m : Dns.Message} {q : Dns.Question} {Q : responder.read.Query} {asked : responder.read.Asked} {t : S}
+    {len1 : Usize} {s1 : Slice U8} {self1 : responder.Server M Z R B O S X} {rp1 : responder.write.Reply}
+    {L : Secs} (hc : DnsResponderLookupContent.DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L)
+    (han : L.an.Pairwise (fun a b => ¬ Dns.SameRR a b)) (hns : L.ns.Pairwise (fun a b => ¬ Dns.SameRR a b))
+    (hgl : L.gl.Pairwise (fun a b => ¬ Dns.SameRR a b)) (hex : L.ex.Pairwise (fun a b => ¬ Dns.SameRR a b))
+    (hans : ∀ a ∈ L.an, ∀ b ∈ L.ns, ¬ Dns.SameRRSet a b) :
+    (DnsResponderLookupDone.fullOf config.udp_payload Q rp1 q L).records.Pairwise
+      (fun a b => ¬ Dns.SameRR a b) := by
+  have hadd : (DnsResponderLookupDone.fullOf config.udp_payload Q rp1 q L).additionalRRs = L.gl ++ L.ex :=
+    DnsResponderTrunc.reply_additionalRRs _ _ _ _ _ _
+  rw [DnsResponderLookupDone.fullOf, DnsResponderTrunc.reply_records]
+  exact noDup_of_parts han hns hgl hex
+    (fun a ha b hb => DnsResponderLookupMisc.done_answerSep_of MI hlaw hc hans a ha b (by rw [hadd]; exact hb))
+    (fun a ha b hb => DnsResponderLookupMisc.done_authoritySep MI hlaw hc a ha b (by rw [hadd]; exact hb))
+    (DnsResponderLookupMisc.done_extraSep MI hlaw hc)
+
 end DnsResponderLookupSets
 
 #print axioms DnsResponderLookupSets.other_zone_at
@@ -2833,3 +2875,4 @@ end DnsResponderLookupSets
 #print axioms DnsResponderLookupSets.done_rrsets
 #print axioms DnsResponderLookupSets.awalk
 #print axioms DnsResponderLookupSets.done_addrs
+#print axioms DnsResponderLookupSets.done_noDup_of
