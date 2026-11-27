@@ -4,7 +4,7 @@ import TcpProtoSpec.Progress
 
 /-! # Row reads carried next to `RowMatchesInc`
 
-`RowReads row inc` holds eleven facts of a live row that its consumers read and
+`RowReads row inc` holds fourteen facts of a live row that its consumers read and
 that `RowMatchesInc` does not carry:
 
 * keep-alives off: no keep-alive is counted unanswered (`ka_off_probes`);
@@ -21,6 +21,9 @@ that `RowMatchesInc` does not carry:
 * an active SYN-RECEIVED row past its crossing has the crossing SYN,ACK in its
   log (`crossing_taken`), and one still awaiting it has none and no crossing
   ACK (`crossing_awaited`);
+* a SYN-RECEIVED row that has not sent its SYN,ACK has the placeholder ISS while
+  its ISS is still to be chosen (`unsent_iss`), an unscaled receive window
+  (`unsent_wnd`) and no awaited crossing (`unsent_crossing`);
 * SYN-SENT: what OPEN zeroes and SYN-SENT never sets (`syn_sent`,
   `SynSentFresh`): the delayed-ACK timer off, nothing unacknowledged, no
   urgent data signalled, no kept peer FIN (`recv_cold.early_fin` outside
@@ -70,6 +73,27 @@ def CrossingAwaited {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Pro
     row.incarnation.send_cold.crossing = .Awaited →
       (peerSyns inc.proto).any (·.isSynAck) = false ∧ crossingAckSeen inc.proto = false
 
+/-- A SYN-RECEIVED row that has not sent its SYN,ACK (`SND.MAX = ISS`) and whose ISS is
+still to be chosen (`isn = Due`) has the placeholder ISS `start_sending` seats
+(`seq.CYCLE`); `plan_row` seats the real ISS just before it builds the SYN,ACK, and a
+deferred SYN,ACK leaves `SND.MAX = ISS` with the seated ISS. -/
+def UnsentIss {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  row.state = .SynReceived → row.send.max = row.send.iss → row.incarnation.isn = .Due →
+    row.send.iss = seq.CYCLE
+
+/-- A SYN-RECEIVED row that has not sent its SYN,ACK offers an unscaled receive window
+(`offer_syn_window`; RFC 7323 section 2.2: the window of a SYN is never scaled). -/
+def UnsentWnd {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  row.state = .SynReceived → row.send.max = row.send.iss →
+    row.recv.edge.val - row.recv.next.val ≤ 65535
+
+/-- A SYN-RECEIVED row that has not sent its SYN,ACK is not awaiting a crossing
+SYN,ACK: the marker is set only once our SYN has gone (`ISS < SND.MAX`), and
+`start_sending` clears it. -/
+def UnsentCrossing {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  row.state = .SynReceived → row.send.max = row.send.iss →
+    row.incarnation.send_cold.crossing ≠ .Awaited
+
 /-- The row reads kept outside `RowMatchesInc` for the row `row` against its
 last log `inc`. -/
 structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
@@ -91,6 +115,9 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
                      (row.probe_answered = conn.Answered.Yes → row.retrans.probe_seen = true)
   crossing_taken : CrossingTaken row inc
   crossing_awaited : CrossingAwaited row inc
+  unsent_iss : UnsentIss row
+  unsent_wnd : UnsentWnd row
+  unsent_crossing : UnsentCrossing row
 
 section
 variable {Bf Rn : Type}
@@ -112,6 +139,9 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
   probe_sync four := absurd four h
   crossing_taken st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
   crossing_awaited st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
+  unsent_iss st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
+  unsent_wnd st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
+  unsent_crossing st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
 
 /-! ## `ka_off_probes` and `tw_probes_zero` -/
 
@@ -455,6 +485,53 @@ theorem keptPeerFin_none_of_synSent {row : conn.Conn Bf Rn} {inc : Inc Msg}
   rw [keptPeerFin_none_iff]
   exact fun ⟨_, k⟩ => h.no_kept_fin k
 
+/-- A step that keeps the state, the send sequence and the ISS state keeps `unsent_iss`. -/
+theorem unsentIss_of_same {row row' : conn.Conn Bf Rn} (old : UnsentIss row)
+    (state : row'.state = row.state) (send : row'.send = row.send)
+    (isn : row'.incarnation.isn = row.incarnation.isn) : UnsentIss row' := by
+  intro st hmax due
+  rw [send] at hmax ⊢
+  exact old (state ▸ st) hmax (isn ▸ due)
+
+/-- A step that keeps the state, the send sequence and the receive window edges keeps
+`unsent_wnd`. -/
+theorem unsentWnd_of_same {row row' : conn.Conn Bf Rn} (old : UnsentWnd row)
+    (state : row'.state = row.state) (send : row'.send = row.send)
+    (next : row'.recv.next = row.recv.next) (edge : row'.recv.edge = row.recv.edge) :
+    UnsentWnd row' := by
+  intro st hmax
+  rw [send] at hmax
+  rw [next, edge]
+  exact old (state ▸ st) hmax
+
+/-- A step that keeps the state, the send sequence and the crossing marker keeps
+`unsent_crossing`. -/
+theorem unsentCrossing_of_same {row row' : conn.Conn Bf Rn} (old : UnsentCrossing row)
+    (state : row'.state = row.state) (send : row'.send = row.send)
+    (marker : row'.incarnation.send_cold.crossing = row.incarnation.send_cold.crossing) :
+    UnsentCrossing row' := by
+  intro st hmax
+  rw [send] at hmax
+  rw [marker]
+  exact old (state ▸ st) hmax
+
+/-- A row that is not SYN-RECEIVED, or has sent its SYN,ACK, has the three unsent
+clauses. -/
+theorem unsent_of_not {row : conn.Conn Bf Rn}
+    (h : row.state ≠ .SynReceived ∨ row.send.max ≠ row.send.iss) :
+    UnsentIss row ∧ UnsentWnd row ∧ UnsentCrossing row := by
+  refine ⟨fun st hmax _ => ?_, fun st hmax => ?_, fun st hmax => ?_⟩ <;>
+    rcases h with h | h <;> first | exact absurd st h | exact absurd hmax h
+
+/-- The producer at the step that makes a SYN-RECEIVED row with nothing sent
+(`start_sending`, then `offer_syn_window`): the placeholder ISS, an unscaled window and
+no awaited crossing. -/
+theorem unsent_of_fields {row : conn.Conn Bf Rn} (iss : row.send.iss = seq.CYCLE)
+    (wnd : row.recv.edge.val - row.recv.next.val ≤ 65535)
+    (marker : row.incarnation.send_cold.crossing ≠ .Awaited) :
+    UnsentIss row ∧ UnsentWnd row ∧ UnsentCrossing row :=
+  ⟨fun _ _ _ => iss, fun _ _ => wnd, fun _ _ => marker⟩
+
 /-- A step that keeps every read field, keeps the agreed options, does not move
 the clock back, and only appends to the log, with no SYN sent, keeps the row
 reads. -/
@@ -481,7 +558,9 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
             | .sent x => isEffProbe inc'.agreed pe.1 x.seg | _ => false) = true) ∧
         (row'.probe_answered = conn.Answered.Yes → row'.retrans.probe_seen = true))
     (crossing : CrossingTaken row inc → CrossingTaken row' inc')
-    (awaited : CrossingAwaited row inc → CrossingAwaited row' inc') :
+    (awaited : CrossingAwaited row inc → CrossingAwaited row' inc')
+    (unsentIss : UnsentIss row → UnsentIss row') (unsentWnd : UnsentWnd row → UnsentWnd row')
+    (unsentCrossing : UnsentCrossing row → UnsentCrossing row') :
     RowReads row' inc' where
   ka_off_probes := kaOffProbes_of_same old.ka_off_probes state ka probes
   tw_probes_zero := twProbesZero_of_same old.tw_probes_zero state probes
@@ -495,12 +574,20 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   probe_sync := probe old.probe_sync
   crossing_taken := crossing old.crossing_taken
   crossing_awaited := awaited old.crossing_awaited
+  unsent_iss := unsentIss old.unsent_iss
+  unsent_wnd := unsentWnd old.unsent_wnd
+  unsent_crossing := unsentCrossing old.unsent_crossing
 
 end
 
 end TcpLayerTopRowReads
 
 #print axioms TcpLayerTopRowReads.RowReads.of_same
+#print axioms TcpLayerTopRowReads.unsentIss_of_same
+#print axioms TcpLayerTopRowReads.unsentWnd_of_same
+#print axioms TcpLayerTopRowReads.unsentCrossing_of_same
+#print axioms TcpLayerTopRowReads.unsent_of_not
+#print axioms TcpLayerTopRowReads.unsent_of_fields
 #print axioms TcpLayerTopRowReads.noKeptFin_of_far
 #print axioms TcpLayerTopRowReads.noKeptFin_of_empty
 #print axioms TcpLayerTopRowReads.synSent_of_same
