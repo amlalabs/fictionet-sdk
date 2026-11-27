@@ -3435,6 +3435,26 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
       rcases List.mem_cons.mp member with head | tail
       · exact False.elim (different (congrArg Prod.fst head))
       · exact previousAt expiry (List.mem_of_mem_filter tail)
+  have otherWaiting (n : Neighbour) (member : n ∈ after.neighbours.val) (unresolved : n.kept = .Unresolved) :
+      n ∈ before.neighbours.val ∧ bytes4 n.address ≠ target := by
+    have kept : n.kept ≠ .Empty := by rw [unresolved]; intro same; cases same
+    obtain ⟨index', within, found⟩ := List.getElem_of_mem member
+    have read : after.neighbours.val[index']? = some n := List.getElem?_eq_some_iff.mpr ⟨within, found⟩
+    have otherIndex : index' ≠ index := by
+      intro same
+      subst index'
+      rw [slot] at read
+      have identical := Option.some.inj read
+      rw [← identical] at kept
+      exact kept rfl
+    have within' : index' < 8 := by
+      change index' < after.neighbours.val.length at within
+      rwa [show after.neighbours.val.length = 8 from after.neighbours.property] at within
+    have indexWithin : index < 8 := by
+      rwa [show before.neighbours.val.length = 8 from before.neighbours.property] at inside
+    have distinct := inv.nb_nodup index' index within' indexWithin otherIndex n row
+      (keptAt index' n read kept) run.entry kept (by rw [run.due.1]; intro same; cases same)
+    exact ⟨oldMember n member kept, fun h => distinct (bytes4_inj h)⟩
   have preserved : StateInv c after q' := by
     rw [run.fields]
     refine { inv with
@@ -3446,6 +3466,7 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
       arp_due_bound := ?_
       nb_want_unicast := ?_
       nb_arp_attempts := ?_
+      nb_arp_waiting := ?_
       nb_arp_cooldown := ?_
       owed_up_len_le := bound
       owed_up_eq := by rw [← start]; exact queued }
@@ -3487,27 +3508,19 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
       have keeps : n.kept ≠ .Empty := by rw [unresolved]; intro same; cases same
       exact inv.nb_want_unicast n (oldMember n mem keeps) unresolved want
     · intro n member unresolved
-      have kept : n.kept ≠ .Empty := by rw [unresolved]; intro same; cases same
-      have prior := inv.nb_arp_attempts n (oldMember n member kept) unresolved
-      refine ⟨prior.1, fun positive => ?_⟩
-      obtain ⟨want, history⟩ := prior.2 positive
-      obtain ⟨index', within, found⟩ := List.getElem_of_mem member
-      have read : after.neighbours.val[index']? = some n := List.getElem?_eq_some_iff.mpr ⟨within, found⟩
-      have otherIndex : index' ≠ index := by
-        intro same
-        subst index'
-        rw [slot] at read
-        have identical := Option.some.inj read
-        rw [← identical] at kept
-        exact kept rfl
-      have within' : index' < 8 := by
-        change index' < after.neighbours.val.length at within
-        rwa [show after.neighbours.val.length = 8 from after.neighbours.property] at within
-      have indexWithin : index < 8 := by
-        rwa [show before.neighbours.val.length = 8 from before.neighbours.property] at inside
-      have distinct := inv.nb_nodup index' index within' indexWithin otherIndex n row
-        (keptAt index' n read kept) run.entry kept (by rw [run.due.1]; intro same; cases same)
-      exact ⟨want, currentHistory n (fun h => distinct (bytes4_inj h)) history⟩
+      obtain ⟨prior, different⟩ := otherWaiting n member unresolved
+      obtain ⟨bound, history⟩ := inv.nb_arp_attempts n prior unresolved
+      refine ⟨bound, fun positive => ?_⟩
+      obtain ⟨want, traces⟩ := history positive
+      exact ⟨want, currentHistory n different traces⟩
+    · intro n member unresolved
+      obtain ⟨prior, different⟩ := otherWaiting n member unresolved
+      obtain ⟨noCooldown, table⟩ := inv.nb_arp_waiting n prior unresolved
+      refine ⟨fun expiry found => ?_, table⟩
+      change (bytes4 n.address, expiry) ∈ (target, cooldown) :: q.failed4.filter _ at found
+      rcases List.mem_cons.mp found with head | tail
+      · exact False.elim (different (congrArg Prod.fst head))
+      · exact noCooldown expiry (List.mem_of_mem_filter tail)
     · intro address expiry active
       have cooledMember : cooled ∈ after.neighbours.val := List.mem_of_getElem? slot
       constructor
