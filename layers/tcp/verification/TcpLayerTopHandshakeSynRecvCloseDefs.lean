@@ -96,7 +96,7 @@ structure CloseStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   reset : row2.reset = row.reset
   owes : row2.owes = (match row2.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true)
   reports : row2.reports = row.reports
-  retrans : row2.retrans = row.retrans
+  retrans : row2.retrans = { row.retrans with first_handoff := .None }
   timers : row2.timers = conn.Timers.NONE
   user_timeout_at : row2.user_timeout_at = seq.FAR
   keep_alive_at : row2.keep_alive_at = seq.FAR
