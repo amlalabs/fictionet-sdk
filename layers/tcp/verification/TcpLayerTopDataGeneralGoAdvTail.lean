@@ -110,8 +110,10 @@ theorem go_tail_keep {B E : Type}
       ¬ (c2.keep_alive_ms = seq.FAR ∧ c2.user_timeout_ms = seq.FAR) →
       c2.send.iss.val ≤ c2.send.una.val → c2.outstanding_since.val ≤ c2.now.val →
       c'.keep_alive_owed = .No ∧ c'.keep_alive_from = c2.now ∧ c'.last_heard = c2.now ∧
-      IdleClauses c') := by
-  let sender := fun row : conn.Conn B E => (ackView row, row.karn)
+      IdleClauses c') ∧
+    c'.has_rx_ack_window = c2.has_rx_ack_window ∧ c'.last_rx_ack_window = c2.last_rx_ack_window := by
+  let sender := fun row : conn.Conn B E =>
+    (ackView row, row.karn, row.has_rx_ack_window, row.last_rx_ack_window)
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
     exact this
@@ -316,7 +318,9 @@ theorem go_tail_keep {B E : Type}
         rfl, rfl⟩
   have senderFinal : sender { c6 with owes := c6.owes || tailOwes c6 u } = sender c2 :=
     senderText.trans (h54.2.2.2.2.2.trans (h43.2.2.2.2.2.trans senderHeard))
-  obtain ⟨view, karn⟩ := Prod.mk.inj senderFinal
+  obtain ⟨view, retained⟩ := Prod.mk.inj senderFinal
+  obtain ⟨karn, retainedWindow⟩ := Prod.mk.inj retained
+  obtain ⟨hasAckWindow, lastAckWindow⟩ := Prod.mk.inj retainedWindow
   have stateAfterAck : c2.state = .Established := (v.state.trans h3state).symm.trans h6st
   obtain ⟨g_cfg, g_send, g_now, g_rtt, g_reopen, g_retrans, g_os, g_idle, g_kam, g_utm, g_agreed,
     g_cold⟩ := h3
@@ -326,7 +330,7 @@ theorem go_tail_keep {B E : Type}
     v.user_timeout_ms.trans g_utm, ?_, v.send_cold.trans g_cold, view, karn, stateAfterAck,
     ⟨rowSettings.agreed, rowSettings.generation, rowSettings.ends, rowSettings.reset,
       rowSettings.settings, rowSettings.syn_retry_limit, rowSettings.timestamp_offset⟩, fun hoff => ?_,
-    fun hon hka hut hnb hiss hos => ?_⟩
+    (fun hon hka hut hnb hiss hos => ?_), hasAckWindow, lastAckWindow⟩
   · show c6.timers.persist = _
     rw [h6per, h54.2.1, h43.2.1]
     exact h3per

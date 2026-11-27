@@ -577,7 +577,8 @@ theorem go_ack_persist_wake {B E : Type}
     PersistWake clock c' ∧
     c'.timers.time_wait = c.timers.time_wait ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
     c'.state = .Established ∧ c'.now = c.now ∧ c'.rtt_config = c.rtt_config ∧
-    AckIdleFrame c c2 ∧ c2.send_cold.urgent = c.send_cold.urgent := by
+    AckIdleFrame c c2 ∧ c2.send_cold.urgent = c.send_cold.urgent ∧
+    c2.has_rx_ack_window = true ∧ c2.last_rx_ack_window = sg.window := by
   simp only [ackView, Prod.mk.injEq] at view
   obtain ⟨_, send, _, _, _, _, _, _, _, config, persistTail, timeWaitTail, farTail, _, _⟩ := view
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
@@ -600,7 +601,7 @@ theorem go_ack_persist_wake {B E : Type}
     cases impossible
   obtain ⟨-, -, -, -, configAck, -, -, -, -, -, una, -, next, -, -, now, -, agreed, -, -, -, idle,
     -, -, -, -, -, -, -, -, -, keepAlive, timeout, heard, keepClock, -, -, -, -, -, -, -, -, -, -, -, -, -, urgent, -,
-    -, -, -, -, -, -, -, afterFin⟩ := inside range
+    -, -, -, -, -, hasAckWindow, lastAckWindow, afterFin⟩ := inside range
   have notClosing : c.state ≠ .Closing := by rw [hest]; intro h; cases h
   have notLast : c.state ≠ .LastAck := by rw [hest]; intro h; cases h
   obtain ⟨timeWaitAck, farAck, wake⟩ := timeWait notClosing notLast
@@ -614,7 +615,7 @@ theorem go_ack_persist_wake {B E : Type}
     · exact (noFin (Bool.eq_false_iff.mpr finAcked)).2.2.2.2.2.2
   refine ⟨by rw [persistTail]; exact persist, ?_, timeWaitTail.trans timeWaitAck,
     farTail.trans farAck, state, rowNow.trans now, config.trans configAck,
-    ⟨idle, keepAlive, timeout, heard, keepClock, keepOwed, wake⟩, urgent⟩
+    ⟨idle, keepAlive, timeout, heard, keepClock, keepOwed, wake⟩, urgent, hasAckWindow, lastAckWindow⟩
   intro finite
   have kept : c2.timers.persist = c.timers.persist :=
     persist.resolve_right (fun far => finite (persistTail.trans far))
