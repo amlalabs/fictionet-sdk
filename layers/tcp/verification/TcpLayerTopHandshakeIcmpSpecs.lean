@@ -1710,6 +1710,35 @@ theorem icmpPathMtuFeedback_none_of_non_mtu {M : Type} (ie : IcmpError M)
   · simp [version, ipv6 version, guard, Option.bind]
     split <;> rfl
 
+/-- A hard native reading denotes a hard quote and carries no path MTU feedback. -/
+theorem hard_icmp_quote_facts {M : Type} (ie : IcmpError M)
+    (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool)
+    (reading : icmp.reading msg v6 = ok .Hard)
+    (version : ie.ipv6 = v6) (kind : ie.type = msg.kind.val) (code : ie.code = msg.code.val) :
+    ie.hard = true ∧ (ie.ipv6 = true ∨ ie.code ≠ 4) ∧
+      ∀ a pre limit, ie.pathMtuFeedback a pre limit = none := by
+  obtain ⟨said, hreading, _, hard, _⟩ := icmp_reading_spec msg v6
+  have identifies : said = .Hard := TcpLayerArrive.ok_inj (hreading.symm.trans reading)
+  rcases hard identifies with ⟨v, k, c | c⟩ | ⟨v, k, c | c⟩ <;>
+    refine ⟨by simp [IcmpError.hard, version, kind, code, v, k, c], ?_, ?_⟩
+  all_goals first
+    | simp [version, code, v, c]
+    | intro a pre limit
+      apply icmpPathMtuFeedback_none_of_non_mtu <;> simp [version, kind, code, v, k, c]
+
+/-- Appending the typed hard close preserves the current path MTU limits. -/
+theorem hard_icmp_close_preserves_path_limits {M : Type} {cfg : LocalConfig} {a : Agreed}
+    {pre : List (Entry M)} (t : Nat) (ie : IcmpError M) (passive : Bool)
+    (before : IcmpPathMtuOk cfg a pre)
+    (feedback : ∀ limit, ie.pathMtuFeedback a (proj pre) limit = none) :
+    IcmpPathMtuOk cfg a (pre ++ [.icmp t ie, .wire (.closed t (.hardIcmp passive))]) := by
+  apply icmpPathMtuOk_append_icmp before t ie [.wire (.closed t (.hardIcmp passive))]
+  · intro i ti err; cases i <;> simp
+  · dsimp only
+    rw [feedback]
+    intro ti limit
+    simp
+
 /-- An ordinary native ICMP reading adds no path-MTU reaction. -/
 theorem icmpPathMtuOk_append_from_non_mtu_reading {M : Type} {cfg : LocalConfig}
     {a : Agreed} {tr : List (Entry M)} (old : IcmpPathMtuOk cfg a tr)
