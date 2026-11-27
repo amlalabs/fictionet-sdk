@@ -1670,6 +1670,9 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
     (hact_rst : x.d.action = .reset)
     (hrecv_ok : RecvOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes key)
       inc.agreed inc.proto x)
+    (offer : x.d.timestampOffer = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened)
+    (challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
+      inc.agreed (entries inc.log) x)
     (hag_ok : AgreedOk (netSwap (TcpSegmentRfc.netOf net)).version
       (tcpLocalConfigOf config.receive_bytes key).rcvShiftWanted (inc.proto ++ [.received x]) inc.agreed)
     (hrs : receiveState inc.agreed inc.proto = some rs) (hdone : rs.finDone = true)
@@ -1680,7 +1683,7 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
       | _ => none), y = (x.seg.header.dstPort, x.seg.header.srcPort))
     (htw_lt : x.t < twAnchor inc.agreed inc.proto + 2 * mslMs)
     (hsettled : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true)
-    (hnd : discardsSyn x.arrival = false) :
+    (hnd : Lookup.discardsIngress x.arrival = false) :
     ArriveObl mem laws config key s l h now b := by
   let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows_final, reports_owed := true }
   let net' := netSwap (TcpSegmentRfc.netOf net)
@@ -1745,12 +1748,12 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
     inc.agreed (entries inc.log) inc.start.isReopened x m het_inc hrmi.no_pending_obl
     hports htr_le hrmi.not_ended hrmi.not_awaiting_rst hrmi.not_pending_abort htw_proto hph_sync
     (by show (sndState inc.agreed inc.proto).iss.isSome = true; rw [hsnd_iss]; rfl) huna_nxt_p htw_lt (Or.inr hnp_rst)
-    (fun _ hc => by simp [tcpLocalConfigOf] at hc) hag_ok hrecv_ok hrmi.no_abort_call hm_loc (by rw [hxarr]; rfl)
+    (fun _ hc => by simp [tcpLocalConfigOf] at hc) hag_ok hrecv_ok hrmi.no_abort_call hm_loc (by rw [hxarr]; rfl) offer challenge
   obtain ⟨het2, hno2, howed2, hpab2, hend2, hret2, hact2⟩ := endpoint_snoc_tw_reset
     (tcpLocalConfigOf config.receive_bytes) key net' 0 tcpEndpointConfig
     inc.agreed (entries inc.log) inc.start.isReopened x m het_inc hrmi.no_pending_obl
     hports htr_le hrmi.not_ended hrmi.not_awaiting_rst hrmi.not_pending_abort htw_proto hph_sync
-    (by show (sndState inc.agreed inc.proto).iss.isSome = true; rw [hsnd_iss]; rfl) huna_nxt_p htw_lt hact_rst hag_ok hrecv_ok hrmi.no_abort_call hm_loc (by rw [hxarr]; rfl)
+    (by show (sndState inc.agreed inc.proto).iss.isSome = true; rw [hsnd_iss]; rfl) huna_nxt_p htw_lt hact_rst hag_ok hrecv_ok hrmi.no_abort_call hm_loc (by rw [hxarr]; rfl) offer challenge
   -- `HostReads` step 1 (`cs1`) and step 2 (`cs'`)
   have hok1 : inc1.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig := by
     refine ⟨net', hnet_pair, ?_, by rw [hinc1_ent]; exact het1⟩
@@ -1907,8 +1910,11 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
       simp [es, pendingReportsFrom, reportsStep, upsertReport_aborted]
     have hcl_none : row.reports.close = conn.CloseReport.None :=
       hRows.live_no_close_report i row hslot (by rw [htw]; intro h0; cases h0)
-    have hrpr_c' : rowPendingReports c' = .aborted :: rowPendingReports row := by
-      unfold rowPendingReports; rw [hrst.reports]; simp [hcl_none]
+    have hrpr_c' (r : Report) :
+        r ∈ rowPendingReports c' ↔ r = .aborted ∨ r ∈ rowPendingReports row := by
+      unfold rowPendingReports
+      rw [hrst.reports]
+      simp [hcl_none, or_assoc, or_left_comm, or_comm]
     have hnot_mem_prs : (nmId, Report.aborted) ∉ prs := by
       intro hmem
       obtain ⟨j, rj, hslj, hidj, hrj⟩ := (hp2 nmId .aborted).mp hmem
@@ -1953,20 +1959,27 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
       · exact List.mem_append_left _ (hQ.deferred_row_logged j r' hsl0 hst' hdef')
     · intro j r' hsl'
       rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
-      · rw [hrst.reports, hrpr_c']; simp
+      · rw [hrst.reports]
+        constructor
+        · intro _ empty
+          have report := (hrpr_c' .aborted).mpr (.inl rfl)
+          rw [empty] at report
+          cases report
+        · intro _
+          rfl
       · exact hp1 j r' hsl0
     · intro nm rr; rw [List.mem_append, List.mem_singleton, hp2]; constructor
       · rintro (⟨j, r, hsl0, hid0, hin⟩ | heq)
         · by_cases hji : j = i
           · subst hji; obtain ⟨_, _, _, hr0⟩ := hsl0
             rw [hrow_get] at hr0; obtain rfl := Option.some.inj (Result.ok_injective hr0)
-            exact ⟨j, c', hslot_i', hid_c'.trans hid0, by rw [hrpr_c']; exact List.mem_cons_of_mem _ hin⟩
+            exact ⟨j, c', hslot_i', hid_c'.trans hid0, (hrpr_c' _).mpr (.inr hin)⟩
           · exact ⟨j, r, hslot_other_fwd j r hji hsl0, hid0, hin⟩
         · obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
-          exact ⟨i, c', hslot_i', hid_c', by rw [hrpr_c']; exact List.mem_cons_self ..⟩
+          exact ⟨i, c', hslot_i', hid_c', (hrpr_c' _).mpr (.inl rfl)⟩
       · rintro ⟨j, r', hsl', hid', hin⟩
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
-        · rw [hrpr_c', List.mem_cons] at hin
+        · rw [hrpr_c'] at hin
           rcases hin with rfl | hin0
           · exact Or.inr (Prod.ext (hid'.symm.trans hid_c') rfl)
           · exact Or.inl ⟨j, row, hslot, hid_c'.symm.trans hid', hin0⟩
@@ -1980,8 +1993,8 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
       by rw [hrst.recv_buf]; exact h3, by rw [hrst.send_buf]; exact h4,
       by rw [hrst.recv_early]; exact h5, by rw [hrst.sacked]; exact h6,
       by unfold TcpLayerSackInv.SackBoardInv; rw [hrst.sacked]; exact runsInv_clear (runsLaw laws) row.sacked _ _,
-      by rw [hrst.recv_early]; exact runsInv_clear (runsLaw laws) row.recv.early _ _,
-      by rw [hrst.ack_delay_ms]; exact h9, by rw [hrst.challenge]; exact h10,
+      by rw [hrst.recv_early]; exact runsInv_clear (runsLaw laws) row.early _ _,
+      by rw [hrst.ack_delay_ms]; exact h9, by rw [hrst.challenge, hrst.settings]; exact h10,
       by rw [hrst.keep_alive_ms]; exact h11, by rw [hrst.user_timeout_ms]; exact h12,
       by rw [hrst.idle, hrst.keep_alive_ms, hrst.user_timeout_ms]; exact h13,
       fun _ => ⟨by rw [hrst.owes, hrst.reset], by rw [hrst.timers]; unfold conn.Timers.NONE; rfl, hrst.cold_def0⟩,
@@ -1989,7 +2002,7 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
       (fun h0 => by rw [hrst.state] at h0; cases h0)⟩
   -- `RowsInv`
   have hreop_no_data' : ∀ nm ∈ names (toHostLog l'), ∀ inc0 ∈ cs' nm,
-      ∀ y0 m0, inc0.carried = [.entry (.received y0 m0)] → y0.d.queued = [] ∧ y0.seg.header.flags.fin = false := by
+      ∀ y0 m0, inc0.carried.getLast? = some (.entry (.received y0 m0)) → y0.d.queued = [] ∧ y0.seg.header.flags.fin = false := by
     intro nm hnm inc0 hinc0 y0 m0 hcar
     by_cases hnn : nm = nmId
     · subst hnn; rw [hcs'_nm, List.mem_append, List.mem_singleton] at hinc0
@@ -2091,7 +2104,7 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
                 ((tcpHostForm config.receive_bytes key).latest l') →
               AckDeadlinesOkCalls l' nm c0.agreed c0.proto ∧
               FinishedAckOkCalls l' nm c0.agreed c0.proto := fun hend hrec' =>
-          closed_inc_ack_of_recoverable hR' (fun y0 m0 c1 hc1 hcar => hreop_no_data' nm hnm c1 hc1 y0 m0 hcar)
+          closed_inc_ack_of_recoverable hR' (hreop_no_data' nm hnm)
             (hlisten' nm hnm) (hall_ws' nm hnm c0 hc0)
             (fun e he ta hta => by rw [hlat_l']; exact hClk'.host_time_le e he ta hta)
             hrec' hnm hc0 hend
@@ -2214,11 +2227,18 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
         · exact hDue.pending_reset_tracked j r' hsl0 hne
       pending_report_pullable := fun j r' c0 hact' hnot =>
         ⟨(hDue.pending_report_pullable j r' c0 (hact_back j r' c0 hact').2.2 hnot).1, rfl⟩ }
+  have hIcmp' : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l' := by
+    apply unmatchedIcmpOk_append hrel.kept.allowed.2.2.2.2.1
+    intro ev member time err
+    simp only [es, List.mem_cons, List.mem_nil_iff, or_false] at member
+    rcases member with rfl | rfl <;> intro impossible <;> cases impossible
+  have hThrottle' : HostChallengeThrottleOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l' :=
+    TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl
   -- `Kept`
   have hkept' : Kept (tcpHostForm config.receive_bytes key) tcpReading l' (h ++ [.below b]) := by
     obtain ⟨hal, hbe, hab, hu, hd⟩ := hrel.kept
     refine ⟨⟨⟨cs', hR'⟩, ⟨_, hQ'.owed_match.choose_spec.1⟩,
-        ⟨_, hQ'.pending_reports_match.choose_spec.1⟩, hClk'.non_decreasing⟩, ?_, ?_, ?_, ?_⟩
+        ⟨_, hQ'.pending_reports_match.choose_spec.1⟩, hClk'.non_decreasing, hIcmp', hThrottle'⟩, ?_, ?_, ?_, ?_⟩
     · rw [List.flatMap_append, hbe, tookBelow_append]; congr 1
       rw [hb_eq]
       have hbl := below_transport_exact h proto dg haddr hnet hbytes
@@ -2227,6 +2247,14 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
       simp only [es, tcpHostForm, HostCalls.form, CallsEv.below, hostBelowToCalls,
         HostEv.below, Tagged.below, x1, e1, TcpProtoSpec.Ev.below, Rx.input, hxb, hxarr, dgArrival, m,
         hrem_a, hloc_a, List.flatMap_cons, List.flatMap_nil, List.append_nil, List.map_cons, List.map_nil]
+      have source : (TcpSegmentRfc.netOf net).localAddress = toAddr src := by
+        obtain ⟨_, _, _, readAddrs, readNet, _, _, family⟩ := dg_addresses_ok dg
+        rw [haddr] at readAddrs
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective readAddrs)
+        rw [hnet] at readNet
+        obtain rfl := Option.some.inj (Result.ok_injective readNet)
+        rcases family with ⟨a, b, rfl, rfl, rfl⟩ | ⟨a, b, rfl, rfl, rfl⟩ <;> rfl
+      rw [source, hrem_a]
     · rw [List.flatMap_append, hab, tookAbove_append]
       simp [tookAbove, es, tcpHostForm, HostCalls.form, CallsEv.above, HostEv.above, Tagged.above, x1, e1,
         TcpProtoSpec.Ev.above]
@@ -2264,7 +2292,7 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
     have haf_inc2 := ack_and_fin_snoc_tw_reset (es := es)
       (hack_l nmId hrmi.in_names inc hinc_mem) (hlive_l i row inc hact) hrs hdone hxt
       (ended_snoc_tw_reset hact_rst)
-    refine TcpLayerTopRecoverable.recoverable_of_rel_at hClk' hQ' hR' hRows' (le_refl _) ?_ ?_ ?_
+    refine TcpLayerTopRecoverable.recoverable_of_rel_at hClk' hQ' hR' hRows' (le_refl _) ?_ ?_ ?_ hIcmp'
     · intro n hn c0 hc0
       by_cases hnn : n = nmId
       · subst hnn; rw [hcs'_nm, List.mem_append, List.mem_singleton] at hc0

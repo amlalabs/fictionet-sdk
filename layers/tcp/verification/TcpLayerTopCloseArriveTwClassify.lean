@@ -1268,6 +1268,7 @@ structure TwResetRel {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (now1 : U64) : Pr
   recv_edge : c'.recv.edge = row.recv.edge
   ack_delay_ms : c'.ack_delay_ms = row.ack_delay_ms
   challenge : c'.challenge = row.challenge
+  settings : c'.settings = row.settings
   keep_alive_ms : c'.keep_alive_ms = row.keep_alive_ms
   user_timeout_ms : c'.user_timeout_ms = row.user_timeout_ms
   idle : c'.idle = row.idle
@@ -2587,6 +2588,7 @@ private theorem tw_branch_rst {M Bf Rn Rw Ow : Type}
         recv_edge := by rw [hnr_core.recv, env.hc1_pres.recv],
         ack_delay_ms := hnr_core.ack_delay_ms.trans env.hc1_pres.ack_delay_ms,
         challenge := hnr_ch.trans env.hc1_pres.challenge,
+        settings := hnr_core.settings.trans env.hc1_pres.settings,
         keep_alive_ms := hnr_core.keep_alive_ms.trans env.hc1_pres.keep_alive_ms,
         user_timeout_ms := hnr_core.user_timeout_ms.trans env.hc1_pres.user_timeout_ms,
         idle := hnr_core.idle.trans env.hc1_pres.idle,
