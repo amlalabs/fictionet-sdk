@@ -185,3 +185,7 @@ package engineDns where
 @[default_target] lean_lib DnsResponderLookupSend
 -- A name the zone does not hold: the closest encloser, its wildcard, or NXDOMAIN.
 @[default_target] lean_lib DnsResponderLookupAbsent
+-- The reply's RRSets: what the additional section's guards refuse.
+@[default_target] lean_lib DnsResponderLookupRRSets
+-- DoneContent from the groups of rules a complete answer meets, and the responder's runs.
+@[default_target] lean_lib DnsResponderLookupContent
