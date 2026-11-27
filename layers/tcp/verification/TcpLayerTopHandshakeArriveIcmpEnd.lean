@@ -6207,9 +6207,11 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               (slotRecordId at_ row) row1 next := by
                             simp only [TcpLayerTopFrame.Fld.holds, rowShape, agreementRead, entriesRead]
                             intro four inFlight
+                            change row.send.una.val < row.send.max.val at inFlight
                             obtain ⟨issBound, _, flightBound⟩ :=
                               TcpLayerTopFrame.rowBounds_of_rowsInv hrows hslot four
-                            obtain ⟨iss, una, sentMax, _⟩ := matchedPath.snd_sync four (by omega)
+                            obtain ⟨iss, una, sentMax, _⟩ :=
+                              matchedPath.snd_sync four (Nat.lt_of_le_of_lt issBound inFlight)
                             let y := UInt32.ofNat row.send.una.val
                             have onFlight : outstanding (sndState incPath.agreed
                                 (proj (entries incPath.log))) y = true := by
