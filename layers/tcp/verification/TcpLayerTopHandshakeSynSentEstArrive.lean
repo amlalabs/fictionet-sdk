@@ -512,7 +512,9 @@ theorem arrive_synSent_synAck_bare {M Bf Rn Rw Ow : Type}
         { newreno_sync := fx.recovery.newreno_sync, limited_sync := fx.recovery.limited_sync,
           retrans_origin_sync := fx.recovery.retrans_origin_sync, rto_sync := fx.recovery.rto_sync,
           handoff_sync := fx.recovery.handoff_sync,
-          syn_resent_timeout := fx.recovery.syn_resent_timeout }
+          syn_resent_timeout := fx.recovery.syn_resent_timeout,
+          karn_before := fx.recovery.karn_before, rto_est_sync := fx.recovery.rto_est_sync,
+          last_send_sync := fx.recovery.last_send_sync }
       contains := fx.contains, bytes_zero := fx.bytes_zero }
   have matchedC : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ prelude) (slotRecordId at_ row)
       c inc := TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock
