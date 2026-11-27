@@ -138,6 +138,6 @@ theorem outside_zone_rules {zones : List (Dns.Zone × Fin (2 ^ 16) × List Dns.R
   · intro qn' hqn' _ hc c hcut he
     rw [hmem qn' hqn'] at hc he
     obtain ⟨-, -, -, hcuts, -⟩ := hzs
-    exact hout hc (DnsResponderStore.below_trans (DnsResponderStore.below_of_eqv he) (hcuts c hcut).2.1)
+    exact (hout hc (DnsResponderStore.below_trans (DnsResponderStore.below_of_eqv he) (hcuts c hcut).2.1)).elim
 
 end DnsResponderLookupReferral
