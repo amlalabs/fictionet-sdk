@@ -847,6 +847,139 @@ theorem goStep_adv_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
 
 #print axioms goStep_adv_react
 
+/-- The host processing facts for an advancing receive that left the
+native reports alone. The receive decision and host frames come from its
+selected row, and the processed row supplies its remaining invariant. -/
+theorem go_adv_no_urgent_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {now : U64} {at_ : Usize} {c final : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
+    {net : Network} {x : Rx} {m : RecvMore}
+    (relation : TcpTopRel mem laws config key s l h)
+    (hostReads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s at_ c)
+    (record : cs (slotRecordId at_ c) = init ++ [inc])
+    (rowMatch : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (priorState : c.state = .Established) (finalState : final.state = .Established)
+    (native : TcpLayerTopCloseArriveTextSpec.TextHostFrame c final)
+    (reports : final.reports = c.reports)
+    (clock : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (time : x.t = c.now.val)
+    (receive : RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
+    (action : x.d.action = .process)
+    (noSyn : x.seg.header.flags.syn = false) (noUrg : x.seg.header.flags.urg = false)
+    (challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
+      inc.agreed (entries inc.log) x)
+    (route : network inc.pair = some net)
+    (ports : ConnectionPortsOk (inc.proto ++ [.received x]))
+    (localAddress : m.localAddress = net.localAddress)
+    (returns : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
+    (fits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
+      x.seg.header.srcPort = inc.pair.remoteSocket.port ∧ m.localAddress = inc.pair.localSocket.address)
+    (dispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
+    (fresh : (tcpHostForm config.receive_bytes key).Recoverable l
+        ((tcpHostForm config.receive_bytes key).clock l now) →
+      ∀ idx r, inc.proto[idx]? = some (.received r) →
+        needsAck inc.agreed (inc.proto.take idx) r = true →
+        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key).clock l now →
+        ∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
+          tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true)
+    (optRtt : Option Nat) (optCong : Option CongestionVars) (emitCwndRed : Bool)
+    (receiveReactions : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
+      (entries inc.log) x m optRtt none optCong emitCwndRed)
+    (rs : List (Entry Msg)) (reactions : ∀ e ∈ rs, Reaction e ∧ e.time = x.t)
+    (trace : ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
+      (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt none optCong emitCwndRed) rs) :
+    let es := burstEs x.t optRtt none optCong emitCwndRed ++ rs
+    let rest := advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs
+    let inc' := procInc inc (Entry.received x m :: es)
+    let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
+    NoPendingEndpointObligations tcpEndpointConfig inc'.agreed (entries inc'.log) inc'.start.isReopened ∧
+    (ProcRowOk mem laws config key s' l' at_ final inc' →
+      ProcOut mem laws config key s' cs l ((tcpHostForm config.receive_bytes key).clock l now)
+        at_ c final init inc x m rest inc' none) := by
+  intro es rest inc' l'
+  have connected : HasFourTuple c.state := by rw [priorState]; trivial
+  have synAcked : c.send.iss.val < c.send.una.val := by
+    apply Nat.lt_of_le_of_ne env.iss_le_una
+    intro same
+    rcases (rows.syn_una_iss_sync at_ c slot connected).2 (UScalar.eq_of_val_eq same.symm) with
+      h | h | h | h <;> rw [priorState] at h <;> cases h
+  have xClock := time.trans clock
+  have earlier : ∀ e ∈ toHostLog l, ∀ t, e.time = some t → t ≤ x.t := by
+    intro e member t read
+    have before := relation.clock_inv.host_time_le e member t read
+    have advance : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+      rw [relation.clock_inv.clock_eq]
+      exact TcpLayerTopDataKept.latest_le_clock l now
+    rw [xClock]
+    omega
+  have noOffset : rxUrgentOffset inc.agreed inc.proto x = none := by
+    simp only [rxUrgentOffset, rxUrgent, noUrg, Bool.false_eq_true, ↓reduceIte]
+  obtain ⟨reads, clear⟩ := go_slice_reads_adv config.receive_bytes key net (bufLaw laws) (runsLaw laws)
+    hostReads record env rowMatch priorState synAcked route receive action noSyn challenge
+    (fun _ impossible => by cases impossible) (fun _ _ _ someOffset _ _ => by
+      rw [noOffset] at someOffset
+      cases someOffset) ports earlier localAddress returns fits dispatch receiveReactions reactions trace
+  have reacts : ∀ e ∈ es, Reaction e ∧ e.time = x.t := by
+    dsimp only [es]
+    rw [burstEs_append]
+    simpa only [TcpLayerTopDataProcBurst.optEntry_none, List.append_nil] using
+      reactions_at x.t optRtt optCong emitCwndRed rs reactions
+  have restEntries : rest = es.map (reactCall (slotRecordId at_ c)) := by
+    unfold rest es advRest
+    rw [burstEs_append]
+    simp only [TcpLayerTopDataProcBurst.optEntry_none, List.append_nil, List.map_append]
+  have proto : inc'.proto = inc.proto ++ Event.received x :: proj es := by
+    rw [show inc' = procInc inc (Entry.received x m :: es) from rfl,
+      TcpLayerTopDataGeneralGoTextRecv.procInc_proto, List.append_assoc]
+    rfl
+  have acks := go_slice_acks_react (x := x) (m := m) (optUrg := none) (rs := es) rest reacts
+    relation hostReads rows record rowMatch xClock fresh
+  refine ⟨?_, fun ok => ?_⟩
+  · rw [show inc' = procInc inc (Entry.received x m :: es) from rfl,
+      TcpLayerTopDataGeneralGoLog.procInc_entries]
+    exact clear
+  refine {
+    time := xClock
+    rest_internal := ?_
+    rest_reports := ?_
+    rest_urgent := fun _ impossible => by cases impossible
+    reads := reads
+    carried := rfl
+    syns := ?_
+    acks := by simpa only [TcpLayerTopDataProcBurst.optEntry_none, List.nil_append] using acks
+    gen := native.generation
+    ends := native.ends
+    not_closed := by rw [finalState]; intro impossible; cases impossible
+    not_listen := by rw [finalState]; intro impossible; cases impossible
+    now_le := by rw [native.clock, clock]
+    deferred := native.deferred
+    reports_none := fun _ => by unfold rowPendingReports; rw [reports]; exact ⟨rfl, rfl⟩
+    reports_some := fun _ impossible => by cases impossible
+    advice := native.advice
+    ok := ok }
+  · intro e member
+    rw [restEntries] at member
+    obtain ⟨entry, seen, rfl⟩ := List.mem_map.mp member
+    exact reactCall_internal (reacts entry seen).1 (reacts entry seen).2
+  · intro e member report same
+    rw [restEntries] at member
+    obtain ⟨entry, seen, rfl⟩ := List.mem_map.mp member
+    exact (reactCall_not_report same).elim
+  · rw [proto]
+    exact TcpLayerTopDataGeneralGoSyns.syns_agree_append_quiet _ _
+      (fun e member => by
+        rcases List.mem_cons.mp member with rfl | later
+        · exact ⟨rfl, fun r same => by cases same; exact noSyn⟩
+        · obtain ⟨⟨t, rfl⟩, -⟩ := proj_reactions reacts e later
+          exact ⟨rfl, fun r same => by cases same⟩)
+      (rows.all_syns_ws _ rowMatch.in_names inc (by rw [record]; simp))
+
+#print axioms go_adv_no_urgent_procOut
+
 end SliceOut
 
 /-! ## The advancing ACK's step with its processed row -/
