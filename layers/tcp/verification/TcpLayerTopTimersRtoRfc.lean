@@ -540,6 +540,44 @@ theorem deferred_syn_r2_readback {B E : Type} (row : conn.Conn B E)
 
 #print axioms deferred_syn_r2_readback
 
+/-- An open-window data handoff uses the same prospective count and elapsed
+clock in RFC R2 and in the native ordinary timeout selector. -/
+theorem deferred_data_r2_readback {B E : Type} (row : conn.Conn B E)
+    (a : Agreed) (tr : List (Entry Message)) (now : U64) (ms : Nat)
+    (window : row.send.window ≠ 0#u64) (openWindow : zeroWindowRegime a (proj tr) = false)
+    (origin : deferredRtoOrigin a tr =
+      some ⟨row.retrans.una_since.val, UInt32.ofNat row.send.una.val, false, none⟩)
+    (position : earliestRtoPosition a tr = some (UInt32.ofNat row.send.una.val))
+    (finite : row.retrans.una_since.val < seq.FAR.val)
+    (count : row.retrans.retransmissions.val =
+      min (retransmissionTimeouts a tr (UInt32.ofNat row.send.una.val)) U8.max) :
+    r2ReachedAtTimeout a tr (UInt32.ofNat row.send.una.val) now.val (.timeoutsAndElapsed 4 ms) =
+      decide (4 ≤ (rtoExpiryCount row).val ∧ row.retrans.una_since.val + ms ≤ now.val) := by
+  let y := UInt32.ofNat row.send.una.val
+  have clock : ordinaryRtoStallSince a tr y = some row.retrans.una_since.val := by
+    simp [ordinaryRtoStallSince, origin, y]
+  have afterCount := deferred_retry_count_after_expiry row a tr now.val window openWindow
+    finite position clock count
+  have projection : proj (tr ++ [.timerExpired now.val]) = proj tr :=
+    TcpLayerTopTimersTickRfc.proj_snoc_timerExpired tr now.val
+  have dueClock : rtoStallSince a (tr ++ [.timerExpired now.val]) y =
+      some row.retrans.una_since.val := by
+    simp [rtoStallSince, projection, openWindow, ordinaryRtoStallSince,
+      deferredRtoOrigin_snoc_timer, origin, y]
+  change reached a (tr ++ [.timerExpired now.val]) y now.val (.timeoutsAndElapsed 4 ms) = _
+  have reachesCount : (4 ≤ retransmissionTimeouts a (tr ++ [.timerExpired now.val]) y) ↔
+      (4 ≤ (rtoExpiryCount row).val) := by
+    change (rtoExpiryCount row).val =
+      min (retransmissionTimeouts a (tr ++ [.timerExpired now.val]) y) U8.max at afterCount
+    rw [afterCount]
+    have ceiling : 4 ≤ U8.max := by
+      norm_num [U8.max, UScalar.max, U8.numBits, UScalarTy.numBits]
+    omega
+  simp only [reached, dueClock, Option.any_some, reachesCount]
+  by_cases enough : 4 ≤ (rtoExpiryCount row).val <;> simp [enough]
+
+#print axioms deferred_data_r2_readback
+
 /-- An unsent local SYN has introduced no ECN marking in any prefix. -/
 private theorem no_ecn_mark_before_first_syn (tr : List (Entry Message))
     (noSyn : ourSyns (proj tr) = []) (i : Nat) :
