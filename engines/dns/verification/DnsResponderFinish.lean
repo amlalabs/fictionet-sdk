@@ -412,4 +412,32 @@ theorem stage_opt_gen (MI : responder.Memory M Z R B O S X) (self : responder.Se
       rw [h1, h2]
       simp [edeOctets]
 
+/-! ## Sizes -/
+
+/-- The octets of a row with every name in line: owner, ten octets of TYPE,
+CLASS, TTL and RDLENGTH, and RDATA (RFC 1035 4.1.3). -/
+def recSize (r : fictionet_proto_dns.dns_message.Record) : Nat :=
+  (r.name.wire.end.val - r.name.wire.start.val) + 10 + (r.data.end.val - r.data.start.val)
+
+/-- The octets of rows `from` to `to`. -/
+def sizeSum (rows : List fictionet_proto_dns.dns_message.Record) (fr upto : Nat) : Nat :=
+  ((rows.slice fr upto).map recSize).sum
+
+theorem record_size_spec (r : fictionet_proto_dns.dns_message.Record) (h : recSize r ≤ Usize.max) :
+    ∃ v : Std.Usize, responder.write.record_size r = ok v ∧ v.val = recSize r := by
+  unfold responder.write.record_size fictionet_codec.parse.Span.len
+  have hs1 := DnsEncWalk.usize_sat_val r.name.wire.end r.name.wire.start
+  have hs2 := DnsEncWalk.usize_sat_val r.data.end r.data.start
+  unfold recSize at h
+  obtain ⟨a, ha, hav⟩ := ok_of_spec (UScalar.add_spec
+    (x := core.num.Usize.saturating_sub r.name.wire.end r.name.wire.start) (y := 10#usize)
+    (by rw [hs1, UScalar.max_USize_eq]; simp; omega))
+  have h10 : (10#usize : Std.Usize).val = 10 := rfl
+  obtain ⟨b, hb, hbv⟩ := ok_of_spec (UScalar.add_spec
+    (x := a) (y := core.num.Usize.saturating_sub r.data.end r.data.start)
+    (by rw [hav, hs1, hs2, h10, UScalar.max_USize_eq]; omega))
+  refine ⟨b, by simp only [lift, bind_ok, ha, hb], ?_⟩
+  rw [hbv, hav, hs1, hs2, h10]
+  rfl
+
 end DnsResponderFinish
