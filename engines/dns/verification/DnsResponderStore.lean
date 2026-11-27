@@ -2504,6 +2504,66 @@ theorem good_push_row (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
     · exact hno y hy
     · exact hblk br hbr m hm
 
+theorem fields_of_sig (fmt : Dns.RDataFormat) (hfmt : fmt = .sig ∨ fmt = .rrsig) (rd : Dns.RData)
+    (hf : Dns.Wire.RData.Fits fmt rd) : ∃ f ns t, rd = .fields f ns t ∧ f.length = 18 := by
+  rcases hfmt with rfl | rfl <;> cases rd <;> simp only [Dns.Wire.RData.Fits] at hf
+  all_goals first
+    | exact absurd hf (by simp)
+    | (rename_i f ns t; exact ⟨f, ns, t, rfl, hf.2.1.1⟩)
+
+theorem covered_eq (k cls : U16) (oc data : Slice U8) (d : Usize) (hd1 : d.val + 1 ≤ Usize.max)
+    (a x : Dns.RR) (hat : a.type = fin16 k) (hxt : x.type = fin16 k)
+    (hf : Dns.Wire.RData.Fits (Dns.rdataFormat k.val cls.val) a.rdata)
+    (hf' : Dns.Wire.RData.Fits (Dns.rdataFormat k.val cls.val) x.rdata)
+    (hsl : Dns.Wire.At (wireOf oc.val) d.val (Dns.flatRData a.rdata))
+    (hsl' : wireOf data.val = Dns.flatRData x.rdata) (hcov : a.covered = x.covered) :
+    responder.store.covered k oc d = responder.store.covered k data 0#usize := by
+  by_cases hk : k.val = 24 ∨ k.val = 46
+  · have hfmt : Dns.rdataFormat k.val cls.val = .sig ∨ Dns.rdataFormat k.val cls.val = .rrsig := by
+      rcases hk with h | h <;> simp [Dns.rdataFormat, h, Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md,
+        Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr,
+        Dns.RRType.null, Dns.RRType.wks, Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo,
+        Dns.RRType.mx, Dns.RRType.txt, Dns.RRType.aaaa]
+    obtain ⟨f, ns, t, hrd, hfl⟩ := fields_of_sig _ hfmt _ hf
+    obtain ⟨f', ns', t', hrd', hfl'⟩ := fields_of_sig _ hfmt _ hf'
+    have hkt : a.type.val = 24 ∨ a.type.val = 46 := by rw [hat]; exact hk
+    have hkt' : x.type.val = 24 ∨ x.type.val = 46 := by rw [hxt]; exact hk
+    unfold Dns.RR.covered at hcov
+    rw [ite_t hkt, ite_t hkt', hrd, hrd'] at hcov
+    simp only [Option.some.injEq] at hcov
+    have e0 : f[0]'(by omega) = f'[0]'(by omega) := by
+      have := congrArg (fun l => l[0]?) hcov
+      simp [List.getElem?_take] at this
+      rw [List.getElem?_eq_getElem (by omega), List.getElem?_eq_getElem (by omega)] at this
+      exact Option.some.inj this
+    have e1 : f[1]'(by omega) = f'[1]'(by omega) := by
+      have := congrArg (fun l => l[1]?) hcov
+      simp [List.getElem?_take] at this
+      rw [List.getElem?_eq_getElem (by omega), List.getElem?_eq_getElem (by omega)] at this
+      exact Option.some.inj this
+    rw [hrd] at hsl
+    rw [hrd'] at hsl'
+    have hat0 : Dns.Wire.At (wireOf data.val) 0 (Dns.flatRData (.fields f' ns' t')) := by
+      rw [← hsl']; exact Dns.Wire.at_whole _
+    have hlen : ∀ (g : Dns.Bytes) ns t, 18 ≤ g.length → 2 ≤ (Dns.flatRData (.fields g ns t)).length := by
+      intro g ns t hg; simp [Dns.flatRData]; omega
+    apply covered_congr k oc data d 0#usize hd1 (by simp; scalar_tac)
+    · have h1 := Dns.Wire.at_octet hsl (i := 0) (by have := hlen f ns t (by omega); omega)
+      have h2 := Dns.Wire.at_octet hat0 (i := 0) (by have := hlen f' ns' t' (by omega); omega)
+      simp only [Nat.add_zero] at h1 h2
+      rw [h1, show ((0#usize : Usize).val) = 0 from rfl, h2]
+      simp only [Dns.flatRData, List.append_assoc]
+      rw [List.getElem_append_left (by omega), List.getElem_append_left (by omega), e0]
+    · have h1 := Dns.Wire.at_octet hsl (i := 1) (by have := hlen f ns t (by omega); omega)
+      have h2 := Dns.Wire.at_octet hat0 (i := 1) (by have := hlen f' ns' t' (by omega); omega)
+      rw [h1, show ((0#usize : Usize).val) + 1 = 0 + 1 from rfl, h2]
+      simp only [Dns.flatRData, List.append_assoc]
+      rw [List.getElem_append_left (by omega), List.getElem_append_left (by omega), e1]
+  · unfold responder.store.covered
+    have hk' : (k = 24#u16 || k = 46#u16) = false := by
+      simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, UScalar.eq_equiv]; scalar_tac
+    simp only [hk', Bool.false_eq_true, ↓reduceIte]
+
 end Push
 
 /-! ## The constructor -/
