@@ -748,6 +748,51 @@ private theorem incReopens_append_icmp_close {Secret M : Type}
       subst hev_eq
       exact ht_ge r hr last hlast)
 
+/-- Read the validated quote against the selected opening record. -/
+theorem opening_hard_icmp_model_inputs {M B E W O : Type}
+    {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {slot : Usize} {row : conn.Conn B E} {inc : Inc Msg}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (active : ActiveRowInc mem laws s cs l slot row inc)
+    (tuple : HasFourTuple row.state)
+    (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (ie : IcmpError Msg)
+    (hardRead : icmp.reading msg v6 = ok .Hard)
+    (version : ie.ipv6 = v6) (kind : ie.type = msg.kind.val) (code : ie.code = msg.code.val)
+    (quote : icmpQuotedPair ie = some (endsToPair row.ends))
+    (quotedSeq : U32) (pos : U64) (quotedSequence : ie.quotedSeq = some (UInt32.ofNat quotedSeq.val))
+    (position : seq.lift_seq row.send.una quotedSeq = ok pos)
+    (inFlight : row.send.una ≤ pos ∧ pos < row.send.max) :
+    icmpQuotedPair ie = some inc.pair ∧ ie.hard = true ∧ (ie.ipv6 = true ∨ ie.code ≠ 4) ∧
+      ie.seqInFlight inc.agreed inc.proto = true ∧
+      ∀ t passive, IcmpPathMtuOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed
+        (entries inc.log ++ [.icmp t ie, .wire (.closed t (.hardIcmp passive))]) := by
+  have matched := active.2.2.2
+  have present : inc ∈ cs (slotRecordId slot row) := List.mem_of_getLast? active.2.2.1
+  obtain ⟨_, _, _, trace⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc present
+  obtain ⟨hard, notTooBig, feedback⟩ := hard_icmp_quote_facts ie msg v6 hardRead version kind code
+  have wf := (rows.slot_wf slot row active.1).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 tuple
+  have sent : row.send.iss.val < row.send.max.val := by
+    have lower := wf.2.1
+    have before : row.send.una.val ≤ pos.val := inFlight.1
+    have after : pos.val < row.send.max.val := inFlight.2
+    omega
+  obtain ⟨iss, una, nxt, _, _⟩ := matched.snd_sync tuple sent
+  have cyc : seq.CYCLE.val = 4294967296 := by simp [seq.CYCLE]
+  have limit : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
+  have flight : ie.seqInFlight inc.agreed inc.proto = true :=
+    seqInFlight_of_lift_seq (by rw [iss]; rfl) una nxt quotedSequence
+      (by have := wf.1; have := wf.2.1; omega)
+      (by have := wf.2.2.1; have := wf.2.2.2.1; have := wf.2.2.2.2.1; omega)
+      wf.2.2.2.2.2.1 position inFlight.1 inFlight.2
+  refine ⟨by rw [← matched.pair_eq tuple]; exact quote, hard, notTooBig, flight, ?_⟩
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, ⟨_, path⟩, _⟩ := trace
+  intro t passive
+  exact hard_icmp_close_preserves_path_limits t ie passive path (feedback inc.agreed inc.proto)
+
 section PassiveHardError
 
 open TcpLayerTopTimersTickReads (extendMany tickTag tickTag_ev)
@@ -1797,6 +1842,105 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
     · simp
     · rw [proto]
       exact TcpLayerTopHandshakeReclaim.ended_snoc_closed _ _ _
+
+/-- An active hard quote writes its native close and reports at the host clock. -/
+theorem active_hard_icmp_native_step {M B E W O : Type}
+    {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {b : Bl} {slot : Usize} {row after : conn.Conn B E} {inc : Inc Msg}
+    (rel : TcpTopRel mem laws config key s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (timers : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
+    (active : ActiveRowInc mem laws s cs l slot row inc)
+    (opening : (row.state = .SynSent ∧ row.send.iss.val < row.send.max.val) ∨
+      row.state = .SynReceived)
+    (opened : row.opened = .Active)
+    (update : TcpLayerTopTimersTickFrame.SlotUpdate mem s s' slot after)
+    (reportFlag : s.reports_owed = true → s'.reports_owed = true)
+    (adviceFlag : s.advice_owed = true → s'.advice_owed = true)
+    (postReport : after.reports.pending = true → s'.reports_owed = true)
+    (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (ie : IcmpError Msg)
+    (hardRead : icmp.reading msg v6 = ok .Hard)
+    (version : ie.ipv6 = v6) (kind : ie.type = msg.kind.val) (code : ie.code = msg.code.val)
+    (tcp : ie.protocol = 6) (quote : icmpQuotedPair ie = some (endsToPair row.ends))
+    (quotedSeq : U32) (pos : U64) (quotedSequence : ie.quotedSeq = some (UInt32.ofNat quotedSeq.val))
+    (position : seq.lift_seq row.send.una quotedSeq = ok pos)
+    (inFlight : row.send.una ≤ pos ∧ pos < row.send.max)
+    (lower : tookBelow tcpReading h [.below b] = [.icmp ie])
+    (rs : conn.ReopenState) (mask : U8)
+    (shape : after = { synSentAbortedRow (icmpQuoteDisposition row msg v6 .Hard).2 rs with
+      incarnation.cold_mask := mask })
+    (sound : ColdMaskSound after) (deferred : (mask.val &&& conn.COLD_DEFERRED.val) = 0) :
+    let reported := match row.settings.reports with | .On => true | .Off => false
+    let logs := (openingHardIcmpEntries s.clock.val ie false reported).map
+      (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row) inc.pair)
+    TcpTopRel mem laws config key s' (l ++ logs) (h ++ [.below b]) ∧
+      (tcpHostForm config.receive_bytes key).At s.clock.val logs ∧
+      OnTime (tcpHostForm config.receive_bytes key) l logs s.clock.val s.clock.val := by
+  have tuple : HasFourTuple row.state := by
+    rcases opening with ⟨state, _⟩ | state <;> rw [state] <;> trivial
+  have reset := rows.live_no_reset slot row active.1 active.2.1
+  have matched := active.2.2.2
+  have present : inc ∈ cs (slotRecordId slot row) := List.mem_of_getLast? active.2.2.1
+  have entryTime := inc_entries_time_le reads matched.in_names present rel.clock_inv.host_time_le
+  obtain ⟨pair, hard, notTooBig, flight, mtu⟩ :=
+    opening_hard_icmp_model_inputs reads rows active tuple msg v6 ie hardRead version kind code
+      quote quotedSeq pos quotedSequence position inFlight
+  have reports : after.reports = (icmpQuoteDisposition row msg v6 .Hard).2.reports := by
+    rw [shape]
+    rfl
+  obtain ⟨_, _, _, before, _⟩ := rel.host_queue.pending_reports_match
+  have pending : after.reports.pending = true ↔ rowPendingReports after ≠ [] := by
+    cases setting : row.settings.reports with
+    | Off =>
+      have kept : after.reports = row.reports := by
+        rw [reports]
+        simp [icmpQuoteDisposition, setting]
+      unfold rowPendingReports
+      rw [kept]
+      exact before slot row active.1
+    | On =>
+      let tag : conn.IcmpReport := ⟨true, v6, msg.kind, msg.code⟩
+      have added : after.reports = { row.reports with icmp := tag, pending := true } := by
+        rw [reports]
+        simp [icmpQuoteDisposition, setting, tag]
+      have nonempty : rowPendingReports after ≠ [] := by
+        intro empty
+        have member : Report.icmp v6 msg.kind.val msg.code.val ∈ rowPendingReports after := by
+          unfold rowPendingReports
+          rw [added]
+          exact (rowPendingReports_replace_icmp row tag rfl _).mpr (Or.inl rfl)
+        rw [empty] at member
+        exact List.not_mem_nil member
+      rw [show after.reports.pending = true from congrArg conn.Reports.pending added]
+      exact ⟨fun _ => nonempty, fun _ => rfl⟩
+  have reportSound : s'.reports_owed = false → after.reports.pending = false := by
+    intro flag
+    cases hp : after.reports.pending
+    · rfl
+    · rw [flag] at postReport
+      cases postReport hp
+  have adviceSound : s'.advice_owed = false → after.retrans.negative_advice_owed = false := by
+    intro flag
+    have beforeOff : s.advice_owed = false := by
+      cases old : s.advice_owed
+      · rfl
+      · rw [flag] at adviceFlag
+        cases adviceFlag old
+    rw [shape]
+    exact rel.host_queue.advice_owed_sound beforeOff slot row active.1
+  apply active_hard_icmp_rel_of_closed_slot rel reads rows timers due active opening opened
+    update reportFlag adviceFlag (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl)
+    (by rw [shape]; rfl) (by rw [shape]; rfl) pending msg v6 ie version kind code reports
+    tcp pair hard notTooBig flight lower entryTime (mtu s.clock.val false)
+  dsimp only
+  intro cs'
+  rw [update.clock]
+  exact active_hard_icmp_slot_inv
+    (TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue rows timers due active.1)
+    tuple reset msg v6 rs mask shape reportSound adviceSound sound deferred
 
 end PassiveHardError
 
