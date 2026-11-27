@@ -1334,6 +1334,10 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     final.ack_owed = true ∧ final.owes = true ∧ ColdMaskSound final ∧
     Fld.ack_allowance_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     Fld.ack_timer_unacked.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    Fld.written_eq.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    Fld.send_buf_bytes.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    Fld.sent_before.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
     needsAck inc.agreed inc.proto x = true ∧
     RcvSyncAt (runsLaw laws) final inc'.agreed inc'.proto ∧
@@ -1347,7 +1351,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   intro queue x es rest inc' l' receiveReactions trace
   have connected : HasFourTuple c.state := by rw [establishedRow]; trivial
   have slotWf := rows.slot_wf at_ c slot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, _, _, _, edge, _, _, _, _, _, _, _, _, _, _, _, room, _⟩ :=
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, _, _, _, edge, _, _, _, _, _, _, _, _, _, _, oldFin, room, _⟩ :=
     slotWf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 connected
   have synAcked : c.send.iss.val < c.send.una.val := by
     apply Nat.lt_of_le_of_ne env.iss_le_una
@@ -1393,7 +1397,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     exact selected
   have noUrgBit := TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_urg sg.flags)
     (segment.flags ▸ noUrg)
-  obtain ⟨_, _, _, _, _, _, _, rtt, _, _, _, _, _, _, _, _, _, ackView, _, _, _, _⟩ :=
+  obtain ⟨_, _, _, _, finalSend, _, _, rtt, _, _, _, _, _, _, _, _, _, ackView, _, _, _, _⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env rowMatch slotWf.1
       slotWf.2.2.2.2.2.2.2.1 room (kept.1.trans kept.2.le) (by omega)
       segment noRst noSyn hasAck selectedAck selectedOpen establishedRow freshFin
@@ -1431,8 +1435,45 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     intro _ _ _
     rw [countValue]
     exact Nat.lt_min.mpr ⟨Nat.zero_lt_succ _, by rw [U8.max_eq]; decide⟩
+  have shift := TcpLayerTopDataGeneralEnvTrace.snd_shift_of_slot hostReads (Or.inl establishedRow)
+    (by rw [record]; simp) rowMatch synAcked env.una_le_max
+  have sndSync : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l'
+      (slotRecordId at_ final) final inc' := by
+    intro linked sends
+    have same := TcpLayerTopDataGeneralGoAckSndRow.go_snd_sync (m := m) (x := x)
+      (bufLaw laws) (runsLaw laws) env rowMatch establishedRow synAcked shift segment
+      noSyn hasAck rfl rfl selectedAck finalSend linked sends
+    dsimp only [Fld.holds]
+    rw [show sndState inc'.agreed inc'.proto = _ from
+      TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es reacts]
+    exact same
+  obtain ⟨written, sendBuffer⟩ := TcpLayerTopDataGeneralGoHost.advancing_ack_send_fields
+    (l' := l') (nm' := slotRecordId at_ final) (x := x) (m := m)
+    (bufLaw laws) (runsLaw laws) env rowMatch establishedRow selectedAck liftAck advancing ackView
+    reacts (rows.send_max_le_buf at_ c slot connected) oldFin
+  have sentBefore : Fld.sent_before.holds (bufLaw laws) (runsLaw laws) l'
+      (slotRecordId at_ final) final inc' := by
+    have follows := TcpLayerTopDataGeneralGoHost.advancing_ack_sent_before
+      (l' := l') (nm' := slotRecordId at_ final) (x := x) (m := m)
+      (bufLaw laws) (runsLaw laws) history env rowMatch establishedRow synAcked shift segment
+      noSyn hasAck rfl rfl selectedAck liftAck advancing ackView oldFin
+    intro four y lower upper
+    have seen := follows four y lower upper
+    have cwnd := TcpLayerTopDataGeneralGoAdvRow.cwnd_list
+      (fun p => sentBefore inc.agreed p (UInt32.ofNat y))
+      (fun p t => (TcpLayerTopDataProcBurstObs.cwndReduced_proto_obs inc.agreed p t
+        ).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 (UInt32.ofNat y))
+      (inc.proto ++ [.received x]) (proj es) (TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj reacts)
+    have oneReceive : (procInc inc [Entry.received x m]).proto = inc.proto ++ [.received x] := by
+      rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m []]
+      exact List.append_nil _
+    rw [oneReceive, show (procInc inc [Entry.received x m]).agreed = inc.agreed from rfl] at seen
+    rw [show inc'.proto = _ from TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m es,
+      show inc'.agreed = inc.agreed from rfl, cwnd]
+    exact seen
   exact ⟨quiet, finalState, pending, marker, keptFinal, backing, geometry, sender, ackOwed, owes, mask,
-    allowance, unacked, receive, needs, sync, buffer, early, urgent, clear, out⟩
+    allowance, unacked, sndSync, written, sendBuffer, sentBefore, receive, needs, sync, buffer, early, urgent,
+    clear, out⟩
 
 #print axioms goStep_adv_pending_fin
 
