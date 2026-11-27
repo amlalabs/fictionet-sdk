@@ -966,7 +966,8 @@ theorem advancing_ack_keeps_fin_after_inorder_text {B E : Type}
     final.recv.next.val < c.recv_cold.early_fin.val ∧
     (∃ held ∈ boardOf (lwE.view final.early.rows) final.early.len,
       held.2 = c.recv_cold.early_fin.val) ∧
-    TcpLayerTopCloseArriveTextSpec.PendingFinReceiveBytes iR iM eR eM lwB lwE c final sg bytes textPosition := by
+    TcpLayerTopCloseArriveTextSpec.PendingFinReceiveBytes iR iM eR eM lwB lwE c final sg bytes textPosition ∧
+    recvColdText final.recv_cold = recvColdText c.recv_cold := by
   obtain ⟨una, noReply, input, output, state, recv, buffer, early, cold, mask, textRun, stateAfter,
     finalRecv, finalRing, finalEarly, finalCold, _⟩ :=
     advancing_ack_text_stage lwB lwE env established run noRst stamp checks noSyn hasAck
@@ -997,7 +998,8 @@ theorem advancing_ack_keeps_fin_after_inorder_text {B E : Type}
       (by rw [recv]; exact newText) noFin noUrg fit textRun staysOpen
   obtain ⟨below, stillBacked, octets⟩ := preserved backedInput
   refine ⟨una, noReply, stateAfter.trans stillOpen, by rw [finalRecv]; exact pending,
-    finalMarker.trans ((congrArg conn.RecvCold.early_fin held).trans marker), ?_, ?_, ?_⟩
+    finalMarker.trans ((congrArg conn.RecvCold.early_fin held).trans marker), ?_, ?_, ?_,
+    finalCold.trans ((congrArg recvColdText held).trans cold)⟩
   · rw [finalRecv, ← marker]
     exact below
   · rw [finalEarly, ← marker]
@@ -1060,18 +1062,19 @@ theorem arrive_row_advancing_ack_keeps_pending_fin {B E : Type}
       final.recv.next.val < c.recv_cold.early_fin.val ∧
       (∃ held ∈ boardOf (lwE.view final.early.rows) final.early.len,
         held.2 = c.recv_cold.early_fin.val) ∧
-      TcpLayerTopCloseArriveTextSpec.PendingFinReceiveBytes iR iM eR eM lwB lwE c final sg bytes textPosition := by
+      TcpLayerTopCloseArriveTextSpec.PendingFinReceiveBytes iR iM eR eM lwB lwE c final sg bytes textPosition ∧
+      recvColdText final.recv_cold = recvColdText c.recv_cold := by
   rw [TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec iR iM eR eM original c key
     decoded sg bytes net sourcePort destPort ce now ends ready (Or.inr (Or.inl established))
     endpoints] at run
   obtain ⟨sacks, sackLen, marked, afterAck, general, go, _, _, _, ceForward, ceBack⟩ :=
     TcpLayerTopDataGeneralClassifyRun.arrive_open_options_advancing_ack_with_backed_fin
       lwB lwE env established backed liftAck advancing sent run
-  obtain ⟨una, quiet, stillOpen, active, marker, below, held, octets⟩ := advancing_ack_keeps_fin_after_inorder_text
+  obtain ⟨una, quiet, stillOpen, active, marker, below, held, octets, cold⟩ := advancing_ack_keeps_fin_after_inorder_text
     lwB lwE env established general noRst stamp checks noSyn hasAck go liftAck advancing sent
     ring runs kept edge backed fresh lifted textLifted inOrder newText noFin noUrg fit remains
   exact ⟨sacks, sackLen, marked, afterAck, general, go, una, quiet, stillOpen, ceForward, ceBack,
-    active, marker, below, held, octets⟩
+    active, marker, below, held, octets, cold⟩
 
 #print axioms arrive_row_advancing_ack_keeps_pending_fin
 
