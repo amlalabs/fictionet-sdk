@@ -1990,6 +1990,38 @@ def synSentAbortedRow {B E : Type} (row : conn.Conn B E)
     incarnation.tw_at_far := false
     reopen := reopen }
 
+/-- A hard ICMP error on an active open clears the row and its buffers, then
+refreshes the cold mask. Reports already recorded by the ICMP step survive. -/
+theorem hard_icmp_close_active_exact {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (opened : row.incarnation.opened = .Active) (reset : row.reset = .None) :
+    ∃ rs mask, rs.from_tw = false ∧
+      icmp.Conn.hard_icmp_close bR bM eR eM row =
+        ok (false, { synSentAbortedRow row rs with incarnation.cold_mask := mask }) ∧
+      ColdMaskSound { synSentAbortedRow row rs with incarnation.cold_mask := mask } ∧
+      (mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
+  unfold icmp.Conn.hard_icmp_close
+  have same : ({ row with incarnation.opened := .Active } : conn.Conn B E) = row := by
+    rw [← opened]
+  simp only [opened, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, reduceCtorEq, same]
+  obtain ⟨rs, closed, _, close, shape, deferred, _, fromTw, _⟩ :=
+    TcpLayerTopTimersTickRow.close_row_spec bR bM eR eM row
+  rw [close, bind_ok]
+  simp only [ring.Ring.clear, assemble.Runs.clear, bind_ok]
+  let cleared := { closed with
+    send_buffer := { closed.send_buffer with start := 0#usize, len := 0#usize },
+    recv_buffer := { closed.recv_buffer with start := 0#usize, len := 0#usize },
+    early := { closed.early with len := 0#usize } }
+  obtain ⟨mask, refresh, kept⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM cleared
+  rw [refresh, bind_ok]
+  have sound := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_sound bR bM eR eM cleared mask refresh
+  have frame : cleared = synSentAbortedRow row rs := by
+    simp only [cleared, shape, synSentAbortedRow, reset]
+  exact ⟨rs, mask, fromTw, by rw [frame], by rw [← frame]; exact sound, kept.trans deferred⟩
+
+#print axioms hard_icmp_close_active_exact
+
 /-- Read the complete row written by a native SYN-SENT abort. -/
 theorem abort_syn_sent_exact {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
