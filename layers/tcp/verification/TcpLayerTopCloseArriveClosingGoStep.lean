@@ -560,4 +560,220 @@ theorem close_go_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
 
 end Step
 
+/-! ## The producer of `CloseGoStep` -/
+
+section Producer
+
+open TcpLayerTopCloseArriveClosingGo (CloseGoStep)
+open TcpLayerTopDataGeneralGo (ProcOut)
+open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep)
+open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk burstEs advRest)
+open TcpLayerTopDataGeneralGoLog (procInc)
+open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
+
+/-- `CloseGoStep` on the arrivals whose receive verdict meets `P`. -/
+def CloseGoStepWhen (P : PawsVerdict → Prop) : Prop :=
+  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
+    {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
+    {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool},
+    TcpTopRel mem laws config key s l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+    RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+    SlotSome mem s at_ c →
+    (c.state = .Closing ∨ c.state = .LastAck) →
+    cs (slotRecordId at_ c) = init ++ [inc] →
+    RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
+    TcpLayerTopDataGeneralClassify.OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs →
+    c.now.val = (tcpHostForm config.receive_bytes key).clock l now →
+    Received net bts (.accept arv.segment) →
+    fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded) →
+    arrive.seg_of decoded (Slice.len bytes) = ok sg →
+    bts = tcpOcts bytes.val →
+    TcpSegmentRfc.Rep decoded.options arv.segment.options →
+    (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false →
+    (∀ x : Rx, x.arrival = arv → crossingSynAck inc.proto x = false) →
+    (ce = true → arv.ce = true) →
+    network inc.pair = some net →
+    m.localAddress = inc.pair.localSocket.address →
+    arv.segment.header.dstPort = inc.pair.localSocket.port →
+    arv.segment.header.srcPort = inc.pair.remoteSocket.port →
+    (arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood) →
+    TcpLayerTopDataGeneralRx.rxVerd c arv.segment ≠ .rejectSendAck →
+    TcpLayerTopDataGeneralRx.rxVerd c arv.segment ≠ .dropMissingTs →
+    arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →
+    arv.segment.header.flags.ack = true →
+    Lookup.discardsIngress arv = false →
+    (∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
+      (TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process ceHon q samp)) →
+    arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2) →
+    arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
+        ok (arrive.Reply.None, c') →
+    s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now →
+    s'.owed = s.owed → s'.owed_start = s.owed_start → s'.owed_len = s.owed_len →
+    s'.key = s.key → s'.turn = s.turn →
+    s'.reports_owed = (s.reports_owed || c.reports.pending || c'.reports.pending) →
+    s'.advice_owed = s.advice_owed →
+    s'.deferred_mask = s.deferred_mask → s'.deferred_at = s.deferred_at →
+    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows →
+    (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) →
+    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some c') →
+    P (rxVerd c arv.segment) →
+    ∃ ceHon q samp rest inc' urg,
+      TcpLayerTopDataGeneralGo.ProcOut mem laws config key s' cs l
+        ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
+        (TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg
+
+/-- What the Phase 2 Go machinery leaves named on an acceptable CLOSING or
+LAST-ACK arrival past the ACK check, as on ESTABLISHED
+(`TcpLayerTopDataGeneralGoAdvReact.goStep_adv`): the RTT sample of the
+decision and its timestamp witness, the ACK deadlines of the old log, the
+settled crossing SYN options while SND.UNA is ISS, the receive's own
+reactions with their RFC justifications and the reactions after them, and
+the processed row's `ProcRowOk` against the log they make. -/
+def CloseGoInputs : Prop :=
+  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
+    {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
+    {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool},
+    TcpTopRel mem laws config key s l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+    RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+    SlotSome mem s at_ c →
+    (c.state = .Closing ∨ c.state = .LastAck) →
+    cs (slotRecordId at_ c) = init ++ [inc] →
+    RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
+    TcpLayerTopDataGeneralClassify.OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs →
+    c.now.val = (tcpHostForm config.receive_bytes key).clock l now →
+    Received net bts (.accept arv.segment) →
+    fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded) →
+    arrive.seg_of decoded (Slice.len bytes) = ok sg →
+    bts = tcpOcts bytes.val →
+    TcpSegmentRfc.Rep decoded.options arv.segment.options →
+    (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false →
+    (∀ x : Rx, x.arrival = arv → crossingSynAck inc.proto x = false) →
+    (ce = true → arv.ce = true) →
+    network inc.pair = some net →
+    m.localAddress = inc.pair.localSocket.address →
+    arv.segment.header.dstPort = inc.pair.localSocket.port →
+    arv.segment.header.srcPort = inc.pair.remoteSocket.port →
+    (arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood) →
+    TcpLayerTopDataGeneralRx.rxVerd c arv.segment ≠ .rejectSendAck →
+    TcpLayerTopDataGeneralRx.rxVerd c arv.segment ≠ .dropMissingTs →
+    arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →
+    arv.segment.header.flags.ack = true →
+    Lookup.discardsIngress arv = false →
+    (∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
+      (TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process ceHon q samp)) →
+    arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2) →
+    arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
+        ok (arrive.Reply.None, c') →
+    s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now →
+    s'.owed = s.owed → s'.owed_start = s.owed_start → s'.owed_len = s.owed_len →
+    s'.key = s.key → s'.turn = s.turn →
+    s'.reports_owed = (s.reports_owed || c.reports.pending || c'.reports.pending) →
+    s'.advice_owed = s.advice_owed →
+    s'.deferred_mask = s.deferred_mask → s'.deferred_at = s.deferred_at →
+    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows →
+    (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) →
+    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some c') →
+    rxVerd c arv.segment = .accept →
+    ∃ (samp : Option UInt32) (optRtt : Option Nat) (optCong : Option CongestionVars)
+      (emitCwndRed : Bool) (rs : List (Entry Msg)),
+      let x := TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp
+      let es : List (Entry Msg) := burstEs x.t optRtt none optCong emitCwndRed ++ rs
+      let rest : List (CallsEv Msg) :=
+        advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs
+      let inc' := procInc inc (Entry.received x m :: es)
+      let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
+      (∀ sample, samp = some sample →
+        tsOkNow inc.agreed inc.proto = true ∧ acksNew inc.agreed inc.proto x = true ∧
+        ∃ v ∈ arv.segment.tsValues, TcpLayerTopDataGeneralRx.rxTsVal c arv.segment = some v.1 ∧
+          sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net
+            arv.segment.header.dstPort arv.segment.header.srcPort c.now.val - v.2) ∧
+      ((tcpHostForm config.receive_bytes key).Recoverable l
+          ((tcpHostForm config.receive_bytes key).clock l now) →
+        ∀ idx r, inc.proto[idx]? = some (.received r) →
+          needsAck inc.agreed (inc.proto.take idx) r = true →
+          r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key).clock l now →
+          ∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
+            tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∧
+      (c.send.una = c.send.iss →
+        crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true) ∧
+      AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
+        x m optRtt none optCong emitCwndRed ∧
+      (∀ e ∈ rs, Reaction e ∧ e.time = c.now.val) ∧
+      ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
+        (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt none optCong emitCwndRed)
+        rs ∧
+      ProcRowOk mem laws config key s' l' at_ c' inc'
+
+/-- **`CloseGoStep` on an acceptable segment**, from the named inputs
+(`CloseGoInputs`) through `close_go_procOut`. -/
+theorem closeGoStep_accept (inputs : CloseGoInputs) : CloseGoStepWhen (· = .accept) := by
+  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
+    bytes netR decoded sack sack_len ce
+    hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc hnc hce
+    hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo hrun hclk howed hstart hlen
+    hkey hturn hrepo hadvo hdm hda hcnt hother hat hverd
+  obtain ⟨samp, optRtt, optCong, emitCwndRed, rs, hsamp, hfresh, hsettled, hreact, hrs, hstep, hok⟩ :=
+    inputs hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc
+      hnc hce hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo hrun hclk howed hstart
+      hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat hverd
+  obtain ⟨-, -, hout⟩ := close_go_procOut (s' := s') (m := m) hrel hR hRows hslot hst hcs_nm hmatch0
+    env hnow hrecv hdec hsg hbts hrep hdisc hnet hloc hdst hsrc hret hv2 hrst hsyn hack hingress hact
+    hgo hrun hverd samp hsamp hfresh hsettled optRtt optCong emitCwndRed hreact rs hrs hstep
+  exact ⟨_, _, _, _, _, _, hout hok⟩
+
+#print axioms closeGoStep_accept
+
+/-- **`CloseGoStep` from its two receive verdicts.** A segment past the ACK
+check is neither rejected by PAWS nor missing its TSopt (`CloseGoStep`'s
+premises), so the receive test accepted it or it is outside the window with
+the processing action right for it (RFC 9293 §3.10.7.4, first check: "If the
+RCV.WND is zero, no segments will be acceptable, but special allowance
+should be made to accept valid ACKs"). -/
+theorem closeGoStep_of (accept : CloseGoStepWhen (· = .accept))
+    (outside : CloseGoStepWhen (· = .outsideWindow)) : CloseGoStep := by
+  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
+    bytes netR decoded sack sack_len ce
+    hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc hnc hce
+    hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo hrun hclk howed hstart hlen
+    hkey hturn hrepo hadvo hdm hda hcnt hother hat
+  cases hv : rxVerd c arv.segment with
+  | accept =>
+    exact accept hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep
+      hdisc hnc hce hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo hrun hclk howed
+      hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat hv
+  | outsideWindow =>
+    exact outside hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep
+      hdisc hnc hce hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo hrun hclk howed
+      hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat hv
+  | rejectSendAck => exact absurd hv hv1
+  | dropMissingTs => exact absurd hv hv2
+
+#print axioms closeGoStep_of
+
+end Producer
+
 end TcpLayerTopCloseArriveClosingGoStep
