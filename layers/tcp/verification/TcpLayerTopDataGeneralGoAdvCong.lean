@@ -165,7 +165,7 @@ theorem advance_una_cold_open {x d : conn.Conn B E} {una ack acked : U64}
     unfold conn.Conn.clear_limited_transmit at clearRun
     simp only [lift, bind_ok] at clearRun
     split at clearRun <;> rw [← ok_inj clearRun] <;>
-      exact ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+      exact ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   obtain ⟨clearCong, clearSend, clearSettings, clearCold, clearEcn⟩ := clearFrame
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   obtain ⟨r, _, h⟩ := bind_ok_inv h
@@ -177,10 +177,9 @@ theorem advance_una_cold_open {x d : conn.Conn B E} {una ack acked : U64}
   have settings : x1.settings = x.settings := hc1.trans clearSettings
   have ecn : x1.ecn = x.ecn := hk1.2.2.trans clearEcn
   have cold : ColdKeep x x1 := by
-    obtain ⟨flight, budget, first, last, start, finish⟩ := clearCold
     unfold ColdKeep
     rw [hk1.2.1]
-    exact ⟨flight, budget, first, last, start, finish⟩
+    exact clearCold
   have hrec1 : x1.congestion.recovery = x.congestion.recovery :=
     congrArg congestion.Congestion.recovery cong
   obtain ⟨⟨r1, wf⟩, hr1, h⟩ := bind_ok_inv h
@@ -201,7 +200,7 @@ theorem advance_una_cold_open {x d : conn.Conn B E} {una ack acked : U64}
   obtain ⟨cg, hcg, hy3⟩ := bind_ok_inv hy3
   rw [hx3e, ← ok_inj hy3] at h
   -- the previous loss window stays empty
-  have hpl : x1.send_cold.prev_loss_end = 0#u64 := cold.2.2.2.2.2.trans hprev
+  have hpl : x1.send_cold.prev_loss_end = 0#u64 := cold.2.2.2.2.trans hprev
   simp only [hpl, bne_self_eq_false, Bool.false_and, Bool.and_false, Bool.false_eq_true,
     ↓reduceIte, bind_ok] at h
   have hd := refresh_cold_mask_cc (iR := iR) (iM := iM) (eR := eR) (eM := eM) h
@@ -222,8 +221,8 @@ theorem advance_una_cold_open {x d : conn.Conn B E} {una ack acked : U64}
   · unfold ColdKeep
     rw [hd.2.1]
     simp only
-    obtain ⟨flight, budget, first, last, start, _⟩ := cold
-    exact ⟨flight, budget, first, last, start, hprev.symm⟩
+    obtain ⟨flight, budget, last, start, _⟩ := cold
+    exact ⟨flight, budget, last, start, hprev.symm⟩
 
 #print axioms advance_una_cold_open
 
@@ -302,31 +301,31 @@ theorem advance_una_inner_open {x d : conn.Conn B E} {ack : U64}
     · split at h
       · obtain ⟨after, timer, done⟩ := bind_ok_inv h
         rw [← ok_inj done]
-        exact retime (after := after) timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+        exact retime (after := after) timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
       · split at h
         · obtain ⟨_, _, h⟩ := bind_ok_inv h
           split at h
           · obtain ⟨after, timer, done⟩ := bind_ok_inv h
             rw [← ok_inj done]
-            exact retime (after := after) timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+            exact retime (after := after) timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
           · rw [← ok_inj h]
-            exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+            exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
         · obtain ⟨after, timer, done⟩ := bind_ok_inv h
           rw [← ok_inj done]
-          exact retime (after := after) timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+          exact retime (after := after) timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain ⟨after, timer, done⟩ := bind_ok_inv h
       have timed : frame after := by
         split at timer
-        · exact retime timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+        · exact retime timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
         · split at timer
           · split at timer
-            · exact retime timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+            · exact retime timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
             · split at timer
-              · exact retime timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+              · exact retime timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
               · rw [← ok_inj timer]
-                exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
-          · exact retime timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+                exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+          · exact retime timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
       obtain ⟨_, _, done⟩ := bind_ok_inv done
       split at done <;> (rw [← ok_inj done]; exact timed)
   exact ⟨hfin.1.trans hc1, hk1.trans hfin.2.1, hfin.2.2.trans he1⟩
@@ -442,9 +441,9 @@ theorem adv_ack_congestion_cases (lwE : PoolProofs.Lawful eR eM)
       rw [hrun] at ingested
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj ingested)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-      exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-      exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨s1Cong, s1Cold, s1Una, s1Max, s1Settings, s1State, s1Ecn, s1Echo⟩ := hself1
   obtain ⟨⟨e, b2⟩, he, hgo⟩ := bind_ok_inv hgo
   have hb2 : e = .Off ∧ b2 = false := by
@@ -465,7 +464,7 @@ theorem adv_ack_congestion_cases (lwE : PoolProofs.Lawful eR eM)
   simp only [hadv3, ↓reduceIte, Bool.false_and] at h3
   obtain ⟨bytes, cg, hcg, hc3, hk3, he3⟩ := advance_una_inner_open (iR := iR) (iM := iM) (eR := eR) (eM := eM) h3
     (by rw [s1Settings]; exact hreno) (by rw [s1Cong]; exact hnf)
-    (s1Cold.2.2.2.2.2.trans hprev)
+    (s1Cold.2.2.2.2.trans hprev)
   have advanceFrame := TcpLayerArrive.advance_una_inner_frame iR iM eR eM _ _ _ _ _ h3
   have hst3 : self3.state = .Established := advanceFrame.2.1.trans s1State
   have entryMss : self3.congestion.mss.val ≤ 65535 := by
@@ -1434,7 +1433,7 @@ theorem adv_cong_sync_open
   · refine ⟨?_, ?_, ?_⟩
     · unfold rowPreviousLoss
       rw [hagr, hent, hlossE]
-      rw [hcold.2.2.2.2.2]; exact hprev
+      rw [hcold.2.2.2.2]; exact hprev
     · -- the congestion-avoidance history
       unfold rowAvoidanceHistory at avoid ⊢
       rw [hagr, hent]
@@ -1566,12 +1565,11 @@ theorem adv_cong_sync_of_ack_view (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
       Bool.and_eq_true, decide_eq_true_eq]
     have := env.flight_le
     constructor <;> omega
-  obtain ⟨k1, k2, k3, k4, k5, k6⟩ := ColdKeep.trans hk2 cold
   refine adv_cong_sync_open hm hft hestL hact hack hnew hnf hprev
     (by rw [vcong, hc2]; exact hopen) (by rw [vsend, una2']; exact hadv)
     (by rw [vsend, una2']; exact huna') (by rw [vsend, una2']; exact range.2)
     (by rw [vsend, max2]) (by rw [vagr, agr2]) (by rw [vends, ends2])
-    ⟨k1, k2, k3, k4, k5, k6⟩ (by rw [vhas, has2]) ?_
+    (ColdKeep.trans hk2 cold) (by rw [vhas, has2]) ?_
     (by have := env.flight_le; omega) (by rw [hest]; intro h; cases h)
   rw [vlast, last2, hseg.window, UInt16.toNat_ofNat']
   have hb : sg.window.val < 65536 := sg.window.hBounds
