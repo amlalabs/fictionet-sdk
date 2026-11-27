@@ -46,7 +46,7 @@ def SynRecvProcArm : Prop :=
     {sg : arrive.Seg} {ends : conn.Ends}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c' : conn.Conn Bf Rn}
-    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8},
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool},
     SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends →
     TcpTopRel mem laws config key s l h →
@@ -78,6 +78,13 @@ def SynRecvProcArm : Prop :=
     arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+        ok (reply, c') →
+    -- The run as the classifier read it: `arrive_open_general_with` with the decoded SACK
+    -- blocks and the CE bit it honors (`arrive_open_with_synReceived_spec`).
+    (ce' = true → ce = true) →
+    arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sack_len ce' =
         ok (reply, c') →
     -- `Outcome.process` on the row after its clock step.
     (rxVerd { row with now := eff } seg ≠ .rejectSendAck ∧
