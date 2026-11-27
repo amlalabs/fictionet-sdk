@@ -2,16 +2,21 @@ import TcpLayerTopHandshakeIcmpSpecs
 
 /-! # Phase 1 (`Handshake`): Complete `ArriveObl` for ICMP errors (`.Upward (.Error p e)`)
 
-Proves `arrive_icmp_impl : ArriveObl mem laws config key s l h now (.Upward (.Error p e))`
-covering every branch of `Tcp.report` and `icmp.Conn.icmp_error`:
-* Unmatched / non-TCP / short / bad-header / out-of-window / source-quench (`arrive_icmp_unmatched`),
-* Matched row updated without a host-log event (`path_mtu` lowering `send_mss`, or
-  `settings.reports = .Off`) via `[.unmatchedIcmp t (tcpErroredOf e)]` +
-  `TcpLayerTopRecoverable.onTime_of_rel_same_host`,
-* Matched row with `settings.reports = .On` (soft or non-`SynSent` hard, in-flight) via
-  `[.host (.conn nm ⟨some inc.pair, none, .entry (.icmp t ie)⟩), .queueReport nm t r]`,
-* Matched `SynSent` row aborted by hard ICMP error (in-flight) via
-  `[.host (.conn nm ⟨some inc.pair, none, .entry (.icmp t ie)⟩), .host (.conn nm ⟨none, none, .entry (.wire (.closed t .abort))⟩)]`.
+Proves the matched branches of `Tcp.report` and `icmp.Conn.icmp_error` for
+`ArriveObl mem laws config key s l h now (.Upward (.Error p e))`:
+* Matched row that keeps the error without a report: Source Quench, a quoted
+  sequence outside SND.UNA..SND.NXT, or an in-flight hard or soft error with
+  `settings.reports = .Off` (`arrive_icmp_matched_quiet`), via the selected
+  record's own `[.host (.conn nm ⟨some inc.pair, none, .entry (.icmp t ie)⟩)]`,
+* Matched row with `settings.reports = .On` (soft or non-opening hard, in-flight) via
+  `[.host (.conn nm ⟨some inc.pair, none, .entry (.icmp t ie)⟩), .queueReport nm t r]`
+  (`arrive_icmp_report_on`),
+* Matched `TooBig` lowering `congestion.mss` on an established row while the RFC
+  path limit stays (`arrive_icmp_path_mtu_cong`, given the matched record's RFC
+  path feedback and SMSS cap as `hpath`), via
+  `[.host (.conn nm .icmp), .host (.conn nm .congestion)]`.
+Unmatched errors are `arrive_icmp_unmatched`; the opening close and the dispatcher
+are in `TcpLayerTopHandshakeArriveIcmpEnd`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -939,6 +944,14 @@ private theorem incReopens_snoc_same_proto {Secret M : Type}
       have h0 := h.1 hre net hnet
       rw [List.map_append, List.map_singleton] at h0 ⊢
       simpa [inc', hres_eq (ds.map Inc.toConn)] using h0
+
+private theorem smssCap_snoc_icmp {M : Type} (cfg : LocalConfig) (net : Network) (a : Agreed)
+    (tr : List (Entry M)) (t : Nat) (err : IcmpError M) :
+    smssCap cfg net a (tr ++ [.icmp t err]) = smssCap cfg net a tr := by
+  have route : routeOptionFloor net (tr ++ [.icmp t err]) = routeOptionFloor net tr := by
+    simp [routeOptionFloor, userRoute, returnRoutes, lastCall_append, lastCall, List.filterMap_append]
+  unfold smssCap
+  rw [proj_snoc_icmp, route]
 
 /-- The native reading is `Quench` only for an IPv4 Source Quench (ICMP type 4). -/
 private theorem icmp_reading_quench (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool)
@@ -4204,7 +4217,13 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     (hcm : cmss.val ≤ row.congestion.mss.val)
     (hsm_cm : row.agreed.send_mss.val ≤ row.congestion.mss.val → smss.val ≤ cmss.val)
     (how : row.owes = true → ow = true)
-    (hrec_or_dup : row.congestion.recovery = .Fast ∨ row.congestion.duplicate_acks.val < 3)
+    (_hrec_or_dup : row.congestion.recovery = .Fast ∨ row.congestion.duplicate_acks.val < 3)
+    (hpath : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
+      ∀ net, network inc.pair = some net →
+      (tcpErroredOf e).pathMtuFeedback inc.agreed inc.proto
+          (pathLimit ((tcpLocalConfigOf config.receive_bytes key).pathVersion
+            (if (tcpErroredOf e).ipv6 then .v6 else .v4)) inc.proto) = none ∧
+        cmss.val ≤ smssCap (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log))
     (hrow' :
       s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len ∧
       s'.key = s.key ∧ s'.turn = s.turn ∧ s'.prepared = s.prepared ∧ s'.built = s.built ∧
@@ -4316,17 +4335,24 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     rcases htb with ⟨hv6, hk⟩ | ⟨hv6, hk, hc⟩
     · simp [hv6, hk]
     · simp [hv6, hk, hc]
-  have hsmss_le : cmss.val ≤ sendMssNow net.version inc.agreed inc.proto := by
-    have hps_some : (peerSyn inc.proto).isSome = true :=
-      ((Bool.and_eq_true _ _).mp hest_inc).1
-    unfold sendMssNow
-    rw [hps_some, ite_eq_left rfl]
-    have hcm_bound := (hrm.cong_sync hft hest_inc).2.2.1
+  obtain ⟨hfeedback, hcap⟩ := hpath inc hrm net hnet
+  have hsmss_le : cmss.val ≤ pc.smss := by
+    have : cmss.val ≤ row.congestion.mss.val := hcm
     omega
+  have pmtu : IcmpPathMtuOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed
+      (entries inc.log ++ [.icmp t ie, .congestion t cv]) := by
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, _, ⟨_, oldPmtu⟩, _⟩ := htrace
+    apply icmpPathMtuOk_append_icmp oldPmtu t ie [.congestion t cv]
+    · intro i ti err; cases i <;> simp
+    · dsimp only
+      rw [show proj (entries inc.log) = inc.proto from rfl, hfeedback]
+      intro t' limit h; cases h
   obtain ⟨htrace', hno'⟩ := endpointTraceUntimed_and_noPending_snoc_icmp_congestion
     (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
     inc.agreed (entries inc.log) inc.start.isReopened t ie pc cmss.val
-    htrace hrm.no_pending_obl hent_le hpc_now hnq_ie hns_ie hsmss_le
+    htrace hrm.no_pending_obl hent_le hpc_now hnq_ie hns_ie
+    (by rw [smssCap_snoc_icmp]; exact hcap) hsmss_le pmtu
   have hinc'_ok : inc'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig := by
     refine ⟨net, hnet, fun z hz => ?_, by rw [hinc'_ent]; exact htrace'⟩
     rw [List.mem_append, List.mem_cons, List.mem_singleton] at hz
@@ -4419,7 +4445,9 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     unfold pendingReports; rw [pendingReportsFrom_append]; cases pendingReportsFrom [] l <;> rfl
   have hKept' : Kept r tcpReading (l ++ es) (h ++ xs) := by
     refine ⟨⟨⟨cs', hreads'⟩, by rw [howed_eq]; exact hRel.kept.allowed.2.1,
-      by rw [hrep_eq]; exact hRel.kept.allowed.2.2.1, hnd'⟩, ?_, ?_, ?_, ?_⟩
+      by rw [hrep_eq]; exact hRel.kept.allowed.2.2.1, hnd',
+      unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1 (by simp [es, ev1, ev2]),
+      hostChallengeThrottleOk_without_host_limit rfl⟩, ?_, ?_, ?_, ?_⟩
     · rw [List.flatMap_append, hRel.kept.below, tookBelow_append, List.nil_append]
       simp [r, tcpHostForm, HostCalls.form, es, ev1, ev2, x1, x2, xs, ie, CallsEv.below, HostEv.below,
         Tagged.below, TcpProtoSpec.Ev.below, hostBelowToCalls, tookBelow, tcpReading]
@@ -4551,29 +4579,8 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           hsm_cm c2, Nat.le_trans hcm c3,
           by rw [hinc'_ent, dupAcks_append2_icmp_cong]; exact c4,
           by rw [hinc'_ent, dupAcks_append2_icmp_cong]; exact c5,
-          by
-            dsimp only [inc', row']
-            rw [hinc'_ent, inRecovery_append2_icmp_cong, lossEpisode_append2_icmp_cong]
-            rcases hrec_or_dup with hfast | hlt3
-            · have his : (lossEpisode inc.agreed (entries inc.log)).1.isSome = true := by
-                rcases c6.mp hfast with hir | hle
-                · exact c7 hir
-                · exact hle
-              simp [hfast, his]
-            · have hndup : ¬ (3 ≤ dupAcks inc.agreed (entries inc.log)) := by
-                intro hge; have := c4.mpr hge; omega
-              simp [hndup, c6],
-          by
-            dsimp only [inc', row']
-            rw [hinc'_ent, inRecovery_append2_icmp_cong, lossEpisode_append2_icmp_cong]
-            rcases hrec_or_dup with hfast | hlt3
-            · intro _
-              rcases c6.mp hfast with hir | hle
-              · exact c7 hir
-              · exact hle
-            · have hndup : ¬ (3 ≤ dupAcks inc.agreed (entries inc.log)) := by
-                intro hge; have := c4.mpr hge; omega
-              simp [hndup]; exact c7,
+          by rw [hinc'_ent, inRecovery_append2_icmp_cong, lossEpisode_append2_icmp_cong]; exact c6,
+          by rw [hinc'_ent, inRecovery_append2_icmp_cong, lossEpisode_append2_icmp_cong]; exact c7,
           fun ep hep => by
             rw [hinc'_ent, lossEpisode_append2_icmp_cong] at hep
             obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := c8 ep hep
@@ -4677,7 +4684,8 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       ack_allowance_sync := fun hft0 hns => by rw [hinc'_proto]; exact hrm.ack_allowance_sync hft0 hns
       retrans_sync := fun hft0 hlt => by
         dsimp only [row'] at hlt
-        have hiss_lt : row.send.iss.val < row.send.max.val := by have := hf_i.2.1; omega
+        have hiss_lt : row.send.iss.val < row.send.max.val := by
+          have := hf_i.2.1; have h0 : row.send.una.val < row.send.max.val := hlt; omega
         obtain ⟨hiss_eq, huna_eq, hnxt_eq, -, -⟩ := hrm.snd_sync hft hiss_lt
         have hout := outstanding_una_of_snd_sync hiss_eq huna_eq hnxt_eq hlt hf_i.2.2.2.2.2.1
         obtain ⟨r1, r2, r3, r4⟩ := hrm.retrans_sync hft0 hlt
@@ -4687,8 +4695,8 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           fun hr1 hron => by
             rw [hinc'_ent] at hron ⊢
             have hron0 : reportsOn tcpEndpointConfig (entries inc.log) = true := by
-              unfold reportsOn at hron ⊢
-              rwa [lastCall_append2_icmp_cong] at hron
+              unfold reportsOn settingsNow at hron ⊢
+              rwa [Settings.read_append] at hron
             obtain ⟨k, tk, hss, hreach, hget⟩ := r4 hr1 hron0
             have hklt : k < (entries inc.log).length := (List.getElem?_eq_some_iff.mp hget).1
             exact ⟨k, tk, sameStall_append2_icmp_cong _ _ _ _ _ _ _ hss,
@@ -5032,17 +5040,51 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           · exact hrows.unique_listen i1 i2 r1 r2 hne hs1 hs2 hl1 hl2 hp
       reopen_saved_sync := fun j rj c0 ha hftw => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨hja, ha0⟩
-        · obtain ⟨s1, s2, s3, pre, prev, hcs_eq, hrest⟩ :=
+        · obtain ⟨state, reopened, sv, pre, prev, saved, hcs_eq, body⟩ :=
             hrows.reopen_saved_sync at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hftw
           have hinit_eq : init = pre ++ [prev] := by
             have h1 : init ++ [inc] = (pre ++ [prev]) ++ [inc] := by
               rw [← hcs_nm, hcs_eq]; simp [List.append_assoc]
             exact List.append_cancel_right h1
-          refine ⟨s1, s2, s3, pre, prev, ?_, hrest⟩
-          simp only [cs', show slotRecordId at_ row' = nm from rfl, ↓reduceIte, hinit_eq]
-          simp [List.append_assoc]
-        · obtain ⟨s1, s2, s3, pre, prev, hcs_eq, hrest⟩ := hrows.reopen_saved_sync j rj c0 ha0 hftw
-          exact ⟨s1, s2, s3, pre, prev, by simp [cs', hslot_ne_nm j rj hja ha0.1, hcs_eq], hrest⟩ }
+          refine ⟨state, reopened, sv, pre, prev, saved, ?_, ?_⟩
+          · simp [cs', show slotRecordId at_ row' = nm from rfl, hinit_eq, List.append_assoc]
+          · change TcpLayerTopTimersTickSlot.ReopenBody config key inc' prev sv row.settings
+              row.reopen.prev_max row.ends ((bufLaw laws).view row.recv_buffer.storage).length
+              row.now.val
+            unfold TcpLayerTopTimersTickSlot.ReopenBody at body ⊢
+            rw [show inc'.pair = inc.pair from rfl, hinc'_ent]
+            have foldSame : ∀ initial : Settings,
+                Settings.read initial (entries inc.log ++ [.icmp t ie, .congestion t cv]) =
+                  Settings.read initial (entries inc.log) := by
+              intro initial
+              rw [Settings.read_append]
+              rfl
+            have observers :
+                nagleOn tcpEndpointConfig (entries inc.log ++ [.icmp t ie, .congestion t cv]) =
+                    nagleOn tcpEndpointConfig (entries inc.log) ∧
+                cubicOn (entries inc.log ++ [.icmp t ie, .congestion t cv]) =
+                    cubicOn (entries inc.log) ∧
+                r2Now tcpEndpointConfig (entries inc.log ++ [.icmp t ie, .congestion t cv]) =
+                    r2Now tcpEndpointConfig (entries inc.log) ∧
+                userTimeoutNow (entries inc.log ++ [.icmp t ie, .congestion t cv]) =
+                    userTimeoutNow (entries inc.log) ∧
+                keepAliveNow tcpEndpointConfig (entries inc.log ++ [.icmp t ie, .congestion t cv]) =
+                    keepAliveNow tcpEndpointConfig (entries inc.log) ∧
+                reportsOn tcpEndpointConfig (entries inc.log ++ [.icmp t ie, .congestion t cv]) =
+                    reportsOn tcpEndpointConfig (entries inc.log) ∧
+                diffservNow tcpEndpointConfig (entries inc.log ++ [.icmp t ie, .congestion t cv]) =
+                    diffservNow tcpEndpointConfig (entries inc.log) ∧
+                ttlNow tcpEndpointConfig (entries inc.log ++ [.icmp t ie, .congestion t cv]) =
+                    ttlNow tcpEndpointConfig (entries inc.log) := by
+              simp only [nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn,
+                diffservNow, ttlNow, settingsNow, foldSame, lastCall_append2_icmp_cong, and_self]
+            obtain ⟨nagle, cubic, r2, ut, ka, reports, diffserv, ttl⟩ := observers
+            rw [nagle, cubic, r2, ut, ka, reports, diffserv, ttl]
+            exact body
+        · obtain ⟨state, reopened, sv, pre, prev, saved, hcs_eq, body⟩ :=
+            hrows.reopen_saved_sync j rj c0 ha0 hftw
+          exact ⟨state, reopened, sv, pre, prev, saved,
+            by simp [cs', hslot_ne_nm j rj hja ha0.1, hcs_eq], body⟩ }
   have hNb' : NotBeforeInv mem laws s' cs' (l ++ es) :=
     { rto_floor := fun j rj c0 ha hne => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
@@ -5118,20 +5160,20 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         · rw [hinc'_proto] at heo
           obtain ⟨hlt, hdisj⟩ := hdue.unacked_rto_armed at_ row inc t0 ⟨hslot, hne_cl, hinc_last, hrm⟩ heo
           dsimp only [row']
-          exact ⟨hlt, hdisj.imp (fun h1 => h1.imp how id) (fun h2 => h2.imp id (fun hfar => by omega))⟩
+          exact ⟨hlt, hdisj.imp (fun h1 => h1.imp how id) (fun h2 => h2.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))⟩
         · obtain ⟨hlt, hdisj⟩ := hdue.unacked_rto_armed j rj c0 t0 ha0 heo
-          exact ⟨hlt, hdisj.imp id (fun h2 => h2.imp id (fun hfar => by omega))⟩
+          exact ⟨hlt, hdisj.imp id (fun h2 => h2.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))⟩
       zwp_armed := fun j rj c0 b ha hpw hlen => by
         rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · rw [hinc'_proto] at hpw
           obtain ⟨h1, h2⟩ := hdue.zwp_armed at_ row inc b ⟨hslot, hne_cl, hinc_last, hrm⟩ hpw hlen
           dsimp only [row']
-          exact ⟨fun heq => (h1 heq).imp (fun h => h.imp how id) (fun h => h.imp id (fun hfar => by omega)),
-                 fun hlt => (h2 hlt).imp (fun h => h.imp how id) (fun h => h.imp id (fun hfar => by omega))⟩
+          exact ⟨fun heq => (h1 heq).imp (fun h => h.imp how id) (fun h => h.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _))),
+                 fun hlt => (h2 hlt).imp (fun h => h.imp how id) (fun h => h.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))⟩
         · obtain ⟨h1, h2⟩ := hdue.zwp_armed j rj c0 b ha0 hpw hlen
-          exact ⟨fun heq => (h1 heq).imp id (fun h => h.imp id (fun hfar => by omega)),
-                 fun hlt => (h2 hlt).imp id (fun h => h.imp id (fun hfar => by omega))⟩
+          exact ⟨fun heq => (h1 heq).imp id (fun h => h.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _))),
+                 fun hlt => (h2 hlt).imp id (fun h => h.imp id (fun hfar => hfar.trans (Nat.add_le_add_right hclk_le _)))⟩
       fin_queued_progress := fun j rj c0 ha hq => by
         rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
@@ -5140,7 +5182,7 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           · exact Or.inl (Or.inr hcd)
           · exact Or.inr (Or.inl d2)
           · exact Or.inr (Or.inr (Or.inl d3))
-          · exact Or.inr (Or.inr (Or.inr (by dsimp only [row']; omega)))
+          · exact Or.inr (Or.inr (Or.inr (d4.trans (Nat.add_le_add_right hclk_le _))))
         · rcases hdue.fin_queued_progress j rj c0 ha0 hq with d1 | d2 | d3 | d4
           · exact Or.inl d1
           · exact Or.inr (Or.inl d2)
@@ -5159,7 +5201,7 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           · exact Or.inl (Or.inl (how ho))
           · exact Or.inl (Or.inr hcd)
           · exact Or.inr (Or.inl d2)
-          · exact Or.inr (Or.inr (by dsimp only [row']; omega))
+          · exact Or.inr (Or.inr (d3.trans (Nat.add_le_add_right hclk_le _)))
         · rcases hdue.unsent_progress j rj c0 ha0 hft0 hns hlen huna with d1 | d2 | d3
           · exact Or.inl d1
           · exact Or.inr (Or.inl d2)
@@ -5189,7 +5231,8 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     intro hrec
     obtain ⟨hack_l, hfin_l, hlive_l⟩ :=
       ackDeadlines_and_live_of_rel_recoverable hRel.clock_inv hreads hrows (by rw [ht_eq_eff]; exact hclk_le) hrec
-    refine recoverable_of_rel_at hClk' hQ' hreads' hRows' (by rw [hf_clk, ht_eq_eff]) ?_ ?_ ?_
+    refine recoverable_of_rel_at hClk' hQ' hreads' hRows' (by rw [hf_clk, ht_eq_eff])
+      ?_ ?_ ?_ hKept'.allowed.2.2.2.2.1
     · intro n hn c0 hc0
       rw [hnames_iff] at hn
       by_cases hnn : n = nm
@@ -5225,5 +5268,9 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         · exact Or.inr (Or.inl hlt)
         · exact Or.inr (Or.inr (ackDeferredBelow_append_right hdb))
   exact ⟨.Done, s', harr, trivial, Or.inl ⟨es, hRel', hAt, hOT, (fun h0 => by cases h0), (fun _ h0 => by cases h0)⟩⟩
+
+#print axioms arrive_icmp_matched_quiet
+#print axioms arrive_icmp_report_on
+#print axioms arrive_icmp_path_mtu_cong
 
 end TcpLayerTopHandshakeArriveIcmp
