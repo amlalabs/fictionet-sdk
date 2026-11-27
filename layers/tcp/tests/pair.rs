@@ -2701,3 +2701,141 @@ fn r1_comes_at_the_third_retransmission() {
     }
     assert_eq!(r1_at, Some(3), "R1 at the third retransmission");
 }
+
+/// Active and passive IPv4 & IPv6 opens use domain-separated SipHash-2-4 ISN
+/// and timestamp offsets, and same-tuple reincarnation across TIME-WAIT
+/// preserves the exact RFC 6191 timestamp offset for monotonic `TSval`.
+#[test]
+fn siphash_isn_ts_offset_v4_v6_and_time_wait_reincarnation() {
+    use fictionet_layer_tcp::{Stamps, State, isn, ts_offset};
+
+    let v4_ends = Ends {
+        network: Network::V4 {
+            source: A,
+            destination: B,
+        },
+        local_port: 41001,
+        remote_port: 80,
+    };
+    let v6_a: u128 = 0x2001_0db8_0000_0000_0000_0000_0000_0001;
+    let v6_b: u128 = 0x2001_0db8_0000_0000_0000_0000_0000_0002;
+    let v6_ends = Ends {
+        network: Network::V6 {
+            source: v6_a,
+            destination: v6_b,
+        },
+        local_port: 41002,
+        remote_port: 443,
+    };
+
+    let settle_any = |a: &mut Host, b: &mut Host, now: u64| -> usize {
+        let mut out = vec![0u8; 1600];
+        let mut count = 0;
+        loop {
+            let mut moved = false;
+            while let Some((n, net)) = a.pull(&mut out, now) {
+                let _ = b.take(&net, &out[..n], Syns::Taken, now);
+                moved = true;
+                count += 1;
+            }
+            while let Some((n, net)) = b.pull(&mut out, now) {
+                let _ = a.take(&net, &out[..n], Syns::Taken, now);
+                moved = true;
+                count += 1;
+            }
+            if !moved {
+                return count;
+            }
+        }
+    };
+
+    for (ends, listen_port, seed_a, seed_b) in [
+        (v4_ends, 80u16, 401u32, 402u32),
+        (v6_ends, 443u16, 403u32, 404u32),
+    ] {
+        let mut a = host(1, seed_a);
+        let mut b = host(1, seed_b);
+        b.listen(0, listen_port, fictionet_layer_tcp::Bound::Any)
+            .unwrap();
+        a.connect(0, ends, 10).unwrap();
+        a.rows[0].set_timestamps(true);
+        b.rows[0].set_timestamps(true);
+        assert_eq!(settle_any(&mut a, &mut b, 10), 3);
+        assert!(matches!(a.rows[0].incarnation.state, State::Established));
+        assert!(matches!(b.rows[0].incarnation.state, State::Established));
+        assert!(matches!(a.rows[0].incarnation.agreed.stamps, Stamps::On));
+        assert!(matches!(b.rows[0].incarnation.agreed.stamps, Stamps::On));
+
+        let key_a = key_of(seed_a);
+        let key_b = key_of(seed_b);
+        let peer_ends = Ends {
+            network: match ends.network {
+                Network::V4 {
+                    source,
+                    destination,
+                } => Network::V4 {
+                    source: destination,
+                    destination: source,
+                },
+                Network::V6 {
+                    source,
+                    destination,
+                } => Network::V6 {
+                    source: destination,
+                    destination: source,
+                },
+            },
+            local_port: ends.remote_port,
+            remote_port: ends.local_port,
+        };
+        let a_ts_off = a.rows[0].incarnation.send_cold.ts_offset;
+        let b_ts_off = b.rows[0].incarnation.send_cold.ts_offset;
+        assert_eq!(a_ts_off, ts_offset(&key_a, &ends));
+        assert_eq!(b_ts_off, ts_offset(&key_b, &peer_ends));
+        assert_eq!(
+            (a.rows[0].incarnation.send.iss & 0xffff_ffff) as u32,
+            isn(&key_a, &ends, 10)
+        );
+        assert_eq!(
+            (b.rows[0].incarnation.send.iss & 0xffff_ffff) as u32,
+            isn(&key_b, &peer_ends, 10)
+        );
+        // ISN offset (at t=0) and TS offset must be domain-separated.
+        assert_ne!(isn(&key_a, &ends, 0), a_ts_off);
+        assert_ne!(isn(&key_b, &peer_ends, 0), b_ts_off);
+
+        // Graceful close: active end enters TIME-WAIT, passive end returns to CLOSED.
+        a.rows[0].close().unwrap();
+        settle_any(&mut a, &mut b, 20);
+        b.rows[0].close().unwrap();
+        settle_any(&mut a, &mut b, 25);
+        assert!(matches!(a.rows[0].incarnation.state, State::TimeWait));
+        assert!(matches!(b.rows[0].incarnation.state, State::Closed));
+        let prev_ts_recent = a.rows[0].incarnation.ts_recent;
+
+        // RFC 6191 same-tuple reincarnation while `a` is in TIME-WAIT: `b` opens
+        // actively to `a` on the same 4-tuple at a later time (`t = 50`).
+        b.connect(0, peer_ends, 50).unwrap();
+        b.rows[0].set_timestamps(true);
+        assert_eq!(
+            b.rows[0].incarnation.send_cold.ts_offset, b_ts_off,
+            "same 4-tuple must keep identical timestamp offset across incarnations"
+        );
+        settle_any(&mut b, &mut a, 50);
+        assert!(matches!(a.rows[0].incarnation.state, State::Established));
+        assert!(matches!(b.rows[0].incarnation.state, State::Established));
+        assert_eq!(
+            a.rows[0].incarnation.send_cold.ts_offset, a_ts_off,
+            "TIME-WAIT reopen must preserve server timestamp offset"
+        );
+        assert_eq!(
+            b.rows[0].incarnation.send_cold.ts_offset, b_ts_off,
+            "reincarnation must preserve active timestamp offset"
+        );
+        // Timestamp advanced strictly from the prior incarnation (50 > 25).
+        assert_eq!(
+            a.rows[0].incarnation.ts_recent.wrapping_sub(prev_ts_recent),
+            25
+        );
+    }
+}

@@ -378,7 +378,7 @@ def tcpShiftFor (cap : Nat) : Nat :=
   go 0
 
 /-- RFC 6528 §3 keyed ISN offset `F()` read directly from core's translated
-`endpoints.isn_hash` over `ChaCha20`. -/
+`endpoints.isn_hash` (domain-separated SipHash-2-4). -/
 noncomputable def tcpIsnOffset (key : Std.Array U8 32#usize)
     (net : Network) (lp rp : UInt16) : Nat := by
   classical
@@ -388,34 +388,25 @@ noncomputable def tcpIsnOffset (key : Std.Array U8 32#usize)
   let lpU16 : U16 := UScalar.mk lp.toBitVec
   let rpU16 : U16 := UScalar.mk rp.toBitVec
   exact if h : ∃ v, fictionet_core.endpoints.isn_hash
-      fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
-      () key laddr lpU16 raddr rpU16 = ok v then
+      key laddr lpU16 raddr rpU16 = ok v then
     (Classical.choose h).val
   else 0
 
-/-- Domain-separated key for RFC 7323 §7.1 per-connection timestamp offsets,
-matching `layers/tcp/src/lib.rs::ts_offset` (`key[0] ^= 0x54; key[1] ^= 0x53`). -/
-noncomputable def tcpTsKey (key : Std.Array U8 32#usize) : Std.Array U8 32#usize := by
-  classical
-  exact if h0 : ∃ b0, key.index_usize 0#usize = ok b0 then
-    let b0 := Classical.choose h0
-    if h1 : ∃ k1, key.update 0#usize (b0 ^^^ 84#u8) = ok k1 then
-      let k1 := Classical.choose h1
-      if h2 : ∃ b1, k1.index_usize 1#usize = ok b1 then
-        let b1 := Classical.choose h2
-        if h3 : ∃ k2, k1.update 1#usize (b1 ^^^ 83#u8) = ok k2 then
-          Classical.choose h3
-        else key
-      else key
-    else key
-  else key
-
-/-- RFC 7323 §7.1 per-connection timestamp clock offset read directly from
-core's translated `endpoints.isn_hash` over `ChaCha20` with domain-separated
-key `tcpTsKey key`. -/
+/-- RFC 7323 §7.1 / RFC 6191 §3 per-connection timestamp clock offset read
+directly from core's translated `endpoints.ts_offset_hash` (domain-separated
+SipHash-2-4, disjoint from `isn_hash`). -/
 noncomputable def tcpTsOffset (key : Std.Array U8 32#usize)
-    (net : Network) (lp rp : UInt16) : Nat :=
-  tcpIsnOffset (tcpTsKey key) net lp rp
+    (net : Network) (lp rp : UInt16) : Nat := by
+  classical
+  let (laddr, raddr) := match net with
+    | .ipv4 l r => (tcpCoreAddrOf (.v4 l), tcpCoreAddrOf (.v4 r))
+    | .ipv6 l r => (tcpCoreAddrOf (.v6 l), tcpCoreAddrOf (.v6 r))
+  let lpU16 : U16 := UScalar.mk lp.toBitVec
+  let rpU16 : U16 := UScalar.mk rp.toBitVec
+  exact if h : ∃ v, fictionet_core.endpoints.ts_offset_hash
+      key laddr lpU16 raddr rpU16 = ok v then
+    (Classical.choose h).val
+  else 0
 
 /-- `TcpProtoSpec.LocalConfig` determined purely from the TCP constructor's
 configuration (`receive_bytes`) and secret key (`key`).
@@ -446,10 +437,10 @@ theorem tcpLocalConfigOf_path_limits (receiveBytes : Usize) (key : Std.Array U8 
   ⟨rfl, rfl⟩
 
 /-- Named cryptographic assumption (RFC 6528 §3 / RFC 9293 §3.4.1 MUST-9):
-20-round ChaCha20 keyed ISN hash (`tcpIsnOffset`) is a PRF whose output on
+SipHash-2-4 keyed ISN hash (`tcpIsnOffset`) is a PRF whose output on
 one connection 4-tuple does not determine its output on another. Stated as an
 explicit `Prop` alias (never an axiom). -/
-def ChaChaIsPrf (receiveBytes : Usize) : Prop :=
+def SipHashIsPrf (receiveBytes : Usize) : Prop :=
   IsnPrfOk (tcpLocalConfigOf receiveBytes)
 
 /-- `TcpProtoSpec.EndpointConfig` matching the TCP layer defaults.

@@ -7,6 +7,7 @@
 
 use crate::Address;
 use crate::entropy::Generator;
+use crate::siphash::{fold_key, siphash24, siphash24_2blocks, siphash24_5blocks};
 use crate::table::{Matches, Table};
 
 /// What a transport or the IP layer reads of an address. Written here,
@@ -403,47 +404,173 @@ const fn put_port(out: &mut [u8; PRF_MESSAGE], at: usize, port: u16) -> usize {
     at + 2
 }
 
-/// The first four octets of a `prf` result, little-endian.
-fn first_word(bytes: &[u8; 32]) -> u32 {
-    u32::from(bytes[0])
-        | u32::from(bytes[1]) << 8
-        | u32::from(bytes[2]) << 16
-        | u32::from(bytes[3]) << 24
+/// Domain separator for RFC 6528 TCP ISN offsets ([`isn_hash`]).
+const DOMAIN_ISN: u8 = 0x01;
+
+/// Domain separator for RFC 7323 / RFC 6191 TCP timestamp offsets ([`ts_offset_hash`]).
+const DOMAIN_TS_OFFSET: u8 = 0x02;
+
+/// Domain separator for RFC 6056 ephemeral port selection ([`port_hash`]).
+const DOMAIN_PORT: u8 = 0x03;
+
+/// Domain-separated SipHash-2-4 over a 4-tuple `(local, local_port, remote, remote_port)`.
+///
+/// The same-family IPv4 (`15` octets, 2 blocks) and IPv6 (`39` octets, 5 blocks)
+/// paths are bit-for-bit identical to `siphash24` over the canonical byte encoding
+/// `[domain] || put_address(local) || put_port(local_port) || put_address(remote) || put_port(remote_port)`.
+fn endpoint_4tuple_hash(
+    key: &[u8; 32],
+    domain: u8,
+    local: &Address,
+    local_port: u16,
+    remote: &Address,
+    remote_port: u16,
+) -> u32 {
+    let (k0, k1) = fold_key(key);
+    let tag = match (local, remote) {
+        (Address::V4(l), Address::V4(r)) => {
+            let m0 = u64::from_le_bytes([
+                domain,
+                4,
+                l[0],
+                l[1],
+                l[2],
+                l[3],
+                local_port as u8,
+                (local_port >> 8) as u8,
+            ]);
+            let m1 = u64::from_le_bytes([
+                4,
+                r[0],
+                r[1],
+                r[2],
+                r[3],
+                remote_port as u8,
+                (remote_port >> 8) as u8,
+                15,
+            ]);
+            siphash24_2blocks(k0, k1, m0, m1)
+        }
+        (Address::V6(l), Address::V6(r)) => {
+            let m0 = u64::from_le_bytes([domain, 16, l[0], l[1], l[2], l[3], l[4], l[5]]);
+            let m1 = u64::from_le_bytes([l[6], l[7], l[8], l[9], l[10], l[11], l[12], l[13]]);
+            let m2 = u64::from_le_bytes([
+                l[14],
+                l[15],
+                local_port as u8,
+                (local_port >> 8) as u8,
+                16,
+                r[0],
+                r[1],
+                r[2],
+            ]);
+            let m3 = u64::from_le_bytes([r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10]]);
+            let m4 = u64::from_le_bytes([
+                r[11],
+                r[12],
+                r[13],
+                r[14],
+                r[15],
+                remote_port as u8,
+                (remote_port >> 8) as u8,
+                39,
+            ]);
+            siphash24_5blocks(k0, k1, m0, m1, m2, m3, m4)
+        }
+        _ => {
+            let mut message = [0u8; PRF_MESSAGE];
+            message[0] = domain;
+            let at = put_address(&mut message, 1, local);
+            let at = put_port(&mut message, at, local_port);
+            let at = put_address(&mut message, at, remote);
+            let at = put_port(&mut message, at, remote_port);
+            siphash24(k0, k1, &message[..at])
+        }
+    };
+    tag as u32
 }
 
-/// RFC 6528 section 3 and RFC 9293 section 3.4.1: F(localip, localport,
-/// remoteip, remoteport, secretkey) (`EntropySpec.isnHash` of
-/// `SocketPair.encode`).
-pub fn isn_hash<G: Generator>(
-    generator: &G,
+/// RFC 6528 section 3 and RFC 9293 section 3.4.1: `F(localip, localport,
+/// remoteip, remoteport, secretkey)` via domain-separated SipHash-2-4.
+#[must_use]
+pub fn isn_hash(
     key: &[u8; 32],
     local: &Address,
     local_port: u16,
     remote: &Address,
     remote_port: u16,
 ) -> u32 {
-    let mut message = [0u8; PRF_MESSAGE];
-    let at = put_address(&mut message, 0, local);
-    let at = put_port(&mut message, at, local_port);
-    let at = put_address(&mut message, at, remote);
-    let at = put_port(&mut message, at, remote_port);
-    first_word(&prf(generator, key, &message[..at]))
+    endpoint_4tuple_hash(key, DOMAIN_ISN, local, local_port, remote, remote_port)
 }
 
-/// RFC 6056 section 3.3.3: `F(local_IP, remote_IP, remote_port,
-/// secret_key)` (`EntropySpec.portHash` of `Destination.encode`).
-pub fn port_hash<G: Generator>(
-    generator: &G,
+/// RFC 7323 section 7.1 and RFC 6191 section 3: per-connection TCP timestamp
+/// clock offset via domain-separated SipHash-2-4 (disjoint domain from
+/// [`isn_hash`], never sharing an unseparated output word).
+#[must_use]
+pub fn ts_offset_hash(
     key: &[u8; 32],
     local: &Address,
+    local_port: u16,
     remote: &Address,
     remote_port: u16,
 ) -> u32 {
-    let mut message = [0u8; PRF_MESSAGE];
-    let at = put_address(&mut message, 0, local);
-    let at = put_address(&mut message, at, remote);
-    let at = put_port(&mut message, at, remote_port);
-    first_word(&prf(generator, key, &message[..at]))
+    endpoint_4tuple_hash(
+        key,
+        DOMAIN_TS_OFFSET,
+        local,
+        local_port,
+        remote,
+        remote_port,
+    )
+}
+
+/// RFC 6056 section 3.3.3: `F(local_IP, remote_IP, remote_port, secret_key)`
+/// via domain-separated SipHash-2-4.
+#[must_use]
+pub fn port_hash(key: &[u8; 32], local: &Address, remote: &Address, remote_port: u16) -> u32 {
+    let (k0, k1) = fold_key(key);
+    let tag = match (local, remote) {
+        (Address::V4(l), Address::V4(r)) => {
+            let m0 = u64::from_le_bytes([DOMAIN_PORT, 4, l[0], l[1], l[2], l[3], 4, r[0]]);
+            let m1 = u64::from_le_bytes([
+                r[1],
+                r[2],
+                r[3],
+                remote_port as u8,
+                (remote_port >> 8) as u8,
+                0,
+                0,
+                13,
+            ]);
+            siphash24_2blocks(k0, k1, m0, m1)
+        }
+        (Address::V6(l), Address::V6(r)) => {
+            let m0 = u64::from_le_bytes([DOMAIN_PORT, 16, l[0], l[1], l[2], l[3], l[4], l[5]]);
+            let m1 = u64::from_le_bytes([l[6], l[7], l[8], l[9], l[10], l[11], l[12], l[13]]);
+            let m2 = u64::from_le_bytes([l[14], l[15], 16, r[0], r[1], r[2], r[3], r[4]]);
+            let m3 = u64::from_le_bytes([r[5], r[6], r[7], r[8], r[9], r[10], r[11], r[12]]);
+            let m4 = u64::from_le_bytes([
+                r[13],
+                r[14],
+                r[15],
+                remote_port as u8,
+                (remote_port >> 8) as u8,
+                0,
+                0,
+                37,
+            ]);
+            siphash24_5blocks(k0, k1, m0, m1, m2, m3, m4)
+        }
+        _ => {
+            let mut message = [0u8; PRF_MESSAGE];
+            message[0] = DOMAIN_PORT;
+            let at = put_address(&mut message, 1, local);
+            let at = put_address(&mut message, at, remote);
+            let at = put_port(&mut message, at, remote_port);
+            siphash24(k0, k1, &message[..at])
+        }
+    };
+    tag as u32
 }
 
 /// What IP fixes and a transport only reads (RFC 1122 3.4): the view UDP
@@ -531,5 +658,66 @@ mod tests {
             e.bind_result(None, 0, false, RANGE, 0, 0),
             (Err(BindError::NoEphemeral), 3)
         );
+    }
+
+    #[test]
+    fn endpoint_hashes_match_canonical_siphash24_and_are_domain_separated() {
+        let mut key = [0u8; 32];
+        for (i, b) in key.iter_mut().enumerate() {
+            *b = i as u8;
+        }
+        let (k0, k1) = fold_key(&key);
+        let pairs = [
+            (Address::v4(0x0a00_0001), Address::v4(0x0a00_0002)),
+            (
+                Address::v6(0x2001_0db8_0000_0000_0000_0000_0000_0001),
+                Address::v6(0x2001_0db8_0000_0000_0000_0000_0000_0002),
+            ),
+            (
+                Address::v4(0xc0a8_0101),
+                Address::v6(0xfe80_0000_0000_0000_0000_0000_0000_0001),
+            ),
+            (
+                Address::v6(0xfe80_0000_0000_0000_0000_0000_0000_0001),
+                Address::v4(0xc0a8_0101),
+            ),
+        ];
+        for (local, remote) in pairs {
+            let lp = 0x1234;
+            let rp = 0x5678;
+
+            let mut msg_isn = [0u8; PRF_MESSAGE];
+            msg_isn[0] = DOMAIN_ISN;
+            let at = put_address(&mut msg_isn, 1, &local);
+            let at = put_port(&mut msg_isn, at, lp);
+            let at = put_address(&mut msg_isn, at, &remote);
+            let at = put_port(&mut msg_isn, at, rp);
+            let expected_isn = siphash24(k0, k1, &msg_isn[..at]) as u32;
+            assert_eq!(isn_hash(&key, &local, lp, &remote, rp), expected_isn);
+
+            let mut msg_ts = msg_isn;
+            msg_ts[0] = DOMAIN_TS_OFFSET;
+            let expected_ts = siphash24(k0, k1, &msg_ts[..at]) as u32;
+            assert_eq!(ts_offset_hash(&key, &local, lp, &remote, rp), expected_ts);
+            assert_ne!(
+                expected_isn, expected_ts,
+                "ISN and TS offset domains must be separated"
+            );
+            // Also separated even under an all-zero key.
+            assert_ne!(
+                isn_hash(&[0u8; 32], &local, lp, &remote, rp),
+                ts_offset_hash(&[0u8; 32], &local, lp, &remote, rp),
+            );
+
+            let mut msg_port = [0u8; PRF_MESSAGE];
+            msg_port[0] = DOMAIN_PORT;
+            let pat = put_address(&mut msg_port, 1, &local);
+            let pat = put_address(&mut msg_port, pat, &remote);
+            let pat = put_port(&mut msg_port, pat, rp);
+            let expected_port = siphash24(k0, k1, &msg_port[..pat]) as u32;
+            assert_eq!(port_hash(&key, &local, &remote, rp), expected_port);
+            assert_ne!(expected_port, expected_isn);
+            assert_ne!(expected_port, expected_ts);
+        }
     }
 }

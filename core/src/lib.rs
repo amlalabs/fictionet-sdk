@@ -40,6 +40,7 @@ pub mod pool;
 mod queue;
 pub mod rtt;
 pub mod serial;
+pub mod siphash;
 mod table;
 mod timers;
 

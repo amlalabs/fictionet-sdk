@@ -1,4 +1,5 @@
 import RfcAcceptance
+import Endpoints
 import TcpLayerAcceptable
 import TcpLayerUser
 import TcpLayerArrive
@@ -3331,77 +3332,25 @@ theorem isn_v4_ok (key : Array U8 32#usize) :
     simp [row, v4, lift]
   rw [haddr, bind_ok]
   simp only [row, uncurry_apply_pair, lift, bind_ok]
-  unfold fictionet_core.endpoints.isn_hash
-  dsimp only
-  have h0 : (0#usize : Usize).val = 0 := rfl
-  obtain ⟨p1, m1, hm1, hp1⟩ := put_address_v4_ok (Array.repeat 40#usize 0#u8) 0#usize (core.num.U32.to_be_bytes 0#u32) (by decide)
-  rw [hm1, bind_ok, uncurry_apply_pair]
-  obtain ⟨p2, m2, hm2, hp2⟩ := put_port_ok m1 p1 0#u16 (by omega)
-  rw [hm2, bind_ok, uncurry_apply_pair]
-  obtain ⟨p3, m3, hm3, hp3⟩ := put_address_v4_ok m2 p2 (core.num.U32.to_be_bytes 0#u32) (by omega)
-  rw [hm3, bind_ok, uncurry_apply_pair]
-  obtain ⟨p4, m4, hm4, hp4⟩ := put_port_ok m3 p3 0#u16 (by omega)
-  rw [hm4, bind_ok, uncurry_apply_pair]
-  have hp4_14 : p4.val = 14 := by omega
-  have hs_spec : core.array.Array.index
-      (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeToUsizeSlice U8))
-      m4 { «end» := p4 } ⦃ s => s.length = 14 ⦄ := by
-    step*
-  obtain ⟨s, hs, hslen⟩ := TcpLayerAcceptable.ok_of_spec hs_spec
-  rw [hs, bind_ok]
-  obtain ⟨a, ha⟩ := prf_v4_ok key s hslen
-  rw [ha, bind_ok]
-  have hfw : fictionet_core.endpoints.first_word a ⦃ _ => True ⦄ := by
-    unfold fictionet_core.endpoints.first_word
-    simp only [lift, bind_ok]
-    step*
-  obtain ⟨off, hoff, -⟩ := TcpLayerAcceptable.ok_of_spec hfw
+  obtain ⟨off, hoff⟩ := EndpointsProofs.isn_hash_total key
+    (fictionet_core.addresses.Address.V4 (core.num.U32.to_be_bytes 0#u32)) 0#u16
+    (fictionet_core.addresses.Address.V4 (core.num.U32.to_be_bytes 0#u32)) 0#u16
   rw [hoff, bind_ok]
   exact ⟨_, rfl⟩
 
 theorem ts_offset_v4_ok (key : Array U8 32#usize) :
     ∃ v, ts_offset key row.ends = ok v := by
   unfold ts_offset
-  obtain ⟨k0, hk0, -⟩ := TcpLayerAcceptable.ok_of_spec (Array.index_usize_spec key 0#usize (by scalar_tac))
-  obtain ⟨key1, hkey1, -⟩ := TcpLayerAcceptable.ok_of_spec (Array.update_spec key 0#usize (k0 ^^^ 84#u8) (by scalar_tac))
-  obtain ⟨k1, hk1, -⟩ := TcpLayerAcceptable.ok_of_spec (Array.index_usize_spec key1 1#usize (by scalar_tac))
-  obtain ⟨key2, hkey2, -⟩ := TcpLayerAcceptable.ok_of_spec (Array.update_spec key1 1#usize (k1 ^^^ 83#u8) (by scalar_tac))
   have haddr : addresses_of row.ends.network =
       ok (fictionet_core.addresses.Address.V4 (core.num.U32.to_be_bytes 0#u32),
           fictionet_core.addresses.Address.V4 (core.num.U32.to_be_bytes 0#u32)) := by
     unfold addresses_of fictionet_core.addresses.Address.v4
     simp [row, v4, lift]
-  rw [hk0, bind_ok]; simp only [lift, bind_ok]
-  rw [hkey1, bind_ok, hk1, bind_ok]
-  rw [hkey2, bind_ok, haddr, bind_ok]
+  rw [haddr, bind_ok]
   simp only [row, uncurry_apply_pair]
-  unfold fictionet_core.endpoints.isn_hash
-  dsimp only
-  have h0 : (0#usize : Usize).val = 0 := rfl
-  obtain ⟨p1, m1, hm1, hp1⟩ := put_address_v4_ok (Array.repeat 40#usize 0#u8) 0#usize (core.num.U32.to_be_bytes 0#u32) (by decide)
-  rw [hm1, bind_ok, uncurry_apply_pair]
-  obtain ⟨p2, m2, hm2, hp2⟩ := put_port_ok m1 p1 0#u16 (by omega)
-  rw [hm2, bind_ok, uncurry_apply_pair]
-  obtain ⟨p3, m3, hm3, hp3⟩ := put_address_v4_ok m2 p2 (core.num.U32.to_be_bytes 0#u32) (by omega)
-  rw [hm3, bind_ok, uncurry_apply_pair]
-  obtain ⟨p4, m4, hm4, hp4⟩ := put_port_ok m3 p3 0#u16 (by omega)
-  rw [hm4, bind_ok, uncurry_apply_pair]
-  have hp4_14 : p4.val = 14 := by omega
-  have hs_spec : core.array.Array.index
-      (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeToUsizeSlice U8))
-      m4 { «end» := p4 } ⦃ s => s.length = 14 ⦄ := by
-    step*
-  obtain ⟨s, hs, hslen⟩ := TcpLayerAcceptable.ok_of_spec hs_spec
-  rw [hs, bind_ok]
-  obtain ⟨a, ha⟩ := prf_v4_ok key2 s hslen
-  rw [ha, bind_ok]
-  have hfw : fictionet_core.endpoints.first_word a ⦃ _ => True ⦄ := by
-    unfold fictionet_core.endpoints.first_word
-    simp only [lift, bind_ok]
-    step*
-  obtain ⟨off, hoff, -⟩ := TcpLayerAcceptable.ok_of_spec hfw
-  rw [hoff]
-  exact ⟨off, rfl⟩
+  exact EndpointsProofs.ts_offset_hash_total key
+    (fictionet_core.addresses.Address.V4 (core.num.U32.to_be_bytes 0#u32)) 0#u16
+    (fictionet_core.addresses.Address.V4 (core.num.U32.to_be_bytes 0#u32)) 0#u16
 
 def reopenRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
   { row with

@@ -54,8 +54,7 @@ pub use user::{
 
 use fictionet_codec::checksum::Internet;
 use fictionet_core::Address;
-use fictionet_core::ChaCha20;
-use fictionet_core::endpoints::isn_hash;
+use fictionet_core::endpoints::{isn_hash, ts_offset_hash};
 use fictionet_core::layer::Rows;
 use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Pulled, Sending, Takes};
 use fictionet_interface_datagrams::{
@@ -396,38 +395,21 @@ pub const fn addresses_of(network: &Network) -> (Address, Address) {
 #[inline(never)]
 pub fn isn(key: &[u8; 32], ends: &Ends, now: u64) -> u32 {
     let (local, remote) = addresses_of(&ends.network);
-    let offset = isn_hash(
-        &ChaCha20,
-        key,
-        &local,
-        ends.local_port,
-        &remote,
-        ends.remote_port,
-    );
+    let offset = isn_hash(key, &local, ends.local_port, &remote, ends.remote_port);
     offset.wrapping_add((now as u32).wrapping_mul(ISS_PER_MS))
 }
 
 /// Per-connection timestamp clock offset (RFC 7323 section 7.1, RECOMMENDED).
 ///
-/// Derived from `key` and the connection 4-tuple via a domain-separated key
-/// so it is independent of the ISN offset while preserving RFC 6191
-/// timestamp monotonicity across incarnations of the same 4-tuple.
+/// Derived from `key` and the connection 4-tuple via a domain-separated
+/// SipHash-2-4 input so it is independent of the ISN offset while preserving
+/// RFC 6191 timestamp monotonicity across incarnations of the same 4-tuple.
 #[must_use]
 #[cold]
 #[inline(never)]
 pub fn ts_offset(key: &[u8; 32], ends: &Ends) -> u32 {
-    let mut ts_key = *key;
-    ts_key[0] ^= 0x54;
-    ts_key[1] ^= 0x53;
     let (local, remote) = addresses_of(&ends.network);
-    isn_hash(
-        &ChaCha20,
-        &ts_key,
-        &local,
-        ends.local_port,
-        &remote,
-        ends.remote_port,
-    )
+    ts_offset_hash(key, &local, ends.local_port, &remote, ends.remote_port)
 }
 
 /// The source and destination of a quoted packet, read from its IP
