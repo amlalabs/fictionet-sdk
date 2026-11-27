@@ -167,7 +167,7 @@ theorem synRecv_of_outcome {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     have hle2 : s2.owed_len.val ≤ ((owedLaw laws).view s2.owed).length := by
       rw [F.owed_len, F.owed]; exact hRel.clock_inv.owed_len_le
     have hroom2 := TcpLayerTopHandshakeSynRecvArmRstRoom.room_of_replyRst laws s2 at_
-      { row with now := eff } sg wr F.at2 hsr huna hrstF hackF hrange hrw hnot hle2
+      { row with now := eff } sg wr F.at2 hsr hrstF hackF hrange hrw hnot hle2
     have hroom : s.owed_len.val < ((owedLaw laws).view s.owed).length := by
       rw [F.owed_len, F.owed] at hroom2; exact hroom2
     exact TcpLayerTopHandshakeSynRecvArmRst.arrive_replyRst_synRecv_arm hRel F hsr hslot haddr hnet_of
