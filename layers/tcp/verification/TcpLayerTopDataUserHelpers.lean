@@ -1385,7 +1385,8 @@ theorem tcpTopRel_snoc_hostRefused_with {M Bf Rn Rw Ow : Type}
       · exact hdue.pending_reset_tracked i row' hs hrst
       · exact hdue.pending_reset_tracked i row0 hs0 hrst
   exact ⟨⟨hkept', hclock'_clean, hqueue', ⟨cs, hreads', hrows', hnb', hdue'⟩,
-    hto_eq.symm ▸ hrel.no_wire_close⟩, hat', hontime', hreads', hrows', hnb', hdue'⟩
+    hto_eq.symm ▸ hrel.no_wire_close,
+    hto_eq.symm ▸ hrel.open_first⟩, hat', hontime', hreads', hrows', hnb', hdue'⟩
 
 theorem tcpTopRel_snoc_hostRefused {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}

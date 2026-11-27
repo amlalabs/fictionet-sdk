@@ -326,7 +326,8 @@ theorem prepare_owed_reset_step
             clock_inv := { hRel2.clock_inv with }
             host_queue := { hRel2.host_queue with }
             witness := ⟨cs, hR, { hRows with }, { hnb with }, { hdue with }⟩
-            no_wire_close := hRel2.no_wire_close }
+            no_wire_close := hRel2.no_wire_close
+            open_first := hRel2.open_first }
   have hpos3 : 0 < s3.owed_len.val := by
     change 0 < s2.owed_len.val; rw [hs2_len]; exact hpos
   have hhead : ((owedLaw laws).view s3.owed).val[s3.owed_start.val]'hRel3.clock_inv.owed_start_lt = o := by
@@ -1086,7 +1087,8 @@ theorem prepare_records_of_empty_queue_offers
               clock_inv := { kept.clock_inv with }
               host_queue := { kept.host_queue with }
               witness := ⟨cs, reads, { rows with }, { notBefore with }, { due with }⟩
-              no_wire_close := kept.no_wire_close }
+              no_wire_close := kept.no_wire_close
+              open_first := kept.open_first }
     exact ⟨none, _, events, run, keptFinal, timed, onTime, fun _ impossible => nomatch impossible⟩
   | some hd =>
     exact ⟨some hd, after, events, run, kept, timed, onTime, fun _ same =>
@@ -1309,7 +1311,8 @@ theorem prepare_mixed_quiet_reset_rows
               clock_inv := { throughRows.clock_inv with }
               host_queue := { throughRows.host_queue with }
               witness := ⟨cs, reads, { sameRows with }, { notBefore with }, { due with }⟩
-              no_wire_close := throughRows.no_wire_close }
+              no_wire_close := throughRows.no_wire_close
+              open_first := throughRows.open_first }
     refine ⟨none, final, [], run, by simpa only [List.append_nil] using kept, ?_, ?_,
       fun _ impossible => nomatch impossible⟩
     · intro _ member
@@ -1475,7 +1478,8 @@ theorem prepare_records_of_deferred_owed_offers
         clock_inv := { scannedRel.clock_inv with }
         host_queue := { scannedRel.host_queue with }
         witness := ⟨cs, reads, { rows with }, { notBefore with }, { due with }⟩
-        no_wire_close := scannedRel.no_wire_close },
+        no_wire_close := scannedRel.no_wire_close
+        open_first := scannedRel.open_first },
       atNow, timely⟩
   cases choice with
   | none =>
@@ -1682,7 +1686,8 @@ theorem prepare_full_deferred_owed_reset_step
             clock_inv := { walkedRel.clock_inv with }
             host_queue := { walkedRel.host_queue with }
             witness := ⟨cs, reads, { rows with }, { notBefore with }, { due with }⟩
-            no_wire_close := walkedRel.no_wire_close }
+            no_wire_close := walkedRel.no_wire_close
+            open_first := walkedRel.open_first }
   have length := congrArg (fun t : Tcp M Bf Rn Rw Ow => t.owed_len) observed.1
   change after.owed_len = clocked.owed_len at length
   have positiveAfter : 0 < after.owed_len.val := by

@@ -68,6 +68,25 @@ theorem closeEvs_no_wire_close_of_close {nm t : Nat} {p : Lookup.Pair AddressesR
   rcases closes e member with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl <;>
     intro equal <;> cases equal
 
+theorem closeEvs_no_active_open {nm : Nat} {p : Lookup.Pair AddressesRoutes.Address}
+    {es : List (Entry Msg)}
+    (safe : ∀ e ∈ es, ∀ t la b r, e ≠ .user t (.openActive la b r)) :
+    NoActiveOpen (toHostLog (es.map (closeEv nm p))) := by
+  rw [toHostLog_closeEvs]
+  apply NoActiveOpen.taggedList
+  intro tag member t la b r
+  obtain ⟨entry, present, rfl⟩ := List.mem_map.mp member
+  intro same
+  exact safe entry present t la b r (Ev.entry.inj same)
+
+theorem closeEvs_no_active_open_of_close {nm t : Nat} {p : Lookup.Pair AddressesRoutes.Address}
+    {es : List (Entry Msg)}
+    (closes : ∀ e ∈ es, CloseEntry t e) : NoActiveOpen (toHostLog (es.map (closeEv nm p))) := by
+  apply closeEvs_no_active_open
+  intro e member _ _ _ _
+  rcases closes e member with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl <;>
+    intro equal <;> cases equal
+
 theorem closeEntry_quiet {t : Nat} {e : Entry Msg} (h : CloseEntry t e)
     (notHard : ∀ t0 passive, e ≠ .wire (.closed t0 (.hardIcmp passive))) : QuietEntry e := by
   rcases h with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl <;> try trivial
