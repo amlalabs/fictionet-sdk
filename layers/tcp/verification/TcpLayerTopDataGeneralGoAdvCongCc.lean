@@ -1088,6 +1088,7 @@ theorem finish_fast_recovery_window {x d : conn.Conn B E} {ack : U64}
     refine ⟨rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩
     have hge' : ¬ ack.val < x.send.max.val := hge
     rw [ite_eq_right hge']
+    rfl
 
 #print axioms finish_fast_recovery_window
 
