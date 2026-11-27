@@ -126,6 +126,44 @@ theorem deferred_chosen_first_trace {M B E Rw Ow Secret : Type}
 
 #print axioms deferred_chosen_first_trace
 
+/-- A receive cannot create a lower-layer handoff. An ACK that drains
+the outstanding wire range also ends an older handoff for that range. -/
+theorem deferredOrigin_after_idle_receive (a : Agreed) (tr : List (Entry Message))
+    (x : Rx) (m : RecvMore)
+    (before : deferredRtoOrigin a tr = none ∨
+      (earliestOutstanding a (proj tr)).isSome = true)
+    (after : earliestOutstanding a (proj (tr ++ [.received x m])) = none) :
+    deferredRtoOrigin a (tr ++ [.received x m]) = none := by
+  conv_lhs =>
+    unfold deferredRtoOrigin
+    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append,
+      List.foldl_cons, List.foldl_nil]
+  dsimp only
+  rcases before with missing | wire
+  · unfold deferredRtoOrigin at missing
+    rw [missing]
+    split <;> try rfl
+    split <;> try rfl
+    split <;> rfl
+  · cases prior : earliestOutstanding a (proj tr) with
+    | none => simp [prior] at wire
+    | some y =>
+      have different : ((none : Option UInt32) != some y) = true := rfl
+      simp only [prior, after, Option.isSome_some, Bool.true_and, different, ↓reduceIte]
+
+/-- Exact history producer for the idle ECN branch when the prior receive
+either had no handoff to carry or acknowledged the last outstanding range. -/
+theorem earliestRetry_after_idle_receive (a : Agreed) (tr : List (Entry Message))
+    (x : Rx) (m : RecvMore)
+    (before : deferredRtoOrigin a tr = none ∨
+      (earliestOutstanding a (proj tr)).isSome = true)
+    (after : earliestOutstanding a (proj (tr ++ [.received x m])) = none) :
+    earliestRtoPosition a (tr ++ [.received x m]) = none := by
+  simp only [earliestRtoPosition, after, deferredOrigin_after_idle_receive a tr x m before after]
+  rfl
+
+#print axioms earliestRetry_after_idle_receive
+
 /-- Qualifying timeout evidence advances the saturated native count once. -/
 theorem due_retransmission_count (a : Agreed) (tr : List (Entry Message))
     (y : UInt32) (t : Nat) (count : U8)
