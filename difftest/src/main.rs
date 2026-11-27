@@ -2,7 +2,8 @@
 //!
 //! ```text
 //! difftest [--guest PATH] [--kernel PATH] [--sim-only | --linux-only]
-//!          [--part tcp|probes|send|configs|net]... [--only NAME] [--seed N] [--seeds N]
+//!          [--part tcp|probes|send|configs|net|dst]... [--only NAME] [--seed N] [--seeds N]
+//!          [--shrink] [--path I,J,..] [--linux-every N] [--threads N]
 //!          [--tick-us N] [--one-frame-per-poll] [--out DIR] [--verbose]
 //! ```
 //!
@@ -14,7 +15,7 @@ use std::time::Instant;
 
 use fictionet_difftest::suite::{self, Options};
 use fictionet_difftest::vm::VmConfig;
-use fictionet_difftest::{configs, netcases, probe, sendcases};
+use fictionet_difftest::{configs, dst, netcases, probe, sendcases};
 
 #[allow(
     clippy::struct_excessive_bools,
@@ -33,6 +34,10 @@ struct Args {
     one_frame_per_poll: bool,
     out: PathBuf,
     verbose: bool,
+    shrink: bool,
+    linux_every: u64,
+    threads: usize,
+    path: Vec<usize>,
 }
 
 fn number<T: std::str::FromStr>(flag: &str, value: &str) -> Result<T, String> {
@@ -53,6 +58,10 @@ fn parse() -> Result<Args, String> {
         one_frame_per_poll: false,
         out: PathBuf::from("target/difftest"),
         verbose: false,
+        shrink: false,
+        linux_every: 300,
+        threads: std::thread::available_parallelism().map_or(4, |n| n.get()),
+        path: Vec::new(),
     };
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() {
@@ -70,6 +79,16 @@ fn parse() -> Result<Args, String> {
             "--sim-only" => args.linux = false,
             "--linux-only" => args.sim = false,
             "--verbose" => args.verbose = true,
+            "--shrink" => args.shrink = true,
+            "--linux-every" => args.linux_every = number(&a, &value()?)?,
+            "--threads" => args.threads = number(&a, &value()?)?,
+            "--path" => {
+                args.path = value()?
+                    .split(',')
+                    .filter(|w| !w.is_empty())
+                    .map(|w| number(&a, w))
+                    .collect::<Result<_, _>>()?;
+            }
             other => return Err(format!("unknown argument {other}")),
         }
     }
@@ -162,10 +181,28 @@ fn main() -> ExitCode {
     if part("net") {
         cells.extend(netcases::run_all(&options, vm("vm-net", true).as_ref()));
     }
-    print!("{}", suite::render(&cells, started, args.verbose));
-    if cells
-        .iter()
-        .any(|c| c.pairing.subject_is_ours() && !c.passed())
+    let mut dst_ok = true;
+    if part("dst") {
+        let (text, ok) = dst::run_all(&dst::DstOptions {
+            seed: args.seed,
+            seeds: args.seeds,
+            linux_every: args.linux_every,
+            linux: vm("vm-dst", false),
+            shrink: args.shrink,
+            verbose: args.verbose,
+            threads: args.threads,
+            path: args.path.clone(),
+        });
+        print!("{text}");
+        dst_ok = ok;
+    }
+    if options.parts.iter().any(|p| p != "dst") {
+        print!("{}", suite::render(&cells, started, args.verbose));
+    }
+    if !dst_ok
+        || cells
+            .iter()
+            .any(|c| c.pairing.subject_is_ours() && !c.passed())
     {
         ExitCode::FAILURE
     } else {
