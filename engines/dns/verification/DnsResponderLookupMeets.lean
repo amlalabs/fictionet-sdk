@@ -1,6 +1,5 @@
-import DnsResponderLookupNoDup
-import DnsResponderLookupAa
-import DnsResponderLookupAbsentDone
+import DnsResponderLookupAnswerNoDup
+import DnsResponderLookupAuth
 
 /-! # The DNS responder meets the RFCs
 
@@ -64,12 +63,6 @@ theorem done_zones (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
     (fun qn hqn hcl n han hzc => hW qn hqn hcl n han hzc.1)
     (fun qn hqn hcl n han hzc => (E.2 qn hqn hcl n han hzc).2), hN, D⟩
 
-/-- No two copies of one RR in the answer section of a complete answer: the
-premise of `done_noDup` still open. -/
-def AnswerNoDup (MI : responder.Memory M Z R B O S X) : Prop :=
-  ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
-    DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L → L.an.Pairwise (fun a b => ¬ Dns.SameRR a b)
-
 /-- `DoneGroups.noDup` (RFC 2181 5) given no two copies within the answer
 section: the authority, glue and other address sections from
 `DnsResponderLookupNoDup.done_tail`, the answer apart from the authority
@@ -85,16 +78,30 @@ theorem done_noDup (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
     DnsResponderLookupMisc.done_answerSep MI hlaw hc a ha b
       (List.mem_append_left _ (by rw [DnsResponderLookupMisc.full_authority]; exact hb))
 
+/-- `DoneGroups.glue` (RFC 9471 3.1) given `DoneGroups.auth`: outside a
+referral there is no glue; in a referral each glue address is the target of
+a cut's NS RR at or below the cut's owner (`RefAddr .Glue`), and that NS RR
+is required. -/
+theorem done_glue_of_auth (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {s : responder.Server M Z R B O S X} {query : Slice U8} {ask : responder.Ask}
+    {m : Dns.Message} {q : Dns.Question} {Q : responder.read.Query} {asked : responder.read.Asked} {t : S}
+    {len1 : Usize} {s1 : Slice U8} {self1 : responder.Server M Z R B O S X} {rp1 : responder.write.Reply}
+    {L : Secs} (hc : DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L)
+    (hauth : ∀ r ∈ L.ns, Dns.AuthorityRequired m (fullOf config.udp_payload Q rp1 q L) r) :
+    ∀ r ∈ L.gl, Dns.InDomainGlue m (fullOf config.udp_payload Q rp1 q L) r := by
+  intro y hy
+  rcases (DnsResponderLookupMisc.done_shape MI hlaw hc).1 with ⟨-, hg, -⟩ | ⟨hg, -, -⟩ | ⟨on, hN, hG, -, -⟩
+  · rw [hg] at hy; cases hy
+  · rw [hg] at hy; cases hy
+  · obtain ⟨hty, ns, hns, hnt, hcl, t, hd, he, hb, -⟩ := hG y hy
+    exact ⟨hty, ns, hns, hauth ns hns, hnt, hcl, t, hd, he, hb rfl⟩
+
 /-- The fields of `DoneGroups` no lane has proved for the whole complete
 answer yet, each exactly the field's statement. -/
 structure Open (MI : responder.Memory M Z R B O S X) : Prop where
-  an : AnswerNoDup MI
   auth : ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
     DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
       ∀ r ∈ L.ns, Dns.AuthorityRequired m (fullOf config.udp_payload Q rp1 q L) r
-  glue : ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
-    DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
-      ∀ r ∈ L.gl, Dns.InDomainGlue m (fullOf config.udp_payload Q rp1 q L) r
 
 /-- `DoneGroups` from the lanes' fields and the open ones (`Open`). -/
 theorem doneGroups (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
@@ -102,7 +109,7 @@ theorem doneGroups (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
   rcode := DnsResponderLookupMisc.done_rcode MI hlaw
   fits := DnsResponderLookupMisc.done_fits MI hlaw
   ttls := DnsResponderLookupMisc.done_ttls MI hlaw
-  noDup := done_noDup MI hlaw H.an
+  noDup := done_noDup MI hlaw (DnsResponderLookupAnswerNoDup.done_answerNoDup MI hlaw)
   answerSep := DnsResponderLookupMisc.done_answerSep MI hlaw
   authoritySep := DnsResponderLookupMisc.done_authoritySep MI hlaw
   aa := DnsResponderLookupAa.done_aa MI hlaw
@@ -112,7 +119,7 @@ theorem doneGroups (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
   extraNotGlue := DnsResponderLookupMisc.done_extraNotGlue MI hlaw
   extraSep := DnsResponderLookupMisc.done_extraSep MI hlaw
   auth := H.auth
-  glue := H.glue
+  glue := fun hc => done_glue_of_auth MI hlaw hc (H.auth hc)
 
 /-- The DNS responder meets the RFCs (`MeetsRfc`) given the fields of
 `DoneGroups` still open (`Open`). -/
@@ -124,5 +131,6 @@ end DnsResponderLookupMeets
 
 #print axioms DnsResponderLookupMeets.done_zones
 #print axioms DnsResponderLookupMeets.done_noDup
+#print axioms DnsResponderLookupMeets.done_glue_of_auth
 #print axioms DnsResponderLookupMeets.doneGroups
 #print axioms DnsResponderLookupMeets.responder_meets_rfc
