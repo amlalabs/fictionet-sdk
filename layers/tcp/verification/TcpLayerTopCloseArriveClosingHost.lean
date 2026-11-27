@@ -554,6 +554,7 @@ theorem closing_arrive_row_timeWait {M Bf Rn Rw Ow : Type}
     (TcpLayerTopCloseArriveSpec.reopenTwScope_false_of_state row sg
       (by rw [hcl]; exact conn.State.noConfusion))
     (Or.inl (by rw [show row.incarnation.state = .Closing from hcl]; exact conn.State.noConfusion))
+    (by rw [show row.incarnation.state = .Closing from hcl]; exact conn.State.noConfusion)
   change _ = arrive.Conn.arrive_open_general_with _ _ _ _ row sg bytes sack sack_len ce' at hroute
   refine ⟨ackRow, hrun, htw2, hnone, ?_, htwF⟩
   rw [hrow, hroute, run, hnone]
@@ -925,6 +926,7 @@ theorem closing_arrive_row_stay {M Bf Rn Rw Ow : Type}
     (TcpLayerTopCloseArriveSpec.reopenTwScope_false_of_state row sg
       (by rw [hcl]; exact conn.State.noConfusion))
     (Or.inl (by rw [show row.incarnation.state = .Closing from hcl]; exact conn.State.noConfusion))
+    (by rw [show row.incarnation.state = .Closing from hcl]; exact conn.State.noConfusion)
   change _ = arrive.Conn.arrive_open_general_with _ _ _ _ row sg bytes sack sack_len ce' at hroute
   refine ⟨ackRow, hrun, hcl2, hnone, ?_, hclF⟩
   rw [hrow, hroute, run, hnone]
