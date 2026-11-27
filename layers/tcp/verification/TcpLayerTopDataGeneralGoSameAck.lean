@@ -169,7 +169,7 @@ section Unack
 
 open TcpLayerArrive (ok_inj bind_ok_inv)
 open TcpLayerTopDataGeneralGo (AckKeep AckKeep.refl hold_early_ack write_uncovered_ack
-  join_early_held_ack note_urgent_ack reset_closed)
+  join_early_held_ack note_urgent_ack reset_closed_of_ne)
 
 variable {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -255,20 +255,24 @@ theorem take_text_unack {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice
 
 #print axioms take_text_unack
 
-/-- `arrive_text` on an ESTABLISHED row and a segment without FIN that leaves
-the row ESTABLISHED counts at most one more segment not yet acknowledged. -/
-theorem arrive_text_unack {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
-    (hst : c.state = .Established)
+/-- `arrive_text` on a row in a state that takes text (ESTABLISHED,
+FIN-WAIT-1, FIN-WAIT-2: `arrive_text`'s state match) and a segment without
+FIN that does not close the row counts at most one more segment not yet
+acknowledged. -/
+theorem arrive_text_unack_open {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
+    (hst : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
     (noKept : ¬ TcpLayerArrive.KeptFin c)
     (hfinF : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin = false)
     (h : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok c')
-    (hst' : c'.state = .Established) :
+    (hst' : c'.state ≠ .Closed) :
     c'.recv.unacknowledged.val ≤ c.recv.unacknowledged.val + 1 := by
+  have hne : c.state ≠ .SynReceived := by
+    rcases hst with e | e | e <;> rw [e] <;> intro hh <;> cases hh
   unfold arrive.Conn.arrive_text at h
   obtain ⟨⟨s0, tt⟩, hsb, h⟩ := bind_ok_inv h
-  have state : c.incarnation.state = .Established := hst
-  rw [state] at hsb
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsb)
+  obtain ⟨rfl, rfl⟩ : s0 = c.incarnation.state ∧ tt = true := by
+    rcases hst with e | e | e <;> change c.incarnation.state = _ at e <;> rw [e] at hsb <;>
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsb) <;> exact ⟨e.symm, rfl⟩
   simp only [uncurry_apply_pair] at h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -279,8 +283,8 @@ theorem arrive_text_unack {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Sli
   have h1 : AckKeep c c1 := by
     split at hc1
     · obtain ⟨⟨a1, a2, a3, a4, a5⟩, -, -⟩ := note_urgent_ack iR iM eR eM hc1
-      exact ⟨a1, a2, a3, a4, a5.trans hst.symm⟩
-    · rw [← ok_inj hc1]; exact ⟨rfl, rfl, rfl, rfl, hst.symm⟩
+      exact ⟨a1, a2, a3, a4, a5⟩
+    · rw [← ok_inj hc1]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   have noStage : ¬ TcpLayerArrive.KeptFin c1 := by
     split at hc1
     · have fields := TcpLayerArrive.note_urgent_frame iR iM eR eM _ c1 _ _ hc1
@@ -318,11 +322,23 @@ theorem arrive_text_unack {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Sli
   obtain rfl := ok_inj hc3
   split at h
   · exfalso
-    have hcl := reset_closed iR iM eR eM (by rw [h2.2, h1.2.2.2.2, hst]) h
-    rw [hcl] at hst'; cases hst'
+    exact hst' (reset_closed_of_ne iR iM eR eM (by rw [h2.2, h1.2.2.2.2]; exact hne) h)
   · rw [← ok_inj h]
     rw [← h1.2.1]
     exact h2.1
+
+#print axioms arrive_text_unack_open
+
+/-- `arrive_text_unack_open` on an ESTABLISHED row that the run leaves
+ESTABLISHED. -/
+theorem arrive_text_unack {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
+    (hst : c.state = .Established)
+    (noKept : ¬ TcpLayerArrive.KeptFin c)
+    (hfinF : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin = false)
+    (h : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok c')
+    (hst' : c'.state = .Established) :
+    c'.recv.unacknowledged.val ≤ c.recv.unacknowledged.val + 1 :=
+  arrive_text_unack_open iR iM eR eM (Or.inl hst) noKept hfinF h (by rw [hst']; intro hh; cases hh)
 
 #print axioms arrive_text_unack
 
