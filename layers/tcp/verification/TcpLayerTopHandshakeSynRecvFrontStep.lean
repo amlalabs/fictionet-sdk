@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynRecvFront
+import TcpLayerTopHandshakeArriveBase
 
 /-! # The front half of a SYN-RECEIVED row's arrival: `synRecv_front`
 
@@ -57,6 +58,8 @@ theorem synRecv_front {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
         checksum := UInt16.ofNat decoded.fields.checksum.val
         urgent := UInt16.ofNat decoded.fields.urgent.val })
     (hbytes_eq : segIn.bytes = tcpOcts bytes.val)
+    (hsource_eq : segIn.facts.sourceUnspecified = unspecifiedSource (tcpToAddr srcA))
+    (hnot_broadcast : segIn.facts.broadcastDestination = false)
     (hbcast_eq : segIn.facts.broadcastDestination =
       (dg.directed_broadcast ||
         (match dg.link with | .Unicast => false | _ => true) ||
@@ -106,6 +109,14 @@ theorem synRecv_front {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     omega
   obtain ⟨sg, hsg, gseq, gack, gfl, gwin, gurg, gat, gtxt, gst⟩ := seg_of_spec decoded (Slice.len bytes)
     hdo_le (by simpa [Slice.len_val] using h4do)
+  have hlen : bytes.length ≤ 65535 := by
+    have hlenNet : bytes.length ≤ TcpProtoSpec.maxSegmentLen (netOf net) := by
+      simpa [Slice.length, tcpOcts] using hrec_raw.2.1
+    apply Nat.le_trans hlenNet
+    cases net <;> simp [netOf, TcpProtoSpec.maxSegmentLen]
+  rw [Slice.len_val] at gtxt
+  have hfit : sg.«at».val + sg.text.val ≤ bytes.length := by omega
+  have htext : sg.text.val ≤ 65535 := by omega
   obtain ⟨ends, hends, -, -, -⟩ := ends_of_spec net decoded.fields.source_port
     decoded.fields.destination_port
   -- The row matches the segment's peer, and so does no other row.
@@ -148,7 +159,7 @@ theorem synRecv_front {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       · exact absurd hmc (hno at_ row hslot0)
   have hs0eta : ({ s0 with clock := eff } : Tcp M Bf Rn Rw Ow) = s0 := by rw [← hclk0_eq]
   -- The tick moves only the row's clock.
-  have htw_far : row.reopen.tw_at_far = false :=
+  have htw_far : row.incarnation.tw_at_far = false :=
     (hnb_w.time_wait_only at_ row hslot (by rw [hsr]; intro h0; cases h0)).2
   have hrow_now_le : row.now.val ≤ eff.val :=
     Nat.le_trans (hRel.clock_inv.row_now_le at_ row hslot) (by rw [heff]; exact Nat.le_max_left _ _)
@@ -233,10 +244,11 @@ theorem synRecv_front {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
            sourceValid :=
              !dg.source_directed_broadcast &&
                !dg.source_anycast &&
-               !(netSwap (netOf net)).remoteGroup } : TcpProtoSpec.Arrival) = false := by
+               !(netSwap (netOf net)).remoteGroup
+           sourceUnspecified := unspecifiedSource (netOf net).localAddress } : TcpProtoSpec.Arrival) = false := by
       cases net <;> exact (ok_inj hign_rfc).symm
-    unfold TcpProtoSpec.discardsSyn at h1 ⊢
-    simpa [HostForm.Arriving.arrival, arr, arrOf, hbcast_eq, hsrcv_eq] using h1
+    rw [netOf_source_of_network hnet_of] at h1
+    simpa [discardsSyn, HostForm.Arriving.arrival, arr, arrOf, hbcast_eq, hsrcv_eq] using h1
   have hpair_eq : arr.pair =
       ⟨⟨tcpToAddr dstA, UInt16.ofNat decoded.fields.destination_port.val⟩,
        ⟨tcpToAddr srcA, UInt16.ofNat decoded.fields.source_port.val⟩⟩ := by
@@ -272,15 +284,19 @@ theorem synRecv_front {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
         simp only [hj, ↓reduceIte]; exact hother2 j hj
       dec := hdec
       seg_of := hsg
-      sg_fields := ⟨gseq, gack, gfl, gwin, gurg, gat, gtxt, gst⟩
+      sg_fields := ⟨gseq, gack, gfl, gwin, gurg, gat, by simpa only [Slice.len_val] using gtxt, gst⟩
+      text_fit := hfit
+      text_limit := htext
       ign := by rw [gfl]; exact hign
       ends_of_eq := hends
       row_ends := hrow_ends
       arrive_row := harr
+      source_eq := hsource_eq
       accepted := hacc
       disc := hdisc_false
       pair_eq := hpair_row
-      dispatch := fun cs hreads hrows => ⟨⟨hdisc_false, rfl,
+      dispatch := fun cs hreads hrows => ⟨⟨
+          by exact Bool.or_eq_false_iff.mpr ⟨hnot_broadcast, hdisc_false⟩, rfl,
           (mem_held_tcbs_iff hreads hrows arr.pair).mpr ⟨at_, row, hslot, hft, hpair_row.symm⟩⟩,
         by
           show (recordAt cs (toHostLog l) (slotRecordId at_ row)).tcbs = [arr.pair]
