@@ -1491,6 +1491,15 @@ private theorem call_close_sync
           rw [hr1_eq'] at hsr1
           rcases hsync_st with hst | hst | hst <;> simp [TcpLayerTopCloseSpec.finQueuedState, hst] at hsr1 ⊢
         exact hm.syn_recv_not_resumed hsr0
+      syn_recv_crossing_offer := fun hsr1 hcr1 => by
+        have hsr0 : r.state = .SynReceived := by
+          rw [hr1_eq'] at hsr1
+          rcases hsync_st with hst | hst | hst <;> simp [TcpLayerTopCloseSpec.finQueuedState, hst] at hsr1 ⊢
+        rw [hr1_eq'] at hcr1
+        intro hpo
+        rw [hinc1_proto, passiveOpen_snoc_closeRequested] at hpo
+        rw [hinc1_proto, ourSyns_snoc_closeRequested, hr1_eq']
+        exact hm.syn_recv_crossing_offer hsr0 hcr1 hpo
       path_room := fun e he t0 n0 hpm => by
         rw [hinc1_proto, List.mem_append, List.mem_singleton] at he
         rcases he with he | rfl
