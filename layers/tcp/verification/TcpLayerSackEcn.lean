@@ -1369,12 +1369,17 @@ theorem retransmit_timeout_clears_sack_rfc
         rw [← hc', ← hr5']
         exact Or.inr (Or.inl ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩)
   · by_cases waiting : c.incarnation.send.max = c.incarnation.send.una
-    · simp only [waiting, ite_true] at h
+    · simp only [waiting, ite_true, output.Conn.backoff_waiting_first] at h
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       simp only [lift, bind_ok] at h
-      rw [← ok_inj h]
-      exact Or.inr (Or.inr ⟨waiting, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
+      obtain ⟨_, -, h⟩ := bind_ok_inv h
+      split at h
+      · obtain ⟨_, _, _, updated⟩ := TcpLayerTier1.arm_idle_update iR iM eR eM _ _ h
+        rw [updated]
+        exact Or.inr (Or.inr ⟨waiting, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
+      · rw [← ok_inj h]
+        exact Or.inr (Or.inr ⟨waiting, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
     · simp only [waiting, ite_false] at h
       obtain ⟨e, he, h⟩ := bind_ok_inv h
       unfold assemble.Runs.clear at he
