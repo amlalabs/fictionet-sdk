@@ -31,6 +31,7 @@ namespace fictionet_layer_tcp
 structure assemble.Runs (E : Type _) where
   rows : E
   len : Std.Usize
+  dropped : Std.U64
 
 /-- [fictionet_layer_tcp::conn::Conn]
     Source: 'layers/tcp/src/conn.rs'

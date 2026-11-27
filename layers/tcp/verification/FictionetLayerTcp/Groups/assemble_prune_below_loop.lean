@@ -71,6 +71,6 @@ def assemble.Runs.prune_below
   let (s, as_mut_back) ← coreconvertAsMutESliceRunInst.as_mut self.rows
   let (i, s1) ← assemble.prune_below s self.len ack
   let t := as_mut_back s1
-  ok { rows := t, len := i }
+  ok { self with rows := t, len := i }
 
 end fictionet_layer_tcp

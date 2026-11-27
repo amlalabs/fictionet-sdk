@@ -29,6 +29,6 @@ def assemble.Runs.new
   assemble.Run)) (rows : E) :
   Result (assemble.Runs E)
   := do
-  ok { rows, len := 0#usize }
+  ok { rows, len := 0#usize, dropped := 0#u64 }
 
 end fictionet_layer_tcp
