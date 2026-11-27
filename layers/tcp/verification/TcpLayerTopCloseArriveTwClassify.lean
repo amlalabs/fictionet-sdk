@@ -1145,6 +1145,9 @@ structure TwStayRel {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (now1 : U64)
   reset : c'.reset = conn.Reset.None
   agreed : c'.agreed = row.agreed
   recv : c'.recv = row.recv
+  recv_buffer : c'.recv_buffer = row.recv_buffer
+  early : c'.early = row.early
+  settings : c'.settings = row.settings
   last_ack_sent : c'.last_ack_sent = row.last_ack_sent
   send_iss : c'.send.iss = row.send.iss
   send_una : c'.send.una = row.send.una
@@ -1289,6 +1292,9 @@ private structure TwStayPre {Bf Rn : Type} (row c2 : conn.Conn Bf Rn) (now1 : U6
   reset : c2.reset = conn.Reset.None
   agreed : c2.agreed = row.agreed
   recv : c2.recv = row.recv
+  recv_buffer : c2.recv_buffer = row.recv_buffer
+  early : c2.early = row.early
+  settings : c2.settings = row.settings
   last_ack_sent : c2.last_ack_sent = row.last_ack_sent
   send_iss : c2.send.iss = row.send.iss
   send_una : c2.send.una = row.send.una
@@ -1400,7 +1406,8 @@ private theorem TwStayPre.to_rel {Bf Rn : Type}
     TwStayRel row c2 now1 inc x :=
   { state := hp.state, now := hp.now, generation := hp.generation, bound := hp.bound,
     ends := hp.ends, reports := hp.reports, reset := hp.reset, agreed := hp.agreed,
-    recv := hp.recv, last_ack_sent := hp.last_ack_sent, send_iss := hp.send_iss,
+    recv := hp.recv, recv_buffer := hp.recv_buffer, early := hp.early, settings := hp.settings,
+    last_ack_sent := hp.last_ack_sent, send_iss := hp.send_iss,
     send_una := hp.send_una, send_next := hp.send_next, send_max := hp.send_max,
     send_fin := hp.send_fin, send_buf := hp.send_buf, send_wl1 := hp.send_wl1,
     send_wl2 := hp.send_wl2, send_window := hp.send_window,
@@ -2058,6 +2065,9 @@ private theorem tw_mk_stay_gen {Bf Rn : Type}
     reset := hcore.reset.trans hc1_reset,
     agreed := hcore.agreed.trans hc1_pres.agreed,
     recv := hcore.recv.trans hc1_pres.recv,
+    recv_buffer := hcore.recv_buffer.trans hc1_pres.recv_buffer,
+    early := hcore.early.trans hc1_pres.early,
+    settings := hcore.settings.trans hc1_pres.settings,
     last_ack_sent := hcore.last_ack_sent.trans hc1_pres.last_ack_sent,
     send_iss := hcore.send_iss.trans (congrArg (fun s => s.iss) hc1_pres.send),
     send_una := hcore.send_una.trans (congrArg (fun s => s.una) hc1_pres.send),
