@@ -413,6 +413,122 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
 
 end Assemble
 
+section FinRows
+
+variable {B E : Type}
+  {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+  {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+
+open TcpLayerTopCloseArriveClosingGoMatch in
+/-- **`send_max_le_buf` and the FIN-position row of `slot_wf` for the processed
+CLOSING or LAST-ACK row.** The ACK moves SND.UNA to SEG.ACK when it is new and
+`advance_una_inner` drops the acknowledged octets from the send buffer; our
+FIN, if sent, is the last octet (`hfin_flight`, `close_fin_flight`), so it is
+still just past the buffer while SND.UNA has not passed it, and the buffer is
+empty once SND.UNA has (RFC 9293 section 3.10.7.4: "If SND.UNA < SEG.ACK =<
+SND.NXT, then, set SND.UNA <- SEG.ACK. Any segments on the retransmission queue
+that are thereby entirely acknowledged are removed."). -/
+theorem close_go_fin_rows (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    (env : OpenEnv lwB lwE c a p rs)
+    (hst : c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
+    {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {s : Segment} {reply : arrive.Reply} (hseg : SegRel sg s)
+    (hrst : s.header.flags.rst = false) (hsyn : s.header.flags.syn = false)
+    (hack : s.header.flags.ack = true)
+    (hverd : rxVerd c s = .accept)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (hnotw : s.header.flags.fin = false ∨ c2.state ≠ .TimeWait)
+    (hsmb : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
+      (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
+    (hfinpos : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' →
+      (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send_buffer.len.val) ∧
+      (at'.val < c.send.una.val → c.send_buffer.len.val = 0))
+    (hfin_flight : ∀ at' : U64, c.send.fin = .Sent at' →
+      c.send.una.val ≤ at'.val ∧ at'.val + 1 = c.send.max.val) :
+    c'.send.max.val ≤ textStart c' + c'.send_buffer.len.val +
+      (match c'.send.fin with | .Sent at' => if c'.send.una.val ≤ at'.val then 1 else 0 | _ => 0) ∧
+    (∀ at' : U64, c'.send.fin = conn.Fin.Sent at' →
+      (c'.send.una.val ≤ at'.val → at'.val = textStart c' + c'.send_buffer.len.val) ∧
+      (at'.val < c'.send.una.val → c'.send_buffer.len.val = 0)) := by
+  obtain ⟨-, -, -, hshape, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTail.close_tail_keep lwB lwE env hst hrfin
+      hseg hrst hsyn hack hverd hgo hrun hnotw
+  have k := close_go_keep lwB lwE env hst hrfin hseg hrst hsyn hack hverd hgo hrun hnotw
+  have hsend : c'.send = c2.send := by rw [hshape]
+  have hbuf : c'.send_buffer = c2.send_buffer := by rw [hshape]
+  have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
+  obtain ⟨ack, step', c2', hstep', -, hout, hin2, -, -, -, -, hwinp, -, -⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec iR iM eR eM lwB lwE
+      c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
+      (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded hflight
+  rw [hgo] at hstep'
+  obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
+  subst hs1 hs2
+  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
+    by_contra hn
+    have h1 := (hout (by omega)).1
+    cases h1
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, h2una, -⟩ := hin2 hrange
+  obtain ⟨-, -, hadvbuf, hnoadv⟩ := hwinp hrange
+  have huna' : c'.send.una.val = if c.send.una.val < ack.val then ack.val else c.send.una.val := by
+    rw [hsend, h2una]; split <;> rfl
+  have hlen' : c'.send_buffer.len.val =
+      if c.send.una.val < ack.val then
+        c.send_buffer.len.val -
+          min (min ack.val (TcpLayerTopDataGeneralGoAckBuf.finAt c) - textStart c)
+            c.send_buffer.len.val
+      else c.send_buffer.len.val := by
+    rw [hbuf]
+    by_cases hadv : c.send.una.val < ack.val
+    · have h := (hadvbuf hadv).1
+      simp only [hadv, ↓reduceIte]
+      cases hf : c.send.fin <;>
+        simp only [TcpLayerTopDataGeneralGoAckBuf.finAt, textStart, hf] at h ⊢ <;> omega
+    · simp only [hadv, ↓reduceIte]
+      rw [hnoadv hadv]
+  have hiss' : c'.send.iss.val = c.send.iss.val := congrArg UScalar.val k.iss
+  have hmax' : c'.send.max.val = c.send.max.val := congrArg UScalar.val k.max
+  have hmax_far : c.send.max.val < seq.FAR.val :=
+    Nat.lt_of_lt_of_le env.max_lim (by unfold seq.LIMIT seq.FAR; decide)
+  have hilu := env.iss_le_una
+  have hulm := env.una_le_max
+  have hamax := hrange.2
+  unfold textStart at hsmb hfinpos hlen' ⊢
+  rw [k.fin, huna', hlen', hiss', hmax']
+  unfold TcpLayerTopDataGeneralGoAckBuf.finAt
+  cases hf : c.send.fin with
+  | Sent at' =>
+    rw [hf] at hsmb
+    obtain ⟨hp1, -⟩ := hfinpos at' hf
+    obtain ⟨hl, hm1⟩ := hfin_flight at' hf
+    have hp1' := hp1 hl
+    dsimp only at hsmb ⊢
+    refine ⟨by split_ifs <;> omega, fun b hb => ?_⟩
+    cases hb
+    constructor <;> intro <;> split_ifs at * <;> omega
+  | None =>
+    rw [hf] at hsmb
+    dsimp only at hsmb ⊢
+    exact ⟨by split_ifs <;> omega, fun b hb => by cases hb⟩
+  | Queued =>
+    rw [hf] at hsmb
+    dsimp only at hsmb ⊢
+    exact ⟨by split_ifs <;> omega, fun b hb => by cases hb⟩
+
+#print axioms close_go_fin_rows
+
+end FinRows
+
 /-! ## `ProcRowOk` of the processed row -/
 
 section ProcRow
@@ -420,9 +536,9 @@ section ProcRow
 open TcpLayerTopDataGeneralProcRow (ProcRowOk)
 
 /-- The rows of `slot_wf` of the processed CLOSING or LAST-ACK row that
-`close_go_procRowOk` takes as named inputs: the SACK scoreboard, the send
-window and the FIN's place after the ACK. The other rows come from
-`close_go_slot_rows` (what the ACK stage keeps), the old row (`CloseGoKeep`:
+`close_go_procRowOk` takes as named inputs: the SACK scoreboard and the send
+window. The other rows come from `close_go_slot_rows` (what the ACK stage
+keeps), `close_go_fin_rows` (the FIN's place), the old row (`CloseGoKeep`:
 the receive side, ISS, SND.MAX, the Agreed, the generation),
 `TcpLayerTopCloseArriveClosingGoTimers.close_go_timer_clauses` (the timer and
 clock rows), the state (the CLOSED and LISTEN rows) and
@@ -431,9 +547,6 @@ structure CloseGoSlotRest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     (laws : TcpStorageLaws mem) (row : conn.Conn Bf Rn) : Prop where
   sack_board : TcpLayerSackInv.SackBoardInv (runsLaw laws) row
   window : row.send.window.val ≤ 1073741824
-  fin_pos : ∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
-    (row.send.una.val ≤ at'.val → at'.val = textStart row + row.send_buffer.len.val) ∧
-    (at'.val < row.send.una.val → row.send_buffer.len.val = 0)
 
 /-- The clauses of `ProcRowOk` of the processed CLOSING or LAST-ACK row that
 `close_go_procRowOk` takes as named inputs, each stated as `ProcRowOk` states
@@ -443,9 +556,6 @@ structure CloseGoRowRest {M Bf Rn Rw Ow : Type}
     (inc : Inc Msg) : Prop where
   gen_mono : ∀ g, tcpNameId { row := at_, generation := g } ∈ names (toHostLog l') →
     g.val ≤ row.generation.val
-  send_max_le_buf : HasFourTuple row.state →
-    row.send.max.val ≤ textStart row + row.send_buffer.len.val +
-      (match row.send.fin with | .Sent at' => if row.send.una.val ≤ at'.val then 1 else 0 | _ => 0)
   unacked_rto_armed : ∀ t0, TcpProtoSpec.earliestOutstanding inc.agreed inc.proto = some t0 →
     row.send.una.val < row.send.max.val ∧
     (RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨
@@ -683,9 +793,12 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         have := env.iss_le_una
         omega
       · rw [← a_os, ← a_now]; exact t_os
+  have hfin_flight := close_fin_flight hR hRows hslot hcs_nm hmatch0 hst
+  obtain ⟨f_smb, f_fp⟩ := close_go_fin_rows (bufLaw laws) (runsLaw laws) env hst hrfin hseg hrst
+    hsyn hack hverd hgo hrun hnotw hsmb hfinpos hfin_flight
   have hM := close_go_rowMatchesInc (r := r) (m := m) (bufLaw laws) (runsLaw laws) env hmatch0 hst
     hrfin hseg hrst hsyn hack hverd hxa hact hacc hgo hrun hnotw hes hsettled hnxt hq hle hiss_max
-    hsmb hfinpos (close_fin_flight hR hRows hslot hcs_nm hmatch0 hst) hkao hshift hsndStay named
+    hsmb hfinpos hfin_flight hkao hshift hsndStay named
   have hft' : HasFourTuple c'.state := by rcases k.state with h | h | h <;> rw [h] <;> trivial
   have hncl' : c'.state ≠ .Closed := by
     rcases k.state with h | h | h <;> rw [h] <;> intro h' <;> cases h'
@@ -724,7 +837,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       ts_offset_sync := r_tso
       receive_shift_sync := r_rss
       pre_sync_clean := r_psc
-      send_max_le_buf := rowRest.send_max_le_buf
+      send_max_le_buf := fun _ => f_smb
       slot_wf := ⟨by rw [k.recv_buffer]; exact w_rr, g_sr,
         by rw [k.recv_buffer]; exact w_rc, g_sc, by rw [k.early]; exact w_ec,
         g_kc, slotRest.sack_board, by rw [k.early, k.recv, k.recv_buffer]; exact w_er,
@@ -737,7 +850,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
           by rw [k.agreed]; exact o_rs, by rw [k.recv]; exact o_cirs, by rw [k.recv]; exact o_in,
           by rw [k.recv]; exact hle, by rw [k.recv]; exact o_ew, by rw [k.recv, k.agreed]; exact o_es,
           by rw [k.recv]; exact o_el, g_rv, g_rb, t_rlo, t_rhi, t_kaf,
-          t_us, t_os, t_lh, g_tx, g_cw, slotRest.fin_pos,
+          t_us, t_os, t_lh, g_tx, g_cw, f_fp,
           by rw [k.recv, k.recv_buffer]; exact o_er2, t_ps, by rw [hrid]; exact hM,
           by rw [k.generation]; exact o_gen⟩⟩
       rto_floor := t_rto
