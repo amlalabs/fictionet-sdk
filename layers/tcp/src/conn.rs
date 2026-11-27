@@ -1402,6 +1402,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         crate::seq::wire(self.now).wrapping_add(self.incarnation.send_cold.ts_offset)
     }
 
+    /// The TSval sent in a reset when this row uses Timestamps.
+    pub(crate) const fn reset_tsval(&self) -> u32 {
+        if matches!(self.incarnation.agreed.stamps, Stamps::On) {
+            self.tx_tsval()
+        } else {
+            0
+        }
+    }
+
     /// Configures ECN negotiation for future handshakes. A SYN already
     /// sent keeps its original offer (RFC 3168 §6.1.1).
     pub const fn set_ecn(&mut self, enabled: bool) {

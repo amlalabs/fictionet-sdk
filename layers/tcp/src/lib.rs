@@ -1075,11 +1075,7 @@ impl<M: Memory> Tcp<M> {
                     (
                         row.tx_tos(0, 0, RST),
                         row.settings.hop_limit,
-                        if matches!(row.incarnation.agreed.stamps, Stamps::On) {
-                            row.tx_tsval()
-                        } else {
-                            0
-                        },
+                        row.reset_tsval(),
                     )
                 };
                 (
