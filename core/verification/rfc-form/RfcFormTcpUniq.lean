@@ -2004,6 +2004,13 @@ private theorem linked_live_suffix {Message : Type} :
       | cons d init =>
         exact linked_live_suffix (d :: init) tail c (some a.toConn) linked.2 live
 
+private theorem split_last_inc {Message : Type} {xs : List (Inc Message)} {c : Inc Message}
+    (last : xs.getLast? = some c) : xs = xs.dropLast ++ [c] := by
+  have nonnil : xs ≠ [] := fun nil => by rw [nil] at last; cases last
+  have read := List.getLast?_eq_some_getLast nonnil
+  rw [last] at read
+  rw [Option.some.inj read, List.dropLast_append_getLast]
+
 /-- A live final incarnation with a nonempty protocol log aligns with the
 other reading's final incarnation, including its owned events and their
 starting index in the complete projected record history. -/
@@ -2035,11 +2042,7 @@ theorem recReads_live_last_owned {Secret Message : Type}
   have emptyTail := linked_live_suffix init tail d none linked dLive
   have ownSame : pevs c = pevs d := by rw [owned, empty, List.append_nil]
   have dSplit : ys = init ++ [d] := by rw [← equation, emptyTail]
-  have cSplit : xs = xs.dropLast ++ [c] := by
-    have nonnil : xs ≠ [] := fun nil => by rw [nil] at last; cases last
-    have read := List.getLast?_eq_some_getLast nonnil
-    rw [last] at read
-    rw [Option.some.inj read, List.dropLast_append_getLast]
+  have cSplit := split_last_inc last
   have all : (xs.map pevs).flatten = (ys.map pevs).flatten := by
     rw [← proj_entries_flatten, ← proj_entries_flatten, ← first.2.2.2.2.2.1,
       ← second.2.2.2.2.2.1]
@@ -2412,6 +2415,41 @@ theorem recReads_last_segment_pair {Secret Message : Type}
   obtain ⟨tag, member, projection, _, tagC, tagD⟩ := recReads_last_protocol_tag left right lastC lastD
   have addressed := recReads_addressed_segment_tag left member projection segment
   exact Option.some.inj ((tagC.2.1 addressed).symm.trans (tagD.2.1 addressed))
+
+/-- A sent or received segment owned by the live final incarnation fixes
+its pair in every reading of the same record. Later metadata and protocol
+events need not be addressed. -/
+theorem recReads_live_owned_segment_pair {Secret Message : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {log : List (Tagged Message)} {xs ys : List (Inc Message)} {c : Inc Message}
+    (left : RecReads cfgOf secret tolPpm cfg log xs)
+    (right : RecReads cfgOf secret tolPpm cfg log ys)
+    (cleanReopen : AllReopenClean xs) (cleanListen : AllListenStartClean xs)
+    (last : xs.getLast? = some c) (live : ended c.proto = false)
+    {k : Nat} {pe : Event} (read : (pevs c)[k]? = some pe)
+    (segment : (∃ tx, pe = .sent tx) ∨ ∃ rx, pe = .received rx) :
+    ∃ d, ys.getLast? = some d ∧ ProtoRel c.proto d.proto ∧ c.pair = d.pair := by
+  have nonempty : c.proto ≠ [] := by
+    rw [proto_eq_carried_append_pevs c]
+    intro empty
+    have ownEmpty := (List.append_eq_nil_iff.mp empty).2
+    rw [ownEmpty] at read
+    cases read
+  obtain ⟨d, lastD, protocol, own, offset⟩ :=
+    recReads_live_last_owned left right cleanReopen cleanListen last nonempty live
+  have splitLeft : RecReads cfgOf secret tolPpm cfg log (xs.dropLast ++ c :: []) :=
+    (split_last_inc last) ▸ left
+  have splitRight : RecReads cfgOf secret tolPpm cfg log (ys.dropLast ++ d :: []) :=
+    (split_last_inc lastD) ▸ right
+  obtain ⟨i, a, readA, indexA, projectA, _, tagA⟩ := recReads_own_protocol_tag splitLeft read
+  obtain ⟨j, b, readB, indexB, projectB, _, tagB⟩ :=
+    recReads_own_protocol_tag splitRight (by rw [← own]; exact read)
+  have index : i = j := projected_tag_index_unique readA readB projectA projectB (by rw [indexA, indexB, offset])
+  subst j
+  rw [readA] at readB
+  obtain rfl := Option.some.inj readB
+  have addressed := recReads_addressed_segment_tag left (List.mem_of_getElem? readA) projectA segment
+  exact ⟨d, lastD, protocol, Option.some.inj ((tagA.2.1 addressed).symm.trans (tagB.2.1 addressed))⟩
 
 /-! ## Master extraction theorems from `HostCalls.form.Recoverable` -/
 
@@ -3145,6 +3183,7 @@ theorem unacked_needsAck_deadline_of_recoverable {Secret Message : Type}
 #print axioms recReads_own_protocol_tag
 #print axioms projected_tag_index_unique
 #print axioms recReads_last_segment_pair
+#print axioms recReads_live_owned_segment_pair
 #print axioms needsAck_and_acksRx_eq
 #print axioms ackDeadlinesOkCalls_of_recoverable
 #print axioms unacked_needsAck_deadline_of_recoverable
