@@ -2205,7 +2205,7 @@ theorem OpenFirstLog.fresh {l : List (HostEv Msg)} {nm : Nat} {tag : Tagged Msg}
   by_cases same : nm = n
   · subst same
     rw [Uniq.subLog_append, subLog_nil_of_not_mem_names fresh] at get
-    simp only [subLog, if_pos rfl, List.nil_append] at get
+    simp only [subLog, ↓reduceIte, List.nil_append] at get
     cases k with
     | zero => rfl
     | succ k => simp at get
