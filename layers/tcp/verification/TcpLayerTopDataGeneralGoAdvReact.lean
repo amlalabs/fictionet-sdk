@@ -1606,6 +1606,17 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     RecvEarlyAt (bufLaw laws) (runsLaw laws) final inc'.agreed inc'.proto ∧
     RxUrgentAt final inc'.agreed inc'.proto (receivedStream (entries inc'.log)).length ∧
     NoPendingEndpointObligations tcpEndpointConfig inc'.agreed (entries inc'.log) inc'.start.isReopened ∧
+    ((∀ tv : U32, conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv →
+      optRtt = (TcpLayerTopCloseArriveAckSpec.ackRttSample c sg.stamps ack tv).map
+        fun sample => sample.acknowledged_at.val - sample.sent_at.val) →
+      (∀ e ∈ rs, e.isRtt = false) →
+      RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
+        (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate →
+      Fld.rto_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+      RttSpec.Precision.ContainsEstimate (RttProofs.tcp final.rtt).estimate
+        (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate) ∧
     (ProcRowOk mem laws config key s' l' at_ final inc' →
       ProcOut mem laws config key s' cs l ((tcpHostForm config.receive_bytes key).clock l now)
         at_ c final init inc x m rest inc' none) := by
@@ -1774,10 +1785,39 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   obtain ⟨_, _, _, notBefore, _⟩ := relation.witness
   have rtoRange := TcpLayerTopDataGeneralGoHost.rto_range_of_ack_observation (sg := sg)
     observed (notBefore.rtt_min_floor at_ c slot).2 oldFloor oldCap
-  exact ⟨quiet, finalState, pending, marker, keptFinal, backing, geometry, sender, rowSettings,
+  refine ⟨quiet, finalState, pending, marker, keptFinal, backing, geometry, sender, rowSettings,
     stateFacts, observed, rtoRange, settingsReads, timeWaitClear, ackOwed, owes, mask,
     allowance, unacked, sndSync, written, sendBuffer, sentBefore, receive, needs, sync, buffer, early, urgent,
-    clear, out⟩
+    clear, ?_, out⟩
+  intro sampleMatches noMoreSamples contained
+  obtain ⟨tv, timestamp, _⟩ :=
+    TcpLayerTopCloseSpec.tx_tsval_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c
+  have establishedAfter : established inc.agreed (inc.proto ++ [.received x]) = true := by
+    have acked := ((Bool.and_eq_true _ _).mp establishedHistory).2
+    obtain ⟨peer, peerBefore⟩ := Option.isSome_iff_exists.mp env.peer_syn
+    unfold established
+    rw [TcpProtoSpec.Handshake.peerSyn_append peerBefore,
+      TcpProtoSpec.SendStream.sndState_synAcked_append _ _ _ acked]
+    rfl
+  let suffix := tailEs x.t optCong emitCwndRed rs
+  have split : es = optEntry optRtt (Entry.rtt x.t) ++ suffix := by
+    change burstEs x.t optRtt none optCong emitCwndRed ++ rs = _
+    rw [burstEs_append]
+    simp [optEntry, suffix]
+  have suffixReacts : ∀ e ∈ suffix, TcpLayerTopDataGeneralGoAckObs.ReactEntry e := by
+    intro e found
+    apply reacts e
+    rw [split]
+    exact List.mem_append_right _ found
+  have suffixNoRtt : ∀ e ∈ suffix, e.isRtt = false := by
+    simpa only [optEntry, List.nil_append] using
+      tail_noRtt x.t none optCong emitCwndRed rs noMoreSamples
+  rw [show inc' = procInc inc (Entry.received x m :: es) from rfl, split]
+  exact TcpLayerTopDataGeneralGoAdvRtt.advancing_ack_rto_sync rowMatch connected
+    establishedHistory establishedAfter suffixReacts suffixNoRtt observed timestamp
+    (sampleMatches tv timestamp) (notBefore.rtt_min_floor at_ c slot).2 contained
 
 #print axioms goStep_adv_pending_fin
 
