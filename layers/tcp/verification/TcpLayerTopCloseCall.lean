@@ -1256,6 +1256,12 @@ private theorem call_close_sync
       our_syns_ws := by
         rw [hinc1_proto, crossingSyns_snoc_closeRequested, ourSyns_snoc_closeRequested]
         exact hm.our_syns_ws
+      crossing_offers := fun _ he hcr hst => by
+        rw [hinc1_proto, established_snoc_closeRequested] at he
+        rw [hinc1_proto, crossingSyns_snoc_closeRequested] at hcr
+        rw [hinc1_proto, crossingOptionsSettled_snoc_closeRequested] at hst
+        rw [hinc1_proto, ourSyns_snoc_closeRequested, peerSyns_snoc_closeRequested, hr1_eq']
+        exact hm.crossing_offers hft_r he hcr hst
       ts_sync := fun _ hts0 => by
         rw [hinc1_proto, tsState_snoc_closeRequested]
         have hbs : ∀ t0, bytesSent (inc.proto ++ [.closeRequested t]) t0 = bytesSent inc.proto t0 :=

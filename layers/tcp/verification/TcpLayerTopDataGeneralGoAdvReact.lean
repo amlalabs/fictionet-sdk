@@ -2683,6 +2683,15 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     | syn_probe_unanswered => exact fun _ same => (synCompleted same).elim
     | tw_retransmit_clear => exact timeWaitClear
     | settings_reads => exact settingsReads
+    | crossing_offers =>
+      intro _ e
+      have hest : established inc.agreed (inc.proto ++ [.received x] ++ proj es) =
+          established inc.agreed (inc.proto ++ [.received x]) := by
+        unfold established
+        rw [TcpLayerTopDataGeneralGoAdvRow.peerSyn_cwnd _ _ quietProtocol,
+          TcpLayerTopDataGeneralGoAckObs.sndState_cwnd _ _ _ quietProtocol]
+      rw [agreedAfter, protoAfter, hest, establishedAfter] at e
+      cases e
     | retrans_sync => exact retransSync
     | rto_sync => exact rto
     | retrans_timer_ge_lastSend => exact retransmitFloor

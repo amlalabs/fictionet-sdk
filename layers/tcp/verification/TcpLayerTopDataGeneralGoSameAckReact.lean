@@ -1021,7 +1021,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
       f ≠ .receive_mss_ok → f ≠ .path_room → f ≠ .our_syns_ws →
       f ≠ .agreed_sync → f ≠ .rto_sync →
       f ≠ .settings_sync → f ≠ .urgent_sync → f ≠ .last_send_rto →
-      f ≠ .kept_fin_backed → f ≠ .tw_retransmit_clear → f ≠ .settings_reads →
+      f ≠ .kept_fin_backed → f ≠ .tw_retransmit_clear → f ≠ .settings_reads → f ≠ .crossing_offers →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc') :
     ∃ rows',
       let s' : Tcp M Bf Rn Rw Ow := { s with

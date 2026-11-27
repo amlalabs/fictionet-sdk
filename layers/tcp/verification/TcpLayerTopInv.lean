@@ -1321,6 +1321,58 @@ structure RowMatchesInc {Bf Rn : Type}
     (row.recv_cold.urgent_signaled = false →
       ∀ v, rcvUpOffset inc.agreed inc.proto = some v →
         v ≤ (receivedStream (entries inc.log)).length)
+  /-- Before ESTABLISHED, crossing SYNs whose options are not settled yet carry our
+  window scale offer (every SYN we send offers it), and with timestamps agreed both
+  SYNs offered timestamps (RFC 7323 sections 2.2 and 3.2). -/
+  crossing_offers   : HasFourTuple row.state → established inc.agreed inc.proto = false →
+    TcpProtoSpec.crossingSyns inc.proto = true → TcpProtoSpec.crossingOptionsSettled inc.proto = false →
+    (TcpProtoSpec.ourSyns inc.proto).any (fun s => !s.wsValues.isEmpty) = true ∧
+    (row.agreed.stamps = .On →
+      (TcpProtoSpec.peerSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true ∧
+      (TcpProtoSpec.ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true)
+
+/-- Crossing SYNs include a processed peer SYN. -/
+theorem peerSyn_isSome_of_crossingSyns {p : List TcpProtoSpec.Event}
+    (h : TcpProtoSpec.crossingSyns p = true) : (TcpProtoSpec.peerSyn p).isSome = true := by
+  unfold TcpProtoSpec.crossingSyns at h
+  rw [Bool.and_eq_true] at h
+  obtain ⟨r, hr, hp⟩ := List.any_eq_true.mp h.2
+  unfold TcpProtoSpec.peerSyn
+  rw [Option.isSome_iff_ne_none, Ne, List.find?_eq_none]
+  intro none
+  apply none r hr
+  simp only [TcpProtoSpec.Segment.isInitialSyn, Bool.and_eq_true] at hp
+  simp [TcpProtoSpec.Segment.isSyn, hp.1.1, hp.2]
+
+/-- `crossing_offers` for a row with the same state and agreed options against a
+log with the same SYN observers. -/
+theorem crossingOffers_of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    {a a' : TcpProtoSpec.Agreed} {p p' : List TcpProtoSpec.Event}
+    (old : HasFourTuple row.state → TcpProtoSpec.established a p = false →
+      TcpProtoSpec.crossingSyns p = true → TcpProtoSpec.crossingOptionsSettled p = false →
+      (TcpProtoSpec.ourSyns p).any (fun s => !s.wsValues.isEmpty) = true ∧
+      (row.agreed.stamps = .On →
+        (TcpProtoSpec.peerSyns p).any (fun s => !s.tsValues.isEmpty) = true ∧
+        (TcpProtoSpec.ourSyns p).any (fun s => !s.tsValues.isEmpty) = true))
+    (state : row'.state = row.state) (agreed : row'.agreed.stamps = row.agreed.stamps)
+    (est : TcpProtoSpec.established a' p' = TcpProtoSpec.established a p)
+    (crossing : TcpProtoSpec.crossingSyns p' = TcpProtoSpec.crossingSyns p)
+    (settled : TcpProtoSpec.crossingOptionsSettled p' = TcpProtoSpec.crossingOptionsSettled p)
+    (ours : TcpProtoSpec.ourSyns p' = TcpProtoSpec.ourSyns p)
+    (peers : TcpProtoSpec.peerSyns p' = TcpProtoSpec.peerSyns p) :
+    HasFourTuple row'.state → TcpProtoSpec.established a' p' = false →
+      TcpProtoSpec.crossingSyns p' = true → TcpProtoSpec.crossingOptionsSettled p' = false →
+      (TcpProtoSpec.ourSyns p').any (fun s => !s.wsValues.isEmpty) = true ∧
+      (row'.agreed.stamps = .On →
+        (TcpProtoSpec.peerSyns p').any (fun s => !s.tsValues.isEmpty) = true ∧
+        (TcpProtoSpec.ourSyns p').any (fun s => !s.tsValues.isEmpty) = true) := by
+  intro four e c st
+  rw [state] at four
+  rw [est] at e
+  rw [crossing] at c
+  rw [settled] at st
+  rw [ours, peers, agreed]
+  exact old four e c st
 
 /-- Whether slot `i` currently owns the live (last) incarnation `inc` of record
 `slotRecordId i row`. -/

@@ -299,6 +299,18 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
       our_syns_ws := fun hcr => by
         rw [hproto, crossingSyns_snoc_np hne] at hcr
         rw [hproto, ourSyns_snoc_rx]; exact hm.our_syns_ws hcr
+      crossing_offers := fun h he hcr hst => by
+        have hcas : crossingAckSeen (inc.proto ++ [.received x]) = crossingAckSeen inc.proto := by
+          unfold crossingAckSeen
+          simp only [txs_snoc_rx, rxs_snoc_rx, List.any_append, List.any_cons, List.any_nil,
+            beq_process_false hne, Bool.false_and, Bool.or_false]
+        rw [hproto, established_snoc_np hne] at he
+        rw [hproto, crossingSyns_snoc_np hne] at hcr
+        rw [hproto] at hst
+        unfold crossingOptionsSettled at hst
+        rw [hcas, ourSyns_snoc_rx, peerSyns_snoc_np hne hnc] at hst
+        rw [hproto, ourSyns_snoc_rx, peerSyns_snoc_np hne hnc]
+        exact hm.crossing_offers h he hcr hst
       ts_sync := fun h hon => by
         obtain ⟨-, t2, t3, t4, t5, t6, -⟩ := hm.ts_sync h hon
         refine ⟨fun hn => absurd hss hn, t2, Nat.le_trans t3 hn', ?_, ?_, ?_, ?_⟩

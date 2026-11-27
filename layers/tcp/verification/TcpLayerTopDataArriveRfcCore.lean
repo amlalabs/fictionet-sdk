@@ -1525,6 +1525,16 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
           (by simp [Entry.setting])
         rw [hent_eq, e1, e2, e3, hsettings]
         exact ⟨o1, o2, o3⟩
+      crossing_offers := by
+        have hset : crossingOptionsSettled (inc.proto ++ [.received x]) =
+            crossingOptionsSettled inc.proto := by
+          unfold crossingOptionsSettled
+          rw [crossingAckSeen_snoc_nonProcess _ _ hne, ourSyns_snoc_received,
+            peerSyns_snoc_nonProcess _ _ hne hnc]
+        rw [hproto_eq]
+        exact crossingOffers_of_same hm.crossing_offers hstate (by rw [hagreed])
+          (established_snoc_nonProcess _ _ _ hne) (crossingSyns_snoc_nonProcess _ _ hne) hset
+          (ourSyns_snoc_received _ _) (peerSyns_snoc_nonProcess _ _ hne hnc)
       retrans_sync := fun _ hlt => by
         have hlt0 : row.send.una.val < row.send.max.val := by rw [hsend] at hlt; exact hlt
         have hss := hm.snd_sync hft (by omega)

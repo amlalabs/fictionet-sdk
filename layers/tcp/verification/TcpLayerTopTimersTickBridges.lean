@@ -1894,6 +1894,7 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
           inc.start.isReopened inc'.start.isReopened (entries inc.log) [.timerExpired now.val]
           (by simp [Entry.setting])
         rw [htr', e1, e2, e3]; exact hrm.settings_reads
+      crossing_offers := by rw [hproto']; exact hrm.crossing_offers
       retrans_sync := fun _ hlt => by
         change row.send.una.val < row.send.max.val at hlt
         rw [huna_eq] at hlt

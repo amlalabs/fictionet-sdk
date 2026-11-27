@@ -1034,6 +1034,8 @@ package layerTcp where
 -- The four phase instances and the intermediate assembly of tcp_meets_rfc.
 @[default_target] lean_lib TcpLayerTopCloseTwFacts
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingDueSurvive
+-- The crossing SYN offers of a CLOSING or FIN-WAIT-1 row with SND.UNA = ISS (unaIssCrossingOffers).
+@[default_target] lean_lib TcpLayerTopCloseArriveUnaIssOffers
 @[default_target] lean_lib TcpLayerTopCloseArrivePeerFin
 @[default_target] lean_lib TcpLayerTopDataArriveDue
 @[default_target] lean_lib TcpLayerTopDataArriveDueClose

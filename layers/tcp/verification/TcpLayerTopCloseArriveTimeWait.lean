@@ -558,6 +558,12 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
         rw [hproto', ourSyns_snoc_received_tw]
         rw [hproto', crossingSyns_snoc_tw hnsyn] at hnc
         exact hrmi.our_syns_ws hnc
+      crossing_offers := fun _ _ hcr hset => by
+        rw [hproto', crossingSyns_snoc_tw hnsyn] at hcr
+        rw [hproto'] at hset
+        have settled := crossingOptionsSettled_snoc_tw hnsyn hsettled (hsettled hcr)
+        rw [hset] at settled
+        cases settled
       ts_sync := fun _ hst => by
         have hst0 : row.agreed.stamps = conn.Stamps.On := by rw [← hstay.agreed]; exact hst
         obtain ⟨p1, p2, p3, p4, p5, p6, p7⟩ := hrmi.ts_sync h4t hst0
