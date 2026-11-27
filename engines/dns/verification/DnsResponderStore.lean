@@ -55,6 +55,7 @@ structure RowOk (o : Dns.Bytes) (lim : Nat) (zs : List responder.ZoneRow)
   zone : (zs[r.zone.val]?).map responder.ZoneRow.class = some r.class
   ttl : r.ttl.val < 2 ^ 31
   kind : ZoneType r.kind.val
+  rdlen : r.data_len.val < 2 ^ 16
 
 /-- Zone row `row`, at index `z` of the zone rows, with record rows `rs`. -/
 structure ZoneRowOk (o : Dns.Bytes) (lim : Nat) (rs : List responder.RecordRow) (z : Nat)
@@ -278,7 +279,7 @@ theorem rowOk_frame {o o' : Dns.Bytes} {lim lim' : Nat} {zs : List responder.Zon
     rw [hdx] at hfits
     have hat := at_of_slice hfl'
     obtain ⟨t', ht'⟩ := Dns.Wire.decodeRData_enc o' false [] _ x.rdata hfits hat
-    refine ⟨?_, hown', by omega, hfl', h.zone, h.ttl, h.kind⟩
+    refine ⟨?_, hown', by omega, hfl', h.zone, h.ttl, h.kind, h.rdlen⟩
     unfold rrOf
     rw [hn', hlen, ht']
     rw [← hrr, hdx]
@@ -2711,7 +2712,7 @@ def EncodableSound : Prop :=
     (b = true → data.val + data_len.val ≤ (octetsOf MI s).length →
       ∃ rd tbl, Dns.decodeRData (octetsOf MI s) false [] (Dns.rdataFormat kind.val cls.val) data.val
           (data.val + data_len.val) = .ok (rd, tbl) ∧
-        Dns.slice (octetsOf MI s) data.val data_len.val = Dns.flatRData rd)
+        Dns.slice (octetsOf MI s) data.val data_len.val = Dns.flatRData rd ∧ data_len.val < 2 ^ 16)
 
 theorem frame_trans {o o1 o2 : Dns.Bytes} {m m1 : Nat} (h1 : Frame o o1 m) (h2 : Frame o1 o2 m1)
     (hm : m ≤ m1) : Frame o o2 m := by
@@ -2830,10 +2831,10 @@ theorem new_rowOk {o : Dns.Bytes} {lim : Nat} {zs : List responder.ZoneRow}
     (hfl : Dns.slice o row.data.val row.data_len.val = Dns.flatRData rd)
     (hdlim : row.data.val + row.data_len.val ≤ lim)
     (hz : (zs[row.zone.val]?).map responder.ZoneRow.class = some row.class)
-    (httl : row.ttl.val < 2 ^ 31) (hk : ZoneType row.kind.val) :
+    (httl : row.ttl.val < 2 ^ 31) (hk : ZoneType row.kind.val) (hrl : row.data_len.val < 2 ^ 16) :
     RowOk o lim zs row ⟨n, fin16 row.kind, fin16 row.class, fin32 row.ttl, rd⟩ := by
   have hna : NameAt o lim row.owner.val row.owner_len.val n := ⟨hv, hol, holim, hown⟩
-  refine ⟨?_, hna, hdlim, hfl, hz, httl, hk⟩
+  refine ⟨?_, hna, hdlim, hfl, hz, httl, hk, hrl⟩
   unfold rrOf
   rw [nameAt_of hna, hdec]
 
@@ -2957,7 +2958,7 @@ theorem add_record_good (hlaw : DnsResponderArena.MemoryLawful MI) (hE : Encodab
   -- the RDATA the encoder accepted, and the new row
   have hdl : at2.val + rec.data.length ≤ (octetsOf MI s2).length := by
     have := hlim2; rw [hn2] at this; rw [hat2]; omega
-  obtain ⟨rd, tbl, hdec1, hfl1⟩ := hdec rfl (by simpa using hdl)
+  obtain ⟨rd, tbl, hdec1, hfl1, hrdl⟩ := hdec rfl (by simpa using hdl)
   have ho3 : octetsOf MI s3 = octetsOf MI s2 := by rw [hs3]; rfl
   have hol3 : s3.octets_len = s2.octets_len := by rw [hs3]
   have hzs3 : DnsResponderRun.zoneRows MI s3 = DnsResponderRun.zoneRows MI s := by
@@ -2981,6 +2982,7 @@ theorem add_record_good (hlaw : DnsResponderArena.MemoryLawful MI) (hE : Encodab
     rw [ho3, hol3, hzs3]
     refine new_rowOk row1 n rd tbl hf.valid ?_ (by show (Slice.len rec.owner).val = _; simpa using hownl)
       ?_ ?_ ?_ ?_ ?_ hf.ttlOk hf.kindOk.1
+      (by show (Slice.len rec.data).val < 2 ^ 16; simpa using hrdl)
     · show Dns.slice (octetsOf MI s2) at1.val (Slice.len rec.owner).val = n.flat
       rw [hat1, ← hf.flat]; simpa using hsl1
     · show at1.val + (Slice.len rec.owner).val ≤ s2.octets_len.val
@@ -3081,7 +3083,7 @@ theorem add_record_good (hlaw : DnsResponderArena.MemoryLawful MI) (hE : Encodab
   set row2 : responder.RecordRow := { zone := other, owner := at1, owner_len := Slice.len rec.owner, kind := rec.kind, «class» := zr.class, ttl := rec.ttl, data := at2, data_len := Slice.len rec.data } with hrow2
   have hrowok2 : RowOk (octetsOf MI s4) s4.octets_len.val (DnsResponderRun.zoneRows MI s4) row2 x1 := by
     rw [ho4, hol4, hzs4]
-    refine ⟨hrowok.rr, hrowok.owner, hrowok.data, hrowok.flat, ?_, hrowok.ttl, hrowok.kind⟩
+    refine ⟨hrowok.rr, hrowok.owner, hrowok.data, hrowok.flat, ?_, hrowok.ttl, hrowok.kind, hrowok.rdlen⟩
     rw [hzs3]
     show ((DnsResponderRun.zoneRows MI s)[other.val]?).map responder.ZoneRow.class = some zr.class
     rw [List.getElem?_eq_getElem hol]; simp only [Option.map_some, Option.some.injEq]
@@ -3149,6 +3151,44 @@ theorem add_record_good (hlaw : DnsResponderArena.MemoryLawful MI) (hE : Encodab
   exact good_push_row MI hlaw hg4 row2 x1 hrowok2 hroom4 hnew2 hb2 httl2 hblk2 hp5
 
 end AddRecord
+
+/-! ## What a row gives the encoder -/
+
+/-- Every row in use is an RR the encoder writes (`Dns.Wire.RRFits`: valid
+owner, not OPT, RDATA of its TYPE's form, RDLENGTH below 2^16), and an SRV row
+in class IN has the SRV form (RFC 2782). -/
+theorem rowOk_rrFits {o : Dns.Bytes} {lim : Nat} {zs : List responder.ZoneRow}
+    {r : responder.RecordRow} {x : Dns.RR} (h : RowOk o lim zs r x) (hlim : lim ≤ o.length) :
+    Dns.Wire.RRFits x ∧ (x.type.val = 33 → x.rclass.val = Dns.RRClass.inet →
+      ∃ fixed n, x.rdata = .fields fixed [n] [] ∧ fixed.length = 6 ∧ n.Valid) := by
+  have hrr := h.rr
+  unfold rrOf at hrr
+  split at hrr
+  swap
+  · cases hrr
+  rename_i nn dd tt hnn hdd
+  simp only [Option.some.injEq] at hrr
+  subst hrr
+  have hd := h.data
+  have hfits := DnsEncFlat.decodeRData_fits o false _ hdd (by omega) (by omega)
+  have hlen : (Dns.flatRData dd).length = r.data_len.val := by
+    have := congrArg List.length h.flat
+    simp only [Dns.slice, List.length_take, List.length_drop] at this
+    omega
+  refine ⟨⟨h.owner.1, ?_, hfits, by rw [hlen]; exact h.rdlen⟩, ?_⟩
+  · show (fin16 r.kind).val ≠ 41; rw [fin16_val]; exact h.kind.2.1
+  · intro ht hc
+    have ht' : r.kind.val = 33 := ht
+    have hc' : r.class.val = 1 := hc
+    have hfmt : Dns.rdataFormat r.kind.val r.class.val = .srv := by
+      rw [ht', hc']; decide
+    rw [hfmt] at hfits
+    cases dd <;> simp only [Dns.Wire.RData.Fits] at hfits
+    rename_i f ns t
+    obtain ⟨hv, ⟨hf6, hk⟩, htl⟩ := hfits
+    simp only [Dns.Wire.ExtTail] at htl
+    match ns, hk, hv with
+    | [n], _, hv => exact ⟨f, n, by rw [htl], hf6, hv n (List.mem_singleton_self _)⟩
 
 /-! ## The constructor -/
 
