@@ -22,7 +22,6 @@ public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.conn_COLD_LIMITED
 public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.seq_reached
-public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
@@ -35,7 +34,6 @@ public import FictionetLayerTcp.Groups.output_Conn_data_mss
 public import FictionetLayerTcp.Groups.output_Conn_after_fin_sent
 public import FictionetLayerTcp.Groups.output_Conn_sent_karn
 public import FictionetLayerTcp.Groups.output_Conn_sent_zwp
-public import FictionetLayerTcp.Groups.output_Conn_sent_idle_restart
 public import FictionetLayerTcp.Groups.output_Conn_resent
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -390,46 +388,36 @@ def output.Conn.sent
                             }
                       }
                 }
-          let i53 ← seq.sub0 now self6.incarnation.last_send
-          let self7 ←
-            if i53 > rto
-            then
-              do
-              let i54 ← now - self6.incarnation.last_send
-              output.Conn.sent_idle_restart coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst self6 i54 rto
-            else ok self6
-          let (i54, b14) ←
-            if self7.incarnation.timers.persist != seq.FAR
+          let (i53, b14) ←
+            if self6.incarnation.timers.persist != seq.FAR
             then ok (seq.FAR, true)
-            else ok (self7.incarnation.timers.persist, timer_changed)
-          ok (self7.incarnation.state, self7.incarnation.ack_owed,
-            self7.incarnation.idle, self7.incarnation.resend,
-            self7.incarnation.keep_alive_owed, self7.incarnation.ts_recent,
-            self7.incarnation.cold_mask, self7.incarnation.has_rx_ack_window,
-            self7.incarnation.last_rx_ack_window,
-            self7.incarnation.last_ack_sent, now, self7.incarnation.ends,
-            self7.incarnation.tx_base_sum, self7.incarnation.tx_max_len,
-            self7.incarnation.agreed, self7.incarnation.timers.retransmit, i54,
-            self7.incarnation.timers.time_wait, self7.incarnation.timers.ack,
-            self7.incarnation.timers.idle, self7.incarnation.timers.wake,
-            self7.incarnation.send, self7.incarnation.recv,
-            self7.incarnation.congestion, self7.incarnation.rtt,
-            self7.incarnation.rtt_config, self7.incarnation.opened,
-            self7.incarnation.isn, self7.incarnation.probes_unanswered,
-            self7.incarnation.probe_answered, self7.incarnation.last_heard,
-            self7.incarnation.keep_alive_from,
-            self7.incarnation.outstanding_since,
-            self7.incarnation.keep_alive_at, self7.incarnation.user_timeout_at,
-            self7.incarnation.soft_error, self7.incarnation.retrans,
-            self7.incarnation.karn, self7.incarnation.challenge,
-            self7.incarnation.ecn, self7.incarnation.send_cold,
-            self7.incarnation.recv_cold, self7.incarnation.cc,
-            self7.incarnation.tw_at_far, self7.settings, self7.owes,
-            self7.changed, self7.now, self7.bound, self7.reset,
-            self7.generation, self7.reports, self7.reopen, self7.sacked,
-            self7.send_buffer, self7.recv_buffer, self7.early, b14)
+            else ok (self6.incarnation.timers.persist, timer_changed)
+          ok (self6.incarnation.state, self6.incarnation.ack_owed,
+            self6.incarnation.idle, self6.incarnation.resend,
+            self6.incarnation.keep_alive_owed, self6.incarnation.ts_recent,
+            self6.incarnation.cold_mask, self6.incarnation.has_rx_ack_window,
+            self6.incarnation.last_rx_ack_window,
+            self6.incarnation.last_ack_sent, now, self6.incarnation.ends,
+            self6.incarnation.tx_base_sum, self6.incarnation.tx_max_len,
+            self6.incarnation.agreed, self6.incarnation.timers.retransmit, i53,
+            self6.incarnation.timers.time_wait, self6.incarnation.timers.ack,
+            self6.incarnation.timers.idle, self6.incarnation.timers.wake,
+            self6.incarnation.send, self6.incarnation.recv,
+            self6.incarnation.congestion, self6.incarnation.rtt,
+            self6.incarnation.rtt_config, self6.incarnation.opened,
+            self6.incarnation.isn, self6.incarnation.probes_unanswered,
+            self6.incarnation.probe_answered, self6.incarnation.last_heard,
+            self6.incarnation.keep_alive_from,
+            self6.incarnation.outstanding_since,
+            self6.incarnation.keep_alive_at, self6.incarnation.user_timeout_at,
+            self6.incarnation.soft_error, self6.incarnation.retrans,
+            self6.incarnation.karn, self6.incarnation.challenge,
+            self6.incarnation.ecn, self6.incarnation.send_cold,
+            self6.incarnation.recv_cold, self6.incarnation.cc,
+            self6.incarnation.tw_at_far, self6.settings, self6.owes,
+            self6.changed, self6.now, self6.bound, self6.reset,
+            self6.generation, self6.reports, self6.reopen, self6.sacked,
+            self6.send_buffer, self6.recv_buffer, self6.early, b14)
         else
           ok (self5.incarnation.state, self5.incarnation.ack_owed,
             self5.incarnation.idle, self5.incarnation.resend,

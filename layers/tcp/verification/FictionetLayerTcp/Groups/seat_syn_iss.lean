@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.conn_Timers_settle
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_FIN
@@ -17,6 +18,7 @@ public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.ISS_PER_MS
 public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
 public import FictionetLayerTcp.Groups.output_Conn_ts_byte_room
+public import FictionetLayerTcp.Groups.output_Conn_restart_after_idle
 public import FictionetLayerTcp.Groups.output_Conn_window_field
 public import FictionetLayerTcp.Groups.output_Conn_plan_ack
 public import FictionetLayerTcp.Groups.output_Planned
@@ -87,115 +89,126 @@ def plan_row
       seat_syn_iss coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key now
     else ok row
+  let i ← seq.sub0 now row1.incarnation.last_send
+  let i1 ←
+    conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row1
+  let row2 ←
+    if i > i1
+    then
+      output.Conn.restart_after_idle coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst row1 now
+    else ok row1
   let p ←
     output.Conn.plan coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row1
+      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row2
   match p with
   | output.Planned.Segment plan =>
-    if plan.seq < row1.incarnation.send.max
+    if plan.seq < row2.incarnation.send.max
     then
-      let i ← lift (arrive.SYN ||| arrive.FIN)
-      let i1 ← lift (plan.flags &&& i)
-      if (plan.text > 0#u64) || (i1 != 0#u8)
+      let i2 ← lift (arrive.SYN ||| arrive.FIN)
+      let i3 ← lift (plan.flags &&& i2)
+      if (plan.text > 0#u64) || (i3 != 0#u8)
       then
-        let (b1, row2) ←
+        let (b1, row3) ←
           arrive.Conn.check_retrans_r1_r2 coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst row1 now
+            coreconvertAsMutESliceRunInst row2 now
         if b1
         then
-          let i2 ← if now > row2.now
+          let i4 ← if now > row3.now
                      then ok now
-                     else ok row2.now
+                     else ok row3.now
           let o ←
             output.Conn.build coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst { row2 with now := i2 } plan
+              coreconvertAsMutESliceRunInst { row3 with now := i4 } plan
           match o with
-          | none => ok (0#u8, { row2 with now := i2 }, built)
-          | some b2 => ok (1#u8, { row2 with now := i2 }, b2)
+          | none => ok (0#u8, { row3 with now := i4 }, built)
+          | some b2 => ok (1#u8, { row3 with now := i4 }, b2)
         else
-          let b2 ← seq.reached row2.incarnation.timers.persist now
+          let b2 ← seq.reached row3.incarnation.timers.persist now
           let t ←
             if b2
             then
               conn.Timers.settle
-                { row2.incarnation.timers with persist := seq.FAR }
-            else ok row2.incarnation.timers
+                { row3.incarnation.timers with persist := seq.FAR }
+            else ok row3.incarnation.timers
           let o ←
             output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst
-              { row2 with incarnation := { row2.incarnation with timers := t }
+              { row3 with incarnation := { row3.incarnation with timers := t }
               }
           match o with
           | none =>
             ok (0#u8,
               {
-                row2
+                row3
                   with
-                  incarnation := { row2.incarnation with timers := t },
+                  incarnation := { row3.incarnation with timers := t },
                   owes := false
               }, built)
           | some ack =>
-            let i2 ← if now > row2.now
+            let i4 ← if now > row3.now
                        then ok now
-                       else ok row2.now
+                       else ok row3.now
             let o1 ←
               output.Conn.build coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                 coreconvertAsMutESliceRunInst
                 {
-                  row2
+                  row3
                     with
-                    incarnation := { row2.incarnation with timers := t },
-                    now := i2
+                    incarnation := { row3.incarnation with timers := t },
+                    now := i4
                 } ack
             match o1 with
             | none =>
               ok (0#u8,
                 {
-                  row2
+                  row3
                     with
-                    incarnation := { row2.incarnation with timers := t },
-                    now := i2
+                    incarnation := { row3.incarnation with timers := t },
+                    now := i4
                 }, built)
             | some b3 =>
               ok (1#u8,
                 {
-                  row2
+                  row3
                     with
-                    incarnation := { row2.incarnation with timers := t },
-                    now := i2
+                    incarnation := { row3.incarnation with timers := t },
+                    now := i4
                 }, b3)
       else
-        let i2 ← if now > row1.now
+        let i4 ← if now > row2.now
                    then ok now
-                   else ok row1.now
+                   else ok row2.now
         let o ←
           output.Conn.build coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst { row1 with now := i2 } plan
+            coreconvertAsMutESliceRunInst { row2 with now := i4 } plan
         match o with
-        | none => ok (0#u8, { row1 with now := i2 }, built)
-        | some b1 => ok (1#u8, { row1 with now := i2 }, b1)
+        | none => ok (0#u8, { row2 with now := i4 }, built)
+        | some b1 => ok (1#u8, { row2 with now := i4 }, b1)
     else
-      let i ← if now > row1.now
-                then ok now
-                else ok row1.now
+      let i2 ← if now > row2.now
+                 then ok now
+                 else ok row2.now
       let o ←
         output.Conn.build coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst { row1 with now := i } plan
+          coreconvertAsMutESliceRunInst { row2 with now := i2 } plan
       match o with
-      | none => ok (0#u8, { row1 with now := i }, built)
-      | some b1 => ok (1#u8, { row1 with now := i }, b1)
+      | none => ok (0#u8, { row2 with now := i2 }, built)
+      | some b1 => ok (1#u8, { row2 with now := i2 }, b1)
   | output.Planned.Held =>
-    let row2 ←
+    let row3 ←
       output.Conn.hold coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst { row1 with owes := false } now
-    ok (0#u8, row2, built)
-  | output.Planned.Nothing => ok (0#u8, { row1 with owes := false }, built)
+        coreconvertAsMutESliceRunInst { row2 with owes := false } now
+    ok (0#u8, row3, built)
+  | output.Planned.Nothing => ok (0#u8, { row2 with owes := false }, built)
 
 end fictionet_layer_tcp
