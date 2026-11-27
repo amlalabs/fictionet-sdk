@@ -78,6 +78,19 @@ def ProtoRel (p₁ p₂ : List Event) : Prop :=
 
 theorem ProtoRel.refl (p : List Event) : ProtoRel p p := Or.inl rfl
 
+/-- Two readings start a connection log the same way, except that where one
+returns to LISTEN the other may start afresh (`Follows`, `ToListenOk`). -/
+def StartRel (s₁ s₂ : Start) : Prop :=
+  s₁ = s₂ ∨ ((s₁ = .listen ∨ s₁ = .fresh) ∧ (s₂ = .listen ∨ s₂ = .fresh))
+
+theorem StartRel.reopened_iff {s₁ s₂ : Start} (h : StartRel s₁ s₂) :
+    s₁ = .reopened ↔ s₂ = .reopened := by
+  rcases h with rfl | ⟨h1 | h1, h2 | h2⟩ <;> simp_all
+
+theorem StartRel.isReopened_eq {s₁ s₂ : Start} (h : StartRel s₁ s₂) :
+    s₁.isReopened = s₂.isReopened := by
+  rcases h with rfl | ⟨h1 | h1, h2 | h2⟩ <;> simp_all [Start.isReopened]
+
 theorem ProtoRel.length {p₁ p₂ : List Event} (h : ProtoRel p₁ p₂) : p₁.length = p₂.length := by
   rcases h with rfl | ⟨_, _, _, rfl, rfl, -⟩
   · rfl
@@ -1275,15 +1288,14 @@ theorem recReads_proto_align_aux {Secret Message : Type}
       (xs₁.map pevs).flatten ++ rem₂ = (xs₂.map pevs).flatten →
       (∀ c₁ r₁, xs₁ = c₁ :: r₁ →
         (∃ c₂ r₂, xs₂ = c₂ :: r₂ ∧
-          (c₁.start = .reopened ↔ c₂.start = .reopened) ∧
-          c₁.start.isReopened = c₂.start.isReopened ∧
+          StartRel c₁.start c₂.start ∧
           ProtoRel (proj (entries c₁.carried)) (proj (entries c₂.carried)) ∧
           (ended (proj (entries c₁.carried)) = false)) ∨
         (xs₂ = [] ∧ r₁ = [] ∧ c₁.proto = [])) →
-      ∀ c₁ ∈ xs₁,
+      ∀ k c₁, xs₁[k]? = some c₁ →
         c₁.proto = [] ∨
-        ∃ c₂ rest₂, c₂ :: rest₂ <:+ xs₂ ∧
-          (ended c₁.proto = true → ProtoRel c₁.proto c₂.proto) ∧
+        ∃ c₂ rest₂, xs₂.drop k = c₂ :: rest₂ ∧ StartRel c₁.start c₂.start ∧
+          (ended c₁.proto = true → ProtoRel c₁.proto c₂.proto ∧ pevs c₂ = pevs c₁) ∧
           (ended c₁.proto = false →
             ∃ p₂ ext_p, ProtoRel c₁.proto p₂ ∧ c₂.proto = p₂ ++ ext_p ∧
               pevs c₂ = pevs c₁ ++ ext_p ∧ (xs₁.getLast? = some c₁ →
@@ -1292,11 +1304,13 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                   ¬ Superseded (rest₂.map Inc.toConn)))) := by
   intro b₁? b₂? xs₁
   induction xs₁ generalizing b₁? b₂? with
-  | nil => intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hc; cases hc
+  | nil => intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ k c hc; cases hc
   | cons c₁ r₁ ih =>
     intro xs₂ rem₂ hb hbi hL1 hL2 hRe1 hRe2 hLast2 hOk1 hOk2 hCl1 hLs1 hflat hhead
-    rcases hhead c₁ r₁ rfl with ⟨c₂, r₂, rfl, hst, hst_reop, hcar, hcar_ne⟩ | ⟨rfl, rfl, hemp⟩
+    rcases hhead c₁ r₁ rfl with ⟨c₂, r₂, rfl, hsrel, hcar, hcar_ne⟩ | ⟨rfl, rfl, hemp⟩
     · -- Both `xs₁ = c₁ :: r₁` and `xs₂ = c₂ :: r₂` are non-empty.
+      have hst := hsrel.reopened_iff
+      have hst_reop := hsrel.isReopened_eq
       obtain ⟨net₁, hnet₁, -, htr1⟩ := hOk1 c₁ List.mem_cons_self
       obtain ⟨net₂, hnet₂, -, htr2⟩ := hOk2 c₂ List.mem_cons_self
       have hv1 : ValidTraceUntimed cfgOf secret net₁ tolPpm c₁.agreed c₁.proto := htr1.2.2.2.2.1
@@ -1441,12 +1455,25 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                 have hx_rem : Event.received x ∈ rem₂ := by
                   rw [hrem_eq]; exact List.mem_append_left _ hx_mem
                 exact hno_rx (.received x) hx_rem
-      -- Dispatch `c ∈ c₁ :: r₁`.
-      intro c hc
-      rcases List.mem_cons.mp hc with rfl | hcr1
-      · right
-        exact ⟨c₂, r₂, List.suffix_refl _, hc1_rel.1, hc1_rel.2⟩
-      · cases r₁ with
+      -- Dispatch the `k`-th log of `c₁ :: r₁`.
+      have hhead_pevs : ended c₁.proto = true → pevs c₂ = pevs c₁ := fun hend1 => by
+        have h1 := (hc1_rel.1 hend1).length
+        rw [proto_eq_carried_append_pevs c₁, proto_eq_carried_append_pevs c₂, hext_p] at h1
+        simp only [List.length_append] at h1
+        have hcar_len := hcar.length
+        have h0 : ext_p.length = 0 := by omega
+        rw [List.length_eq_zero_iff.mp h0, List.append_nil] at hext_p
+        exact hext_p
+      intro k c hc
+      cases k with
+      | zero =>
+        simp only [List.getElem?_cons_zero, Option.some.injEq] at hc
+        subst hc
+        right
+        exact ⟨c₂, r₂, rfl, hsrel, fun hend1 => ⟨hc1_rel.1 hend1, hhead_pevs hend1⟩, hc1_rel.2⟩
+      | succ k =>
+        have hcr1 : r₁[k]? = some c := by simpa using hc
+        cases r₁ with
         | nil => cases hcr1
         | cons d₁ r₁' =>
           have hend1 : ended c₁.proto = true := hL1.1.1
@@ -1686,9 +1713,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                     rcases hd2_fl with h | h <;> rw [h] at hfol2 <;> rw [hfol2]
                     · rw [hlc_proj]; exact hsp2
                     · rfl
-                  refine ⟨d₂, r₂', rfl, ?_, ?_, ?_, ?_⟩
-                  · rcases hd1_fl with h1 | h1 <;> rcases hd2_fl with h2 | h2 <;> simp [h1, h2]
-                  · rcases hd1_fl with h1 | h1 <;> rcases hd2_fl with h2 | h2 <;> simp [h1, h2, Start.isReopened]
+                  refine ⟨d₂, r₂', rfl, Or.inr ⟨hd1_fl, hd2_fl⟩, ?_, ?_⟩
                   · rw [hc1_nil, hc2_nil]; exact ProtoRel.refl []
                   · rw [hc1_nil]; rfl
                 · have hd1_start : d₁.start = nextStart c₁.toConn (b₁?.map Inc.toConn) :=
@@ -1696,7 +1721,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                   have hd2_start : d₂.start = nextStart c₂.toConn (b₂?.map Inc.toConn) :=
                     hL2.1.2.1.resolve_right (fun ⟨hl, _⟩ => hli (hns.trans hl))
                   have hdst : d₁.start = d₂.start := hd1_start.trans (hns.trans hd2_start.symm)
-                  refine ⟨d₂, r₂', rfl, by rw [hdst], by rw [hdst], ?_⟩
+                  refine ⟨d₂, r₂', rfl, Or.inl hdst, ?_⟩
                   rw [← hdst] at hfol2
                   cases hds : d₁.start with
                   | fresh =>
@@ -1874,32 +1899,37 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                       rw [hcar1, hcar2, resumeCarried_proj, resumeCarried_proj,
                         hdrop_proj b₁ hb1_l, hdrop_proj b₂ hb2_l]
                       exact ⟨hb_rel.dropLast, hb1_nd⟩)
-          rcases hih_res c hcr1 with hemp' | ⟨c₂', rest₂', hsuf, he1, he2⟩
+          rcases hih_res k c hcr1 with hemp' | ⟨c₂', rest₂', hsuf, hsr', he1, he2⟩
           · exact Or.inl hemp'
-          · refine Or.inr ⟨c₂', rest₂', ?_, he1, ?_⟩
-            · obtain ⟨pre, hpre⟩ := hsuf
-              exact ⟨c₂ :: pre, by simp [hpre]⟩
+          · refine Or.inr ⟨c₂', rest₂', by simpa using hsuf, hsr', he1, ?_⟩
             · intro hne
               obtain ⟨p₂, ext_p', hpr, hpeq, owned, hnsup⟩ := he2 hne
               refine ⟨p₂, ext_p', hpr, hpeq, owned, fun hlast => hnsup (by simpa using hlast)⟩
     · -- `xs₂ = []`, `r₁ = []`, `c₁.proto = []`.
-      intro c hc
-      simp only [List.mem_singleton] at hc
-      subst hc
-      exact Or.inl hemp
+      intro k c hc
+      cases k with
+      | zero =>
+        simp only [List.getElem?_cons_zero, Option.some.injEq] at hc
+        subst hc
+        exact Or.inl hemp
+      | succ k => simp at hc
 
-/-- Top-level `RecReads` alignment theorem over `tl₁` and `tl₁ ++ tl₂`. -/
-theorem recReads_proto_align_owned {Secret Message : Type}
+/-- Index-by-index protocol alignment of a reading of `tl₁` with a reading of
+`tl₁ ++ tl₂`: the `k`-th connection log of the first, if it has protocol
+events, lines up with the `k`-th log of the second; they start alike, an
+ended one has exactly the same own protocol events, and a live one is
+extended on the right. -/
+theorem recReads_proto_align_at {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {tl₁ tl₂ : List (Tagged Message)} {xs₁ xs₂ : List (Inc Message)}
     (h1 : RecReads cfgOf secret tolPpm cfg tl₁ xs₁)
     (h2 : RecReads cfgOf secret tolPpm cfg (tl₁ ++ tl₂) xs₂)
     (hCl1 : AllReopenClean xs₁)
     (hLs1 : AllListenStartClean xs₁) :
-    ∀ c₁ ∈ xs₁,
+    ∀ k c₁, xs₁[k]? = some c₁ →
       c₁.proto = [] ∨
-      ∃ c₂ rest₂, c₂ :: rest₂ <:+ xs₂ ∧
-        (ended c₁.proto = true → ProtoRel c₁.proto c₂.proto) ∧
+      ∃ c₂ rest₂, xs₂.drop k = c₂ :: rest₂ ∧ StartRel c₁.start c₂.start ∧
+        (ended c₁.proto = true → ProtoRel c₁.proto c₂.proto ∧ pevs c₂ = pevs c₁) ∧
         (ended c₁.proto = false →
           ∃ p₂ ext_p, ProtoRel c₁.proto p₂ ∧ c₂.proto = p₂ ++ ext_p ∧
             pevs c₂ = pevs c₁ ++ ext_p ∧ (xs₁.getLast? = some c₁ →
@@ -1922,9 +1952,33 @@ theorem recReads_proto_align_owned {Secret Message : Type}
       cases hab
       left
       have hst : c10.start = c20.start := hst1.trans hst2.symm
-      refine ⟨c20, r20, rfl, by rw [hst], by rw [hst], ?_, ?_⟩
+      refine ⟨c20, r20, rfl, Or.inl hst, ?_, ?_⟩
       · rw [hcar1, hcar2]; exact ProtoRel.refl []
       · rw [hcar1]; rfl)
+
+/-- Top-level `RecReads` alignment theorem over `tl₁` and `tl₁ ++ tl₂`. -/
+theorem recReads_proto_align_owned {Secret Message : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {tl₁ tl₂ : List (Tagged Message)} {xs₁ xs₂ : List (Inc Message)}
+    (h1 : RecReads cfgOf secret tolPpm cfg tl₁ xs₁)
+    (h2 : RecReads cfgOf secret tolPpm cfg (tl₁ ++ tl₂) xs₂)
+    (hCl1 : AllReopenClean xs₁)
+    (hLs1 : AllListenStartClean xs₁) :
+    ∀ c₁ ∈ xs₁,
+      c₁.proto = [] ∨
+      ∃ c₂ rest₂, c₂ :: rest₂ <:+ xs₂ ∧
+        (ended c₁.proto = true → ProtoRel c₁.proto c₂.proto) ∧
+        (ended c₁.proto = false →
+          ∃ p₂ ext_p, ProtoRel c₁.proto p₂ ∧ c₂.proto = p₂ ++ ext_p ∧
+            pevs c₂ = pevs c₁ ++ ext_p ∧ (xs₁.getLast? = some c₁ →
+              (∀ e ∈ ext_p, e ∈ proj (entries (tl₂.map Tagged.ev))) ∧
+              ((∀ e ∈ proj (entries (tl₂.map Tagged.ev)), match e with | .received _ => False | _ => True) →
+                ¬ Superseded (rest₂.map Inc.toConn)))) := by
+  intro c₁ member
+  obtain ⟨k, at₁⟩ := List.mem_iff_getElem?.mp member
+  rcases recReads_proto_align_at h1 h2 hCl1 hLs1 k c₁ at₁ with empty | ⟨c₂, rest₂, dropped, -, closed, live⟩
+  · exact Or.inl empty
+  · exact Or.inr ⟨c₂, rest₂, dropped ▸ List.drop_suffix k xs₂, fun h => (closed h).1, live⟩
 
 /-- Protocol alignment without the owned-event readback. -/
 theorem recReads_proto_align {Secret Message : Type}
