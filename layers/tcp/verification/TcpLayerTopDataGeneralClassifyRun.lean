@@ -542,7 +542,7 @@ theorem ack_stage_text_retransmit_with_frame
   obtain ⟨rfl, rfl⟩ := ok_pair_inj actual
   obtain ⟨textInput, textOutput, textRun, timer, clock, rtt, entered, finalState, _, _⟩ := (continued rfl).2.2
   have armed := retained ack .Go afterAck advanced lifted increased notFull notClosed notWait
-  obtain ⟨inputTimer, inputClock, inputRtt, inputRecv, inputState, inputRing, inputEarly, inputCold, inputSound⟩ := entered bounded
+  obtain ⟨inputTimer, inputClock, inputRtt, inputRecv, inputState, inputRing, inputEarly, inputCold, _, inputSound⟩ := entered bounded
   have inputFin := congrArg (fun fields => fields.1.1) inputCold
   refine ⟨textInput, textOutput, textRun, ?_, timer, clock, rtt, inputRecv, inputState, finalState, inputRing, inputEarly, inputFin, inputSound⟩
   rw [inputTimer, inputClock, inputRtt]
