@@ -603,6 +603,8 @@ package layerTcp where
 -- SYN-SENT: the SYN,ACK decision from the row's send variables.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstRecvRow
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentCrossingArrive
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentCrossingRowOk
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentCrossingFields
 -- SYN-SENT: the resets for a SYN or SYN,ACK that leaves no send room.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentZeroMss
 -- SYN-SENT: the text stage of a SYN,ACK with URG, text or FIN.
