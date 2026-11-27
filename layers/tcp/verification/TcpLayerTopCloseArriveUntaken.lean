@@ -768,7 +768,7 @@ theorem find_for_conn_ends {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn R
 
 /-! ## Phase 3 fast-path bypass: `Tcp.take_with_ce` → `Tcp.take_general` -/
 
-private theorem be32_hdr_ports_flags (bytes : Slice U8) (h20 : 20 ≤ bytes.length)
+theorem be32_hdr_ports_flags (bytes : Slice U8) (h20 : 20 ≤ bytes.length)
     (decoded : fictionet_proto_tcp.segment.Decoded)
     (hph : TcpSegmentRfc.hdrOf decoded.fields = TcpProtoSpec.parseHeader (tcpOcts bytes.val)) :
     ∃ w0 i1 i2 w3 i3 i4 i5 w1 w2 w4 hlen,
