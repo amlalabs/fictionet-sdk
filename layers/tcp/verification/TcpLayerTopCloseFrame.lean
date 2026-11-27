@@ -125,6 +125,7 @@ theorem rmi_now {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {in
   rx_ack_window_sync := h.rx_ack_window_sync
   rx_urgent_sync := h.rx_urgent_sync
   early_above_next := h.early_above_next
+  kept_fin_backed := h.kept_fin_backed
   rx_urgent_floor := h.rx_urgent_floor
   agreed_sync := h.agreed_sync
   our_syns_ws := h.our_syns_ws
