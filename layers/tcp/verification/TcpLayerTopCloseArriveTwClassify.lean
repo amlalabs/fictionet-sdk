@@ -410,20 +410,6 @@ private theorem coldMaskSound_of_fields_eq {B E : Type} {c1 c2 : conn.Conn B E}
     revert h he_th
     cases c2.ecn.timer_hold <;> cases c1.ecn.timer_hold <;> simp
 
-private theorem timeWaitSynScope_eq {B E : Type} {row ticked : conn.Conn B E} {now : U64}
-    (state : row.incarnation.state = .TimeWait) (h : TwPreserved row ticked now)
-    (seg : arrive.Seg) :
-    TcpLayerTier1.timeWaitSynScope ticked seg = TcpLayerTier1.timeWaitSynScope row seg := by
-  have st : ticked.incarnation.state = .TimeWait := h.state
-  have send : ticked.incarnation.send = row.incarnation.send := h.send
-  have ha :
-      (!ticked.incarnation.ack_owed && decide (ticked.incarnation.timers.ack = seq.FAR)) =
-      (!row.incarnation.ack_owed && decide (row.incarnation.timers.ack = seq.FAR)) := by
-    apply Bool.eq_iff_iff.mpr
-    simpa only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] using h.ack_inactive
-  unfold TcpLayerTier1.timeWaitSynScope
-  rw [st, state, ha, h.recv_buffer, h.send_buffer, h.early, h.sacked, send]
-
 /-! ## Section 1: `TwLiveStep` and `Tcp.take_general` execution for non-reopen `TIME-WAIT` -/
 
 /-- Strengthened preservation across `tick` + `heard` on a live `TimeWait` row. -/
@@ -820,7 +806,7 @@ private theorem tx_tos_rst_spec {B E : Type}
       unfold arrive.SYN arrive.RST; decide
     simp [bind_ok, lift, hbit]
 
-theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
+theorem take_general_tw_no_reopen_spec {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (rows' : Rw) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now1 : U64)
@@ -850,9 +836,11 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
     (hrep_sound : row.reports.pending = true → s.reports_owed = true)
     (hadv_sound : row.retrans.negative_advice_owed = true → s.advice_owed = true)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok row.ends)
-    (hno_reop : reopenTwScope row seg = false) :
+    (route : reopenTwScope row seg = false ∨
+      (reopenTwScope row seg = true ∧ TcpLayerTier1.timeWaitSynFresh row seg = false)) :
     ∃ row2 c' rows_final,
       TwLiveStep row row2 now1 ∧
+      (reopenTwScope row seg = true → c' = row2) ∧
       arrive.Conn.arrive_open_with
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -932,81 +920,90 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
       · simp [h1] at hf
       · change row1b.incarnation.tw_at_far = false at hf
         rw [h2] at hf; cases hf
-  have hno_reop2 : reopenTwScope row1b seg = false :=
-    show TcpLayerTier1.timeWaitSynScope row1b seg = false by
-      rw [timeWaitSynScope_eq htw hst02.pres]
-      exact hno_reop
-  have hp3 : row1b.state ≠ conn.State.Established ∨ ((seg.flags &&& arrive.FIN) != 0#u8) = true :=
-    Or.inl (by rw [hst02.pres.state]; intro h; cases h)
-  have hred := TcpLayerTopCloseArriveSyncSpec.arrive_open_with_reduce_spec
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row1b decoded seg bytes row.ends ce now1 hno_reop2 hp3
-  dsimp only at hred
-  have hns : row1b.state ≠ conn.State.SynReceived := by rw [hst02.pres.state]; intro h; cases h
-  have hB2 : 4294967296 ≤ row1b.recv.next.val := by rw [hst02.pres.recv]; exact hB
-  have hrx2 : row1b.recv.next.val < seq.LIMIT.val := by rw [hst02.pres.recv]; exact hrx_lim
-  have hW2 : row1b.recv.edge.val - row1b.recv.next.val ≤ 1073741824 := by rw [hst02.pres.recv]; exact hW
-  have hack_all : ∀ (sk : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (skl : U8),
-      ∃ step c2, arrive.Conn.arrive_ack_with
-          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          row1b seg sk skl = ok (step, c2) ∧
-        step ≠ arrive.Step.Reset (arrive.Reply.Reset seg.ack) ∧
-        (∀ r, step ≠ arrive.Step.Reset r) ∧
-        (step = arrive.Step.Go →
-          c2.recv.next.val < seq.LIMIT.val ∧
-          ∀ c5 : conn.Conn Bf Rn,
-            c5.state = c2.state → c5.recv = c2.recv → c5.send = c2.send →
-            c5.agreed = c2.agreed → c5.now = c2.now → c5.idle = c2.idle →
-            c5.recv_buffer = c2.recv_buffer → c5.early = c2.early →
-            (ColdMaskSound c2 → ColdMaskSound c5) →
-            ∃ c6, arrive.Conn.arrive_text
-              mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-              mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-              c5 seg bytes = ok c6) := by
-    intro sk skl
-    obtain ⟨ack, -, step, c2, hacw, hbad, hgood⟩ :=
-      TcpLayerTopCloseArriveSyncSpec.arrive_ack_with_tw_spec
+  obtain ⟨c', haow, quiet⟩ : ∃ c', arrive.Conn.arrive_open_with
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row1b decoded seg bytes row.ends ce now1 = ok (arrive.Reply.None, c') ∧
+      (reopenTwScope row seg = true → c' = row1b) := by
+    rcases route with ineligible | ⟨eligible, stale⟩
+    · have hno_reop2 : reopenTwScope row1b seg = false :=
+        (hst02.pres.reopen_scope_eq htw seg).trans ineligible
+      have hp3 : row1b.state ≠ conn.State.Established ∨ ((seg.flags &&& arrive.FIN) != 0#u8) = true :=
+        Or.inl (by rw [hst02.pres.state]; intro h; cases h)
+      have hred := TcpLayerTopCloseArriveSyncSpec.arrive_open_with_reduce_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row1b seg sk skl hst02.pres.state
-        (by change row1b.send.una.val < seq.LIMIT.val; rw [hst02.pres.send]; exact huna_lim) hrx2
-        (by change row1b.agreed.send_shift.val ≤ 14; rw [hst02.pres.agreed]; exact hsh)
-    have hstep : step = arrive.Step.Drop ∨
-        (step = arrive.Step.Go ∧ c2.state = row1b.state ∧ c2.recv = row1b.recv) := by
-      by_cases hb : ack.val < row1b.send.una.val - row1b.send.max_window.val ∨ ack.val > row1b.send.max.val
-      · exact Or.inl (hbad hb).1
-      · obtain ⟨hs, maxw', -, hnt, ht⟩ := hgood hb
-        refine Or.inr ⟨hs, ?_⟩
-        by_cases hcond : row1b.send.una = row1b.send.iss ∧ row1b.send.una.val < ack.val
-        · obtain ⟨_, _, _, -, -, hc⟩ := ht hcond
-          rw [hc]; exact ⟨rfl, rfl⟩
-        · rw [hnt hcond]; exact ⟨rfl, rfl⟩
-    refine ⟨step, c2, hacw, ?_, ?_, ?_⟩
-    · rcases hstep with h | ⟨h, -⟩ <;> rw [h] <;> intro h' <;> cases h'
-    · intro r; rcases hstep with h | ⟨h, -⟩ <;> rw [h] <;> intro h' <;> cases h'
-    · intro hgo
-      rcases hstep with h | ⟨-, hst, hrecv⟩
-      · rw [h] at hgo; cases hgo
-      · refine ⟨by rw [hrecv]; exact hrx2, fun c5 h5st h5recv _ _ _ _ _ _ _ => ?_⟩
-        obtain ⟨c6, hc6, -, -⟩ := arrive_text_tw_spec
-          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          c5 seg bytes (by change c5.state = .TimeWait; rw [h5st, hst]; exact hst02.pres.state)
-          (by change c5.recv.fin = true; rw [h5recv, hrecv, hst02.pres.recv]; exact hrfin)
-          (by change c5.recv.next.val < seq.LIMIT.val; rw [h5recv, hrecv]; exact hrx2)
-        exact ⟨c6, hc6⟩
-  obtain ⟨c', haow⟩ : ∃ c', arrive.Conn.arrive_open_with
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row1b decoded seg bytes row.ends ce now1 = ok (arrive.Reply.None, c') := by
-    rw [hred]
-    obtain ⟨-, -, c', hgen, -⟩ := TcpLayerTopCloseArriveSyncSpec.arrive_open_general_with_sync_spec
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row1b seg bytes _ _ _ hns hB2 hrx2 hW2 htext (fun _ _ _ _ => hack_all _ _)
-    exact ⟨c', hgen⟩
+        row1b decoded seg bytes row.ends ce now1 hno_reop2 hp3
+      dsimp only at hred
+      have hns : row1b.state ≠ conn.State.SynReceived := by rw [hst02.pres.state]; intro h; cases h
+      have hB2 : 4294967296 ≤ row1b.recv.next.val := by rw [hst02.pres.recv]; exact hB
+      have hrx2 : row1b.recv.next.val < seq.LIMIT.val := by rw [hst02.pres.recv]; exact hrx_lim
+      have hW2 : row1b.recv.edge.val - row1b.recv.next.val ≤ 1073741824 := by rw [hst02.pres.recv]; exact hW
+      have hack_all : ∀ (sk : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (skl : U8),
+          ∃ step c2, arrive.Conn.arrive_ack_with
+              mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+              mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+              row1b seg sk skl = ok (step, c2) ∧
+            step ≠ arrive.Step.Reset (arrive.Reply.Reset seg.ack) ∧
+            (∀ r, step ≠ arrive.Step.Reset r) ∧
+            (step = arrive.Step.Go →
+              c2.recv.next.val < seq.LIMIT.val ∧
+              ∀ c5 : conn.Conn Bf Rn,
+                c5.state = c2.state → c5.recv = c2.recv → c5.send = c2.send →
+                c5.agreed = c2.agreed → c5.now = c2.now → c5.idle = c2.idle →
+                c5.recv_buffer = c2.recv_buffer → c5.early = c2.early →
+                (ColdMaskSound c2 → ColdMaskSound c5) →
+                ∃ c6, arrive.Conn.arrive_text
+                  mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+                  mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+                  c5 seg bytes = ok c6) := by
+        intro sk skl
+        obtain ⟨ack, -, step, c2, hacw, hbad, hgood⟩ :=
+          TcpLayerTopCloseArriveSyncSpec.arrive_ack_with_tw_spec
+            mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+            mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+            row1b seg sk skl hst02.pres.state
+            (by change row1b.send.una.val < seq.LIMIT.val; rw [hst02.pres.send]; exact huna_lim) hrx2
+            (by change row1b.agreed.send_shift.val ≤ 14; rw [hst02.pres.agreed]; exact hsh)
+        have hstep : step = arrive.Step.Drop ∨
+            (step = arrive.Step.Go ∧ c2.state = row1b.state ∧ c2.recv = row1b.recv) := by
+          by_cases hb : ack.val < row1b.send.una.val - row1b.send.max_window.val ∨ ack.val > row1b.send.max.val
+          · exact Or.inl (hbad hb).1
+          · obtain ⟨hs, maxw', -, hnt, ht⟩ := hgood hb
+            refine Or.inr ⟨hs, ?_⟩
+            by_cases hcond : row1b.send.una = row1b.send.iss ∧ row1b.send.una.val < ack.val
+            · obtain ⟨_, _, _, -, -, hc⟩ := ht hcond
+              rw [hc]; exact ⟨rfl, rfl⟩
+            · rw [hnt hcond]; exact ⟨rfl, rfl⟩
+        refine ⟨step, c2, hacw, ?_, ?_, ?_⟩
+        · rcases hstep with h | ⟨h, -⟩ <;> rw [h] <;> intro h' <;> cases h'
+        · intro r; rcases hstep with h | ⟨h, -⟩ <;> rw [h] <;> intro h' <;> cases h'
+        · intro hgo
+          rcases hstep with h | ⟨-, hst, hrecv⟩
+          · rw [h] at hgo; cases hgo
+          · refine ⟨by rw [hrecv]; exact hrx2, fun c5 h5st h5recv _ _ _ _ _ _ _ => ?_⟩
+            obtain ⟨c6, hc6, -, -⟩ := arrive_text_tw_spec
+              mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+              mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+              c5 seg bytes (by change c5.state = .TimeWait; rw [h5st, hst]; exact hst02.pres.state)
+              (by change c5.recv.fin = true; rw [h5recv, hrecv, hst02.pres.recv]; exact hrfin)
+              (by change c5.recv.next.val < seq.LIMIT.val; rw [h5recv, hrecv]; exact hrx2)
+            exact ⟨c6, hc6⟩
+      rw [hred]
+      obtain ⟨-, -, c', hgen, -⟩ := TcpLayerTopCloseArriveSyncSpec.arrive_open_general_with_sync_spec
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        row1b seg bytes _ _ _ hns hB2 hrx2 hW2 htext (fun _ _ _ _ => hack_all _ _)
+      exact ⟨c', hgen, fun bad => by rw [ineligible] at bad; cases bad⟩
+    · have scope := (hst02.pres.reopen_scope_eq htw seg).trans eligible
+      have old : canReopenTw row seg = false := by simp [canReopenTw, stale]
+      have stillOld := hst02.pres.cannot_reopen htw seg old
+      have noReceive := arrive_open_with_stale_spec
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        row1b decoded seg bytes row1b.ends ce now1 scope stillOld
+      rw [hst02.pres.ends] at noReceive
+      exact ⟨row1b, noReceive, fun _ => rfl⟩
   have hrow1_tw : ({ row1 with incarnation.state := conn.State.TimeWait } : conn.Conn Bf Rn) = row1 := by
     rw [← hst1.pres.state]
   have harr_rw : arrive_row_with
@@ -1025,17 +1022,21 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
     row_would_owe_reset_phase3_spec mem { s1 with rows := rows1 } i row1 seg hget1_i
       (Or.inl (by rw [hst1.pres.state]; trivial))
   have state1 : row1.incarnation.state = .TimeWait := hst1.pres.state
-  have ordinary1 : TcpLayerTier1.timeWaitSynScope row1 seg = false := by
-    rw [timeWaitSynScope_eq htw hst1.pres]
-    exact hno_reop
+  have old : canReopenTw row seg = false := by
+    rcases route with ineligible | ⟨_, stale⟩
+    · simp [canReopenTw, ineligible]
+    · simp [canReopenTw, stale]
+  have cannotOpen : (TcpLayerTier1.timeWaitSynScope row1 seg &&
+      TcpLayerTier1.timeWaitSynFresh row1 seg) = false :=
+    hst1.pres.cannot_reopen htw seg old
   have hlisten_false : Tcp.listen_syn_would_owe_reset mem { s1 with rows := rows1 }
       i seg decoded.options.mss = ok false := by
-    rw [TcpLayerTier1.opening_syn_would_owe_reset_spec _ _ _ _ _ _ hget1_i, state1, ordinary1]
+    rw [TcpLayerTier1.opening_syn_would_owe_reset_spec _ _ _ _ _ _ hget1_i, state1, cannotOpen]
     simp
   have hrep_if : (if c'.reports.pending = true then ok true else ok s.reports_owed) =
       ok (if c'.reports.pending = true then true else s.reports_owed) := by
     cases c'.reports.pending <;> rfl
-  refine ⟨row1b, c', back1 (some c'), hst02, haow, ?_,
+  refine ⟨row1b, c', back1 (some c'), hst02, quiet, haow, ?_,
     hcnt2.trans (hcnt1.trans hsame.1),
     by simpa using hupd2 i,
     fun j hj => by rw [hupd2 j]; simp only [hj, ↓reduceIte]; rw [hget1_ne j hj]; exact hsame.2 j⟩
@@ -1073,6 +1074,61 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
       rw [harr_rw]
       cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
         simp [hcs, hp, tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1, Bool.or_eq_true]
+
+/-- The ordinary receive uses the shared live TIME-WAIT row walk. -/
+theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow) (rows' : Rw) (net : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (syns : Syns) (ce : Bool) (now1 : U64)
+    {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
+    {i : Usize} {row : conn.Conn Bf Rn}
+    (hsame : SameRows mem rows' s.rows)
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (hseg : arrive.seg_of decoded (Slice.len bytes) = ok seg)
+    (hign : syn_ignored seg.flags syns net = ok false)
+    (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i))
+    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row))
+    (htw : row.state = conn.State.TimeWait)
+    (hrfin : row.recv.fin = true)
+    (hB : 4294967296 ≤ row.recv.next.val) (hrx_lim : row.recv.next.val < seq.LIMIT.val)
+    (hW : row.recv.edge.val - row.recv.next.val ≤ 1073741824)
+    (huna_lim : row.send.una.val < seq.LIMIT.val) (hsh : row.agreed.send_shift.val ≤ 14)
+    (htext : seg.text.val ≤ 65535)
+    (hnow : row.now.val ≤ now1.val)
+    (hnot_tw : isTimeWaitDue row now1 = false)
+    (hnot_ut : ¬ (row.user_timeout_at.val < seq.FAR.val ∧ row.user_timeout_at.val ≤ now1.val))
+    (farRto : row.incarnation.timers.retransmit = seq.FAR)
+    (hka_far : row.keep_alive_at = seq.FAR)
+    (hidle_eq : row.timers.idle = row.user_timeout_at)
+    (hwake0 : row.timers.wake.val =
+      min row.timers.retransmit.val (min row.timers.ack.val
+        (min row.timers.time_wait.val (min row.timers.persist.val row.timers.idle.val))))
+    (hrep_sound : row.reports.pending = true → s.reports_owed = true)
+    (hadv_sound : row.retrans.negative_advice_owed = true → s.advice_owed = true)
+    (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok row.ends)
+    (hno_reop : reopenTwScope row seg = false) :
+    ∃ row2 c' rows_final,
+      TwLiveStep row row2 now1 ∧
+      arrive.Conn.arrive_open_with
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        row2 decoded seg bytes row.ends ce now1 = ok (arrive.Reply.None, c') ∧
+      Tcp.take_general mem { s with clock := now1, rows := rows' } net bytes syns ce now1 =
+        ok (.Row i,
+          { s with
+            clock := now1,
+            rows := rows_final,
+            reports_owed := if c'.reports.pending then true else s.reports_owed }) ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_final =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final i = ok (some c') ∧
+      (∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) := by
+  obtain ⟨ticked, row', rows, step, _, received, taken, count, chosen, other⟩ :=
+    take_general_tw_no_reopen_spec mem laws s rows' net bytes syns ce now1
+      hsame hdec hseg hign hfind hrow htw hrfin hB hrx_lim hW huna_lim hsh htext hnow hnot_tw
+      hnot_ut farRto hka_far hidle_eq hwake0 hrep_sound hadv_sound hends (Or.inl hno_reop)
+  exact ⟨ticked, row', rows, step, received, taken, count, chosen, other⟩
 
 /-! ## Section 2: Unified Stay / Reset post-state structures & branch classification -/
 
