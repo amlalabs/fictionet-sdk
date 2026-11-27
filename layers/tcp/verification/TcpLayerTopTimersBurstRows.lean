@@ -133,7 +133,7 @@ private theorem max64_val (a b c : U64) (h : seq.max64 a b = ok c) :
 
 theorem rowSendProgress_lt_of_next_lt {Bf Rn : Type} (r1 r2 : conn.Conn Bf Rn)
     (hsyn : synUnsentBit r2 ≤ synUnsentBit r1)
-    (hnext : min r1.send.next.val seq.LIMIT.val < min r2.send.next.val seq.LIMIT.val) :
+    (hnext : min r1.incarnation.send.next.val seq.LIMIT.val < min r2.incarnation.send.next.val seq.LIMIT.val) :
     rowSendProgress r2 < rowSendProgress r1 := by
   unfold rowSendProgress
   set W := 4 * (seq.LIMIT.val + 4)
@@ -142,17 +142,17 @@ theorem rowSendProgress_lt_of_next_lt {Bf Rn : Type} (r1 r2 : conn.Conn Bf Rn)
   have h2 := resendRank_lt r2
   have hsyn_le : synUnsentBit r2 * ((seq.LIMIT.val + 1) * W) ≤ synUnsentBit r1 * ((seq.LIMIT.val + 1) * W) :=
     Nat.mul_le_mul_right _ hsyn
-  have hsub_lt : seq.LIMIT.val - min r2.send.next.val seq.LIMIT.val + 1 ≤
-      seq.LIMIT.val - min r1.send.next.val seq.LIMIT.val := by
-    have : min r2.send.next.val seq.LIMIT.val ≤ seq.LIMIT.val := Nat.min_le_right _ _
+  have hsub_lt : seq.LIMIT.val - min r2.incarnation.send.next.val seq.LIMIT.val + 1 ≤
+      seq.LIMIT.val - min r1.incarnation.send.next.val seq.LIMIT.val := by
+    have : min r2.incarnation.send.next.val seq.LIMIT.val ≤ seq.LIMIT.val := Nat.min_le_right _ _
     omega
-  have hmul : (seq.LIMIT.val - min r2.send.next.val seq.LIMIT.val) * W + W ≤
-      (seq.LIMIT.val - min r1.send.next.val seq.LIMIT.val) * W := by
-    calc (seq.LIMIT.val - min r2.send.next.val seq.LIMIT.val) * W + W
-        = (seq.LIMIT.val - min r2.send.next.val seq.LIMIT.val + 1) * W := by rw [Nat.add_mul, Nat.one_mul]
-      _ ≤ (seq.LIMIT.val - min r1.send.next.val seq.LIMIT.val) * W := Nat.mul_le_mul_right W hsub_lt
-  cases r1.keep_alive_owed <;> cases r2.keep_alive_owed <;>
-    cases r1.ack_owed <;> cases r2.ack_owed <;> simp only [↓reduceIte, Bool.false_eq_true] <;> omega
+  have hmul : (seq.LIMIT.val - min r2.incarnation.send.next.val seq.LIMIT.val) * W + W ≤
+      (seq.LIMIT.val - min r1.incarnation.send.next.val seq.LIMIT.val) * W := by
+    calc (seq.LIMIT.val - min r2.incarnation.send.next.val seq.LIMIT.val) * W + W
+        = (seq.LIMIT.val - min r2.incarnation.send.next.val seq.LIMIT.val + 1) * W := by rw [Nat.add_mul, Nat.one_mul]
+      _ ≤ (seq.LIMIT.val - min r1.incarnation.send.next.val seq.LIMIT.val) * W := Nat.mul_le_mul_right W hsub_lt
+  cases r1.incarnation.keep_alive_owed <;> cases r2.incarnation.keep_alive_owed <;>
+    cases r1.incarnation.ack_owed <;> cases r2.incarnation.ack_owed <;> simp only [↓reduceIte, Bool.false_eq_true] <;> omega
 
 private theorem rowSendProgress_lt_of_syn_drop {Bf Rn : Type} (r1 r2 : conn.Conn Bf Rn)
     (hsyn : synUnsentBit r2 < synUnsentBit r1) :
@@ -165,22 +165,22 @@ private theorem rowSendProgress_lt_of_syn_drop {Bf Rn : Type} (r1 r2 : conn.Conn
   set W := 4 * (seq.LIMIT.val + 4)
   have hW_def : W = 4 * (seq.LIMIT.val + 4) := rfl
   have h2 := resendRank_lt r2
-  have hnx : seq.LIMIT.val - min r2.send.next.val seq.LIMIT.val ≤ seq.LIMIT.val := Nat.sub_le _ _
-  have hmul : (seq.LIMIT.val - min r2.send.next.val seq.LIMIT.val) * W ≤ seq.LIMIT.val * W :=
+  have hnx : seq.LIMIT.val - min r2.incarnation.send.next.val seq.LIMIT.val ≤ seq.LIMIT.val := Nat.sub_le _ _
+  have hmul : (seq.LIMIT.val - min r2.incarnation.send.next.val seq.LIMIT.val) * W ≤ seq.LIMIT.val * W :=
     Nat.mul_le_mul_right W hnx
   have htop : 1 * ((seq.LIMIT.val + 1) * W) = seq.LIMIT.val * W + W := by
     rw [Nat.one_mul, Nat.add_mul, Nat.one_mul]
-  cases r1.keep_alive_owed <;> cases r2.keep_alive_owed <;>
-    cases r1.ack_owed <;> cases r2.ack_owed <;> simp only [↓reduceIte, Bool.false_eq_true] <;> omega
+  cases r1.incarnation.keep_alive_owed <;> cases r2.incarnation.keep_alive_owed <;>
+    cases r1.incarnation.ack_owed <;> cases r2.incarnation.ack_owed <;> simp only [↓reduceIte, Bool.false_eq_true] <;> omega
 
 theorem refresh_cold_mask_spec {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row row' : conn.Conn B E)
     (h : conn.Conn.refresh_cold_mask iR iM eR eM row = ok row') :
-    row' = { row with cold_mask := row'.cold_mask } ∧
+    row' = { row with incarnation.cold_mask := row'.cold_mask } ∧
     (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
-      (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+      (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
   obtain ⟨mask, hmask, hdef⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM row
   rw [hmask] at h
   obtain rfl := ok_inj h
@@ -200,18 +200,16 @@ theorem check_retrans_r1_r2_burst_le {B E : Type}
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
   cases allow with
   | false =>
-    obtain ⟨_, _, _, _, hr1⟩ := hfalse rfl
+    obtain ⟨_, hr1⟩ := hfalse rfl
     rw [hr1]
     refine Or.inr ⟨rfl, Or.inr ⟨rfl, Or.inr ⟨rfl, ?_⟩⟩⟩
     unfold rowSendProgress resendRank
-    have hs : synUnsentBit { row with resend := conn.Resend.No } = synUnsentBit row := rfl
+    have hs : synUnsentBit { row with incarnation.resend := conn.Resend.No } = synUnsentBit row := rfl
     rw [hs]
-    cases hr : row.resend <;> simp only [hr] <;> omega
+    cases hr : row.incarnation.resend <;> simp only [hr] <;> omega
   | true =>
-    rcases htrue rfl with ⟨_, hr1⟩ | ⟨_, _, _, _, mask, hcm_eq, hr1⟩
-    · rw [hr1]; exact rowBurstLe_refl clk row
-    · rw [hr1]
-      refine Or.inr ⟨rfl, Or.inr ⟨by unfold tickingCount; rw [hcm_eq], Or.inr ⟨rfl, le_refl _⟩⟩⟩
+    rw [(htrue rfl).1]
+    exact rowBurstLe_refl clk row
 
 /-! ## 2. `plan_row` preserves `rowBurstLe` unconditionally -/
 
@@ -231,15 +229,15 @@ private theorem hold_burst_eq {B E : Type}
   obtain ⟨t, ht, h⟩ := bind_ok_inv h
   obtain ⟨t1, ht1, h⟩ := bind_ok_inv h
   obtain rfl := ok_inj h
-  have ht_fields : t.time_wait = row1.timers.time_wait ∧ t.idle = row1.timers.idle ∧
-      t.retransmit = row1.timers.retransmit ∧ t.ack = row1.timers.ack := by
+  have ht_fields : t.time_wait = row1.incarnation.timers.time_wait ∧ t.idle = row1.incarnation.timers.idle ∧
+      t.retransmit = row1.incarnation.timers.retransmit ∧ t.ack = row1.incarnation.timers.ack := by
     split at ht
     · simp only [lift, bind_ok] at ht
       obtain ⟨_, _, ht⟩ := bind_ok_inv ht
       obtain rfl := ok_inj ht; exact ⟨rfl, rfl, rfl, rfl⟩
     · obtain rfl := ok_inj ht; exact ⟨rfl, rfl, rfl, rfl⟩
-  have ht1_fields : t1.time_wait = row1.timers.time_wait ∧ t1.idle = row1.timers.idle ∧
-      t1.retransmit = row1.timers.retransmit ∧ t1.ack = row1.timers.ack := by
+  have ht1_fields : t1.time_wait = row1.incarnation.timers.time_wait ∧ t1.idle = row1.incarnation.timers.idle ∧
+      t1.retransmit = row1.incarnation.timers.retransmit ∧ t1.ack = row1.incarnation.timers.ack := by
     unfold conn.Timers.settle at ht1
     obtain ⟨_, _, ht1⟩ := bind_ok_inv ht1
     obtain ⟨_, _, ht1⟩ := bind_ok_inv ht1
@@ -248,10 +246,10 @@ private theorem hold_burst_eq {B E : Type}
     obtain rfl := ok_inj ht1
     exact ht_fields
   have hr1_eq : probeAnsBit row1 = probeAnsBit row ∧
-      row1.cold_mask = row.cold_mask ∧ row1.state = row.state ∧
-      row1.reopen = row.reopen ∧
-      row1.timers.time_wait = row.timers.time_wait ∧ row1.timers.idle = row.timers.idle ∧
-      row1.timers.retransmit = row.timers.retransmit ∧ row1.timers.ack = row.timers.ack ∧
+      row1.incarnation.cold_mask = row.incarnation.cold_mask ∧ row1.incarnation.state = row.incarnation.state ∧
+      row1.incarnation.tw_at_far = row.incarnation.tw_at_far ∧
+      row1.incarnation.timers.time_wait = row.incarnation.timers.time_wait ∧ row1.incarnation.timers.idle = row.incarnation.timers.idle ∧
+      row1.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧ row1.incarnation.timers.ack = row.incarnation.timers.ack ∧
       resetBit row1 = resetBit row ∧ rowSendProgress row1 = rowSendProgress row := by
     split at h1
     · obtain rfl := ok_inj h1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -303,16 +301,16 @@ theorem plan_row_burst_le {B E : Type}
       have hsyn1 : synUnsentBit row = 1 := by
         unfold user.Conn.syn_unsent at hbsyn
         unfold synUnsentBit
-        cases hi : row.isn with
+        cases hi : row.incarnation.isn with
         | Seated => simp [hi] at hbsyn
         | Due =>
           simp only [hi, bind_ok, ↓reduceIte] at hbsyn
-          cases hst : row.state <;> simp only [hst, bind_ok, Bool.false_eq_true, ↓reduceIte] at hbsyn ⊢
+          cases hst : row.incarnation.state <;> simp only [hst, bind_ok, Bool.false_eq_true, ↓reduceIte] at hbsyn ⊢
           · exact absurd (ok_inj hbsyn) (by decide)
           · exact absurd (ok_inj hbsyn) (by decide)
-          · have hm : row.send.max = row.send.iss := by simpa using ok_inj hbsyn
+          · have hm : row.incarnation.send.max = row.incarnation.send.iss := by simpa using ok_inj hbsyn
             simp [hm]
-          · have hm : row.send.max = row.send.iss := by simpa using ok_inj hbsyn
+          · have hm : row.incarnation.send.max = row.incarnation.send.iss := by simpa using ok_inj hbsyn
             simp [hm]
           all_goals exact absurd (ok_inj hbsyn) (by decide)
       unfold seat_syn_iss at hrow1
@@ -322,38 +320,42 @@ theorem plan_row_burst_le {B E : Type}
       unfold user.Conn.seat_iss at hseat
       simp only [lift, bind_ok] at hseat
       obtain ⟨start, _, hseat⟩ := bind_ok_inv hseat
-      have hseat_f : row_s.state = row.state ∧ row_s.reopen = row.reopen ∧
-          row_s.probe_answered = row.probe_answered ∧ row_s.cold_mask = row.cold_mask ∧
-          row_s.timers = row.timers ∧ row_s.reset = row.reset ∧
-          row_s.isn = conn.Isn.Seated := by
+      have hseat_f : row_s.incarnation.state = row.incarnation.state ∧ row_s.reopen = row.reopen ∧
+          row_s.incarnation.tw_at_far = row.incarnation.tw_at_far ∧
+          row_s.incarnation.probe_answered = row.incarnation.probe_answered ∧ row_s.incarnation.cold_mask = row.incarnation.cold_mask ∧
+          row_s.incarnation.timers = row.incarnation.timers ∧ row_s.reset = row.reset ∧
+          row_s.incarnation.isn = conn.Isn.Seated := by
         split at hseat
         · obtain ⟨_, _, hseat⟩ := bind_ok_inv hseat
-          obtain rfl := ok_inj hseat; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-        · obtain rfl := ok_inj hseat; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          obtain rfl := ok_inj hseat; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        · obtain rfl := ok_inj hseat; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       obtain ⟨tso, _, hrow1⟩ := bind_ok_inv hrow1
       obtain rfl := ok_inj hrow1
-      have hpa_eq : probeAnsBit { row_s with send_cold := { row_s.send_cold with ts_offset := tso } } = probeAnsBit row := by
-        unfold probeAnsBit; rw [hseat_f.2.1, hseat_f.2.2.1]
-      have htc_eq : tickingCount clk { row_s with send_cold := { row_s.send_cold with ts_offset := tso } } = tickingCount clk row := by
-        unfold tickingCount; rw [hseat_f.2.2.2.1, hseat_f.1, hseat_f.2.1, hseat_f.2.2.2.2.1]
-      have hrst_eq : resetBit { row_s with send_cold := { row_s.send_cold with ts_offset := tso } } = resetBit row := by
-        unfold resetBit; rw [hseat_f.2.2.2.2.2.1]
-      have hsyn2 : synUnsentBit { row_s with send_cold := { row_s.send_cold with ts_offset := tso } } = 0 := by
-        unfold synUnsentBit; simp [hseat_f.2.2.2.2.2.2]
+      obtain ⟨state, reopen, far, probe, cold, timers, reset, seated⟩ := hseat_f
+      have hpa_eq : probeAnsBit { row_s with incarnation.send_cold.ts_offset := tso } = probeAnsBit row := by
+        unfold probeAnsBit
+        rw [reopen, probe]
+      have htc_eq : tickingCount clk { row_s with incarnation.send_cold.ts_offset := tso } = tickingCount clk row := by
+        unfold tickingCount
+        rw [cold, state, far, timers]
+      have hrst_eq : resetBit { row_s with incarnation.send_cold.ts_offset := tso } = resetBit row := by
+        unfold resetBit
+        rw [reset]
+      have hsyn2 : synUnsentBit { row_s with incarnation.send_cold.ts_offset := tso } = 0 := by
+        unfold synUnsentBit
+        simp [seated]
       refine Or.inr ⟨hpa_eq, Or.inr ⟨htc_eq, Or.inr ⟨hrst_eq,
         Nat.le_of_lt (rowSendProgress_lt_of_syn_drop row _ (by rw [hsyn1, hsyn2]; exact Nat.zero_lt_one))⟩⟩⟩
   obtain ⟨pl, _, h⟩ := bind_ok_inv h
   cases pl with
   | Segment p =>
-    by_cases hret : p.seq < row1.send.max
+    by_cases hret : p.seq < row1.incarnation.send.max
     · simp only [hret, ↓reduceIte, lift, bind_ok] at h
       by_cases htxt : ((decide (p.text > 0#u64) || ((p.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true)
       · simp only [htxt, ↓reduceIte] at h
         obtain ⟨⟨allow, row2⟩, hchk, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
         have h2_le : rowBurstLe clk row row2 :=
           rowBurstLe_trans h1_le (check_retrans_r1_r2_burst_le iR iM eR eM clk now row1 row2 allow hchk)
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
         cases allow with
         | true =>
           simp only [↓reduceIte] at h
@@ -373,9 +375,9 @@ theorem plan_row_burst_le {B E : Type}
           simp only [Bool.false_eq_true, ↓reduceIte] at h
           obtain ⟨reached, _, h⟩ := bind_ok_inv h
           obtain ⟨timers, settled, h⟩ := bind_ok_inv h
-          have timerFields := denied_persist_timers row2.timers timers reached settled
+          have timerFields := denied_persist_timers row2.incarnation.timers timers reached settled
           have tailLe (owes : Bool) (at_ : U64) : rowBurstLe clk row2
-              { row2 with owes := owes, now := at_, timers := timers } := by
+              { row2 with owes := owes, now := at_, incarnation.timers := timers } := by
             rcases timerFields with rfl | ⟨_, rfl⟩ <;> exact rowBurstLe_refl clk row2
           obtain ⟨ack, _, h⟩ := bind_ok_inv h
           cases ack with
