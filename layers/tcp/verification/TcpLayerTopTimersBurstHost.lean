@@ -405,14 +405,14 @@ structure BurstRowWf {Bf Rn : Type}
         ∀ r ∈ TcpLayerSackInv.boardOf (lw.view row.sacked.rows) row.sacked.len, r.2 ≤ row.send.max.val)
   now_le : row.now.val ≤ clk.val
 
-private theorem kaDeadline_eq_keepAliveDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) :
+theorem kaDeadline_eq_keepAliveDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) :
     kaDeadline row = keepAliveDeadline row := by
   unfold kaDeadline keepAliveDeadline
   simp only [conn.Conn.state, conn.Conn.keep_alive_owed, conn.Conn.keep_alive_ms,
     conn.Conn.send, conn.Conn.keep_alive_from, conn.Conn.probes_unanswered, conn.Conn.rtt]
   cases row.incarnation.state <;> cases row.incarnation.keep_alive_owed <;> simp
 
-private theorem utDeadline_eq_userTimeoutDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn)
+theorem utDeadline_eq_userTimeoutDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn)
     (hiss_una : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val) :
     utDeadline row = userTimeoutDeadline row := by
   unfold utDeadline userTimeoutDeadline
