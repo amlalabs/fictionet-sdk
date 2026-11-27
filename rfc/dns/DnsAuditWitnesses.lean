@@ -1850,4 +1850,195 @@ theorem q1_neg_wildcard_cname_nx_any_nodata :
 #print axioms q1_pos_wildcard_cname_any_stop
 #print axioms q1_neg_wildcard_cname_nx_any_nodata
 
+
+/-! ### A later DNAME overflow gives the chain's RCODE
+
+RFC 6672 2.2: a substitution longer than 255 octets gives YXDOMAIN. RFC
+6604 3: the RCODE of a chain is that of its last name. When the name a
+DNAME redirects reaches a second DNAME whose substitution overflows, the
+earlier step keeps its DNAME and synthesized CNAME and the response is
+YXDOMAIN; a YXDOMAIN with no such later DNAME still fails. -/
+
+theorem wireLength_cons (l : Label) (ls : Name) : Name.wireLength (l :: ls) = l.length + 1 + Name.wireLength ls := rfl
+
+theorem wireLength_canon : ∀ n : Name, Name.wireLength (Name.canon n) = Name.wireLength n
+  | [] => rfl
+  | l :: ls => by
+    show (Label.canon l).length + 1 + Name.wireLength (Name.canon ls) = l.length + 1 + Name.wireLength ls
+    rw [wireLength_canon ls]; simp [Label.canon]
+
+theorem wireLength_congr {a b : Name} (h : Name.Equiv a b) : Name.wireLength a = Name.wireLength b := by
+  rw [← wireLength_canon a, ← wireLength_canon b]; exact congrArg _ h
+
+/-- Whether a substitution overflows does not depend on the case of the
+name. -/
+theorem dnameSubstitute_yx_congr {a b : Name} (o t : Name) (h : Name.Equiv a b) :
+    a.dnameSubstitute o t = .yxdomain ↔ b.dnameSubstitute o t = .yxdomain := by
+  have hc : a.map Label.canon = b.map Label.canon := h
+  have hlen : a.length = b.length := by
+    have := congrArg List.length hc; simpa using this
+  have hdrop : ∀ k, Name.canon (a.drop k) = Name.canon (b.drop k) := fun k => by
+    unfold Name.canon; rw [List.map_drop, List.map_drop, hc]
+  have hwl : ∀ k, Name.wireLength (a.take k ++ t) = Name.wireLength (b.take k ++ t) := fun k => by
+    apply wireLength_congr
+    show Name.canon (a.take k ++ t) = Name.canon (b.take k ++ t)
+    unfold Name.canon; rw [List.map_append, List.map_append, List.map_take, List.map_take, hc]
+  rw [Name.dnameSubstitute_overflow, Name.dnameSubstitute_overflow]
+  unfold Name.dnameReplacement
+  simp only [hlen, hdrop]
+  split
+  · constructor
+    · rintro ⟨x, hx, hl⟩; simp only [Option.some.injEq] at hx; subst hx
+      exact ⟨_, rfl, by rw [← hwl]; exact hl⟩
+    · rintro ⟨x, hx, hl⟩; simp only [Option.some.injEq] at hx; subst hx
+      exact ⟨_, rfl, by rw [hwl]; exact hl⟩
+  · simp
+
+/-- A name of 255 octets: three labels of 63 octets and one of 61. -/
+@[simp] def longN : Name :=
+  nm ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]
+/-- `t.ex. DNAME` the long name. -/
+@[simp] def dname2RR : RR := ⟨targetN, 39, 1, 300, .fields [] [longN] []⟩
+@[simp] def yxZoneData : List RR := [soaRR, ns1RR, nsA, dnameRR, dname2RR]
+/-- YXDOMAIN to `a.d.ex. A`: the DNAME `d.ex.`, the CNAME it gives
+`a.d.ex. -> a.t.ex.`, and the DNAME `t.ex.` whose substitution of `a.t.ex.`
+overflows. -/
+@[simp] def rDnameYx2 : Message :=
+  ⟨hdr 103 true 0 true false 6, [dnameQ], [dnameRR, dnameSynthCname, dname2RR], [], []⟩
+/-- YXDOMAIN to `a.d.ex. A` with the redirect `a.d.ex. -> a.t.ex.` and no
+DNAME that overflows. -/
+@[simp] def rDnameYxBad : Message :=
+  ⟨hdr 103 true 0 true false 6, [dnameQ], [dnameRR, dnameSynthCname, dnameTargetA], [], []⟩
+
+theorem answerName_dnameYx2 : ∀ n, AnswerName dnameQ rDnameYx2.answer 1 n →
+    Name.Equiv n dnameSubN ∨ Name.Equiv n dnameSynthTargetN := by
+  intro n h
+  induction h with
+  | question _ he => exact Or.inl he
+  | cname r _ hr _ ht hrd _ =>
+    simp [rDnameYx2] at hr
+    rcases hr with rfl | rfl | rfl
+    · simp at ht
+    · cases hrd; exact Or.inr rfl
+    · simp at ht
+  | equiv _ _ _ he ih =>
+    rcases ih with h1 | h1
+    · exact Or.inl (he.symm.trans h1)
+    · exact Or.inr (he.symm.trans h1)
+
+/-- `a.d.ex.` (and every name Equiv to it) is redirected by `d.ex. DNAME
+t.ex.` to a name Equiv to `a.t.ex.`. -/
+theorem dname_sub_redirect {n : Name} (heq : Name.Equiv n dnameSubN) :
+    n.dnameSubstitute dnameOwnerN targetN = .redirected (n.take 1 ++ targetN) ∧
+      Name.Equiv dnameSynthTargetN (n.take 1 ++ targetN) := by
+  have hnc : Name.canon n = Name.canon dnameSubN := heq
+  have hlen : n.length = 3 := by
+    have := congrArg List.length hnc; simpa [Name.canon] using this
+  constructor
+  · rcases n with _ | ⟨l0, _ | ⟨l1, _ | ⟨l2, _ | _⟩⟩⟩
+    · simp at hlen
+    · simp at hlen
+    · simp at hlen
+    · have hc : [Label.canon l0, Label.canon l1, Label.canon l2] = [[97], [100], [101, 120]] :=
+        hnc.trans (by decide)
+      simp only [List.cons.injEq] at hc
+      obtain ⟨hl0, hl1, hl2, -⟩ := hc
+      have hl0len : l0.length = 1 := by
+        have := congrArg List.length hl0; simpa [Label.canon] using this
+      have hd1 : Label.canon [100] = [100] := by decide
+      have hd2 : Label.canon [101, 120] = [101, 120] := by decide
+      simp [Name.dnameSubstitute, Name.dnameReplacement, dnameOwnerN, targetN, nm, asciiLabel,
+        Name.wireLength, Name.canon, hl1, hl2, hd1, hd2, hl0len]
+    · simp at hlen
+  · have htake1 : Name.canon (n.take 1) = Name.canon (dnameSubN.take 1) := by
+      unfold Name.canon; rw [List.map_take, List.map_take]; exact congrArg (List.take 1) hnc
+    show Name.canon dnameSynthTargetN = Name.canon (n.take 1 ++ targetN)
+    have happ : Name.canon (n.take 1 ++ targetN) = Name.canon (n.take 1) ++ Name.canon targetN :=
+      List.map_append ..
+    rw [happ, htake1]; decide
+
+/-- Q-yx positive: `a.d.ex. A` in the zone with `d.ex. DNAME t.ex.` and
+`t.ex. DNAME` a 255-octet name: YXDOMAIN with both DNAMEs and the CNAME
+`a.d.ex. -> a.t.ex.` meets `ZoneWildcardRules`. -/
+theorem qyx_pos_two_hop : ZoneWildcardRules zone 1 yxZoneData qDname rDnameYx2 := by
+  have hyx : dnameSynthTargetN.dnameSubstitute targetN longN = .yxdomain := by decide
+  have hreach : AnswerName dnameQ rDnameYx2.answer 1 dnameSynthTargetN :=
+    .cname dnameSynthCname dnameSynthTargetN (by simp) rfl rfl rfl (.question _ rfl) (by decide) (by decide)
+  intro qn hqn _ n han _
+  simp at hqn; subst hqn
+  rcases answerName_dnameYx2 n han with heq | heq
+  · have hdm : zone.DnameMatch 1 yxZoneData n := by
+      refine ⟨dnameRR, by simp, rfl, rfl, by decide, ?_, ?_⟩
+      · unfold Name.AtOrBelow; rw [show Name.canon n = Name.canon dnameSubN from heq]; decide
+      · intro h; exact absurd (heq.symm.trans h) (by decide)
+    refine ⟨?_, fun _ hnd => absurd hdm hnd, fun hex => absurd ((nameExists_congr heq).mp hex) (by decide)⟩
+    intro _ d hd _ hdt _ hnb _ tgt htg
+    simp [yxZoneData] at hd
+    rcases hd with rfl | rfl | rfl | rfl | rfl <;> simp at hdt
+    · simp at htg; subst htg
+      obtain ⟨hsub, hn'eq⟩ := dname_sub_redirect heq
+      change (n.dnameSubstitute dnameOwnerN targetN = .yxdomain → _) ∧
+        (∀ n', n.dnameSubstitute dnameOwnerN targetN = .redirected n' → _)
+      rw [hsub]
+      refine ⟨(fun h => by cases h), fun n' hn' => ?_⟩
+      cases hn'
+      refine ⟨Or.inr (Or.inr ⟨rfl, dname2RR, by simp, rfl, rfl, dnameSynthTargetN, hreach, by decide,
+          by decide, longN, rfl, hyx⟩), rfl, ⟨dnameRR, by simp, sameRR_refl _⟩,
+        ⟨dnameSynthCname, by simp, heq.symm, ⟨rfl, rfl, rfl, targetN, dnameSynthTargetN, rfl, rfl,
+          dnameSynthTargetN, by decide, rfl⟩, rfl⟩⟩
+    · exfalso
+      have : Name.AtOrBelow dnameSubN targetN := by
+        unfold Name.AtOrBelow at hnb ⊢; rw [← show Name.canon n = Name.canon dnameSubN from heq]; exact hnb
+      revert this; decide
+  · have hdm : zone.DnameMatch 1 yxZoneData n := by
+      refine ⟨dname2RR, by simp, rfl, rfl, by decide, ?_, ?_⟩
+      · unfold Name.AtOrBelow; rw [show Name.canon n = Name.canon dnameSynthTargetN from heq]; decide
+      · intro h; exact absurd (heq.symm.trans h) (by decide)
+    refine ⟨?_, fun _ hnd => absurd hdm hnd, fun hex => absurd ((nameExists_congr heq).mp hex) (by decide)⟩
+    intro _ d hd _ hdt _ hnb _ tgt htg
+    simp [yxZoneData] at hd
+    rcases hd with rfl | rfl | rfl | rfl | rfl <;> simp at hdt
+    · exfalso
+      have : Name.AtOrBelow dnameSynthTargetN dnameOwnerN := by
+        unfold Name.AtOrBelow at hnb ⊢; rw [← show Name.canon n = Name.canon dnameSynthTargetN from heq]
+        exact hnb
+      revert this; decide
+    · simp at htg; subst htg
+      have hyxn : n.dnameSubstitute targetN longN = .yxdomain :=
+        (dnameSubstitute_yx_congr targetN longN heq).mpr hyx
+      refine ⟨fun _ => ⟨rfl, rfl, dname2RR, by simp, sameRR_refl _⟩, fun n' hn' => ?_⟩
+      exact absurd (hyxn.symm.trans hn') (by simp)
+
+/-- Q-yx negative: YXDOMAIN to `a.d.ex. A` in the zone with only `d.ex.
+DNAME t.ex.`, whose redirect of `a.d.ex.` does not overflow, fails
+`ZoneWildcardRules`, though the answer holds the DNAME, the synthesized CNAME
+and `a.t.ex.`'s A RR. -/
+theorem qyx_neg_unjustified : ¬ ZoneWildcardRules zone 1 dnameZoneData qDname rDnameYxBad := by
+  intro h
+  obtain ⟨hsub, -⟩ := dname_sub_redirect (n := dnameSubN) rfl
+  have h1 := ((h dnameQ (by simp) rfl dnameSubN (.question _ rfl) (by decide)).1 (by decide)
+    dnameRR (by simp) rfl rfl (by decide) (by decide) (by decide) targetN rfl).2 _ hsub
+  rcases h1.1 with hr | hr | ⟨-, d2, hd2, ht2, -, n2, han2, hb2, -, t2, hr2, hy2⟩
+  · exact absurd hr (by decide)
+  · exact absurd hr (by decide)
+  · simp [rDnameYxBad] at hd2
+    rcases hd2 with rfl | rfl | rfl <;> simp at ht2
+    simp at hr2; subst hr2
+    have hreach : ∀ n, AnswerName dnameQ rDnameYxBad.answer 1 n →
+        Name.Equiv n dnameSubN ∨ Name.Equiv n dnameSynthTargetN := answerName_dname
+    rcases hreach n2 han2 with heq | heq
+    · have := (dnameSubstitute_yx_congr dnameOwnerN targetN heq).mp hy2
+      revert this; decide
+    · have : Name.AtOrBelow dnameSynthTargetN dnameOwnerN := by
+        unfold Name.AtOrBelow at hb2 ⊢; rw [← show Name.canon n2 = Name.canon dnameSynthTargetN from heq]
+        exact hb2
+      revert this; decide
+
+#print axioms dnameSubstitute_yx_congr
+#print axioms qyx_pos_two_hop
+#print axioms qyx_neg_unjustified
+
 end Dns.AuditWitnesses
