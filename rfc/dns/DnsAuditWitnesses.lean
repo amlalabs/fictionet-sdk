@@ -55,7 +55,7 @@ attribute [local simp] Message.records Message.additionalRRs Message.opt? Messag
 
 theorem auditZoneStructure : ZoneStructure zone 1 auditZoneData := by
   refine ⟨by decide, ⟨ns1RR, by simp, rfl, rfl, rfl⟩, ⟨soaRR, by simp, rfl, rfl, rfl, ?_⟩,
-    fun c hc => by simp at hc, List.Pairwise.nil, ?_, ?_⟩
+    fun c hc => by simp at hc, List.Pairwise.nil, ?_, ?_, ?_⟩
   · intro r hr _ _ ht
     simp [auditZoneData] at hr
     rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp at ht
@@ -65,6 +65,9 @@ theorem auditZoneStructure : ZoneStructure zone 1 auditZoneData := by
     rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp at ht
     exact absurd rfl hne
   · intro a ha ht
+    simp [auditZoneData] at ha
+    rcases ha with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp at ht
+  · intro a ha _ ht
     simp [auditZoneData] at ha
     rcases ha with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp at ht
 
@@ -900,7 +903,7 @@ witness exercising each fixed rule's real branch. -/
 
 theorem zsGone : ZoneStructure zone 1 zdataGone := by
   refine ⟨by decide, ⟨ns1RR, by simp, rfl, rfl, rfl⟩, ⟨soaRR, by simp, rfl, rfl, rfl, ?_⟩,
-    fun c hc => by simp at hc, List.Pairwise.nil, ?_, ?_⟩
+    fun c hc => by simp at hc, List.Pairwise.nil, ?_, ?_, ?_⟩
   · intro r hr _ _ ht
     simp [zdataGone] at hr
     rcases hr with rfl | rfl | rfl | rfl <;> simp at ht
@@ -910,6 +913,9 @@ theorem zsGone : ZoneStructure zone 1 zdataGone := by
     rcases hr with rfl | rfl | rfl | rfl <;> simp at ht
     exact absurd rfl hne
   · intro a ha ht
+    simp [zdataGone] at ha
+    rcases ha with rfl | rfl | rfl | rfl <;> simp at ht
+  · intro a ha _ ht
     simp [zdataGone] at ha
     rcases ha with rfl | rfl | rfl | rfl <;> simp at ht
 
@@ -1092,7 +1098,7 @@ theorem n3_neg_lie_and_status :
 
 theorem zsAlias : ZoneStructure zone 1 zdataAlias := by
   refine ⟨by decide, ⟨ns1RR, by simp, rfl, rfl, rfl⟩, ⟨soaRR, by simp, rfl, rfl, rfl, ?_⟩,
-    fun c hc => by simp at hc, List.Pairwise.nil, ?_, ?_⟩
+    fun c hc => by simp at hc, List.Pairwise.nil, ?_, ?_, ?_⟩
   · intro r hr _ _ ht
     simp [zdataAlias] at hr
     rcases hr with rfl | rfl | rfl | rfl | rfl <;> simp at ht
@@ -1102,6 +1108,9 @@ theorem zsAlias : ZoneStructure zone 1 zdataAlias := by
     rcases hr with rfl | rfl | rfl | rfl | rfl <;> simp at ht
     exact absurd rfl hne
   · intro a ha ht
+    simp [zdataAlias] at ha
+    rcases ha with rfl | rfl | rfl | rfl | rfl <;> simp at ht
+  · intro a ha _ ht
     simp [zdataAlias] at ha
     rcases ha with rfl | rfl | rfl | rfl | rfl <;> simp at ht
 

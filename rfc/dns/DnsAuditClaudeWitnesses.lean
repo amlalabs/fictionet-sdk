@@ -47,7 +47,7 @@ theorem soa_required : AuthorityRequired qAn rAnNx soaSent :=
 
 theorem dnameZoneStructure : ZoneStructure zone 1 dnameZoneData := by
   refine ⟨by decide, ⟨ns1RR, by simp, rfl, rfl, rfl⟩, ⟨soaRR, by simp, rfl, rfl, rfl, ?_⟩,
-    fun c hc => by simp at hc, List.Pairwise.nil, ?_, ?_⟩
+    fun c hc => by simp at hc, List.Pairwise.nil, ?_, ?_, ?_⟩
   · intro r hr _ _ ht
     simp [dnameZoneData] at hr
     rcases hr with rfl | rfl | rfl | rfl | rfl <;> simp at ht
@@ -57,6 +57,9 @@ theorem dnameZoneStructure : ZoneStructure zone 1 dnameZoneData := by
     rcases hr with rfl | rfl | rfl | rfl | rfl <;> simp at ht
     exact absurd rfl hne
   · intro a ha ht
+    simp [dnameZoneData] at ha
+    rcases ha with rfl | rfl | rfl | rfl | rfl <;> simp at ht
+  · intro a ha _ ht
     simp [dnameZoneData] at ha
     rcases ha with rfl | rfl | rfl | rfl | rfl <;> simp at ht
 
