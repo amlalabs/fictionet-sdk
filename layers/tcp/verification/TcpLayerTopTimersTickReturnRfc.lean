@@ -21,7 +21,7 @@ R1 negative advice (and the R1 report the first time with reports on) and the ex
   (`r2_r1_prefix_rfc` when the report is fresh, `r2_negAdv_rfc` when it is not).
 
 The unanswered-probe premise is `hsyn_pa` (no answered probe while SND.UNA = ISS).
-The SYN stall clock and first transmission agree by the actual send-state fold.
+The SYN stall clock includes a retained first lower handoff when one occurred.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -134,7 +134,6 @@ theorem r2ToListen_cond (now : U64)
     (hmax : row.send.una.val < row.send.max.val)
     (hdiff : row.send.max.val - row.send.una.val ≤ 1073741826)
     (huna_since_le : row.retrans.una_since.val ≤ now.val)
-    (hprobe_since_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)
     (hr2s : row.retrans.r2_syn_ms = 180000#u64)
     (hsyn_no_pa : row.send.una = row.send.iss → probesAnswered inc.agreed inc.proto = false)
     (hut_false : userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false)
@@ -145,20 +144,64 @@ theorem r2ToListen_cond (now : U64)
       (∀ j, i < j → j < (entries inc.log).length → ∀ e', (entries inc.log)[j]? = some e' →
         (match e' with | .timerExpired _ => False | _ => True)) →
       (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) i ≤ (now.val : Rat))
+    (logicalClock : ordinaryRtoStallSince inc.agreed (entries inc.log)
+      (UInt32.ofNat row.send.una.val) = some row.retrans.una_since.val)
     (hcount : 4 ≤ retransmissionTimeouts inc.agreed
       (entries inc.log ++ [.timerExpired now.val]) (UInt32.ofNat row.send.una.val))
     (hr2_hit : R2Hit row now) :
     TimerCloseCond tcpEndpointConfig inc.agreed (entries inc.log) now.val .r2ToListen := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial
-  have hntw : row.state ≠ conn.State.TimeWait := by rw [hst]; exact fun h => by cases h
   have hiss : row.send.iss.val ≤ row.send.una.val := Nat.le_of_eq (congrArg UScalar.val huna_iss.symm)
-  have h := TcpLayerTopTimersRtoRfc.r2_timeout_close_rfc now hrm hft hntw hiss hmax hdiff
-    huna_since_le hprobe_since_le hr2s (synAcked_iff hrm hst huna_iss hmax)
-    hsyn_no_pa hut_false hece_ok hcount
-    ⟨hr2_hit.1, hr2_hit.2.2.1, hr2_hit.2.2.2⟩
-  have h2 := h.2
-  simp only [TimerCloseCond] at h2 ⊢
-  exact ⟨h2, phase_syn_recv hrm hst, hpass⟩
+  let y := UInt32.ofNat row.send.una.val
+  let tr := entries inc.log
+  have owns := TcpLayerTopTimersTickRow.earliestOutstanding_of_row hrm hft hiss
+    (Nat.le_of_lt hmax) hdiff
+  rw [ite_eq_left hmax] at owns
+  change earliestOutstanding inc.agreed (proj tr) = some y at owns
+  have oldest : earliestRtoPosition inc.agreed tr = some y := by simp [earliestRtoPosition, owns]
+  have unacked := (synAcked_iff hrm hst huna_iss hmax).mpr huna_iss
+  have unacked' : (sndState inc.agreed (proj (tr ++ [.timerExpired now.val]))).synAcked = false := by
+    rw [TcpLayerTopTimersTickRfc.proj_snoc_timerExpired]
+    exact unacked
+  have clock' : ordinaryRtoStallSince inc.agreed (tr ++ [.timerExpired now.val]) y =
+      some row.retrans.una_since.val := by
+    rw [TcpLayerTopTimersCloseRfc.snoc_timerExpired_ordinaryRtoStallSince _ _ _ _
+      (TcpLayerTopTimersUserTimeout.outstanding_of_earliestOutstanding owns)]
+    exact logicalClock
+  have hlimit : (180000#u64).val = 180000 := rfl
+  have finite : (180000#u64) ≠ seq.FAR := by
+    intro eq
+    have values := congrArg UScalar.val eq
+    rw [TcpLayerTopTimersTickRow.seq_FAR_nat, hlimit] at values
+    omega
+  have threshold : (thresholds tcpEndpointConfig inc.agreed tr y).2 =
+      some (.timeoutsAndElapsed 4 180000) := by
+    have read := TcpLayerTopTimersRtoRfc.thresholds_of_row hrm hft hiss hmax hr2s
+      (synAcked_iff hrm hst huna_iss hmax)
+    change (thresholds tcpEndpointConfig inc.agreed tr y).2 = _
+    rw [read]
+    simp only [huna_iss, decide_true, ↓reduceIte, hr2s, finite, hlimit]
+  have elapsed : row.retrans.una_since.val + 180000 ≤ now.val := by
+    have read := hr2_hit.2.2.2.1
+    simp only [huna_iss, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true,
+      ↓reduceIte, hr2s, hlimit] at read
+    omega
+  refine ⟨⟨hut_false, ⟨y, .timeoutsAndElapsed 4 180000, hsyn_no_pa huna_iss,
+    oldest, threshold, ?_, ?_⟩, ?_⟩, phase_syn_recv hrm hst, hpass⟩
+  · rw [reached_timeoutsAndElapsed, reached_elapsed_of_syn_unacked _ _ _ _ _ unacked', clock']
+    change (decide (4 ≤ retransmissionTimeouts inc.agreed (tr ++ [.timerExpired now.val]) y) &&
+      decide (row.retrans.una_since.val + 180000 ≤ now.val)) = true
+    rw [decide_eq_true hcount, decide_eq_true elapsed]
+    rfl
+  · intro _ first since
+    rw [clock'] at since
+    obtain rfl := Option.some.inj since
+    exact elapsed
+  · intro i x m read process echo marked fresh c current small later
+    apply hece_ok i x m read process echo marked fresh c current small
+    intro j earlier within entry atIndex
+    have active := later j earlier within entry atIndex
+    cases entry <;> exact active
 
 /-- **The entries of an R2 return meet the endpoint rules.** -/
 theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
@@ -170,7 +213,6 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
     (hmax : row.send.una.val < row.send.max.val)
     (hdiff : row.send.max.val - row.send.una.val ≤ 1073741826)
     (huna_since_le : row.retrans.una_since.val ≤ now.val)
-    (hprobe_since_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)
     (hr2s : row.retrans.r2_syn_ms = 180000#u64)
     (hsyn_no_pa : row.send.una = row.send.iss → probesAnswered inc.agreed inc.proto = false)
     (hut_false : userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false)
@@ -181,6 +223,8 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
       (∀ j, i < j → j < (entries inc.log).length → ∀ e', (entries inc.log)[j]? = some e' →
         (match e' with | .timerExpired _ => False | _ => True)) →
       (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) i ≤ (now.val : Rat))
+    (logicalClock : ordinaryRtoStallSince inc.agreed (entries inc.log)
+      (UInt32.ofNat row.send.una.val) = some row.retrans.una_since.val)
     (hcount : 4 ≤ retransmissionTimeouts inc.agreed
       (entries inc.log ++ [.timerExpired now.val]) (UInt32.ofNat row.send.una.val))
     (hr2_hit : R2Hit row now)
@@ -197,12 +241,19 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
   have hiss : row.send.iss.val ≤ row.send.una.val := Nat.le_of_eq (congrArg UScalar.val huna_iss.symm)
   have hsa := synAcked_iff hrm hst huna_iss hmax
   have hcond := r2ToListen_cond now hrm hst hpass huna_iss hmax hdiff huna_since_le
-    hprobe_since_le hr2s hsyn_no_pa hut_false hece_ok hcount hr2_hit
+    hr2s hsyn_no_pa hut_false hece_ok logicalClock hcount hr2_hit
   have hph := phase_syn_recv hrm hst
   have htw : timeWait inc.agreed inc.proto = false := by
     have h := (hrm.state_sync hft).1; rw [hst] at h; exact h
   have hla : lastAck inc.agreed inc.proto = false := by
     have h := (hrm.state_sync hft).2.2.1; rw [hst] at h; exact h
+  have heo := TcpLayerTopTimersTickRow.earliestOutstanding_of_row hrm hft hiss
+    (Nat.le_of_lt hmax) hdiff
+  rw [ite_eq_left hmax] at heo
+  change earliestOutstanding inc.agreed (proj (entries inc.log)) =
+    some (UInt32.ofNat row.send.una.val) at heo
+  have wirePosition := TcpLayerTopTimersTickCloseR2Rfc.wirePosition_of_earliestOutstanding
+    inc.agreed (entries inc.log) heo
   -- the R1 prefix: negative advice, and the report when fresh
   obtain ⟨pfx, hpfx, htr1, hno1, hproj1, ht1, hcond1, hab⟩ : ∃ pfx : List (Entry Msg),
       retAll now.val fresh = pfx ++ timerCloseEntries now.val .r2ToListen ∧
@@ -218,20 +269,13 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
     | false =>
       obtain ⟨h1, h2, h3, h4, _, h6⟩ := TcpLayerTopTimersTickCloseR2Rfc.r2_negAdv_rfc
         (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-        inc.start.isReopened now.val htr0 hrm.no_pending_obl htimes
+        inc.start.isReopened now.val htr0 hrm.no_pending_obl htimes wirePosition
       exact ⟨[.negativeAdvice now.val], rfl, h1, h2, h3, h4, h6 .r2ToListen (Or.inr rfl) hcond, rfl⟩
     | true =>
-      have heo := TcpLayerTopTimersTickRow.earliestOutstanding_of_row hrm hft hiss
-        (Nat.le_of_lt hmax) hdiff
-      rw [ite_eq_left hmax] at heo
-      change earliestOutstanding inc.agreed (proj (entries inc.log)) =
-        some (UInt32.ofNat row.send.una.val) at heo
       have hth := TcpLayerTopTimersRtoRfc.thresholds_of_row hrm hft hiss hmax hr2s hsa
-      have hsSyn : zeroWindowRegime inc.agreed (proj (entries inc.log)) = false := by
-        change zeroWindowRegime inc.agreed inc.proto = false
-        unfold zeroWindowRegime
-        rw [hsa.mpr huna_iss]
-        rfl
+      have position : earliestRtoPosition inc.agreed (entries inc.log) =
+          some (UInt32.ofNat row.send.una.val) := by
+        simp [earliestRtoPosition, heo]
       have hr1c : ∃ y, outstanding (sndState inc.agreed (proj (entries inc.log))) y = true ∧
           reached inc.agreed (entries inc.log) y now.val
             (thresholds tcpEndpointConfig inc.agreed (entries inc.log) y).1 = true ∧
@@ -242,12 +286,13 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
         rw [hth]
         change decide (3 ≤ retransmissionTimeouts inc.agreed (entries inc.log)
           (UInt32.ofNat row.send.una.val)) = true
-        rw [retransmissionTimeouts_snoc_timeout, heo, hsSyn] at hcount
-        simp only [bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hcount
-        exact decide_eq_true (by omega)
+        rw [retransmissionTimeouts_snoc_timeout, position] at hcount
+        simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hcount
+        apply decide_eq_true
+        split at hcount <;> omega
       obtain ⟨h1, h2, h3, h4, _, h6⟩ := TcpLayerTopTimersTickBridges.r2_r1_prefix_rfc
         (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig inc.agreed
-        (entries inc.log) inc.start.isReopened now.val htr0 hrm.no_pending_obl htimes hr1c
+        (entries inc.log) inc.start.isReopened now.val htr0 hrm.no_pending_obl htimes hr1c wirePosition
       exact ⟨[.negativeAdvice now.val, .report now.val .excessiveRetransmission], rfl, h1, h2, h3,
         h4, h6 .r2ToListen (Or.inr rfl) hcond, rfl⟩
   have hno_abort : (entries inc.log ++ pfx).any Entry.abortCall = false := by
@@ -271,3 +316,5 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
 end
 
 end TcpLayerTopTimersTickReturnRfc
+
+#print axioms TcpLayerTopTimersTickReturnRfc.return_entries_rfc
