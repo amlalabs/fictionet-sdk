@@ -1248,58 +1248,20 @@ private theorem check_retrans_r1_r2_preserves_wf {B E : Type}
     (hwf : BurstRowWf lwE clk row)
     (h : arrive.Conn.check_retrans_r1_r2 iR iM eR eM row now = ok (b, row')) :
     BurstRowWf lwE clk row' := by
-  unfold arrive.Conn.check_retrans_r1_r2 at h
-  obtain ⟨⟨a, _⟩, hab, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  have ha_eq : a = row.probe_answered := by
-    cases ha : row.probe_answered <;> rw [ha] at hab <;> exact (Prod.mk.inj (ok_inj hab)).1.symm
-  have hrow_id : { row with probe_answered := a } = row := by rw [ha_eq]
-  split at h
-  · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h); rw [hrow_id]; exact hwf
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h); rw [hrow_id]; exact hwf
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      split at h
-      · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
-        have hst : { row with resend := conn.Resend.No, probe_answered := a } =
-            { row with resend := conn.Resend.No } := by rw [ha_eq]
-        rw [hst]
-        exact ⟨hwf.ka_ms_ok, hwf.ut_ms_ok, hwf.idle_off_iff, hwf.idle_off_ka, hwf.closed_wake, hwf.listen_wake,
-          hwf.reopen_tw, hwf.idle_exact, fun hft => by
-            obtain ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, _⟩ := hwf.ft hft
-            exact ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, fun _ hc => by cases hc⟩,
-          hwf.now_le⟩
-      · split at h
-        · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-          obtain ⟨self1, href, h⟩ := bind_ok_inv h
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
-          obtain ⟨hm_eq, hcm1⟩ := refresh_cold_mask_coldTx iR iM eR eM _ self1 href
-          refine ⟨by rw [hm_eq]; exact hwf.ka_ms_ok, by rw [hm_eq]; exact hwf.ut_ms_ok,
-            by rw [hm_eq]; exact hwf.idle_off_iff,
-            fun hi => by rw [hm_eq]; exact hwf.idle_off_ka (by rw [hm_eq] at hi; exact hi),
-            fun hcl => by rw [hm_eq]; exact hwf.closed_wake (by rw [hm_eq] at hcl; exact hcl),
-            fun hli => by rw [hm_eq]; exact hwf.listen_wake (by rw [hm_eq] at hli; exact hli),
-            fun hsr hftw hact => by rw [hm_eq] at hsr hftw hact ⊢; exact hwf.reopen_tw hsr hftw hact,
-            ⟨by rw [hm_eq]; exact hwf.idle_exact.1,
-             fun hi => by rw [hm_eq] at hi ⊢; exact hwf.idle_exact.2.1 hi,
-             fun hi => by
-               have h1 := hwf.idle_exact.2.2 (by rw [hm_eq] at hi; exact hi)
-               rw [hm_eq]; exact ⟨h1.1, by unfold userTimeoutDeadline; dsimp only; rw [ha_eq]; exact h1.2⟩⟩,
-            fun hft => by
-              obtain ⟨_, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ :=
-                hwf.ft (by rw [hm_eq] at hft; exact hft)
-              exact ⟨hcm1, by rw [hm_eq]; exact a2, by rw [hm_eq]; exact a2',
-                by rw [hm_eq]; exact a3, by rw [hm_eq]; exact a4, by rw [hm_eq]; exact a4',
-                by rw [hm_eq]; exact a5, by rw [hm_eq]; exact a6, by rw [hm_eq]; exact a7,
-                by rw [hm_eq]; exact a8, by rw [hm_eq]; exact a9, by rw [hm_eq]; exact a10,
-                ⟨by rw [hm_eq]; exact a11.1, by rw [hm_eq]; exact a11.2.1,
-                 by rw [hm_eq]; unfold utDeadline; dsimp only; rw [ha_eq]; exact a11.2.2.1,
-                 by rw [hm_eq]; exact a11.2.2.2⟩,
-                by unfold TxChecksumAndMtuOk at a12 ⊢; rw [hm_eq]; exact a12,
-                by rw [hm_eq]; exact a13⟩,
-            by rw [hm_eq]; exact hwf.now_le⟩
-        · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h); rw [hrow_id]; exact hwf
+  obtain ⟨allow, after, run, blocked, allowed⟩ :=
+    TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec iR iM eR eM row now
+  rw [run] at h
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+  cases allow
+  · rw [(blocked rfl).2]
+    refine ⟨hwf.ka_ms_ok, hwf.ut_ms_ok, hwf.idle_off_iff, hwf.idle_off_ka, hwf.closed_wake,
+      hwf.listen_wake, hwf.reopen_tw, hwf.idle_exact, ?_, hwf.now_le⟩
+    intro tuple
+    obtain ⟨cold, iss, start, una, next, max, limit, cfg, rtt, floor, minRto, clock, idle, tx, _⟩ := hwf.ft tuple
+    exact ⟨cold, iss, start, una, next, max, limit, cfg, rtt, floor, minRto, clock, idle, tx,
+      fun _ impossible => by cases impossible⟩
+  · rw [(allowed rfl).1]
+    exact hwf
 
 private theorem plan_row_ready {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
