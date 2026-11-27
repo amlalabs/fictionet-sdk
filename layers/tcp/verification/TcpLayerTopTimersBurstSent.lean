@@ -1729,9 +1729,9 @@ private theorem resent_cursor_fields {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E) (start text prevMax : U64)
     (h : output.Conn.resent iR iM eR eM c start text prevMax = ok c') :
-    c'.congestion.recovery = c.congestion.recovery ∧
-    c'.send_cold.timer_resent_end = c.send_cold.timer_resent_end ∧
-    c'.send_cold.iw_sent = c.send_cold.iw_sent := by
+    c'.incarnation.congestion.recovery = c.incarnation.congestion.recovery ∧
+    c'.incarnation.send_cold.timer_resent_end = c.incarnation.send_cold.timer_resent_end ∧
+    c'.incarnation.send_cold.iw_sent = c.incarnation.send_cold.iw_sent := by
   unfold output.Conn.resent at h
   split at h
   · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl⟩
@@ -1751,10 +1751,10 @@ private theorem sent_idle_restart_recovery {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E) (idle rto : U64)
     (h : output.Conn.sent_idle_restart iR iM eR eM c idle rto = ok c') :
-    c'.congestion.recovery = c.congestion.recovery := by
+    c'.incarnation.congestion.recovery = c.incarnation.congestion.recovery := by
   unfold output.Conn.sent_idle_restart at h
   obtain ⟨⟨cg, cb⟩, hcg, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  have hrec : cg.recovery = c.congestion.recovery := by
+  have hrec : cg.recovery = c.incarnation.congestion.recovery := by
     split at hcg
     · obtain ⟨c2, hc2, hcg⟩ := bind_ok_inv hcg
       obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hcg)
@@ -1764,16 +1764,23 @@ private theorem sent_idle_restart_recovery {B E : Type}
         obtain ⟨_, _, hc2⟩ := bind_ok_inv hc2
         obtain rfl := ok_inj hc2; rfl
       · obtain rfl := ok_inj hc2; rfl
-    · unfold congestion.cubic_idle_restart at hcg
-      split at hcg
-      · obtain ⟨_, _, hcg⟩ := bind_ok_inv hcg
-        obtain ⟨_, _, hcg⟩ := bind_ok_inv hcg
-        obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hcg); rfl
-      · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hcg); rfl
+    · obtain ⟨⟨cbRow, _⟩, returned, hcg⟩ := bind_ok_inv hcg
+      simp only [uncurry_apply_pair] at hcg
+      obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hcg)
+      unfold congestion.cubic_idle_restart at returned
+      split at returned
+      · obtain ⟨_, _, returned⟩ := bind_ok_inv returned
+        obtain ⟨_, _, returned⟩ := bind_ok_inv returned
+        obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj returned)
+        rfl
+      · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj returned)
+        rfl
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   split at h
-  · obtain ⟨hm, _⟩ := refresh_cold_mask_spec iR iM eR eM _ c' h
-    rw [hm]; exact hrec
+  · obtain ⟨_, run, _⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM _
+    rw [run] at h
+    obtain rfl := ok_inj h
+    exact hrec
   · obtain rfl := ok_inj h; exact hrec
 
 /-- `Conn::arm_idle` keeps the congestion state. -/
@@ -1782,7 +1789,7 @@ private theorem arm_idle_congestion {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row row' : conn.Conn B E)
     (h : alive.Conn.arm_idle iR iM eR eM row = ok row') :
-    row'.congestion = row.congestion := by
+    row'.congestion = row.incarnation.congestion := by
   unfold alive.Conn.arm_idle at h
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -1798,16 +1805,37 @@ private theorem sent_cold_end {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row row' : conn.Conn B E) (plan : output.Plan) (prevMax endSeq now : U64)
-    (tx : row.cold_mask &&& conn.COLD_TX ≠ 0#u8)
+    (tx : row.incarnation.cold_mask &&& conn.COLD_TX ≠ 0#u8)
     (h : output.Conn.sent_cold iR iM eR eM row plan prevMax endSeq now = ok row') :
     row'.send_cold.timer_resent_end.val =
-      TcpLayerTopTimersEmitSent.timerResentEndAfter row.send_cold row.send.una plan.seq prevMax endSeq
-        row.send.window (plan.flags &&& arrive.SYN)
-        (match row.congestion.recovery with | .Timeout => true | _ => false) := by
+      TcpLayerTopTimersEmitSent.timerResentEndAfter row.incarnation.send_cold row.incarnation.send.una plan.seq prevMax endSeq
+        row.incarnation.send.window (plan.flags &&& arrive.SYN)
+        (match row.incarnation.congestion.recovery with | .Timeout => true | _ => false) := by
   exact TcpLayerTopTimersEmitSent.sent_cold_timer_end iR iM eR eM row row' plan prevMax endSeq now tx h
 
+private abbrev textColdTail (mask : U8) : Prop :=
+  ((mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) != 0#u8) = true ∧
+    ¬ (mask &&& conn.COLD_IW ≠ 0#u8 ∧ mask &&& conn.COLD_TX = 0#u8)
+
+private theorem textColdTail_of_tx (mask : U8)
+    (tx : (mask.val &&& conn.COLD_TX.val) ≠ 0) : textColdTail mask := by
+  have txBit := bne_iff_ne.mp ((cold_tx_ne_iff mask).mpr tx)
+  refine ⟨bne_iff_ne.mpr fun zero => txBit ?_, fun quiet => txBit quiet.2⟩
+  have project : (mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) &&&
+      conn.COLD_TX = mask &&& conn.COLD_TX := by
+    apply UScalar.eq_of_val_eq
+    simp only [UScalar.val_and, UScalar.val_or, Nat.and_assoc]
+    have bits : ((conn.COLD_TX.val ||| conn.COLD_IW.val) ||| conn.COLD_LIMITED.val) &&&
+        conn.COLD_TX.val = conn.COLD_TX.val := by
+      unfold conn.COLD_TX conn.COLD_IW conn.COLD_LIMITED
+      decide
+    rw [bits]
+  rw [← project, zero]
+  apply UScalar.eq_of_val_eq
+  simp only [UScalar.val_and, show (0#u8 : U8).val = 0 from rfl, Nat.zero_and]
+
 /-- The resend cursor and the timer resend end after the `plan.text > 0` block of
-`output.Conn.sent`: `Conn::sent_cold` runs there exactly when text goes and `COLD_TX` is set. -/
+`output.Conn.sent`, including Limited Transmit and the initial-window early return. -/
 private theorem sent_tup_cursor {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -1815,96 +1843,77 @@ private theorem sent_tup_cursor {B E : Type}
     (tup : SentTup B E)
     (htup : sentTupStep iR iM eR eM self5 plan end1 prev_max now tc_in = ok tup) :
     let cp := tupToConn tup
-    cp.congestion.recovery = self5.congestion.recovery ∧ cp.send = self5.send ∧
-    cp.resend = self5.resend ∧ (plan.text = 0#u64 → cp.cold_mask = self5.cold_mask) ∧
-    cp.send_cold.timer_resent_end.val =
-      (if 0 < plan.text.val ∧ (self5.cold_mask.val &&& conn.COLD_TX.val) ≠ 0 then
-        TcpLayerTopTimersEmitSent.timerResentEndAfter self5.send_cold self5.send.una plan.seq prev_max
-          end1 self5.send.window (plan.flags &&& arrive.SYN)
-          (match self5.congestion.recovery with | .Timeout => true | _ => false)
-      else self5.send_cold.timer_resent_end.val) := by
+    cp.incarnation.congestion.recovery = self5.incarnation.congestion.recovery ∧ cp.incarnation.send = self5.incarnation.send ∧
+    cp.incarnation.resend = self5.incarnation.resend ∧ (plan.text = 0#u64 → cp.incarnation.cold_mask = self5.incarnation.cold_mask) ∧
+    cp.incarnation.send_cold.timer_resent_end.val =
+      (if 0 < plan.text.val ∧ textColdTail self5.incarnation.cold_mask then
+        TcpLayerTopTimersEmitSent.timerResentEndAfter self5.incarnation.send_cold self5.incarnation.send.una plan.seq prev_max
+          end1 self5.incarnation.send.window (plan.flags &&& arrive.SYN)
+          (match self5.incarnation.congestion.recovery with | .Timeout => true | _ => false)
+      else self5.incarnation.send_cold.timer_resent_end.val) := by
   unfold sentTupStep at htup
   split at htup
   · obtain ⟨_, _, htup⟩ := bind_ok_inv htup
     obtain ⟨tup2, htup2, htup⟩ := bind_ok_inv htup
     have htup2_c :
         let c2 := tupToConnInner tup2
-        c2.congestion.recovery = self5.congestion.recovery ∧ c2.send = self5.send ∧
-        c2.resend = self5.resend ∧ (plan.text = 0#u64 → c2.cold_mask = self5.cold_mask) ∧
-        c2.send_cold.timer_resent_end.val =
-          (if 0 < plan.text.val ∧ (self5.cold_mask.val &&& conn.COLD_TX.val) ≠ 0 then
-            TcpLayerTopTimersEmitSent.timerResentEndAfter self5.send_cold self5.send.una plan.seq
-              prev_max end1 self5.send.window (plan.flags &&& arrive.SYN)
-              (match self5.congestion.recovery with | .Timeout => true | _ => false)
-          else self5.send_cold.timer_resent_end.val) := by
+        c2.incarnation.congestion.recovery = self5.incarnation.congestion.recovery ∧ c2.incarnation.send = self5.incarnation.send ∧
+        c2.incarnation.resend = self5.incarnation.resend ∧ (plan.text = 0#u64 → c2.incarnation.cold_mask = self5.incarnation.cold_mask) ∧
+        c2.incarnation.send_cold.timer_resent_end.val =
+          (if 0 < plan.text.val ∧ textColdTail self5.incarnation.cold_mask then
+            TcpLayerTopTimersEmitSent.timerResentEndAfter self5.incarnation.send_cold self5.incarnation.send.una plan.seq
+              prev_max end1 self5.incarnation.send.window (plan.flags &&& arrive.SYN)
+              (match self5.incarnation.congestion.recovery with | .Timeout => true | _ => false)
+          else self5.incarnation.send_cold.timer_resent_end.val) := by
       split at htup2
       · rename_i hpos
         have hpos' : 0 < plan.text.val := by simpa [TcpLayerTopTimersTickRow.uscalar_gt_iff] using hpos
+        obtain ⟨largest, _, htup2⟩ := bind_ok_inv htup2
+        simp only [lift, bind_ok] at htup2
         obtain ⟨self6_t, hs6_t, htup2⟩ := bind_ok_inv htup2
-        have hs6 : self6_t.congestion = self5.congestion ∧ self6_t.send = self5.send ∧
-            self6_t.resend = self5.resend ∧
-            self6_t.send_cold.timer_resent_end.val =
-              (if (self5.cold_mask.val &&& conn.COLD_TX.val) ≠ 0 then
-                TcpLayerTopTimersEmitSent.timerResentEndAfter self5.send_cold self5.send.una plan.seq
-                  prev_max end1 self5.send.window (plan.flags &&& arrive.SYN)
-                  (match self5.congestion.recovery with | .Timeout => true | _ => false)
-              else self5.send_cold.timer_resent_end.val) := by
+        let before := { self5 with incarnation.send_cold.largest_flight_segment := largest }
+        have hs6 : self6_t.incarnation.congestion = self5.incarnation.congestion ∧ self6_t.incarnation.send = self5.incarnation.send ∧
+            self6_t.incarnation.resend = self5.incarnation.resend ∧
+            self6_t.incarnation.send_cold.timer_resent_end.val =
+              (if textColdTail self5.incarnation.cold_mask then
+                TcpLayerTopTimersEmitSent.timerResentEndAfter self5.incarnation.send_cold self5.incarnation.send.una plan.seq
+                  prev_max end1 self5.incarnation.send.window (plan.flags &&& arrive.SYN)
+                  (match self5.incarnation.congestion.recovery with | .Timeout => true | _ => false)
+              else self5.incarnation.send_cold.timer_resent_end.val) := by
           split at hs6_t
-          · rename_i htx
-            have hf := (sent_cold_fields iR iM eR eM self5 self6_t plan prev_max end1 now hs6_t).1
-            refine ⟨by rw [hf], by rw [hf], by rw [hf], ?_⟩
-            by_cases tx : self5.cold_mask &&& conn.COLD_TX = 0#u8
-            · have splitMask : self5.cold_mask &&& (conn.COLD_TX ||| conn.COLD_IW) =
-                  (self5.cold_mask &&& conn.COLD_TX) ||| (self5.cold_mask &&& conn.COLD_IW) := by
-                apply UScalar.eq_of_val_eq
-                simp only [UScalar.val_and, UScalar.val_or, Nat.and_or_distrib_left]
-              have iw : self5.cold_mask &&& conn.COLD_IW ≠ 0#u8 := by
-                intro absent
-                have zero : self5.cold_mask &&& (conn.COLD_TX ||| conn.COLD_IW) = 0#u8 := by
-                  rw [splitMask, tx, absent]
-                  rfl
-                rw [zero] at htx
-                exact Bool.noConfusion htx
-              rw [TcpLayerTopTimersEmitSent.sent_cold_eq] at hs6_t
-              have iwBool : (self5.cold_mask &&& conn.COLD_IW != 0#u8) = true := bne_iff_ne.mpr iw
-              simp only [iwBool, tx, ↓reduceIte] at hs6_t
-              obtain rfl := ok_inj hs6_t
-              have txVal : self5.cold_mask.val &&& conn.COLD_TX.val = 0 := by
-                simpa only [UScalar.val_and, show (0#u8 : U8).val = 0 from rfl] using congrArg UScalar.val tx
-              rw [ite_eq_right (not_ne_iff.mpr txVal)]
-              unfold TcpLayerTopTimersEmitSent.scIW
-              split <;> rfl
-            · rw [sent_cold_end iR iM eR eM self5 self6_t plan prev_max end1 now tx hs6_t,
-                ite_eq_left (by
-                  intro zero
-                  apply tx
-                  apply UScalar.eq_of_val_eq
-                  change (self5.cold_mask &&& conn.COLD_TX).val = 0
-                  simpa only [UScalar.val_and] using zero)]
-          · rename_i htx
+          · rename_i entered
+            have frame := (sent_cold_fields iR iM eR eM before self6_t plan prev_max end1 now hs6_t).1
+            refine ⟨by rw [frame], by rw [frame], by rw [frame], ?_⟩
+            have tail := TcpLayerTopTimersEmitSent.sent_cold_timer_end_readback iR iM eR eM
+              before self6_t plan prev_max end1 now hs6_t
+            have frontier : before.incarnation.send_cold.timer_resent_end.val =
+                self5.incarnation.send_cold.timer_resent_end.val := rfl
+            rw [TcpLayerTopTimersEmitSent.timerResentEndAfter_congr frontier] at tail
+            change _ = (if self5.incarnation.cold_mask &&& conn.COLD_IW ≠ 0#u8 ∧
+                self5.incarnation.cold_mask &&& conn.COLD_TX = 0#u8 then
+              self5.incarnation.send_cold.timer_resent_end.val
+            else TcpLayerTopTimersEmitSent.timerResentEndAfter self5.incarnation.send_cold
+              self5.incarnation.send.una plan.seq prev_max end1 self5.incarnation.send.window
+              (plan.flags &&& arrive.SYN)
+              (match self5.incarnation.congestion.recovery with | .Timeout => true | _ => false)) at tail
+            by_cases early : self5.incarnation.cold_mask &&& conn.COLD_IW ≠ 0#u8 ∧
+                self5.incarnation.cold_mask &&& conn.COLD_TX = 0#u8
+            · rw [ite_eq_right (fun live => live.2 early)]
+              rw [ite_eq_left early] at tail
+              exact tail
+            · rw [ite_eq_left ⟨entered, early⟩]
+              rw [ite_eq_right early] at tail
+              exact tail
+          · rename_i skipped
             obtain rfl := ok_inj hs6_t
-            have unionZero : self5.cold_mask &&& (conn.COLD_TX ||| conn.COLD_IW) = 0#u8 := by
-              by_contra ne
-              exact htx (bne_iff_ne.mpr ne)
-            have project : (self5.cold_mask &&& (conn.COLD_TX ||| conn.COLD_IW)) &&& conn.COLD_TX =
-                self5.cold_mask &&& conn.COLD_TX := by
-              apply UScalar.eq_of_val_eq
-              simp only [UScalar.val_and, UScalar.val_or, Nat.and_assoc]
-              have low : (conn.COLD_TX.val ||| conn.COLD_IW.val) &&& conn.COLD_TX.val = conn.COLD_TX.val := by
-                unfold conn.COLD_TX conn.COLD_IW
-                decide
-              rw [low]
-            have txZero : self5.cold_mask.val &&& conn.COLD_TX.val = 0 := by
-              have z := congrArg (fun m : U8 => (m &&& conn.COLD_TX).val) unionZero
-              rw [project] at z
-              simpa only [UScalar.val_and, show (0#u8 : U8).val = 0 from rfl, Nat.zero_and] using z
-            exact ⟨rfl, rfl, rfl, (ite_eq_right (not_ne_iff.mpr txZero)).symm⟩
+            rw [ite_eq_right (fun live => skipped live.1)]
+            exact ⟨rfl, rfl, rfl, rfl⟩
         obtain ⟨_, _, htup2⟩ := bind_ok_inv htup2
         obtain ⟨self7_t, hs7_t, htup2⟩ := bind_ok_inv htup2
         have hs7 : self7_t = { self6_t with
-              congestion := self7_t.congestion, cc := self7_t.cc, ecn := self7_t.ecn,
-              cold_mask := self7_t.cold_mask } ∧
-            self7_t.congestion.recovery = self6_t.congestion.recovery := by
+              incarnation.congestion := self7_t.incarnation.congestion, incarnation.cc := self7_t.incarnation.cc, incarnation.ecn := self7_t.incarnation.ecn,
+              incarnation.cold_mask := self7_t.incarnation.cold_mask } ∧
+            self7_t.incarnation.congestion.recovery = self6_t.incarnation.congestion.recovery := by
           split at hs7_t
           · obtain ⟨_, _, hs7_t⟩ := bind_ok_inv hs7_t
             exact ⟨(sent_idle_restart_fields iR iM eR eM self6_t self7_t _ _ hs7_t).1,
@@ -1913,28 +1922,25 @@ private theorem sent_tup_cursor {B E : Type}
         obtain ⟨⟨_, _⟩, _, htup2⟩ := bind_ok_inv htup2; simp only [uncurry_apply_pair] at htup2
         obtain rfl := ok_inj htup2
         dsimp only [tupToConnInner]
-        have s7_send : self7_t.send = self6_t.send := by rw [hs7.1]
-        have s7_res : self7_t.resend = self6_t.resend := by rw [hs7.1]
-        have s7_sc : self7_t.send_cold = self6_t.send_cold := by rw [hs7.1]
+        have s7_send : self7_t.incarnation.send = self6_t.incarnation.send := by rw [hs7.1]
+        have s7_res : self7_t.incarnation.resend = self6_t.incarnation.resend := by rw [hs7.1]
+        have s7_sc : self7_t.incarnation.send_cold = self6_t.incarnation.send_cold := by rw [hs7.1]
         refine ⟨hs7.2.trans (by rw [hs6.1]), s7_send.trans hs6.2.1, s7_res.trans hs6.2.2.1,
           fun h0 => absurd hpos' (by simp [h0]), ?_⟩
         rw [s7_sc, hs6.2.2.2]
-        by_cases htx : (self5.cold_mask.val &&& conn.COLD_TX.val) ≠ 0
+        by_cases htx : textColdTail self5.incarnation.cold_mask
         · rw [ite_eq_left htx, ite_eq_left ⟨hpos', htx⟩]
         · rw [ite_eq_right htx, ite_eq_right (fun hc => htx hc.2)]
       · rename_i hnpos
         have hnpos' : ¬ 0 < plan.text.val := by simpa [TcpLayerTopTimersTickRow.uscalar_gt_iff] using hnpos
         obtain rfl := ok_inj htup2
         exact ⟨rfl, rfl, rfl, fun _ => rfl, (ite_eq_right (fun hc => hnpos' hc.1)).symm⟩
-    rcases tup2 with ⟨s3_t, b7_t, b8_t, b9_t, n1_t, i30_t, r6_t, ka1_t, i31_t, i32_t,
-      b_hrx2, i_lrx2,
-      i33_t, i34_t, i35_t, i36_t, e1_t, i37_t, i38_t, a2_t, i39_t, i40_t,
-      i41_t, i42_t, i43_t, i44_t, s4_t, r7_t, c2_t, t1_t, tc1_t2, o3_t,
-      i45_t, i46_t, a3_t, b10_t, r8_t, i47_t, i48_t, i49_t, i50_t, i51_t,
-      i52_t, i53_t, o4_t, i54_t, rl1_t, kr1_t, i55_t, o5_t, r9_t, cl1_t,
-      rs1_t, es1_t, sc1_t, r10_t, rc1_t, c3_t, b11_t, tc2_t⟩
+    rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, s4_t, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, _, _, _, _, _, _, _⟩
     simp only [uncurry_apply_pair] at htup
-    obtain ⟨⟨_, _, _⟩, _, htup⟩ := bind_ok_inv htup; simp only [uncurry_apply_pair] at htup
+    obtain ⟨⟨_, _, _, _⟩, _, htup⟩ := bind_ok_inv htup; simp only [uncurry_apply_pair] at htup
     obtain rfl := ok_inj htup
     dsimp only [tupToConn, tupToConnInner] at htup2_c ⊢
     exact ⟨htup2_c.1, by cases s4_t; exact htup2_c.2.1, htup2_c.2.2.1, htup2_c.2.2.2.1,
