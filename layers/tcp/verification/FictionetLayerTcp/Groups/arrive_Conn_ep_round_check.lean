@@ -219,29 +219,16 @@ def arrive.Conn.duplicate
         let i1 ← seq.min64 c.ssthresh self1.incarnation.congestion.ssthresh
         ok { c with cwnd := i, ssthresh := i1 }
       else ok c
-    let self2 ←
+    let (i, a, i1) ←
       if c2.duplicate_acks >= 3#u64
-      then
-        conn.Conn.clear_limited_transmit coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst
-          {
-            self1
-              with
-              incarnation :=
-                {
-                  self1.incarnation
-                    with
-                    congestion := c2, send_cold := sc, cc := c1
-                }
-          }
+      then ok (self1.incarnation.cold_mask, self1.incarnation.agreed, 0#u8)
       else
         do
         let (s, b) ←
           match self1.incarnation.agreed.sack with
           | conn.Sack.Off => ok (conn.Sack.Off, true)
           | conn.Sack.On => ok (conn.Sack.On, false)
-        let i ←
+        let i2 ←
           conn.Conn.unsent coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
@@ -258,54 +245,58 @@ def arrive.Conn.duplicate
                       cc := c1
                   }
             }
-        let (i1, i2) ←
+        let (i3, i4) ←
           if (((((¬ was_fast) && (¬ ece_block)) && (c2.duplicate_acks >
-            0#u64)) && (b || new_sack)) && (sc.limited_credit < 2#u8)) && (i >
+            0#u64)) && (b || new_sack)) && (sc.limited_credit < 2#u8)) && (i2 >
             0#u64)
           then
             do
-            let i3 ← sc.limited_credit + 1#u8
-            let i4 ← lift (self1.incarnation.cold_mask ||| conn.COLD_LIMITED)
-            ok (i4, i3)
+            let i5 ← sc.limited_credit + 1#u8
+            let i6 ← lift (self1.incarnation.cold_mask ||| conn.COLD_LIMITED)
+            ok (i6, i5)
           else ok (self1.incarnation.cold_mask, sc.limited_credit)
-        ok
-          {
-            self1
-              with
-              incarnation :=
-                {
-                  self1.incarnation
-                    with
-                    cold_mask := i1,
-                    agreed := { self1.incarnation.agreed with sack := s },
-                    congestion := c2,
-                    send_cold := { sc with limited_credit := i2 },
-                    cc := c1
-                }
-          }
+        ok (i3, { self1.incarnation.agreed with sack := s }, i4)
     let b ←
       match resend with
       | conn.Resend.No => ok false
       | conn.Resend.First => ok true
       | conn.Resend.Lost => ok false
-    let self3 ←
+    let self2 ←
       if b
       then
         do
+        let self3 ←
+          conn.Conn.clear_limited_transmit coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            {
+              self1
+                with
+                incarnation :=
+                  {
+                    self1.incarnation
+                      with
+                      cold_mask := i,
+                      agreed := a,
+                      congestion := c2,
+                      send_cold := { sc with limited_credit := i1 },
+                      cc := c1
+                  }
+            }
         let self4 ←
           if was_fast
           then
             ok
               {
-                self2
+                self3
                   with
                   incarnation :=
                     {
-                      self2.incarnation
+                      self3.incarnation
                         with
                         send_cold :=
                           {
-                            self2.incarnation.send_cold
+                            self3.incarnation.send_cold
                               with
                               loss_flight := flight, sack_resent := 0#u64
                           }
@@ -316,15 +307,15 @@ def arrive.Conn.duplicate
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst
               {
-                self2
+                self3
                   with
                   incarnation :=
                     {
-                      self2.incarnation
+                      self3.incarnation
                         with
                         send_cold :=
                           {
-                            self2.incarnation.send_cold
+                            self3.incarnation.send_cold
                               with
                               loss_flight := flight, sack_resent := 0#u64
                           }
@@ -343,11 +334,11 @@ def arrive.Conn.duplicate
           if ece_block
           then
             do
-            let i ← 3#u64 * self5.incarnation.congestion.mss
-            let i1 ←
+            let i2 ← 3#u64 * self5.incarnation.congestion.mss
+            let i3 ←
               lift (core.num.U64.saturating_add
-                self5.incarnation.congestion.ssthresh i)
-            let i2 ← seq.min64 self5.incarnation.congestion.cwnd i1
+                self5.incarnation.congestion.ssthresh i2)
+            let i4 ← seq.min64 self5.incarnation.congestion.cwnd i3
             ok
               {
                 self5
@@ -357,7 +348,7 @@ def arrive.Conn.duplicate
                       self5.incarnation
                         with
                         congestion :=
-                          { self5.incarnation.congestion with cwnd := i2 }
+                          { self5.incarnation.congestion with cwnd := i4 }
                     }
               }
           else ok self5
@@ -398,14 +389,29 @@ def arrive.Conn.duplicate
                       }
                 }
           }
-      else ok self2
+      else
+        ok
+          {
+            self1
+              with
+              incarnation :=
+                {
+                  self1.incarnation
+                    with
+                    cold_mask := i,
+                    agreed := a,
+                    congestion := c2,
+                    send_cold := { sc with limited_credit := i1 },
+                    cc := c1
+                }
+          }
     let (r2, b1) ←
-      match self3.incarnation.congestion.recovery with
+      match self2.incarnation.congestion.recovery with
       | congestion.Recovery.None => ok (congestion.Recovery.None, false)
       | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
       | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
     let (r3, b2) ←
-      match self3.incarnation.congestion.repair with
+      match self2.incarnation.congestion.repair with
       | congestion.Repair.Partial => ok (congestion.Repair.Partial, false)
       | congestion.Repair.Sack => ok (congestion.Repair.Sack, true)
     if b1 && b2
@@ -414,15 +420,15 @@ def arrive.Conn.duplicate
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst
         {
-          self3
+          self2
             with
             incarnation :=
               {
-                self3.incarnation
+                self2.incarnation
                   with
                   congestion :=
                     {
-                      self3.incarnation.congestion
+                      self2.incarnation.congestion
                         with
                         recovery := r2, repair := r3
                     }
@@ -431,15 +437,15 @@ def arrive.Conn.duplicate
     else
       ok
         {
-          self3
+          self2
             with
             incarnation :=
               {
-                self3.incarnation
+                self2.incarnation
                   with
                   congestion :=
                     {
-                      self3.incarnation.congestion
+                      self2.incarnation.congestion
                         with
                         recovery := r2, repair := r3
                     }
