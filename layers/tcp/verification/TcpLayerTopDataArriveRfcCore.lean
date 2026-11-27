@@ -1516,6 +1516,15 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
         rw [hsend]
         exact hm.tw_una_max (by rw [← hstate]; exact htw)
       tw_probe_clear := fun htw => hka_owed.trans (hm.tw_probe_clear (hstate ▸ htw))
+      tw_retransmit_clear := fun htw => by
+        rw [htimers]; exact hm.tw_retransmit_clear (hstate ▸ htw)
+      settings_reads := by
+        obtain ⟨o1, o2, o3⟩ := hm.settings_reads
+        obtain ⟨e1, e2, e3⟩ := settingsReads_append_noSettings inc.agreed inc.agreed
+          inc.start.isReopened inc.start.isReopened (entries inc.log) [.received x m]
+          (by simp [Entry.setting])
+        rw [hent_eq, e1, e2, e3, hsettings]
+        exact ⟨o1, o2, o3⟩
       retrans_sync := fun _ hlt => by
         have hlt0 : row.send.una.val < row.send.max.val := by rw [hsend] at hlt; exact hlt
         have hss := hm.snd_sync hft (by omega)

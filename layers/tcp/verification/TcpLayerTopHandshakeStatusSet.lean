@@ -1050,6 +1050,115 @@ private theorem refresh_cold_mask_sound {B E : Type}
     ColdMaskSound { c with incarnation.cold_mask := mask } :=
   (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound bR bM eR eM c _ run).2
 
+/-- What a SET leaves of the future Timestamps offer and the challenge ACK
+limit and interval. -/
+def SettingReadsStep {B E : Type} (c c' : conn.Conn B E)
+    (setting : fictionet_interface_streams.tcp.TcpSetting) : Prop :=
+  c'.settings.offer_timestamps = (match setting with
+    | .Timestamps on => on
+    | _ => c.settings.offer_timestamps) ∧
+  c'.settings.challenge_limit = (match setting with
+    | .ChallengeAckLimit limit => limit
+    | _ => c.settings.challenge_limit) ∧
+  c'.settings.challenge_interval_ms = (match setting with
+    | .ChallengeAckIntervalMs ms => if ms = 0#u64 then 1#u64 else ms
+    | _ => c.settings.challenge_interval_ms)
+
+/-- A SET with no RFC-visible call keeps the three reads. -/
+theorem settingReadsStep_local {B E : Type} {c c' : conn.Conn B E}
+    {setting : fictionet_interface_streams.tcp.TcpSetting}
+    (step : SettingReadsStep c c' setting) (local_ : tcpSettingAsk setting = .setLocal) :
+    c'.settings.offer_timestamps = c.settings.offer_timestamps ∧
+    c'.settings.challenge_limit = c.settings.challenge_limit ∧
+    c'.settings.challenge_interval_ms = c.settings.challenge_interval_ms := by
+  obtain ⟨offer, limit, interval⟩ := step
+  cases setting <;> simp_all [tcpSettingAsk]
+
+/-- The future Timestamps offer and the challenge ACK limit and interval read
+from a log, as `RowMatchesInc.settings_reads` states them. -/
+def SettingsReads {Bf Rn : Type} (tr : List (Entry Msg)) (row : conn.Conn Bf Rn) : Prop :=
+  row.settings.offer_timestamps = (Settings.read {} tr).timestamps ∧
+  row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig tr ∧
+  row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig tr
+
+set_option linter.unusedTactic false in
+set_option linter.unnecessarySeqFocus false in
+/-- A STATUS or SET call moves the three reads exactly as the native SET does. -/
+theorem settingsReads_snoc_setting {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    {setting : fictionet_interface_streams.tcp.TcpSetting} {tr : List (Entry Msg)} {t : Nat}
+    {uc : UserCall} (step : SettingReadsStep row row' setting)
+    (ask : uc.toAsk = tcpSettingAsk setting) (prior : SettingsReads tr row) :
+    SettingsReads (tr ++ [.user t uc]) row' := by
+  obtain ⟨offer, limit, interval⟩ := step
+  obtain ⟨offer0, limit0, interval0⟩ := prior
+  have offer1 : row.settings.offer_timestamps =
+      (lastCall tr fun | .setTimestampOffer on => some on | _ => none).getD false := offer0
+  have limit1 : row.settings.challenge_limit.val =
+      (lastCall tr fun | .setChallengeLimit n => some n | _ => none).getD 100 := limit0
+  have interval1 : row.settings.challenge_interval_ms.val =
+      (lastCall tr fun | .setChallengeInterval ms => some (max 1 ms) | _ => none).getD 1000 := interval0
+  clear offer0 limit0 interval0
+  have logged : ∀ {α : Type} (f : UserCall → Option α) (d : α),
+      (lastCall (tr ++ [.user t uc]) f).getD d = (f uc).getD ((lastCall tr f).getD d) := by
+    intro α f d
+    rw [lastCall_append]
+    cases hf : f uc <;> simp [lastCall, hf]
+  have logged2 : ∀ {α : Type} (f : UserCall → Option α) (g : UserAsk → Option α) (d : α),
+      (∀ c, f c = g c.toAsk) →
+      (lastCall (tr ++ [.user t uc]) f).getD d = (g (tcpSettingAsk setting)).getD ((lastCall tr f).getD d) := by
+    intro α f g d hfg
+    rw [logged, hfg, ask]
+  refine ⟨?_, ?_, ?_⟩
+  · show _ = (lastCall (tr ++ [.user t uc]) _).getD _
+    rw [logged2 (g := fun | .setTimestampOffer on => some on | _ => none), offer]
+    · cases setting
+      case HopLimit hl => cases hl <;> simp only [tcpSettingAsk] <;> (try split_ifs) <;>
+        (try simp only [Option.getD_some, Option.getD_none]) <;> first | rfl | exact offer1
+      all_goals simp only [tcpSettingAsk] <;> (try split_ifs) <;>
+        (try simp only [Option.getD_some, Option.getD_none]) <;> first | rfl | exact offer1
+    · intro c; cases c <;> rfl
+  · show _ = (lastCall (tr ++ [.user t uc]) _).getD _
+    rw [logged2 (g := fun | .setChallengeLimit n => some n | _ => none), limit]
+    · cases setting
+      case HopLimit hl => cases hl <;> simp only [tcpSettingAsk] <;> (try split_ifs) <;>
+        (try simp only [Option.getD_some, Option.getD_none]) <;> first | rfl | exact limit1
+      all_goals simp only [tcpSettingAsk] <;> (try split_ifs) <;>
+        (try simp only [Option.getD_some, Option.getD_none]) <;> first | rfl | exact limit1
+    · intro c; cases c <;> rfl
+  · show _ = (lastCall (tr ++ [.user t uc]) _).getD _
+    rw [logged2 (g := fun | .setChallengeInterval ms => some (max 1 ms) | _ => none), interval]
+    · cases setting
+      case ChallengeAckIntervalMs ms =>
+        simp only [tcpSettingAsk, Option.getD_some]
+        by_cases zero : ms = 0#u64
+        · subst zero; rfl
+        · have nz : ms.val ≠ 0 := fun h => zero (UScalar.eq_of_val_eq h)
+          simp only [zero, nz, ↓reduceIte]; omega
+      case HopLimit hl => cases hl <;> simp only [tcpSettingAsk] <;> (try split_ifs) <;>
+        (try simp only [Option.getD_some, Option.getD_none]) <;> first | rfl | exact interval1
+      all_goals simp only [tcpSettingAsk] <;> (try split_ifs) <;>
+        (try simp only [Option.getD_some, Option.getD_none]) <;> first | rfl | exact interval1
+    · intro c; cases c <;> rfl
+
+/-- A call that is no SET keeps the three reads of a row whose settings it keeps. -/
+theorem settingsReads_snoc_other {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    {tr : List (Entry Msg)} {e : Entry Msg} (same : row'.settings = row.settings)
+    (other : e.setting = false) (prior : SettingsReads tr row) :
+    SettingsReads (tr ++ [e]) row' := by
+  have defaults : Settings.read {} (tr ++ [e]) = Settings.read {} tr := by
+    rw [Settings.read_append, Settings.read_of_noSettings _ _ (by simpa using other)]
+  have configured :
+      settingsNow tcpEndpointConfig (tr ++ [e]) = settingsNow tcpEndpointConfig tr := by
+    show Settings.read _ (tr ++ [e]) = Settings.read _ tr
+    rw [Settings.read_append, Settings.read_of_noSettings _ _ (by simpa using other)]
+  obtain ⟨offer, limit, interval⟩ := prior
+  refine ⟨?_, ?_, ?_⟩
+  · rw [same, defaults]; exact offer
+  · show _ = (settingsNow tcpEndpointConfig (tr ++ [e])).challengeLimit
+    rw [same, configured]; exact limit
+  · show _ = (settingsNow tcpEndpointConfig (tr ++ [e])).challengeIntervalMs
+    rw [same, configured]; exact interval
+
 theorem apply_setting_wf {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -1084,9 +1193,10 @@ theorem apply_setting_wf {B E : Type}
       IdleEligibleOrUserTimeoutActive c ∧ ∃ t_arm, t_arm ≤ c.now.val ∧ t_arm < c.timers.idle.val) :
     ∃ c' : conn.Conn B E,
       conn.Conn.apply_setting bR bM eR eM c setting = ok c' ∧
-      SettingWf c c' setting := by
-  obtain ⟨c', hset, hpres, _⟩ := apply_setting_spec bR bM eR eM c setting hiss_le
-  refine ⟨c', hset, ?_⟩
+      SettingWf c c' setting ∧
+      SettingReadsStep c c' setting := by
+  obtain ⟨c', hset, hpres, hreads⟩ := apply_setting_spec bR bM eR eM c setting hiss_le
+  refine ⟨c', hset, ?_, hreads⟩
   have hfar_val : seq.FAR.val = U64.max := by simp [seq.FAR, core.num.U64.MAX, U64.max_eq, U64.rMax]
   have hlis_of_wake : c.state = .Listen →
       c.timers.retransmit = seq.FAR ∧ c.timers.persist = seq.FAR ∧
@@ -1827,6 +1937,9 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
     (hsettings_new : ∀ (tr : List (Entry Msg)),
       SettingsMatch tr row →
       SettingsMatch (tr ++ [.user ((tcpHostForm config.receive_bytes key).clock l now) uc]) row')
+    (hreads_new : ∀ (tr : List (Entry Msg)),
+      SettingsReads tr row →
+      SettingsReads (tr ++ [.user ((tcpHostForm config.receive_bytes key).clock l now) uc]) row')
     (hbelow : tookBelow tcpReading h xs = [])
     (habove : tookAbove tcpReading h xs = [.call (slotRecordId i row) uc.toAsk])
     (hup : List.Forall₂ tcpReading.up (ups xs) (HostEv.conn (Message := Msg) (slotRecordId i row)
@@ -2389,6 +2502,11 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           rw [hpres.send]
           exact hrm.tw_una_max (by rw [← hst_eq]; exact htw)
         tw_probe_clear := fun htw => hstep.probe_clear (hrm.tw_probe_clear (hst_eq ▸ htw))
+        tw_retransmit_clear := fun htw => by
+          rw [hpres.timer_retx]; exact hrm.tw_retransmit_clear (hst_eq ▸ htw)
+        settings_reads := by
+          have next := hreads_new (entries inc.log) hrm.settings_reads
+          rw [hinc'_entries]; exact next
         retrans_sync := fun hft hlt => by
           obtain ⟨r1, r2, r3, r4⟩ := hrm.retrans_sync (hst_eq ▸ hft) (hpres.send ▸ hlt)
           have hft0 : HasFourTuple row.state := hst_eq ▸ hft
@@ -3118,7 +3236,10 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       row'.idle = row.idle ∧ row'.last_heard = row.last_heard ∧
       row'.keep_alive_from = row.keep_alive_from ∧ row'.outstanding_since = row.outstanding_since ∧
       row'.probes_unanswered = row.probes_unanswered ∧ row'.retrans.r1_advised = row.retrans.r1_advised)
-    (hr2_syn : row'.retrans.r2_syn_ms = row.retrans.r2_syn_ms) :
+    (hr2_syn : row'.retrans.r2_syn_ms = row.retrans.r2_syn_ms)
+    (hreads_eq : row'.settings.offer_timestamps = row.settings.offer_timestamps ∧
+      row'.settings.challenge_limit = row.settings.challenge_limit ∧
+      row'.settings.challenge_interval_ms = row.settings.challenge_interval_ms) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let ev : CallsEv Msg := .localSetting t (tcpNameId nm)
@@ -3313,6 +3434,12 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
           rw [hpres.send]
           exact hm0.tw_una_max (by rw [← hst_eq]; exact htw)
         tw_probe_clear := fun htw => hwf.probe_clear (hm0.tw_probe_clear (hst_eq ▸ htw))
+        tw_retransmit_clear := fun htw => by
+          rw [hpres.timer_retx]; exact hm0.tw_retransmit_clear (hst_eq ▸ htw)
+        settings_reads := by
+          obtain ⟨o, li, iv⟩ := hm0.settings_reads
+          rw [hreads_eq.1, hreads_eq.2.1, hreads_eq.2.2]
+          exact ⟨o, li, iv⟩
         retrans_sync := fun hft hlt => by
           simpa only [hpres.send, hpres.retrans_una, hidle_eq, hos_eq, hwf.retrans_probe, hr1_eq] using
             hm0.retrans_sync (hst_eq ▸ hft) (hpres.send ▸ hlt)
@@ -3896,6 +4023,7 @@ theorem call_status_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         · simp only [reportsOn, settingsNow, Settings.read]; rw [lastCall_snoc_none _ _ _ _ rfl]; exact h7
         · simp only [diffservNow, settingsNow, Settings.read]; rw [lastCall_snoc_none _ _ _ _ rfl]; exact h8
         · simp only [ttlNow, settingsNow, Settings.read]; rw [lastCall_snoc_none _ _ _ _ rfl]; exact h9)
+      (fun tr prior => settingsReads_snoc_other rfl (by simp [Entry.setting, UserCall.isSetting]) prior)
       (by simp [tookBelow])
       (by simp [tookAbove, tcpReading, hnm_eq, UserCall.toAsk])
       (by simp only [ups, HostEv.up, Tagged.up, TcpProtoSpec.Ev.up, tcpReading]; exact .cons ⟨_, rfl⟩ .nil)
@@ -3946,7 +4074,7 @@ theorem call_set_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       have ht_eq_eff : (tcpHostForm config.receive_bytes key).clock l now = eff.val := by
         rw [heff, hRel.clock_inv.clock_eq]; exact Nat.max_comm _ _
       let row_now : conn.Conn Bf Rn := { row with now := i_now }
-      obtain ⟨row1, happly, hwf1⟩ := apply_setting_wf
+      obtain ⟨row1, happly, hwf1, hreads1⟩ := apply_setting_wf
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row_now setting
@@ -4019,7 +4147,7 @@ theorem call_set_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
           ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
           hcnt' hrow' hstep1
           (by rw [hrow1_now]; exact hnow_ge) (by rw [hrow1_now]; exact hnow_le)
-          huc hsyn
+          huc hsyn (fun tr prior => settingsReads_snoc_setting hreads1 htoask prior)
           (by simp [tookBelow])
           (by simp [tookAbove, tcpReading, hnm_eq, htoask])
           (by
@@ -4075,7 +4203,7 @@ theorem call_set_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
           ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
           hcnt' hrow' (by simpa [row_now, hrow1_now] using hwf1)
           (by rw [hrow1_now]; exact hnow_ge) (by rw [hrow1_now]; exact hnow_le)
-          hask hleq hr2s_fix
+          hask hleq hr2s_fix (settingReadsStep_local hreads1 hask)
         exact ⟨(.Taken, out), { s1 with rows := back (some row1) }, _, hcall, hRel', hAt, hOT⟩
       have hfar_val : seq.FAR.val = U64.max := by simp [seq.FAR, core.num.U64.MAX, U64.max_eq, U64.rMax]
       cases setting with

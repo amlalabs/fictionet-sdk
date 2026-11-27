@@ -2,7 +2,7 @@ import TcpLayerTopInv
 
 /-! # The fields of `RowMatchesInc`, one by one (`TcpLayerTopFrameFields`)
 
-`RowMatchesInc lwB lwE l nm row inc` is a structure of 58 fields. A step that
+`RowMatchesInc lwB lwE l nm row inc` is a structure of 61 fields. A step that
 changes a row or appends to its record's log re-proves the structure; most of
 its fields read nothing the step changed. The frame (`TcpLayerTopFrame`) lets a
 step prove only the fields it touches. For that it needs the fields as data:
@@ -76,6 +76,10 @@ inductive Fld where
   | syn_probe_unanswered
   /-- The TIME-WAIT row has acknowledged its flight and cleared any owed probe. -/
   | tw_una_max
+  /-- TIME-WAIT runs no retransmission timer. -/
+  | tw_retransmit_clear
+  /-- The Timestamps offer and the challenge ACK limit and interval follow the SET calls. -/
+  | settings_reads
   | retrans_sync
   | rto_sync
   | retrans_timer_ge_lastSend
@@ -407,6 +411,11 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     row.probe_answered = conn.Answered.No
   | .tw_una_max => row.state = .TimeWait →
     row.send.una = row.send.max ∧ row.keep_alive_owed = .No
+  | .tw_retransmit_clear => row.state = .TimeWait → row.timers.retransmit = seq.FAR
+  | .settings_reads =>
+    row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened ∧
+    row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
+    row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log)
   | .retrans_sync => HasFourTuple row.state → row.send.una.val < row.send.max.val →
     stalledSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
       some row.retrans.una_since.val ∧
@@ -525,7 +534,8 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h.our_syns_ws, h.ts_sync, h.settings_sync, h.cong_sync, h.ecn_sync, h.owed_sync,
       h.receive_mss_ok, h.path_room, h.syn_unacked_no_text, h.syn_ack_peer_sync,
       h.ecn_setup_syn_ack, h.urgent_sync, h.alive_sync, h.ack_allowance_sync,
-      h.ack_timer_unacked, h.syn_probe_unanswered, (fun stayed => ⟨h.tw_una_max stayed, h.tw_probe_clear stayed⟩), h.retrans_sync,
+      h.ack_timer_unacked, h.syn_probe_unanswered, (fun stayed => ⟨h.tw_una_max stayed, h.tw_probe_clear stayed⟩),
+      h.tw_retransmit_clear, h.settings_reads, h.retrans_sync,
       h.rto_sync, h.retrans_timer_ge_lastSend, h.last_send_rto, h.karn_sync, h.sent_before, h.written_eq,
       h.send_buf_bytes, h.recv_buf_bytes, h.recv_early_bytes, h.early_above_next,
       h.kept_fin_backed, h.rx_urgent_floor
@@ -543,7 +553,9 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h Fld.settings_sync, h Fld.cong_sync, h Fld.ecn_sync, h Fld.owed_sync,
       h Fld.receive_mss_ok, h Fld.path_room, h Fld.syn_unacked_no_text, h Fld.syn_ack_peer_sync,
       h Fld.ecn_setup_syn_ack, h Fld.urgent_sync, h Fld.alive_sync, h Fld.ack_allowance_sync,
-      h Fld.ack_timer_unacked, h Fld.syn_probe_unanswered, (fun stayed => (h Fld.tw_una_max stayed).1), (fun stayed => (h Fld.tw_una_max stayed).2), h Fld.retrans_sync, h Fld.rto_sync, h Fld.retrans_timer_ge_lastSend, h Fld.last_send_rto, h Fld.karn_sync,
+      h Fld.ack_timer_unacked, h Fld.syn_probe_unanswered, (fun stayed => (h Fld.tw_una_max stayed).1), (fun stayed => (h Fld.tw_una_max stayed).2),
+      h Fld.tw_retransmit_clear, h Fld.settings_reads,
+      h Fld.retrans_sync, h Fld.rto_sync, h Fld.retrans_timer_ge_lastSend, h Fld.last_send_rto, h Fld.karn_sync,
       h Fld.sent_before, h Fld.written_eq, h Fld.send_buf_bytes, h Fld.recv_buf_bytes,
       h Fld.recv_early_bytes, h Fld.early_above_next, h Fld.kept_fin_backed, h Fld.rx_urgent_floor
       ⟩

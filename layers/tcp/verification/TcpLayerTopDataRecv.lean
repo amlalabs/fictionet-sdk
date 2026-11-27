@@ -238,6 +238,12 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
             have hrr := retrans_rto_snoc_dataUser tcpEndpointConfig.rto last.agreed (entries last.log) hent_du
             refine { hmatch0 with
               in_names := by rw [hto_snoc, names_append]; exact List.mem_append_left _ hmatch0.in_names
+              settings_reads := by
+                obtain ⟨e1, e2, e3⟩ := settingsReads_append_noSettings last.agreed last'.agreed
+                  last.start.isReopened last'.start.isReopened (entries last.log) [ent]
+                  (by simp [ent, Entry.setting])
+                rw [hent_eq, e1, e2, e3]
+                exact hmatch0.settings_reads
               not_ended := by rw [hproto_eq]; exact hmatch0.not_ended
               not_awaiting_rst := by rw [hproto_eq]; exact hmatch0.not_awaiting_rst
               not_pending_abort := by rw [hproto_eq]; exact hmatch0.not_pending_abort
@@ -865,6 +871,15 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
               tw_probe_clear := fun htw => by
                 have kept : row1.keep_alive_owed = row.keep_alive_owed := by rw [hrow'_eq]
                 exact kept.trans (hmatch0.tw_probe_clear (hr_state ▸ htw))
+              tw_retransmit_clear := fun htw => by
+                rw [hr_timers]; exact hmatch0.tw_retransmit_clear (hr_state ▸ htw)
+              settings_reads := by
+                obtain ⟨e1, e2, e3⟩ := settingsReads_append_noSettings last.agreed last'.agreed
+                  last.start.isReopened last'.start.isReopened (entries last.log) [ent]
+                  (by simp [ent, Entry.setting, UserCall.isSetting])
+                have same : row1.settings = row.settings := by rw [hrow'_eq]
+                rw [hent_eq, e1, e2, e3, same]
+                exact hmatch0.settings_reads
               retrans_sync := fun hft hlt => by
                 have hft0 : HasFourTuple row.state := hr_state ▸ hft
                 have hlt0 : row.send.una.val < row.send.max.val := by rw [hr_send] at hlt; exact hlt

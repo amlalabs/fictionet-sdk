@@ -152,6 +152,8 @@ theorem rmi_now {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {in
   syn_probe_unanswered := h.syn_probe_unanswered
   tw_una_max := h.tw_una_max
   tw_probe_clear := h.tw_probe_clear
+  tw_retransmit_clear := h.tw_retransmit_clear
+  settings_reads := h.settings_reads
   retrans_sync := h.retrans_sync
   rto_sync := h.rto_sync
   retrans_timer_ge_lastSend := h.retrans_timer_ge_lastSend

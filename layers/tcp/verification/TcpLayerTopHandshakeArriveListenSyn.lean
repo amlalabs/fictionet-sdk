@@ -1456,6 +1456,13 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
       syn_probe_unanswered := fun _ _ => h2_pa
       tw_una_max := fun state => by rw [h1_st] at state; cases state
       tw_probe_clear := fun state => by rw [h1_st] at state; cases state
+      tw_retransmit_clear := fun state => by rw [h1_st] at state; cases state
+      settings_reads := by
+        obtain ⟨e1, e2, e3⟩ := settingsReads_append_noSettings inc.agreed inc'.agreed
+          inc.start.isReopened inc'.start.isReopened (entries inc.log) [.received rx more]
+          (by simp [Entry.setting])
+        rw [hlog', e1, e2, e3, keepSettings]
+        exact hrm.settings_reads
       retrans_sync := fun _ hlt => by rw [h1_una, h1_max] at hlt; omega
       rto_sync := fun _ => by
         dsimp only [inc']
@@ -3284,6 +3291,10 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
       syn_probe_unanswered := ?_
       tw_una_max := ?_
       tw_probe_clear := ?_
+      tw_retransmit_clear := ?_
+      settings_reads := by
+        simp only [sameSettings]
+        exact matched.settings_reads
       retrans_sync := ?_
       rto_sync := ?_
       retrans_timer_ge_lastSend := ?_
