@@ -3364,6 +3364,161 @@ theorem listener_slot_wf_after_zero_mss
     exact ⟨by rw [shape]; exact wake, inc, historical, matched, by rwa [newGen]⟩
   · rw [newState]; exact False.elim
 
+/-- Every row-local obligation still holds after the rejected SYN
+returns the selected slot to LISTEN. -/
+theorem listener_slot_inv_after_zero_mss
+    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {host : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {log : List (CallsEv Msg)}
+    {slot : Usize} {row accepted restored listener : conn.Conn Bf Rn}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ends : conn.Ends}
+    {eff : U64} {offset : U32} {mask : U8}
+    (rows : RowsInv mem laws config key host cs log) (notBefore : NotBeforeInv mem laws host cs log)
+    (selected : SlotSome mem host slot row) (listening : row.state = .Listen)
+    (port : ends.local_port = row.ends.local_port) (clock : host.clock = eff)
+    (accepts : user.Conn.accept_syn
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      { row with now := eff } decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
+      sg ends eff = ok accepted)
+    (restore : arrive.Conn.listen_again
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := offset } } = ok restored)
+    (shape : listener = { restored with incarnation.cold_mask := mask, changed := true })
+    (cold : ColdMaskSound listener)
+    (old : TcpLayerTopTimersTickSlot.SlotInv laws config key cs log host.clock
+      host.reports_owed host.advice_owed slot row) :
+    TcpLayerTopTimersTickSlot.SlotInv laws config key cs log host.clock
+      host.reports_owed host.advice_owed slot listener := by
+  let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
+  let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
+  let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
+  let eM := mem.coreconvertAsMutSelf_RunsSliceRunInst
+  obtain ⟨_, _, reset, advice, shift, window, timers, r2⟩ :
+      accepted.state = .SynReceived ∧ accepted.generation = row.generation ∧
+      accepted.reset = .None ∧ accepted.retrans.negative_advice_owed = false ∧
+      tcpShiftFor ((bufLaw laws).view accepted.recv_buffer.storage).length =
+        tcpShiftFor config.receive_bytes.val ∧
+      accepted.recv.edge.val - accepted.recv.next.val ≤ 1073741824 ∧
+      AcceptedSynTimers accepted ∧ accepted.retrans.r2_syn_ms = 180000#u64 := by
+    obtain ⟨_, state, generation, reset, _, _, _, _, advice, shift, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounded,
+      timers, r2, _⟩ := accept_syn_row_wf rows notBefore selected listening accepts
+    exact ⟨state, generation, reset, advice, shift, bounded.2.2.2.2.2.2.2.2.2.2.2.2.2.1, timers, r2⟩
+  obtain ⟨actual, actualRun, _, gen, endpoints, bound, now, _, _, _, _, _, _, reports, _⟩ :=
+    accept_syn_spec bR bM eR eM (bufLaw laws) { row with now := eff } decoded.options.mss
+      decoded.options.window_scale decoded.options.sack_permitted sg ends eff
+  rw [accepts] at actualRun
+  obtain rfl := ok_inj actualRun
+  obtain ⟨initial, _, settings, _⟩ := accept_syn_with_estimator_spec
+    bR bM eR eM (bufLaw laws) { row with now := eff } accepted decoded.options.mss
+      decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, opened, _⟩ := initial
+  obtain ⟨_, actual, _, actualRestore, layout, _, _, noReopen, _⟩ :=
+    TcpLayerTopTimersTickRto.listen_again_spec bR bM eR eM
+      { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := offset } }
+  rw [restore] at actualRestore
+  obtain rfl := ok_inj actualRestore
+  have wf := listener_slot_wf_after_zero_mss rows notBefore selected listening port accepts restore shape
+  have state : listener.state = .Listen := by rw [shape, layout]
+  have noTuple : ¬ HasFourTuple listener.state := by rw [state]; exact id
+  have newGen : listener.generation = row.generation := by rw [shape, layout]; exact gen
+  have owner : slotRecordId slot listener = slotRecordId slot row := by simp [slotRecordId, newGen]
+  have newPort : listener.ends.local_port = row.ends.local_port := by
+    rw [shape, layout]
+    exact (congrArg conn.Ends.local_port endpoints).trans port
+  have oldActive (inc : Inc Msg) (this : TcpLayerTopTimersTickSlot.ActiveAt laws cs log slot listener inc) :
+      TcpLayerTopTimersTickSlot.ActiveAt laws cs log slot row inc := by
+    obtain ⟨_, latest, matched⟩ := this
+    rw [owner] at latest matched
+    exact ⟨by rw [listening]; exact conn.State.noConfusion, latest,
+      rowMatchesInc_listener_replacement matched state listening
+        (by rw [shape, layout]; exact bound.symm) newPort.symm
+        (by rw [shape, layout]; exact settings.symm)
+        (by rw [shape, layout]; exact opened.symm)⟩
+  have noProto (inc : Inc Msg) (this : TcpLayerTopTimersTickSlot.ActiveAt laws cs log slot listener inc) :
+      inc.proto = [] := (this.2.2.listen_sync state).2.2.1
+  have rtConfig := timers.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have rtFloor := timers.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  refine
+    { row_now_le := by rw [shape, layout]; rw [clock]; exact (congrArg UScalar.val now).le
+      reports_owed_sound := fun h => by rw [shape, layout]; rw [reports]; exact old.reports_owed_sound h
+      advice_owed_sound := fun _ => by rw [shape, layout]; exact advice
+      cold_mask_sound := cold
+      live_no_reset := fun _ => by rw [shape, layout]; exact reset
+      live_no_close_report := fun h => by
+        rw [shape, layout]; rw [reports]
+        exact old.live_no_close_report (by rw [listening]; exact conn.State.noConfusion)
+      est_fin_none := fun h => by rw [state] at h; cases h
+      rx_shift_eq := by rw [shape, layout]; exact shift
+      retrans_limits_wf := by rw [shape, layout]; exact r2
+      syn_una_iss_sync := fun h => (noTuple h).elim
+      ts_offset_sync := fun h => (noTuple h).elim
+      receive_shift_sync := fun h => (noTuple h).elim
+      pre_sync_clean := ?_
+      send_max_le_buf := fun h => (noTuple h).elim
+      slot_wf := wf
+      reopen_saved_sync := fun _ _ h => by rw [shape, layout] at h; rw [noReopen] at h; cases h
+      rto_floor := ?_
+      persist_floor := ?_
+      persist_at_una := ?_
+      time_wait_exact := fun _ _ h => by rw [state] at h; cases h
+      time_wait_only := fun _ => by rw [shape, layout]; simp [conn.Timers.NONE]
+      user_timeout_valid := ?_
+      idle_positive_and_eligible := ?_
+      idle_deadlines_exact := ?_
+      rtt_min_floor := by rw [shape, layout]; exact ⟨rtConfig, rtFloor⟩
+      timers_wake_eq := by rw [shape, layout]; simp [conn.Timers.NONE]
+      owed_conn_replies := fun inc h owed => by rw [noProto inc h] at owed; exact (owed rfl).elim
+      active_open_syn_due := fun _ _ h => by rw [state] at h; cases h
+      ack_deadline_armed := fun inc _ _ h found => by rw [noProto inc h] at found; simp at found
+      unacked_rto_armed := fun inc _ h found => by rw [noProto inc h] at found; cases found
+      zwp_armed := fun _ _ _ _ nonempty => by rw [shape, layout] at nonempty; exact (Nat.lt_irrefl 0 nonempty).elim
+      fin_queued_progress := ?_
+      fin_queued_ready := ?_
+      unsent_progress := fun _ _ h => (noTuple h).elim
+      pending_reset_tracked := fun h => by rw [shape, layout] at h; exact (h reset).elim
+      pending_report_pullable := fun inc h pending => by
+        have pullable := old.pending_report_pullable inc (oldActive inc h) pending
+        exact ⟨by rw [shape, layout]; rw [reports]; exact pullable.1, pullable.2⟩ }
+  · refine ⟨?_, ?_, ?_⟩
+    · intro h
+      rw [state] at h
+      cases h
+    · intro _
+      rw [shape, layout]
+      exact ⟨rfl, rfl, rfl, window⟩
+    · intro h
+      rw [state] at h
+      cases h
+  · intro _ _ h
+    rw [shape, layout] at h
+    simp [conn.Timers.NONE] at h
+  · intro _ _ h
+    rw [shape, layout] at h
+    simp [conn.Timers.NONE] at h
+  · intro _ _ h
+    rw [shape, layout] at h
+    simp [conn.Timers.NONE] at h
+  · intro h
+    rw [shape, layout] at h
+    simp [conn.Timers.NONE] at h
+  · intro h
+    rw [shape, layout] at h
+    simp [conn.Timers.NONE] at h
+  · have ka : listener.keep_alive_at = seq.FAR := by rw [shape, layout]
+    have ut : listener.user_timeout_at = seq.FAR := by rw [shape, layout]
+    have idle : listener.timers.idle = seq.FAR := by rw [shape, layout]; simp [conn.Timers.NONE]
+    have owe : listener.keep_alive_owed = conn.KeepAlive.No := by rw [shape, layout]
+    refine ⟨by rw [idle, ka, ut]; simp, fun _ => owe, fun _ => ⟨ka, ut, owe⟩, fun _ => ?_⟩
+    simp [ka, ut, keepAliveDeadline, userTimeoutDeadline, state]
+  · intro _ _ h
+    rw [shape, layout] at h
+    cases h
+  · intro _ _ h
+    rw [shape, layout] at h
+    cases h
+
 /-- Lift the accepted listener branch from the actual datagram, decoder and row lookup. -/
 theorem arrive_transport_listen_syn_decoded
     {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
