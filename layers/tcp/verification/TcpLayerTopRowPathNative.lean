@@ -1,0 +1,169 @@
+import TcpLayerTopRowPath
+import TcpLayerTopHandshakeIcmpSpecs
+import TcpLayerTopHandshakeConnOps
+
+/-! # The path facts across the native writes of the learned path and SMSS (`TcpLayerTopRowPathNative`)
+
+`icmp.Conn.path_mtu` either leaves the row as it is or makes the write
+`PathMtuWrite row row' reported ip options` (`path_mtu_exact_spec`): the
+learned path MSS becomes `min path_mss (reported - ip - 20)`, the agreed send
+MSS and SMSS become their minimum with `reported - ip - 20 - options`, for the
+family's IP header (`ip`, 20 or 40) and the row's option octets; an explicit
+report is the reported MTU itself, a zero IPv4 report the plateau below the
+quoted length. Native keeps `cwnd`, `ssthresh` and the recovery state.
+
+`RowPathCong.of_write` carries the path facts across that write when the log's
+path limit for the row's family becomes `min limit (reported - ip)`: a
+validated reduction to `reported - ip` (RFC 1191, RFC 8201), or no path event
+when `reported - ip` is at or above the limit. `path_mtu_row_path` reads the
+whole native run for the ICMP dispatcher.
+
+The agreement (`arrive.Conn.agree`, on the SYN or SYN,ACK that synchronizes)
+sets SMSS to `send_mss_for`: `min (min peer own) path_mss` less the
+Timestamps option when both sides use it, which is the row's option use
+after the agreement (`agree_cmss`); with the floor, SMSS plus options fits the
+learned path (`RowPathCong.of_agreed`).
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv TcpLayerTopRowPath TcpLayerTopHandshakeIcmpSpecs
+
+set_option autoImplicit false
+
+namespace TcpLayerTopRowPathNative
+
+/-- The family's IP header length the native writer uses. -/
+def rowIpHeader {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
+  match row.ends.network with
+  | .V4 _ _ => 20
+  | .V6 _ _ => 40
+
+/-- The path facts across a native path MTU write whose reduction the log
+records for the row's family (or leaves unrecorded because it does not lower
+the log's limit), given the learned path stays above the option floor
+(`path_mtu_preserves_floor`). -/
+theorem RowPathCong.of_write {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {room : Nat} (h : RowPathCong row inc)
+    (w : PathMtuWrite row row' room (rowIpHeader row) (rowOptions row)) (hroom : room < 2 ^ 32)
+    (floor : HasFourTuple row'.state → row'.state ≠ .TimeWait → 12 < row'.send_cold.path_mss.val)
+    (pl : ∀ (rb : Usize) (key : Std.Array U8 32#usize),
+      cfgPath rb key (rowIpVersion row) inc'.proto =
+        min (cfgPath rb key (rowIpVersion row) inc.proto) (room - rowIpHeader row)) :
+    RowPathCong row' inc' := by
+  obtain ⟨pmss, smss, cmss, owes, hp, -, hc, -, -, -, -, -, shape⟩ := w
+  have hst : row'.state = row.state := by rw [shape]
+  have hen : row'.ends.network = row.ends.network := by rw [shape]
+  have hag : row'.agreed.stamps = row.agreed.stamps := by rw [shape]
+  have hpm : row'.send_cold.path_mss = pmss := by rw [shape]
+  have hcm : row'.congestion.mss = cmss := by rw [shape]
+  have hip : rowIpHeader row ≤ 40 := by unfold rowIpHeader; split <;> decide
+  have core : HasFourTuple row'.state → row'.state ≠ .TimeWait → RowPathCong row' inc' := by
+    intro four live
+    have fl := floor four live
+    rw [hpm, hp] at fl
+    have hbig : rowIpHeader row + 20 ≤ room := by omega
+    exact h.of_cut (room - rowIpHeader row - 20) (by omega) (RowPathCong.same_state hst) hen hag
+      (by rw [hpm, hp]) (by rw [hcm, hc]) floor (fun rb key => by
+        rw [pl rb key]; unfold fixedHeaderLen; congr 1; omega)
+  exact {
+    path_sync := fun four live => (core four live).path_sync four live
+    mss_path := fun four live => (core four live).mss_path four live
+    path_floor := floor }
+
+/-- The native path MTU run on a live row, for the ICMP dispatcher: either
+the row is unchanged, or it is the write for a report `reported` (the MTU
+itself when it is not zero) above the family's IP and TCP headers plus the
+row's options, and the path facts carry over to any log
+whose path limit for the row's family becomes `min limit (reported - ip)`. -/
+theorem path_mtu_row_path {Bf Rn : Type}
+    (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
+    (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
+    {row row' : conn.Conn Bf Rn} {inc : Inc Msg} (mtu : U32) (quoted_total_len quoted_ihl_bytes : U16)
+    (run : icmp.Conn.path_mtu bR bM eR eM row mtu quoted_total_len quoted_ihl_bytes = ok row')
+    (h : RowPathCong row inc) (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait) :
+    row' = row ∨ ∃ reported : U32, (mtu ≠ 0#u32 → reported = mtu) ∧
+      rowIpHeader row + 20 + rowOptions row < reported.val ∧
+      PathMtuWrite row row' reported.val (rowIpHeader row) (rowOptions row) ∧
+      ∀ inc' : Inc Msg, (∀ (rb : Usize) (key : Std.Array U8 32#usize),
+        cfgPath rb key (rowIpVersion row) inc'.proto =
+          min (cfgPath rb key (rowIpVersion row) inc.proto) (reported.val - rowIpHeader row)) →
+        RowPathCong row' inc' := by
+  have fl1 := path_mtu_preserves_floor bR bM eR eM mtu quoted_total_len quoted_ihl_bytes run
+    (h.path_floor four live)
+  obtain ⟨after, run', outcome⟩ :=
+    path_mtu_exact_spec bR bM eR eM row mtu quoted_total_len quoted_ihl_bytes
+  rw [run] at run'
+  obtain rfl := TcpLayerArrive.ok_inj run'
+  rcases outcome with same | ⟨reported, chosen, w⟩
+  · exact Or.inl same
+  · have w' : PathMtuWrite row row' reported.val (rowIpHeader row) (rowOptions row) := by
+      unfold rowIpHeader rowOptions
+      cases hn : row.ends.network <;> cases hs : row.agreed.stamps <;>
+        simp only [hn, hs] at w ⊢ <;> exact w
+    have big : rowIpHeader row + 20 + rowOptions row < reported.val := by
+      obtain ⟨pmss, smss, cmss, owes, hp, -, -, -, -, -, -, -, shape⟩ := w'
+      have : row'.send_cold.path_mss = pmss := by rw [shape]
+      rw [this, hp] at fl1
+      have ho : rowOptions row ≤ 12 := by unfold rowOptions; split <;> decide
+      omega
+    refine Or.inr ⟨reported, chosen, big, w', fun inc' pl => ?_⟩
+    exact RowPathCong.of_write h w' (by scalar_tac) (fun _ _ => fl1) pl
+
+/-- SMSS set by the agreement: a send MSS cut by the learned path, less 12
+when the row uses Timestamps afterwards and 0 otherwise. -/
+theorem agree_cmss {Bf Rn : Type}
+    (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
+    (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
+    {c c' : conn.Conn Bf Rn} (mss : Option U16) (ws : Option U8)
+    (stamps : Option (U32 × U32)) (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (offered_shift : U8) (hof : offered_shift.val ≤ 14)
+    (h : arrive.Conn.agree bR bM eR eM c mss ws stamps sack_perm offered_shift = ok c') :
+    ∃ x o : Nat, c'.congestion.mss.val = min x c.send_cold.path_mss.val - o ∧
+      rowOptions c' ≤ o ∧ o ≤ 12 := by
+  obtain ⟨c'', run, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+    cmss, -⟩ := TcpLayerTopHandshakeConnOps.agree_spec bR bM eR eM c mss ws stamps sack_perm
+      offered_shift hof
+  rw [h] at run
+  obtain rfl := TcpLayerArrive.ok_inj run
+  obtain ⟨send, off, on⟩ := TcpLayerTier1.agree_parts bR bM eR eM c mss ws stamps sack_perm
+    offered_shift c' h
+  have hv := TcpLayerTier1.send_mss_for_val bR bM eR eM c mss stamps.isSome _ send
+  refine ⟨min (TcpLayerTier1.peerSendMss c.incarnation.ends.network mss)
+      (TcpLayerTier1.ownMss c.incarnation.ends.network),
+    if TcpLayerUser.connSynTimestampOffer c && stamps.isSome then 12 else 0, ?_, ?_, ?_⟩
+  · rw [cmss]; exact hv
+  · unfold rowOptions
+    cases hoff : TcpLayerUser.connSynTimestampOffer c
+    · rw [(off hoff).1]; simp
+    · cases hst : stamps with
+      | none => rw [(on hoff).1 hst]; simp
+      | some p =>
+        obtain ⟨tv, te⟩ := p
+        rw [((on hoff).2 tv te hst).1]; simp
+  · split <;> decide
+
+/-- The path facts across the agreement: SMSS set anew from the learned path
+(`agree_cmss`), the learned path and the log's path limit kept. -/
+theorem RowPathCong.of_agreed {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (h : RowPathCong row inc)
+    (st : HasFourTuple row'.state → row'.state ≠ .TimeWait →
+      HasFourTuple row.state ∧ row.state ≠ .TimeWait)
+    (en : row'.ends.network = row.ends.network)
+    (pm : row'.send_cold.path_mss = row.send_cold.path_mss)
+    (x o : Nat) (hcm : row'.congestion.mss.val = min x row.send_cold.path_mss.val - o)
+    (ho : rowOptions row' ≤ o) (h12 : o ≤ 12)
+    (pl : ∀ cfg, pathLimit cfg inc'.proto = pathLimit cfg inc.proto) : RowPathCong row' inc' :=
+  h.of_mss st en pm (fun four live _ => by
+    have fl := h.path_floor (st four live).1 (st four live).2
+    rw [pm]
+    exact fits_of_cut x _ o _ _ hcm ho h12 fl) pl
+
+#print axioms RowPathCong.of_write
+#print axioms path_mtu_row_path
+#print axioms agree_cmss
+#print axioms RowPathCong.of_agreed
+
+end TcpLayerTopRowPathNative
