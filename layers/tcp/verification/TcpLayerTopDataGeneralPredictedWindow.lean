@@ -39,7 +39,8 @@ variable {B E : Type}
 the row unchanged. -/
 theorem update_window_scaled_cases (x y : conn.Conn B E) (p a w : U64)
     (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok y) :
-    y = { x with send := { x.send with window := w, wl1 := p, wl2 := a } } ∨ y = x := by
+    y = { x with incarnation := { x.incarnation with
+      send := { x.incarnation.send with window := w, wl1 := p, wl2 := a } } } ∨ y = x := by
   unfold arrive.Conn.update_window_scaled at h
   obtain ⟨i, -, h⟩ := bind_ok_inv h
   obtain ⟨i1, -, h⟩ := bind_ok_inv h
@@ -82,14 +83,14 @@ theorem zwp_acked_again (x y : conn.Conn B E)
   unfold alive.Conn.zwp_acked at h
   obtain ⟨a, ha, h⟩ := bind_ok_inv h
   obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM
-    { x with
+    { x with incarnation := { x.incarnation with
       probe_answered := a
       outstanding_since := x.now
-      retrans := { x.retrans with
+      retrans := { x.incarnation.retrans with
         una_since := x.now
         probe_since := seq.FAR
         retransmissions := 0#u8
-        r1_advised := false } }
+        r1_advised := false } } }
   rw [hm] at h
   have hy := (ok_inj h).symm
   subst hy
@@ -112,14 +113,14 @@ theorem zwp_acked_frame (x y : conn.Conn B E)
   unfold alive.Conn.zwp_acked at h
   obtain ⟨a, -, h⟩ := bind_ok_inv h
   obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM
-    { x with
+    { x with incarnation := { x.incarnation with
       probe_answered := a
       outstanding_since := x.now
-      retrans := { x.retrans with
+      retrans := { x.incarnation.retrans with
         una_since := x.now
         probe_since := seq.FAR
         retransmissions := 0#u8
-        r1_advised := false } }
+        r1_advised := false } } }
   rw [hm] at h
   have hy := (ok_inj h).symm
   subst hy
