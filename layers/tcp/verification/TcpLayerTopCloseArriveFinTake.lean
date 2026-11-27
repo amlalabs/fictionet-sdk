@@ -67,7 +67,7 @@ theorem seg_stamps_some (sg : arrive.Seg) (p : U32 × U32) (h : sg.stamps = some
   cases sg; cases h; rfl
 
 theorem with_state_self {B E : Type} (r : conn.Conn B E) (st : conn.State)
-    (h : r.state = st) : ({ r with state := st } : conn.Conn B E) = r := by
+    (h : r.state = st) : ({ r with incarnation.state := st } : conn.Conn B E) = r := by
   subst h; rfl
 
 /-- `Tcp.take_general` for a segment selecting a Established row: the host after it holds the row `arrive_row_with`
@@ -247,7 +247,7 @@ private theorem state_read (c : conn.Conn B E)
 runs them on the row `c2` the text left. -/
 def finTail (c2 : conn.Conn B E) : Result (conn.Conn B E) := do
   let c3 ← if c2.recv.fin || (c2.recv.next < c2.recv.edge)
-    then arrive.Conn.arrive_fin iR iM eR eM c2 else ok { c2 with ack_owed := true }
+    then arrive.Conn.arrive_fin iR iM eR eM c2 else ok { c2 with incarnation.ack_owed := true }
   if c3.recv.next >= seq.LIMIT then arrive.Conn.reset iR iM eR eM c3 else ok c3
 
 /-- **A bare FIN at RCV.NXT** on an ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2
@@ -275,7 +275,7 @@ theorem arrive_text_bare_fin (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Sli
     (y := core.convert.num.FromU64Bool.from false) (by rw [h0]; have := c.recv.next.hBounds; scalar_tac))
   have htpe : tp = c.recv.next := UScalar.eq_of_val_eq (by rw [htpv, h0]; rfl)
   rw [htp, bind_ok, htpe]
-  have hceta : ({ c with state := c.state } : conn.Conn B E) = c := rfl
+  have hceta : ({ c with incarnation.state := c.incarnation.state } : conn.Conn B E) = c := rfl
   have hnt : ¬ (seg.text > 0#usize) := by rw [htext]; intro h; exact absurd h (by decide)
   simp only [Bool.false_and, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hceta, bind_ok,
     hnt, decide_false, Bool.and_true, Bool.true_and, uncurry_apply_pair]
@@ -308,7 +308,7 @@ theorem arrive_text_fin_after_text (c c2 : conn.Conn B E) (seg : arrive.Seg) (by
     (y := core.convert.num.FromU64Bool.from false) (by rw [h0]; exact hpb))
   have htpe : tp = pos := UScalar.eq_of_val_eq (by rw [htpv, h0]; rfl)
   rw [htp, bind_ok, htpe]
-  have hceta : ({ c with state := c.state } : conn.Conn B E) = c := rfl
+  have hceta : ({ c with incarnation.state := c.incarnation.state } : conn.Conn B E) = c := rfl
   simp only [Bool.false_and, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hceta, bind_ok,
     htext, decide_true, Bool.and_true, Bool.true_and, hw, hw0, htake, uncurry_apply_pair,
     Bool.and_self]
@@ -322,8 +322,9 @@ theorem finTail_fin (c2 : conn.Conn B E)
     (hlim : c2.recv.next.val + 1 < seq.LIMIT.val) :
     ∃ c', arrive.Conn.arrive_fin iR iM eR eM c2 = ok c' ∧
       finTail iR iM eR eM c2 = ok c' := by
-  obtain ⟨c', run, -, -⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec iR iM eR eM c2 (by omega)
+  obtain ⟨c', run, -, -⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec iR iM eR eM c2 (by change c2.recv.next.val < seq.LIMIT.val; omega)
   have hn := (TcpLayerArrive.arrive_fin_next iR iM eR eM c2 c' run).1
+  change c'.recv.next.val = c2.recv.next.val + (if c2.recv.fin then 0 else 1) at hn
   rw [hfresh] at hn
   refine ⟨c', run, ?_⟩
   unfold finTail
