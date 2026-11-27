@@ -704,7 +704,7 @@ theorem endpointTraceUntimed_snoc_cwndReduced {Secret : Type}
       ic.soft = true → ic.seqInFlight a (proj (tr.take i)) = true →
       reportsOn cfg (tr.take i) = true → False)
     (hr2_tail : ∀ i t0, i + 1 = tr.length → tr[i]? = some (.timerExpired t0) →
-      ∀ y, earliestOutstanding a (proj (tr.take i)) = some y →
+      ∀ y, earliestRtoPosition a (tr.take i) = some y →
       ∀ r2, (thresholds cfg a (tr.take i) y).2 = some r2 →
       r2ReachedAtTimeout a (tr.take i) y t0 r2 = true → probesAnswered a (proj (tr.take i)) = false → False)
     (hcloseCall_tail : ∀ i t0, tr[i]? = some (.user t0 .close) →
