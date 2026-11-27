@@ -514,7 +514,7 @@ private theorem user_timeout_deadline_val {B E : Type}
            · simp only [hwin, false_and, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h ⊢
              exact hrest h))
 
-theorem arm_idle_spec {B E : Type}
+theorem arm_idle_spec_with_far {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row row' : conn.Conn B E)
@@ -628,6 +628,36 @@ theorem arm_idle_spec {B E : Type}
     rw [min64_val _ _ _ hidle1, hka1_val, hut_val]
   exact ⟨hs_eq, rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     ht1_f.1, ht1_f.2.1, ht1_f.2.2.1, hka1_val, hut_val, by rw [ht1_f.2.2.2]; exact hidle_val, rfl, rfl⟩
+
+theorem arm_idle_spec {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row row' : conn.Conn B E)
+    (h : alive.Conn.arm_idle iR iM eR eM row = ok row') :
+    row'.incarnation.state = row.incarnation.state ∧
+    row'.incarnation.cold_mask = row.incarnation.cold_mask ∧
+    row'.reopen = row.reopen ∧
+    row'.incarnation.probe_answered = row.incarnation.probe_answered ∧
+    row'.reset = row.reset ∧
+    row'.incarnation.isn = row.incarnation.isn ∧
+    row'.incarnation.send = row.incarnation.send ∧
+    row'.incarnation.resend = row.incarnation.resend ∧
+    row'.incarnation.send_cold = row.incarnation.send_cold ∧
+    row'.incarnation.keep_alive_owed = row.incarnation.keep_alive_owed ∧
+    row'.incarnation.ack_owed = row.incarnation.ack_owed ∧
+    row'.incarnation.timers.time_wait = row.incarnation.timers.time_wait ∧
+    row'.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
+    row'.incarnation.timers.ack = row.incarnation.timers.ack ∧
+    row'.incarnation.keep_alive_at.val = kaDeadline row ∧
+    row'.incarnation.user_timeout_at.val = utDeadline row ∧
+    row'.incarnation.timers.idle.val = min (kaDeadline row) (utDeadline row) ∧
+    row'.incarnation.rtt = row.incarnation.rtt ∧
+    row'.incarnation.rtt_config = row.incarnation.rtt_config := by
+  obtain ⟨state, cold, reopen, probe, reset, isn, send, resend, sendCold, keepAlive, ack,
+    tw, retry, ackDeadline, keepAliveDeadline, userDeadline, idleDeadline, rtt, config⟩ :=
+    arm_idle_spec_with_far iR iM eR eM row row' h
+  exact ⟨state, cold, reopen.1, probe, reset, isn, send, resend, sendCold, keepAlive, ack,
+    tw, retry, ackDeadline, keepAliveDeadline, userDeadline, idleDeadline, rtt, config⟩
 
 /-! ## 4. `output.Conn.tick` and `tick_if_not_deferred` preserve `rowBurstLe` -/
 
@@ -821,7 +851,7 @@ private theorem idle_due_burst {B E : Type}
               cases state : row.incarnation.state <;> simp [state] at ineligible ⊢
             · simp [h2]
       obtain ⟨a1, a2, a3, a4, _, _, _, _, _, _, _, a12, a13, a14, _, _, a17, a18, a19⟩ :=
-        arm_idle_spec iR iM eR eM self1 self2 harm
+        arm_idle_spec_with_far iR iM eR eM self1 self2 harm
       have hut_far : utDeadline self1 = seq.FAR.val := by
         unfold utDeadline
         by_cases hms : self1.settings.user_timeout_ms = seq.FAR
@@ -963,7 +993,7 @@ private theorem idle_due_burst {B E : Type}
                      · omega
                      · exact le_refl _))
     obtain ⟨a1, a2, a3, a4, _, _, _, _, _, _, _, a12, a13, a14, _, _, a17, a18, a19⟩ :=
-      arm_idle_spec iR iM eR eM self1 self2 harm
+      arm_idle_spec_with_far iR iM eR eM self1 self2 harm
     have hidle_zero : timerReached self2.incarnation.timers.idle now = 0 := by
       apply timerReached_of_not
       rw [a17, hka1_props.2.2.2.2.2.2.2.1]
