@@ -2427,7 +2427,7 @@ theorem icmp4Meaning_cases (m : Bytes) (x : Icmp4Message) (h : icmp4Meaning m = 
   exact ⟨htype_b, h0, h3, h4, h5, h8, h11, h12, h13, h14, h15, h16⟩
 
 /-- A delivered IPv4 quote names its quoted protocol. -/
-private theorem delivered4_some {q : Bytes} {pr : Nat} (h : deliveredQuotedProtocol4 q = some pr) :
+theorem delivered4_some {q : Bytes} {pr : Nat} (h : deliveredQuotedProtocol4 q = some pr) :
     quotedProtocol q = some pr := by
   unfold deliveredQuotedProtocol4 at h
   cases hq : quotedProtocol q with
