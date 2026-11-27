@@ -1634,14 +1634,14 @@ def ArpFailureAttemptHistory (q : _root_.Link.Calls.State) (row : Neighbour) : P
 /-- The model records each cache row's failure deadline while it is live.
 Elapsed deadlines need no physical row once the native timer removes it. -/
 def NdCooldownInv (cache : List nd.Neighbour6) (clock : Nat) (model : _root_.Link.Calls.NdState) : Prop :=
-  ∀ (address : U128) (deadline : Nat), clock < deadline →
+  ∀ (address : U128), address ≠ 0#u128 → ∀ deadline : Nat, clock < deadline →
     (model.failedUntil (ip6Of address) = some deadline ↔
       ∃ row ∈ cache, row.address = address ∧ row.failed = true ∧ row.deadline.val = deadline)
 
 theorem NdCooldownInv.later {cache : List nd.Neighbour6} {before after : Nat}
     {model : _root_.Link.Calls.NdState} (h : NdCooldownInv cache before model)
     (hle : before ≤ after) : NdCooldownInv cache after model :=
-  fun address deadline fresh => h address deadline (Nat.lt_of_le_of_lt hle fresh)
+  fun address valid deadline fresh => h address valid deadline (Nat.lt_of_le_of_lt hle fresh)
 
 /-- Updating one native row changes the logical deadline only for the selected
 address. A cache victim with a different address has no live failure to lose. -/
@@ -1650,15 +1650,15 @@ theorem NdCooldownInv.update {cache : List nd.Neighbour6} {clock : Nat}
     {key : U128} {expiry : Option Nat} (inv : NdCooldownInv cache clock before)
     (hslot : cache[slot]? = some old)
     (hselect : ∀ i row, cache[i]? = some row → row.address = key → i = slot)
-    (hkeepOld : old.address ≠ key → old.failed = true → old.deadline.val ≤ clock)
-    (hkeepNew : next.address ≠ key → next.failed = true → next.deadline.val ≤ clock)
+    (hkeepOld : old.address ≠ 0#u128 → old.address ≠ key → old.failed = true → old.deadline.val ≤ clock)
+    (hkeepNew : next.address ≠ 0#u128 → next.address ≠ key → next.failed = true → next.deadline.val ≤ clock)
     (hmodel : ∀ a : U128, model.failedUntil (ip6Of a) =
       if a = key then expiry else before.failedUntil (ip6Of a))
     (hkey : ∀ d, clock < d →
       (expiry = some d ↔ next.address = key ∧ next.failed = true ∧ next.deadline.val = d)) :
     NdCooldownInv (cache.set slot next) clock model := by
   obtain ⟨hbound, hold⟩ := List.getElem?_eq_some_iff.mp hslot
-  intro address deadline hclock
+  intro address valid deadline hclock
   rw [hmodel]
   by_cases haddress : address = key
   · subst address
@@ -1675,7 +1675,7 @@ theorem NdCooldownInv.update {cache : List nd.Neighbour6} {clock : Nat}
       · have hiOld : i < cache.length := by simpa using hi
         rw [List.getElem_set_ne (Ne.symm hsame)] at hread
         exact (hsame (hselect i row (List.getElem?_eq_some_iff.mpr ⟨hiOld, hread⟩) hrAddress)).elim
-  · rw [ite_eq_right haddress, inv address deadline hclock]
+  · rw [ite_eq_right haddress, inv address valid deadline hclock]
     constructor
     · rintro ⟨row, hrow, hrAddress, hrFailed, hrDeadline⟩
       obtain ⟨i, hi, hread⟩ := List.getElem_of_mem hrow
@@ -1684,7 +1684,7 @@ theorem NdCooldownInv.update {cache : List nd.Neighbour6} {clock : Nat}
         subst i
         rw [hold] at hread
         subst row
-        have hle := hkeepOld (fun heq => haddress (hrAddress.symm.trans heq)) hrFailed
+        have hle := hkeepOld (hrAddress ▸ valid) (fun heq => haddress (hrAddress.symm.trans heq)) hrFailed
         omega
       have hiNew : i < (cache.set slot next).length := by simpa using hi
       have hmem := List.getElem_mem (l := cache.set slot next) (n := i) hiNew
@@ -1696,7 +1696,7 @@ theorem NdCooldownInv.update {cache : List nd.Neighbour6} {clock : Nat}
       · subst i
         rw [List.getElem_set_self] at hread
         subst row
-        have hle := hkeepNew (fun heq => haddress (hrAddress.symm.trans heq)) hrFailed
+        have hle := hkeepNew (hrAddress ▸ valid) (fun heq => haddress (hrAddress.symm.trans heq)) hrFailed
         omega
       · have hiOld : i < cache.length := by simpa using hi
         have hmem := List.getElem_mem (l := cache) (n := i) hiOld
@@ -1709,13 +1709,13 @@ new row has a live failure. This includes removal at the expiry time. -/
 theorem NdCooldownInv.writeWithoutFailure {cache : List nd.Neighbour6} {clock : Nat}
     {model before : _root_.Link.Calls.NdState} {slot : Nat} {old next : nd.Neighbour6}
     (inv : NdCooldownInv cache clock before) (hslot : cache[slot]? = some old)
-    (hOld : old.failed = true → old.deadline.val ≤ clock)
-    (hNew : next.failed = true → next.deadline.val ≤ clock)
+    (hOld : old.address ≠ 0#u128 → old.failed = true → old.deadline.val ≤ clock)
+    (hNew : next.address ≠ 0#u128 → next.failed = true → next.deadline.val ≤ clock)
     (hmodel : model.failedUntil = before.failedUntil) :
     NdCooldownInv (cache.set slot next) clock model := by
   obtain ⟨_, hold⟩ := List.getElem?_eq_some_iff.mp hslot
-  intro address deadline hclock
-  rw [hmodel, inv address deadline hclock]
+  intro address valid deadline hclock
+  rw [hmodel, inv address valid deadline hclock]
   constructor
   · rintro ⟨row, hrow, ha, hf, hd⟩
     obtain ⟨i, hi, hread⟩ := List.getElem_of_mem hrow
@@ -1724,7 +1724,7 @@ theorem NdCooldownInv.writeWithoutFailure {cache : List nd.Neighbour6} {clock : 
       subst i
       rw [hold] at hread
       subst row
-      have := hOld hf
+      have := hOld (ha ▸ valid) hf
       omega
     have hiNew : i < (cache.set slot next).length := by simpa using hi
     have member := List.getElem_mem (l := cache.set slot next) (n := i) hiNew
@@ -1734,7 +1734,7 @@ theorem NdCooldownInv.writeWithoutFailure {cache : List nd.Neighbour6} {clock : 
     rcases List.mem_or_eq_of_mem_set member with hOldMember | heq
     · exact ⟨row, hOldMember, ha, hf, hd⟩
     · subst row
-      have := hNew hf
+      have := hNew (ha ▸ valid) hf
       omega
 
 /-- A receive can clear a previously recorded deadline even if the native
@@ -1746,7 +1746,7 @@ theorem NdCooldownInv.clearWithoutFailure {cache : List nd.Neighbour6} {clock : 
     (hmodel : ∀ a : U128, model.failedUntil (ip6Of a) =
       if a = key then none else before.failedUntil (ip6Of a)) :
     NdCooldownInv cache clock model := by
-  intro address deadline hclock
+  intro address valid deadline hclock
   rw [hmodel]
   by_cases hs : address = key
   · subst address
@@ -1757,7 +1757,7 @@ theorem NdCooldownInv.clearWithoutFailure {cache : List nd.Neighbour6} {clock : 
       have := hAbsent row member address failed
       omega
   · rw [ite_eq_right hs]
-    exact inv address deadline hclock
+    exact inv address valid deadline hclock
 
 /-- Complete state invariant relating `s : ArrayLink` and `q : Link.Calls.State`. -/
 structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop where
@@ -1969,15 +1969,15 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
 
 /-- The raw cache and RFC state agree about a live IPv6 failure cooldown. -/
 theorem StateInv.nd_coolingDown_iff {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (address : U128) :
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (address : U128) (nonzero : address ≠ 0#u128) :
     q.nd.CoolingDown (ip6Of address) s.now.val ↔
       ∃ row ∈ s.nd.cache.val, row.address = address ∧ row.failed = true ∧ s.now.val < row.deadline.val := by
   constructor
   · rintro ⟨expiry, recorded, live⟩
-    obtain ⟨row, member, same, failed, time⟩ := (inv.nd_cooldown address expiry live).mp recorded
+    obtain ⟨row, member, same, failed, time⟩ := (inv.nd_cooldown address nonzero expiry live).mp recorded
     exact ⟨row, member, same, failed, by rwa [time]⟩
   · rintro ⟨row, member, same, failed, live⟩
-    exact ⟨row.deadline.val, (inv.nd_cooldown address _ live).mpr ⟨row, member, same, failed, rfl⟩, live⟩
+    exact ⟨row.deadline.val, (inv.nd_cooldown address nonzero _ live).mpr ⟨row, member, same, failed, rfl⟩, live⟩
 
 /-- The native neighbor table and RFC record agree about the live cooldown on an IPv4 next hop. -/
 theorem StateInv.arp_coolingDown_iff {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -2447,7 +2447,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
                 exact absurd hno_nb6_addr hnz
               nd_cooldown := by
-                intro address deadline _
+                intro address _ deadline _
                 change (none : Option Nat) = some deadline ↔
                   ∃ row ∈ (arrayMutBack arenas.neighbours6 c1).val,
                     row.address = address ∧ row.failed = true ∧ row.deadline.val = deadline
