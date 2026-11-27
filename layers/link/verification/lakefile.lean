@@ -37,6 +37,7 @@ package layerLink where
 @[default_target] lean_lib LinkLayerNdRecv
 @[default_target] lean_lib LinkLayerBareIp
 @[default_target] lean_lib LinkLayerWakeProgress
+@[default_target] lean_lib LinkLayerResCap
 @[default_target] lean_lib LinkLayerTop
 @[default_target] lean_lib LinkLayerNdBridgeBase
 @[default_target] lean_lib LinkLayerNdBridgeOps
