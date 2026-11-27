@@ -1227,9 +1227,11 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
       rcv_sync := fun _ hne_ss => by
         have hne_ss0 : row.state ≠ .SynSent := hstate ▸ hne_ss
         obtain ⟨rs, hrs, hnext, hfinD, hfinN, hpf, hsa1, hsa2, hqu⟩ := hm.rcv_sync hft hne_ss0
+        have hfinRead (fresh : row.recv.fin = false) : rs.fin = keptPeerFin row' := by
+          simpa only [keptPeerFin, hrecv, hrcold] using hfinN fresh
         rw [hproto_eq, receiveState_snoc_nonProcess _ _ _ rs hne hrs (hq rs hrs),
             peerFinSeq_snoc_nonProcess _ _ _ rs hne hrs (hq rs hrs), sentAcks_snoc_rx, hrecv, hearly]
-        refine ⟨rs, rfl, hnext, hfinD, hfinN, hpf, ?_, ?_, hqu⟩
+        refine ⟨rs, rfl, hnext, hfinD, hfinRead, hpf, ?_, ?_, hqu⟩
         · intro w hw y hle hin
           by_cases hps : (peerSyn inc.proto).isSome = true
           · simp only [hps, ↓reduceIte, List.mem_filterMap] at hw
@@ -1275,6 +1277,8 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
         exact hm.rx_urgent_sync hft (hstate ▸ hne_ss) (hrecv ▸ hnf)
       early_above_next := fun _ => by
         rw [hrecv, hearly]; exact hm.early_above_next hft
+      kept_fin_backed := fun _ => by
+        simpa only [keptPeerFin, hrecv, hrcold, hearly] using hm.kept_fin_backed hft
       rx_urgent_floor := fun _ hne_ss hnf => by
         rw [hproto_eq, hent_eq, rcvUpOffset_snoc_nonProcess _ _ _ hne, hstr_obs.2.2.2, hrecv, hrcold]
         exact hm.rx_urgent_floor hft (hstate ▸ hne_ss) (hrecv ▸ hnf)

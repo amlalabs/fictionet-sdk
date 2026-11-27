@@ -1807,6 +1807,7 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
       rx_ack_window_sync := fun hft => by rw [hproto']; exact hrm.rx_ack_window_sync hft
       rx_urgent_sync := fun hft hns hfin => by rw [hproto', hrecvS']; exact hrm.rx_urgent_sync hft hns hfin
       early_above_next := fun hft => hrm.early_above_next hft
+      kept_fin_backed := fun hft => hrm.kept_fin_backed hft
       rx_urgent_floor := fun hft hns hfin => by rw [hproto', hrecvS']; exact hrm.rx_urgent_floor hft hns hfin
       agreed_sync := fun hft hns => by rw [hproto']; exact hrm.agreed_sync hft hns
       our_syns_ws := by rw [hproto']; exact hrm.our_syns_ws
