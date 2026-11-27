@@ -61,6 +61,103 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- The slot facts of a CLOSED row `row1` made from the live row `row0`. -/
+theorem slotInv_closed_of_challenge_count {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
+    {clk : U64} {ro ao ro' ao' : Bool} {i : Usize} {row0 row1 : conn.Conn Bf Rn}
+    (h0 : SlotInv laws config key cs l clk ro ao i row0)
+    (hft : HasFourTuple row0.state)
+    (hst : row1.state = .Closed)
+    (hnow : row1.now.val ≤ clk.val)
+    (hro : ro' = false → row1.reports.pending = false)
+    (hao : ao' = false → row1.retrans.negative_advice_owed = false)
+    (hcold : ColdMaskSound row1)
+    (hrecv_st : row1.recv_buffer.storage = row0.recv_buffer.storage)
+    (hsend_st : row1.send_buffer.storage = row0.send_buffer.storage)
+    (hearly_rows : row1.early.rows = row0.early.rows)
+    (hsacked_rows : row1.sacked.rows = row0.sacked.rows)
+    (hrecv_wf : RingWf (bufLaw laws) row1.recv_buffer)
+    (hsend_wf : RingWf (bufLaw laws) row1.send_buffer)
+    (hsack : TcpLayerSackInv.SackBoardInv (runsLaw laws) row1)
+    (hruns : TcpLayerSackInv.RunsInv (runsLaw laws) row1.early row1.recv.next.val
+      (min row1.recv.edge.val
+        (row1.recv.next.val +
+          (((bufLaw laws).view row1.recv_buffer.storage).length - row1.recv_buffer.len.val))))
+    (hedge : row1.recv.edge = row0.recv.edge)
+    (hnext : row1.recv.next = row0.recv.next)
+    (hack_delay : row1.ack_delay_ms = row0.ack_delay_ms)
+    (challenge : row1.challenge.count.val ≤ row1.settings.challenge_limit.val)
+    (hka_ms : row1.keep_alive_ms = row0.keep_alive_ms)
+    (hut_ms : row1.user_timeout_ms = row0.user_timeout_ms)
+    (hidle : row1.idle = row0.idle)
+    (hr2s : row1.retrans.r2_syn_ms = row0.retrans.r2_syn_ms)
+    (hrtt_cfg : row1.rtt_config = row0.rtt_config)
+    (howes : row1.owes =
+      match row1.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true)
+    (htimers : row1.timers = conn.Timers.NONE)
+    (hdef : (row1.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
+    (htwf : row1.incarnation.tw_at_far = false)
+    (hka_at : row1.keep_alive_at = seq.FAR)
+    (hut_at : row1.user_timeout_at = seq.FAR)
+    (hkao : row1.keep_alive_owed = conn.KeepAlive.No) :
+    SlotInv laws config key cs' l' clk ro' ao' i row1 := by
+  obtain ⟨hN1, hN2, hN3, hN4, hN5, hN6⟩ := timers_none
+  have hnot4 : ¬ HasFourTuple row1.state := by rw [hst]; simp [HasFourTuple]
+  have hnotL : row1.state ≠ .Listen := by rw [hst]; exact fun h => by cases h
+  have hnotA : ∀ {inc : Inc Msg}, ¬ ActiveAt laws cs' l' i row1 inc := fun ha => ha.1 hst
+  obtain ⟨_, _, hrl, hsl, hel, hsal, _, _, hackd, _, hka0, hut0, hidle0, _, _, hft4⟩ :=
+    h0.slot_wf
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hedge0, _⟩ := hft4 hft
+  exact
+    { row_now_le := hnow
+      reports_owed_sound := hro
+      advice_owed_sound := hao
+      cold_mask_sound := hcold
+      live_no_reset := fun h => absurd hst h
+      live_no_close_report := fun h => absurd hst h
+      est_fin_none := fun established => by rw [hst] at established; cases established
+      rx_shift_eq := by rw [hrecv_st]; exact h0.rx_shift_eq
+      retrans_limits_wf := by rw [hr2s]; exact h0.retrans_limits_wf
+      syn_una_iss_sync := fun h => absurd h hnot4
+      ts_offset_sync := fun h => absurd h hnot4
+      receive_shift_sync := fun h => absurd h hnot4
+      pre_sync_clean := ⟨fun _ => by rw [hedge, hnext]; exact hedge0,
+        fun h => absurd h hnotL, fun h => by rw [hst] at h; cases h⟩
+      send_max_le_buf := fun h => absurd h hnot4
+      slot_wf := ⟨hrecv_wf, hsend_wf, by rw [hrecv_st]; exact hrl, by rw [hsend_st]; exact hsl,
+        by rw [hearly_rows]; exact hel, by rw [hsacked_rows]; exact hsal, hsack, hruns,
+        by rw [hack_delay]; exact hackd, challenge,
+        by rw [hka_ms]; exact hka0, by rw [hut_ms]; exact hut0,
+        by rw [hidle, hka_ms, hut_ms]; exact hidle0,
+        fun _ => ⟨howes, by rw [htimers, hN6], hdef⟩,
+        fun h => absurd h hnotL, fun h => absurd h hnot4⟩
+      reopen_saved_sync := fun _ ha => absurd ha hnotA
+      rto_floor := fun _ ha => absurd ha hnotA
+      persist_floor := fun _ ha => absurd ha hnotA
+      persist_at_una := fun _ ha => absurd ha hnotA
+      time_wait_exact := fun _ ha => absurd ha hnotA
+      time_wait_only := fun _ => ⟨by rw [htimers, hN3], htwf⟩
+      user_timeout_valid := fun h => absurd hut_at h
+      idle_positive_and_eligible := fun h => absurd (by rw [htimers, hN5]) h
+      idle_deadlines_exact := by
+        refine ⟨by rw [htimers, hN5, hka_at, hut_at]; simp, fun _ => hkao,
+          fun _ => ⟨hka_at, hut_at, hkao⟩, fun _ => ⟨?_, ?_⟩⟩
+        · rw [hka_at]; unfold keepAliveDeadline; simp [hst]
+        · rw [hut_at]; unfold userTimeoutDeadline; simp [hst]
+      rtt_min_floor := by rw [hrtt_cfg]; exact h0.rtt_min_floor
+      timers_wake_eq := by rw [htimers, hN1, hN2, hN3, hN4, hN5, hN6]; simp
+      owed_conn_replies := fun _ ha => absurd ha hnotA
+      active_open_syn_due := fun _ ha => absurd ha hnotA
+      ack_deadline_armed := fun _ _ _ ha => absurd ha hnotA
+      unacked_rto_armed := fun _ _ ha => absurd ha hnotA
+      zwp_armed := fun _ _ ha => absurd ha hnotA
+      fin_queued_progress := fun _ ha => absurd ha hnotA
+      fin_queued_ready := fun _ ha => absurd ha hnotA
+      unsent_progress := fun _ ha => absurd ha hnotA
+      pending_reset_tracked := fun h => by
+        rw [howes]; revert h; cases row1.reset <;> simp
+      pending_report_pullable := fun _ ha => absurd ha hnotA }
+
+
+/-- Closing a row directly preserves its challenge accounting. -/
 theorem slotInv_closed {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {clk : U64} {ro ao ro' ao' : Bool} {i : Usize} {row0 row1 : conn.Conn Bf Rn}
     (h0 : SlotInv laws config key cs l clk ro ao i row0)
@@ -100,62 +197,11 @@ theorem slotInv_closed {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv M
     (hut_at : row1.user_timeout_at = seq.FAR)
     (hkao : row1.keep_alive_owed = conn.KeepAlive.No) :
     SlotInv laws config key cs' l' clk ro' ao' i row1 := by
-  obtain ⟨hN1, hN2, hN3, hN4, hN5, hN6⟩ := timers_none
-  have hnot4 : ¬ HasFourTuple row1.state := by rw [hst]; simp [HasFourTuple]
-  have hnotL : row1.state ≠ .Listen := by rw [hst]; exact fun h => by cases h
-  have hnotA : ∀ {inc : Inc Msg}, ¬ ActiveAt laws cs' l' i row1 inc := fun ha => ha.1 hst
-  obtain ⟨_, _, hrl, hsl, hel, hsal, _, _, hackd, hchal0, hka0, hut0, hidle0, _, _, hft4⟩ :=
-    h0.slot_wf
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hedge0, _⟩ := hft4 hft
-  exact
-    { row_now_le := hnow
-      reports_owed_sound := hro
-      advice_owed_sound := hao
-      cold_mask_sound := hcold
-      live_no_reset := fun h => absurd hst h
-      live_no_close_report := fun h => absurd hst h
-      est_fin_none := fun established => by rw [hst] at established; cases established
-      rx_shift_eq := by rw [hrecv_st]; exact h0.rx_shift_eq
-      retrans_limits_wf := by rw [hr2s]; exact h0.retrans_limits_wf
-      syn_una_iss_sync := fun h => absurd h hnot4
-      ts_offset_sync := fun h => absurd h hnot4
-      receive_shift_sync := fun h => absurd h hnot4
-      pre_sync_clean := ⟨fun _ => by rw [hedge, hnext]; exact hedge0,
-        fun h => absurd h hnotL, fun h => by rw [hst] at h; cases h⟩
-      send_max_le_buf := fun h => absurd h hnot4
-      slot_wf := ⟨hrecv_wf, hsend_wf, by rw [hrecv_st]; exact hrl, by rw [hsend_st]; exact hsl,
-        by rw [hearly_rows]; exact hel, by rw [hsacked_rows]; exact hsal, hsack, hruns,
-        by rw [hack_delay]; exact hackd, by rw [hchal, hchal_limit]; exact hchal0,
-        by rw [hka_ms]; exact hka0, by rw [hut_ms]; exact hut0,
-        by rw [hidle, hka_ms, hut_ms]; exact hidle0,
-        fun _ => ⟨howes, by rw [htimers, hN6], hdef⟩,
-        fun h => absurd h hnotL, fun h => absurd h hnot4⟩
-      reopen_saved_sync := fun _ ha => absurd ha hnotA
-      rto_floor := fun _ ha => absurd ha hnotA
-      persist_floor := fun _ ha => absurd ha hnotA
-      persist_at_una := fun _ ha => absurd ha hnotA
-      time_wait_exact := fun _ ha => absurd ha hnotA
-      time_wait_only := fun _ => ⟨by rw [htimers, hN3], htwf⟩
-      user_timeout_valid := fun h => absurd hut_at h
-      idle_positive_and_eligible := fun h => absurd (by rw [htimers, hN5]) h
-      idle_deadlines_exact := by
-        refine ⟨by rw [htimers, hN5, hka_at, hut_at]; simp, fun _ => hkao,
-          fun _ => ⟨hka_at, hut_at, hkao⟩, fun _ => ⟨?_, ?_⟩⟩
-        · rw [hka_at]; unfold keepAliveDeadline; simp [hst]
-        · rw [hut_at]; unfold userTimeoutDeadline; simp [hst]
-      rtt_min_floor := by rw [hrtt_cfg]; exact h0.rtt_min_floor
-      timers_wake_eq := by rw [htimers, hN1, hN2, hN3, hN4, hN5, hN6]; simp
-      owed_conn_replies := fun _ ha => absurd ha hnotA
-      active_open_syn_due := fun _ ha => absurd ha hnotA
-      ack_deadline_armed := fun _ _ _ ha => absurd ha hnotA
-      unacked_rto_armed := fun _ _ ha => absurd ha hnotA
-      zwp_armed := fun _ _ ha => absurd ha hnotA
-      fin_queued_progress := fun _ ha => absurd ha hnotA
-      fin_queued_ready := fun _ ha => absurd ha hnotA
-      unsent_progress := fun _ ha => absurd ha hnotA
-      pending_reset_tracked := fun h => by
-        rw [howes]; revert h; cases row1.reset <;> simp
-      pending_report_pullable := fun _ ha => absurd ha hnotA }
+  apply slotInv_closed_of_challenge_count h0 hft hst hnow hro hao hcold hrecv_st hsend_st
+    hearly_rows hsacked_rows hrecv_wf hsend_wf hsack hruns hedge hnext hack_delay ?_
+    hka_ms hut_ms hidle hr2s hrtt_cfg howes htimers hdef htwf hka_at hut_at hkao
+  rw [hchal, hchal_limit]
+  exact h0.slot_wf.2.2.2.2.2.2.2.2.2.1
 
 end
 
