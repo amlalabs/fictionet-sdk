@@ -276,12 +276,10 @@ theorem deferred_retry_after_open_window_receive (a : Agreed) (tr : List (Entry 
 
 #print axioms deferred_retry_after_open_window_receive
 
-/-- Receiving a segment that leaves the SYN unacknowledged at the same send
-position keeps the ordinary retry clock and count, even before first emission. -/
-theorem syn_retry_history_after_nonadvancing_receive {M : Type}
+private theorem syn_retry_history_after_receive {M : Type}
     (a : Agreed) (tr : List (Entry M)) (x : Rx) (m : RecvMore) (y : UInt32)
-    (unacked : (sndState a (proj tr)).synAcked = false)
-    (unackedAfter : (sndState a (proj (tr ++ [.received x m]))).synAcked = false)
+    (noReset : (x.seg.header.flags.ack && x.d.action == .process &&
+      (zeroWindowRegime a (proj tr) || zeroWindowRegime a (proj (tr ++ [.received x m])))) = false)
     (sameUna : (sndState a (proj (tr ++ [.received x m]))).una = (sndState a (proj tr)).una)
     (sameWire : earliestOutstanding a (proj (tr ++ [.received x m])) = earliestOutstanding a (proj tr))
     (selected : earliestRtoPosition a tr = some y) :
@@ -290,16 +288,12 @@ theorem syn_retry_history_after_nonadvancing_receive {M : Type}
       ordinaryRtoStallSince a history y = ordinaryRtoStallSince a tr y ∧
       retransmissionTimeouts a history y = retransmissionTimeouts a tr y := by
   dsimp only
-  have openBefore : zeroWindowRegime a (proj tr) = false := by
-    simp [zeroWindowRegime, unacked]
-  have openAfter : zeroWindowRegime a (proj (tr ++ [.received x m])) = false := by
-    simp [zeroWindowRegime, unackedAfter]
   have origin : deferredRtoOrigin a (tr ++ [.received x m]) = deferredRtoOrigin a tr := by
     unfold deferredRtoOrigin
     rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append,
       List.foldl_cons, List.foldl_nil]
     dsimp only
-    simp [sameWire, openBefore, openAfter]
+    simp [sameWire, noReset]
   have kept : earliestRtoPosition a (tr ++ [.received x m]) = some y := by
     simpa only [earliestRtoPosition, sameWire, origin] using selected
   refine ⟨kept, ?_, ?_⟩
@@ -325,10 +319,43 @@ theorem syn_retry_history_after_nonadvancing_receive {M : Type}
           List.foldl_cons, List.foldl_nil]
         dsimp only
         rw [outstanding, sameUna]
-        simp [openBefore, openAfter]
+        simp [noReset]
       rw [clocks]
   · rw [retransmissionTimeouts_snoc_received, kept]
-    simp [openBefore, openAfter]
+    simp [noReset]
+
+/-- Receiving a segment that leaves the SYN unacknowledged at the same send
+position keeps the ordinary retry clock and count, even before first emission. -/
+theorem syn_retry_history_after_nonadvancing_receive {M : Type}
+    (a : Agreed) (tr : List (Entry M)) (x : Rx) (m : RecvMore) (y : UInt32)
+    (unacked : (sndState a (proj tr)).synAcked = false)
+    (unackedAfter : (sndState a (proj (tr ++ [.received x m]))).synAcked = false)
+    (sameUna : (sndState a (proj (tr ++ [.received x m]))).una = (sndState a (proj tr)).una)
+    (sameWire : earliestOutstanding a (proj (tr ++ [.received x m])) = earliestOutstanding a (proj tr))
+    (selected : earliestRtoPosition a tr = some y) :
+    let history := tr ++ [.received x m]
+    earliestRtoPosition a history = some y ∧
+      ordinaryRtoStallSince a history y = ordinaryRtoStallSince a tr y ∧
+      retransmissionTimeouts a history y = retransmissionTimeouts a tr y := by
+  have openBefore : zeroWindowRegime a (proj tr) = false := by
+    simp [zeroWindowRegime, unacked]
+  have openAfter : zeroWindowRegime a (proj (tr ++ [.received x m])) = false := by
+    simp [zeroWindowRegime, unackedAfter]
+  exact syn_retry_history_after_receive a tr x m y (by simp [openBefore, openAfter])
+    sameUna sameWire selected
+
+/-- An ignored receive preserves the ordinary retry history when the sender is unchanged. -/
+theorem syn_retry_history_after_nonprocess_receive {M : Type}
+    (a : Agreed) (tr : List (Entry M)) (x : Rx) (m : RecvMore) (y : UInt32)
+    (action : x.d.action ≠ .process)
+    (send : sndState a (proj (tr ++ [.received x m])) = sndState a (proj tr))
+    (selected : earliestRtoPosition a tr = some y) :
+    let history := tr ++ [.received x m]
+    earliestRtoPosition a history = some y ∧
+      ordinaryRtoStallSince a history y = ordinaryRtoStallSince a tr y ∧
+      retransmissionTimeouts a history y = retransmissionTimeouts a tr y :=
+  syn_retry_history_after_receive a tr x m y (by simp [action])
+    (congrArg (·.una) send) (by unfold earliestOutstanding; rw [send]) selected
 
 /-- Qualifying timeout evidence advances the saturated native count once. -/
 theorem due_retransmission_count (a : Agreed) (tr : List (Entry Message))
@@ -1244,29 +1271,28 @@ theorem syn_retry_readback_after_expiry {B E : Type} (row after : conn.Conn B E)
   exact ⟨(ordinary_retry_clock_after_expiry a tr _ t position).trans clock,
     deferred_syn_due_trace_count row a tr t syn unacknowledged finite position clock count⟩
 
-private theorem syn_retry_history_after_advice_or_report {M : Type}
+private theorem syn_retry_history_after_quiet_entry {M : Type}
     (a : Agreed) (tr : List (Entry M)) (y : UInt32) (t : Nat) (e : Entry M)
-    (aux : e = .negativeAdvice t ∨ e = .report t .excessiveRetransmission)
+    (aux : (∃ call, e = .user t call) ∨ e = .negativeAdvice t ∨
+      e = .report t .excessiveRetransmission)
+    (send : sndState a (proj (tr ++ [e])) = sndState a (proj tr))
     (selected : earliestRtoPosition a tr = some y) :
     earliestRtoPosition a (tr ++ [e]) = some y ∧
       ordinaryRtoStallSince a (tr ++ [e]) y = ordinaryRtoStallSince a tr y ∧
       retransmissionTimeouts a (tr ++ [e]) y = retransmissionTimeouts a tr y := by
-  have projected : proj (tr ++ [e]) = proj tr := by
-    rw [TcpLayerTopDataRfc.proj_append]
-    rcases aux with rfl | rfl <;> exact List.append_nil _
   have expiredProjection : proj (tr ++ [.timerExpired t]) = proj tr := by
     rw [TcpLayerTopDataRfc.proj_append]
     exact List.append_nil _
   have origin : deferredRtoOrigin a (tr ++ [e]) = deferredRtoOrigin a tr := by
     unfold deferredRtoOrigin
     rw [prefixes_snoc_local, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    rcases aux with rfl | rfl <;> rfl
+    rcases aux with ⟨_, rfl⟩ | rfl | rfl <;> rfl
   have keptPosition : earliestRtoPosition a (tr ++ [e]) = some y := by
-    simpa only [earliestRtoPosition, projected, origin] using selected
+    simpa only [earliestRtoPosition, earliestOutstanding, send, origin] using selected
   have physical : stalledSince a (tr ++ [e]) y = stalledSince a (tr ++ [.timerExpired t]) y := by
     unfold stalledSince
     simp only [prefixes_snoc_local, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    rcases aux with rfl | rfl <;> rw [projected, expiredProjection]
+    rcases aux with ⟨_, rfl⟩ | rfl | rfl <;> rw [send, expiredProjection]
   have clock : ordinaryRtoStallSince a (tr ++ [e]) y = ordinaryRtoStallSince a tr y := by
     calc
       _ = ordinaryRtoStallSince a (tr ++ [.timerExpired t]) y := by
@@ -1274,12 +1300,25 @@ private theorem syn_retry_history_after_advice_or_report {M : Type}
         rw [origin, deferredRtoOrigin_snoc_timer, physical]
       _ = _ := ordinary_retry_clock_after_expiry a tr y t selected
   have noTimer : ∀ t', e ≠ .timerExpired t' := by
-    rcases aux with rfl | rfl <;> intro t' impossible <;> cases impossible
+    rcases aux with ⟨_, rfl⟩ | rfl | rfl <;> intro t' impossible <;> cases impossible
   have noReceive : ∀ r m, e ≠ .received r m := by
-    rcases aux with rfl | rfl <;> intro r m impossible <;> cases impossible
+    rcases aux with ⟨_, rfl⟩ | rfl | rfl <;> intro r m impossible <;> cases impossible
   refine ⟨keptPosition, clock, ?_⟩
   rw [retransmissionTimeouts_snoc_other a tr y e noTimer noReceive, keptPosition]
   simp
+
+/-- A user call leaves the selected ordinary retry history at the same position. -/
+theorem syn_retry_history_after_user {M : Type}
+    (a : Agreed) (tr : List (Entry M)) (y : UInt32) (t : Nat) (call : UserCall)
+    (selected : earliestRtoPosition a tr = some y) :
+    earliestRtoPosition a (tr ++ [.user t call]) = some y ∧
+      ordinaryRtoStallSince a (tr ++ [.user t call]) y = ordinaryRtoStallSince a tr y ∧
+      retransmissionTimeouts a (tr ++ [.user t call]) y = retransmissionTimeouts a tr y := by
+  apply syn_retry_history_after_quiet_entry a tr y t (.user t call) (Or.inl ⟨call, rfl⟩) _ selected
+  rw [TcpLayerTopDataRfc.proj_append]
+  cases call <;> try exact congrArg (sndState a) (List.append_nil _)
+  exact TcpLayerTopTimersUserTimeout.sndState_snoc_nonTxRx a (proj tr) _
+    (by intro _ h; cases h) (by intro _ h; cases h)
 
 /-- An unacknowledged SYN's timer backoff can advise IP and report R1 without
 changing the retry position, expiry count, or ordinary clock again. -/
@@ -1312,7 +1351,11 @@ theorem syn_retry_readback_after_backoff {B E : Type} (row after : conn.Conn B E
   have tail (history : List (Entry Message)) (e : Entry Message)
       (aux : e = .negativeAdvice t ∨ e = .report t .excessiveRetransmission)
       (before : finish history) : finish (history ++ [e]) := by
-    obtain ⟨kept, time, count⟩ := syn_retry_history_after_advice_or_report a history y t e aux before.1
+    have send : sndState a (proj (history ++ [e])) = sndState a (proj history) := by
+      rw [TcpLayerTopDataRfc.proj_append]
+      rcases aux with rfl | rfl <;> exact congrArg (sndState a) (List.append_nil _)
+    obtain ⟨kept, time, count⟩ :=
+      syn_retry_history_after_quiet_entry a history y t e (Or.inr aux) send before.1
     exact ⟨kept, time.trans before.2.1, by rw [count]; exact before.2.2⟩
   have advised := tail _ (.negativeAdvice t) (Or.inl rfl) timeout
   have reported := tail _ (.report t .excessiveRetransmission) (Or.inr rfl) timeout
