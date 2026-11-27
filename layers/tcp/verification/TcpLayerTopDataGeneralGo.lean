@@ -550,19 +550,20 @@ theorem go_ack_in_range (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
   have h1 := (hout (by omega)).1
   cases h1
 
-/-- `RcvSyncAt`, `RecvBufAt` and `RecvEarlyAt` read only the receiving side
-and the urgent bookkeeping of the row. -/
+/-- `RcvSyncAt`, `RecvBufAt` and `RecvEarlyAt` read the receiving side,
+the retained FIN marker and the urgent bookkeeping of the row. -/
 theorem rx_clauses_congr (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {r1 r2 : conn.Conn B E} (hr : r1.recv = r2.recv)
     (hu : r1.recv_cold.urgent_signaled = r2.recv_cold.urgent_signaled)
     (hc : r1.recv_cold.consumed = r2.recv_cold.consumed)
+    (fin : r1.recv_cold.early_fin = r2.recv_cold.early_fin)
     (buffer : r1.recv_buffer = r2.recv_buffer) (early : r1.early = r2.early)
     (a : Agreed) (p : List Event) (dl : Nat) :
     (RcvSyncAt lwE r1 a p ↔ RcvSyncAt lwE r2 a p) ∧
     (RecvBufAt lwB r1 a p dl ↔ RecvBufAt lwB r2 a p dl) ∧
     (RecvEarlyAt lwB lwE r1 a p ↔ RecvEarlyAt lwB lwE r2 a p) := by
-  unfold RcvSyncAt RecvBufAt RecvEarlyAt ringByteAt
-  rw [hr, hu, hc, buffer, early]
+  unfold RcvSyncAt RecvBufAt RecvEarlyAt ringByteAt keptPeerFin
+  rw [hr, hu, hc, fin, buffer, early]
   exact ⟨Iff.rfl, Iff.rfl, Iff.rfl⟩
 
 /-- The slice of `GoStep` on an ESTABLISHED row before the peer's FIN: a
@@ -683,8 +684,8 @@ theorem go_slice_recv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     change ¬ (c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧ c5.recv_cold.early_fin.val < c5.recv.edge.val)
     rw [h5recv, stageFin]
     exact hnoKept
-  have hcg := rx_clauses_congr lwB lwE h5recv h5us h5cons stageRing stageRuns inc.agreed inc.proto
-    (receivedStream (entries inc.log)).length
+  have hcg := rx_clauses_congr lwB lwE h5recv h5us h5cons stageFin stageRing stageRuns
+    inc.agreed inc.proto (receivedStream (entries inc.log)).length
   have hrcv5 : RcvSyncAt lwE c5 inc.agreed inc.proto := hcg.1.mpr (hm.rcv_sync hft hnss)
   have hbuf5 : RecvBufAt lwB c5 inc.agreed inc.proto (receivedStream (entries inc.log)).length :=
     hcg.2.1.mpr (hm.recv_buf_bytes hft hnss)
