@@ -1,4 +1,5 @@
 import DnsResponderLookupNoDup
+import DnsResponderLookupAa
 import DnsResponderLookupAbsentDone
 
 /-! # The DNS responder meets the RFCs
@@ -88,11 +89,6 @@ theorem done_noDup (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
 answer yet, each exactly the field's statement. -/
 structure Open (MI : responder.Memory M Z R B O S X) : Prop where
   an : AnswerNoDup MI
-  aa : ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
-    DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L → ∀ addresses,
-      Dns.AaOnlyForServedZones
-        (((respOf config addresses).withData (dataOf MI s)).zones.map fun z => (z.1, z.2.1))
-        (fullOf config.udp_payload Q rp1 q L)
   auth : ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
     DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
       ∀ r ∈ L.ns, Dns.AuthorityRequired m (fullOf config.udp_payload Q rp1 q L) r
@@ -109,7 +105,7 @@ theorem doneGroups (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
   noDup := done_noDup MI hlaw H.an
   answerSep := DnsResponderLookupMisc.done_answerSep MI hlaw
   authoritySep := DnsResponderLookupMisc.done_authoritySep MI hlaw
-  aa := H.aa
+  aa := DnsResponderLookupAa.done_aa MI hlaw
   rrsets := DnsResponderLookupSets.done_rrsets MI hlaw
   addrs := DnsResponderLookupSets.done_addrs MI hlaw
   zones := done_zones MI hlaw
