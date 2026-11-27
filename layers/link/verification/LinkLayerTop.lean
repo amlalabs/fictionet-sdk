@@ -776,13 +776,15 @@ theorem emit_frame_step_preserves_cleanAt {c : _root_.Link.Calls.Config}
       simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ht; subst ht
       obtain ⟨-, -, -, -, -, -, m, hm, rfl⟩ := hstep
       exact ⟨hm_false m hm, hcl.2.1⟩
-    | ipv6DisabledDrop _ _ | tick _ | nd _ _ _ _ _ _ _ | dropUnresolvedNa _ _
+    | send6 _ _ _ _ _ | bareIpOut _ =>
+      simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ha
+    | arpResolutionFailed _ | ipv6DisabledDrop _ _ | tick _ | nd _ _ _ _ _ _ _ | dropUnresolvedNa _ _
     | expireUnresolvedAnycastNa _ _ | nsUnsendable _ _ _ | dadEnd _ _ | nud _ _ _
-    | resolve _ _ | send6 _ _ _ _ _ | collect _ _ | collectDest _ | collectRouter _ _
+    | resolve _ _ | collect _ _ | collectDest _ | collectRouter _ _
     | routerExpires _ _ | age _ _ _ | address4 _ | request _ _ _ _ | confirm _ _
     | queryReport _ _ | queryParameters _ | sendRefused _ _ _ | deviceRefusedSend _ _ _
-    | deviceRefusedOwn _ _ | up _ | bareIpIn _ _ | bareIpOut _ =>
-      simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hb ha hu hd
+    | deviceRefusedOwn _ _ | up _ | bareIpIn _ _ =>
+      simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hd
   exact cleanAt_of_not_overdue inv' (le_of_eq hs'_now) hclean_nd.1 hclean_nd.2
 
 /-- Under `StateInv c s q`, `(q.nd.own.map (·.address)).Nodup`. -/
@@ -4603,35 +4605,39 @@ private theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
     intro st st' addr lk t ins b hl
     unfold Link.learn at hl
     obtain ⟨_, -, hl⟩ := bind_ok_elim hl
-    obtain ⟨_, -, hl⟩ := bind_ok_elim hl
-    obtain ⟨_, -, hl⟩ := bind_ok_elim hl
-    obtain ⟨_, -, hl⟩ := bind_ok_elim hl
     split at hl
-    · obtain ⟨⟨_, _⟩, -, hl⟩ := bind_ok_elim hl
-      obtain ⟨⟨_, _⟩, -, hl⟩ := bind_ok_elim hl
+    · rw [ok.injEq, Prod.mk.injEq] at hl
+      rw [← hl.2]
+    · obtain ⟨_, -, hl⟩ := bind_ok_elim hl
+      obtain ⟨_, -, hl⟩ := bind_ok_elim hl
+      obtain ⟨_, -, hl⟩ := bind_ok_elim hl
       obtain ⟨_, -, hl⟩ := bind_ok_elim hl
       split at hl
-      · obtain ⟨st1, hun, hl⟩ := bind_ok_elim hl
-        rw [ok.injEq, Prod.mk.injEq] at hl; rw [← hl.2]
-        simpa [rsFields] using hunheld_rs _ _ _ hun
-      · rw [ok.injEq, Prod.mk.injEq] at hl; rw [← hl.2]
-    · obtain ⟨_, -, hl⟩ := bind_ok_elim hl
-      split at hl
-      · rw [ok.injEq, Prod.mk.injEq] at hl; rw [← hl.2]
-      · obtain ⟨_, -, hl⟩ := bind_ok_elim hl
+      · obtain ⟨⟨_, _⟩, -, hl⟩ := bind_ok_elim hl
+        obtain ⟨⟨_, _⟩, -, hl⟩ := bind_ok_elim hl
         obtain ⟨_, -, hl⟩ := bind_ok_elim hl
         split at hl
         · obtain ⟨st1, hun, hl⟩ := bind_ok_elim hl
           rw [ok.injEq, Prod.mk.injEq] at hl; rw [← hl.2]
           simpa [rsFields] using hunheld_rs _ _ _ hun
-        · obtain ⟨⟨_, _⟩, -, hl⟩ := bind_ok_elim hl
-          obtain ⟨_, -, hl⟩ := bind_ok_elim hl
+        · rw [ok.injEq, Prod.mk.injEq] at hl; rw [← hl.2]
+      · obtain ⟨_, -, hl⟩ := bind_ok_elim hl
+        split at hl
+        · rw [ok.injEq, Prod.mk.injEq] at hl; rw [← hl.2]
+        · obtain ⟨_, -, hl⟩ := bind_ok_elim hl
           obtain ⟨_, -, hl⟩ := bind_ok_elim hl
           split at hl
           · obtain ⟨st1, hun, hl⟩ := bind_ok_elim hl
             rw [ok.injEq, Prod.mk.injEq] at hl; rw [← hl.2]
             simpa [rsFields] using hunheld_rs _ _ _ hun
-          · rw [ok.injEq, Prod.mk.injEq] at hl; rw [← hl.2]
+          · obtain ⟨⟨_, _⟩, -, hl⟩ := bind_ok_elim hl
+            obtain ⟨_, -, hl⟩ := bind_ok_elim hl
+            obtain ⟨_, -, hl⟩ := bind_ok_elim hl
+            split at hl
+            · obtain ⟨st1, hun, hl⟩ := bind_ok_elim hl
+              rw [ok.injEq, Prod.mk.injEq] at hl; rw [← hl.2]
+              simpa [rsFields] using hunheld_rs _ _ _ hun
+            · rw [ok.injEq, Prod.mk.injEq] at hl; rw [← hl.2]
   have harp_rs : ∀ (st st' : ArrayLink) (t : U64) (p : Slice U8),
       Link.arp Mem st t p = ok st' → rsFields st'.nd = rsFields st.nd := by
     intro st st' t p ha
@@ -4650,23 +4656,29 @@ private theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
         · obtain ⟨_, -, ha⟩ := bind_ok_elim ha
           obtain ⟨_, -, ha⟩ := bind_ok_elim ha
           obtain ⟨_, -, ha⟩ := bind_ok_elim ha
-          obtain ⟨_, s1, hl1, ha⟩ := bind_pair_ok_elim ha
-          have h1 := hlearn_rs st s1 _ _ _ _ _ hl1
           obtain ⟨_, -, ha⟩ := bind_ok_elim ha
           split at ha
-          · obtain ⟨s3, hs3, ha⟩ := bind_ok_elim ha
-            have h3 : rsFields s3.nd = rsFields s1.nd := by
-              split at hs3
-              · rw [ok.injEq] at hs3; rw [← hs3]
-              · obtain ⟨_, s4, hl4, hs3⟩ := bind_pair_ok_elim hs3
-                rw [ok.injEq] at hs3; rw [← hs3]; exact hlearn_rs s1 s4 _ _ _ _ _ hl4
-            obtain ⟨_, -, ha⟩ := bind_ok_elim ha
+          · rw [ok.injEq] at ha; rw [← ha]
+          · obtain ⟨_, -, ha⟩ := bind_ok_elim ha
             split at ha
-            · obtain ⟨_, s4, how, ha⟩ := bind_pair_ok_elim ha
-              rw [ok.injEq] at ha; rw [← ha]
-              exact (owe_now_rs how).2.trans (h3.trans h1)
-            · rw [ok.injEq] at ha; rw [← ha]; exact h3.trans h1
-          · rw [ok.injEq] at ha; rw [← ha]; exact h1
+            · rw [ok.injEq] at ha; rw [← ha]
+            · obtain ⟨_, s1, hl1, ha⟩ := bind_pair_ok_elim ha
+              have h1 := hlearn_rs st s1 _ _ _ _ _ hl1
+              obtain ⟨_, -, ha⟩ := bind_ok_elim ha
+              split at ha
+              · obtain ⟨s3, hs3, ha⟩ := bind_ok_elim ha
+                have h3 : rsFields s3.nd = rsFields s1.nd := by
+                  split at hs3
+                  · rw [ok.injEq] at hs3; rw [← hs3]
+                  · obtain ⟨_, s4, hl4, hs3⟩ := bind_pair_ok_elim hs3
+                    rw [ok.injEq] at hs3; rw [← hs3]; exact hlearn_rs s1 s4 _ _ _ _ _ hl4
+                obtain ⟨_, -, ha⟩ := bind_ok_elim ha
+                split at ha
+                · obtain ⟨_, s4, how, ha⟩ := bind_pair_ok_elim ha
+                  rw [ok.injEq] at ha; rw [← ha]
+                  exact (owe_now_rs how).2.trans (h3.trans h1)
+                · rw [ok.injEq] at ha; rw [← ha]; exact h3.trans h1
+              · rw [ok.injEq] at ha; rw [← ha]; exact h1
   have hfd_rs : ∀ (st st' : ArrayLink) (at' : Usize),
       discovery.Link.found_duplicate Mem st at' = ok st' → rsFields st'.nd = rsFields st.nd := by
     intro st st' at' hfd
@@ -4707,29 +4719,6 @@ private theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
           obtain ⟨_, -, hs⟩ := bind_ok_elim hs
           obtain ⟨s1, ha1, hs⟩ := bind_ok_elim hs
           have hso1 : SolicitAtInv s1 := solicitAtInv_of_rsFields (apply6_now_rs ha1).2 hso
-          obtain ⟨_, -, hs⟩ := bind_ok_elim hs
-          obtain ⟨⟨s2, _, _⟩, hs2, hs⟩ := bind_ok_elim hs
-          have hso2 : SolicitAtInv s2 := by
-            split at hs2
-            · obtain ⟨_, -, hs2⟩ := bind_ok_elim hs2
-              rw [ok.injEq, Prod.mk.injEq] at hs2; rw [← hs2.1]; exact hso1
-            · obtain ⟨o, -, hs2⟩ := bind_ok_elim hs2
-              cases o with
-              | none =>
-                dsimp only at hs2
-                obtain ⟨s3, hr3, hs2⟩ := bind_ok_elim hs2
-                have hso3 := (resolve6_now_solicit hr3).2 hso1
-                obtain ⟨_, -, hs2⟩ := bind_ok_elim hs2
-                obtain ⟨_, -, hs2⟩ := bind_ok_elim hs2
-                obtain ⟨_, -, hs2⟩ := bind_ok_elim hs2
-                obtain ⟨l, hl, hs2⟩ := bind_ok_elim hs2
-                rw [ok.injEq, Prod.mk.injEq] at hs2; rw [← hs2.1]
-                split at hl
-                · exact solicitAtInv_of_rsFields (drop_oldest_unresolved_now_rs hl).2 hso3
-                · rw [ok.injEq] at hl; rw [← hl]; exact hso3
-              | some _ =>
-                rw [ok.injEq, Prod.mk.injEq] at hs2; rw [← hs2.1]; exact hso1
-          obtain ⟨_, -, hs⟩ := bind_ok_elim hs
           have how_nd : ∀ (st0 st1 : ArrayLink) (out : ndwire.NdOut) (b : Bool),
               discovery.Link.owe_nd Mem st0 out = ok (b, st1) → rsFields st1.nd = rsFields st0.nd := by
             intro st0 st1 out b ho
@@ -4738,10 +4727,38 @@ private theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
             split at ho
             · exact (owe_now_rs ho).2
             · rw [ok.injEq, Prod.mk.injEq] at ho; rw [← ho.2]
-          split at hs <;> (
-            obtain ⟨_, s3, ho, hs⟩ := bind_pair_ok_elim hs
-            rw [ok.injEq] at hs; rw [← hs]
-            exact solicitAtInv_of_rsFields (how_nd s2 s3 _ _ ho) hso2)
+          have appended : ∀ (base : ArrayLink) (out : ndwire.NdOut),
+              SolicitAtInv base →
+              (do let (_, updated) ← discovery.Link.owe_nd Mem base out; ok updated) = ok st' →
+              SolicitAtInv st' := by
+            intro base out solicit run
+            obtain ⟨_, after, wrote, run⟩ := bind_pair_ok_elim run
+            rw [← ok.injEq.mp run]
+            exact solicitAtInv_of_rsFields (how_nd base after out _ wrote) solicit
+          obtain ⟨reply, -, hs⟩ := bind_ok_elim hs
+          change (if reply.destination = nd.ALL_NODES then _ else _) = _ at hs
+          split at hs
+          · obtain ⟨_, -, hs⟩ := bind_ok_elim hs
+            obtain ⟨_, -, hs⟩ := bind_ok_elim hs
+            split at hs <;> exact appended s1 _ hso1 hs
+          · obtain ⟨hardware, -, hs⟩ := bind_ok_elim hs
+            cases hardware with
+            | some _ =>
+              dsimp only at hs
+              obtain ⟨_, -, hs⟩ := bind_ok_elim hs
+              split at hs <;> exact appended s1 _ hso1 hs
+            | none =>
+              dsimp only at hs
+              obtain ⟨pruned, dropping, hs⟩ := bind_ok_elim hs
+              have keep := solicitAtInv_of_rsFields (drop_oldest_unresolved_now_rs dropping).2 hso1
+              obtain ⟨_, -, hs⟩ := bind_ok_elim hs
+              split at hs
+              · rw [← ok.injEq.mp hs]
+                exact keep
+              · obtain ⟨resolved, resolving, hs⟩ := bind_ok_elim hs
+                have solicit := (resolve6_now_solicit resolving).2 keep
+                obtain ⟨_, -, hs⟩ := bind_ok_elim hs
+                split at hs <;> exact appended resolved _ solicit hs
         · rw [ok.injEq] at hs; rw [← hs]; exact hso
   have hadv_step : ∀ (st st' : ArrayLink) (t : U64) (tgt : U128) (fl : Bool × Bool × Bool)
       (tlla : Option (Std.Array U8 6#usize)),
@@ -4942,29 +4959,13 @@ private theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
     | none => rw [ok.injEq, Prod.mk.injEq] at hd; rw [← hd.2]; exact hso
     | some env =>
       dsimp only at hd
-      obtain ⟨_, -, hd⟩ := bind_ok_elim hd
-      obtain ⟨s1, hs1, hd⟩ := bind_ok_elim hd
-      have hso1 : SolicitAtInv s1 := by
-        split at hs1
-        · exact (prune_owed_now_solicit hs1).2 hso
-        · rw [ok.injEq] at hs1; rw [← hs1]; exact hso
-      obtain ⟨_, -, hd⟩ := bind_ok_elim hd
-      split at hd
-      · rw [ok.injEq, Prod.mk.injEq] at hd; rw [← hd.2]; exact hso1
-      · split at hd
-        · obtain ⟨s2, ht2, hd⟩ := bind_ok_elim hd
-          have hso2 := (timers_now_solicit ht2).2 hso1
-          obtain ⟨_, -, hd⟩ := bind_ok_elim hd
-          obtain ⟨s3, hs3, hd⟩ := bind_ok_elim hd
-          have hso3 : SolicitAtInv s3 := by
-            split at hs3
-            · exact (prune_owed_now_solicit hs3).2 hso2
-            · rw [ok.injEq] at hs3; rw [← hs3]; exact hso2
-          obtain ⟨_, -, hd⟩ := bind_ok_elim hd
-          split at hd
-          · rw [ok.injEq, Prod.mk.injEq] at hd; rw [← hd.2]; exact hso3
-          · exact hread_branch s3 env hso3 hd
-        · exact hread_branch s1 env hso1 hd
+      obtain ⟨after, timed, hd⟩ := bind_ok_elim hd
+      have solicit : SolicitAtInv after := by
+        split at timed
+        · exact (timers_now_solicit timed).2 hso
+        · rw [← ok.injEq.mp timed]
+          exact hso
+      exact hread_branch after env solicit hd
   change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive Mem s now below = ok (a, s') at h
   unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive at h
   rw [hmed] at h
