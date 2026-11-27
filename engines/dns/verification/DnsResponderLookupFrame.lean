@@ -90,9 +90,28 @@ theorem Keeps.stage {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : resp
   obtain ⟨t, t2, rfl, hs, -⟩ := h
   exact hs st hst
 
+/-- The sections arena has a row more than the reply's records but the OPT
+row: `push` keeps one row for OPT whether the reply has it or not, so with no
+OPT every count stays below the arena's length. -/
+def Room (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
+    (rp : responder.write.Reply) : Prop :=
+  ∃ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s.arenas.sections = ok rows ∧
+    rp.answers.val + rp.authorities.val + rp.glue.val + rp.extra.val + 1 ≤ rows.length
+
+/-- `Room` across `Keeps`, with no more records. -/
+theorem Keeps.room {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : responder.Server M Z R B O S X}
+    (h : Keeps MI k s s') {rp rp' : responder.write.Reply}
+    (hc : rp'.answers.val + rp'.authorities.val + rp'.glue.val + rp'.extra.val ≤
+      rp.answers.val + rp.authorities.val + rp.glue.val + rp.extra.val) :
+    Room MI s rp → Room MI s' rp' := by
+  rintro ⟨rows, hr, hl⟩
+  obtain ⟨t, t2, rfl, -, hsec⟩ := h
+  obtain ⟨rs', h', hl'⟩ := hsec rows hr
+  exact ⟨rs', h', by omega⟩
+
 /-- What one step of the lookup keeps: the server's arenas but the stage and
-sections, the stage's first `k` octets, the reply's question and OPT, and at
-least `k` octets staged. -/
+sections, the stage's first `k` octets, the reply's question and OPT, at
+least `k` octets staged, and the sections arena's room (`Room`). -/
 structure Moves (MI : responder.Memory M Z R B O S X) (k : Nat) (s : responder.Server M Z R B O S X)
     (rp : responder.write.Reply) (s' : responder.Server M Z R B O S X) (rp' : responder.write.Reply) :
     Prop where
@@ -103,16 +122,17 @@ structure Moves (MI : responder.Memory M Z R B O S X) (k : Nat) (s : responder.S
   qtype : rp'.qtype = rp.qtype
   qclass : rp'.qclass = rp.qclass
   opt : rp'.opt = rp.opt
+  room : Room MI s rp → Room MI s' rp'
 
 theorem Moves.refl (MI : responder.Memory M Z R B O S X) {k : Nat} (s : responder.Server M Z R B O S X)
     (rp : responder.write.Reply) (hk : k ≤ rp.staged.val) : Moves MI k s rp s rp :=
-  ⟨Keeps.refl MI k s, hk, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨Keeps.refl MI k s, hk, rfl, rfl, rfl, rfl, rfl, id⟩
 
 theorem Moves.trans {MI : responder.Memory M Z R B O S X} {k : Nat} {s s1 s2 : responder.Server M Z R B O S X}
     {rp rp1 rp2 : responder.write.Reply} (h1 : Moves MI k s rp s1 rp1) (h2 : Moves MI k s1 rp1 s2 rp2) :
     Moves MI k s rp s2 rp2 :=
   ⟨h1.keeps.trans h2.keeps, h2.staged, h2.qname_len.trans h1.qname_len, h2.echo.trans h1.echo,
-    h2.qtype.trans h1.qtype, h2.qclass.trans h1.qclass, h2.opt.trans h1.opt⟩
+    h2.qtype.trans h1.qtype, h2.qclass.trans h1.qclass, h2.opt.trans h1.opt, fun h => h2.room (h1.room h)⟩
 
 /-! ## The stage and the sections -/
 
@@ -161,7 +181,7 @@ theorem stage_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
   cases b
   · simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
-    refine ⟨⟨hkeep, hk, rfl, rfl, rfl, rfl, rfl⟩, ?_, fun _ => rfl⟩
+    refine ⟨⟨hkeep, hk, rfl, rfl, rfl, rfl, rfl, hkeep.room (le_refl _)⟩, ?_, fun _ => rfl⟩
     intro a ha; cases ha
   · have hfit := hiff.mp rfl
     simp only [uncurry_apply_pair, ↓reduceIte] at h
@@ -169,7 +189,7 @@ theorem stage_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
     have hiv := DnsResponderStore.add_val hi
     simp only [ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
-    refine ⟨⟨hkeep, by show k ≤ i.val; omega, rfl, rfl, rfl, rfl, rfl⟩, ?_, ?_⟩
+    refine ⟨⟨hkeep, by show k ≤ i.val; omega, rfl, rfl, rfl, rfl, rfl, hkeep.room (le_refl _)⟩, ?_, ?_⟩
     rotate_left
     · intro ha; cases ha
     intro a ha
@@ -334,7 +354,7 @@ theorem stage_again_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
   · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
     refine ⟨⟨⟨back out, s.arenas.sections, rfl, fun st h' => ?_, fun rs h => ⟨rs, h, rfl⟩⟩, hk,
-      rfl, rfl, rfl, rfl, rfl⟩, (fun a ha => by cases ha), fun _ => rfl⟩
+      rfl, rfl, rfl, rfl, rfl, id⟩, (fun a ha => by cases ha), fun _ => rfl⟩
     rw [hr, ok.injEq] at h'; subst h'
     exact ⟨out, hback out rfl, rfl, rfl⟩
   · rename_i hg
@@ -347,7 +367,7 @@ theorem stage_again_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
     obtain ⟨rfl, rfl, rfl⟩ := h
     obtain ⟨hl1, ht1⟩ := stage_again_loop_keeps fr len rp.staged (len.val) out 0#usize out1 (by simp) hl
     refine ⟨⟨⟨back out1, s.arenas.sections, rfl, fun st h' => ?_, fun rs h => ⟨rs, h, rfl⟩⟩,
-      by show k ≤ i4.val; omega, rfl, rfl, rfl, rfl, rfl⟩, (fun a ha => ?_), (fun ha => by cases ha)⟩
+      by show k ≤ i4.val; omega, rfl, rfl, rfl, rfl, rfl, id⟩, (fun a ha => ?_), (fun ha => by cases ha)⟩
     · rw [hr, ok.injEq] at h'; subst h'
       refine ⟨out1, hback out1 hl1, hl1, ?_⟩
       have := congrArg (List.take k) ht1
@@ -387,8 +407,9 @@ theorem put_keeps (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
 theorem Moves.of_keeps {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : responder.Server M Z R B O S X}
     {rp rp' : responder.write.Reply} (h : Keeps MI k s s') (hk : k ≤ rp'.staged.val)
     (h1 : rp'.qname_len = rp.qname_len) (h2 : rp'.echo = rp.echo) (h3 : rp'.qtype = rp.qtype)
-    (h4 : rp'.qclass = rp.qclass) (h5 : rp'.opt = rp.opt) : Moves MI k s rp s' rp' :=
-  ⟨h, hk, h1, h2, h3, h4, h5⟩
+    (h4 : rp'.qclass = rp.qclass) (h5 : rp'.opt = rp.opt) (h6 : Room MI s rp → Room MI s' rp') :
+    Moves MI k s rp s' rp' :=
+  ⟨h, hk, h1, h2, h3, h4, h5, h6⟩
 
 /-- `push` puts one row in a section, or nothing. -/
 theorem push_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
@@ -398,29 +419,65 @@ theorem push_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
     {rp' : responder.write.Reply}
     (h : responder.resolve.Server.push MI s rp part rec = ok (r, s', rp')) : Moves MI k s rp s' rp' := by
   unfold responder.resolve.Server.push at h
-  obtain ⟨opt, -, h⟩ := bind_eq_ok h
-  obtain ⟨sec, -, h⟩ := bind_eq_ok h
-  obtain ⟨i, -, h⟩ := bind_eq_ok h
-  obtain ⟨i1, -, h⟩ := bind_eq_ok h
-  obtain ⟨i2, -, h⟩ := bind_eq_ok h
-  obtain ⟨i3, -, h⟩ := bind_eq_ok h
+  obtain ⟨opt, hopt, h⟩ := bind_eq_ok h
+  obtain ⟨sec, hsec, h⟩ := bind_eq_ok h
+  obtain ⟨i, hi, h⟩ := bind_eq_ok h
+  obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
+  obtain ⟨i2, hi2, h⟩ := bind_eq_ok h
+  obtain ⟨i3, hi3, h⟩ := bind_eq_ok h
   split at h
   · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
     exact Moves.refl MI s rp hk
-  · obtain ⟨n, -, h⟩ := bind_eq_ok h
+  · rename_i hroom
+    -- the guard: the records, one more, and the OPT row's place fit
+    have hroom' : i3.val ≤ sec.length := by
+      simp only [gt_iff_lt, UScalar.lt_equiv, Slice.len_val, not_lt] at hroom; exact hroom
+    have hov : opt.val ≤ 1 ∧ (rp.opt = true → opt.val = 1) ∧ (rp.opt = false → opt.val = 0) := by
+      split at hopt <;> rename_i ho <;> simp only [ok.injEq] at hopt <;> subst hopt <;> simp [ho]
+    have hiv : i.val = rp.answers.val + rp.authorities.val + opt.val + rp.glue.val + rp.extra.val := by
+      unfold responder.write.Reply.records at hi
+      obtain ⟨a, ha, hi⟩ := bind_eq_ok hi
+      obtain ⟨c, hc, hi⟩ := bind_eq_ok hi
+      unfold responder.write.Reply.additional at hc
+      obtain ⟨o, ho, hc⟩ := bind_eq_ok hc
+      obtain ⟨b, hb, hc⟩ := bind_eq_ok hc
+      have hoo : o.val = opt.val := by
+        split at ho <;> rename_i hx <;> simp only [ok.injEq] at ho <;> subst ho <;>
+          [exact (hov.2.1 hx).symm; exact (hov.2.2 (by simpa using hx)).symm]
+      have := DnsResponderStore.add_val ha
+      have := DnsResponderStore.add_val hb
+      have := DnsResponderStore.add_val hc
+      have := DnsResponderStore.add_val hi
+      omega
+    have hi1v := DnsResponderStore.add_val hi1
+    have hi2v := DnsResponderStore.sub_val hi2
+    have hi3v := DnsResponderStore.add_val hi3
+    have h1 : (1#usize : Usize).val = 1 := rfl
+    have hfit : rp.answers.val + rp.authorities.val + rp.glue.val + rp.extra.val + 2 ≤ sec.length := by
+      omega
+    obtain ⟨n, -, h⟩ := bind_eq_ok h
     obtain ⟨⟨b, s1⟩, hput, h⟩ := bind_eq_ok h
     have hkp := put_keeps MI hlaw s n rec k hput
+    have hroom1 : ∀ rp1 : responder.write.Reply,
+        rp1.answers.val + rp1.authorities.val + rp1.glue.val + rp1.extra.val ≤
+          rp.answers.val + rp.authorities.val + rp.glue.val + rp.extra.val + 1 →
+        Room MI s rp → Room MI s1 rp1 := by
+      intro rp1 hc _
+      obtain ⟨t, t2, he, -, hs2⟩ := hkp
+      obtain ⟨rs', h', hl'⟩ := hs2 sec hsec
+      exact ⟨rs', by rw [he]; exact h', by omega⟩
     simp only [uncurry_apply_pair] at h
     split at h
     · split at h <;>
-      · obtain ⟨i4, -, h⟩ := bind_eq_ok h
+      · obtain ⟨i4, hi4, h⟩ := bind_eq_ok h
+        have := DnsResponderStore.add_val hi4
         rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl, rfl⟩ := h
-        exact Moves.of_keeps hkp hk rfl rfl rfl rfl rfl
+        exact Moves.of_keeps hkp hk rfl rfl rfl rfl rfl (hroom1 _ (by simp only; omega))
     · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl, rfl⟩ := h
-      exact Moves.of_keeps hkp hk rfl rfl rfl rfl rfl
+      exact Moves.of_keeps hkp hk rfl rfl rfl rfl rfl (hroom1 _ (by omega))
 
 /-- `add` stages one zone row and puts it in a section, or ends with `Full`;
 the RDATA it stages lies inside the stage. -/
@@ -517,7 +574,7 @@ theorem negative_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
   obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
   obtain ⟨hm1, -⟩ := add_moves MI hlaw s { rp with rcode := rcode } _ _ _ k hk L hL h1
   have hm1' : Moves MI k s rp s1 rp1 :=
-    ⟨hm1.keeps, hm1.staged, hm1.qname_len, hm1.echo, hm1.qtype, hm1.qclass, hm1.opt⟩
+    ⟨hm1.keeps, hm1.staged, hm1.qname_len, hm1.echo, hm1.qtype, hm1.qclass, hm1.opt, hm1.room⟩
   simp only [uncurry_apply_pair] at h
   obtain ⟨cf, -, h⟩ := bind_eq_ok h
   split at h
@@ -528,7 +585,7 @@ theorem negative_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
     have hk2 := put_keeps MI hlaw s1 n _ k hp
     simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
-    exact hm1'.trans (Moves.of_keeps hk2 hm1'.staged rfl rfl rfl rfl rfl)
+    exact hm1'.trans (Moves.of_keeps hk2 hm1'.staged rfl rfl rfl rfl rfl (hk2.room (le_refl _)))
   · obtain ⟨r2, -, h⟩ := bind_eq_ok h
     rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
@@ -739,7 +796,7 @@ theorem referral_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
   obtain ⟨rr, -, h⟩ := bind_eq_ok h
   have := referral_loop_moves MI hlaw k L z rr.owner _ s { rp with rcode := responder.write.NOERROR }
     0#usize r s' rp' le_rfl hk hL h
-  exact ⟨this.keeps, this.staged, this.qname_len, this.echo, this.qtype, this.qclass, this.opt⟩
+  exact ⟨this.keeps, this.staged, this.qname_len, this.echo, this.qtype, this.qclass, this.opt, this.room⟩
 
 
 /-- `add_once` adds a zone row to the answer unless it is there. -/
@@ -827,7 +884,7 @@ theorem dname_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
     split at h
     · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl, rfl⟩ := h
-      exact ⟨⟨hm1.keeps, hm1.staged, hm1.qname_len, hm1.echo, hm1.qtype, hm1.qclass, hm1.opt⟩, stepIn_done L⟩
+      exact ⟨⟨hm1.keeps, hm1.staged, hm1.qname_len, hm1.echo, hm1.qtype, hm1.qclass, hm1.opt, hm1.room⟩, stepIn_done L⟩
     · rename_i hg3
       have hi3le : i3.val ≤ 255 := by
         simp only [responder.names.NAME_MAX, gt_iff_lt, not_lt] at hg3; scalar_tac
@@ -1242,7 +1299,7 @@ theorem nxdomain_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
   · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
     have hm1 := negative_moves MI hlaw s { rp with blocked := true } z _ k hk L hL h1
     simp only [uncurry_apply_pair] at h
-    exact done_or_res ⟨hm1.keeps, hm1.staged, hm1.qname_len, hm1.echo, hm1.qtype, hm1.qclass, hm1.opt⟩ h
+    exact done_or_res ⟨hm1.keeps, hm1.staged, hm1.qname_len, hm1.echo, hm1.qtype, hm1.qclass, hm1.opt, hm1.room⟩ h
   · obtain ⟨b1, -, h⟩ := bind_eq_ok h
     split at h
     · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
@@ -1295,7 +1352,7 @@ theorem closest_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponder
         exact ⟨(hm1.trans hm2).trans hm3, hs3⟩
       · have hm2' : Moves MI k s rp s2 { rp2 with staged := rp.staged } :=
           ⟨(hm1.trans hm2).keeps, hk, (hm1.trans hm2).qname_len, (hm1.trans hm2).echo, (hm1.trans hm2).qtype,
-            (hm1.trans hm2).qclass, (hm1.trans hm2).opt⟩
+            (hm1.trans hm2).qclass, (hm1.trans hm2).opt, (hm1.trans hm2).room⟩
         obtain ⟨hm3, hs3⟩ := nxdomain_moves MI hlaw k L s2 { rp2 with staged := rp.staged } z at_ len ask hk
           hL2 hin h
         exact ⟨hm2'.trans hm3, hs3⟩
@@ -1417,7 +1474,7 @@ theorem node_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
 theorem moves_aa {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : responder.Server M Z R B O S X}
     {rp rp' : responder.write.Reply} {b : Bool} (h : Moves MI k s { rp with aa := b } s' rp') :
     Moves MI k s rp s' rp' :=
-  ⟨h.keeps, h.staged, h.qname_len, h.echo, h.qtype, h.qclass, h.opt⟩
+  ⟨h.keeps, h.staged, h.qname_len, h.echo, h.qtype, h.qclass, h.opt, h.room⟩
 
 /-- One name of the answer: what `one_name` keeps, and the name it goes on
 to follow or hands back lies inside the stage. -/
@@ -1447,7 +1504,7 @@ theorem one_name_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
         split at h1 <;>
         · rw [ok.injEq, Prod.mk.injEq] at h1
           obtain ⟨rfl, rfl⟩ := h1
-          exact ⟨⟨Keeps.refl MI k s, hk, rfl, rfl, rfl, rfl, rfl⟩, stepIn_done L⟩
+          exact ⟨⟨Keeps.refl MI k s, hk, rfl, rfl, rfl, rfl, rfl, id⟩, stepIn_done L⟩
       · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl, rfl⟩ := h
         exact ⟨Moves.refl MI s rp hk, stepIn_done L⟩
