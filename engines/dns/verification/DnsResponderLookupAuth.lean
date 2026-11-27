@@ -290,6 +290,7 @@ theorem node_sel (hlaw : DnsResponderArena.MemoryLawful MI) {s : responder.Serve
     {s' rp'} (h : responder.resolve.Server.node MI s rp z at_ len = ok (.Ok .Done, s', rp')) :
     ∀ L, Built MI s' rp' L → L.ns = [] := by
   unfold responder.resolve.Server.node at h
+  obtain ⟨bb, -, h⟩ := bind_eq_ok h
   split at h
   · obtain ⟨st, hst, h⟩ := bind_eq_ok h
     obtain ⟨o, ho, h⟩ := bind_eq_ok h

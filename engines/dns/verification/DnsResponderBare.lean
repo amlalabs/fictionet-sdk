@@ -487,12 +487,13 @@ theorem zone_rules_error {zones : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)
     (h6 : r.rcode ≠ Dns.Rcode.yxDomain)
     (hcls : ∀ qn ∈ q.question, qn.qclass ≠ cls) :
     Dns.Run.ServedZoneRules zones q r (z, cls, conf) := by
-  refine Dns.Run.servedZoneRules_of ⟨⟨hzs, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+  refine Dns.Run.servedZoneRules_of ⟨⟨hzs, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
     (Dns.Run.dsAtCutRules_of_class fun qn hqn _ => hcls qn hqn)
   · rintro (h | h | h) <;> contradiction
   · intro qn hqn hc; exact absurd hc (hcls qn hqn)
   · rintro (h | h) <;> contradiction
   · intro h; contradiction
+  · rintro (h | h) <;> contradiction
   · intro qn hqn hc; exact absurd hc (hcls qn hqn)
   · intro _ _ _ _ h
     rcases h with h | ⟨h, -⟩ <;> contradiction
