@@ -3589,6 +3589,76 @@ private theorem sent_walk_prefix {B E : Type}
     hs1_eq hs2_eq hs3_eq hs4_eq hs5_eq hs1_no hs1_resend hs1_cur hidle_iff hs2_ka hs2_idle
     hs3_st hs3_reopen hs3_established hend1_v hend1_ne hnext1_v hmax1_v hs5_ack_t hs5_ack_f tupleRun remainder
 
+/-- Sending an armed control segment keeps the waiting retry clock and count. -/
+theorem sent_keeps_armed_retry {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (now : U64) (old sent : conn.Conn B E) (built : output.Built)
+    (noText : built.plan.text = 0#u64)
+    (armed : old.incarnation.timers.retransmit ≠ seq.FAR)
+    (unheld : old.incarnation.ecn.timer_hold = false)
+    (run : output.Conn.sent iR iM eR eM old built now = ok sent) :
+    sent.incarnation.retrans.una_since = old.incarnation.retrans.una_since ∧
+      sent.incarnation.retrans.retransmissions = old.incarnation.retrans.retransmissions := by
+  apply sent_walk_prefix iR iM eR eM now old sent built run
+  intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
+    shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields
+    _newState _reopen _established _end _occupied _next _max _acked _unacked tupleRun remainder
+  have armed5 : self5.incarnation.timers.retransmit ≠ seq.FAR := by
+    rw [shape5, shape4, shape3, shape2, shape1]
+    exact armed
+  have unheld5 : self5.incarnation.ecn.timer_hold = false := by
+    rw [shape5, shape4, shape3, shape2, shape1]
+    exact unheld
+  have tupleKept := sent_tup_keeps_armed_stall iR iM eR eM self5 built.plan end1
+    old.incarnation.send.max now tc1 tuple noText armed5 unheld5 tupleRun
+  have nativeRetry : (tupToConn tuple).incarnation.retrans = old.incarnation.retrans := by
+    rw [tupleKept, shape5, shape4, shape3, shape2, shape1]
+  unfold sentAfterTuple at remainder
+  obtain ⟨coldRow, coldRun, tail⟩ := bind_ok_inv remainder
+  have coldKept : coldRow.incarnation.retrans.una_since = (tupToConn tuple).incarnation.retrans.una_since ∧
+      coldRow.incarnation.retrans.retransmissions = (tupToConn tuple).incarnation.retrans.retransmissions := by
+    have noChange (kept : ok (tupToConn tuple) = ok coldRow) :
+        coldRow.incarnation.retrans.una_since = (tupToConn tuple).incarnation.retrans.una_since ∧
+          coldRow.incarnation.retrans.retransmissions = (tupToConn tuple).incarnation.retrans.retransmissions := by
+      obtain rfl := ok_inj kept
+      exact ⟨rfl, rfl⟩
+    simp only [noText, ↓reduceIte] at coldRun
+    split at coldRun
+    · split at coldRun
+      · exact TcpLayerTopTimersEmitSent.sent_cold_retry_fields iR iM eR eM (tupToConn tuple)
+          coldRow built.plan old.incarnation.send.max end1 now coldRun
+      · exact noChange coldRun
+    · exact noChange coldRun
+  obtain ⟨unsent, _, tail⟩ := bind_ok_inv tail
+  obtain ⟨⟨persist, tc2⟩, _, tail⟩ := bind_ok_inv tail
+  simp only [uncurry_apply_pair] at tail
+  obtain ⟨self6, idleRun, tail⟩ := bind_ok_inv tail
+  obtain ⟨self7, settleRun, tail⟩ := bind_ok_inv tail
+  obtain ⟨⟨self8, more⟩, queuedRun, tail⟩ := bind_ok_inv tail
+  simp only [uncurry_apply_pair] at tail
+  have tailShape := sent_tail_shape self6 self7 self8 sent tc2 more unsent settleRun queuedRun tail
+  let beforeIdle := { coldRow with incarnation.timers.persist := persist }
+  have idleRun' : (if idle then alive.Conn.arm_idle iR iM eR eM beforeIdle else ok beforeIdle) = ok self6 := idleRun
+  have idleKept : self6.incarnation.retrans = coldRow.incarnation.retrans := by
+    cases idle with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at idleRun'
+      obtain rfl := ok_inj idleRun'
+      rfl
+    | true =>
+      simp only [↓reduceIte] at idleRun'
+      obtain ⟨_, _, _, _, executed, _⟩ :=
+        TcpLayerTopHandshakeConnSpecs.arm_idle_spec iR iM eR eM beforeIdle
+      rw [idleRun'] at executed
+      obtain rfl := ok_inj executed
+      rfl
+  have sentRetry : sent.incarnation.retrans = coldRow.incarnation.retrans := by
+    rw [tailShape.1, tailShape.2.1]
+    exact idleKept
+  rw [sentRetry, ← nativeRetry]
+  exact coldKept
+
 /-- One walk of the translated `output.Conn.sent`: the sender cursor, and the burst
 decrease under the burst premises. -/
 private theorem sent_walk {B E : Type}
