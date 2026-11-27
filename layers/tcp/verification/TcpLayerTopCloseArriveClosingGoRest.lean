@@ -852,8 +852,8 @@ No keep-alive is owed on the row (`heard` clears it with the idle state on;
 with it off it is off, `idle_deadlines_exact`); data outstanding has the row
 ready to send (`owes`, as in CLOSING and LAST-ACK our FIN is queued or sent);
 with no endpoint obligation pending (`no_pending_obl`) no report need be
-pulled. Named inputs: `hsynRto` (`close_go_timer_clauses`' RTO range after the
-ACK of our SYN), `hfinAck` (a running delayed-ACK timer of the old row has its
+pulled. The timer clauses derive the RTO range after the ACK of our SYN.
+Named inputs: `hfinAck` (a running delayed-ACK timer of the old row has its
 ACK owed), `hshiftSyn` (Snd.Wind.Shift in force while SND.UNA = ISS),
 `hsndStay` (`snd_sync` when SND.UNA = ISS stays) and the fields of
 `CloseGoOpenFields`. -/
@@ -893,7 +893,6 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     (hclk : s.clock.val ≤ s'.clock.val)
     (hr_names : ∀ n ∈ names (toHostLog r), n = slotRecordId at_ c)
     -- named inputs
-    (hsynRto : c.send.una = c.send.iss → 1000 ≤ c2.rtt.rto.val ∧ c2.rtt.rto.val ≤ 60000)
     (hfinAck : c.timers.ack ≠ seq.FAR → c.ack_owed = true)
     (hshiftSyn : c.send.una = c.send.iss →
       sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
@@ -930,7 +929,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   obtain ⟨t_rto, t_persist, t_pw, t_tw, t_two, t_ut, t_idle, t_ide, t_wake, t_ftw, t_kam, t_utm,
     t_iff, t_rlo, t_rhi, t_kaf, t_us, t_os, t_lh, t_ps⟩ :=
     TcpLayerTopCloseArriveClosingGoTimers.close_go_timer_clauses hRows hNB hslot hcs_nm hmatch0 env
-      hst hrfin hseg hrst hsyn hack (Or.inl hverd) hgo hrun hsynRto hclk
+      hst hrfin hseg hrst hsyn hack (Or.inl hverd) hgo hrun hclk
   -- no keep-alive owed: `heard` clears it with the idle state on, and it is off with it off
   have hkao : c'.state = .TimeWait → c'.keep_alive_owed = .No := by
     intro _
