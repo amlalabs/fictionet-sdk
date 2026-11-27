@@ -176,7 +176,9 @@ theorem incFacts_listenAfter
   refine ⟨fun y m0 hcar => ?_, fun _ => ?_, fun _ => ?_⟩
   · have hmem : Entry.received y m0 ∈ entries (listenCarried inc.agreed inc.log) := by
       have hc : (listenAfter inc).carried = listenCarried inc.agreed inc.log := rfl
-      rw [← hc, hcar]; simp [entries]
+      obtain ⟨initial, split⟩ := List.getLast?_eq_some_iff.mp hcar
+      rw [← hc, split, TcpLayerTopDataRfc.entries_append]
+      simp [entries]
     exact (hall _ hmem).elim
   · show proj (entries (startPrefix inc.agreed (listenCarried inc.agreed inc.log ++ []))) = []
     rw [List.append_nil]
@@ -200,13 +202,13 @@ theorem listenRow_r1_match {l' : List (CallsEv Msg)} {rowI : conn.Conn Bf Rn}
     (hloc : ∀ a, boundToAddr rowI.bound = some a → net.localAddress = a) :
     RowMatchesInc lwB lwE l' nm
       (listenRow { rowI with
-        retrans := { rowI.retrans with r1_advised := true, negative_advice_owed := true },
+        incarnation.retrans := { rowI.incarnation.retrans with r1_advised := true, negative_advice_owed := true },
         reports := TcpLayerTopTimersTickReturnRows.r1Reports rowI,
-        cold_mask := cm } rs) (listenAfter inc) := by
+        incarnation.cold_mask := cm } rs) (listenAfter inc) := by
   have h0 := listenRow_match_of (d := listenAfter inc) hm hst hop htw rfl rfl rfl rfl rs hnames
     hawait cfgOf secret net timestamps hv0 hloc
   exact TcpLayerTopTimersTickReturnRows.rmi_r1 h0 (fun h _ => h) true true _
-    (TcpLayerTopTimersTickReturnRows.r1Reports_enabled rowI) (cm &&& ~~~conn.COLD_DEFERRED)
+    (cm &&& ~~~conn.COLD_DEFERRED)
 
 end
 

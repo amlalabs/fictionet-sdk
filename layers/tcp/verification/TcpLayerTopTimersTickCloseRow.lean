@@ -75,13 +75,13 @@ theorem coldTx_close_row {Bf Rn : Type} {row row1 : conn.Conn Bf Rn}
     (e1 : row1.tos = row.tos) (e2 : row1.hop_limit = row.hop_limit) (e3 : row1.ecn = row.ecn)
     (e4 : row1.agreed = row.agreed) (e5 : row1.send_cold = row.send_cold)
     (e6 : row1.congestion = row.congestion)
-    (e7 : row1.recv.early.len.val ≤ row.recv.early.len.val) (e8 : row1.cc = row.cc) :
+    (e7 : row1.early.len.val ≤ row.early.len.val) (e8 : row1.settings.algorithm = row.settings.algorithm) :
     coldTx row = true := by
   unfold coldTx at h ⊢
   rw [e1, e2, e3, e4, e5, e6, e8, hst] at h
   simp only [Bool.or_eq_true, Bool.and_eq_true, Bool.false_eq_true, false_and, or_false,
     decide_eq_true_eq] at h ⊢
-  have : 0 < row1.recv.early.len.val → 0 < row.recv.early.len.val := fun h0 => by omega
+  have : 0 < row1.early.len.val → 0 < row.early.len.val := fun h0 => by omega
   tauto
 
 /-- `coldRx` of a row closed by `close_row` (SACK runs possibly cleared, the reopen
@@ -92,7 +92,7 @@ theorem coldRx_close_row {Bf Rn : Type} {row row1 : conn.Conn Bf Rn}
     (e3 : row1.sacked.len.val ≤ row.sacked.len.val)
     (e4 : row1.reopen.from_tw = false)
     (e5 : row1.retrans.r1_advised = row.retrans.r1_advised) (e6 : row1.ecn = row.ecn)
-    (e7 : row1.agreed = row.agreed) (e8 : row1.cc = row.cc)
+    (e7 : row1.agreed = row.agreed) (e8 : row1.settings.algorithm = row.settings.algorithm)
     (e9 : row1.recv_cold = row.recv_cold) :
     coldRx row = true := by
   unfold coldRx at h ⊢

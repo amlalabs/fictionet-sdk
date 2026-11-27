@@ -44,14 +44,15 @@ theorem slotInv_listenRow {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsE
     {rs : conn.ReopenState} {d : Inc Msg}
     (h0 : SlotInv laws config key cs l clk ro ao i row)
     (hst : row.state = .SynReceived)
-    (hrs : rs.from_tw = false ∧ rs.tw_at_far = false)
+    (hrs : rs.from_tw = false ∧ rs.saved = none)
     (hgen : X.generation = row.generation)
     (hreset : X.reset = row.reset)
     (hclose : X.reports.close = row.reports.close)
-    (hrecv : X.recv = row.recv) (hsend : X.send = row.send) (hsacked : X.sacked = row.sacked)
-    (hretrans : X.retrans.r1_ms = row.retrans.r1_ms ∧
-      X.retrans.r2_syn_ms = row.retrans.r2_syn_ms ∧ X.retrans.r2_ms = row.retrans.r2_ms)
-    (hackd : X.ack_delay_ms = row.ack_delay_ms) (hchal : X.challenge = row.challenge)
+    (hrecv : X.recv = row.recv) (hsend : X.send = row.send)
+    (hrecvBuf : X.recv_buffer = row.recv_buffer) (hsendBuf : X.send_buffer = row.send_buffer)
+    (hearly : X.early = row.early) (hsacked : X.sacked = row.sacked)
+    (hretrans : X.retrans.r2_syn_ms = row.retrans.r2_syn_ms)
+    (hackd : X.ack_delay_ms = row.ack_delay_ms)
     (hka : X.keep_alive_ms = row.keep_alive_ms) (hut : X.user_timeout_ms = row.user_timeout_ms)
     (hidle : X.idle = row.idle) (hrtt : X.rtt_config = row.rtt_config)
     (hnow : X.now.val ≤ clk'.val)
@@ -69,7 +70,7 @@ theorem slotInv_listenRow {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsE
   have hnft : ¬ HasFourTuple (listenRow X rs).state := id
   have hstL : (listenRow X rs).state = .Listen := rfl
   obtain ⟨htr, htp, httw, _, hti, htw⟩ := listenRow_timers X rs
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, _, a9, a10, a11, a12, a13, _, _, hF⟩ := h0.slot_wf
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, _, a9, _, a11, a12, a13, _, _, hF⟩ := h0.slot_wf
   have hwfF := hF hft
   have hedge : row.recv.edge.val - row.recv.next.val ≤ 1073741824 :=
     hwfF.2.2.2.2.2.2.2.2.2.2.2.2.2.1
@@ -95,12 +96,11 @@ theorem slotInv_listenRow {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsE
         rw [hclose]; exact h0.live_no_close_report hlive
       est_fin_none := fun established => by cases established
       rx_shift_eq := by
-        show tcpShiftFor ((bufLaw laws).view X.recv.buffer.storage).length = _
-        rw [hrecv]; exact h0.rx_shift_eq
+        show tcpShiftFor ((bufLaw laws).view X.recv_buffer.storage).length = _
+        rw [hrecvBuf]; exact h0.rx_shift_eq
       retrans_limits_wf := by
-        show X.retrans.r1_ms = _ ∧ X.retrans.r2_syn_ms = _ ∧
-          (X.retrans.r2_ms = seq.FAR ∨ 3000 < X.retrans.r2_ms.val)
-        rw [hretrans.1, hretrans.2.1, hretrans.2.2]; exact h0.retrans_limits_wf
+        show X.retrans.r2_syn_ms = _
+        rw [hretrans]; exact h0.retrans_limits_wf
       syn_una_iss_sync := fun h => absurd h hnft
       ts_offset_sync := fun h => absurd h hnft
       receive_shift_sync := fun h => absurd h hnft
@@ -110,13 +110,12 @@ theorem slotInv_listenRow {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsE
       send_max_le_buf := fun h => absurd h hnft
       slot_wf := ?_
       reopen_saved_sync := fun _ _ h => by
-        rw [show (listenRow X rs).reopen.from_tw = rs.from_tw from rfl, hrs.1] at h
-        cases h
+        exact False.elim (Bool.noConfusion (hrs.1.symm.trans h))
       rto_floor := fun _ _ h => absurd htr h
       persist_floor := fun _ _ h => absurd htp h
       persist_at_una := fun _ _ h => absurd htp h
       time_wait_exact := fun _ _ h => by cases h
-      time_wait_only := fun _ => ⟨httw, hrs.2⟩
+      time_wait_only := fun _ => ⟨httw, rfl⟩
       user_timeout_valid := fun h => absurd rfl h
       idle_positive_and_eligible := fun h => absurd hti h
       idle_deadlines_exact := ⟨by simp [listenRow, conn.Timers.NONE], fun _ => rfl,
@@ -154,24 +153,23 @@ theorem slotInv_listenRow {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsE
     (fun h => by cases h), fun _ => ⟨htw, d, by rw [hid]; exact hlast, by rw [hid]; exact hm,
       by rw [show (listenRow X rs).generation = row.generation from hgen]; exact hgen0⟩,
     fun h => absurd h hnft⟩
-  · show RingWf (bufLaw laws) { X.recv.buffer with start := 0#usize, len := 0#usize }
-    rw [hrecv]; exact ringWf_clear _ _ a1
-  · show RingWf (bufLaw laws) { X.send.buffer with start := 0#usize, len := 0#usize }
-    rw [hsend]; exact ringWf_clear _ _ a2
-  · show config.receive_bytes.val ≤ ((bufLaw laws).view X.recv.buffer.storage).length
-    rw [hrecv]; exact a3
-  · show config.send_bytes.val ≤ ((bufLaw laws).view X.send.buffer.storage).length
-    rw [hsend]; exact a4
-  · show config.runs.val ≤ ((runsLaw laws).view X.recv.early.rows).length
-    rw [hrecv]; exact a5
+  · show RingWf (bufLaw laws) { X.recv_buffer with start := 0#usize, len := 0#usize }
+    rw [hrecvBuf]; exact ringWf_clear _ _ a1
+  · show RingWf (bufLaw laws) { X.send_buffer with start := 0#usize, len := 0#usize }
+    rw [hsendBuf]; exact ringWf_clear _ _ a2
+  · show config.receive_bytes.val ≤ ((bufLaw laws).view X.recv_buffer.storage).length
+    rw [hrecvBuf]; exact a3
+  · show config.send_bytes.val ≤ ((bufLaw laws).view X.send_buffer.storage).length
+    rw [hsendBuf]; exact a4
+  · show config.runs.val ≤ ((runsLaw laws).view X.early.rows).length
+    rw [hearly]; exact a5
   · show config.runs.val ≤ ((runsLaw laws).view X.sacked.rows).length
     rw [hsacked]; exact a6
   · show TcpLayerSackInv.RunsInv (runsLaw laws) X.sacked X.send.una.val X.send.max.val
     rw [hsacked, hsend]; exact a7
   · show X.ack_delay_ms.val ≤ 200
     rw [hackd]; exact a9
-  · show X.challenge.count.val ≤ X.challenge.limit.val
-    rw [hchal]; exact a10
+  · exact Nat.zero_le _
   · show X.keep_alive_ms = seq.FAR ∨ (1 ≤ X.keep_alive_ms.val ∧ X.keep_alive_ms.val ≤ seq.FAR.val / 4)
     rw [hka]; exact a11
   · show X.user_timeout_ms = seq.FAR ∨
