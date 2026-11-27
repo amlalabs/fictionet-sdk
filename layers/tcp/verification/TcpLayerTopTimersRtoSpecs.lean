@@ -331,7 +331,8 @@ theorem rtoAfter_snoc_timerExpired {M : Type} (p : RtoProfile) (a : Agreed)
       { rt with
         rto := match p.cap with | none => 2 * rt.rto | some c => min c (2 * rt.rto)
         backoffs := rt.backoffs + 1
-        shortSyn := rt.shortSyn || (awaitingSynAck a (proj tr) && decide (rt.rto < 3000)) } := by
+        shortSyn := rt.shortSyn || ((awaitingSynAck a (proj tr) ||
+          (deferredRtoOrigin a tr).any (·.syn)) && decide (rt.rto < 3000)) } := by
   dsimp only
   unfold rtoAfter
   rw [prefixes_snoc_rto, List.foldl_append, List.foldl_cons, List.foldl_nil]
@@ -339,8 +340,11 @@ theorem rtoAfter_snoc_timerExpired {M : Type} (p : RtoProfile) (a : Agreed)
     { estimate := none, rto := p.initial, backoffs := 0, shortSyn := false } = st
   have hproj : proj (tr ++ [Entry.timerExpired t]) = proj tr := by
     rw [TcpLayerTopDataRfc.proj_append]; simp [proj, Entry.event?]
+  have due : (earliestRtoPosition a tr).isSome = true := by
+    unfold earliestRtoPosition
+    cases h : earliestOutstanding a (proj tr) <;> simp_all
   unfold rtoStep
-  simp only [hproj, heo, ↓reduceIte, Bool.and_assoc, Bool.and_not_self, Bool.and_false,
+  simp only [hproj, due, ↓reduceIte, Bool.and_assoc, Bool.and_not_self, Bool.and_false,
     Bool.false_eq_true]
   rfl
 
@@ -405,22 +409,26 @@ short SYN timeout accounts for every prefix without an RTT measurement. -/
 theorem rtoAfter_short_syn_or_initial {M : Type} (p : RtoProfile) (a : Agreed)
     (tr : List (Entry M)) (hinit : p.initial < 3000)
     (hrtt : ∀ t r, Entry.rtt t r ∉ tr)
-    (hsyn : (sndState a (proj tr)).synAcked = false) :
+    (hsyn : (sndState a (proj tr)).synAcked = false)
+    (deferredSyn : ∀ pre, pre <+: tr → earliestOutstanding a (proj pre) = none →
+      ∀ origin, deferredRtoOrigin a pre = some origin → origin.syn = true) :
     (rtoAfter p a tr).shortSyn = true ∨ (rtoAfter p a tr).rto = p.initial := by
-  revert hrtt hsyn
+  revert hrtt hsyn deferredSyn
   induction tr using List.reverseRecOn with
   | nil =>
-    intro _ _
+    intro _ _ _
     exact Or.inr rfl
   | append_singleton pre e ih =>
-    intro hrtt hsyn
+    intro hrtt hsyn deferredSyn
     have hrtt_pre : ∀ t r, Entry.rtt t r ∉ pre := by
       intro t r hmem
       exact hrtt t r (List.mem_append_left _ hmem)
     have hsyn_pre : (sndState a (proj pre)).synAcked = false := by
       have h := TcpProtoSpec.SendStream.sndState_syn_unacked_take a (pre ++ [e]) hsyn pre.length
       simpa using h
+    have prePrefix : pre <+: pre ++ [e] := ⟨[e], rfl⟩
     have hp := ih hrtt_pre hsyn_pre
+      (fun log hlog => deferredSyn log (hlog.trans prePrefix))
     have hest : established a (proj (pre ++ [e])) = false := by
       simp [established, hsyn]
     have hstep : rtoAfter p a (pre ++ [e]) = rtoStep p a (rtoAfter p a pre) (pre, e) := by
@@ -432,22 +440,31 @@ theorem rtoAfter_short_syn_or_initial {M : Type} (p : RtoProfile) (a : Agreed)
     cases e with
     | rtt t r => exact False.elim (hrtt t r (by simp))
     | timerExpired t =>
-      by_cases ho : (earliestOutstanding a (proj pre)).isSome = true
-      · have hiss : (sndState a (proj pre)).iss.isSome = true := by
-          cases hi : (sndState a (proj pre)).iss.isSome with
-          | false => simp [earliestOutstanding, hi] at ho
-          | true => rfl
-        have haw : awaitingSynAck a (proj pre) = true := by
-          simp [awaitingSynAck, hiss, hsyn_pre]
-        simp only [ho, ↓reduceIte]
-        rcases hp with hshort | hsame
-        · exact Or.inl (by simp [hshort])
-        · exact Or.inl (by simp [haw, hsame, hinit])
-      · simpa [ho] using hp
+      by_cases due : (earliestRtoPosition a pre).isSome = true
+      · have opening : (awaitingSynAck a (proj pre) ||
+            (deferredRtoOrigin a pre).any (·.syn)) = true := by
+          cases outstanding : earliestOutstanding a (proj pre) with
+          | none =>
+            cases origin : deferredRtoOrigin a pre with
+            | none => simp [earliestRtoPosition, outstanding, origin] at due
+            | some start =>
+              have syn := deferredSyn pre prePrefix outstanding start origin
+              simp [origin, syn]
+          | some y =>
+            have iss : (sndState a (proj pre)).iss.isSome = true := by
+              cases his : (sndState a (proj pre)).iss.isSome <;> simp_all [earliestOutstanding]
+            simp [awaitingSynAck, iss, hsyn_pre]
+        simp only [due, ↓reduceIte]
+        rcases hp with short | initial
+        · exact Or.inl (by simp [short])
+        · exact Or.inl (by simp [opening, initial, hinit])
+      · simpa [due] using hp
     | _ => exact hp
 
 theorem rtoAfter_short_syn_condition {M : Type} (p : RtoProfile) (a : Agreed)
-    (tr : List (Entry M)) (hinit : p.initial < 3000) (valid : RttSamplesOk a tr) :
+    (tr : List (Entry M)) (hinit : p.initial < 3000) (valid : RttSamplesOk a tr)
+    (deferredSyn : ∀ pre, pre <+: tr → earliestOutstanding a (proj pre) = none →
+      ∀ origin, deferredRtoOrigin a pre = some origin → origin.syn = true) :
     (rtoAfter p a tr).shortSyn = true ∨ awaitingSynAck a (proj tr) = false ∨
       (rtoAfter p a tr).rto < 3000 := by
   cases haw : awaitingSynAck a (proj tr) with
@@ -457,7 +474,7 @@ theorem rtoAfter_short_syn_condition {M : Type} (p : RtoProfile) (a : Agreed)
       unfold awaitingSynAck at haw
       simpa using (Bool.and_eq_true _ _).mp haw |>.2
     rcases rtoAfter_short_syn_or_initial p a tr hinit
-      (no_rtt_before_syn_ack a tr valid hsyn) hsyn with hshort | hsame
+      (no_rtt_before_syn_ack a tr valid hsyn) hsyn deferredSyn with hshort | hsame
     · exact Or.inl hshort
     · exact Or.inr (Or.inr (by rw [hsame]; exact hinit))
 
@@ -512,13 +529,14 @@ theorem rtt_expire_spec (cfg : fictionet_core.rtt.TcpConfig) (before : fictionet
 theorem rtt_expire_preserves_rto_sync {M : Type} (a : Agreed) (tr : List (Entry M))
     (t : Nat) (before after : fictionet_core.rtt.Tcp) (syn : Bool)
     (heo : (earliestOutstanding a (proj tr)).isSome = true)
-    (hsyn_eq : syn = awaitingSynAck a (proj tr))
+    (hsyn_eq : syn = (awaitingSynAck a (proj tr) ||
+      (deferredRtoOrigin a tr).any (·.syn)))
     (hrto_before : (rtoAfter tcpEndpointConfig.rto a tr).rto ≤ (before.rto.val : Rat))
     (hss_before : before.short_syn_timeout = (rtoAfter tcpEndpointConfig.rto a tr).shortSyn)
     (hafter_rto : after.rto.val = min 60000 (2 * before.rto.val))
     (hafter_ss : after.short_syn_timeout = (before.short_syn_timeout || syn))
     (hshort_or : (rtoAfter tcpEndpointConfig.rto a tr).shortSyn = true ∨
-      awaitingSynAck a (proj tr) = false ∨
+      (awaitingSynAck a (proj tr) || (deferredRtoOrigin a tr).any (·.syn)) = false ∨
       (rtoAfter tcpEndpointConfig.rto a tr).rto < 3000) :
     let rt' := rtoAfter tcpEndpointConfig.rto a (tr ++ [.timerExpired t])
     rt'.rto ≤ (after.rto.val : Rat) ∧ after.short_syn_timeout = rt'.shortSyn := by
