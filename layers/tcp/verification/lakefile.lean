@@ -225,6 +225,7 @@ package layerTcp where
 
 -- Phase 3 (close): the arms of a CLOSING or LAST-ACK arrival (the native run returns, the RST and non-Go arms).
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingArms
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingDueClose
 
 -- Phase 3 (close): the due tick of a CLOSING or LAST-ACK row, and the arrival after it.
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingDue
