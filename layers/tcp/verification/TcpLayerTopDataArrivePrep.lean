@@ -951,7 +951,7 @@ theorem fast_hdr_total_holds (net : fictionet_proto_tcp.segment.Network) (bytes 
 
 /-! ## Clock-step preservation (`TcpTopRel` across `sClk` + `[.clockTick t]`) -/
 
-theorem tcpTopRel_clock_step_core {M Bf Rn Rw Ow : Type}
+theorem tcpTopRel_clock_step_core_with {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -959,15 +959,24 @@ theorem tcpTopRel_clock_step_core {M Bf Rn Rw Ow : Type}
     (htb : tookBelow tcpReading h hs = [])
     (hta : tookAbove tcpReading h hs = [])
     (hup : ups hs = []) (hdown : downs hs = [])
-    (hrel : TcpTopRel mem laws config key s l h) :
+    (hrel : TcpTopRel mem laws config key s l h)
+    {cs : Nat → List (Inc Msg)}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hNB : NotBeforeInv mem laws s cs l) (hDue : DueInv mem laws s cs l) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let sClk := if now > s.clock then { s with clock := now } else s
     TcpTopRel mem laws config key sClk (l ++ [.clockTick t]) (h ++ hs) ∧
     r.At t [.clockTick t] ∧
-    OnTime r l [.clockTick t] t t := by
+    OnTime r l [.clockTick t] t t ∧
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (toHostLog (l ++ [.clockTick t])) cs ∧
+    RowsInv mem laws config key sClk cs (l ++ [.clockTick t]) ∧
+    NotBeforeInv mem laws sClk cs (l ++ [.clockTick t]) ∧
+    DueInv mem laws sClk cs (l ++ [.clockTick t]) := by
   intro r t sClk
-  rcases hrel with ⟨hkept, hclk, hq, ⟨cs, hR, hRows, hNB, hDue⟩, noWireClose⟩
+  rcases hrel with ⟨hkept, hclk, hq, _, noWireClose⟩
   have hsClk_val : sClk.clock.val = t := by
     have hcl : t = max now.val s.clock.val := by
       dsimp only [t, r, Rfc.clock]; rw [hclk.clock_eq]
@@ -1212,13 +1221,37 @@ theorem tcpTopRel_clock_step_core {M Bf Rn Rw Ow : Type}
       pending_reset_tracked := fun i row hs => hDue.pending_reset_tracked i row ((hslot_iff i row).mp hs)
       pending_report_pullable := fun i row inc hact hnp => by
         rw [hsClk_rep]; exact hDue.pending_report_pullable i row inc ((hact_iff _ _ _).mp hact) hnp }
-  refine ⟨⟨hkept', hclk', hq', ⟨cs, by rw [hto]; exact hR, hRows', hNB', hDue'⟩,
-    hto.symm ▸ noWireClose⟩, ?_, ?_⟩
+  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (toHostLog (l ++ [.clockTick t])) cs := by
+    rw [hto]
+    exact hR
+  refine ⟨⟨hkept', hclk', hq', ⟨cs, hR', hRows', hNB', hDue'⟩,
+    hto.symm ▸ noWireClose⟩, ?_, ?_, hR', hRows', hNB', hDue'⟩
   · intro e he te hte
     simp only [List.mem_singleton] at he; subst he
     simp only [r, tcpHostForm, HostCalls.form, CallsEv.time, Option.some.injEq] at hte
     exact hte.symm
   · exact onTime_of_rel_same_host hclk hclk' hq' hR hRows hRows' hto ht_ge (by rw [hsClk_val]) unmatched
+
+theorem tcpTopRel_clock_step_core {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (hs : List LayerEv)
+    (htb : tookBelow tcpReading h hs = [])
+    (hta : tookAbove tcpReading h hs = [])
+    (hup : ups hs = []) (hdown : downs hs = [])
+    (hrel : TcpTopRel mem laws config key s l h) :
+    let r := tcpHostForm config.receive_bytes key
+    let t := r.clock l now
+    let sClk := if now > s.clock then { s with clock := now } else s
+    TcpTopRel mem laws config key sClk (l ++ [.clockTick t]) (h ++ hs) ∧
+    r.At t [.clockTick t] ∧
+    OnTime r l [.clockTick t] t t := by
+  obtain ⟨cs, reads, rows, timers, due⟩ := hrel.witness
+  obtain ⟨rel, atTime, onTime, _⟩ :=
+    tcpTopRel_clock_step_core_with now hs htb hta hup hdown hrel reads rows timers due
+  exact ⟨rel, atTime, onTime⟩
 
 theorem tcpTopRel_clock_step_offered {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -1272,6 +1305,7 @@ theorem controlOnly_of_row_would_owe_reset {M Bf Rn Rw Ow : Type}
 #print axioms holds_value_zero_of_decode
 #print axioms fast_hdr_total_holds
 #print axioms tcpTopRel_clock_step_core
+#print axioms tcpTopRel_clock_step_core_with
 #print axioms tcpTopRel_clock_step_offered
 #print axioms controlOnly_of_row_would_owe_reset
 
