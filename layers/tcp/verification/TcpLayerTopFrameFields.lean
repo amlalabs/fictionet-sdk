@@ -86,6 +86,7 @@ inductive Fld where
   | recv_buf_bytes
   | recv_early_bytes
   | early_above_next
+  | kept_fin_backed
   | rx_urgent_floor
   deriving DecidableEq, Repr
 
@@ -205,7 +206,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     ∃ rs, receiveState inc.agreed inc.proto = some rs ∧
       rs.next = UInt32.ofNat row.recv.next.val ∧
       rs.finDone = row.recv.fin ∧
-      (row.recv.fin = false → rs.fin = none) ∧
+      (row.recv.fin = false → rs.fin = keptPeerFin row) ∧
       (peerFinSeq inc.agreed inc.proto).isSome = row.recv.fin ∧
       (∀ w ∈ sentAcks inc.agreed inc.proto, ∀ y,
         le32 (UInt32.ofNat row.recv.next.val) y = true →
@@ -215,8 +216,8 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
         TcpProtoSpec.remainingWindow (UInt32.ofNat row.recv.next.val) sa = some w →
         w.1 = UInt32.ofNat row.recv.next.val ∧ w.2 ≤ row.recv.edge.val - row.recv.next.val) ∧
       (∀ y ∈ rs.queued,
-        ∃ r ∈ TcpLayerSackInv.boardOf (lwE.view row.early.rows) row.early.len,
-          ∃ p, r.1 ≤ p ∧ p < r.2 ∧ y = UInt32.ofNat p)
+        (∃ r ∈ TcpLayerSackInv.boardOf (lwE.view row.early.rows) row.early.len,
+          ∃ p, r.1 ≤ p ∧ p < r.2 ∧ y = UInt32.ofNat p) ∨ rs.fin = some y)
   | .rx_ack_window_sync => HasFourTuple row.state →
     (if row.has_rx_ack_window then some (UInt16.ofNat row.last_rx_ack_window.val) else none) =
       ((rxs inc.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).getLast?.map
@@ -496,6 +497,9 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
   | .early_above_next => HasFourTuple row.state →
     ∀ r ∈ TcpLayerSackInv.boardOf (lwE.view row.early.rows) row.early.len,
       row.recv.next.val < r.1
+  | .kept_fin_backed => HasFourTuple row.state → (keptPeerFin row).isSome = true →
+    ∃ r ∈ TcpLayerSackInv.boardOf (lwE.view row.early.rows) row.early.len,
+      r.2 = row.recv_cold.early_fin.val
   | .rx_urgent_floor => HasFourTuple row.state → row.state ≠ .SynSent → row.recv.fin = false →
     row.recv.irs.val + 1 ≤ row.recv.urgent.val ∧
     (row.recv_cold.urgent_signaled = false →
@@ -522,7 +526,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h.ack_timer_unacked, h.syn_probe_unanswered, h.tw_una_max, h.retrans_sync,
       h.rto_sync, h.retrans_timer_ge_lastSend, h.last_send_rto, h.karn_sync, h.sent_before, h.written_eq,
       h.send_buf_bytes, h.recv_buf_bytes, h.recv_early_bytes, h.early_above_next,
-      h.rx_urgent_floor
+      h.kept_fin_backed, h.rx_urgent_floor
       ]
   · intro h
     exact ⟨
@@ -539,7 +543,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h Fld.ecn_setup_syn_ack, h Fld.urgent_sync, h Fld.alive_sync, h Fld.ack_allowance_sync,
       h Fld.ack_timer_unacked, h Fld.syn_probe_unanswered, h Fld.tw_una_max, h Fld.retrans_sync, h Fld.rto_sync, h Fld.retrans_timer_ge_lastSend, h Fld.last_send_rto, h Fld.karn_sync,
       h Fld.sent_before, h Fld.written_eq, h Fld.send_buf_bytes, h Fld.recv_buf_bytes,
-      h Fld.recv_early_bytes, h Fld.early_above_next, h Fld.rx_urgent_floor
+      h Fld.recv_early_bytes, h Fld.early_above_next, h Fld.kept_fin_backed, h Fld.rx_urgent_floor
       ⟩
 
 /-- Field `f` of a match. -/

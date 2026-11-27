@@ -53,7 +53,7 @@ def RcvSyncAt (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E) (a : Agreed)
   ∃ rs, receiveState a p = some rs ∧
     rs.next = UInt32.ofNat row.recv.next.val ∧
     rs.finDone = row.recv.fin ∧
-    (row.recv.fin = false → rs.fin = none) ∧
+    (row.recv.fin = false → rs.fin = keptPeerFin row) ∧
     (peerFinSeq a p).isSome = row.recv.fin ∧
     (∀ w ∈ sentAcks a p, ∀ y,
       le32 (UInt32.ofNat row.recv.next.val) y = true →
@@ -63,8 +63,8 @@ def RcvSyncAt (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E) (a : Agreed)
       TcpProtoSpec.remainingWindow (UInt32.ofNat row.recv.next.val) sa = some w →
       w.1 = UInt32.ofNat row.recv.next.val ∧ w.2 ≤ row.recv.edge.val - row.recv.next.val) ∧
     (∀ y ∈ rs.queued,
-      ∃ r ∈ TcpLayerSackInv.boardOf (lwE.view row.early.rows) row.early.len,
-        ∃ p, r.1 ≤ p ∧ p < r.2 ∧ y = UInt32.ofNat p)
+      (∃ r ∈ TcpLayerSackInv.boardOf (lwE.view row.early.rows) row.early.len,
+        ∃ p, r.1 ≤ p ∧ p < r.2 ∧ y = UInt32.ofNat p) ∨ rs.fin = some y)
 
 /-- `RowMatchesInc.recv_buf_bytes`'s body for row `row`, log `p` and the
 `delivered` octets the user has received. -/
@@ -174,6 +174,34 @@ theorem exists_of_mem_boardSeqs {b : Board} {y : UInt32} (hy : y ∈ boardSeqs b
   simp only [boardSeqs, List.mem_flatMap, List.mem_map, List.mem_range] at hy
   obtain ⟨r, hr, k, hk, rfl⟩ := hy
   exact ⟨r, hr, r.1 + k, by omega, by omega, rfl⟩
+
+/-- The pending receive state holds the byte runs and any queued FIN. -/
+theorem queued_iff_board_or_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (row : conn.Conn B E) (a : Agreed) (p : List Event) (rs : ReceiveState)
+    (hrs : receiveState a p = some rs) (pending : rs.finDone = false)
+    (hqu : ∀ y ∈ rs.queued,
+      (∃ r ∈ boardOf (lwE.view row.early.rows) row.early.len,
+        ∃ q, r.1 ≤ q ∧ q < r.2 ∧ y = UInt32.ofNat q) ∨ rs.fin = some y)
+    (hearly : RecvEarlyAt lwB lwE row a p) :
+    ∀ y, y ∈ rs.queued ↔
+      y ∈ boardSeqs (boardOf (lwE.view row.early.rows) row.early.len) ∨ rs.fin = some y := by
+  intro y
+  constructor
+  · intro hy
+    rcases hqu y hy with ⟨r, hr, q, h1, h2, rfl⟩ | fin
+    · exact Or.inl (mem_boardSeqs_of hr h1 h2)
+    · exact Or.inr fin
+  · rintro (hy | fin)
+    · obtain ⟨r, hr, q, h1, h2, rfl⟩ := exists_of_mem_boardSeqs hy
+      obtain ⟨hlk, -⟩ := hearly r hr q h1 h2
+      obtain ⟨e, he, he1⟩ := lookup_some_exists hlk
+      have hc := recvOctets_held_subset_queued a p rs hrs e he
+      rw [he1, List.contains_eq_mem, decide_eq_true_eq] at hc
+      exact hc
+    · rcases receiveState_fin_contained a p rs hrs y fin with completed | held
+      · rw [pending] at completed
+        cases completed
+      · exact List.contains_iff_mem.mp held
 
 /-- The positions the receive state holds are the ones the row's runs cover
 (`rcv_sync` for one direction, `recv_early_bytes` with the held octets for
@@ -294,6 +322,7 @@ theorem and_zero_of_flag {f b : U8} {v : Bool} (hh : arrive.has f b = ok v) (hv 
   exact UScalar.eq_of_val_eq (by rw [UScalar.val_and]; exact h0)
 
 #print axioms sentAcks_advance
+#print axioms queued_iff_board_or_fin
 #print axioms queued_iff_board
 #print axioms and_zero_of_flag
 
