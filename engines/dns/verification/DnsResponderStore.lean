@@ -266,7 +266,7 @@ theorem wire_drop_cons (x : List U8) (i : Nat) (h : i < x.length) :
   rw [List.drop_eq_getElem_cons (by simpa using h)]
   simp
 
-theorem index_ok (x : Slice U8) (i : Usize) (h : i.val < x.length) :
+theorem index_ok {T : Type} (x : Slice T) (i : Usize) (h : i.val < x.length) :
     Slice.index_usize x i = ok (x.val[i.val]'h) := by
   obtain ⟨v, hv, hveq⟩ := Library.ok_of_spec (Slice.index_usize_spec x i h)
   rw [hv, hveq]
@@ -666,7 +666,319 @@ theorem dataOf_frame {config : responder.Config} {s s' : responder.Server M Z R 
   · apply List.filterMap_congr
     exact hrr
 
+/-- Writing octets past the mark and moving the mark keeps the invariant. -/
+theorem good_of_octets {config : responder.Config} {s : responder.Server M Z R B O S X}
+    (hg : StoreGood MI config s) (t : O) (n : Usize)
+    (hf : Frame (octetsOf MI s)
+      (octetsOf MI { s with octets_len := n, arenas := { s.arenas with octets := t } })
+      s.octets_len.val)
+    (hn : s.octets_len.val ≤ n.val)
+    (hl : (octetsOf MI { s with octets_len := n, arenas := { s.arenas with octets := t } }).length =
+      (octetsOf MI s).length)
+    (hn' : n.val ≤ (octetsOf MI s).length) :
+    StoreGood MI config { s with octets_len := n, arenas := { s.arenas with octets := t } } := by
+  obtain ⟨hrr, -, hzo, hd⟩ := dataOf_frame MI (s := s)
+    (s' := { s with octets_len := n, arenas := { s.arenas with octets := t } }) hg rfl rfl hf
+  obtain ⟨⟨h1, h2, h3, h4, h5, h6, sec, st, hsec0, hst0, h7, h8, h9⟩, hrows, hzrows, hzones,
+    httl, horig, hbl⟩ := hg
+  refine ⟨⟨h1, h2, h3, h4, h5, by rw [hl]; exact hn', sec, st, hsec0, hst0, h7, h8,
+    by rw [hl]; exact h9⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro r hr
+    obtain ⟨x, hx⟩ := hrows r hr
+    exact ⟨x, rowOk_frame hx hf hn⟩
+  · intro z hz
+    obtain ⟨⟨o, ho⟩, hc, hsoa⟩ := hzrows z hz
+    exact ⟨⟨o, nameAt_frame ho hf hn⟩, hc, hsoa⟩
+  · rw [hd]; exact hzones
+  · rw [hd]; exact httl
+  · intro i j hi hj hij hc
+    have := horig i j hi hj hij hc
+    rw [hzo i _ (List.getElem_mem hi), hzo j _ (List.getElem_mem hj)]
+    exact this
+  · intro b hb
+    obtain ⟨m, hm, hno⟩ := hbl b hb
+    exact ⟨m, nameAt_frame hm hf hn, by rw [hd]; exact hno⟩
+
 end Frame
+
+/-! ## Loops over the rows -/
+
+/-- A loop that answers true at the first index where `P` holds and false
+past `len`. -/
+theorem scan_true (len : Nat) (f : Usize → Result Bool) (P : Nat → Prop)
+    (hstep : ∀ i : Usize, i.val < len →
+      (P i.val ∧ f i = ok true) ∨ (¬ P i.val ∧ ∃ i1 : Usize, i1.val = i.val + 1 ∧ f i = f i1))
+    (hend : ∀ i : Usize, len ≤ i.val → f i = ok false) :
+    ∀ k (i : Usize), len - i.val ≤ k →
+      ∃ b, f i = ok b ∧ (b = true ↔ ∃ j, i.val ≤ j ∧ j < len ∧ P j) := by
+  intro k
+  induction k with
+  | zero =>
+    intro i hk
+    refine ⟨false, hend i (by omega), ?_⟩
+    simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
+    intro j h1 h2; omega
+  | succ k ih =>
+    intro i hk
+    by_cases hi : i.val < len
+    · rcases hstep i hi with ⟨hp, hf⟩ | ⟨hp, i1, hi1, hf⟩
+      · exact ⟨true, hf, by simp only [true_iff]; exact ⟨i.val, le_refl _, hi, hp⟩⟩
+      · obtain ⟨b, hb, hiff⟩ := ih i1 (by omega)
+        refine ⟨b, hf.trans hb, ?_⟩
+        rw [hiff]
+        constructor
+        · rintro ⟨j, h1, h2, h3⟩; exact ⟨j, by omega, h2, h3⟩
+        · rintro ⟨j, h1, h2, h3⟩
+          refine ⟨j, ?_, h2, h3⟩
+          by_cases hj : j = i.val
+          · subst hj; exact absurd h3 hp
+          · omega
+    · refine ⟨false, hend i (by omega), ?_⟩
+      simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
+      intro j h1 h2; omega
+
+section Rows
+
+variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
+
+theorem record_ok_row (hlaw : DnsResponderArena.MemoryLawful MI) (s : responder.Server M Z R B O S X)
+    (hsz : s.records_len.val ≤
+      (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s.arenas.records).length)
+    (i : Usize) (hi : i.val < s.records_len.val) :
+    ∃ h : i.val < (recordRows MI s).length,
+      responder.store.Server.record MI s i = ok ((recordRows MI s)[i.val]'h) := by
+  obtain ⟨rows, hrows⟩ := ref_ok hlaw.2.1 s.arenas.records
+  have hl := listOf_ok _ _ _ hrows
+  have hlen : i.val < rows.length := by rw [hl] at hsz; simp only [Slice.length]; omega
+  refine ⟨by simp [recordRows]; omega, ?_⟩
+  unfold responder.store.Server.record
+  have hlt : i < Slice.len rows := by simpa using hlen
+  simp only [hrows, bind_ok, hlt, ↓reduceIte, index_ok rows i hlen]
+  congr 1
+  simp only [recordRows, hl, List.getElem_take]
+
+theorem octets_ok (hlaw : DnsResponderArena.MemoryLawful MI) (s : responder.Server M Z R B O S X) :
+    ∃ oc, responder.store.Server.octets MI s = ok oc ∧ octetsOf MI s = wireOf oc.val := by
+  obtain ⟨oc, hoc⟩ := ref_ok hlaw.2.2.2.1 s.arenas.octets
+  refine ⟨oc, hoc, ?_⟩
+  simp only [octetsOf]; rw [listOf_ok _ _ _ hoc]
+
+/-- A name in line, read as `zones_below_rfc` asks. -/
+theorem drop_of_nameAt {o : Dns.Bytes} {lim a l : Nat} {n : Dns.Name} (oc : Slice U8)
+    (ho : o = wireOf oc.val) (h : NameAt o lim a l n) :
+    (oc.val.drop a).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ o.drop (a + l) := by
+  obtain ⟨-, hl, -, hs⟩ := h
+  have : (oc.val.drop a).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = o.drop a := by
+    rw [ho]; simp [wireOf, List.map_drop]
+  rw [this, ← hs, Dns.slice, ← List.drop_drop]
+  exact (List.take_append_drop _ _).symm
+
+theorem recordRows_length {config : responder.Config} {s : responder.Server M Z R B O S X}
+    (hg : StoreGood MI config s) : (recordRows MI s).length = s.records_len.val := by
+  simp only [recordRows, List.length_take]; have := hg.sizes.records; omega
+
+theorem zoneRows_length {config : responder.Config} {s : responder.Server M Z R B O S X}
+    (hg : StoreGood MI config s) : (DnsResponderRun.zoneRows MI s).length = s.zones_len.val := by
+  simp only [DnsResponderRun.zoneRows, List.length_take]; have := hg.sizes.zones; omega
+
+/-- The RR of each row in use. -/
+theorem held_iff (s : responder.Server M Z R B O S X) (Q : Dns.RR → Prop) :
+    (∃ y ∈ (dataOf MI s).held, Q y) ↔
+      ∃ j, ∃ h : j < (recordRows MI s).length, ∃ y,
+        rrOf (octetsOf MI s) ((recordRows MI s)[j]'h) = some y ∧ Q y := by
+  simp only [dataOf, List.mem_filterMap]
+  constructor
+  · rintro ⟨y, ⟨r, hr, hry⟩, hq⟩
+    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hr
+    exact ⟨j, hj, y, hry, hq⟩
+  · rintro ⟨j, hj, y, hry, hq⟩
+    exact ⟨y, ⟨_, List.getElem_mem hj, hry⟩, hq⟩
+
+/-- `any_data_below`: whether any record held is at or below the name. -/
+theorem any_data_below_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} (hg : StoreGood MI config s) (x : Slice U8)
+    (n : Dns.Name) (hv : Dns.Name.Valid n) (hx : wireOf x.val = n.flat) :
+    ∃ b, responder.store.Server.any_data_below MI s x = ok b ∧
+      (b = true ↔ ∃ y ∈ (dataOf MI s).held, Dns.Name.AtOrBelow y.name n) := by
+  obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
+  have hlen := recordRows_length MI hg
+  have hy : (x.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ [] := by
+    simpa [wireOf] using hx
+  obtain ⟨b, hb, hiff⟩ := scan_true s.records_len.val
+    (responder.store.Server.any_data_below_loop MI s x)
+    (fun j => ∃ h : j < (recordRows MI s).length, ∃ y,
+      rrOf (octetsOf MI s) ((recordRows MI s)[j]'h) = some y ∧ Dns.Name.AtOrBelow y.name n)
+    (by
+      intro i hi
+      obtain ⟨hil, hrec⟩ := record_ok_row MI hlaw s hg.sizes.records i hi
+      obtain ⟨y, hy0⟩ := hg.rows _ (List.getElem_mem hil)
+      obtain ⟨res, hres, hresv⟩ := DnsEngineNames.zones_below_rfc oc x
+        ((recordRows MI s)[i.val]'hil).owner 0#usize y.name n _ _ hy0.owner.1 hv
+        (drop_of_nameAt oc hov hy0.owner) hy
+      rw [responder.store.Server.any_data_below_loop]
+      have hlt : i < s.records_len := by simpa using hi
+      simp only [hlt, ↓reduceIte, hrec, hoc, hres, bind_ok]
+      cases res
+      · right
+        refine ⟨?_, ?_⟩
+        · rintro ⟨h, y', hy', hab⟩
+          rw [hy0.rr, Option.some.injEq] at hy'
+          subst hy'
+          exact absurd (hresv.mpr hab) (by simp)
+        · obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec (UScalar.add_spec (x := i) (y := 1#usize)
+            (by scalar_tac))
+          refine ⟨i1, by scalar_tac, ?_⟩
+          simp only [Bool.false_eq_true, ↓reduceIte, hi1, bind_ok]
+      · left
+        exact ⟨⟨hil, y, hy0.rr, hresv.mp rfl⟩, by simp⟩)
+    (by
+      intro i hi
+      rw [responder.store.Server.any_data_below_loop]
+      have : ¬ i < s.records_len := by simp only [UScalar.lt_equiv]; omega
+      simp [this])
+    (s.records_len.val + 1) 0#usize (by omega)
+  refine ⟨b, hb, ?_⟩
+  rw [hiff, held_iff MI s]
+  constructor
+  · rintro ⟨j, -, hj, h, y, hy', hab⟩
+    exact ⟨j, h, y, hy', hab⟩
+  · rintro ⟨j, h, y, hy', hab⟩
+    exact ⟨j, by simp, by omega, h, y, hy', hab⟩
+
+end Rows
+
+/-! ## `block` -/
+
+section Block
+
+variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
+
+theorem take_set_succ {α : Type} (l : List α) (i : Nat) (a : α) (h : i < l.length) :
+    (l.set i a).take (i + 1) = l.take i ++ [a] := by
+  rw [List.take_add_one, List.getElem?_set_self h]
+  simp [List.take_set_of_le (Nat.le_refl i)]
+
+/-- The octets after `append` of a name: kept below the old mark, the name
+there. -/
+theorem frame_of_append {o o' : Dns.Bytes} {mark : Nat} {x : Dns.Bytes}
+    (h : o' = o.take mark ++ x ++ o.drop (mark + x.length)) (hm : mark + x.length ≤ o.length) :
+    Frame o o' mark ∧ o'.length = o.length ∧ Dns.slice o' mark x.length = x := by
+  have hl : o'.length = o.length := by
+    rw [h]; simp only [List.length_append, List.length_take, List.length_drop]; omega
+  refine ⟨⟨by omega, by omega, ?_⟩, hl, ?_⟩
+  · rw [h, List.append_assoc, List.take_append_of_le_length (by simp; omega),
+      List.take_take, Nat.min_self]
+  · rw [h, Dns.slice, List.append_assoc, List.drop_append_of_le_length (by simp; omega)]
+    have hm' : (o.take mark).length = mark := by simp; omega
+    rw [List.drop_eq_nil_of_le (by omega), List.nil_append, List.take_append_of_le_length (le_refl _),
+      List.take_of_length_le (le_refl _)]
+
+/-- `block` keeps the invariant: refused, nothing read changes; accepted,
+the name is valid, no record is at or below it, and it is written past the
+mark. -/
+theorem block_good (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
+    {s s' : responder.Server M Z R B O S X} (hg : StoreGood MI config s) (nm : Slice U8)
+    (res : core.result.Result Unit responder.Refusal)
+    (h : responder.store.Server.block MI s nm = ok (res, s')) : StoreGood MI config s' := by
+  unfold responder.store.Server.block at h
+  obtain ⟨b, hb, h⟩ := bind_eq_ok h
+  cases b
+  · simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
+    rw [← h.2]; exact hg
+  obtain ⟨n, hv, hx⟩ := names_valid_true nm hb
+  simp only [↓reduceIte] at h
+  obtain ⟨b1, hb1, h⟩ := bind_eq_ok h
+  obtain ⟨b1', hb1', hiff⟩ := any_data_below_spec MI hlaw hg nm n hv hx
+  rw [hb1', ok.injEq] at hb1
+  subst hb1
+  cases b1'
+  swap
+  · simp only [↓reduceIte, ok.injEq, Prod.mk.injEq] at h
+    rw [← h.2]; exact hg
+  have hno : ¬ ∃ y ∈ (dataOf MI s).held, Dns.Name.AtOrBelow y.name n := fun hh =>
+    absurd (hiff.mpr hh) (by simp)
+  simp only [Bool.false_eq_true, ↓reduceIte] at h
+  obtain ⟨sl, hsl, h⟩ := bind_eq_ok h
+  by_cases hfull : s.blocked_len ≥ Slice.len sl
+  · simp only [hfull, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
+    rw [← h.2]; exact hg
+  simp only [hfull, ↓reduceIte] at h
+  obtain ⟨⟨r, s1⟩, happ, h⟩ := bind_eq_ok h
+  obtain ⟨t, mk, rfl, hlen1, hr⟩ := append_spec MI hlaw.2.2.2.1 s s1 nm r happ
+  obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
+  have hmark := hg.sizes.octets
+  cases r with
+  | Err e =>
+    obtain ⟨-, rfl, hoq⟩ := hr
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
+    subst hcf
+    obtain ⟨r1, -, h⟩ := bind_eq_ok h
+    rw [ok.injEq, Prod.mk.injEq] at h
+    rw [← h.2]
+    exact good_of_octets MI hg t s.octets_len
+      ⟨hmark, by rw [hoq]; exact hmark, by rw [hoq]⟩ (le_refl _) hlen1 hmark
+  | Ok at_ =>
+    obtain ⟨rfl, hmv, hoq⟩ := hr
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
+    subst hcf
+    have hroom : s.octets_len.val + nm.length ≤ (octetsOf MI s).length := by
+      have := hlen1; rw [hoq] at this
+      simp only [List.length_append, List.length_take, List.length_drop, wireOf, List.length_map] at this
+      simp only [Slice.length]; omega
+    have hoq' : octetsOf MI { s with octets_len := mk, arenas := { s.arenas with octets := t } } =
+        (octetsOf MI s).take s.octets_len.val ++ wireOf nm.val ++
+          (octetsOf MI s).drop (s.octets_len.val + (wireOf nm.val).length) := by
+      rw [hoq]; simp [wireOf, Slice.length]
+    obtain ⟨hfr, hlen2, hslice⟩ := frame_of_append hoq'
+      (by simp [wireOf]; exact hroom)
+    simp only [wireOf, List.length_map] at hslice
+    have hg1 := good_of_octets MI hg t mk hfr (by omega) hlen1 (by omega)
+    obtain ⟨⟨sb, back⟩, hmb, h⟩ := bind_eq_ok h
+    obtain ⟨hsb, hback⟩ := mut_ok hlaw.2.2.1 hmb
+    rw [hsl, ok.injEq] at hsb
+    subst hsb
+    obtain ⟨s2, hs2, h⟩ := bind_eq_ok h
+    have hbl : s.blocked_len.val < sl.length := by
+      simp only [ge_iff_le, UScalar.le_equiv, Slice.len_val, not_le] at hfull; exact hfull
+    obtain ⟨s2', hs2', hs2v⟩ := Library.ok_of_spec (Slice.update_spec sl s.blocked_len
+      ({ «name» := s.octets_len, len := Slice.len nm } : responder.BlockedRow) hbl)
+    rw [hs2', ok.injEq] at hs2
+    subst hs2
+    obtain ⟨i2, hi2, h⟩ := bind_eq_ok h
+    rw [ok.injEq, Prod.mk.injEq] at h
+    rw [← h.2]
+    have hi2v := add_val hi2
+    have hl2 : s2'.length = sl.length := by rw [hs2v]; simp [Slice.length]
+    have hlist : listOf MI.coreconvertAsRefSelf_BlockedSliceBlockedRowInst (back s2') = s2'.val :=
+      listOf_ok _ _ _ (hback s2' hl2)
+    have hlist0 : listOf MI.coreconvertAsRefSelf_BlockedSliceBlockedRowInst s.arenas.blocked =
+        sl.val := listOf_ok _ _ _ hsl
+    obtain ⟨⟨h1, h2, h3, h4, h5, h6, h7⟩, hrows, hzrows, hzones, httl, horig, hblk⟩ := hg1
+    refine ⟨⟨h1, h2, h3, h4, ?_, h6, h7⟩, hrows, hzrows, hzones, httl, horig, ?_⟩
+    · show i2.val ≤ (listOf MI.coreconvertAsRefSelf_BlockedSliceBlockedRowInst (back s2')).length
+      rw [hlist]; have e1 := hl2; have e2 := hbl; simp only [Slice.length] at e1 e2
+      simp at hi2v; omega
+    · intro row hrow
+      have hrows' : blockedRows MI { s with octets_len := mk, blocked_len := i2, arenas := { s.arenas with octets := t, blocked := back s2' } } =
+          blockedRows MI s ++ [{ «name» := s.octets_len, len := Slice.len nm }] := by
+        simp only [blockedRows]; rw [hlist, hlist0, hs2v, Slice.set_val_eq]
+        rw [show i2.val = s.blocked_len.val + 1 by simp at hi2v; omega]
+        exact take_set_succ _ _ _ hbl
+      change row ∈ blockedRows MI { s with octets_len := mk, blocked_len := i2, arenas := { s.arenas with octets := t, blocked := back s2' } } at hrow
+      rw [hrows', List.mem_append, List.mem_singleton] at hrow
+      rcases hrow with hrow | rfl
+      · exact hblk row hrow
+      · refine ⟨n, ⟨hv, ?_, ?_, ?_⟩, ?_⟩
+        · have := congrArg List.length hx; simp [wireOf] at this; simpa using this
+        · simp only [Slice.len_val]; omega
+        · show Dns.slice (octetsOf MI { s with octets_len := mk, arenas := { s.arenas with octets := t } }) s.octets_len.val (Slice.len nm).val = n.flat
+          rw [← hx]; simpa [wireOf] using hslice
+        · obtain ⟨-, -, -, hd⟩ := dataOf_frame MI (s := s)
+            (s' := { s with octets_len := mk, arenas := { s.arenas with octets := t } }) hg rfl rfl hfr
+          intro y hy hab
+          exact hno ⟨y, by rw [← hd]; exact hy, hab⟩
+
+end Block
 
 /-! ## The constructor -/
 
