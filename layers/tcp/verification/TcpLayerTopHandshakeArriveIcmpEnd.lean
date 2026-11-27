@@ -4801,12 +4801,14 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                   at_ row row1 init incPath next := by
                                 refine ⟨selectedPath, ?_, ?_, ?_, generation, selected, ?_, ?_,
                                   rfl, rfl, rfl, rfl, matchedPath, ?_, ?_, ?_⟩
-                                · rw [finalRows, (hback_of row1).2 at_, if_pos rfl]
+                                · rw [finalRows, (hback_of row1).2 at_]
+                                  simp
                                 · rw [finalRows, clockRows, (hback_of row1).1]
                                 · intro j other
-                                  rw [finalRows, clockRows, (hback_of row1).2 j, if_neg other]
-                                · simp [csNext]
-                                · intro name other
+                                  rw [finalRows, clockRows, (hback_of row1).2 j]
+                                  simp [other]
+                                · exact Function.update_self _ _ _
+                                · intro recordId other
                                   simp [csNext, Function.update_apply, other]
                                 · intro event member
                                   change event ∈ [.conn _ _, .conn _ _, .conn _ _] at member
