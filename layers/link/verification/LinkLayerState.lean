@@ -752,16 +752,26 @@ private theorem failed4_loop_read (neighbours : Slice Neighbour) (now : U64) (ad
       | Unresolved | Resolved =>
         simp [increment, Std.bind_ok, recurse]
 
+/-- The native ARP lookup finds exactly the unexpired cooldown for this next hop. -/
+theorem failed4_read_at (s : ArrayLink) (now : U64) (target : U32) :
+    ∃ result, fictionet_layer_link.Link.failed4 Mem s now target = ok result ∧
+      (result = true ↔ ∃ row ∈ s.neighbours.val,
+        row.kept = .Empty ∧ row.address = target ∧ now.val < row.until.val) := by
+  obtain ⟨result, read, exactRead⟩ := failed4_loop_read s.neighbours.to_slice now
+    target s.neighbours.to_slice.length 0#usize (Nat.sub_zero _)
+  refine ⟨result, ?_, ?_⟩
+  · unfold fictionet_layer_link.Link.failed4
+    rw [mem_nb_ref, Std.bind_ok]
+    exact read
+  · simpa only [Array.val_to_slice, show (0#usize).val = 0 by rfl, List.drop_zero] using exactRead
+
 /-- The native IPv4 query reads exactly the unexpired failure records. -/
 theorem resolution_failed4_read (s : ArrayLink) (address : Std.Array U8 4#usize) :
     ∃ result, fictionet_layer_link.Link.resolution_failed Mem s (.V4 address) = ok result ∧
       (result = true ↔ ∃ row ∈ s.neighbours.val,
         row.kept = .Empty ∧ row.address = core.num.U32.from_be_bytes address ∧ s.now.val < row.until.val) := by
-  obtain ⟨result, read, exactRead⟩ := failed4_loop_read s.neighbours.to_slice s.now
-    (core.num.U32.from_be_bytes address) s.neighbours.to_slice.length 0#usize (Nat.sub_zero _)
-  refine ⟨result, ?_, by simpa only [Array.val_to_slice, show (0#usize).val = 0 by rfl, List.drop_zero] using exactRead⟩
-  unfold fictionet_layer_link.Link.resolution_failed fictionet_layer_link.Link.failed4
-  simpa [lift, Std.bind_ok] using read
+  unfold fictionet_layer_link.Link.resolution_failed
+  simpa only [lift, Std.bind_ok] using failed4_read_at s s.now (core.num.U32.from_be_bytes address)
 
 /-- A native IPv4 cooldown returns a network refusal when no destination is resolved. -/
 theorem header_refuses_failed4 (s : ArrayLink) (request : fictionet_interface_packets.Frame U32)
