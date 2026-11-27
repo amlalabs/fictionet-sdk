@@ -661,4 +661,81 @@ theorem opt_row_size (rec : fictionet_proto_dns.dns_message.Record) (payload rco
   cases blocked <;>
     simp [Dns.Encode.additional, Dns.Encode.opt, optOf, edeBlocked, Dns.Encode.option, Dns.Wire.length_beBytes]
 
+/-! ## The other steps of `finish` -/
+
+/-- `put` of a record at a row the arena has. -/
+theorem put_gen (MI : responder.Memory M Z R B O S X) (self : responder.Server M Z R B O S X)
+    (n : Std.Usize) (rec : fictionet_proto_dns.dns_message.Record)
+    (rows : Slice fictionet_proto_dns.dns_message.Record)
+    (hlaw : DnsResponderArena.Lawful MI.coreconvertAsRefSelf_SectionsSliceRecordInst
+      MI.coreconvertAsMutSelf_SectionsSliceRecordInst)
+    (hr : MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref self.arenas.sections = ok rows)
+    (hn : n.val < rows.length) :
+    ∃ t, responder.write.Server.put MI self n rec =
+        ok (true, { self with arenas := { self.arenas with sections := t } }) ∧
+      MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref t = ok (rows.set n rec) := by
+  obtain ⟨s0, back, hm, hr', hb⟩ := hlaw self.arenas.sections
+  rw [hr, ok.injEq] at hr'
+  subst hr'
+  refine ⟨back (rows.set n rec), ?_, hb _ (by simp)⟩
+  have hupd : Slice.update rows n rec = ok (rows.set n rec) := by
+    obtain ⟨v, hv, hveq⟩ := ok_of_spec (Slice.update_spec rows n rec (by simpa [Slice.length] using hn))
+    rw [hv, hveq]
+  have hge : ¬ n ≥ Slice.len rows := by scalar_tac
+  have hn' : n.val < rows.val.length := by simpa [Slice.length] using hn
+  unfold responder.write.Server.put
+  simp [hm, hupd, hge, hn']
+
+theorem head_size_spec (MI : responder.Memory M Z R B O S X) (self : responder.Server M Z R B O S X)
+    (reply : responder.write.Reply) (h : reply.qname_len.val + 16 ≤ Usize.max) :
+    ∃ v : Std.Usize, responder.write.Server.head_size MI self reply = ok v ∧
+      v.val = 12 + (if reply.echo then reply.qname_len.val + 4 else 0) := by
+  unfold responder.write.Server.head_size
+  cases he : reply.echo with
+  | false => exact ⟨12#usize, by simp, by simp⟩
+  | true =>
+    obtain ⟨a, ha, hav⟩ := ok_of_spec (UScalar.add_spec (x := 12#usize) (y := reply.qname_len)
+      (by scalar_tac))
+    obtain ⟨b, hb, hbv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := 4#usize) (by
+      rw [hav]; simp; scalar_tac))
+    refine ⟨b, by simp [ha, hb], ?_⟩
+    rw [hbv, hav]; simp; omega
+
+theorem records_spec (reply : responder.write.Reply)
+    (h : reply.answers.val + reply.authorities.val + 1 + reply.glue.val + reply.extra.val ≤ Usize.max) :
+    ∃ v : Std.Usize, responder.write.Reply.records reply = ok v ∧
+      v.val = reply.answers.val + reply.authorities.val + (if reply.opt then 1 else 0) +
+        reply.glue.val + reply.extra.val := by
+  unfold responder.write.Reply.records responder.write.Reply.additional
+  obtain ⟨a, ha, hav⟩ := ok_of_spec (UScalar.add_spec (x := reply.answers) (y := reply.authorities)
+    (by scalar_tac))
+  cases ho : reply.opt with
+  | false =>
+    obtain ⟨b, hb, hbv⟩ := ok_of_spec (UScalar.add_spec (x := 0#usize) (y := reply.glue) (by scalar_tac))
+    obtain ⟨c, hc, hcv⟩ := ok_of_spec (UScalar.add_spec (x := b) (y := reply.extra) (by
+      rw [hbv]; simp; scalar_tac))
+    obtain ⟨d, hd, hdv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := c) (by
+      rw [hav, hcv, hbv]; simp; scalar_tac))
+    refine ⟨d, by simp [ha, hb, hc, hd], ?_⟩
+    rw [hdv, hav, hcv, hbv]; simp; omega
+  | true =>
+    obtain ⟨b, hb, hbv⟩ := ok_of_spec (UScalar.add_spec (x := 1#usize) (y := reply.glue) (by scalar_tac))
+    obtain ⟨c, hc, hcv⟩ := ok_of_spec (UScalar.add_spec (x := b) (y := reply.extra) (by
+      rw [hbv]; simp; scalar_tac))
+    obtain ⟨d, hd, hdv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := c) (by
+      rw [hav, hcv, hbv]; simp; scalar_tac))
+    refine ⟨d, by simp [ha, hb, hc, hd], ?_⟩
+    rw [hdv, hav, hcv, hbv]; simp; omega
+
+/-- The rows written in full add up to their RRs' encodings. -/
+theorem sum_flat (bytes : List Std.U8) :
+    ∀ (rs : List fictionet_proto_dns.dns_message.Record) (xs : List Dns.RR),
+      List.Forall₂ (RowFlat bytes) rs xs → (rs.map recSize).sum = (xs.flatMap Dns.Encode.rr).length := by
+  intro rs xs h
+  induction h with
+  | nil => rfl
+  | cons hxy _ ih =>
+    simp only [List.map_cons, List.sum_cons, List.flatMap_cons, List.length_append, ih]
+    rw [recSize_flat _ _ _ hxy]
+
 end DnsResponderFinish
