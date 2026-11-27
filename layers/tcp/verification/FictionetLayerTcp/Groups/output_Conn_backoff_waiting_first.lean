@@ -5,6 +5,7 @@ public import FictionetCore.Groups.rtt_Tcp
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.congestion_Cubic
 public import FictionetLayerTcp.Groups.conn_Ecn
+public import FictionetLayerTcp.Groups.conn_FirstHandoff
 public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.conn_Answered
 public import FictionetLayerTcp.Groups.conn_Opened
@@ -597,26 +598,77 @@ def output.Conn.tick
             if (self1.incarnation.send.max = self1.incarnation.send.una) &&
               self1.incarnation.ecn.timer_hold
             then
-              conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst
-                {
-                  self1
-                    with
-                    incarnation :=
+              do
+              let (fh, b3) ←
+                match self1.incarnation.retrans.first_handoff with
+                | conn.FirstHandoff.None => ok (conn.FirstHandoff.None, false)
+                | conn.FirstHandoff.Deferred =>
+                  ok (conn.FirstHandoff.Deferred, true)
+              let i1 ←
+                if b3
+                then
+                  do
+                  let i2 ←
+                    conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
+                      coreconvertAsMutBSliceU8Inst
+                      coreconvertAsRefESliceRunInst
+                      coreconvertAsMutESliceRunInst
                       {
-                        self1.incarnation
+                        self1
                           with
-                          timers :=
+                          incarnation :=
                             {
-                              self1.incarnation.timers
+                              self1.incarnation
                                 with
-                                retransmit := seq.FAR
-                            },
-                          ecn :=
-                            { self1.incarnation.ecn with timer_hold := false }
+                                retrans :=
+                                  {
+                                    self1.incarnation.retrans
+                                      with
+                                      first_handoff := fh
+                                  },
+                                ecn :=
+                                  {
+                                    self1.incarnation.ecn
+                                      with
+                                      timer_hold := false
+                                  }
+                            }
                       }
-                }
+                  ok (core.num.U64.saturating_add
+                    self1.incarnation.retrans.una_since i2)
+                else ok seq.FAR
+              let self3 ←
+                conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst
+                  {
+                    self1
+                      with
+                      incarnation :=
+                        {
+                          self1.incarnation
+                            with
+                            timers :=
+                              { self1.incarnation.timers with retransmit := i1
+                              },
+                            retrans :=
+                              {
+                                self1.incarnation.retrans
+                                  with
+                                  first_handoff := fh
+                              },
+                            ecn :=
+                              { self1.incarnation.ecn with timer_hold := false
+                              }
+                        }
+                  }
+              let b4 ← seq.reached self3.incarnation.timers.retransmit now
+              if b4
+              then
+                output.Conn.retransmit_timeout coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst self3 now
+              else ok self3
             else
               output.Conn.retransmit_timeout coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -711,27 +763,84 @@ def output.Conn.tick
               if (self1.incarnation.send.max = self1.incarnation.send.una) &&
                 self1.incarnation.ecn.timer_hold
               then
-                conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst
-                  {
-                    self1
-                      with
-                      incarnation :=
+                do
+                let (fh, b3) ←
+                  match self1.incarnation.retrans.first_handoff with
+                  | conn.FirstHandoff.None =>
+                    ok (conn.FirstHandoff.None, false)
+                  | conn.FirstHandoff.Deferred =>
+                    ok (conn.FirstHandoff.Deferred, true)
+                let i1 ←
+                  if b3
+                  then
+                    do
+                    let i2 ←
+                      conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
+                        coreconvertAsMutBSliceU8Inst
+                        coreconvertAsRefESliceRunInst
+                        coreconvertAsMutESliceRunInst
                         {
-                          self1.incarnation
+                          self1
                             with
-                            timers :=
+                            incarnation :=
                               {
-                                self1.incarnation.timers
+                                self1.incarnation
                                   with
-                                  retransmit := seq.FAR
-                              },
-                            ecn :=
-                              { self1.incarnation.ecn with timer_hold := false
+                                  retrans :=
+                                    {
+                                      self1.incarnation.retrans
+                                        with
+                                        first_handoff := fh
+                                    },
+                                  ecn :=
+                                    {
+                                      self1.incarnation.ecn
+                                        with
+                                        timer_hold := false
+                                    }
                               }
                         }
-                  }
+                    ok (core.num.U64.saturating_add
+                      self1.incarnation.retrans.una_since i2)
+                  else ok seq.FAR
+                let self3 ←
+                  conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst
+                    {
+                      self1
+                        with
+                        incarnation :=
+                          {
+                            self1.incarnation
+                              with
+                              timers :=
+                                {
+                                  self1.incarnation.timers
+                                    with
+                                    retransmit := i1
+                                },
+                              retrans :=
+                                {
+                                  self1.incarnation.retrans
+                                    with
+                                    first_handoff := fh
+                                },
+                              ecn :=
+                                {
+                                  self1.incarnation.ecn
+                                    with
+                                    timer_hold := false
+                                }
+                          }
+                    }
+                let b4 ← seq.reached self3.incarnation.timers.retransmit now
+                if b4
+                then
+                  output.Conn.retransmit_timeout coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst self3 now
+                else ok self3
               else
                 output.Conn.retransmit_timeout coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst

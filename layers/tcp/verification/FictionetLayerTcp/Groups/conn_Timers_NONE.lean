@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
+public import FictionetLayerTcp.Groups.conn_FirstHandoff
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Timers
 public import FictionetLayerTcp.Groups.conn_KeepAlive
@@ -77,6 +78,12 @@ def arrive.Conn.close_row
               send := { self.incarnation.send with fin := conn.Fin.None },
               keep_alive_at := seq.FAR,
               user_timeout_at := seq.FAR,
+              retrans :=
+                {
+                  self.incarnation.retrans
+                    with
+                    first_handoff := conn.FirstHandoff.None
+                },
               tw_at_far := false
           },
         owes := (¬ b),
