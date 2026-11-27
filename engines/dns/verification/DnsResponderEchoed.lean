@@ -360,7 +360,6 @@ theorem echo_finish (MI : responder.Memory M Z R B O S X) (self : responder.Serv
     (by rw [hoptfor]; simpa [echoReply, hdrOf] using hfits)
     (by rw [hoptfor]; simpa [echoReply, hdrOf] using hsend)
     (by rw [hoptfor]; simpa [echoReply, hdrOf] using hrules)
-    (by rw [hoptfor]; have := hlenE; unfold echoMsg at this; simp [echoReply, hdrOf] at this ⊢; omega)
     out hout hout'
   obtain ⟨-, hroom512⟩ : ∃ l, 512 ≤ room.val := by
     obtain ⟨l, hl, hlv⟩ := DnsResponderError.limit_ge on Q self.config.udp_payload

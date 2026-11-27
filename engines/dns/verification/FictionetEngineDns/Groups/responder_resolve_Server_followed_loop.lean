@@ -6,19 +6,20 @@ public import FictionetEngineDns.Groups.zones_same_label
 public import FictionetEngineDns.Groups.responder_names_copy_loop
 public import FictionetEngineDns.Groups.responder_read_Opt
 public import FictionetEngineDns.Groups.responder_resolve_Full
+public import FictionetEngineDns.Groups.responder_resolve_OPT_ROOM
 public import FictionetEngineDns.Groups.responder_resolve_Step
+public import FictionetEngineDns.Groups.responder_write_Reply
+public import FictionetEngineDns.Groups.responder_write_SERVFAIL
 public import FictionetEngineDns.Groups.responder_Config
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_Outcome
 public import FictionetEngineDns.Groups.responder_Ask
 public import FictionetEngineDns.Groups.responder_Transport
 public import FictionetEngineDns.Groups.responder_ZoneRow
-public import FictionetEngineDns.Groups.responder_write_Reply
 public import FictionetEngineDns.Groups.responder_write_EMPTY
 public import FictionetEngineDns.Groups.responder_write_TCP_LIMIT
 public import FictionetEngineDns.Groups.responder_write_NOERROR
 public import FictionetEngineDns.Groups.responder_write_REFUSED
-public import FictionetEngineDns.Groups.responder_write_SERVFAIL
 public import FictionetEngineDns.Groups.responder_store_DNAME
 public import FictionetEngineDns.Groups.responder_store_Server_name_exists_loop
 public import FictionetEngineDns.Groups.responder_store_Server_owned_by
@@ -318,9 +319,27 @@ def responder.resolve.Server.standard
     | core.result.Result.Ok s =>
       match s with
       | responder.resolve.Step.Next _ _ =>
-        responder.write.Server.finish MemoryInst self1 q reply1 on out
+        let s1 ←
+          MemoryInst.coreconvertAsRefSelf_StageSliceU8Inst.as_ref
+            self1.arenas.stage
+        let i := Slice.len s1
+        let left ← lift (core.num.Usize.saturating_sub i reply1.staged)
+        if reply1.opt && (left < responder.resolve.OPT_ROOM)
+        then
+          let r1 ← responder.resolve.failed reply1
+          responder.write.Server.finish MemoryInst self1 q r1 on out
+        else responder.write.Server.finish MemoryInst self1 q reply1 on out
       | responder.resolve.Step.Done =>
-        responder.write.Server.finish MemoryInst self1 q reply1 on out
+        let s1 ←
+          MemoryInst.coreconvertAsRefSelf_StageSliceU8Inst.as_ref
+            self1.arenas.stage
+        let i := Slice.len s1
+        let left ← lift (core.num.Usize.saturating_sub i reply1.staged)
+        if reply1.opt && (left < responder.resolve.OPT_ROOM)
+        then
+          let r1 ← responder.resolve.failed reply1
+          responder.write.Server.finish MemoryInst self1 q r1 on out
+        else responder.write.Server.finish MemoryInst self1 q reply1 on out
       | responder.resolve.Step.Missing «at» len =>
         let stage ←
           MemoryInst.coreconvertAsRefSelf_StageSliceU8Inst.as_ref
@@ -330,18 +349,7 @@ def responder.resolve.Server.standard
         then ok (responder.Outcome.Missing len, self1, out1)
         else ok (responder.Outcome.Dropped, self1, out1)
     | core.result.Result.Err _ =>
-      responder.write.Server.finish MemoryInst self1 q
-        {
-          reply1
-            with
-            rcode := responder.write.SERVFAIL,
-            aa := false,
-            answers := 0#usize,
-            authorities := 0#usize,
-            glue := 0#usize,
-            extra := 0#usize,
-            blocked := false,
-            staged := reply1.qname_len
-        } on out
+      let r1 ← responder.resolve.failed reply1
+      responder.write.Server.finish MemoryInst self1 q r1 on out
 
 end fictionet_engine_dns

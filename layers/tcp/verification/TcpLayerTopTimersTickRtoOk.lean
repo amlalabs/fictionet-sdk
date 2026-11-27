@@ -190,7 +190,7 @@ entries. The timer, congestion, ECN and Karn fields use their own step facts. -/
 def backoffKept : List Obs :=
   [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns,
     .stateFlags, .snd, .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .stall,
-    .pfx, .pathRoom, .ackAllowance, .listenCarried]
+    .pfx, .pathRoom, .ackAllowance, .listenCarried, .settingsRead]
 
 theorem backoff_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (t : Nat) (cong : Option CongestionVars) (cr na rep : Bool)
@@ -218,6 +218,10 @@ theorem backoff_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     first
     | exact False.elim ((by decide : _ ∉ backoffKept) kept)
     | simp only [Obs.Kept, keptOf, appendOwn_agreed, appendOwn_start, hentries, hproto]
+  case settingsRead =>
+    apply settingsReads_append_noSettings
+    intro entry member
+    rcases mem_backoff member with rfl | ⟨c, rfl⟩ | rfl | rfl | rfl <;> rfl
   case names =>
     rw [toHostLog_append]
     exact fun _ member => names_subset_append _ _ member
@@ -1628,6 +1632,10 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
   refine ⟨validAfter, resentAfter, ?_, estimate_containment_backoff clk nativeEstimate outstandingInLog⟩
   refine rowMatchesInc_frame hrm bounds backoffChangedParts unchanged backoffKept kept ?_
   frame_rest
+  case tw_retransmit_clear =>
+    intro timeWait
+    rw [unchanged .state (by decide)] at timeWait
+    exact (noTimeWait timeWait).elim
   case listen_sync =>
     exact listen_sync_backoff four (unchanged .state (by decide))
   case last_send_rto =>

@@ -656,7 +656,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
           · exact Or.inl rfl
         | some x =>
           have hstep_ign : _root_.Link.Calls.Step c q1 (.station (.arpIgnored b f)) q1 := by
-            refine ⟨q1.arp, q1.nd.missedDeadline, ⟨hrec_f, ⟨x, harpf⟩, Or.inr ⟨_, hf_llc⟩, rfl⟩,
+            refine ⟨q1.arp, q1.nd.missedDeadline, ⟨hrec_f, ⟨x, harpf⟩, Or.inr (Or.inl ⟨_, hf_llc⟩), rfl⟩,
               rfl, by cases q1; rfl, (fun _ _ _ h => by cases h), Or.inr inv1.bareIp_false⟩
           refine ⟨.Done, s1, [.tick now1.val, .station (.arpIgnored b f)], q1, rfl, Or.inl rfl,
             .snoc hrun_tick hstep_ign, rfl, rfl, rfl, rfl, ?_, inv1⟩

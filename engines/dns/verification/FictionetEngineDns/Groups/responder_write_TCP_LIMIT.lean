@@ -2,11 +2,11 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.responder_read_Opt
+public import FictionetEngineDns.Groups.responder_write_Reply
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_Outcome
 public import FictionetEngineDns.Groups.responder_Transport
 public import FictionetEngineDns.Groups.responder_ZoneRow
-public import FictionetEngineDns.Groups.responder_write_Reply
 public import FictionetEngineDns.Groups.responder_write_Server_put
 public import FictionetEngineDns.Groups.responder_write_Reply_additional
 public import FictionetEngineDns.Groups.responder_write_record_size
@@ -85,7 +85,7 @@ def responder.write.Server.finish
         let i ← responder.write.Reply.records reply1
         let i1 ←
           responder.write.Server.section_size MemoryInst self2 reply1 0#usize i
-        let full ← head + i1
+        let full ← lift (core.num.Usize.saturating_add head i1)
         if full <= room
         then
           responder.write.Server.emit MemoryInst self2 query reply1 false i out
@@ -94,7 +94,7 @@ def responder.write.Server.finish
           let i2 ←
             responder.write.Server.section_size MemoryInst self2 reply1 0#usize
               required
-          let part ← head + i2
+          let part ← lift (core.num.Usize.saturating_add head i2)
           if part <= room
           then
             responder.write.Server.emit MemoryInst self2 query reply1 false
@@ -109,7 +109,7 @@ def responder.write.Server.finish
     let i ← responder.write.Reply.records reply
     let i1 ←
       responder.write.Server.section_size MemoryInst self reply 0#usize i
-    let full ← head + i1
+    let full ← lift (core.num.Usize.saturating_add head i1)
     if full <= room
     then responder.write.Server.emit MemoryInst self query reply false i out
     else
@@ -117,7 +117,7 @@ def responder.write.Server.finish
       let i2 ←
         responder.write.Server.section_size MemoryInst self reply 0#usize
           required
-      let part ← head + i2
+      let part ← lift (core.num.Usize.saturating_add head i2)
       if part <= room
       then
         responder.write.Server.emit MemoryInst self query reply false required

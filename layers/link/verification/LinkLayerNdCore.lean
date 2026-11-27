@@ -1876,7 +1876,7 @@ theorem drop_owed_na_loop_spec (addr : U128) :
             | _ => true
       ∃ s' : ArrayLink,
         discovery.Link.drop_owed_na_loop Mem s addr 8#usize k =
-          ok (s'.medium, s'.address, s'.addresses, s'.addresses_len,
+          ok (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
             s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
             s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
             s'.now, s'.due, s'.unheld_since, s'.arp_due) ∧
@@ -1999,7 +1999,7 @@ theorem drop_owed_na_to_loop_spec (dst : U128) :
         | .Nd out => !((out.destination == dst) && (out.destination != nd.ALL_NODES))
       ∃ s' : ArrayLink,
         discovery.Link.drop_owed_na_to_loop Mem s dst 8#usize k =
-          ok (s'.medium, s'.address, s'.addresses, s'.addresses_len,
+          ok (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
             s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
             s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
             s'.now, s'.due, s'.unheld_since, s'.arp_due) ∧
@@ -2804,7 +2804,7 @@ theorem resolve_owed_na_loop_spec {c : _root_.Link.Calls.Config} {q : _root_.Lin
       s.owed_len.val - k.val = m →
       ∃ s' : ArrayLink,
         discovery.Link.resolve_owed_na_loop Mem s s.now dst en.link 8#usize k =
-          ok (s'.medium, s'.address, s'.addresses, s'.addresses_len,
+          ok (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
             s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
             s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
             s'.now, s'.due, s'.unheld_since, s'.arp_due) ∧
@@ -2937,6 +2937,11 @@ theorem resolve_owed_na_loop_spec {c : _root_.Link.Calls.Config} {q : _root_.Lin
                 station_hw := by rw [hsf.2.1]; exact inv.station_hw
                 station_mac := by rw [hsf.2.1]; exact inv.station_mac
                 station_timeout := by rw [hsf.2.2.2.2.2.1]; exact inv.station_timeout
+                station_broadcasts := by rw [hs1_eq]; exact inv.station_broadcasts
+                nb_arp_unresolved_wanted := by rw [hs1_eq]; exact inv.nb_arp_unresolved_wanted
+                nb_arp_attempts := by rw [hs1_eq]; exact inv.nb_arp_attempts
+                nb_arp_waiting := by rw [hs1_eq]; exact inv.nb_arp_waiting
+                nb_arp_cooldown := by rw [hs1_eq]; exact inv.nb_arp_cooldown
                 keep_ms_eq := by rw [hsf.2.2.2.2.2.1]; exact inv.keep_ms_eq
                 transmits_eq := by rw [hsf.2.2.2.2.2.2.1]; exact inv.transmits_eq
                 dad_one := by rw [hsf.2.2.2.2.2.2.1]; exact inv.dad_one
@@ -3231,7 +3236,7 @@ theorem ns_ready_at_spec (s : ArrayLink) (ns_spaced_from : When) :
 theorem next_due_loop1_spec (s : ArrayLink) :
     ∀ (k : Nat) (due : U64) (place : Usize), 8 - place.val = k → place.val ≤ 8 →
       ∃ d, discovery.Link.next_due_loop1 Mem
-        s.medium s.address s.addresses s.addresses_len s.neighbours s.keep_ms
+        s.medium s.address s.addresses s.addresses_len s.ipv4_broadcasts s.neighbours s.keep_ms
         s.nd.own s.nd.own_len s.nd.cache s.nd.routers
         s.nd.base_reachable_ms s.nd.reachable_ms s.nd.retrans_ms
         s.nd.cur_hop_limit s.nd.link_mtu s.nd.dad_transmits

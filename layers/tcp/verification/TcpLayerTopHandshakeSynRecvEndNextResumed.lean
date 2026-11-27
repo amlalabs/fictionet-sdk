@@ -274,6 +274,13 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       syn_probe_unanswered := fun _ h => absurd (congrArg UScalar.val h) (Nat.ne_of_gt sendAdvanced)
       tw_una_max := fun _ => savedUna
       tw_probe_clear := fun _ => savedNative.probe_clear
+      tw_retransmit_clear := fun _ => by
+        show conn.Timers.NONE.retransmit = seq.FAR; unfold conn.Timers.NONE; rfl
+      settings_reads := by
+        obtain ⟨offer, limit, interval⟩ := hm.settings_reads
+        exact ⟨offer.trans (congrArg Settings.timestamps (hSettings {})).symm,
+          limit.trans (congrArg Settings.challengeLimit hCurrent).symm,
+          interval.trans (congrArg Settings.challengeIntervalMs hCurrent).symm⟩
       retrans_sync := fun _ h => absurd h (by change ¬ sv.send.una.val < sv.send.max.val; rw [savedUna]; omega)
       rto_sync := fun _ => by rw [hA, hRto]; exact ⟨s70, s71⟩
       retrans_timer_ge_lastSend := fun _ h => by

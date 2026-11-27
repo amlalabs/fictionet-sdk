@@ -49,7 +49,8 @@ theorem arm_server_spec {S A : Usize} (p p' : Pending S A) (server : Usize)
 /-- What `rotate` and `count_send` leave as it was. -/
 def Keeps {S A : Usize} (p p' : Pending S A) : Prop :=
   p'.request = p.request ∧ p'.current = p.current ∧ p'.server_next = p.server_next ∧
-    p'.tcp = p.tcp
+    p'.tcp = p.tcp ∧ p'.removed = p.removed ∧ p'.edns = p.edns ∧ p'.attempts = p.attempts ∧
+    p'.attempt_count = p.attempt_count
 
 theorem rotate_keeps {S A : Usize} (p : Pending S A) (server : Usize) (retry : U32) (all_in : Bool) :
     Ok (lookup.rotate p server retry all_in) (Keeps p) := by
@@ -58,7 +59,7 @@ theorem rotate_keeps {S A : Usize} (p : Pending S A) (server : Usize) (retry : U
   ok_simp h1
   obtain ⟨q1, hq1, h1⟩ := h1
   have : Keeps p q1 := by
-    split at hq1 <;> (rw [ok_eq_ok] at hq1; subst hq1; exact ⟨rfl, rfl, rfl, rfl⟩)
+    split at hq1 <;> (rw [ok_eq_ok] at hq1; subst hq1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
   obtain ⟨place, -, h1⟩ := h1
   split at h1
   · ok_simp h1
@@ -74,9 +75,9 @@ theorem count_send_keeps {S A : Usize} (p : Pending S A) (server : Usize) :
   unfold lookup.count_send at h2
   split at h2
   · split at h2
-    · ok_simp h2; obtain ⟨_, -, _, -, _, -, rfl⟩ := h2; exact ⟨rfl, rfl, rfl, rfl⟩
-    · ok_simp h2; obtain ⟨_, -, _, -, _, -, rfl⟩ := h2; exact ⟨rfl, rfl, rfl, rfl⟩
-  · rw [ok_eq_ok] at h2; subst h2; exact ⟨rfl, rfl, rfl, rfl⟩
+    · ok_simp h2; obtain ⟨_, -, _, -, _, -, rfl⟩ := h2; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · ok_simp h2; obtain ⟨_, -, _, -, _, -, rfl⟩ := h2; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · rw [ok_eq_ok] at h2; subst h2; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- `record` keeps the row's request, current name and transport; over UDP
 the chosen server's next-send time becomes the send time plus `delay`. -/
@@ -92,8 +93,8 @@ theorem record_log {S A : Usize} (p p' : Pending S A) (server : Usize) (attempt 
   ok_simp h
   obtain ⟨p1, h1, a, i, -, a1, i1, -, p2, h2, b, -, i2, hi2, i3, -, hfin⟩ := h
   obtain ⟨sn, hp', hsn, hsn'⟩ := arm_server_spec _ _ server hfin
-  obtain ⟨r1, c1, n1, t1⟩ := rotate_keeps p server retry all_in p1 h1
-  obtain ⟨r2, c2, n2, t2⟩ := count_send_keeps _ server p2 h2
+  obtain ⟨r1, c1, n1, t1, -⟩ := rotate_keeps p server retry all_in p1 h1
+  obtain ⟨r2, c2, n2, t2, -⟩ := count_send_keeps _ server p2 h2
   simp only at r2 c2 n2 t2
   have hi2v : i2.val = attempt.sent.val + delay.val := by
     have := UScalar.add_equiv attempt.sent delay
@@ -106,6 +107,113 @@ theorem record_log {S A : Usize} (p p' : Pending S A) (server : Usize) (attempt 
     simp only; rw [n2, n1]
   · simp only
     rw [hsn' (Or.inl (by simp only; rw [t2, t1]; exact ht)), n2, n1]
+
+/-- `record` keeps the servers' marks and the extension, takes the preference
+away, and adds at most the new transmission to those in flight. -/
+theorem record_more {S A : Usize} (p p' : Pending S A) (server : Usize) (attempt : Attempt)
+    (delay : U64) (retry : U32) (all_in : Bool)
+    (h : lookup.record p server attempt delay retry all_in = ok p') :
+    p'.removed = p.removed ∧ p'.edns = p.edns ∧ p'.preferred = none ∧
+      ∀ a ∈ attList p', a ∈ attList p ∨ a = attempt := by
+  unfold lookup.record at h
+  ok_simp h
+  obtain ⟨p1, h1, a, i, ha, a1, i1, -, p2, h2, b, -, i2, -, i3, -, hfin⟩ := h
+  obtain ⟨sn, hp', -, -⟩ := arm_server_spec _ _ server hfin
+  obtain ⟨-, -, -, -, m1, e1, at1, ac1⟩ := rotate_keeps p server retry all_in p1 h1
+  obtain ⟨-, -, -, -, m2, e2, at2, ac2⟩ := count_send_keeps _ server p2 h2
+  simp only at m2 e2 at2 ac2
+  subst hp'
+  refine ⟨by simp only; rw [m2, m1], by simp only; rw [e2, e1], rfl, fun x hx => ?_⟩
+  unfold attList at hx ⊢
+  simp only at hx
+  rw [at2, ac2] at hx
+  split at ha
+  · ok_simp ha
+    obtain ⟨a', ha', i', hi', heq⟩ := ha
+    simp only [Prod.mk.injEq] at heq
+    obtain ⟨hae, hie⟩ := heq
+    obtain ⟨a'', ha'', hav⟩ := spec_ok (Array.update_spec p1.attempts p1.attempt_count attempt
+      (by scalar_tac))
+    rw [ha', ok_eq_ok] at ha''
+    subst ha''
+    have hiv : a.val = (p1.attempts.val.set p1.attempt_count.val attempt) := by
+      rw [← hae, hav]; simp [Aeneas.Std.Array.set]
+    have hcnt : i.val = p1.attempt_count.val + 1 := by rw [← hie]; exact DnsResolverInv.usize_succ hi'
+    rw [hiv, hcnt, DnsResolverInv.take_set_succ _ _ _ (by rw [p1.attempts.property]; scalar_tac)] at hx
+    rw [at1, ac1] at hx
+    rcases List.mem_append.mp hx with hx | hx
+    · exact Or.inl hx
+    · simp at hx; exact Or.inr hx
+  · rw [ok_eq_ok, Prod.mk.injEq] at ha
+    obtain ⟨rfl, rfl⟩ := ha
+    rw [at1, ac1] at hx
+    exact Or.inl hx
+
+/-- `table::remove` keeps only rows it was given among the first `count`. -/
+theorem remove_loop_sub {T K : Type} {N : Usize} (inst : table.Test K T) (test : K)
+    (orig : Array T N) (count : Usize) :
+    ∀ (n : Nat) (rows : Array T N) (kept at_ : Usize), count.val - at_.val = n →
+      kept.val ≤ at_.val →
+      (∀ i (hi : i < N.val), at_.val ≤ i →
+        rows.val[i]'(by rw [rows.property]; exact hi) = orig.val[i]'(by rw [orig.property]; exact hi)) →
+      (∀ x ∈ rows.val.take kept.val, x ∈ orig.val.take count.val) →
+      ∀ r, table.remove_loop inst rows count test kept at_ = ok r →
+        ∀ x ∈ r.2.val.take r.1.val, x ∈ orig.val.take count.val := by
+  intro n
+  induction n with
+  | zero =>
+    intro rows kept at_ hn hka hsame hsub r hr
+    have hge : ¬ (at_ < count) := by scalar_tac
+    unfold table.remove_loop at hr
+    simp only [hge, ↓reduceIte, ok_eq_ok] at hr
+    subst hr
+    exact hsub
+  | succ n ih =>
+    intro rows kept at_ hn hka hsame hsub r hr
+    have hlt : at_ < count := by scalar_tac
+    unfold table.remove_loop at hr
+    simp only [hlt, ↓reduceIte] at hr
+    split at hr
+    · rename_i hN
+      have hN' : at_.val < N.val := by scalar_tac
+      ok_simp hr
+      obtain ⟨row, hrow, b, -, hr⟩ := hr
+      have hl : at_.val < rows.val.length := by rw [rows.property]; exact hN'
+      have hrowv : row = rows.val[at_.val]'hl := by
+        simp [Array.index_usize, Slice.index_usize, List.getElem?_eq_getElem hl] at hrow
+        exact hrow.symm
+      split at hr
+      · ok_simp hr
+        obtain ⟨a1, ha1, hr⟩ := hr
+        have ha1v := DnsResolverInv.usize_succ ha1
+        exact ih rows kept a1 (by omega) (by omega)
+          (fun i hi hai => hsame i hi (by omega)) hsub r hr
+      · ok_simp hr
+        obtain ⟨rows1, hu, k1, hk1, a1, ha1, hr⟩ := hr
+        have ha1v := DnsResolverInv.usize_succ ha1
+        have hk1v := DnsResolverInv.usize_succ hk1
+        obtain ⟨rows1', hu', hrv⟩ := spec_ok (Array.update_spec rows kept row (by scalar_tac))
+        rw [hu, ok_eq_ok] at hu'
+        subst hu'
+        have hkN : kept.val < N.val := by omega
+        refine ih rows1 k1 a1 (by omega) (by omega) (fun i hi hai => ?_) (fun x hx => ?_) r hr
+        · have : rows1.val = rows.val.set kept.val row := by rw [hrv]; simp [Aeneas.Std.Array.set]
+          simp only [this, List.getElem_set]
+          split
+          · omega
+          · exact hsame i hi (by omega)
+        · have : rows1.val = rows.val.set kept.val row := by rw [hrv]; simp [Aeneas.Std.Array.set]
+          rw [this, hk1v, DnsResolverInv.take_set_succ _ _ _ (by rw [rows.property]; exact hkN)] at hx
+          rcases List.mem_append.mp hx with hx | hx
+          · exact hsub x hx
+          · simp at hx
+            subst hx
+            rw [hrowv, hsame at_.val hN' (le_refl _)]
+            exact List.mem_take_iff_getElem.mpr ⟨at_.val, by simp [orig.property]; omega, rfl⟩
+    · ok_simp hr
+      obtain ⟨a1, ha1, hr⟩ := hr
+      have ha1v := DnsResolverInv.usize_succ ha1
+      exact ih rows kept a1 (by omega) (by omega) (fun i hi hai => hsame i hi (by omega)) hsub r hr
 
 /-- `ready`: the server's next-send time has come. -/
 theorem ready_le {S A : Usize} (p : Pending S A) (server : Usize) (now : U64)

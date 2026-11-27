@@ -3465,6 +3465,8 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
       nb_asked_le := ?_
       arp_due_bound := ?_
       nb_want_unicast := ?_
+      nb_arp_unresolved_wanted := fun row member unresolved =>
+        inv.nb_arp_unresolved_wanted row (otherWaiting row member unresolved).1 unresolved
       nb_arp_attempts := ?_
       nb_arp_waiting := ?_
       nb_arp_cooldown := ?_

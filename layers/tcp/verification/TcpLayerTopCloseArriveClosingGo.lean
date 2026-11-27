@@ -413,7 +413,10 @@ open TcpLayerTopDataGeneralProcEvs (procEv)
 check (`arrive_ack_with` answered `Go`): `TcpLayerTopDataGeneralGo.GoStep`
 for these two states, with the arrival `arv` and the IP facts `m` of the
 received entry given by the caller (the datagram's), and the host `s'` the
-take leaves. The processed row `c'` meets `ProcOut` for the received entry
+take leaves. The segment is not discarded at ingress and the processing
+action is the right one for it (`ActionOk`, the shared classifier's
+`ackStage`): the native result alone does not tell a `Go` past the window
+check from an unacceptable segment's return. The processed row `c'` meets `ProcOut` for the received entry
 `openRx c c.now.val bts arv .process ceHon q samp`. This is the Phase 2 Go
 machinery (`GoStep`) for CLOSING and LAST-ACK rows. -/
 def CloseGoStep : Prop :=
@@ -451,6 +454,9 @@ def CloseGoStep : Prop :=
     TcpLayerTopDataGeneralRx.rxVerd c arv.segment ≠ .dropMissingTs →
     arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →
     arv.segment.header.flags.ack = true →
+    Lookup.discardsIngress arv = false →
+    (∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
+      (TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process ceHon q samp)) →
     arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2) →
@@ -895,7 +901,7 @@ theorem close_quiet {M Bf Rn Rw Ow : Type}
     · intro recover
       rw [hL] at hOT
       simpa only [L, List.append_assoc] using hOT (onC recover)
-  | ackStage hverd hflags _ hstep _ =>
+  | ackStage hverd hflags hact hstep _ =>
     obtain ⟨ack, step, c2, hgo, -, -, -, -, hgo_reply⟩ := hstep
     by_cases hstepGo : step = .Go
     · subst hstepGo
@@ -931,7 +937,7 @@ theorem close_quiet {M Bf Rn Rw Ow : Type}
       obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ := go (m := m) rel1b hR hRows hNb hDue hslot1b
         state hcs_eq hmatch env hnow0 hrecv hdec hseg rfl hrep hdisc hnc hce' hnet_pair hloc_a.symm
         hloc_port hrem_port (fun hr => absurd hr (by simp [arv, dgArrival]))
-        hverd.1 hverd.2 hflags.1 hflags.2.1 hflags.2.2
+        hverd.1 hverd.2 hflags.1 hflags.2.1 hflags.2.2 hnd hact
         hgo hrun hclk' rfl rfl rfl rfl rfl hrep' hadv' rfl rfl hcnt' hother' hat'
       -- the host step
       have hb : tcpReading.below (downs h) (.record b) =

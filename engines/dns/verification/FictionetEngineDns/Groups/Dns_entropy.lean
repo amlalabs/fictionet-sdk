@@ -12,7 +12,7 @@ public import FictionetEngineDns.Groups.table_HandleIs
 public import FictionetEngineDns.Groups.retry_Dns_spend
 public import FictionetEngineDns.Groups.Dns_retained
 public import FictionetEngineDns.Groups.table_Between
-public import FictionetEngineDns.Groups.lookup_lose
+public import FictionetEngineDns.Groups.lookup_unsend_loop0
 public import FictionetEngineDns.Groups.Dns_has_connection
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

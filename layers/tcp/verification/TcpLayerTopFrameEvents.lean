@@ -156,7 +156,7 @@ structure RxQuiet (a : Agreed) (p : List Event) (x : Rx) : Prop where
 /-- The groups an arrival of `RxQuiet` keeps. -/
 def rxKept : List Obs :=
   [.live, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd, .streams, .rcv, .sentAcks,
-    .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .karnF]
+    .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .karnF, .settingsRead]
 
 theorem RxQuiet.ne_process {a : Agreed} {p : List Event} {x : Rx} (hx : RxQuiet a p x) :
     x.d.action ≠ .process := by
@@ -223,6 +223,8 @@ theorem rxQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
   intro o ho
   cases o <;> simp [rxKept] at ho <;>
     simp only [Obs.Kept, keptOf, hp, appendOwn_log, TcpLayerTopDataRfc.entries_snoc_entry]
+  case settingsRead =>
+    exact settingsReads_append_noSettings _ _ _ _ _ _ (by simp [Entry.setting])
   case live =>
     have habort : ∀ tr : List (Entry Msg),
         (tr ++ [Entry.received x m]).any Entry.abortCall = tr.any Entry.abortCall :=
@@ -374,7 +376,7 @@ structure TxQuiet (a : Agreed) (p : List Event) (x : Tx) : Prop where
 /-- The groups a reset of `TxQuiet` keeps. -/
 def txKept : List Obs :=
   [.live, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd, .streams, .rcv, .sentAcks,
-    .ts, .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .ackAllowance, .karnF]
+    .ts, .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .ackAllowance, .karnF, .settingsRead]
 
 /-- A reset of `TxQuiet` keeps every group in `txKept`. -/
 theorem txQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x : Tx}
@@ -395,6 +397,8 @@ theorem txQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
   intro o ho
   cases o <;> simp [txKept] at ho <;>
     simp only [Obs.Kept, keptOf, hp, appendOwn_log, TcpLayerTopDataRfc.entries_snoc_entry]
+  case settingsRead =>
+    exact settingsReads_append_noSettings _ _ _ _ _ _ (by simp [Entry.setting])
   case live =>
     refine ⟨fun e => ?_, fun _ => TcpLayerTopHandshakeSynRecvRstTrace.awaitingRstClose_snoc_sent _ _,
       fun _ => hx.answers, fun e => by rw [hset.2.2.2.2.2.2.2.2.2.2.2]; exact e, fun e => ?_⟩

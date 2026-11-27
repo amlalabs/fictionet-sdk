@@ -314,6 +314,22 @@ theorem rowMatchesInc_snoc_synSent_connRst {Bf Rn : Type}
       early_above_next := hm.early_above_next
       kept_fin_backed := hm.kept_fin_backed
       rx_urgent_floor := fun _ h => hnot h
+      tw_retransmit_clear := hm.tw_retransmit_clear
+      settings_reads := by
+        obtain ⟨e1, e2, e3⟩ := settingsReads_append_noSettings inc.agreed inc.agreed
+          inc.start.isReopened inc.start.isReopened (entries inc.log) [.received x m, .sent tx more]
+          (by simp [Entry.setting])
+        rw [hent]
+        rw [show (entries inc.log ++ [Entry.received x m]) ++ [Entry.sent tx more] =
+          entries inc.log ++ [.received x m, .sent tx more] from List.append_assoc _ _ _]
+        change row.settings.offer_timestamps = tsOfferSetting inc.agreed
+            (entries inc.log ++ [.received x m, .sent tx more]) inc.start.isReopened ∧
+          row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig
+            (entries inc.log ++ [.received x m, .sent tx more]) ∧
+          row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig
+            (entries inc.log ++ [.received x m, .sent tx more])
+        rw [e1, e2, e3]
+        exact hm.settings_reads
       snd_sync := fun h hiss => by rw [hproto, hsnd]; exact hm.snd_sync h hiss
       unsent_syn_no_syns := fun h hmax => by rw [hproto, hosyn]; exact hm.unsent_syn_no_syns h hmax
       rcv_sync := fun _ h => hnot h
