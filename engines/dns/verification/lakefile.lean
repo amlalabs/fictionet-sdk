@@ -115,3 +115,6 @@ package engineDns where
 @[default_target] lean_lib DnsResolverLogStep
 -- The events each call shows, and Inv2 across calls.
 @[default_target] lean_lib DnsResolverLogCall
+-- Every lookup of every run keeps the log rules: backoff per server, time
+-- order, the question per handle (RFC 1035 4.2.1, 7.2; RFC 1123 6.1.3.3).
+@[default_target] lean_lib DnsResolverLookups
