@@ -1,3 +1,4 @@
+import TcpLayerTopDataGeneralProcHost
 import TcpLayerTopTimersTickCloseRow
 import TcpLayerTopHandshakeArriveIcmp
 import TcpLayerTopClosePullStep
@@ -1672,7 +1673,9 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
     let reported := match row.settings.reports with | .On => true | .Off => false
     let logs := (openingHardIcmpEntries s.clock.val ie false reported).map
       (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row) inc.pair)
-    TcpTopRel mem laws config key s' (l ++ logs) (h ++ [.below b]) := by
+    TcpTopRel mem laws config key s' (l ++ logs) (h ++ [.below b]) ∧
+      (tcpHostForm config.receive_bytes key).At s.clock.val logs ∧
+      OnTime (tcpHostForm config.receive_bytes key) l logs s.clock.val s.clock.val := by
   intro reported logs
   let nm := slotRecordId slot row
   let es := openingHardIcmpEntries s.clock.val ie false reported
@@ -1730,15 +1733,14 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
     postTime
   have pend := opening_hard_icmp_pending_reports (l := l) nm s.clock.val inc.pair row after
     msg v6 ie false ipv6 kind code reports
-  have noUnmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (l ++ logs) := by
-    apply unmatchedIcmpOk_append rel.kept.allowed.2.2.2.2.1
+  have noUnmatchedEvent : ∀ e ∈ logs, ∀ te error, e ≠ CallsEv.unmatchedIcmp te error := by
     intro e member te error equal
     subst e
     have shape : CallsEv.unmatchedIcmp te error ∈ es.map
         (TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair) := member
     cases setting : row.settings.reports <;>
       simp [es, reported, setting, openingHardIcmpEntries, TcpLayerTopTimersTickCloseLog.closeEv] at shape
+  have noUnmatched := unmatchedIcmpOk_append rel.kept.allowed.2.2.2.2.1 noUnmatchedEvent
   have tuple : HasFourTuple row.state := by
     rcases opening with ⟨state, _⟩ | state <;> rw [state] <;> trivial
   have rel' := TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_input_records
@@ -1754,7 +1756,47 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
     (fun n c old named present clean listen consistent time =>
       closed_record_of_post_icmp_readback old postReads named present clean listen consistent time)
     noUnmatched (opening_hard_icmp_kept rel.kept nm s.clock.val inc.pair ie false reported lower)
-  exact rel'.1
+  obtain ⟨postRel, readback, postRows, _, _, otherRecords⟩ := rel'
+  have namesBefore : ∀ n, n ∈ names (toHostLog (l ++ logs)) → n ∈ names (toHostLog l) := by
+    intro n member
+    rw [toHostLog_append, host, TcpLayerTopRecoverable.names_append, List.mem_append] at member
+    rcases member with prior | appended
+    · exact prior
+    · have eq := TcpLayerTopTimersTickFrameLog.names_conns appended
+      rw [eq]
+      exact matched.in_names
+  have proto : cE.proto = inc.proto ++ [.closed s.clock.val (.hardIcmp false)] := by
+    show proj (entries cE.log) = _
+    rw [show cE.log = inc.log ++ es.map Ev.entry from TcpLayerTopTimersTickReads.extendMany_log _ _,
+      TcpLayerTopDataRfc.entries_append, TcpLayerTopTimersTickCloseInc.entries_map_entry,
+      TcpLayerTopDataRfc.proj_append]
+    change inc.proto ++ proj (openingHardIcmpEntries s.clock.val ie false reported) = _
+    cases reported <;> rfl
+  refine ⟨postRel, TcpLayerTopTimersTickShared.at_of_time_list _ atTime, ?_⟩
+  refine TcpLayerTopCloseHelpers.onTime_of_close_abort_step rel.clock_inv reads rows postRel.clock_inv
+    postRel.host_queue readback postRows (Nat.le_refl _) (by rw [update.clock])
+    active oldRecord finalRecord otherRecords namesBefore rfl ?_ ?_ noUnmatchedEvent
+  · intro j r c present
+    rcases (TcpLayerTopTimersTickFrame.slot_cases update active.1 j r).mp present.1 with
+      ⟨rfl, rfl⟩ | ⟨different, prior⟩
+    · exact (present.2.1 closed).elim
+    · have another : slotRecordId j r ≠ nm := by
+        intro equal
+        exact different (TcpLayerTopTimersTickFrameLog.slotRecordId_eq_iff equal)
+      have last := present.2.2.1
+      rw [otherRecords _ another] at last
+      exact Or.inr ⟨different, another, prior, present.2.1, last,
+        TcpLayerTopDataGeneralProcHost.activeRowInc_old rows prior present.2.1 last⟩
+  · refine Or.inr ⟨[.closed s.clock.val (.hardIcmp false)], proto, ?_, ?_, ?_, ?_⟩
+    · intro e he rx hEq
+      rw [List.mem_singleton.mp he] at hEq
+      cases hEq
+    · intro e he
+      rw [List.mem_singleton.mp he]
+      rfl
+    · simp
+    · rw [proto]
+      exact TcpLayerTopHandshakeReclaim.ended_snoc_closed _ _ _
 
 end PassiveHardError
 
