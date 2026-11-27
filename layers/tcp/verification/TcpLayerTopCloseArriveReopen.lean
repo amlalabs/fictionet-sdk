@@ -1069,6 +1069,70 @@ private theorem reopen_timestamp_state
   exact ⟨by rw [recent], by rw [ack, next], by rw [recorded, nowRead], rfl,
     by rw [ack], edge⟩
 
+private theorem reopen_row_settings
+    {B E : Type} {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {recordId : Nat} {old : Inc Msg}
+    {row live reopened : conn.Conn B E} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {seg : arrive.Seg} {ends : conn.Ends} {now : U64}
+    (matched : RowMatchesInc lwB lwE l recordId row old)
+    (kept : TwPreserved row live now)
+    (opened : ReopenNativeFacts lwB live reopened decoded seg ends now)
+    (y : Rx) (more : RecvMore) :
+    let tr := entries (reopenCarried old.log y more)
+    nagleOn tcpEndpointConfig tr =
+      (match reopened.nagle with | .On => true | .Off => false) ∧
+    cubicOn tr =
+      (match reopened.settings.algorithm with | .Cubic => true | .Reno => false) ∧
+    r2AboveR1 tcpEndpointConfig.r1 (r2Now tcpEndpointConfig tr) =
+      (if reopened.settings.r2_ms = seq.FAR then none else
+        some (.timeoutsAndElapsed 4 reopened.settings.r2_ms.val)) ∧
+    userTimeoutNow tr =
+      (if reopened.user_timeout_ms = seq.FAR then none else some reopened.user_timeout_ms.val) ∧
+    (keepAliveNow tcpEndpointConfig tr).1 = (reopened.keep_alive_ms != seq.FAR) ∧
+    (reopened.keep_alive_ms ≠ seq.FAR →
+      (keepAliveNow tcpEndpointConfig tr).2 = reopened.keep_alive_ms.val) ∧
+    reportsOn tcpEndpointConfig tr =
+      (match reopened.settings.reports with | .On => true | .Off => false) ∧
+    diffservNow tcpEndpointConfig tr = reopened.tos.val / 4 ∧
+    ttlNow tcpEndpointConfig tr =
+      (match reopened.hop_limit with | none => tcpEndpointConfig.ttl | some v => v.val) ∧
+    openedPassively tr =
+      (match reopened.opened with | .Passive => true | .Active => false) := by
+  dsimp only
+  have settings := opened.settings.trans kept.settings
+  have defaultsRead :
+      Settings.read {} (entries (reopenCarried old.log y more)) =
+        Settings.read {} (entries old.log) :=
+    reopenCarried_read {} old.log y more
+  have configuredRead :
+      settingsNow tcpEndpointConfig (entries (reopenCarried old.log y more)) =
+        settingsNow tcpEndpointConfig (entries old.log) :=
+    reopenCarried_read _ old.log y more
+  change reopened.settings = row.settings at settings
+  obtain ⟨nagle, cubic, r2, timeout, keepOn, keepMs, reports, ds, ttl, _⟩ := matched.settings_sync
+  have nagleSame : reopened.nagle = row.nagle := congrArg conn.Settings.nagle settings
+  have timeoutSame : reopened.user_timeout_ms = row.user_timeout_ms :=
+    congrArg conn.Settings.user_timeout_ms settings
+  have keepSame : reopened.keep_alive_ms = row.keep_alive_ms :=
+    congrArg conn.Settings.keep_alive_ms settings
+  have tosSame : reopened.tos = row.tos := congrArg conn.Settings.tos settings
+  have hopSame : reopened.hop_limit = row.hop_limit := congrArg conn.Settings.hop_limit settings
+  rw [nagleSame, timeoutSame, keepSame, tosSame, hopSame, settings, opened.opened]
+  refine ⟨(congrArg Settings.nagle configuredRead).trans nagle,
+    (congrArg Settings.cubic defaultsRead).trans cubic, ?_,
+    (congrArg Settings.userTimeout defaultsRead).trans timeout, ?_, ?_,
+    (congrArg Settings.reports configuredRead).trans reports,
+    (congrArg Settings.diffserv configuredRead).trans ds,
+    (congrArg Settings.ttl configuredRead).trans ttl,
+    (reopenCarried_calls old.log y more).2.1⟩
+  · exact (congrArg (fun settings => r2AboveR1 tcpEndpointConfig.r1 settings.r2)
+      configuredRead).trans r2
+  · exact (congrArg (fun settings => settings.keepAlive.1) configuredRead).trans keepOn
+  · intro enabled
+    exact (congrArg (fun settings => settings.keepAlive.2) configuredRead).trans (keepMs enabled)
+
 private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
