@@ -423,6 +423,7 @@ theorem resolve_owed_na_loop_rank (dst : U128) (link : Std.Array U8 6#usize) :
       ∃ s' : ArrayLink,
         discovery.Link.resolve_owed_na_loop Mem s s.now dst link 8#usize k =
           ok (s'.medium, s'.address, s'.addresses, s'.addresses_len,
+            s'.ipv4_broadcasts,
             s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
             s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
             s'.now, s'.due, s'.unheld_since, s'.arp_due) ∧
@@ -495,6 +496,7 @@ theorem resolve_owed_na_loop_rank (dst : U128) (link : Std.Array U8 6#usize) :
                   let k1 ← k + 1#usize
                   discovery.Link.resolve_owed_na_loop Mem { s with owed := as_mut_back s2 } s.now dst link 8#usize k1) =
                 ok (s'.medium, s'.address, s'.addresses, s'.addresses_len,
+                  s'.ipv4_broadcasts,
                   s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
                   s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
                   s'.now, s'.due, s'.unheld_since, s'.arp_due) ∧
@@ -544,22 +546,24 @@ theorem resolve_owed_na_loop_rank (dst : U128) (link : Std.Array U8 6#usize) :
                 (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).set k.val (Owed.Nd out_k) := by
               rw [how_val, hidxv]
               exact ringElems_set_at s.owed.val s.owed_start.val s.owed_len.val 8 k.val (Owed.Nd out_k) howed8 hst hlen hk_lt
+            have countSame {test : Owed → Bool} (same : test (.Nd out_k) = test (.Nd out)) :
+                ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).set k.val (.Nd out_k)).countP test =
+                  (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).countP test := by
+              have changed := countP_set test (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)
+                k.val (.Nd out_k) (by omega)
+              rw [hitem_eq, hitem_c, same] at changed
+              exact Nat.add_right_cancel changed
             have hkn1 : knownNdCount s1 = knownNdCount s := by
               unfold knownNdCount
               change (ringElems ow_arr.val s.owed_start.val s.owed_len.val 8).countP _ = _
               rw [hring1]
-              have hc := countP_set (fun | Owed.Arp _ => false | Owed.Nd o => match o.target_link with | .Known => true | .Resolve => false)
-                (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) k.val (Owed.Nd out_k) (by omega)
-              rw [hitem_eq, hitem_c] at hc; simp [out_k, hout_known] at hc; omega
+              exact countSame (by simp [out_k, hout_known])
             have hunr1 : unresolvedNoCacheCount s1 = unresolvedNoCacheCount s := by
               unfold unresolvedNoCacheCount
               change (ringElems ow_arr.val s.owed_start.val s.owed_len.val 8).countP _ = _
-              rw [hring1]
-              have hc := countP_set (fun | Owed.Arp _ => false | Owed.Nd o => match o.target_link with
-                  | .Resolve => !(s.nd.cache.val.any fun n => n.address != 0#u128 && n.address == o.destination)
-                  | .Known => false)
-                (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) k.val (Owed.Nd out_k) (by omega)
-              rw [hitem_eq, hitem_c] at hc; simp [out_k, hout_known] at hc; omega
+              have frame : s1.nd = s.nd := rfl
+              rw [hring1, frame]
+              exact countSame (by simp [out_k, hout_known])
             obtain ⟨k1, hk1, hk1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
             have hk1e : k1.val = k.val + 1 := by rw [hk1v, h1v]
             have hall1 : ∀ out', Owed.Nd out' ∈ (ringElems s1.owed.val s1.owed_start.val s1.owed_len.val 8).drop k1.val →
@@ -3144,6 +3148,7 @@ private theorem expire_anycast_owed_loop_rank :
       ∃ s',
         discovery.Link.expire_anycast_owed_loop Mem s s.now 8#usize k = ok
           (s'.medium, s'.address, s'.addresses, s'.addresses_len,
+           s'.ipv4_broadcasts,
            s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
            s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
            s'.now, s'.due, s'.unheld_since, s'.arp_due) ∧
@@ -3276,7 +3281,7 @@ theorem expire_anycast_owed_rank_post (s : ArrayLink) (hst : s.owed_start.val < 
     have hnow : s_out.now = s.now := by rw [hs'_eq]
     have hunh : unheldZeroLive s_out = unheldZeroLive s := by unfold unheldZeroLive; rw [hs'_eq]
     have hpnd : pureNextDue s_out = pureNextDue s := by unfold pureNextDue; rw [hnd]
-    have hpa : pureExactArpDue s_out = pureExactArpDue s := by unfold pureExactArpDue; rw [hs'_eq]
+    have hpa : pureExactArpDue s_out = pureExactArpDue s := by unfold pureExactArpDue arpRetryAt; rw [hs'_eq]
     have harp : s_out.arp_due = s.arp_due := by rw [hs'_eq]
     rw [h1, h2, hunh, hdue, hpnd, harp, hpa, hnow]; omega
   exact ⟨hs'_eq, hcore_le, hwake_le⟩
@@ -6198,6 +6203,7 @@ private theorem owed_len_resolve_owed_na_loop_le :
       k.val ≤ x.owed_len.val → 2 * x.owed_len.val - k.val ≤ m →
       discovery.Link.resolve_owed_na_loop Mem x now dst link size k = ok
         (y.medium, y.address, y.addresses, y.addresses_len,
+         y.ipv4_broadcasts,
          y.neighbours, y.keep_ms, y.nd, y.owed, y.owed_start,
          y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
          y.now, y.due, y.unheld_since, y.arp_due) →
@@ -6208,7 +6214,7 @@ private theorem owed_len_resolve_owed_na_loop_le :
     have hge : ¬ (k < x.owed_len) := fun h => by have : k.val < x.owed_len.val := h; omega
     rw [discovery.Link.resolve_owed_na_loop, ite_eq_right hge, ok.injEq] at hlp
     cases x; cases y; simp only [Prod.mk.injEq] at hlp
-    rcases hlp with ⟨_, _, _, _, _, _, _, _, _, hol, _⟩; rw [hol]
+    rcases hlp with ⟨_, _, _, _, _, _, _, _, _, _, hol, _⟩; rw [hol]
   | succ m ih =>
     intro x y now dst link size k hst hlen hk hm hlp
     by_cases hlt : k < x.owed_len
@@ -6259,7 +6265,7 @@ private theorem owed_len_resolve_owed_na_loop_le :
           exact ih x y now dst link size k1 hst hlen (by omega) (by omega) hlp
     · rw [discovery.Link.resolve_owed_na_loop, ite_eq_right hlt, ok.injEq] at hlp
       cases x; cases y; simp only [Prod.mk.injEq] at hlp
-      rcases hlp with ⟨_, _, _, _, _, _, _, _, _, hol, _⟩; rw [hol]
+      rcases hlp with ⟨_, _, _, _, _, _, _, _, _, _, hol, _⟩; rw [hol]
 
 private theorem owed_len_neighbour_timer_le {c : _root_.Link.Calls.Config}
     {s s' : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
