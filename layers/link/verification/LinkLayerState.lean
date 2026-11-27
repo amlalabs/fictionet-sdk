@@ -578,6 +578,94 @@ theorem first_fresh_arp_neighbour_read (s : ArrayLink) :
   rw [mem_nb_ref, Std.bind_ok, run]
   exact ⟨index, rfl, bound, found, fun prior => skipped prior (Nat.zero_le _)⟩
 
+/-- The native time and status conditions for recycling an ARP row. -/
+abbrev ArpSlotReusable (row : Neighbour) (now : U64) : Prop :=
+  row.kept ≠ .Unresolved ∧ row.until.val ≤ now.val ∧
+    (match row.asked with
+      | .Never => True
+      | .At asked => asked.val + RETRY_MS.val ≤ now.val)
+
+private theorem first_reusable_arp_neighbour_read (s : ArrayLink) (now : U64) :
+    ∀ (fuel : Nat) (at' : Usize), 8 - at'.val = fuel → at'.val ≤ 8 →
+      ∃ index, fictionet_layer_link.Link.first_free_loop Mem s now 8#usize at' = ok index ∧
+        at'.val ≤ index.val ∧ index.val ≤ 8 ∧
+        (index.val < 8 → ∃ row, s.neighbours.val[index.val]? = some row ∧ ArpSlotReusable row now) ∧
+        (∀ prior, at'.val ≤ prior → prior < index.val → ∀ row, s.neighbours.val[prior]? = some row →
+          ¬ ArpSlotReusable row now) := by
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro at' remaining bound
+    have atEnd : ¬ at' < 8#usize := by scalar_tac
+    rw [fictionet_layer_link.Link.first_free_loop.eq_1, ite_eq_right atEnd]
+    exact ⟨8#usize, rfl, by scalar_tac, by scalar_tac,
+      fun small => by scalar_tac, fun prior lower upper => by scalar_tac⟩
+  | succ fuel ih =>
+    intro at' remaining bound
+    have inside : at' < 8#usize := by scalar_tac
+    rw [fictionet_layer_link.Link.first_free_loop.eq_1, ite_eq_left inside]
+    have inArena : at'.val < s.neighbours.val.length := by
+      have size : s.neighbours.val.length = 8 := s.neighbours.property
+      omega
+    let row := s.neighbours.val[at'.val]'inArena
+    have entry : s.neighbours.val[at'.val]? = some row := List.getElem?_eq_getElem inArena
+    obtain ⟨free, read, reflects⟩ := free_arp_neighbour_read s at' now row entry
+    rw [read, Std.bind_ok]
+    cases free with
+    | true =>
+      exact ⟨at', rfl, le_refl _, bound, fun _ => ⟨row, entry, reflects.mp rfl⟩, by omega⟩
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      obtain ⟨next, add, nextValue⟩ := LinkStationSend.ok_of_spec
+        (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
+      rw [add, Std.bind_ok]
+      obtain ⟨index, run, lower, upper, found, skipped⟩ := ih next (by scalar_tac) (by scalar_tac)
+      refine ⟨index, run, by omega, upper, found, ?_⟩
+      intro prior fromAt earlier candidate candidateEntry
+      by_cases current : prior = at'.val
+      · rw [current, entry, Option.some.injEq] at candidateEntry
+        rw [← candidateEntry]
+        exact fun reusable => Bool.noConfusion (reflects.mpr reusable)
+      · exact skipped prior (by scalar_tac) earlier candidate candidateEntry
+
+/-- Slot selection uses a fresh row before considering reusable expired rows. -/
+theorem free_arp_place_read (s : ArrayLink) (now : U64) :
+    ∃ index, fictionet_layer_link.Link.free_place Mem s now = ok index ∧ index.val ≤ 8 ∧
+      (index.val < 8 → ∃ row, s.neighbours.val[index.val]? = some row ∧
+        (row.kept = .Empty ∧ row.until = 0#u64 ∨ ArpSlotReusable row now)) ∧
+      (index.val = 8 → ∀ row ∈ s.neighbours.val,
+        ¬ (row.kept = .Empty ∧ row.until = 0#u64) ∧ ¬ ArpSlotReusable row now) := by
+  have count : fictionet_layer_link.Link.neighbours_len Mem s = ok 8#usize := by
+    unfold fictionet_layer_link.Link.neighbours_len
+    simp only [array_as_ref_eq, Std.bind_ok, ok.injEq]
+    apply UScalar.eq_of_val_eq
+    simp [Slice.len, Array.val_to_slice, s.neighbours.property]
+  obtain ⟨fresh, scan, freshBound, foundFresh, skippedFresh⟩ := first_fresh_arp_neighbour_read s
+  unfold fictionet_layer_link.Link.free_place
+  rw [scan, Std.bind_ok, count, Std.bind_ok]
+  by_cases inside : fresh < 8#usize
+  · rw [ite_eq_left inside]
+    refine ⟨fresh, rfl, freshBound, ?_, fun full => by scalar_tac⟩
+    intro small
+    obtain ⟨row, entry, freshRow⟩ := foundFresh small
+    exact ⟨row, entry, Or.inl freshRow⟩
+  · rw [ite_eq_right inside]
+    unfold fictionet_layer_link.Link.first_free
+    rw [count, Std.bind_ok]
+    obtain ⟨index, run, -, upper, found, skipped⟩ :=
+      first_reusable_arp_neighbour_read s now 8 0#usize (by decide) (by decide)
+    refine ⟨index, run, upper, ?_, ?_⟩
+    · intro small
+      obtain ⟨row, entry, reusable⟩ := found small
+      exact ⟨row, entry, Or.inr reusable⟩
+    · intro atEnd row member
+      obtain ⟨prior, bound, rfl⟩ := List.getElem_of_mem member
+      have real : prior < 8 := by
+        have size : s.neighbours.val.length = 8 := s.neighbours.property
+        omega
+      have entry := List.getElem?_eq_getElem (l := s.neighbours.val) bound
+      exact ⟨skippedFresh prior (by scalar_tac) _ entry, skipped prior (Nat.zero_le _) (by omega) _ entry⟩
+
 private theorem failed4_loop_read (neighbours : Slice Neighbour) (now : U64) (address : U32) :
     ∀ (fuel : Nat) (index : Usize), neighbours.length - index.val = fuel →
       ∃ result, fictionet_layer_link.Link.failed4_loop now address neighbours index = ok result ∧
