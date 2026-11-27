@@ -1072,7 +1072,114 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
     exact hchallenge
   · exact hIsn.snoc_nonSend (rx_ne_sent x m)
 
+/-- Count prior challenge decisions at or after the native window start. -/
+def challengeCountSince {M : Type} (lcfg : LocalConfig) (a : Agreed)
+    (tr : List (Entry M)) (start : Nat) : Nat :=
+  ((List.range tr.length).filter fun j =>
+    match (tr[j]? : Option (Entry M)) with
+    | some (.received y _) => challengeAnswered lcfg a (proj (tr.take j)) y && decide (start ≤ y.t)
+    | _ => false).length
+
+/-- The new trace entry contributes one exactly when it is a challenge reply
+in the same window. -/
+theorem challengeCountSince_snoc {M : Type} (lcfg : LocalConfig) (a : Agreed)
+    (tr : List (Entry M)) (e : Entry M) (start : Nat) :
+    challengeCountSince lcfg a (tr ++ [e]) start =
+      challengeCountSince lcfg a tr start +
+        match e with
+        | .received y _ => if challengeAnswered lcfg a (proj tr) y && decide (start ≤ y.t) then 1 else 0
+        | _ => 0 := by
+  unfold challengeCountSince
+  rw [List.length_append, List.length_singleton, List.range_succ, List.filter_append, List.length_append]
+  congr 1
+  · apply congrArg List.length
+    apply List.filter_congr
+    intro j member
+    have earlier := List.mem_range.mp member
+    rw [List.getElem?_append_left earlier, List.take_append_of_le_length (Nat.le_of_lt earlier)]
+  · rw [List.filter_cons, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
+      List.getElem?_cons_zero, List.take_append_of_le_length (Nat.le_refl _), List.take_length]
+    cases e <;> simp
+    split <;> rfl
+
+/-- A selected challenge consumes one count and a discarded arrival can
+leave the count unchanged. -/
+theorem challengeCountSince_received_bound {M : Type} {lcfg : LocalConfig} {a : Agreed}
+    {tr : List (Entry M)} {start used : Nat} (x : Rx) (m : RecvMore) (sent : Bool)
+    (before : used ≤ challengeCountSince lcfg a tr start)
+    (answered : sent = true →
+      challengeAnswered lcfg a (proj tr) x = true ∧ start ≤ x.t) :
+    used + (if sent then 1 else 0) ≤ challengeCountSince lcfg a (tr ++ [.received x m]) start := by
+  rw [challengeCountSince_snoc]
+  dsimp only
+  cases sent
+  · simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
+    exact before.trans (Nat.le_add_right _ _)
+  · obtain ⟨yes, timed⟩ := answered rfl
+    simp only [yes, timed, decide_true, Bool.and_self, ↓reduceIte]
+    exact Nat.add_le_add_right before 1
+
+/-- The native fixed window only counts arrivals inside the current modeled
+interval while its start has not expired. -/
+theorem challengeCountSince_le_interval {M : Type} {lcfg : LocalConfig} {a : Agreed}
+    {tr : List (Entry M)} {start now interval : Nat} (live : now < start + interval) :
+    challengeCountSince lcfg a tr start ≤
+      ((List.range tr.length).filter fun j =>
+        match (tr[j]? : Option (Entry M)) with
+        | some (.received y _) =>
+          challengeAnswered lcfg a (proj (tr.take j)) y && decide (now < y.t + interval)
+        | _ => false).length := by
+  let since (j : Nat) : Bool :=
+    match (tr[j]? : Option (Entry M)) with
+    | some (.received y _) => challengeAnswered lcfg a (proj (tr.take j)) y && decide (start ≤ y.t)
+    | _ => false
+  let recent (j : Nat) : Bool :=
+    match (tr[j]? : Option (Entry M)) with
+    | some (.received y _) =>
+      challengeAnswered lcfg a (proj (tr.take j)) y && decide (now < y.t + interval)
+    | _ => false
+  have subset : ∀ j, since j = true → recent j = true := by
+    intro j counted
+    unfold since recent at *
+    cases seen : tr[j]? with
+    | none => simp [seen] at counted
+    | some e =>
+        cases e <;> simp only [seen, Bool.false_eq_true, Bool.and_eq_true, decide_eq_true_eq] at counted ⊢
+        exact ⟨counted.1, Nat.lt_of_lt_of_le live (Nat.add_le_add_right counted.2 _)⟩
+  change ((List.range tr.length).filter since).length ≤ ((List.range tr.length).filter recent).length
+  have eq : ((List.range tr.length).filter recent).filter since = (List.range tr.length).filter since := by
+    rw [List.filter_filter]
+    apply List.filter_congr
+    intro j _
+    cases counted : since j
+    · simp [counted]
+    · simp [counted, subset j counted]
+  rw [← eq]
+  exact List.filter_sublist.length_le
+
+/-- A native suppression with no host policy is justified by its live window
+count. An expired native window can suppress only at a zero limit. -/
+theorem challengeArrivalOk_of_window {M : Type} {lcfg : LocalConfig} {cfg : EndpointConfig}
+    {a : Agreed} {tr : List (Entry M)} {x : Rx} {nativeCount start : Nat}
+    (host : x.d.hostThrottled = false)
+    (reason : x.d.throttled = true → challengeLimitNow cfg tr = 0 ∨
+      (x.t < start + challengeIntervalNow cfg tr ∧
+        challengeLimitNow cfg tr ≤ nativeCount ∧ nativeCount ≤ challengeCountSince lcfg a tr start)) :
+    ChallengeArrivalOk lcfg cfg a tr x := by
+  refine ⟨?_, ?_⟩
+  · intro h
+    rw [host] at h
+    cases h
+  · intro suppressed
+    apply Or.inr
+    rcases reason suppressed with zero | ⟨live, reached, count⟩
+    · rw [zero]
+      exact Nat.zero_le _
+    · exact reached.trans (count.trans (challengeCountSince_le_interval live))
+
 #print axioms validTraceUntimed_snoc_received
 #print axioms endpointTraceUntimed_snoc_received
+#print axioms challengeCountSince_snoc
+#print axioms challengeArrivalOk_of_window
 
 end TcpLayerTopDataRfcRx
