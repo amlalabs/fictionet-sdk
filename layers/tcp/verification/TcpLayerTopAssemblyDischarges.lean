@@ -6,6 +6,7 @@ import TcpLayerTopHandshakeArriveListenSyn
 import TcpLayerTopHandshakeSynSentFolded
 import TcpLayerTopHandshakeSynSentDue
 import TcpLayerTopHandshakeSynSentEstArrive
+import TcpLayerTopHandshakeSynSentEstReact
 import TcpLayerTopHandshakeSynSentCompose
 import TcpLayerTopHandshakeSynRecvConnected
 import TcpLayerTopHandshakeSynRecvProcGo
@@ -28,6 +29,7 @@ import TcpLayerTopCloseArriveClosingDueSurvive
 import TcpLayerTopCloseArriveLastAckFinLog
 import TcpLayerTopCloseArrivePeerFin
 import TcpLayerTopCloseArrivePeerFinDue
+import TcpLayerTopCloseArriveUnaIssOffers
 import TcpLayerTopTimersProgressWrap
 import TcpLayerTopTimersFinished
 import TcpLayerTopTimersBurstHost
@@ -38,6 +40,8 @@ import TcpLayerTopTimersOfferRow
 import TcpLayerTopTimersOfferRowInputs
 import TcpLayerTopTimersRowDeferred
 import TcpLayerTopTimersRowEmit
+import TcpLayerTopTimersRowEmitInputs
+import TcpLayerTopTimersPrepareCompose
 
 /-! # Landable `tcp_meets_rfc` Discharges & Live Composition (`rel/main-candidate` `8ba668cdcd`)
 
@@ -260,6 +264,18 @@ theorem arrive_synSent_synAck_bare_live
   TcpLayerTopHandshakeSynSentEstArrive.arrive_synSent_synAck_bare rel target state sent quiet
     controls facts react
 
+/-- Direct checked export of `TcpLayerTopHandshakeSynSentEstReact.synSentFacts_of_rowsInvPlus`
+(`b8ae6aa185`: `SynSentFacts` and `RowSackCong` of a live `SYN-SENT` row from `RowsInvPlus`). -/
+theorem synSentFacts_of_rowsInvPlus_live
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (H : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key s cs l)
+    {at_ : Usize} {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
+    (slot : SlotSome mem s at_ row) (state : row.state = .SynSent)
+    (list : cs (slotRecordId at_ row) = init ++ [inc]) :
+    TcpLayerTopHandshakeSynSentEstArrive.SynSentFacts row inc ∧
+      TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc :=
+  TcpLayerTopHandshakeSynSentEstReact.synSentFacts_of_rowsInvPlus H slot state list
+
 /-- `TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoStepSyn` is impossible: RFC 5961 SYN check
 (`TcpLayerTopHandshakeSynRecvSynCheck.actionOk_synRecv_syn_ne_process`) forbids `.process`
 for any non-RST segment with `SYN = true` in `.SynReceived`. -/
@@ -410,15 +426,6 @@ theorem connected_synRecv_live
         current.incarnation.send_cold.crossing = .Awaited →
         TcpLayerTopHandshakeSynRecvDue.TakenArriveObl mem laws config key after l' h
           (TcpLayerTopTimersChosen.effNow s now) (.Upward (.Transport proto dg)))
-    (synRecvCrossingOffers : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)}
-      (at_ : Usize) (row : conn.Conn Bf Rn),
-      SlotSome mem s0 at_ row → row.state = .SynReceived →
-      ∀ (cs : Nat → List (Inc Msg)) (inc : Inc Msg),
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l0) cs →
-      RowsInv mem laws config key s0 cs l0 →
-      (cs (slotRecordId at_ row)).getLast? = some inc →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l0 (slotRecordId at_ row) row inc →
-      TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
     (synRecvNoCrossSynAck : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)}
       (at_ : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem s0 at_ row → row.state = .SynReceived →
@@ -452,7 +459,7 @@ theorem connected_synRecv_live
   refine TcpLayerTopHandshakeSynRecvConnected.connected_synRecv_of_routes rel hprep
     synRecvUnsent
     (TcpLayerTopHandshakeSynRecvDue.arrive_synRecv_due rel hprep synRecvUnsent
-      { tickInputs := fun cs slot0 row0 reads _ slotSome _ =>
+      { tickInputs := fun _ _ _ reads _ slotSome _ =>
           timerTickRecordInputs now rel reads slotSome
         twStay := synRecvDueTwStay
         twChallenge := fun _ hact _ =>
@@ -465,8 +472,8 @@ theorem connected_synRecv_live
             (TcpLayerTopTimersChosen.effNow s now) rel' pos
             (prepareTotal (TcpLayerTopTimersChosen.effNow s now) rel')
         awaitedTaken := synRecvDueAwaitedTaken
-        hco := fun _ reads rows slotSome hsr last hm =>
-          synRecvCrossingOffers _ _ slotSome hsr _ _ reads rows last hm
+        hco := fun _ _ _ _ hsr _ hm =>
+          hm.crossing_offers (by rw [hsr]; trivial)
         hnc := fun _ slotSome hsr hawaited hm hpassive =>
           synRecvNoCrossSynAck _ _ slotSome hsr hawaited _ hm hpassive
         hchallenge := fun _ _ _ hm =>
@@ -474,14 +481,169 @@ theorem connected_synRecv_live
             challengeCountOk _ _ _ _ hm⟩
         hprocTaken := synRecvProcArmTaken_of_go hgo })
     synRecvAwaited
-    (fun at_ row slotSome hsr cs inc reads rows last hm =>
-      synRecvCrossingOffers at_ row slotSome hsr cs inc reads rows last hm)
+    (fun _ _ _ hsr _ _ _ _ _ hm =>
+      hm.crossing_offers (by rw [hsr]; trivial))
     (fun at_ row slotSome hsr hawaited inc hm hpassive =>
       synRecvNoCrossSynAck at_ row slotSome hsr hawaited inc hm hpassive)
     (TcpLayerTopHandshakeSynRecvProcGo.synRecvProcArm_of_go hgo) ?_
   intro at_ row _ _ inc hm
   exact ⟨hm.settings_reads.2.1, hm.settings_reads.2.2,
     challengeCountOk l (slotRecordId at_ row) row inc hm⟩
+
+/-- Extract the RFC 5961 challenge window count bound from `RowsInvPlus` on a four-tuple slot
+(`3a4e8e69d5`). -/
+theorem challengeCount_of_rowsInvPlus_live
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (rowsPlus : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key s cs l)
+    (slot : SlotSome mem s i row) (four : HasFourTuple row.state)
+    (last : (cs (slotRecordId i row)).getLast? = some inc) :
+    row.incarnation.challenge.count.val ≤
+      TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf config.receive_bytes key)
+        inc.agreed (entries inc.log) row.incarnation.challenge.window_ms.val :=
+  ((rowsPlus.reads slot last).challenge_sync four).2 config.receive_bytes key
+
+/-- `connected_synRecv_live` with BOTH `challengeCountOk` and `synRecvNoCrossSynAck`
+discharged from `RowReads` (`3a4e8e69d5`) and `synRecvCrossingOffers` discharged from
+`RowMatchesInc.crossing_offers` (`fb4059ea3c`). -/
+theorem connected_synRecv_live_of_rowReads
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (rel : TcpTopRel mem laws config key s l h)
+    (prepareTotal : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
+      (now0 : U64), TcpTopRel mem laws config key s0 l0 h0 →
+      ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
+    (rowReads : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
+      HasFourTuple row.state →
+      RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row inc →
+      TcpLayerTopRowReads.RowReads row inc)
+    (timerTickRecordInputs : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
+      {cs : Nat → List (Inc Msg)} (now0 : U64) {i : Usize} {row : conn.Conn Bf Rn},
+      TcpTopRel mem laws config key s0 l0 h0 →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l0) cs →
+      SlotSome mem s0 i row →
+      TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs i row
+        (TcpLayerTopTimersChosen.effNow s0 now0))
+    (synRecvUnsent : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key s l h now
+      (fun row => row.send.max.val ≤ row.send.iss.val))
+    (synRecvAwaited : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key s l h now
+      (fun row => row.incarnation.send_cold.crossing = .Awaited))
+    (synRecvDueTwStay : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
+      {current : conn.Conn Bf Rn} {cs' : Nat → List (Inc Msg)} {inc : Inc Msg}
+      {c' : conn.Conn Bf Rn} {rx : Rx} {clk : U64},
+      TcpTopRel mem laws config key after l' h →
+      ActiveRowInc mem laws after cs' l' slot current inc →
+      current.state = .TimeWait →
+      TcpLayerTopCloseArriveTwClassify.TwStayRel current c' clk inc rx →
+      TcpLayerTopCloseArriveTimeWait.TwStayOpen current c' inc rx)
+    (synRecvDueTwNoRoom : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
+      {current : conn.Conn Bf Rn} {hasFin : Bool} {b : Bl},
+      TcpTopRel mem laws config key after l' h →
+      TargetsRow mem after b slot current hasFin →
+      current.state = .TimeWait →
+      after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) →
+      (∀ decoded seg, TcpLayerTopCloseArriveReopen.ReopenInput mem after b slot decoded seg →
+        TcpLayerTopCloseArriveSpec.canReopenTw current seg = true ∧
+        TcpLayerTopCloseArriveReopen.reopenSendRoom current decoded seg = 0) →
+      ArriveObl mem laws config key after l' h (TcpLayerTopTimersChosen.effNow s now) b)
+    (synRecvDueTwTakenEmptyQueue : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
+      {current : conn.Conn Bf Rn} {hasFin : Bool} {b : Bl},
+      (after.owed_len.val = 0 ∨
+        ∀ decoded seg, TcpLayerTopCloseArriveReopen.ReopenInput mem after b slot decoded seg →
+          ((seg.flags &&& arrive.RST) != 0#u8) = true) →
+      TcpTopRel mem laws config key after l' h →
+      TargetsRow mem after b slot current hasFin →
+      current.state = .TimeWait →
+      TcpLayerTopCloseSpec.isTimeWaitDue current (TcpLayerTopTimersChosen.effNow s now) = false →
+      current.incarnation.timers.retransmit = seq.FAR →
+      current.user_timeout_at = seq.FAR →
+      TcpLayerTopHandshakeSynRecvDue.TakenArriveObl mem laws config key after l' h
+        (TcpLayerTopTimersChosen.effNow s now) b)
+    (synRecvDueAwaitedTaken : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
+      TcpTopRel mem laws config key after l' h →
+      after.clock = TcpLayerTopTimersChosen.effNow s now →
+      ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+        (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
+        (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
+        (sy : Syns) (slot : Usize) (current : conn.Conn Bf Rn),
+        fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+        network_of src dst = ok (some net) →
+        fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+        fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+        (dg.directed_broadcast ||
+          (match dg.link with | .Unicast => false | _ => true) ||
+          (TcpLayerTopHandshakeArriveBase.netSwap
+            (TcpLayerTopHandshakeArriveBase.netOf net)).localGroup) = false →
+        syns_of dg = ok sy →
+        syn_ignored decoded.fields.flags sy net = ok false →
+        Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
+          ok (some slot) →
+        SlotSome mem after slot current → current.state = .SynReceived →
+        current.incarnation.send_cold.crossing = .Awaited →
+        TcpLayerTopHandshakeSynRecvDue.TakenArriveObl mem laws config key after l' h
+          (TcpLayerTopTimersChosen.effNow s now) (.Upward (.Transport proto dg)))
+    (synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs) :
+    ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+      (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
+      (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
+      (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
+      fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+      network_of src dst = ok (some net) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+      fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+      (dg.directed_broadcast ||
+        (match dg.link with | .Unicast => false | _ => true) ||
+        (TcpLayerTopHandshakeArriveBase.netSwap
+          (TcpLayerTopHandshakeArriveBase.netOf net)).localGroup) = false →
+      syns_of dg = ok sy →
+      syn_ignored decoded.fields.flags sy net = ok false →
+      Tcp.find_for mem s net decoded.fields.source_port
+        decoded.fields.destination_port = ok (some slot) →
+      SlotSome mem s slot row → row.state = .SynReceived →
+      ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+  have hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now :=
+    fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
+      now rel pos (prepareTotal now rel)
+  have hgo : TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep :=
+    TcpLayerTopHandshakeSynRecvGoStep.synRecvGoStep_of synRecvGoInputs synRecvGoStepSyn_discharge
+  refine TcpLayerTopHandshakeSynRecvConnected.connected_synRecv_of_routes rel hprep
+    synRecvUnsent
+    (TcpLayerTopHandshakeSynRecvDue.arrive_synRecv_due rel hprep synRecvUnsent
+      { tickInputs := fun _ _ _ reads _ slotSome _ =>
+          timerTickRecordInputs now rel reads slotSome
+        twStay := synRecvDueTwStay
+        twChallenge := fun _ hact htw =>
+          have four : HasFourTuple _ := by rw [htw]; trivial
+          ⟨hact.2.2.2.settings_reads.2.1, hact.2.2.2.settings_reads.2.2,
+            ((rowReads _ _ _ _ four hact.2.2.2).challenge_sync four).2 config.receive_bytes key⟩
+        twNoRoom := synRecvDueTwNoRoom
+        twTakenEmptyQueue := synRecvDueTwTakenEmptyQueue
+        prepareAfter := fun rel' pos =>
+          TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
+            (TcpLayerTopTimersChosen.effNow s now) rel' pos
+            (prepareTotal (TcpLayerTopTimersChosen.effNow s now) rel')
+        awaitedTaken := synRecvDueAwaitedTaken
+        hco := fun _ _ _ _ hsr _ hm =>
+          hm.crossing_offers (by rw [hsr]; trivial)
+        hnc := fun _ _ hsr hawaited hm hpassive =>
+          have four : HasFourTuple _ := by rw [hsr]; trivial
+          (rowReads _ _ _ _ four hm).crossing_taken hsr hpassive hawaited
+        hchallenge := fun _ _ hsr hm =>
+          have four : HasFourTuple _ := by rw [hsr]; trivial
+          ⟨hm.settings_reads.2.1, hm.settings_reads.2.2,
+            ((rowReads _ _ _ _ four hm).challenge_sync four).2 config.receive_bytes key⟩
+        hprocTaken := synRecvProcArmTaken_of_go hgo })
+    synRecvAwaited
+    (fun _ _ _ hsr _ _ _ _ _ hm =>
+      hm.crossing_offers (by rw [hsr]; trivial))
+    (fun _ _ _ hsr hawaited _ hm hpassive =>
+      have four : HasFourTuple _ := by rw [hsr]; trivial
+      (rowReads _ _ _ _ four hm).crossing_taken hsr hpassive hawaited)
+    (TcpLayerTopHandshakeSynRecvProcGo.synRecvProcArm_of_go hgo) ?_
+  intro at_ row _ hsr inc hm
+  have four : HasFourTuple row.state := by rw [hsr]; trivial
+  exact ⟨hm.settings_reads.2.1, hm.settings_reads.2.2,
+    ((rowReads l (slotRecordId at_ row) row inc four hm).challenge_sync four).2
+      config.receive_bytes key⟩
 
 end HandshakeDischarges
 
@@ -782,7 +944,8 @@ theorem data_kept_arm_live
 
 /-- Due open-data arrival discharge combining
 `TcpLayerTopDataArriveDueClose.dataDue_of_arms` (`66845b8311`), `data_kept_arm_live`,
-and `TcpLayerTopDataArriveQuiet.dataQuietEst_live` / `dataQuietOther_live` (`996ca4cb86`). -/
+`TcpLayerTopDataArriveQuiet.dataQuietEst_live` / `dataQuietOther_live` (`996ca4cb86`),
+and `TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live` (`fb4059ea3c`). -/
 theorem dataDue_live
     (total : TcpLayerTopCloseArrivalInputs.PrepareTotal mem laws config key)
     (timerTickRecordInputs : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -800,15 +963,6 @@ theorem dataDue_live
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val)
     (dataQuietGoInputs : TcpLayerTopDataArriveQuiet.DataQuietGoInputs)
-    (unaIssCrossingOffers : ∀ {s : Tcp M Bf Rn Rw Ow} (now : U64) (row : conn.Conn Bf Rn)
-      (L : List (CallsEv Msg)) (nm : Nat) (inc : Inc Msg),
-      (row.state = .Closing ∨ row.state = .FinWait1) →
-      row.send.una = row.send.iss →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) L nm
-        { row with now := TcpLayerTopTimersChosen.effNow s now } inc →
-      TcpLayerTopDataGeneralEnvTrace.CrossingOffers
-        { row with now := TcpLayerTopTimersChosen.effNow s now }
-        inc.agreed inc.proto)
     (dataStillDue : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopRel mem laws config key s l h →
       TcpLayerTopCloseArriveCommon.DestinationUnicast b →
@@ -853,14 +1007,15 @@ theorem dataDue_live
       (fun now b rel unicast proto dg src dst net bytes sy ce base effective at_ row
         hb ha hn hd hsy hce hroute relP clockP targets1 hs hnotdue =>
         TcpLayerTopDataArriveQuiet.dataQuietOther_live challengeCountOk dataQuietGoInputs
-          unaIssCrossingOffers now b rel proto dg src dst net bytes sy ce base effective at_ row
+          (TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live (mem := mem) (laws := laws))
+          now b rel proto dg src dst net bytes sy ce base effective at_ row
           hb ha hn hd unicast hsy hce hroute relP clockP targets1 hs hnotdue)
       dataStillDue)
 
 /-- Assemble `TcpLayerTopPhases.DataArrive` via
-`TcpLayerTopDataArriveQuiet.dataArrive_of_due_and_go` (`996ca4cb86`) and `dataDue_live`
-(eliminating `dataQuietEst` and `dataQuietOther` in favor of `DataQuietGoInputs`,
-shared `challengeCountOk`, and `unaIssCrossingOffers`). -/
+`TcpLayerTopDataArriveQuiet.dataArrive_of_due_and_go` (`996ca4cb86`), `dataDue_live`,
+and `TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live` (`fb4059ea3c`,
+eliminating `dataQuietEst`, `dataQuietOther`, and `unaIssCrossingOffers`). -/
 theorem dataArrive_live
     (total : TcpLayerTopCloseArrivalInputs.PrepareTotal mem laws config key)
     (timerTickRecordInputs : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -878,15 +1033,6 @@ theorem dataArrive_live
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val)
     (dataQuietGoInputs : TcpLayerTopDataArriveQuiet.DataQuietGoInputs)
-    (unaIssCrossingOffers : ∀ {s : Tcp M Bf Rn Rw Ow} (now : U64) (row : conn.Conn Bf Rn)
-      (L : List (CallsEv Msg)) (nm : Nat) (inc : Inc Msg),
-      (row.state = .Closing ∨ row.state = .FinWait1) →
-      row.send.una = row.send.iss →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) L nm
-        { row with now := TcpLayerTopTimersChosen.effNow s now } inc →
-      TcpLayerTopDataGeneralEnvTrace.CrossingOffers
-        { row with now := TcpLayerTopTimersChosen.effNow s now }
-        inc.agreed inc.proto)
     (dataStillDue : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopRel mem laws config key s l h →
       TcpLayerTopCloseArriveCommon.DestinationUnicast b →
@@ -917,8 +1063,9 @@ theorem dataArrive_live
     DataArrive mem laws config key :=
   TcpLayerTopDataArriveQuiet.dataArrive_of_due_and_go
     (dataDue_live total timerTickRecordInputs timerTickDeferredReceipt dataDeferredControl
-      challengeCountOk dataQuietGoInputs unaIssCrossingOffers dataStillDue)
-    challengeCountOk dataQuietGoInputs unaIssCrossingOffers
+      challengeCountOk dataQuietGoInputs dataStillDue)
+    challengeCountOk dataQuietGoInputs
+    (TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live (mem := mem) (laws := laws))
 
 end DataDischarges
 
@@ -955,8 +1102,9 @@ theorem lastAck_fin_acked_closed_live
   TcpLayerTopCloseArriveLastAckFinLog.lastAck_fin_acked_closed now b rel selected state quiet acked
 
 /-- Due `Closing` arrival discharge combining
-`TcpLayerTopCloseArriveClosingDueClose.arrive_closing_due_closed` (`763008b35d`) and
-`TcpLayerTopCloseArriveClosingDueSurvive.closingDueSurvive_live` (`5d6da60fdd`). -/
+`TcpLayerTopCloseArriveClosingDueClose.arrive_closing_due_closed` (`763008b35d`),
+`TcpLayerTopCloseArriveClosingDueSurvive.closingDueSurvive_live` (`5d6da60fdd`), and
+`TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live` (`fb4059ea3c`). -/
 theorem closingDue_live
     (total : TcpLayerTopCloseArrivalInputs.PrepareTotal mem laws config key)
     (challengeCountOk : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
@@ -965,15 +1113,6 @@ theorem closingDue_live
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val)
     (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
-    (unaIssCrossingOffers : ∀ {s : Tcp M Bf Rn Rw Ow} (now : U64) (row : conn.Conn Bf Rn)
-      (L : List (CallsEv Msg)) (nm : Nat) (inc : Inc Msg),
-      (row.state = .Closing ∨ row.state = .FinWait1) →
-      row.send.una = row.send.iss →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) L nm
-        { row with now := TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now } inc →
-      TcpLayerTopDataGeneralEnvTrace.CrossingOffers
-        { row with now := TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now }
-        inc.agreed inc.proto)
     (timerTickRecordInputs : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       {cs : Nat → List (Inc Msg)} (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
       TcpTopRel mem laws config key s l h →
@@ -1025,7 +1164,9 @@ theorem closingDue_live
       sel (.inl hcl) hcloses hretry timerTickDeferredReceipt
       (closingDueDeferredControl now b rel i row hasFin sel hcl)
   · exact TcpLayerTopCloseArriveClosingDueSurvive.closingDueSurvive_live challengeCountOk
-      closeGoInputs unaIssCrossingOffers timerTickRecordInputs timerTickDeferredReceipt
+      closeGoInputs
+      (TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live (mem := mem) (laws := laws))
+      timerTickRecordInputs timerTickDeferredReceipt
       now b rel phase i row hasFin sel hcl hdue hcloses
 
 /-- Due `LastAck` arrival discharge combining
@@ -1119,6 +1260,7 @@ theorem peerFinDue_live
 `TcpLayerTopCloseArriveTwLeaves.time_wait_due_listener`, `RowMatchesInc.settings_reads`,
 `RowMatchesInc.tw_retransmit_clear`, `TcpLayerTopCloseTwStay.time_wait_stay`,
 `TcpLayerTopCloseArriveTwNoRoom.time_wait_no_room` (`e226644ec2`),
+`TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live` (`fb4059ea3c`),
 `TcpLayerTopCloseArriveClosingArms.close_arrival_quiet`,
 `TcpLayerTopCloseArriveLastAckFinLog.lastAck_fin_acked_closed` (`abd0126810`),
 `closingDue_live`, `lastAckDue_live` (`763008b35d` + `5d6da60fdd`),
@@ -1139,17 +1281,6 @@ theorem closeInputs_live
     -- Phase 2/3 shared Go-step inputs (Codex receive + adv):
     (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
     (peerFinGoInputs : TcpLayerTopCloseArrivePeerFin.PeerFinGoInputs)
-    -- Shared crossing-SYN facts when `SND.UNA = ISS` (narrowed to `.Closing` / `.FinWait1`
-    -- via `RowsInv.syn_una_iss_sync`):
-    (unaIssCrossingOffers : ∀ {s : Tcp M Bf Rn Rw Ow} (now : U64) (row : conn.Conn Bf Rn)
-      (L : List (CallsEv Msg)) (nm : Nat) (inc : Inc Msg),
-      (row.state = .Closing ∨ row.state = .FinWait1) →
-      row.send.una = row.send.iss →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) L nm
-        { row with now := TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now } inc →
-      TcpLayerTopDataGeneralEnvTrace.CrossingOffers
-        { row with now := TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now }
-        inc.agreed inc.proto)
     -- Shared Phase 4 tick inputs used by `closingDue_live`, `lastAckDue_live`, and `peerFinDue_live`:
     (timerTickRecordInputs : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       {cs : Nat → List (Inc Msg)} (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
@@ -1222,12 +1353,14 @@ theorem closeInputs_live
             row.timers.wake < seq.FAR)
         · refine TcpLayerTopCloseArriveClosingArms.close_arrival_quiet now b rel sel (.inl hcl) hquiet
             (closeGoStep_of_inputs_live closeGoInputs)
-            (fun hu L nm inc hm => unaIssCrossingOffers now row L nm inc (.inl hcl) hu hm)
+            (fun hu L nm inc hm =>
+              TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live
+                (mem := mem) (laws := laws) now row L nm inc (.inl hcl) hu hm)
             (fun L nm inc hm => ⟨hm.settings_reads.2.1, hm.settings_reads.2.2,
               challengeCountOk L nm
                 { row with now := TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now } inc hm⟩)
             (fun hla => absurd (hcl.symm.trans hla) (by intro h0; cases h0))
-        · exact closingDue_live total challengeCountOk closeGoInputs unaIssCrossingOffers
+        · exact closingDue_live total challengeCountOk closeGoInputs
             timerTickRecordInputs timerTickDeferredReceipt closingDueDeferredControl
             now b rel phase i row hasFin sel hcl (Classical.not_not.mp hquiet)
       last_ack := fun i row hasFin sel hla => by
@@ -1258,23 +1391,172 @@ theorem closeInputs_live
       peer_fin := fun i row sel hopen =>
         TcpLayerTopCloseArrivePeerFin.peerFin_arrival now b rel sel hopen
           (TcpLayerTopCloseArrivePeerFin.peerFinGoStep_of_inputs peerFinGoInputs)
-          (fun hu L nm inc hm => by
-            obtain ⟨_, _, rows, _, _⟩ := rel.witness
-            obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslot, _⟩ := sel.target
-            have hft : HasFourTuple row.state := by
-              cases hst : row.state <;> simp [IsOpenDataState, HasFourTuple, hst] at hopen ⊢
-            have hfw1 : row.state = .FinWait1 := by
-              rcases (rows.syn_una_iss_sync i row hslot hft).2 hu with h | h | h | h
-              · rw [h] at hopen; cases hopen
-              · rw [h] at hopen; cases hopen
-              · exact h
-              · rw [h] at hopen; cases hopen
-            exact unaIssCrossingOffers now row L nm inc (.inr hfw1) hu hm)
+          (fun _ _ _ _ hm =>
+            hm.crossing_offers (TcpLayerTopCloseArrivePeerFin.open_data_has_four_tuple hopen))
           (fun L nm inc hm => ⟨hm.settings_reads.2.1, hm.settings_reads.2.2,
             challengeCountOk L nm
               { row with now := TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now } inc hm⟩)
           (fun hdue => peerFinDue_live total timerTickRecordInputs timerTickDeferredReceipt
             peerFinDeferredControl peerFinKept now b rel phase i row sel hopen hdue) }
+
+/-- Due `Closing` arrival discharge from `RowReads` (`3a4e8e69d5`) and
+`RowMatchesInc.crossing_offers` (`fb4059ea3c`), eliminating `challengeCountOk` and
+`unaIssCrossingOffers`. -/
+theorem closingDue_of_rowReads_live
+    (total : TcpLayerTopCloseArrivalInputs.PrepareTotal mem laws config key)
+    (rowReads : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
+      HasFourTuple row.state →
+      RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row inc →
+      TcpLayerTopRowReads.RowReads row inc)
+    (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
+    (timerTickRecordInputs : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+      {cs : Nat → List (Inc Msg)} (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
+      TcpTopRel mem laws config key s l h →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+      SlotSome mem s i row →
+      TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs i row
+        (TcpLayerTopTimersChosen.effNow s now))
+    (timerTickDeferredReceipt : TcpLayerTopTimersTickRtoOk.TickDeferredReceipt laws config key)
+    (closingDueDeferredControl : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+      {h : List LayerEv} (now : U64) (b : Bl),
+      TcpTopRel mem laws config key s l h →
+      ∀ i (row : conn.Conn Bf Rn) hasFin,
+        TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key s l b i row hasFin →
+        row.state = .Closing →
+        TcpLayerTopCloseArriveClosingDueClose.ClosingDeferredDue row
+          (TcpLayerTopTimersChosen.effNow s now) →
+        TcpLayerTopTimersTickReturnRun.R2Hit row (TcpLayerTopTimersChosen.effNow s now) →
+        s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
+        ∀ proto dg net bytes decoded seg,
+          b = .Upward (.Transport proto dg) →
+          fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+          fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+          arrive.seg_of decoded (Slice.len bytes) = ok seg →
+          ((seg.flags &&& arrive.RST) != 0#u8) = false →
+          (tcpHostForm config.receive_bytes key).controlOnly l
+            (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) :
+    ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+      (now : U64) (b : Bl), TcpTopRel mem laws config key s l h → IsPhase3Arrival mem s b →
+      ∀ i row hasFin,
+        TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key s l b i row hasFin →
+        row.state = .Closing →
+        (row.timers.wake ≤ TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now ∧
+          row.timers.wake < seq.FAR) →
+        ArriveObl mem laws config key s l h now b := by
+  intro s l h now b rel _ i row hasFin sel hcl hdue
+  have hoffer : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws :=
+    fun _ _ _ _ hm => hm.settings_reads.1
+  by_cases hcloses :
+      TcpLayerTopCloseArriveClosingDueClose.ClosingTickCloses row
+        (TcpLayerTopTimersChosen.effNow s now)
+  · have hretry : TcpLayerTopTimersTickReturnRun.R2Hit row (TcpLayerTopTimersChosen.effNow s now) →
+        TcpLayerTopTimersTickCloseR2.R2RetryMatches laws l i row
+          (TcpLayerTopTimersChosen.effNow s now) := by
+      intro hhit
+      obtain ⟨_, reads, _, _, _⟩ := rel.witness
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslot, _⟩ := sel.target
+      exact ((timerTickRecordInputs now rel reads hslot).2.1 hhit).2 l
+    exact TcpLayerTopCloseArriveClosingDueClose.arrive_closing_due_closed rel total hoffer
+      sel (.inl hcl) hcloses hretry timerTickDeferredReceipt
+      (closingDueDeferredControl now b rel i row hasFin sel hcl)
+  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslot, _⟩ := sel.target
+    have hkept :=
+      TcpLayerTopCloseArriveClosingDueSurvive.closingDue_kept rel hslot (.inl hcl) hcloses
+    exact TcpLayerTopCloseArriveClosingDueSurvive.close_arrival_due_full now b rel sel (.inl hcl)
+      hdue
+      (TcpLayerTopCloseArriveClosingDueSurvive.closingDue_tickOut
+        timerTickRecordInputs timerTickDeferredReceipt hdue)
+      hkept
+      (closeGoStep_of_inputs_live closeGoInputs)
+      (fun _ row1 hrun1 _ _ _ _ hm1 =>
+        have four1 : HasFourTuple row1.state := by rw [hkept row1 hrun1, hcl]; trivial
+        hm1.crossing_offers four1)
+      (fun row1 hrun1 L nm inc hm1 =>
+        have four1 : HasFourTuple row1.state := by rw [hkept row1 hrun1, hcl]; trivial
+        ⟨hm1.settings_reads.2.1, hm1.settings_reads.2.2,
+          ((rowReads L nm row1 inc four1 hm1).challenge_sync four1).2 config.receive_bytes key⟩)
+      (fun hla => absurd (hcl.symm.trans hla) conn.State.noConfusion)
+
+/-- Due `LastAck` arrival discharge from `RowReads` (`3a4e8e69d5`), eliminating
+`challengeCountOk`. -/
+theorem lastAckDue_of_rowReads_live
+    (total : TcpLayerTopCloseArrivalInputs.PrepareTotal mem laws config key)
+    (rowReads : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
+      HasFourTuple row.state →
+      RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row inc →
+      TcpLayerTopRowReads.RowReads row inc)
+    (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
+    (timerTickRecordInputs : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+      {cs : Nat → List (Inc Msg)} (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
+      TcpTopRel mem laws config key s l h →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+      SlotSome mem s i row →
+      TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs i row
+        (TcpLayerTopTimersChosen.effNow s now))
+    (timerTickDeferredReceipt : TcpLayerTopTimersTickRtoOk.TickDeferredReceipt laws config key)
+    (lastAckFinAckedLog : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+      (now : U64) (b : Bl) (i : Usize) (row : conn.Conn Bf Rn) (hasFin : Bool),
+      TcpTopRel mem laws config key s l h →
+      TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key s l b i row hasFin →
+      row.state = .LastAck →
+      ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
+      ∀ dg src dst net bytes decoded sg (segSpec : TcpProtoSpec.Segment),
+        TcpLayerTopCloseArriveClosingLastAck.DecodedArrival b dg src dst net bytes decoded sg →
+        Received (TcpLayerTopHandshakeArriveBase.netSwap (TcpLayerTopHandshakeArriveBase.netOf net))
+          (tcpOcts bytes.val) (.accept segSpec) →
+        ∃ (x : Rx) (rsE : List (Entry Msg)),
+          x.t = (TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now).val ∧
+          x.bytes = tcpOcts bytes.val ∧
+          x.arrival = TcpLayerTopCloseArriveCommon.dgArrival dg net segSpec ∧
+          x.d.action = .process ∧
+          TcpLayerTopCloseArriveClosingLastAck.FinAckedLog config.receive_bytes key net dst inc x rsE) :
+    ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+      (now : U64) (b : Bl), TcpTopRel mem laws config key s l h → IsPhase3Arrival mem s b →
+      ∀ i row hasFin,
+        TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key s l b i row hasFin →
+        row.state = .LastAck →
+        (row.timers.wake ≤ TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now ∧
+          row.timers.wake < seq.FAR) →
+        ArriveObl mem laws config key s l h now b := by
+  intro s l h now b rel _ i row hasFin sel hla hdue
+  have hoffer : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws :=
+    fun _ _ _ _ hm => hm.settings_reads.1
+  by_cases hcloses :
+      TcpLayerTopCloseArriveClosingDueClose.ClosingTickCloses row
+        (TcpLayerTopTimersChosen.effNow s now)
+  · have hretry : TcpLayerTopTimersTickReturnRun.R2Hit row (TcpLayerTopTimersChosen.effNow s now) →
+        TcpLayerTopTimersTickCloseR2.R2RetryMatches laws l i row
+          (TcpLayerTopTimersChosen.effNow s now) := by
+      intro hhit
+      obtain ⟨_, reads, _, _, _⟩ := rel.witness
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslot, _⟩ := sel.target
+      exact ((timerTickRecordInputs now rel reads hslot).2.1 hhit).2 l
+    exact TcpLayerTopCloseArriveClosingDueClose.arrive_lastAck_due_closed rel total hoffer
+      sel hla hcloses hretry
+  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslot, _⟩ := sel.target
+    have hkept :=
+      TcpLayerTopCloseArriveClosingDueSurvive.closingDue_kept rel hslot (.inr hla) hcloses
+    refine TcpLayerTopCloseArriveClosingDueSurvive.close_arrival_due_full now b rel sel (.inr hla)
+      hdue
+      (TcpLayerTopCloseArriveClosingDueSurvive.closingDue_tickOut
+        timerTickRecordInputs timerTickDeferredReceipt hdue)
+      hkept
+      (closeGoStep_of_inputs_live closeGoInputs)
+      (fun hcl => absurd (hla.symm.trans hcl) conn.State.noConfusion)
+      (fun row1 hrun1 L nm inc hm1 =>
+        have four1 : HasFourTuple row1.state := by rw [hkept row1 hrun1, hla]; trivial
+        ⟨hm1.settings_reads.2.1, hm1.settings_reads.2.2,
+          ((rowReads L nm row1 inc four1 hm1).challenge_sync four1).2 config.receive_bytes key⟩)
+      (fun _ row1 _ s2 L2 cs inc rel2 sel2 hla1 hclk2 hact dg src dst net bytes decoded sg segSpec harr hrec => ?_)
+    have harr2 : TcpLayerTopCloseArriveClosingLastAck.arrivalClock s2
+        (TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now) =
+        TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now := by
+      unfold TcpLayerTopCloseArriveClosingLastAck.arrivalClock
+      rw [hclk2]
+      exact ite_eq_right (Nat.lt_irrefl _)
+    simpa only [harr2] using
+      lastAckFinAckedLog (TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now) b i row1 hasFin
+        rel2 sel2 hla1 cs inc hact dg src dst net bytes decoded sg segSpec harr hrec
 
 end CloseDischarges
 
@@ -1473,8 +1755,10 @@ theorem prepareStep_live
       subst o
       exact TcpLayerTopTimersFinished.prepare_none_continuations mem now rel run kept onTime
 
-/-- `PrepareStep` wired through `TcpLayerTopTimersOfferRowInputs.offerRowInputs_of_residual`
-(`75c4c637d2`), reducing `OfferRowInputs` to the 5-clause `OfferRowResidual`. -/
+/-- `PrepareStep` wired through `TcpLayerTopTimersPrepareCompose.prepareStep_of_live_inputs`
+(`dd29c3a3da`), `TcpLayerTopTimersOfferRowInputs.offerRowInputs_of_residual` (`75c4c637d2`),
+and `TcpLayerTopTimersRowEmitInputs.rowEmitInputs_of_residual` (`31d9a6f741`), reducing
+`OfferRowInputs` to `OfferRowResidual` and `RowEmitInputs` to `RowEmitResidual`. -/
 theorem prepareStep_of_offerResidual_live
     (timerTickRecordInputs : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       {cs : Nat → List (Inc Msg)} (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
@@ -1490,7 +1774,7 @@ theorem prepareStep_of_offerResidual_live
       TcpTopRel mem laws config key s l h →
       SlotSome mem s i row →
       TcpLayerTopTimersOfferRowInputs.OfferRowResidual row (TcpLayerTopTimersChosen.effNow s now))
-    (timerRowEmitInputs : TcpLayerTopTimersRowEmit.RowEmitInputs mem laws config key)
+    (timerRowEmitResidual : TcpLayerTopTimersRowEmitInputs.RowEmitResidual mem laws config key)
     (timerRowUnsent : ∀ {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
       (at_ : Usize),
@@ -1506,11 +1790,57 @@ theorem prepareStep_of_offerResidual_live
         r.At (r.clock (l ++ es) now) es' ∧
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) :
     PrepareStep mem laws config key :=
-  prepareStep_live timerTickRecordInputs timerTickDeferredReceipt timerIdleRestart
-    (fun now _ _ rel slot =>
-      TcpLayerTopTimersOfferRowInputs.offerRowInputs_of_residual mem now rel slot
-        (timerOfferRowResidual now rel slot))
-    timerRowEmitInputs timerRowUnsent
+  TcpLayerTopTimersPrepareCompose.prepareStep_of_live_inputs mem timerTickRecordInputs
+    timerTickDeferredReceipt timerIdleRestart timerOfferRowResidual
+    (TcpLayerTopTimersRowEmitInputs.rowEmitInputs_of_residual timerRowEmitResidual)
+    timerRowUnsent
+
+/-- `RowsInvPlus`-powered `PrepareStep` wired through
+`TcpLayerTopTimersPrepareCompose.prepareStep_of_plus_inputs` (`dd29c3a3da`) and
+`TcpLayerTopTimersRowEmitInputs.rowEmitInputs_of_residual` (`31d9a6f741`), reducing
+`TickRecordInputs` to `TickRecordResidual`, `OfferRowInputs` to `OfferRowResidual`, and
+`RowEmitInputs` to `RowEmitResidual`. -/
+theorem prepareStep_of_plus_live
+    (plusRecords : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+      {cs : Nat → List (Inc Msg)},
+      TcpTopRel mem laws config key s l h →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+      RowsInv mem laws config key s cs l →
+      TcpLayerTopRowsInvPlus.RecordsInv laws s cs)
+    (timerTickRecordResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+      {l : List (CallsEv Msg)} {h : List LayerEv}
+      (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
+      TcpTopRel mem laws config key s l h →
+      SlotSome mem s i row →
+      TcpLayerTopTimersTickRecordInputs.TickRecordResidual laws cs i row
+        (TcpLayerTopTimersChosen.effNow s now))
+    (timerTickDeferredReceipt : TcpLayerTopTimersTickRtoOk.TickDeferredReceipt laws config key)
+    (timerIdleRestart : TcpLayerTopTimersOfferRow.IdleRestartReceipt mem laws config key)
+    (timerOfferRowResidual : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+      (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
+      TcpTopRel mem laws config key s l h →
+      SlotSome mem s i row →
+      TcpLayerTopTimersOfferRowInputs.OfferRowResidual row (TcpLayerTopTimersChosen.effNow s now))
+    (timerRowEmitResidual : TcpLayerTopTimersRowEmitInputs.RowEmitResidual mem laws config key)
+    (timerRowUnsent : ∀ {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+      (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+      (at_ : Usize),
+      let m := tcpTakes mem
+      let r := tcpHostForm config.receive_bytes key
+      TcpTopRel mem laws config key s l h →
+      m.LayerInst.prepare s now = ok (some hd, s') →
+      s'.prepared = .Row at_ →
+      TcpTopRel mem laws config key s' (l ++ es) h →
+      ∀ f : Nr, ∃ s'' es', m.LayerInst.unsent s' now f = ok s'' ∧
+        TcpTopRel mem laws config key s'' (l ++ es ++ es')
+          (h ++ [.down (.request hd.requested), .unsent f]) ∧
+        r.At (r.clock (l ++ es) now) es' ∧
+        OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) :
+    PrepareStep mem laws config key :=
+  TcpLayerTopTimersPrepareCompose.prepareStep_of_plus_inputs mem plusRecords
+    timerTickRecordResidual timerTickDeferredReceipt timerIdleRestart timerOfferRowResidual
+    (TcpLayerTopTimersRowEmitInputs.rowEmitInputs_of_residual timerRowEmitResidual)
+    timerRowUnsent
 
 end TimersDischarges
 
@@ -1586,16 +1916,6 @@ theorem tcp_meets_rfc_discharged {M Bf Rn Rw Ow : Type}
       TcpLayerTopCloseTwStay.TwRowFacts mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l b)
     (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
     (peerFinGoInputs : TcpLayerTopCloseArrivePeerFin.PeerFinGoInputs)
-    (unaIssCrossingOffers : ∀ {s : Tcp M Bf Rn Rw Ow} (now : U64) (row : conn.Conn Bf Rn)
-      (L : List (CallsEv Msg)) (nm : Nat) (inc : Inc Msg),
-      (row.state = .Closing ∨ row.state = .FinWait1) →
-      row.send.una = row.send.iss →
-      RowMatchesInc (bufLaw ⟨hBuf, hRuns, hRows, hOwed⟩)
-        (runsLaw ⟨hBuf, hRuns, hRows, hOwed⟩) L nm
-        { row with now := TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now } inc →
-      TcpLayerTopDataGeneralEnvTrace.CrossingOffers
-        { row with now := TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now }
-        inc.agreed inc.proto)
     (closingDueDeferredControl : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       {h : List LayerEv} (now : U64) (b : Bl),
       TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
@@ -1653,8 +1973,8 @@ theorem tcp_meets_rfc_discharged {M Bf Rn Rw Ow : Type}
       TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
       SlotSome mem s i row →
       TcpLayerTopTimersOfferRowInputs.OfferRowResidual row (TcpLayerTopTimersChosen.effNow s now))
-    (timerRowEmitInputs :
-      TcpLayerTopTimersRowEmit.RowEmitInputs mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
+    (timerRowEmitResidual :
+      TcpLayerTopTimersRowEmitInputs.RowEmitResidual mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
     (timerRowUnsent : ∀ {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
       (at_ : Usize),
@@ -1690,7 +2010,7 @@ theorem tcp_meets_rfc_discharged {M Bf Rn Rw Ow : Type}
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   have hprep : PrepareStep mem laws config key :=
     prepareStep_of_offerResidual_live timerTickRecordInputs timerTickDeferredReceipt timerIdleRestart
-      timerOfferRowResidual timerRowEmitInputs timerRowUnsent
+      timerOfferRowResidual timerRowEmitResidual timerRowUnsent
   have hprepTotal : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpTopRel mem laws config key s l h →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s') := by
@@ -1706,9 +2026,9 @@ theorem tcp_meets_rfc_discharged {M Bf Rn Rw Ow : Type}
     (fun now row lp bound data out rel =>
       TcpLayerTopHandshakeOpen.call_open_passive_impl now row lp bound data out rel)
     (dataArrive_live hprepTotal timerTickRecordInputs timerTickDeferredReceipt dataDeferredControl
-      challengeCountOk dataQuietGoInputs unaIssCrossingOffers dataStillDue)
+      challengeCountOk dataQuietGoInputs dataStillDue)
     (closeInputs_live hprepTotal challengeCountOk twRowFacts closeGoInputs peerFinGoInputs
-      unaIssCrossingOffers timerTickRecordInputs timerTickDeferredReceipt
+      timerTickRecordInputs timerTickDeferredReceipt
       closingDueDeferredControl lastAckFinAckedLog peerFinDeferredControl peerFinKept)
     hprep
 
@@ -2044,11 +2364,160 @@ theorem timerTickRecordInputs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
       (TcpLayerTopTimersChosen.effNow s now) :=
   TcpLayerTopTimersTickRecordInputs.timerTickRecordInputs_of_rowsInvPlus now rel reads rowsPlus slot res
 
+/-- Phase 3 `CloseArrivalInputs` on `TcpTopInvPlus` (`RowsInvPlus`) from `RowReads`
+(`3a4e8e69d5` + `fb4059ea3c`), discharging `twRowFacts` via `twRowFacts_of_tcpTopInvPlus`,
+`twNoRoom` via `time_wait_no_room`, `closeCrossingSynAck` via
+`crossingSynAck_false_of_synchronized`, `unaIssCrossingOffers` via
+`unaIssCrossingOffers_live`, and all Phase 3 challenge-ACK obligations from `rowReads`. -/
+theorem closeInputs_plus_of_rowReads_live {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    (total : TcpLayerTopCloseArrivalInputs.PrepareTotal mem laws config key)
+    (rowReads : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
+      HasFourTuple row.state →
+      RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row inc →
+      TcpLayerTopRowReads.RowReads row inc)
+    (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
+    (peerFinGoInputs : TcpLayerTopCloseArrivePeerFin.PeerFinGoInputs)
+    (timerTickRecordInputs : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+      {cs : Nat → List (Inc Msg)} (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
+      TcpTopRel mem laws config key s l h →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+      SlotSome mem s i row →
+      TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs i row
+        (TcpLayerTopTimersChosen.effNow s now))
+    (timerTickDeferredReceipt : TcpLayerTopTimersTickRtoOk.TickDeferredReceipt laws config key)
+    (closingDueDeferredControl : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+      (now : U64) (b : Bl), TcpTopRel mem laws config key s l h →
+      ∀ i (row : conn.Conn Bf Rn) hasFin,
+        TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key s l b i row hasFin →
+        row.state = .Closing →
+        TcpLayerTopCloseArriveClosingDueClose.ClosingDeferredDue row (TcpLayerTopTimersChosen.effNow s now) →
+        TcpLayerTopTimersTickReturnRun.R2Hit row (TcpLayerTopTimersChosen.effNow s now) →
+        s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
+        ∀ proto dg net bytes decoded seg,
+          b = .Upward (.Transport proto dg) →
+          fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+          fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+          arrive.seg_of decoded (Slice.len bytes) = ok seg →
+          ((seg.flags &&& arrive.RST) != 0#u8) = false →
+          (tcpHostForm config.receive_bytes key).controlOnly l
+            (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
+    (lastAckFinAckedLog : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+      (now : U64) (b : Bl) (i : Usize) (row : conn.Conn Bf Rn) (hasFin : Bool),
+      TcpTopRel mem laws config key s l h →
+      TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key s l b i row hasFin →
+      row.state = .LastAck →
+      ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
+      ∀ dg src dst net bytes decoded sg (segSpec : TcpProtoSpec.Segment),
+        TcpLayerTopCloseArriveClosingLastAck.DecodedArrival b dg src dst net bytes decoded sg →
+        Received (TcpLayerTopHandshakeArriveBase.netSwap (TcpLayerTopHandshakeArriveBase.netOf net))
+          (tcpOcts bytes.val) (.accept segSpec) →
+        ∃ (x : Rx) (rsE : List (Entry Msg)),
+          x.t = (TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now).val ∧
+          x.bytes = tcpOcts bytes.val ∧
+          x.arrival = TcpLayerTopCloseArriveCommon.dgArrival dg net segSpec ∧
+          x.d.action = .process ∧
+          TcpLayerTopCloseArriveClosingLastAck.FinAckedLog config.receive_bytes key net dst inc x rsE)
+    (peerFinDeferredControl : TcpLayerTopCloseArrivePeerFinDue.PeerFinDeferredControl mem laws config key)
+    (peerFinKept : TcpLayerTopCloseArrivePeerFinDue.PeerFinKeptArm mem laws config key) :
+    ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+      (now : U64) (b : Bl),
+      TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h →
+      IsPhase3Arrival mem s b →
+      TcpLayerTopCloseArrivalRoute.CloseArrivalInputs mem laws config key s l h now b := by
+  intro s l h now b hRelPlus h3
+  have hoffer : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws :=
+    fun _ _ _ _ hm => hm.settings_reads.1
+  exact TcpLayerTopCloseArrivalInputs.close_arrival_inputs now b hRelPlus.toRel total
+    { time_wait_due_listener :=
+        TcpLayerTopCloseArriveTwLeaves.time_wait_due_listener hRelPlus.toRel total hoffer
+      time_wait_stay :=
+        TcpLayerTopCloseTwStay.time_wait_stay (twRowFacts_of_tcpTopInvPlus hRelPlus b)
+      time_wait_retransmit := fun _ _ _ sel htw => by
+        obtain ⟨_, _, _, _, _, _, hact⟩ := sel.active
+        exact hact.2.2.2.tw_retransmit_clear htw
+      time_wait_timestamp := fun _ _ _ _ _ _ _ act => act.2.2.2.settings_reads.1
+      time_wait_challenge := fun i row _ _ htw _ inc act =>
+        have four : HasFourTuple row.state := by rw [htw]; trivial
+        ⟨act.2.2.2.settings_reads.2.1, act.2.2.2.settings_reads.2.2,
+          ((rowReads l (slotRecordId i row) row inc four act.2.2.2).challenge_sync four).2
+            config.receive_bytes key⟩
+      time_wait_no_room :=
+        TcpLayerTopCloseArriveTwNoRoom.time_wait_no_room now b hRelPlus.toRel h3
+      closing := fun i row hasFin sel hcl => by
+        by_cases hquiet : ¬ (row.timers.wake ≤ TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now ∧
+            row.timers.wake < seq.FAR)
+        · refine TcpLayerTopCloseArriveClosingArms.close_arrival_quiet now b hRelPlus.toRel sel (.inl hcl) hquiet
+            (closeGoStep_of_inputs_live closeGoInputs)
+            (fun hu L nm inc hm =>
+              TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live
+                (mem := mem) (laws := laws) now row L nm inc (.inl hcl) hu hm)
+            (fun L nm inc hm =>
+              have four : HasFourTuple
+                  ({ row with now := TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now } :
+                    conn.Conn Bf Rn).state := by
+                show HasFourTuple row.state; rw [hcl]; trivial
+              ⟨hm.settings_reads.2.1, hm.settings_reads.2.2,
+                ((rowReads L nm
+                  { row with now := TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now }
+                  inc four hm).challenge_sync four).2 config.receive_bytes key⟩)
+            (fun hla => absurd (hcl.symm.trans hla) (by intro h0; cases h0))
+        · exact closingDue_of_rowReads_live total rowReads closeGoInputs
+            timerTickRecordInputs timerTickDeferredReceipt closingDueDeferredControl
+            now b hRelPlus.toRel h3 i row hasFin sel hcl (Classical.not_not.mp hquiet)
+      last_ack := fun i row hasFin sel hla => by
+        by_cases hquiet : ¬ (row.timers.wake ≤ TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now ∧
+            row.timers.wake < seq.FAR)
+        · by_cases hacked : ∀ dg src dst net bytes decoded sg,
+              TcpLayerTopCloseArriveClosingLastAck.DecodedArrival b dg src dst net bytes decoded sg →
+              TcpLayerTopCloseArriveClosingLastAck.FinAckedRun mem row decoded sg bytes
+                (TcpLayerTopCloseArriveCommon.dgCeBit dg)
+                (TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now)
+          · exact lastAck_fin_acked_closed_live now b hRelPlus.toRel sel hla hquiet hacked
+          · refine TcpLayerTopCloseArriveClosingArms.close_arrival_quiet now b hRelPlus.toRel sel (.inr hla) hquiet
+              (closeGoStep_of_inputs_live closeGoInputs)
+              (fun hu _ _ _ _ => by
+                obtain ⟨_, _, rows, _, _⟩ := hRelPlus.toRel.witness
+                obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslot, _⟩ := sel.target
+                have hft : HasFourTuple row.state := by rw [hla]; trivial
+                rcases (rows.syn_una_iss_sync i row hslot hft).2 hu with h | h | h | h <;>
+                  exact absurd (hla.symm.trans h) (by intro h0; cases h0))
+              (fun L nm inc hm =>
+                have four : HasFourTuple
+                    ({ row with now := TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now } :
+                      conn.Conn Bf Rn).state := by
+                  show HasFourTuple row.state; rw [hla]; trivial
+                ⟨hm.settings_reads.2.1, hm.settings_reads.2.2,
+                  ((rowReads L nm
+                    { row with now := TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now }
+                    inc four hm).challenge_sync four).2 config.receive_bytes key⟩)
+              (fun _ => lastAckFinAckedLog now b i row hasFin hRelPlus.toRel sel hla)
+        · exact lastAckDue_of_rowReads_live total rowReads closeGoInputs timerTickRecordInputs
+            timerTickDeferredReceipt lastAckFinAckedLog now b hRelPlus.toRel h3 i row hasFin sel hla
+            (Classical.not_not.mp hquiet)
+      peer_fin := fun i row sel hopen =>
+        have four : HasFourTuple
+            ({ row with now := TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now } :
+              conn.Conn Bf Rn).state :=
+          TcpLayerTopCloseArrivePeerFin.open_data_has_four_tuple hopen
+        TcpLayerTopCloseArrivePeerFin.peerFin_arrival now b hRelPlus.toRel sel hopen
+          (TcpLayerTopCloseArrivePeerFin.peerFinGoStep_of_inputs peerFinGoInputs)
+          (fun _ _ _ _ hm => hm.crossing_offers four)
+          (fun L nm inc hm =>
+            ⟨hm.settings_reads.2.1, hm.settings_reads.2.2,
+              ((rowReads L nm
+                { row with now := TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now }
+                inc four hm).challenge_sync four).2 config.receive_bytes key⟩)
+          (fun hdue => peerFinDue_live total timerTickRecordInputs timerTickDeferredReceipt
+            peerFinDeferredControl peerFinKept now b hRelPlus.toRel h3 i row sel hopen hdue) }
+
 /-- Full `TcpLayerTopRowsInvPlus.TcpTopInvPlus` top assembly plugging in all checked
 discharges on `rel/main-candidate` (eliminating `twRowFacts`, `twNoRoom`,
-`closeCrossingSynAck`, `closingDue`, `closingDueSurvive`, `lastAckDue`,
-`lastAckDueSurvive`, `timerOfferRow`, `timerRowEmit`, `timerRowDeferred`,
-`timerResetColdFallback`, and `call` on `Send`, `Receive`, `Abort`, and stale `Close`). -/
+`closeCrossingSynAck`, `unaIssCrossingOffers`, `dataQuietEst`, `dataQuietOther`,
+`closingDue`, `closingDueSurvive`, `lastAckDue`, `lastAckDueSurvive`, `timerOfferRow`,
+`timerRowEmit`, `timerRowDeferred`, `timerResetColdFallback`, `.ProbeDue` arrivals,
+and `call` on `Send`, `Receive`, `Close`, and `Abort`). -/
 theorem tcp_meets_rfc_plus_discharged {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow)
     (hBuf : Machines.Storage.SliceLawful
@@ -2106,16 +2575,6 @@ theorem tcp_meets_rfc_plus_discharged {M Bf Rn Rw Ow : Type}
           r.At t es ∧ OnTime r (l ++ prelude) es t t)
     (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
     (peerFinGoInputs : TcpLayerTopCloseArrivePeerFin.PeerFinGoInputs)
-    (unaIssCrossingOffers : ∀ {s : Tcp M Bf Rn Rw Ow} (now : U64) (row : conn.Conn Bf Rn)
-      (L : List (CallsEv Msg)) (nm : Nat) (inc : Inc Msg),
-      (row.state = .Closing ∨ row.state = .FinWait1) →
-      row.send.una = row.send.iss →
-      RowMatchesInc (bufLaw ⟨hBuf, hRuns, hRows, hOwed⟩)
-        (runsLaw ⟨hBuf, hRuns, hRows, hOwed⟩) L nm
-        { row with now := TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now } inc →
-      TcpLayerTopDataGeneralEnvTrace.CrossingOffers
-        { row with now := TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now }
-        inc.agreed inc.proto)
     (closingDueDeferredControl : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
       ∀ i (row : conn.Conn Bf Rn) hasFin,
@@ -2170,8 +2629,8 @@ theorem tcp_meets_rfc_plus_discharged {M Bf Rn Rw Ow : Type}
       TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
       SlotSome mem s i row →
       TcpLayerTopTimersOfferRowInputs.OfferRowResidual row (TcpLayerTopTimersChosen.effNow s now))
-    (timerRowEmitInputs :
-      TcpLayerTopTimersRowEmit.RowEmitInputs mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
+    (timerRowEmitResidual :
+      TcpLayerTopTimersRowEmitInputs.RowEmitResidual mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
     (timerRowUnsent : ∀ {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
       (at_ : Usize),
@@ -2208,7 +2667,7 @@ theorem tcp_meets_rfc_plus_discharged {M Bf Rn Rw Ow : Type}
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   have hprep : PrepareStep mem laws config key :=
     prepareStep_of_offerResidual_live timerTickRecordInputs timerTickDeferredReceipt timerIdleRestart
-      timerOfferRowResidual timerRowEmitInputs timerRowUnsent
+      timerOfferRowResidual timerRowEmitResidual timerRowUnsent
   have hprepTotal : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpTopRel mem laws config key s l h →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s') := by
@@ -2224,7 +2683,7 @@ theorem tcp_meets_rfc_plus_discharged {M Bf Rn Rw Ow : Type}
     (fun now row lp bound data out rel =>
       TcpLayerTopHandshakeOpen.call_open_passive_impl now row lp bound data out rel)
     (dataArrive_live hprepTotal timerTickRecordInputs timerTickDeferredReceipt dataDeferredControl
-      challengeCountOk dataQuietGoInputs unaIssCrossingOffers dataStillDue)
+      challengeCountOk dataQuietGoInputs dataStillDue)
     (fun {s l h} now b hRelPlus h3 => by
       have hoffer : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws :=
         fun _ _ _ _ hm => hm.settings_reads.1
@@ -2247,12 +2706,14 @@ theorem tcp_meets_rfc_plus_discharged {M Bf Rn Rw Ow : Type}
                 row.timers.wake < seq.FAR)
             · refine TcpLayerTopCloseArriveClosingArms.close_arrival_quiet now b hRelPlus.toRel sel (.inl hcl) hquiet
                 (closeGoStep_of_inputs_live closeGoInputs)
-                (fun hu L nm inc hm => unaIssCrossingOffers now row L nm inc (.inl hcl) hu hm)
+                (fun hu L nm inc hm =>
+                  TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live
+                    (mem := mem) (laws := laws) now row L nm inc (.inl hcl) hu hm)
                 (fun L nm inc hm => ⟨hm.settings_reads.2.1, hm.settings_reads.2.2,
                   challengeCountOk L nm
                     { row with now := TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now } inc hm⟩)
                 (fun hla => absurd (hcl.symm.trans hla) (by intro h0; cases h0))
-            · exact closingDue_live hprepTotal challengeCountOk closeGoInputs unaIssCrossingOffers
+            · exact closingDue_live hprepTotal challengeCountOk closeGoInputs
                 timerTickRecordInputs timerTickDeferredReceipt closingDueDeferredControl
                 now b hRelPlus.toRel h3 i row hasFin sel hcl (Classical.not_not.mp hquiet)
           last_ack := fun i row hasFin sel hla => by
@@ -2282,18 +2743,8 @@ theorem tcp_meets_rfc_plus_discharged {M Bf Rn Rw Ow : Type}
           peer_fin := fun i row sel hopen =>
             TcpLayerTopCloseArrivePeerFin.peerFin_arrival now b hRelPlus.toRel sel hopen
               (TcpLayerTopCloseArrivePeerFin.peerFinGoStep_of_inputs peerFinGoInputs)
-              (fun hu L nm inc hm => by
-                obtain ⟨_, _, rows, _, _⟩ := hRelPlus.toRel.witness
-                obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslot, _⟩ := sel.target
-                have hft : HasFourTuple row.state := by
-                  cases hst : row.state <;> simp [IsOpenDataState, HasFourTuple, hst] at hopen ⊢
-                have hfw1 : row.state = .FinWait1 := by
-                  rcases (rows.syn_una_iss_sync i row hslot hft).2 hu with h | h | h | h
-                  · rw [h] at hopen; cases hopen
-                  · rw [h] at hopen; cases hopen
-                  · exact h
-                  · rw [h] at hopen; cases hopen
-                exact unaIssCrossingOffers now row L nm inc (.inr hfw1) hu hm)
+              (fun _ _ _ _ hm =>
+                hm.crossing_offers (TcpLayerTopCloseArrivePeerFin.open_data_has_four_tuple hopen))
               (fun L nm inc hm => ⟨hm.settings_reads.2.1, hm.settings_reads.2.2,
                 challengeCountOk L nm
                   { row with now := TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now } inc hm⟩)
@@ -2306,9 +2757,12 @@ theorem tcp_meets_rfc_plus_discharged {M Bf Rn Rw Ow : Type}
 #print axioms listenerTimestamp_of_rowMatchesInc
 #print axioms connected_synSent_live
 #print axioms arrive_synSent_synAck_bare_live
+#print axioms synSentFacts_of_rowsInvPlus_live
 #print axioms synRecvGoStepSyn_discharge
 #print axioms synRecvProcArmTaken_of_go
 #print axioms connected_synRecv_live
+#print axioms challengeCount_of_rowsInvPlus_live
+#print axioms connected_synRecv_live_of_rowReads
 #print axioms data_kept_arm_live
 #print axioms dataDue_live
 #print axioms dataArrive_live
@@ -2318,17 +2772,21 @@ theorem tcp_meets_rfc_plus_discharged {M Bf Rn Rw Ow : Type}
 #print axioms lastAckDue_live
 #print axioms peerFinDue_live
 #print axioms closeInputs_live
+#print axioms closingDue_of_rowReads_live
+#print axioms lastAckDue_of_rowReads_live
 #print axioms dueOfferReceipt_of_tickInputs
 #print axioms prepare_records_of_empty_queue_offers_at_prior
 #print axioms prepare_records_of_deferred_owed_offers_at_prior
 #print axioms prepare_records_of_offers_at_prior
 #print axioms prepareStep_live
 #print axioms prepareStep_of_offerResidual_live
+#print axioms prepareStep_of_plus_live
 #print axioms tcp_meets_rfc_discharged
 #print axioms twRowFacts_of_tcpTopInvPlus
 #print axioms tcp_meets_rfc_plus_of_close_plus
 #print axioms tcp_meets_rfc_plus_of_producers
 #print axioms timerTickRecordInputs_of_rowsInvPlus
+#print axioms closeInputs_plus_of_rowReads_live
 #print axioms tcp_meets_rfc_plus_discharged
 
 end TcpLayerTopAssemblyDischarges
