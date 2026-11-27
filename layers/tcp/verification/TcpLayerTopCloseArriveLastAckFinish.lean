@@ -1329,7 +1329,7 @@ theorem lastAck_closed_action {B E : Type}
   | reset hnone hrecv hseq hreset =>
     rw [hseg.flags, hrst] at hreset
     cases hreset
-  | ackStage hverd hflags haction hstep hretransmit => exact ⟨hverd, hflags, haction⟩
+  | ackStage hverd hflags haction hstep hretransmit _ => exact ⟨hverd, hflags, haction⟩
 
 #print axioms lastAck_closed_action
 

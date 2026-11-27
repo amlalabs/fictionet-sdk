@@ -714,6 +714,10 @@ def PeerFinGoStep : Prop :=
     TcpLayerTopDataGeneralRx.rxVerd c arv.segment ≠ .dropMissingTs →
     arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →
     arv.segment.header.flags.ack = true → arv.segment.header.flags.fin = true →
+    (TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false ∧
+      TcpLayerTopDataGeneralOpenBranch.ChecksPass mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c sg) →
     Lookup.discardsIngress arv = false →
     (∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
       (TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process ceHon q samp)) →
@@ -788,6 +792,10 @@ def PeerFinGoInputs : Prop :=
     TcpLayerTopDataGeneralRx.rxVerd c arv.segment ≠ .dropMissingTs →
     arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →
     arv.segment.header.flags.ack = true → arv.segment.header.flags.fin = true →
+    (TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false ∧
+      TcpLayerTopDataGeneralOpenBranch.ChecksPass mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c sg) →
     Lookup.discardsIngress arv = false →
     (∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
       (TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process ceHon q samp)) →
@@ -867,12 +875,12 @@ theorem peerFinGoStep_of_inputs (inputs : PeerFinGoInputs) : PeerFinGoStep := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env offers hnow hrecv hdec hsg hbts hrep hdisc hnc
-    hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun hclk howed hstart hlen
+    hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin hchecks hingress hact hgo hrun hclk howed hstart hlen
     hkey hturn hrepo hadvo hdm hda hcnt hother hat
   obtain ⟨q, samp, optRtt, optUrg, optCong, emitCwndRed, rs, hrq, hsamp, hcompat,
     hurg_ok, hurg_new, hreact, hrs, hstep, gen, ends, hnc', hnl', clk, defbit, adv, hnone, hsome, hok⟩ :=
     inputs hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env offers hnow hrecv hdec hsg hbts hrep hdisc
-      hnc hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun hclk
+      hnc hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin hchecks hingress hact hgo hrun hclk
       howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   have hfresh := TcpLayerTopDataGeneralGoAckInputs.old_ack_deadlines (now := now)
     hrel hR hRows hslot (open_data_state_ne hst).1 hcs_nm hmatch0
@@ -1394,7 +1402,7 @@ theorem peerFin_arrival_quiet {M Bf Rn Rw Ow : Type}
     · intro recover
       rw [hL] at hOT
       simpa only [L, List.append_assoc] using hOT (onC recover)
-  | ackStage hverd hflags hact hstep _ =>
+  | ackStage hverd hflags hact hstep _ hchecks =>
     obtain ⟨ack, step, c2, hgo, hlift, hlo, hhi, -, hgo_reply⟩ := hstep
     have hwf1b := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows hslot1b
     have hstepGo : step = .Go :=
@@ -1433,7 +1441,7 @@ theorem peerFin_arrival_quiet {M Bf Rn Rw Ow : Type}
     obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ := go (m := m) rel1b hR hRows hNb hDue hslot1b
       openRow hcs_eq hmatch env hco hnow0 hrecv hdec hseg rfl hrep hdisc hnc hnet_pair hloc_a.symm
       hloc_port hrem_port (fun hr => absurd hr (by simp [arv, dgArrival]))
-      hverd.1 hverd.2 hflags.1 hflags.2.1 hflags.2.2 hfin_arv hnd hact
+      hverd.1 hverd.2 hflags.1 hflags.2.1 hflags.2.2 hfin_arv hchecks hnd hact
       hgo hrun hclk' rfl rfl rfl rfl rfl hrep' hadv' rfl rfl hcnt' hother' hat'
     -- The host step
     have hb : tcpReading.below (downs h) (.record b) =

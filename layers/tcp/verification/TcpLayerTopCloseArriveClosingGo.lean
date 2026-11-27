@@ -900,7 +900,7 @@ theorem close_quiet {M Bf Rn Rw Ow : Type}
     · intro recover
       rw [hL] at hOT
       simpa only [L, List.append_assoc] using hOT (onC recover)
-  | ackStage hverd hflags hact hstep _ =>
+  | ackStage hverd hflags hact hstep _ _ =>
     obtain ⟨ack, step, c2, hgo, -, -, -, -, hgo_reply⟩ := hstep
     by_cases hstepGo : step = .Go
     · subst hstepGo
