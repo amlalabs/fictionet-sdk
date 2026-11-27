@@ -103,10 +103,17 @@ structure Config where
   maxAddrs4 : Option Nat := none
   /-- Optional IPv6 address table capacity (`none` = unbounded). -/
   maxAddrs6 : Option Nat := none
-  /-- Optional upward report queue capacity (`none` = unbounded). -/
+  /-- Optional ordinary upward report threshold (`none` = unbounded). -/
   maxOwedUp : Option Nat := none
+  /-- Optional upward limit for resolution failures. Absent an override, both
+  kinds of report use the same limit. -/
+  maxResolutionOwedUp : Option Nat := none
   /-- Whether finite address lifetimes on `AddressRequest.install` are supported. -/
   supportsLifetimes : Bool := true
+
+/-- The capacity available to a terminal address-resolution notice. -/
+def Config.resolutionOwedUp (c : Config) : Option Nat :=
+  c.maxResolutionOwedUp.orElse (fun _ => c.maxOwedUp)
 
 /-- The interface's link-local address formed from its hardware address
 (RFC 2464 sections 4 and 5): the one a duplicate may disable IP on
@@ -920,7 +927,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       byteAt nextHop 0 / 16 ≠ 14 ∧ ¬ q.ArpCoolingDown nextHop ∧
       q.ArpRetriesExhausted nextHop ∧
       (¬ ∃ ea ∈ q.arp.table, ea.1.pro = etherTypeIPv4 ∧ ea.1.spa = nextHop) ∧
-      ¬ c.maxOwedUp.any (· ≤ q.nd.owedUp.length) ∧
+      ¬ c.resolutionOwedUp.any (· ≤ q.nd.owedUp.length) ∧
       q' = { q with
         failed4 := (nextHop, min (2 ^ 64 - 1) (q.arp.clock + 3000)) ::
           q.failed4.filter (fun row => row.1 != nextHop)
@@ -1061,7 +1068,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
           (a, .multicastNs) ∉ q.nd.owedNs ∧ (a, .unicastNs) ∉ q.nd.owedNs)) ∧
       TimerAfter q.nd.vars.reachableTime q.nd.vars.retransTimer (q.nd.since a) ev t ∧
       ∃ m, missedAt c q.nd t m ∧
-      q' = { q.at t with nd := { q.nd.applyNud c.maxOwedUp t a ev with missedDeadline := m } }
+      q' = { q.at t with nd := { q.nd.applyNud c.resolutionOwedUp t a ev with missedDeadline := m } }
   | .resolve t a, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
       q.nd.cache a = none ∧ ¬ q.nd.CoolingDown a t ∧
       isUnspecified a = false ∧ isLoopback a = false ∧ isMulticast a = false ∧

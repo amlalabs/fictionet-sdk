@@ -2971,6 +2971,7 @@ theorem emit_dad_spec
         maxAddrs4_eq := inv.maxAddrs4_eq
         maxAddrs6_eq := inv.maxAddrs6_eq
         maxOwedUp_eq := inv.maxOwedUp_eq
+        maxResolutionOwedUp_eq := inv.maxResolutionOwedUp_eq
         supportsLifetimes_eq := inv.supportsLifetimes_eq
         station_hrd := inv.station_hrd
         station_hw := inv.station_hw
@@ -3672,6 +3673,7 @@ theorem emit_ns_spec
         maxAddrs4_eq := inv.maxAddrs4_eq
         maxAddrs6_eq := inv.maxAddrs6_eq
         maxOwedUp_eq := inv.maxOwedUp_eq
+        maxResolutionOwedUp_eq := inv.maxResolutionOwedUp_eq
         supportsLifetimes_eq := inv.supportsLifetimes_eq
         station_hrd := inv.station_hrd
         station_hw := inv.station_hw

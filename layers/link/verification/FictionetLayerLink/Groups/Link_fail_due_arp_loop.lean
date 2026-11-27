@@ -11,7 +11,7 @@ public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.after
 public import FictionetLayerLink.Groups.OWED_UP
 public import FictionetLayerLink.Groups.UNREACHABLE_MS
-public import FictionetLayerLink.Groups.nd_Verdict
+public import FictionetLayerLink.Groups.Link_owe_up
 public import FictionetLayerLink.Groups.ARP_ATTEMPTS
 public import FictionetLayerLink.Groups.EMPTY_PACKET
 public import FictionetLayerLink.Groups.spaced
@@ -70,21 +70,23 @@ def Link.fail_due_arp_loop
           let b1 ← spaced n.asked now
           if b1
           then
+            let i1 ← UP_CAPACITY
             let (b2, self2) ←
-              Link.owe_up memoryMemoryInst self (OwedUp.Unreachable4 n.address)
+              Link.queue_up memoryMemoryInst self (OwedUp.Unreachable4
+                n.address) i1
             if b2
             then
               let (s1, as_mut_back) ←
                 memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
                   self2.neighbours
               let (n1, index_mut_back) ← Slice.index_mut_usize s1 «at»
-              let i1 ← lift (core.num.U64.saturating_add now UNREACHABLE_MS)
+              let i2 ← lift (core.num.U64.saturating_add now UNREACHABLE_MS)
               let s2 :=
                 index_mut_back
                   {
                     n1
                       with
-                      kept := Kept.Empty, «until» := i1, want := Want.No
+                      kept := Kept.Empty, «until» := i2, want := Want.No
                   }
               let t := as_mut_back s2
               ok { self2 with neighbours := t }
@@ -140,17 +142,18 @@ def Link.pull_owed
   then ok (fictionet_core.layer.Pulled.Nothing, self3)
   else
     let item ← Array.index_usize self3.owed_up self3.owed_up_start
-    let i ← after self3.owed_up_start OWED_UP
-    let i1 ← self3.owed_up_len - 1#usize
+    let i ← UP_CAPACITY
+    let i1 ← after self3.owed_up_start i
+    let i2 ← self3.owed_up_len - 1#usize
     match item with
     | OwedUp.Address report =>
       ok (fictionet_core.layer.Pulled.Up
         (fictionet_interface_packets.ToIp.Address report),
-        { self3 with owed_up_start := i, owed_up_len := i1 })
+        { self3 with owed_up_start := i1, owed_up_len := i2 })
     | OwedUp.Parameters params =>
       ok (fictionet_core.layer.Pulled.Up
         (fictionet_interface_packets.ToIp.Parameters params),
-        { self3 with owed_up_start := i, owed_up_len := i1 })
+        { self3 with owed_up_start := i1, owed_up_len := i2 })
     | OwedUp.Unreachable hop =>
       let a ← lift (core.num.U128.to_be_bytes hop)
       let s ←
@@ -159,7 +162,7 @@ def Link.pull_owed
       ok (fictionet_core.layer.Pulled.Up
         (fictionet_interface_packets.ToIp.Unreachable
         { next_hop := (fictionet_core.addresses.Address.V6 a), packet := s }),
-        { self3 with owed_up_start := i, owed_up_len := i1 })
+        { self3 with owed_up_start := i1, owed_up_len := i2 })
     | OwedUp.Unreachable4 hop =>
       let a ← lift (core.num.U32.to_be_bytes hop)
       let s ←
@@ -168,6 +171,6 @@ def Link.pull_owed
       ok (fictionet_core.layer.Pulled.Up
         (fictionet_interface_packets.ToIp.Unreachable
         { next_hop := (fictionet_core.addresses.Address.V4 a), packet := s }),
-        { self3 with owed_up_start := i, owed_up_len := i1 })
+        { self3 with owed_up_start := i1, owed_up_len := i2 })
 
 end fictionet_layer_link
