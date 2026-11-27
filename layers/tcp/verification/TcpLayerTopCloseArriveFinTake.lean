@@ -319,6 +319,7 @@ else with none. -/
 theorem arrive_open_with_fin (c x : conn.Conn B E) (r : arrive.Reply)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice U8)
     (ends : conn.Ends) (ce : Bool) (now : U64) (hne : c.state ≠ .TimeWait)
+    (inactive : c.state ≠ .SynReceived ∨ c.incarnation.send_cold.crossing ≠ .Awaited)
     (hfin : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin = true)
     (h : arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends ce now = ok (r, x)) :
     arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes
@@ -326,7 +327,7 @@ theorem arrive_open_with_fin (c x : conn.Conn B E) (r : arrive.Reply)
       arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes
         (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 false = ok (r, x) := by
   rw [TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec iR iM eR eM c decoded seg bytes
-    ends ce now hne] at h
+    ends ce now hne inactive] at h
   split_ifs at h
   · exact Or.inl h
   · exact Or.inr (arrive_open_fin iR iM eR eM c x r seg bytes hfin h)
