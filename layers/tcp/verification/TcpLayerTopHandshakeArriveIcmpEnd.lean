@@ -5120,14 +5120,15 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               rfl
                             let observers : List TcpLayerTopFrame.Obs :=
                               [.names, .obl, .pathRoom, .bytesSent, .phase, .owed, .syns,
-                                .stateFlags, .rxProc, .pfx, .settingsRead, .rcv, .sentAcks, .ts, .snd, .ackAllowance]
+                                .stateFlags, .rxProc, .pfx, .settingsRead, .rcv, .sentAcks, .ts, .snd, .ackAllowance,
+                                .live]
                             have observerFrame (observer : TcpLayerTopFrame.Obs) (member : observer ∈ observers) :
                                 observer.KeptTo (slotRecordId at_ row) (l ++ [.clockTick t]) incPath
                                   ((l ++ [.clockTick t]) ++ reductionBatch reported current) next := by
                               simp only [observers, List.mem_cons, List.not_mem_nil, or_false] at member
                               rcases member with
                                 rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-                                rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+                                rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
                               · intro nameRead old
                                 exact (TcpLayerTopFrameHost.names_after step nameRead).mpr old
                               · exact fun _ => nextPending
@@ -5214,6 +5215,37 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 unfold ackAllowance
                                 rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append]
                                 rfl
+                              · have endedRead : ended next.proto = ended incPath.proto := by
+                                  rw [protocolRead, TcpProtoSpec.ResetProgress.ended_append]
+                                  exact Bool.or_false _
+                                have resetRead : awaitingRstClose next.proto = awaitingRstClose incPath.proto := by
+                                  rw [protocolRead]
+                                  unfold awaitingRstClose lastRxTx
+                                  rw [List.filter_append]
+                                  simp [pathEvent]
+                                have abortRead : (entries next.log).any Entry.abortCall =
+                                    (entries incPath.log).any Entry.abortCall := by
+                                  rw [entriesRead, List.any_append]
+                                  exact Bool.or_false _
+                                have openRead : (entries next.log).any Entry.openCall =
+                                    (entries incPath.log).any Entry.openCall := by
+                                  rw [entriesRead, List.any_append]
+                                  exact Bool.or_false _
+                                have receivesLive : connectionLive next.agreed (entries next.log)
+                                    next.start.isReopened = connectionLive incPath.agreed
+                                      (entries incPath.log) incPath.start.isReopened := by
+                                  change ((entries next.log).any Entry.openCall ||
+                                      (next.start.isReopened && phase next.agreed next.proto != .start)) &&
+                                      !ended next.proto =
+                                    (((entries incPath.log).any Entry.openCall ||
+                                      (incPath.start.isReopened && phase incPath.agreed incPath.proto != .start)) &&
+                                      !ended incPath.proto)
+                                  rw [openRead, phaseRead, endedRead]
+                                refine ⟨fun active => endedRead.trans active, fun clear => resetRead.trans clear,
+                                  fun _ => ?_, fun noAbort => abortRead.trans noAbort,
+                                  fun active => receivesLive.trans active⟩
+                                rw [protocolRead]
+                                exact TcpProtoSpec.SendStream.pendingAbort_notSent _ pathEvent rfl
                             have postMatch : RowMatchesInc (bufLaw laws) (runsLaw laws)
                                 ((l ++ [.clockTick t]) ++ reductionBatch reported current)
                                 (slotRecordId at_ row) row1 next := by
@@ -5548,6 +5580,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               · exact Or.inl (readyAfter ready)
                               · exact Or.inr (Or.inl timer)
                               · exact Or.inr (Or.inr (clockFloor saturated))
+                            have timerRead : row1.timers = row.timers := by rw [rowShape]
                             have dueChecks : TcpLayerTopFrameHostDue.ChangedDue mem laws
                                 final csNext ((l ++ [.clockTick t]) ++ reductionBatch reported current)
                                 at_ row1 next := by
@@ -5596,9 +5629,11 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 constructor
                                 · intro same
                                   rw [rowShape] at same
+                                  rw [timerRead]
                                   exact dueProgress (persist same)
                                 · intro ahead
                                   rw [rowShape] at ahead
+                                  rw [timerRead]
                                   exact dueProgress (retransmit ahead)
                               · rw [rowShape] at queued
                                 rcases pathDue.fin_queued_progress at_ row incPath oldActive queued with
@@ -5611,6 +5646,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 rw [rowShape] at queued matched hasData
                                 exact pathDue.fin_queued_ready at_ row incPath oldActive queued matched hasData
                               · rw [rowShape] at four notSyn hasData matched
+                                rw [timerRead]
                                 exact dueProgress
                                   (pathDue.unsent_progress at_ row incPath oldActive four notSyn hasData matched)
                               · apply keepsOwes
