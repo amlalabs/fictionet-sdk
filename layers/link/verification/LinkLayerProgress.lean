@@ -1,5 +1,6 @@
 import LinkLayerState
 import LinkLayerArp
+import LinkLayerNdCore
 import RfcFormLinkCalls
 import LayerRfc
 
@@ -2148,7 +2149,12 @@ theorem wake_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
     cases hfind : s.nd.cache.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a)) with
     | none => rw [hfind] at hc; cases hc
     | some n =>
-      rw [hfind] at hc; simp only [Option.map_some, Option.some.injEq] at hc
+      rw [hfind] at hc
+      have hlive : n.failed = false := by
+        cases hfl : n.failed
+        · rfl
+        · simp [hfl] at hc
+      simp only [Option.bind_some, hlive, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hc
       subst hc
       have hn_mem := List.mem_of_find?_eq_some hfind
       have hn_pred := List.find?_some hfind
@@ -2156,6 +2162,8 @@ theorem wake_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
       obtain ⟨hnz, haeq⟩ := hn_pred
       have hdb := (inv.due_bound.2.2.1 n hn_mem hnz).1
       obtain ⟨hsince, -, -, -, -, -, -, -, hdl, -⟩ := inv.cache_fields n hn_mem hnz
+      replace hsince := hsince hlive
+      replace hdl := hdl hlive
       rcases hcase with ⟨hr, hlt⟩ | ⟨hr, hnotM, hnotU, hlt⟩
       · cases hnr : n.entry.reach <;> simp [readEntry, readReach, hnr] at hr
         simp only [cacheDeadline, hnr] at hdl
@@ -2204,7 +2212,8 @@ theorem wake_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
         · exact hn_eq.1
       have hdb := (inv.due_bound.2.2.1 n hn_mem hnz).2 hwn
       have ht_le := hdue_bound _ hdb
-      have hsn : n.since.val = q.nd.since a := haeq ▸ (inv.cache_fields n hn_mem hnz).1
+      have hsn : n.since.val = q.nd.since a :=
+        haeq ▸ (inv.cache_fields n hn_mem hnz).1 (LinkLayerNdCore.live_of_want inv hn_mem hnz hwn)
       have hwr_le : whenReady n.ns_spaced_from s.nd.retrans_ms.val ≤
           q.nd.since a + s.nd.retrans_ms.val := by
         cases hl : n.ns_spaced_from with
@@ -2313,37 +2322,27 @@ theorem quiescent_owed_empty_of_pruned {c : _root_.Link.Calls.Config} {s : Array
   obtain ⟨sol, -, hrel⟩ := forall₂_mem_left hlive hmem_nd
   obtain ⟨-, -, hdest_eq, -, htl_rel, -⟩ := hrel
   simp only [htl] at htl_rel
-  have hc_q := inv.cache_eq (ip6Of out.destination)
-  have hfind : ∃ n' ∈ s.nd.cache.val, n'.address ≠ 0#u128 ∧ ip6Of n'.address = ip6Of out.destination ∧
-      q.nd.cache (ip6Of out.destination) = some (readEntry n'.entry) := by
-    cases hf : s.nd.cache.val.find? (fun x => x.address != 0#u128 && decide (ip6Of x.address = ip6Of out.destination)) with
-    | none =>
-      have hnone := List.find?_eq_none.mp hf n hn_mem
-      have hbz : (n.address != 0#u128) = true := bne_iff_ne.mpr hnz
-      rw [hbz, hne] at hnone
-      simp at hnone
-    | some n' =>
-      have hm' := List.mem_of_find?_eq_some hf
-      have hp' := List.find?_some hf
-      simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hp'
-      rw [hf] at hc_q
-      exact ⟨n', hm', hp'.1, hp'.2, hc_q⟩
-  obtain ⟨n', hn'_mem, hnz', -, hcq'⟩ := hfind
-  have hall_inc := htl_rel.2
-  rw [← hdest_eq, hcq'] at hall_inc
-  simp only [Option.all_some, beq_iff_eq] at hall_inc
-  have hreach_inc : n'.entry.reach = .Incomplete := by
-    cases hr : n'.entry.reach <;> simp [readEntry, readReach, hr] at hall_inc
-    rfl
-  obtain ⟨hdb1, hdb2⟩ := inv.due_bound.2.2.1 n' hn'_mem hnz'
-  obtain ⟨-, -, -, -, -, -, -, -, hdl, -⟩ := inv.cache_fields n' hn'_mem hnz'
-  cases hwn : n'.want_ns with
-  | Nothing =>
-    simp only [cacheDeadline, hreach_inc, hwn, activeAt] at hdl
-    omega
-  | Multicast | Unicast =>
-    have hdb2' := hdb2 (by rw [hwn]; intro h; cases h)
-    unfold activeAt at hdb2'
+  obtain ⟨hdb1, hdb2⟩ := inv.due_bound.2.2.1 n hn_mem hnz
+  cases hfl : n.failed
+  · have hcq' := LinkLayerNdCore.cache_of_live inv hn_mem hnz hfl
+    rw [hne] at hcq'
+    have hall_inc := htl_rel.2
+    rw [← hdest_eq, hcq'] at hall_inc
+    simp only [Option.all_some, beq_iff_eq] at hall_inc
+    have hreach_inc : n.entry.reach = .Incomplete := by
+      cases hr : n.entry.reach <;> simp [readEntry, readReach, hr] at hall_inc
+      rfl
+    obtain ⟨-, -, -, -, -, -, -, -, hdl, -⟩ := inv.cache_fields n hn_mem hnz
+    replace hdl := hdl hfl
+    cases hwn : n.want_ns with
+    | Nothing =>
+      simp only [cacheDeadline, hreach_inc, hwn, activeAt] at hdl
+      omega
+    | Multicast | Unicast =>
+      have hdb2' := hdb2 (by rw [hwn]; intro h; cases h)
+      unfold activeAt at hdb2'
+      omega
+  · have hdl := (inv.cache_failed n hn_mem hnz hfl).2.2
     omega
 
 theorem quiescent_finished_state {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -2432,13 +2431,19 @@ theorem quiescent_finished_state {c : _root_.Link.Calls.Config} {s : ArrayLink}
     cases hf : s.nd.cache.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a)) with
     | none => rw [hf] at hc; cases hc
     | some n =>
-      rw [hf] at hc; simp only [Option.map_some, Option.some.injEq] at hc
+      rw [hf] at hc
+      have hlive : n.failed = false := by
+        cases hfl : n.failed
+        · rfl
+        · simp [hfl] at hc
+      simp only [Option.bind_some, hlive, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hc
       subst hc
       have hn_mem := List.mem_of_find?_eq_some hf
       have hp := List.find?_some hf
       simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hp
       obtain ⟨hdb1, hdb2⟩ := inv.due_bound.2.2.1 n hn_mem hp.1
       obtain ⟨-, -, -, -, -, -, -, -, hdl, -⟩ := inv.cache_fields n hn_mem hp.1
+      replace hdl := hdl hlive
       cases hr : n.entry.reach with
       | Reachable => exact Or.inl (by simp [readEntry, readReach, hr])
       | Stale => exact Or.inr (by simp [readEntry, readReach, hr])
@@ -4891,17 +4896,23 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
                 exact hne haddr_eq.symm
     exact haux s.nd.cache.val (fun i j hi hj => inv.cache_nodup i j (by omega) (by omega))
   have hfind_cache : ∀ a en, q.nd.cache a = some en →
-      ∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧ ip6Of n.address = a ∧ readEntry n.entry = en := by
+      ∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧ ip6Of n.address = a ∧ n.failed = false ∧
+        readEntry n.entry = en := by
     intro a en hc
     rw [inv.cache_eq] at hc
     cases hf : s.nd.cache.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a)) with
     | none => rw [hf] at hc; cases hc
     | some n =>
-      rw [hf] at hc; simp only [Option.map_some, Option.some.injEq] at hc
+      rw [hf] at hc
+      have hlive : n.failed = false := by
+        cases hfl : n.failed
+        · rfl
+        · simp [hfl] at hc
+      simp only [Option.bind_some, hlive, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hc
       have hm := List.mem_of_find?_eq_some hf
       have hp := List.find?_some hf
       simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hp
-      exact ⟨n, hm, hp.1, hp.2, hc⟩
+      exact ⟨n, hm, hp.1, hp.2, hlive, hc⟩
   have huniq_cache : ∀ n1 n2, n1 ∈ s.nd.cache.val → n2 ∈ s.nd.cache.val →
       n1.address ≠ 0#u128 → n2.address ≠ 0#u128 → ip6Of n1.address = ip6Of n2.address → n1 = n2 := by
     intro n1 n2 h1 h2 hnz1 hnz2 heq
@@ -4996,7 +5007,7 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
         | Assigned => simp only [hs', Option.some.injEq] at ho'_eq; subst ho'_eq; cases hst
         | Duplicate => simp [hs'] at ho'_eq
       cache_dom := fun a en hc hr => by
-        obtain ⟨n, hn_mem, hnz, ha_eq, hen_eq⟩ := hfind_cache a en hc
+        obtain ⟨n, hn_mem, hnz, ha_eq, -, hen_eq⟩ := hfind_cache a en hc
         rw [hmem_dom]; left
         rw [List.mem_filterMap]
         refine ⟨n, hn_mem, ?_⟩
@@ -5005,15 +5016,15 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
           cases hnr : n.entry.reach <;> simp [← hen_eq, readEntry, readReach, hnr] at hr ⊢
         simp [hbz, hrm, ha_eq]
       cache_link := fun a en hc hne => by
-        obtain ⟨n, -, -, -, hen_eq⟩ := hfind_cache a en hc
+        obtain ⟨n, -, -, -, -, hen_eq⟩ := hfind_cache a en hc
         rw [← hen_eq] at hne ⊢
         cases hnr : n.entry.reach with
         | Incomplete => simp [readEntry, readReach, hnr] at hne
         | Reachable | Stale | Delay | Probe => exact ⟨macOf n.entry.link, by simp [readEntry, hnr]⟩
       sent_le := fun a en hc _ => by
-        obtain ⟨n, hn_mem, hnz, ha_eq, -⟩ := hfind_cache a en hc
+        obtain ⟨n, hn_mem, hnz, ha_eq, hlive, -⟩ := hfind_cache a en hc
         obtain ⟨-, -, hsent_eq, hsent_le, -⟩ := inv.cache_fields n hn_mem hnz
-        rw [← ha_eq, ← hsent_eq]; exact hsent_le
+        rw [← ha_eq, ← hsent_eq hlive]; exact hsent_le
       owedNs_nodup := inv.owedNs_perm.nodup_iff.mpr howedNs_nodup_raw
       owedNs_uniq := fun a act₁ act₂ h1 h2 => by
         have hm1 := inv.owedNs_perm.mem_iff.mp h1
@@ -5048,6 +5059,7 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
             simp only [hwn, readSolicit, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hneq
             obtain ⟨ha_eq, hact_eq⟩ := hneq
             obtain ⟨-, -, hsent_eq, -, -, hwm, hwn_inv, -⟩ := inv.cache_fields n hn_mem hnz
+            have hlive := LinkLayerNdCore.live_of_want inv hn_mem hnz (by rw [hwn]; intro h; cases h)
             have hinc : n.entry.reach = .Incomplete := hwm hwn
             have hslt : n.sent.val < 3 := (hwn_inv (by rw [hwn]; intro h; cases h)).1
             have hfind_n : q.nd.cache a = some (readEntry n.entry) := by
@@ -5062,14 +5074,15 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
                 have hp' := List.find?_some hf
                 simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hp'
                 have heq' := huniq_cache n n' hn_mem hm' hnz hp'.1 (by rw [ha_eq, hp'.2])
-                subst heq'; simp
+                subst heq'; simp [hlive]
             refine ⟨by rw [hmem_dom]; left; rw [List.mem_filterMap]; exact ⟨n, hn_mem, by simp [bne_iff_ne.mpr hnz, hinc, ha_eq]⟩,
-              by rw [← ha_eq, ← hsent_eq]; exact hslt,
+              by rw [← ha_eq, ← hsent_eq hlive]; exact hslt,
               Or.inl ⟨hact_eq.symm, readEntry n.entry, hfind_n, by simp [readEntry, readReach, hinc]⟩⟩
           | Unicast =>
             simp only [hwn, readSolicit, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hneq
             obtain ⟨ha_eq, hact_eq⟩ := hneq
             obtain ⟨-, -, hsent_eq, -, hwu, -, hwn_inv, -⟩ := inv.cache_fields n hn_mem hnz
+            have hlive := LinkLayerNdCore.live_of_want inv hn_mem hnz (by rw [hwn]; intro h; cases h)
             have hne_inc : n.entry.reach ≠ .Incomplete := hwu hwn
             have hwn_res := hwn_inv (by rw [hwn]; intro h; cases h)
             have hprb : n.entry.reach = .Probe := by
@@ -5088,9 +5101,9 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
                 have hp' := List.find?_some hf
                 simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hp'
                 have heq' := huniq_cache n n' hn_mem hm' hnz hp'.1 (by rw [ha_eq, hp'.2])
-                subst heq'; simp
+                subst heq'; simp [hlive]
             refine ⟨by rw [hmem_dom]; left; rw [List.mem_filterMap]; exact ⟨n, hn_mem, by simp [bne_iff_ne.mpr hnz, hprb, ha_eq]⟩,
-              by rw [← ha_eq, ← hsent_eq]; exact hwn_res.1,
+              by rw [← ha_eq, ← hsent_eq hlive]; exact hwn_res.1,
               Or.inr ⟨hact_eq.symm, readEntry n.entry, hfind_n, by simp [readEntry, readReach, hprb]⟩⟩
       owedNa_inv := fun sol hsol => by
         have hlive_mem := hperm.mem_iff.mp hsol
@@ -5896,13 +5909,20 @@ theorem not_overdue_next_of_quiet {c : _root_.Link.Calls.Config} {s : ArrayLink}
     cases hfind : s.nd.cache.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = a)) with
     | none => rw [hfind] at hc; cases hc
     | some n =>
-      rw [hfind] at hc; simp only [Option.map_some, Option.some.injEq] at hc
+      rw [hfind] at hc
+      have hlive : n.failed = false := by
+        cases hfl : n.failed
+        · rfl
+        · simp [hfl] at hc
+      simp only [Option.bind_some, hlive, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hc
       subst hc
       have hn_mem := List.mem_of_find?_eq_some hfind
       have hn_pred := List.find?_some hfind
       simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hn_pred
       obtain ⟨hnz, haeq⟩ := hn_pred
       obtain ⟨hsince, -, -, -, -, -, hwn_reach, -, hdl, -⟩ := inv.cache_fields n hn_mem hnz
+      replace hsince := hsince hlive
+      replace hdl := hdl hlive
       rcases hcase with ⟨hr, hlt⟩ | ⟨hr, hnotM, hnotU, hlt⟩
       · cases hnr : n.entry.reach <;> simp [readEntry, readReach, hnr] at hr
         have hwn : n.want_ns = .Nothing := by
@@ -5960,7 +5980,8 @@ theorem not_overdue_next_of_quiet {c : _root_.Link.Calls.Config} {s : ArrayLink}
         cases h : n.want_ns <;> rw [h] at hn_eq <;> simp [readSolicit] at hn_eq
         · exact hn_eq.1
         · exact hn_eq.1
-      have hsn : n.since.val = q.nd.since a := haeq ▸ (inv.cache_fields n hn_mem hnz).1
+      have hsn : n.since.val = q.nd.since a :=
+        haeq ▸ (inv.cache_fields n hn_mem hnz).1 (LinkLayerNdCore.live_of_want inv hn_mem hnz hwn)
       have hwr_le : whenReady n.ns_spaced_from s.nd.retrans_ms.val ≤
           q.nd.since a + s.nd.retrans_ms.val := by
         cases hl : n.ns_spaced_from with
