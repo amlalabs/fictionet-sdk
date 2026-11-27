@@ -3877,6 +3877,15 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                           exact matched.of_same (TcpLayerTopRowPath.RowPathCong.same_state rfl)
                             rfl rfl rfl rfl (fun _ => rfl)
                         · rwa [capped]
+                      have controlBounds (complete : 8 ≤ (tcpErroredOf e).control.bytes.length) :
+                          e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length := by
+                        have bounds := hbs_bounds hbs_ge2
+                        have span : e.start.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length :=
+                          ⟨by omega, bounds.2⟩
+                        rw [← hbs_read] at complete
+                        simp only [tcpOcts, List.length_map, hbs_shape, ite_eq_left span,
+                          List.slice, List.length_take, List.length_drop] at complete
+                        exact ⟨by omega, bounds.2⟩
                       by_cases below : if v6 then mtu < icmp.MTU_MIN_V6
                           else mtu ≠ 0#u32 ∧ mtu < icmp.MTU_MIN_V4
                       · have unchanged := path_mtu_below_floor
@@ -3899,15 +3908,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                         have noFeedback : ∀ a pre limit, (tcpErroredOf e).pathMtuFeedback a pre limit = none := by
                           intro a pre limit
                           by_cases long : 8 ≤ (tcpErroredOf e).control.bytes.length
-                          · have bounds2 := hbs_bounds hbs_ge2
-                            have span : e.start.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length :=
-                              ⟨by omega, bounds2.2⟩
-                            rw [← hbs_read] at long
-                            simp only [tcpOcts, List.length_map, hbs_shape, ite_eq_left span,
-                              List.slice, List.length_take, List.length_drop] at long
-                            have bounds8 : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length :=
-                              ⟨by omega, bounds2.2⟩
-                            have native := icmp_reading_mtu_wire e msg v6 mtu hmsg bounds8 hreading
+                          · have native := icmp_reading_mtu_wire e msg v6 mtu hmsg (controlBounds long) hreading
                             cases family : v6
                             · have rejected : mtu ≠ 0#u32 ∧ mtu < icmp.MTU_MIN_V4 := by
                                 simpa only [family, Bool.false_eq_true, ↓reduceIte] using below
@@ -3953,10 +3954,8 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                         have recorded := List.mem_of_getLast? lastPath
                         have record := pathReads.1 (slotRecordId at_ row) matchedPath.in_names
                         obtain ⟨net, networkRead, eventOk, trace⟩ := record.2.2.2.2.2.2.2.2 incPath recorded
-                        have sent : row.send.iss.val < row.send.max.val := by
-                          have := hf_i.2.1
-                          have := hf_i.2.2.1
-                          omega
+                        have sent : row.send.iss.val < row.send.max.val :=
+                          Nat.lt_of_le_of_lt hf_i.2.1 (Nat.lt_of_le_of_lt huna_le hpos_lt)
                         obtain ⟨issRead, unaRead, nextRead, _, _⟩ := matchedPath.snd_sync hft sent
                         have cycle : seq.CYCLE.val = 4294967296 := by simp [seq.CYCLE]
                         have flight : (tcpErroredOf e).seqInFlight incPath.agreed incPath.proto = true :=
