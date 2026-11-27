@@ -341,6 +341,83 @@ theorem aogw_no_ack {B E : Type}
   obtain ⟨response, row⟩ := Prod.mk.inj (ok_inj h)
   exact ⟨response.symm, row.symm⟩
 
+/-- A synchronized receive clears a pending keepalive. When idle timers are
+off, the row already has no pending keepalive. -/
+theorem heard_keep_alive_owed_no {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c next : conn.Conn B E) (now : U64)
+    (idleOff : c.incarnation.idle = .Off → c.incarnation.keep_alive_owed = .No)
+    (run : alive.Conn.heard iR iM eR eM c now = ok next) :
+    next.incarnation.keep_alive_owed = .No := by
+  obtain ⟨actual, executed, off, on⟩ :=
+    TcpLayerTopCloseArriveSyncSpec.heard_spec iR iM eR eM c now
+  rw [run] at executed
+  obtain rfl := ok_inj executed
+  cases mode : c.incarnation.idle with
+  | Off => rw [off mode]; exact idleOff mode
+  | On =>
+    obtain ⟨_, shape, _⟩ := on mode
+    rw [shape]
+
+/-- The native FIN step keeps the keepalive state after the peer is heard,
+including entries from FIN-WAIT and duplicate FINs in TIME-WAIT. -/
+theorem arrive_fin_keeps_keep_alive_owed {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c next : conn.Conn B E) (bounded : c.incarnation.recv.next.val < seq.LIMIT.val)
+    (state : c.incarnation.state = .FinWait1 ∨ c.incarnation.state = .FinWait2 ∨
+      c.incarnation.state = .TimeWait)
+    (run : arrive.Conn.arrive_fin iR iM eR eM c = ok next) :
+    next.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed := by
+  obtain ⟨actual, executed, duplicate, fresh⟩ :=
+    TcpLayerTopCloseArriveSpec.arrive_fin_spec iR iM eR eM c bounded
+  rw [run] at executed
+  obtain rfl := ok_inj executed
+  cases already : c.incarnation.recv.fin with
+  | true =>
+    obtain ⟨restart, unchanged⟩ := duplicate already
+    by_cases tw : c.incarnation.state = .TimeWait
+    · obtain ⟨_, shape, _⟩ := restart tw
+      rw [shape]
+    · rw [unchanged tw]
+  | false =>
+    obtain ⟨_, _, _, _, _, _, finWait1, finWait2, stillWait⟩ := fresh already
+    rcases state with wait1 | wait2 | tw
+    · obtain ⟨unsent, sent⟩ := finWait1 wait1
+      have stays (offKeep : c.incarnation.idle = .Off → next.incarnation.keep_alive_owed =
+          c.incarnation.keep_alive_owed)
+          (onKeep : c.incarnation.idle = .On → next.incarnation.keep_alive_owed =
+          c.incarnation.keep_alive_owed) :
+          next.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed := by
+        cases mode : c.incarnation.idle with
+        | Off => exact offKeep mode
+        | On => exact onKeep mode
+      cases fin : c.incarnation.send.fin with
+      | None | Queued =>
+        obtain ⟨off, on⟩ := unsent (by simp [fin])
+        apply stays
+        · intro mode
+          rw [off mode]
+        · intro mode
+          obtain ⟨_, _, shape, _⟩ := on mode
+          rw [shape]
+      | Sent at_ =>
+        obtain ⟨entered, stillClosing⟩ := sent at_ fin
+        by_cases acked : c.incarnation.send.una.val > at_.val
+        · obtain ⟨_, shape, _⟩ := entered acked
+          rw [shape]
+        · obtain ⟨off, on⟩ := stillClosing acked
+          apply stays
+          · intro mode
+            rw [off mode]
+          · intro mode
+            obtain ⟨_, _, shape, _⟩ := on mode
+            rw [shape]
+    · obtain ⟨_, shape, _⟩ := finWait2 wait2
+      rw [shape]
+    · rw [stillWait (Or.inr (Or.inr (Or.inr tw)))]
+
 private theorem heard_timer_frame {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
