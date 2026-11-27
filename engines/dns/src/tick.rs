@@ -502,15 +502,18 @@ impl<const P: usize, const X: usize> Config<P, X> {
     }
 
     /// The servers of `request` this host cannot reach, a bit per server:
-    /// those with no source address of their family (`source_for`). A
-    /// lookup skips them like removed servers.
+    /// those with no source address that may send to them (`source_to`:
+    /// of their family, and the address the request names for them when
+    /// it names one; board ruling (i)). A lookup skips them like removed
+    /// servers.
     pub(crate) fn unreachable<const S: usize>(&self, request: &Lookup<S>) -> u64 {
         let count = lookup::server_count(request);
         let mut mask = 0;
         let mut server = 0;
         while server < count {
             if (server < S) & (server < 64) {
-                if self.source_for(&request.servers[server]) >= self.source_count {
+                let wanted = request.sources[server];
+                if self.source_to(&request.servers[server], &wanted) >= self.source_count {
                     mask |= 1 << server;
                 }
             }

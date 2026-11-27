@@ -2228,3 +2228,60 @@ fn badvers_to_a_query_without_opt_removes_the_server() {
     engine.step(Input::Tick { elapsed_ms: 0 });
     assert_eq!(one_query_to(&mut engine), (1, None));
 }
+
+/// Board ruling (i): a server whose request names a source address this
+/// host does not hold cannot be reached from this host, like a server of a
+/// family it has no source of: it starts removed, and a lookup with no
+/// other server ends with no servers left, over UDP and over TCP, never
+/// with its work counted as used up.
+#[test]
+fn a_named_source_this_host_does_not_hold_leaves_no_server() {
+    for tcp_first in [false, true] {
+        let mut engine = two_sources(endpoint(1, 50000), endpoint(2, 50000));
+        let mut named = request(1, 100_000);
+        named.server_count = 1;
+        named.sources[0] = address(9);
+        named.tcp_first = tcp_first;
+        engine.step(Input::Lookup(named));
+        engine.step(Input::Entropy { id: 9, port: 40000 });
+        engine.step(Input::Tick { elapsed_ms: 0 });
+        assert!(matches!(
+            drain(&mut engine).as_slice(),
+            [Output::Failed {
+                handle: 1,
+                why: Failure::NoServers
+            }]
+        ));
+        assert_eq!(engine.lookups(), 0);
+    }
+}
+
+/// Board ruling (ii): a truncated reply from a server already removed
+/// (after its SERVFAIL) does not make the TCP retry wait for that server:
+/// the retry goes to a server that is not removed, here server 1.
+#[test]
+fn a_tcp_retry_never_prefers_a_removed_server() {
+    let mut engine = roomy();
+    engine.step(Input::Lookup(request(1, 100_000)));
+    engine.step(Input::Entropy {
+        id: 70,
+        port: 40000,
+    });
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    assert_eq!(one_query_to(&mut engine).0, 0);
+    let slot = engine.lookups.slot(0);
+    engine.remove_server(0, slot, 0);
+    assert_eq!(engine.lookups.rows[slot].removed, 1);
+    engine.retry_tcp(slot, 0);
+    assert!(engine.lookups.rows[slot].tcp);
+    assert!(engine.lookups.rows[slot].preferred.is_none());
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    let mut out = std::vec::Vec::new();
+    while let Some(o) = engine.step(Input::Drain) {
+        out.push(o);
+    }
+    match out.as_slice() {
+        [Output::Connect { remote, .. }] => assert!(remote.same(&request(1, 0).servers[1])),
+        _ => panic!("one open to server 1"),
+    }
+}

@@ -87,6 +87,7 @@ theorem retry_tcp_rows {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (slot ser
   unfold retry.Dns.retry_tcp at h
   ok_simp h
   obtain ⟨s1, hs1, row, back, hmut, i, -, h⟩ := h
+  obtain ⟨o, -, h⟩ := h
   obtain ⟨hn1, hc1, hr1⟩ := restart_rows s slot s1 hs1
   obtain ⟨hsl, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
   obtain ⟨-, hc2, hr2⟩ := spend_rows _ slot s' h
@@ -96,7 +97,7 @@ theorem retry_tcp_rows {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (slot ser
       { p with attempt_count := 0#usize, next := s.now } :=
     Option.some.inj ((List.getElem?_eq_getElem _).symm.trans hp1)
   obtain ⟨rem, hrem⟩ := hr2
-    { p with attempt_count := 0#usize, next := s.now, tcp := true, preferred := some i } (by
+    { p with attempt_count := 0#usize, next := s.now, tcp := true, preferred := o } (by
       simp only [hrow]
       exact DnsEngineTakeReplyRetry.set_get _ slot _ _ hp1)
   exact ⟨_, hrem, rfl, rfl, rfl, rfl⟩

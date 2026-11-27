@@ -56,12 +56,16 @@ impl<
     }
 
     /// `retryTcp`: the lookup in slot `slot` asks again over TCP, now, at
-    /// its server `server` (the one that truncated).
+    /// its server `server` (the one that truncated) while that server is
+    /// eligible over TCP; one already removed (board ruling (ii)) is not
+    /// waited for, and the retry goes to a server that is.
     pub(crate) fn retry_tcp(&mut self, slot: usize, server: usize) {
         self.restart(slot);
+        let retry = self.config.retry_limit;
         let row = &mut self.lookups.rows[slot];
         row.tcp = true;
-        row.preferred = Some(server as u8);
+        let keep = lookup::eligible(row, server, retry);
+        row.preferred = if keep { Some(server as u8) } else { None };
         self.spend(slot);
     }
 
