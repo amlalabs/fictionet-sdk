@@ -1750,12 +1750,12 @@ theorem adv_ecn_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     {cv : CongestionVars}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hwf : RingWf lwB c.recv.buffer)
-    (hruns : RunsInv lwE c.recv.early c.recv.next.val
+    (hwf : RingWf lwB c.recv_buffer)
+    (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + ((lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val))))
+        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hseg : SegRel sg x.seg)
     (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = false)
@@ -1764,13 +1764,15 @@ theorem adv_ecn_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hfin : x.seg.header.flags.fin = false) (hverd : rxVerd c x.seg = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hiu : c.send.iss.val < c.send.una.val)
     (hcex : x.d.ceHonored = (ce && ecnOn c))
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val)
-    (hreno : c.cc.algorithm = .Reno) (hnf : c.congestion.recovery ≠ .Fast)
+    (hreno : c.settings.algorithm = .Reno) (hnf : c.congestion.recovery ≠ .Fast)
     (hecn : c.agreed.ecn = .Off) (hprev : c.send_cold.prev_loss_end = 0#u64)
+    (quiet : c2.congestion.recovery ≠ .Fast)
     (hoff : c.ecn.ece_owed = false) (hhold0 : c.ecn.timer_hold = false)
     (hru : ¬ (c.send.una.val < c.ecn.reduced_until.val ∨
       c.send.max.val ≤ c.ecn.reduced_until.val)) :
@@ -1780,12 +1782,12 @@ theorem adv_ecn_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   obtain ⟨view, -, -, -, -, -, -⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
-      hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes
+      hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
   simp only [ackView, Prod.mk.injEq] at view
   obtain ⟨-, vsend, -, -, -, -, -, -, -, -, -, -, -, vst, -⟩ := view
   obtain ⟨tagr, tecn, -⟩ :=
     TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail lwB lwE env hm hwf hruns hroom hle
-      hedge hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes
+      hedge hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -1818,7 +1820,7 @@ theorem adv_ecn_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
       (fun h => ((hT h).2.2.2 hne1 hne2 hne3).2.1.trans hest)
   have una2' : c2.send.una = ack := by rw [una2]; simp [hadv]
   obtain ⟨-, -, -, -, -, hecn2⟩ := adv_open_congestion (iR := iR) (iM := iM) lwE env.sacked
-    hlim hest hiu hgo hlift hadv range.2 hreno hnf hecn hprev
+    hlim env.cong.1 hest hiu hgo hlift hadv range.2 hreno hnf hecn hprev quiet
   have hoffc : ecnOn c = false := by unfold ecnOn; rw [hecn]
   have hoff2 : ecnOn c2 = false := by unfold ecnOn; rw [agr2, hecn]
   have hecnK : c'.ecn = c.ecn := by
@@ -1869,12 +1871,12 @@ theorem adv_owed_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     {reply : arrive.Reply} {t : Nat} {optRtt optUrg : Option Nat} {cv : CongestionVars}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hwf : RingWf lwB c.recv.buffer)
-    (hruns : RunsInv lwE c.recv.early c.recv.next.val
+    (hwf : RingWf lwB c.recv_buffer)
+    (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + ((lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val))))
+        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hseg : SegRel sg x.seg)
     (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = false)
@@ -1883,6 +1885,7 @@ theorem adv_owed_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hfin : x.seg.header.flags.fin = false) (hverd : rxVerd c x.seg = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hiu : c.send.iss.val < c.send.una.val) (hun_nx : c.send.una.val ≤ c.send.next.val)
@@ -1899,9 +1902,9 @@ theorem adv_owed_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_open inc.agreed inc.proto x
       hact haccept hphase hm.not_ended
   obtain ⟨-, -, harm, -⟩ := TcpLayerTopDataGeneralGo.go_slice_arm lwB lwE env hm hwf hruns hroom
-    hle hedge hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes
+    hle hedge hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
   obtain ⟨-, -, hnext0⟩ := TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail lwB lwE env hm
-    hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes
+    hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
   have hq3 : ∀ e ∈ (headEs t optRtt optUrg ++ [Entry.congestion t cv] : List (Entry Msg)),
       Quiet3 e := by
     intro e he
