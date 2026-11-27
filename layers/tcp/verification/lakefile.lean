@@ -98,6 +98,10 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopRowsInvPlusKit
 @[default_target] lean_lib TcpLayerTopRowsInvPlusArrive
 @[default_target] lean_lib TcpLayerTopRowsInvPlusClose
+-- The unsent SYN-RECEIVED reads where a row becomes SYN-RECEIVED (accept_syn, the TIME-WAIT reopen, SYN-SENT).
+@[default_target] lean_lib TcpLayerTopRowsInvPlusAccept
+-- The carried untaken and backpressure arrivals (dispatch, LISTEN, SYN-SENT and SYN-RECEIVED folds).
+@[default_target] lean_lib TcpLayerTopRowsInvPlusFolds
 @[default_target] lean_lib TcpLayerTopRowsInvPlusProc
 -- RowsInvPlus over the steps with an explicit record witness (SynRecv close/endNext, slot frames, calm tick).
 @[default_target] lean_lib TcpLayerTopRowsInvPlusSteps

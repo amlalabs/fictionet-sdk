@@ -96,8 +96,65 @@ theorem ArriveOblOver.toArriveObl_of_rowsKept {s : Tcp M Bf Rn Rw Ow} {cs : Nat 
     TcpLayerTopAssembly.ArriveObl mem laws config key s l h now b :=
   ArriveOblOver.mono (fun _ _ _ hr => hr.1) H
 
+/-- A state related to the grown log `l'` whose row table reads as that of `s`
+(the same count and the same row at every slot, `TcpRowsEquiv`'s row half) and
+whose witness is `cs`, the witness of `s`. -/
+def RowsSameAt {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
+    (s' : Tcp M Bf Rn Rw Ow) (l' : List (CallsEv Msg)) (h' : List LayerEv) : Prop :=
+  TcpTopRel mem laws config key s' l' h' ∧
+    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
+    (∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs ∧
+    RowsInv mem laws config key s' cs l' ∧ NotBeforeInv mem laws s' cs l' ∧ DueInv mem laws s' cs l'
+
+/-- A state related to the grown log `l'` at the witness `cs` of `s`, whose row
+table is that of `s` with one row's clock moved forward (`row.now ≤ x`). -/
+def RowBumpAt {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
+    (s' : Tcp M Bf Rn Rw Ow) (l' : List (CallsEv Msg)) (h' : List LayerEv) : Prop :=
+  TcpTopRel mem laws config key s' l' h' ∧
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs ∧
+    RowsInv mem laws config key s' cs l' ∧ NotBeforeInv mem laws s' cs l' ∧
+    DueInv mem laws s' cs l' ∧
+    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
+    ∃ (at_ : Usize) (row : conn.Conn Bf Rn) (x : U64), SlotSome mem s at_ row ∧
+      row.now.val ≤ x.val ∧
+      (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some { row with now := x })
+
+/-- `ArriveObl` from its form over `RowBumpAt`. -/
+theorem ArriveOblOver.toArriveObl_of_rowBump {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
+    (H : ArriveOblOver mem config key (RowBumpAt mem laws config key s cs) s l h now b) :
+    TcpLayerTopAssembly.ArriveObl mem laws config key s l h now b :=
+  ArriveOblOver.mono (fun _ _ _ hr => hr.1) H
+
+/-- The same row table reads the same. -/
+theorem RowsKeptAt.toRowsSame {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
+    (H : RowsKeptAt mem laws config key s cs s' l' h') : RowsSameAt mem laws config key s cs s' l' h' := by
+  obtain ⟨rel, rows, reads, inv, notBefore, due⟩ := H
+  exact ⟨rel, by rw [rows], fun _ => by rw [rows], reads, inv, notBefore, due⟩
+
+/-- `ArriveObl` from its form over `RowsSameAt`. -/
+theorem ArriveOblOver.toArriveObl_of_rowsSame {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
+    (H : ArriveOblOver mem config key (RowsSameAt mem laws config key s cs) s l h now b) :
+    TcpLayerTopAssembly.ArriveObl mem laws config key s l h now b :=
+  ArriveOblOver.mono (fun _ _ _ hr => hr.1) H
+
 end
 
+#print axioms RowsKeptAt.toRowsSame
+#print axioms ArriveOblOver.toArriveObl_of_rowBump
+#print axioms ArriveOblOver.toArriveObl_of_rowsSame
 #print axioms heldThen_mono
 #print axioms ArriveOblOver.mono
 #print axioms ArriveOblOver.toArriveObl_of_rowsKept
