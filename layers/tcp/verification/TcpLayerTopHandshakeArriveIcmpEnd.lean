@@ -5093,14 +5093,26 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                   (reported.val - TcpLayerTopRowPathNative.rowIpHeader row)
                                   (tcpErroredOf e) rfl
                               exact same
+                            let suffix : List (Entry Msg) :=
+                              [.icmp t (tcpErroredOf e), .wire pathEvent, .congestion t current]
+                            have entriesRead : entries next.log = entries incPath.log ++ suffix := by
+                              change entries (incAfterCongestion reported current).log = _
+                              rw [incAfterCongestionEntries]
+                              simp only [reductionLog, suffix, pathEvent, List.append_assoc,
+                                List.cons_append, List.nil_append]
+                            have sameSettings (entry : Entry Msg) (member : entry ∈ suffix) :
+                                entry.setting = false := by
+                              simp only [suffix, List.mem_cons, List.not_mem_nil, or_false] at member
+                              rcases member with rfl | rfl | rfl <;> rfl
                             let observers : List TcpLayerTopFrame.Obs :=
                               [.names, .obl, .pathRoom, .bytesSent, .phase, .owed, .syns,
-                                .stateFlags, .rxProc, .pfx]
+                                .stateFlags, .rxProc, .pfx, .settingsRead]
                             have observerFrame (observer : TcpLayerTopFrame.Obs) (member : observer ∈ observers) :
                                 observer.KeptTo (slotRecordId at_ row) (l ++ [.clockTick t]) incPath
                                   ((l ++ [.clockTick t]) ++ reductionBatch reported current) next := by
                               simp only [observers, List.mem_cons, List.not_mem_nil, or_false] at member
-                              rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+                              rcases member with
+                                rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
                               · intro nameRead old
                                 exact (TcpLayerTopFrameHost.names_after step nameRead).mpr old
                               · exact fun _ => nextPending
@@ -5131,10 +5143,9 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                   TcpProtoSpec.Progress.peerFinSeq_quiet pathQuiet,
                                   TcpProtoSpec.Progress.ourFinAcked_quiet pathQuiet]
                               · simp only [TcpLayerTopFrame.Obs.KeptTo, TcpLayerTopFrame.keptOf, receivesRead, and_self]
-                              · refine ⟨[.icmp t (tcpErroredOf e), .wire pathEvent, .congestion t current], ?_⟩
-                                change entries (incAfterCongestion reported current).log = _
-                                rw [incAfterCongestionEntries]
-                                simp only [reductionLog, pathEvent, List.append_assoc, List.cons_append, List.nil_append]
+                              · exact ⟨suffix, entriesRead⟩
+                              · simp only [TcpLayerTopFrame.Obs.KeptTo, TcpLayerTopFrame.keptOf, entriesRead]
+                                exact settingsReads_append_noSettings _ _ _ _ _ _ sameSettings
                             have postMatch : RowMatchesInc (bufLaw laws) (runsLaw laws)
                                 ((l ++ [.clockTick t]) ++ reductionBatch reported current)
                                 (slotRecordId at_ row) row1 next := by
