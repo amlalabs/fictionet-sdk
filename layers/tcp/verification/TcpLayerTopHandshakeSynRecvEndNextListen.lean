@@ -143,7 +143,7 @@ def listenRow {Bf Rn : Type} (row : conn.Conn Bf Rn) (rs : conn.ReopenState) : c
   { row with
     send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize },
     recv_buffer := { row.recv_buffer with start := 0#usize, len := 0#usize },
-    early := { row.early with len := 0#usize },
+    early := { row.early with len := 0#usize, dropped := 0#u64 },
     reopen := rs,
     incarnation := { row.incarnation with
       state := conn.State.Listen,
