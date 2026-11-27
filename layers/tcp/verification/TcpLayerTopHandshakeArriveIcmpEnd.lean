@@ -5072,13 +5072,35 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               refine ⟨Nat.le_trans exactMss oldMss, rcvShift, sndShift, stamps, paws, ?_⟩
                               rw [establishedRead, nextSyns.2.2, settledRead]
                               exact settled
+                            have peerSynRead : peerSyn next.proto = peerSyn incPath.proto := by
+                              change peerSyn (incAfterCongestion reported current).proto = _
+                              rw [reductionProto]
+                              exact TcpProtoSpec.Progress.peerSyn_quiet pathQuiet _
+                            have receivesRead : rxs next.proto = rxs incPath.proto := by
+                              change rxs (incAfterCongestion reported current).proto = _
+                              rw [reductionProto]
+                              exact TcpProtoSpec.Progress.rxs_quiet pathQuiet _
+                            have sendsRead : txs next.proto = txs incPath.proto := by
+                              change txs (incAfterCongestion reported current).proto = _
+                              rw [reductionProto]
+                              exact TcpProtoSpec.Progress.txs_quiet pathQuiet _
+                            have phaseRead : phase next.agreed next.proto = phase incPath.agreed incPath.proto := by
+                              change phase incPath.agreed (proj (entries (incAfterCongestion reported current).log)) = _
+                              rw [incAfterCongestionEntries]
+                              obtain ⟨_, _, _, _, _, _, _, _, _, _, _, same⟩ :=
+                                path_reduction_protocol_fields incPath.agreed (entries incPath.log)
+                                  [.congestion t current] t
+                                  (reported.val - TcpLayerTopRowPathNative.rowIpHeader row)
+                                  (tcpErroredOf e) rfl
+                              exact same
                             let observers : List TcpLayerTopFrame.Obs :=
-                              [.names, .obl, .pathRoom, .bytesSent]
+                              [.names, .obl, .pathRoom, .bytesSent, .phase, .owed, .syns,
+                                .stateFlags, .rxProc, .pfx]
                             have observerFrame (observer : TcpLayerTopFrame.Obs) (member : observer ∈ observers) :
                                 observer.KeptTo (slotRecordId at_ row) (l ++ [.clockTick t]) incPath
                                   ((l ++ [.clockTick t]) ++ reductionBatch reported current) next := by
                               simp only [observers, List.mem_cons, List.not_mem_nil, or_false] at member
-                              rcases member with rfl | rfl | rfl | rfl
+                              rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
                               · intro nameRead old
                                 exact (TcpLayerTopFrameHost.names_after step nameRead).mpr old
                               · exact fun _ => nextPending
@@ -5088,6 +5110,31 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                   bytesSent incPath.proto clock
                                 rw [reductionProto]
                                 exact congrFun (TcpProtoSpec.Progress.bytesSent_quiet pathQuiet _) clock
+                              · exact phaseRead
+                              · change owedReplies incPath.agreed (incAfterCongestion reported current).proto = _
+                                rw [reductionProto, TcpProtoSpec.ResetProgress.owedReplies_append]
+                                rfl
+                              · refine ⟨nextSyns.1, nextSyns.2.1, peerSynRead, ?_,
+                                  nextSyns.2.2, settledRead, establishedRead⟩
+                                unfold passiveOpen
+                                rw [nextSyns.1]
+                              · change timeWait incPath.agreed (incAfterCongestion reported current).proto = _ ∧
+                                  closing incPath.agreed (incAfterCongestion reported current).proto = _ ∧
+                                  lastAck incPath.agreed (incAfterCongestion reported current).proto = _ ∧
+                                  ourFinAcked incPath.agreed (incAfterCongestion reported current).proto = _
+                                rw [reductionProto]
+                                refine ⟨TcpProtoSpec.Progress.timeWait_quiet pathQuiet _ _, ?_,
+                                  TcpProtoSpec.Progress.lastAck_quiet pathQuiet _ _,
+                                  TcpProtoSpec.Progress.ourFinAcked_quiet pathQuiet _ _⟩
+                                unfold closing
+                                rw [TcpProtoSpec.Progress.activeClose_quiet pathQuiet,
+                                  TcpProtoSpec.Progress.peerFinSeq_quiet pathQuiet,
+                                  TcpProtoSpec.Progress.ourFinAcked_quiet pathQuiet]
+                              · simp only [TcpLayerTopFrame.Obs.KeptTo, TcpLayerTopFrame.keptOf, receivesRead, and_self]
+                              · refine ⟨[.icmp t (tcpErroredOf e), .wire pathEvent, .congestion t current], ?_⟩
+                                change entries (incAfterCongestion reported current).log = _
+                                rw [incAfterCongestionEntries]
+                                simp only [reductionLog, pathEvent, List.append_assoc, List.cons_append, List.nil_append]
                             have postMatch : RowMatchesInc (bufLaw laws) (runsLaw laws)
                                 ((l ++ [.clockTick t]) ++ reductionBatch reported current)
                                 (slotRecordId at_ row) row1 next := by
