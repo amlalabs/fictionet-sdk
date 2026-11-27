@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.assemble_merge_from_loop
 public import FictionetLayerTcp.Groups.assemble_insert_loop
 @[expose] public section
@@ -93,7 +94,13 @@ def assemble.Runs.add_at
   := do
   let (s, as_mut_back) ← coreconvertAsMutESliceRunInst.as_mut self.rows
   let ((«at», len), s1) ← assemble.add_at s self.len start «end»
-  let t := as_mut_back s1
-  ok («at», { rows := t, len })
+  let b := core.option.Option.is_none «at»
+  if b && (start < «end»)
+  then
+    let i ← seq.max64 self.dropped «end»
+    let t := as_mut_back s1
+    ok («at», { rows := t, len, dropped := i })
+  else let t := as_mut_back s1
+       ok («at», { self with rows := t, len })
 
 end fictionet_layer_tcp

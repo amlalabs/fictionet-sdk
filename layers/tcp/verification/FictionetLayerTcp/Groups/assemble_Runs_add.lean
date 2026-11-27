@@ -54,11 +54,11 @@ def assemble.Runs.add
   :
   Result (Bool × (assemble.Runs E))
   := do
-  let (s, as_mut_back) ← coreconvertAsMutESliceRunInst.as_mut self.rows
-  let ((«at», len), s1) ← assemble.add_at s self.len start «end»
-  let b := core.option.Option.is_some «at»
-  let t := as_mut_back s1
-  ok (b, { rows := t, len })
+  let (o, self1) ←
+    assemble.Runs.add_at coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self start «end»
+  let b := core.option.Option.is_some o
+  ok (b, self1)
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::ingest_sack_blocks]: loop 0:
     Source: 'layers/tcp/src/arrive.rs' -/

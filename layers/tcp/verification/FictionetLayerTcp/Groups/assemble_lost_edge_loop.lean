@@ -24,8 +24,8 @@ namespace fictionet_layer_tcp
     Source: 'layers/tcp/src/assemble.rs' -/
 @[rust_loop]
 def assemble.lost_edge_loop
-  (rows : Slice assemble.Run) (mss : Std.U64) (above_bytes : Std.U64)
-  (above_runs : Std.U64) (i : Std.Usize) :
+  (rows : Slice assemble.Run) (mss : Std.U64) (dropped : Std.U64)
+  (above_bytes : Std.U64) (above_runs : Std.U64) (i : Std.Usize) :
   Result Std.U64
   := do
   if i > 0#usize
@@ -34,14 +34,17 @@ def assemble.lost_edge_loop
     let run ← Slice.index_usize rows i1
     let i2 ← run.end - run.start
     let above_bytes1 ← above_bytes + i2
-    let above_runs1 ← above_runs + 1#u64
+    let above_runs1 ←
+      if run.start >= dropped
+      then above_runs + 1#u64
+      else ok above_runs
     if above_runs1 >= 3#u64
     then ok run.start
     else
       let i3 ← 2#u64 * mss
       if above_bytes1 > i3
       then ok run.start
-      else assemble.lost_edge_loop rows mss above_bytes1 above_runs1 i1
+      else assemble.lost_edge_loop rows mss dropped above_bytes1 above_runs1 i1
   else ok 0#u64
 partial_fixpoint
 
@@ -49,10 +52,11 @@ partial_fixpoint
     Source: 'layers/tcp/src/assemble.rs' -/
 @[reducible]
 def assemble.lost_edge
-  (rows : Slice assemble.Run) (len : Std.Usize) (mss : Std.U64) :
+  (rows : Slice assemble.Run) (len : Std.Usize) (mss : Std.U64)
+  (dropped : Std.U64) :
   Result Std.U64
   := do
-  assemble.lost_edge_loop rows mss 0#u64 0#u64 len
+  assemble.lost_edge_loop rows mss dropped 0#u64 0#u64 len
 
 /-- [fictionet_layer_tcp::assemble::{fictionet_layer_tcp::assemble::Runs<E>}::lost_edge]:
     Source: 'layers/tcp/src/assemble.rs'
@@ -64,6 +68,6 @@ def assemble.Runs.lost_edge
   Result Std.U64
   := do
   let s ← coreconvertAsRefESliceRunInst.as_ref self.rows
-  assemble.lost_edge s self.len mss
+  assemble.lost_edge s self.len mss self.dropped
 
 end fictionet_layer_tcp

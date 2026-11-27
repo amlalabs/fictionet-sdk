@@ -11,7 +11,10 @@
 //! place and join the held text.
 //!
 //! The same table is the sender's scoreboard of the ranges the peer
-//! selectively acknowledged (RFC 2018, RFC 6675).
+//! selectively acknowledged (RFC 2018, RFC 6675). A range the full table
+//! drops is one the peer did report; the table keeps the end of the
+//! highest such range, so that a gap it may have covered is not taken as
+//! one the peer left.
 //!
 //! Each algorithm is a function over the rows and the count of runs; the
 //! methods of [`Runs`] call it on the table's storage and keep the new
@@ -42,6 +45,11 @@ pub struct Runs<E> {
     pub rows: E,
     /// How many runs.
     pub len: usize,
+    /// The end of the highest range dropped for want of a place since the
+    /// table was last cleared, or 0 with none. Every position at or past
+    /// it that a range added since then covers is in a run, unless
+    /// `reached` or `prune_below` has passed it.
+    pub dropped: u64,
 }
 
 /// The first of the `len` runs of `rows` that ends at or after `at`, or
@@ -201,9 +209,9 @@ const fn first_hole(rows: &[Run], len: usize, from: u64, max: u64) -> (u64, u64)
 }
 
 /// The start of the highest of the `len` runs of `rows` from which the
-/// runs on number three or hold more than two segments of `mss` octets, or
-/// 0 with no such run.
-const fn lost_edge(rows: &[Run], len: usize, mss: u64) -> u64 {
+/// runs on number three, all starting at or past `dropped`, or hold more
+/// than two segments of `mss` octets, or 0 with no such run.
+const fn lost_edge(rows: &[Run], len: usize, mss: u64, dropped: u64) -> u64 {
     let mut above_bytes: u64 = 0;
     let mut above_runs: u64 = 0;
     let mut i = len;
@@ -211,7 +219,9 @@ const fn lost_edge(rows: &[Run], len: usize, mss: u64) -> u64 {
         i -= 1;
         let run = rows[i];
         above_bytes += run.end - run.start;
-        above_runs += 1;
+        if run.start >= dropped {
+            above_runs += 1;
+        }
         if above_runs >= 3 {
             return run.start;
         }
@@ -250,7 +260,11 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Runs<E> {
     /// A table of no runs on `rows`.
     #[must_use]
     pub const fn new(rows: E) -> Self {
-        Self { rows, len: 0 }
+        Self {
+            rows,
+            len: 0,
+            dropped: 0,
+        }
     }
 
     /// The most runs the table holds.
@@ -259,27 +273,29 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Runs<E> {
         self.rows.as_ref().len()
     }
 
-    /// Drops every run.
+    /// Drops every run, and forgets the ranges dropped.
     pub const fn clear(&mut self) {
         self.len = 0;
+        self.dropped = 0;
     }
 
     /// Records `start..end` as held, merged with the runs it touches.
     /// Answers the index of the resulting run, or `None` when a new run
-    /// would exceed the capacity.
+    /// would exceed the capacity; `dropped` then reaches `end`.
     pub fn add_at(&mut self, start: u64, end: u64) -> Option<usize> {
         let (at, len) = add_at(self.rows.as_mut(), self.len, start, end);
         self.len = len;
+        if at.is_none() & (start < end) {
+            self.dropped = max64(self.dropped, end);
+        }
         at
     }
 
     /// Records `start..end` as held, merged with the runs it touches.
     /// Answers whether it was recorded: a new run past the last place is
-    /// not.
+    /// not, and `dropped` then reaches `end`.
     pub fn add(&mut self, start: u64, end: u64) -> bool {
-        let (at, len) = add_at(self.rows.as_mut(), self.len, start, end);
-        self.len = len;
-        at.is_some()
+        self.add_at(start, end).is_some()
     }
 
     /// RCV.NXT moved to `next`: the end of the held text it now reaches,
@@ -312,9 +328,13 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Runs<E> {
     /// with sequence numbers greater than" it "have been `SACKed`". It is
     /// the start of the highest run from which the runs on number three or
     /// hold more than two segments of `mss` octets, or 0 with no such run.
+    /// A run is counted only when it starts at or past `dropped`: a gap
+    /// below may lie in a range the peer reported and the full table
+    /// dropped, while every gap above is one the peer left. The octets are
+    /// counted in every run, each of them `SACKed`.
     #[must_use]
     pub fn lost_edge(&self, mss: u64) -> u64 {
-        lost_edge(self.rows.as_ref(), self.len, mss)
+        lost_edge(self.rows.as_ref(), self.len, mss, self.dropped)
     }
 
     /// RFC 6675 section 4, `SetPipe`: the octets taken to be in transit,

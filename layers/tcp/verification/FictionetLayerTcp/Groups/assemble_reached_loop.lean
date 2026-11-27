@@ -68,7 +68,7 @@ def assemble.Runs.reached
   let (s, as_mut_back) ← coreconvertAsMutESliceRunInst.as_mut self.rows
   let ((«end», len), s1) ← assemble.reached s self.len next
   let t := as_mut_back s1
-  ok («end», { rows := t, len })
+  ok («end», { self with rows := t, len })
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::join_early_held]:
     Source: 'layers/tcp/src/arrive.rs' -/
