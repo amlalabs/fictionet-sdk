@@ -340,14 +340,14 @@ theorem idle_due_syn_spec {B E : Type}
             incarnation.retrans.first_handoff := .None,
             send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
             recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
-            early := { c.early with len := 0#usize },
+            early := { c.early with len := 0#usize, dropped := 0#u64 },
             incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
             incarnation.tw_at_far := false,
             reports := { c.reports with
               close := if c.send.max > c.send.una then conn.CloseReport.UserTimeout else conn.CloseReport.Aborted,
               pending := true },
             reopen := rs,
-            sacked := { c.sacked with len := 0#usize } }) ∧
+            sacked := { c.sacked with len := 0#usize, dropped := 0#u64 } }) ∧
       (¬ UtDueSyn c now →
         (c.timers.idle = seq.FAR ∨ now.val < c.timers.idle.val → b = false ∧ c' = c) ∧
         (c.timers.idle ≠ seq.FAR ∧ c.timers.idle.val ≤ now.val →
@@ -410,14 +410,14 @@ theorem idle_due_syn_spec {B E : Type}
            incarnation.retrans.first_handoff := .None,
            send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
            recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
-           early := { c.early with len := 0#usize },
+           early := { c.early with len := 0#usize, dropped := 0#u64 },
            incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
            incarnation.tw_at_far := false,
            reports := { c.reports with
              close := if c.send.max > c.send.una then conn.CloseReport.UserTimeout else conn.CloseReport.Aborted,
              pending := true },
            reopen := rs,
-           sacked := { c.sacked with len := 0#usize } }) := by
+           sacked := { c.sacked with len := 0#usize, dropped := 0#u64 } }) := by
     obtain ⟨hrs_ft, hrs_act⟩ := reopenState_none_full_spec
     refine ⟨conn.ReopenState.NONE, hrs_ft, hrs_act, ?_⟩
     apply bind_ok_congr (a := if c.send.max > c.send.una then conn.CloseReport.UserTimeout
@@ -677,12 +677,12 @@ theorem retransmit_timeout_syn_spec {B E : Type}
               incarnation.retrans.first_handoff := .None,
               send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
               recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
-              early := { c.early with len := 0#usize },
+              early := { c.early with len := 0#usize, dropped := 0#u64 },
               incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
               incarnation.tw_at_far := false,
               reports := { synR1Reports c with close := conn.CloseReport.Aborted, pending := true },
               reopen := rs,
-              sacked := { c.sacked with len := 0#usize } })) ∧
+              sacked := { c.sacked with len := 0#usize, dropped := 0#u64 } })) ∧
       (¬ SynR2Due c now → c.send.max = c.send.una →
         ∃ (rtt1 : fictionet_core.rtt.Tcp) (rto : U64),
           RttProofs.tcp rtt1 =
@@ -742,7 +742,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         c'.ecn.timer_hold = false ∧
         (c.agreed.ecn = .On → c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = c.send.max) ∧
         (c.agreed.ecn = .Off → c'.ecn.cwr_owed = c.ecn.cwr_owed ∧ c'.ecn.reduced_until = c.ecn.reduced_until) ∧
-        c'.sacked = { c.sacked with len := 0#usize } ∧
+        c'.sacked = { c.sacked with len := 0#usize, dropped := 0#u64 } ∧
         c'.recv_cold = c.recv_cold ∧ c'.settings = c.settings ∧
         c'.offer_timestamps = c.offer_timestamps ∧
         c'.reports.close = c.reports.close ∧
@@ -812,12 +812,12 @@ theorem retransmit_timeout_syn_spec {B E : Type}
               incarnation.retrans.first_handoff := .None,
               send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
               recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
-              early := { c.early with len := 0#usize },
+              early := { c.early with len := 0#usize, dropped := 0#u64 },
               incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
               incarnation.tw_at_far := false,
               reports := { synR1Reports c with close := conn.CloseReport.Aborted, pending := true },
               reopen := conn.ReopenState.NONE,
-              sacked := { c.sacked with len := 0#usize } } := by
+              sacked := { c.sacked with len := 0#usize, dropped := 0#u64 } } := by
       intro hst
       refine ⟨_, ?_, rfl⟩
       rto_prefix
@@ -1069,7 +1069,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
             prev_loss_start := sc1, prev_loss_end := sc2,
             sack_resent := 0#u64, ep_seg_budget := 0#u64, ep_seg_sent := 0#u64 },
           incarnation.cc := { c.incarnation.cc with cubic := cb1 },
-          sacked := { c.sacked with len := 0#usize } }
+          sacked := { c.sacked with len := 0#usize, dropped := 0#u64 } }
       obtain ⟨m1, hm1, hm1_def⟩ := refresh_cold_mask_spec bR bM eR eM pre1
       have hcms1 := refresh_cold_mask_sound bR bM eR eM pre1 m1 hm1
       let pre2 : conn.Conn B E :=
@@ -1404,14 +1404,14 @@ theorem tick_syn_spec {B E : Type}
                incarnation.retrans.first_handoff := .None,
                send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
                recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
-               early := { c.early with len := 0#usize },
+               early := { c.early with len := 0#usize, dropped := 0#u64 },
                incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
                incarnation.tw_at_far := false,
                reports := { c.reports with
                  close := if c.send.max > c.send.una then conn.CloseReport.UserTimeout else conn.CloseReport.Aborted,
                  pending := true },
                reopen := rs,
-               sacked := { c.sacked with len := 0#usize } }
+               sacked := { c.sacked with len := 0#usize, dropped := 0#u64 } }
        | .r2Expired _ _ _ =>
            (c.state = .SynReceived → c.reopen.from_tw = true → c.reopen.saved.isSome = true →
              ∃ s1 : conn.Conn B E,
@@ -1514,7 +1514,7 @@ theorem tick_syn_spec {B E : Type}
              c'.reports.pending = (if synR1On c then true else c.reports.pending) ∧
              (c.send.max ≠ c.send.una →
                c'.send.next = c.send.iss ∧ c'.resend = conn.Resend.No ∧
-               c'.karn.active = false ∧ c'.sacked = { c.sacked with len := 0#usize } ∧
+               c'.karn.active = false ∧ c'.sacked = { c.sacked with len := 0#usize, dropped := 0#u64 } ∧
                c'.ecn.timer_hold = false ∧
                (c.agreed.ecn = .On → c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = c.send.max) ∧
                (c.agreed.ecn = .Off → c'.ecn.cwr_owed = c.ecn.cwr_owed ∧ c'.ecn.reduced_until = c.ecn.reduced_until)) ∧
