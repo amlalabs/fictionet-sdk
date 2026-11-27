@@ -300,6 +300,49 @@ theorem remove_at_spec {T : Type} {N : Std.Usize} (inst : core.marker.Copy T)
       · exact List.mem_of_getElem? hidx
     · rw [heq]; exact List.getElem_mem hol
 
+/-- `remove_at` of a live position: every position of the new order, the
+whole array, read through the old one. -/
+theorem remove_at_order {T : Type} {N : Std.Usize} (inst : core.marker.Copy T)
+    (s s' : slots.Slots T N) (at_ : Std.Usize) (hat : at_.val < s.count.val)
+    (hcnt : s.count.val ≤ N.val) (h : slots.Slots.remove_at inst s at_ = ok s') :
+    s'.rows = s.rows ∧ s'.count.val + 1 = s.count.val ∧
+    ∀ idx, s'.order.val[idx]? =
+      if idx + 1 = s.count.val then s.order.val[at_.val]?
+      else if at_.val ≤ idx ∧ idx + 1 < s.count.val then s.order.val[idx + 1]?
+      else s.order.val[idx]? := by
+  have hge : ¬ (at_ >= s.count) := by scalar_tac
+  have hgt : ¬ (s.count > N) := by scalar_tac
+  have hol : at_.val < s.order.val.length := by rw [s.order.property]; omega
+  obtain ⟨fr, hfr, hfrv⟩ := usize_add_ok at_ 1#usize (by scalar_tac)
+  have hfrv' : fr.val = at_.val + 1 := by simpa using hfrv
+  obtain ⟨sh, hsh, hshv⟩ := shift_up_loop_spec s.order s.count fr.val (by omega) hcnt
+    (s.count.val - fr.val) fr s.order (by omega) (le_refl _)
+    (fun idx => by
+      have : ¬ (fr.val - 1 ≤ idx ∧ idx + 1 < fr.val) := by omega
+      simp only [this, ↓reduceIte])
+  obtain ⟨c1, hc1, hc1v⟩ := usize_sub_ok s.count 1#usize (by omega)
+  have hc1v' : c1.val = s.count.val - 1 := by simpa using hc1v
+  have hshl : c1.val < sh.val.length := by rw [sh.property]; omega
+  obtain ⟨fin, hfin, hfinv⟩ := update_ok sh c1 (s.order.val[at_.val]'hol) hshl
+  have hrem : slots.Slots.remove_at inst s at_ = ok { s with order := fin, count := c1 } := by
+    unfold slots.Slots.remove_at
+    simp only [hge, hgt, ↓reduceIte, index_ok s.order at_ hol, bind_ok, hfr, slots.shift_up,
+      hsh, hc1, hfin]
+  rw [hrem, ok.injEq] at h
+  subst h
+  refine ⟨rfl, by simp only; omega, fun idx => ?_⟩
+  simp only [hfinv, List.getElem?_set]
+  by_cases hi : c1.val = idx
+  · have hidx : idx < sh.val.length := by rw [← hi]; exact hshl
+    simp only [hi, ↓reduceIte, hidx, show idx + 1 = s.count.val by omega]
+    exact (List.getElem?_eq_getElem hol).symm
+  · simp only [hi, ↓reduceIte, show ¬ (idx + 1 = s.count.val) by omega, hshv idx]
+    by_cases hc : at_.val ≤ idx ∧ idx + 1 < s.count.val
+    · have hc' : fr.val - 1 ≤ idx ∧ idx + 1 < s.count.val := ⟨by omega, hc.2⟩
+      simp only [hc, hc', and_self, ↓reduceIte]
+    · have hc' : ¬ (fr.val - 1 ≤ idx ∧ idx + 1 < s.count.val) := by omega
+      simp only [hc, hc', ↓reduceIte]
+
 /-- Dropping, from a list, an entry whose row is not kept leaves the kept
 rows as they were. -/
 private theorem filter_filterMap_eraseIdx {α β : Type} (l : List α) (f : α → Option β)
