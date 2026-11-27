@@ -1,4 +1,6 @@
 import TcpLayerTopHandshakeArriveIcmp
+import TcpLayerTopHandshakeSynRecvEndNextListen
+import TcpLayerTopHandshakeSynRecvSettle
 
 /-! # Phase 1 (`Handshake`): ICMP `SynSent` Hard-Abort (`arrive_icmp_abort_syn_sent`) & Top `arrive_icmp_impl`
 
@@ -36,6 +38,70 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopHandshakeArriveIcmpEnd
 
 open TcpLayerScoreboard (ok_inj)
+
+/-- A passive hard error restores the ordinary LISTEN record and refreshes its cold mask. -/
+theorem hard_icmp_close_passive_shape {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (opened : row.incarnation.opened = .Passive) :
+    ∃ rs mask, conn.ReopenState.NONE = rs ∧ rs.from_tw = false ∧ rs.saved = none ∧
+      let listener := { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow row rs with
+        incarnation.cold_mask := mask }
+      icmp.Conn.hard_icmp_close bR bM eR eM row = ok (true, listener) ∧
+      ColdMaskSound listener ∧ (mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
+  unfold icmp.Conn.hard_icmp_close
+  rw [opened]
+  simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
+  have same : ({ row with incarnation.opened := .Passive } : conn.Conn B E) = row := by
+    rw [← opened]
+  rw [same]
+  obtain ⟨rs, listener, noneRun, run, shape, deferred, _, fromTw, saved⟩ :=
+    TcpLayerTopTimersTickRto.listen_again_spec bR bM eR eM row
+  rw [run, bind_ok]
+  obtain ⟨mask, refresh, kept⟩ :=
+    TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM listener
+  rw [refresh, bind_ok]
+  have sound := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_sound bR bM eR eM
+    listener mask refresh
+  refine ⟨rs, mask, noneRun, fromTw, saved, ?_, ?_, kept.trans deferred⟩
+  · rw [shape]
+    rfl
+  · rw [shape] at sound
+    exact sound
+
+/-- The host keeps the restored listener if its binding is free, and otherwise
+closes that same row in place while preserving its pending reports. -/
+theorem settle_hard_icmp_listener_spec {M B E W O : Type}
+    {mem : memory.Memory M B E W O}
+    (laws : TcpStorageLaws mem) (s : Tcp M B E W O) (slot : Usize)
+    (row : conn.Conn B E) (rs : conn.ReopenState) (mask : U8)
+    (hslot : SlotSome mem s slot
+      { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow row rs with
+        incarnation.cold_mask := mask }) :
+    (TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s slot row.ends.local_port row.bound ∧
+      ∃ back closed,
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows slot =
+          ok (some { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow row rs with
+            incarnation.cold_mask := mask }, back) ∧
+        Tcp.settle_listen mem s slot = ok (true, { s with rows := back (some closed) }) ∧
+        closed.state = .Closed ∧ closed.settings = row.settings ∧ closed.reports = row.reports) ∨
+    (¬ TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s slot row.ends.local_port row.bound ∧
+      Tcp.settle_listen mem s slot = ok (false, s)) := by
+  let listener := { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow row rs with
+    incarnation.cold_mask := mask }
+  classical
+  by_cases conflict : TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s slot
+      row.ends.local_port row.bound
+  · obtain ⟨_, closed, _, run, shape, _⟩ :=
+      TcpLayerTopTimersTickRow.close_row_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst listener
+    obtain ⟨back, hmut, hsettle⟩ :=
+      TcpLayerTopHandshakeSynRecvSettle.settle_listen_close_spec
+        laws s slot listener closed hslot conflict run
+    refine Or.inl ⟨conflict, back, closed, hmut, hsettle, ?_, ?_, ?_⟩ <;> rw [shape] <;> rfl
+  · exact Or.inr ⟨conflict, TcpLayerTopHandshakeSynRecvSettle.settle_listen_keep_spec
+      laws s slot listener hslot conflict⟩
 
 /-! ## Exact struct spec of `user.Conn.abort` in `SynSent` -/
 
