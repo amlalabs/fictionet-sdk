@@ -1404,55 +1404,7 @@ theorem take_text_returns_with_held_fin {B E : Type}
         rw [empty]
         exact Nat.zero_le _
 
-/-- The stored-FIN scan only indexes the active early-run entries. -/
-theorem hold_fin_returns {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E) (at_ : U64)
-    (fits : c.early.len.val ≤ (lwE.view c.early.rows).length) :
-    ∃ next, arrive.Conn.hold_fin bR bM eR eM c at_ = ok next ∧ next.state = c.state := by
-  unfold arrive.Conn.hold_fin
-  split
-  · exact ⟨_, rfl, rfl⟩
-  · rw [lwE.as_ref, bind_ok]
-    have scan : ∀ fuel : Nat, ∀ i : Usize, c.early.len.val - i.val ≤ fuel →
-        ∃ mark, arrive.Conn.hold_fin_loop c.incarnation.recv_cold c.early.len at_
-          (lwE.view c.early.rows) i = ok mark := by
-      intro fuel
-      induction fuel with
-      | zero =>
-        intro i left
-        unfold arrive.Conn.hold_fin_loop
-        have done : ¬ i < c.early.len := fun h => by
-          have below : i.val < c.early.len.val := h
-          omega
-        simp only [done, ↓reduceIte]
-        exact ⟨_, rfl⟩
-      | succ fuel ih =>
-        intro i left
-        unfold arrive.Conn.hold_fin_loop
-        split
-        · rename_i live
-          have below : i.val < c.early.len.val := live
-          obtain ⟨r, run, _⟩ := ok_of_spec
-            (Slice.index_usize_spec (lwE.view c.early.rows) i (by omega))
-          rw [run, bind_ok]
-          split
-          · exact ⟨_, rfl⟩
-          · have bound := c.early.len.hBounds
-            obtain ⟨j, step, index⟩ := ok_of_spec
-              (UScalar.add_spec (x := i) (y := 1#usize) (by
-                rw [UScalar.max_def]
-                have one : (1#usize : Usize).val = 1 := rfl
-                omega))
-            rw [step, bind_ok]
-            apply ih j
-            have one : (1#usize : Usize).val = 1 := rfl
-            omega
-        · exact ⟨_, rfl⟩
-    obtain ⟨mark, run⟩ := scan _ 0#usize (Nat.le_refl _)
-    rw [run, bind_ok]
-    exact ⟨_, rfl, rfl⟩
+export TcpLayerTier1 (hold_fin_returns)
 
 /-- A duplicate peer FIN only writes ACK debt and may restart TIME-WAIT. -/
 private theorem arrive_fin_already_received {B E : Type}

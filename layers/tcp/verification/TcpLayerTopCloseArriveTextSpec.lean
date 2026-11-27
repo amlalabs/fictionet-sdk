@@ -2570,44 +2570,14 @@ theorem take_text_established_frame (lwB : PoolProofs.Lawful iR iM)
 #print axioms arrive_fin_established_frame
 #print axioms join_early_held_established_frame
 
-/-- Full text handling retains or explicitly clears the retransmission timer. -/
-private theorem hold_fin_loop_cases (len : Usize) (rc : conn.RecvCold) (at_ : U64)
-    (rows : Slice assemble.Run) :
-    ∀ (fuel : Nat) (i : Usize) (rc' : conn.RecvCold), len.val - i.val ≤ fuel →
-      arrive.Conn.hold_fin_loop rc len at_ rows i = ok rc' →
-      rc' = rc ∨ rc' = { rc with early_fin := at_ } := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro i rc' hf h
-    unfold arrive.Conn.hold_fin_loop at h
-    have hge : ¬ (i < len) := fun hlt => by have : i.val < len.val := hlt; omega
-    simp only [hge, ↓reduceIte] at h
-    exact Or.inl (TcpLayerArrive.ok_inj h).symm
-  | succ fuel ih =>
-    intro i rc' hf h
-    unfold arrive.Conn.hold_fin_loop at h
-    split at h
-    · obtain ⟨r, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-      split at h
-      · exact Or.inr (TcpLayerArrive.ok_inj h).symm
-      · obtain ⟨i2, hi2, h⟩ := TcpLayerArrive.bind_ok_inv h
-        have hi2v := TcpLayerArrive.add_ok i 1#usize i2 hi2
-        exact ih i2 rc' (by have : (1#usize).val = 1 := rfl; omega) h
-    · exact Or.inl (TcpLayerArrive.ok_inj h).symm
+export TcpLayerTier1 (hold_fin_cases)
 
-/-- `hold_fin` keeps the row, or keeps the FIN position as `early_fin`. -/
-theorem hold_fin_cases (c c' : conn.Conn B E) (at_ : U64)
-    (h : arrive.Conn.hold_fin iR iM eR eM c at_ = ok c') :
-    c' = c ∨ c' = { c with incarnation.recv_cold := { c.recv_cold with early_fin := at_ } } := by
-  unfold arrive.Conn.hold_fin at h
-  split at h
-  · exact Or.inl (TcpLayerArrive.ok_inj h).symm
-  · obtain ⟨rows, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-    obtain ⟨rc, hrc, h⟩ := TcpLayerArrive.bind_ok_inv h
-    rcases hold_fin_loop_cases _ _ _ _ _ _ _ (Nat.le_refl _) hrc with e | e
-    · left; rw [← TcpLayerArrive.ok_inj h, e]
-    · right; rw [← TcpLayerArrive.ok_inj h, e]
+private theorem hold_fin_mask (c : conn.Conn B E) (at_ : U64) (n : Usize)
+    (positive : 0 < n.val) (within : n.val ≤ c.early.len.val)
+    (sound : ColdMaskSound c) :
+    ColdMaskSound { c with incarnation.recv_cold.early_fin := at_, early.len := n } := by
+  have cPositive : 0 < c.early.len.val := Nat.lt_of_lt_of_le positive within
+  simpa [ColdMaskSound, coldTx, coldRx, positive, cPositive] using sound
 
 /-- The native text-arrival path can consume a previously queued FIN without
 a FIN bit on the segment that fills the gap. -/
@@ -3086,58 +3056,30 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
       · obtain ⟨i2, hi2, -⟩ := add_ok tpos (UScalar.cast .U64 seg.text) (by
           have : (UScalar.cast .U64 seg.text).val = seg.text.val := cast_u64_usize seg.text
           rw [u64_max_eq, this]; omega)
-        obtain ⟨s3, hs3⟩ : ∃ s3, arrive.Conn.hold_fin iR iM eR eM s2 i2 = ok s3 := by
-          unfold arrive.Conn.hold_fin; split
-          · exact ⟨_, rfl⟩
-          · rw [lwE.as_ref, bind_ok]
-            obtain ⟨rc, hrc⟩ : ∃ rc, arrive.Conn.hold_fin_loop s2.recv_cold s2.early.len i2
-                (lwE.view s2.early.rows) 0#usize = ok rc := by
-              have hl : ∀ (fuel : Nat) (i : Usize) (rc : conn.RecvCold),
-                  s2.early.len.val - i.val ≤ fuel → i.val ≤ s2.early.len.val →
-                  ∃ rc', arrive.Conn.hold_fin_loop rc s2.early.len i2
-                    (lwE.view s2.early.rows) i = ok rc' := by
-                intro fuel
-                induction fuel with
-                | zero =>
-                  intro i rc hf _
-                  unfold arrive.Conn.hold_fin_loop
-                  have hge : ¬ (i < s2.early.len) := fun hlt => by
-                    have : i.val < s2.early.len.val := hlt; omega
-                  simp only [hge, ↓reduceIte]; exact ⟨_, rfl⟩
-                | succ fuel ih =>
-                  intro i rc hf hle
-                  unfold arrive.Conn.hold_fin_loop
-                  split
-                  · rename_i hlt
-                    have hltv : i.val < s2.early.len.val := hlt
-                    have hlen := h2_ecap
-                    obtain ⟨r, hr, -⟩ := ok_of_spec (Slice.index_usize_spec (lwE.view s2.early.rows) i
-                      (by have := hear2.len_le; omega))
-                    rw [hr, bind_ok]
-                    split
-                    · exact ⟨_, rfl⟩
-                    · obtain ⟨i1, hi1, hi1v⟩ := add_ok i 1#usize (by
-                        have hmax := usize_max_ge_slice_len (lwE.view s2.early.rows)
-                        have := hear2.len_le; have h1v : (1#usize).val = 1 := rfl; omega)
-                      rw [hi1, bind_ok]
-                      exact ih i1 rc (by have h1v : (1#usize).val = 1 := rfl; omega)
-                        (by have h1v : (1#usize).val = 1 := rfl; omega)
-                  · exact ⟨_, rfl⟩
-              exact hl _ 0#usize _ (Nat.le_refl _) (Nat.zero_le _)
-            rw [hrc, bind_ok]; exact ⟨_, rfl⟩
-        have hcms3 : ColdMaskSound s3 := by
-          rcases hold_fin_cases iR iM eR eM s2 s3 i2 hs3 with e | e <;> rw [e]
-          · exact h2_cms
-          · constructor <;> [exact h2_cms.1; exact h2_cms.2]
+        obtain ⟨s3, hs3, _⟩ := TcpLayerTier1.hold_fin_returns iR iM lwE s2 i2 hear2.len_le
         have hwh : whole = false := by
           cases hw : whole
           · rfl
           · exfalso; apply hfw; rw [hhf, hw]; rfl
-        rcases hold_fin_cases iR iM eR eM s2 s3 i2 hs3 with e | e <;>
-        · refine ⟨s3, by simp only [hwh, hhf, Bool.and_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hi2, bind_ok, hs3],
-            by rw [e]; exact h2_nc, by rw [e]; exact h2_nsr, hcms3, by rw [e]; exact h2_def,
+        have hrun : (do
+            let at_ ← tpos + UScalar.cast .U64 seg.text
+            arrive.Conn.hold_fin iR iM eR eM s2 at_) = ok s3 := by
+          rw [hi2, bind_ok, hs3]
+        rcases hold_fin_cases iR iM eR eM s2 s3 i2 hs3 with e | ⟨n, e, positive, within⟩
+        · refine ⟨s3, by simp only [hwh, hhf, Bool.and_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hrun],
+            by rw [e]; exact h2_nc, by rw [e]; exact h2_nsr, by rw [e]; exact h2_cms, by rw [e]; exact h2_def,
             by rw [e]; exact h2_bwf, by rw [e]; exact h2_bcap, by rw [e, h2_sbuf], by rw [e]; exact h2_ecap,
             by rw [e, h2_sk], by rw [e]; exact h2_ed, fun _ => by rw [e]; exact ⟨h2_nle, hear2⟩⟩
+        · refine ⟨s3, by simp only [hwh, hhf, Bool.and_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hrun],
+            by rw [e]; exact h2_nc, by rw [e]; exact h2_nsr, by rw [e]; exact hold_fin_mask _ _ _ positive within h2_cms,
+            by rw [e]; exact h2_def, by rw [e]; exact h2_bwf, by rw [e]; exact h2_bcap,
+            by rw [e, h2_sbuf], by rw [e]; exact h2_ecap, by rw [e, h2_sk], by rw [e]; exact h2_ed, fun _ => ?_⟩
+          rw [e]
+          refine ⟨h2_nle, TcpLayerSackInv.sliceRunsOk_to_runsInv ?_⟩
+          have old := TcpLayerSackInv.runsInv_to_sliceRunsOk hear2
+          exact ⟨within.trans old.le_len,
+            fun i hi => old.bounds i (hi.trans_le within),
+            fun i hi => old.apart i (hi.trans_le within)⟩
       · have hhf' : ((seg.flags &&& arrive.FIN) != 0#u8) = false := Bool.eq_false_iff.mpr hhf
         refine ⟨s2, by simp only [hhf', Bool.and_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte], h2_nc, h2_nsr, h2_cms, h2_def,
           h2_bwf, h2_bcap, by rw [h2_sbuf], h2_ecap, by rw [h2_sk], h2_ed, fun _ => ⟨h2_nle, hear2⟩⟩
@@ -3172,7 +3114,7 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
           · exfalso; apply fin; rw [hhf, hw]; rfl
         have called : arrive.Conn.hold_fin iR iM eR eM s2 i2 = ok s3 := by
           simpa only [hwh, hhf, Bool.and_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hi2, bind_ok] using hs3_ok
-        rcases hold_fin_cases iR iM eR eM s2 s3 i2 called with e | e <;> rw [e] <;>
+        rcases hold_fin_cases iR iM eR eM s2 s3 i2 called with e | ⟨_, e, _, _⟩ <;> rw [e] <;>
           exact ⟨h2_snd, Or.inl h2_persist, h2_now, h2_rtt, Or.inl h2_retransmit⟩
       · have hhf' : ((seg.flags &&& arrive.FIN) != 0#u8) = false := Bool.eq_false_iff.mpr hhf
         have same : s2 = s3 := by
@@ -3498,9 +3440,9 @@ theorem arrive_text_established_timer_frame_of_take
         exact ⟨bodyState, rfl, rfl, rfl, bodyMask⟩
     · split at finRun
       · obtain ⟨positionFin, _, finRun⟩ := TcpLayerArrive.bind_ok_inv finRun
-        rcases hold_fin_cases iR iM eR eM body next positionFin finRun with same | held
+        rcases hold_fin_cases iR iM eR eM body next positionFin finRun with same | ⟨_, held, positive, within⟩
         · rw [same]; exact ⟨bodyState, rfl, rfl, rfl, bodyMask⟩
-        · rw [held]; exact ⟨bodyState, rfl, rfl, rfl, bodyMask⟩
+        · rw [held]; exact ⟨bodyState, rfl, rfl, rfl, hold_fin_mask _ _ _ positive within bodyMask⟩
       · rw [← TcpLayerArrive.ok_inj finRun]
         exact ⟨bodyState, rfl, rfl, rfl, bodyMask⟩
   obtain ⟨nextState, nextTimer, nextNow, nextRtt, nextMask⟩ := finFrame
