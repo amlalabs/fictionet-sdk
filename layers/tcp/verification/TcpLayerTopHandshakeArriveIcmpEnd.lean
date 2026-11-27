@@ -1558,7 +1558,9 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
     let reported := match row.settings.reports with | .On => true | .Off => false
     let logs := (openingHardIcmpEntries s.clock.val ie true reported).map
       (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row) inc.pair)
-    TcpTopRel mem laws config key s' (l ++ logs) (h ++ [.below b]) := by
+    TcpTopRel mem laws config key s' (l ++ logs) (h ++ [.below b]) ∧
+      (tcpHostForm config.receive_bytes key).At s.clock.val logs ∧
+      OnTime (tcpHostForm config.receive_bytes key) l logs s.clock.val s.clock.val := by
   intro reported logs
   let nm := slotRecordId slot row
   let d := TcpLayerTopTimersTickReturnListenLog.listenAfter inc
@@ -1700,7 +1702,82 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
     (fun n c old named present clean listen consistent time =>
       closed_record_of_post_icmp_readback old postReads named present clean listen consistent time)
     noUnmatched (opening_hard_icmp_kept rel.kept nm s.clock.val inc.pair ie true reported lower)
-  exact rel'.1
+  obtain ⟨postRel, readback, postRows, _, _, otherRecords⟩ := rel'
+  have namesBefore : ∀ n, n ∈ names (toHostLog (l ++ logs)) → n ∈ names (toHostLog l) := by
+    intro n member
+    rw [toHostLog_append, host, TcpLayerTopRecoverable.names_append, List.mem_append] at member
+    rcases member with prior | appended
+    · exact prior
+    · obtain rfl := TcpLayerTopTimersTickFrameLog.names_conns appended
+      exact matched.in_names
+  have proto : cE.proto = inc.proto ++ [.closed s.clock.val (.hardIcmp true)] := by
+    show proj (entries cE.log) = _
+    rw [show cE.log = inc.log ++ es.map Ev.entry from TcpLayerTopTimersTickReads.extendMany_log _ _,
+      TcpLayerTopDataRfc.entries_append, TcpLayerTopTimersTickCloseInc.entries_map_entry,
+      TcpLayerTopDataRfc.proj_append]
+    change inc.proto ++ proj (openingHardIcmpEntries s.clock.val ie true reported) = _
+    cases reported <;> rfl
+  obtain ⟨_, _, _, listenProto, _, _, _⟩ := matched.syn_recv_listen_carried state opened noRestore
+  have emptyProto : d.proto = [] := by
+    show proj (entries (listenCarried inc.agreed inc.log ++ [])) = []
+    rw [List.append_nil]
+    exact listenProto
+  refine ⟨postRel, TcpLayerTopTimersTickShared.at_of_time_list _ atTime, ?_⟩
+  intro recoverable
+  obtain ⟨oldDeadlines, _, oldFresh⟩ :=
+    TcpLayerTopRecoverable.ackDeadlines_and_live_of_rel_recoverable
+      rel.clock_inv reads rows (Nat.le_refl _) recoverable
+  have oldMember : inc ∈ cs nm := List.mem_of_getLast? active.2.2.1
+  have timedEnd : AckDeadlinesOkCalls (l ++ logs) nm cE.agreed cE.proto ∧
+      FinishedAckOkCalls (l ++ logs) nm cE.agreed cE.proto := by
+    change AckDeadlinesOkCalls (l ++ logs) nm inc.agreed cE.proto ∧
+      FinishedAckOkCalls (l ++ logs) nm inc.agreed cE.proto
+    rw [proto]
+    apply TcpLayerTopCloseHelpers.ack_and_fin_snoc_close_at_t
+      (oldDeadlines nm matched.in_names inc oldMember) (oldFresh slot row inc active)
+    · intro e member rx equal
+      obtain rfl := List.mem_singleton.mp member
+      cases equal
+    · intro e member
+      obtain rfl := List.mem_singleton.mp member
+      rfl
+    · simp
+    · rw [← proto]
+      exact recordClosed.1
+  have emptyTimed : AckDeadlinesOkCalls (l ++ logs) nm d.agreed d.proto ∧
+      FinishedAckOkCalls (l ++ logs) nm d.agreed d.proto := by
+    rw [emptyProto]
+    exact ⟨fun _ _ _ _ read => by simp at read, fun _ _ read => by simp at read⟩
+  refine TcpLayerTopDataRelOnTime.recoverable_of_tcpTopInv_step recoverable
+    rel.clock_inv reads rows postRel.clock_inv postRel.host_queue readback postRows
+    (fun e member => List.mem_append_left _ member) (by rw [← rel.clock_inv.clock_eq]) ?_ ?_ ?_ noUnmatched
+  · rw [← postRel.clock_inv.clock_eq, update.clock]
+  · intro j actual current present
+    rcases (TcpLayerTopTimersTickFrame.slot_cases update active.1 j actual).mp present.1 with
+      ⟨rfl, rfl⟩ | ⟨other, _⟩
+    · right
+      have listening := outcome.elim (fun blocked => (present.2.1 blocked.2).elim) And.right
+      have empty := (present.2.2.2.listen_sync listening).2.2.1
+      rw [empty]
+      exact ⟨fun _ _ _ _ read => by simp at read, fun _ _ read => by simp at read⟩
+    · left
+      have different : slotRecordId j actual ≠ nm :=
+        fun same => other (TcpLayerTopTimersTickFrameLog.slotRecordId_eq_iff same)
+      exact ⟨otherRecords _ different, namesBefore _ present.2.2.2.in_names⟩
+  · intro n named current member notOwned
+    have ended := (postRows.closed_inc_ended n named current member notOwned).1
+    have oldNotOwned : ¬ ActiveRowOwns mem laws s l n current := by
+      rintro ⟨_, _, _, _, _, oldMatch⟩
+      rw [oldMatch.not_ended] at ended
+      cases ended
+    by_cases same : n = nm
+    · subst n
+      change current ∈ final nm at member
+      rcases handles current member with old | rfl | rfl
+      · exact Or.inl ⟨matched.in_names, by rw [prior]; exact List.mem_append_left _ old, oldNotOwned⟩
+      · exact Or.inr timedEnd
+      · exact Or.inr emptyTimed
+    · exact Or.inl ⟨namesBefore n named, by rwa [← otherRecords n same], oldNotOwned⟩
 
 /-- The restored native listener keeps the slot facts of a passive opening. -/
 theorem passive_hard_icmp_listen_slot_inv {M B E W O : Type}
