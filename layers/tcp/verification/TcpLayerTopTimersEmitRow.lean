@@ -235,12 +235,10 @@ theorem seat_syn_iss_spec {B E : Type}
     let netSpec : Network := match row.incarnation.ends.network with
       | .V4 s d => .ipv4 s.bv d.bv
       | .V6 s d => .ipv6 s.bv d.bv
-    ∃ (iss1 tsOff : U32) (start : U64) (row' : conn.Conn B E),
+    ∃ (iss1 : U32) (start : U64) (row' : conn.Conn B E),
       seat_syn_iss bR bM eR eM row key now = ok row' ∧
       start.val = seq.CYCLE.val + iss1.val ∧
       seq.CYCLE.val ≤ start.val ∧ start.val < seq.LIMIT.val - 1 ∧
-      tsOff.val = tcpTsOffset key netSpec (UInt16.ofNat row.incarnation.ends.local_port.val)
-                    (UInt16.ofNat row.incarnation.ends.remote_port.val) ∧
       (row.reopen.from_tw = false →
         UInt32.ofNat start.val =
           UInt32.ofNat (250 * now.val +
@@ -254,13 +252,13 @@ theorem seat_syn_iss_spec {B E : Type}
           iss := start, una := start, next := start, max := start, wl2 := start },
         incarnation.isn := conn.Isn.Seated,
         incarnation.send_cold :=
-          { (if row.incarnation.send_cold.urgent_active then
-              { row.incarnation.send_cold with
-                urgent := core.num.U64.saturating_add
-                  (core.num.U64.saturating_add start 1#u64)
-                  (core.num.U64.saturating_sub row.incarnation.send_cold.urgent
-                    (core.num.U64.saturating_add row.incarnation.send.iss 1#u64)) }
-            else row.incarnation.send_cold) with ts_offset := tsOff } } := by
+          if row.incarnation.send_cold.urgent_active then
+            { row.incarnation.send_cold with
+              urgent := core.num.U64.saturating_add
+                (core.num.U64.saturating_add start 1#u64)
+                (core.num.U64.saturating_sub row.incarnation.send_cold.urgent
+                  (core.num.U64.saturating_add row.incarnation.send.iss 1#u64)) }
+          else row.incarnation.send_cold } := by
   dsimp only
   unfold seat_syn_iss
   obtain ⟨iss, hiss, hissv⟩ := isn_spec key row.incarnation.ends now
@@ -362,16 +360,13 @@ theorem seat_syn_iss_spec {B E : Type}
   obtain ⟨iss1, hiss1_eq, hiss1_f, hiss1_t⟩ := hiss1_step
   rw [hiss1_eq, bind_ok]
   obtain ⟨start, hstartv, hcy, hlim, row1, hseat, hrow1_eq⟩ := seat_iss_spec bR bM eR eM row iss1
-  rw [hseat, bind_ok]
-  have hends1 : row1.incarnation.ends = row.incarnation.ends := by rw [hrow1_eq]
-  obtain ⟨tsOff, hts, htsv⟩ := ts_offset_spec key row.incarnation.ends
-  rw [hends1, hts, bind_ok]
+  rw [hseat]
   have hcy_v : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
   have hu32_start : UInt32.ofNat start.val = UInt32.ofNat iss1.val := by
     apply UInt32.ext
     simp only [UInt32.toNat_ofNat', UInt32.size, hstartv, hcy_v]
     omega
-  refine ⟨iss1, tsOff, start, _, rfl, hstartv, hcy, hlim, htsv, ?_, ?_, ?_⟩
+  refine ⟨iss1, start, row1, rfl, hstartv, hcy, hlim, ?_, ?_, hrow1_eq⟩
   · intro hftw
     rw [hu32_start, hiss1_f hftw]
     apply UInt32.ext
@@ -380,7 +375,6 @@ theorem seat_syn_iss_spec {B E : Type}
   · intro hftw
     rw [hu32_start]
     exact hiss1_t hftw
-  · rw [hrow1_eq]
 
 /-! ## 3. `output.Conn.arm_persist` and `output.Conn.hold` -/
 
@@ -781,7 +775,7 @@ theorem plan_row_result {B E : Type}
       rfl
     | true =>
       simp only [↓reduceIte] at selection
-      obtain ⟨_, _, _, seated, seatedRun, _, _, _, _, _, _, seatedEq⟩ :=
+      obtain ⟨_, _, seated, seatedRun, _, _, _, _, _, seatedEq⟩ :=
         seat_syn_iss_spec bR bM eR eM row key now
       obtain rfl := ok_inj (seatedRun.symm.trans selection)
       rw [seatedEq]

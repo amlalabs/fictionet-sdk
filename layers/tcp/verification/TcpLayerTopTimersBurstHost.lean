@@ -1621,12 +1621,9 @@ private theorem plan_row_ready {B E : Type}
       unfold seat_syn_iss at hrow1
       obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
       obtain ⟨iss1, _, hrow1⟩ := bind_ok_inv hrow1
-      obtain ⟨r_seat, hr_seat, hrow1⟩ := bind_ok_inv hrow1
-      obtain ⟨tso, _, hrow1⟩ := bind_ok_inv hrow1
-      obtain rfl := ok_inj hrow1
-      unfold user.Conn.seat_iss at hr_seat
-      simp only [lift, bind_ok] at hr_seat
-      obtain ⟨start, hstart, hr_seat⟩ := bind_ok_inv hr_seat
+      unfold user.Conn.seat_iss at hrow1
+      simp only [lift, bind_ok] at hrow1
+      obtain ⟨start, hstart, hrow1⟩ := bind_ok_inv hrow1
       have hstart_lt : start.val < seq.LIMIT.val := by
         have hv := add_ok seq.CYCLE _ start hstart
         have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; decide
@@ -1639,15 +1636,15 @@ private theorem plan_row_ready {B E : Type}
             exact Nat.mod_eq_of_lt (lt_of_lt_of_le hb (show 2 ^ UScalarTy.U32.numBits ≤ 2 ^ UScalarTy.U64.numBits by decide))
           simp [U32.numBits] at hb; omega
         omega
-      have hr_seat_eq : ∃ urg : U64, r_seat = { row with
+      have hr_seat_eq : ∃ urg : U64, row1 = { row with
             incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start },
             incarnation.isn := conn.Isn.Seated,
             incarnation.send_cold.urgent := urg } := by
-        split at hr_seat
-        · obtain ⟨_, _, hr_seat⟩ := bind_ok_inv hr_seat
-          obtain rfl := ok_inj hr_seat
+        split at hrow1
+        · obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
+          obtain rfl := ok_inj hrow1
           exact ⟨_, rfl⟩
-        · obtain rfl := ok_inj hr_seat
+        · obtain rfl := ok_inj hrow1
           exact ⟨row.send_cold.urgent, rfl⟩
       obtain ⟨urg, rfl⟩ := hr_seat_eq
       have hnot_lt_old : ¬ row.send.una.val < row.send.max.val := by
@@ -1657,20 +1654,20 @@ private theorem plan_row_ready {B E : Type}
         UScalar.eq_of_val_eq (by have hmx := congrArg UScalar.val hsyn_st.2; omega)
       have hnot_lt_iu : ¬ row.send.iss.val < row.send.una.val := by
         rw [hiss_eq]; exact lt_irrefl _
-      have hka_eq : kaDeadline ({ row with incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }, incarnation.isn := conn.Isn.Seated, incarnation.send_cold := { row.incarnation.send_cold with urgent := urg, ts_offset := tso } } : conn.Conn B E) =
+      have hka_eq : kaDeadline ({ row with incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }, incarnation.isn := conn.Isn.Seated, incarnation.send_cold.urgent := urg } : conn.Conn B E) =
           kaDeadline row := by
         unfold kaDeadline; rcases hsyn_st.1 with h1 | h1 <;> simp [h1]
-      have hut_eq : utDeadline ({ row with incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }, incarnation.isn := conn.Isn.Seated, incarnation.send_cold := { row.incarnation.send_cold with urgent := urg, ts_offset := tso } } : conn.Conn B E) =
+      have hut_eq : utDeadline ({ row with incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }, incarnation.isn := conn.Isn.Seated, incarnation.send_cold.urgent := urg } : conn.Conn B E) =
           utDeadline row := by
         unfold utDeadline
         by_cases hms : row.user_timeout_ms = seq.FAR
         · simp [hms]
         · simp only [hms, ↓reduceIte]
           rcases hsyn_st.1 with h1 | h1 <;> simp [h1, hnot_lt_old, hnot_lt_iu]
-      have hka_ex : keepAliveDeadline ({ row with incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }, incarnation.isn := conn.Isn.Seated, incarnation.send_cold := { row.incarnation.send_cold with urgent := urg, ts_offset := tso } } : conn.Conn B E) =
+      have hka_ex : keepAliveDeadline ({ row with incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }, incarnation.isn := conn.Isn.Seated, incarnation.send_cold.urgent := urg } : conn.Conn B E) =
           keepAliveDeadline row := by
         unfold keepAliveDeadline; rcases hsyn_st.1 with h1 | h1 <;> simp [h1]
-      have hut_ex : userTimeoutDeadline ({ row with incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }, incarnation.isn := conn.Isn.Seated, incarnation.send_cold := { row.incarnation.send_cold with urgent := urg, ts_offset := tso } } : conn.Conn B E) =
+      have hut_ex : userTimeoutDeadline ({ row with incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }, incarnation.isn := conn.Isn.Seated, incarnation.send_cold.urgent := urg } : conn.Conn B E) =
           userTimeoutDeadline row := by
         unfold userTimeoutDeadline
         simp only [conn.Conn.user_timeout_ms, conn.Conn.send, conn.Conn.state, conn.Conn.keep_alive_ms,

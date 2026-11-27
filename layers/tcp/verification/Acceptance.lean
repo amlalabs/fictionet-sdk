@@ -3404,8 +3404,6 @@ theorem plan_row_reopen_wit :
   rw [hst, bind_ok]
   have hu : row.send_cold.urgent_active = false := rfl
   simp only [hu, Bool.false_eq_true, ↓reduceIte, bind_ok]
-  obtain ⟨tso, htso⟩ := ts_offset_v4_ok (Array.repeat 32#usize 0#u8)
-  rw [htso, bind_ok]
   have hplan_syn : ∀ (c : conn.Conn (Slice U8) (Slice assemble.Run)),
       c.state = .SynSent → c.send.next = c.send.iss →
       output.Conn.plan asRef asMut asRefRuns asMutRuns c =
@@ -3415,7 +3413,7 @@ theorem plan_row_reopen_wit :
     change (do let o ← output.Conn.plan_syn asRef asMut asRefRuns asMutRuns c arrive.SYN; output.segment_or_nothing o) = _
     rw [output.Conn.plan_syn, ite_eq_left hnx]
     simp [output.segment_or_nothing]
-  rw [bind_ok, hplan_syn _ rfl rfl, bind_ok]
+  rw [hplan_syn _ rfl rfl, bind_ok]
   dsimp only
   rw [ite_eq_right (lt_irrefl _)]
   rw [ite_eq_right (show ¬ (0#u64 > row.now) from by decide), bind_ok]
