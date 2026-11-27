@@ -686,8 +686,7 @@ def PeerFinGoStep : Prop :=
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
-    {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool},
+    {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded},
     TcpTopRel mem laws config key s l h →
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
     RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
@@ -704,7 +703,6 @@ def PeerFinGoStep : Prop :=
     TcpSegmentRfc.Rep decoded.options arv.segment.options →
     (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false →
     (∀ x : Rx, x.arrival = arv → crossingSynAck inc.proto x = false) →
-    (ce = true → arv.ce = true) →
     network inc.pair = some net →
     m.localAddress = inc.pair.localSocket.address →
     arv.segment.header.dstPort = inc.pair.localSocket.port →
@@ -719,11 +717,13 @@ def PeerFinGoStep : Prop :=
       (TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process ceHon q samp)) →
     arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2) →
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg
+      (runSack c decoded sg arv.ce) (runSackLen c decoded sg arv.ce) = ok (.Go, c2) →
     arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
-        ok (arrive.Reply.None, c') →
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes
+      (runSack c decoded sg arv.ce) (runSackLen c decoded sg arv.ce)
+      (if sackUsed c decoded sg arv.ce then arv.ce else false) = ok (arrive.Reply.None, c') →
     s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now →
     s'.owed = s.owed → s'.owed_start = s.owed_start → s'.owed_len = s.owed_len →
     s'.key = s.key → s'.turn = s.turn →
@@ -758,8 +758,7 @@ def PeerFinGoInputs : Prop :=
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
-    {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool},
+    {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded},
     TcpTopRel mem laws config key s l h →
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
     RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
@@ -776,7 +775,6 @@ def PeerFinGoInputs : Prop :=
     TcpSegmentRfc.Rep decoded.options arv.segment.options →
     (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false →
     (∀ x : Rx, x.arrival = arv → crossingSynAck inc.proto x = false) →
-    (ce = true → arv.ce = true) →
     network inc.pair = some net →
     m.localAddress = inc.pair.localSocket.address →
     arv.segment.header.dstPort = inc.pair.localSocket.port →
@@ -791,11 +789,13 @@ def PeerFinGoInputs : Prop :=
       (TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process ceHon q samp)) →
     arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2) →
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg
+      (runSack c decoded sg arv.ce) (runSackLen c decoded sg arv.ce) = ok (.Go, c2) →
     arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
-        ok (arrive.Reply.None, c') →
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes
+      (runSack c decoded sg arv.ce) (runSackLen c decoded sg arv.ce)
+      (if sackUsed c decoded sg arv.ce then arv.ce else false) = ok (arrive.Reply.None, c') →
     s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now →
     s'.owed = s.owed → s'.owed_start = s.owed_start → s'.owed_len = s.owed_len →
     s'.key = s.key → s'.turn = s.turn →
@@ -870,14 +870,14 @@ def PeerFinGoInputs : Prop :=
 `procOut_of_adv`. -/
 theorem peerFinGoStep_of_inputs (inputs : PeerFinGoInputs) : PeerFinGoStep := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
-    bytes netR decoded sack sack_len ce
-    hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc hnc hce
+    bytes netR decoded
+    hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc hnc
     hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun hclk howed hstart hlen
     hkey hturn hrepo hadvo hdm hda hcnt hother hat
   obtain ⟨q, samp, optRtt, optUrg, optCong, emitCwndRed, rs, hrq, hsamp, hfresh, hsettled,
     hurg_ok, hurg_new, hreact, hrs, hstep, gen, ends, hnc', hnl', clk, defbit, adv, hnone, hsome, hok⟩ :=
     inputs hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc
-      hnc hce hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun hclk
+      hnc hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun hclk
       howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
   have hnss : c.state ≠ .SynSent := (open_data_state_ne hst).2.2.2.2
@@ -1444,7 +1444,7 @@ theorem peerFin_arrival_quiet {M Bf Rn Rw Ow : Type}
       change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back' (some final)) i = _
       rw [eread']; simp
     obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ := go (m := m) rel1b hR hRows hNb hDue hslot1b
-      openRow hcs_eq hmatch env hnow0 hrecv hdec hseg rfl hrep hdisc hnc hce' hnet_pair hloc_a.symm
+      openRow hcs_eq hmatch env hnow0 hrecv hdec hseg rfl hrep hdisc hnc hnet_pair hloc_a.symm
       hloc_port hrem_port (fun hr => absurd hr (by simp [arv, dgArrival]))
       hverd.1 hverd.2 hflags.1 hflags.2.1 hflags.2.2 hfin_arv hnd hact
       hgo hrun hclk' rfl rfl rfl rfl rfl hrep' hadv' rfl rfl hcnt' hother' hat'
