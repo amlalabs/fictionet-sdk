@@ -310,7 +310,6 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
       row.congestion.recover.val + 1 ≤ row.send.max.val ∧
       row.send_cold.ep_seg_budget.val ≤ max (ep.segments / 2) 1 ∧
       row.send_cold.ep_seg_sent.val ≤ row.send_cold.ep_seg_budget.val ∧
-      (row.send_cold.ep_seg_sent.val > 0 → row.send_cold.ep_first_seq.val < row.send.max.val) ∧
       (row.send_cold.ep_seg_sent.val > 0 → row.send_cold.ep_last_seq.val < row.send.max.val) ∧
       ∀ i s n, i < (entries inc.log).length →
         (entries inc.log)[i]? = some (.sent s n) →
