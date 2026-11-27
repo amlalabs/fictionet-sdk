@@ -643,6 +643,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAdvReact
 -- Phase 2 Data: the congestion state, its record and cong_sync after an advancing ACK.
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAdvCong
+@[default_target] lean_lib TcpLayerTopDataGeneralGoProcAlive
 
 -- Phase 1 SYN-RECEIVED arrival (Claude worker tcp-pw-synrecv), merged for its reset lemmas.
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextArrive
