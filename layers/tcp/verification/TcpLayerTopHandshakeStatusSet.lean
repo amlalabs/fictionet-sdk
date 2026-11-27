@@ -2924,7 +2924,7 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           exact hRel.no_wire_close.append (NoWireClose.conn (by intro _ equal; cases equal))
         open_first := by
           rw [hthl]
-          exact hRel.open_first.append (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal))
+          exact hRel.open_first.append (NoActiveOpen.conn hnot_act)
         clock_inv := hclock'
         host_queue :=
           { owed_match := by
