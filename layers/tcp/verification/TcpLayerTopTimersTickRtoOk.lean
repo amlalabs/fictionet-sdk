@@ -1220,7 +1220,8 @@ private theorem previous_loss_backoff {l : List (CallsEv Msg)} {nm : Nat}
     (flight : r.send.max.val - r.send.una.val ≤ 1073741826)
     (una : row.send.una = r.send.una) (loss : LossWindowBackoff r row)
     (episodeSpan : r.congestion.recovery = .Fast →
-      r.send.max.val + max r.send_cold.loss_flight.val 1 - (r.congestion.recover.val + 1) < 2147483648) :
+      r.send.max.val + max r.send_cold.loss_flight.val 1 - (r.congestion.recover.val + 1) < 2147483648)
+    (savedFlight : r.congestion.recovery = .Fast → r.send_cold.loss_flight.val ≤ 1073741821) :
     rowPreviousLoss row (Inc.appendOwn inc ((rtoEntries inc r row.congestion clk).map Ev.entry)) := by
   let es := rtoEntries inc r row.congestion clk
   obtain ⟨_, _, _, _, _, wasFast, wasRecovering, activeEpisode, _, _, _, oldHistory⟩ :=
@@ -1254,6 +1255,7 @@ private theorem previous_loss_backoff {l : List (CallsEv Msg)} {nm : Nat}
     obtain ⟨recover, oldFlight, unaRecover, recoverMax, _⟩ := activeEpisode active oldEpisode
     obtain ⟨start, finish⟩ := loss.2.1 fast
     have window := episodeSpan fast
+    have saved := savedFlight fast
     have liftLimit : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
     have farLimit := TcpLayerTopTimersTickRow.seq_FAR_nat
     have startBelow : r.congestion.recover.val + 1 ≤ seq.FAR.val := by omega
@@ -1262,7 +1264,7 @@ private theorem previous_loss_backoff {l : List (CallsEv Msg)} {nm : Nat}
     rw [Nat.min_eq_left endBelow] at finish
     have positiveSpan : 1 ≤ max r.send_cold.loss_flight.val 1 := Nat.le_max_right _ _
     have nxt := (hrm.snd_sync four hasSent).2.2.1
-    refine ⟨?_, start ▸ recover.symm, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, start ▸ recover.symm, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro empty
       rw [empty] at finish
       have zero : (0#u64 : U64).val = 0 := rfl
@@ -1274,6 +1276,8 @@ private theorem previous_loss_backoff {l : List (CallsEv Msg)} {nm : Nat}
     · rw [una]
       omega
     · omega
+    · rw [una]
+      omega
     · rw [una]
       omega
 
@@ -1691,6 +1695,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     have episode := congrArg Prod.fst episodes
     have savedLoss := previous_loss_backoff (clk := clk) hrm four establishedBefore hasSent maxBelow flight
       una loss (episodeSpan establishedBefore)
+      (fun fast => saved_flight_from_log hrm valid four establishedBefore fast)
     have receives : rxs (Inc.appendOwn inc (es.map Ev.entry)).proto = rxs inc.proto := by
       rw [protoAfter, rxs_cw]
     have repairHistory : rowRepairHistory row (Inc.appendOwn inc (es.map Ev.entry)) :=

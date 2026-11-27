@@ -380,9 +380,9 @@ def topDeps (c : _root_.Link.Calls.Config) : LinkLayerTop.TopDeps c where
   rank_next_due_le := fun hown hd => LinkLayerWakeProgress.wakeRank_next_due_le hown hd
   rank_request_header_none_le := fun inv hreq =>
     LinkLayerWakeProgress.wakeRank_request_header_none_le inv hreq
-  prepare_none_not_overdue := fun now inv inv' hprep hclean =>
+  prepare_none_not_overdue := fun now inv cap inv' hprep hclean =>
     ⟨hclean.1,
-      LinkLayerWakeProgress.prepare_none_not_overdue inv inv' hprep hclean.1 hclean.2.1,
+      LinkLayerWakeProgress.prepare_none_not_overdue inv cap inv' hprep hclean.1 hclean.2.1,
       hclean.2.2⟩
   wake_step_progress := fun now s' s'' w inv hsol hprep hpull hwake hw_ne hhalf =>
     LinkLayerWakeProgress.wake_step_progress now s' s'' w inv hsol hprep hpull hwake hw_ne hhalf

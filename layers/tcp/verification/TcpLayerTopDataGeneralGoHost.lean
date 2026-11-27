@@ -1010,8 +1010,9 @@ theorem advancing_ack_karn_sample_history {B E : Type}
 #print axioms advancing_ack_karn_sample_history
 
 open TcpLayerTopCloseArriveAckSpec TcpLayerTopDataProcBurst in
-/-- Match an advancing timestamp sample to an earlier sent echo with a
-certified age within one wire clock period. -/
+/-- An advancing timestamp sample is the decision's own sample (RFC 7323
+section 4.1: the timestamp clock less the echoed TSecr), with its age below
+2^31. -/
 theorem advancing_ack_timestamp_sample_history {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -1026,18 +1027,14 @@ theorem advancing_ack_timestamp_sample_history {B E : Type}
     (shift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     (decode : SegRel seg arv.segment) (noSyn : arv.segment.header.flags.syn = false)
     (isAck : arv.segment.header.flags.ack = true)
-    (arrival : x.arrival = arv) (process : x.d.action = .process) (clock : x.t = c.now.val)
+    (arrival : x.arrival = arv) (process : x.d.action = .process)
     (run : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sackLen = ok (.Go, after))
     (lifted : seq.lift_seq c.send.una seg.ack = ok ack) (advancing : c.send.una.val < ack.val)
-    {value echo : U32} {i : Nat} {sent : Tx} {more : SendMore} {sentStamp : UInt32 × UInt32}
+    {value echo : U32}
     (enabled : c.agreed.stamps = .On) (stamps : seg.stamps = some (value, echo))
     (negotiated : tsOkNow inc.agreed inc.proto = true)
-    (index : i < (entries inc.log).length) (entry : (entries inc.log)[i]? = some (.sent sent more))
-    (sentHasStamp : sentStamp ∈ sent.seg.tsValues)
-    (echoMatches : UInt32.ofNat echo.val = sentStamp.1)
-    (encoded : sentStamp.1 = UInt32.ofNat sent.t + UInt32.ofNat c.send_cold.ts_offset.val)
-    (chronology : sent.t ≤ x.t) (fresh : x.t - sent.t < 4294967296)
     (tsval : conn.Conn.tx_tsval iR iM eR eM c = ok tv)
+    (ticks : x.d.rttSampleTicks = some (UInt32.ofNat (core.num.U32.wrapping_sub tv echo).val))
     (selected : ackRttSample c seg.stamps ack tv = some sample) :
     NativeReceiveRttSample c after inc x sample env.rtt_valid := by
   obtain ⟨_, _, ackNew, marker, observation⟩ :=
@@ -1051,22 +1048,16 @@ theorem advancing_ack_timestamp_sample_history {B E : Type}
     have off := (marker.2.2 active).2.2
     rw [enabled] at off
     cases off
-  have rxStamp : (UInt32.ofNat value.val, UInt32.ofNat echo.val) ∈ x.seg.tsValues := by
-    change (UInt32.ofNat value.val, UInt32.ofNat echo.val) ∈ x.arrival.segment.tsValues
-    rw [arrival]
-    apply List.mem_of_head?
-    exact (by simpa only [stamps, Option.map_some] using decode.stamps.symm)
   by_cases accepted : (core.num.U32.wrapping_sub tv echo).val < 2147483648
   · simp only [ackRttSample, enabled, stamps, accepted, ↓reduceIte, Option.some.injEq] at selected
     subst sample
-    have elapsed := ack_timestamp_elapsed iR iM eR eM c tsval (echoMatches.trans encoded)
-      (by rw [← clock]; exact chronology)
-    rw [← clock, Nat.mod_eq_of_lt fresh] at elapsed
+    have hval : (UInt32.ofNat (core.num.U32.wrapping_sub tv echo).val).toNat =
+        (core.num.U32.wrapping_sub tv echo).val := by
+      rw [UInt32.toNat_ofNat', Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le accepted (by decide))]
     refine ⟨update, ⟨Nat.zero_le _, Or.inl rfl⟩, cleared, ackNew, Or.inr
-      ⟨negotiated, i, sent, more, index, entry, ?_,
-        (UInt32.ofNat value.val, UInt32.ofNat echo.val), rxStamp, sentStamp, sentHasStamp, echoMatches⟩⟩
-    change (core.num.U32.wrapping_sub tv echo).val - 0 = x.t - sent.t
-    rwa [Nat.sub_zero]
+      ⟨negotiated, _, ticks, by rw [hval]; exact accepted, ?_⟩⟩
+    change (core.num.U32.wrapping_sub tv echo).val - 0 = _
+    rw [Nat.sub_zero, hval]
   · have rejected : ackRttSample c seg.stamps ack tv = none := by
       simp only [ackRttSample, enabled, stamps, accepted, ↓reduceIte]
     rw [rejected] at selected

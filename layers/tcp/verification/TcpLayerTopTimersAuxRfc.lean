@@ -453,12 +453,11 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
       obtain ⟨j, y, n, hjk, htrig, hnrtt, hacks, hdisj⟩ := hRttSamp k tk r hk
       refine ⟨j, y, n, hjk, by rwa [List.take_append_of_le_length (by omega)],
         by rwa [List.take_append_of_le_length (by omega)], by rwa [List.take_append_of_le_length (by omega)], ?_⟩
-      rcases hdisj with ⟨i, s, o, hij, hi, hss, hout, hr, honce⟩ | ⟨hts, i, s, o, hij, hi, hr, htsm⟩
+      rcases hdisj with ⟨i, s, o, hij, hi, hss, hout, hr, honce⟩ | ⟨hts, hticks⟩
       · exact Or.inl ⟨i, s, o, hij, by rwa [List.getElem?_append_left (by omega)],
           by rwa [List.take_append_of_le_length (by omega)], by rwa [List.take_append_of_le_length (by omega)], hr,
           by rwa [List.take_append_of_le_length (by omega)]⟩
-      · exact Or.inr ⟨by rwa [List.take_append_of_le_length (by omega)], i, s, o, hij,
-          by rwa [List.getElem?_append_left (by omega)], hr, htsm⟩
+      · exact Or.inr ⟨by rwa [List.take_append_of_le_length (by omega)], hticks⟩
     -- RttPerRttOk
     · intro i j s n r m' hij _ hi hj hss honce hout hsampling
       have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv r m')

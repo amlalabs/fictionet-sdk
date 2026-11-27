@@ -415,15 +415,14 @@ private theorem endpointTraceUntimed_and_noPending_append2_icmp
       refine ⟨j, x, m, hjk, by rwa [take_append2_le tr e1 e2 (by omega)],
         by rwa [take_append2_le tr e1 e2 (by omega)],
         by rwa [take_append2_le tr e1 e2 (by omega)], ?_⟩
-      rcases hdisj with ⟨i, s, n, hij, hi, hss, hout, hr, honce⟩ | ⟨hts, i, s, n, hij, hi, hr, htsm⟩
+      rcases hdisj with ⟨i, s, n, hij, hi, hss, hout, hr, honce⟩ | ⟨hts, hticks⟩
       · left
         exact ⟨i, s, n, hij, by rwa [getElem?_append2_lt (by omega)],
           by rwa [take_append2_le tr e1 e2 (by omega)],
           by rwa [take_append2_le tr e1 e2 (by omega)], hr,
           by rwa [take_append2_le tr e1 e2 (by omega)]⟩
       · right
-        exact ⟨by rwa [take_append2_le tr e1 e2 (by omega)],
-          i, s, n, hij, by rwa [getElem?_append2_lt (by omega)], hr, htsm⟩
+        exact ⟨by rwa [take_append2_le tr e1 e2 (by omega)], hticks⟩
     -- RttPerRttOk
     · intro i j s n x m hij _ hi hj hss honce hout hsampling
       have hjlt := lt_of_getElem?_append2_ne hj (hne_recv x m).1.symm (hne_recv x m).2.symm

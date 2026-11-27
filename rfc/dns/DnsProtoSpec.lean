@@ -65,6 +65,7 @@ their existing status.
 | 2181 8 | Send TTLs with sign bit zero; receive high-bit TTL as zero; never extend cache lifetime | `SenderRules`, `RR.ttl`, `RR.TtlReadingAllowed`, `CacheCurrent`, `CacheServes` |
 | 2181 9 | TC exactly for omitted required data; omit optional sets whole; discard TC data and retry larger transport | `NeededInResponse`, `Truncation`, `UdpTruncation`, `TcpTruncation`, `TcReplyHandling` |
 | 2181 10.1 | One canonical target per alias; no ordinary data alongside CNAME | `CnameExclusive` |
+| 1034 4.3.2 step 3a; 4592 3.3.3; 2181 10.1; 4035 2.5 | A SIG, KEY, NXT, RRSIG or NSEC query at a name or wildcard owning that RRset beside a CNAME is answered from it; the CNAME is neither copied nor followed | `BesideCnameType`, `BesideCnameAnswers`, `ZoneAnswerComplete`, `ZoneWildcardRules` |
 | 2181 10.2, 10.3 | PTR, NS and MX targets are not aliases; NS/MX targets have addresses | `TargetsNotAliases`, `NsMxTargetsHaveAddresses`, `targetRequirements`, `TargetRules`, `ExternalTargetsValid` |
 | 2181 11 | Accept arbitrary label octets within length limits; refuse label content only by explicit configuration | `Label.Valid`, `Name.Valid`, `BinaryLabelLoadPolicy` |
 | 9471 3.1, 3.2 | Referrals include all in-domain glue or set TC; omitted sibling glue alone may leave TC clear (the choice taken) | `InDomainGlue`, `NeededInResponse`, `RequiredPart`, `Truncation` |
@@ -9815,6 +9816,69 @@ def ZoneResponseTtl (z : Zone) (configured : List RR) (source sent : RR) : Prop 
   sent.ttlRaw.val = source.ttl ∧ sent.ttlRaw.val ≤ maxTtl
 
 /- RFC text (verbatim):
+RFC 2181 10.1:
+  An alias name (label of a CNAME record) may,
+  if DNSSEC is in use, have SIG, NXT, and KEY RRs, but may have no
+  other data.
+
+RFC 4035 2.5:
+  If a CNAME RRset is present at a name in a signed zone, appropriate
+  RRSIG and NSEC RRsets are REQUIRED at that name.  A KEY RRset at that
+  name for secure dynamic update purposes is also allowed ([RFC3007]).
+  Other types MUST NOT be present at that name.
+-/
+/-- The TYPEs that may be at a CNAME's owner beside it: SIG (24), KEY (25)
+and NXT (30) by RFC 2181 10.1, RRSIG (46) and NSEC (47) by RFC 4035 2.5
+(the same TYPEs `CnameExclusive` lets beside a CNAME). -/
+def BesideCnameType (t : Nat) : Prop := t = 24 ∨ t = 25 ∨ t = 30 ∨ t = 46 ∨ t = 47
+
+instance (t : Nat) : Decidable (BesideCnameType t) := by
+  unfold BesideCnameType; exact inferInstance
+
+/- RFC text (verbatim):
+RFC 1034 4.3.2:
+           If the data at the node is a CNAME, and QTYPE doesn't
+           match CNAME, copy the CNAME RR into the answer section
+           of the response, change QNAME to the canonical name in
+           the CNAME RR, and go back to step 1.
+
+           Otherwise, copy all RRs which match QTYPE into the
+           answer section and go to step 6.
+
+RFC 4592 3.3.3:
+   The change is to add the following text to part 'c' prior to the
+   instructions to "go to step 6":
+
+      If the data at the source of synthesis is a CNAME, and QTYPE
+      doesn't match CNAME, copy the CNAME RR into the answer section of
+      the response changing the owner name to the QNAME, change QNAME to
+      the canonical name in the CNAME RR, and go back to step 1.
+
+RFC 4592 4.7:
+   Wildcard domain names in DNSSEC signed zones will have an NSEC RRSet.
+   Synthesis of these records will only occur when the query exactly
+   matches the record.
+
+RFC 4592 4.8:
+   RRSIG records will be present at a wildcard domain name in a signed
+   zone and will be synthesized along with data sought in a query.
+-/
+/-- RFC 1034 4.3.2 step 3a "Otherwise" and RFC 4592 3.3.3: the data at node
+`n` (a name, or a wildcard's source of synthesis) of `configured` in class
+`cls` is not only a CNAME for QTYPE `qt`: `qt` is a TYPE that may be beside
+a CNAME (`BesideCnameType`) and `n` owns an RR of that TYPE. The RRs that
+match QTYPE are then copied into the answer and the search goes to step 6:
+the CNAME at `n` is neither copied nor followed, as an RRSIG or NSEC query
+at a signed alias is answered with that RRset (RFC 4592 4.7, 4.8). -/
+def BesideCnameAnswers (cls : Fin (2 ^ 16)) (configured : List RR) (qt : Nat) (n : Name) : Prop :=
+  BesideCnameType qt ∧
+    ∃ a ∈ configured, a.rclass = cls ∧ Name.Equiv a.name n ∧ a.type.val = qt
+
+instance (cls : Fin (2 ^ 16)) (configured : List RR) (qt : Nat) (n : Name) :
+    Decidable (BesideCnameAnswers cls configured qt n) := by
+  unfold BesideCnameAnswers Name.Equiv; exact inferInstance
+
+/- RFC text (verbatim):
 RFC 2181 5.1:
   A query for a specific (or non-specific) label, class, and type, will
   always return all records in the associated RRSet - whether that be
@@ -9882,9 +9946,14 @@ RFC 3596 2.3: when answering from this authoritative zone:
   NXDOMAIN (RFC 2308 2.1 Type 2, RFC 6604 3);
 * whenever QTYPE is neither CNAME nor ANY and a reached in-zone name owns a
   CNAME in `configured`, that CNAME MUST be copied into `full.answer`
-  (RFC 1034 4.3.2 step 3a);
+  (RFC 1034 4.3.2 step 3a), unless the name's data is not only a CNAME for
+  QTYPE (`BesideCnameAnswers`, step 3a "Otherwise");
 * on NOERROR, every directly selected RR at each reached terminal in-zone name
-  is returned in `full.answer`.
+  is returned in `full.answer`; a name whose QTYPE RRset is beside its CNAME
+  (`BesideCnameAnswers`) is terminal;
+* on NOERROR or NXDOMAIN, the CNAME of such a name is not in `full.answer`
+  (step 3a "Otherwise, copy all RRs which match QTYPE into the answer section
+  and go to step 6").
 
 The per-name rules skip the zone's origin when `parentDs` holds: a DS query
 there whose RRset a served zone above the cut holds (RFC 4035 3.1.4.1,
@@ -9906,30 +9975,42 @@ def ZoneAnswerComplete (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR)
       (∃ r ∈ configured, r.rclass = cls ∧ Name.AtOrBelow r.name z.origin ∧
         Name.AtOrBelow r.name n) →
       (qn.qtype.val = RRType.cname ∨ qn.qtype.val = RRType.any ∨
-        ¬ ∃ c ∈ configured, c.rclass = cls ∧ Name.Equiv c.name n ∧
-          c.type.val = RRType.cname) →
+        (¬ ∃ c ∈ configured, c.rclass = cls ∧ Name.Equiv c.name n ∧
+          c.type.val = RRType.cname) ∨
+        BesideCnameAnswers cls configured qn.qtype.val n) →
       full.rcode ≠ Rcode.nxDomain) ∧
   -- RFC 1034 4.3.2 step 3a: if a reached in-zone node owns a CNAME and QTYPE
-  -- is neither CNAME nor ANY, copy that CNAME RR into the answer section.
+  -- is neither CNAME nor ANY, copy that CNAME RR into the answer section,
+  -- unless the node's data is not only a CNAME for QTYPE ("Otherwise").
   ((full.rcode = Rcode.noError ∨ full.rcode = Rcode.nxDomain) →
     ∀ qn ∈ q.question, (qn.qclass = cls ∨ qn.qclass.val = RRClass.any) →
       qn.qtype.val ≠ RRType.cname → qn.qtype.val ≠ RRType.any →
       ∀ n, AnswerName qn full.answer cls n → (z.Contains n ∧ ¬ (parentDs ∧ Name.Equiv n z.origin)) →
         ∀ c ∈ configured, c.rclass = cls → Name.Equiv c.name n → c.type.val = RRType.cname →
+          ¬ BesideCnameAnswers cls configured qn.qtype.val n →
           ∃ x ∈ full.answer, SameRR x c) ∧
   (full.rcode = Rcode.noError → ∀ qn ∈ q.question,
     (qn.qclass = cls ∨ qn.qclass.val = RRClass.any) →
     ∀ n, AnswerName qn full.answer cls n → (z.Contains n ∧ ¬ (parentDs ∧ Name.Equiv n z.origin)) →
       -- RFC 1034 section 4.3.2 step 3a restarts the search at a CNAME
-      -- target unless the question selects the CNAME itself. Step 3b's
-      -- direct RR selection applies otherwise. SIG/KEY/NXT may coexist
-      -- with a CNAME (RFC 2181 section 10.1); their presence must not
-      -- turn that restart into a direct answer requirement.
+      -- target unless the question selects the CNAME itself or the node's
+      -- data is not only a CNAME for QTYPE: SIG/KEY/NXT (RFC 2181 section
+      -- 10.1) or RRSIG/NSEC (RFC 4035 section 2.5) of QTYPE beside the
+      -- CNAME, where RFC 1034 4.3.2 step 3a goes on: "Otherwise, copy all
+      -- RRs which match QTYPE".
       (qn.qtype.val = RRType.cname ∨ qn.qtype.val = RRType.any ∨
-        ¬ ∃ c ∈ configured, c.rclass = cls ∧ Name.Equiv c.name n ∧
-          c.type.val = RRType.cname) →
+        (¬ ∃ c ∈ configured, c.rclass = cls ∧ Name.Equiv c.name n ∧
+          c.type.val = RRType.cname) ∨
+        BesideCnameAnswers cls configured qn.qtype.val n) →
       ∀ a ∈ configured, a.rclass = cls → Name.Equiv a.name n →
-        QuestionSelectsType qn.qtype.val a.type.val → ∃ x ∈ full.answer, SameRR x a)
+        QuestionSelectsType qn.qtype.val a.type.val → ∃ x ∈ full.answer, SameRR x a) ∧
+  -- RFC 1034 4.3.2 step 3a "Otherwise ... go to step 6": at a node whose
+  -- QTYPE RRset is beside its CNAME, the CNAME is neither copied nor followed.
+  ((full.rcode = Rcode.noError ∨ full.rcode = Rcode.nxDomain) →
+    ∀ qn ∈ q.question, (qn.qclass = cls ∨ qn.qclass.val = RRClass.any) →
+      ∀ n, AnswerName qn full.answer cls n → (z.Contains n ∧ ¬ (parentDs ∧ Name.Equiv n z.origin)) →
+        BesideCnameAnswers cls configured qn.qtype.val n →
+        ∀ x ∈ full.answer, x.rclass = cls → Name.Equiv x.name n → x.type.val ≠ RRType.cname)
 
 /- RFC text (verbatim):
 RFC 1034 4.3.3:
@@ -10260,7 +10341,9 @@ answer's CNAME chain (`AnswerName qn full.answer cls n`):
   - if `WildcardSource` matches `src`, non-CNAME wildcard matches forbid
     `NXDOMAIN`, NOERROR answers synthesize every matching RR (and wildcard CNAMEs)
     at `n`, and even an `NXDOMAIN` after a wildcard CNAME must include the
-    synthesized CNAME;
+    synthesized CNAME; when the QTYPE's RRset is beside the wildcard's CNAME
+    (`BesideCnameAnswers`, RFC 4592 3.3.3), the CNAME is neither synthesized
+    nor followed;
   - if no wildcard matches, `full.rcode = Rcode.nxDomain ∧ full.header.aa = true`
     (RFC 1034 4.3.2 step 3c, RFC 2308 2.1 Type 2, RFC 6604 3);
 * when `n` exists: if `n` is terminal (not a followed CNAME), `full.rcode ≠ Rcode.nxDomain`,
@@ -10299,13 +10382,22 @@ def ZoneWildcardRules (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR)
       (¬ z.NameExists cls configured n → ¬ z.DnameMatch cls configured n →
         ((∃ src, WildcardSource z cls configured n src ∧
             (qn.qtype.val = RRType.cname ∨ qn.qtype.val = RRType.any ∨
-              ¬ ∃ c ∈ configured, c.rclass = cls ∧ Name.Equiv c.name src ∧
-                c.type.val = RRType.cname)) →
+              (¬ ∃ c ∈ configured, c.rclass = cls ∧ Name.Equiv c.name src ∧
+                c.type.val = RRType.cname) ∨
+              BesideCnameAnswers cls configured qn.qtype.val src)) →
           full.rcode ≠ Rcode.nxDomain) ∧
+        -- RFC 4592 3.3.3: the wildcard's CNAME is copied unless the data at
+        -- the source of synthesis is not only a CNAME for QTYPE.
         (∀ src, WildcardSource z cls configured n src → full.rcode = Rcode.noError →
           ∀ a ∈ configured, a.rclass = cls → Name.Equiv a.name src →
             (QuestionSelectsType qn.qtype.val a.type.val ∨ a.type.val = RRType.cname) →
+            (a.type.val = RRType.cname → ¬ BesideCnameAnswers cls configured qn.qtype.val src) →
             ∃ x ∈ full.answer, SameRR x { a with name := n }) ∧
+        -- RFC 1034 4.3.2 step 3a "Otherwise" with RFC 4592 3.3.3: a wildcard
+        -- whose QTYPE RRset is beside its CNAME gives no CNAME owned by `n`.
+        (∀ src, WildcardSource z cls configured n src → full.rcode = Rcode.noError →
+          BesideCnameAnswers cls configured qn.qtype.val src →
+          ∀ x ∈ full.answer, x.rclass = cls → Name.Equiv x.name n → x.type.val ≠ RRType.cname) ∧
         (∀ src, WildcardSource z cls configured n src → full.rcode = Rcode.nxDomain →
           qn.qtype.val ≠ RRType.cname → qn.qtype.val ≠ RRType.any →
           ∀ c ∈ configured, c.rclass = cls → Name.Equiv c.name src →
@@ -10315,8 +10407,9 @@ def ZoneWildcardRules (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR)
           full.rcode = Rcode.nxDomain ∧ full.header.aa = true)) ∧
       (z.NameExists cls configured n →
         ((qn.qtype.val = RRType.cname ∨ qn.qtype.val = RRType.any ∨
-            ¬ ∃ c ∈ configured, c.rclass = cls ∧ Name.Equiv c.name n ∧
-              c.type.val = RRType.cname) →
+            (¬ ∃ c ∈ configured, c.rclass = cls ∧ Name.Equiv c.name n ∧
+              c.type.val = RRType.cname) ∨
+            BesideCnameAnswers cls configured qn.qtype.val n) →
           full.rcode ≠ Rcode.nxDomain) ∧
         ∀ x ∈ full.answer, Name.Equiv x.name n → x.rclass = cls →
           (∃ a ∈ configured, SameRR a x) ∨ (∃ d ∈ configured, CnameSynthesizable d x))
@@ -12104,9 +12197,10 @@ RFC 4035 2.5:
 answer has the requested type at a name reached from every question. CNAME-only
 answers to another QTYPE may instead precede a referral or a negative SOA.
 A non-CNAME RR whose owner has a CNAME in the answer does not end the answer:
-step 3a follows the CNAME at that node whatever else is there, and the types
-that may sit beside a CNAME (SIG, KEY, NXT, RRSIG, NSEC: RFC 2181 10.1, RFC
-4035 2.5, copied with a wildcard's CNAME by RFC 4592 3.3.1) end nothing. -/
+that CNAME was copied, so step 3a followed it, and the types that may sit
+beside a CNAME (SIG, KEY, NXT, RRSIG, NSEC: RFC 2181 10.1, RFC 4035 2.5)
+end nothing there. A node whose QTYPE RRset is beside its CNAME answers
+without the CNAME (`BesideCnameAnswers`), so that RRset ends the answer. -/
 def TerminalAnswer (q full : Message) (cls : Fin (2 ^ 16)) : Prop :=
   ∀ qn ∈ q.question, (qn.qclass = cls ∨ qn.qclass.val = RRClass.any) → ∃ r ∈ full.answer,
     r.rclass = cls ∧
@@ -19166,10 +19260,11 @@ example : AuthorityRequired sampleQuery (sampleFull [] [sampleSoa] 3 true) sampl
     sampleFull, sampleAlias, sampleNs, sampleSoa, RRType.any, RRType.mailb,
     RRType.maila, RRType.mb, RRType.mg, RRType.mr, RRType.md, RRType.mf]
 
-/-! RFC 1034 4.3.2 step 3a and RFC 4035 2.5: a query for `a` RRSIG where
-`a` is covered by a wildcard that owns a CNAME to `t` and an RRSIG. The
-wildcard's RRs the QTYPE selects and its CNAME are copied with owner `a`
-(RFC 4592 3.3.1), and the CNAME is followed; `t` is a zone cut. -/
+/-! RFC 1034 4.3.2 step 3a and RFC 4035 2.5: a query for `a` RRSIG answered
+with an RRSIG and a CNAME to `t`, both owned by `a`; `t` is a zone cut.
+`TerminalAnswer` reads the answer as given: a CNAME in it was followed. The
+zone rules decide whether the CNAME belongs there (`BesideCnameAnswers`: an
+RRSIG beside the CNAME at the node answers without it). -/
 
 private def sigQuery : Message := ⟨sampleHeader, [⟨[[97]], 46, 1⟩], [], [], []⟩
 private def sigA : RR := ⟨[[97]], 46, 1, 60, .unknown [0]⟩

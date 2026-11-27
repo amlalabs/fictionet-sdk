@@ -496,12 +496,11 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
       obtain ⟨j, x, m, hjk, htrig, hnrtt, hacks, hdisj⟩ := hRttSamp k tk r hk
       refine ⟨j, x, m, hjk, by rwa [List.take_append_of_le_length (by omega)],
         by rwa [List.take_append_of_le_length (by omega)], by rwa [List.take_append_of_le_length (by omega)], ?_⟩
-      rcases hdisj with ⟨i, s, n, hij, hi, hss, hout, hr, honce⟩ | ⟨hts, i, s, n, hij, hi, hr, htsm⟩
+      rcases hdisj with ⟨i, s, n, hij, hi, hss, hout, hr, honce⟩ | ⟨hts, hticks⟩
       · exact Or.inl ⟨i, s, n, hij, by rwa [List.getElem?_append_left (by omega)],
           by rwa [List.take_append_of_le_length (by omega)], by rwa [List.take_append_of_le_length (by omega)], hr,
           by rwa [List.take_append_of_le_length (by omega)]⟩
-      · exact Or.inr ⟨by rwa [List.take_append_of_le_length (by omega)], i, s, n, hij,
-          by rwa [List.getElem?_append_left (by omega)], hr, htsm⟩
+      · exact Or.inr ⟨by rwa [List.take_append_of_le_length (by omega)], hticks⟩
     -- RttPerRttOk
     · intro i j s n x m hij _ hi hj hss honce hout hsampling
       have hjlt := lt_of_getElem?_append_ne hj (fun y hy => hne_recv y hy x m)

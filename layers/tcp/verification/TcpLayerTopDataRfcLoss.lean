@@ -219,15 +219,14 @@ theorem endpointTraceUntimed_snoc_lossDetected {Secret : Type}
     · rw [take_snoc_of_le (Nat.le_of_lt hltk)]; exact htrig
     · rw [take_snoc_of_le (Nat.le_of_lt hltk)]; exact hno
     · rw [take_snoc_of_le (by omega)]; exact hacks
-    · rcases hdisj with ⟨i, s, n, hij, hi, hss, hocc, hdt, hok⟩ | ⟨hts, i, s, n, hij, hi, hdt, hech⟩
+    · rcases hdisj with ⟨i, s, n, hij, hi, hss, hocc, hdt, hok⟩ | ⟨hts, hticks⟩
       · left
         refine ⟨i, s, n, hij, by rw [getElem?_snoc_lt (by omega)]; exact hi,
           by rw [take_snoc_of_le (by omega)]; exact hss,
           by rw [take_snoc_of_le (by omega)]; exact hocc,
           hdt, by rw [take_snoc_of_le (by omega)]; exact hok⟩
       · right
-        exact ⟨by rw [take_snoc_of_le (by omega)]; exact hts,
-          i, s, n, hij, by rw [getElem?_snoc_lt (by omega)]; exact hi, hdt, hech⟩
+        exact ⟨by rw [take_snoc_of_le (by omega)]; exact hts, hticks⟩
   · intro i j s n x m hij _ hi hj hss hso hocc hsampling
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (ld_ne_received t y x m)
     have hlti : i < tr.length := by omega

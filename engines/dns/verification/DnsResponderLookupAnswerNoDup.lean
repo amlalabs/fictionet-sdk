@@ -555,6 +555,7 @@ theorem node_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.
     have hl : A.length = 0 := by rw [ainv_len hI, hf hft]; rfl
     exact absurd (List.length_pos_of_mem hb) (by omega)
   unfold responder.resolve.Server.node at h
+  obtain ⟨bb, -, h⟩ := bind_eq_ok h
   split at h
   · obtain ⟨st0, -, h⟩ := bind_eq_ok h
     obtain ⟨o, -, h⟩ := bind_eq_ok h
@@ -569,7 +570,7 @@ theorem node_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.
         obtain ⟨row, -, h⟩ := bind_eq_ok h
         rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl, rfl⟩ := h
-        obtain ⟨-, -, -, c, hc, y, hyr, -, hck, hym, hI1, -⟩ := hnext val row.data_len rfl
+        obtain ⟨-, -, -, -, c, hc, y, hyr, -, hck, hym, hI1, -⟩ := hnext val row.data_len rfl
         have hy5 : y.type.val = 5 := by
           rw [DnsResponderLookupChain.type_val hyr, hck, DnsResponderStore.CNAME_val]
         refine ⟨_, _, hI1, nd_snoc hnd fun x hx hsr => ?_⟩
@@ -622,11 +623,11 @@ theorem wildK_skip {MI : responder.Memory M Z R B O S X} {config : responder.Con
 
 /-- The end of the wildcard's scan: the answer section as it is. -/
 theorem wildcard_end (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} (z at_ len star : Usize) (qtype : U16)
+    {config : responder.Config} {held : List Dns.RR} (z at_ len star : Usize) (qtype : U16) (cname : Bool)
     (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (next : Option (Usize × Usize))
     (added : I32) (i : Usize) {r s' rp'} (hi : s.records_len.val ≤ i.val) (hz : z.val < s.zones_len.val)
     {A : List Dns.RR} (hA : AInv MI config held .Answer A s rp) (hnd : ND A)
-    (h : responder.resolve.Server.wildcard_loop MI s rp z at_ len star qtype next added i = ok (r, s', rp')) :
+    (h : responder.resolve.Server.wildcard_loop MI s rp z at_ len star qtype cname next added i = ok (r, s', rp')) :
     ∀ st, r = .Ok st → ∃ ph A', AInv MI config held ph A' s' rp' ∧ ND A' := by
   intro st hst
   rw [responder.resolve.Server.wildcard_loop.eq_def] at h
@@ -672,7 +673,7 @@ copied with the name `m` as owner (RFC 4592 3.3.1), each once and in row
 order, so no two copies of one RR when none of them is a copy of an RR of
 `A0` (`Apart`). -/
 theorem wildcard_loop_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} (z at_ len star : Usize) (qtype : U16)
+    {config : responder.Config} {held : List Dns.RR} (z at_ len star : Usize) (qtype : U16) (cname : Bool)
     (m src : Dns.Name) (A0 : List Dns.RR) :
     ∀ n (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (next : Option (Usize × Usize))
       (added : I32) (i : Usize) r s' rp',
@@ -680,20 +681,20 @@ theorem wildcard_loop_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
       (∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st →
         Dns.Wire.At (wireOf (st.val.take rp.staged.val)) star.val src.flat) → src.Valid →
       Apart MI s z m A0 → WildK MI config held z src m A0 s rp i.val →
-      responder.resolve.Server.wildcard_loop MI s rp z at_ len star qtype next added i = ok (r, s', rp') →
+      responder.resolve.Server.wildcard_loop MI s rp z at_ len star qtype cname next added i = ok (r, s', rp') →
       ∀ st, r = .Ok st → ∃ ph A', AInv MI config held ph A' s' rp' ∧ ND A' := by
   intro n
   induction n with
   | zero =>
     intro s rp next added i r s' rp' hn hz hat hstar hsv hap hK h
     obtain ⟨N, hA, hnd, -⟩ := hK
-    exact wildcard_end MI hlaw z at_ len star qtype s rp next added i (by omega) hz hA hnd h
+    exact wildcard_end MI hlaw z at_ len star qtype cname s rp next added i (by omega) hz hA hnd h
   | succ n ih =>
     intro s rp next added i r s' rp' hn hz hat hstar hsv hap hK h st hst
     by_cases hlt : i < s.records_len
     swap
     · obtain ⟨N, hA, hnd, -⟩ := hK
-      exact wildcard_end MI hlaw z at_ len star qtype s rp next added i
+      exact wildcard_end MI hlaw z at_ len star qtype cname s rp next added i
         (by simp only [UScalar.lt_equiv, not_lt] at hlt; omega) hz hA hnd h st hst
     have hi : i.val < s.records_len.val := by simpa using hlt
     obtain ⟨i1, hi1, hi1v⟩ := usize_succ i (DnsResponderStore.records_room hi)
@@ -903,7 +904,8 @@ theorem closest_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
   split at h
   · obtain ⟨L, hbL, -, -, haL⟩ := I2.rows
     unfold responder.resolve.Server.wildcard at h
-    exact wildcard_loop_nd MI hlaw z at_ len rp.staged rp.qtype m src A _
+    obtain ⟨bb, -, h⟩ := bind_eq_ok h
+    exact wildcard_loop_nd MI hlaw z at_ len rp.staged rp.qtype _ m src A _
       { s with arenas := { s.arenas with stage := t2 } } _ none 0#i32 0#usize
       r s' rp' le_rfl hz hm2n (fun st' h' => by rw [hst2, ok.injEq] at h'; subst h'; exact hstar) hsv
       (apart_keeps hm12.keeps hap) ⟨[], by simpa using I2, by simpa using hnd, fun x hx => by cases hx⟩ h stp hstp

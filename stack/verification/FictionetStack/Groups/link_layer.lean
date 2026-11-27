@@ -7,8 +7,8 @@ public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetLayerLink.Groups.memory_Config
+public import FictionetLayerLink.Groups.nd_ADDRESSES6
 public import FictionetLayerLink.Groups.nd_Dad
-public import FictionetLayerLink.Groups.nd_NEIGHBOURS6
 public import FictionetLayerLink.Groups.nd_Router6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

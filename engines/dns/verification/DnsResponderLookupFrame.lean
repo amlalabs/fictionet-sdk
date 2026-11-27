@@ -1191,12 +1191,12 @@ theorem done_or_res {MI : responder.Memory M Z R B O S X} {k L : Nat} {s s1 s' :
 /-- `wildcard`: the rows of the wildcard with the name as owner; the CNAME's
 target it goes on to follow lies inside the stage. -/
 theorem wildcard_loop_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    (k L : Nat) (z at_ len star : Usize) (qtype : U16) :
+    (k L : Nat) (z at_ len star : Usize) (qtype : U16) (cname : Bool) :
     ∀ n (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (next : Option (Usize × Usize))
       (added : I32) (i : Usize) r s' rp',
       s.records_len.val - i.val ≤ n → k ≤ rp.staged.val → StageLen MI s L → RowsShort MI s →
       (∀ a l, next = some (a, l) → a.val + l.val ≤ L ∧ l.val ≤ 65535) →
-      responder.resolve.Server.wildcard_loop MI s rp z at_ len star qtype next added i = ok (r, s', rp') →
+      responder.resolve.Server.wildcard_loop MI s rp z at_ len star qtype cname next added i = ok (r, s', rp') →
       Moves MI k s rp s' rp' ∧ StepIn L r := by
   intro n
   induction n with
@@ -1351,7 +1351,9 @@ theorem closest_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponder
     · obtain ⟨st2, -, h⟩ := bind_eq_ok h
       obtain ⟨b2, -, h⟩ := bind_eq_ok h
       split at h
-      · obtain ⟨hm3, hs3⟩ := wildcard_loop_moves MI hlaw k L z at_ len rp.staged rp2.qtype _ s2 rp2 none 0#i32
+      · unfold responder.resolve.Server.wildcard at h
+        obtain ⟨bb, -, h⟩ := bind_eq_ok h
+        obtain ⟨hm3, hs3⟩ := wildcard_loop_moves MI hlaw k L z at_ len rp.staged rp2.qtype _ _ s2 rp2 none 0#i32
           0#usize r s' rp' le_rfl hm2.staged hL2 ((hm1.trans hm2).keeps.rowsShort hrd) (fun _ _ h => by cases h) h
         exact ⟨(hm1.trans hm2).trans hm3, hs3⟩
       · have hm2' : Moves MI k s rp s2 { rp2 with staged := rp.staged } :=
@@ -1442,6 +1444,7 @@ theorem node_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
     {r s' rp'} (h : responder.resolve.Server.node MI s rp z at_ len = ok (r, s', rp')) :
     Moves MI k s rp s' rp' ∧ StepIn L r := by
   unfold responder.resolve.Server.node at h
+  obtain ⟨bb, -, h⟩ := bind_eq_ok h
   split at h
   · obtain ⟨st, -, h⟩ := bind_eq_ok h
     obtain ⟨o, hfa, h⟩ := bind_eq_ok h

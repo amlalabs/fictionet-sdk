@@ -127,13 +127,15 @@ theorem outside_zone_rules {zones : List (Dns.Zone × Fin (2 ^ 16) × List Dns.R
     intro qn' hqn' h
     rw [hmem qn' hqn'] at h ⊢
     exact h.resolve_right hany
-  refine ⟨⟨hzs, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
+  refine ⟨⟨hzs, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
   · rintro - ⟨qn', hqn', hc, hcl'⟩
     rw [hmem qn' hqn'] at hc hcl'
     exact absurd hc.1 (hout hcl')
   · intro qn' hqn' hc n han hcon
     exact absurd hcon.1 (hreach qn' hqn' _ n han hc)
   · intro _ qn' hqn' hc _ _ n han hcon
+    exact absurd hcon.1 (hreach qn' hqn' _ n han (hcls qn' hqn' hc))
+  · intro _ qn' hqn' hc n han hcon
     exact absurd hcon.1 (hreach qn' hqn' _ n han (hcls qn' hqn' hc))
   · intro _ qn' hqn' hc n han hcon
     exact absurd hcon.1 (hreach qn' hqn' _ n han (hcls qn' hqn' hc))
