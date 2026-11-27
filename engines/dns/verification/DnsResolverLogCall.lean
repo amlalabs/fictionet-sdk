@@ -64,11 +64,19 @@ theorem Inv2.snoc_reply {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
       simp only [bevOf]
       split <;> rfl
     omega
+  have hwk : ∀ xs, QueueProofs.Holds s.output xs → ∀ h',
+      workOf (tr ++ [.reply hh s.now src]) xs h' = workOf tr xs h' := by
+    intro xs hxs h'
+    unfold workOf
+    rw [lifeOf_snoc]
+    simp [LEv.begins, List.countP_append, LEv.queryOf]
   refine ⟨h.slots, h.handles, fun p hp => ?_, h.servers, h.queries, fun e he t ht => ?_,
     fun xs hxs h' d => ?_, fun xs hxs p hp j hj hjc t0 ht0 => ?_,
     fun xs hxs p hp j hj hjc => by rw [hcnt xs hxs]; exact h.counted xs hxs p hp j hj hjc,
     fun xs hxs p hp d hd => by rw [hcnt xs hxs]; exact h.strays xs hxs p hp d hd, h.sendsCap,
-    fun xs hxs h' d hnl => by rw [hcnt xs hxs]; exact h.capped xs hxs h' d hnl⟩
+    fun xs hxs h' d hnl => by rw [hcnt xs hxs]; exact h.capped xs hxs h' d hnl,
+    fun xs hxs p hp => by rw [hwk xs hxs]; exact h.worked xs hxs p hp,
+    fun xs hxs h' hnl => by rw [hwk xs hxs]; exact h.workCap xs hxs h' hnl⟩
   · rw [lastBegin_snoc]; exact h.begun p hp
   · rcases List.mem_append.mp he with he | he
     · exact h.clock e he t ht
@@ -116,9 +124,11 @@ theorem drain_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     rw [ok_eq_ok, Prod.mk.injEq] at hd
     obtain ⟨rfl, rfl⟩ := hd
     simp only [List.append_nil]
-    refine ⟨Inv2.general h.1 rfl rfl (RowsSame.refl _) rfl (fun ys hys => ⟨[], hxs, ?_, ?_⟩), _, hh'⟩
+    refine ⟨Inv2.general h.1 rfl rfl (RowsSame.refl _) rfl (fun ys hys => ⟨[], hxs, ?_, ?_, ?_⟩),
+      _, hh'⟩
     · intro y hy; rw [QueueProofs.holds_unique _ _ _ hys hh'] at hy; cases hy
     · intro hh d t; rw [QueueProofs.holds_unique _ _ _ hys hh']; rfl
+    · intro hh; rw [QueueProofs.holds_unique _ _ _ hys hh']; exact Nat.le_refl _
   | cons x rest =>
     simp only [List.head?_cons, List.tail_cons] at hd hh'
     obtain ⟨o1, ho1, hd⟩ := DnsResolverInv.bind_eq_ok.mp hd
@@ -144,14 +154,32 @@ theorem drain_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
       simp only [LEv.begins, Bool.false_eq_true, ↓reduceIte, List.filterMap_append,
         List.filterMap_cons, List.filterMap_nil, hbev, List.append_assoc]
       cases qsendOf hh d s.now.val x <;> simp
+    have hwork : ∀ ys, QueueProofs.Holds q ys → ∀ hh,
+        workOf (tr ++ [LEv.out s.now o1]) ys hh = workOf tr (x :: rest) hh := by
+      intro ys hys hh
+      rw [QueueProofs.holds_unique _ _ _ hys hh']
+      have hq1 : LEv.queryOf hh (LEv.out s.now o1 : LEv S) = qIs hh x := by
+        cases x with
+        | Query h' r id q opt =>
+          unfold Queued.emit at ho1; rw [ok_eq_ok] at ho1; subst ho1; rfl
+        | Connect l r => unfold Queued.emit at ho1; rw [ok_eq_ok] at ho1; subst ho1; rfl
+        | Close k => unfold Queued.emit at ho1; rw [ok_eq_ok] at ho1; subst ho1; rfl
+        | Failed hf w => unfold Queued.emit at ho1; rw [ok_eq_ok] at ho1; subst ho1; rfl
+      unfold workOf
+      rw [lifeOf_snoc]
+      simp only [LEv.begins, Bool.false_eq_true, ↓reduceIte, List.countP_append, List.countP_cons,
+        List.countP_nil, hq1]
+      cases qIs hh x <;> simp; omega
     refine ⟨⟨h.1.slots, h.1.handles, fun p hp => ?_, h.1.servers, fun ys hys hh route id qq opt hm => ?_,
       fun e he t ht => ?_, fun ys hys hh d => ?_, fun ys hys p hp j hj hjc t0 ht0 => ?_,
       fun ys hys p hp j hj hjc => ?_, fun ys hys p hp d hd => ?_, h.1.sendsCap,
-      fun ys hys hh d hnl => ?_⟩, _, hh'⟩
+      fun ys hys hh d hnl => ?_, fun ys hys p hp => ?_, fun ys hys hh hnl => ?_⟩, _, hh'⟩
     rotate_left 5
     · simp only; rw [hrec ys hys]; exact h.1.counted _ hxs p hp j hj hjc
     · simp only; rw [hrec ys hys]; exact h.1.strays _ hxs p hp d hd
     · simp only; rw [hrec ys hys]; exact h.1.capped _ hxs hh d hnl
+    · simp only; rw [hwork ys hys]; exact h.1.worked _ hxs p hp
+    · simp only; rw [hwork ys hys]; exact h.1.workCap _ hxs hh hnl
     · rw [lastBegin_snoc]; exact h.1.begun p hp
     · rw [QueueProofs.holds_unique _ _ _ hys hh'] at hm
       exact h.1.queries _ hxs hh route id qq opt (List.mem_cons_of_mem _ hm)

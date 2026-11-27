@@ -20,7 +20,8 @@ after its last query that no reply followed. RFC 1035 7.1: per lookup and
 server, the UDP queries sent and queued are at most the lookup's own count of
 them (`udp_sends`), which is within `retry_limit`; a lookup's queries to an
 endpoint that is not one of its servers are none, and an ended lookup's are
-within `retry_limit`. -/
+within `retry_limit`. Each lookup's queries, sent and queued, and the work it
+has left are within `work_limit`, and an ended lookup's queries are. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
@@ -112,6 +113,21 @@ def BEv.isSend : BEv → Bool
 query to one server address). -/
 def sendCount (es : List BEv) : Nat := es.countP BEv.isSend
 
+/-- Whether an event is a query of the lookup `h` the driver took. -/
+def LEv.queryOf {S : Usize} (h : U64) : LEv S → Bool
+  | .out _ (.Query h' ..) => decide (h' = h)
+  | _ => false
+
+/-- Whether a queued output is a query of the lookup `h`. -/
+def qIs (h : U64) : Queued → Bool
+  | .Query h' .. => decide (h' = h)
+  | _ => false
+
+/-- RFC 1035 7.1: the transmissions of the lookup `h` the run shows, and those
+still queued. -/
+def workOf {S : Usize} (tr : List (LEv S)) (xs : List Queued) (h : U64) : Nat :=
+  (lifeOf tr h).countP (LEv.queryOf h) + xs.countP (qIs h)
+
 /-- Whether a queued output is a query. -/
 def isQuery : Queued → Bool
   | .Query .. => true
@@ -165,6 +181,10 @@ structure Inv2 {L S A C Q P X : Usize} (m : Nat) (tr : List (LEv S))
     (p.udp_sends.val[j]'(by rw [p.udp_sends.property]; exact hj)).val ≤ s.config.retry_limit.val
   capped : ∀ xs, QueueProofs.Holds s.output xs → ∀ h d, (∀ p ∈ live s.lookups, p.request.handle ≠ h) →
     sendCount (recordOfServer tr xs s.now.val h d) ≤ s.config.retry_limit.val
+  worked : ∀ xs, QueueProofs.Holds s.output xs → ∀ p ∈ live s.lookups,
+    workOf tr xs p.request.handle + p.remaining.val ≤ s.config.work_limit.val
+  workCap : ∀ xs, QueueProofs.Holds s.output xs → ∀ h, (∀ p ∈ live s.lookups, p.request.handle ≠ h) →
+    workOf tr xs h ≤ s.config.work_limit.val
 
 /-! ## Facts about the records -/
 
@@ -261,16 +281,30 @@ theorem mem_filter_query {xs ys : List Queued} (hq : ys.filter isQuery = xs.filt
   rw [hq] at this
   exact (List.mem_filter.mp this).1
 
+theorem qIs_query {h : U64} {x : Queued} (hx : qIs h x = true) : isQuery x = true := by
+  cases x <;> simp_all [qIs, isQuery]
+
+theorem countP_qIs_filter (h : U64) (xs : List Queued) :
+    xs.countP (qIs h) = (xs.filter isQuery).countP (qIs h) := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    cases x <;> simp [List.countP_cons, List.filter_cons, isQuery, qIs, ih]
+
+theorem workOf_filter {S : Usize} (tr : List (LEv S)) (xs ys : List Queued) (h : U64)
+    (hq : ys.filter isQuery = xs.filter isQuery) : workOf tr ys h = workOf tr xs h := by
+  unfold workOf; rw [countP_qIs_filter h ys, countP_qIs_filter h xs, hq]
+
 /-- A state with the same live rows, clock and queued queries keeps `Inv2`. -/
 theorem Inv2.frame {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     {s s' : Dns L S A C Q P X} (h : Inv2 m tr s) (hsl : SlotsOk s'.lookups)
     (hlive : live s'.lookups = live s.lookups) (hnow : s'.now = s.now)
     (hq : ∀ ys, QueueProofs.Holds s'.output ys →
       ∃ xs, QueueProofs.Holds s.output xs ∧ ys.filter isQuery = xs.filter isQuery)
-    (hcfg : s'.config.retry_limit = s.config.retry_limit := by rfl) :
+    (hcfg : s'.config = s.config := by rfl) :
     Inv2 m tr s' := by
   refine ⟨hsl, hlive ▸ h.handles, hlive ▸ h.begun, hlive ▸ h.servers, ?_, hnow ▸ h.clock, ?_, ?_,
-    ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro ys hys hh route id q opt hm
     obtain ⟨xs, hxs, hf⟩ := hq ys hys
     rw [hlive]
@@ -302,6 +336,16 @@ theorem Inv2.frame {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     rw [record_filter tr xs ys _ _ _ hf, hnow, hcfg]
     rw [hlive] at hnl
     exact h.capped xs hxs hh d hnl
+  · intro ys hys p hp
+    obtain ⟨xs, hxs, hf⟩ := hq ys hys
+    rw [workOf_filter tr xs ys _ hf, hcfg]
+    rw [hlive] at hp
+    exact h.worked xs hxs p hp
+  · intro ys hys hh hnl
+    obtain ⟨xs, hxs, hf⟩ := hq ys hys
+    rw [workOf_filter tr xs ys _ hf, hcfg]
+    rw [hlive] at hnl
+    exact h.workCap xs hxs hh hnl
 
 theorem sendCount_le_append (es fs : List BEv) : sendCount es ≤ sendCount (es ++ fs) := by
   rw [sendCount_append]; omega
@@ -320,7 +364,7 @@ theorem Inv2.live_capped {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
 /-- Rows that differ only in what `Inv2` does not read. -/
 def SameRow {S A : Usize} (p p' : Pending S A) : Prop :=
   p'.request = p.request ∧ p'.current = p.current ∧ p'.server_next = p.server_next ∧
-    p'.udp_sends = p.udp_sends
+    p'.udp_sends = p.udp_sends ∧ p'.remaining.val ≤ p.remaining.val
 
 theorem set_mem_same {α : Type} {R : α → α → Prop} (hrefl : ∀ x, R x x) (l : List α) (j : Nat)
     (v : α) (hv : ∀ x, l[j]? = some x → R x v) :
@@ -352,11 +396,11 @@ theorem Inv2.setRow {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     {s s' : Dns L S A C Q P X} (h : Inv2 m tr s) (hsl : SlotsOk s'.lookups) (j : Nat)
     (p' : Pending S A) (hp : ∀ p, (live s.lookups)[j]? = some p → SameRow p p')
     (hlive : live s'.lookups = (live s.lookups).set j p') (hnow : s'.now = s.now)
-    (hq : s'.output = s.output) (hcfg : s'.config.retry_limit = s.config.retry_limit := by rfl) :
+    (hq : s'.output = s.output) (hcfg : s'.config = s.config := by rfl) :
     Inv2 m tr s' := by
-  have hrefl : ∀ x : Pending S A, SameRow x x := fun x => ⟨rfl, rfl, rfl, rfl⟩
+  have hrefl : ∀ x : Pending S A, SameRow x x := fun x => ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
   obtain ⟨hto, hfrom⟩ := set_mem_same hrefl (live s.lookups) j p' hp
-  refine ⟨hsl, ?_, ?_, ?_, ?_, hnow ▸ h.clock, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨hsl, ?_, ?_, ?_, ?_, hnow ▸ h.clock, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · have hmap : (live s'.lookups).map (fun a => a.request.handle) =
         (live s.lookups).map (fun a => a.request.handle) := by
       rw [hlive]
@@ -404,7 +448,7 @@ theorem Inv2.setRow {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     have hc : j < cntOf x.request := by rw [← hr.1]; exact hjc
     rw [hnow, hr.1]
     have := h.counted xs (hq ▸ hxs) x hx j hj hc
-    simp only [hr.2.2.2]; exact this
+    simp only [hr.2.2.2.1]; exact this
   · intro xs hxs y hy d hd
     obtain ⟨x, hx, hr⟩ := hto y (hlive ▸ hy)
     rw [hnow, hr.1]
@@ -414,10 +458,22 @@ theorem Inv2.setRow {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     have hc : j < cntOf x.request := by rw [← hr.1]; exact hjc
     rw [hcfg]
     have := h.sendsCap x hx j hj hc
-    simp only [hr.2.2.2]; exact this
+    simp only [hr.2.2.2.1]; exact this
   · intro xs hxs hh d hnl
     rw [hnow, hcfg]
     refine h.capped xs (hq ▸ hxs) hh d (fun x hx => ?_)
+    obtain ⟨y, hy, hr⟩ := hfrom x hx
+    have := hnl y (hlive ▸ hy)
+    rwa [hr.1] at this
+  · intro xs hxs y hy
+    obtain ⟨x, hx, hr⟩ := hto y (hlive ▸ hy)
+    rw [hcfg, hr.1]
+    have := h.worked xs (hq ▸ hxs) x hx
+    have := hr.2.2.2.2
+    omega
+  · intro xs hxs hh hnl
+    rw [hcfg]
+    refine h.workCap xs (hq ▸ hxs) hh (fun x hx => ?_)
     obtain ⟨y, hy, hr⟩ := hfrom x hx
     have := hnl y (hlive ▸ hy)
     rwa [hr.1] at this
