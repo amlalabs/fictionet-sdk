@@ -2887,6 +2887,184 @@ theorem arrive_transport_listen_syn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
     cases impossible
 
 
+/-- The first decoded MSS is a wire option. If that option leaves no room
+under the listener's current Timestamp offer, the listener may reset the SYN. -/
+theorem listen_zero_mss_reply_ok {B E : Type}
+    (row : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (incoming : Arrival) (reply : Segment) (offer : Bool)
+    (rejected : ¬ ListenSynMssUsable row decoded)
+    (options : TcpSegmentRfc.Rep decoded.options incoming.segment.options)
+    (offerRead : row.settings.offer_timestamps = offer)
+    (admitted : discardsSyn incoming = false)
+    (unicast : discardsBroadcast incoming = false)
+    (syn : incoming.segment.header.flags.syn = true)
+    (rst : incoming.segment.header.flags.rst = false)
+    (reset : RstFormOk incoming.segment reply) :
+    ListenOk offer incoming (.reply reply) := by
+  refine ⟨admitted, unicast, rst, Or.inr ⟨syn, ?_⟩, reset⟩
+  have timestamps : decoded.options.timestamps.isSome = !incoming.segment.tsValues.isEmpty := by
+    have present := congrArg Option.isSome options.ts
+    simp only [Option.isSome_map] at present
+    change decoded.options.timestamps.isSome = incoming.segment.tsValues.head?.isSome at present
+    rw [present]
+    cases incoming.segment.tsValues <;> rfl
+  unfold ListenSynMssUsable at rejected
+  rw [offerRead, timestamps] at rejected
+  cases mss : decoded.options.mss with
+  | none =>
+    rw [mss] at rejected
+    exact (rejected rfl).elim
+  | some m =>
+    have firstMss := options.mss
+    rw [mss] at firstMss
+    have member : m.val ∈ incoming.segment.mssValues :=
+      List.mem_of_mem_head? firstMss.symm
+    unfold noSendRoom
+    apply List.any_eq_true.mpr
+    refine ⟨m.val, member, ?_⟩
+    change decide (m.val + 20 ≤ synHdrSize (offer && !incoming.segment.tsValues.isEmpty)) = true
+    rw [mss] at rejected
+    change decide (m.val + 20 ≤ synHdrSize (offer && !incoming.segment.tsValues.isEmpty)) ≠ false at rejected
+    cases read : decide (m.val + 20 ≤ synHdrSize (offer && !incoming.segment.tsValues.isEmpty))
+    · exact (rejected read).elim
+    · rfl
+
+/-- A selected passive listener with queue space rejects a zero-MSS SYN
+through the native reset and places the actual response in the owed ring. -/
+theorem take_listener_zero_mss_with_room
+    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    (laws : TcpStorageLaws mem) (host clocked : Tcp M Bf Rn Rw Ow)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns)
+    (ce : Bool) (now eff : U64) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (sg : arrive.Seg) (wire : Segment) (slot : Usize) (row : conn.Conn Bf Rn)
+    (back : Option (conn.Conn Bf Rn) → Rw) (ends : conn.Ends) (wouldReset present : Bool) (echo : U32)
+    (take : TcpLayerTopHandshakeTakeRow.TakeOut mem laws host net bytes sy ce now eff decoded sg
+      slot clocked row back ends wouldReset present echo)
+    (endsRead : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
+    (room : clocked.owed_len.val < ((owedLaw laws).view clocked.owed).length)
+    (capacity : ((owedLaw laws).view clocked.owed).length ≤ Usize.max / 2)
+    (start : clocked.owed_start.val < ((owedLaw laws).view clocked.owed).length)
+    (rowTime : row.now.val ≤ eff.val) (wake : row.timers.wake = seq.FAR)
+    (listening : row.incarnation.state = .Listen) (passive : row.incarnation.opened = .Passive)
+    (ordinary : row.reopen.from_tw = false)
+    (rejected : ¬ ListenSynMssUsable row decoded)
+    (stamps : sg.stamps = decoded.options.timestamps.map (fun timestamp => (timestamp.value, timestamp.echo)))
+    (flags : wire.header.flags = Flags.ofNat sg.flags.val)
+    (sequence : wire.header.seq = UInt32.ofNat sg.seq.val)
+    (text : sg.text.val = wire.data.length) (textBound : sg.text.val < 4294967296)
+    (noRst : wire.header.flags.rst = false) (noAck : wire.header.flags.ack = false)
+    (syn : wire.header.flags.syn = true) :
+    ∃ (next : Tcp M Bf Rn Rw Ow) (listener : conn.Conn Bf Rn) (ack : U32) (item : Owed),
+      Tcp.take_general mem host net bytes sy ce now = ok (.Row slot, next) ∧
+      next.rows = back (some listener) ∧
+      listener.incarnation.state = .Listen ∧ listener.settings = row.settings ∧
+      listener.now = eff ∧ listener.generation = row.generation ∧
+      listener.bound = row.bound ∧ listener.reports = row.reports ∧ listener.incarnation.ends = ends ∧
+      listener.incarnation.timers.wake = seq.FAR ∧ ColdMaskSound listener ∧
+      next.owed_len.val = clocked.owed_len.val + 1 ∧
+      ((owedLaw laws).view next.owed).val[
+        (clocked.owed_start.val + clocked.owed_len.val) % ((owedLaw laws).view clocked.owed).length]? =
+        some item ∧
+      item.ends = ends ∧ item.seq = 0#u32 ∧ item.ack = ack ∧
+      item.flags = (arrive.RST ||| arrive.ACK) ∧
+      item.ts_present = present ∧ item.ts_val = 0#u32 ∧ item.ts_ecr = echo ∧
+      UInt32.ofNat ack.val = wire.header.seq + UInt32.ofNat wire.segLen := by
+  let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
+  let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
+  let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
+  let eM := mem.coreconvertAsMutSelf_RunsSliceRunInst
+  let atClock : conn.Conn Bf Rn := { row with now := eff }
+  obtain ⟨accepted, acceptedRun, acceptedState, generation, endpoints, bound, clock, _, _, _, _, _, _, reports, _⟩ :=
+    accept_syn_spec bR bM eR eM (bufLaw laws) atClock decoded.options.mss decoded.options.window_scale
+      decoded.options.sack_permitted sg ends eff
+  have chosen := accept_syn_with_estimator_spec bR bM eR eM (bufLaw laws) atClock accepted
+    decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening acceptedRun
+  obtain ⟨initFacts, _, settings, _⟩ := chosen
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, opened, reopen, _⟩ := initFacts
+  have zero : accepted.agreed.send_mss = 0#u64 := by
+    unfold ListenSynMssUsable at rejected
+    cases mss : decoded.options.mss with
+    | none =>
+      rw [mss] at rejected
+      exact (rejected rfl).elim
+    | some value =>
+      rw [mss] at rejected
+      change decide (value.val + 20 ≤
+        synHdrSize (row.settings.offer_timestamps && decoded.options.timestamps.isSome)) ≠ false at rejected
+      have small : value.val + 20 ≤
+          synHdrSize (row.settings.offer_timestamps && decoded.options.timestamps.isSome) := by
+        by_contra notSmall
+        exact rejected (decide_eq_false notSmall)
+      rw [mss] at acceptedRun
+      apply accept_syn_zero_of_header bR bM eR eM (bufLaw laws) atClock accepted value
+        decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening _ acceptedRun
+      rw [stamps, Option.isSome_map]
+      exact small
+  have rstBit : (sg.flags &&& arrive.RST) = 0#u8 := by
+    by_contra nonzero
+    have flag := (flag_test_iff sg.flags arrive.RST 2 (by simp [arrive.RST]) (by decide)).mp
+      (by simp [nonzero])
+    change (Flags.ofNat sg.flags.val).rst = true at flag
+    rw [← flags, noRst] at flag
+    cases flag
+  have ackBit : (sg.flags &&& arrive.ACK) = 0#u8 := by
+    by_contra nonzero
+    have flag := (flag_test_iff sg.flags arrive.ACK 4 (by simp [arrive.ACK]) (by decide)).mp
+      (by simp [nonzero])
+    change (Flags.ofNat sg.flags.val).ack = true at flag
+    rw [← flags, noAck] at flag
+    cases flag
+  have synBit : (sg.flags &&& arrive.SYN) != 0#u8 := by
+    apply (flag_test_iff sg.flags arrive.SYN 1 (by simp [arrive.SYN]) (by decide)).mpr
+    change (Flags.ofNat sg.flags.val).syn = true
+    rwa [← flags]
+  obtain ⟨reply, resetRun, _, _, answer⟩ :=
+    TcpLayerDispatch.reset_for_spec sg wire sequence flags text textBound
+  obtain ⟨ack, rfl, ackValue⟩ := answer noRst noAck
+  obtain ⟨offset, offsetRun, _⟩ := TcpLayerTopTimersEmitRow.ts_offset_spec clocked.key ends
+  obtain ⟨listener, returned, state, keepSettings, keepClock, keepGen, keepBound, keepReports,
+      keepEnds, _, listenerWake, cold, _, _⟩ :=
+    listen_zero_mss_readback bR bM eR eM atClock accepted clocked.key decoded.options.mss
+      decoded.options.window_scale decoded.options.sack_permitted sg ends eff offset (.ResetAck ack)
+      rstBit ackBit synBit offsetRun acceptedRun acceptedState (opened.trans passive)
+      (by rw [reopen]; exact ordinary) zero resetRun
+  have step :
+      arrive_row_with bR bM eR eM row clocked.key decoded sg bytes net
+        decoded.fields.source_port decoded.fields.destination_port ce eff = ok (.ResetAck ack, listener) := by
+    unfold arrive_row_with
+    have current : (if eff > row.now then ok eff else ok row.now) = ok eff := by
+      split
+      · rfl
+      · rename_i notLater
+        exact congrArg Result.ok (UScalar.eq_of_val_eq (Nat.le_antisymm rowTime (Nat.le_of_not_gt notLater)))
+    have idle : seq.reached row.incarnation.timers.wake eff = ok false := by
+      unfold seq.reached
+      rw [wake]
+      simp
+    simp only [current, bind_ok, idle, Bool.false_eq_true, ↓reduceIte, listening, endsRead]
+    exact returned
+  have notFull : clocked.owed_len ≠ Slice.len ((owedLaw laws).view clocked.owed) := by
+    intro full
+    have lengthEq := congrArg UScalar.val full
+    rw [Slice.len_val] at lengthEq
+    exact (Nat.ne_of_lt room) lengthEq
+  let writesRow : Tcp M Bf Rn Rw Ow :=
+    { clocked with
+      rows := back (some listener)
+      reports_owed := listener.reports.pending || clocked.reports_owed }
+  obtain ⟨next, enqueue, written, _, _, _, _, _, _, _, _, _, _, _, queued⟩ :=
+    owe_with_ts_spec laws writesRow (Nat.zero_lt_of_lt room) capacity start room ends (.ResetAck ack)
+      0#u8 none present 0#u32 echo
+  have notNone : arrive.Reply.ResetAck ack ≠ .None := by intro impossible; cases impossible
+  obtain ⟨len, _, item, stored, itemEnds, _, _, itemPresent, itemValue, itemEcho, itemSeq, itemAck, itemFlags⟩ :=
+    queued notNone
+  have done := (take.2 (fun full => notFull full.1) (.ResetAck ack) listener 0#u8 none step
+    ⟨fun _ => ⟨rfl, rfl⟩, fun states => (states.2 state).elim⟩).2 next notNone enqueue
+  exact ⟨next, listener, ack, item, done, written, state, keepSettings.trans settings,
+    keepClock.trans clock, keepGen.trans generation, keepBound.trans bound, keepReports.trans reports,
+    keepEnds.trans endpoints, listenerWake, cold, len, stored, itemEnds, itemSeq, itemAck, itemFlags,
+    itemPresent, itemValue, itemEcho, ackValue⟩
+
 /-- Lift the accepted listener branch from the actual datagram, decoder and row lookup. -/
 theorem arrive_transport_listen_syn_decoded
     {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
