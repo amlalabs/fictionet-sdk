@@ -196,4 +196,68 @@ theorem replyLast_of_event {L S A C Q P X : Usize} (tr : List (LEv S)) (s : Dns 
   simp only [bevOf, hsrc, and_self, ↓reduceIte]
   exact lastSend_snoc_reply _
 
+theorem handle_used {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (req : Lookup S)
+    (h : ∃ p ∈ live s.lookups, p.request = req) : ∃ p ∈ live s.lookups, p.request.handle = req.handle := by
+  obtain ⟨p, hp, rfl⟩ := h; exact ⟨p, hp, rfl⟩
+
+/-- A `Lookup` input keeps `K`, with the begin event when it began a lookup. -/
+theorem lookup_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+    (s : Dns L S A C Q P X) (req : Lookup S) (out : Option Output) (s' : Dns L S A C Q P X)
+    (h : K m tr s) (hl : Dns.lookup s req = ok (out, s')) :
+    K m (tr ++ (if (∃ p ∈ live s'.lookups, p.request = req) ∧
+        ¬ (∃ p ∈ live s.lookups, p.request.handle = req.handle) then [.begin req] else [])) s' := by
+  unfold Dns.lookup at hl
+  ok_simp hl
+  obtain ⟨b, hb, hl⟩ := hl
+  split at hl
+  · rw [ok_eq_ok, Prod.mk.injEq] at hl
+    obtain ⟨-, rfl⟩ := hl
+    rw [ite_eq_right_of_eq_false _ _ (eq_false (fun ⟨hA, hB⟩ => hB (handle_used s req hA))),
+      List.append_nil]
+    exact h
+  · rename_i hbf
+    have hbf' : b = false := by simpa using hbf
+    subst hbf'
+    have hfree := handle_free s req.handle h.1.slots hb
+    have hnb : ¬ (∃ p ∈ live s.lookups, p.request.handle = req.handle) :=
+      fun ⟨p, hp, he⟩ => hfree p hp he
+    ok_simp hl
+    obtain ⟨b1, -, hl⟩ := hl
+    split at hl
+    · ok_simp hl
+      obtain ⟨s1, hs1, hl⟩ := hl
+      simp only [Prod.mk.injEq] at hl
+      obtain ⟨-, rfl⟩ := hl
+      unfold Dns.admit at hs1
+      ok_simp hs1
+      obtain ⟨bv, hbv, hs1⟩ := hs1
+      have hnot : ∀ (s'' : Dns L S A C Q P X), live s''.lookups = live s.lookups →
+          ¬ ((∃ p ∈ live s''.lookups, p.request = req) ∧ ¬ (∃ p ∈ live s.lookups,
+            p.request.handle = req.handle)) := by
+        rintro s'' he ⟨hA, -⟩
+        rw [he] at hA
+        exact hnb (handle_used s req hA)
+      split at hs1
+      · split at hs1
+        · have hK := K.enqueue _ _ rfl h s1 hs1
+          have hlv : live s1.lookups = live s.lookups := by
+            unfold Dns.enqueue at hs1; ok_simp hs1; obtain ⟨res, q2, -, rfl⟩ := hs1; rfl
+          rw [ite_eq_right_of_eq_false _ _ (eq_false (hnot s1 hlv)), List.append_nil]
+          exact hK
+        · rename_i hvt _
+          subst hvt
+          rcases begin_inv2 s req h hbv hfree s1 hs1 with ⟨hK, hA⟩ | rfl
+          · rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨hA, hnb⟩)]; exact hK
+          · rw [ite_eq_right_of_eq_false _ _ (eq_false (hnot s1 rfl)), List.append_nil]; exact h
+      · have hK := K.enqueue _ _ rfl h s1 hs1
+        have hlv : live s1.lookups = live s.lookups := by
+          unfold Dns.enqueue at hs1; ok_simp hs1; obtain ⟨res, q2, -, rfl⟩ := hs1; rfl
+        rw [ite_eq_right_of_eq_false _ _ (eq_false (hnot s1 hlv)), List.append_nil]
+        exact hK
+    · rw [ok_eq_ok, Prod.mk.injEq] at hl
+      obtain ⟨-, rfl⟩ := hl
+      rw [ite_eq_right_of_eq_false _ _ (eq_false (fun ⟨hA, hB⟩ => hB (handle_used s req hA))),
+        List.append_nil]
+      exact h
+
 end DnsResolverLog
