@@ -145,6 +145,25 @@ theorem effectiveTransmissions_noProc (a a' : Agreed) {tr : List (Entry Message)
   simp only [zeroWindowRegime_agreed_noProc a a' h, probeTransmissions_noProc a a' h,
     transmissions_noProc a a' h]
 
+theorem deferredRtoOrigin_noProc (a a' : Agreed) {tr : List (Entry Message)}
+    (h : NoProc (proj tr)) : deferredRtoOrigin a tr = deferredRtoOrigin a' tr := by
+  unfold deferredRtoOrigin
+  refine foldl_congr_mem _ _ _ (fun pe hm previous => ?_) _
+  obtain ⟨q, e⟩ := pe
+  obtain ⟨before, after⟩ := noProc_mem_prefixes h hm
+  cases e <;> simp only [earliestOutstanding_noProc a a' before,
+    earliestOutstanding_noProc a a' after, zeroWindowRegime_agreed_noProc a a' before,
+    zeroWindowRegime_agreed_noProc a a' after]
+
+theorem earliestRtoPosition_noProc (a a' : Agreed) {tr : List (Entry Message)}
+    (h : NoProc (proj tr)) : earliestRtoPosition a tr = earliestRtoPosition a' tr := by
+  simp only [earliestRtoPosition, earliestOutstanding_noProc a a' h, deferredRtoOrigin_noProc a a' h]
+
+theorem rtoStallSince_noProc (a a' : Agreed) {tr : List (Entry Message)}
+    (h : NoProc (proj tr)) (y : UInt32) : rtoStallSince a tr y = rtoStallSince a' tr y := by
+  simp only [rtoStallSince, ordinaryRtoStallSince, rtoProbeSince, zeroWindowRegime_agreed_noProc a a' h,
+    deferredRtoOrigin_noProc a a' h, stalledSince_noProc a a' h, probeTransmissions_noProc a a' h]
+
 theorem retransmissionTimeouts_noProc (a a' : Agreed) {tr : List (Entry Message)}
     (h : NoProc (proj tr)) (y : UInt32) :
     retransmissionTimeouts a tr y = retransmissionTimeouts a' tr y := by
@@ -153,27 +172,25 @@ theorem retransmissionTimeouts_noProc (a a' : Agreed) {tr : List (Entry Message)
   obtain ⟨q, e⟩ := pe
   obtain ⟨h1, h2⟩ := noProc_mem_prefixes h hm
   cases e <;>
-    simp only [earliestOutstanding_noProc a a' h2,
+    simp only [earliestRtoPosition_noProc a a' h2, rtoCounts, rtoStallSince_noProc a a' h1,
       zeroWindowRegime_agreed_noProc a a' h1, zeroWindowRegime_agreed_noProc a a' h2,
-      probeTransmissions_noProc a a' h1]
+      probesAnswered_noProc a a' h1]
+  all_goals rfl
 
 theorem reached_noProc (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr))
     (y : UInt32) (now : Nat) (th : Threshold) : reached a tr y now th = reached a' tr y now th := by
   induction th with
   | count _ => simp only [reached, effectiveTransmissions_noProc a a' h]
   | elapsed _ =>
-    simp only [reached, zeroWindowRegime_agreed_noProc a a' h, probeTransmissions_noProc a a' h,
-      stalledSince_noProc a a' h]
+    simp only [reached, rtoStallSince_noProc a a' h]
   | timeouts _ => simp only [reached, retransmissionTimeouts_noProc a a' h]
   | timeoutsAndElapsed _ _ =>
-    simp only [reached, retransmissionTimeouts_noProc a a' h,
-      zeroWindowRegime_agreed_noProc a a' h, probeTransmissions_noProc a a' h,
-      stalledSince_noProc a a' h]
+    simp only [reached, retransmissionTimeouts_noProc a a' h, rtoStallSince_noProc a a' h]
   | both b c ihb ihc => rw [reached_both, reached_both, ihb, ihc]
 
 theorem thresholds_noProc (cfg : EndpointConfig) (a a' : Agreed) {tr : List (Entry Message)}
     (h : NoProc (proj tr)) (y : UInt32) : thresholds cfg a tr y = thresholds cfg a' tr y := by
-  unfold thresholds; rw [sndState_agreed_noProc a a' _ h]
+  simp only [thresholds, sndState_agreed_noProc a a' _ h, deferredRtoOrigin_noProc a a' h]
 
 theorem userTimeoutExpiredAt_noProc (a a' : Agreed) {pre : List (Entry Message)}
     (h : NoProc (proj pre)) (t : Nat) : userTimeoutExpiredAt a pre t = userTimeoutExpiredAt a' pre t := by
