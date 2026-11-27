@@ -139,7 +139,8 @@ theorem restoredRow_slotWf {last : Option (Inc Msg)} {l l' : List (CallsEv Msg)}
   have huna : (restoredRow row sv mask).send.una = sv.send.max := s97
   have hnext : (restoredRow row sv mask).send.next = sv.send.max := s98
   refine ⟨ringWf_clear _ _ a1, ringWf_clear _ _ a2, a3, a4, a5, a6, hsack,
-    runsInv_empty _ _ _ _, a9, hchallenge, hka, hut, ?_, (fun h => by cases h), (fun h => by cases h),
+    TcpLayerSackInv.runs_clear_inv (runsLaw laws) row.early _ _ _ rfl,
+    a9, hchallenge, hka, hut, ?_, (fun h => by cases h), (fun h => by cases h),
     fun _ => ⟨s17, by rw [huna]; exact Nat.le_of_lt s18, by rw [huna, hnext],
       by rw [hnext]; exact Nat.le_refl _, s19,
       by rw [huna]; show sv.send.max.val - sv.send.max.val ≤ 1073741826; omega, s21, s20,
@@ -593,7 +594,8 @@ theorem endNextStep_restore {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       receive_shift := fun _ => restoredRow_receive_shift sv mask s84,
       pre_sync := rPre, send_max_le_buf := fun _ => rSmb,
       slot_wf := restoredRow_slotWf sv mask hsv1 hst (slotWf_now_bump (slotWf_of_rowsInv hRows hslot) hn) hm' hshifts
-        hka hut (hNb.rtt_min_floor at_ row hslot).2 (runsInv_empty _ _ _ _),
+        hka hut (hNb.rtt_min_floor at_ row hslot).2
+        (TcpLayerSackInv.runs_clear_inv (runsLaw laws) row.sacked _ _ _ rfl),
       unique_listen := fun h => absurd h rNL,
       rto_floor := fun h => absurd hrt h, persist_floor := fun h => absurd hpe h,
       persist_at_una := fun h => absurd hpe h,
