@@ -1056,4 +1056,93 @@ theorem emit_staged (MI : responder.Memory M Z R B O S X) (s : responder.Server 
   exact emit_gen MI s Q rp false count out st rows (bytesOf st rp.staged.val) _ hst hstg hmax hrows hcnt'
     (by rw [hcount]; omega) (by simp) rfl hq (hrmean _ _ hA) (hrmean _ _ hN) hD hfits hout hout'
 
+/-- RFC 6891 7: `emit_truncated` of a staged reply writes the header with TC
+set, the question and OPT, and nothing else. -/
+theorem emit_trunc (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
+    (Q : responder.read.Query) (rp : responder.write.Reply) (qs : List Dns.Question)
+    (an ns : List Dns.RR) (oo : Option Dns.Opt) (ar : List Dns.RR)
+    (hlaw : DnsResponderArena.Lawful MI.coreconvertAsRefSelf_SectionsSliceRecordInst
+      MI.coreconvertAsMutSelf_SectionsSliceRecordInst)
+    (hs : Staged MI s rp qs an ns oo ar)
+    (hrows1 : ∀ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s.arenas.sections = ok rows →
+      1 ≤ rows.length)
+    (hfits : Dns.Wire.MessageFits (DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
+      Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa true))) qs [] [] oo []) ∧
+      Dns.SenderRules (DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
+      Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa true))) qs [] [] oo []))
+    (out : Slice Std.U8)
+    (hout : (Dns.Encode.message (DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
+      Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa true))) qs [] [] oo [])).length ≤ out.length)
+    (hout' : out.length + 65600 ≤ Usize.max) :
+    ∃ n t sc' out', responder.write.Server.emit_truncated MI s Q rp out =
+        ok (.Reply n, { s with arenas := { s.arenas with sections := t }, scratch := sc' }, out') ∧
+      (∀ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s.arenas.sections = ok rows →
+        ∃ rows', MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref t = ok rows' ∧
+          rows'.length = rows.length) ∧
+      n.val = (Dns.Encode.message (DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
+        Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa true))) qs [] [] oo [])).length ∧
+      (out'.val.map (fun x : Std.U8 => UInt8.ofBitVec x.bv)).take n.val =
+        Dns.Encode.message (DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
+          Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa true))) qs [] [] oo []) ∧
+      out'.length = out.length := by
+  obtain ⟨st, rows, hst, hrows, hstg, hmax, han, hns, har, hoo, hcnt, hq, -, -, -, hO, -⟩ := hs
+  have h1 := hrows1 rows hrows
+  obtain ⟨b, hb, hbv⟩ := ok_of_spec (UScalar.add_spec (x := rp.answers) (y := rp.authorities)
+    (by scalar_tac))
+  have hbv' : b.val = rp.answers.val + rp.authorities.val := by simpa using hbv
+  -- the row at the OPT's place
+  obtain ⟨opt, hopt⟩ : ∃ opt, responder.write.Server.row MI s b = ok opt ∧
+      (rp.opt = true → ∃ h : rp.answers.val + rp.authorities.val < rows.val.length,
+        opt = rows.val[rp.answers.val + rp.authorities.val]'h) := by
+    by_cases hl : b.val < rows.length
+    · refine ⟨_, row_spec MI s rows hrows b hl, fun _ => ⟨by simpa [hbv', Slice.length] using hl, ?_⟩⟩
+      simp [hbv']
+    · refine ⟨responder.write.EMPTY, ?_, fun ho => ?_⟩
+      · have hlt : ¬ b < Slice.len rows := by scalar_tac
+        unfold responder.write.Server.row
+        simp only [hrows, bind_ok, hlt, ↓reduceIte]
+      · exfalso; simp only [ho, ↓reduceIte, Slice.length] at hcnt
+        simp [Slice.length] at hl; omega
+  obtain ⟨hrow, hrowv⟩ := hopt
+  obtain ⟨t, hput, ht⟩ := put_gen MI s 0#usize opt rows hlaw hrows (by
+    simp only [Slice.length] at h1 ⊢; simp; omega)
+  set rz : responder.write.Reply :=
+    { rp with answers := 0#usize, authorities := 0#usize, glue := 0#usize, extra := 0#usize } with hrz
+  obtain ⟨i, hi, hiv⟩ := records_spec rz (by simp [hrz]; split <;> scalar_tac)
+  have hiv' : i.val = (if rp.opt then 1 else 0) := by rw [hiv]; simp [hrz]
+  have hD : List.Forall₂ (DnsEncAccept.AMean (bytesOf st rz.staged.val))
+      ((rows.set 0#usize opt).val.slice (rz.answers.val + rz.authorities.val) i.val) (addsOf oo ++
+        ([] : List Dns.RR).map .rr) := by
+    simp only [hrz, hiv', show (0#usize : Std.Usize).val = 0 from rfl, Nat.add_zero, List.map_nil,
+      List.append_nil, Slice.set_val_eq]
+    cases ho : rp.opt with
+    | false =>
+      have : oo = none := by cases oo <;> simp_all
+      subst this
+      simp [addsOf, List.slice]
+    | true =>
+      obtain ⟨o, rfl⟩ : ∃ o, oo = some o := by cases oo <;> simp_all
+      obtain ⟨hlt, hom, -⟩ := hO o rfl
+      obtain ⟨hlt', hoptv⟩ := hrowv ho
+      have h0 : 0 < rows.val.length := by simp only [Slice.length] at h1; omega
+      simp only [↓reduceIte, addsOf]
+      rw [slice_cons_at _ 0 1 (by omega) (by simp; omega)]
+      simp only [List.getElem_set_self, List.slice, List.drop_one, Nat.sub_self, List.take_zero]
+      rw [hoptv]
+      exact List.Forall₂.cons hom List.Forall₂.nil
+  have hmini := emit_gen MI { s with arenas := { s.arenas with sections := t } } Q rz true i out st
+    (rows.set 0#usize opt) (bytesOf st rz.staged.val)
+    (DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
+      Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa true))) qs [] [] oo [])
+    hst (by simpa [hrz] using hstg) hmax ht (by rw [hiv']; simp; split <;> omega)
+    (by simp [hrz]) (by simp [hrz]) (by simp [hrz, DnsResponderTrunc.reply])
+    (by simp only [DnsResponderTrunc.reply]; simpa [questionOf, hrz] using hq)
+    (by simp [hrz, DnsResponderTrunc.reply, List.slice])
+    (by simp [hrz, DnsResponderTrunc.reply, List.slice]) hD hfits hout hout'
+  obtain ⟨n, sc', out', hem, hn, htake, hol⟩ := hmini
+  refine ⟨n, t, sc', out', ?_, fun rs hr => ⟨_, ht, by rw [hrows, ok.injEq] at hr; subst hr; simp⟩, hn, htake, hol⟩
+  unfold responder.write.Server.emit_truncated
+  simp only [hrz] at hi hem
+  simp [hb, hrow, hput, hi, hem]
+
 end DnsResponderFinish
