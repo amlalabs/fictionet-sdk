@@ -1051,7 +1051,8 @@ impl<M: Memory> Tcp<M> {
         {
             return Arrived::Untaken;
         }
-        let (reply, reported, rst_tos, rst_hop, relisten) = match self.rows.row_mut(at) {
+        let (reply, reported, rst_tos, rst_hop, rst_ts_val, relisten) = match self.rows.row_mut(at)
+        {
             Some(row) => {
                 let was_syn_recv = matches!(row.incarnation.state, State::SynReceived);
                 let r = arrive_row_with(
@@ -1077,10 +1078,12 @@ impl<M: Memory> Tcp<M> {
                     row.reports.pending,
                     tos,
                     hop,
+                    // RFC 7323 section 5.4: TSval is the timestamp clock.
+                    row.tx_tsval(),
                     was_syn_recv & matches!(st, State::Listen),
                 )
             }
-            None => (Reply::None, false, 0, None, false),
+            None => (Reply::None, false, 0, None, 0, false),
         };
         if relisten {
             let _ = self.settle_listen(at);
@@ -1090,7 +1093,15 @@ impl<M: Memory> Tcp<M> {
         }
         if !matches!(reply, Reply::None) {
             let ends = ends_of(network, source_port, destination_port);
-            self.owe_with_ts(ends, reply, rst_tos, rst_hop, seg_ts_present, 0, seg_ts_ecr);
+            self.owe_with_ts(
+                ends,
+                reply,
+                rst_tos,
+                rst_hop,
+                seg_ts_present,
+                rst_ts_val,
+                seg_ts_ecr,
+            );
         }
         Arrived::Row(at)
     }
