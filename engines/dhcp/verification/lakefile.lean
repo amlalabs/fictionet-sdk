@@ -318,3 +318,5 @@ package engineDhcp where
 @[default_target] lean_lib DhcpEngineClientStageStartReboot
 
 @[default_target] lean_lib DhcpEngineClientStageTimer
+
+@[default_target] lean_lib DhcpEngineClientStageRecvAccept
