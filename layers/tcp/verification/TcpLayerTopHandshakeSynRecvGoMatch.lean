@@ -1714,10 +1714,12 @@ theorem synRecv_go_procRowOk
       rtt_min_floor := r_cfg
       timers_wake_eq := t_wake
       owed_conn_replies := named.owed_conn_replies
-      active_open_syn_due := r_syn_due
+      active_open_syn_due := fun state next => Or.inl (r_syn_due state next)
       ack_deadline_armed := named.ack_deadline_armed
       unacked_rto_armed := named.unacked_rto_armed
-      zwp_armed := named.zwp_armed
+      zwp_armed := fun b peer buffered => by
+        obtain ⟨persist, retransmit⟩ := named.zwp_armed b peer buffered
+        exact ⟨fun same => (persist same).imp id (fun armed => armed.imp id Or.inr), retransmit⟩
       fin_queued_progress := named.fin_queued_progress
       fin_queued_ready := named.fin_queued_ready
       unsent_progress := named.unsent_progress
