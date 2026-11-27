@@ -308,6 +308,61 @@ theorem tick_ecn_deferred_due
     kept, exactAt, send, retrans, observed.symm, tail⟩
 
 
+/-- A retained handoff with its own deadline still pending releases ECN pacing
+and keeps its original retry history. The rest of the tick settles the actual
+ACK, persist, and wake timers. -/
+theorem tick_ecn_deferred_not_due
+    (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
+    (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {i : Usize} {row after : conn.Conn Bf Rn} {now : U64}
+    (inv : SlotInv laws config key cs l clk ro ao i row)
+    (clock : now = clk) (release : TickEcnRelease row now)
+    (pending : row.retrans.first_handoff = .Deferred)
+    (notDue : ¬ (row.retrans.una_since.val + row.rtt.rto.val ≤ now.val ∧
+      row.retrans.una_since.val + row.rtt.rto.val < seq.FAR.val))
+    (run : output.Conn.tick bR bM eR eM row now = ok after) :
+    ∃ (idleRow : conn.Conn Bf Rn) (mask : U8) (deadline : U64)
+      (ack : Bool) (ackAt persist wake : U64),
+      let ready : conn.Conn Bf Rn := { idleRow with
+        incarnation.ecn.timer_hold := false,
+        incarnation.timers.retransmit := deadline,
+        incarnation.cold_mask := mask }
+      IdleKept ({ row with now := now, owes := true } : conn.Conn Bf Rn) idleRow now ∧
+      deadline.val = min (row.retrans.una_since.val + row.rtt.rto.val) seq.FAR.val ∧
+      ready.send = row.send ∧ ready.retrans = row.retrans ∧
+      (if ready.timers.ack.val ≤ now.val ∧ ready.timers.ack.val < seq.FAR.val
+       then ack = true ∧ ackAt = seq.FAR
+       else ack = ready.ack_owed ∧ ackAt = ready.timers.ack) ∧
+      (persist = seq.FAR ∨ persist = ready.timers.persist) ∧
+      wake.val = min ready.timers.retransmit.val
+        (min ackAt.val (min ready.timers.time_wait.val (min persist.val ready.timers.idle.val))) ∧
+      after = { ready with
+        incarnation.ack_owed := ack,
+        incarnation.timers := { ready.timers with ack := ackAt, persist := persist, wake := wake } } := by
+  obtain ⟨_, idleRow, ready, ack, ackAt, persist, wake, kept, released, tail⟩ :=
+    tick_ecn_shape_native bR bM eR eM inv clock release run
+  obtain ⟨_, _, _, _, _, _, retrans, _, _, send, _, _, _, _, _, _, _, _, _, rtt, _⟩ :=
+    idleKept_fields kept
+  change idleRow.retrans = row.retrans at retrans
+  change idleRow.send = row.send at send
+  change idleRow.rtt = row.rtt at rtt
+  have pending' : idleRow.retrans.first_handoff = .Deferred := by rw [retrans, pending]
+  obtain ⟨mask, deadline, exactAt, observed⟩ :=
+    TcpLayerTopTimersTickRto.tickEcnRelease_deferred bR bM eR eM idleRow now pending'
+  dsimp only at exactAt observed
+  rw [retrans, rtt] at exactAt
+  have notReached : ¬ (deadline.val ≤ now.val ∧ deadline.val < seq.FAR.val) := by
+    rw [exactAt]
+    by_cases finite : row.retrans.una_since.val + row.rtt.rto.val < seq.FAR.val
+    · rwa [Nat.min_eq_left (Nat.le_of_lt finite)]
+    · rw [Nat.min_eq_right (Nat.le_of_not_gt finite)]
+      exact fun h => (Nat.lt_irrefl _) h.2
+  rw [ite_eq_right notReached, released] at observed
+  obtain rfl := ok_inj observed
+  exact ⟨idleRow, mask, deadline, ack, ackAt, persist, wake, kept, exactAt, send, retrans, tail⟩
+
+
 end
 
 #print axioms ended_of_nextStart_listen
@@ -315,5 +370,6 @@ end
 #print axioms tick_ecn_shape_native
 #print axioms tick_ecn_shape
 #print axioms tick_ecn_deferred_due
+#print axioms tick_ecn_deferred_not_due
 
 end TcpLayerTopTimersTickEcnShape
