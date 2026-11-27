@@ -24,15 +24,23 @@ or re-enters TIME-WAIT at the row's clock.
   the negative advice owed. `heard_keep`, `note_timestamp_keep`,
   `arrive_text_fin_keep` (the text stage after the peer's FIN).
 * `close_go_row`: on a CLOSING or LAST-ACK row past the ACK check with an
-  acceptable segment, the row `arrive_open_general_with` leaves is CLOSING,
-  LAST-ACK or TIME-WAIT and keeps the clauses `ProcOut` reads of it.
-* `close_go_recvOk`: the processed decision, with no out-of-order positions
-  queued, meets `RecvOk` (`TcpLayerTopDataGeneralGoTextRecv.recvOk_go`).
-* `close_go_procOut`: `ProcOut` of the processed row given its
-  `ProcRowOk`, through the reads of the receive and its reactions
+  acceptable segment or one with the zero-window allowance, the row
+  `arrive_open_general_with` leaves is CLOSING, LAST-ACK or TIME-WAIT and
+  keeps the clauses `ProcOut` reads of it.
+* `aogw_go_tail_keep`: the `Go` tail of `arrive_open_general_with` for an
+  acceptable segment or one with the zero-window allowance, the final row
+  keeping what `GoKeep` lists (`TcpLayerTopDataGeneralGo.aogw_go_tail` gives
+  the final row for an acceptable segment only).
+* `zeroWindow_of_actionOk`: a segment outside the window that is processed
+  has the zero-window allowance.
+* `close_go_procOut`: the processed decision, with no out-of-order positions
+  queued, meets `RecvOk` (`TcpLayerTopDataGeneralGoTextRecv.recvOk_go`), and
+  `ProcOut` of the processed row holds given its `ProcRowOk`, through the reads of the receive and its reactions
   (`TcpLayerTopDataGeneralGoAdvReact.go_slice_reads_open`) and the host-step
   clauses (`TcpLayerTopDataGeneralGoAdvReact.procOut_of_adv`), the ESTABLISHED
   machinery stated for any open row.
+* `closeGoStep_of_inputs`: `TcpLayerTopCloseArriveClosingGo.CloseGoStep` from
+  `CloseGoInputs`, the items the Go machinery leaves named on ESTABLISHED too.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -184,6 +192,287 @@ end Keep
 #print axioms note_timestamp_keep
 #print axioms arrive_text_fin_keep
 
+/-! ## The `Go` tail on any segment past the first checks -/
+
+section Tail
+
+open TcpLayerArrive (bind_ok_inv has_rst has_syn has_ack has_urg has_cwr paws_rejects_eq)
+open TcpLayerTopDataGeneralGo (tailEcn ecnB tailOwes)
+
+private theorem stamps_match_eq {B E : Type} (c : conn.Conn B E) (s : conn.Stamps) (b : Bool)
+    (h : (match c.agreed.stamps with
+          | conn.Stamps.Off => (ok (conn.Stamps.Off, false) : Result (conn.Stamps × Bool))
+          | conn.Stamps.On => ok (conn.Stamps.On, true)) = ok (s, b)) :
+    s = c.agreed.stamps ∧ b = (match c.agreed.stamps with | .On => true | .Off => false) := by
+  cases hst : c.agreed.stamps <;> simp only [hst] at h <;>
+    (have e := Prod.mk.inj (ok_inj h); exact ⟨e.1.symm, by simp [e.2]⟩)
+
+private theorem ecn_match_eq {B E : Type} (c : conn.Conn B E) (e : conn.Ecn) (b : Bool)
+    (h : (match c.agreed.ecn with
+          | conn.Ecn.Off => (ok (conn.Ecn.Off, false) : Result (conn.Ecn × Bool))
+          | conn.Ecn.On => ok (conn.Ecn.On, true)) = ok (e, b)) :
+    e = c.agreed.ecn ∧ (b = true ↔ c.agreed.ecn = .On) := by
+  cases hst : c.agreed.ecn <;> simp only [hst] at h <;>
+    (have e' := Prod.mk.inj (ok_inj h); refine ⟨e'.1.symm, ?_⟩; rw [← e'.2]; simp)
+
+private theorem step_match_eq (step : arrive.Step) (b : Bool)
+    (h : (match step with
+          | arrive.Step.Go => (ok true : Result Bool)
+          | arrive.Step.Drop => ok false
+          | arrive.Step.Reset _ => ok false) = ok b) :
+    (b = true ↔ step = .Go) := by
+  cases step <;> simp only at h <;> rw [← ok_inj h] <;> simp
+
+private theorem ite_t {α : Type} {p : Bool} {a b : α} (h : p = true) :
+    (if p = true then a else b) = a := by rw [h]; rfl
+
+private theorem ite_f {α : Type} {p : Bool} {a b : α} (h : p = false) :
+    (if p = true then a else b) = b := by rw [h]; rfl
+
+private theorem cond_false_of (P acc syn ack urg w0 e1 e2 : Bool)
+    (hp : P = false)
+    (hgo : acc = true ∨ ((w0 && !syn) && ((e1 && (ack || urg)) || (e2 && ack))) = true) :
+    (P || (decide (¬ acc = true) && decide (¬
+      ((w0 && decide (¬ syn = true)) && ((e1 && (ack || urg)) || (e2 && ack))) = true))) = false := by
+  subst hp
+  revert hgo
+  cases acc <;> cases syn <;> cases ack <;> cases urg <;> cases w0 <;> cases e1 <;> cases e2 <;>
+    decide
+
+private theorem ecn_bool_eq {e : conn.Ecn} {b : Bool} (h : b = true ↔ e = .On) : b = ecnB e := by
+  cases b <;> cases e
+  · rfl
+  · exact absurd rfl (fun hh => Bool.false_ne_true (h.mpr hh))
+  · exact absurd (h.mp rfl) (fun hh => by cases hh)
+  · rfl
+
+private theorem state_match_eq {B E : Type} (c : conn.Conn B E) (s : conn.State) (b : Bool)
+    (h : (match c.state with
+          | conn.State.Closed => (ok (conn.State.Closed, true) : Result (conn.State × Bool))
+          | conn.State.Listen => ok (conn.State.Listen, false)
+          | conn.State.SynSent => ok (conn.State.SynSent, false)
+          | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+          | conn.State.Established => ok (conn.State.Established, false)
+          | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+          | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+          | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+          | conn.State.Closing => ok (conn.State.Closing, false)
+          | conn.State.LastAck => ok (conn.State.LastAck, false)
+          | conn.State.TimeWait => ok (conn.State.TimeWait, false)) = ok (s, b)) :
+    s = c.state ∧ (b = true ↔ c.state = .Closed) := by
+  cases hst : c.state <;> simp only [hst] at h <;>
+    (have e := Prod.mk.inj (ok_inj h); rw [← e.1, ← e.2]; simp)
+
+private theorem fin_match_eq {B E : Type} (c : conn.Conn B E) (f : conn.Fin) (b : Bool)
+    (h : (match c.send.fin with
+          | conn.Fin.None => (ok (conn.Fin.None, true) : Result (conn.Fin × Bool))
+          | conn.Fin.Queued => ok (conn.Fin.Queued, false)
+          | conn.Fin.Sent _ => ok (c.send.fin, false)) = ok (f, b)) :
+    f = c.send.fin ∧ b = (match c.send.fin with | .None => true | _ => false) := by
+  cases hst : c.send.fin <;> simp only [hst] at h <;>
+    (have e := Prod.mk.inj (ok_inj h); rw [← e.1, ← e.2]; simp)
+
+private theorem resend_match_eq {B E : Type} (c : conn.Conn B E) (r : conn.Resend) (b : Bool)
+    (h : (match c.resend with
+          | conn.Resend.No => (ok (conn.Resend.No, true) : Result (conn.Resend × Bool))
+          | conn.Resend.First => ok (conn.Resend.First, false)
+          | conn.Resend.Lost => ok (conn.Resend.Lost, false)) = ok (r, b)) :
+    r = c.resend ∧ b = (match c.resend with | .No => true | _ => false) := by
+  cases hst : c.resend <;> simp only [hst] at h <;>
+    (have e := Prod.mk.inj (ok_inj h); rw [← e.1, ← e.2]; exact ⟨rfl, rfl⟩)
+
+private theorem ka_match_eq {B E : Type} (c : conn.Conn B E) (k : conn.KeepAlive) (b : Bool)
+    (h : (match c.keep_alive_owed with
+          | conn.KeepAlive.No => (ok (conn.KeepAlive.No, false) : Result (conn.KeepAlive × Bool))
+          | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)) = ok (k, b)) :
+    k = c.keep_alive_owed ∧ b = (match c.keep_alive_owed with | .Owed => true | .No => false) := by
+  cases hst : c.keep_alive_owed <;> simp only [hst] at h <;>
+    (have e := Prod.mk.inj (ok_inj h); rw [← e.1, ← e.2]; exact ⟨rfl, rfl⟩)
+
+/-- `TcpLayerTopDataGeneralGo.aogw_go_tail` for an acceptable segment or one
+with the zero-window allowance (RFC 9293 §3.10.7.4, first check: "special
+allowance should be made to accept valid ACKs"): the run's steps up to the
+text stage, and, unless the text closed the row, no reply and a final row
+that keeps what `GoKeep` lists of the text stage's row (an unacceptable
+segment owes an ACK, `arrive.rs`: "if !is_acc ... ack_owed = true"; the end
+raises `owes`). -/
+theorem aogw_go_tail_keep {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ce : Bool)
+    (reply : arrive.Reply) (c' c2 : conn.Conn B E)
+    (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
+    (hm : missingStamp c sg = false)
+    (hpass : ChecksPass iR iM eR eM c sg)
+    (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
+    (hya : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2)) :
+    ∃ L W isAcc c3 c4 c5 c6,
+      arrive.segment_length sg = ok L ∧
+      conn.Conn.receive_window iR iM eR eM c = ok W ∧
+      arrive.acceptable c.recv.next W sg.seq L = ok isAcc ∧
+      alive.Conn.heard iR iM eR eM c2 c2.now = ok c3 ∧
+      (isAcc = true → c3.agreed.stamps = .On →
+        arrive.Conn.note_timestamp iR iM eR eM c3 sg = ok c4) ∧
+      ((isAcc = true → c3.agreed.stamps = .Off) → c4 = c3) ∧
+      (isAcc = true → ce = true → c4.agreed.ecn = .On →
+        conn.Conn.refresh_cold_mask iR iM eR eM
+          { c4 with incarnation.ecn := { tailEcn c4 sg with ece_owed := true } } = ok c5) ∧
+      ((isAcc = true → ce = true → c4.agreed.ecn = .Off) →
+        c5 = { c4 with incarnation.ecn := tailEcn c4 sg }) ∧
+      arrive.Conn.arrive_text iR iM eR eM c5 sg bytes = ok c6 ∧
+      (c6.state ≠ .Closed → reply = .None ∧ GoKeep c6 c') := by
+  unfold arrive.Conn.arrive_open_general_with at h
+  rw [has_rst, bind_ok, ite_f hr] at h
+  obtain ⟨⟨s_st, b_st⟩, hsb, h⟩ := bind_ok_inv h
+  obtain ⟨rfl, rfl⟩ := stamps_match_eq c s_st b_st hsb
+  simp only [uncurry_apply_pair] at h
+  rw [ite_f (show ((match c.agreed.stamps with | .On => true | .Off => false) &&
+      core.option.Option.is_none sg.stamps) = false from hm)] at h
+  obtain ⟨L, hL, h⟩ := bind_ok_inv h
+  obtain ⟨P, hP, h⟩ := bind_ok_inv h
+  have hPv : P = pawsRejects c sg := by
+    rw [paws_rejects_eq] at hP; exact (ok_inj hP).symm
+  obtain ⟨W, hW, h⟩ := bind_ok_inv h
+  obtain ⟨isAcc, hacc, h⟩ := bind_ok_inv h
+  obtain ⟨ls, hls, h⟩ := bind_ok_inv h
+  obtain ⟨b3, hb3, h⟩ := bind_ok_inv h
+  obtain ⟨b4, hb4, h⟩ := bind_ok_inv h
+  obtain ⟨b5, hb5, h⟩ := bind_ok_inv h
+  obtain ⟨sat, hsat, h⟩ := bind_ok_inv h
+  rw [has_syn] at hb3
+  rw [has_ack] at hb4
+  rw [has_urg] at hb5
+  obtain rfl := ok_inj hb3
+  obtain rfl := ok_inj hb4
+  obtain rfl := ok_inj hb5
+  have hsat' : sat = core.num.U64.saturating_add c.recv.next 1#u64 := by
+    simp only [lift] at hsat; exact (ok_inj hsat).symm
+  subst hsat' hPv
+  have hW' : conn.Conn.receive_window iR iM eR eM c = ok W := hW
+  have hcond := cond_false_of _ _ _ _ _ _ _ _ hpass.1 (hpass.2 L W isAcc ls hL hW' hacc hls)
+  split at h
+  next hc => exact absurd hc (Bool.eq_false_iff.mp hcond)
+  obtain ⟨⟨c1', sh⟩, hsy, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  rw [ite_f hsyn] at hsy
+  have e1 := Prod.mk.inj (ok_inj hsy)
+  have hc1 : c1' = c := e1.1.symm
+  obtain rfl : sh = false := e1.2.symm
+  rw [hc1] at h
+  try rw [ite_f (rfl : false = false)] at h
+  obtain ⟨⟨step, c2'⟩, hstep, h⟩ := bind_ok_inv h
+  rw [hgo] at hstep
+  obtain ⟨hs1, hs2⟩ := Prod.mk.inj (ok_inj hstep)
+  subst hs1 hs2
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨b6, hb6, h⟩ := bind_ok_inv h
+  obtain rfl := ok_inj hb6
+  try rw [ite_t (rfl : true = true)] at h
+  obtain ⟨c3, hc3, h⟩ := bind_ok_inv h
+  obtain ⟨c4, hc4, h⟩ := bind_ok_inv h
+  obtain ⟨⟨e0, b7⟩, he0, h⟩ := bind_ok_inv h
+  obtain ⟨rfl, hb7⟩ := ecn_match_eq c4 e0 b7 he0
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨b8, hb8, h⟩ := bind_ok_inv h
+  rw [has_cwr] at hb8
+  obtain rfl := ok_inj hb8
+  obtain ⟨es, hes, h⟩ := bind_ok_inv h
+  obtain ⟨b9, hb9, h⟩ := bind_ok_inv h
+  obtain ⟨c5, hc5, h⟩ := bind_ok_inv h
+  obtain ⟨c6, hc6, h⟩ := bind_ok_inv h
+  obtain ⟨c7, hc7, hrest⟩ := bind_ok_inv h
+  have hb7' : b7 = ecnB c4.agreed.ecn := ecn_bool_eq hb7
+  have hb9' : b9 = ecnB c4.agreed.ecn := by
+    cases hx : c4.agreed.ecn <;> simp only [hx] at hb9 <;> exact (ok_inj hb9).symm
+  have hes' : es = tailEcn c4 sg := by
+    rw [hb7'] at hes
+    unfold tailEcn
+    cases hc : (ecnB c4.agreed.ecn && (TcpProtoSpec.Flags.ofNat sg.flags.val).cwr)
+    · rw [ite_f hc] at hes; exact (ok_inj hes).symm
+    · rw [ite_t hc] at hes; exact (ok_inj hes).symm
+  subst hes'
+  refine ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW', hacc, hc3, fun hA hS => ?_, fun hA => ?_,
+    fun hA hce he => ?_, fun hce => ?_, hc6, fun hncl6 => ?_⟩
+  · rw [ite_t hA] at hc4
+    obtain ⟨⟨s1, b10⟩, hsb, hc4⟩ := bind_ok_inv hc4
+    obtain ⟨rfl, rfl⟩ := stamps_match_eq c3 s1 b10 hsb
+    simp only [uncurry_apply_pair] at hc4
+    change (if (match c3.agreed.stamps with | .On => true | .Off => false) = true then
+      arrive.Conn.note_timestamp iR iM eR eM c3 sg else ok c3) = ok c4 at hc4
+    rw [hS] at hc4
+    exact hc4
+  · cases hI : isAcc
+    · rw [hI] at hc4; exact (ok_inj hc4).symm
+    · have hS := hA hI
+      rw [ite_t hI] at hc4
+      obtain ⟨⟨s1, b10⟩, hsb, hc4⟩ := bind_ok_inv hc4
+      obtain ⟨rfl, rfl⟩ := stamps_match_eq c3 s1 b10 hsb
+      simp only [uncurry_apply_pair] at hc4
+      change (if (match c3.agreed.stamps with | .On => true | .Off => false) = true then
+        arrive.Conn.note_timestamp iR iM eR eM c3 sg else ok c3) = ok c4 at hc4
+      rw [hS] at hc4
+      exact (ok_inj hc4).symm
+  · rw [hb9', ite_t (show (ce && isAcc && ecnB c4.agreed.ecn) = true by
+      rw [hce, hA, he]; rfl)] at hc5
+    exact hc5
+  · have hoff : (ce && isAcc && ecnB c4.agreed.ecn) = false := by
+      cases hce' : ce
+      · rfl
+      · cases hI : isAcc
+        · rfl
+        · rw [hce hI hce']
+          rfl
+    rw [hb9', ite_f hoff] at hc5
+    exact (ok_inj hc5).symm
+  · -- `self7`: an unacceptable segment owes an ACK; the row is otherwise kept.
+    have k7 : GoKeep c6 c7 := by
+      cases hA : isAcc
+      · rw [ite_f hA] at hc7
+        obtain ⟨⟨s1, b10⟩, hs1, hc7⟩ := bind_ok_inv hc7
+        obtain ⟨rfl, hb10⟩ := state_match_eq c6 s1 b10 hs1
+        try simp only [uncurry_apply_pair] at hc7
+        obtain ⟨b11, -, hc7⟩ := bind_ok_inv hc7
+        obtain rfl := ok_inj hc7
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      · rw [ite_t hA] at hc7
+        obtain rfl := ok_inj hc7
+        exact GoKeep.refl _
+    obtain ⟨⟨s1, b10⟩, hs1, h⟩ := bind_ok_inv hrest
+    try simp only [uncurry_apply_pair] at h
+    obtain ⟨rfl, hb10⟩ := state_match_eq c7 s1 b10 hs1
+    have hncl7 : c7.state ≠ .Closed := by rw [k7.state]; exact hncl6
+    cases hb : b10
+    · rw [hb] at hb10 h
+      try rw [ite_f (rfl : false = false)] at h
+      obtain ⟨i1, -, h⟩ := bind_ok_inv h
+      obtain ⟨⟨f, b11⟩, hf, h⟩ := bind_ok_inv h
+      try simp only [uncurry_apply_pair] at h
+      obtain ⟨⟨r, b12⟩, hrr, h⟩ := bind_ok_inv h
+      try simp only [uncurry_apply_pair] at h
+      obtain ⟨⟨ka, b13⟩, hka, h⟩ := bind_ok_inv h
+      try simp only [uncurry_apply_pair] at h
+      obtain ⟨rfl, -⟩ := fin_match_eq c7 f b11 hf
+      obtain ⟨rfl, -⟩ := resend_match_eq c7 r b12 hrr
+      obtain ⟨rfl, -⟩ := ka_match_eq c7 ka b13 hka
+      split at h
+      · obtain ⟨hr1, hr2⟩ := Prod.mk.inj (ok_inj h)
+        refine ⟨hr1.symm, ?_⟩
+        rw [← hr2]
+        exact k7.trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      · obtain ⟨hr1, hr2⟩ := Prod.mk.inj (ok_inj h)
+        refine ⟨hr1.symm, ?_⟩
+        rw [← hr2]
+        exact k7.trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · exact absurd (hb10.mp hb) hncl7
+
+end Tail
+
+#print axioms aogw_go_tail_keep
+
 /-! ## The native run on a CLOSING or LAST-ACK row past the ACK check -/
 
 section Row
@@ -198,6 +487,55 @@ private theorem bool_cases {b : Bool} {P : Prop} (h0 : b = false → P) (h1 : b 
   cases b
   · exact h0 rfl
   · exact h1 rfl
+
+/-- On an open row, a segment outside the receive window whose processing is
+right (`ActionOk` for `.process`) has the zero-window allowance (RFC 9293
+§3.10.7.4, first check: "If the RCV.WND is zero, no segments will be
+acceptable, but special allowance should be made to accept valid ACKs, URGs,
+and RSTs"). -/
+theorem zeroWindow_of_actionOk (rb : Usize) (key : Std.Array U8 32#usize)
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    (env : OpenEnv lwB lwE c a p rs) (t : Nat) (bts : Bytes) (arv : Arrival)
+    (ceHon : Bool) (q : List UInt32) (samp : Option UInt32)
+    (hact : ActionOk (tcpLocalConfigOf rb key) a p (openRx c t bts arv .process ceHon q samp))
+    (hv : rxVerd c arv.segment = .outsideWindow)
+    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true) :
+    rxRcvWnd c = 0 ∧
+      ((arv.segment.header.seq = rxRcvNxt c ∧
+          (arv.segment.header.flags.ack = true ∨ arv.segment.header.flags.urg = true)) ∨
+       (arv.segment.header.seq = rxRcvNxt c + 1 ∧ arv.segment.header.flags.ack = true)) := by
+  have hin : rxInWin c arv.segment = false := by
+    cases h0 : rxInWin c arv.segment
+    · rfl
+    · exfalso
+      unfold rxVerd at hv
+      simp only [h0, ↓reduceIte] at hv
+      split at hv
+      · cases hv
+      · split at hv <;> cases hv
+  rw [TcpLayerTopDataGeneralRxAction.actionOk_sync_iff rb key a p _ env.phase env.time_wait] at hact
+  dsimp only [openRx, Rx.seg] at hact
+  simp only [hv, hin] at hact
+  rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by rw [hrst]; simp),
+    ite_eq_right (by simp)] at hact
+  split at hact
+  · rename_i hP
+    obtain ⟨hw, -, hseq, hru⟩ := hP
+    refine ⟨hw, Or.inl ⟨hseq, Or.inr ?_⟩⟩
+    rcases hru with h0 | h0
+    · rw [hrst] at h0; cases h0
+    · exact h0
+  · rcases hact with h0 | h0 | ⟨hw, -, hseq, -⟩
+    · simp [hrst] at h0
+    · rw [hsyn] at h0; cases h0.1
+    · refine ⟨hw, ?_⟩
+      rcases hseq with h1 | ⟨-, h1⟩
+      · exact Or.inl ⟨h1, Or.inl hack⟩
+      · exact Or.inr ⟨h1, hack⟩
+
+#print axioms zeroWindow_of_actionOk
 
 /-- **The row a CLOSING or LAST-ACK arrival past the ACK check leaves**
 (RFC 9293 §3.10.7.4). On a CLOSING or LAST-ACK row (`OpenEnv`, the peer's
@@ -214,7 +552,11 @@ theorem close_go_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {s : Segment} (hseg : SegRel sg s)
     (hrst : s.header.flags.rst = false) (hsyn : s.header.flags.syn = false)
-    (hack : s.header.flags.ack = true) (hverd : rxVerd c s = .accept)
+    (hack : s.header.flags.ack = true)
+    (hverd : rxVerd c s = .accept ∨
+      (rxVerd c s = .outsideWindow ∧ rxRcvWnd c = 0 ∧
+        ((s.header.seq = rxRcvNxt c ∧ (s.header.flags.ack = true ∨ s.header.flags.urg = true)) ∨
+         (s.header.seq = rxRcvNxt c + 1 ∧ s.header.flags.ack = true))))
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (arrive.Reply.None, c')) :
@@ -229,36 +571,39 @@ theorem close_go_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
   have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
-  -- The verdict `.accept`: no missing TSopt, no PAWS rejection, in the window.
+  -- No missing TSopt and no PAWS rejection; acceptable, or the zero-window allowance.
+  have hv : rxVerd c s = .accept ∨ rxVerd c s = .outsideWindow := by
+    rcases hverd with h0 | h0
+    · exact Or.inl h0
+    · exact Or.inr h0.1
   have hmiss : rxMissing c s = false := by
     cases h0 : rxMissing c s
     · rfl
-    · simp [rxVerd, h0] at hverd
+    · rcases hv with hv | hv <;> simp [rxVerd, h0] at hv
   have hrej : rxPawsRej c s = false := by
     cases h0 : rxPawsRej c s
     · rfl
-    · simp [rxVerd, hmiss, h0] at hverd
-  have hin : rxInWin c s = true := by
-    cases h0 : rxInWin c s
-    · simp [rxVerd, hmiss, hrej, h0] at hverd
-    · rfl
+    · rcases hv with hv | hv <;> simp [rxVerd, hmiss, h0] at hv
   have hm' : missingStamp c sg = false := by rw [missingStamp_eq c hseg hrst]; exact hmiss
   have hp' : pawsRejects c sg = false := by rw [pawsRejects_eq c hseg]; exact hrej
-  have hacc_true : ∀ L W isAcc, arrive.segment_length sg = ok L →
-      conn.Conn.receive_window iR iM eR eM c = ok W →
-      arrive.acceptable c.recv.next W sg.seq L = ok isAcc → isAcc = true := by
-    intro L W isAcc hL hW hacc
+  have hpass : ChecksPass iR iM eR eM c sg := by
+    refine ⟨hp', fun L W isAcc ls hL hW hacc hls => ?_⟩
     obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
     rw [hW] at hW'
     obtain rfl := TcpLayerArrive.ok_inj hW'
-    rw [acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL hWv hacc]
-    exact hin
-  have hpass : ChecksPass iR iM eR eM c sg :=
-    ⟨hp', fun L W isAcc _ hL hW hacc _ => Or.inl (hacc_true L W isAcc hL hW hacc)⟩
+    rcases hverd with h0 | ⟨-, hw0, hseq⟩
+    · have hin : rxInWin c s = true := by
+        cases h1 : rxInWin c s
+        · simp [rxVerd, hmiss, hrej, h1] at h0
+        · rfl
+      left
+      rw [acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL hWv hacc]
+      exact hin
+    · right
+      exact (zeroWindowAllow_iff c hseg env.next_lo hB2 W ls hWv hls).mpr ⟨hw0, hsyn, hseq⟩
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
-    TcpLayerTopDataGeneralGo.aogw_go_tail iR iM eR eM c sg bytes sack sack_len ce _ c' c2
+    aogw_go_tail_keep iR iM eR eM c sg bytes sack sack_len ce _ c' c2
       hrun hr' hm' hpass hsyn' hack' hgo
-  have hA : isAcc = true := hacc_true L W isAcc hL hW hacc
   -- The ACK check.
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
@@ -312,22 +657,25 @@ theorem close_go_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   -- `heard`, the Timestamps step and the ECN steps.
   have k3 : GoKeep c2 c3 := heard_keep iR iM eR eM c2 c3 c2.now hc3
   have k4 : GoKeep c3 c4 := by
-    cases hs : c3.agreed.stamps with
-    | On =>
-      exact note_timestamp_keep iR iM eR eM c3 c4 sg
-        (by rw [k3.recv, hrecv2]; exact env.next_lim) (hc4a hA hs)
-    | Off => rw [hc4b (fun _ => hs)]; exact GoKeep.refl _
+    by_cases hs : isAcc = true ∧ c3.agreed.stamps = .On
+    · exact note_timestamp_keep iR iM eR eM c3 c4 sg
+        (by rw [k3.recv, hrecv2]; exact env.next_lim) (hc4a hs.1 hs.2)
+    · have hoff : isAcc = true → c3.agreed.stamps = .Off := fun hA => by
+        cases he : c3.agreed.stamps with
+        | Off => rfl
+        | On => exact absurd ⟨hA, he⟩ hs
+      rw [hc4b hoff]; exact GoKeep.refl _
   have k5 : GoKeep c4 c5 := by
-    by_cases hce : ce = true ∧ c4.agreed.ecn = .On
+    by_cases hce : isAcc = true ∧ ce = true ∧ c4.agreed.ecn = .On
     · obtain ⟨mask, hm, hmask, -⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec iR iM eR eM
         { c4 with incarnation.ecn := { TcpLayerTopDataGeneralGo.tailEcn c4 sg with ece_owed := true } }
-      rw [hc5a hA hce.1 hce.2] at hm
+      rw [hc5a hce.1 hce.2.1 hce.2.2] at hm
       obtain rfl := ok_inj hm
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, hmask, rfl⟩
-    · have hoff : ce = true → c4.agreed.ecn = .Off := fun hc => by
+    · have hoff : isAcc = true → ce = true → c4.agreed.ecn = .Off := fun hA hc => by
         cases he : c4.agreed.ecn with
         | Off => rfl
-        | On => exact absurd ⟨hc, he⟩ hce
+        | On => exact absurd ⟨hA, hc, he⟩ hce
       rw [hc5b hoff]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have k25 : GoKeep c2 c5 := (k3.trans k4).trans k5
@@ -337,10 +685,8 @@ theorem close_go_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     (by rw [k25.recv, hrecv2]; exact env.next_lim)
   rw [hc6] at hrun6
   obtain rfl := ok_inj hrun6
-  obtain ⟨-, -, hncl⟩ := htail hA
   have hnc6 : c6.state ≠ .Closed := by rw [k6.state, k25.state]; exact hnc2
-  obtain ⟨u, -, hc'⟩ := hncl hnc6
-  have k7 : GoKeep c6 c' := by rw [hc']; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨-, k7⟩ := htail hnc6
   have k : GoKeep c2 c' := (k25.trans k6).trans k7
   exact ⟨by rw [k.state]; exact hfa'.1, k.gen.trans hgen2, k.ends.trans hends2, k.now.trans hnow2,
     k.reports.trans hfa'.2, k.deferred.trans hdef2', k.advice.trans hadv2⟩
@@ -444,8 +790,8 @@ theorem close_go_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
-    -- the slice: the receive test accepts the segment
-    (hverd : rxVerd c arv.segment = .accept)
+    -- the receive test accepts the segment, or it is outside the window
+    (hverd : rxVerd c arv.segment = .accept ∨ rxVerd c arv.segment = .outsideWindow)
     -- named inputs
     (samp : Option UInt32)
     (hsamp : ∀ sample, samp = some sample →
@@ -493,7 +839,9 @@ theorem close_go_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     · exact TcpLayerTopCloseArriveClosingHost.closing_recv_fin hmatch0 h0
     · exact lastAck_recv_fin hmatch0 h0
   obtain ⟨hst', gen, ends, clk, hreports, defbit, adv⟩ :=
-    close_go_row (bufLaw laws) (runsLaw laws) env hst hrfin hseg hrst hsyn hack hverd hgo hrun
+    close_go_row (bufLaw laws) (runsLaw laws) env hst hrfin hseg hrst hsyn hack
+      (hverd.imp id fun hv => ⟨hv, zeroWindow_of_actionOk config.receive_bytes key env c.now.val bts
+        arv _ _ _ (hact (arv.ce && ecnOn c) [] samp) hv hrst hsyn hack⟩) hgo hrun
   have hmem : inc ∈ cs (slotRecordId at_ c) := by
     rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
   -- `RecvOk` of the decision: the action is the classifier's; nothing is queued.
@@ -571,72 +919,10 @@ open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk burstEs advRest)
 open TcpLayerTopDataGeneralGoLog (procInc)
 open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 
-/-- `CloseGoStep` on the arrivals whose receive verdict meets `P`. -/
-def CloseGoStepWhen (P : PawsVerdict → Prop) : Prop :=
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
-    {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
-    {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
-    {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool},
-    TcpTopRel mem laws config key s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
-    SlotSome mem s at_ c →
-    (c.state = .Closing ∨ c.state = .LastAck) →
-    cs (slotRecordId at_ c) = init ++ [inc] →
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
-    TcpLayerTopDataGeneralClassify.OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs →
-    c.now.val = (tcpHostForm config.receive_bytes key).clock l now →
-    Received net bts (.accept arv.segment) →
-    fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded) →
-    arrive.seg_of decoded (Slice.len bytes) = ok sg →
-    bts = tcpOcts bytes.val →
-    TcpSegmentRfc.Rep decoded.options arv.segment.options →
-    (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false →
-    (∀ x : Rx, x.arrival = arv → crossingSynAck inc.proto x = false) →
-    (ce = true → arv.ce = true) →
-    network inc.pair = some net →
-    m.localAddress = inc.pair.localSocket.address →
-    arv.segment.header.dstPort = inc.pair.localSocket.port →
-    arv.segment.header.srcPort = inc.pair.remoteSocket.port →
-    (arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood) →
-    TcpLayerTopDataGeneralRx.rxVerd c arv.segment ≠ .rejectSendAck →
-    TcpLayerTopDataGeneralRx.rxVerd c arv.segment ≠ .dropMissingTs →
-    arv.segment.header.flags.rst = false → arv.segment.header.flags.syn = false →
-    arv.segment.header.flags.ack = true →
-    Lookup.discardsIngress arv = false →
-    (∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
-      (TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process ceHon q samp)) →
-    arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2) →
-    arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
-        ok (arrive.Reply.None, c') →
-    s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now →
-    s'.owed = s.owed → s'.owed_start = s.owed_start → s'.owed_len = s.owed_len →
-    s'.key = s.key → s'.turn = s.turn →
-    s'.reports_owed = (s.reports_owed || c.reports.pending || c'.reports.pending) →
-    s'.advice_owed = s.advice_owed →
-    s'.deferred_mask = s.deferred_mask → s'.deferred_at = s.deferred_at →
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows →
-    (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) →
-    mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some c') →
-    P (rxVerd c arv.segment) →
-    ∃ ceHon q samp rest inc' urg,
-      TcpLayerTopDataGeneralGo.ProcOut mem laws config key s' cs l
-        ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
-        (TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg
-
 /-- What the Phase 2 Go machinery leaves named on an acceptable CLOSING or
 LAST-ACK arrival past the ACK check, as on ESTABLISHED
-(`TcpLayerTopDataGeneralGoAdvReact.goStep_adv`): the RTT sample of the
+(`TcpLayerTopDataGeneralGoAdvReact.goStep_adv`), the segment acceptable or
+outside the window with the zero-window allowance: the RTT sample of the
 decision and its timestamp witness, the ACK deadlines of the old log, the
 settled crossing SYN options while SND.UNA is ISS, the receive's own
 reactions with their RFC justifications and the reactions after them, and
@@ -697,7 +983,6 @@ def CloseGoInputs : Prop :=
     (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) →
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some c') →
-    rxVerd c arv.segment = .accept →
     ∃ (samp : Option UInt32) (optRtt : Option Nat) (optCong : Option CongestionVars)
       (emitCwndRed : Bool) (rs : List (Entry Msg)),
       let x := TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp
@@ -728,51 +1013,34 @@ def CloseGoInputs : Prop :=
         rs ∧
       ProcRowOk mem laws config key s' l' at_ c' inc'
 
-/-- **`CloseGoStep` on an acceptable segment**, from the named inputs
-(`CloseGoInputs`) through `close_go_procOut`. -/
-theorem closeGoStep_accept (inputs : CloseGoInputs) : CloseGoStepWhen (· = .accept) := by
-  intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
-    bytes netR decoded sack sack_len ce
-    hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc hnc hce
-    hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo hrun hclk howed hstart hlen
-    hkey hturn hrepo hadvo hdm hda hcnt hother hat hverd
-  obtain ⟨samp, optRtt, optCong, emitCwndRed, rs, hsamp, hfresh, hsettled, hreact, hrs, hstep, hok⟩ :=
-    inputs hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc
-      hnc hce hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo hrun hclk howed hstart
-      hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat hverd
-  obtain ⟨-, -, hout⟩ := close_go_procOut (s' := s') (m := m) hrel hR hRows hslot hst hcs_nm hmatch0
-    env hnow hrecv hdec hsg hbts hrep hdisc hnet hloc hdst hsrc hret hv2 hrst hsyn hack hingress hact
-    hgo hrun hverd samp hsamp hfresh hsettled optRtt optCong emitCwndRed hreact rs hrs hstep
-  exact ⟨_, _, _, _, _, _, hout hok⟩
-
-#print axioms closeGoStep_accept
-
-/-- **`CloseGoStep` from its two receive verdicts.** A segment past the ACK
-check is neither rejected by PAWS nor missing its TSopt (`CloseGoStep`'s
-premises), so the receive test accepted it or it is outside the window with
-the processing action right for it (RFC 9293 §3.10.7.4, first check: "If the
-RCV.WND is zero, no segments will be acceptable, but special allowance
-should be made to accept valid ACKs"). -/
-theorem closeGoStep_of (accept : CloseGoStepWhen (· = .accept))
-    (outside : CloseGoStepWhen (· = .outsideWindow)) : CloseGoStep := by
+/-- **The producer of `CloseGoStep`** from the named inputs
+(`CloseGoInputs`), through `close_go_procOut`. A segment past the ACK check
+is neither rejected by PAWS nor missing its TSopt (`CloseGoStep`'s premises),
+so the receive test accepted it or it is outside the window with the
+processing action right for it (the zero-window allowance,
+`zeroWindow_of_actionOk`). -/
+theorem closeGoStep_of_inputs (inputs : CloseGoInputs) : CloseGoStep := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc hnc hce
     hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo hrun hclk howed hstart hlen
     hkey hturn hrepo hadvo hdm hda hcnt hother hat
-  cases hv : rxVerd c arv.segment with
-  | accept =>
-    exact accept hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep
-      hdisc hnc hce hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo hrun hclk howed
-      hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat hv
-  | outsideWindow =>
-    exact outside hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep
-      hdisc hnc hce hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo hrun hclk howed
-      hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat hv
-  | rejectSendAck => exact absurd hv hv1
-  | dropMissingTs => exact absurd hv hv2
+  obtain ⟨samp, optRtt, optCong, emitCwndRed, rs, hsamp, hfresh, hsettled, hreact, hrs, hstep, hok⟩ :=
+    inputs hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc
+      hnc hce hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hingress hact hgo hrun hclk howed hstart
+      hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
+  have hverd : rxVerd c arv.segment = .accept ∨ rxVerd c arv.segment = .outsideWindow := by
+    cases hv : rxVerd c arv.segment with
+    | accept => exact Or.inl rfl
+    | outsideWindow => exact Or.inr rfl
+    | rejectSendAck => exact absurd hv hv1
+    | dropMissingTs => exact absurd hv hv2
+  obtain ⟨-, -, hout⟩ := close_go_procOut (s' := s') (m := m) hrel hR hRows hslot hst hcs_nm hmatch0
+    env hnow hrecv hdec hsg hbts hrep hdisc hnet hloc hdst hsrc hret hv2 hrst hsyn hack hingress hact
+    hgo hrun hverd samp hsamp hfresh hsettled optRtt optCong emitCwndRed hreact rs hrs hstep
+  exact ⟨_, _, _, _, _, _, hout hok⟩
 
-#print axioms closeGoStep_of
+#print axioms closeGoStep_of_inputs
 
 end Producer
 
