@@ -4385,7 +4385,6 @@ theorem prune_owed_rank_le {c : _root_.Link.Calls.Config} {s : ArrayLink}
 
 /-! ## Section 4: `prepare_none_not_overdue` and quiet/pull/ARP helpers -/
 
-/-- If `pull Mem s now = ok (.Nothing, s')` at `now ≤ s.now`, then `s.owed_up_len = 0#usize`. -/
 /-- The ordered ARP scan appends notices, preserving the head and any existing work. -/
 theorem arp_scan_keeps_upper_queue {now : U64} {index : Nat} {s final : ArrayLink}
     {failed : List U32} (scan : ArpFailureScan now index s final failed) :
@@ -4453,6 +4452,7 @@ private theorem pull_nothing_after_timers {s swept result : ArrayLink} {now : U6
       simp only [lift, Std.bind_ok, packet, ok.injEq, Prod.mk.injEq] at pull
       cases pull.1
 
+/-- If `pull Mem s now = ok (.Nothing, s')` at `now ≤ s.now`, then `s.owed_up_len = 0#usize`. -/
 theorem owed_up_zero_of_pull_nothing {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} {now : U64} {s' : ArrayLink}
     (inv : StateInv c s q) (hle : now.val ≤ s.now.val)
