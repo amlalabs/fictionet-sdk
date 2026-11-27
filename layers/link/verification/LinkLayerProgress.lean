@@ -6201,4 +6201,108 @@ theorem not_overdue_next_of_lt_due {c : _root_.Link.Calls.Config} {s : ArrayLink
         whenReady n.ns_spaced_from s.nd.retrans_ms.val := Nat.min_le_left _ _
     omega
 
+private theorem foldl_arp_due_ge (s : ArrayLink) (l : List Neighbour) (k : Nat)
+    (hk_max : k ≤ U64.max)
+    (hall : ∀ n ∈ l, n.kept = .Unresolved → n.want = .Yes →
+      k ≤ activeAt (arpRetryAt s n)) :
+    k ≤ l.foldl (fun acc n =>
+      match n.kept, n.want with
+      | .Unresolved, .Yes => min acc (activeAt (arpRetryAt s n))
+      | _, _ => acc) U64.max := by
+  have hgen : ∀ (xs : List Neighbour) (acc : Nat), k ≤ acc →
+      (∀ n ∈ xs, n.kept = .Unresolved → n.want = .Yes →
+        k ≤ activeAt (arpRetryAt s n)) →
+      k ≤ xs.foldl (fun acc n =>
+        match n.kept, n.want with
+        | .Unresolved, .Yes => min acc (activeAt (arpRetryAt s n))
+        | _, _ => acc) acc := by
+    intro xs; induction xs with
+    | nil => intro acc hacc _; exact hacc
+    | cons x xs ih =>
+      intro acc hacc hxall
+      simp only [List.foldl_cons]
+      have hrest : ∀ n ∈ xs, n.kept = .Unresolved → n.want = .Yes →
+          k ≤ activeAt (arpRetryAt s n) :=
+        fun n hn => hxall n (List.mem_cons_of_mem _ hn)
+      cases hk : x.kept <;> cases hw : x.want
+      · exact ih _ hacc hrest
+      · exact ih _ hacc hrest
+      · exact ih _ hacc hrest
+      · have hx := hxall x (List.mem_cons_self ..) hk hw
+        exact ih _ (Nat.le_min.mpr ⟨hacc, hx⟩) hrest
+      · exact ih _ hacc hrest
+      · exact ih _ hacc hrest
+  exact hgen l U64.max hk_max hall
+
+/-- A header read that leaves no upper notice and has no reply ready
+sets an exact ARP wake strictly in the future. -/
+theorem lt_pureExactArpDue_of_request_header_none {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} {s' : ArrayLink}
+    (inv : StateInv c s q)
+    (hreq : fictionet_layer_link.Link.request_header Mem s = ok (none, s'))
+    (hge : s.arp_due.val ≤ s.now.val)
+    (hhalf : s.now.val < U64.max / 2)
+    (empty : s'.owed_up_len.val = 0) :
+    s.now.val < pureExactArpDue s := by
+  have hmax_nat := u64_max_nat
+  have hlt_m1 : s.now.val < U64.max - 1 := by omega
+  have noFailure := (request_header_none_exact inv hreq).noFailure hge empty
+  have scan := fail_due_arp_stalled s s.now (Or.inr noFailure)
+  unfold fictionet_layer_link.Link.request_header at hreq
+  have hnot_lt : ¬ (s.now < s.arp_due) := fun h => by
+    have : s.now.val < s.arp_due.val := h
+    omega
+  rw [ite_eq_right hnot_lt, scan, Std.bind_ok] at hreq
+  obtain ⟨idx, hidx, hidx_le, -, hidx8⟩ := wanted_spec s s.now
+  rw [hidx, Std.bind_ok, neighbours_len_eq, Std.bind_ok] at hreq
+  by_cases h8 : idx = 8#usize
+  · have h8v : idx.val = 8 := by rw [h8]; rfl
+    by_cases noAddress : s.addresses_len.val = 0
+    · simp only [pureExactArpDue, noAddress, ↓reduceIte]
+      cases s.unheld_since with
+      | Never => dsimp only; omega
+      | At u =>
+        dsimp only
+        split_ifs
+        · unfold activeAt; omega
+        · omega
+    · simp only [pureExactArpDue, noAddress, ↓reduceIte]
+      apply Nat.lt_of_lt_of_le (Nat.lt_succ_self _)
+      apply foldl_arp_due_ge s s.neighbours.val (s.now.val + 1) (by omega)
+      intro n hn unresolved wanted
+      have spacing : s.now.val < arpRetryAt s n := by
+        unfold arpRetryAt
+        by_cases spent : n.sent = ARP_ATTEMPTS
+        · rw [ite_eq_left spent]
+          by_contra ready
+          have failure : spaced n.asked s.now = ok true := by
+            rw [spaced_spec]
+            cases asked : n.asked with
+            | Never => rfl
+            | At t =>
+              rw [asked] at ready
+              simp only [whenReady] at ready
+              have elapsed : t.val + 1000 ≤ s.now.val := by omega
+              simp [elapsed]
+          exact noFailure n hn ⟨unresolved, spent, failure⟩
+        · rw [ite_eq_right spent]
+          have count : ARP_ATTEMPTS.val = 3 := by unfold ARP_ATTEMPTS; rfl
+          have sentDiff : n.sent.val ≠ 3 := fun same => spent (UScalar.eq_of_val_eq (same.trans count.symm))
+          have attempts := (inv.nb_arp_attempts n hn unresolved).1
+          rcases hidx8 h8v with no | ⟨u, hu, live⟩ | noReady
+          · exact (noAddress no).elim
+          · rw [hu]
+            simp only [whenReady]
+            omega
+          · obtain ⟨t, ht, spacedFuture⟩ := noReady n hn unresolved wanted (by omega)
+            rw [ht]
+            simp only [whenReady]
+            omega
+      unfold activeAt
+      omega
+  · rw [ite_eq_right h8, ok.injEq, Prod.mk.injEq] at hreq
+    cases hreq.1
+
+#print axioms lt_pureExactArpDue_of_request_header_none
+
 end LinkLayerProgress
