@@ -391,7 +391,8 @@ theorem adv_ack_congestion_cases (lwE : PoolProofs.Lawful eR eM)
     ∃ (bytes : U64) (cg : congestion.Congestion) (beforeEntry afterEntry : conn.Conn B E),
       congestion.open_ack c.congestion bytes c.send.una c.send.max = ok cg ∧
       beforeEntry.congestion = cg ∧ ColdKeep c beforeEntry ∧ beforeEntry.ecn = c.ecn ∧
-      CcKeep afterEntry c2 ∧
+      beforeEntry.send.una = ack ∧ afterEntry.send = beforeEntry.send ∧
+      c2.sacked = beforeEntry.sacked ∧ CcKeep afterEntry c2 ∧
       (afterEntry = beforeEntry ∨
         (arrive.Conn.enter_sack_recovery iR iM eR eM beforeEntry false = ok afterEntry ∧
           TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
@@ -465,64 +466,68 @@ theorem adv_ack_congestion_cases (lwE : PoolProofs.Lawful eR eM)
   obtain ⟨bytes, cg, hcg, hc3, hk3, he3⟩ := advance_una_inner_open (iR := iR) (iM := iM) (eR := eR) (eM := eM) h3
     (by rw [s1Settings]; exact hreno) (by rw [s1Cong]; exact hnf)
     (s1Cold.2.2.2.2.2.trans hprev)
-  have hst3 : self3.state = .Established := by
-    exact (TcpLayerArrive.advance_una_inner_frame iR iM eR eM _ _ _ _ _ h3).2.1.trans s1State
+  have advanceFrame := TcpLayerArrive.advance_una_inner_frame iR iM eR eM _ _ _ _ _ h3
+  have hst3 : self3.state = .Established := advanceFrame.2.1.trans s1State
   have entryMss : self3.congestion.mss.val ≤ 65535 := by
     rw [hc3, (open_ack_step hcg).1]
     exact s1Cong ▸ hmss
   obtain ⟨entered, entryRun, hgo⟩ := bind_ok_inv hgo
-  have entry : entered.state = self3.state ∧ (entered = self3 ∨
+  have entry : entered.state = self3.state ∧ entered.send = self3.send ∧ entered.sacked = self3.sacked ∧
+      (entered = self3 ∨
       (arrive.Conn.enter_sack_recovery iR iM eR eM self3 false = ok entered ∧
         TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
           self3 self3.sacked entered.congestion)) := by
     have keep (same : entered = self3) : entered.state = self3.state ∧
-        (entered = self3 ∨
+        entered.send = self3.send ∧ entered.sacked = self3.sacked ∧ (entered = self3 ∨
           (arrive.Conn.enter_sack_recovery iR iM eR eM self3 false = ok entered ∧
             TcpLayerTopDataGeneralGoReactCong.SackEntryCong (eR := eR) (eM := eM)
               self3 self3.sacked entered.congestion)) :=
-      ⟨congrArg conn.Conn.state same, Or.inl same⟩
+      ⟨congrArg conn.Conn.state same, congrArg conn.Conn.send same, congrArg conn.Conn.sacked same, Or.inl same⟩
     split at entryRun
     · split at entryRun
       · split at entryRun
-        · obtain ⟨_, _, _, state, outcome⟩ :=
+        · obtain ⟨sacked, send, _, state, outcome⟩ :=
             TcpLayerTopDataGeneralGoReactCong.enter_sack_recovery_cong entryMss entryRun
-          exact ⟨state, outcome.imp id (fun taken => ⟨entryRun, taken⟩)⟩
+          exact ⟨state, send, sacked, outcome.imp id (fun taken => ⟨entryRun, taken⟩)⟩
         · exact keep (ok_inj entryRun).symm
       · exact keep (ok_inj entryRun).symm
     · exact keep (ok_inj entryRun).symm
   have enteredState : entered.state = .Established := entry.1.trans hst3
-  have hrest : CcKeep entered c2 := by
+  have hrest : CcKeep entered c2 ∧ c2.sacked = entered.sacked := by
     obtain ⟨self4, h4, hgo⟩ := bind_ok_inv hgo
     have s4 : self4.state = .Established := by
       split at h4
       · obtain ⟨_, _, h4⟩ := bind_ok_inv h4
         exact (TcpLayerArrive.take_window_frame iR iM eR eM _ _ _ _ _ _ h4).2.1.trans enteredState
       · rw [← ok_inj h4]; exact enteredState
-    have e4 : CcKeep entered self4 := by
+    have e4 : CcKeep entered self4 ∧ self4.sacked = entered.sacked := by
       split at h4
       · obtain ⟨_, _, h4⟩ := bind_ok_inv h4
-        have k := take_window_cc (iR := iR) (iM := iM) (eR := eR) (eM := eM) h4; exact ⟨k.1, k.2.1, k.2.2⟩
-      · rw [← ok_inj h4]; exact ⟨rfl, rfl, rfl⟩
+        have frame := take_window_cc h4
+        exact ⟨⟨frame.1, frame.2.1, frame.2.2⟩,
+          (TcpLayerTopDataGeneralGoReactCong.take_window_cong h4).2.1⟩
+      · rw [← ok_inj h4]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
     obtain ⟨self5, h5, hgo⟩ := bind_ok_inv hgo
-    have e5 : CcKeep self4 self5 := by
+    have e5 : CcKeep self4 self5 ∧ self5.sacked = self4.sacked := by
       split at h5
-      · have k := zwp_acked_cc (iR := iR) (iM := iM) (eR := eR) (eM := eM) h5; exact ⟨k.1, k.2.1, k.2.2⟩
-      · rw [← ok_inj h5]; exact ⟨rfl, rfl, rfl⟩
+      · exact ⟨zwp_acked_cc h5, (TcpLayerTopDataGeneralGoReactCong.zwp_acked_cong h5).2.1⟩
+      · rw [← ok_inj h5]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
     obtain ⟨b4, -, hgo⟩ := bind_ok_inv hgo
     obtain ⟨self6, h6, hgo⟩ := bind_ok_inv hgo
-    have e6 : CcKeep self5 self6 ∧ self6.state = self5.state := by
+    have e6 : CcKeep self5 self6 ∧ self6.state = self5.state ∧ self6.sacked = self5.sacked := by
       split at h6
       · obtain ⟨idl, w, hrun, -⟩ := TcpLayerTopCloseArriveSpec.arm_idle_general_spec iR iM eR eM self5
         rw [hrun] at h6
-        rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
-      · rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+        rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
+      · rw [← ok_inj h6]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
     have s5 : self5.state = .Established := by
       split at h5
       · exact (TcpLayerArrive.zwp_acked_frame iR iM eR eM _ _ h5).2.1.trans s4
       · rw [← ok_inj h5]; exact s4
-    rw [after_ack_est hgo (by rw [e6.2]; exact s5)]
-    exact (e4.trans e5).trans e6.1
-  refine ⟨bytes, cg, self3, entered, ?_, hc3, s1Cold.trans hk3, he3.trans s1Echo, hrest, entry.2⟩
+    rw [after_ack_est hgo (by rw [e6.2.1]; exact s5)]
+    exact ⟨(e4.1.trans e5.1).trans e6.1, e6.2.2.trans (e5.2.trans e4.2)⟩
+  refine ⟨bytes, cg, self3, entered, ?_, hc3, s1Cold.trans hk3, he3.trans s1Echo,
+    advanceFrame.2.2, entry.2.1, hrest.2.trans entry.2.2.1, hrest.1, entry.2.2.2⟩
   rw [s1Cong, s1Una, s1Max] at hcg
   exact hcg
 
@@ -543,7 +548,7 @@ theorem adv_open_congestion (lwE : PoolProofs.Lawful eR eM)
     (quiet : c2.congestion.recovery ≠ .Fast) :
     ∃ bytes cg, congestion.open_ack c.congestion bytes c.send.una c.send.max = ok cg ∧
       c2.congestion = cg ∧ ColdKeep c c2 ∧ c2.ecn = c.ecn := by
-  obtain ⟨bytes, cg, beforeEntry, afterEntry, openAck, beforeCong, beforeCold, beforeEcn, tail,
+  obtain ⟨bytes, cg, beforeEntry, afterEntry, openAck, beforeCong, beforeCold, beforeEcn, _, _, _, tail,
     same | ⟨_, entered⟩⟩ :=
     adv_ack_congestion_cases lwE hsacked hlim hmss hest hiu hgo hlift hadv hle hreno hnf hecn hprev
   · subst afterEntry
