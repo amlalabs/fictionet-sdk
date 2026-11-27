@@ -78,11 +78,15 @@ theorem synRecv_arm_nonProc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
         ok (.None, c'))
-    (act : RxAction) (ceHon : Bool)
+    (act : RxAction) (ceHon throttled : Bool)
     (hact : act = .dropSilent ∨ act = .replyAck)
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key)
+      tcpEndpointConfig inc.agreed (entries inc.log)
+      (openRxWithThrottle { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
+        act ceHon rs.queued none throttled))
     (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes key) inc.agreed
-      inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
-        act ceHon rs.queued none))
+      inc.proto (openRxWithThrottle { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
+        act ceHon rs.queued none throttled))
     (hrow : NonProcRow { row with now := eff } c')
     (hece : c'.ecn.ece_owed = (row.ecn.ece_owed || ceHon))
     (hreply : act = .replyAck → c'.owes = true ∧ c'.ack_owed = true) :
@@ -107,8 +111,8 @@ theorem synRecv_arm_nonProc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     show (match row.agreed.stamps with | .On => true | .Off => false) = true
     rw [hst]
   have H := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel
-    (x := openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival act ceHon
-      rs.queued none)
+    (x := openRxWithThrottle { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival act ceHon
+      rs.queued none throttled)
     (m := segIn.ip)
     (s' := { ({ s2 with rows := back2 (some (owing { row with now := eff } ak ow ch ece cm)) } :
       Tcp M Bf Rn Rw Ow) with
@@ -117,7 +121,7 @@ theorem synRecv_arm_nonProc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     (by rw [env.phase]; intro h0; cases h0) hcs_nm hm (hact.symm)
     (hnc _ rfl)
     (fun rs' hrs' => by rw [env.rcv] at hrs'; obtain rfl := Option.some.inj hrs'; rfl)
-    hxt hb hfits hretR hdisp
+    hxt hb hfits hretR hdisp hchallenge
     (fun net' hnet' => by rw [hnet] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecvN)
     (by show s2.clock.val = max now.val s.clock.val; rw [F.clock2]; exact F.eff_eq)
     F.owed F.owed_start F.owed_len F.key_eq F.turn
@@ -133,8 +137,10 @@ theorem synRecv_arm_nonProc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
           have := hRel.host_queue.reports_owed_sound hro at_ row hslot
           rw [hp] at this; cases this)
     F.advice_owed F.deferred_mask F.deferred_at (F.back_count _) (F.back_other _) (F.back_at _)
-    rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-    rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    rfl rfl
     hrow.challenge_le
     (by show eff.val ≤ s2.clock.val; rw [F.clock2])
     hle hrow.deferred hrow.cold hrow.owes_mono hrow.ack_mono
@@ -154,7 +160,7 @@ theorem synRecv_arm_nonProc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     -- ECN-Echo: set when the CE mark was honored, else as before.
     show eceOn (inc.proto ++ [.received _]) = true ↔ ece = true
     rw [TcpLayerTopCloseArriveOpenFinRfc.eceOn_snoc_received_open]
-    simp only [openRx]
+    simp only [openRxWithThrottle, openRx]
     have hece' : ece = (row.ecn.ece_owed || ceHon) := hece
     have hbeq : (act == .process) = false := by simpa using hne
     cases ceHon with
