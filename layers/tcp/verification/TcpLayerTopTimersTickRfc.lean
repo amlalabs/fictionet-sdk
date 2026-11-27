@@ -39,6 +39,7 @@ theorem rmi_owes_true {Bf Rn : Type}
     (hrm : RowMatchesInc lwB lwE l nm row inc) :
     RowMatchesInc lwB lwE l nm { row with owes := true } inc :=
   { in_names := hrm.in_names
+    crossing_offers := hrm.crossing_offers
     not_ended := hrm.not_ended
     not_awaiting_rst := hrm.not_awaiting_rst
     not_pending_abort := hrm.not_pending_abort
@@ -109,6 +110,7 @@ theorem rmi_now_bump {Bf Rn : Type}
     RowMatchesInc lwB lwE l nm { row with now := now' } inc := by
   refine
     { in_names := hrm.in_names
+      crossing_offers := hrm.crossing_offers
       not_ended := hrm.not_ended
       not_awaiting_rst := hrm.not_awaiting_rst
       not_pending_abort := hrm.not_pending_abort
@@ -210,6 +212,7 @@ theorem rmi_idle_false {Bf Rn : Type}
     rcases hr1 with rfl | ⟨notTimeWait, rfl⟩ | rfl
     · exact
         { in_names := hrm.in_names, not_ended := hrm.not_ended,
+          crossing_offers := hrm.crossing_offers,
           not_awaiting_rst := hrm.not_awaiting_rst, not_pending_abort := hrm.not_pending_abort,
           no_abort_call := hrm.no_abort_call, no_owed_rst := hrm.no_owed_rst,
           no_pending_obl := hrm.no_pending_obl, sent_le_now := hrm.sent_le_now, pair_eq := hrm.pair_eq,
@@ -240,6 +243,7 @@ theorem rmi_idle_false {Bf Rn : Type}
           recv_buf_bytes := hrm.recv_buf_bytes, recv_early_bytes := hrm.recv_early_bytes }
     · exact
         { in_names := hrm.in_names, not_ended := hrm.not_ended,
+          crossing_offers := hrm.crossing_offers,
           not_awaiting_rst := hrm.not_awaiting_rst, not_pending_abort := hrm.not_pending_abort,
           no_abort_call := hrm.no_abort_call, no_owed_rst := hrm.no_owed_rst,
           no_pending_obl := hrm.no_pending_obl, sent_le_now := hrm.sent_le_now, pair_eq := hrm.pair_eq,
@@ -270,6 +274,7 @@ theorem rmi_idle_false {Bf Rn : Type}
           recv_buf_bytes := hrm.recv_buf_bytes, recv_early_bytes := hrm.recv_early_bytes }
     · refine
         { in_names := hrm.in_names, not_ended := hrm.not_ended,
+          crossing_offers := hrm.crossing_offers,
           not_awaiting_rst := hrm.not_awaiting_rst, not_pending_abort := hrm.not_pending_abort,
           no_abort_call := hrm.no_abort_call, no_owed_rst := hrm.no_owed_rst,
           no_pending_obl := hrm.no_pending_obl, sent_le_now := hrm.sent_le_now, pair_eq := hrm.pair_eq,
@@ -323,6 +328,7 @@ theorem rmi_ack_persist_settle {Bf Rn : Type}
         incarnation.timers := { row.timers with ack := ack_t', persist := persist_t', wake := wake_t' } } inc := by
   refine
     { in_names := hrm.in_names, not_ended := hrm.not_ended,
+      crossing_offers := hrm.crossing_offers,
       not_awaiting_rst := hrm.not_awaiting_rst, not_pending_abort := hrm.not_pending_abort,
       no_abort_call := hrm.no_abort_call, no_owed_rst := hrm.no_owed_rst,
       no_pending_obl := hrm.no_pending_obl, sent_le_now := hrm.sent_le_now, pair_eq := hrm.pair_eq,
@@ -401,6 +407,7 @@ theorem rmi_ecn_hold_clear {Bf Rn : Type}
         incarnation.ecn := { row.ecn with timer_hold := false } } inc := by
   refine
     { in_names := hrm.in_names
+      crossing_offers := hrm.crossing_offers
       not_ended := hrm.not_ended
       not_awaiting_rst := hrm.not_awaiting_rst
       not_pending_abort := hrm.not_pending_abort

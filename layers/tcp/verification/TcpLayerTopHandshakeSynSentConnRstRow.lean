@@ -312,6 +312,12 @@ theorem rowMatchesInc_snoc_synSent_connRst_rstTx {Bf Rn : Type}
       syn_probe_unanswered := hm.syn_probe_unanswered
       tw_una_max := hm.tw_una_max
       tw_probe_clear := hm.tw_probe_clear
+      crossing_offers := fun _ _ hcr => by
+        rw [hproto, TcpLayerTopHandshakeSynRecvRstObs.crossingSyns_snoc_quiet _ _ hq,
+          crossingSyns_snoc_np hne] at hcr
+        have some := peerSyn_isSome_of_crossingSyns hcr
+        rw [hps] at some
+        cases some
       early_above_next := hm.early_above_next
       kept_fin_backed := hm.kept_fin_backed
       rx_urgent_floor := fun _ h => hnot h

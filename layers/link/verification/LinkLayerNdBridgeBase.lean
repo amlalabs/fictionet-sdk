@@ -659,7 +659,7 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     · rw [overdue_with_missed_iff]
       unfold _root_.Link.Calls.NdState.applyNud
       by_cases hcap : ((_root_.Link.Nd.Host.nudStep (q.nd.cache a) ev).2.contains .addressUnreachable &&
-          c.maxOwedUp.any (· ≤ q.nd.owedUp.length)) = true
+          c.resolutionOwedUp.any (· ≤ q.nd.owedUp.length)) = true
       · simp only [hcap, ↓reduceIte]; exact hnod
       · simp only [hcap, Bool.false_eq_true, ↓reduceIte]
         have hfl_inv : ∀ (n0 : _root_.Link.Calls.NdState),
@@ -672,22 +672,22 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
         · subst hev_e
           have h0 := (nudStep_preserves_not_overdue (a := a) (ev := .reachableTimeout) hnod hmatch (Or.inl rfl) false (fun h => by cases h) false (by simp)).1
           change ¬ ({ (q.nd.setEntry t a _ false).act a _ with
-            owedUp := ((q.nd.setEntry t a _ false).act a _ c.maxOwedUp).owedUp } : _root_.Link.Calls.NdState).Overdue c t
+            owedUp := ((q.nd.setEntry t a _ false).act a _ c.resolutionOwedUp).owedUp } : _root_.Link.Calls.NdState).Overdue c t
           rw [overdue_with_owedUp_iff]; exact h0
         · subst hev_e
           have h0 := (nudStep_preserves_not_overdue (a := a) (ev := .delayTimeout) hnod hmatch (Or.inr (Or.inl rfl)) false (fun h => by cases h) false (by simp)).1
           change ¬ ({ (q.nd.setEntry t a _ false).act a _ with
-            owedUp := ((q.nd.setEntry t a _ false).act a _ c.maxOwedUp).owedUp } : _root_.Link.Calls.NdState).Overdue c t
+            owedUp := ((q.nd.setEntry t a _ false).act a _ c.resolutionOwedUp).owedUp } : _root_.Link.Calls.NdState).Overdue c t
           rw [overdue_with_owedUp_iff]; exact h0
         · subst hev_e
           let r := _root_.Link.Nd.Host.nudStep (q.nd.cache a) (.retransTimeout (q.nd.sent a))
           have h0 := (nudStep_preserves_not_overdue (a := a) (ev := .retransTimeout (q.nd.sent a)) hnod hmatch (Or.inr (Or.inr (Or.inl ⟨q.nd.sent a, rfl⟩))) false (fun h => by cases h) true (by simp)).1
           change ¬ ({ ({ (q.nd.setEntry t a r.1 false).act a r.2 with since := fun x => if x = a then t else ((q.nd.setEntry t a r.1 false).act a r.2).since x } : _root_.Link.Calls.NdState) with
-            owedUp := ((q.nd.setEntry t a r.1 false).act a r.2 c.maxOwedUp).owedUp } : _root_.Link.Calls.NdState).Overdue c t
+            owedUp := ((q.nd.setEntry t a r.1 false).act a r.2 c.resolutionOwedUp).owedUp } : _root_.Link.Calls.NdState).Overdue c t
           rw [overdue_with_owedUp_iff]; exact h0
     · unfold _root_.Link.Calls.NdState.applyNud
       by_cases hcap : ((_root_.Link.Nd.Host.nudStep (q.nd.cache a) ev).2.contains .addressUnreachable &&
-          c.maxOwedUp.any (· ≤ q.nd.owedUp.length)) = true
+          c.resolutionOwedUp.any (· ≤ q.nd.owedUp.length)) = true
       · simp only [hcap, ↓reduceIte]; exact hmatch
       · simp only [hcap, Bool.false_eq_true, ↓reduceIte]
         have hfl_m : ∀ (n0 : _root_.Link.Calls.NdState),
@@ -1247,7 +1247,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
       (let n1 := (q.nd.setEntry s.now.val (ip6Of addr) (after.map readEntry)
           (LinkLayerNdCore.readConfirmed confirmed && (after.map readEntry).any (·.reach == .reachable))).act
           (ip6Of addr) (LinkLayerNdCore.readActions actions)
-          (if actions.queued = .Unreachable then some 16 else none)
+          (if actions.queued = .Unreachable then some 32 else none)
        let hop := ip6Of addr
        ({ q with nd := { n1 with
             failedUntil := if true then (fun a => if a = hop then none else n1.failedUntil a) else n1.failedUntil
@@ -2070,7 +2070,7 @@ def CachePure (s : ArrayLink) : Prop :=
   0 < s.nd.retrans_ms.val ∧ 0 < s.nd.reachable_ms.val ∧
   s.nd.own_len.val ≤ 4 ∧
   s.owed_start.val < 8 ∧ s.owed_len.val ≤ 8 ∧
-  s.owed_up_start.val < 16 ∧ s.owed_up_len.val ≤ 16 ∧
+  s.owed_up_start.val < 32 ∧ s.owed_up_len.val ≤ 32 ∧
   (∀ i j, i < 8 → j < 8 → i ≠ j → ∀ n1 n2,
     s.nd.cache.val[i]? = some n1 → s.nd.cache.val[j]? = some n2 →
     n1.address ≠ 0#u128 → n2.address ≠ 0#u128 → n1.address ≠ n2.address) ∧
@@ -2247,12 +2247,12 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
       s1.now = s.now ∧ s1.nd.own = s.nd.own ∧ s1.nd.own_len = s.nd.own_len ∧
       s1.nd.retrans_ms = s.nd.retrans_ms ∧ s1.nd.reachable_ms = s.nd.reachable_ms ∧
       s.owed_up_len.val ≤ s1.owed_up_len.val ∧
-      (actions.queued = .Unreachable → s.owed_up_len.val < 16 → s1.owed_up_len.val = s.owed_up_len.val + 1) ∧
+      (actions.queued = .Unreachable → s.owed_up_len.val < 32 → s1.owed_up_len.val = s.owed_up_len.val + 1) ∧
       (∀ j < 8, j ≠ place.val → s1.nd.cache.val[j]? = s.nd.cache.val[j]?) ∧
       (actions.queued = .Unreachable →
-        (s.owed_up_len.val < 16 → ∃ dl : U64, dl.val = activeAt (s.now.val + UNREACHABLE_MS.val) ∧
+        (s.owed_up_len.val < 32 → ∃ dl : U64, dl.val = activeAt (s.now.val + UNREACHABLE_MS.val) ∧
           s1.nd.cache.val[place.val]? = some { n with deadline := dl, failed := true }) ∧
-        (¬ s.owed_up_len.val < 16 → s1 = s)) ∧
+        (¬ s.owed_up_len.val < 32 → s1 = s)) ∧
       (actions.queued ≠ .Unreachable → after = none →
         s1.nd.cache.val[place.val]? = some nd.NO_NEIGHBOUR6 ∧
         s1 = { s with nd := { s.nd with cache := s1.nd.cache, ns_unheld := whenMax s.nd.ns_unheld n.ns_spaced_from } }) ∧
@@ -2267,7 +2267,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
     have hfirst : ∀ j < place.val, ∀ nb, s.nd.cache.val[j]? = some nb → nb.address ≠ n.address := by
       intro j hj nb hnb heq
       exact hnodup j place.val (by omega) hpl8 (by omega) nb n hnb hn_get (heq ▸ hnz) hnz heq
-    by_cases hroom : s.owed_up_len.val < 16
+    by_cases hroom : s.owed_up_len.val < 32
     · obtain ⟨s1, dl, hfr, hdlv, _, hs1_eq, hc_val, _, hulen1, _, hos1, hol1, _⟩ :=
         LinkLayerNdCore.fail_resolution6_room s s.now n.address houst_lt hroom host_lt holen_le
           place hpl8 n hn_get rfl hnz hfirst
@@ -2275,8 +2275,8 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
         rw [hdlv]; unfold activeAt; have := u64_max_nat; omega
       have hs1_nd : s1.nd = { s.nd with cache := s1.nd.cache } := by rw [hs1_eq]
       have hs1_now : s1.now = s.now := by rw [hs1_eq]
-      have hs1_ust : s1.owed_up_start.val < 16 := by rw [hs1_eq]; exact houst_lt
-      have hs1_ulen : s1.owed_up_len.val ≤ 16 := by omega
+      have hs1_ust : s1.owed_up_start.val < 32 := by rw [hs1_eq]; exact houst_lt
+      have hs1_ulen : s1.owed_up_len.val ≤ 32 := by omega
       have happ_ok : discovery.Link.apply6 Mem s s.now n.address after actions discovery.Confirmed.No = ok s1 := by
         unfold discovery.Link.apply6
         simp only [hrr, hqq, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
@@ -2720,12 +2720,12 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
 
 
 /-- Quiescence of a live (`failed = false`, `want_ns = .Nothing`) neighbor cache row, accounting for
-the upward-queue capacity boundary (`owed_up_len = 16`) where an exhausted `Incomplete` row stays
+the upward-queue capacity boundary (`owed_up_len = 32`) where an exhausted `Incomplete` row stays
 live unchanged via `fail_resolution6_full`. -/
 def LiveRowQuiet (s : ArrayLink) (n : nd.Neighbour6) : Prop :=
   (n.entry.reach = .Reachable → s.now.val < n.since.val + s.nd.reachable_ms.val) ∧
   (n.entry.reach = .Delay → s.now.val < n.since.val + 5000) ∧
-  ((n.entry.reach = .Incomplete ∧ (n.sent.val < 3 ∨ s.owed_up_len.val < 16)) ∨
+  ((n.entry.reach = .Incomplete ∧ (n.sent.val < 3 ∨ s.owed_up_len.val < 32)) ∨
     n.entry.reach = .Probe → s.now.val < n.since.val + s.nd.retrans_ms.val)
 
 theorem liveRowQuiet_mono {s s' : ArrayLink} {n : nd.Neighbour6}
@@ -2763,14 +2763,14 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
       (n.failed = false →
         (n.entry.reach = .Incomplete ∨ n.entry.reach = .Delay ∨
           (n.entry.reach = .Probe ∧ (n.sent.val < 3 ∨ s.now.val < n.since.val + s.nd.retrans_ms.val))) →
-        s.owed_up_len.val < 16 →
+        s.owed_up_len.val < 32 →
         s1.owed_up_len.val = s.owed_up_len.val →
         ∃ nb, s1.nd.cache.val[place.val]? = some nb ∧ nb.address ≠ 0#u128 ∧ nb.failed = false ∧
           (nb.entry.reach = .Incomplete ∨ nb.entry.reach = .Delay ∨
             (nb.entry.reach = .Probe ∧ (nb.want_ns ≠ .Nothing ∨ nb.sent.val < 3 ∨ s.now.val < nb.since.val + s.nd.retrans_ms.val)))) := by
   have hret_pos : 0 < s.nd.retrans_ms.val := hcp.1
   have hreach_pos : 0 < s.nd.reachable_ms.val := hcp.2.1
-  have hou_le : s.owed_up_len.val ≤ 16 := hcp.2.2.2.2.2.2.1
+  have hou_le : s.owed_up_len.val ≤ 32 := hcp.2.2.2.2.2.2.1
   cases hfl : n.failed with
   | true =>
     obtain ⟨s1, happ, hcp1, hnow1, hown1, hownl1, hret1, hreach1, hup1, _, hoth1, _, hpl_none, _⟩ :=
@@ -2917,7 +2917,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
               Std.bind_ok, bind_tc_ok, uncurry_apply_pair]
             exact happ
           · intro nb hnb _ hblive _
-            by_cases hroom : s.owed_up_len.val < 16
+            by_cases hroom : s.owed_up_len.val < 32
             · obtain ⟨dl, _, hslot⟩ := hroom_case hroom
               rw [hslot, Option.some.injEq] at hnb; subst hnb; cases hblive
             · have hs1_eq := hfull_case hroom; subst hs1_eq
@@ -2928,7 +2928,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
               · exact absurd hlt16 hroom
               · rw [hrc] at hp; cases hp
           · intro nb hnb _ hbf hnsat
-            by_cases hroom : s.owed_up_len.val < 16
+            by_cases hroom : s.owed_up_len.val < 32
             · obtain ⟨dl, hdlv, hslot⟩ := hroom_case hroom
               rw [hslot, Option.some.injEq] at hnb; subst hnb
               dsimp only; rw [hdlv]; unfold activeAt
@@ -2937,13 +2937,13 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
             · have hs1_eq := hfull_case hroom; subst hs1_eq
               rw [hn_get, Option.some.injEq] at hnb; subst hnb; rw [hfl] at hbf; cases hbf
           · intro _ nb hnb _
-            by_cases hroom : s.owed_up_len.val < 16
+            by_cases hroom : s.owed_up_len.val < 32
             · obtain ⟨dl, _, hslot⟩ := hroom_case hroom
               rw [hslot, Option.some.injEq] at hnb; subst hnb; exact hn_wn0
             · have hs1_eq := hfull_case hroom; subst hs1_eq
               rw [hn_get, Option.some.injEq] at hnb; subst hnb; exact hn_wn0
           · intro _ hq
-            by_cases hroom : s.owed_up_len.val < 16
+            by_cases hroom : s.owed_up_len.val < 32
             · exfalso; have := hq.2.2 (Or.inl ⟨hrc, Or.inr hroom⟩); omega
             · exact hfull_case hroom
       · refine ⟨s, ?_, hcp, rfl, rfl, rfl, rfl, rfl, le_refl _, (fun _ _ _ => rfl), ?_, ?_, ?_,
@@ -3094,7 +3094,7 @@ theorem timers_loop1_quiescent_pure :
           (nb.failed = false → nb.want_ns = .Nothing → LiveRowQuiet s nb) ∧
           (nb.failed = true → s.now.val < nb.deadline.val) ∧
           (nd.Nd.assigned_source Mem s.nd = ok 0#u128 → nb.want_ns = .Nothing)) → s' = s) ∧
-        (s'.owed_up_len.val < 16 → s'.owed_up_len.val = s.owed_up_len.val → ∀ j, place.val ≤ j → j < 8 →
+        (s'.owed_up_len.val < 32 → s'.owed_up_len.val = s.owed_up_len.val → ∀ j, place.val ≤ j → j < 8 →
           ∀ n, s.nd.cache.val[j]? = some n → n.address ≠ 0#u128 →
           ((n.failed = true ∧ s.now.val < n.deadline.val) ∨
            (n.failed = false ∧
@@ -3164,7 +3164,7 @@ theorem timers_loop1_quiescent_pure :
            (n.failed = false ∧
             (n.entry.reach = .Incomplete ∨ n.entry.reach = .Delay ∨
               (n.entry.reach = .Probe ∧ (n.want_ns ≠ .Nothing ∨ n.sent.val < 3 ∨ s.now.val < n.since.val + s.nd.retrans_ms.val))))) →
-          s.owed_up_len.val < 16 →
+          s.owed_up_len.val < 32 →
           s1.owed_up_len.val = s.owed_up_len.val →
           ∃ nb, s1.nd.cache.val[place.val]? = some nb ∧ nb.address ≠ 0#u128 ∧
             ((nb.failed = true ∧ s.now.val < nb.deadline.val) ∨
@@ -3460,9 +3460,6 @@ def TimersQuiescentFull (s : ArrayLink) : Prop :=
 
 theorem timersQuiescentFull_of_timersQuiescent {s : ArrayLink} (hq : TimersQuiescent s) :
     TimersQuiescentFull s := hq
-
-theorem timersQuiescent_of_full_lt16 {s : ArrayLink} (hq : TimersQuiescentFull s)
-    (_hlt : s.owed_up_len.val < 16) : TimersQuiescent s := hq
 
 /-- Clearing a single due failed row (`n.failed = true ∧ n.deadline ≤ s.now`) to `NO_NEIGHBOUR6`
 with `ns_unheld := whenMax s.nd.ns_unheld n.ns_spaced_from` preserves `StateInv c s' q` with

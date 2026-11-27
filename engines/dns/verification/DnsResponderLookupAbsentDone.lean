@@ -207,10 +207,12 @@ theorem zones_negative (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
     · refine hnt fun qn' hqn' _ => ?_
       rw [hq1, List.mem_singleton] at hqn'
       subst hqn'
-      refine ⟨r, hr, hrcl.trans hfq, ?_, ?_⟩
+      refine ⟨r, hr, hrcl.trans hfq, ?_, ?_, Or.inr ?_⟩
       · exact Dns.AnswerName.equiv n r.name han
           (DnsResponderStore.eqv_trans (DnsResponderStore.eqv_symm hvn) (DnsResponderStore.eqv_symm hrn))
       · rw [← hkind]; exact hsel
+      · rintro ⟨c, hc, hcc, hct, hcn⟩
+        exact hnoc ⟨c, hc, hct, hcc, DnsResponderStore.eqv_trans hcn (DnsResponderStore.eqv_trans hrn hvn)⟩
   · obtain ⟨mn', rn', ser', rf', rt', ex', mi', hsr, hsame, httl'⟩ :=
       soa_sent MI hg p hp hy hyt hyn hyr hsy httl source hsrc hst hsn
     exact ⟨mn', rn', ser', rf', rt', ex', mi', hsr, sent, hsm, hsame, httl'⟩

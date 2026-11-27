@@ -1311,6 +1311,9 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
          rfl, rfl, rfl, rfl,
          fun hest => by dsimp only [inc'] at hest; rw [hproto', hest_f] at hest; cases hest⟩
       our_syns_ws := fun _ s1 hs1 => by rw [hproto'] at hs1; simp [ourSyns, txs, Event.tx?] at hs1
+      crossing_offers := fun _ _ hcr => by
+        rw [hproto'] at hcr
+        simp [crossingSyns, ourSyns, txs, Event.tx?] at hcr
       ts_sync := fun _ hst_on => by
         obtain ⟨v, e_ts, hsg_st, hts_r, hts_at⟩ := h2_stamps hst_on
         have hts_opt_v : decoded.options.timestamps.map (fun ts => UInt32.ofNat ts.value.val) = some (UInt32.ofNat v.val) := by
@@ -3256,6 +3259,7 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
       fin_in_closing := by rw [listening]; simp
       our_syns_ws := matched.our_syns_ws
       path_room := matched.path_room
+      crossing_offers := fun four => by rw [listening] at four; simp [HasFourTuple] at four
       settings_sync := by
         simp only [conn.Conn.nagle, conn.Conn.keep_alive_ms, conn.Conn.user_timeout_ms,
           conn.Conn.tos, conn.Conn.hop_limit, sameSettings, sameOpen]

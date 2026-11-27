@@ -94,7 +94,7 @@ theorem capped_served : ServedOk capped f2 := by
         (zoneAnswer_of_no_cname rfl (by decide) (by decide) (by decide) (by decide))
         (wildcard_of rfl (by decide) (by decide) (by decide) (by decide))
         (negSoa_of_not (by decide)
-          (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) c)))
+          (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) (by decide) c)))
         (by decide)⟩
 
 /-- RFC 6891 6.2.3 and 6.2.4, RFC 1035 4.1.1: a 1300-octet UDP reply from the
@@ -674,7 +674,7 @@ theorem child_apex_ok : ResponderFullOk (respTwo configuredPDs) qSoaC rSoaC := b
     intro source _ _ _ hneg
     rcases hneg with h | ⟨-, hnt⟩
     · exact absurd h (by decide)
-    · exact absurd (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) _) hnt
+    · exact absurd (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) (by decide) _) hnt
 
 /-- The parent's referral to the child (AA clear, the delegation's NS in the
 authority section) from the server that also serves the child fails
