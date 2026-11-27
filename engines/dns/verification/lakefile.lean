@@ -164,3 +164,5 @@ package engineDns where
 @[default_target] lean_lib DnsResponderLookupFrame
 -- The zone lookup's replies against AnswerServes, branch by branch.
 @[default_target] lean_lib DnsResponderLookup
+-- The rows the zone lookup stages stand for RRs of the zones.
+@[default_target] lean_lib DnsResponderLookupBuilt
