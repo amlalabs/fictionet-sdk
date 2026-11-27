@@ -629,7 +629,8 @@ private theorem accept_ack_sync_detail_spec
              c'.timers = conn.Timers.NONE ∧ c'.send.fin = .None ∧
              c'.keep_alive_at = seq.FAR ∧ c'.user_timeout_at = seq.FAR ∧
              c'.keep_alive_owed = conn.KeepAlive.No ∧ c'.reopen = reopenStateNoneVal ∧
-             c'.reports = { c.reports with close := .Normal, pending := true }) ∧
+             c'.reports = { c.reports with close := .Normal, pending := true } ∧
+             c'.recv_buffer = c.recv_buffer ∧ c'.early = c.early ∧ c'.tw_at_far = false) ∧
            (c.state ≠ .FinWait1 → c.state ≠ .Closing → c.state ≠ .LastAck →
              step = .Go ∧ c'.state = c.state ∧ c'.owes = c.owes ∧ c'.ack_owed = c.ack_owed ∧
              c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧ c'.keep_alive_owed = c.keep_alive_owed)))) ∧
@@ -1068,6 +1069,10 @@ private theorem accept_ack_sync_detail_spec
     obtain ⟨b5, tm6, ka6, ut6, hb5_ok, hs6_ok, h6_persist, h6_ack, h6_tw, h6_wake,
       h6_rt, h6_off, h6_on⟩ := hs6
     let self6 : conn.Conn B E := { self5 with incarnation.timers := tm6, incarnation.keep_alive_at := ka6, incarnation.user_timeout_at := ut6 }
+    have recvStorage : self6.recv_buffer = c.recv_buffer ∧ self6.early = c.early := by
+      exact TcpLayerArrive.una_step_receive_storage iR iM eR eM self2 seg ack _
+        (fun fin => (((ack = self2.send.una) && (seg.text = 0#usize)) && !fin) &&
+          (self2.send.max > self2.send.una)) ece_on learned acked hs3_ok
     -- Step 7: after_ack
     obtain ⟨step, c', haa, hna, hfa⟩ := after_ack_spec iR iM eR eM self6
     have hrun_all : arrive.Conn.accept_ack iR iM eR eM c seg sack sack_len ack = ok (step, c') := by
@@ -1613,7 +1618,9 @@ private theorem accept_ack_sync_detail_spec
                by rw [hc'_eq]; simp [show self6.reset = c.reset from h3_rst],
                by rw [hc'_eq], by rw [hc'_eq], by rw [hc'_eq], by rw [hc'_eq],
                by rw [hc'_eq], by rw [hc'_eq], by rw [hc'_eq],
-               by rw [hc'_eq]; simp [show self6.reports = c.reports from h3_rep]⟩,
+               by rw [hc'_eq]; simp [show self6.reports = c.reports from h3_rep],
+               by rw [hc'_eq]; exact recvStorage.1,
+               by rw [hc'_eq]; exact recvStorage.2, by rw [hc'_eq]⟩,
              fun _ _ h => absurd hst h⟩⟩⟩
 
 
@@ -1869,7 +1876,8 @@ theorem accept_ack_sync_retransmit_spec
              c'.timers = conn.Timers.NONE ∧ c'.send.fin = .None ∧
              c'.keep_alive_at = seq.FAR ∧ c'.user_timeout_at = seq.FAR ∧
              c'.keep_alive_owed = conn.KeepAlive.No ∧ c'.reopen = reopenStateNoneVal ∧
-             c'.reports = { c.reports with close := .Normal, pending := true }) ∧
+             c'.reports = { c.reports with close := .Normal, pending := true } ∧
+             c'.recv_buffer = c.recv_buffer ∧ c'.early = c.early ∧ c'.tw_at_far = false) ∧
            (c.state ≠ .FinWait1 → c.state ≠ .Closing → c.state ≠ .LastAck →
              step = .Go ∧ c'.state = c.state ∧ c'.owes = c.owes ∧ c'.ack_owed = c.ack_owed ∧
              c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧ c'.keep_alive_owed = c.keep_alive_owed)))) ∧
@@ -2003,7 +2011,8 @@ theorem accept_ack_sync_persist_spec
              c'.timers = conn.Timers.NONE ∧ c'.send.fin = .None ∧
              c'.keep_alive_at = seq.FAR ∧ c'.user_timeout_at = seq.FAR ∧
              c'.keep_alive_owed = conn.KeepAlive.No ∧ c'.reopen = reopenStateNoneVal ∧
-             c'.reports = { c.reports with close := .Normal, pending := true }) ∧
+             c'.reports = { c.reports with close := .Normal, pending := true } ∧
+             c'.recv_buffer = c.recv_buffer ∧ c'.early = c.early ∧ c'.tw_at_far = false) ∧
            (c.state ≠ .FinWait1 → c.state ≠ .Closing → c.state ≠ .LastAck →
              step = .Go ∧ c'.state = c.state ∧ c'.owes = c.owes ∧ c'.ack_owed = c.ack_owed ∧
              c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧ c'.keep_alive_owed = c.keep_alive_owed)))) ∧
@@ -2137,7 +2146,8 @@ private theorem arrive_ack_with_sync_take_spec
              c'.timers = conn.Timers.NONE ∧ c'.send.fin = .None ∧
              c'.keep_alive_at = seq.FAR ∧ c'.user_timeout_at = seq.FAR ∧
              c'.keep_alive_owed = conn.KeepAlive.No ∧ c'.reopen = reopenStateNoneVal ∧
-             c'.reports = { c.reports with close := .Normal, pending := true }) ∧
+             c'.reports = { c.reports with close := .Normal, pending := true } ∧
+             c'.recv_buffer = c.recv_buffer ∧ c'.early = c.early ∧ c'.tw_at_far = false) ∧
            (c.state ≠ .FinWait1 → c.state ≠ .Closing → c.state ≠ .LastAck →
              step = .Go ∧ c'.state = c.state ∧ c'.owes = c.owes ∧ c'.ack_owed = c.ack_owed ∧
              c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧ c'.keep_alive_owed = c.keep_alive_owed)))) ∧
@@ -2350,7 +2360,8 @@ theorem arrive_ack_with_sync_total_detail_spec
              c'.timers = conn.Timers.NONE ∧ c'.send.fin = .None ∧
              c'.keep_alive_at = seq.FAR ∧ c'.user_timeout_at = seq.FAR ∧
              c'.keep_alive_owed = conn.KeepAlive.No ∧ c'.reopen = reopenStateNoneVal ∧
-             c'.reports = { c.reports with close := .Normal, pending := true }) ∧
+             c'.reports = { c.reports with close := .Normal, pending := true } ∧
+             c'.recv_buffer = c.recv_buffer ∧ c'.early = c.early ∧ c'.tw_at_far = false) ∧
            (c.state ≠ .FinWait1 → c.state ≠ .Closing → c.state ≠ .LastAck →
              step = .Go ∧ c'.state = c.state ∧ c'.owes = c.owes ∧ c'.ack_owed = c.ack_owed ∧
              c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧ c'.keep_alive_owed = c.keep_alive_owed)))) ∧
@@ -2597,7 +2608,8 @@ theorem arrive_ack_with_sync_total_retransmit_spec
              c'.timers = conn.Timers.NONE ∧ c'.send.fin = .None ∧
              c'.keep_alive_at = seq.FAR ∧ c'.user_timeout_at = seq.FAR ∧
              c'.keep_alive_owed = conn.KeepAlive.No ∧ c'.reopen = reopenStateNoneVal ∧
-             c'.reports = { c.reports with close := .Normal, pending := true }) ∧
+             c'.reports = { c.reports with close := .Normal, pending := true } ∧
+             c'.recv_buffer = c.recv_buffer ∧ c'.early = c.early ∧ c'.tw_at_far = false) ∧
            (c.state ≠ .FinWait1 → c.state ≠ .Closing → c.state ≠ .LastAck →
              step = .Go ∧ c'.state = c.state ∧ c'.owes = c.owes ∧ c'.ack_owed = c.ack_owed ∧
              c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧ c'.keep_alive_owed = c.keep_alive_owed)))) ∧
@@ -2736,7 +2748,8 @@ theorem arrive_ack_with_sync_total_persist_spec
              c'.timers = conn.Timers.NONE ∧ c'.send.fin = .None ∧
              c'.keep_alive_at = seq.FAR ∧ c'.user_timeout_at = seq.FAR ∧
              c'.keep_alive_owed = conn.KeepAlive.No ∧ c'.reopen = reopenStateNoneVal ∧
-             c'.reports = { c.reports with close := .Normal, pending := true }) ∧
+             c'.reports = { c.reports with close := .Normal, pending := true } ∧
+             c'.recv_buffer = c.recv_buffer ∧ c'.early = c.early ∧ c'.tw_at_far = false) ∧
            (c.state ≠ .FinWait1 → c.state ≠ .Closing → c.state ≠ .LastAck →
              step = .Go ∧ c'.state = c.state ∧ c'.owes = c.owes ∧ c'.ack_owed = c.ack_owed ∧
              c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧ c'.keep_alive_owed = c.keep_alive_owed)))) ∧
@@ -2874,7 +2887,8 @@ theorem arrive_ack_with_sync_total_spec
              c'.timers = conn.Timers.NONE ∧ c'.send.fin = .None ∧
              c'.keep_alive_at = seq.FAR ∧ c'.user_timeout_at = seq.FAR ∧
              c'.keep_alive_owed = conn.KeepAlive.No ∧ c'.reopen = reopenStateNoneVal ∧
-             c'.reports = { c.reports with close := .Normal, pending := true }) ∧
+             c'.reports = { c.reports with close := .Normal, pending := true } ∧
+             c'.recv_buffer = c.recv_buffer ∧ c'.early = c.early ∧ c'.tw_at_far = false) ∧
            (c.state ≠ .FinWait1 → c.state ≠ .Closing → c.state ≠ .LastAck →
              step = .Go ∧ c'.state = c.state ∧ c'.owes = c.owes ∧ c'.ack_owed = c.ack_owed ∧
              c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧ c'.keep_alive_owed = c.keep_alive_owed)))) := by
