@@ -4963,9 +4963,10 @@ from the second check on.
   SYN is in the window it is an error: send a reset, ... enter the CLOSED
   state" (RFC 9293 §3.10.7.4 fourth check). The first check trims "any portions that lie outside the window
   (including SYN and FIN)", and "If the SYN is not in the window, this step
-  would not be reached" (RFC 9293 §3.10.7.4 fourth check): a SYN whose own position lies before the window
-  (`synInWindow`), on a segment whose text or FIN reaches into it, is
-  trimmed off and the rest goes on to the fifth check.
+  would not be reached" (RFC 9293 §3.10.7.4 fourth check): outside SYN-RECEIVED after a passive OPEN, a SYN
+  whose own position lies before the window (`synInWindow`), on a segment whose text or FIN reaches into it,
+  is trimmed off and the rest goes on to the fifth check. The passive-OPEN return to LISTEN has no sequence
+  condition, so it applies to every SYN that reaches the fourth check.
 * Fifth check, ACK (RFC 9293 §3.10.7.4 fifth check). "if the ACK bit is off, drop the segment and return".
   With the RFC 5961 ACK check: `((SND.UNA - MAX.SND.WND) =< SEG.ACK =< SND.NXT)`,
   "All incoming segments whose ACK value doesn't satisfy the above condition
@@ -4987,7 +4988,7 @@ def SyncedActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
       then ChallengeOk cfg x.d.throttled act else act = .dropSilent
     else act = (if passiveRcvd then RxAction.toListen else RxAction.reset)
   else if f.syn = true ∧ passiveRcvd = false ∧ cfg.rfc5961Syn = true then ChallengeOk cfg x.d.throttled act
-  else if f.syn = true ∧ synInWindow a p x = true then
+  else if f.syn = true ∧ (passiveRcvd = true ∨ synInWindow a p x = true) then
     act = (if passiveRcvd then RxAction.toListen else RxAction.rstClose)
   else if f.ack = false then act = .dropSilent
   else
@@ -7700,18 +7701,18 @@ example (cfg : LocalConfig) :
 
 /-- RFC 9293 section 3.10.7.4, first and fourth checks: in passive
     SYN-RECEIVED a repeated SYN before the window, whose text reaches into
-    it, is acceptable, but its SYN is trimmed off and never reaches the
-    fourth check. The connection does not return to LISTEN; the rest has no
-    ACK and is dropped (fifth check). -/
+    it, is acceptable and reaches the fourth check, which for a passive OPEN
+    has no sequence condition ("return this connection to the LISTEN
+    state"): the connection returns to LISTEN, and dropping it is wrong. -/
 example (cfg : LocalConfig) :
     let prior := [.received (exRx (exSegment 99 0 2) 0),
       .sent (exTx (exSegment 1000 100 18))]
     let syn := { (exRx (exSegment 99 0 2 [7]) 100) with
-      d := { (exRx (exSegment 99 0 2 [7]) 100).d with action := .dropSilent } }
+      d := { (exRx (exSegment 99 0 2 [7]) 100).d with action := .toListen } }
     InWindowOk { rcvNxt := 100, rcvWnd := 10, sentAcks := sentAcks exAgreed prior } syn.seg true ∧
       synInWindow exAgreed prior syn = false ∧
       ActionOk cfg exAgreed prior syn ∧
-      ¬ActionOk cfg exAgreed prior { syn with d := { syn.d with action := .toListen } } := by
+      ¬ActionOk cfg exAgreed prior { syn with d := { syn.d with action := .dropSilent } } := by
   refine ⟨?_, by decide +kernel, ?_, ?_⟩
   · constructor
     · intro _
