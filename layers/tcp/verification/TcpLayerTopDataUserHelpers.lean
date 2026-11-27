@@ -1009,11 +1009,17 @@ theorem urgentEndOffset_snoc_refused {Message : Type} (tr : List (Entry Message)
   unfold urgentEndOffset
   rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
-theorem tcpTopRel_snoc_hostRefused {M Bf Rn Rw Ow : Type}
+/-- `tcpTopRel_snoc_hostRefused` from a named witness: the refusal keeps the
+record logs, so the witness reads the grown log. -/
+theorem tcpTopRel_snoc_hostRefused_with {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hrel : TcpTopRel mem laws config key s l h)
+    {cs : Nat → List (Inc Msg)}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (now now1 : U64) (q : HostQ)
     (err : fictionet_interface_streams.tcp.TcpError) (why : CallError)
     (out' : Slice U8) (nm : Nat)
@@ -1039,7 +1045,10 @@ theorem tcpTopRel_snoc_hostRefused {M Bf Rn Rw Ow : Type}
     let ev : CallsEv Msg := .hostRefused t (tcpReading.above (ups h) (.call q)) why
     TcpTopRel mem laws config key s' (l ++ [ev])
       (h ++ [.above (.call q), .up (.answer (.Refused err, out'))]) ∧
-    r.At t [ev] ∧ OnTime r l [ev] t t := by
+    r.At t [ev] ∧ OnTime r l [ev] t t ∧
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs ∧
+    RowsInv mem laws config key s' cs (l ++ [ev]) ∧ NotBeforeInv mem laws s' cs (l ++ [ev]) ∧
+    DueInv mem laws s' cs (l ++ [ev]) := by
   intro r t ev
   have ht_eq : now1.val = t := by
     rw [hnow1, hrel.clock_inv.clock_eq]; rfl
@@ -1150,7 +1159,6 @@ theorem tcpTopRel_snoc_hostRefused {M Bf Rn Rw Ow : Type}
         rcases hslot_rel i row' hs' with hs | ⟨row0, hs0, _, rfl⟩
         · exact ⟨i, row', hs, hnm, hmem⟩
         · exact ⟨i, row0, hs0, hnm, hmem⟩
-  obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
   have hmatch_iff : ∀ i row' inc, RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) (slotRecordId i row') row' inc ↔
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row') row' inc := by
     intro i row' inc
@@ -1377,7 +1385,44 @@ theorem tcpTopRel_snoc_hostRefused {M Bf Rn Rw Ow : Type}
       · exact hdue.pending_reset_tracked i row' hs hrst
       · exact hdue.pending_reset_tracked i row0 hs0 hrst
   exact ⟨⟨hkept', hclock'_clean, hqueue', ⟨cs, hreads', hrows', hnb', hdue'⟩,
-    hto_eq.symm ▸ hrel.no_wire_close⟩, hat', hontime'⟩
+    hto_eq.symm ▸ hrel.no_wire_close⟩, hat', hontime', hreads', hrows', hnb', hdue'⟩
+
+theorem tcpTopRel_snoc_hostRefused {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (hrel : TcpTopRel mem laws config key s l h)
+    (now now1 : U64) (q : HostQ)
+    (err : fictionet_interface_streams.tcp.TcpError) (why : CallError)
+    (out' : Slice U8) (nm : Nat)
+    (hnow1 : now1.val = max now.val s.clock.val)
+    (herr : tcpErrorMatches err why)
+    (hask_call : ∃ c, tcpReading.above (ups h) (.call q) = .call nm c)
+    (hclk : s'.clock = now1)
+    (howed : s'.owed = s.owed) (hstart : s'.owed_start = s.owed_start) (hlen : s'.owed_len = s.owed_len)
+    (hkey : s'.key = s.key) (hturn : s'.turn = s.turn) (hrep : s'.reports_owed = s.reports_owed)
+    (hadv : s'.advice_owed = s.advice_owed)
+    (hdm : s'.deferred_mask = s.deferred_mask) (hda : s'.deferred_at = s.deferred_at)
+    (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows)
+    (hrows_eq : (∀ i, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows i =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i) ∨
+      (∃ i0 row0, SlotSome mem s i0 row0 ∧ row0.state = .Closed ∧
+        (∀ i, i ≠ i0 → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows i =
+          mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i) ∧
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows i0 =
+          ok (some { row0 with now := if now1 > row0.now then now1 else row0.now }))) :
+    let r := tcpHostForm config.receive_bytes key
+    let t := r.clock l now
+    let ev : CallsEv Msg := .hostRefused t (tcpReading.above (ups h) (.call q)) why
+    TcpTopRel mem laws config key s' (l ++ [ev])
+      (h ++ [.above (.call q), .up (.answer (.Refused err, out'))]) ∧
+    r.At t [ev] ∧ OnTime r l [ev] t t := by
+  intro r t ev
+  obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
+  obtain ⟨rel, at_, on, -⟩ := tcpTopRel_snoc_hostRefused_with hrel hreads hrows hnb hdue now now1 q err why
+    out' nm hnow1 herr hask_call hclk howed hstart hlen hkey hturn hrep hadv hdm hda hcnt hrows_eq
+  exact ⟨rel, at_, on⟩
 
 /-- Shared host-step preservation for live `call_send` and `call_receive`
 (both `Ok` and `Refused` branches), returning `Allowed`, all 4 `TcpTopInv`
@@ -2220,6 +2265,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
 #print axioms sndFlight_lt_half_of_eventOk
 #print axioms dataUser_preserves_meta
 #print axioms tcpTopRel_snoc_hostRefused
+#print axioms tcpTopRel_snoc_hostRefused_with
 #print axioms live_dataUser_step_invs
 
 #print axioms outstanding_una_true
