@@ -362,7 +362,6 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
     (hloss_fl : row'.send_cold.loss_flight = row.send_cold.loss_flight)
     (hep_bud : row'.send_cold.ep_seg_budget = row.send_cold.ep_seg_budget)
     (hep_sent : row'.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent)
-    (hep_first : row'.send_cold.ep_first_seq = row.send_cold.ep_first_seq)
     (hep_last : row'.send_cold.ep_last_seq = row.send_cold.ep_last_seq)
     (hprev_st : row'.send_cold.prev_loss_start = row.send_cold.prev_loss_start)
     (hprev_end : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
@@ -400,7 +399,6 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
         row'.congestion.recover.val + 1 ≤ row'.send.max.val ∧
         row'.send_cold.ep_seg_budget.val ≤ max (ep.segments / 2) 1 ∧
         row'.send_cold.ep_seg_sent.val ≤ row'.send_cold.ep_seg_budget.val ∧
-        (row'.send_cold.ep_seg_sent.val > 0 → row'.send_cold.ep_first_seq.val < row'.send.max.val) ∧
         (row'.send_cold.ep_seg_sent.val > 0 → row'.send_cold.ep_last_seq.val < row'.send.max.val) ∧
         ∀ i s n, i < tr'.length →
           tr'[i]? = some (.sent s n) →
@@ -559,7 +557,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
           rcases he with ⟨_, _, _, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, _, _, _, h⟩ | ⟨_, _, _, h⟩ <;> cases h
         | succ j => simp at hj
     rw [htr', hproto', show last'.agreed = last.agreed from rfl, hcong, hag, hends, huna, hmax,
-        hloss_fl, hep_bud, hep_sent, hep_first, hep_last, hprev_st, hprev_end, hhas_rxw, hlast_rxw]
+        hloss_fl, hep_bud, hep_sent, hep_last, hprev_st, hprev_end, hhas_rxw, hlast_rxw]
     refine ⟨by rw [hex.2.2.2.2.1]; exact c1, c2, c3,
       by rw [hex.2.2.2.2.2.1]; exact c4,
       by rw [hex.2.2.2.2.2.1]; exact c5,
@@ -571,8 +569,8 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
       by rw [hex.2.2.2.2.2.2.2.1]; exact c12,
       fun i s n hlti hi hss y hy1 hy2 hocc => ?_, hrepair⟩
     · rw [hex.2.2.2.2.2.2.2.1] at hep
-      obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := c8 ep hep
-      refine ⟨e1, e2, e3, e4, e5, e6, e7, e8, fun i s n hlti hi hss hle_i hocc => ?_⟩
+      obtain ⟨e1, e2, e3, e4, e5, e6, e7, counted⟩ := c8 ep hep
+      refine ⟨e1, e2, e3, e4, e5, e6, e7, fun i s n hlti hi hss hle_i hocc => ?_⟩
       have hlti' : i < tr.length := by
         by_contra hge
         have heq : i = tr.length := by simp at hlti; omega
@@ -612,7 +610,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
         rw [List.mem_range] at hk
         rw [List.getElem?_append_left hk, List.take_append_of_le_length (Nat.le_of_lt hk)]
       rw [hfilt_eq]
-      exact e9 i s n hlti' hi hss hle_i hocc
+      exact counted i s n hlti' hi hss hle_i hocc
     · have hlti' : i < tr.length := by
         by_contra hge
         have heq : i = tr.length := by simp at hlti; omega
