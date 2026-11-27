@@ -39,17 +39,17 @@ def HostSameCore {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   h2.routes4_len = h1.routes4_len ∧ h2.routes6_len = h1.routes6_len ∧
   h2.payload_max = h1.payload_max ∧ h2.now = h1.now ∧ h2.limit4 = h1.limit4 ∧
   h2.want_wake = h1.want_wake ∧ h2.pmtu6 = h1.pmtu6 ∧
-  h2.acquiring4 = h1.acquiring4 ∧ h2.icmp.count = h1.icmp.count
+  (h2.link_mtu6 = h1.link_mtu6 ∧ h2.acquiring4 = h1.acquiring4) ∧ h2.icmp.count = h1.icmp.count
 
 theorem hostSameCore_refl {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) : HostSameCore h h :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, rfl⟩
 
 theorem hostSameCore_with_icmp {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (icmp' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb)
     (hcnt : icmp'.count = h.icmp.count) :
     HostSameCore h { h with icmp := icmp' } :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, hcnt⟩
 
 theorem hostSameCore_redirOf {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     {h1 h2 : Host M A4 A6 R4 R6 Sl Re Ms Mb} (hs : HostSameCore h1 h2) :
@@ -75,15 +75,19 @@ theorem ipInv_of_hostSameCore {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (hq_held : q'.held = q.held := by rfl)
     (hq_slots : q'.slots = q.slots := by rfl) (hq_ring : q'.ring = q.ring := by rfl)
     (hq_pmtu4 : q'.pmtu4 = q.pmtu4 := by rfl)
-    (hq_acquiring4 : q'.acquiring4 = q.acquiring4 := by rfl) :
+    (hq_acquiring4 : q'.acquiring4 = q.acquiring4 := by rfl)
+    (hq_linkMtu6 : q'.linkMtu6 = q.linkMtu6 := by rfl) :
     IpInv mem c e4 e6 g4 g6 { s with host := h' } q' := by
   have hredir := hostSameCore_redirOf hcore
-  rcases hcore with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, hpm4, h18, h19, h20, h21, h22, _, hpm, hacquiring4, _⟩
+  rcases hcore with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, hpm4, h18, h19, h20, h21, h22, _, hpm, ⟨hlinkMtu, hacquiring4⟩, _⟩
   exact
     { memLaws := hinv.memLaws
       cfgEq := h1.trans hinv.cfgEq
       cfgOk := hinv.cfgOk
-      pmax := by rw [h20]; exact hinv.pmax
+      pmax := by
+        simp only [h20, Whole.State.cfg6, HostConfig.withLinkMtu6, hq_linkMtu6,
+          IpLayerPmtu.hostMtu6, hlinkMtu, h1]
+        exact hinv.pmax
       addr4 := by rw [h2, h3]; exact hinv.addr4
       addr6 := by rw [h4, h5]; exact hinv.addr6
       groups4 := by rw [h6, h7]; exact hinv.groups4
