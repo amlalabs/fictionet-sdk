@@ -4,7 +4,7 @@ import TcpProtoSpec.Progress
 
 /-! # Row reads carried next to `RowMatchesInc`
 
-`RowReads row inc` holds fourteen facts of a live row that its consumers read and
+`RowReads row inc` holds facts of a live row that its consumers read and
 that `RowMatchesInc` does not carry:
 
 * keep-alives off: no keep-alive is counted unanswered (`ka_off_probes`);
@@ -24,6 +24,12 @@ that `RowMatchesInc` does not carry:
 * a SYN-RECEIVED row that has not sent its SYN,ACK has the placeholder ISS while
   its ISS is still to be chosen (`unsent_iss`), an unscaled receive window
   (`unsent_wnd`) and no awaited crossing (`unsent_crossing`);
+* an active SYN-RECEIVED row awaiting the crossing SYN,ACK has the log's two
+  initial SYNs as its own (`awaited_syns`): the peer's first processed initial
+  SYN carries IRS (`PeerSynIrs`), our first initial SYN carries ISS and the SYNs
+  with that sequence number span at most SND.MAX - ISS (`OurSynIss`);
+* a SYN-RECEIVED row reopened from TIME-WAIT awaits no crossing SYN,ACK
+  (`reopened_settled`: the reopen runs on a bare SYN, never through SYN-SENT);
 * SYN-SENT: what OPEN zeroes and SYN-SENT never sets (`syn_sent`,
   `SynSentFresh`): the delayed-ACK timer off, nothing unacknowledged, no
   urgent data signalled, no kept peer FIN (`recv_cold.early_fin` outside
@@ -100,6 +106,31 @@ def UnsentCrossing {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   row.state = .SynReceived → row.send.max = row.send.iss →
     row.incarnation.send_cold.crossing ≠ .Awaited
 
+/-- The peer's first processed initial SYN carries the row's IRS. -/
+def PeerSynIrs {Bf Rn : Type} (row : conn.Conn Bf Rn) (p : List Event) : Prop :=
+  ∀ theirs : Rx, (rxs p).find? (fun r => r.seg.isInitialSyn && r.d.action == .process) = some theirs →
+    theirs.seg.header.seq = UInt32.ofNat row.recv.irs.val
+
+/-- Our first initial SYN carries the row's ISS, and the SYNs with that
+sequence number span at most SND.MAX - ISS. -/
+def OurSynIss {Bf Rn : Type} (row : conn.Conn Bf Rn) (p : List Event) : Prop :=
+  ∀ ours : Tx, (txs p).find? (·.seg.isInitialSyn) = some ours →
+    ours.seg.header.seq = UInt32.ofNat row.send.iss.val ∧
+    ((txs p).filter (fun t => t.seg.isSyn && t.seg.header.seq == ours.seg.header.seq)).foldl
+      (fun n t => max n t.seg.segLen) 0 ≤ row.send.max.val - row.send.iss.val
+
+/-- An actively opened SYN-RECEIVED row awaiting the crossing SYN,ACK has the log's two
+initial SYNs as its own (RFC 9293 section 3.10.7.3, SYN-SENT fourth check: IRS is the
+peer's SEG.SEQ; our SYN went with ISS). -/
+def AwaitedSyns {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  row.state = .SynReceived → passiveOpen inc.proto = false →
+    row.incarnation.send_cold.crossing = .Awaited → PeerSynIrs row inc.proto ∧ OurSynIss row inc.proto
+
+/-- A SYN-RECEIVED row reopened from TIME-WAIT awaits no crossing SYN,ACK (RFC 9293
+section 3.6.1, RFC 6191: the reopen takes a bare SYN; only SYN-SENT marks `Awaited`). -/
+def ReopenedSettled {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  row.state = .SynReceived → row.reopen.from_tw = true → row.incarnation.send_cold.crossing ≠ .Awaited
+
 /-- The row reads kept outside `RowMatchesInc` for the row `row` against its
 last log `inc`. -/
 structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
@@ -124,6 +155,8 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   unsent_iss : UnsentIss row
   unsent_wnd : UnsentWnd row
   unsent_crossing : UnsentCrossing row
+  awaited_syns : AwaitedSyns row inc
+  reopened_settled : ReopenedSettled row
 
 section
 variable {Bf Rn : Type}
@@ -148,6 +181,8 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
   unsent_iss st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
   unsent_wnd st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
   unsent_crossing st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
+  awaited_syns st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
+  reopened_settled st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
 
 /-! ## `ka_off_probes` and `tw_probes_zero` -/
 
@@ -489,6 +524,71 @@ theorem crossingAwaited_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg
     CrossingAwaited row' inc' :=
   fun st act aw => keep (old (state ▸ st) (passive ▸ act) (marker ▸ aw))
 
+/-! ## `awaited_syns` and `reopened_settled` -/
+
+theorem awaitedSyns_of_not_synRecv {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.state ≠ .SynReceived) : AwaitedSyns row inc := fun st => absurd st h
+
+theorem awaitedSyns_of_passive {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : passiveOpen inc.proto = true) : AwaitedSyns row inc := fun _ act => by
+  rw [h] at act; cases act
+
+theorem awaitedSyns_of_not_awaited {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.incarnation.send_cold.crossing ≠ .Awaited) : AwaitedSyns row inc :=
+  fun _ _ aw => absurd aw h
+
+/-- The two initial SYNs read as the row's (the SYN-SENT crossing step). -/
+theorem awaitedSyns_of_syns {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (peer : PeerSynIrs row inc.proto) (ours : OurSynIss row inc.proto) : AwaitedSyns row inc :=
+  fun _ _ _ => ⟨peer, ours⟩
+
+/-- The peer's SYN read against a row with the same IRS and a log with the same arrivals. -/
+theorem peerSynIrs_of_same {row row' : conn.Conn Bf Rn} {p p' : List Event}
+    (old : PeerSynIrs row p) (irs : row'.recv.irs = row.recv.irs) (rx : rxs p' = rxs p) :
+    PeerSynIrs row' p' := by
+  intro theirs h
+  rw [rx] at h
+  rw [irs]
+  exact old theirs h
+
+/-- Our SYN read against a row with the same ISS and SND.MAX and a log with the same
+transmissions. -/
+theorem ourSynIss_of_same {row row' : conn.Conn Bf Rn} {p p' : List Event}
+    (old : OurSynIss row p) (iss : row'.send.iss = row.send.iss) (smax : row'.send.max = row.send.max)
+    (tx : txs p' = txs p) : OurSynIss row' p' := by
+  intro ours h
+  rw [tx] at h ⊢
+  rw [iss, smax]
+  exact old ours h
+
+/-- A step that keeps the state and the marker, the open's side, and the two SYN reads
+(under the old ones). -/
+theorem awaitedSyns_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (old : AwaitedSyns row inc) (state : row'.state = row.state)
+    (marker : row'.incarnation.send_cold.crossing = row.incarnation.send_cold.crossing)
+    (passive : passiveOpen inc'.proto = passiveOpen inc.proto)
+    (keep : PeerSynIrs row inc.proto ∧ OurSynIss row inc.proto →
+      PeerSynIrs row' inc'.proto ∧ OurSynIss row' inc'.proto) : AwaitedSyns row' inc' :=
+  fun st act aw => keep (old (state ▸ st) (passive ▸ act) (marker ▸ aw))
+
+theorem reopenedSettled_of_not_synRecv {row : conn.Conn Bf Rn} (h : row.state ≠ .SynReceived) :
+    ReopenedSettled row := fun st => absurd st h
+
+theorem reopenedSettled_of_not_from_tw {row : conn.Conn Bf Rn} (h : row.reopen.from_tw = false) :
+    ReopenedSettled row := fun _ ftw => by rw [h] at ftw; cases ftw
+
+theorem reopenedSettled_of_not_awaited {row : conn.Conn Bf Rn}
+    (h : row.incarnation.send_cold.crossing ≠ .Awaited) : ReopenedSettled row := fun _ _ => h
+
+/-- A step that keeps the state, the reopened marker and the crossing marker. -/
+theorem reopenedSettled_of_same {row row' : conn.Conn Bf Rn} (old : ReopenedSettled row)
+    (state : row'.state = row.state) (fromTw : row'.reopen.from_tw = row.reopen.from_tw)
+    (marker : row'.incarnation.send_cold.crossing = row.incarnation.send_cold.crossing) :
+    ReopenedSettled row' := by
+  intro st ftw
+  rw [marker]
+  exact old (state ▸ st) (fromTw ▸ ftw)
+
 /-- `no_kept_fin` gives no kept peer FIN (`keptPeerFin = none`). -/
 theorem keptPeerFin_none_of_synSent {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : SynSentFresh row inc) : keptPeerFin row = none := by
@@ -570,7 +670,9 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (crossing : CrossingTaken row inc → CrossingTaken row' inc')
     (awaited : CrossingAwaited row inc → CrossingAwaited row' inc')
     (unsentIss : UnsentIss row → UnsentIss row') (unsentWnd : UnsentWnd row → UnsentWnd row')
-    (unsentCrossing : UnsentCrossing row → UnsentCrossing row') :
+    (unsentCrossing : UnsentCrossing row → UnsentCrossing row')
+    (awaitedSyns : AwaitedSyns row inc → AwaitedSyns row' inc')
+    (reopened : ReopenedSettled row → ReopenedSettled row') :
     RowReads row' inc' where
   ka_off_probes := kaOffProbes_of_same old.ka_off_probes state ka probes
   tw_probes_zero := twProbesZero_of_same old.tw_probes_zero state probes
@@ -587,6 +689,8 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   unsent_iss := unsentIss old.unsent_iss
   unsent_wnd := unsentWnd old.unsent_wnd
   unsent_crossing := unsentCrossing old.unsent_crossing
+  awaited_syns := awaitedSyns old.awaited_syns
+  reopened_settled := reopened old.reopened_settled
 
 end
 
@@ -606,3 +710,7 @@ end TcpLayerTopRowReads
 #print axioms TcpLayerTopRowReads.crossingTaken_of_same
 #print axioms TcpLayerTopRowReads.crossingAwaited_of_same
 #print axioms TcpLayerTopRowReads.ecnMayMark_append
+#print axioms TcpLayerTopRowReads.awaitedSyns_of_same
+#print axioms TcpLayerTopRowReads.peerSynIrs_of_same
+#print axioms TcpLayerTopRowReads.ourSynIss_of_same
+#print axioms TcpLayerTopRowReads.reopenedSettled_of_same

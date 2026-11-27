@@ -79,6 +79,22 @@ theorem SendColdKept.of_eq {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     (h : row'.send_cold = row.send_cold) : SendColdKept row row' :=
   ⟨by rw [h], by rw [h], by rw [h]⟩
 
+/-- A quiet entry adds no arrival to the log. -/
+theorem rxs_snoc_quiet (tr : List (Entry Msg)) (e : Entry Msg) (q : TcpLayerTopRowRecovery.Quiet e) :
+    rxs (proj (tr ++ [e])) = rxs (proj tr) := by
+  rcases q.1 with h | ⟨t, rfl⟩
+  · have hp : proj (tr ++ [e]) = proj tr := by
+      unfold proj
+      rw [List.filterMap_append]
+      simp [h]
+    rw [hp]
+  · have hp : proj (tr ++ [Entry.wire (.cwndReduced t)]) = proj tr ++ [.cwndReduced t] := by
+      unfold proj
+      rw [List.filterMap_append]
+      simp [Entry.event?]
+    rw [hp]
+    exact TcpProtoSpec.Progress.rxs_quiet (TcpLayerTopTimersTickRtoRmiQuiet.quiet_cwndReduced t) _
+
 theorem rowRecords_of_append {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
@@ -109,9 +125,23 @@ theorem rowRecords_of_append {Bf Rn : Type}
     (noPath : ∀ e ∈ es, ∀ t n, e ≠ .wire (.pathMtuReduced t n) ∧ e ≠ .wire (.pathMtuConfirmed t n))
     (mono : TcpProtoSpec.ecnMayMark inc.proto = true → TcpProtoSpec.ecnMayMark inc'.proto = true)
     (recvNext : row'.recv.next = row.recv.next) (recvEdge : row'.recv.edge = row.recv.edge)
-    (isn : row'.incarnation.isn = row.incarnation.isn) :
+    (isn : row'.incarnation.isn = row.incarnation.isn)
+    (recvIrs : row'.recv.irs = row.recv.irs) (fromTw : row'.reopen.from_tw = row.reopen.from_tw) :
     RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, path, sack⟩ := h
+  have htx : txs inc'.proto = txs inc.proto := by
+    change txs (proj (entries inc'.log)) = txs (proj (entries inc.log))
+    rw [log]
+    exact TcpLayerTopRowRecovery.append_quiet_of_snoc (fun tr => txs (proj tr))
+      (fun tr e q => TcpLayerTopRowRecovery.txs_snoc_quiet tr e q) _ es quiet
+  have hrx : rxs inc'.proto = rxs inc.proto := by
+    change rxs (proj (entries inc'.log)) = rxs (proj (entries inc.log))
+    rw [log]
+    exact TcpLayerTopRowRecovery.append_quiet_of_snoc (fun tr => rxs (proj tr))
+      (fun tr e q => rxs_snoc_quiet tr e q) _ es quiet
+  have passive : passiveOpen inc'.proto = passiveOpen inc.proto := by
+    unfold passiveOpen ourSyns
+    rw [htx]
   refine ⟨?_, ?_, ?_, ?_⟩
   · exact recovery.append_quiet (fun four => state ▸ four) (by rw [send]) (by rw [send])
       (by rw [send]) (by rw [congestion]) sendCold.limited
@@ -127,6 +157,10 @@ theorem rowRecords_of_append {Bf Rn : Type}
       (fun old => TcpLayerTopRowReads.unsentIss_of_same old state send isn)
       (fun old => TcpLayerTopRowReads.unsentWnd_of_same old state send recvNext recvEdge)
       (fun old => TcpLayerTopRowReads.unsentCrossing_of_same old state send sendCold.crossing)
+      (fun old => TcpLayerTopRowReads.awaitedSyns_of_same old state sendCold.crossing passive
+        (fun syns => ⟨TcpLayerTopRowReads.peerSynIrs_of_same syns.1 recvIrs hrx,
+          TcpLayerTopRowReads.ourSynIss_of_same syns.2 (by rw [send]) (by rw [send]) htx⟩))
+      (fun old => TcpLayerTopRowReads.reopenedSettled_of_same old state fromTw sendCold.crossing)
   · exact path.of_append (TcpLayerTopRowPath.RowPathCong.same_state state) (by rw [ends])
       sendCold.path (by rw [congestion]) (by rw [agreedRow]) log noPath
   · exact sack.of_append (fun four => state ▸ four) board log (fun e he => (quiet e he).2.1)
@@ -169,7 +203,8 @@ theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
     (sacked : row'.sacked = row.sacked)
     (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ [e])
     (recvNext : row'.recv.next = row.recv.next) (recvEdge : row'.recv.edge = row.recv.edge)
-    (isn : row'.incarnation.isn = row.incarnation.isn) :
+    (isn : row'.incarnation.isn = row.incarnation.isn)
+    (recvIrs : row'.recv.irs = row.recv.irs) (fromTw : row'.reopen.from_tw = row.reopen.from_tw) :
     RowRecords lwE row' inc' := by
   have hproto : inc'.proto = inc.proto := by
     change proj (entries inc'.log) = proj (entries inc.log)
@@ -200,7 +235,7 @@ theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
       rw [List.mem_singleton] at hx
       subst hx
       exact not_path_of_dataUser he)
-    (fun hm => by rw [hproto]; exact hm) recvNext recvEdge isn
+    (fun hm => by rw [hproto]; exact hm) recvNext recvEdge isn recvIrs fromTw
 
 /-! ## A step that moves only clocks -/
 
@@ -213,7 +248,7 @@ theorem rowRecords_of_bump {Bf Rn : Type}
   rowRecords_of_append (es := []) h rfl rfl rfl rfl (SendColdKept.of_eq rfl) rfl rfl rfl rfl rfl hx rfl
     (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
       rfl rfl hx rfl rfl rfl id rfl rfl st)
-    rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl
+    rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl
 
 theorem lastRecords_of_bump {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -234,6 +269,7 @@ theorem recordsInv_of_closeStep {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
 
 end
 
+#print axioms rxs_snoc_quiet
 #print axioms rowRecords_of_append
 #print axioms rowRecords_of_snoc_dataUser
 #print axioms savedEst_of_reopen
