@@ -2356,11 +2356,11 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
             by rw [lossEpisode_snoc_user, send_cold_fields hpres, hpres.send]; exact c12, ?_, hrep⟩
           · intro ep hep
             rw [lossEpisode_snoc_user] at hep
-            obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := c8 ep hep
+            obtain ⟨e1, e2, e3, e4, e5, e6, e7, counted⟩ := c8 ep hep
             refine ⟨by rw [hpres.congestion]; exact e1, by rw [send_cold_fields hpres]; exact e2,
               by rw [hpres.send, hpres.congestion]; exact e3, by rw [hpres.send, hpres.congestion]; exact e4,
               by rw [send_cold_fields hpres]; exact e5, by rw [send_cold_fields hpres]; exact e6,
-              by rw [hpres.send, send_cold_fields hpres]; exact e7, by rw [hpres.send, send_cold_fields hpres]; exact e8,
+              by rw [hpres.send, send_cold_fields hpres]; exact e7,
               fun idx s0 n0 hidx hget hss hle hocc => ?_⟩
             have hlt_old : idx < (entries inc.log).length := lt_of_getElem?_snoc_ne hget (by simp)
             rw [getElem?_snoc_lt hlt_old] at hget
@@ -2368,7 +2368,7 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
             rw [hpres.send] at hocc
             dsimp only [inc']
             rw [send_cold_fields hpres]
-            refine Nat.le_trans (le_of_eq ?_) (e9 idx s0 n0 hlt_old hget hss hle hocc)
+            refine Nat.le_trans (le_of_eq ?_) (counted idx s0 n0 hlt_old hget hss hle hocc)
             rw [List.length_append, List.length_singleton, List.range_succ, List.filter_append]
             have hget_last : (entries inc.log ++ [Entry.user t uc])[(entries inc.log).length]? =
                 some (Entry.user t uc) := by simp
