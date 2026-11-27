@@ -1185,7 +1185,7 @@ theorem endpoint_reopen_settings_received {Secret Message : Type}
     · intro i _ hi; exact (hnot i _ hi rfl (by intro h; cases h)).elim
     · intro i _ hi; exact (hnot i _ hi rfl (by intro h; cases h)).elim
 
-private theorem entries_settingsCarried {M : Type} (l : List (Ev M)) :
+theorem entries_settingsCarried {M : Type} (l : List (Ev M)) :
     entries (settingsCarried l) = (entries l).filter Entry.setting := by
   induction l with
   | nil => rfl
@@ -1197,6 +1197,18 @@ private theorem entries_settingsCarried {M : Type} (l : List (Ev M)) :
       all_goals rw [ih]
     | _ => simpa [settingsCarried, entries, Ev.setting, Entry.setting] using ih
 
+theorem reopenCarried_entries {M : Type} (old : List (Ev M)) (y : Rx) (m : RecvMore) :
+    entries (reopenCarried old y m) = (entries old).filter Entry.setting ++ [.received y m] := by
+  rw [reopenCarried, HostCalls.Uniq.entries_append, entries_settingsCarried]
+  rfl
+
+theorem reopenCarried_entry {M : Type} (old : List (Ev M)) (y : Rx) (m : RecvMore)
+    {e : Entry M} (member : e ∈ entries (reopenCarried old y m)) :
+    e.setting = true ∨ e = .received y m := by
+  rw [reopenCarried_entries] at member
+  simp only [List.mem_append, List.mem_singleton] at member
+  exact member.elim (fun h => Or.inl (List.mem_filter.mp h).2) Or.inr
+
 theorem reopenCarried_calls {M : Type} (old : List (Ev M)) (y : Rx) (m : RecvMore) :
     (entries (reopenCarried old y m)).any Entry.abortCall = false ∧
     openedPassively (entries (reopenCarried old y m)) = false ∧
@@ -1206,12 +1218,8 @@ theorem reopenCarried_calls {M : Type} (old : List (Ev M)) (y : Rx) (m : RecvMor
     | .openActive .. => some false
     | _ => none
   let tr := entries (reopenCarried old y m)
-  have members : ∀ e ∈ tr, e.setting = true ∨ e = .received y m := by
-    intro e member
-    change e ∈ entries (reopenCarried old y m) at member
-    rw [reopenCarried, HostCalls.Uniq.entries_append, entries_settingsCarried] at member
-    simp only [entries, List.mem_append, List.mem_singleton] at member
-    exact member.elim (fun h => Or.inl (List.mem_filter.mp h).2) Or.inr
+  have members : ∀ e ∈ tr, e.setting = true ∨ e = .received y m :=
+    fun _ => reopenCarried_entry old y m
   have observe : ∀ es : List (Entry M), (∀ e ∈ es, e.setting = true ∨ e = .received y m) →
       es.any Entry.abortCall = false ∧ lastCall es opens = none := by
     intro es quiet
@@ -1237,6 +1245,46 @@ theorem reopenCarried_calls {M : Type} (old : List (Ev M)) (y : Rx) (m : RecvMor
     change ((lastCall tr opens == some true) && _ && _ && _) = false
     rw [openRead]
     rfl
+
+theorem reopenCarried_transport {M : Type}
+    (old : List (Ev M)) (y : Rx) (m : RecvMore) (p : RtoProfile) (a : Agreed) :
+    let tr := entries (reopenCarried old y m)
+    sendStream tr = [] ∧ urgentEndOffset tr = none ∧
+      rtoAfter p a tr = { estimate := none, rto := p.initial, backoffs := 0, shortSyn := false } := by
+  let seed : RtoState := { estimate := none, rto := p.initial, backoffs := 0, shortSyn := false }
+  let urgent : Option Nat → List (Entry M) × Entry M → Option Nat := fun acc pe =>
+    match pe.2 with
+    | .user _ (.send d true _) => some (written pe.1 + d.length)
+    | _ => acc
+  change sendStream (entries (reopenCarried old y m)) = [] ∧
+    (prefixes (entries (reopenCarried old y m))).foldl urgent none = none ∧
+    (prefixes (entries (reopenCarried old y m))).foldl (rtoStep p a) seed = seed
+  have neutral (pre : List (Entry M)) (e : Entry M)
+      (quiet : e.setting = true ∨ e = .received y m) :
+      sendStream [e] = [] ∧ urgent none (pre, e) = none ∧ rtoStep p a seed (pre, e) = seed := by
+    rcases quiet with hs | rfl
+    · cases e with
+      | user _ call => cases call <;> first | exact ⟨rfl, rfl, rfl⟩ | cases hs
+      | _ => cases hs
+    · exact ⟨rfl, rfl, rfl⟩
+  have collect (es : List (Entry M)) (quiet : ∀ e ∈ es, e.setting = true ∨ e = .received y m) :
+      ∀ pre, sendStream es = [] ∧ (prefixesAux pre es).foldl urgent none = none ∧
+        (prefixesAux pre es).foldl (rtoStep p a) seed = seed := by
+    induction es with
+    | nil => intro _; exact ⟨rfl, rfl, rfl⟩
+    | cons e es ih =>
+      intro pre
+      have previous := ih (fun e he => quiet e (List.mem_cons_of_mem _ he)) (pre ++ [e])
+      have current := neutral pre e (quiet e List.mem_cons_self)
+      refine ⟨?_, ?_, ?_⟩
+      · have joined : sendStream ([e] ++ es) = sendStream [e] ++ sendStream es := by
+          unfold sendStream
+          rw [List.filterMap_append, List.flatten_append]
+        change sendStream ([e] ++ es) = []
+        simp only [joined, current.1, previous.1, List.nil_append]
+      · simp only [prefixesAux, List.foldl_cons, current.2.1, previous.2.1]
+      · simp only [prefixesAux, List.foldl_cons, current.2.2, previous.2.2]
+  exact collect _ (fun _ => reopenCarried_entry old y m) []
 
 /-- The actual carried log preserves old setting times and adds the accepted SYN. -/
 theorem endpoint_reopen_carried {Secret M : Type}
@@ -1367,5 +1415,6 @@ theorem endpoint_reopen_new {Secret M : Type}
 #print axioms TcpLayerTopCloseArriveReopenRfc.endpoint_snoc_reopen_old
 #print axioms TcpLayerTopCloseArriveReopenRfc.endpoint_reopen_new
 #print axioms TcpLayerTopCloseArriveReopenRfc.reopenCarried_calls
+#print axioms TcpLayerTopCloseArriveReopenRfc.reopenCarried_transport
 
 end TcpLayerTopCloseArriveReopenRfc
