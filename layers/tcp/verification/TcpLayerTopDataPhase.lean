@@ -1,6 +1,6 @@
 import TcpLayerTopCloseArriveUntaken
 import TcpLayerTopDataArrivePrep
-import TcpLayerTopDataGeneralGoSameAckReact
+import TcpLayerTopDataGeneralGoSameAckFields
 import TcpLayerTopDataPhaseSelect
 import TcpLayerTopDataTakeFast
 import TcpLayerTopDataRecv
@@ -16,6 +16,7 @@ open TcpLayerTopDataGeneralGoHost (takeSeg)
 open TcpLayerTopDataGeneralGoLog (procInc)
 open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 open TcpLayerTopDataRunsMem (boardSeqs)
+open TcpLayerTopDataGeneralGoSameAckFields (eceCut eceBlock)
 open TcpLayerSackInv (boardOf)
 open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopDataGeneralDefs
 
@@ -137,7 +138,7 @@ theorem arrive_data_quiet_same_ack_marked {M Bf Rn Rw Ow : Type}
     (hest : c.state = .Established)
     (hnow : c.now.val = max now.val s.clock.val)
     (hquiet : ((c.timers.wake <= c.now) && (c.timers.wake < seq.FAR)) = false)
-    (hfar : ((c.now = seq.FAR) && c.reopen.tw_at_far) = false)
+    (hfar : ((c.now = seq.FAR) && c.incarnation.tw_at_far) = false)
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool}
     -- the branch `arrive_open_with` takes (`route_general`, `route_same_ack_pure`)
     (hroute : ∀ ends, arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -159,6 +160,7 @@ theorem arrive_data_quiet_same_ack_marked {M Bf Rn Rw Ow : Type}
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
     -- the arrival: its segment is the one the decoder names
     (harv : arv.segment = takeSeg hdec)
+    (hingress : Lookup.discardsIngress arv = false)
     (hdisc : (discardsSyn arv ||
       (arv.segment.header.flags.syn && (TcpSegmentRfc.netOf netR).localGroup)) = false)
     (hce : ce' = true → arv.ce = true)
@@ -166,6 +168,7 @@ theorem arrive_data_quiet_same_ack_marked {M Bf Rn Rw Ow : Type}
     (hack : arv.segment.header.flags.ack = true)
     -- the slice
     (hrfin : c.recv.fin = false)
+    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hurg : arv.segment.header.flags.urg = false)
     (hak : arv.segment.header.ack = UInt32.ofNat c.send.una.val)
@@ -196,28 +199,35 @@ theorem arrive_data_quiet_same_ack_marked {M Bf Rn Rw Ow : Type}
     -- the arrival starts no fast retransmit; its reaction is `quietReaction`
     (hquietc : ¬ (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
       TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window))
-    (reduced : Bool)
+    -- an ECN-Echo cut answers a congestion signal: ECN was set up on the log
+    (hmay : eceCut c sg → ecnMayMark inc.proto = true)
+    -- the quiet branch: no SACK entry into fast recovery, and the round count kept
+    (hrecKept : c2.congestion.recovery = c.congestion.recovery)
+    (hsentKept : c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent)
     (hstep : ∀ q (optUrg : Option Nat),
       TcpLayerTopDataGeneralGoReact.ReactionStep config.receive_bytes key (TcpSegmentRfc.netOf netR)
         inc.agreed inc.start.isReopened
         (entries inc.log ++
           Entry.received (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c) q samp) m ::
           TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report c.now.val (.urgent n)))
-        (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val reduced))
+        (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val (decide (eceCut c sg))))
     -- the record's new last log
     (hx : x = openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c)
-        (boardSeqs (boardOf ((runsLaw laws).view c'.recv.early.rows) c'.recv.early.len)) samp)
-    (hinc' : inc' = procInc inc (Entry.received x m :: TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val reduced))
+        (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) samp)
+    (hinc' : inc' = procInc inc (Entry.received x m :: TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val (decide (eceCut c sg))))
     (hl' : l' = l ++ procEv (slotRecordId at_ c) inc.pair x m ::
-      (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val reduced).map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c)))
+      (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val (decide (eceCut c sg))).map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c)))
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
-    (hlatch : TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val reduced ≠ [] →
-      3 ≤ dupAcks inc.agreed (entries inc.log ++ [Entry.received x m]) →
+    (hlatch : TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val (decide (eceCut c sg)) ≠ [] →
+      fastRetransmitRecord inc.agreed (entries inc.log ++ [Entry.received x m]) = true →
       c.congestion.recovery = .Fast)
     -- the fields of the processed row not proved here, one by one
-    (hecn : Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
-    (howed : Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
+    (hoff : c.agreed.ecn = .Off → c.ecn.ece_owed = false)
+    (hclock : eceBlock c sg = true → c.now.val + c.rtt.rto.val < seq.FAR.val)
+    (hnxt : sg.text ≠ 0#usize → ∀ n, TcpProtoSpec.Reply.ack n ∈ owedReplies inc.agreed inc.proto →
+      le32 n (UInt32.ofNat c.recv.next.val) = true →
+      le32 n (UInt32.ofNat c'.recv.next.val) = true)
     (halive : Fld.alive_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     (hretrans : Fld.retrans_sync.holds (bufLaw laws) (runsLaw laws) l'
       (slotRecordId at_ c') c' inc')
@@ -248,11 +258,11 @@ theorem arrive_data_quiet_same_ack_marked {M Bf Rn Rw Ow : Type}
   change base = s ∧ effective = now at route
   obtain ⟨rfl, rfl⟩ := route
   obtain ⟨rows', take, _, related, atTime, onTime, _⟩ :=
-    TcpLayerTopDataGeneralGoSameAckReact.take_general_go_same_ack_quiet
+    TcpLayerTopDataGeneralGoSameAckFields.take_general_go_same_ack_quiet
       hrel hR hRows hNB hDue hdec hsg hign hfind hslot hest hnow hquiet hfar hroute hgo hrun
-      hcs_nm hmatch0 env harv hdisc hce hrst hsyn hack hrfin hfin hverd hurg hak hce_back hnet
-      m hlocal hret samp hsamp hfits hfresh hquietc reduced hstep hx hinc' hl' hb hlatch
-      hecn howed halive hretrans hrtimer_armed
+      hcs_nm hmatch0 env harv hingress hdisc hce hrst hsyn hack hrfin hnoKept hfin hverd hurg hak
+      hce_back hnet m hlocal hret samp hsamp hfits hfresh hquietc hmay hrecKept hsentKept hstep
+      hx hinc' hl' hb hlatch hoff hclock hnxt halive hretrans hrtimer_armed
   exact ⟨at_, _, _, take, by simpa only [prelude, ↓reduceIte, List.append_nil] using related,
     atTime, by simpa only [prelude, ↓reduceIte, List.append_nil, t, r] using onTime⟩
 
