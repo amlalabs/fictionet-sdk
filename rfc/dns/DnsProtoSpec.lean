@@ -9856,13 +9856,20 @@ from the actual question, in its class. Unrelated answers cannot make a
 referral or a negative answer look like a completed positive answer.
 Every hop compares names as DNS does, without ASCII case (RFC 1035 2.3.3,
 RFC 4343 section 3): a CNAME whose RDATA names `Target.example.` leads to
-the RRs owned by `target.example.` (`equiv`), not only to the question. -/
+the RRs owned by `target.example.` (`equiv`), not only to the question.
+A CNAME is followed only when QTYPE is neither CNAME nor `*` (RFC 1034
+4.3.2 step 3a: "If the data at the node is a CNAME, and QTYPE doesn't match
+CNAME, copy the CNAME RR into the answer section of the response, change
+QNAME to the canonical name in the CNAME RR, and go back to step 1.
+Otherwise, copy all RRs which match QTYPE into the answer section and go to
+step 6"): a CNAME or ANY query ends at the name it asked about. -/
 inductive AnswerName (q : Question) (answer : List RR) (cls : Fin (2 ^ 16)) : Name → Prop
   | question (n : Name) : Name.Equiv n q.qname → AnswerName q answer cls n
   | cname (r : RR) (n : Name) : r ∈ answer →
       r.rclass = cls →
       r.type.val = RRType.cname → r.rdata = .cname n →
-      AnswerName q answer cls r.name → AnswerName q answer cls n
+      AnswerName q answer cls r.name → q.qtype.val ≠ RRType.cname → q.qtype.val ≠ RRType.any →
+      AnswerName q answer cls n
   | equiv (m n : Name) : AnswerName q answer cls m → Name.Equiv m n → AnswerName q answer cls n
 
 /-- RFC 2181 5.1, 6.1, RFC 1034 4.3.2 step 3a, RFC 2308 2.1, RFC 6604 3 and
@@ -12159,12 +12166,12 @@ theorem answerName_recase {q : Question} {as bs : List RR} {cls : Fin (2 ^ 16)} 
     AnswerName q bs cls n := by
   induction hn with
   | question n he => exact .question n he
-  | cname r n hr hc ht hd _ ih =>
+  | cname r n hr hc ht hd _ hq1 hq2 ih =>
     obtain ⟨b, hb, he, heq⟩ := recased_member h r hr
     have hc' : b.rclass = cls := by rw [← heq]; exact hc
     have ht' : b.type.val = RRType.cname := by rw [← heq]; exact ht
     have hd' : b.rdata = .cname n := by rw [← heq]; exact hd
-    exact .cname b n hb hc' ht' hd' (.equiv _ _ ih he)
+    exact .cname b n hb hc' ht' hd' (.equiv _ _ ih he) hq1 hq2
   | equiv m n _ he ih => exact .equiv m n ih he
 
 /-- Terminal classification does not depend on the ASCII case of any
@@ -19269,7 +19276,7 @@ example :
   refine ⟨⟨[[116]], 1, 1, 60, .a 1⟩, by simp [sampleFull], rfl, ?_, by decide⟩
   exact .equiv [[84]] [[116]]
     (.cname ⟨[[97]], 5, 1, 60, .cname [[84]]⟩ [[84]] (by simp [sampleFull]) rfl rfl rfl
-      (.question _ rfl))
+      (.question _ rfl) (by decide) (by decide))
     (by unfold Name.Equiv; decide)
 /-- A complete two-answer packet: one extension RR followed by an A RR
 whose owner points into the preceding RDATA. The first RDATA starts at 23. -/

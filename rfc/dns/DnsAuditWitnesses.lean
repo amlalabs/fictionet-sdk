@@ -981,7 +981,7 @@ theorem n1_neg_cname_absent_noerr :
     ¬ ZoneWildcardRules zone 1 zdataGone qAn rAnNoErr := by
   intro h
   have hgone : AnswerName anQ rAnNoErr.answer 1 goneN :=
-    .cname anCnameGone goneN (by simp) rfl rfl rfl (.question _ rfl)
+    .cname anCnameGone goneN (by simp) rfl rfl rfl (.question _ rfl) (by decide) (by decide)
   have hnd : ¬ zone.DnameMatch 1 zdataGone goneN := by
     rintro ⟨d, hd, -, ht, -⟩
     simp [zdataGone] at hd
@@ -1164,7 +1164,7 @@ theorem n4_neg_alias_nodata :
     cases hx
   · intro h
     have hwww : AnswerName anQ rAnCnameOnly.answer 1 wwwN :=
-      .cname anCnameWww wwwN (by simp) rfl rfl rfl (.question _ rfl)
+      .cname anCnameWww wwwN (by simp) rfl rfl rfl (.question _ rfl) (by decide) (by decide)
     obtain ⟨x, hx, hsame⟩ := h.2.2.2.2 rfl anQ (by simp) (Or.inl rfl) wwwN hwww (by decide)
       (Or.inr (Or.inr (by decide))) wwwA (by simp) rfl rfl (Or.inl rfl)
     simp at hx; subst hx
@@ -1510,5 +1510,114 @@ theorem n18_neg_tkey_rejected :
 #print axioms n17_neg_load_bad_caa_nsec
 #print axioms n18_pos_non_pseudo_bitmap
 #print axioms n18_neg_tkey_rejected
+
+/-! ### Q1: a CNAME or ANY query ends at the name it asks about
+
+RFC 1034 4.3.2 step 3a follows a CNAME only when "QTYPE doesn't match
+CNAME"; otherwise the RRs matching QTYPE are copied and the lookup goes to
+step 6. A CNAME query at an alias answers with the CNAME whatever its target
+holds, and so does an ANY query at a node whose only RR is the CNAME. -/
+
+/-- With QTYPE CNAME or `*`, the only name an answer reaches is the
+question's. -/
+theorem answerName_noFollow {qn : Question} {ans : List RR} {cls : Fin (2 ^ 16)} {n : Name}
+    (hq : qn.qtype.val = RRType.cname ∨ qn.qtype.val = RRType.any) (h : AnswerName qn ans cls n) :
+    Name.Equiv n qn.qname := by
+  induction h with
+  | question _ he => exact he
+  | cname r _ _ _ _ _ _ h1 h2 _ => rcases hq with hq | hq <;> [exact absurd hq h1; exact absurd hq h2]
+  | equiv _ _ _ he ih => exact he.symm.trans ih
+
+@[simp] def anQCname : Question := ⟨anN, 5, 1⟩
+@[simp] def anQAny : Question := ⟨anN, 255, 1⟩
+@[simp] def qAnCname : Message := ⟨hdr 210 false 0 false false 0, [anQCname], [], [], []⟩
+@[simp] def qAnAny : Message := ⟨hdr 211 false 0 false false 0, [anQAny], [], [], []⟩
+@[simp] def rGoneCname : Message := ⟨hdr 210 true 0 true false 0, [anQCname], [anCnameGone], [], []⟩
+@[simp] def rGoneCnameNx : Message := ⟨hdr 210 true 0 true false 3, [anQCname], [anCnameGone], [soaSent], []⟩
+@[simp] def rWwwCname : Message := ⟨hdr 210 true 0 true false 0, [anQCname], [anCnameWww], [], []⟩
+@[simp] def rWwwAny : Message := ⟨hdr 211 true 0 true false 0, [anQAny], [anCnameWww], [], []⟩
+@[simp] def rWwwAnyNoData : Message := ⟨hdr 211 true 0 true false 0, [anQAny], [], [soaSent], []⟩
+
+/-- Q1 positive: a CNAME query at `an.ex.` (CNAME to `gone.ex.`, which does
+not exist) answered NOERROR with the CNAME, and a CNAME or ANY query at
+`an.ex.` (CNAME to `www.ex.`, which holds an A RR) answered NOERROR with the
+CNAME alone, meet `ZoneAnswerComplete` and `ZoneWildcardRules`. -/
+theorem q1_pos_cname_any_stop :
+    (ZoneAnswerComplete zone 1 zdataGone qAnCname rGoneCname ∧
+      ZoneWildcardRules zone 1 zdataGone qAnCname rGoneCname) ∧
+    (ZoneAnswerComplete zone 1 zdataAlias qAnCname rWwwCname ∧
+      ZoneWildcardRules zone 1 zdataAlias qAnCname rWwwCname) ∧
+    (ZoneAnswerComplete zone 1 zdataAlias qAnAny rWwwAny ∧
+      ZoneWildcardRules zone 1 zdataAlias qAnAny rWwwAny) := by
+  refine ⟨⟨?_, ?_⟩, ⟨?_, ?_⟩, ⟨?_, ?_⟩⟩
+  · refine ⟨zsGone, by decide, fun _ _ _ _ _ _ _ _ => by decide, ?_, ?_⟩
+    · intro _ qn hqn _ ht _ _ _ _ _ _ _ _ _; simp at hqn; subst hqn; exact absurd rfl ht
+    · intro _ qn hqn _ n han _ _ a ha _ hanm hsel
+      simp at hqn; subst hqn
+      have heq := answerName_noFollow (Or.inl rfl) han
+      have h1 : Name.Equiv a.name anN := hanm.trans heq
+      simp [zdataGone] at ha
+      rcases ha with rfl | rfl | rfl | rfl
+      all_goals first
+        | exact absurd h1 (by decide)
+        | exact ⟨anCnameGone, by simp, sameRR_refl _⟩
+  · intro qn hqn _ n han _
+    simp at hqn; subst hqn
+    have heq := answerName_noFollow (Or.inl rfl) han
+    have hex : zone.NameExists 1 zdataGone n := (nameExists_congr heq).mpr (by decide)
+    refine ⟨fun hne => absurd hex hne, fun hne => absurd hex hne, fun _ => ⟨fun _ => by decide, fun x hx _ _ => ?_⟩⟩
+    simp at hx; subst hx; exact Or.inl ⟨anCnameGone, by simp, sameRR_refl _⟩
+  · refine ⟨zsAlias, by decide, fun _ _ _ _ _ _ _ _ => by decide, ?_, ?_⟩
+    · intro _ qn hqn _ ht _ _ _ _ _ _ _ _ _; simp at hqn; subst hqn; exact absurd rfl ht
+    · intro _ qn hqn _ n han _ _ a ha _ hanm hsel
+      simp at hqn; subst hqn
+      have heq := answerName_noFollow (Or.inl rfl) han
+      have h1 : Name.Equiv a.name anN := hanm.trans heq
+      simp [zdataAlias] at ha
+      rcases ha with rfl | rfl | rfl | rfl | rfl
+      all_goals first
+        | exact absurd h1 (by decide)
+        | exact ⟨anCnameWww, by simp, sameRR_refl _⟩
+  · intro qn hqn _ n han _
+    simp at hqn; subst hqn
+    have heq := answerName_noFollow (Or.inl rfl) han
+    have hex : zone.NameExists 1 zdataAlias n := (nameExists_congr heq).mpr (by decide)
+    refine ⟨fun hne => absurd hex hne, fun hne => absurd hex hne, fun _ => ⟨fun _ => by decide, fun x hx _ _ => ?_⟩⟩
+    simp at hx; subst hx; exact Or.inl ⟨anCnameWww, by simp, sameRR_refl _⟩
+  · refine ⟨zsAlias, by decide, fun _ _ _ _ _ _ _ _ => by decide, ?_, ?_⟩
+    · intro _ qn hqn _ _ ha _ _ _ _ _ _ _ _; simp at hqn; subst hqn; exact absurd rfl ha
+    · intro _ qn hqn _ n han _ _ a ha _ hanm hsel
+      simp at hqn; subst hqn
+      have heq := answerName_noFollow (Or.inr rfl) han
+      have h1 : Name.Equiv a.name anN := hanm.trans heq
+      simp [zdataAlias] at ha
+      rcases ha with rfl | rfl | rfl | rfl | rfl
+      all_goals first
+        | exact absurd h1 (by decide)
+        | exact ⟨anCnameWww, by simp, sameRR_refl _⟩
+  · intro qn hqn _ n han _
+    simp at hqn; subst hqn
+    have heq := answerName_noFollow (Or.inr rfl) han
+    have hex : zone.NameExists 1 zdataAlias n := (nameExists_congr heq).mpr (by decide)
+    refine ⟨fun hne => absurd hex hne, fun hne => absurd hex hne, fun _ => ⟨fun _ => by decide, fun x hx _ _ => ?_⟩⟩
+    simp at hx; subst hx; exact Or.inl ⟨anCnameWww, by simp, sameRR_refl _⟩
+
+/-- Q1 negative: NXDOMAIN to the CNAME query at the alias `an.ex.` (which
+exists), and NODATA to the ANY query there (leaving out the CNAME RR the
+QTYPE selects), fail `ZoneAnswerComplete`. -/
+theorem q1_neg_cname_nx_any_nodata :
+    ¬ ZoneAnswerComplete zone 1 zdataGone qAnCname rGoneCnameNx ∧
+    ¬ ZoneAnswerComplete zone 1 zdataAlias qAnAny rWwwAnyNoData := by
+  constructor
+  · intro h
+    exact h.2.2.1 anQCname (by simp) rfl anN (.question _ rfl) (by decide) (by decide) (Or.inl rfl) (by decide)
+  · intro h
+    obtain ⟨x, hx, -⟩ := h.2.2.2.2 rfl anQAny (by simp) (Or.inl rfl) anN (.question _ rfl) (by decide)
+      (Or.inr (Or.inl rfl)) anCnameWww (by simp) rfl rfl (Or.inr (Or.inl rfl))
+    cases hx
+
+#print axioms answerName_noFollow
+#print axioms q1_pos_cname_any_stop
+#print axioms q1_neg_cname_nx_any_nodata
 
 end Dns.AuditWitnesses
