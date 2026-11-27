@@ -10,9 +10,9 @@ for the host functions a segment for a `SynSent` row runs through:
   `SynSent` slot (RFC 9293 section 3.10.7.3, the unacceptable-ACK reset).
 * `syn_unsent_synSent_spec`: `user.Conn.syn_unsent` in `SynSent`.
 * `arrive_row_with_synSent_spec`: `arrive_row_with` on a `SynSent` row whose
-  clock is already `now` and whose timers are not due: the ISS is seated
-  first when the segment is a bare SYN and the row's SYN is still unsent,
-  then `arrive.Conn.arrive_syn_sent` runs.
+  clock is already `now` and whose timers are not due runs
+  `arrive.Conn.arrive_syn_sent` (a row whose SYN is still unsent never gets
+  here: `Tcp.take_general` leaves its segments untaken).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -76,29 +76,6 @@ theorem syn_unsent_synSent_spec {B E : Type}
 
 /-! ## `arrive_row_with` on a quiet `SynSent` row -/
 
-/-- The segment a `SynSent` row whose SYN is still unsent seats its ISS for:
-a bare `<SYN>` (no `ACK`, no `RST`). Written as `arrive_row_with` tests it. -/
-def seatsIss {B E : Type} (row : conn.Conn B E) (seg : arrive.Seg) : Bool :=
-  (((match row.isn with
-      | .Due => decide (row.send.max = row.send.iss)
-      | .Seated => false) &&
-      (¬ ((seg.flags &&& arrive.ACK) != 0#u8))) &&
-      (¬ ((seg.flags &&& arrive.RST) != 0#u8))) &&
-    ((seg.flags &&& arrive.SYN) != 0#u8)
-
-theorem seatsIss_iff {B E : Type} (row : conn.Conn B E) (seg : arrive.Seg) :
-    seatsIss row seg = true ↔
-      row.isn = .Due ∧ row.send.max = row.send.iss ∧
-        ((seg.flags &&& arrive.ACK) != 0#u8) = false ∧
-        ((seg.flags &&& arrive.RST) != 0#u8) = false ∧
-        ((seg.flags &&& arrive.SYN) != 0#u8) = true := by
-  unfold seatsIss
-  cases row.isn <;>
-    cases ((seg.flags &&& arrive.ACK) != 0#u8) <;>
-    cases ((seg.flags &&& arrive.RST) != 0#u8) <;>
-    cases ((seg.flags &&& arrive.SYN) != 0#u8) <;>
-    simp
-
 theorem arrive_row_with_synSent_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -109,11 +86,9 @@ theorem arrive_row_with_synSent_spec {B E : Type}
     (hwake : seq.reached row.timers.wake now = ok false)
     (hst : row.state = .SynSent) :
     arrive_row_with bR bM eR eM row key decoded seg bytes net sp dp ce now =
-      (do
-        let row2 ← if seatsIss row seg then seat_syn_iss bR bM eR eM row key now else ok row
-        arrive.Conn.arrive_syn_sent bR bM eR eM row2 decoded.options.mss
-          decoded.options.window_scale decoded.options.sack_permitted seg bytes
-          row2.agreed.receive_shift) := by
+      arrive.Conn.arrive_syn_sent bR bM eR eM row decoded.options.mss
+        decoded.options.window_scale decoded.options.sack_permitted seg bytes
+        row.agreed.receive_shift := by
   cases row
   cases ‹conn.Incarnation›
   dsimp only at hnow hwake hst
@@ -123,9 +98,6 @@ theorem arrive_row_with_synSent_spec {B E : Type}
   simp only [hng, ↓reduceIte, bind_ok]
   rw [hwake, bind_ok]
   simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
-  rw [syn_unsent_synSent_spec bR bM eR eM _ rfl, bind_ok, has_spec, bind_ok, has_spec, bind_ok,
-    has_spec, bind_ok]
-  rfl
 
 /-! ## `arrive.Conn.arrive_syn_sent`: the branches that keep the row (RFC 9293 section 3.10.7.3) -/
 
