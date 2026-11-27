@@ -717,6 +717,7 @@ private theorem dg_addresses_ok (d : fictionet_interface_datagrams.Datagram (Sli
        (∃ a b, src = .V6 a ∧ dst = .V6 b ∧
           net = .V6 (core.num.U128.from_be_bytes a) (core.num.U128.from_be_bytes b))) := by
   unfold fictionet_interface_datagrams.DatagramSharedASliceU8.addresses
+    fictionet_interface_datagrams.DatagramSharedASliceU8.has_ipv6_header
   rw [octet_zero_spec d.packet, bind_ok]
   obtain ⟨i1, hi1, hi1v, -⟩ := ok_of_spec
     (UScalar.ShiftRight_IScalar_spec (d.packet.val.headD 0#u8) 4#i32 (by decide) (by decide))
@@ -733,7 +734,7 @@ private theorem dg_addresses_ok (d : fictionet_interface_datagrams.Datagram (Sli
     obtain ⟨a1, ha1, ha1v⟩ := sixteen_spec d.packet 24#usize (by simp; omega)
     rw [ha, bind_ok, ha1, bind_ok]
     refine ⟨.V6 a, .V6 a1, .V6 (core.num.U128.from_be_bytes a) (core.num.U128.from_be_bytes a1),
-      rfl, by simp [network_of, lift], ?_, ?_, Or.inr ⟨a, a1, rfl, rfl, rfl⟩⟩
+      by simp [bind_ok], by simp [network_of, lift], ?_, ?_, Or.inr ⟨a, a1, rfl, rfl, rfl⟩⟩
     · have hmap : a.val.map UScalar.bv =
           if 24 ≤ d.packet.val.length then ((d.packet.val.drop 8).take 16).map UScalar.bv
           else List.replicate 16 0#8 := by
@@ -753,7 +754,7 @@ private theorem dg_addresses_ok (d : fictionet_interface_datagrams.Datagram (Sli
     obtain ⟨a1, ha1, ha1v⟩ := four_spec d.packet 16#usize (by simp; omega)
     rw [ha, bind_ok, ha1, bind_ok]
     refine ⟨.V4 a, .V4 a1, .V4 (core.num.U32.from_be_bytes a) (core.num.U32.from_be_bytes a1),
-      rfl, by simp [network_of, lift], ?_, ?_, Or.inl ⟨a, a1, rfl, rfl, rfl⟩⟩
+      by simp [bind_ok], by simp [network_of, lift], ?_, ?_, Or.inl ⟨a, a1, rfl, rfl, rfl⟩⟩
     · have hmap : a.val.map UScalar.bv =
           if 16 ≤ d.packet.val.length then ((d.packet.val.drop 12).take 4).map UScalar.bv
           else List.replicate 4 0#8 := by
@@ -1221,9 +1222,9 @@ private theorem earliest_near_max_loop_closed {M Bf Rn Rw Ow : Type} {mem : memo
       | some row =>
         dsimp only
         obtain ⟨hst, -, -⟩ := hcl.2 at' row hat ho
-        cases row.send.fin <;> cases row.idle <;>
-        · simp [hst, alive.Conn.idle_on, hat1]
-          exact earliest_near_max_loop_closed hRows t n hcl k at1 (by simp at hat1v; omega)
+        cases hfin : row.incarnation.send.fin <;> cases hidle : row.incarnation.idle <;>
+          simpa [hst, hfin, hidle, alive.Conn.idle_on, hat1] using
+            earliest_near_max_loop_closed hRows t n hcl k at1 (by simp at hat1v; omega)
     · simp only [hlt, ↓reduceIte]
 
 private theorem earliest_loop_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
