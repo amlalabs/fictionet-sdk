@@ -146,7 +146,8 @@ theorem ackAllowance_and_keepAlives_snoc_cwndReduced (a : Agreed) (p : List Even
   · unfold lastKeepAliveTime; rw [withPrefix_snoc, List.foldl_append]; rfl
 
 theorem cwndReduced_endpoint_obs (cfg : EndpointConfig) (a : Agreed)
-    (tr : List (Entry Message)) (reopened : Bool) (t : Nat) :
+    (tr : List (Entry Message)) (reopened : Bool) (t : Nat)
+    (signal : congestionSignal a tr = true) :
     dupAcks a (tr ++ [.wire (.cwndReduced t)]) = dupAcks a tr ∧
     inRecovery a (tr ++ [.wire (.cwndReduced t)]) = inRecovery a tr ∧
     lossEpisode a (tr ++ [.wire (.cwndReduced t)]) = lossEpisode a tr ∧
@@ -178,7 +179,8 @@ theorem cwndReduced_endpoint_obs (cfg : EndpointConfig) (a : Agreed)
   have hss : sendStream (tr ++ [.wire (.cwndReduced t)]) = sendStream tr := by
     unfold sendStream; rw [List.filterMap_append]; simp
   have hlro : lastReductionOffset a (tr ++ [.wire (.cwndReduced t)]) = some (sentNew a tr) := by
-    unfold lastReductionOffset; rw [prefixes_snoc, List.foldl_append]; rfl
+    unfold lastReductionOffset; rw [prefixes_snoc, List.foldl_append]
+    simp only [List.foldl_cons, List.foldl_nil, signal, ↓reduceIte]
   refine ⟨?_, ?_, ?_, ?_, ?_, hss, ?_, hsn, ?_, hlro, ?_,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · unfold dupAcks; rw [prefixes_snoc, List.foldl_append]; rfl
@@ -189,14 +191,14 @@ theorem cwndReduced_endpoint_obs (cfg : EndpointConfig) (a : Agreed)
   · unfold written; rw [hss]
   · unfold receivedStream; rw [List.filterMap_append]; simp
   · unfold reducedThisWindow; rw [hlro, hsn]; simp
-  · unfold nagleOn; rw [hlc]
-  · unfold cubicOn; rw [hlc]
-  · unfold r2Now; rw [hlc]
-  · unfold userTimeoutNow; rw [hlc]
-  · unfold keepAliveNow; rw [hlc]
-  · unfold reportsOn; rw [hlc]
-  · unfold diffservNow; rw [hlc]
-  · unfold ttlNow; rw [hlc]
+  · simp only [nagleOn, settingsNow, hlc]
+  · simp only [cubicOn, Settings.read, hlc]
+  · simp only [r2Now, settingsNow, hlc]
+  · simp only [userTimeoutNow, Settings.read, hlc]
+  · simp only [keepAliveNow, settingsNow, hlc]
+  · simp only [reportsOn, settingsNow, hlc]
+  · simp only [diffservNow, settingsNow, hlc]
+  · simp only [ttlNow, settingsNow, hlc]
   · unfold openedPassively; rw [hlc]
   · unfold listening
     rw [hlc, proj_snoc_cwndReduced, ended_snoc_cwndReduced, peerSyn_snoc_cwndReduced, ourSyns_snoc_cwndReduced]
@@ -256,14 +258,14 @@ theorem nonWireReact_common_obs (cfg : EndpointConfig) (a : Agreed)
   · unfold written; rw [hss]
   · unfold receivedStream; rw [List.filterMap_append]
     rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> simp
-  · unfold nagleOn; rw [hlc]
-  · unfold cubicOn; rw [hlc]
-  · unfold r2Now; rw [hlc]
-  · unfold userTimeoutNow; rw [hlc]
-  · unfold keepAliveNow; rw [hlc]
-  · unfold reportsOn; rw [hlc]
-  · unfold diffservNow; rw [hlc]
-  · unfold ttlNow; rw [hlc]
+  · simp only [nagleOn, settingsNow, hlc]
+  · simp only [cubicOn, Settings.read, hlc]
+  · simp only [r2Now, settingsNow, hlc]
+  · simp only [userTimeoutNow, Settings.read, hlc]
+  · simp only [keepAliveNow, settingsNow, hlc]
+  · simp only [reportsOn, settingsNow, hlc]
+  · simp only [diffservNow, settingsNow, hlc]
+  · simp only [ttlNow, settingsNow, hlc]
   · unfold openedPassively; rw [hlc]
   · unfold listening; rw [hlc, hproj]
   · rw [List.any_append]
@@ -303,11 +305,11 @@ theorem report_specific_obs (a : Agreed) (tr : List (Entry Message)) (t : Nat) (
 
 theorem congestion_specific_obs (a : Agreed) (tr : List (Entry Message)) (t : Nat) (c : CongestionVars) :
     congestionNow (tr ++ [.congestion t c]) = some c ∧
-    inRecovery a (tr ++ [.congestion t c]) = (inRecovery a tr || decide (3 ≤ dupAcks a tr)) ∧
+    inRecovery a (tr ++ [.congestion t c]) = (inRecovery a tr || fastRetransmitRecord a tr) ∧
     lastReductionOffset a (tr ++ [.congestion t c]) =
       (match congestionNow tr with
        | some pc =>
-         let strictDrop := decide (c.cwnd < pc.cwnd) && !isRecoveryDeflation a tr
+         let strictDrop := decide (c.cwnd < pc.cwnd) && !isRecoveryDeflation a tr && congestionSignal a tr
          let floorEce := decide (c.cwnd ≤ c.smss) &&
            (match lastTrigger tr with
             | some (j, .received x _) =>
@@ -393,14 +395,14 @@ theorem lossDetected_obs (cfg : EndpointConfig) (a : Agreed)
   · unfold written; rw [hss]
   · unfold receivedStream; rw [List.filterMap_append]; simp
   · unfold reducedThisWindow; rw [hlro, hsn]; simp
-  · unfold nagleOn; rw [hlc]
-  · unfold cubicOn; rw [hlc]
-  · unfold r2Now; rw [hlc]
-  · unfold userTimeoutNow; rw [hlc]
-  · unfold keepAliveNow; rw [hlc]
-  · unfold reportsOn; rw [hlc]
-  · unfold diffservNow; rw [hlc]
-  · unfold ttlNow; rw [hlc]
+  · simp only [nagleOn, settingsNow, hlc]
+  · simp only [cubicOn, Settings.read, hlc]
+  · simp only [r2Now, settingsNow, hlc]
+  · simp only [userTimeoutNow, Settings.read, hlc]
+  · simp only [keepAliveNow, settingsNow, hlc]
+  · simp only [reportsOn, settingsNow, hlc]
+  · simp only [diffservNow, settingsNow, hlc]
+  · simp only [ttlNow, settingsNow, hlc]
   · unfold openedPassively; rw [hlc]
   · unfold listening; rw [hlc, hproj]
   · rw [List.any_append]; simp [Entry.closeCall]
@@ -517,7 +519,8 @@ theorem rtoAfter_snoc_timerExpired_est (p : RtoProfile) (a : Agreed)
     (tr : List (Entry Message)) (t : Nat)
     (hest : established a (proj tr) = true)
     (hno_syn : awaitingSynAck a (proj tr) = false)
-    (heo : (earliestOutstanding a (proj tr)).isSome = true) :
+    (htimer : (earliestRtoPosition a tr).isSome = true)
+    (hno_deferred_syn : (deferredRtoOrigin a tr).any (·.syn) = false) :
     let st := rtoAfter p a tr
     rtoAfter p a (tr ++ [.timerExpired t]) =
       { st with
@@ -528,8 +531,8 @@ theorem rtoAfter_snoc_timerExpired_est (p : RtoProfile) (a : Agreed)
   rw [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
   change rtoStep p a (rtoAfter p a tr) (tr, .timerExpired t) = _
   unfold rtoStep
-  simp only [hest, hno_syn, heo, Bool.not_true, Bool.and_false, Bool.false_and, Bool.or_false,
-    Bool.false_eq_true, ↓reduceIte]
+  simp only [hest, hno_syn, htimer, hno_deferred_syn, Bool.not_true, Bool.and_false,
+    Bool.false_and, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
   rfl
 
 theorem ackAllowance_and_keepAlives_snoc_received (a : Agreed) (p : List Event) (x : Rx)
