@@ -2060,6 +2060,98 @@ theorem recordAt_single_activeOpen {Secret Message : Type}
   change [c.pair] = _
   rw [pair]
 
+private theorem activeOpen_tag_of_active {Message : Type} {log : List (Tagged Message)}
+    (active : activeOpen (log.map Tagged.ev) = true) :
+    ∃ x ∈ log, ∃ t la b r, x.ev = .entry (.user t (.openActive la b r)) := by
+  let op : UserCall → Option Bool := fun c => match c with
+    | .openActive .. => some true
+    | .openPassive _ => some false
+    | _ => none
+  have latest : lastCall (entries (log.map Tagged.ev)) op = some true := by
+    change (lastCall (entries (log.map Tagged.ev)) op == some true) = true at active
+    exact beq_iff_eq.mp active
+  unfold lastCall at latest
+  obtain ⟨entry, member, read⟩ := List.mem_filterMap.mp (List.mem_of_mem_head? latest)
+  rw [List.mem_reverse] at member
+  cases entry <;> try cases read
+  case user t call =>
+    cases call <;> simp [op] at read
+    case openActive la b r =>
+      have find : ∀ es : List (Ev Message),
+          Entry.user t (.openActive la b r) ∈ entries es →
+          .entry (.user t (.openActive la b r)) ∈ es := by
+        intro es
+        induction es with
+        | nil => intro empty; cases empty
+        | cons e rest ih =>
+          cases e <;> simp only [entries, List.mem_cons]
+          case entry other =>
+            rintro (rfl | later)
+            · exact Or.inl rfl
+            · exact Or.inr (ih later)
+          all_goals intro later; exact Or.inr (ih (by simpa using later))
+      obtain ⟨x, inLog, eq⟩ := List.mem_map.mp (find _ member)
+      exact ⟨x, inLog, t, la, b, r, eq⟩
+
+/-- Every reading of a native record's history before its first protocol
+event gives the same held record. Explicitly addressed active OPEN calls
+provide the pair when the record has a TCB. -/
+theorem recordAt_no_protocol_eq {Secret Message : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {log : List (HostEv Message)} {cs ds : Nat → List (Inc Message)} {nm : Nat}
+    (named : nm ∈ names log) (left : HostReads cfgOf secret tolPpm cfg log cs)
+    (right : HostReads cfgOf secret tolPpm cfg log ds)
+    (noProtocol : proj (entries ((subLog nm log).map Tagged.ev)) = [])
+    (readLocal : ∀ x ∈ subLog nm log, ∀ t la b r op,
+      x.ev = .entry (.user t (.openActive la b r)) → x.opens = some op → ∃ a, la = some a) :
+    recordAt cs log nm = recordAt ds log nm := by
+  let sub := subLog nm log
+  obtain ⟨c, leftOne, _, leftCarried, leftOwn⟩ := recReads_no_protocol (left.1 nm named) noProtocol
+  obtain ⟨d, rightOne, _, rightCarried, rightOwn⟩ := recReads_no_protocol (right.1 nm named) noProtocol
+  have nowCurrent (x : Inc Message) (carried : x.carried = []) (own : x.own = sub.map Tagged.ev) :
+      current [x] sub.length = some (x, sub.map Tagged.ev) := by
+    have length : sub.length = (sub.map Tagged.ev).length := by simp
+    rw [current, carried, own, length]
+    simp
+  unfold recordAt stateOf
+  rw [leftOne, rightOne, nowCurrent c leftCarried leftOwn, nowCurrent d rightCarried rightOwn]
+  have noProjection : proj (entries (sub.map Tagged.ev)) = [] := noProtocol
+  have phaseStart (a : Agreed) : phase a [] = .start := rfl
+  simp only [noProjection, ended_nil, Bool.false_eq_true, ↓reduceIte, phaseStart, beq_self_eq_true]
+  change (if listens (sub.map Tagged.ev) then _ else if activeOpen (sub.map Tagged.ev) then _ else _) =
+    (if listens (sub.map Tagged.ev) then _ else if activeOpen (sub.map Tagged.ev) then _ else _)
+  by_cases active : activeOpen (sub.map Tagged.ev) = true
+  · obtain ⟨tag, tagMember, t, la, b, r, call⟩ := activeOpen_tag_of_active active
+    obtain ⟨idx, atTag⟩ := List.mem_iff_getElem?.mp tagMember
+    have observe {xs : List (Inc Message)} {x : Inc Message}
+        (reads : RecReads cfgOf secret tolPpm cfg sub xs) (one : xs = [x])
+        (own : x.own = sub.map Tagged.ev) : TagOk x.pair tag := by
+      obtain ⟨y, whereRead, tagging⟩ := reads.2.2.2.2.2.2.2.1 idx tag atTag
+      have inside : idx < x.own.length := by simpa [own] using (List.getElem?_eq_some_iff.mp atTag).1
+      rw [one, incAt, ite_eq_left inside] at whereRead
+      obtain rfl := Option.some.inj whereRead
+      exact tagging
+    have leftTag := observe (left.1 nm named) leftOne leftOwn
+    have rightTag := observe (right.1 nm named) rightOne rightOwn
+    have fit := leftTag.2.2.2
+    rw [call] at fit
+    obtain ⟨lp, remote, opens⟩ : ∃ lp remote, tag.opens = some (.active lp remote) := by
+      cases h : tag.opens with
+      | none => simp [h, OpensOk, Ev.openCall] at fit
+      | some op =>
+        cases op with
+        | active lp remote => exact ⟨lp, remote, rfl⟩
+        | passive w => simp [h, OpensOk, Ev.openCall] at fit
+    obtain ⟨addr, rfl⟩ := readLocal tag tagMember t la b r _ call opens
+    have leftCorrect := (left.1 nm named).2.2.2.2.2.2.2.2 c (by rw [leftOne]; exact List.mem_cons_self)
+    have rightCorrect := (right.1 nm named).2.2.2.2.2.2.2.2 d (by rw [rightOne]; exact List.mem_cons_self)
+    have leftPair := activeOpen_pair leftCorrect (by rw [leftOwn]; exact List.mem_map_of_mem tagMember)
+      leftTag call opens
+    have rightPair := activeOpen_pair rightCorrect (by rw [rightOwn]; exact List.mem_map_of_mem tagMember)
+      rightTag call opens
+    rw [leftPair, rightPair]
+  · simp [active]
+
 /-! ## Master extraction theorems from `HostCalls.form.Recoverable` -/
 
 theorem subLog_append {Message : Type} (nm : Nat) (L₁ L₂ : List (HostEv Message)) :
@@ -2787,6 +2879,7 @@ theorem unacked_needsAck_deadline_of_recoverable {Secret Message : Type}
 #print axioms activeOpen_pair
 #print axioms recReads_live_last_proto
 #print axioms recordAt_single_activeOpen
+#print axioms recordAt_no_protocol_eq
 #print axioms needsAck_and_acksRx_eq
 #print axioms ackDeadlinesOkCalls_of_recoverable
 #print axioms unacked_needsAck_deadline_of_recoverable
