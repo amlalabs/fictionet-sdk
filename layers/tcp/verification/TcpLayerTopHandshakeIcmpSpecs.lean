@@ -1448,6 +1448,29 @@ theorem abort_syn_sent_spec {B E : Type}
 
 /-! ## `upsertReport` coalescing spec for `.icmp` -/
 
+/-- The native report queue has at most one ICMP report. -/
+theorem rowPendingReports_icmp {B E : Type} (row : conn.Conn B E) (v6 : Bool) (k c : Nat) :
+    Report.icmp v6 k c ∈ rowPendingReports row ↔
+      row.reports.icmp.active = true ∧
+        Report.icmp v6 k c =
+          .icmp row.reports.icmp.ipv6 row.reports.icmp.kind.val row.reports.icmp.code.val := by
+  cases close : row.reports.close <;> cases active : row.reports.icmp.active <;>
+    cases urgent : row.reports.urgent <;> cases r1 : row.reports.r1 <;>
+    simp [rowPendingReports, close, active, urgent, r1]
+
+/-- Replacing the native ICMP report preserves pending reports of other kinds. -/
+theorem rowPendingReports_replace_icmp {B E : Type} (row : conn.Conn B E)
+    (icmpReport : conn.IcmpReport) (active : icmpReport.active = true) (r : Report) :
+    r ∈ rowPendingReports { row with reports.icmp := icmpReport } ↔
+      r = .icmp icmpReport.ipv6 icmpReport.kind.val icmpReport.code.val ∨
+        (r ∈ rowPendingReports row ∧ ¬ ∃ v6 k c, r = .icmp v6 k c) := by
+  cases r with
+  | icmp v6 k c =>
+    simp [rowPendingReports_icmp, active]
+  | _ =>
+    cases close : row.reports.close <;> cases old : row.reports.icmp.active <;>
+      simp [rowPendingReports, close, old, active, List.mem_append]
+
 theorem upsertReport_icmp_spec (prs : List (Nat × Report)) (nm : Nat) (v6 : Bool) (k c : Nat)
     (hnd : prs.Nodup)
     (huniq : ∀ r1 r2, (nm, r1) ∈ prs → (nm, r2) ∈ prs →
