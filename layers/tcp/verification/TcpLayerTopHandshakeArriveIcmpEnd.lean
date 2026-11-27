@@ -4533,6 +4533,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               ({ incPath with own := (incPath.own ++ [.entry notice, .entry reduction]) ++
                                 [.entry (.congestion t current)] } : Inc Msg)
                             rw [List.append_assoc]
+                            rfl
                           have prefixLive (tail : List (Entry Msg)) (neutral : proj tail = []) :
                               let protocol := proj (entries incPath.log ++ [notice, reduction] ++ tail)
                               ended protocol = false ∧ phase incPath.agreed protocol ≠ .start := by
@@ -4558,8 +4559,13 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             rcases member with rfl | rfl | rfl <;> rfl
                           · intro event member
                             simp only [tags, reductionTags, List.mem_cons, List.not_mem_nil, or_false] at member
-                            rcases member with rfl | rfl | rfl <;>
-                              simp [TagOk, Fits, Ev.ends, Ev.addressed, Ev.openCall, OpensOk]
+                            rcases member with rfl | rfl | rfl
+                            · exact ⟨fun _ eq => Option.some.inj eq.symm, fun _ => rfl,
+                                fun _ _ _ eq => by cases eq, trivial⟩
+                            · exact ⟨fun _ eq => by cases eq, fun eq => by cases eq,
+                                fun _ _ _ eq => by cases eq, trivial⟩
+                            · exact ⟨fun _ eq => by cases eq, fun eq => by cases eq,
+                                fun _ _ _ eq => by cases eq, trivial⟩
                           · intro event member
                             simp only [tags, reductionTags, List.mem_cons, List.not_mem_nil, or_false] at member
                             rcases member with rfl | rfl | rfl <;> rfl
