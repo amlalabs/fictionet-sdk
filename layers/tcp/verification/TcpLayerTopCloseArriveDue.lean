@@ -3,6 +3,7 @@ import TcpLayerTopTimersTickRelCalm
 import TcpLayerTopTimersReset
 import TcpLayerTopCloseSpec
 import TcpLayerTopCloseArriveUntaken
+import TcpLayerTopCloseArriveCommon
 import TcpLayerTopHandshakeSynRecvTake
 
 open Aeneas Aeneas.Std Result
@@ -83,6 +84,85 @@ theorem time_wait_take_tick {M Bf Rn Rw Ow : Type}
   · intro j different
     exact (rows j).trans (ite_eq_right different)
   · exact (rows i).trans (ite_eq_left rfl)
+
+private theorem slot_row_eq {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow}
+    {i : Usize} {a b : conn.Conn Bf Rn}
+    (first : SlotSome mem s i a) (second : SlotSome mem s i b) : a = b := by
+  obtain ⟨_, _, _, readA⟩ := first
+  obtain ⟨_, _, _, readB⟩ := second
+  rw [readA] at readB
+  exact Option.some.inj (Result.ok_injective readB)
+
+/-- A second match after the selected TIME-WAIT row expires is a listener.
+Any matching connection at an untouched slot would duplicate the old tuple. -/
+theorem time_wait_next_listener {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s after : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {i j : Usize} {old closed listener : conn.Conn Bf Rn}
+    {net : fictionet_proto_tcp.segment.Network} {source destination : U16}
+    (rows : RowsInv mem laws config key s cs l) (frame : TickFrame mem s after i)
+    (oldSlot : SlotSome mem s i old) (oldState : old.state = .TimeWait)
+    (closedSlot : SlotSome mem after i closed) (closedState : closed.state = .Closed)
+    (nextSlot : SlotSome mem after j listener)
+    (before : Tcp.find_for mem s net source destination = ok (some i))
+    (next : Tcp.find_for mem after net source destination = ok (some j)) :
+    j ≠ i ∧ listener.state = .Listen := by
+  obtain ⟨count, countRead, inside, oldRead⟩ := oldSlot
+  have oldSlot : SlotSome mem s i old := ⟨count, countRead, inside, oldRead⟩
+  obtain ⟨afterCount, afterRead, afterInside, closedRead⟩ := closedSlot
+  have closedSlot : SlotSome mem after i closed := ⟨afterCount, afterRead, afterInside, closedRead⟩
+  obtain ⟨r, read, found, _⟩ :=
+    TcpLayerTopHandshakeSpecs.find_for_spec laws.rows s count countRead net source destination
+  rw [before] at read
+  obtain rfl := (Result.ok_injective read).symm
+  obtain ⟨first, firstSlot, firstMatch⟩ := found i rfl
+  have firstEq := slot_row_eq firstSlot oldSlot
+  subst first
+  have oldMatch : TcpLayerTopHandshakeSpecs.MatchesPeerConn old net source destination := by
+    rcases firstMatch with connection | listen
+    · exact connection
+    · have state := listen.1.1
+      rw [oldState] at state
+      cases state
+  obtain ⟨r, read, found, _⟩ :=
+    TcpLayerTopHandshakeSpecs.find_for_spec laws.rows after afterCount afterRead
+      net source destination
+  rw [next] at read
+  obtain rfl := (Result.ok_injective read).symm
+  obtain ⟨second, secondSlot, secondMatch⟩ := found j rfl
+  have secondEq := slot_row_eq secondSlot nextSlot
+  subst second
+  have different : j ≠ i := by
+    intro equal
+    subst j
+    have same := slot_row_eq closedSlot nextSlot
+    subst listener
+    rcases secondMatch with connection | listen
+    · have four := connection.1
+      rw [closedState] at four
+      exact four
+    · have state := listen.1.1
+      rw [closedState] at state
+      cases state
+  refine ⟨different, ?_⟩
+  rcases secondMatch with connection | listen
+  · have matchedEnds : ∀ row : conn.Conn Bf Rn,
+        TcpLayerTopHandshakeSpecs.MatchesPeerConn row net source destination →
+        ends_of net source destination = ok row.ends := by
+      intro row matched
+      obtain ⟨_, localPort, remotePort, sameNetwork⟩ := matched
+      apply TcpLayerTopCloseArriveCommon.ends_of_eq_row_ends _ remotePort.symm localPort.symm
+      cases rowsNet : row.ends.network <;> cases net <;> simp only [rowsNet, NetMatches] at sameNetwork ⊢
+      all_goals exact ⟨sameNetwork.2.symm, sameNetwork.1.symm⟩
+    have endsOld := matchedEnds old oldMatch
+    have endsNext := matchedEnds listener connection
+    rw [endsOld] at endsNext
+    exact False.elim (rows.unique_tcb i j old listener (Ne.symm different) oldSlot
+      ((frame.slotSome_iff_of_ne different).mp nextSlot) oldMatch.1 connection.1
+      (Result.ok_injective endsNext))
+  · exact listen.1.1
 
 /-- A receive reaching a selected TIME-WAIT deadline closes the actual slot and
 keeps the clock and tick events for the next lookup. -/
