@@ -23,8 +23,9 @@ run or message aimed at the rule's requirement, which the rule refuses):
 * a zone holds DS RRs only at its cuts (`ZoneStructure`, RFC 4034 5);
 * a DS query at a served cut is answered from the parent: its DS RRset, or
   NODATA with its SOA; a server for the child alone answers NODATA with the
-  child's SOA; the child keeps its apex for other QTYPEs (`ServedZoneRules`,
-  `DsAtServedCut`, `DsAtCutRules`, RFC 4035 3.1.4.1).
+  child's SOA; the child keeps its apex for other QTYPEs, and its other names
+  along a CNAME to the apex (`ServedZoneRules`, `ParentDsAt`, `DsAtCutRules`,
+  RFC 4035 3.1.4.1).
 -/
 
 namespace Dns.ResponderWitnesses
@@ -249,9 +250,9 @@ theorem refused_standard_rejected : ¬ ResponderFullOk Satisfiable.responder qAG
   have hz := h.2.2.2.2.2.2 rfl (by decide) (fun o ho => by simp [Message.opt?] at ho)
     (fun ⟨⟨qn, hqn, ht⟩, _⟩ => by simp at hqn; subst hqn; revert ht; decide)
     (fun ⟨hr, _⟩ => absurd hr (by decide)) (zone, 1, configured) (by simp [Satisfiable.responder])
-  have hnx := (((hz.2.1 (not_dsAtServedCut_of_type (by decide))).2.1
-    ⟨Dns.AuditWitnesses.goneN, 1, 1⟩ (by simp) rfl Dns.AuditWitnesses.goneN
-    (.question _ rfl) (by decide)).2.1 gone_absent gone_no_dname).2.2.2
+  have hnx := ((hz.2.1 ⟨Dns.AuditWitnesses.goneN, 1, 1⟩ (by simp) rfl Dns.AuditWitnesses.goneN
+    (.question _ rfl) ⟨by decide, fun h => absurd h.1 (not_parentDsAt_of_type (by decide))⟩).2.1
+    gone_absent gone_no_dname).2.2.2
     (fun ⟨src, hw⟩ => no_wildcard _ _ hw)
   exact absurd hnx.1 (by decide)
 
@@ -269,9 +270,9 @@ theorem server_failure_aa_rejected : ¬ ResponderFullOk Satisfiable.responder qA
   have hz := h.2.2.2.2.2.2 rfl (by decide) (fun o ho => by simp [Message.opt?] at ho)
     (fun ⟨⟨qn, hqn, ht⟩, _⟩ => by simp at hqn; subst hqn; revert ht; decide)
     (fun ⟨_, ha, _⟩ => by simp at ha) (zone, 1, configured) (by simp [Satisfiable.responder])
-  have hnx := (((hz.2.1 (not_dsAtServedCut_of_type (by decide))).2.1
-    ⟨Dns.AuditWitnesses.goneN, 1, 1⟩ (by simp) rfl Dns.AuditWitnesses.goneN
-    (.question _ rfl) (by decide)).2.1 gone_absent gone_no_dname).2.2.2
+  have hnx := ((hz.2.1 ⟨Dns.AuditWitnesses.goneN, 1, 1⟩ (by simp) rfl Dns.AuditWitnesses.goneN
+    (.question _ rfl) ⟨by decide, fun h => absurd h.1 (not_parentDsAt_of_type (by decide))⟩).2.1
+    gone_absent gone_no_dname).2.2.2
     (fun ⟨src, hw⟩ => no_wildcard _ _ hw)
   exact absurd hnx.1 (by decide)
 
@@ -375,25 +376,55 @@ def respChild : Responder :=
 /-- The parent's referral to the child. -/
 @[simp] def rSoaCReferral : Message := ⟨hdr 61 true 0 false false 0, [soaCQ], [], [nsSubRR], [.rr glueA]⟩
 
+theorem below_of_eqv' {a b : Name} (h : Name.Equiv a b) : Name.AtOrBelow a b := by
+  unfold Name.Equiv at h; unfold Name.AtOrBelow; rw [h]; exact List.suffix_refl _
+
+theorem below_trans' {a b c : Name} (h1 : Name.AtOrBelow a b) (h2 : Name.AtOrBelow b c) :
+    Name.AtOrBelow a c := by
+  unfold Name.AtOrBelow at *; exact List.IsSuffix.trans h2 h1
+
 theorem contains_congr {z : Zone} {m n : Name} (h : Name.Equiv m n) : z.Contains m ↔ z.Contains n := by
   unfold Zone.Contains Name.AtOrBelow
   rw [show Name.canon m = Name.canon n from h]
 
+/-- The three answer rules of a zone that holds no name the answer reaches. -/
+theorem triple_unreached {z : Zone} {cls : Fin (2 ^ 16)} {conf : List RR} {q r : Message} {P : Prop}
+    (hzs : ZoneStructure z cls conf)
+    (hreach : ∀ qn ∈ q.question, ∀ c n, AnswerName qn r.answer c n → ¬ z.Contains n) :
+    ZoneAnswerComplete z cls conf q r P ∧ ZoneWildcardRules z cls conf q r P ∧
+      NegativeSoaTtl z conf q r P := by
+  refine ⟨⟨hzs, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+  · rintro _ ⟨qn, hqn, hc, _⟩; exact absurd hc (hreach qn hqn cls _ (.question _ rfl))
+  · intro qn hqn _ n han hc; exact absurd hc.1 (hreach qn hqn _ n han)
+  · intro _ qn hqn _ _ _ n han hc; exact absurd hc.1 (hreach qn hqn _ n han)
+  · intro _ qn hqn _ n han hc; exact absurd hc.1 (hreach qn hqn _ n han)
+  · intro qn hqn _ n han hc; exact absurd hc.1 (hreach qn hqn _ n han)
+  · rintro source - - - - ⟨qn, hqn, -, n, han, hc, -⟩; exact absurd hc.1 (hreach qn hqn _ n han)
+
 /-- The three answer rules of a zone that holds none of the question names,
 for an answer without CNAME RRs. -/
-theorem triple_outside {z : Zone} {cls : Fin (2 ^ 16)} {conf : List RR} {q r : Message}
+theorem triple_outside {z : Zone} {cls : Fin (2 ^ 16)} {conf : List RR} {q r : Message} {P : Prop}
     (hzs : ZoneStructure z cls conf) (hno : ∀ x ∈ r.answer, x.type.val ≠ RRType.cname)
     (hout : ∀ qn ∈ q.question, ¬ z.Contains qn.qname) :
-    ZoneAnswerComplete z cls conf q r ∧ ZoneWildcardRules z cls conf q r ∧ NegativeSoaTtl z conf q r := by
-  have hreach : ∀ qn ∈ q.question, ∀ c n, AnswerName qn r.answer c n → ¬ z.Contains n :=
-    fun qn hqn c n han hc => hout qn hqn ((contains_congr (answerName_no_cname hno han)).mp hc)
-  refine ⟨⟨hzs, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
-  · rintro _ ⟨qn, hqn, hc, _⟩; exact absurd hc (hout qn hqn)
-  · intro qn hqn _ n han hc; exact absurd hc (hreach qn hqn _ n han)
-  · intro _ qn hqn _ _ _ n han hc; exact absurd hc (hreach qn hqn _ n han)
-  · intro _ qn hqn _ n han hc; exact absurd hc (hreach qn hqn _ n han)
-  · intro qn hqn _ n han hc; exact absurd hc (hreach qn hqn _ n han)
-  · rintro source - - - - ⟨qn, hqn, -, n, han, hc, -⟩; exact absurd hc (hreach qn hqn _ n han)
+    ZoneAnswerComplete z cls conf q r P ∧ ZoneWildcardRules z cls conf q r P ∧
+      NegativeSoaTtl z conf q r P :=
+  triple_unreached hzs fun qn hqn _ _ han hc =>
+    hout qn hqn ((contains_congr (answerName_no_cname hno han)).mp hc)
+
+/-- The three answer rules of a zone whose origin is every name the answer
+reaches, when the rules skip the origin (`parentDs`), for an authoritative
+reply. -/
+theorem triple_at_apex {z : Zone} {cls : Fin (2 ^ 16)} {conf : List RR} {q r : Message} {P : Prop}
+    (hzs : ZoneStructure z cls conf) (hP : P) (haa : r.header.aa = true)
+    (hreach : ∀ qn ∈ q.question, ∀ c n, AnswerName qn r.answer c n → Name.Equiv n z.origin) :
+    ZoneAnswerComplete z cls conf q r P ∧ ZoneWildcardRules z cls conf q r P ∧
+      NegativeSoaTtl z conf q r P := by
+  refine ⟨⟨hzs, fun _ _ => haa, ?_, ?_, ?_⟩, ?_, ?_⟩
+  · intro qn hqn _ n han hs; exact absurd ⟨hP, hreach qn hqn _ n han⟩ hs.2
+  · intro _ qn hqn _ _ _ n han hs; exact absurd ⟨hP, hreach qn hqn _ n han⟩ hs.2
+  · intro _ qn hqn _ n han hs; exact absurd ⟨hP, hreach qn hqn _ n han⟩ hs.2
+  · intro qn hqn _ n han hs; exact absurd ⟨hP, hreach qn hqn _ n han⟩ hs.2
+  · rintro source - - - - ⟨qn, hqn, -, n, han, hs, -⟩; exact absurd ⟨hP, hreach qn hqn _ n han⟩ hs.2
 
 /-- The three answer rules of a zone holding the one question's name, for an
 authoritative NOERROR answer without CNAME RRs from a zone without CNAMEs:
@@ -469,23 +500,31 @@ theorem zoneStructureC : ZoneStructure zoneC 1 configuredC := by
 
 theorem configuredC_no_cname : ∀ c ∈ configuredC, c.type.val ≠ RRType.cname := by decide
 
-/-- The DS query at `sub.ex.` is one at a served cut for the child, when the
-parent is served. -/
-theorem ds_at_served_cut (parent : List RR) :
-    DsAtServedCut (respTwo parent).zones qDs (zoneC, 1, configuredC) :=
-  ⟨dsQ, by simp, rfl, rfl, rfl, (zoneP, 1, parent), by simp [respTwo], rfl, subExN, by simp, rfl⟩
+/-- With a DS question, the child `sub.ex.` is a zone whose origin the
+parent `ex.` (in the same responder) delegates. -/
+theorem parentDs_two (parent child : List RR) {q : Message}
+    (hq : ∃ qn ∈ q.question, qn.qtype.val = 43 ∧ qn.qclass = 1) :
+    ParentDsAt [(zoneP, 1, parent), (zoneC, 1, child)] q (zoneC, 1, child) :=
+  ⟨hq, (zoneP, 1, parent), by simp, rfl, subExN, by simp, rfl⟩
 
-/-- The parent's rules hold for any answer to the query at the cut without
-CNAME RRs: the cut's name is not in the parent zone. -/
-theorem parent_triple {parent : List RR} {q r : Message} (hzs : ZoneStructure zoneP 1 parent)
-    (hq : q.question.map (·.qname) = [subExN]) (hno : ∀ x ∈ r.answer, x.type.val ≠ RRType.cname) :
-    ZoneAnswerComplete zoneP 1 parent q r ∧ ZoneWildcardRules zoneP 1 parent q r ∧
-      NegativeSoaTtl zoneP parent q r := by
-  refine triple_outside hzs hno fun qn hqn => ?_
+/-- The parent's rules hold for any answer whose reached names are at or
+below the cut `sub.ex.`. -/
+theorem parent_unreached {parent : List RR} {q r : Message} {P : Prop} (hzs : ZoneStructure zoneP 1 parent)
+    (hreach : ∀ qn ∈ q.question, ∀ c n, AnswerName qn r.answer c n → Name.AtOrBelow n subExN) :
+    ZoneAnswerComplete zoneP 1 parent q r P ∧ ZoneWildcardRules zoneP 1 parent q r P ∧
+      NegativeSoaTtl zoneP parent q r P :=
+  triple_unreached hzs fun qn hqn c n han hc => hc.2 subExN (by simp) (hreach qn hqn c n han)
+
+/-- With no CNAME in the answer, the one name reached from a question for
+`sub.ex.` is `sub.ex.`. -/
+theorem reach_sub {q r : Message} (hq : q.question.map (·.qname) = [subExN])
+    (hno : ∀ x ∈ r.answer, x.type.val ≠ RRType.cname) :
+    ∀ qn ∈ q.question, ∀ c n, AnswerName qn r.answer c n → Name.Equiv n subExN := by
+  intro qn hqn c n han
   have : qn.qname ∈ q.question.map (·.qname) := List.mem_map_of_mem hqn
   rw [hq, List.mem_singleton] at this
-  rw [this]
-  decide
+  rw [← this]
+  exact answerName_no_cname hno han
 
 /-- RFC 4035 3.1.4.1, DS present: a server for the parent and the child
 answers the DS query at `sub.ex.` with the parent's DS RRset, NOERROR, AA
@@ -494,15 +533,20 @@ theorem ds_present_ok : ResponderFullOk (respTwo configuredPDs) qDs rDsYes := by
   refine full_of _ rfl rfl rfl rfl (by unfold RecursionResponseRules; decide)
     (aa_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete respTwo; decide)
     (axfrAnswerOk_of_not (by decide)) (addrs_of (by decide)) ?_
+  have hr := reach_sub (q := qDs) (r := rDsYes) rfl (by decide)
   intro z hz
   simp only [respTwo, List.mem_cons, List.not_mem_nil, or_false] at hz
   rcases hz with rfl | rfl
-  · refine servedZoneRules_of (parent_triple ds_at_cut rfl (by decide)) ?_
-    intro qn hqn _ _ c hc _
+  · obtain ⟨h1, h2, h3⟩ := parent_unreached (P := ParentDsAt _ qDs _) ds_at_cut
+      (fun qn hqn c n han => below_of_eqv' (hr qn hqn c n han))
+    refine ⟨h1, h2, h3, ?_⟩
+    intro qn hqn _ _ n han c hc _
     simp at hqn hc
     subst hqn hc
-    refine ⟨by decide, rfl, by decide, fun hn => absurd ⟨dsAt subExN, by simp, rfl, rfl, rfl⟩ hn⟩
-  · exact ⟨zoneStructureC, fun h => absurd (ds_at_served_cut _) h, dsAtCutRules_of_no_cuts rfl⟩
+    exact ⟨by decide, fun _ => rfl, by decide, fun hn => absurd ⟨dsAt subExN, by simp, rfl, rfl, rfl⟩ hn⟩
+  · obtain ⟨h1, h2, h3⟩ := triple_at_apex (P := ParentDsAt _ qDs _) zoneStructureC
+      (parentDs_two _ _ ⟨dsQ, by simp, rfl, rfl⟩) rfl hr
+    exact ⟨h1, h2, h3, dsAtCutRules_of_no_cuts rfl⟩
 
 /-- The child's NODATA instead (its own SOA, no DS) from the server that also
 holds the parent's DS RRset fails `ResponderFullOk`: the parent's rules ask
@@ -512,8 +556,8 @@ theorem ds_present_child_rejected : ¬ ResponderFullOk (respTwo configuredPDs) q
   have hz := h.2.2.2.2.2.2 rfl (by decide) (fun o ho => by simp [Message.opt?] at ho)
     (fun ⟨⟨qn, hqn, ht⟩, _⟩ => by simp at hqn; subst hqn; revert ht; decide)
     (fun ⟨hr, _⟩ => absurd hr (by decide)) (zoneP, 1, configuredPDs) (by simp [respTwo])
-  obtain ⟨x, hx, -⟩ := (hz.2.2 dsQ (by simp) rfl rfl subExN (by simp) rfl).2.2.1 (dsAt subExN) (by simp)
-    rfl rfl rfl
+  obtain ⟨x, hx, -⟩ := (hz.2.2.2 dsQ (by simp) rfl rfl subExN (.question _ rfl) subExN (by simp)
+    rfl).2.2.1 (dsAt subExN) (by simp) rfl rfl rfl
   simp at hx
 
 /-- RFC 4035 3.1.4.1 and RFC 2308 3, DS absent: a server for the parent
@@ -523,20 +567,25 @@ theorem ds_absent_parent_soa_ok : ResponderFullOk (respTwo configuredP) qDs rDsP
   refine full_of _ rfl rfl rfl rfl (by unfold RecursionResponseRules; decide)
     (aa_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete respTwo; decide)
     (axfrAnswerOk_of_not (by decide)) (addrs_of (by decide)) ?_
+  have hr := reach_sub (q := qDs) (r := rDsParentNo) rfl (by decide)
   intro z hz
   simp only [respTwo, List.mem_cons, List.not_mem_nil, or_false] at hz
   rcases hz with rfl | rfl
-  · refine servedZoneRules_of (parent_triple zoneStructureP rfl (by decide)) ?_
-    intro qn hqn _ _ c hc _
+  · obtain ⟨h1, h2, h3⟩ := parent_unreached (P := ParentDsAt _ qDs _) zoneStructureP
+      (fun qn hqn c n han => below_of_eqv' (hr qn hqn c n han))
+    refine ⟨h1, h2, h3, ?_⟩
+    intro qn hqn _ _ n han c hc _
     simp at hqn hc
     subst hqn hc
-    refine ⟨by decide, rfl, fun a ha _ ht _ => ?_, fun _ s hs ht _ _ => ?_⟩
+    refine ⟨by decide, fun _ => rfl, fun a ha _ ht _ => ?_, fun _ s hs ht _ _ => ?_⟩
     · simp [configuredP] at ha
       rcases ha with rfl | rfl | rfl | rfl | rfl <;> simp at ht
     · simp [configuredP] at hs
       rcases hs with rfl | rfl | rfl | rfl | rfl <;> simp [RRType.soa] at ht
       exact ⟨_, _, _, _, _, _, _, rfl, soaSent, by simp, by decide, by decide⟩
-  · exact ⟨zoneStructureC, fun h => absurd (ds_at_served_cut _) h, dsAtCutRules_of_no_cuts rfl⟩
+  · obtain ⟨h1, h2, h3⟩ := triple_at_apex (P := ParentDsAt _ qDs _) zoneStructureC
+      (parentDs_two _ _ ⟨dsQ, by simp, rfl, rfl⟩) rfl hr
+    exact ⟨h1, h2, h3, dsAtCutRules_of_no_cuts rfl⟩
 
 /-- The child's NODATA (its own SOA) from a server that also holds the parent
 fails `ResponderFullOk`: the parent's zone governs the negative SOA at its
@@ -549,7 +598,8 @@ theorem ds_absent_child_soa_rejected : ¬ ResponderFullOk (respTwo configuredP) 
   have hnone : ¬ ∃ a ∈ configuredP, a.rclass = 1 ∧ a.type.val = 43 ∧ Name.Equiv a.name subExN := by
     decide
   obtain ⟨_, _, _, _, _, _, _, -, sent, hsent, hsame, -⟩ :=
-    (hz.2.2 dsQ (by simp) rfl rfl subExN (by simp) rfl).2.2.2 hnone soaRR (by simp) rfl rfl rfl
+    (hz.2.2.2 dsQ (by simp) rfl rfl subExN (.question _ rfl) subExN (by simp) rfl).2.2.2 hnone soaRR
+      (by simp) rfl rfl rfl
   simp at hsent
   subst hsent
   revert hsame
@@ -580,8 +630,8 @@ theorem ds_child_only_parent_soa_rejected : ¬ ResponderFullOk respChild qDs rDs
   have hz := h.2.2.2.2.2.2 rfl (by decide) (fun o ho => by simp [Message.opt?] at ho)
     (fun ⟨⟨qn, hqn, ht⟩, _⟩ => by simp at hqn; subst hqn; revert ht; decide)
     (fun ⟨hr, _⟩ => absurd hr (by decide)) (zoneC, 1, configuredC) (by simp [respChild])
-  have hnot : ¬ DsAtServedCut respChild.zones qDs (zoneC, 1, configuredC) := by
-    rintro ⟨qn, -, -, -, -, p, hp, -, c, hc, -⟩
+  have hnot : ¬ ParentDsAt respChild.zones qDs (zoneC, 1, configuredC) := by
+    rintro ⟨-, p, hp, -, c, hc, -⟩
     simp [respChild] at hp
     subst hp
     simp at hc
@@ -590,8 +640,9 @@ theorem ds_child_only_parent_soa_rejected : ¬ ResponderFullOk respChild qDs rDs
     obtain ⟨r, hr, -⟩ := ht dsQ (by simp) (Or.inl rfl)
     simp at hr
   obtain ⟨_, _, _, _, _, _, _, -, sent, hsent, hsame, -⟩ :=
-    (hz.2.1 hnot).2.2 soaC (by simp) rfl rfl (Or.inr ⟨by decide, hnt⟩)
-      ⟨dsQ, by simp, Or.inl rfl, subExN, .question _ rfl, by decide, fun ⟨c, hc, _⟩ => by simp at hc⟩
+    hz.2.2.1 soaC (by simp) rfl rfl (Or.inr ⟨by decide, hnt⟩)
+      ⟨dsQ, by simp, Or.inl rfl, subExN, .question _ rfl, ⟨by decide, fun ⟨hp, _⟩ => hnot hp⟩,
+        fun ⟨c, hc, _⟩ => by simp at hc⟩
   simp at hsent
   subst hsent
   revert hsame
@@ -604,10 +655,13 @@ theorem child_apex_ok : ResponderFullOk (respTwo configuredPDs) qSoaC rSoaC := b
   refine full_of _ rfl rfl rfl rfl (by unfold RecursionResponseRules; decide)
     (aa_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete respTwo; decide)
     (axfrAnswerOk_of_not (by decide)) (addrs_of (by decide)) ?_
+  have hr := reach_sub (q := qSoaC) (r := rSoaC) rfl (by decide)
   intro z hz
   simp only [respTwo, List.mem_cons, List.not_mem_nil, or_false] at hz
   rcases hz with rfl | rfl
-  · exact servedZoneRules_of (parent_triple ds_at_cut rfl (by decide)) (dsAtCutRules_of_type (by decide))
+  · obtain ⟨h1, h2, h3⟩ := parent_unreached (P := ParentDsAt _ qSoaC _) ds_at_cut
+      (fun qn hqn c n han => below_of_eqv' (hr qn hqn c n han))
+    exact ⟨h1, h2, h3, dsAtCutRules_of_type (by decide)⟩
   · refine servedZoneRules_of (triple_inside zoneStructureC rfl (by decide) configuredC_no_cname
       (by decide) rfl (by decide) (by decide) (by decide) ?_) (dsAtCutRules_of_no_cuts rfl)
     intro source _ _ _ hneg
@@ -624,9 +678,190 @@ theorem child_apex_referral_rejected : ¬ ResponderFullOk (respTwo configuredPDs
   have hz := h.2.2.2.2.2.2 rfl (by decide) (fun o ho => by simp [Message.opt?] at ho)
     (fun ⟨⟨qn, hqn, ht⟩, _⟩ => by simp at hqn; subst hqn; revert ht; decide)
     (fun ⟨hr, _⟩ => absurd hr (by decide)) (zoneC, 1, configuredC) (by simp [respTwo])
-  have hnot : ¬ DsAtServedCut (respTwo configuredPDs).zones qSoaC (zoneC, 1, configuredC) :=
-    not_dsAtServedCut_of_type (by decide)
-  have haa := (hz.2.1 hnot).1.2.1 (Or.inl (by decide)) ⟨soaCQ, by simp, by decide, rfl⟩
+  have haa := hz.1.2.1 (Or.inl (by decide)) ⟨soaCQ, by simp, by decide, rfl⟩
   simp at haa
+
+/-! ### A DS query reaching the cut along a CNAME of the child
+
+The child `sub.ex.` also holds `x.sub.ex. CNAME sub.ex.`; the query is
+`x.sub.ex. DS`. The child's rules keep `x.sub.ex.` (its CNAME is copied) and
+skip only its origin, where the parent answers. -/
+
+@[simp] def xSubN : Name := nm ["x", "sub", "ex"]
+@[simp] def cnX : RR := ⟨xSubN, 5, 1, 3600, .cname subExN⟩
+@[simp] def configuredCX : List RR := configuredC ++ [cnX]
+
+/-- A server for the parent (data `parent`) and the child with the CNAME. -/
+def respTwoX (parent : List RR) : Responder :=
+  { opq := true
+    authentic := fun _ => False
+    permitted := fun _ => True
+    addresses := [server.addr]
+    zones := [(zoneP, 1, parent), (zoneC, 1, configuredCX)]
+    held := parent ++ configuredCX
+    recursionAvailable := false }
+
+@[simp] def xQ : Question := ⟨xSubN, 43, 1⟩
+@[simp] def qX : Message := ⟨hdr 62 false 0 false false 0, [xQ], [], [], []⟩
+/-- The CNAME, then the parent's DS RRset. -/
+@[simp] def rXDs : Message := ⟨hdr 62 true 0 true false 0, [xQ], [cnX, dsAt subExN], [], []⟩
+/-- The CNAME, then NODATA with the parent's SOA. -/
+@[simp] def rXNo : Message := ⟨hdr 62 true 0 true false 0, [xQ], [cnX], [soaSent], []⟩
+/-- The parent's DS RRset without the child's CNAME. -/
+@[simp] def rXNoCname : Message := ⟨hdr 62 true 0 true false 0, [xQ], [dsAt subExN], [], []⟩
+
+theorem zoneStructureCX : ZoneStructure zoneC 1 configuredCX := by
+  refine ⟨by decide, ⟨nsSubRR, by simp, rfl, rfl, rfl⟩, ⟨soaC, by simp, rfl, rfl, rfl, ?_⟩,
+    fun c hc => by simp at hc, List.Pairwise.nil, ?_, ?_, ?_⟩
+  · intro r hr _ _ ht
+    simp [configuredCX] at hr
+    rcases hr with rfl | rfl | rfl | rfl <;> simp [RRType.soa] at ht
+    exact sameRR_refl _
+  · intro r hr _ ht hb hne
+    simp [configuredCX] at hr
+    rcases hr with rfl | rfl | rfl | rfl <;> simp [RRType.ns] at ht
+    exact absurd (by decide) hne
+  · intro a ha ht
+    simp [configuredCX] at ha
+    rcases ha with rfl | rfl | rfl | rfl <;> simp at ht
+  · intro a ha _ ht
+    simp [configuredCX] at ha
+    rcases ha with rfl | rfl | rfl | rfl <;> simp at ht
+
+/-- The names reached from `x.sub.ex.` along an answer whose only CNAME is
+`cnX`: `x.sub.ex.` and `sub.ex.`. -/
+theorem reach_x {ans : List RR} (hans : ∀ r ∈ ans, r.type.val = RRType.cname → r = cnX) {c : Fin (2 ^ 16)}
+    {n : Name} (h : AnswerName xQ ans c n) : Name.Equiv n xSubN ∨ Name.Equiv n subExN := by
+  induction h with
+  | question _ he => exact Or.inl he
+  | cname r m hr =>
+    obtain rfl := hans r hr ‹r.type.val = RRType.cname›
+    have hd : RData.cname subExN = RData.cname m := ‹cnX.rdata = RData.cname m›
+    injection hd with hm
+    subst hm
+    exact Or.inr rfl
+  | equiv m n _ he ih =>
+    rcases ih with h | h
+    · exact Or.inl (Eq.trans (Eq.symm he) h)
+    · exact Or.inr (Eq.trans (Eq.symm he) h)
+
+theorem parentDs_twoX (parent : List RR) {q : Message}
+    (hq : ∃ qn ∈ q.question, qn.qtype.val = 43 ∧ qn.qclass = 1) :
+    ParentDsAt (respTwoX parent).zones q (zoneC, 1, configuredCX) :=
+  ⟨hq, (zoneP, 1, parent), by simp [respTwoX], rfl, subExN, by simp, rfl⟩
+
+/-- The child's rules for a reply to `x.sub.ex. DS` that copies `cnX`, holds no
+other CNAME and no other RR owned by `x.sub.ex.`, NOERROR and AA set, when the
+rules skip the child's origin. -/
+theorem child_alias {q r : Message} {P : Prop} (hq : q.question = [xQ]) (hP : P) (hcn : cnX ∈ r.answer)
+    (hans : ∀ x ∈ r.answer, x.type.val = RRType.cname → x = cnX)
+    (hfrom : ∀ x ∈ r.answer, Name.Equiv x.name xSubN → x = cnX)
+    (haa : r.header.aa = true) (hrc : r.rcode = Rcode.noError) :
+    ZoneAnswerComplete zoneC 1 configuredCX q r P ∧ ZoneWildcardRules zoneC 1 configuredCX q r P ∧
+      NegativeSoaTtl zoneC configuredCX q r P := by
+  have hmem : ∀ qn ∈ q.question, qn = xQ := fun qn h => by rw [hq, List.mem_singleton] at h; exact h
+  -- a reached name kept by the rules is `x.sub.ex.`
+  have hx : ∀ qn ∈ q.question, ∀ c n, AnswerName qn r.answer c n → ¬ (P ∧ Name.Equiv n zoneC.origin) →
+      Name.Equiv n xSubN := by
+    intro qn hqn c n han hs
+    rw [hmem qn hqn] at han
+    rcases reach_x hans han with h | h
+    · exact h
+    · exact absurd ⟨hP, h⟩ hs
+  have hcnc : ∀ c ∈ configuredCX, c.type.val = RRType.cname → c = cnX := by decide
+  refine ⟨⟨zoneStructureCX, fun _ _ => haa, ?_, ?_, ?_⟩, ?_, ?_⟩
+  · intro _ _ _ _ _ _ _ _; rw [hrc]; decide
+  · intro _ qn hqn _ _ _ n han _ c hc _ he hct
+    obtain rfl := hcnc c hc hct
+    exact ⟨cnX, hcn, sameRR_refl _⟩
+  · intro _ qn hqn _ n han hs hcond
+    have heq := hx qn hqn _ n han hs.2
+    rw [hmem qn hqn] at hcond
+    rcases hcond with h | h | h
+    · exact absurd h (by decide)
+    · exact absurd h (by decide)
+    · exact absurd ⟨cnX, by simp, rfl, Eq.symm heq, rfl⟩ h
+  · intro qn hqn _ n han hs
+    have heq := hx qn hqn _ n han hs.2
+    have hexn : zoneC.NameExists 1 configuredCX n := (nameExists_congr heq).mpr (by decide)
+    exact ⟨fun hne => absurd hexn hne, fun hne _ => absurd hexn hne,
+      fun _ => ⟨fun _ => by rw [hrc]; decide, fun y hy hyn _ => by
+        rw [hfrom y hy (Eq.trans hyn heq)]
+        exact Or.inl ⟨cnX, by simp, sameRR_refl _⟩⟩⟩
+  · rintro source hsrc - - - ⟨qn, hqn, -, n, han, hs, hnc⟩
+    have heq := hx qn hqn _ n han hs.2
+    have hsc : source.rclass = 1 := by
+      simp [configuredCX] at hsrc
+      rcases hsrc with rfl | rfl | rfl | rfl <;> rfl
+    exact absurd ⟨cnX, hcn, rfl, by rw [hsc]; rfl, Eq.symm heq⟩ hnc
+
+/-- RFC 4035 3.1.4.1 along a CNAME of the child, DS present: the answer to
+`x.sub.ex. DS` is the child's CNAME, then the parent's DS RRset at the cut:
+`ResponderFullOk` holds. -/
+theorem alias_ds_present_ok : ResponderFullOk (respTwoX configuredPDs) qX rXDs := by
+  refine full_of _ rfl rfl rfl rfl (by unfold RecursionResponseRules; decide)
+    (aa_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete respTwoX; decide)
+    (axfrAnswerOk_of_not (by decide)) (addrs_of (by decide)) ?_
+  have hans : ∀ r ∈ rXDs.answer, r.type.val = RRType.cname → r = cnX := by decide
+  intro z hz
+  simp only [respTwoX, List.mem_cons, List.not_mem_nil, or_false] at hz
+  rcases hz with rfl | rfl
+  · obtain ⟨h1, h2, h3⟩ := parent_unreached (q := qX) (r := rXDs) (P := ParentDsAt _ qX _) ds_at_cut fun qn hqn c n han => by
+      simp at hqn; subst hqn
+      rcases reach_x hans han with h | h
+      · exact below_trans' (below_of_eqv' h) (by decide)
+      · exact below_of_eqv' h
+    refine ⟨h1, h2, h3, ?_⟩
+    intro qn hqn _ _ n han c hc _
+    simp at hqn hc
+    subst hqn hc
+    exact ⟨by decide, fun _ => rfl, by decide, fun hn => absurd ⟨dsAt subExN, by simp, rfl, rfl, rfl⟩ hn⟩
+  · obtain ⟨h1, h2, h3⟩ := child_alias (q := qX) (r := rXDs) (P := ParentDsAt _ qX _) rfl
+      (parentDs_twoX _ ⟨xQ, by simp, rfl, rfl⟩) (by simp) hans (by decide) rfl (by decide)
+    exact ⟨h1, h2, h3, dsAtCutRules_of_no_cuts rfl⟩
+
+/-- Along the same CNAME, DS absent: the CNAME, then NODATA with the
+parent's SOA: `ResponderFullOk` holds. -/
+theorem alias_ds_absent_parent_soa_ok : ResponderFullOk (respTwoX configuredP) qX rXNo := by
+  refine full_of _ rfl rfl rfl rfl (by unfold RecursionResponseRules; decide)
+    (aa_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete respTwoX; decide)
+    (axfrAnswerOk_of_not (by decide)) (addrs_of (by decide)) ?_
+  have hans : ∀ r ∈ rXNo.answer, r.type.val = RRType.cname → r = cnX := by decide
+  intro z hz
+  simp only [respTwoX, List.mem_cons, List.not_mem_nil, or_false] at hz
+  rcases hz with rfl | rfl
+  · obtain ⟨h1, h2, h3⟩ := parent_unreached (q := qX) (r := rXNo) (P := ParentDsAt _ qX _) zoneStructureP fun qn hqn c n han => by
+      simp at hqn; subst hqn
+      rcases reach_x hans han with h | h
+      · exact below_trans' (below_of_eqv' h) (by decide)
+      · exact below_of_eqv' h
+    refine ⟨h1, h2, h3, ?_⟩
+    intro qn hqn _ _ n han c hc _
+    simp at hqn hc
+    subst hqn hc
+    refine ⟨by decide, fun _ => rfl, fun a ha _ ht _ => ?_, fun _ s hs ht _ _ => ?_⟩
+    · simp [configuredP] at ha
+      rcases ha with rfl | rfl | rfl | rfl | rfl <;> simp at ht
+    · simp [configuredP] at hs
+      rcases hs with rfl | rfl | rfl | rfl | rfl <;> simp [RRType.soa] at ht
+      exact ⟨_, _, _, _, _, _, _, rfl, soaSent, by simp, by decide, by decide⟩
+  · obtain ⟨h1, h2, h3⟩ := child_alias (q := qX) (r := rXNo) (P := ParentDsAt _ qX _) rfl
+      (parentDs_twoX _ ⟨xQ, by simp, rfl, rfl⟩) (by simp) hans (by decide) rfl (by decide)
+    exact ⟨h1, h2, h3, dsAtCutRules_of_no_cuts rfl⟩
+
+/-- The parent's DS RRset without the child's CNAME fails `ResponderFullOk`:
+the child keeps its rules at `x.sub.ex.`, whose CNAME must be copied
+(`ZoneAnswerComplete`, RFC 1034 4.3.2 step 3a). -/
+theorem alias_no_cname_rejected : ¬ ResponderFullOk (respTwoX configuredPDs) qX rXNoCname := by
+  intro h
+  have hz := h.2.2.2.2.2.2 rfl (by decide) (fun o ho => by simp [Message.opt?] at ho)
+    (fun ⟨⟨qn, hqn, ht⟩, _⟩ => by simp at hqn; subst hqn; revert ht; decide)
+    (fun ⟨hr, _⟩ => absurd hr (by decide)) (zoneC, 1, configuredCX) (by simp [respTwoX])
+  obtain ⟨x, hx, hs⟩ := hz.1.2.2.2.1 (Or.inl (by decide)) xQ (by simp) (Or.inl rfl) (by decide) (by decide)
+    xSubN (.question _ rfl) ⟨by decide, fun ⟨_, he⟩ => absurd he (by decide)⟩ cnX (by simp) rfl rfl rfl
+  simp at hx
+  subst hx
+  revert hs
+  decide
 
 end Dns.ResponderWitnesses

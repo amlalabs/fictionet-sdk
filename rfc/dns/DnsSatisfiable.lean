@@ -1391,7 +1391,7 @@ theorem zoneAnswer_of_no_cname {q r : Message} {qn : Question} (hq : q.question 
     have heq := answerName_no_cname hno han
     have hz' : zone.Contains qn'.qname := by
       refine ⟨?_, fun c hc => by simp at hc⟩
-      unfold Name.AtOrBelow; rw [← heq]; exact hz.1
+      unfold Name.AtOrBelow; rw [← heq]; exact hz.1.1
     exact hnx hcls hz' ((nameExists_congr heq).mp hex)
   · intro _ qn' _ _ _ _ _ _ _ c hc _ _ hct
     exact absurd hct (hnc c hc)
@@ -1400,7 +1400,7 @@ theorem zoneAnswer_of_no_cname {q r : Message} {qn : Question} (hq : q.question 
     have heq := answerName_no_cname hno han
     have hz' : zone.Contains qn'.qname := by
       refine ⟨?_, fun c hc => by simp at hc⟩
-      unfold Name.AtOrBelow; rw [← heq]; exact hz.1
+      unfold Name.AtOrBelow; rw [← heq]; exact hz.1.1
     exact hdir hrc hz' hcls a ha hac (hanm.trans heq) hsel
 
 theorem wildcard_of {q r : Message} {qn : Question} (hq : q.question = [qn])

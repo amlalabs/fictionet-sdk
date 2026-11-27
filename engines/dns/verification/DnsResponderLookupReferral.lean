@@ -1,4 +1,4 @@
-import DnsResponderLookupBuilt
+import DnsResponderLookupExact
 
 /-! # Referrals, DS at a cut and names outside every zone
 
@@ -22,7 +22,13 @@ This file states what those replies' RRs meet, from what their rows are:
 * `not_contains_below_cut`: a name at or below a cut is not in the zone
   above it (RFC 2181 6);
 * `outside_zone_rules`: a reply with no answer to a query for a name in no
-  zone of its class meets every zone's `Dns.Run.ServedZoneRules`. -/
+  zone of its class meets every zone's `Dns.Run.ServedZoneRules`;
+* `outside_zones`: the same for the zones a store holds, when no zone row of
+  the question's class is at or above its name (what `best_zone` finding none
+  means, `DnsResponderLookupExact.BestSoFar`);
+* `follow_outside`: when the first name is in no zone held, `Server::follow`
+  completes the answer at once: REFUSED, or NXDOMAIN with the Blocked flag
+  for a blocked name, nothing staged. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
@@ -120,24 +126,108 @@ theorem outside_zone_rules {zones : List (Dns.Zone × Fin (2 ^ 16) × List Dns.R
     intro qn' hqn' h
     rw [hmem qn' hqn'] at h ⊢
     exact h.resolve_right hany
-  refine ⟨hzs, fun _ => ⟨⟨hzs, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩, ?_⟩
+  refine ⟨⟨hzs, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
   · rintro - ⟨qn', hqn', hc, hcl'⟩
     rw [hmem qn' hqn'] at hc hcl'
     exact absurd hc.1 (hout hcl')
   · intro qn' hqn' hc n han hcon
-    exact absurd hcon (hreach qn' hqn' _ n han hc)
+    exact absurd hcon.1 (hreach qn' hqn' _ n han hc)
   · intro _ qn' hqn' hc _ _ n han hcon
-    exact absurd hcon (hreach qn' hqn' _ n han (hcls qn' hqn' hc))
+    exact absurd hcon.1 (hreach qn' hqn' _ n han (hcls qn' hqn' hc))
   · intro _ qn' hqn' hc n han hcon
-    exact absurd hcon (hreach qn' hqn' _ n han (hcls qn' hqn' hc))
+    exact absurd hcon.1 (hreach qn' hqn' _ n han (hcls qn' hqn' hc))
   · intro qn' hqn' hc n han hcon
-    exact absurd hcon (hreach qn' hqn' _ n han hc)
+    exact absurd hcon.1 (hreach qn' hqn' _ n han hc)
   · rintro source hs - - - ⟨qn', hqn', hc, n, han, hcon, -⟩
     rw [hcl source hs] at han hc
-    exact absurd hcon (hreach qn' hqn' _ n han (hcls qn' hqn' hc))
-  · intro qn' hqn' _ hc c hcut he
-    rw [hmem qn' hqn'] at hc he
+    exact absurd hcon.1 (hreach qn' hqn' _ n han (hcls qn' hqn' hc))
+  · intro qn' hqn' _ hc n han c hcut he
+    have heq := reached_eqv hno han
+    rw [hmem qn' hqn'] at hc heq
     obtain ⟨-, -, -, hcuts, -⟩ := hzs
-    exact (hout hc (DnsResponderStore.below_trans (DnsResponderStore.below_of_eqv he) (hcuts c hcut).2.1)).elim
+    exact (hout hc (DnsResponderStore.below_trans
+      (DnsResponderStore.below_of_eqv (DnsResponderStore.eqv_trans (DnsResponderStore.eqv_symm heq) he))
+      (hcuts c hcut).2.1)).elim
+
+/-! ## Outside every zone held -/
+
+variable {M Z R B O S X : Type}
+
+open DnsResponderRun in
+/-- The zones a store holds, for a reply with no answer to the one question
+`qn` (QCLASS not ANY) when no zone row of its class `cls` is at or above its
+name: every zone meets `Dns.Run.ServedZoneRules`. The zone-class fact is
+`DnsResponderStore.ZoneRules`' (every RR of a zone is of its class). -/
+theorem outside_zones (MI : responder.Memory M Z R B O S X) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} (hg : DnsResponderStore.StoreGood MI config s)
+    {m M' : Dns.Message} {qn : Dns.Question} (hq : m.question = [qn])
+    (hany : qn.qclass.val ≠ Dns.RRClass.any) (hans : M'.answer = []) (cls : U16)
+    (hcls : cls.val = qn.qclass.val)
+    (hnone : ∀ j (hj : j < (zoneRows MI s).length), j < (zoneRows MI s).length →
+      ((zoneRows MI s)[j]).class = cls →
+      ¬ Dns.Name.AtOrBelow qn.qname (DnsResponderLookupExact.originOf MI s j hj)) :
+    ∀ z ∈ (dataOf MI s).zones, Dns.Run.ServedZoneRules (dataOf MI s).zones m M' z := by
+  intro z hz
+  have hr := hg.zones z hz
+  obtain ⟨p, hp, rfl⟩ := DnsResponderLookupExact.mem_zones MI s hz
+  refine outside_zone_rules _ hr.1 (fun r h => (hr.2.2.2.2 r h).1) hq hany (fun hc => ?_) hans
+  have hv : ((zoneRows MI s)[p]).class.val = qn.qclass.val := (congrArg Fin.val hc).symm
+  exact hnone p hp hp (UScalar.eq_of_val_eq (by rw [hv, hcls]))
+
+open DnsResponderLookupFrame in
+/-- RFC 1034 4.3.2 step 2 (no zone held is the nearest ancestor of the name;
+no recursion offered): when the first name, at the stage's front, is in no
+zone held (`best_zone` finds none), `Server::follow` completes the answer at
+once, the server as it was: REFUSED, or NXDOMAIN with the Blocked flag
+(`is_blocked` true: the name is at or below a blocked name). -/
+theorem follow_outside (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
+    (rp : responder.write.Reply) (ask : responder.Ask)
+    (hbz : ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st →
+      responder.store.Server.best_zone MI s st 0#usize rp.qclass = ok none)
+    {r : core.result.Result responder.resolve.Step responder.resolve.Full}
+    {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
+    (h : responder.resolve.Server.follow MI s rp ask = ok (r, s', rp')) :
+    r = .Ok .Done ∧ s' = s ∧ ∃ st bl, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st ∧
+      responder.store.Server.is_blocked MI s st 0#usize = ok bl ∧
+      rp' = if bl then { rp with rcode := responder.write.NXDOMAIN, blocked := true }
+        else { rp with rcode := responder.write.REFUSED } := by
+  unfold responder.resolve.Server.follow at h
+  obtain ⟨sec, -, h⟩ := bind_eq_ok h
+  obtain ⟨turns, ht, h⟩ := bind_eq_ok h
+  have htv := add_one_val ht
+  rw [responder.resolve.Server.follow_loop] at h
+  have h0 : (0#usize : Usize) < turns := by scalar_tac
+  simp only [h0, ↓reduceIte] at h
+  obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
+  unfold responder.resolve.Server.one_name at h1
+  obtain ⟨b, -, h1⟩ := bind_eq_ok h1
+  split at h1
+  · rename_i hc; simp at hc
+  obtain ⟨st, hst, h1⟩ := bind_eq_ok h1
+  obtain ⟨zone, hz, h1⟩ := bind_eq_ok h1
+  rw [hbz st hst, ok.injEq] at hz
+  subst hz
+  simp only [↓reduceIte] at h1
+  obtain ⟨⟨s2, rp2⟩, h2, h1⟩ := bind_eq_ok h1
+  simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at h1
+  obtain ⟨rfl, rfl, rfl⟩ := h1
+  unfold responder.resolve.Server.outside at h2
+  obtain ⟨st2, hst2, h2⟩ := bind_eq_ok h2
+  rw [hst, ok.injEq] at hst2
+  subst hst2
+  obtain ⟨bl, hbl, h2⟩ := bind_eq_ok h2
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
+  subst hcf
+  simp only [ok.injEq, Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl, rfl⟩ := h
+  refine ⟨rfl, ?_, st, bl, hst, hbl, ?_⟩ <;> cases bl <;> simp at h2 <;> simp [← h2]
 
 end DnsResponderLookupReferral
+
+#print axioms DnsResponderLookupReferral.referral_auth
+#print axioms DnsResponderLookupReferral.referral_glue
+#print axioms DnsResponderLookupReferral.outside_zone_rules
+#print axioms DnsResponderLookupReferral.outside_zones
+#print axioms DnsResponderLookupReferral.follow_outside

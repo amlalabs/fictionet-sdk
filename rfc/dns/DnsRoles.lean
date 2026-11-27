@@ -319,21 +319,21 @@ theorem zoneAnswer_rR : ZoneAnswerComplete zoneP 1 configuredP qR rR := by
   · intro qn hqn _ n han hz
     simp at hqn
     subst hqn
-    exact absurd hz (not_contains_wwwSub (answerName_nil han))
+    exact absurd hz.1 (not_contains_wwwSub (answerName_nil han))
   · intro _ qn hqn _ _ _ n han hz
     simp at hqn
     subst hqn
-    exact absurd hz (not_contains_wwwSub (answerName_nil han))
+    exact absurd hz.1 (not_contains_wwwSub (answerName_nil han))
   · intro _ qn hqn _ n han hz
     simp at hqn
     subst hqn
-    exact absurd hz (not_contains_wwwSub (answerName_nil han))
+    exact absurd hz.1 (not_contains_wwwSub (answerName_nil han))
 
 theorem wildcard_rR : ZoneWildcardRules zoneP 1 configuredP qR rR := by
   intro qn hqn _ n han hz
   simp at hqn
   subst hqn
-  exact absurd hz (not_contains_wwwSub (answerName_nil han))
+  exact absurd hz.1 (not_contains_wwwSub (answerName_nil han))
 
 /-- The referral is not a negative answer from `ex.`: the name it reaches
 lies below the cut (RFC 2308 3 binds the zone that holds the name). -/
@@ -341,7 +341,7 @@ theorem negSoa_rR : NegativeSoaTtl zoneP configuredP qR rR := by
   intro source _ _ _ _ ⟨qn, hqn, _, n, hn, hz, _⟩
   simp at hqn
   subst hqn
-  exact absurd hz (not_contains_wwwSub (answerName_nil hn))
+  exact absurd hz.1 (not_contains_wwwSub (answerName_nil hn))
 
 theorem additional_rR : AdditionalAddresses configuredP rR := by
   intro r hr n six ht a ha he hc hty
