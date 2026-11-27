@@ -1348,6 +1348,54 @@ theorem icmp_reading_mtu_wire
     rw [UScalar.val_or, shiftedValue, castValue, nat_mul_pow2_or_add (k := 8) (by scalar_tac)]
     simp [be16At, b2, b3]
 
+/-- Match an explicit native MTU reading to the RFC transport limit. -/
+theorem icmp_reading_explicit_path_feedback
+    (e : fictionet_interface_datagrams.Errored (Slice U8))
+    (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (mtu : U32)
+    (a : Agreed) (pre : List Event) (current : Nat)
+    (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
+    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (reading : icmp.reading msg v6 = ok (.TooBig mtu))
+    (version : v6 = (tcpErroredOf e).ipv6)
+    (protocol : (tcpErroredOf e).protocol = 6)
+    (flight : (tcpErroredOf e).seqInFlight a pre = true)
+    (nonzero : v6 = false → mtu.val ≠ 0) :
+    (tcpErroredOf e).pathMtuFeedback a pre current =
+      if (if v6 then 1280 else 68) ≤ mtu.val ∧ mtu.val - (if v6 then 40 else 20) < current then
+        some (.explicit (mtu.val - (if v6 then 40 else 20)))
+      else none := by
+  have length : 8 ≤ (tcpErroredOf e).control.bytes.length := by
+    obtain ⟨header, packet⟩ := bounds
+    have valid : e.start.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.length :=
+      ⟨by omega, by simpa [Slice.length] using packet⟩
+    unfold tcpErroredOf
+    dsimp only
+    rw [ite_eq_left valid]
+    simp only [tcpOcts, List.length_map, List.slice, List.length_take, List.length_drop]
+    exact Nat.le_min.mpr ⟨by omega, by omega⟩
+  have wire := icmp_reading_mtu_wire e msg v6 mtu message bounds reading
+  obtain ⟨checked, checkedRun, checkedTags⟩ := errored_message_spec e
+  have checkedEq : checked = msg := TcpLayerScoreboard.ok_inj (checkedRun.symm.trans message)
+  subst checked
+  obtain ⟨nativeType, nativeCode⟩ := checkedTags ⟨by have := bounds.1; omega, bounds.2⟩
+  obtain ⟨said, native, _, _, isMtu⟩ := icmp_reading_spec msg v6
+  have kind := isMtu mtu (TcpLayerScoreboard.ok_inj (native.symm.trans reading))
+  rcases kind with ⟨rfl, kind⟩ | ⟨rfl, kind, code⟩
+  · have kindEq : (tcpErroredOf e).type = 2 := nativeType.symm.trans kind
+    have versionEq := version.symm
+    have wireEq : be32At (tcpErroredOf e).control.bytes 4 = mtu.val := wire.symm
+    by_cases supported : 1280 ≤ mtu.val <;> by_cases lowers : mtu.val - 40 < current <;>
+      simp [IcmpError.pathMtuFeedback, protocol, length, flight, versionEq, kindEq, wireEq,
+        guard, Option.bind, supported, lowers]
+  · have kindEq : (tcpErroredOf e).type = 3 := nativeType.symm.trans kind
+    have codeEq : (tcpErroredOf e).code = 4 := nativeCode.symm.trans code
+    have versionEq := version.symm
+    have wireEq : be16At (tcpErroredOf e).control.bytes 6 = mtu.val := wire.symm
+    have positive := nonzero rfl
+    by_cases supported : 68 ≤ mtu.val <;> by_cases lowers : mtu.val - 20 < current <;>
+      simp [IcmpError.pathMtuFeedback, protocol, length, flight, versionEq, kindEq, codeEq,
+        wireEq, guard, Option.bind, positive, supported, lowers]
+
 /-- The native reading separates MTU feedback from other ICMP errors. -/
 theorem icmp_reading_not_mtu (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool)
     {said : icmp.Reading} (reading : icmp.reading msg v6 = ok said)
