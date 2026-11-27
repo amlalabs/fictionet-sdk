@@ -4767,12 +4767,35 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               have finalRows : final.rows = row_mut_back (some row1) := by
                                 unfold final
                                 split <;> rfl
-                              have generation : row1.generation = row.generation := by
-                                obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, shape⟩ := written
+                              have finalRowShape :
+                                  ∃ (pathMss sendMss congestionMss congestionWindow : U64) (owes : Bool),
+                                    row1 = { row with
+                                      owes := owes,
+                                      incarnation.agreed := { row.agreed with send_mss := sendMss },
+                                      incarnation.send_cold := { row.send_cold with path_mss := pathMss },
+                                      incarnation.congestion := { row.congestion with
+                                        cwnd := congestionWindow, mss := congestionMss } } := by
+                                obtain ⟨pathMss, sendMss, congestionMss, owes,
+                                  _, _, _, _, _, _, _, _, shape⟩ := written
                                 split at capped
-                                · obtain ⟨_, _, changed⟩ := capped
+                                · obtain ⟨congestionWindow, _, changed⟩ := capped
+                                  refine ⟨pathMss, sendMss, congestionMss, congestionWindow, owes, ?_⟩
                                   rw [changed, shape]
-                                · rw [capped, shape]
+                                · refine ⟨pathMss, sendMss, congestionMss, row.congestion.cwnd, owes, ?_⟩
+                                  rw [capped, shape]
+                              obtain ⟨pathMss, sendMss, congestionMss, congestionWindow, owes, rowShape⟩ :=
+                                finalRowShape
+                              have unchangedParts (part : TcpLayerTopFrame.Part)
+                                  (kept : part ∉ [TcpLayerTopFrame.Part.agreed, .congestion]) :
+                                  part.Same row row1 := by
+                                rw [rowShape]
+                                cases part <;> first
+                                  | exact (kept (by simp)).elim
+                                  | exact Nat.le_refl _
+                                  | first | rfl | exact ⟨rfl, rfl⟩ | exact ⟨rfl, rfl, rfl⟩
+                                      | exact ⟨rfl, rfl, rfl, rfl⟩
+                                      | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+                              have generation : row1.generation = row.generation := by rw [rowShape]
                               have step : TcpLayerTopFrameHost.SlotStep mem laws sClock final csPath csNext
                                   (l ++ [.clockTick t]) (reductionBatch reported current) t
                                   at_ row row1 init incPath next := by
