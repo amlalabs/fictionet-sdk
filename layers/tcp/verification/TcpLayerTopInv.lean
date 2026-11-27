@@ -1456,6 +1456,39 @@ theorem or_cold_rx_deferred (m : U8) :
   have h24 : (2 &&& 4 : Nat) = 0 := by decide
   rw [h24, Nat.or_zero]
 
+/-- The reduction-window clause of `RowMatchesInc.ecn_sync` (RFC 3168 section
+6.1.2) carries to a row with the same SND.UNA, SND.MAX and `reduced_until`
+and a log with the same last reduction offset, new data sent and data
+acknowledged. -/
+theorem reductionWindow_keep {M : Type} {una max ru una' max' ru' : Nat} {a a' : Agreed}
+    {tr tr' : List (Entry M)} {p p' : List Event}
+    (h : (una < ru ∨ max ≤ ru) →
+      ∃ off, lastReductionOffset a tr = some off ∧
+        (una < ru → sentNew a tr ≤ off ∨ ackedStreamOffset a p + (ru - una) ≤ off) ∧
+        (max ≤ ru → sentNew a tr ≤ off))
+    (hl : lastReductionOffset a' tr' = lastReductionOffset a tr)
+    (hs : sentNew a' tr' = sentNew a tr) (hk : ackedStreamOffset a' p' = ackedStreamOffset a p)
+    (hu : una' = una) (hm : max' = max) (hr : ru' = ru) :
+    (una' < ru' ∨ max' ≤ ru') →
+      ∃ off, lastReductionOffset a' tr' = some off ∧
+        (una' < ru' → sentNew a' tr' ≤ off ∨ ackedStreamOffset a' p' + (ru' - una') ≤ off) ∧
+        (max' ≤ ru' → sentNew a' tr' ≤ off) := by
+  subst hu hm hr
+  rw [hl, hs, hk]
+  exact h
+
+/-- The reduction-window clause of `RowMatchesInc.ecn_sync` holds of any row
+when the log's last reduction is at the data sent so far (a reduction just
+recorded, nothing sent since: RFC 3168 section 6.1.2). -/
+theorem reductionWindow_at_sent {M : Type} {una max ru : Nat} {a : Agreed}
+    {tr : List (Entry M)} {p : List Event}
+    (hl : lastReductionOffset a tr = some (sentNew a tr)) :
+    (una < ru ∨ max ≤ ru) →
+      ∃ off, lastReductionOffset a tr = some off ∧
+        (una < ru → sentNew a tr ≤ off ∨ ackedStreamOffset a p + (ru - una) ≤ off) ∧
+        (max ≤ ru → sentNew a tr ≤ off) :=
+  fun _ => ⟨_, hl, fun _ => Or.inl (Nat.le_refl _), fun _ => Nat.le_refl _⟩
+
 end TcpLayerTopInv
 
 namespace TcpLayerTopTimersTickSlot

@@ -906,8 +906,8 @@ private theorem rowMatches_first_arm {Bf Rn : Type}
     retrans_timer_ge_lastSend := fun _ _ flight => (noFlight flight).elim
     tw_retransmit_clear := fun tw => (notTw tw).elim }
   intro tuple
-  obtain ⟨ever, mark, req, echo, cwr, cwrBack, reduced, hold, delayed⟩ := old.ecn_sync tuple
-  refine ⟨ever, mark, req, echo, cwr, cwrBack, reduced, ?_, ?_⟩
+  obtain ⟨ever, mark, req, echo, cwr, cwrBack, reduced, hold, delayed, window⟩ := old.ecn_sync tuple
+  refine ⟨ever, mark, req, echo, cwr, cwrBack, reduced, ?_, ?_, window⟩
   · intro notTw held
     exact (hold notTw held disarmed).elim
   · intro notTw
