@@ -358,7 +358,7 @@ theorem arrive_synSent_quiet {M Bf Rn Rw Ow : Type}
     obtain ⟨rowsFinal, take, count, atRow, other⟩ :=
       TcpLayerTopHandshakeSynSentDropStep.take_general_synSent_drop
         mem laws base net bytes sy ce effective decode segment notIgnored nativeFind slot state
-        clockAtMax oldClock quietAtClock far unaLimit drop
+        sent clockAtMax oldClock quietAtClock far unaLimit drop
     have reports : (row.reports.pending || base.reports_owed) = base.reports_owed := by
       cases pending : base.reports_owed
       · rw [baseRel.host_queue.reports_owed_sound pending at_ row slot]; rfl
@@ -421,7 +421,7 @@ theorem arrive_synSent_quiet {M Bf Rn Rw Ow : Type}
       itemPresent, itemStamp, itemEcho, itemSeq, itemAck, itemFlags⟩ :=
       TcpLayerTopHandshakeSynSentDropStep.take_general_synSent_reply_reset
         mem laws base net bytes sy ce effective decode segment notIgnored nativeFind slot state
-        clockAtMax oldClock quietAtClock far unaLimit reply.1 reply.2.1 reply.2.2
+        sent clockAtMax oldClock quietAtClock far unaLimit reply.1 reply.2.1 reply.2.2
         geometry.owed_cap_pos geometry.owed_cap_ok geometry.owed_start_lt room
     have endMatch : ends = row.ends :=
       TcpLayerArrive.ok_inj (endRead.symm.trans (ends_of_eq_row_ends reverseNetwork
@@ -689,9 +689,11 @@ theorem arrive_synSent_full_reset {M Bf Rn Rw Ow : Type}
     apply UScalar.eq_of_val_eq
     rw [Slice.len_val, update.owed, update.owed_len, owed, owedLen]
     exact full
+  have synSentGuard := TcpLayerTier1.syn_sent_unsent_false mem next slot stepped update.at_row
+    (Or.inr (fun same => (Nat.ne_of_gt sent) (congrArg UScalar.val same)))
   have taken := TcpLayerTier1.take_general_reset_queue_full mem start start next net bytes sy ce
     eff eff slot decoded sg _ clockStart decode segRead segAdmitted startFind tick
-    ((owedLaw laws).as_ref next.owed) fullNext true willReset (fun impossible => by cases impossible)
+    synSentGuard ((owedLaw laws).as_ref next.owed) fullNext true willReset (fun impossible => by cases impossible)
   have arrive := finish .Untaken next (takeEq.trans taken)
   let event : CallsEv Msg := .clockTick ((tcpHostForm config.receive_bytes key).clock l now)
   obtain ⟨clockRel, timing, onTime⟩ := step_noop_event
