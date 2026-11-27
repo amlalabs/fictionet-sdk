@@ -3,6 +3,7 @@ import TcpLayerTopTimersRtoRfc
 import TcpLayerTopTimersTickRtoShape
 import TcpLayerTopFrameReads
 import TcpLayerTopTimersTickCloseLog
+import TcpLayerTopHandshakeTickTrace
 
 /-! # Phase 4 (`TcpLayerTopTimersTickEcnRfc`): the expiry an ECN timer-hold release logs
 
@@ -92,21 +93,28 @@ theorem earliestOutstanding_none {l : List (CallsEv Msg)} {nm : Nat} {row : conn
     decide)]
   simp [huv]
 
-private theorem ecn_release_deadlines {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
+/-- Every fresh one-segment ECN reaction still waiting for a timer expiry
+has waited its full pacing interval at this clock. -/
+def EcnPacingDeadline {M : Type} (p : RtoProfile) (a : Agreed) (tr : List (Entry M))
+    (now : Nat) : Prop :=
+  ∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
+    x.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →
+    reducedThisWindow a (tr.take i) = false →
+    ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
+    (∀ j, i < j → j < tr.length → ∀ e, tr[j]? = some e →
+      match e with | .timerExpired _ => False | _ => True) →
+    (x.t : Rat) + rtoAtReaction p a tr i ≤ (now : Rat)
+
+/-- The reached native hold deadline covers each outstanding ECN reaction's
+pacing interval. An empty wire flight cannot trigger the user timeout. -/
+theorem ecn_release_deadlines {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
     {inc : Inc Msg} {now : U64}
     (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hntw : row.state ≠ .TimeWait)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (hret : row.timers.retransmit.val ≤ now.val) :
     userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false ∧
-    (∀ i x m, (entries inc.log)[i]? = some (.received x m) → x.d.action = .process →
-      x.seg.header.flags.ece = true → ecnMayMark (proj ((entries inc.log).take i)) = true →
-      reducedThisWindow inc.agreed ((entries inc.log).take i) = false →
-      ∀ c, congestionNow ((entries inc.log).take i) = some c → c.cwnd ≤ c.smss →
-      (∀ j, i < j → j < (entries inc.log).length → ∀ e, (entries inc.log)[j]? = some e →
-        match e with | .timerExpired _ => False | _ => True) →
-      (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) i ≤
-        (now.val : Rat)) := by
+    EcnPacingDeadline tcpEndpointConfig.rto inc.agreed (entries inc.log) now.val := by
   have heo : earliestOutstanding inc.agreed (proj (entries inc.log)) = none :=
     earliestOutstanding_none hrm hft hiss huna
   constructor
@@ -122,6 +130,66 @@ private theorem ecn_release_deadlines {l : List (CallsEv Msg)} {nm : Nat} {row :
     have hr : ((row.timers.retransmit.val : Nat) : Rat) ≤ ((now.val : Nat) : Rat) := by
       exact_mod_cast hret
     exact le_trans h hr
+
+/-- A timed observation that leaves the projected send history and deferred
+handoff alone also leaves retry, RTT and SACK recovery accounting alone. -/
+theorem pacing_observation_keeps_retry {M : Type} {tr : List (Entry M)}
+    (p : RtoProfile) (a : Agreed) (e : Entry M) (y : UInt32) (origin : DeferredSend)
+    (selected : earliestRtoPosition a tr = some y)
+    (stored : deferredRtoOrigin a tr = some origin) (atOrigin : origin.seq = y)
+    (quiet : match e with
+      | .lowerDeferred .. | .received .. | .timerExpired .. | .rtt .. | .rttCleared .. => False
+      | _ => True)
+    (invisible : e.event? = none) :
+    let history := tr ++ [e]
+    earliestRtoPosition a history = some y ∧
+    deferredRtoOrigin a history = some origin ∧
+    ordinaryRtoStallSince a history y = ordinaryRtoStallSince a tr y ∧
+    retransmissionTimeouts a history y = retransmissionTimeouts a tr y ∧
+    rtoAfter p a history = rtoAfter p a tr ∧
+    sackedBlocksSinceRto history = sackedBlocksSinceRto tr ∧
+    rtoRecoveryPoint a history = rtoRecoveryPoint a tr := by
+  have sameProj := TcpLayerTopHandshakeTickTrace.proj_snoc_none tr e invisible
+  have sameOrigin : deferredRtoOrigin a (tr ++ [e]) = deferredRtoOrigin a tr := by
+    apply TcpLayerTopTimersRtoRfc.deferredOrigin_after_plain_entry
+    cases e with
+    | wire event => simp [Entry.event?] at invisible
+    | received _ _ | lowerDeferred _ _ _ => exact (show False from quiet).elim
+    | _ => exact True.intro
+  have position : earliestRtoPosition a (tr ++ [e]) = some y := by
+    simpa only [earliestRtoPosition, sameProj, sameOrigin] using selected
+  have noTimer : ∀ t, e ≠ .timerExpired t := by
+    intro t eq
+    subst e
+    exact quiet
+  have noReceive : ∀ x m, e ≠ .received x m := by
+    intro x m eq
+    subst e
+    exact quiet
+  have noSample : ∀ t r, e ≠ .rtt t r := by
+    intro t r eq
+    subst e
+    exact quiet
+  have noClear : ∀ t, e ≠ .rttCleared t := by
+    intro t eq
+    subst e
+    exact quiet
+  refine ⟨position, sameOrigin.trans stored, ?_, ?_,
+    TcpLayerTopHandshakeTickTrace.rtoAfter_snoc_neutral p a tr e invisible noSample noClear noTimer,
+    ?_, ?_⟩
+  · simp [ordinaryRtoStallSince, sameOrigin, stored, Option.filter_some, atOrigin]
+  · rw [retransmissionTimeouts_snoc_other a tr y e noTimer noReceive, position]
+    simp
+  · unfold sackedBlocksSinceRto
+    rw [List.foldl_append, List.foldl_cons, List.foldl_nil]
+    cases e <;> first | exact False.elim quiet | rfl
+  · unfold rtoRecoveryPoint
+    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append,
+      List.foldl_cons, List.foldl_nil]
+    cases e <;> first | exact False.elim quiet | rfl
+
+#print axioms ecn_release_deadlines
+#print axioms pacing_observation_keeps_retry
 
 private theorem ecn_release_cond_of_no_r2 {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
     {inc : Inc Msg} {net : Network} {now : U64}
