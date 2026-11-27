@@ -556,6 +556,69 @@ def readOwedUp : OwedUp → _root_.Link.Calls.Up
   | .Unreachable h => .unreachable (bytes16 h)
   | .Unreachable4 h => .unreachable (bytes4 h)
 
+/-- The native notice represented by one queued item. -/
+def queuedNotice : OwedUp → fictionet_interface_packets.ToIp (Slice U8)
+  | .Address report => .Address report
+  | .Parameters parameters => .Parameters parameters
+  | .Unreachable hop => .Unreachable
+      { next_hop := .V6 (core.num.U128.to_be_bytes hop), packet := EMPTY_PACKET.to_slice }
+  | .Unreachable4 hop => .Unreachable
+      { next_hop := .V4 (core.num.U32.to_be_bytes hop), packet := EMPTY_PACKET.to_slice }
+
+theorem read_queuedNotice (item : OwedUp) : readToIp (queuedNotice item) = readOwedUp item := by
+  cases item with
+  | Address _ | Parameters _ => rfl
+  | Unreachable hop =>
+    simp only [queuedNotice, readToIp, readOwedUp, readAddress, bytes16]
+    rw [CodecMeaning.u128_to_be_bytes]
+  | Unreachable4 hop =>
+    simp only [queuedNotice, readToIp, readOwedUp, readAddress, bytes4]
+    rw [CodecMeaning.u32_to_be_bytes]
+
+/-- With both timer families still pending, a nonempty pull emits its
+current head and changes only the clock and upward FIFO cursor. -/
+theorem pull_queued_notice_before_due (s : ArrayLink) (now : U64) (item : OwedUp)
+    (head : Std.Array.index_usize s.owed_up s.owed_up_start = ok item)
+    (nonempty : 0 < s.owed_up_len.val)
+    (start : s.owed_up_start.val < 16)
+    (ndQuiet : max now.val s.now.val < s.due.val)
+    (arpQuiet : max now.val s.now.val < s.arp_due.val) :
+    ∃ nextStart nextLength,
+      Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
+        Mem s now = ok (.Up (queuedNotice item),
+          { s with now := if now > s.now then now else s.now
+                   owed_up_start := nextStart, owed_up_len := nextLength }) ∧
+      nextStart.val = (s.owed_up_start.val + 1) % 16 ∧ nextLength.val + 1 = s.owed_up_len.val := by
+  let t : U64 := if now > s.now then now else s.now
+  have time : t.val = max now.val s.now.val := by
+    dsimp [t]; split <;> scalar_tac
+  have ndNotDue : ¬ t ≥ s.due := by
+    change ¬ s.due.val ≤ t.val
+    rw [time]; omega
+  have arpNotDue : ¬ t ≥ s.arp_due := by
+    change ¬ s.arp_due.val ≤ t.val
+    rw [time]; omega
+  have hasHead : s.owed_up_len ≠ 0#usize := by
+    intro zero; rw [zero] at nonempty; scalar_tac
+  obtain ⟨nextStart, advance, advanceVal⟩ := after_spec s.owed_up_start OWED_UP
+    (by unfold OWED_UP; exact start) (by unfold OWED_UP; scalar_tac)
+  obtain ⟨nextLength, shorten, shortenVal⟩ := LinkStationSend.ok_of_spec
+    (Usize.sub_spec (x := s.owed_up_len) (y := 1#usize) (by scalar_tac))
+  refine ⟨nextStart, nextLength, ?_, ?_, by scalar_tac⟩
+  swap
+  · simpa only [show OWED_UP.val = 16 by unfold OWED_UP; rfl] using advanceVal
+  unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
+  simp only [hasHead, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  unfold Link.pull_owed
+  rw [advance_spec, Std.bind_ok]
+  dsimp only
+  rw [ite_eq_right ndNotDue, Std.bind_ok]
+  dsimp only
+  rw [ite_eq_right arpNotDue, Std.bind_ok]
+  have empty : core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET () = ok EMPTY_PACKET.to_slice := rfl
+  cases item <;> simp [hasHead, head, advance, shorten, empty, queuedNotice, lift, Std.bind_ok]
+
 /-- `Address4Request` to `StackBoundary.Address4Request`. -/
 def readAddress4Request : fictionet_interface_packets.Address4Request → StackBoundary.Address4Request
   | .Install a => .install (bytes4 a)
