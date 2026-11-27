@@ -339,38 +339,60 @@ def arrive.Conn.duplicate
               coreconvertAsMutESliceRunInst self4 self1.incarnation.send.una
               self1.incarnation.congestion.cwnd
               self1.incarnation.congestion.ssthresh
+        let self6 ←
+          if ece_block
+          then
+            do
+            let i ← 3#u64 * self5.incarnation.congestion.mss
+            let i1 ←
+              lift (core.num.U64.saturating_add
+                self5.incarnation.congestion.ssthresh i)
+            let i2 ← seq.min64 self5.incarnation.congestion.cwnd i1
+            ok
+              {
+                self5
+                  with
+                  incarnation :=
+                    {
+                      self5.incarnation
+                        with
+                        congestion :=
+                          { self5.incarnation.congestion with cwnd := i2 }
+                    }
+              }
+          else ok self5
         let (e, b1) ←
-          match self5.incarnation.agreed.ecn with
+          match self6.incarnation.agreed.ecn with
           | conn.Ecn.Off => ok (conn.Ecn.Off, false)
           | conn.Ecn.On => ok (conn.Ecn.On, true)
         let (s, es) ←
           if b1
           then
-            ok (self5.incarnation.send,
+            ok (self6.incarnation.send,
               {
-                self5.incarnation.ecn
+                self6.incarnation.ecn
                   with
-                  cwr_owed := true, reduced_until := self5.incarnation.send.max
+                  cwr_owed := true, reduced_until := self6.incarnation.send.max
               })
-          else ok (self5.incarnation.send, self5.incarnation.ecn)
+          else ok (self6.incarnation.send, self6.incarnation.ecn)
         conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
           {
-            self5
+            self6
               with
               incarnation :=
                 {
-                  self5.incarnation
+                  self6.incarnation
                     with
                     resend := conn.Resend.First,
-                    agreed := { self5.incarnation.agreed with ecn := e },
+                    agreed := { self6.incarnation.agreed with ecn := e },
                     send := s,
-                    karn := { self5.incarnation.karn with active := false },
+                    karn := { self6.incarnation.karn with active := false },
                     ecn := es,
                     send_cold :=
                       {
-                        self5.incarnation.send_cold
+                        self6.incarnation.send_cold
                           with
                           rxt := self1.incarnation.send.una
                       }
