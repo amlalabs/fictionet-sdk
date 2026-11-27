@@ -2581,6 +2581,11 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
         rcases h2 x hx with hmd | hrest
         · exact Or.inl (hm.mpr (Or.inl hmd))
         · exact Or.inr hrest
+      nb_arp_unresolved_wanted := fun row member unresolved => by
+        rw [hs1_nb_val] at member
+        rcases List.mem_or_eq_of_mem_set member with old | rfl
+        · exact inv1.nb_arp_unresolved_wanted row old unresolved
+        · exact hwy
       nb_arp_attempts := fun row member unresolved => by
         rw [hs1_nb_val] at member
         obtain ⟨j, inside, rfl⟩ := List.getElem_of_mem member
@@ -3591,6 +3596,13 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                   · change n.kept = .Unresolved at unresolved
                     rw [hnr] at unresolved
                     cases unresolved
+                nb_arp_unresolved_wanted := fun row member unresolved => by
+                  rw [hs2_nb_val] at member
+                  rcases List.mem_or_eq_of_mem_set member with old | rfl
+                  · exact inv1.nb_arp_unresolved_wanted row old unresolved
+                  · change n.kept = .Unresolved at unresolved
+                    rw [hnr] at unresolved
+                    cases unresolved
                 nb_arp_attempts := fun row member unresolved => by
                   rw [hs2_nb_val] at member
                   rcases List.mem_or_eq_of_mem_set member with old | rfl
@@ -4016,6 +4028,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                       refine ⟨fun expiry prior => by rw [clock]; exact old expiry prior, ?_⟩
                       rw [clock, keep]
                       exact table2Waiting row member unresolved (noSender row member room)
+                    nb_arp_unresolved_wanted := by rw [hs3_nb]; exact hinv_s2.nb_arp_unresolved_wanted
                     nb_arp_attempts := by rw [hs3_nb]; exact hinv_s2.nb_arp_attempts
                     nb_arp_cooldown := by rw [hs3_nb, hs3_f]; exact hinv_s2.nb_arp_cooldown
                     nb_nodup := by rw [hs3_nb]; exact hinv_s2.nb_nodup
@@ -4177,6 +4190,11 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                         refine ⟨fun expiry recorded => by rw [clock]; exact oldWaiting expiry recorded, ?_⟩
                         rw [clock, keep]
                         exact table2Waiting prior member unresolved different
+                    nb_arp_unresolved_wanted := fun row member unresolved => by
+                      rw [hs3_nb_val] at member
+                      rcases List.mem_or_eq_of_mem_set member with prior | rfl
+                      · exact hinv_s2.nb_arp_unresolved_wanted row prior unresolved
+                      · cases unresolved
                     nb_arp_attempts := fun row member unresolved => by
                       rw [hs3_nb_val] at member
                       rcases List.mem_or_eq_of_mem_set member with prior | rfl
@@ -4419,6 +4437,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                 addrs4_nodup := by rw [hs4_f]; exact hinv3.addrs4_nodup
                 addrs4_eq := by rw [hs4_f]; exact hinv3.addrs4_eq
                 nb_arp_waiting := by rw [hs4_f]; exact hinv3.nb_arp_waiting
+                nb_arp_unresolved_wanted := by rw [hs4_f]; exact hinv3.nb_arp_unresolved_wanted
                 nb_arp_attempts := by rw [hs4_f]; exact hinv3.nb_arp_attempts
                 nb_arp_cooldown := by rw [hs4_f]; exact hinv3.nb_arp_cooldown
                 nb_nodup := by rw [hs4_f]; exact hinv3.nb_nodup
@@ -4598,8 +4617,10 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         ((s'.addresses_len.val = 0 ∧ ∃ u : U64, s'.unheld_since = .At u ∧ s'.now.val < u.val + s'.keep_ms.val) ∨
           (s'.addresses_len.val > 0 ∧
             ((∃ n ∈ s'.neighbours.val, n.kept = .Unresolved ∧ n.want = .Yes) ∨
-              (∀ m ∈ s'.neighbours.val,
-                ¬ (m.kept = .Empty ∧ m.until = 0#u64) ∧ ¬ ArpSlotReusable m s.now))))) := by
+              ((∀ m ∈ s'.neighbours.val,
+                ¬ (m.kept = .Empty ∧ m.until = 0#u64) ∧ ¬ ArpSlotReusable m s.now) ∧
+                fictionet_layer_link.Link.free_place Mem s' s'.now = ok 8#usize ∧
+                (s'.now.val < U64.max - 1 → s'.now.val < s'.arp_due.val)))))) := by
   unfold fictionet_layer_link.Link.resolve4
   obtain ⟨group, groupRead, groupOf⟩ :=
     LinkStationSend.ok_of_spec (LinkStationSend.arp_group4_spec Mem s addr)
@@ -4752,6 +4773,11 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                     omega
                   have positive : 0 < n1.sent.val := by simpa [n_new, nextCount, original] using counted
                   exact (inv.nb_arp_waiting n1 (List.mem_of_getElem? hn_get) original).2 positive
+              nb_arp_unresolved_wanted := fun row member unresolved => by
+                rw [hs'_nb] at member
+                rcases List.mem_or_eq_of_mem_set member with old | rfl
+                · exact inv.nb_arp_unresolved_wanted row old unresolved
+                · rfl
               nb_arp_attempts := fun row member unresolved => by
                 rw [hs'_nb] at member
                 rcases List.mem_or_eq_of_mem_set member with old | rfl
@@ -4917,7 +4943,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         rw [hfp, Std.bind_ok]
         by_cases hfp8 : fp = 8#usize
         · rw [ite_eq_left_of_eq_true _ _ (eq_true hfp8)]
-          obtain ⟨freed, hfreed, -, -⟩ := freed_at_spec s
+          obtain ⟨freed, hfreed, -, freeFrom⟩ := freed_at_spec s
           obtain ⟨due0, hdue0, -, hdue0_pos⟩ := next_arp_spec s
           obtain ⟨s', hask, hs'_f, hdue_eq, hdue_lt⟩ := ask_at_spec { s with arp_due := due0 } freed
           rw [hfreed, Std.bind_ok, hdue0, Std.bind_ok, hask]
@@ -4928,7 +4954,59 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                 arp_due_bound := fun hp m hm hmk hmw => by
                   have hle : s'.arp_due.val ≤ due0.val := by rw [hdue_eq]; exact Nat.min_le_right _ _
                   exact hle.trans (((hdue0_pos hpos).1 m hm hmk hmw).trans (active_arpRetryAt_le s m)) }
-          exact ⟨s', rfl, by rw [hs'_f], hinv', fun _ _ _ _ => ⟨hdue_lt, Or.inr ⟨by rw [hs'_f]; exact hpos, Or.inr (by rw [hs'_f]; exact hfp_none (by rw [hfp8]; rfl))⟩⟩⟩
+          have capacity := hfp_none (by rw [hfp8]; rfl)
+          have unchangedRows : s'.neighbours = s.neighbours := by rw [hs'_f]
+          have unchangedClock : s'.now = s.now := by rw [hs'_f]
+          refine ⟨s', rfl, by rw [hs'_f], hinv', fun _ _ _ _ => ⟨hdue_lt, Or.inr ⟨?_, ?_⟩⟩⟩
+          · rw [hs'_f]
+            exact hpos
+          · by_cases pending : ∃ row ∈ s.neighbours.val, row.kept = .Unresolved ∧ row.want = .Yes
+            · left
+              rwa [unchangedRows]
+            · right
+              have stillFull : fictionet_layer_link.Link.free_place Mem s' s'.now = ok 8#usize := by
+                obtain ⟨index, read, bound, reusable, _⟩ := free_place_spec s' s'.now
+                have atEnd : index.val = 8 := by
+                  by_contra smaller
+                  obtain ⟨row, found, free⟩ := reusable (by omega)
+                  have member := List.mem_of_getElem? found
+                  rw [unchangedRows] at member
+                  rw [unchangedClock] at free
+                  rcases free with fresh | expired
+                  · exact (capacity row member).1 fresh
+                  · exact (capacity row member).2 expired
+                have exactIndex : index = 8#usize := UScalar.eq_of_val_eq atEnd
+                rwa [exactIndex] at read
+              refine ⟨by rwa [unchangedRows], stillFull, ?_⟩
+              intro beforeLimit
+              rw [unchangedClock] at beforeLimit ⊢
+              have nextMax : due0.val = U64.max := by
+                rcases (hdue0_pos hpos).2 with asleep | ⟨row, member, kept, want, _⟩
+                · exact asleep
+                · exact False.elim (pending ⟨row, member, kept, want⟩)
+              obtain ⟨row, member, freeAt⟩ := freeFrom
+              have notWaiting : row.kept ≠ .Unresolved := by
+                intro waits
+                exact pending ⟨row, member, waits, inv.nb_arp_unresolved_wanted row member waits⟩
+              have future : s.now.val < freed.val := by
+                rw [freeAt, arpFreeAt, ite_eq_right notWaiting]
+                by_contra notFuture
+                apply (capacity row member).2
+                have pastUntil : row.until.val ≤ s.now.val := by omega
+                refine ⟨notWaiting, pastUntil, ?_⟩
+                cases asked : row.asked with
+                | Never => trivial
+                | At at' =>
+                  rw [asked] at notFuture
+                  unfold whenReady at notFuture
+                  dsimp only at notFuture ⊢
+                  have retry : RETRY_MS.val = 1000 := by unfold RETRY_MS; rfl
+                  have maxTime := u64_max_nat
+                  omega
+              rw [hdue_eq, nextMax]
+              unfold activeAt
+              have maxTime := u64_max_nat
+              omega
         · rw [ite_eq_right_of_eq_false _ _ (eq_false hfp8)]
           have hfp_lt : fp.val < 8 := by
             have : fp.val ≠ 8 := fun e => hfp8 (UScalar.eq_of_val_eq e)
@@ -5021,6 +5099,11 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                 · refine ⟨cooldownOver, ?_⟩
                   have zero : n_new.sent.val = 0 := by simp [n_new, fresh, NO_NEIGHBOUR]
                   omega
+              nb_arp_unresolved_wanted := fun row member unresolved => by
+                rw [hs'_nb] at member
+                rcases List.mem_or_eq_of_mem_set member with old | rfl
+                · exact inv.nb_arp_unresolved_wanted row old unresolved
+                · rfl
               nb_arp_attempts := fun row member unresolved => by
                 rw [hs'_nb] at member
                 rcases List.mem_or_eq_of_mem_set member with old | rfl

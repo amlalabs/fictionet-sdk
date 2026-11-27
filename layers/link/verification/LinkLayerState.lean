@@ -1688,6 +1688,7 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
       s.arp_due.val ≤ activeAt (max (whenReady n.asked 1000) (whenReady s.unheld_since s.keep_ms.val))
   nb_want_unicast : ∀ n ∈ s.neighbours.val, n.kept = .Unresolved → n.want = .Yes →
     n.address ≠ core.num.U32.MAX ∧ n.address.val / 2 ^ 28 ≠ 14
+  nb_arp_unresolved_wanted : ∀ row ∈ s.neighbours.val, row.kept = .Unresolved → row.want = .Yes
   nb_arp_attempts : ∀ row ∈ s.neighbours.val, row.kept = .Unresolved →
     row.sent.val ≤ 3 ∧ (0 < row.sent.val → row.want = .Yes ∧ ArpFailureAttemptHistory q row)
   nb_arp_waiting : ∀ row ∈ s.neighbours.val, row.kept = .Unresolved →
@@ -2226,6 +2227,12 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 rw [hnbv] at hn
                 obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
                 simp [hno_nb_kept] at hu
+              nb_arp_unresolved_wanted := by
+                intro row member unresolved
+                change row ∈ (arrayMutBack arenas.neighbours nb1).val at member
+                rw [hnbv] at member
+                obtain ⟨-, rfl⟩ := List.mem_replicate.mp member
+                simp [hno_nb_kept] at unresolved
               nb_arp_attempts := by
                 intro row member unresolved
                 change row ∈ (arrayMutBack arenas.neighbours nb1).val at member
@@ -2489,6 +2496,7 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         rcases inv.asked_bound p hp with h | h
         · exact Or.inl h
         · exact Or.inr (Nat.le_trans h hle)
+      nb_arp_unresolved_wanted := inv.nb_arp_unresolved_wanted
       nb_arp_attempts := inv.nb_arp_attempts
       nb_arp_waiting := fun row member unresolved => by
         obtain ⟨cooldown, table⟩ := inv.nb_arp_waiting row member unresolved
