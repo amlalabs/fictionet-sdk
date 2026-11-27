@@ -224,8 +224,8 @@ def ghostNext (g : Ghost) (s : Dhcp.ClientState) (e : Dhcp.ClientEvent)
     | none => g.broadcastTried
   let noReuse :=
     match e with
-    | .recv _ _ _ =>
-      if s.phase = .rebooting ∧ phaseOf c'.phase = .init then
+    | .recv m _ _ =>
+      if s.phase = .rebooting ∧ phaseOf c'.phase = .init ∧ m.msgType = some .nak then
         (s.remembered.map (·.addr)).toList ++ g.noReuse
       else g.noReuse
     | .checked false _ =>
@@ -425,9 +425,25 @@ def DueBy (src : Dhcp.RandomSource) (tr : List Dhcp.ClientRunStep) (now : Nat) :
 
 end Client
 
+/-- A received message as the code can hold one: `Received::new` built it
+from its payload. `Received`'s fields are private in the Rust crate, so
+`Received::new` is the only way a caller gets one; its `reading` is then
+the payload's decoding. -/
+def Built {B : Type} (asRef : core.convert.AsRef B (Slice U8)) (m : Received B) : Prop :=
+  ∃ p, Received.new asRef p = ok (some m)
+
+/-- A clone of a payload holds the same octets. The client keeps a clone of
+the DHCPOFFER it selects (`Client::choose`), and the RFC reads that copy. -/
+def CloneLaw {B : Type} (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) :
+    Prop :=
+  ∀ b b', cl.clone b = ok b' → asRef.as_ref b' = asRef.as_ref b
+
 /-- The top theorem's statement: every run of the translated client from
-`Client.new`, on every configuration it accepts, every lawful memory and
-every entropy source, whose clock never passes the client's wake moment,
+`Client.new`, on every configuration it accepts, every lawful memory, every
+payload type whose clones hold the same octets (`CloneLaw`) and every
+entropy source, whose received messages are built by `Received::new` (the
+only way the crate makes one) and whose clock never passes the client's
+wake moment,
 cuts into stages (`StagesOf`, the way the code runs) whose trace
 `Dhcp.ClientRunOk` allows with the random words of the run and the strategy
 `pol`, which meets `Dhcp.ClientRandomMust`; after every call no deadline of
@@ -439,6 +455,7 @@ def MeetsRfc {B M V D W S E : Type} {OFFERS OUT : Usize}
       inst.coreconvertAsMutSelf_ScratchSliceU8Inst →
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_ValuesSliceU8Inst
       inst.coreconvertAsMutSelf_ValuesSliceU8Inst →
+  CloneLaw asRef cl →
   Dhcp.ClientRandomMust pol id ∧
   ∀ (config : ClientConfig) (arenas : Arenas M V D W S) (c0 : Client B M V D W S OFFERS OUT),
     Client.new OFFERS OUT asRef cl inst config arenas = ok (some c0) →
@@ -447,6 +464,7 @@ def MeetsRfc {B M V D W S E : Type} {OFFERS OUT : Usize}
       st 0 = c0 →
       (∀ i < n, Client.step asRef cl inst EInst (st i) entropy (act i) = ok (obs i, st (i + 1))) →
       (∀ i < n, Timely asRef cl inst (st i) (act i)) →
+      (∀ i < n, ∀ m, act i = .Receive m → Built asRef m) →
       ∃ stages : Nat → List (Stage (Client B M V D W S OFFERS OUT)),
         (∀ i < n, StagesOf asRef cl inst EInst entropy (st i) (act i) (obs i) (st (i + 1))
           (stages i)) ∧

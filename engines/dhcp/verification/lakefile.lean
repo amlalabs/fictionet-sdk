@@ -25,6 +25,24 @@ package engineDhcp where
 
 @[default_target] lean_lib DhcpEngineClientView
 
+@[default_target] lean_lib DhcpEngineClientStage
+
+@[default_target] lean_lib DhcpEngineClientRunStep
+
+@[default_target] lean_lib DhcpEngineClientRunTop
+
+@[default_target] lean_lib DhcpEngineClientTimerOf
+
+@[default_target] lean_lib DhcpEngineClientSettleParts
+
+@[default_target] lean_lib DhcpEngineClientSettle
+
+@[default_target] lean_lib DhcpEngineClientStageTimersParts
+
+@[default_target] lean_lib DhcpEngineClientStageClock
+
+@[default_target] lean_lib DhcpEngineClientStageExpire
+
 @[default_target] lean_lib DhcpEngineServerView
 
 @[default_target] lean_lib DhcpEngineServerInv
