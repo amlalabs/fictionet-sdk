@@ -107,12 +107,10 @@ private theorem tick_live_time_wait_before_arrival {B E : Type}
     (row1 : conn.Conn B E) (now1 : U64)
     (htw1 : row1.state = .TimeWait)
     (hka1 : row1.keep_alive_at = seq.FAR)
-    (huna1 : row1.send.una = row1.send.max)
     (hntw1 : isTimeWaitDue row1 now1 = false)
     (hnidl1 : ¬ (row1.timers.idle.val < seq.FAR.val ∧ row1.timers.idle.val ≤ now1.val))
     (hidle1 : row1.timers.idle = row1.user_timeout_at)
-    (heldRto : row1.timers.retransmit.val < seq.FAR.val ∧ row1.timers.retransmit.val ≤ now1.val →
-      row1.ecn.timer_hold = true) :
+    (unarmed : row1.timers.retransmit = seq.FAR) :
     ∃ row1b,
       (if decide (row1.timers.wake.val < seq.FAR.val ∧ row1.timers.wake.val ≤ now1.val) = true
        then output.Conn.tick iR iM eR eM { row1 with now := now1 } now1
@@ -122,7 +120,7 @@ private theorem tick_live_time_wait_before_arrival {B E : Type}
   by_cases hw : row1.timers.wake.val < seq.FAR.val ∧ row1.timers.wake.val ≤ now1.val
   · simp only [hw, decide_true, ↓reduceIte]
     obtain ⟨r1b, hr1b, htp1b, -, -, -, hntw1b, -⟩ :=
-      tick_timeWait_live_spec iR iM eR eM row1 now1 htw1 hntw1 hnidl1 hidle1 huna1 hka1 heldRto
+      tick_timeWait_live_spec iR iM eR eM row1 now1 htw1 hntw1 hnidl1 hidle1 hka1 unarmed
     exact ⟨r1b, hr1b, htp1b, hntw1b⟩
   · simp only [hw, decide_false, Bool.false_eq_true, ↓reduceIte]
     exact ⟨{ row1 with now := now1 }, rfl,
@@ -141,12 +139,10 @@ private theorem arrive_row_with_reopen_spec {B E : Type}
     (htw0 : row0.state = .TimeWait)
     (htp1 : TwPreserved row0 row1 now1)
     (hka1 : row1.keep_alive_at = seq.FAR)
-    (huna0 : row0.send.una = row0.send.max)
     (hntw1 : isTimeWaitDue row1 now1 = false)
     (hnidl1 : ¬ (row1.timers.idle.val < seq.FAR.val ∧ row1.timers.idle.val ≤ now1.val))
     (hidle1 : row1.timers.idle = row1.user_timeout_at)
-    (heldRto : row1.timers.retransmit.val < seq.FAR.val ∧ row1.timers.retransmit.val ≤ now1.val →
-      row1.ecn.timer_hold = true)
+    (unarmed : row1.timers.retransmit = seq.FAR)
     (room : 0 <
       min (TcpLayerTier1.peerSendMss row0.ends.network decoded.options.mss)
         (TcpLayerTier1.ownMss row0.ends.network) -
@@ -158,10 +154,9 @@ private theorem arrive_row_with_reopen_spec {B E : Type}
       arrive_row_with iR iM eR eM row1 key decoded seg bytes net
         decoded.fields.source_port decoded.fields.destination_port ce now1 = ok (arrive.Reply.None, c') ∧
       arrive.Conn.reopen_from_time_wait iR iM eR eM row2 decoded seg row0.ends now1 = ok c' := by
-  have huna1 : row1.send.una = row1.send.max := by rw [htp1.send]; exact huna0
   obtain ⟨row1b, hrun1b, htp1b, hntw1b⟩ :=
-    tick_live_time_wait_before_arrival iR iM eR eM row1 now1 htp1.state hka1 huna1
-      hntw1 hnidl1 hidle1 heldRto
+    tick_live_time_wait_before_arrival iR iM eR eM row1 now1 htp1.state hka1
+      hntw1 hnidl1 hidle1 unarmed
   have htp02 : TwPreserved row0 row1b now1 := htp1.trans htp1b
   have hcan2 := htp02.can_reopen htw0 seg hcan
   obtain ⟨c', hreop_ok, facts⟩ :=
@@ -295,11 +290,9 @@ private theorem take_general_reopen_spec {M Bf Rn Rw Ow : Type}
     (hnow : row.now.val ≤ now1.val)
     (hnot_tw : isTimeWaitDue row now1 = false)
     (hnot_ut : ¬ (row.user_timeout_at.val < seq.FAR.val ∧ row.user_timeout_at.val ≤ now1.val))
-    (huna_max : row.send.una = row.send.max)
     (hka_far : row.keep_alive_at = seq.FAR)
     (hidle_eq : row.timers.idle = row.user_timeout_at)
-    (heldRto : row.incarnation.timers.retransmit.val < seq.FAR.val ∧
-      row.incarnation.timers.retransmit.val ≤ now1.val → row.incarnation.ecn.timer_hold = true)
+    (unarmed : row.incarnation.timers.retransmit = seq.FAR)
     (room : 0 <
       min (TcpLayerTier1.peerSendMss row.ends.network decoded.options.mss)
         (TcpLayerTier1.ownMss row.ends.network) -
@@ -333,17 +326,17 @@ private theorem take_general_reopen_spec {M Bf Rn Rw Ow : Type}
     rw [hsame.2 i]; exact hrow
   have hnot_idl : ¬ (row.timers.idle.val < seq.FAR.val ∧ row.timers.idle.val ≤ now1.val) := by
     rw [hidle_eq]; exact hnot_ut
-  obtain ⟨row1, rows1, htick, htp1, hka1, hut1, hidle1, hntw1, hnidl1, _, heldRto1, hcnt1, hget1_i, hget1_ne, _⟩ :=
+  obtain ⟨row1, rows1, htick, htp1, hka1, hut1, hidle1, hntw1, hnidl1, farRto1, _, hcnt1, hget1_i, hget1_ne, _⟩ :=
     tick_row_for_take_timeWait_live_spec mem laws s1 i row now1 hrow1_get htw hnow hnot_tw
-      hnot_idl hidle_eq huna_max hka_far heldRto hrep_sound hadv_sound
+      hnot_idl hidle_eq hka_far unarmed hrep_sound hadv_sound
   obtain ⟨o1, back1, ho1, hrm1⟩ := laws.rows.1 rows1 i
   rw [hget1_i] at ho1; obtain rfl := Result.ok_injective ho1
   obtain ⟨row2, c', htp02, harr_rw, hreop_ok⟩ :=
     arrive_row_with_reopen_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (bufLaw laws) row row1 s.key decoded seg bytes net ce now1 htw htp1 hka1 huna_max hntw1 hnidl1
-      (hidle1.trans (hidle_eq.trans hut1.symm)) heldRto1 room hends hcan
+      (bufLaw laws) row row1 s.key decoded seg bytes net ce now1 htw htp1 hka1 hntw1 hnidl1
+      (hidle1.trans (hidle_eq.trans hut1.symm)) (farRto1 unarmed) room hends hcan
   have hrf := reopen_facts_of_ok
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -430,11 +423,9 @@ theorem take_general_reopen_reset_queue_full {M Bf Rn Rw Ow : Type}
     (hnow : row.now.val ≤ now1.val)
     (hnot_tw : isTimeWaitDue row now1 = false)
     (hnot_ut : ¬ (row.user_timeout_at.val < seq.FAR.val ∧ row.user_timeout_at.val ≤ now1.val))
-    (huna_max : row.send.una = row.send.max)
     (hka_far : row.keep_alive_at = seq.FAR)
     (hidle_eq : row.timers.idle = row.user_timeout_at)
-    (heldRto : row.incarnation.timers.retransmit.val < seq.FAR.val ∧
-      row.incarnation.timers.retransmit.val ≤ now1.val → row.incarnation.ecn.timer_hold = true)
+    (unarmed : row.incarnation.timers.retransmit = seq.FAR)
     (zero : min (TcpLayerTier1.peerSendMss row.ends.network decoded.options.mss)
         (TcpLayerTier1.ownMss row.ends.network) -
       (if row.settings.offer_timestamps && seg.stamps.isSome then 12 else 0) = 0)
@@ -470,7 +461,7 @@ theorem take_general_reopen_reset_queue_full {M Bf Rn Rw Ow : Type}
     rw [hidle_eq]; exact hnot_ut
   obtain ⟨row1, rows1, htick, htp1, _, _, _, _, _, _, _, hcnt1, hget1_i, hget1_ne, tickRun⟩ :=
     tick_row_for_take_timeWait_live_spec mem laws s1 i row now1 hrow1_get htw hnow hnot_tw
-      hnot_idl hidle_eq huna_max hka_far heldRto hrep_sound hadv_sound
+      hnot_idl hidle_eq hka_far unarmed hrep_sound hadv_sound
   let stepped : Tcp M Bf Rn Rw Ow := { s1 with rows := rows1 }
   have selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row stepped.rows i =
       ok (some row1) := hget1_i
@@ -2017,14 +2008,10 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
       rw [owed] at clean
       cases clean
     · rfl
-  have heldRto : row.incarnation.timers.retransmit.val < seq.FAR.val ∧
-      row.incarnation.timers.retransmit.val ≤ now1.val → row.incarnation.ecn.timer_hold = true := by
-    rw [retransmitUnarmed]
-    exact fun h => (Nat.lt_irrefl _ h.1).elim
   obtain ⟨row2, c', rows_final, htp02, hreop_ok, htg, hcnt_f, hget_fi, hget_fne⟩ :=
     take_general_reopen_spec mem laws s rows' net bytes sy (dgCeBit dg) now1 hsame hdec hseg hign_seg
       hfind hrow_get htw (Nat.le_trans (hClk.row_now_le i row hslot) hclk_le)
-      hnot_tw1 hnot_ut1 huna_max hka_far hidle_eq heldRto room hrep_sound_i hadv_sound_i hends_ok hcan
+      hnot_tw1 hnot_ut1 hka_far hidle_eq retransmitUnarmed room hrep_sound_i hadv_sound_i hends_ok hcan
   let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows_final }
   have harr : (tcpTakes mem).arrive s now b = ok (.Done, s') := by
     rw [hb_eq]

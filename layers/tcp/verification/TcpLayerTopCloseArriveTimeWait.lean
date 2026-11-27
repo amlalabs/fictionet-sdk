@@ -2614,8 +2614,7 @@ theorem arrive_phase3_timeWait_reset_full {M Bf Rn Rw Ow : Type}
   obtain ⟨ticked, final, untaken, kept, _, _, _, back, mutate, finalRows, run⟩ :=
     TcpLayerTopCloseArriveReopen.take_general_reopen_reset_queue_full mem laws s rows net bytes sy
       (dgCeBit dg) eff same decode readSeg segAdmitted found readRow timeWait
-      (Nat.le_trans (rel.clock_inv.row_now_le i row selected) clockLe) notDue notIdle unaMax keepAlive idle
-      (fun due => by rw [farRto] at due; exact (Nat.lt_irrefl _ due.1).elim)
+      (Nat.le_trans (rel.clock_inv.row_now_le i row selected) clockLe) notDue notIdle keepAlive idle farRto
       zero reports advice full fresh
   have arrived : (tcpTakes mem).arrive s now b = ok (.Done, { s with clock := eff, rows := final }) := by
     rw [transport]
