@@ -541,12 +541,11 @@ theorem doneServes_of_content (MI : responder.Memory M Z R B O S X) (hlaw : DnsR
 /-! ## The responder's runs -/
 
 /-- The DNS responder's whole runs meet the RFCs (`MeetsRfc`: every query
-of every run `ServedOk`, the TCP streams handled), given that the encoder
-writes what the store accepts (`EncodableSound`) and that every complete
+of every run `ServedOk`, the TCP streams handled), given that every complete
 answer of the zone lookup meets `ContentOk` (`DoneContent`). -/
 theorem responder_meets_rfc_of_content (MI : responder.Memory M Z R B O S X)
-    (hE : DnsResponderStore.EncodableSound MI) (hc : DoneContent MI) : MeetsRfc MI := fun hlaw =>
-  meets_rfc_of_answer (DnsResponderUndecoded.contracts_of_lookup MI hE
+    (hc : DoneContent MI) : MeetsRfc MI := fun hlaw =>
+  meets_rfc_of_answer (DnsResponderUndecoded.contracts_of_lookup MI
     (DnsResponderLookup.lookupServes_of_done MI _ hlaw (DnsResponderUndecoded.store_ready MI)
       (fun config s s' good frame => by
         obtain ⟨stage, sections, scratch, rfl, stageLength, sectionsLength⟩ := frame
