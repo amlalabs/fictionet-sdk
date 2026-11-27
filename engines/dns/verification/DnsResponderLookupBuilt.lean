@@ -2792,4 +2792,227 @@ theorem dname_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
   rw [hs4, hst3, ok.injEq] at h'; subst h'
   rw [e1]; exact hatm
 
+/-! ## One name -/
+
+theorem best_zone_lt (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {s : responder.Server M Z R B O S X}
+    (hg : DnsResponderStore.StoreGood MI config s) (x : Slice U8) (a : Usize) (cls : U16) (b : Usize)
+    (h : responder.store.Server.best_zone MI s x a cls = ok (some b)) : b.val < s.zones_len.val := by
+  have hg' := hg.toW MI none
+  obtain ⟨hb, -⟩ := DnsResponderStore.best_zone_spec MI hlaw hg' x a cls _ none 0#usize 0#usize _ le_rfl
+    (fun _ h => by cases h) h b rfl
+  rw [DnsResponderStore.zoneRows_length MI hg'] at hb; exact hb
+
+theorem row_zone_lt (MI : responder.Memory M Z R B O S X) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} (hg : DnsResponderStore.StoreGood MI config s) (j : Nat)
+    (hj : j < (recordRows MI s).length) : ((recordRows MI s)[j]'hj).zone.val < s.zones_len.val := by
+  obtain ⟨x, hx⟩ := hg.rows _ (List.getElem_mem hj)
+  have hz := hx.zone
+  rw [← DnsResponderStore.zoneRows_length MI (hg.toW MI none)]
+  cases h : (DnsResponderRun.zoneRows MI s)[((recordRows MI s)[j]'hj).zone.val]? with
+  | none => rw [h] at hz; cases hz
+  | some _ => exact (List.getElem?_eq_some_iff.mp h).1
+
+theorem ds_zone_lt (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {s : responder.Server M Z R B O S X}
+    (hg : DnsResponderStore.StoreGood MI config s) (best : Usize) (hb : best.val < s.zones_len.val)
+    (qtype : U16) (a : Usize) (z : Usize)
+    (h : responder.resolve.Server.ds_zone MI s best qtype a = ok z) : z.val < s.zones_len.val := by
+  unfold responder.resolve.Server.ds_zone at h
+  split at h
+  · simp only [ok.injEq] at h; subst h; exact hb
+  · obtain ⟨st, -, h⟩ := bind_eq_ok h
+    obtain ⟨oc, -, h⟩ := bind_eq_ok h
+    obtain ⟨zr, -, h⟩ := bind_eq_ok h
+    obtain ⟨b, -, h⟩ := bind_eq_ok h
+    split at h
+    · obtain ⟨o, ho, h⟩ := bind_eq_ok h
+      split at h
+      · simp only [ok.injEq] at h; subst h; exact hb
+      · rename_i outer
+        simp only [ok.injEq] at h; subst h
+        obtain ⟨-, j, hj, -, -, -, hzw, -⟩ := DnsResponderStore.delegating_spec MI hlaw (hg.toW MI none) best hb _
+          ho _ rfl
+        rw [← hzw]; exact row_zone_lt MI hg j hj
+    · simp only [ok.injEq] at h; subst h; exact hb
+
+theorem NameIn.head {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X}
+    {rp : responder.write.Reply} {a l : Usize} (h : NameIn MI s rp a l) (c : U16) (aa b : Bool) :
+    NameIn MI s { rp with rcode := c, aa := aa, blocked := b } a l := h
+
+/-- One name of the answer (RFC 1034 4.3.2 steps 2 and 3) keeps the
+invariant. -/
+theorem one_name_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {held : List Dns.RR}
+    {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hI : Inv MI config held .Answer s rp)
+    (at_ len : Usize) (hn : NameIn MI s rp at_ len) (first : Bool) (ask : responder.Ask) {r s' rp'}
+    (h : responder.resolve.Server.one_name MI s rp at_ len first ask = ok (r, s', rp')) :
+    StepOk MI config held s' rp' r := by
+  unfold responder.resolve.Server.one_name at h
+  obtain ⟨b, -, h⟩ := bind_eq_ok h
+  split at h
+  · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl, rfl⟩ := h
+    exact stepOk_done MI hI
+  obtain ⟨st, hst, h⟩ := bind_eq_ok h
+  obtain ⟨zone, hzone, h⟩ := bind_eq_ok h
+  obtain ⟨m, hmv, hml, hmat⟩ := hn
+  obtain ⟨rest, hrest⟩ := drop_of_at (hmat st hst)
+  split at h
+  · split at h
+    · obtain ⟨⟨s1, rp1⟩, h1, h⟩ := bind_eq_ok h
+      simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl, rfl⟩ := h
+      unfold responder.resolve.Server.outside at h1
+      obtain ⟨st1, -, h1⟩ := bind_eq_ok h1
+      obtain ⟨b1, -, h1⟩ := bind_eq_ok h1
+      split at h1
+      · simp only [ok.injEq, Prod.mk.injEq] at h1
+        obtain ⟨rfl, rfl⟩ := h1
+        exact stepOk_done MI (hI.head _ rp.aa true)
+      · simp only [ok.injEq, Prod.mk.injEq] at h1
+        obtain ⟨rfl, rfl⟩ := h1
+        exact stepOk_done MI (hI.head _ rp.aa rp.blocked)
+    · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl, rfl⟩ := h
+      exact stepOk_done MI hI
+  rename_i best
+  have hbz := best_zone_lt MI hlaw hI.good st at_ _ best hzone
+  obtain ⟨z, hz, h⟩ := bind_eq_ok h
+  have hzl := ds_zone_lt MI hlaw hI.good best hbz _ _ z hz
+  obtain ⟨o, -, h⟩ := bind_eq_ok h
+  have hn : NameIn MI s rp at_ len := ⟨m, hmv, hml, hmat⟩
+  have hb1 : ∀ (b1 : Bool), Inv MI config held .Answer s { rp with aa := b1 } := fun b1 =>
+    hI.head rp.rcode b1 rp.blocked
+  split at h
+  · obtain ⟨b1, -, h⟩ := bind_eq_ok h
+    obtain ⟨b2, -, h⟩ := bind_eq_ok h
+    split at h
+    · exact node_inv MI hlaw (hb1 b1) z at_ len hzl (hn.head rp.rcode b1 rp.blocked) h
+    · obtain ⟨b3, -, h⟩ := bind_eq_ok h
+      split at h
+      · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
+        obtain ⟨-, hn1⟩ := negative_inv MI hlaw (hb1 b1) (by simp [rank]) z hzl _ h1
+        simp only [uncurry_apply_pair] at h
+        obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
+        split at h
+        · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl, rfl⟩ := h
+          exact stepOk_done MI (hn1 (branch_cont hcf)).1
+        · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
+          rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl, rfl⟩ := h
+          exact stepOk_res MI config held _ _ hr2
+      · obtain ⟨o1, ho1, h⟩ := bind_eq_ok h
+        split at h
+        · exact absent_inv MI hlaw (hb1 b1) z at_ len hzl (hn.head rp.rcode b1 rp.blocked) ask h
+        · rename_i d
+          obtain ⟨hj, y, hdl, -, -, hk, -⟩ := dname_above_some MI hlaw hI.good z st at_ m rest hmv hrest d ho1
+          exact dname_inv MI hlaw (hb1 b1) d at_ len hdl (fun hj' => hk) (hn.head rp.rcode b1 rp.blocked) h
+  · obtain ⟨b1, -, h⟩ := bind_eq_ok h
+    split at h
+    · obtain ⟨b2, -, h⟩ := bind_eq_ok h
+      exact node_inv MI hlaw (hb1 b2) z at_ len hzl (hn.head rp.rcode b2 rp.blocked) h
+    · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
+      obtain ⟨-, -, -, hn1⟩ := referral_inv MI hlaw hI (by simp [rank]) z _ h1
+      simp only [uncurry_apply_pair] at h
+      obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
+      split at h
+      · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl, rfl⟩ := h
+        exact stepOk_done MI (hn1 (branch_cont hcf))
+      · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
+        rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl, rfl⟩ := h
+        exact stepOk_res MI config held _ _ hr2
+
+/-! ## The lookup -/
+
+theorem follow_loop_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {held : List Dns.RR} (ask : responder.Ask) (turns : Usize) :
+    ∀ m (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (at_ len : Usize) (first : Bool)
+      (turn : Usize) r s' rp', turns.val - turn.val ≤ m → Inv MI config held .Answer s rp →
+      NameIn MI s rp at_ len →
+      responder.resolve.Server.follow_loop MI s rp ask at_ len first turns turn = ok (r, s', rp') →
+      r = .Ok .Done → Inv MI config held .Extra s' rp' := by
+  intro m
+  induction m with
+  | zero =>
+    intro s rp at_ len first turn r s' rp' hn hI hat h hr
+    rw [responder.resolve.Server.follow_loop] at h
+    simp only [lt_false (by omega : turns.val ≤ turn.val), ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl, rfl⟩ := h
+    cases hr
+  | succ m ih =>
+    intro s rp at_ len first turn r s' rp' hn hI hat h hr
+    rw [responder.resolve.Server.follow_loop] at h
+    split at h
+    · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
+      have hs1 := one_name_inv MI hlaw hI at_ len hat first ask h1
+      simp only [uncurry_apply_pair] at h
+      obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
+      split at h
+      · rename_i val
+        have hr1 := branch_cont hcf
+        split at h
+        · rename_i nx nl
+          obtain ⟨t1, ht1, h⟩ := bind_eq_ok h
+          have := add_one_val ht1
+          obtain ⟨I1, hn1⟩ := hs1.2 nx nl hr1
+          exact ih s1 rp1 nx nl false t1 r s' rp' (by omega) I1 hn1 h hr
+        · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl, rfl⟩ := h
+          exact hs1.1 hr1
+        · rename_i ma ml
+          rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl, rfl⟩ := h
+          cases hr
+      · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
+        rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl, rfl⟩ := h
+        obtain ⟨e, rfl⟩ := from_residual_err hr2
+        cases hr
+    · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl, rfl⟩ := h
+      cases hr
+
+/-- A reply with no record yet stands for no RR. -/
+theorem built_empty (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
+    (rp : responder.write.Reply) (st : Slice U8)
+    (hst : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st)
+    (rows : Slice fictionet_proto_dns.dns_message.Record)
+    (hrows : MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s.arenas.sections = ok rows)
+    (hstg : rp.staged.val ≤ st.length) (h1 : 1 ≤ rows.length)
+    (hA : rp.answers.val = 0) (hN : rp.authorities.val = 0) (hG : rp.glue.val = 0) (hE : rp.extra.val = 0) :
+    Built MI s rp Secs.empty := by
+  have := optN_le rp
+  refine ⟨st, rows, hst, hrows, hstg, by simp [Secs.empty, hA], by simp [Secs.empty, hN],
+    by simp [Secs.empty, hG], by simp [Secs.empty, hE], by omega, ?_, ?_, ?_, ?_⟩ <;>
+    simp [Secs.empty, hA, hN, hG, hE, List.slice]
+
+/-- The shared invariant of the zone lookup: when `Server::follow` completes
+an answer from a reply with no record yet whose question's name is staged at
+the stage's front, the store invariant still holds and the reply's rows
+stand for RRs (`Built`) each from the zones held (`FromZones`): a held RR
+with a followed name as owner, a held SOA with the negative TTL, or a CNAME
+made from a held DNAME. -/
+theorem follow_from_zones (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {s : responder.Server M Z R B O S X}
+    (hg : DnsResponderStore.StoreGood MI config s) (rp : responder.write.Reply) (ask : responder.Ask)
+    (hb : Built MI s rp Secs.empty) (hq : NameIn MI s rp 0#usize rp.qname_len)
+    {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
+    (h : responder.resolve.Server.follow MI s rp ask = ok (.Ok .Done, s', rp')) :
+    DnsResponderStore.StoreGood MI config s' ∧ (dataOf MI s').held = (dataOf MI s).held ∧
+      ∃ L, Built MI s' rp' L ∧ AllFrom (dataOf MI s).held L := by
+  unfold responder.resolve.Server.follow at h
+  obtain ⟨sec, -, h⟩ := bind_eq_ok h
+  obtain ⟨turns, -, h⟩ := bind_eq_ok h
+  have I0 : Inv MI config (dataOf MI s).held .Answer s rp :=
+    ⟨hg, rfl, Secs.empty, hb, fun x hx => by simp [Secs.all, Secs.empty] at hx, ⟨rfl, rfl, rfl⟩⟩
+  obtain ⟨g, d, L, hb', hf, -⟩ := follow_loop_inv MI hlaw ask turns _ s rp 0#usize rp.qname_len true 0#usize _ s' rp'
+    le_rfl I0 hq h rfl
+  exact ⟨g, d, L, hb', hf⟩
+
 end DnsResponderLookupBuilt
+
+#print axioms DnsResponderLookupBuilt.follow_from_zones
