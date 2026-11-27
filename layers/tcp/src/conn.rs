@@ -92,6 +92,24 @@ pub enum SynTimestampOffer {
     On,
 }
 
+/// The first SYN,ACK crossing this end's SYN in a simultaneous open.
+///
+/// RFC 9293 section 3.5, figure 7. RFC 7323 sections 2.2 and 3.2 count a
+/// SYN,ACK as a SYN segment, so its Window Scale and Timestamps options
+/// can complete what the peer's SYN left off; only the first one counts.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Crossing {
+    /// None awaited: no simultaneous open, or its first crossed SYN,ACK
+    /// has come.
+    Settled,
+    /// The first crossed SYN,ACK is still to come.
+    Awaited,
+    /// The segment being taken is the first crossed SYN,ACK: its options
+    /// are taken before its arrival ends (`crossing_syn_ack`).
+    Arrived,
+}
+
 /// Whether small segments wait while data is unacknowledged (RFC 9293
 /// section 3.7.4, Nagle).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -485,8 +503,8 @@ pub struct SendCold {
     pub ts_offset: u32,
     /// The first active SYN's offer, if the future setting has changed.
     pub active_ts_offer: SynTimestampOffer,
-    /// Whether the crossed SYN,ACK can still complete Timestamp negotiation.
-    pub crossing_ts_offer: bool,
+    /// The first SYN,ACK crossing this end's SYN.
+    pub crossing: Crossing,
 }
 
 impl SendCold {
@@ -515,7 +533,7 @@ impl SendCold {
         ts_bytes: 0,
         ts_offset: 0,
         active_ts_offer: SynTimestampOffer::Current,
-        crossing_ts_offer: false,
+        crossing: Crossing::Settled,
     };
 }
 
@@ -1478,6 +1496,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         self.reports.pending = false;
         None
+    }
+
+    /// Whether `owe_challenge_ack` at this moment owes the challenge ACK,
+    /// the RFC 5961 section 7 limit not withholding it.
+    #[must_use]
+    pub const fn challenge_ack_due(&self) -> bool {
+        let used = if (self.incarnation.challenge.count == 0)
+            | (sub0(self.now, self.incarnation.challenge.window_ms)
+                >= self.settings.challenge_interval_ms)
+        {
+            0
+        } else {
+            self.incarnation.challenge.count
+        };
+        used < self.settings.challenge_limit
     }
 
     /// Records a challenge ACK if within the RFC 5961 section 7 rate limit.

@@ -708,14 +708,14 @@ fn reg_u64_max_timer_saturation_no_far_alias() {
     );
 }
 
-/// A10 (p1 #6): A pre-SYN `SynSent` row (`send.max == send.iss`) must NOT match
-/// arriving segments before its initial `<SYN>` has been sent (avoiding
-/// 2H H4 + S2 Option A (RFC 9293 §3.10.1 / §3.10.7.3): An active OPEN
-/// creates the TCB for its 4-tuple immediately, so an incoming SYN before our
-/// initial SYN is pulled matches that `SynSent` row as simultaneous open,
-/// seats the real ISS, enters `SynReceived`, and sends `<SYN,ACK>`.
+/// A10 (p1 #6), as ruled on 2026-11-27 (RFC 9293 §3.10.1: an active OPEN
+/// issues its SYN before SYN-SENT exists): a `SynSent` row whose initial
+/// `<SYN>` has not gone (`send.max == send.iss`) takes no segment. An
+/// incoming SYN before our SYN is pulled is `Untaken`; after the pull the
+/// same SYN is a simultaneous open by the SYN-SENT rules: `SynReceived`,
+/// answered with `<SYN,ACK>`.
 #[test]
-fn reg_pre_syn_syn_sent_matches_simultaneous_open_and_seats_iss() {
+fn reg_pre_syn_syn_sent_takes_nothing_until_its_syn_goes() {
     let mut h = make_host(1, RESETS, 16);
     let _ = h.host_call(
         10,
@@ -742,17 +742,15 @@ fn reg_pre_syn_syn_sent_matches_simultaneous_open_and_seats_iss() {
     };
     let incoming_syn = build_seg(&peer_net, 80, 17000, 5000, 0, SYN, 1024, &[]);
     let arrived = h.take(&peer_net, &incoming_syn, Syns::Taken, 15);
-    assert_eq!(
-        arrived,
-        fictionet_layer_tcp::Arrived::Row(0),
-        "H4: pre-SYN SynSent row must match arriving SYN for its 4-tuple"
-    );
-    assert_eq!(h.rows[0].incarnation.state, State::SynReceived);
-    assert!(
-        !h.rows[0].syn_unsent(),
-        "H4: ISS must be seated on simultaneous open before SYN,ACK"
-    );
+    assert_eq!(arrived, fictionet_layer_tcp::Arrived::Untaken);
+    assert_eq!(h.rows[0].incarnation.state, State::SynSent);
     let mut buf = [0u8; 256];
+    let (len, net) = h.pull(&mut buf, 15).expect("must emit SYN");
+    let dec = segment::decode(&net, &buf[..len]).expect("decodes");
+    assert_eq!(dec.fields.flags & (SYN | ACK), SYN);
+    let arrived = h.take(&peer_net, &incoming_syn, Syns::Taken, 15);
+    assert_eq!(arrived, fictionet_layer_tcp::Arrived::Row(0));
+    assert_eq!(h.rows[0].incarnation.state, State::SynReceived);
     let (len, net) = h.pull(&mut buf, 15).expect("must emit SYN,ACK");
     let dec = segment::decode(&net, &buf[..len]).expect("decodes");
     assert_eq!(dec.fields.flags & (SYN | ACK), SYN | ACK);
@@ -5032,10 +5030,13 @@ fn reg_2h_h2_syn_sent_takes_syn_ack_text_and_fin() {
     assert_eq!(after[0].1, 5007, "H2: ACK must cover SYN+text+FIN");
 }
 
-/// 2H H3 (RFC 9293 §3.10.7.4 step 4): Passive SYN-RECEIVED must NOT revert to
-/// LISTEN on a retransmitted SYN+data whose SYN lies before RCV.NXT (trimmed).
+/// 2H H3, as ruled on 2026-11-27 (RFC 9293 §3.10.7.4 fourth check, SYN-RECEIVED:
+/// "If the connection was initiated with a passive OPEN, then return this
+/// connection to the LISTEN state", with no sequence condition): a
+/// retransmitted SYN+data whose text reaches RCV.NXT passes the earlier checks
+/// and returns the passive SYN-RECEIVED row to LISTEN.
 #[test]
-fn reg_2h_h3_passive_syn_received_trimmed_syn_does_not_revert_to_listen() {
+fn reg_2h_h3_passive_syn_received_old_syn_with_text_returns_to_listen() {
     let mut a = make_host(1, RESETS, 8);
     let peer = Network::V4 {
         source: B_IP,
@@ -5062,14 +5063,15 @@ fn reg_2h_h3_passive_syn_received_trimmed_syn_does_not_revert_to_listen() {
     let _ = a.take(&peer, &again, Syns::Taken, 110);
     assert_eq!(
         a.rows[0].incarnation.state,
-        State::SynReceived,
-        "H3: trimmed SYN before RCV.NXT must stay SynReceived (drop silent)"
+        State::Listen,
+        "H3: a SYN reaching the fourth check returns passive SYN-RECEIVED to LISTEN"
     );
 }
 
 /// 2H H4 (RFC 9293 §3.10.1): When a LISTEN row on port 80 and a pre-SYN active
 /// OPEN from local port 80 both exist, an arriving SYN for the active OPEN's
-/// 4-tuple must go to the active row (simultaneous open), not the listener.
+/// 4-tuple never goes to the listener: before the active OPEN's SYN has gone
+/// it is not taken, and after it the active row takes it (simultaneous open).
 #[test]
 fn reg_2h_h4_listener_and_unsent_syn_never_duplicate_pair() {
     let mut a = make_host(2, RESETS, 8);
@@ -5093,6 +5095,13 @@ fn reg_2h_h4_listener_and_unsent_syn_never_duplicate_pair() {
     )
     .expect("connect");
     let syn = build_seg_2h(&peer, 5000, 80, 7000, 0, SYN, 8192, Summary::absent(), &[]);
+    let arrived = a.take(&peer, &syn, Syns::Taken, 100);
+    assert_eq!(arrived, fictionet_layer_tcp::Arrived::Untaken);
+    assert_eq!(a.rows[0].incarnation.state, State::Listen);
+    assert_eq!(a.rows[1].incarnation.state, State::SynSent);
+    let out = drain_2h(&mut a, 100);
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0].2 & (SYN | ACK), SYN);
     let arrived = a.take(&peer, &syn, Syns::Taken, 100);
     assert_eq!(
         arrived,
