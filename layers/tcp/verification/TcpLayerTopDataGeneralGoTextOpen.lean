@@ -1,5 +1,7 @@
 import TcpLayerTopDataGeneralGoTextSpec
 import TcpLayerTopDataGeneralRxBridge
+import TcpLayerTopDataProcText
+import TcpLayerTopDataProcRfc
 
 /-! # The text stage of an accepted segment on a row before the peer's FIN (`TcpLayerTopDataGeneralGoTextOpen`)
 
@@ -55,21 +57,22 @@ theorem text_open_accept {B E : Type}
     (hverd : x.d.verdict = .accept) (hact : x.d.action = .process)
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
     (hwnd : x.d.rcvWnd = c.recv.edge.val - c.recv.next.val)
-    (hq : x.d.queued = boardSeqs (boardOf (lwE.view c6.recv.early.rows) c6.recv.early.len))
+    (hq : x.d.queued = boardSeqs (boardOf (lwE.view c6.early.rows) c6.early.len))
     (hpeer : (peerSyn p).isSome = true)
     (hest : established a (p ++ [.received x]) = true)
-    (hwf : RingWf lwB c.recv.buffer)
-    (hruns : RunsInv lwE c.recv.early c.recv.next.val c.recv.edge.val)
+    (hwf : RingWf lwB c.recv_buffer)
+    (hruns : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
     (hnext_lo : 4294967296 ≤ c.recv.next.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val)
     (hspan : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
     (hedge : c.recv.edge.val < seq.LIMIT.val)
-    (hnot_at_next : ¬ inBoard (boardOf (lwE.view c.recv.early.rows) c.recv.early.len)
+    (hnot_at_next : ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len)
       c.recv.next.val)
     (hrcv : RcvSyncAt lwE c a p) (hbuf : RecvBufAt lwB c a p dl)
     (hearly : RecvEarlyAt lwB lwE c a p)
+    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hrun : arrive.Conn.arrive_text iR iM eR eM c sg bytes = ok c6) :
     ReceiveQueueOk a p x ∧
     RcvSyncAt lwE c6 a (p ++ [.received x]) ∧
@@ -82,7 +85,7 @@ theorem text_open_accept {B E : Type}
   have hfin0' : (sg.flags &&& arrive.FIN) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hseg.flags]; exact hnofin)
   obtain ⟨c', hc', hpost⟩ := arrive_text_nofin_open_bytes_spec lwB lwE c sg bytes hstate hfin0
-    hsyn0 hfin0' hwf hruns hroom hle hedge hnot_at_next hbytes
+    hsyn0 hfin0' hwf hruns hroom hle hedge hnot_at_next hbytes hnoKept
   rw [hrun] at hc'
   obtain rfl := TcpLayerArrive.ok_inj hc'
   have hpost0 := hpost
@@ -106,8 +109,8 @@ theorem text_open_accept {B E : Type}
   obtain ⟨hrcvd, hnxt_rcvd, hsig0, hbytes0⟩ := hbuf
   have hnxt_rcvd' : c.recv.next.val = c.recv.irs.val + 1 + rcvdData a p := by
     rw [hfin0] at hnxt_rcvd; simpa using hnxt_rcvd
-  set b0 := boardOf (lwE.view c.recv.early.rows) c.recv.early.len with hb0
-  set b1 := boardOf (lwE.view c6.recv.early.rows) c6.recv.early.len with hb1
+  set b0 := boardOf (lwE.view c.early.rows) c.early.len with hb0
+  set b1 := boardOf (lwE.view c6.early.rows) c6.early.len with hb1
   have hb0_win : ∀ seg ∈ b0, c.recv.next.val ≤ seg.1 ∧ seg.2 ≤ c.recv.edge.val := hruns.within
   have hb1_win : ∀ seg ∈ b1, c6.recv.next.val ≤ seg.1 ∧ seg.2 ≤ c.recv.edge.val := hruns'.within
   have hq0 := queued_iff_board lwB lwE c a p rs hrs hqu hearly
@@ -136,7 +139,7 @@ theorem text_open_accept {B E : Type}
     hb1_win hb1sub' hq
   have hoct := recvOctets_and_acceptedBytes_snoc_process_nofin a p x rs b0 b1 c.recv.irs.val
     c.recv.next.val c6.recv.next.val c.recv.edge.val
-    (fun q => ringByteAt lwB c.recv.buffer (c.recv.buffer.len.val + (q - c.recv.next.val)))
+    (fun q => ringByteAt lwB c.recv_buffer (c.recv_buffer.len.val + (q - c.recv.next.val)))
     hverd hact hnosyn hnofin hpeer hest hrs hrn hrfd' hrfin' hb0_win hq0 hnxt hwnd hnext_lo hle
     hspan hdlen hsa1 hn_ge hn_le hcov' hstop' hb1_win hb1sub' hq hnxt_rcvd'
     (fun q hin => by
@@ -178,16 +181,16 @@ theorem text_open_accept {B E : Type}
       · rw [hcons1 hu]; omega
     · intro k hk
       dsimp only
-      by_cases hkl : k < c.recv.buffer.len.val
+      by_cases hkl : k < c.recv_buffer.len.val
       · rw [hold k hkl]
         obtain ⟨h1, h2⟩ := hbytes0 k hkl
         refine ⟨?_, hab_mono _ h2⟩
         rw [hpo_old (dl + k) (by omega)]
         exact h1
-      · obtain ⟨j, rfl⟩ : ∃ j, k = c.recv.buffer.len.val + j := ⟨k - c.recv.buffer.len.val, by omega⟩
+      · obtain ⟨j, rfl⟩ : ∃ j, k = c.recv_buffer.len.val + j := ⟨k - c.recv_buffer.len.val, by omega⟩
         have hj : j < c6.recv.next.val - c.recv.next.val := by omega
         obtain ⟨h1, h2⟩ := hpo_new j hj
-        have hidx : rcvdData a p + j = dl + (c.recv.buffer.len.val + j) := by omega
+        have hidx : rcvdData a p + j = dl + (c.recv_buffer.len.val + j) := by omega
         have hbyte := hnew j hj
         rw [hbyte]
         rw [hidx] at h1 h2
