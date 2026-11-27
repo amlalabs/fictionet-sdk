@@ -675,6 +675,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeArrivalRoute
 -- Phase 2 Data: the log-only clauses of a processed row (go_log).
 @[default_target] lean_lib TcpLayerTopDataGeneralGoLog
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAckInputs
 
 -- Phase 2 Data: TcpLayerTopDataGeneralEnvTraceSyn.
 @[default_target] lean_lib TcpLayerTopDataGeneralEnvTraceSyn
