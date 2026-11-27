@@ -2230,6 +2230,7 @@ private theorem step_fresh_open_passive {M Bf Rn Rw Ow : Type} {mem : memory.Mem
         rx_ack_window_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         rx_urgent_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         early_above_next := fun hft => by rw [hr'_st] at hft; exact False.elim hft
+        kept_fin_backed := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         rx_urgent_floor := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         agreed_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         our_syns_ws := fun _ s1 hs1 => by rw [hinc_proto] at hs1; cases hs1
@@ -3208,6 +3209,14 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
         rx_ack_window_sync := fun _ => by rw [hinc_proto, hr'_hrx]; rfl
         rx_urgent_sync := fun _ hns => False.elim (hns hr'_st)
         early_above_next := fun _ r hr => by rw [hr'_el] at hr; simp [TcpLayerSackInv.boardOf] at hr
+        kept_fin_backed := fun _ queued => by
+          have empty : keptPeerFin row' = none := (keptPeerFin_none_iff row').mpr (by
+            rintro ⟨_, lower, upper⟩
+            rw [hr'_rnxt] at lower
+            rw [hr'_redg] at upper
+            omega)
+          rw [empty] at queued
+          cases queued
         rx_urgent_floor := fun _ hns => False.elim (hns hr'_st)
         agreed_sync := fun _ hns => False.elim (hns hr'_st)
         our_syns_ws := fun _ s1 hs1 => by rw [hinc_proto] at hs1; cases hs1
