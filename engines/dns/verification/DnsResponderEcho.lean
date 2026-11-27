@@ -1,5 +1,6 @@
 import DnsResponderBare
 import DnsEncFlat
+import DnsNameRun
 
 /-! # The question a reply echoes, against `rfc/dns`
 
@@ -307,5 +308,131 @@ theorem expand_flat (m : Slice U8) (dst : Usize) (hm : m.length + 65600 ≤ Usiz
         (by simp [Slice.length] at hle'; omega) (by simp [Slice.length] at hroom'; omega)
       rw [show dst.val + (len.val + (l.length + 1)) = dst.val + len.val + (l.length + 1) by omega, this]
       congr 1; omega
+
+/-! ## The first question of a query that decodes -/
+
+/-- The questions `Dns.decodeWith` keeps are those its question decoder reads
+right after the header, with no prior names. -/
+theorem decodeWith_questions (opq : Bool) (b : Dns.Bytes) (m : Dns.Message)
+    (h : Dns.decodeWith opq b = .ok m) :
+    ∃ p t, Dns.decodeQuestions b (Dns.be16 b 4) [] 12 = .ok (m.question, p, t) := by
+  unfold Dns.decodeWith at h
+  by_cases hl : b.length < 12
+  · rw [ite_eq_left hl] at h; cases h
+  rw [ite_eq_right hl] at h
+  obtain ⟨⟨qs, p1, t1⟩, hq, h⟩ := DnsResponderOverflow.except_bind_ok h
+  obtain ⟨⟨an, p2, t2⟩, -, h⟩ := DnsResponderOverflow.except_bind_ok h
+  obtain ⟨an', -, h⟩ := DnsResponderOverflow.except_bind_ok h
+  obtain ⟨⟨ns, p3, t3⟩, -, h⟩ := DnsResponderOverflow.except_bind_ok h
+  obtain ⟨ns', -, h⟩ := DnsResponderOverflow.except_bind_ok h
+  obtain ⟨⟨ar, p4, t4⟩, -, h⟩ := DnsResponderOverflow.except_bind_ok h
+  by_cases ho : Dns.optCount ar > 1
+  · simp [ho] at h; cases h
+  simp only [ho, ↓reduceIte] at h
+  by_cases hp : p4 ≠ b.length
+  · simp [hp] at h
+  simp only [hp, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
+  subst h
+  exact ⟨p1, t1, hq⟩
+
+/-- RFC 1035 4.1.2, 4.1.4: the first question of a message that decodes is
+written in full right after the header (no name precedes it, so it holds no
+pointer): its name's octets sit at offset 12 as `Name.flat`, within the
+message, and the name is valid. -/
+theorem first_name_flat (b : Dns.Bytes) (q0 : Dns.Question) (e : Nat) (t : Dns.Table)
+    (h : Dns.decodeQuestion b [] 12 = .ok (q0, e, t)) :
+    Dns.Wire.At b 12 q0.qname.flat ∧ 12 + q0.qname.flat.length ≤ b.length ∧ q0.qname.Valid := by
+  unfold Dns.decodeQuestion at h
+  obtain ⟨⟨n, e1, t1⟩, hn, h⟩ := DnsResponderOverflow.except_bind_ok h
+  have hq : q0.qname = n := by
+    by_cases h4 : e1 + 4 > b.length
+    · simp [h4, throw, throwThe, MonadExceptOf.throw] at h
+    · simp only [h4, ↓reduceIte, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+      rw [← h.1]
+  rw [hq]
+  unfold Dns.decodeName at hn
+  obtain ⟨⟨ls, tpos, tail, e2⟩, hr, hn⟩ := DnsResponderOverflow.except_bind_ok hn
+  have hwl : Dns.Name.wireLength (ls.map Prod.snd ++ tail) ≤ 255 ∧ n = ls.map Prod.snd ++ tail := by
+    by_cases hw : Dns.Name.wireLength (ls.map Prod.snd ++ tail) > 255
+    · simp [hw, throw, throwThe, MonadExceptOf.throw] at hn
+    · simp only [hw, ↓reduceIte, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hn
+      exact ⟨by omega, hn.1.symm⟩
+  obtain ⟨htl, hpe, hel, hsl⟩ := DnsEncFlat.readLabels_nil b (b.length - 12) b.length 12 (le_refl _)
+    (le_refl _) hr
+  subst htl
+  rw [List.append_nil] at hwl
+  obtain ⟨hwl, rfl⟩ := hwl
+  have hlen : (Dns.Name.flat (ls.map Prod.snd)).length = e2 - 12 := by
+    rw [← hsl]; simp [Dns.slice]; omega
+  obtain ⟨hvl, -⟩ := DnsNameRun.readLabels_valid b [] b.length (le_refl _) (by simp)
+    (b.length - 12) 12 rfl ls tpos [] e2 hr
+  refine ⟨⟨b.drop e2, ?_⟩, by omega, ?_, hwl⟩
+  · have hd : b.drop e2 = (b.drop 12).drop (e2 - 12) := by
+      rw [List.drop_drop]; congr 1; omega
+    rw [← hsl, Dns.slice, hd, List.take_append_drop]
+  · intro l hl
+    simp only [List.mem_map] at hl
+    obtain ⟨x, hx, rfl⟩ := hl
+    exact hvl x hx
+
+/-- The first question the reader kept, for a query that decodes with at
+least one question: its name starts right after the header, its QTYPE and
+QCLASS are the decoded question's, and the name is written there in full. -/
+theorem first_asked (query : Slice U8) (m : Dns.Message)
+    (hd : Dns.decodeLenient (wireOf query.val) = .ok m) (Q : responder.read.Query)
+    (evs : List fictionet_proto_dns.dns_message.Event) (hk : DnsResponderRead.Kept Q evs)
+    (hev : ∃ h evsQ evsAn evsNs evsAr,
+      evs = .Header h :: (evsQ ++ evsAn ++ evsNs ++ evsAr) ∧
+      DnsMessage.QuestionsMatch query evsQ m.question ∧
+      (∀ qev rest, evsQ = .Question qev :: rest → qev.name.wire.start.val = 12) ∧
+      DnsMessage.RecordsMatch query .Answer evsAn (m.answer.map .rr) ∧
+      DnsMessage.RecordsMatch query .Authority evsNs (m.authority.map .rr) ∧
+      DnsMessage.RecordsMatch query .Additional evsAr m.additional)
+    (q0 : Dns.Question) (qs : List Dns.Question) (hq : m.question = q0 :: qs) :
+    ∃ asked, Q.first = some asked ∧ asked.name.start.val = 12 ∧
+      asked.kind.val = q0.qtype.val ∧ asked.class.val = q0.qclass.val ∧
+      Dns.Wire.At (wireOf query.val) 12 q0.qname.flat ∧
+      12 + q0.qname.flat.length ≤ query.length ∧ q0.qname.Valid := by
+  obtain ⟨h, evsQ, evsAn, evsNs, evsAr, hevs, hqm, hhead, -, -, -⟩ := hev
+  rw [hq] at hqm
+  cases evsQ with
+  | nil => simp [DnsMessage.QuestionsMatch] at hqm
+  | cons e rest =>
+    cases e with
+    | Header _ => simp [DnsMessage.QuestionsMatch] at hqm
+    | Record _ _ => simp [DnsMessage.QuestionsMatch] at hqm
+    | Question qev =>
+      simp only [DnsMessage.QuestionsMatch] at hqm
+      obtain ⟨hk1, hc1, -, -, -, -⟩ := hqm
+      have hs12 := hhead qev rest rfl
+      have hfirst : DnsResponderRead.firstAsked evs = some ⟨qev.name.wire, qev.kind, qev.class⟩ := by
+        rw [hevs]
+        simp [DnsResponderRead.firstAsked, List.findSome?_cons]
+      obtain ⟨p, t, hqs⟩ := decodeWith_questions true _ m hd
+      rw [hq] at hqs
+      have hfirstq : ∃ e t', Dns.decodeQuestion (wireOf query.val) [] 12 = .ok (q0, e, t') := by
+        cases hc : Dns.be16 (wireOf query.val) 4 with
+        | zero =>
+          rw [hc] at hqs
+          simp [Dns.decodeQuestions, pure, Except.pure] at hqs
+        | succ k =>
+          rw [hc] at hqs
+          simp only [Dns.decodeQuestions, Bind.bind, Except.bind] at hqs
+          cases hd1 : Dns.decodeQuestion (wireOf query.val) [] 12 with
+          | error _ => rw [hd1] at hqs; cases hqs
+          | ok r =>
+            obtain ⟨q', e', t'⟩ := r
+            rw [hd1] at hqs
+            simp only at hqs
+            cases hd2 : Dns.decodeQuestions (wireOf query.val) k t' e' with
+            | error _ => rw [hd2] at hqs; cases hqs
+            | ok r2 =>
+              rw [hd2] at hqs
+              simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq, List.cons.injEq] at hqs
+              exact ⟨e', t', by rw [hqs.1.1]⟩
+      obtain ⟨e, t', hdq⟩ := hfirstq
+      obtain ⟨hat, hle, hv⟩ := first_name_flat _ q0 e t' hdq
+      refine ⟨⟨qev.name.wire, qev.kind, qev.class⟩, by rw [hk.1, hfirst], hs12, hk1, hc1, hat, ?_, hv⟩
+      simpa [wireOf, Slice.length] using hle
 
 end DnsResponderEcho
