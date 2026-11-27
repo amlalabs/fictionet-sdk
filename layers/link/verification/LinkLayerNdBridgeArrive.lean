@@ -214,7 +214,7 @@ private theorem solicited_non_assigned_spec {c : _root_.Link.Calls.Config}
     (hidx_ne : ∀ j < idx.val, ∀ o, s.nd.own.val[j]? = some o → o.address ≠ target)
     (hidx_lt : idx.val < s.nd.own_len.val → ∃ o, s.nd.own.val[idx.val]? = some o ∧ o.address = target)
     (hnot_ass : ∀ o, idx ≠ s.nd.own_len → s.nd.own.val[idx.val]? = some o → o.state ≠ .Assigned)
-    (hup_len : s.owed_up_len.val ≤ 16)
+    (hup_len : s.owed_up_len.val ≤ 32)
     (hcarries : _root_.Link.Calls.CarriesNd b f ip icmp)
     (hrecog : c.station.recog.Recognizes f.dst)
     (hident : _root_.Link.Nd.Host.Identifies q.nd.own (fun _ => false) ip.dst)
@@ -330,9 +330,9 @@ private theorem solicited_non_assigned_spec {c : _root_.Link.Calls.Config}
         have hown_val_s : s'.nd.own.val =
             s.nd.own.val.set idx.val { o with dad := { o.dad with received := 1#u32 }, state := .Duplicate, deadline := core.num.U64.MAX } := by
           rw [hown_val', hs_dad_own, List.set_set]
-        have hup_ring_s : (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 16).map readOwedUp =
+        have hup_ring_s : (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32).map readOwedUp =
             _root_.Link.Calls.pushOwedUp (some 16)
-              ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 16).map readOwedUp)
+              ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
               [readOwedUp (OwedUp.Address (.Duplicate o.address false))] := by
           simpa [s_dad, o_dad] using hup_ring'
         obtain ⟨hends, hdis, ht_b, ht_a, ha_a, inv'⟩ :=
@@ -635,7 +635,7 @@ private theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
       dsimp only
       rw [hexp_ok, Std.bind_ok]
       have hs_e_now : s_e.now = s.now := by rw [hs_e_eq]
-      have hs_e_up : s_e.owed_up_len.val ≤ 16 := inv_e.owed_up_len_le
+      have hs_e_up : s_e.owed_up_len.val ≤ 32 := inv_e.owed_up_len_le
       have hs_e_quiesc : TimersQuiescent s_e := by
         unfold TimersQuiescent at hquiesc ⊢; rw [hs_e_eq]; exact hquiesc
       have hident_e : _root_.Link.Nd.Host.Identifies q_e.nd.own (fun _ => false) ip.dst := by

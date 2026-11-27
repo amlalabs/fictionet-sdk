@@ -100,7 +100,7 @@ def Link.new
       let n ←
         nd.Nd.new memoryMemoryInst seed arenas.own arenas.neighbours6
           arenas.routers6
-      let a1 := Array.repeat 16#usize NOTHING_UP
+      let a1 := Array.repeat 32#usize NOTHING_UP
       let (s, as_mut_back) ←
         memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
           arenas.neighbours
