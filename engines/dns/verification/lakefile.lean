@@ -144,3 +144,6 @@ package engineDns where
 -- The three replies finish sends (whole, without other addresses, header and
 -- question with TC) against Dns.Truncation.
 @[default_target] lean_lib DnsResponderTrunc
+-- Server::finish on a staged reply: the flag word, emit through the codec's
+-- encoder, the sizes against the channel.
+@[default_target] lean_lib DnsResponderFinish
