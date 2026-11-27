@@ -46,7 +46,10 @@ namespace TcpLayerTopRowRecovery
 * `handoff_sync`: with nothing outstanding, a first segment still held by
   the layer below (`FirstHandoff.Deferred`) is the spec's deferred RTO origin
   at SND.UNA, started at `una_since` with the counted expiries as the native
-  count; with no hand-off pending there is no deferred origin. -/
+  count; with no hand-off pending there is no deferred origin.
+* `syn_resent_timeout`: a SYN-SENT row whose initial SYN was sent more than
+  once is in timeout recovery, so the native window after the handshake is
+  one segment (RFC 5681 section 3.1, RFC 6298 section 5.7). -/
 structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
   newreno_sync : HasFourTuple row.state → row.send.iss.val < row.send.max.val →
     (∀ e, newRenoRecoveryEnd inc.agreed (entries inc.log) = some e →
@@ -80,6 +83,9 @@ structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : P
           min (retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val))
             U8.max) ∧
     (row.retrans.first_handoff = .None → deferredRtoOrigin inc.agreed (entries inc.log) = none)
+  syn_resent_timeout : row.state = .SynSent →
+    1 < ((ourSyns inc.proto).filter (·.isInitialSyn)).length →
+    row.congestion.recovery = .Timeout
 
 /-! ## Consumer forms -/
 
@@ -400,6 +406,14 @@ theorem rtoRecoveryPoint_snoc_timer (a : Agreed) (tr : List (Entry Msg)) (t : Na
 
 /-! ## Appending quiet entries -/
 
+theorem ourSyns_snoc_quiet (tr : List (Entry Msg)) (e : Entry Msg) (q : Quiet e) :
+    ourSyns (proj (tr ++ [e])) = ourSyns (proj tr) := by
+  rcases q.1 with hn | ⟨t, rfl⟩
+  · rw [proj_snoc_none tr e hn]
+  · rw [proj_snoc_cwnd]
+    unfold ourSyns txs
+    simp [List.filterMap_append, Event.tx?]
+
 /-- A function of the log that every quiet entry leaves unchanged is
 unchanged by a run of them. -/
 theorem append_quiet_of_snoc {β : Type} (f : List (Entry Msg) → β)
@@ -448,9 +462,11 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     (count : row'.retrans.retransmissions = row.retrans.retransmissions)
     (handoff : row'.retrans.first_handoff = row.retrans.first_handoff)
     (agreed : inc'.agreed = inc.agreed)
-    (log : entries inc'.log = entries inc.log ++ es) (quiet : ∀ e ∈ es, Quiet e) :
+    (log : entries inc'.log = entries inc.log ++ es) (quiet : ∀ e ∈ es, Quiet e)
+    (synSent : row'.state = .SynSent → row.state = .SynSent)
+    (recovery : row'.congestion.recovery = row.congestion.recovery) :
     RowRecovery row' inc' := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro hf hsyn
     rw [agreed, log, append_quiet_of_snoc _ (newRenoRecoveryEnd_snoc_quiet inc.agreed) _ _ quiet,
       una, smax, recover]
@@ -487,6 +503,13 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     obtain ⟨p1, _, p3⟩ := rto_append_quiet inc.agreed (entries inc.log) es quiet _ hpos
     rw [agreed, log, p1, p3]
     exact ⟨o, ho, hseq, htime, rfl, hcount⟩
+  · intro hst hsyns
+    have hs : ourSyns inc'.proto = ourSyns inc.proto := by
+      change ourSyns (proj (entries inc'.log)) = ourSyns (proj (entries inc.log))
+      rw [log, append_quiet_of_snoc (fun tr => ourSyns (proj tr)) ourSyns_snoc_quiet _ _ quiet]
+    rw [hs] at hsyns
+    rw [recovery]
+    exact h.syn_resent_timeout (synSent hst) hsyns
 
 /-- **A retransmission timeout with data outstanding.** The native backoff
 (`congestion::timeout` / `cubic_timeout`) sets `recover` to SND.MAX - 1 and
@@ -509,11 +532,12 @@ theorem RowRecovery.backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
         (UInt32.ofNat row.send.una.val)) U8.max)
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ .timerExpired t :: es)
-    (quiet : ∀ e ∈ es, Quiet e) (flight : row.send.una.val < row.send.max.val) :
+    (quiet : ∀ e ∈ es, Quiet e) (flight : row.send.una.val < row.send.max.val)
+    (timeout : row'.congestion.recovery = .Timeout) :
     RowRecovery row' inc' := by
   have hlog : entries inc'.log = (entries inc.log ++ [.timerExpired t]) ++ es := by
     rw [log]; simp
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro _ _
     have hend : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
         some (UInt32.ofNat row.send.max.val) := by
@@ -572,6 +596,8 @@ theorem RowRecovery.backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
   · intro _ hidle
     rw [una, smax] at hidle
     exact absurd (congrArg UScalar.val hidle) (Nat.ne_of_lt flight)
+  · intro _ _
+    exact timeout
 
 /-- **A row before its SYN is sent.** No Limited Transmit octets, nothing
 outstanding, no first segment held below TCP: a fresh OPEN, a LISTEN row. -/
@@ -580,8 +606,9 @@ theorem RowRecovery.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Ms
     (limited : limitedSent inc.agreed (entries inc.log) = 0)
     (idle : row.send.max.val ≤ row.send.una.val)
     (handoff : row.retrans.first_handoff = .None)
-    (noOrigin : deferredRtoOrigin inc.agreed (entries inc.log) = none) : RowRecovery row inc := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    (noOrigin : deferredRtoOrigin inc.agreed (entries inc.log) = none)
+    (once : ((ourSyns inc.proto).filter (·.isInitialSyn)).length ≤ 1) : RowRecovery row inc := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro _ syn
     omega
   · intro _ _ _ _
@@ -594,6 +621,8 @@ theorem RowRecovery.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Ms
   · intro _ _
     rw [handoff]
     exact ⟨fun held => (by cases held), fun _ => noOrigin⟩
+  · intro _ more
+    omega
 
 /-! ## A received segment -/
 
@@ -1413,13 +1442,15 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     (handoff : row'.retrans.first_handoff = .Deferred)
     (fresh : row.retrans.first_handoff = .None)
     (agreed : inc'.agreed = inc.agreed)
-    (log : entries inc'.log = entries inc.log ++ [.lowerDeferred t (UInt32.ofNat row.send.una.val) syn]) :
+    (log : entries inc'.log = entries inc.log ++ [.lowerDeferred t (UInt32.ofNat row.send.una.val) syn])
+    (synSent : row'.state = .SynSent → row.state = .SynSent)
+    (recovery : row'.congestion.recovery = row.congestion.recovery) :
     RowRecovery row' inc' := by
   have hp : inc'.proto = inc.proto := by
     change proj (entries inc'.log) = proj (entries inc.log)
     rw [log, proj_snoc_lowerDeferred]
   have hf : earliestOutstanding inc.agreed (proj (entries inc.log)) = none := flight
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro hf' hsyn
     have hn : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
         newRenoRecoveryEnd inc.agreed (entries inc.log) := by
@@ -1459,6 +1490,40 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
       fun held => by cases held⟩
     simp [count, retransmissionTimeouts_snoc_lowerDeferred inc.agreed _ t
       (UInt32.ofNat row.send.una.val) syn hf hnone]
+  · intro hst hsyns
+    rw [hp] at hsyns
+    rw [recovery]
+    exact h.syn_resent_timeout (synSent hst) hsyns
+
+/-! ## `syn_resent_timeout` producers -/
+
+/-- OPEN: a log with at most one initial SYN sent. -/
+theorem synResentTimeout_of_once {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (once : ((ourSyns inc.proto).filter (·.isInitialSyn)).length ≤ 1) :
+    row.state = .SynSent → 1 < ((ourSyns inc.proto).filter (·.isInitialSyn)).length →
+      row.congestion.recovery = .Timeout := by
+  intro _ more
+  omega
+
+/-- A SYN retransmission: the row is in timeout recovery (the backoff that
+armed the resend set it, `congestion::timeout`). -/
+theorem synResentTimeout_of_timeout {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (timeout : row.congestion.recovery = .Timeout) :
+    row.state = .SynSent → 1 < ((ourSyns inc.proto).filter (·.isInitialSyn)).length →
+      row.congestion.recovery = .Timeout :=
+  fun _ _ => timeout
+
+/-- A step that keeps the recovery state and the SYNs sent. -/
+theorem synResentTimeout_of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (h : RowRecovery row inc) (synSent : row'.state = .SynSent → row.state = .SynSent)
+    (recovery : row'.congestion.recovery = row.congestion.recovery)
+    (syns : ourSyns inc'.proto = ourSyns inc.proto) :
+    row'.state = .SynSent → 1 < ((ourSyns inc'.proto).filter (·.isInitialSyn)).length →
+      row'.congestion.recovery = .Timeout := by
+  intro hst more
+  rw [syns] at more
+  rw [recovery]
+  exact h.syn_resent_timeout (synSent hst) more
 
 #print axioms RowRecovery.newreno
 #print axioms RowRecovery.retry
@@ -1477,5 +1542,9 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
 #print axioms rto_sync_sent
 #print axioms RowRecovery.retryDeferred
 #print axioms RowRecovery.lowerDeferred
+#print axioms ourSyns_snoc_quiet
+#print axioms synResentTimeout_of_once
+#print axioms synResentTimeout_of_timeout
+#print axioms synResentTimeout_of_same
 
 end TcpLayerTopRowRecovery
