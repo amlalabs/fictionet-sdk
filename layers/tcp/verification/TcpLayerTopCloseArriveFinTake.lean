@@ -2,6 +2,7 @@ import TcpLayerTopCloseArriveFinStep
 import TcpLayerTopHandshakeTakeRow
 import TcpLayerTopDataGeneralPredictedFall
 import TcpLayerTopDataGeneralRowWith
+import TcpLayerTopDataGeneralGoTextOpen
 
 /-! # Phase 3 (close): the take path of a FIN segment to `arrive_fin`
 
@@ -95,6 +96,99 @@ theorem take_general_established_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memor
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr := by
   take_row_proof hst2
+
+open TcpProtoSpec TcpLayerTopDataRing TcpLayerSackInv in
+/-- When the selected advancing ACK reaches a backed-FIN receive, the
+native host writes back the exact row selected by the capped text. -/
+theorem take_general_advancing_ack_backed_fin {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    {s s2 : Tcp M Bf Rn Rw Ow} {net : fictionet_proto_tcp.segment.Network}
+    {bytes : Slice U8} {sy : Syns} {ce : Bool} {now now1 : U64}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {at_ : Usize}
+    {original c final : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
+    {ends : conn.Ends} {wr present : Bool} {ecr : U32} {reply : arrive.Reply}
+    {ack position textPosition : U64} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    (take : TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 original back ends wr present ecr)
+    (write : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s2.rows at_ = ok (some original, back))
+    (space : ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true))
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv (bufLaw laws) (runsLaw laws) c a p rs)
+    (established : c.state = .Established)
+    (ready : TcpLayerTopDataGeneralRowWith.rowTick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst original now1 = ok c)
+    (endpoints : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
+    (arrival : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst original s2.key decoded sg bytes net
+      decoded.fields.source_port decoded.fields.destination_port ce now1 = ok (reply, final))
+    (noRst : (Flags.ofNat sg.flags.val).rst = false)
+    (stamp : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
+    (checks : TcpLayerTopDataGeneralOpenBranch.ChecksPass mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg)
+    (noSyn : (Flags.ofNat sg.flags.val).syn = false) (hasAck : (Flags.ofNat sg.flags.val).ack = true)
+    (liftAck : seq.lift_seq c.send.una sg.ack = ok ack)
+    (advancing : c.send.una.val < ack.val) (sent : ack.val ≤ c.send.max.val)
+    (ring : RingWf (bufLaw laws) c.recv_buffer)
+    (runs : RunsInv (runsLaw laws) c.early c.recv.next.val
+      (min c.recv.edge.val (c.recv.next.val +
+        (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (kept : TcpLayerArrive.KeptFin c) (edge : c.recv.edge.val < seq.LIMIT.val)
+    (backed : ∃ held ∈ boardOf ((runsLaw laws).view c.early.rows) c.early.len,
+      held.2 = c.recv_cold.early_fin.val)
+    (fresh : c.recv.fin = false)
+    (lifted : seq.lift_seq c.recv.next sg.seq = ok position)
+    (textLifted : position + core.convert.num.FromU64Bool.from ((sg.flags &&& arrive.SYN) != 0#u8) =
+      ok textPosition)
+    (inOrder : textPosition.val ≤ c.recv.next.val)
+    (newText : c.recv.next.val - textPosition.val < sg.text.val)
+    (noFin : (sg.flags &&& arrive.FIN) = 0#u8) (noUrg : (sg.flags &&& arrive.URG) = 0#u8)
+    (fit : sg.at.val + sg.text.val ≤ bytes.length) :
+    let after : Tcp M Bf Rn Rw Ow := { s2 with
+      rows := back (some final)
+      reports_owed := final.reports.pending || s2.reports_owed }
+    Tcp.take_general mem s net bytes sy ce now = ok (.Row at_, after) ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row after.rows at_ = ok (some final) ∧
+      ((final.state = .Established ∧ final.recv.fin = false ∧
+          final.recv_cold.early_fin = c.recv_cold.early_fin ∧
+          final.recv.next.val < c.recv_cold.early_fin.val ∧
+          ∃ held ∈ boardOf ((runsLaw laws).view final.early.rows) final.early.len,
+            held.2 = c.recv_cold.early_fin.val) ∨
+        (final.state = .CloseWait ∧ final.recv.fin = true ∧
+          final.recv.next.val = c.recv_cold.early_fin.val + 1 ∧ final.early.len = 0#usize ∧
+          final.ack_owed = true ∧ final.owes = true ∧
+          ∃ beforeFin,
+            TcpLayerTopCloseArriveTextSpec.BackedFinReceiveBytes
+              (bufLaw laws) (runsLaw laws) c beforeFin sg bytes textPosition ∧
+            final.recv_buffer = beforeFin.recv_buffer)) := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, quiet, outcome⟩ :=
+    TcpLayerTopDataGeneralGoTextOpen.arrive_row_advancing_ack_backed_fin_cases
+      (bufLaw laws) (runsLaw laws) s2.key env established ready endpoints arrival noRst stamp checks
+      noSyn hasAck liftAck advancing sent ring runs kept edge backed fresh lifted textLifted
+      inOrder newText noFin noUrg fit
+  have live : final.state = .Established ∨ final.state = .CloseWait :=
+    outcome.imp And.left And.left
+  obtain ⟨tos, readTos⟩ := TcpLayerTopDataTake.conn_tx_tos_spec
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    final 0#u64 0#u64 arrive.RST
+  have marks : ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst final tos final.hop_limit := by
+    refine ⟨?_, fun _ => ⟨readTos, rfl⟩⟩
+    intro slot
+    change final.state = .Closed ∨ final.state = .Listen at slot
+    rcases live with h | h <;> simp [h] at slot
+  obtain ⟨_, read⟩ := laws.rows.2.1 s2.rows at_ original back write final
+  refine ⟨(take.2 space reply final tos final.hop_limit arrival marks).1 quiet, ?_, ?_⟩
+  · dsimp only
+    rw [read]
+    simp
+  · refine outcome.imp id ?_
+    rintro ⟨closed, done, next, cleared, owed, owes, _, _, _, beforeFin, octets, ringFrame⟩
+    exact ⟨closed, done, next, cleared, owed, owes, beforeFin, octets, ringFrame⟩
+
+#print axioms take_general_advancing_ack_backed_fin
 
 /-- `Tcp.take_general` for a segment selecting a FinWait1 row: the host after it holds the row `arrive_row_with`
 leaves (or the queue-full `Untaken`). -/
