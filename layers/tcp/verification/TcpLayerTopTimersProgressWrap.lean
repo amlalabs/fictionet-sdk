@@ -948,6 +948,7 @@ theorem prepare_first_fresh_offer
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok false)
     (plan : output.Plan) (planned : TcpLayerTopTimersWake.planOf mem row = ok (.Segment plan))
+    (noRestart : TcpLayerTopTimersProgress.NoIdlePlanRestart mem row (effNow s now) plan)
     (fresh : plan.seq < row.send.max →
       ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = false)
     (built : output.Built) (len : Usize)
@@ -966,7 +967,7 @@ theorem prepare_first_fresh_offer
   intro r es nextRow after
   obtain ⟨offered, kept, nextSlot, atEvents, timed⟩ :=
     TcpLayerTopTimersProgress.offer_fresh_records mem now relation slot mutable notDue owes noReset
-      seated plan planned fresh built len encoded length
+      seated plan planned noRestart fresh built len encoded length
   obtain ⟨size, observed, inside, _⟩ := slot
   have sameCount := TcpLayerScoreboard.ok_inj (observed.symm.trans counted)
   subst size
