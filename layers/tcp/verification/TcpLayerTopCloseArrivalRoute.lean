@@ -2,6 +2,7 @@ import TcpLayerTopCloseArriveTimeWait
 import TcpLayerTopCloseCall
 import TcpLayerTopCloseAbort
 import TcpLayerTopClosePullStep
+import TcpLayerTopHandshakeArriveBase
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -9,6 +10,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopCloseSpec TcpLayerTopCloseArriveTwClassify
 open TcpLayerTopCloseArriveTimeWait
+open TcpLayerTopHandshakeArriveBase TcpLayerTopCloseArriveCommon
 
 set_option autoImplicit false
 
@@ -121,6 +123,52 @@ theorem arrive_phase_three {M Bf Rn Rw Ow : Type}
     all_goals simp [state, IsClosingState] at closing
   · subst hasFin
     exact inputs.peer_fin i row selected openRow
+
+/-- A selected close arrival uses the decoded group verdict before touching a row. -/
+theorem arrive_close_transport {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (b : Bl)
+    (rel : TcpTopRel mem laws config key s l h) (phase : IsPhase3Arrival mem s b)
+    (unicast : DestinationUnicast b → ArriveObl mem laws config key s l h now b) :
+    ArriveObl mem laws config key s l h now b := by
+  obtain ⟨i, row, hasFin, target, _⟩ := phase
+  obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, hb, addresses, network, datagram, decode,
+    _, _, _, _, _⟩ := target
+  subst b
+  obtain ⟨src', dst', net', bytes', _, _, input, addresses', network', datagram',
+    _, _, inputBytes, inputLocal, broadcast, _, pairNet, below, clockOnly, _⟩ :=
+      arrive_transport_setup mem proto dg h
+  rw [addresses] at addresses'
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective addresses')
+  rw [network] at network'
+  obtain rfl := Option.some.inj (Result.ok_injective network')
+  rw [datagram] at datagram'
+  obtain rfl := Result.ok_injective datagram'
+  cases group : input.facts.broadcastDestination with
+  | true =>
+      obtain ⟨eff, clock, effVal, _, _⟩ := TcpLayerTopHandshakeSpecs.step_clock_spec mem s now
+      have hostTime : ∀ event ∈ toHostLog l, ∀ time, event.time = some time →
+          time ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+        intro event member time recorded
+        have before := rel.clock_inv.host_time_le event member time recorded
+        rw [rel.clock_inv.clock_eq] at before
+        exact Nat.le_trans before (Nat.le_max_right _ _)
+      obtain ⟨seg, wire, _⟩ := TcpLayerCalls.decode_received_rfc_detailed net bytes (.Ok decoded) decode
+      have received : Received (TcpSegmentRfc.netOf net) (tcpOcts bytes.val) (.accept seg) := by
+        cases net <;> exact wire
+      exact arrive_transport_group now eff proto dg src dst net bytes input seg rel effVal
+        hostTime (clockOnly s now eff group clock) group inputBytes inputLocal pairNet below received
+  | false =>
+      apply unicast
+      intro p d s' d' n' transport readAddr readNetwork
+      cases transport
+      rw [addresses] at readAddr
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective readAddr)
+      rw [network] at readNetwork
+      obtain rfl := Option.some.inj (Result.ok_injective readNetwork)
+      exact broadcast.symm.trans group
 
 /-- Assemble the close phase once its remaining receive producers are given. -/
 theorem phase_three_close {M Bf Rn Rw Ow : Type}

@@ -44,6 +44,15 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveCommon
 
+/-- The decoded transport destination passed the native group filter. -/
+def DestinationUnicast (b : Bl) : Prop :=
+  ∀ proto dg src dst net, b = .Upward (.Transport proto dg) →
+    fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+    network_of src dst = ok (some net) →
+    (dg.directed_broadcast ||
+      (match dg.link with | .Unicast => false | _ => true) ||
+      (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false
+
 theorem withPrefix_snoc_local (p : List Event) (e : Event) :
     withPrefix (p ++ [e]) = withPrefix p ++ [(p, e)] := by
   have haux : ∀ acc xs, withPrefixAux acc (xs ++ [e]) = withPrefixAux acc xs ++ [(acc ++ xs, e)] := by
