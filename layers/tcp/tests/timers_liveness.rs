@@ -1413,6 +1413,131 @@ fn ece_echo_stream_does_not_starve_retransmission() {
     );
 }
 
+/// An app-limited ACK leaves CUBIC at the loss window. A later ECE can
+/// hold the armed timer while the next first send still waits on the link.
+#[cfg(feature = "cubic")]
+#[test]
+fn same_ack_ece_keeps_the_deferred_first_data_retry() {
+    use fictionet_core::layer::Layer;
+    use fictionet_layer_tcp::{Algorithm, Ecn, FirstHandoff};
+    use fictionet_proto_tcp::segment::{Outgoing, Summary, encode};
+
+    let mut w = World::new(16384, 16384, 10);
+    w.now = 1000;
+    w.open();
+    w.a.rows[0].set_ecn(true);
+    w.b.rows[0].set_ecn(true);
+    w.a.rows[0].set_congestion_control(Algorithm::Cubic);
+    w.run(1100, &mut never);
+    assert_eq!(w.a.rows[0].incarnation.agreed.ecn, Ecn::On);
+
+    w.a.rows[0].send(&[1; 100]).unwrap();
+    let sent = w.now;
+    let mut lost = false;
+    w.run(sent + 50, &mut |segment, _| {
+        if segment.dir == Dir::AtoB && segment.len > 0 && !lost {
+            lost = true;
+            true
+        } else {
+            false
+        }
+    });
+    assert!(lost);
+    let rto = w.a.rows[0].incarnation.timers.retransmit;
+    assert_ne!(rto, FAR);
+    w.run(rto + 150, &mut never);
+    let row = &w.a.rows[0];
+    assert_eq!(row.incarnation.send.una, row.incarnation.send.max);
+    assert_eq!(
+        row.incarnation.congestion.cwnd,
+        row.incarnation.congestion.mss
+    );
+    assert_eq!(row.incarnation.ecn.reduced_until, row.incarnation.send.max);
+
+    w.a.rows[0].send(&[2; 10]).unwrap();
+    w.run(w.now + 150, &mut never);
+    let row = &w.a.rows[0];
+    assert_eq!(row.incarnation.send.una, row.incarnation.send.max);
+    assert_eq!(
+        row.incarnation.congestion.cwnd,
+        row.incarnation.congestion.mss
+    );
+    assert!(row.incarnation.send.max > row.incarnation.ecn.reduced_until);
+    assert!(!row.incarnation.ecn.timer_hold);
+
+    w.a.rows[0].set_r2(500);
+    let handoff = w.now + 1;
+    w.a.rows[0].send(&[3; 10]).unwrap();
+    w.a.prepare(handoff).expect("first data offer");
+    w.a.deferred(handoff);
+    let row = &w.a.rows[0];
+    let position = row.incarnation.send.una;
+    assert_eq!(row.incarnation.send.max, position);
+    assert_eq!(row.incarnation.retrans.una_since, handoff);
+    assert_eq!(
+        row.incarnation.retrans.first_handoff,
+        FirstHandoff::Deferred
+    );
+    let armed = row.incarnation.timers.retransmit;
+    assert_ne!(armed, FAR);
+    let echo = Outgoing {
+        source_port: 80,
+        destination_port: 10000,
+        sequence: row.incarnation.recv.next as u32,
+        acknowledgment: position as u32,
+        flags: 0x50,
+        window: 4096,
+        urgent: 0,
+        options: Summary::absent(),
+    };
+    let header = encode(&BA, &echo, &[]).unwrap();
+    w.a.take(
+        &BA,
+        &header.bytes[..usize::from(header.len)],
+        Syns::Taken,
+        handoff + 1,
+    );
+    let row = &w.a.rows[0];
+    assert!(row.incarnation.ecn.timer_hold);
+    assert_eq!(row.incarnation.send.max, position);
+    assert_eq!(row.incarnation.retrans.una_since, handoff);
+    let release = row.incarnation.timers.retransmit;
+    let rto_before = row.incarnation.rtt.rto();
+    assert!(release > armed && release != FAR);
+
+    w.a.tick(release);
+    let row = &w.a.rows[0];
+    assert!(!row.incarnation.ecn.timer_hold);
+    assert_eq!(row.incarnation.retrans.una_since, handoff);
+    assert_eq!(row.incarnation.retrans.retransmissions, 1);
+    assert_eq!(row.incarnation.rtt.rto(), 2 * rto_before);
+    assert_eq!(row.incarnation.send.max, position);
+
+    for count in 2..=3 {
+        let retry = w.a.rows[0].incarnation.timers.retransmit;
+        assert_ne!(retry, FAR);
+        w.a.tick(retry);
+        let row = &w.a.rows[0];
+        assert_eq!(row.incarnation.retrans.una_since, handoff);
+        assert_eq!(row.incarnation.retrans.retransmissions, count);
+        assert_eq!(row.incarnation.send.max, position);
+        assert_ne!(row.incarnation.state, State::Closed);
+    }
+    assert!(w.a.rows[0].incarnation.retrans.r1_advised);
+    let retry = w.a.rows[0].incarnation.timers.retransmit;
+    assert_ne!(retry, FAR);
+    w.a.tick(retry);
+    assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
+    assert_eq!(
+        w.a.rows[0].incarnation.retrans.first_handoff,
+        FirstHandoff::None
+    );
+    assert_eq!(
+        w.a.rows[0].reports.close,
+        fictionet_layer_tcp::CloseReport::Aborted
+    );
+}
+
 /// Simultaneous open with the first SYNs lost on both sides, then data
 /// and a simultaneous close: both end, no busy poll.
 #[test]

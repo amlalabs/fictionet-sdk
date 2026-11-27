@@ -602,6 +602,7 @@ theorem after_ack_spec (c : conn.Conn B E) :
             incarnation.state := .Closed, owes := resetOwes c.reset, incarnation.ack_owed := false, changed := true,
             incarnation.cold_mask := c.incarnation.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW), incarnation.timers := conn.Timers.NONE,
             incarnation.send := { c.incarnation.send with fin := .None },
+            incarnation.retrans.first_handoff := .None,
             incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
             incarnation.keep_alive_owed := conn.KeepAlive.No,
             reopen := reopenStateNoneVal, incarnation.tw_at_far := false,

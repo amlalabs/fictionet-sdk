@@ -2789,12 +2789,12 @@ theorem changed_due_backoff {s s' : Tcp M Bf Rn Rw Ow}
   · exact Or.inl ⟨newlyOwed, owes⟩
 
 
-/-- The event suffix and incarnation histories after a due row iteration. -/
-def TickRowRecords (laws : TcpStorageLaws mem) (config : memory.Config)
+/-- The timed incarnation histories after adding a selected row's suffix. -/
+def TickRowRecordsAfter (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize) (s' : Tcp M Bf Rn Rw Ow)
     (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
-    (changed : Nat) (clock : U64) : Prop :=
-  ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
+    (changed : Nat) (clock : U64) (es : List (CallsEv Msg)) : Prop :=
+  TcpTopRel mem laws config key s' (l ++ es) h ∧
     (tcpHostForm config.receive_bytes key).At clock.val es ∧
     (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
     ∃ cs',
@@ -2804,6 +2804,13 @@ def TickRowRecords (laws : TcpStorageLaws mem) (config : memory.Config)
       NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
       (∀ n, n ≠ changed → cs' n = cs n) ∧
       Machines.Calls.OnTime (tcpHostForm config.receive_bytes key) l es clock.val clock.val
+
+/-- The event suffix and incarnation histories after a due row iteration. -/
+def TickRowRecords (laws : TcpStorageLaws mem) (config : memory.Config)
+    (key : Std.Array U8 32#usize) (s' : Tcp M Bf Rn Rw Ow)
+    (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
+    (changed : Nat) (clock : U64) : Prop :=
+  ∃ es, TickRowRecordsAfter laws config key s' cs l h changed clock es
 
 /-- The tick's retransmission timer is due with nothing outstanding and no
 ECN hold: the native tick runs `retransmit_timeout` on a waiting deferred
@@ -2815,27 +2822,49 @@ def TickDeferredDue {B E : Type} (r : conn.Conn B E) (now : U64) : Prop :=
   (r.timers.retransmit.val ≤ now.val ∧ r.timers.retransmit.val < seq.FAR.val) ∧
   ¬ r.send.una.val < r.send.max.val ∧ r.ecn.timer_hold = false
 
-/-- The receipt of the waiting deferred first send's tick: the actual row tick
-in that branch keeps the host relation and the histories, as every other
-branch of `tick_row_due_records` does. -/
-def TickDeferredReceipt (laws : TcpStorageLaws mem) (config : memory.Config)
-    (key : Std.Array U8 32#usize) : Prop :=
+/-- The native pacing timer is due while the retained first handoff waits. -/
+def TickHeldDeferred {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
+  TcpLayerTopTimersTickEcnShape.TickEcnRelease row now ∧ row.retrans.first_handoff = .Deferred
+
+/-- The retained deadline is itself reached as the native pacing hold releases. -/
+def DeferredDeadlineDue {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
+  row.retrans.una_since.val + row.rtt.rto.val ≤ now.val ∧
+  row.retrans.una_since.val + row.rtt.rto.val < seq.FAR.val
+
+/-- A selected native timer branch updates its slot and the timed host records. -/
+def SelectedTickReceipt (laws : TcpStorageLaws mem) (config : memory.Config)
+    (key : Std.Array U8 32#usize) (guard : conn.Conn Bf Rn → U64 → Prop)
+    (events : Option (List (CallsEv Msg) → Prop) := none) : Prop :=
   ∀ (s s' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
     (h : List LayerEv) (i : Usize) (r : conn.Conn Bf Rn) (closed : Bool),
     TcpTopRel mem laws config key s l h →
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
     RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
-    SlotSome mem s i r → TickDeferredDue r s.clock →
+    SlotSome mem s i r → guard r s.clock →
     Tcp.tick_row_for_take mem s i s.clock = ok (closed, s') →
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h i r s.clock closed s' ∧
-      TickRowRecords laws config key s' cs l h (slotRecordId i r) s.clock
+      match events with
+      | none => TickRowRecords laws config key s' cs l h (slotRecordId i r) s.clock
+      | some allowed => ∃ es, allowed es ∧ TickRowRecordsAfter laws config key s' cs l h
+          (slotRecordId i r) s.clock es
+
+/-- Waiting handoffs run the ordinary retry or release ECN pacing. When
+pacing releases, the restored deadline determines whether the retry runs now. -/
+structure TickDeferredReceipt (laws : TcpStorageLaws mem) (config : memory.Config)
+    (key : Std.Array U8 32#usize) : Prop where
+  unheld : SelectedTickReceipt laws config key TickDeferredDue
+  heldFuture : SelectedTickReceipt laws config key
+    (fun row now => TickHeldDeferred row now ∧ ¬ DeferredDeadlineDue row now)
+    (some fun es => ∀ nm pair t, closeEv nm pair (.timerExpired t) ∉ es)
+  heldExpiry : SelectedTickReceipt laws config key
+    (fun row now => TickHeldDeferred row now ∧ DeferredDeadlineDue row now)
 
 /-- What the row tick of slot `i` at `clk` reads from the selected record, in
 the branch that reads it: an ordinary backoff reads the resend range and
 the counted retry history of the last connection log; an R2 close or return
 reads the selected SYN retry and the counted R2 history of every matching
-log; a held ECN release with nothing outstanding reads that the log has no
-RTO position. -/
+log; the legacy ECN release with no retained handoff reads that the log has
+no RTO position. -/
 def TickRecordInputs (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize) (cs : Nat → List (Inc Msg)) (i : Usize)
     (r : conn.Conn Bf Rn) (clk : U64) : Prop :=
@@ -2843,7 +2872,7 @@ def TickRecordInputs (laws : TcpStorageLaws mem) (config : memory.Config)
     TimerResentRange r inc ∧ BackoffRetry (tcpLocalConfigOf config.receive_bytes key) inc r clk) ∧
   (RtoR2Hit r clk → TcpLayerTopTimersTickReturnListenStep.SynRetryMatches (cs := cs) i r ∧
     ∀ l, TcpLayerTopTimersTickCloseR2.R2RetryMatches laws l i r clk) ∧
-  (TcpLayerTopTimersTickEcnShape.TickEcnRelease r clk → ∀ inc,
+  (TcpLayerTopTimersTickEcnShape.TickEcnRelease r clk → r.retrans.first_handoff = .None → ∀ inc,
     (cs (slotRecordId i r)).getLast? = some inc →
       earliestRtoPosition inc.agreed (entries inc.log) = none)
 
@@ -2862,8 +2891,8 @@ theorem TickRecordInputs.of_same {cs cs' : Nat → List (Inc Msg)} {i : Usize}
     refine ⟨?_, counted⟩
     intro inc latest
     exact syn inc (same ▸ latest)
-  · intro held inc latest
-    exact release held inc (same ▸ latest)
+  · intro held marker inc latest
+    exact release held marker inc (same ▸ latest)
 
 private theorem onTime_no_events (l : List (CallsEv Msg)) (t : Nat) :
     Machines.Calls.OnTime (tcpHostForm config.receive_bytes key) l [] t t := by
@@ -2967,20 +2996,30 @@ private theorem tick_row_due_records {s s' : Tcp M Bf Rn Rw Ow}
             exact ⟨out, _, kept, atNow, own, cs', postReads, postRows,
               postNotBefore, postDue, otherRecords, timed⟩
         · by_cases held : r.ecn.timer_hold = true
-          · have bumped := (TcpLayerTopTimersTickHost.output_tick_bumped
-              mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-              mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-              r s.clock).trans run
-            obtain ⟨out, es, kept, atNow, own, timed, _, cs', postReads,
-              postRows, postNotBefore, postDue, otherRecords⟩ :=
-                TcpLayerTopTimersTickEcnRel.tick_row_out_ecn_release_with_records
-                  rel reads rows notBefore dueBefore rfl present mutable
-                  ⟨tw, wake, noIdle.1, retransmit, outstanding, held⟩
-                  (inputs.2.2 ⟨tw, wake, noIdle.1, retransmit, outstanding, held⟩) bumped tick
-            exact ⟨out, es, kept, atNow, own, cs', postReads, postRows,
-              postNotBefore, postDue, otherRecords, timed⟩
+          · have release : TcpLayerTopTimersTickEcnShape.TickEcnRelease r s.clock :=
+                ⟨tw, wake, noIdle.1, retransmit, outstanding, held⟩
+            cases marker : r.retrans.first_handoff with
+            | None =>
+              have bumped := (TcpLayerTopTimersTickHost.output_tick_bumped
+                mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+                mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+                r s.clock).trans run
+              obtain ⟨out, es, kept, atNow, own, timed, _, cs', postReads,
+                postRows, postNotBefore, postDue, otherRecords⟩ :=
+                  TcpLayerTopTimersTickEcnRel.tick_row_out_ecn_release_with_records
+                    rel reads rows notBefore dueBefore rfl present mutable release marker
+                    (inputs.2.2 release marker) bumped tick
+              exact ⟨out, es, kept, atNow, own, cs', postReads, postRows,
+                postNotBefore, postDue, otherRecords, timed⟩
+            | Deferred =>
+              by_cases due : DeferredDeadlineDue r s.clock
+              · exact deferred.heldExpiry s s' cs l h i r closed rel reads rows notBefore dueBefore present
+                  ⟨⟨release, marker⟩, due⟩ tick
+              · obtain ⟨out, es, _, records⟩ := deferred.heldFuture s s' cs l h i r closed rel reads rows
+                  notBefore dueBefore present ⟨⟨release, marker⟩, due⟩ tick
+                exact ⟨out, es, records⟩
           · have noHold : r.ecn.timer_hold = false := Bool.eq_false_iff.mpr held
-            exact deferred s s' cs l h i r closed rel reads rows notBefore dueBefore present
+            exact deferred.unheld s s' cs l h i r closed rel reads rows notBefore dueBefore present
               ⟨tw, wake, noIdle, retransmit, outstanding, noHold⟩ tick
       · apply calmOut
         change TcpLayerTopTimersTickCalm.TickCalm r s.clock

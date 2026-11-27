@@ -29,12 +29,27 @@ section FirstDeferred
 variable {B E : Type}
 
 /-- The native armer accepts an occupying offer for the current first
-sequence only while that row has no outstanding flight or RTO. -/
+sequence only while that row has no outstanding flight, RTO, or retained handoff. -/
 def canArmDeferredFirst (row : conn.Conn B E) (plan : output.Plan) : Bool :=
   decide (row.incarnation.send.max = row.incarnation.send.una) && decide (row.incarnation.timers.retransmit = seq.FAR) &&
+  (match row.incarnation.retrans.first_handoff with | .None => true | .Deferred => false) &&
   decide (plan.seq = row.incarnation.send.una) &&
   (match row.incarnation.state with | .Closed | .Listen | .TimeWait => false | _ => true) &&
   ((plan.text != 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8))
+
+/-- A native first-handoff candidate has an empty flight and no retained
+handoff, including when a previous deadline could have saturated. -/
+theorem canArmDeferredFirst_origin
+    (row : conn.Conn B E) (plan : output.Plan)
+    (ready : canArmDeferredFirst row plan = true) :
+    row.incarnation.send.una = row.incarnation.send.max ∧
+    row.incarnation.retrans.first_handoff = .None := by
+  simp only [canArmDeferredFirst, Bool.and_eq_true, decide_eq_true_eq] at ready
+  have empty : row.incarnation.send.max = row.incarnation.send.una := by tauto
+  have fresh : (match row.incarnation.retrans.first_handoff with
+      | .None => true | .Deferred => false) = true := by tauto
+  refine ⟨empty.symm, ?_⟩
+  cases marker : row.incarnation.retrans.first_handoff <;> simp [marker] at fresh ⊢
 
 /-- The selected first segment arms only the retransmission timer and
 starts its stall clocks. An ACKed or cancelled offer leaves the row alone. -/
@@ -49,6 +64,7 @@ theorem arm_deferred_first_spec
             una_since := now
             r1_advised := false
             retransmissions := 0#u8
+            first_handoff := .Deferred
             probe_since := if row.incarnation.send.una != row.incarnation.send.iss then
               if row.incarnation.send.window = 0#u64 then now else row.incarnation.retrans.probe_since
               else row.incarnation.retrans.probe_since } }
@@ -56,22 +72,42 @@ theorem arm_deferred_first_spec
         conn.Conn.set_retransmit iR iM eR eM armed (core.num.U64.saturating_add now rto)
       else ok row := by
   unfold output.Conn.arm_deferred_first canArmDeferredFirst
+  have keepHandoff (mark : conn.FirstHandoff) (eq : row.incarnation.retrans.first_handoff = mark) :
+      ({ row with incarnation.retrans.first_handoff := mark } : conn.Conn B E) = row := by
+    rw [← eq]
   by_cases full : row.incarnation.send.max = row.incarnation.send.una
   · by_cases timer : row.incarnation.timers.retransmit = seq.FAR
-    · by_cases position : plan.seq = row.incarnation.send.una
-      · have idleState (st : conn.State) (eq : row.incarnation.state = st) :
-            ({ row with incarnation.state := st } : conn.Conn B E) = row := by rw [← eq]
-        have withClock (st : conn.State) (eq : row.incarnation.state = st) (tx : conn.RetransLimits) :
-            ({ row with incarnation.state := st, incarnation.retrans := tx } : conn.Conn B E) =
-              { row with incarnation.retrans := tx } := by rw [← eq]
-        cases state : row.incarnation.state <;>
-          simp [full, timer, position, state, bind_ok, lift, idleState _ state, withClock _ state] <;>
-          by_cases syn : row.incarnation.send.una.val = row.incarnation.send.iss.val <;>
-          by_cases window : row.incarnation.send.window = 0#u64 <;>
-          simp [syn, window, bind_ok]
-      · simp [full, timer, position]
+    · cases mark : row.incarnation.retrans.first_handoff with
+      | Deferred => simp [full, timer, mark, bind_ok, keepHandoff _ mark]
+      | None =>
+        by_cases position : plan.seq = row.incarnation.send.una
+        · have idleState (st : conn.State) (eq : row.incarnation.state = st) :
+              ({ row with
+                incarnation.state := st,
+                incarnation.retrans.first_handoff := .None } : conn.Conn B E) = row := by
+            rw [← eq, ← mark]
+          have withClock (st : conn.State) (eq : row.incarnation.state = st) (tx : conn.RetransLimits) :
+              ({ row with incarnation.state := st, incarnation.retrans := tx } : conn.Conn B E) =
+                { row with incarnation.retrans := tx } := by rw [← eq]
+          cases state : row.incarnation.state <;>
+            simp [full, timer, mark, position, state, bind_ok, lift, idleState _ state,
+              withClock _ state] <;>
+            by_cases syn : row.incarnation.send.una.val = row.incarnation.send.iss.val <;>
+            by_cases window : row.incarnation.send.window = 0#u64 <;>
+            simp [syn, window, bind_ok]
+        · simp [full, timer, mark, position, bind_ok, keepHandoff _ mark]
     · simp [full, timer]
   · simp [full]
+
+/-- A repeated callback keeps the original handoff even if its deadline
+saturated at FAR. -/
+theorem arm_deferred_first_pending
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (plan : output.Plan) (now : U64)
+    (pending : row.incarnation.retrans.first_handoff = .Deferred) :
+    output.Conn.arm_deferred_first iR iM eR eM row plan now = ok row := by
+  simp [arm_deferred_first_spec, canArmDeferredFirst, pending]
 
 /-- First-send deferral changes only retransmission accounting and timers. -/
 theorem arm_deferred_first_send_frame
@@ -103,7 +139,8 @@ theorem arm_deferred_first_count_readback
       armed.incarnation.send.una = armed.incarnation.send.max ∧
       armed.incarnation.retrans.una_since = now ∧
       armed.incarnation.retrans.retransmissions = 0#u8 ∧
-      armed.incarnation.retrans.r1_advised = false := by
+      armed.incarnation.retrans.r1_advised = false ∧
+      armed.incarnation.retrans.first_handoff = .Deferred := by
   have guards := ready
   simp only [canArmDeferredFirst, Bool.and_eq_true, decide_eq_true_eq] at guards
   have same : row.incarnation.send.una = row.incarnation.send.max := by symm; tauto
@@ -113,7 +150,7 @@ theorem arm_deferred_first_count_readback
   unfold conn.Conn.set_retransmit at setTimer
   obtain ⟨_, _, finish⟩ := bind_ok_inv setTimer
   cases ok_inj finish
-  exact ⟨position, same, rfl, rfl, rfl⟩
+  exact ⟨position, same, rfl, rfl, rfl, rfl⟩
 
 /-- Acknowledgments without sequence space do not start the timer. -/
 theorem arm_deferred_first_unoccupied
@@ -141,6 +178,7 @@ theorem arm_deferred_first_fields {B E : Type}
               una_since := now
               r1_advised := false
               retransmissions := 0#u8
+              first_handoff := .Deferred
               probe_since := if row.incarnation.send.una != row.incarnation.send.iss then
                 if row.incarnation.send.window = 0#u64 then now else row.incarnation.retrans.probe_since
                 else row.incarnation.retrans.probe_since }
@@ -160,6 +198,7 @@ theorem arm_deferred_first_fields {B E : Type}
       una_since := now
       r1_advised := false
       retransmissions := 0#u8
+      first_handoff := .Deferred
       probe_since := if row.incarnation.send.una != row.incarnation.send.iss then
         if row.incarnation.send.window = 0#u64 then now else row.incarnation.retrans.probe_since
         else row.incarnation.retrans.probe_since }

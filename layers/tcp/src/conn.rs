@@ -611,6 +611,15 @@ pub struct Agreed {
     pub ecn: Ecn,
 }
 
+/// Whether the first occupying segment is still waiting for the link.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FirstHandoff {
+    /// No first-segment handoff is pending below TCP.
+    None,
+    /// The first segment has a retry timer but still awaits its first send.
+    Deferred,
+}
+
 /// R1/R2 retransmission thresholds and negative advice state (RFC 9293
 /// section 3.8.3, MUST-20..23).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -618,7 +627,7 @@ pub struct RetransLimits {
     /// R2 retransmission threshold for SYN in milliseconds; at least 180,000
     /// ms (MUST-23).
     pub r2_syn_ms: u64,
-    /// Time of the first transmission of the current SND.UNA, for R1/R2.
+    /// Time of the first handoff or transmission of the current SND.UNA, for R1/R2.
     pub una_since: u64,
     /// Time of the first unanswered transmission of SND.UNA since the last
     /// processed ACK while `send.window == 0`, or `FAR` if none (RFC 9293
@@ -628,6 +637,8 @@ pub struct RetransLimits {
     /// zero-window probe. R1 is reached at [`R1_RETRANSMISSIONS`]
     /// (MUST-20, SHLD-10).
     pub retransmissions: u8,
+    /// The first occupying segment of this stall still awaits its first send.
+    pub first_handoff: FirstHandoff,
     /// Whether R1 negative advice was already raised for the current SND.UNA.
     pub r1_advised: bool,
     /// Whether at least one zero-window probe has been sent in this incarnation
@@ -644,6 +655,7 @@ impl RetransLimits {
         una_since: 0,
         probe_since: FAR,
         retransmissions: 0,
+        first_handoff: FirstHandoff::None,
         r1_advised: false,
         probe_seen: false,
         negative_advice_owed: false,

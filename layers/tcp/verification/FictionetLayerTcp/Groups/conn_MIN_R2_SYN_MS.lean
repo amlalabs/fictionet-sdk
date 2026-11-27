@@ -6,7 +6,7 @@ public import FictionetCore.Groups.rtt_TcpConfig
 public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Ecn
-public import FictionetLayerTcp.Groups.conn_RetransLimits
+public import FictionetLayerTcp.Groups.conn_FirstHandoff
 public import FictionetLayerTcp.Groups.conn_Scaling
 public import FictionetLayerTcp.Groups.conn_Sack
 public import FictionetLayerTcp.Groups.conn_Stamps
@@ -70,6 +70,7 @@ def conn.RetransLimits.DEFAULT : conn.RetransLimits :=
     una_since := 0#u64,
     probe_since := seq.FAR,
     retransmissions := 0#u8,
+    first_handoff := conn.FirstHandoff.None,
     r1_advised := false,
     probe_seen := false,
     negative_advice_owed := false
