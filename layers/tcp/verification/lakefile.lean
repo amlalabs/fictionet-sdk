@@ -83,6 +83,9 @@ package layerTcp where
 -- Frozen 4-group TCP top relational invariant (RowsInv, NotBeforeInv, DueInv, CleanAt, HostWakeEq).
 @[default_target] lean_lib TcpLayerTopInv
 
+-- Loss-recovery row facts carried next to RowMatchesInc (NewReno recover, Limited Transmit, RTO origin).
+@[default_target] lean_lib TcpLayerTopRowRecovery
+
 -- Base case (Tcp.new -> TcpTopRel) and Check B2 closed witness (tcp_starts_net_default).
 @[default_target] lean_lib TcpLayerTopStart
 
@@ -219,6 +222,12 @@ package layerTcp where
 
 -- Phase 3 (close): CLOSING arrivals past the ACK check on the ticked row, and the host step.
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGo
+
+-- Phase 3 (close): the arms of a CLOSING or LAST-ACK arrival (the native run returns, the RST and non-Go arms).
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingArms
+
+-- Phase 3 (close): the processed row of a CLOSING or LAST-ACK arrival past the ACK check (the CloseGoStep producer).
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGoStep
 
 -- Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (lastAck_close_row).
 @[default_target] lean_lib TcpLayerTopCloseArriveLastAckRow
@@ -547,6 +556,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopDataPhaseSelect
 -- SYN-SENT: every quiet arrival that processes no SYN, and the remainder.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentFolded
+-- SYN-SENT: the native host steps for a SYN to process and the zero-MSS resets.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentProcessStep
 -- SYN-SENT: the step for a reset with an acceptable ACK.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentResetStep
 -- Phase 2 Data: GeneralTake route and TcpObsEq (rows read the same) with TcpTopRel transfer.
@@ -892,6 +903,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvDispatchOutcome
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvEnv
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvDispatch
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvConnected
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvProcGo
 
 -- Tcp::take's fused receive copy and checksum (lib.rs) against the general path.
 @[default_target] lean_lib TcpLayerTopDataTakeFastRing

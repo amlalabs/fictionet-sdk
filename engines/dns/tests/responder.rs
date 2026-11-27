@@ -829,3 +829,60 @@ fn udp_replies_go_back_from_an_own_address() {
     };
     assert!(udp_reply(to, client, &held).is_none());
 }
+
+/// A wildcard reached by two names of one answer stages its RDATA twice, so
+/// the records staged can fill the stage to its last octets. A query with
+/// OPT still gets a reply: the answer, or SERVFAIL when OPT has no room
+/// (RFC 8906 section 1: "it should respond to all DNS requests").
+#[test]
+fn a_query_with_opt_gets_a_reply_when_the_lookup_fills_the_stage() {
+    const RRSIG: u16 = 46;
+    let limits = Limits {
+        zones: 1,
+        records: 8,
+        blocked: 1,
+        octets: 4096,
+        reply_records: 4,
+    };
+    let l = layout(&limits);
+    for sig in 3000..3300 {
+        let arenas = Arenas::<Heap> {
+            zones: vec![ZoneRow::EMPTY; l.zones],
+            records: vec![RecordRow::EMPTY; l.records],
+            blocked: vec![BlockedRow::EMPTY; l.blocked],
+            octets: vec![0; l.octets],
+            stage: vec![0; l.stage],
+            sections: vec![EMPTY_RECORD; l.sections],
+        };
+        let mut s =
+            Server::new(Config { udp_payload: 65000 }, arenas).expect("arenas fit the layout");
+        let origin = name("example.");
+        let z = s
+            .add_zone(
+                &origin,
+                1,
+                3600,
+                &soa("ns1.example.", 300),
+                rec(&origin, NS, 3600, &name("ns1.example.")),
+            )
+            .expect("zone");
+        let star = name("*.example.");
+        s.add_record(z, rec(&star, CNAME, 60, &name("t.example.")))
+            .expect("wildcard CNAME");
+        // RRSIG covering CNAME: type covered, algorithm, labels, original
+        // TTL, expiration, inception, key tag, signer (the root), signature.
+        let mut rrsig = vec![0, 5, 8, 2, 0, 0, 0, 60, 0, 0, 0, 2, 0, 0, 0, 1, 0, 1, 0];
+        rrsig.resize(sig, 7);
+        s.add_record(z, rec(&star, RRSIG, 60, &rrsig))
+            .expect("wildcard RRSIG");
+        let q = query(9, "q.example.", RRSIG, Some(65000));
+        let mut out = vec![0; 65535];
+        match s.answer(Transport::Tcp, &q, &mut out, Ask::Never) {
+            Outcome::Reply { length } => {
+                let r = decode(&out[..length]);
+                assert!(r.opt().is_some(), "signature of {sig} octets: OPT echoed");
+            }
+            other => panic!("signature of {sig} octets: no reply: {other:?}"),
+        }
+    }
+}

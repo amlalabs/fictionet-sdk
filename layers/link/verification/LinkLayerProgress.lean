@@ -69,6 +69,9 @@ theorem step_missedDeadline_mono {c : _root_.Link.Calls.Config}
   | tick t =>
     obtain ⟨-, m, hmiss, rfl⟩ := hstep
     exact hmiss.mpr (Or.inl hm)
+  | arpResolutionFailed _ =>
+    obtain ⟨-, -, -, -, -, -, -, -, rfl⟩ := hstep
+    exact hm
   | nd _ _ t _ _ out _ =>
     obtain ⟨-, -, -, -, -, m, hmiss, hrest⟩ := hstep
     have hm' : m = true := hmiss.mpr (Or.inl hm)
@@ -241,6 +244,9 @@ theorem untimed_own_preserves_overdue {c : _root_.Link.Calls.Config}
       have := hown.2; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at this
     | arp _ _ _ _ _ | request _ _ _ _ _ | flush _ _ _ =>
       simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at huntimed
+  | arpResolutionFailed _ =>
+    obtain ⟨-, -, -, -, -, -, -, -, rfl⟩ := hstep
+    exact hod
   | collectDest d =>
     subst hstep
     exact hod
@@ -304,6 +310,8 @@ theorem timed_step_sets_missed {c : _root_.Link.Calls.Config}
     subst ht
     obtain ⟨-, m, hmiss, rfl⟩ := hstep
     exact hmiss.mpr (Or.inr hod)
+  | arpResolutionFailed _ =>
+    simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at htime
   | nd _ _ t _ _ out _ =>
     have ht : t = t' := by simpa [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] using htime
     subst ht
@@ -944,6 +952,10 @@ theorem step_agree {c : _root_.Link.Calls.Config}
     obtain ⟨-, m₁, hm1, rfl⟩ := h1; obtain ⟨-, m₂, hm2, rfl⟩ := h2
     exact { h with arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq],
                    missedDeadline_eq := h.missedAt_eq t hm1 hm2 }
+  | arpResolutionFailed _ =>
+    obtain ⟨-, -, -, -, -, -, -, -, rfl⟩ := h1
+    obtain ⟨-, -, -, -, -, -, -, -, rfl⟩ := h2
+    exact { h with owedUp_perm := h.owedUp_perm.append_right _ }
   | nd _ _ _ _ _ _ _ => exact step_agree_nd h h1 h2
   | na t s reply opts ip icmp r w =>
     obtain ⟨-, -, -, pre₁, post₁, m₁, hna1, hm1, -, -, -, -, -, rfl⟩ := h1
@@ -1272,6 +1284,7 @@ theorem step_clock_eq {c : _root_.Link.Calls.Config}
     | forget _ _ => rw [hs.2.2]
   | ipv6DisabledDrop _ _ => obtain ⟨-, -, -, -, rfl⟩ := h; rfl
   | tick t => obtain ⟨-, -, -, rfl⟩ := h; rfl
+  | arpResolutionFailed _ => obtain ⟨-, -, -, -, -, -, -, -, rfl⟩ := h; rfl
   | nd _ _ t _ _ out _ =>
     obtain ⟨-, -, -, -, -, _, -, hrest⟩ := h
     cases out with
@@ -5294,7 +5307,7 @@ def pureExactArpDue (s : ArrayLink) : Nat :=
     s.neighbours.val.foldl (fun acc n =>
       match n.kept, n.want with
       | .Unresolved, .Yes =>
-          min acc (activeAt (max (whenReady n.asked 1000) (whenReady s.unheld_since s.keep_ms.val)))
+          min acc (activeAt (arpRetryAt s n))
       | _, _ => acc) U64.max
 
 /-- Progress weight of one Neighbor Cache slot.
@@ -5379,7 +5392,7 @@ theorem linkRank_advance_le (s : ArrayLink) (now' : U64) (hle : s.now.val ≤ no
   · have h0b : (s.addresses_len == 0#usize) = false :=
       beq_false_of_ne (fun h => h0 (by rw [h]; rfl))
     have hpa : pureExactArpDue { s with now := now' } = pureExactArpDue s := by
-      simp [pureExactArpDue, h0]
+      simp [pureExactArpDue, h0, arpRetryAt]
     have huz : unheldZeroLive { s with now := now' } = false ∧ unheldZeroLive s = false := by
       simp [unheldZeroLive, h0b]
     rw [hpa, huz.1, huz.2]
@@ -5518,60 +5531,139 @@ private theorem le_foldl_min {α : Type} (l : List α) (f : α → Option Nat) (
       exact ih (min acc v) (le_min hd_acc (hd_all x List.mem_cons_self v hfx))
         (fun y hy => hd_all y (List.mem_cons_of_mem _ hy))
 
-/-- Exact `arp_due` characterization when `Link.request_header` returns `none`. -/
+private theorem arp_scan_fields {now : U64} {i : Nat}
+    {s final : ArrayLink} {failed : List U32} (scan : ArpFailureScan now i s final failed) :
+    final = { s with
+      neighbours := final.neighbours
+      owed_up := final.owed_up
+      owed_up_len := final.owed_up_len } := by
+  induction scan with
+  | done _ => rfl
+  | skip _ _ _ ih => exact ih
+  | expire step _ ih =>
+    exact ih.trans (by rw [step.fields])
+
+private theorem arp_scan_queue_length {now : U64} {i : Nat}
+    {s final : ArrayLink} {failed : List U32} (scan : ArpFailureScan now i s final failed) :
+    final.owed_up_len.val = s.owed_up_len.val + failed.length := by
+  induction scan with
+  | done _ => simp
+  | skip _ _ _ ih => exact ih
+  | expire step _ ih => rw [ih, step.length]; simp only [List.length_cons]; omega
+
+private theorem arp_scan_unchanged {now : U64} {i : Nat} {s final : ArrayLink}
+    (scan : ArpFailureScan now i s final []) : final = s := by
+  generalize empty : ([] : List U32) = failed at scan
+  induction scan with
+  | done _ => rfl
+  | skip _ _ _ ih => exact ih empty
+  | expire _ _ _ => cases empty
+
+private theorem arp_scan_no_due {now : U64} {i : Nat}
+    {s final : ArrayLink} {failed : List U32} (scan : ArpFailureScan now i s final failed) :
+    final.owed_up_len.val = 0 →
+      ∀ j, i ≤ j → j < 8 → ∀ row, s.neighbours.val[j]? = some row → ¬ ArpFailureDue row now := by
+  induction scan with
+  | done s =>
+    intro zero j lo hi
+    omega
+  | @skip i s final row failed entry blocked rest ih =>
+    intro zero j lo hi target current
+    by_cases equal : j = i
+    · subst j
+      have same : target = row := Option.some.inj (current.symm.trans entry)
+      subst target
+      have length := arp_scan_queue_length rest
+      exact blocked.resolve_left (by omega)
+    · exact ih zero j (by omega) hi target current
+  | expire step rest ih =>
+    intro zero
+    have length := arp_scan_queue_length rest
+    have appended := step.length
+    omega
+
+structure ArpHeaderNone (s s' : ArrayLink) : Prop where
+  fields : s' = { s with
+    neighbours := s'.neighbours
+    owed_up := s'.owed_up
+    owed_up_len := s'.owed_up_len
+    arp_due := s'.arp_due }
+  early : s.now.val < s.arp_due.val → s' = s
+  due : s.arp_due.val ≤ s.now.val → s.now.val < U64.max / 2 →
+    s'.arp_due.val = pureExactArpDue s'
+  quiet : s'.owed_up_len.val = 0 → s' = { s with arp_due := s'.arp_due }
+  noFailure : s.arp_due.val ≤ s.now.val → s'.owed_up_len.val = 0 →
+    ∀ row ∈ s.neighbours.val, ¬ ArpFailureDue row s.now
+
+/-- An unsuccessful ARP header read schedules the scanned state. An empty
+upper queue certifies that the scan did not expire a neighbour. -/
 theorem request_header_none_exact {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} {s' : ArrayLink}
     (inv : StateInv c s q)
     (hreq : fictionet_layer_link.Link.request_header Mem s = ok (none, s')) :
-    s' = { s with arp_due := s'.arp_due } ∧
-    (s.now.val < s.arp_due.val → s' = s) ∧
-    (s.arp_due.val ≤ s.now.val → s.now.val < U64.max / 2 → s'.arp_due.val = pureExactArpDue s) := by
+    ArpHeaderNone s s' := by
   have heval : ∃ o s_out, fictionet_layer_link.Link.request_header Mem s = ok (o, s_out) ∧
-      (o = none →
-        s_out = { s with arp_due := s_out.arp_due } ∧
-        (s.now.val < s.arp_due.val → s_out = s) ∧
-        (s.arp_due.val ≤ s.now.val → s.now.val < U64.max / 2 → s_out.arp_due.val = pureExactArpDue s)) := by
+      (o = none → ArpHeaderNone s s_out) := by
     unfold fictionet_layer_link.Link.request_header
     by_cases hlt : s.now < s.arp_due
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-      refine ⟨none, s, rfl, fun _ => ⟨rfl, fun _ => rfl, fun hge _ => ?_⟩⟩
-      exfalso
-      have : s.now.val < s.arp_due.val := by scalar_tac
-      omega
+      have more : s.now.val < s.arp_due.val := by simpa only [UScalar.lt_equiv] using hlt
+      refine ⟨none, s, rfl, fun _ => ⟨rfl, fun _ => rfl, fun hge _ => ?_,
+        fun _ => rfl, fun hge _ _ _ => ?_⟩⟩
+      all_goals omega
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hlt)]
-      have hge_now : s.arp_due.val ≤ s.now.val := by scalar_tac
-      obtain ⟨idx, hidx, -, -, -⟩ := wanted_spec s s.now
+      obtain ⟨scanned, failed, run, trace⟩ := fail_due_arp_read s s.now inv.owed_up_start_lt inv.owed_up_len_le
+      have fields := arp_scan_fields trace
+      have clock : scanned.now = s.now := congrArg (·.now) fields
+      rw [run, Std.bind_ok]
+      have finish (timer : U64) (exactDue : scanned.now.val < U64.max / 2 →
+          timer.val = pureExactArpDue scanned) : ArpHeaderNone s { scanned with arp_due := timer } := by
+        refine ⟨?_, fun early => (hlt (by simpa only [UScalar.lt_equiv] using early)).elim,
+          fun _ half => ?_, fun zero => ?_, fun _ zero row member => ?_⟩
+        · rw [fields]
+        · exact exactDue (by rwa [clock])
+        · have length := arp_scan_queue_length trace
+          change scanned.owed_up_len.val = 0 at zero
+          have empty : failed = [] := List.length_eq_zero_iff.mp (by omega)
+          rw [empty] at trace
+          rw [arp_scan_unchanged trace]
+        · change scanned.owed_up_len.val = 0 at zero
+          obtain ⟨j, bound, rfl⟩ := List.getElem_of_mem member
+          have inBounds : j < 8 := by rw [s.neighbours.property] at bound; exact bound
+          exact arp_scan_no_due trace zero j (Nat.zero_le j) inBounds _ (List.getElem?_eq_getElem bound)
+      rw [← clock]
+      obtain ⟨idx, hidx, -, -, -⟩ := wanted_spec scanned scanned.now
       obtain ⟨nlen, hnlen, hnlen_eq⟩ : ∃ nlen : Usize,
-          fictionet_layer_link.Link.neighbours_len Mem s = ok nlen ∧ nlen = 8#usize :=
-        ⟨8#usize, neighbours_len_eq s, rfl⟩
+          fictionet_layer_link.Link.neighbours_len Mem scanned = ok nlen ∧ nlen = 8#usize :=
+        ⟨8#usize, neighbours_len_eq scanned, rfl⟩
       rw [hidx, Std.bind_ok, hnlen, Std.bind_ok]
       by_cases h8 : idx = nlen
       · rw [ite_eq_left_of_eq_true _ _ (eq_true h8)]
-        obtain ⟨due, hdue, hdue0, hduepos⟩ := next_arp_spec s
+        obtain ⟨due, hdue, hdue0, hduepos⟩ := next_arp_spec scanned
         obtain ⟨b_live, hbl_ok, hbl_eq⟩ : ∃ b_live : Bool,
-            fictionet_layer_link.Link.unheld_live Mem s s.now = ok b_live ∧
-            b_live = (match s.unheld_since with | .Never => false | .At u => decide (s.now.val < u.val + s.keep_ms.val)) :=
-          ⟨_, unheld_live_spec s s.now, rfl⟩
+            fictionet_layer_link.Link.unheld_live Mem scanned scanned.now = ok b_live ∧
+            b_live = (match scanned.unheld_since with | .Never => false | .At u => decide (scanned.now.val < u.val + scanned.keep_ms.val)) :=
+          ⟨_, unheld_live_spec scanned scanned.now, rfl⟩
         rw [hdue, Std.bind_ok, hbl_ok, Std.bind_ok]
         have hdue1_spec : ∃ due1 : U64,
-            (if (s.addresses_len = 0#usize) && b_live
+            (if (scanned.addresses_len = 0#usize) && b_live
              then do
-               let unheld ← when_ready_at s.unheld_since s.keep_ms
+               let unheld ← when_ready_at scanned.unheld_since scanned.keep_ms
                let unheld1 ← if unheld = core.num.U64.MAX then core.num.U64.MAX - 1#u64 else ok unheld
                if unheld1 < due then ok unheld1 else ok due
              else ok due) = ok due1 ∧
-            due1.val = pureExactArpDue s := by
-          by_cases h0u : (s.addresses_len = 0#usize) && b_live
+            due1.val = pureExactArpDue scanned := by
+          by_cases h0u : (scanned.addresses_len = 0#usize) && b_live
           · rw [ite_eq_left_of_eq_true _ _ (eq_true h0u)]
-            have ⟨h0, u, hu, hlive⟩ : s.addresses_len = 0#usize ∧
-                ∃ u : U64, s.unheld_since = .At u ∧ s.now.val < u.val + s.keep_ms.val := by
+            have ⟨h0, u, hu, hlive⟩ : scanned.addresses_len = 0#usize ∧
+                ∃ u : U64, scanned.unheld_since = .At u ∧ scanned.now.val < u.val + scanned.keep_ms.val := by
               rw [hbl_eq] at h0u
               simp only [Bool.and_eq_true, decide_eq_true_eq] at h0u
               refine ⟨h0u.1, ?_⟩
-              cases hu' : s.unheld_since with
+              cases hu' : scanned.unheld_since with
               | Never => simp [hu'] at h0u
               | At u => rw [hu'] at h0u; exact ⟨u, rfl, of_decide_eq_true h0u.2⟩
-            obtain ⟨unh, hunh, hunhv⟩ := when_ready_at_spec s.unheld_since s.keep_ms
+            obtain ⟨unh, hunh, hunhv⟩ := when_ready_at_spec scanned.unheld_since scanned.keep_ms
             rw [hunh, Std.bind_ok]
             have hmax := u64_max_val; have hnat := u64_max_nat
             obtain ⟨unh1, hunh1, hunh1v⟩ : ∃ unh1 : U64,
@@ -5581,7 +5673,13 @@ theorem request_header_none_exact {c : _root_.Link.Calls.Config} {s : ArrayLink}
               · rw [ite_eq_left_of_eq_true _ _ (eq_true hm)]
                 obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec
                   (U64.sub_spec (x := core.num.U64.MAX) (y := 1#u64) (by rw [hmax]; have : (1#u64).val = 1 := rfl; omega))
-                exact ⟨r, hr, by unfold activeAt; rw [hm, hmax]; scalar_tac⟩
+                refine ⟨r, hr, ?_⟩
+                unfold activeAt
+                rw [hm, hmax]
+                have hv := hrv.1
+                rw [hmax] at hv
+                change r.val = U64.max - 1 at hv
+                omega
               · rw [ite_eq_right_of_eq_false _ _ (eq_false hm)]
                 have hne : unh.val ≠ U64.max := fun e => hm (UScalar.eq_of_val_eq (by rw [e, hmax]))
                 have hlt' : unh.val < U64.max := by have := unh.hBounds; simp [UScalarTy.numBits] at *; omega
@@ -5589,22 +5687,24 @@ theorem request_header_none_exact {c : _root_.Link.Calls.Config} {s : ArrayLink}
             rw [hunh1, Std.bind_ok]
             have hdue_max : due.val = U64.max := hdue0 (by rw [h0]; rfl)
             have hunh1_lt : unh1 < due := by
-              have : unh1.val < U64.max := by unfold activeAt at hunh1v; omega
-              scalar_tac
+              rw [UScalar.lt_equiv, hdue_max]
+              unfold activeAt at hunh1v
+              have := u64_max_nat
+              omega
             rw [ite_eq_left_of_eq_true _ _ (eq_true hunh1_lt)]
             refine ⟨unh1, rfl, ?_⟩
-            have h0v : s.addresses_len.val = 0 := by rw [h0]; rfl
+            have h0v : scanned.addresses_len.val = 0 := by rw [h0]; rfl
             simp only [pureExactArpDue, h0v, ↓reduceIte, hu, hlive]
             rw [hu] at hunhv
             exact hunh1v.trans (congrArg activeAt hunhv)
           · rw [ite_eq_right_of_eq_false _ _ (eq_false h0u)]
             refine ⟨due, rfl, ?_⟩
-            by_cases h0 : s.addresses_len.val = 0
-            · have h0' : s.addresses_len = 0#usize := UScalar.eq_of_val_eq h0
+            by_cases h0 : scanned.addresses_len.val = 0
+            · have h0' : scanned.addresses_len = 0#usize := UScalar.eq_of_val_eq h0
               rw [hdue0 h0]
               simp only [pureExactArpDue, h0, ↓reduceIte]
               rw [hbl_eq] at h0u
-              cases hu : s.unheld_since with
+              cases hu : scanned.unheld_since with
               | Never => rfl
               | At u =>
                 simp only [h0', hu, decide_true, Bool.true_and, decide_eq_true_eq] at h0u
@@ -5613,25 +5713,25 @@ theorem request_header_none_exact {c : _root_.Link.Calls.Config} {s : ArrayLink}
               let f : Neighbour → Option Nat := fun n =>
                 match n.kept, n.want with
                 | .Unresolved, .Yes =>
-                    some (activeAt (max (whenReady n.asked 1000) (whenReady s.unheld_since s.keep_ms.val)))
+                    some (activeAt (arpRetryAt scanned n))
                 | _, _ => none
               have hfold_eq :
-                  s.neighbours.val.foldl (fun acc n =>
+                  scanned.neighbours.val.foldl (fun acc n =>
                     match n.kept, n.want with
                     | .Unresolved, .Yes =>
-                        min acc (activeAt (max (whenReady n.asked 1000) (whenReady s.unheld_since s.keep_ms.val)))
+                        min acc (activeAt (arpRetryAt scanned n))
                     | _, _ => acc) U64.max =
-                  s.neighbours.val.foldl (fun a x => match f x with | some v => min a v | none => a) U64.max := by
+                  scanned.neighbours.val.foldl (fun a x => match f x with | some v => min a v | none => a) U64.max := by
                 congr 1; funext acc n; cases hk : n.kept <;> cases hw : n.want <;> simp [f, hk, hw]
               rw [hfold_eq]
-              have hle1 : due.val ≤ s.neighbours.val.foldl
+              have hle1 : due.val ≤ scanned.neighbours.val.foldl
                   (fun a x => match f x with | some v => min a v | none => a) U64.max := by
                 apply le_foldl_min
                 · have := due.hBounds; have := u64_max_nat; simp [UScalarTy.numBits] at *; omega
                 · intro n hn v hv
                   cases hk : n.kept <;> cases hw : n.want <;> simp only [f, hk, hw] at hv <;> cases hv
                   exact (hduepos (by omega)).1 n hn hk hw
-              have hle2 : s.neighbours.val.foldl
+              have hle2 : scanned.neighbours.val.foldl
                   (fun a x => match f x with | some v => min a v | none => a) U64.max ≤ due.val := by
                 rcases (hduepos (by omega)).2 with hmax | ⟨n, hn, hk, hw, heq⟩
                 · rw [hmax]; exact foldl_min_le_init _ _ _
@@ -5640,65 +5740,77 @@ theorem request_header_none_exact {c : _root_.Link.Calls.Config} {s : ArrayLink}
         obtain ⟨due1, hdue1_eq, hdue1_val⟩ := hdue1_spec
         rw [hdue1_eq, Std.bind_ok]
         obtain ⟨m1, hm1, hm1v⟩ := LinkStationSend.ok_of_spec
-          (U64.sub_spec (x := core.num.U64.MAX) (y := 1#u64) (by have := u64_max_val; have := u64_max_nat; scalar_tac))
+          (U64.sub_spec (x := core.num.U64.MAX) (y := 1#u64) (by
+            rw [u64_max_val]
+            change 1 ≤ U64.max
+            rw [u64_max_nat]
+            decide))
         rw [hm1, Std.bind_ok]
-        obtain ⟨fp, hfp, -, -, -⟩ := free_place_spec s s.now
-        rw [hfp, Std.bind_ok]
-        by_cases hcond : ((due1 = core.num.U64.MAX) && (s.now >= m1)) && (fp = nlen)
+        obtain ⟨fp, hfp, -, -, -⟩ := free_place_spec scanned scanned.now
+        rw [hfp, Std.bind_ok, Std.bind_ok]
+        by_cases hcond : ((due1 = core.num.U64.MAX) && (scanned.now >= m1)) && (fp = nlen)
         · rw [ite_eq_left_of_eq_true _ _ (eq_true hcond)]
-          refine ⟨none, { s with arp_due := m1 }, rfl, fun _ => ⟨rfl, fun hlt' => by omega, fun _ hhalf => ?_⟩⟩
+          refine ⟨none, { scanned with arp_due := m1 }, rfl, fun _ => finish m1 (fun hhalf => ?_)⟩
           exfalso
           simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
           have hm1_nat : m1.val = U64.max - 1 := by
-            have := u64_max_val; have := u64_max_nat; scalar_tac
-          have hge : s.now.val ≥ m1.val := by scalar_tac
+            have value := hm1v.1
+            rw [u64_max_val] at value
+            exact value
+          have hge : scanned.now.val ≥ m1.val := by
+            simpa only [UScalar.le_equiv] using hcond.1.2
           have := u64_max_nat
           omega
         · rw [ite_eq_right_of_eq_false _ _ (eq_false hcond)]
-          exact ⟨none, { s with arp_due := due1 }, rfl, fun _ => ⟨rfl, fun hlt' => by omega, fun _ _ => hdue1_val⟩⟩
+          exact ⟨none, { scanned with arp_due := due1 }, rfl, fun _ => finish due1 (fun _ => hdue1_val)⟩
       · rw [ite_eq_right_of_eq_false _ _ (eq_false h8)]
-        exact ⟨some ⟨MIN_FRAME, (), 0#usize⟩, s, rfl, fun h => by cases h⟩
+        exact ⟨some ⟨MIN_FRAME, (), 0#usize⟩, scanned, rfl, fun h => by cases h⟩
   obtain ⟨o, s_out, heq, hprop⟩ := heval
   rw [heq, ok.injEq, Prod.mk.injEq] at hreq
   obtain ⟨rfl, rfl⟩ := hreq
   exact hprop rfl
 
-/-- `Link.request_header` returning `none` never increases `linkRank`. -/
+/-- `Link.request_header` returning `none` never increases `linkRank`.
+The ARP scan only changes the rows and upward FIFO, and a nonterminal
+header attempt installs the recomputed deadline. -/
 theorem linkRank_request_header_none_le {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} {s' : ArrayLink}
     (inv : StateInv c s q)
     (hreq : fictionet_layer_link.Link.request_header Mem s = ok (none, s')) :
     linkRank s' ≤ linkRank s := by
-  obtain ⟨hs'_eq, hlt_eq, hexact⟩ := request_header_none_exact inv hreq
-  by_cases hhalf : s.now.val < U64.max / 2
-  · by_cases hge : s.arp_due.val ≤ s.now.val
-    · rw [hs'_eq]
-      exact (linkRank_set_arp_due_exact s s'.arp_due (hexact hge hhalf)).1
-    · rw [hlt_eq (by omega)]
-  · rw [hs'_eq]
-    have hnd : pureNextDue { s with arp_due := s'.arp_due } = pureNextDue s := rfl
-    have hpa : pureExactArpDue { s with arp_due := s'.arp_due } = pureExactArpDue s := rfl
-    have huz : unheldZeroLive { s with arp_due := s'.arp_due } = unheldZeroLive s := rfl
-    have hunc : unresolvedNoCacheCount { s with arp_due := s'.arp_due } = unresolvedNoCacheCount s := rfl
-    unfold linkRank
-    rw [hnd, hpa, huz, hunc]
-    simp only [hhalf, and_false, ↓reduceIte]
-    exact le_refl _
+  have read := request_header_none_exact inv hreq
+  by_cases early : s.now.val < s.arp_due.val
+  · rw [read.early early]
+  have hnd : pureNextDue s' = pureNextDue s := by rw [read.fields]; rfl
+  have hunc : unresolvedNoCacheCount s' = unresolvedNoCacheCount s := by rw [read.fields]; rfl
+  have huz : unheldZeroLive s' = unheldZeroLive s := by rw [read.fields]; rfl
+  have nd : s'.nd = s.nd := by rw [read.fields]
+  have clock : s'.now = s.now := by rw [read.fields]
+  have due : s'.due = s.due := by rw [read.fields]
+  unfold linkRank
+  rw [hnd, hunc, huz, nd, clock, due]
+  by_cases nonterminal : s.now.val < U64.max / 2
+  · rw [read.due (by omega) nonterminal]
+    simp
+  · simp [nonterminal]
 
-/-- Strict `linkRank` decrease for `Link.request_header` returning `none` when
-`s.now < U64.max / 2` and `s.arp_due ≤ s.now`. -/
+/-- Strict decrease after an exact ARP deadline recomputation with no queued
+notice. With a queued notice, the next pull already has work. -/
 theorem linkRank_request_header_none_strict {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} {s' : ArrayLink}
     (inv : StateInv c s q)
     (hreq : fictionet_layer_link.Link.request_header Mem s = ok (none, s'))
     (hhalf : s.now.val < U64.max / 2)
-    (hge : s.arp_due.val ≤ s.now.val) :
+    (hge : s.arp_due.val ≤ s.now.val)
+    (hqueue : s'.owed_up_len.val = 0) :
     s'.arp_due.val = pureExactArpDue s ∧
     (s.now.val < pureExactArpDue s → linkRank s' < linkRank s) := by
-  obtain ⟨hs'_eq, -, hexact⟩ := request_header_none_exact inv hreq
-  have hval := hexact hge hhalf
+  have read := request_header_none_exact inv hreq
+  have frame := read.quiet hqueue
+  have pureDue : pureExactArpDue s' = pureExactArpDue s := by rw [frame]; rfl
+  have hval := (read.due hge hhalf).trans pureDue
   refine ⟨hval, fun hlt => ?_⟩
-  rw [hs'_eq]
+  rw [frame]
   exact (linkRank_set_arp_due_exact s s'.arp_due hval).2 (by omega) hhalf
 
 /-- When every ND timer deadline, NS spacing window, and owed NA is quiet at `s.now`

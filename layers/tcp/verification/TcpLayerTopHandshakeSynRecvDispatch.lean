@@ -219,7 +219,7 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     obtain ⟨reply, c', hopen⟩ :=
       TcpLayerTopHandshakeSynRecvTotal.arrive_open_with_syn_received_total_spec
         { row with now := eff } decoded sg bytes ends ce eff hsr1 timedSlot F.text_fit F.text_limit
-    obtain ⟨sack, sackLen, ce', hgen_eq, _⟩ :=
+    obtain ⟨sack, sackLen, ce', hgen_eq, hce'⟩ :=
       TcpLayerTopHandshakeSynRecvOpen.arrive_open_with_synReceived_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -259,7 +259,7 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         rw [hseg_hdr]
       exact TcpLayerTopHandshakeSynRecvDispatchOutcome.synRecv_of_outcome F hRel hR hRows hNB hDue hslot
         hsr hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq (hbcast_eq.symm.trans hnot_broadcast) hack_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr
-        wr hrw hU env hseg (ordinary quiet) hopen classified hproc (hchallenge inc hm)
+        wr hrw hU env hseg (ordinary quiet) hopen hce' hgen classified hproc (hchallenge inc hm)
     · have notListen : c'.state ≠ .Listen := by
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, wrote⟩ := crossing.written
         intro listened

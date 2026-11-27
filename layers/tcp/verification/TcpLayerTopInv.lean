@@ -845,6 +845,38 @@ theorem keptPeerFin_fresh {Bf Rn : Type} (row : conn.Conn Bf Rn)
   have edge : row.recv.edge.val < 2 ^ 64 := row.recv.edge.hBounds
   omega
 
+/-- Entries without a successful SET call keep the future Timestamps offer and
+the challenge ACK limit and interval. -/
+theorem settingsReads_append_noSettings {M : Type} (a a' : Agreed) (r r' : Bool)
+    (tr es : List (Entry M)) (h : ∀ e ∈ es, e.setting = false) :
+    tsOfferSetting a' (tr ++ es) r' = tsOfferSetting a tr r ∧
+    challengeLimitNow tcpEndpointConfig (tr ++ es) = challengeLimitNow tcpEndpointConfig tr ∧
+    challengeIntervalNow tcpEndpointConfig (tr ++ es) =
+      challengeIntervalNow tcpEndpointConfig tr := by
+  have defaults : Settings.read {} (tr ++ es) = Settings.read {} tr := by
+    rw [Settings.read_append, Settings.read_of_noSettings _ _ h]
+  have configured :
+      settingsNow tcpEndpointConfig (tr ++ es) = settingsNow tcpEndpointConfig tr := by
+    show Settings.read _ (tr ++ es) = Settings.read _ tr
+    rw [Settings.read_append, Settings.read_of_noSettings _ _ h]
+  exact ⟨congrArg Settings.timestamps defaults, congrArg Settings.challengeLimit configured,
+    congrArg Settings.challengeIntervalMs configured⟩
+
+/-- The settings reads of a row with the same settings after entries without
+a successful SET call. -/
+theorem settingsReads_of_append {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {M : Type}
+    {a a' : Agreed} {r r' : Bool} {tr es : List (Entry M)}
+    (h : ∀ e ∈ es, e.setting = false) (same : row'.settings = row.settings)
+    (old : row.settings.offer_timestamps = tsOfferSetting a tr r ∧
+      row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig tr ∧
+      row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig tr) :
+    row'.settings.offer_timestamps = tsOfferSetting a' (tr ++ es) r' ∧
+      row'.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (tr ++ es) ∧
+      row'.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (tr ++ es) := by
+  obtain ⟨e1, e2, e3⟩ := settingsReads_append_noSettings a a' r r' tr es h
+  rw [e1, e2, e3, same]
+  exact old
+
 /-- Full row <-> incarnation refinement map between a live row `row` (at record
 ID `nm`) and its current `HostForm.Inc` incarnation `inc` across Phases 1–4. -/
 structure RowMatchesInc {Bf Rn : Type}
@@ -1172,6 +1204,15 @@ structure RowMatchesInc {Bf Rn : Type}
   tw_una_max : row.state = .TimeWait → row.send.una = row.send.max
   /-- TIME-WAIT keeps no pending keepalive probe. -/
   tw_probe_clear : row.state = .TimeWait → row.keep_alive_owed = .No
+  /-- TIME-WAIT runs no retransmission timer: entering and restoring TIME-WAIT
+  clear every timer but the 2 MSL one, and TIME-WAIT sends only ACKs. -/
+  tw_retransmit_clear : row.state = .TimeWait → row.timers.retransmit = seq.FAR
+  /-- The Timestamps offer for a future handshake and the RFC 5961 challenge
+  ACK limit and interval follow the connection's SET calls. -/
+  settings_reads :
+    row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened ∧
+    row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
+    row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log)
   retrans_sync      : HasFourTuple row.state → row.send.una.val < row.send.max.val →
     stalledSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
       some row.retrans.una_since.val ∧

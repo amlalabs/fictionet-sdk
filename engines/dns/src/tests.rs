@@ -2339,3 +2339,113 @@ fn a_stage_fits_only_far_from_the_end_of_the_address_space() {
     assert!(!responder::stage_fits(usize::MAX - 65_599));
     assert!(!responder::stage_fits(usize::MAX));
 }
+
+/// A TCP lookup with one server, retry limit 2 and work for six sends,
+/// after its open completed on connection `key`: returns the engine.
+fn tcp_on(key: u64) -> Dns<8, 2, 8, 16, 16, 2, 2> {
+    let mut engine = Dns::<8, 2, 8, 16, 16, 2, 2>::new(Config {
+        work_limit: 6,
+        max_retained: 16,
+        retry_limit: 2,
+        ..config()
+    })
+    .expect("valid config");
+    let mut tcp = request(1, 1_000_000);
+    tcp.tcp_first = true;
+    tcp.server_count = 1;
+    engine.step(Input::Lookup(tcp));
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    let (local, remote) = match engine.step(Input::Drain) {
+        Some(Output::Connect { local, remote }) => (local, remote),
+        _ => panic!("one open"),
+    };
+    engine.step(Input::Established(Connection {
+        key,
+        local,
+        remote,
+        client: true,
+        activity: engine.now(),
+    }));
+    engine
+}
+
+/// A TCP query lost before the driver takes it does not count toward the
+/// server's retry limit. A query the driver took still counts after its
+/// connection closes or aborts.
+#[test]
+fn a_tcp_query_lost_unsent_does_not_count_toward_the_retry_limit() {
+    for abort in [false, true] {
+        let mut engine = tcp_on(5);
+        // Query 1 is queued on key 5; the connection goes before the drain.
+        engine.step(Input::Entropy { id: 1, port: 0 });
+        engine.step(Input::Tick { elapsed_ms: 0 });
+        assert_eq!(engine.queued(), 1);
+        if abort {
+            engine.step(Input::AbortConnection { key: 5 });
+            assert!(matches!(
+                engine.step(Input::Drain),
+                Some(Output::Close { key: 5 })
+            ));
+        } else {
+            engine.step(Input::Closed { key: 5 });
+        }
+        assert!(engine.step(Input::Drain).is_none());
+        let row = engine.lookups.rows[engine.lookups.slot(0)];
+        assert_eq!(row.tcp_sends[0], 0);
+        // Reopen, and send two queries that go out; the second's wait ends
+        // the lookup with the server at its limit.
+        engine.step(Input::Tick { elapsed_ms: 0 });
+        let (local, remote) = match engine.step(Input::Drain) {
+            Some(Output::Connect { local, remote }) => (local, remote),
+            _ => panic!("a second open"),
+        };
+        engine.step(Input::Established(Connection {
+            key: 6,
+            local,
+            remote,
+            client: true,
+            activity: engine.now(),
+        }));
+        let mut sent = 0;
+        for id in 2..4u16 {
+            engine.step(Input::Entropy { id, port: 0 });
+            engine.step(Input::Tick { elapsed_ms: 10000 });
+            if let Some(Output::Query {
+                route: Route::Tcp { key: 6 },
+                ..
+            }) = engine.step(Input::Drain)
+            {
+                sent += 1;
+            }
+        }
+        assert_eq!(sent, 2);
+        assert_eq!(engine.lookups(), 1);
+        engine.step(Input::Tick { elapsed_ms: 10000 });
+        assert!(matches!(
+            engine.step(Input::Drain),
+            Some(Output::Failed {
+                handle: 1,
+                why: Failure::NoServers
+            })
+        ));
+    }
+}
+
+/// A TCP query the driver took before its connection closed still counts:
+/// after it and one more, the server is at its limit.
+#[test]
+fn a_tcp_query_sent_before_its_connection_closed_still_counts() {
+    let mut engine = tcp_on(5);
+    engine.step(Input::Entropy { id: 1, port: 0 });
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    assert!(matches!(
+        engine.step(Input::Drain),
+        Some(Output::Query {
+            route: Route::Tcp { key: 5 },
+            ..
+        })
+    ));
+    engine.step(Input::Closed { key: 5 });
+    let row = engine.lookups.rows[engine.lookups.slot(0)];
+    assert_eq!(row.tcp_sends[0], 1);
+}

@@ -1251,6 +1251,18 @@ private theorem call_close_sync
         rw [hr1_eq'] at htw
         rcases hsync_st with hst | hst | hst <;>
           simp [TcpLayerTopCloseSpec.finQueuedState, hst] at htw
+      tw_retransmit_clear := fun htw => by
+        exfalso
+        rw [hr1_eq'] at htw
+        rcases hsync_st with hst | hst | hst <;>
+          simp [TcpLayerTopCloseSpec.finQueuedState, hst] at htw
+      settings_reads := by
+        obtain ⟨o1, o2, o3⟩ := hm.settings_reads
+        obtain ⟨e1, e2, e3⟩ := settingsReads_append_noSettings inc.agreed inc1.agreed
+          inc.start.isReopened inc1.start.isReopened (entries inc.log) [.user t .close]
+          (by simp [Entry.setting, UserCall.isSetting])
+        rw [hinc1_ent, e1, e2, e3, hr1_eq']
+        exact ⟨o1, o2, o3⟩
       retrans_sync := fun _ hlt0 => by
         rw [hr1_eq'] at hlt0
         have hiss_lt : r.send.iss.val < r.send.max.val := Nat.lt_of_le_of_lt b2_iss_le hlt0

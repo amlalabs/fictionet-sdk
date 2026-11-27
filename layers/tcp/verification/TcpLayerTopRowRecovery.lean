@@ -1,0 +1,922 @@
+import TcpLayerTopInv
+import TcpLayerTopHandshakeTickTrace
+import TcpLayerTopTimersTickRtoRmiQuiet
+
+/-! # Loss-recovery facts of a live row (`RowRecovery`)
+
+A second row invariant, carried next to `RowMatchesInc`: the native NewReno
+`recover` against the spec's `newRenoRecoveryEnd`, the native Limited
+Transmit count against `limitedSent`, and the native retransmission clock and
+count against the spec's ordinary RTO origin (`ordinaryRtoStallSince`) and its
+counted expiries (`retransmissionTimeouts`).
+
+The module also has the log facts every producer needs: appending entries
+that are no protocol event, no timeout, no lower-layer deferral and no loss
+detection (`Quiet`) leaves all of these spec functions unchanged, so a step
+that keeps the read row fields and appends only such entries keeps the record
+(`RowRecovery.append_quiet`).
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+
+set_option autoImplicit false
+
+namespace TcpLayerTopRowRecovery
+
+/-- The loss-recovery facts of the live row `row` against its incarnation
+`inc`.
+
+* `newreno_sync`: an active NewReno recovery end (RFC 6582 section 3.2) is a
+  position between SND.UNA and the native `recover + 1`, at or below SND.MAX.
+* `limited_sync`: outside a loss episode and before a third duplicate ACK,
+  the Limited Transmit octets the spec excludes from the loss threshold
+  (RFC 5681 section 3.2 step 2) are at most the native `limited_sent`.
+* `retrans_origin_sync`: with data outstanding, SND.UNA is the oldest RTO
+  position, the native `una_since` is its ordinary RTO origin, and the native
+  retransmission count is the counted expiries of that stall, saturated. -/
+structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
+  newreno_sync : HasFourTuple row.state →
+    ∀ e, newRenoRecoveryEnd inc.agreed (entries inc.log) = some e →
+      ∃ E : Nat, e = UInt32.ofNat E ∧ row.send.una.val ≤ E ∧
+        E ≤ row.congestion.recover.val + 1 ∧ E ≤ row.send.max.val
+  limited_sync : HasFourTuple row.state → established inc.agreed inc.proto = true →
+    (lossEpisode inc.agreed (entries inc.log)).1 = none →
+    dupAcks inc.agreed (entries inc.log) < 3 →
+    limitedSent inc.agreed (entries inc.log) ≤ row.send_cold.limited_sent.val
+  retrans_origin_sync : HasFourTuple row.state → row.send.una.val < row.send.max.val →
+    earliestRtoPosition inc.agreed (entries inc.log) = some (UInt32.ofNat row.send.una.val) ∧
+    ordinaryRtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
+      some row.retrans.una_since.val ∧
+    row.retrans.retransmissions.val =
+      min (retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val))
+        U8.max
+
+/-! ## Consumer forms -/
+
+/-- NewReno's recovery end against the row's `recover`, the form the fresh
+loss steps take (`hnewreno`). -/
+theorem RowRecovery.newreno {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : RowRecovery row inc) (four : HasFourTuple row.state) :
+    ∀ e, newRenoRecoveryEnd inc.agreed (entries inc.log) = some e →
+      row.send.una.val ≤ row.congestion.recover.val + 1 := by
+  intro e he
+  obtain ⟨E, _, hle, hrec, _⟩ := h.newreno_sync four e he
+  omega
+
+/-- The selected retry clock and saturated count of a row with its first
+segment outstanding, the form `SynRetryMatches` and `BackoffRetry` read. -/
+theorem RowRecovery.retry {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : RowRecovery row inc) (four : HasFourTuple row.state)
+    (flight : row.send.una.val < row.send.max.val) :
+    ordinaryRtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
+      some row.retrans.una_since.val ∧
+    row.retrans.retransmissions.val =
+      min (retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val))
+        U8.max :=
+  ⟨(h.retrans_origin_sync four flight).2.1, (h.retrans_origin_sync four flight).2.2⟩
+
+/-! ## Entries that leave the recovery history unchanged -/
+
+/-- A log entry that is no protocol event other than a congestion window
+reduction, and no timeout, lower-layer deferral or loss detection: user calls
+other than CLOSE, reports, RTT samples, congestion records, ICMP notes,
+`cwndReduced` and the like. -/
+def Quiet (e : Entry Msg) : Prop :=
+  (e.event? = none ∨ ∃ t, e = .wire (.cwndReduced t)) ∧ (∀ t, e ≠ .timerExpired t) ∧
+    (∀ t y s, e ≠ .lowerDeferred t y s) ∧ (∀ t y, e ≠ .lossDetected t y)
+
+private theorem proj_snoc_none (tr : List (Entry Msg)) (e : Entry Msg) (h : e.event? = none) :
+    proj (tr ++ [e]) = proj tr := by
+  unfold proj
+  rw [List.filterMap_append]
+  simp [h]
+
+private theorem proj_snoc_cwnd (tr : List (Entry Msg)) (t : Nat) :
+    proj (tr ++ [.wire (.cwndReduced t)]) = proj tr ++ [.cwndReduced t] := by
+  unfold proj
+  rw [List.filterMap_append]
+  simp [Entry.event?]
+
+theorem sndState_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg) (q : Quiet e) :
+    sndState a (proj (tr ++ [e])) = sndState a (proj tr) := by
+  rcases q.1 with h | ⟨t, rfl⟩
+  · rw [proj_snoc_none tr e h]
+  · rw [proj_snoc_cwnd]
+    exact TcpProtoSpec.Progress.sndState_quiet
+      (TcpLayerTopTimersTickRtoRmiQuiet.quiet_cwndReduced t) _ a
+
+theorem established_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (q : Quiet e) : established a (proj (tr ++ [e])) = established a (proj tr) := by
+  rcases q.1 with h | ⟨t, rfl⟩
+  · rw [proj_snoc_none tr e h]
+  · rw [proj_snoc_cwnd]
+    unfold established
+    rw [TcpProtoSpec.Progress.peerSyn_quiet (TcpLayerTopTimersTickRtoRmiQuiet.quiet_cwndReduced t),
+      TcpProtoSpec.Progress.sndState_quiet (TcpLayerTopTimersTickRtoRmiQuiet.quiet_cwndReduced t)]
+
+theorem earliestOutstanding_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (q : Quiet e) : earliestOutstanding a (proj (tr ++ [e])) = earliestOutstanding a (proj tr) := by
+  unfold earliestOutstanding
+  rw [sndState_snoc_quiet a tr e q]
+
+private theorem not_received {e : Entry Msg} (q : Quiet e) : ∀ x m, e ≠ .received x m := by
+  rintro x m rfl
+  rcases q.1 with ev | ⟨t, h⟩
+  · simp [Entry.event?] at ev
+  · cases h
+
+/-- Closes a goal about one fold step on a quiet entry `e`: the quiet
+constructors fall to the default arm (`rfl` after `cases`), the others
+contradict `Quiet`. -/
+macro "quiet_step" ev:ident ht:ident hd:ident hl:ident : tactic =>
+  `(tactic| first
+    | rfl
+    | (simp [Entry.event?] at $ev:ident; done)
+    | exact absurd rfl ($ht _)
+    | exact absurd rfl ($hd _ _ _)
+    | exact absurd rfl ($hl _ _))
+
+/-- A fold over the log's prefixes whose step is the identity on every quiet
+entry. -/
+theorem fold_snoc_quiet {β : Type} (step : β → List (Entry Msg) × Entry Msg → β) (init : β)
+    (tr : List (Entry Msg)) (e : Entry Msg) (q : Quiet e)
+    (hstep : ∀ acc, (∀ x m, e ≠ .sent x m) → (∀ x m, e ≠ .received x m) → step acc (tr, e) = acc) :
+    (prefixes (tr ++ [e])).foldl step init = (prefixes tr).foldl step init := by
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  refine hstep _ ?_ (not_received q)
+  rintro x m rfl
+  rcases q.1 with ev | ⟨t, h⟩
+  · simp [Entry.event?] at ev
+  · cases h
+
+theorem newRenoRecoveryEnd_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (q : Quiet e) : newRenoRecoveryEnd a (tr ++ [e]) = newRenoRecoveryEnd a tr := by
+  unfold newRenoRecoveryEnd
+  refine fold_snoc_quiet _ _ tr e q (fun acc hs hr => ?_)
+  obtain ⟨_, ht, _, _⟩ := q
+  cases e with
+  | sent x m => exact absurd rfl (hs x m)
+  | received x m => exact absurd rfl (hr x m)
+  | timerExpired t => exact absurd rfl (ht t)
+  | _ => rfl
+
+theorem limitedSent_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (q : Quiet e) : limitedSent a (tr ++ [e]) = limitedSent a tr := by
+  unfold limitedSent
+  refine fold_snoc_quiet _ _ tr e q (fun acc hs hr => ?_)
+  obtain ⟨_, ht, _, _⟩ := q
+  cases e with
+  | sent x m => exact absurd rfl (hs x m)
+  | received x m => exact absurd rfl (hr x m)
+  | timerExpired t => exact absurd rfl (ht t)
+  | _ => rfl
+
+theorem lossEpisode_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (q : Quiet e) : lossEpisode a (tr ++ [e]) = lossEpisode a tr := by
+  unfold lossEpisode
+  refine fold_snoc_quiet _ _ tr e q (fun acc hs hr => ?_)
+  obtain ⟨_, ht, _, hl⟩ := q
+  cases e with
+  | sent x m => exact absurd rfl (hs x m)
+  | received x m => exact absurd rfl (hr x m)
+  | timerExpired t => exact absurd rfl (ht t)
+  | lossDetected t y => exact absurd rfl (hl t y)
+  | _ => rfl
+
+theorem dupAcks_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (q : Quiet e) : dupAcks a (tr ++ [e]) = dupAcks a tr := by
+  unfold dupAcks
+  refine fold_snoc_quiet _ _ tr e q (fun acc hs hr => ?_)
+  obtain ⟨_, ht, _, _⟩ := q
+  cases e with
+  | received x m => exact absurd rfl (hr x m)
+  | timerExpired t => exact absurd rfl (ht t)
+  | _ => rfl
+
+theorem deferredRtoOrigin_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (q : Quiet e) : deferredRtoOrigin a (tr ++ [e]) = deferredRtoOrigin a tr := by
+  unfold deferredRtoOrigin
+  refine fold_snoc_quiet _ _ tr e q (fun acc hs hr => ?_)
+  obtain ⟨hw, _, hd, _⟩ := q
+  cases e with
+  | received x m => exact absurd rfl (hr x m)
+  | lowerDeferred t y s => exact absurd rfl (hd t y s)
+  | wire w =>
+    rcases hw with ev | ⟨t, h⟩
+    · simp [Entry.event?] at ev
+    · cases h; rfl
+  | _ => rfl
+
+theorem earliestRtoPosition_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (q : Quiet e) : earliestRtoPosition a (tr ++ [e]) = earliestRtoPosition a tr := by
+  simp only [earliestRtoPosition, earliestOutstanding_snoc_quiet a tr e q,
+    deferredRtoOrigin_snoc_quiet a tr e q]
+
+theorem stalledSince_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (q : Quiet e) (y : UInt32) (hout : outstanding (sndState a (proj tr)) y = true) :
+    stalledSince a (tr ++ [e]) y = stalledSince a tr y := by
+  have hs := sndState_snoc_quiet a tr e q
+  unfold stalledSince
+  refine fold_snoc_quiet _ _ tr e q (fun acc hsent hr => ?_)
+  cases e with
+  | sent x m => exact absurd rfl (hsent x m)
+  | received x m => exact absurd rfl (hr x m)
+  | _ => simp only [hs, hout, ite_true]
+
+/-- An oldest RTO position `y` that is outstanding, or the position of the
+deferred origin when nothing is. -/
+private theorem rto_position_cases (a : Agreed) (tr : List (Entry Msg)) (y : UInt32)
+    (hpos : earliestRtoPosition a tr = some y) :
+    outstanding (sndState a (proj tr)) y = true ∨
+      ∃ o, deferredRtoOrigin a tr = some o ∧ o.seq = y := by
+  cases hout : earliestOutstanding a (proj tr) with
+  | some z =>
+    have hz : z = y := by
+      simp only [earliestRtoPosition, hout, Option.some_or] at hpos
+      exact Option.some.inj hpos
+    subst hz
+    exact Or.inl (TcpLayerTopHandshakeTickTrace.outstanding_of_earliestOutstanding hout)
+  | none =>
+    simp only [earliestRtoPosition, hout, Option.none_or] at hpos
+    obtain ⟨o, ho, hseq⟩ := Option.map_eq_some_iff.mp hpos
+    exact Or.inr ⟨o, ho, hseq⟩
+
+private theorem ordinary_of_origin (a : Agreed) (tr tr' : List (Entry Msg)) (y : UInt32)
+    (o : DeferredSend) (ho : deferredRtoOrigin a tr = some o) (hseq : o.seq = y)
+    (hsame : deferredRtoOrigin a tr' = deferredRtoOrigin a tr) :
+    ordinaryRtoStallSince a tr' y = ordinaryRtoStallSince a tr y := by
+  unfold ordinaryRtoStallSince
+  rw [hsame, ho]
+  simp [Option.filter, hseq]
+
+/-- With `y` the oldest RTO position, a quiet entry keeps its ordinary RTO
+origin. -/
+theorem ordinaryRtoStallSince_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (q : Quiet e) (y : UInt32) (hpos : earliestRtoPosition a tr = some y) :
+    ordinaryRtoStallSince a (tr ++ [e]) y = ordinaryRtoStallSince a tr y := by
+  rcases rto_position_cases a tr y hpos with hout | ⟨o, ho, hseq⟩
+  · unfold ordinaryRtoStallSince
+    rw [deferredRtoOrigin_snoc_quiet a tr e q, stalledSince_snoc_quiet a tr e q y hout]
+  · exact ordinary_of_origin a tr _ y o ho hseq (deferredRtoOrigin_snoc_quiet a tr e q)
+
+theorem retransmissionTimeouts_snoc_quiet (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (q : Quiet e) (y : UInt32) (hpos : earliestRtoPosition a tr = some y) :
+    retransmissionTimeouts a (tr ++ [e]) y = retransmissionTimeouts a tr y := by
+  rw [retransmissionTimeouts_snoc_other a tr y e q.2.1 (not_received q),
+    earliestRtoPosition_snoc_quiet a tr e q, hpos]
+  simp
+
+/-! ## A due retransmission timeout -/
+
+theorem newRenoRecoveryEnd_snoc_timer (a : Agreed) (tr : List (Entry Msg)) (t : Nat) :
+    newRenoRecoveryEnd a (tr ++ [.timerExpired t]) =
+      if (earliestOutstanding a (proj tr)).isSome then some (sndState a (proj tr)).nxt
+      else newRenoRecoveryEnd a tr := by
+  unfold newRenoRecoveryEnd
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
+theorem limitedSent_snoc_timer (a : Agreed) (tr : List (Entry Msg)) (t : Nat) :
+    limitedSent a (tr ++ [.timerExpired t]) = 0 := by
+  unfold limitedSent
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
+private theorem proj_snoc_timer (tr : List (Entry Msg)) (t : Nat) :
+    proj (tr ++ [.timerExpired t]) = proj tr :=
+  proj_snoc_none tr _ rfl
+
+theorem ordinaryRtoStallSince_snoc_timer (a : Agreed) (tr : List (Entry Msg)) (t : Nat)
+    (y : UInt32) (hpos : earliestRtoPosition a tr = some y) :
+    ordinaryRtoStallSince a (tr ++ [.timerExpired t]) y = ordinaryRtoStallSince a tr y := by
+  rcases rto_position_cases a tr y hpos with hout | ⟨o, ho, hseq⟩
+  · unfold ordinaryRtoStallSince
+    rw [deferredRtoOrigin_snoc_timer]
+    unfold stalledSince
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    simp only [proj_snoc_timer, hout, ite_true]
+  · exact ordinary_of_origin a tr _ y o ho hseq (deferredRtoOrigin_snoc_timer a tr t)
+
+/-! ## Appending quiet entries -/
+
+/-- A function of the log that every quiet entry leaves unchanged is
+unchanged by a run of them. -/
+theorem append_quiet_of_snoc {β : Type} (f : List (Entry Msg) → β)
+    (hsnoc : ∀ tr e, Quiet e → f (tr ++ [e]) = f tr) (tr es : List (Entry Msg))
+    (q : ∀ e ∈ es, Quiet e) : f (tr ++ es) = f tr := by
+  induction es generalizing tr with
+  | nil => simp
+  | cons e es ih =>
+    rw [show tr ++ e :: es = (tr ++ [e]) ++ es by simp,
+      ih (tr ++ [e]) (fun x hx => q x (List.mem_cons_of_mem e hx)),
+      hsnoc tr e (q e List.mem_cons_self)]
+
+/-- The RTO position and the ordinary origin and count at it, over a run of
+quiet entries. -/
+theorem rto_append_quiet (a : Agreed) (tr es : List (Entry Msg)) (q : ∀ e ∈ es, Quiet e)
+    (y : UInt32) (hpos : earliestRtoPosition a tr = some y) :
+    earliestRtoPosition a (tr ++ es) = some y ∧
+    ordinaryRtoStallSince a (tr ++ es) y = ordinaryRtoStallSince a tr y ∧
+    retransmissionTimeouts a (tr ++ es) y = retransmissionTimeouts a tr y := by
+  induction es generalizing tr with
+  | nil => simp [hpos]
+  | cons e es ih =>
+    have qe := q e List.mem_cons_self
+    have hpos' : earliestRtoPosition a (tr ++ [e]) = some y := by
+      rw [earliestRtoPosition_snoc_quiet a tr e qe, hpos]
+    obtain ⟨h1, h2, h3⟩ := ih (tr ++ [e]) (fun x hx => q x (List.mem_cons_of_mem e hx)) hpos'
+    rw [show tr ++ e :: es = (tr ++ [e]) ++ es by simp]
+    refine ⟨h1, ?_, ?_⟩
+    · rw [h2, ordinaryRtoStallSince_snoc_quiet a tr e qe y hpos]
+    · rw [h3, retransmissionTimeouts_snoc_quiet a tr e qe y hpos]
+
+theorem established_append_quiet (a : Agreed) (tr es : List (Entry Msg))
+    (q : ∀ e ∈ es, Quiet e) : established a (proj (tr ++ es)) = established a (proj tr) :=
+  append_quiet_of_snoc (fun tr => established a (proj tr)) (established_snoc_quiet a) tr es q
+
+/-- **The quiet frame.** A step that keeps the row fields the record reads
+and appends only quiet entries to the incarnation's log keeps the record. -/
+theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {es : List (Entry Msg)} (h : RowRecovery row inc)
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
+    (recover : row'.congestion.recover = row.congestion.recover)
+    (limited : row'.send_cold.limited_sent = row.send_cold.limited_sent)
+    (since : row'.retrans.una_since = row.retrans.una_since)
+    (count : row'.retrans.retransmissions = row.retrans.retransmissions)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ es) (quiet : ∀ e ∈ es, Quiet e) :
+    RowRecovery row' inc' := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro hf e he
+    rw [agreed, log, append_quiet_of_snoc _ (newRenoRecoveryEnd_snoc_quiet inc.agreed) _ _ quiet]
+      at he
+    rw [una, smax, recover]
+    exact h.newreno_sync (four hf) e he
+  · intro hf hest hep hdup
+    change established inc'.agreed (proj (entries inc'.log)) = true at hest
+    rw [agreed, log, established_append_quiet _ _ _ quiet] at hest
+    rw [agreed, log, append_quiet_of_snoc _ (lossEpisode_snoc_quiet inc.agreed) _ _ quiet] at hep
+    rw [agreed, log, append_quiet_of_snoc _ (dupAcks_snoc_quiet inc.agreed) _ _ quiet] at hdup
+    rw [agreed, log, append_quiet_of_snoc _ (limitedSent_snoc_quiet inc.agreed) _ _ quiet, limited]
+    exact h.limited_sync (four hf) hest hep hdup
+  · intro hf hflight
+    rw [una, smax] at hflight
+    obtain ⟨hpos, hsince, hcount⟩ := h.retrans_origin_sync (four hf) hflight
+    obtain ⟨p1, p2, p3⟩ := rto_append_quiet inc.agreed (entries inc.log) es quiet _ hpos
+    rw [agreed, log, una, since, count, p1, p2, p3]
+    exact ⟨rfl, hsince, hcount⟩
+
+/-- **A retransmission timeout with data outstanding.** The native backoff
+(`congestion::timeout` / `cubic_timeout`) sets `recover` to SND.MAX - 1 and
+keeps SND.UNA, SND.MAX and the stall's start; its count is the counted
+expiries of the stall (`BackoffRetry`'s first conjunct for the new count).
+The log gains the expiry and then quiet entries (congestion record,
+`cwndReduced`, negative advice, the R1 report). -/
+theorem RowRecovery.backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {t : Nat} {es : List (Entry Msg)} (h : RowRecovery row inc)
+    (four' : HasFourTuple row'.state → HasFourTuple row.state)
+    (hout : earliestOutstanding inc.agreed inc.proto = some (UInt32.ofNat row.send.una.val))
+    (hnxt : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat row.send.max.val)
+    (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
+    (recover : row'.congestion.recover.val + 1 = row.send.max.val)
+    (since : row'.retrans.una_since = row.retrans.una_since)
+    (count : row'.retrans.retransmissions.val =
+      min (retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired t])
+        (UInt32.ofNat row.send.una.val)) U8.max)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ .timerExpired t :: es)
+    (quiet : ∀ e ∈ es, Quiet e) (flight : row.send.una.val < row.send.max.val) :
+    RowRecovery row' inc' := by
+  have hlog : entries inc'.log = (entries inc.log ++ [.timerExpired t]) ++ es := by
+    rw [log]; simp
+  refine ⟨?_, ?_, ?_⟩
+  · intro _ e he
+    rw [agreed, hlog,
+      append_quiet_of_snoc _ (newRenoRecoveryEnd_snoc_quiet inc.agreed) _ _ quiet,
+      newRenoRecoveryEnd_snoc_timer] at he
+    change (if (earliestOutstanding inc.agreed inc.proto).isSome then
+      some (sndState inc.agreed inc.proto).nxt else _) = some e at he
+    rw [hout, hnxt] at he
+    simp at he
+    exact ⟨row.send.max.val, he.symm, by rw [una]; omega, by omega, le_of_eq (by rw [smax])⟩
+  · intro _ _ _ _
+    rw [agreed, hlog, append_quiet_of_snoc _ (limitedSent_snoc_quiet inc.agreed) _ _ quiet,
+      limitedSent_snoc_timer]
+    exact Nat.zero_le _
+  · intro hf _
+    obtain ⟨hpos, hsince, _⟩ := h.retrans_origin_sync (four' hf) flight
+    have hpos1 : earliestRtoPosition inc.agreed (entries inc.log ++ [.timerExpired t]) =
+        some (UInt32.ofNat row.send.una.val) := by
+      rw [earliestRtoPosition_snoc_timer, hpos]
+    obtain ⟨p1, p2, p3⟩ := rto_append_quiet inc.agreed _ es quiet _ hpos1
+    rw [agreed, hlog, una, since, p1, p2, p3,
+      ordinaryRtoStallSince_snoc_timer inc.agreed _ t _ hpos]
+    exact ⟨rfl, hsince, count⟩
+
+/-- **A row with nothing in flight and no recovery history.** A row whose
+log has no NewReno recovery end and no Limited Transmit octets, with nothing
+outstanding: a fresh OPEN, a LISTEN row, a row before its SYN is sent. -/
+theorem RowRecovery.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (newreno : newRenoRecoveryEnd inc.agreed (entries inc.log) = none)
+    (limited : limitedSent inc.agreed (entries inc.log) = 0)
+    (idle : row.send.max.val ≤ row.send.una.val) : RowRecovery row inc := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro _ e he
+    rw [newreno] at he
+    cases he
+  · intro _ _ _ _
+    rw [limited]
+    exact Nat.zero_le _
+  · intro _ flight
+    omega
+
+/-! ## A received segment -/
+
+/-- An entry an arrival's reaction appends after the received segment: a
+quiet entry or the loss detection of a fast retransmit or SACK entry. -/
+def Reaction (e : Entry Msg) : Prop := Quiet e ∨ ∃ t y, e = .lossDetected t y
+
+theorem newRenoRecoveryEnd_snoc_reaction (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (r : Reaction e) : newRenoRecoveryEnd a (tr ++ [e]) = newRenoRecoveryEnd a tr := by
+  rcases r with q | ⟨t, y, rfl⟩
+  · exact newRenoRecoveryEnd_snoc_quiet a tr e q
+  · unfold newRenoRecoveryEnd
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
+theorem append_reaction_of_snoc {β : Type} (f : List (Entry Msg) → β)
+    (hsnoc : ∀ tr e, Reaction e → f (tr ++ [e]) = f tr) (tr es : List (Entry Msg))
+    (q : ∀ e ∈ es, Reaction e) : f (tr ++ es) = f tr := by
+  induction es generalizing tr with
+  | nil => simp
+  | cons e es ih =>
+    rw [show tr ++ e :: es = (tr ++ [e]) ++ es by simp,
+      ih (tr ++ [e]) (fun x hx => q x (List.mem_cons_of_mem e hx)),
+      hsnoc tr e (q e List.mem_cons_self)]
+
+private theorem lt32_ofNat {a b : Nat} (h : a < b) (hd : b - a < 2147483648) :
+    lt32 (UInt32.ofNat a) (UInt32.ofNat b) = true := by
+  rw [TcpLayerArrive.lt32_nat]
+  simp only [UInt32.toNat_ofNat', decide_eq_true_eq]
+  have h32 : (2 : Nat) ^ 32 = 4294967296 := by decide
+  rw [h32]
+  omega
+
+theorem newRenoRecoveryEnd_snoc_received (a : Agreed) (tr : List (Entry Msg)) (x : Rx)
+    (m : RecvMore) :
+    newRenoRecoveryEnd a (tr ++ [.received x m]) =
+      if acksNew a (proj tr) x then
+        match newRenoRecoveryEnd a tr with
+        | some e =>
+          if lt32 e (sndState a (proj tr ++ [.received x])).una then none
+          else newRenoRecoveryEnd a tr
+        | none => none
+      else if (newRenoRecoveryEnd a tr).isNone && (lossEpisode a tr).1.isNone &&
+          isDuplicateAck a (proj tr) x && decide (dupAcks a tr = 2) then
+        some (sndState a (proj tr)).nxt
+      else newRenoRecoveryEnd a tr := by
+  unfold newRenoRecoveryEnd
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  all_goals rfl
+
+/-- **NewReno's recovery end across an arrival.** The native ACK processing
+keeps SND.MAX, moves SND.UNA forward with the spec's (within the flight
+bound), and either keeps `recover` or sets it to SND.MAX - 1; on the
+duplicate ACK the spec's fast retransmit entry tests, native recovery entry
+sets `recover` to SND.MAX - 1 (`congestion::duplicate_ack` covers). -/
+theorem newreno_sync_received {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {x : Rx} {m : RecvMore} {es : List (Entry Msg)} (h : RowRecovery row inc)
+    (four' : HasFourTuple row'.state → HasFourTuple row.state)
+    (hu : (sndState inc.agreed (proj (entries inc.log))).una = UInt32.ofNat row.send.una.val)
+    (hu' : (sndState inc.agreed ((proj (entries inc.log)) ++ [.received x])).una = UInt32.ofNat row'.send.una.val)
+    (hnxt : (sndState inc.agreed (proj (entries inc.log))).nxt = UInt32.ofNat row.send.max.val)
+    (mono : row.send.una.val ≤ row'.send.una.val) (una_le : row'.send.una.val ≤ row.send.max.val)
+    (flight : row.send.max.val - row.send.una.val ≤ 1073741826)
+    (smax : row'.send.max = row.send.max)
+    (recover : row'.congestion.recover = row.congestion.recover ∨
+      row'.congestion.recover.val + 1 = row.send.max.val)
+    (enter : newRenoRecoveryEnd inc.agreed (entries inc.log) = none →
+      (lossEpisode inc.agreed (entries inc.log)).1 = none →
+      isDuplicateAck inc.agreed (proj (entries inc.log)) x = true →
+      dupAcks inc.agreed (entries inc.log) = 2 →
+      row'.congestion.recover.val + 1 = row.send.max.val)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ .received x m :: es)
+    (react : ∀ e ∈ es, Reaction e) :
+    HasFourTuple row'.state →
+      ∀ e, newRenoRecoveryEnd inc'.agreed (entries inc'.log) = some e →
+        ∃ E : Nat, e = UInt32.ofNat E ∧ row'.send.una.val ≤ E ∧
+          E ≤ row'.congestion.recover.val + 1 ∧ E ≤ row'.send.max.val := by
+  intro hf e he
+  have hlog : entries inc'.log = (entries inc.log ++ [.received x m]) ++ es := by
+    rw [log]; simp
+  rw [agreed, hlog, append_reaction_of_snoc _ (newRenoRecoveryEnd_snoc_reaction inc.agreed) _ _ react,
+    newRenoRecoveryEnd_snoc_received] at he
+  have hold := h.newreno_sync (four' hf)
+  have recLe : ∀ E, E ≤ row.congestion.recover.val + 1 → E ≤ row.send.max.val →
+      E ≤ row'.congestion.recover.val + 1 := by
+    intro E h1 h2
+    rcases recover with r | r
+    · rw [r]; exact h1
+    · omega
+  rw [smax]
+  by_cases hack : acksNew inc.agreed (proj (entries inc.log)) x = true
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hack)] at he
+    cases hb : newRenoRecoveryEnd inc.agreed (entries inc.log) with
+    | none => rw [hb] at he; cases he
+    | some e0 =>
+      rw [hb] at he
+      dsimp only at he
+      obtain ⟨E, hE, h1, h2, h3⟩ := hold e0 hb
+      by_cases hlt : lt32 e0 (sndState inc.agreed ((proj (entries inc.log)) ++ [.received x])).una = true
+      · rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)] at he; cases he
+      · rw [ite_eq_right_of_eq_false _ _ (eq_false hlt)] at he
+        cases he
+        refine ⟨E, hE, ?_, recLe E h2 h3, h3⟩
+        by_contra hgt
+        apply hlt
+        rw [hE, hu']
+        exact lt32_ofNat (by omega) (by omega)
+  · rw [ite_eq_right_of_eq_false _ _ (eq_false hack)] at he
+    have hsame : row'.send.una.val = row.send.una.val := by
+      by_contra hne
+      apply hack
+      unfold acksNew
+      rw [hu, hu']
+      exact lt32_ofNat (by omega) (by omega)
+    by_cases hcond : ((newRenoRecoveryEnd inc.agreed (entries inc.log)).isNone &&
+        (lossEpisode inc.agreed (entries inc.log)).1.isNone &&
+        isDuplicateAck inc.agreed (proj (entries inc.log)) x &&
+        decide (dupAcks inc.agreed (entries inc.log) = 2)) = true
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true hcond)] at he
+      simp only [Bool.and_eq_true, Option.isNone_iff_eq_none, decide_eq_true_eq] at hcond
+      obtain ⟨⟨⟨hnone, hep⟩, hdup⟩, hdup2⟩ := hcond
+      have hr := enter hnone hep hdup hdup2
+      cases he
+      refine ⟨row.send.max.val, by rw [hnxt], una_le, by omega, Nat.le_refl _⟩
+    · rw [ite_eq_right_of_eq_false _ _ (eq_false hcond)] at he
+      obtain ⟨E, hE, h1, h2, h3⟩ := hold e he
+      exact ⟨E, hE, by omega, recLe E h2 h3, h3⟩
+
+theorem limitedSent_snoc_reaction (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (r : Reaction e) : limitedSent a (tr ++ [e]) = limitedSent a tr := by
+  rcases r with q | ⟨t, y, rfl⟩
+  · exact limitedSent_snoc_quiet a tr e q
+  · unfold limitedSent
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
+theorem dupAcks_snoc_reaction (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (r : Reaction e) : dupAcks a (tr ++ [e]) = dupAcks a tr := by
+  rcases r with q | ⟨t, y, rfl⟩
+  · exact dupAcks_snoc_quiet a tr e q
+  · unfold dupAcks
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
+/-- A reaction entry never ends a loss episode: a quiet entry keeps it, a
+loss detection opens one or keeps the open one. -/
+theorem lossEpisode_none_of_snoc_reaction (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (r : Reaction e) (h : (lossEpisode a (tr ++ [e])).1 = none) : (lossEpisode a tr).1 = none := by
+  rcases r with q | ⟨t, y, rfl⟩
+  · rwa [lossEpisode_snoc_quiet a tr e q] at h
+  · unfold lossEpisode at h ⊢
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil] at h
+    dsimp only at h
+    split at h
+    · rename_i ep hep
+      rw [hep] at h
+      cases h
+    · cases h
+
+theorem lossEpisode_none_of_append_reaction (a : Agreed) (tr es : List (Entry Msg))
+    (q : ∀ e ∈ es, Reaction e) (h : (lossEpisode a (tr ++ es)).1 = none) :
+    (lossEpisode a tr).1 = none := by
+  induction es generalizing tr with
+  | nil => simpa using h
+  | cons e es ih =>
+    rw [show tr ++ e :: es = (tr ++ [e]) ++ es by simp] at h
+    exact lossEpisode_none_of_snoc_reaction a tr e (q e List.mem_cons_self)
+      (ih (tr ++ [e]) (fun x hx => q x (List.mem_cons_of_mem e hx)) h)
+
+/-- An old acknowledgment neither opens nor ends a loss episode. -/
+theorem lossEpisode_fst_snoc_received_old (a : Agreed) (tr : List (Entry Msg)) (x : Rx)
+    (m : RecvMore) (old : acksNew a (proj tr) x = false) :
+    (lossEpisode a (tr ++ [.received x m])).1 = (lossEpisode a tr).1 := by
+  unfold lossEpisode
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  dsimp only
+  split
+  · rename_i ep hep
+    rw [old, Bool.and_false]
+    simp
+  · rename_i hep
+    split <;> (try split) <;> simp_all
+
+/-- **Limited Transmit octets across an arrival.** An advancing ACK resets the
+spec's count. Otherwise the native count is kept, or the arrival is a third
+or later duplicate, or it opened a loss episode (`clear_limited_transmit` at
+the third duplicate and at the SACK entry). An arrival that establishes the
+connection has no Limited Transmit octets before it. -/
+theorem limited_sync_received {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {x : Rx} {m : RecvMore} {es : List (Entry Msg)} (h : RowRecovery row inc)
+    (four' : HasFourTuple row'.state → HasFourTuple row.state)
+    (est : established inc'.agreed inc'.proto = true →
+      established inc.agreed inc.proto = true ∨ limitedSent inc.agreed (entries inc.log) = 0)
+    (limited : row.send_cold.limited_sent.val ≤ row'.send_cold.limited_sent.val ∨
+      3 ≤ dupAcks inc'.agreed (entries inc'.log) ∨
+      (lossEpisode inc'.agreed (entries inc'.log)).1.isSome = true)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ .received x m :: es)
+    (react : ∀ e ∈ es, Reaction e) :
+    HasFourTuple row'.state → established inc'.agreed inc'.proto = true →
+      (lossEpisode inc'.agreed (entries inc'.log)).1 = none →
+      dupAcks inc'.agreed (entries inc'.log) < 3 →
+      limitedSent inc'.agreed (entries inc'.log) ≤ row'.send_cold.limited_sent.val := by
+  intro hf hest hep hdup
+  have hlog : entries inc'.log = (entries inc.log ++ [.received x m]) ++ es := by
+    rw [log]; simp
+  have hls : limitedSent inc'.agreed (entries inc'.log) =
+      limitedSent inc.agreed (entries inc.log ++ [.received x m]) := by
+    rw [agreed, hlog, append_reaction_of_snoc _ (limitedSent_snoc_reaction inc.agreed) _ _ react]
+  rw [hls]
+  cases hack : acksNew inc.agreed (proj (entries inc.log)) x with
+  | true =>
+    unfold limitedSent
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    simp [hack]
+  | false =>
+    rw [limitedSent_snoc_received_old _ _ x m hack]
+    have hdupPre : dupAcks inc.agreed (entries inc.log) < 3 := by
+      have hd := hdup
+      rw [agreed, hlog, append_reaction_of_snoc _ (dupAcks_snoc_reaction inc.agreed) _ _ react,
+        dupAcks_snoc_received, hack] at hd
+      simp only [Bool.false_eq_true, ite_false] at hd
+      split at hd <;> omega
+    have hepPre : (lossEpisode inc.agreed (entries inc.log)).1 = none := by
+      have he := hep
+      rw [agreed, hlog] at he
+      have := lossEpisode_none_of_append_reaction inc.agreed _ es react he
+      rwa [lossEpisode_fst_snoc_received_old _ _ x m hack] at this
+    rcases est hest with hestPre | hzero
+    · rcases limited with hl | hl | hl
+      · exact Nat.le_trans (h.limited_sync (four' hf) hestPre hepPre hdupPre) hl
+      · omega
+      · rw [hep] at hl; cases hl
+    · rw [hzero]; exact Nat.zero_le _
+
+theorem proj_snoc_received (tr : List (Entry Msg)) (x : Rx) (m : RecvMore) :
+    proj (tr ++ [.received x m]) = proj tr ++ [.received x] := by
+  unfold proj
+  rw [List.filterMap_append]
+  simp [Entry.event?]
+
+private theorem una_of_earliest {a : Agreed} {p : List Event} {y : UInt32}
+    (h : earliestOutstanding a p = some y) : (sndState a p).una = y := by
+  unfold earliestOutstanding at h
+  dsimp only at h
+  split at h
+  · exact Option.some.inj h
+  · cases h
+
+theorem earliestRtoPosition_snoc_reaction (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (r : Reaction e) : earliestRtoPosition a (tr ++ [e]) = earliestRtoPosition a tr := by
+  rcases r with q | ⟨t, y, rfl⟩
+  · exact earliestRtoPosition_snoc_quiet a tr e q
+  · have hp : proj (tr ++ [.lossDetected t y]) = proj tr := proj_snoc_none tr _ rfl
+    have hd : deferredRtoOrigin a (tr ++ [.lossDetected t y]) = deferredRtoOrigin a tr := by
+      unfold deferredRtoOrigin
+      rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    simp only [earliestRtoPosition, hp, hd]
+
+theorem ordinaryRtoStallSince_snoc_reaction (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (r : Reaction e) (y : UInt32) (hpos : earliestRtoPosition a tr = some y) :
+    ordinaryRtoStallSince a (tr ++ [e]) y = ordinaryRtoStallSince a tr y := by
+  rcases r with q | ⟨t, z, rfl⟩
+  · exact ordinaryRtoStallSince_snoc_quiet a tr e q y hpos
+  · have hp : proj (tr ++ [.lossDetected t z]) = proj tr := proj_snoc_none tr _ rfl
+    have hd : deferredRtoOrigin a (tr ++ [.lossDetected t z]) = deferredRtoOrigin a tr := by
+      unfold deferredRtoOrigin
+      rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    rcases rto_position_cases a tr y hpos with hout | ⟨o, ho, hseq⟩
+    · unfold ordinaryRtoStallSince
+      rw [hd]
+      unfold stalledSince
+      rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      simp only [hp, hout, ite_true]
+    · exact ordinary_of_origin a tr _ y o ho hseq hd
+
+theorem retransmissionTimeouts_snoc_reaction (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
+    (r : Reaction e) (y : UInt32) (hpos : earliestRtoPosition a tr = some y) :
+    retransmissionTimeouts a (tr ++ [e]) y = retransmissionTimeouts a tr y := by
+  have ht : ∀ t, e ≠ .timerExpired t := by
+    rcases r with q | ⟨t, z, rfl⟩
+    · exact q.2.1
+    · intro t' h; cases h
+  have hr : ∀ x m, e ≠ .received x m := by
+    rcases r with q | ⟨t, z, rfl⟩
+    · exact not_received q
+    · intro x m h; cases h
+  rw [retransmissionTimeouts_snoc_other a tr y e ht hr, earliestRtoPosition_snoc_reaction a tr e r, hpos]
+  simp
+
+theorem rto_append_reaction (a : Agreed) (tr es : List (Entry Msg)) (q : ∀ e ∈ es, Reaction e)
+    (y : UInt32) (hpos : earliestRtoPosition a tr = some y) :
+    earliestRtoPosition a (tr ++ es) = some y ∧
+    ordinaryRtoStallSince a (tr ++ es) y = ordinaryRtoStallSince a tr y ∧
+    retransmissionTimeouts a (tr ++ es) y = retransmissionTimeouts a tr y := by
+  induction es generalizing tr with
+  | nil => simp [hpos]
+  | cons e es ih =>
+    have qe := q e List.mem_cons_self
+    have hpos' : earliestRtoPosition a (tr ++ [e]) = some y := by
+      rw [earliestRtoPosition_snoc_reaction a tr e qe, hpos]
+    obtain ⟨h1, h2, h3⟩ := ih (tr ++ [e]) (fun x hx => q x (List.mem_cons_of_mem e hx)) hpos'
+    rw [show tr ++ e :: es = (tr ++ [e]) ++ es by simp]
+    refine ⟨h1, ?_, ?_⟩
+    · rw [h2, ordinaryRtoStallSince_snoc_reaction a tr e qe y hpos]
+    · rw [h3, retransmissionTimeouts_snoc_reaction a tr e qe y hpos]
+
+/-- **The retransmission origin after an advancing ACK.** An ACK that moves
+the oldest outstanding octet starts a new stall at its arrival time with no
+expiries counted; the native ACK processing sets `una_since` to the arrival
+clock and the count to zero (`arrive.rs`, the advance with data still
+outstanding). -/
+theorem retrans_origin_sync_advance {Bf Rn : Type} {row' : conn.Conn Bf Rn}
+    {inc inc' : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)} {y : UInt32}
+    (before : earliestOutstanding inc.agreed (proj (entries inc.log)) = some y)
+    (after : earliestOutstanding inc.agreed (proj (entries inc.log) ++ [.received x]) =
+      some (UInt32.ofNat row'.send.una.val))
+    (moved : UInt32.ofNat row'.send.una.val ≠ y)
+    (since : row'.retrans.una_since.val = x.t) (count : row'.retrans.retransmissions.val = 0)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ .received x m :: es)
+    (react : ∀ e ∈ es, Reaction e) :
+    earliestRtoPosition inc'.agreed (entries inc'.log) = some (UInt32.ofNat row'.send.una.val) ∧
+    ordinaryRtoStallSince inc'.agreed (entries inc'.log) (UInt32.ofNat row'.send.una.val) =
+      some row'.retrans.una_since.val ∧
+    row'.retrans.retransmissions.val =
+      min (retransmissionTimeouts inc'.agreed (entries inc'.log) (UInt32.ofNat row'.send.una.val))
+        U8.max := by
+  have hlog : entries inc'.log = ((entries inc.log) ++ [.received x m]) ++ es := by
+    rw [log]; simp
+  have hp := proj_snoc_received (entries inc.log) x m
+  have horigin : deferredRtoOrigin inc.agreed ((entries inc.log) ++ [.received x m]) = none := by
+    unfold deferredRtoOrigin
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    dsimp only
+    rw [hp, before, after]
+    simp [moved]
+  have hpos1 : earliestRtoPosition inc.agreed ((entries inc.log) ++ [.received x m]) = some (UInt32.ofNat row'.send.una.val) := by
+    simp only [earliestRtoPosition, hp, after, Option.some_or]
+  have hstall : stalledSince inc.agreed ((entries inc.log) ++ [.received x m]) (UInt32.ofNat row'.send.una.val) = some x.t := by
+    unfold stalledSince
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    dsimp only
+    rw [hp, TcpLayerTopHandshakeTickTrace.outstanding_of_earliestOutstanding after,
+      una_of_earliest before, una_of_earliest after]
+    simp [Ne.symm moved]
+  have hzero : retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row'.send.una.val) = 0 := by
+    apply retransmissionTimeouts_of_no_position
+    rw [show earliestRtoPosition inc.agreed (entries inc.log) = some y by
+      simp only [earliestRtoPosition, before, Option.some_or]]
+    intro h
+    exact moved (Option.some.inj h).symm
+  have hcount1 : retransmissionTimeouts inc.agreed ((entries inc.log) ++ [.received x m]) (UInt32.ofNat row'.send.una.val) = 0 := by
+    rw [retransmissionTimeouts_snoc_received, hpos1, hzero]
+    simp
+  obtain ⟨p1, p2, p3⟩ := rto_append_reaction inc.agreed _ es react (UInt32.ofNat row'.send.una.val) hpos1
+  rw [agreed, hlog, p1, p2, p3, hcount1, since, count]
+  refine ⟨rfl, ?_, by simp⟩
+  unfold ordinaryRtoStallSince
+  simp [horigin, hstall]
+
+/-! ## A sent segment -/
+
+private theorem ordinary_eq (a : Agreed) (tr : List (Entry Msg)) (y : UInt32) :
+    ordinaryRtoStallSince a tr y =
+      (((deferredRtoOrigin a tr).filter (fun origin => origin.seq == y)).map (·.time)).or
+        (stalledSince a tr y) := rfl
+
+private theorem or_keep {D A A' : Option Nat} {s : Nat} (h : D.or A = some s)
+    (k : A = some s → A' = some s) : D.or A' = some s := by
+  cases D <;> simp_all
+
+/-- A send never ends a running physical stall. -/
+theorem stalledSince_sent_keep (a : Agreed) (tr : List (Entry Msg)) (x : Tx) (m : SendMore)
+    (y : UInt32) {s : Nat} (h : stalledSince a tr y = some s) :
+    stalledSince a (tr ++ [.sent x m]) y = some s := by
+  unfold stalledSince at h ⊢
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil, h]
+  dsimp only
+  split <;> rfl
+
+theorem proj_snoc_sent (tr : List (Entry Msg)) (x : Tx) (m : SendMore) :
+    proj (tr ++ [.sent x m]) = proj tr ++ [.sent x] := by
+  unfold proj
+  rw [List.filterMap_append]
+  simp [Entry.event?]
+
+theorem newRenoRecoveryEnd_snoc_sent (a : Agreed) (tr : List (Entry Msg)) (x : Tx)
+    (m : SendMore) :
+    newRenoRecoveryEnd a (tr ++ [.sent x m]) =
+      if (sndState a (proj tr)).iss.isNone && x.seg.isSyn then some (x.seg.header.seq + 1)
+      else newRenoRecoveryEnd a tr := by
+  unfold newRenoRecoveryEnd
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
+/-- **NewReno's recovery end across a send.** Our first SYN starts the end at
+ISS + 1 (RFC 6582 section 3.2: `recover` is initialized to ISS), which the
+native row has as `recover = ISS` with SND.UNA = ISS and SND.MAX = ISS + 1;
+any other send keeps the end, and the native send keeps SND.UNA and
+`recover` and does not lower SND.MAX. -/
+theorem newreno_sync_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {x : Tx} {m : SendMore} {es : List (Entry Msg)} (h : RowRecovery row inc)
+    (four' : HasFourTuple row'.state → HasFourTuple row.state)
+    (una : row'.send.una = row.send.una) (smax : row.send.max.val ≤ row'.send.max.val)
+    (recover : row'.congestion.recover = row.congestion.recover)
+    (firstSyn : (sndState inc.agreed (proj (entries inc.log))).iss = none → x.seg.isSyn = true →
+      ∃ E : Nat, x.seg.header.seq + 1 = UInt32.ofNat E ∧ row'.send.una.val ≤ E ∧
+        E ≤ row'.congestion.recover.val + 1 ∧ E ≤ row'.send.max.val)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ .sent x m :: es)
+    (quiet : ∀ e ∈ es, Quiet e) :
+    HasFourTuple row'.state →
+      ∀ e, newRenoRecoveryEnd inc'.agreed (entries inc'.log) = some e →
+        ∃ E : Nat, e = UInt32.ofNat E ∧ row'.send.una.val ≤ E ∧
+          E ≤ row'.congestion.recover.val + 1 ∧ E ≤ row'.send.max.val := by
+  intro hf e he
+  have hlog : entries inc'.log = (entries inc.log ++ [.sent x m]) ++ es := by
+    rw [log]; simp
+  rw [agreed, hlog, append_quiet_of_snoc _ (newRenoRecoveryEnd_snoc_quiet inc.agreed) _ _ quiet,
+    newRenoRecoveryEnd_snoc_sent] at he
+  split at he
+  · rename_i hcond
+    simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hcond
+    cases he
+    obtain ⟨E, hE, h1, h2, h3⟩ := firstSyn hcond.1 hcond.2
+    exact ⟨E, hE, h1, h2, h3⟩
+  · obtain ⟨E, hE, h1, h2, h3⟩ := h.newreno_sync (four' hf) e he
+    exact ⟨E, hE, by rw [una]; exact h1, by rw [recover]; exact h2, by omega⟩
+
+/-- **The retransmission origin across a send with data outstanding.** A
+send (new data or a retransmission) while SND.UNA is outstanding keeps the
+oldest position, its ordinary origin and its count; the native send keeps
+`una_since` and the count when the retransmission timer is running. -/
+theorem retrans_origin_sync_sent_flight {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    {inc inc' : Inc Msg} {x : Tx} {m : SendMore} {es : List (Entry Msg)} (h : RowRecovery row inc)
+    (four' : HasFourTuple row'.state → HasFourTuple row.state)
+    (flight : row.send.una.val < row.send.max.val)
+    (after : earliestOutstanding inc.agreed (proj (entries inc.log) ++ [.sent x]) =
+      some (UInt32.ofNat row.send.una.val))
+    (una : row'.send.una = row.send.una)
+    (since : row'.retrans.una_since = row.retrans.una_since)
+    (count : row'.retrans.retransmissions = row.retrans.retransmissions)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ .sent x m :: es)
+    (quiet : ∀ e ∈ es, Quiet e) :
+    HasFourTuple row'.state →
+    earliestRtoPosition inc'.agreed (entries inc'.log) = some (UInt32.ofNat row'.send.una.val) ∧
+    ordinaryRtoStallSince inc'.agreed (entries inc'.log) (UInt32.ofNat row'.send.una.val) =
+      some row'.retrans.una_since.val ∧
+    row'.retrans.retransmissions.val =
+      min (retransmissionTimeouts inc'.agreed (entries inc'.log) (UInt32.ofNat row'.send.una.val))
+        U8.max := by
+  intro hf
+  obtain ⟨hpos, hsince, hcount⟩ := h.retrans_origin_sync (four' hf) flight
+  have hlog : entries inc'.log = (entries inc.log ++ [.sent x m]) ++ es := by
+    rw [log]; simp
+  have hp := proj_snoc_sent (entries inc.log) x m
+  have hpos1 : earliestRtoPosition inc.agreed (entries inc.log ++ [.sent x m]) =
+      some (UInt32.ofNat row.send.una.val) := by
+    simp only [earliestRtoPosition, hp, after, Option.some_or]
+  have hord : ordinaryRtoStallSince inc.agreed (entries inc.log ++ [.sent x m])
+      (UInt32.ofNat row.send.una.val) = some row.retrans.una_since.val := by
+    rcases rto_position_cases inc.agreed (entries inc.log) _ hpos with _ | ⟨o, ho, hseq⟩
+    · rw [ordinary_eq] at hsince ⊢
+      rw [deferredRtoOrigin_snoc_sent]
+      exact or_keep hsince (stalledSince_sent_keep _ _ x m _)
+    · rw [ordinary_of_origin inc.agreed _ _ _ o ho hseq (deferredRtoOrigin_snoc_sent _ _ x m)]
+      exact hsince
+  have hcnt : retransmissionTimeouts inc.agreed (entries inc.log ++ [.sent x m])
+      (UInt32.ofNat row.send.una.val) =
+      retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) := by
+    rw [retransmissionTimeouts_snoc_other _ _ _ (.sent x m) (by intro t hh; cases hh)
+      (by intro r n hh; cases hh), hpos1]
+    simp
+  obtain ⟨p1, p2, p3⟩ := rto_append_quiet inc.agreed _ es quiet _ hpos1
+  rw [agreed, hlog, una, since, count, p1, p2, p3, hord, hcnt]
+  exact ⟨rfl, rfl, hcount⟩
+
+#print axioms RowRecovery.newreno
+#print axioms RowRecovery.retry
+#print axioms RowRecovery.append_quiet
+#print axioms RowRecovery.backoff
+#print axioms RowRecovery.of_idle
+#print axioms newreno_sync_received
+#print axioms limited_sync_received
+#print axioms retrans_origin_sync_advance
+#print axioms newreno_sync_sent
+#print axioms retrans_origin_sync_sent_flight
+
+end TcpLayerTopRowRecovery
