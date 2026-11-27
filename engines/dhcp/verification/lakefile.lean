@@ -214,3 +214,107 @@ package engineDhcp where
 @[default_target] lean_lib DhcpEngineClientEncodePairs
 
 @[default_target] lean_lib DhcpEngineClientEncodeSend
+
+@[default_target] lean_lib DhcpEngineClientCmdApply
+
+@[default_target] lean_lib DhcpEngineClientCmdCode
+
+@[default_target] lean_lib DhcpEngineClientCmdFacts
+
+@[default_target] lean_lib DhcpEngineClientCmdSend
+
+@[default_target] lean_lib DhcpEngineClientStageBoot
+
+@[default_target] lean_lib DhcpEngineClientStageChooseCode
+
+@[default_target] lean_lib DhcpEngineClientStageChooseFacts
+
+@[default_target] lean_lib DhcpEngineClientStageChoose
+
+@[default_target] lean_lib DhcpEngineClientStageChooseSelect
+
+@[default_target] lean_lib DhcpEngineClientStageCmd
+
+@[default_target] lean_lib DhcpEngineClientStageGiveUpCode
+
+@[default_target] lean_lib DhcpEngineClientStageGiveUpFail
+
+@[default_target] lean_lib DhcpEngineClientStageGiveUpInform
+
+@[default_target] lean_lib DhcpEngineClientStageGiveUpKeep
+
+@[default_target] lean_lib DhcpEngineClientStageGiveUp
+
+@[default_target] lean_lib DhcpEngineClientStageInform
+
+@[default_target] lean_lib DhcpEngineClientStageOne
+
+@[default_target] lean_lib DhcpEngineClientStageOneStep
+
+@[default_target] lean_lib DhcpEngineClientStageProbe
+
+@[default_target] lean_lib DhcpEngineClientStageQuiet
+
+@[default_target] lean_lib DhcpEngineClientStageRecvAck
+
+@[default_target] lean_lib DhcpEngineClientStageRecvBack
+
+@[default_target] lean_lib DhcpEngineClientStageRecvBuilt
+
+@[default_target] lean_lib DhcpEngineClientStageRecvConf
+
+@[default_target] lean_lib DhcpEngineClientStageRecvFuzz
+
+@[default_target] lean_lib DhcpEngineClientStageRecvNoop
+
+@[default_target] lean_lib DhcpEngineClientStageRecvOffer
+
+@[default_target] lean_lib DhcpEngineClientStageRecvQuiet
+
+@[default_target] lean_lib DhcpEngineClientStageRecvRead
+
+@[default_target] lean_lib DhcpEngineClientStageRecvRestart
+
+@[default_target] lean_lib DhcpEngineClientStageRecvRound
+
+@[default_target] lean_lib DhcpEngineClientStageRecvStep
+
+@[default_target] lean_lib DhcpEngineClientStageRenewCode
+
+@[default_target] lean_lib DhcpEngineClientStageRenewFacts
+
+@[default_target] lean_lib DhcpEngineClientStageRenew
+
+@[default_target] lean_lib DhcpEngineClientStageRenewLease
+
+@[default_target] lean_lib DhcpEngineClientStageRenewStep
+
+@[default_target] lean_lib DhcpEngineClientStageRenewTimer
+
+@[default_target] lean_lib DhcpEngineClientStageRenewTrace
+
+@[default_target] lean_lib DhcpEngineClientStageRetryCode
+
+@[default_target] lean_lib DhcpEngineClientStageRetryCtx
+
+@[default_target] lean_lib DhcpEngineClientStageRetryInform
+
+@[default_target] lean_lib DhcpEngineClientStageRetryRebind
+
+@[default_target] lean_lib DhcpEngineClientStageRetryReboot
+
+@[default_target] lean_lib DhcpEngineClientStageRetryRequest
+
+@[default_target] lean_lib DhcpEngineClientStageRetryWait
+
+@[default_target] lean_lib DhcpEngineClientStageStartCode
+
+@[default_target] lean_lib DhcpEngineClientStageStartDiscover
+
+@[default_target] lean_lib DhcpEngineClientStageStartFacts
+
+@[default_target] lean_lib DhcpEngineClientStageStart
+
+@[default_target] lean_lib DhcpEngineClientStageStartReboot
+
+@[default_target] lean_lib DhcpEngineClientStageTimer
