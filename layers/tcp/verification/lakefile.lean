@@ -932,3 +932,4 @@ package layerTcp where
 
 -- The four phase instances and the intermediate assembly of tcp_meets_rfc.
 @[default_target] lean_lib TcpLayerTopPhases
+@[default_target] lean_lib TcpLayerTopAssemblyDischarges
