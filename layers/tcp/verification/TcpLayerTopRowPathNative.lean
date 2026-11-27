@@ -285,6 +285,20 @@ theorem RowPathCong.path_min_after_write {Bf Rn : Type}
   simp only [Nat.min_def] at sync ⊢
   split_ifs at sync ⊢ <;> omega
 
+/-- A reported limit above the transport header cuts the clamped native path exactly when it cuts the RFC path. -/
+theorem RowPathCong.path_cut_iff_after_write {Bf Rn : Type}
+    {row after : conn.Conn Bf Rn} {inc : Inc Msg} {room : Nat}
+    (path : RowPathCong row inc) (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait)
+    (write : PathMtuWrite row after room (rowIpHeader row) (rowOptions row))
+    (legal : fixedHeaderLen ≤ room - rowIpHeader row)
+    (rb : Usize) (key : Std.Array U8 32#usize) :
+    min after.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) <
+      min row.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) ↔
+    room - rowIpHeader row < cfgPath rb key (rowIpVersion row) inc.proto := by
+  rw [RowPathCong.path_min_after_write path four live write rb key, path.path_sync four live rb key]
+  simp only [Nat.min_def]
+  split_ifs <;> omega
+
 private theorem legacy_feedback_of_reading
     (e : fictionet_interface_datagrams.Errored (Slice U8))
     (msg : fictionet_interface_datagrams.IcmpMessage) (a : Agreed) (pre : List Event) (current : Nat)
@@ -326,7 +340,7 @@ private theorem legacy_feedback_of_reading
   · simp [IcmpError.soft, ipv4, kindEq, codeEq]
 
 /-- Append the selected IPv4 zero-MTU reduction using the actual quote and native plateau write. -/
-theorem legacy_reduction_trace_of_cut {Bf Rn : Type}
+theorem legacy_reduction_trace_of_path_update {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
@@ -335,13 +349,14 @@ theorem legacy_reduction_trace_of_cut {Bf Rn : Type}
     (rb : Usize) (key : Std.Array U8 32#usize)
     (matched : RowMatchesInc lwB lwE l nm row inc) (path : RowPathCong row inc)
     (four : HasFourTuple row.state) (liveRow : row.state ≠ .TimeWait)
-    (establishedRow : established inc.agreed inc.proto = true)
     (networkRead : network inc.pair = some net)
     (ipv4Row : quotedNetworkIpv6 row.ends.network = false)
     (t : Nat) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (msg : fictionet_interface_datagrams.IcmpMessage) (total ihl : U16)
     (run : icmp.Conn.path_mtu bR bM eR eM row 0#u32 total ihl = ok after)
-    (cut : after.congestion.mss.val < row.congestion.mss.val)
+    (cut : (established inc.agreed inc.proto = true ∧ after.congestion.mss.val < row.congestion.mss.val) ∨
+      min after.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) <
+        min row.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen))
     (before : EndpointTraceUntimed (tcpLocalConfigOf rb) key net tolPpm cfg inc.agreed (entries inc.log) reopened)
     (pending : NoPendingEndpointObligations cfg inc.agreed (entries inc.log) reopened)
     (time : ∀ entry ∈ entries inc.log, entry.time ≤ t)
@@ -365,8 +380,7 @@ theorem legacy_reduction_trace_of_cut {Bf Rn : Type}
       EndpointTraceUntimed (tcpLocalConfigOf rb) key net tolPpm cfg inc.agreed appended reopened ∧
       NoPendingEndpointObligations cfg inc.agreed appended reopened := by
   rcases path_mtu_legacy_plateau bR bM eR eM ipv4Row run with same | ⟨reported, positive, plateau, floor, write⟩
-  · rw [same] at cut
-    exact (Nat.lt_irrefl _ cut).elim
+  · rcases cut with ⟨_, strict⟩ | strict <;> rw [same] at strict <;> exact (Nat.lt_irrefl _ strict).elim
   have pair := matched.pair_eq four
   have family : rowIpVersion row = .v4 ∧ rowIpHeader row = 20 ∧ net.version = .v4 := by
     rw [← pair] at networkRead
@@ -383,8 +397,15 @@ theorem legacy_reduction_trace_of_cut {Bf Rn : Type}
   have familyWrite : PathMtuWrite row after reported.val (rowIpHeader row) (rowOptions row) := by
     rw [rowHeader]
     exact selectedWrite
-  have decrease := RowPathCong.path_decreases_of_smss_cut matched path four liveRow establishedRow
-    familyWrite cut rb key
+  have decrease : reported.val - rowIpHeader row < cfgPath rb key (rowIpVersion row) inc.proto := by
+    rcases cut with ⟨establishedRow, strict⟩ | strict
+    · exact RowPathCong.path_decreases_of_smss_cut matched path four liveRow establishedRow
+        familyWrite strict rb key
+    · have legal : fixedHeaderLen ≤ reported.val - rowIpHeader row := by
+        rw [rowHeader]
+        unfold fixedHeaderLen
+        omega
+      exact (RowPathCong.path_cut_iff_after_write path four liveRow familyWrite legal rb key).mp strict
   rw [rowVersion, rowHeader] at decrease
   let current := cfgPath rb key .v4 inc.proto
   have minLimit : 48 ≤ reported.val - 20 := by omega
@@ -431,19 +452,48 @@ theorem legacy_reduction_trace_of_cut {Bf Rn : Type}
       (tcpLocalConfigOf rb) key net tolPpm cfg inc.agreed (entries inc.log)
       reopened t (reported.val - 20) (tcpErroredOf e) before pending time nonsoft wire appendedPath⟩
 
-/-- A reported limit above the transport header cuts the clamped native path exactly when it cuts the RFC path. -/
-theorem RowPathCong.path_cut_iff_after_write {Bf Rn : Type}
-    {row after : conn.Conn Bf Rn} {inc : Inc Msg} {room : Nat}
-    (path : RowPathCong row inc) (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait)
-    (write : PathMtuWrite row after room (rowIpHeader row) (rowOptions row))
-    (legal : fixedHeaderLen ≤ room - rowIpHeader row)
-    (rb : Usize) (key : Std.Array U8 32#usize) :
-    min after.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) <
-      min row.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) ↔
-    room - rowIpHeader row < cfgPath rb key (rowIpVersion row) inc.proto := by
-  rw [RowPathCong.path_min_after_write path four live write rb key, path.path_sync four live rb key]
-  simp only [Nat.min_def]
-  split_ifs <;> omega
+/-- A strict native SMSS cut is sufficient to log the selected IPv4 legacy path reduction. -/
+theorem legacy_reduction_trace_of_cut {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row after : conn.Conn Bf Rn}
+    {inc : Inc Msg} {net : Network} {tolPpm : Nat} {cfg : EndpointConfig} {reopened : Bool}
+    (rb : Usize) (key : Std.Array U8 32#usize)
+    (matched : RowMatchesInc lwB lwE l nm row inc) (path : RowPathCong row inc)
+    (four : HasFourTuple row.state) (liveRow : row.state ≠ .TimeWait)
+    (establishedRow : established inc.agreed inc.proto = true)
+    (networkRead : network inc.pair = some net)
+    (ipv4Row : quotedNetworkIpv6 row.ends.network = false)
+    (t : Nat) (e : fictionet_interface_datagrams.Errored (Slice U8))
+    (msg : fictionet_interface_datagrams.IcmpMessage) (total ihl : U16)
+    (run : icmp.Conn.path_mtu bR bM eR eM row 0#u32 total ihl = ok after)
+    (cut : after.congestion.mss.val < row.congestion.mss.val)
+    (before : EndpointTraceUntimed (tcpLocalConfigOf rb) key net tolPpm cfg inc.agreed (entries inc.log) reopened)
+    (pending : NoPendingEndpointObligations cfg inc.agreed (entries inc.log) reopened)
+    (time : ∀ entry ∈ entries inc.log, entry.time ≤ t)
+    (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
+    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (reading : icmp.reading msg false = ok (.TooBig 0#u32))
+    (ipv4 : (tcpErroredOf e).ipv6 = false)
+    (protocol : (tcpErroredOf e).protocol = 6)
+    (flight : (tcpErroredOf e).seqInFlight inc.agreed inc.proto = true)
+    (header : 4 ≤ (tcpErroredOf e).originalHeader.length)
+    (totalRead : total.val = be16At (tcpErroredOf e).originalHeader 2)
+    (live : ended inc.proto = false)
+    (reset : awaitingRstClose inc.proto = false)
+    (abort : pendingAbort inc.agreed inc.proto = false)
+    (fin : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false)
+    (tw : timeWait inc.agreed inc.proto = true → t < twAnchor inc.agreed inc.proto + 2 * mslMs) :
+    ∃ reported : U32,
+      icmp.plateau_below (legacyPathMtuInput row total ihl) = ok reported ∧
+      PathMtuWrite row after reported.val 20 (rowOptions row) ∧
+      let appended := entries inc.log ++ [.icmp t (tcpErroredOf e), .wire (.pathMtuReduced t (reported.val - 20))]
+      EndpointTraceUntimed (tcpLocalConfigOf rb) key net tolPpm cfg inc.agreed appended reopened ∧
+      NoPendingEndpointObligations cfg inc.agreed appended reopened :=
+  legacy_reduction_trace_of_path_update rb key matched path four liveRow networkRead ipv4Row t e msg
+    total ihl run (Or.inl ⟨establishedRow, cut⟩) before pending time message bounds reading ipv4 protocol
+    flight header totalRead live reset abort fin tw
 
 /-- The native explicit branch can change the row only when the advertised MTU clears the family floor. -/
 theorem explicit_pmtu_floor_of_native_change {Bf Rn : Type}
