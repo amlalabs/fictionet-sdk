@@ -229,6 +229,8 @@ structure State where
   addrs4 : List (Nat × Bytes)
   dups : List (Ip6 × Bool)
   nd : NdState
+  /-- IPv4 next hops cooling down after address resolution failed, with their expiry times. -/
+  failed4 : List (Bytes × Nat) := []
 
 /-- The station configuration using the interface's current IPv4 addresses. -/
 def State.station (c : Config) (q : State) : Station.Config :=
@@ -509,6 +511,8 @@ inductive Ev where
   | ipv6DisabledDrop (b : Bytes) (f : Frame)
   /-- Time passes to `t`. -/
   | tick (t : Nat)
+  /-- The local retry policy ended an IPv4 address resolution at the current clock. -/
+  | arpResolutionFailed (nextHop : Bytes)
   /-- A frame carrying a Neighbor Discovery message, at `t`, its outcome, and
   whether a hardware link-local duplicate disables IPv6 (RFC 4862 section 5.4.5). -/
   | nd (b : Bytes) (f : Frame) (t : Nat) (ip : IpFields) (icmp : Bytes) (out : Outcome)
@@ -619,6 +623,17 @@ def State.reportOf (q : State) (a : List UInt8) : Option StackBoundary.AddressRe
     | some (_, dis) => some (.duplicate a dis)
     | none => none
 
+/-- An observed IPv4 resolution failure still suppresses retries for this next hop. -/
+def State.ArpCoolingDown (q : State) (nextHop : Bytes) : Prop :=
+  ∃ expiry, (nextHop, expiry) ∈ q.failed4 ∧ q.arp.clock < expiry
+
+/-- A resolution round has at least three attempts, with the last one unanswered
+for a full retry interval. A previous failure's expiry starts a new round. -/
+def State.ArpRetriesExhausted (q : State) (nextHop : Bytes) : Prop :=
+  let since := (q.failed4.find? (fun row => row.1 == nextHop)).map Prod.snd |>.getD 0
+  let attempts := (q.arp.asked.filter (fun row => decide (row.1 = nextHop ∧ since ≤ row.2))).map Prod.snd
+  3 ≤ attempts.length ∧ ∃ last, attempts.getLast? = some last ∧ last + 1000 ≤ q.arp.clock
+
 /-- Whether the link may refuse a SEND of `bytes` octets to `nextHop` with
 `f` under RFC 894, RFC 826, RFC 2464 section 2, RFC 4291 sections 2.5.2 and
 2.5.3, and RFC 4861 section 7.2.2. -/
@@ -630,7 +645,7 @@ def SendRefusable (q : State) (nextHop : List UInt8) (bytes : Nat)
   (f = .localNetwork ∧ nextHop.length = 4 ∧ nextHop ≠ [255, 255, 255, 255] ∧
     byteAt nextHop 0 / 16 ≠ 14 ∧
     (¬ ∃ ea ∈ q.arp.table, ea.1.pro = etherTypeIPv4 ∧ ea.1.spa = nextHop) ∧
-    q.addrs4 = []) ∨
+    (q.addrs4 = [] ∨ q.ArpCoolingDown nextHop)) ∨
   (f = .localNetwork ∧ nextHop.length = 16 ∧ q.nd.ipv6Disabled = true) ∨
   (f = .localNetwork ∧ ∃ hop : Ip6, hop.toList = nextHop ∧ isMulticast hop = false ∧
     (hop = unspecified ∨ hop = loopback ∨
@@ -867,6 +882,16 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       Eth.Receives b (.ok f) ∧ (∃ data, f.payload = .typed etherTypeIPv6 data) ∧ q' = q
   | .tick t, q' => q.arp.clock ≤ t ∧ ∃ m, missedAt c q.nd t m ∧
       q' = { q.at t with nd := { q.nd with missedDeadline := m } }
+  | .arpResolutionFailed nextHop, q' =>
+      c.bareIp = false ∧ nextHop.length = 4 ∧ nextHop ≠ [255, 255, 255, 255] ∧
+      byteAt nextHop 0 / 16 ≠ 14 ∧ ¬ q.ArpCoolingDown nextHop ∧
+      q.ArpRetriesExhausted nextHop ∧
+      (¬ ∃ ea ∈ q.arp.table, ea.1.pro = etherTypeIPv4 ∧ ea.1.spa = nextHop) ∧
+      ¬ c.maxOwedUp.any (· ≤ q.nd.owedUp.length) ∧
+      q' = { q with
+        failed4 := (nextHop, min (2 ^ 64 - 1) (q.arp.clock + 3000)) ::
+          q.failed4.filter (fun row => row.1 != nextHop)
+        nd := { q.nd with owedUp := q.nd.owedUp ++ [.unreachable nextHop] } }
   /-
   RFC 4291, verbatim:
 
@@ -1459,7 +1484,7 @@ theorem ns_owes : Accepts x n0 0 nsIp nsWire (.ns xLl) nsOptions n1 := by
   rfl
 
 /-- With the advertisement owed, X's log is not finished. -/
-theorem owed_not_done (arp : Station.State) : ¬ Done x ⟨arp, x.station.st.addrs, [], n1⟩ := by
+theorem owed_not_done (arp : Station.State) : ¬ Done x ⟨arp, x.station.st.addrs, [], n1, []⟩ := by
   rintro ⟨-, -, -, h⟩
   have hna := (h rfl).1
   simp [n1] at hna
@@ -1499,10 +1524,10 @@ theorem na_in_ethernet : EncodesInEthernet (n1.sender x) (.answers nsIp nsWire) 
 
 /-- X's state once the advertisement went at 1. -/
 def answered : State :=
-  { State.at ⟨⟨[], [], [], 0, none⟩, x.station.st.addrs, [], n1⟩ 1 with nd := { n1 with owedNa := [] } }
+  { State.at ⟨⟨[], [], [], 0, none⟩, x.station.st.addrs, [], n1, []⟩ 1 with nd := { n1 with owedNa := [] } }
 
 /-- Sending the advertisement is a step of the reading. -/
-theorem step_na : Step x ⟨⟨[], [], [], 0, none⟩, x.station.st.addrs, [], n1⟩
+theorem step_na : Step x ⟨⟨[], [], [], 0, none⟩, x.station.st.addrs, [], n1, []⟩
     (.na 1 ⟨0, nsIp, nsWire, xLl⟩ reply [xLinkOpt] naIp naWire naFrame (Model.frame naFrame)) answered := by
   have hnot_od : ¬ n1.Overdue x 1 := by
     rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, hor⟩ | ⟨a, act, h, -⟩ | ⟨s, hs, hany, -, -⟩ | ⟨a, d, h, -⟩⟩
