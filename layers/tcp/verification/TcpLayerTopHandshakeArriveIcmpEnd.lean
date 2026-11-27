@@ -555,6 +555,85 @@ theorem opening_hard_icmp_trace {B E Secret : Type}
     · exact rightProjection.symm ▸ replies
     · exact rightProjection.symm ▸ abort
 
+/-- The events of one hard ICMP response, in host order. -/
+def openingHardIcmpEntries (t : Nat) (ie : IcmpError Msg) (passive reported : Bool) :
+    List (Entry Msg) :=
+  [.icmp t ie, .wire (.closed t (.hardIcmp passive))] ++
+    if reported then [.report t (.icmp ie.ipv6 ie.type ie.code)] else []
+
+/-- Every event of the hard ICMP response has its actual host readback in the
+batch, including the quoted tuple and the close's adjacent ICMP. -/
+theorem opening_hard_icmp_batch_entry_ok
+    (cs : Nat → List (Inc Msg)) (log : List (HostEv Msg)) (nm t : Nat)
+    (init next : List (Inc Msg)) (inc : Inc Msg) (ie : IcmpError Msg) (passive reported : Bool)
+    (count : (subLog nm log).length = totalOwn (init ++ [inc]))
+    (records : cs nm = (init ++ [TcpLayerTopTimersTickReads.extendMany inc
+      ((openingHardIcmpEntries t ie passive reported).map Ev.entry)]) ++ next)
+    (notEnded : ended inc.proto = false)
+    (phaseOpen : phase inc.agreed inc.proto = .synSent ∨ phase inc.agreed inc.proto = .synReceived)
+    (tcp : ie.protocol = 6) (quote : icmpQuotedPair ie = some inc.pair)
+    (hard : ie.hard = true) (notTooBig : ie.ipv6 = true ∨ ie.code ≠ 4)
+    (flight : ie.seqInFlight inc.agreed inc.proto = true)
+    (role : openedPassively (entries inc.log) = passive) :
+    let tags := (openingHardIcmpEntries t ie passive reported).map
+      (TcpLayerTopTimersTickReads.tickTag inc.pair)
+    ∀ j x, tags[j]? = some x →
+      EvOk cs (log ++ (tags.take j).map (HostEv.conn nm)) (.conn nm x) := by
+  intro tags j x atTag
+  let errorTag : Tagged Msg := ⟨some inc.pair, none, .entry (.icmp t ie)⟩
+  let closeTag : Tagged Msg := ⟨some inc.pair, none, .entry (.wire (.closed t (.hardIcmp passive)))⟩
+  let reportTag : Tagged Msg := ⟨none, none, .entry (.report t (.icmp ie.ipv6 ie.type ie.code))⟩
+  let rest : List (Ev Msg) := Ev.entry (.wire (.closed t (.hardIcmp passive))) ::
+    if reported then [.entry (.report t (.icmp ie.ipv6 ie.type ie.code))] else []
+  let grown : Inc Msg := { inc with own := inc.own ++ errorTag.ev :: rest }
+  have grow : cs nm = (init ++ [grown]) ++ next := by
+    cases reported <;> exact records
+  have tagsEq : tags = errorTag :: closeTag :: if reported then [reportTag] else [] := by
+    cases reported <;> rfl
+  have start : phase inc.agreed inc.proto ≠ .start := by
+    rcases phaseOpen with h | h <;> rw [h] <;> decide
+  have before : current (cs nm) (subLog nm log).length = some (grown, inc.log) := by
+    rw [count, grow]
+    have offset : totalOwn (init ++ [inc]) = totalOwn init + inc.own.length := by
+      rw [totalOwn_append, totalOwn_cons, totalOwn_nil, Nat.add_zero]
+    rw [offset, current_append_left (init ++ [grown]) next (by
+      rw [totalOwn_append, totalOwn_cons, totalOwn_nil]
+      simp [grown])]
+    rw [current_append_right init [grown] (by simp) (by omega)]
+    rw [Nat.add_sub_cancel_left]
+    simp [current, grown, List.take_append_of_le_length]
+    rfl
+  cases j with
+  | zero =>
+    have tag : x = errorTag := by rw [tagsEq] at atTag; exact (Option.some.inj atTag).symm
+    subst x
+    have holds : Holds cs log nm (.tcb inc.pair) := by
+      unfold Holds recordAt stateOf
+      rw [before]
+      simp only [grown, show proj (entries inc.log) = inc.proto from rfl,
+        notEnded, Bool.false_eq_true, ↓reduceIte, beq_false_of_ne start]
+    exact ⟨inc.pair, tcp, quote, by simpa only [List.take_zero, List.map_nil, List.append_nil] using holds,
+      fun _ h => (Option.some.inj h).symm⟩
+  | succ j =>
+    cases j with
+    | zero =>
+      have tag : x = closeTag := by rw [tagsEq] at atTag; exact (Option.some.inj atTag).symm
+      subst x
+      have earlier : (tags.take 1).map (HostEv.conn nm) = [.conn nm errorTag] := by rw [tagsEq]; rfl
+      rw [earlier]
+      exact hard_icmp_close_host_event cs log nm t init next inc ie passive rest
+        (by simp [rest]) count grow tcp quote hard notTooBig flight role phaseOpen
+    | succ j =>
+      cases reported with
+      | false => rw [tagsEq] at atTag; simp at atTag
+      | true =>
+        cases j with
+        | zero =>
+          have tag : x = reportTag := by rw [tagsEq] at atTag; exact (Option.some.inj atTag).symm
+          subst x
+          exact trivial
+        | succ j => rw [tagsEq] at atTag; simp at atTag
+
 /-! ## Exact struct spec of `user.Conn.abort` in `SynSent` -/
 
 private theorem abort_syn_sent_exact {B E : Type}
