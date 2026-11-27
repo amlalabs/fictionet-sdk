@@ -2226,6 +2226,15 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
         syn_recv_reopened := fun hsr hre => by
           rw [hpres.reopen]; exact hrm.syn_recv_reopened (hst_eq ▸ hsr) hre
         syn_recv_not_resumed := fun hsr => hrm.syn_recv_not_resumed (hst_eq ▸ hsr)
+        syn_recv_crossing_offer := by
+          rw [hinc'_proto]
+          have hcross : row'.send_cold.crossing = row.send_cold.crossing :=
+            congrArg conn.SendCold.crossing hpres.send_cold
+          intro hsr hcr
+          have hoff := (hstep.syn_opts_ok
+            ((TcpLayerUser.connSynOfferUnsettled_iff _).mpr (.inr ⟨hsr, hcr⟩))).1
+          exact TcpLayerTopInv.synRecvCrossingOffer_of_same hrm.syn_recv_crossing_offer hst_eq hcross
+            hoff rfl hsr hcr
         syn_recv_listen_carried := fun hsr hop hftw => by
           have hsr0 : row.state = .SynReceived := hst_eq ▸ hsr
           obtain ⟨h1, h2, h3, h4, haw, h5, h6⟩ :=
@@ -3370,6 +3379,14 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         syn_recv_reopened := fun hsr hre => by
           rw [hpres.reopen]; exact hm0.syn_recv_reopened (hst_eq ▸ hsr) hre
         syn_recv_not_resumed := fun hsr => hm0.syn_recv_not_resumed (hst_eq ▸ hsr)
+        syn_recv_crossing_offer := by
+          have hcross : row'.send_cold.crossing = row.send_cold.crossing :=
+            congrArg conn.SendCold.crossing hpres.send_cold
+          intro hsr hcr
+          have hoff := (hwf.syn_opts_ok
+            ((TcpLayerUser.connSynOfferUnsettled_iff _).mpr (.inr ⟨hsr, hcr⟩))).1
+          exact TcpLayerTopInv.synRecvCrossingOffer_of_same hm0.syn_recv_crossing_offer hst_eq hcross
+            hoff rfl hsr hcr
         syn_recv_listen_carried := fun hsr hop hftw => by
           obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ :=
             hm0.syn_recv_listen_carried (hst_eq ▸ hsr) (hpres.opened ▸ hop) (hpres.reopen ▸ hftw)

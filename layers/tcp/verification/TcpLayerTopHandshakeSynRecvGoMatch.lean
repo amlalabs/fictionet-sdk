@@ -711,6 +711,7 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
       syn_recv_passive := hoff _ (by rcases k.state with h | h | h <;> rw [h] <;> rfl),
       syn_recv_reopened := hoff _ (by rcases k.state with h | h | h <;> rw [h] <;> rfl),
       syn_recv_not_resumed := hoff _ (by rcases k.state with h | h | h <;> rw [h] <;> rfl),
+      syn_recv_crossing_offer := hoff _ (by rcases k.state with h | h | h <;> rw [h] <;> rfl),
       syn_recv_listen_carried := hoff _ (by rcases k.state with h | h | h <;> rw [h] <;> rfl),
       tw_una_max := hoff _ (by rcases k.state with h | h | h <;> rw [h] <;> rfl),
       tw_retransmit_clear := hoff _ (by rcases k.state with h | h | h <;> rw [h] <;> rfl),

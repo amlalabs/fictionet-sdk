@@ -1632,10 +1632,11 @@ structure RowMatchesInc {Bf Rn : Type}
     (row.agreed.stamps = .On →
       (TcpProtoSpec.peerSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true ∧
       (TcpProtoSpec.ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true)
-  /-- In the SYN-RECEIVED of a simultaneous open, until the crossed SYN,ACK settles
-  the options, our SYNs carried a Timestamps option exactly when the offer pinned
-  for this handshake is on (RFC 7323 section 3.2). -/
+  /-- In the SYN-RECEIVED of a simultaneous open (our initial SYN was sent), until
+  the crossed SYN,ACK settles the options, our SYNs carried a Timestamps option
+  exactly when the offer pinned for this handshake is on (RFC 7323 section 3.2). -/
   syn_recv_crossing_offer : row.state = .SynReceived → row.send_cold.crossing ≠ .Settled →
+    TcpProtoSpec.passiveOpen inc.proto = false →
     (TcpProtoSpec.ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) =
       TcpLayerUser.connSynTimestampOffer row
 
@@ -1681,6 +1682,29 @@ theorem crossingOffers_of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
   rw [settled] at st
   rw [ours, peers, agreed]
   exact old four e c st
+
+/-- `syn_recv_crossing_offer` for a row with the same state, crossing marker and
+pinned Timestamps offer against a log with the same SYNs of ours. -/
+theorem synRecvCrossingOffer_of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    {p p' : List TcpProtoSpec.Event}
+    (old : row.state = .SynReceived → row.send_cold.crossing ≠ .Settled →
+      TcpProtoSpec.passiveOpen p = false →
+      (TcpProtoSpec.ourSyns p).any (fun s => !s.tsValues.isEmpty) =
+        TcpLayerUser.connSynTimestampOffer row)
+    (state : row'.state = row.state) (crossing : row'.send_cold.crossing = row.send_cold.crossing)
+    (offer : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row)
+    (ours : TcpProtoSpec.ourSyns p' = TcpProtoSpec.ourSyns p) :
+    row'.state = .SynReceived → row'.send_cold.crossing ≠ .Settled →
+      TcpProtoSpec.passiveOpen p' = false →
+      (TcpProtoSpec.ourSyns p').any (fun s => !s.tsValues.isEmpty) =
+        TcpLayerUser.connSynTimestampOffer row' := by
+  intro hsr hcr hpo
+  rw [state] at hsr
+  rw [crossing] at hcr
+  unfold TcpProtoSpec.passiveOpen at hpo
+  rw [ours] at hpo
+  rw [ours, offer]
+  exact old hsr hcr hpo
 
 /-- Whether slot `i` currently owns the live (last) incarnation `inc` of record
 `slotRecordId i row`. -/
