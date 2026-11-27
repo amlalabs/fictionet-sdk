@@ -1,6 +1,6 @@
 import TcpLayerTopHandshakeSynRecvTake
 import TcpLayerTopHandshakeSynRecvRstArm
-import TcpLayerTopCloseHelpers
+import TcpLayerTopHandshakeArriveBase
 import TcpLayerTopDataReclaim
 
 /-! # The reset a SYN-RECEIVED row owes for a bad ACK, as the host queues it
@@ -79,12 +79,16 @@ def rstMore (inc : Inc Msg) (x : Rx) (m : RecvMore) : SendMore :=
 theorem diffservNow_snoc_received (inc : Inc Msg) (x : Rx) (m : RecvMore) :
     diffservNow tcpEndpointConfig (entries inc.log ++ [.received x m]) =
       diffservNow tcpEndpointConfig (entries inc.log) := by
-  unfold diffservNow lastCall; rw [List.reverse_append, List.filterMap_append]; simp
+  unfold diffservNow settingsNow
+  rw [Settings.read_append]
+  rfl
 
 theorem ttlNow_snoc_received (inc : Inc Msg) (x : Rx) (m : RecvMore) :
     ttlNow tcpEndpointConfig (entries inc.log ++ [.received x m]) =
       ttlNow tcpEndpointConfig (entries inc.log) := by
-  unfold ttlNow lastCall; rw [List.reverse_append, List.filterMap_append]; simp
+  unfold ttlNow settingsNow
+  rw [Settings.read_append]
+  rfl
 
 /-- The item `owe_with_ts` queues for a SYN-RECEIVED row's reset matches the
 reset `replyRstTx` the record's log sends. -/
@@ -116,12 +120,12 @@ theorem owedItem_replyRst {Bf Rn : Type}
   rw [hends]
   dsimp only
   refine ⟨hinfo.2.1, hinfo.2.2.1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · have hds := hm.settings_sync.2.2.2.2.2.2.2.2.1
+  · have hds := hm.settings_sync.2.2.2.2.2.2.2.1
     show o.tos.val / 4 = diffservNow tcpEndpointConfig (entries inc.log ++ [.received x m])
     rw [diffservNow_snoc_received, hds, htos]
     exact TcpLayerTopCloseHelpers.tos_mask_div4 row.tos
   · intro v hv
-    have httl := hm.settings_sync.2.2.2.2.2.2.2.2.2.1
+    have httl := hm.settings_sync.2.2.2.2.2.2.2.2.1
     show v.val = ttlNow tcpEndpointConfig (entries inc.log ++ [.received x m])
     rw [ttlNow_snoc_received, httl, ← hhop, hv]
   · rw [hf.1, hdp, hinfo.2.2.2.1]

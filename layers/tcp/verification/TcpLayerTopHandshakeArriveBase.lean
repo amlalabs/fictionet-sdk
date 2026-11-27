@@ -765,3 +765,44 @@ theorem arrive_transport_ignored {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     (fun h => by cases h), (fun _ h => by cases h)⟩⟩
 
 end TcpLayerTopHandshakeArriveBase
+
+namespace TcpLayerTopCloseHelpers
+
+theorem tos_mask_div4 (tos : U8) :
+    (tos &&& 252#u8).val / 4 = tos.val / 4 := by
+  rw [UScalar.val_and]
+  have h252v : (252#u8).val = 252 := rfl
+  rw [h252v]
+  have hlt : tos.val < 256 := tos.hBounds
+  apply Nat.eq_of_testBit_eq
+  intro k
+  change ((tos.val &&& 252) / 2 ^ 2).testBit k = (tos.val / 2 ^ 2).testBit k
+  rw [Nat.testBit_div_two_pow, Nat.testBit_div_two_pow, Nat.testBit_and]
+  by_cases hk : k < 6
+  · have h252 : (252 : Nat).testBit (k + 2) = true := by
+      have : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 := by omega
+      rcases this with rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+    rw [h252, Bool.and_true]
+  · have hpow : 256 ≤ 2 ^ (k + 2) := by
+      have h8 : 2 ^ 8 ≤ 2 ^ (k + 2) := Nat.pow_le_pow_right (by decide) (by omega)
+      omega
+    have hz : tos.val.testBit (k + 2) = false := Nat.testBit_lt_two_pow (by omega)
+    rw [hz, Bool.false_and]
+
+theorem network_of_endsToPair {e : conn.Ends} {p : Lookup.Pair AddressesRoutes.Address}
+    (h : endsToPair e = p) :
+    let net := match e.network with
+      | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
+      | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv
+    network p = some net ∧
+    p.localSocket.address = (match e.network with | .V4 l _ => .v4 l.bv | .V6 l _ => .v6 l.bv) ∧
+    p.remoteSocket.address = (match e.network with | .V4 _ r => .v4 r.bv | .V6 _ r => .v6 r.bv) ∧
+    p.localSocket.port = UInt16.ofNat e.local_port.val ∧
+    p.remoteSocket.port = UInt16.ofNat e.remote_port.val ∧
+    net.localAddress = p.localSocket.address := by
+  subst h
+  cases hn : e.network with
+  | V4 l r => simp [endsToPair, hn, network, TcpProtoSpec.Network.localAddress]
+  | V6 l r => simp [endsToPair, hn, network, TcpProtoSpec.Network.localAddress]
+
+end TcpLayerTopCloseHelpers
