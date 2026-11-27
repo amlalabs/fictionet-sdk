@@ -83,6 +83,9 @@ package layerTcp where
 -- Frozen 4-group TCP top relational invariant (RowsInv, NotBeforeInv, DueInv, CleanAt, HostWakeEq).
 @[default_target] lean_lib TcpLayerTopInv
 
+-- Loss-recovery row facts carried next to RowMatchesInc (NewReno recover, Limited Transmit, RTO origin).
+@[default_target] lean_lib TcpLayerTopRowRecovery
+
 -- Base case (Tcp.new -> TcpTopRel) and Check B2 closed witness (tcp_starts_net_default).
 @[default_target] lean_lib TcpLayerTopStart
 
