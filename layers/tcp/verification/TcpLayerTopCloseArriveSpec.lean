@@ -1205,6 +1205,53 @@ theorem open_active_no_early_fin (c d : conn.Conn B E) (ends : conn.Ends) (now :
     change started.incarnation.recv_cold.early_fin = seq.FAR
     exact start_sending_no_early_fin iR iM eR eM _ started hstarted
 
+/-- A SYN without ACK can take the simultaneous-open path without writing
+the receive FIN marker. This reads the actual native result, including drops. -/
+theorem arrive_syn_sent_without_ack_early_fin (c d : conn.Conn B E) (mss : Option U16)
+    (scale : Option U8) (sack : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg)
+    (bytes : Slice U8) (shift : U8) (reply : arrive.Reply)
+    (noAck : arrive.has seg.flags arrive.ACK = ok false)
+    (run : arrive.Conn.arrive_syn_sent iR iM eR eM c mss scale sack seg bytes shift = ok (reply, d)) :
+    d.incarnation.recv_cold.early_fin = c.incarnation.recv_cold.early_fin := by
+  unfold arrive.Conn.arrive_syn_sent at run
+  simp only [noAck, bind_ok, Bool.false_eq_true, ↓reduceIte] at run
+  obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+  split at run
+  · rw [← (Prod.mk.inj (TcpLayerArrive.ok_inj run)).2]
+  · obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+    split at run
+    · obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+      split at run
+      · obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+        rw [← (Prod.mk.inj (TcpLayerArrive.ok_inj run)).2]
+      · obtain ⟨heard, heardRun, run⟩ := TcpLayerArrive.bind_ok_inv run
+        obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+        obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+        obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+        obtain ⟨agreed, agreeRun, run⟩ := TcpLayerArrive.bind_ok_inv run
+        obtain ⟨⟨_, _⟩, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+        simp only [uncurry_apply_pair] at run
+        obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+        obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+        obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+        obtain ⟨prepared, prepareRun, run⟩ := TcpLayerArrive.bind_ok_inv run
+        obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+        obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+        obtain ⟨⟨_, _⟩, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+        simp only [uncurry_apply_pair] at run
+        obtain ⟨masked, maskRun, run⟩ := TcpLayerArrive.bind_ok_inv run
+        obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+        obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
+        obtain rfl := (Prod.mk.inj (TcpLayerArrive.ok_inj run)).2
+        obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ masked maskRun
+        obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ prepared prepareRun
+        change agreed.incarnation.recv_cold.early_fin = c.incarnation.recv_cold.early_fin
+        have retained : agreed.incarnation.recv_cold.early_fin = heard.incarnation.recv_cold.early_fin :=
+          (reopen_agree_settings iR iM eR eM _ agreed mss scale seg.stamps sack shift agreeRun).2
+        exact retained.trans (TcpLayerArrive.heard_ef iR iM eR eM { c with owes := true } heard c.now heardRun)
+    · rw [← (Prod.mk.inj (TcpLayerArrive.ok_inj run)).2]
+
+#print axioms arrive_syn_sent_without_ack_early_fin
 #print axioms open_active_no_early_fin
 #print axioms start_sending_no_early_fin
 #print axioms accept_syn_no_early_fin
