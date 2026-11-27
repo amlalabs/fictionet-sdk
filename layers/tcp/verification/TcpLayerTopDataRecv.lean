@@ -466,7 +466,7 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
               (hwf_recv row (by rw [hs1_rows]; exact hrow_s)).2.2
           rw [hcons1] at hcons
           obtain rfl := TcpLayerArrive.ok_inj hcons
-          obtain ⟨hcold', hstart_early, hurg0, hurg1, htsra'⟩ :=
+          obtain ⟨hcold', hstart_early, hurg0, hurg1, htsra', marker⟩ :=
             user_consume_urgent_and_cold _ _ (bufLaw laws) row0 row1 n hwf0.1 hcons1
               (hrows.cold_mask_sound nm.row row hslot)
           have hn_le_buf : n.val ≤ row.recv_buffer.len.val := by
@@ -726,7 +726,9 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
               unsent_syn_no_syns := fun hft heq => by
                 rw [hproto_eq]; exact hmatch0.unsent_syn_no_syns (hr_state ▸ hft) (hr_send ▸ heq)
               rcv_sync := fun hft hne => by
-                rw [hproto_eq, hr_rnext, hr_rfin, hr_redge, hr_rearly]; exact hmatch0.rcv_sync (hr_state ▸ hft) (hr_state ▸ hne)
+                rw [hproto_eq]
+                simpa only [keptPeerFin, hr_rnext, hr_rfin, hr_redge, hr_rearly, marker] using
+                  hmatch0.rcv_sync (hr_state ▸ hft) (hr_state ▸ hne)
               agreed_sync := fun hft hne => by
                 rw [hproto_eq, hr_agreed, hr_ends]; exact hmatch0.agreed_sync (hr_state ▸ hft) (hr_state ▸ hne)
               our_syns_ws := by rw [hproto_eq]; exact hmatch0.our_syns_ws
@@ -802,6 +804,9 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
                   · exact hurg0 (Bool.eq_false_iff.mpr signaled)
               early_above_next := fun hft => by
                 rw [hr_rnext, hr_rearly]; exact hmatch0.early_above_next (hr_state ▸ hft)
+              kept_fin_backed := fun hft => by
+                simpa only [keptPeerFin, hr_rnext, hr_rfin, hr_redge, hr_rearly, marker] using
+                  hmatch0.kept_fin_backed (hr_state ▸ hft)
               rx_urgent_floor := fun hft hne hfin => by
                 have hft0 : HasFourTuple row.state := hr_state ▸ hft
                 have hne0 : row.state ≠ .SynSent := hr_state ▸ hne
