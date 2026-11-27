@@ -1053,11 +1053,11 @@ private theorem call_close_sync
           by rw [hinc1_ent, lossEpisode_snoc_close, hr1_eq']; exact h12,
           fun i s0 n hi hget hss y hy1 hy2 hocc => ?_, hrep⟩
         · rw [hinc1_ent, lossEpisode_snoc_close] at hep
-          obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := h8 ep hep
+          obtain ⟨e1, e2, e3, e4, e5, e6, e7, counted⟩ := h8 ep hep
           refine ⟨by rw [hr1_eq']; exact e1, by rw [hr1_eq']; exact e2,
             by rw [hr1_eq']; exact e3, by rw [hr1_eq']; exact e4,
             by rw [hr1_eq']; exact e5, by rw [hr1_eq']; exact e6,
-            by rw [hr1_eq']; exact e7, by rw [hr1_eq']; exact e8,
+            by rw [hr1_eq']; exact e7,
             fun i s0 n hi hget hss hlep hout => ?_⟩
           rw [hr1_eq'] at hout ⊢
           rw [hinc1_ent] at hi hget hss hlep ⊢
@@ -1068,7 +1068,7 @@ private theorem call_close_sync
             subst hieq; simp at hget
           rw [List.getElem?_append_left hilt] at hget
           rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss hlep
-          have hbase := e9 i s0 n hilt hget hss hlep hout
+          have hbase := counted i s0 n hilt hget hss hlep hout
           simp only [List.length_append, List.length_singleton]
           rw [List.range_succ, List.filter_append]
           simp only [List.filter_cons, List.filter_nil, List.getElem?_append_right (Nat.le_refl _),
