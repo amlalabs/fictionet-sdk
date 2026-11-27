@@ -2044,6 +2044,45 @@ theorem hard_icmp_close_active_exact {B E : Type}
 
 #print axioms hard_icmp_close_active_exact
 
+/-- An in-flight hard quote closes the active opening and keeps the report
+recorded by the error handler. -/
+theorem icmp_opening_hard_active_result {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool)
+    (quotedSeq : U32) (total ihl : U16) (pos : U64)
+    (kind : icmp.reading msg v6 = ok .Hard)
+    (position : seq.lift_seq row.send.una quotedSeq = ok pos)
+    (inFlight : row.send.una ≤ pos ∧ pos < row.send.max)
+    (opening : row.state = .SynSent ∨ row.state = .SynReceived)
+    (active : row.incarnation.opened = .Active) (reset : row.reset = .None) :
+    let marked := (icmpQuoteDisposition row msg v6 .Hard).2
+    ∃ rs mask,
+      icmp.Conn.icmp_error_with_quote bR bM eR eM row msg v6 quotedSeq total ihl =
+        ok (.Abort, marked) ∧
+      icmp.Conn.hard_icmp_close bR bM eR eM marked =
+        ok (false, { synSentAbortedRow marked rs with incarnation.cold_mask := mask }) ∧
+      rs.from_tw = false ∧
+      ColdMaskSound { synSentAbortedRow marked rs with incarnation.cold_mask := mask } ∧
+      (mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
+  intro marked
+  have received := icmp_quote_handled_without_path_reduction bR bM eR eM row msg v6 quotedSeq
+    total ihl .Hard pos kind (Or.inl rfl) position inFlight
+  have abort : (icmpQuoteDisposition row msg v6 .Hard).1 = .Abort := by
+    rcases opening with state | state <;>
+      simp [icmpQuoteDisposition, state]
+  have markedActive : marked.incarnation.opened = .Active := active
+  have markedReset : marked.reset = .None := reset
+  obtain ⟨rs, mask, reopen, closed, sound, deferred⟩ :=
+    hard_icmp_close_active_exact bR bM eR eM marked markedActive markedReset
+  have disposition : icmpQuoteDisposition row msg v6 .Hard = (.Abort, marked) := by
+    apply Prod.ext
+    · exact abort
+    · rfl
+  exact ⟨rs, mask, received.trans (congrArg ok disposition), closed, reopen, sound, deferred⟩
+
+#print axioms icmp_opening_hard_active_result
+
 /-- Read the complete row written by a native SYN-SENT abort. -/
 theorem abort_syn_sent_exact {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
