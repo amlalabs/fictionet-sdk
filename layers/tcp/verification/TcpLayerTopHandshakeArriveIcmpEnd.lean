@@ -636,6 +636,116 @@ theorem opening_hard_icmp_batch_entry_ok
           exact trivial
         | succ j => rw [tagsEq] at atTag; simp at atTag
 
+private theorem withPrefix_snoc (xs : List Event) (e : Event) :
+    withPrefix (xs ++ [e]) = withPrefix xs ++ [(xs, e)] := by
+  have hgo : ∀ (pre ys : List Event),
+      withPrefixAux pre (ys ++ [e]) = withPrefixAux pre ys ++ [(pre ++ ys, e)] := by
+    intro pre ys
+    induction ys generalizing pre with
+    | nil => simp [withPrefixAux]
+    | cons y rest ih =>
+      simp only [List.cons_append, withPrefixAux, ih, List.append_assoc, List.cons_eq_cons, true_and]
+      rfl
+  simpa [withPrefix] using hgo [] xs
+
+private theorem sndState_snoc_closed (a : Agreed) (p : List Event) (t : Nat) (cause : CloseCause) :
+    (sndState a (p ++ [.closed t cause])).iss = (sndState a p).iss := by
+  unfold sndState
+  rw [withPrefix_snoc, List.foldl_append]
+  rfl
+
+private theorem incReopens_append_quiet {Secret M : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+    (init : List (Inc M)) (inc : Inc M) (entry : Entry M) (quiet : entry.event? = none)
+    (old : IncReopens cfgOf secret tolPpm (init ++ [inc])) :
+    IncReopens cfgOf secret tolPpm (init ++ [extendLast inc (.entry entry)]) := by
+  let after := extendLast inc (.entry entry)
+  have protocol : after.proto = inc.proto := by
+    show proj (entries (inc.carried ++ (inc.own ++ [.entry entry]))) = _
+    rw [← List.append_assoc, TcpLayerTopRecoverable.entries_append]
+    simp [entries, proj, List.filterMap_append, quiet]
+    rfl
+  induction init with
+  | nil => trivial
+  | cons a rest ih =>
+    cases rest with
+    | nil =>
+      simp only [List.cons_append, List.nil_append, IncReopens] at old ⊢
+      refine ⟨fun reopened net atNet => ?_, trivial⟩
+      have prior := old.1 reopened net atNet
+      change ReopenOkUntimed cfgOf secret net tolPpm a.agreed a.proto after.agreed after.proto _
+      rwa [protocol]
+    | cons b tail =>
+      simp only [List.cons_append, IncReopens] at old ⊢
+      refine ⟨fun reopened net atNet => ?_, ih old.2⟩
+      have prior := old.1 reopened net atNet
+      rw [List.map_append, List.map_singleton] at prior ⊢
+      have resumed : proj (entries (resumedOwn (tail.map Inc.toConn ++ [after.toConn]))) =
+          proj (entries (resumedOwn (tail.map Inc.toConn ++ [inc.toConn]))) := by
+        cases tail with
+        | nil =>
+          cases begins : inc.start with
+          | resumed _ =>
+            simp only [List.map_nil, List.nil_append, resumedOwn, after, extendLast, Inc.toConn,
+              begins, Start.isResumed, ↓reduceIte]
+            rw [TcpLayerTopRecoverable.entries_append]
+            simp [entries, proj, List.filterMap_append, quiet]
+          | _ => simp [resumedOwn, after, extendLast, Inc.toConn, begins, Start.isResumed]
+        | cons _ _ => rfl
+      rwa [resumed]
+
+private theorem incReopens_append_icmp_close {Secret M : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+    {net : Network} (init : List (Inc M)) (inc : Inc M) (t : Nat) (ie : IcmpError M) (cause : CloseCause)
+    (notListenTimeout : cause ≠ .toListenTimeout)
+    (hnet : network inc.pair = some net)
+    (hL : Linked none ((init ++ [inc]).map Inc.toConn))
+    (hP : PairsLinked (init ++ [inc]))
+    (hRe : IncReopens cfgOf secret tolPpm (init ++ [inc]))
+    (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm inc.agreed (inc.proto ++ [.closed t cause]))
+    (ht_ge : ∀ r ∈ init, ∀ last, r.proto.getLast? = some last → last.time ≤ t) :
+    IncReopens cfgOf secret tolPpm
+      (init ++ [{ inc with own := inc.own ++ [.entry (.icmp t ie), .entry (.wire (.closed t cause))] }]) := by
+  let e1 : Ev M := .entry (.icmp t ie)
+  let e2 : Ev M := .entry (.wire (.closed t cause))
+  let inc1 : Inc M := extendLast inc e1
+  let inc2 : Inc M := extendLast inc1 e2
+  have hinc2_eq : inc2 = { inc with own := inc.own ++ [e1, e2] } := by
+    simp [inc2, inc1, extendLast, List.append_assoc]
+  rw [← hinc2_eq]
+  have hproto1 : inc1.proto = inc.proto := by
+    show proj (entries (inc.carried ++ (inc.own ++ [e1]))) = proj (entries (inc.carried ++ inc.own))
+    rw [← List.append_assoc, TcpLayerTopRecoverable.entries_append]
+    simp [entries, proj, List.filterMap_append, Entry.event?, e1]
+  have hproto2 : inc2.proto = inc.proto ++ [.closed t cause] := by
+    show proj (entries (inc1.carried ++ (inc1.own ++ [e2]))) = _
+    rw [← List.append_assoc, TcpLayerTopRecoverable.entries_append]
+    have hp1 : proj (entries (inc1.carried ++ inc1.own)) = inc.proto := hproto1
+    simp only [entries, proj, List.filterMap_append, List.filterMap_cons, List.filterMap_nil,
+      Entry.event?, e2]
+    exact congrArg (· ++ [.closed t cause]) hp1
+  have hRe1 : IncReopens cfgOf secret tolPpm (init ++ [inc1]) :=
+    incReopens_append_quiet init inc (.icmp t ie) rfl hRe
+  have hL1 : Linked none ((init ++ [inc1]).map Inc.toConn) := by
+    rw [List.map_append] at hL ⊢
+    exact linked_congr_last inc.toConn inc1.toConn rfl rfl rfl none _ hL
+  have hP1 : PairsLinked (init ++ [inc1]) :=
+    pairsLinked_congr_last inc inc1 rfl rfl (by simp [inc1, extendLast]) init hP
+  refine incReopens_extendLast (pre := init) (c := inc1) (e := e2) hnet hL1 hP1 hRe1
+    (by rw [show extendLast inc1 e2 = inc2 from rfl, hproto2]; exact hvalid')
+    (by rw [show extendLast inc1 e2 = inc2 from rfl, hproto2, hproto1]; exact sndState_snoc_closed _ _ _ _)
+    (fun z hz => by
+      rw [show extendLast inc1 e2 = inc2 from rfl, hproto2] at hz
+      simp at hz)
+    (fun z hz => by
+      rw [show extendLast inc1 e2 = inc2 from rfl, hproto2] at hz
+      simp [notListenTimeout] at hz)
+    (fun r hr last hlast ev hev => by
+      have hev_eq : ev = .closed t cause := by
+        simpa [e2, entries, proj, Entry.event?] using hev
+      subst hev_eq
+      exact ht_ge r hr last hlast)
+
 section PassiveHardError
 
 open TcpLayerTopTimersTickReads (extendMany tickTag tickTag_ev)
@@ -667,7 +777,6 @@ theorem opening_hard_icmp_host_reads_last {M B E W O : Type} {mem : memory.Memor
     (init : List (Inc Msg)) (oldRecords : cs (slotRecordId slot row) = init ++ [inc])
     (blocked : passive = true → ∃ aw, awaitsAt (slotRecordId slot row) (toHostLog l) = some aw ∧
       otherListenerAt cs (toHostLog l) (slotRecordId slot row) aw)
-    (notResumed : inc.start.isResumed = false) (notReopened : inc.start ≠ .reopened)
     (ie : IcmpError Msg) (tcp : ie.protocol = 6) (quote : icmpQuotedPair ie = some inc.pair)
     (hard : ie.hard = true) (notTooBig : ie.ipv6 = true ∨ ie.code ≠ 4)
     (flight : ie.seqInFlight inc.agreed inc.proto = true)
@@ -709,6 +818,17 @@ theorem opening_hard_icmp_host_reads_last {M B E W O : Type} {mem : memory.Memor
     unfold nextStart
     rw [show cE.toConn.proto = cE.proto from rfl, tailRead, List.getLast?_concat]
     cases passive <;> rfl
+  have endTrace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
+      tcpEndpointConfig inc.agreed (entries inc.log ++ es) inc.start.isReopened := by
+    obtain ⟨after, _, _, _, _⟩ :=
+      opening_hard_icmp_trace (tcpLocalConfigOf config.receive_bytes) key net t ie passive
+        matched opening endpoint entryTime hard flight mtu
+    cases setting : row.settings.reports <;>
+      simpa [es, reported, setting, openingHardIcmpEntries] using after
+  have projected : cE.proto = proj (entries inc.log ++ es) := by
+    show proj (entries cE.log) = _
+    rw [show cE.log = inc.log ++ es.map Ev.entry from TcpLayerTopTimersTickReads.extendMany_log _ _,
+      TcpLayerTopDataRfc.entries_append, TcpLayerTopTimersTickCloseInc.entries_map_entry]
   have endHistory : cE.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig := by
     refine ⟨net, network, ?_, ?_⟩
     · intro event present
@@ -719,16 +839,36 @@ theorem opening_hard_icmp_host_reads_last {M B E W O : Type} {mem : memory.Memor
         exact (opening_hard_icmp_entries_quiet t ie passive reported inc.pair e he).2.2.2.2 net
     · rw [show cE.log = inc.log ++ es.map Ev.entry from TcpLayerTopTimersTickReads.extendMany_log _ _,
         TcpLayerTopDataRfc.entries_append, TcpLayerTopTimersTickCloseInc.entries_map_entry]
-      obtain ⟨after, _, _, _, _⟩ :=
-        opening_hard_icmp_trace (tcpLocalConfigOf config.receive_bytes) key net t ie passive
-          matched opening endpoint entryTime hard flight mtu
-      change EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
-        tcpEndpointConfig inc.agreed (entries inc.log ++ es) inc.start.isReopened
-      cases setting : row.settings.reports <;>
-        simpa [es, reported, setting, openingHardIcmpEntries] using after
-  have oldReopens : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [inc]) := by
-    rw [← oldRecords]
-    exact hrec.2.2.2.1
+      exact endTrace
+  let endedRow : Inc Msg := extendMany inc
+    [.entry (.icmp t ie), .entry (.wire (.closed t (.hardIcmp passive)))]
+  have endedHistory : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0
+      (init ++ [endedRow]) := by
+    apply incReopens_append_icmp_close init inc t ie (.hardIcmp passive) (by simp) network
+    · rw [← oldRecords]
+      exact hrec.2.1
+    · rw [← oldRecords]
+      exact hrec.2.2.1
+    · rw [← oldRecords]
+      exact hrec.2.2.2.1
+    · rw [← tailRead, projected]
+      exact endTrace.2.2.2.2.1
+    · intro previous present event last
+      have earlier : previous ∈ cs nm := by rw [oldRecords]; exact List.mem_append_left _ present
+      have limits := inc_entries_time_le reads matched.in_names earlier hostTime
+      have member : event ∈ proj (entries previous.log) := List.mem_of_getLast? last
+      obtain ⟨e, he, projection⟩ := List.mem_filterMap.mp member
+      rw [TcpLayerTopTimersTickShared.entry_event?_time projection]
+      exact limits e he
+  have newReopens : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [cE]) := by
+    cases setting : row.settings.reports
+    · simpa [cE, es, reported, setting, openingHardIcmpEntries, endedRow] using endedHistory
+    · have withReport := incReopens_append_quiet init endedRow (.report t (.icmp ie.ipv6 ie.type ie.code))
+        rfl endedHistory
+      have reportClose : cE = extendLast endedRow (.entry (.report t (.icmp ie.ipv6 ie.type ie.code))) := by
+        simp [cE, es, reported, setting, openingHardIcmpEntries, endedRow, extendMany, extendLast,
+          List.append_assoc]
+      rwa [reportClose]
   let facts := opening_hard_icmp_entries_quiet t ie passive reported inc.pair
   let tags := es.map (tickTag inc.pair)
   have tagsEv : tags.map (·.ev) = es.map Ev.entry := tickTag_ev inc.pair es
@@ -778,10 +918,7 @@ theorem opening_hard_icmp_host_reads_last {M B E W O : Type} {mem : memory.Memor
           exact (facts e he').2.2.2.1 ev hEvent
         · cases hEvent)
     (by rw [tagsEv]; exact endHistory)
-    (by
-      rw [tagsEv]
-      exact TcpLayerTopHandshakeSynRecvCloseStep.incReopens_snoc_end inc cE init oldReopens
-        notResumed rfl notReopened)
+    (by rw [tagsEv]; exact newReopens)
   have finalEq : final = csEnd cs nm init cE [] := by
     funext n
     by_cases own : n = nm
@@ -878,8 +1015,7 @@ theorem passive_hard_icmp_host_reads {M B E W O : Type} {mem : memory.Memory M B
   · refine ⟨init, [], oldRecords, fun _ => rfl, fun h => (h conflict).elim, ?_⟩
     exact opening_hard_icmp_host_reads_last reads active
       (Or.inr state) true role init oldRecords (fun _ => settle.mp conflict)
-      (matched.syn_recv_not_resumed state) noReopen ie tcp quote hard notTooBig flight
-      hostTime entryTime mtu
+      ie tcp quote hard notTooBig flight hostTime entryTime mtu
   · let d := TcpLayerTopTimersTickReturnListenLog.listenAfter inc
     refine ⟨init, [d], oldRecords, fun h => (conflict h).elim, fun _ => rfl, ?_⟩
     let E : List (Entry Msg) := .icmp t ie :: if reported then [.wire (.closed t (.hardIcmp true))] else []
@@ -1491,24 +1627,6 @@ private theorem cold_mask_clear_deferred_bits (cm : U8) :
       simp only [conn.COLD_DEFERRED, conn.COLD_IW, conn.COLD_RX]; decide
     rw [h2]
 
-private theorem withPrefix_snoc (xs : List Event) (e : Event) :
-    withPrefix (xs ++ [e]) = withPrefix xs ++ [(xs, e)] := by
-  have hgo : ∀ (pre ys : List Event),
-      withPrefixAux pre (ys ++ [e]) = withPrefixAux pre ys ++ [(pre ++ ys, e)] := by
-    intro pre ys
-    induction ys generalizing pre with
-    | nil => simp [withPrefixAux]
-    | cons y rest ih =>
-      simp only [List.cons_append, withPrefixAux, ih, List.append_assoc, List.cons_eq_cons, true_and]
-      rfl
-  simpa [withPrefix] using hgo [] xs
-
-private theorem sndState_snoc_closed (a : Agreed) (p : List Event) (t : Nat) (cause : CloseCause) :
-    (sndState a (p ++ [.closed t cause])).iss = (sndState a p).iss := by
-  unfold sndState
-  rw [withPrefix_snoc, List.foldl_append]
-  rfl
-
 private theorem txs_snoc_closed (p : List Event) (t : Nat) (cause : CloseCause) :
     txs (p ++ [.closed t cause]) = txs p := by
   unfold txs; rw [List.filterMap_append]; simp [Event.tx?]
@@ -1535,89 +1653,6 @@ private theorem crossingSyns_snoc_closed (p : List Event) (t : Nat) (cause : Clo
     crossingSyns (p ++ [.closed t cause]) = crossingSyns p := by
   unfold crossingSyns
   rw [ourSyns_snoc_closed, rxs_snoc_closed]
-
-private theorem incReopens_append2_icmp_closed {Secret M : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
-    {net : Network} (init : List (Inc M)) (inc : Inc M) (t : Nat) (ie : IcmpError M)
-    (hnet : network inc.pair = some net)
-    (hL : Linked none ((init ++ [inc]).map Inc.toConn))
-    (hP : PairsLinked (init ++ [inc]))
-    (hRe : IncReopens cfgOf secret tolPpm (init ++ [inc]))
-    (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm inc.agreed (inc.proto ++ [.closed t .abort]))
-    (ht_ge : ∀ r ∈ init, ∀ last, r.proto.getLast? = some last → last.time ≤ t) :
-    IncReopens cfgOf secret tolPpm
-      (init ++ [{ inc with own := inc.own ++ [.entry (.icmp t ie), .entry (.wire (.closed t .abort))] }]) := by
-  let e1 : Ev M := .entry (.icmp t ie)
-  let e2 : Ev M := .entry (.wire (.closed t .abort))
-  let inc1 : Inc M := extendLast inc e1
-  let inc2 : Inc M := extendLast inc1 e2
-  have hinc2_eq : inc2 = { inc with own := inc.own ++ [e1, e2] } := by
-    simp [inc2, inc1, extendLast, List.append_assoc]
-  rw [← hinc2_eq]
-  have hproto1 : inc1.proto = inc.proto := by
-    show proj (entries (inc.carried ++ (inc.own ++ [e1]))) = proj (entries (inc.carried ++ inc.own))
-    rw [← List.append_assoc, TcpLayerTopRecoverable.entries_append]
-    simp [entries, proj, List.filterMap_append, Entry.event?, e1]
-  have hproto2 : inc2.proto = inc.proto ++ [.closed t .abort] := by
-    show proj (entries (inc1.carried ++ (inc1.own ++ [e2]))) = _
-    rw [← List.append_assoc, TcpLayerTopRecoverable.entries_append]
-    have hp1 : proj (entries (inc1.carried ++ inc1.own)) = inc.proto := hproto1
-    simp only [entries, proj, List.filterMap_append, List.filterMap_cons, List.filterMap_nil,
-      Entry.event?, e2]
-    exact congrArg (· ++ [.closed t .abort]) hp1
-  -- First extend by `e1` (same proto!), then by `e2` via `incReopens_extendLast`.
-  have hRe1 : IncReopens cfgOf secret tolPpm (init ++ [inc1]) := by
-    have hgo : ∀ (xs : List (Inc M)), IncReopens cfgOf secret tolPpm (xs ++ [inc]) →
-        IncReopens cfgOf secret tolPpm (xs ++ [inc1]) := by
-      intro xs
-      induction xs with
-      | nil => intro _; trivial
-      | cons a rest ih =>
-        intro h
-        cases rest with
-        | nil =>
-          simp only [List.cons_append, List.nil_append, IncReopens] at h ⊢
-          refine ⟨fun hre net' hnet' => ?_, trivial⟩
-          have h0 := h.1 hre net' hnet'
-          have hpr : inc1.proto = inc.proto := hproto1
-          change ReopenOkUntimed cfgOf secret net' tolPpm a.agreed a.proto inc1.agreed inc1.proto _
-          rwa [hpr]
-        | cons b ds =>
-          simp only [List.cons_append, IncReopens] at h ⊢
-          refine ⟨fun hre net' hnet' => ?_, ih h.2⟩
-          have h0 := h.1 hre net' hnet'
-          rw [List.map_append, List.map_singleton] at h0 ⊢
-          have hres : proj (entries (resumedOwn (ds.map Inc.toConn ++ [inc1.toConn]))) =
-              proj (entries (resumedOwn (ds.map Inc.toConn ++ [inc.toConn]))) := by
-            cases ds with
-            | nil =>
-              cases hs : inc.start with
-              | resumed _ =>
-                simp only [List.map_nil, List.nil_append, resumedOwn, inc1, extendLast, Inc.toConn, hs, Start.isResumed, ↓reduceIte]
-                rw [TcpLayerTopRecoverable.entries_append]; simp [entries, proj, List.filterMap_append, Entry.event?, e1]
-              | _ => simp [resumedOwn, inc1, extendLast, Inc.toConn, hs, Start.isResumed]
-            | cons _ _ => rfl
-          rwa [hres]
-    exact hgo init hRe
-  have hL1 : Linked none ((init ++ [inc1]).map Inc.toConn) := by
-    rw [List.map_append] at hL ⊢
-    exact linked_congr_last inc.toConn inc1.toConn rfl rfl rfl none _ hL
-  have hP1 : PairsLinked (init ++ [inc1]) :=
-    pairsLinked_congr_last inc inc1 rfl rfl (by simp [inc1, extendLast]) init hP
-  refine incReopens_extendLast (pre := init) (c := inc1) (e := e2) hnet hL1 hP1 hRe1
-    (by rw [show extendLast inc1 e2 = inc2 from rfl, hproto2]; exact hvalid')
-    (by rw [show extendLast inc1 e2 = inc2 from rfl, hproto2, hproto1]; exact sndState_snoc_closed _ _ _ _)
-    (fun z hz => by
-      rw [show extendLast inc1 e2 = inc2 from rfl, hproto2] at hz
-      simp at hz)
-    (fun z hz => by
-      rw [show extendLast inc1 e2 = inc2 from rfl, hproto2] at hz
-      simp at hz)
-    (fun r hr last hlast ev hev => by
-      have hev_eq : ev = .closed t .abort := by
-        simpa [e2, entries, proj, Entry.event?] using hev
-      subst hev_eq
-      exact ht_ge r hr last hlast)
 
 /-! ## Case 5: Hard ICMP in `SynSent`, in-flight (`user.Conn.abort`) -/
 
@@ -1782,7 +1817,7 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
     refine ⟨inc.pair, hproto6, by rwa [← hpair_eq], ?_, fun _ h => Option.some.inj h.symm⟩
     unfold Holds; exact hrec_self_tcbs
   have hreop' : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [inc']) := by
-    refine incReopens_append2_icmp_closed init inc t ie hnet
+    refine incReopens_append_icmp_close init inc t ie .abort (by decide) hnet
       (by rw [← hcs_nm]; exact hrec_nm.2.1)
       (by rw [← hcs_nm]; exact hrec_nm.2.2.1)
       (by rw [← hcs_nm]; exact hrec_nm.2.2.2.1)
