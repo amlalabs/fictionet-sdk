@@ -97,6 +97,7 @@ package layerTcp where
 -- Kits for the row records of a changed row (field-keeping steps, SEND/RECEIVE, clock steps, the reopen).
 @[default_target] lean_lib TcpLayerTopRowsInvPlusKit
 @[default_target] lean_lib TcpLayerTopRowsInvPlusArrive
+@[default_target] lean_lib TcpLayerTopRowsInvPlusClose
 @[default_target] lean_lib TcpLayerTopRowsInvPlusProc
 -- RowsInvPlus over the steps with an explicit record witness (SynRecv close/endNext, slot frames, calm tick).
 @[default_target] lean_lib TcpLayerTopRowsInvPlusSteps
