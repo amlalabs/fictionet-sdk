@@ -91,6 +91,13 @@ structure Config where
   /-- IPv4 directed broadcasts configured for this interface. -/
   ipv4Broadcasts : List Bytes := []
 
+/-- The limited broadcast and configured IPv4 directed broadcasts. The low
+two bits test matches the station's configured broadcast lookup. -/
+def Config.isIpv4Broadcast (c : Config) (address : Bytes) : Prop :=
+  address = [255, 255, 255, 255] ∨
+    ∃ a b d last : UInt8, address = [a, b, d, last] ∧
+      last.toNat % 4 = 3 ∧ address ∈ c.ipv4Broadcasts
+
 /-- ARP has no individual peer for a multicast or broadcast IPv4 address. -/
 def Config.ipv4ArpGroup (c : Config) (address : Bytes) : Bool :=
   match address with
@@ -266,22 +273,8 @@ def Step (c : Config) (q : State) : Ev → State → Prop
         host part of all binary ones) should be mapped to the broadcast
         Ethernet address (of all binary ones, FF-FF-FF-FF-FF-FF hex).
   -/
-  /-
-  `SendsIpv4` takes the broadcast addresses as its `isBroadcast`; this rule
-  passes none, so only 255.255.255.255 maps to FF-FF-FF-FF-FF-FF, and a
-  next hop that is the broadcast address of an attached subnet (192.0.2.255
-  on 192.0.2.0/24) can only be resolved by ARP. That is stricter than RFC
-  894. The link cannot tell such a next hop: IP installs an IPv4 address
-  without its prefix (`Address4Request.install`, `interfaces/packets`), and
-  IP's send (`StackBoundary.Frame`) carries the next hop alone, which IP sets
-  to the destination for an on-link destination. Following RFC 894 needs one
-  of two changes across the IP and link boundary: the prefix length in the
-  install request, so this rule passes `isBroadcast p := p = 255.255.255.255
-  ∨ p` is the broadcast address of an installed address and prefix; or a
-  broadcast mark on `StackBoundary.Frame`, set by IP from its own prefixes
-  (IP already classifies directed broadcasts on receive).
-  -/
-  | .send f w, q' => SendsIpv4 c.st (q.fresh c.timeout) f (.frame w) ∧ q' = q
+  | .send f w, q' =>
+      SendsIpv4 c.st (q.fresh c.timeout) f (.frame w) c.isIpv4Broadcast ∧ q' = q
   | .flush t e a, q' => q.clock ≤ t ∧ (e, a) ∈ q.table ∧ a + c.timeout ≤ t ∧
       q' = { q with table := q.table.erase (e, a), clock := t }
   /-
