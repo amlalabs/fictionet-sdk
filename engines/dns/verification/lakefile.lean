@@ -197,4 +197,5 @@ package engineDns where
 -- The absent-name rules (wildcards, NXDOMAIN) of a complete answer, on the full reply.
 @[default_target] lean_lib DnsResponderLookupAbsentDone
 @[default_target] lean_lib DnsResponderLookupNoDup
+@[default_target] lean_lib DnsResponderLookupAa
 @[default_target] lean_lib DnsResponderLookupMeets
