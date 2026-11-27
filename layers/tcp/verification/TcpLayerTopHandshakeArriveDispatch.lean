@@ -1491,6 +1491,94 @@ theorem arrive_transport_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
     have hRel2 := tcpTopRel_of_rowsEquiv heq2 hRel_base
     exact ⟨s2, [ev], harr, htake_ok, hRel2, hAt, hOT⟩
 
+/-- A reset delivered to an unmatched port records a closed-port input and
+cannot owe another reset. This also covers an expiry that leaves the host's
+reset ring full, since the native queue view is unchanged. -/
+theorem observe_closed_port_reset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {owed : Ow} (clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
+    {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : TcpProtoSpec.Segment}
+    {input : TcpProtoSpec.SegmentIn}
+    (related : TcpTopRel mem laws config key s l h)
+    (recover : ∀ {host log history}, TcpTopRel mem laws config key host log history →
+      (tcpHostForm config.receive_bytes key).Recoverable log
+        ((tcpHostForm config.receive_bytes key).latest log))
+    (atClock : s.clock = clock) (view : (owedLaw laws).view owed = (owedLaw laws).view s.owed)
+    (networkEq : network_of src dst = ok (some net))
+    (selected : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok none)
+    (wire : Received (netOf net) (tcpOcts bytes.val) (.accept seg))
+    (sourcePort : seg.header.srcPort = UInt16.ofNat decoded.fields.source_port.val)
+    (destinationPort : seg.header.dstPort = UInt16.ofNat decoded.fields.destination_port.val)
+    (reset : seg.header.flags.rst = true)
+    (inputBytes : input.bytes = tcpOcts bytes.val) (inputLocal : input.ip.localAddress = tcpToAddr dst)
+    (unicast : input.facts.broadcastDestination = false)
+    (networkPair : ∀ sp dp : UInt16, HostForm.network ⟨⟨tcpToAddr dst, dp⟩, ⟨tcpToAddr src, sp⟩⟩ =
+      some (netSwap (netOf net)))
+    (below : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
+      .host (.segment (tcpToAddr src) (tcpToAddr dst) input)) :
+    let form := tcpHostForm config.receive_bytes key
+    ∃ es, TcpTopRel mem laws config key { s with owed := owed } (l ++ es)
+        (h ++ [.below (.Upward (.Transport proto dg))]) ∧
+      form.At clock.val es ∧ OnTime form l es clock.val clock.val := by
+  let form := tcpHostForm config.receive_bytes key
+  let arr : HostForm.Arriving := ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩
+  let he : HostEv Msg := .closed (form.clock l clock) arr none
+  have valid : arr.Accepted := by
+    refine ⟨netSwap (netOf net), networkPair _ _, ?_⟩
+    change Received (netSwap (netOf net)) input.bytes (.accept seg)
+    rw [inputBytes]
+    exact received_swap (netOf net) (tcpOcts bytes.val) (.accept seg) wire
+  have pair : arr.pair = ⟨⟨tcpToAddr dst, UInt16.ofNat decoded.fields.destination_port.val⟩,
+      ⟨tcpToAddr src, UInt16.ofNat decoded.fields.source_port.val⟩⟩ := by
+    simp [HostForm.Arriving.pair, arr, sourcePort, destinationPort]
+  have closed : TcpProtoSpec.ClosedOk arr.arrival none := by
+    have noGroup : discardsBroadcast arr.arrival = false := unicast
+    unfold TcpProtoSpec.ClosedOk
+    simp [noGroup, HostForm.Arriving.arrival, arr, reset]
+  have effective : clock.val = max s.clock.val clock.val := by rw [atClock, Nat.max_self]
+  have formClock : form.clock l clock = clock.val := by
+    unfold form Rfc.clock
+    rw [← related.clock_inv.clock_eq, atClock, Nat.max_self]
+  have prefixTime : ∀ e ∈ toHostLog l, ∀ t, e.time = some t → t ≤ form.clock l clock := by
+    rw [formClock, ← atClock]
+    exact related.clock_inv.host_time_le
+  obtain ⟨after, instant, timing⟩ := step_host_non_conn_with_rec
+    (xs := [.below (.Upward (.Transport proto dg))])
+    clock clock he related recover effective prefixTime (fun _ _ bad => by unfold he at bad; cases bad) rfl rfl
+    (fun cs reads rows => by
+      obtain ⟨count, counted, _⟩ := rows.count_ok
+      obtain ⟨found, read, _, absent⟩ := find_for_spec laws.rows s count counted net
+        decoded.fields.source_port decoded.fields.destination_port
+      rw [selected] at read
+      obtain rfl := (Result.ok_injective read).symm
+      refine ⟨inputLocal, valid, trivial, ?_, ?_, closed⟩
+      · intro live
+        obtain ⟨i, row, slot, four, ends⟩ := (mem_held_tcbs_iff reads rows arr.pair).mp live
+        rw [pair] at ends
+        exact (absent rfl i row slot).1
+          ((matchesPeerConn_iff_endsToPair row src dst net _ _ networkEq).mpr ⟨four, ends⟩)
+      · intro w hw takes
+        obtain ⟨i, row, slot, listener, bound⟩ := (mem_held_listening_iff reads rows w).mp hw
+        rw [← bound, pair] at takes
+        exact (absent rfl i row slot).2
+          ((matchesPeerListen_iff_takes row src dst net _ _ networkEq).mpr ⟨listener, takes⟩))
+    (fun _ _ _ bad => by unfold he at bad; cases bad)
+    (by simp [he, arr, CallsEv.below, HostEv.below, hostBelowToCalls, tookBelow, below])
+    (by simp [he, CallsEv.above, HostEv.above, tookAbove])
+    (by simp [he, CallsEv.up, HostEv.up, ups])
+    (by simp [he, CallsEv.down, HostEv.down, downs])
+  have stable : ({ s with clock := clock } : Tcp M Bf Rn Rw Ow) = s := by
+    rw [← atClock]
+  rw [stable] at after
+  have packed := tcpTopRel_of_owed_view_eq (s0 := { s with owed := owed }) (s := s)
+    view rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (fun _ => rfl) after
+  rw [formClock] at instant timing
+  exact ⟨[.host he], packed, instant, timing⟩
+
+#print axioms observe_closed_port_reset
+
 /-! ## Complete `ArriveObl` for `Listen` non-SYN (`RST`, `ACK`, or non-`SYN`) -/
 
 private theorem has_ok (flags flag : U8) :
