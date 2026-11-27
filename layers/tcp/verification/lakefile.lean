@@ -570,6 +570,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentCrossingRow
 -- SYN-SENT: the option offers after a crossing SYN (the crossing_offers row clause).
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentCrossingOffers
+-- SYN-SENT: the resets for a SYN or SYN,ACK that leaves no send room.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentZeroMss
 -- SYN-SENT: the step for a reset with an acceptable ACK.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentResetStep
 -- Phase 2 Data: GeneralTake route and TcpObsEq (rows read the same) with TcpTopRel transfer.
