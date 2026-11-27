@@ -70,7 +70,7 @@ theorem ipInv_with_now {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     owedOk := hinv.owedOk, limit := hinv.limit, limit4 := hinv.limit4,
     limitNow := Nat.le_trans hinv.limitNow hge, paths := hinv.paths,
     sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults,
-    frozen := hinv.frozen_of rfl rfl rfl rfl rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := hinv.pmtu, pmtu4 := hinv.pmtu4 }
+    frozen := hinv.frozen_of rfl rfl rfl rfl rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := hinv.pmtu, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
 
 end IpLayerV4
 
@@ -295,7 +295,7 @@ theorem front_fitting_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
             sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone,
             defaults := hinv.defaults, frozen := hinv.frozen_of rfl rfl rfl hcnt rfl, sound := hinv.sound,
-            v4Live := hinv.v4Live, pmtu := hinv.pmtu, pmtu4 := hinv.pmtu4 }
+            v4Live := hinv.v4Live, pmtu := hinv.pmtu, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
         obtain ⟨o, i', q', drops, hloop, hft⟩ := ih s1 q1 rfl hinv1
         refine ⟨o, i', q', f :: drops, ?_, ?_⟩
         · rw [hbody]; simp only [hfit, ↓reduceIte, hpop, bind_ok]; exact hloop
