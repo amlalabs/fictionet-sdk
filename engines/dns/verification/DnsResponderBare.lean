@@ -241,6 +241,7 @@ theorem decoded_reads (query : Slice U8) (hmax : query.val.length + 65600 ≤ Us
         (∃ h evsQ evsAn evsNs evsAr,
           evs = .Header h :: (evsQ ++ evsAn ++ evsNs ++ evsAr) ∧
           DnsMessage.QuestionsMatch query evsQ m.question ∧
+          (∀ qev rest, evsQ = .Question qev :: rest → qev.name.wire.start.val = 12) ∧
           DnsMessage.RecordsMatch query .Answer evsAn (m.answer.map .rr) ∧
           DnsMessage.RecordsMatch query .Authority evsNs (m.authority.map .rr) ∧
           DnsMessage.RecordsMatch query .Additional evsAr m.additional) := by
@@ -252,6 +253,7 @@ theorem decoded_reads (query : Slice U8) (hmax : query.val.length + 65600 ≤ Us
   have hev : ∃ h evsQ evsAn evsNs evsAr,
       evs = .Header h :: (evsQ ++ evsAn ++ evsNs ++ evsAr) ∧
       DnsMessage.QuestionsMatch query evsQ m.question ∧
+      (∀ qev rest, evsQ = .Question qev :: rest → qev.name.wire.start.val = 12) ∧
       DnsMessage.RecordsMatch query .Answer evsAn (m.answer.map .rr) ∧
       DnsMessage.RecordsMatch query .Authority evsNs (m.authority.map .rr) ∧
       DnsMessage.RecordsMatch query .Additional evsAr m.additional := by

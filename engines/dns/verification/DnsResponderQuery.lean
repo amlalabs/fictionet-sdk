@@ -216,6 +216,7 @@ theorem whole_opt (q : Slice U8) (Q : responder.read.Query) (evs : List fictione
     (hev : ∃ h evsQ evsAn evsNs evsAr,
       evs = .Header h :: (evsQ ++ evsAn ++ evsNs ++ evsAr) ∧
       DnsMessage.QuestionsMatch q evsQ m.question ∧
+      (∀ qev rest, evsQ = .Question qev :: rest → qev.name.wire.start.val = 12) ∧
       DnsMessage.RecordsMatch q .Answer evsAn (m.answer.map .rr) ∧
       DnsMessage.RecordsMatch q .Authority evsNs (m.authority.map .rr) ∧
       DnsMessage.RecordsMatch q .Additional evsAr m.additional) :
@@ -223,7 +224,7 @@ theorem whole_opt (q : Slice U8) (Q : responder.read.Query) (evs : List fictione
     (∀ o, m.opt? = some o → Q.opt_present = true ∧ ∃ op, Q.opt = some op ∧
       op.payload.val = o.udpPayloadSize.val ∧
       op.ttl.val / 2 ^ 16 % 256 = o.version.val ∧ (op.ttl.val / 2 ^ 15 % 2 == 1) = o.dnssecOk) := by
-  obtain ⟨h, evsQ, evsAn, evsNs, evsAr, hevs, hq, han, hns, har⟩ := hev
+  obtain ⟨h, evsQ, evsAn, evsNs, evsAr, hevs, hq, -, han, hns, har⟩ := hev
   have hcount := lenient_optCount _ m hd
   have hfirst : firstOpt evs = firstOpt evsAr := by
     have h1 : firstOpt evs = firstOpt (evsQ ++ evsAn ++ evsNs ++ evsAr) := by
