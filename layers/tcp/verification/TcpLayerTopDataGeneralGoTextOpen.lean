@@ -5,6 +5,7 @@ import TcpLayerTopDataGeneralGoTextSpec
 import TcpLayerTopDataGeneralRxBridge
 import TcpLayerTopDataProcText
 import TcpLayerTopDataProcRfc
+import TcpLayerTopDataEarlyAbove
 import TcpLayerTopCloseArriveTextSpec
 import TcpLayerTopCloseArriveAckSyncSpec
 
@@ -384,6 +385,246 @@ theorem receive_from_completed_retained_fin {B E : Type}
           exact ⟨peerByte, received⟩
   · intro run member
     simp [boardOf, emptyLength] at member
+
+private theorem eq_of_wrapped_eq_in_window {start edge first second : Nat}
+    (span : edge - start ≤ 1073741824) (firstLo : start ≤ first) (firstHi : first < edge)
+    (secondLo : start ≤ second) (secondHi : second < edge)
+    (same : UInt32.ofNat first = UInt32.ofNat second) : first = second := by
+  rcases Nat.le_total first second with order | order
+  · have step := ofNat32_sub_toNat order (show second - first < 4294967296 by omega)
+    rw [same] at step
+    have zero : (UInt32.ofNat second - UInt32.ofNat second).toNat = 0 := by simp
+    rw [zero] at step
+    omega
+  · have step := ofNat32_sub_toNat order (show first - second < 4294967296 by omega)
+    rw [same] at step
+    have zero : (UInt32.ofNat second - UInt32.ofNat second).toNat = 0 := by simp
+    rw [zero] at step
+    omega
+
+/-- Read the RFC receive decision and byte history from a native in-order
+receive that stops at a gap before the backed peer FIN. -/
+theorem receive_from_pending_fin_prefix {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
+    {c final : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8} {textPosition : U64}
+    {a : Agreed} {p : List Event} {dl : Nat} {x : Rx}
+    (hseg : SegRel sg x.seg)
+    (hdata : ∀ i, i < sg.text.val →
+      x.seg.data.getD i 0 = UInt8.ofNat (bytes.val.getD (sg.at.val + i) 0#u8).val)
+    (noSyn : x.seg.header.flags.syn = false) (noFin : x.seg.header.flags.fin = false)
+    (verdict : x.d.verdict = .accept) (action : x.d.action = .process)
+    (rxNext : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
+    (receiveWindow : x.d.rcvWnd = c.recv.edge.val - c.recv.next.val)
+    (peer : (peerSyn p).isSome = true)
+    (establishedAfter : established a (p ++ [.received x]) = true)
+    (oldFin : c.recv.fin = false) (kept : TcpLayerArrive.KeptFin c)
+    (liftable : 4294967296 ≤ c.recv.next.val)
+    (span : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
+    (room : c.recv.edge.val - c.recv.next.val ≤
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+    (queueHistory : ∀ before r after, p = before ++ .received r :: after → ReceiveQueueOk a before r)
+    (pos : textPosition.val = lifted c.recv.next.val sg.seq.val)
+    (sync : RcvSyncAt lwE c a p) (buffer : RecvBufAt lwB c a p dl) (early : RecvEarlyAt lwB lwE c a p)
+    (runs : RunsInv lwE c.early c.recv.next.val
+      (min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (backing : ∃ run ∈ boardOf (lwE.view c.early.rows) c.early.len,
+      run.2 = c.recv_cold.early_fin.val)
+    (outputQueue : x.d.queued = boardSeqs (boardOf (lwE.view final.early.rows) final.early.len) ++
+      [UInt32.ofNat c.recv_cold.early_fin.val])
+    (pending : final.recv.fin = false) (marker : final.recv_cold.early_fin = c.recv_cold.early_fin)
+    (short : final.recv.next.val < c.recv_cold.early_fin.val)
+    (urgent : final.recv_cold.urgent_signaled = true →
+      final.recv_cold.consumed.val = final.recv.irs.val + 1 + dl)
+    (native : TcpLayerTopCloseArriveTextSpec.PendingFinReceiveBytes bR bM eR eM
+      lwB lwE c final sg bytes textPosition) :
+    ReceiveQueueOk a p x ∧ RcvSyncAt lwE final a (p ++ [.received x]) ∧
+    RecvBufAt lwB final a (p ++ [.received x]) dl ∧ RecvEarlyAt lwB lwE final a (p ++ [.received x]) := by
+  obtain ⟨rs, prior, priorNext, priorDone, priorFin, _, acks, remainder, priorQueue⟩ := sync
+  have priorPending : rs.finDone = false := priorDone.trans oldFin
+  have priorMarker : rs.fin = some (UInt32.ofNat c.recv_cold.early_fin.val) := by
+    rw [priorFin oldFin, keptPeerFin, ite_eq_left ⟨oldFin, kept.1, kept.2⟩]
+  have queued := queued_iff_board_or_fin lwB lwE c a p rs prior priorPending priorQueue early
+  let board := boardOf (lwE.view c.early.rows) c.early.len
+  let remaining := boardOf (lwE.view final.early.rows) final.early.len
+  have oldBounds : ∀ held ∈ board, c.recv.next.val ≤ held.1 ∧ held.2 ≤ c.recv.edge.val :=
+    fun held member => ⟨(runs.within held member).1, (runs.within held member).2.trans (Nat.min_le_left _ _)⟩
+  have finishInside : c.recv_cold.early_fin.val < c.recv.edge.val := kept.2
+  have finishAfter : c.recv.next.val ≤ c.recv_cold.early_fin.val := kept.1
+  have receiveBounds : c.recv.next.val ≤ c.recv.edge.val := finishAfter.trans finishInside.le
+  obtain ⟨progress, edgeFrame, irsFrame, ringLen, _, remainingRuns, covers, gap, textGap, retained,
+    oldBytes, newBytes, heldBytes⟩ :=
+    native
+  have markerUncovered : ¬ inBoard board c.recv_cold.early_fin.val := by
+    obtain ⟨run, member, endAt⟩ := backing
+    rw [← endAt]
+    exact run_end_not_inBoard runs.apart member
+  have oldCap : ∀ q, inBoard board q → q < c.recv_cold.early_fin.val := by
+    intro q covered
+    obtain ⟨run, member, lo, hi⟩ := covered
+    have bounds := oldBounds run member
+    have low : c.recv.next.val ≤ q := bounds.1.trans lo
+    have high : q < c.recv.edge.val := hi.trans_le bounds.2
+    have old := (mem_boardSeqs_iff oldBounds (by omega) low high).mpr ⟨run, member, lo, hi⟩
+    have queueMember := (queued _).mpr (Or.inl old)
+    have ordered := (receiveState_queuedInOrder a p queueHistory rs prior _ queueMember).2 _ priorMarker
+    by_contra! tooLate
+    rcases Nat.eq_or_lt_of_le tooLate with rfl | beyond
+    · exact markerUncovered ⟨run, member, lo, hi⟩
+    · rw [le32_ofNat_false beyond (by omega)] at ordered
+      exact Bool.false_ne_true ordered
+  have keptWithin : ∀ run ∈ remaining,
+      final.recv.next.val ≤ run.1 ∧ run.2 ≤ c.recv_cold.early_fin.val := by
+    intro run member
+    have nonempty := TcpLayerTopDataEarlyAbove.apart_lt remaining remainingRuns.apart run member
+    have last : inBoard remaining (run.2 - 1) := ⟨run, member, by omega, by omega⟩
+    have below := oldCap _ ((retained _).mp last).1
+    exact ⟨(remainingRuns.within run member).1, by omega⟩
+  have newInside : final.recv.next.val < c.recv.edge.val := short.trans finishInside
+  have taken : x.taken = true := by simp [Rx.taken, verdict, action]
+  have pos' : textPosition.val = lifted c.recv.next.val x.seg.header.seq.toNat := by rw [hseg.seq_toNat]; exact pos
+  have textLen : x.seg.data.length = sg.text.val := hseg.text.symm
+  have textBound : x.seg.data.length ≤ 1073741824 := by rw [textLen]; have := hseg.text_le; omega
+  have inWire : ∀ q, c.recv.next.val ≤ q → q < final.recv.next.val →
+      inBoard board q ∨
+        (max (lifted c.recv.next.val x.seg.header.seq.toNat) c.recv.next.val ≤ q ∧
+         q < min (lifted c.recv.next.val x.seg.header.seq.toNat + x.seg.data.length) c.recv.edge.val) := by
+    rw [← pos', textLen]
+    exact covers
+  have positions := (receivePositions_open_nofin a p x c.recv.next.val c.recv.edge.val peer noSyn noFin
+    rxNext receiveWindow liftable receiveBounds span textBound acks).2
+  have covered : ∀ q, c.recv.next.val ≤ q → q < final.recv.next.val →
+      UInt32.ofNat q ∈ rs.queued ∨ UInt32.ofNat q ∈ receivePositions a p x := by
+    intro q low high
+    rcases inWire q low high with old | new
+    · exact Or.inl ((queued _).mpr (Or.inl ((mem_boardSeqs_iff oldBounds (by omega) low
+          (high.trans newInside)).mpr old)))
+    · exact Or.inr ((positions _).mpr ⟨q, new.1, new.2, rfl⟩)
+  have absent : UInt32.ofNat final.recv.next.val ∉ rs.queued ∧
+      UInt32.ofNat final.recv.next.val ∉ receivePositions a p x := by
+    constructor
+    · intro present
+      rcases (queued _).mp present with member | finish
+      · exact gap ((mem_boardSeqs_iff oldBounds (by omega) progress newInside).mp member)
+      · rw [priorMarker] at finish
+        exact (Nat.ne_of_lt short) (eq_of_wrapped_eq_in_window span progress newInside
+          finishAfter finishInside (Option.some.inj finish).symm)
+    · intro member
+      obtain ⟨q, lo, hi, same⟩ := (positions _).mp member
+      have qLow := (Nat.max_le.mp lo).2
+      have qHigh := (Nat.lt_min.mp hi).2
+      have qIsCursor := eq_of_wrapped_eq_in_window span qLow qHigh progress newInside same.symm
+      subst q
+      apply textGap room
+      rw [pos', ← textLen]
+      exact ⟨lo, hi⟩
+  have keptBoth : ∀ y ∈ x.d.queued,
+      (y ∈ rs.queued ∨ y ∈ receivePositions a p x) ∧
+      le32 rs.next y = true ∧ le32 y (UInt32.ofNat c.recv_cold.early_fin.val) = true ∧
+      le32 (UInt32.ofNat final.recv.next.val) y = true := by
+    intro y member
+    rw [outputQueue, List.mem_append, List.mem_singleton] at member
+    rcases member with bytesLeft | rfl
+    · obtain ⟨held, present, q, lo, hi, rfl⟩ := exists_of_mem_boardSeqs bytesLeft
+      have bounds := keptWithin held present
+      have old := (retained q).mp ⟨held, present, lo, hi⟩
+      have lower : c.recv.next.val ≤ q := by omega
+      have upper : q < c.recv.edge.val := (hi.trans_le bounds.2).trans finishInside
+      have member := (mem_boardSeqs_iff oldBounds (by omega) lower upper).mpr old.1
+      rw [priorNext]
+      exact ⟨Or.inl ((queued _).mpr (Or.inl member)),
+        le32_ofNat_true lower (by omega), le32_ofNat_true (by omega) (by omega),
+        le32_ofNat_true old.2 (by omega)⟩
+    · rw [priorNext]
+      exact ⟨Or.inl ((queued _).mpr (Or.inr priorMarker)),
+        le32_ofNat_true kept.1 (by omega), le32_ofNat_true (by omega) (by omega),
+        le32_ofNat_true short.le (by omega)⟩
+  have selected : UInt32.ofNat c.recv_cold.early_fin.val ∈ x.d.queued := by
+    rw [outputQueue]
+    exact List.mem_append_right _ (List.mem_singleton_self _)
+  have newSpan : c.recv_cold.early_fin.val - c.recv.next.val < 2147483648 := by omega
+  obtain ⟨queueOk, after, peerFin, count⟩ :=
+    receiveState_open_advances_before_pending_fin a p x rs c.recv.next.val final.recv.next.val
+      c.recv_cold.early_fin.val taken noFin establishedAfter prior priorNext priorPending priorMarker
+      progress short newSpan covered absent selected keptBoth
+  obtain ⟨oldCount, oldCursor, _, oldRing⟩ := buffer
+  have cursor : c.recv.next.val = c.recv.irs.val + 1 + rcvdData a p := by simpa [oldFin] using oldCursor
+  have queueForm : ∀ y, y ∈ rs.queued ↔ y ∈ boardSeqs board ∨ y = UInt32.ofNat c.recv_cold.early_fin.val := by
+    intro y
+    rw [queued, priorMarker, Option.some.injEq]
+    exact or_congr_right eq_comm
+  have keptFrom : ∀ q, inBoard remaining q →
+      inBoard board q ∨
+        (max (lifted c.recv.next.val x.seg.header.seq.toNat) c.recv.next.val ≤ q ∧
+         q < min (lifted c.recv.next.val x.seg.header.seq.toNat + x.seg.data.length) c.recv.edge.val) :=
+    fun q survives => Or.inl ((retained q).mp survives).1
+  obtain ⟨accepted, prefixBytes, deliveredBytes, queuedBytes⟩ :=
+    recvOctets_and_acceptedBytes_snoc_process_before_pending_fin a p x rs board remaining
+      c.recv.irs.val c.recv.next.val final.recv.next.val c.recv_cold.early_fin.val c.recv.edge.val
+      (fun q => ringByteAt lwB c.recv_buffer (c.recv_buffer.len.val + (q - c.recv.next.val)))
+      verdict action noSyn noFin peer prior priorNext priorPending priorMarker (by
+        rw [outputQueue] at after
+        exact after)
+      oldBounds queueForm rxNext receiveWindow liftable progress short finishInside.le span textBound
+      acks inWire keptWithin keptFrom cursor
+      (fun q ⟨r, found, lo, hi⟩ => early r found q lo hi)
+  refine ⟨queueOk, ?_, ?_, ?_⟩
+  · obtain ⟨left, right⟩ := sentAcks_advance a p x c.recv.next.val final.recv.next.val c.recv.edge.val
+      peer rxNext progress newInside.le span remainder
+    refine ⟨_, after, rfl, pending.symm, ?_, by simp [peerFin, pending], ?_, ?_, ?_⟩
+    · intro _
+      change some (UInt32.ofNat c.recv_cold.early_fin.val) = keptPeerFin final
+      rw [keptPeerFin, marker, edgeFrame, ite_eq_left ⟨pending, short.le, finishInside⟩]
+    · rw [edgeFrame]
+      exact left
+    · rw [edgeFrame]
+      exact right
+    · intro y member
+      rw [outputQueue, List.mem_append, List.mem_singleton] at member
+      rcases member with run | rfl
+      · exact Or.inl (exists_of_mem_boardSeqs run)
+      · exact Or.inr rfl
+  · refine ⟨by rw [count, oldCount, ringLen]; omega, ?_, fun signaled _ => urgent signaled, ?_⟩
+    · simp only [pending, Bool.false_eq_true, ↓reduceIte, Nat.sub_zero]
+      rw [irsFrame, count, ← Nat.add_assoc, ← cursor, Nat.add_sub_of_le progress]
+    · intro k hk
+      dsimp only
+      by_cases previously : k < c.recv_buffer.len.val
+      · rw [oldBytes k previously, prefixBytes (dl + k) (by omega)]
+        exact ⟨(oldRing k previously).1, accepted _ (oldRing k previously).2⟩
+      · obtain ⟨j, rfl⟩ : ∃ j, k = c.recv_buffer.len.val + j := ⟨k - c.recv_buffer.len.val, by omega⟩
+        have inPrefix : j < final.recv.next.val - c.recv.next.val := by rw [ringLen] at hk; omega
+        obtain ⟨seen, received⟩ := deliveredBytes j inPrefix
+        have index : rcvdData a p + j = dl + (c.recv_buffer.len.val + j) := by omega
+        rw [index] at seen received
+        rw [newBytes j inPrefix]
+        dsimp only at seen received ⊢
+        by_cases held : inBoard board (c.recv.next.val + j)
+        · have old : inBoard (boardOf (lwE.view c.early.rows) c.early.len) (c.recv.next.val + j) := held
+          simp only [held, old, ↓reduceIte, Nat.add_sub_cancel_left] at seen received ⊢
+          exact ⟨seen, received⟩
+        · have notHeld : ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) (c.recv.next.val + j) := held
+          simp only [held, notHeld, ↓reduceIte] at seen received ⊢
+          have inside : c.recv.next.val + j < final.recv.next.val := by omega
+          have text := (inWire _ (Nat.le_add_right _ _) inside).resolve_left held
+          have index : c.recv.next.val + j - textPosition.val < sg.text.val := by
+            rw [← pos', textLen] at text
+            have := (Nat.max_le.mp text.1).1
+            have := (Nat.lt_min.mp text.2).1
+            omega
+          rw [← hdata _ index, pos']
+          exact ⟨seen, received⟩
+  · intro r member q lo hi
+    have present : inBoard remaining q := ⟨r, member, lo, hi⟩
+    have old := ((retained q).mp present).1
+    obtain ⟨seen, received⟩ := queuedBytes q present
+    dsimp only at seen received ⊢
+    rw [ite_eq_left_of_eq_true _ _ (eq_true old)] at seen received
+    rw [heldBytes q present, irsFrame]
+    exact ⟨seen, received⟩
+
+#print axioms receive_from_pending_fin_prefix
 
 /-- A no-FIN data segment can finish an already queued FIN by filling
 the gap to its backing run. The completed FIN is not a receive-ring byte. -/
