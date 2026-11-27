@@ -123,6 +123,7 @@ public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.arrive_Conn_ack_of_syn
 public import FictionetLayerTcp.Groups.seq_le32
 public import FictionetLayerTcp.Groups.conn_Conn_clear_limited_transmit
+public import FictionetLayerTcp.Groups.conn_Conn_end_limited_credit
 public import FictionetLayerTcp.Groups.congestion_cubic_w_max_update
 public import FictionetLayerTcp.Groups.congestion_cubic_ssthresh
 public import FictionetLayerTcp.Groups.congestion_covers

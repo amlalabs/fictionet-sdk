@@ -1216,6 +1216,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
+    /// Limited Transmit sends on the first two duplicate ACKs only (RFC
+    /// 3042): a later one ends the credit. The octets it sent stay out of
+    /// the flight size until recovery starts or an ACK advances (RFC 5681
+    /// section 3.2 step 2).
+    pub(crate) const fn end_limited_credit(&mut self) {
+        self.incarnation.send_cold.limited_credit = 0;
+    }
+
     pub(crate) const fn clear_limited_transmit(&mut self) {
         if (self.incarnation.cold_mask & COLD_LIMITED) != 0 {
             self.incarnation.send_cold.limited_credit = 0;
