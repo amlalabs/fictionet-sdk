@@ -528,6 +528,78 @@ theorem copy_spec (x out : Slice U8) (dst : Usize) :
   simp only [h2, bind_ok]
   exact ⟨true, out2, rfl, by simp [hfit], fun _ => h2v, by simp⟩
 
+section Append
+
+variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
+
+/-- `append` of `x`: it writes `x` at `octets_len` and moves the mark past
+it, or refuses with `NoRoom` and keeps the octets read; nothing else
+changes. -/
+theorem append_spec
+    (hlaw : DnsResponderArena.Lawful MI.coreconvertAsRefSelf_OctetsSliceU8Inst
+      MI.coreconvertAsMutSelf_OctetsSliceU8Inst)
+    (s s' : responder.Server M Z R B O S X) (x : Slice U8)
+    (res : core.result.Result Usize responder.Refusal)
+    (run : responder.store.Server.append MI s x = ok (res, s')) :
+    ∃ t n, s' = { s with octets_len := n, arenas := { s.arenas with octets := t } } ∧
+      (octetsOf MI s').length = (octetsOf MI s).length ∧
+      match res with
+      | .Ok at_ => at_ = s.octets_len ∧ n.val = s.octets_len.val + x.length ∧
+          octetsOf MI s' = (octetsOf MI s).take s.octets_len.val ++ wireOf x.val ++
+            (octetsOf MI s).drop (s.octets_len.val + x.length)
+      | .Err e => e = .NoRoom ∧ n = s.octets_len ∧ octetsOf MI s' = octetsOf MI s := by
+  unfold responder.store.Server.append at run
+  obtain ⟨⟨sl, back⟩, hm, run⟩ := bind_eq_ok run
+  have hm' := mut_ok hlaw hm
+  have hview : octetsOf MI s = wireOf sl.val := by
+    simp only [octetsOf]; rw [listOf_ok _ _ _ hm'.1]
+  have hview' : ∀ t : Slice U8, t.length = sl.length → ∀ n,
+      octetsOf MI { s with octets_len := n, arenas := { s.arenas with octets := back t } } =
+        wireOf t.val := by
+    intro t ht n
+    simp only [octetsOf]; rw [listOf_ok _ _ _ (hm'.2 t ht)]
+  have hsl : (octetsOf MI s).length = sl.length := by
+    rw [hview]; simp [wireOf, Slice.length]
+  change (do
+    let (copied, out) ← responder.names.copy x 0#usize (Slice.len x) sl s.octets_len
+    if copied then do
+      let end_ ← s.octets_len + Slice.len x
+      ok (.Ok s.octets_len, {s with octets_len := end_, arenas := { s.arenas with octets := back out }})
+    else ok (.Err .NoRoom, {s with arenas := { s.arenas with octets := back out }})) =
+      ok (res, s') at run
+  obtain ⟨b, out', hc, hiff, htrue, hfalse⟩ := copy_spec x sl s.octets_len
+  rw [hc, bind_ok] at run
+  cases b
+  · have ho := hfalse rfl
+    subst ho
+    change ok (.Err .NoRoom, {s with arenas := { s.arenas with octets := back out' }}) =
+      ok (res, s') at run
+    rw [ok.injEq, Prod.mk.injEq] at run
+    obtain ⟨rfl, rfl⟩ := run
+    refine ⟨back out', s.octets_len, rfl, ?_, rfl, rfl, ?_⟩
+    · rw [hview' out' rfl]; rw [hview]
+    · rw [hview' out' rfl, hview]
+  · have hfit := hiff.mp rfl
+    have hv := htrue rfl
+    change (do
+      let end_ ← s.octets_len + Slice.len x
+      ok (.Ok s.octets_len, {s with octets_len := end_, arenas := { s.arenas with octets := back out' }})) =
+        ok (res, s') at run
+    obtain ⟨n, hn, run⟩ := bind_eq_ok run
+    rw [ok.injEq, Prod.mk.injEq] at run
+    obtain ⟨rfl, rfl⟩ := run
+    have hnv := add_val hn
+    have hl : out'.length = sl.length := by
+      simp only [Slice.length, hv, List.length_append, List.length_take, List.length_drop]
+      simp only [Slice.length] at hfit
+      omega
+    refine ⟨back out', n, rfl, ?_, rfl, by simpa using hnv, ?_⟩
+    · rw [hview' out' hl, hsl]; simp [wireOf, Slice.length] at hl ⊢; exact hl
+    · rw [hview' out' hl, hv, hview]
+      simp [wireOf, List.map_take, List.map_drop]
+
+end Append
+
 /-! ## The constructor -/
 
 /-- `Server::new` establishes the invariant: it checks the sizes, and a new
