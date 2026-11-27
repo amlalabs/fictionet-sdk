@@ -236,7 +236,9 @@ theorem echo_finish (MI : responder.Memory M Z R B O S X) (self : responder.Serv
           { self with arenas := { self.arenas with stage := back s1 } } Q
           (echoReply Q.opt.isSome rcode len1 asked) on out = ok (.Reply len, self', out') ∧
         DnsResponderBare.Frame MI self self' ∧ out'.length = out.length ∧
-        Wrote len out' (echoMsg self.config.udp_payload Q rcode q) := by
+        Wrote len out' (echoMsg self.config.udp_payload Q rcode q) ∧
+        Dns.Wire.MessageFits (echoMsg self.config.udp_payload Q rcode q) ∧
+        Dns.SenderRules (echoMsg self.config.udp_payload Q rcode q) := by
   obtain ⟨hlz, hlr, hlb, hlo, hls, hlx⟩ := hlaw
   obtain ⟨s, back, hm, hr, hb⟩ := hls self.arenas.stage
   rw [hst0, ok.injEq] at hr
@@ -364,6 +366,7 @@ theorem echo_finish (MI : responder.Memory M Z R B O S X) (self : responder.Serv
   refine ⟨len, self'', out', hfin, DnsResponderFinish.Frame.trans ⟨back cur', self.arenas.sections,
     self.scratch, rfl, fun x hx => by rw [hst0, ok.injEq] at hx; subst hx; exact ⟨cur', hst', hcl⟩,
     fun x hx => ⟨x, hx, rfl⟩⟩ hfr, hol, ?_⟩
+  have hlenE' := hlenE
   rw [hoptfor] at hsent
   have hE : DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
       Dns.beBytes 2 (flagsAT Q.flags.val (echoReply Q.opt.isSome rcode r asked).rcode.val
@@ -373,8 +376,77 @@ theorem echo_finish (MI : responder.Memory M Z R B O S X) (self : responder.Serv
     simp [echoMsg, echoReply, hdrOf]
   rw [hE] at hsent
   rcases hsent with ⟨-, hw⟩ | ⟨hbig, -⟩ | ⟨hbig, -⟩
-  · exact hw
+  · exact ⟨hw, by simpa [echoMsg] using hfits, by simpa [echoMsg] using hsend⟩
   · omega
   · omega
+
+/-! ## The echoing reply serves its query -/
+
+/-- `AnswerServes` of the reply echoing the question that `finish` wrote, to a
+query that decodes with QR clear and that one question: from the reply's
+RCODE (an error), its OPT rules, the NOTIMP rule and the zone rules where
+they apply. -/
+theorem echo_served (p : Dns.Run.Responder) (hopq : p.opq = true)
+    (hra : p.recursionAvailable = false) (on : Dns.Transport)
+    (query : Slice U8) (m : Dns.Message) (hd : Dns.decodeLenient (wireOf query.val) = .ok m)
+    (hqr : m.header.qr = false) (Q : responder.read.Query)
+    (hid : Q.id.val = Dns.be16 (wireOf query.val) 0) (hfl : Q.flags.val = Dns.be16 (wireOf query.val) 2)
+    (q : Dns.Question) (hq : m.question = [q]) (payload rcode : Std.U16)
+    (hfits : Dns.Wire.MessageFits (echoMsg payload Q rcode q))
+    (hsend : Dns.SenderRules (echoMsg payload Q rcode q))
+    (len : Std.Usize) (out' : Slice U8) (hw : Wrote len out' (echoMsg payload Q rcode q))
+    (hle : (Dns.Encode.message (echoMsg payload Q rcode q)).length ≤ 512)
+    (hrc : (echoMsg payload Q rcode q).rcode ≠ Dns.Rcode.noError)
+    (hnone : m.opt? = none → Q.opt.isSome = false)
+    (hsome : ∀ o, m.opt? = some o → Q.opt.isSome = true ∧ doOf Q = o.dnssecOk ∧
+      (o.version.val ≠ 0 ↔ (echoMsg payload Q rcode q).rcode = Dns.Rcode.badVers))
+    (hni : p.supportedOpcode m.header.opcode = false → ¬ Dns.StandardQuestionOverflow m →
+      ((∃ o, m.opt? = some o ∧ o.version.val ≠ 0) → (echoMsg payload Q rcode q).rcode = Dns.Rcode.badVers) ∧
+      ((¬ ∃ o, m.opt? = some o ∧ o.version.val ≠ 0) → (echoMsg payload Q rcode q).rcode = Dns.Rcode.notImp))
+    (hzone : m.header.opcode.val = Dns.Opcode.query → ¬ Dns.StandardQuestionOverflow m →
+      (∀ o, m.opt? = some o → o.version.val = 0) →
+      ¬ Dns.Run.TransferRefusal m (echoMsg payload Q rcode q) →
+      ¬ Dns.Run.ServerFailure (echoMsg payload Q rcode q) →
+      ∀ z ∈ p.zones,
+        Dns.ZoneAnswerComplete z.1 z.2.1 z.2.2 m (echoMsg payload Q rcode q) ∧
+        Dns.ZoneWildcardRules z.1 z.2.1 z.2.2 m (echoMsg payload Q rcode q) ∧
+        Dns.NegativeSoaTtl z.1 z.2.2 m (echoMsg payload Q rcode q)) :
+    AnswerServes p on (wireOf query.val) (.Reply len) out' := by
+  obtain ⟨hlen, htake⟩ := hw
+  have hdw : Dns.decodeWith p.opq (wireOf query.val) = .ok m := by rw [hopq]; exact hd
+  obtain ⟨h12w, hhdr⟩ := DnsResponderQuery.decoded_header _ _ _ hdw
+  have h12 : 12 ≤ query.val.length := by simpa [wireOf] using h12w
+  obtain ⟨eqr, eid, eop, erd, ecd, ead, eaa, etc, era⟩ :=
+    DnsResponderBare.bare_header query.val h12 Q.id.val Q.flags.val rcode.val hid hfl
+  have hH : (echoMsg payload Q rcode q).header =
+      Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++ Dns.beBytes 2 (flagWord Q.flags.val rcode.val)) := by
+    simp [echoMsg, hdrOf, DnsResponderTrunc.reply, flagsAT_ff]
+  have hwt : wireOf (out'.val.take len.val) =
+      (out'.val.map (fun x : U8 => UInt8.ofBitVec x.bv)).take len.val := by
+    simp [wireOf, List.map_take]
+  have hopt : (echoMsg payload Q rcode q).opt? =
+      (if Q.opt.isSome then some (optOf payload rcode.val (doOf Q) false) else none) := by
+    unfold echoMsg; rw [DnsResponderTrunc.reply_opt]
+  refine ⟨?_, ?_⟩
+  · have hl := congrArg List.length htake
+    rw [List.length_take, ← hlen] at hl
+    have : (out'.val.map (fun x : U8 => UInt8.ofBitVec x.bv)).length = out'.length := by
+      simp [Slice.length]
+    omega
+  · intro src dst rs rd haddr htcp
+    rw [hwt, htake]
+    refine DnsResponderServed.servedOk_bare p on src dst rs rd (wireOf query.val) _ m _ hdw hqr
+      haddr htcp (Dns.Spelling.encodes_message hfits hsend) hle hra
+      (by rw [hH]; exact eqr) (by rw [hH, hhdr]; exact eid) (by rw [hH, hhdr]; exact eop)
+      (by rw [hH, hhdr]; exact erd) (by rw [hH, hhdr]; exact ecd) (by rw [hH]; exact ead)
+      (by rw [hH]; exact eaa) (by rw [hH]; exact etc) (by rw [hH]; exact era) rfl rfl
+      (by unfold echoMsg; rw [DnsResponderTrunc.reply_additionalRRs]) hrc ?_ ?_ ?_ ?_ hsend hni hzone
+    · rw [hq]; exact Or.inl rfl
+    · intro h; have h2 := h.2; rw [hq] at h2; exact absurd h2 (by simp)
+    · intro h; rw [hopt, hnone h]; rfl
+    · intro o ho
+      obtain ⟨hs, hdo, hiff⟩ := hsome o ho
+      refine ⟨⟨optOf payload rcode.val (doOf Q) false, by rw [hopt, hs]; rfl, rfl, by simp [optOf, hdo]⟩,
+        fun _ => hiff⟩
 
 end DnsResponderEchoed
