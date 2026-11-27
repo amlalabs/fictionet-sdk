@@ -3,9 +3,6 @@ module
 public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
 public import FictionetCore.Groups.rtt_TcpConfig
-public import FictionetProtoTcp.Groups.segment_Permitted
-public import FictionetProtoTcp.Groups.segment_max_segment_len
-public import FictionetProtoTcp.Groups.segment_quads
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.congestion_Cubic
 public import FictionetLayerTcp.Groups.conn_Ecn
@@ -13,9 +10,7 @@ public import FictionetLayerTcp.Groups.conn_Scaling
 public import FictionetLayerTcp.Groups.conn_Sack
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_Fin
-public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_Isn
-public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
@@ -23,12 +18,7 @@ public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
-public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
-public import FictionetLayerTcp.Groups.arrive_ECE
-public import FictionetLayerTcp.Groups.arrive_CWR
-public import FictionetLayerTcp.Groups.arrive_Seg
-public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.ring_Ring_capacity
@@ -186,105 +176,5 @@ def user.Conn.start_sending
   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
     coreconvertAsMutESliceRunInst self3
-
-/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::accept_syn]:
-    Source: 'layers/tcp/src/user.rs'
-    Visibility: public -/
-def user.Conn.accept_syn
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (mss : Option Std.U16)
-  (window_scale : Option Std.U8)
-  (sack_permitted : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg)
-  (ends : conn.Ends) (now : Std.U64) :
-  Result (conn.Conn B E)
-  := do
-  let i ← fictionet_proto_tcp.segment.pseudo_const ends.network
-  let i1 ← lift (core.convert.num.FromU64U16.from ends.local_port)
-  let i2 ← i + i1
-  let i3 ← lift (core.convert.num.FromU64U16.from ends.remote_port)
-  let i4 ← i2 + i3
-  let i5 ← fictionet_proto_tcp.segment.max_segment_len ends.network
-  let self1 ←
-    user.Conn.start_sending coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst
-      {
-        self
-          with
-          incarnation :=
-            { self.incarnation with ends, tx_base_sum := i4, tx_max_len := i5 },
-          owes := true,
-          now
-      }
-  let i6 ←
-    ring.Ring.capacity coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self1.recv_buffer
-  let shift ← output.shift_for i6
-  let i7 ← lift (core.convert.num.FromU64U32.from seg.seq)
-  let i8 ← seq.CYCLE + i7
-  let i9 ← i8 + 1#u64
-  let self2 ←
-    arrive.Conn.agree coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst
-      {
-        self1
-          with
-          incarnation :=
-            {
-              self1.incarnation
-                with
-                last_ack_sent := i9,
-                recv :=
-                  {
-                    self1.incarnation.recv
-                      with
-                      next := i9, edge := i9, irs := i8, urgent := i9
-                  },
-                recv_cold :=
-                  { self1.incarnation.recv_cold with consumed := i9 }
-            }
-      } mss window_scale seg.stamps sack_permitted shift
-  let b ←
-    match self2.incarnation.ecn.enabled with
-    | conn.Ecn.Off => ok false
-    | conn.Ecn.On => ok true
-  let b1 ← arrive.has seg.flags arrive.ECE
-  let b2 ← arrive.has seg.flags arrive.CWR
-  let a ←
-    if (b && b1) && b2
-    then ok { self2.incarnation.agreed with ecn := conn.Ecn.On }
-    else ok self2.incarnation.agreed
-  let i10 ← lift (core.convert.num.FromU64U16.from seg.window)
-  let self3 ←
-    conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst
-      {
-        self2
-          with
-          incarnation :=
-            {
-              self2.incarnation
-                with
-                state := conn.State.SynReceived,
-                agreed := a,
-                send :=
-                  {
-                    self2.incarnation.send
-                      with
-                      window := i10,
-                      wl1 := self2.incarnation.recv.irs,
-                      max_window := 0#u64
-                  }
-            }
-      }
-  let self4 ←
-    arrive.Conn.offer_window coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self3
-  ok { self4 with changed := true }
 
 end fictionet_layer_tcp

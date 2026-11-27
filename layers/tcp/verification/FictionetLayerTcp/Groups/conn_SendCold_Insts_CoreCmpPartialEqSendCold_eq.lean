@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_SynTimestampOffer
 public import FictionetLayerTcp.Groups.conn_SynTimestampOffer_Insts_CoreCmpPartialEqSynTimestampOffer_eq
+public import FictionetLayerTcp.Groups.conn_Crossing_Insts_CoreCmpPartialEqCrossing_eq
 public import FictionetLayerTcp.Groups.conn_PartialAck_Insts_CoreCmpPartialEqPartialAck_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -70,18 +71,20 @@ def conn.SendCold.Insts.CoreCmpPartialEqSendCold.eq
                                         then
                                           if self.ts_offset = other.ts_offset
                                           then
-                                            if self.crossing_ts_offer =
-                                              other.crossing_ts_offer
+                                            let b ←
+                                              conn.PartialAck.Insts.CoreCmpPartialEqPartialAck.eq
+                                                self.ep_partial
+                                                other.ep_partial
+                                            if b
                                             then
-                                              let b ←
-                                                conn.PartialAck.Insts.CoreCmpPartialEqPartialAck.eq
-                                                  self.ep_partial
-                                                  other.ep_partial
-                                              if b
-                                              then
+                                              let b1 ←
                                                 conn.SynTimestampOffer.Insts.CoreCmpPartialEqSynTimestampOffer.eq
                                                   self.active_ts_offer
                                                   other.active_ts_offer
+                                              if b1
+                                              then
+                                                conn.Crossing.Insts.CoreCmpPartialEqCrossing.eq
+                                                  self.crossing other.crossing
                                               else ok false
                                             else ok false
                                           else ok false

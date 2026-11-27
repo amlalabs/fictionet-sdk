@@ -6,6 +6,7 @@ public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_Stamps
+public import FictionetLayerTcp.Groups.conn_Crossing
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
@@ -26,7 +27,6 @@ public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.seq_wire
-public import FictionetLayerTcp.Groups.conn_Conn_syn_timestamp_offer
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.arrive_Conn_restore_time_wait
@@ -434,40 +434,10 @@ def arrive.Conn.arrive_syn_sent
                 ok (arrive.Reply.None, self6)
               else ok (arrive.Reply.None, self5)
             else
-              let b6 ←
-                conn.Conn.syn_timestamp_offer coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst
-                  {
-                    self3
-                      with
-                      incarnation :=
-                        {
-                          self3.incarnation
-                            with
-                            send :=
-                              {
-                                self3.incarnation.send
-                                  with
-                                  window := i4,
-                                  wl1 := self3.incarnation.recv.irs,
-                                  max_window := i4
-                              }
-                        }
-                  }
-              let (a1, b7) ←
-                if b6
-                then
-                  if self3.incarnation.send.iss < self3.incarnation.send.max
-                  then
-                    do
-                    let (s, b8) ←
-                      match self3.incarnation.agreed.stamps with
-                      | conn.Stamps.Off => ok (conn.Stamps.Off, true)
-                      | conn.Stamps.On => ok (conn.Stamps.On, false)
-                    ok ({ self3.incarnation.agreed with stamps := s }, b8)
-                  else ok (self3.incarnation.agreed, false)
-                else ok (self3.incarnation.agreed, false)
+              let c ←
+                if self3.incarnation.send.iss < self3.incarnation.send.max
+                then ok conn.Crossing.Awaited
+                else ok conn.Crossing.Settled
               let self4 ←
                 conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -480,7 +450,6 @@ def arrive.Conn.arrive_syn_sent
                           self3.incarnation
                             with
                             state := conn.State.SynReceived,
-                            agreed := a1,
                             send :=
                               {
                                 self3.incarnation.send
@@ -490,10 +459,7 @@ def arrive.Conn.arrive_syn_sent
                                   max_window := i4
                               },
                             send_cold :=
-                              {
-                                self3.incarnation.send_cold
-                                  with
-                                  crossing_ts_offer := b7
+                              { self3.incarnation.send_cold with crossing := c
                               }
                         }
                   }
@@ -591,40 +557,10 @@ def arrive.Conn.arrive_syn_sent
                     }
               }
           let i4 ← lift (core.convert.num.FromU64U16.from seg.window)
-          let b6 ←
-            conn.Conn.syn_timestamp_offer coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              {
-                self3
-                  with
-                  incarnation :=
-                    {
-                      self3.incarnation
-                        with
-                        send :=
-                          {
-                            self3.incarnation.send
-                              with
-                              window := i4,
-                              wl1 := self3.incarnation.recv.irs,
-                              max_window := i4
-                          }
-                    }
-              }
-          let (a1, b7) ←
-            if b6
-            then
-              if self3.incarnation.send.iss < self3.incarnation.send.max
-              then
-                do
-                let (s, b8) ←
-                  match self3.incarnation.agreed.stamps with
-                  | conn.Stamps.Off => ok (conn.Stamps.Off, true)
-                  | conn.Stamps.On => ok (conn.Stamps.On, false)
-                ok ({ self3.incarnation.agreed with stamps := s }, b8)
-              else ok (self3.incarnation.agreed, false)
-            else ok (self3.incarnation.agreed, false)
+          let c ←
+            if self3.incarnation.send.iss < self3.incarnation.send.max
+            then ok conn.Crossing.Awaited
+            else ok conn.Crossing.Settled
           let self4 ←
             conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -637,7 +573,6 @@ def arrive.Conn.arrive_syn_sent
                       self3.incarnation
                         with
                         state := conn.State.SynReceived,
-                        agreed := a1,
                         send :=
                           {
                             self3.incarnation.send
@@ -647,11 +582,7 @@ def arrive.Conn.arrive_syn_sent
                               max_window := i4
                           },
                         send_cold :=
-                          {
-                            self3.incarnation.send_cold
-                              with
-                              crossing_ts_offer := b7
-                          }
+                          { self3.incarnation.send_cold with crossing := c }
                     }
               }
           let i5 ← lift (core.convert.num.FromU64U32.from seg.ack)

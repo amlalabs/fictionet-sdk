@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_PartialAck
+public import FictionetLayerTcp.Groups.conn_Crossing
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -55,6 +56,6 @@ structure conn.SendCold where
   ts_bytes : Std.U32
   ts_offset : Std.U32
   active_ts_offer : conn.SynTimestampOffer
-  crossing_ts_offer : Bool
+  crossing : conn.Crossing
 
 end fictionet_layer_tcp

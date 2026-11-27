@@ -13,6 +13,7 @@ public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_RecvCold
 public import FictionetLayerTcp.Groups.conn_Receiving
 public import FictionetLayerTcp.Groups.conn_PartialAck
+public import FictionetLayerTcp.Groups.conn_Crossing
 public import FictionetLayerTcp.Groups.conn_SynTimestampOffer
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Timers
@@ -112,6 +113,7 @@ public import FictionetLayerTcp.Groups.conn_EcnState_OFF
 public import FictionetLayerTcp.Groups.conn_RecvCold_EMPTY
 public import FictionetLayerTcp.Groups.conn_SendCold_EMPTY
 public import FictionetLayerTcp.Groups.congestion_Cubic_INITIAL
+public import FictionetLayerTcp.Groups.arrive_Conn_offer_syn_window
 public import FictionetLayerTcp.Groups.conn_Receiving_EMPTY
 public import FictionetLayerTcp.Groups.conn_Sending_EMPTY
 public import FictionetLayerTcp.Groups.conn_NO_ENDS
@@ -119,6 +121,7 @@ public import FictionetLayerTcp.Groups.conn_Cc_DEFAULT
 public import FictionetLayerTcp.Groups.conn_ChallengeLimit_DEFAULT
 public import FictionetLayerTcp.Groups.conn_KarnRtt_OFF
 public import FictionetLayerTcp.Groups.conn_MIN_R2_SYN_MS
+public import FictionetLayerTcp.Groups.user_Conn_syn_ack_unsent
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.arrive_Conn_ack_of_syn
 public import FictionetLayerTcp.Groups.seq_le32
@@ -156,9 +159,12 @@ public import FictionetLayerTcp.Groups.assemble_Runs_add
 public import FictionetLayerTcp.Groups.arrive_Conn_note_timestamp
 public import FictionetLayerTcp.Groups.conn_Conn_owe_challenge_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_time_wait_again
-public import FictionetLayerTcp.Groups.arrive_Conn_crossing_syn_ack_timestamp
-public import FictionetLayerTcp.Groups.arrive_Conn_arrive_open_syn
+public import FictionetLayerTcp.Groups.arrive_Conn_ack_before_syn_ack
+public import FictionetLayerTcp.Groups.arrive_Conn_crossing_syn_ack_arrived
+public import FictionetLayerTcp.Groups.conn_Conn_challenge_ack_due
 public import FictionetLayerTcp.Groups.arrive_Conn_paws_rejects_fields
+public import FictionetLayerTcp.Groups.arrive_Conn_crossing_syn_ack
+public import FictionetLayerTcp.Groups.arrive_Conn_crossing_awaited
 public import FictionetLayerTcp.Groups.arrive_Conn_update_window
 public import FictionetLayerTcp.Groups.arrive_Conn_advance_una
 public import FictionetLayerTcp.Groups.arrive_Conn_arrive_open_general
@@ -219,6 +225,9 @@ public import FictionetLayerTcp.Groups.conn_Stamps_Insts_CoreCmpPartialEqStamps_
 public import FictionetLayerTcp.Groups.conn_SynTimestampOffer_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.conn_SynTimestampOffer_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerTcp.Groups.conn_SynTimestampOffer_Insts_CoreCmpPartialEqSynTimestampOffer_eq
+public import FictionetLayerTcp.Groups.conn_Crossing_Insts_CoreCloneClone_clone
+public import FictionetLayerTcp.Groups.conn_Crossing_Insts_CoreMarkerStructuralPartialEq
+public import FictionetLayerTcp.Groups.conn_Crossing_Insts_CoreCmpPartialEqCrossing_eq
 public import FictionetLayerTcp.Groups.conn_Nagle_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.conn_Nagle_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerTcp.Groups.conn_Nagle_Insts_CoreCmpPartialEqNagle_eq
@@ -384,14 +393,14 @@ public import FictionetLayerTcp.Groups.Tcp_connection_loop
 public import FictionetLayerTcp.Groups.bounds_overlap
 public import FictionetLayerTcp.Groups.Tcp_owe_with_ts
 public import FictionetLayerTcp.Groups.ring_Ring_copy_into_free
-public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
 public import FictionetLayerTcp.Groups.output_Conn_backoff_waiting_first
 public import FictionetLayerTcp.Groups.listen
-public import FictionetLayerTcp.Groups.seat_syn_iss
 public import FictionetLayerTcp.Groups.Tcp_listen_syn_would_owe_reset
 public import FictionetLayerTcp.Groups.Tcp_row_would_owe_reset
+public import FictionetLayerTcp.Groups.Tcp_syn_sent_unsent
 public import FictionetLayerTcp.Groups.Tcp_tick_row_for_take
 public import FictionetLayerTcp.Groups.output_Built_length
+public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
 public import FictionetLayerTcp.Groups.output_SWS_OVERRIDE_MS
 public import FictionetLayerTcp.Groups.output_Conn_ts_byte_room
 public import FictionetLayerTcp.Groups.output_find_run_covering_loop
@@ -414,6 +423,7 @@ public import FictionetLayerTcp.Groups.output_Conn_plan_again
 public import FictionetLayerTcp.Groups.output_Conn_data_mss
 public import FictionetLayerTcp.Groups.output_Conn_stamp_held
 public import FictionetLayerTcp.Groups.output_Conn_plan_syn
+public import FictionetLayerTcp.Groups.seat_syn_iss
 public import FictionetLayerTcp.Groups.Tcp_offer_reset
 public import FictionetLayerTcp.Groups.tick_if_not_deferred
 public import FictionetLayerTcp.Groups.Tcp_clear_deferred_loop
