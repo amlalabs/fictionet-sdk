@@ -5202,17 +5202,20 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                   [.congestion t current] := by
                               rw [entriesRead]
                               simp only [suffix, List.append_assoc, List.cons_append, List.nil_append]
+                            have endedRead : ended next.proto = ended incPath.proto := by
+                              rw [protocolRead, TcpProtoSpec.ResetProgress.ended_append]
+                              exact Bool.or_false _
                             let observers : List TcpLayerTopFrame.Obs :=
                               [.names, .obl, .pathRoom, .bytesSent, .phase, .owed, .syns,
                                 .stateFlags, .rxProc, .pfx, .settingsRead, .rcv, .sentAcks, .ts, .snd, .ackAllowance,
-                                .live, .streams, .rto]
+                                .live, .streams, .rto, .calls, .awaits]
                             have observerFrame (observer : TcpLayerTopFrame.Obs) (member : observer ∈ observers) :
                                 observer.KeptTo (slotRecordId at_ row) (l ++ [.clockTick t]) incPath
                                   ((l ++ [.clockTick t]) ++ reductionBatch reported current) next := by
                               simp only [observers, List.mem_cons, List.not_mem_nil, or_false] at member
                               rcases member with
                                 rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-                                rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+                                rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
                               · intro nameRead old
                                 exact (TcpLayerTopFrameHost.names_after step nameRead).mpr old
                               · exact fun _ => nextPending
@@ -5304,10 +5307,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 unfold ackAllowance
                                 rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append]
                                 rfl
-                              · have endedRead : ended next.proto = ended incPath.proto := by
-                                  rw [protocolRead, TcpProtoSpec.ResetProgress.ended_append]
-                                  exact Bool.or_false _
-                                have resetRead : awaitingRstClose next.proto = awaitingRstClose incPath.proto := by
+                              · have resetRead : awaitingRstClose next.proto = awaitingRstClose incPath.proto := by
                                   rw [protocolRead]
                                   unfold awaitingRstClose lastRxTx
                                   rw [List.filter_append]
@@ -5339,9 +5339,9 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                   rw [entriesRead]
                                   unfold sendStream
                                   rw [List.filterMap_append]
-                                  rfl
+                                  simp [suffix]
                                 refine ⟨stream, congrArg List.length stream, ?_, ?_, ?_⟩
-                                · rw [entriesSnoc]
+                                · rw [entriesSnoc, agreementRead]
                                   unfold sentNew
                                   rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc,
                                     TcpLayerTopHandshakeUserTrace.prefixes_snoc,
@@ -5351,7 +5351,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 · rw [entriesRead]
                                   unfold receivedStream
                                   rw [List.filterMap_append]
-                                  rfl
+                                  simp [suffix]
                                 · rw [entriesSnoc]
                                   unfold urgentEndOffset
                                   rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc,
@@ -5385,6 +5385,30 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                   rw [TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt _ _ _ _ y trivial,
                                     TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt _ _ _ _ y trivial]
                                   exact TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt _ _ _ _ y trivial
+                              · have lastCallRead {V : Type} (selector : UserCall → Option V) :
+                                    lastCall (entries next.log) selector = lastCall (entries incPath.log) selector := by
+                                  rw [entriesRead, lastCall_append]
+                                  have noneRead : lastCall suffix selector = none := rfl
+                                  rw [noneRead]
+                                  rfl
+                                have policy (defaults : Settings) :
+                                    Settings.read defaults (entries next.log) = Settings.read defaults (entries incPath.log) := by
+                                  rw [entriesRead, Settings.read_append, Settings.read_of_noSettings _ _ sameSettings]
+                                have projected : proj (entries next.log) = next.proto := rfl
+                                refine ⟨?_, ?_, ?_, ?_⟩
+                                · unfold listening
+                                  rw [lastCallRead, projected, endedRead, peerSynRead, nextSyns.1]
+                                · unfold listens
+                                  rw [lastCallRead]
+                                · rw [entriesRead, List.any_append]
+                                  exact Bool.or_false _
+                                · simp only [nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow,
+                                    reportsOn, diffservNow, ttlNow, openedPassively, lastCallRead, policy, and_self]
+                              · change awaitsAt (slotRecordId at_ row)
+                                    (toHostLog ((l ++ [.clockTick t]) ++ reductionBatch reported current)) =
+                                  awaitsAt (slotRecordId at_ row) (toHostLog (l ++ [.clockTick t]))
+                                rw [toHostLog_append]
+                                exact TcpLayerTopDataGeneralProcEvs.awaitsAt_append_quiet step.quiet
                             have postMatch : RowMatchesInc (bufLaw laws) (runsLaw laws)
                                 ((l ++ [.clockTick t]) ++ reductionBatch reported current)
                                 (slotRecordId at_ row) row1 next := by
