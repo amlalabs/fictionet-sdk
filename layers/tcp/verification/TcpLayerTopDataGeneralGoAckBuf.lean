@@ -92,15 +92,15 @@ theorem sent_before_advancing_go {l : List (CallsEv Msg)} {nm : Nat}
     (flight : c.send.max.val - c.send.una.val ≤ 1073741826)
     (maxFar : c.send.max.val ≤ seq.FAR.val)
     (finPosition : ∀ at' : U64, c.send.fin = .Sent at' →
-      (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send.buffer.len.val) ∧
-      (at'.val < c.send.una.val → c.send.buffer.len.val = 0))
+      (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send_buffer.len.val) ∧
+      (at'.val < c.send.una.val → c.send_buffer.len.val = 0))
     (iss : row.send.iss = c.send.iss) (una : row.send.una.val = ack)
     (maxSeq : row.send.max = c.send.max)
-    (length : row.send.buffer.len.val =
-      c.send.buffer.len.val - (min ack (finAt c) - textStart c)) :
+    (length : row.send_buffer.len.val =
+      c.send_buffer.len.val - (min ack (finAt c) - textStart c)) :
     HasFourTuple row.state →
     ∀ y : Nat, textStart row ≤ y →
-      y < min (textStart row + row.send.buffer.len.val) (row.send.una.val + 2147483648) →
+      y < min (textStart row + row.send_buffer.len.val) (row.send.una.val + 2147483648) →
       TcpProtoSpec.sentBefore (procInc inc [Entry.received x m]).agreed
           (procInc inc [Entry.received x m]).proto (UInt32.ofNat y) =
         decide (y < row.send.max.val) := by
@@ -111,7 +111,7 @@ theorem sent_before_advancing_go {l : List (CallsEv Msg)} {nm : Nat}
   rw [una] at high
   have highBuffer := Nat.lt_of_lt_of_le high (Nat.min_le_left _ _)
   have highSerial := Nat.lt_of_lt_of_le high (Nat.min_le_right _ _)
-  have remaining : 0 < row.send.buffer.len.val := by omega
+  have remaining : 0 < row.send_buffer.len.val := by omega
   have ackBeforeFin : ack ≤ finAt c := by
     cases fin : c.send.fin with
     | None | Queued => simp only [finAt, fin]; omega
@@ -125,7 +125,7 @@ theorem sent_before_advancing_go {l : List (CallsEv Msg)} {nm : Nat}
       simp only [finAt, fin] at length ⊢
       rw [oldStart] at length atEnd
       omega
-  have highOldBuffer : y < textStart c + c.send.buffer.len.val := by
+  have highOldBuffer : y < textStart c + c.send_buffer.len.val := by
     rw [Nat.min_eq_left ackBeforeFin, oldStart] at length
     rw [oldStart]
     omega
@@ -154,23 +154,23 @@ theorem written_eq_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf R
     (hsyn : c.send.iss.val < c.send.max.val)
     (hiss_una : c.send.iss.val ≤ c.send.una.val) (hle : c.send.una.val ≤ c.send.max.val)
     (hmax_far : c.send.max.val < seq.FAR.val)
-    (hsmb : c.send.max.val ≤ textStart c + c.send.buffer.len.val +
+    (hsmb : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
       (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
     (hfinpos : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' →
-      (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send.buffer.len.val) ∧
-      (at'.val < c.send.una.val → c.send.buffer.len.val = 0))
+      (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send_buffer.len.val) ∧
+      (at'.val < c.send.una.val → c.send_buffer.len.val = 0))
     (hA : A ≤ c.send.max.val)
     (hiss' : c'.send.iss = c.send.iss) (hmax' : c'.send.max = c.send.max)
     (huna' : c'.send.una.val = if c.send.una.val < A then A else c.send.una.val)
-    (hlen' : c'.send.buffer.len.val =
+    (hlen' : c'.send_buffer.len.val =
       if c.send.una.val < A then
-        c.send.buffer.len.val - min (min A (finAt c) - textStart c) c.send.buffer.len.val
-      else c.send.buffer.len.val) :
+        c.send_buffer.len.val - min (min A (finAt c) - textStart c) c.send_buffer.len.val
+      else c.send_buffer.len.val) :
     HasFourTuple c'.state →
       written (entries (procInc inc (.received x m :: es)).log) =
         sentNew (procInc inc (.received x m :: es)).agreed
             (entries (procInc inc (.received x m :: es)).log) +
-          (textStart c' + c'.send.buffer.len.val - max c'.send.max.val (textStart c')) := by
+          (textStart c' + c'.send_buffer.len.val - max c'.send.max.val (textStart c')) := by
   intro _
   obtain ⟨hs, hn⟩ := stream_after_burst inc.agreed (entries inc.log) x m es hes
   have hw0 := hm.written_eq hft
@@ -223,23 +223,23 @@ theorem send_buf_bytes_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn 
     (hsyn : c.send.iss.val < c.send.max.val)
     (hiss_una : c.send.iss.val ≤ c.send.una.val) (hle : c.send.una.val ≤ c.send.max.val)
     (hmax_far : c.send.max.val < seq.FAR.val)
-    (hsmb : c.send.max.val ≤ textStart c + c.send.buffer.len.val +
+    (hsmb : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
       (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
     (hfinpos : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' →
-      (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send.buffer.len.val) ∧
-      (at'.val < c.send.una.val → c.send.buffer.len.val = 0))
+      (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send_buffer.len.val) ∧
+      (at'.val < c.send.una.val → c.send_buffer.len.val = 0))
     (hA : A ≤ c.send.max.val)
     (hiss' : c'.send.iss = c.send.iss) (hfin' : c'.send.fin = c.send.fin)
     (huna' : c'.send.una.val = if c.send.una.val < A then A else c.send.una.val)
-    (hlen' : c'.send.buffer.len.val =
+    (hlen' : c'.send_buffer.len.val =
       if c.send.una.val < A then
-        c.send.buffer.len.val - min (min A (finAt c) - textStart c) c.send.buffer.len.val
-      else c.send.buffer.len.val)
-    (hbytes : ∀ k, k < c'.send.buffer.len.val →
-      ringByteAt lwB c'.send.buffer k =
-        ringByteAt lwB c.send.buffer
+        c.send_buffer.len.val - min (min A (finAt c) - textStart c) c.send_buffer.len.val
+      else c.send_buffer.len.val)
+    (hbytes : ∀ k, k < c'.send_buffer.len.val →
+      ringByteAt lwB c'.send_buffer k =
+        ringByteAt lwB c.send_buffer
           (k + if c.send.una.val < A then
-            min (min A (finAt c) - textStart c) c.send.buffer.len.val else 0)) :
+            min (min A (finAt c) - textStart c) c.send_buffer.len.val else 0)) :
     HasFourTuple c'.state →
       let s := sendStream (entries (procInc inc (.received x m :: es)).log)
       let finAcked : Nat :=
@@ -247,9 +247,9 @@ theorem send_buf_bytes_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn 
         | .Sent at' => if at'.val < c'.send.una.val then 1 else 0
         | _ => 0
       let off := textStart c' - (c'.send.iss.val + 1) - finAcked
-      s.length = off + c'.send.buffer.len.val ∧
-      ∀ k, k < c'.send.buffer.len.val →
-        s[off + k]? = some (ringByteAt lwB c'.send.buffer k) := by
+      s.length = off + c'.send_buffer.len.val ∧
+      ∀ k, k < c'.send_buffer.len.val →
+        s[off + k]? = some (ringByteAt lwB c'.send_buffer k) := by
   intro _
   obtain ⟨hs, -⟩ := stream_after_burst inc.agreed (entries inc.log) x m es hes
   obtain ⟨hlen0, hbyte0⟩ := hm.send_buf_bytes hft
