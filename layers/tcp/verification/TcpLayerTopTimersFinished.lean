@@ -1071,7 +1071,10 @@ theorem prepare_none_finished_of_rel
           have hwf := (hRows'.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
           have hnx_eq : row.send.next = row.send.iss :=
             UScalar.eq_of_val_eq (by have := hwf.2.1; have := hwf.2.2.1; have := hwf.2.2.2.1; omega)
-          exact hnr (hDue'.active_open_syn_due i row inc hact hst hnx_eq)
+          rcases hDue'.active_open_syn_due i row inc hact hst hnx_eq with hrd | ⟨hlt, hne_ret | _⟩
+          · exact hnr hrd
+          · exact hne_ret hret_far
+          · exact hnot_lt (by have := hwf.2.1; have := hwf.2.2.1; have := hwf.2.2.2.1; omega)
         | _ => rw [hst] at hrp; cases hrp
     -- Assemble all 11 conjuncts of `IncFinishedCalls`!
     refine ⟨net, hnet, het, hack_all (slotRecordId i row) hnm inc hinc, ?_,

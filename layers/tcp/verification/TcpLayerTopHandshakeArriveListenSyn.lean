@@ -1353,7 +1353,7 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
           by rw [hlog', newOpened, h2_op]; exact oldOpened⟩
       cong_sync := fun _ hest => by dsimp only [inc'] at hest; rw [hproto', hest_f] at hest; cases hest
       ecn_sync := fun _ => by
-        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · intro h
           rw [hproto'] at h
           simp [ectEver, txs, Event.tx?] at h
@@ -1395,6 +1395,10 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
           change ecnMayMark inc.proto = true at mayMark
           rw [hproto0] at mayMark
           cases mayMark
+        · intro h
+          rw [h1_una, h1_max, h2_red] at h
+          simp [seq.CYCLE] at h
+        · simp [h2_red]
       owed_sync := fun _ reply member => by
         rw [hproto', replies] at member
         obtain rfl := List.mem_singleton.mp member
@@ -2241,8 +2245,8 @@ theorem dueInv_after_listen_syn
         · exact hdue.owed_conn_replies j rj c0 ha0 how
       active_open_syn_due := fun j rj c0 ha hst hne => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact Or.inl hr'_owes
-        · exact hdue.active_open_syn_due j rj c0 ha0 hst hne
+        · exact Or.inl (Or.inl hr'_owes)
+        · exact (hdue.active_open_syn_due j rj c0 ha0 hst hne).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by rw [finalClock]; omega)⟩)
       ack_deadline_armed := fun j rj c0 idx r0 ha hi hna hno => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · rw [hproto'] at hi
@@ -2277,10 +2281,11 @@ theorem dueInv_after_listen_syn
         · exact ⟨fun _ => Or.inl rowReady, fun _ => Or.inl rowReady⟩
         · obtain ⟨h1, h2⟩ := hdue.zwp_armed j rj c0 b ha0 hpw hb
           refine ⟨fun h => ?_, fun h => ?_⟩
-          · rcases h1 h with ha1 | hb1 | hc1
+          · rcases h1 h with ha1 | hb1 | hrt_zwp | hc1
             · exact Or.inl ha1
             · exact Or.inr (Or.inl hb1)
-            · exact Or.inr (Or.inr (by rw [finalClock]; omega))
+            · exact Or.inr (Or.inr (Or.inl hrt_zwp))
+            · exact Or.inr (Or.inr (Or.inr (by rw [finalClock]; omega)))
           · rcases h2 h with ha1 | hb1 | hc1
             · exact Or.inl ha1
             · exact Or.inr (Or.inl hb1)

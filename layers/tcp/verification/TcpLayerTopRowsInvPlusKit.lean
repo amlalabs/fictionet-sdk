@@ -125,7 +125,6 @@ theorem rowRecords_of_append {Bf Rn : Type}
     (noPath : ∀ e ∈ es, ∀ t n, e ≠ .wire (.pathMtuReduced t n) ∧ e ≠ .wire (.pathMtuConfirmed t n))
     (mono : TcpProtoSpec.ecnMayMark inc.proto = true → TcpProtoSpec.ecnMayMark inc'.proto = true)
     (recvNext : row'.recv.next = row.recv.next) (recvEdge : row'.recv.edge = row.recv.edge)
-    (isn : row'.incarnation.isn = row.incarnation.isn)
     (recvIrs : row'.recv.irs = row.recv.irs) (fromTw : row'.reopen.from_tw = row.reopen.from_tw) :
     RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, path, sack⟩ := h
@@ -154,7 +153,6 @@ theorem rowRecords_of_append {Bf Rn : Type}
       agreed es log mono (fun _ => synSent)
       (fun hold => TcpLayerTopRowReads.probeSync_of_same hold state probeSeen answered effProbes)
       crossing awaited
-      (fun old => TcpLayerTopRowReads.unsentIss_of_same old state send isn)
       (fun old => TcpLayerTopRowReads.unsentWnd_of_same old state send recvNext recvEdge)
       (fun old => TcpLayerTopRowReads.unsentCrossing_of_same old state send sendCold.crossing)
       (fun old => TcpLayerTopRowReads.awaitedSyns_of_same old state sendCold.crossing passive
@@ -203,7 +201,6 @@ theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
     (sacked : row'.sacked = row.sacked)
     (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ [e])
     (recvNext : row'.recv.next = row.recv.next) (recvEdge : row'.recv.edge = row.recv.edge)
-    (isn : row'.incarnation.isn = row.incarnation.isn)
     (recvIrs : row'.recv.irs = row.recv.irs) (fromTw : row'.reopen.from_tw = row.reopen.from_tw) :
     RowRecords lwE row' inc' := by
   have hproto : inc'.proto = inc.proto := by
@@ -235,7 +232,7 @@ theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
       rw [List.mem_singleton] at hx
       subst hx
       exact not_path_of_dataUser he)
-    (fun hm => by rw [hproto]; exact hm) recvNext recvEdge isn recvIrs fromTw
+    (fun hm => by rw [hproto]; exact hm) recvNext recvEdge recvIrs fromTw
 
 /-! ## A step that moves only clocks -/
 
@@ -247,8 +244,8 @@ theorem rowRecords_of_bump {Bf Rn : Type}
     RowRecords lwE { row with now := x } inc :=
   rowRecords_of_append (es := []) h rfl rfl rfl rfl (SendColdKept.of_eq rfl) rfl rfl rfl rfl rfl hx rfl
     (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
-      rfl rfl hx rfl rfl rfl id rfl rfl st)
-    rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl
+      rfl rfl hx rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl st)
+    rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl
 
 theorem lastRecords_of_bump {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}

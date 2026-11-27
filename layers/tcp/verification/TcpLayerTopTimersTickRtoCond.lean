@@ -262,7 +262,7 @@ theorem rto_te_cond {net : Network} {now : U64}
     refine ⟨stallFinite, count, hRlt, elapsed, fun hz => hpa ?_⟩
     exact ((hrm.alive_sync hft).2.2 hntw).mp ⟨hz.2.1, hz.2.2⟩
   · intro i x m' _ hget hact hece hmay hred c hc hcwnd hno
-    obtain ⟨_, _, _, _, _, _, _, _, e9⟩ := hrm.ecn_sync hft
+    obtain ⟨_, _, _, _, _, _, _, _, e9, _⟩ := hrm.ecn_sync hft
     have lower : r.timers.retransmit ≠ seq.FAR →
         (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) i ≤
           (r.timers.retransmit.val : Rat) := by

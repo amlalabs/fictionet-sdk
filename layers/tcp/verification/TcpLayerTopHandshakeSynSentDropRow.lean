@@ -325,10 +325,13 @@ theorem rowMatchesInc_snoc_synSent_drop {Bf Rn : Type}
       cong_sync := fun _ he => by
         rw [hproto, established_snoc_np hne, hest] at he; exact absurd he (by decide)
       ecn_sync := fun h => by
-        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := hm.ecn_sync h
+        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10⟩ := hm.ecn_sync h
         rw [hproto, hent, hecn.1, hecn.2.1, hecn.2.2.1, hecn.2.2.2, eceOn_snoc_rx hce hne,
           reducedThisWindow_snoc_np hne]
-        refine ⟨e1, e2, e3, e4, e5, e6, e7, e8, fun htw i y m' hi hproc hece hmay hred c hc hcw hno => ?_⟩
+        refine ⟨e1, e2, e3, e4, e5, e6, e7, e8, fun htw i y m' hi hproc hece hmay hred c hc hcw hno => ?_,
+          TcpLayerTopInv.reductionWindow_keep e10 (TcpLayerTopInv.lro_snoc_received _ _ _ _)
+            (TcpLayerTopInv.sentNew_snoc_rx_kept _ _ _ _) (ackedStreamOffset_snoc_np hne _ _)
+            rfl rfl rfl⟩
         have hil : i < (entries inc.log).length := by
           rcases Nat.lt_or_ge i (entries inc.log).length with hlt | hge
           · exact hlt

@@ -168,6 +168,8 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   have hRecoveryPoint := hRead (rtoRecoveryPoint prev.agreed) (fun tr t c _ => rtoRecoveryPoint_snoc_user _ tr t c)
   have hReduced := hRead (reducedThisWindow prev.agreed)
     (fun tr t c hc => reducedThisWindow_snoc_user _ tr t c (ne_close_of_isStatusOrSetting hc))
+  have hLro := hRead (lastReductionOffset prev.agreed)
+    (fun tr t c _ => TcpLayerTopInv.lro_snoc_user _ tr t c)
   have hLive := hRead (fun tr => connectionLive prev.agreed tr prev.start.isReopened)
     (fun tr t c hc => connectionLive_snoc_status_or_setting _ tr _ t c hc)
   have hClosed := hRead (·.any Entry.closeCall) any_closeCall_snoc_status_or_setting
@@ -369,11 +371,17 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
           fun _ _ _ _ _ _ _ y hy1 hy2 => (noOutstanding y hy1 hy2).elim⟩
   · -- ecn_sync
     rw [hA, hP, hReduced, hRuna]
-    refine ⟨s60, s61, s62, s63, s64, s65, fun h => s66 ?_, fun h => absurd rfl h,
-      fun h => absurd rfl h⟩
-    rcases h with h | h
-    · exact Nat.le_of_lt h
-    · exact h
+    refine ⟨s60, s61, s62, s63, s64, s65, fun h => (s66.1 ?_).1, fun h => absurd rfl h,
+      fun h => absurd rfl h, fun h => ?_, s66.2⟩
+    · rcases h with h | h
+      · exact Nat.le_of_lt h
+      · exact h
+    · rw [hLro, hSentNew]
+      obtain ⟨off, h1, h2⟩ := (s66.1 (by
+        rcases h with h | h
+        · exact Nat.le_of_lt h
+        · exact h)).2
+      exact ⟨off, h1, fun _ => Or.inl h2, fun _ => h2⟩
   · -- sent_before
     exfalso
     have h1 : textStart R = sv.send.max.val := by

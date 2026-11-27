@@ -62,13 +62,16 @@ def RtoR1Due {B E : Type} (row : conn.Conn B E) (_now : U64) : Prop :=
       row.probe_answered = conn.Answered.Yes)
 
 /-- An expiry clears ECN pacing and leaves the received ECE signal intact.
-Outside zero-window probing, an ECN connection owes CWR. -/
+Outside zero-window probing, an ECN connection owes CWR, and its reduction
+window runs to SND.MAX (RFC 3168 section 6.1.2); otherwise `reduced_until`
+is kept. -/
 def EcnBackoff {B E : Type} (row row' : conn.Conn B E) : Prop :=
   let zwp : Bool := !(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)
   row'.ecn.ece_owed = row.ecn.ece_owed ∧ row'.ecn.timer_hold = false ∧
     row'.ecn.cwr_owed =
       (if zwp then row.ecn.cwr_owed else
-        match row.agreed.ecn with | .Off => row.ecn.cwr_owed | .On => true)
+        match row.agreed.ecn with | .Off => row.ecn.cwr_owed | .On => true) ∧
+    (row'.ecn.reduced_until = row.ecn.reduced_until ∨ row'.ecn.reduced_until = row.send.max)
 
 /-- The congestion state after the timer expires. A zero-window probe
 keeps the window sizes and an ordinary timeout applies the loss rule. -/
@@ -403,7 +406,7 @@ theorem tick_rto_shape_with_estimate
     (by rw [f19]; exact a26.1) (by rw [f21]; exact h.rtt_min_floor.2)
     (by rw [f21]; exact a17) (by rw [f20]; exact a18)
     (by rw [f20]; exact a19) (by rw [f20]; exact a20)
-  obtain ⟨cg, cb, _, mask, cwr, _, lossStart, lossEnd, _, persist, _, maskKept, bounded, hbackoffRto, rtoLower, rtoUpper, hshort, hnext, hretrans,
+  obtain ⟨cg, cb, _, mask, cwr, red, lossStart, lossEnd, _, persist, _, maskKept, bounded, hbackoffRto, rtoLower, rtoUpper, hshort, hnext, hretrans,
     lossWindow, zeroWindow, openWindow, persistValue, afterRto, coldSound⟩ :=
     ((backoff noR2AfterIdle).resolve_left (fun waiting => flight waiting.1)).2
   let zwp : Bool := !(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)
@@ -444,6 +447,18 @@ theorem tick_rto_shape_with_estimate
     | true =>
       have actual := zeroWindow (by simpa only [f10, zwp] using hzwp)
       exact actual.2.2.2.1.trans (congrArg (·.cwr_owed) f12)
+  have redAfter : red = row.ecn.reduced_until ∨ red = row.send.max := by
+    cases hzwp : zwp with
+    | false =>
+      have actual := openWindow (by simpa only [f10, zwp] using hzwp)
+      cases setting : row.agreed.ecn
+      · have off : rowI.agreed.ecn = .Off := by rw [ecnSame, setting]
+        exact Or.inl ((actual.2.1 off).2.trans (congrArg (·.reduced_until) f12))
+      · have on : rowI.agreed.ecn = .On := by rw [ecnSame, setting]
+        exact Or.inr ((actual.1 on).2.trans (congrArg (·.max) f10))
+    | true =>
+      have actual := zeroWindow (by simpa only [f10, zwp] using hzwp)
+      exact Or.inl (actual.2.2.2.2.trans (congrArg (·.reduced_until) f12))
   have rtoEq : row2 = rtoRow := ok_inj (hstep'.symm.trans rtoRun)
   have ackSettled : (at' = seq.FAR ∨ at' = row2.timers.ack) ∧
       (row2.ack_owed = true → a' = true) ∧
@@ -553,7 +568,7 @@ theorem tick_rto_shape_with_estimate
       · exact fun owed => (ackSettled.2.2 owed).imp (fun old => f13.symm.trans old)
           (fun finite far => finite (f16.trans far))
       · simpa only [f10, decide_eq_true_eq] using hnext
-      · exact ⟨congrArg (·.ece_owed) f12, rfl, cwrAfter⟩
+      · exact ⟨congrArg (·.ece_owed) f12, rfl, cwrAfter, redAfter⟩
       · exact ⟨congrArg (·.timer_resent_end) coldSame, lossEndpoints⟩
       · refine ⟨idleClock, idleGeneration, idleReset, deferred,
           by rw [afterRto] at coldSound; exact coldSound, ?_, fun impossible => (impossible oldAdvice).elim,
@@ -587,7 +602,7 @@ theorem tick_rto_shape_with_estimate
       · exact fun owed => (ackSettled.2.2 owed).imp (fun old => f13.symm.trans old)
           (fun finite far => finite (f16.trans far))
       · simpa only [f10, decide_eq_true_eq] using hnext
-      · exact ⟨congrArg (·.ece_owed) f12, rfl, cwrAfter⟩
+      · exact ⟨congrArg (·.ece_owed) f12, rfl, cwrAfter, redAfter⟩
       · exact ⟨congrArg (·.timer_resent_end) coldSame, lossEndpoints⟩
       · exact ⟨idleClock, idleGeneration, idleReset, deferred,
           by rw [afterRto] at coldSound; exact coldSound, fun impossible => (oldAdvice impossible).elim,

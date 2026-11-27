@@ -264,6 +264,12 @@ private theorem dataUser_preserves_extra {Message : Type} (cfg : EndpointConfig)
   · unfold keepAliveNow; rw [settingsNow_snoc_dataUser cfg tr he]
   · unfold reducedThisWindow; rw [hlro, proj_snoc_dataUser tr he, sentNew_snoc_dataUser a tr he]
 
+theorem lastReductionOffset_snoc_dataUser {Message : Type} (a : Agreed)
+    (tr : List (Entry Message)) {e : Entry Message} (he : IsDataUserEntry e) :
+    lastReductionOffset a (tr ++ [e]) = lastReductionOffset a tr := by
+  unfold lastReductionOffset; rw [TcpLayerUser.prefixes_snoc, List.foldl_append]
+  rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> rfl
+
 theorem listenCarried_snoc_nonSetting {Message : Type} {a : Agreed}
     {l : List (Ev Message)} {e : Entry Message}
     (hph_snoc : phase a (proj (entries (l ++ [Ev.entry e]))) ≠ .start)
@@ -430,7 +436,8 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
            UInt32.ofNat row'.send_cold.prev_loss_start.val = w.start ∧
            UInt32.ofNat row'.send_cold.prev_loss_end.val = w.windowEnd ∧
            row'.send_cold.prev_loss_start.val < row'.send_cold.prev_loss_end.val ∧
-           row'.send.una.val < row'.send_cold.prev_loss_end.val ∧
+           ((lossEpisode last'.agreed tr').1 = none →
+             row'.send.una.val < row'.send_cold.prev_loss_end.val) ∧
            row'.send_cold.prev_loss_end.val - row'.send_cold.prev_loss_start.val < 2147483648 ∧
            row'.send_cold.prev_loss_start.val - row'.send.una.val < 2147483648 ∧
            row'.send_cold.prev_loss_end.val - row'.send.una.val < 2147483648) ∧
@@ -469,7 +476,17 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
             match e' with | .timerExpired _ => False | _ => True) →
           row'.ecn.timer_hold = true ∧
           (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto last'.agreed tr' i ≤
-            (row'.timers.retransmit.val : Rat))) ∧
+            (row'.timers.retransmit.val : Rat)) ∧
+      ((row'.send.una.val < row'.ecn.reduced_until.val ∨
+          row'.send.max.val ≤ row'.ecn.reduced_until.val) →
+        ∃ off, lastReductionOffset last'.agreed tr' = some off ∧
+          (row'.send.una.val < row'.ecn.reduced_until.val →
+            sentNew last'.agreed tr' ≤ off ∨
+            ackedStreamOffset last'.agreed last'.proto +
+              (row'.ecn.reduced_until.val - row'.send.una.val) ≤ off) ∧
+          (row'.send.max.val ≤ row'.ecn.reduced_until.val →
+            sentNew last'.agreed tr' ≤ off)) ∧
+      row'.ecn.reduced_until.val ≤ row'.send.max.val) ∧
     (HasFourTuple row'.state →
       (row'.karn.active = true →
         row'.send.una.val < row'.karn.seq.val ∧ row'.karn.seq.val ≤ row'.send.max.val ∧
@@ -676,9 +693,11 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
       exact c13 i s n hlti' hi hss y hy1 hy2 hocc
   · intro hft
     have hft0 : HasFourTuple row.state := hst ▸ hft
-    obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := hm.ecn_sync hft0
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10⟩ := hm.ecn_sync hft0
     rw [hproto', htr', show last'.agreed = last.agreed from rfl, hst, hag, hecn, huna, hmax, htim]
-    refine ⟨e1, e2, e3, e4, e5, e6, fun hlt => by rw [hex.2.2.2.2.2.2.2.2]; exact e7 hlt, e8, ?_⟩
+    refine ⟨e1, e2, e3, e4, e5, e6, fun hlt => by rw [hex.2.2.2.2.2.2.2.2]; exact e7 hlt, e8, ?_,
+      TcpLayerTopInv.reductionWindow_keep e10 (lastReductionOffset_snoc_dataUser _ tr he)
+        (sentNew_snoc_dataUser _ tr he) rfl rfl rfl rfl⟩
     intro hntw i x m hi hpr hece hmay hred c hc hcw hnote
     have hlti : i < tr.length := by
       by_contra hge
@@ -1341,7 +1360,8 @@ theorem tcpTopRel_snoc_hostRefused_with {M Bf Rn Rw Ow : Type}
   have hdue' : DueInv mem laws s' cs (l ++ [ev]) := by
     have hsub : ∀ x ∈ l, x ∈ l ++ [ev] := fun x hx => List.mem_append_left _ hx
     refine ⟨fun i row' inc hact => hdue.owed_conn_replies i row' inc ((hact_iff i row' inc).mp hact),
-      fun i row' inc hact => hdue.active_open_syn_due i row' inc ((hact_iff i row' inc).mp hact),
+      fun i row' inc hact hss hnx => (hdue.active_open_syn_due i row' inc ((hact_iff i row' inc).mp hact) hss hnx).imp id
+        (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by rw [hclk, hnow1]; omega)⟩),
       fun i row' inc idx rx hact hidx hneeds hno => ?_,
       fun i row' inc t0 hact heo => ?_,
       fun i row' inc b hact hpw hpos => ?_,
@@ -1365,10 +1385,11 @@ theorem tcpTopRel_snoc_hostRefused_with {M Bf Rn Rw Ow : Type}
       · exact Or.inr (Or.inr (by rw [hclk, hnow1]; omega))
     · obtain ⟨ha, hb⟩ := hdue.zwp_armed i row' inc b ((hact_iff i row' inc).mp hact) hpw hpos
       refine ⟨fun heq => ?_, fun hlt => ?_⟩
-      · rcases ha heq with x | y | z
+      · rcases ha heq with x | y | hrt_zwp | z
         · exact Or.inl x
         · exact Or.inr (Or.inl y)
-        · exact Or.inr (Or.inr (by rw [hclk, hnow1]; omega))
+        · exact Or.inr (Or.inr (Or.inl hrt_zwp))
+        · exact Or.inr (Or.inr (Or.inr (by rw [hclk, hnow1]; omega)))
       · rcases hb hlt with x | y | z
         · exact Or.inl x
         · exact Or.inr (Or.inl y)
@@ -2149,8 +2170,12 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
       · have hss : row.send.next = row.send.iss := by
           rw [← hr_next, ← hr_iss]; exact hnx
-        exact hr_rod (hdue.active_open_syn_due nm.row row last hact0 (hr_state ▸ hst) hss)
-      · exact hdue.active_open_syn_due i r0 inc' hact0 hst hnx
+        rcases hdue.active_open_syn_due nm.row row last hact0 (hr_state ▸ hst) hss with a | ⟨hlt, b | c⟩
+        · exact Or.inl (hr_rod a)
+        · exact Or.inr ⟨by rw [hr_una, hr_max]; exact hlt, Or.inl (by rw [hr_timers]; exact b)⟩
+        · exact Or.inr ⟨by rw [hr_una, hr_max]; exact hlt, Or.inr (by rw [hclk, hnow1, hr_rto]; omega)⟩
+      · exact (hdue.active_open_syn_due i r0 inc' hact0 hst hnx).imp id
+          (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by rw [hclk, hnow1]; omega)⟩)
     · intro i r0 inc' idx rx hact hidx hneeds hno
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
       · rw [hproto_last'] at hidx hneeds hno
@@ -2189,10 +2214,11 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
         rcases hr_zwp hpos with hpos0 | how'
         · obtain ⟨ha, hb⟩ := hdue.zwp_armed nm.row row last b hact0 hpw hpos0
           refine ⟨fun heq => ?_, fun hlt => ?_⟩
-          · rcases ha (by rw [← hr_una, ← hr_next]; exact heq) with x | y | z
+          · rcases ha (by rw [← hr_una, ← hr_next]; exact heq) with x | y | w | z
             · exact Or.inl (hr_rod x)
             · exact Or.inr (Or.inl (by rw [hr_timers]; exact y))
-            · exact Or.inr (Or.inr (by rw [hclk, hnow1, hr_rto]; omega))
+            · exact Or.inr (Or.inr (Or.inl ⟨by rw [hr_una, hr_max]; exact w.1, by rw [hr_timers]; exact w.2⟩))
+            · exact Or.inr (Or.inr (Or.inr (by rw [hclk, hnow1, hr_rto]; omega)))
           · rcases hb (by rw [← hr_una, ← hr_next]; exact hlt) with x | y | z
             · exact Or.inl (hr_rod x)
             · exact Or.inr (Or.inl (by rw [hr_timers]; exact y))
@@ -2200,10 +2226,11 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
         · exact ⟨fun _ => Or.inl (Or.inl how'), fun _ => Or.inl (Or.inl how')⟩
       · obtain ⟨ha, hb⟩ := hdue.zwp_armed i r0 inc' b hact0 hpw hpos
         refine ⟨fun heq => ?_, fun hlt => ?_⟩
-        · rcases ha heq with x | y | z
+        · rcases ha heq with x | y | hrt_zwp | z
           · exact Or.inl x
           · exact Or.inr (Or.inl y)
-          · exact Or.inr (Or.inr (by rw [hclk, hnow1]; omega))
+          · exact Or.inr (Or.inr (Or.inl hrt_zwp))
+          · exact Or.inr (Or.inr (Or.inr (by rw [hclk, hnow1]; omega)))
         · rcases hb hlt with x | y | z
           · exact Or.inl x
           · exact Or.inr (Or.inl y)

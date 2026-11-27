@@ -181,7 +181,9 @@ structure ProcRowOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   owed_conn_replies : TcpProtoSpec.owedReplies inc'.agreed inc'.proto ≠ [] →
     RowReadyOrDeferred row'
   active_open_syn_due : row'.state = .SynSent → row'.send.next = row'.send.iss →
-    RowReadyOrDeferred row'
+    RowReadyOrDeferred row' ∨
+    (row'.send.una.val < row'.send.max.val ∧
+      (row'.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val))
   ack_deadline_armed : ∀ idx rx, inc'.proto[idx]? = some (.received rx) →
     TcpProtoSpec.needsAck inc'.agreed (inc'.proto.take idx) rx = true →
     (∀ k tx, idx < k → inc'.proto[k]? = some (.sent tx) →
@@ -199,6 +201,7 @@ structure ProcRowOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     0 < row'.send_buffer.len.val →
     (row'.send.una = row'.send.next →
       RowReadyOrDeferred row' ∨ row'.timers.persist ≠ seq.FAR ∨
+        (row'.send.una.val < row'.send.max.val ∧ row'.timers.retransmit ≠ seq.FAR) ∨
         seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val) ∧
     (row'.send.una.val < row'.send.next.val →
       RowReadyOrDeferred row' ∨ row'.timers.retransmit ≠ seq.FAR ∨

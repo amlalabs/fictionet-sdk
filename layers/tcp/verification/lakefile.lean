@@ -97,6 +97,11 @@ package layerTcp where
 -- Kits for the row records of a changed row (field-keeping steps, SEND/RECEIVE, clock steps, the reopen).
 @[default_target] lean_lib TcpLayerTopRowsInvPlusKit
 @[default_target] lean_lib TcpLayerTopRowsInvPlusArrive
+@[default_target] lean_lib TcpLayerTopRowsInvPlusClose
+-- The unsent SYN-RECEIVED reads where a row becomes SYN-RECEIVED (accept_syn, the TIME-WAIT reopen, SYN-SENT).
+@[default_target] lean_lib TcpLayerTopRowsInvPlusAccept
+-- The carried untaken and backpressure arrivals (dispatch, LISTEN, SYN-SENT and SYN-RECEIVED folds).
+@[default_target] lean_lib TcpLayerTopRowsInvPlusFolds
 @[default_target] lean_lib TcpLayerTopRowsInvPlusProc
 -- RowsInvPlus over the steps with an explicit record witness (SynRecv close/endNext, slot frames, calm tick).
 @[default_target] lean_lib TcpLayerTopRowsInvPlusSteps
@@ -274,6 +279,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoTailAny
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoFields
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoMatch
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGoRest
 
 -- Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (lastAck_close_row).
 @[default_target] lean_lib TcpLayerTopCloseArriveLastAckRow
@@ -664,12 +670,16 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstTextArrive
 -- SYN-SENT: the peer SYN split (ACK x send MSS), the zero-MSS full-ring leaf, case e and SynSentRemainder.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentProcess
+-- SYN-SENT: SynAckTextArriveOk from the arrival of each URG/text/FIN leaf.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentEstTextCompose
 -- SYN-SENT: the SYN,ACK arrival's SYN-SENT row facts from the row records.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstReact
 -- Host reads with a record's live log read under another Agreed (SYN-SENT handshakes).
 @[default_target] lean_lib TcpLayerTopHandshakeHostReadsSwap
 -- SYN-SENT: the timestamp, ECN, keep-alive, Karn and retransmission fields of that row.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentCrossingSync
+-- SYN-SENT: the row clauses of the row a crossing SYN leaves (CrossingRowOk).
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentCrossingCompose
 -- SYN-SENT: the per-slot clauses (ProcRowOk) of the SYN-RECEIVED row a crossing SYN leaves.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentCrossingProcRow
 -- SYN-SENT: the step for a reset with an acceptable ACK.
@@ -727,6 +737,7 @@ package layerTcp where
 -- Phase 2 Data: the congestion state, its record and cong_sync after an advancing ACK.
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAdvCong
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAdvCongCc
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAdvCongRecovery
 -- The advancing ACK's ECN state and ecn_sync, ECN on or off, ECN-Echo taken or not.
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAdvEcnRow
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAdvEcn
@@ -1033,6 +1044,21 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvDispatchOutcome
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvEnv
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvDispatch
+-- Two Agreed values that read a log the same (Same): every endpoint rule reads the same under both.
+@[default_target] lean_lib TcpLayerTopAgreedSameBase
+@[default_target] lean_lib TcpLayerTopAgreedSameEventCommon
+@[default_target] lean_lib TcpLayerTopAgreedSameEventTrace
+@[default_target] lean_lib TcpLayerTopAgreedSameUserCommon
+@[default_target] lean_lib TcpLayerTopAgreedSameUserTimers
+@[default_target] lean_lib TcpLayerTopAgreedSameUserRules
+@[default_target] lean_lib TcpLayerTopAgreedSameRttFns
+@[default_target] lean_lib TcpLayerTopAgreedSameRttRules
+@[default_target] lean_lib TcpLayerTopAgreedSameCongFns
+@[default_target] lean_lib TcpLayerTopAgreedSameCongRules
+@[default_target] lean_lib TcpLayerTopAgreedSame
+@[default_target] lean_lib TcpLayerTopAgreedSameOk
+-- HostReads of a record whose last log is read under an Agreed that reads it the same.
+@[default_target] lean_lib TcpLayerTopHandshakeHostReadsSwapSame
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvConnected
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvDue
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvProcGo
@@ -1041,11 +1067,16 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoRow
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoTimers
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoFields
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoMatch
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvSynCheck
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvUnsentRun
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvUnsentRfc
 @[default_target] lean_lib TcpLayerTopDataGeneralGoRttInputs
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvUnsentEnv
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvUnsentClassify
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvUnsentArms
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvUnsentRoute
 
 -- Tcp::take's fused receive copy and checksum (lib.rs) against the general path.
 @[default_target] lean_lib TcpLayerTopDataTakeFastRing
@@ -1078,8 +1109,12 @@ package layerTcp where
 @[default_target]
 lean_lib TcpLayerTopTimersTickRecordInputs
 
+@[default_target] lean_lib TcpLayerTopTimersTickDeferredReceipt
+
 @[default_target]
 lean_lib TcpLayerTopDataArriveQuiet
 
 @[default_target]
 lean_lib TcpLayerTopTimersPrepareCompose
+
+@[default_target] lean_lib TcpLayerTopDataCloseDueCompose

@@ -1543,7 +1543,7 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
       cong_sync := fun _ hest => by rw [hproto_eq, hest_new] at hest; cases hest
       ecn_sync := fun _ => by
         rw [hproto_eq, hent_eq, hrf.agreed_ecn, hrf.ecn, hrf.timers, hrf.send_una, hrf.send_max]
-        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · simp [ectEver, hno_sent]
         · simp [ecnMayMark, hno_sent]
         · simp [ecnRequired, hno_sent]
@@ -1574,6 +1574,8 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
             exact settingsCarried_proj inc.log
           rw [preQuiet] at mark
           cases mark
+        · simp [conn.EcnState.OFF, seq.CYCLE]
+        · simp [conn.EcnState.OFF]
       owed_sync := fun _ reply member => by
         rw [hproto_eq, howed_new] at member
         obtain rfl := List.mem_singleton.mp member
@@ -2886,7 +2888,9 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
           by rw [hdl_proto, cwrKept]; exact oldEcn.2.2.2.2.2.1,
           by
             rw [hdl_ent, sendKept, reducedKept]
-            exact fun reduced => oldEcn.2.2.2.2.2.2.1 (Or.inr reduced),
+            exact ⟨fun reduced => ⟨oldEcn.2.2.2.2.2.2.1 (Or.inr reduced),
+              (oldEcn.2.2.2.2.2.2.2.2.2.1 (Or.inr reduced)).imp fun _ h => ⟨h.1, h.2.2 reduced⟩⟩,
+              oldEcn.2.2.2.2.2.2.2.2.2.2⟩,
           by rw [hdl_ent, hdl_proto, sendKept, sendColdKept]; exact hrmi.urgent_sync h4t,
           by rw [rttKept]; exact (by
             obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, bounded, _⟩ := connected h4t
@@ -3030,7 +3034,7 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
       active_open_syn_due := fun j r' c0 hact' hss hnxt => by
         rcases hact_back j r' c0 hact' with ⟨rfl, rfl, rfl, _⟩ | ⟨_, _, hact0⟩
         · rw [hrf.state] at hss; cases hss
-        · exact hDue.active_open_syn_due j r' c0 hact0 hss hnxt
+        · exact (hDue.active_open_syn_due j r' c0 hact0 hss hnxt).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by show seq.FAR.val ≤ now1.val + _; omega)⟩)
       ack_deadline_armed := fun j r' c0 idx rx hact' hidx hna hnoack => by
         rcases hact_back j r' c0 hact' with ⟨rfl, rfl, rfl, _⟩ | ⟨_, _, hact0⟩
         · rw [hcNew_proto] at hidx hna
@@ -3059,7 +3063,7 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
         rcases hact_back j r' c0 hact' with ⟨rfl, rfl, rfl, _⟩ | ⟨_, _, hact0⟩
         · rw [hrf.send_buffer] at hbuf; simp at hbuf
         · obtain ⟨h1, h2⟩ := hDue.zwp_armed j r' c0 b0 hact0 hpw hbuf
-          exact ⟨fun h => (h1 h).imp id (fun h' => h'.imp id (fun h'' => by show seq.FAR.val ≤ now1.val + _; omega)),
+          exact ⟨fun h => (h1 h).imp id (fun h' => h'.imp id (fun hz3 => hz3.imp id (fun h'' => by show seq.FAR.val ≤ now1.val + _; omega))),
             fun h => (h2 h).imp id (fun h' => h'.imp id (fun h'' => by show seq.FAR.val ≤ now1.val + _; omega))⟩
       fin_queued_progress := fun j r' c0 hact' hfq => by
         rcases hact_back j r' c0 hact' with ⟨rfl, rfl, rfl, _⟩ | ⟨_, _, hact0⟩

@@ -384,6 +384,85 @@ theorem rtt_inputs_core (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
 
 #print axioms rtt_inputs_core
 
+/-- **`goStep_adv`'s `w_karn_covered`** (RFC 6298 section 3, Karn's algorithm): on the
+ESTABLISHED pre-FIN receive whose ACK advances SND.UNA, a Karn marker the run leaves
+inactive with Timestamps off was covered by this ACK. The ACK stage keeps a marker it does
+not cover (`TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_karn_kept`) and the receive
+tail keeps the marker (`TcpLayerTopDataGeneralGoHost.go_slice_ack_view_with_retransmit`). -/
+theorem karn_covered_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {reply : arrive.Reply}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hwf : RingWf lwB c.recv_buffer)
+    (hruns : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
+      (min c.recv.edge.val
+        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (hroom : c.recv.edge.val - c.recv.next.val ≤
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+    (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
+    (hseg : SegRel sg arv.segment)
+    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
+    (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    {ack : U64} (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
+    (hadv : c.send.una.val < ack.val) (synAcked : c.send.iss.val < c.send.una.val) :
+    c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
+      c.karn.seq.val ≤ ack.val := by
+  intro off cleared wasActive
+  obtain ⟨frame, -, -, -, -, marker, stamps⟩ :=
+    TcpLayerTopDataGeneralGoHost.go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom
+      hle hedge hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
+  obtain ⟨ackMax, -, -, -, -, -, -, -, agreed, -⟩ :=
+    TcpLayerTopDataGeneralGoHost.advancing_ack_send_readback lwB lwE env hest hgo hlift hadv frame
+  have offBefore : c.agreed.stamps = .Off := by rw [← agreed, ← stamps]; exact off
+  have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
+  have unaLimit := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
+  have kept := TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_karn_kept iR iM eR eM lwB lwE
+    c sg sack sack_len ack env.cold env.send_buf env.sacked env.iss_lo
+    (Nat.lt_of_le_of_lt env.iss_le_una unaLimit) env.iss_le_una env.una_le_max
+    (Nat.le_of_lt env.max_lim) unaLimit env.next_lim env.send_shift env.cong env.rtt_valid
+    env.rtt_bounded flight c2 hest synAcked hadv ackMax hlift hgo
+  by_contra covered
+  have active := kept offBefore wasActive (Nat.lt_of_not_le covered)
+  rw [← marker, cleared] at active
+  cases active
+
+#print axioms karn_covered_open
+
+/-- A covered Karn marker,
+sent no later than now (the log's entries are, `htime`), is sampled (`arrive.rs`
+`sample_from_ack`). -/
+theorem karn_sample_of_covered
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
+    {stamps : Option (U32 × U32)} {ack : U64} {tv : U32}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (four : HasFourTuple c.state)
+    (hadv : c.send.una.val < ack.val) (htime : ∀ e ∈ entries inc.log, e.time ≤ c.now.val) :
+    c.agreed.stamps = .Off → c.karn.active = true → c.karn.seq.val ≤ ack.val →
+      ∃ r, rttOf c stamps ack tv = some r := by
+  intro off act cov
+  obtain ⟨-, -, i, s0, n0, -, hent, hst, -⟩ := (hm.karn_sync four).1 act
+  have time : c.karn.sent_at.val ≤ c.now.val := by
+    rw [← hst]; exact htime _ (List.mem_of_getElem? hent)
+  rw [rttOf_of_advancing hadv]
+  simp only [TcpLayerTopCloseArriveAckSpec.ackRttSample, off, act, cov, time, and_self,
+    ↓reduceIte, Option.map_some]
+  exact ⟨_, rfl⟩
+
+#print axioms karn_sample_of_covered
+
 end Witnesses
 
 /-! ## The users -/

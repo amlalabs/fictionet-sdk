@@ -2486,7 +2486,8 @@ theorem same_ack_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net
       have hp := hhistory.1
       unfold rowPreviousLoss at hp
       rw [hprev_eq] at hp
-      obtain ⟨hnonzero, hstartEq, _, _, hlt, _, hspan, -⟩ := hp
+      obtain ⟨hnonzero, hstartEq, _, _, hlt0, _, hspan, -⟩ := hp
+      have hlt := hlt0 hno_episode
       have hle : c.send_cold.prev_loss_start.val ≤ c.send.una.val := by
         by_contra h
         have hfalse := TcpLayerTopDataProcPos.le32_ofNat_false (Nat.lt_of_not_ge h)

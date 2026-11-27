@@ -566,7 +566,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       exact hdue.owed_conn_replies i r inc ha0 hne
     · intro i r' inc ha hst hnx
       obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
-      exact hdue.active_open_syn_due i r inc ha0 hst hnx
+      exact (hdue.active_open_syn_due i r inc ha0 hst hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => Nat.le_trans h3 (Nat.add_le_add_right hcl _))⟩)
     · intro i r' inc idx rx ha hrx hneed hnot
       obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
       obtain ⟨h1, h2, h3, h4⟩ := hdue.ack_deadline_armed i r inc idx rx ha0 hrx hneed hnot
@@ -587,10 +587,11 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
       obtain ⟨h1, h2⟩ := hdue.zwp_armed i r inc b ha0 hpw hbuf
       refine ⟨fun he => ?_, fun he => ?_⟩
-      · rcases h1 he with h | h | h
+      · rcases h1 he with h | h | hrt_zwp | h
         · exact Or.inl h
         · exact Or.inr (Or.inl h)
-        · exact Or.inr (Or.inr (Nat.le_trans h (Nat.add_le_add_right hcl _)))
+        · exact Or.inr (Or.inr (Or.inl hrt_zwp))
+        · exact Or.inr (Or.inr (Or.inr (Nat.le_trans h (Nat.add_le_add_right hcl _))))
       · rcases h2 he with h | h | h
         · exact Or.inl h
         · exact Or.inr (Or.inl h)

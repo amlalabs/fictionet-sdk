@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceStreams.Groups.tcp_TcpHopLimit
+public import FictionetLayerTcp.Groups.conn_Crossing
 public import FictionetLayerTcp.Groups.conn_SynTimestampOffer
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Algorithm
@@ -34,6 +35,36 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
+/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B, E>}::syn_offer_unsettled]:
+    Source: 'layers/tcp/src/conn.rs' -/
+def conn.Conn.syn_offer_unsettled
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) :
+  Result Bool
+  := do
+  match self.incarnation.state with
+  | conn.State.Closed => ok false
+  | conn.State.Listen => ok false
+  | conn.State.SynSent =>
+    ok (self.incarnation.send.iss < self.incarnation.send.max)
+  | conn.State.SynReceived =>
+    let b ←
+      match self.incarnation.send_cold.crossing with
+      | conn.Crossing.Settled => ok true
+      | conn.Crossing.Awaited => ok false
+      | conn.Crossing.Arrived => ok false
+    ok (¬ b)
+  | conn.State.Established => ok false
+  | conn.State.FinWait1 => ok false
+  | conn.State.FinWait2 => ok false
+  | conn.State.CloseWait => ok false
+  | conn.State.Closing => ok false
+  | conn.State.LastAck => ok false
+  | conn.State.TimeWait => ok false
+
 /-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B, E>}::set_timestamps]:
     Source: 'layers/tcp/src/conn.rs'
     Visibility: public -/
@@ -45,70 +76,39 @@ def conn.Conn.set_timestamps
   assemble.Run)) (self : conn.Conn B E) (enabled : Bool) :
   Result (conn.Conn B E)
   := do
-  let (s, b) ←
-    match self.incarnation.state with
-    | conn.State.Closed => ok (conn.State.Closed, false)
-    | conn.State.Listen => ok (conn.State.Listen, false)
-    | conn.State.SynSent => ok (conn.State.SynSent, true)
-    | conn.State.SynReceived => ok (conn.State.SynReceived, false)
-    | conn.State.Established => ok (conn.State.Established, false)
-    | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
-    | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
-    | conn.State.CloseWait => ok (conn.State.CloseWait, false)
-    | conn.State.Closing => ok (conn.State.Closing, false)
-    | conn.State.LastAck => ok (conn.State.LastAck, false)
-    | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+  let b ←
+    conn.Conn.syn_offer_unsettled coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
   if b
   then
-    if self.incarnation.send.iss < self.incarnation.send.max
+    let (sto, b1) ←
+      match self.incarnation.send_cold.active_ts_offer with
+      | conn.SynTimestampOffer.Current =>
+        ok (conn.SynTimestampOffer.Current, true)
+      | conn.SynTimestampOffer.Off => ok (conn.SynTimestampOffer.Off, false)
+      | conn.SynTimestampOffer.On => ok (conn.SynTimestampOffer.On, false)
+    if b1
     then
-      let (sto, b1) ←
-        match self.incarnation.send_cold.active_ts_offer with
-        | conn.SynTimestampOffer.Current =>
-          ok (conn.SynTimestampOffer.Current, true)
-        | conn.SynTimestampOffer.Off => ok (conn.SynTimestampOffer.Off, false)
-        | conn.SynTimestampOffer.On => ok (conn.SynTimestampOffer.On, false)
-      if b1
+      if self.settings.offer_timestamps
       then
-        if self.settings.offer_timestamps
-        then
-          ok
-            {
-              self
-                with
-                incarnation :=
-                  {
-                    self.incarnation
-                      with
-                      state := s,
-                      send_cold :=
-                        {
-                          self.incarnation.send_cold
-                            with
-                            active_ts_offer := conn.SynTimestampOffer.On
-                        }
-                  },
-                settings := { self.settings with offer_timestamps := enabled }
-            }
-        else
-          ok
-            {
-              self
-                with
-                incarnation :=
-                  {
-                    self.incarnation
-                      with
-                      state := s,
-                      send_cold :=
-                        {
-                          self.incarnation.send_cold
-                            with
-                            active_ts_offer := conn.SynTimestampOffer.Off
-                        }
-                  },
-                settings := { self.settings with offer_timestamps := enabled }
-            }
+        ok
+          {
+            self
+              with
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    send_cold :=
+                      {
+                        self.incarnation.send_cold
+                          with
+                          active_ts_offer := conn.SynTimestampOffer.On
+                      }
+                },
+              settings := { self.settings with offer_timestamps := enabled }
+          }
       else
         ok
           {
@@ -118,9 +118,11 @@ def conn.Conn.set_timestamps
                 {
                   self.incarnation
                     with
-                    state := s,
                     send_cold :=
-                      { self.incarnation.send_cold with active_ts_offer := sto
+                      {
+                        self.incarnation.send_cold
+                          with
+                          active_ts_offer := conn.SynTimestampOffer.Off
                       }
                 },
               settings := { self.settings with offer_timestamps := enabled }
@@ -130,7 +132,13 @@ def conn.Conn.set_timestamps
         {
           self
             with
-            incarnation := { self.incarnation with state := s },
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  send_cold :=
+                    { self.incarnation.send_cold with active_ts_offer := sto }
+              },
             settings := { self.settings with offer_timestamps := enabled }
         }
   else
@@ -138,7 +146,6 @@ def conn.Conn.set_timestamps
       {
         self
           with
-          incarnation := { self.incarnation with state := s },
           settings := { self.settings with offer_timestamps := enabled }
       }
 

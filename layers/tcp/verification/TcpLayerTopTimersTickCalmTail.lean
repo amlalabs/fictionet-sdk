@@ -241,7 +241,8 @@ theorem slotInv_ecn_hold_clear
       owed_conn_replies := fun inc ha hne =>
         hrd (h.owed_conn_replies inc (activeAt_back' h ha rfl rfl) hne)
       active_open_syn_due := fun inc ha hs hn =>
-        hrd (h.active_open_syn_due inc (activeAt_back' h ha rfl rfl) hs hn)
+        (h.active_open_syn_due inc (activeAt_back' h ha rfl rfl) hs hn).elim (fun r => Or.inl (hrd r))
+          (fun flight => absurd flight.1 hnlt)
       ack_deadline_armed := fun inc idx rx ha hrx hn hno => by
         obtain ⟨n1, n2, n3, hd⟩ := h.ack_deadline_armed inc idx rx (activeAt_back' h ha rfl rfl) hrx hn hno
         refine ⟨n1, n2, n3, ?_⟩
@@ -253,7 +254,12 @@ theorem slotInv_ecn_hold_clear
         absurd (h.unacked_rto_armed inc t0 (activeAt_back' h ha rfl rfl) ht0).1 hnlt
       zwp_armed := fun inc b ha hp hpos => by
         obtain ⟨z1, _⟩ := h.zwp_armed inc b (activeAt_back' h ha rfl rfl) hp hpos
-        exact ⟨fun he => (z1 he).imp_left hrd, fun hlt => absurd hlt hnlt2⟩
+        refine ⟨fun he => ?_, fun hlt => absurd hlt hnlt2⟩
+        rcases z1 he with r | p | flight | sat
+        · exact Or.inl (hrd r)
+        · exact Or.inr (Or.inl p)
+        · exact absurd flight.1 hnlt
+        · exact Or.inr (Or.inr (Or.inr sat))
       fin_queued_progress := fun inc ha hq =>
         (h.fin_queued_progress inc (activeAt_back' h ha rfl rfl) hq).imp_left hrd
       fin_queued_ready := fun inc ha hq hm hl =>
@@ -330,7 +336,7 @@ theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       rtt_min_floor := h.rtt_min_floor
       timers_wake_eq := hwake
       owed_conn_replies := fun _ _ _ => hrd
-      active_open_syn_due := fun _ _ _ _ => hrd
+      active_open_syn_due := fun _ _ _ _ => Or.inl hrd
       ack_deadline_armed := fun inc idx rx ha hrx hn hno => by
         obtain ⟨n1, n2, n3, hd⟩ := h.ack_deadline_armed inc idx rx (activeAt_back' h ha rfl rfl) hrx hn hno
         refine ⟨n1, n2, n3, ?_⟩

@@ -204,7 +204,7 @@ theorem slotInv_owes_true {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       rtt_min_floor := h.rtt_min_floor
       timers_wake_eq := h.timers_wake_eq
       owed_conn_replies := fun _ _ _ => hrd
-      active_open_syn_due := fun _ _ _ _ => hrd
+      active_open_syn_due := fun _ _ _ _ => Or.inl hrd
       ack_deadline_armed := fun inc idx rx ha hrx hn hno => by
         obtain ⟨n1, n2, n3, hd⟩ := h.ack_deadline_armed inc idx rx (hback inc ha) hrx hn hno
         exact ⟨n1, n2, n3, hd.imp (fun hh => ⟨hh.1, rfl⟩) id⟩

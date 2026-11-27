@@ -41,6 +41,49 @@ namespace TcpLayerTopDataGeneralGoProcFields
 section Kept
 
 open TcpLayerTopDataGeneralGo (goStep_slice_recv)
+open TcpLayerSackInv (boardOf RunsInv)
+open TcpLayerTopDataRunsMem (inBoard)
+
+/-- **`RowMatchesInc.kept_fin_backed` after the text stage**: `arrive_text` on
+a row `c5` in a state that takes text (ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2)
+before the peer's FIN, with a segment without SYN or FIN and no FIN kept,
+keeps no FIN (`TcpLayerTopDataProcText.arrive_text_nofin_open_bytes_with_fin_frame`),
+so the field holds of any row that differs from its result only in `owes`,
+against any log. -/
+theorem text_kept_fin_backed_open {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c5 c6 c' : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8} {b : Bool}
+    (hstate : c5.state = .Established ∨ c5.state = .FinWait1 ∨ c5.state = .FinWait2)
+    (hrfin : c5.recv.fin = false)
+    (noSyn : (sg.flags &&& arrive.SYN) = 0#u8) (noFin : (sg.flags &&& arrive.FIN) = 0#u8)
+    (hwf : RingWf lwB c5.recv_buffer)
+    (hruns : RunsInv lwE c5.early c5.recv.next.val c5.recv.edge.val)
+    (hroom : c5.recv.edge.val - c5.recv.next.val ≤
+      (lwB.view c5.recv_buffer.storage).length - c5.recv_buffer.len.val)
+    (hle : c5.recv.next.val ≤ c5.recv.edge.val) (hedge : c5.recv.edge.val < seq.LIMIT.val)
+    (hnot : ¬ inBoard (boardOf (lwE.view c5.early.rows) c5.early.len) c5.recv.next.val)
+    (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
+    (absent : ¬ TcpLayerArrive.KeptFin c5)
+    (hrun : arrive.Conn.arrive_text iR iM eR eM c5 sg bytes = ok c6)
+    (rowEq : c' = { c6 with owes := b })
+    (l' : List (CallsEv Msg)) (nm' : Nat) (inc' : Inc Msg) :
+    Fld.kept_fin_backed.holds lwB lwE l' nm' c' inc' := by
+  have finalNoKept : ¬ TcpLayerArrive.KeptFin c' := by
+    obtain ⟨_, run, _, stayed⟩ := TcpLayerTopDataProcText.arrive_text_nofin_open_bytes_with_fin_frame
+      lwB lwE c5 sg bytes hstate hrfin noSyn noFin hwf hruns hroom hle hedge hnot hbytes absent
+    rw [hrun] at run
+    obtain rfl := TcpLayerArrive.ok_inj run
+    rw [rowEq]
+    exact stayed
+  intro _ present
+  have none' : keptPeerFin c' = none := (keptPeerFin_none_iff c').mpr
+    (fun facts => finalNoKept ⟨facts.2.1, facts.2.2⟩)
+  rw [none'] at present
+  cases present
+
+#print axioms text_kept_fin_backed_open
 
 /-- **`RowMatchesInc.kept_fin_backed` of the advancing ACK's row**: the run of
 `GoStep`'s ESTABLISHED slice before the peer's FIN keeps no FIN when the row
@@ -86,46 +129,36 @@ theorem adv_kept_fin_backed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     (l' : List (CallsEv Msg)) (nm' : Nat) (inc' : Inc Msg) :
     Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
   have hft : HasFourTuple c.state := by rw [hest]; trivial
-  have finalNoKept : ¬ TcpLayerArrive.KeptFin c' := by
-    obtain ⟨preText, text, textRun, stage, _, textFacts, _, tail⟩ :=
-      goStep_slice_recv hRows hslot hmatch0 env hrecv hseg hdisc hce hrst hsyn hack hgo hrun
-        hest hrfin hnoKept hfin hverd hce_back hbytes hdata samp hsamp
-    obtain ⟨_, _, _, _, _, post⟩ := textFacts
-    have stateText : text.state = .Established := by
-      rw [post.1]
-      exact stage.2.2.2.1
-    obtain ⟨unsent, _, rowEq⟩ := tail (by rw [stateText]; intro impossible; cases impossible)
-    rw [rowEq]
-    obtain ⟨recv, _, _, state, _, _, _, _, _, _, _, _, _, _, _, _, _, ring, runs, marker⟩ := stage
-    have wf := hRows.slot_wf at_ c hslot
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, le, -, -, edge, -, -, -, -, -, -, -, -, -, -,
-      -, room, -⟩ := wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-    have absent : ¬ TcpLayerArrive.KeptFin preText := by
-      change ¬ (preText.recv.next.val ≤ preText.recv_cold.early_fin.val ∧
-        preText.recv_cold.early_fin.val < preText.recv.edge.val)
-      rw [recv, marker]
-      exact hnoKept
-    have noSyn := TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_syn sg.flags)
-      (by rw [← hseg.flags]; exact hsyn)
-    have noFin := TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin sg.flags)
-      (by rw [← hseg.flags]; exact hfin)
-    have cap : min c.recv.edge.val
-        (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
-        c.recv.edge.val := by omega
-    obtain ⟨_, run, _, stayed⟩ := TcpLayerTopDataProcText.arrive_text_nofin_open_bytes_with_fin_frame
-      (bufLaw laws) (runsLaw laws) preText sg bytes (Or.inl state) (by rw [recv]; exact hrfin)
-      noSyn noFin (by rw [ring]; exact wf.1) (by rw [runs, recv, ← cap]; exact wf.2.2.2.2.2.2.2.1)
-      (by rw [recv, ring]; exact room) (by rw [recv]; exact le) (by rw [recv]; omega)
-      (by rw [runs, recv]; exact TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hmatch0.early_above_next hft))
-      hbytes absent
-    rw [textRun] at run
-    obtain rfl := TcpLayerArrive.ok_inj run
-    exact stayed
-  intro _ present
-  have absent : keptPeerFin c' = none := (keptPeerFin_none_iff c').mpr
-    (fun facts => finalNoKept ⟨facts.2.1, facts.2.2⟩)
-  rw [absent] at present
-  cases present
+  obtain ⟨preText, text, textRun, stage, _, textFacts, _, tail⟩ :=
+    goStep_slice_recv hRows hslot hmatch0 env hrecv hseg hdisc hce hrst hsyn hack hgo hrun
+      hest hrfin hnoKept hfin hverd hce_back hbytes hdata samp hsamp
+  obtain ⟨_, _, _, _, _, post⟩ := textFacts
+  have stateText : text.state = .Established := by
+    rw [post.1]
+    exact stage.2.2.2.1
+  obtain ⟨unsent, _, rowEq⟩ := tail (by rw [stateText]; intro impossible; cases impossible)
+  obtain ⟨recv, _, _, state, _, _, _, _, _, _, _, _, _, _, _, _, _, ring, runs, marker⟩ := stage
+  have wf := hRows.slot_wf at_ c hslot
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, le, -, -, edge, -, -, -, -, -, -, -, -, -, -,
+    -, room, -⟩ := wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  have absent : ¬ TcpLayerArrive.KeptFin preText := by
+    change ¬ (preText.recv.next.val ≤ preText.recv_cold.early_fin.val ∧
+      preText.recv_cold.early_fin.val < preText.recv.edge.val)
+    rw [recv, marker]
+    exact hnoKept
+  have noSyn := TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_syn sg.flags)
+    (by rw [← hseg.flags]; exact hsyn)
+  have noFin := TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin sg.flags)
+    (by rw [← hseg.flags]; exact hfin)
+  have cap : min c.recv.edge.val
+      (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
+      c.recv.edge.val := by omega
+  exact text_kept_fin_backed_open (bufLaw laws) (runsLaw laws) (Or.inl state)
+    (by rw [recv]; exact hrfin) noSyn noFin (by rw [ring]; exact wf.1)
+    (by rw [runs, recv, ← cap]; exact wf.2.2.2.2.2.2.2.1)
+    (by rw [recv, ring]; exact room) (by rw [recv]; exact le) (by rw [recv]; omega)
+    (by rw [runs, recv]; exact TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hmatch0.early_above_next hft))
+    hbytes absent textRun rowEq l' nm' inc'
 
 #print axioms adv_kept_fin_backed
 

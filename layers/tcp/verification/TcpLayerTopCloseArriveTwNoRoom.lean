@@ -583,12 +583,20 @@ theorem rowMatchesInc_noRoom
   case ecn_sync =>
     dsimp only [Fld.holds, appendOwn_agreed]
     intro _
-    obtain ⟨he1, he2, he3, -, he5, he6, he7, -, -⟩ := hm.ecn_sync hft
+    obtain ⟨he1, he2, he3, -, he5, he6, he7, -, -, he10⟩ := hm.ecn_sync hft
     obtain ⟨se1, se2, se3⟩ := hecs
     rw [hp2, hent2, hecnq.1, hecnq.2.1, hecnq.2.2.1, hecnq.2.2.2.1, hecnq.2.2.2.2,
       hecn.1, hecn.2.1, hecn.2.2.1, hecn.2.2.2, hcongq.2.2.2.2.2, hcong.2.2.2.2.2,
       e_agreed, se1, se2, se3, e_una, e_max]
-    exact ⟨he1, he2, he3, hece', he5, he6, he7, fun h => absurd cst h, fun h => absurd cst h⟩
+    exact ⟨he1, he2, he3, hece', he5, he6, he7, fun h => absurd cst h, fun h => absurd cst h,
+      TcpLayerTopInv.reductionWindow_keep he10
+        ((TcpLayerTopHandshakeSynRecvRstObsEnd.lastReductionOffset_snoc_sent _ _ _ _).trans
+          (TcpLayerTopCloseArriveTwRfc.lastReductionOffset_snoc_received _ _ _ _))
+        ((TcpLayerTopHandshakeSynRecvRstObsEnd.stream_calls_snoc_quiet inc.agreed _ tx more hqr).2.2.1.trans
+          (TcpLayerTopCloseArriveTwRfc.sentNew_snoc_received _ _ _ _))
+        ((TcpLayerTopHandshakeSynRecvRstObs.ackedStreamOffset_snoc_quiet _ _ tx hqr).trans
+          (TcpLayerTopDataArriveRfcCore.ackedStreamOffset_snoc_nonProcess _ _ _ hne))
+        rfl rfl rfl⟩
   case cong_sync =>
     dsimp only [Fld.holds, appendOwn_agreed]
     intro _ hest
@@ -985,7 +993,7 @@ theorem changedDue_restore
     (hunamax : row.send.una = row.send.max) :
     ChangedDue mem laws s' cs' (l ++ evs) at_ c inc2 where
   owed_conn_replies := fun _ _ => Or.inl owes
-  active_open_syn_due := fun _ _ _ => Or.inl owes
+  active_open_syn_due := fun _ _ _ => Or.inl (Or.inl owes)
   ack_deadline_armed := fun idx rx hact hidx hneeds hno_ack => by
     have hlive : row.state ≠ .Closed := by rw [hst]; intro h; cases h
     obtain ⟨hidx0, hneeds0, hno0⟩ := hack idx rx hidx hneeds hno_ack

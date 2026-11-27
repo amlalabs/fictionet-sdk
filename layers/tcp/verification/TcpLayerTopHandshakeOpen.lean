@@ -798,6 +798,7 @@ theorem tcpTopRel_set_ts_offset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
         · exact hdue.owed_conn_replies at_ row inc ha0 how
         · exact hdue.owed_conn_replies i r0 inc ha0 how
       active_open_syn_due := fun i r0 inc ha hst hne => by
+        rw [hf_clk]
         rcases (hact_iff i r0 inc).mp ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
         · exact hdue.active_open_syn_due at_ row inc ha0 hst hne
         · exact hdue.active_open_syn_due i r0 inc ha0 hst hne
@@ -1255,7 +1256,8 @@ theorem step_flush_row_reset_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
             · exact hnb.timers_wake_eq j rj hsj }
     · refine
         { owed_conn_replies := fun j rj c0 ha => hdue.owed_conn_replies j rj c0 (hact_cases j rj c0 ha).2
-          active_open_syn_due := fun j rj c0 ha => hdue.active_open_syn_due j rj c0 (hact_cases j rj c0 ha).2
+          active_open_syn_due := fun j rj c0 ha hss hnx =>
+            (hdue.active_open_syn_due j rj c0 (hact_cases j rj c0 ha).2 hss hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by rw [hfl_clk]; omega)⟩)
           fin_queued_ready := fun j rj c0 ha => hdue.fin_queued_ready j rj c0 (hact_cases j rj c0 ha).2
           ack_deadline_armed := fun j rj c0 idx rx ha hidx hna hno => by
             obtain ⟨a1, a2, a3, hdisj⟩ := hdue.ack_deadline_armed j rj c0 idx rx (hact_cases j rj c0 ha).2 hidx hna hno
@@ -1274,10 +1276,11 @@ theorem step_flush_row_reset_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           zwp_armed := fun j rj c0 b ha hpw hlen => by
             obtain ⟨h1, h2⟩ := hdue.zwp_armed j rj c0 b (hact_cases j rj c0 ha).2 hpw hlen
             refine ⟨fun heq => ?_, fun hlt => ?_⟩
-            · rcases h1 heq with d1 | d2 | d3
+            · rcases h1 heq with d1 | d2 | hrt_zwp | d3
               · exact Or.inl d1
               · exact Or.inr (Or.inl d2)
-              · exact Or.inr (Or.inr (by rw [hfl_clk]; omega))
+              · exact Or.inr (Or.inr (Or.inl hrt_zwp))
+              · exact Or.inr (Or.inr (Or.inr (by rw [hfl_clk]; omega)))
             · rcases h2 hlt with d1 | d2 | d3
               · exact Or.inl d1
               · exact Or.inr (Or.inl d2)
@@ -1629,7 +1632,8 @@ theorem call_open_passive_refused_port_in_use {M Bf Rn Rw Ow : Type}
           timers_wake_eq := hnb.timers_wake_eq }
     · exact
         { owed_conn_replies := fun i r0 c0 ha => hdue.owed_conn_replies i r0 c0 (hact_mp i r0 c0 ha)
-          active_open_syn_due := fun i r0 c0 ha => hdue.active_open_syn_due i r0 c0 (hact_mp i r0 c0 ha)
+          active_open_syn_due := fun i r0 c0 ha hss hnx =>
+            (hdue.active_open_syn_due i r0 c0 (hact_mp i r0 c0 ha) hss hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by dsimp only [s1]; omega)⟩)
           fin_queued_ready := fun i r0 c0 ha => hdue.fin_queued_ready i r0 c0 (hact_mp i r0 c0 ha)
           ack_deadline_armed := fun i r0 c0 idx rx ha hidx hna hno => by
             obtain ⟨a1, a2, a3, hdisj⟩ := hdue.ack_deadline_armed i r0 c0 idx rx (hact_mp i r0 c0 ha) hidx hna hno
@@ -1648,10 +1652,11 @@ theorem call_open_passive_refused_port_in_use {M Bf Rn Rw Ow : Type}
           zwp_armed := fun i r0 c0 b ha hpw hlen => by
             obtain ⟨h1, h2⟩ := hdue.zwp_armed i r0 c0 b (hact_mp i r0 c0 ha) hpw hlen
             refine ⟨fun heq => ?_, fun hlt => ?_⟩
-            · rcases h1 heq with d1 | d2 | d3
+            · rcases h1 heq with d1 | d2 | hrt_zwp | d3
               · exact Or.inl d1
               · exact Or.inr (Or.inl d2)
-              · exact Or.inr (Or.inr (by dsimp only [s1]; omega))
+              · exact Or.inr (Or.inr (Or.inl hrt_zwp))
+              · exact Or.inr (Or.inr (Or.inr (by dsimp only [s1]; omega)))
             · rcases h2 hlt with d1 | d2 | d3
               · exact Or.inl d1
               · exact Or.inr (Or.inl d2)
@@ -2221,7 +2226,7 @@ private theorem step_fresh_open_passive {M Bf Rn Rw Ow : Type} {mem : memory.Mem
           active_open_syn_due := fun j rj c0 ha => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · intro hc; rw [hr'_st] at hc; cases hc
-            · exact hdue.active_open_syn_due j rj c0 ha0
+            · exact fun hss hnx => (hdue.active_open_syn_due j rj c0 ha0 hss hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by dsimp only [s']; rw [hi_clk]; dsimp only; omega)⟩)
           fin_queued_ready := fun j rj c0 ha hq => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · rw [hr'_sfin] at hq; cases hq
@@ -2249,10 +2254,11 @@ private theorem step_fresh_open_passive {M Bf Rn Rw Ow : Type} {mem : memory.Mem
             · rw [hinc_proto] at hpw; cases hpw
             · obtain ⟨h1, h2⟩ := hdue.zwp_armed j rj c0 b ha0 hpw hlen
               refine ⟨fun heq => ?_, fun hlt => ?_⟩
-              · rcases h1 heq with d1 | d2 | d3
+              · rcases h1 heq with d1 | d2 | hrt_zwp | d3
                 · exact Or.inl d1
                 · exact Or.inr (Or.inl d2)
-                · exact Or.inr (Or.inr (by dsimp only [s']; rw [hi_clk]; dsimp only; omega))
+                · exact Or.inr (Or.inr (Or.inl hrt_zwp))
+                · exact Or.inr (Or.inr (Or.inr (by dsimp only [s']; rw [hi_clk]; dsimp only; omega)))
               · rcases h2 hlt with d1 | d2 | d3
                 · exact Or.inl d1
                 · exact Or.inr (Or.inl d2)
@@ -2924,7 +2930,11 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
              rw [hr'_una, hr'_max, hr'_ecn] at h
              simp [seq.CYCLE, conn.EcnState.OFF] at h),
            (fun _ h => by rw [hr'_ecn] at h; simp [conn.EcnState.OFF] at h),
-           (fun _ i _ _ hi => by rw [hinc_log] at hi; cases i <;> simp at hi)⟩
+           (fun _ i _ _ hi => by rw [hinc_log] at hi; cases i <;> simp at hi),
+           (fun h => by
+             rw [hr'_una, hr'_max, hr'_ecn] at h
+             simp [seq.CYCLE, conn.EcnState.OFF] at h),
+           (by rw [hr'_ecn]; simp [conn.EcnState.OFF])⟩
         owed_sync := fun _ r hr => by rw [hinc_proto] at hr; cases hr
         receive_mss_ok := fun _ => hr'_rmss_ok
         path_room := fun _ he => by rw [hinc_proto] at he; cases he
@@ -3268,8 +3278,8 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
             · exact hdue0.owed_conn_replies j rj c0 ha0
           active_open_syn_due := fun j rj c0 ha => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-            · intro _ _; exact Or.inl hr'_owes
-            · exact hdue0.active_open_syn_due j rj c0 ha0
+            · intro _ _; exact Or.inl (Or.inl hr'_owes)
+            · exact fun hss hnx => (hdue0.active_open_syn_due j rj c0 ha0 hss hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by dsimp only [s']; rw [hi_clk]; dsimp only; omega)⟩)
           fin_queued_ready := fun j rj c0 ha hq => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · rw [hr'_sfin] at hq; cases hq
@@ -3297,10 +3307,11 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
             · rw [hinc_proto] at hpw; cases hpw
             · obtain ⟨h1, h2⟩ := hdue0.zwp_armed j rj c0 b ha0 hpw hlen
               refine ⟨fun heq => ?_, fun hlt => ?_⟩
-              · rcases h1 heq with d1 | d2 | d3
+              · rcases h1 heq with d1 | d2 | hrt_zwp | d3
                 · exact Or.inl d1
                 · exact Or.inr (Or.inl d2)
-                · exact Or.inr (Or.inr (by dsimp only [s']; rw [hi_clk]; dsimp only; omega))
+                · exact Or.inr (Or.inr (Or.inl hrt_zwp))
+                · exact Or.inr (Or.inr (Or.inr (by dsimp only [s']; rw [hi_clk]; dsimp only; omega)))
               · rcases h2 hlt with d1 | d2 | d3
                 · exact Or.inl d1
                 · exact Or.inr (Or.inl d2)

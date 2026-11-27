@@ -72,24 +72,24 @@ answers `none` (a SEND or CLOSE after CLOSE), and ABORT never. The row's
 side of writing is its FIN: none queued is `Writing.open`, queued or sent
 is `Writing.finished` (CLOSE was called). -/
 theorem calls_sockets {B E : Type} (c : conn.Conn B E) (n : Nat)
-    (held : c.state ≠ conn.State.Closed ∧ c.state ≠ conn.State.Listen)
-    (afterFin : c.state = conn.State.FinWait1 ∨ c.state = conn.State.FinWait2 ∨
-      c.state = conn.State.Closing ∨ c.state = conn.State.LastAck ∨
-      c.state = conn.State.TimeWait → c.send.fin ≠ conn.Fin.None) :
+    (held : c.incarnation.state ≠ conn.State.Closed ∧ c.incarnation.state ≠ conn.State.Listen)
+    (afterFin : c.incarnation.state = conn.State.FinWait1 ∨ c.incarnation.state = conn.State.FinWait2 ∨
+      c.incarnation.state = conn.State.Closing ∨ c.incarnation.state = conn.State.LastAck ∨
+      c.incarnation.state = conn.State.TimeWait → c.incarnation.send.fin ≠ conn.Fin.None) :
     user.Conn.send_refusal c =
-        ok (match Sockets.afterCommand (match c.send.fin with
+        ok (match Sockets.afterCommand (match c.incarnation.send.fin with
               | conn.Fin.None => Sockets.Writing.«open»
               | _ => Sockets.Writing.finished) (ByteStream.Many.Call.send n ()) with
           | some _ => none
           | none => some user.CallError.ConnectionClosing) ∧
     user.Conn.close_refusal c =
-        ok (match Sockets.afterCommand (match c.send.fin with
+        ok (match Sockets.afterCommand (match c.incarnation.send.fin with
               | conn.Fin.None => Sockets.Writing.«open»
               | _ => Sockets.Writing.finished) (ByteStream.Many.Call.close : ByteStream.Many.Call Unit) with
           | some _ => none
           | none => some user.CallError.ConnectionClosing) ∧
     user.Conn.abort_refusal c =
-        ok (match Sockets.afterCommand (match c.send.fin with
+        ok (match Sockets.afterCommand (match c.incarnation.send.fin with
               | conn.Fin.None => Sockets.Writing.«open»
               | _ => Sockets.Writing.finished) (ByteStream.Many.Call.abort : ByteStream.Many.Call Unit) with
           | some _ => none
@@ -162,16 +162,16 @@ given an endpoint log the row reads as (see the module's notes). -/
 theorem calls_rfc {B E M : Type} (c : conn.Conn B E) (net : TcpProtoSpec.Network)
     (a : TcpProtoSpec.Agreed) (tr : List (TcpProtoSpec.Entry M)) (t : Nat)
     (prior : TcpProtoSpec.RefusedOk net a tr)
-    (closedR : c.state = conn.State.Closed → ¬ LIVE a tr)
-    (listenR : c.state = conn.State.Listen → TcpProtoSpec.listening tr = true)
-    (heldR : c.state ≠ conn.State.Closed → c.state ≠ conn.State.Listen →
+    (closedR : c.incarnation.state = conn.State.Closed → ¬ LIVE a tr)
+    (listenR : c.incarnation.state = conn.State.Listen → TcpProtoSpec.listening tr = true)
+    (heldR : c.incarnation.state ≠ conn.State.Closed → c.incarnation.state ≠ conn.State.Listen →
       LIVE a tr ∧ TcpProtoSpec.listening tr = false)
-    (finR : c.send.fin ≠ conn.Fin.None → List.any tr TcpProtoSpec.Entry.closeCall = true)
-    (finHeld : c.send.fin ≠ conn.Fin.None →
-      c.state ≠ conn.State.Closed ∧ c.state ≠ conn.State.Listen)
-    (afterFin : c.state = conn.State.FinWait1 ∨ c.state = conn.State.FinWait2 ∨
-      c.state = conn.State.Closing ∨ c.state = conn.State.LastAck ∨
-      c.state = conn.State.TimeWait → c.send.fin ≠ conn.Fin.None)
+    (finR : c.incarnation.send.fin ≠ conn.Fin.None → List.any tr TcpProtoSpec.Entry.closeCall = true)
+    (finHeld : c.incarnation.send.fin ≠ conn.Fin.None →
+      c.incarnation.state ≠ conn.State.Closed ∧ c.incarnation.state ≠ conn.State.Listen)
+    (afterFin : c.incarnation.state = conn.State.FinWait1 ∨ c.incarnation.state = conn.State.FinWait2 ∨
+      c.incarnation.state = conn.State.Closing ∨ c.incarnation.state = conn.State.LastAck ∨
+      c.incarnation.state = conn.State.TimeWait → c.incarnation.send.fin ≠ conn.Fin.None)
     (data : TcpProtoSpec.Bytes) (localAddress : Option AddressesRoutes.Address) :
     (∀ e, user.Conn.send_refusal c = ok (some e) → TcpProtoSpec.RefusedOk net a
       (tr ++ [TcpProtoSpec.Entry.refused t (TcpProtoSpec.UserCall.send data false true) (RFCERR e)])) ∧
@@ -218,7 +218,7 @@ theorem calls_rfc {B E M : Type} (c : conn.Conn B E) (net : TcpProtoSpec.Network
 theorem send_after_close_rfc {B E M : Type} (c : conn.Conn B E)
     (tr : List (TcpProtoSpec.Entry M)) (t : Nat) (data : TcpProtoSpec.Bytes)
     (prior : TcpProtoSpec.SendAfterCloseOk tr)
-    (closeR : List.any tr TcpProtoSpec.Entry.closeCall = true → c.send.fin ≠ conn.Fin.None) :
+    (closeR : List.any tr TcpProtoSpec.Entry.closeCall = true → c.incarnation.send.fin ≠ conn.Fin.None) :
     user.Conn.send_refusal c = ok none →
       TcpProtoSpec.SendAfterCloseOk (tr ++ [TcpProtoSpec.Entry.user t (TcpProtoSpec.UserCall.send data false true)]) := by
   intro h
@@ -296,7 +296,7 @@ theorem open_active_rfc {B E M : Type} (c : conn.Conn B E) (net : TcpProtoSpec.N
     (localAddress : Option AddressesRoutes.Address)
     (ends : conn.Ends)
     (prior : TcpProtoSpec.RefusedOk net a tr)
-    (heldR : c.state ≠ conn.State.Closed → c.state ≠ conn.State.Listen →
+    (heldR : c.incarnation.state ≠ conn.State.Closed → c.incarnation.state ≠ conn.State.Listen →
       LIVE a tr ∧ TcpProtoSpec.listening tr = false)
     (port : ends.remote_port ≠ 0#u16)
     (remote : match ends.network with
@@ -308,7 +308,7 @@ theorem open_active_rfc {B E M : Type} (c : conn.Conn B E) (net : TcpProtoSpec.N
     (∀ e, user.Conn.open_active_refusal c ends = ok (some e) → TcpProtoSpec.RefusedOk net a
       (tr ++ [TcpProtoSpec.Entry.refused t (TcpProtoSpec.UserCall.openActive localAddress false none)
         (RFCERR e)])) ∧
-    ((c.state = conn.State.Closed ∨ c.state = conn.State.Listen) → net.remoteGroup = true →
+    ((c.incarnation.state = conn.State.Closed ∨ c.incarnation.state = conn.State.Listen) → net.remoteGroup = true →
       user.Conn.open_active_refusal c ends = ok (some user.CallError.InvalidRemote)) := by
   have hu : user.unspecified_remote ends.network = ok false := by
     cases hn : ends.network <;> simp_all [user.unspecified_remote]
@@ -344,6 +344,32 @@ theorem syn_timestamp_offer_readback {B E : Type}
   unfold conn.Conn.syn_timestamp_offer connSynTimestampOffer
   cases row.send_cold.active_ts_offer <;> rfl
 
+def connSynOfferUnsettled {B E : Type} (row : conn.Conn B E) : Bool :=
+  match row.state with
+  | .SynSent => decide (row.send.iss < row.send.max)
+  | .SynReceived => match row.send_cold.crossing with
+    | .Settled => false
+    | .Awaited | .Arrived => true
+  | _ => false
+
+theorem connSynOfferUnsettled_iff {B E : Type} (row : conn.Conn B E) :
+    connSynOfferUnsettled row = true ↔
+      (row.state = .SynSent ∧ row.send.iss < row.send.max) ∨
+      (row.state = .SynReceived ∧ row.send_cold.crossing ≠ .Settled) := by
+  unfold connSynOfferUnsettled
+  cases row.state <;> simp
+  cases row.send_cold.crossing <;> simp
+
+theorem syn_offer_unsettled_readback {B E : Type}
+    (br : core.convert.AsRef B (Slice U8)) (bm : core.convert.AsMut B (Slice U8))
+    (er : core.convert.AsRef E (Slice assemble.Run)) (em : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) :
+    conn.Conn.syn_offer_unsettled br bm er em row =
+      ok (connSynOfferUnsettled row) := by
+  unfold conn.Conn.syn_offer_unsettled connSynOfferUnsettled
+  simp only [conn.Conn.state, conn.Conn.send, conn.Conn.send_cold]
+  cases row.incarnation.state <;> first | rfl | (cases row.incarnation.send_cold.crossing <;> simp [bind_ok])
+
 /-- Setting the future offer saves the already-emitted active SYN's offer
 at the first later setting call. The current agreement and other row
 fields are preserved. -/
@@ -356,21 +382,34 @@ theorem set_timestamps_readback {B E : Type}
         settings := { row.settings with offer_timestamps := on }
         incarnation := { row.incarnation with
           send_cold := { row.send_cold with
-            active_ts_offer := match row.state with
-              | .SynSent =>
-                if row.send.iss < row.send.max then
-                  match row.send_cold.active_ts_offer with
-                  | .Current => if row.offer_timestamps then .On else .Off
-                  | .Off => .Off
-                  | .On => .On
-                else row.send_cold.active_ts_offer
-              | _ => row.send_cold.active_ts_offer } } } := by
+            active_ts_offer :=
+              let pinned := match row.send_cold.active_ts_offer with
+                | .Current => if row.offer_timestamps then .On else .Off
+                | .Off => .Off
+                | .On => .On
+              if connSynOfferUnsettled row then pinned else row.send_cold.active_ts_offer } } } := by
   unfold conn.Conn.set_timestamps
-  simp only [conn.Conn.state, conn.Conn.send, conn.Conn.send_cold, conn.Conn.offer_timestamps]
-  cases row.incarnation.state <;> simp [bind_ok, uncurry_apply_pair]
-  split
-  · cases row.incarnation.send_cold.active_ts_offer <;> simp [bind_ok, uncurry_apply_pair]
+  rw [syn_offer_unsettled_readback]
+  by_cases h : connSynOfferUnsettled row = true
+  · simp only [bind_ok, ite_eq_left h, conn.Conn.send_cold, conn.Conn.offer_timestamps]
+    cases row.incarnation.send_cold.active_ts_offer <;> simp [bind_ok, uncurry_apply_pair]
     split <;> rfl
+  · simp only [bind_ok, ite_eq_right h]
+
+theorem set_timestamps_preserves_unsettled_syn_offer {B E : Type}
+    (br : core.convert.AsRef B (Slice U8)) (bm : core.convert.AsMut B (Slice U8))
+    (er : core.convert.AsRef E (Slice assemble.Run)) (em : core.convert.AsMut E (Slice assemble.Run))
+    (row row' : conn.Conn B E) (on : Bool)
+    (hOpen : connSynOfferUnsettled row = true)
+    (hSet : conn.Conn.set_timestamps br bm er em row on = ok row') :
+    conn.Conn.syn_timestamp_offer br bm er em row' =
+      conn.Conn.syn_timestamp_offer br bm er em row := by
+  simp only [set_timestamps_readback, ite_eq_left hOpen, ok.injEq] at hSet
+  subst row'
+  simp only [conn.Conn.send_cold, conn.Conn.offer_timestamps, conn.Conn.syn_timestamp_offer]
+  cases row.incarnation.send_cold.active_ts_offer
+  · by_cases h : row.settings.offer_timestamps = true <;> simp [h]
+  · rfl
   · rfl
 
 /-- A setting made after the active SYN was physically sent cannot change
@@ -383,15 +422,25 @@ theorem set_timestamps_preserves_sent_syn_offer {B E : Type}
     (hSet : conn.Conn.set_timestamps br bm er em row on = ok row') :
     conn.Conn.syn_timestamp_offer br bm er em row' =
       conn.Conn.syn_timestamp_offer br bm er em row := by
-  rw [set_timestamps_readback, hState, ite_eq_left hSent] at hSet
-  rw [ok.injEq] at hSet
-  subst row'
-  simp only [conn.Conn.send_cold, conn.Conn.offer_timestamps, conn.Conn.syn_timestamp_offer]
-  cases row.incarnation.send_cold.active_ts_offer
-  · by_cases h : row.settings.offer_timestamps = true <;> simp [h]
-  · rfl
-  · rfl
+  exact set_timestamps_preserves_unsettled_syn_offer br bm er em row row' on
+    ((connSynOfferUnsettled_iff row).mpr (.inl ⟨hState, hSent⟩)) hSet
 
+/-- An unsettled crossing also retains the Timestamp offer read by negotiation. -/
+theorem set_timestamps_preserves_crossing_syn_offer {B E : Type}
+    (br : core.convert.AsRef B (Slice U8)) (bm : core.convert.AsMut B (Slice U8))
+    (er : core.convert.AsRef E (Slice assemble.Run)) (em : core.convert.AsMut E (Slice assemble.Run))
+    (row row' : conn.Conn B E) (on : Bool)
+    (hState : row.state = .SynReceived) (hCross : row.send_cold.crossing ≠ .Settled)
+    (hSet : conn.Conn.set_timestamps br bm er em row on = ok row') :
+    conn.Conn.syn_timestamp_offer br bm er em row' =
+      conn.Conn.syn_timestamp_offer br bm er em row := by
+  exact set_timestamps_preserves_unsettled_syn_offer br bm er em row row' on
+    ((connSynOfferUnsettled_iff row).mpr (.inr ⟨hState, hCross⟩)) hSet
+
+#print axioms connSynOfferUnsettled_iff
+#print axioms set_timestamps_preserves_unsettled_syn_offer
+#print axioms syn_offer_unsettled_readback
+#print axioms set_timestamps_preserves_crossing_syn_offer
 #print axioms syn_timestamp_offer_readback
 #print axioms set_timestamps_readback
 #print axioms set_timestamps_preserves_sent_syn_offer

@@ -524,6 +524,8 @@ theorem ecn_sync_backoff {row : conn.Conn Bf Rn}
     (zeroWindow : rtoZwp r = true → row.ecn.cwr_owed = r.ecn.cwr_owed)
     (openWindow : rtoZwp r = false → r.agreed.ecn = .On → row.ecn.cwr_owed = true)
     (hold : row.ecn.timer_hold = false)
+    (reduced : row.ecn.reduced_until = r.ecn.reduced_until ∨ row.ecn.reduced_until = r.send.max)
+    (maxKept : row.send.max = r.send.max)
     (t : Nat) (cong : Option CongestionVars) (na rep : Bool) :
     let cr := !rtoZwp r && ectEver inc.proto
     Fld.ecn_sync.holds lwB lwE l nm row
@@ -542,8 +544,16 @@ theorem ecn_sync_backoff {row : conn.Conn Bf Rn}
   simp only [Fld.holds, appendOwn_agreed, hentries, hproto, ectEver_cw, ecnMayMark_cw,
     ecnRequired_cw, eceOn_cw, sameState, sameAgreed, echo]
   intro four
-  obtain ⟨seen, marks, required, owed, pending, request, _, _, _⟩ := hrm.ecn_sync four
-  refine ⟨seen, marks, required, owed, ?_, ?_, ?_, ?_, ?_⟩
+  obtain ⟨seen, marks, required, owed, pending, request, _, _, _, _, ruOld⟩ := hrm.ecn_sync four
+  have ruNew : row.ecn.reduced_until.val ≤ row.send.max.val := by
+    rw [maxKept]
+    rcases reduced with h | h
+    · rw [h]; exact ruOld
+    · exact Nat.le_of_eq (congrArg UScalar.val h)
+  refine ⟨seen, marks, required, owed, ?_, ?_, ?_, ?_, ?_,
+    TcpLayerTopInv.reductionWindow_at_sent
+      ((TcpLayerTopTimersTickRtoRmiLog.lastReductionOffset_backoff _ _ _ _ _ _ _).trans
+        (congrArg some (TcpLayerTopTimersTickRtoRmiLog.sentNew_backoff _ _ _ _ _ _ _).symm)) ruNew⟩
   · intro after
     cases sent : cr with
     | false =>
@@ -1234,7 +1244,10 @@ private theorem previous_loss_backoff {l : List (CallsEv Msg)} {nm : Nat}
   rw [appendOwn_agreed, logAfter]
   have previous : (lossEpisode inc.agreed (entries inc.log ++ es)).2 =
       prevAfterTimeout inc.agreed (entries inc.log) := congrArg Prod.snd episodes
-  rw [previous]
+  have episodes' : lossEpisode inc.agreed (entries inc.log ++ es) =
+      (none, prevAfterTimeout inc.agreed (entries inc.log)) := episodes
+  rw [episodes']
+  dsimp only
   unfold prevAfterTimeout
   cases oldEpisode : (lossEpisode inc.agreed (entries inc.log)).1 with
   | none =>
@@ -1247,8 +1260,11 @@ private theorem previous_loss_backoff {l : List (CallsEv Msg)} {nm : Nat}
       · rw [oldEpisode] at lossActive
         cases lossActive
     obtain ⟨start, finish⟩ := loss.2.2 quiet
+    have old := oldHistory.1
+    unfold rowPreviousLoss at old
+    rw [oldEpisode] at old
     rw [start, finish, una]
-    exact oldHistory.1
+    exact old
   | some active =>
     have fast : r.congestion.recovery = .Fast :=
       wasFast.mpr (Or.inr (by rw [oldEpisode]; rfl))
@@ -1273,7 +1289,8 @@ private theorem previous_loss_backoff {l : List (CallsEv Msg)} {nm : Nat}
         (sndState inc.agreed inc.proto).nxt + UInt32.ofNat (max active.flight 1)
       rw [finish, nxt, oldFlight, UInt32.ofNat_add]
     · omega
-    · rw [una]
+    · intro _
+      rw [una]
       omega
     · omega
     · rw [una]
@@ -1786,10 +1803,12 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
   case ecn_sync =>
     change row.ecn.ece_owed = r.ecn.ece_owed ∧ row.ecn.timer_hold = false ∧
       row.ecn.cwr_owed = (if rtoZwp r then r.ecn.cwr_owed else
-        match r.agreed.ecn with | .Off => r.ecn.cwr_owed | .On => true) at ecn
-    obtain ⟨echo, hold, cwr⟩ := ecn
+        match r.agreed.ecn with | .Off => r.ecn.cwr_owed | .On => true) ∧
+      (row.ecn.reduced_until = r.ecn.reduced_until ∨ row.ecn.reduced_until = r.send.max) at ecn
+    obtain ⟨echo, hold, cwr, red⟩ := ecn
     refine ecn_sync_backoff hrm (unchanged .state (by decide)) (unchanged .agreed (by decide))
-      echo ?_ ?_ ?_ hold clk.val (rtoCong inc r row.congestion) (rtoR1Hit r clk) (rtoR1Report r clk)
+      echo ?_ ?_ ?_ hold red (unchanged .sendMax (by decide)) clk.val (rtoCong inc r row.congestion)
+      (rtoR1Hit r clk) (rtoR1Report r clk)
     · intro before
       rw [cwr]
       cases zwp : rtoZwp r <;> cases ec : r.agreed.ecn <;> simp [zwp, ec, before]
@@ -2423,7 +2442,7 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     rtt_min_floor := by simpa only [fields.rtt_config_eq] using slot.rtt_min_floor
     timers_wake_eq := fields.wake_eq
     owed_conn_replies := fun _ _ _ => owed
-    active_open_syn_due := fun _ _ _ _ => owed
+    active_open_syn_due := fun _ _ _ _ => Or.inl owed
     ack_deadline_armed := ?_
     unacked_rto_armed := fun _ _ _ _ =>
       ⟨by rw [una, maxSent]; exact branch.2.2.2.2.1, Or.inr retransmitArmed⟩
@@ -2771,7 +2790,7 @@ theorem changed_due_backoff {s s' : Tcp M Bf Rn Rw Ow}
       exact unanswered k tx order (by rw [List.getElem?_append_left oldIndex]; exact sent)
   refine
     { owed_conn_replies := fun _ _ => ready
-      active_open_syn_due := fun _ _ _ => ready
+      active_open_syn_due := fun _ _ _ => Or.inl ready
       ack_deadline_armed := ?_
       unacked_rto_armed := fun _ _ _ => ⟨outstanding, Or.inl ready⟩
       zwp_armed := fun _ _ _ _ => ⟨fun _ => Or.inl ready, fun _ => Or.inl ready⟩

@@ -131,6 +131,32 @@ private theorem after_ack_retransmit_frame (c : conn.Conn B E)
   · rw [(normal fin).2]
     exact ⟨rfl, rfl, rfl⟩
 
+/-- `after_ack` never writes the RTT state. -/
+private theorem after_ack_rtt (c : conn.Conn B E)
+    {step : arrive.Step} {final : conn.Conn B E}
+    (run : arrive.Conn.after_ack iR iM eR eM c = ok (step, final)) :
+    final.incarnation.rtt = c.incarnation.rtt := by
+  obtain ⟨actualStep, actual, eq, normal, finished⟩ := after_ack_spec iR iM eR eM c
+  rw [run] at eq
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj eq)
+  by_cases fin : (match c.send.fin with | .Sent at' => c.send.una.val > at'.val | _ => false)
+  · obtain ⟨wait, closing, last, other⟩ := finished fin
+    by_cases isWait : c.state = .FinWait1
+    · obtain ⟨_, off, on⟩ := wait isWait
+      cases idle : c.idle with
+      | Off => rw [off idle]
+      | On =>
+        obtain ⟨idl, w, same, _, _⟩ := on idle
+        rw [same]
+    · by_cases isClosing : c.state = .Closing
+      · obtain ⟨_, tm, same, _⟩ := closing isClosing
+        rw [same]
+      · by_cases isLast : c.state = .LastAck
+        · obtain ⟨_, same⟩ := last isLast
+          rw [same]
+        · rw [(other isWait isClosing isLast).2]
+  · rw [(normal fin).2]
+
 /-- The duplicate decision reads the actual row after ECE handling. The
 source test and the fresh congestion guard are both needed to start a loss. -/
 def AckDuplicateOutcome (before after : conn.Conn B E) (seg : arrive.Seg)
@@ -566,6 +592,44 @@ private theorem advancing_ack_stage_kept
   obtain rfl := TcpLayerArrive.ok_inj run
   exact kept
 
+private theorem advancing_ack_stage_syn
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (row next : conn.Conn B E) (ack : U64) (seg : arrive.Seg) (ece : Bool)
+    (fallback : Result (conn.Conn B E))
+    (run : (if (row.send.una < ack) && (ack <= row.send.max) then
+      arrive.Conn.advance_una_inner iR iM eR eM row ack seg.stamps ece
+      else fallback) = ok next)
+    (mask : ColdMaskSound row) (ring : RingWf lwB row.send_buffer)
+    (sack : TcpLayerSackInv.RunsInv lwE row.sacked row.send.una.val row.send.max.val)
+    (issLo : seq.CYCLE.val ≤ row.send.iss.val) (issHi : row.send.iss.val < seq.LIMIT.val)
+    (una : row.send.iss.val ≤ row.send.una.val) (ackMax : ack.val ≤ row.send.max.val)
+    (maxLim : row.send.max.val ≤ seq.LIMIT.val)
+    (congestion : CongestionWf row.congestion row.cc.cubic)
+    (valid : (RttProofs.config row.rtt_config).Valid) (bounded : (RttProofs.tcp row.rtt).Bounded)
+    (flight : row.send.max.val - row.send.una.val < 2 ^ UScalarTy.Usize.numBits)
+    (advancing : row.send.una.val < ack.val) :
+    row.incarnation.send.una = row.incarnation.send.iss →
+      ∃ (x : conn.Conn B E) (valid : (RttProofs.config x.incarnation.rtt_config).Valid),
+        x.incarnation.rtt_config = row.incarnation.rtt_config ∧
+        fictionet_core.rtt.Tcp.begin_data row.incarnation.rtt = ok x.incarnation.rtt ∧
+        AckRttObservation iR iM eR eM x seg.stamps ack next.incarnation.rtt valid := by
+  have copied : min ack.val (match row.send.fin with
+        | .None => seq.FAR.val | .Queued => seq.FAR.val | .Sent at' => at'.val) -
+      max row.send.una.val (row.send.iss.val + 1) < 2 ^ UScalarTy.Usize.numBits := by
+    have ackBound := Nat.min_le_left ack.val (match row.send.fin with
+      | .None => seq.FAR.val | .Queued => seq.FAR.val | .Sent at' => at'.val)
+    have startBound := Nat.le_max_left row.send.una.val (row.send.iss.val + 1)
+    omega
+  have chosen : ((row.send.una < ack) && (ack <= row.send.max)) = true := by
+    simp only [Bool.and_eq_true, decide_eq_true_eq]
+    exact ⟨advancing, ackMax⟩
+  obtain ⟨actual, actualRun, syn⟩ := advance_una_inner_syn_observation
+    iR iM eR eM lwB lwE row ack seg.stamps ece mask ring sack issLo issHi una advancing ackMax
+    maxLim congestion valid bounded copied
+  simp only [chosen, ↓reduceIte, actualRun] at run
+  obtain rfl := TcpLayerArrive.ok_inj run
+  exact syn
+
 /-- The retransmission clocks, the idle deadlines and the TIME-WAIT reopen flag after an
 advancing ACK on an ESTABLISHED row: `AdvanceUnaTimers` carried through `take_window`,
 `zwp_acked`, `arm_idle` and `after_ack`, the idle timer and its deadlines kept when idle is off,
@@ -736,6 +800,11 @@ private theorem accept_ack_stage_core
            tm.time_wait.val = min (r.now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
            tm.wake = tm.time_wait))) ∧
       arrive.Conn.after_ack iR iM eR eM r = ok (step, c') ∧
+      (c.incarnation.send.una = c.incarnation.send.iss → c.send.una.val < ack.val →
+        ∃ (x : conn.Conn B E) (valid : (RttProofs.config x.incarnation.rtt_config).Valid),
+          x.incarnation.rtt_config = c.incarnation.rtt_config ∧
+          fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok x.incarnation.rtt ∧
+          AckRttObservation iR iM eR eM x seg.stamps ack r.incarnation.rtt valid) ∧
       ColdMaskSound r ∧
       (r.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       CongestionWf r.congestion r.cc.cubic ∧
@@ -1377,6 +1446,15 @@ private theorem accept_ack_stage_core
       rcases h5_pa with h | h
       · exact Or.inl (h.trans h3_pa)
       · exact Or.inr h
+    have stageSyn (synEdge : c.incarnation.send.una = c.incarnation.send.iss)
+        (adv : c.send.una.val < ack.val) :
+        ∃ (x : conn.Conn B E) (valid : (RttProofs.config x.incarnation.rtt_config).Valid),
+          x.incarnation.rtt_config = c.incarnation.rtt_config ∧
+          fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok x.incarnation.rtt ∧
+          AckRttObservation iR iM eR eM x seg.stamps ack self6.incarnation.rtt valid :=
+      advancing_ack_stage_syn iR iM eR eM lwB lwE self2 acked ack seg ece_on _ hs3_ok
+        hcms2 hsend_buf hsk1_inv hiss_lo hiss_hi huna_ge hir.2 hmax_lim hwf2
+        hvalid hbound hflight_usize adv synEdge
     have stageKept (adv : c.send.una.val < ack.val) : AckKarnKept c self6 ack :=
       advancing_ack_stage_kept iR iM eR eM lwB lwE self2 acked ack seg ece_on _ hs3_ok
         hcms2 hsend_buf hsk1_inv hiss_lo hiss_hi huna_ge hir.2 hmax_lim hwf2
@@ -1388,7 +1466,7 @@ private theorem accept_ack_stage_core
       advancingObservation, fullHeldDeadline, advancingTimers,
       fun unacked => hna (hna' unacked), fun acked waiting => (hfa (hfa' acked)).1 (h3_st.trans waiting),
       fun acked closing => (hfa (hfa' acked)).2.1 (h3_st.trans closing)⟩,
-      haa, h6_cms, h5_def, h3_wf, h3_bd, h3_rcfg,
+      haa, stageSyn, h6_cms, h5_def, h3_wf, h3_bd, h3_rcfg,
       h3_bwf, h3_bcap, h3_sk, h3_skcap, h3_iss, h3_una, h3_max, h3_nxt,
       by rw [show self6.send.max_window = mw' from h3_mw]; exact hmw_val,
       h3_rcv, h3_now, h3_en, h3_ag, h3_tbs, h3_tml, h3_na, h3_id, h3_tsr,
@@ -1604,7 +1682,7 @@ private theorem accept_ack_sync_detail_spec
     obtain ⟨step, c', r, ⟨hrun_all, h3_st, -, h3_ow, h3_ao, h3_rep, h3_fin, h3_kao, baseAck,
         basePersist, ⟨baseTw, h3_twf, baseWake⟩, stageSame, stageDuplicate, stageObservation,
         stageHeld, stageTimers, -⟩,
-      haa, h6_cms, h5_def, h3_wf, h3_bd, h3_rcfg,
+      haa, -, h6_cms, h5_def, h3_wf, h3_bd, h3_rcfg,
       h3_bwf, h3_bcap, h3_sk, h3_skcap, h3_iss, h3_una, h3_max, h3_nxt, h_mw,
       h3_rcv, h3_now, h3_en, h3_ag, h3_tbs, h3_tml, h3_na, h3_id, h3_tsr,
       h3_las, h3_ls, h3_ad, h3_op, h3_isn, h3_pu, h3_bnd, h3_rst, h3_kam, h3_utm,
@@ -3746,6 +3824,113 @@ theorem arrive_ack_with_stage_detail_spec
     exact ⟨step, c', r, (wrapper synAck).trans hacc, facts⟩
 
 #print axioms arrive_ack_with_stage_detail_spec
+
+/-- **The RTT state after the ACK of our SYN** (RFC 6298 sections 2.1 to 2.5 and 5.7). On the
+rows of `accept_ack_stage_detail_spec`, an ACK with SND.UNA = ISS < SEG.ACK first ends the
+handshake's RTT state (`begin_data`), then observes the ACK's RTT sample, if any, on that row
+`x` (`AckRttObservation`); `after_ack` keeps it. -/
+theorem accept_ack_syn_observation_spec
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (seg : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack : U64)
+    (hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
+    (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
+              c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
+    (hcms : ColdMaskSound c)
+    (hsend_buf : RingWf lwB c.send_buffer)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
+    (huna_ge : c.send.iss.val ≤ c.send.una.val) (_huna_le_max : c.send.una.val ≤ c.send.max.val)
+    (hmax_lim : c.send.max.val ≤ seq.LIMIT.val) (huna_lim : c.send.una.val < seq.LIMIT.val)
+    (hrx_lim : c.recv.next.val < seq.LIMIT.val)
+    (hsh : c.agreed.send_shift.val ≤ 14)
+    (hwf : CongestionWf c.congestion c.cc.cubic)
+    (hvalid : (RttProofs.config c.rtt_config).Valid)
+    (hbound : (RttProofs.tcp c.rtt).Bounded)
+    (hflight_usize : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits) :
+    ∃ (step : arrive.Step) (c' : conn.Conn B E),
+      arrive.Conn.accept_ack iR iM eR eM c seg sack sack_len ack = ok (step, c') ∧
+      (c.incarnation.send.una = c.incarnation.send.iss → c.send.una.val < ack.val →
+        ∃ (x : conn.Conn B E) (valid : (RttProofs.config x.incarnation.rtt_config).Valid),
+          x.incarnation.rtt_config = c.incarnation.rtt_config ∧
+          fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok x.incarnation.rtt ∧
+          AckRttObservation iR iM eR eM x seg.stamps ack c'.incarnation.rtt valid) := by
+  obtain ⟨step, c', r, ⟨run, -⟩, haa, syn, -⟩ := accept_ack_stage_core iR iM eR eM lwB lwE c seg
+    sack sack_len ack hir hstate hcms hsend_buf hsacked hiss_lo hiss_hi huna_ge _huna_le_max hmax_lim
+    huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
+  refine ⟨step, c', run, fun synEdge adv => ?_⟩
+  rw [after_ack_rtt iR iM eR eM r haa]
+  exact syn synEdge adv
+
+#print axioms accept_ack_syn_observation_spec
+
+/-- **The RTT state after the ACK of our SYN, through `arrive_ack_with`**: as
+`accept_ack_syn_observation_spec`, after `ack_of_syn`, which writes only the send window and
+the cold mask. -/
+theorem arrive_ack_with_syn_observation_spec
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (seg : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack : U64)
+    (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
+    (hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
+    (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
+              c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
+    (hcms : ColdMaskSound c)
+    (hsend_buf : RingWf lwB c.send_buffer)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
+    (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
+    (hmax_lim : c.send.max.val ≤ seq.LIMIT.val) (huna_lim : c.send.una.val < seq.LIMIT.val)
+    (hrx_lim : c.recv.next.val < seq.LIMIT.val)
+    (hsh : c.agreed.send_shift.val ≤ 14)
+    (hwf : CongestionWf c.congestion c.cc.cubic)
+    (hvalid : (RttProofs.config c.rtt_config).Valid)
+    (hbound : (RttProofs.tcp c.rtt).Bounded)
+    (hflight_usize : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits) :
+    ∃ (step : arrive.Step) (c' : conn.Conn B E),
+      arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c') ∧
+      (c.incarnation.send.una = c.incarnation.send.iss → c.send.una.val < ack.val →
+        ∃ (x : conn.Conn B E) (valid : (RttProofs.config x.incarnation.rtt_config).Valid),
+          x.incarnation.rtt_config = c.incarnation.rtt_config ∧
+          fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok x.incarnation.rtt ∧
+          AckRttObservation iR iM eR eM x seg.stamps ack c'.incarnation.rtt valid) := by
+  have hlim62 : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  obtain ⟨low, lowRun, lowVal⟩ := seq_sub0_spec c.send.una c.send.max_window
+  have inside : ((ack < low) || (ack > c.send.max)) = false := by
+    have below : ¬ ack < low := by
+      change ¬ ack.val < low.val
+      omega
+    have above : ¬ ack > c.send.max := by
+      change ¬ c.send.max.val < ack.val
+      omega
+    simp [below, above]
+  have notSynReceived : c.state ≠ .SynReceived := by
+    rcases hstate with h | h | h | h | h | h <;> rw [h] <;> intro e <;> cases e
+  obtain ⟨wrapper, initial⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
+    iR iM eR eM c seg sack sack_len ack low lifted lowRun inside notSynReceived
+  by_cases synAck : c.send.una = c.send.iss ∧ c.send.una.val < ack.val
+  · obtain ⟨pos, hpos, -⟩ := ok_of_spec (lift_seq_spec c.recv.next seg.seq (by omega))
+    obtain ⟨wnd, hwnd, -⟩ :=
+      TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec seg.window c.agreed.send_shift hsh
+    obtain ⟨cm, -, -, hcms1, hrun⟩ := initial synAck wnd pos hpos hwnd
+    set mw : U64 := if wnd > c.send.max_window then wnd else c.send.max_window with hmw
+    have hmwv : mw.val = max c.send.max_window.val wnd.val :=
+      TcpLayerTopCloseArriveAckOfSynSpec.max_if_val wnd c.send.max_window
+    have hir1 : c.send.una.val - mw.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
+      have := hir.1; omega
+    obtain ⟨step, c', hacc, syn⟩ :=
+      accept_ack_syn_observation_spec iR iM eR eM lwB lwE
+        { c with incarnation.cold_mask := cm, incarnation.send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } }
+        seg sack sack_len ack hir1 hstate hcms1 hsend_buf hsacked hiss_lo hiss_hi huna_ge
+        huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
+    exact ⟨step, c', hrun.trans hacc, syn⟩
+  · obtain ⟨step, c', hacc, -⟩ :=
+      accept_ack_syn_observation_spec iR iM eR eM lwB lwE c seg sack sack_len ack hir hstate hcms
+        hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim huna_lim hrx_lim hsh hwf
+        hvalid hbound hflight_usize
+    exact ⟨step, c', (wrapper synAck).trans hacc, fun synEdge adv => absurd ⟨synEdge, adv⟩ synAck⟩
+
+#print axioms arrive_ack_with_syn_observation_spec
 
 end SyncAck
 

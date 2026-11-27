@@ -1275,6 +1275,58 @@ fn only_the_first_crossed_syn_ack_negotiates() {
     assert_eq!(row.agreed.stamps, fictionet_layer_tcp::Stamps::Off);
 }
 
+/// RFC 7323 section 3.2: Timestamps are on only when both SYNs carried
+/// TSopt. A SET Timestamps in the crossing SYN-RECEIVED, after this end's
+/// SYN has gone, changes the next handshake only: the crossed SYN,ACK is
+/// judged by the offer this end's SYN carried. Each case, with or without
+/// this end's SYN,ACK going out between the SET and the crossed SYN,ACK.
+#[test]
+fn timestamp_setting_in_crossing_syn_received_keeps_the_sent_offer() {
+    for offered in [false, true] {
+        for syn_ack_sent in [false, true] {
+            let mut a = made(1, 4 * 65536, 7);
+            a.connect(0, a_ends(), 0).unwrap();
+            set_timestamp_offer(&mut a, 0, offered);
+            let got = drain(&mut a, 0);
+            assert_eq!(got.len(), 1);
+            assert_eq!(got[0].0.options.timestamps.is_some(), offered);
+            let iss = got[0].0.fields.sequence;
+            let irs = 5000;
+            let syn = bytes_of(&B_TO_A, &from_b(irs, 0, F_SYN, Summary::absent()), &[]);
+            assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 1), Arrived::Row(0));
+            assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
+            set_timestamp_offer(&mut a, 1, !offered);
+            if syn_ack_sent {
+                let ours = drain(&mut a, 1);
+                assert_eq!(ours.len(), 1);
+                assert_eq!(ours[0].0.fields.flags & (F_SYN | F_ACK), F_SYN | F_ACK);
+                assert!(ours[0].0.options.timestamps.is_none());
+            }
+            let options = Summary {
+                timestamps: Some(segment::Timestamps { value: 77, echo: 0 }),
+                ..Summary::absent()
+            };
+            let syn_ack = bytes_of(
+                &B_TO_A,
+                &from_b(irs, iss.wrapping_add(1), F_SYN | F_ACK, options),
+                &[],
+            );
+            assert_eq!(a.take(&B_TO_A, &syn_ack, Syns::Taken, 2), Arrived::Row(0));
+            let row = &a.rows[0];
+            assert_eq!(
+                row.incarnation.agreed.stamps,
+                if offered {
+                    fictionet_layer_tcp::Stamps::On
+                } else {
+                    fictionet_layer_tcp::Stamps::Off
+                },
+                "offered {offered}, SYN,ACK sent {syn_ack_sent}",
+            );
+            assert_eq!(row.settings.offer_timestamps, !offered);
+        }
+    }
+}
+
 /// B in SYN-RECEIVED from a SYN with Timestamps and Window Scale, its
 /// SYN,ACK chosen (the ISS seated) and held by the layer below. Answers B,
 /// its seated ISS and A's ISN.
