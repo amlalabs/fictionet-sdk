@@ -489,7 +489,7 @@ theorem aogw_ack_with_text {B E : Type}
           c'.state = textOutput.state ∧
           (TcpLayerTopInv.ColdMaskSound textOutput → TcpLayerTopInv.ColdMaskSound c') ∧
           c'.recv = textOutput.recv ∧ c'.recv_buffer = textOutput.recv_buffer ∧
-          c'.early = textOutput.early) := by
+          c'.early = textOutput.early ∧ c'.recv_cold.early_fin = textOutput.recv_cold.early_fin) := by
   aogw_to_ack
   try rw [ite_t hya] at h
   obtain ⟨⟨step, c2⟩, hstep, h⟩ := bind_ok_inv h
@@ -582,14 +582,15 @@ theorem aogw_ack_with_text {B E : Type}
     have posted : c7.timers.retransmit = c6.timers.retransmit ∧
         c7.now = c6.now ∧ c7.rtt = c6.rtt ∧ c7.incarnation.state = c6.incarnation.state ∧
         (TcpLayerTopInv.ColdMaskSound c6 → TcpLayerTopInv.ColdMaskSound c7) ∧
-        c7.recv = c6.recv ∧ c7.recv_buffer = c6.recv_buffer ∧ c7.early = c6.early := by
+        c7.recv = c6.recv ∧ c7.recv_buffer = c6.recv_buffer ∧ c7.early = c6.early ∧
+        c7.recv_cold.early_fin = c6.recv_cold.early_fin := by
       split at hposted
       · rw [← ok_inj hposted]
-        exact ⟨rfl, rfl, rfl, rfl, id, rfl, rfl, rfl⟩
+        exact ⟨rfl, rfl, rfl, rfl, id, rfl, rfl, rfl, rfl⟩
       · cases hs : c6.incarnation.state <;>
           simp only [hs, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hposted <;>
           rw [← ok_inj hposted] <;>
-          refine ⟨rfl, rfl, rfl, rfl, ?_, rfl, rfl, rfl⟩ <;>
+          refine ⟨rfl, rfl, rfl, rfl, ?_, rfl, rfl, rfl, rfl⟩ <;>
           intro sound <;>
           simpa only [TcpLayerTopInv.ColdMaskSound, TcpLayerTopInv.coldTx, TcpLayerTopInv.coldRx,
             conn.Conn.state, hs] using sound
