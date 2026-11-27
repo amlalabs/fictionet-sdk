@@ -412,6 +412,49 @@ theorem classify_general_with (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     · exact classify_checked rb key net lwB lwE env t bts arv hseg ht hrecv hdisc hnc hce h
         hr' (Bool.eq_false_iff.mpr hm)
 
+/-- The ACK check on an established row proceeds to receive processing
+when the selected ACK advances within the sent sequence range. -/
+theorem established_advancing_ack_go
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
+    {ack : U64}
+    (env : OpenEnv lwB lwE c a p rs) (established : c.state = .Established)
+    (lift : seq.lift_seq c.send.una sg.ack = ok ack)
+    (advancing : c.send.una.val < ack.val) (sent : ack.val ≤ c.send.max.val) :
+    ∃ afterAck, arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sackLen = ok (.Go, afterAck) ∧
+      afterAck.state = .Established ∧ afterAck.send.una = ack ∧ afterAck.recv = c.recv := by
+  have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with bits | bits <;> rw [bits] <;> omega
+  obtain ⟨selected, step, afterAck, run, read, _, inside⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec iR iM eR eM lwB lwE
+      c sg sack sackLen env.state env.cold env.send_buf env.sacked env.iss_lo
+      (env.iss_le_una.trans_lt (env.una_le_max.trans_lt env.max_lim))
+      env.iss_le_una env.una_le_max env.max_lim.le (env.una_le_max.trans_lt env.max_lim)
+      env.next_lim env.send_shift env.cong env.rtt_valid env.rtt_bounded flight
+  rw [lift] at read
+  obtain rfl := TcpLayerArrive.ok_inj read
+  have lower := (Nat.sub_le c.send.una.val c.send.max_window.val).trans advancing.le
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, una, _, _, _, recv, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, after⟩ := inside ⟨lower, sent⟩
+  have goAndState : step = .Go ∧ afterAck.state = c.state := by
+    by_cases finished : (match c.send.fin with
+      | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
+      | _ => false) = true
+    · have other := (after.2 finished).2.2.2
+      obtain ⟨go, state, _⟩ := other (by rw [established]; intro h; cases h)
+        (by rw [established]; intro h; cases h) (by rw [established]; intro h; cases h)
+      exact ⟨go, state⟩
+    · obtain ⟨go, state, _⟩ := after.1 (Bool.eq_false_iff.mpr finished)
+      exact ⟨go, state⟩
+  exact ⟨afterAck, goAndState.1 ▸ run, goAndState.2.trans established,
+    una.trans (ite_eq_left advancing), recv⟩
+
+#print axioms established_advancing_ack_go
+
 /-- The actual advancing ACK continuation retains its timer up to text processing. -/
 theorem ack_stage_text_retransmit_with_frame
     {c afterAck final : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
