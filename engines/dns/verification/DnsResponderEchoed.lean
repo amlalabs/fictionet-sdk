@@ -504,4 +504,125 @@ theorem echo_common (MI : responder.Memory M Z R B O S X) (self : responder.Serv
     hkind, hclass, hn, hs, s, back, hm, len1, s1, hexp, len, self', out', hfin, hfr, hol, hw, hfits, hsend,
     hrcv, hlenE⟩
 
+theorem doOf_eq (Q : responder.read.Query) (op : responder.read.Opt) (h : Q.opt = some op) :
+    doOf Q = (op.ttl.val / 2 ^ 15 % 2 == 1) := by
+  simp [doOf, h]
+
+/-- RFC 6891 6.1.3: to a standard query that decodes with QR clear and one
+question, whose OPT asks for a VERSION other than 0, `Server::answer`
+replies BADVERS with the question (and OPT, VERSION 0), changing only the
+frame; the reply serves the query for every responder reading as
+`Dns.decodeLenient` does, offering no recursion and implementing QUERY. -/
+theorem answer_badvers_echo (MI : responder.Memory M Z R B O S X) (self : responder.Server M Z R B O S X)
+    (on : responder.Transport) (query out : Slice U8) (ask : responder.Ask)
+    (hlaw : DnsResponderArena.MemoryLawful MI)
+    (st0 : Slice U8) (hst0 : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage = ok st0)
+    (hstl : 262 ≤ st0.length) (hmax0 : st0.length + 65600 ≤ Usize.max)
+    (hrows1 : ∀ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref self.arenas.sections = ok rows →
+      1 ≤ rows.length)
+    (hsec : ∃ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref self.arenas.sections = ok rows)
+    (hout : 65535 ≤ out.length) (hout' : out.length + 65600 ≤ Usize.max)
+    (hmax : query.val.length + 65600 ≤ Usize.max)
+    (m : Dns.Message) (hd : Dns.decodeLenient (wireOf query.val) = .ok m)
+    (hqr : m.header.qr = false) (hop : m.header.opcode.val = 0) (q : Dns.Question) (hq : m.question = [q])
+    (hbad : ∃ o, m.opt? = some o ∧ o.version.val ≠ 0) :
+    ∃ o self' out', responder.resolve.Server.answer MI self on query out ask = ok (o, self', out') ∧
+      DnsResponderBare.Frame MI self self' ∧ out'.length = out.length ∧
+      ∀ (p : Dns.Run.Responder) (t : Dns.Transport), p.opq = true → p.recursionAvailable = false →
+        p.supportedOpcode m.header.opcode = true →
+        AnswerServes p t (wireOf query.val) o out' := by
+  obtain ⟨o0, ho0, hv0⟩ := hbad
+  have hbv : responder.write.BADVERS.val = Dns.Rcode.badVers := by
+    unfold responder.write.BADVERS Dns.Rcode.badVers; rfl
+  obtain ⟨Q, asked, hread, hid, hfl, h12, hqr8, hopQ, hW, hqd, hfirst, hkind, hclass, hn, hs, s, back, hm,
+      len1, s1, hexp, len, self', out', hfin, hfr, hol, hw, hfits, hsend, hrcv, hlenE⟩ :=
+    echo_common MI self on query out hlaw st0 hst0 hstl hmax0 hrows1 hsec hout hout' hmax m hd hqr hop q hq
+      responder.write.BADVERS (Or.inr ⟨hbv, o0, ho0⟩)
+  have hroute := echo_route MI self on query out ask Q asked h12 hqr8 hread hopQ hW hqd hfirst s back hm
+    len1 s1 hexp
+  obtain ⟨-, op, hQo, -, hver, hdo⟩ := hs o0 ho0
+  have hvok : versionOk Q = false := by
+    simp only [versionOk, hQo, beq_eq_false_iff_ne, ne_eq]
+    rw [hver]; exact hv0
+  rw [hvok] at hroute
+  simp only [Bool.false_eq_true, ↓reduceIte] at hroute
+  refine ⟨.Reply len, self', out', by rw [hroute]; exact hfin, hfr, hol, fun p t hopq hra hsup => ?_⟩
+  refine echo_served p hopq hra t query m hd hqr Q hid hfl q hq self.config.udp_payload responder.write.BADVERS
+    hfits hsend len out' hw (by omega) (by rw [hrcv, hbv]; decide) ?_ ?_ ?_ ?_
+  · intro h; rw [h] at ho0; cases ho0
+  · intro o ho
+    rw [ho0] at ho; cases ho
+    exact ⟨by simp [hQo], by rw [doOf_eq Q op hQo]; exact hdo, ⟨fun _ => by rw [hrcv, hbv], fun _ => hv0⟩⟩
+  · intro h; rw [hsup] at h; cases h
+  · intro _ _ hall; exact absurd (hall o0 ho0) hv0
+
+/-- RFC 1034 4.3.5, "The AXFR may cause an error, such as refused": to a
+standard query that decodes with QR clear and one question of QTYPE AXFR or
+IXFR, with EDNS VERSION 0 or no OPT, `Server::answer` replies REFUSED with the
+question and AA clear (`TransferRefusal`), changing only the frame; the reply
+serves the query for every responder reading as `Dns.decodeLenient` does,
+offering no recursion and implementing QUERY. -/
+theorem answer_refused_transfer (MI : responder.Memory M Z R B O S X) (self : responder.Server M Z R B O S X)
+    (on : responder.Transport) (query out : Slice U8) (ask : responder.Ask)
+    (hlaw : DnsResponderArena.MemoryLawful MI)
+    (st0 : Slice U8) (hst0 : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage = ok st0)
+    (hstl : 262 ≤ st0.length) (hmax0 : st0.length + 65600 ≤ Usize.max)
+    (hrows1 : ∀ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref self.arenas.sections = ok rows →
+      1 ≤ rows.length)
+    (hsec : ∃ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref self.arenas.sections = ok rows)
+    (hout : 65535 ≤ out.length) (hout' : out.length + 65600 ≤ Usize.max)
+    (hmax : query.val.length + 65600 ≤ Usize.max)
+    (m : Dns.Message) (hd : Dns.decodeLenient (wireOf query.val) = .ok m)
+    (hqr : m.header.qr = false) (hop : m.header.opcode.val = 0) (q : Dns.Question) (hq : m.question = [q])
+    (hver0 : ∀ o, m.opt? = some o → o.version.val = 0)
+    (hxfr : q.qtype.val = 251 ∨ q.qtype.val = 252) :
+    ∃ o self' out', responder.resolve.Server.answer MI self on query out ask = ok (o, self', out') ∧
+      DnsResponderBare.Frame MI self self' ∧ out'.length = out.length ∧
+      ∀ (p : Dns.Run.Responder) (t : Dns.Transport), p.opq = true → p.recursionAvailable = false →
+        p.supportedOpcode m.header.opcode = true →
+        AnswerServes p t (wireOf query.val) o out' := by
+  have hrf : responder.write.REFUSED.val = Dns.Rcode.refused := by
+    unfold responder.write.REFUSED Dns.Rcode.refused; rfl
+  obtain ⟨Q, asked, hread, hid, hfl, h12, hqr8, hopQ, hW, hqd, hfirst, hkind, hclass, hn, hs, s, back, hm,
+      len1, s1, hexp, len, self', out', hfin, hfr, hol, hw, hfits, hsend, hrcv, hlenE⟩ :=
+    echo_common MI self on query out hlaw st0 hst0 hstl hmax0 hrows1 hsec hout hout' hmax m hd hqr hop q hq
+      responder.write.REFUSED (Or.inl (by rw [hrf]; decide))
+  have hroute := echo_route MI self on query out ask Q asked h12 hqr8 hread hopQ hW hqd hfirst s back hm
+    len1 s1 hexp
+  have hvok : versionOk Q = true := by
+    cases hQo : Q.opt with
+    | none => simp [versionOk, hQo]
+    | some op =>
+      cases ho : m.opt? with
+      | none => rw [(hn ho).2] at hQo; cases hQo
+      | some o =>
+        obtain ⟨-, op', hQo', -, hver, -⟩ := hs o ho
+        rw [hQo] at hQo'; cases hQo'
+        have h0 := hver0 o ho
+        simp only [versionOk, hQo, beq_iff_eq]
+        rw [hver, h0]
+  have hk : asked.kind.val = 251 ∨ asked.kind.val = 252 := by rw [hkind]; exact hxfr
+  rw [hvok] at hroute
+  simp only [↓reduceIte, hk] at hroute
+  refine ⟨.Reply len, self', out', by rw [hroute]; exact hfin, hfr, hol, fun p t hopq hra hsup => ?_⟩
+  have haa : (echoMsg self.config.udp_payload Q responder.write.REFUSED q).header.aa = false := by
+    have hid' : Q.id.val < 2 ^ 16 := by scalar_tac
+    obtain ⟨-, -, -, a4, -⟩ := header_of Q.id.val (flagsAT Q.flags.val responder.write.REFUSED.val false false)
+      hid' (flagsAT_lt _ _ _ _)
+    simp only [echoMsg, hdrOf, DnsResponderTrunc.reply]
+    rw [a4, fa_aa]; rfl
+  refine echo_served p hopq hra t query m hd hqr Q hid hfl q hq self.config.udp_payload responder.write.REFUSED
+    hfits hsend len out' hw (by omega) (by rw [hrcv, hrf]; decide) ?_ ?_ ?_ ?_
+  · intro h; rw [(hn h).2]; rfl
+  · intro o ho
+    obtain ⟨hpres, op, hQo, -, hver, hdo⟩ := hs o ho
+    refine ⟨by simp [hQo], by rw [doOf_eq Q op hQo]; exact hdo, ⟨fun h => absurd (hver0 o ho) h, fun h => ?_⟩⟩
+    rw [hrcv, hrf] at h; exact absurd h (by decide)
+  · intro h; rw [hsup] at h; cases h
+  · intro _ _ _ hT
+    have hx : q.qtype.val = Dns.RRType.axfr ∨ q.qtype.val = 251 := by
+      have : Dns.RRType.axfr = 252 := rfl
+      omega
+    exact absurd ⟨⟨q, by rw [hq]; simp, hx⟩, by rw [hrcv, hrf], haa⟩ hT
+
 end DnsResponderEchoed
