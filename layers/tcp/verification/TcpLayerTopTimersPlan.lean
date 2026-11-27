@@ -867,7 +867,7 @@ theorem plan_new_total (row : conn.Conn B E)
   · simp only [hu0, ↓reduceIte]
     exact planNewBody_total iR iM eR eM row u hiss hnext hwin hu2 hmss
 
-private theorem lost_edge_loop_total (rows : Slice assemble.Run) (len : Usize) (mss : U64)
+private theorem lost_edge_loop_total (rows : Slice assemble.Run) (len : Usize) (mss dropped : U64)
     (lo hi : Nat)
     (hRuns : TcpLayerSackInv.SliceRunsOk rows.val len.val lo hi)
     (hmss : mss.val ≤ 65535)
@@ -875,7 +875,7 @@ private theorem lost_edge_loop_total (rows : Slice assemble.Run) (len : Usize) (
     ∀ (fuel : Nat) (above_bytes above_runs : U64) (i : Usize),
       i.val ≤ fuel → i.val ≤ len.val →
       above_bytes.val ≤ 2 * mss.val → above_runs.val < 3 →
-      ∃ e, assemble.lost_edge_loop rows mss above_bytes above_runs i = ok e ∧ e.val ≤ hi := by
+      ∃ e, assemble.lost_edge_loop rows mss dropped above_bytes above_runs i = ok e ∧ e.val ≤ hi := by
   intro fuel
   induction fuel with
   | zero =>
@@ -904,10 +904,14 @@ private theorem lost_edge_loop_total (rows : Slice assemble.Run) (len : Usize) (
       have hab_b : ab.val + i2.val ≤ UScalar.max .U64 := by rw [hm_u64]; omega
       obtain ⟨ab1, hab1, hab1v⟩ := ok_of_spec (UScalar.add_spec (x := ab) (y := i2) hab_b)
       have hab1v' : ab1.val = ab.val + i2.val := by simpa using hab1v
-      have har_b : ar.val + (1#u64).val ≤ UScalar.max .U64 := by
-        rw [hm_u64]; change ar.val + 1 ≤ 18446744073709551615; omega
-      obtain ⟨ar1, har1, har1v⟩ := ok_of_spec (UScalar.add_spec (x := ar) (y := 1#u64) har_b)
-      have har1v' : ar1.val = ar.val + 1 := by simpa using har1v
+      have runCount : ∃ ar1, (if dropped ≤ run.start then ar + 1#u64 else ok ar) = ok ar1 := by
+        by_cases kept : dropped ≤ run.start
+        · have har_b : ar.val + (1#u64).val ≤ UScalar.max .U64 := by
+            rw [hm_u64]; change ar.val + 1 ≤ 18446744073709551615; omega
+          obtain ⟨ar1, added, _⟩ := ok_of_spec (UScalar.add_spec (x := ar) (y := 1#u64) har_b)
+          exact ⟨ar1, by simpa only [kept, ↓reduceIte] using added⟩
+        · exact ⟨ar, by simp only [kept, ↓reduceIte]⟩
+      obtain ⟨ar1, har1⟩ := runCount
       by_cases h3 : ar1.val ≥ 3
       · have h3' : ar1 >= 3#u64 := h3
         refine ⟨run.start, ?_, by omega⟩
@@ -942,7 +946,7 @@ theorem lost_edge_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
   rw [lwE.as_ref, bind_ok]
   have hok := TcpLayerSackInv.runsInv_to_sliceRunsOk hsack
   exact lost_edge_loop_total (lwE.view row.sacked.rows) row.sacked.len row.incarnation.congestion.mss
-    row.incarnation.send.una.val row.incarnation.send.max.val hok hmss hspan
+    row.sacked.dropped row.incarnation.send.una.val row.incarnation.send.max.val hok hmss hspan
     row.sacked.len.val 0#u64 0#u64 row.sacked.len (le_refl _) (le_refl _) (Nat.zero_le _) (by decide)
 
 private theorem first_hole_loop_total (rows : Slice assemble.Run) (len : Usize) (mx : U64)
