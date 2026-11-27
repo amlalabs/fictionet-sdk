@@ -1231,23 +1231,18 @@ structure TwStayRel {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (now1 : U64)
       c'.keep_alive_from = row.keep_alive_from ∧ c'.keep_alive_owed = row.keep_alive_owed)
   /-- Every `.replyAck` arrival leaves an ACK owed on the row. -/
   ack_owed_reply : x.d.action = .replyAck → c'.ack_owed = true
-  /-- A processed segment outside the window with length (the zero-window allowance)
-  leaves an ACK owed. -/
-  ack_owed_text : x.d.action = .process → x.d.verdict = .outsideWindow → 0 < x.seg.segLen →
-    c'.ack_owed = true
+  /-- A processed segment outside the window (the zero-window allowance), with length or
+  without, leaves an ACK owed (RFC 9293 section 3.10.7.4). -/
+  ack_owed_outside : x.d.action = .process → x.d.verdict = .outsideWindow → c'.ack_owed = true
   /-- ECN-Echo after the arrival: set by an honored CE mark; cleared by a processed CWR on an
-  ECN row; otherwise the row's, except that the Rust also sets it for a CE mark on a segment
-  RFC 3168 section 6.1.5 has the receiver ignore (out of the window) or RFC 9293 drops
-  (no ACK). -/
+  ECN row; otherwise the row's (a CE mark the receiver does not accept sets nothing,
+  RFC 3168 section 6.1.3). -/
   ecn_ece : (x.d.ceHonored = true ∧ c'.ecn.ece_owed = true) ∨
     (x.d.ceHonored = false ∧ x.d.action = .process ∧ x.seg.header.flags.cwr = true ∧
       row.agreed.ecn = conn.Ecn.On ∧ c'.ecn.ece_owed = false) ∨
     (x.d.ceHonored = false ∧
       ¬ (x.d.action = .process ∧ x.seg.header.flags.cwr = true ∧ row.agreed.ecn = conn.Ecn.On) ∧
-      c'.ecn.ece_owed = row.ecn.ece_owed) ∨
-    (x.d.ceHonored = false ∧
-      (x.d.action = .dropSilent ∧ x.seg.header.flags.ack = false ∨
-        x.d.action = .process ∧ x.d.inWindow = false) ∧ c'.ecn.ece_owed = true)
+      c'.ecn.ece_owed = row.ecn.ece_owed)
 
 /-- Unified post-state summary for exact-seq `<RST>` in `TIME-WAIT`
 (`x.d.action = .reset`). -/
@@ -1379,23 +1374,18 @@ private structure TwStayPre {Bf Rn : Type} (row c2 : conn.Conn Bf Rn) (now1 : U6
       c2.keep_alive_from = row.keep_alive_from ∧ c2.keep_alive_owed = row.keep_alive_owed)
   /-- Every `.replyAck` arrival leaves an ACK owed on the row. -/
   ack_owed_reply : x.d.action = .replyAck → c2.ack_owed = true
-  /-- A processed segment outside the window with length (the zero-window allowance)
-  leaves an ACK owed. -/
-  ack_owed_text : x.d.action = .process → x.d.verdict = .outsideWindow → 0 < x.seg.segLen →
-    c2.ack_owed = true
+  /-- A processed segment outside the window (the zero-window allowance), with length or
+  without, leaves an ACK owed (RFC 9293 section 3.10.7.4). -/
+  ack_owed_outside : x.d.action = .process → x.d.verdict = .outsideWindow → c2.ack_owed = true
   /-- ECN-Echo after the arrival: set by an honored CE mark; cleared by a processed CWR on an
-  ECN row; otherwise the row's, except that the Rust also sets it for a CE mark on a segment
-  RFC 3168 section 6.1.5 has the receiver ignore (out of the window) or RFC 9293 drops
-  (no ACK). -/
+  ECN row; otherwise the row's (a CE mark the receiver does not accept sets nothing,
+  RFC 3168 section 6.1.3). -/
   ecn_ece : (x.d.ceHonored = true ∧ c2.ecn.ece_owed = true) ∨
     (x.d.ceHonored = false ∧ x.d.action = .process ∧ x.seg.header.flags.cwr = true ∧
       row.agreed.ecn = conn.Ecn.On ∧ c2.ecn.ece_owed = false) ∨
     (x.d.ceHonored = false ∧
       ¬ (x.d.action = .process ∧ x.seg.header.flags.cwr = true ∧ row.agreed.ecn = conn.Ecn.On) ∧
-      c2.ecn.ece_owed = row.ecn.ece_owed) ∨
-    (x.d.ceHonored = false ∧
-      (x.d.action = .dropSilent ∧ x.seg.header.flags.ack = false ∨
-        x.d.action = .process ∧ x.d.inWindow = false) ∧ c2.ecn.ece_owed = true)
+      c2.ecn.ece_owed = row.ecn.ece_owed)
 
 /-- The CE mark is applied inside the arrival (`arrive_open_general_with`), so the
 stay summary follows from `TwStayPre` once an honored CE mark is known to have set
@@ -1433,7 +1423,7 @@ private theorem TwStayPre.to_rel {Bf Rn : Type}
     persist_eq_or_far := hp.persist_eq_or_far, tw_exact := hp.tw_exact,
     idle_far := hp.idle_far, wake_eq := hp.wake_eq, times_le := hp.times_le,
     probe_answered := hp.probe_answered, rx_ack := hp.rx_ack, alive := hp.alive,
-    ack_owed_reply := hp.ack_owed_reply, ack_owed_text := hp.ack_owed_text, ecn_ece := hp.ecn_ece }
+    ack_owed_reply := hp.ack_owed_reply, ack_owed_outside := hp.ack_owed_outside, ecn_ece := hp.ecn_ece }
 
 /-- Shared invariant fields between two `TimeWait` `Conn` states across any non-reset
 branch of `arrive_open_general` (everything except `owes`, `ack_owed`, `changed`,
@@ -2066,17 +2056,13 @@ private theorem tw_mk_stay_gen {Bf Rn : Type}
         c2.probes_unanswered = c1.probes_unanswered ∧ c2.last_heard = c1.last_heard ∧
         c2.keep_alive_from = c1.keep_alive_from ∧ c2.keep_alive_owed = c1.keep_alive_owed))
     (hao_r : x.d.action = .replyAck → c2.ack_owed = true)
-    (hao_t : x.d.action = .process → x.d.verdict = .outsideWindow → 0 < x.seg.segLen →
-      c2.ack_owed = true)
+    (hao_t : x.d.action = .process → x.d.verdict = .outsideWindow → c2.ack_owed = true)
     (hecn2 : (x.d.ceHonored = true ∧ c2.ecn.ece_owed = true) ∨
       (x.d.ceHonored = false ∧ x.d.action = .process ∧ x.seg.header.flags.cwr = true ∧
         row.agreed.ecn = conn.Ecn.On ∧ c2.ecn.ece_owed = false) ∨
       (x.d.ceHonored = false ∧
         ¬ (x.d.action = .process ∧ x.seg.header.flags.cwr = true ∧ row.agreed.ecn = conn.Ecn.On) ∧
-        c2.ecn.ece_owed = c1.ecn.ece_owed) ∨
-      (x.d.ceHonored = false ∧
-        (x.d.action = .dropSilent ∧ x.seg.header.flags.ack = false ∨
-          x.d.action = .process ∧ x.d.inWindow = false) ∧ c2.ecn.ece_owed = true)) :
+        c2.ecn.ece_owed = c1.ecn.ece_owed)) :
     TwStayPre row c2 now1 inc x :=
   { state := hcore.state.trans hc1_pres.state,
     now := hcore.now.trans hc1_pres.now,
@@ -2153,9 +2139,9 @@ private theorem tw_mk_stay_gen {Bf Rn : Type}
         h1.trans hc1_step.same.1, h2.trans hc1_step.same.2.1, h3.trans hc1_step.same.2.2.1,
         h4.trans hc1_step.same.2.2.2.1⟩),
     ack_owed_reply := hao_r,
-    ack_owed_text := fun hp hv hl => hao_t hp hv hl,
-    ecn_ece := hecn2.imp id (Or.imp id (Or.imp (fun ⟨h0, h1, h2⟩ =>
-      ⟨h0, h1, h2.trans hc1_pres.ecn_ece⟩) id)) }
+    ack_owed_outside := hao_t,
+    ecn_ece := hecn2.imp id (Or.imp id (fun ⟨h0, h1, h2⟩ =>
+      ⟨h0, h1, h2.trans hc1_pres.ecn_ece⟩)) }
 
 /-- The ordinary slot observations suffice for a stale receive that leaves the
 ticked TIME-WAIT row untouched. -/
@@ -2249,8 +2235,8 @@ theorem timeWait_silent_stay {Bf Rn : Type}
     (Or.inr ⟨notProcess, rfl, rfl⟩)
     (Or.inr ⟨fun process => (notProcess process).elim, rfl, rfl, rfl, rfl⟩)
     (fun reply => by rw [silent] at reply; cases reply)
-    (fun process _ _ => (notProcess process).elim)
-    (Or.inr (Or.inr (Or.inl ⟨quietCe, fun p => notProcess p.1, rfl⟩)))
+    (fun process _ => (notProcess process).elim)
+    (Or.inr (Or.inr ⟨quietCe, fun p => notProcess p.1, rfl⟩))
   exact pre.to_rel (fun mark => by rw [quietCe] at mark; cases mark)
 
 private theorem tw_mk_stay {Bf Rn : Type}
@@ -2315,7 +2301,7 @@ private theorem tw_mk_stay {Bf Rn : Type}
     (Or.inr ⟨fun h => absurd h hnp, hcore.probes_unanswered, hcore.last_heard, hcore.keep_alive_from,
       hcore.keep_alive_owed⟩)
     hao_r (fun h => absurd h hnp)
-    (Or.inr (Or.inr (Or.inl ⟨by cases act <;> simp_all [twMkRx, twCeHon], fun h => hnp h.1, he_ec_eq⟩)))
+    (Or.inr (Or.inr ⟨by cases act <;> simp_all [twMkRx, twCeHon], fun h => hnp h.1, he_ec_eq⟩))
 
 private theorem tw_branch_rej {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -2985,10 +2971,7 @@ private theorem tw_go_ecn {Bf Rn : Type} {row c1 c4 c5 : conn.Conn Bf Rn}
       segSpec.header.flags.cwr = true ∧ row.agreed.ecn = conn.Ecn.On ∧ c5.ecn.ece_owed = false) ∨
     (twCeHon row dg segSpec .process = false ∧
       ¬ (RxAction.process = .process ∧ segSpec.header.flags.cwr = true ∧ row.agreed.ecn = conn.Ecn.On) ∧
-      c5.ecn.ece_owed = c1.ecn.ece_owed) ∨
-    (twCeHon row dg segSpec .process = false ∧
-      (RxAction.process = .dropSilent ∧ segSpec.header.flags.ack = false ∨
-        RxAction.process = .process ∧ twInWin row segSpec = false) ∧ c5.ecn.ece_owed = true) := by
+      c5.ecn.ece_owed = c1.ecn.ece_owed) := by
   rw [hag4] at hece
   unfold twCeHon
   rw [hrst, hcwr]
@@ -3335,10 +3318,7 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
           segSpec.header.flags.cwr = true ∧ row.agreed.ecn = conn.Ecn.On ∧ c2'.ecn.ece_owed = false) ∨
         (twCeHon row dg segSpec .process = false ∧
           ¬ (RxAction.process = .process ∧ segSpec.header.flags.cwr = true ∧ row.agreed.ecn = conn.Ecn.On) ∧
-          c2'.ecn.ece_owed = c1.ecn.ece_owed) ∨
-        (twCeHon row dg segSpec .process = false ∧
-          (RxAction.process = .dropSilent ∧ segSpec.header.flags.ack = false ∨
-            RxAction.process = .process ∧ twInWin row segSpec = false) ∧ c2'.ecn.ece_owed = true) := by
+          c2'.ecn.ece_owed = c1.ecn.ece_owed) := by
       intro c2' he
       rw [he]
       exact tw_go_ecn (fun hd he' => hce_of hd (by rw [env.hc1_pres.agreed]; exact he')) hce_to hrst_s env.hfl_cwr
@@ -3384,7 +3364,7 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
           (tc.st.tsRecentValid = false → TcpProtoSpec.tsIdleLimitMs < c5.now.val - c5.recv_cold.ts_recent_at.val) := by
       rw [hc5_ag, hc5_tsr, hc5_las, hc5_rc, hc5_now]; exact hT.ts
     -- `arrive_open_general_with` owes on every TIME-WAIT row (our FIN is sent); an
-    -- unacceptable segment with length (the zero-window allowance) also owes an ACK.
+    -- unacceptable segment (the zero-window allowance), with length or without, also owes an ACK.
     have hc6_st : c6.state = conn.State.TimeWait := by
       cases hfb : ((seg.flags &&& arrive.FIN) != 0#u8)
       · rw [hfin_f hfb]; exact hc5_st
@@ -3445,7 +3425,7 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
         ⟨by dsimp only; rw [hc5_tim]; exact env.hc1_idle.1, hc5_kaa, hc5_uta⟩
         (by dsimp only; rw [hc5_tim]; exact env.hc1_step.wake_eq)
         (hc2_rx _ rfl rfl) (hc2_alive _ rfl rfl rfl rfl) (fun h => by cases h)
-        (fun _ hv _ => hao7b (by
+        (fun _ hv => hao7b (by
           have hinw : twInWin row segSpec = false := by
             change twVerd row c1 seg segSpec = .outsideWindow at hv
             unfold twVerd twVerdW at hv; split_ifs at hv
@@ -3477,7 +3457,7 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
         (fun _ => rfl) (env.howed_of_owes_true .process rfl) (fun _ => rfl)
         (Or.inr htm1) (Or.inr ⟨htm2, rfl, rfl⟩) (Or.inr htm3)
         (by dsimp only; rw [hc5_now1]; exact htw_ex') ⟨htm4, rfl, rfl⟩ hwk'
-        (hc2_rx _ rfl rfl) (hc2_alive _ rfl rfl rfl rfl) (fun h => by cases h) (fun _ _ _ => rfl)
+        (hc2_rx _ rfl rfl) (hc2_alive _ rfl rfl rfl rfl) (fun h => by cases h) (fun _ _ => rfl)
         (hc2_ecn _ rfl)
 
 /-- On an arrival whose action is not `.process` the RFC leaves the timestamp pair as it was. -/
