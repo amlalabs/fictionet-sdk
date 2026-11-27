@@ -13,8 +13,6 @@ keeping it):
   (`update_window`), TS.Recent (`tsAfter`), the text (`Ring::write`, RCV.NXT,
   `text_taken`); past the sequence-space limit it is reset, else it owes a
   segment as `Owing` says.
-* `arrive_open_pred_ack_spec`: no text, an ACK that advances SND.UNA within
-  SND.MAX: `advance_una`, `update_window`, TS.Recent, then as above.
 
 Each states what `arrive_open` answered in terms of the results of the
 functions it called, and unfolds only `arrive_open`.
@@ -53,7 +51,7 @@ theorem arrive_open_pred_data_spec {B E : Type}
     (hwnxt : seq.wire c.recv.next = ok wnxt) (hseq : seg.seq = wnxt)
     (hflg : (seg.flags &&& ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
         arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) = arrive.ACK)
-    (hearly : c.recv.early.len = 0#usize) (hsw : c.send.window > 0#u64)
+    (hearly : c.early.len = 0#usize) (hsw : c.send.window > 0#u64)
     (hwin : seg.window > 0#u16)
     (hts : seg.stamps.isSome = true ∨ c.agreed.stamps = .Off)
     (hpaws : arrive.Conn.paws_rejects_fields iR iM eR eM c seg.flags seg.stamps = ok false)
@@ -68,15 +66,19 @@ theorem arrive_open_pred_data_spec {B E : Type}
       (buf : ring.Ring B) (nxt : U64) (c2 : conn.Conn B E),
       MaxWnd c seg mw ∧
       arrive.Conn.update_window iR iM eR eM
-        { c with has_rx_ack_window := true, last_rx_ack_window := seg.window, send := { c.send with max_window := mw } }
+        { c with
+          incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := seg.window,
+          incarnation.send := { c.send with max_window := mw } }
         c.recv.next c.send.una seg.window = ok y ∧
       seg.«at» + seg.text = ok i15 ∧
       core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) bytes
         { start := seg.«at», «end» := i15 } = ok sl ∧
-      ring.Ring.write iR iM y.recv.buffer sl = ok (taken, buf) ∧
+      ring.Ring.write iR iM y.recv_buffer sl = ok (taken, buf) ∧
       y.recv.next + UScalar.cast .U64 taken = ok nxt ∧
       arrive.Conn.text_taken iR iM eR eM
-        { tsAfter y seg.stamps with changed := true, recv := { y.recv with next := nxt, buffer := buf } } = ok c2 ∧
+        { tsAfter y seg.stamps with
+          changed := true
+          incarnation.recv := { y.recv with next := nxt }, recv_buffer := buf } = ok c2 ∧
       (c2.recv.next >= seq.LIMIT → arrive.Conn.reset iR iM eR eM c2 = ok x) ∧
       (¬ c2.recv.next >= seq.LIMIT → ∃ u, conn.Conn.unsent iR iM eR eM c2 = ok u ∧ x = Owing c2 u) := by
   have hg : (core.option.Option.is_some seg.stamps || !(stampsOn c.agreed.stamps)) = true := by
@@ -84,9 +86,10 @@ theorem arrive_open_pred_data_spec {B E : Type}
     · simp [core.option.Option.is_some, h1]
     · simp [h1, stampsOn]
   cases c
+  cases ‹conn.Incarnation›
   simp only at hst hf hid hwnxt hearly hsw hg hpaws hwuna huna hw hrm hshift ⊢
   subst hst hid
-  cases ‹conn.Sending B›
+  cases ‹conn.Sending›
   simp only at hf hsw hwuna huna hpaws hw hrm ⊢
   subst hf
   cases ‹conn.Agreed›
@@ -117,7 +120,7 @@ theorem arrive_open_pred_data_spec {B E : Type}
     subst hs2 hb6
     simp only [uncurry_apply_pair] at h
     obtain ⟨⟨i14, r', rc⟩, hts3, h⟩ := bind_ok_inv h
-    have hT : r' = y.recv ∧ tsAfter y seg.stamps = { y with ts_recent := i14, recv_cold := rc } := by
+    have hT : r' = y.recv ∧ tsAfter y seg.stamps = { y with incarnation.ts_recent := i14, incarnation.recv_cold := rc } := by
       unfold tsAfter
       rw [hs]
       first
@@ -156,7 +159,9 @@ theorem arrive_open_pred_data_spec {B E : Type}
     obtain ⟨nxt, hnxt, h⟩ := bind_ok_inv h
     obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
     have hc2' : arrive.Conn.text_taken iR iM eR eM
-        { tsAfter y seg.stamps with changed := true, recv := { y.recv with next := nxt, buffer := buf } } =
+        { tsAfter y seg.stamps with
+          changed := true
+          incarnation.recv := { y.recv with next := nxt }, recv_buffer := buf } =
         ok c2 := by
       rw [hT]
       try rw [← hs] at hc2
@@ -190,5 +195,7 @@ theorem arrive_open_pred_data_spec {B E : Type}
       subst e1 e2
       exact ⟨rfl, mw, y, i15, sl, taken, buf, nxt, c2, ⟨off, hoff, hmw'⟩, hy, hi15, hsl, hwr, hnxt,
         hc2', fun hl => absurd hl hlim, fun _ => ⟨u, hu, rfl⟩⟩
+
+#print axioms arrive_open_pred_data_spec
 
 end TcpLayerTopDataGeneralPredictedOpen
