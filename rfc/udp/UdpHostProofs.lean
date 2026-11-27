@@ -102,7 +102,7 @@ instance {Message : Type} (ports : List ReceivePort) (h : List Address) (tp : Tu
   · unfold IcmpActAllowed IcmpQuote.Originated; infer_instance
   · infer_instance
 
-instance (f : SendFacts) (a : Address) : Decidable (SourceOk f a) :=
+instance (f : SendFacts) (a dst : Address) : Decidable (SourceOk f a dst) :=
   inferInstanceAs (Decidable (_ ∨ _))
 
 instance (f : SendFacts) (req : SendRequest) : Decidable (SendFits f req) :=
@@ -145,6 +145,14 @@ def arrivalModel (st : State) (s : ReceiveSettings) (a : Arrival) : ArrivalResul
       | some p => .deliver p d a.options (some a.tos)
       | none => .unclaimed (!decide (IcmpErrorForbidden a ctx.addrs))
 
+/-- A unicast taken for the host's address acquisition: the arrival rules'
+outcome with the receive ports that hold the bootstrap permission as the only
+ones, never asking for Port Unreachable. -/
+def acquiredModel (st : State) (s : ReceiveSettings) (a : Arrival) : ArrivalResult :=
+  match arrivalModel { st with ports := st.bootstrap } s a with
+  | .unclaimed _ => .unclaimed false
+  | r => r
+
 /-- ICMP errors: Source Quench is discarded and logged; any other error that
 passes RFC 6936's check goes up whole to the first receive port that sent the
 reported datagram. -/
@@ -173,7 +181,7 @@ def sendVia (f : SendFacts) (req : SendRequest) (a : Address) : SendOutcome :=
         dontFragment := req.dontFragment, options := req.options,
         payload := layout req.datagram (transmittedChecksum
           (computedChecksum (sendCtx f req addrs).checksumAddrs (layout req.datagram 0))),
-        initializing := f.initialization,
+        initializing := InitializationSend f a req.destination,
         receiverLimit := req.receiverLimit }
       (some a)
 
@@ -182,7 +190,7 @@ def sendModel (f : SendFacts) (req : SendRequest) : SendOutcome :=
   if ¬ SendFits f req then .refused .doesNotFit
   else if f.ownsSourcePort = false then .refused .portNotSenders
   else match req.source with
-    | some a => if SourceOk f a then sendVia f req a else .refused .sourceNotLocal
+    | some a => if SourceOk f a req.destination then sendVia f req a else .refused .sourceNotLocal
     | none =>
       match f.chosenSource with
       | none => .refused .noSourceAddress
@@ -322,6 +330,8 @@ def receiveModel (st : State) (p : ReceivePort) : Result Message × State :=
 /-- The host. -/
 def model (st : State) : Event Message → Result Message × State
   | .arrival s a => (.arrival (arrivalModel st s a), st.afterArrival (arrivalModel st s a))
+  | .acquiredArrival s a =>
+    (.arrival (acquiredModel st s a), st.afterArrival (acquiredModel st s a))
   | .icmp h tp e => (.icmp (icmpModel st.ports h tp e), st)
   | .send f req =>
     let r := sendModel f req
@@ -331,10 +341,13 @@ def model (st : State) : Event Message → Result Message × State
     (.bind (bindModel h st.ports f d req),
       { st with ports := afterBind st.ports (bindModel h st.ports f d req) })
   | .close p =>
-    (.closed, { st with ports := st.ports.erase p, held := st.held.filter (fun h => h.port != p) })
+    (.closed, { st with ports := st.ports.erase p, held := st.held.filter (fun h => h.port != p),
+                        bootstrap := st.bootstrap.filter (fun q => q != p) })
   | .receive p _ => receiveModel st p
   | .probeDue _ => (.probe .declined, st)
   | .sendError reason => (.sendError (.passedUp reason), { st with sent := st.sent - 1 })
+  | .permitBootstrap _ => (.bootstrap .refused, st)
+  | .endBootstrap p => (.bootstrap .ended, { st with bootstrap := st.bootstrap.filter (fun q => q != p) })
 
 /-- What IP must supply with an event for UDP to have an allowed outcome: the
 addresses of one IP header (RFC 791 3.1; RFC 8200 3), with a specific
@@ -343,7 +356,8 @@ destination that agrees with the arrival interface (RFC 1122 3.2.1.3,
 4.1.3.6), and a prior send for any SEND error indication (RFC 1122 3.4). -/
 def Event.IpFacts (st : State) : Event Message → Prop
   | .arrival s a => ∃ ctx, a.ctx s = some ctx ∧ SpecificDestinationValid ctx
-  | .send f _ => ∀ a, f.chosenSource = some a → SourceOk f a
+  | .acquiredArrival s a => ∃ ctx, a.ctx s = some ctx ∧ SpecificDestinationValid ctx
+  | .send f req => ∀ a, f.chosenSource = some a → SourceOk f a req.destination
   | .sendError _ => 0 < st.sent
   | _ => True
 
@@ -371,6 +385,20 @@ theorem model_arrival_recommended (st : State) (s : ReceiveSettings) (a : Arriva
       refine ⟨⟨⟨d, hr.1, fun p hp hrc => hn p hp (decide_eq_true hrc)⟩, ?_⟩, ?_⟩
       · intro h; simpa using h
       · intro h; simpa using h
+
+/-- The acquired arrival's model outcome is allowed. -/
+theorem model_acquired_allowed (st : State) (s : ReceiveSettings) (a : Arrival)
+    (hi : ∃ ctx, a.ctx s = some ctx ∧ SpecificDestinationValid ctx) :
+    AcquiredArrivalAllowed st s a (acquiredModel st s a) := by
+  obtain ⟨ctx, hc, h, _⟩ := model_arrival_recommended { st with ports := st.bootstrap } s a hi
+  unfold acquiredModel
+  generalize arrivalModel { st with ports := st.bootstrap } s a = o at h
+  cases o with
+  | unclaimed pu =>
+    exact ⟨⟨ctx, hc, h.1, fun hf => by cases hf⟩, by simp⟩
+  | deliver p d o t => exact ⟨⟨ctx, hc, h⟩, by simp⟩
+  | lost p d => exact ⟨⟨ctx, hc, h⟩, by simp⟩
+  | reject e l z => exact ⟨⟨ctx, hc, h⟩, by simp⟩
 
 /-- Every arrival with what IP must supply has an allowed outcome. -/
 theorem arrival_total (st : State) (s : ReceiveSettings) (a : Arrival)
@@ -402,7 +430,7 @@ theorem model_icmp_recommended (ports : List ReceivePort) (h : List Address) (tp
       exact ⟨Or.inr (Or.inr hok), fun _ _ h => by rw [hq] at h; cases h⟩
 
 theorem sendVia_allowed (f : SendFacts) (req : SendRequest) (a : Address)
-    (hfit : SendFits f req) (howns : f.ownsSourcePort = true) (hok : SourceOk f a)
+    (hfit : SendFits f req) (howns : f.ownsSourcePort = true) (hok : SourceOk f a req.destination)
     (hsend : sendSource f req = some a) :
     SendAllowed f req (sendVia f req a) := by
   unfold sendVia
@@ -415,7 +443,7 @@ theorem sendVia_allowed (f : SendFacts) (req : SendRequest) (a : Address)
       hfit.1.1, hfit.1.2.1, hfit.1.2.2, _, rfl, Or.inl rfl⟩
 
 theorem model_send_allowed (f : SendFacts) (req : SendRequest)
-    (hchosen : ∀ a, f.chosenSource = some a → SourceOk f a) :
+    (hchosen : ∀ a, f.chosenSource = some a → SourceOk f a req.destination) :
     SendAllowed f req (sendModel f req) := by
   unfold sendModel
   split
@@ -629,6 +657,7 @@ theorem model_step (st : State) (e : Event Message) (hf : e.IpFacts st) :
   | arrival s a =>
     obtain ⟨ctx, hc, h, _⟩ := model_arrival_recommended st s a hf
     exact ⟨⟨ctx, hc, h⟩, rfl⟩
+  | acquiredArrival s a => exact ⟨model_acquired_allowed st s a hf, rfl⟩
   | icmp h tp e => exact ⟨(model_icmp_recommended st.ports h tp e).1, rfl⟩
   | send f req =>
     exact ⟨model_send_allowed f req hf, rfl⟩
@@ -641,6 +670,8 @@ theorem model_step (st : State) (e : Event Message) (hf : e.IpFacts st) :
   | receive p cap => exact model_receive_allowed st p cap
   | probeDue _ => rfl
   | sendError _ => exact ⟨hf, rfl, rfl⟩
+  | permitBootstrap _ => rfl
+  | endBootstrap _ => rfl
 
 /-! ## Never stuck -/
 
@@ -760,6 +791,7 @@ receive operation, passes up no ICMP error, sends nothing, creates no receive
 port, closes none, and answers no call with IP's answer. -/
 def idle (st : State) : Event Message → Result Message × State
   | .arrival _ _ => (.arrival (.unclaimed false), st)
+  | .acquiredArrival _ _ => (.arrival (.unclaimed false), st)
   | .icmp _ _ _ => (.icmp (.discarded false), st)
   | .send _ _ => (.send (.refused .doesNotFit), st)
   | .query _ _ => (.reply (.srcAddr none), st)
@@ -768,6 +800,8 @@ def idle (st : State) : Event Message → Result Message × State
   | .receive _ _ => (.received none, st)
   | .probeDue _ => (.probe .declined, st)
   | .sendError r => (.sendError (.passedUp r), st)
+  | .permitBootstrap _ => (.bootstrap .refused, st)
+  | .endBootstrap _ => (.bootstrap .ended, st)
 
 /-! ### The worked events -/
 
@@ -1104,6 +1138,7 @@ theorem step_keeps {st st' : State} {e : Event Message} {r : Result Message} {p 
     p ∈ st'.ports := by
   cases e <;> cases r <;> simp only [Step] at hs
   · obtain ⟨_, rfl⟩ := hs; rw [afterArrival_ports]; exact hp
+  · obtain ⟨_, rfl⟩ := hs; rw [afterArrival_ports]; exact hp
   · obtain ⟨_, rfl⟩ := hs; exact hp
   · obtain ⟨_, rfl⟩ := hs; rename SendOutcome => so; cases so <;> exact hp
   · obtain ⟨_, rfl⟩ := hs; exact hp
@@ -1116,6 +1151,13 @@ theorem step_keeps {st st' : State} {e : Event Message} {r : Result Message} {p 
     | some _ => obtain ⟨_, rfl⟩ := hs; exact hp
   · rename ProbeResult => pr; cases pr <;> (simp only at hs; obtain ⟨_, rfl⟩ := hs; exact hp)
   · obtain ⟨_, _, rfl⟩ := hs; exact hp
+  · rename BootstrapResult => b
+    cases b <;> simp only at hs
+    · obtain ⟨_, _, rfl⟩ := hs; exact hp
+    · subst hs; exact hp
+  · rename BootstrapResult => b
+    cases b <;> simp only at hs
+    subst hs; exact hp
 
 theorem run_keeps {p : ReceivePort} :
     ∀ {start final : State} {steps : List (Event Message × Result Message)},

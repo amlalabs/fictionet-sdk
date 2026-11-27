@@ -99,7 +99,7 @@ private theorem v4_fragment_finish_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   have hinv_q1 : IpInv mem c e4 e6 g4 g6 { host := host_eff, reasm := r_cur }
       { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, r_new)] } :=
     { memLaws := hinv_eff.memLaws, cfgEq := hinv_eff.cfgEq, cfgOk := hinv_eff.cfgOk,
-      pmax := hinv_eff.pmax, linkMtu := hinv_eff.linkMtu, addr4 := hinv_eff.addr4, addr6 := hinv_eff.addr6,
+      pmax := hinv_eff.pmax, addr4 := hinv_eff.addr4, addr6 := hinv_eff.addr6,
       groups4 := hinv_eff.groups4, groups6 := hinv_eff.groups6,
       last4 := hinv_eff.last4, last4Redir := hinv_eff.last4Redir, last6 := hinv_eff.last6,
       reasm := hrinv_c,
@@ -135,6 +135,7 @@ private theorem v4_fragment_finish_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       sent4Atomic := hinv_eff.sent4Atomic, heldNone := hinv_eff.heldNone,
       holdNone := by show r_cur.holding = r_cur.count; rw [hhold_c, hcnt_c]; exact hinv_eff.holdNone,
       defaults := hinv_eff.defaults, pmtu := hinv_eff.pmtu,
+      pmtu4 := hinv_eff.pmtu4, acquiring4 := hinv_eff.acquiring4,
       frozen := hinv_eff.frozen_of rfl rfl hcnt_c rfl hdm_c,
       sound := by
         intro k0 r0 hm0
@@ -641,7 +642,9 @@ theorem v4_fragment_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   have hstep_drop_frag : ∀ q' : Whole.State,
       FragDrop4 (hostOf c e4 e6 g4 g6) q' (wire p.val) →
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q' (.recv4 (wire p.val) (castOf link) .none) q' :=
-    fun q' hd => ⟨fun hc => hnwh hc.1.2.1, fun hc => hnwh hc.2.2.1, fun _ => hd, rfl⟩
+    fun q' hd =>
+      ⟨⟨fun hc => hnwh hc.1.2.1, fun hc => hnwh (acceptedAcquiring4_whole hc.1)⟩,
+        fun hc => hnwh hc.2.2.1, fun _ => hd, rfl⟩
   have hlen_p : (wire p.val).length = p.length := wire_length p.val
   have hhl_tl : h.header_len.val ≤ h.total_len.val := by rw [hhl, htl]; exact hwf.2.2.2.1
   have htl_le : h.total_len.val ≤ p.length := by rw [htl, ← hlen_p]; exact hwf.2.2.2.2.1
@@ -982,7 +985,7 @@ theorem v4_fragment_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       have hinv_eff := ipInv_with_now hinv eff heff_ge
       refine ⟨r_f, hfree,
         { memLaws := hinv_eff.memLaws, cfgEq := hinv_eff.cfgEq, cfgOk := hinv_eff.cfgOk,
-          pmax := hinv_eff.pmax, linkMtu := hinv_eff.linkMtu, addr4 := hinv_eff.addr4, addr6 := hinv_eff.addr6,
+          pmax := hinv_eff.pmax, addr4 := hinv_eff.addr4, addr6 := hinv_eff.addr6,
           groups4 := hinv_eff.groups4, groups6 := hinv_eff.groups6,
           last4 := hinv_eff.last4, last4Redir := hinv_eff.last4Redir, last6 := hinv_eff.last6,
           reasm := hrinv_f,
@@ -997,7 +1000,8 @@ theorem v4_fragment_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           defaults := hinv_eff.defaults,
           frozen := hinv_eff.frozen_of rfl rfl (hcf.trans (hcntx.trans hcnt0)) rfl (hdf.trans (hdmx.trans hdm0)),
           sound := fun k0 r0 hm0 => hinv_eff.sound k0 r0 (List.mem_filter.mp hm0).1,
-          v4Live := fun s0 d0 p0 i0 r0 hm0 => hinv_eff.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm0).1, pmtu := hinv_eff.pmtu }⟩
+          v4Live := fun s0 d0 p0 i0 r0 hm0 => hinv_eff.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm0).1, pmtu := hinv_eff.pmtu,
+          pmtu4 := hinv_eff.pmtu4, acquiring4 := hinv_eff.acquiring4 }⟩
     -- Prefix reduction of `v4.fragment` up to `ends`:
     have hfrag_prefix : v4.fragment mem s_o now link p = (do
         let (b1, r1) ← reasm.Reassembly.ends mem r0 atIdx endU h.more_fragments
@@ -1656,7 +1660,8 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   cases ot with
   | none =>
     have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv4 (wire p.val) (castOf link) .none) q :=
-      ⟨fun hc => htaken ⟨hc.1.1, hc.1.2.2.2⟩, fun hc => htaken ⟨hc.2.1, hc.2.2.2.2⟩,
+      ⟨⟨fun hc => htaken ⟨hc.1.1, hc.1.2.2.2⟩, fun hc => htaken ⟨hc.1.1, hc.1.2.1⟩⟩,
+        fun hc => htaken ⟨hc.2.1, hc.2.2.2.2⟩,
         fun hf => absurd ⟨hf.1, hf.2.1⟩ htaken, rfl⟩
     exact ⟨.Done, s, by unfold v4.arrive; rw [hot, bind_ok], trivial, rfl,
       s, q, [], Or.inl (Or.inl ⟨rfl, rfl, rfl⟩), hinv, rfl, rfl, Or.inr ⟨.recv4 (wire p.val) (castOf link) .none, q, hstep, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩,
@@ -1671,19 +1676,25 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     obtain ⟨hne_not, hours, hbc, hmc⟩ := haddr_iff
     by_cases hac_not : ac = .Not
     · have hna : ¬ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) := fun ha => hne_not.mpr ha hac_not
-      have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv4 (wire p.val) (castOf link) .none) q :=
-        ⟨fun hc => hna hc.1.2.2.1, fun hc => hna hc.2.2.2.1, fun hf => absurd hf.2.2.1 hna, rfl⟩
-      have harr_not : v4.arrive mem s now link p = ok (.Done, s) := by
-        unfold v4.arrive; refine step_bind hot ?_; refine step_bind hac ?_
-        rw [hac_not]; simp only [bind_ok, ↓reduceIte]
-      exact ⟨.Done, s, harr_not, trivial, rfl,
-        s, q, [], Or.inl (Or.inl ⟨rfl, rfl, rfl⟩), hinv, rfl, rfl, Or.inr ⟨.recv4 (wire p.val) (castOf link) .none, q, hstep, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩,
-          Or.inl ⟨rfl, rfl, Or.inl ⟨hinv, rfl, rfl⟩⟩⟩⟩
+      obtain ⟨a, out, run, hstep, result⟩ := unaddressed4_arrive_spec mem s h q c e4 e6 g4 g6
+        s4 hs4 hs4le hs4eq hinv.acquiring4 now link p hot (hac_not ▸ hac) hna
+      refine ⟨a, s, run, ?_, rfl, s, q, [], Or.inl (Or.inl ⟨rfl, rfl, rfl⟩),
+        hinv, rfl, rfl, Or.inr ⟨.recv4 (wire p.val) (castOf link) out, q, hstep, rfl, rfl, rfl,
+          Or.inl ⟨rfl, rfl⟩, ?_⟩⟩
+      · rcases result with ⟨rfl, _⟩ | ⟨up, rfl, _, _⟩ <;> trivial
+      · rcases result with ⟨rfl, rfl⟩ | ⟨up, rfl, read, packet⟩
+        · exact Or.inl ⟨rfl, rfl, Or.inl ⟨hinv, rfl, rfl⟩⟩
+        · refine Or.inr (Or.inl ⟨up, .upward out, rfl, ?_, read, packet, hinv, rfl, rfl⟩)
+          cases out with
+          | none =>
+            cases up with
+            | Upward record => cases record <;> exact False.elim read
+            | _ => exact False.elim read
+          | transport => rfl
+          | error => rfl
     · have haddr : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) := hne_not.mp hac_not
-      have hmatch_f_all : ∀ x : v4.Cast4, x ≠ .Not →
-          (match x with | .Ours => ok false | .Broadcast => ok false | .Multicast => ok false | .Not => ok true) = ok false :=
-        fun x hx => by cases x <;> first | exact absurd rfl hx | rfl
-      have hmatch_f := hmatch_f_all ac hac_not
+      have hac_acq : ac ≠ .Acquiring := by rw [hac_eq]; split_ifs <;> cases link <;> nofun
+      have hmatch_f := match_cast_not ac hac_not
       by_cases hfrag : (h.more_fragments || (h.fragment_offset != 0#u16)) = true
       · have hnwh : ¬ Whole4 (wire p.val) := by
           intro ⟨hmf0, hfo0⟩
@@ -1728,7 +1739,7 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           exact ⟨h1, hclsD, h2, h3, h4⟩
         obtain ⟨a, h', hdel_op, ha_ok, hres⟩ :=
           v4_deliver_spec mem c e4 e6 g4 g6 s q hinv hcnt_pos now t link p h ac hot hwf hclean hwh hmean_ex
-            hhl htl httl hpr hsrc hdst hac_not haddr hours hbc hmc'
+            hhl htl httl hpr hsrc hdst hac_not hac_acq haddr hours hbc hmc'
         have harr_op : v4.arrive mem s now link p = ok (a, { s with host := h' }) := by
           unfold v4.arrive; refine step_bind hot ?_; refine step_bind hac ?_; refine step_bind hmatch_f ?_
           simp only [Bool.false_eq_true, ↓reduceIte, v4.is_fragment, bind_ok, hfrag_f, hdel_op]; rfl

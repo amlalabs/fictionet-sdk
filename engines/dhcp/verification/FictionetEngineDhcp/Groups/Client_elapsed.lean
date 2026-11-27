@@ -168,4 +168,24 @@ def Client.emit
   Client.push coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst self1
     (Output.Send send)
 
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::emit_selected]:
+    Source: 'engines/dhcp/src/lib.rs' -/
+def Client.emit_selected
+  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
+  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
+  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (kind : Kind) (xid : Std.U32) :
+  Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT)
+  := do
+  let send ←
+    Client.message coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
+      self kind
+  Client.push coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst self
+    (Output.Send { send with xid })
+
 end fictionet_engine_dhcp

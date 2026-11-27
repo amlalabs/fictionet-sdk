@@ -40,9 +40,9 @@ def Client.transaction_sequence
   | XidPolicy.Sequential => ok self.last_xid
   | XidPolicy.Reuse => ok none
 
-/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::new_transaction]:
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::select_xid]:
     Source: 'engines/dhcp/src/lib.rs' -/
-def Client.new_transaction
+def Client.select_xid
   {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
   {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
   Type _} {OFFERS : Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst
@@ -51,8 +51,8 @@ def Client.new_transaction
   Clause2_Scratch) (EntropyInst : Entropy E)
   (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
   Clause2_Scratch OFFERS OUT) (entropy : E) :
-  Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
-    Clause2_Scratch OFFERS OUT)
+  Result (Std.U32 × (Client B M Clause2_Values Clause2_Defaults
+    Clause2_Vendors Clause2_Scratch OFFERS OUT))
   := do
   let o ←
     Client.transaction_sequence coreconvertAsRefBSliceU8Inst corecloneCloneInst
@@ -68,15 +68,25 @@ def Client.new_transaction
       let xid1 ← lift (core.num.U32.wrapping_add previous 1#u32)
       ok (self, xid1)
   let i ← self1.entropy_index + 1#u64
-  ok
-    {
-      self1
-        with
-        xid,
-        last_xid := (some xid),
-        entropy_index := i,
-        tries := 1#u64,
-        request_at := self1.now
-    }
+  ok (xid, { self1 with last_xid := (some xid), entropy_index := i })
+
+/-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::new_transaction]:
+    Source: 'engines/dhcp/src/lib.rs' -/
+def Client.new_transaction
+  {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
+  {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
+  Type _} {OFFERS : Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst
+  : core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch) (EntropyInst : Entropy E)
+  (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+  Clause2_Scratch OFFERS OUT) (entropy : E) :
+  Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
+    Clause2_Scratch OFFERS OUT)
+  := do
+  let (xid, self1) ←
+    Client.select_xid coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      MemoryInst EntropyInst self entropy
+  ok { self1 with xid, tries := 1#u64, request_at := self1.now }
 
 end fictionet_engine_dhcp

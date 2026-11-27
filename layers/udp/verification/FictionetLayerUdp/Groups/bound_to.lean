@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerUdp.Groups.SourceCheck
+public import FictionetLayerUdp.Groups.Bootstrap
 public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.unspecified
 @[expose] public section
@@ -66,15 +67,44 @@ def Socket.source_of
   («local» : fictionet_core.addresses.Address) :
   Result SourceCheck
   := do
-  let bound ←
-    match self.address with
-    | none => unspecified «local»
-    | some _ => bound_to self.address «local»
-  if bound
+  let b ←
+    match self.bootstrap with
+    | Bootstrap.Off => ok false
+    | Bootstrap.Acquiring => ok true
+  if b
   then
-    match «local» with
-    | fictionet_core.addresses.Address.V4 _ => ok self.checked4
-    | fictionet_core.addresses.Address.V6 _ => ok self.checked6
-  else ok SourceCheck.Unchecked
+    let b1 ←
+      match «local» with
+      | fictionet_core.addresses.Address.V4 a =>
+        do
+        let i ← lift (core.num.U32.from_be_bytes a)
+        if i = 0#u32
+        then ok true
+        else ok false
+      | fictionet_core.addresses.Address.V6 _ => ok false
+    if b1
+    then ok SourceCheck.Unspecified
+    else
+      let bound ←
+        match self.address with
+        | none => unspecified «local»
+        | some _ => bound_to self.address «local»
+      if bound
+      then
+        match «local» with
+        | fictionet_core.addresses.Address.V4 _ => ok self.checked4
+        | fictionet_core.addresses.Address.V6 _ => ok self.checked6
+      else ok SourceCheck.Unchecked
+  else
+    let bound ←
+      match self.address with
+      | none => unspecified «local»
+      | some _ => bound_to self.address «local»
+    if bound
+    then
+      match «local» with
+      | fictionet_core.addresses.Address.V4 _ => ok self.checked4
+      | fictionet_core.addresses.Address.V6 _ => ok self.checked6
+    else ok SourceCheck.Unchecked
 
 end fictionet_layer_udp

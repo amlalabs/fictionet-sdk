@@ -280,7 +280,6 @@ theorem finish_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
     (hslot : slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) self.lookups at_ = ok slot)
     (hrow : self.lookups.rows.val[slot.val]? = some p)
     (hat : at_.val < self.lookups.count.val) (hcnt : self.lookups.count.val ≤ L.val)
-    (hac : p.attempt_count.val ≤ A.val)
     (hout : QueueProofs.Holds self.output xs)
     (hcred : 2 * p.remaining.val + 1 ≤ self.client_credits.val) :
     ∃ self', tick.Dns.finish self at_ why = ok self' ∧
@@ -293,7 +292,11 @@ theorem finish_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
       self'.client_credits.val = self.client_credits.val - (2 * p.remaining.val + 1) ∧
       ∃ ys, QueueProofs.Holds self'.output ys := by
   obtain ⟨hsl, hidx⟩ := row_index self.lookups.rows slot p hrow
-  obtain ⟨q, ys, hclr, hq⟩ := clear_queries_spec self slot p xs hrow hac hout
+  obtain ⟨q, hdrop, hq⟩ := DnsEngineCancel.drop_where_spec
+    table.QueryOf.Insts.Fictionet_engine_dnsTableTestQueued p.request.handle
+    (fun x => DnsEngineCancel.queryOf x p.request.handle)
+    (DnsEngineCancel.queryOf_test p.request.handle) self.output xs hout
+  set ys := xs.filter fun x => !DnsEngineCancel.queryOf x p.request.handle
   have hslL : slot < L := by scalar_tac
   have hcast : (UScalar.cast .U64 p.remaining).val = p.remaining.val := by scalar_tac
   obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec
@@ -311,10 +314,8 @@ theorem finish_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
   refine ⟨{ self with output := q2, client_credits := c2, lookups := s }, ?_, rfl, rfl, rfl, rfl,
     rfl, hsrows, hscnt, hsord.1, ?_, ?_⟩
   · unfold tick.Dns.finish Dns.enqueue
-    have hrem : slots.Slots.remove_at (Pending.Insts.CoreMarkerCopy S A)
-        ({ self with output := q } : Dns L S A C Q P X).lookups at_ = ok s := hs
-    simp only [hslot, bind_ok, bind_tc_ok, hslL, ↓reduceIte, hidx, lift, hi1, hcr, hclr, hrem,
-      hs, hc2, hpush]
+    simp only [hslot, bind_ok, bind_tc_ok, hslL, ↓reduceIte, hidx, lift, hi1, hcr, hs, hc2,
+      hdrop, hpush]
     try rfl
   · show c2.val = _
     rw [hc2v.1, hcrval]

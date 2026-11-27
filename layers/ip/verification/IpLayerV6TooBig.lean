@@ -44,7 +44,7 @@ theorem ipInv0_with_pmtu {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     IpInv0 mem c e4 e6 g4 g6 { s with host := { s.host with pmtu6 := t } }
       { q with paths := { q.paths with paths := IpLayerPmtu.pmtuPaths t.val } } :=
   { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-    pmax := hinv.pmax, linkMtu := hinv.linkMtu, addr4 := hinv.addr4, addr6 := hinv.addr6,
+    pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
     groups4 := hinv.groups4, groups6 := hinv.groups6,
     last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
     reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := hinv.owed,
@@ -192,15 +192,13 @@ theorem too_big_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       obtain ⟨t, a, htb, htv, hav⟩ := IpLayerPmtu.too_big6_spec mem s.host now orig.destination mtu
         (by rw [hcfg]; omega)
       have ht : s.host.pmtu6.val.length = 61 := by simp
-      have hlinkMtu : IpLayerPmtu.linkMtu6 s.host = c.mtu.val := by
-        unfold IpLayerPmtu.linkMtu6; simp only [hinv.linkMtu.1, ↓reduceIte, hcfg]
       have hslot : IpLayerPmtu.slotOf (Whole.key6 q0).destination = orig.destination.val % 61 := by
         show IpLayerPmtu.slotOf (destination6 q0) = _
         rw [destination6_eq q0 hq40, ← hqdst]
         exact IpLayerPmtu.slotOf_natBytes _ (by have := orig.destination.hmax; simpa using this)
       have hrec := fun sent => IpLayerPmtu.too_big6_received (hostOf c e4 e6 g4 g6) rfl rfl
         (hostOf_mtu6 c e4 e6 g4 g6) (by omega) ht hinv.pmtu.1 hinv.pmtu.2 (k := Whole.key6 q0) rfl now mtu
-        hge_v a (by rw [hslot, hav, hlinkMtu]) sent
+        hge_v a (by rw [hslot, hav, hcfg]) sent
       refine ⟨t, (by
         unfold v6.too_big
         exact v6_step_bind (show lift (UScalar.cast .Usize mtu) = ok _ from rfl) (by

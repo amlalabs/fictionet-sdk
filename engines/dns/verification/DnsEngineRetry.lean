@@ -208,7 +208,7 @@ private theorem first_next_loop_sound {S A : Std.Usize} (p : Pending S A) (retry
     (all_in : Bool) (count : Std.Usize) (_hc : count.val ≤ S.val) :
     ∀ (k : Nat) (srv : Std.Usize), srv.val + k = count.val →
       ∀ res, lookup.first_next_loop p.request p.current p.attempts p.attempt_count p.removed
-        p.round p.round_count p.sent p.sent_count p.udp_sends p.tcp_sends p.next p.remaining
+        p.round p.round_count p.sent p.sent_count p.udp_sends p.tcp_sends p.next p.server_next p.remaining
         p.tcp p.edns p.udp_size p.middle_size_tried p.preferred retry all_in count srv = ok res →
       res.val < count.val →
       srv.val ≤ res.val ∧ lookup.is_next p res retry all_in = ok true := by
@@ -240,7 +240,7 @@ private theorem all_in_round_loop_sound {S A : Std.Usize} (p : Pending S A) (ret
     (count : Std.Usize) (_hc : count.val ≤ S.val) :
     ∀ (k : Nat) (srv : Std.Usize), srv.val + k = count.val →
       lookup.all_in_round_loop p.request p.current p.attempts p.attempt_count p.removed
-        p.round p.round_count p.sent p.sent_count p.udp_sends p.tcp_sends p.next p.remaining
+        p.round p.round_count p.sent p.sent_count p.udp_sends p.tcp_sends p.next p.server_next p.remaining
         p.tcp p.edns p.udp_size p.middle_size_tried p.preferred retry count srv = ok true →
       ∀ s : Std.Usize, srv.val ≤ s.val → s.val < count.val →
         lookup.eligible p s retry = ok true → lookup.in_round p s = ok true := by
@@ -659,12 +659,13 @@ private theorem udp_route_loop_sound {L S A C Q P X : Std.Usize}
     simp only [hlt, ↓reduceIte, hidx, bind_ok] at hok
     set prow := self.lookups.rows.val[slot.val]'(by rw [self.lookups.rows.property]; exact hslot)
     obtain ⟨b, his, hok⟩ := bind_eq_ok hok
-    cases b with
+    obtain ⟨b1, hrdy, hok⟩ := bind_eq_ok hok
+    cases hbb : (b && b1) with
     | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, hsrv1, bind_ok] at hok
+      simp only [hbb, Bool.false_eq_true, ↓reduceIte, hsrv1, bind_ok] at hok
       exact ih srv1 (by simp at hsrv1v; omega) res hok
     | true =>
-      simp only [↓reduceIte] at hok
+      simp only [hbb, ↓reduceIte] at hok
       obtain ⟨oroute, hsrc, hok⟩ := bind_eq_ok hok
       cases oroute with
       | none =>

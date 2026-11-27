@@ -5,9 +5,9 @@
 //! Lookups are visited by list position `at`; their rows live in slot
 //! `self.lookups.slot(at)`.
 
-use crate::table::{self, ClientTo, Expired, KeyIs, OpeningTo, PortTaken};
+use crate::table::{self, ClientTo, Expired, KeyIs, OpeningTo, PortTaken, QueryOf};
 use crate::{
-    Address, Attempt, Config, Dns, Endpoint, Failure, Open, Pending, Queued, Route, lookup,
+    Address, Attempt, Config, Dns, Endpoint, Failure, Lookup, Open, Pending, Queued, Route, lookup,
 };
 
 impl<
@@ -73,17 +73,19 @@ impl<
         }
     }
 
-    /// `finish` with a failure: drop the queued queries of the lookup's
-    /// transmissions (`clearQueries`), release it and its credits, and
-    /// queue its result.
+    /// `finish` with a failure: release the lookup and its credits, drop
+    /// every query of it still queued (`QueryOf`: those of transmissions a
+    /// reply already answered too, so none goes out under a later lookup
+    /// with the same handle), and queue its result in the place the lookup
+    /// held for it (`room`).
     pub(crate) fn finish(&mut self, at: usize, why: Failure) {
         let slot = self.lookups.slot(at);
         if slot < L {
             let handle = self.lookups.rows[slot].request.handle;
             let credits = 2 * self.lookups.rows[slot].remaining as u64 + 1;
-            self.clear_queries(slot);
             self.lookups.remove_at(at);
             self.client_credits -= credits;
+            table::drop_where(&mut self.output, &QueryOf(handle));
             self.enqueue(Queued::Failed { handle, why });
         }
     }
@@ -100,13 +102,17 @@ impl<
     }
 
     /// `ServiceOne` for the lookup at position `at`. True when it finished
-    /// and left the list.
+    /// and left the list. A lookup waits while the queue has no place for
+    /// what it would queue (`room`).
     fn service_one(&mut self, at: usize) -> bool {
         let slot = self.lookups.slot(at);
         if slot >= L {
             return false;
         }
         if self.now < self.lookups.rows[slot].next {
+            return false;
+        }
+        if !self.room() {
             return false;
         }
         let retry = self.config.retry_limit;
@@ -123,16 +129,26 @@ impl<
         }
     }
 
-    /// A UDP lookup with a next server. With a source address of a next
-    /// server's family a send is possible (a usable port is free: `new`
-    /// sizes the in-flight transmissions below the port range): it takes
-    /// the draw when the draw gives a fresh transmission, uses the draw up
-    /// when it cannot, and waits for one when there is none. Without such
-    /// an address nothing can be sent.
+    /// A UDP lookup with a next server. Without a source address of a next
+    /// server's family nothing can be sent. Otherwise, RFC 1035 section
+    /// 7.2, the lookup waits until such a server's own retry wait has
+    /// passed (`udp_wait`), and then a send is possible (a usable port is
+    /// free: `new` sizes the in-flight transmissions below the port
+    /// range): it takes the draw when the draw gives a fresh transmission,
+    /// uses the draw up when it cannot, and waits for one when there is
+    /// none.
     fn service_udp(&mut self, at: usize, slot: usize, all_in: bool) -> bool {
-        if !has_route(&self.lookups.rows[slot], &self.config, all_in) {
-            self.finish(at, Failure::Exhausted);
-            return true;
+        match udp_wait(&self.lookups.rows[slot], &self.config, all_in) {
+            None => {
+                self.finish(at, Failure::Exhausted);
+                return true;
+            }
+            Some(time) => {
+                if time > self.now {
+                    self.lookups.rows[slot].next = time;
+                    return false;
+                }
+            }
         }
         match self.draw {
             None => {}
@@ -159,8 +175,9 @@ impl<
         }
     }
 
-    /// A next server and source address for which the draw `(id, port)`
-    /// is a fresh transmission (`SendAllowed` over UDP).
+    /// A next server whose retry wait has passed (`ready`) and a source
+    /// address for which the draw `(id, port)` is a fresh transmission
+    /// (`SendAllowed` over UDP).
     fn udp_route(&self, slot: usize, all_in: bool, id: u16, port: u16) -> Option<(usize, Route)> {
         if !self.config.usable_port(port) {
             return None;
@@ -173,7 +190,9 @@ impl<
         let count = lookup::server_count(&self.lookups.rows[slot].request);
         let mut server = 0;
         while server < count {
-            if lookup::is_next(&self.lookups.rows[slot], server, retry, all_in) {
+            if lookup::is_next(&self.lookups.rows[slot], server, retry, all_in)
+                & lookup::ready(&self.lookups.rows[slot], server, self.now)
+            {
                 match self.udp_source(slot, server, id, port) {
                     Some(route) => return Some((server, route)),
                     None => {}
@@ -421,7 +440,8 @@ impl<
 
     /// `idleDue` for connection `at`, and its close. Client connections
     /// have no idle time; server connections have the override or the
-    /// configured one. Work in flight or queued on it keeps it.
+    /// configured one. Work in flight or queued on it keeps it, and so
+    /// does a queue with no place for the close (`room`).
     fn close_if_idle(&mut self, at: usize) -> bool {
         if at >= C {
             return false;
@@ -435,6 +455,9 @@ impl<
             return false;
         }
         if self.outstanding(connection.key) {
+            return false;
+        }
+        if !self.room() {
             return false;
         }
         self.connection_count = table::remove(
@@ -478,6 +501,24 @@ impl<const P: usize, const X: usize> Config<P, X> {
         found
     }
 
+    /// The servers of `request` this host cannot reach, a bit per server:
+    /// those with no source address of their family (`source_for`). A
+    /// lookup skips them like removed servers.
+    pub(crate) fn unreachable<const S: usize>(&self, request: &Lookup<S>) -> u64 {
+        let count = lookup::server_count(request);
+        let mut mask = 0;
+        let mut server = 0;
+        while server < count {
+            if (server < S) & (server < 64) {
+                if self.source_for(&request.servers[server]) >= self.source_count {
+                    mask |= 1 << server;
+                }
+            }
+            server += 1;
+        }
+        mask
+    }
+
     /// The first source address of `remote`'s family (`SameFamily`), or
     /// the source count when there is none.
     fn source_for(&self, remote: &Endpoint) -> usize {
@@ -494,27 +535,40 @@ impl<const P: usize, const X: usize> Config<P, X> {
     }
 }
 
-/// Whether a next server of `pending` has a source address of its family.
-fn has_route<const S: usize, const A: usize, const P: usize, const X: usize>(
+/// RFC 1035 section 7.2: the earliest time a UDP query may go to a next
+/// server of `pending` that has a source address of its family (its
+/// `server_next`), or none when no next server has such an address.
+fn udp_wait<const S: usize, const A: usize, const P: usize, const X: usize>(
     pending: &Pending<S, A>,
     config: &Config<P, X>,
     all_in: bool,
-) -> bool {
+) -> Option<u64> {
     let retry = config.retry_limit;
     let count = lookup::server_count(&pending.request);
+    let mut best: Option<u64> = None;
     let mut server = 0;
     while server < count {
         if server < S {
             if lookup::is_next(pending, server, retry, all_in) {
                 let remote = pending.request.servers[server];
                 if config.source_for(&remote) < config.source_count {
-                    return true;
+                    let time = pending.server_next[server];
+                    best = match best {
+                        Some(old) => {
+                            if time < old {
+                                Some(time)
+                            } else {
+                                Some(old)
+                            }
+                        }
+                        None => Some(time),
+                    };
                 }
             }
         }
         server += 1;
     }
-    false
+    best
 }
 
 /// The first next server of `pending` that has an open (`waitingOpen`) or

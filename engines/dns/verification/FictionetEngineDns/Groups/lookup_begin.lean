@@ -9,6 +9,7 @@ public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.Dns_enqueue
 public import FictionetEngineDns.Groups.table_SameEndpoint
+public import FictionetEngineDns.Groups.tick_Config_unreachable_loop
 public import FictionetEngineDns.Groups.slots_Slots_take_free
 public import FictionetEngineDns.Groups.slots_Slots_free
 @[expose] public section
@@ -33,7 +34,8 @@ namespace fictionet_engine_dns
     Visibility: public -/
 def lookup.begin
   {S : Std.Usize} {A : Std.Usize} (row : Pending S A) (request : Lookup S)
-  (now : Std.U64) (work_limit : Std.U32) (udp_receive : Std.U16) :
+  (now : Std.U64) (work_limit : Std.U32) (udp_receive : Std.U16)
+  (unreachable : Std.U64) :
   Result (Pending S A)
   := do
   let (em, edns) ←
@@ -43,6 +45,7 @@ def lookup.begin
     | EdnsMode.Required => ok (EdnsMode.Required, true)
   let a := Array.repeat S 0#u32
   let a1 := Array.repeat S 0#u32
+  let a2 := Array.repeat S 0#u64
   ok
     {
       row
@@ -50,12 +53,13 @@ def lookup.begin
         request := { request with edns := em },
         current := request.question.name,
         attempt_count := 0#usize,
-        removed := 0#u64,
+        removed := unreachable,
         round_count := 0#usize,
         sent_count := 0#usize,
         udp_sends := a,
         tcp_sends := a1,
         next := now,
+        server_next := a2,
         remaining := work_limit,
         tcp := request.tcp_first,
         edns,
@@ -75,10 +79,11 @@ def Dns.begin
   let slot ← slots.Slots.free (Pending.Insts.CoreMarkerCopy S A) self.lookups
   if slot < L
   then
+    let unreachable ← tick.Config.unreachable self.config request
     let (p, index_mut_back) ← Array.index_mut_usize self.lookups.rows slot
     let p1 ←
       lookup.begin p request self.now self.config.work_limit
-        self.config.udp_receive
+        self.config.udp_receive unreachable
     let a := index_mut_back p1
     let s ←
       slots.Slots.take_free (Pending.Insts.CoreMarkerCopy S A)

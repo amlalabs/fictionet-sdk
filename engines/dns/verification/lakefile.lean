@@ -75,3 +75,54 @@ package engineDns where
 @[default_target] lean_lib DnsResponderOverflow
 -- The client's query octets against DnsProtoSpec (RFC 1035 4.1, 4.1.1, 4.2.1; RFC 6891 6.1.2).
 @[default_target] lean_lib DnsQueryWire
+-- What a stub resolver's whole run must show, from rfc/dns rules (RFC 1034
+-- 5.2.3; RFC 1035 2.3.4, 3.1, 4.1, 4.2.1; RFC 1122 3.2.1.3; RFC 5452 9.2;
+-- RFC 6891 6.2.3), with witnesses.
+@[default_target] lean_lib DnsResolverRun
+-- The resolver's run invariant: queued outputs, lookup rows and the entropy
+-- draw keep what DnsResolverRun asks.
+@[default_target] lean_lib DnsResolverInv
+-- The invariant through Transition.tick: expiry, service, sends, opens and
+-- idle closes.
+@[default_target] lean_lib DnsResolverTick
+-- The invariant through every call of Dns::step and Dns::take_reply.
+@[default_target] lean_lib DnsResolverStep
+-- The resolver's whole-run theorem: every run from Dns::new through step and
+-- take_reply is one DnsResolverRun.RunOk allows (resolver_meets_rfc).
+@[default_target] lean_lib DnsResolverTop
+-- RFC 5452 9.1 over every run: every UDP reply the resolver takes up matches
+-- the standard query of a transmission its lookup recorded.
+@[default_target] lean_lib DnsResolverReplies
+-- RFC 1035 7.1 over every run: every lookup's record of transmissions stays
+-- within work_limit in all and retry_limit per server and transport.
+@[default_target] lean_lib DnsResolverLimits
+-- RFC 2181 9 over every run: a truncated reply is never used; over TCP the
+-- lookup ends, over UDP it ends or goes on over TCP at once.
+@[default_target] lean_lib DnsResolverTruncation
+-- The lookup table's slots: each slot named once, the live rows by list position.
+@[default_target] lean_lib DnsResolverSlots
+-- What a run shows of each lookup, and what every state keeps of the lookups' lives.
+@[default_target] lean_lib DnsResolverLog
+-- What one send and one reply do to a lookup's row, for the log invariant.
+@[default_target] lean_lib DnsResolverLogRows
+-- Inv2 through the engine's functions.
+@[default_target] lean_lib DnsResolverLogInv
+-- Inv2 through the reply step.
+@[default_target] lean_lib DnsResolverLogReply
+-- Inv2 through a tick.
+@[default_target] lean_lib DnsResolverLogTick
+-- Inv2 through the caller's inputs, and the events a call shows.
+@[default_target] lean_lib DnsResolverLogStep
+-- The events each call shows, and Inv2 across calls.
+@[default_target] lean_lib DnsResolverLogCall
+-- Every lookup of every run keeps the log rules: backoff per server, time
+-- order, the question per handle (RFC 1035 4.2.1, 7.2; RFC 1123 6.1.3.3).
+@[default_target] lean_lib DnsResolverLookups
+-- The responder's runs as rfc/dns sees them, and the whole-run statement
+-- (Dns.Run.ResponderRunOkOver) from per-call contracts.
+@[default_target] lean_lib DnsResponderRun
+-- The UDP and TCP call contracts from one answer contract (udp_reply, serve's
+-- framing loop).
+@[default_target] lean_lib DnsResponderLift
+-- Server::answer against AnswerServes, branch by branch.
+@[default_target] lean_lib DnsResponderAnswer

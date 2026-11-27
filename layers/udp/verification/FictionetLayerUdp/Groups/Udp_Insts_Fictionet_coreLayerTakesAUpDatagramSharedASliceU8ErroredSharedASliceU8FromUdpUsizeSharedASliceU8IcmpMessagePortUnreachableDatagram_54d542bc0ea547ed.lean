@@ -10,10 +10,12 @@ public import FictionetInterfaceDatagramsWithPorts.Groups.SendRefusal
 public import FictionetLayerUdp.Groups.UNFIT
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
+public import FictionetLayerUdp.Groups.unspecified_source
 public import FictionetLayerUdp.Groups.Udp_next_sender_loop
 public import FictionetLayerUdp.Groups.Udp_next_sender_deferred_loop
 public import FictionetLayerUdp.Groups.Udp_first
 public import FictionetLayerUdp.Groups.Udp_sendable
+public import FictionetLayerUdp.Groups.Udp_boots
 public import FictionetLayerUdp.Groups.Udp_refuse
 public import FictionetLayerUdp.Groups.Udp_awaits_source
 @[expose] public section
@@ -67,8 +69,12 @@ def
       match o with
       | none => ok (fictionet_core.layer.Pulled.Nothing, self1)
       | some m =>
-        let b ← Udp.sendable memoryMemoryInst self1 m
-        if b
+        let b ← unspecified_source memoryMemoryInst m
+        let sendable ←
+          if b
+          then Udp.sendable_unspecified memoryMemoryInst self1 m
+          else Udp.sendable memoryMemoryInst self1 m
+        if sendable
         then ok (fictionet_core.layer.Pulled.Nothing, self1)
         else Udp.unsendable memoryMemoryInst self1 at1 now
   | some why =>

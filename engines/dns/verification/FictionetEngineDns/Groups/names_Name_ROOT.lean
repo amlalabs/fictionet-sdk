@@ -54,6 +54,7 @@ def lookup.empty (S : Std.Usize) (A : Std.Usize) : Result (Pending S A) := do
   let a4 := Array.repeat A Sent.ZERO
   let a5 := Array.repeat S 0#u32
   let a6 := Array.repeat S 0#u32
+  let a7 := Array.repeat S 0#u64
   ok
     {
       request :=
@@ -79,6 +80,7 @@ def lookup.empty (S : Std.Usize) (A : Std.Usize) : Result (Pending S A) := do
       udp_sends := a5,
       tcp_sends := a6,
       next := 0#u64,
+      server_next := a7,
       remaining := 0#u32,
       tcp := false,
       edns := false,

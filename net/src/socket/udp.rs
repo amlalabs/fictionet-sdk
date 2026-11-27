@@ -18,7 +18,7 @@ use core::task::Waker;
 use fictionet_core::Address;
 use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest};
-use fictionet_layer_udp::{Entry, Meta, Queue, Socket as Row, SourceCheck};
+use fictionet_layer_udp::{Bootstrap, Entry, Meta, Queue, Socket as Row, SourceCheck};
 
 use crate::phy::PacketMeta;
 #[cfg(feature = "async")]
@@ -190,6 +190,7 @@ impl<'a> Socket<'a> {
                 checked4: SourceCheck::Unchecked,
                 checked6: SourceCheck::Unchecked,
                 remote: None,
+                bootstrap: Bootstrap::Off,
                 rx: Queue::new(rx_buffer.meta, rx_buffer.payload),
                 tx: Queue::new(tx_buffer.meta, tx_buffer.payload),
             },

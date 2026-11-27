@@ -1,0 +1,296 @@
+import DnsProtoSpec
+import DnsResolver
+import DnsQueryWire
+
+/-! # What a stub resolver's whole run must show
+
+`rfc/dns` states each resolver rule over one message or one decision. This
+file puts the rules a stub resolver's run must keep at every point together,
+over what the run shows: the entropy draws handed to the resolver, the
+queries it sends, and the failures it reports to its clients. Every rule
+enters as the `rfc/dns` definition that states it.
+
+`RunOk host run`:
+
+* RFC 5452 9.2: every query's ID, and over UDP its source port, is a draw of
+  the entropy source made earlier in the run (the resolver picks neither);
+  the source port lies in `QueryPortRange`, is not one of the ports the host
+  excludes (`PortExclusionsUnavailable`'s `excluded`), and the source address
+  has the server's family (`Endpoint.SameFamily`);
+* RFC 1122 3.2.1.3: a UDP query's source address is one of the host's own
+  addresses;
+* RFC 1035 2.3.4, 3.1, 4.1, 4.1.1, 4.2.1 and RFC 6891 6.1.2: the question
+  name is a valid domain name and the query is the standard query for its
+  question (`DnsQueryWire.queryMessage`), which the stack may send
+  (`QuerySenderRules`), whose octets `Encodes` it and fit a UDP request
+  (`UdpRequestFits none`), never a zone transfer over UDP
+  (`AxfrQueryTransportOk`), offering in OPT no more than the host can
+  receive (`PayloadAdvertisementRecommended`, RFC 6891 6.2.3);
+* RFC 1034 5.2.3: a lookup that ends without a used reply never reports a
+  name or data absence (`Resolver.TemporaryFailureNotAbsence`). -/
+
+open Dns
+
+namespace DnsResolverRun
+
+/-- A query a resolver sent. `udp` is its source and destination when it went
+over UDP, `none` on a TCP connection. The rest is the standard query
+(`DnsQueryWire.queryMessage`): the ID, the question name's octets, QTYPE and
+QCLASS, and the UDP payload size its OPT record offers, when it has one. -/
+structure Sent where
+  udp : Option (Endpoint × Endpoint)
+  id : Aeneas.Std.U16
+  qname : Bytes
+  qtype : Aeneas.Std.U16
+  qclass : Aeneas.Std.U16
+  payload : Option Aeneas.Std.U16
+
+/-- What a resolver's run shows, in order: an entropy draw of a query ID and
+a source port handed to it, a query it sent, a lookup it ended without data
+with the result its client got, or anything else. -/
+inductive Event where
+  | draw (id port : Aeneas.Std.U16)
+  | sent (s : Sent)
+  | failed (result : Resolver.Result)
+  | other
+
+/-- The host a resolver runs on: the source ports it excludes (RFC 5452 9.2,
+`PortExclusionsUnavailable`), its own IP addresses (RFC 1122 3.2.1.3), and
+the largest UDP payload it can receive (RFC 6891 6.2.3,
+`PayloadAdvertisementRecommended`). -/
+structure Host where
+  excluded : List (Fin (2 ^ 16))
+  addresses : List Bytes
+  receivable : Nat
+
+/-- The transport a query went on. -/
+def Sent.on (s : Sent) : Transport :=
+  match s.udp with
+  | some _ => .udp
+  | none => .tcp 0
+
+/- RFC text (verbatim):
+RFC 5452 9.2:
+  o  Use an unpredictable query ID for outgoing queries, utilizing the
+     full range available (0-65535).
+
+RFC 5452 9.2:
+  o  Use an unpredictable source port for outgoing queries from the
+     range of available ports (53, or 1024 and above) that is as large
+     as possible and practicable;
+
+RFC 5452 9.2:
+  Resolver implementations SHOULD provide means to avoid usage of
+  certain ports.
+
+RFC 791 3.1:
+  Source Address:  32 bits
+
+RFC 8200 3:
+  Source Address      128-bit address of the originator of the
+                      packet.  See [RFC4291].
+
+RFC 1122 3.2.1.3:
+  When a host sends any datagram, the IP source address MUST
+  be one of its own IP addresses (but not a broadcast or multicast
+  address).
+
+RFC 1035 4.2.1:
+  UDP is not acceptable for zone transfers, but is the recommended method
+  for standard queries in the Internet.
+
+RFC 6891 6.2.3:
+  The requestor SHOULD place a value in this field that it can actually
+  receive.
+-/
+/-- What one query keeps, given the events `before` it.
+* RFC 5452 9.2: its ID, and over UDP its source port, are a draw of the
+  entropy source made before it (the resolver chooses neither, so both are
+  as unpredictable as the source); the source port is in `QueryPortRange`
+  and not excluded, and the source address has the server's family
+  (`Endpoint.SameFamily`, RFC 791 3.1, RFC 8200 3) and is one of the host's
+  own addresses (RFC 1122 3.2.1.3).
+* RFC 1035 2.3.4 and 3.1: the question name is a valid domain name `n`, and
+  the query is the standard query for that question
+  (`DnsQueryWire.queryMessage`), which a stack may send
+  (`QuerySenderRules`, RFC 1035 4.1.1), whose uncompressed octets `Encodes`
+  it and fit a UDP request (`UdpRequestFits none`, RFC 1035 4.2.1), which is
+  no zone transfer over UDP (`AxfrQueryTransportOk`, RFC 1035 4.2.1), and
+  whose OPT offers no more than the host can receive
+  (`PayloadAdvertisementRecommended`, RFC 6891 6.2.3). -/
+def SentOk (h : Host) (before : List Event) (s : Sent) : Prop :=
+  (∃ port, Event.draw s.id port ∈ before ∧
+    ∀ src dst, s.udp = some (src, dst) → src.port.val = port.val) ∧
+  (∀ src dst, s.udp = some (src, dst) →
+    QueryPortRange src.port ∧ src.port ∉ h.excluded ∧ Endpoint.SameFamily src dst ∧
+      src.addr ∈ h.addresses) ∧
+  ∃ n, Name.Valid n ∧ s.qname = Name.flat n ∧
+    QuerySenderRules (DnsQueryWire.queryMessage s.id n s.qtype s.qclass s.payload) ∧
+    Encodes (DnsQueryWire.queryMessage s.id n s.qtype s.qclass s.payload)
+      (Encode.message (DnsQueryWire.queryMessage s.id n s.qtype s.qclass s.payload)) ∧
+    UdpRequestFits none
+      (Encode.message (DnsQueryWire.queryMessage s.id n s.qtype s.qclass s.payload)) ∧
+    AxfrQueryTransportOk (DnsQueryWire.queryMessage s.id n s.qtype s.qclass s.payload) s.on ∧
+    ∀ o, (DnsQueryWire.queryMessage s.id n s.qtype s.qclass s.payload).opt? = some o →
+      PayloadAdvertisementRecommended h.receivable o
+
+/- RFC text (verbatim):
+RFC 1034 5.2.3:
+  It is essential that this sort of condition should not be signalled as a
+  name or data not present error to applications.
+-/
+/-- The whole run: every query keeps `SentOk` against the events before it,
+and every lookup that ended without data, having used no reply, reports no
+absence (`Resolver.TemporaryFailureNotAbsence`, RFC 1034 5.2.3). -/
+def RunOk (h : Host) (run : List Event) : Prop :=
+  (∀ (i : Nat) s, run[i]? = some (Event.sent s) → SentOk h (run.take i) s) ∧
+  (∀ (i : Nat) r, run[i]? = some (Event.failed r) → Resolver.TemporaryFailureNotAbsence none r)
+
+/-! ## The standard query keeps the message rules -/
+
+open Aeneas Aeneas.Std Result
+
+/-- A scratch area for the encoder: no compression chains yet. -/
+def scratch0 : fictionet_proto_dns.dns_message.Scratch :=
+  ⟨⟨Array.repeat 16384#usize 0#u16, 0#usize⟩⟩
+
+/-- A UDP-sized buffer for the query writer. -/
+theorem buffer_512 : ∃ out : Slice U8, out.length = 512 := by
+  refine ⟨⟨_, Aeneas.Data.ListN.ListN.fromList (List.replicate 512 (0#u8 : U8)), ?_⟩, ?_⟩
+  · rw [List.length_replicate]; scalar_tac
+  · simp only [Slice.length, Slice.val, Aeneas.Data.ListN.ListN.from_to_inverse,
+      List.length_replicate]
+
+/-- RFC 1035 4.1, 4.1.1, 4.2.1, RFC 6891 6.1.2, 6.2.3: for a question whose
+name is a valid domain name, with no zone-transfer QTYPE and an OPT offer the
+host can receive, the standard query keeps every message rule of `SentOk`. -/
+theorem query_message_ok (id : U16) (question : fictionet_engine_dns.Question)
+    (hname : ∃ n, Name.Valid n ∧ DnsQueryWire.nameOf question = Name.flat n)
+    (opt : Option U16) (hq : question.qtype.val ≠ 252) (receivable : Nat)
+    (hopt : ∀ sz, opt = some sz → 512 ≤ receivable ∧ sz.val ≤ receivable) (on : Transport) :
+    ∃ n, Name.Valid n ∧ DnsQueryWire.nameOf question = Name.flat n ∧
+    QuerySenderRules (DnsQueryWire.queryMessage id n question.qtype question.qclass opt) ∧
+    Encodes (DnsQueryWire.queryMessage id n question.qtype question.qclass opt)
+      (Encode.message (DnsQueryWire.queryMessage id n question.qtype question.qclass opt)) ∧
+    UdpRequestFits none
+      (Encode.message (DnsQueryWire.queryMessage id n question.qtype question.qclass opt)) ∧
+    AxfrQueryTransportOk (DnsQueryWire.queryMessage id n question.qtype question.qclass opt) on ∧
+    ∀ o, (DnsQueryWire.queryMessage id n question.qtype question.qclass opt).opt? = some o →
+      PayloadAdvertisementRecommended receivable o := by
+  obtain ⟨buf, hbuf⟩ := buffer_512
+  obtain ⟨res, sc', out', -, hres⟩ := DnsQueryWire.query_wire_rfc id question opt scratch0 buf
+    (by rw [hbuf]) (by rw [hbuf]; scalar_tac)
+  cases res with
+  | none => exact absurd hname hres
+  | some len =>
+    obtain ⟨n, hv, hflat, htake, henc, hfits⟩ := hres
+    rw [htake] at henc hfits
+    obtain ⟨-, hsr⟩ := DnsQueryWire.queryMessage_fits id n hv question.qtype question.qclass opt
+    obtain ⟨hqr, hop, -, -, -⟩ :=
+      DnsQueryWire.queryMessage_header id n question.qtype question.qclass opt
+    refine ⟨n, hv, hflat, ⟨hsr, hqr, ?_, ?_, ?_⟩, henc, hfits, ?_, ?_⟩
+    · rw [hop]; decide
+    · intro o ho
+      cases opt with
+      | none => simp [DnsQueryWire.queryMessage, DnsQueryWire.queryOpt, Message.opt?] at ho
+      | some sz =>
+        simp [DnsQueryWire.queryMessage, DnsQueryWire.queryOpt, Message.opt?] at ho
+        subst ho; rfl
+    · intro r hr
+      cases opt <;>
+        simp [DnsQueryWire.queryMessage, DnsQueryWire.queryOpt, Message.additionalRRs] at hr
+    · rintro ⟨qn, hqn, hax⟩
+      simp [DnsQueryWire.queryMessage] at hqn
+      subst hqn
+      exact absurd (by simpa [DnsQueryWire.u16Fin, RRType.axfr] using hax) hq
+    · intro o ho
+      cases opt with
+      | none => simp [DnsQueryWire.queryMessage, DnsQueryWire.queryOpt, Message.opt?] at ho
+      | some sz =>
+        simp [DnsQueryWire.queryMessage, DnsQueryWire.queryOpt, Message.opt?] at ho
+        subst ho
+        obtain ⟨h512, hsz⟩ := hopt sz rfl
+        simp only [PayloadAdvertisementRecommended, Opt.payloadSize, DnsQueryWire.u16Fin]
+        omega
+
+/-! ## Witnesses -/
+
+/-- The root name's octets: the one zero octet. -/
+theorem root_nameOf (qtype qclass : U16) :
+    DnsQueryWire.nameOf ⟨fictionet_engine_dns.names.Name.ROOT, qtype, qclass⟩ =
+      Name.flat ([] : Name) := by
+  simp only [DnsQueryWire.nameOf, fictionet_engine_dns.names.Name.ROOT]
+  rw [Array.repeat_val, List.take_replicate]
+  rfl
+
+/-- A host with one address, 192.0.2.1, excluding port 2048, receiving 1232. -/
+def host0 : Host := ⟨[⟨2048, by decide⟩], [[192, 0, 2, 1]], 1232⟩
+
+def src0 : Endpoint := ⟨[192, 0, 2, 1], ⟨4096, by decide⟩⟩
+def dst0 : Endpoint := ⟨[198, 51, 100, 2], ⟨53, by decide⟩⟩
+
+/-- A query for the root's A records, ID 7, from port 4096, offering 1232. -/
+def sent0 : Sent :=
+  ⟨some (src0, dst0), 7#u16, Name.flat ([] : Name), 1#u16, 1#u16, some 1232#u16⟩
+
+/-- The same query from port 80, below the query port range. -/
+def sentLow : Sent :=
+  ⟨some (⟨[192, 0, 2, 1], ⟨80, by decide⟩⟩, dst0), 7#u16, Name.flat ([] : Name), 1#u16, 1#u16,
+    some 1232#u16⟩
+
+/-- The predicate can hold: a draw, the query it gives, and a lookup that
+times out. -/
+theorem runOk_witness :
+    RunOk host0 [.draw 7#u16 4096#u16, .sent sent0, .failed .temporaryFailure] := by
+  obtain ⟨n, hv, hflat, hsr, henc, hfits, hax, hpay⟩ :=
+    query_message_ok 7#u16 ⟨fictionet_engine_dns.names.Name.ROOT, 1#u16, 1#u16⟩
+      ⟨[], DnsQueryWire.root_valid, root_nameOf _ _⟩ (some 1232#u16) (by decide) 1232
+      (fun sz h => by cases h; exact ⟨by decide, by decide⟩) .udp
+  rw [root_nameOf] at hflat
+  refine ⟨fun i s h => ?_, fun i r h => ?_⟩
+  · match i, h with
+    | 1, h =>
+      simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq,
+        Event.sent.injEq] at h
+      subst h
+      refine ⟨⟨4096#u16, by simp [sent0], fun src dst h => ?_⟩, fun src dst h => ?_, n, hv, hflat,
+        hsr, henc, hfits, hax, hpay⟩
+      · simp only [sent0, Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, -⟩ := h; rfl
+      · simp only [sent0, Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        refine ⟨Or.inr (by decide), by decide, by decide, by simp [host0, src0]⟩
+    | 0, h => simp at h
+    | 2, h => simp at h
+    | k + 3, h => simp at h
+  · match i, h with
+    | 2, h =>
+      simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq,
+        Event.failed.injEq] at h
+      subst h
+      exact fun _ => ⟨by decide, by decide⟩
+    | 0, h => simp at h
+    | 1, h => simp at h
+    | k + 3, h => simp at h
+
+/-- A query with no entropy draw before it breaks RFC 5452 9.2. -/
+theorem runOk_no_draw : ¬ RunOk host0 [.sent sent0] := by
+  rintro ⟨h, -⟩
+  obtain ⟨⟨port, hmem, -⟩, -⟩ := h 0 sent0 rfl
+  simp at hmem
+
+/-- A query from port 80 breaks RFC 5452 9.2's port range, even after a
+draw of that port. -/
+theorem runOk_low_port : ¬ RunOk host0 [.draw 7#u16 80#u16, .sent sentLow] := by
+  rintro ⟨h, -⟩
+  obtain ⟨-, hport, -⟩ := h 1 sentLow rfl
+  obtain ⟨hr, -⟩ := hport _ _ rfl
+  rcases hr with hr | hr <;> simp at hr
+
+/-- A lookup that used no reply and reports a name error breaks RFC 1034
+5.2.3. -/
+theorem runOk_absence : ¬ RunOk host0 [.failed .nameError] := by
+  rintro ⟨-, h⟩
+  exact (h 0 _ rfl rfl).1 rfl
+
+end DnsResolverRun

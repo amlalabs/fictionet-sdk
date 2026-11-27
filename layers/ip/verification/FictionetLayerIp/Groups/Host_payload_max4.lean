@@ -5,7 +5,7 @@ public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.PMTU4_SLOTS
 public import FictionetLayerIp.Groups.PathMtu4
-public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Acquiring
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

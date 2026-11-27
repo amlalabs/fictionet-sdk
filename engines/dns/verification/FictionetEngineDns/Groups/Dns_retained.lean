@@ -54,15 +54,21 @@ def Dns.lookup_room
   if i >= i1
   then ok false
   else
-    let i2 ← lift (UScalar.cast .U64 self.config.work_limit)
-    let i3 ← 2#u64 * i2
-    let reserve ← i3 + 1#u64
-    if reserve > self.config.max_retained
+    let i2 ← self.lookups.count + 1#usize
+    let i3 ← fictionet_core.queue.Queue.impl.len self.output
+    let i4 ← Q - i3
+    if i2 >= i4
     then ok false
     else
-      let i4 ← Dns.retained self
-      let i5 ← self.config.max_retained - reserve
-      ok (i4 <= i5)
+      let i5 ← lift (UScalar.cast .U64 self.config.work_limit)
+      let i6 ← 2#u64 * i5
+      let reserve ← i6 + 1#u64
+      if reserve > self.config.max_retained
+      then ok false
+      else
+        let i7 ← Dns.retained self
+        let i8 ← self.config.max_retained - reserve
+        ok (i7 <= i8)
 
 /-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::lookup]:
     Source: 'engines/dns/src/lib.rs' -/

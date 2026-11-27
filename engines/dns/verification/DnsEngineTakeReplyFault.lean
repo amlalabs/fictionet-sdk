@@ -64,7 +64,7 @@ theorem removed_spec {S A : Std.Usize} (p : Pending S A) (j : Std.Usize) :
 theorem others_live_loop_spec {S A : Std.Usize} (p : Pending S A) (k count : Std.Usize) :
     ∀ (n : Nat) (other : Std.Usize), count.val - other.val = n →
       ∃ b, lookup.others_live_loop p.request p.current p.attempts p.attempt_count p.removed
-          p.round p.round_count p.sent p.sent_count p.udp_sends p.tcp_sends p.next p.remaining
+          p.round p.round_count p.sent p.sent_count p.udp_sends p.tcp_sends p.next p.server_next p.remaining
           p.tcp p.edns p.udp_size p.middle_size_tried p.preferred k count other = ok b ∧
         (b = true ↔ ∃ j, other.val ≤ j ∧ j < count.val ∧ j ≠ k.val ∧
           ¬ (j < 64 ∧ p.removed.val / 2 ^ j % 2 = 1)) := by
@@ -168,7 +168,7 @@ theorem others_tried_total {S A : Std.Usize} (p : Pending S A) (k : Std.Usize) :
     exact ⟨decide (r < p.round_count), by unfold lookup.in_round lookup.round_place; simp only [hr, bind_ok, bind_tc_ok]⟩
   have hloop : ∀ (count : Std.Usize) (n : Nat) (other : Std.Usize), count.val - other.val = n →
       ∃ b, lookup.others_tried_loop p.request p.current p.attempts p.attempt_count p.removed
-        p.round p.round_count p.sent p.sent_count p.udp_sends p.tcp_sends p.next p.remaining
+        p.round p.round_count p.sent p.sent_count p.udp_sends p.tcp_sends p.next p.server_next p.remaining
         p.tcp p.edns p.udp_size p.middle_size_tried p.preferred k count other = ok b := by
     intro count n
     induction n with

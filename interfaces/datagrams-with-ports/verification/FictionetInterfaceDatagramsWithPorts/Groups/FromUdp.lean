@@ -9,6 +9,7 @@ public import FictionetInterfaceDatagramsWithPorts.Groups.ReceivePort
 public import FictionetInterfaceDatagramsWithPorts.Groups.Held
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendOutcome
 public import FictionetInterfaceDatagramsWithPorts.Groups.BindOutcome
+public import FictionetInterfaceDatagramsWithPorts.Groups.BootstrapOutcome
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -48,5 +49,6 @@ inductive FromUdp (H : Type _) (B : Type _) (M : Type _) where
   fictionet_interface_datagrams.SendResult →
   FromUdp H B M
 | ReceiveTooSmall : H → Std.Usize → FromUdp H B M
+| Bootstrap : H → BootstrapOutcome → FromUdp H B M
 
 end fictionet_interface_datagrams_with_ports
