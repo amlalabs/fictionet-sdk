@@ -1,4 +1,4 @@
-import TcpLayerTopHandshakeArriveDispatch
+import TcpLayerTopHandshakeHostSpecs
 import TcpLayerTopHandshakeSynRecvTake
 
 /-! # Phase 1 (`Handshake`): a segment for a SYN-RECEIVED row, up to the row's own step
@@ -34,7 +34,6 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopHandshakeSpecs TcpLayerTopHandshakeRowSpecs
-open TcpLayerTopHandshakeArriveDispatch
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
