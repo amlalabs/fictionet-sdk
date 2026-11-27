@@ -243,11 +243,16 @@ theorem sentNew_eqA : sentNew a tr = sentNew a' tr := by
 
 theorem limitedSent_eqA : limitedSent a tr = limitedSent a' tr := by
   unfold limitedSent
-  refine congrArg Prod.snd ?_
   apply foldl_congr_mem
-  intro acc pe hpe
+  intro count pe hpe
   have hq := np_prefixes h hpe
-  simp only [acksNew_eqA a a' hq, isDuplicateAck_eqA a a' hq, newOctets_eqA a a' hq]
+  rcases pe with ⟨pre, event⟩
+  cases event <;> simp only [limitedTransmitAllowed, dupAcks_eqA a a' hq, inRecovery_eqA a a' hq,
+    flightSize_eqA a a' hq, sndState_agreed_noProc a a' _ hq,
+    acksNew_eqA a a' hq, newOctets_eqA a a' hq]
+  split_ifs with allowed
+  · exact (ite_eq_left_of_eq_true _ _ (eq_true allowed)).symm
+  · exact (ite_eq_right_of_eq_false _ _ (eq_false allowed)).symm
 
 theorem firstTransmissionIdx_eqA (y : UInt32) :
     firstTransmissionIdx a tr y = firstTransmissionIdx a' tr y := by
