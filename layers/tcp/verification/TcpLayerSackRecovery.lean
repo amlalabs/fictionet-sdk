@@ -116,6 +116,16 @@ private theorem repair_cases (r : congestion.Repair) :
 
 /-! ## `plan_lost`: `NextSeg` rule (1) -/
 
+/-- A retransmission plan for the first hole under the filtered loss criterion. -/
+def NextSeg1OkKept (b : Board) (dropped smss una mx rxt start len : Nat) : Prop :=
+  Rule1Kept b dropped smss una mx rxt start ∧
+    (∀ s, s < start → ¬ Rule1Kept b dropped smss una mx rxt s) ∧
+    0 < len ∧ len ≤ smss
+
+theorem nextSeg1OkKept_zero (b : Board) (smss una mx rxt start len : Nat) :
+    NextSeg1OkKept b 0 smss una mx rxt start len = NextSeg1Ok b smss una mx rxt start len := by
+  simp [NextSeg1OkKept, NextSeg1Ok, rule1Kept_zero]
+
 /-- What `plan_lost` computes before it answers: the hole `NextSeg` rule
 (1) names, or that there is none. -/
 private theorem plan_lost_hole (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E)
@@ -126,19 +136,19 @@ private theorem plan_lost_hole (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E
     (hap : Apart board⟦lw.view c.sacked.rows, c.sacked.len⟧)
     (hin : ∀ r ∈ board⟦lw.view c.sacked.rows, c.sacked.len⟧, r.2 ≤ c.send.max.val) :
     (hs.val < he.val →
-      Rule1 board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.congestion.mss.val c.send.una.val
+      Rule1Kept board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.sacked.dropped.val c.congestion.mss.val c.send.una.val
         c.send.max.val c.send_cold.rxt.val hs.val ∧
-      (∀ s, s < hs.val → ¬ Rule1 board⟦lw.view c.sacked.rows, c.sacked.len⟧
-        c.congestion.mss.val c.send.una.val c.send.max.val c.send_cold.rxt.val s) ∧
+      (∀ s, s < hs.val → ¬ Rule1Kept board⟦lw.view c.sacked.rows, c.sacked.len⟧
+        c.sacked.dropped.val c.congestion.mss.val c.send.una.val c.send.max.val c.send_cold.rxt.val s) ∧
       (∀ s, hs.val ≤ s → s < he.val →
         sacked board⟦lw.view c.sacked.rows, c.sacked.len⟧ s = false)) ∧
     (¬ hs.val < he.val →
-      ∀ s, ¬ Rule1 board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.congestion.mss.val
+      ∀ s, ¬ Rule1Kept board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.sacked.dropped.val c.congestion.mss.val
         c.send.una.val c.send.max.val c.send_cold.rxt.val s) := by
   rw [runs_lost_edge_eq rE mE lw] at hedge
   rw [runs_first_hole_eq rE mE lw] at hhole
-  exact next_lost_rfc _ _ c.congestion.mss c.send.una c.send.max c.send_cold.rxt frm edge hs he
-    hfrm hhole hap hin (lost_edge_rfc _ _ _ _ hedge hap)
+  exact next_lost_kept _ _ c.congestion.mss c.sacked.dropped c.send.una c.send.max c.send_cold.rxt frm edge hs he
+    hfrm hhole hap hin (lost_edge_kept _ _ _ _ _ hedge hap)
 
 /-- A segment `plan_lost` answers is text sent before: on a scoreboard
 that is `Apart` with every run ending at or before `max`, it starts at or
@@ -309,31 +319,21 @@ theorem plan_lost_within (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl 
       subst hpl
       obtain ⟨hseq, htxt⟩ := plan_again_ok rB mB rE mE c hs text p hp
       rw [hseq, htxt]
-      unfold Rule1 at hR
-      obtain ⟨h1, _, _, _, _, h6⟩ := hR
-      obtain ⟨r, hr, hle, hne⟩ := lost_hole_end hap h6 hun hltv
+      obtain ⟨h1, _, _, _, _, h6⟩ := rule1Kept_iff.mp hR
+      obtain ⟨r, hr, hle, hne⟩ := lost_hole_end hap (isLostKept_sound h6) hun hltv
       have hrm := hin r hr
       exact ⟨h1, by omega, by omega⟩
 
-/-- RFC 6675 section 4, `NextSeg` rule (1), and RFC 5681 section 2: a
-segment `plan_lost` answers, on a scoreboard that is `Apart` and within
-`una ≤ start`, `stop ≤ max` (under the storage law `PoolProofs.Lawful` for
-the scoreboard's storage), starts at the smallest octet that meets rule
-(1) and is "one segment of up to SMSS octets" (`NextSeg1Ok`); none of its
-octets is SACKed; and it lies in cwnd ("the sum of the highest
-acknowledged sequence number and the minimum of cwnd and rwnd"). Its
-length is positive because the send buffer holds every octet sent and not
-acknowledged, but for a FIN (`hbuf`), and `send_mss` is positive; it is at
-most SMSS because `send_mss` is at most the congestion control's `mss`. -/
-theorem plan_lost_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : output.Plan)
+/-- A successful plan starts at the first eligible octet under the
+filtered criterion, keeps its octets unsacked and fits the window. -/
+theorem plan_lost_kept (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan_lost rB mB rE mE c = ok (some pl))
     (hap : Apart board⟦lw.view c.sacked.rows, c.sacked.len⟧)
     (hin : ∀ r ∈ board⟦lw.view c.sacked.rows, c.sacked.len⟧,
       c.send.una.val ≤ r.1 ∧ r.2 ≤ c.send.max.val)
-    (_hbuf : c.send.max.val - c.send.una.val ≤ c.send_buffer.len.val + 1)
     (hmss0 : 0 < c.agreed.send_mss.val)
     (hmss : c.agreed.send_mss.val ≤ c.congestion.mss.val) :
-    NextSeg1Ok board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.congestion.mss.val c.send.una.val
+    NextSeg1OkKept board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.sacked.dropped.val c.congestion.mss.val c.send.una.val
       c.send.max.val c.send_cold.rxt.val pl.seq.val pl.text.val ∧
     (∀ s, pl.seq.val ≤ s → s < pl.seq.val + pl.text.val →
       sacked board⟦lw.view c.sacked.rows, c.sacked.len⟧ s = false) ∧
@@ -389,9 +389,7 @@ theorem plan_lost_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : o
       subst hpl
       obtain ⟨hseq, htxt⟩ := plan_again_ok rB mB rE mE c hs text p hp
       rw [hseq, htxt]
-      have hR' := hR
-      unfold Rule1 at hR'
-      obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hR'
+      obtain ⟨h1, h2, h3, h4, h5, h6⟩ := rule1Kept_iff.mp hR
       have hhi := highest_le (fun r hr => (hin r hr).2)
       have hheb : he.val ≤ UScalar.max .U64 := by scalar_tac
       have hleb : hs.val + text.val ≤ UScalar.max .U64 := by omega
@@ -399,24 +397,50 @@ theorem plan_lost_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : o
       intro s hs1 hs2
       exact hun s hs1 (by omega)
 
-/-- RFC 6675 section 4, `NextSeg` rule (1), and RFC 5681 section 2: when
-`plan_lost` answers none, either no octet meets rule (1), or the segment
-the rule names (from the smallest octet that meets it, at most `send_mss`
-octets, none SACKed) does not lie in cwnd. -/
-theorem plan_lost_none_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E)
-    (h : output.Conn.plan_lost rB mB rE mE c = ok none)
+/-- RFC 6675 section 4, `NextSeg` rule (1), and RFC 5681 section 2: a
+segment `plan_lost` answers, on a scoreboard that is `Apart` and within
+`una ≤ start`, `stop ≤ max` (under the storage law `PoolProofs.Lawful` for
+the scoreboard's storage), starts at the smallest octet that meets rule
+(1) and is "one segment of up to SMSS octets" (`NextSeg1Ok`); none of its
+octets is SACKed; and it lies in cwnd ("the sum of the highest
+acknowledged sequence number and the minimum of cwnd and rwnd"). Its
+length is positive because the send buffer holds every octet sent and not
+acknowledged, but for a FIN (`hbuf`), and `send_mss` is positive; it is at
+most SMSS because `send_mss` is at most the congestion control's `mss`. -/
+theorem plan_lost_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : output.Plan)
+    (h : output.Conn.plan_lost rB mB rE mE c = ok (some pl))
     (hap : Apart board⟦lw.view c.sacked.rows, c.sacked.len⟧)
     (hin : ∀ r ∈ board⟦lw.view c.sacked.rows, c.sacked.len⟧,
       c.send.una.val ≤ r.1 ∧ r.2 ≤ c.send.max.val)
     (_hbuf : c.send.max.val - c.send.una.val ≤ c.send_buffer.len.val + 1)
+    (hmss0 : 0 < c.agreed.send_mss.val)
+    (hmss : c.agreed.send_mss.val ≤ c.congestion.mss.val)
+    (noDrops : c.sacked.dropped = 0#u64) :
+    NextSeg1Ok board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.congestion.mss.val c.send.una.val
+      c.send.max.val c.send_cold.rxt.val pl.seq.val pl.text.val ∧
+    (∀ s, pl.seq.val ≤ s → s < pl.seq.val + pl.text.val →
+      sacked board⟦lw.view c.sacked.rows, c.sacked.len⟧ s = false) ∧
+    pl.seq.val + pl.text.val ≤ c.send.una.val + c.congestion.cwnd.val := by
+  have zero : c.sacked.dropped.val = 0 := congrArg UScalar.val noDrops
+  simpa only [zero, nextSeg1OkKept_zero] using
+    plan_lost_kept rB mB rE mE lw c pl h hap hin hmss0 hmss
+
+/-- A missing plan either has no eligible octet under the filtered
+criterion or the first candidate fails the send-window checks. -/
+theorem plan_lost_none_kept (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E)
+    (h : output.Conn.plan_lost rB mB rE mE c = ok none)
+    (hap : Apart board⟦lw.view c.sacked.rows, c.sacked.len⟧)
+    (hin : ∀ r ∈ board⟦lw.view c.sacked.rows, c.sacked.len⟧,
+      c.send.una.val ≤ r.1 ∧ r.2 ≤ c.send.max.val)
+    (hbuf : c.send.max.val - c.send.una.val ≤ c.send_buffer.len.val + 1)
     (hmss0 : 0 < c.agreed.send_mss.val) :
-    (∀ s, ¬ Rule1 board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.congestion.mss.val
+    (∀ s, ¬ Rule1Kept board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.sacked.dropped.val c.congestion.mss.val
       c.send.una.val c.send.max.val c.send_cold.rxt.val s) ∨
     (∃ start text : Nat,
-      Rule1 board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.congestion.mss.val c.send.una.val
+      Rule1Kept board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.sacked.dropped.val c.congestion.mss.val c.send.una.val
         c.send.max.val c.send_cold.rxt.val start ∧
-      (∀ s, s < start → ¬ Rule1 board⟦lw.view c.sacked.rows, c.sacked.len⟧
-        c.congestion.mss.val c.send.una.val c.send.max.val c.send_cold.rxt.val s) ∧
+      (∀ s, s < start → ¬ Rule1Kept board⟦lw.view c.sacked.rows, c.sacked.len⟧
+        c.sacked.dropped.val c.congestion.mss.val c.send.una.val c.send.max.val c.send_cold.rxt.val s) ∧
       text ≤ c.agreed.send_mss.val ∧
       (∀ s, start ≤ s → s < start + text →
         sacked board⟦lw.view c.sacked.rows, c.sacked.len⟧ s = false) ∧
@@ -471,9 +495,7 @@ theorem plan_lost_none_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E)
       rw [← ok_inj hi5, core.num.U64.saturating_add_val_eq]
     split at h
     · rename_i hcw
-      have hR' := hR
-      unfold Rule1 at hR'
-      obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hR'
+      obtain ⟨h1, h2, h3, h4, h5, h6⟩ := rule1Kept_iff.mp hR
       have hhi := highest_le (fun r hr => (hin r hr).2)
       have htxt0_pos : 0 < text0.val := by
         simp only [conn.Conn.send] at *
@@ -491,26 +513,45 @@ theorem plan_lost_none_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E)
     · obtain ⟨p, hp, h⟩ := bind_ok_inv h
       cases ok_inj h
 
+/-- RFC 6675 section 4, `NextSeg` rule (1), and RFC 5681 section 2: when
+`plan_lost` answers none, either no octet meets rule (1), or the segment
+the rule names (from the smallest octet that meets it, at most `send_mss`
+octets, none SACKed) does not lie in cwnd. -/
+theorem plan_lost_none_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E)
+    (h : output.Conn.plan_lost rB mB rE mE c = ok none)
+    (hap : Apart board⟦lw.view c.sacked.rows, c.sacked.len⟧)
+    (hin : ∀ r ∈ board⟦lw.view c.sacked.rows, c.sacked.len⟧,
+      c.send.una.val ≤ r.1 ∧ r.2 ≤ c.send.max.val)
+    (_hbuf : c.send.max.val - c.send.una.val ≤ c.send_buffer.len.val + 1)
+    (hmss0 : 0 < c.agreed.send_mss.val)
+    (noDrops : c.sacked.dropped = 0#u64) :
+    (∀ s, ¬ Rule1 board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.congestion.mss.val
+      c.send.una.val c.send.max.val c.send_cold.rxt.val s) ∨
+    (∃ start text : Nat,
+      Rule1 board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.congestion.mss.val c.send.una.val
+        c.send.max.val c.send_cold.rxt.val start ∧
+      (∀ s, s < start → ¬ Rule1 board⟦lw.view c.sacked.rows, c.sacked.len⟧
+        c.congestion.mss.val c.send.una.val c.send.max.val c.send_cold.rxt.val s) ∧
+      text ≤ c.agreed.send_mss.val ∧
+      (∀ s, start ≤ s → s < start + text →
+        sacked board⟦lw.view c.sacked.rows, c.sacked.len⟧ s = false) ∧
+      (c.send.una.val + c.congestion.cwnd.val < start + text ∨
+       c.send.una.val + c.send.window.val ≤ start)) := by
+  have zero : c.sacked.dropped.val = 0 := congrArg UScalar.val noDrops
+  simpa only [zero, rule1Kept_zero] using
+    plan_lost_none_kept rB mB rE mE lw c h hap hin _hbuf hmss0
+
 /-! ## `sack_recovery`: the window and step C -/
 
-/-- RFC 6675 section 5, steps B and C: after `sack_recovery`, on a
-scoreboard that is `Apart` and within `una ≤ start`, `stop ≤ max` (under
-the storage law `PoolProofs.Lawful` for the scoreboard's storage), and
-with a positive SMSS, for the pipe `p` that `SetPipe ()` gives (`PipeOk`):
-cwnd is the smaller of cwnd and `ssthresh + (flight - p)`, with `flight =
-max - una`, and nothing else of the congestion state changes; a fast
-retransmit owed stays owed and nothing else changes; otherwise the lost
-segments are owed exactly when "cwnd - pipe >= 1 SMSS" (`RoomOk`, with
-ssthresh, the cwnd of RFC 6675 in loss recovery) and some octet meets
-`NextSeg` rule (1), with the room `ssthresh - p`, and no segment is owed
-when not. No other field changes. -/
-theorem sack_recovery_rfc (lw : PoolProofs.Lawful rE mE) (c c' : conn.Conn B E)
+/-- The native recovery window and owed retransmission use the filtered
+loss criterion and the pipe computed from it. -/
+theorem sack_recovery_kept (lw : PoolProofs.Lawful rE mE) (c c' : conn.Conn B E)
     (h : arrive.Conn.sack_recovery rB mB rE mE c = ok c')
     (hap : Apart board⟦lw.view c.sacked.rows, c.sacked.len⟧)
     (hin : ∀ r ∈ board⟦lw.view c.sacked.rows, c.sacked.len⟧,
       c.send.una.val ≤ r.1 ∧ r.2 ≤ c.send.max.val)
     (hmss : 0 < c.congestion.mss.val) :
-    ∀ p, PipeOk board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.congestion.mss.val
+    ∀ p, PipeOkKept board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.sacked.dropped.val c.congestion.mss.val
         c.send.una.val c.send.max.val c.send_cold.rxt.val p →
       c'.congestion = { c.congestion with cwnd := c'.congestion.cwnd } ∧
       c'.congestion.cwnd.val =
@@ -523,7 +564,7 @@ theorem sack_recovery_rfc (lw : PoolProofs.Lawful rE mE) (c c' : conn.Conn B E)
       (c.resend ≠ conn.Resend.First →
         ((c.send_cold.ep_seg_sent.val < c.send_cold.ep_seg_budget.val ∧
             RoomOk c.congestion.ssthresh.val p c.congestion.mss.val ∧
-            ∃ s, Rule1 board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.congestion.mss.val
+            ∃ s, Rule1Kept board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.sacked.dropped.val c.congestion.mss.val
               c.send.una.val c.send.max.val c.send_cold.rxt.val s) →
           c' = { c with incarnation := { c.incarnation with
               resend := conn.Resend.Lost,
@@ -532,7 +573,7 @@ theorem sack_recovery_rfc (lw : PoolProofs.Lawful rE mE) (c c' : conn.Conn B E)
           c'.send_cold.room.val = c.congestion.ssthresh.val - p) ∧
         (¬ (c.send_cold.ep_seg_sent.val < c.send_cold.ep_seg_budget.val ∧
             RoomOk c.congestion.ssthresh.val p c.congestion.mss.val ∧
-            ∃ s, Rule1 board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.congestion.mss.val
+            ∃ s, Rule1Kept board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.sacked.dropped.val c.congestion.mss.val
               c.send.una.val c.send.max.val c.send_cold.rxt.val s) →
           c' = { c with incarnation := { c.incarnation with
             resend := conn.Resend.No,
@@ -547,11 +588,9 @@ theorem sack_recovery_rfc (lw : PoolProofs.Lawful rE mE) (c c' : conn.Conn B E)
   have hedge' := hedge
   rw [runs_lost_edge_eq rE mE lw] at hedge'
   rw [runs_pipe_eq rE mE lw] at hpipe
-  have hE := lost_edge_rfc _ _ _ _ hedge' hap
-  have hP := pipe_rfc _ _ c.congestion.mss _ _ _ _ _ hpipe hap hin hE
-  have hpe : pv.val = p := by
-    unfold PipeOk at hP hp
-    rw [hP, hp]
+  have hE := lost_edge_kept _ _ _ _ _ hedge' hap
+  have hP := pipe_kept _ _ c.congestion.mss c.sacked.dropped _ _ _ _ _ hpipe hap hin hE
+  have hpe : pv.val = p := hP.unique hp
   have hfl : flight.val = c.send.max.val - c.send.una.val := by
     unfold congestion.flight at hflight
     exact sub0_val hflight
@@ -629,7 +668,7 @@ theorem sack_recovery_rfc (lw : PoolProofs.Lawful rE mE) (c c' : conn.Conn B E)
           subst hc
           have hroom : c.send_cold.ep_seg_sent.val < c.send_cold.ep_seg_budget.val ∧
               RoomOk c.congestion.ssthresh.val p c.congestion.mss.val ∧
-              ∃ s, Rule1 board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.congestion.mss.val
+              ∃ s, Rule1Kept board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.sacked.dropped.val c.congestion.mss.val
                 c.send.una.val c.send.max.val c.send_cold.rxt.val s := by
             refine ⟨hbudv, ?_, hs.val, (hN.1 hhev).1⟩
             unfold RoomOk
@@ -638,6 +677,56 @@ theorem sack_recovery_rfc (lw : PoolProofs.Lawful rE mE) (c c' : conn.Conn B E)
             fun _ => ⟨fun _ => ⟨rfl, ?_⟩, fun hn => absurd hroom hn⟩⟩
           show i4.val = c.congestion.ssthresh.val - p
           omega
+
+/-- RFC 6675 section 5, steps B and C: after `sack_recovery`, on a
+scoreboard that is `Apart` and within `una ≤ start`, `stop ≤ max` (under
+the storage law `PoolProofs.Lawful` for the scoreboard's storage), and
+with a positive SMSS, for the pipe `p` that `SetPipe ()` gives (`PipeOk`):
+cwnd is the smaller of cwnd and `ssthresh + (flight - p)`, with `flight =
+max - una`, and nothing else of the congestion state changes; a fast
+retransmit owed stays owed and nothing else changes; otherwise the lost
+segments are owed exactly when "cwnd - pipe >= 1 SMSS" (`RoomOk`, with
+ssthresh, the cwnd of RFC 6675 in loss recovery) and some octet meets
+`NextSeg` rule (1), with the room `ssthresh - p`, and no segment is owed
+when not. No other field changes. -/
+theorem sack_recovery_rfc (lw : PoolProofs.Lawful rE mE) (c c' : conn.Conn B E)
+    (h : arrive.Conn.sack_recovery rB mB rE mE c = ok c')
+    (hap : Apart board⟦lw.view c.sacked.rows, c.sacked.len⟧)
+    (hin : ∀ r ∈ board⟦lw.view c.sacked.rows, c.sacked.len⟧,
+      c.send.una.val ≤ r.1 ∧ r.2 ≤ c.send.max.val)
+    (hmss : 0 < c.congestion.mss.val)
+    (noDrops : c.sacked.dropped = 0#u64) :
+    ∀ p, PipeOk board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.congestion.mss.val
+        c.send.una.val c.send.max.val c.send_cold.rxt.val p →
+      c'.congestion = { c.congestion with cwnd := c'.congestion.cwnd } ∧
+      c'.congestion.cwnd.val =
+        min c.congestion.cwnd.val
+          (c.congestion.ssthresh.val + (c.send.max.val - c.send.una.val - p)) ∧
+      (c.resend = conn.Resend.First →
+        c' = { c with incarnation := { c.incarnation with
+          congestion := c'.congestion,
+          send_cold := { c.send_cold with sack_resent := 0#u64 } } }) ∧
+      (c.resend ≠ conn.Resend.First →
+        ((c.send_cold.ep_seg_sent.val < c.send_cold.ep_seg_budget.val ∧
+            RoomOk c.congestion.ssthresh.val p c.congestion.mss.val ∧
+            ∃ s, Rule1 board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.congestion.mss.val
+              c.send.una.val c.send.max.val c.send_cold.rxt.val s) →
+          c' = { c with incarnation := { c.incarnation with
+              resend := conn.Resend.Lost,
+              congestion := c'.congestion,
+              send_cold := { c.send_cold with room := c'.send_cold.room, sack_resent := 0#u64 } } } ∧
+          c'.send_cold.room.val = c.congestion.ssthresh.val - p) ∧
+        (¬ (c.send_cold.ep_seg_sent.val < c.send_cold.ep_seg_budget.val ∧
+            RoomOk c.congestion.ssthresh.val p c.congestion.mss.val ∧
+            ∃ s, Rule1 board⟦lw.view c.sacked.rows, c.sacked.len⟧ c.congestion.mss.val
+              c.send.una.val c.send.max.val c.send_cold.rxt.val s) →
+          c' = { c with incarnation := { c.incarnation with
+            resend := conn.Resend.No,
+            congestion := c'.congestion,
+            send_cold := { c.send_cold with sack_resent := 0#u64 } } })) := by
+  have zero : c.sacked.dropped.val = 0 := congrArg UScalar.val noDrops
+  simpa only [zero, pipeOkKept_zero, rule1Kept_zero] using
+    sack_recovery_kept rB mB rE mE lw c c' h hap hin hmss
 
 /-! ## `resent`: steps C.2, C.4 and C.5 -/
 
@@ -1035,7 +1124,7 @@ segment owed `r` and the congestion window `cwnd`. -/
           cwnd := cwnd, ssthresh := 6#u64, mss := 2#u64, repair := congestion.Repair.Sack }
       agreed := { c0.agreed with send_mss := 2#u64, stamps := conn.Stamps.Off } }
     send_buffer := { c0.send_buffer with len := 14#usize }
-    sacked := { rows := exRows, len := 1#usize } }
+    sacked := { rows := exRows, len := 1#usize, dropped := 0#u64 } }
 
 variable (c0 : conn.Conn (Slice U8) (Slice assemble.Run)) (r : conn.Resend) (w : U64)
 
@@ -1097,7 +1186,7 @@ example (pl : output.Plan)
     (h : output.Conn.plan_lost bufRef bufMut runsRef runsMut
       (exConn c0 conn.Resend.Lost 8#u64) = ok (some pl)) :=
   plan_lost_rfc bufRef bufMut runsRef runsMut runsLawful _ pl h (ex_apart c0 _ _)
-    (ex_within c0 _ _) (ex_buffer c0 _ _) (ex_send_mss_pos c0 _ _) (ex_send_mss_le c0 _ _)
+    (ex_within c0 _ _) (ex_buffer c0 _ _) (ex_send_mss_pos c0 _ _) (ex_send_mss_le c0 _ _) rfl
 
 /-- `plan_lost` on the example with cwnd 0: the segment rule (1) names,
 `[10, 12)`, does not lie in cwnd, and it answers none. -/
@@ -1119,7 +1208,7 @@ theorem witness_plan_lost_none :
 /-- `plan_lost_none_rfc` on the example: its hypotheses hold together. -/
 example :=
   plan_lost_none_rfc bufRef bufMut runsRef runsMut runsLawful _ (witness_plan_lost_none c0)
-    (ex_apart c0 _ _) (ex_within c0 _ _) (ex_buffer c0 _ _) (ex_send_mss_pos c0 _ _)
+    (ex_apart c0 _ _) (ex_within c0 _ _) (ex_buffer c0 _ _) (ex_send_mss_pos c0 _ _) rfl
 
 /-- `sack_recovery` on the example with nothing owed: pipe 4 leaves one
 segment of room under ssthresh 6, and the lost segments are owed. -/
@@ -1148,7 +1237,7 @@ example (c' : conn.Conn (Slice U8) (Slice assemble.Run))
     (h : arrive.Conn.sack_recovery bufRef bufMut runsRef runsMut
       (exConn c0 conn.Resend.No 8#u64) = ok c') :=
   sack_recovery_rfc bufRef bufMut runsRef runsMut runsLawful _ c' h (ex_apart c0 _ _)
-    (ex_within c0 _ _) (ex_mss_pos c0 _ _)
+    (ex_within c0 _ _) (ex_mss_pos c0 _ _) rfl
 
 /-- `resent` on the example for the segment `[10, 12)` sent again while
 lost segments are owed: the room of 2 is used up, and none is owed. -/
