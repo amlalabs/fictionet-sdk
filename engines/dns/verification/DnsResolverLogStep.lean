@@ -580,4 +580,149 @@ theorem reduce_udp_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     · rw [ok_eq_ok] at h'; subst h'; exact h
   · rw [ok_eq_ok] at h'; subst h'; exact h
 
+/-! ## A cancel -/
+
+theorem remove_handle_loop_slots {L S A : Usize} (handle : U64) :
+    ∀ (sl : slots.Slots (Pending S A) L) (credits : U64) (at_ : Usize),
+      Ok (lookup.remove_handle_loop sl handle credits at_)
+        (fun r => SlotsOk sl → SlotsOk ({ rows := r.1, order := r.2.1, count := r.2.2.1 } :
+          slots.Slots (Pending S A) L)) := by
+  apply lookup.remove_handle_loop.fixpoint_induct handle
+    (motive := fun f => ∀ (sl : slots.Slots (Pending S A) L) credits at_, Ok (f sl credits at_)
+      (fun r => SlotsOk sl → SlotsOk ({ rows := r.1, order := r.2.1, count := r.2.2.1 } :
+        slots.Slots (Pending S A) L)))
+  · exact Ok.admissible3 (α := slots.Slots (Pending S A) L)
+      (γ := Array (Pending S A) L × Array U16 L × Usize × U64)
+      (fun sl _ _ r => SlotsOk sl → SlotsOk ({ rows := r.1, order := r.2.1, count := r.2.2.1 } :
+        slots.Slots (Pending S A) L))
+  · intro f ih sl credits at_ r h hs
+    dsimp only at h
+    split at h
+    · rename_i hlt
+      ok_simp h
+      obtain ⟨slot, -, c1, -, sl1, hsl1, at1, -, h⟩ := h
+      exact ih sl1 c1 at1 r h (remove_at_live _ _ _ hs at_ (by scalar_tac) hsl1).1
+    · rw [ok_eq_ok] at h; subst h; exact hs
+
+theorem qsend_drop_owned (h h' : U64) (d : Dns.Endpoint) (now : Nat) (x : Queued) :
+    (if (!ownedBy x h) = true then qsendOf h' d now x else none) =
+      if h' = h then none else qsendOf h' d now x := by
+  cases x with
+  | Query hq r id q opt =>
+    cases r with
+    | Udp loc rem =>
+      by_cases hh : hq = h <;> by_cases hh' : h' = h <;> simp_all [ownedBy, qsendOf]
+    | Tcp k => by_cases hh : hq = h <;> by_cases hh' : h' = h <;> simp [ownedBy, qsendOf, hh, hh']
+  | Failed hf w => by_cases hh' : h' = h <;> by_cases hh : hf = h <;> simp [ownedBy, qsendOf, hh, hh']
+  | _ => by_cases hh' : h' = h <;> simp [ownedBy, qsendOf, hh']
+
+theorem qsends_drop_owned (h h' : U64) (d : Dns.Endpoint) (now : Nat) (xs : List Queued) :
+    (xs.filter fun x => !ownedBy x h).filterMap (qsendOf h' d now) =
+      if h' = h then [] else xs.filterMap (qsendOf h' d now) := by
+  induction xs with
+  | nil => split <;> rfl
+  | cons x xs ih =>
+    have hp := qsend_drop_owned h h' d now x
+    rw [List.filter_cons]
+    by_cases hx : (!ownedBy x h) = true
+    · simp only [hx, ↓reduceIte] at hp ⊢
+      rw [List.filterMap_cons, List.filterMap_cons, ih, hp]
+      by_cases hh : h' = h
+      · simp [hh]
+      · simp only [hh, ↓reduceIte]
+    · simp only [hx, Bool.false_eq_true, ↓reduceIte] at hp ⊢
+      rw [ih, List.filterMap_cons]
+      by_cases hh : h' = h
+      · simp [hh]
+      · simp only [hh, ↓reduceIte] at hp ⊢
+        rw [← hp]
+
+theorem cancel_frame {L S A C Q P X : Usize} (s s' : Dns L S A C Q P X) (handle : U64)
+    (h : Dns.cancel s handle = ok s') :
+    s'.now = s.now ∧ ∃ at0 res, lookup.remove_handle_loop s.lookups handle 0#u64 at0 = ok res ∧
+      s'.lookups = ({ rows := res.1, order := res.2.1, count := res.2.2.1 } :
+        slots.Slots (Pending S A) L) := by
+  unfold Dns.cancel lookup.remove_handle at h
+  obtain ⟨⟨credits, sl⟩, hrh, h⟩ := DnsResolverInv.bind_eq_ok.mp h
+  obtain ⟨at0, -, hloop⟩ := DnsResolverInv.bind_eq_ok.mp hrh
+  obtain ⟨res, hres, hmk⟩ := DnsResolverInv.bind_eq_ok.mp hloop
+  obtain ⟨rows, order, count, cr⟩ := res
+  have hmk' : (ok (cr, ({ rows := rows, order := order, count := count } :
+      slots.Slots (Pending S A) L)) : Result _) = ok (credits, sl) := hmk
+  simp only [ok.injEq, Prod.mk.injEq] at hmk'
+  obtain ⟨-, rfl⟩ := hmk'
+  by_cases hc : credits > 0#u64
+  · simp only [Aeneas.Std.uncurry_apply_pair, hc, ↓reduceIte] at h
+    obtain ⟨i, -, h⟩ := DnsResolverInv.bind_eq_ok.mp h
+    obtain ⟨q, -, h⟩ := DnsResolverInv.bind_eq_ok.mp h
+    rw [ok_eq_ok] at h; subst h
+    exact ⟨rfl, at0, _, hres, rfl⟩
+  · simp only [Aeneas.Std.uncurry_apply_pair, hc, ↓reduceIte] at h
+    obtain ⟨q, -, h⟩ := DnsResolverInv.bind_eq_ok.mp h
+    rw [ok_eq_ok] at h; subst h
+    exact ⟨rfl, at0, _, hres, rfl⟩
+
+theorem cancel_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+    (s : Dns L S A C Q P X) (handle : U64) (h : K m tr s) :
+    Ok (Dns.cancel s handle) (K m tr) := by
+  intro s' h'
+  obtain ⟨xs, hxs⟩ := h.2
+  obtain ⟨hlive, hlv, hnl⟩ := cancel_retracts s s' handle xs hxs h.1.slots.1 h'
+  obtain ⟨hnow, at0, res, hres, hl⟩ := cancel_frame s s' handle h'
+  have hsl : SlotsOk s'.lookups := by
+    rw [hl]; exact remove_handle_loop_slots handle s.lookups 0#u64 at0 res hres h.1.slots
+  -- the queue: the old one without what the cancel takes back, and no query of `handle`
+  have hq : ∀ ys, QueueProofs.Holds s'.output ys →
+      (∀ y ∈ ys, y ∈ xs) ∧ (∀ route id q opt, Queued.Query handle route id q opt ∉ ys) ∧
+      ∀ hh d t, ys.filterMap (qsendOf hh d t) =
+        if hh = handle then [] else xs.filterMap (qsendOf hh d t) := by
+    intro ys hys
+    by_cases hl' : ∃ p ∈ live s.lookups, p.request.handle = handle
+    · rw [QueueProofs.holds_unique _ _ _ hys (hlv hl')]
+      refine ⟨fun y hy => (List.mem_filter.mp hy).1, fun route id q opt hm => ?_,
+        fun hh d t => qsends_drop_query _ _ _ _ _⟩
+      have := (List.mem_filter.mp hm).2
+      simp [queryOf] at this
+    · have hn : ∀ p ∈ live s.lookups, p.request.handle ≠ handle :=
+        fun p hp he => hl' ⟨p, hp, he⟩
+      rw [QueueProofs.holds_unique _ _ _ hys (hnl hn)]
+      refine ⟨fun y hy => (List.mem_filter.mp hy).1, fun route id q opt hm => ?_,
+        fun hh d t => qsends_drop_owned _ _ _ _ _⟩
+      obtain ⟨p, hp, hph, -⟩ := h.1.queries xs hxs handle route id q opt (List.mem_filter.mp hm).1
+      exact hn p hp hph
+  have hkeep : ∀ x ∈ live s'.lookups, x ∈ live s.lookups ∧ x.request.handle ≠ handle := by
+    intro x hx
+    rw [hlive] at hx
+    obtain ⟨hx, hk⟩ := List.mem_filter.mp hx
+    exact ⟨hx, by simpa [keeps] using hk⟩
+  refine ⟨⟨hsl, ?_, ?_, ?_, ?_, hnow ▸ h.1.clock, ?_, ?_⟩, ?_⟩
+  · rw [hlive]; exact h.1.handles.filter _
+  · intro x hx; exact h.1.begun x (hkeep x hx).1
+  · intro x hx; exact h.1.servers x (hkeep x hx).1
+  · intro ys hys hh route id q opt hm
+    obtain ⟨hin, hno, -⟩ := hq ys hys
+    obtain ⟨x, hx, hxh, hxq, hxr⟩ := h.1.queries xs hxs hh route id q opt (hin _ hm)
+    refine ⟨x, ?_, hxh, hxq, hxr⟩
+    rw [hlive]
+    refine List.mem_filter.mpr ⟨hx, ?_⟩
+    have hne : hh ≠ handle := fun he => by subst he; exact hno route id q opt hm
+    simp [keeps, hxh, hne]
+  · intro ys hys hh d
+    obtain ⟨-, -, hf⟩ := hq ys hys
+    have := h.1.backoff xs hxs hh d
+    unfold recordOfServer at this ⊢
+    rw [hnow, hf]
+    split
+    · rw [List.append_nil]; exact BOk.prefix this
+    · exact this
+  · intro ys hys x hx j hj hjc t0 ht0
+    obtain ⟨-, -, hf⟩ := hq ys hys
+    obtain ⟨hx, hne⟩ := hkeep x hx
+    unfold recordOfServer at ht0
+    rw [hnow, hf, ite_eq_right_of_eq_false _ _ (eq_false hne)] at ht0
+    exact h.1.armed xs hxs x hx j hj hjc t0 (by unfold recordOfServer; exact ht0)
+  · by_cases hl' : ∃ p ∈ live s.lookups, p.request.handle = handle
+    · exact ⟨_, hlv hl'⟩
+    · exact ⟨_, hnl (fun p hp he => hl' ⟨p, hp, he⟩)⟩
+
 end DnsResolverLog
