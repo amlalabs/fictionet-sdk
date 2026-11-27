@@ -34,7 +34,7 @@ theorem arrive_open_pred_ack_spec {B E : Type}
     (hwnxt : seq.wire c.recv.next = ok wnxt) (hseq : seg.seq = wnxt)
     (hflg : (seg.flags &&& ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
         arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) = arrive.ACK)
-    (hearly : c.recv.early.len = 0#usize) (hsw : c.send.window > 0#u64)
+    (hearly : c.early.len = 0#usize) (hsw : c.send.window > 0#u64)
     (hwin : seg.window > 0#u16)
     (hts : seg.stamps.isSome = true ∨ c.agreed.stamps = .Off)
     (hpaws : arrive.Conn.paws_rejects_fields iR iM eR eM c seg.flags seg.stamps = ok false)
@@ -43,15 +43,18 @@ theorem arrive_open_pred_ack_spec {B E : Type}
     (hlt : c.send.una < ack) (hle : ack ≤ c.send.max)
     (hshift : c.agreed.send_shift.val ≤ 14)
     (hadv : ∀ (mw : U64) (z : conn.Conn B E), arrive.Conn.advance_una iR iM eR eM
-        { c with has_rx_ack_window := true, last_rx_ack_window := seg.window,
-                 send := { c.send with max_window := mw } } ack seg.stamps = ok z →
+        { c with
+          incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := seg.window,
+          incarnation.send := { c.send with max_window := mw } } ack seg.stamps = ok z →
         z.agreed = c.agreed)
     (h : arrive.Conn.arrive_open iR iM eR eM c seg bytes = ok (r, x)) :
     r = .None ∧ ∃ (off mw : U64) (z y : conn.Conn B E),
       core.convert.num.FromU64U16.from seg.window <<< c.agreed.send_shift = ok off ∧
       mw = (if off > c.send.max_window then off else c.send.max_window) ∧
       arrive.Conn.advance_una iR iM eR eM
-        { c with has_rx_ack_window := true, last_rx_ack_window := seg.window, send := { c.send with max_window := mw } }
+        { c with
+          incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := seg.window,
+          incarnation.send := { c.send with max_window := mw } }
         ack seg.stamps = ok z ∧
       arrive.Conn.take_window iR iM eR eM z z.recv.next c.send.una ack off = ok y ∧
       (y.recv.next >= seq.LIMIT → arrive.Conn.reset iR iM eR eM (tsAfter y seg.stamps) = ok x) ∧
@@ -62,9 +65,10 @@ theorem arrive_open_pred_ack_spec {B E : Type}
     · simp [core.option.Option.is_some, h1]
     · simp [h1, stampsOn]
   cases c
+  cases ‹conn.Incarnation›
   simp only at hst hf hid hwnxt hearly hsw hg hpaws hlift hlt hle hshift hadv ⊢
   subst hst hid
-  cases ‹conn.Sending B›
+  cases ‹conn.Sending›
   simp only at hf hsw hpaws hlift hlt hle hadv ⊢
   subst hf
   cases ‹conn.Agreed›
@@ -98,7 +102,7 @@ theorem arrive_open_pred_ack_spec {B E : Type}
     subst hs2 hb6
     simp only [uncurry_apply_pair] at h
     obtain ⟨⟨i11, r', rc⟩, hts3, h⟩ := bind_ok_inv h
-    have hT : r' = y.recv ∧ tsAfter y seg.stamps = { y with ts_recent := i11, recv_cold := rc } := by
+    have hT : r' = y.recv ∧ tsAfter y seg.stamps = { y with incarnation.ts_recent := i11, incarnation.recv_cold := rc } := by
       unfold tsAfter
       rw [hs]
       first
@@ -144,7 +148,7 @@ theorem arrive_open_pred_ack_spec {B E : Type}
       exact hc3
     · simp only [hlim, ↓reduceIte] at h
       obtain ⟨u, hu, h⟩ := bind_ok_inv h
-      have hx : r = .None ∧ x = Owing { y with ts_recent := i11, recv_cold := rc } u := by
+      have hx : r = .None ∧ x = Owing { y with incarnation.ts_recent := i11, incarnation.recv_cold := rc } u := by
         split at h <;> rename_i hrs <;> split at h <;> rename_i hka <;>
           simp only [bind_ok, uncurry_apply_pair] at h <;>
           split at h <;> rename_i hc <;>
@@ -165,5 +169,7 @@ theorem arrive_open_pred_ack_spec {B E : Type}
       refine ⟨rfl, off, mw, z, y, hoff, hmw', hz, hy, fun hl => absurd hl hlim, fun _ => ⟨u, ?_, ?_⟩⟩
       · rw [hT]; exact hu
       · rw [hT]
+
+#print axioms arrive_open_pred_ack_spec
 
 end TcpLayerTopDataGeneralPredictedOpenAck
