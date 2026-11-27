@@ -74,6 +74,20 @@ def R1Marked (row rowR1 : conn.Conn B E) (now : U64) : Prop :=
     rowR1 = { clearLimitedTransmit row with
       incarnation.retrans := { row.retrans with retransmissions := rtoExpiryCount row } })
 
+/-- Idle settlement and the R1 marks preserve the saved incarnation. -/
+theorem marked_restore_saved {row rowI rowR1 : conn.Conn B E} {now : U64}
+    (idle : IdleKept row rowI now) (marked : R1Marked rowI rowR1 now) :
+    rowR1.reopen.saved = row.reopen.saved := by
+  have idleSaved : rowI.reopen.saved = row.reopen.saved := by
+    rcases idle with rfl | ⟨_, r1, ka, ut, it, wt, changed, rfl, _⟩
+    · rfl
+    · rcases changed with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  by_cases hit : R1Hit rowI now
+  · rw [marked.1 hit]
+    exact idleSaved
+  · rw [marked.2 hit]
+    exact idleSaved
+
 /-- The tick takes `retransmit_timeout`'s R2 branch on a SYN-RECEIVED row (conditions on the
 row `Conn::tick` runs on). -/
 def ReturnDue (row : conn.Conn B E) (now : U64) : Prop :=
@@ -392,13 +406,9 @@ theorem tick_return_tw_run
     have h2 := hkeep hb4
     subst h2
     obtain ⟨saved, savedRead⟩ := Option.isSome_iff_exists.mp hdue.2.2
-    have savedInIdle : rowI.reopen.saved = some saved := by rwa [hreop]
     have present : rowR1.reopen.saved = some saved := by
-      by_cases hit : R1Hit rowI now
-      · rw [hmark.1 hit]
-        exact savedInIdle
-      · rw [hmark.2 hit]
-        exact savedInIdle
+      rw [marked_restore_saved hk hmark]
+      exact savedRead
     obtain ⟨mask, actual, _⟩ :=
       TcpLayerTopTimersTickRto.restore_time_wait_spec bR bM eR eM rowR1 saved present
     have restored := ok_inj (hres.symm.trans actual)
