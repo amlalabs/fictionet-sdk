@@ -4391,6 +4391,31 @@ def LinkParametersReceived (cfg : HostConfig) (l : StackBoundary.LinkParameters)
     (cfg' : HostConfig) : Prop :=
   cfg' = cfg.withLinkParameters l
 
+/- RFC text (verbatim):
+RFC 4861 6.3.4:
+   If the MTU option is present, hosts SHOULD copy the option's value
+   into LinkMTU so long as the value is greater than or equal to the
+   minimum link MTU [IPv6] and does not exceed the maximum LinkMTU value
+   specified in the link-type-specific document (e.g., [IPv6-ETHER]).
+
+RFC 8200 5:
+  IPv6 requires that every link in the Internet have an MTU of 1280
+  octets or greater.
+-/
+/-- The IPv6 link MTU IP uses after the link hands up its parameters `l`,
+capped at the configured interface maximum. A handed-up `LinkMTU` below
+1280 octets (RFC 8200 5) leaves `current` in effect. When `current` is
+`none`, the host uses the configured maximum. -/
+def linkMtuAfter (configured : Nat) (current : Option Nat)
+    (l : StackBoundary.LinkParameters) : Option Nat :=
+  if 1280 ≤ l.linkMtu then some (min l.linkMtu configured) else current
+
+/-- The configuration with the IPv6 link MTU `m` IP uses now (`none`: the
+configured one). -/
+def HostConfig.withLinkMtu6 (cfg : HostConfig) : Option Nat → HostConfig
+  | none => cfg
+  | some m => { cfg with mtu6 := m }
+
 /-! ## Port Unreachable for a datagram a transport hands back (RFC 1122 4.1.3.1)
 
 RFC 1122 4.1.3.1, verbatim:
