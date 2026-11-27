@@ -5104,15 +5104,30 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 entry.setting = false := by
                               simp only [suffix, List.mem_cons, List.not_mem_nil, or_false] at member
                               rcases member with rfl | rfl | rfl <;> rfl
+                            have protocolRead : next.proto = incPath.proto ++ [pathEvent] :=
+                              reductionProto reported current
+                            have sndRead : sndState next.agreed next.proto = sndState incPath.agreed incPath.proto := by
+                              rw [protocolRead]
+                              exact TcpProtoSpec.Progress.sndState_quiet pathQuiet _ _
+                            have rcvRead : receiveState next.agreed next.proto =
+                                receiveState incPath.agreed incPath.proto := by
+                              rw [protocolRead]
+                              exact TcpProtoSpec.Progress.receiveState_quiet pathQuiet _ _
+                            have sentAcksRead : sentAcks next.agreed next.proto = sentAcks incPath.agreed incPath.proto := by
+                              rw [protocolRead]
+                              unfold sentAcks
+                              rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append]
+                              rfl
                             let observers : List TcpLayerTopFrame.Obs :=
                               [.names, .obl, .pathRoom, .bytesSent, .phase, .owed, .syns,
-                                .stateFlags, .rxProc, .pfx, .settingsRead]
+                                .stateFlags, .rxProc, .pfx, .settingsRead, .rcv, .sentAcks, .ts, .snd, .ackAllowance]
                             have observerFrame (observer : TcpLayerTopFrame.Obs) (member : observer ∈ observers) :
                                 observer.KeptTo (slotRecordId at_ row) (l ++ [.clockTick t]) incPath
                                   ((l ++ [.clockTick t]) ++ reductionBatch reported current) next := by
                               simp only [observers, List.mem_cons, List.not_mem_nil, or_false] at member
                               rcases member with
-                                rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+                                rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+                                rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
                               · intro nameRead old
                                 exact (TcpLayerTopFrameHost.names_after step nameRead).mpr old
                               · exact fun _ => nextPending
@@ -5146,6 +5161,59 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               · exact ⟨suffix, entriesRead⟩
                               · simp only [TcpLayerTopFrame.Obs.KeptTo, TcpLayerTopFrame.keptOf, entriesRead]
                                 exact settingsReads_append_noSettings _ _ _ _ _ _ sameSettings
+                              · have octets : recvOctets next.agreed next.proto =
+                                    recvOctets incPath.agreed incPath.proto := by
+                                  rw [protocolRead]
+                                  unfold recvOctets
+                                  rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append]
+                                  rfl
+                                refine ⟨rcvRead, ?_, ?_, ?_, ?_, ?_, octets⟩
+                                · rw [protocolRead]; exact TcpProtoSpec.Progress.peerFinSeq_quiet pathQuiet _ _
+                                · rw [protocolRead]
+                                  unfold rcvUpOffset
+                                  rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append]
+                                  rfl
+                                · rw [protocolRead]
+                                  unfold rcvdData
+                                  rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.map_append, List.sum_append]
+                                  simp [pathEvent]
+                                · unfold peerOctets
+                                  rw [octets]
+                                · rw [protocolRead]
+                                  unfold acceptedBytes
+                                  rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append]
+                                  rfl
+                              · refine ⟨rcvRead, fun n edge _ accepted => ?_⟩
+                                simpa only [TcpLayerTopFrame.SentAcksOk, sentAcksRead] using accepted
+                              · have stampRead : tsState next.agreed next.proto =
+                                    tsState incPath.agreed incPath.proto := by
+                                  rw [protocolRead]
+                                  unfold tsState
+                                  rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append]
+                                  rfl
+                                simp only [TcpLayerTopFrame.Obs.KeptTo, TcpLayerTopFrame.keptOf, stampRead]
+                                exact ⟨id, fun stamp read => ⟨stamp, read, rfl, rfl, rfl, rfl⟩⟩
+                              · refine ⟨sndRead, ?_, ?_, ?_⟩
+                                · rw [protocolRead]; exact TcpProtoSpec.Progress.ourFinSeq_quiet pathQuiet _
+                                · intro number
+                                  rw [protocolRead]
+                                  unfold sentBefore sentOctets
+                                  rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append]
+                                  rfl
+                                · rw [protocolRead]
+                                  unfold ackedStreamOffset
+                                  rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append,
+                                    List.foldl_cons, List.foldl_nil]
+                                  simp only [pathEvent, sndStep]
+                                  have noAdvance : lt32 (sndState incPath.agreed incPath.proto).una
+                                      (sndState incPath.agreed incPath.proto).una = false := by
+                                    rw [TcpLayerArrive.lt32_nat]; simp
+                                  simp [noAdvance]
+                              · change ackAllowance next.agreed next.proto = ackAllowance incPath.agreed incPath.proto
+                                rw [protocolRead]
+                                unfold ackAllowance
+                                rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append]
+                                rfl
                             have postMatch : RowMatchesInc (bufLaw laws) (runsLaw laws)
                                 ((l ++ [.clockTick t]) ++ reductionBatch reported current)
                                 (slotRecordId at_ row) row1 next := by
@@ -5438,11 +5506,6 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                       rw [cRead, rowShape] at member
                                       exact ⟨at_, row, hslot, idRead, member⟩
                                     · exact ⟨j, c, (clockSlot j c).mp old, idRead, member⟩
-                            have dueSend : sndState next.agreed next.proto =
-                                sndState incPath.agreed incPath.proto := by
-                              change sndState incPath.agreed (incAfterCongestion reported current).proto = _
-                              rw [reductionProto]
-                              exact TcpProtoSpec.Progress.sndState_quiet pathQuiet _ _
                             have dueReplies : owedReplies next.agreed next.proto =
                                 owedReplies incPath.agreed incPath.proto := by
                               change owedReplies incPath.agreed (incAfterCongestion reported current).proto = _
@@ -5519,14 +5582,14 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                       ackDeferredBelow_mono (fun _ found => List.mem_append_left _ found) logged)
                                   · exact Or.inr (Nat.le_trans passed step.clk_le)
                                 · exact Or.inr (Or.inr (by rw [rowShape]; exact timer))
-                              · rw [TcpLayerTopFrameHostDue.earliestOutstanding_congr dueSend] at onFlight
+                              · rw [TcpLayerTopFrameHostDue.earliestOutstanding_congr sndRead] at onFlight
                                 obtain ⟨less, armed⟩ := pathDue.unacked_rto_armed at_ row incPath time oldActive onFlight
                                 refine ⟨by rw [rowShape]; exact less, ?_⟩
                                 rcases armed with ready | armed | far
                                 · exact Or.inl (readyAfter ready)
                                 · exact Or.inr (Or.inl (by rw [rowShape]; exact armed))
                                 · exact Or.inr (Or.inr (clockFloor far))
-                              · rw [TcpLayerTopFrameHostDue.peerAckWindow_congr dueSend] at read
+                              · rw [TcpLayerTopFrameHostDue.peerAckWindow_congr sndRead] at read
                                 rw [rowShape] at hasData
                                 obtain ⟨persist, retransmit⟩ :=
                                   pathDue.zwp_armed at_ row incPath window oldActive read hasData
