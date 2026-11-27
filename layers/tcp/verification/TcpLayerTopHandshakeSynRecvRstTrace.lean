@@ -86,6 +86,31 @@ theorem validTraceUntimed_connRst {Secret : Type}
     stamp held o [] hv1 ht1 hne1 hnrst1 (pendingAbort_snoc_rx a p x) hnla' hntw'
     (owedReplies_snoc_rx_replyRst a p x o h0 hact) hack hheld hports' hpl
 
+/-- After the arrival and its reset `rstTx` (either form): the replies owed before the arrival
+(`o`, none of them a reset) are owed again, the log has not ended, no reset
+or ABORT reset is pending, and `SND` is as after the arrival. -/
+theorem connRst_after_rstTx (net : Network) (a : Agreed) (p : List Event) (x : Rx) (t : Nat)
+    (stamp : Option UInt32) (held : UInt32 → Bool) (o : List Reply) (h0 : owedReplies a p = o)
+    (hno : ∀ q, Reply.rst q ∉ o) (hact : x.d.action = .replyRst)
+    (hne : ended p = false) :
+    let p' := (p ++ [Event.received x]) ++ [Event.sent (rstTx net x.seg t stamp held)]
+    owedReplies a p' = o ∧ ended p' = false ∧ awaitingRstClose p' = false ∧
+    pendingAbort a p' = false ∧
+    sndState a p' = sndState a (p ++ [Event.received x]) := by
+  intro p'
+  have hne1 : ended (p ++ [Event.received x]) = false := by
+    rw [ended_snoc_rx, hne, hact]; rfl
+  have hnrst1 : awaitingRstClose (p ++ [Event.received x]) = false := by
+    rw [awaitingRstClose_snoc_rx, hact]; rfl
+  have howed1 := owedReplies_snoc_rx_replyRst a p x o h0 hact
+  have howed1' : owedReplies a (p ++ [Event.received x]) = o ++ Reply.rst x.seg :: [] := howed1
+  have hfin := owedReplies_snoc_rstTx net x.seg t stamp held a _ o [] howed1' hno
+  rw [List.append_nil] at hfin
+  refine ⟨hfin, ended_snoc_rstTx net x.seg t stamp held _ hne1 hnrst1, ?_,
+    pendingAbort_snoc_rstTx net x.seg t stamp held a _ o [] howed1',
+    sndState_snoc_rstTx net x.seg t stamp held a _⟩
+  exact awaitingRstClose_snoc_sent _ _
+
 /-- After the arrival and its reset: the replies owed before the arrival
 (`o`, none of them a reset) are owed again, the log has not ended, no reset
 or ABORT reset is pending, and `SND` is as after the arrival. -/
@@ -97,18 +122,7 @@ theorem connRst_after (net : Network) (a : Agreed) (p : List Event) (x : Rx) (t 
     owedReplies a p' = o ∧ ended p' = false ∧ awaitingRstClose p' = false ∧
     pendingAbort a p' = false ∧
     sndState a p' = sndState a (p ++ [Event.received x]) := by
-  intro p'
-  have hne1 : ended (p ++ [Event.received x]) = false := by
-    rw [ended_snoc_rx, hne, hact]; rfl
-  have hnrst1 : awaitingRstClose (p ++ [Event.received x]) = false := by
-    rw [awaitingRstClose_snoc_rx, hact]; rfl
-  have howed1 := owedReplies_snoc_rx_replyRst a p x o h0 hact
-  have howed1' : owedReplies a (p ++ [Event.received x]) = o ++ Reply.rst x.seg :: [] := howed1
-  have hfin := owedReplies_snoc_replyRst net x.seg t stamp held a _ o [] howed1' hno hack
-  rw [List.append_nil] at hfin
-  refine ⟨hfin, ended_snoc_replyRst net x.seg t stamp held _ hne1 hnrst1, ?_,
-    pendingAbort_snoc_replyRst net x.seg t stamp held a _ o [] howed1' hack,
-    sndState_snoc_replyRst net x.seg t stamp held a _⟩
-  exact awaitingRstClose_snoc_sent _ _
+  rw [← rstTx_of_ack net x.seg t stamp held hack]
+  exact connRst_after_rstTx net a p x t stamp held o h0 hno hact hne
 
 end TcpLayerTopHandshakeSynRecvRstTrace

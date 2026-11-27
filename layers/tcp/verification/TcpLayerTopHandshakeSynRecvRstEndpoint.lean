@@ -62,6 +62,38 @@ theorem retransmits_replyRst (a : Agreed) (p : List Event) (y : UInt32) :
   rw [streamSend_replyRst]
   rfl
 
+theorem streamSend_rstTx (a : Agreed) (p : List Event) :
+    streamSend a p (rstTx net sIn t stamp held).seg = false := by
+  have hrst := (rstTx_flags net sIn t stamp held).1
+  simp [streamSend, hrst]
+
+theorem newOctets_rstTx (a : Agreed) (p : List Event) :
+    newOctets a p (rstTx net sIn t stamp held).seg = 0 := by
+  unfold newOctets
+  rw [streamSend_rstTx]
+  rfl
+
+theorem newData_rstTx (a : Agreed) (p : List Event) :
+    newData a p (rstTx net sIn t stamp held).seg = false := by
+  have hrst := (rstTx_flags net sIn t stamp held).1
+  simp [newData, hrst]
+
+theorem keepAliveForm_rstTx (st : SndState) :
+    keepAliveForm st (rstTx net sIn t stamp held).seg = false := by
+  have hrst := (rstTx_flags net sIn t stamp held).1
+  simp [keepAliveForm, hrst]
+
+theorem bareAck_rstTx (a : Agreed) (p : List Event) :
+    bareAck a p (rstTx net sIn t stamp held).seg = false := by
+  have hrst := (rstTx_flags net sIn t stamp held).1
+  simp [bareAck, hrst]
+
+theorem retransmits_rstTx (a : Agreed) (p : List Event) (y : UInt32) :
+    retransmits a p (rstTx net sIn t stamp held).seg y = false := by
+  unfold retransmits
+  rw [streamSend_rstTx]
+  rfl
+
 end facts
 
 /-! ## `R1Ok` and the seventh `LossRecoveryOk` rule across an entry that is no stream send -/
@@ -241,5 +273,72 @@ theorem sentEndpointObl_replyRst {M : Type} (net : Network) (lcfg : LocalConfig)
   all_goals simp_all only [hss, hno, hnd, hka, hba, hret, hrst, hsyn, hfin, hinit, hdata,
     Bool.false_eq_true, Bool.true_eq_false, ne_eq, not_true_eq_false, Nat.lt_irrefl,
     Bool.and_false, Bool.false_and]
+
+/-- Every per-segment endpoint obligation of the reset `rstTx`, either form. The
+caller supplies the facts about the `SendMore` it logs (`hloc`, `hipf`,
+`hlocAddr`) and the log's own `R1Ok` and seventh `LossRecoveryOk` rule. -/
+theorem sentEndpointObl_rstTx {M : Type} (net : Network) (lcfg : LocalConfig) (cfg : EndpointConfig) (a : Agreed)
+    (tr : List (Entry M)) (sIn : Segment) (t : Nat) (stamp : Option UInt32) (held : UInt32 → Bool) (m : SendMore)
+    (hR1 : R1Ok cfg a tr)
+    (hLR : LossRecoveryOk a tr cfg.rto)
+    (hloc : m.localAddress = net.localAddress)
+    (hipf : m.ttl = ttlNow cfg tr ∧
+      match userRoute tr with
+      | some r => m.sourceRoute = some r
+      | none =>
+        openedPassively tr = true → returnRoutes tr ≠ [] →
+          ∃ r ∈ returnRoutes tr, m.sourceRoute = some r)
+    (hlocAddr : (∀ i y n, i < tr.length → tr[i]? = some (.sent y n) →
+        m.localAddress = n.localAddress) ∧
+      (∀ i y n, i < tr.length → tr[i]? = some (.received y n) →
+        m.localAddress = n.localAddress)) :
+    TcpLayerTopTimersSendEndpoint.SentEndpointObl net lcfg cfg a tr (rstTx net sIn t stamp held) m := by
+  have hss := streamSend_rstTx net sIn t stamp held a
+  have hno := newOctets_rstTx net sIn t stamp held a
+  have hnd := newData_rstTx net sIn t stamp held a
+  have hka := keepAliveForm_rstTx net sIn t stamp held
+  have hba := bareAck_rstTx net sIn t stamp held a
+  have hret := retransmits_rstTx net sIn t stamp held a
+  obtain ⟨hrst, hsyn, hackf, hfin, -, -, -, -⟩ := rstTx_flags net sIn t stamp held
+  have hdata : (rstTx net sIn t stamp held).seg.data = [] :=
+    (rstTx_fields net sIn t stamp held).2.2.2.2.2
+  have hinit : (rstTx net sIn t stamp held).seg.isInitialSyn = false := by
+    simp [Segment.isInitialSyn, hsyn]
+  refine
+    { retxTim_new := ?_
+      timResend_new := ?_
+      r1_ok := r1Ok_snoc_nonStream cfg a tr _ m (hss _) hR1
+      r2_new := ?_
+      keepAlive_new := ?_
+      congRec_new_tim := ?_
+      congRec_new_ack := ?_
+      congRec_new_pmtu := ?_
+      cwndBnd_new := ?_
+      eceTim_new := ?_
+      ecnResp_new := ?_
+      cwndRed_new_cong := ?_
+      cwndRed_new_tim := ?_
+      cwndRed_new_ece := ?_
+      sendUrg_new := ?_
+      winUpd_new := ?_
+      open_local_addr := hloc
+      open_source_sel := ?_
+      open_refused := ?_
+      push_new := ?_
+      ipFields_new := hipf
+      recovery_round_ok := recoveryRoundOk_snoc_noStreamSend hLR.2.1 (fun y n h => by
+        obtain ⟨rfl, _⟩ := Entry.sent.inj h.symm
+        exact hss _)
+      lossRec7_ok := lossRec7_snoc_nonStream a tr _ m (hss _) hLR.2.2.2.2.2.2
+      locAddr_new := hlocAddr
+      sendData_new := ?_
+      isn_new := fun syn => by simp [hsyn] at syn
+      finAfter_new := ?_ }
+  all_goals clear hR1 hLR hipf hlocAddr hloc
+  all_goals intros
+  all_goals simp_all only [hss, hno, hnd, hka, hba, hret, hrst, hsyn, hfin, hinit, hdata,
+    Bool.false_eq_true, Bool.true_eq_false, ne_eq, not_true_eq_false, Nat.lt_irrefl,
+    Bool.and_false, Bool.false_and]
+
 
 end TcpLayerTopHandshakeSynRecvRstEndpoint

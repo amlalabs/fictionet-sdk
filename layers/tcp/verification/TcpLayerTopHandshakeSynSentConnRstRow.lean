@@ -27,8 +27,8 @@ open TcpLayerTopInv
 open TcpLayerTopHandshakePreEstRxTrace
 open TcpLayerTopHandshakeSynSentDropSpec
 open TcpLayerTopHandshakeSynSentDropRow (peerSyn_none_of_synSent tsState_none_of_peerSyn_none)
-open TcpLayerTopHandshakeSynRecvRstObs (QuietRst quietRst_replyRst)
-open TcpLayerTopHandshakeSynRecvRstRfc (replyRstTx)
+open TcpLayerTopHandshakeSynRecvRstObs (QuietRst quietRst_replyRst quietRst_rstTx)
+open TcpLayerTopHandshakeSynRecvRstRfc (replyRstTx rstTx)
 open TcpLayerTopHandshakeConnRstStep (rstInc)
 
 set_option autoImplicit false
@@ -149,7 +149,9 @@ theorem sentOnce_snoc_quiet {M : Type} (a : Agreed) (tr : List (Entry M)) (tx : 
 
 /-! ## The row after the bad ACK and its reset -/
 
-theorem rowMatchesInc_snoc_synSent_connRst {Bf Rn : Type}
+/-- The SYN-SENT row against its log after an arrival answered by the reset
+`rstTx` (either form). -/
+theorem rowMatchesInc_snoc_synSent_connRst_rstTx {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
@@ -159,18 +161,17 @@ theorem rowMatchesInc_snoc_synSent_connRst {Bf Rn : Type}
     (hss : row.state = .SynSent)
     (hm : RowMatchesInc lwB lwE l nm row inc)
     (hact : x.d.action = .replyRst)
-    (hack : x.seg.header.flags.ack = true)
     (hce : x.d.ceHonored = false)
     (hout : row.send.una.val < row.send.max.val →
       outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat row.send.una.val) = true)
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries (rstInc inc x m (replyRstTx net x.seg t stamp hold) more).log) inc.start.isReopened) :
+      (entries (rstInc inc x m (rstTx net x.seg t stamp hold) more).log) inc.start.isReopened) :
     RowMatchesInc lwB lwE
-      (l ++ [.connRstOwe t nm inc.pair x m (replyRstTx net x.seg t stamp hold) more]) nm
+      (l ++ [.connRstOwe t nm inc.pair x m (rstTx net x.seg t stamp hold) more]) nm
       row
-      (rstInc inc x m (replyRstTx net x.seg t stamp hold) more) := by
-  set tx := replyRstTx net x.seg t stamp hold with htx_def
-  have hq : QuietRst tx := quietRst_replyRst net x.seg t stamp hold
+      (rstInc inc x m (rstTx net x.seg t stamp hold) more) := by
+  set tx := rstTx net x.seg t stamp hold with htx_def
+  have hq : QuietRst tx := quietRst_rstTx net x.seg t stamp hold
   have hne : x.d.action ≠ .process := by rw [hact]; decide
   have hps : peerSyn inc.proto = none := peerSyn_none_of_synSent hss hm
   have hest : established inc.agreed inc.proto = false := by
@@ -200,8 +201,8 @@ theorem rowMatchesInc_snoc_synSent_connRst {Bf Rn : Type}
       pendingAbort inc.agreed ((inc.proto ++ [.received x]) ++ [.sent tx]) = false ∧
       sndState inc.agreed ((inc.proto ++ [.received x]) ++ [.sent tx]) =
         sndState inc.agreed (inc.proto ++ [.received x]) :=
-    TcpLayerTopHandshakeSynRecvRstTrace.connRst_after net inc.agreed inc.proto x t stamp
-      hold (owedReplies inc.agreed inc.proto) rfl hm.no_owed_rst hact hack hm.not_ended
+    TcpLayerTopHandshakeSynRecvRstTrace.connRst_after_rstTx net inc.agreed inc.proto x t stamp
+      hold (owedReplies inc.agreed inc.proto) rfl hm.no_owed_rst hact hm.not_ended
   -- The protocol-log observers after both events.
   have hsnd : sndState inc.agreed ((inc.proto ++ [.received x]) ++ [.sent tx]) =
       sndState inc.agreed inc.proto := by
@@ -498,6 +499,29 @@ theorem rowMatchesInc_snoc_synSent_connRst {Bf Rn : Type}
         rw [hent, hstr2.1, sendStream_snoc_rx]; exact hm.send_buf_bytes h
       recv_buf_bytes := fun _ h => hnot h
       recv_early_bytes := fun _ h => hnot h }
+
+theorem rowMatchesInc_snoc_synSent_connRst {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm t : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {x : Rx} {m : RecvMore} {net : Network} {stamp : Option UInt32} {hold : UInt32 → Bool}
+    {more : SendMore}
+    (hss : row.state = .SynSent)
+    (hm : RowMatchesInc lwB lwE l nm row inc)
+    (hact : x.d.action = .replyRst)
+    (hack : x.seg.header.flags.ack = true)
+    (hce : x.d.ceHonored = false)
+    (hout : row.send.una.val < row.send.max.val →
+      outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat row.send.una.val) = true)
+    (hno' : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+      (entries (rstInc inc x m (replyRstTx net x.seg t stamp hold) more).log) inc.start.isReopened) :
+    RowMatchesInc lwB lwE
+      (l ++ [.connRstOwe t nm inc.pair x m (replyRstTx net x.seg t stamp hold) more]) nm
+      row
+      (rstInc inc x m (replyRstTx net x.seg t stamp hold) more) := by
+  rw [← TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg t stamp hold hack] at hno' ⊢
+  exact rowMatchesInc_snoc_synSent_connRst_rstTx lwB lwE hss hm hact hce hout hno'
 
 #print axioms rowMatchesInc_snoc_synSent_connRst
 
