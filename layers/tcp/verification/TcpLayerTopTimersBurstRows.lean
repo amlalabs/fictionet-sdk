@@ -1,3 +1,4 @@
+import TcpLayerTopTimersDeferred
 import TcpLayerTopTimersBurst
 import TcpLayerTopTimersPlan
 import TcpLayerTopTimersTickRow
@@ -427,44 +428,6 @@ theorem plan_row_burst_le {B E : Type}
     exact h1_le
 
 /-! ## 3. Exact `arm_idle` / `user_timeout_deadline` model (`IdleDeadlineOk`) -/
-
-open Classical in
-/-- Exact keep-alive deadline computed by `alive.Conn.arm_idle` (via `rto_ms`). -/
-noncomputable def kaDeadline {B E : Type} (row : conn.Conn B E) : Nat :=
-  let eligible := match row.incarnation.state with
-    | .Established | .CloseWait | .FinWait2 => true
-    | _ => false
-  if row.settings.keep_alive_ms = seq.FAR ∨ eligible = false ∨ row.incarnation.send.max ≠ row.incarnation.send.una ∨
-     row.incarnation.keep_alive_owed = conn.KeepAlive.Owed
-  then seq.FAR.val
-  else
-    let by_idle := min (row.incarnation.keep_alive_from.val + row.settings.keep_alive_ms.val) seq.FAR.val
-    if 0 < row.incarnation.probes_unanswered.val then
-      max by_idle (min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
-    else by_idle
-
-open Classical in
-/-- Exact user-timeout deadline computed by `alive.Conn.user_timeout_deadline` (via `rto_ms`). -/
-noncomputable def utDeadline {B E : Type} (row : conn.Conn B E) : Nat :=
-  if row.settings.user_timeout_ms = seq.FAR then seq.FAR.val
-  else match row.incarnation.state with
-  | .Closed | .Listen | .TimeWait => seq.FAR.val
-  | _ =>
-    if row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes ∧
-        row.incarnation.send.iss.val < row.incarnation.send.una.val then seq.FAR.val
-    else if row.incarnation.send.una.val < row.incarnation.send.max.val then
-      min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
-    else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val then
-      max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
-        (min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
-    else seq.FAR.val
-
-/-- Idle-timer deadline consistency invariant matching `alive.Conn.arm_idle`. -/
-def IdleDeadlineOk {B E : Type} (row : conn.Conn B E) : Prop :=
-  row.incarnation.timers.idle.val = min row.incarnation.keep_alive_at.val row.incarnation.user_timeout_at.val ∧
-  row.incarnation.keep_alive_at.val ≤ kaDeadline row ∧
-  row.incarnation.user_timeout_at.val ≤ utDeadline row ∧
-  (row.incarnation.state ≠ .TimeWait → row.incarnation.keep_alive_owed = conn.KeepAlive.Owed → row.incarnation.idle = conn.Idle.On)
 
 private theorem user_timeout_deadline_val {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))

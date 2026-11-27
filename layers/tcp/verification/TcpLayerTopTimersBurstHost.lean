@@ -1,3 +1,4 @@
+import TcpLayerTopTimersDeferred
 import TcpLayerTopTimersBurstSent
 import TcpLayerTopTimersReset
 import TcpLayerTopTimersTickCalmMask
@@ -35,10 +36,6 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopTimersBurstHost
 
 /-! ## 1. `write_ok_of_built` and `built_len_le_65535` -/
-
-/-- One-way soundness of the `COLD_TX` summary bit. -/
-def ColdTxSound {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
-  coldTx row = true → (row.cold_mask.val &&& conn.COLD_TX.val) ≠ 0
 
 private theorem max_segment_len_val (net : fictionet_proto_tcp.segment.Network) (m : Usize)
     (h : fictionet_proto_tcp.segment.max_segment_len net = ok m) :
@@ -361,158 +358,6 @@ theorem write_ok_of_built {B E : Type}
       exact (Prod.mk.inj (ok_inj hwr)).1.symm
 
 /-! ## 2. Row well-formedness (`BurstRowWf`) and preservation across `offer` -/
-
-/-- Exact per-row invariants needed for `offer_burst_le`, `write_ok_of_built`,
-and `sent_burst_lt`. Every field comes from `TcpTopRel` except `rto_min_ge_1000`
-and `idle_ok` (queued in Micro-Bundle 2C). -/
-structure BurstRowWf {Bf Rn : Type}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
-    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    (lwE : PoolProofs.Lawful eR eM) (clk : U64) (row : conn.Conn Bf Rn) : Prop where
-  ka_ms_ok : HasFourTuple row.state → row.state ≠ .TimeWait → row.keep_alive_ms = seq.FAR ∨ 1 ≤ row.keep_alive_ms.val
-  ut_ms_ok : HasFourTuple row.state → row.state ≠ .TimeWait → row.user_timeout_ms = seq.FAR ∨ 1 ≤ row.user_timeout_ms.val
-  idle_off_iff : row.idle = conn.Idle.Off ↔ (row.keep_alive_ms = seq.FAR ∧ row.user_timeout_ms = seq.FAR)
-  idle_off_ka : row.idle = conn.Idle.Off → row.keep_alive_at = seq.FAR
-  closed_wake : row.state = .Closed → row.timers.wake = seq.FAR
-  listen_wake : row.state = .Listen → row.timers.wake = seq.FAR
-  reopen_tw : ∀ {saved : conn.Incarnation},
-    row.state = .SynReceived → row.reopen.from_tw = true → row.reopen.saved = some saved →
-    saved.send.iss.val ≤ saved.send.max.val ∧ saved.send.max.val < seq.LIMIT.val ∧
-    (RttProofs.tcp saved.rtt).Bounded ∧ 1000 ≤ saved.rtt.rto.val
-  idle_exact : row.timers.idle.val = min row.keep_alive_at.val row.user_timeout_at.val ∧
-    (row.idle = conn.Idle.Off → row.keep_alive_at = seq.FAR ∧ row.user_timeout_at = seq.FAR) ∧
-    (row.idle = conn.Idle.On →
-      row.keep_alive_at.val = keepAliveDeadline row ∧
-      row.user_timeout_at.val = userTimeoutDeadline row)
-  ft : HasFourTuple row.state →
-    ColdTxSound row ∧
-    row.send.iss.val ≤ row.send.una.val ∧
-    row.send.iss.val ≤ row.send.next.val ∧
-    (row.state ≠ .SynSent ∧ row.state ≠ .SynReceived → row.send.una.val ≤ row.send.next.val) ∧
-    row.send.next.val ≤ row.send.max.val ∧
-    row.send.una.val ≤ row.send.max.val ∧
-    row.send.max.val < seq.LIMIT.val ∧
-    (RttProofs.config row.rtt_config).Valid ∧
-    (RttProofs.tcp row.rtt).Bounded ∧
-    1000 ≤ row.rtt.rto.val ∧
-    1000 ≤ row.rtt_config.minimum.val ∧
-    row.keep_alive_from.val ≤ clk.val ∧
-    IdleDeadlineOk row ∧
-    TxChecksumAndMtuOk row ∧
-    (row.state ≠ .SynSent ∧ row.state ≠ .SynReceived ∧ row.state ≠ .TimeWait → row.resend = conn.Resend.Lost →
-      ∃ lw : PoolProofs.Lawful eR eM,
-        TcpProtoSpec.SackRecovery.Apart (TcpLayerSackInv.boardOf (lw.view row.sacked.rows) row.sacked.len) ∧
-        ∀ r ∈ TcpLayerSackInv.boardOf (lw.view row.sacked.rows) row.sacked.len, r.2 ≤ row.send.max.val)
-  now_le : row.now.val ≤ clk.val
-
-theorem kaDeadline_eq_keepAliveDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) :
-    kaDeadline row = keepAliveDeadline row := by
-  unfold kaDeadline keepAliveDeadline
-  simp only [conn.Conn.state, conn.Conn.keep_alive_owed, conn.Conn.keep_alive_ms,
-    conn.Conn.send, conn.Conn.keep_alive_from, conn.Conn.probes_unanswered, conn.Conn.rtt]
-  cases row.incarnation.state <;> cases row.incarnation.keep_alive_owed <;> simp
-
-theorem utDeadline_eq_userTimeoutDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn)
-    (hiss_una : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val) :
-    utDeadline row = userTimeoutDeadline row := by
-  unfold utDeadline userTimeoutDeadline
-  simp only [conn.Conn.state, conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms,
-    conn.Conn.send, conn.Conn.probe_answered, conn.Conn.probes_unanswered,
-    conn.Conn.outstanding_since, conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt]
-  cases hs : row.incarnation.state with
-  | Closed | Listen | TimeWait => simp
-  | _ =>
-    have hle : row.send.iss.val ≤ row.send.una.val := hiss_una (by simp [HasFourTuple, hs])
-    have hiff : (row.send.iss.val < row.send.una.val) ↔ (row.send.una == row.send.iss) = false := by
-      simp only [beq_eq_false_iff_ne]
-      constructor
-      · intro hlt heq; rw [heq] at hlt; exact lt_irrefl _ hlt
-      · intro hne
-        have hnv : row.send.una.val ≠ row.send.iss.val := fun hv => hne (UScalar.eq_of_val_eq hv)
-        omega
-    cases row.incarnation.probe_answered <;>
-      by_cases hms : row.settings.user_timeout_ms = seq.FAR <;>
-      by_cases hwin : row.incarnation.send.window = 0#u64 <;>
-      by_cases hlt : row.incarnation.send.iss.val < row.incarnation.send.una.val <;>
-      simp [hms, hwin, hlt, hiff.mp, mt hiff.mpr]
-
-theorem burstRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hRel : TcpTopRel mem laws config key s l h)
-    {i : Usize} {row : conn.Conn Bf Rn}
-    (hslot : SlotSome mem s i row) :
-    BurstRowWf (runsLaw laws) s.clock row := by
-  obtain ⟨cs, _, hRows, hNb, _⟩ := hRel.witness
-  have hwf := hRows.slot_wf i row hslot
-  have hcm := hRows.cold_mask_sound i row hslot
-  have hnow_le := hRel.clock_inv.row_now_le i row hslot
-  have hmin := (hNb.rtt_min_floor i row hslot).1
-  have hde := hNb.idle_deadlines_exact i row hslot
-  have hidle_iff := hwf.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hft_all := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-  have hiss_una : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val := fun hft =>
-    (hft_all hft).2.1
-  have hid : IdleDeadlineOk row := by
-    refine ⟨hde.1, ?_, ?_, ?_⟩
-    · apply Nat.le_of_eq
-      apply Eq.trans _ (kaDeadline_eq_keepAliveDeadline row).symm
-      cases hi : row.idle with
-      | Off =>
-        calc
-          row.keep_alive_at.val = seq.FAR.val := congrArg UScalar.val (hde.2.2.1 hi).1
-          _ = keepAliveDeadline row := by simp [keepAliveDeadline, (hidle_iff.1 hi).1]
-      | On => exact (hde.2.2.2 hi).1
-    · apply Nat.le_of_eq
-      apply Eq.trans _ (utDeadline_eq_userTimeoutDeadline row hiss_una).symm
-      cases hi : row.idle with
-      | Off =>
-        calc
-          row.user_timeout_at.val = seq.FAR.val := congrArg UScalar.val (hde.2.2.1 hi).2.1
-          _ = userTimeoutDeadline row := by simp [userTimeoutDeadline, (hidle_iff.1 hi).2]
-      | On => exact (hde.2.2.2 hi).2
-    · intro _ ho
-      cases hi : row.idle with
-      | On => exact hi
-      | Off =>
-        have impossible := (hde.2.2.1 hi).2.2.symm.trans ho
-        cases impossible
-  have hreopen_tw : ∀ {saved : conn.Incarnation},
-      row.state = .SynReceived → row.reopen.from_tw = true → row.reopen.saved = some saved →
-      saved.send.iss.val ≤ saved.send.max.val ∧ saved.send.max.val < seq.LIMIT.val ∧
-      (RttProofs.tcp saved.rtt).Bounded ∧ 1000 ≤ saved.rtt.rto.val := by
-    intro saved hsr hftw hsaved
-    have hft_sr : HasFourTuple row.state := by rw [hsr]; trivial
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      inc, hlast, hmatch, _⟩ := hft_all hft_sr
-    have hact_inc : ActiveRowInc mem laws s cs l i row inc :=
-      ⟨hslot, (by rw [hsr]; intro hc; cases hc), hlast, hmatch⟩
-    obtain ⟨_, _, old, _, _, hold, _, hbody⟩ :=
-      hRows.reopen_saved_sync i row inc hact_inc hftw
-    have equal : saved = old := Option.some.inj (hsaved.symm.trans hold)
-    subst old
-    unfold TcpLayerTopTimersTickSlot.ReopenBody at hbody
-    rcases hbody with
-      ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        hiss, hmax, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _, hbnd, hrto, _⟩
-    exact ⟨Nat.le_of_lt hiss, hmax, hbnd, hrto⟩
-  refine ⟨fun _ _ => ?_, fun _ _ => ?_, hidle_iff, fun hi => (hde.2.2.1 hi).1,
-    fun hcl => (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hcl).2.1,
-    fun hli => (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hli).1,
-    hreopen_tw, ⟨hde.1, fun hi => ⟨(hde.2.2.1 hi).1, (hde.2.2.1 hi).2.1⟩, hde.2.2.2⟩, fun hft => ?_, hnow_le⟩
-  · rcases hwf.2.2.2.2.2.2.2.2.2.2.1 with h1 | ⟨h1, _⟩
-    · exact Or.inl h1
-    · exact Or.inr h1
-  · rcases hwf.2.2.2.2.2.2.2.2.2.2.2.1 with h1 | ⟨h1, _⟩
-    · exact Or.inl h1
-    · exact Or.inr h1
-  · rcases hft_all hft with ⟨_, h_iu, h_un, h_nm, h_ml, _, _, _, _, _, _, _, _, _, _, _,
-      h_cfg, h_bnd, h_rto, _, h_ka, _, _, _, h_tx, _⟩
-    have hsb := TcpLayerSackInv.hlost_of_sack_inv (runsLaw laws) hwf.2.2.2.2.2.2.1
-    exact ⟨hcm.1, h_iu, le_trans h_iu h_un, fun _ => h_un, h_nm, le_trans h_un h_nm, h_ml,
-      h_cfg, h_bnd, h_rto, hmin, le_trans h_ka hnow_le, hid, h_tx, fun _ hl => hsb hl⟩
 
 /-- Monotonicity of `BurstRowWf` in the host clock `clk`. -/
 private theorem burstRowWf_mono {Bf Rn : Type}
@@ -2070,39 +1915,6 @@ private theorem choose_len_loop1_burst_le
       simp only [hge, ↓reduceIte] at hloop
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hloop)
       exact ⟨le_refl _, hcnt, fun _ hc => by cases hc⟩
-
-theorem walkRow_preserves_wf {Bf Rn : Type}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
-    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwE : PoolProofs.Lawful eR eM}
-    (clk : U64) (b : Bool) (r : conn.Conn Bf Rn) (hwf : BurstRowWf lwE clk r) :
-    BurstRowWf lwE clk (TcpLayerTopTimersDeferred.walkRow b r) := by
-  unfold TcpLayerTopTimersDeferred.walkRow
-  split
-  · unfold TcpLayerTopTimersDeferred.clrRow
-    split
-    · refine ⟨hwf.ka_ms_ok, hwf.ut_ms_ok, hwf.idle_off_iff, hwf.idle_off_ka, hwf.closed_wake, hwf.listen_wake,
-        hwf.reopen_tw, hwf.idle_exact, fun hft => ?_, hwf.now_le⟩
-      obtain ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ := hwf.ft hft
-      refine ⟨fun hct => ?_, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩
-      change ((r.cold_mask &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_TX.val) ≠ 0
-      have hbit : ((r.cold_mask &&& ~~~conn.COLD_DEFERRED) &&& conn.COLD_TX).bv =
-          (r.cold_mask &&& conn.COLD_TX).bv := by
-        apply BitVec.eq_of_getElem_eq; intro k hk
-        simp only [UScalar.bv_and, UScalar.bv_not, BitVec.getElem_and, BitVec.getElem_not]
-        have htx : ∀ m : Fin 8, conn.COLD_TX.bv[m.val]'(m.isLt) = decide (m.val = 0) := by unfold conn.COLD_TX; decide
-        have hdef : ∀ m : Fin 8, conn.COLD_DEFERRED.bv[m.val]'(m.isLt) = decide (m.val = 2) := by unfold conn.COLD_DEFERRED; decide
-        rw [htx ⟨k, hk⟩, hdef ⟨k, hk⟩]
-        by_cases hk0 : k = 0
-        · subst hk0; simp
-        · simp [hk0]
-      have hv : ((r.cold_mask &&& ~~~conn.COLD_DEFERRED) &&& conn.COLD_TX).val =
-          (r.cold_mask &&& conn.COLD_TX).val := congrArg BitVec.toNat hbit
-      rw [UScalar.val_and] at hv
-      rw [UScalar.val_and (r.cold_mask) conn.COLD_TX] at hv
-      rw [hv]; exact a1 hct
-    · exact hwf
-  · exact hwf
 
 theorem choose_len_burst_le
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
