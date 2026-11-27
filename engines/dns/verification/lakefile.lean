@@ -109,3 +109,5 @@ package engineDns where
 @[default_target] lean_lib DnsResolverLogInv
 -- Inv2 through the reply step.
 @[default_target] lean_lib DnsResolverLogReply
+-- Inv2 through a tick.
+@[default_target] lean_lib DnsResolverLogTick
