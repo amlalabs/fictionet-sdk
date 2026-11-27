@@ -1562,7 +1562,8 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
       sv.send_cold.prev_loss_start.val < sv.send_cold.prev_loss_end.val ∧
       sv.send.max.val < sv.send_cold.prev_loss_end.val ∧
       sv.send_cold.prev_loss_end.val - sv.send_cold.prev_loss_start.val < 2147483648 ∧
-      sv.send_cold.prev_loss_start.val - sv.send.max.val < 2147483648) ∧
+      sv.send_cold.prev_loss_start.val - sv.send.max.val < 2147483648 ∧
+      sv.send_cold.prev_loss_end.val - sv.send.max.val < 2147483648) ∧
   (ectEver pProto = true → sv.agreed.ecn = .On) ∧
   (ecnMayMark pProto = true → sv.agreed.ecn = .On) ∧
   (ecnRequired pProto = true → sv.agreed.ecn = .On) ∧
