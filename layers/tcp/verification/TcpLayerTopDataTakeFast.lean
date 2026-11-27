@@ -203,7 +203,7 @@ theorem take_route {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (simp only [Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at htk;
         exact fall _ (hback _ (by rw [← hst, ← hfin, ← hidl])) htk)
   simp only [Bool.and_true, Bool.true_and] at htk
-  by_cases hrg : (decide (bytes.len ≤ row.tx_max_len) && decide (seq_wire = w_rx) && decide (row.recv.early.len = 0#usize) &&
+  by_cases hrg : (decide (bytes.len ≤ row.tx_max_len) && decide (seq_wire = w_rx) && decide (row.early.len = 0#usize) &&
                 decide (row.send.window > 0#u64) &&
               decide (UScalar.cast UScalarTy.U16 (w3 &&& 65535#u32) > 0#u16) &&
             decide ¬(decide (row.timers.wake ≤ now1) && decide (row.timers.wake < seq.FAR)) = true) = true
@@ -219,7 +219,7 @@ theorem take_route {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   have hhl_val : header_len.val = (UScalar.cast .Usize i3).val * 4 := by simpa using hhlenv
   obtain ⟨opt_ok, opt_sum, stamps, hopt_raw, hopt_lt, hopt_facts⟩ :=
     TcpLayerTopHandshakeDiscardedHelpers.fast_path_options_spec mem bytes
-      ({ row with state := .Established, idle := .Off, send := { row.send with fin := .None } } : conn.Conn Bf Rn)
+      ({ row with incarnation.state := .Established, incarnation.idle := .Off, incarnation.send := { row.send with fin := .None } } : conn.Conn Bf Rn)
       i3 (UScalar.cast .U8 (i4 &&& 255#u32)) header_len hdo_cases hhl_val hhl_le_len
   have hopt := hopt_raw
   simp only [hlift, bind_ok, uncurry_apply_pair] at hopt
@@ -229,11 +229,11 @@ theorem take_route {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   · simp only [Bool.false_eq_true, ↓reduceIte] at htk
     exact fall _ (hback _ (by rw [← hst, ← hfin, ← hidl])) htk
   simp only [↓reduceIte] at htk
-  have hrow_e : ({ row with state := .Established, idle := .Off, send := { row.send with fin := .None } } :
+  have hrow_e : ({ row with incarnation.state := .Established, incarnation.idle := .Off, incarnation.send := { row.send with fin := .None } } :
       conn.Conn Bf Rn) = row := by rw [← hst, ← hfin, ← hidl]
   obtain ⟨hstamps_dec, hsack0, hpaws_r, hts_r⟩ :=
     TcpLayerTopDataTakeFastHost.fast_options_true mem net bytes d hdec
-      ({ row with state := .Established, idle := .Off, send := { row.send with fin := .None } } : conn.Conn Bf Rn)
+      ({ row with incarnation.state := .Established, incarnation.idle := .Off, incarnation.send := { row.send with fin := .None } } : conn.Conn Bf Rn)
       i3 (UScalar.cast .U8 (i4 &&& 255#u32)) _ opt_sum stamps hdo_cases hi3_eq (by exact hopt_raw)
   rw [hrow_e] at hpaws_r hts_r
   -- the row's checksum cache and the segment's size
@@ -299,11 +299,11 @@ theorem take_route {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row = ok w ∧
-        w.val = ((bufLaw laws).view row.recv.buffer.storage).length - row.recv.buffer.len.val := by
+        w.val = ((bufLaw laws).view row.recv_buffer.storage).length - row.recv_buffer.len.val := by
       unfold conn.Conn.room ring.Ring.room
       rw [(bufLaw laws).as_ref, bind_ok]
       obtain ⟨d', hd', hdv', -⟩ := ok_of_spec (UScalar.sub_spec
-        (x := Slice.len ((bufLaw laws).view row.recv.buffer.storage)) (y := row.recv.buffer.len)
+        (x := Slice.len ((bufLaw laws).view row.recv_buffer.storage)) (y := row.recv_buffer.len)
         (by rw [Slice.len_val]; exact hrw.rx_wf.2.1))
       rw [hd', bind_ok]
       exact ⟨UScalar.cast .U64 d', rfl, by rw [TcpLayerArrive.cast_usize_u64, hdv', Slice.len_val]⟩
@@ -327,7 +327,7 @@ theorem take_route {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       have hbl : bytes.length = bytes.val.length := rfl
       have hsl : s2'.length = s2'.val.length := rfl
       dsimp only at hs2l; omega
-    have htext_le_rm : text.val ≤ ((bufLaw laws).view row.recv.buffer.storage).length - row.recv.buffer.len.val := by
+    have htext_le_rm : text.val ≤ ((bufLaw laws).view row.recv_buffer.storage).length - row.recv_buffer.len.val := by
       have h1 : (UScalar.cast .U64 text).val ≤ rm.val := htrm
       rw [TcpLayerArrive.cast_usize_u64, hrmv] at h1; exact h1
     have hsz : s2'.length + 8 ≤ Usize.max := by
@@ -336,7 +336,7 @@ theorem take_route {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
         rw [Usize.max_def]; rcases System.Platform.numBits_eq with e | e <;> simp [Usize.numBits, e]
       omega
     obtain ⟨r', sum', hcopy, hwf', hcap', hstart', hlen', hsumv, hrb', hfree'⟩ :=
-      TcpLayerTopDataRing.ring_copy_into_free_spec (bufLaw laws) row.recv.buffer sum_hdr s2' hrw.rx_wf
+      TcpLayerTopDataRing.ring_copy_into_free_spec (bufLaw laws) row.recv_buffer sum_hdr s2' hrw.rx_wf
         (by rw [hs2_len]; exact htext_le_rm) hsz
     have hholds_all : CodecMeaning.Holds sum' (TcpSegmentRfc.pseudoBytes net bytes.length ++ bytes.val) := by
       have h1 := CodecMeaning.holds_foldl s2'.val _ _ hhdr_holds
@@ -370,7 +370,7 @@ theorem take_route {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       now1 d seg at_ row arr sg hs1clk hdec hsg hsynh hfind_d hslotr hst hquiet hrw.tw_far hsack0 htg
     -- the copy is `Ring::write`
     obtain ⟨n, hn0, hnv, hwr0⟩ := TcpLayerTopDataTakeFastRing.write_of_copy_into_free (bufLaw laws)
-      row.recv.buffer r' sum_hdr sum' s2' (by rw [hs2_len]; exact htext_gt0)
+      row.recv_buffer r' sum_hdr sum' s2' (by rw [hs2_len]; exact htext_gt0)
       (by rw [hs2_len]; exact htext_le_rm) hsz hcopy
     have hs2len : Slice.len s2' = text := UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact hs2_len)
     rw [hs2len] at hn0 hwr0
@@ -379,7 +379,7 @@ theorem take_route {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
         core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) bytes
           { start := seg.«at», «end» := i15 } = ok sl →
         ring.Ring.write mem.coreconvertAsRefSelf_BufferSliceU8Inst
-          mem.coreconvertAsMutSelf_BufferSliceU8Inst row.recv.buffer sl = ok (text, { r' with len := n }) := by
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst row.recv_buffer sl = ok (text, { r' with len := n }) := by
       intro i15 sl hi15 hsl
       have hi15v : i15.val = bytes.length := by
         rw [TcpLayerArrive.add_ok _ _ _ hi15, hsega, hsegt, htextv']; omega
