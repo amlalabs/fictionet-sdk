@@ -563,6 +563,65 @@ theorem ordinary_arp_sender_not_discarded (next : State) :
     · change false = true at target
       cases target
 
+private def broadcastDatagram : Bytes := [0x45, 0, 0, 20] ++ List.replicate 16 0
+
+private def broadcastRequest : Request :=
+  ⟨broadcast, yMac, none, .typed etherTypeIPv4 broadcastDatagram⟩
+
+private def broadcastWire : Bytes :=
+  header broadcastRequest ++ broadcastDatagram ++ List.replicate 26 0
+
+private theorem broadcast_encodes :
+    Ipv4Encodes broadcast yMac none broadcastDatagram broadcastWire := by
+  refine ⟨by decide, ⟨by decide, by decide, ?_, ?_, ?_, ?_,
+    List.replicate 26 0, Or.inr (Or.inl ⟨by decide, rfl⟩), rfl⟩, ?_⟩
+  · intro _ impossible
+    cases impossible
+  · intro et d frame
+    cases frame
+    decide
+  · intro _ _ impossible
+    cases impossible
+  · intro _ impossible
+    cases impossible
+  · exact ⟨List.replicate 26 0, by simp, rfl⟩
+
+/-- A configured directed broadcast can be sent to the Ethernet broadcast address without ARP. -/
+theorem directed_broadcast_send_allowed :
+    Step stationWithBroadcast Checks.afterTook
+      (.send ⟨directedBroadcast, broadcastDatagram, 0⟩ broadcastWire) Checks.afterTook :=
+  ⟨⟨rfl, broadcast, yMac, rfl,
+    Or.inr (Or.inl ⟨Or.inr ⟨192, 0, 2, 255, rfl, rfl, List.mem_cons_self⟩, rfl⟩),
+    broadcast_encodes⟩, rfl⟩
+
+/-- The limited broadcast still maps to the Ethernet broadcast address with no configuration. -/
+theorem limited_broadcast_send_allowed :
+    Step Checks.y Checks.afterTook
+      (.send ⟨[255, 255, 255, 255], broadcastDatagram, 0⟩ broadcastWire) Checks.afterTook :=
+  ⟨⟨rfl, broadcast, yMac, rfl, Or.inr (Or.inl ⟨Or.inl rfl, rfl⟩), broadcast_encodes⟩, rfl⟩
+
+/-- Even a configured address whose low bits are not both set is not a broadcast. -/
+theorem ordinary_unicast_not_broadcast :
+    ¬ ({ Checks.y with ipv4Broadcasts := [xIp] } : Config).isIpv4Broadcast xIp := by
+  rintro (limited | ⟨a, b, d, last, address, bits, _⟩)
+  · exact (by decide : xIp ≠ [255, 255, 255, 255]) limited
+  · simp only [xIp, List.cons.injEq] at address
+    have : last = 1 := address.2.2.2.1.symm
+    rw [this] at bits
+    exact (by decide : ¬ (1 : UInt8).toNat % 4 = 3) bits
+
+/-- Without a learned mapping an ordinary next hop cannot send the broadcast frame. -/
+theorem ordinary_unicast_send_refused (next : State) :
+    ¬ Step { Checks.y with ipv4Broadcasts := [xIp] } ⟨[], [], [], 0, none⟩
+      (.send ⟨xIp, broadcastDatagram, 0⟩ broadcastWire) next := by
+  rintro ⟨⟨_, _, _, _, resolved, _⟩, _⟩
+  rcases resolved with ⟨e, he, _⟩ | ⟨broadcasted, _⟩ | ⟨a, b, d, last, address, group, _⟩
+  · cases he
+  · exact ordinary_unicast_not_broadcast broadcasted
+  · simp only [xIp, List.cons.injEq] at address
+    rw [← address.1] at group
+    exact (by decide : ¬ (192 : UInt8).toNat / 16 = 14) group
+
 /-- Positive: right after Y learned X (at 0), X's entry is fresh under the
 one-minute timeout, so a send to X may map through it. -/
 theorem fresh_after_took :
@@ -583,7 +642,9 @@ theorem stale_send_refused (f : StackBoundary.Frame) (hf : f.nextHop = xIp) (w :
   rw [hfresh, hf] at hres
   rcases hres with ⟨e, he, -⟩ | ⟨hb, -⟩ | ⟨a, b, c, d, hab, ha, -⟩
   · cases he
-  · exact absurd hb (by decide)
+  · rcases hb with limited | ⟨_, _, _, _, _, _, listed⟩
+    · exact (by decide : xIp ≠ [255, 255, 255, 255]) limited
+    · simp [Checks.y] at listed
   · simp only [xIp, List.cons.injEq] at hab
     obtain ⟨rfl, -⟩ := hab
     exact absurd ha (by decide)
@@ -653,6 +714,9 @@ end Link
 #print axioms Link.Calls.ClassWitnesses.young_reachable_send_allowed
 #print axioms Link.Calls.ClassWitnesses.ra_new_retrans_moves_anchor
 #print axioms Link.Calls.ClassWitnesses.ra_same_retrans_keeps_anchor
+#print axioms Link.Station.ClassWitnesses.directed_broadcast_send_allowed
+#print axioms Link.Station.ClassWitnesses.limited_broadcast_send_allowed
+#print axioms Link.Station.ClassWitnesses.ordinary_unicast_send_refused
 #print axioms Link.Station.ClassWitnesses.fresh_after_took
 #print axioms Link.Station.ClassWitnesses.stale_send_refused
 #print axioms Link.Calls.ClassWitnesses.dad_refused_not_counted
