@@ -1551,7 +1551,8 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
   sv.recv.unacknowledged.val ≤ (ackAllowance prev.agreed pProto).1 ∧
   ((ackAllowance prev.agreed pProto).2 = true → sv.recv.unacknowledged = 0#u8) ∧
   sv.probes_unanswered.val ≤ keepAlivesUnanswered prev.agreed pProto ∧
-  sv.karn.active = false
+  sv.karn.active = false ∧
+  sv.ends = ends
 
 end TcpLayerTopTimersTickSlot
 
