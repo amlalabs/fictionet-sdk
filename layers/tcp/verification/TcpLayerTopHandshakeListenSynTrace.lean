@@ -2724,7 +2724,12 @@ theorem listen_zero_mss_readback {B E : Type}
       final.bound = accepted.bound ∧ final.reports = accepted.reports ∧
       final.incarnation.ends = accepted.incarnation.ends ∧ final.changed = true ∧
       final.incarnation.timers.wake = seq.FAR ∧ ColdMaskSound final ∧
-      final.reopen.from_tw = false ∧ final.reopen.saved = none := by
+      final.reopen.from_tw = false ∧ final.reopen.saved = none ∧
+      ∃ restored : conn.Conn B E, ∃ mask : U8,
+        arrive.Conn.listen_again bR bM eR eM
+          { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := offset } } = ok restored ∧
+        final = { restored with incarnation.cold_mask := mask, changed := true } ∧
+        (mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
   let stamped : conn.Conn B E :=
     { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := offset } }
   have stampedState : stamped.incarnation.state = .SynReceived := state
@@ -2732,9 +2737,9 @@ theorem listen_zero_mss_readback {B E : Type}
   have sameState : ({ stamped with incarnation.state := .SynReceived, incarnation.opened := .Passive } : conn.Conn B E) = stamped := by
     rw [← stampedState, ← stampedPassive]
   have stampedOrdinary : stamped.reopen.from_tw = false := ordinary
-  obtain ⟨rs, listener, _, returned, shape, _, wake, ordinaryAfter, noSaved⟩ :=
+  obtain ⟨rs, listener, _, returned, shape, clearDeferred, wake, ordinaryAfter, noSaved⟩ :=
     TcpLayerTopTimersTickRto.listen_again_spec bR bM eR eM stamped
-  obtain ⟨mask, refreshed, _⟩ :=
+  obtain ⟨mask, refreshed, sameDeferred⟩ :=
     TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM listener
   let final : conn.Conn B E := { listener with incarnation.cold_mask := mask, changed := true }
   have runReset : arrive.Conn.reset bR bM eR eM stamped = ok final := by
@@ -2752,8 +2757,10 @@ theorem listen_zero_mss_readback {B E : Type}
                ok (response, updated)) = ok (reply, final)
     rw [runReset, bind_ok, replyRun, bind_ok]
   have sound := refresh_cold_mask_sound bR bM eR eM listener mask refreshed
-  refine ⟨final, native, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, wake, sound, ?_, ?_⟩ <;>
-    dsimp only [final]
+  have noDeferred : (mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
+    simpa only [UScalar.val_and, clearDeferred] using congrArg UScalar.val sameDeferred
+  refine ⟨final, native, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, wake, sound, ?_, ?_,
+    listener, mask, returned, rfl, noDeferred⟩ <;> dsimp only [final]
   all_goals rw [shape]
   all_goals first | exact ordinaryAfter | exact noSaved
 
