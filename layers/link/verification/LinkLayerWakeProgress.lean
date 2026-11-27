@@ -4475,6 +4475,93 @@ theorem call_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' 
 
 #print axioms call_preserves_resolution_capacity
 
+/-- Timers spend their reservations and a successful upward pull frees its queue slot. -/
+theorem pull_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+    {q : _root_.Link.Calls.State} {now : U64} {output}
+    (inv : StateInv c s q) (cap : ResolutionCapacity s)
+    (run : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
+      Mem s now = ok (output, s')) : ResolutionCapacity s' := by
+  unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull at run
+  by_cases fast : (s.owed_up_len = 0#usize) && (now < s.due)
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true fast), ok.injEq, Prod.mk.injEq] at run
+    rw [← run.2]
+    exact cap
+  rw [ite_eq_right_of_eq_false _ _ (eq_false fast)] at run
+  let now1 : U64 := if now > s.now then now else s.now
+  let s1 : ArrayLink := { s with now := now1 }
+  have clock : s.now.val ≤ now1.val := by
+    dsimp only [now1]
+    split_ifs with later
+    · exact Nat.le_of_lt later
+    · rfl
+  have inv1 := inv.tick now1 clock
+  have capacity1 : ResolutionCapacity s1 := cap.frame rfl rfl (le_refl _)
+  unfold Link.pull_owed at run
+  rw [advance_spec, Std.bind_ok] at run
+  change (do
+    let swept ← if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1
+    let scanned ← if s1.now ≥ swept.arp_due then Link.fail_due_arp Mem swept s1.now else ok swept
+    if scanned.owed_up_len = 0#usize then ok (.Nothing, scanned) else do
+      let item ← Array.index_usize scanned.owed_up scanned.owed_up_start
+      let width ← UP_CAPACITY
+      let next ← after scanned.owed_up_start width
+      let remaining ← scanned.owed_up_len - 1#usize
+      let final := { scanned with owed_up_start := next, owed_up_len := remaining }
+      match item with
+      | .Address report => ok (.Up (.Address report), final)
+      | .Parameters params => ok (.Up (.Parameters params), final)
+      | .Unreachable hop =>
+        let address ← lift (core.num.U128.to_be_bytes hop)
+        let packet ← core.array.Array.index (core.ops.index.IndexSlice
+          (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET ()
+        ok (.Up (.Unreachable { next_hop := .V6 address, packet }), final)
+      | .Unreachable4 hop =>
+        let address ← lift (core.num.U32.to_be_bytes hop)
+        let packet ← core.array.Array.index (core.ops.index.IndexSlice
+          (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET ()
+        ok (.Up (.Unreachable { next_hop := .V4 address, packet }), final)) = ok (output, s') at run
+  obtain ⟨s2, q2, timerRun, inv2, capacity2⟩ :
+      ∃ s2 q2, (if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s2 ∧
+        StateInv c s2 q2 ∧ ResolutionCapacity s2 := by
+    by_cases due : s1.due ≤ s1.now
+    · obtain ⟨s2, _, q2, timers, _, _, _, _, _, inv2⟩ := timers_spec inv1 due
+      exact ⟨s2, q2, by rw [ite_eq_left due]; exact timers, inv2,
+        timers_preserves_resolution_capacity inv1 due timers capacity1⟩
+    · exact ⟨s1, q.at now1.val, by rw [ite_eq_right due], inv1, capacity1⟩
+  rw [timerRun, Std.bind_ok] at run
+  obtain ⟨s3, scanRun, head, capacity3⟩ :
+      ∃ s3, (if s1.now ≥ s2.arp_due then Link.fail_due_arp Mem s2 s1.now else ok s2) = ok s3 ∧
+        s3.owed_up_start.val < 32 ∧ ResolutionCapacity s3 := by
+    by_cases due : s2.arp_due ≤ s1.now
+    · obtain ⟨s3, _, scanned, trace⟩ := fail_due_arp_read s2 s1.now inv2.owed_up_start_lt inv2.owed_up_len_le
+      have sameHead := (arp_scan_keeps_upper_queue trace).2.1
+      exact ⟨s3, by rw [ite_eq_left due]; exact scanned,
+        by rw [sameHead]; exact inv2.owed_up_start_lt, trace.preserves_capacity capacity2⟩
+    · exact ⟨s2, by rw [ite_eq_right due], inv2.owed_up_start_lt, capacity2⟩
+  rw [scanRun, Std.bind_ok] at run
+  by_cases empty : s3.owed_up_len = 0#usize
+  · rw [ite_eq_left empty, ok.injEq, Prod.mk.injEq] at run
+    rw [← run.2]
+    exact capacity3
+  rw [ite_eq_right empty] at run
+  obtain ⟨item, itemRead, _⟩ := LinkStationSend.ok_of_spec
+    (Array.index_usize_spec s3.owed_up s3.owed_up_start
+      (by simpa [Array.length, s3.owed_up.property] using head))
+  obtain ⟨next, headRead, _⟩ := after_spec s3.owed_up_start 32#usize head (by scalar_tac)
+  have positive : 0 < s3.owed_up_len.val := Nat.pos_of_ne_zero (fun zero => empty (UScalar.eq_of_val_eq zero))
+  obtain ⟨remaining, lengthRead, length⟩ := LinkStationSend.ok_of_spec
+    (Usize.sub_spec (x := s3.owed_up_len) (y := 1#usize) (by scalar_tac))
+  rw [itemRead, Std.bind_ok, up_capacity_spec, Std.bind_ok, headRead, Std.bind_ok, lengthRead, Std.bind_ok] at run
+  have available : ResolutionCapacity { s3 with owed_up_start := next, owed_up_len := remaining } :=
+    capacity3.frame rfl rfl (by change remaining.val ≤ s3.owed_up_len.val; omega)
+  have packet :
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET () = ok EMPTY_PACKET.to_slice := rfl
+  cases item <;> simp only [lift, Std.bind_ok, packet, ok.injEq, Prod.mk.injEq] at run <;>
+    rw [← run.2] <;> exact available
+
+#print axioms pull_preserves_resolution_capacity
+
 /-! ## Section 4: Quiet, pull, and ARP helpers -/
 
 export LinkLayerNdCore (arp_scan_keeps_upper_queue owed_up_zero_of_pull_nothing pull_up_of_owed_up_pos)
