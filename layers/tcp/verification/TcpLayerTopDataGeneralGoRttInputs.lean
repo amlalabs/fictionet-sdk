@@ -559,7 +559,7 @@ theorem synRecv_rtt_inputs {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   have four : HasFourTuple c.state := fourRow
   have offset : c.send_cold.ts_offset.val =
       tcpTsOffset key net arv.segment.header.dstPort arv.segment.header.srcPort % 4294967296 :=
-    ts_offset_of_pair hRows hslot fourRow (hm1.pair_eq four) hnet hdst hsrc
+    ts_offset_of_pair (c := row) hRows hslot fourRow (hm1.pair_eq four) hnet hdst hsrc
   exact rtt_inputs_core config.receive_bytes key net hm1 four env.send_cycle env.send_iss_una
     (Nat.le_trans env.send_una_nxt env.send_nxt_max) env.send_max_lim env.send_span env.ts_now
     hseg hsyn hrst hack offset hlift (fun _ => hle) htv hecho
