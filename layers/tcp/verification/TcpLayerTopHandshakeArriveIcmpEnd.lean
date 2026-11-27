@@ -5301,15 +5301,15 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                   exact ringRead
                                 · intro id entry inQueue
                                   obtain ⟨j, c, ends, sequence, tos, hop, stamp, value, echo, slot, idRead,
-                                    resetRead, matches⟩ := aborts id entry inQueue
+                                    resetRead, itemMatch⟩ := aborts id entry inQueue
                                   rcases TcpLayerTopFrameHost.slot_before step j c ((clockSlot j c).mpr slot) with
                                     ⟨jRead, cRead⟩ | ⟨_, other⟩
                                   · subst j
                                     rw [cRead] at idRead resetRead
                                     exact ⟨at_, row1, ends, sequence, tos, hop, stamp, value, echo, newSlot,
-                                      recordRead.trans idRead, by rw [rowShape]; exact resetRead, matches⟩
+                                      recordRead.trans idRead, by rw [rowShape]; exact resetRead, itemMatch⟩
                                   · exact ⟨j, c, ends, sequence, tos, hop, stamp, value, echo, other,
-                                      idRead, resetRead, matches⟩
+                                      idRead, resetRead, itemMatch⟩
                                 · intro j c ends sequence tos hop stamp value echo slot resetRead
                                   rcases TcpLayerTopFrameHost.slot_after step j c slot with
                                     ⟨jRead, cRead⟩ | ⟨_, old⟩
@@ -5414,6 +5414,19 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               rcases ready with owed | deferred
                               · exact Or.inl (keepsOwes owed)
                               · exact Or.inr (by rw [rowShape]; exact deferred)
+                            have clockFloor (before : seq.FAR.val ≤ sClock.clock.val + max 1000 row.rtt.rto.val) :
+                                seq.FAR.val ≤ final.clock.val + max 1000 row1.rtt.rto.val := by
+                              rw [rowShape]
+                              exact Nat.le_trans before (Nat.add_le_add_right step.clk_le _)
+                            have dueProgress {armed : Prop}
+                                (before : RowReadyOrDeferred row ∨ armed ∨
+                                  seq.FAR.val ≤ sClock.clock.val + max 1000 row.rtt.rto.val) :
+                                RowReadyOrDeferred row1 ∨ armed ∨
+                                  seq.FAR.val ≤ final.clock.val + max 1000 row1.rtt.rto.val := by
+                              rcases before with ready | timer | saturated
+                              · exact Or.inl (readyAfter ready)
+                              · exact Or.inr (Or.inl timer)
+                              · exact Or.inr (Or.inr (clockFloor saturated))
                             have dueChecks : TcpLayerTopFrameHostDue.ChangedDue mem laws
                                 final csNext ((l ++ [.clockTick t]) ++ reductionBatch reported current)
                                 at_ row1 next := by
@@ -5456,18 +5469,36 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 · exact Or.inr (Or.inl (by rw [rowShape]; exact armed))
                                 · exact Or.inr (Or.inr (by rw [rowShape]; exact
                                     Nat.le_trans far (Nat.add_le_add_right step.clk_le _)))
-                              · exact ?_
-                              · exact ?_
+                              · rw [TcpLayerTopFrameHostDue.peerAckWindow_congr dueSend] at read
+                                rw [rowShape] at hasData
+                                obtain ⟨persist, retransmit⟩ :=
+                                  pathDue.zwp_armed at_ row incPath window oldActive read hasData
+                                constructor
+                                · intro same
+                                  rw [rowShape] at same
+                                  exact dueProgress (persist same)
+                                · intro ahead
+                                  rw [rowShape] at ahead
+                                  exact dueProgress (retransmit ahead)
+                              · rw [rowShape] at queued
+                                rcases pathDue.fin_queued_progress at_ row incPath oldActive queued with
+                                  ready | flight | timer | saturated
+                                · exact Or.inl (readyAfter ready)
+                                · exact Or.inr (Or.inl (by rw [rowShape]; exact flight))
+                                · exact Or.inr (Or.inr (Or.inl (by rw [rowShape]; exact timer)))
+                                · exact Or.inr (Or.inr (Or.inr (clockFloor saturated)))
                               · apply readyAfter
                                 rw [rowShape] at queued matched hasData
                                 exact pathDue.fin_queued_ready at_ row incPath oldActive queued matched hasData
-                              · exact ?_
+                              · rw [rowShape] at four notSyn hasData matched
+                                exact dueProgress
+                                  (pathDue.unsent_progress at_ row incPath oldActive four notSyn hasData matched)
                               · apply keepsOwes
                                 rw [rowShape] at pending
                                 exact pathDue.pending_reset_tracked at_ row selectedPath pending
                             have postDue : DueInv mem laws final csNext (l ++ reductionCalls reported current) := by
                               rw [logSplit]
-                              exact ?_
+                              exact TcpLayerTopFrameHostDue.due_after step pathRows.1 pathDue dueChecks
                             have postRel : TcpTopRel mem laws config key final
                                 (l ++ reductionCalls reported current)
                                 (h ++ [.below (.Upward (.Error p e))]) := by
