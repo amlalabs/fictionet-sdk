@@ -168,4 +168,123 @@ theorem responseTo_full (query : Slice U8) (m : Dns.Message) (hd : Dns.decodeLen
     have : Dns.Rcode.badVers = 16 := rfl
     omega
 
+/-! ## What the RRs meet -/
+
+/-- What the RRs of the full reply `M` to the query `m`, standing for `L`,
+meet for responder `p`: the size, sender and RRSet rules (RFC 1035 4.1.3,
+RFC 2181 5, 8), AA only for served zones (RFC 2181 6.1), whole RRSets and
+the additional addresses (RFC 2181 5.1, RFC 3596 3), the zone rules (RFC
+1034 4.3.2, RFC 2308, RFC 4592, RFC 6672), and what a truncated reply may
+leave out: the other addresses are not in-domain glue and share no RRSet
+with what stays, every authority RR is required, every glue RR is in-domain
+glue (RFC 2181 9, RFC 9471 3.1). -/
+structure ContentOk (p : Dns.Run.Responder) (m M : Dns.Message) (L : Secs) : Prop where
+  fits : Dns.Wire.MessageFits M
+  send : Dns.SenderRules M
+  rules : Dns.ResponseRRSetRules M
+  aa : Dns.AaOnlyForServedZones (p.zones.map fun z => (z.1, z.2.1)) M
+  rrsets : Dns.AnswerRRSetsComplete p.held m M
+  addrs : Dns.AdditionalAddresses p.held M
+  zones : ∀ z ∈ p.zones,
+    Dns.ZoneAnswerComplete z.1 z.2.1 z.2.2 m M ∧ Dns.ZoneWildcardRules z.1 z.2.1 z.2.2 m M ∧
+      Dns.NegativeSoaTtl z.1 z.2.2 m M
+  extraNotGlue : ∀ r ∈ L.ex, ¬ Dns.InDomainGlue m M r
+  extraSep : ∀ r ∈ L.ex, ∀ x ∈ L.an ++ L.ns ++ L.gl, ¬ Dns.SameRRSet x r
+  auth : ∀ r ∈ L.ns, Dns.AuthorityRequired m M r
+  glue : ∀ r ∈ L.gl, Dns.InDomainGlue m M r
+
+/-- `ResponderFullOk` of the full reply from what its RRs meet: CD copied,
+RA clear, QUERY implemented, no AXFR asked. -/
+theorem fullOk_of_content (p : Dns.Run.Responder) (hra : p.recursionAvailable = false)
+    (hsup : p.supportedOpcode = fun op => op.val == Dns.Opcode.query)
+    (query : Slice U8) (m : Dns.Message) (hd : Dns.decodeLenient (wireOf query.val) = .ok m)
+    (Q : responder.read.Query)
+    (hid : Q.id.val = Dns.be16 (wireOf query.val) 0) (hfl : Q.flags.val = Dns.be16 (wireOf query.val) 2)
+    (hop : m.header.opcode.val = 0) (q : Dns.Question) (hq : m.question = [q])
+    (hxfr : ¬ (q.qtype.val = 251 ∨ q.qtype.val = 252))
+    (payload : Std.U16) (rp : responder.write.Reply) (L : Secs)
+    (hc : ContentOk p m (fullOf payload Q rp q L) L) :
+    Dns.Run.ResponderFullOk p m (fullOf payload Q rp q L) := by
+  have hdw : Dns.decodeWith true (wireOf query.val) = .ok m := hd
+  obtain ⟨h12w, hhdr⟩ := DnsResponderQuery.decoded_header _ _ _ hdw
+  have h12 : 12 ≤ query.val.length := by simpa [wireOf] using h12w
+  obtain ⟨-, -, -, -, ecd, -, -, -, era, -, -⟩ :=
+    hdr_facts query.val h12 Q.id.val Q.flags.val rp.rcode.val rp.aa hid hfl _ rfl
+  refine ⟨?_, ⟨false, ?_, ?_⟩, hc.aa, ⟨hc.rrsets, ?_⟩, hc.addrs, ?_, fun _ _ _ _ _ => hc.zones⟩
+  · show (hdrOf Q rp).cd = m.header.cd
+    rw [hhdr]; exact ecd
+  · show (hdrOf Q rp).ra = p.recursionAvailable
+    rw [hra]; exact era
+  · intro _ _ h; rw [hra] at h; cases h
+  · apply Dns.Run.axfrAnswerOk_of_not
+    intro qn hqn; rw [hq] at hqn; simp only [List.mem_singleton] at hqn; subst hqn
+    intro h; exact hxfr (Or.inr h)
+  · intro h; rw [hsup] at h; simp [hop, Dns.Opcode.query] at h
+
+/-! ## The three replies -/
+
+/-- The header of the reply with TC set is the full reply's with TC set. -/
+theorem hdr_tc (Q : responder.read.Query) (rp : responder.write.Reply) :
+    Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++ Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa true)) =
+      { hdrOf Q rp with tc := true } := by
+  have hid : Q.id.val < 2 ^ 16 := by scalar_tac
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9⟩ := DnsResponderError.header_of Q.id.val
+    (flagsAT Q.flags.val rp.rcode.val rp.aa true) hid (flagsAT_lt _ _ _ _)
+  obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9⟩ := DnsResponderError.header_of Q.id.val
+    (flagsAT Q.flags.val rp.rcode.val rp.aa false) hid (flagsAT_lt _ _ _ _)
+  unfold hdrOf
+  generalize hA : Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
+    Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa true)) = A at *
+  generalize hB : Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
+    Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa false)) = B at *
+  cases A; cases B
+  simp only at *
+  rw [fa_qr] at a2 b2; rw [fa_opcode] at a3 b3; rw [fa_aa] at a4 b4; rw [fa_tc] at a5; rw [fa_rd] at a6 b6
+  rw [fa_ra] at a7 b7; rw [fa_z] at a8 b8; rw [fa_rcode] at a9 b9
+  simp only at a5
+  refine Dns.Header.mk.injEq _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ |>.mpr ⟨Fin.ext (a1.trans b1.symm), a2.trans b2.symm,
+    Fin.ext (a3.trans b3.symm), a4.trans b4.symm, a5, a6.trans b6.symm, a7.trans b7.symm, Fin.ext (a8.trans b8.symm),
+    Fin.ext (a9.trans b9.symm)⟩
+
+theorem hdr_tc_ad (Q : responder.read.Query) (rp : responder.write.Reply) :
+    (hdrOf Q rp).tc = false ∧ (hdrOf Q rp).ad = false := by
+  have hid : Q.id.val < 2 ^ 16 := by scalar_tac
+  obtain ⟨-, -, -, -, b5, -, -, b8, -⟩ := DnsResponderError.header_of Q.id.val
+    (flagsAT Q.flags.val rp.rcode.val rp.aa false) hid (flagsAT_lt _ _ _ _)
+  refine ⟨?_, ?_⟩
+  · unfold hdrOf; rw [b5, fa_tc]; rfl
+  · unfold hdrOf Dns.Header.ad; rw [b8, fa_z]
+    have : Q.flags.val / 2 ^ 4 % 2 ^ 1 / 2 % 2 = 0 := by omega
+    rw [this]; rfl
+
+theorem wrote_eq {len : Usize} {out' : Slice U8} {msg : Dns.Message} (h : Wrote len out' msg) :
+    wireOf (out'.val.take len.val) = Dns.Encode.message msg := by
+  obtain ⟨-, h⟩ := h
+  rw [← h]; simp [wireOf, List.map_take]
+
+/-- What `finish` sent is a `Truncation` of the full reply at the channel's
+size: the full reply when it fits, else the reply without the other
+addresses, else the header, question and OPT with TC set (RFC 1035 4.2.1,
+RFC 2181 9, RFC 6891 7). -/
+theorem truncation_of_sent (p : Dns.Run.Responder) (room : Nat) (len : Usize) (out' : Slice U8)
+    (m : Dns.Message) (payload : Std.U16) (Q : responder.read.Query) (rp : responder.write.Reply)
+    (q : Dns.Question) (L : Secs)
+    (hresp : Dns.ResponseTo m (fullOf payload Q rp q L)) (hc : ContentOk p m (fullOf payload Q rp q L) L)
+    (hsent : SentOneOf room len out' (fullOf payload Q rp q L)
+      (DnsResponderTrunc.reply (hdrOf Q rp) [q] L.an L.ns (optFor payload Q rp) L.gl)
+      (DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
+        Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa true))) [q] [] [] (optFor payload Q rp) [])) :
+    ∃ fullM fb r, Dns.Truncation room m fullM fb r (wireOf (out'.val.take len.val)) ∧ r.header.ad = false := by
+  obtain ⟨htc, had⟩ := hdr_tc_ad Q rp
+  rw [hdr_tc] at hsent
+  rcases hsent with ⟨hle, hw⟩ | ⟨hbig, hpart, hw⟩ | ⟨hbig, hpart, hmin, hw⟩
+  · rw [wrote_eq hw]
+    exact ⟨_, _, _, DnsResponderTrunc.truncation_whole_reply room m _ hresp htc hc.fits hle, had⟩
+  · rw [wrote_eq hw]
+    exact ⟨_, _, _, DnsResponderTrunc.truncation_partial room m _ [q] L.an L.ns _ L.gl L.ex hresp htc hc.fits
+      hbig hpart hc.extraNotGlue hc.extraSep, had⟩
+  · rw [wrote_eq hw]
+    exact ⟨_, _, _, DnsResponderTrunc.truncation_minimal room m _ [q] L.an L.ns _ L.gl L.ex hresp htc hc.fits
+      hbig hpart hmin hc.auth hc.glue hc.extraNotGlue, had⟩
+
 end DnsResponderLookupDone
