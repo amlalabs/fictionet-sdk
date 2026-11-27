@@ -3078,11 +3078,19 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
             · exact hdue.owed_conn_replies j rj c0 ha0 hne
           active_open_syn_due := fun j rj c0 ha hss hnx => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-            · rcases hdue.active_open_syn_due i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩
-                (hpres.state ▸ hss) (hpres.send ▸ hnx) with h1 | h2
-              · exact Or.inl (hpres.owes_mono h1)
-              · exact Or.inr (by rw [hpres.cold_deferred]; exact h2)
-            · exact hdue.active_open_syn_due j rj c0 ha0 hss hnx
+            · rw [hf_clk]
+              rcases hdue.active_open_syn_due i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩
+                  (hpres.state ▸ hss) (hpres.send ▸ hnx) with (h1 | h2) | ⟨hlt, hr | hfar⟩
+              · exact Or.inl (Or.inl (hpres.owes_mono h1))
+              · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact h2))
+              · exact Or.inr ⟨by rw [hpres.send]; exact hlt, Or.inl (by rw [hpres.timer_retx]; exact hr)⟩
+              · exact Or.inr ⟨by rw [hpres.send]; exact hlt, Or.inr (by
+                  have preserved : row'.rtt = row.rtt := hpres.rtt
+                  rw [preserved]
+                  omega)⟩
+            · rw [hf_clk]
+              exact (hdue.active_open_syn_due j rj c0 ha0 hss hnx).imp id
+                (fun h => ⟨h.1, h.2.imp id (fun hfar => by omega)⟩)
           fin_queued_ready := fun j rj c0 ha hfq hum hbl => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · rcases hdue.fin_queued_ready i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩
@@ -3136,14 +3144,15 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
             · rw [hinc'_proto] at hpw
               obtain ⟨h1, h2⟩ := hdue.zwp_armed i row inc b ⟨hslot, hne_cl, hinc_last, hrm⟩ hpw (hpres.send_buffer ▸ hpos)
               refine ⟨fun hu => ?_, fun hu => ?_⟩
-              · rcases h1 (hpres.send ▸ hu) with (ho | hcd) | hp | hfar
+              · rcases h1 (hpres.send ▸ hu) with (ho | hcd) | hp | ⟨hlt, hr⟩ | hfar
                 · exact Or.inl (Or.inl (hpres.owes_mono ho))
                 · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact hcd))
                 · exact Or.inr (Or.inl (by rw [hpres.timer_persist]; exact hp))
-                · exact Or.inr (Or.inr (by
+                · exact Or.inr (Or.inr (Or.inl ⟨by rw [hpres.send]; exact hlt, by rw [hpres.timer_retx]; exact hr⟩))
+                · exact Or.inr (Or.inr (Or.inr (by
                 have preserved : row'.rtt = row.rtt := hpres.rtt
                 rw [preserved]
-                omega))
+                omega)))
               · rcases h2 (hpres.send ▸ hu) with (ho | hcd) | hr | hfar
                 · exact Or.inl (Or.inl (hpres.owes_mono ho))
                 · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact hcd))
@@ -3154,10 +3163,11 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
                 omega))
             · obtain ⟨h1, h2⟩ := hdue.zwp_armed j rj c0 b ha0 hpw hpos
               refine ⟨fun hu => ?_, fun hu => ?_⟩
-              · rcases h1 hu with h | h | hfar
+              · rcases h1 hu with h | h | hrt_zwp | hfar
                 · exact Or.inl h
                 · exact Or.inr (Or.inl h)
-                · exact Or.inr (Or.inr (by omega))
+                · exact Or.inr (Or.inr (Or.inl hrt_zwp))
+                · exact Or.inr (Or.inr (Or.inr (by omega)))
               · rcases h2 hu with h | h | hfar
                 · exact Or.inl h
                 · exact Or.inr (Or.inl h)
@@ -3836,10 +3846,18 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
             · exact hdue.owed_conn_replies j rj c0 ha0 hne
           active_open_syn_due := fun j rj c0 ha hss hnx => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
-            · rcases hdue.active_open_syn_due nm.row row c0 ha0 (hpres.state ▸ hss) (hpres.send ▸ hnx) with h1 | h2
-              · exact Or.inl (hpres.owes_mono h1)
-              · exact Or.inr (by rw [hpres.cold_deferred]; exact h2)
-            · exact hdue.active_open_syn_due j rj c0 ha0 hss hnx
+            · rw [hf_clk]
+              rcases hdue.active_open_syn_due nm.row row c0 ha0 (hpres.state ▸ hss) (hpres.send ▸ hnx) with (h1 | h2) | ⟨hlt, hr | hfar⟩
+              · exact Or.inl (Or.inl (hpres.owes_mono h1))
+              · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact h2))
+              · exact Or.inr ⟨by rw [hpres.send]; exact hlt, Or.inl (by rw [hpres.timer_retx]; exact hr)⟩
+              · exact Or.inr ⟨by rw [hpres.send]; exact hlt, Or.inr (by
+                  have preserved : row'.rtt = row.rtt := hpres.rtt
+                  rw [preserved]
+                  omega)⟩
+            · rw [hf_clk]
+              exact (hdue.active_open_syn_due j rj c0 ha0 hss hnx).imp id
+                (fun h => ⟨h.1, h.2.imp id (fun hfar => by omega)⟩)
           fin_queued_ready := fun j rj c0 ha hfq hum hbl => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
             · rcases hdue.fin_queued_ready nm.row row c0 ha0
@@ -3889,14 +3907,15 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
             · obtain ⟨h1, h2⟩ := hdue.zwp_armed nm.row row c0 b ha0 hpw (hpres.send_buffer ▸ hpos)
               refine ⟨fun hu => ?_, fun hu => ?_⟩
-              · rcases h1 (hpres.send ▸ hu) with (ho | hcd) | hp | hfar
+              · rcases h1 (hpres.send ▸ hu) with (ho | hcd) | hp | ⟨hlt, hr⟩ | hfar
                 · exact Or.inl (Or.inl (hpres.owes_mono ho))
                 · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact hcd))
                 · exact Or.inr (Or.inl (by rw [hpres.timer_persist]; exact hp))
-                · exact Or.inr (Or.inr (by
+                · exact Or.inr (Or.inr (Or.inl ⟨by rw [hpres.send]; exact hlt, by rw [hpres.timer_retx]; exact hr⟩))
+                · exact Or.inr (Or.inr (Or.inr (by
                 have preserved : row'.rtt = row.rtt := hpres.rtt
                 rw [preserved]
-                omega))
+                omega)))
               · rcases h2 (hpres.send ▸ hu) with (ho | hcd) | hr | hfar
                 · exact Or.inl (Or.inl (hpres.owes_mono ho))
                 · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact hcd))
@@ -3907,10 +3926,11 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
                 omega))
             · obtain ⟨h1, h2⟩ := hdue.zwp_armed j rj c0 b ha0 hpw hpos
               refine ⟨fun hu => ?_, fun hu => ?_⟩
-              · rcases h1 hu with h | h | hfar
+              · rcases h1 hu with h | h | hrt_zwp | hfar
                 · exact Or.inl h
                 · exact Or.inr (Or.inl h)
-                · exact Or.inr (Or.inr (by omega))
+                · exact Or.inr (Or.inr (Or.inl hrt_zwp))
+                · exact Or.inr (Or.inr (Or.inr (by omega)))
               · rcases h2 hu with h | h | hfar
                 · exact Or.inl h
                 · exact Or.inr (Or.inl h)

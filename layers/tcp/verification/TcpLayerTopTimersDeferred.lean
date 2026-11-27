@@ -733,7 +733,7 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           obtain ⟨o, c, heq⟩ := walkRow_eq b row
           have hready := walkRow_ready b row
           rw [heq] at hst hnx hready ⊢
-          exact hready (hdue.active_open_syn_due i row inc hrow hst hnx)
+          exact (hdue.active_open_syn_due i row inc hrow hst hnx).imp_left hready
         unsent_progress := fun i row' inc ha h4 hns hbuf hum => by
           obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
           obtain ⟨o, c, heq⟩ := walkRow_eq b row

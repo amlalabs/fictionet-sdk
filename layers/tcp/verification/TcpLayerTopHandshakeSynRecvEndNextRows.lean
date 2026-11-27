@@ -422,7 +422,8 @@ theorem endNext_due (H : EndNextStep mem laws config key s s' cs l now at_ row r
   · intro i r0 inc0 hact_i hss
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
     · exact absurd hss H.not_syn_sent
-    · exact hDue.active_open_syn_due i r0 inc0 hact0 hss
+    · exact fun hnx => (hDue.active_open_syn_due i r0 inc0 hact0 hss hnx).imp id
+        (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by omega)⟩)
   · intro i r0 inc0 idx rx hact_i hidx hneeds hno_ack
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
     · have h := H.ack_armed idx rx hidx hneeds hno_ack
@@ -449,10 +450,11 @@ theorem endNext_due (H : EndNextStep mem laws config key s s' cs l now at_ row r
     · exact H.zwp_armed b0 hpw hbuf
     · obtain ⟨hz1, hz2⟩ := hDue.zwp_armed i r0 inc0 b0 hact0 hpw hbuf
       refine ⟨fun heq => ?_, fun hlt => ?_⟩
-      · rcases hz1 heq with hrd | hp | hsat
+      · rcases hz1 heq with hrd | hp | hrt_zwp | hsat
         · exact Or.inl hrd
         · exact Or.inr (Or.inl hp)
-        · exact Or.inr (Or.inr (by omega))
+        · exact Or.inr (Or.inr (Or.inl hrt_zwp))
+        · exact Or.inr (Or.inr (Or.inr (by omega)))
       · rcases hz2 hlt with hrd | hrt | hsat
         · exact Or.inl hrd
         · exact Or.inr (Or.inl hrt)

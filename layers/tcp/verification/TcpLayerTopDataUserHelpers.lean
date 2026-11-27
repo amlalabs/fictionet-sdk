@@ -1360,7 +1360,8 @@ theorem tcpTopRel_snoc_hostRefused_with {M Bf Rn Rw Ow : Type}
   have hdue' : DueInv mem laws s' cs (l ++ [ev]) := by
     have hsub : ∀ x ∈ l, x ∈ l ++ [ev] := fun x hx => List.mem_append_left _ hx
     refine ⟨fun i row' inc hact => hdue.owed_conn_replies i row' inc ((hact_iff i row' inc).mp hact),
-      fun i row' inc hact => hdue.active_open_syn_due i row' inc ((hact_iff i row' inc).mp hact),
+      fun i row' inc hact hss hnx => (hdue.active_open_syn_due i row' inc ((hact_iff i row' inc).mp hact) hss hnx).imp id
+        (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by rw [hclk, hnow1]; omega)⟩),
       fun i row' inc idx rx hact hidx hneeds hno => ?_,
       fun i row' inc t0 hact heo => ?_,
       fun i row' inc b hact hpw hpos => ?_,
@@ -1384,10 +1385,11 @@ theorem tcpTopRel_snoc_hostRefused_with {M Bf Rn Rw Ow : Type}
       · exact Or.inr (Or.inr (by rw [hclk, hnow1]; omega))
     · obtain ⟨ha, hb⟩ := hdue.zwp_armed i row' inc b ((hact_iff i row' inc).mp hact) hpw hpos
       refine ⟨fun heq => ?_, fun hlt => ?_⟩
-      · rcases ha heq with x | y | z
+      · rcases ha heq with x | y | hrt_zwp | z
         · exact Or.inl x
         · exact Or.inr (Or.inl y)
-        · exact Or.inr (Or.inr (by rw [hclk, hnow1]; omega))
+        · exact Or.inr (Or.inr (Or.inl hrt_zwp))
+        · exact Or.inr (Or.inr (Or.inr (by rw [hclk, hnow1]; omega)))
       · rcases hb hlt with x | y | z
         · exact Or.inl x
         · exact Or.inr (Or.inl y)
@@ -2167,8 +2169,12 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
       · have hss : row.send.next = row.send.iss := by
           rw [← hr_next, ← hr_iss]; exact hnx
-        exact hr_rod (hdue.active_open_syn_due nm.row row last hact0 (hr_state ▸ hst) hss)
-      · exact hdue.active_open_syn_due i r0 inc' hact0 hst hnx
+        rcases hdue.active_open_syn_due nm.row row last hact0 (hr_state ▸ hst) hss with a | ⟨hlt, b | c⟩
+        · exact Or.inl (hr_rod a)
+        · exact Or.inr ⟨by rw [hr_una, hr_max]; exact hlt, Or.inl (by rw [hr_timers]; exact b)⟩
+        · exact Or.inr ⟨by rw [hr_una, hr_max]; exact hlt, Or.inr (by rw [hclk, hnow1, hr_rto]; omega)⟩
+      · exact (hdue.active_open_syn_due i r0 inc' hact0 hst hnx).imp id
+          (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by rw [hclk, hnow1]; omega)⟩)
     · intro i r0 inc' idx rx hact hidx hneeds hno
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
       · rw [hproto_last'] at hidx hneeds hno
@@ -2207,10 +2213,11 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
         rcases hr_zwp hpos with hpos0 | how'
         · obtain ⟨ha, hb⟩ := hdue.zwp_armed nm.row row last b hact0 hpw hpos0
           refine ⟨fun heq => ?_, fun hlt => ?_⟩
-          · rcases ha (by rw [← hr_una, ← hr_next]; exact heq) with x | y | z
+          · rcases ha (by rw [← hr_una, ← hr_next]; exact heq) with x | y | w | z
             · exact Or.inl (hr_rod x)
             · exact Or.inr (Or.inl (by rw [hr_timers]; exact y))
-            · exact Or.inr (Or.inr (by rw [hclk, hnow1, hr_rto]; omega))
+            · exact Or.inr (Or.inr (Or.inl ⟨by rw [hr_una, hr_max]; exact w.1, by rw [hr_timers]; exact w.2⟩))
+            · exact Or.inr (Or.inr (Or.inr (by rw [hclk, hnow1, hr_rto]; omega)))
           · rcases hb (by rw [← hr_una, ← hr_next]; exact hlt) with x | y | z
             · exact Or.inl (hr_rod x)
             · exact Or.inr (Or.inl (by rw [hr_timers]; exact y))
@@ -2218,10 +2225,11 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
         · exact ⟨fun _ => Or.inl (Or.inl how'), fun _ => Or.inl (Or.inl how')⟩
       · obtain ⟨ha, hb⟩ := hdue.zwp_armed i r0 inc' b hact0 hpw hpos
         refine ⟨fun heq => ?_, fun hlt => ?_⟩
-        · rcases ha heq with x | y | z
+        · rcases ha heq with x | y | hrt_zwp | z
           · exact Or.inl x
           · exact Or.inr (Or.inl y)
-          · exact Or.inr (Or.inr (by rw [hclk, hnow1]; omega))
+          · exact Or.inr (Or.inr (Or.inl hrt_zwp))
+          · exact Or.inr (Or.inr (Or.inr (by rw [hclk, hnow1]; omega)))
         · rcases hb hlt with x | y | z
           · exact Or.inl x
           · exact Or.inr (Or.inl y)

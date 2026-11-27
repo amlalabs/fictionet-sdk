@@ -2093,8 +2093,8 @@ private theorem call_close_sync
           · exact hdue.owed_conn_replies j r' c ha0 ho
         active_open_syn_due := fun j r' c hact hst hni => by
           rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, _⟩ | ⟨_, ha0⟩
-          · exact Or.inl (by rw [hr1_eq'])
-          · exact hdue.active_open_syn_due j r' c ha0 hst hni
+          · exact Or.inl (Or.inl (by rw [hr1_eq']))
+          · exact (hdue.active_open_syn_due j r' c ha0 hst hni).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by change seq.FAR.val ≤ now1.val + _; omega)⟩)
         ack_deadline_armed := fun j r' c idx rx hact hrx hna hno => by
           rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, ha0⟩ | ⟨_, ha0⟩
           · rw [hinc1_proto] at hrx hna hno
@@ -2139,10 +2139,11 @@ private theorem call_close_sync
           · exact ⟨fun _ => Or.inl (Or.inl (by rw [hr1_eq'])), fun _ => Or.inl (Or.inl (by rw [hr1_eq']))⟩
           · obtain ⟨h1, h2⟩ := hdue.zwp_armed j r' c b0 ha0 hpw hlen0
             refine ⟨fun h => ?_, fun h => ?_⟩
-            · rcases h1 h with h0 | h0 | h0
+            · rcases h1 h with h0 | h0 | hrt_zwp | h0
               · exact Or.inl h0
               · exact Or.inr (Or.inl h0)
-              · exact Or.inr (Or.inr (by change seq.FAR.val ≤ now1.val + _; omega))
+              · exact Or.inr (Or.inr (Or.inl hrt_zwp))
+              · exact Or.inr (Or.inr (Or.inr (by change seq.FAR.val ≤ now1.val + _; omega)))
             · rcases h2 h with h0 | h0 | h0
               · exact Or.inl h0
               · exact Or.inr (Or.inl h0)
@@ -3100,7 +3101,8 @@ theorem call_close_records
                   · exact hnb.timers_wake_eq j r' hsl0 }
             · exact {
                 owed_conn_replies := fun j r' c hact ho => hdue.owed_conn_replies j r' c (hactBack j r' c hact).2 ho
-                active_open_syn_due := fun j r' c hact hst hni => hdue.active_open_syn_due j r' c (hactBack j r' c hact).2 hst hni
+                active_open_syn_due := fun j r' c hact hst hni =>
+                  (hdue.active_open_syn_due j r' c (hactBack j r' c hact).2 hst hni).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by change seq.FAR.val ≤ now1.val + _; omega)⟩)
                 fin_queued_ready := fun j r' c hact h1 h2 h3 =>
                   hdue.fin_queued_ready j r' c (hactBack j r' c hact).2 h1 h2 h3
                 ack_deadline_armed := fun j r' c idx rx hact hrx hna hno => by
@@ -3120,10 +3122,11 @@ theorem call_close_records
                 zwp_armed := fun j r' c b0 hact hpw hlen0 => by
                   obtain ⟨h1, h2⟩ := hdue.zwp_armed j r' c b0 (hactBack j r' c hact).2 hpw hlen0
                   refine ⟨fun h => ?_, fun h => ?_⟩
-                  · rcases h1 h with h0 | h0 | h0
+                  · rcases h1 h with h0 | h0 | hrt_zwp | h0
                     · exact Or.inl h0
                     · exact Or.inr (Or.inl h0)
-                    · exact Or.inr (Or.inr (by change seq.FAR.val ≤ now1.val + _; omega))
+                    · exact Or.inr (Or.inr (Or.inl hrt_zwp))
+                    · exact Or.inr (Or.inr (Or.inr (by change seq.FAR.val ≤ now1.val + _; omega)))
                   · rcases h2 h with h0 | h0 | h0
                     · exact Or.inl h0
                     · exact Or.inr (Or.inl h0)
@@ -3644,7 +3647,8 @@ theorem call_close_records
                   · exact hnb.timers_wake_eq j r' hsl0 }
             · exact {
                 owed_conn_replies := fun j r' c hact ho => hdue.owed_conn_replies j r' c (hactBack j r' c hact).2 ho
-                active_open_syn_due := fun j r' c hact hst hni => hdue.active_open_syn_due j r' c (hactBack j r' c hact).2 hst hni
+                active_open_syn_due := fun j r' c hact hst hni =>
+                  (hdue.active_open_syn_due j r' c (hactBack j r' c hact).2 hst hni).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by change seq.FAR.val ≤ now1.val + _; omega)⟩)
                 fin_queued_ready := fun j r' c hact h1 h2 h3 =>
                   hdue.fin_queued_ready j r' c (hactBack j r' c hact).2 h1 h2 h3
                 ack_deadline_armed := fun j r' c idx rx hact hrx hna hno => by
@@ -3664,10 +3668,11 @@ theorem call_close_records
                 zwp_armed := fun j r' c b0 hact hpw hlen0 => by
                   obtain ⟨h1, h2⟩ := hdue.zwp_armed j r' c b0 (hactBack j r' c hact).2 hpw hlen0
                   refine ⟨fun h => ?_, fun h => ?_⟩
-                  · rcases h1 h with h0 | h0 | h0
+                  · rcases h1 h with h0 | h0 | hrt_zwp | h0
                     · exact Or.inl h0
                     · exact Or.inr (Or.inl h0)
-                    · exact Or.inr (Or.inr (by change seq.FAR.val ≤ now1.val + _; omega))
+                    · exact Or.inr (Or.inr (Or.inl hrt_zwp))
+                    · exact Or.inr (Or.inr (Or.inr (by change seq.FAR.val ≤ now1.val + _; omega)))
                   · rcases h2 h with h0 | h0 | h0
                     · exact Or.inl h0
                     · exact Or.inr (Or.inl h0)

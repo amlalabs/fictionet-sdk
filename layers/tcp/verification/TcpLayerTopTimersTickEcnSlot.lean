@@ -206,7 +206,8 @@ theorem slotInv_ecn_release
         obtain rfl := hinc inc0 ha
         rw [hag, hpr] at hne0
         exact hrd (h.owed_conn_replies inc hact0 hne0)
-      active_open_syn_due := fun _ _ hs hn => hrd (h.active_open_syn_due inc hact0 hs hn)
+      active_open_syn_due := fun _ _ hs hn => (h.active_open_syn_due inc hact0 hs hn).elim
+        (fun r => Or.inl (hrd r)) (fun flight => absurd flight.1 hnlt)
       ack_deadline_armed := fun inc0 idx rx ha hrx hn hno => by
         obtain rfl := hinc inc0 ha
         rw [hpr] at hrx hno
@@ -229,7 +230,12 @@ theorem slotInv_ecn_release
         obtain rfl := hinc inc0 ha
         rw [hag, hpr] at hp
         obtain ⟨z1, _⟩ := h.zwp_armed inc b hact0 hp hpos
-        exact ⟨fun he => (z1 he).imp_left hrd, fun hlt => absurd hlt hnlt2⟩
+        refine ⟨fun he => ?_, fun hlt => absurd hlt hnlt2⟩
+        rcases z1 he with r | p | flight | sat
+        · exact Or.inl (hrd r)
+        · exact Or.inr (Or.inl p)
+        · exact absurd flight.1 hnlt
+        · exact Or.inr (Or.inr (Or.inr sat))
       fin_queued_progress := fun _ _ hq => (h.fin_queued_progress inc hact0 hq).imp_left hrd
       fin_queued_ready := fun _ _ hq hm hl => hrd (h.fin_queued_ready inc hact0 hq hm hl)
       unsent_progress := fun _ _ hf hs hp he =>

@@ -222,7 +222,8 @@ theorem tcpTopRel_of_owed_view_eq {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           rtt_min_floor := fun i r hs => hnb.rtt_min_floor i r ((hslot_iff i r).mp hs)
           timers_wake_eq := fun i r hs => hnb.timers_wake_eq i r ((hslot_iff i r).mp hs) },
         { owed_conn_replies := fun i r inc ha => hdue.owed_conn_replies i r inc (hact_mp i r inc ha)
-          active_open_syn_due := fun i r inc ha => hdue.active_open_syn_due i r inc (hact_mp i r inc ha)
+          active_open_syn_due := fun i r inc ha => by
+            rw [hclk]; exact hdue.active_open_syn_due i r inc (hact_mp i r inc ha)
           ack_deadline_armed := fun i r inc idx rx ha => by
             rw [hclk]; exact hdue.ack_deadline_armed i r inc idx rx (hact_mp i r inc ha)
           unacked_rto_armed := fun i r inc t0 ha => by
@@ -740,7 +741,8 @@ theorem step_host_reply_owe {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
             hnb.timers_wake_eq i row ((hslot_iff i row).mp hslot) }
     · exact
         { owed_conn_replies := fun i row inc ha => hdue.owed_conn_replies i row inc (hact_mp i row inc ha)
-          active_open_syn_due := fun i row inc ha => hdue.active_open_syn_due i row inc (hact_mp i row inc ha)
+          active_open_syn_due := fun i row inc ha hss hnx =>
+            (hdue.active_open_syn_due i row inc (hact_mp i row inc ha) hss hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by rw [hs'_clk]; omega)⟩)
           ack_deadline_armed := fun i row inc idx rx ha hidx hna hno => by
             obtain ⟨h1, h2, h3, hdisj⟩ := hdue.ack_deadline_armed i row inc idx rx (hact_mp i row inc ha) hidx hna hno
             refine ⟨h1, h2, h3, ?_⟩
@@ -760,10 +762,11 @@ theorem step_host_reply_owe {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
           zwp_armed := fun i row inc b ha hpw hlen => by
             obtain ⟨h1, h2⟩ := hdue.zwp_armed i row inc b (hact_mp i row inc ha) hpw hlen
             refine ⟨fun heq => ?_, fun hlt => ?_⟩
-            · rcases h1 heq with a1 | a2 | a3
+            · rcases h1 heq with a1 | a2 | hrt_zwp | a3
               · exact Or.inl a1
               · exact Or.inr (Or.inl a2)
-              · exact Or.inr (Or.inr (by rw [hs'_clk]; omega))
+              · exact Or.inr (Or.inr (Or.inl hrt_zwp))
+              · exact Or.inr (Or.inr (Or.inr (by rw [hs'_clk]; omega)))
             · rcases h2 hlt with a1 | a2 | a3
               · exact Or.inl a1
               · exact Or.inr (Or.inl a2)
@@ -1086,7 +1089,8 @@ theorem step_host_non_conn_with_rec {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           timers_wake_eq := hnb.timers_wake_eq }
     · exact
         { owed_conn_replies := fun i row inc ha => hdue.owed_conn_replies i row inc (hact_mp i row inc ha)
-          active_open_syn_due := fun i row inc ha => hdue.active_open_syn_due i row inc (hact_mp i row inc ha)
+          active_open_syn_due := fun i row inc ha hss hnx =>
+            (hdue.active_open_syn_due i row inc (hact_mp i row inc ha) hss hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by dsimp only [s1]; omega)⟩)
           ack_deadline_armed := fun i row inc idx rx ha hidx hna hno => by
             obtain ⟨h1, h2, h3, hdisj⟩ := hdue.ack_deadline_armed i row inc idx rx (hact_mp i row inc ha) hidx hna hno
             refine ⟨h1, h2, h3, ?_⟩
@@ -1106,10 +1110,11 @@ theorem step_host_non_conn_with_rec {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           zwp_armed := fun i row inc b ha hpw hlen => by
             obtain ⟨h1, h2⟩ := hdue.zwp_armed i row inc b (hact_mp i row inc ha) hpw hlen
             refine ⟨fun heq => ?_, fun hlt => ?_⟩
-            · rcases h1 heq with a1 | a2 | a3
+            · rcases h1 heq with a1 | a2 | hrt_zwp | a3
               · exact Or.inl a1
               · exact Or.inr (Or.inl a2)
-              · exact Or.inr (Or.inr (by dsimp only [s1]; omega))
+              · exact Or.inr (Or.inr (Or.inl hrt_zwp))
+              · exact Or.inr (Or.inr (Or.inr (by dsimp only [s1]; omega)))
             · rcases h2 hlt with a1 | a2 | a3
               · exact Or.inl a1
               · exact Or.inr (Or.inl a2)
@@ -1869,6 +1874,7 @@ theorem replace_listen_row_now_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
           · subst j; subst r; exact hdue.owed_conn_replies at_ row inc hab
           · exact hdue.owed_conn_replies j r inc hab
         active_open_syn_due := fun j r inc ha => by
+          rw [h_ca, ← h_cb]
           rcases hact_to_b j r inc ha with ⟨hja, hr2e, hab⟩ | ⟨-, hab⟩
           · subst j; subst r; exact hdue.active_open_syn_due at_ row inc hab
           · exact hdue.active_open_syn_due j r inc hab

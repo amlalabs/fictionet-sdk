@@ -1042,7 +1042,7 @@ theorem slotInv_planned_nothing
         have four : HasFourTuple row.state := by
           cases state : row.state <;>
             first | exact False.elim (live.1 state) | exact False.elim (notListen state) | trivial
-        exact ⟨fun same => persistProgress inc live four same.symm buffered,
+        exact ⟨fun same => (persistProgress inc live four same.symm buffered).imp id (fun h => h.imp id Or.inr),
           fun outstanding => retransmitProgress live four (Nat.lt_of_lt_of_le outstanding (nextBounds four).2)⟩
       fin_queued_progress := fun inc ha queued => by
         have live := hback inc ha
@@ -1674,7 +1674,7 @@ theorem slotInv_denied_ack_selected
       rtt_min_floor := h.rtt_min_floor
       timers_wake_eq := settled
       owed_conn_replies := fun _ _ _ => rd
-      active_open_syn_due := fun _ _ _ _ => rd
+      active_open_syn_due := fun _ _ _ _ => Or.inl rd
       ack_deadline_armed := ?_
       unacked_rto_armed := fun inc t active outstanding =>
         ⟨(h.unacked_rto_armed inc t (hback inc active) outstanding).1, Or.inl rd⟩

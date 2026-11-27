@@ -855,7 +855,8 @@ theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
         · exact Or.inl h
         · rw [List.mem_singleton] at h; subst h; exact Or.inr List.mem_cons_self)) a1
     unacked_rto_armed := h_unacked_rto_armed
-    zwp_armed := fun b hb hlen => ⟨h_zwp_persist b hb hlen, h_zwp_rto⟩
+    zwp_armed := fun b hb hlen =>
+      ⟨fun he => (h_zwp_persist b hb hlen he).imp id (fun h => h.imp id Or.inr), h_zwp_rto⟩
     fin_queued_progress := h_fin_queued_progress
     fin_queued_ready := h_fin_queued_ready
     unsent_progress := h_unsent_progress

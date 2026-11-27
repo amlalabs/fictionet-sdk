@@ -2147,7 +2147,9 @@ structure DueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     RowReadyOrDeferred row
   active_open_syn_due : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
     row.state = .SynSent → row.send.next = row.send.iss →
-    RowReadyOrDeferred row
+    RowReadyOrDeferred row ∨
+    (row.send.una.val < row.send.max.val ∧
+      (row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val))
   ack_deadline_armed : ∀ i row inc idx rx, ActiveRowInc mem laws s cs l i row inc →
     inc.proto[idx]? = some (.received rx) →
     TcpProtoSpec.needsAck inc.agreed (inc.proto.take idx) rx = true →
@@ -2168,6 +2170,7 @@ structure DueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     0 < row.send_buffer.len.val →
     (row.send.una = row.send.next →
       RowReadyOrDeferred row ∨ row.timers.persist ≠ seq.FAR ∨
+        (row.send.una.val < row.send.max.val ∧ row.timers.retransmit ≠ seq.FAR) ∨
         seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val) ∧
     (row.send.una.val < row.send.next.val →
       RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨

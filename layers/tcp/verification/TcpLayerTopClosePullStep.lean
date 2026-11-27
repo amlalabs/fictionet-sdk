@@ -422,8 +422,8 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
   · refine
       { owed_conn_replies := fun i r inc ha =>
           hdue.owed_conn_replies i r inc ((hactIff i r inc).mp ha)
-        active_open_syn_due := fun i r inc ha =>
-          hdue.active_open_syn_due i r inc ((hactIff i r inc).mp ha)
+        active_open_syn_due := fun i r inc ha hss hnx =>
+          (hdue.active_open_syn_due i r inc ((hactIff i r inc).mp ha) hss hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => Nat.le_trans h3 (Nat.add_le_add_right hnow _))⟩)
         ack_deadline_armed := fun i r inc idx rx ha hrx hneed hnot => by
           obtain ⟨h1, h2, h3, h4⟩ :=
             hdue.ack_deadline_armed i r inc idx rx ((hactIff i r inc).mp ha) hrx hneed hnot
@@ -442,10 +442,11 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         zwp_armed := fun i r inc b ha hpw hbuf => by
           obtain ⟨h1, h2⟩ := hdue.zwp_armed i r inc b ((hactIff i r inc).mp ha) hpw hbuf
           refine ⟨fun he => ?_, fun he => ?_⟩
-          · rcases h1 he with h | h | h
+          · rcases h1 he with h | h | hrt_zwp | h
             · exact Or.inl h
             · exact Or.inr (Or.inl h)
-            · exact Or.inr (Or.inr (Nat.le_trans h (Nat.add_le_add_right hnow _)))
+            · exact Or.inr (Or.inr (Or.inl hrt_zwp))
+            · exact Or.inr (Or.inr (Or.inr (Nat.le_trans h (Nat.add_le_add_right hnow _))))
           · rcases h2 he with h | h | h
             · exact Or.inl h
             · exact Or.inr (Or.inl h)
@@ -810,10 +811,14 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
           rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
           · subst j; subst r'; exact hdue.owed_conn_replies i r inc ha0
           · exact hdue.owed_conn_replies j r' inc ha0
-        active_open_syn_due := fun j r' inc ha => by
-          rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
-          · subst j; subst r'; exact hdue.active_open_syn_due i r inc ha0
-          · exact hdue.active_open_syn_due j r' inc ha0
+        active_open_syn_due := fun j r' inc ha hss hnx => by
+          have h0 : RowReadyOrDeferred r' ∨ (r'.send.una.val < r'.send.max.val ∧
+              (r'.timers.retransmit ≠ seq.FAR ∨
+                seq.FAR.val ≤ s.clock.val + max 1000 r'.rtt.rto.val)) := by
+            rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
+            · subst j; subst r'; exact hdue.active_open_syn_due i r inc ha0 hss hnx
+            · exact hdue.active_open_syn_due j r' inc ha0 hss hnx
+          exact (h0).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => Nat.le_trans h3 (Nat.add_le_add_right hnow _))⟩)
         ack_deadline_armed := fun j r' inc idx rx ha hrx hneed hnot => by
           have h4' : r'.state ≠ .Closed ∧ r'.state ≠ .Listen ∧ r'.state ≠ .SynSent ∧
               ((r'.ack_owed = true ∧ r'.owes = true) ∨
@@ -845,6 +850,7 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
           have h0 :
               (r'.send.una = r'.send.next →
                 RowReadyOrDeferred r' ∨ r'.timers.persist ≠ seq.FAR ∨
+                  (r'.send.una.val < r'.send.max.val ∧ r'.timers.retransmit ≠ seq.FAR) ∨
                   seq.FAR.val ≤ s.clock.val + max 1000 r'.rtt.rto.val) ∧
               (r'.send.una.val < r'.send.next.val →
                 RowReadyOrDeferred r' ∨ r'.timers.retransmit ≠ seq.FAR ∨
@@ -853,10 +859,11 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
             · subst j; subst r'; exact hdue.zwp_armed i r inc b ha0 hpw hbuf
             · exact hdue.zwp_armed j r' inc b ha0 hpw hbuf
           refine ⟨fun he => ?_, fun he => ?_⟩
-          · rcases h0.1 he with h | h | h
+          · rcases h0.1 he with h | h | h | h
             · exact Or.inl h
             · exact Or.inr (Or.inl h)
-            · exact Or.inr (Or.inr (Nat.le_trans h (Nat.add_le_add_right hnow _)))
+            · exact Or.inr (Or.inr (Or.inl h))
+            · exact Or.inr (Or.inr (Or.inr (Nat.le_trans h (Nat.add_le_add_right hnow _))))
           · rcases h0.2 he with h | h | h
             · exact Or.inl h
             · exact Or.inr (Or.inl h)

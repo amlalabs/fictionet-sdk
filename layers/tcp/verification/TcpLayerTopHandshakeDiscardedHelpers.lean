@@ -740,6 +740,7 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
           · subst j; subst r; exact hdue.owed_conn_replies at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
           · exact hdue.owed_conn_replies j r inc ⟨hsb, hne, hlast, hrm⟩
         active_open_syn_due := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
+          rw [h_clk]
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; exact hdue.active_open_syn_due at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
           · exact hdue.active_open_syn_due j r inc ⟨hsb, hne, hlast, hrm⟩

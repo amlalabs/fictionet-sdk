@@ -96,7 +96,9 @@ structure ChangedDue {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     RowReadyOrDeferred row'
   active_open_syn_due : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
     row'.state = .SynSent → row'.send.next = row'.send.iss →
-    RowReadyOrDeferred row'
+    RowReadyOrDeferred row' ∨
+    (row'.send.una.val < row'.send.max.val ∧
+      (row'.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val))
   ack_deadline_armed : ∀ idx rx, ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
     inc2.proto[idx]? = some (.received rx) →
     TcpProtoSpec.needsAck inc2.agreed (inc2.proto.take idx) rx = true →
@@ -118,6 +120,7 @@ structure ChangedDue {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     0 < row'.send_buffer.len.val →
     (row'.send.una = row'.send.next →
       RowReadyOrDeferred row' ∨ row'.timers.persist ≠ seq.FAR ∨
+        (row'.send.una.val < row'.send.max.val ∧ row'.timers.retransmit ≠ seq.FAR) ∨
         seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val) ∧
     (row'.send.una.val < row'.send.next.val →
       RowReadyOrDeferred row' ∨ row'.timers.retransmit ≠ seq.FAR ∨
@@ -276,7 +279,8 @@ theorem due_after {config : memory.Config} {key : Std.Array U8 32#usize}
   · intro i r0 inc0 hact_i
     rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
     · exact C.active_open_syn_due hact_i
-    · exact hDue.active_open_syn_due i r0 inc0 hact1
+    · exact fun hss hnx => (hDue.active_open_syn_due i r0 inc0 hact1 hss hnx).imp id
+        (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => Nat.le_trans h3 (Nat.add_le_add_right hclk _))⟩)
   · intro i r0 inc0 idx rx hact_i hidx hneeds hno_ack
     rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
     · exact C.ack_deadline_armed idx rx hact_i hidx hneeds hno_ack
@@ -303,10 +307,11 @@ theorem due_after {config : memory.Config} {key : Std.Array U8 32#usize}
     · exact C.zwp_armed b0 hact_i hpw hbuf
     · obtain ⟨hz1, hz2⟩ := hDue.zwp_armed i r0 inc0 b0 hact1 hpw hbuf
       refine ⟨fun heq => ?_, fun hlt => ?_⟩
-      · rcases hz1 heq with hrd | hp | hsat
+      · rcases hz1 heq with hrd | hp | hrt | hsat
         · exact Or.inl hrd
         · exact Or.inr (Or.inl hp)
-        · exact Or.inr (Or.inr (Nat.le_trans hsat (Nat.add_le_add_right hclk _)))
+        · exact Or.inr (Or.inr (Or.inl hrt))
+        · exact Or.inr (Or.inr (Or.inr (Nat.le_trans hsat (Nat.add_le_add_right hclk _))))
       · rcases hz2 hlt with hrd | hrt | hsat
         · exact Or.inl hrd
         · exact Or.inr (Or.inl hrt)
@@ -384,7 +389,8 @@ theorem changedDue_now_owes {n' : U64} {ow : Bool}
     rw [howed] at how_ne
     exact ready_mono how (hDue.owed_conn_replies at_ row inc (active_before H hact.2.1) how_ne)
   active_open_syn_due := fun hact hss hnx =>
-    ready_mono how (hDue.active_open_syn_due at_ row inc (active_before H hact.2.1) hss hnx)
+    (hDue.active_open_syn_due at_ row inc (active_before H hact.2.1) hss hnx).imp
+      (ready_mono how) (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => Nat.le_trans h3 (Nat.add_le_add_right H.clk_le _))⟩)
   ack_deadline_armed := fun idx rx hact hidx hneeds hno_ack => by
     obtain ⟨hidx0, hneeds0, hno0⟩ := hack idx rx hidx hneeds hno_ack
     obtain ⟨h1, h2, h3, hdisj⟩ :=
@@ -409,10 +415,11 @@ theorem changedDue_now_owes {n' : U64} {ow : Bool}
     rw [peerAckWindow_congr hsnd] at hpw
     obtain ⟨hz1, hz2⟩ := hDue.zwp_armed at_ row inc b0 (active_before H hact.2.1) hpw hbuf
     refine ⟨fun heq => ?_, fun hlt => ?_⟩
-    · rcases hz1 heq with hrd | hp | hsat
+    · rcases hz1 heq with hrd | hp | hrt | hsat
       · exact Or.inl (ready_mono how hrd)
       · exact Or.inr (Or.inl hp)
-      · exact Or.inr (Or.inr (Nat.le_trans hsat (Nat.add_le_add_right H.clk_le _)))
+      · exact Or.inr (Or.inr (Or.inl hrt))
+      · exact Or.inr (Or.inr (Or.inr (Nat.le_trans hsat (Nat.add_le_add_right H.clk_le _))))
     · rcases hz2 hlt with hrd | hrt | hsat
       · exact Or.inl (ready_mono how hrd)
       · exact Or.inr (Or.inl hrt)
