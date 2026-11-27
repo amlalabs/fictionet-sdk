@@ -7,6 +7,7 @@ public import FictionetLayerTcp.Groups.arrive_RST
 public import FictionetLayerTcp.Groups.arrive_TIMESTAMPS_LEN
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
+public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.seq_lt32
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
@@ -37,56 +38,89 @@ def Tcp.listen_syn_would_owe_reset
   («at» : Std.Usize) (seg : arrive.Seg) (mss : Option Std.U16) :
   Result Bool
   := do
-  match mss with
-  | none => ok false
-  | some mss1 =>
-    let b ← arrive.has seg.flags arrive.SYN
-    if b
-    then
-      let b1 ← arrive.has seg.flags arrive.RST
-      if b1
-      then ok false
-      else
-        let o ←
-          memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row
-            self.rows «at»
-        match o with
-        | none => ok false
-        | some row =>
-          let (row1, no_room) ←
-            if mss1 = 0#u16
-            then ok (row, true)
-            else
-              do
-              let i ← lift (core.convert.num.FromU64U16.from mss1)
-              if i <= arrive.TIMESTAMPS_LEN
-              then
-                let b2 ←
-                  if row.settings.offer_timestamps
-                  then ok (core.option.Option.is_some seg.stamps)
-                  else ok false
-                ok (row, b2)
-              else ok (row, false)
-          if no_room
-          then
-            match row1.incarnation.state with
-            | conn.State.Closed => ok false
-            | conn.State.Listen => ok true
-            | conn.State.SynSent => ok false
-            | conn.State.SynReceived => ok false
-            | conn.State.Established => ok false
-            | conn.State.FinWait1 => ok false
-            | conn.State.FinWait2 => ok false
-            | conn.State.CloseWait => ok false
-            | conn.State.Closing => ok false
-            | conn.State.LastAck => ok false
-            | conn.State.TimeWait =>
-              arrive.Conn.can_reopen_time_wait
-                memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row1 seg
-          else ok false
-    else ok false
+  let b ← arrive.has seg.flags arrive.SYN
+  if b
+  then
+    let b1 ← arrive.has seg.flags arrive.RST
+    if b1
+    then ok false
+    else
+      let o ←
+        memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row 
+          self.rows «at»
+      match o with
+      | none => ok false
+      | some row =>
+        let (s, b2) ←
+          match row.incarnation.state with
+          | conn.State.Closed => ok (conn.State.Closed, false)
+          | conn.State.Listen => ok (conn.State.Listen, false)
+          | conn.State.SynSent => ok (conn.State.SynSent, true)
+          | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+          | conn.State.Established => ok (conn.State.Established, false)
+          | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+          | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+          | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+          | conn.State.Closing => ok (conn.State.Closing, false)
+          | conn.State.LastAck => ok (conn.State.LastAck, false)
+          | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+        if b2
+        then
+          let b3 := core.option.Option.is_some seg.stamps
+          let i ←
+            arrive.Conn.send_mss_for
+              memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+              memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+              { row with incarnation := { row.incarnation with state := s } }
+              mss b3
+          ok (i = 0#u64)
+        else
+          match mss with
+          | none => ok false
+          | some mss1 =>
+            let (s1, no_room) ←
+              if mss1 = 0#u16
+              then ok (row.settings, true)
+              else
+                do
+                let i ← lift (core.convert.num.FromU64U16.from mss1)
+                if i <= arrive.TIMESTAMPS_LEN
+                then
+                  let b3 ←
+                    if row.settings.offer_timestamps
+                    then ok (core.option.Option.is_some seg.stamps)
+                    else ok false
+                  ok (row.settings, b3)
+                else ok (row.settings, false)
+            if no_room
+            then
+              match s with
+              | conn.State.Closed => ok false
+              | conn.State.Listen => ok true
+              | conn.State.SynSent => ok false
+              | conn.State.SynReceived => ok false
+              | conn.State.Established => ok false
+              | conn.State.FinWait1 => ok false
+              | conn.State.FinWait2 => ok false
+              | conn.State.CloseWait => ok false
+              | conn.State.Closing => ok false
+              | conn.State.LastAck => ok false
+              | conn.State.TimeWait =>
+                arrive.Conn.can_reopen_time_wait
+                  memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                  memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                  memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                  memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                  {
+                    row
+                      with
+                      incarnation :=
+                        { row.incarnation with state := conn.State.TimeWait },
+                      settings := s1
+                  } seg
+            else ok false
+  else ok false
 
 end fictionet_layer_tcp
