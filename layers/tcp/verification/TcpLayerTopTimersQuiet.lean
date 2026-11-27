@@ -949,11 +949,11 @@ theorem build_some_of_plan {B E : Type}
 
 /-- Exact idle-deadline invariant matching `NotBeforeInv.idle_deadlines_exact`. -/
 def IdleExact {B E : Type} (row : conn.Conn B E) : Prop :=
-  row.timers.idle.val = min row.keep_alive_at.val row.user_timeout_at.val ∧
-  (row.idle = conn.Idle.Off →
-    row.keep_alive_at = seq.FAR ∧ row.user_timeout_at = seq.FAR ∧ row.keep_alive_owed = conn.KeepAlive.No) ∧
-  (row.idle = conn.Idle.On →
-    row.keep_alive_at.val = kaDeadline row ∧ row.user_timeout_at.val = utDeadline row)
+  row.incarnation.timers.idle.val = min row.incarnation.keep_alive_at.val row.incarnation.user_timeout_at.val ∧
+  (row.incarnation.idle = conn.Idle.Off →
+    row.incarnation.keep_alive_at = seq.FAR ∧ row.incarnation.user_timeout_at = seq.FAR ∧ row.incarnation.keep_alive_owed = conn.KeepAlive.No) ∧
+  (row.incarnation.idle = conn.Idle.On →
+    row.incarnation.keep_alive_at.val = kaDeadline row ∧ row.incarnation.user_timeout_at.val = utDeadline row)
 
 /-- Per-row well-formedness for quietness after `Tcp.offer` returns `none`. -/
 structure QuietRowWf {Bf Rn : Type}
@@ -961,381 +961,37 @@ structure QuietRowWf {Bf Rn : Type}
     {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     (lwE : PoolProofs.Lawful eR eM) (clk : U64) (row : conn.Conn Bf Rn) : Prop where
   burst : BurstRowWf lwE clk row
-  live_no_reset : row.state ≠ .Closed → row.reset = conn.Reset.None
-  tw_only : row.state ≠ .TimeWait → row.timers.time_wait = seq.FAR ∧ row.reopen.tw_at_far = false
-  wake_eq : row.timers.wake.val =
-    min row.timers.retransmit.val
-      (min row.timers.ack.val
-        (min row.timers.time_wait.val
-          (min row.timers.persist.val row.timers.idle.val)))
+  live_no_reset : row.incarnation.state ≠ .Closed → row.reset = conn.Reset.None
+  tw_only : row.incarnation.state ≠ .TimeWait → row.incarnation.timers.time_wait = seq.FAR ∧ row.incarnation.tw_at_far = false
+  wake_eq : row.incarnation.timers.wake.val =
+    min row.incarnation.timers.retransmit.val
+      (min row.incarnation.timers.ack.val
+        (min row.incarnation.timers.time_wait.val
+          (min row.incarnation.timers.persist.val row.incarnation.timers.idle.val)))
   idle_exact : IdleExact row
-  send_mss_le : HasFourTuple row.state → row.state ≠ .SynSent → row.agreed.send_mss.val ≤ 1460
-  tw_buf_zero : row.state = .TimeWait → row.send.buffer.len = 0#usize
+  send_mss_le : HasFourTuple row.incarnation.state → row.incarnation.state ≠ .SynSent → row.incarnation.agreed.send_mss.val ≤ 1460
+  tw_buf_zero : row.incarnation.state = .TimeWait → row.send_buffer.len = 0#usize
 
-private theorem kaDeadline_eq_keepAliveDeadline' {Bf Rn : Type} (row : conn.Conn Bf Rn) :
-    kaDeadline row = keepAliveDeadline row := by
-  unfold kaDeadline keepAliveDeadline
-  cases row.state <;> cases row.keep_alive_owed <;>
-    by_cases hms : row.keep_alive_ms = seq.FAR <;>
-    by_cases hmx : row.send.max = row.send.una <;>
-    simp [hms, hmx]
-
-private theorem utDeadline_eq_userTimeoutDeadline' {Bf Rn : Type} (row : conn.Conn Bf Rn)
-    (hiss_una : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val) :
-    utDeadline row = userTimeoutDeadline row := by
-  unfold utDeadline userTimeoutDeadline
-  cases hs : row.state with
-  | Closed | Listen | TimeWait => simp
-  | _ =>
-    have hle : row.send.iss.val ≤ row.send.una.val := hiss_una (by simp [HasFourTuple, hs])
-    have hiff : (row.send.iss.val < row.send.una.val) ↔ (row.send.una == row.send.iss) = false := by
-      simp only [beq_eq_false_iff_ne]
-      constructor
-      · intro hlt heq; rw [heq] at hlt; exact lt_irrefl _ hlt
-      · intro hne
-        have hnv : row.send.una.val ≠ row.send.iss.val := fun hv => hne (UScalar.eq_of_val_eq hv)
-        omega
-    cases row.probe_answered <;>
-      by_cases hms : row.user_timeout_ms = seq.FAR <;>
-      by_cases hwin : row.send.window = 0#u64 <;>
-      by_cases hlt : row.send.iss.val < row.send.una.val <;>
-      simp [hms, hwin, hlt, hiff.mp, mt hiff.mpr]
-
-private theorem prefixesAux_append {α : Type} (acc l1 l2 : List α) :
-    TcpProtoSpec.prefixesAux acc (l1 ++ l2) =
-      TcpProtoSpec.prefixesAux acc l1 ++ TcpProtoSpec.prefixesAux (acc ++ l1) l2 := by
-  induction l1 generalizing acc with
-  | nil => simp [TcpProtoSpec.prefixesAux]
-  | cons a rest ih =>
-    simp only [List.cons_append, TcpProtoSpec.prefixesAux]
-    rw [ih (acc ++ [a]), List.append_assoc, List.singleton_append]
-
-private theorem mem_prefixes_append_cons {α : Type} (pre : List α) (e : α) (suf : List α) :
-    (pre, e) ∈ TcpProtoSpec.prefixes (pre ++ e :: suf) := by
-  unfold TcpProtoSpec.prefixes
-  rw [prefixesAux_append]
-  simp [TcpProtoSpec.prefixesAux]
-
-/-- Helper: in any `EndpointTraceUntimed` trace, once `ourFinSeq (proj tr) = some fs`,
-every written octet has already been sent (`written tr ≤ sentNew a tr`). -/
-private theorem written_le_sentNew_of_ourFinSeq {a : TcpProtoSpec.Agreed}
-    {tr : List (TcpProtoSpec.Entry Msg)} {fs : UInt32}
-    (hshape : TcpProtoSpec.ShapeOk tr)
-    (hsac : TcpProtoSpec.SendAfterCloseOk tr)
-    (hfac : TcpProtoSpec.FinAfterCloseOk a tr)
-    (hfin : TcpProtoSpec.ourFinSeq (TcpProtoSpec.proj tr) = some fs) :
-    TcpProtoSpec.written tr ≤ TcpProtoSpec.sentNew a tr := by
-  have hex : ∃ pre x n suf, tr = pre ++ [.sent x n] ++ suf ∧
-      x.seg.header.flags.fin = true ∧ x.seg.header.flags.rst = false := by
-    unfold TcpProtoSpec.ourFinSeq at hfin
-    rw [Option.map_eq_some_iff] at hfin
-    obtain ⟨tx, hfind, _⟩ := hfin
-    have hmem := List.mem_of_find?_eq_some hfind
-    have hpred := List.find?_some hfind
-    simp only [Bool.and_eq_true, Bool.not_eq_true'] at hpred
-    have hmem_tr : ∃ n, TcpProtoSpec.Entry.sent tx n ∈ tr := by
-      clear hfind hsac hfac
-      induction tr with
-      | nil => simp [TcpProtoSpec.proj, TcpProtoSpec.txs] at hmem
-      | cons e rest ih =>
-        have hshape_rest : TcpProtoSpec.ShapeOk rest := fun e' he' => hshape e' (List.mem_cons_of_mem _ he')
-        cases e with
-        | sent x n =>
-          simp only [TcpProtoSpec.proj, TcpProtoSpec.txs, TcpProtoSpec.Entry.event?,
-            List.filterMap_cons, TcpProtoSpec.Event.tx?] at hmem
-          rcases List.mem_cons.mp hmem with rfl | hm
-          · exact ⟨n, List.mem_cons_self⟩
-          · obtain ⟨n', hn'⟩ := ih hshape_rest hm; exact ⟨n', List.mem_cons_of_mem _ hn'⟩
-        | wire w =>
-          cases w with
-          | sent s => exact False.elim (hshape (.wire (.sent s)) List.mem_cons_self)
-          | _ =>
-            simp only [TcpProtoSpec.proj, TcpProtoSpec.txs, TcpProtoSpec.Entry.event?,
-              List.filterMap_cons, TcpProtoSpec.Event.tx?] at hmem
-            change tx ∈ TcpProtoSpec.txs (TcpProtoSpec.proj rest) at hmem
-            obtain ⟨n', hn'⟩ := ih hshape_rest hmem; exact ⟨n', List.mem_cons_of_mem _ hn'⟩
-        | received _ _ =>
-          simp only [TcpProtoSpec.proj, TcpProtoSpec.txs, TcpProtoSpec.Entry.event?,
-            List.filterMap_cons, TcpProtoSpec.Event.tx?] at hmem
-          change tx ∈ TcpProtoSpec.txs (TcpProtoSpec.proj rest) at hmem
-          obtain ⟨n', hn'⟩ := ih hshape_rest hmem; exact ⟨n', List.mem_cons_of_mem _ hn'⟩
-        | user t c =>
-          cases c <;> (
-            simp only [TcpProtoSpec.proj, TcpProtoSpec.txs, TcpProtoSpec.Entry.event?,
-              List.filterMap_cons, TcpProtoSpec.Event.tx?] at hmem
-            change tx ∈ TcpProtoSpec.txs (TcpProtoSpec.proj rest) at hmem
-            obtain ⟨n', hn'⟩ := ih hshape_rest hmem; exact ⟨n', List.mem_cons_of_mem _ hn'⟩)
-        | _ =>
-          simp only [TcpProtoSpec.proj, TcpProtoSpec.txs, TcpProtoSpec.Entry.event?,
-            List.filterMap_cons, TcpProtoSpec.Event.tx?] at hmem
-          change tx ∈ TcpProtoSpec.txs (TcpProtoSpec.proj rest) at hmem
-          obtain ⟨n', hn'⟩ := ih hshape_rest hmem; exact ⟨n', List.mem_cons_of_mem _ hn'⟩
-    obtain ⟨n, hmem_e⟩ := hmem_tr
-    obtain ⟨pre, suf, htr⟩ := List.append_of_mem hmem_e
-    exact ⟨pre, tx, n, suf, by simpa [List.append_assoc] using htr, hpred.1, hpred.2⟩
-  obtain ⟨pre, x, n, suf, rfl, hfin_f, hrst_f⟩ := hex
-  have hpe_mem : (pre, TcpProtoSpec.Entry.sent x n) ∈ TcpProtoSpec.prefixes (pre ++ [.sent x n] ++ suf) := by
-    have : pre ++ [.sent x n] ++ suf = pre ++ TcpProtoSpec.Entry.sent x n :: suf := by simp [List.append_assoc]
-    rw [this]; exact mem_prefixes_append_cons pre (.sent x n) suf
-  have hfac_x := hfac (pre, .sent x n) hpe_mem hfin_f hrst_f
-  dsimp only at hfac_x
-  have hcl_pre : pre.any TcpProtoSpec.Entry.closeCall = true := hfac_x.1
-  have hwr_pre : TcpProtoSpec.sentNew a pre + TcpProtoSpec.newOctets a (TcpProtoSpec.proj pre) x.seg =
-      TcpProtoSpec.written pre := hfac_x.2
-  have hsent_eq : TcpProtoSpec.sentNew a (pre ++ [.sent x n]) =
-      TcpProtoSpec.sentNew a pre + TcpProtoSpec.newOctets a (TcpProtoSpec.proj pre) x.seg := by
-    unfold TcpProtoSpec.sentNew TcpProtoSpec.prefixes
-    rw [prefixesAux_append]
-    simp [TcpProtoSpec.prefixesAux]
-  have hno_send_suf : ∀ e ∈ suf, ∀ t d p u, e ≠ TcpProtoSpec.Entry.user t (.send d p u) := by
-    intro e he t d p u heq; subst heq
-    obtain ⟨s1, s2, hsuf⟩ := List.append_of_mem he
-    have hpe2 : (pre ++ [.sent x n] ++ s1, TcpProtoSpec.Entry.user t (.send d p u)) ∈
-        TcpProtoSpec.prefixes (pre ++ [.sent x n] ++ suf) := by
-      rw [hsuf]
-      have : pre ++ [.sent x n] ++ (s1 ++ TcpProtoSpec.Entry.user t (.send d p u) :: s2) =
-          (pre ++ [.sent x n] ++ s1) ++ TcpProtoSpec.Entry.user t (.send d p u) :: s2 := by
-        simp [List.append_assoc]
-      rw [this]; exact mem_prefixes_append_cons _ _ _
-    have hfalse := hsac _ hpe2
-    dsimp only at hfalse
-    simp [List.any_append, hcl_pre] at hfalse
-  have hwr_suf : TcpProtoSpec.written (pre ++ [.sent x n] ++ suf) = TcpProtoSpec.written pre := by
-    have hss_app : ∀ l1 l2 : List (TcpProtoSpec.Entry Msg),
-        TcpProtoSpec.sendStream (l1 ++ l2) = TcpProtoSpec.sendStream l1 ++ TcpProtoSpec.sendStream l2 := by
-      intro l1 l2; unfold TcpProtoSpec.sendStream; rw [List.filterMap_append, List.flatten_append]
-    have hmid : TcpProtoSpec.sendStream ([TcpProtoSpec.Entry.sent x n] : List (TcpProtoSpec.Entry Msg)) = [] := rfl
-    have hsuf_nil : TcpProtoSpec.sendStream suf = [] := by
-      unfold TcpProtoSpec.sendStream
-      rw [List.flatten_eq_nil_iff]
-      intro bs hbs
-      rw [List.mem_filterMap] at hbs
-      obtain ⟨e, he, hbe⟩ := hbs
-      cases e with
-      | user t c =>
-        cases c with
-        | send d p u => exact False.elim (hno_send_suf _ he t d p u rfl)
-        | _ => simp at hbe
-      | _ => simp at hbe
-    unfold TcpProtoSpec.written
-    rw [hss_app, hss_app, hmid, hsuf_nil, List.append_nil, List.append_nil]
-  have hsn_mono : TcpProtoSpec.sentNew a (pre ++ [.sent x n]) ≤
-      TcpProtoSpec.sentNew a (pre ++ [.sent x n] ++ suf) := by
-    unfold TcpProtoSpec.sentNew TcpProtoSpec.prefixes
-    have hp := prefixesAux_append [] (pre ++ [.sent x n]) suf
-    rw [hp, List.map_append, List.sum_append]
-    omega
-  omega
-
-private theorem timeWait_buf_zero_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem timeWait_buf_zero_of_rel {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hRel : TcpTopRel mem laws config key s l h)
-    {i : Usize} {row : conn.Conn Bf Rn}
-    (hslot : SlotSome mem s i row) (htw : row.state = .TimeWait) :
-    row.send.buffer.len = 0#usize := by
-  obtain ⟨cs, hR, hRows, _, _⟩ := hRel.witness
-  have hwf := hRows.slot_wf i row hslot
-  have hft : HasFourTuple row.state := by rw [htw]; trivial
-  have hf := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-  obtain ⟨_, h_iu, h_un, h_nm, _, h_mud, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    hfin_wf_all, _, _, inc, hlast, hmatch, _⟩ := hf
-  have hfa : TcpProtoSpec.ourFinAcked inc.agreed inc.proto = true := by
-    have := (hmatch.state_sync hft).2.2.2; rw [htw] at this; exact this
-  unfold TcpProtoSpec.ourFinAcked at hfa
-  cases hfs : TcpProtoSpec.ourFinSeq inc.proto with
-  | none => rw [hfs] at hfa; cases hfa
-  | some fs =>
-    rw [hfs] at hfa
-    have hfin_sent : ∃ at' : U64, row.send.fin = conn.Fin.Sent at' ∧ UInt32.ofNat at'.val = fs := by
-      cases hsf : row.send.fin with
-      | None =>
-        have := (hmatch.fin_sent_iff hft).2 (Or.inl hsf); rw [hfs] at this; cases this
-      | Queued =>
-        have := (hmatch.fin_sent_iff hft).2 (Or.inr hsf); rw [hfs] at this; cases this
-      | Sent at' =>
-        have := (hmatch.fin_sent_iff hft).1 at' hsf; rw [hfs] at this
-        exact ⟨at', rfl, (Option.some.inj this).symm⟩
-    obtain ⟨at', hfin_eq, hfs_eq⟩ := hfin_sent
-    have hfin_wf := hfin_wf_all at' hfin_eq
-    by_cases hlt : at'.val < row.send.una.val
-    · exact UScalar.eq_of_val_eq (hfin_wf.2 hlt)
-    · exfalso
-      have hle : row.send.una.val ≤ at'.val := Nat.le_of_not_lt hlt
-      have hat_eq : at'.val = textStart row + row.send.buffer.len.val := hfin_wf.1 hle
-      have hinc_mem := List.mem_of_getLast? hlast
-      obtain ⟨_, _, _, het⟩ := (hR.1 (slotRecordId i row) hmatch.in_names).2.2.2.2.2.2.2.2 inc hinc_mem
-      rcases het with ⟨hshape, _, _, _, hvalid, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hsac, hfac, _⟩
-      have hproj_eq : TcpProtoSpec.proj (entries inc.log) = inc.proto := rfl
-      have hwr_le := written_le_sentNew_of_ourFinSeq hshape hsac hfac (hproj_eq.symm ▸ hfs)
-      have hwr_eq := hmatch.written_eq hft
-      have hts_le_max : textStart row + row.send.buffer.len.val ≤ max row.send.max.val (textStart row) := by omega
-      have hiss_lt_max : row.send.iss.val < row.send.max.val := by
-        by_contra hge
-        have hmx_eq : row.send.max.val = row.send.iss.val := by omega
-        have hno_syns := hmatch.unsent_syn_no_syns hft hmx_eq
-        have hsyn_nil : ∀ t ∈ TcpProtoSpec.txs inc.proto, t.seg.isSyn = false := by
-          intro t ht; by_contra hsyn
-          have hne : TcpProtoSpec.ourSyns inc.proto ≠ [] := by
-            unfold TcpProtoSpec.ourSyns
-            intro hnil
-            have hmem : t.seg ∈ ((TcpProtoSpec.txs inc.proto).map (·.seg)).filter (·.isSyn) := by
-              rw [List.mem_filter]
-              exact ⟨List.mem_map.mpr ⟨t, ht, rfl⟩, Bool.eq_true_of_not_eq_false hsyn⟩
-            rw [hnil] at hmem; cases hmem
-          exact hne hno_syns
-        have hwp_app : ∀ (acc l1 l2 : List TcpProtoSpec.Event),
-            TcpProtoSpec.withPrefixAux acc (l1 ++ l2) =
-              TcpProtoSpec.withPrefixAux acc l1 ++ TcpProtoSpec.withPrefixAux (acc ++ l1) l2 := by
-          intro acc l1 l2
-          induction l1 generalizing acc with
-          | nil => simp [TcpProtoSpec.withPrefixAux]
-          | cons a rest ih' =>
-            simp only [List.cons_append, TcpProtoSpec.withPrefixAux]
-            rw [ih' (acc ++ [a]), List.append_assoc, List.singleton_append]
-        have hsnd_init : ∀ (p : List TcpProtoSpec.Event),
-            (∀ t ∈ TcpProtoSpec.txs p, t.seg.isSyn = false) →
-            TcpProtoSpec.sndState inc.agreed p = TcpProtoSpec.SndState.init := by
-          intro p
-          induction p using List.reverseRecOn with
-          | nil => intro _; rfl
-          | append_singleton l e ih =>
-            intro hs
-            have hsnoc : TcpProtoSpec.sndState inc.agreed (l ++ [e]) =
-                TcpProtoSpec.sndStep inc.agreed (TcpProtoSpec.sndState inc.agreed l) (l, e) := by
-              unfold TcpProtoSpec.sndState TcpProtoSpec.withPrefix
-              rw [hwp_app [] l [e], List.foldl_append]
-              simp [TcpProtoSpec.withPrefixAux]
-            rw [hsnoc]
-            have ih' : TcpProtoSpec.sndState inc.agreed l = TcpProtoSpec.SndState.init :=
-              ih (fun t ht => hs t (by
-                unfold TcpProtoSpec.txs at ht ⊢; rw [List.filterMap_append]; exact List.mem_append_left _ ht))
-            rw [ih']
-            cases e with
-            | sent tx =>
-              have hnf : tx.seg.isSyn = false := hs tx (by
-                unfold TcpProtoSpec.txs; rw [List.filterMap_append]; simp [TcpProtoSpec.Event.tx?])
-              unfold TcpProtoSpec.sndStep; dsimp only
-              split
-              · rfl
-              · simp [TcpProtoSpec.SndState.init, hnf]
-            | received rx => unfold TcpProtoSpec.sndStep; simp [TcpProtoSpec.SndState.init]
-            | _ => unfold TcpProtoSpec.sndStep; rfl
-        have hsnd_full : TcpProtoSpec.sndState inc.agreed inc.proto = TcpProtoSpec.SndState.init :=
-          hsnd_init inc.proto hsyn_nil
-        -- Find the first FIN segment in `inc.proto`: `SendSequenceOk` forces `le32 0 fs = true`,
-        -- contradicting `hfa : lt32 fs 0 = true`!
-        have hfirst_fin : ∃ p tx suf, inc.proto = p ++ [.sent tx] ++ suf ∧
-            TcpProtoSpec.ourFinSeq p = none ∧
-            tx.seg.header.flags.fin = true ∧ tx.seg.header.flags.rst = false ∧
-            TcpProtoSpec.finSeqOf tx.seg = fs := by
-          have haux : ∀ (l : List TcpProtoSpec.Event),
-              TcpProtoSpec.ourFinSeq l = some fs →
-              ∃ p tx suf, l = p ++ [.sent tx] ++ suf ∧
-                TcpProtoSpec.ourFinSeq p = none ∧
-                tx.seg.header.flags.fin = true ∧ tx.seg.header.flags.rst = false ∧
-                TcpProtoSpec.finSeqOf tx.seg = fs := by
-            intro l
-            induction l with
-            | nil => intro h; unfold TcpProtoSpec.ourFinSeq TcpProtoSpec.txs at h; cases h
-            | cons e rest ih =>
-              intro h
-              cases e with
-              | sent tx =>
-                unfold TcpProtoSpec.ourFinSeq TcpProtoSpec.txs at h
-                simp only [List.filterMap_cons, TcpProtoSpec.Event.tx?, List.find?_cons] at h
-                by_cases hfr : (tx.seg.header.flags.fin && !tx.seg.header.flags.rst) = true
-                · simp only [hfr, ↓reduceIte, Option.map_some] at h
-                  simp only [Bool.and_eq_true, Bool.not_eq_true'] at hfr
-                  exact ⟨[], tx, rest, rfl, rfl, hfr.1, hfr.2, Option.some.inj h⟩
-                · have hfr' : (tx.seg.header.flags.fin && !tx.seg.header.flags.rst) = false :=
-                    Bool.eq_false_iff.mpr hfr
-                  simp only [hfr', Bool.false_eq_true, ↓reduceIte] at h
-                  obtain ⟨p, tx', suf, hrest, hnone, h1, h2, h3⟩ := ih h
-                  refine ⟨.sent tx :: p, tx', suf, by rw [hrest]; rfl, ?_, h1, h2, h3⟩
-                  unfold TcpProtoSpec.ourFinSeq TcpProtoSpec.txs at hnone ⊢
-                  simp only [List.filterMap_cons, TcpProtoSpec.Event.tx?, List.find?_cons, hfr',
-                    Bool.false_eq_true, ↓reduceIte]
-                  exact hnone
-              | _ =>
-                unfold TcpProtoSpec.ourFinSeq TcpProtoSpec.txs at h
-                simp only [List.filterMap_cons, TcpProtoSpec.Event.tx?] at h
-                obtain ⟨p, tx', suf, hrest, hnone, h1, h2, h3⟩ := ih h
-                refine ⟨_ :: p, tx', suf, by rw [hrest]; rfl, ?_, h1, h2, h3⟩
-                unfold TcpProtoSpec.ourFinSeq TcpProtoSpec.txs at hnone ⊢
-                simp only [List.filterMap_cons, TcpProtoSpec.Event.tx?]
-                exact hnone
-          exact haux inc.proto hfs
-        obtain ⟨p, tx, suf, hproto_eq, hp_none, hfin_t, hrst_f, hfs_tx⟩ := hfirst_fin
-        have hpe_mem : (p, TcpProtoSpec.Event.sent tx) ∈ TcpProtoSpec.withPrefix inc.proto := by
-          rw [hproto_eq]
-          unfold TcpProtoSpec.withPrefix
-          have : p ++ [TcpProtoSpec.Event.sent tx] ++ suf = p ++ TcpProtoSpec.Event.sent tx :: suf := by
-            simp [List.append_assoc]
-          rw [this, hwp_app]
-          simp [TcpProtoSpec.withPrefixAux]
-        have hev_ok := hvalid.2.2.2.2.2.2.2.2.2.2 (p, .sent tx) (hproj_eq.symm ▸ hpe_mem)
-        have hseq_ok : TcpProtoSpec.SendSequenceOk inc.agreed p tx.seg := hev_ok.2.2.2.2.2.2.2.1.1
-        have hsnd_p : TcpProtoSpec.sndState inc.agreed p = TcpProtoSpec.SndState.init :=
-          hsnd_init p (fun t ht => hsyn_nil t (by
-            rw [hproto_eq]; unfold TcpProtoSpec.txs at ht ⊢
-            rw [List.filterMap_append, List.filterMap_append]
-            exact List.mem_append_left _ (List.mem_append_left _ ht)))
-        unfold TcpProtoSpec.SendSequenceOk at hseq_ok
-        rw [hsnd_p] at hseq_ok
-        have hka_f : TcpProtoSpec.keepAliveForm TcpProtoSpec.SndState.init tx.seg = false := by
-          unfold TcpProtoSpec.keepAliveForm TcpProtoSpec.SndState.init; rfl
-        rw [hka_f] at hseq_ok; simp only [Bool.false_eq_true, ↓reduceIte] at hseq_ok
-        have hle_fs : TcpProtoSpec.le32 0 fs = true := by
-          have hfin_seq := (hseq_ok hrst_f).2.2 hfin_t
-          rw [hp_none, hfs_tx] at hfin_seq
-          simpa [TcpProtoSpec.SndState.init] using hfin_seq
-        have hlt_fs : TcpProtoSpec.lt32 fs 0 = true := by
-          rw [hsnd_full] at hfa
-          simpa [TcpProtoSpec.SndState.init] using hfa
-        unfold TcpProtoSpec.le32 TcpProtoSpec.lt32 SerialArithmetic.classify
-          SerialArithmetic.tcpBits SerialArithmetic.Valid SerialArithmetic.half at hle_fs hlt_fs
-        have hhalf : SerialArithmetic.modulus 32 / 2 = 2147483648 := by decide
-        have hmod : SerialArithmetic.modulus 32 = 4294967296 := by decide
-        have hfs_lt : fs.toNat < 4294967296 := fs.toBitVec.isLt
-        have h0_toNat : (0 : UInt32).toNat = 0 := rfl
-        simp only [hhalf, hmod, h0_toNat, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq] at hle_fs hlt_fs
-        rcases hle_fs with h0 | hlt0
-        · rw [← h0, h0_toNat] at hlt_fs; simp at hlt_fs
-        · split at hlt0
-          · split at hlt0
-            · cases hlt0
-            · split at hlt0
-              · split at hlt_fs
-                · split at hlt_fs
-                  · cases hlt_fs
-                  · split at hlt_fs
-                    · omega
-                    · split at hlt_fs <;> cases hlt_fs
-                · cases hlt_fs
-              · split at hlt0 <;> cases hlt0
-          · cases hlt0
-      have huna_eq := (hmatch.snd_sync hft hiss_lt_max).2.1
-      have hmax_una_diff := h_mud
-      have hts_le_max' : textStart row ≤ row.send.max.val := by
-        unfold textStart; omega
-      have hat_le_max : at'.val ≤ row.send.max.val := by omega
-      have hdiff : at'.val - row.send.una.val ≤ 1073741826 := by omega
-      rw [huna_eq, ← hfs_eq] at hfa
-      unfold TcpProtoSpec.lt32 SerialArithmetic.classify SerialArithmetic.tcpBits
-        SerialArithmetic.Valid SerialArithmetic.half at hfa
-      simp only [UInt32.toNat_ofNat', decide_eq_true_eq] at hfa
-      have hsum : at'.val = row.send.una.val + (at'.val - row.send.una.val) := by omega
-      split at hfa
-      · split at hfa
-        · cases hfa
-        · split at hfa
-          · rename_i _ _ hcond
-            have hhalf : SerialArithmetic.modulus 32 / 2 = 2147483648 := by decide
-            rw [hhalf] at hcond
-            omega
-          · split at hfa <;> cases hfa
-      · cases hfa
+    (hRel : TcpTopRel mem laws config key s l h) {i : Usize} {row : conn.Conn Bf Rn}
+    (hslot : SlotSome mem s i row) (htw : row.incarnation.state = .TimeWait) :
+    row.send_buffer.len = 0#usize := by
+  obtain ⟨cs, reads, rows, notBefore, _⟩ := hRel.witness
+  have fourTuple : HasFourTuple row.incarnation.state := by rw [htw]; trivial
+  have facts := (rows.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 fourTuple
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    inc, last, matched, _⟩ := facts
+  have active : ActiveRowInc mem laws s cs l i row inc := by
+    refine ⟨hslot, ?_, last, matched⟩
+    change row.incarnation.state ≠ .Closed
+    rw [htw]
+    intro closed
+    cases closed
+  exact (TcpLayerTopCloseArriveCommon.timeWait_send_clean
+    reads rows notBefore active htw).2.2.1
 
 theorem quietRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -1347,18 +1003,20 @@ theorem quietRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   obtain ⟨cs, _, hRows, hNb, _⟩ := hRel.witness
   have hde := hNb.idle_deadlines_exact i row hslot
   have hwf := hRows.slot_wf i row hslot
-  have hiss_una : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val := fun hft =>
+  have hiss_una : HasFourTuple row.incarnation.state → row.incarnation.send.iss.val ≤ row.incarnation.send.una.val := fun hft =>
     (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft).2.1
   refine ⟨burstRowWf_of_rel hRel hslot, hRows.live_no_reset i row hslot,
     hNb.time_wait_only i row hslot, hNb.timers_wake_eq i row hslot,
-    ⟨hde.1, hde.2.2.1, fun hi => ⟨by rw [(hde.2.2.2 hi).1, kaDeadline_eq_keepAliveDeadline'],
-      by rw [(hde.2.2.2 hi).2, utDeadline_eq_userTimeoutDeadline' row hiss_una]⟩⟩,
+    ⟨hde.1, hde.2.2.1, fun hi => ⟨by rw [(hde.2.2.2 hi).1, kaDeadline_eq_keepAliveDeadline],
+      by rw [(hde.2.2.2 hi).2, utDeadline_eq_userTimeoutDeadline row hiss_una]⟩⟩,
     fun hft hns => ?_, fun htw => timeWait_buf_zero_of_rel hRel hslot htw⟩
   have hf := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     inc, _, hmatch, _⟩ := hf
   have hag := (hmatch.agreed_sync hft hns).1
-  cases h1 : row.ends.network <;> cases h2 : row.agreed.stamps <;> rw [h1, h2] at hag <;> dsimp only at hag <;> omega
+  change row.agreed.send_mss.val ≤ 1460
+  cases h1 : row.ends.network <;> cases h2 : row.agreed.stamps <;>
+    rw [h1, h2] at hag <;> dsimp only at hag <;> omega
 
 private theorem quietRowWf_mono {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)}
