@@ -2432,7 +2432,7 @@ theorem take_text_inorder_kept_established_frame (lwB : PoolProofs.Lawful iR iM)
       final.rtt = c.rtt ∧ ColdMaskSound final ∧
       final.recv.next.val ≤ c.recv.edge.val ∧ final.recv.edge = c.recv.edge ∧
       (c.recv.fin = false → final.state = .Established →
-        final.recv.fin = false ∧ final.recv_cold.early_fin = c.recv_cold.early_fin ∧
+        final.recv.fin = false ∧ final.recv_cold = c.recv_cold ∧
         ((seg.flags &&& arrive.FIN) = 0#u8 →
           (∃ held ∈ TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len,
             held.2 = c.recv_cold.early_fin.val) →
@@ -2576,7 +2576,7 @@ theorem take_text_inorder_kept_established_frame (lwB : PoolProofs.Lawful iR iM)
           row.rtt = c.rtt ∧ ColdMaskSound row ∧
           row.recv.next.val ≤ c.recv.edge.val ∧ row.recv.edge = c.recv.edge ∧
           (c.recv.fin = false → row.state = .Established →
-            row.recv.fin = false ∧ row.recv_cold.early_fin = c.recv_cold.early_fin ∧
+            row.recv.fin = false ∧ row.recv_cold = c.recv_cold ∧
             ((seg.flags &&& arrive.FIN) = 0#u8 →
               (∃ held ∈ TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len,
                 held.2 = c.recv_cold.early_fin.val) →
@@ -2630,7 +2630,7 @@ theorem take_text_inorder_kept_established_frame (lwB : PoolProofs.Lawful iR iM)
               rw [shape] at remains
               cases remains
           · rw [sameJoined]
-            refine ⟨finBefore.trans fresh, congrArg conn.RecvCold.early_fin coldBefore, ?_⟩
+            refine ⟨finBefore.trans fresh, coldBefore, ?_⟩
             intro _ backing
             have before : newNext.val ≤ c.recv_cold.early_fin.val := by
               rw [newNextValue, wide, cappedValue, capValue]
@@ -2802,7 +2802,7 @@ theorem arrive_text_inorder_keeps_pending_fin
     (fit : seg.at.val + seg.text.val ≤ bytes.length)
     (run : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok final)
     (staysOpen : final.state = .Established ∨ CappedTextBeforeFinRun iR iM eR eM lwB lwE c seg textPos) :
-    final.state = .Established ∧ final.recv.fin = false ∧ final.recv_cold.early_fin = c.recv_cold.early_fin ∧
+    final.state = .Established ∧ final.recv.fin = false ∧ final.recv_cold = c.recv_cold ∧
     ((∃ held ∈ TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len,
       held.2 = c.recv_cold.early_fin.val) →
       final.recv.next.val < c.recv_cold.early_fin.val ∧

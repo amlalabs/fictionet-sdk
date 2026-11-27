@@ -994,7 +994,7 @@ theorem advancing_ack_keeps_fin_after_inorder_text {B E : Type}
       (by rw [recv]; exact newText) noFin noUrg fit textRun staysOpen
   obtain ⟨below, stillBacked, octets⟩ := preserved backedInput
   refine ⟨una, noReply, stateAfter.trans stillOpen, by rw [finalRecv]; exact pending,
-    finalMarker.trans (held.trans marker), ?_, ?_, ?_⟩
+    finalMarker.trans ((congrArg conn.RecvCold.early_fin held).trans marker), ?_, ?_, ?_⟩
   · rw [finalRecv, ← marker]
     exact below
   · rw [finalEarly, ← marker]
