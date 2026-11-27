@@ -1697,6 +1697,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     Fld.sent_before.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     Fld.retrans_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     Fld.urgent_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    Fld.rx_ack_window_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     (∀ g, tcpNameId { row := at_, generation := g } ∈ names (toHostLog l') →
       g.val ≤ final.generation.val) ∧
     Fld.in_names.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
@@ -1795,7 +1796,8 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   have noUrgBit := TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_urg sg.flags)
     (segment.flags ▸ noUrg)
   obtain ⟨retransmit, _, _, wake, finalSend, tailNow, _, rtt, _, retrans, outstandingSince, reopen,
-    tailIdle, tailKeepAlive, tailTimeout, tailAgreed, sendCold, ackView, karnTail, _, rowSettings, idleOff, idleOn⟩ :=
+    tailIdle, tailKeepAlive, tailTimeout, tailAgreed, sendCold, ackView, karnTail, _, rowSettings, idleOff, idleOn,
+    tailHasAckWindow, tailLastAckWindow⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env rowMatch slotWf.1
       slotWf.2.2.2.2.2.2.2.1 room (kept.1.trans kept.2.le) (by omega)
       segment noRst noSyn hasAck selectedAck selectedOpen establishedRow freshFin
@@ -1937,7 +1939,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     (witnessRows.slot_wf at_ c slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 connected
   have activeWitness : ActiveRowInc mem laws s witness l at_ c witnessInc :=
     ⟨slot, oldLive, witnessLast, witnessMatch⟩
-  obtain ⟨persist, persistWake, timeWait, farFlag, _, finalNow, configEq, ackIdle, ackUrgent⟩ :=
+  obtain ⟨persist, persistWake, timeWait, farFlag, _, finalNow, configEq, ackIdle, ackUrgent, hasAckWindow, lastAckWindow⟩ :=
     TcpLayerTopDataGeneralGoHost.go_ack_persist_wake (bufLaw laws) (runsLaw laws) env
       selectedAck establishedRow finalState ackView tailNow (congrArg conn.Agreed.stamps tailAgreed)
       s.clock (notBefore.persist_at_una at_ c witnessInc activeWitness)
@@ -2123,6 +2125,10 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       (Or.inl oldSendFin) env.iss_le_una env.una_le_max env.flight_le
       (rows.send_max_le_buf at_ c slot connected) synAcked advancing sent receiveUna reacts
       sendIss (by rw [sendCold]; exact ackUrgent) finalTimers.2.2.2.2.2
+  have ackWindowSync : Fld.rx_ack_window_sync.holds (bufLaw laws) (runsLaw laws) l'
+      (slotRecordId at_ final) final inc' :=
+    TcpLayerTopDataGeneralGoAckSnd.rx_ack_window_go reacts rfl hasAck
+      (tailHasAckWindow.trans hasAckWindow) (tailLastAckWindow.trans lastAckWindow) segment.window
   have generation : ∀ g, tcpNameId { row := at_, generation := g } ∈ names (toHostLog l') →
       g.val ≤ final.generation.val := by
     intro g logged
@@ -2348,7 +2354,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     timeWait.trans oldTimeWait, farFlag.trans oldFarFlag, by rw [configEq]; exact minRtt,
     reopenClear, finalProbe,
     settingsReads, timeWaitClear, ackOwed, owes, mask, sendReady, unackedArmed,
-    allowance, unacked, sndSync, written, sendBuffer, sentBefore, retransSync, urgentSync,
+    allowance, unacked, sndSync, written, sendBuffer, sentBefore, retransSync, urgentSync, ackWindowSync,
     generation, named, pair, phaseSync, notEnded, live, stateSync, keptBacked,
     receive, needs, sync, buffer, early, urgent,
     clear, ?_, karnSync, fun progress matched =>
