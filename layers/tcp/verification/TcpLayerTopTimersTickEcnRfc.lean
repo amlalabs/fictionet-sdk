@@ -1,4 +1,6 @@
 import TcpLayerTopTimersTickShared
+import TcpLayerTopTimersRtoRfc
+import TcpLayerTopTimersTickRtoShape
 
 /-! # Phase 4 (`TcpLayerTopTimersTickEcnRfc`): the expiry an ECN timer-hold release logs
 
@@ -87,6 +89,33 @@ theorem earliestOutstanding_none {l : List (CallsEv Msg)} {nm : Nat} {row : conn
     decide)]
   simp [huv]
 
+private theorem ecn_release_cond_of_no_r2 {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
+    {inc : Inc Msg} {net : Network} {now : U64}
+    (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hntw : row.state ≠ .TimeWait)
+    (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
+    (noR2 : ∀ y, earliestRtoPosition inc.agreed (entries inc.log) = some y →
+      ∀ r2, (thresholds tcpEndpointConfig inc.agreed (entries inc.log) y).2 = some r2 →
+      r2ReachedAtTimeout inc.agreed (entries inc.log) y now.val r2 = true →
+      probesAnswered inc.agreed inc.proto = true)
+    (hret : row.timers.retransmit.val ≤ now.val) :
+    TimerAuxCond net tcpEndpointConfig inc.agreed (entries inc.log) now.val .timerExpired := by
+  have heo : earliestOutstanding inc.agreed (proj (entries inc.log)) = none :=
+    earliestOutstanding_none hrm hft hiss huna
+  refine ⟨?_, noR2, ?_⟩
+  · unfold userTimeoutExpiredAt
+    rw [heo]
+    cases userTimeoutNow (entries inc.log) <;> simp
+  · intro i r m' _ hget hact hece hmay hred c hc hcwnd hno
+    obtain ⟨_, _, _, _, _, _, _, _, e9⟩ := hrm.ecn_sync hft
+    have h := (e9 hntw i r m' hget hact hece hmay hred c hc hcwnd
+      (fun j h1 h2 e' he => by
+        have hx := hno j h1 h2 e' he
+        cases e' <;> exact hx)).2
+    have hr : ((row.timers.retransmit.val : Nat) : Rat) ≤ ((now.val : Nat) : Rat) := by
+      exact_mod_cast hret
+    exact le_trans h hr
+
 /-- **The RFC conditions of the expiry.** On a row outside TIME-WAIT with nothing
 outstanding whose retransmission timer is reached at `now`, an expiry at `now` meets
 `TimerAuxCond .timerExpired`: the user timeout and R2 need something outstanding,
@@ -100,24 +129,116 @@ theorem ecn_release_cond {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf
     (noRetryPosition : earliestRtoPosition inc.agreed (entries inc.log) = none)
     (hret : row.timers.retransmit.val ≤ now.val) :
     TimerAuxCond net tcpEndpointConfig inc.agreed (entries inc.log) now.val .timerExpired := by
-  have heo : earliestOutstanding inc.agreed (proj (entries inc.log)) = none :=
-    earliestOutstanding_none hrm hft hiss huna
-  refine ⟨?_, ?_, ?_⟩
-  · unfold userTimeoutExpiredAt
-    rw [heo]
-    cases userTimeoutNow (entries inc.log) <;> simp
-  · intro y hy
-    rw [noRetryPosition] at hy
-    cases hy
-  · intro i r m' _ hget hact hece hmay hred c hc hcwnd hno
-    obtain ⟨_, _, _, _, _, _, _, _, e9⟩ := hrm.ecn_sync hft
-    have h := (e9 hntw i r m' hget hact hece hmay hred c hc hcwnd
-      (fun j h1 h2 e' he => by
-        have hx := hno j h1 h2 e' he
-        cases e' <;> exact hx)).2
-    have hr : ((row.timers.retransmit.val : Nat) : Rat) ≤ ((now.val : Nat) : Rat) := by
-      exact_mod_cast hret
-    exact le_trans h hr
+  apply ecn_release_cond_of_no_r2 hrm hft hntw hiss huna _ hret
+  intro y hy
+  rw [noRetryPosition] at hy
+  cases hy
+
+/-- The retained handoff below R2 logs a qualifying expiry on the original
+logical clock. User timeout remains tied to physical flight. -/
+theorem ecn_deferred_backoff_cond {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
+    {inc : Inc Msg} {net : Network} {now : U64}
+    (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hntw : row.state ≠ .TimeWait)
+    (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
+    (synAcked : (sndState inc.agreed inc.proto).synAcked = true)
+    (notSyn : row.send.una ≠ row.send.iss)
+    (window : row.send.window ≠ 0#u64)
+    (openWindow : zeroWindowRegime inc.agreed inc.proto = false)
+    (origin : deferredRtoOrigin inc.agreed (entries inc.log) =
+      some ⟨row.retrans.una_since.val, UInt32.ofNat row.send.una.val, false, none⟩)
+    (position : earliestRtoPosition inc.agreed (entries inc.log) =
+      some (UInt32.ofNat row.send.una.val))
+    (finite : row.retrans.una_since.val < seq.FAR.val)
+    (count : row.retrans.retransmissions.val =
+      min (retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val))
+        U8.max)
+    (beforeR2 : ¬ TcpLayerTopTimersTickRtoShape.RtoR2Hit row now)
+    (hret : row.timers.retransmit.val ≤ now.val) :
+    TimerAuxCond net tcpEndpointConfig inc.agreed (entries inc.log) now.val .timerExpired := by
+  apply ecn_release_cond_of_no_r2 hrm hft hntw hiss huna _ hret
+  intro y selected r2 limit reached
+  have pos := Option.some.inj (selected.symm.trans position)
+  subst y
+  have nativeLimit := hrm.settings_sync.2.2.1
+  have sync : (thresholds tcpEndpointConfig inc.agreed (entries inc.log)
+      (UInt32.ofNat row.send.una.val)).2 =
+      (if row.settings.r2_ms = seq.FAR then none else
+        some (.timeoutsAndElapsed 4 row.settings.r2_ms.val)) := by
+    unfold thresholds
+    have acked : (sndState inc.agreed (proj (entries inc.log))).synAcked = true := synAcked
+    simp only [acked, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, nativeLimit]
+  rw [sync] at limit
+  by_cases far : row.settings.r2_ms = seq.FAR
+  · rw [ite_eq_left far] at limit
+    cases limit
+  · rw [ite_eq_right far] at limit
+    obtain rfl := Option.some.inj limit
+    rw [TcpLayerTopTimersRtoRfc.deferred_data_r2_readback row inc.agreed (entries inc.log) now
+      row.settings.r2_ms.val window openWindow origin position finite count] at reached
+    have hit := of_decide_eq_true reached
+    have nonFar : row.settings.r2_ms.val < seq.FAR.val := by
+      have bound := row.settings.r2_ms.hBounds
+      have neq : row.settings.r2_ms.val ≠ seq.FAR.val := fun eq => far (UScalar.eq_of_val_eq eq)
+      rw [TcpLayerTopTimersTickRow.seq_FAR_nat] at neq ⊢
+      dsimp only [UScalar.max, UScalarTy.numBits] at bound
+      omega
+    have threshold : conn.R1_RETRANSMISSIONS.val = 3 := by rw [conn.R1_RETRANSMISSIONS]; rfl
+    apply (beforeR2 ?_).elim
+    unfold TcpLayerTopTimersTickRtoShape.RtoR2Hit
+    simp only [notSyn, decide_false, Bool.not_false, Bool.true_and,
+      beq_false_of_ne window, Bool.false_eq_true, ↓reduceIte]
+    exact ⟨finite, by rw [threshold]; exact hit.1, nonFar, by omega,
+      fun answered => window answered.2.1⟩
+
+#print axioms ecn_deferred_backoff_cond
+
+/-- A counted retry without wire flight leaves the congestion variables alone.
+Its endpoint log contains the expiry and any advice or report newly queued by it. -/
+theorem ecn_deferred_backoff_trace {Secret : Type} {cfgOf : Secret → LocalConfig}
+    {secret : Secret} {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
+    {inc : Inc Msg} {net : Network} {now : U64}
+    (matched : RowMatchesInc lwB lwE l nm row inc) (four : HasFourTuple row.state)
+    (notTw : row.state ≠ .TimeWait) (window : row.send.window ≠ 0#u64)
+    (position : earliestRtoPosition inc.agreed (entries inc.log) =
+      some (UInt32.ofNat row.send.una.val))
+    (count : (TcpLayerTopTimersTickRto.rtoExpiryCount row).val =
+      min (retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired now.val])
+        (UInt32.ofNat row.send.una.val)) U8.max)
+    (cond : TimerAuxCond net tcpEndpointConfig inc.agreed (entries inc.log) now.val .timerExpired)
+    (trace : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
+      inc.start.isReopened)
+    (pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log)
+      inc.start.isReopened)
+    (times : ∀ e ∈ entries inc.log, e.time ≤ now.val) :
+    let advice := decide (3 ≤ (TcpLayerTopTimersTickRto.rtoExpiryCount row).val)
+    let report := advice && !row.retrans.r1_advised &&
+      (match row.settings.reports with | .On => true | .Off => false)
+    let history := entries inc.log ++
+      TcpLayerTopTimersRtoRfc.rtoBackoffEntries now.val none false advice report
+    EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed history inc.start.isReopened ∧
+    NoPendingEndpointObligations tcpEndpointConfig inc.agreed history inc.start.isReopened ∧
+    TcpLayerTopTimersAuxRfc.NotInRxOrLossReaction history := by
+  dsimp only
+  refine TcpLayerTopTimersRtoRfc.rto_backoff_burst_rfc cfgOf secret net 0 tcpEndpointConfig
+    inc.agreed (entries inc.log) inc.start.isReopened now.val none false _ _ trace pending times
+    (fun impossible => by cases impossible) cond (fun _ impossible => by cases impossible) ?_
+  intro report
+  simp only [Bool.and_eq_true] at report
+  have threshold : (thresholds tcpEndpointConfig inc.agreed (entries inc.log)
+      (UInt32.ofNat row.send.una.val)).1 = .timeouts 3 := by
+    unfold thresholds
+    dsimp only
+    split <;> rfl
+  have timely := of_decide_eq_true report.1.1
+  rw [count] at timely
+  refine ⟨_, 3, position, threshold, timely.trans (Nat.min_le_left _ _), ?_⟩
+  change probesAnswered inc.agreed inc.proto = false
+  cases answered : probesAnswered inc.agreed inc.proto
+  · rfl
+  · exact (window (((matched.alive_sync four).2.2 notTw).mpr answered).1).elim
+
+#print axioms ecn_deferred_backoff_trace
 
 /-- **The endpoint log with the expiry** meets the endpoint rules and owes nothing. -/
 theorem ecn_release_trace {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
