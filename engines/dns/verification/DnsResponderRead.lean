@@ -594,6 +594,7 @@ theorem read_events (q : Slice U8) (hmax : q.val.length + 65600 ≤ Usize.max)
          ∃ h evsQ evsAn evsNs evsAr,
            evs = .Header h :: (evsQ ++ evsAn ++ evsNs ++ evsAr) ∧
            DnsMessage.QuestionsMatch q evsQ m.question ∧
+           (∀ qev rest, evsQ = .Question qev :: rest → qev.name.wire.start.val = 12) ∧
            DnsMessage.RecordsMatch q .Answer evsAn (m.answer.map .rr) ∧
            DnsMessage.RecordsMatch q .Authority evsNs (m.authority.map .rr) ∧
            DnsMessage.RecordsMatch q .Additional evsAr m.additional
@@ -602,6 +603,7 @@ theorem read_events (q : Slice U8) (hmax : q.val.length + 65600 ≤ Usize.max)
        | some qs =>
          ∃ h evsQ rest, evs = .Header h :: (evsQ ++ rest) ∧
            DnsMessage.QuestionsMatch q evsQ qs ∧
+           (∀ qev rest', evsQ = .Question qev :: rest' → qev.name.wire.start.val = 12) ∧
            (∀ e ∈ rest, match e with | .Record _ _ => True | _ => False)
        | none => ∀ e ∈ evs, match e with | .Record _ _ => False | _ => True) ∧
       (∀ o, Dns.recoveredOpt true wire(q.val) = some o →
@@ -674,16 +676,16 @@ theorem read_events (q : Slice U8) (hmax : q.val.length + 65600 ≤ Usize.max)
   · cases hd : Dns.decodeLenient wire(q.val) with
     | ok m =>
       rw [hd] at hdec
-      obtain ⟨-, -, h, evsQ, evsAn, evsNs, evsAr, hevs, -, hqm, han, hns, har, -⟩ := hdec
-      exact ⟨h, evsQ, evsAn, evsNs, evsAr, hevs, hqm, han, hns, har⟩
+      obtain ⟨-, -, h, evsQ, evsAn, evsNs, evsAr, hevs, -, hqm, hhd, han, hns, har, -⟩ := hdec
+      exact ⟨h, evsQ, evsAn, evsNs, evsAr, hevs, hqm, hhd, han, hns, har⟩
     | error e => trivial
   · have hq := hqsm h12
     cases hr : Dns.receivedQuestions wire(q.val) with
     | none => rw [hr] at hq; exact hq.2
     | some qs =>
       rw [hr] at hq
-      obtain ⟨h, evsQ, rest, hevs, -, hqm, hrest⟩ := hq
-      exact ⟨h, evsQ, rest, hevs, hqm, hrest⟩
+      obtain ⟨h, evsQ, rest, hevs, -, hqm, hhd, hrest⟩ := hq
+      exact ⟨h, evsQ, rest, hevs, hqm, hhd, hrest⟩
 
 /-- RFC 1035 4.1.1: `read` returns on every query of at least a header; the
 query's ID, flag word and QDCOUNT are the header's; it saw OPT exactly when
