@@ -291,9 +291,6 @@ theorem take_general_after_tick_row_spec {M Bf Rn Rw Ow : Type} (mem : memory.Me
     · simp only [eq_true hfull, ↓reduceIte]; rw [hrw hfull, bind_ok, hwr]
       simp only [↓reduceIte]
     · obtain ⟨hm1, hm2⟩ := hm
-      have htv := TcpLayerTopCloseSpec.tx_tsval_value
-        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row'
       by_cases hfull : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed)
       all_goals first
         | (have hwr : wr = false := by
@@ -324,7 +321,7 @@ theorem take_general_after_tick_row_spec {M Bf Rn Rw Ow : Type} (mem : memory.Me
                first
                | exact absurd hs hc'.1
                | exact absurd hs hc'.2
-               | simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, htos, htv,
+               | simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, htos, TcpLayerTopCloseSpec.reset_tsval_spec,
                    Bool.true_and, Bool.false_and, Bool.and_true, Bool.and_false])
         all_goals
           by_cases relisten : row2.incarnation.state = .SynReceived ∧ row'.incarnation.state = .Listen <;>

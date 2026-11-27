@@ -177,9 +177,6 @@ theorem take_general_write_open_row {M Bf Rn Rw Ow : Type}
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     c' 0#u64 0#u64 arrive.RST
-  obtain ⟨_, htv, _⟩ := TcpLayerTopCloseSpec.tx_tsval_spec
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c'
   refine ⟨back2 (some c'), ?_, hcnt3.trans hcnt2, by rw [hread3]; simp, fun j hj => by
     rw [hread3 j]; simp only [hj, ↓reduceIte]; exact hread2 j⟩
   have hbind_cont {α β : Type} {m : Result α} {f : α → Result β} {P : α → Prop} {b : β}
@@ -203,7 +200,7 @@ theorem take_general_write_open_row {M Bf Rn Rw Ow : Type}
     simp only [hwo, listenerGate, synSentGuard, Bool.false_eq_true, ↓reduceIte, hmut_r, bind_ok,
       uncurry_apply_pair, nativeState, hcst, hrw]
     cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
-      simp [htos, htv, hcs, hp, bind_ok, uncurry_apply_pair]
+      simp [htos, TcpLayerTopCloseSpec.reset_tsval_spec, hcs, hp, bind_ok, uncurry_apply_pair]
 
 
 #print axioms take_general_write_open_row
