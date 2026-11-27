@@ -561,13 +561,13 @@ private theorem tick_timeWait_live_step {B E : Type}
         obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM c_rto_clr
         exact ⟨_, hcm, ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, Or.inr rfl, rfl, rfl, rfl, hka_far, rfl, rfl,
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _⟩, rfl, rfl, Or.inr rfl, rfl, rfl, rfl, hka_far, rfl, rfl,
           (fun _ h => by cases h), (fun h => by cases h), hdef, (fun _ => hsound), rfl, rfl, rfl, rfl,
           rfl, rfl, rfl⟩
       · simp only [hrt, decide_false, Bool.false_eq_true, ↓reduceIte]
         exact ⟨_, rfl, ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, hka_far, rfl, rfl,
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _⟩, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, hka_far, rfl, rfl,
           id, id, rfl, id, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     obtain ⟨s2, hs2, htp2, hs2_ow, hs2_ao, hs2_rt, hs2_ak, hs2_pe, hs2_id,
       hs2_ka, hs2_ut, hs2_ko, hs2_th, hs2_thm, hs2_def, hs2_snd, hs2_kaf, hs2_os, hs2_lh, hs2_pr,
@@ -607,7 +607,7 @@ private theorem tick_timeWait_live_step {B E : Type}
           htp2.tx_base_sum, htp2.tx_max_len, htp2.reset, htp2.ecn_enabled, htp2.ecn_ece,
           htp2.ecn_cwr, htp2.ecn_red, htp2.has_rx_ack_window, htp2.last_rx_ack_window,
           htp2.probe_answered, (tickAck_inactive s2.ack_owed s2.timers.ack now1).trans htp2.ack_inactive,
-          htp2.settings, htp2.send_buffer, htp2.recv_buffer, htp2.early, htp2.tw_at_far⟩
+          htp2.settings, htp2.send_buffer, htp2.recv_buffer, htp2.early, htp2.tw_at_far, htp2.probes_le⟩
         owes_mono := fun _ => hs2_ow
         ack_owed_mono := fun h => by
           show b4 = true; dsimp only [b4]; split <;> [rfl; (rw [hs2_ao]; exact h)]
@@ -638,7 +638,7 @@ private theorem tick_timeWait_live_step {B E : Type}
     exact ⟨{ c with now := now1 }, rfl,
       { pres := ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl⟩
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _⟩
         owes_mono := id
         ack_owed_mono := id
         retx_eq_or_far := Or.inl rfl
@@ -780,7 +780,7 @@ private theorem tick_row_for_take_timeWait_live_step {M Bf Rn Rw Ow : Type}
       exact ⟨{ row with now := now1 }, rfl,
         { pres := ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl⟩
+            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _⟩
           owes_mono := id, ack_owed_mono := id, retx_eq_or_far := Or.inl rfl,
           ack_eq_or_owed := Or.inl rfl, persist_eq_or_far := Or.inl rfl,
           idle_eq_or_far := Or.inl ⟨rfl, rfl, rfl, rfl⟩, wake_eq := hwake0,
@@ -935,7 +935,7 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
       exact ⟨{ row1 with now := now1 }, rfl,
         { pres := ⟨hst1.pres.state, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl⟩
+            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _⟩
           owes_mono := id, ack_owed_mono := id, retx_eq_or_far := Or.inl rfl,
           ack_eq_or_owed := Or.inl rfl, persist_eq_or_far := Or.inl rfl,
           idle_eq_or_far := Or.inl ⟨rfl, rfl, rfl, rfl⟩, wake_eq := hst1.wake_eq,

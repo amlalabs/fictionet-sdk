@@ -127,7 +127,7 @@ private theorem tick_live_time_wait_before_arrival {B E : Type}
     exact ⟨{ row1 with now := now1 }, rfl,
       ⟨htw1, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl⟩, hntw1⟩
+       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _⟩, hntw1⟩
 
 private theorem arrive_row_with_reopen_spec {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -2663,7 +2663,15 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
           by rw [newSettings]; exact oldSlot.2.2.2.2.2.2.2.2.2.2.1,
           by rw [newSettings]; exact oldSlot.2.2.2.2.2.2.2.2.2.2.2.1,
           by rw [hdl_proto]; exact hRows.all_syns_ws nmId hrmi.in_names inc hinc_mem,
-          by rw [hdl_proto]; exact hrmi.path_room, htp02.state⟩
+          by rw [hdl_proto]; exact hrmi.path_room, htp02.state,
+          by rw [sendKept, unaMax],
+          by rw [sendKept, sendNext, unaMax],
+          by rw [recvKept]; exact hrecv_fin,
+          (htp02.ack_inactive.mpr (reopen_ack_inactive seg hcan)).1,
+          by rw [hdl_proto, recvKept]; exact (hrmi.ack_allowance_sync h4t oldNotSynSent).1,
+          by rw [hdl_proto, recvKept]; exact (hrmi.ack_allowance_sync h4t oldNotSynSent).2.1,
+          by rw [hdl_proto]; exact htp02.probes_le.trans (hrmi.alive_sync h4t).1,
+          ?_⟩
         · rw [hdl_proto, recvKept, hOldAgreed]
           exact ⟨rs, hrs, next, fin, receiveState_queued_empty_of_finDone oldEvents hrs fin,
             peerFin, covered, remaining⟩
@@ -2677,6 +2685,15 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
           obtain ⟨recent, lastAck, atTime, idle, lower, window⟩ := records tc read
           exact ⟨recent, lastAck, atTime, fun expired =>
             Nat.lt_of_lt_of_le (idle expired) (Nat.sub_le_sub_right oldClock _), lower, window⟩
+        · have karnKept : row2.incarnation.karn = row.incarnation.karn := htp02.karn
+          rw [karnKept]
+          by_contra active
+          have rawActive : row.karn.active = true := Bool.eq_true_of_not_eq_false active
+          have bounds := (hrmi.karn_sync h4t).1 rawActive
+          change row.incarnation.send.una.val < row.incarnation.karn.seq.val ∧
+            row.incarnation.karn.seq.val ≤ row.incarnation.send.max.val ∧ _ at bounds
+          rw [unaMax] at bounds
+          exact (Nat.not_lt_of_ge bounds.2.1) bounds.1
       · rw [hcs'_ne _ hne_n]
         exact hRows.reopen_saved_sync j r' c0 hact0 hftw'
   -- Prove `NotBeforeInv` on `s'`, `cs'`, `l'`
