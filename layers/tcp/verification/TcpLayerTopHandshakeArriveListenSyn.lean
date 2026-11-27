@@ -3519,6 +3519,79 @@ theorem listener_slot_inv_after_zero_mss
     rw [shape, layout] at h
     cases h
 
+/-- Install the actually restored listener in the same record after the
+host reply is recorded. -/
+theorem replace_listener_after_zero_mss
+    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {host next : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
+    {slot : Usize} {row accepted restored listener : conn.Conn Bf Rn}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ends : conn.Ends}
+    {eff : U64} {offset : U32} {mask : U8}
+    (rel : TcpTopRel mem laws config key host log events)
+    (selected : SlotSome mem host slot row) (listening : row.state = .Listen)
+    (port : ends.local_port = row.ends.local_port) (clock : host.clock = eff)
+    (accepts : user.Conn.accept_syn
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      { row with now := eff } decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
+      sg ends eff = ok accepted)
+    (restore : arrive.Conn.listen_again
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := offset } } = ok restored)
+    (shape : listener = { restored with incarnation.cold_mask := mask, changed := true })
+    (cold : ColdMaskSound listener) (clear : (mask.val &&& conn.COLD_DEFERRED.val) = 0)
+    (update : TcpLayerTopTimersTickFrame.SlotUpdate mem host next slot listener)
+    (reports : next.reports_owed = host.reports_owed) (advice : next.advice_owed = host.advice_owed) :
+    TcpTopRel mem laws config key next log events := by
+  let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
+  let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
+  let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
+  let eM := mem.coreconvertAsMutSelf_RunsSliceRunInst
+  obtain ⟨cs, reads, rows, notBefore, due⟩ := rel.witness
+  have slotFacts := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue
+    rows notBefore due selected
+  have newFacts := listener_slot_inv_after_zero_mss rows notBefore selected listening port clock
+    accepts restore shape cold slotFacts
+  obtain ⟨actual, actualRun, _, generation, endpoints, bound, _, _, _, _, _, _, reset, report, _⟩ :=
+    accept_syn_spec bR bM eR eM (bufLaw laws) { row with now := eff } decoded.options.mss
+      decoded.options.window_scale decoded.options.sack_permitted sg ends eff
+  rw [accepts] at actualRun
+  obtain rfl := ok_inj actualRun
+  obtain ⟨initial, _, settings, _⟩ := accept_syn_with_estimator_spec
+    bR bM eR eM (bufLaw laws) { row with now := eff } accepted decoded.options.mss
+      decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, opened, _⟩ := initial
+  obtain ⟨_, actual, _, actualRestore, layout, _, _, _, _⟩ :=
+    TcpLayerTopTimersTickRto.listen_again_spec bR bM eR eM
+      { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := offset } }
+  rw [restore] at actualRestore
+  obtain rfl := ok_inj actualRestore
+  have state : listener.state = .Listen := by rw [shape, layout]
+  have newGen : listener.generation = row.generation := by rw [shape, layout]; exact generation
+  have newBound : listener.bound = row.bound := by rw [shape, layout]; exact bound
+  have newPort : listener.ends.local_port = row.ends.local_port := by
+    rw [shape, layout]
+    exact (congrArg conn.Ends.local_port endpoints).trans port
+  have newReset : listener.reset = row.reset := by rw [shape, layout]; exact reset
+  have newReports : listener.reports = row.reports := by rw [shape, layout]; exact report
+  have newPending : rowPendingReports listener = rowPendingReports row := by
+    unfold rowPendingReports
+    rw [newReports]
+  have noTuple : ¬ HasFourTuple listener.state := by rw [state]; exact id
+  refine (TcpLayerTopTimersTickFrame.rel_of_slot_update_observed_with_records
+    rel reads rows notBefore due selected update (fun h => reports.trans h) (fun h => advice.trans h)
+    newGen (fun h => (noTuple h).elim) (fun _ => newPort) newBound
+    (state.trans listening.symm) newReset (congrArg conn.Reports.pending newReports)
+    newPending (fun h => ?_) (fun inc matched => ?_) (fun _ => ?_)).1
+  · change (listener.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 at h
+    rw [shape] at h
+    exact (h clear).elim
+  · exact rowMatchesInc_listener_replacement matched listening state newBound newPort
+      (by rw [shape, layout]; exact settings) (by rw [shape, layout]; exact opened)
+  · simpa only [update.clock, reports, advice] using newFacts
+
 /-- Lift the accepted listener branch from the actual datagram, decoder and row lookup. -/
 theorem arrive_transport_listen_syn_decoded
     {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
