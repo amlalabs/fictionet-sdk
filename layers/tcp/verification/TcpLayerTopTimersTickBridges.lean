@@ -106,18 +106,27 @@ private theorem r2_reportR1_step {Secret M : Type}
 
 private theorem r2_cond_snoc_r1 {M : Type} (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (t : Nat)
-    (noDeferred : deferredRtoOrigin a tr = none) :
+    (wirePosition : ∀ y, earliestRtoPosition a tr = some y →
+      earliestOutstanding a (proj tr) = some y) :
     let tr1 := tr ++ [.negativeAdvice t, .report t .excessiveRetransmission]
     userTimeoutExpiredAt a tr1 t = userTimeoutExpiredAt a tr t ∧
     (∀ kind, (kind = .r2Timeout ∨ kind = .r2ToListen) →
       TimerCloseCond cfg a tr t kind →
       TimerCloseCond cfg a tr1 t kind) := by
   let trAdvice := tr ++ [Entry.negativeAdvice t]
-  have noDeferredAdvice : deferredRtoOrigin a trAdvice = none :=
-    (deferredRtoOrigin_snoc_metadata a tr (.negativeAdvice t)
+  have adviceOrigin : deferredRtoOrigin a trAdvice = deferredRtoOrigin a tr :=
+    deferredRtoOrigin_snoc_metadata a tr (.negativeAdvice t)
       ⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h),
         (fun _ h => by cases h), (fun _ h => by cases h)⟩
-      (fun _ _ _ h => by cases h) (fun _ _ h => by cases h)).trans noDeferred
+      (fun _ _ _ h => by cases h) (fun _ _ h => by cases h)
+  have adviceProjection : proj trAdvice = proj tr :=
+    TcpLayerTopTimersTickCloseR2Rfc.proj_snoc_negAdv tr t
+  have wireAdvice : ∀ y, earliestRtoPosition a trAdvice = some y →
+      earliestOutstanding a (proj trAdvice) = some y := by
+    intro y position
+    rw [earliestRtoPosition, adviceProjection, adviceOrigin, ← earliestRtoPosition] at position
+    rw [adviceProjection]
+    exact wirePosition y position
   have reportNonWire : IsNonWireTxRx (Entry.report (Message := M) t .excessiveRetransmission) :=
     ⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h),
       (fun _ h => by cases h), (fun _ h => by cases h)⟩
@@ -144,11 +153,11 @@ private theorem r2_cond_snoc_r1 {M : Type} (cfg : EndpointConfig) (a : Agreed)
     · change (tr ++ [Entry.negativeAdvice t])[tr.length]? = some (.received x m) at found
       rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self] at found
       cases found
-  obtain ⟨timeoutAdvice, closeAdvice⟩ := r2_cond_snoc_negAdv cfg a tr t noDeferred
+  obtain ⟨timeoutAdvice, closeAdvice⟩ := r2_cond_snoc_negAdv cfg a tr t wirePosition
   obtain ⟨timeoutReport, closeReport⟩ := r2_cond_snoc_metadata cfg a trAdvice t
     (.report t .excessiveRetransmission) reportProjection reportNonWire reportReaction
     (fun _ _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ h => by cases h)
-    (fun _ _ h => by cases h) (fun _ _ h => by cases h) noDeferredAdvice
+    (fun _ _ h => by cases h) (fun _ _ h => by cases h) wireAdvice
   dsimp only
   have entries : tr ++ [.negativeAdvice t, .report t .excessiveRetransmission] =
       trAdvice ++ [.report t .excessiveRetransmission] :=
@@ -225,7 +234,8 @@ theorem r2_r1_prefix_rfc {Secret M : Type}
     (hr1_cond : ∃ y, outstanding (sndState a (proj tr)) y = true ∧
       reached a tr y t (thresholds cfg a tr y).1 = true ∧
       probesAnswered a (proj tr) = false)
-    (noDeferred : deferredRtoOrigin a tr = none) :
+    (wirePosition : ∀ y, earliestRtoPosition a tr = some y →
+      earliestOutstanding a (proj tr) = some y) :
     let tr1 := tr ++ [.negativeAdvice t, .report t .excessiveRetransmission]
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened ∧
     NoPendingEndpointObligations cfg a tr1 reopened ∧
@@ -236,7 +246,7 @@ theorem r2_r1_prefix_rfc {Secret M : Type}
       TimerCloseCond cfg a tr t kind →
       TimerCloseCond cfg a tr1 t kind) := by
   have trace := r2_r1_prefix_trace cfgOf secret net tolPpm cfg a tr reopened t htr hno ht hr1_cond
-  have cond := r2_cond_snoc_r1 cfg a tr t noDeferred
+  have cond := r2_cond_snoc_r1 cfg a tr t wirePosition
   exact ⟨trace.1, trace.2.1, trace.2.2.1, trace.2.2.2, cond.1, cond.2⟩
 
 /-! ## 2. `idle_due_true_far_rfc` -/

@@ -229,6 +229,15 @@ theorem snoc_timerExpired_reached {M : Type} (a : Agreed)
   | timeouts _ | timeoutsAndElapsed _ _ => rfl
   | both left right hl hr => rw [reached_both, hl, hr]; rfl
 
+/-- While a position is outstanding on the wire, it is also the position
+observed by the retransmission timer. -/
+theorem wirePosition_of_earliestOutstanding {M : Type} (a : Agreed)
+    (tr : List (Entry M)) {y : UInt32} (wire : earliestOutstanding a (proj tr) = some y) :
+    ∀ selected, earliestRtoPosition a tr = some selected →
+      earliestOutstanding a (proj tr) = some selected := by
+  intro selected position
+  simpa only [earliestRtoPosition, wire, Option.some_or] using position
+
 theorem r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (t : Nat) (e : Entry M)
     (hproj : proj (tr ++ [e]) = proj tr) (hnt : IsNonWireTxRx e)
@@ -239,7 +248,8 @@ theorem r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Agreed)
     (hnExp : ∀ te, e ≠ .timerExpired te)
     (hnR2 : ∀ t r, e ≠ .user t (.setR2 r))
     (hnUt : ∀ t ms, e ≠ .user t (.setUserTimeout ms))
-    (noDeferred : deferredRtoOrigin a tr = none) :
+    (wirePosition : ∀ y, earliestRtoPosition a tr = some y →
+      earliestOutstanding a (proj tr) = some y) :
     userTimeoutExpiredAt a (tr ++ [e]) t = userTimeoutExpiredAt a tr t ∧
     (∀ kind, (kind = .r2Timeout ∨ kind = .r2ToListen) →
       TimerCloseCond cfg a tr t kind →
@@ -249,8 +259,7 @@ theorem r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Agreed)
   have hr2_trans : TimerCloseCond cfg a tr t .r2Timeout →
       TimerCloseCond cfg a (tr ++ [e]) t .r2Timeout := by
     intro ⟨hutf, ⟨y, r2, hpa, heo, hth2, hr2, hsyn⟩, hece⟩
-    have physical : earliestOutstanding a (proj tr) = some y := by
-      simpa [earliestRtoPosition, noDeferred] using heo
+    have physical := wirePosition y heo
     have hout := TcpLayerTopTimersUserTimeout.outstanding_of_earliestOutstanding physical
     have houtNext : outstanding (sndState a (proj (tr ++ [e]))) y = true := by
       rwa [hproj]
@@ -280,7 +289,8 @@ theorem r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Agreed)
 /-- The R2 close conditions at `t` survive `.negativeAdvice t`. -/
 theorem r2_cond_snoc_negAdv {M : Type} (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (t : Nat)
-    (noDeferred : deferredRtoOrigin a tr = none) :
+    (wirePosition : ∀ y, earliestRtoPosition a tr = some y →
+      earliestOutstanding a (proj tr) = some y) :
     userTimeoutExpiredAt a (tr ++ [.negativeAdvice t]) t = userTimeoutExpiredAt a tr t ∧
     (∀ kind, (kind = .r2Timeout ∨ kind = .r2ToListen) →
       TimerCloseCond cfg a tr t kind →
@@ -291,7 +301,7 @@ theorem r2_cond_snoc_negAdv {M : Type} (cfg : EndpointConfig) (a : Agreed)
       (.negativeAdvice t) rfl (List.getElem?_eq_some_iff.mp found).1)
     (fun _ _ _ h => by cases h) (fun _ _ h => by cases h)
     (fun _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ h => by cases h)
-    noDeferred
+    wirePosition
 
 /-- **Negative advice alone before the R2 close.** The endpoint log grown by
 `.negativeAdvice t` keeps `EndpointTraceUntimed` and `NoPendingEndpointObligations`,
@@ -304,7 +314,8 @@ theorem r2_negAdv_rfc {Secret M : Type}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ y ∈ tr, y.time ≤ t)
-    (noDeferred : deferredRtoOrigin a tr = none) :
+    (wirePosition : ∀ y, earliestRtoPosition a tr = some y →
+      earliestOutstanding a (proj tr) = some y) :
     let tr1 := tr ++ [.negativeAdvice t]
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened ∧
     NoPendingEndpointObligations cfg a tr1 reopened ∧
@@ -321,7 +332,7 @@ theorem r2_negAdv_rfc {Secret M : Type}
       .negativeAdvice htr hno ht (fun h => by cases h)
       (by dsimp only [TimerAuxEntry.toEntry]; rw [hproj]; exact hvalid0) trivial trivial
   dsimp only [TimerAuxEntry.toEntry] at htr1 hno1
-  obtain ⟨hut, hcond⟩ := r2_cond_snoc_negAdv cfg a tr t noDeferred
+  obtain ⟨hut, hcond⟩ := r2_cond_snoc_negAdv cfg a tr t wirePosition
   refine ⟨htr1, hno1, hproj, fun y hy => ?_, hut, hcond⟩
   rw [List.mem_append, List.mem_singleton] at hy
   rcases hy with h | rfl
