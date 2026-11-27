@@ -323,9 +323,9 @@ theorem runs_clear_spec {E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run))
     (eM : core.convert.AsMut E (Slice assemble.Run))
     (lw : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (lo hi : Nat) :
-    assemble.Runs.clear eR eM r = ok { r with len := 0#usize } ∧
-    TcpLayerSackInv.RunsInv lw { r with len := 0#usize } lo hi :=
-  ⟨rfl, TcpLayerSackInv.runs_clear_inv lw r { r with len := 0#usize } lo hi rfl⟩
+    assemble.Runs.clear eR eM r = ok { r with len := 0#usize, dropped := 0#u64 } ∧
+    TcpLayerSackInv.RunsInv lw { r with len := 0#usize, dropped := 0#u64 } lo hi :=
+  ⟨rfl, TcpLayerSackInv.runs_clear_inv lw r { r with len := 0#usize, dropped := 0#u64 } lo hi rfl⟩
 
 /-! ## 3. The empty reopen state and `arrive.Conn.close_row`. -/
 
@@ -975,8 +975,8 @@ theorem idle_due_spec {B E : Type}
             incarnation.retrans.first_handoff := .None,
             send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize },
             recv_buffer := { row.recv_buffer with start := 0#usize, len := 0#usize },
-            early := { row.early with len := 0#usize },
-            sacked := { row.sacked with len := 0#usize },
+            early := { row.early with len := 0#usize, dropped := 0#u64 },
+            sacked := { row.sacked with len := 0#usize, dropped := 0#u64 },
             reports := { row.reports with
               close := if row.incarnation.send.una.val < row.incarnation.send.max.val
                 then conn.CloseReport.UserTimeout else conn.CloseReport.Aborted,
@@ -1081,8 +1081,8 @@ theorem idle_due_spec {B E : Type}
               incarnation.retrans.first_handoff := .None,
               send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize },
               recv_buffer := { row.recv_buffer with start := 0#usize, len := 0#usize },
-              early := { row.early with len := 0#usize },
-              sacked := { row.sacked with len := 0#usize },
+              early := { row.early with len := 0#usize, dropped := 0#u64 },
+              sacked := { row.sacked with len := 0#usize, dropped := 0#u64 },
               reports := { row.reports with
                 close := if row.incarnation.send.una.val < row.incarnation.send.max.val
                   then conn.CloseReport.UserTimeout else conn.CloseReport.Aborted,
@@ -1150,9 +1150,9 @@ theorem idle_due_spec {B E : Type}
       { row with
         send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize },
         recv_buffer := { row.recv_buffer with start := 0#usize, len := 0#usize },
-        early := { row.early with len := 0#usize },
+        early := { row.early with len := 0#usize, dropped := 0#u64 },
         reports := { row.reports with close := cr, pending := true },
-        sacked := { row.sacked with len := 0#usize } }
+        sacked := { row.sacked with len := 0#usize, dropped := 0#u64 } }
     obtain ⟨rs, row', hrs_eq, hcl_eq, hrow'_eq, _, _, _, _⟩ := close_row_spec bR bM eR eM rowMid
     refine ⟨true, row', ?_, (fun _ => ⟨hpost, rs, hrs_eq, hrow'_eq⟩), (fun h => by cases h)⟩
     simp only [hdead, Bool.false_eq_true, ↓reduceIte, hcr_eq, bind_ok,
