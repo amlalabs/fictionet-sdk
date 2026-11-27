@@ -4230,6 +4230,41 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                           entries incPath.log ++ [.icmp t (tcpErroredOf e),
                             .wire (.pathMtuReduced t
                               (reported.val - TcpLayerTopRowPathNative.rowIpHeader row))]
+                        have pathRowAfterReduction (reported : U32)
+                            (written : PathMtuWrite row reduced reported.val
+                              (TcpLayerTopRowPathNative.rowIpHeader row) (TcpLayerTopRowPath.rowOptions row))
+                            (inc' : Inc Msg) (tail : List (Entry Msg))
+                            (logged : entries inc'.log = reductionLog reported ++ tail)
+                            (neutral : ∀ entry ∈ tail, ∀ time limit,
+                              entry ≠ .wire (.pathMtuReduced time limit) ∧
+                              entry ≠ .wire (.pathMtuConfirmed time limit)) :
+                            TcpLayerTopRowPath.RowPathCong row1 inc' := by
+                          have floor := path_mtu_preserves_floor
+                            mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                            mem.coreconvertAsMutSelf_BufferSliceU8Inst
+                            mem.coreconvertAsRefSelf_RunsSliceRunInst
+                            mem.coreconvertAsMutSelf_RunsSliceRunInst
+                            mtu qtl qihl path (pathCong.path_floor hft livePath)
+                          apply cappedPath inc'
+                          refine TcpLayerTopRowPathNative.RowPathCong.of_write pathCong written
+                            (by scalar_tac) (fun _ _ => floor) ?_
+                          intro rb key
+                          unfold TcpLayerTopRowPath.cfgPath
+                          change pathLimit _ (proj (entries inc'.log)) =
+                            min (pathLimit _ (proj (entries incPath.log)))
+                              (reported.val - TcpLayerTopRowPathNative.rowIpHeader row)
+                          rw [logged]
+                          simpa only [reductionLog, List.cons_append, List.nil_append, List.append_assoc] using
+                            TcpLayerTopRowPath.pathLimit_proj_append_reduced
+                              ((tcpLocalConfigOf rb key).pathVersion (TcpLayerTopRowPath.rowIpVersion row))
+                              (entries incPath.log) [.icmp t (tcpErroredOf e)] tail t
+                              (reported.val - TcpLayerTopRowPathNative.rowIpHeader row)
+                              (by
+                                intro entry member time limit
+                                rw [List.mem_singleton] at member
+                                subst entry
+                                constructor <;> intro incompatible <;> cases incompatible)
+                              neutral
                         have reducingTrace
                             (cut : min reduced.send_cold.path_mss.val pathCap <
                               min row.send_cold.path_mss.val pathCap) :
