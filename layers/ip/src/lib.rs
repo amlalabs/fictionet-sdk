@@ -1273,7 +1273,7 @@ impl<M: Memory> Host<M> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn header_for(&self, send: &Send) -> Sending<Frame<u32>, SendRefusal> {
-        let (len, most, hop) = match send.destination {
+        match send.destination {
             Address::V4(d) => {
                 let Address::V4(s) = send.source else {
                     return Sending::Never(SendRefusal::Arguments);
@@ -1299,37 +1299,57 @@ impl<M: Memory> Host<M> {
                     return Sending::Never(SendRefusal::Arguments);
                 }
                 let hop = if init_src {
-                    self.next_hop4_for(source, destination, send.tos)
+                    self.next_hop4_for_at(source, destination, send.tos, self.now)
                 } else if let Some(nh) = self.last4.1
                     && self.last4.0 == destination
                 {
-                    Some(Address::v4(nh))
+                    Some(nh)
                 } else {
-                    self.next_hop4_for(source, destination, send.tos)
+                    self.next_hop4_for_at(source, destination, send.tos, self.now)
                 };
-                (v4::HEADER, self.payload_max4(destination), hop)
+                let hop = match hop {
+                    Some(nh) => Some(Address::v4(nh)),
+                    None => None,
+                };
+                header_to(send, v4::HEADER, self.payload_max4(destination), hop)
             }
             Address::V6(d) => match self.hop6_for(send, u128::from_be_bytes(d)) {
-                Ok(hop) => (v6::HEADER, self.payload_max.1, hop),
-                Err(answer) => return answer,
+                Ok(hop) => header_to(send, v6::HEADER, self.payload_max.1, hop),
+                Err(answer) => answer,
             },
-        };
-        let Some(next_hop) = hop else {
-            return Sending::Never(SendRefusal::NoRoute);
-        };
-        if send.payload > most {
-            return Sending::Never(SendRefusal::TooLarge);
         }
-        Sending::Now(Header {
-            len,
-            requested: Frame {
-                next_hop,
-                bytes: length(len) + send.payload,
-                tos: send.tos,
-            },
-            least: 0,
-        })
     }
+}
+
+/// The header of `send`'s unit, `len` octets long, to the next hop `hop`
+/// on a path whose datagrams carry at most `most` payload octets: Never
+/// for no route or a longer payload.
+#[allow(
+    clippy::inline_always,
+    reason = "inlined into each family's arm, the hop goes to the frame from registers"
+)]
+#[cfg_attr(not(feature = "small"), inline(always))]
+const fn header_to(
+    send: &Send,
+    len: usize,
+    most: u32,
+    hop: Option<Address>,
+) -> Sending<Frame<u32>, SendRefusal> {
+    let Some(next_hop) = hop else {
+        return Sending::Never(SendRefusal::NoRoute);
+    };
+    if send.payload > most {
+        return Sending::Never(SendRefusal::TooLarge);
+    }
+    Sending::Now(Header {
+        len,
+        requested: Frame {
+            next_hop,
+            bytes: length(len) + send.payload,
+            tos: send.tos,
+        },
+        least: 0,
+    })
 }
 
 /// The IP layer: the host's state, and the datagrams in reassembly, in
