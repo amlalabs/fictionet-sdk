@@ -36,7 +36,7 @@ def nd.cache_is_router_in_loop
       match entry.entry.router with
       | nd.IsRouter.No => ok false
       | nd.IsRouter.Yes => ok true
-    if (entry.address = address) && b
+    if ((entry.address = address) && (¬ entry.failed)) && b
     then ok true
     else
       let at1 ← «at» + 1#usize
