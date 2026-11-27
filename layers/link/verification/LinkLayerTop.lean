@@ -1548,13 +1548,25 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
                 · simp only [hxa, ↓reduceIte]; exact hmatch x act' hx.1
           | reachable | stale | delay =>
             exact hfrom_same (by simp [r, hc0, hr0, _root_.Link.Nd.Host.nudStep])
-    exact ⟨hm_false m hm, hnud_both.1, by cases ev <;> exact hnd_own, hnud_both.2⟩
+    by_cases hfull : (r.2.contains .addressUnreachable &&
+        c.maxOwedUp.any (· ≤ q.nd.owedUp.length)) = true
+    · simp only [r] at hfull
+      simp only [_root_.Link.Calls.NdState.applyNud, hfull, ↓reduceIte]
+      exact ⟨hm_false m hm, hnod, hnd_own, hmatch⟩
+    · simp only [r] at hfull
+      simp only [_root_.Link.Calls.NdState.applyNud, hfull, ↓reduceIte]
+      by_cases hfailed : r.2.contains .addressUnreachable = true
+      all_goals
+        simp only [r] at hfailed
+        simp only [hfailed, ↓reduceIte]
+        cases ev <;>
+          exact ⟨hm_false m hm, hnud_both.1, hnd_own, hnud_both.2⟩
   | resolve t0 a =>
     have ht0 : t0 = t := by
       rcases ht with h | h <;> simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at h
       exact h
     subst t0
-    obtain ⟨-, -, -, hca, -, -, -, m, hm, rfl⟩ := hstep
+    obtain ⟨-, -, -, hca, -, -, -, -, m, hm, rfl⟩ := hstep
     have hmatch' : OwedNsMatchesCache ({ (q.nd.setEntry t a (_root_.Link.Nd.Host.nudStep none (.send (q.nd.routers a).isSome)).1 false).act a (_root_.Link.Nd.Host.nudStep none (.send (q.nd.routers a).isSome)).2 with missedDeadline := m }) := by
       intro x act' hx
       simp only [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
