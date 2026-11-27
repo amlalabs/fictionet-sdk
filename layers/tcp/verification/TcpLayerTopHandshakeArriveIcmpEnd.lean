@@ -5514,8 +5514,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 rcases armed with ready | armed | far
                                 · exact Or.inl (readyAfter ready)
                                 · exact Or.inr (Or.inl (by rw [rowShape]; exact armed))
-                                · exact Or.inr (Or.inr (by rw [rowShape]; exact
-                                    Nat.le_trans far (Nat.add_le_add_right step.clk_le _)))
+                                · exact Or.inr (Or.inr (clockFloor far))
                               · rw [TcpLayerTopFrameHostDue.peerAckWindow_congr dueSend] at read
                                 rw [rowShape] at hasData
                                 obtain ⟨persist, retransmit⟩ :=
