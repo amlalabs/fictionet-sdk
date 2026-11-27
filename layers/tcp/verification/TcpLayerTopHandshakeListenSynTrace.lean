@@ -159,7 +159,9 @@ private theorem linked_resumed_proto_ne_nil {Secret M : Type}
         · simp [nextStart, hgl, toListen, hnot'] at hnext
         · by_cases reopen : x.d.action = .reopen <;>
             simp [nextStart, hgl, toListen, reopen] at hnext
-      | closed _ cause => cases cause <;> simp [nextStart, hgl, hnot'] at hnext
+      | closed _ cause =>
+        cases cause <;> simp [nextStart, hgl, hnot'] at hnext
+        split at hnext <;> cases hnext
       | _ => simp [nextStart, hgl] at hnext
   obtain ⟨-, hfol_start, hm1⟩ := hfol1
   rw [show b.toConn.start = .reopened from hb_reop] at hfol_start hm1
@@ -207,7 +209,7 @@ private theorem linked_resumed_proto_ne_nil {Secret M : Type}
     unfold Conn.proto Conn.log at hinc_nil
     rw [entries_append_ev, proj_append_entry, List.append_eq_nil_iff] at hinc_nil
     exact hinc_nil.1
-  rw [hcar_inc, proj_dropLast_of_getLast_received hgl_prev] at h1
+  rw [hcar_inc, resumeCarried_proj, proj_dropLast_of_getLast_received hgl_prev] at h1
   exact hpre_ne h1
 
 theorem inc_start_fresh_or_listen {Secret M : Type}
@@ -245,7 +247,7 @@ theorem inc_start_fresh_or_listen {Secret M : Type}
           obtain ⟨_, y, m, -, hcar⟩ := hm
           exact absurd hproto (by
             unfold Conn.proto Conn.log
-            rw [hcar, List.cons_append, entries, proj, List.filterMap_cons]
+            rw [hcar, Uniq.entries_append, Uniq.proj_append, reopenCarried_proj]
             simp [Entry.event?])
         | resumed =>
           obtain ⟨-, -, hm⟩ := hl.1
@@ -266,7 +268,7 @@ theorem inc_start_fresh_or_listen {Secret M : Type}
             obtain ⟨_, y, m, -, hcar⟩ := hm
             exact absurd hproto (by
               unfold Conn.proto Conn.log
-              rw [hcar, List.cons_append, entries, proj, List.filterMap_cons]
+              rw [hcar, Uniq.entries_append, Uniq.proj_append, reopenCarried_proj]
               simp [Entry.event?])
           | resumed =>
             exfalso
