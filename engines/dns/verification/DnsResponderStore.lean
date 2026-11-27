@@ -1,5 +1,6 @@
 import DnsResponderLift
 import DnsEncFlat
+import DnsResponderEncodable
 import DnsResponderNewBound
 
 /-! # The responder's store invariant
@@ -30,7 +31,7 @@ import DnsResponderNewBound
 
 `new_good`, `add_zone_good`, `add_record_good` and `block_good` prove that
 `Server::new` establishes it and every store call keeps it (`store_good` is
-`AnswerContracts.store`), given `EncodableSound`. `add_zone` runs `add_record`
+`AnswerContracts.store`), with `encodableSound` for `Server::encodable`. `add_zone` runs `add_record`
 on a zone that has its SOA RR but not yet its apex NS RRs; `StoreGoodW` is the
 invariant short of that zone's apex NS RRs, and the proofs of the calls are
 made for it. -/
@@ -3299,8 +3300,8 @@ variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
 
 /-- What the store needs of `Server::encodable`: it writes only the stage, in
 place, and the scratch; and what it accepts is RDATA the spec decodes, its
-octets as the encoder writes them. The codec's proofs (`DnsEncoder.emitter_rfc`)
-give the converse direction only; see the board, QUESTION 2. -/
+octets as the encoder writes them, when the owner is a valid name in line.
+`encodableSound` proves it. -/
 def EncodableSound : Prop :=
   ∀ (s s' : responder.Server M Z R B O S X) (owner owner_len : Usize) (kind cls : U16)
     (data data_len : Usize) (b : Bool),
@@ -3309,9 +3310,19 @@ def EncodableSound : Prop :=
       ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st →
         ∃ st', MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref t = ok st' ∧ st'.length = st.length) ∧
     (b = true → data.val + data_len.val ≤ (octetsOf MI s).length →
+      ∀ n : Dns.Name, n.Valid → owner_len.val = n.flat.length →
+      Dns.slice (octetsOf MI s) owner.val owner_len.val = n.flat →
+      owner.val + owner_len.val ≤ (octetsOf MI s).length →
+      (octetsOf MI s).length + 32 ≤ Usize.max →
       ∃ rd tbl, Dns.decodeRData (octetsOf MI s) false [] (Dns.rdataFormat kind.val cls.val) data.val
           (data.val + data_len.val) = .ok (rd, tbl) ∧
         Dns.slice (octetsOf MI s) data.val data_len.val = Dns.flatRData rd ∧ data_len.val < 2 ^ 16)
+
+/-- `Server::encodable` meets `EncodableSound` (`DnsResponderEncodable.encodable_spec`). -/
+theorem encodableSound (hlaw : DnsResponderArena.MemoryLawful MI) : EncodableSound MI :=
+  fun s s' owner owner_len kind cls data data_len b h =>
+    have hs := DnsResponderEncodable.encodable_spec MI hlaw s s' owner owner_len kind cls data data_len b h
+    ⟨hs.1, fun hb _ => hs.2 hb⟩
 
 /-- What a refused call leaves as it was: every arena but the octets past
 the mark and the stage's contents, every count, and the configuration. -/
@@ -3560,8 +3571,8 @@ theorem residual_err {T : Type} (e : responder.Refusal) (r1 : core.result.Result
   exact h.symm
 
 /-- `add_record` keeps the invariant, the zone `w` names short of its apex NS
-RRs included, given what `encodable` does (`EncodableSound`). -/
-theorem add_record_goodW (hlaw : DnsResponderArena.MemoryLawful MI) (hE : EncodableSound MI)
+RRs included. -/
+theorem add_record_goodW (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {s s' : responder.Server M Z R B O S X} {w : Option Nat}
     (hg : StoreGoodW MI w config s)
     (zone : Usize) (rec : responder.store.Data) (res : core.result.Result Unit responder.Refusal)
@@ -3678,7 +3689,7 @@ theorem add_record_goodW (hlaw : DnsResponderArena.MemoryLawful MI) (hE : Encoda
     hsa2, hsec2, hzrr2, hd2, hzs2, hrr2, hbs2, hzo2, hshape2, hlen2⟩ := two_appends MI hlaw hg rec.owner rec.data
       at1 at2 ha1 ha2
   obtain ⟨⟨b1, s3⟩, he, h⟩ := bind_eq_ok h
-  obtain ⟨⟨t3, sc, hs3, hst⟩, hdec⟩ := hE _ _ _ _ _ _ _ _ _ he
+  obtain ⟨⟨t3, sc, hs3, hst⟩, hdec⟩ := encodableSound MI hlaw _ _ _ _ _ _ _ _ _ he
   have hg3 : StoreGoodW MI w config s3 := by
     rw [hs3]; exact StoreGoodW.frame MI hg2 t3 s2.arenas.sections sc hst (fun rs h => ⟨rs, h, rfl⟩)
   cases b1 with
@@ -3728,7 +3739,17 @@ theorem add_record_goodW (hlaw : DnsResponderArena.MemoryLawful MI) (hE : Encoda
   -- the RDATA the encoder accepted, and the new row
   have hdl : at2.val + rec.data.length ≤ (octetsOf MI s2).length := by
     have := hlim2; rw [hn2] at this; rw [hat2]; omega
-  obtain ⟨rd, tbl, hdec1, hfl1, hrdl⟩ := hdec rfl (by simpa using hdl)
+  have hownl : rec.owner.length = n.flat.length := by
+    have := congrArg List.length hf.flat; simpa [wireOf] using this
+  have hosl : Dns.slice (octetsOf MI s2) at1.val (Slice.len rec.owner).val = n.flat := by
+    rw [hat1, ← hf.flat]; simpa using hsl1
+  have hob : at1.val + (Slice.len rec.owner).val ≤ (octetsOf MI s2).length := by
+    have := hlim2; rw [hn2] at this; rw [hat1]; simp only [Slice.len_val]; omega
+  have hom : (octetsOf MI s2).length + 32 ≤ Usize.max := by
+    obtain ⟨sec, st, -, -, -, -, hle, hmax⟩ := hg2.sizes.arenas
+    omega
+  obtain ⟨rd, tbl, hdec1, hfl1, hrdl⟩ := hdec rfl (by simpa using hdl) n hf.valid
+    (by simpa using hownl) hosl hob hom
   have ho3 : octetsOf MI s3 = octetsOf MI s2 := by rw [hs3]; rfl
   have hol3 : s3.octets_len = s2.octets_len := by rw [hs3]
   have hzs3 : DnsResponderRun.zoneRows MI s3 = DnsResponderRun.zoneRows MI s := by
@@ -3746,8 +3767,6 @@ theorem add_record_goodW (hlaw : DnsResponderArena.MemoryLawful MI) (hE : Encoda
   set zr := (DnsResponderRun.zoneRows MI s)[zone.val]'hzl with hzrdef
   set row1 : responder.RecordRow := { zone := zone, owner := at1, owner_len := Slice.len rec.owner, kind := rec.kind, «class» := zr.class, ttl := rec.ttl, data := at2, data_len := Slice.len rec.data } with hrow1
   set x1 : Dns.RR := ⟨n, fin16 rec.kind, fin16 zr.class, fin32 rec.ttl, rd⟩ with hx1
-  have hownl : rec.owner.length = n.flat.length := by
-    have := congrArg List.length hf.flat; simpa [wireOf] using this
   have hrowok : RowOk (octetsOf MI s3) s3.octets_len.val (DnsResponderRun.zoneRows MI s3) row1 x1 := by
     rw [ho3, hol3, hzs3]
     refine new_rowOk row1 n rd tbl hf.valid ?_ (by show (Slice.len rec.owner).val = _; simpa using hownl)
@@ -3967,13 +3986,12 @@ theorem add_record_goodW (hlaw : DnsResponderArena.MemoryLawful MI) (hE : Encoda
   rw [hzrr5 zone.val]; exact List.mem_append_left _ hx4
 
 
-/-- `add_record` keeps the invariant, given what `encodable` does
-(`EncodableSound`). -/
-theorem add_record_good (hlaw : DnsResponderArena.MemoryLawful MI) (hE : EncodableSound MI)
+/-- `add_record` keeps the invariant. -/
+theorem add_record_good (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {s s' : responder.Server M Z R B O S X} (hg : StoreGood MI config s)
     (zone : Usize) (rec : responder.store.Data) (res : core.result.Result Unit responder.Refusal)
     (h : responder.store.Server.add_record MI s zone rec = ok (res, s')) : StoreGood MI config s' :=
-  StoreGood.ofW MI (add_record_goodW MI hlaw hE (hg.toW MI none) zone rec res h).1
+  StoreGood.ofW MI (add_record_goodW MI hlaw (hg.toW MI none) zone rec res h).1
     (fun _ _ h => by cases h)
 end AddRecord
 
@@ -4199,12 +4217,13 @@ structure ZoneRowsOut (s s1 : responder.Server M Z R B O S X) (z : Usize) (origi
 
 /-- `zone_rows`: refused, nothing read changed once the mark goes back;
 accepted, `ZoneRowsOut`. -/
-theorem zone_rows_spec (hlaw : DnsResponderArena.MemoryLawful MI) (hE : EncodableSound MI)
+theorem zone_rows_spec (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {s s1 : responder.Server M Z R B O S X} {w : Option Nat}
     (hg : StoreGoodW MI w config s) (z : Usize) (origin : Slice U8) (cls : U16) (soa_ttl : U32)
     (soa : Slice U8) (res : core.result.Result Unit responder.Refusal)
     (hz : z.val < (listOf MI.coreconvertAsRefSelf_ZonesSliceZoneRowInst s.arenas.zones).length)
     (hr : s.records_len.val < (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s.arenas.records).length)
+    (on : Dns.Name) (hv : on.Valid) (hx : wireOf origin.val = on.flat)
     (h : responder.store.Server.zone_rows MI s z origin cls soa_ttl soa = ok (res, s1)) :
     (∀ e, res = .Err e → Kept MI s { s1 with octets_len := s.octets_len }) ∧
     (res = .Ok () → ∃ dat, ZoneRowsOut MI s s1 z origin cls soa_ttl soa dat) := by
@@ -4244,7 +4263,7 @@ theorem zone_rows_spec (hlaw : DnsResponderArena.MemoryLawful MI) (hE : Encodabl
   obtain ⟨hg2, hat1, hat2, hn2, hf12, hsl1, hsl2, hlim2, hzl2, hrl2, hcf2', hza2, hra2, hba2, hbl2,
     hsa2, hsec2, -, -, -, -, -, -, hshape2, hlen2⟩ := two_appends MI hlaw hg origin soa at1 at2 ha1 ha2
   obtain ⟨⟨b1, sC⟩, he, h⟩ := bind_eq_ok h
-  obtain ⟨⟨t3, sc, hs3, hst⟩, hdec⟩ := hE _ _ _ _ _ _ _ _ _ he
+  obtain ⟨⟨t3, sc, hs3, hst⟩, hdec⟩ := encodableSound MI hlaw _ _ _ _ _ _ _ _ _ he
   cases b1 with
   | false =>
     change ok (core.result.Result.Err responder.Refusal.Data, sC) = ok (res, s1) at h
@@ -4307,7 +4326,17 @@ theorem zone_rows_spec (hlaw : DnsResponderArena.MemoryLawful MI) (hE : Encodabl
       octetsOf MI sB := hoC
   have hdl : at2.val + soa.length ≤ (octetsOf MI sB).length := by
     have := hlim2; rw [hn2] at this; rw [hat2]; omega
-  obtain ⟨rd, tbl, hdec1, hfl1, hrdl⟩ := hdec rfl (by simpa using hdl)
+  have hownl : origin.length = on.flat.length := by
+    have := congrArg List.length hx; simpa [wireOf] using this
+  have hosl : Dns.slice (octetsOf MI sB) at1.val (Slice.len origin).val = on.flat := by
+    rw [hat1, ← hx]; simpa using hsl1
+  have hob : at1.val + (Slice.len origin).val ≤ (octetsOf MI sB).length := by
+    have := hlim2; rw [hn2] at this; rw [hat1]; simp only [Slice.len_val]; omega
+  have hom : (octetsOf MI sB).length + 32 ≤ Usize.max := by
+    obtain ⟨sec, st, -, -, -, -, hle, hmax⟩ := hg2.sizes.arenas
+    omega
+  obtain ⟨rd, tbl, hdec1, hfl1, hrdl⟩ := hdec rfl (by simpa using hdl) on hv
+    (by simpa using hownl) hosl hob hom
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, hat2, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · show sC.zones_len = s.zones_len; rw [hs3]; exact hzl2
   · show sC.records_len = s.records_len; exact hrlC
@@ -4863,9 +4892,8 @@ theorem good_of_kept {config : responder.Config} {s t : responder.Server M Z R B
   · rw [hk.records]
   · rw [hk.blocked]
 
-/-- `add_zone` keeps the invariant, given what `encodable` does
-(`EncodableSound`). -/
-theorem add_zone_good (hlaw : DnsResponderArena.MemoryLawful MI) (hE : EncodableSound MI)
+/-- `add_zone` keeps the invariant. -/
+theorem add_zone_good (hlaw : DnsResponderArena.MemoryLawful MI)
     {config : responder.Config} {s s' : responder.Server M Z R B O S X} (hg : StoreGood MI config s)
     (origin : Slice U8) (cls : U16) (soa_ttl : U32) (soa : Slice U8) (ns : responder.store.Data)
     (res : core.result.Result Usize responder.Refusal)
@@ -4954,8 +4982,8 @@ theorem add_zone_good (hlaw : DnsResponderArena.MemoryLawful MI) (hE : Encodable
     simp only [Slice.length] at this ⊢
     omega
   obtain ⟨⟨made, s1⟩, hzr, h⟩ := bind_eq_ok h
-  obtain ⟨hzerr, hzok⟩ := zone_rows_spec MI hlaw hE hgw s.zones_len origin cls soa_ttl soa made hzroom
-    hrroom hzr
+  obtain ⟨hzerr, hzok⟩ := zone_rows_spec MI hlaw hgw s.zones_len origin cls soa_ttl soa made hzroom
+    hrroom on hv hx hzr
   cases made with
   | Err why =>
     change ok (core.result.Result.Err why, { s1 with octets_len := s.octets_len }) = ok (res, s') at h
@@ -4984,7 +5012,7 @@ theorem add_zone_good (hlaw : DnsResponderArena.MemoryLawful MI) (hE : Encodable
   have hs2 : s2 = { s1' with records_len := ri, arenas := ra } := hm.symm
   rw [← hs2] at hg2 hkm2
   obtain ⟨⟨r1, s3⟩, har, h⟩ := bind_eq_ok h
-  obtain ⟨hg3, hout3⟩ := add_record_goodW MI hlaw hE hg2 s.zones_len ns r1 har
+  obtain ⟨hg3, hout3⟩ := add_record_goodW MI hlaw hg2 s.zones_len ns r1 har
   -- the zone rows and the origin of the new zone, through to `s3`
   have hzs3 : s3.arenas.zones = s1.arenas.zones := by
     rw [hout3.grows.zones, hkm2.zones]
@@ -5094,9 +5122,9 @@ end AddZone
 /-! ## The store calls of a run -/
 
 /-- Every store call of a run (`add_zone`, `add_record`, `block`) keeps the
-invariant (given `EncodableSound`). -/
+invariant. -/
 theorem called_good {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X}
-    (hlaw : DnsResponderArena.MemoryLawful MI) (hE : EncodableSound MI) {config : responder.Config}
+    (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
     {s s' : responder.Server M Z R B O S X} (hg : StoreGood MI config s) (c : Call) (a : Returned)
     (hc : Called MI s c a s') (hu : ∀ l r addrs q o k, c ≠ .udp l r addrs q o k)
     (ht : ∀ k st o b a', c ≠ .tcp k st o b a') : StoreGood MI config s' := by
@@ -5105,22 +5133,21 @@ theorem called_good {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X}
   | tcp k st o b a' => exact absurd rfl (ht k st o b a')
   | addZone o cl t so ns =>
     cases a <;> simp only [Called] at hc
-    exact add_zone_good MI hlaw hE hg o cl t so ns _ hc
+    exact add_zone_good MI hlaw hg o cl t so ns _ hc
   | addRecord zone rec =>
     cases a <;> simp only [Called] at hc
-    exact add_record_good MI hlaw hE hg zone rec _ hc
+    exact add_record_good MI hlaw hg zone rec _ hc
   | block nm =>
     cases a <;> simp only [Called] at hc
     exact block_good MI hlaw hg nm _ hc
 
-/-- `DnsResponderLift.AnswerContracts.store` for `StoreGood`, given
-`EncodableSound`. -/
-theorem store_good {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X}
-    (hE : EncodableSound MI) : DnsResponderArena.MemoryLawful MI → ∀ config s c a s',
+/-- `DnsResponderLift.AnswerContracts.store` for `StoreGood`. -/
+theorem store_good {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X} :
+    DnsResponderArena.MemoryLawful MI → ∀ config s c a s',
       StoreGood MI config s →
       (∀ l r addrs q o k, c ≠ .udp l r addrs q o k) → (∀ k st o b a', c ≠ .tcp k st o b a') →
       Called MI s c a s' → StoreGood MI config s' :=
-  fun hlaw _ _ c a _ hg hu ht hc => called_good hlaw hE hg c a hc hu ht
+  fun hlaw _ _ c a _ hg hu ht hc => called_good hlaw hg c a hc hu ht
 
 /-! ## What a row gives the encoder -/
 
