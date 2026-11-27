@@ -30,14 +30,15 @@ theorem K.write {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     (hsL : slot.val < L.val) (p' : Pending S A)
     (hsame : SameRow (s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)) p')
     (hl : s'.lookups = { s.lookups with rows := Aeneas.Std.Array.set s.lookups.rows slot p' })
-    (hnow : s'.now = s.now) (hq : s'.output = s.output) : K m tr s' := by
+    (hnow : s'.now = s.now) (hq : s'.output = s.output)
+    (hcfg : s'.config.retry_limit = s.config.retry_limit := by rfl) : K m tr s' := by
   obtain ⟨hi, hh⟩ := h
   obtain ⟨o, ho, hso, -, hrowAt⟩ := rowAt_slot _ _ hi.slots at_ slot hp.1 hp.2
   have hpl : (live s.lookups)[at_.val]? = some
       (s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)) := by
     rw [live_getElem? _ hi.slots, ite_eq_left_of_eq_true _ _ (eq_true hp.1), hrowAt,
       List.getElem?_eq_getElem]
-  refine ⟨Inv2.setRow hi (by rw [hl]; exact hi.slots) at_.val p' (fun p hp' => ?_) ?_ hnow hq,
+  refine ⟨Inv2.setRow hi (by rw [hl]; exact hi.slots) at_.val p' (fun p hp' => ?_) ?_ hnow hq hcfg,
     by rw [QHolds, hq]; exact hh⟩
   · rw [hpl] at hp'; cases hp'; exact hsame
   · rw [hl]
@@ -87,10 +88,15 @@ theorem Inv2.later {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     unfold recordOfServer
     rw [qsends_noq _ _ _ xs (hn xs hxs), qsends_noq _ _ _ xs (hn xs hxs)]
   refine ⟨h.slots, h.handles, h.begun, h.servers, h.queries, fun e he t' ht' => ?_,
-    fun xs hxs hh d => ?_, fun xs hxs p hp j hj hjc t0 ht0 => ?_⟩
+    fun xs hxs hh d => ?_, fun xs hxs p hp j hj hjc t0 ht0 => ?_,
+    fun xs hxs p hp j hj hjc => ?_, fun xs hxs p hp d' hd => ?_, h.sendsCap,
+    fun xs hxs hh d hnl => ?_⟩
   · have := h.clock e he t' ht'; simp only; omega
   · simp only; rw [hrec xs hxs]; exact h.backoff xs hxs hh d
   · simp only at ht0; rw [hrec xs hxs] at ht0; exact h.armed xs hxs p hp j hj hjc t0 ht0
+  · simp only; rw [hrec xs hxs]; exact h.counted xs hxs p hp j hj hjc
+  · simp only; rw [hrec xs hxs]; exact h.strays xs hxs p hp d' hd
+  · simp only; rw [hrec xs hxs]; exact h.capped xs hxs hh d hnl
 
 theorem expire_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (at_ : Usize) (h : J m tr s) (hat : at_.val < s.lookups.count.val) :
@@ -153,7 +159,7 @@ theorem advance_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     ⟨Inv2.later h.1 h.2.1 i hiv, h.2.1, h.2.2⟩
   obtain ⟨s2, hs2, hn2, he⟩ := advance_loop_J _ 0#usize _ hl hJ0
   simp only [loopFields, Prod.mk.injEq] at he
-  obtain ⟨rfl, -, -, -, -, -, rfl, -, rfl, rfl, rfl, -, -, -⟩ := he
+  obtain ⟨rfl, -, -, -, -, -, rfl, rfl, rfl, rfl, rfl, -, -, -⟩ := he
   refine ⟨?_, by simp only at hn2 ⊢; rw [hn2]; exact hiv⟩
   obtain ⟨hi2, hn, hq⟩ := hs2
   exact ⟨Inv2.frame hi2 hi2.slots rfl rfl (fun ys hys => ⟨ys, hys, rfl⟩), hn, hq⟩
@@ -228,11 +234,20 @@ theorem start_open_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
   intro s' h'
   unfold tick.Dns.start_open at h'
   ok_simp h'
-  obtain ⟨i, c, a, -, p, hp0, i1, -, p1, back, hmut, i2, -, h'⟩ := h'
+  obtain ⟨i, c, a, hica, p, hp0, i1, -, p1, back, hmut, i2, -, h'⟩ := h'
+  have hc : c = s.config := by
+    split at hica
+    · ok_simp hica
+      obtain ⟨_, -, _, -, _, -, hh⟩ := hica
+      simp only [Prod.mk.injEq] at hh
+      exact hh.2.1.symm
+    · simp only [ok_eq_ok, Prod.mk.injEq] at hica
+      exact hica.2.1.symm
+  subst hc
   obtain ⟨hsL, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
   refine K.enqueue _ _ rfl ?_ s' h'
   refine h.write at_ slot hp hsL _ ?_ rfl rfl rfl
-  exact ⟨rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl, rfl⟩
 
 theorem service_udp_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     {cfg : Config P X} {d : List (U16 × U16)} (s : Dns L S A C Q P X) (at_ slot : Usize)
@@ -254,7 +269,7 @@ theorem service_udp_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     obtain ⟨p1, back, hmut, rfl⟩ := h'
     obtain ⟨_, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
     refine h.write at_ slot hp hsL _ ?_ rfl rfl rfl
-    exact ⟨rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl⟩
   · split at h'
     · rw [ok_eq_ok] at h'; subst h'; exact h
     · rename_i pr hdraw
@@ -268,7 +283,9 @@ theorem service_udp_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
         obtain ⟨srv, route⟩ := pr2
         ok_simp h'
         obtain ⟨delay, hdelay, s1, hs1, rfl⟩ := h'
-        obtain ⟨hsS, -⟩ := udp_route_next s slot all_in id port _ ho1 srv route rfl
+        obtain ⟨hsS, hnx⟩ := udp_route_next s slot all_in id port _ ho1 srv route rfl
+        have helig := DnsResolverInv.is_next_elig _ srv _ all_in (hnx _ hp0).1 hsS
+        simp only [htcp _ hp0, Bool.false_eq_true, ↓reduceIte] at helig
         obtain ⟨hcnt, hrdy⟩ := udp_route_cnt s slot all_in id port _ ho1 srv route rfl _ hp0
         obtain ⟨loc, rem, hrem, hroute⟩ := udp_route_rem s slot all_in id port _ ho1 srv route rfl
           _ hp0
@@ -294,7 +311,7 @@ theorem service_udp_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
                 rw [s.lookups.rows.property]; exact hsL)).request.servers.property]; exact hsS
             simp [Array.index_usize, Slice.index_usize, List.getElem?_eq_getElem hl] at hrem
             exact hrem.symm
-          exact ⟨hcnt, htcp _ hp0, by rw [hrem']; rfl, hle, hm'⟩
+          exact ⟨hcnt, htcp _ hp0, by rw [hrem']; rfl, hle, hm', helig⟩
         · exact send_qholds s slot srv _ id delay all_in h.2 s1 hs1
 
 theorem service_tcp_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
@@ -405,7 +422,7 @@ theorem service_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
   obtain ⟨i, i1, i2, i3, o, o1, q, c, a, a1, i4, s0, a2, a3, hl, rfl⟩ := h'
   obtain ⟨s2, -, hs2, he⟩ := service_loop_K hm hL s 0#usize _ hl hi h
   simp only [loopFields, Prod.mk.injEq] at he
-  obtain ⟨rfl, -, -, -, -, -, rfl, -, rfl, rfl, rfl, -, -, -⟩ := he
+  obtain ⟨rfl, -, -, -, -, -, rfl, rfl, rfl, rfl, rfl, -, -, -⟩ := he
   exact ⟨Inv2.frame hs2.1 hs2.1.slots rfl rfl (fun ys hys => ⟨ys, hys, rfl⟩), hs2.2⟩
 
 /-! ## Idle connections close -/
@@ -506,7 +523,7 @@ theorem close_idle_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
   obtain ⟨i, i1, i2, i3, o, o1, q, c, sl, s1, a, a1, hl, rfl⟩ := h'
   obtain ⟨s2, hs2, he⟩ := close_idle_loop_K s 0#usize _ hl h
   simp only [loopFields', Prod.mk.injEq] at he
-  obtain ⟨rfl, -, -, -, -, -, rfl, -, rfl, -, -, -⟩ := he
+  obtain ⟨rfl, -, -, -, -, -, rfl, rfl, rfl, -, -, -⟩ := he
   exact ⟨Inv2.frame hs2.1 hs2.1.slots rfl rfl (fun ys hys => ⟨ys, hys, rfl⟩), hs2.2⟩
 
 /-- A tick from a state with no query queued keeps `Inv2`. -/

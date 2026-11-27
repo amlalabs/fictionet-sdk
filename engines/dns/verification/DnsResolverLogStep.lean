@@ -138,11 +138,11 @@ theorem handle_free {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (handle : U6
 /-- A begun lookup's row holds its request. -/
 theorem begin_row {S A : Usize} (row : Pending S A) (req : Lookup S) (now : U64) (w : U32)
     (u : U16) (un : U64) (p1 : Pending S A) (h : lookup.begin row req now w u un = ok p1) :
-    p1.request = req ∧ p1.current = req.question.name := by
+    p1.request = req ∧ p1.current = req.question.name ∧ p1.udp_sends = Array.repeat S 0#u32 := by
   unfold lookup.begin at h
   ok_simp h
   obtain ⟨em, edns, hem, rfl⟩ := h
-  refine ⟨?_, rfl⟩
+  refine ⟨?_, rfl, rfl⟩
   simp only
   cases hr : req.edns <;> rw [hr] at hem <;> simp only [ok_eq_ok, Prod.mk.injEq] at hem <;>
     (obtain ⟨rfl, -⟩ := hem; cases req; simp_all)
@@ -163,7 +163,7 @@ theorem begin_inv2 {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     ok_simp h'
     obtain ⟨unr, -, p, back, hmut, p1, hp1, sl, hsl, i, -, i1, -, i2, -, i3, -, rfl⟩ := h'
     obtain ⟨hsL, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
-    obtain ⟨hreq, -⟩ := begin_row _ req _ _ _ _ p1 hp1
+    obtain ⟨hreq, -, hus⟩ := begin_row _ req _ _ _ _ p1 hp1
     -- the free slot: the order's entry at the count
     have hcL : s.lookups.count.val < L.val := by
       unfold slots.Slots.free at hfr
@@ -196,7 +196,74 @@ theorem begin_inv2 {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     simp only [Option.toList_some] at hlive
     left
     have hmem : p1 ∈ live sl := by rw [hlive]; simp
-    refine ⟨⟨⟨hok, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩, p1, hmem, hreq⟩
+    -- the new lookup has no queued query, and its record starts empty
+    have hnoq : ∀ xs, QueueProofs.Holds s.output xs → ∀ d t,
+        xs.filterMap (qsendOf req.handle d t) = [] := by
+      intro xs hxs d t
+      rw [List.filterMap_eq_nil_iff]
+      intro y hy
+      cases y with
+      | Query h' r id q opt =>
+        cases r with
+        | Udp loc rem =>
+          simp only [qsendOf]
+          split
+          · rename_i hc
+            obtain ⟨rfl, -⟩ := hc
+            obtain ⟨z, hz, hzh, -⟩ := h.1.queries xs hxs _ _ id q opt hy
+            exact absurd hzh (hfree z hz)
+          · rfl
+        | Tcp k => rfl
+      | _ => rfl
+    have hrecB : ∀ xs, QueueProofs.Holds s.output xs → ∀ hh d t,
+        recordOfServer (tr ++ [.begin req]) xs t hh d =
+          if hh = req.handle then [] else recordOfServer tr xs t hh d := by
+      intro xs hxs hh d t
+      unfold recordOfServer
+      rw [lifeOf_snoc]
+      by_cases hhe : hh = req.handle
+      · subst hhe
+        have hb : (LEv.begin req : LEv S).begins req.handle = true := by simp [LEv.begins]
+        rw [ite_eq_left_of_eq_true _ _ (eq_true hb), hnoq xs hxs d t]
+        simp
+      · have hb : ¬ ((LEv.begin req : LEv S).begins hh = true) := by
+          simp only [LEv.begins, decide_eq_true_eq]
+          exact Ne.symm hhe
+        rw [ite_eq_right_of_eq_false _ _ (eq_false hb), List.filterMap_append]
+        simp only [hhe, ↓reduceIte, List.filterMap_cons, List.filterMap_nil, bevOf,
+          List.append_nil]
+    refine ⟨⟨⟨hok, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩, p1, hmem, hreq⟩
+    rotate_left 7
+    · intro xs hxs x hx j hj hjc
+      simp only at hx ⊢; rw [hlive] at hx
+      rw [hrecB xs hxs]
+      rcases List.mem_append.mp hx with hx | hx
+      · simp only [hfree x hx, ↓reduceIte]
+        exact h.1.counted xs hxs x hx j hj hjc
+      · simp at hx; subst hx
+        simp [hreq]
+    · intro xs hxs x hx d hd
+      simp only at hx ⊢; rw [hlive] at hx
+      rw [hrecB xs hxs]
+      rcases List.mem_append.mp hx with hx | hx
+      · simp only [hfree x hx, ↓reduceIte]
+        exact h.1.strays xs hxs x hx d hd
+      · simp at hx; subst hx
+        simp [hreq]
+    · intro x hx j hj hjc
+      simp only at hx ⊢; rw [hlive] at hx
+      rcases List.mem_append.mp hx with hx | hx
+      · exact h.1.sendsCap x hx j hj hjc
+      · simp at hx; subst hx
+        simp [hus, Array.repeat]
+    · intro xs hxs hh d hnl
+      simp only at hnl ⊢; rw [hlive] at hnl
+      have hne : hh ≠ req.handle := fun he =>
+        hnl p1 (List.mem_append_right _ (List.mem_singleton_self _)) (by rw [hreq, he])
+      rw [hrecB xs hxs]
+      simp only [hne, ↓reduceIte]
+      exact h.1.capped xs hxs hh d (fun x hx => hnl x (List.mem_append_left _ hx))
+    rotate_left 1
     · simp only; rw [hlive, List.pairwise_append]
       refine ⟨h.1.handles, List.pairwise_singleton _ _, fun a ha b hb => ?_⟩
       simp at hb; subst hb; rw [hreq]; exact hfree a ha
@@ -305,7 +372,8 @@ theorem Inv2.general {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     (hnow : s'.now = s.now)
     (hq : ∀ ys, QueueProofs.Holds s'.output ys → ∃ xs, QueueProofs.Holds s.output xs ∧
       (∀ y ∈ ys, isQuery y = true → y ∈ xs) ∧
-      ∀ hh d t, ys.filterMap (qsendOf hh d t) = xs.filterMap (qsendOf hh d t)) :
+      ∀ hh d t, ys.filterMap (qsendOf hh d t) = xs.filterMap (qsendOf hh d t))
+    (hcfg : s'.config.retry_limit = s.config.retry_limit := by rfl) :
     Inv2 m tr s' := by
   have hsl : SlotsOk s'.lookups := by
     obtain ⟨a, b, c⟩ := h.slots; exact ⟨by rw [hcnt]; exact a, by rw [hord]; exact b, by rw [hord]; exact c⟩
@@ -348,7 +416,36 @@ theorem Inv2.general {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp hy
     obtain ⟨x, hx, hr⟩ := hpos' i y hi
     exact ⟨x, List.mem_of_getElem? hx, hr⟩
-  refine ⟨hsl, ?_, ?_, ?_, ?_, hnow ▸ h.clock, ?_, ?_⟩
+  refine ⟨hsl, ?_, ?_, ?_, ?_, hnow ▸ h.clock, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  rotate_left 6
+  · intro ys hys x hx j hj hjc
+    obtain ⟨xs, hxs, -, hf⟩ := hq ys hys
+    obtain ⟨y, hy, hr⟩ := hto x hx
+    have hjc' : j < cntOf y.request := by rw [← hr.1]; exact hjc
+    have := h.counted xs hxs y hy j hj hjc'
+    unfold recordOfServer at this ⊢
+    rw [hnow, hf, hr.1, hr.2.2.2]
+    exact this
+  · intro ys hys x hx d hd
+    obtain ⟨xs, hxs, -, hf⟩ := hq ys hys
+    obtain ⟨y, hy, hr⟩ := hto x hx
+    have := h.strays xs hxs y hy d (by rw [← hr.1]; exact hd)
+    unfold recordOfServer at this ⊢
+    rw [hnow, hf, hr.1]
+    exact this
+  · intro x hx j hj hjc
+    obtain ⟨y, hy, hr⟩ := hto x hx
+    have hjc' : j < cntOf y.request := by rw [← hr.1]; exact hjc
+    rw [hcfg, hr.2.2.2]
+    exact h.sendsCap y hy j hj hjc'
+  · intro ys hys hh d hnl
+    obtain ⟨xs, hxs, -, hf⟩ := hq ys hys
+    have := h.capped xs hxs hh d (fun y hy => by
+      obtain ⟨x, hx, hr⟩ := hfrom y hy
+      rw [← hr.1]; exact hnl x hx)
+    unfold recordOfServer at this ⊢
+    rw [hnow, hf, hcfg]
+    exact this
   · have hmap : (live s'.lookups).map (fun a => a.request.handle) =
         (live s.lookups).map (fun a => a.request.handle) := by
       apply List.ext_getElem?
@@ -393,15 +490,15 @@ theorem Inv2.general {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     rw [hnow, hf, hr.1] at ht0
     rw [hr.1] at hjc
     have := h.armed xs hxs y hy j hj hjc t0 (by unfold recordOfServer; exact ht0)
-    rw [hr.2.2]; exact this
+    rw [hr.2.2.1]; exact this
 
 theorem RowsSame.refl {S A L : Usize} (rows : Array (Pending S A) L) : RowsSame rows rows :=
-  fun _ _ => ⟨rfl, rfl, rfl⟩
+  fun _ _ => ⟨rfl, rfl, rfl, rfl⟩
 
 theorem RowsSame.trans {S A L : Usize} {a b c : Array (Pending S A) L} (h1 : RowsSame a b)
     (h2 : RowsSame b c) : RowsSame a c :=
   fun k hk => ⟨(h2 k hk).1.trans (h1 k hk).1, (h2 k hk).2.1.trans (h1 k hk).2.1,
-    (h2 k hk).2.2.trans (h1 k hk).2.2⟩
+    (h2 k hk).2.2.1.trans (h1 k hk).2.2.1, (h2 k hk).2.2.2.trans (h1 k hk).2.2.2⟩
 
 theorem RowsSame.set {S A L : Usize} (rows : Array (Pending S A) L) (slot : Usize)
     (hsl : slot.val < L.val) (p' : Pending S A)
@@ -411,7 +508,7 @@ theorem RowsSame.set {S A L : Usize} (rows : Array (Pending S A) L) (slot : Usiz
   simp only [Aeneas.Std.Array.set_val_eq, List.getElem_set]
   split
   · rename_i he; subst he; exact hp
-  · exact ⟨rfl, rfl, rfl⟩
+  · exact ⟨rfl, rfl, rfl, rfl⟩
 
 theorem lose_all_loop_same {L S A : Usize} (key now : U64) :
     ∀ (sl : slots.Slots (Pending S A) L) (at_ : Usize),
@@ -442,8 +539,8 @@ theorem lose_all_loop_same {L S A : Usize} (key now : U64) :
             ok_simp hp1
             obtain ⟨b, -, hp1⟩ := hp1
             split at hp1
-            · ok_simp hp1; obtain ⟨i, a, -, rfl⟩ := hp1; exact ⟨rfl, rfl, rfl⟩
-            · rw [ok_eq_ok] at hp1; subst hp1; exact ⟨rfl, rfl, rfl⟩
+            · ok_simp hp1; obtain ⟨i, a, -, rfl⟩ := hp1; exact ⟨rfl, rfl, rfl, rfl⟩
+            · rw [ok_eq_ok] at hp1; subst hp1; exact ⟨rfl, rfl, rfl, rfl⟩
           · rw [ok_eq_ok] at ha; subst ha; exact RowsSame.refl _
         · rw [ok_eq_ok] at ha; subst ha; exact RowsSame.refl _
       exact ⟨hsa.trans h1, h2, h3⟩
@@ -498,9 +595,9 @@ theorem lose_connection_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
 /-- A state with the same lookups, queue and clock keeps `K`. -/
 theorem K.same {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)} {s s' : Dns L S A C Q P X}
     (h : K m tr s) (hl : s'.lookups = s.lookups) (ho : s'.output = s.output)
-    (hn : s'.now = s.now) : K m tr s' :=
+    (hn : s'.now = s.now) (hcfg : s'.config.retry_limit = s.config.retry_limit := by rfl) : K m tr s' :=
   ⟨Inv2.general h.1 (by rw [hl]) (by rw [hl]) (by rw [hl]; exact RowsSame.refl _) hn
-    (fun ys hys => ⟨ys, by rw [← ho]; exact hys, fun _ hy _ => hy, fun _ _ _ => rfl⟩),
+    (fun ys hys => ⟨ys, by rw [← ho]; exact hys, fun _ hy _ => hy, fun _ _ _ => rfl⟩) hcfg,
     by unfold QHolds; rw [ho]; exact h.2⟩
 
 theorem remove_opening_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
@@ -547,9 +644,9 @@ theorem spend_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
   · ok_simp h'
     obtain ⟨i, -, i1, -, rfl⟩ := h'
     refine h.write at_ slot hp hsL _ ?_ rfl rfl rfl
-    exact ⟨rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl⟩
   · rw [ok_eq_ok] at h'; subst h'
-    exact h.write at_ slot hp hsL _ ⟨rfl, rfl, rfl⟩
+    exact h.write at_ slot hp hsL _ ⟨rfl, rfl, rfl, rfl⟩
       (by rw [DnsEngineTakeReplyServer.set_same _ slot _ (List.getElem?_eq_getElem _)]) rfl rfl
 
 theorem reduce_udp_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
@@ -574,7 +671,7 @@ theorem reduce_udp_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
         obtain ⟨hsL, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
         refine spend_K _ at_ slot ?_ ?_ s' h'
         · refine h.write at_ slot hp hsL _ ?_ rfl rfl rfl
-          exact ⟨rfl, rfl, rfl⟩
+          exact ⟨rfl, rfl, rfl, rfl⟩
         · exact hp.congr rfl rfl
       · rw [ok_eq_ok] at h'; subst h'; exact h
     · rw [ok_eq_ok] at h'; subst h'; exact h
@@ -639,7 +736,7 @@ theorem qsends_drop_owned (h h' : U64) (d : Dns.Endpoint) (now : Nat) (xs : List
 
 theorem cancel_frame {L S A C Q P X : Usize} (s s' : Dns L S A C Q P X) (handle : U64)
     (h : Dns.cancel s handle = ok s') :
-    s'.now = s.now ∧ ∃ at0 res, lookup.remove_handle_loop s.lookups handle 0#u64 at0 = ok res ∧
+    s'.now = s.now ∧ s'.config = s.config ∧ ∃ at0 res, lookup.remove_handle_loop s.lookups handle 0#u64 at0 = ok res ∧
       s'.lookups = ({ rows := res.1, order := res.2.1, count := res.2.2.1 } :
         slots.Slots (Pending S A) L) := by
   unfold Dns.cancel lookup.remove_handle at h
@@ -656,11 +753,11 @@ theorem cancel_frame {L S A C Q P X : Usize} (s s' : Dns L S A C Q P X) (handle 
     obtain ⟨i, -, h⟩ := DnsResolverInv.bind_eq_ok.mp h
     obtain ⟨q, -, h⟩ := DnsResolverInv.bind_eq_ok.mp h
     rw [ok_eq_ok] at h; subst h
-    exact ⟨rfl, at0, _, hres, rfl⟩
+    exact ⟨rfl, rfl, at0, _, hres, rfl⟩
   · simp only [Aeneas.Std.uncurry_apply_pair, hc, ↓reduceIte] at h
     obtain ⟨q, -, h⟩ := DnsResolverInv.bind_eq_ok.mp h
     rw [ok_eq_ok] at h; subst h
-    exact ⟨rfl, at0, _, hres, rfl⟩
+    exact ⟨rfl, rfl, at0, _, hres, rfl⟩
 
 theorem cancel_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (handle : U64) (h : K m tr s) :
@@ -668,7 +765,7 @@ theorem cancel_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
   intro s' h'
   obtain ⟨xs, hxs⟩ := h.2
   obtain ⟨hlive, hlv, hnl⟩ := cancel_retracts s s' handle xs hxs h.1.slots.1 h'
-  obtain ⟨hnow, at0, res, hres, hl⟩ := cancel_frame s s' handle h'
+  obtain ⟨hnow, hcfg, at0, res, hres, hl⟩ := cancel_frame s s' handle h'
   have hsl : SlotsOk s'.lookups := by
     rw [hl]; exact remove_handle_loop_slots handle s.lookups 0#u64 at0 res hres h.1.slots
   -- the queue: the old one without what the cancel takes back, and no query of `handle`
@@ -695,7 +792,52 @@ theorem cancel_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     rw [hlive] at hx
     obtain ⟨hx, hk⟩ := List.mem_filter.mp hx
     exact ⟨hx, by simpa [keeps] using hk⟩
-  refine ⟨⟨hsl, ?_, ?_, ?_, ?_, hnow ▸ h.1.clock, ?_, ?_⟩, ?_⟩
+  refine ⟨⟨hsl, ?_, ?_, ?_, ?_, hnow ▸ h.1.clock, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
+  rotate_left 6
+  · intro ys hys x hx j hj hjc
+    obtain ⟨-, -, hf⟩ := hq ys hys
+    obtain ⟨hx, hne⟩ := hkeep x hx
+    have := h.1.counted xs hxs x hx j hj hjc
+    unfold recordOfServer at this ⊢
+    rw [hnow, hf, ite_eq_right_of_eq_false _ _ (eq_false hne)]
+    exact this
+  · intro ys hys x hx d hd
+    obtain ⟨-, -, hf⟩ := hq ys hys
+    obtain ⟨hx, hne⟩ := hkeep x hx
+    have := h.1.strays xs hxs x hx d hd
+    unfold recordOfServer at this ⊢
+    rw [hnow, hf, ite_eq_right_of_eq_false _ _ (eq_false hne)]
+    exact this
+  · intro x hx j hj hjc
+    rw [hcfg]
+    exact h.1.sendsCap x (hkeep x hx).1 j hj hjc
+  · intro ys hys hh d hnl
+    obtain ⟨-, -, hf⟩ := hq ys hys
+    unfold recordOfServer
+    rw [hnow, hf, hcfg]
+    split
+    · rename_i hhe
+      subst hhe
+      rw [List.append_nil]
+      by_cases hl' : ∃ p ∈ live s.lookups, p.request.handle = hh
+      · obtain ⟨p, hp, hph⟩ := hl'
+        have := h.1.live_capped xs hxs p hp d
+        rw [hph] at this
+        unfold recordOfServer at this
+        exact Nat.le_trans (sendCount_le_append _ _) this
+      · have := h.1.capped xs hxs hh d (fun p hp he => hl' ⟨p, hp, he⟩)
+        unfold recordOfServer at this
+        exact Nat.le_trans (sendCount_le_append _ _) this
+    · rename_i hhe
+      have := h.1.capped xs hxs hh d (fun p hp hph => by
+        refine hnl p ?_ hph
+        rw [hlive]
+        refine List.mem_filter.mpr ⟨hp, ?_⟩
+        have hne : p.request.handle ≠ handle := fun he => hhe (hph ▸ he)
+        simp [keeps, hne])
+      unfold recordOfServer at this
+      exact this
+  rotate_left 1
   · rw [hlive]; exact h.1.handles.filter _
   · intro x hx; exact h.1.begun x (hkeep x hx).1
   · intro x hx; exact h.1.servers x (hkeep x hx).1
