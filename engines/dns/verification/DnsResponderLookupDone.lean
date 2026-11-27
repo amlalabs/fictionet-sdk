@@ -287,4 +287,122 @@ theorem truncation_of_sent (p : Dns.Run.Responder) (room : Nat) (len : Usize) (o
     exact ⟨_, _, _, DnsResponderTrunc.truncation_minimal room m _ [q] L.an L.ns _ L.gl L.ex hresp htc hc.fits
       hbig hpart hmin hc.auth hc.glue hc.extraNotGlue, had⟩
 
+/-! ## `finish` on a complete answer -/
+
+theorem forall₂_append' {α β : Type} {R : α → β → Prop} {a b : List α} {c d : List β}
+    (h1 : List.Forall₂ R a c) (h2 : List.Forall₂ R b d) : List.Forall₂ R (a ++ b) (c ++ d) := by
+  induction h1 with
+  | nil => exact h2
+  | cons h _ ih => exact List.Forall₂.cons h ih
+
+/-- The question of a reply that echoes it, staged at the stage's front. -/
+def QStaged (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
+    (rp : responder.write.Reply) (q : Dns.Question) : Prop :=
+  rp.echo = true ∧ ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st →
+    Dns.Wire.At (wireOf (st.val.take rp.staged.val)) 0 q.qname.flat ∧
+    rp.qname_len.val = q.qname.flat.length ∧ q.qname.Valid ∧ q.qtype.val = rp.qtype.val ∧
+    q.qclass.val = rp.qclass.val
+
+/-- `finish` on a complete answer with no OPT: one of the three replies. -/
+theorem finish_noopt (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    (self : responder.Server M Z R B O S X) (Q : responder.read.Query) (rp : responder.write.Reply)
+    (on : responder.Transport) (q : Dns.Question) (L : Secs) (hb : Built MI self rp L)
+    (hqs : QStaged MI self rp q) (hopt : rp.opt = false)
+    (hmax : ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage = ok st →
+      st.length + 65600 ≤ Usize.max)
+    (hrows1 : ∀ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref self.arenas.sections = ok rows →
+      1 ≤ rows.length)
+    (hfits : Dns.Wire.MessageFits (fullOf self.config.udp_payload Q rp q L))
+    (hsend : Dns.SenderRules (fullOf self.config.udp_payload Q rp q L))
+    (hrules : Dns.ResponseRRSetRules (fullOf self.config.udp_payload Q rp q L))
+    (out : Slice Std.U8) (hout : 65535 ≤ out.length) (hout' : out.length + 65600 ≤ Usize.max) :
+    ∃ room : Std.Usize, responder.write.limit on Q self.config.udp_payload = ok room ∧
+      ∃ len self' out', responder.write.Server.finish MI self Q rp on out = ok (.Reply len, self', out') ∧
+        DnsResponderBare.Frame MI self self' ∧ out'.length = out.length ∧
+        SentOneOf room.val len out' (fullOf self.config.udp_payload Q rp q L)
+          (DnsResponderTrunc.reply (hdrOf Q rp) [q] L.an L.ns (optFor self.config.udp_payload Q rp) L.gl)
+          (DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
+            Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa true))) [q] [] []
+            (optFor self.config.udp_payload Q rp) []) := by
+  obtain ⟨hlz, hlr, hlb, hlo, hls, hlx⟩ := hlaw
+  have hoo : optFor self.config.udp_payload Q rp = none := by simp [optFor, hopt]
+  obtain ⟨st, rows, hst, hrows, hstg, hA, hN, hG, hE, hcnt, fA, fN, fG, fE⟩ := hb
+  obtain ⟨hecho, hqf⟩ := hqs
+  obtain ⟨hat, hql, hqv, hqt, hqc⟩ := hqf st hst
+  obtain ⟨hq, hqlen⟩ := question_parts (bytesOf st rp.staged.val) rp [q]
+    (fun _ => ⟨q.qname, q.qtype, q.qclass, rfl, by simpa using hat, hql, hqv, hqt, hqc⟩)
+    (fun h => by rw [hecho] at h; cases h)
+  have hopt0 : optN rp = 0 := by simp [optN, hopt]
+  have hR : List.Forall₂ (RowFlat (st.val.take rp.staged.val))
+      (rows.val.slice (rp.answers.val + rp.authorities.val + (if rp.opt then 1 else 0))
+        (rp.answers.val + rp.authorities.val + (if rp.opt then 1 else 0) + rp.glue.val + rp.extra.val))
+      (L.gl ++ L.ex) := by
+    have e : (if rp.opt then 1 else 0) = optN rp := rfl
+    rw [e, slice_append _ _ (rp.answers.val + rp.authorities.val + optN rp + rp.glue.val) _ (by omega) (by omega)]
+    exact forall₂_append' fG fE
+  have hs : Staged MI self rp [q] L.an L.ns none (L.gl ++ L.ex) :=
+    ⟨st, rows, hst, hrows, hstg, hmax st hst, hA, hN, by simp [hG, hE], by simp [hopt],
+      by have e : (if rp.opt then 1 else 0) = optN rp := rfl
+         rw [e]; exact hcnt, hq, hqlen, fA, fN, (fun o h => by cases h), hR⟩
+  have hmini : (Dns.Encode.message (DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
+      Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa true))) [q] [] [] none [])).length ≤ 512 := by
+    rw [message_length]
+    have h1 := hqv.2
+    rw [← Dns.Wire.length_flat] at h1
+    have h2 := question_length q.qname q.qtype q.qclass
+    have e : Dns.Encode.question q = Dns.Encode.question ⟨q.qname, q.qtype, q.qclass⟩ := rfl
+    simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, e, h2, DnsResponderError.addsOf,
+      List.length_nil]
+    omega
+  unfold fullOf hdrOf at *
+  rw [hoo] at hfits hsend hrules ⊢
+  obtain ⟨room, hroom, h, rc, v1, hh, hrc', hv1, full, hfl, len, s', out', heq, hfr, hol, hsent⟩ :=
+    finish_tail MI self Q rp on [q] L.an L.ns none L.gl L.ex hlx hs hrows1 hG hE hfits hsend hrules hmini
+      out hout hout'
+  refine ⟨room, hroom, len, s', out', ?_, hfr, hol, hsent⟩
+  unfold responder.write.Server.finish
+  simp only [hopt, Bool.false_eq_true, ↓reduceIte, hroom, bind_ok, hh, hrc', hv1, hfl]
+  exact heq
+
+/-- `finish` on a complete answer: one of the three replies. -/
+theorem finish_of_built (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    (self : responder.Server M Z R B O S X) (Q : responder.read.Query) (rp : responder.write.Reply)
+    (on : responder.Transport) (q : Dns.Question) (L : Secs) (hb : Built MI self rp L)
+    (hqs : QStaged MI self rp q)
+    (hroom : ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage = ok st →
+      rp.opt = true → rp.staged.val + 7 ≤ st.length)
+    (hmax : ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage = ok st →
+      st.length + 65600 ≤ Usize.max)
+    (hrows1 : ∀ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref self.arenas.sections = ok rows →
+      1 ≤ rows.length) (hrc : rp.rcode.val ≤ 16)
+    (hfits : Dns.Wire.MessageFits (fullOf self.config.udp_payload Q rp q L))
+    (hsend : Dns.SenderRules (fullOf self.config.udp_payload Q rp q L))
+    (hrules : Dns.ResponseRRSetRules (fullOf self.config.udp_payload Q rp q L))
+    (out : Slice Std.U8) (hout : 65535 ≤ out.length) (hout' : out.length + 65600 ≤ Usize.max) :
+    ∃ room : Std.Usize, responder.write.limit on Q self.config.udp_payload = ok room ∧
+      ∃ len self' out', responder.write.Server.finish MI self Q rp on out = ok (.Reply len, self', out') ∧
+        DnsResponderBare.Frame MI self self' ∧ out'.length = out.length ∧
+        SentOneOf room.val len out' (fullOf self.config.udp_payload Q rp q L)
+          (DnsResponderTrunc.reply (hdrOf Q rp) [q] L.an L.ns (optFor self.config.udp_payload Q rp) L.gl)
+          (DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
+            Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa true))) [q] [] []
+            (optFor self.config.udp_payload Q rp) []) := by
+  cases hopt : rp.opt with
+  | false => exact finish_noopt MI hlaw self Q rp on q L hb hqs hopt hmax hrows1 hfits hsend hrules out hout hout'
+  | true =>
+    obtain ⟨st, rows, hst, hrows, hstg, hA, hN, hG, hE, hcnt, fA, fN, fG, fE⟩ := hb
+    obtain ⟨hecho, hqf⟩ := hqs
+    obtain ⟨hat, hql, hqv, hqt, hqc⟩ := hqf st hst
+    have hpre : PreStaged MI self rp [q] L.an L.ns (L.gl ++ L.ex) := by
+      refine ⟨st, rows, hst, hrows, hroom st hst hopt, hmax st hst, hrows1 rows hrows, hA, hN,
+        by simp [hG, hE], by have e : (if rp.opt then 1 else 0) = optN rp := rfl
+                             rw [e]; exact hcnt,
+        fun _ => ⟨q.qname, q.qtype, q.qclass, rfl, hat, hql, hqv, hqt, hqc⟩,
+        (fun h => by rw [hecho] at h; cases h), fA, fN, ?_⟩
+      have e : (if rp.opt then 1 else 0) = optN rp := rfl
+      rw [e, slice_append _ _ (rp.answers.val + rp.authorities.val + optN rp + rp.glue.val) _ (by omega)
+        (by omega)]
+      exact forall₂_append' fG fE
+    exact finish_gen MI self Q rp on [q] L.an L.ns L.gl L.ex hlaw hpre hG hE hrc hfits hsend hrules out hout hout'
+
 end DnsResponderLookupDone
