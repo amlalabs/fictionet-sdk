@@ -5142,7 +5142,43 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               ⟨reductionCalls reported current, postRel, atCalls, ?_,
                                 (fun impossible => by cases impossible),
                                 (fun _ impossible => by cases impossible)⟩⟩
-                            · exact ?_
+                            · have newClock : final.clock.val ≤ t := by
+                                have finalClock : final.clock = eff := by
+                                  unfold final
+                                  split <;> rfl
+                                exact Nat.le_of_eq ((congrArg UScalar.val finalClock).trans timeRead.symm)
+                              have oldClock : sClock.clock.val ≤ t := step.clk_le.trans newClock
+                              have active : ActiveRowInc mem laws sClock csPath
+                                  (l ++ [.clockTick t]) at_ row incPath :=
+                                ⟨selectedPath, fun closed => by rw [closed] at hft; exact hft,
+                                  lastPath, matchedPath⟩
+                              have retainedNames : ∀ n ∈ names (toHostLog
+                                  ((l ++ [.clockTick t]) ++ reductionBatch reported current)),
+                                  n ∈ names (toHostLog (l ++ [.clockTick t])) := by
+                                intro n named
+                                rw [← logSplit, reductionCallsLog, TcpLayerTopRecoverable.names_append,
+                                  TcpLayerTopDataGeneralGoReadsAppend.names_map_conn,
+                                  List.mem_append] at named
+                                rcases named with prior | selectedName
+                                · exact prior
+                                · obtain ⟨_, _, equal⟩ := List.mem_map.mp selectedName
+                                  rw [← equal]
+                                  exact matchedPath.in_names
+                              have batchRows : RowsInv mem laws config key final csNext
+                                  ((l ++ [.clockTick t]) ++ reductionBatch reported current) := by
+                                rwa [← logSplit]
+                              have batchRel : TcpTopRel mem laws config key final
+                                  ((l ++ [.clockTick t]) ++ reductionBatch reported current)
+                                  (h ++ [.below (.Upward (.Error p e))]) := by
+                                rwa [← logSplit]
+                              intro recoverable
+                              change (tcpHostForm config.receive_bytes key).Recoverable
+                                (l ++ reductionCalls reported current) t
+                              rw [logSplit]
+                              exact onTime_path_reduction clockedRel pathReads pathRows.1 active selected
+                                (reductionProto reported current) rfl oldClock newClock
+                                retainedNames batchRel batchReads batchRows
+                                (onTime recoverable)
                           · exact ?_
                         · exact ?_
 
