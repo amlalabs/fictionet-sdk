@@ -5,6 +5,7 @@ import TcpLayerTopCloseArriveTotal
 import TcpLayerTopDataArriveRst
 import TcpLayerTopTimersTickRelOut
 import TcpLayerTopDataTick
+import TcpLayerTopDataGeneralGoAckInputs
 
 /-! # Phase 3 (close): incoming peer `<FIN>` on an open data row (`peerFin`)
 
@@ -824,14 +825,6 @@ def PeerFinGoInputs : Prop :=
         ∃ v ∈ arv.segment.tsValues, TcpLayerTopDataGeneralRx.rxTsVal c arv.segment = some v.1 ∧
           sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net
             arv.segment.header.dstPort arv.segment.header.srcPort c.now.val - v.2) ∧
-      ((tcpHostForm config.receive_bytes key).Recoverable l
-          ((tcpHostForm config.receive_bytes key).clock l now) →
-        ∀ idx r, inc.proto[idx]? = some (.received r) →
-          needsAck inc.agreed (inc.proto.take idx) r = true →
-          r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key).clock l now →
-          (∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
-            tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
-          AckDeferredBelow l (slotRecordId at_ c) r) ∧
       CrossingAckCompatible inc.agreed inc.proto x ∧
       (∀ n, optUrg = some n →
         established inc.agreed (inc.proto ++ [.received x]) = true ∧
@@ -876,11 +869,13 @@ theorem peerFinGoStep_of_inputs (inputs : PeerFinGoInputs) : PeerFinGoStep := by
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env offers hnow hrecv hdec hsg hbts hrep hdisc hnc
     hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun hclk howed hstart hlen
     hkey hturn hrepo hadvo hdm hda hcnt hother hat
-  obtain ⟨q, samp, optRtt, optUrg, optCong, emitCwndRed, rs, hrq, hsamp, hfresh, hcompat,
+  obtain ⟨q, samp, optRtt, optUrg, optCong, emitCwndRed, rs, hrq, hsamp, hcompat,
     hurg_ok, hurg_new, hreact, hrs, hstep, gen, ends, hnc', hnl', clk, defbit, adv, hnone, hsome, hok⟩ :=
     inputs hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env offers hnow hrecv hdec hsg hbts hrep hdisc
       hnc hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun hclk
       howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
+  have hfresh := TcpLayerTopDataGeneralGoAckInputs.old_ack_deadlines (now := now)
+    hrel hR hRows hslot (open_data_state_ne hst).1 hcs_nm hmatch0
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
   have hmem : inc ∈ cs (slotRecordId at_ c) := by
     rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
