@@ -176,6 +176,39 @@ theorem first_deferred_retry_readback {B E : Type} (waiting sent : conn.Conn B E
   · rw [retransmissionTimeouts_snoc_first_deferred_send a tr _ x m oldest, sendUna, countKept]
     exact count
 
+/-- A control send that retains the native armed retry fields keeps the
+retry history at the same outstanding position. -/
+theorem armed_retry_readback_after_send {B E : Type} (row sent : conn.Conn B E)
+    (a : Agreed) (tr : List (Entry Message)) (x : Tx) (m : SendMore)
+    (sendUna : sent.send.una = row.send.una)
+    (clockKept : sent.retrans.una_since = row.retrans.una_since)
+    (countKept : sent.retrans.retransmissions = row.retrans.retransmissions)
+    (oldest : earliestOutstanding a (proj (tr ++ [.sent x m])) = some (UInt32.ofNat sent.send.una.val))
+    (clock : ordinaryRtoStallSince a tr (UInt32.ofNat row.send.una.val) =
+      some row.retrans.una_since.val)
+    (count : row.retrans.retransmissions.val =
+      min (retransmissionTimeouts a tr (UInt32.ofNat row.send.una.val)) U8.max) :
+    ordinaryRtoStallSince a (tr ++ [.sent x m]) (UInt32.ofNat sent.send.una.val) =
+      some sent.retrans.una_since.val ∧
+      sent.retrans.retransmissions.val = min
+        (retransmissionTimeouts a (tr ++ [.sent x m]) (UInt32.ofNat sent.send.una.val)) U8.max := by
+  constructor
+  · rw [sendUna, clockKept]
+    unfold ordinaryRtoStallSince at clock ⊢
+    rw [deferredRtoOrigin_snoc_sent]
+    cases deferred : (deferredRtoOrigin a tr).filter
+        (fun origin => origin.seq == UInt32.ofNat row.send.una.val) with
+    | none =>
+      simp [deferred] at clock ⊢
+      unfold stalledSince at clock ⊢
+      rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append,
+        List.foldl_cons, List.foldl_nil, clock]
+      dsimp only
+      split <;> rfl
+    | some origin => simpa [deferred] using clock
+  · rw [retransmissionTimeouts_snoc_first_deferred_send a tr _ x m oldest, sendUna, countKept]
+    exact count
+
 /-- A receive cannot create a lower-layer handoff. An ACK that drains
 the outstanding wire range also ends an older handoff for that range. -/
 theorem deferredOrigin_after_idle_receive (a : Agreed) (tr : List (Entry Message))
@@ -242,6 +275,60 @@ theorem deferred_retry_after_open_window_receive (a : Agreed) (tr : List (Entry 
   · simp [retransmissionTimeouts_snoc_received, position, openBefore, openAfter]
 
 #print axioms deferred_retry_after_open_window_receive
+
+/-- Receiving a segment that leaves the SYN unacknowledged at the same send
+position keeps the ordinary retry clock and count, even before first emission. -/
+theorem syn_retry_history_after_nonadvancing_receive {M : Type}
+    (a : Agreed) (tr : List (Entry M)) (x : Rx) (m : RecvMore) (y : UInt32)
+    (unacked : (sndState a (proj tr)).synAcked = false)
+    (unackedAfter : (sndState a (proj (tr ++ [.received x m]))).synAcked = false)
+    (sameUna : (sndState a (proj (tr ++ [.received x m]))).una = (sndState a (proj tr)).una)
+    (sameWire : earliestOutstanding a (proj (tr ++ [.received x m])) = earliestOutstanding a (proj tr))
+    (selected : earliestRtoPosition a tr = some y) :
+    let history := tr ++ [.received x m]
+    earliestRtoPosition a history = some y ∧
+      ordinaryRtoStallSince a history y = ordinaryRtoStallSince a tr y ∧
+      retransmissionTimeouts a history y = retransmissionTimeouts a tr y := by
+  dsimp only
+  have openBefore : zeroWindowRegime a (proj tr) = false := by
+    simp [zeroWindowRegime, unacked]
+  have openAfter : zeroWindowRegime a (proj (tr ++ [.received x m])) = false := by
+    simp [zeroWindowRegime, unackedAfter]
+  have origin : deferredRtoOrigin a (tr ++ [.received x m]) = deferredRtoOrigin a tr := by
+    unfold deferredRtoOrigin
+    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append,
+      List.foldl_cons, List.foldl_nil]
+    dsimp only
+    simp [sameWire, openBefore, openAfter]
+  have kept : earliestRtoPosition a (tr ++ [.received x m]) = some y := by
+    simpa only [earliestRtoPosition, sameWire, origin] using selected
+  refine ⟨kept, ?_, ?_⟩
+  · unfold ordinaryRtoStallSince
+    rw [origin]
+    cases physical : earliestOutstanding a (proj tr) with
+    | none =>
+      cases stored : deferredRtoOrigin a tr with
+      | none => simp [earliestRtoPosition, physical, stored] at selected
+      | some deferred =>
+        have position : deferred.seq = y := by
+          simpa [earliestRtoPosition, physical, stored] using selected
+        simp [Option.filter_some, position]
+    | some first =>
+      have position : first = y := by simpa [earliestRtoPosition, physical] using selected
+      subst first
+      have afterWire : earliestOutstanding a (proj (tr ++ [.received x m])) = some y :=
+        sameWire.trans physical
+      have outstanding := TcpLayerTopTimersUserTimeout.outstanding_of_earliestOutstanding afterWire
+      have clocks : stalledSince a (tr ++ [.received x m]) y = stalledSince a tr y := by
+        unfold stalledSince
+        rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append,
+          List.foldl_cons, List.foldl_nil]
+        dsimp only
+        rw [outstanding, sameUna]
+        simp [openBefore, openAfter]
+      rw [clocks]
+  · rw [retransmissionTimeouts_snoc_received, kept]
+    simp [openBefore, openAfter]
 
 /-- Qualifying timeout evidence advances the saturated native count once. -/
 theorem due_retransmission_count (a : Agreed) (tr : List (Entry Message))
