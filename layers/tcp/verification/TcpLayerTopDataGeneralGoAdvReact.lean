@@ -1,5 +1,6 @@
 import TcpLayerTopDataGeneralGoReact
 import TcpLayerTopDataGeneralGoAdvRow
+import TcpLayerTopCloseArriveTwRfc
 
 /-! # The advancing ACK's processed arrival with its reaction entries (`TcpLayerTopDataGeneralGoAdvReact`)
 
@@ -182,6 +183,53 @@ private theorem entry_time_le_proj {tr : List (Entry Msg)} {t : Nat}
     (ht : ∀ e ∈ tr, e.time ≤ t) : ∀ ev ∈ proj tr, ev.time ≤ t :=
   TcpLayerTopHandshakeReclaim.entry_time_le_of_proj ht
 
+/-- An ACK that first settles crossed SYN options agrees with both sides'
+offers already present in the trace. -/
+def CrossingAckCompatible (a : Agreed) (p : List Event) (x : Rx) : Prop :=
+  crossingSyns p = true → crossingOptionsSettled p = false →
+  crossingAckSeen (p ++ [.received x]) = true →
+  (windowScaleSeen p = false → a.rcvShift = 0 ∧ a.sndShift = 0) ∧
+    ((!((peerSyns p).any (fun o => !o.tsValues.isEmpty) &&
+        (ourSyns p).any (fun o => !o.tsValues.isEmpty))) = true → a.tsOk = false)
+
+private theorem crossingAckCompatible_of_settled {a : Agreed} {p : List Event} {x : Rx}
+    (settled : crossingSyns p = true → crossingOptionsSettled p = true) :
+    CrossingAckCompatible a p x := by
+  intro crossed unsettled _
+  rw [settled crossed] at unsettled
+  cases unsettled
+
+/-- Append a processed non-SYN receive that can first settle crossed SYN options. -/
+theorem validTraceUntimed_snoc_process_open_compatible {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
+    {tolPpm : Nat} {a : Agreed} {p : List Event} {x : Rx}
+    (hvalid : ValidTraceUntimed cfgOf secret net tolPpm a p)
+    (hend : ended p = false)
+    (hnar : awaitingRstClose p = false)
+    (hnpa : pendingAbort a p = false)
+    (hla : lastAck a p = true → ourFinAcked a p = false)
+    (hntw : timeWait a p = false)
+    (hports : ConnectionPortsOk (p ++ [.received x]))
+    (hcap_none : (cfgOf secret).maxSndWndCap = none)
+    (htime : ∀ last, p.getLast? = some last → last.time ≤ x.t)
+    (hno_syn : x.seg.header.flags.syn = false)
+    (hcompat : CrossingAckCompatible a p x)
+    (hrecv : RecvOk net (cfgOf secret) a p x) :
+    ValidTraceUntimed cfgOf secret net tolPpm a (p ++ [.received x]) := by
+  have agreed := TcpLayerTopCloseArriveTwRfc.agreedOk_snoc_tw_nonSyn hno_syn
+    (TcpLayerTopDataReclaimCore.agreedOk_of_validUntimed hvalid) hcompat
+  have event : EventOk net (cfgOf secret) a (p, .received x) :=
+    ⟨agreed, hend,
+      (fun h => by rw [hnar] at h; cases h),
+      (fun h => by rw [hnpa] at h; cases h),
+      (fun h acked => by rw [hla h] at acked; cases acked),
+      (fun h => by rw [hntw] at h; cases h),
+      hrecv⟩
+  exact TcpLayerTopDataRfcRx.validTraceUntimed_snoc_received hvalid hports
+    (fun cap someCap => by rw [hcap_none] at someCap; cases someCap) htime event
+
+#print axioms validTraceUntimed_snoc_process_open_compatible
+
 /-- The log step of a processed arrival on an open row: the record's log
 `p` with the received segment appended stays a valid trace when the
 connection has not ended, is not awaiting an RST close or an abort, is not
@@ -204,36 +252,24 @@ theorem validTraceUntimed_snoc_process_open_lastAck {Secret : Type}
     (hno_syn : x.seg.header.flags.syn = false)
     (hsettled : crossingSyns p = true → crossingOptionsSettled p = true)
     (hrecv : RecvOk net (cfgOf secret) a p x) :
-    ValidTraceUntimed cfgOf secret net tolPpm a (p ++ [.received x]) := by
-  have hag0 : AgreedOk net.version (cfgOf secret).rcvShiftWanted p a :=
-    TcpLayerTopDataReclaimCore.agreedOk_of_validUntimed hvalid
-  have hag1 := (TcpLayerTopDataProcSnd.agreedOk_snoc_process_open net.version
-    (cfgOf secret).rcvShiftWanted p x a hno_syn hsettled hag0).1
-  have hev : EventOk net (cfgOf secret) a (p, .received x) :=
-    ⟨hag1,
-     hend,
-     (fun h => by rw [hnar] at h; cases h),
-     (fun h => by rw [hnpa] at h; cases h),
-     (fun h hfa => by rw [hla h] at hfa; cases hfa),
-     (fun h => by rw [hntw] at h; cases h),
-     hrecv⟩
-  exact TcpLayerTopDataRfcRx.validTraceUntimed_snoc_received hvalid hports
-    (fun cap hc => by rw [hcap_none] at hc; cases hc) htime hev
+    ValidTraceUntimed cfgOf secret net tolPpm a (p ++ [.received x]) :=
+  validTraceUntimed_snoc_process_open_compatible hvalid hend hnar hnpa hla hntw hports hcap_none
+    htime hno_syn (crossingAckCompatible_of_settled hsettled) hrecv
 
 #print axioms validTraceUntimed_snoc_process_open_lastAck
 
-/-- `go_slice_trace_adv` on any open row (`OpenEnv`) whose crossing SYN options are settled (`hsettled`) and which
+/-- `go_slice_trace_adv` on any open row (`OpenEnv`) whose next ACK is compatible with crossed SYN negotiation and which
 is in LAST-ACK only before our FIN is acknowledged (`hla`): ESTABLISHED,
 FIN-WAIT-1, FIN-WAIT-2, CLOSE-WAIT, CLOSING and LAST-ACK alike (RFC 9293
 §3.10.7.4: "In addition to the processing for the ESTABLISHED state"). -/
-theorem go_slice_trace_open (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+theorem go_slice_trace_open_compatible (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {x : Rx} {m : RecvMore}
     {optRtt optUrg : Option Nat} {optCong : Option CongestionVars} {emitCwndRed : Bool}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hsettled : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true)
+    (hcompat : CrossingAckCompatible inc.agreed inc.proto x)
     (hla : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false)
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
       (entries inc.log) inc.start.isReopened)
@@ -272,9 +308,9 @@ theorem go_slice_trace_open (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
         inc.start.isReopened := by
-  have hV := validTraceUntimed_snoc_process_open_lastAck htr.2.2.2.2.1
+  have hV := validTraceUntimed_snoc_process_open_compatible htr.2.2.2.2.1
     hm.not_ended hm.not_awaiting_rst hm.not_pending_abort hla env.time_wait hports rfl
-    (fun last hl => entry_time_le_proj htime last (List.mem_of_getLast? hl)) hsyn hsettled hrecv
+    (fun last hl => entry_time_le_proj htime last (List.mem_of_getLast? hl)) hsyn hcompat hrecv
   obtain ⟨hca_rx, hloss5, hrtt_ok, hcong_ok, hcwnd_ok, hrep_new, hrtt_new⟩ := hreact
   have hburst := TcpLayerTopDataProcBurst.proc_rx_react_burst_ok (optRtt := optRtt)
     (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)
@@ -287,6 +323,21 @@ theorem go_slice_trace_open (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
       rw [env.phase] at h2; cases h2)
     hca_rx hloss5 hrtt_ok hurg_ok hcong_ok hcwnd_ok hurg_new hrep_new hrtt_new
   simpa only [burstEs, List.append_assoc] using hburst
+
+#print axioms go_slice_trace_open_compatible
+
+/-- The open-row trace proof when any crossing options have already settled. -/
+abbrev go_slice_trace_open (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {x : Rx} {m : RecvMore}
+    {optRtt optUrg : Option Nat} {optCong : Option CongestionVars} {emitCwndRed : Bool}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hsettled : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true) :=
+  go_slice_trace_open_compatible rb key net lwB lwE (x := x) (m := m)
+    (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)
+    env hm (crossingAckCompatible_of_settled hsettled)
 
 #print axioms go_slice_trace_open
 
@@ -444,8 +495,8 @@ theorem toHostLog_advRest (nm t : Nat) (optRtt optUrg : Option Nat)
   congr 2
   cases optUrg <;> simp [optEntry, toHostLog, reactTag]
 
-/-- `go_slice_reads_adv` on any open row as `go_slice_trace_open` takes it. -/
-theorem go_slice_reads_open (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+/-- `go_slice_reads_adv` on any open row with crossing ACK compatibility. -/
+theorem go_slice_reads_open_compatible (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {init : List (Inc Msg)}
     {c : conn.Conn B E} {inc : Inc Msg} {rs0 : ReceiveState} {x : Rx} {m : RecvMore}
@@ -455,7 +506,7 @@ theorem go_slice_reads_open (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
     (hcs : cs nm = init ++ [inc])
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs0)
     (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hsettled : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true)
+    (hcompat : CrossingAckCompatible inc.agreed inc.proto x)
     (hla : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false)
     (hnet : network inc.pair = some net)
     (hrecv : RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x)
@@ -508,7 +559,7 @@ theorem go_slice_reads_open (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
   obtain rfl := Option.some.inj hnet'
   have htime : ∀ y ∈ entries inc.log, y.time ≤ x.t :=
     TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hm.in_names inc hmem
-  have htr' := go_slice_trace_open rb key net lwB lwE env hm hsettled hla htr hrecv hact hsyn hchallenge
+  have htr' := go_slice_trace_open_compatible rb key net lwB lwE env hm hcompat hla htr hrecv hact hsyn hchallenge
     hurg_ok hurg_new hports htime hlocal hret hreact
   obtain ⟨hT, hN⟩ := hstep htr'.1 htr'.2
   have hsplit : entries inc.log ++ Entry.received x m ::
@@ -541,6 +592,24 @@ theorem go_slice_reads_open (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
     hes hrest hfits hdispatch
     (fun n hn => by rw [hnet] at hn; obtain rfl := Option.some.inj hn; exact hT)
   exact ⟨h, hN⟩
+
+#print axioms go_slice_reads_open_compatible
+
+/-- Host readback when any crossing options have already settled. -/
+abbrev go_slice_reads_open (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {init : List (Inc Msg)}
+    {c : conn.Conn B E} {inc : Inc Msg} {rs0 : ReceiveState} {x : Rx} {m : RecvMore}
+    {optRtt optUrg : Option Nat} {optCong : Option CongestionVars} {emitCwndRed : Bool}
+    {rs : List (Entry Msg)}
+    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hcs : cs nm = init ++ [inc])
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs0)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hsettled : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true) :=
+  go_slice_reads_open_compatible rb key net lwB lwE (x := x) (m := m) (rs := rs)
+    (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)
+    hR hcs env hm (crossingAckCompatible_of_settled hsettled)
 
 #print axioms go_slice_reads_open
 
