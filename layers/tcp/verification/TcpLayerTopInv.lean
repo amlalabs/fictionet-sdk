@@ -1328,6 +1328,20 @@ namespace TcpLayerTopTimersTickSlot
 
 open TcpLayerTopInv
 
+/-- Native fields that the TIME-WAIT restore copies from the saved incarnation. -/
+structure SavedRestoreWf (sv : conn.Incarnation) (nowv : Nat) : Prop where
+  rtt_config : sv.rtt_config =
+    { granularity := 1#u64, initial_rto := 1000#u64,
+      minimum := 1000#u64, maximum := some 60000#u64 }
+  r2_syn_ms : sv.retrans.r2_syn_ms = 180000#u64
+  tx_checksum_mtu :
+    (∃ pc, fictionet_proto_tcp.segment.pseudo_const sv.ends.network = ok pc ∧
+      sv.tx_base_sum.val = pc.val + sv.ends.local_port.val + sv.ends.remote_port.val) ∧
+    fictionet_proto_tcp.segment.max_segment_len sv.ends.network = ok sv.tx_max_len
+  una_since : sv.retrans.una_since.val ≤ nowv
+  outstanding_since : sv.outstanding_since.val ≤ nowv
+  probe_since : sv.retrans.probe_since = seq.FAR ∨ sv.retrans.probe_since.val ≤ nowv
+
 /-- Facts of the saved TIME-WAIT incarnation against its prior trace. The
 current row supplies the settings, receive storage length and clock. -/
 def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
@@ -1552,7 +1566,8 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
   ((ackAllowance prev.agreed pProto).2 = true → sv.recv.unacknowledged = 0#u8) ∧
   sv.probes_unanswered.val ≤ keepAlivesUnanswered prev.agreed pProto ∧
   sv.karn.active = false ∧
-  sv.ends = ends
+  sv.ends = ends ∧
+  SavedRestoreWf sv nowv
 
 end TcpLayerTopTimersTickSlot
 
