@@ -908,6 +908,128 @@ theorem retrans_origin_sync_sent_flight {Bf Rn : Type} {row row' : conn.Conn Bf 
   rw [agreed, hlog, una, since, count, p1, p2, p3, hord, hcnt]
   exact ⟨rfl, rfl, hcount⟩
 
+/-- **The retransmission origin across an arrival that keeps SND.UNA.** With
+data outstanding and the oldest octet unchanged, a processed ACK in the
+zero-window regime restarts the stall at the arrival with no expiries
+counted (`zw`); any other arrival keeps the origin and the count, as the
+native row keeps `una_since` and the count (`same`). -/
+theorem retrans_origin_sync_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    {inc inc' : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)} (h : RowRecovery row inc)
+    (four' : HasFourTuple row'.state → HasFourTuple row.state)
+    (flight : row.send.una.val < row.send.max.val)
+    (before : earliestOutstanding inc.agreed (proj (entries inc.log)) =
+      some (UInt32.ofNat row.send.una.val))
+    (after : earliestOutstanding inc.agreed (proj (entries inc.log) ++ [.received x]) =
+      some (UInt32.ofNat row.send.una.val))
+    (una : row'.send.una = row.send.una)
+    (zw : (x.seg.header.flags.ack && x.d.action == .process &&
+        (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
+          zeroWindowRegime inc.agreed (proj (entries inc.log) ++ [.received x]))) = true →
+      row'.retrans.una_since.val = x.t ∧ row'.retrans.retransmissions.val = 0)
+    (same : (x.seg.header.flags.ack && x.d.action == .process &&
+        (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
+          zeroWindowRegime inc.agreed (proj (entries inc.log) ++ [.received x]))) = false →
+      row'.retrans.una_since = row.retrans.una_since ∧
+        row'.retrans.retransmissions = row.retrans.retransmissions)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ .received x m :: es)
+    (react : ∀ e ∈ es, Reaction e) :
+    HasFourTuple row'.state →
+    earliestRtoPosition inc'.agreed (entries inc'.log) = some (UInt32.ofNat row'.send.una.val) ∧
+    ordinaryRtoStallSince inc'.agreed (entries inc'.log) (UInt32.ofNat row'.send.una.val) =
+      some row'.retrans.una_since.val ∧
+    row'.retrans.retransmissions.val =
+      min (retransmissionTimeouts inc'.agreed (entries inc'.log) (UInt32.ofNat row'.send.una.val))
+        U8.max := by
+  intro hf
+  obtain ⟨hpos, hsince, hcount⟩ := h.retrans_origin_sync (four' hf) flight
+  have hlog : entries inc'.log = (entries inc.log ++ [.received x m]) ++ es := by
+    rw [log]; simp
+  have hp := proj_snoc_received (entries inc.log) x m
+  have hpos1 : earliestRtoPosition inc.agreed (entries inc.log ++ [.received x m]) =
+      some (UInt32.ofNat row.send.una.val) := by
+    simp only [earliestRtoPosition, hp, after, Option.some_or]
+  have hcnt1 := retransmissionTimeouts_snoc_received inc.agreed (entries inc.log)
+    (UInt32.ofNat row.send.una.val) x m
+  rw [hpos1, hp] at hcnt1
+  obtain ⟨p1, p2, p3⟩ := rto_append_reaction inc.agreed _ es react _ hpos1
+  rw [agreed, hlog, una, p1, p2, p3]
+  refine ⟨rfl, ?_, ?_⟩
+  · rw [ordinary_eq]
+    have hout' := TcpLayerTopHandshakeTickTrace.outstanding_of_earliestOutstanding after
+    cases hz : (x.seg.header.flags.ack && x.d.action == .process &&
+        (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
+          zeroWindowRegime inc.agreed (proj (entries inc.log) ++ [.received x])))
+    · -- the origin and the physical stall are both kept
+      obtain ⟨hs, _⟩ := same hz
+      rw [hs]
+      rw [ordinary_eq] at hsince
+      have hd : deferredRtoOrigin inc.agreed (entries inc.log ++ [.received x m]) =
+          deferredRtoOrigin inc.agreed (entries inc.log) := by
+        unfold deferredRtoOrigin
+        rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+        dsimp only
+        rw [hp, before, after]
+        simp only [Option.isSome_some, bne_self_eq_false, Bool.and_false, Bool.false_eq_true,
+          ↓reduceIte]
+        rw [show (x.seg.header.flags.ack && x.d.action == .process &&
+          (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
+            zeroWindowRegime inc.agreed (proj (entries inc.log) ++ [.received x]))) = false from hz]
+        rfl
+      rw [hd]
+      refine or_keep hsince (fun hst => ?_)
+      unfold stalledSince at hst ⊢
+      rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil, hst]
+      dsimp only
+      rw [hp, hout', una_of_earliest before, una_of_earliest after]
+      simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, bne_self_eq_false, Bool.false_or]
+      rw [show (x.seg.header.flags.ack && x.d.action == .process &&
+        (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
+          zeroWindowRegime inc.agreed (proj (entries inc.log) ++ [.received x]))) = false from hz]
+      rfl
+    · -- a zero-window ACK restarts the stall
+      obtain ⟨hs, _⟩ := zw hz
+      rw [hs]
+      have hd : deferredRtoOrigin inc.agreed (entries inc.log ++ [.received x m]) = none := by
+        unfold deferredRtoOrigin
+        rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+        dsimp only
+        rw [hp, before, after]
+        simp only [Option.isSome_some, bne_self_eq_false, Bool.and_false, Bool.false_eq_true,
+          ↓reduceIte]
+        rw [show (x.seg.header.flags.ack && x.d.action == .process &&
+          (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
+            zeroWindowRegime inc.agreed (proj (entries inc.log) ++ [.received x]))) = true from hz]
+        rfl
+      rw [hd]
+      unfold stalledSince
+      rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      dsimp only
+      rw [hp, hout']
+      simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.map_none, Option.filter_none,
+        Option.none_or]
+      rw [show (x.seg.header.flags.ack && x.d.action == .process &&
+        (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
+          zeroWindowRegime inc.agreed (proj (entries inc.log) ++ [.received x]))) = true from hz]
+      simp
+  · cases hz : (x.seg.header.flags.ack && x.d.action == .process &&
+        (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
+          zeroWindowRegime inc.agreed (proj (entries inc.log) ++ [.received x])))
+    · obtain ⟨_, hc⟩ := same hz
+      rw [hc, hcnt1]
+      simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+      rw [show (x.seg.header.flags.ack && x.d.action == .process &&
+        (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
+          zeroWindowRegime inc.agreed (proj (entries inc.log) ++ [.received x]))) = false from hz]
+      exact hcount
+    · obtain ⟨_, hc⟩ := zw hz
+      rw [hc, hcnt1]
+      simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+      rw [show (x.seg.header.flags.ack && x.d.action == .process &&
+        (zeroWindowRegime inc.agreed (proj (entries inc.log)) ||
+          zeroWindowRegime inc.agreed (proj (entries inc.log) ++ [.received x]))) = true from hz]
+      simp
+
 #print axioms RowRecovery.newreno
 #print axioms RowRecovery.retry
 #print axioms RowRecovery.append_quiet
@@ -918,5 +1040,6 @@ theorem retrans_origin_sync_sent_flight {Bf Rn : Type} {row row' : conn.Conn Bf 
 #print axioms retrans_origin_sync_advance
 #print axioms newreno_sync_sent
 #print axioms retrans_origin_sync_sent_flight
+#print axioms retrans_origin_sync_same
 
 end TcpLayerTopRowRecovery
