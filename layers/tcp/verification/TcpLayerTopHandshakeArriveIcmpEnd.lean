@@ -4010,6 +4010,36 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                         have noTimeWait : timeWait incPath.agreed incPath.proto = false := by
                           rw [(matchedPath.state_sync hft).1]
                           cases state : row.state <;> first | rfl | exact (livePath state).elim
+                        have timeWaitLive (waiting : timeWait incPath.agreed incPath.proto = true) :
+                            t < twAnchor incPath.agreed incPath.proto + 2 * mslMs := by
+                          rw [noTimeWait] at waiting
+                          cases waiting
+                        let pathCap := TcpLayerTopRowPath.cfgPath config.receive_bytes key
+                          (TcpLayerTopRowPath.rowIpVersion row) [] - fixedHeaderLen
+                        have explicitTrace
+                            (complete : 8 ≤ (tcpErroredOf e).control.bytes.length)
+                            (nonzero : mtu ≠ 0#u32)
+                            (cut : min reduced.send_cold.path_mss.val pathCap <
+                              min row.send_cold.path_mss.val pathCap) :=
+                          TcpLayerTopRowPathNative.explicit_reduction_trace_of_path_cut
+                            config.receive_bytes key matchedPath pathCong hft livePath networkRead
+                            t e msg v6 mtu qtl qihl nonzero path cut trace noPending traceTime
+                            hmsg (controlBounds complete) hreading rfl networkFamily hproto6 flight
+                            matchedPath.not_ended matchedPath.not_awaiting_rst matchedPath.not_pending_abort
+                            lastAckLive timeWaitLive
+                        have legacyTrace
+                            (complete : 8 ≤ (tcpErroredOf e).control.bytes.length)
+                            (ipv4 : v6 = false) (zero : mtu = 0#u32)
+                            (header : 4 ≤ (tcpErroredOf e).originalHeader.length)
+                            (cut : min reduced.send_cold.path_mss.val pathCap <
+                              min row.send_cold.path_mss.val pathCap) :=
+                          TcpLayerTopRowPathNative.legacy_reduction_trace_of_path_update
+                            config.receive_bytes key matchedPath pathCong hft livePath networkRead
+                            (selectedIPv4 ipv4) t e msg qtl qihl (by simpa only [zero] using path)
+                            (Or.inr cut) trace noPending traceTime hmsg (controlBounds complete)
+                            (by simpa only [ipv4, zero] using hreading) ipv4 hproto6 flight header
+                            (legacyQuote ipv4).1 matchedPath.not_ended matchedPath.not_awaiting_rst
+                            matchedPath.not_pending_abort lastAckLive timeWaitLive
                         exact ?_
 
 end TcpLayerTopHandshakeArriveIcmpEnd
