@@ -1926,10 +1926,11 @@ theorem additional_keeps (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
   have hI0 := hI
   obtain ⟨hg, hd, L, hb, hf, ho⟩ := hI
   obtain ⟨hn0, hg0, he0⟩ := ho
-  have hq0 : DnsResponderLookupTail.QK MI s rp (pickPart .All) L.an [] [] := by
+  have hq0 : DnsResponderLookupTail.QK MI s rp (pickPart .All) L.an [] [] held := by
     intro L' hb'
     rw [← DnsResponderLookupNegative.built_unique hb hb']
-    exact ⟨fun x hx => by simp [hg0, he0] at hx, rfl, hn0, fun _ => hg0⟩
+    exact ⟨fun x hx => by simp [hg0, he0] at hx, rfl, hn0, fun _ => hg0,
+      fun x hx => by simp [hg0, he0] at hx⟩
   unfold responder.resolve.Server.additional at h
   have hq := DnsResponderLookupTail.addresses_loop_q MI hlaw _ .All L.an [] [] _ .Answer s rp _ r s' rp' le_rfl hI0
     (by simp [rank, pickPart]) hq0 h hr
