@@ -3383,6 +3383,87 @@ fn first_send_preserves_timeouts_while_waiting_for_the_link() {
     assert_eq!(a.rows[0].incarnation.retrans.una_since, 110);
 }
 
+/// A deferred first segment backs off the RTO used to space keep-alive probes.
+#[test]
+fn pending_first_timeout_updates_the_keep_alive_deadline() {
+    let mut a = make_host(1, RESETS, 134);
+    let mut b = make_host(1, RESETS, 135);
+    establish_pair(&mut a, &mut b, 0, 19017, 80, 100);
+
+    let old_rto = u64::try_from(a.rows[0].incarnation.rtt.rto()).expect("RTO fits u64");
+    let interval = old_rto + old_rto / 2;
+    a.rows[0].set_keep_alive(interval);
+    let probe = a.rows[0].incarnation.keep_alive_at;
+    let mut out = [0u8; 256];
+    a.pull(&mut out, probe).expect("first keep-alive sent");
+    assert_eq!(a.rows[0].incarnation.probes_unanswered, 1);
+    assert_eq!(a.rows[0].incarnation.keep_alive_at, probe + interval);
+
+    let first_offer = probe + 1;
+    a.rows[0].send(b"data").expect("send");
+    a.prepare(first_offer).expect("first data offered");
+    a.deferred(first_offer);
+    let expiry = a.rows[0].incarnation.timers.retransmit;
+    assert_eq!(expiry, first_offer + old_rto);
+    assert!(expiry < probe + interval);
+
+    a.prepare(expiry).expect("data offered after the timeout");
+    let row = &a.rows[0].incarnation;
+    assert_eq!(row.retrans.retransmissions, 1);
+    assert_eq!(row.send.una, row.send.max);
+    let new_rto = u64::try_from(row.rtt.rto()).expect("RTO fits u64");
+    assert!(new_rto > interval);
+    assert_eq!(row.keep_alive_at, probe + new_rto);
+}
+
+/// Backoff also extends the user deadline based on unanswered keep-alives.
+#[test]
+fn pending_first_timeout_preserves_user_timeout_and_retry_timing() {
+    let mut a = make_host(1, RESETS, 134);
+    let mut b = make_host(1, RESETS, 135);
+    establish_pair(&mut a, &mut b, 0, 19017, 80, 100);
+
+    let old_rto = u64::try_from(a.rows[0].incarnation.rtt.rto()).expect("RTO fits u64");
+    let interval = old_rto + old_rto / 2;
+    a.rows[0].set_keep_alive(interval);
+    let mut out = [0u8; 256];
+    let first_probe = a.rows[0].incarnation.keep_alive_at;
+    a.pull(&mut out, first_probe)
+        .expect("first keep-alive sent");
+    let second_probe = a.rows[0].incarnation.keep_alive_at;
+    a.pull(&mut out, second_probe)
+        .expect("second keep-alive sent");
+    assert_eq!(a.rows[0].incarnation.probes_unanswered, 2);
+    let old_deadline = second_probe + interval;
+    a.rows[0].set_user_timeout(interval);
+    assert_eq!(a.rows[0].incarnation.user_timeout_at, old_deadline);
+
+    let first_offer = second_probe + 1;
+    a.rows[0].send(b"data").expect("send");
+    a.prepare(first_offer).expect("first data offered");
+    a.deferred(first_offer);
+    let expiry = a.rows[0].incarnation.timers.retransmit;
+    assert_eq!(expiry, first_offer + old_rto);
+    assert!(expiry < old_deadline);
+
+    a.prepare(expiry).expect("data offered after the timeout");
+    let row = &a.rows[0].incarnation;
+    let new_rto = u64::try_from(row.rtt.rto()).expect("RTO fits u64");
+    assert!(new_rto > interval);
+    assert_eq!(row.retrans.retransmissions, 1);
+    assert_eq!(row.retrans.una_since, first_offer);
+    assert_eq!(row.send.una, row.send.max);
+    assert_eq!(row.timers.retransmit, expiry + new_rto);
+    assert_eq!(row.user_timeout_at, second_probe + new_rto);
+    assert_eq!(row.keep_alive_at, second_probe + new_rto);
+    assert_eq!(row.timers.idle, second_probe + new_rto);
+    assert_eq!(row.timers.wake, second_probe + new_rto);
+
+    a.deferred(expiry);
+    a.tick(old_deadline);
+    assert_eq!(a.rows[0].incarnation.state, State::Established);
+}
+
 /// An ACK can finish the flight after its retransmission was prepared.
 #[test]
 fn deferred_already_acknowledged_bytes_do_not_restart_timer() {

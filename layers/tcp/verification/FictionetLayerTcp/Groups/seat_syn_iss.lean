@@ -24,7 +24,7 @@ public import FictionetLayerTcp.Groups.ends_of
 public import FictionetLayerTcp.Groups.ISS_PER_MS
 public import FictionetLayerTcp.Groups.ts_offset
 public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
-public import FictionetLayerTcp.Groups.output_Conn_retransmit_timeout
+public import FictionetLayerTcp.Groups.output_Conn_backoff_waiting_first
 public import FictionetLayerTcp.Groups.listen
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
