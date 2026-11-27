@@ -600,6 +600,58 @@ theorem append_spec
 
 end Append
 
+/-! ## A state whose rows stay and whose octets grow -/
+
+section Frame
+
+variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
+
+theorem rrOf_frame {o o' : Dns.Bytes} {lim : Nat} {zs : List responder.ZoneRow}
+    {r : responder.RecordRow} {x : Dns.RR} (h : RowOk o lim zs r x) (hf : Frame o o' lim) :
+    rrOf o' r = rrOf o r := by
+  rw [(rowOk_frame h hf (le_refl _)).rr, h.rr]
+
+/-- The data read from `s'` is the data read from `s` when `s'` has the rows
+of `s` and keeps the octets below the mark of `s`. -/
+theorem dataOf_frame {config : responder.Config} {s s' : responder.Server M Z R B O S X}
+    (hg : StoreGood MI config s) (hz : DnsResponderRun.zoneRows MI s' = DnsResponderRun.zoneRows MI s)
+    (hr : recordRows MI s' = recordRows MI s)
+    (hf : Frame (octetsOf MI s) (octetsOf MI s') s.octets_len.val) :
+    (∀ r ∈ recordRows MI s, rrOf (octetsOf MI s') r = rrOf (octetsOf MI s) r) ∧
+    (∀ z, zoneRRs MI s' z = zoneRRs MI s z) ∧
+    (∀ z row, row ∈ DnsResponderRun.zoneRows MI s → zoneOf MI s' z row = zoneOf MI s z row) ∧
+    dataOf MI s' = dataOf MI s := by
+  have hrr : ∀ r ∈ recordRows MI s, rrOf (octetsOf MI s') r = rrOf (octetsOf MI s) r := by
+    intro r hm
+    obtain ⟨x, hx⟩ := hg.rows r hm
+    exact rrOf_frame hx hf
+  have hzr : ∀ z, zoneRRs MI s' z = zoneRRs MI s z := by
+    intro z
+    simp only [zoneRRs, hr]
+    apply List.filterMap_congr
+    intro r hm
+    exact hrr r (List.mem_of_mem_filter hm)
+  have hzo : ∀ z row, row ∈ DnsResponderRun.zoneRows MI s → zoneOf MI s' z row = zoneOf MI s z row := by
+    intro z row hm
+    obtain ⟨i, hi, hrow⟩ := List.getElem_of_mem hm
+    obtain ⟨n, hn⟩ := (hg.zoneRowsOk i hi).origin
+    rw [hrow] at hn
+    have h1 := nameAt_of hn
+    have h2 := nameAt_of (nameAt_frame hn hf (le_refl _))
+    simp only [zoneOf, hzr, h1, h2]
+  refine ⟨hrr, hzr, hzo, ?_⟩
+  simp only [dataOf, hz, hr]
+  congr 1
+  · apply List.map_congr_left
+    intro p hp
+    obtain ⟨h1, h2⟩ := List.mem_zipIdx' hp
+    apply hzo p.2 p.1
+    rw [h2]; exact List.getElem_mem _
+  · apply List.filterMap_congr
+    exact hrr
+
+end Frame
+
 /-! ## The constructor -/
 
 /-- `Server::new` establishes the invariant: it checks the sizes, and a new
