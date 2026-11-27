@@ -37,6 +37,20 @@ def canArmDeferredFirst (row : conn.Conn B E) (plan : output.Plan) : Bool :=
   (match row.incarnation.state with | .Closed | .Listen | .TimeWait => false | _ => true) &&
   ((plan.text != 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8))
 
+/-- A native first-handoff candidate has an empty flight and no retained
+handoff, including when a previous deadline could have saturated. -/
+theorem canArmDeferredFirst_origin
+    (row : conn.Conn B E) (plan : output.Plan)
+    (ready : canArmDeferredFirst row plan = true) :
+    row.incarnation.send.una = row.incarnation.send.max ∧
+    row.incarnation.retrans.first_handoff = .None := by
+  simp only [canArmDeferredFirst, Bool.and_eq_true, decide_eq_true_eq] at ready
+  have empty : row.incarnation.send.max = row.incarnation.send.una := by tauto
+  have fresh : (match row.incarnation.retrans.first_handoff with
+      | .None => true | .Deferred => false) = true := by tauto
+  refine ⟨empty.symm, ?_⟩
+  cases marker : row.incarnation.retrans.first_handoff <;> simp [marker] at fresh ⊢
+
 /-- The selected first segment arms only the retransmission timer and
 starts its stall clocks. An ACKed or cancelled offer leaves the row alone. -/
 theorem arm_deferred_first_spec
