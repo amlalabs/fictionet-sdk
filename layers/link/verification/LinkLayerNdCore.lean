@@ -2330,6 +2330,95 @@ theorem drop_oldest_unresolved_pure (s : ArrayLink) (dst : U128)
   exact drop_oldest_unresolved_loop_spec s dst hs hlen s.owed_len.val 0#usize (by simp) (Nat.zero_le _)
     (fun i hi => by simp at hi)
 
+/-- The full-ring admission checks the cache before removing the first pending
+reply to the same source. A refusal leaves the whole station unchanged. -/
+theorem replace_pending_reply_spec (s : ArrayLink) (source : U128) (learned : Option nd.Entry)
+    (hstart : s.owed_start.val < 8) (hfull : s.owed_len.val = 8) :
+    let queue := ringElems s.owed.val s.owed_start.val s.owed_len.val 8
+    ∃ admitted s', discovery.Link.replace_pending_reply Mem s source learned = ok (admitted, s') ∧
+      (admitted = false → s' = s) ∧
+      (admitted = true → source ≠ 0#u128 ∧
+        (∀ entry, learned = some entry → entry.reach ≠ .Incomplete →
+          nd.Nd.place Mem s.nd source = ok 8#usize ∧ nd.Nd.victim Mem s.nd = ok 8#usize) ∧
+        s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
+        s'.owed_start.val < 8 ∧ s'.owed_len.val + 1 = s.owed_len.val ∧
+        ∃ off out, off < s.owed_len.val ∧ out.target_link = .Resolve ∧ out.destination = source ∧
+          (∀ i < off, ∀ x, queue[i]? = some x →
+            (match x with
+             | .Arp _ => false
+             | .Nd item => decide (item.destination = source) &&
+                 (match item.target_link with | .Resolve => true | .Known => false)) = false) ∧
+          queue = queue.take off ++ .Nd out :: queue.drop (off + 1) ∧
+          ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 = queue.eraseIdx off) := by
+  intro queue
+  by_cases hsource : source = 0#u128
+  · exact ⟨false, s, by simp [discovery.Link.replace_pending_reply, hsource], fun _ => rfl, by simp⟩
+  obtain ⟨sq, hdrop, hframe, hstart', _, hresult⟩ :=
+    drop_oldest_unresolved_pure s source hstart (by omega)
+  have hsize : sq.owed.to_slice.len = 8#usize := by
+    apply UScalar.eq_of_val_eq
+    simp [Slice.len, Slice.length, Array.val_to_slice, owed_len_8]
+  let admitted : Bool := decide (sq.owed_len < 8#usize)
+  have hno (h : admitted = false) : sq = s := by
+    rcases hresult with ⟨_, hsame⟩ | ⟨off, out, hoff, _, _, _, _, _, hlen⟩
+    · exact hsame
+    · have hroom : sq.owed_len < 8#usize := by
+        change sq.owed_len.val < 8
+        omega
+      exact False.elim (by simp [admitted, hroom] at h)
+  have hyes (h : admitted = true) : sq.owed_len.val + 1 = s.owed_len.val ∧
+      ∃ off out, off < s.owed_len.val ∧ out.target_link = .Resolve ∧ out.destination = source ∧
+        (∀ i < off, ∀ x, queue[i]? = some x →
+          (match x with
+           | .Arp _ => false
+           | .Nd item => decide (item.destination = source) &&
+               (match item.target_link with | .Resolve => true | .Known => false)) = false) ∧
+        queue = queue.take off ++ .Nd out :: queue.drop (off + 1) ∧
+        ringElems sq.owed.val sq.owed_start.val sq.owed_len.val 8 = queue.eraseIdx off := by
+    rcases hresult with ⟨_, heq⟩ | ⟨off, out, hoff, hlink, hdst, hfirst, hbefore, hafter, hlen⟩
+    · have hnoRoom : ¬ sq.owed_len < 8#usize := by
+        change ¬ sq.owed_len.val < 8
+        rw [heq, hfull]
+        exact Nat.lt_irrefl 8
+      simp [admitted, hnoRoom] at h
+    · exact ⟨by omega, off, out, hoff, hlink, hdst, hfirst, hbefore,
+        by rw [List.eraseIdx_eq_take_drop_succ]; exact hafter⟩
+  cases learned with
+  | none =>
+    refine ⟨admitted, sq, ?_, hno, fun h => ⟨hsource, by simp, hframe, hstart', hyes h⟩⟩
+    simp only [discovery.Link.replace_pending_reply, hsource, ↓reduceIte, hdrop, mem_owed_ref,
+      array_as_ref_eq, Std.bind_ok, hsize, admitted]
+  | some entry =>
+    by_cases hinc : entry.reach = .Incomplete
+    · refine ⟨admitted, sq, ?_, hno, fun h => ⟨hsource, ?_, hframe, hstart', hyes h⟩⟩
+      · simp only [discovery.Link.replace_pending_reply, hsource, ↓reduceIte, cache_len_eq,
+          Std.bind_ok, hinc, hdrop, mem_owed_ref, array_as_ref_eq, hsize, admitted]
+      · intro other he hother
+        cases he
+        exact (hother hinc).elim
+    · obtain ⟨place, hplace, hplace_le, _⟩ := place_spec s.nd source
+      by_cases hplace_lt : place < 8#usize
+      · refine ⟨false, s, ?_, fun _ => rfl, by simp⟩
+        cases hr : entry.reach <;> first | exact (hinc hr).elim |
+          simp only [discovery.Link.replace_pending_reply, hsource, ↓reduceIte, cache_len_eq, Std.bind_ok,
+            hr, Bool.false_eq_true, hplace, hplace_lt]
+      obtain ⟨victim, hvictim, hvictim_le, _⟩ := victim_spec s.nd
+      by_cases hvictim_lt : victim < 8#usize
+      · refine ⟨false, s, ?_, fun _ => rfl, by simp⟩
+        cases hr : entry.reach <;> first | exact (hinc hr).elim |
+          simp only [discovery.Link.replace_pending_reply, hsource, ↓reduceIte, cache_len_eq, Std.bind_ok,
+            hr, Bool.false_eq_true, hplace, hplace_lt, hvictim, hvictim_lt]
+      refine ⟨admitted, sq, ?_, hno, fun h => ⟨hsource, ?_, hframe, hstart', hyes h⟩⟩
+      · cases hr : entry.reach <;> first | exact (hinc hr).elim |
+          simp only [discovery.Link.replace_pending_reply, hsource, ↓reduceIte, cache_len_eq, Std.bind_ok,
+            hr, Bool.false_eq_true, hplace, hplace_lt, hvictim, hvictim_lt, hdrop,
+            mem_owed_ref, array_as_ref_eq, hsize, admitted]
+      · change ¬ place.val < 8 at hplace_lt
+        change ¬ victim.val < 8 at hvictim_lt
+        have place_eq : place = 8#usize := UScalar.eq_of_val_eq (by change place.val = 8; omega)
+        have victim_eq : victim = 8#usize := UScalar.eq_of_val_eq (by change victim.val = 8; omega)
+        exact fun _ _ _ => ⟨place_eq ▸ hplace, victim_eq ▸ hvictim⟩
+
 theorem ready_owed_offset_loop_spec (s : ArrayLink) (hs : s.owed_start.val < 8) (hlen : s.owed_len.val ≤ 8) :
     ∀ (m : Nat) (k : Usize), s.owed_len.val - k.val = m → k.val ≤ s.owed_len.val →
       ∃ r, discovery.Link.ready_owed_offset_loop s.owed_start s.owed_len s.owed.to_slice 8#usize k = ok r ∧
