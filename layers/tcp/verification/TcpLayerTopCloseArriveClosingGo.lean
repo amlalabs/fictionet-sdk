@@ -735,6 +735,9 @@ theorem close_quiet {M Bf Rn Rw Ow : Type}
     (TcpLayerTopCloseArriveSpec.reopenTwScope_false_of_state row0 sg
       (close_state_ne state).2.1)
     (Or.inl (close_state_ne state).2.2.1)
+    (by
+      change row.state ≠ .SynReceived
+      rcases state with st | st <;> rw [st] <;> exact conn.State.noConfusion)
   dsimp only at hroute
   -- the take
   have hclk1 : Tcp.step_clock mem s1 now1 = ok (now1, { s1 with clock := now1 }) := by
