@@ -1474,7 +1474,7 @@ private theorem tcDnsMsg_rows :
     obtain ⟨rfl, rfl⟩ := hstep
     have hused := ((hTC (by decide)).1.2.2 (by decide)).1
     cases hused)
-  (pin := 11290492655676401159)
+  (pin := 17726404339017221455)
 
 /-! ## Section 4: Server selection, RTT sampling, port/ID freshness and work bounds (`DnsEngineRetry`) -/
 
