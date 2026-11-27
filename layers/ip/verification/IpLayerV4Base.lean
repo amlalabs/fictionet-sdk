@@ -623,6 +623,162 @@ private theorem broadcast_of_spec (e : Cidr4) :
     unfold directed RfcFormIpReading.ipDirected
     simp only [UScalar.bv_or, UScalar.bv_and, UScalar.bv_not, hmbv]
 
+private def acquisitionBroadcast (s d : U32) (e : Cidr4) : Bool :=
+  decide (e.«prefix».val < 31 ∧ ((directed e).toNat = s.val ∨ (directed e).toNat = d.val))
+
+/-- The acquisition scan rejects a directed broadcast source or destination. -/
+theorem acquired4_loop_spec (len : Usize) (src dst : U32) (addresses : Slice Cidr4)
+    (fits : len.val ≤ addresses.length) :
+    ∀ (fuel : Nat) (i : Usize), len.val - i.val ≤ fuel →
+      v4.Host.acquired4_loop len src dst addresses i ⦃ b =>
+        b = !(((addresses.val.take len.val).drop i.val).any (acquisitionBroadcast src dst)) ⦄ := by
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro i left
+    rw [v4.Host.acquired4_loop]
+    have past : ¬ i < len := by scalar_tac
+    have empty : (addresses.val.take len.val).drop i.val = [] := by
+      rw [List.drop_eq_nil_iff, List.length_take]
+      omega
+    simp [past, empty, WP.spec_ok]
+  | succ fuel ih =>
+    intro i left
+    rw [v4.Host.acquired4_loop]
+    by_cases live : i < len
+    · simp only [live, ↓reduceIte]
+      have iFits : i.val < addresses.length := by scalar_tac
+      have iTake : i.val < (addresses.val.take len.val).length := by
+        rw [List.length_take]; unfold Slice.length at fits; scalar_tac
+      have take : (addresses.val.take len.val).drop i.val =
+          addresses.val[i.val] :: (addresses.val.take len.val).drop (i.val + 1) := by
+        rw [List.drop_eq_getElem_cons iTake, List.getElem_take]
+      step with Slice.index_usize_spec addresses i iFits as ⟨entry, read⟩
+      step with broadcast_of_spec entry as ⟨broadcast, shape⟩
+      have step_next (skip : acquisitionBroadcast src dst entry = false) :
+          (do
+            let next ← i + 1#usize
+            v4.Host.acquired4_loop len src dst addresses next) ⦃ b =>
+              b = !(((addresses.val.take len.val).drop i.val).any (acquisitionBroadcast src dst)) ⦄ := by
+        simp only [take, List.any_cons, ← read, skip, Bool.false_or]
+        step as ⟨next, nextVal⟩
+        rw [← nextVal]
+        exact ih next (by omega)
+      cases broadcast with
+      | none =>
+        simp only
+        exact step_next (by simp [acquisitionBroadcast, shape])
+      | some b =>
+        obtain ⟨narrow, value⟩ := shape
+        have matchesSrc : b = src ↔ (directed entry).toNat = src.val := by
+          rw [← value]
+          exact ⟨fun eq => congrArg UScalar.val eq, fun eq => UScalar.eq_of_val_eq eq⟩
+        have matchesDst : b = dst ↔ (directed entry).toNat = dst.val := by
+          rw [← value]
+          exact ⟨fun eq => congrArg UScalar.val eq, fun eq => UScalar.eq_of_val_eq eq⟩
+        have gate : ((b = src) || (b = dst)) =
+            acquisitionBroadcast src dst entry := by
+          apply Bool.eq_iff_iff.mpr
+          simp [acquisitionBroadcast, matchesSrc, matchesDst, narrow]
+        simp only [gate]
+        cases conflict : acquisitionBroadcast src dst entry
+        · simp only [Bool.false_eq_true, ↓reduceIte]
+          exact step_next conflict
+        · simp [conflict, take, ← read, WP.spec_ok]
+    · have empty : (addresses.val.take len.val).drop i.val = [] := by
+        rw [List.drop_eq_nil_iff, List.length_take]
+        have : ¬ i.val < len.val := live
+        omega
+      simp [live, empty, WP.spec_ok]
+
+theorem unicast4_native (dst : U32) :
+    routes.is_unicast4 dst = ok (decide
+      (dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14)) := by
+  unfold routes.is_unicast4
+  obtain ⟨s, run, val, _⟩ := ok_of_spec
+    (UScalar.ShiftRight_IScalar_spec (x := dst) (y := 24#i32) (by decide) (by decide))
+  obtain ⟨t, run', val', _⟩ := ok_of_spec
+    (UScalar.ShiftRight_IScalar_spec (x := dst) (y := 28#i32) (by decide) (by decide))
+  rw [Nat.shiftRight_eq_div_pow] at val val'
+  rw [run, bind_ok, run', bind_ok]
+  congr 1
+  apply Bool.eq_iff_iff.mpr
+  simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq]
+  have h0 : s = 0#u32 ↔ s.val = 0 :=
+    ⟨fun eq => congrArg UScalar.val eq, fun eq => UScalar.eq_of_val_eq eq⟩
+  have h127 : s = 127#u32 ↔ s.val = 127 :=
+    ⟨fun eq => congrArg UScalar.val eq, fun eq => UScalar.eq_of_val_eq eq⟩
+  simp only [Ne, h0, h127]
+  change (s.val ≠ 0 ∧ s.val ≠ 127) ∧ t.val < 14 ↔ _
+  rw [val, val', and_assoc]
+  rfl
+
+/-- The native acquisition gate reads the configured mode, unicast link,
+whole UDP header and source and destination broadcast checks. -/
+theorem acquired4_gate {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (h : fictionet_proto_ip.ipv4.Header)
+    (link : fictionet_interface_packets.LinkCast) (addresses : Slice Cidr4)
+    (read : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok addresses)
+    (fits : host.v4_len.val ≤ addresses.length) :
+    v4.Host.acquired4 mem host h link = ok
+      (decide ((match host.acquiring4 with | .No => false | .OnLink => true) = true ∧
+        link = .Unicast ∧ h.protocol.val = 17 ∧ h.more_fragments = false ∧
+        h.fragment_offset.val = 0 ∧ h.destination.val / 2 ^ 24 ≠ 0 ∧
+        h.destination.val / 2 ^ 24 ≠ 127 ∧ h.destination.val / 2 ^ 28 < 14 ∧
+        h.source.val / 2 ^ 28 < 14 ∧ h.source.val / 2 ^ 24 ≠ 127) &&
+        !(addresses.val.take host.v4_len.val).any (acquisitionBroadcast h.source h.destination)) := by
+  unfold v4.Host.acquired4
+  have frag : v4.is_fragment h = ok (h.more_fragments || (h.fragment_offset != 0#u16)) := rfl
+  obtain ⟨high, highRun, highVal, _⟩ := ok_of_spec
+    (UScalar.ShiftRight_IScalar_spec (x := h.source) (y := 28#i32) (by decide) (by decide))
+  obtain ⟨octet, octetRun, octetVal, _⟩ := ok_of_spec
+    (UScalar.ShiftRight_IScalar_spec (x := h.source) (y := 24#i32) (by decide) (by decide))
+  have highValue : high.val = h.source.val / 2 ^ 28 := by
+    rw [highVal, Nat.shiftRight_eq_div_pow]
+    rfl
+  have octetValue : octet.val = h.source.val / 2 ^ 24 := by
+    rw [octetVal, Nat.shiftRight_eq_div_pow]
+    rfl
+  have proto : fictionet_layer_ip.UDP.val = 17 := by
+    unfold fictionet_layer_ip.UDP
+    rfl
+  have offset : h.fragment_offset = 0#u16 ↔ h.fragment_offset.val = 0 :=
+    ⟨fun eq => congrArg UScalar.val eq, fun eq => UScalar.eq_of_val_eq eq⟩
+  have notLoop : octet = 127#u32 ↔ h.source.val / 2 ^ 24 = 127 := by
+    rw [← octetValue]
+    exact ⟨fun eq => congrArg UScalar.val eq, fun eq => UScalar.eq_of_val_eq eq⟩
+  obtain ⟨scan, scanRun, scanVal⟩ := ok_of_spec
+    (acquired4_loop_spec host.v4_len h.source h.destination addresses fits host.v4_len.val
+      0#usize (by simp))
+  have loopResult : v4.Host.acquired4_loop host.v4_len h.source h.destination addresses 0#usize =
+      ok (!(addresses.val.take host.v4_len.val).any (acquisitionBroadcast h.source h.destination)) := by
+    simpa [scanVal] using scanRun
+  cases mode : host.acquiring4 <;> cases frame : link <;>
+    simp [mode, frame, bind_ok, frag, unicast4_native, highRun, octetRun, read, loopResult,
+      proto, offset, notLoop, highValue, Bool.or_assoc, Bool.decide_and]
+  split
+  · rename_i bad
+    apply congrArg Result.ok
+    apply Bool.eq_iff_iff.mpr
+    simp [Bool.and_eq_true]
+    intro protoGood unfragmented offsetZero validDst dstNotLoop dstUnicast srcUnicast srcNotLoop
+    exfalso
+    rcases bad with p | (mf | nonzero) | ni | si | lp
+    · exact p protoGood
+    · rw [unfragmented] at mf; cases mf
+    · exact nonzero offsetZero
+    · exact (Nat.not_le_of_gt dstUnicast) (ni validDst dstNotLoop)
+    · exact (Nat.not_le_of_gt srcUnicast) si
+    · exact srcNotLoop lp
+  · rename_i good
+    apply congrArg Result.ok
+    apply Bool.eq_iff_iff.mpr
+    simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true', decide_eq_false_iff_not]
+    push Not at good
+    have mfFalse : h.more_fragments = false := Bool.eq_false_iff.mpr good.2.1.1
+    tauto
+
 private def classify4F (cast : v4.Cast4) (e : Cidr4) (d : U32) : v4.Cast4 :=
   match cast with
   | .Not =>
@@ -2048,6 +2204,29 @@ theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             rfl, hf_len, rfl, howed_f, hinv'⟩⟩
 
 /-! ## `v4.datagram`, `v4.quoted`, `v4.reply_target_forbidden`, `v4.on_arrival_net`, `v4.handle_redirect` -/
+
+/-- Acquisition preserves the wire destination without supplying a local
+specific address or permitting a reply. -/
+theorem datagram_acquiring_native {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    (h : fictionet_proto_ip.ipv4.Header)
+    (link : fictionet_interface_packets.LinkCast) (pkt : Slice U8) :
+    v4.datagram mem host h .Acquiring link pkt = ok
+      { packet := pkt
+        start := UScalar.cast .U32 h.header_len
+        «end» := UScalar.cast .U32 h.total_len
+        specific := .Acquiring
+        link := link
+        reply_allowed := false
+        directed_broadcast := false
+        source_directed_broadcast := false
+        from_outside := true
+        source_anycast := false } := by
+  obtain ⟨_, hshift, _, _⟩ := ok_of_spec
+    (UScalar.ShiftRight_IScalar_spec (x := h.source) (y := 24#i32) (by decide) (by decide))
+  unfold v4.datagram v4.may_report4
+  cases link <;> simp [hshift, lift]
 
 theorem datagram_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
