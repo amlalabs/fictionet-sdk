@@ -12,6 +12,7 @@ import TcpLayerTopHandshakeIcmpNoMatch
 import TcpLayerTopTimersTickReturnListenSlot
 import TcpLayerTopRowPathNative
 import TcpLayerTopRowsInvPlusSteps
+import TcpLayerTopDataProcTail
 
 /-! # Phase 1 (`Handshake`): ICMP `SynSent` Hard-Abort (`arrive_icmp_abort_syn_sent`) & Top `arrive_icmp_impl`
 
@@ -3298,6 +3299,47 @@ private theorem selected_too_big_native_effect {B E : Type}
   · subst after
     exact ⟨reports, state, ends, send, soft, rfl, rfl, rfl, owes,
       by rw [window], threshold⟩
+
+private theorem congestion_record_after_path_reduction {M : Type}
+    (cfg : LocalConfig) (net : Network) (a : Agreed) (tr : List (Entry M))
+    (t limit : Nat) (ie : IcmpError M) (previous current : CongestionVars)
+    (before : congestionNow tr = some previous)
+    (window : current.cwnd ≤ previous.cwnd) (threshold : current.ssthresh ≤ previous.ssthresh)
+    (smssCapOk : current.smss ≤ smssCap cfg net a (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]))
+    (smss : current.smss ≤ previous.smss) :
+    CongestionRecordOk cfg net a (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) current := by
+  let afterIcmp := tr ++ [Entry.icmp t ie]
+  let reduction : Entry M := .wire (.pathMtuReduced t limit)
+  have shape : tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)] = afterIcmp ++ [reduction] := by
+    simp [afterIcmp, reduction, List.append_assoc]
+  have previousAt : congestionNow (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) = some previous := by
+    rw [shape, TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong _ _
+      (fun time fields h => by
+        change Entry.wire (.pathMtuReduced t limit) = Entry.congestion time fields at h
+        cases h)]
+    exact (TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_nonCong tr (.icmp t ie)
+      (fun _ _ h => by cases h)).trans before
+  have trigger : lastTrigger (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) =
+      some (afterIcmp.length, reduction) := by
+    rw [shape]
+    exact TcpLayerTopDataProcTail.lastTrigger_append_head_react afterIcmp reduction [] rfl
+      (fun _ h => by cases h)
+  have tail : (tr ++ [Entry.icmp t ie, Entry.wire (.pathMtuReduced t limit)]).drop
+      (afterIcmp.length + 1) = [] := by
+    rw [shape]
+    exact TcpLayerTopDataProcTail.drop_append_head_react afterIcmp reduction []
+  refine ⟨?_, smssCapOk, ?_⟩
+  · unfold CongestionStepOk
+    rw [previousAt]
+    refine ⟨Or.inl threshold, ?_⟩
+    rw [trigger]
+    dsimp only
+    rw [tail]
+    exact ⟨window, threshold⟩
+  · intro old known
+    have same := Option.some.inj (known.symm.trans previousAt)
+    subst old
+    exact Or.inl smss
 
 theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
