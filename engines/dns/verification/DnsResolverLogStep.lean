@@ -493,4 +493,91 @@ theorem lose_connection_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     rw [QueueProofs.holds_unique _ _ _ hys hh']
     exact qsends_drop_uses key hh d t xs
 
+/-! ## The other inputs -/
+
+/-- A state with the same lookups, queue and clock keeps `K`. -/
+theorem K.same {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)} {s s' : Dns L S A C Q P X}
+    (h : K m tr s) (hl : s'.lookups = s.lookups) (ho : s'.output = s.output)
+    (hn : s'.now = s.now) : K m tr s' :=
+  ⟨Inv2.general h.1 (by rw [hl]) (by rw [hl]) (by rw [hl]; exact RowsSame.refl _) hn
+    (fun ys hys => ⟨ys, by rw [← ho]; exact hys, fun _ hy _ => hy, fun _ _ _ => rfl⟩),
+    by unfold QHolds; rw [ho]; exact h.2⟩
+
+theorem remove_opening_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+    (s : Dns L S A C Q P X) (loc remote : Endpoint) (h : K m tr s) :
+    Ok (Dns.remove_opening s loc remote) (K m tr) := by
+  intro s' h'
+  unfold Dns.remove_opening at h'
+  ok_simp h'
+  obtain ⟨i, a, -, rfl⟩ := h'
+  exact h.same rfl rfl rfl
+
+theorem established_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+    (s : Dns L S A C Q P X) (c : Connection) (h : K m tr s) :
+    Ok (Dns.established s c) (K m tr) := by
+  intro s' h'
+  unfold Dns.established at h'
+  ok_simp h'
+  obtain ⟨i, a, -, h'⟩ := h'
+  refine remove_opening_K _ _ _ ?_ s' h'
+  exact h.same rfl rfl rfl
+
+theorem abort_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+    (s : Dns L S A C Q P X) (key : U64) (h : K m tr s) :
+    Ok (Dns.abort_connection s key) (K m tr) := by
+  intro s' h'
+  unfold Dns.abort_connection at h'
+  ok_simp h'
+  obtain ⟨b, -, b1, -, h'⟩ := h'
+  split at h'
+  · ok_simp h'
+    obtain ⟨s1, hs1, h'⟩ := h'
+    exact K.enqueue _ _ rfl (lose_connection_K s key h s1 hs1) s' h'
+  · rw [ok_eq_ok] at h'; subst h'; exact h
+
+theorem spend_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+    (s : Dns L S A C Q P X) (at_ slot : Usize) (h : K m tr s) (hp : LivePos s at_ slot) :
+    Ok (retry.Dns.spend s slot) (K m tr) := by
+  intro s' h'
+  unfold retry.Dns.spend at h'
+  ok_simp h'
+  obtain ⟨row, back, hmut, h'⟩ := h'
+  obtain ⟨hsL, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
+  split at h'
+  · ok_simp h'
+    obtain ⟨i, -, i1, -, rfl⟩ := h'
+    refine h.write at_ slot hp hsL _ ?_ rfl rfl rfl
+    exact ⟨rfl, rfl, rfl⟩
+  · rw [ok_eq_ok] at h'; subst h'
+    exact h.write at_ slot hp hsL _ ⟨rfl, rfl, rfl⟩
+      (by rw [DnsEngineTakeReplyServer.set_same _ slot _ (List.getElem?_eq_getElem _)]) rfl rfl
+
+theorem reduce_udp_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+    (s : Dns L S A C Q P X) (handle : U64) (size : U16) (h : K m tr s) :
+    Ok (Dns.reduce_udp s handle size) (K m tr) := by
+  intro s' h'
+  unfold Dns.reduce_udp at h'
+  ok_simp h'
+  obtain ⟨at_, -, h'⟩ := h'
+  split at h'
+  · rename_i hat
+    ok_simp h'
+    obtain ⟨slot, hslot, h'⟩ := h'
+    have hp : LivePos s at_ slot := ⟨by scalar_tac, hslot⟩
+    split at h'
+    · ok_simp h'
+      obtain ⟨p, -, allowed, -, h'⟩ := h'
+      split at h'
+      · unfold Dns.reduce_row at h'
+        ok_simp h'
+        obtain ⟨row, back, hmut, h'⟩ := h'
+        obtain ⟨hsL, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
+        refine spend_K _ at_ slot ?_ ?_ s' h'
+        · refine h.write at_ slot hp hsL _ ?_ rfl rfl rfl
+          exact ⟨rfl, rfl, rfl⟩
+        · exact hp.congr rfl rfl
+      · rw [ok_eq_ok] at h'; subst h'; exact h
+    · rw [ok_eq_ok] at h'; subst h'; exact h
+  · rw [ok_eq_ok] at h'; subst h'; exact h
+
 end DnsResolverLog
