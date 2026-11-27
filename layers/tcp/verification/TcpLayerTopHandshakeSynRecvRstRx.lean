@@ -51,16 +51,13 @@ theorem settings_observers_snoc_replyRst (cfg : EndpointConfig)
   have hne : x.d.action ≠ .process := by rw [hact]; decide
   have hlc : ∀ {α : Type} (f : UserCall → Option α), lastCall (tr ++ [.received x m]) f = lastCall tr f :=
     fun f => TcpLayerTopHandshakePreEstRxTrace.lastCall_snoc_rx tr x m f
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · unfold nagleOn; rw [hlc]
-  · unfold cubicOn; rw [hlc]
-  · unfold r2Now; rw [hlc]
-  · unfold userTimeoutNow; rw [hlc]
-  · unfold keepAliveNow; rw [hlc]
-  · unfold reportsOn; rw [hlc]
-  · unfold diffservNow; rw [hlc]
-  · unfold ttlNow; rw [hlc]
-  · unfold openedPassively; rw [hlc]
+  have readSettings (defaults : Settings) :
+      Settings.read defaults (tr ++ [.received x m]) = Settings.read defaults tr :=
+    TcpLayerTopHandshakeTickTrace.settings_read_snoc_nonUser defaults tr (.received x m)
+      (fun _ _ impossible => nomatch impossible)
+  simp only [nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn, diffservNow, ttlNow,
+    settingsNow, readSettings, openedPassively, hlc, true_and]
+  refine ⟨?_, ?_, ?_⟩
   · unfold listening
     rw [hlc, proj_snoc_received, ended_snoc_replyRst_rx _ _ hact,
         peerSyn_snoc_nonProcess _ _ hne, ourSyns_snoc_received]
@@ -176,7 +173,7 @@ theorem noPendingEndpointObligations_snoc_replyRst
     have hkl : k < tr.length := Nat.lt_of_lt_of_le hkr (reactionEnd_le_length tr i hlt)
     exact ⟨k, t', c, pc, hik, by rw [reactionEnd_snoc_nonReaction tr _ i hlt hnr]; exact hkr,
       by rw [getElem?_snoc_lt hkl]; exact hk, hpc, h1', h2', h3', h4'⟩
-  · intro i j s n x' m' hij hi hj hss hso hout
+  · intro i j s n x' m' hij hi hj hss hso hout sample
     obtain ⟨hlen, _⟩ := List.getElem?_eq_some_iff.mp hj
     have hlej : j ≤ tr.length := by simp at hlen; omega
     rcases Nat.lt_or_eq_of_le hlej with hltj | heqj
@@ -185,7 +182,8 @@ theorem noPendingEndpointObligations_snoc_replyRst
       rw [take_snoc_of_le (by omega)] at hss
       rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hso hout
       rw [take_snoc_of_le (by omega)] at hout
-      obtain ⟨k, hik, hkr, t, r, hk⟩ := h10 i j s n x' m' hij hi hj hss hso hout
+      have oldSample := (rttSamplingPossible_append a tr [.received x m] i j hltj).mp sample
+      obtain ⟨k, hik, hkr, t, r, hk⟩ := h10 i j s n x' m' hij hi hj hss hso hout oldSample
       have hkl : k < tr.length := Nat.lt_of_lt_of_le hkr (reactionEnd_le_length tr j hltj)
       exact ⟨k, hik, by rw [reactionEnd_snoc_nonReaction tr _ j hltj hnr]; exact hkr,
         t, r, by rw [getElem?_snoc_lt hkl]; exact hk⟩
@@ -213,5 +211,8 @@ theorem noPendingEndpointObligations_snoc_replyRst
     · exact Or.inr ⟨j, te, hji, by rw [getElem?_snoc_lt (by omega)]; exact hj,
         by rw [inResponse_snoc_of_le tr _ j i (Nat.le_of_lt hlt)]; exact hr1,
         by rw [inResponse_snoc_of_le tr _ j k (Nat.le_of_lt hkl)]; exact hr2⟩
+
+#print axioms settings_observers_snoc_replyRst
+#print axioms noPendingEndpointObligations_snoc_replyRst
 
 end TcpLayerTopHandshakeSynRecvRstRx
