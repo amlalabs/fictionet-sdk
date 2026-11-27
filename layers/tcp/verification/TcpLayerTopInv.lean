@@ -960,7 +960,7 @@ structure RowMatchesInc {Bf Rn : Type}
     ∃ rs, receiveState inc.agreed inc.proto = some rs ∧
       rs.next = UInt32.ofNat row.recv.next.val ∧
       rs.finDone = row.recv.fin ∧
-      (row.recv.fin = false → rs.fin = none) ∧
+      (row.recv.fin = false → rs.fin = keptPeerFin row) ∧
       (peerFinSeq inc.agreed inc.proto).isSome = row.recv.fin ∧
       (∀ w ∈ sentAcks inc.agreed inc.proto, ∀ y,
         le32 (UInt32.ofNat row.recv.next.val) y = true →
@@ -970,8 +970,8 @@ structure RowMatchesInc {Bf Rn : Type}
         TcpProtoSpec.remainingWindow (UInt32.ofNat row.recv.next.val) sa = some w →
         w.1 = UInt32.ofNat row.recv.next.val ∧ w.2 ≤ row.recv.edge.val - row.recv.next.val) ∧
       (∀ y ∈ rs.queued,
-        ∃ r ∈ TcpLayerSackInv.boardOf (lwE.view row.early.rows) row.early.len,
-          ∃ p, r.1 ≤ p ∧ p < r.2 ∧ y = UInt32.ofNat p)
+        (∃ r ∈ TcpLayerSackInv.boardOf (lwE.view row.early.rows) row.early.len,
+          ∃ p, r.1 ≤ p ∧ p < r.2 ∧ y = UInt32.ofNat p) ∨ rs.fin = some y)
   rx_ack_window_sync : HasFourTuple row.state →
     (if row.has_rx_ack_window then some (UInt16.ofNat row.last_rx_ack_window.val) else none) =
       ((rxs inc.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).getLast?.map
@@ -1268,6 +1268,10 @@ structure RowMatchesInc {Bf Rn : Type}
   early_above_next  : HasFourTuple row.state →
     ∀ r ∈ TcpLayerSackInv.boardOf (lwE.view row.early.rows) row.early.len,
       row.recv.next.val < r.1
+  /-- A queued FIN is backed by a retained run ending at its position. -/
+  kept_fin_backed : HasFourTuple row.state → (keptPeerFin row).isSome = true →
+    ∃ r ∈ TcpLayerSackInv.boardOf (lwE.view row.early.rows) row.early.len,
+      r.2 = row.recv_cold.early_fin.val
   /-- RCV.UP never falls below IRS + 1, and while no urgent report is
   outstanding the peer's urgent pointer is within the data already delivered. -/
   rx_urgent_floor   : HasFourTuple row.state → row.state ≠ .SynSent → row.recv.fin = false →
