@@ -50,3 +50,6 @@ package dnsSpec where
 -- One lookup per reason the soft-error clause of LookupOk allows, and one with none.
 @[default_target] lean_lib DnsSoftErrorWitnesses
 @[default_target] lean_lib DnsResponderData
+
+-- A query to a server's configured port, accepted; to another port, rejected.
+@[default_target] lean_lib DnsPortWitnesses

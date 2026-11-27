@@ -54,13 +54,13 @@ def fallback : Lookup :=
   ⟨wwwQ, [.sent 1000 .udp (client 40004) server (b qE),
       .received 1040 .udp server (client 40004) (b rF),
       .sent 1040 .udp (client 40005) server (b qC)],
-    none, none, 1040, ([], []), ([], []), 0, [], none, 0, false⟩
+    none, none, 1040, ([], []), ([], []), 0, [server, server2], none, 0, false⟩
 
 /-- The query sent again 40 ms later with no reply between. -/
 def resend : Lookup :=
   ⟨wwwQ, [.sent 1000 .udp (client 40003) server (b q9),
       .sent 1040 .udp (client 40003) server (b q9)],
-    none, none, 1040, ([], []), ([], []), 0, [], none, 0, false⟩
+    none, none, 1040, ([], []), ([], []), 0, [server, server2], none, 0, false⟩
 
 theorem fallback_times : fallback.udpSendTimes server = [1000, 1040] := by decide +kernel
 theorem fallback_at : fallback.udpSendsAt server = [0, 2] := by decide +kernel

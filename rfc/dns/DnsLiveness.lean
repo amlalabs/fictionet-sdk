@@ -209,7 +209,7 @@ stack may send for the lookup's question. -/
 def SendsOk (p : Requestor) (l : Lookup) : Prop :=
   ∀ (i : Nat) t on src dst b, l.log[i]? = some (Event.sent t on src dst b) →
     ∃ q, Encodes q b ∧ QuerySenderRules q ∧ q.question = [l.question] ∧
-      QueryAddressing dst ∧ QueryPortRange src.port ∧ ¬ p.unavailablePort src.port ∧
+      QueryAddressing l.servers dst ∧ QueryPortRange src.port ∧ ¬ p.unavailablePort src.port ∧
       AxfrQueryTransportOk q on ∧
       (on = .udp → UdpRequestFits p.learnedPayload b)
 
@@ -631,14 +631,14 @@ open Satisfiable in
 /-- The lookup to the dead server after its first transmission. -/
 def deadPrefix : Lookup :=
   ⟨wwwQ, [.sent 1000 .udp (client 40003) server2 (b q9)], none, none, 1030, ([e1], [e1]), ([n1], [n1]),
-    0, [], none, 0, false⟩
+    0, [server, server2], none, 0, false⟩
 
 open Satisfiable in
 /-- The `big.ex.` lookup just after the truncated UDP reply. -/
 def tcPrefix : Lookup :=
   ⟨bigQ, [.sent 1020 .udp (client 40002) server (b q5),
       .received 1020 .udp server (client 40002) (b r5)],
-    none, none, 1020, ([e1], [e1]), ([n1], [n1]), 0, [], none, 0, false⟩
+    none, none, 1020, ([e1], [e1]), ([n1], [n1]), 0, [server, server2], none, 0, false⟩
 
 open Satisfiable in
 theorem deadPrefix_ok : PrefixOk requestor deadPrefix := by
@@ -651,7 +651,7 @@ theorem deadPrefix_ok : PrefixOk requestor deadPrefix := by
     have hm := List.mem_of_getElem? h
     simp [deadPrefix] at hm
     obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hm
-    exact sendOk_of enc_q9 qsr_q9 rfl rfl (Or.inr (by decide)) (by decide)
+    exact sendOk_of enc_q9 qsr_q9 rfl (by decide) (Or.inr (by decide)) (by decide)
       (fun _ => Or.inl (by decide +kernel))
   · intro i j q r on qs qd n ha
     have := answers_table (n := 1) (t := fun _ _ => none) (by decide) (by decide +kernel) ha
@@ -674,7 +674,7 @@ theorem tcPrefix_ok : PrefixOk requestor tcPrefix ∧ Pending requestor tcPrefix
     have hm := List.mem_of_getElem? h
     simp [tcPrefix] at hm
     obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hm
-    exact sendOk_of enc_q5 qsr_q5 rfl rfl (Or.inr (by decide)) (by decide)
+    exact sendOk_of enc_q5 qsr_q5 rfl (by decide) (Or.inr (by decide)) (by decide)
       (fun _ => Or.inl (by decide +kernel))
   · intro i j q r on qs qd n ha _ _ hn
     have := answers_table (n := 2) (by decide) tab ha

@@ -58,7 +58,7 @@ theorem begin_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U
   obtain ⟨slot, -, h'⟩ := h'
   split at h'
   · ok_simp h'
-    obtain ⟨p, back, hmut, p1, hp1, sl, hsl, i, -, i1, -, i2, -, i3, -, rfl⟩ := h'
+    obtain ⟨unr, -, p, back, hmut, p1, hp1, sl, hsl, i, -, i1, -, i2, -, i3, -, rfl⟩ := h'
     obtain ⟨_, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
     obtain ⟨hn, hq⟩ := valid_row req hv
     have hrow : RowOk cfg p1 := by

@@ -20,9 +20,9 @@ reply came from, the step always ends, and:
 * RFC 2181 9 (`Dns.TcReplyHandling`): a truncated reply is never used; one
   that came over UDP makes the lookup ask again over TCP, now; one that came
   over TCP ends the lookup.
-* RFC 6891 6.1.3 and 6.2.2 (`Dns.EdnsFallbackRecommended`): BADVERS, or an
-  EDNS query answered without OPT with FORMERR or NOTIMP or where EDNS is
-  required, never gives the answer; the lookup asks again without OPT, now,
+* RFC 6891 6.1.3 and 6.2.2 (`Dns.EdnsFallbackRecommended`): BADVERS to a query
+  with OPT, or an EDNS query answered without OPT with FORMERR or NOTIMP or
+  where EDNS is required, never gives the answer; the lookup asks again without OPT, now,
   only where it may; where EDNS is required it ends.
 * RFC 1035 7.2 (`Dns.Resolver.PruneRecommended`): any other RCODE but NOERROR
   and NXDOMAIN removes exactly the server that sent it from the live list and
@@ -131,7 +131,7 @@ theorem take_reply_rfc {B : Type} {L S A C Q P X R : Std.Usize}
               p'.attempt_count.val = 0 ∧ p'.next = self.now
           | _ => self'.lookups.count.val = self.lookups.count.val - 1)) ∧
       -- RFC 6891 6.1.3, 6.2.2
-      (r.header.tc = false → (r.rcode = 16 ∨ refusedOf(p, r)) →
+      (r.header.tc = false → ((r.rcode = 16 ∧ p.edns = true) ∨ refusedOf(p, r)) →
         Dns.EdnsFallbackRecommended (match p.request.edns with | .Required => true | _ => false)
           (match taken with | .Again => true | _ => false) ∧
         (match taken with
@@ -140,7 +140,7 @@ theorem take_reply_rfc {B : Type} {L S A C Q P X R : Std.Usize}
           | .Answer => False
           | .Ended => self'.lookups.count.val = self.lookups.count.val - 1)) ∧
       -- RFC 1035 7.2
-      (r.header.tc = false → r.rcode ≠ 16 → ¬ refusedOf(p, r) → r.rcode ≠ 0 → r.rcode ≠ 3 →
+      (r.header.tc = false → ¬ (r.rcode = 16 ∧ p.edns = true) → ¬ refusedOf(p, r) → r.rcode ≠ 0 → r.rcode ≠ 3 →
         (match taken with
           | .Again => ∃ p', self'.lookups.rows.val[slot.val]? = some p' ∧ p'.request = p.request ∧
               Dns.Resolver.PruneRecommended (liveOf(p, cntOf(p))) epOf(peer) true
@@ -149,7 +149,7 @@ theorem take_reply_rfc {B : Type} {L S A C Q P X R : Std.Usize}
           | .Ended => (liveOf(p, cntOf(p))).filter (· ≠ epOf(peer)) = [] ∧
               self'.lookups.count.val = self.lookups.count.val - 1)) ∧
       -- RFC 1034 5.2.1, 5.2.3 and RFC 1035 7.3
-      (r.header.tc = false → r.rcode ≠ 16 → ¬ refusedOf(p, r) → (r.rcode = 0 ∨ r.rcode = 3) →
+      (r.header.tc = false → ¬ (r.rcode = 16 ∧ p.edns = true) → ¬ refusedOf(p, r) → (r.rcode = 0 ∨ r.rcode = 3) →
         taken = .Answer) ∧
       (match taken with
         | .Answer => r.header.tc = false ∧ (r.rcode = 0 ∨ r.rcode = 3) ∧
@@ -215,17 +215,17 @@ theorem take_reply_rfc {B : Type} {L S A C Q P X R : Std.Usize}
       cases h : r.header.tc
       · rfl
       · exact absurd h htc
-    by_cases hedns : r.rcode = 16 ∨ refusedOf(p, r)
+    by_cases hedns : (r.rcode = 16 ∧ p.edns = true) ∨ refusedOf(p, r)
     · -- RFC 6891 6.1.3, 6.2.2: an extension failure
       have hact : act = .EdnsFailure := by
-        by_cases h16 : r.rcode = 16
-        · exact hA2 htcF h16
+        by_cases h16 : r.rcode = 16 ∧ p.edns = true
+        · exact hA2 htcF h16.1 h16.2
         · rcases hedns with h | h
           · exact absurd h h16
           · exact hA3 htcF h16 h.1 h.2.1 h.2.2
       subst hact
       have hcl := DnsEngineTakeReplyServer.again_classic_spec self at_ slot k' p hrow
-      have hnotfault : ¬ (r.rcode ≠ 16 ∧ ¬ refusedOf(p, r)) := fun ⟨h1, h2⟩ => by
+      have hnotfault : ¬ (¬ (r.rcode = 16 ∧ p.edns = true) ∧ ¬ refusedOf(p, r)) := fun ⟨h1, h2⟩ => by
         rcases hedns with h | h
         · exact h1 h
         · exact h2 h
@@ -259,7 +259,7 @@ theorem take_reply_rfc {B : Type} {L S A C Q P X R : Std.Usize}
           fun _ h1 h2 => absurd ⟨h1, h2⟩ hnotfault, trivial⟩
         rw [hunf]
         simp only [hcl.2 hopt, hfin, bind_ok, bind_tc_ok]
-    · have h16 : r.rcode ≠ 16 := fun h => hedns (Or.inl h)
+    · have h16 : ¬ (r.rcode = 16 ∧ p.edns = true) := fun h => hedns (Or.inl h)
       have hnref : ¬ refusedOf(p, r) := fun h => hedns (Or.inr h)
       by_cases hans : r.rcode = 0 ∨ r.rcode = 3
       · -- RFC 1034 5.2.1, 5.2.3: the answer section decides

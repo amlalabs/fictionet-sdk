@@ -137,7 +137,7 @@ theorem handle_free {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (handle : U6
 
 /-- A begun lookup's row holds its request. -/
 theorem begin_row {S A : Usize} (row : Pending S A) (req : Lookup S) (now : U64) (w : U32)
-    (u : U16) (p1 : Pending S A) (h : lookup.begin row req now w u = ok p1) :
+    (u : U16) (un : U64) (p1 : Pending S A) (h : lookup.begin row req now w u un = ok p1) :
     p1.request = req ∧ p1.current = req.question.name := by
   unfold lookup.begin at h
   ok_simp h
@@ -161,9 +161,9 @@ theorem begin_inv2 {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
   split at h'
   · rename_i hsL'
     ok_simp h'
-    obtain ⟨p, back, hmut, p1, hp1, sl, hsl, i, -, i1, -, i2, -, i3, -, rfl⟩ := h'
+    obtain ⟨unr, -, p, back, hmut, p1, hp1, sl, hsl, i, -, i1, -, i2, -, i3, -, rfl⟩ := h'
     obtain ⟨hsL, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
-    obtain ⟨hreq, -⟩ := begin_row _ req _ _ _ p1 hp1
+    obtain ⟨hreq, -⟩ := begin_row _ req _ _ _ _ p1 hp1
     -- the free slot: the order's entry at the count
     have hcL : s.lookups.count.val < L.val := by
       unfold slots.Slots.free at hfr

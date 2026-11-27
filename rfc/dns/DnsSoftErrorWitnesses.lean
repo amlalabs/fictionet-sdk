@@ -15,7 +15,10 @@ clause:
 * `allFailed`: the one server the client gave answered SERVFAIL;
 * `ednsRefused`: EDNS required, and the server answered the OPT query with
   FORMERR without OPT;
-* `tcOverTcp`: a reply with TC set came over TCP.
+* `tcOverTcp`: a reply with TC set came over TCP;
+* `unreachable` on `requestor4`: server A answered SERVFAIL and server B is
+  IPv6 on a host with only an IPv4 source (`unreachable_rejected`: on a host
+  with an IPv6 source too, no reason holds).
 
 `oneShot`, which sent one query and gave up with none of these, breaks the
 clause (and `AuditClaudeWitnesses.one_shot_lookup_ok`: it is not `LookupOk`).
@@ -99,15 +102,85 @@ def tcOverTcp : Lookup :=
       .received 1010 (.tcp 1) server (client 40100) (b rT)] }
 
 theorem tcOverTcp_ok : SoftErrorClause requestor tcOverTcp :=
-  fun _ _ => ⟨rfl, Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨1, 0, q9, rT, 1, client 40100,
-    server, answers_of (by decide +kernel), rfl, by decide +kernel⟩))))⟩
+  fun _ _ => ⟨rfl, Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨1, 0, q9, rT, 1,
+    client 40100, server, answers_of (by decide +kernel), rfl, by decide +kernel⟩)))))⟩
 
 /-- None of the reasons: one query, then a soft error, breaks the clause. -/
 theorem oneShot_rejected : ¬ SoftErrorClause requestor oneShot := by
   intro h
-  exact softError_none (by decide) (by decide) rfl rfl rfl
+  exact softError_none (by decide) (by decide) rfl
+    (Or.inr ⟨server, by simp [oneShot, Liveness.finish, Liveness.deadPrefix],
+      replyAt_none_of (by simp [oneShot, Liveness.finish, Liveness.deadPrefix])⟩) rfl rfl
     (fun t c src dst b hm => by simp [oneShot, Liveness.finish, Liveness.deadPrefix] at hm)
     (h (by decide) rfl).2
+
+/-- An IPv6 server, and an IPv6 source of the host. -/
+@[simp] def server6 : Endpoint := ⟨[0x20, 1, 0xd, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x35], 53⟩
+@[simp] def client6 : Endpoint := ⟨[0x20, 1, 0xd, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9], 40003⟩
+
+/-- A host with only an IPv4 source. -/
+def requestor4 : Requestor := { requestor with sources := some [client 40003] }
+
+/-- A host with an IPv4 and an IPv6 source. -/
+def requestor46 : Requestor := { requestor with sources := some [client 40003, client6] }
+
+/-- Servers A (IPv4), which answered SERVFAIL, and B (IPv6). -/
+def unreachable : Lookup := { allFailed with servers := [server2, server6] }
+
+theorem unreachable_no_reply (opq : Bool) (i : Nat) (on : Transport) (rd : Endpoint) (r : Message) :
+    unreachable.replyAt opq i ≠ some (on, server6, rd, r) := by
+  unfold Lookup.replyAt
+  match i with
+  | 0 => simp [unreachable, allFailed]
+  | 1 =>
+    simp only [unreachable, allFailed, oneShot, Liveness.finish, Liveness.deadPrefix,
+      List.getElem?_cons_succ, List.getElem?_cons_zero]
+    split <;> simp
+  | i + 2 => simp [unreachable, allFailed]
+
+/-- On the IPv4-only host the IPv6 server cannot be reached: the new reason
+(every server removed, at its limit or unreachable) allows the soft error. -/
+theorem unreachable_ok : SoftErrorClause requestor4 unreachable := by
+  refine fun _ _ => ⟨rfl, Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
+    ⟨by simp [unreachable], ?_⟩)))))⟩
+  intro dst hd
+  simp only [unreachable, List.mem_cons, List.not_mem_nil, or_false] at hd
+  rcases hd with rfl | rfl
+  · exact Or.inl ⟨1, 0, q9, rS, .udp, client 40003, answers_of (by decide +kernel),
+      by decide +kernel, by decide, by decide⟩
+  · refine Or.inr (Or.inr (Or.inr ⟨[client 40003], rfl, ?_⟩))
+    intro src hs
+    simp only [List.mem_singleton] at hs
+    subst hs
+    simp [Endpoint.SameFamily]
+
+/-- The same lookup on a host with an IPv6 source too breaks the clause: none
+of the reasons holds. The first six do not read the host's sources, so they
+fail on `requestor4` as well, and `unreachable_ok` rests on the seventh. -/
+theorem unreachable_rejected : ¬ SoftErrorClause requestor46 unreachable := by
+  intro h
+  have hu : unreachable.transmissions = 1 := by decide
+  rcases (h (by decide) rfl).2 with h | ⟨dst, h | h⟩ | ⟨t, h, -⟩ | ⟨-, h⟩ | ⟨h, -⟩ |
+      ⟨i, j, q, r, c, qs, qd, -, -, h⟩ | ⟨-, h⟩
+  · revert h; decide
+  · have := sendsTo_le unreachable .udp dst unreachable.question
+    simp only [requestor46, requestor, limits] at h; omega
+  · have := sendsTcp_le unreachable dst unreachable.question
+    simp only [requestor46, requestor, limits] at h; omega
+  · cases h
+  · obtain ⟨i, j, q, r, on, rd, -, hr, -⟩ := h server6 (by simp [unreachable])
+    exact unreachable_no_reply _ _ _ _ _ hr
+  · cases h
+  · obtain ⟨t, b, hm⟩ := queryAt_mem h
+    simp [unreachable, allFailed] at hm
+  · rcases h server6 (by simp [unreachable]) with ⟨i, j, q, r, on, rd, -, hr, -⟩ | h | h |
+        ⟨srcs, hs, hno⟩
+    · exact unreachable_no_reply _ _ _ _ _ hr
+    · revert h; decide
+    · revert h; decide
+    · simp only [requestor46, Option.some.injEq] at hs
+      subst hs
+      exact hno client6 (by simp) (by simp [Endpoint.SameFamily])
 
 #print axioms workUsed_ok
 #print axioms l5_ok
@@ -116,5 +189,7 @@ theorem oneShot_rejected : ¬ SoftErrorClause requestor oneShot := by
 #print axioms ednsRefused_ok
 #print axioms tcOverTcp_ok
 #print axioms oneShot_rejected
+#print axioms unreachable_ok
+#print axioms unreachable_rejected
 
 end Dns.SoftErrorWitnesses

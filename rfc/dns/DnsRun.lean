@@ -521,6 +521,10 @@ structure Requestor where
   unavailablePort : Fin (2 ^ 16) → Prop := fun _ => False
   idPortWeight : List Event → Fin (2 ^ 16) → Fin (2 ^ 16) → Nat :=
     fun _ _ port => if port.val = 53 ∨ 1024 ≤ port.val then 1 else 0
+  /-- The host's source addresses, when the requestor names them (RFC 1122
+  3.3.4.3): a server of a family none of them has cannot be reached from this
+  host. -/
+  sources : Option (List Endpoint) := none
 
 /-- The query sent at index `i` of the log, decoded, with its transport and
 endpoints. -/
@@ -644,7 +648,9 @@ times allowed over UDP or over TCP; the client's deadline passed before it
 ended; every server the client gave it answered with an error RCODE; the
 client required EDNS and a server answered an OPT query with BADVERS or
 without OPT; a reply with TC set came over TCP, where no larger channel is
-left. -/
+left; every server the client gave is removed (it answered with an error
+RCODE), at its retry limit, or unreachable from this host (no source address
+of its family, `Requestor.sources`). -/
 def Lookup.SoftErrorAllowed (p : Requestor) (l : Lookup) : Prop :=
   l.transmissions + l.otherWork = p.limits.work ∨
   (∃ dst, l.sendsTo .udp dst l.question = 1 + p.limits.retries ∨
@@ -655,7 +661,13 @@ def Lookup.SoftErrorAllowed (p : Requestor) (l : Lookup) : Prop :=
   (l.ednsRequired = true ∧ ∃ i j q r, l.Answers p.opq i j q r ∧ q.opt?.isSome ∧
     (r.rcode = 16 ∨ r.opt? = none)) ∨
   (∃ i j q r c qs qd, l.Answers p.opq i j q r ∧ r.header.tc = true ∧
-    l.queryAt j = some (.tcp c, qs, qd, q))
+    l.queryAt j = some (.tcp c, qs, qd, q)) ∨
+  (l.servers ≠ [] ∧ ∀ dst ∈ l.servers,
+    (∃ i j q r on rd, l.Answers p.opq i j q r ∧ l.replyAt p.opq i = some (on, dst, rd, r) ∧
+      r.rcode ≠ 0 ∧ r.rcode ≠ 3) ∨
+    l.sendsTo .udp dst l.question = 1 + p.limits.retries ∨
+    l.sendsTcp dst l.question = 1 + p.limits.retries ∨
+    (∃ srcs, p.sources = some srcs ∧ ∀ src ∈ srcs, ¬ Endpoint.SameFamily src dst))
 
 /- RFC text (verbatim):
 RFC 2181 9:
@@ -783,8 +795,9 @@ RFC 2308 8:
 -/
 /-- The obligations on one complete lookup.
 * Every query sent is one the stack may send: `Encodes` with
-  `QuerySenderRules`, for this lookup's question, to port 53
-  (`QueryAddressing`), from a port of `QueryPortRange`, never AXFR over UDP
+  `QuerySenderRules`, for this lookup's question, to the port configured
+  for its server, 53 by default (`QueryAddressing`), from a port of
+  `QueryPortRange`, never AXFR over UDP
   (`AxfrQueryTransportOk`), within the UDP request size
   (`UdpRequestFits`).
 * RFC 1035 4.2.1 and 7.2, RFC 1123 6.1.3.3 (5): retransmission timing within
@@ -819,7 +832,7 @@ RFC 2308 8:
 def LookupOk (p : Requestor) (l : Lookup) : Prop :=
   (∀ (i : Nat) t on src dst b, l.log[i]? = some (Event.sent t on src dst b) →
     ∃ q, Encodes q b ∧ QuerySenderRules q ∧ q.question = [l.question] ∧
-      QueryAddressing dst ∧ QueryPortRange src.port ∧ ¬ p.unavailablePort src.port ∧
+      QueryAddressing l.servers dst ∧ QueryPortRange src.port ∧ ¬ p.unavailablePort src.port ∧
       AxfrQueryTransportOk q on ∧
       (on = .udp → UdpRequestFits p.learnedPayload b)) ∧
   l.log.Pairwise (fun a b => a.time ≤ b.time) ∧
