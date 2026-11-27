@@ -713,13 +713,14 @@ theorem arrive_open_syn_sync_spec (c : conn.Conn B E) (seg : arrive.Seg)
         c' = (if c1.incarnation.ack_owed then { c1 with owes := true } else c1) ∧
         c'.settings.challenge_limit = c.settings.challenge_limit ∧
         c'.settings.challenge_interval_ms = c.settings.challenge_interval_ms ∧
-        (c.incarnation.challenge.count.val ≤ c.settings.challenge_limit.val → ch.count.val ≤ c.settings.challenge_limit.val) := by
+        (c.incarnation.challenge.count.val ≤ c.settings.challenge_limit.val → ch.count.val ≤ c.settings.challenge_limit.val) ∧
+        conn.Conn.owe_challenge_ack iR iM eR eM c = ok c1 := by
   have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
   obtain ⟨_, hpos, _⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next seg.seq (by omega))
   obtain ⟨c1, howe, sent, ch, hc1, hlim_eq, hint_eq, hch_le⟩ := owe_challenge_ack_spec iR iM eR eM c
   refine ⟨if c1.incarnation.ack_owed then { c1 with owes := true } else c1, ?_,
     sent, ch, by rw [hc1], by split <;> exact hlim_eq,
-    by split <;> exact hint_eq, hch_le⟩
+    by split <;> exact hint_eq, hch_le, hc1 ▸ howe⟩
   unfold arrive.Conn.arrive_open_syn
   rw [hpos, bind_ok]
   have heta : { c with incarnation.state := c.incarnation.state } = c := rfl
