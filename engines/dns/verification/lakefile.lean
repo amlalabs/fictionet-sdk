@@ -175,3 +175,5 @@ package engineDns where
 @[default_target] lean_lib DnsResponderLookupExact
 -- Referrals, DS at a cut and names outside every zone: what their replies' RRs meet.
 @[default_target] lean_lib DnsResponderLookupReferral
+-- Wildcard and negative answers of the zone lookup against ZoneWildcardRules and NegativeSoaTtl.
+@[default_target] lean_lib DnsResponderLookupNegative

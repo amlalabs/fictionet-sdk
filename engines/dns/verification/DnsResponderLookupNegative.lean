@@ -1,0 +1,456 @@
+import DnsResponderLookupDone
+
+/-! # Wildcard and negative answers of the zone lookup
+
+The parts of `ContentOk`'s zone rules that answer a name the zone does not
+hold: the wildcard that synthesizes it (RFC 1034 4.3.2 step 3c, 4.3.3, RFC
+4592 2.2.1, 3.3.1), NXDOMAIN with AA when no wildcard covers it (RFC 1034
+4.3.2 step 3c, RFC 2308 2.1), and the zone's SOA with the negative TTL in the
+authority section of NXDOMAIN and NODATA answers (RFC 2308 3, 5).
+
+* `rowFlat_unique`, `built_unique`: the rows of a reply stand for one list
+  of RRs.
+* `AbsentRules`: the second conjunct of `Dns.ZoneWildcardRules` for one name;
+  it carries over to every name DNS compares equal (`absentRules_congr`).
+* `WildcardSource` is unique (`wildcardSource_unique`). -/
+
+open Aeneas Aeneas.Std Result fictionet_engine_dns
+open DnsResponderRun DnsResponderLookupFrame DnsResponderFinish DnsResponderLookupBuilt
+
+namespace DnsResponderLookupNegative
+
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unusedVariables false
+
+variable {M Z R B O S X : Type}
+
+/-! ## The rows stand for one list of RRs -/
+
+/-- A row written in full in the staged octets stands for one RR: its
+fields are the row's, its owner and RDATA the ones the octets decode to
+(RFC 1035 3.1, 4.1.3). -/
+theorem rowFlat_unique {P : List Std.U8} {r : fictionet_proto_dns.dns_message.Record} {x x' : Dns.RR}
+    (h : RowFlat P r x) (h' : RowFlat P r x') : x = x' := by
+  obtain ⟨-, ht, hc, hl, hne, hna, hde, hda, -, hv, hf⟩ := h
+  obtain ⟨-, ht', hc', hl', hne', hna', hde', hda', -, hv', hf'⟩ := h'
+  have et : x.type = x'.type := Fin.ext (ht.trans ht'.symm)
+  have ec : x.rclass = x'.rclass := Fin.ext (hc.trans hc'.symm)
+  have el : x.ttlRaw = x'.ttlRaw := Fin.ext (hl.trans hl'.symm)
+  have en : x.name = x'.name := by
+    obtain ⟨t1, e1⟩ := Dns.Wire.decodeName_flat (wireOf P) [] hv hna
+      (limit := r.name.wire.end.val) (by omega)
+    obtain ⟨t2, e2⟩ := Dns.Wire.decodeName_flat (wireOf P) [] hv' hna'
+      (limit := r.name.wire.end.val) (by omega)
+    have := e1.symm.trans e2
+    simp only [Except.ok.injEq, Prod.mk.injEq] at this
+    exact this.1
+  have ed : x.rdata = x'.rdata := by
+    rw [← et, ← ec] at hf'
+    have hlen : (Dns.flatRData x'.rdata).length = (Dns.flatRData x.rdata).length := by omega
+    obtain ⟨t1, e1⟩ := Dns.Wire.decodeRData_enc (wireOf P) false [] _ x.rdata hf hda
+    obtain ⟨t2, e2⟩ := Dns.Wire.decodeRData_enc (wireOf P) false [] _ x'.rdata hf' hda'
+    rw [hlen] at e2
+    have := e1.symm.trans e2
+    simp only [Except.ok.injEq, Prod.mk.injEq] at this
+    exact this.1
+  cases x; cases x'
+  simp only at et ec el en ed
+  subst et ec el en ed
+  rfl
+
+theorem forall₂_unique {α β : Type} {R : α → β → Prop} (hR : ∀ a b b', R a b → R a b' → b = b') :
+    ∀ {l : List α} {m m' : List β}, List.Forall₂ R l m → List.Forall₂ R l m' → m = m' := by
+  intro l
+  induction l with
+  | nil => intro m m' h h'; cases h; cases h'; rfl
+  | cons a l ih =>
+    intro m m' h h'
+    cases h with
+    | cons hb hl =>
+      cases h' with
+      | cons hb' hl' => rw [hR _ _ _ hb hb', ih hl hl']
+
+/-- The rows of a reply stand for one list of RRs per section. -/
+theorem built_unique {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X}
+    {rp : responder.write.Reply} {L L' : Secs} (h : Built MI s rp L) (h' : Built MI s rp L') : L = L' := by
+  obtain ⟨st, rows, hst, hrows, -, -, -, -, -, -, fA, fN, fG, fE⟩ := h
+  obtain ⟨st', rows', hst', hrows', -, -, -, -, -, -, fA', fN', fG', fE'⟩ := h'
+  rw [hst, ok.injEq] at hst'; subst hst'
+  rw [hrows, ok.injEq] at hrows'; subst hrows'
+  have hu : ∀ a b b', RowFlat (st.val.take rp.staged.val) a b →
+      RowFlat (st.val.take rp.staged.val) a b' → b = b' := fun _ _ _ => rowFlat_unique
+  obtain ⟨an, ns, gl, ex⟩ := L
+  obtain ⟨an', ns', gl', ex'⟩ := L'
+  simp only at fA fN fG fE fA' fN' fG' fE'
+  rw [forall₂_unique hu fA fA', forall₂_unique hu fN fN', forall₂_unique hu fG fG',
+    forall₂_unique hu fE fE']
+
+/-! ## Names compared as DNS compares them -/
+
+theorem eqv_drop {n n' : Dns.Name} (h : Dns.Name.Equiv n n') (k : Nat) :
+    Dns.Name.Equiv (n.drop k) (n'.drop k) := by
+  unfold Dns.Name.Equiv Dns.Name.canon at *
+  rw [List.map_drop, List.map_drop, h]
+
+theorem eqv_cons {n n' : Dns.Name} (h : Dns.Name.Equiv n n') (l : Dns.Label) :
+    Dns.Name.Equiv (l :: n) (l :: n') := by
+  unfold Dns.Name.Equiv Dns.Name.canon at *
+  simp only [List.map_cons, h]
+
+theorem nameExists_congr {z : Dns.Zone} {cls : Fin (2 ^ 16)} {cfg : List Dns.RR} {n n' : Dns.Name}
+    (h : Dns.Name.Equiv n n') (hx : z.NameExists cls cfg n) : z.NameExists cls cfg n' := by
+  obtain ⟨r, hr, hc, ho, hb⟩ := hx
+  exact ⟨r, hr, hc, ho, DnsResponderStore.below_congr (DnsResponderStore.eqv_refl _) h hb⟩
+
+theorem contains_congr {z : Dns.Zone} {n n' : Dns.Name} (h : Dns.Name.Equiv n n') (hx : z.Contains n) :
+    z.Contains n' := by
+  obtain ⟨ho, hc⟩ := hx
+  refine ⟨DnsResponderStore.below_congr h (DnsResponderStore.eqv_refl _) ho, fun c hcm hb => ?_⟩
+  exact hc c hcm (DnsResponderStore.below_congr (DnsResponderStore.eqv_symm h)
+    (DnsResponderStore.eqv_refl _) hb)
+
+theorem dnameMatch_congr {z : Dns.Zone} {cls : Fin (2 ^ 16)} {cfg : List Dns.RR} {n n' : Dns.Name}
+    (h : Dns.Name.Equiv n n') (hx : z.DnameMatch cls cfg n) : z.DnameMatch cls cfg n' := by
+  obtain ⟨d, hd, hc, ht, ho, hb, hne⟩ := hx
+  exact ⟨d, hd, hc, ht, ho, DnsResponderStore.below_congr h (DnsResponderStore.eqv_refl _) hb,
+    fun he => hne (DnsResponderStore.eqv_trans h he)⟩
+
+theorem equiv_length {n n' : Dns.Name} (h : Dns.Name.Equiv n n') : n.length = n'.length := by
+  have := congrArg List.length h
+  simpa [Dns.Name.canon] using this
+
+/-- A wildcard source of a name is one of every name DNS compares equal to
+it, with the same labels after the `*`, compared as DNS compares them. -/
+theorem wildcardSource_congr {z : Dns.Zone} {cls : Fin (2 ^ 16)} {cfg : List Dns.RR} {n n' src : Dns.Name}
+    (h : Dns.Name.Equiv n n') (hw : Dns.WildcardSource z cls cfg n src) :
+    ∃ src', Dns.WildcardSource z cls cfg n' src' ∧ Dns.Name.Equiv src src' := by
+  obtain ⟨hcn, hnx, k, hk0, hkl, hex, hnot, rfl, hsrc⟩ := hw
+  have hd := eqv_drop h k
+  have hs : Dns.Name.Equiv (Dns.wildcardLabel :: n.drop k) (Dns.wildcardLabel :: n'.drop k) :=
+    eqv_cons hd _
+  refine ⟨Dns.wildcardLabel :: n'.drop k, ⟨contains_congr h hcn,
+    fun hx => hnx (nameExists_congr (DnsResponderStore.eqv_symm h) hx), k, hk0,
+    by rw [← equiv_length h]; exact hkl,
+    nameExists_congr hd hex, fun j hj hjk hx => hnot j hj hjk
+      (nameExists_congr (DnsResponderStore.eqv_symm (eqv_drop h j)) hx), rfl,
+    nameExists_congr hs hsrc⟩, hs⟩
+
+/-- RFC 4592 2.2.1: a name has one closest encloser, so one wildcard source. -/
+theorem wildcardSource_unique {z : Dns.Zone} {cls : Fin (2 ^ 16)} {cfg : List Dns.RR} {n s1 s2 : Dns.Name}
+    (h1 : Dns.WildcardSource z cls cfg n s1) (h2 : Dns.WildcardSource z cls cfg n s2) : s1 = s2 := by
+  obtain ⟨-, -, k1, hk1, -, hex1, hnot1, rfl, -⟩ := h1
+  obtain ⟨-, -, k2, hk2, -, hex2, hnot2, rfl, -⟩ := h2
+  rcases Nat.lt_trichotomy k1 k2 with hlt | heq | hgt
+  · exact absurd hex1 (hnot2 k1 hk1 hlt)
+  · rw [heq]
+  · exact absurd hex2 (hnot1 k2 hk2 hgt)
+
+theorem sameRR_rename {x a : Dns.RR} {n n' : Dns.Name} (h : Dns.SameRR x { a with «name» := n })
+    (he : Dns.Name.Equiv n n') : Dns.SameRR x { a with «name» := n' } := by
+  obtain ⟨⟨h1, h2, h3, h4, h5⟩, h6⟩ := h
+  exact ⟨⟨DnsResponderStore.eqv_trans h1 he, h2, h3, h4, h5⟩, h6⟩
+
+/-- The second conjunct of `Dns.ZoneWildcardRules` for the name `n` reached
+from the question `qn`: when `n` does not exist in zone `z` and no DNAME of
+`z` is above it, the wildcard that covers it answers (RFC 1034 4.3.2 step
+3c, 4.3.3, RFC 4592 3.3.1) and NXDOMAIN is not given, the wildcard's CNAME
+is synthesized even with NXDOMAIN, and with no wildcard the answer is an
+authoritative NXDOMAIN (RFC 2308 2.1, RFC 6604 3). -/
+def AbsentRules (z : Dns.Zone) (cls : Fin (2 ^ 16)) (configured : List Dns.RR) (qn : Dns.Question)
+    (full : Dns.Message) (n : Dns.Name) : Prop :=
+  ¬ z.NameExists cls configured n → ¬ z.DnameMatch cls configured n →
+    ((∃ src, Dns.WildcardSource z cls configured n src ∧
+        (qn.qtype.val = Dns.RRType.cname ∨ qn.qtype.val = Dns.RRType.any ∨
+          ¬ ∃ c ∈ configured, c.rclass = cls ∧ Dns.Name.Equiv c.name src ∧
+            c.type.val = Dns.RRType.cname)) →
+      full.rcode ≠ Dns.Rcode.nxDomain) ∧
+    (∀ src, Dns.WildcardSource z cls configured n src → full.rcode = Dns.Rcode.noError →
+      ∀ a ∈ configured, a.rclass = cls → Dns.Name.Equiv a.name src →
+        (Dns.QuestionSelectsType qn.qtype.val a.type.val ∨ a.type.val = Dns.RRType.cname) →
+        ∃ x ∈ full.answer, Dns.SameRR x { a with «name» := n }) ∧
+    (∀ src, Dns.WildcardSource z cls configured n src → full.rcode = Dns.Rcode.nxDomain →
+      qn.qtype.val ≠ Dns.RRType.cname → qn.qtype.val ≠ Dns.RRType.any →
+      ∀ c ∈ configured, c.rclass = cls → Dns.Name.Equiv c.name src →
+        c.type.val = Dns.RRType.cname →
+        ∃ x ∈ full.answer, Dns.SameRR x { c with «name» := n }) ∧
+    ((¬ ∃ src, Dns.WildcardSource z cls configured n src) →
+      full.rcode = Dns.Rcode.nxDomain ∧ full.header.aa = true)
+
+/-- `AbsentRules` carries over to every name DNS compares equal. -/
+theorem absentRules_congr {z : Dns.Zone} {cls : Fin (2 ^ 16)} {cfg : List Dns.RR} {qn : Dns.Question}
+    {full : Dns.Message} {n n' : Dns.Name} (he : Dns.Name.Equiv n n') (h : AbsentRules z cls cfg qn full n) :
+    AbsentRules z cls cfg qn full n' := by
+  have he' := DnsResponderStore.eqv_symm he
+  intro hx hd
+  obtain ⟨h1, h2, h3, h4⟩ := h (fun h => hx (nameExists_congr he h)) (fun h => hd (dnameMatch_congr he h))
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rintro ⟨src', hw', hc⟩
+    obtain ⟨src, hw, hs⟩ := wildcardSource_congr he' hw'
+    refine h1 ⟨src, hw, ?_⟩
+    rcases hc with hc | hc | hc
+    · exact Or.inl hc
+    · exact Or.inr (Or.inl hc)
+    · refine Or.inr (Or.inr fun ⟨c, hcm, hcc, hcn, hct⟩ => hc ⟨c, hcm, hcc, ?_, hct⟩)
+      exact DnsResponderStore.eqv_trans hcn (DnsResponderStore.eqv_symm hs)
+  · intro src' hw' hr a ha hac han hat
+    obtain ⟨src, hw, hs⟩ := wildcardSource_congr he' hw'
+    obtain ⟨x, hx, hsx⟩ := h2 src hw hr a ha hac (DnsResponderStore.eqv_trans han hs) hat
+    exact ⟨x, hx, sameRR_rename hsx he⟩
+  · intro src' hw' hr hq1 hq2 c hc hcc hcn hct
+    obtain ⟨src, hw, hs⟩ := wildcardSource_congr he' hw'
+    obtain ⟨x, hx, hsx⟩ := h3 src hw hr hq1 hq2 c hc hcc (DnsResponderStore.eqv_trans hcn hs) hct
+    exact ⟨x, hx, sameRR_rename hsx he⟩
+  · intro hno
+    exact h4 fun ⟨src, hw⟩ => by
+      obtain ⟨src', hw', -⟩ := wildcardSource_congr he hw
+      exact hno ⟨src', hw'⟩
+
+/-- `Dns.ZoneWildcardRules`' second conjunct for zone `z` holds when every
+name reached from the question is one DNS compares equal to a name in `vs`
+and `AbsentRules` holds for every name of `vs` in `z`. -/
+theorem absent_of_names {z : Dns.Zone} {cls : Fin (2 ^ 16)} {cfg : List Dns.RR} {q full : Dns.Message}
+    (vs : List Dns.Name)
+    (hclose : ∀ qn ∈ q.question, qn.qclass = cls → ∀ n, Dns.AnswerName qn full.answer cls n →
+      ∃ v ∈ vs, Dns.Name.Equiv v n)
+    (hv : ∀ qn ∈ q.question, qn.qclass = cls → ∀ v ∈ vs, z.Contains v → AbsentRules z cls cfg qn full v) :
+    ∀ qn ∈ q.question, qn.qclass = cls → ∀ n, Dns.AnswerName qn full.answer cls n → z.Contains n →
+      AbsentRules z cls cfg qn full n := by
+  intro qn hq hc n hn hz
+  obtain ⟨v, hvm, he⟩ := hclose qn hq hc n hn
+  exact absentRules_congr he (hv qn hq hc v hvm (contains_congr (DnsResponderStore.eqv_symm he) hz))
+
+/-! ## `name_exists` -/
+
+/-- `name_exists`: false exactly when no row of zone `z` is owned by the name
+or a name below it. -/
+theorem name_exists_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {s : responder.Server M Z R B O S X} {w : Option Nat}
+    (hg : DnsResponderStore.StoreGoodW MI w config s) (z : Usize) (x : Slice U8) (a : Usize)
+    (n : Dns.Name) (rest : Dns.Bytes) (hv : Dns.Name.Valid n)
+    (hx : (x.val.drop a.val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ rest) :
+    ∃ b, responder.store.Server.name_exists MI s z x a = ok b ∧
+      (b = false ↔ ∀ j (hj : j < (recordRows MI s).length) y,
+        rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y →
+        ((recordRows MI s)[j]'hj).zone = z → ¬ Dns.Name.AtOrBelow y.name n) := by
+  obtain ⟨b, hb, hiff⟩ := DnsResponderStore.scan_gen s.records_len.val
+    (responder.store.Server.name_exists_loop MI s z x a) false
+    (fun j => ∃ hj : j < (recordRows MI s).length, ∃ y,
+      rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y ∧
+      ((recordRows MI s)[j]'hj).zone = z ∧ Dns.Name.AtOrBelow y.name n)
+    (by
+      intro i hi
+      obtain ⟨hil, y, hrec, hy⟩ := DnsResponderStore.row_view MI hlaw hg i hi
+      obtain ⟨oc, hoc, hov⟩ := DnsResponderStore.octets_ok MI hlaw s
+      have hf := responder.store.Server.name_exists_loop.eq_1 MI s z x a i
+      have hlt : i < s.records_len := by simpa using hi
+      simp only [hlt, ↓reduceIte, hrec, bind_ok] at hf
+      obtain ⟨i1, hi1, hnext⟩ := DnsResponderStore.next_ok
+        (responder.store.Server.name_exists_loop MI s z x a) i (DnsResponderStore.records_room hi)
+      split at hf
+      · rename_i hz
+        obtain ⟨c, hc, hcv⟩ := DnsEngineNames.zones_below_rfc oc x _ a y.name n _ _ hy.owner.1 hv
+          (DnsResponderStore.drop_of_nameAt oc hov hy.owner) hx
+        simp only [hoc, hc, bind_ok] at hf
+        cases c
+        · simp only [Bool.false_eq_true, ↓reduceIte] at hf
+          right
+          refine ⟨?_, i1, hi1, hf.trans hnext⟩
+          rintro ⟨h, y', hy', -, he⟩
+          rw [hy.rr, Option.some.injEq] at hy'; subst hy'
+          exact absurd (hcv.mpr he) (by simp)
+        · simp only [↓reduceIte] at hf
+          left
+          exact ⟨⟨hil, y, hy.rr, hz, hcv.mp rfl⟩, true, hf, by simp⟩
+      · rename_i hz
+        right
+        refine ⟨?_, i1, hi1, hf.trans hnext⟩
+        rintro ⟨h, y', -, hz', -⟩
+        exact hz hz')
+    (by
+      intro i hi
+      have hf := responder.store.Server.name_exists_loop.eq_1 MI s z x a i
+      have : ¬ i < s.records_len := by simp only [UScalar.lt_equiv]; omega
+      simp only [this, ↓reduceIte] at hf
+      exact hf)
+    (s.records_len.val + 1) 0#usize (by omega)
+  refine ⟨b, hb, ?_⟩
+  rw [hiff]
+  constructor
+  · intro hall j hj y hy hz he
+    exact hall j (by simp) (DnsResponderStore.lt_records MI hg hj) ⟨hj, y, hy, hz, he⟩
+  · rintro hall j - hj ⟨h, y, hy, hz, he⟩
+    exact hall j h y hy hz he
+
+/-- The rules every RR of a held zone meets: its class and its owner at or
+below the origin. -/
+theorem zone_rr_facts (MI : responder.Memory M Z R B O S X) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} (hg : DnsResponderStore.StoreGood MI config s) (p : Nat)
+    (hp : p < (zoneRows MI s).length) :
+    ∀ r ∈ (zoneOf MI s p (zoneRows MI s)[p]).2.2, r.rclass = (zoneOf MI s p (zoneRows MI s)[p]).2.1 ∧
+      Dns.Name.AtOrBelow r.name (zoneOf MI s p (zoneRows MI s)[p]).1.origin :=
+  (hg.zones _ (DnsResponderStore.zoneOf_mem MI s p hp)).2.2.2.2
+
+/-- RFC 1034 4.3.3, RFC 4592 2.2.2: the name exists in held zone `p` exactly
+when a record row of `p` is owned by it or by a name below it. -/
+theorem nameExists_iff (MI : responder.Memory M Z R B O S X) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} (hg : DnsResponderStore.StoreGood MI config s) (p : Nat)
+    (hp : p < (zoneRows MI s).length) (n : Dns.Name) :
+    (zoneOf MI s p (zoneRows MI s)[p]).1.NameExists (zoneOf MI s p (zoneRows MI s)[p]).2.1
+        (zoneOf MI s p (zoneRows MI s)[p]).2.2 n ↔
+      ∃ j, ∃ hj : j < (recordRows MI s).length, ∃ y,
+        rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y ∧
+        ((recordRows MI s)[j]'hj).zone.val = p ∧ Dns.Name.AtOrBelow y.name n := by
+  have hf := zone_rr_facts MI hg p hp
+  constructor
+  · rintro ⟨r, hr, -, -, hb⟩
+    obtain ⟨j, hj, hz, hy⟩ := (DnsResponderStore.mem_zoneRRs MI s p r).mp hr
+    exact ⟨j, hj, r, hy, hz, hb⟩
+  · rintro ⟨j, hj, y, hy, hz, hb⟩
+    have hm : y ∈ (zoneOf MI s p (zoneRows MI s)[p]).2.2 :=
+      (DnsResponderStore.mem_zoneRRs MI s p y).mpr ⟨j, hj, hz, hy⟩
+    exact ⟨y, hm, (hf y hm).1, (hf y hm).2, hb⟩
+
+/-! ## `best_zone` -/
+
+theorem usize_succ (i : Usize) (h : i.val + 1 ≤ Usize.max) : ∃ i1 : Usize, i + 1#usize = ok i1 ∧ i1.val = i.val + 1 := by
+  obtain ⟨i1, hi1, -⟩ := Library.ok_of_spec (UScalar.add_spec (x := i) (y := 1#usize) (by scalar_tac))
+  exact ⟨i1, hi1, DnsResponderLookupFrame.add_one_val hi1⟩
+
+/-- The origin of held zone `q`, as the spec reads it, is a name in line in
+the octets. -/
+theorem origin_at (MI : responder.Memory M Z R B O S X) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} (hg : DnsResponderStore.StoreGood MI config s) (q : Nat)
+    (hq : q < (zoneRows MI s).length) :
+    DnsResponderStore.NameAt (octetsOf MI s) s.octets_len.val ((zoneRows MI s)[q]'hq).origin.val
+      ((zoneRows MI s)[q]'hq).origin_len.val (zoneOf MI s q ((zoneRows MI s)[q]'hq)).1.origin := by
+  obtain ⟨m, hm⟩ := (hg.zoneRowsOk q hq).origin
+  have e : (zoneOf MI s q ((zoneRows MI s)[q]'hq)).1.origin = m := by
+    simp only [zoneOf, DnsResponderStore.nameAt_of hm, Option.getD_some]
+  rw [e]; exact hm
+
+/-- `best_zone` picks held zone `p` when `p` is of the class, its origin is
+at or above the name, and every other zone of the class with its origin at
+or above the name has fewer labels: the closest zone (RFC 1034 4.3.2 step
+2). -/
+theorem best_zone_eq (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {s : responder.Server M Z R B O S X}
+    (hg : DnsResponderStore.StoreGood MI config s) (x : Slice U8) (a : Usize) (n : Dns.Name)
+    (rest : Dns.Bytes) (hv : Dns.Name.Valid n)
+    (hx : (x.val.drop a.val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ rest)
+    (cls : U16) (p : Nat) (hp : p < (zoneRows MI s).length) (hcls : ((zoneRows MI s)[p]'hp).class = cls)
+    (hbp : Dns.Name.AtOrBelow n (zoneOf MI s p ((zoneRows MI s)[p]'hp)).1.origin)
+    (hcl : ∀ q (hq : q < (zoneRows MI s).length), q ≠ p → ((zoneRows MI s)[q]'hq).class = cls →
+      Dns.Name.AtOrBelow n (zoneOf MI s q ((zoneRows MI s)[q]'hq)).1.origin →
+      (zoneOf MI s q ((zoneRows MI s)[q]'hq)).1.origin.length <
+        (zoneOf MI s p ((zoneRows MI s)[p]'hp)).1.origin.length) :
+    ∃ b : Usize, responder.store.Server.best_zone MI s x a cls = ok (some b) ∧ b.val = p := by
+  have hgw := hg.toW MI none
+  have hzl := DnsResponderStore.zoneRows_length MI hgw
+  obtain ⟨oc, hoc, hov⟩ := DnsResponderStore.octets_ok MI hlaw s
+  -- what one zone row gives: `below` and `labels` on its origin
+  have hrow : ∀ q (hq : q < (zoneRows MI s).length), ∃ c lab,
+      zones.below x a oc ((zoneRows MI s)[q]'hq).origin = ok c ∧
+      (c = true ↔ Dns.Name.AtOrBelow n (zoneOf MI s q ((zoneRows MI s)[q]'hq)).1.origin) ∧
+      zones.labels oc ((zoneRows MI s)[q]'hq).origin = ok lab ∧
+      lab.val = (zoneOf MI s q ((zoneRows MI s)[q]'hq)).1.origin.length := by
+    intro q hq
+    have hm := origin_at MI hg q hq
+    have hd := DnsResponderStore.drop_of_nameAt oc hov hm
+    obtain ⟨c, hc, hcv⟩ := DnsEngineNames.zones_below_rfc x oc a _ n _ rest _ hv hm.1 hx hd
+    obtain ⟨lab, hlab, hlabv⟩ := DnsEngineNames.zones_labels_rfc oc _ _ _ hm.1 hd
+    exact ⟨c, lab, hc, hcv, hlab, hlabv⟩
+  suffices H : ∀ k (best : Option Usize) (bl i : Usize), s.zones_len.val - i.val ≤ k →
+      (i.val ≤ p → best = none ∨ ∃ q, best = some q ∧
+        bl.val < (zoneOf MI s p ((zoneRows MI s)[p]'hp)).1.origin.length) →
+      (p < i.val → ∃ b, best = some b ∧ b.val = p ∧
+        bl.val = (zoneOf MI s p ((zoneRows MI s)[p]'hp)).1.origin.length) →
+      ∃ b : Usize, responder.store.Server.best_zone_loop MI s x a cls best bl i = ok (some b) ∧ b.val = p by
+    exact H _ none 0#usize 0#usize le_rfl (fun _ => Or.inl rfl) (fun h => absurd h (by simp))
+  intro k
+  induction k with
+  | zero =>
+    intro best bl i hk h1 h2
+    rw [responder.store.Server.best_zone_loop]
+    have : ¬ i < s.zones_len := by simp only [UScalar.lt_equiv]; omega
+    simp only [this, ↓reduceIte]
+    obtain ⟨b, rfl, hb, -⟩ := h2 (by omega)
+    exact ⟨b, rfl, hb⟩
+  | succ k ih =>
+    intro best bl i hk h1 h2
+    rw [responder.store.Server.best_zone_loop]
+    by_cases hlt : i < s.zones_len
+    swap
+    · simp only [hlt, ↓reduceIte]
+      have : p < i.val := by
+        have : ¬ i.val < s.zones_len.val := by simpa using hlt
+        omega
+      obtain ⟨b, rfl, hb, -⟩ := h2 this
+      exact ⟨b, rfl, hb⟩
+    have hi : i.val < s.zones_len.val := by simpa using hlt
+    obtain ⟨hil, hzr⟩ := DnsResponderStore.zone_view MI hlaw hgw i hi
+    obtain ⟨i1, hi1, hi1v⟩ := usize_succ i (by scalar_tac)
+    have hk1 : s.zones_len.val - i1.val ≤ k := by omega
+    have hle : i1.val ≤ p → i.val ≤ p := fun h => by omega
+    have hlt2 : p < i.val → p < i1.val := fun h => by omega
+    have hnp : i.val < p → ¬ p < i1.val := fun a b => by omega
+    have hnq : p < i.val → ¬ i1.val ≤ p := fun a b => by omega
+    have hpp : ¬ i1.val ≤ i.val := by omega
+    obtain ⟨c, lab, hc, hcv, hlab, hlabv⟩ := hrow i.val hil
+    simp only [hlt, ↓reduceIte, hzr, bind_ok]
+    by_cases hcl' : ((zoneRows MI s)[i.val]'hil).class = cls
+    · simp only [hcl', ↓reduceIte, hoc, hc, bind_ok]
+      cases c
+      · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, hi1]
+        exact ih best bl i1 hk1 (fun h => h1 (hle h)) (fun h => h2 (by
+          rcases Nat.lt_or_ge p i.val with h' | h'
+          · exact h'
+          · exfalso
+            rcases Nat.lt_or_eq_of_le h' with h'' | h''
+            · exact hnp h'' h
+            · subst h''
+              exact absurd (hcv.mpr hbp) (by simp)))
+      · simp only [↓reduceIte, hlab, bind_ok]
+        by_cases hip : i.val = p
+        · -- the zone `p` itself: better than any before it
+          subst hip
+          rcases h1 (Nat.le_refl _) with rfl | ⟨q, rfl, hq⟩
+          · simp only [↓reduceIte, bind_ok, hi1]
+            exact ih (some i) lab i1 hk1 (fun h => absurd h hpp) (fun _ => ⟨i, rfl, rfl, hlabv⟩)
+          · have hgt : decide (lab > bl) = true := by
+              simp only [decide_eq_true_eq, gt_iff_lt, UScalar.lt_equiv]; rw [hlabv]; exact hq
+            simp only [hgt, ↓reduceIte, bind_ok, hi1]
+            exact ih (some i) lab i1 hk1 (fun h => absurd h hpp) (fun _ => ⟨i, rfl, rfl, hlabv⟩)
+        · have hlt' := hcl i.val hil hip hcl' (hcv.mp rfl)
+          have hlab' : lab.val < (zoneOf MI s p ((zoneRows MI s)[p]'hp)).1.origin.length := by
+            rw [hlabv]; exact hlt'
+          rcases Nat.lt_or_gt_of_ne hip with hip' | hip'
+          · -- a zone before `p`: whatever it does, the best has fewer labels than `p`
+            rcases best with _ | q
+            · simp only [↓reduceIte, bind_ok, hi1]
+              exact ih (some i) lab i1 hk1 (fun _ => Or.inr ⟨i, rfl, hlab'⟩)
+                (fun h => absurd h (hnp hip'))
+            · cases hd : decide (lab > bl)
+              · simp only [hd, Bool.false_eq_true, ↓reduceIte, bind_ok, hi1]
+                exact ih (some q) bl i1 hk1 (fun h => h1 (hle h)) (fun h => absurd h (hnp hip'))
+              · simp only [hd, ↓reduceIte, bind_ok, hi1]
+                exact ih (some i) lab i1 hk1 (fun _ => Or.inr ⟨i, rfl, hlab'⟩)
+                  (fun h => absurd h (hnp hip'))
+          · -- a zone after `p`: fewer labels than `p`, so not better
+            obtain ⟨b, rfl, hb, hbl⟩ := h2 hip'
+            have hnot : decide (lab > bl) = false := by
+              simp only [decide_eq_false_iff_not, gt_iff_lt, UScalar.lt_equiv, not_lt]
+              rw [hbl]; exact Nat.le_of_lt hlab'
+            simp only [hnot, Bool.false_eq_true, ↓reduceIte, bind_ok, hi1]
+            exact ih (some b) bl i1 hk1 (fun h => absurd h (hnq hip')) (fun _ => ⟨b, rfl, hb, hbl⟩)
+    · simp only [hcl', ↓reduceIte, bind_ok, hi1]
+      exact ih best bl i1 hk1 (fun h => h1 (hle h)) (fun h => h2 (by
+          rcases Nat.lt_or_ge p i.val with h' | h'
+          · exact h'
+          · exfalso
+            rcases Nat.lt_or_eq_of_le h' with h'' | h''
+            · exact hnp h'' h
+            · subst h''
+              exact hcl' hcls))
+
+end DnsResponderLookupNegative
