@@ -894,12 +894,120 @@ theorem advancing_ack_receives_retained_fin {B E : Type}
     dispatched hasStamp noRst noSyn hasAck ce ceForward ceBack
     (rowMatch.ecn_sync connected).2.2.1 [] sample action receiveProof.1 sampleOk
 
+/-- A processed arrival with no new receive positions retains the queued FIN
+and its backing data while RCV.NXT stays below every held position. -/
+theorem retained_fin_queue_without_new_positions {B E Secret : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)} {nm : Nat}
+    {inc : TcpProtoSpec.HostForm.Inc Msg} {rs : ReceiveState}
+    {c final : conn.Conn B E} {x : Rx}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (rowMatch : RowMatchesInc lwB lwE l nm c inc)
+    (establishedRow : c.state = .Established)
+    (history : ValidTraceUntimed cfgOf secret net tolPpm inc.agreed inc.proto)
+    (fresh : c.recv.fin = false) (kept : TcpLayerArrive.KeptFin c)
+    (runs : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
+    (finalRecv : final.recv = c.recv) (finalEarly : final.early = c.early)
+    (finalMarker : final.recv_cold.early_fin = c.recv_cold.early_fin)
+    (accepted : x.taken = true) (noFin : x.seg.header.flags.fin = false)
+    (noPositions : receivePositions inc.agreed inc.proto x = [])
+    (nextRx : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
+    (decision : x.d.queued = rs.queued) :
+    ReceiveQueueOk inc.agreed inc.proto x ∧
+    RcvSyncAt lwE final inc.agreed (inc.proto ++ [.received x]) := by
+  have connected : HasFourTuple c.state := by rw [establishedRow]; trivial
+  have notSynSent : c.state ≠ .SynSent := by rw [establishedRow]; intro h; cases h
+  obtain ⟨old, state, next, done, oldMarker, peerFin, _, remainder, inQueue⟩ :=
+    rowMatch.rcv_sync connected notSynSent
+  rw [env.rcv] at state
+  obtain rfl := Option.some.inj state
+  have pending : rs.finDone = false := done.trans fresh
+  have marker : rs.fin = some (UInt32.ofNat c.recv_cold.early_fin.val) := by
+    rw [oldMarker fresh, keptPeerFin, ite_eq_left ⟨fresh, kept.1, kept.2⟩]
+  have markerPresent : (keptPeerFin c).isSome = true := by
+    rw [← oldMarker fresh, marker]
+    rfl
+  obtain ⟨backing, member, finish⟩ := rowMatch.kept_fin_backed connected markerPresent
+  have markerAbove : c.recv.next.val < c.recv_cold.early_fin.val := by
+    have above := rowMatch.early_above_next connected backing member
+    have boardLength : (boardOf (lwE.view c.early.rows) c.early.len).length = c.early.len.val := by
+      simp [boardOf, Nat.min_eq_left runs.len_le]
+    obtain ⟨i, index, read⟩ := List.mem_iff_getElem.mp member
+    have bound : i < c.early.len.val := by rwa [boardLength] at index
+    have interval := (TcpLayerSackInv.runsInv_to_sliceRunsOk runs).bounds i bound
+    have inside : backing.1 < backing.2 := by
+      rw [← read]
+      simpa [boardOf, List.getElem_take] using interval.2.1
+    omega
+  have nextEdge : c.recv.next.val ≤ c.recv.edge.val := Nat.le_of_lt (markerAbove.trans kept.2)
+  have serialBack {i : Nat} (gt : c.recv.next.val < i) (edge : i < c.recv.edge.val) :
+      le32 (UInt32.ofNat i) (UInt32.ofNat c.recv.next.val) = false :=
+    le32_ofNat_false gt (by have := env.wnd_le; omega)
+  have gap : rs.next ∉ rs.queued := by
+    intro atNext
+    rcases inQueue rs.next atNext with ⟨r, hr, i, start, ending, wire⟩ | fin
+    · have above := rowMatch.early_above_next connected r hr
+      have inside := runs.within r hr
+      have backward := serialBack (i := i) (by omega) (by omega)
+      rw [← wire, ← next] at backward
+      simp [le32] at backward
+    · rw [marker, Option.some.injEq, next] at fin
+      have backward := serialBack markerAbove kept.2
+      rw [fin] at backward
+      simp [le32] at backward
+  have finAhead : rs.fin.any (fun f => lt32 f rs.next) = false := by
+    have backward := serialBack markerAbove kept.2
+    rw [marker, next]
+    apply Bool.eq_false_of_not_eq_true
+    intro behind
+    change lt32 (UInt32.ofNat c.recv_cold.early_fin.val) (UInt32.ofNat c.recv.next.val) = true at behind
+    simp [le32, behind] at backward
+  have queueHistory : ∀ before r after,
+      inc.proto = before ++ .received r :: after → ReceiveQueueOk inc.agreed before r := by
+    intro before r after splitLog
+    have seen : (before, Event.received r) ∈ withPrefix inc.proto := by
+      rw [splitLog, show before ++ .received r :: after = (before ++ [.received r]) ++ after by simp]
+      apply TcpProtoSpec.SendStream.withPrefix_append_mem
+      rw [TcpLayerTopDataRfcRx.withPrefix_snoc]
+      exact List.mem_append_right _ List.mem_cons_self
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, events⟩ := history
+    have valid : RecvOk net (cfgOf secret) inc.agreed before r :=
+      (events _ seen).2.2.2.2.2.2
+    exact valid.2.2.2.2.2.1
+  have eligible : ∀ y ∈ rs.queued, (le32 rs.next y &&
+      match rs.fin with | none => true | some f => le32 y f) = true := by
+    intro y member
+    obtain ⟨front, back⟩ := receiveState_queuedInOrder inc.agreed inc.proto queueHistory rs env.rcv y member
+    rw [marker]
+    exact (Bool.and_eq_true _ _).mpr ⟨front, back _ marker⟩
+  obtain ⟨queueOk, newState⟩ := receiveState_open_keeps_pending_fin inc.agreed inc.proto x rs
+    env.rcv pending accepted noFin noPositions gap eligible finAhead decision
+  have peerUnchanged : peerFinSeq inc.agreed (inc.proto ++ [.received x]) =
+      peerFinSeq inc.agreed inc.proto := by
+    unfold peerFinSeq
+    rw [newState, env.rcv]
+  obtain ⟨ackWindows, remaining⟩ := sentAcks_advance inc.agreed inc.proto x c.recv.next.val c.recv.next.val
+    c.recv.edge.val env.peer_syn nextRx (Nat.le_refl _) nextEdge env.wnd_le remainder
+  refine ⟨queueOk, rs, newState, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [finalRecv]; exact next
+  · rw [finalRecv]; exact done
+  · simp only [keptPeerFin, finalRecv, finalMarker]
+    simpa only [keptPeerFin] using oldMarker
+  · rw [peerUnchanged, finalRecv]; exact peerFin
+  · rw [finalRecv]; exact ackWindows
+  · rw [finalRecv]; exact remaining
+  · rw [finalEarly]; exact inQueue
+
 #print axioms receive_from_completed_retained_fin
 #print axioms text_open_fin_from_queue
 #print axioms advancing_ack_joins_retained_fin
 
 #print axioms retained_fin_receive_of_row
 #print axioms advancing_ack_receives_retained_fin
+#print axioms retained_fin_queue_without_new_positions
 
 #print axioms text_open_accept
 
