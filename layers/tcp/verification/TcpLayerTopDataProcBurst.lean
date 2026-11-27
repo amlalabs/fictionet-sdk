@@ -470,7 +470,12 @@ theorem proc_rx_react_burst_ok {Secret : Type}
         (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr3.take j))) y = true ∧
           lt32 y (sndState a (proj (tr3.take (j + 1)))).una = true) →
         (∀ k, i < k → k < tr3.length → ∀ e', tr3[k]? = some e' →
-          (match e' with | .lossDetected _ _ | .timerExpired _ => False | _ => True)) →
+          (match e' with
+           | .lossDetected _ _ | .timerExpired _ => False
+           | .congestion _ c' =>
+               reactionEnd tr3 i ≤ k →
+               ∀ pc', congestionNow (tr3.take k) = some pc' → pc'.cwnd ≤ c'.cwnd
+           | _ => True)) →
         (((List.range (tr3.length + 1)).filter (fun k => decide (i' < k ∧ k ≤ tr3.length))).map fun k =>
           match (tr3 ++ [Entry.congestion x.t c])[k]?, congestionNow ((tr3 ++ [Entry.congestion x.t c]).take k) with
           | some (Entry.congestion _ c0), some pc => if cubicOn ((tr3 ++ [Entry.congestion x.t c]).take k) = false then c0.cwnd - pc.cwnd else 0
