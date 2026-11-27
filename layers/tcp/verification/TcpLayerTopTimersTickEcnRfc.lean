@@ -92,6 +92,37 @@ theorem earliestOutstanding_none {l : List (CallsEv Msg)} {nm : Nat} {row : conn
     decide)]
   simp [huv]
 
+private theorem ecn_release_deadlines {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
+    {inc : Inc Msg} {now : U64}
+    (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hntw : row.state ≠ .TimeWait)
+    (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
+    (hret : row.timers.retransmit.val ≤ now.val) :
+    userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false ∧
+    (∀ i x m, (entries inc.log)[i]? = some (.received x m) → x.d.action = .process →
+      x.seg.header.flags.ece = true → ecnMayMark (proj ((entries inc.log).take i)) = true →
+      reducedThisWindow inc.agreed ((entries inc.log).take i) = false →
+      ∀ c, congestionNow ((entries inc.log).take i) = some c → c.cwnd ≤ c.smss →
+      (∀ j, i < j → j < (entries inc.log).length → ∀ e, (entries inc.log)[j]? = some e →
+        match e with | .timerExpired _ => False | _ => True) →
+      (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) i ≤
+        (now.val : Rat)) := by
+  have heo : earliestOutstanding inc.agreed (proj (entries inc.log)) = none :=
+    earliestOutstanding_none hrm hft hiss huna
+  constructor
+  · unfold userTimeoutExpiredAt
+    rw [heo]
+    cases userTimeoutNow (entries inc.log) <;> simp
+  · intro i r m' hget hact hece hmay hred c hc hcwnd hno
+    obtain ⟨_, _, _, _, _, _, _, _, e9⟩ := hrm.ecn_sync hft
+    have h := (e9 hntw i r m' hget hact hece hmay hred c hc hcwnd
+      (fun j h1 h2 e' he => by
+        have hx := hno j h1 h2 e' he
+        cases e' <;> exact hx)).2
+    have hr : ((row.timers.retransmit.val : Nat) : Rat) ≤ ((now.val : Nat) : Rat) := by
+      exact_mod_cast hret
+    exact le_trans h hr
+
 private theorem ecn_release_cond_of_no_r2 {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
     {inc : Inc Msg} {net : Network} {now : U64}
     (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
@@ -103,21 +134,11 @@ private theorem ecn_release_cond_of_no_r2 {l : List (CallsEv Msg)} {nm : Nat} {r
       probesAnswered inc.agreed inc.proto = true)
     (hret : row.timers.retransmit.val ≤ now.val) :
     TimerAuxCond net tcpEndpointConfig inc.agreed (entries inc.log) now.val .timerExpired := by
-  have heo : earliestOutstanding inc.agreed (proj (entries inc.log)) = none :=
-    earliestOutstanding_none hrm hft hiss huna
-  refine ⟨?_, noR2, ?_⟩
-  · unfold userTimeoutExpiredAt
-    rw [heo]
-    cases userTimeoutNow (entries inc.log) <;> simp
-  · intro i r m' _ hget hact hece hmay hred c hc hcwnd hno
-    obtain ⟨_, _, _, _, _, _, _, _, e9⟩ := hrm.ecn_sync hft
-    have h := (e9 hntw i r m' hget hact hece hmay hred c hc hcwnd
-      (fun j h1 h2 e' he => by
-        have hx := hno j h1 h2 e' he
-        cases e' <;> exact hx)).2
-    have hr : ((row.timers.retransmit.val : Nat) : Rat) ≤ ((now.val : Nat) : Rat) := by
-      exact_mod_cast hret
-    exact le_trans h hr
+  obtain ⟨userTimeout, ece⟩ := ecn_release_deadlines hrm hft hntw hiss huna hret
+  refine ⟨userTimeout, noR2, ?_⟩
+  intro i x m _ received processed echo marked fresh c congestion slow quiet
+  exact ece i x m received processed echo marked fresh c congestion slow
+    (fun j lo hi e found => by cases e <;> exact quiet j lo hi _ found)
 
 /-- **The RFC conditions of the expiry.** On a row outside TIME-WAIT with nothing
 outstanding whose retransmission timer is reached at `now`, an expiry at `now` meets
@@ -136,6 +157,18 @@ theorem ecn_release_cond {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf
   intro y hy
   rw [noRetryPosition] at hy
   cases hy
+
+private theorem deferred_data_threshold {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
+    {inc : Inc Msg}
+    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (synAcked : (sndState inc.agreed inc.proto).synAcked = true) :
+    (thresholds tcpEndpointConfig inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val)).2 =
+      (if row.settings.r2_ms = seq.FAR then none else
+        some (.timeoutsAndElapsed 4 row.settings.r2_ms.val)) := by
+  unfold thresholds
+  have acked : (sndState inc.agreed (proj (entries inc.log))).synAcked = true := synAcked
+  simp only [acked, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
+    hrm.settings_sync.2.2.1]
 
 /-- The retained handoff below R2 logs a qualifying expiry on the original
 logical clock. User timeout remains tied to physical flight. -/
@@ -163,15 +196,7 @@ theorem ecn_deferred_backoff_cond {l : List (CallsEv Msg)} {nm : Nat} {row : con
   intro y selected r2 limit reached
   have pos := Option.some.inj (selected.symm.trans position)
   subst y
-  have nativeLimit := hrm.settings_sync.2.2.1
-  have sync : (thresholds tcpEndpointConfig inc.agreed (entries inc.log)
-      (UInt32.ofNat row.send.una.val)).2 =
-      (if row.settings.r2_ms = seq.FAR then none else
-        some (.timeoutsAndElapsed 4 row.settings.r2_ms.val)) := by
-    unfold thresholds
-    have acked : (sndState inc.agreed (proj (entries inc.log))).synAcked = true := synAcked
-    simp only [acked, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, nativeLimit]
-  rw [sync] at limit
+  rw [deferred_data_threshold hrm synAcked] at limit
   by_cases far : row.settings.r2_ms = seq.FAR
   · rw [ite_eq_left far] at limit
     cases limit
@@ -195,6 +220,63 @@ theorem ecn_deferred_backoff_cond {l : List (CallsEv Msg)} {nm : Nat} {row : con
       fun answered => window answered.2.1⟩
 
 #print axioms ecn_deferred_backoff_cond
+
+/-- A retained ordinary handoff reaching native R2 justifies a timeout
+close on the same counted history and original handoff clock. -/
+theorem ecn_deferred_r2_close_cond {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
+    {inc : Inc Msg} {now : U64}
+    (matched : RowMatchesInc lwB lwE l nm row inc) (four : HasFourTuple row.state)
+    (notTw : row.state ≠ .TimeWait)
+    (issUna : row.send.iss.val ≤ row.send.una.val) (empty : row.send.una = row.send.max)
+    (synAcked : (sndState inc.agreed inc.proto).synAcked = true)
+    (notSyn : row.send.una ≠ row.send.iss)
+    (window : row.send.window ≠ 0#u64)
+    (openWindow : zeroWindowRegime inc.agreed inc.proto = false)
+    (origin : deferredRtoOrigin inc.agreed (entries inc.log) =
+      some ⟨row.retrans.una_since.val, UInt32.ofNat row.send.una.val, false, none⟩)
+    (position : earliestRtoPosition inc.agreed (entries inc.log) =
+      some (UInt32.ofNat row.send.una.val))
+    (count : row.retrans.retransmissions.val =
+      min (retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val))
+        U8.max)
+    (clockOrder : row.retrans.una_since.val ≤ now.val)
+    (hit : TcpLayerTopTimersTickRtoShape.RtoR2Hit row now)
+    (due : row.timers.retransmit.val ≤ now.val) :
+    TcpLayerTopTimersCloseRfc.TimerCloseCond tcpEndpointConfig inc.agreed (entries inc.log)
+      now.val .r2Timeout := by
+  obtain ⟨userTimeout, ece⟩ := ecn_release_deadlines matched four notTw issUna empty due
+  have native := hit
+  unfold TcpLayerTopTimersTickRtoShape.RtoR2Hit at native
+  simp only [notSyn, decide_false, Bool.not_false, Bool.true_and,
+    beq_false_of_ne window, Bool.false_eq_true, ↓reduceIte] at native
+  obtain ⟨finite, threshold, limit, elapsed, _⟩ := native
+  have notFar : row.settings.r2_ms ≠ seq.FAR := by
+    intro far
+    rw [far] at limit
+    exact (Nat.lt_irrefl _ limit)
+  have nativeR1 : conn.R1_RETRANSMISSIONS.val = 3 := by rw [conn.R1_RETRANSMISSIONS]; rfl
+  rw [nativeR1] at threshold
+  have dueR2 := TcpLayerTopTimersRtoRfc.deferred_data_r2_readback row inc.agreed (entries inc.log) now
+    row.settings.r2_ms.val window openWindow origin position finite count
+  have reached : reached inc.agreed (entries inc.log ++ [.timerExpired now.val])
+      (UInt32.ofNat row.send.una.val) now.val (.timeoutsAndElapsed 4 row.settings.r2_ms.val) = true :=
+    dueR2.trans (decide_eq_true ⟨threshold, by omega⟩)
+  have noAnswer : probesAnswered inc.agreed inc.proto = false := by
+    cases answered : probesAnswered inc.agreed inc.proto
+    · rfl
+    · exact (window (((matched.alive_sync four).2.2 notTw).mpr answered).1).elim
+  have afterSyn : awaitingSynAck inc.agreed inc.proto = false := by
+    unfold awaitingSynAck
+    simp only [synAcked, Bool.not_true, Bool.and_false]
+  refine ⟨userTimeout, ⟨_, _, noAnswer, position,
+    (deferred_data_threshold matched synAcked).trans (ite_eq_right notFar), reached, ?_⟩, ?_⟩
+  · change awaitingSynAck inc.agreed inc.proto = true → _
+    simp only [afterSyn, Bool.false_eq_true, false_implies]
+  · intro i x m received processed echo marked fresh c congestion slow quiet
+    exact ece i x m received processed echo marked fresh c congestion slow
+      (fun j lo hi e found => by cases e <;> exact quiet j lo hi _ found)
+
+#print axioms ecn_deferred_r2_close_cond
 
 /-- Endpoint events from a retained open-window retry with no wire flight. -/
 def deferredBackoffEntries {B E : Type} (row : conn.Conn B E) (now : U64) : List (Entry Msg) :=
