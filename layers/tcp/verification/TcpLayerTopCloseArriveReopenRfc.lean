@@ -510,12 +510,30 @@ private theorem receiveState_finInv {Secret : Type}
                   · exact hnew_le
                   · exact hold_inv.2 hdone_f f0 hof
               · exact hold_inv.2 hdone_f f hf
-            change (Option.any (fun f => lt32 f nxt) fin = true →
-                Option.filter (fun f => Option.any (fun f => lt32 f nxt) fin || r.d.queued.contains f) fin =
-                  some (nxt - 1)) ∧
-              (Option.any (fun f => lt32 f nxt) fin = false →
-                ∀ f, Option.filter (fun f => Option.any (fun f => lt32 f nxt) fin || r.d.queued.contains f) fin = some f →
+            let done := fin.any (fun f => lt32 f nxt)
+            let position := r.seg.header.seq + UInt32.ofNat (r.seg.segLen - 1)
+            let discard := r.seg.header.flags.fin && added.contains position && (fin != old.fin) &&
+              !done && !r.d.queued.contains position
+            let retained := if discard then old.fin.filter (le32 nxt) else fin
+            change (done = true →
+                retained.filter (fun f => done || r.d.queued.contains f) = some (nxt - 1)) ∧
+              (done = false →
+                ∀ f, retained.filter (fun f => done || r.d.queued.contains f) = some f →
                   le32 nxt f = true)
+            suffices base : (done = true →
+                fin.filter (fun f => done || r.d.queued.contains f) = some (nxt - 1)) ∧
+              (done = false →
+                ∀ f, fin.filter (fun f => done || r.d.queued.contains f) = some f →
+                  le32 nxt f = true) by
+              refine ⟨fun completed => ?_, fun pending f hf => ?_⟩
+              · have keep : discard = false := by simp [discard, completed]
+                simpa only [retained, keep, Bool.false_eq_true, ↓reduceIte] using base.1 completed
+              · by_cases discarded : discard = true
+                · simp only [retained, discarded, ↓reduceIte] at hf
+                  exact (Option.filter_eq_some_iff.mp (Option.filter_eq_some_iff.mp hf).1).2
+                · simp only [retained, discarded, Bool.false_eq_true, ↓reduceIte] at hf
+                  exact base.2 pending f hf
+            dsimp only [done]
             cases hfin_v : fin with
             | none =>
               simp only [Option.any_none, Bool.false_eq_true, Option.filter_none]
