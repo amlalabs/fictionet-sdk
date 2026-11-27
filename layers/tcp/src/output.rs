@@ -1370,11 +1370,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.offered(built.window);
             }
         }
-        if (plan.text > 0)
-            | (occupies
-                & ((self.incarnation.timers.retransmit == FAR)
-                    | (prev_max == self.incarnation.send.una)))
-        {
+        let rearm = occupies
+            & ((self.incarnation.timers.retransmit == FAR)
+                | (prev_max == self.incarnation.send.una));
+        if (plan.text > 0) | rearm {
             let rto = self.rto_ms();
             if plan.text > 0 {
                 self.incarnation.send_cold.largest_flight_segment =
@@ -1391,10 +1390,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     timer_changed = true;
                 }
             }
-            if occupies
-                & ((self.incarnation.timers.retransmit == FAR)
-                    | (prev_max == self.incarnation.send.una))
-            {
+            if rearm {
                 // The lower-layer handoff already started this stall.
                 let first_deferred = matches!(
                     self.incarnation.retrans.first_handoff,

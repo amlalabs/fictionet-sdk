@@ -574,7 +574,9 @@ private theorem close_row_fields {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E)
     (h : arrive.Conn.close_row iR iM eR eM c = ok c') :
-    c'.incarnation.state = .Closed ∧ c'.incarnation.retrans = c.incarnation.retrans ∧ c'.reports = c.reports := by
+    c'.incarnation.state = .Closed ∧
+    c'.incarnation.retrans = { c.incarnation.retrans with first_handoff := .None } ∧
+    c'.reports = c.reports := by
   unfold arrive.Conn.close_row at h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   simp only [lift, bind_ok] at h
