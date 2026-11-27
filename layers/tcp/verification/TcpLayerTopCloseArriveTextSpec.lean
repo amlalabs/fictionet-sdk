@@ -2377,6 +2377,7 @@ def PendingFinReceiveBytes (lwB : PoolProofs.Lawful iR iM)
   final.recv.edge = c.recv.edge ∧ final.recv.irs = c.recv.irs ∧
   final.recv_buffer.len.val = c.recv_buffer.len.val + (final.recv.next.val - c.recv.next.val) ∧
   RingWf lwB final.recv_buffer ∧
+  TcpLayerSackInv.RunsInv lwE final.early final.recv.next.val c.recv.edge.val ∧
   (∀ q, c.recv.next.val ≤ q → q < final.recv.next.val →
     inBoard board q ∨
       (max position.val c.recv.next.val ≤ q ∧ q < min (position.val + seg.text.val) c.recv.edge.val)) ∧
@@ -2645,13 +2646,18 @@ theorem take_text_inorder_kept_established_frame (lwB : PoolProofs.Lawful iR iM)
               have nextValue : newNext.val = c.recv.next.val + capped.val :=
                 newNextValue.trans (congrArg (c.recv.next.val + ·) wide)
               have scanHigh : newNext.val ≤ high := by dsimp only [high]; omega
-              obtain ⟨actual, rest, reads, _, _, upper', _, coversRun, gap, maps⟩ :=
+              obtain ⟨actual, rest, reads, _, _, upper', remainingRuns, coversRun, gap, maps⟩ :=
                 TcpLayerTopDataRunsMem.assemble_runs_reached_mem_spec lwE c.early newNext
                   c.recv.next.val high runs scanHigh
               rw [scanned] at reads
               obtain ⟨readNext, readRuns⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj reads)
               rw [← readNext] at upper' coversRun gap maps
               rw [← readRuns] at maps
+              rw [← readNext, ← readRuns] at remainingRuns
+              have remaining : TcpLayerSackInv.RunsInv lwE beforeFin.early beforeFin.recv.next.val c.recv.edge.val :=
+                ⟨remainingRuns.len_le, remainingRuns.apart, fun r member =>
+                  ⟨(remainingRuns.within r member).1,
+                    (remainingRuns.within r member).2.trans (Nat.min_le_left _ _)⟩⟩
               have le : c.recv.next.val ≤ beforeFin.recv.next.val := lo.trans joinedGe
               have len : beforeFin.recv_buffer.len.val =
                   c.recv_buffer.len.val + (beforeFin.recv.next.val - c.recv.next.val) := by
@@ -2675,7 +2681,7 @@ theorem take_text_inorder_kept_established_frame (lwB : PoolProofs.Lawful iR iM)
                 exact (Nat.min_le_left _ _).trans ((Nat.min_le_left _ _).trans (Nat.min_le_right _ _))
               have textSize : text.length = capped.val := by
                 rw [sliceLen, toValue, Nat.add_sub_cancel_left]
-              refine ⟨le, savedEdge, savedIrs, len, joinedWf, ?_, gap, ?_, maps, ?_, ?_, ?_⟩
+              refine ⟨le, savedEdge, savedIrs, len, joinedWf, remaining, ?_, gap, ?_, maps, ?_, ?_, ?_⟩
               · intro q lower upper
                 by_cases copied : q < newNext.val
                 · rw [nextValue] at copied
