@@ -1068,15 +1068,18 @@ impl<M: Memory> Tcp<M> {
                     now,
                 );
                 let st = row.incarnation.state;
-                // A connection's reset carries its TSval, the timestamp
-                // clock (RFC 7323 section 5.4); outside a connection, 0.
+                // A connection using Timestamps puts its clock in the reset.
                 let (tos, hop, ts_val) = if matches!(st, State::Closed | State::Listen) {
                     (0, None, 0)
                 } else {
                     (
                         row.tx_tos(0, 0, RST),
                         row.settings.hop_limit,
-                        row.tx_tsval(),
+                        if matches!(row.incarnation.agreed.stamps, Stamps::On) {
+                            row.tx_tsval()
+                        } else {
+                            0
+                        },
                     )
                 };
                 (
