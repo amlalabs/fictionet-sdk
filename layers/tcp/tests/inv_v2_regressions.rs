@@ -2743,7 +2743,6 @@ fn reg_can_reopen_time_wait_checks_peer_fin_seq_and_ts() {
     );
 }
 
-/// `#223` & `#224`:
 /// - An idle restart that lowers `cwnd` with `Ecn::On` owes no CWR: CWR
 ///   answers an ECN-Echo, and an idle restart is not one (RFC 3168 §6.1.2).
 /// - `row_would_owe_reset` must NOT refuse a segment with `Untaken` solely
@@ -6162,7 +6161,7 @@ fn reg_v21_closing_after_ack_updates_ts_recent() {
     );
 }
 
-/// v2.1 (`#432` `[F1]`/`[F2]`): the idle restart runs before a text segment is
+/// The idle restart runs before a text segment is
 /// built, against the live `rto_ms()` (RFC 5681 §4.1 / RFC 9438 §5.8), never against a
 /// hardcoded 1s floor and never during `plan_row` on pure ACKs.
 #[test]
