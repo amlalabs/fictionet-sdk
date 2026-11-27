@@ -1763,6 +1763,44 @@ theorem icmp_reading_not_mtu (msg : fictionet_interface_datagrams.IcmpMessage) (
       obtain ⟨_, _, reading⟩ := TcpLayerArrive.bind_ok_inv reading
     exact other _ (TcpLayerArrive.ok_inj reading).symm
 
+/-- An explicit IPv6 report below the floor or at or above the learned limit gives no feedback. -/
+theorem icmpPathMtuFeedback_ipv6_none {M : Type} (ie : IcmpError M)
+    (a : Agreed) (pre : List Event) (limit : Nat)
+    (ipv6 : ie.ipv6 = true)
+    (reject : be32At ie.control.bytes 4 < 1280 ∨ limit ≤ be32At ie.control.bytes 4 - 40) :
+    ie.pathMtuFeedback a pre limit = none := by
+  rcases reject with small | unchanged
+  · simp [IcmpError.pathMtuFeedback, ipv6, Nat.not_le.mpr small, guard, Option.bind]
+    repeat' (first | rfl | split)
+  · simp [IcmpError.pathMtuFeedback, ipv6, Nat.not_lt.mpr unchanged, guard, Option.bind]
+    repeat' (first | rfl | split)
+
+/-- An explicit IPv4 report below the floor or at or above the learned limit gives no feedback. -/
+theorem icmpPathMtuFeedback_ipv4_explicit_none {M : Type} (ie : IcmpError M)
+    (a : Agreed) (pre : List Event) (limit : Nat)
+    (ipv4 : ie.ipv6 = false) (nonzero : be16At ie.control.bytes 6 ≠ 0)
+    (reject : be16At ie.control.bytes 6 < 68 ∨ limit ≤ be16At ie.control.bytes 6 - 20) :
+    ie.pathMtuFeedback a pre limit = none := by
+  rcases reject with small | unchanged
+  · simp [IcmpError.pathMtuFeedback, ipv4, nonzero, Nat.not_le.mpr small, guard, Option.bind]
+    repeat' (first | rfl | split)
+  · simp [IcmpError.pathMtuFeedback, ipv4, nonzero, Nat.not_lt.mpr unchanged, guard, Option.bind]
+    repeat' (first | rfl | split)
+
+/-- An IPv4 zero report needs a useful quote and a path above the transport floor. -/
+theorem icmpPathMtuFeedback_ipv4_legacy_none {M : Type} (ie : IcmpError M)
+    (a : Agreed) (pre : List Event) (limit : Nat)
+    (ipv4 : ie.ipv6 = false) (zero : be16At ie.control.bytes 6 = 0)
+    (reject : ie.originalHeader.length < 4 ∨ be16At ie.originalHeader 2 = 0 ∨ limit ≤ 48) :
+    ie.pathMtuFeedback a pre limit = none := by
+  rcases reject with short | empty | floor
+  · simp [IcmpError.pathMtuFeedback, ipv4, zero, Nat.not_le.mpr short, guard, Option.bind]
+    repeat' (first | rfl | split)
+  · simp [IcmpError.pathMtuFeedback, ipv4, zero, empty, guard, Option.bind]
+    repeat' (first | rfl | split)
+  · simp [IcmpError.pathMtuFeedback, ipv4, zero, Nat.not_lt.mpr floor, guard, Option.bind]
+    repeat' (first | rfl | split)
+
 theorem icmpPathMtuFeedback_none_of_non_mtu {M : Type} (ie : IcmpError M)
     (a : Agreed) (pre : List Event) (limit : Nat)
     (ipv6 : ie.ipv6 = true → ie.type ≠ 2)
@@ -2972,3 +3010,7 @@ theorem hostReads_append2_existing_conn {Secret M : Type}
       · exact htime2 a ha ta tb hta htb
 
 end TcpLayerTopHandshakeIcmpSpecs
+
+#print axioms TcpLayerTopHandshakeIcmpSpecs.icmpPathMtuFeedback_ipv6_none
+#print axioms TcpLayerTopHandshakeIcmpSpecs.icmpPathMtuFeedback_ipv4_explicit_none
+#print axioms TcpLayerTopHandshakeIcmpSpecs.icmpPathMtuFeedback_ipv4_legacy_none
