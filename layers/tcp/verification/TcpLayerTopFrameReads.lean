@@ -269,7 +269,10 @@ end TcpLayerTopFrame
 A step appends events `sfx` to the own events of a record's last log `inc`
 (`Inc.appendOwn`) and events to the call log (`l` to `l'`). The fields of
 `RowMatchesInc` read the logs only through a few observers. `Obs` groups
-them; `Obs.Kept o nm l inc l' sfx` says the step keeps group `o`:
+them; `Obs.Kept o nm l inc l' sfx` says the step keeps group `o`. A step
+that also swaps the Agreed goes to a log `inc'` of its own;
+`Obs.KeptTo o nm l inc l' inc'` says it keeps group `o`, each observer read
+under `inc'`'s Agreed after the step and `inc`'s before:
 
 * `names`: every record name stays named; `awaits`: record `nm`'s awaited
   bound is unchanged.
@@ -394,122 +397,130 @@ def FieldKept (f : Fld) (nm : Nat) (l l' : List (CallsEv Msg)) (inc inc' : Inc M
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn Bf Rn),
     f.holds lwB lwE l nm row inc → f.holds lwB lwE l' nm row inc'
 
-/-- The step from `l` and `inc` to `l'` and `inc.appendOwn sfx` keeps group `o` (by cases; `Obs.Kept`). -/
+/-- The step from `l` and `inc` to `l'` and `inc'` keeps group `o` (by cases), with `a'`
+the new log's Agreed and `r'` whether it is reopened (`Obs.Kept`, `Obs.KeptTo`). -/
 def keptOf (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
-    (l' : List (CallsEv Msg)) (sfx : List (Ev Msg)) : Obs → Prop
+    (l' : List (CallsEv Msg)) (a' : Agreed) (r' : Bool) (inc' : Inc Msg) : Obs → Prop
   | .names => ∀ n, n ∈ names (toHostLog l) → n ∈ names (toHostLog l')
   | .awaits => awaitsAt nm (toHostLog l') = awaitsAt nm (toHostLog l)
   | .live =>
-    (ended inc.proto = false → ended (Inc.appendOwn inc sfx).proto = false) ∧
-    (awaitingRstClose inc.proto = false → awaitingRstClose (Inc.appendOwn inc sfx).proto = false) ∧
-    (pendingAbort inc.agreed inc.proto = false → pendingAbort inc.agreed (Inc.appendOwn inc sfx).proto = false) ∧
-    ((entries inc.log).any TcpProtoSpec.Entry.abortCall = false → (entries (Inc.appendOwn inc sfx).log).any TcpProtoSpec.Entry.abortCall = false) ∧
+    (ended inc.proto = false → ended inc'.proto = false) ∧
+    (awaitingRstClose inc.proto = false → awaitingRstClose inc'.proto = false) ∧
+    (pendingAbort inc.agreed inc.proto = false → pendingAbort a' inc'.proto = false) ∧
+    ((entries inc.log).any TcpProtoSpec.Entry.abortCall = false → (entries inc'.log).any TcpProtoSpec.Entry.abortCall = false) ∧
     (connectionLive inc.agreed (entries inc.log) inc.start.isReopened = true →
-      connectionLive inc.agreed (entries (Inc.appendOwn inc sfx).log) inc.start.isReopened = true)
-  | .owed => owedReplies inc.agreed (Inc.appendOwn inc sfx).proto = owedReplies inc.agreed inc.proto
+      connectionLive a' (entries inc'.log) r' = true)
+  | .owed => owedReplies a' inc'.proto = owedReplies inc.agreed inc.proto
   | .obl =>
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened →
-      NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries (Inc.appendOwn inc sfx).log) inc.start.isReopened
-  | .bytesSent => ∀ t, bytesSent (Inc.appendOwn inc sfx).proto t = bytesSent inc.proto t
-  | .phase => phase inc.agreed (Inc.appendOwn inc sfx).proto = phase inc.agreed inc.proto
+      NoPendingEndpointObligations tcpEndpointConfig a' (entries inc'.log) r'
+  | .bytesSent => ∀ t, bytesSent inc'.proto t = bytesSent inc.proto t
+  | .phase => phase a' inc'.proto = phase inc.agreed inc.proto
   | .calls =>
-    listening (entries (Inc.appendOwn inc sfx).log) = listening (entries inc.log) ∧
-    listens (Inc.appendOwn inc sfx).log = listens inc.log ∧
-    (entries (Inc.appendOwn inc sfx).log).any TcpProtoSpec.Entry.closeCall = (entries inc.log).any TcpProtoSpec.Entry.closeCall ∧
-    nagleOn tcpEndpointConfig (entries (Inc.appendOwn inc sfx).log) = nagleOn tcpEndpointConfig (entries inc.log) ∧
-    cubicOn (entries (Inc.appendOwn inc sfx).log) = cubicOn (entries inc.log) ∧
-    r2Now tcpEndpointConfig (entries (Inc.appendOwn inc sfx).log) = r2Now tcpEndpointConfig (entries inc.log) ∧
-    userTimeoutNow (entries (Inc.appendOwn inc sfx).log) = userTimeoutNow (entries inc.log) ∧
-    keepAliveNow tcpEndpointConfig (entries (Inc.appendOwn inc sfx).log) = keepAliveNow tcpEndpointConfig (entries inc.log) ∧
-    reportsOn tcpEndpointConfig (entries (Inc.appendOwn inc sfx).log) = reportsOn tcpEndpointConfig (entries inc.log) ∧
-    diffservNow tcpEndpointConfig (entries (Inc.appendOwn inc sfx).log) = diffservNow tcpEndpointConfig (entries inc.log) ∧
-    ttlNow tcpEndpointConfig (entries (Inc.appendOwn inc sfx).log) = ttlNow tcpEndpointConfig (entries inc.log) ∧
-    openedPassively (entries (Inc.appendOwn inc sfx).log) = openedPassively (entries inc.log)
+    listening (entries inc'.log) = listening (entries inc.log) ∧
+    listens inc'.log = listens inc.log ∧
+    (entries inc'.log).any TcpProtoSpec.Entry.closeCall = (entries inc.log).any TcpProtoSpec.Entry.closeCall ∧
+    nagleOn tcpEndpointConfig (entries inc'.log) = nagleOn tcpEndpointConfig (entries inc.log) ∧
+    cubicOn (entries inc'.log) = cubicOn (entries inc.log) ∧
+    r2Now tcpEndpointConfig (entries inc'.log) = r2Now tcpEndpointConfig (entries inc.log) ∧
+    userTimeoutNow (entries inc'.log) = userTimeoutNow (entries inc.log) ∧
+    keepAliveNow tcpEndpointConfig (entries inc'.log) = keepAliveNow tcpEndpointConfig (entries inc.log) ∧
+    reportsOn tcpEndpointConfig (entries inc'.log) = reportsOn tcpEndpointConfig (entries inc.log) ∧
+    diffservNow tcpEndpointConfig (entries inc'.log) = diffservNow tcpEndpointConfig (entries inc.log) ∧
+    ttlNow tcpEndpointConfig (entries inc'.log) = ttlNow tcpEndpointConfig (entries inc.log) ∧
+    openedPassively (entries inc'.log) = openedPassively (entries inc.log)
   | .syns =>
-    ourSyns (Inc.appendOwn inc sfx).proto = ourSyns inc.proto ∧
-    peerSyns (Inc.appendOwn inc sfx).proto = peerSyns inc.proto ∧
-    peerSyn (Inc.appendOwn inc sfx).proto = peerSyn inc.proto ∧
-    passiveOpen (Inc.appendOwn inc sfx).proto = passiveOpen inc.proto ∧
-    crossingSyns (Inc.appendOwn inc sfx).proto = crossingSyns inc.proto ∧
-    crossingOptionsSettled (Inc.appendOwn inc sfx).proto = crossingOptionsSettled inc.proto ∧
-    established inc.agreed (Inc.appendOwn inc sfx).proto = established inc.agreed inc.proto
+    ourSyns inc'.proto = ourSyns inc.proto ∧
+    peerSyns inc'.proto = peerSyns inc.proto ∧
+    peerSyn inc'.proto = peerSyn inc.proto ∧
+    passiveOpen inc'.proto = passiveOpen inc.proto ∧
+    crossingSyns inc'.proto = crossingSyns inc.proto ∧
+    crossingOptionsSettled inc'.proto = crossingOptionsSettled inc.proto ∧
+    established a' inc'.proto = established inc.agreed inc.proto
   | .stateFlags =>
-    timeWait inc.agreed (Inc.appendOwn inc sfx).proto = timeWait inc.agreed inc.proto ∧
-    closing inc.agreed (Inc.appendOwn inc sfx).proto = closing inc.agreed inc.proto ∧
-    lastAck inc.agreed (Inc.appendOwn inc sfx).proto = lastAck inc.agreed inc.proto ∧
-    ourFinAcked inc.agreed (Inc.appendOwn inc sfx).proto = ourFinAcked inc.agreed inc.proto
+    timeWait a' inc'.proto = timeWait inc.agreed inc.proto ∧
+    closing a' inc'.proto = closing inc.agreed inc.proto ∧
+    lastAck a' inc'.proto = lastAck inc.agreed inc.proto ∧
+    ourFinAcked a' inc'.proto = ourFinAcked inc.agreed inc.proto
   | .snd =>
-    sndState inc.agreed (Inc.appendOwn inc sfx).proto = sndState inc.agreed inc.proto ∧
-    ourFinSeq (Inc.appendOwn inc sfx).proto = ourFinSeq inc.proto ∧
-    (∀ y, sentBefore inc.agreed (Inc.appendOwn inc sfx).proto y = sentBefore inc.agreed inc.proto y) ∧
-    ackedStreamOffset inc.agreed (Inc.appendOwn inc sfx).proto = ackedStreamOffset inc.agreed inc.proto
+    sndState a' inc'.proto = sndState inc.agreed inc.proto ∧
+    ourFinSeq inc'.proto = ourFinSeq inc.proto ∧
+    (∀ y, sentBefore a' inc'.proto y = sentBefore inc.agreed inc.proto y) ∧
+    ackedStreamOffset a' inc'.proto = ackedStreamOffset inc.agreed inc.proto
   | .streams =>
-    sendStream (entries (Inc.appendOwn inc sfx).log) = sendStream (entries inc.log) ∧
-    written (entries (Inc.appendOwn inc sfx).log) = written (entries inc.log) ∧
-    sentNew inc.agreed (entries (Inc.appendOwn inc sfx).log) = sentNew inc.agreed (entries inc.log) ∧
-    receivedStream (entries (Inc.appendOwn inc sfx).log) = receivedStream (entries inc.log) ∧
-    urgentEndOffset (entries (Inc.appendOwn inc sfx).log) = urgentEndOffset (entries inc.log)
+    sendStream (entries inc'.log) = sendStream (entries inc.log) ∧
+    written (entries inc'.log) = written (entries inc.log) ∧
+    sentNew a' (entries inc'.log) = sentNew inc.agreed (entries inc.log) ∧
+    receivedStream (entries inc'.log) = receivedStream (entries inc.log) ∧
+    urgentEndOffset (entries inc'.log) = urgentEndOffset (entries inc.log)
   | .rcv =>
-    receiveState inc.agreed (Inc.appendOwn inc sfx).proto = receiveState inc.agreed inc.proto ∧
-    peerFinSeq inc.agreed (Inc.appendOwn inc sfx).proto = peerFinSeq inc.agreed inc.proto ∧
-    rcvUpOffset inc.agreed (Inc.appendOwn inc sfx).proto = rcvUpOffset inc.agreed inc.proto ∧
-    rcvdData inc.agreed (Inc.appendOwn inc sfx).proto = rcvdData inc.agreed inc.proto ∧
-    peerOctets inc.agreed (Inc.appendOwn inc sfx).proto = peerOctets inc.agreed inc.proto ∧
-    acceptedBytes inc.agreed (Inc.appendOwn inc sfx).proto = acceptedBytes inc.agreed inc.proto ∧
-    recvOctets inc.agreed (Inc.appendOwn inc sfx).proto = recvOctets inc.agreed inc.proto
+    receiveState a' inc'.proto = receiveState inc.agreed inc.proto ∧
+    peerFinSeq a' inc'.proto = peerFinSeq inc.agreed inc.proto ∧
+    rcvUpOffset a' inc'.proto = rcvUpOffset inc.agreed inc.proto ∧
+    rcvdData a' inc'.proto = rcvdData inc.agreed inc.proto ∧
+    peerOctets a' inc'.proto = peerOctets inc.agreed inc.proto ∧
+    acceptedBytes a' inc'.proto = acceptedBytes inc.agreed inc.proto ∧
+    recvOctets a' inc'.proto = recvOctets inc.agreed inc.proto
   | .sentAcks =>
-    receiveState inc.agreed (Inc.appendOwn inc sfx).proto = receiveState inc.agreed inc.proto ∧
+    receiveState a' inc'.proto = receiveState inc.agreed inc.proto ∧
     ∀ n e, (∃ rs, receiveState inc.agreed inc.proto = some rs ∧ rs.next = UInt32.ofNat n) →
-      SentAcksOk inc.agreed inc.proto n e → SentAcksOk inc.agreed (Inc.appendOwn inc sfx).proto n e
+      SentAcksOk inc.agreed inc.proto n e → SentAcksOk a' inc'.proto n e
   | .ts =>
     ((tsState inc.agreed inc.proto).isSome = true →
-      (tsState inc.agreed (Inc.appendOwn inc sfx).proto).isSome = true) ∧
-    ∀ tc', tsState inc.agreed (Inc.appendOwn inc sfx).proto = some tc' →
+      (tsState a' inc'.proto).isSome = true) ∧
+    ∀ tc', tsState a' inc'.proto = some tc' →
       ∃ tc, tsState inc.agreed inc.proto = some tc ∧ tc'.st.tsRecent = tc.st.tsRecent ∧
         tc'.st.lastAckSent = tc.st.lastAckSent ∧ tc'.lastRecordMs = tc.lastRecordMs ∧
         tc'.st.tsRecentValid = tc.st.tsRecentValid
   | .rxProc =>
-    (rxs (Inc.appendOwn inc sfx).proto).filter (fun r => r.d.action == .process) =
+    (rxs inc'.proto).filter (fun r => r.d.action == .process) =
       (rxs inc.proto).filter (fun r => r.d.action == .process) ∧
-    (rxs (Inc.appendOwn inc sfx).proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack) =
+    (rxs inc'.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack) =
       (rxs inc.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)
   | .alive =>
-    keepAlivesUnanswered inc.agreed (Inc.appendOwn inc sfx).proto = keepAlivesUnanswered inc.agreed inc.proto ∧
-    lastKeepAliveTime inc.agreed (Inc.appendOwn inc sfx).proto = lastKeepAliveTime inc.agreed inc.proto ∧
-    probesAnswered inc.agreed (Inc.appendOwn inc sfx).proto = probesAnswered inc.agreed inc.proto
+    keepAlivesUnanswered a' inc'.proto = keepAlivesUnanswered inc.agreed inc.proto ∧
+    lastKeepAliveTime a' inc'.proto = lastKeepAliveTime inc.agreed inc.proto ∧
+    probesAnswered a' inc'.proto = probesAnswered inc.agreed inc.proto
   | .rto =>
-    rtoAfter tcpEndpointConfig.rto inc.agreed (entries (Inc.appendOwn inc sfx).log) = rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log) ∧
-    ∀ y, lastSend tcpEndpointConfig.rto inc.agreed (entries (Inc.appendOwn inc sfx).log) y = lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log) y
+    rtoAfter tcpEndpointConfig.rto a' (entries inc'.log) = rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log) ∧
+    ∀ y, lastSend tcpEndpointConfig.rto a' (entries inc'.log) y = lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log) y
   | .stall =>
-    sndState inc.agreed (proj (entries (Inc.appendOwn inc sfx).log)) = sndState inc.agreed (proj (entries inc.log)) ∧
+    sndState a' (proj (entries inc'.log)) = sndState inc.agreed (proj (entries inc.log)) ∧
     ∀ y, outstanding (sndState inc.agreed (proj (entries inc.log))) y = true →
-      stalledSince inc.agreed (entries (Inc.appendOwn inc sfx).log) y = stalledSince inc.agreed (entries inc.log) y ∧
-      probeTransmissions inc.agreed (entries (Inc.appendOwn inc sfx).log) y = probeTransmissions inc.agreed (entries inc.log) y ∧
-      ∀ k, sameStall inc.agreed (entries inc.log) y k (entries inc.log).length → sameStall inc.agreed (entries (Inc.appendOwn inc sfx).log) y k (entries (Inc.appendOwn inc sfx).log).length
-  | .pfx => ∃ s, (entries (Inc.appendOwn inc sfx).log) = (entries inc.log) ++ s
-  | .congF => FieldKept .cong_sync nm l l' inc (Inc.appendOwn inc sfx)
-  | .ecnF => FieldKept .ecn_sync nm l l' inc (Inc.appendOwn inc sfx)
-  | .karnF => FieldKept .karn_sync nm l l' inc (Inc.appendOwn inc sfx)
+      stalledSince a' (entries inc'.log) y = stalledSince inc.agreed (entries inc.log) y ∧
+      probeTransmissions a' (entries inc'.log) y = probeTransmissions inc.agreed (entries inc.log) y ∧
+      ∀ k, sameStall inc.agreed (entries inc.log) y k (entries inc.log).length → sameStall a' (entries inc'.log) y k (entries inc'.log).length
+  | .pfx => ∃ s, (entries inc'.log) = (entries inc.log) ++ s
+  | .congF => FieldKept .cong_sync nm l l' inc inc'
+  | .ecnF => FieldKept .ecn_sync nm l l' inc inc'
+  | .karnF => FieldKept .karn_sync nm l l' inc inc'
   | .pathRoom =>
     (∀ e ∈ inc.proto, ∀ t n, (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
       TcpProtoSpec.fixedHeaderLen + 12 ≤ n) →
-    (∀ e ∈ (Inc.appendOwn inc sfx).proto, ∀ t n, (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
+    (∀ e ∈ inc'.proto, ∀ t n, (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
       TcpProtoSpec.fixedHeaderLen + 12 ≤ n)
-  | .ackAllowance => ackAllowance inc.agreed (Inc.appendOwn inc sfx).proto = ackAllowance inc.agreed inc.proto
-  | .listenLog => ∀ b port, ListenLog l nm inc b port → ListenLog l' nm (Inc.appendOwn inc sfx) b port
-  | .listenCarried => listenCarried inc.agreed (Inc.appendOwn inc sfx).log = listenCarried inc.agreed inc.log
+  | .ackAllowance => ackAllowance a' inc'.proto = ackAllowance inc.agreed inc.proto
+  | .listenLog => ∀ b port, ListenLog l nm inc b port → ListenLog l' nm inc' b port
+  | .listenCarried => listenCarried a' inc'.log = listenCarried inc.agreed inc.log
   | .settingsRead =>
-    tsOfferSetting inc.agreed (entries (Inc.appendOwn inc sfx).log) inc.start.isReopened =
+    tsOfferSetting a' (entries inc'.log) r' =
       tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened ∧
-    challengeLimitNow tcpEndpointConfig (entries (Inc.appendOwn inc sfx).log) =
+    challengeLimitNow tcpEndpointConfig (entries inc'.log) =
       challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
-    challengeIntervalNow tcpEndpointConfig (entries (Inc.appendOwn inc sfx).log) =
+    challengeIntervalNow tcpEndpointConfig (entries inc'.log) =
       challengeIntervalNow tcpEndpointConfig (entries inc.log)
 
 /-- The step from `l` and `inc` to `l'` and `inc.appendOwn sfx` keeps group `o`. -/
 def Obs.Kept (o : Obs) (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (l' : List (CallsEv Msg)) (sfx : List (Ev Msg)) : Prop :=
-  keptOf nm l inc l' sfx o
+  keptOf nm l inc l' inc.agreed inc.start.isReopened (Inc.appendOwn inc sfx) o
+
+/-- The step from `l` and `inc` to `l'` and any log `inc'` keeps group `o`, read under
+`inc'`'s own Agreed: a step that swaps the Agreed (a SYN-SENT SYN,ACK) keeps the
+groups whose observers agree under the old and the new one. -/
+def Obs.KeptTo (o : Obs) (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
+    (l' : List (CallsEv Msg)) (inc' : Inc Msg) : Prop :=
+  keptOf nm l inc l' inc'.agreed inc'.start.isReopened inc' o
 
 /-- The groups of log observers field `f` reads. -/
 def Fld.logReads : Fld → List Obs

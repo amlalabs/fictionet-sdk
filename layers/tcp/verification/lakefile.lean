@@ -897,6 +897,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopFrameFields
 @[default_target] lean_lib TcpLayerTopFrameReads
 @[default_target] lean_lib TcpLayerTopFrame
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentEstStep
 @[default_target] lean_lib TcpLayerTopFrameEvents
 -- The frame of the TCP invariant across a host step that changes one row slot.
 @[default_target] lean_lib TcpLayerTopFrameHost
