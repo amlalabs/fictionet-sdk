@@ -928,7 +928,14 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) es ∧
       OnTime (tcpHostForm config.receive_bytes key) l es
         ((tcpHostForm config.receive_bytes key).clock l now)
-        ((tcpHostForm config.receive_bytes key).clock l now) := by
+        ((tcpHostForm config.receive_bytes key).clock l now) ∧
+      es = [.deferred (effNow s now).val (slotRecordId at_ row)] ∧
+      s''.clock = effNow s now ∧
+      ∃ armed,
+        output.Conn.arm_deferred_first mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst row s.built.plan (effNow s now) = ok armed ∧
+        SlotSome mem s'' at_ (deferRow armed) := by
   obtain ⟨cs, hR, hRows, hnb, hdue⟩ := hRel.witness
   have hci := hRel.clock_inv
   have hq := hRel.host_queue
@@ -1547,7 +1554,8 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     exact onTime_of_rel_same_host hci hClk' hQ' hR hRows hRows' hsame hclk_le
       (by change s1.clock.val ≤ (effNow s now).val; rw [hs1_clk]) hKept'.allowed.2.2.2.2.1
   exact ⟨s'', [ev], hdef_eq, ⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩,
-    hsame.symm ▸ hRel.no_wire_close⟩, hAt, hOnTime⟩
+    hsame.symm ▸ hRel.no_wire_close⟩, hAt, hOnTime, rfl, hs1_clk, armed, arm,
+    (hslot_iff at_ marked).mpr (Or.inl ⟨rfl, rfl⟩)⟩
 
 end Deferred
 
