@@ -1806,7 +1806,8 @@ def HeaderSpecProp {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e = [] ∧
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = none)
 
-private theorem header_for_v4_run {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+/-- Read back the translated IPv4 header decision at the current path limit. -/
+theorem header_for_v4_run {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (c : Config)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (sa da : Std.Array U8 4#usize)
