@@ -13,11 +13,14 @@ import TcpLayerTopTimersTickReturnListenSlot
 import TcpLayerTopRowPathNative
 import TcpLayerTopRowsInvPlusSteps
 import TcpLayerTopDataHostBurst
+import TcpLayerTopDataGeneralGoReadsAppend
+import TcpLayerTopHandshakeHostLog
 import TcpLayerTopCloseArriveOpenFinRfc
 import TcpLayerTopDataGeneralGoReactCong
 import TcpLayerTopDataProcTail
 import TcpLayerTopRouteFree
 import TcpLayerTopTimersTickRecordInputs
+import TcpLayerTopTimersTickShared
 
 /-! # Phase 1 (`Handshake`): ICMP `SynSent` Hard-Abort (`arrive_icmp_abort_syn_sent`) & Top `arrive_icmp_impl`
 
@@ -3481,24 +3484,6 @@ private theorem state_at_end_of_live_record {M : Type}
   have logStarted : phase last.agreed (proj (entries (last.carried ++ last.own))) ≠ .start := started
   simp [current, logLive, logStarted]
 
-private theorem reopen_ok_after_path_reduction {Secret : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
-    {tolPpm : Nat} {aOld aNew : Agreed} {old opened : List Event} {t limit : Nat}
-    (before : ReopenOkUntimed cfgOf secret net tolPpm aOld old aNew opened [])
-    (after : ValidTraceUntimed cfgOf secret net tolPpm aNew (opened ++ [.pathMtuReduced t limit])) :
-    ReopenOkUntimed cfgOf secret net tolPpm aOld old aNew (opened ++ [.pathMtuReduced t limit]) [] := by
-  let reduction : Event := .pathMtuReduced t limit
-  have quiet : TcpProtoSpec.Progress.Quiet reduction := ⟨rfl, rfl⟩
-  rcases before with ⟨oldOk, _, ⟨x, y, tail, last, action, shape, time, begin, agreement⟩, isn, _, stamps⟩
-  refine ⟨oldOk, after, ⟨x, y, tail ++ [reduction], last, action, ?_, time, begin, agreement⟩,
-    ?_, ?_, stamps⟩
-  · rw [shape]
-    simp [List.append_assoc, reduction]
-  · intro first nextIss
-    rw [TcpProtoSpec.Progress.sndState_quiet quiet opened aNew] at nextIss
-    exact isn first nextIss
-  · rintro (⟨_, bad, _⟩ | ⟨_, bad⟩) <;> simp at bad
-
 theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -4166,7 +4151,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             activePath, pathCong, livePath, atTime, onTime⟩ :=
                           TcpLayerTopRowsInvPlusSteps.clock_step_selected_path now carried hslot hft
                             ⟨huna_le, hpos_lt⟩
-                        obtain ⟨_, _, lastPath, matchedPath⟩ := activePath
+                        obtain ⟨selectedPath, _, lastPath, matchedPath⟩ := activePath
                         have recorded := List.mem_of_getLast? lastPath
                         have record := pathReads.1 (slotRecordId at_ row) matchedPath.in_names
                         obtain ⟨net, networkRead, eventOk, trace⟩ := record.2.2.2.2.2.2.2.2 incPath recorded
@@ -4197,11 +4182,13 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                           rw [matchedPath.phase_eq]
                           cases state : row.state <;>
                             simp [rowPhase, state, HasFourTuple, sent] at hft ⊢
+                        have logTime : ∀ event ∈ toHostLog (l ++ [.clockTick t]), ∀ time,
+                            event.time = some time → time ≤ t := by
+                          intro event member time read
+                          rw [timeRead, ← clockRead]
+                          exact clockedRel.clock_inv.host_time_le event member time read
                         have traceTime : ∀ entry ∈ entries incPath.log, entry.time ≤ t :=
-                          inc_entries_time_le pathReads matchedPath.in_names recorded
-                            (fun a ha ta hta => by
-                              rw [timeRead, ← clockRead]
-                              exact clockedRel.clock_inv.host_time_le a ha ta hta)
+                          inc_entries_time_le pathReads matchedPath.in_names recorded logTime
                         have nativePath := TcpLayerTopRowPathNative.path_mtu_row_path
                           mem.coreconvertAsRefSelf_BufferSliceU8Inst
                           mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -4445,6 +4432,59 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               (incAfterReduction reported).own) = reductionLog reported from
                                 incAfterReductionEntries reported]
                           rfl
+                        have reductionKeepsReopens (reported : U32) (current : CongestionVars)
+                            (init : List (Inc Msg))
+                            (selected : csPath (slotRecordId at_ row) = init ++ [incPath])
+                            (pathTrace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
+                              tcpEndpointConfig incPath.agreed (reductionLog reported) incPath.start.isReopened) :
+                            IncReopens (tcpLocalConfigOf config.receive_bytes) key 0
+                              (init ++ [incAfterCongestion reported current]) := by
+                          let notice : Entry Msg := .icmp t (tcpErroredOf e)
+                          let reduction : Entry Msg := .wire (.pathMtuReduced t
+                            (reported.val - TcpLayerTopRowPathNative.rowIpHeader row))
+                          let noted := extendLast incPath (.entry notice)
+                          have pathInc : extendLast noted (.entry reduction) = incAfterReduction reported := by
+                            simp [noted, notice, reduction, extendLast, incAfterReduction, List.append_assoc]
+                          have priorTimes : ∀ old ∈ init, ∀ ev ∈ old.proto, ev.time ≤ t := by
+                            intro old member
+                            have read : old ∈ csPath (slotRecordId at_ row) := by
+                              rw [selected]
+                              exact List.mem_append_left _ member
+                            have time := TcpLayerTopTimersTickShared.ev_time_le_of_recReads record
+                              (fun event found time read => logTime _ (mem_subLog found) time read) old read
+                            exact TcpLayerTopTimersTickShared.proto_time_le_of_ev_time_le time
+                          have reopens := record.2.2.2.1
+                          have linked := record.2.1
+                          have pairs := record.2.2.1
+                          rw [selected] at reopens linked pairs
+                          have linkedNoted : Linked none ((init ++ [noted]).map Inc.toConn) := by
+                            simp only [List.map_append, List.map_singleton] at linked ⊢
+                            exact TcpLayerTopHandshakeHostLog.linked_snoc_own_extend none
+                              (init.map Inc.toConn) incPath.toConn (.entry notice) linked
+                          have pairsNoted : PairsLinked (init ++ [noted]) :=
+                            TcpLayerTopHandshakeHostLog.pairsLinked_snoc_own_extend init incPath (.entry notice) pairs
+                          have next : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0
+                              (init ++ [extendLast noted (.entry reduction)]) := by
+                            apply TcpLayerTopTimersTickShared.incReopens_extendLast
+                              (e := reduction) (t := t)
+                              (incReopens_append_quiet init incPath notice rfl reopens)
+                              linkedNoted pairsNoted priorTimes rfl
+                            · intro ev read
+                              change some (.pathMtuReduced t _) = some ev at read
+                              cases read
+                              constructor <;> intro segment incompatible <;> cases incompatible
+                            · intro time incompatible
+                              cases incompatible
+                            · intro nextNet read
+                              have same := Option.some.inj (read.symm.trans networkRead)
+                              subst nextNet
+                              rw [pathInc]
+                              change ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 incPath.agreed
+                                (proj (entries (incAfterReduction reported).log))
+                              rw [incAfterReductionEntries]
+                              exact pathTrace.2.2.2.2.1
+                          rw [pathInc] at next
+                          exact incReopens_append_quiet init (incAfterReduction reported) (.congestion t current) rfl next
                         have reducedRecord
                             (cut : min reduced.send_cold.path_mss.val pathCap <
                               min row.send_cold.path_mss.val pathCap)
@@ -4508,6 +4548,95 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             rw [incAfterCongestionEntries]
                             exact fun atStart => started (phaseEq.symm.trans atStart)
                           exact state_at_end_of_live_record init next aw live nonStart
+                        let reductionTags (reported : U32) (current : CongestionVars) : List (Tagged Msg) :=
+                          [⟨some incPath.pair, none, .entry (.icmp t (tcpErroredOf e))⟩,
+                            ⟨none, none, .entry (.wire (.pathMtuReduced t
+                              (reported.val - TcpLayerTopRowPathNative.rowIpHeader row)))⟩,
+                            ⟨none, none, .entry (.congestion t current)⟩]
+                        have reductionHostReads (reported : U32) (current : CongestionVars)
+                            (init : List (Inc Msg))
+                            (selected : csPath (slotRecordId at_ row) = init ++ [incPath])
+                            (pathTrace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
+                              tcpEndpointConfig incPath.agreed (reductionLog reported) incPath.start.isReopened)
+                            (nextOk : (incAfterCongestion reported current).Ok
+                              (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig) :
+                            HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+                              (toHostLog (l ++ [.clockTick t]) ++ (reductionTags reported current).map
+                                (HostEv.conn (slotRecordId at_ row)))
+                              (Function.update csPath (slotRecordId at_ row)
+                                (init ++ [incAfterCongestion reported current])) := by
+                          let tags := reductionTags reported current
+                          let notice : Entry Msg := .icmp t (tcpErroredOf e)
+                          let reduction : Entry Msg := .wire (.pathMtuReduced t
+                            (reported.val - TcpLayerTopRowPathNative.rowIpHeader row))
+                          have shape : TcpLayerTopDataOnTime.extendOwn incPath (tags.map Tagged.ev) =
+                              incAfterCongestion reported current := by
+                            simp [TcpLayerTopDataOnTime.extendOwn, tags, reductionTags, incAfterCongestion,
+                              incAfterReduction, List.append_assoc]
+                          have prefixLive (tail : List (Entry Msg)) (neutral : proj tail = []) :
+                              let protocol := proj (entries incPath.log ++ [notice, reduction] ++ tail)
+                              ended protocol = false ∧ phase incPath.agreed protocol ≠ .start := by
+                            obtain ⟨_, _, _, _, _, _, _, _, endEq, _, _, phaseEq⟩ :=
+                              path_reduction_protocol_fields incPath.agreed (entries incPath.log) tail t
+                                (reported.val - TcpLayerTopRowPathNative.rowIpHeader row) (tcpErroredOf e) neutral
+                            exact ⟨endEq.trans matchedPath.not_ended,
+                              fun atStart => started (phaseEq.symm.trans atStart)⟩
+                          rw [← shape]
+                          refine TcpLayerTopDataGeneralGoReadsAppend.hostReads_append_live pathReads
+                            matchedPath.in_names selected (t := t) (xs := tags) (by simp [tags, reductionTags])
+                            logTime ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+                          · intro event member
+                            simp only [tags, reductionTags, List.mem_cons, List.not_mem_nil, or_false] at member
+                            rcases member with rfl | rfl | rfl <;> rfl
+                          · intro event member
+                            simp only [tags, reductionTags, List.mem_cons, List.not_mem_nil, or_false] at member
+                            rcases member with rfl | rfl | rfl <;>
+                              simp [TagOk, Fits, Ev.ends, Ev.addressed, Ev.openCall, OpensOk]
+                          · intro event member
+                            simp only [tags, reductionTags, List.mem_cons, List.not_mem_nil, or_false] at member
+                            rcases member with rfl | rfl | rfl <;> rfl
+                          · intro event member
+                            simp only [tags, reductionTags, List.mem_cons, List.not_mem_nil, or_false] at member
+                            rcases member with rfl | rfl | rfl <;> rfl
+                          · intro first hfirst
+                            simp only [tags, reductionTags, List.head?_cons, Option.some.injEq] at hfirst
+                            subst first
+                            refine ⟨incPath.pair, hproto6, ?_, ?_, fun _ eq => Option.some.inj eq.symm⟩
+                            · rw [← matchedPath.pair_eq hft]
+                              exact hqpair_row
+                            · unfold Holds
+                              rw [← matchedPath.pair_eq hft]
+                              exact recordAt_tcb pathReads pathRows.1 selectedPath hft
+                          · intro event member _ _
+                            simp only [tags, reductionTags, List.tail_cons, List.mem_cons,
+                              List.not_mem_nil, or_false] at member
+                            rcases member with rfl | rfl <;> trivial
+                          · intro length bounded
+                            have small : length ≤ 3 := by simpa [tags, reductionTags] using bounded
+                            interval_cases length
+                            · simpa [tags, reductionTags] using And.intro matchedPath.not_ended started
+                            · change ended (proj (entries (incPath.log ++ [.entry notice]))) = false ∧
+                                phase incPath.agreed (proj (entries (incPath.log ++ [.entry notice]))) ≠ .start
+                              rw [TcpLayerTopRecoverable.entries_append, TcpLayerTopDataRfc.proj_append]
+                              simpa [notice, entries, proj, Entry.event?] using
+                                And.intro matchedPath.not_ended started
+                            · change ended (proj (entries (incPath.log ++ [.entry notice, .entry reduction]))) = false ∧
+                                phase incPath.agreed
+                                  (proj (entries (incPath.log ++ [.entry notice, .entry reduction]))) ≠ .start
+                              rw [TcpLayerTopRecoverable.entries_append]
+                              simpa only [List.append_nil] using prefixLive [] rfl
+                            · change ended (proj (entries
+                                  (incPath.log ++ [.entry notice, .entry reduction, .entry (.congestion t current)]))) =
+                                false ∧ phase incPath.agreed (proj (entries
+                                  (incPath.log ++ [.entry notice, .entry reduction, .entry (.congestion t current)]))) ≠
+                                  .start
+                              rw [TcpLayerTopRecoverable.entries_append]
+                              simpa only [List.append_assoc, List.cons_append, List.nil_append] using
+                                prefixLive [.congestion t current] rfl
+                          · rw [shape]
+                            exact nextOk
+                          · rw [shape]
+                            exact reductionKeepsReopens reported current init selected pathTrace
                         exact ?_
 
 end TcpLayerTopHandshakeArriveIcmpEnd
