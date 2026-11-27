@@ -942,10 +942,10 @@ private theorem prune_owed_preserves_hasActiveOrTentative {c : _root_.Link.Calls
       (fun out hout t0 ht0 => by
         rw [hs3_now, hs2_now, ← hs1_now]
         exact hnoexp2 out (by rwa [← hs3_owed, ← hs3_os, ← hs3_ol]) t0 ht0)
-      (fun hmax out hout hne => by
+      (fun hmax quiet out hout hne => by
         obtain ⟨hs3_s2, hcache3⟩ := hloop0_f.2.2.2.2.2.2.2.2.2 hmax
         rw [hs3_s2] at hout ⊢
-        exact hcache3 out (by simpa using hout) hne)
+        exact hcache3 quiet out (by simpa using hout) hne)
       (fun _ h => by simp at h)
   unfold discovery.Link.prune_owed at hpr
   rw [hs1_exec, Std.bind_ok, ← hs1_now, hexp, Std.bind_ok, mem_owed_ref,

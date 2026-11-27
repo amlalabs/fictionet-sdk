@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.NEIGHBOURS
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,29 +27,37 @@ namespace fictionet_layer_link
     Visibility: public -/
 @[global_simps, irreducible] def OWED_UP : Std.Usize := 16#usize
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::owe_up]:
-    Source: 'layers/link/src/lib.rs'
-    Visibility: public -/
-def Link.owe_up
+/-- [fictionet_layer_link::UP_CAPACITY]
+    Source: 'layers/link/src/lib.rs' -/
+@[global_simps, irreducible]
+def UP_CAPACITY : Result Std.Usize := do
+  let i ← RESOLUTION_NOTICES
+  OWED_UP + i
+
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::queue_up]:
+    Source: 'layers/link/src/lib.rs' -/
+def Link.queue_up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
   Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
   Clause0_Routers6 Clause0_Owed)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (item : OwedUp) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (item : OwedUp)
+  (limit : Std.Usize) :
   Result (Bool × (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed))
   := do
-  if self.owed_up_len < OWED_UP
+  if self.owed_up_len < limit
   then
     let «at» ← self.owed_up_start + self.owed_up_len
-    let at1 ← if «at» >= OWED_UP
-                then «at» - OWED_UP
+    let i ← UP_CAPACITY
+    let at1 ← if «at» >= i
+                then «at» - i
                 else ok «at»
     let a ← Array.update self.owed_up at1 item
-    let i ← self.owed_up_len + 1#usize
-    ok (true, { self with owed_up := a, owed_up_len := i })
+    let i1 ← self.owed_up_len + 1#usize
+    ok (true, { self with owed_up := a, owed_up_len := i1 })
   else ok (false, self)
 
 end fictionet_layer_link
