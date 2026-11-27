@@ -2149,6 +2149,10 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
     have hset_sync := hsettings_new (entries inc.log) hset_old
     refine
       { in_names := (hnames_iff nm).mpr hrm.in_names
+        crossing_offers := by
+          rw [hinc'_proto]
+          exact crossingOffers_of_same hrm.crossing_offers hst_eq (by rw [hpres.agreed])
+            rfl rfl rfl rfl rfl
         not_ended := by rw [hinc'_proto]; exact hrm.not_ended
         not_awaiting_rst := by rw [hinc'_proto]; exact hrm.not_awaiting_rst
         not_pending_abort := by rw [hinc'_proto]; exact hrm.not_pending_abort
@@ -3324,6 +3328,8 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       { hm0 with
         sent_le_now := fun t0 ht0 => by
           rw [hm0.sent_le_now t0 (Nat.le_trans hnow_ge ht0), hm0.sent_le_now row'.now.val hnow_ge]
+        crossing_offers := crossingOffers_of_same hm0.crossing_offers hst_eq (by rw [hpres.agreed])
+          rfl rfl rfl rfl rfl
         pair_eq := fun hft => by rw [hpres.ends]; exact hm0.pair_eq (hst_eq ▸ hft)
         phase_eq := by rw [hm0.phase_eq]; simp [rowPhase, hst_eq, hpres.send]
         listening_eq := by rw [hm0.listening_eq, hst_eq]

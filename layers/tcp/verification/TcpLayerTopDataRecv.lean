@@ -252,6 +252,7 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
             have hrr := retrans_rto_snoc_dataUser tcpEndpointConfig.rto last.agreed (entries last.log) hent_du
             refine { hmatch0 with
               in_names := by rw [hto_snoc, names_append]; exact List.mem_append_left _ hmatch0.in_names
+              crossing_offers := by rw [hproto_eq]; exact hmatch0.crossing_offers
               settings_reads := by
                 obtain ⟨e1, e2, e3⟩ := settingsReads_append_noSettings last.agreed last'.agreed
                   last.start.isReopened last'.start.isReopened (entries last.log) [ent]
@@ -674,6 +675,10 @@ theorem call_receive_records {M Bf Rn Rw Ow : Type}
               rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
             refine {
               in_names := by rw [hto_snoc, names_append]; exact List.mem_append_left _ hmatch0.in_names
+              crossing_offers := by
+                rw [hproto_eq]
+                exact crossingOffers_of_same hmatch0.crossing_offers hr_state (by rw [hr_agreed])
+                  rfl rfl rfl rfl rfl
               not_ended := by rw [hproto_eq]; exact hmatch0.not_ended
               not_awaiting_rst := by rw [hproto_eq]; exact hmatch0.not_awaiting_rst
               not_pending_abort := by rw [hproto_eq]; exact hmatch0.not_pending_abort

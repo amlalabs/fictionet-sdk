@@ -1512,6 +1512,11 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
           rw [notEstablished] at establishedNow
           cases establishedNow
       our_syns_ws := fun _ s1 hs1 => by rw [hproto_eq, hos_new] at hs1; cases hs1
+      crossing_offers := fun _ _ hcr => by
+        rw [hproto_eq] at hcr
+        unfold crossingSyns at hcr
+        rw [hos_new] at hcr
+        simp at hcr
       ts_sync := fun _ negotiated => by
         rw [hproto_eq]
         have next : UInt32.ofNat c'.recv.next.val = y_syn.seg.header.seq + 1 := by
