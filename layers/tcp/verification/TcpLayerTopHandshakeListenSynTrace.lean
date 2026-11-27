@@ -1234,6 +1234,18 @@ private theorem prefixes_take_sub {α : Type} {xs : List α} {p : List α} {e : 
   obtain ⟨k, hk, hp, hget⟩ := haux [] xs h
   exact ⟨k, hk, by simpa using hp, hget⟩
 
+private theorem recoveryRoundOk_of_noSend {M : Type} (a : Agreed) (tr : List (Entry M))
+    (rto : RtoProfile) (noSend : ∀ (i : Nat) (x : Tx) (m : SendMore), tr[i]? ≠ some (Entry.sent x m)) :
+    RecoveryRoundOk a tr rto := by
+  apply List.all_eq_true.mpr
+  intro i _
+  unfold recoveryRoundBound
+  cases present : tr[i]? with
+  | none => rfl
+  | some e =>
+    cases e <;> try rfl
+    exact (noSend _ _ _ present).elim
+
 /-- A checked listener prefix can be interpreted with a different local
 configuration, network and agreement when its empty protocol trace is
 valid there and the endpoint timestamp policy still matches. -/
@@ -1272,62 +1284,63 @@ theorem endpointTraceUntimed_and_noPending_of_listen_prefix
       tr[i]? ≠ some (Entry.received x m : Entry M) := by
     intro i x m present
     have bad := allowedAt i _ present
-    simp [ListenEntryOk] at bad
+    simp [ListenEntryOk, UserCall.isSetting] at bad
   have noSent : ∀ (i : Nat) (x : Tx) (m : SendMore),
       tr[i]? ≠ some (Entry.sent x m : Entry M) := by
     intro i x m present
     have bad := allowedAt i _ present
-    simp [ListenEntryOk] at bad
+    simp [ListenEntryOk, UserCall.isSetting] at bad
   have noRtt : ∀ (i : Nat) t r, tr[i]? ≠ some (Entry.rtt t r : Entry M) := by
     intro i t r present
     have bad := allowedAt i _ present
-    simp [ListenEntryOk] at bad
+    simp [ListenEntryOk, UserCall.isSetting] at bad
   have noTimer : ∀ (i : Nat) t, tr[i]? ≠ some (Entry.timerExpired t : Entry M) := by
     intro i t present
     have bad := allowedAt i _ present
-    simp [ListenEntryOk] at bad
+    simp [ListenEntryOk, UserCall.isSetting] at bad
   have noWire : ∀ (i : Nat) w, tr[i]? ≠ some (Entry.wire w : Entry M) := by
     intro i w present
     have bad := allowedAt i _ present
-    simp [ListenEntryOk] at bad
+    simp [ListenEntryOk, UserCall.isSetting] at bad
   have noReport : ∀ (i : Nat) t r, tr[i]? ≠ some (Entry.report t r : Entry M) := by
     intro i t r present
     have bad := allowedAt i _ present
-    simp [ListenEntryOk] at bad
+    simp [ListenEntryOk, UserCall.isSetting] at bad
   have noIcmp : ∀ (i : Nat) t problem, tr[i]? ≠ some (Entry.icmp t problem : Entry M) := by
     intro i t problem present
     have bad := allowedAt i _ present
-    simp [ListenEntryOk] at bad
+    simp [ListenEntryOk, UserCall.isSetting] at bad
   have noLoss : ∀ (i : Nat) t y, tr[i]? ≠ some (Entry.lossDetected t y : Entry M) := by
     intro i t y present
     have bad := allowedAt i _ present
-    simp [ListenEntryOk] at bad
+    simp [ListenEntryOk, UserCall.isSetting] at bad
   have noCongestion : ∀ (i : Nat) t c, tr[i]? ≠ some (Entry.congestion t c : Entry M) := by
     intro i t c present
     have bad := allowedAt i _ present
-    simp [ListenEntryOk] at bad
+    simp [ListenEntryOk, UserCall.isSetting] at bad
   have noClose : ∀ (i : Nat) t, tr[i]? ≠ some (Entry.user t .close : Entry M) := by
     intro i t present
     have bad := allowedAt i _ present
-    simp [ListenEntryOk] at bad
+    simp [ListenEntryOk, UserCall.isSetting] at bad
   have noRefusedActive : ∀ (i : Nat) t l b r why,
       tr[i]? ≠ some (Entry.refused t (.openActive l b r) why : Entry M) := by
     intro i t l b r why present
     have bad := allowedAt i _ present
-    simp [ListenEntryOk] at bad
+    simp [ListenEntryOk, UserCall.isSetting] at bad
   have oldCalls := checked.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have oldRefusals := checked.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   constructor
   · refine ⟨checked.1, checked.2.1, checked.2.2.1, timestamps,
       by rw [emptyProto]; exact valid,
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+      ?_, ?_, ?_⟩
     · rintro ⟨p, e⟩ member
       have allowed := allowedPrefix (p, e) member
-      cases e <;> simp [ListenEntryOk] at allowed ⊢
+      cases e <;> simp [ListenEntryOk, UserCall.isSetting] at allowed ⊢
     · rintro ⟨p, e⟩ member
       have allowed := allowedPrefix (p, e) member
-      cases e <;> simp [ListenEntryOk] at allowed ⊢
+      cases e <;> simp [ListenEntryOk, UserCall.isSetting] at allowed ⊢
     · intro i j t _ present; exact absurd present (noTimer i t)
     · intro i t r present; exact absurd present (noRtt i t r)
     · intro i j s n x m _ _ present; exact absurd present (noSent i s n)
@@ -1337,16 +1350,17 @@ theorem endpointTraceUntimed_and_noPending_of_listen_prefix
     · intro i t c _ present; exact absurd present (noWire i (.closed t c))
     · rintro ⟨p, e⟩ member
       have allowed := allowedPrefix (p, e) member
-      cases e <;> simp [ListenEntryOk] at allowed ⊢
+      cases e <;> simp [ListenEntryOk, UserCall.isSetting] at allowed ⊢
     · refine ⟨?_, fun i t present => absurd present (noTimer i t),
-        fun i x m _ _ _ _ _ _ j s n _ present => absurd present (noSent j s n)⟩
+        fun i x m _ _ _ _ _ _ j s n _ present => absurd present (noSent j s n),
+        fun i t n present => absurd present (noWire i (.pathMtuReduced t n))⟩
       rintro ⟨p, e⟩ member
       have allowed := allowedPrefix (p, e) member
-      cases e <;> simp [ListenEntryOk] at allowed ⊢
+      cases e <;> simp [ListenEntryOk, UserCall.isSetting] at allowed ⊢
     · intro i j s n x m _ present; exact absurd present (noSent i s n)
     · rintro ⟨p, e⟩ member
       have allowed := allowedPrefix (p, e) member
-      cases e <;> simp [ListenEntryOk] at allowed ⊢
+      cases e <;> simp [ListenEntryOk, UserCall.isSetting] at allowed ⊢
     · exact ⟨fun i x m present => absurd present (noReceived i x m),
         fun i x m present => absurd present (noReceived i x m)⟩
     · intro i x m pc present; exact absurd present (noReceived i x m)
@@ -1360,7 +1374,7 @@ theorem endpointTraceUntimed_and_noPending_of_listen_prefix
     · intro i x m present; exact absurd present (noReceived i x m)
     · rintro ⟨p, e⟩ member
       have allowed := allowedPrefix (p, e) member
-      cases e <;> simp [ListenEntryOk] at allowed ⊢
+      cases e <;> simp [ListenEntryOk, UserCall.isSetting] at allowed ⊢
     · intro i x m present; exact absurd present (noSent i x m)
     · intro pe member
       have previous := oldCalls pe member
@@ -1374,7 +1388,7 @@ theorem endpointTraceUntimed_and_noPending_of_listen_prefix
         dsimp only at previous ⊢
         rw [live]
         simp only [empty, peerFinSeq, receiveState, withPrefix, withPrefixAux] at previous ⊢
-        cases call <;> simp [ListenEntryOk] at allowed <;> exact previous
+        cases call <;> simp [ListenEntryOk, UserCall.isSetting] at allowed <;> exact previous
       | _ => trivial
     · refine ⟨?_, fun i t c why present l b r callEq =>
         absurd (callEq ▸ present) (noRefusedActive i t l b r why)⟩
@@ -1383,28 +1397,29 @@ theorem endpointTraceUntimed_and_noPending_of_listen_prefix
       refine ⟨?_, ?_, ?_⟩
       · intro address addressEq
         rcases addressEq with ⟨_, _, activeEq⟩ | passiveEq
-        · rw [activeEq] at allowed; simp [ListenEntryOk] at allowed
+        · rw [activeEq] at allowed; simp [ListenEntryOk, UserCall.isSetting] at allowed
         · rw [passiveEq] at allowed
-          simp only [ListenEntryOk] at allowed
+          simp only [ListenEntryOk, UserCall.isSetting] at allowed
           refine ⟨localBound address allowed.symm, ?_, ?_⟩
           · intro x m member
             have bad := clean _ member
-            simp [ListenEntryOk] at bad
+            simp [ListenEntryOk, UserCall.isSetting] at bad
           · intro x m member
             have bad := clean _ member
-            simp [ListenEntryOk] at bad
-      · intro b r activeEq; rw [activeEq] at allowed; simp [ListenEntryOk] at allowed
-      · intro address b r activeEq; rw [activeEq] at allowed; simp [ListenEntryOk] at allowed
+            simp [ListenEntryOk, UserCall.isSetting] at bad
+      · intro b r activeEq; rw [activeEq] at allowed; simp [ListenEntryOk, UserCall.isSetting] at allowed
+      · intro address b r activeEq; rw [activeEq] at allowed; simp [ListenEntryOk, UserCall.isSetting] at allowed
     · rintro _ ⟨p, e⟩ member
       have allowed := allowedPrefix (p, e) member
-      cases e <;> simp [ListenEntryOk] at allowed ⊢
-    · exact ⟨fun i t c present => absurd present (noReport i t (.icmp false 4 c)),
+      cases e <;> simp [ListenEntryOk, UserCall.isSetting] at allowed ⊢
+    · exact ⟨⟨fun i t c present => absurd present (noReport i t (.icmp false 4 c)),
+        fun i t problem present => absurd present (noIcmp i t problem)⟩,
         fun i t problem present => absurd present (noIcmp i t problem)⟩
     · rintro ⟨p, e⟩ member
       have allowed := allowedPrefix (p, e) member
-      cases e <;> simp [ListenEntryOk] at allowed ⊢
+      cases e <;> simp [ListenEntryOk, UserCall.isSetting] at allowed ⊢
     · exact ⟨fun i t y present => absurd present (noLoss i t y),
-        fun i j s n x m e _ present => absurd present (noSent i s n),
+        recoveryRoundOk_of_noSend a tr cfg.rto noSent,
         fun i x m present => absurd present (noReceived i x m),
         fun i x m present => absurd present (noReceived i x m),
         fun i j s n x m _ _ i' _ _ present => absurd present (noSent i' s n),
@@ -1413,26 +1428,26 @@ theorem endpointTraceUntimed_and_noPending_of_listen_prefix
     · intro i j x m _ present; exact absurd present (noSent j x m)
     · intro x m member
       have bad := clean _ member
-      simp [ListenEntryOk] at bad
+      simp [ListenEntryOk, UserCall.isSetting] at bad
     · rintro ⟨p, e⟩ member
       have allowed := allowedPrefix (p, e) member
-      cases e <;> simp [ListenEntryOk] at allowed ⊢
+      cases e <;> simp [ListenEntryOk, UserCall.isSetting] at allowed ⊢
     · rintro ⟨p, e⟩ member
       have allowed := allowedPrefix (p, e) member
       cases e with
-      | user _ call => cases call <;> simp [ListenEntryOk] at allowed ⊢
-      | _ => simp [ListenEntryOk] at allowed ⊢
+      | user _ call => cases call <;> simp [ListenEntryOk, UserCall.isSetting] at allowed ⊢
+      | _ => simp [ListenEntryOk, UserCall.isSetting] at allowed ⊢
     · rintro ⟨p, e⟩ member
       have allowed := allowedPrefix (p, e) member
-      cases e <;> simp [ListenEntryOk] at allowed ⊢
+      cases e <;> simp [ListenEntryOk, UserCall.isSetting] at allowed ⊢
     · intro pe member abort
       obtain ⟨e, inPrefix, calledAbort⟩ := List.any_eq_true.mp abort
       obtain ⟨_, _, prefixEq, _⟩ := prefixes_take_sub member
       rw [prefixEq] at inPrefix
       have allowed := clean e (List.mem_of_mem_take inPrefix)
       cases e with
-      | user _ call => cases call <;> simp [Entry.abortCall, ListenEntryOk] at calledAbort allowed
-      | _ => simp [Entry.abortCall, ListenEntryOk] at calledAbort allowed
+      | user _ call => cases call <;> simp [Entry.abortCall, ListenEntryOk, UserCall.isSetting] at calledAbort allowed
+      | _ => simp [Entry.abortCall, ListenEntryOk, UserCall.isSetting] at calledAbort allowed
     · rintro ⟨p, e⟩ member
       have allowed := allowedPrefix (p, e) member
       have unread := readPrefix (p, e) member
@@ -1442,7 +1457,7 @@ theorem endpointTraceUntimed_and_noPending_of_listen_prefix
         | receive data =>
           cases data with
           | nil => simp [unread]
-          | cons _ _ => simp [ListenEntryOk] at allowed
+          | cons _ _ => simp [ListenEntryOk, UserCall.isSetting] at allowed
         | _ => trivial
       | _ => trivial
     · intro i t present; exact absurd present (noWire i (.closed t .abort))
@@ -1458,7 +1473,7 @@ theorem endpointTraceUntimed_and_noPending_of_listen_prefix
         dsimp only at previous ⊢
         rw [live]
         rw [empty] at previous ⊢
-        cases reason <;> cases call <;> simp [ListenEntryOk] at allowed <;>
+        cases reason <;> cases call <;> simp [ListenEntryOk, UserCall.isSetting] at allowed <;>
           (simp [peerFinSeq, receiveState, rcvdData, withPrefix, withPrefixAux] at previous ⊢;
             try exact previous)
       | _ => trivial
@@ -1466,13 +1481,19 @@ theorem endpointTraceUntimed_and_noPending_of_listen_prefix
         fun i t present => absurd present (noClose i t)⟩
     · rintro ⟨p, e⟩ member
       have allowed := allowedPrefix (p, e) member
-      cases e <;> simp [ListenEntryOk] at allowed ⊢
+      cases e <;> simp [ListenEntryOk, UserCall.isSetting] at allowed ⊢
     · rintro ⟨p, e⟩ member
       have allowed := allowedPrefix (p, e) member
-      cases e <;> simp [ListenEntryOk] at allowed ⊢
+      cases e <;> simp [ListenEntryOk, UserCall.isSetting] at allowed ⊢
     · exact ⟨fun i t present => absurd present (noTimer i t),
         fun i t present => absurd present (noWire i (.closed t .timeout))⟩
     · intro i t r present; exact absurd present (noReport i t r)
+    · exact ⟨fun i x m present => absurd present (noSent i x m),
+        fun i x m present => absurd present (noReceived i x m)⟩
+    · intro i x m present; exact absurd present (noReceived i x m)
+    · intro _ pe member
+      have allowed := allowedPrefix pe member
+      cases event : pe.2 <;> simp [event, ListenEntryOk] at allowed ⊢
   · exact ⟨fun i x m present => absurd present (noReceived i x m),
       fun i t c present => absurd present (noWire i (.closed t c)),
       fun i x m present => absurd present (noReceived i x m),
@@ -1510,7 +1531,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
     (hdisc : discardsSyn rx.arrival = false)
     (hloc_grp : net'.localGroup = false)
     (hmss : SendMss net'.version rx.seg a'.sendMss)
-    (hts_opt : OptionChoice (rx.seg.tsValues.map Prod.fst) rx.d.tsVal) :
+    (hts_opt : OptionChoice (rx.seg.tsValues.map Prod.fst) rx.d.tsVal)
+    (challenge : ChallengeArrivalOk (tcpLocalConfigOf receiveBytes key) tcpEndpointConfig a' tr rx) :
     EndpointTraceUntimed (tcpLocalConfigOf receiveBytes) key net' 0 tcpEndpointConfig a'
       (tr ++ [.received rx more]) false ∧
     NoPendingEndpointObligations tcpEndpointConfig a' (tr ++ [.received rx more]) false := by
@@ -1534,36 +1556,36 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
       simp only [Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq] at hi
       exact Or.inr ⟨rfl, hi.symm⟩
   have hno_sent : ∀ i (x : Tx) (m : SendMore), tr'[i]? ≠ some (Entry.sent x m) := fun i x m hi => by
-    rcases hget_tr' i _ hi with ⟨_, _, h⟩ | ⟨_, h⟩ <;> simp [ListenEntryOk] at h
+    rcases hget_tr' i _ hi with ⟨_, _, h⟩ | ⟨_, h⟩ <;> simp [ListenEntryOk, UserCall.isSetting] at h
   have hno_sent_mem : ∀ (x : Tx) (m : SendMore), Entry.sent x m ∉ tr' := fun x m hm => by
     obtain ⟨i, hi_lt, hi⟩ := List.getElem_of_mem hm
     exact hno_sent i x m (by rw [List.getElem?_eq_getElem hi_lt]; exact congrArg some hi)
   have hno_rtt : ∀ i t r, tr'[i]? ≠ some (Entry.rtt t r) := fun i t r hi => by
-    rcases hget_tr' i _ hi with ⟨_, _, h⟩ | ⟨_, h⟩ <;> simp [ListenEntryOk] at h
+    rcases hget_tr' i _ hi with ⟨_, _, h⟩ | ⟨_, h⟩ <;> simp [ListenEntryOk, UserCall.isSetting] at h
   have hno_cong : ∀ i t c, tr'[i]? ≠ some (Entry.congestion t c) := fun i t c hi => by
-    rcases hget_tr' i _ hi with ⟨_, _, h⟩ | ⟨_, h⟩ <;> simp [ListenEntryOk] at h
+    rcases hget_tr' i _ hi with ⟨_, _, h⟩ | ⟨_, h⟩ <;> simp [ListenEntryOk, UserCall.isSetting] at h
   have hno_rep : ∀ i t r, tr'[i]? ≠ some (Entry.report t r) := fun i t r hi => by
-    rcases hget_tr' i _ hi with ⟨_, _, h⟩ | ⟨_, h⟩ <;> simp [ListenEntryOk] at h
+    rcases hget_tr' i _ hi with ⟨_, _, h⟩ | ⟨_, h⟩ <;> simp [ListenEntryOk, UserCall.isSetting] at h
   have hno_tmr : ∀ i t, tr'[i]? ≠ some (Entry.timerExpired t) := fun i t hi => by
-    rcases hget_tr' i _ hi with ⟨_, _, h⟩ | ⟨_, h⟩ <;> simp [ListenEntryOk] at h
+    rcases hget_tr' i _ hi with ⟨_, _, h⟩ | ⟨_, h⟩ <;> simp [ListenEntryOk, UserCall.isSetting] at h
   have hno_loss : ∀ i t y, tr'[i]? ≠ some (Entry.lossDetected t y) := fun i t y hi => by
-    rcases hget_tr' i _ hi with ⟨_, _, h⟩ | ⟨_, h⟩ <;> simp [ListenEntryOk] at h
+    rcases hget_tr' i _ hi with ⟨_, _, h⟩ | ⟨_, h⟩ <;> simp [ListenEntryOk, UserCall.isSetting] at h
   have hno_icmp : ∀ i t e, tr'[i]? ≠ some (Entry.icmp t e) := fun i t e hi => by
-    rcases hget_tr' i _ hi with ⟨_, _, h⟩ | ⟨_, h⟩ <;> simp [ListenEntryOk] at h
+    rcases hget_tr' i _ hi with ⟨_, _, h⟩ | ⟨_, h⟩ <;> simp [ListenEntryOk, UserCall.isSetting] at h
   have hno_wire : ∀ i w, tr'[i]? ≠ some (Entry.wire w) := fun i w hi => by
-    rcases hget_tr' i _ hi with ⟨_, _, h⟩ | ⟨_, h⟩ <;> simp [ListenEntryOk] at h
+    rcases hget_tr' i _ hi with ⟨_, _, h⟩ | ⟨_, h⟩ <;> simp [ListenEntryOk, UserCall.isSetting] at h
   have hno_close : ∀ i t, tr'[i]? ≠ some (Entry.user t .close) := fun i t hi => by
-    rcases hget_tr' i _ hi with ⟨_, _, h⟩ | ⟨_, h⟩ <;> simp [ListenEntryOk] at h
+    rcases hget_tr' i _ hi with ⟨_, _, h⟩ | ⟨_, h⟩ <;> simp [ListenEntryOk, UserCall.isSetting] at h
   have hno_abort : ∀ i t, tr'[i]? ≠ some (Entry.user t .abort) := fun i t hi => by
-    rcases hget_tr' i _ hi with ⟨_, _, h⟩ | ⟨_, h⟩ <;> simp [ListenEntryOk] at h
+    rcases hget_tr' i _ hi with ⟨_, _, h⟩ | ⟨_, h⟩ <;> simp [ListenEntryOk, UserCall.isSetting] at h
   have hno_openAct : ∀ i t l b r, tr'[i]? ≠ some (Entry.user t (.openActive l b r)) := fun i t l b r hi => by
-    rcases hget_tr' i _ hi with ⟨_, _, h⟩ | ⟨_, h⟩ <;> simp [ListenEntryOk] at h
+    rcases hget_tr' i _ hi with ⟨_, _, h⟩ | ⟨_, h⟩ <;> simp [ListenEntryOk, UserCall.isSetting] at h
   have hno_refOpenAct : ∀ i t l b r e, tr'[i]? ≠ some (Entry.refused t (.openActive l b r) e) := fun i t l b r e hi => by
-    rcases hget_tr' i _ hi with ⟨_, _, h⟩ | ⟨_, h⟩ <;> simp [ListenEntryOk] at h
+    rcases hget_tr' i _ hi with ⟨_, _, h⟩ | ⟨_, h⟩ <;> simp [ListenEntryOk, UserCall.isSetting] at h
   have hrx_only : ∀ i x m, tr'[i]? = some (Entry.received x m) → i = tr.length ∧ x = rx ∧ m = more := by
     intro i x m hi
     rcases hget_tr' i _ hi with ⟨_, _, h⟩ | ⟨hi_eq, heq⟩
-    · simp [ListenEntryOk] at h
+    · simp [ListenEntryOk, UserCall.isSetting] at h
     · cases heq; exact ⟨hi_eq, rfl, rfl⟩
   have hest_f : established a' [.received rx] = false := by
     simp [established, sndState, withPrefix, withPrefixAux, sndStep, SndState.init]
@@ -1584,7 +1606,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
       cases hpe2 : pe.2 with
       | user _ _ => exact ih hrest
       | refused _ _ _ => exact ih hrest
-      | _ => rw [hpe2] at hpe; simp [ListenEntryOk] at hpe
+      | _ => rw [hpe2] at hpe; simp [ListenEntryOk, UserCall.isSetting] at hpe
   -- Helper: any prefix `pe ∈ prefixes tr'` has `pe.2` in `tr` (satisfying `ListenEntryOk`) or `pe = (tr, .received rx more)`!
   have hpe_cases : ∀ pe ∈ prefixes tr', (pe ∈ prefixes tr ∧ ListenEntryOk bound pe.2) ∨ pe = (tr, .received rx more) := by
     intro pe hpe
@@ -1599,7 +1621,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
   -- Part 1: `EndpointTraceUntimed`
   · refine ⟨?_, ?_, tcpEndpointConfig_valid, rfl, by rw [hproj']; exact hvt',
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+      ?_, ?_, ?_⟩
     -- ShapeOk
     · intro e he
       rcases List.mem_append.mp he with h1 | h2
@@ -1614,11 +1637,11 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
       · rcases hget_tr' j y hy with ⟨hj_lt, _, _⟩ | ⟨hj_eq, _⟩ <;> omega
     -- 1. RttClearOk
     · rintro ⟨p, e⟩ hpe; rcases hpe_cases (p, e) hpe with ⟨_, h⟩ | h
-      · cases e <;> simp [ListenEntryOk] at h ⊢
+      · cases e <;> simp [ListenEntryOk, UserCall.isSetting] at h ⊢
       · cases h; trivial
     -- 2. RetransmitTimingOk
     · rintro ⟨p, e⟩ hpe; rcases hpe_cases (p, e) hpe with ⟨_, h⟩ | h
-      · cases e <;> simp [ListenEntryOk] at h ⊢
+      · cases e <;> simp [ListenEntryOk, UserCall.isSetting] at h ⊢
       · cases h; trivial
     -- 3. TimeoutResendOk
     · intro i j t0 _ hi; exact absurd hi (hno_tmr i t0)
@@ -1634,21 +1657,22 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
     · intro i t0 c _ hi; exact absurd hi (hno_wire i (.closed t0 c))
     -- 9. KeepAliveOk
     · rintro ⟨p, e⟩ hpe; rcases hpe_cases (p, e) hpe with ⟨_, h⟩ | h
-      · cases e <;> simp [ListenEntryOk] at h ⊢
+      · cases e <;> simp [ListenEntryOk, UserCall.isSetting] at h ⊢
       · cases h; trivial
     -- 10. CongestionRecordsOk
     · refine ⟨fun pe hpe => by
           rcases pe with ⟨p, e⟩
           rcases hpe_cases (p, e) hpe with ⟨_, h⟩ | h
-          · cases e <;> simp [ListenEntryOk] at h ⊢
+          · cases e <;> simp [ListenEntryOk, UserCall.isSetting] at h ⊢
           · cases h; trivial,
         fun i t0 hi => absurd hi (hno_tmr i t0),
-        fun i x m _ _ _ _ _ _ j s n _ hj => absurd hj (hno_sent j s n)⟩
+        fun i x m _ _ _ _ _ _ j s n _ hj => absurd hj (hno_sent j s n),
+        fun i t n present => absurd present (hno_wire i (.pathMtuReduced t n))⟩
     -- 11. CaPerRttOk
     · intro i j s n x m _ hi; exact absurd hi (hno_sent i s n)
     -- 12. CwndBoundOk
     · rintro ⟨p, e⟩ hpe; rcases hpe_cases (p, e) hpe with ⟨_, h⟩ | h
-      · cases e <;> simp [ListenEntryOk] at h ⊢
+      · cases e <;> simp [ListenEntryOk, UserCall.isSetting] at h ⊢
       · cases h; trivial
     -- 13. EceTimerOk
     · refine ⟨fun i x m _ _ _ _ _ _ _ _ j s n _ hj => absurd hj (hno_sent j s n),
@@ -1674,7 +1698,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
       cases hest
     -- 18. SendUrgentOk
     · rintro ⟨p, e⟩ hpe; rcases hpe_cases (p, e) hpe with ⟨_, h⟩ | h
-      · cases e <;> simp [ListenEntryOk] at h ⊢
+      · cases e <;> simp [ListenEntryOk, UserCall.isSetting] at h ⊢
       · cases h; trivial
     -- 19. WindowUpdateBackedOk
     · intro i x m hi; exact absurd hi (hno_sent i x m)
@@ -1692,36 +1716,37 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
           dsimp only at h0 ⊢
           rw [hcl_eq]
           simp only [hp_nil, peerFinSeq, receiveState, withPrefix, withPrefixAux] at h0 ⊢
-          cases uc <;> simp [ListenEntryOk] at hok <;> exact h0
+          cases uc <;> simp [ListenEntryOk, UserCall.isSetting] at hok <;> exact h0
         | _ => trivial
       · rw [h2]; trivial
     -- 21. OpenOk
     · refine ⟨fun i t0 c hi => ?_, fun i t0 c e hi l b r hca => absurd (hca ▸ hi) (hno_refOpenAct i t0 l b r e)⟩
       rcases hget_tr' i _ hi with ⟨_, _, hok⟩ | ⟨_, h⟩
-      · refine ⟨fun l hl => ?_, fun b r hca => by rw [hca] at hok; simp [ListenEntryOk] at hok,
-          fun l b r hca => by rw [hca] at hok; simp [ListenEntryOk] at hok⟩
+      · refine ⟨fun l hl => ?_, fun b r hca => by rw [hca] at hok; simp [ListenEntryOk, UserCall.isSetting] at hok,
+          fun l b r hca => by rw [hca] at hok; simp [ListenEntryOk, UserCall.isSetting] at hok⟩
         rcases hl with ⟨_, _, hca⟩ | hcp
-        · rw [hca] at hok; simp [ListenEntryOk] at hok
-        · rw [hcp] at hok; simp only [ListenEntryOk] at hok
+        · rw [hca] at hok; simp [ListenEntryOk, UserCall.isSetting] at hok
+        · rw [hcp] at hok; simp only [ListenEntryOk, UserCall.isSetting] at hok
           refine ⟨hloc_bound l hok.symm, fun x m hm => absurd hm (hno_sent_mem x m), fun x m hm => ?_⟩
           rcases List.mem_append.mp hm with h1 | h2
-          · exact False.elim (by have := hent_ok _ h1; simp [ListenEntryOk] at this)
+          · exact False.elim (by have := hent_ok _ h1; simp [ListenEntryOk, UserCall.isSetting] at this)
           · rw [List.mem_singleton] at h2; cases h2; rw [hmore_loc, hloc_bound l hok.symm]
       · cases h
     -- 22. PushOk
     · rintro _ ⟨p, e⟩ hpe; rcases hpe_cases (p, e) hpe with ⟨_, h⟩ | h
-      · cases e <;> simp [ListenEntryOk] at h ⊢
+      · cases e <;> simp [ListenEntryOk, UserCall.isSetting] at h ⊢
       · cases h; trivial
     -- 23. IcmpOk
-    · refine ⟨fun i t0 c hi => absurd hi (hno_rep i t0 (.icmp false 4 c)),
+    · exact ⟨⟨fun i t0 c hi => absurd hi (hno_rep i t0 (.icmp false 4 c)),
+        fun i t0 e hi => absurd hi (hno_icmp i t0 e)⟩,
         fun i t0 e hi => absurd hi (hno_icmp i t0 e)⟩
     -- 24. IpFieldsOk
     · rintro ⟨p, e⟩ hpe; rcases hpe_cases (p, e) hpe with ⟨_, h⟩ | h
-      · cases e <;> simp [ListenEntryOk] at h ⊢
+      · cases e <;> simp [ListenEntryOk, UserCall.isSetting] at h ⊢
       · cases h; trivial
     -- 25. LossRecoveryOk
     · refine ⟨fun i t0 y hi => absurd hi (hno_loss i t0 y),
-        fun i j s n x m e _ hi => absurd hi (hno_sent i s n),
+        recoveryRoundOk_of_noSend a' tr' tcpEndpointConfig.rto hno_sent,
         fun i x m hi hrep => ?_,
         fun i x m hi hrep => ?_,
         fun i j s n x m _ _ i' _ _ hi' => absurd hi' (hno_sent i' s n),
@@ -1742,21 +1767,21 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
     -- 27. ReturnRouteFromOptionOk
     · intro x m hm
       rcases List.mem_append.mp hm with h1 | h2
-      · exact False.elim (by have := hent_ok _ h1; simp [ListenEntryOk] at this)
+      · exact False.elim (by have := hent_ok _ h1; simp [ListenEntryOk, UserCall.isSetting] at this)
       · rw [List.mem_singleton] at h2; cases h2; simp [hret_route]
     -- 28. SendDataOk
     · rintro ⟨p, e⟩ hpe; rcases hpe_cases (p, e) hpe with ⟨_, h⟩ | h
-      · cases e <;> simp [ListenEntryOk] at h ⊢
+      · cases e <;> simp [ListenEntryOk, UserCall.isSetting] at h ⊢
       · cases h; trivial
     -- 29. SendAfterCloseOk
     · rintro ⟨p, e⟩ hpe; rcases hpe_cases (p, e) hpe with ⟨_, h⟩ | h
       · cases e with
-        | user _ uc => cases uc <;> simp [ListenEntryOk] at h ⊢
-        | _ => simp [ListenEntryOk] at h ⊢
+        | user _ uc => cases uc <;> simp [ListenEntryOk, UserCall.isSetting] at h ⊢
+        | _ => simp [ListenEntryOk, UserCall.isSetting] at h ⊢
       · cases h; trivial
     -- 30. FinAfterCloseOk
     · rintro ⟨p, e⟩ hpe; rcases hpe_cases (p, e) hpe with ⟨_, h⟩ | h
-      · cases e <;> simp [ListenEntryOk] at h ⊢
+      · cases e <;> simp [ListenEntryOk, UserCall.isSetting] at h ⊢
       · cases h; trivial
     -- 31. AbortCallOk
     · intro pe hpe hab
@@ -1768,8 +1793,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
         · rw [h2] at he_mem; exact he_mem
       have hok := hent_ok e he_in_tr
       cases e with
-      | user _ uc => cases uc <;> simp [Entry.abortCall, ListenEntryOk] at he_ab hok
-      | _ => simp [Entry.abortCall, ListenEntryOk] at he_ab hok
+      | user _ uc => cases uc <;> simp [Entry.abortCall, ListenEntryOk, UserCall.isSetting] at he_ab hok
+      | _ => simp [Entry.abortCall, ListenEntryOk, UserCall.isSetting] at he_ab hok
     -- 32. ReceiveDataOk
     · rintro ⟨p, e⟩ hpe; rcases hpe_cases (p, e) hpe with ⟨oldPrefix, h⟩ | h
       · cases e with
@@ -1785,9 +1810,9 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
                 exact hent_ok x (List.mem_of_mem_take member)
               have noRead := receivedStream_nil_of_listenClean cleanPrefix
               simp [noRead]
-            | cons _ _ => simp [ListenEntryOk] at h
+            | cons _ _ => simp [ListenEntryOk, UserCall.isSetting] at h
           | _ => trivial
-        | _ => simp [ListenEntryOk] at h ⊢
+        | _ => simp [ListenEntryOk, UserCall.isSetting] at h ⊢
       · cases h; trivial
     -- 33. AbortCloseOk
     · intro i t0 hi; exact absurd hi (hno_wire i (.closed t0 .abort))
@@ -1805,7 +1830,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
           dsimp only at h0 ⊢
           rw [hcl_eq]
           rw [hp_nil] at h0 ⊢
-          cases ec <;> cases uc <;> simp [ListenEntryOk] at hok <;>
+          cases ec <;> cases uc <;> simp [ListenEntryOk, UserCall.isSetting] at hok <;>
             (simp [peerFinSeq, receiveState, rcvdData, withPrefix, withPrefixAux] at h0 ⊢; try exact h0)
         | _ => trivial
       · rw [h2]; trivial
@@ -1814,18 +1839,34 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
         fun i t0 hi => absurd hi (hno_close i t0)⟩
     -- 36. LossDetectedOk
     · rintro ⟨p, e⟩ hpe; rcases hpe_cases (p, e) hpe with ⟨_, h⟩ | h
-      · cases e <;> simp [ListenEntryOk] at h ⊢
+      · cases e <;> simp [ListenEntryOk, UserCall.isSetting] at h ⊢
       · cases h; trivial
     -- 37. SynRequiresOpenOk
     · rintro ⟨p, e⟩ hpe
       rcases hpe_cases (p, e) hpe with ⟨_, h⟩ | h
-      · cases e <;> simp [ListenEntryOk] at h ⊢
+      · cases e <;> simp [ListenEntryOk, UserCall.isSetting] at h ⊢
       · cases h; dsimp only; intro _ _; exact Or.inl hlisten
     -- 38. UserTimeoutOk
     · refine ⟨fun i t0 hi => absurd hi (hno_tmr i t0),
         fun i t0 hi => absurd hi (hno_wire i (.closed t0 .timeout))⟩
     -- 39. ReportSoundOk
     · intro i t0 r hi; exact absurd hi (hno_rep i t0 r)
+    · refine ⟨fun i x m present => absurd present (hno_sent i x m), ?_⟩
+      intro i x m present inTimeWait
+      obtain ⟨rfl, rfl, rfl⟩ := hrx_only i x m present
+      simp [tr', List.take_append_of_le_length, hproj, timeWait, ourFinSeq, peerFinSeq,
+        receiveState, withPrefix, withPrefixAux, rxs, txs] at inTimeWait
+    · apply ChallengeThrottleOk.snoc
+      · intro i x m present
+        have allowed := hent_ok _ (List.mem_of_getElem? present)
+        simp [ListenEntryOk] at allowed
+      · intro x m same
+        obtain ⟨rfl, rfl⟩ := Entry.received.inj same
+        exact challenge
+    · intro _ pe member
+      rcases hpe_cases pe member with ⟨_, allowed⟩ | rfl
+      · cases event : pe.2 <;> simp [event, ListenEntryOk] at allowed ⊢
+      · trivial
   -- Part 2: `NoPendingEndpointObligations`
   · refine ⟨?_, fun i t0 c hi => absurd hi (hno_wire i (.closed t0 c)), ?_,
       fun i t0 e hi => absurd hi (hno_icmp i t0 e),
