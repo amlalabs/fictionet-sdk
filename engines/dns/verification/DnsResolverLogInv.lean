@@ -1,5 +1,6 @@
 import DnsResolverLogRows
 import DnsEngineTakeReplyRetry
+import DnsEngineTakeReplyServer
 
 /-! # `Inv2` through the engine's functions
 
@@ -526,5 +527,141 @@ theorem send_inv2 {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
           exact h.armed xs hxs y hy j hj hjc t0 ht0
         · exact h.armed ys hxs y hy j hj hjc t0 ht0
   · rw [ok_eq_ok] at h'; subst h'; exact h
+
+/-! ## A row write that moves a server's next-send time -/
+
+/-- A live row replaced by one with the same request and current name keeps
+`Inv2` when its servers' next-send times keep the armed bound. -/
+theorem Inv2.setRow' {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+    {s s' : Dns L S A C Q P X} (h : Inv2 m tr s) (hsl : SlotsOk s'.lookups) (j0 : Nat)
+    (p p' : Pending S A) (hp : (live s.lookups)[j0]? = some p)
+    (hreq : p'.request = p.request) (hcur : p'.current = p.current)
+    (hlive : live s'.lookups = (live s.lookups).set j0 p') (hnow : s'.now = s.now)
+    (hq : s'.output = s.output)
+    (harm : ∀ xs, QueueProofs.Holds s.output xs → ∀ j (hj : j < S.val), j < cntOf p.request →
+      ∀ t0, lastSend (recordOfServer tr xs s.now.val p.request.handle (serverOf p.request j hj)) =
+        some t0 → t0 + m ≤ (p'.server_next.val[j]'(by rw [p'.server_next.property]; exact hj)).val) :
+    Inv2 m tr s' := by
+  have hj0 : j0 < (live s.lookups).length := (List.getElem?_eq_some_iff.mp hp).1
+  have hp0 : (live s.lookups)[j0] = p := (List.getElem?_eq_some_iff.mp hp).2
+  -- the intermediate state with the row as it was but for `server_next`
+  let p1 : Pending S A := { p' with server_next := p.server_next }
+  have hother : ∀ y ∈ live s'.lookups, y = p' ∨ (y ∈ live s.lookups ∧
+      y.request.handle ≠ p.request.handle) := by
+    intro y hy
+    rw [hlive] at hy
+    obtain ⟨k, hk, hky⟩ := List.mem_iff_getElem.mp hy
+    by_cases hka : k = j0
+    · subst hka; left; rw [← hky]; simp
+    · right
+      have hk' : k < (live s.lookups).length := by simpa using hk
+      have hyk : y = (live s.lookups)[k] := by
+        rw [← hky, List.getElem_set]; simp [Ne.symm hka]
+      refine ⟨hyk ▸ List.getElem_mem hk', ?_⟩
+      rw [hyk]
+      have := pairwise_ne_getElem (f := fun a : Pending S A => a.request.handle) h.handles hj0 hk' hka
+      rw [hp0] at this
+      exact this
+  have hold : ∀ x ∈ live s.lookups, ∃ y ∈ live s'.lookups, y.request = x.request ∧
+      y.current = x.current := by
+    intro x hx
+    obtain ⟨k, hk, hkx⟩ := List.mem_iff_getElem.mp hx
+    by_cases hka : k = j0
+    · subst hka
+      exact ⟨p', by rw [hlive]; exact List.mem_set hj0 p', by rw [← hkx, hp0, hreq],
+        by rw [← hkx, hp0, hcur]⟩
+    · refine ⟨x, ?_, rfl, rfl⟩
+      rw [hlive, ← hkx]
+      have : ((live s.lookups).set j0 p')[k]'(by simpa using hk) = (live s.lookups)[k] := by
+        rw [List.getElem_set]; simp [Ne.symm hka]
+      rw [← this]; exact List.getElem_mem _
+  refine ⟨hsl, ?_, ?_, ?_, ?_, hnow ▸ h.clock, ?_, ?_⟩
+  · have hmap : (live s'.lookups).map (fun a => a.request.handle) =
+        (live s.lookups).map (fun a => a.request.handle) := by
+      rw [hlive]
+      apply List.ext_getElem?
+      intro i
+      rw [List.getElem?_map, List.getElem?_map, List.getElem?_set]
+      split
+      · rename_i hij; subst hij
+        simp [hj0, hreq, hp0]
+      · rfl
+    have := h.handles
+    rw [← List.pairwise_map (f := fun a : Pending S A => a.request.handle)] at this ⊢
+    rwa [hmap]
+  · intro y hy
+    rcases hother y hy with rfl | ⟨hy, -⟩
+    · rw [hreq]; exact h.begun p (List.mem_of_getElem? hp)
+    · exact h.begun y hy
+  · intro y hy
+    rcases hother y hy with rfl | ⟨hy, -⟩
+    · rw [hreq]; exact h.servers p (List.mem_of_getElem? hp)
+    · exact h.servers y hy
+  · intro xs hxs hh r' id' q' opt' hm
+    obtain ⟨x, hx, hxh, hxq, hxr⟩ := h.queries xs (hq ▸ hxs) hh r' id' q' opt' hm
+    obtain ⟨y, hy, hyr, hyc⟩ := hold x hx
+    refine ⟨y, hy, by rw [hyr]; exact hxh, by rw [hxq]; unfold questionOf; rw [hyr, hyc],
+      fun loc rem he => ?_⟩
+    obtain ⟨j, hj, hjc, hje⟩ := hxr loc rem he
+    exact ⟨j, hj, by rw [hyr]; exact hjc, by rw [hyr]; exact hje⟩
+  · intro xs hxs hh d
+    rw [hnow]; exact h.backoff xs (hq ▸ hxs) hh d
+  · intro xs hxs y hy j hj hjc t0 ht0
+    rw [hnow] at ht0
+    rcases hother y hy with rfl | ⟨hy, -⟩
+    · rw [hreq] at ht0 hjc
+      exact harm xs (hq ▸ hxs) j hj hjc t0 ht0
+    · exact h.armed xs (hq ▸ hxs) y hy j hj hjc t0 ht0
+
+/-- No query is queued. -/
+def NoQ {L S A C Q P X : Usize} (s : Dns L S A C Q P X) : Prop :=
+  ∀ xs, QueueProofs.Holds s.output xs → ∀ x ∈ xs, isQuery x = false
+
+theorem qsends_noq (h : U64) (d : Dns.Endpoint) (now : Nat) (xs : List Queued)
+    (hx : ∀ x ∈ xs, isQuery x = false) : xs.filterMap (qsendOf h d now) = [] := by
+  rw [List.filterMap_eq_nil_iff]
+  intro x hx'
+  have := hx x hx'
+  cases x <;> simp_all [isQuery, qsendOf]
+
+/-- `replied` for server `k` of the live lookup at position `at_`: with
+nothing queued and a reply from that server last in its record, its
+next-send time becomes the clock. -/
+theorem replied_inv2 {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+    (s : Dns L S A C Q P X) (at_ slot k : Usize) (h : Inv2 m tr s) (hnq : NoQ s)
+    (hat : at_.val < s.lookups.count.val)
+    (hslot : slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) s.lookups at_ = ok slot)
+    (hrep : ∀ p, (live s.lookups)[at_.val]? = some p → ∀ hk : k.val < S.val,
+      k.val < cntOf p.request →
+      lastSend ((lifeOf tr p.request.handle).filterMap
+        (bevOf p.request.handle (serverOf p.request k.val hk))) = none) :
+    Ok (reply.Dns.replied s slot k) (fun s' => Inv2 m tr s' ∧ NoQ s') := by
+  intro s' h'
+  obtain ⟨o, ho, hso, hsL, hrowAt⟩ := rowAt_slot _ _ h.slots at_ slot hat hslot
+  have hl : slot.val < s.lookups.rows.val.length := by rw [s.lookups.rows.property]; exact hsL
+  set p := s.lookups.rows.val[slot.val]'hl
+  have hpl : (live s.lookups)[at_.val]? = some p := by
+    rw [live_getElem? _ h.slots, ite_eq_left_of_eq_true _ _ (eq_true hat), hrowAt,
+      List.getElem?_eq_getElem]
+  obtain ⟨sn, hrs, hsn, hsn'⟩ := DnsEngineTakeReplyServer.replied_spec s slot k p
+    (List.getElem?_eq_getElem hl)
+  rw [hrs, ok_eq_ok] at h'
+  subst h'
+  refine ⟨?_, hnq⟩
+  refine Inv2.setRow' h ?_ at_.val p { p with server_next := sn } hpl rfl rfl ?_ rfl rfl ?_
+  · exact h.slots
+  · have := set_live s.lookups h.slots slot { p with server_next := sn } at_.val o ho hso
+    simp only [hat, ↓reduceIte] at this; exact this
+  intro xs hxs j hj hjc t0 ht0
+  have hq0 := qsends_noq p.request.handle (serverOf p.request j hj) s.now.val xs (hnq xs hxs)
+  by_cases hjk : j = k.val
+  · subst hjk
+    unfold recordOfServer at ht0
+    rw [hq0, List.append_nil, hrep p hpl hj hjc] at ht0
+    cases ht0
+  · have := h.armed xs hxs p (List.mem_of_getElem? hpl) j hj hjc t0 ht0
+    by_cases hkS : k.val < S.val
+    · simp only [hsn hkS, List.getElem_set_ne (Ne.symm hjk)]; exact this
+    · simp only [hsn' hkS]; exact this
 
 end DnsResolverLog
