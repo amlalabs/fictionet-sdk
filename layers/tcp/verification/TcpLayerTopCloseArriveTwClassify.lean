@@ -1,10 +1,12 @@
 import TcpLayerTopCloseArriveTwSpec
+import TcpLayerTopCloseArriveTwRfc
+import TcpLayerTopDataGeneralEnvTraceSyn
 
 /-! # Phase 3 (close): non-reopen `TIME-WAIT` arrival (`arrive_phase3_timeWait`)
 
 Proves `ArriveObl mem laws config key s l h now b` for any Phase 3 arrival on a
 live `TimeWait` row (`isTimeWaitDue = false`, `user_timeout_at` not due) with
-`canReopenTw row seg = false`:
+`reopenTwScope row seg = false`:
 0. `TwPre2GHyp`: facts projected from the active row and its trace.
 1. `TwLiveStep` + `take_general_tw_spec`: executes `Tcp.take_with_ce` →
    `Tcp.take_general` → `tick_row_for_take` → `arrive_row_with` (`tick`,
@@ -384,8 +386,8 @@ private theorem coldMaskSound_of_fields_eq {B E : Type} {c1 c2 : conn.Conn B E}
     (he_ec : c2.ecn.ece_owed = true → c1.ecn.ece_owed = true)
     (he_cw : c2.ecn.cwr_owed = c1.ecn.cwr_owed)
     (hsu : c2.send_cold.urgent_active = c1.send_cold.urgent_active)
-    (her : c2.recv.early.len = c1.recv.early.len)
-    (hcc : c2.cc.algorithm = c1.cc.algorithm)
+    (her : c2.early.len = c1.early.len)
+    (hcc : c2.settings.algorithm = c1.settings.algorithm)
     (hsck : c2.sacked.len = c1.sacked.len)
     (hftw : c2.reopen.from_tw = c1.reopen.from_tw)
     (hr1 : c2.retrans.r1_advised = c1.retrans.r1_advised)
@@ -407,6 +409,20 @@ private theorem coldMaskSound_of_fields_eq {B E : Type} {c1 c2 : conn.Conn B E}
     rw [hsu, hple, hrec, hsck, hftw, hr1, hag_e, hcc, hru] at h
     revert h he_th
     cases c2.ecn.timer_hold <;> cases c1.ecn.timer_hold <;> simp
+
+private theorem timeWaitSynScope_eq {B E : Type} {row ticked : conn.Conn B E} {now : U64}
+    (state : row.incarnation.state = .TimeWait) (h : TwPreserved row ticked now)
+    (seg : arrive.Seg) :
+    TcpLayerTier1.timeWaitSynScope ticked seg = TcpLayerTier1.timeWaitSynScope row seg := by
+  have st : ticked.incarnation.state = .TimeWait := h.state
+  have send : ticked.incarnation.send = row.incarnation.send := h.send
+  have ha :
+      (!ticked.incarnation.ack_owed && decide (ticked.incarnation.timers.ack = seq.FAR)) =
+      (!row.incarnation.ack_owed && decide (row.incarnation.timers.ack = seq.FAR)) := by
+    apply Bool.eq_iff_iff.mpr
+    simpa only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] using h.ack_inactive
+  unfold TcpLayerTier1.timeWaitSynScope
+  rw [st, state, ha, h.recv_buffer, h.send_buffer, h.early, h.sacked, send]
 
 /-! ## Section 1: `TwLiveStep` and `Tcp.take_general` execution for non-reopen `TIME-WAIT` -/
 
@@ -494,20 +510,20 @@ private theorem tick_timeWait_live_step {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (now1 : U64)
-    (htw : c.state = conn.State.TimeWait)
+    (htw : c.incarnation.state = conn.State.TimeWait)
     (hnot_tw : isTimeWaitDue c now1 = false)
-    (hnot_idle : ¬ (c.timers.idle.val < seq.FAR.val ∧ c.timers.idle.val ≤ now1.val))
-    (hidle_ut : c.timers.idle = c.user_timeout_at)
-    (huna_max : c.send.una = c.send.max)
-    (hka_far : c.keep_alive_at = seq.FAR)
-    (hwake0 : c.timers.wake.val =
-      min c.timers.retransmit.val (min c.timers.ack.val
-        (min c.timers.time_wait.val (min c.timers.persist.val c.timers.idle.val)))) :
+    (hnot_idle : ¬ (c.incarnation.timers.idle.val < seq.FAR.val ∧ c.incarnation.timers.idle.val ≤ now1.val))
+    (hidle_ut : c.incarnation.timers.idle = c.incarnation.user_timeout_at)
+    (farRto : c.incarnation.timers.retransmit = seq.FAR)
+    (hka_far : c.incarnation.keep_alive_at = seq.FAR)
+    (hwake0 : c.incarnation.timers.wake.val =
+      min c.incarnation.timers.retransmit.val (min c.incarnation.timers.ack.val
+        (min c.incarnation.timers.time_wait.val (min c.incarnation.timers.persist.val c.incarnation.timers.idle.val)))) :
     ∃ c1, output.Conn.tick iR iM eR eM { c with now := now1 } now1 = ok c1 ∧
       TwLiveStep c c1 now1 ∧
       c1.keep_alive_at = seq.FAR ∧
       c1.user_timeout_at = c.user_timeout_at ∧
-      c1.timers.idle = c.timers.idle ∧
+      c1.timers.idle = c.incarnation.timers.idle ∧
       isTimeWaitDue c1 now1 = false ∧
       ¬ (c1.timers.idle.val < seq.FAR.val ∧ c1.timers.idle.val ≤ now1.val) := by
   unfold output.Conn.tick
@@ -516,87 +532,51 @@ private theorem tick_timeWait_live_step {B E : Type}
   rw [time_wait_due_spec, bind_ok]
   have htw_f : isTimeWaitDue { c with now := now1 } now1 = false := hnot_tw
   simp only [htw_f, seq_reached_eq_tw, bind_ok]
-  by_cases hwake : c.timers.wake.val < seq.FAR.val ∧ c.timers.wake.val ≤ now1.val
+  by_cases hwake : c.incarnation.timers.wake.val < seq.FAR.val ∧ c.incarnation.timers.wake.val ≤ now1.val
   · simp only [hwake, decide_true, ↓reduceIte, Bool.false_eq_true]
-    have hnot_ut : ¬ (c.user_timeout_at.val < seq.FAR.val ∧ c.user_timeout_at.val ≤ now1.val) := by
+    have hnot_ut : ¬ (c.incarnation.user_timeout_at.val < seq.FAR.val ∧ c.incarnation.user_timeout_at.val ≤ now1.val) := by
       rwa [← hidle_ut]
     have hidle_due : alive.Conn.idle_due iR iM eR eM { c with owes := true, now := now1 } now1 =
         ok (false, { c with owes := true, now := now1 }) := by
       unfold alive.Conn.idle_due
-      cases hpa : c.probe_answered <;>
+      cases hpa : c.incarnation.probe_answered <;>
         simp [htw, seq.sub0, seq_reached_eq_tw, hnot_idle, hnot_ut, hka_far]
+      all_goals rw [← htw, ← hka_far]
     rw [hidle_due, bind_ok]
     simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, seq_reached_eq_tw, bind_ok]
-    have hnot_gt : ¬ (c.send.max > c.send.una) := by
-      rw [huna_max]; intro h; have : c.send.max.val < c.send.max.val := h; omega
-    let c_rto_clr : conn.Conn B E :=
-      { c with
-        owes := true,
-        now := now1,
-        timers := { c.timers with retransmit := seq.FAR },
-        ecn := { c.ecn with timer_hold := false } }
-    have hself2 : ∃ s2 : conn.Conn B E,
-        (if decide (c.timers.retransmit.val < seq.FAR.val ∧ c.timers.retransmit.val ≤ now1.val) = true then
-          if c.send.max > c.send.una then output.Conn.retransmit_timeout iR iM eR eM { c with owes := true, now := now1 } now1
-          else conn.Conn.refresh_cold_mask iR iM eR eM c_rto_clr
-        else ok { c with owes := true, now := now1 }) = ok s2 ∧
-        TwPreserved c s2 now1 ∧
-        s2.owes = true ∧ s2.ack_owed = c.ack_owed ∧
-        (s2.timers.retransmit = c.timers.retransmit ∨ s2.timers.retransmit = seq.FAR) ∧
-        s2.timers.ack = c.timers.ack ∧ s2.timers.persist = c.timers.persist ∧
-        s2.timers.idle = c.timers.idle ∧
-        s2.keep_alive_at = seq.FAR ∧ s2.user_timeout_at = c.user_timeout_at ∧
-        s2.keep_alive_owed = c.keep_alive_owed ∧
-        ((c.ecn.timer_hold = true → c.timers.retransmit ≠ seq.FAR) →
-          (s2.ecn.timer_hold = true → s2.timers.retransmit ≠ seq.FAR)) ∧
-        (s2.ecn.timer_hold = true → c.ecn.timer_hold = true) ∧
-        (s2.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-        (ColdMaskSound c → ColdMaskSound s2) ∧
-        s2.keep_alive_from = c.keep_alive_from ∧ s2.outstanding_since = c.outstanding_since ∧
-        s2.last_heard = c.last_heard ∧ s2.probes_unanswered = c.probes_unanswered ∧
-        s2.probe_answered = c.probe_answered ∧ s2.has_rx_ack_window = c.has_rx_ack_window ∧
-        s2.last_rx_ack_window = c.last_rx_ack_window := by
-      by_cases hrt : c.timers.retransmit.val < seq.FAR.val ∧ c.timers.retransmit.val ≤ now1.val
-      · simp only [hrt, decide_true, ↓reduceIte, hnot_gt]
-        obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM c_rto_clr
-        exact ⟨_, hcm, ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _⟩, rfl, rfl, Or.inr rfl, rfl, rfl, rfl, hka_far, rfl, rfl,
-          (fun _ h => by cases h), (fun h => by cases h), hdef, (fun _ => hsound), rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl⟩
-      · simp only [hrt, decide_false, Bool.false_eq_true, ↓reduceIte]
-        exact ⟨_, rfl, ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _⟩, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, hka_far, rfl, rfl,
-          id, id, rfl, id, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    obtain ⟨s2, hs2, htp2, hs2_ow, hs2_ao, hs2_rt, hs2_ak, hs2_pe, hs2_id,
-      hs2_ka, hs2_ut, hs2_ko, hs2_th, hs2_thm, hs2_def, hs2_snd, hs2_kaf, hs2_os, hs2_lh, hs2_pr,
-      hs2_pa, hs2_hr, hs2_lr⟩ := hself2
-    rw [hs2, bind_ok]
-    set b4 := if decide (s2.timers.ack.val < seq.FAR.val ∧ s2.timers.ack.val ≤ now1.val) = true then true else s2.ack_owed
-    set i1 := if decide (s2.timers.ack.val < seq.FAR.val ∧ s2.timers.ack.val ≤ now1.val) = true then seq.FAR else s2.timers.ack
-    have hb4i1 : (if decide (s2.timers.ack.val < seq.FAR.val ∧ s2.timers.ack.val ≤ now1.val) = true then ok (true, seq.FAR)
-        else ok (s2.ack_owed, s2.timers.ack)) = ok (b4, i1) := by
-      by_cases h : s2.timers.ack.val < seq.FAR.val ∧ s2.timers.ack.val ≤ now1.val <;> simp [b4, i1, h]
+    have hNotRto : ¬ (c.incarnation.timers.retransmit.val < seq.FAR.val ∧
+        c.incarnation.timers.retransmit.val ≤ now1.val) := by
+      rw [farRto]
+      simp
+    simp only [hNotRto, decide_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
+    let s2 : conn.Conn B E := { c with owes := true, now := now1 }
+    have htp2 : TwPreserved c s2 now1 :=
+      ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _⟩
+    set b4 := if decide (c.incarnation.timers.ack.val < seq.FAR.val ∧ c.incarnation.timers.ack.val ≤ now1.val) = true then true else c.incarnation.ack_owed
+    set i1 := if decide (c.incarnation.timers.ack.val < seq.FAR.val ∧ c.incarnation.timers.ack.val ≤ now1.val) = true then seq.FAR else c.incarnation.timers.ack
+    have hb4i1 : (if decide (c.incarnation.timers.ack.val < seq.FAR.val ∧ c.incarnation.timers.ack.val ≤ now1.val) = true then ok (true, seq.FAR)
+        else ok (c.incarnation.ack_owed, c.incarnation.timers.ack)) = ok (b4, i1) := by
+      by_cases h : c.incarnation.timers.ack.val < seq.FAR.val ∧ c.incarnation.timers.ack.val ≤ now1.val <;> simp [b4, i1, h]
     simp only [and_self, decide_true, ↓reduceIte, hb4i1, bind_ok, uncurry_apply_pair]
     have hunsent : ∃ u : U64, conn.Conn.unsent iR iM eR eM
-        { s2 with ack_owed := b4, timers := { s2.timers with ack := i1 } } = ok u := by
+        { s2 with incarnation.ack_owed := b4, incarnation.timers := { s2.incarnation.timers with ack := i1 } } = ok u := by
       unfold conn.Conn.unsent seq.sub0; simp [lift]
     obtain ⟨u, hu⟩ := hunsent
     rw [hu, bind_ok]
-    have hst2 : s2.state = conn.State.TimeWait := htp2.state
-    rw [hst2]
+    rw [htw]
     simp only [bind_ok, uncurry_apply_pair]
-    set i3 := if (decide (s2.timers.persist.val < seq.FAR.val ∧ s2.timers.persist.val ≤ now1.val) &&
-      (((u = 0#u64) || (s2.send.next != s2.send.una)) || false)) = true then seq.FAR else s2.timers.persist
-    have hi3 : (if (decide (s2.timers.persist.val < seq.FAR.val ∧ s2.timers.persist.val ≤ now1.val) &&
-        (((u = 0#u64) || (s2.send.next != s2.send.una)) || false)) = true then ok seq.FAR else ok s2.timers.persist) = ok i3 := by
-      by_cases h : (decide (s2.timers.persist.val < seq.FAR.val ∧ s2.timers.persist.val ≤ now1.val) &&
-        (((u = 0#u64) || (s2.send.next != s2.send.una)) || false)) = true
+    set i3 := if (decide (s2.incarnation.timers.persist.val < seq.FAR.val ∧ s2.incarnation.timers.persist.val ≤ now1.val) &&
+      (((u = 0#u64) || (s2.incarnation.send.next != s2.incarnation.send.una)) || false)) = true then seq.FAR else s2.incarnation.timers.persist
+    have hi3 : (if (decide (s2.incarnation.timers.persist.val < seq.FAR.val ∧ s2.incarnation.timers.persist.val ≤ now1.val) &&
+        (((u = 0#u64) || (s2.incarnation.send.next != s2.incarnation.send.una)) || false)) = true then ok seq.FAR else ok s2.incarnation.timers.persist) = ok i3 := by
+      by_cases h : (decide (s2.incarnation.timers.persist.val < seq.FAR.val ∧ s2.incarnation.timers.persist.val ≤ now1.val) &&
+        (((u = 0#u64) || (s2.incarnation.send.next != s2.incarnation.send.una)) || false)) = true
       · simp only [i3, h, ↓reduceIte]
       · simp only [i3, h, Bool.false_eq_true, ↓reduceIte]
     rw [hi3, bind_ok]
-    obtain ⟨w, hw, hwv⟩ := timers_settle_spec { s2.timers with persist := i3, ack := i1 }
+    obtain ⟨w, hw, hwv⟩ := timers_settle_spec { s2.incarnation.timers with persist := i3, ack := i1 }
     rw [hw, bind_ok]
     refine ⟨_, rfl,
       { pres := ⟨rfl, htp2.now, htp2.reports, htp2.generation, htp2.bound, htp2.ends, htp2.send, htp2.recv,
@@ -606,34 +586,33 @@ private theorem tick_timeWait_live_step {B E : Type}
           htp2.rtt_config, htp2.congestion, htp2.karn, htp2.send_cold, htp2.last_ack_sent,
           htp2.tx_base_sum, htp2.tx_max_len, htp2.reset, htp2.ecn_enabled, htp2.ecn_ece,
           htp2.ecn_cwr, htp2.ecn_red, htp2.has_rx_ack_window, htp2.last_rx_ack_window,
-          htp2.probe_answered, (tickAck_inactive s2.ack_owed s2.timers.ack now1).trans htp2.ack_inactive,
+          htp2.probe_answered, (tickAck_inactive s2.incarnation.ack_owed s2.incarnation.timers.ack now1).trans htp2.ack_inactive,
           htp2.settings, htp2.send_buffer, htp2.recv_buffer, htp2.early, htp2.tw_at_far, htp2.probes_le⟩
-        owes_mono := fun _ => hs2_ow
+        owes_mono := fun _ => rfl
         ack_owed_mono := fun h => by
-          show b4 = true; dsimp only [b4]; split <;> [rfl; (rw [hs2_ao]; exact h)]
-        retx_eq_or_far := hs2_rt
+          show b4 = true; dsimp only [b4]; split <;> [rfl; exact h]
+        retx_eq_or_far := Or.inl rfl
         ack_eq_or_owed := by
           dsimp only [i1, b4]
           split
-          · exact Or.inr ⟨rfl, rfl, hs2_ow⟩
-          · exact Or.inl hs2_ak
+          · exact Or.inr ⟨rfl, rfl, rfl⟩
+          · exact Or.inl rfl
         persist_eq_or_far := by
-          dsimp only [i3]; split <;> [exact Or.inr rfl; exact Or.inl hs2_pe]
-        idle_eq_or_far := Or.inl ⟨hs2_id, by rw [hs2_ka, hka_far], hs2_ut, hs2_ko⟩
+          dsimp only [i3]; split <;> [exact Or.inr rfl; exact Or.inl rfl]
+        idle_eq_or_far := Or.inl ⟨rfl, rfl, rfl, rfl⟩
         wake_eq := hwv
-        timer_hold_imp := hs2_th
-        timer_hold_mono := hs2_thm
-        cold_def_eq := hs2_def
-        cold_sound := fun h => coldMaskSound_of_fields_eq (hs2_snd h) rfl rfl rfl rfl rfl id id rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl htp2.state.symm rfl
-        times_le := fun ha hb hc hle => by
-          dsimp only; rw [hs2_kaf, hs2_os, hs2_lh]; omega
-        probes_le := by dsimp only; rw [hs2_pr]
-        same := ⟨hs2_pr, hs2_lh, hs2_kaf, hs2_ko, hs2_pa, hs2_hr, hs2_lr⟩ },
-      hs2_ka, hs2_ut, hs2_id, ?_, by rw [hs2_id]; exact hnot_idle⟩
-    unfold isTimeWaitDue at hnot_tw ⊢
-    rw [htw] at hnot_tw
-    rw [htp2.reopen, htp2.time_wait]
-    exact hnot_tw
+        timer_hold_imp := id
+        timer_hold_mono := id
+        cold_def_eq := rfl
+        cold_sound := fun h => coldMaskSound_of_fields_eq h rfl rfl rfl rfl rfl id id rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl htp2.state.symm rfl
+        times_le := fun ha hb hc hle => ⟨ha.trans hle, hb.trans hle, hc.trans hle⟩
+        probes_le := le_refl _
+        same := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ },
+      hka_far, rfl, rfl, ?_, hnot_idle⟩
+    change (decide (c.incarnation.timers.time_wait.val < seq.FAR.val) &&
+          decide (c.incarnation.timers.time_wait.val ≤ now1.val) ||
+        decide (now1 = seq.FAR) && c.incarnation.tw_at_far) = false
+    simpa only [isTimeWaitDue, show c.state = .TimeWait from htw, Bool.true_and] using hnot_tw
   · simp only [hwake, decide_false, Bool.false_eq_true, ↓reduceIte]
     exact ⟨{ c with now := now1 }, rfl,
       { pres := ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
@@ -650,7 +629,7 @@ private theorem tick_timeWait_live_step {B E : Type}
         timer_hold_mono := id
         cold_def_eq := rfl
         cold_sound := id
-        times_le := fun ha hb hc hle => by dsimp only; exact ⟨by omega, by omega, by omega⟩
+        times_le := fun ha hb hc hle => ⟨ha.trans hle, hb.trans hle, hc.trans hle⟩
         probes_le := le_refl _
         same := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ },
       hka_far, rfl, rfl, hnot_tw, hnot_idle⟩
@@ -662,7 +641,7 @@ private theorem heard_tw_go {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (now1 : U64)
-    (htw : c.state = conn.State.TimeWait) (huna_max : c.send.una = c.send.max)
+    (htw : c.state = conn.State.TimeWait) (_huna_max : c.send.una = c.send.max)
     (hidle : c.timers.idle = seq.FAR)
     (hwake0 : c.timers.wake.val =
       min c.timers.retransmit.val (min c.timers.ack.val
@@ -670,25 +649,27 @@ private theorem heard_tw_go {B E : Type}
     ∃ c3, alive.Conn.heard iR iM eR eM c now1 = ok c3 ∧
       ((c.idle = conn.Idle.Off ∧ c3 = c) ∨ (c.idle = conn.Idle.On ∧
         c3 = { c with
-          keep_alive_owed := conn.KeepAlive.No
-          probes_unanswered := 0#u8
-          last_heard := now1
-          keep_alive_from := now1
-          keep_alive_at := seq.FAR
-          user_timeout_at := seq.FAR })) := by
+          incarnation.keep_alive_owed := conn.KeepAlive.No
+          incarnation.probes_unanswered := 0#u8
+          incarnation.last_heard := now1
+          incarnation.keep_alive_from := now1
+          incarnation.keep_alive_at := seq.FAR
+          incarnation.user_timeout_at := seq.FAR })) := by
   obtain ⟨c', h, hoff, hon⟩ := TcpLayerTopCloseArriveSyncSpec.heard_spec iR iM eR eM c now1
   by_cases hid : c.idle = conn.Idle.On
   · obtain ⟨tm, hc', h1, h2, h3, h4, h5, h6⟩ := hon hid
     have hka_v : keepAliveVal ({ c with
-        keep_alive_owed := conn.KeepAlive.No, probes_unanswered := 0#u8,
-        last_heard := now1, keep_alive_from := now1 } : conn.Conn B E) = seq.FAR := by
-      unfold keepAliveVal; simp [htw]
+        incarnation.keep_alive_owed := conn.KeepAlive.No, incarnation.probes_unanswered := 0#u8,
+        incarnation.last_heard := now1, incarnation.keep_alive_from := now1 } : conn.Conn B E) = seq.FAR := by
+      unfold keepAliveVal
+      have hs : c.incarnation.state = .TimeWait := htw
+      simp [hs, conn.Conn.state, conn.Conn.keep_alive_owed, conn.Conn.keep_alive_ms]
     have hut_v : userTimeoutVal ({ c with
-        keep_alive_owed := conn.KeepAlive.No, probes_unanswered := 0#u8,
-        last_heard := now1, keep_alive_from := now1 } : conn.Conn B E) = seq.FAR := by
+        incarnation.keep_alive_owed := conn.KeepAlive.No, incarnation.probes_unanswered := 0#u8,
+        incarnation.last_heard := now1, incarnation.keep_alive_from := now1 } : conn.Conn B E) = seq.FAR := by
       unfold userTimeoutVal
-      have hnot_lt : ¬ (c.send.una.val < c.send.max.val) := by rw [huna_max]; omega
-      simp [htw, hnot_lt]
+      have hs : c.incarnation.state = .TimeWait := htw
+      simp [hs, conn.Conn.state, conn.Conn.user_timeout_ms]
     have hidl : tm.idle = c.timers.idle :=
       UScalar.eq_of_val_eq (by rw [h5, hka_v, hut_v, hidle, Nat.min_self])
     have hwk : tm.wake = c.timers.wake :=
@@ -710,24 +691,24 @@ private theorem tick_row_for_take_timeWait_live_step {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn) (now1 : U64)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
-    (htw : row.state = conn.State.TimeWait)
+    (htw : row.incarnation.state = conn.State.TimeWait)
     (hnow : row.now.val ≤ now1.val)
     (hnot_tw : isTimeWaitDue row now1 = false)
-    (hnot_idle : ¬ (row.timers.idle.val < seq.FAR.val ∧ row.timers.idle.val ≤ now1.val))
-    (hidle_ut : row.timers.idle = row.user_timeout_at)
-    (huna_max : row.send.una = row.send.max)
+    (hnot_idle : ¬ (row.incarnation.timers.idle.val < seq.FAR.val ∧ row.incarnation.timers.idle.val ≤ now1.val))
+    (hidle_ut : row.incarnation.timers.idle = row.user_timeout_at)
+    (farRto : row.incarnation.timers.retransmit = seq.FAR)
     (hka_far : row.keep_alive_at = seq.FAR)
-    (hwake0 : row.timers.wake.val =
-      min row.timers.retransmit.val (min row.timers.ack.val
-        (min row.timers.time_wait.val (min row.timers.persist.val row.timers.idle.val))))
+    (hwake0 : row.incarnation.timers.wake.val =
+      min row.incarnation.timers.retransmit.val (min row.incarnation.timers.ack.val
+        (min row.incarnation.timers.time_wait.val (min row.incarnation.timers.persist.val row.incarnation.timers.idle.val))))
     (hrep_sound : row.reports.pending = true → s.reports_owed = true)
-    (hadv_sound : row.retrans.negative_advice_owed = true → s.advice_owed = true) :
+    (hadv_sound : row.incarnation.retrans.negative_advice_owed = true → s.advice_owed = true) :
     ∃ row1 rows1,
       Tcp.tick_row_for_take mem s at_ now1 = ok (false, { s with rows := rows1 }) ∧
       TwLiveStep row row1 now1 ∧
       row1.keep_alive_at = seq.FAR ∧
       row1.user_timeout_at = row.user_timeout_at ∧
-      row1.timers.idle = row.timers.idle ∧
+      row1.timers.idle = row.incarnation.timers.idle ∧
       isTimeWaitDue row1 now1 = false ∧
       ¬ (row1.timers.idle.val < seq.FAR.val ∧ row1.timers.idle.val ≤ now1.val) ∧
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows1 =
@@ -738,26 +719,16 @@ private theorem tick_row_for_take_timeWait_live_step {M Bf Rn Rw Ow : Type}
   obtain ⟨o, back, ho, hrm⟩ := laws.rows.1 s.rows at_
   rw [hrow] at ho; obtain rfl := Result.ok_injective ho
   have hupd := laws.rows.2.1 s.rows at_ row back hrm
-  have htw_far_f : ((now1 = seq.FAR) && row.reopen.tw_at_far) = false := by
-    unfold isTimeWaitDue at hnot_tw
-    simp only [htw, Bool.true_and, Bool.or_eq_false_iff, Bool.and_eq_false_iff] at hnot_tw
-    cases h1 : decide (now1 = seq.FAR) <;> cases h2 : row.reopen.tw_at_far
-    · rfl
-    · rfl
-    · rfl
-    · simp only [decide_eq_true_eq] at h1
-      rcases hnot_tw.2 with hf | hf
-      · simp [h1] at hf
-      · rw [h2] at hf; cases hf
+  have htw_far_f := timeWaitFarGuard_false htw hnot_tw
   have hrow1 : ∃ row1,
       (do
-        let b ← seq.reached row.timers.wake now1
+        let b ← seq.reached row.incarnation.timers.wake now1
         if b then
           output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := now1 } now1
-        else if (now1 = seq.FAR) && row.reopen.tw_at_far then
+        else if (now1 = seq.FAR) && row.incarnation.tw_at_far then
           output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -766,16 +737,16 @@ private theorem tick_row_for_take_timeWait_live_step {M Bf Rn Rw Ow : Type}
       TwLiveStep row row1 now1 ∧
       row1.keep_alive_at = seq.FAR ∧
       row1.user_timeout_at = row.user_timeout_at ∧
-      row1.timers.idle = row.timers.idle ∧
+      row1.timers.idle = row.incarnation.timers.idle ∧
       isTimeWaitDue row1 now1 = false ∧
       ¬ (row1.timers.idle.val < seq.FAR.val ∧ row1.timers.idle.val ≤ now1.val) := by
     rw [seq_reached_eq_tw, bind_ok]
-    by_cases hw : row.timers.wake.val < seq.FAR.val ∧ row.timers.wake.val ≤ now1.val
+    by_cases hw : row.incarnation.timers.wake.val < seq.FAR.val ∧ row.incarnation.timers.wake.val ≤ now1.val
     · simp only [hw, decide_true, ↓reduceIte]
       exact tick_timeWait_live_step
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row now1 htw hnot_tw hnot_idle hidle_ut huna_max hka_far hwake0
+        row now1 htw hnot_tw hnot_idle hidle_ut farRto hka_far hwake0
     · simp only [hw, decide_false, Bool.false_eq_true, ↓reduceIte, htw_far_f]
       exact ⟨{ row with now := now1 }, rfl,
         { pres := ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
@@ -785,7 +756,7 @@ private theorem tick_row_for_take_timeWait_live_step {M Bf Rn Rw Ow : Type}
           ack_eq_or_owed := Or.inl rfl, persist_eq_or_far := Or.inl rfl,
           idle_eq_or_far := Or.inl ⟨rfl, rfl, rfl, rfl⟩, wake_eq := hwake0,
           timer_hold_imp := id, timer_hold_mono := id, cold_def_eq := rfl, cold_sound := id,
-          times_le := fun ha hb hc hle => by dsimp only; exact ⟨by omega, by omega, by omega⟩,
+          times_le := fun ha hb hc hle => ⟨ha.trans hle, hb.trans hle, hc.trans hle⟩,
           probes_le := le_refl _, same := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ },
         hka_far, rfl, rfl, hnot_tw, hnot_idle⟩
   obtain ⟨row1, hrun1, hst1, hka1, hut1, hid1, hntw1, hnidl1⟩ := hrow1
@@ -796,7 +767,7 @@ private theorem tick_row_for_take_timeWait_live_step {M Bf Rn Rw Ow : Type}
   rw [hrm, bind_ok]
   simp only [htw, bind_ok, uncurry_apply_pair]
   have hrow_tw : ({ row with now := now1 } : conn.Conn Bf Rn) =
-      { row with state := conn.State.TimeWait, now := now1 } := by
+      { row with incarnation.state := conn.State.TimeWait, now := now1 } := by
     rw [← htw]
   have hi_res : (if now1 > row.now then ok now1 else ok row.now) = ok now1 := by
     by_cases hgt : now1 > row.now
@@ -805,15 +776,17 @@ private theorem tick_row_for_take_timeWait_live_step {M Bf Rn Rw Ow : Type}
       simp only [hgt, ↓reduceIte]; exact congrArg ok (UScalar.eq_of_val_eq (by omega))
   simp only [uncurry_apply_pair, hi_res, bind_ok]
   have hrep_eq : row1.reports.pending = row.reports.pending := by rw [hst1.pres.reports]
-  have hadv_eq : row1.retrans.negative_advice_owed = row.retrans.negative_advice_owed := by rw [hst1.pres.retrans]
+  have hadv_eq : row1.incarnation.retrans.negative_advice_owed = row.incarnation.retrans.negative_advice_owed :=
+    congrArg conn.RetransLimits.negative_advice_owed hst1.pres.retrans
   rw [hrow_tw] at hrun1
-  have heta : ({ row1 with state := conn.State.TimeWait } : conn.Conn Bf Rn) = row1 := by
-    rw [← hst1.pres.state]
+  have hState : row1.incarnation.state = .TimeWait := hst1.pres.state
+  have heta : ({ row1 with incarnation.state := conn.State.TimeWait } : conn.Conn Bf Rn) = row1 := by
+    rw [← hState]
   rw [seq_reached_eq_tw, bind_ok] at hrun1 ⊢
-  by_cases hw : row.timers.wake.val < seq.FAR.val ∧ row.timers.wake.val ≤ now1.val
+  by_cases hw : row.incarnation.timers.wake.val < seq.FAR.val ∧ row.incarnation.timers.wake.val ≤ now1.val
   · simp only [hw, decide_true, ↓reduceIte] at hrun1 ⊢
-    rw [hrun1, bind_ok, hst1.pres.state]; simp only [bind_ok, htw]
-    cases hpend : row1.reports.pending <;> cases hadv : row1.retrans.negative_advice_owed
+    rw [hrun1, bind_ok, hState]; simp only [bind_ok, htw]
+    cases hpend : row1.reports.pending <;> cases hadv : row1.incarnation.retrans.negative_advice_owed
     · simp [heta, hpend, hadv]
     · have hs_adv : s.advice_owed = true := hadv_sound (hadv_eq ▸ hadv)
       simp [heta, hpend, hadv, hs_adv]
@@ -823,8 +796,8 @@ private theorem tick_row_for_take_timeWait_live_step {M Bf Rn Rw Ow : Type}
       have hs_adv : s.advice_owed = true := hadv_sound (hadv_eq ▸ hadv)
       simp [heta, hpend, hadv, hs_owed, hs_adv]
   · simp only [hw, decide_false, Bool.false_eq_true, ↓reduceIte, htw_far_f] at hrun1 ⊢
-    rw [hrun1, bind_ok, hst1.pres.state]; simp only [bind_ok, htw]
-    cases hpend : row1.reports.pending <;> cases hadv : row1.retrans.negative_advice_owed
+    rw [hrun1, bind_ok, hState]; simp only [bind_ok, htw]
+    cases hpend : row1.reports.pending <;> cases hadv : row1.incarnation.retrans.negative_advice_owed
     · simp [heta, hpend, hadv]
     · have hs_adv : s.advice_owed = true := hadv_sound (hadv_eq ▸ hadv)
       simp [heta, hpend, hadv, hs_adv]
@@ -868,7 +841,7 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
     (hnow : row.now.val ≤ now1.val)
     (hnot_tw : isTimeWaitDue row now1 = false)
     (hnot_ut : ¬ (row.user_timeout_at.val < seq.FAR.val ∧ row.user_timeout_at.val ≤ now1.val))
-    (huna_max : row.send.una = row.send.max)
+    (farRto : row.incarnation.timers.retransmit = seq.FAR)
     (hka_far : row.keep_alive_at = seq.FAR)
     (hidle_eq : row.timers.idle = row.user_timeout_at)
     (hwake0 : row.timers.wake.val =
@@ -877,7 +850,7 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
     (hrep_sound : row.reports.pending = true → s.reports_owed = true)
     (hadv_sound : row.retrans.negative_advice_owed = true → s.advice_owed = true)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok row.ends)
-    (hno_reop : canReopenTw row seg = false) :
+    (hno_reop : reopenTwScope row seg = false) :
     ∃ row2 c' rows_final,
       TwLiveStep row row2 now1 ∧
       arrive.Conn.arrive_open_with
@@ -909,10 +882,11 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
     rw [hidle_eq]; exact hnot_ut
   obtain ⟨row1, rows1, htick, hst1, hka1, hut1, hid1, hntw1, hnidl1, hcnt1, hget1_i, hget1_ne⟩ :=
     tick_row_for_take_timeWait_live_step mem laws s1 i row now1 hrow1_get htw hnow hnot_tw
-      hnot_idl hidle_eq huna_max hka_far hwake0 hrep_sound hadv_sound
+      hnot_idl hidle_eq farRto hka_far hwake0 hrep_sound hadv_sound
   obtain ⟨o1, back1, ho1, hrm1⟩ := laws.rows.1 rows1 i
   rw [hget1_i] at ho1; obtain rfl := Result.ok_injective ho1
-  have huna1 : row1.send.una = row1.send.max := by rw [hst1.pres.send]; exact huna_max
+  have farRto1 : row1.incarnation.timers.retransmit = seq.FAR :=
+    hst1.retx_eq_or_far.elim (·.trans farRto) id
   have hrow1_step : ∃ row1b,
       (if decide (row1.timers.wake.val < seq.FAR.val ∧ row1.timers.wake.val ≤ now1.val) = true
        then output.Conn.tick
@@ -928,7 +902,7 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
         tick_timeWait_live_step
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          row1 now1 hst1.pres.state hntw1 hnidl1 (by rw [hid1, hut1]; exact hidle_eq) huna1 hka1
+          row1 now1 hst1.pres.state hntw1 hnidl1 (by change row1.timers.idle = row1.user_timeout_at; rw [hid1, hut1]; exact hidle_eq) farRto1 hka1
           hst1.wake_eq
       exact ⟨r1b, hr1b, hst1b, hntw1b⟩
     · simp only [hw, decide_false, Bool.false_eq_true, ↓reduceIte]
@@ -945,35 +919,23 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
         hntw1⟩
   obtain ⟨row1b, hrun1b, hst1b, hntw1b⟩ := hrow1_step
   have hst02 : TwLiveStep row row1b now1 := hst1.trans hst1b
-  have htw_far_f : ((now1 = seq.FAR) && row1b.reopen.tw_at_far) = false := by
+  have htw_far_f : ((now1 = seq.FAR) && row1b.incarnation.tw_at_far) = false := by
     unfold isTimeWaitDue at hntw1b
     rw [hst1b.pres.state] at hntw1b
     simp only [Bool.true_and, Bool.or_eq_false_iff, Bool.and_eq_false_iff] at hntw1b
-    cases h1 : decide (now1 = seq.FAR) <;> cases h2 : row1b.reopen.tw_at_far
+    cases h1 : decide (now1 = seq.FAR) <;> cases h2 : row1b.incarnation.tw_at_far
     · rfl
     · rfl
     · rfl
     · simp only [decide_eq_true_eq] at h1
       rcases hntw1b.2 with hf | hf
       · simp [h1] at hf
-      · rw [h2] at hf; cases hf
-  -- `canReopenTw` reads `ack_owed` and the ACK timer, which the tick only raises together
-  have hno_reop2 : canReopenTw row1b seg = false := by
-    cases hao2 : row1b.ack_owed
-    · have hao : row.ack_owed = false := by
-        cases h : row.ack_owed
-        · rfl
-        · rw [hst02.ack_owed_mono h] at hao2; cases hao2
-      have hack : row1b.timers.ack = row.timers.ack := by
-        rcases hst02.ack_eq_or_owed with h | ⟨_, h, _⟩
-        · exact h
-        · rw [h] at hao2; cases hao2
-      unfold canReopenTw at hno_reop ⊢
-      rw [hst02.pres.state, hst02.pres.send, hst02.pres.recv, hst02.pres.agreed,
-        hst02.pres.ts_recent, hao2, hack]
-      rw [htw, hao] at hno_reop
+      · change row1b.incarnation.tw_at_far = false at hf
+        rw [h2] at hf; cases hf
+  have hno_reop2 : reopenTwScope row1b seg = false :=
+    show TcpLayerTier1.timeWaitSynScope row1b seg = false by
+      rw [timeWaitSynScope_eq htw hst02.pres]
       exact hno_reop
-    · unfold canReopenTw; rw [hao2]; simp
   have hp3 : row1b.state ≠ conn.State.Established ∨ ((seg.flags &&& arrive.FIN) != 0#u8) = true :=
     Or.inl (by rw [hst02.pres.state]; intro h; cases h)
   have hred := TcpLayerTopCloseArriveSyncSpec.arrive_open_with_reduce_spec
@@ -997,6 +959,7 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
           ∀ c5 : conn.Conn Bf Rn,
             c5.state = c2.state → c5.recv = c2.recv → c5.send = c2.send →
             c5.agreed = c2.agreed → c5.now = c2.now → c5.idle = c2.idle →
+            c5.recv_buffer = c2.recv_buffer → c5.early = c2.early →
             (ColdMaskSound c2 → ColdMaskSound c5) →
             ∃ c6, arrive.Conn.arrive_text
               mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -1007,8 +970,9 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
       TcpLayerTopCloseArriveSyncSpec.arrive_ack_with_tw_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row1b seg sk skl hst02.pres.state (by rw [hst02.pres.send]; exact huna_lim) hrx2
-        (by rw [hst02.pres.agreed]; exact hsh)
+        row1b seg sk skl hst02.pres.state
+        (by change row1b.send.una.val < seq.LIMIT.val; rw [hst02.pres.send]; exact huna_lim) hrx2
+        (by change row1b.agreed.send_shift.val ≤ 14; rw [hst02.pres.agreed]; exact hsh)
     have hstep : step = arrive.Step.Drop ∨
         (step = arrive.Step.Go ∧ c2.state = row1b.state ∧ c2.recv = row1b.recv) := by
       by_cases hb : ack.val < row1b.send.una.val - row1b.send.max_window.val ∨ ack.val > row1b.send.max.val
@@ -1025,13 +989,13 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
     · intro hgo
       rcases hstep with h | ⟨-, hst, hrecv⟩
       · rw [h] at hgo; cases hgo
-      · refine ⟨by rw [hrecv]; exact hrx2, fun c5 h5st h5recv _ _ _ _ _ => ?_⟩
+      · refine ⟨by rw [hrecv]; exact hrx2, fun c5 h5st h5recv _ _ _ _ _ _ _ => ?_⟩
         obtain ⟨c6, hc6, -, -⟩ := arrive_text_tw_spec
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          c5 seg bytes (by rw [h5st, hst]; exact hst02.pres.state)
-          (by rw [h5recv, hrecv, hst02.pres.recv]; exact hrfin)
-          (by rw [h5recv, hrecv]; exact hrx2)
+          c5 seg bytes (by change c5.state = .TimeWait; rw [h5st, hst]; exact hst02.pres.state)
+          (by change c5.recv.fin = true; rw [h5recv, hrecv, hst02.pres.recv]; exact hrfin)
+          (by change c5.recv.next.val < seq.LIMIT.val; rw [h5recv, hrecv]; exact hrx2)
         exact ⟨c6, hc6⟩
   obtain ⟨c', haow⟩ : ∃ c', arrive.Conn.arrive_open_with
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -1043,7 +1007,7 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row1b seg bytes _ _ _ hns hB2 hrx2 hW2 htext (fun _ _ _ _ => hack_all _ _)
     exact ⟨c', hgen⟩
-  have hrow1_tw : ({ row1 with state := conn.State.TimeWait } : conn.Conn Bf Rn) = row1 := by
+  have hrow1_tw : ({ row1 with incarnation.state := conn.State.TimeWait } : conn.Conn Bf Rn) = row1 := by
     rw [← hst1.pres.state]
   have harr_rw : arrive_row_with
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -1053,12 +1017,21 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
     unfold arrive_row_with
     have hi_eq : (if now1 > row1.now then ok now1 else ok row1.now) = ok now1 := by
       rw [hst1.pres.now]; simp
-    rw [hi_eq, bind_ok, seq_reached_eq_tw, bind_ok, hrun1b, bind_ok, hst1b.pres.state]
+    have state : row1b.incarnation.state = .TimeWait := hst1b.pres.state
+    rw [hi_eq, bind_ok, seq_reached_eq_tw, bind_ok, hrun1b, bind_ok, state]
     simp only [htw_far_f, Bool.false_eq_true, ↓reduceIte, hends, bind_ok, haow]
   obtain ⟨hcnt2, hupd2⟩ := laws.rows.2.1 rows1 i row1 back1 hrm1 c'
   have hwo_false : Tcp.row_would_owe_reset mem { s1 with rows := rows1 } i seg = ok false :=
     row_would_owe_reset_phase3_spec mem { s1 with rows := rows1 } i row1 seg hget1_i
       (Or.inl (by rw [hst1.pres.state]; trivial))
+  have state1 : row1.incarnation.state = .TimeWait := hst1.pres.state
+  have ordinary1 : TcpLayerTier1.timeWaitSynScope row1 seg = false := by
+    rw [timeWaitSynScope_eq htw hst1.pres]
+    exact hno_reop
+  have hlisten_false : Tcp.listen_syn_would_owe_reset mem { s1 with rows := rows1 }
+      i seg decoded.options.mss = ok false := by
+    rw [TcpLayerTier1.opening_syn_would_owe_reset_spec _ _ _ _ _ _ hget1_i, state1, ordinary1]
+    simp
   have hrep_if : (if c'.reports.pending = true then ok true else ok s.reports_owed) =
       ok (if c'.reports.pending = true then true else s.reports_owed) := by
     cases c'.reports.pending <;> rfl
@@ -1074,32 +1047,32 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
     simp only [uncurry_apply_pair, hdec, hseg, hign, hsp, hso, hfind1, (owedLaw laws).as_ref, bind_ok,
       Bool.false_eq_true, ↓reduceIte, htick]
     split
-    · simp only [hwo_false, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair,
-        hrm1, hst1.pres.state, hrow1_tw]
+    · simp only [hwo_false, hlisten_false, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair,
+        hrm1, state1, hrow1_tw]
       rw [harr_rw]
-      cases hcs : c'.state <;> cases hp : c'.reports.pending <;>
-        simp [hcs, hp, tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1]
+      cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
+        simp [hcs, hp, tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1, Bool.or_eq_true]
     · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair,
-        hrm1, hst1.pres.state, hrow1_tw]
+        hrm1, state1, hrow1_tw]
       rw [harr_rw]
-      cases hcs : c'.state <;> cases hp : c'.reports.pending <;>
-        simp [hcs, hp, tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1]
+      cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
+        simp [hcs, hp, tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1, Bool.or_eq_true]
   | some p =>
     rcases p with ⟨v, e⟩
     have hso : ({ seg with stamps := some (v, e) } : arrive.Seg) = seg := by rw [← hsp]
     simp only [uncurry_apply_pair, hdec, hseg, hign, hsp, hso, hfind1, (owedLaw laws).as_ref, bind_ok,
       Bool.false_eq_true, ↓reduceIte, htick]
     split
-    · simp only [hwo_false, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair,
-        hrm1, hst1.pres.state, hrow1_tw]
+    · simp only [hwo_false, hlisten_false, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair,
+        hrm1, state1, hrow1_tw]
       rw [harr_rw]
-      cases hcs : c'.state <;> cases hp : c'.reports.pending <;>
-        simp [hcs, hp, tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1]
+      cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
+        simp [hcs, hp, tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1, Bool.or_eq_true]
     · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair,
-        hrm1, hst1.pres.state, hrow1_tw]
+        hrm1, state1, hrow1_tw]
       rw [harr_rw]
-      cases hcs : c'.state <;> cases hp : c'.reports.pending <;>
-        simp [hcs, hp, tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1]
+      cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
+        simp [hcs, hp, tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1, Bool.or_eq_true]
 
 /-! ## Section 2: Unified Stay / Reset post-state structures & branch classification -/
 
