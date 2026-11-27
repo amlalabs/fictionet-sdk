@@ -453,4 +453,87 @@ theorem best_zone_eq (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
             · subst h''
               exact hcl' hcls))
 
+/-! ## Nested zones -/
+
+/-- Every served zone whose origin is strictly below another served zone's of
+its class is delegated by it: the outer zone has a cut at or above the inner
+origin (RFC 2181 6: "Each zone comprises that subset of the DNS tree that is
+at or below the zone's origin, and that is above the cuts that separate the
+zone from its children"). `Server::add_zone` refuses an origin its closest
+outer zone does not delegate, and an origin with other zones' data below it. -/
+def ZonesNested (zones : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)) : Prop :=
+  ∀ a ∈ zones, ∀ b ∈ zones, a.2.1 = b.2.1 → Dns.Name.AtOrBelow b.1.origin a.1.origin →
+    ¬ Dns.Name.Equiv b.1.origin a.1.origin → ∃ c ∈ a.1.cuts, Dns.Name.AtOrBelow b.1.origin c
+
+/-- Of two held zones of a class above a name, one containing it, the other
+has fewer labels. -/
+theorem closest_of_contains (MI : responder.Memory M Z R B O S X) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} (hg : DnsResponderStore.StoreGood MI config s)
+    (hnest : ZonesNested (dataOf MI s).zones) (p q : Nat) (hp : p < (zoneRows MI s).length)
+    (hq : q < (zoneRows MI s).length) (hcl : ((zoneRows MI s)[q]'hq).class = ((zoneRows MI s)[p]'hp).class)
+    (hne : q ≠ p) (n : Dns.Name) (hc : (zoneOf MI s p ((zoneRows MI s)[p]'hp)).1.Contains n)
+    (hb : Dns.Name.AtOrBelow n (zoneOf MI s q ((zoneRows MI s)[q]'hq)).1.origin) :
+    (zoneOf MI s q ((zoneRows MI s)[q]'hq)).1.origin.length <
+      (zoneOf MI s p ((zoneRows MI s)[p]'hp)).1.origin.length := by
+  generalize hP : zoneOf MI s p ((zoneRows MI s)[p]'hp) = P at hc ⊢
+  generalize hQ : zoneOf MI s q ((zoneRows MI s)[q]'hq) = Q at hb ⊢
+  have hPm : P ∈ (dataOf MI s).zones := hP ▸ DnsResponderStore.zoneOf_mem MI s p hp
+  have hQm : Q ∈ (dataOf MI s).zones := hQ ▸ DnsResponderStore.zoneOf_mem MI s q hq
+  have hcls : P.2.1 = Q.2.1 := by rw [← hP, ← hQ]; simp only [zoneOf, hcl]
+  have hdis : ¬ Dns.Name.Equiv Q.1.origin P.1.origin := by
+    have := hg.origins q p hq hp hne hcl
+    rw [hP, hQ] at this; exact this
+  refine Nat.lt_of_not_le fun hle => ?_
+  have hlc : (Dns.Name.canon P.1.origin).length ≤ (Dns.Name.canon Q.1.origin).length := by
+    simpa [Dns.Name.canon] using hle
+  have hsuf : Dns.Name.AtOrBelow Q.1.origin P.1.origin :=
+    List.suffix_of_suffix_length_le hc.1 hb hlc
+  have hneq : ¬ Dns.Name.Equiv Q.1.origin P.1.origin := hdis
+  obtain ⟨c, hcm, hqc⟩ := hnest P hPm Q hQm hcls hsuf hneq
+  exact hc.2 c hcm (DnsResponderStore.below_trans hb hqc)
+
+/-- `best_zone` answers a name a held zone of the class contains from that
+zone, when the zones are nested (`ZonesNested`). -/
+theorem best_of_contains (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {s : responder.Server M Z R B O S X}
+    (hg : DnsResponderStore.StoreGood MI config s) (hnest : ZonesNested (dataOf MI s).zones)
+    (x : Slice U8) (a : Usize) (n : Dns.Name) (rest : Dns.Bytes) (hv : Dns.Name.Valid n)
+    (hx : (x.val.drop a.val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ rest)
+    (cls : U16) (p : Nat) (hp : p < (zoneRows MI s).length) (hcls : ((zoneRows MI s)[p]'hp).class = cls)
+    (hc : (zoneOf MI s p ((zoneRows MI s)[p]'hp)).1.Contains n) :
+    ∃ b : Usize, responder.store.Server.best_zone MI s x a cls = ok (some b) ∧ b.val = p :=
+  best_zone_eq MI hlaw hg x a n rest hv hx cls p hp hcls hc.1 fun q hq hne hqc hb =>
+    closest_of_contains MI hg hnest p q hp hq (hqc.trans hcls.symm) hne n hc hb
+
+/-- A held zone that contains a name has no cut above it: `cut_of` finds
+none (RFC 1034 4.3.2 step 3b). -/
+theorem cut_none_of_contains (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {s : responder.Server M Z R B O S X}
+    (hg : DnsResponderStore.StoreGood MI config s) (z : Usize) (hz : z.val < s.zones_len.val)
+    (x : Slice U8) (a : Usize) (n : Dns.Name) (rest : Dns.Bytes) (hv : Dns.Name.Valid n)
+    (hx : (x.val.drop a.val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ rest)
+    (hzl : z.val < (zoneRows MI s).length)
+    (hc : (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).1.Contains n) {o : Option Usize}
+    (h : responder.store.Server.cut_of MI s z x a = ok o) : o = none := by
+  have hgw := hg.toW MI none
+  obtain ⟨hzl', hzr⟩ := DnsResponderStore.zone_view MI hlaw hgw z hz
+  unfold responder.store.Server.cut_of at h
+  rw [hzr, bind_ok] at h
+  cases o with
+  | none => rfl
+  | some b =>
+    exfalso
+    obtain ⟨⟨hj, y, hy, hyz, hyk, hyb, hyne, hny⟩, -⟩ := DnsResponderStore.cut_of_loop_spec MI hlaw hgw z x a n
+      rest hv hx _ _ _ (origin_at MI hg z.val hzl') (s.records_len.val + 1) none 0#usize 0#usize _
+      (by omega) (by simp) (fun _ j hj => by simp at hj) h b rfl
+    have hm : y ∈ zoneRRs MI s z.val :=
+      (DnsResponderStore.mem_zoneRRs MI s z.val y).mpr ⟨b.val, hj, by rw [hyz], hy⟩
+    have hns : y.type.val = Dns.RRType.ns := by
+      obtain ⟨hty, -, -⟩ := DnsResponderStore.rrOf_fields hy
+      rw [hty, DnsResponderStore.fin16_val, hyk, DnsResponderStore.NS_val]; rfl
+    obtain ⟨-, -, hcov⟩ := DnsResponderStore.cutsOf_props
+      (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl')).1.origin (zoneRRs MI s z.val)
+    obtain ⟨c, hcm, hyc⟩ := hcov y hm hns hyb hyne
+    exact hc.2 c hcm (DnsResponderStore.below_trans hny hyc)
+
 end DnsResponderLookupNegative
