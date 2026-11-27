@@ -392,7 +392,9 @@ theorem lower_pmtu4_observed {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (hfloor : (pathSlot4 h dst).mtu ≠ 0#u16 → 68 ≤ (pathSlot4 h dst).mtu.val) :
     ∃ p : Std.Array PathMtu4 61#usize,
       Host.lower_pmtu4 mem h dst mtu = ok { h with pmtu4 := p } ∧
-      ipv4CacheOf p = (ipv4CacheOf h.pmtu4).lower link dst.bv mtu.val := by
+      ipv4CacheOf p = (ipv4CacheOf h.pmtu4).lower link dst.bv mtu.val ∧
+      ((∀ row ∈ h.pmtu4.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val) →
+        ∀ row ∈ p.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val) := by
   obtain ⟨r, hr, hrv⟩ := payload_max4_native mem h dst
   have hlimit : r.val + 20 = (ipv4CacheOf h.pmtu4).limit link dst.bv := by
     rw [ipv4CacheOf_limit, hrv, hpayload]
@@ -429,19 +431,106 @@ theorem lower_pmtu4_observed {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   · obtain ⟨i, hi, hiv⟩ := pmtu4_slot_spec dst
     obtain ⟨p, hp, hpv⟩ := ok_of_spec (Array.update_spec h.pmtu4 i ⟨dst, mtu⟩
       (by rw [hiv]; simpa [Array.length] using Nat.mod_lt dst.val (by decide : 0 < 61)))
-    refine ⟨p, by simp [hcmp.mpr hh, hi, hp], ?_⟩
-    simp only [hh, ↓reduceIte]
-    funext j
-    have hi' : i.val = (Whole.Pmtu4Cache.slot dst.bv).val := hiv
-    by_cases he : j = Whole.Pmtu4Cache.slot dst.bv
-    · have hj : j.val = i.val := by rw [he, hi']
-      have hm : mtu ≠ 0#u16 := fun e => by rw [e] at hmtu; contradiction
-      simp only [ipv4CacheOf, hpv, Array.set_val_eq, hj, List.getElem_set_self]
-      rw [ite_eq_right hm, ite_eq_left he]
-    · have hj : i.val ≠ j.val := fun e => he (Fin.ext (e.symm.trans hi'))
-      simp [ipv4CacheOf, hpv, Array.set_val_eq, he, List.getElem_set_ne hj]
+    refine ⟨p, by simp [hcmp.mpr hh, hi, hp], ?_, ?_⟩
+    · simp only [hh, ↓reduceIte]
+      funext j
+      have hi' : i.val = (Whole.Pmtu4Cache.slot dst.bv).val := hiv
+      by_cases he : j = Whole.Pmtu4Cache.slot dst.bv
+      · have hj : j.val = i.val := by rw [he, hi']
+        have hm : mtu ≠ 0#u16 := fun e => by rw [e] at hmtu; contradiction
+        simp only [ipv4CacheOf, hpv, Array.set_val_eq, hj, List.getElem_set_self]
+        rw [ite_eq_right hm, ite_eq_left he]
+      · have hj : i.val ≠ j.val := fun e => he (Fin.ext (e.symm.trans hi'))
+        simp [ipv4CacheOf, hpv, Array.set_val_eq, he, List.getElem_set_ne hj]
+    · intro old row inside occupied
+      rw [hpv, Array.set_val_eq] at inside
+      rcases List.mem_or_eq_of_mem_set inside with previous | rfl
+      · exact old row previous occupied
+      · exact hmtu
   · have hn : ¬ UScalar.cast .U32 mtu < threshold := fun e => hh (hcmp.mp e)
-    exact ⟨h.pmtu4, by rw [ite_eq_right hn], by rw [ite_eq_right hh]⟩
+    exact ⟨h.pmtu4, by rw [ite_eq_right hn], by rw [ite_eq_right hh], id⟩
+
+private theorem fragmentation_needed_plateau_from {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (dst : U32) (corrected : U16)
+    (plateaus : Std.Array U16 9#usize) (floor : ∀ x ∈ plateaus.val, 68 ≤ (x : U16).val) :
+    ∀ (fuel : Nat) (index : Usize), 9 - index.val ≤ fuel →
+      ∃ mtu : U16,
+        v4.fragmentation_needed_loop mem h dst corrected plateaus index =
+          Host.lower_pmtu4 mem h dst mtu ∧
+        mtu.val = ((plateaus.val.drop index.val |>.map UScalar.val).find?
+          (fun p => p < corrected.val)).getD 68 ∧ 68 ≤ mtu.val := by
+  have hlen : plateaus.val.length = 9 := by simp
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro index remain
+    have past : ¬ index < 9#usize := by
+      change ¬ index.val < 9
+      omega
+    refine ⟨68#u16, ?_, ?_, by decide⟩
+    · unfold v4.fragmentation_needed_loop
+      simp [lift, show ¬ index.val < 9 from past]
+    · rw [List.drop_eq_nil_of_le (by omega)]
+      rfl
+  | succ fuel ih =>
+    intro index remain
+    by_cases live : index < 9#usize
+    · have below : index.val < 9 := live
+      obtain ⟨p, hp, hval⟩ := ok_of_spec (Array.index_usize_spec plateaus index
+        (by simpa [Array.length] using below))
+      have hidx : index.val < plateaus.val.length := by omega
+      have drop : plateaus.val.drop index.val = p :: plateaus.val.drop (index.val + 1) := by
+        rw [List.drop_eq_getElem_cons hidx, hval]
+      by_cases take : p < corrected
+      · refine ⟨p, ?_, ?_, ?_⟩
+        · unfold v4.fragmentation_needed_loop
+          simp [lift, below, hp, show p.val < corrected.val from take]
+        · have lt : p.val < corrected.val := take
+          simp [drop, lt]
+        · rw [hval]
+          exact floor _ (List.getElem_mem hidx)
+      · obtain ⟨next, hn, hnv⟩ := ok_of_spec
+          (UScalar.add_spec (x := index) (y := 1#usize) (by scalar_tac))
+        have hnext : next.val = index.val + 1 := hnv
+        obtain ⟨mtu, run, value, bound⟩ := ih next (by omega)
+        refine ⟨mtu, ?_, ?_, bound⟩
+        · unfold v4.fragmentation_needed_loop
+          simp [lift, below, hp, show ¬ p.val < corrected.val from take, hn, run]
+        · have nlt : ¬ p.val < corrected.val := take
+          simpa [drop, List.find?_cons, nlt, hnext] using value
+    · refine ⟨68#u16, ?_, ?_, by decide⟩
+      · unfold v4.fragmentation_needed_loop
+        simp [lift, show ¬ index.val < 9 from live]
+      · have nlt : ¬ index.val < 9 := live
+        rw [List.drop_eq_nil_of_le (by omega)]
+        rfl
+
+/-- Search the configured legacy MTU plateaus down to the IPv4 minimum. -/
+theorem fragmentation_needed_plateau {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (dst : U32) (corrected : U16) :
+    ∃ mtu : U16,
+      v4.fragmentation_needed_loop mem h dst corrected
+        (Array.make 9#usize [32000#u16, 17914#u16, 8166#u16, 4352#u16, 2002#u16,
+          1492#u16, 1006#u16, 508#u16, 296#u16]) 0#usize =
+        Host.lower_pmtu4 mem h dst mtu ∧
+      mtu.val = ([32000, 17914, 8166, 4352, 2002, 1492, 1006, 508, 296].find?
+        (fun p => p < corrected.val)).getD 68 ∧ 68 ≤ mtu.val := by
+  let plateaus : Std.Array U16 9#usize :=
+    Array.make 9#usize [32000#u16, 17914#u16, 8166#u16, 4352#u16, 2002#u16,
+      1492#u16, 1006#u16, 508#u16, 296#u16]
+  have floor : ∀ x ∈ plateaus.val, 68 ≤ (x : U16).val := by
+    intro x hx
+    simp [plateaus, Array.make_val] at hx
+    rcases hx with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+  have hvalues : plateaus.val.map UScalar.val =
+      [32000, 17914, 8166, 4352, 2002, 1492, 1006, 508, 296] := by
+    simp only [plateaus, Array.make_val, List.map_cons, List.map_nil]
+    rfl
+  obtain ⟨mtu, run, value, bound⟩ :=
+    fragmentation_needed_plateau_from mem h dst corrected plateaus floor 9 0#usize (by decide)
+  exact ⟨mtu, run, by simpa only [show (0#usize : Usize).val = 0 from rfl, List.drop_zero, hvalues] using value, bound⟩
 
 /-- The IPv4 receive limit is based on the link, and the send limit uses the
 cache entry for the remote address when the entry matches. -/
