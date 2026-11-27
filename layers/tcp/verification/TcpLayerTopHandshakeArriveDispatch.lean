@@ -2407,13 +2407,28 @@ theorem arrive_transport_listen_non_syn {M Bf Rn Rw Ow : Type} {mem : memory.Mem
         cases ba with
         | false => rfl
         | true => exfalso; have := hack_iff.mp (by simp [hba_t.mp rfl]); rw [ha] at this; cases this
+    have opening : Tcp.listen_syn_would_owe_reset mem s0_ticked at_ sg decoded.options.mss =
+        ok false := by
+      have selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s0_ticked.rows at_ =
+          ok (some row1) := by
+        dsimp only [s0_ticked]
+        rw [hrow_b1 at_]
+        simp
+      rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem s0_ticked at_ row1 sg
+        decoded.options.mss selected hlis]
+      have flags : TcpProtoSpec.Flags.ofNat sg.flags.val = seg.header.flags := by
+        rw [hseg_hdr, gfl]
+      rw [flags]
+      rcases hcase with rst | ⟨_, _, syn⟩
+      · simp [rst]
+      · simp [syn]
     let s2 : Tcp M Bf Rn Rw Ow := { s0_ticked with rows := back2 (some row1), reports_owed := s0.reports_owed }
     have htake_ok : (if ce then Tcp.take_with_ce mem s net bytes syns true now
         else Tcp.take mem s net bytes syns now) = ok (.Row at_, s2) := by
       rw [htk_eq]
       have hgo := (TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws s0 net bytes syns ce
         eff eff decoded sg at_ s0_ticked row1 back2 ends false seg_ts_present seg_ts_ecr hclk0' hdec
-        hsg hign_sg hmarks hfind0' htick_take' hmut2 hlis hends (fun _ => hrwor_false)).2
+        hsg hign_sg hmarks hfind0' htick_take' hmut2 hlis hends (fun _ => hrwor_false) (fun _ => opening)).2
         (fun h0 => by cases h0.2) .None row1 0#u8 none (harr_row_listen1 .None row1 hl_ok)
         ⟨fun _ => ⟨rfl, rfl⟩, fun h0 => absurd hlis h0.2⟩
       rw [hgo.1 rfl, hrep_row1]
@@ -2486,7 +2501,7 @@ theorem arrive_transport_listen_non_syn {M Bf Rn Rw Ow : Type} {mem : memory.Mem
         have hgo := (TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws s0 net bytes syns ce
           eff eff decoded sg at_ s0_ticked row1 back2 ends false seg_ts_present seg_ts_ecr hclk0' hdec
           hsg hign_sg hmarks hfind0' htick_take' hmut2 hlis hends
-          (fun h0 => absurd h0 howed_len_ne)).2
+          (fun h0 => absurd h0 howed_len_ne) (fun h0 => absurd h0 howed_len_ne)).2
           (fun h0 => howed_len_ne h0.1) (.Reset sg.ack) row1 0#u8 none
           (harr_row_listen1 (.Reset sg.ack) row1 hl_ok)
           ⟨fun _ => ⟨rfl, rfl⟩, fun h0 => absurd hlis h0.2⟩
