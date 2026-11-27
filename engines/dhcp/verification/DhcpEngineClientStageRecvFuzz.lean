@@ -187,63 +187,41 @@ theorem fuzz_from {c : Client B M V D W S OFFERS OUT} {entropy : E} {facts : Fac
     (hf : Client.fuzz asRef cl inst EInst c entropy facts times = ok fuzzed) :
     Dhcp.LeaseFrom sentAt ack (DhcpEngineValues.leaseOf yiaddr fuzzed) := by
   obtain ⟨-, -, hren58, hreb59, -⟩ := hfacts
-  obtain ⟨haddr, hsid, hus, hexp, ht1, ht2, -, hhost, hafter⟩ := hfrom
-  obtain ⟨hsrv, hfexp, hfok, hft1, hft2, hfmono, hsame⟩ := fuzz_frame asRef cl inst EInst hok hf
-  have hl : ∀ (x : Times), (DhcpEngineValues.leaseOf yiaddr x).server = UInt32.ofNat x.server.val ∧
-      (DhcpEngineValues.leaseOf yiaddr x).t1 = x.t1.map UScalar.val ∧
-      (DhcpEngineValues.leaseOf yiaddr x).t2 = x.t2.map UScalar.val ∧
-      (DhcpEngineValues.leaseOf yiaddr x).expiry = x.expires.map UScalar.val ∧
-      (DhcpEngineValues.leaseOf yiaddr x).addr = UInt32.ofNat yiaddr.val := fun _ => ⟨rfl, rfl, rfl, rfl, rfl⟩
-  refine ⟨haddr, ?_, hus, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [(hl fuzzed).1, hsrv]; exact hsid
-  · rw [(hl fuzzed).2.2.2.1, hfexp]
-    rw [(hl times).2.2.2.1] at hexp
-    cases h51 : ack.durationOpt 51 with
-    | none => rw [h51] at hexp; exact hexp
-    | some d =>
-      rw [h51] at hexp
-      cases d with
-      | seconds n => exact hexp
-      | infinity =>
-        refine ⟨hexp.1, fun h58 => ?_, fun h59 => ?_⟩
-        · have h1 := hexp.2.1 h58
-          rw [(hl times).2.1] at h1
-          have ht1n : times.t1 = none := by
-            cases ht : times.t1 with
-            | none => rfl
-            | some y => rw [ht] at h1; cases h1
-          rw [hsame (Or.inl ht1n)]
-          exact hexp.2.1 h58
-        · have h2 := hexp.2.2 h59
-          rw [(hl times).2.2.1] at h2
-          have ht2n : times.t2 = none := by
-            cases ht : times.t2 with
-            | none => rfl
-            | some y => rw [ht] at h2; cases h2
-          rw [hsame (Or.inr ht2n)]
-          exact hexp.2.2 h59
-  · intro d hd
-    have hre : facts.renewal ≠ none := by
-      intro hn; rw [hn] at hren58; rw [hd] at hren58; cases hren58
-    rw [(hl fuzzed).2.1, hft1 hre, ← (hl times).2.1]
-    exact ht1 d hd
-  · intro d hd
-    have hre : facts.rebinding ≠ none := by
-      intro hn; rw [hn] at hreb59; rw [hd] at hreb59; cases hreb59
-    rw [(hl fuzzed).2.2.1, hft2 hre, ← (hl times).2.2.1]
-    exact ht2 d hd
-  · rw [(hl fuzzed).2.1, (hl fuzzed).2.2.1, (hl fuzzed).2.2.2.1]
-    exact hfok
-  · rw [(hl fuzzed).1, hsrv]; exact hhost
-  · intro t ht
-    rw [(hl fuzzed).2.1] at ht
-    cases hx : fuzzed.t1 with
-    | none => rw [hx] at ht; cases ht
-    | some x =>
-      rw [hx, Option.map_some, Option.some.injEq] at ht
-      obtain ⟨a, ha, hax⟩ := hfmono x hx
-      have := hafter a.val (by rw [(hl times).2.1, ha]; rfl)
-      omega
+  obtain ⟨haddr, hsid, hus, hexp, ⟨d, hd, hA, hB, -⟩, hhost⟩ := hfrom
+  obtain ⟨hsrv, hfexp, hfok, hft1, hft2, -, hsame⟩ := fuzz_frame asRef cl inst EInst hok hf
+  refine ⟨haddr, by simpa [DhcpEngineValues.leaseOf, hsrv] using hsid, hus, ?_,
+    ⟨d, hd, ?_, ?_, Or.inl (by simpa [DhcpEngineValues.leaseOf] using hfok)⟩,
+    by simpa [DhcpEngineValues.leaseOf, hsrv] using hhost⟩
+  · simpa [DhcpEngineValues.leaseOf, hfexp] using hexp
+  · intro hin
+    have hin' : Dhcp.LeaseTimesOk
+        (Dhcp.givenTimer sentAt ack 58 (Dhcp.defaultTimer sentAt 1 2 d))
+        (Dhcp.givenTimer sentAt ack 59 (Dhcp.defaultTimer sentAt 7 8 d))
+        (DhcpEngineValues.leaseOf yiaddr times).expiry := by
+      simpa [DhcpEngineValues.leaseOf, hfexp] using hin
+    obtain ⟨h1, h2⟩ := hA hin'
+    refine ⟨fun x hx => ?_, fun x hx => ?_⟩
+    · have hne : facts.renewal ≠ none := by
+        intro h; rw [h] at hren58; rw [hx] at hren58; cases hren58
+      simpa [DhcpEngineValues.leaseOf, hft1 hne] using h1 x hx
+    · have hne : facts.rebinding ≠ none := by
+        intro h; rw [h] at hreb59; rw [hx] at hreb59; cases hreb59
+      simpa [DhcpEngineValues.leaseOf, hft2 hne] using h2 x hx
+  · intro hinf
+    obtain ⟨b1, b2⟩ := hB hinf
+    refine ⟨fun h58 => ?_, fun h59 => ?_⟩
+    · have ht1n : times.t1 = none := by
+        have := b1 h58
+        simp only [DhcpEngineValues.leaseOf, Option.map_eq_none_iff] at this
+        exact this
+      rw [hsame (Or.inl ht1n)]
+      exact b1 h58
+    · have ht2n : times.t2 = none := by
+        have := b2 h59
+        simp only [DhcpEngineValues.leaseOf, Option.map_eq_none_iff] at this
+        exact this
+      rw [hsame (Or.inr ht2n)]
+      exact b2 h59
 
 end Fuzz
 
