@@ -212,12 +212,11 @@ private theorem arrive_row_with_reopen_retained {B E : Type}
     (decoded : fictionet_proto_tcp.segment.Decoded)
     (seg : arrive.Seg) (bytes : Slice U8) (net : fictionet_proto_tcp.segment.Network)
     (ce : Bool) (now : U64) (time : row.now = now) (tw : row.incarnation.state = .TimeWait)
-    (keepAlive : row.keep_alive_at = seq.FAR) (noFlight : row.send.una = row.send.max)
+    (keepAlive : row.keep_alive_at = seq.FAR)
     (live : isTimeWaitDue row now = false)
     (notIdle : ¬ (row.timers.idle.val < seq.FAR.val ∧ row.timers.idle.val ≤ now.val))
     (idle : row.timers.idle = row.user_timeout_at)
-    (held : row.timers.retransmit.val < seq.FAR.val ∧ row.timers.retransmit.val ≤ now.val →
-      row.ecn.timer_hold = true)
+    (unarmed : row.timers.retransmit = seq.FAR)
     (ends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok row.ends)
     (reply : arrive.Reply)
     (branch : (reopenTwScope row seg = true ∧ canReopenTw row seg = false ∧ reply = .None) ∨
@@ -236,7 +235,7 @@ private theorem arrive_row_with_reopen_retained {B E : Type}
         final = { TcpLayerTopTimersTickRto.timeWaitRestoreRow tentative live.incarnation with
           incarnation.cold_mask := mask, changed := true }) := by
   obtain ⟨stepped, tick, kept, notDue⟩ :=
-    tick_live_time_wait_before_arrival iR iM eR eM row now tw keepAlive noFlight live notIdle idle held
+    tick_live_time_wait_before_arrival iR iM eR eM row now tw keepAlive live notIdle idle unarmed
   rw [arrive_row_with_time_wait_reduce iR iM eR eM row stepped key decoded seg bytes net
     row.ends ce now time kept.state notDue ends tick]
   rcases branch with ⟨scope, stale, rfl⟩ | ⟨fresh, reset, zero⟩
@@ -592,10 +591,9 @@ theorem take_general_reopen_retained {M Bf Rn Rw Ow : Type}
     (tw : row.incarnation.state = .TimeWait) (time : row.now.val ≤ now.val)
     (live : isTimeWaitDue row now = false)
     (notIdle : ¬ (row.user_timeout_at.val < seq.FAR.val ∧ row.user_timeout_at.val ≤ now.val))
-    (noFlight : row.send.una = row.send.max) (keepAlive : row.keep_alive_at = seq.FAR)
+    (keepAlive : row.keep_alive_at = seq.FAR)
     (idle : row.timers.idle = row.user_timeout_at)
-    (held : row.timers.retransmit.val < seq.FAR.val ∧ row.timers.retransmit.val ≤ now.val →
-      row.ecn.timer_hold = true)
+    (unarmed : row.incarnation.timers.retransmit = seq.FAR)
     (reports : row.reports.pending = true → s.reports_owed = true)
     (advice : row.retrans.negative_advice_owed = true → s.advice_owed = true)
     (ends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok row.ends)
@@ -641,10 +639,10 @@ theorem take_general_reopen_retained {M Bf Rn Rw Ow : Type}
     exact (same.2 slot).trans get
   have notIdleTimer : ¬ (row.timers.idle.val < seq.FAR.val ∧ row.timers.idle.val ≤ now.val) := by
     rwa [idle]
-  obtain ⟨ticked, tickedRows, tick, kept, ka, timeout, idleTimer, stillLive, idleFuture, _, heldNext,
+  obtain ⟨ticked, tickedRows, tick, kept, ka, timeout, idleTimer, stillLive, idleFuture, farNext, _,
     countTicked, getTicked, getOther, _⟩ :=
     tick_row_for_take_timeWait_live_spec mem laws started slot row now initial tw time live
-      notIdleTimer idle noFlight keepAlive held reports advice
+      notIdleTimer idle keepAlive unarmed reports advice
   let step : Tcp M Bf Rn Rw Ow := { started with rows := tickedRows }
   obtain ⟨observed, put, getSame, mutate⟩ := laws.rows.1 tickedRows slot
   rw [getTicked] at getSame
@@ -659,12 +657,11 @@ theorem take_general_reopen_retained {M Bf Rn Rw Ow : Type}
     exact branch.elim Or.inl (fun h => Or.inr ⟨h.1, h.2.1, h.2.2.1⟩)
   have tickedEnds : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ticked.ends := by
     rwa [kept.ends]
-  have flight : ticked.send.una = ticked.send.max := by simpa only [kept.send] using noFlight
   obtain ⟨final, received, state, restoredEnds, settings, stillQuiet, rollback⟩ := arrive_row_with_reopen_retained
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    (bufLaw laws) ticked step.key decoded seg bytes net ce now kept.now kept.state ka flight
-    stillLive idleFuture (idleTimer.trans (idle.trans timeout.symm)) heldNext tickedEnds reply transferred
+    (bufLaw laws) ticked step.key decoded seg bytes net ce now kept.now kept.state ka
+    stillLive idleFuture (idleTimer.trans (idle.trans timeout.symm)) (farNext unarmed) tickedEnds reply transferred
   have tickedState : ticked.incarnation.state = .TimeWait := kept.state
   have queue (full : step.owed_len = Slice.len ((owedLaw laws).view step.owed)) :
       Tcp.row_would_owe_reset mem step slot seg = ok false ∧

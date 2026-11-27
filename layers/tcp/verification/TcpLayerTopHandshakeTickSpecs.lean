@@ -55,6 +55,9 @@ private def isFast : congestion.Recovery → Bool
 private theorem far_val : seq.FAR.val = U64.max := by
   simp [seq.FAR, core.num.U64.MAX, U64.max_eq, U64.rMax]
 
+private theorem u64_le_far (x : U64) : x.val ≤ seq.FAR.val := by
+  rw [far_val]; scalar_tac
+
 private theorem sat_add_val (a b : U64) :
     (core.num.U64.saturating_add a b).val = min (a.val + b.val) U64.max := by
   unfold core.num.U64.saturating_add UScalar.saturating_add
@@ -1162,6 +1165,74 @@ private theorem synR2Due_congr {B E : Type} (c d : conn.Conn B E) (now : U64)
   have hcount : synCount d = synCount c := by simp only [synCount, hrt]
   simp only [SynR2Due, hcount, hrt]
 
+/-- Bind through a successful step, keeping a fact about its value. -/
+private theorem syn_bind_cont {α β : Type} {m : Result α} {f : α → Result β}
+    {P : α → Prop} {Q : β → Prop}
+    (hm : ∃ a, m = ok a ∧ P a) (hf : ∀ a, P a → ∃ b, f a = ok b ∧ Q b) :
+    ∃ b, Std.bind m f = ok b ∧ Q b := by
+  obtain ⟨a, ha, hpa⟩ := hm; rw [ha, bind_ok]; exact hf a hpa
+
+/-- `syn_bind_cont` with a second witness for the result. -/
+private theorem syn_bind_cont2 {α β γ : Type} {m : Result α} {f : α → Result β}
+    {P : α → Prop} {Q : β → γ → Prop}
+    (hm : ∃ a, m = ok a ∧ P a) (hf : ∀ a, P a → ∃ b o, f a = ok b ∧ Q b o) :
+    ∃ b o, Std.bind m f = ok b ∧ Q b o := by
+  obtain ⟨a, ha, hpa⟩ := hm; rw [ha, bind_ok]; exact hf a hpa
+
+/-- The end of `tick` (delayed ACK, persist stop, wake settle) on any row keeps its
+state, generation, retry fields, RTT, retransmission deadline and reports. -/
+private theorem tick_tail_exists {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (r : conn.Conn B E) (now : U64) :
+    ∃ c', (do
+      let b3 ← seq.reached r.incarnation.timers.ack now
+      let (b4, i1) ← if b3 then ok (true, seq.FAR) else ok (r.incarnation.ack_owed, r.incarnation.timers.ack)
+      let b5 ← seq.reached r.incarnation.timers.persist now
+      let i2 ← conn.Conn.unsent bR bM eR eM
+        { r with incarnation.ack_owed := b4, incarnation.timers := { r.incarnation.timers with ack := i1 } }
+      let (s, b6) ← match r.incarnation.state with
+        | conn.State.Closed => ok (conn.State.Closed, false)
+        | conn.State.Listen => ok (conn.State.Listen, false)
+        | conn.State.SynSent => ok (conn.State.SynSent, true)
+        | conn.State.SynReceived => ok (conn.State.SynReceived, true)
+        | conn.State.Established => ok (conn.State.Established, false)
+        | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+        | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+        | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+        | conn.State.Closing => ok (conn.State.Closing, false)
+        | conn.State.LastAck => ok (conn.State.LastAck, false)
+        | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+      let i3 ← if b5 && (((i2 = 0#u64) || (r.incarnation.send.next != r.incarnation.send.una)) || b6)
+        then ok seq.FAR else ok r.incarnation.timers.persist
+      let t ← conn.Timers.settle { r.incarnation.timers with persist := i3, ack := i1 }
+      ok { r with incarnation.state := s, incarnation.ack_owed := b4, incarnation.timers := t }) = ok c' ∧
+      c'.state = r.state ∧ c'.generation = r.generation ∧ c'.retrans = r.retrans ∧
+      c'.rtt = r.rtt ∧ c'.timers.retransmit = r.timers.retransmit ∧ c'.reports = r.reports := by
+  refine syn_bind_cont (P := fun _ => True) ⟨_, rfl, trivial⟩ ?_
+  intro b3 _
+  refine syn_bind_cont (P := fun _ => True) ?_ ?_
+  · split <;> exact ⟨_, rfl, trivial⟩
+  rintro ⟨b4, i1⟩ -
+  refine syn_bind_cont (P := fun _ => True) ⟨_, rfl, trivial⟩ ?_
+  intro b5 _
+  obtain ⟨u, hu⟩ := unsent_exists bR bM eR eM
+    { r with incarnation.ack_owed := b4, incarnation.timers := { r.incarnation.timers with ack := i1 } }
+  refine syn_bind_cont (P := fun _ => True) ⟨u, hu, trivial⟩ ?_
+  intro i2 _
+  refine syn_bind_cont (P := fun p : conn.State × Bool => p.1 = r.incarnation.state) ?_ ?_
+  · cases r.incarnation.state <;> exact ⟨_, rfl, rfl⟩
+  rintro ⟨st, b6⟩ hst
+  refine syn_bind_cont (P := fun _ => True) ?_ ?_
+  · split <;> exact ⟨_, rfl, trivial⟩
+  intro i3 _
+  obtain ⟨w, hw, _⟩ := timers_settle_spec { r.incarnation.timers with persist := i3, ack := i1 }
+  refine syn_bind_cont
+    (P := fun t => t = { { r.incarnation.timers with persist := i3, ack := i1 } with wake := w })
+    ⟨_, hw, rfl⟩ ?_
+  rintro t rfl
+  exact ⟨_, rfl, hst, rfl, rfl, rfl, rfl, rfl⟩
+
 /-- Structured outcome of `output.Conn.tick` on a `SynSent`/`SynReceived` row with `now ≥ c.now`. -/
 inductive TickSynOutcome {B E : Type} (c : conn.Conn B E) (now : U64) where
   | noTimerDue (hnot : c.timers.wake = seq.FAR ∨ now.val < c.timers.wake.val)
@@ -1176,6 +1247,10 @@ inductive TickSynOutcome {B E : Type} (c : conn.Conn B E) (now : U64) where
         c.timers.retransmit ≠ seq.FAR ∧ c.timers.retransmit.val ≤ now.val ∧
           ¬ (c.send.max = c.send.una ∧ c.ecn.timer_hold = true))
       (hr2_not : rtoFired = true → ¬ SynR2Due c now)
+  | heldDeferredRelease (hwake : c.timers.wake ≠ seq.FAR ∧ c.timers.wake.val ≤ now.val)
+      (hret : c.timers.retransmit ≠ seq.FAR ∧ c.timers.retransmit.val ≤ now.val)
+      (hhold : c.send.max = c.send.una ∧ c.ecn.timer_hold = true)
+      (hpending : c.retrans.first_handoff = .Deferred)
 
 private theorem post_restore_tw_timers {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -1449,7 +1524,16 @@ theorem tick_syn_spec {B E : Type}
            (c.timers.ack ≠ seq.FAR ∧ c.timers.ack.val ≤ now.val → c'.ack_owed = true ∧ c'.timers.ack = seq.FAR) ∧
            (c.timers.ack = seq.FAR ∨ now.val < c.timers.ack.val → c'.ack_owed = c.ack_owed ∧ c'.timers.ack = c.timers.ack) ∧
            (c.timers.persist ≠ seq.FAR ∧ c.timers.persist.val ≤ now.val → c'.timers.persist = seq.FAR) ∧
-           (c.timers.persist = seq.FAR ∨ now.val < c.timers.persist.val → c'.timers.persist = c.timers.persist)) := by
+           (c.timers.persist = seq.FAR ∨ now.val < c.timers.persist.val → c'.timers.persist = c.timers.persist)
+       | .heldDeferredRelease _ _ _ _ =>
+           ∃ ready r2 : conn.Conn B E,
+             ready.state = c.state ∧ ready.send = c.send ∧ ready.retrans = c.retrans ∧
+             ready.rtt = c.rtt ∧ ready.ecn.timer_hold = false ∧
+             ready.timers.retransmit.val = min (c.retrans.una_since.val + c.rtt.rto.val) seq.FAR.val ∧
+             (if ready.timers.retransmit.val ≤ now.val ∧ ready.timers.retransmit.val < seq.FAR.val
+              then output.Conn.retransmit_timeout bR bM eR eM ready now = ok r2 else r2 = ready) ∧
+             c'.state = r2.state ∧ c'.generation = r2.generation ∧ c'.retrans = r2.retrans ∧
+             c'.rtt = r2.rtt ∧ c'.timers.retransmit = r2.timers.retransmit ∧ c'.reports = r2.reports) := by
   have hsyn' : c.incarnation.state = .SynSent ∨ c.incarnation.state = .SynReceived := hsyn
   have huna' : c.incarnation.send.una = c.incarnation.send.iss := huna_eq
   dsimp only
@@ -1934,19 +2018,126 @@ theorem tick_syn_spec {B E : Type}
           have hhold_t : (decide (s1.incarnation.send.max = s1.incarnation.send.una) &&
               s1.incarnation.ecn.timer_hold) = true := hhold_eq.mpr hhold
           simp only [hr_b, hhold_t, ↓reduceIte]
+          rcases (show s1.incarnation.retrans.first_handoff = .None ∨
+              s1.incarnation.retrans.first_handoff = .Deferred by
+            cases s1.incarnation.retrans.first_handoff <;> simp) with hmark | hmark
+          swap
+          · -- A retained first handoff: the hold release restores its deadline and runs
+            -- the ordinary retry when that deadline has passed.
+            have hpend : c.retrans.first_handoff = .Deferred := by
+              show c.incarnation.retrans.first_handoff = _
+              rw [← hs1_rtr]; exact hmark
+            refine syn_bind_cont2 (P := fun r2 => ∃ ready : conn.Conn B E,
+                ready.state = c.state ∧ ready.send = c.send ∧ ready.retrans = c.retrans ∧
+                ready.rtt = c.rtt ∧ ready.ecn.timer_hold = false ∧
+                ready.timers.retransmit.val = min (c.retrans.una_since.val + c.rtt.rto.val) seq.FAR.val ∧
+                (if ready.timers.retransmit.val ≤ now.val ∧ ready.timers.retransmit.val < seq.FAR.val
+                 then output.Conn.retransmit_timeout bR bM eR eM ready now = ok r2 else r2 = ready)) ?_ ?_
+            · simp only [hmark, bind_ok, uncurry_apply_pair, ↓reduceIte]
+              obtain ⟨rto, hrto, hrto_v⟩ := TcpLayerTopTimersTickRow.conn_rto_ms_spec bR bM eR eM
+                ({ s1 with
+                  incarnation.retrans.first_handoff := conn.FirstHandoff.Deferred,
+                  incarnation.ecn.timer_hold := false } : conn.Conn B E)
+              refine syn_bind_cont
+                (P := fun d => d = core.num.U64.saturating_add s1.incarnation.retrans.una_since rto)
+                ⟨_, by rw [hrto, bind_ok], rfl⟩ ?_
+              rintro d rfl
+              obtain ⟨m3, hm3, _⟩ := refresh_cold_mask_spec bR bM eR eM
+                ({ s1 with
+                  incarnation.timers.retransmit := core.num.U64.saturating_add s1.incarnation.retrans.una_since rto,
+                  incarnation.retrans.first_handoff := conn.FirstHandoff.Deferred,
+                  incarnation.ecn.timer_hold := false } : conn.Conn B E)
+              refine syn_bind_cont (P := fun r => r = _) ⟨_, hm3, rfl⟩ ?_
+              intro ready hready
+              refine syn_bind_cont (P := fun b => b = ((ready.incarnation.timers.retransmit != seq.FAR) &&
+                  (ready.incarnation.timers.retransmit <= now))) ⟨_, reached_spec _ _, rfl⟩ ?_
+              intro due hdue
+              have rState : ready.state = c.state := by rw [hready]; exact hs1_st
+              have rSend : ready.send = c.send := by rw [hready]; exact hs1_send
+              have rRetrans : ready.retrans = c.retrans := by
+                rw [hready]
+                show ({ s1.incarnation.retrans with first_handoff := conn.FirstHandoff.Deferred } :
+                  conn.RetransLimits) = c.incarnation.retrans
+                rw [← hs1_rtr, ← hmark]
+              have rRtt : ready.rtt = c.rtt := by rw [hready]; exact hs1_rtt
+              have rHold : ready.ecn.timer_hold = false := by rw [hready]
+              have rDeadline : ready.timers.retransmit.val =
+                  min (c.retrans.una_since.val + c.rtt.rto.val) seq.FAR.val := by
+                rw [hready]
+                show (core.num.U64.saturating_add s1.incarnation.retrans.una_since rto).val = _
+                rw [TcpLayerTopTimersTickRow.u64_sat_add_val, hrto_v]
+                show min (s1.incarnation.retrans.una_since.val + min s1.incarnation.rtt.rto.val seq.FAR.val)
+                  seq.FAR.val = min (c.incarnation.retrans.una_since.val + c.incarnation.rtt.rto.val) seq.FAR.val
+                rw [congrArg conn.RetransLimits.una_since hs1_rtr, hs1_rtt]
+                omega
+              by_cases hdueP : ready.timers.retransmit.val ≤ now.val ∧
+                  ready.timers.retransmit.val < seq.FAR.val
+              · have hdt : due = true := by
+                  rw [hdue]
+                  simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq]
+                  exact ⟨fun e => by rw [e] at hdueP; exact Nat.lt_irrefl _ hdueP.2, hdueP.1⟩
+                have hsynR : ready.state = .SynSent ∨ ready.state = .SynReceived := by
+                  rw [rState]; exact hsyn
+                have hunaR : ready.send.una = ready.send.iss := by rw [rSend]; exact huna_eq
+                have hrstR : ready.reset = .None := by rw [hready]; exact hs1_rst.trans hrst
+                have hvalR : (RttProofs.config ready.rtt_config).Valid := by
+                  rw [hready]
+                  show (RttProofs.config s1.incarnation.rtt_config).Valid
+                  rw [hs1_rcfg]; exact hvalid
+                have hbndR : (RttProofs.tcp ready.rtt).Bounded := by rw [rRtt]; exact hbnd
+                have hcgR : CongestionWf ready.congestion ready.cc.cubic := by
+                  rw [hready]
+                  show CongestionWf s1.incarnation.congestion s1.incarnation.cc.cubic
+                  rw [hs1_cg, hs1_cc]; exact hcg
+                obtain ⟨r2, hr2, _⟩ := retransmit_timeout_syn_spec bR bM eR eM ready now
+                  hsynR hunaR hrstR hvalR hbndR hcgR
+                rw [hdt]
+                refine ⟨r2, by simp only [↓reduceIte]; exact hr2, ready, rState, rSend, rRetrans, rRtt,
+                  rHold, rDeadline, ?_⟩
+                simp only [hdueP, and_self, ↓reduceIte]; exact hr2
+              · have hdf : due = false := by
+                  rw [hdue]
+                  cases hb : ((ready.incarnation.timers.retransmit != seq.FAR) &&
+                      (ready.incarnation.timers.retransmit <= now))
+                  · rfl
+                  · exfalso; apply hdueP
+                    simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq] at hb
+                    refine ⟨hb.2, ?_⟩
+                    have hle : ready.incarnation.timers.retransmit.val ≤ seq.FAR.val := u64_le_far _
+                    have hne : ready.incarnation.timers.retransmit.val ≠ seq.FAR.val :=
+                      fun e => hb.1 (UScalar.eq_of_val_eq e)
+                    show ready.incarnation.timers.retransmit.val < seq.FAR.val
+                    omega
+                rw [hdf]
+                refine ⟨ready, by simp only [Bool.false_eq_true, ↓reduceIte], ready, rState, rSend,
+                  rRetrans, rRtt, rHold, rDeadline, ?_⟩
+                simp only [hdueP, ↓reduceIte]
+            · rintro r2 ⟨ready, f1, f2, f3, f4, f5, f6, f7⟩
+              obtain ⟨c', hrun, t1, t2, t3, t4, t5, t6⟩ := tick_tail_exists bR bM eR eM r2 now
+              exact ⟨c', .heldDeferredRelease hw_p hr_p hhold hpend, hrun, ready, r2,
+                f1, f2, f3, f4, f5, f6, f7, t1, t2, t3, t4, t5, t6⟩
+          simp only [hmark, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
           obtain ⟨m2, hm2, hm2_def⟩ := refresh_cold_mask_spec bR bM eR eM
             { s1 with
               incarnation.timers := { s1.incarnation.timers with retransmit := seq.FAR },
+              incarnation.retrans := { s1.incarnation.retrans with first_handoff := conn.FirstHandoff.None },
               incarnation.ecn := { s1.incarnation.ecn with timer_hold := false } }
           have hcms2 := refresh_cold_mask_sound bR bM eR eM
             { s1 with
               incarnation.timers := { s1.incarnation.timers with retransmit := seq.FAR },
+              incarnation.retrans := { s1.incarnation.retrans with first_handoff := conn.FirstHandoff.None },
               incarnation.ecn := { s1.incarnation.ecn with timer_hold := false } } m2 hm2
-          rw [hm2, bind_ok]
+          rw [hm2, bind_ok, reached_spec, bind_ok]
+          simp only [bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok]
           set s2 : conn.Conn B E := { ({ s1 with
               incarnation.timers := { s1.incarnation.timers with retransmit := seq.FAR },
+              incarnation.retrans := { s1.incarnation.retrans with first_handoff := conn.FirstHandoff.None },
               incarnation.ecn := { s1.incarnation.ecn with timer_hold := false } } : conn.Conn B E) with
             incarnation.cold_mask := m2 } with hs2def
+          have hs2_rtr : s2.incarnation.retrans = c.incarnation.retrans := by
+            show ({ s1.incarnation.retrans with first_handoff := conn.FirstHandoff.None } :
+              conn.RetransLimits) = c.incarnation.retrans
+            rw [← hs1_rtr, ← hmark]
           have hst2 : s2.incarnation.state = c.incarnation.state := hs1_st
           have hdef2 : (s2.cold_mask &&& conn.COLD_DEFERRED) = (c.cold_mask &&& conn.COLD_DEFERRED) :=
             hm2_def.trans (congrArg (· &&& conn.COLD_DEFERRED) hs1_cm)
@@ -1987,14 +2178,14 @@ theorem tick_syn_spec {B E : Type}
             congrArg conn.Settings.user_timeout_ms hs1_set, hs1_ko, hs1_pu, hs1_pa, hs1_lh, hs1_os,
             congrArg conn.Settings.tos hs1_set, congrArg conn.Settings.hop_limit hs1_set, hs1_ch,
             congrArg conn.Settings.offer_timestamps hs1_set,
-            congrArg conn.RetransLimits.r2_syn_ms hs1_rtr, congrArg conn.RetransLimits.una_since hs1_rtr,
-            congrArg conn.RetransLimits.probe_since hs1_rtr,
+            congrArg conn.RetransLimits.r2_syn_ms hs2_rtr, congrArg conn.RetransLimits.una_since hs2_rtr,
+            congrArg conn.RetransLimits.probe_since hs2_rtr,
             (by show s1.incarnation.ecn.enabled = c.incarnation.ecn.enabled; rw [hs1_ecn]),
             (by show s1.incarnation.ecn.ece_owed = c.incarnation.ecn.ece_owed; rw [hs1_ecn]),
             congrArg conn.Reports.close hs1_rep, congrArg conn.Reports.urgent hs1_rep,
             congrArg conn.Reports.urgent_remaining hs1_rep, congrArg conn.Reports.icmp hs1_rep,
             (fun _ => ⟨hs1_rtt, hs1_cg, hs1_cc, congrArg conn.Sending.next hs1_send, hs1_rsd, hs1_karn, hs1_sack,
-              hs1_rtr, hs1_rep,
+              hs2_rtr, hs1_rep,
               (by show s1.incarnation.ecn.cwr_owed = c.incarnation.ecn.cwr_owed; rw [hs1_ecn]),
               (by show s1.incarnation.ecn.reduced_until = c.incarnation.ecn.reduced_until; rw [hs1_ecn]),
               hret_y, hret_n⟩),
