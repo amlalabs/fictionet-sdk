@@ -1062,6 +1062,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopTimersRowEmitInputs
 @[default_target] lean_lib TcpLayerTopPhases
 @[default_target] lean_lib TcpLayerTopAssemblyDischarges
+@[default_target] lean_lib TcpLayerTopChallengeWire
 
 @[default_target]
 lean_lib TcpLayerTopTimersTickRecordInputs
