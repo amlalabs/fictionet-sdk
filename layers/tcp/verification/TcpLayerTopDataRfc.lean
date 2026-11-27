@@ -472,32 +472,7 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
     exact ⟨k, hik, by rw [reactionEnd_snoc_nonReaction tr e j hltj hnr]; exact hkre,
       t, r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
   -- 11. R1Ok
-  · intro i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid
-    obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (isDataUserEntry_not_sent he z n)
-    have hlti : i < tr.length := by omega
-    rw [getElem?_snoc_lt hlti] at hi
-    rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss1
-    rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss2 hreach hpa ⊢
-    have hmid' : ∀ k, i < k → k < j → ∀ w o, tr[k]? = some (.sent w o) →
-        streamSend a (proj (tr.take k)) w.seg = true → occupies w.seg y = false := by
-      intro k hk1 hk2 w o hk hssk
-      exact hmid k hk1 hk2 w o (by rw [getElem?_snoc_lt (by omega)]; exact hk)
-        (by rw [take_snoc_of_le (by omega)]; exact hssk)
-    obtain ⟨⟨k1, t1, hk1a, hk1b, hk1⟩, hrep⟩ := hR1 i j x m z n y hij hi hj' hss1 hocc1 hss2 hocc2 hreach hpa hmid'
-    refine ⟨⟨k1, t1, hk1a, hk1b, by rw [getElem?_snoc_lt (by omega)]; exact hk1⟩, fun hron => ?_⟩
-    obtain ⟨k2, t2, h2s, h2r, hk2⟩ := hrep hron
-    have hk2lt : k2 < tr.length := by have := h2s.1; omega
-    refine ⟨k2, t2, ⟨h2s.1, ?_, ?_⟩, by rw [take_snoc_of_le (by omega : k2 ≤ tr.length)]; exact h2r,
-      by rw [getElem?_snoc_lt hk2lt]; exact hk2⟩
-    · intro l hkl hlj
-      rw [take_snoc_of_le (by omega : l ≤ tr.length),
-        take_snoc_of_le (by omega : j ≤ tr.length)]
-      exact h2s.2.1 l hkl hlj
-    · intro l r m hkl hlj hl ha hp
-      rw [getElem?_snoc_lt (by omega)] at hl
-      rw [take_snoc_of_le (by omega : l ≤ tr.length),
-        take_snoc_of_le (by omega : l + 1 ≤ tr.length)]
-      exact h2s.2.2 l r m hkl hlj hl ha hp
+  · exact r1Ok_snoc_nonSend cfg a tr e (isDataUserEntry_not_sent he) hR1
   -- 12. R2Ok
   · refine ⟨?_, ?_⟩
     · intro j z n hj hss y hocc hout r2 hr2

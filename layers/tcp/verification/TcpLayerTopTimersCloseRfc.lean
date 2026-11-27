@@ -529,19 +529,11 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
       refine ⟨⟨k1, t1, h1a, h1b, by rwa [List.getElem?_append_left (by omega)]⟩, fun hron => ?_⟩
       rw [List.take_append_of_le_length (by omega)] at hron
       obtain ⟨k2, t2, h2s, h2r, hk2⟩ := hrep hron
-      have hk2lt : k2 < tr.length := by have := h2s.1; omega
-      refine ⟨k2, t2, ⟨h2s.1, ?_, ?_⟩,
-        by rw [List.take_append_of_le_length (by omega : k2 ≤ tr.length)]; exact h2r,
+      have hk2lt : k2 < tr.length := Nat.lt_trans (h2s.elim (·.1) (·.1)) hjlt
+      exact ⟨k2, t2, sameR1Stall_of_take_eq a tr (tr ++ es) y k2 j
+        (List.take_append_of_le_length (Nat.le_of_lt hjlt)).symm h2s,
+        by rwa [List.take_append_of_le_length (Nat.le_of_lt hk2lt)],
         by rwa [List.getElem?_append_left hk2lt]⟩
-      · intro l hkl hlj
-        rw [List.take_append_of_le_length (by omega : l ≤ tr.length),
-          List.take_append_of_le_length (by omega : j ≤ tr.length)]
-        exact h2s.2.1 l hkl hlj
-      · intro l r m' hkl hlj hl ha hp
-        rw [List.getElem?_append_left (by omega)] at hl
-        rw [List.take_append_of_le_length (by omega : l ≤ tr.length),
-          List.take_append_of_le_length (by omega : l + 1 ≤ tr.length)]
-        exact h2s.2.2 l r m' hkl hlj hl ha hp
     -- R2Ok
     · refine ⟨fun j z n hj hss y hocc hout r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
       · have hjlt := lt_of_getElem?_append_ne hj (fun w hw => hne_sent w hw z n)

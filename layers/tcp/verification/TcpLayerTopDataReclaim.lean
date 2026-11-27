@@ -325,15 +325,9 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
       obtain ⟨⟨k1, t1, hk1a, hk1b, hk1⟩, hrep⟩ := hR1 i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid'
       refine ⟨⟨k1, t1, hk1a, hk1b, by rw [getElem?_snoc_lt (by omega)]; exact hk1⟩, fun hron => ?_⟩
       obtain ⟨k2, t2, hk2a, hk2b, hk2⟩ := hrep hron
-      have hltk2 : k2 < tr.length := Nat.lt_trans hk2a.1 hltj
-      have hss_snoc : sameStall a (tr ++ [e]) y k2 j := by
-        obtain ⟨hk2j, h1, h2⟩ := hk2a
-        refine ⟨hk2j, fun l hl1 hl2 => ?_, fun l r m' hl1 hl2 hl hack hact => ?_⟩
-        · rw [take_snoc_of_le (by omega), take_snoc_of_le (Nat.le_of_lt hltj)]
-          exact h1 l hl1 hl2
-        · rw [getElem?_snoc_lt (by omega)] at hl
-          rw [take_snoc_of_le (by omega), take_snoc_of_le (by omega)]
-          exact h2 l r m' hl1 hl2 hl hack hact
+      have hltk2 : k2 < tr.length := Nat.lt_trans (hk2a.elim (·.1) (·.1)) hltj
+      have hss_snoc := sameR1Stall_of_take_eq a tr (tr ++ [e]) y k2 j
+        (take_snoc_of_le (Nat.le_of_lt hltj)).symm hk2a
       exact ⟨k2, t2, hss_snoc, by rw [take_snoc_of_le (Nat.le_of_lt hltk2)]; exact hk2b,
         by rw [getElem?_snoc_lt hltk2]; exact hk2⟩
     · by_cases heqj : j = tr.length

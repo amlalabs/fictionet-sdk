@@ -471,34 +471,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [hre_rx r m' hjlt hj], tk, rv, by rwa [List.getElem?_append_left hklt]⟩
     -- R1Ok
-    · intro i j y n z o u hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid
-      have hjlt := lt_of_getElem?_snoc_ne hj (hne_sent z o)
-      have hilt : i < tr.length := by omega
-      rw [List.getElem?_append_left hilt] at hi; rw [List.getElem?_append_left hjlt] at hj
-      rw [List.take_append_of_le_length (by omega)] at hss1
-      rw [List.take_append_of_le_length (by omega)] at hss2 hreach hpa
-      have hmid' : ∀ k, i < k → k < j → ∀ w p0, tr[k]? = some (.sent w p0) →
-          streamSend a (proj (tr.take k)) w.seg = true → occupies w.seg u = false :=
-        fun k hik hkj w p0 hk hsw =>
-          hmid k hik hkj w p0 (by rwa [List.getElem?_append_left (by omega)])
-            (by rwa [List.take_append_of_le_length (by omega)])
-      obtain ⟨⟨k1, t1, h1a, h1b, hk1⟩, hrep⟩ := hR1 i j y n z o u hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid'
-      refine ⟨⟨k1, t1, h1a, h1b, by rwa [List.getElem?_append_left (by omega)]⟩, fun hron => ?_⟩
-      rw [List.take_append_of_le_length (by omega)] at hron
-      obtain ⟨k2, t2, h2s, h2r, hk2⟩ := hrep hron
-      have hk2lt : k2 < tr.length := by have := h2s.1; omega
-      refine ⟨k2, t2, ⟨h2s.1, ?_, ?_⟩,
-        by rw [List.take_append_of_le_length (by omega : k2 ≤ tr.length)]; exact h2r,
-        by rwa [List.getElem?_append_left hk2lt]⟩
-      · intro l hkl hlj
-        rw [List.take_append_of_le_length (by omega : l ≤ tr.length),
-          List.take_append_of_le_length (by omega : j ≤ tr.length)]
-        exact h2s.2.1 l hkl hlj
-      · intro l r m hkl hlj hl ha hp
-        rw [List.getElem?_append_left (by omega)] at hl
-        rw [List.take_append_of_le_length (by omega : l ≤ tr.length),
-          List.take_append_of_le_length (by omega : l + 1 ≤ tr.length)]
-        exact h2s.2.2 l r m hkl hlj hl ha hp
+    · exact r1Ok_snoc_nonSend cfg a tr e (hne_sent) hR1
     -- R2Ok
     · refine ⟨fun j z n hj hss y hocc hout r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
       · have hjlt := lt_of_getElem?_snoc_ne hj (hne_sent z n)
