@@ -1141,7 +1141,16 @@ structure RowMatchesInc {Bf Rn : Type}
           match e' with | .timerExpired _ => False | _ => True) →
         row.ecn.timer_hold = true ∧
         (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed tr i ≤
-          (row.timers.retransmit.val : Rat))
+          (row.timers.retransmit.val : Rat)) ∧
+    ((row.send.una.val < row.ecn.reduced_until.val ∨
+        row.send.max.val ≤ row.ecn.reduced_until.val) →
+      ∃ off, lastReductionOffset inc.agreed (entries inc.log) = some off ∧
+        (row.send.una.val < row.ecn.reduced_until.val →
+          sentNew inc.agreed (entries inc.log) ≤ off ∨
+          ackedStreamOffset inc.agreed inc.proto +
+            (row.ecn.reduced_until.val - row.send.una.val) ≤ off) ∧
+        (row.send.max.val ≤ row.ecn.reduced_until.val →
+          sentNew inc.agreed (entries inc.log) ≤ off))
   owed_sync         : HasFourTuple row.state →
     ∀ r ∈ TcpProtoSpec.owedReplies inc.agreed inc.proto,
       (∃ n, r = .ack n ∧ row.ack_owed = true ∧ le32 n (UInt32.ofNat row.recv.next.val) = true) ∨
