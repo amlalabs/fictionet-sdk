@@ -168,6 +168,8 @@ section 5.4), with what is owed and the send times the timing rules read. -/
 structure NdState where
   /-- The Neighbor Cache. -/
   cache : Ip6 → Option Entry
+  /-- Expiry time of a neighbor's address resolution failure cooldown. -/
+  failedUntil : Ip6 → Option Nat := fun _ => none
   /-- When each entry's timer was set (`Host.TimerAfter`). -/
   since : Ip6 → Nat
   /-- Solicitations sent for each entry in its present state. -/
@@ -333,6 +335,16 @@ def NdState.setEntry (n : NdState) (t : Nat) (a : Ip6) (e : Option Entry) (confi
     owedNs := n.owedNs.filter fun p =>
       if p.1 = a then (p.2 == .multicastNs && keepM) || (p.2 == .unicastNs && keepU) else true }
 
+/-- An accepted receive or confirmation can replace a retained failure row. -/
+def NdState.setObservedEntry (n : NdState) (t : Nat) (a : Ip6) (e : Option Entry)
+    (confirmed : Bool) : NdState :=
+  { n.setEntry t a e confirmed with
+    failedUntil := fun x => if x = a then none else n.failedUntil x }
+
+/-- A failed resolution still suppresses a new request at clock `t`. -/
+def NdState.CoolingDown (n : NdState) (a : Ip6) (t : Nat) : Prop :=
+  ∃ expiry, n.failedUntil a = some expiry ∧ t < expiry
+
 /-- Append upward reports to `owedUp`, dropping excess when optional capacity
 `cap` is reached (`none` = unbounded). -/
 def pushOwedUp (cap : Option Nat) (owed extra : List Up) : List Up :=
@@ -379,6 +391,23 @@ def NdState.act (n : NdState) (a : Ip6) (acts : List Action) (cap : Option Nat :
     owedUp := pushOwedUp cap n.owedUp
       (if unreach then [Up.unreachable a.toList] else []) }
 
+/-- Apply the result of a neighbor timer. A terminal completion takes place
+when its unreachable notice can be queued with the other reports. -/
+def NdState.applyNud (n : NdState) (cap : Option Nat) (t : Nat) (a : Ip6) (ev : Event) :
+    NdState :=
+  let result := nudStep (n.cache a) ev
+  let failed := result.2.contains .addressUnreachable
+  if failed && cap.any (· ≤ n.owedUp.length) then n
+  else
+    let updated := (n.setEntry t a result.1 false).act a result.2 cap
+    let timed := match ev with
+      | .retransTimeout _ => { updated with since := fun x => if x = a then t else updated.since x }
+      | _ => updated
+    if failed then
+      { timed with failedUntil := fun x =>
+          if x = a then some (min (2 ^ 64 - 2) (t + 3000)) else timed.failedUntil x }
+    else timed
+
 /-- The tentative address `a`'s test becomes `d`. -/
 def NdState.setTest (n : NdState) (a : Ip6) (d : Dad) : NdState :=
   { n with own := n.own.map fun o =>
@@ -403,6 +432,7 @@ def NdState.Ends (c : Config) (n : NdState) (a : Ip6) (v : DadVerdict) (n' : NdS
       owedNa := if dis then [] else n.owedNa
       owedNs := if dis then [] else n.owedNs
       cache := if dis then (fun _ => none) else n.cache
+      failedUntil := if dis then (fun _ => none) else n.failedUntil
       ipv6Disabled := dis }
 
 /-- What an accepted Neighbor Discovery message does at `t`, with the
@@ -432,7 +462,7 @@ def Accepts (c : Config) (n : NdState) (t : Nat) (ip : IpFields) (icmp : Bytes) 
       | v => (n.setTest target r.1).Ends c target v n'
     | none =>
       if n.assigned target then
-        n' = { (n.setEntry t ip.src (nsLearn ip.src (slla os) (n.cache ip.src)) false) with
+        n' = { (n.setObservedEntry t ip.src (nsLearn ip.src (slla os) (n.cache ip.src)) false) with
           owedNa := n.owedNa ++ [⟨t, ip, icmp, target⟩] }
       else n' = n
   | .na router solicited override target, os, n' =>
@@ -441,7 +471,7 @@ def Accepts (c : Config) (n : NdState) (t : Nat) (ip : IpFields) (icmp : Bytes) 
     | none =>
       if n.assigned target then n' = n else
       let r := naUpdate router solicited override (tlla os) (n.cache target)
-      n' = ((n.setEntry t target r.1
+      n' = ((n.setObservedEntry t target r.1
         (solicited && r.1.any (·.reach == .reachable))).act target r.2)
   /-
   `retransChangedAt` (the slack anchor of every RetransTimer deadline in
@@ -465,7 +495,7 @@ def Accepts (c : Config) (n : NdState) (t : Nat) (ip : IpFields) (icmp : Bytes) 
         else reachable.getD 0)) sample ∧
       vars' = raVariables n.vars (hop.getD 0) (reachable.getD 0) (retrans.getD 0) (mtus os)
         maxEthernetMtu sample ∧
-      let n1 := n.setEntry t ip.src (raLearn (slla os) (n.cache ip.src)) false
+      let n1 := n.setObservedEntry t ip.src (raLearn (slla os) (n.cache ip.src)) false
       let deadline := routerUpdate t lifetime (n.routers ip.src)
       n' = { n1 with
         vars := vars'
@@ -476,7 +506,7 @@ def Accepts (c : Config) (n : NdState) (t : Nat) (ip : IpFields) (icmp : Bytes) 
         owedUp := pushOwedUp c.maxOwedUp n.owedUp
           (if vars'.parameters = n.vars.parameters then [] else [Up.parameters vars'.parameters]) }
   | .redirect target destination, os, n' =>
-    n' = { (n.setEntry t target (redirectLearn target destination (tlla os) (n.cache target))
+    n' = { (n.setObservedEntry t target (redirectLearn target destination (tlla os) (n.cache target))
         false) with dest := n.dest.redirect destination target }
   | .rs, _, n' => n' = n
 
@@ -654,8 +684,9 @@ def SendRefusable (arpTimeout : Nat) (q : State) (nextHop : List UInt8) (bytes :
       ((match q.nd.cache hop with
         | some en => en.reach = .incomplete
         | none => true) ∧
-       (¬ ∃ a, q.nd.assigned a = true) ∧
-       (¬ ∃ o ∈ q.nd.own, ∃ d, o.status = .tentative d))))
+       (((¬ ∃ a, q.nd.assigned a = true) ∧
+         (¬ ∃ o ∈ q.nd.own, ∃ d, o.status = .tentative d)) ∨
+        (q.nd.cache hop = none ∧ q.nd.CoolingDown hop q.arp.clock)))))
 
 /-- The state at a timed event at `t`: the clock moved to `t`. -/
 def State.at (q : State) (t : Nat) : State := { q with arp := { q.arp with clock := t } }
@@ -1030,14 +1061,10 @@ def Step (c : Config) (q : State) : Ev → State → Prop
           (a, .multicastNs) ∉ q.nd.owedNs ∧ (a, .unicastNs) ∉ q.nd.owedNs)) ∧
       TimerAfter q.nd.vars.reachableTime q.nd.vars.retransTimer (q.nd.since a) ev t ∧
       ∃ m, missedAt c q.nd t m ∧
-      let r := nudStep (q.nd.cache a) ev
-      let n1 := (q.nd.setEntry t a r.1 false).act a r.2 c.maxOwedUp
-      let n2 := match ev with
-        | .retransTimeout _ => { n1 with since := fun x => if x = a then t else n1.since x }
-        | _ => n1
-      q' = { q.at t with nd := { n2 with missedDeadline := m } }
+      q' = { q.at t with nd := { q.nd.applyNud c.maxOwedUp t a ev with missedDeadline := m } }
   | .resolve t a, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
-      q.nd.cache a = none ∧ isUnspecified a = false ∧ isLoopback a = false ∧ isMulticast a = false ∧
+      q.nd.cache a = none ∧ ¬ q.nd.CoolingDown a t ∧
+      isUnspecified a = false ∧ isLoopback a = false ∧ isMulticast a = false ∧
       ∃ m, missedAt c q.nd t m ∧
       let r := nudStep none (.send (q.nd.routers a).isSome)
       q' = { q.at t with nd := { (q.nd.setEntry t a r.1 false).act a r.2 with missedDeadline := m } }
@@ -1166,7 +1193,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       ∃ m, missedAt c q.nd t m ∧
       ((∃ a : Ip6, a.toList = cf.neighbor ∧
         let r := nudStep (q.nd.cache a) (Confirm.event cf)
-        q' = { q.at t with nd := { (q.nd.setEntry t a r.1 (r.1.any (·.reach == .reachable))).act a r.2 with missedDeadline := m } }) ∨
+        q' = { q.at t with nd := { (q.nd.setObservedEntry t a r.1 (r.1.any (·.reach == .reachable))).act a r.2 with missedDeadline := m } }) ∨
        ((¬ ∃ a : Ip6, a.toList = cf.neighbor) ∧ q' = { q.at t with nd := { q.nd with missedDeadline := m } }))
   | .queryReport a rep, q' => rep = q.reportOf a ∧ q' = q
   | .queryParameters p, q' => p = q.nd.vars.parameters ∧ q' = q
@@ -1459,7 +1486,7 @@ def nsOptions : List Option' := [interpret yLinkOpt]
 
 /-- X after accepting it: Y's entry learned, the advertisement owed. -/
 def n1 : NdState :=
-  { (n0.setEntry 0 nsIp.src (nsLearn nsIp.src (slla nsOptions) (n0.cache nsIp.src)) false) with
+  { (n0.setObservedEntry 0 nsIp.src (nsLearn nsIp.src (slla nsOptions) (n0.cache nsIp.src)) false) with
     owedNa := [⟨0, nsIp, nsWire, xLl⟩] }
 
 theorem rx_x : n0.rx 0 = receiverX := by
@@ -1505,12 +1532,12 @@ theorem sender_x : n1.sender x = senderX := by
   have ha : (fun a => n1.assigned a = true) = (fun a => a = xLl) := by
     funext a
     apply propext
-    simp only [NdState.assigned, n1, n0, NdState.setEntry, xOwn, List.any_cons, List.any_nil,
+    simp only [NdState.assigned, n1, n0, NdState.setObservedEntry, NdState.setEntry, xOwn, List.any_cons, List.any_nil,
       Bool.or_false, Bool.and_true, beq_iff_eq]
     exact eq_comm
   have ht : (fun a => n1.tentative a = true) = (fun _ => False) := by
     funext a
-    simp [NdState.tentative, NdState.test, n1, n0, NdState.setEntry, xOwn]
+    simp [NdState.tentative, NdState.test, n1, n0, NdState.setObservedEntry, NdState.setEntry, xOwn]
   show Sender.mk _ (fun a => n1.assigned a = true) _ _ _ _ (fun a => n1.tentative a = true) _ _ = _
   rw [ha, ht]
   rfl
@@ -1533,48 +1560,48 @@ theorem step_na : Step x ⟨⟨[], [], [], 0, none⟩, x.station.st.addrs, [], n
     (.na 1 ⟨0, nsIp, nsWire, xLl⟩ reply [xLinkOpt] naIp naWire naFrame (Model.frame naFrame)) answered := by
   have hnot_od : ¬ n1.Overdue x 1 := by
     rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, hor⟩ | ⟨a, act, h, -⟩ | ⟨s, hs, hany, -, -⟩ | ⟨a, d, h, -⟩⟩
-    · simp [n1, n0, NdState.setEntry, NdState.test, xOwn] at h
-    · simp only [n1, NdState.setEntry] at h
+    · simp [n1, n0, NdState.setObservedEntry, NdState.setEntry, NdState.test, xOwn] at h
+    · simp only [n1, NdState.setObservedEntry, NdState.setEntry] at h
       split at h
       · have hv : nsLearn nsIp.src (slla nsOptions) (n0.cache nsIp.src) =
             some ⟨.stale, some Link.HostModel.yMac, false⟩ := by decide +kernel
         rw [hv] at h; cases h; rcases hor with ⟨hc, -⟩ | ⟨hc | hc, -⟩ <;> cases hc
       · simp [n0, State.initial] at h
-    · simp [n1, n0, NdState.setEntry, State.initial] at h
-    · simp [n1, n0, NdState.setEntry, xOwn] at hany
-    · simp [n1, n0, NdState.setEntry, State.initial] at h
+    · simp [n1, n0, NdState.setObservedEntry, NdState.setEntry, State.initial] at h
+    · simp [n1, n0, NdState.setObservedEntry, NdState.setEntry, xOwn] at hany
+    · simp [n1, n0, NdState.setObservedEntry, NdState.setEntry, State.initial] at h
   refine ⟨by decide, rfl, rfl, [], [], false, rfl, ?_, ?_, na_in_ethernet, rfl, ?_, by decide, rfl⟩
   · simp only [missedAt, hnot_od, or_false]
-    simp [n1, n0, NdState.setEntry, State.initial]
+    simp [n1, n0, NdState.setObservedEntry, NdState.setEntry, State.initial]
   · refine ⟨id, Function.injective_id, fun i => ?_⟩
     fin_cases i
     refine ⟨by decide, ?_, false, ?_⟩
-    · intro h; exact absurd h (by simp [n1, n0, NdState.setEntry, xOwn])
-    · simp only [n1, n0, NdState.setEntry, xOwn, List.any_cons, List.any_nil, Bool.or_false]
+    · intro h; exact absurd h (by simp [n1, n0, NdState.setObservedEntry, NdState.setEntry, xOwn])
+    · simp only [n1, n0, NdState.setObservedEntry, NdState.setEntry, xOwn, List.any_cons, List.any_nil, Bool.or_false]
       decide +kernel
   · intro _
     have hdst : naIp.dst = nsIp.src := rfl
     have hv : nsLearn nsIp.src (slla nsOptions) (n0.cache nsIp.src) =
         some ⟨.stale, some Link.HostModel.yMac, false⟩ := by decide +kernel
     refine ⟨⟨.stale, some Link.HostModel.yMac, false⟩, Link.HostModel.yMac, ?_, by decide, rfl, rfl⟩
-    simp only [n1, NdState.setEntry, hdst, ↓reduceIte, hv]
+    simp only [n1, NdState.setObservedEntry, NdState.setEntry, hdst, ↓reduceIte, hv]
 
 /-- Once it went, nothing is owed: the log is finished. -/
 theorem answered_done : Done x answered := by
   refine ⟨⟨rfl, fun _ h => by cases h⟩, rfl, rfl, fun _ => ⟨rfl, rfl, ?_, ?_, ?_, ?_⟩⟩
   · intro o h d
-    simp only [answered, State.at, n1, n0, NdState.setEntry, List.mem_singleton] at h
+    simp only [answered, State.at, n1, n0, NdState.setObservedEntry, NdState.setEntry, List.mem_singleton] at h
     subst h; simp [xOwn]
   · intro a en h
     have hv : nsLearn nsIp.src (slla nsOptions) (n0.cache nsIp.src) =
         some ⟨.stale, some (macAt Link.HostModel.yMac.toList 0), false⟩ := by decide +kernel
-    simp only [answered, State.at, n1, NdState.setEntry] at h
+    simp only [answered, State.at, n1, NdState.setObservedEntry, NdState.setEntry] at h
     split at h
     · rw [hv] at h; cases h; exact Or.inr rfl
     · cases h
   · intro a
-    simp [answered, State.at, n1, NdState.setEntry, n0, State.initial]
-  · simp only [answered, State.at, n1, NdState.setEntry, n0]
+    simp [answered, State.at, n1, NdState.setObservedEntry, NdState.setEntry, n0, State.initial]
+  · simp only [answered, State.at, n1, NdState.setObservedEntry, NdState.setEntry, n0]
     exact ⟨by decide, by decide⟩
 
 /-! ### Capacity limits, unsupported lifetimes, and bare IP pass-through -/

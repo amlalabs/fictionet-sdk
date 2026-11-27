@@ -97,6 +97,110 @@ theorem incomplete_retrans_allowed :
     by simp [withEntry, State.initial]⟩), by simp [TimerAfter, withEntry, State.initial, Checks.x],
     m, hm, rfl⟩
 
+private def ndBeforeExhaustion : State :=
+  let q := withEntry .incomplete
+  { q with nd := { q.nd with
+      own := [Checks.xOwn]
+      since := fun a => if a = yLl then 2000 else 0
+      sent := fun a => if a = yLl then 3 else 0 } }
+
+private def ndAfterExhaustion (missed : Bool) : State :=
+  { ndBeforeExhaustion.at 3000 with nd :=
+      { ndBeforeExhaustion.nd.applyNud Checks.x.maxOwedUp 3000 yLl (.retransTimeout 3) with
+        missedDeadline := missed } }
+
+private theorem nd_exhaustion_facts (missed : Bool) :
+    (ndAfterExhaustion missed).nd.cache yLl = none ∧
+    (ndAfterExhaustion missed).nd.failedUntil yLl = some 6000 ∧
+    (ndAfterExhaustion missed).nd.owedUp = [.unreachable yLl.toList] ∧
+    (ndAfterExhaustion missed).nd.assigned xLl = true := by
+  simp [ndAfterExhaustion, ndBeforeExhaustion, withEntry, NdState.applyNud, nudStep, maxMulticastSolicit,
+    Checks.x, State.initial, NdState.setEntry, NdState.act, pushOwedUp, NdState.assigned,
+    Checks.xOwn]
+
+/-- An exhausted IPv6 resolution queues a notice and refuses sends during
+its cooldown while the local source remains assigned. -/
+theorem nd_exhaustion_starts_cooldown :
+    ∃ q', Step Checks.x ndBeforeExhaustion (.nud 3000 yLl (.retransTimeout 3)) q' ∧
+      q'.nd.owedUp = [.unreachable yLl.toList] ∧ q'.nd.assigned xLl = true ∧
+      Step Checks.x q' (.sendRefused yLl.toList 64 .localNetwork) q' := by
+  obtain ⟨missed, clock⟩ := exists_missedAt Checks.x ndBeforeExhaustion.nd 3000
+  obtain ⟨cache, deadline, reports, source⟩ := nd_exhaustion_facts missed
+  refine ⟨ndAfterExhaustion missed, ?_, reports, source, ?_⟩
+  · refine ⟨Nat.zero_le _, Or.inr (Or.inr ⟨?_, ?_, ?_, ?_⟩), ?_, missed, clock, rfl⟩
+    all_goals simp [ndBeforeExhaustion, withEntry, State.initial, TimerAfter, Checks.x]
+  · refine ⟨Or.inr (Or.inr (Or.inr ⟨rfl, yLl, rfl, by decide +kernel, ?_⟩)), rfl⟩
+    refine Or.inr (Or.inr ⟨by simp [cache], Or.inr ⟨cache, 6000, deadline, ?_⟩⟩)
+    change 3000 < 6000
+    decide
+
+private theorem nd_refusal_requires_cooldown (q : State) (source : q.nd.assigned xLl = true)
+    (enabled : q.nd.ipv6Disabled = false)
+    (notCooling : ¬ q.nd.CoolingDown yLl q.arp.clock) :
+    ¬ SendRefusable Checks.x.station.timeout q yLl.toList 64 .localNetwork := by
+  rintro (⟨impossible, _⟩ | ⟨_, length, _⟩ | ⟨_, _, disabled⟩ | ⟨_, hop, eq, _, noSend⟩)
+  · cases impossible
+  · have size : yLl.toList.length = 16 := by simp
+    omega
+  · rw [enabled] at disabled
+    cases disabled
+  · have hopEq : hop = yLl := Vector.toList_inj.mp eq
+    subst hop
+    rcases noSend with unspecified | loopback | ⟨_, missing | failed⟩
+    · exact (by decide +kernel : yLl ≠ Link.Nd.unspecified) unspecified
+    · exact (by decide +kernel : yLl ≠ Link.Nd.loopback) loopback
+    · exact missing.1 ⟨xLl, source⟩
+    · exact notCooling failed.2
+
+/-- The deadline stops justifying refusal at expiry, and no new request is
+admitted while the deadline is live. -/
+theorem nd_cooldown_expires (missed : Bool) :
+    (∀ q', ¬ Step Checks.x (ndAfterExhaustion missed) (.resolve 5999 yLl) q') ∧
+    ¬ SendRefusable Checks.x.station.timeout ((ndAfterExhaustion missed).at 6000)
+      yLl.toList 64 .localNetwork := by
+  obtain ⟨-, deadline, -, assigned⟩ := nd_exhaustion_facts missed
+  refine ⟨?_, nd_refusal_requires_cooldown _ assigned rfl ?_⟩
+  · intro q' step
+    exact step.2.2.2.2.1 ⟨6000, deadline, by decide⟩
+  · rintro ⟨expiry, date, later⟩
+    change (ndAfterExhaustion missed).nd.failedUntil yLl = some expiry at date
+    rw [deadline] at date
+    obtain rfl := Option.some.inj date
+    exact (Nat.lt_irrefl 6000) later
+
+/-- A full queue preserves the pending entry and starts no failure cooldown. -/
+theorem nd_exhaustion_waits_for_a_notice_slot :
+    let n := { ndBeforeExhaustion.nd with
+      owedUp := List.replicate 16 (.report (.assigned xLl.toList)) }
+    n.applyNud (some 16) 3000 yLl (.retransTimeout 3) = n := by
+  dsimp only
+  simp [ndBeforeExhaustion, withEntry, NdState.applyNud, nudStep, maxMulticastSolicit, State.initial]
+
+/-- A real upper confirmation clears the retained failure exactly for its
+neighbor and ends the refusal even before the deadline. -/
+theorem nd_confirmation_clears_cooldown (missed : Bool) :
+    ∃ q', Step Checks.x (ndAfterExhaustion missed) (.confirm 3001 ⟨yLl.toList⟩) q' ∧
+      q'.nd.failedUntil yLl = none ∧
+      ¬ SendRefusable Checks.x.station.timeout q' yLl.toList 64 .localNetwork := by
+  let q := ndAfterExhaustion missed
+  obtain ⟨cache, _, _, assigned⟩ := nd_exhaustion_facts missed
+  obtain ⟨m, hm⟩ := exists_missedAt Checks.x q.nd 3001
+  let q' := { q.at 3001 with nd :=
+    { (q.nd.setObservedEntry 3001 yLl none false).act yLl [] with missedDeadline := m } }
+  have cleared : q'.nd.failedUntil yLl = none := by
+    simp [q', NdState.setObservedEntry, NdState.act]
+  refine ⟨q', ⟨by change 3000 ≤ 3001; decide, m, hm, Or.inl ⟨yLl, rfl, ?_⟩⟩, cleared, ?_⟩
+  · simp [q', q, cache, Confirm.event, nudStep]
+  · apply nd_refusal_requires_cooldown q' assigned rfl
+    rintro ⟨expiry, date, -⟩
+    rw [cleared] at date
+    cases date
+
+#print axioms nd_exhaustion_starts_cooldown
+#print axioms nd_cooldown_expires
+#print axioms nd_exhaustion_waits_for_a_notice_slot
+#print axioms nd_confirmation_clears_cooldown
+
 /-- Negative, R4-L2's trace: a DELAY entry's timer cannot be restarted by a
 `retransTimeout` at any time, so `since` stays and the DELAY deadline holds.
 A Neighbor Cache timer is a timer's event: it needs the entry whose timer it
@@ -143,7 +247,7 @@ theorem aged_reachable_timer_stales :
   obtain ⟨m, hm⟩ := exists_missedAt Checks.x (withEntry .reachable).nd 30000
   refine ⟨_, ⟨Nat.zero_le _, Or.inl rfl, ?_, m, hm, rfl⟩, ?_⟩
   · simp [TimerAfter, withEntry, State.initial, Checks.x]
-  · simp [NdState.setEntry, NdState.act, nudStep, withEntry, State.initial, Checks.x]
+  · simp [NdState.applyNud, NdState.setEntry, NdState.act, nudStep, withEntry, State.initial, Checks.x]
 
 /-- Positive: from the STALE entry the timer left, a send moves the entry to
 DELAY. -/
