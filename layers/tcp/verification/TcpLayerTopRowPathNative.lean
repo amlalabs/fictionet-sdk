@@ -269,6 +269,168 @@ theorem RowPathCong.path_decreases_of_smss_cut {Bf Rn : Type}
   unfold fixedHeaderLen at currentFit
   omega
 
+/-- The native learned path write, clamped at the opening limit, represents the RFC path minimum. -/
+theorem RowPathCong.path_min_after_write {Bf Rn : Type}
+    {row after : conn.Conn Bf Rn} {inc : Inc Msg} {room : Nat}
+    (path : RowPathCong row inc) (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait)
+    (write : PathMtuWrite row after room (rowIpHeader row) (rowOptions row))
+    (rb : Usize) (key : Std.Array U8 32#usize) :
+    min after.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) =
+      min (cfgPath rb key (rowIpVersion row) inc.proto) (room - rowIpHeader row) - fixedHeaderLen := by
+  obtain ⟨mss, _, _, _, mssRead, _, _, _, _, _, _, _, shape⟩ := write
+  have written : after.send_cold.path_mss = mss := by rw [shape]
+  rw [written, mssRead]
+  have sync := path.path_sync four live rb key
+  unfold fixedHeaderLen at sync ⊢
+  simp only [Nat.min_def] at sync ⊢
+  split_ifs at sync ⊢ <;> omega
+
+private theorem legacy_feedback_of_reading
+    (e : fictionet_interface_datagrams.Errored (Slice U8))
+    (msg : fictionet_interface_datagrams.IcmpMessage) (a : Agreed) (pre : List Event) (current : Nat)
+    (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
+    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (reading : icmp.reading msg false = ok (.TooBig 0#u32))
+    (ipv4 : (tcpErroredOf e).ipv6 = false)
+    (protocol : (tcpErroredOf e).protocol = 6)
+    (flight : (tcpErroredOf e).seqInFlight a pre = true)
+    (header : 4 ≤ (tcpErroredOf e).originalHeader.length)
+    (lengthPositive : 0 < be16At (tcpErroredOf e).originalHeader 2)
+    (canReduce : 48 < current) :
+    (∃ below, (tcpErroredOf e).pathMtuFeedback a pre current = some (.legacy current below)) ∧
+      (tcpErroredOf e).soft = false := by
+  have length : 8 ≤ (tcpErroredOf e).control.bytes.length := by
+    obtain ⟨header, packet⟩ := bounds
+    have valid : e.start.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.length :=
+      ⟨by omega, by simpa [Slice.length] using packet⟩
+    unfold tcpErroredOf
+    dsimp only
+    rw [ite_eq_left valid]
+    simp only [tcpOcts, List.length_map, List.slice, List.length_take, List.length_drop]
+    exact Nat.le_min.mpr ⟨by omega, by omega⟩
+  have wire : be16At (tcpErroredOf e).control.bytes 6 = 0 :=
+    (icmp_reading_mtu_wire e msg false 0#u32 message bounds reading).symm
+  obtain ⟨observed, observedRun, tags⟩ := errored_message_spec e
+  have same := TcpLayerScoreboard.ok_inj (observedRun.symm.trans message)
+  subst observed
+  obtain ⟨nativeType, nativeCode⟩ := tags ⟨by have := bounds.1; omega, bounds.2⟩
+  obtain ⟨said, nativeRead, _, _, isMtu⟩ := icmp_reading_spec msg false
+  rcases isMtu _ (TcpLayerScoreboard.ok_inj (nativeRead.symm.trans reading)) with
+      ⟨impossible, _⟩ | ⟨_, kind, code⟩
+  · cases impossible
+  have kindEq := nativeType.symm.trans kind
+  have codeEq := nativeCode.symm.trans code
+  constructor
+  · simp [IcmpError.pathMtuFeedback, protocol, length, flight, ipv4, kindEq, codeEq, wire,
+      header, lengthPositive, canReduce, guard, Option.bind]
+  · simp [IcmpError.soft, ipv4, kindEq, codeEq]
+
+/-- Append the selected IPv4 zero-MTU reduction using the actual quote and native plateau write. -/
+theorem legacy_reduction_trace_of_cut {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row after : conn.Conn Bf Rn}
+    {inc : Inc Msg} {net : Network} {tolPpm : Nat} {cfg : EndpointConfig} {reopened : Bool}
+    (rb : Usize) (key : Std.Array U8 32#usize)
+    (matched : RowMatchesInc lwB lwE l nm row inc) (path : RowPathCong row inc)
+    (four : HasFourTuple row.state) (liveRow : row.state ≠ .TimeWait)
+    (establishedRow : established inc.agreed inc.proto = true)
+    (networkRead : network inc.pair = some net)
+    (ipv4Row : quotedNetworkIpv6 row.ends.network = false)
+    (t : Nat) (e : fictionet_interface_datagrams.Errored (Slice U8))
+    (msg : fictionet_interface_datagrams.IcmpMessage) (total ihl : U16)
+    (run : icmp.Conn.path_mtu bR bM eR eM row 0#u32 total ihl = ok after)
+    (cut : after.congestion.mss.val < row.congestion.mss.val)
+    (before : EndpointTraceUntimed (tcpLocalConfigOf rb) key net tolPpm cfg inc.agreed (entries inc.log) reopened)
+    (pending : NoPendingEndpointObligations cfg inc.agreed (entries inc.log) reopened)
+    (time : ∀ entry ∈ entries inc.log, entry.time ≤ t)
+    (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
+    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (reading : icmp.reading msg false = ok (.TooBig 0#u32))
+    (ipv4 : (tcpErroredOf e).ipv6 = false)
+    (protocol : (tcpErroredOf e).protocol = 6)
+    (flight : (tcpErroredOf e).seqInFlight inc.agreed inc.proto = true)
+    (header : 4 ≤ (tcpErroredOf e).originalHeader.length)
+    (totalRead : total.val = be16At (tcpErroredOf e).originalHeader 2)
+    (live : ended inc.proto = false)
+    (reset : awaitingRstClose inc.proto = false)
+    (abort : pendingAbort inc.agreed inc.proto = false)
+    (fin : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false)
+    (tw : timeWait inc.agreed inc.proto = true → t < twAnchor inc.agreed inc.proto + 2 * mslMs) :
+    ∃ reported : U32,
+      icmp.plateau_below (legacyPathMtuInput row total ihl) = ok reported ∧
+      PathMtuWrite row after reported.val 20 (rowOptions row) ∧
+      let appended := entries inc.log ++ [.icmp t (tcpErroredOf e), .wire (.pathMtuReduced t (reported.val - 20))]
+      EndpointTraceUntimed (tcpLocalConfigOf rb) key net tolPpm cfg inc.agreed appended reopened ∧
+      NoPendingEndpointObligations cfg inc.agreed appended reopened := by
+  rcases path_mtu_legacy_plateau bR bM eR eM ipv4Row run with same | ⟨reported, positive, plateau, floor, write⟩
+  · rw [same] at cut
+    exact (Nat.lt_irrefl _ cut).elim
+  have pair := matched.pair_eq four
+  have family : rowIpVersion row = .v4 ∧ rowIpHeader row = 20 ∧ net.version = .v4 := by
+    rw [← pair] at networkRead
+    unfold endsToPair at networkRead
+    cases localFamily : row.ends.network with
+    | V4 _ _ =>
+      simp only [localFamily, network, Option.some.injEq] at networkRead
+      subst net
+      simp [rowIpVersion, rowIpHeader, localFamily, Network.version]
+    | V6 _ _ => simp [quotedNetworkIpv6, localFamily] at ipv4Row
+  have ⟨rowVersion, rowHeader, netVersion⟩ := family
+  have selectedWrite : PathMtuWrite row after reported.val 20 (rowOptions row) := by
+    cases stamps : row.agreed.stamps <;> simpa [rowOptions, stamps] using write
+  have familyWrite : PathMtuWrite row after reported.val (rowIpHeader row) (rowOptions row) := by
+    rw [rowHeader]
+    exact selectedWrite
+  have decrease := RowPathCong.path_decreases_of_smss_cut matched path four liveRow establishedRow
+    familyWrite cut rb key
+  rw [rowVersion, rowHeader] at decrease
+  let current := cfgPath rb key .v4 inc.proto
+  have minLimit : 48 ≤ reported.val - 20 := by omega
+  have canReduce : 48 < current := by omega
+  have lengthPositive : 0 < be16At (tcpErroredOf e).originalHeader 2 := by
+    rw [← totalRead]
+    exact Nat.pos_of_ne_zero (fun h => positive (UScalar.eq_of_val_eq h))
+  have ⟨⟨below, feedback⟩, nonsoft⟩ := legacy_feedback_of_reading e msg inc.agreed inc.proto current
+    message bounds reading ipv4 protocol flight header lengthPositive canReduce
+  have valid := before.2.2.2.2.1
+  have openingLimit : current ≤ 1480 := by
+    have sync := path.path_sync four liveRow rb key
+    rw [rowVersion, cfgPath_nil] at sync
+    have clamped := Nat.min_le_right row.send_cold.path_mss.val (1480 - fixedHeaderLen)
+    rw [sync] at clamped
+    unfold fixedHeaderLen at clamped
+    omega
+  have maxLimit := valid.2.2.2.2.2.1
+  change cfgPath rb key net.version [] ≤ maxSegmentLen net at maxLimit
+  rw [netVersion, cfgPath_nil] at maxLimit
+  change 1480 ≤ maxSegmentLen net at maxLimit
+  have limitBound : reported.val - 20 ≤ maxSegmentLen net := by omega
+  have next := pathMtuReduced_eventOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto t
+    (reported.val - 20) (TcpLayerTopHandshakeReclaim.agreedOk_of_validTraceUntimed valid)
+    live reset abort fin tw ⟨by unfold fixedHeaderLen; omega, limitBound⟩
+  have wire := validTraceUntimed_append_icmp_path_reduction t (reported.val - 20) (tcpErroredOf e) valid
+    (TcpLayerTopHandshakeReclaim.entry_time_le_of_proj time) next
+  have oldPath := before.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.2
+  have appendedPath : IcmpPathMtuOk (tcpLocalConfigOf rb key) inc.agreed
+      (entries inc.log ++ [.icmp t (tcpErroredOf e), .wire (.pathMtuReduced t (reported.val - 20))]) := by
+    apply TcpLayerTopHandshakeIcmpTrace.icmpPathMtuOk_append_icmp oldPath
+    · intro i stamp error found
+      cases i <;> cases found
+    · dsimp only
+      rw [ipv4]
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      change (tcpErroredOf e).pathMtuFeedback inc.agreed (proj (entries inc.log))
+        (pathLimit ((tcpLocalConfigOf rb key).pathVersion .v4) (proj (entries inc.log))) =
+        some (.legacy current below) at feedback
+      rw [feedback]
+      exact Or.inl ⟨reported.val - 20, minLimit, decrease, rfl⟩
+  exact ⟨reported, plateau, selectedWrite,
+    TcpLayerTopHandshakeIcmpTrace.endpointTraceUntimed_and_noPending_snoc_icmp_path_reduction
+      (tcpLocalConfigOf rb) key net tolPpm cfg inc.agreed (entries inc.log)
+      reopened t (reported.val - 20) (tcpErroredOf e) before pending time nonsoft wire appendedPath⟩
+
 #print axioms RowPathCong.of_write
 #print axioms path_mtu_row_path
 #print axioms agree_cmss
