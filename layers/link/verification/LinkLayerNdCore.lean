@@ -3231,7 +3231,7 @@ theorem ns_ready_at_spec (s : ArrayLink) (ns_spaced_from : When) :
 theorem next_due_loop1_spec (s : ArrayLink) :
     ∀ (k : Nat) (due : U64) (place : Usize), 8 - place.val = k → place.val ≤ 8 →
       ∃ d, discovery.Link.next_due_loop1 Mem
-        s.medium s.address s.addresses s.addresses_len s.neighbours s.keep_ms
+        s.medium s.address s.addresses s.addresses_len s.ipv4_broadcasts s.neighbours s.keep_ms
         s.nd.own s.nd.own_len s.nd.cache s.nd.routers
         s.nd.base_reachable_ms s.nd.reachable_ms s.nd.retrans_ms
         s.nd.cur_hop_limit s.nd.link_mtu s.nd.dad_transmits
