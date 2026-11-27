@@ -1328,6 +1328,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     reply = .None ∧ final.state = .Established ∧ final.recv.fin = false ∧
     final.recv_cold.early_fin = c.recv_cold.early_fin ∧
     TcpLayerTopDataGeneralGoTextOpen.PendingFinReceiveGeometry (bufLaw laws) (runsLaw laws) c final ∧
+    TcpLayerTopDataGeneralGoHost.SlotSenderGeometry laws config final ∧
     RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
     needsAck inc.agreed inc.proto x = true ∧
     RcvSyncAt (runsLaw laws) final inc'.agreed inc'.proto ∧
@@ -1357,7 +1358,8 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   obtain ⟨readNet, read, _, history⟩ := (hostReads.1 (slotRecordId at_ c) rowMatch.in_names).2.2.2.2.2.2.2.2 inc member
   rw [route] at read
   obtain rfl := Option.some.inj read
-  obtain ⟨_, _, _, _, _, _, _, quiet, finalState, _, _, pending, marker, short, _, reports, native, bytesRead,
+  obtain ⟨sacks, sackLen, marked, afterAck, selected, selectedAck, _, quiet, finalState, _, _,
+    pending, marker, short, _, reports, native, bytesRead,
     receive, _, _, _, _, needs, processed⟩ :=
     TcpLayerTopDataGeneralGoTextOpen.advancing_ack_receives_pending_fin
       (bufLaw laws) (runsLaw laws) config.receive_bytes key net env rowMatch history.2.2.2.2.1
@@ -1379,7 +1381,22 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     localAddress returns fits dispatch fresh optRtt optCong emitCwndRed receiveReactions rs reactions trace
   have geometry := TcpLayerTopDataGeneralGoTextOpen.pending_fin_receive_geometry
     (bufLaw laws) (runsLaw laws) kept short room bytesRead
-  exact ⟨quiet, finalState, pending, marker, geometry, receive, needs, sync, buffer, early, urgent, clear, out⟩
+  have selectedOpen : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sacks sackLen marked = ok (.None, final) := by
+    rw [← quiet]
+    exact selected
+  have noUrgBit := TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_urg sg.flags)
+    (segment.flags ▸ noUrg)
+  obtain ⟨_, _, _, _, _, _, _, rtt, _, _, _, _, _, _, _, _, _, ackView, _, _, _, _⟩ :=
+    TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env rowMatch slotWf.1
+      slotWf.2.2.2.2.2.2.2.1 room (kept.1.trans kept.2.le) (by omega)
+      segment noRst noSyn hasAck selectedAck selectedOpen establishedRow freshFin
+      (Or.inr ⟨kept, noUrgBit, position, textPosition, liftedStart, textStart, inOrder, newText, gap⟩)
+      noFin verdict fit
+  have sender := TcpLayerTopDataGeneralGoHost.go_ack_slot_rest rows slot env selectedAck
+    establishedRow ackView rtt
+  exact ⟨quiet, finalState, pending, marker, geometry, sender, receive, needs, sync, buffer, early, urgent, clear, out⟩
 
 #print axioms goStep_adv_pending_fin
 
