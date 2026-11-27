@@ -798,7 +798,6 @@ cut (`eceCut`, RFC 3168 section 6.1.2). Premises beyond the slice's:
 * `hoff`: a row with ECN off owes no ECN-Echo (`rows.ecn_off`);
 * `hmay`: a cut answers an ECN-Echo on a connection that may mark
   (`ecnMayMark`, RFC 3168 section 6.1.1);
-* `hE`: the old row's reduction window (`ReductionWindow`);
 * `hclock`, `hclock'`: now plus the old and the processed row's RTO is below
   `seq.FAR`;
 * `hrto'`: the processed row's RTO is at least the RTO the new log gives
@@ -835,7 +834,6 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     (huna' : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val)
     (hoff : c.agreed.ecn = .Off → c.ecn.ece_owed = false)
     (hmay : eceCut c sg → ecnMayMark inc.proto = true)
-    (hE : ReductionWindow c inc)
     (hclock : c.now.val + c.rtt.rto.val < seq.FAR.val)
     (hclock' : c.now.val + c'.rtt.rto.val < seq.FAR.val)
     (hrto' : (rtoAfter tcpEndpointConfig.rto inc.agreed
@@ -922,7 +920,7 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     (by rw [vsend, una2']; exact huna') hxt (headEs_advQuiet t optRtt optUrg cv)
     (by rw [tagr, agr2]) (vst.trans est2) (by rw [vsend, una2']; exact Nat.le_of_lt hadv)
     (by rw [vsend, una2']; have := env.flight_le; omega) (by rw [vsend, max2])
-    ?_ hoff ?_ hE ?_ ?_ ?_ hrto' ?_
+    ?_ hoff ?_ ?_ ?_ ?_ hrto' ?_
   · -- ECN-Echo owed
     rw [tc4, hcex, hfl, w1]
     have hon : ecnOn c2 = ecnOn c := by unfold ecnOn; rw [agr2]
@@ -1001,7 +999,6 @@ theorem adv_ecn_sync_slice_nocut (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
     (huna' : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val)
     (hoff : c.agreed.ecn = .Off → c.ecn.ece_owed = false)
     (hnc : ¬ eceCut c sg)
-    (hE : ReductionWindow c inc)
     (hclock : c.now.val + c.rtt.rto.val < seq.FAR.val)
     (hclock' : c.now.val + c'.rtt.rto.val < seq.FAR.val)
     (hrto' : (rtoAfter tcpEndpointConfig.rto inc.agreed
@@ -1017,7 +1014,7 @@ theorem adv_ecn_sync_slice_nocut (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
   have h := adv_ecn_sync_slice_any (l := l) (l' := l') (nm' := nm') (m := m) (t := t)
     (optRtt := optRtt) (optUrg := optUrg) (cv := cv) lwB lwE env hm hwf hruns hroom hle
     hedge hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes hiu hact hcex hxt
-    hlift hadv huna' hoff (fun hc => absurd hc hnc) hE hclock hclock' (by rw [hlog]; exact hrto')
+    hlift hadv huna' hoff (fun hc => absurd hc hnc) hclock hclock' (by rw [hlog]; exact hrto')
   rw [hlog] at h
   exact h
 
