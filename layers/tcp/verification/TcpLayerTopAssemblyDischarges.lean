@@ -240,6 +240,8 @@ theorem connected_synRecv_live
       (fun row => row.send.max.val ≤ row.send.iss.val))
     (synRecvDue : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key s l h now
       (fun row => row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR))
+    (synRecvAwaited : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key s l h now
+      (fun row => row.incarnation.send_cold.crossing = .Awaited))
     (synRecvCrossingOffers : ∀ (at_ : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem s at_ row → row.state = .SynReceived →
       ∀ (cs : Nat → List (Inc Msg)) (inc : Inc Msg),
@@ -248,60 +250,13 @@ theorem connected_synRecv_live
       (cs (slotRecordId at_ row)).getLast? = some inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
-    (synRecvNoCrossSynAck : ∀ (srcA dstA : fictionet_core.addresses.Address)
-      (segIn : TcpProtoSpec.SegmentIn) (net : fictionet_proto_tcp.segment.Network)
-      (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
-      (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-      (at_ : Usize) (row : conn.Conn Bf Rn), SlotSome mem s at_ row → row.state = .SynReceived →
-      ∀ inc : Inc Msg,
+    (synRecvNoCrossSynAck : ∀ (at_ : Usize) (row : conn.Conn Bf Rn),
+      SlotSome mem s at_ row → row.state = .SynReceived →
+      row.incarnation.send_cold.crossing ≠ .Awaited → ∀ inc : Inc Msg,
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-      passiveOpen inc.proto = false →
-      ∀ {eff : U64} {sg : arrive.Seg} {reply : arrive.Reply} {next : conn.Conn Bf Rn},
-      ¬ TcpLayerTopHandshakeSynRecvClassify.CrossingTimestampOutcome { row with now := eff }
-        next sg
-        (TcpLayerTopHandshakeSynRecvFront.arrOf srcA dstA segIn
-          (TcpLayerTopDataGeneralGoHost.takeSeg hdec)).arrival reply →
-      ∀ y : Rx, y.arrival = (TcpLayerTopHandshakeSynRecvFront.arrOf srcA dstA segIn
-        (TcpLayerTopDataGeneralGoHost.takeSeg hdec)).arrival →
-        y.seg.isSynAck = true →
-        crossingSynAck inc.proto y = false)
+      passiveOpen inc.proto = false → (peerSyns inc.proto).any (·.isSynAck) = true)
     (synRecvGoInputs : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoInputs)
-    (synRecvGoStepSyn : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoStepSyn)
-    (synRecvCrossing : ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-      (srcA dstA : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
-      (bytes : Slice U8) (syns : Syns) (ce : Bool) (segIn : TcpProtoSpec.SegmentIn)
-      (decoded : fictionet_proto_tcp.segment.Decoded)
-      (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-      (at_ : Usize) (row : conn.Conn Bf Rn), SlotSome mem s at_ row → row.state = .SynReceived →
-      ∀ {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow}
-      {back2 : Option (conn.Conn Bf Rn) → Rw} {sg : arrive.Seg} {ends : conn.Ends}
-      {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
-      {rs : ReceiveState} {reply : arrive.Reply} {next : conn.Conn Bf Rn},
-      TcpLayerTopHandshakeSynRecvFront.SynRecvFront mem laws config key s l now srcA dstA
-        net bytes syns ce segIn decoded
-        (TcpLayerTopDataGeneralGoHost.takeSeg hdec) at_ row eff s0 s2 back2 sg ends →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
-      cs (slotRecordId at_ row) = init ++ [inc] →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-      ∀ wr : Bool,
-      (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
-        Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) →
-      ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
-      TcpLayerTopHandshakeSynRecvClassifyEnv.SynRecvEnv (bufLaw laws) (runsLaw laws)
-        { row with now := eff } inc.agreed inc.proto rs →
-      TcpLayerTopDataGeneralRxBridge.SegRel sg (TcpLayerTopDataGeneralGoHost.takeSeg hdec) →
-      arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes
-          ends ce eff = ok (reply, next) →
-      TcpLayerTopHandshakeSynRecvClassify.CrossingTimestampOutcome { row with now := eff }
-        next sg (TcpLayerTopHandshakeSynRecvFront.arrOf srcA dstA segIn
-          (TcpLayerTopDataGeneralGoHost.takeSeg hdec)).arrival reply →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) =
-        ok (.Done, { ({ s2 with rows := back2 (some next) } : Tcp M Bf Rn Rw Ow) with
-          reports_owed := next.reports.pending || s2.reports_owed }) →
-      ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg))) :
+    (synRecvGoStepSyn : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoStepSyn) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -323,10 +278,9 @@ theorem connected_synRecv_live
   refine TcpLayerTopHandshakeSynRecvConnected.connected_synRecv_of_routes rel
     (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
       now rel pos (prepareTotal now rel))
-    synRecvUnsent synRecvDue synRecvCrossingOffers synRecvNoCrossSynAck
+    synRecvUnsent synRecvDue synRecvAwaited synRecvCrossingOffers synRecvNoCrossSynAck
     (TcpLayerTopHandshakeSynRecvProcGo.synRecvProcArm_of_go
       (TcpLayerTopHandshakeSynRecvGoStep.synRecvGoStep_of synRecvGoInputs synRecvGoStepSyn)) ?_
-    synRecvCrossing
   intro at_ row _ _ inc hm
   exact ⟨hm.settings_reads.2.1, hm.settings_reads.2.2,
     challengeCountOk l (slotRecordId at_ row) row inc hm⟩
@@ -573,7 +527,6 @@ theorem closeInputs_live
         · refine TcpLayerTopCloseArriveClosingArms.close_arrival_quiet now b rel sel (.inl hcl) hquiet
             (closeGoStep_of_inputs_live closeGoInputs)
             (fun hu L nm inc hm => unaIssCrossingOffers now row L nm inc (.inl hcl) hu hm)
-            (fun L nm inc hm x hsyn => closeCrossingSynAck L nm _ inc hm x hsyn)
             (fun L nm inc hm => ⟨hm.settings_reads.2.1, hm.settings_reads.2.2,
               challengeCountOk L nm
                 { row with now := TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now } inc hm⟩)
@@ -591,7 +544,6 @@ theorem closeInputs_live
                 cases hst : row.state <;> simp [HasFourTuple, hst] at hla ⊢
               rcases (rows.syn_una_iss_sync i row hslot hft).2 hu with h | h | h | h <;>
                 rw [h] at hla <;> cases hla)
-            (fun L nm inc hm x hsyn => closeCrossingSynAck L nm _ inc hm x hsyn)
             (fun L nm inc hm => ⟨hm.settings_reads.2.1, hm.settings_reads.2.2,
               challengeCountOk L nm
                 { row with now := TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now } inc hm⟩)
