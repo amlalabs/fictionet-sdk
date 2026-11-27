@@ -325,8 +325,10 @@ theorem aogw_go_tail_keep {B E : Type}
         c5 = { c4 with incarnation.ecn := tailEcn c4 sg }) ∧
       arrive.Conn.arrive_text iR iM eR eM c5 sg bytes = ok c6 ∧
       (c6.state ≠ .Closed → reply = .None ∧ GoKeep c6 c') := by
+  have hunsent := TcpLayerSackEcn.syn_ack_unsent_false_of_ack_go iR iM eR eM c c2 sg sack sack_len hgo
   unfold arrive.Conn.arrive_open_general_with at h
-  rw [has_rst, bind_ok, ite_f hr] at h
+  rw [has_rst, bind_ok, ite_f hr, hunsent] at h
+  simp only [bind_ok, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true] at h
   obtain ⟨⟨s_st, b_st⟩, hsb, h⟩ := bind_ok_inv h
   obtain ⟨rfl, rfl⟩ := stamps_match_eq c s_st b_st hsb
   simp only [uncurry_apply_pair] at h
@@ -354,16 +356,8 @@ theorem aogw_go_tail_keep {B E : Type}
   subst hsat' hPv
   have hW' : conn.Conn.receive_window iR iM eR eM c = ok W := hW
   have hcond := cond_false_of _ _ _ _ _ _ _ _ hpass.1 (hpass.2 L W isAcc ls hL hW' hacc hls)
-  split at h
-  next hc => exact absurd hc (Bool.eq_false_iff.mp hcond)
-  obtain ⟨⟨c1', sh⟩, hsy, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  rw [ite_f hsyn] at hsy
-  have e1 := Prod.mk.inj (ok_inj hsy)
-  have hc1 : c1' = c := e1.1.symm
-  obtain rfl : sh = false := e1.2.symm
-  rw [hc1] at h
-  try rw [ite_f (rfl : false = false)] at h
+  rw [ite_f hcond, ite_f hsyn, ite_t hya] at h
+  simp only [↓reduceIte] at h
   obtain ⟨⟨step, c2'⟩, hstep, h⟩ := bind_ok_inv h
   rw [hgo] at hstep
   obtain ⟨hs1, hs2⟩ := Prod.mk.inj (ok_inj hstep)
