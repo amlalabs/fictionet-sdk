@@ -1202,8 +1202,10 @@ theorem arrive_row_advancing_ack_backed_fin_cases {B E : Type}
       afterAck.send.una = ack ∧ reply = .None ∧
       ((final.state = .Established ∧ final.recv.fin = false ∧
         final.recv_cold.early_fin = c.recv_cold.early_fin ∧ final.recv.next.val < c.recv_cold.early_fin.val ∧
-        ∃ held ∈ boardOf (lwE.view final.early.rows) final.early.len,
-          held.2 = c.recv_cold.early_fin.val) ∨
+        (∃ held ∈ boardOf (lwE.view final.early.rows) final.early.len,
+          held.2 = c.recv_cold.early_fin.val) ∧
+        TcpLayerTopCloseArriveTextSpec.PendingFinReceiveBytes iR iM eR eM lwB lwE c final sg bytes textPosition ∧
+        recvColdText final.recv_cold = recvColdText c.recv_cold ∧ final.recv.urgent = c.recv.urgent) ∨
        (final.state = .CloseWait ∧ final.recv.fin = true ∧
         final.recv.next.val = c.recv_cold.early_fin.val + 1 ∧ final.early.len = 0#usize ∧
         final.ack_owed = true ∧ final.owes = true ∧ final.timers.retransmit = afterAck.timers.retransmit ∧
@@ -1228,11 +1230,11 @@ theorem arrive_row_advancing_ack_backed_fin_cases {B E : Type}
   · have gap : TcpLayerTopCloseArriveTextSpec.CappedTextBeforeFinRun iR iM eR eM lwB lwE c sg textPosition :=
       ⟨run, member, endAt, Nat.lt_of_not_ge reaches⟩
     obtain ⟨sacks, sackLen, marked, afterAck, general, go, una, quiet, stillOpen, ceForward,
-      ceBack, fresh, marker, below, held, _⟩ := arrive_row_advancing_ack_keeps_pending_fin lwB lwE key
+      ceBack, fresh, marker, below, held, octets, cold, pointer⟩ := arrive_row_advancing_ack_keeps_pending_fin lwB lwE key
           env established ready endpoints arrival noRst stamp checks noSyn hasAck liftAck advancing sent
           ring runs kept edge ⟨run, member, endAt⟩ fresh lifted textLifted inOrder newText noFin noUrg fit (Or.inr gap)
     exact ⟨sacks, sackLen, marked, afterAck, general, go, ceForward, ceBack, una, quiet,
-      Or.inl ⟨stillOpen, fresh, marker, below, held⟩⟩
+      Or.inl ⟨stillOpen, fresh, marker, below, held, octets, cold, pointer⟩⟩
 
 #print axioms arrive_row_advancing_ack_backed_fin_cases
 
