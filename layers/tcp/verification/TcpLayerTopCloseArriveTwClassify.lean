@@ -930,12 +930,12 @@ theorem take_general_tw_no_reopen_spec {M Bf Rn Rw Ow : Type}
         (hst02.pres.reopen_scope_eq htw seg).trans ineligible
       have hp3 : row1b.state ≠ conn.State.Established ∨ ((seg.flags &&& arrive.FIN) != 0#u8) = true :=
         Or.inl (by rw [hst02.pres.state]; intro h; cases h)
+      have hns : row1b.state ≠ conn.State.SynReceived := by rw [hst02.pres.state]; intro h; cases h
       have hred := TcpLayerTopCloseArriveSyncSpec.arrive_open_with_reduce_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row1b decoded seg bytes row.ends ce now1 hno_reop2 hp3
+        row1b decoded seg bytes row.ends ce now1 hno_reop2 hp3 hns
       dsimp only at hred
-      have hns : row1b.state ≠ conn.State.SynReceived := by rw [hst02.pres.state]; intro h; cases h
       have hB2 : 4294967296 ≤ row1b.recv.next.val := by rw [hst02.pres.recv]; exact hB
       have hrx2 : row1b.recv.next.val < seq.LIMIT.val := by rw [hst02.pres.recv]; exact hrx_lim
       have hW2 : row1b.recv.edge.val - row1b.recv.next.val ≤ 1073741824 := by rw [hst02.pres.recv]; exact hW
@@ -1022,6 +1022,11 @@ theorem take_general_tw_no_reopen_spec {M Bf Rn Rw Ow : Type}
     row_would_owe_reset_phase3_spec mem { s1 with rows := rows1 } i row1 seg hget1_i
       (Or.inl (by rw [hst1.pres.state]; trivial))
   have state1 : row1.incarnation.state = .TimeWait := hst1.pres.state
+  have notSynSent : row1.incarnation.state ≠ .SynSent := by
+    rw [state1]
+    exact conn.State.noConfusion
+  have notUnsent := TcpLayerTier1.syn_sent_unsent_false mem { s1 with rows := rows1 }
+    i row1 hget1_i (.inl notSynSent)
   have old : canReopenTw row seg = false := by
     rcases route with ineligible | ⟨_, stale⟩
     · simp [canReopenTw, ineligible]
@@ -1031,7 +1036,8 @@ theorem take_general_tw_no_reopen_spec {M Bf Rn Rw Ow : Type}
     hst1.pres.cannot_reopen htw seg old
   have hlisten_false : Tcp.listen_syn_would_owe_reset mem { s1 with rows := rows1 }
       i seg decoded.options.mss = ok false := by
-    rw [TcpLayerTier1.opening_syn_would_owe_reset_spec _ _ _ _ _ _ hget1_i, state1, cannotOpen]
+    rw [TcpLayerTier1.opening_syn_would_owe_reset_spec _ _ _ _ _ _ hget1_i notSynSent,
+      state1, cannotOpen]
     simp
   have hrep_if : (if c'.reports.pending = true then ok true else ok s.reports_owed) =
       ok (if c'.reports.pending = true then true else s.reports_owed) := by
@@ -1046,7 +1052,7 @@ theorem take_general_tw_no_reopen_spec {M Bf Rn Rw Ow : Type}
   | none =>
     have hso : ({ seg with stamps := none } : arrive.Seg) = seg := by rw [← hsp]
     simp only [uncurry_apply_pair, hdec, hseg, hign, hsp, hso, hfind1, (owedLaw laws).as_ref, bind_ok,
-      Bool.false_eq_true, ↓reduceIte, htick]
+      Bool.false_eq_true, ↓reduceIte, htick, notUnsent]
     split
     · simp only [hwo_false, hlisten_false, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair,
         hrm1, state1, hrow1_tw]
@@ -1062,7 +1068,7 @@ theorem take_general_tw_no_reopen_spec {M Bf Rn Rw Ow : Type}
     rcases p with ⟨v, e⟩
     have hso : ({ seg with stamps := some (v, e) } : arrive.Seg) = seg := by rw [← hsp]
     simp only [uncurry_apply_pair, hdec, hseg, hign, hsp, hso, hfind1, (owedLaw laws).as_ref, bind_ok,
-      Bool.false_eq_true, ↓reduceIte, htick]
+      Bool.false_eq_true, ↓reduceIte, htick, notUnsent]
     split
     · simp only [hwo_false, hlisten_false, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair,
         hrm1, state1, hrow1_tw]
@@ -3592,7 +3598,7 @@ private theorem tw_branch_ack {M Bf Rn Rw Ow : Type}
       arrive.Conn.arrive_open_syn
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        c1 seg = ok (true, c2))
+        c1 seg = ok c2)
     (h2_noack : ((seg.flags &&& arrive.SYN) != 0#u8) = false →
       ((seg.flags &&& arrive.ACK) != 0#u8) = false → c2 = c1)
     (h2_ack : ((seg.flags &&& arrive.SYN) != 0#u8) = false →
@@ -3682,12 +3688,12 @@ private theorem tw_branch_ack {M Bf Rn Rw Ow : Type}
     have native := TcpLayerTopCloseArriveSyncSpec.arrive_open_syn_runs_challenge
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      c1 seg env.hc1_rxl (.inl (by
+      c1 seg (by
         change c1.state ≠ .SynReceived
         rw [env.hc1_st]
-        exact conn.State.noConfusion))
+        exact conn.State.noConfusion)
     rw [h2_syn hsyn_f, run, bind_ok, frame] at native
-    have hc2'_eq := (Prod.mk.inj (Result.ok_injective native)).2
+    have hc2'_eq := Result.ok_injective native
     set c3_ch : conn.Conn Bf Rn :=
       { c1 with incarnation.ack_owed := if sent then true else c1.ack_owed, incarnation.challenge := ch } with hc3_def
     have hc2_eq : c2 = if c3_ch.ack_owed then { c3_ch with owes := true } else c3_ch := hc2'_eq
@@ -4114,13 +4120,14 @@ private theorem tw_reduce_ce {B E : Type}
     (c : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
     (bytes : Slice U8) (ends : conn.Ends) (ce : Bool) (now : U64)
     (hno : reopenTwScope c seg = false)
-    (hp3 : c.state ≠ conn.State.Established ∨ ((seg.flags &&& arrive.FIN) != 0#u8) = true) :
+    (hp3 : c.state ≠ conn.State.Established ∨ ((seg.flags &&& arrive.FIN) != 0#u8) = true)
+    (hns : c.state ≠ conn.State.SynReceived) :
     ∃ (sk : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (skl : U8) (ce' : Bool),
       arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends ce now =
         arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes sk skl ce' ∧
       (ce = true → c.agreed.ecn = conn.Ecn.On → ce' = true) ∧ (ce' = true → ce = true) := by
   have hred := TcpLayerTopCloseArriveSyncSpec.arrive_open_with_reduce_spec iR iM eR eM
-    c decoded seg bytes ends ce now hno hp3
+    c decoded seg bytes ends ce now hno hp3 hns
   dsimp only at hred
   refine ⟨_, _, _, hred, fun hce hecn => ?_, fun hce' => ?_⟩
   · simp [hce, hecn]
@@ -4307,6 +4314,7 @@ theorem tw_branch_classify {M Bf Rn Rw Ow : Type}
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row2 decoded seg bytes row.ends (dgCeBit dg) now1 hno_reop2
     (Or.inl (by rw [hc1_st]; intro h; cases h))
+    (by rw [hc1_st]; exact conn.State.noConfusion)
   rw [hred] at haow
   have hns : row2.state ≠ conn.State.SynReceived := by rw [hc1_st]; intro h; cases h
   have hack_total : ((seg.flags &&& arrive.RST) != 0#u8) = false →
