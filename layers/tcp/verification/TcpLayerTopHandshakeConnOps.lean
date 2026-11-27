@@ -518,6 +518,33 @@ theorem window_offered_spec {B E : Type}
     · simp only [hge, ↓reduceIte]
       exact ⟨_, rfl⟩
 
+/-- The SYN,ACK's window, unscaled: RCV.NXT + min(room, 65535). -/
+theorem offer_syn_window_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM)
+    (c : conn.Conn B E)
+    (hbuf_le : c.recv_buffer.len.val ≤ (lw.view c.recv_buffer.storage).length)
+    (hnxt_add : c.recv.next.val + 65535 ≤ U64.max) :
+    ∃ edge' : U64,
+      arrive.Conn.offer_syn_window bR bM eR eM c = ok { c with incarnation.recv := { c.recv with edge := edge' } } ∧
+      c.recv.next.val ≤ edge'.val ∧
+      edge'.val ≤ c.recv.next.val + 65535 := by
+  unfold arrive.Conn.offer_syn_window conn.Conn.room ring.Ring.room
+  simp only [bind_ok, lw.as_ref]
+  obtain ⟨rm, hrm, -⟩ := ok_of_spec
+    (UScalar.sub_spec (x := Slice.len (lw.view c.recv_buffer.storage)) (y := c.recv_buffer.len)
+      (by simpa [Slice.len_val] using hbuf_le))
+  rw [hrm, bind_ok]
+  simp only [bind_ok]
+  obtain ⟨fld, hfld, hfldv⟩ := min64_spec (UScalar.cast .U64 rm) 65535#u64
+  rw [hfld, bind_ok]
+  have hf : fld.val ≤ 65535 := by have : (65535#u64 : U64).val = 65535 := rfl; omega
+  obtain ⟨ed, hed, hedv⟩ := ok_of_spec
+    (UScalar.add_spec (x := c.recv.next) (y := fld) (by scalar_tac))
+  rw [hed, bind_ok]
+  exact ⟨ed, rfl, by omega, by omega⟩
+
 theorem offer_window_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -1138,12 +1165,15 @@ theorem accept_syn_spec {B E : Type}
     have : U64.max = 18446744073709551615 := by rw [U64.max_eq]
     have : seg.seq.val < 2 ^ 32 := by scalar_tac
     omega
-  obtain ⟨edge', hoff, -, hnxt_le_ed, -⟩ :=
-    offer_window_spec bR bM eR eM lw
+  obtain ⟨edge', hoff, hnxt_le_ed, -⟩ :=
+    offer_syn_window_spec bR bM eR eM lw
       { s2 with
         incarnation.agreed := a, incarnation.cold_mask := m, incarnation.state := .SynReceived,
         incarnation.send := { s2.send with window := i9, wl1 := s2.recv.irs, max_window := 0#u64 } }
-      hbuf0 (by rw [ha_rs]; exact h2_rs) hkept0 hnxt0
+      hbuf0 (by
+        show s2.recv.next.val + 65535 ≤ U64.max
+        have h14 : (65535 : Nat) ≤ 65535 * 2 ^ 14 := by decide
+        exact Nat.le_trans (Nat.add_le_add_left h14 _) hnxt0)
   rw [hoff, bind_ok]
   refine ⟨_, rfl, rfl, h2_gen.trans h1_gen, h2_ends.trans h1_ends, h2_bnd.trans h1_bnd,
     h2_now.trans h1_now, h2_owes.trans h1_owes, rfl,

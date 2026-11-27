@@ -1137,16 +1137,9 @@ private theorem reopen_agree_settings (c d : conn.Conn B E) (mss : Option U16)
   · exact congrArg (fun p => p.2.2.2.1.early_fin) (TcpLayerArrive.ok_inj hrecv).symm
 
 private theorem reopen_offer_window_settings (c d : conn.Conn B E)
-    (h : arrive.Conn.offer_window iR iM eR eM c = ok d) : d.settings = c.settings ∧
+    (h : arrive.Conn.offer_syn_window iR iM eR eM c = ok d) : d.settings = c.settings ∧
       d.incarnation.recv_cold.early_fin = c.incarnation.recv_cold.early_fin := by
-  unfold arrive.Conn.offer_window at h
-  obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain rfl := TcpLayerArrive.ok_inj h
+  obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result iR iM eR eM c d h
   exact ⟨rfl, rfl⟩
 
 private theorem reopen_accept_syn_settings (c d : conn.Conn B E) (mss : Option U16)
@@ -1256,8 +1249,6 @@ theorem arrive_syn_sent_without_ack_early_fin (c d : conn.Conn B E) (mss : Optio
         obtain ⟨prepared, prepareRun, run⟩ := TcpLayerArrive.bind_ok_inv run
         obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
         obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-        obtain ⟨⟨_, _⟩, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-        simp only [uncurry_apply_pair] at run
         obtain ⟨masked, maskRun, run⟩ := TcpLayerArrive.bind_ok_inv run
         obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
         obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
@@ -1407,11 +1398,9 @@ private theorem congestion_opened_ok (mss iss : U64) (repair : congestion.Repair
 
 private theorem offer_window_fresh_ok (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn B E)
     (hlen0 : c.recv_buffer.len = 0#usize)
-    (heq : c.incarnation.recv.edge = c.incarnation.recv.next)
-    (hnext : c.incarnation.recv.next.val < 2 ^ 34)
-    (hsh : c.incarnation.agreed.receive_shift.val ≤ 14) :
+    (hnext : c.incarnation.recv.next.val < 2 ^ 34) :
     ∃ edge : U64,
-      arrive.Conn.offer_window iR iM eR eM c = ok { c with incarnation.recv := { c.incarnation.recv with edge := edge } } ∧
+      arrive.Conn.offer_syn_window iR iM eR eM c = ok { c with incarnation.recv := { c.incarnation.recv with edge := edge } } ∧
       c.incarnation.recv.next.val ≤ edge.val ∧
       edge.val - c.incarnation.recv.next.val ≤ 1073725440 ∧
       edge.val < seq.LIMIT.val - 1 ∧
@@ -1420,88 +1409,26 @@ private theorem offer_window_fresh_ok (lwB : PoolProofs.Lawful iR iM) (c : conn.
   have hmax64 : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
     rw [UScalar.max_def]; simp [UScalarTy.numBits]
   have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
-  have hwo : ∃ wo : U64, conn.Conn.window_offered iR iM eR eM c = ok wo ∧
-      wo.val ≤ (lwB.view c.recv_buffer.storage).length := by
-    unfold conn.Conn.window_offered conn.Conn.receive_window seq.sub0
-    rw [heq]
-    have hsub0 : core.num.U64.saturating_sub c.incarnation.recv.next c.incarnation.recv.next = 0#u64 := by
-      apply UScalar.eq_of_val_eq
-      simp only [core.num.U64.saturating_sub, UScalar.saturating_sub, UScalar.val, BitVec.toNat_ofNat]
-      change (c.incarnation.recv.next.val - c.incarnation.recv.next.val) % 2 ^ 64 = 0
-      simp
-    rw [hsub0, bind_ok]
-    unfold conn.Conn.room ring.Ring.room
-    rw [lwB.as_ref, bind_ok, hlen0]
-    set sl := lwB.view c.recv_buffer.storage
-    obtain ⟨rm, hrm, hrmv⟩ := ok_of_spec (UScalar.sub_spec (x := Slice.len sl) (y := 0#usize) (Nat.zero_le _))
-    rw [hrm, bind_ok, bind_ok]
-    by_cases hreq : (UScalar.cast .U64 rm : U64) = 0#u64
-    · exact ⟨0#u64, by simp only [hreq, ↓reduceIte], Nat.zero_le _⟩
-    · simp only [hreq, ↓reduceIte]
-      unfold conn.Conn.update_step ring.Ring.capacity
-      have hsl : lwB.view c.recv_buffer.storage = sl := rfl
-      rw [lwB.as_ref, bind_ok, hsl, bind_ok]
-      obtain ⟨q, hq, -⟩ := ok_of_spec (UScalar.div_ceil.spec (Slice.len sl) 2#usize (by decide))
-      obtain ⟨ustep, hustep, -⟩ := min64_spec (UScalar.cast .U64 q) c.incarnation.agreed.send_mss
-      rw [core.num.Usize.div_ceil, hq, bind_ok, lift, bind_ok, hustep, bind_ok]
-      obtain ⟨kadd, hkadd, -⟩ := ok_of_spec (UScalar.add_spec (x := 0#u64) (y := ustep)
-        (by rw [hmax64]; have hb := ustep.hBounds; change ustep.val < 2 ^ 64 at hb; change 0 + ustep.val ≤ _; omega))
-      rw [hkadd, bind_ok]
-      by_cases hge : UScalar.cast .U64 rm ≥ kadd
-      · simp only [hge, ↓reduceIte]
-        have hsh31 : (1#u64 <<< 31#i32) = ok 2147483648#u64 := rfl
-        have hlsub : (seq.LIMIT - 2147483648#u64) = ok 4611686016279904256#u64 := by unfold seq.LIMIT; rfl
-        rw [hsh31, bind_ok, hlsub, bind_ok]
-        have hlt_lim : ¬ (c.incarnation.recv.next ≥ 4611686016279904256#u64) := fun h => by
-          have : 4611686016279904256 ≤ c.incarnation.recv.next.val := h; omega
-        refine ⟨UScalar.cast .U64 rm, by simp [hlt_lim], ?_⟩
-        rw [UScalar.cast_val_eq]
-        have hrm_le : rm.val ≤ sl.length := by have := Slice.len_val sl; omega
-        exact Nat.le_trans (Nat.mod_le _ _) hrm_le
-      · exact ⟨0#u64, by simp [hge], Nat.zero_le _⟩
-  obtain ⟨wo, hwo, hwo_le⟩ := hwo
-  unfold arrive.Conn.offer_window
-  rw [hwo, bind_ok]
-  obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (UScalar.ShiftRight_spec (x := wo) (y := c.incarnation.agreed.receive_shift)
-    (by simp [UScalarTy.numBits]; omega))
-  obtain ⟨fld, hfld, hfldv⟩ := min64_spec i1 65535#u64
+  unfold arrive.Conn.offer_syn_window conn.Conn.room ring.Ring.room
+  rw [lwB.as_ref, bind_ok, hlen0]
+  set sl := lwB.view c.recv_buffer.storage
+  obtain ⟨rm, hrm, hrmv⟩ := ok_of_spec (UScalar.sub_spec (x := Slice.len sl) (y := 0#usize) (Nat.zero_le _))
+  rw [hrm, bind_ok, bind_ok]
+  obtain ⟨fld, hfld, hfldv⟩ := min64_spec (UScalar.cast .U64 rm) 65535#u64
   have hfld_le : fld.val ≤ 65535 := by have : (65535#u64).val = 65535 := rfl; omega
-  obtain ⟨i2, hi2, hi2v, -⟩ := ok_of_spec (UScalar.ShiftLeft_spec (x := fld) (y := c.incarnation.agreed.receive_shift)
-    (UScalar.size .U64) (by simp [UScalarTy.numBits]; omega) rfl)
-  have hsz : UScalar.size UScalarTy.U64 = 18446744073709551616 := by
-    rw [UScalar.size_def]; simp [UScalarTy.numBits]
-  have hpow : 2 ^ c.incarnation.agreed.receive_shift.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by omega) hsh
-  have hi2_eq : i2.val = fld.val * 2 ^ c.incarnation.agreed.receive_shift.val := by
-    rw [hi2v, Nat.shiftLeft_eq, hsz]
-    have hprod : fld.val * 2 ^ c.incarnation.agreed.receive_shift.val ≤ 65535 * 2 ^ 14 := Nat.mul_le_mul hfld_le hpow
-    exact Nat.mod_eq_of_lt (by omega)
-  have hi2_le : i2.val ≤ 1073725440 := by
-    have hprod : fld.val * 2 ^ c.incarnation.agreed.receive_shift.val ≤ 65535 * 2 ^ 14 := Nat.mul_le_mul hfld_le hpow
+  have hfld_cap : fld.val ≤ sl.length := by
+    have hc : (UScalar.cast .U64 rm : U64).val ≤ sl.length := by
+      rw [UScalar.cast_val_eq]
+      have hrm_le : rm.val ≤ sl.length := by have := Slice.len_val sl; omega
+      exact Nat.le_trans (Nat.mod_le _ _) hrm_le
     omega
-  have hi2_shift : i2.val ≤ 65535 * 2 ^ c.incarnation.agreed.receive_shift.val := by
-    rw [hi2_eq]; exact Nat.mul_le_mul_right _ hfld_le
-  have hi2_cap : i2.val ≤ (lwB.view c.recv_buffer.storage).length := by
-    have hfld_i1 : fld.val ≤ i1.val := by omega
-    have hi1_eq : i1.val = wo.val / 2 ^ c.incarnation.agreed.receive_shift.val := by
-      rw [hi1v.1, Nat.shiftRight_eq_div_pow]
-    have h1 : fld.val * 2 ^ c.incarnation.agreed.receive_shift.val ≤
-        (wo.val / 2 ^ c.incarnation.agreed.receive_shift.val) * 2 ^ c.incarnation.agreed.receive_shift.val :=
-      Nat.mul_le_mul_right _ (hi1_eq ▸ hfld_i1)
-    have h2 : (wo.val / 2 ^ c.incarnation.agreed.receive_shift.val) * 2 ^ c.incarnation.agreed.receive_shift.val ≤ wo.val :=
-      Nat.div_mul_le_self _ _
-    omega
-  obtain ⟨edge, hedge, hedgev⟩ := ok_of_spec (UScalar.add_spec (x := c.incarnation.recv.next) (y := i2)
+  obtain ⟨edge, hedge, hedgev⟩ := ok_of_spec (UScalar.add_spec (x := c.incarnation.recv.next) (y := fld)
     (by rw [hmax64]; omega))
-  rw [hi1, bind_ok, hfld, bind_ok, hi2, bind_ok, hedge, bind_ok, max64_spec, bind_ok]
-  have hmax_eq : max64Val c.incarnation.recv.edge edge = edge := by
-    unfold max64Val; rw [heq]
-    by_cases hlt : c.incarnation.recv.next < edge
-    · simp [hlt]
-    · simp only [hlt, ↓reduceIte]
-      have hng : ¬ (c.incarnation.recv.next.val < edge.val) := hlt
-      exact UScalar.eq_of_val_eq (by omega)
-  rw [hmax_eq]
-  exact ⟨edge, rfl, by omega, by omega, by omega, by omega, by omega⟩
+  rw [hfld, bind_ok, hedge, bind_ok]
+  have hpow : 1 ≤ 2 ^ c.incarnation.agreed.receive_shift.val := Nat.one_le_two_pow
+  refine ⟨edge, rfl, by omega, by omega, by omega, ?_, by omega⟩
+  have : edge.val - c.incarnation.recv.next.val ≤ 65535 := by omega
+  exact Nat.le_trans this (Nat.le_mul_of_pos_right _ hpow)
 
 def reopenIdle (settings : conn.Settings) : conn.Idle :=
   if (settings.keep_alive_ms &&& settings.user_timeout_ms) = seq.FAR then .Off else .On
@@ -2065,12 +1992,10 @@ private theorem accept_syn_reopen_spec (lwB : PoolProofs.Lawful iR iM)
     incarnation.congestion := cg }
   obtain ⟨cm3, hrcm3, hdef3, _⟩ := refresh_cold_mask_spec iR iM eR eM c3
   let c4 : conn.Conn B E := { c3 with incarnation.cold_mask := cm3 }
-  have hrcvSh_le : (optRcvShift window_scale shU8).val ≤ 14 := by
-    unfold optRcvShift; cases window_scale with | none => simp | some _ => exact hsh_le
   have hnxt_lt34 : nxtU64.val < 2 ^ 34 := by
     have h1v : (1#u64).val = 1 := rfl; omega
   obtain ⟨edge, hedge_ok, hedge_ge, hedge_diff, hedge_lim, hedge_sh, hedge_cap⟩ :=
-    offer_window_fresh_ok iR iM eR eM lwB c4 rfl rfl hnxt_lt34 hrcvSh_le
+    offer_window_fresh_ok iR iM eR eM lwB c4 rfl hnxt_lt34
   let c_out : conn.Conn B E := { c4 with incarnation.recv := { c2.incarnation.recv with edge := edge }, changed := true }
   have hrun : user.Conn.accept_syn iR iM eR eM c mss window_scale sack_permitted seg ends now = ok c_out := by
     unfold user.Conn.accept_syn
