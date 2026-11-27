@@ -1692,6 +1692,13 @@ private theorem call_close_sync
           apply NoWireClose.taggedList
           intro tag member _
           obtain rfl := List.mem_singleton.mp member
+          all_goals (intro equal; cases equal)
+        open_first := by
+          rw [hhost_eq]
+          apply hrel.open_first.append
+          apply NoActiveOpen.taggedList
+          intro tag member _ _ _ _
+          obtain rfl := List.mem_singleton.mp member
           all_goals (intro equal; cases equal) }
     · exact {
         rto_floor := fun j r' c hact hne0 => by
@@ -2763,6 +2770,14 @@ theorem call_close
                   intro tag member _
                   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
                   rcases member with rfl | rfl | rfl
+                  all_goals (intro equal; cases equal)
+                open_first := by
+                  rw [hhost_eq]
+                  apply hrel.open_first.append
+                  apply NoActiveOpen.taggedList
+                  intro tag member _ _ _ _
+                  simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+                  rcases member with rfl | rfl | rfl
                   all_goals (intro equal; cases equal) }
             · exact {
                 rto_floor := fun j r' c hact hne0 => hnb.rto_floor j r' c (hactBack j r' c hact).2 hne0
@@ -3298,6 +3313,14 @@ theorem call_close
                   apply hrel.no_wire_close.append
                   apply NoWireClose.taggedList
                   intro tag member _
+                  simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+                  rcases member with rfl | rfl
+                  all_goals (intro equal; cases equal)
+                open_first := by
+                  rw [hhost_eq]
+                  apply hrel.open_first.append
+                  apply NoActiveOpen.taggedList
+                  intro tag member _ _ _ _
                   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
                   rcases member with rfl | rfl
                   all_goals (intro equal; cases equal) }

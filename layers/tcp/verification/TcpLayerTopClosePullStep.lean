@@ -312,7 +312,8 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       clock_inv := ?_
       host_queue := ?_
       witness := ⟨cs, ?_, ?_, ?_, ?_⟩
-      no_wire_close := hh.symm ▸ hrel.no_wire_close }
+      no_wire_close := hh.symm ▸ hrel.no_wire_close
+      open_first := hh.symm ▸ hrel.open_first }
   · refine
       { key_eq := hc.key_eq
         non_decreasing := hk.allowed.2.2.2.1
@@ -587,7 +588,8 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
       clock_inv := ?_
       host_queue := ?_
       witness := ⟨cs, ?_, ?_, ?_, ?_⟩
-      no_wire_close := hhost.symm ▸ hrel.no_wire_close }
+      no_wire_close := hhost.symm ▸ hrel.no_wire_close
+      open_first := hhost.symm ▸ hrel.open_first }
   · refine
       { key_eq := hc.key_eq
         non_decreasing := hk.allowed.2.2.2.1

@@ -1537,12 +1537,19 @@ theorem arrive_reset_step_rel {M Bf Rn Rw Ow : Type}
         exact Or.inl ⟨hnm_l, hinc_l, hno_l⟩
   have noWireReceive : NoWireClose (toHostLog [ev1]) :=
     NoWireClose.conn (by intro _ equal; cases equal)
+  have noOpenReceive : NoActiveOpen (toHostLog [ev1]) :=
+    NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)
   have noWireReport : NoWireClose (toHostLog [ev2]) :=
     NoWireClose.conn (by intro _ equal; cases equal)
+  have noOpenReport : NoActiveOpen (toHostLog [ev2]) :=
+    NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)
   have noWireClose : NoWireClose (toHostLog [ev1, ev2]) :=
     noWireReceive.appendCalls noWireReport
+  have noActiveOpen : NoActiveOpen (toHostLog [ev1, ev2]) :=
+    noOpenReceive.appendCalls noOpenReport
   exact ⟨⟨hkept', hclk', hq', ⟨cs2, hR2, hRows', hNB', hDue'⟩,
-    hrel.no_wire_close.appendCalls noWireClose⟩, hat', hot'⟩
+    hrel.no_wire_close.appendCalls noWireClose,
+    hrel.open_first.appendCalls noActiveOpen⟩, hat', hot'⟩
 
 #print axioms arrive_reset_step_rel
 

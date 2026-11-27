@@ -838,10 +838,15 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
       exact Or.inl ⟨hnm_l, hinc_l, hno_l⟩
   have noWireReceive : NoWireClose (toHostLog [procEv nm inc.pair x m]) :=
     NoWireClose.conn (by intro _ equal; cases equal)
+  have noOpenReceive : NoActiveOpen (toHostLog [procEv nm inc.pair x m]) :=
+    NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)
   have noWireClose : NoWireClose (toHostLog es) :=
     noWireReceive.appendCalls (internalConnEvs_no_wire_close hrest)
+  have noActiveOpen : NoActiveOpen (toHostLog es) :=
+    noOpenReceive.appendCalls (internalConnEvs_no_active_open hrest)
   exact ⟨⟨hkept', hclk', hq', ⟨cs', hR', hRows', hNB', hDue'⟩,
-    hrel.no_wire_close.appendCalls noWireClose⟩, hat', hot'⟩
+    hrel.no_wire_close.appendCalls noWireClose,
+    hrel.open_first.appendCalls noActiveOpen⟩, hat', hot'⟩
 
 #print axioms arrive_process_step_rel
 

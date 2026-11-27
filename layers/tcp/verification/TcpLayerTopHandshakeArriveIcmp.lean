@@ -3113,7 +3113,10 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       witness := ⟨cs', hreads', hRows', hNb', hDue'⟩
       no_wire_close := by
         rw [hthl]
-        exact hRel.no_wire_close.append (NoWireClose.conn (by intro _ equal; cases equal)) }
+        exact hRel.no_wire_close.append (NoWireClose.conn (by intro _ equal; cases equal))
+      open_first := by
+        rw [hthl]
+        exact hRel.open_first.append (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)) }
   have hAt : r.At t es := fun e0 he0 ta hta => by
     simp only [es, List.mem_singleton] at he0
     subst he0
@@ -4151,7 +4154,12 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         rw [hthl]
         exact hRel.no_wire_close.append
           ((NoWireClose.conn (by intro _ equal; cases equal)).append
-            (NoWireClose.conn (by intro _ equal; cases equal))) }
+            (NoWireClose.conn (by intro _ equal; cases equal)))
+      open_first := by
+        rw [hthl]
+        exact hRel.open_first.append
+          ((NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)).append
+            (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal))) }
   have hAt : r.At t es := fun e0 he0 ta hta => by
     simp only [es, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he0
     rcases he0 with rfl | rfl <;> (simp only [r, Rfc.time, tcpHostForm, HostCalls.form, ev1, ev2, x1,
@@ -5231,7 +5239,12 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         rw [hthl]
         exact hRel.no_wire_close.append
           ((NoWireClose.conn (by intro _ equal; cases equal)).append
-            (NoWireClose.conn (by intro _ equal; cases equal))) }
+            (NoWireClose.conn (by intro _ equal; cases equal)))
+      open_first := by
+        rw [hthl]
+        exact hRel.open_first.append
+          ((NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)).append
+            (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal))) }
   have hAt : r.At t es := fun e0 he0 ta hta => by
     simp only [es, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he0
     rcases he0 with rfl | rfl <;> (simp only [r, Rfc.time, tcpHostForm, HostCalls.form, ev1, ev2, x1, x2,

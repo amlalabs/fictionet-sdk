@@ -296,7 +296,8 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       clock_inv := ?_
       host_queue := ?_
       witness := ⟨cs, ?_, ?_, ?_, ?_⟩
-      no_wire_close := hl.host.symm ▸ hrel.no_wire_close }
+      no_wire_close := hl.host.symm ▸ hrel.no_wire_close
+      open_first := hl.host.symm ▸ hrel.open_first }
   · -- ClockInv
     refine
       { key_eq := hs.key.trans hc.key_eq

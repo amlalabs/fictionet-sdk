@@ -8,6 +8,7 @@ import TcpLayerTopHandshakeSynRecvCloseBlocked
 import TcpLayerTopHandshakeSynRecvCloseStep
 import TcpLayerTopHandshakeSynRecvBoundLocal
 import TcpLayerTopTimersTickReturnListenLog
+import TcpLayerTopHandshakeIcmpNoMatch
 
 /-! # Phase 1 (`Handshake`): ICMP `SynSent` Hard-Abort (`arrive_icmp_abort_syn_sent`) & Top `arrive_icmp_impl`
 
@@ -2759,7 +2760,12 @@ theorem arrive_icmp_abort_syn_sent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
         rw [hthl]
         exact hRel.no_wire_close.append
           ((NoWireClose.conn (by intro _ equal; cases equal)).append
-            (NoWireClose.conn (by intro _ equal; cases equal))) }
+            (NoWireClose.conn (by intro _ equal; cases equal)))
+      open_first := by
+        rw [hthl]
+        exact hRel.open_first.append
+          ((NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)).append
+            (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal))) }
   have hAt : r.At t es := fun e0 he0 ta hta => by
     simp only [es, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he0
     rcases he0 with rfl | rfl <;> (simp only [r, Rfc.time, tcpHostForm, HostCalls.form, ev1, ev2, x1, x2,
@@ -2969,7 +2975,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
               let ends : conn.Ends := { network := net, local_port := i7, remote_port := i13 }
               obtain ⟨cs, _, hrows, _, _⟩ := hRel.witness
               obtain ⟨cnt, hcnt, _⟩ := hrows.count_ok
-              obtain ⟨o2, hconn, hconn_some, _⟩ := connection_spec laws.rows s1 cnt hcnt ends
+              obtain ⟨o2, hconn, hconn_some, hnone⟩ := connection_spec laws.rows s1 cnt hcnt ends
               have hqt_ok : ∃ qtl qihl : U16,
                   (if v6 then ok (0#u16, 0#u16)
                    else
@@ -3079,7 +3085,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                 (by rw [hqseq_val, hv4, hv5, hv6_, hv7]; rfl)
               cases o2 with
               | none =>
-                exact hnoop hrep_prefix
+                exact hnoop hrep_prefix (fun _ pair hq cs hr => by rw [hqpair] at hq; cases hq; exact TcpLayerTopHandshakeIcmpNoMatch.icmp_unmatched_of_no_connection hRel hRel.open_first (fun j r hs => hnone rfl j r hs) cs hr)
               | some at_ =>
                 dsimp only at hrep_prefix
                 obtain ⟨row, hslot1, hft, hends_eq⟩ := hconn_some at_ rfl
