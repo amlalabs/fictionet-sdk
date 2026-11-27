@@ -1933,13 +1933,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.congestion.ssthresh =
                 min64(self.incarnation.congestion.ssthresh, prev_ssthresh);
         }
-        // Limited Transmit sends on the first two duplicates only (RFC
-        // 3042). The data it sent stays outside FlightSize until a loss sets
-        // ssthresh or an ACK advances (RFC 5681 section 3.2 step 2), also
-        // past a third duplicate that does not start fast retransmit: it is
-        // cleared on entering recovery below.
+        // A third duplicate that does not start fast retransmit keeps
+        // limited_sent: it is cleared on entering recovery below.
         if self.incarnation.congestion.duplicate_acks >= 3 {
-            self.incarnation.send_cold.limited_credit = 0;
+            self.end_limited_credit();
         } else if !was_fast
             & !ece_block
             & (self.incarnation.congestion.duplicate_acks > 0)
