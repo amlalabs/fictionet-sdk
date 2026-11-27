@@ -4157,18 +4157,50 @@ private theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
         · rw [ok.injEq] at hs; rw [← hs]; exact hso
       · obtain ⟨_, -, hs⟩ := bind_ok_elim hs
         split at hs
-        · obtain ⟨_, -, hs⟩ := bind_ok_elim hs
-          obtain ⟨_, -, hs⟩ := bind_ok_elim hs
-          obtain ⟨s1, ha1, hs⟩ := bind_ok_elim hs
-          have hso1 : SolicitAtInv s1 := solicitAtInv_of_rsFields (apply6_now_rs ha1).2 hso
-          have how_nd : ∀ (st0 st1 : ArrayLink) (out : ndwire.NdOut) (b : Bool),
-              discovery.Link.owe_nd Mem st0 out = ok (b, st1) → rsFields st1.nd = rsFields st0.nd := by
-            intro st0 st1 out b ho
-            unfold discovery.Link.owe_nd at ho
-            obtain ⟨_, -, ho⟩ := bind_ok_elim ho
-            split at ho
-            · exact (owe_now_rs ho).2
-            · rw [ok.injEq, Prod.mk.injEq] at ho; rw [← ho.2]
+        · have replacedFields : ∀ (base admitted : ArrayLink) (learned : Option nd.Entry) (ready : Bool),
+              discovery.Link.replace_pending_reply Mem base env.source learned = ok (ready, admitted) →
+              rsFields admitted.nd = rsFields base.nd := by
+            intro base admitted learned ready replaced
+            have unchanged (same : ok (false, base) = ok (ready, admitted)) :
+                rsFields admitted.nd = rsFields base.nd := by
+              rw [ok.injEq, Prod.mk.injEq] at same
+              rw [← same.2]
+            have popped (run : (do
+                let pruned ← discovery.Link.drop_oldest_unresolved Mem base env.source
+                let owed ← Mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref pruned.owed
+                ok (pruned.owed_len < Slice.len owed, pruned)) = ok (ready, admitted)) :
+                rsFields admitted.nd = rsFields base.nd := by
+              obtain ⟨pruned, removed, run⟩ := bind_ok_elim run
+              obtain ⟨_, -, run⟩ := bind_ok_elim run
+              rw [ok.injEq, Prod.mk.injEq] at run
+              rw [← run.2]
+              exact (drop_oldest_unresolved_now_rs removed).2
+            unfold discovery.Link.replace_pending_reply at replaced
+            split at replaced
+            · exact unchanged replaced
+            · split at replaced
+              · exact popped replaced
+              · obtain ⟨_, -, replaced⟩ := bind_ok_elim replaced
+                obtain ⟨_, -, replaced⟩ := bind_ok_elim replaced
+                split at replaced
+                · exact popped replaced
+                · obtain ⟨_, -, replaced⟩ := bind_ok_elim replaced
+                  split at replaced
+                  · exact unchanged replaced
+                  · obtain ⟨_, -, replaced⟩ := bind_ok_elim replaced
+                    split at replaced
+                    · exact unchanged replaced
+                    · exact popped replaced
+          have oweFields : ∀ (base after : ArrayLink) (out : ndwire.NdOut) (wrote : Bool),
+              discovery.Link.owe_nd Mem base out = ok (wrote, after) →
+              rsFields after.nd = rsFields base.nd := by
+            intro base after out wrote run
+            unfold discovery.Link.owe_nd at run
+            obtain ⟨_, -, run⟩ := bind_ok_elim run
+            split at run
+            · exact (owe_now_rs run).2
+            · rw [ok.injEq, Prod.mk.injEq] at run
+              rw [← run.2]
           have appended : ∀ (base : ArrayLink) (out : ndwire.NdOut),
               SolicitAtInv base →
               (do let (_, updated) ← discovery.Link.owe_nd Mem base out; ok updated) = ok st' →
@@ -4176,31 +4208,56 @@ private theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
             intro base out solicit run
             obtain ⟨_, after, wrote, run⟩ := bind_pair_ok_elim run
             rw [← ok.injEq.mp run]
-            exact solicitAtInv_of_rsFields (how_nd base after out _ wrote) solicit
-          obtain ⟨reply, -, hs⟩ := bind_ok_elim hs
-          change (if reply.destination = nd.ALL_NODES then _ else _) = _ at hs
-          split at hs
-          · obtain ⟨_, -, hs⟩ := bind_ok_elim hs
+            exact solicitAtInv_of_rsFields (oweFields base after out _ wrote) solicit
+          obtain ⟨_, -, hs⟩ := bind_ok_elim hs
+          obtain ⟨_, -, hs⟩ := bind_ok_elim hs
+          obtain ⟨owed, -, hs⟩ := bind_ok_elim hs
+          by_cases full : st.owed_len = Slice.len owed
+          case' pos =>
+            rw [ite_eq_left full] at hs
+            obtain ⟨ready, base, replaced, hs⟩ := bind_pair_ok_elim hs
+            have baseInv := solicitAtInv_of_rsFields (replacedFields st base _ ready replaced) hso
+            by_cases admitted : ready = true
+            case' pos =>
+              rw [ite_eq_left admitted] at hs
+              obtain ⟨s1, applied, hs⟩ := bind_ok_elim hs
+              have hso1 : SolicitAtInv s1 := solicitAtInv_of_rsFields (apply6_now_rs applied).2 baseInv
+            case' neg =>
+              rw [ite_eq_right admitted] at hs
+              rw [← ok.injEq.mp hs]
+              exact baseInv
+          case' neg =>
+            rw [ite_eq_right full] at hs
+            obtain ⟨s1, applied, hs⟩ := bind_ok_elim hs
+            have hso1 : SolicitAtInv s1 := solicitAtInv_of_rsFields (apply6_now_rs applied).2 hso
+          all_goals
+            obtain ⟨reply, -, hs⟩ := bind_ok_elim hs
+            obtain ⟨⟨chosen, _, _⟩, selected, hs⟩ := bind_ok_elim hs
+            have chosenInv : SolicitAtInv chosen := by
+              split at selected
+              · obtain ⟨_, -, selected⟩ := bind_ok_elim selected
+                rw [ok.injEq, Prod.mk.injEq] at selected
+                rw [← selected.1]
+                exact hso1
+              · obtain ⟨hardware, -, selected⟩ := bind_ok_elim selected
+                cases hardware with
+                | some _ =>
+                  rw [ok.injEq, Prod.mk.injEq] at selected
+                  rw [← selected.1]
+                  exact hso1
+                | none =>
+                  obtain ⟨pruned, dropping, selected⟩ := bind_ok_elim selected
+                  have keep : SolicitAtInv pruned := by
+                    first
+                    | exact (ok.injEq.mp dropping) ▸ hso1
+                    | exact solicitAtInv_of_rsFields (drop_oldest_unresolved_now_rs dropping).2 hso1
+                  obtain ⟨resolved, resolving, selected⟩ := bind_ok_elim selected
+                  rw [ok.injEq, Prod.mk.injEq] at selected
+                  rw [← selected.1]
+                  exact (resolve6_now_solicit resolving).2 keep
+            simp only [uncurry_apply_pair] at hs
             obtain ⟨_, -, hs⟩ := bind_ok_elim hs
-            split at hs <;> exact appended s1 _ hso1 hs
-          · obtain ⟨hardware, -, hs⟩ := bind_ok_elim hs
-            cases hardware with
-            | some _ =>
-              dsimp only at hs
-              obtain ⟨_, -, hs⟩ := bind_ok_elim hs
-              split at hs <;> exact appended s1 _ hso1 hs
-            | none =>
-              dsimp only at hs
-              obtain ⟨pruned, dropping, hs⟩ := bind_ok_elim hs
-              have keep := solicitAtInv_of_rsFields (drop_oldest_unresolved_now_rs dropping).2 hso1
-              obtain ⟨_, -, hs⟩ := bind_ok_elim hs
-              split at hs
-              · rw [← ok.injEq.mp hs]
-                exact keep
-              · obtain ⟨resolved, resolving, hs⟩ := bind_ok_elim hs
-                have solicit := (resolve6_now_solicit resolving).2 keep
-                obtain ⟨_, -, hs⟩ := bind_ok_elim hs
-                split at hs <;> exact appended resolved _ solicit hs
+            split at hs <;> exact appended chosen _ chosenInv hs
         · rw [ok.injEq] at hs; rw [← hs]; exact hso
   have hadv_step : ∀ (st st' : ArrayLink) (t : U64) (tgt : U128) (fl : Bool × Bool × Bool)
       (tlla : Option (Std.Array U8 6#usize)),
