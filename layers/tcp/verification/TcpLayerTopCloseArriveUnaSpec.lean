@@ -2289,6 +2289,50 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
       unfold clearedCold
       split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
+/-- A successful native SACK check changes the row exactly when the recovery
+point permits a new episode and the first outstanding octet is lost. -/
+theorem enter_sack_recovery_outcome (lwE : PoolProofs.Lawful eR eM)
+    {row next : conn.Conn B E} {ece : Bool}
+    (mask : ColdMaskSound row) (board : TcpLayerSackInv.SackBoardInv lwE row)
+    (floor : seq.CYCLE.val ≤ row.send.una.val) (ceiling : row.send.max.val ≤ seq.LIMIT.val)
+    (congestionOk : CongestionWf row.congestion row.cc.cubic)
+    (uncovered : TcpProtoSpec.SackRecovery.sacked
+      (TcpLayerSackInv.boardOf (lwE.view row.sacked.rows) row.sacked.len) row.send.una.val = false)
+    (run : arrive.Conn.enter_sack_recovery iR iM eR eM row ece = ok next) :
+    (next ≠ row ↔ row.congestion.recovery = .None ∧
+      row.congestion.recover.val ≤ row.send.una.val - 1 ∧ row.send.una.val < row.send.max.val ∧
+      TcpProtoSpec.SackRecovery.isLost
+        (TcpLayerSackInv.boardOf (lwE.view row.sacked.rows) row.sacked.len)
+        row.congestion.mss.val row.send.una.val = true) ∧
+    (next ≠ row → next.congestion.recovery = .Fast ∧ next.resend = .First) := by
+  obtain ⟨out, edge, edgeRun, outRun, _, _, _, _, stops, enters⟩ :=
+    enter_sack_recovery_total iR iM eR eM lwE row ece mask board floor ceiling congestionOk
+  rw [run] at outRun
+  have eq := TcpLayerArrive.ok_inj outRun
+  subst out
+  rw [TcpLayerScoreboard.runs_lost_edge_eq eR eM lwE] at edgeRun
+  have lost := (TcpLayerScoreboard.lost_edge_rfc (lwE.view row.sacked.rows)
+    row.sacked.len row.congestion.mss edge edgeRun board.apart) row.send.una.val uncovered
+  let stopsHere := row.congestion.recovery ≠ .None ∨
+    row.send.una.val - 1 < row.congestion.recover.val ∨
+    row.send.max.val ≤ row.send.una.val ∨ edge.val ≤ row.send.una.val
+  have guard : ¬ stopsHere ↔ row.congestion.recovery = .None ∧
+      row.congestion.recover.val ≤ row.send.una.val - 1 ∧ row.send.una.val < row.send.max.val ∧
+      TcpProtoSpec.SackRecovery.isLost
+        (TcpLayerSackInv.boardOf (lwE.view row.sacked.rows) row.sacked.len)
+        row.congestion.mss.val row.send.una.val = true := by
+    simp only [stopsHere, not_or, not_ne_iff, not_lt, not_le, lost]
+  refine ⟨?_, fun changed => ?_⟩
+  · constructor
+    · exact fun changed => guard.mp fun stop => changed (stops stop)
+    · intro allowed eq
+      have go := guard.mpr allowed
+      have fast := (enters go).1
+      rw [eq, allowed.1] at fast
+      cases fast
+  · have go : ¬ stopsHere := fun stop => changed (stops stop)
+    exact ⟨(enters go).1, (enters go).2.1⟩
+
 private theorem limited_credit_total (mask credit : U8) (grant : Bool)
     (room : grant = true → credit < 2#u8) :
     ∃ mask' credit' : U8,
