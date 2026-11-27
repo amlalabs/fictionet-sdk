@@ -807,4 +807,54 @@ theorem slice_set_mid {α : Type} (l : List α) (a b c : Nat) (x : α) (hbc : c 
   · simp only [h, ↓reduceIte]
     rw [List.take_set_of_le (by omega)]
 
+/-! ## A staged reply -/
+
+/-- The stage's first `n` octets as a slice. -/
+def bytesOf (st : Slice Std.U8) (n : Nat) : Slice Std.U8 :=
+  Slice.from (st.val.take n) (by have := st.property; simp)
+
+@[simp] theorem bytesOf_val (st : Slice Std.U8) (n : Nat) : (bytesOf st n).val = st.val.take n := by
+  simp [bytesOf]
+
+/-- A reply staged for the spec reply `DnsResponderTrunc.reply _ qs an ns oo ar`:
+the question (the stage's first octets) and the rows of the answer, authority
+and additional records stand for `qs`, `an`, `ns`, OPT and `ar`, written in
+full in the stage's first `staged` octets. -/
+def Staged (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
+    (rp : responder.write.Reply) (qs : List Dns.Question) (an ns : List Dns.RR)
+    (oo : Option Dns.Opt) (ar : List Dns.RR) : Prop :=
+  ∃ st rows, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st ∧
+    MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s.arenas.sections = ok rows ∧
+    rp.staged.val ≤ st.length ∧ st.length + 65600 ≤ Usize.max ∧
+    an.length = rp.answers.val ∧ ns.length = rp.authorities.val ∧
+    ar.length = rp.glue.val + rp.extra.val ∧ oo.isSome = rp.opt ∧
+    rp.answers.val + rp.authorities.val + (if rp.opt then 1 else 0) + rp.glue.val + rp.extra.val ≤
+      rows.length ∧
+    List.Forall₂ (DnsEncAccept.QMean (bytesOf st rp.staged.val)) (questionOf rp) qs ∧
+    (qs.flatMap Dns.Encode.question).length = (if rp.echo then rp.qname_len.val + 4 else 0) ∧
+    List.Forall₂ (RowFlat (st.val.take rp.staged.val)) (rows.val.slice 0 rp.answers.val) an ∧
+    List.Forall₂ (RowFlat (st.val.take rp.staged.val))
+      (rows.val.slice rp.answers.val (rp.answers.val + rp.authorities.val)) ns ∧
+    (∀ o, oo = some o → ∃ h : rp.answers.val + rp.authorities.val < rows.val.length,
+      DnsEncAccept.AMean (bytesOf st rp.staged.val) (rows.val[rp.answers.val + rp.authorities.val]'h)
+        (.opt o) ∧
+      recSize (rows.val[rp.answers.val + rp.authorities.val]'h) =
+        (Dns.Encode.additional (.opt o)).length) ∧
+    List.Forall₂ (RowFlat (st.val.take rp.staged.val))
+      (rows.val.slice (rp.answers.val + rp.authorities.val + (if rp.opt then 1 else 0))
+        (rp.answers.val + rp.authorities.val + (if rp.opt then 1 else 0) + rp.glue.val + rp.extra.val))
+      ar
+
+theorem forall₂_length {α β : Type} {R : α → β → Prop} {l₁ : List α} {l₂ : List β}
+    (h : List.Forall₂ R l₁ l₂) : l₁.length = l₂.length := h.length_eq
+
+theorem sizeSum_split (rows : List fictionet_proto_dns.dns_message.Record) (a b c : Nat)
+    (hab : a ≤ b) (hbc : b ≤ c) :
+    sizeSum rows a c = sizeSum rows a b + sizeSum rows b c := by
+  unfold sizeSum List.slice
+  have : (rows.drop a).take (c - a) = (rows.drop a).take (b - a) ++ (rows.drop b).take (c - b) := by
+    rw [show c - a = (b - a) + (c - b) by omega, List.take_add, List.drop_drop,
+      show a + (b - a) = b by omega]
+  rw [this, List.map_append, List.sum_append]
+
 end DnsResponderFinish
