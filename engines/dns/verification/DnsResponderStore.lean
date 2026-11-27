@@ -692,6 +692,35 @@ theorem dname_snoc (rs : List Dns.RR) (x : Dns.RR) (h : DnameRules rs) (hx : New
       · exact absurd he (h2 d' hd' hdt')
       · rfl
 
+theorem below_antisymm {a b : Dns.Name} (h1 : Dns.Name.AtOrBelow a b) (h2 : Dns.Name.AtOrBelow b a) :
+    Dns.Name.Equiv a b := by
+  have l1 := DnsResponderNames.atOrBelow_length h1
+  have l2 := DnsResponderNames.atOrBelow_length h2
+  exact DnsResponderNames.atOrBelow_equiv_of_length h1 (by omega)
+
+/-- An NS RR for a zone, at its origin or where it already holds NS RRs, meets
+the code's checks against that zone. -/
+theorem newRR_ns (origin : Dns.Name) (cls : Fin (2 ^ 16)) (rs : List Dns.RR)
+    (h : ZoneRules ⟨origin, cutsOf origin rs⟩ cls rs) (x : Dns.RR) (hxt : x.type.val = 2)
+    (hcase : Dns.Name.Equiv origin x.name ∨ ∃ y ∈ rs, y.type.val = 2 ∧ Dns.Name.Equiv y.name x.name) :
+    NewRR rs x := by
+  obtain ⟨⟨-, -, ⟨s0, hs0, hs1, hs2, hs3, -⟩, -⟩, hcn, hdn, -, hcl⟩ := h
+  refine ⟨fun hc => by rw [hxt] at hc; simp [Dns.RRType.cname] at hc, fun _ _ a ha hac he => ?_,
+    fun d hd hdt ⟨hab, hne⟩ => ?_, fun hd => by rw [hxt] at hd; simp at hd,
+    fun hn => by rw [hxt] at hn; simp at hn, by rw [hxt]; simp [Dns.RRType.soa]⟩
+  · rcases hcase with he2 | ⟨y, hy, hyt, hye⟩
+    · have := hcn a ha hac s0 hs0 (eqv_trans hs1 (eqv_trans he2 (eqv_symm he)))
+        (by rw [(hcl s0 hs0).1, (hcl a ha).1])
+      rw [hs3] at this; simp [Dns.RRType.soa, Dns.RRType.cname] at this
+    · have := hcn a ha hac y hy (eqv_trans hye (eqv_symm he)) (by rw [(hcl y hy).1, (hcl a ha).1])
+      rw [hyt] at this; simp [Dns.RRType.cname] at this
+  · rcases hcase with he2 | ⟨y, hy, hyt, hye⟩
+    · have hdo := (hcl d hd).2
+      have h1 : Dns.Name.AtOrBelow origin d.name := below_congr (eqv_symm he2) (eqv_refl _) hab
+      exact hne (eqv_trans (eqv_symm he2) (below_antisymm h1 hdo))
+    · have := (hdn d hd hdt).1 y hy (below_congr (eqv_symm hye) (eqv_refl _) hab)
+      exact hne (eqv_trans (eqv_symm hye) this)
+
 /-- A zone's rules after one more RR the code accepted. -/
 theorem zoneRules_snoc (origin : Dns.Name) (cls : Fin (2 ^ 16)) (rs : List Dns.RR) (x : Dns.RR)
     (h : ZoneRules ⟨origin, cutsOf origin rs⟩ cls rs) (hvalid : ∀ r ∈ rs, Dns.Name.Valid r.name)
