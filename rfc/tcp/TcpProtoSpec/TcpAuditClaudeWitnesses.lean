@@ -335,6 +335,80 @@ theorem claude_m15_neg :
     have hm := h (by decide) 5005 (by simp) (by decide)
     simp [m15AckDrop, mkTx] at hm
 
+private def receiveWithLaterText : List Event :=
+  [.sent openSyn, .received peerSynAck, .sent synAckAck,
+   .received (mkRx 15 5005 1001 fAck 5001 (data := [1, 2]) (queued := [5005, 5006]))]
+
+private def unretainedEarlyFin : Rx :=
+  mkRx 16 5003 1001 fAckFin 5001 (queued := [5005, 5006])
+
+/-- An out-of-order FIN that is discarded leaves already held text eligible
+for the reported receive queue. It neither advances nor completes the FIN. -/
+theorem discardedFin_preserves_queued_text :
+    ReceiveQueueOk agreed receiveWithLaterText unretainedEarlyFin ∧
+    receiveState agreed (receiveWithLaterText ++ [.received unretainedEarlyFin]) =
+      some { next := 5001, queued := [5005, 5006], fin := none, finDone := false } := by
+  have arrived : receiveArrival agreed receiveWithLaterText
+      (receiveState agreed receiveWithLaterText) unretainedEarlyFin =
+      some { next := 5001, queued := [5005, 5006], fin := none, finDone := false } := by
+    decide +kernel
+  refine ⟨?_, by decide +kernel⟩
+  unfold ReceiveQueueOk
+  rw [arrived]
+  exact fun _ member => member
+
+/-- Discarding a FIN does not authorize reporting unrelated receive positions. -/
+theorem discardedFin_rejects_invented_queued_text :
+    ¬ ReceiveQueueOk agreed receiveWithLaterText
+      { unretainedEarlyFin with d := { unretainedEarlyFin.d with queued := [5005, 5006, 5009] } } := by
+  intro queue
+  have arrived : receiveArrival agreed receiveWithLaterText
+      (receiveState agreed receiveWithLaterText)
+      { unretainedEarlyFin with d := { unretainedEarlyFin.d with queued := [5005, 5006, 5009] } } =
+      some { next := 5001, queued := [5005, 5006], fin := none, finDone := false } := by
+    decide +kernel
+  unfold ReceiveQueueOk at queue
+  rw [arrived] at queue
+  have invented := queue 5009 (by decide)
+  exact (by decide : (5009 : UInt32) ∉ [5005, 5006]) invented
+
+/-- An in-order FIN still completes when the reported queue omits its
+position. A retained out-of-order FIN still bounds the queued data. -/
+theorem fin_advancement_and_retained_boundary :
+    receiveState agreed
+      (receiveWithLaterText ++ [.received (mkRx 16 5001 1001 fAckFin 5001)]) =
+      some { next := 5002, queued := [], fin := some 5001, finDone := true } ∧
+    receiveState agreed
+      (receiveWithLaterText ++ [.received (mkRx 16 5003 1001 fAckFin 5001 (queued := [5003]))]) =
+      some { next := 5001, queued := [5003], fin := some 5003, finDone := false } := by
+  decide +kernel
+
+private def receiveWithQueuedFin : List Event :=
+  receiveWithLaterText ++
+    [.received (mkRx 16 5007 1001 fAckFin 5001 (queued := [5005, 5006, 5007]))]
+
+private def unretainedFinBeforeQueuedFin : Rx :=
+  mkRx 17 5003 1001 fAckFin 5001 (queued := [5005, 5006, 5007])
+
+/-- Discarding an earlier FIN preserves a FIN that was already queued. -/
+theorem discardedFin_preserves_queued_fin :
+    ReceiveQueueOk agreed receiveWithQueuedFin unretainedFinBeforeQueuedFin ∧
+    receiveState agreed (receiveWithQueuedFin ++ [.received unretainedFinBeforeQueuedFin]) =
+      some { next := 5001, queued := [5005, 5006, 5007], fin := some 5007, finDone := false } := by
+  have arrived : receiveArrival agreed receiveWithQueuedFin
+      (receiveState agreed receiveWithQueuedFin) unretainedFinBeforeQueuedFin =
+      some { next := 5001, queued := [5005, 5006, 5007], fin := some 5007, finDone := false } := by
+    decide +kernel
+  refine ⟨?_, by decide +kernel⟩
+  unfold ReceiveQueueOk
+  rw [arrived]
+  exact fun _ member => member
+
+#print axioms discardedFin_preserves_queued_text
+#print axioms discardedFin_rejects_invented_queued_text
+#print axioms fin_advancement_and_retained_boundary
+#print axioms discardedFin_preserves_queued_fin
+
 /-! ## C2: `LossDetectedOk` + per-position recovery exemption in `RetransmitTimingOk` -/
 
 private def sackRecoverySyn : Tx := mkTx 1 1000 0 fSyn (opts := [.sackPermitted])

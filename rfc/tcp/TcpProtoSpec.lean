@@ -4617,7 +4617,8 @@ def receivePositions (a : Agreed) (p : List Event) (r : Rx) : List UInt32 :=
 passive SYN remains queued until the handshake completes; in-order data
 and FIN advance RCV.NXT exactly (RFC 9293 §3.10.7.2–§3.10.7.4).
 After FIN, subsequent text cannot extend the stream (§3.10.7.4 seventh
-step). -/
+step). An out-of-order FIN that the receiver discards leaves the previous
+FIN and the eligible queued data in place. -/
 def receiveArrival (a : Agreed) (p : List Event) (st : Option ReceiveState)
     (r : Rx) : Option ReceiveState :=
   if !r.taken then st
@@ -4626,19 +4627,27 @@ def receiveArrival (a : Agreed) (p : List Event) (st : Option ReceiveState)
     if old.finDone then some old
     else
       let added := receivePositions a p r
-      let fin :=
-        if r.seg.header.flags.fin && added.contains (r.seg.header.seq + UInt32.ofNat (r.seg.segLen - 1)) then
-          let newF := r.seg.header.seq + UInt32.ofNat (r.seg.segLen - 1)
+      let finPosition := r.seg.header.seq + UInt32.ofNat (r.seg.segLen - 1)
+      let offersFin := r.seg.header.flags.fin && added.contains finPosition
+      let candidate :=
+        if offersFin then
           match old.fin with
-          | some f => some (if lt32 newF f then newF else f)
-          | none => some newF
+          | some f => some (if lt32 finPosition f then finPosition else f)
+          | none => some finPosition
         else old.fin
-      let qs := (old.queued ++ added).filter fun y =>
-        le32 old.next y && (match fin with | none => true | some f => le32 y f)
+      let eligible (fin : Option UInt32) (positions : List UInt32) :=
+        (old.queued ++ positions).filter fun y =>
+          le32 old.next y && (match fin with | none => true | some f => le32 y f)
+      let qs := eligible candidate added
       let ready := established a (p ++ [.received r])
-      let n := if ready then consumePositions qs.length old.next qs else old.next
-      some { next := n, queued := qs.filter (fun y => le32 n y), fin := fin,
-             finDone := fin.any (fun f => lt32 f n) }
+      let next := if ready then consumePositions qs.length old.next qs else old.next
+      let finDone := candidate.any (fun f => lt32 f next)
+      let discard := offersFin && (candidate != old.fin) && !finDone &&
+        !r.d.queued.contains finPosition
+      let queue := if discard then (eligible old.fin (added.filter (· != finPosition))).filter (le32 next)
+        else qs.filter (le32 next)
+      let fin := if discard then old.fin.filter (le32 next) else candidate
+      some { next := next, queued := queue, fin := fin, finDone := finDone }
 
 /-- One event updates receive state. Only the explicitly retained positions
 survive an arrival; a send's SACK queue records any intervening discard
