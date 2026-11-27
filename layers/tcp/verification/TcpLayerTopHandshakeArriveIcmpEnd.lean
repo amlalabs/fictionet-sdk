@@ -5118,17 +5118,22 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               unfold sentAcks
                               rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append]
                               rfl
+                            have entriesSnoc : entries next.log =
+                                ((entries incPath.log ++ [.icmp t (tcpErroredOf e)]) ++ [.wire pathEvent]) ++
+                                  [.congestion t current] := by
+                              rw [entriesRead]
+                              simp only [suffix, List.append_assoc, List.cons_append, List.nil_append]
                             let observers : List TcpLayerTopFrame.Obs :=
                               [.names, .obl, .pathRoom, .bytesSent, .phase, .owed, .syns,
                                 .stateFlags, .rxProc, .pfx, .settingsRead, .rcv, .sentAcks, .ts, .snd, .ackAllowance,
-                                .live]
+                                .live, .streams, .rto]
                             have observerFrame (observer : TcpLayerTopFrame.Obs) (member : observer ∈ observers) :
                                 observer.KeptTo (slotRecordId at_ row) (l ++ [.clockTick t]) incPath
                                   ((l ++ [.clockTick t]) ++ reductionBatch reported current) next := by
                               simp only [observers, List.mem_cons, List.not_mem_nil, or_false] at member
                               rcases member with
                                 rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-                                rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+                                rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
                               · intro nameRead old
                                 exact (TcpLayerTopFrameHost.names_after step nameRead).mpr old
                               · exact fun _ => nextPending
@@ -5246,6 +5251,56 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                   fun active => receivesLive.trans active⟩
                                 rw [protocolRead]
                                 exact TcpProtoSpec.SendStream.pendingAbort_notSent _ pathEvent rfl
+                              · have stream : sendStream (entries next.log) = sendStream (entries incPath.log) := by
+                                  rw [entriesRead]
+                                  unfold sendStream
+                                  rw [List.filterMap_append]
+                                  rfl
+                                refine ⟨stream, congrArg List.length stream, ?_, ?_, ?_⟩
+                                · rw [entriesSnoc]
+                                  unfold sentNew
+                                  rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc,
+                                    TcpLayerTopHandshakeUserTrace.prefixes_snoc,
+                                    TcpLayerTopHandshakeUserTrace.prefixes_snoc]
+                                  simp only [List.map_append, List.sum_append, List.map_cons, List.map_nil,
+                                    List.sum_cons, List.sum_nil, Nat.add_zero]
+                                · rw [entriesRead]
+                                  unfold receivedStream
+                                  rw [List.filterMap_append]
+                                  rfl
+                                · rw [entriesSnoc]
+                                  unfold urgentEndOffset
+                                  rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc,
+                                    TcpLayerTopHandshakeUserTrace.prefixes_snoc,
+                                    TcpLayerTopHandshakeUserTrace.prefixes_snoc]
+                                  simp only [List.foldl_append, List.foldl_cons, List.foldl_nil]
+                              · have stepRto (log : List (Entry Msg)) :
+                                    rtoAfter tcpEndpointConfig.rto incPath.agreed (log ++ [.wire pathEvent]) =
+                                      rtoAfter tcpEndpointConfig.rto incPath.agreed log := by
+                                  have same : established incPath.agreed (proj (log ++ [.wire pathEvent])) =
+                                      established incPath.agreed (proj log) := by
+                                    rw [TcpLayerTopDataRfc.proj_append]
+                                    change established incPath.agreed (proj log ++ [pathEvent]) = _
+                                    unfold established
+                                    rw [TcpProtoSpec.Progress.peerSyn_quiet pathQuiet,
+                                      TcpProtoSpec.Progress.sndState_quiet pathQuiet]
+                                  unfold rtoAfter
+                                  rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append,
+                                    List.foldl_cons, List.foldl_nil]
+                                  dsimp only [rtoStep, pathEvent]
+                                  rw [same, Bool.and_assoc, Bool.and_not_self, Bool.and_false]
+                                  simp only [Bool.false_eq_true, ↓reduceIte]
+                                refine ⟨?_, fun y => ?_⟩
+                                · rw [entriesSnoc]
+                                  rw [TcpLayerTopHandshakeTickTrace.rtoAfter_snoc_neutral _ _ _ _ rfl
+                                    (fun _ _ h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h)]
+                                  rw [stepRto]
+                                  exact TcpLayerTopHandshakeTickTrace.rtoAfter_snoc_neutral _ _ _ _ rfl
+                                    (fun _ _ h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h)
+                                · rw [entriesSnoc]
+                                  rw [TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt _ _ _ _ y trivial,
+                                    TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt _ _ _ _ y trivial]
+                                  exact TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt _ _ _ _ y trivial
                             have postMatch : RowMatchesInc (bufLaw laws) (runsLaw laws)
                                 ((l ++ [.clockTick t]) ++ reductionBatch reported current)
                                 (slotRecordId at_ row) row1 next := by
