@@ -1,7 +1,9 @@
 import TcpLayerTopHandshakeListenSynTrace
 import TcpLayerCalls
-import TcpLayerTopHandshakeOpen
-import TcpLayerTopHandshakeSynRecvTake
+import TcpLayerTopTimersEmitRow
+import TcpLayerDispatch
+import TcpLayerTopHandshakeTickTrace
+import TcpLayerTopHandshakeTakeRow
 import TcpLayerTopHandshakeSynRecvToListen
 import TcpLayerTopRecoverable
 import TcpLayerTopDataRelOnTime
@@ -35,13 +37,7 @@ open TcpLayerTopHandshakeArriveBase
 open TcpLayerTopHandshakeTrace
 open TcpLayerTopHandshakeHostLog
 open TcpLayerTopHandshakeArriveDispatch
-open TcpLayerTopHandshakeOpen
 open TcpLayerTopHandshakeListenSynTrace
-
-private theorem bind_ok_congr {α β : Type} {x : Result α} {a : α}
-    {f : α → Result β} {r : Result β} (hx : x = ok a) (hf : f a = r) :
-    Std.bind x f = r := by
-  rw [hx, bind_ok, hf]
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -111,16 +107,17 @@ private theorem settings_snoc_received {M : Type} (cfg : EndpointConfig) (tr : L
     diffservNow cfg (tr ++ [.received rx more]) = diffservNow cfg tr ∧
     ttlNow cfg (tr ++ [.received rx more]) = ttlNow cfg tr ∧
     openedPassively (tr ++ [.received rx more]) = openedPassively tr := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · unfold nagleOn; rw [lastCall_append_received]
-  · unfold cubicOn; rw [lastCall_append_received]
-  · unfold r2Now; rw [lastCall_append_received]
-  · unfold userTimeoutNow; rw [lastCall_append_received]
-  · unfold keepAliveNow; rw [lastCall_append_received]
-  · unfold reportsOn; rw [lastCall_append_received]
-  · unfold diffservNow; rw [lastCall_append_received]
-  · unfold ttlNow; rw [lastCall_append_received]
-  · unfold openedPassively; rw [lastCall_append_received]
+  have settings (defaults : Settings) := TcpLayerTopHandshakeTickTrace.settings_read_snoc_nonUser
+    defaults tr (.received rx more) (fun _ _ h => nomatch h)
+  exact ⟨by simp only [nagleOn, settingsNow, settings, lastCall_append_received],
+    by simp only [cubicOn, settings, lastCall_append_received],
+    by simp only [r2Now, settingsNow, settings, lastCall_append_received],
+    by simp only [userTimeoutNow, settings, lastCall_append_received],
+    by simp only [keepAliveNow, settingsNow, settings, lastCall_append_received],
+    by simp only [reportsOn, settingsNow, settings, lastCall_append_received],
+    by simp only [diffservNow, settingsNow, settings, lastCall_append_received],
+    by simp only [ttlNow, settingsNow, settings, lastCall_append_received],
+    by rw [openedPassively, openedPassively, lastCall_append_received]⟩
 
 private theorem sendStream_nil_of_listenClean {M : Type} {bound : conn.Bound} {tr : List (Entry M)}
     (h : ∀ e ∈ tr, ListenEntryOk bound e) : sendStream tr = [] := by
@@ -131,10 +128,10 @@ private theorem sendStream_nil_of_listenClean {M : Type} {bound : conn.Bound} {t
     have hr := ih (fun x hx => h x (List.mem_cons_of_mem _ hx))
     cases e with
     | user _ c =>
-      cases c <;> simp [ListenEntryOk] at he
+      cases c <;> simp [ListenEntryOk, UserCall.isSetting] at he
       all_goals simpa [sendStream] using hr
     | refused _ c _ => simpa [sendStream] using hr
-    | _ => simp [ListenEntryOk] at he
+    | _ => simp [ListenEntryOk, UserCall.isSetting] at he
 
 private theorem closeCall_false_of_listenClean {M : Type} {bound : conn.Bound} {tr : List (Entry M)}
     (h : ∀ e ∈ tr, ListenEntryOk bound e) : tr.any Entry.closeCall = false := by
@@ -142,9 +139,9 @@ private theorem closeCall_false_of_listenClean {M : Type} {bound : conn.Bound} {
   intro e he
   have hok := h e he
   cases e with
-  | user _ c => cases c <;> simp [ListenEntryOk, Entry.closeCall] at hok ⊢
+  | user _ c => cases c <;> simp [ListenEntryOk, Entry.closeCall, UserCall.isSetting] at hok ⊢
   | refused _ _ _ => simp [Entry.closeCall]
-  | _ => simp [ListenEntryOk] at hok
+  | _ => simp [ListenEntryOk, UserCall.isSetting] at hok
 
 private theorem sentNew_zero_of_listenClean {M : Type} {bound : conn.Bound} (a : Agreed) {tr : List (Entry M)}
     (h : ∀ e ∈ tr, ListenEntryOk bound e) (rx : Rx) (more : RecvMore) :
@@ -166,7 +163,7 @@ private theorem sentNew_zero_of_listenClean {M : Type} {bound : conn.Bound} (a :
       · cases e with
         | user _ _ => simpa using hrs
         | refused _ _ _ => simpa using hrs
-        | _ => simp [ListenEntryOk] at hok
+        | _ => simp [ListenEntryOk, UserCall.isSetting] at hok
       · simpa using hrs
   unfold sentNew prefixes
   exact haux [] (tr ++ [.received rx more]) (fun e he => by
@@ -213,7 +210,7 @@ private theorem rtoAfter_listen_syn {M : Type} {bound : conn.Bound} (p : RtoProf
         · cases e with
           | user _ _ => simp [rtoStep, hshort]
           | refused _ _ _ => simp [rtoStep, hshort]
-          | _ => simp [ListenEntryOk] at hok
+          | _ => simp [ListenEntryOk, UserCall.isSetting] at hok
         · simp [rtoStep, hshort]
       rw [hstep]; exact hrs
   unfold rtoAfter prefixes
@@ -239,17 +236,17 @@ theorem accept_syn_write_containment {M Bf Rn Rw Ow : Type}
       row mss ws sack seg ends now = ok row')
     (agreed : Agreed) (tr : List (Entry Msg)) (rx : Rx) (more : RecvMore)
     (prefixOk : ∀ e ∈ tr, ListenEntryOk row.bound e) :
-    let written := { row' with send_cold := { row'.send_cold with ts_offset := ts_off } }
+    let written := { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some written)) at_ = ok (some written) ∧
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp written.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto agreed (tr ++ [.received rx more])).estimate := by
-  obtain ⟨_, empty⟩ := accept_syn_with_estimator_spec
+  obtain ⟨_, empty, _, _⟩ := accept_syn_with_estimator_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     (bufLaw laws) row row' mss ws sack seg ends now listening accepted
   dsimp only
   obtain ⟨_, read⟩ := laws.rows.2.1 rows at_ row back mutation
-    { row' with send_cold := { row'.send_cold with ts_offset := ts_off } }
+    { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
   refine ⟨by simpa only [↓reduceIte] using read at_, ?_⟩
   rw [rtoAfter_listen_syn tcpEndpointConfig.rto agreed prefixOk rx more]
   change RttSpec.Precision.ContainsEstimate (RttProofs.tcp row'.rtt).estimate none
@@ -274,9 +271,9 @@ private theorem urgentEndOffset_listen_syn {M : Type} {bound : conn.Bound}
       simp only [prefixesAux, List.foldl_cons]
       rcases he with hok | rfl
       · cases e with
-        | user _ uc => cases uc <;> simp [ListenEntryOk] at hok <;> exact hrs
+        | user _ uc => cases uc <;> simp [ListenEntryOk, UserCall.isSetting] at hok <;> exact hrs
         | refused _ _ _ => exact hrs
-        | _ => simp [ListenEntryOk] at hok
+        | _ => simp [ListenEntryOk, UserCall.isSetting] at hok
       · exact hrs
   unfold urgentEndOffset prefixes
   exact haux [] (tr ++ [.received rx more]) (fun e he => by
@@ -285,6 +282,11 @@ private theorem urgentEndOffset_listen_syn {M : Type} {bound : conn.Bound}
     · exact Or.inr (List.mem_singleton.mp h2))
 
 /-! ## Part 1: Stepping `Tcp.arrive` for `Listen + SYN → SynReceived` -/
+
+def ListenSynMssUsable {B E : Type} (row : conn.Conn B E)
+    (decoded : fictionet_proto_tcp.segment.Decoded) : Prop :=
+  decoded.options.mss.any (fun m => decide (m.val + 20 ≤
+    synHdrSize (row.settings.offer_timestamps && decoded.options.timestamps.isSome))) = false
 
 theorem arrive_listen_syn_step {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -314,6 +316,7 @@ theorem arrive_listen_syn_step {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         window := UInt16.ofNat decoded.fields.window.val
         checksum := UInt16.ofNat decoded.fields.checksum.val
         urgent := UInt16.ofNat decoded.fields.urgent.val })
+    (usableMss : ListenSynMssUsable row decoded)
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
@@ -345,7 +348,7 @@ theorem arrive_listen_syn_step {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s2.rows =
         mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows at_ =
-        ok (some { row' with send_cold := { row'.send_cold with ts_offset := ts_off } }) ∧
+        ok (some { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }) ∧
       (∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows j =
         mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) := by
   have hnot_est : ∀ j rj,
@@ -418,7 +421,7 @@ theorem arrive_listen_syn_step {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
             simp [hrb1, hrb2, hnn, bounds_overlap] at hbd1 hbd2 hnov
           all_goals (subst hbd1; simp [hbd2] at hnov)
   have hwk_far : row.timers.wake = seq.FAR := (hrows_w.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis |>.1
-  have htw_at_far : row.reopen.tw_at_far = false :=
+  have htw_at_far : row.incarnation.tw_at_far = false :=
     (hnb_w.time_wait_only at_ row hslot (by rw [hlis]; intro h; cases h)).2
   have hrow_now_le : row.now.val ≤ eff.val :=
     Nat.le_trans (hRel.clock_inv.row_now_le at_ row hslot) (by rw [heff]; exact Nat.le_max_left _ _)
@@ -429,19 +432,38 @@ theorem arrive_listen_syn_step {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   have hwk_rch : seq.reached row.timers.wake eff = ok false := by
     unfold seq.reached; rw [hwk_far]; simp
   let row1 : conn.Conn Bf Rn := { row with now := eff }
-  obtain ⟨ts_off, hts_off⟩ := ts_offset_ok s0.key ends
+  obtain ⟨ts_off, hts_off, -⟩ := TcpLayerTopTimersEmitRow.ts_offset_spec s0.key ends
   obtain ⟨row', hacc_syn, hr'_st, -, -, -, -, -, -, -, -, -, -, hr'_rep, -⟩ :=
     accept_syn_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) row1 decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
       sg ends eff
-  let row_ts : conn.Conn Bf Rn := { row' with send_cold := { row'.send_cold with ts_offset := ts_off } }
+  let row_ts : conn.Conn Bf Rn := { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
   have hrst_iff : ((sg.flags &&& arrive.RST) != 0#u8) = true ↔ seg.header.flags.rst = true := by
     rw [flag_test_iff sg.flags arrive.RST 2 (by simp [arrive.RST]) (by omega), hseg_hdr, gfl]; rfl
   have hack_iff : ((sg.flags &&& arrive.ACK) != 0#u8) = true ↔ seg.header.flags.ack = true := by
     rw [flag_test_iff sg.flags arrive.ACK 4 (by simp [arrive.ACK]) (by omega), hseg_hdr, gfl]; rfl
   have hsyn_iff : ((sg.flags &&& arrive.SYN) != 0#u8) = true ↔ seg.header.flags.syn = true := by
     rw [flag_test_iff sg.flags arrive.SYN 1 (by simp [arrive.SYN]) (by omega), hseg_hdr, gfl]; rfl
+  have stampsPresent : sg.stamps.isSome = decoded.options.timestamps.isSome := by
+    rw [gstamps, Option.isSome_map]
+  have usableStampMss : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
+      synHdrSize (row.settings.offer_timestamps && sg.stamps.isSome))) = false := by
+    rw [stampsPresent]
+    exact usableMss
+  have nonzeroMss : row'.agreed.send_mss ≠ 0#u64 := by
+    intro zero
+    obtain ⟨m, decodedMss, small⟩ :=
+      TcpLayerDispatch.accept_syn_zero _ _ _ _ row1 row' _ _ _ sg ends eff hacc_syn zero
+    rw [decodedMss] at usableStampMss
+    have rejected : m.val + 20 ≤ synHdrSize (row.settings.offer_timestamps && sg.stamps.isSome) := by
+      rcases small with atZero | ⟨under, offer, stamp⟩
+      · rw [atZero]
+        cases stamps : row.settings.offer_timestamps && sg.stamps.isSome <;> decide
+      · change row.settings.offer_timestamps = true at offer
+        rw [offer, stamp]
+        simpa [synHdrSize, fixedHeaderLen] using under
+    simp [rejected] at usableStampMss
   have hl_ok : listen mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row1 s0.key decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
@@ -454,6 +476,8 @@ theorem arrive_listen_syn_step {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       (by by_contra hne; have := hack_iff.mp (by simp [hne]); rw [hack] at this; cases this)
       (hsyn_iff.mpr hsyn)
     rw [hsp, hts_off, bind_ok, hacc_syn, bind_ok]
+    simp only [nonzeroMss, ↓reduceIte]
+    rfl
   obtain ⟨o_mut, back, ho_mut, hmut⟩ := laws.rows.1 s0.rows at_
   rw [hrow0] at ho_mut; obtain rfl := ok_inj ho_mut
   obtain ⟨hcnt_b1, hrow_b1⟩ := laws.rows.2.1 s0.rows at_ row back hmut row1
@@ -464,11 +488,22 @@ theorem arrive_listen_syn_step {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     exact ok_inj (ho_mut2.symm.trans h1)
   subst ho_mut2_eq
   obtain ⟨hcnt_b2, hrow_b2⟩ := laws.rows.2.1 s0_ticked.rows at_ row1 back2 hmut2 row_ts
+  have hrowTicked : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s0_ticked.rows at_ =
+      ok (some row1) := by
+    dsimp only [s0_ticked]
+    rw [hrow_b1 at_]
+    simp
+  have guardOpening : Tcp.listen_syn_would_owe_reset mem s0_ticked at_ sg decoded.options.mss =
+      ok false := by
+    rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem s0_ticked at_ row1 sg
+      decoded.options.mss hrowTicked (show row1.incarnation.state = .Listen from hlis)]
+    have guard := usableStampMss
+    change decoded.options.mss.any (fun m => decide (m.val + 20 ≤
+      synHdrSize (row1.settings.offer_timestamps && sg.stamps.isSome))) = false at guard
+    rw [guard, Bool.and_false]
   have hrwor_false : Tcp.row_would_owe_reset mem s0_ticked at_ sg = ok false := by
     unfold Tcp.row_would_owe_reset
-    have hrt : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s0_ticked.rows at_ = ok (some row1) := by
-      dsimp only [s0_ticked]; rw [hrow_b1 at_]; simp
-    rw [hrt, bind_ok]; dsimp only
+    rw [hrowTicked, bind_ok]; dsimp only
     obtain ⟨br, hbr, hbr_t, -⟩ := has_ok sg.flags arrive.RST
     rw [hbr, bind_ok]
     have hbf : br = false := by
@@ -503,7 +538,7 @@ theorem arrive_listen_syn_step {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     have noWake : ¬ (row.timers.wake ≤ eff ∧ row.timers.wake < seq.FAR) := by
       rw [hwk_far]
       simp
-    have noTimeWait : ¬ (eff = seq.FAR ∧ row.reopen.tw_at_far = true) := by
+    have noTimeWait : ¬ (eff = seq.FAR ∧ row.incarnation.tw_at_far = true) := by
       rw [htw_at_far]
       simp
     have openRow : row.state ≠ .Closed := fun closed => by rw [hlis] at closed; cases closed
@@ -540,9 +575,9 @@ theorem arrive_listen_syn_step {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
     have hr1_id : ({ row1 with now := row1.now } : conn.Conn Bf Rn) = row1 := rfl
     rw [hr1_id]
-    have hr1_st : row1.state = .Listen := hlis
+    have hr1_st : row1.incarnation.state = .Listen := hlis
     rw [hr1_st]
-    have same : ({ row1 with state := .Listen } : conn.Conn Bf Rn) = row1 := by
+    have same : ({ row1 with incarnation.state := .Listen } : conn.Conn Bf Rn) = row1 := by
       rw [← hr1_st]
     simp only [hends, bind_ok, same, hl_ok]
   have hrep_idem : (if row_ts.reports.pending = true then ok true else ok s0.reports_owed) = ok s0.reports_owed := by
@@ -555,49 +590,35 @@ theorem arrive_listen_syn_step {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     unfold conn.Conn.tx_tos
     cases row_ts.agreed.ecn <;> simp [arrive.has, arrive.RST, arrive.SYN, arrive.ACK, lift]
   let s2 : Tcp M Bf Rn Rw Ow := { s0_ticked with rows := back2 (some row_ts), reports_owed := s0.reports_owed }
-  let seg_ts_p := sg.stamps.isSome
-  let seg_ts_e : U32 := match sg.stamps with | none => 0#u32 | some (v, _) => v
-  have hsg_st_id : ({ sg with flags := decoded.fields.flags, stamps := sg.stamps } : arrive.Seg) = sg := by
-    rw [← gfl]
   have htake_ok : (if ce then Tcp.take_with_ce mem s net bytes syns true now
       else Tcp.take mem s net bytes syns now) = ok (.Row at_, s2) := by
     rw [htk_eq]
-    unfold Tcp.take_general
-    rw [hclk0, bind_ok]; simp only [uncurry_apply_pair]
-    rw [hdec, bind_ok]; dsimp only
-    rw [hsg, bind_ok, gfl, hign, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
-    apply bind_ok_congr (a := (sg.stamps, seg_ts_p, seg_ts_e))
-    · cases hs : sg.stamps with
-      | none => simp [seg_ts_p, seg_ts_e, hs]
-      | some p => rcases p with ⟨v, e⟩; simp [seg_ts_p, seg_ts_e, hs]
-    simp only [uncurry_apply_pair, hsg_st_id]
-    rw [hfind0, bind_ok]; dsimp only
-    rw [htick_take, bind_ok]; simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-    rw [(owedLaw laws).as_ref, bind_ok]
-    have rowState : row1.state = .Listen := hlis
-    have sameRow : ({ row1 with state := .Listen } : conn.Conn Bf Rn) = row1 := by
-      rw [← rowState]
-    have hrts_st : row_ts.state = .SynReceived := hr'_st
-    have sameAccepted : ({ row_ts with state := .SynReceived } : conn.Conn Bf Rn) = row_ts := by
-      rw [← hrts_st]
-    have keepReports (pending : row_ts.reports.pending = true) : s0.reports_owed = true := by
-      have same := hrep_idem
-      simp only [pending, ↓reduceIte] at same
-      exact (ok_inj same).symm
-    by_cases hfull : s0_ticked.owed_len = Slice.len ((owedLaw laws).view s0_ticked.owed)
-    · simp only [hfull, ↓reduceIte, hrwor_false, bind_ok, Bool.false_eq_true,
-        hmut2, uncurry_apply_pair, rowState, sameRow, harr_row1, hrts_st, sameAccepted,
-        htos_r, Bool.false_and]
-      cases pending : row_ts.reports.pending
-      · simp [harr_row1, hrts_st, htos_r, s0_ticked, s2, pending, ← hfull]
-      · have owed := keepReports pending
-        simp [harr_row1, hrts_st, htos_r, s0_ticked, s2, pending, owed, ← hfull]
-    · simp only [hfull, ↓reduceIte, hmut2, bind_ok, uncurry_apply_pair,
-        rowState, sameRow, harr_row1, hrts_st, sameAccepted, htos_r, Bool.false_and,
-        Bool.false_eq_true]
-      cases pending : row_ts.reports.pending
-      · simp [harr_row1, hrts_st, htos_r, s0_ticked, s2, pending]
-      · simp [harr_row1, hrts_st, htos_r, s0_ticked, s2, pending, keepReports pending]
+    obtain ⟨present, echo, stamps⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
+    have sameClock : ({ s0 with clock := eff } : Tcp M Bf Rn Rw Ow) = s0 := by
+      rw [← hclk0_eq]
+    have marks : TcpLayerTopHandshakeSynRecvTake.ResetMarks
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        row_ts tos_r row_ts.hop_limit := by
+      have state : row_ts.incarnation.state = .SynReceived := hr'_st
+      refine ⟨?_, fun _ => ⟨htos_r, rfl⟩⟩
+      intro closed
+      rw [state] at closed
+      rcases closed with impossible | impossible <;> cases impossible
+    have result := TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws
+      s0 net bytes syns ce eff eff decoded sg at_ s0_ticked row1 back2 ends false present echo
+      (by rwa [sameClock]) hdec hsg (by rwa [gfl]) stamps
+      (by rwa [sameClock]) (by rwa [sameClock]) hmut2 hlis hends
+      (fun _ => hrwor_false) (fun _ => guardOpening)
+    have reportsKeep : (row_ts.reports.pending || s0.reports_owed) = s0.reports_owed := by
+      cases pending : row_ts.reports.pending with
+      | false => rfl
+      | true =>
+        simp only [pending, ↓reduceIte] at hrep_idem
+        exact (ok_inj hrep_idem)
+    have taken := (result.2 (fun impossible => by cases impossible.2)
+      .None row_ts tos_r row_ts.hop_limit harr_row1 marks).1 rfl
+    simpa only [s2, s0_ticked, reportsKeep] using taken
   have harr := htake_arr (.Row at_) s2 htake_ok
   refine ⟨eff, ts_off, s2, row', sg, ends, heff, harr, hsg, gseq, gfl, gwnd, gstamps, hends, hel, her,
     (by cases net <;> exact hen), (by rwa [← hk0]), hacc_syn, ho0, hos0, hol0, hk0, ht0, hrep0, hadv0,
@@ -623,7 +644,7 @@ private abbrev AcceptedSynTimers {Bf Rn : Type} (row' : conn.Conn Bf Rn) : Prop 
   row'.keep_alive_at = seq.FAR ∧
   row'.user_timeout_at = seq.FAR ∧
   row'.keep_alive_owed = conn.KeepAlive.No ∧
-  row'.reopen.tw_at_far = false ∧
+  row'.incarnation.tw_at_far = false ∧
   row'.reopen.from_tw = false ∧
   keepAliveDeadline row' = seq.FAR.val ∧
   userTimeoutDeadline row' = seq.FAR.val ∧
@@ -634,6 +655,27 @@ private abbrev AcceptedSynTimers {Bf Rn : Type} (row' : conn.Conn Bf Rn) : Prop 
       (min row'.timers.ack.val
         (min row'.timers.time_wait.val
           (min row'.timers.persist.val row'.timers.idle.val)))
+
+private theorem idle_off_of_settings (ka ut : U64) :
+    (if (ka &&& ut) = seq.FAR then conn.Idle.Off else .On) = conn.Idle.Off ↔
+      ka = seq.FAR ∧ ut = seq.FAR := by
+  have bound (x : U64) : x.val ≤ seq.FAR.val := by
+    have far : seq.FAR.val = 18446744073709551615 := by
+      simp [seq.FAR, core.num.U64.MAX, U64.max_eq, U64.rMax]
+    have bound : x.val < 2 ^ 64 := x.hBounds
+    omega
+  by_cases masked : (ka &&& ut) = seq.FAR
+  · have value := congrArg UScalar.val masked
+    rw [UScalar.val_and] at value
+    simp only [masked, ↓reduceIte, true_iff]
+    exact ⟨UScalar.eq_of_val_eq (Nat.le_antisymm (bound _) (value ▸ Nat.and_le_left)),
+      UScalar.eq_of_val_eq (Nat.le_antisymm (bound _) (value ▸ Nat.and_le_right))⟩
+  · simp only [masked, ↓reduceIte, reduceCtorEq, false_iff]
+    rintro ⟨keep, timeout⟩
+    apply masked
+    rw [keep, timeout]
+    apply UScalar.eq_of_val_eq
+    simp [UScalar.val_and]
 
 theorem accept_syn_row_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
