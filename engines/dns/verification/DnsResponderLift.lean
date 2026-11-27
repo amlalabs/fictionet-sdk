@@ -125,6 +125,37 @@ theorem new_empty {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
     by scalar_tac, ⟨octets, readOctets⟩, ⟨sections, readSections, by scalar_tac, by scalar_tac⟩,
     ⟨stage, readStage⟩⟩
 
+/-- Appending octets preserves all record arenas and counts. Successful
+appends return the former end and move it by the number of copied octets. -/
+theorem append_frame {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
+    (before after : responder.Server M Z R B O S X) (bytes : Slice U8)
+    (outcome : core.result.Result Usize responder.Refusal)
+    (run : responder.store.Server.append MI before bytes = ok (outcome, after)) :
+    ∃ storage count,
+      after = { before with octets_len := count, arenas.octets := storage } ∧
+      match outcome with
+      | .Ok at_ => at_ = before.octets_len ∧ at_ + Slice.len bytes = ok count
+      | .Err refusal => refusal = .NoRoom ∧ count = before.octets_len := by
+  unfold responder.store.Server.append at run
+  obtain ⟨⟨octets, write⟩, _, run⟩ := bind_eq_ok run
+  change (do
+    let (copied, out) ← responder.names.copy bytes 0#usize (Slice.len bytes) octets before.octets_len
+    if copied then do
+      let end_ ← before.octets_len + Slice.len bytes
+      ok (.Ok before.octets_len, {before with octets_len := end_, arenas.octets := write out})
+    else ok (.Err .NoRoom, {before with arenas.octets := write out})) = ok (outcome, after) at run
+  obtain ⟨⟨copied, out⟩, _, run⟩ := bind_eq_ok run
+  cases copied
+  · change ok (.Err .NoRoom, { before with arenas.octets := write out }) = ok (outcome, after) at run
+    rw [Result.ok.injEq, Prod.mk.injEq] at run
+    obtain ⟨rfl, rfl⟩ := run
+    exact ⟨_, _, rfl, rfl, rfl⟩
+  · simp only [↓reduceIte] at run
+    obtain ⟨end_, advance, run⟩ := bind_eq_ok run
+    simp only [Result.ok.injEq, Prod.mk.injEq] at run
+    obtain ⟨rfl, rfl⟩ := run
+    exact ⟨_, _, rfl, rfl, advance⟩
+
 /-! ## UDP -/
 
 theorem udp_of_answer {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X}
