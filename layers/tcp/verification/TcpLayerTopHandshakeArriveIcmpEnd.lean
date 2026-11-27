@@ -3262,25 +3262,42 @@ private theorem selected_too_big_native_effect {B E : Type}
     after.reports = row.reports ∧ after.state = row.state ∧ after.ends = row.ends ∧
     after.send = row.send ∧ after.soft_error = row.soft_error ∧
     after.agreed = reduced.agreed ∧ after.send_cold = reduced.send_cold ∧
-    after.congestion.mss = reduced.congestion.mss ∧ (row.owes = true → after.owes = true) := by
+    after.congestion.mss = reduced.congestion.mss ∧ (row.owes = true → after.owes = true) ∧
+    after.congestion.cwnd.val ≤ row.congestion.cwnd.val ∧
+    after.congestion.ssthresh = row.congestion.ssthresh := by
   obtain ⟨computed, run, observed⟩ := path_mtu_exact_spec bR bM eR eM row mtu total ihl
   have same := ok_inj (run.symm.trans path)
   subst computed
   have stable : reduced.reports = row.reports ∧ reduced.state = row.state ∧
       reduced.ends = row.ends ∧ reduced.send = row.send ∧ reduced.soft_error = row.soft_error ∧
-      (row.owes = true → reduced.owes = true) := by
+      (row.owes = true → reduced.owes = true) ∧
+      reduced.congestion.cwnd = row.congestion.cwnd ∧
+      reduced.congestion.ssthresh = row.congestion.ssthresh := by
     rcases observed with rfl | ⟨_, _, write⟩
-    · exact ⟨rfl, rfl, rfl, rfl, rfl, id⟩
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, id, rfl, rfl⟩
     · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, keepOwed, shape⟩ := write
       rw [shape]
-      exact ⟨rfl, rfl, rfl, rfl, rfl, keepOwed⟩
-  obtain ⟨reports, state, ends, send, soft, owes⟩ := stable
+      exact ⟨rfl, rfl, rfl, rfl, rfl, keepOwed, rfl, rfl⟩
+  obtain ⟨reports, state, ends, send, soft, owes, window, threshold⟩ := stable
   refine ⟨observed, ?_⟩
   split at capped
-  · obtain ⟨_, _, rfl⟩ := capped
-    exact ⟨reports, state, ends, send, soft, rfl, rfl, rfl, owes⟩
+  · rename_i adjusted
+    obtain ⟨cwnd, scaled, rfl⟩ := capped
+    have smaller : reduced.congestion.mss.val < row.congestion.mss.val := adjusted.1
+    have positive : 0 < row.congestion.mss.val := Nat.zero_lt_of_lt smaller
+    have shrunk : cwnd.val ≤ row.congestion.cwnd.val := by
+      calc
+        cwnd.val = reduced.congestion.cwnd.val * reduced.congestion.mss.val /
+            row.congestion.mss.val := scaled
+        _ ≤ reduced.congestion.cwnd.val * row.congestion.mss.val /
+            row.congestion.mss.val :=
+          Nat.div_le_div_right (Nat.mul_le_mul_left _ (Nat.le_of_lt smaller))
+        _ = row.congestion.cwnd.val := by
+          rw [Nat.mul_comm, Nat.mul_div_cancel_left _ positive, window]
+    exact ⟨reports, state, ends, send, soft, rfl, rfl, rfl, owes, shrunk, threshold⟩
   · subst after
-    exact ⟨reports, state, ends, send, soft, rfl, rfl, rfl, owes⟩
+    exact ⟨reports, state, ends, send, soft, rfl, rfl, rfl, owes,
+      by rw [window], threshold⟩
 
 theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
