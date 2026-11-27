@@ -1196,26 +1196,6 @@ private theorem scIW_count_congr {B E : Type} (c d : conn.Conn B E)
   unfold TcpLayerTopTimersEmitSent.scIW
   split <;> simp only [same]
 
-private theorem sent_idle_restart_fields {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c c' : conn.Conn B E) (idle rto : U64)
-    (h : output.Conn.sent_idle_restart iR iM eR eM c idle rto = ok c') :
-    c' = { c with incarnation.congestion := c'.incarnation.congestion, incarnation.cc := c'.incarnation.cc, incarnation.ecn := c'.incarnation.ecn, incarnation.cold_mask := c'.incarnation.cold_mask } ∧
-    (c'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-    c'.ecn.timer_hold = c.ecn.timer_hold := by
-  unfold output.Conn.sent_idle_restart at h
-  obtain ⟨⟨c_cg, c1_cb⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨e, b⟩, heb, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  have he_eq : e = c.incarnation.agreed.ecn := by
-    cases he : c.incarnation.agreed.ecn <;> rw [he] at heb <;> exact (Prod.mk.inj (ok_inj heb)).1.symm
-  split at h
-  · obtain ⟨mask, run, deferred⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM _
-    rw [run] at h
-    obtain rfl := ok_inj h
-    exact ⟨by rw [he_eq], deferred, rfl⟩
-  · obtain rfl := ok_inj h; exact ⟨by rw [he_eq], rfl, rfl⟩
-
 private theorem offer_window_fields {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -1361,46 +1341,36 @@ private def sentTupStep {B E : Type}
                             }
                       }
                 }
-          let i62 ← seq.sub0 now self6.incarnation.last_send
-          let self7 ←
-            if i62 > rto
-            then
-              do
-              let i63 ← now - self6.incarnation.last_send
-              output.Conn.sent_idle_restart iR
-                iM eR
-                eM self6 i63 rto
-            else ok self6
           let (i63, b14) ←
-            if self7.incarnation.timers.persist != seq.FAR
+            if self6.incarnation.timers.persist != seq.FAR
             then ok (seq.FAR, true)
-            else ok (self7.incarnation.timers.persist, tc_in)
-          ok (self7.incarnation.state, self7.incarnation.ack_owed,
-            self7.incarnation.idle, self7.incarnation.resend,
-            self7.incarnation.keep_alive_owed, self7.incarnation.ts_recent,
-            self7.incarnation.cold_mask, self7.incarnation.has_rx_ack_window,
-            self7.incarnation.last_rx_ack_window,
-            self7.incarnation.last_ack_sent, now, self7.incarnation.ends,
-            self7.incarnation.tx_base_sum, self7.incarnation.tx_max_len,
-            self7.incarnation.agreed, self7.incarnation.timers.retransmit, i63,
-            self7.incarnation.timers.time_wait, self7.incarnation.timers.ack,
-            self7.incarnation.timers.idle, self7.incarnation.timers.wake,
-            self7.incarnation.send, self7.incarnation.recv,
-            self7.incarnation.congestion, self7.incarnation.rtt,
-            self7.incarnation.rtt_config, self7.incarnation.opened,
-            self7.incarnation.isn, self7.incarnation.probes_unanswered,
-            self7.incarnation.probe_answered, self7.incarnation.last_heard,
-            self7.incarnation.keep_alive_from,
-            self7.incarnation.outstanding_since,
-            self7.incarnation.keep_alive_at, self7.incarnation.user_timeout_at,
-            self7.incarnation.soft_error, self7.incarnation.retrans,
-            self7.incarnation.karn, self7.incarnation.challenge,
-            self7.incarnation.ecn, self7.incarnation.send_cold,
-            self7.incarnation.recv_cold, self7.incarnation.cc,
-            self7.incarnation.tw_at_far, self7.settings, self7.owes,
-            self7.changed, self7.now, self7.bound, self7.reset,
-            self7.generation, self7.reports, self7.reopen, self7.sacked,
-            self7.send_buffer, self7.recv_buffer, self7.early, b14)
+            else ok (self6.incarnation.timers.persist, tc_in)
+          ok (self6.incarnation.state, self6.incarnation.ack_owed,
+            self6.incarnation.idle, self6.incarnation.resend,
+            self6.incarnation.keep_alive_owed, self6.incarnation.ts_recent,
+            self6.incarnation.cold_mask, self6.incarnation.has_rx_ack_window,
+            self6.incarnation.last_rx_ack_window,
+            self6.incarnation.last_ack_sent, now, self6.incarnation.ends,
+            self6.incarnation.tx_base_sum, self6.incarnation.tx_max_len,
+            self6.incarnation.agreed, self6.incarnation.timers.retransmit, i63,
+            self6.incarnation.timers.time_wait, self6.incarnation.timers.ack,
+            self6.incarnation.timers.idle, self6.incarnation.timers.wake,
+            self6.incarnation.send, self6.incarnation.recv,
+            self6.incarnation.congestion, self6.incarnation.rtt,
+            self6.incarnation.rtt_config, self6.incarnation.opened,
+            self6.incarnation.isn, self6.incarnation.probes_unanswered,
+            self6.incarnation.probe_answered, self6.incarnation.last_heard,
+            self6.incarnation.keep_alive_from,
+            self6.incarnation.outstanding_since,
+            self6.incarnation.keep_alive_at, self6.incarnation.user_timeout_at,
+            self6.incarnation.soft_error, self6.incarnation.retrans,
+            self6.incarnation.karn, self6.incarnation.challenge,
+            self6.incarnation.ecn, self6.incarnation.send_cold,
+            self6.incarnation.recv_cold, self6.incarnation.cc,
+            self6.incarnation.tw_at_far, self6.settings, self6.owes,
+            self6.changed, self6.now, self6.bound, self6.reset,
+            self6.generation, self6.reports, self6.reopen, self6.sacked,
+            self6.send_buffer, self6.recv_buffer, self6.early, b14)
         else
           ok (self5.incarnation.state, self5.incarnation.ack_owed,
             self5.incarnation.idle, self5.incarnation.resend,
@@ -1618,32 +1588,22 @@ private theorem sent_tup_facts_with_timer {B E : Type}
           · rw [ite_eq_right (by assumption)]
             obtain rfl := ok_inj hs6_t
             rfl
-        obtain ⟨_, _, htup2⟩ := bind_ok_inv htup2
-        obtain ⟨self7_t, hs7_t, htup2⟩ := bind_ok_inv htup2
-        have hs7_f : self7_t = { self6_t with incarnation.congestion := self7_t.incarnation.congestion, incarnation.cc := self7_t.incarnation.cc, incarnation.ecn := self7_t.incarnation.ecn, incarnation.cold_mask := self7_t.incarnation.cold_mask } ∧
-            (self7_t.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (self6_t.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-            self7_t.ecn.timer_hold = self6_t.ecn.timer_hold := by
-          split at hs7_t
-          · obtain ⟨_, _, hs7_t⟩ := bind_ok_inv hs7_t
-            exact sent_idle_restart_fields iR iM eR eM self6_t self7_t _ _ hs7_t
-          · obtain rfl := ok_inj hs7_t; exact ⟨rfl, rfl, rfl⟩
         obtain ⟨⟨_, _⟩, _, htup2⟩ := bind_ok_inv htup2; simp only [uncurry_apply_pair] at htup2
         obtain rfl := ok_inj htup2
         dsimp only [tupToConn]
-        refine ⟨by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1],
-          by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1],
-          by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1]; exact hs6_f.2.2.2.1,
-          by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1],
-          by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1],
-          by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1]; exact hs6_f.2.1, by rw [hs7_f.1, hs6_f.1],
-          ⟨by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1]⟩,
-          by rw [hs7_f.1, hs6_f.1], by rw [hs7_f.1, hs6_f.1],
-          by rw [hs7_f.2.1, hs6_f.2.2.1], by
+        refine ⟨by rw [hs6_f.1], by rw [hs6_f.1], by rw [hs6_f.1],
+          by rw [hs6_f.1], by rw [hs6_f.1], by rw [hs6_f.1],
+          by rw [hs6_f.1], by rw [hs6_f.1], hs6_f.2.2.2.1,
+          by rw [hs6_f.1], by rw [hs6_f.1], by rw [hs6_f.1],
+          by rw [hs6_f.1], by rw [hs6_f.1], by rw [hs6_f.1],
+          by rw [hs6_f.1], hs6_f.2.1, by rw [hs6_f.1],
+          ⟨by rw [hs6_f.1], by rw [hs6_f.1]⟩,
+          by rw [hs6_f.1], by rw [hs6_f.1],
+          hs6_f.2.2.1, by
             rw [ite_eq_left (by assumption)]
-            rw [hs7_f.1]
             exact hs6_count,
-          by rw [hs7_f.1]; exact hs6_f.2.2.2.2.1,
-          hs7_f.2.2.trans hs6_f.2.2.2.2.2⟩
+          hs6_f.2.2.2.2.1,
+          hs6_f.2.2.2.2.2⟩
       · obtain rfl := ok_inj htup2
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, by rw [ite_eq_right (by assumption)]; rfl, rfl, rfl⟩
@@ -1842,44 +1802,6 @@ private theorem resent_cursor_fields {B E : Type}
       simp only [lift, bind_ok] at h
       split at h <;> (obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl⟩)
 
-/-- `Conn::sent_idle_restart` changes cwnd only: the recovery phase stays. -/
-private theorem sent_idle_restart_recovery {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c c' : conn.Conn B E) (idle rto : U64)
-    (h : output.Conn.sent_idle_restart iR iM eR eM c idle rto = ok c') :
-    c'.incarnation.congestion.recovery = c.incarnation.congestion.recovery := by
-  unfold output.Conn.sent_idle_restart at h
-  obtain ⟨⟨cg, cb⟩, hcg, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  have hrec : cg.recovery = c.incarnation.congestion.recovery := by
-    split at hcg
-    · obtain ⟨c2, hc2, hcg⟩ := bind_ok_inv hcg
-      obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hcg)
-      unfold congestion.idle_restart at hc2
-      split at hc2
-      · obtain ⟨_, _, hc2⟩ := bind_ok_inv hc2
-        obtain ⟨_, _, hc2⟩ := bind_ok_inv hc2
-        obtain rfl := ok_inj hc2; rfl
-      · obtain rfl := ok_inj hc2; rfl
-    · obtain ⟨⟨cbRow, _⟩, returned, hcg⟩ := bind_ok_inv hcg
-      simp only [uncurry_apply_pair] at hcg
-      obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hcg)
-      unfold congestion.cubic_idle_restart at returned
-      split at returned
-      · obtain ⟨_, _, returned⟩ := bind_ok_inv returned
-        obtain ⟨_, _, returned⟩ := bind_ok_inv returned
-        obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj returned)
-        rfl
-      · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj returned)
-        rfl
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  split at h
-  · obtain ⟨_, run, _⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM _
-    rw [run] at h
-    obtain rfl := ok_inj h
-    exact hrec
-  · obtain rfl := ok_inj h; exact hrec
-
 /-- `Conn::arm_idle` keeps the congestion state. -/
 private theorem arm_idle_congestion {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -2005,26 +1927,12 @@ private theorem sent_tup_cursor {B E : Type}
             obtain rfl := ok_inj hs6_t
             rw [ite_eq_right (fun live => skipped live.1)]
             exact ⟨rfl, rfl, rfl, rfl⟩
-        obtain ⟨_, _, htup2⟩ := bind_ok_inv htup2
-        obtain ⟨self7_t, hs7_t, htup2⟩ := bind_ok_inv htup2
-        have hs7 : self7_t = { self6_t with
-              incarnation.congestion := self7_t.incarnation.congestion, incarnation.cc := self7_t.incarnation.cc, incarnation.ecn := self7_t.incarnation.ecn,
-              incarnation.cold_mask := self7_t.incarnation.cold_mask } ∧
-            self7_t.incarnation.congestion.recovery = self6_t.incarnation.congestion.recovery := by
-          split at hs7_t
-          · obtain ⟨_, _, hs7_t⟩ := bind_ok_inv hs7_t
-            exact ⟨(sent_idle_restart_fields iR iM eR eM self6_t self7_t _ _ hs7_t).1,
-              sent_idle_restart_recovery iR iM eR eM self6_t self7_t _ _ hs7_t⟩
-          · obtain rfl := ok_inj hs7_t; exact ⟨rfl, rfl⟩
         obtain ⟨⟨_, _⟩, _, htup2⟩ := bind_ok_inv htup2; simp only [uncurry_apply_pair] at htup2
         obtain rfl := ok_inj htup2
         dsimp only [tupToConn]
-        have s7_send : self7_t.incarnation.send = self6_t.incarnation.send := by rw [hs7.1]
-        have s7_res : self7_t.incarnation.resend = self6_t.incarnation.resend := by rw [hs7.1]
-        have s7_sc : self7_t.incarnation.send_cold = self6_t.incarnation.send_cold := by rw [hs7.1]
-        refine ⟨hs7.2.trans (by rw [hs6.1]), s7_send.trans hs6.2.1, s7_res.trans hs6.2.2.1,
+        refine ⟨by rw [hs6.1], hs6.2.1, hs6.2.2.1,
           fun h0 => absurd hpos' (by simp [h0]), ?_⟩
-        rw [s7_sc, hs6.2.2.2]
+        rw [hs6.2.2.2]
         by_cases htx : textColdTail self5.incarnation.cold_mask
         · rw [ite_eq_left htx, ite_eq_left ⟨hpos', htx⟩]
         · rw [ite_eq_right htx, ite_eq_right (fun hc => htx hc.2)]
