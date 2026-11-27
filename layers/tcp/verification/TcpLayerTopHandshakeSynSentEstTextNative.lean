@@ -575,19 +575,20 @@ theorem arrive_fin_closeWait {c c' : conn.Conn B E}
       early := { c.early with len := 0#usize, dropped := 0#u64 } } ∧
     c'.recv.next.val = c.recv.next.val + 1 ∧
     c'.timers.retransmit = c.timers.retransmit ∧ c'.timers.ack = c.timers.ack ∧
-    c'.timers.persist = c.timers.persist := by
+    c'.timers.persist = c.timers.persist ∧
+    (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
   obtain ⟨actual, actualRun, -, firstFin⟩ :=
     TcpLayerTopCloseArriveSpec.arrive_fin_spec bR bM eR eM c hlim
   rw [h] at actualRun
   obtain rfl := ok_inj actualRun
-  obtain ⟨next1, next1Value, _, _, _, established, _⟩ := firstFin hfin0
+  obtain ⟨next1, next1Value, _, deferred, _, established, _⟩ := firstFin hfin0
   obtain ⟨off, on⟩ := established hst
   cases idle : c.incarnation.idle
   · rw [off idle]
-    exact ⟨rfl, next1Value, rfl, rfl, rfl⟩
+    exact ⟨rfl, next1Value, rfl, rfl, rfl, deferred⟩
   · obtain ⟨_, _, shape, _⟩ := on idle
     rw [shape]
-    exact ⟨rfl, next1Value, rfl, rfl, rfl⟩
+    exact ⟨rfl, next1Value, rfl, rfl, rfl, deferred⟩
 
 /-- `arrive_text` on the ESTABLISHED row a `<SYN,ACK>` leaves (RCV.NXT =
 SEG.SEQ + 1, no held runs, no peer FIN) for a segment with FIN and no URG whose
@@ -629,7 +630,8 @@ theorem arrive_text_synAck_finIn (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Co
         UInt8.ofNat (bytes.val.getD (sg.at.val + j) 0#u8).val) ∧
     ((c'.recv.unacknowledged = c.recv.unacknowledged ∧ c'.timers.ack = c.timers.ack) ∨
       c'.recv.unacknowledged = core.num.U8.saturating_add c.recv.unacknowledged 1#u8) ∧
-    c'.timers.retransmit = c.timers.retransmit := by
+    c'.timers.retransmit = c.timers.retransmit ∧
+    (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
   have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
   have hseq_lt : sg.seq.val < 4294967296 := by have := sg.seq.hBounds; simpa using this
   have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
@@ -690,7 +692,7 @@ theorem arrive_text_synAck_finIn (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Co
     obtain ⟨c4, hc4, -⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec bR bM eR eM c3
       (by show c3.recv.next.val < _; rw [hn3, hmin]; omega)
     rw [hc4, bind_ok] at h
-    obtain ⟨heq4, hn4, hrt4, hack4, -⟩ := arrive_fin_closeWait hc3st hc3fin
+    obtain ⟨heq4, hn4, hrt4, hack4, -, hdef4⟩ := arrive_fin_closeWait hc3st hc3fin
       (by show c3.recv.next.val < _; rw [hn3, hmin]; omega) hc4
     have hlim4 : ¬ (c4.recv.next >= seq.LIMIT) := by
       intro hge
@@ -699,7 +701,7 @@ theorem arrive_text_synAck_finIn (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Co
       omega
     simp only [hlim4, ↓reduceIte] at h
     obtain rfl := ok_inj h
-    refine ⟨?_, by rw [hn4, hn3, hmin], ?_, ?_, ?_, ?_, ?_, by rw [hrt4, hrt3]⟩
+    refine ⟨?_, by rw [hn4, hn3, hmin], ?_, ?_, ?_, ?_, ?_, by rw [hrt4, hrt3], ?_⟩
     · rw [heq4, heq]
     · show (c4.recv_buffer.len.val) = _
       rw [heq4]; show c3.recv_buffer.len.val = _; rw [hl3, hmin]
@@ -710,6 +712,7 @@ theorem arrive_text_synAck_finIn (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Co
       exact hnew3 j (by rw [hmin]; exact hj)
     · right
       rw [heq4]; show c3.recv.unacknowledged = _; exact hun3
+    · rw [hdef4, heq]
   · have htx' : ¬ (sg.text > 0#usize) := htx
     have htx0 : sg.text.val = 0 := by omega
     simp only [htx', decide_false, Bool.false_eq_true, ↓reduceIte, bind_ok,
@@ -724,7 +727,7 @@ theorem arrive_text_synAck_finIn (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Co
     simp only [hself, hcond, ↓reduceIte] at h
     obtain ⟨c4, hc4, -⟩ := TcpLayerTopCloseArriveSpec.arrive_fin_spec bR bM eR eM c (by omega)
     rw [hc4, bind_ok] at h
-    obtain ⟨heq4, hn4, hrt4, hack4, -⟩ := arrive_fin_closeWait hst hfin0 (by omega) hc4
+    obtain ⟨heq4, hn4, hrt4, hack4, -, hdef4⟩ := arrive_fin_closeWait hst hfin0 (by omega) hc4
     have hlim4 : ¬ (c4.recv.next >= seq.LIMIT) := by
       intro hge
       have : seq.LIMIT.val ≤ c4.recv.next.val := hge
@@ -732,7 +735,7 @@ theorem arrive_text_synAck_finIn (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Co
       omega
     simp only [hlim4, ↓reduceIte] at h
     obtain rfl := ok_inj h
-    refine ⟨?_, by rw [hn4, htx0], ?_, ?_, ?_, ?_, ?_, hrt4⟩
+    refine ⟨?_, by rw [hn4, htx0], ?_, ?_, ?_, ?_, ?_, hrt4, hdef4⟩
     · rw [heq4]
     · rw [heq4, htx0, Nat.add_zero]
     · rw [heq4]; exact hwf
