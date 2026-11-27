@@ -1,7 +1,5 @@
-import TcpLayerTopCloseArriveTwRfc
 import TcpLayerTopCloseArriveCommon
 import TcpLayerTopCloseReceiveState
-import TcpLayerTopDataGeneralEnvTraceSyn
 import TcpLayerTopCloseArriveSyncSpec
 
 /-! # Phase 3 (close): pure RFC helpers and total Aeneas `*_spec` lemmas for non-reopen `TIME-WAIT` arrivals
@@ -29,7 +27,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopCloseSpec TcpLayerTopCloseArriveSpec
-open TcpLayerTopCloseArriveTwRfc TcpLayerTopCloseArriveCommon
+open TcpLayerTopCloseArriveCommon
 open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
 
 set_option autoImplicit false
@@ -220,14 +218,14 @@ theorem seq_sub0_spec (a b : U64) :
 
 theorem conn_unsent_spec (c : conn.Conn B E) :
     ∃ u : U64, conn.Conn.unsent iR iM eR eM c = ok u ∧
-      u.val = c.send.buffer.len.val - (c.send.next.val - c.send.una.val) := by
+      u.val = c.send_buffer.len.val - (c.incarnation.send.next.val - c.incarnation.send.una.val) := by
   unfold conn.Conn.unsent
-  obtain ⟨s1, hs1, hs1v⟩ := seq_sub0_spec c.send.next c.send.una
-  obtain ⟨s2, hs2, hs2v⟩ := seq_sub0_spec (UScalar.cast .U64 c.send.buffer.len) s1
-  have hcast : (UScalar.cast .U64 c.send.buffer.len).val = c.send.buffer.len.val := by
+  obtain ⟨s1, hs1, hs1v⟩ := seq_sub0_spec c.incarnation.send.next c.incarnation.send.una
+  obtain ⟨s2, hs2, hs2v⟩ := seq_sub0_spec (UScalar.cast .U64 c.send_buffer.len) s1
+  have hcast : (UScalar.cast .U64 c.send_buffer.len).val = c.send_buffer.len.val := by
     rw [UScalar.cast_val_eq]
-    have hlt : c.send.buffer.len.val < 2 ^ 64 := by
-      have hb : c.send.buffer.len.val < 2 ^ UScalarTy.Usize.numBits := c.send.buffer.len.hBounds
+    have hlt : c.send_buffer.len.val < 2 ^ 64 := by
+      have hb : c.send_buffer.len.val < 2 ^ UScalarTy.Usize.numBits := c.send_buffer.len.hBounds
       have hs : 2 ^ UScalarTy.Usize.numBits ≤ 2 ^ 64 := by
         rcases System.Platform.numBits_eq with h | h <;> simp [UScalarTy.numBits, h]
       omega
@@ -254,30 +252,22 @@ theorem ts_idle_limit_ms_spec :
   subst hd_eq
   rw [ha, bind_ok, hb, bind_ok, hc, bind_ok, hd]
 
-theorem owe_challenge_ack_spec (c : conn.Conn B E) :
-    ∃ c' : conn.Conn B E, conn.Conn.owe_challenge_ack iR iM eR eM c = ok c' ∧
-      ∃ (sent : Bool) (ch : conn.ChallengeLimit),
-        c' = { c with ack_owed := if sent then true else c.ack_owed, challenge := ch } ∧
-        ch.limit = c.challenge.limit ∧
-        (c.challenge.count.val ≤ c.challenge.limit.val → ch.count.val ≤ ch.limit.val) := by
-  obtain ⟨c', h, sent, ch, hc, hl, _, hle⟩ :=
-    TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_spec iR iM eR eM c
-  exact ⟨c', h, sent, ch, hc, hl, hle⟩
+export TcpLayerTopCloseArriveSyncSpec (owe_challenge_ack_spec)
 
 theorem paws_rejects_fields_spec (c : conn.Conn B E) (flags : U8)
     (stamps : Option (U32 × U32)) :
     arrive.Conn.paws_rejects_fields iR iM eR eM c flags stamps =
       ok (if ((flags &&& arrive.RST) != 0#u8) then false
-          else match c.agreed.stamps, stamps with
+          else match c.incarnation.agreed.stamps, stamps with
             | .On, some (v, _) =>
-              TcpProtoSpec.lt32 (UInt32.ofNat v.val) (UInt32.ofNat c.ts_recent.val) &&
-              decide (c.now.val - c.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs)
+              TcpProtoSpec.lt32 (UInt32.ofNat v.val) (UInt32.ofNat c.incarnation.ts_recent.val) &&
+              decide (c.now.val - c.incarnation.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs)
             | _, _ => false) := by
   unfold arrive.Conn.paws_rejects_fields
   rw [arrive_has_spec, bind_ok]
   cases hrst : ((flags &&& arrive.RST) != 0#u8)
   · simp only [Bool.false_eq_true, ↓reduceIte]
-    cases hst : c.agreed.stamps with
+    cases hst : c.incarnation.agreed.stamps with
     | Off => simp
     | On =>
       simp only [bind_ok, ↓reduceIte]
@@ -286,10 +276,10 @@ theorem paws_rejects_fields_spec (c : conn.Conn B E) (flags : U8)
       | some p =>
         rcases p with ⟨v, echo⟩
         simp only [uncurry_apply_pair, seq_lt32_spec, bind_ok]
-        cases hlt : TcpProtoSpec.lt32 (UInt32.ofNat v.val) (UInt32.ofNat c.ts_recent.val)
+        cases hlt : TcpProtoSpec.lt32 (UInt32.ofNat v.val) (UInt32.ofNat c.incarnation.ts_recent.val)
         · simp
         · simp only [↓reduceIte, Bool.true_and]
-          obtain ⟨d, hd, hdv⟩ := seq_sub0_spec c.now c.recv_cold.ts_recent_at
+          obtain ⟨d, hd, hdv⟩ := seq_sub0_spec c.now c.incarnation.recv_cold.ts_recent_at
           rw [hd, bind_ok, ts_idle_limit_ms_spec, bind_ok]
           congr 1
           have hlim : (2073600000#u64).val = TcpProtoSpec.tsIdleLimitMs := by decide
@@ -303,23 +293,27 @@ theorem paws_rejects_fields_spec (c : conn.Conn B E) (flags : U8)
 theorem paws_rejects_spec (c : conn.Conn B E) (seg : arrive.Seg) :
     arrive.Conn.paws_rejects iR iM eR eM c seg =
       ok (if ((seg.flags &&& arrive.RST) != 0#u8) then false
-          else match c.agreed.stamps, seg.stamps with
+          else match c.incarnation.agreed.stamps, seg.stamps with
             | .On, some (v, _) =>
-              TcpProtoSpec.lt32 (UInt32.ofNat v.val) (UInt32.ofNat c.ts_recent.val) &&
-              decide (c.now.val - c.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs)
+              TcpProtoSpec.lt32 (UInt32.ofNat v.val) (UInt32.ofNat c.incarnation.ts_recent.val) &&
+              decide (c.now.val - c.incarnation.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs)
             | _, _ => false) :=
   paws_rejects_fields_spec iR iM eR eM c seg.flags seg.stamps
 
 theorem arrive_text_tw_spec (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
-    (hstate : c.state = conn.State.TimeWait) (hrfin : c.recv.fin = true)
-    (hrx_lim : c.recv.next.val < seq.LIMIT.val) :
+    (hstate : c.incarnation.state = conn.State.TimeWait) (hrfin : c.incarnation.recv.fin = true)
+    (hrx_lim : c.incarnation.recv.next.val < seq.LIMIT.val) :
     ∃ c', arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok c' ∧
       (((seg.flags &&& arrive.FIN) != 0#u8) = true →
         ∃ tm : conn.Timers,
           c' = { c with
-            state := conn.State.TimeWait, changed := true, ack_owed := true, timers := tm,
-            keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
-            reopen := { c.reopen with tw_at_far := decide (c.now.val + 2 * TcpProtoSpec.mslMs = seq.FAR.val) } } ∧
+            incarnation.state := conn.State.TimeWait
+            changed := true
+            incarnation.ack_owed := true
+            incarnation.timers := tm
+            incarnation.keep_alive_at := seq.FAR
+            incarnation.user_timeout_at := seq.FAR
+            incarnation.tw_at_far := decide (c.now.val + 2 * TcpProtoSpec.mslMs = seq.FAR.val) } ∧
           tm.retransmit = seq.FAR ∧ tm.ack = seq.FAR ∧ tm.persist = seq.FAR ∧ tm.idle = seq.FAR ∧
           tm.time_wait.val = min (c.now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
           tm.wake = tm.time_wait) ∧
@@ -330,7 +324,7 @@ theorem arrive_text_tw_spec (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slic
 
 end AeneasSpecs
 
-#print axioms TcpLayerTopCloseArriveTwSpec.peerFinSeq_eq_next_sub_one
+#print axioms TcpLayerTopCloseArriveTwSpec.paws_rejects_fields_spec
 #print axioms TcpLayerTopCloseArriveTwSpec.arrive_text_tw_spec
 
 end TcpLayerTopCloseArriveTwSpec
