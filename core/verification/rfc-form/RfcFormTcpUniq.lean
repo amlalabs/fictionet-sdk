@@ -1286,7 +1286,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
           (ended c₁.proto = true → ProtoRel c₁.proto c₂.proto) ∧
           (ended c₁.proto = false →
             ∃ p₂ ext_p, ProtoRel c₁.proto p₂ ∧ c₂.proto = p₂ ++ ext_p ∧
-              (xs₁.getLast? = some c₁ →
+              pevs c₂ = pevs c₁ ++ ext_p ∧ (xs₁.getLast? = some c₁ →
                 (∀ e ∈ ext_p, e ∈ rem₂) ∧
                 ((∀ e ∈ rem₂, match e with | .received _ => False | _ => True) →
                   ¬ Superseded (rest₂.map Inc.toConn)))) := by
@@ -1350,7 +1350,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
       have hc1_rel : (ended c₁.proto = true → ProtoRel c₁.proto c₂.proto) ∧
           (ended c₁.proto = false →
             ∃ p₂ ext_p', ProtoRel c₁.proto p₂ ∧ c₂.proto = p₂ ++ ext_p' ∧
-              ((c₁ :: r₁).getLast? = some c₁ →
+              pevs c₂ = pevs c₁ ++ ext_p' ∧ ((c₁ :: r₁).getLast? = some c₁ →
                 (∀ e ∈ ext_p', e ∈ rem₂) ∧
                 ((∀ e ∈ rem₂, match e with | .received _ => False | _ => True) →
                   ¬ Superseded (r₂.map Inc.toConn)))) := by
@@ -1372,7 +1372,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
             List.append_nil]
           exact hcar.append (pevs c₁)
         · intro hne1
-          refine ⟨proj (entries c₂.carried) ++ pevs c₁, ext_p, ?_, ?_, ?_⟩
+          refine ⟨proj (entries c₂.carried) ++ pevs c₁, ext_p, ?_, ?_, hext_p, ?_⟩
           · rw [proto_eq_carried_append_pevs c₁]
             exact hcar.append (pevs c₁)
           · rw [proto_eq_carried_append_pevs c₂, hext_p, List.append_assoc]
@@ -1880,8 +1880,8 @@ theorem recReads_proto_align_aux {Secret Message : Type}
             · obtain ⟨pre, hpre⟩ := hsuf
               exact ⟨c₂ :: pre, by simp [hpre]⟩
             · intro hne
-              obtain ⟨p₂, ext_p', hpr, hpeq, hnsup⟩ := he2 hne
-              refine ⟨p₂, ext_p', hpr, hpeq, fun hlast => hnsup (by simpa using hlast)⟩
+              obtain ⟨p₂, ext_p', hpr, hpeq, owned, hnsup⟩ := he2 hne
+              refine ⟨p₂, ext_p', hpr, hpeq, owned, fun hlast => hnsup (by simpa using hlast)⟩
     · -- `xs₂ = []`, `r₁ = []`, `c₁.proto = []`.
       intro c hc
       simp only [List.mem_singleton] at hc
@@ -1889,7 +1889,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
       exact Or.inl hemp
 
 /-- Top-level `RecReads` alignment theorem over `tl₁` and `tl₁ ++ tl₂`. -/
-theorem recReads_proto_align {Secret Message : Type}
+theorem recReads_proto_align_owned {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {tl₁ tl₂ : List (Tagged Message)} {xs₁ xs₂ : List (Inc Message)}
     (h1 : RecReads cfgOf secret tolPpm cfg tl₁ xs₁)
@@ -1902,7 +1902,7 @@ theorem recReads_proto_align {Secret Message : Type}
         (ended c₁.proto = true → ProtoRel c₁.proto c₂.proto) ∧
         (ended c₁.proto = false →
           ∃ p₂ ext_p, ProtoRel c₁.proto p₂ ∧ c₂.proto = p₂ ++ ext_p ∧
-            (xs₁.getLast? = some c₁ →
+            pevs c₂ = pevs c₁ ++ ext_p ∧ (xs₁.getLast? = some c₁ →
               (∀ e ∈ ext_p, e ∈ proj (entries (tl₂.map Tagged.ev))) ∧
               ((∀ e ∈ proj (entries (tl₂.map Tagged.ev)), match e with | .received _ => False | _ => True) →
                 ¬ Superseded (rest₂.map Inc.toConn)))) := by
@@ -1925,6 +1925,32 @@ theorem recReads_proto_align {Secret Message : Type}
       refine ⟨c20, r20, rfl, by rw [hst], by rw [hst], ?_, ?_⟩
       · rw [hcar1, hcar2]; exact ProtoRel.refl []
       · rw [hcar1]; rfl)
+
+/-- Protocol alignment without the owned-event readback. -/
+theorem recReads_proto_align {Secret Message : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {tl₁ tl₂ : List (Tagged Message)} {xs₁ xs₂ : List (Inc Message)}
+    (h1 : RecReads cfgOf secret tolPpm cfg tl₁ xs₁)
+    (h2 : RecReads cfgOf secret tolPpm cfg (tl₁ ++ tl₂) xs₂)
+    (hCl1 : AllReopenClean xs₁)
+    (hLs1 : AllListenStartClean xs₁) :
+    ∀ c₁ ∈ xs₁,
+      c₁.proto = [] ∨
+      ∃ c₂ rest₂, c₂ :: rest₂ <:+ xs₂ ∧
+        (ended c₁.proto = true → ProtoRel c₁.proto c₂.proto) ∧
+        (ended c₁.proto = false →
+          ∃ p₂ ext_p, ProtoRel c₁.proto p₂ ∧ c₂.proto = p₂ ++ ext_p ∧
+            (xs₁.getLast? = some c₁ →
+              (∀ e ∈ ext_p, e ∈ proj (entries (tl₂.map Tagged.ev))) ∧
+              ((∀ e ∈ proj (entries (tl₂.map Tagged.ev)), match e with | .received _ => False | _ => True) →
+                ¬ Superseded (rest₂.map Inc.toConn)))) := by
+  intro c member
+  rcases recReads_proto_align_owned h1 h2 hCl1 hLs1 c member with empty | ⟨d, tail, suffix, closed, live⟩
+  · exact Or.inl empty
+  · refine Or.inr ⟨d, tail, suffix, closed, ?_⟩
+    intro endedFalse
+    obtain ⟨proto, ext, rel, eq, _, final⟩ := live endedFalse
+    exact ⟨proto, ext, rel, eq, final⟩
 
 /-- An active OPEN with an explicit local address names the whole pair even
 when its event has no pair tag. -/
@@ -1978,9 +2004,10 @@ private theorem linked_live_suffix {Message : Type} :
       | cons d init =>
         exact linked_live_suffix (d :: init) tail c (some a.toConn) linked.2 live
 
-/-- Two readings of the same record history agree on the live final
-protocol log when the first reading has a nonempty final protocol log. -/
-theorem recReads_live_last_proto {Secret Message : Type}
+/-- A live final incarnation with a nonempty protocol log aligns with the
+other reading's final incarnation, including its owned events and their
+starting index in the complete projected record history. -/
+theorem recReads_live_last_owned {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (Tagged Message)} {xs ys : List (Inc Message)} {c : Inc Message}
     (first : RecReads cfgOf secret tolPpm cfg log xs)
@@ -1988,12 +2015,13 @@ theorem recReads_live_last_proto {Secret Message : Type}
     (cleanReopen : AllReopenClean xs) (cleanListen : AllListenStartClean xs)
     (last : xs.getLast? = some c) (nonempty : c.proto ≠ [])
     (live : ended c.proto = false) :
-    ∃ d, ys.getLast? = some d ∧ ProtoRel c.proto d.proto := by
+    ∃ d, ys.getLast? = some d ∧ ProtoRel c.proto d.proto ∧ pevs c = pevs d ∧
+      (xs.dropLast.map pevs).flatten.length = (ys.dropLast.map pevs).flatten.length := by
   have second' : RecReads cfgOf secret tolPpm cfg (log ++ []) ys := by simpa using second
-  rcases recReads_proto_align first second' cleanReopen cleanListen c (List.mem_of_getLast? last) with
+  rcases recReads_proto_align_owned first second' cleanReopen cleanListen c (List.mem_of_getLast? last) with
     empty | ⟨d, tail, suffix, _, align⟩
   · exact (nonempty empty).elim
-  obtain ⟨p, ext, same, tree, endFacts⟩ := align live
+  obtain ⟨p, ext, same, tree, owned, endFacts⟩ := align live
   have extIn := (endFacts last).1
   have empty : ext = [] := by
     cases ext with
@@ -2005,9 +2033,36 @@ theorem recReads_live_last_proto {Secret Message : Type}
   have linked := second.2.1
   rw [← equation] at linked
   have emptyTail := linked_live_suffix init tail d none linked dLive
-  refine ⟨d, ?_, relation⟩
-  rw [← equation, emptyTail]
-  simp
+  have ownSame : pevs c = pevs d := by rw [owned, empty, List.append_nil]
+  have dSplit : ys = init ++ [d] := by rw [← equation, emptyTail]
+  have cSplit : xs = xs.dropLast ++ [c] := by
+    have nonnil : xs ≠ [] := fun nil => by rw [nil] at last; cases last
+    have read := List.getLast?_eq_some_getLast nonnil
+    rw [last] at read
+    rw [Option.some.inj read, List.dropLast_append_getLast]
+  have all : (xs.map pevs).flatten = (ys.map pevs).flatten := by
+    rw [← proj_entries_flatten, ← proj_entries_flatten, ← first.2.2.2.2.2.1,
+      ← second.2.2.2.2.2.1]
+  rw [cSplit, dSplit, List.map_append, List.map_append, List.flatten_append, List.flatten_append,
+    List.map_singleton, List.map_singleton, List.flatten_singleton, List.flatten_singleton, ownSame] at all
+  refine ⟨d, by simp [dSplit], relation, ownSame, ?_⟩
+  rw [dSplit, List.dropLast_append_of_ne_nil (by simp), List.dropLast_singleton, List.append_nil]
+  exact congrArg List.length (List.append_cancel_right all)
+
+/-- The final live protocol traces agree even if the carried opening SYN
+has different decision metadata. -/
+theorem recReads_live_last_proto {Secret Message : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {log : List (Tagged Message)} {xs ys : List (Inc Message)} {c : Inc Message}
+    (first : RecReads cfgOf secret tolPpm cfg log xs)
+    (second : RecReads cfgOf secret tolPpm cfg log ys)
+    (cleanReopen : AllReopenClean xs) (cleanListen : AllListenStartClean xs)
+    (last : xs.getLast? = some c) (nonempty : c.proto ≠ [])
+    (live : ended c.proto = false) :
+    ∃ d, ys.getLast? = some d ∧ ProtoRel c.proto d.proto := by
+  obtain ⟨d, selected, proto, _, _⟩ :=
+    recReads_live_last_owned first second cleanReopen cleanListen last nonempty live
+  exact ⟨d, selected, proto⟩
 
 /-- A record with no own protocol events has a single fresh incarnation in
 every reading, with exactly the own events of the tagged record. -/
@@ -3084,6 +3139,7 @@ theorem unacked_needsAck_deadline_of_recoverable {Secret Message : Type}
 #print axioms recReads_proto_align
 #print axioms activeOpen_pair
 #print axioms recReads_live_last_proto
+#print axioms recReads_live_last_owned
 #print axioms recordAt_single_activeOpen
 #print axioms recordAt_no_protocol_eq
 #print axioms recReads_own_protocol_tag
