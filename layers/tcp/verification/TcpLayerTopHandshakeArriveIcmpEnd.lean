@@ -6369,6 +6369,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               · exact Or.inr (Or.inl timer)
                               · exact Or.inr (Or.inr (clockFloor saturated))
                             have timerRead : row1.timers = row.timers := by rw [rowShape]
+                            have sendRead : row1.send = row.send := by rw [rowShape]
                             have dueChecks : TcpLayerTopFrameHostDue.ChangedDue mem laws
                                 final csNext ((l ++ [.clockTick t]) ++ reductionBatch reported current)
                                 at_ row1 next := by
@@ -6385,7 +6386,12 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               · rw [repliesRead] at pending
                                 exact readyAfter (pathDue.owed_conn_replies at_ row incPath oldActive pending)
                               · rw [rowShape] at state unsent
-                                exact readyAfter (pathDue.active_open_syn_due at_ row incPath oldActive state unsent)
+                                rw [sendRead, timerRead]
+                                rcases pathDue.active_open_syn_due at_ row incPath oldActive state unsent with
+                                  ready | ⟨flight, armed | saturated⟩
+                                · exact Or.inl (readyAfter ready)
+                                · exact Or.inr ⟨flight, Or.inl armed⟩
+                                · exact Or.inr ⟨flight, Or.inr (clockFloor saturated)⟩
                               · obtain ⟨seenOld, needsOld, unansweredOld⟩ := dueAck idx rx seen needs unanswered
                                 obtain ⟨notClosed, notListen, notSyn, deadline⟩ :=
                                   pathDue.ack_deadline_armed at_ row incPath idx rx oldActive
@@ -6414,9 +6420,13 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                   pathDue.zwp_armed at_ row incPath window oldActive read hasData
                                 constructor
                                 · intro same
-                                  rw [rowShape] at same
-                                  rw [timerRead]
-                                  exact dueProgress (persist same)
+                                  rw [sendRead] at same
+                                  rw [sendRead, timerRead]
+                                  rcases persist same with ready | timer | armed | far
+                                  · exact Or.inl (readyAfter ready)
+                                  · exact Or.inr (Or.inl timer)
+                                  · exact Or.inr (Or.inr (Or.inl armed))
+                                  · exact Or.inr (Or.inr (Or.inr (clockFloor far)))
                                 · intro ahead
                                   rw [rowShape] at ahead
                                   rw [timerRead]
