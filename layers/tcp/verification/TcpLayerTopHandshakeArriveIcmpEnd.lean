@@ -148,6 +148,11 @@ theorem settle_hard_icmp_listener_spec {M B E W O : Type}
           ok (some { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow row rs with
             incarnation.cold_mask := mask }, back) ∧
         Tcp.settle_listen mem s slot = ok (true, { s with rows := back (some closed) }) ∧
+        arrive.Conn.close_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst
+          { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow row rs with
+            incarnation.cold_mask := mask } = ok closed ∧
         closed.state = .Closed ∧ closed.settings = row.settings ∧ closed.reports = row.reports) ∨
     (¬ TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s slot row.ends.local_port row.bound ∧
       Tcp.settle_listen mem s slot = ok (false, s)) := by
@@ -163,7 +168,7 @@ theorem settle_hard_icmp_listener_spec {M B E W O : Type}
     obtain ⟨back, hmut, hsettle⟩ :=
       TcpLayerTopHandshakeSynRecvSettle.settle_listen_close_spec
         laws s slot listener closed hslot conflict run
-    refine Or.inl ⟨conflict, back, closed, hmut, hsettle, ?_, ?_, ?_⟩ <;> rw [shape] <;> rfl
+    refine Or.inl ⟨conflict, back, closed, hmut, hsettle, run, ?_, ?_, ?_⟩ <;> rw [shape] <;> rfl
   · exact Or.inr ⟨conflict, TcpLayerTopHandshakeSynRecvSettle.settle_listen_keep_spec
       laws s slot listener hslot conflict⟩
 
@@ -1807,6 +1812,94 @@ theorem passive_hard_icmp_listen_slot_inv {M B E W O : Type}
     old.row_now_le noReport noAdvice sound last matched
 
 #print axioms passive_hard_icmp_listen_slot_inv
+
+/-- Read the restored listener against the actual hard-error log suffix. -/
+private theorem passive_hard_icmp_listen_readback {M B E W O : Type}
+    {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {slot : Usize} {row : conn.Conn B E} {inc : Inc Msg}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (active : ActiveRowInc mem laws s cs l slot row inc)
+    (state : row.state = .SynReceived) (opened : row.opened = .Passive)
+    (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (ie : IcmpError Msg)
+    (rs : conn.ReopenState) (mask : U8) :
+    let nm := slotRecordId slot row
+    let reported := match row.settings.reports with | .On => true | .Off => false
+    let logs := (openingHardIcmpEntries s.clock.val ie true reported).map
+      (TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair)
+    let listener := { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow
+      (icmpQuoteDisposition row msg v6 .Hard).2 rs with incarnation.cold_mask := mask }
+    RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ logs) nm listener
+      (TcpLayerTopTimersTickReturnListenLog.listenAfter inc) := by
+  intro nm reported logs listener
+  have matched := active.2.2.2
+  have noRestore := passive_hard_icmp_not_reopened reads rows active opened
+  obtain ⟨_, _, _, _, oldAwait, _, _⟩ := matched.syn_recv_listen_carried state opened noRestore
+  obtain ⟨host, _, _, noOpen, _, _, _, _⟩ :=
+    opening_hard_icmp_call_frame nm s.clock.val inc.pair ie true reported
+  have named : nm ∈ names (toHostLog (l ++ logs)) := by
+    rw [toHostLog_append, host, TcpLayerTopRecoverable.names_append]
+    exact List.mem_append_left _ matched.in_names
+  have awaits : awaitsAt nm (toHostLog (l ++ logs)) =
+      some ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩ := by
+    rw [toHostLog_append, host, TcpLayerTopTimersTickLogParts.awaitsAt_append_conns nm nm _ _ noOpen]
+    exact oldAwait
+  obtain ⟨net, _, _, endpoint⟩ := (reads.1 nm matched.in_names).2.2.2.2.2.2.2.2
+    inc (List.mem_of_getLast? active.2.2.1)
+  have valid := TcpLayerTopHandshakeSynRecvToListen.validTraceUntimed_nil _ _ _ _ _
+    endpoint.2.2.2.2.1
+  have localAddress := TcpLayerTopHandshakeSynRecvBoundLocal.bound_local matched state opened noRestore
+    net (entries inc.log) (List.Sublist.refl _)
+    (TcpLayerTopHandshakeSynRecvBoundLocal.openOk_of_trace endpoint)
+  exact (passive_hard_icmp_listener_matches (tcpLocalConfigOf config.receive_bytes) key net
+    matched (rows.slot_wf slot row active.1) state opened noRestore msg v6 rs mask named awaits rfl
+    valid localAddress).1
+
+/-- The blocked listener writeback closes a drained row without dropping its reports. -/
+private theorem passive_hard_icmp_closed_slot_inv {M B E W O : Type}
+    {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {slot : Usize}
+    {clk : U64} {ro ao ro' ao' : Bool} {row after : conn.Conn B E}
+    (old : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clk ro ao slot row)
+    (tuple : HasFourTuple row.state)
+    (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool)
+    (rs : conn.ReopenState) (mask : U8) :
+    let listener := { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow
+      (icmpQuoteDisposition row msg v6 .Hard).2 rs with incarnation.cold_mask := mask }
+    arrive.Conn.close_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst listener = ok after →
+    ColdMaskSound listener →
+    (ro' = false → after.reports.pending = false) →
+    (ao' = false → after.retrans.negative_advice_owed = false) →
+    TcpLayerTopTimersTickSlot.SlotInv laws config key cs' l' clk ro' ao' slot after := by
+  intro listener run sound noReport noAdvice
+  obtain ⟨closeRs, closed, _, closeRun, shape, deferred, _, notRestored, _⟩ :=
+    TcpLayerTopTimersTickRow.close_row_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst listener
+  have eq := ok_inj (run.symm.trans closeRun)
+  subst after
+  have cold : ColdMaskSound closed := by
+    rw [shape]
+    apply TcpLayerTopTimersTickCloseSlot.coldMaskSound_closed (row0 := listener) rfl
+    · intro ready
+      exact sound.1 (TcpLayerTopTimersTickCloseRow.coldTx_close_row
+        (row := listener) ready rfl rfl rfl rfl rfl rfl rfl (le_refl _) rfl)
+    · intro ready
+      exact sound.2 (TcpLayerTopTimersTickCloseRow.coldRx_close_row
+        (row := listener) ready rfl rfl (le_refl _) notRestored rfl rfl rfl rfl rfl)
+  obtain ⟨recvWf, sendWf, _, _, _, _, sack, _⟩ := old.slot_wf
+  rw [shape] at deferred noReport noAdvice cold ⊢
+  exact TcpLayerTopTimersTickCloseSlot.slotInv_closed_of_challenge_count
+    old tuple rfl old.row_now_le noReport noAdvice cold rfl rfl rfl rfl
+    (TcpLayerTopTimersTickCloseRow.ringWf_cleared recvWf)
+    (TcpLayerTopTimersTickCloseRow.ringWf_cleared sendWf) sack
+    (TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _) rfl rfl rfl (Nat.zero_le _)
+    rfl rfl rfl rfl rfl rfl rfl deferred rfl rfl rfl rfl
 
 /-- The row written by an active hard close is a well-formed closed slot. -/
 theorem active_hard_icmp_slot_inv {M B E W O : Type}
@@ -3524,7 +3617,150 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                           rw [run]
                           simp only [bind_ok, uncurry_apply_pair]
                           cases pending : listener.reports.pending <;> simp [pending]
-                        exact ?_
+                        have finish (conflict : Bool) (s2 : Tcp M Bf Rn Rw Ow) (after : conn.Conn Bf Rn)
+                            (run : Tcp.settle_listen mem writeback at_ = ok (conflict, s2))
+                            (written : TcpLayerTopTimersTickFrame.SlotUpdate mem s1 s2 at_ after)
+                            (flags : s2.reports_owed = s1.reports_owed ∧ s2.advice_owed = s1.advice_owed)
+                            (frame : after.generation = row.generation ∧ after.ends = row.ends ∧
+                              after.bound = row.bound ∧ after.reset = row.reset ∧
+                              (after.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
+                              after.reports = listener.reports ∧
+                              after.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
+                            (outcome : (TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s1 at_
+                                row.ends.local_port row.bound ∧ after.state = .Closed) ∨
+                              (¬ TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s1 at_
+                                row.ends.local_port row.bound ∧ after.state = .Listen))
+                            (shape : after = listener ∨
+                              arrive.Conn.close_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                                mem.coreconvertAsMutSelf_BufferSliceU8Inst
+                                mem.coreconvertAsRefSelf_RunsSliceRunInst
+                                mem.coreconvertAsMutSelf_RunsSliceRunInst listener = ok after) :
+                            ArriveObl mem laws config key s l h now (.Upward (.Error p e)) := by
+                          let final := if listener.reports.pending then { s2 with reports_owed := true } else s2
+                          obtain ⟨generation, ends, bound, reset, afterDeferred, afterReports, advice⟩ := frame
+                          have update : TcpLayerTopTimersTickFrame.SlotUpdate mem s1 final at_ after := by
+                            refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+                            all_goals dsimp [final]; split
+                            all_goals first
+                              | exact written.clock | exact written.owed | exact written.owed_start
+                              | exact written.owed_len | exact written.key_eq | exact written.turn
+                              | exact written.deferred_mask | exact written.deferred_at
+                              | exact written.count | exact written.other | exact written.at_row
+                          have reportFlag : s1.reports_owed = true → final.reports_owed = true := by
+                            intro owed
+                            dsimp [final]
+                            split <;> first | rfl | exact flags.1.trans owed
+                          have adviceFlag : s1.advice_owed = true → final.advice_owed = true := by
+                            intro owed
+                            dsimp [final]
+                            split <;> exact flags.2.trans owed
+                          have noReport : final.reports_owed = false → after.reports.pending = false := by
+                            intro off
+                            rw [afterReports]
+                            cases state : listener.reports.pending
+                            · rfl
+                            · simp [final, state] at off
+                          apply arrive_icmp_clocked_report now eff p e hRel hclk heff (reportAfter conflict s2 run)
+                          dsimp only
+                          intro clockedRel
+                          obtain ⟨clockedCs, reads, rows, timers, due⟩ := clockedRel.witness
+                          have clockedSlot : SlotSome mem s1 at_ row := hslot
+                          obtain ⟨inc, last, matched, _⟩ := slot_tcb_inc rows clockedSlot hft
+                          have active : ActiveRowInc mem laws s1 clockedCs _ at_ row inc :=
+                            ⟨clockedSlot, fun hclosed => by rw [hclosed] at hft; exact hft, last, matched⟩
+                          have noAdvice : final.advice_owed = false → after.retrans.negative_advice_owed = false := by
+                            intro off
+                            have beforeOff : s1.advice_owed = false := by
+                              cases old : s1.advice_owed
+                              · rfl
+                              · rw [off] at adviceFlag
+                                cases adviceFlag old
+                            rw [advice]
+                            exact clockedRel.host_queue.advice_owed_sound beforeOff at_ row clockedSlot
+                          have reports : after.reports = (icmpQuoteDisposition row msg v6 .Hard).2.reports :=
+                            afterReports
+                          obtain ⟨_, _, _, pendingBefore, _⟩ := clockedRel.host_queue.pending_reports_match
+                          have pending : after.reports.pending = true ↔ rowPendingReports after ≠ [] := by
+                            cases setting : row.settings.reports
+                            case Off =>
+                              have kept : after.reports = row.reports := by
+                                rw [reports]
+                                simp [icmpQuoteDisposition, setting]
+                              unfold rowPendingReports
+                              rw [kept]
+                              exact pendingBefore at_ row clockedSlot
+                            case On =>
+                              let tag : conn.IcmpReport := ⟨true, v6, msg.kind, msg.code⟩
+                              have added : after.reports = { row.reports with icmp := tag, pending := true } := by
+                                rw [reports]
+                                simp [icmpQuoteDisposition, setting, tag]
+                              have nonempty : rowPendingReports after ≠ [] := by
+                                intro empty
+                                have member : Report.icmp v6 msg.kind.val msg.code.val ∈ rowPendingReports after := by
+                                  unfold rowPendingReports
+                                  rw [added]
+                                  exact (rowPendingReports_replace_icmp row tag rfl _).mpr (Or.inl rfl)
+                                rw [empty] at member
+                                exact List.not_mem_nil member
+                              rw [show after.reports.pending = true from congrArg conn.Reports.pending added]
+                              exact ⟨fun _ => nonempty, fun _ => rfl⟩
+                          have entryTime := inc_entries_time_le reads matched.in_names
+                            (List.mem_of_getLast? last) clockedRel.clock_inv.host_time_le
+                          obtain ⟨pair, hard, notTooBig, flight, mtu⟩ :=
+                            opening_hard_icmp_model_inputs reads rows active hft msg v6 (tcpErroredOf e)
+                              hardReading rfl hkind_eq.symm hcode_eq.symm hqpair_row qseq pos hqseq_spec
+                              hlift ⟨huna_le, hpos_lt⟩
+                          have beforeSlot := TcpLayerTopTimersTickSlot.slotInv_of_invs
+                            clockedRel.clock_inv clockedRel.host_queue rows timers due clockedSlot
+                          obtain ⟨relation, eventsAt, timely⟩ :=
+                            passive_hard_icmp_rel_of_settled_slot (b := .Upward (.Error p e))
+                              clockedRel reads rows timers due active received passive update reportFlag adviceFlag
+                              generation ends bound reset afterDeferred outcome pending msg v6 (tcpErroredOf e)
+                              rfl hkind_eq.symm hcode_eq.symm reports hproto6 pair hard notTooBig flight rfl
+                              entryTime (mtu s1.clock.val true) (by
+                                dsimp only
+                                intro cs' lastListen
+                                rw [update.clock]
+                                rcases shape with rfl | closeRun
+                                · exact passive_hard_icmp_listen_slot_inv beforeSlot received msg v6 rs mask
+                                    ⟨clean, saved⟩ (lastListen rfl) noReport noAdvice sound
+                                    (passive_hard_icmp_listen_readback reads rows active received passive
+                                      msg v6 (tcpErroredOf e) rs mask)
+                                · exact passive_hard_icmp_closed_slot_inv beforeSlot hft msg v6 rs mask
+                                    closeRun sound noReport noAdvice)
+                          have atClock : s1.clock.val = (tcpHostForm config.receive_bytes key).clock l now := by
+                            change eff.val = max now.val ((tcpHostForm config.receive_bytes key).latest l)
+                            rw [heff, hRel.clock_inv.clock_eq, Nat.max_comm]
+                          exact ⟨_, relation, atClock ▸ eventsAt, atClock ▸ timely⟩
+                        have written := hback_of listener
+                        rcases settled with ⟨blocked, back, closed, closeMut, settle, closeRun, state, _, reports⟩ |
+                          ⟨free, settle⟩
+                        · let final : Tcp M Bf Rn Rw Ow := { writeback with rows := back (some closed) }
+                          have readback := laws.rows.2.1 writeback.rows at_ listener back closeMut closed
+                          have update : TcpLayerTopTimersTickFrame.SlotUpdate mem s1 final at_ closed := by
+                            refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, readback.1.trans written.1, ?_, ?_⟩
+                            · intro j other
+                              have same := readback.2 j
+                              simp only [other, ↓reduceIte] at same
+                              exact same.trans (by simpa only [other, ↓reduceIte] using written.2 j)
+                            · simpa only [↓reduceIte] using readback.2 at_
+                          refine finish true final closed settle update ⟨rfl, rfl⟩ ?_
+                            (Or.inl ⟨conflictIff.mp blocked, state⟩) (Or.inr closeRun)
+                          obtain ⟨_, selected, _, run, shape, deferred, _⟩ :=
+                            TcpLayerTopTimersTickRow.close_row_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                              mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+                              mem.coreconvertAsMutSelf_RunsSliceRunInst listener
+                          have same := ok_inj (closeRun.symm.trans run)
+                          rw [same, shape]
+                          exact ⟨rfl, rfl, rfl, rfl, by rwa [shape] at deferred, rfl, rfl⟩
+                        · have update : TcpLayerTopTimersTickFrame.SlotUpdate mem s1 writeback at_ listener := by
+                            refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, written.1, ?_, ?_⟩
+                            · intro j other
+                              simpa only [other, ↓reduceIte] using written.2 j
+                            · simpa only [↓reduceIte] using written.2 at_
+                          exact finish false writeback listener settle update ⟨rfl, rfl⟩
+                            ⟨rfl, rfl, rfl, rfl, deferred, rfl, rfl⟩
+                            (Or.inr ⟨fun h => free (conflictIff.mpr h), rfl⟩) (Or.inl rfl)
                     · let notice := { row.reports with
                           icmp := { active := true, ipv6 := v6, kind := msg.kind, code := msg.code },
                           pending := true }
