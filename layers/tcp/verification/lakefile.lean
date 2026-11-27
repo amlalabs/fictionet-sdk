@@ -625,6 +625,10 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentCrossingFields
 -- SYN-SENT: the resets for a SYN or SYN,ACK that leaves no send room.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentZeroMss
+-- SYN-SENT: the abort close after the reset for a SYN,ACK that leaves no send room, the record's log.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentZeroMssTrace
+-- SYN-SENT: a SYN,ACK that leaves no send room, its reset and abort as an arrival step.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentZeroMssAbort
 -- SYN-SENT: the text stage of a SYN,ACK with URG, text or FIN.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstText
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstFacts
@@ -652,6 +656,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstArrive
 -- SYN-SENT: the arrival of a SYN,ACK carrying text (ArriveObl).
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstTextArrive
+-- SYN-SENT: the peer SYN split (ACK x send MSS), the zero-MSS full-ring leaf, case e and SynSentRemainder.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentProcess
 -- Host reads with a record's live log read under another Agreed (SYN-SENT handshakes).
 @[default_target] lean_lib TcpLayerTopHandshakeHostReadsSwap
 -- SYN-SENT: the timestamp, ECN, keep-alive, Karn and retransmission fields of that row.
