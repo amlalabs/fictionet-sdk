@@ -998,7 +998,7 @@ private theorem arrive_syn_sent_setup {B E α : Type}
   rw [hi2, bind_ok]
   obtain ⟨s1, hs1, -, h1_gen, h1_ends, h1_bnd, h1_op, h1_reop, h1_now, h1_owes, h1_txb, h1_txm,
       -, -, -, h1_snd, h1_rcv, h1_sck, h1_tm, h1_rep, -, h1_smss, -, h1_ss, h1_rs,
-      h1_cgm, h1_cgr, h1_cgry, h1_cd⟩ :=
+      h1_cgm, h1_cgr, h1_cgry, h1_cd, -, -, -⟩ :=
     agree_spec bR bM eR eM
       { s0 with
         last_ack_sent := i2,
