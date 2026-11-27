@@ -708,8 +708,10 @@ theorem advancing_ack_keeps_fin_after_inorder_text {B E : Type}
     (inOrder : textPosition.val ≤ c.recv.next.val)
     (newText : c.recv.next.val - textPosition.val < sg.text.val)
     (noFin : (sg.flags &&& arrive.FIN) = 0#u8) (noUrg : (sg.flags &&& arrive.URG) = 0#u8)
-    (fit : sg.at.val + sg.text.val ≤ bytes.length) (remains : final.state = .Established) :
-    afterAck.send.una = ack ∧ reply = .None ∧
+    (fit : sg.at.val + sg.text.val ≤ bytes.length)
+    (remains : final.state = .Established ∨
+      TcpLayerTopCloseArriveTextSpec.CappedTextBeforeFinRun iR iM eR eM lwB lwE c sg textPosition) :
+    afterAck.send.una = ack ∧ reply = .None ∧ final.state = .Established ∧
     final.recv.fin = false ∧ final.recv_cold.early_fin = c.recv_cold.early_fin ∧
     final.recv.next.val < c.recv_cold.early_fin.val ∧
     ∃ held ∈ boardOf (lwE.view final.early.rows) final.early.len,
@@ -727,14 +729,22 @@ theorem advancing_ack_keeps_fin_after_inorder_text {B E : Type}
       held.2 = input.recv_cold.early_fin.val := by
     rw [early, marker]
     exact backed
-  obtain ⟨pending, held, preserved⟩ :=
+  have staysOpen : output.state = .Established ∨
+      TcpLayerTopCloseArriveTextSpec.CappedTextBeforeFinRun iR iM eR eM lwB lwE input sg textPosition :=
+    remains.imp (stateAfter.symm.trans ·) (by
+      intro short
+      unfold TcpLayerTopCloseArriveTextSpec.CappedTextBeforeFinRun at *
+      rw [recv, buffer, early, marker]
+      exact short)
+  obtain ⟨stillOpen, pending, held, preserved⟩ :=
     TcpLayerTopCloseArriveTextSpec.arrive_text_inorder_keeps_pending_fin iR iM eR eM lwB lwE
       state mask (by rw [buffer]; exact ring) (by rw [early, recv, buffer]; exact runs)
       (by rw [recv]; exact fresh) keptInput (by rw [recv]; exact edge)
       (by rw [recv]; exact lifted) textLifted (by rw [recv]; exact inOrder)
-      (by rw [recv]; exact newText) noFin noUrg fit textRun (stateAfter.symm.trans remains)
+      (by rw [recv]; exact newText) noFin noUrg fit textRun staysOpen
   obtain ⟨below, stillBacked⟩ := preserved backedInput
-  refine ⟨una, noReply, by rw [finalRecv]; exact pending, finalMarker.trans (held.trans marker), ?_, ?_⟩
+  refine ⟨una, noReply, stateAfter.trans stillOpen, by rw [finalRecv]; exact pending,
+    finalMarker.trans (held.trans marker), ?_, ?_⟩
   · rw [finalRecv, ← marker]
     exact below
   · rw [finalEarly, ← marker]
@@ -781,12 +791,14 @@ theorem arrive_row_advancing_ack_keeps_pending_fin {B E : Type}
     (inOrder : textPosition.val ≤ c.recv.next.val)
     (newText : c.recv.next.val - textPosition.val < sg.text.val)
     (noFin : (sg.flags &&& arrive.FIN) = 0#u8) (noUrg : (sg.flags &&& arrive.URG) = 0#u8)
-    (fit : sg.at.val + sg.text.val ≤ bytes.length) (remains : final.state = .Established) :
+    (fit : sg.at.val + sg.text.val ≤ bytes.length)
+    (remains : final.state = .Established ∨
+      TcpLayerTopCloseArriveTextSpec.CappedTextBeforeFinRun iR iM eR eM lwB lwE c sg textPosition) :
     ∃ sacks sackLen marked afterAck,
       arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sacks sackLen marked =
         ok (reply, final) ∧
       arrive.Conn.arrive_ack_with iR iM eR eM c sg sacks sackLen = ok (.Go, afterAck) ∧
-      afterAck.send.una = ack ∧ reply = .None ∧
+      afterAck.send.una = ack ∧ reply = .None ∧ final.state = .Established ∧
       (marked = true → ce = true) ∧ (ce = true → c.agreed.ecn = .On → marked = true) ∧
       final.recv.fin = false ∧ final.recv_cold.early_fin = c.recv_cold.early_fin ∧
       final.recv.next.val < c.recv_cold.early_fin.val ∧
@@ -798,10 +810,10 @@ theorem arrive_row_advancing_ack_keeps_pending_fin {B E : Type}
   obtain ⟨sacks, sackLen, marked, afterAck, general, go, _, _, _, ceForward, ceBack⟩ :=
     TcpLayerTopDataGeneralClassifyRun.arrive_open_options_advancing_ack_with_backed_fin
       lwB lwE env established backed liftAck advancing sent run
-  obtain ⟨una, quiet, active, marker, below, held⟩ := advancing_ack_keeps_fin_after_inorder_text
+  obtain ⟨una, quiet, stillOpen, active, marker, below, held⟩ := advancing_ack_keeps_fin_after_inorder_text
     lwB lwE env established general noRst stamp checks noSyn hasAck go liftAck advancing sent
     ring runs kept edge backed fresh lifted textLifted inOrder newText noFin noUrg fit remains
-  exact ⟨sacks, sackLen, marked, afterAck, general, go, una, quiet, ceForward, ceBack,
+  exact ⟨sacks, sackLen, marked, afterAck, general, go, una, quiet, stillOpen, ceForward, ceBack,
     active, marker, below, held⟩
 
 #print axioms arrive_row_advancing_ack_keeps_pending_fin
@@ -882,6 +894,87 @@ theorem arrive_row_advancing_ack_joins_retained_fin {B E : Type}
     consumed, next, cleared, edgeFrame, irs, ackOwed, owes, timer, clock, rtt, beforeFin, octets, sameRing⟩
 
 #print axioms arrive_row_advancing_ack_joins_retained_fin
+
+/-- The capped text and the backing run select whether an actual advancing
+ACK completes the pending FIN or keeps it for a subsequent arrival. -/
+theorem arrive_row_advancing_ack_backed_fin_cases {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (key : Std.Array U8 32#usize)
+    {original c final : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {ends : conn.Ends} {now : U64}
+    {net : fictionet_proto_tcp.segment.Network} {sourcePort destPort : U16}
+    {ce : Bool} {reply : arrive.Reply} {ack position textPosition : U64}
+    {a : Agreed} {p : List Event} {rs : ReceiveState}
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c a p rs)
+    (established : c.state = .Established)
+    (ready : TcpLayerTopDataGeneralRowWith.rowTick iR iM eR eM original now = ok c)
+    (endpoints : ends_of net sourcePort destPort = ok ends)
+    (arrival : arrive_row_with iR iM eR eM original key decoded sg bytes net
+      sourcePort destPort ce now = ok (reply, final))
+    (noRst : (Flags.ofNat sg.flags.val).rst = false)
+    (stamp : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
+    (checks : TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg)
+    (noSyn : (Flags.ofNat sg.flags.val).syn = false) (hasAck : (Flags.ofNat sg.flags.val).ack = true)
+    (liftAck : seq.lift_seq c.send.una sg.ack = ok ack)
+    (advancing : c.send.una.val < ack.val) (sent : ack.val ≤ c.send.max.val)
+    (ring : RingWf lwB c.recv_buffer)
+    (runs : RunsInv lwE c.early c.recv.next.val
+      (min c.recv.edge.val (c.recv.next.val +
+        ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (kept : TcpLayerArrive.KeptFin c) (edge : c.recv.edge.val < seq.LIMIT.val)
+    (backed : ∃ held ∈ boardOf (lwE.view c.early.rows) c.early.len,
+      held.2 = c.recv_cold.early_fin.val)
+    (fresh : c.recv.fin = false)
+    (lifted : seq.lift_seq c.recv.next sg.seq = ok position)
+    (textLifted : position + core.convert.num.FromU64Bool.from ((sg.flags &&& arrive.SYN) != 0#u8) =
+      ok textPosition)
+    (inOrder : textPosition.val ≤ c.recv.next.val)
+    (newText : c.recv.next.val - textPosition.val < sg.text.val)
+    (noFin : (sg.flags &&& arrive.FIN) = 0#u8) (noUrg : (sg.flags &&& arrive.URG) = 0#u8)
+    (fit : sg.at.val + sg.text.val ≤ bytes.length) :
+    ∃ sacks sackLen marked afterAck,
+      arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sacks sackLen marked =
+        ok (reply, final) ∧
+      arrive.Conn.arrive_ack_with iR iM eR eM c sg sacks sackLen = ok (.Go, afterAck) ∧
+      (marked = true → ce = true) ∧ (ce = true → c.agreed.ecn = .On → marked = true) ∧
+      afterAck.send.una = ack ∧ reply = .None ∧
+      ((final.state = .Established ∧ final.recv.fin = false ∧
+        final.recv_cold.early_fin = c.recv_cold.early_fin ∧ final.recv.next.val < c.recv_cold.early_fin.val ∧
+        ∃ held ∈ boardOf (lwE.view final.early.rows) final.early.len,
+          held.2 = c.recv_cold.early_fin.val) ∨
+       (final.state = .CloseWait ∧ final.recv.fin = true ∧
+        final.recv.next.val = c.recv_cold.early_fin.val + 1 ∧ final.early.len = 0#usize ∧
+        final.ack_owed = true ∧ final.owes = true ∧ final.timers.retransmit = afterAck.timers.retransmit ∧
+        final.now = afterAck.now ∧ final.rtt = afterAck.rtt ∧
+        ∃ beforeFin,
+          TcpLayerTopCloseArriveTextSpec.BackedFinReceiveBytes lwB lwE c beforeFin sg bytes textPosition ∧
+          final.recv_buffer = beforeFin.recv_buffer)) := by
+  obtain ⟨run, member, endAt⟩ := backed
+  let stop := c.recv.next.val + min
+    (min (min (sg.text.val - (c.recv.next.val - textPosition.val))
+      (c.recv.edge.val - c.recv.next.val))
+      ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+    (c.recv_cold.early_fin.val - c.recv.next.val)
+  by_cases reaches : run.1 ≤ stop
+  · obtain ⟨sacks, sackLen, marked, afterAck, general, go, ceForward, ceBack, una, quiet,
+      closed, consumed, next, cleared, _, _, ackOwed, owes, timer, clock, rtt, beforeFin, octets, ring⟩ :=
+      arrive_row_advancing_ack_joins_retained_fin lwB lwE key env established ready endpoints
+        arrival noRst stamp checks noSyn hasAck liftAck advancing sent ring runs kept edge fresh
+        lifted textLifted inOrder newText noFin fit ⟨run, member, endAt, reaches⟩
+    exact ⟨sacks, sackLen, marked, afterAck, general, go, ceForward, ceBack, una, quiet,
+      Or.inr ⟨closed, consumed, next, cleared, ackOwed, owes, timer, clock, rtt, beforeFin, octets, ring⟩⟩
+  · have gap : TcpLayerTopCloseArriveTextSpec.CappedTextBeforeFinRun iR iM eR eM lwB lwE c sg textPosition :=
+      ⟨run, member, endAt, Nat.lt_of_not_ge reaches⟩
+    obtain ⟨sacks, sackLen, marked, afterAck, general, go, una, quiet, stillOpen, ceForward,
+      ceBack, fresh, marker, below, held⟩ := arrive_row_advancing_ack_keeps_pending_fin lwB lwE key
+          env established ready endpoints arrival noRst stamp checks noSyn hasAck liftAck advancing sent
+          ring runs kept edge ⟨run, member, endAt⟩ fresh lifted textLifted inOrder newText noFin noUrg fit (Or.inr gap)
+    exact ⟨sacks, sackLen, marked, afterAck, general, go, ceForward, ceBack, una, quiet,
+      Or.inl ⟨stillOpen, fresh, marker, below, held⟩⟩
+
+#print axioms arrive_row_advancing_ack_backed_fin_cases
 
 #print axioms advancing_ack_text_stage
 #print axioms advancing_ack_without_text

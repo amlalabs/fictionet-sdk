@@ -2349,6 +2349,19 @@ theorem join_early_held_established_frame (lwB : PoolProofs.Lawful iR iM)
     obtain rfl := TcpLayerArrive.ok_inj joined
     exact ⟨Or.inl state, rfl, rfl, rfl, assembled⟩
 
+/-- The accepted portion of an in-order segment ends before the run
+that backs the active peer FIN. -/
+def CappedTextBeforeFinRun (lwB : PoolProofs.Lawful iR iM)
+    (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
+    (seg : arrive.Seg) (position : U64) : Prop :=
+  ∃ held ∈ TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len,
+    held.2 = c.recv_cold.early_fin.val ∧
+    c.recv.next.val + min
+      (min (min (seg.text.val - (c.recv.next.val - position.val))
+        (c.recv.edge.val - c.recv.next.val))
+        ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+      (c.recv_cold.early_fin.val - c.recv.next.val) < held.1
+
 /-- In-order text with a queued FIN preserves
 the ESTABLISHED RTO and cold mask, including when reassembly consumes the FIN. -/
 theorem take_text_inorder_kept_established_frame (lwB : PoolProofs.Lawful iR iM)
@@ -2374,7 +2387,8 @@ theorem take_text_inorder_kept_established_frame (lwB : PoolProofs.Lawful iR iM)
             held.2 = c.recv_cold.early_fin.val) →
           final.recv.next.val < c.recv_cold.early_fin.val ∧
           ∃ held ∈ TcpLayerSackInv.boardOf (lwE.view final.early.rows) final.early.len,
-            held.2 = c.recv_cold.early_fin.val)) := by
+            held.2 = c.recv_cold.early_fin.val)) ∧
+      (CappedTextBeforeFinRun iR iM eR eM lwB lwE c seg position → final.state = .Established) := by
   have finAhead : c.recv.next.val ≤ c.recv_cold.early_fin.val := kept.1
   have finInside : c.recv_cold.early_fin.val < c.recv.edge.val := kept.2
   obtain ⟨diff, difference, differenceVal⟩ := sub_ok c.recv.next position inOrder
@@ -2428,7 +2442,7 @@ theorem take_text_inorder_kept_established_frame (lwB : PoolProofs.Lawful iR iM)
       incarnation.recv.unacknowledged := core.num.U8.saturating_add changed.recv.unacknowledged 1#u8 }
     refine ⟨decide (count = offered), final, ?_, Or.inl state, timer, rfl, rfl, sound, ?_, rfl, fun fresh _ => ⟨fresh, rfl, fun _ backing => by
         obtain ⟨held, member, _⟩ := backing
-        simp [TcpLayerSackInv.boardOf, earlyEmpty] at member⟩⟩
+        simp [TcpLayerSackInv.boardOf, earlyEmpty] at member⟩, fun _ => state⟩
     swap
     · change next.val ≤ c.recv.edge.val
       omega
@@ -2502,10 +2516,11 @@ theorem take_text_inorder_kept_established_frame (lwB : PoolProofs.Lawful iR iM)
                 held.2 = c.recv_cold.early_fin.val) →
               row.recv.next.val < c.recv_cold.early_fin.val ∧
               ∃ held ∈ TcpLayerSackInv.boardOf (lwE.view row.early.rows) row.early.len,
-                held.2 = c.recv_cold.early_fin.val)) := by
+                held.2 = c.recv_cold.early_fin.val)) ∧
+          (CappedTextBeforeFinRun iR iM eR eM lwB lwE c seg position → row.state = .Established) := by
       by_cases here : finHere = true
       · refine ⟨writtenRow, ite_eq_left here, Or.inl state, rfl, rfl, rfl, sound, wnd, rfl,
-          fun fresh _ => ⟨fresh, rfl, ?_⟩⟩
+          (fun fresh _ => ⟨fresh, rfl, ?_⟩), fun _ => state⟩
         intro noFin _
         have noFlag : finFlag = false := by
           have decoded := TcpLayerTopDataArriveText.arrive_has_spec seg.flags arrive.FIN
@@ -2520,7 +2535,7 @@ theorem take_text_inorder_kept_established_frame (lwB : PoolProofs.Lawful iR iM)
           join_early_held_established_frame iR iM eR eM lwB lwE
             (c := writtenRow) c.recv.next.val state sound extendWf newRuns lo wnd edge jun
         refine ⟨joined, (ite_eq_right here).trans jun, joinedState, joinedTimer, joinedClock,
-          joinedRtt, joinedSound, ?_, ?_, ?_⟩
+          joinedRtt, joinedSound, ?_, ?_, ?_, ?_⟩
         · rcases branch with ⟨⟨_, inside⟩, _, next⟩ | ⟨_, rfl⟩
           · have insideBound : beforeFin.recv.next.val < c.recv.edge.val := inside
             rw [next]
@@ -2558,15 +2573,26 @@ theorem take_text_inorder_kept_established_frame (lwB : PoolProofs.Lawful iR iM)
               exact notReached ⟨finished, by rw [finished]; exact kept.2⟩
             exact TcpLayerTopDataRunsMem.assemble_runs_retains_fin_before_gap lwE
               newRuns backing before notFinished scanned
+        · rintro ⟨held, member, atMarker, short⟩
+          rcases branch with ⟨⟨reached, _⟩, _, _⟩ | ⟨_, sameJoined⟩
+          · have before : newNext.val < held.1 := by
+              rw [newNextValue, wide, cappedValue, capValue]
+              exact short
+            have stops := TcpLayerTopDataRunsMem.assemble_runs_stops_before_backed_fin lwE
+              newRuns member atMarker before scanned
+            rw [reached] at stops
+            exact (Nat.lt_irrefl _ stops.2.1).elim
+          · rw [sameJoined]
+            exact stateBefore.trans state
     obtain ⟨row, selectedRun, selectedState, selectedTimer, selectedClock, selectedRtt, selectedSound,
-      selectedBound, selectedEdge, selectedFin⟩ := selected
+      selectedBound, selectedEdge, selectedFin, selectedGap⟩ := selected
     let changed : conn.Conn B E := { row with changed := true }
     obtain ⟨owed, timers, textRun, sameTimer, _⟩ := text_taken_total_spec iR iM eR eM changed
     let final : conn.Conn B E := { changed with
       incarnation.ack_owed := owed, incarnation.timers := timers,
       incarnation.recv.unacknowledged := core.num.U8.saturating_add changed.recv.unacknowledged 1#u8 }
     refine ⟨decide (capped = offered), final, ?_, selectedState,
-      sameTimer.trans selectedTimer, selectedClock, selectedRtt, selectedSound, selectedBound, selectedEdge, selectedFin⟩
+      sameTimer.trans selectedTimer, selectedClock, selectedRtt, selectedSound, selectedBound, selectedEdge, selectedFin, selectedGap⟩
     dsimp only [count] at capRun
     dsimp only [skipped] at notSkipped offerRun fromRun
     dsimp only [capped] at toRun wide newNextRun
@@ -2597,14 +2623,14 @@ theorem arrive_text_inorder_keeps_pending_fin
     (noUrg : (seg.flags &&& arrive.URG) = 0#u8)
     (fit : seg.at.val + seg.text.val ≤ bytes.length)
     (run : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok final)
-    (stillOpen : final.state = .Established) :
-    final.recv.fin = false ∧ final.recv_cold.early_fin = c.recv_cold.early_fin ∧
+    (staysOpen : final.state = .Established ∨ CappedTextBeforeFinRun iR iM eR eM lwB lwE c seg textPos) :
+    final.state = .Established ∧ final.recv.fin = false ∧ final.recv_cold.early_fin = c.recv_cold.early_fin ∧
     ((∃ held ∈ TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len,
       held.2 = c.recv_cold.early_fin.val) →
       final.recv.next.val < c.recv_cold.early_fin.val ∧
       ∃ held ∈ TcpLayerSackInv.boardOf (lwE.view final.early.rows) final.early.len,
         held.2 = c.recv_cold.early_fin.val) := by
-  obtain ⟨whole, taken, takeRun, _, _, _, _, _, next, _, pending⟩ :=
+  obtain ⟨whole, taken, takeRun, _, _, _, _, _, next, _, pending, stops⟩ :=
     take_text_inorder_kept_established_frame iR iM eR eM lwB lwE c seg bytes textPos
       state sound ring runs kept edge.le inOrder hasText fit
   obtain ⟨window, readWindow, width⟩ := receive_window_total iR iM eR eM c
@@ -2627,8 +2653,9 @@ theorem arrive_text_inorder_keeps_pending_fin
       Bool.true_and, readWindow, openWindow, takeRun, noReset]
   rw [run] at executed
   obtain rfl := TcpLayerArrive.ok_inj executed
+  have stillOpen := staysOpen.elim id stops
   obtain ⟨heldFin, marker, backing⟩ := pending fresh stillOpen
-  exact ⟨heldFin, marker, backing noFin⟩
+  exact ⟨stillOpen, heldFin, marker, backing noFin⟩
 
 #print axioms arrive_text_inorder_keeps_pending_fin
 
@@ -2665,7 +2692,7 @@ theorem take_text_established_frame (lwB : PoolProofs.Lawful iR iM)
         Or.inl state, rfl, rfl, rfl, newSound, window, rfl⟩
     · have inOrder : position.val ≤ c.recv.next.val := Nat.le_of_not_gt ahead
       by_cases fresh : c.recv.next.val - position.val < seg.text.val
-      · obtain ⟨whole, final, run, finish, timer, clock, rtt, mask, next, edge, _⟩ :=
+      · obtain ⟨whole, final, run, finish, timer, clock, rtt, mask, next, edge, _, _⟩ :=
           take_text_inorder_kept_established_frame iR iM eR eM lwB lwE
             c seg bytes position state sound ringWf runs kept edge inOrder fresh fit
         exact ⟨whole, final, run, finish, timer, clock, rtt, mask, next, edge⟩
