@@ -683,6 +683,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAdvReact
 -- Phase 2 Data: the congestion state, its record and cong_sync after an advancing ACK.
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAdvCong
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAdvCongCc
 @[default_target] lean_lib TcpLayerTopDataGeneralGoProcAlive
 @[default_target] lean_lib TcpLayerTopDataGeneralGoProcProbe
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAdvTailFields
