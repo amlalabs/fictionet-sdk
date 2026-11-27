@@ -1714,6 +1714,17 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     Fld.pair_eq.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     Fld.phase_eq.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     Fld.not_ended.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    Fld.not_awaiting_rst.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    Fld.not_pending_abort.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    Fld.no_abort_call.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    Fld.no_owed_rst.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    Fld.listening_eq.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    Fld.fin_called_iff.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    Fld.fin_sent_iff.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    Fld.sent_le_now.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    Fld.receive_mss_ok.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    Fld.our_syns_ws.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    Fld.early_above_next.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     Fld.live_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     Fld.state_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
@@ -2194,11 +2205,81 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     rw [agreedAfter, protoAfter, TcpLayerTopDataGeneralGoAdvRow.phase_cwnd _ _ _ quietProtocol, phaseReceive]
     unfold rowPhase
     rw [finalState]
+  have observedReceive := TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_open inc.agreed inc.proto x
+    rfl verdict phaseBefore rowMatch.not_ended
   have notEnded : Fld.not_ended.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' := by
     dsimp only [Fld.holds]
     rw [protoAfter, TcpLayerTopDataGeneralGoAdvRow.ended_cwnd _ _ quietProtocol]
-    exact (TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_open inc.agreed inc.proto x
-      rfl verdict phaseBefore rowMatch.not_ended).1
+    exact observedReceive.1
+  have notAwaitingRst : Fld.not_awaiting_rst.holds (bufLaw laws) (runsLaw laws) l'
+      (slotRecordId at_ final) final inc' := by
+    dsimp only [Fld.holds]
+    rw [protoAfter, TcpLayerTopDataGeneralGoAdvRow.awaitingRstClose_cwnd _ _ quietProtocol]
+    exact observedReceive.2.1
+  have notPendingAbort : Fld.not_pending_abort.holds (bufLaw laws) (runsLaw laws) l'
+      (slotRecordId at_ final) final inc' := by
+    dsimp only [Fld.holds]
+    rw [agreedAfter, protoAfter]
+    exact TcpLayerTopDataGeneralGoAdvRow.pendingAbort_rx_cwnd _ _ _ _ quietProtocol
+  have noOwedRst : Fld.no_owed_rst.holds (bufLaw laws) (runsLaw laws) l'
+      (slotRecordId at_ final) final inc' := by
+    dsimp only [Fld.holds]
+    rw [agreedAfter, protoAfter, TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ quietProtocol,
+      observedReceive.2.2.2]
+    exact rowMatch.no_owed_rst
+  have calls := TcpLayerTopDataGeneralGoLog.any_call_append_burst (entries inc.log)
+    (Entry.received x m :: es) (fun e member => by
+      rcases List.mem_cons.mp member with initiates | later
+      · exact Or.inl ⟨x, m, initiates⟩
+      · exact TcpLayerTopDataGeneralGoAckObs.burstEntry_of_react (reacts e later))
+  have noAbort : Fld.no_abort_call.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' := by
+    dsimp only [Fld.holds]
+    rw [show entries inc'.log = _ from TcpLayerTopDataGeneralGoLog.procInc_entries inc (Entry.received x m :: es),
+      calls.2.1]
+    exact rowMatch.no_abort_call
+  have listening : Fld.listening_eq.holds (bufLaw laws) (runsLaw laws) l'
+      (slotRecordId at_ final) final inc' := by
+    dsimp only [Fld.holds]
+    have received := (TcpLayerTopDataProcSnd.settings_observers_snoc_process_open inc.agreed
+      tcpEndpointConfig (entries inc.log) x m rfl noSyn rowMatch.not_ended).2.2.2.2.2.2.2.2.2.1
+    rw [entriesAfter, TcpLayerTopDataGeneralGoAdvRow.listening_react _ _ reacts, received,
+      rowMatch.listening_eq, establishedRow, finalState]
+  have finCalled : Fld.fin_called_iff.holds (bufLaw laws) (runsLaw laws) l'
+      (slotRecordId at_ final) final inc' := by
+    intro _
+    rw [sendFin, show entries inc'.log = _ from
+      TcpLayerTopDataGeneralGoLog.procInc_entries inc (Entry.received x m :: es), calls.1]
+    exact rowMatch.fin_called_iff connected
+  obtain ⟨_, _, localFinAfter, bytesAfter, _⟩ :=
+    TcpLayerTopDataGeneralGoAckObs.observers_after inc.agreed inc.proto x (proj es) quietProtocol
+  have finSent : Fld.fin_sent_iff.holds (bufLaw laws) (runsLaw laws) l'
+      (slotRecordId at_ final) final inc' := by
+    intro _
+    change (∀ fin : U64, final.send.fin = .Sent fin → ourFinSeq inc'.proto = some (UInt32.ofNat fin.val)) ∧
+      ((final.send.fin = .None ∨ final.send.fin = .Queued) → ourFinSeq inc'.proto = none)
+    rw [sendFin, protoAfter, localFinAfter]
+    exact rowMatch.fin_sent_iff connected
+  have sentNow : Fld.sent_le_now.holds (bufLaw laws) (runsLaw laws) l'
+      (slotRecordId at_ final) final inc' := by
+    intro t bound
+    rw [protoAfter, bytesAfter, bytesAfter, finalNow]
+    exact rowMatch.sent_le_now t (finalNow ▸ bound)
+  have receiveMss : Fld.receive_mss_ok.holds (bufLaw laws) (runsLaw laws) l'
+      (slotRecordId at_ final) final inc' := by
+    dsimp only [Fld.holds]
+    intro _
+    rw [rowSettings.agreed]
+    exact rowMatch.receive_mss_ok connected
+  have synWindows : Fld.our_syns_ws.holds (bufLaw laws) (runsLaw laws) l'
+      (slotRecordId at_ final) final inc' := by
+    dsimp only [Fld.holds]
+    obtain ⟨_, _, crossing, localSyns, _, _⟩ :=
+      TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x noSyn
+    rw [protoAfter, TcpLayerTopDataGeneralGoAdvRow.crossingSyns_cwnd _ _ quietProtocol,
+      TcpLayerTopDataGeneralGoAdvRow.ourSyns_cwnd _ _ quietProtocol, crossing, localSyns]
+    exact rowMatch.our_syns_ws
+  have earlyAbove : Fld.early_above_next.holds (bufLaw laws) (runsLaw laws) l'
+      (slotRecordId at_ final) final inc' := fun _ => geometry.early_above_next
   have live : Fld.live_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' := by
     intro _
     refine ⟨?_, fun impossible => by rw [finalState] at impossible; cases impossible⟩
@@ -2368,7 +2449,8 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     reopenClear, finalProbe,
     settingsReads, timeWaitClear, ackOwed, owes, mask, sendReady, unackedArmed,
     allowance, unacked, sndSync, receiveUna, written, sendBuffer, sentBefore, retransSync, urgentSync, ackWindowSync,
-    generation, named, pair, phaseSync, notEnded, live, stateSync, keptBacked,
+    generation, named, pair, phaseSync, notEnded, notAwaitingRst, notPendingAbort, noAbort, noOwedRst,
+    listening, finCalled, finSent, sentNow, receiveMss, synWindows, earlyAbove, live, stateSync, keptBacked,
     receive, needs, sync, buffer, early, urgent, (fun _ _ _ => urgentFloor),
     clear, ?_, karnSync, fun progress matched =>
       let row := processedRow progress matched
