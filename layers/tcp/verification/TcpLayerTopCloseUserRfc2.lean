@@ -1113,7 +1113,7 @@ private abbrev NoPendingOther {M : Type} (cfg : EndpointConfig) (a : Agreed) (tr
     ie.seqInFlight a (proj (tr.take i)) = true → reportsOn cfg (tr.take i) = true →
     i + 1 < tr.length) ∧
   (∀ i ti, tr[i]? = some (.timerExpired ti) →
-    ∀ y, earliestOutstanding a (proj (tr.take i)) = some y →
+    ∀ y, earliestRtoPosition a (tr.take i) = some y →
     ∀ r2, (thresholds cfg a (tr.take i) y).2 = some r2 →
     r2ReachedAtTimeout a (tr.take i) y ti r2 = true →
     probesAnswered a (proj (tr.take i)) = false → i + 1 < tr.length) ∧
