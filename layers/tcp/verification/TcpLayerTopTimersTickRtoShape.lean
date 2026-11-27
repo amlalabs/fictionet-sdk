@@ -660,11 +660,90 @@ theorem tick_rto_shape
       ∀ p, p ∉ backoffChangedParts → p.Same row row1 := by
   exact (tick_rto_shape_with_estimate bR bM eR eM h hnow hbr hrun).2
 
+/-- A due timer without ECN hold executes the ordinary retransmission
+handler after the nonclosing idle turn, even with no bytes in flight. -/
+theorem tick_unheld_retransmit_shape
+    (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
+    (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {now : U64} {ro ao : Bool} {i : Usize} {row after : conn.Conn Bf Rn}
+    (inv : SlotInv laws config key cs l now ro ao i row)
+    (noTw : ¬ TcpLayerTopTimersTickReturnRun.TwDue row now)
+    (wake : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val)
+    (idle : IdleNoClose row now)
+    (retransmit : row.timers.retransmit.val ≤ now.val ∧ row.timers.retransmit.val < seq.FAR.val)
+    (unheld : row.ecn.timer_hold = false)
+    (run : output.Conn.tick bR bM eR eM row now = ok after) :
+    HasFourTuple row.state ∧
+    ∃ (idleRow rtoRow : conn.Conn Bf Rn) (ack : Bool) (ackAt persistAt wakeAt : U64),
+      IdleKept ({ row with now := now, owes := true } : conn.Conn Bf Rn) idleRow now ∧
+      output.Conn.retransmit_timeout bR bM eR eM idleRow now = ok rtoRow ∧
+      (if rtoRow.timers.ack.val ≤ now.val ∧ rtoRow.timers.ack.val < seq.FAR.val
+       then ack = true ∧ ackAt = seq.FAR
+       else ack = rtoRow.ack_owed ∧ ackAt = rtoRow.timers.ack) ∧
+      (if (rtoRow.timers.persist.val ≤ now.val ∧ rtoRow.timers.persist.val < seq.FAR.val) ∧
+          (rtoRow.send_buffer.len.val - (rtoRow.send.next.val - rtoRow.send.una.val) = 0 ∨
+           rtoRow.send.next ≠ rtoRow.send.una ∨
+           rtoRow.state = .SynSent ∨ rtoRow.state = .SynReceived)
+       then persistAt = seq.FAR
+       else persistAt = rtoRow.timers.persist) ∧
+      wakeAt.val = min rtoRow.timers.retransmit.val
+        (min ackAt.val (min rtoRow.timers.time_wait.val (min persistAt.val rtoRow.timers.idle.val))) ∧
+      after = { rtoRow with
+        incarnation.ack_owed := ack,
+        incarnation.timers := { rtoRow.timers with ack := ackAt, persist := persistAt, wake := wakeAt } } := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, closed, listening, connected⟩ := inv.slot_wf
+  have four : HasFourTuple row.state := by
+    have armed : row.timers.wake ≠ seq.FAR := fun far => by
+      rw [far] at wake
+      exact (Nat.lt_irrefl _) wake.2
+    cases state : row.state with
+    | Closed => exact (armed (closed state).2.1).elim
+    | Listen => exact (armed (listening state).1).elim
+    | _ => trivial
+  obtain ⟨cycle, iss, _, _, _, flight, _, _, _, _, _, _, _, _, _, _, cfg,
+    bounded, floor, cap, _, _, _, _, _, cwnd, _⟩ := connected four
+  have rowClock : (if row.now.val < now.val then now else row.now) = now := by
+    have order := inv.row_now_le
+    split
+    · rfl
+    · exact UScalar.eq_of_val_eq (by omega)
+  have idleWf : row.timers.idle.val = min row.keep_alive_at.val row.user_timeout_at.val ∧
+      (row.idle = conn.Idle.Off → row.keep_alive_at = seq.FAR ∧ row.user_timeout_at = seq.FAR) ∧
+      (row.idle = conn.Idle.On →
+        row.keep_alive_at.val = keepAliveDeadline row ∧ row.user_timeout_at.val = userTimeoutDeadline row) := by
+    obtain ⟨exactAt, _, off, on⟩ := inv.idle_deadlines_exact
+    exact ⟨exactAt, fun w => ⟨(off w).1, (off w).2.1⟩, on⟩
+  have spec := TcpLayerTopTimersTickRto.output_tick_spec bR bM eR eM row now (fun _ => iss)
+    (by omega) flight cwnd.1 inv.rtt_min_floor.2 cfg bounded floor cap idleWf
+  dsimp only at spec
+  rw [rowClock] at spec
+  obtain ⟨out, observed, _, _, wakeRun⟩ := spec
+  rw [run] at observed
+  obtain rfl := ok_inj observed
+  obtain ⟨didClose, idleRow, idleRun, _, finish⟩ := wakeRun ⟨wake, noTw⟩
+  obtain ⟨keptRow, keptRun⟩ := idle_due_kept_of bR bM eR eM
+    ({ row with now := now, owes := true } : conn.Conn Bf Rn) now
+    (fun _ => iss) idleWf ⟨idle.1, fun far => idle.2 far⟩
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (idleRun.symm.trans keptRun))
+  obtain ⟨kept, _⟩ := idle_due_kept bR bM eR eM
+    ({ row with now := now, owes := true } : conn.Conn Bf Rn) idleRow now
+    (fun _ => iss) idleWf keptRun
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, ecn, _, _, timer, _⟩ := idleKept_fields kept
+  obtain ⟨rtoRow, selected, ack, ackAt, persistAt, wakeAt, tail⟩ := finish rfl
+  have ready : idleRow.timers.retransmit.val ≤ now.val ∧ idleRow.timers.retransmit.val < seq.FAR.val := by
+    rw [timer]; exact retransmit
+  have noHold : idleRow.ecn.timer_hold = false := by rw [ecn]; exact unheld
+  have ordinary : output.Conn.retransmit_timeout bR bM eR eM idleRow now = ok rtoRow := by
+    simpa only [ready, noHold, Bool.and_false, Bool.false_eq_true, and_self, ↓reduceIte] using selected
+  exact ⟨four, idleRow, rtoRow, ack, ackAt, persistAt, wakeAt, kept, ordinary, tail⟩
+
 end
 
 #print axioms idleKept_more
 #print axioms rtoR2Hit_idleKept
 #print axioms tick_rto_shape_with_estimate
 #print axioms tick_rto_shape
+#print axioms tick_unheld_retransmit_shape
 
 end TcpLayerTopTimersTickRtoShape
