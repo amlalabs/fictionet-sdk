@@ -1295,10 +1295,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// Enables or disables offering RFC 7323 Timestamps in the next
     /// handshake. An offer already sent in a SYN and an agreement already
-    /// made by accepting a SYN are kept for the current handshake.
+    /// made by accepting a SYN are kept for the current handshake: after
+    /// this end's SYN has gone, in SYN-SENT and in the SYN-RECEIVED of a
+    /// simultaneous open until the crossed SYN,ACK settles the options,
+    /// agreement reads the offer that SYN carried (RFC 7323 section 3.2).
     pub const fn set_timestamps(&mut self, enabled: bool) {
-        if matches!(self.incarnation.state, State::SynSent)
-            && self.incarnation.send.iss < self.incarnation.send.max
+        let syn_sent = matches!(self.incarnation.state, State::SynSent)
+            && self.incarnation.send.iss < self.incarnation.send.max;
+        let crossing = matches!(self.incarnation.state, State::SynReceived)
+            && !matches!(self.incarnation.send_cold.crossing, Crossing::Settled);
+        if (syn_sent || crossing)
             && matches!(
                 self.incarnation.send_cold.active_ts_offer,
                 SynTimestampOffer::Current
