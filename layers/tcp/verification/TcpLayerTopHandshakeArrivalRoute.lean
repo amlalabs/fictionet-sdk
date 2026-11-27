@@ -154,7 +154,7 @@ theorem arrive_phase_one_transport_decoded {M Bf Rn Rw Ow : Type}
       by_cases room : host.owed_len.val < ((owedLaw laws).view host.owed).length
       · exact arrive_transport_closed now proto dg src dst net bytes sy ce input decoded seg rel recover
           hostTime network decode synsRead ignored find room receivedWire header inputBytes inputLocal
-          broadcast sourceValid pairNet below finishUnicast
+          (broadcast.trans unicast) broadcast sourceValid pairNet below finishUnicast
       · have full : host.owed_len.val = ((owedLaw laws).view host.owed).length := by omega
         exact arrive_transport_untaken now proto dg src dst net bytes sy ce input decoded seg rel prepare
           network decode ignored full find receivedWire header inputBytes below finishUnicast
