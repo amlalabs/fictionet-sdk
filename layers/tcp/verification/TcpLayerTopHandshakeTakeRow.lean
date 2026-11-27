@@ -1,3 +1,4 @@
+import TcpLayerTopCloseSpec
 import TcpLayerTopHandshakeSynRecvTake
 import TcpLayerTier1
 import TcpLayerTopHandshakeConnSpecs
@@ -71,7 +72,7 @@ def TakeOut {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       (∀ s4, r1 ≠ .None →
         Tcp.owe_with_ts mem { s2 with rows := back (some row'),
                                       reports_owed := row'.reports.pending || s2.reports_owed }
-          ends r1 tos hop present 0#u32 ecr = ok s4 →
+          ends r1 tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr = ok s4 →
         Tcp.take_general mem s net bytes sy ce now = ok (.Row at_, s4)))
 
 private theorem selected_row_read {M Bf Rn Rw Ow : Type}
@@ -175,7 +176,7 @@ macro "take_selected_row" hst2:ident opening:ident going:term "with" dispatch:ta
                first
                | exact absurd hs hc'.1
                | exact absurd hs hc'.2
-               | simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, htos,
+               | simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, htos, TcpLayerTopCloseSpec.reset_tsval_spec,
                    Bool.true_and, Bool.false_and, Bool.and_true, Bool.and_false])
         all_goals
           cases r1 with
@@ -187,13 +188,13 @@ macro "take_selected_row" hst2:ident opening:ident going:term "with" dispatch:ta
           | Reset q =>
             refine ⟨fun h => (by cases h), fun s4 _ howe => ?_⟩
             cases hpend : row'.reports.pending <;>
-              simp only [hpend, Bool.true_or, Bool.false_or] at howe <;>
+              simp only [hpend, Bool.true_or, Bool.false_or, TcpLayerTopCloseSpec.resetTimestampValue, hs] at howe <;>
               simp only [hpend, bind_ok, Bool.false_eq_true, ↓reduceIte, hends] <;>
               erw [howe, bind_ok]
           | ResetAck q =>
             refine ⟨fun h => (by cases h), fun s4 _ howe => ?_⟩
             cases hpend : row'.reports.pending <;>
-              simp only [hpend, Bool.true_or, Bool.false_or] at howe <;>
+              simp only [hpend, Bool.true_or, Bool.false_or, TcpLayerTopCloseSpec.resetTimestampValue, hs] at howe <;>
               simp only [hpend, bind_ok, Bool.false_eq_true, ↓reduceIte, hends] <;>
               erw [howe, bind_ok]))
 
