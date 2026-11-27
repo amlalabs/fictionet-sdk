@@ -1,4 +1,5 @@
 import DnsResponderAnswerAll
+import DnsResponderStore
 
 /-! # The replies to octets that do not decode, against `AnswerServes`
 
@@ -948,9 +949,49 @@ theorem answer_of_lookup (MI : responder.Memory M Z R B O S X)
   DnsResponderAnswerAll.answer_of_branches MI Good hready hframe hL
     (undecoded_serves MI Good hlaw hready hframe) hlaw
 
+/-- The store invariant supplies the sizes and well-formed zones read by
+the answer branches. -/
+theorem store_ready (MI : responder.Memory M Z R B O S X)
+    (config : responder.Config) (s : responder.Server M Z R B O S X)
+    (good : DnsResponderStore.StoreGood MI config s) :
+    DnsResponderAnswerAll.Ready MI s := by
+  obtain ⟨rows, stage, readRows, readStage, enoughRows, _, stageSize, headroom⟩ :=
+    good.sizes.arenas
+  refine ⟨⟨stage, readStage, by omega, headroom⟩, ⟨rows, readRows⟩, ?_, ?_⟩
+  · intro rs read
+    rw [readRows, Result.ok.injEq] at read
+    subst rs
+    omega
+  · intro zone member
+    have rules := good.zones zone member
+    refine ⟨rules.1, ?_⟩
+    simp only [dataOf, List.mem_map] at member
+    obtain ⟨⟨row, i⟩, present, rfl⟩ := member
+    obtain ⟨bound, equal⟩ := List.mem_zipIdx' present
+    have cls := (good.zoneRowsOk i bound).cls
+    change 1 ≤ row.class.val ∧ row.class.val ≤ 253
+    rw [equal]
+    omega
+
+/-- The responder call contracts from the store and answer proofs, once
+the encoder converse and the ordinary lookup branch are available. -/
+def contracts_of_lookup (MI : responder.Memory M Z R B O S X)
+    (encodable : DnsResponderStore.EncodableSound MI)
+    (lookup : DnsResponderAnswerAll.LookupServes MI (DnsResponderStore.StoreGood MI)) :
+    AnswerContracts MI where
+  Good := DnsResponderStore.StoreGood MI
+  new := fun _ => DnsResponderStore.new_good MI
+  store := DnsResponderStore.store_good encodable
+  answer := answer_of_lookup MI _ (store_ready MI) (by
+    intro config s s' good frame
+    obtain ⟨stage, sections, scratch, rfl, stageLength, sectionsLength⟩ := frame
+    exact good.frame MI stage sections scratch stageLength sectionsLength) lookup
+
 #print axioms DnsResponderUndecoded.answer_notimp_undecoded
 #print axioms DnsResponderUndecoded.answer_formerr_undecoded
 #print axioms DnsResponderUndecoded.undecoded_serves
 #print axioms DnsResponderUndecoded.answer_of_lookup
+#print axioms DnsResponderUndecoded.store_ready
+#print axioms DnsResponderUndecoded.contracts_of_lookup
 
 end DnsResponderUndecoded
