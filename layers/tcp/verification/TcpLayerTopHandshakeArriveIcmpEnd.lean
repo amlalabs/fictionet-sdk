@@ -3433,6 +3433,37 @@ private theorem path_reduction_congestion_trace {Secret M : Type}
   · intro time kind impossible
     cases impossible
 
+private theorem path_reduction_protocol_fields {M : Type}
+    (a : Agreed) (tr tail : List (Entry M)) (t limit : Nat) (ie : IcmpError M)
+    (neutral : proj tail = []) :
+    let p := proj tr
+    let q := proj (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)] ++ tail)
+    sndState a q = sndState a p ∧
+      receiveState a q = receiveState a p ∧
+      ourSyns q = ourSyns p ∧ peerSyns q = peerSyns p ∧
+      ourFinAcked a q = ourFinAcked a p ∧ peerFinSeq a q = peerFinSeq a p ∧
+      lastAck a q = lastAck a p ∧ timeWait a q = timeWait a p ∧
+      ended q = ended p ∧ owedReplies a q = owedReplies a p ∧ pendingAbort a q = false := by
+  let event : Event := .pathMtuReduced t limit
+  have projection : proj (tr ++ [.icmp t ie, .wire event] ++ tail) = proj tr ++ [event] := by
+    change tail.filterMap Entry.event? = [] at neutral
+    unfold proj
+    rw [List.filterMap_append, List.filterMap_append, neutral, List.append_nil]
+    rfl
+  have quiet : TcpProtoSpec.Progress.Quiet event := ⟨rfl, rfl⟩
+  dsimp only
+  rw [projection]
+  refine ⟨TcpProtoSpec.Progress.sndState_quiet quiet _ _,
+    TcpProtoSpec.Progress.receiveState_quiet quiet _ _,
+    TcpProtoSpec.Progress.ourSyns_quiet quiet _, TcpProtoSpec.Progress.peerSyns_quiet quiet _,
+    TcpProtoSpec.Progress.ourFinAcked_quiet quiet _ _, TcpProtoSpec.Progress.peerFinSeq_quiet quiet _ _,
+    TcpProtoSpec.Progress.lastAck_quiet quiet _ _, TcpProtoSpec.Progress.timeWait_quiet quiet _ _,
+    ?_, ?_, pendingAbort_notSent _ event rfl⟩
+  · rw [TcpProtoSpec.ResetProgress.ended_append]
+    exact Bool.or_false _
+  · rw [TcpProtoSpec.ResetProgress.owedReplies_append]
+    rfl
+
 theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
