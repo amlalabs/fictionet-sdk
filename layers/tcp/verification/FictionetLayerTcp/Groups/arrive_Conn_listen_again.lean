@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
+public import FictionetLayerTcp.Groups.conn_FirstHandoff
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_State
@@ -68,6 +69,12 @@ def arrive.Conn.listen_again
               recv := { self.incarnation.recv with fin := false },
               keep_alive_at := seq.FAR,
               user_timeout_at := seq.FAR,
+              retrans :=
+                {
+                  self.incarnation.retrans
+                    with
+                    first_handoff := conn.FirstHandoff.None
+                },
               challenge := { self.incarnation.challenge with count := 0#u32 },
               tw_at_far := false
           },

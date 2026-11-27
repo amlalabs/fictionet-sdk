@@ -37,10 +37,10 @@ pub use congestion::{
 };
 pub use conn::{
     Agreed, Answered, Bound, COLD_DEFERRED, COLD_RX, COLD_TX, Cc, ChallengeLimit, CloseReport,
-    Conn, DEFAULT_CHALLENGE_LIMIT, DEFAULT_R2_MS, Ecn, EcnState, Ends, Fin, IcmpReport, Idle,
-    Incarnation, Isn, KarnRtt, KeepAlive, MIN_R2_SYN_MS, MSL_MS, Nagle, Opened, PartialAck,
-    R1_RETRANSMISSIONS, RecvCold, ReopenState, Report, ReportSwitch, Reports, Reset, RetransLimits,
-    Sack, Scaling, SendCold, Settings, Stamps, State, Timers,
+    Conn, DEFAULT_CHALLENGE_LIMIT, DEFAULT_R2_MS, Ecn, EcnState, Ends, Fin, FirstHandoff,
+    IcmpReport, Idle, Incarnation, Isn, KarnRtt, KeepAlive, MIN_R2_SYN_MS, MSL_MS, Nagle, Opened,
+    PartialAck, R1_RETRANSMISSIONS, RecvCold, ReopenState, Report, ReportSwitch, Reports, Reset,
+    RetransLimits, Sack, Scaling, SendCold, Settings, Stamps, State, Timers,
 };
 pub use icmp::{Effect, MTU_MIN_V4, MTU_MIN_V6};
 pub use memory::{Arenas, Config, Layout, MAX_HALF, Memory, layout, runs_for};

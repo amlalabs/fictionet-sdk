@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
+public import FictionetLayerTcp.Groups.conn_FirstHandoff
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Resend
@@ -339,21 +340,21 @@ def output.Conn.sent
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst self5
       let (s3, b8, i35, r9, ka1, i36, i37, b9, i38, i39, i40, e1, i41, i42, a2,
-        i43, i44, i45, i46, i47, i48, s4, r10, c2, t1, tc1, o2, i49, i50, a3,
-        i51, i52, i53, i54, i55, o3, rl1, kr1, cl1, es1, sc1, rc1, c3, b10, s5,
-        b11, b12, i56, b13, r11, i57, r12, rs1, r13, r14, r15, r16,
+        «at», i43, i44, i45, i46, i47, s4, r10, c2, t1, tc1, o2, i48, i49,
+        a3, i50, i51, i52, i53, i54, o3, rl1, kr1, cl1, es1, sc1, rc1, c3, b10,
+        s5, b11, b12, i55, b13, r11, i56, r12, rs1, r13, r14, r15, r16,
         timer_changed2) ←
         if plan.text > 0#u64
         then
           do
-          let i58 ←
+          let i57 ←
             seq.max64 self5.incarnation.send_cold.largest_flight_segment
               plan.text
-          let i59 ← lift (conn.COLD_TX ||| conn.COLD_IW)
-          let i60 ← lift (i59 ||| conn.COLD_LIMITED)
-          let i61 ← lift (self5.incarnation.cold_mask &&& i60)
+          let i58 ← lift (conn.COLD_TX ||| conn.COLD_IW)
+          let i59 ← lift (i58 ||| conn.COLD_LIMITED)
+          let i60 ← lift (self5.incarnation.cold_mask &&& i59)
           let self6 ←
-            if i61 != 0#u8
+            if i60 != 0#u8
             then
               output.Conn.sent_cold coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -369,7 +370,7 @@ def output.Conn.sent
                             {
                               self5.incarnation.send_cold
                                 with
-                                largest_flight_segment := i58
+                                largest_flight_segment := i57
                             }
                       }
                 } plan self.incarnation.send.max «end» now
@@ -386,21 +387,21 @@ def output.Conn.sent
                             {
                               self5.incarnation.send_cold
                                 with
-                                largest_flight_segment := i58
+                                largest_flight_segment := i57
                             }
                       }
                 }
-          let i62 ← seq.sub0 now self6.incarnation.last_send
+          let i61 ← seq.sub0 now self6.incarnation.last_send
           let self7 ←
-            if i62 > rto
+            if i61 > rto
             then
               do
-              let i63 ← now - self6.incarnation.last_send
+              let i62 ← now - self6.incarnation.last_send
               output.Conn.sent_idle_restart coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst self6 i63 rto
+                coreconvertAsMutESliceRunInst self6 i62 rto
             else ok self6
-          let (i63, b14) ←
+          let (i62, b14) ←
             if self7.incarnation.timers.persist != seq.FAR
             then ok (seq.FAR, true)
             else ok (self7.incarnation.timers.persist, timer_changed)
@@ -411,7 +412,7 @@ def output.Conn.sent
             self7.incarnation.last_rx_ack_window,
             self7.incarnation.last_ack_sent, now, self7.incarnation.ends,
             self7.incarnation.tx_base_sum, self7.incarnation.tx_max_len,
-            self7.incarnation.agreed, self7.incarnation.timers.retransmit, i63,
+            self7.incarnation.agreed, self7.incarnation.timers.retransmit, i62,
             self7.incarnation.timers.time_wait, self7.incarnation.timers.ack,
             self7.incarnation.timers.idle, self7.incarnation.timers.wake,
             self7.incarnation.send, self7.incarnation.recv,
@@ -459,35 +460,64 @@ def output.Conn.sent
             self5.changed, self5.now, self5.bound, self5.reset,
             self5.generation, self5.reports, self5.reopen, self5.sacked,
             self5.send_buffer, self5.recv_buffer, self5.early, timer_changed)
-      let (i58, rl2, es2, b14) ←
-        if («end» != plan.seq) && ((i43 = seq.FAR) ||
+      let (i57, rl2, es2, b14) ←
+        if («end» != plan.seq) && ((«at» = seq.FAR) ||
           (self.incarnation.send.max = s4.una))
         then
           do
-          let rl3 ←
-            if (i43 = seq.FAR) || es1.timer_hold
+          let (fh, first_deferred) ←
+            match rl1.first_handoff with
+            | conn.FirstHandoff.None => ok (conn.FirstHandoff.None, false)
+            | conn.FirstHandoff.Deferred =>
+              ok (conn.FirstHandoff.Deferred, true)
+          let (i58, i59, fh1, b15, es3) ←
+            if first_deferred
             then
-              ok
-                {
-                  rl1
-                    with
-                    una_since := now,
-                    retransmissions := 0#u8,
-                    r1_advised := false
-                }
-            else ok rl1
-          let «at» ← lift (core.num.U64.saturating_add now rto)
-          let (i59, b15) ←
-            if (i43 = seq.FAR) || («at» > i43)
-            then ok («at», true)
-            else ok (i43, timer_changed2)
-          ok (i59, rl3, es1, b15)
-        else ok (i43, rl1, es1, timer_changed2)
+              do
+              let fh2 ←
+                if «end» > self.incarnation.send.max
+                then ok conn.FirstHandoff.None
+                else ok fh
+              ok (rl1.una_since, rl1.retransmissions, fh2, rl1.r1_advised, es1)
+            else
+              do
+              let (i60, i61, b16) ←
+                if («at» = seq.FAR) || es1.timer_hold
+                then ok (now, 0#u8, false)
+                else ok (rl1.una_since, rl1.retransmissions, rl1.r1_advised)
+              ok (i60, i61, fh, b16, es1)
+          let (es4, at1) ←
+            if first_deferred
+            then
+              do
+              let i60 ←
+                if es3.timer_hold
+                then ok «at»
+                else ok (core.num.U64.saturating_add now rto)
+              ok (es3, i60)
+            else
+              do
+              let at2 ← lift (core.num.U64.saturating_add now rto)
+              ok (es3, at2)
+          let (i60, b16) ←
+            if («at» = seq.FAR) || (at1 > «at»)
+            then ok (at1, true)
+            else ok («at», timer_changed2)
+          ok (i60,
+            {
+              rl1
+                with
+                una_since := i58,
+                retransmissions := i59,
+                first_handoff := fh1,
+                r1_advised := b15
+            }, es4, b16)
+        else ok («at», rl1, es1, timer_changed2)
       ok (s3, b8, i35, r9, ka1, i36, i37, b9, i38, i39, i40, e1, i41, i42, a2,
-        i58, i44, i45, i46, i47, i48, s4.iss, s4.una, s4.next, s4.max,
+        i57, i43, i44, i45, i46, i47, s4.iss, s4.una, s4.next, s4.max,
         s4.window, s4.wl1, s4.wl2, s4.max_window, s4.fin, r10, c2, t1, tc1, o2,
-        i49, i50, a3, i51, i52, i53, i54, i55, o3, rl2, kr1, cl1, es2, sc1,
-        rc1, c3, b10, s5, b11, b12, i56, b13, r11, i57, r12, rs1, r13, r14,
+        i48, i49, a3, i50, i51, i52, i53, i54, o3, rl2, kr1, cl1, es2, sc1,
+        rc1, c3, b10, s5, b11, b12, i55, b13, r11, i56, r12, rs1, r13, r14,
         r15, r16, b14)
     else
       ok (self5.incarnation.state, self5.incarnation.ack_owed,
