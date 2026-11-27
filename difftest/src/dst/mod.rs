@@ -170,19 +170,82 @@ fn label(p: Pairing, seed: u64, side: &str) {
     ));
 }
 
+std::thread_local! {
+    /// The last panic on this thread: its message and where.
+    static PANIC: std::cell::RefCell<Option<(String, String)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Notes each panic's message and place for [`guarded`], printing nothing.
+fn quiet_panics() {
+    std::panic::set_hook(Box::new(|info| {
+        let place = info
+            .location()
+            .map(|l| format!("{}:{}", l.file(), l.line()))
+            .unwrap_or_default();
+        let payload = info.payload();
+        let message = payload
+            .downcast_ref::<&str>()
+            .map(|m| (*m).to_owned())
+            .or_else(|| payload.downcast_ref::<String>().cloned())
+            .unwrap_or_default();
+        PANIC.with(|p| *p.borrow_mut() = Some((message, place)));
+    }));
+}
+
+/// Runs `go`; a panic becomes a finding against the stack whose code
+/// panicked (by the panic's place), or the harness's.
+fn guarded(p: Pairing, go: impl FnOnce() -> (world::Outcome, Judged)) -> (world::Outcome, Judged) {
+    let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(go));
+    if let Ok(done) = caught {
+        return done;
+    }
+    let (message, place) = PANIC.with(|q| q.borrow_mut().take()).unwrap_or_default();
+    let stack = if place.contains("smoltcp") {
+        "smol"
+    } else if place.contains("difftest/src") {
+        "harness"
+    } else {
+        "ours"
+    };
+    let who = if stack == stack_name(p.subject) {
+        Who::Subject
+    } else if stack == peer_name(p.peer) {
+        Who::Peer
+    } else {
+        Who::Either
+    };
+    let mut judged = Judged::default();
+    judged.findings.push(Finding {
+        rule: if stack == "harness" {
+            "harness-panic"
+        } else {
+            "panic"
+        },
+        rfc: "",
+        level: Level::Must,
+        who,
+        item: "run".into(),
+        detail: format!("{stack} panicked: {message} at {place}"),
+    });
+    (world::Outcome::default(), judged)
+}
+
 /// Runs `scenario` on the in-process pairing `p`.
 #[must_use]
 pub fn run_sim(scenario: &Scenario, p: Pairing) -> (world::Outcome, Judged) {
     let PeerKind::Sim(peer_kind) = p.peer else {
         return (world::Outcome::default(), Judged::default());
     };
-    label(p, scenario.seed, "subject");
-    let mut subject = p.subject.make(&subject_host(scenario.seed));
-    label(p, scenario.seed, "peer");
-    let mut peer = world::SimPeer::new(peer_kind.make(&peer_host(scenario.seed ^ 0x55)));
-    let out = world::run(scenario, subject.as_mut(), &mut peer);
-    let judged = judge(scenario, &out);
-    (out, judged)
+    guarded(p, || {
+        label(p, scenario.seed, "subject");
+        let mut subject = p.subject.make(&subject_host(scenario.seed));
+        label(p, scenario.seed, "peer");
+        let mut peer = world::SimPeer::new(peer_kind.make(&peer_host(scenario.seed ^ 0x55)));
+        let out = world::run(scenario, subject.as_mut(), &mut peer);
+        let judged = judge(scenario, &out);
+        (out, judged)
+    })
 }
 
 /// Runs `scenario` with `subject` against Linux in `vm`.
@@ -191,12 +254,14 @@ pub fn run_linux(scenario: &Scenario, subject: Kind, vm: &mut Vm) -> (world::Out
         subject,
         peer: PeerKind::Linux,
     };
-    label(p, scenario.seed, "subject");
-    let mut stack = subject.make(&subject_host(scenario.seed));
-    let mut peer = world::LinuxPeer::new(vm);
-    let out = world::run(scenario, stack.as_mut(), &mut peer);
-    let judged = judge(scenario, &out);
-    (out, judged)
+    guarded(p, || {
+        label(p, scenario.seed, "subject");
+        let mut stack = subject.make(&subject_host(scenario.seed));
+        let mut peer = world::LinuxPeer::new(vm);
+        let out = world::run(scenario, stack.as_mut(), &mut peer);
+        let judged = judge(scenario, &out);
+        (out, judged)
+    })
 }
 
 /// How a difference or failure is classified.
@@ -675,6 +740,7 @@ fn print_frames(out: &world::Outcome) -> String {
 )]
 pub fn run_all(o: &DstOptions) -> (String, bool) {
     let started = Instant::now();
+    quiet_panics();
     let mut text = String::new();
     if o.seeds == 1 {
         // A replay: everything about the one seed.
