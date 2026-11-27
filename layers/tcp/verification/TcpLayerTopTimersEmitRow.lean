@@ -658,12 +658,14 @@ theorem plan_row_denied_shape {B E : Type}
     (built : output.Built) (now : U64) (seats : Bool) (plan : output.Plan)
     (syn : user.Conn.syn_unsent bR bM eR eM initial = ok seats)
     (selected : (if seats then seat_syn_iss bR bM eR eM initial key now else ok initial) = ok seated)
-    (idle rto : U64)
-    (idleRun : seq.sub0 now seated.incarnation.last_send = ok idle)
-    (rtoRun : conn.Conn.rto_ms bR bM eR eM seated = ok rto)
-    (restarted :
-      (if idle > rto then output.Conn.restart_after_idle bR bM eR eM seated now else ok seated) = ok row)
-    (planned : output.Conn.plan bR bM eR eM row = ok (.Segment plan))
+    (planned : output.Conn.plan bR bM eR eM seated = ok (.Segment plan))
+    (continued :
+      (¬plan.text > 0#u64 ∧ seated = row) ∨
+        (plan.text > 0#u64 ∧ ∃ idle rto : U64,
+          seq.sub0 now seated.incarnation.last_send = ok idle ∧
+          conn.Conn.rto_ms bR bM eR eM seated = ok rto ∧
+          ((¬idle > rto ∧ seated = row) ∨
+            (idle > rto ∧ output.Conn.restart_after_idle bR bM eR eM seated now = ok (false, row)))))
     (earlier : plan.seq < row.incarnation.send.max)
     (occupies : ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true)
     (denied : arrive.Conn.check_retrans_r1_r2 bR bM eR eM row now = ok (false, checked)) :
@@ -711,11 +713,19 @@ theorem plan_row_denied_shape {B E : Type}
         | none => ok (0#u8, { current with now := clock }, built)
         | some out => ok (1#u8, { current with now := clock }, out)) := by
     unfold plan_row
-    rw [syn, bind_ok, selected, bind_ok, idleRun, bind_ok, rtoRun, bind_ok,
-      restarted, bind_ok, planned, bind_ok]
-    simp only [earlier, ↓reduceIte, lift, bind_ok, occupies, denied, uncurry_apply_pair]
-    simp only [Bool.false_eq_true, ↓reduceIte, liftClock, bind_ok]
-    rfl
+    rw [syn, bind_ok, selected, bind_ok, planned, bind_ok]
+    dsimp only
+    rcases continued with ⟨noText, rfl⟩ | ⟨hasText, idle, rto, idleRun, rtoRun, continued⟩
+    case' inl => rw [ite_eq_right noText]
+    case' inr =>
+      rw [ite_eq_left hasText, idleRun, bind_ok, rtoRun, bind_ok]
+      rcases continued with ⟨notDue, rfl⟩ | ⟨due, restarted⟩
+      case' inl => rw [ite_eq_right notDue]
+      case' inr => simp only [due, ↓reduceIte, restarted, bind_ok, uncurry_apply_pair, Bool.false_eq_true]
+    all_goals
+      simp only [earlier, ↓reduceIte, lift, bind_ok, occupies, denied, uncurry_apply_pair]
+      simp only [Bool.false_eq_true, ↓reduceIte, liftClock, bind_ok]
+      rfl
   by_cases hit : row.incarnation.timers.persist.val ≤ now.val ∧ row.incarnation.timers.persist.val < seq.FAR.val
   · obtain ⟨wake, settled, wakeEq⟩ := timers_settle_spec { row.incarnation.timers with persist := seq.FAR }
     refine ⟨wake, fun _ => wakeEq, fun absent => False.elim (absent hit), ?_⟩
@@ -760,7 +770,7 @@ theorem plan_row_result {B E : Type}
     (built built' : output.Built) (now : U64) (flags : U8)
     (run : plan_row bR bM eR eM row key built now = ok (flags, after, built')) :
     after.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
-      (flags = 0#u8 ∨ (flags = 1#u8 ∧ now.val ≤ after.now.val)) := by
+      (flags = 0#u8 ∨ (flags = 1#u8 ∧ now.val ≤ after.now.val) ∨ flags = PLAN_AGAIN) := by
   have chooseClock (current : conn.Conn B E) (clock : U64)
       (selected : (if now > current.now then ok now else ok current.now) = ok clock) :
       now.val ≤ clock.val := by
@@ -785,96 +795,125 @@ theorem plan_row_result {B E : Type}
         seat_syn_iss_spec bR bM eR eM row key now
       obtain rfl := ok_inj (seatedRun.symm.trans selection)
       rw [seatedEq]
-  obtain ⟨_, _, run⟩ := bind_ok_inv run
-  obtain ⟨_, _, run⟩ := bind_ok_inv run
-  obtain ⟨restarted, restartRun, run⟩ := bind_ok_inv run
-  have restartedTimer : restarted.incarnation.timers.retransmit = row.incarnation.timers.retransmit := by
-    split at restartRun
-    · obtain ⟨_, _, restartedEq⟩ :=
-        TcpLayerTopTimersEmitSent.restart_after_idle_frame bR bM eR eM selected restarted now restartRun
-      rw [restartedEq]
-      exact selectedTimer
-    · obtain rfl := ok_inj restartRun
-      exact selectedTimer
-  obtain ⟨plan, planned, run⟩ := bind_ok_inv run
+  obtain ⟨plan, _, run⟩ := bind_ok_inv run
   cases plan with
   | Nothing =>
     obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj run)
-    exact ⟨restartedTimer, Or.inl rfl⟩
+    exact ⟨selectedTimer, Or.inl rfl⟩
   | Held =>
     obtain ⟨held, heldRun, finished⟩ := bind_ok_inv run
     obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
-    exact ⟨(hold_retransmit_eq bR bM eR eM _ _ now heldRun).trans restartedTimer, Or.inl rfl⟩
+    exact ⟨(hold_retransmit_eq bR bM eR eM _ _ now heldRun).trans selectedTimer, Or.inl rfl⟩
   | Segment plan =>
     dsimp only at run
-    have builtFacts (current : conn.Conn B E) (clock : U64)
-        (timer : current.incarnation.timers.retransmit = row.incarnation.timers.retransmit)
-        (clockOk : now.val ≤ clock.val) (chosen : output.Plan)
-        (builtRun : (do
-          let output ← output.Conn.build bR bM eR eM { current with now := clock } chosen
-          match output with
-          | none => ok (0#u8, { current with now := clock }, built)
-          | some out => ok (1#u8, { current with now := clock }, out)) =
-            ok (flags, after, built')) :
-        after.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
-          (flags = 0#u8 ∨ (flags = 1#u8 ∧ now.val ≤ after.now.val)) := by
-      obtain ⟨output, _, finished⟩ := bind_ok_inv builtRun
-      cases output with
-      | none =>
-        obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
-        exact ⟨timer, Or.inl rfl⟩
-      | some output =>
-        obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
-        exact ⟨timer, Or.inr ⟨rfl, clockOk⟩⟩
-    split at run
-    · simp only [lift, bind_ok] at run
-      split at run
-      · obtain ⟨⟨allow, checked⟩, checkedRun, run⟩ := bind_ok_inv run
+    by_cases hasText : plan.text > 0#u64
+    case' neg =>
+      rw [ite_eq_right hasText] at run
+      let restarted := selected
+      have unchanged : restarted = selected := rfl
+      rw [← unchanged] at run
+      have restartedTimer : restarted.incarnation.timers.retransmit = row.incarnation.timers.retransmit :=
+        selectedTimer
+    case' pos =>
+      rw [ite_eq_left hasText] at run
+      obtain ⟨idle, _, run⟩ := bind_ok_inv run
+      obtain ⟨rto, _, run⟩ := bind_ok_inv run
+      by_cases idleDue : idle > rto
+      case' neg =>
+        rw [ite_eq_right idleDue] at run
+        let restarted := selected
+        have unchanged : restarted = selected := rfl
+        rw [← unchanged] at run
+        have restartedTimer : restarted.incarnation.timers.retransmit = row.incarnation.timers.retransmit :=
+          selectedTimer
+      case' pos =>
+        rw [ite_eq_left idleDue] at run
+        obtain ⟨⟨again, restarted⟩, restartRun, run⟩ := bind_ok_inv run
         simp only [uncurry_apply_pair] at run
-        obtain ⟨actualAllow, actual, actualRun, denied, allowed⟩ :=
-          check_retrans_r1_r2_spec bR bM eR eM restarted now
-        obtain ⟨sameAllow, sameRow⟩ := Prod.mk.inj (ok_inj (actualRun.symm.trans checkedRun))
-        subst actualAllow
-        subst actual
-        have checkedTimer : checked.incarnation.timers.retransmit = restarted.incarnation.timers.retransmit := by
-          cases allow with
-          | false => rw [(denied rfl).2]
-          | true =>
-            rw [(allowed rfl).1]
-        cases allow with
-        | true =>
-          simp only [↓reduceIte] at run
-          obtain ⟨clock, time, finished⟩ := bind_ok_inv run
-          exact builtFacts checked clock (checkedTimer.trans restartedTimer)
-            (chooseClock checked clock time) plan finished
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at run
-          obtain ⟨hit, _, finished⟩ := bind_ok_inv run
-          obtain ⟨timers, selectedTimers, finished⟩ := bind_ok_inv finished
-          have timerEq : timers.retransmit = checked.incarnation.timers.retransmit := by
-            cases hit with
-            | false =>
-              simp only [Bool.false_eq_true, ↓reduceIte] at selectedTimers
-              obtain rfl := ok_inj selectedTimers
-              rfl
+        have restartedTimer : restarted.incarnation.timers.retransmit = row.incarnation.timers.retransmit := by
+          unfold output.Conn.restart_after_idle at restartRun
+          obtain ⟨_, _, restartRun⟩ := bind_ok_inv restartRun
+          obtain ⟨_, _, restartRun⟩ := bind_ok_inv restartRun
+          obtain ⟨⟨_, _⟩, _, restartRun⟩ := bind_ok_inv restartRun
+          simp only [uncurry_apply_pair] at restartRun
+          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj restartRun)
+          exact selectedTimer
+        by_cases retry : again = true
+        case' neg =>
+          rw [ite_eq_right retry] at run
+        case' pos =>
+          rw [ite_eq_left retry] at run
+          obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj run)
+          exact ⟨restartedTimer, Or.inr (Or.inr rfl)⟩
+    all_goals
+      have builtFacts (current : conn.Conn B E) (clock : U64)
+          (timer : current.incarnation.timers.retransmit = row.incarnation.timers.retransmit)
+          (clockOk : now.val ≤ clock.val) (chosen : output.Plan)
+          (builtRun : (do
+            let output ← output.Conn.build bR bM eR eM { current with now := clock } chosen
+            match output with
+            | none => ok (0#u8, { current with now := clock }, built)
+            | some out => ok (1#u8, { current with now := clock }, out)) =
+              ok (flags, after, built')) :
+          after.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
+            (flags = 0#u8 ∨ (flags = 1#u8 ∧ now.val ≤ after.now.val) ∨ flags = PLAN_AGAIN) := by
+        obtain ⟨output, _, finished⟩ := bind_ok_inv builtRun
+        cases output with
+        | none =>
+          obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
+          exact ⟨timer, Or.inl rfl⟩
+        | some output =>
+          obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
+          exact ⟨timer, Or.inr (Or.inl ⟨rfl, clockOk⟩)⟩
+      split at run
+      · simp only [lift, bind_ok] at run
+        split at run
+        · obtain ⟨⟨allow, checked⟩, checkedRun, run⟩ := bind_ok_inv run
+          simp only [uncurry_apply_pair] at run
+          obtain ⟨actualAllow, actual, actualRun, denied, allowed⟩ :=
+            check_retrans_r1_r2_spec bR bM eR eM restarted now
+          obtain ⟨sameAllow, sameRow⟩ := Prod.mk.inj (ok_inj (actualRun.symm.trans checkedRun))
+          subst actualAllow
+          subst actual
+          have checkedTimer : checked.incarnation.timers.retransmit = restarted.incarnation.timers.retransmit := by
+            cases allow with
+            | false => rw [(denied rfl).2]
             | true =>
-              simp only [↓reduceIte] at selectedTimers
-              obtain ⟨wake, settled, _⟩ := timers_settle_spec { checked.incarnation.timers with persist := seq.FAR }
-              obtain rfl := ok_inj (settled.symm.trans selectedTimers)
-              rfl
-          obtain ⟨ack, _, finished⟩ := bind_ok_inv finished
-          cases ack with
-          | none =>
-            obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
-            exact ⟨timerEq.trans (checkedTimer.trans restartedTimer), Or.inl rfl⟩
-          | some ack =>
-            obtain ⟨clock, time, finished⟩ := bind_ok_inv finished
-            exact builtFacts { checked with incarnation.timers := timers } clock
-              (timerEq.trans (checkedTimer.trans restartedTimer)) (chooseClock checked clock time) ack finished
+              rw [(allowed rfl).1]
+          cases allow with
+          | true =>
+            simp only [↓reduceIte] at run
+            obtain ⟨clock, time, finished⟩ := bind_ok_inv run
+            exact builtFacts checked clock (checkedTimer.trans restartedTimer)
+              (chooseClock checked clock time) plan finished
+          | false =>
+            simp only [Bool.false_eq_true, ↓reduceIte] at run
+            obtain ⟨hit, _, finished⟩ := bind_ok_inv run
+            obtain ⟨timers, selectedTimers, finished⟩ := bind_ok_inv finished
+            have timerEq : timers.retransmit = checked.incarnation.timers.retransmit := by
+              cases hit with
+              | false =>
+                simp only [Bool.false_eq_true, ↓reduceIte] at selectedTimers
+                obtain rfl := ok_inj selectedTimers
+                rfl
+              | true =>
+                simp only [↓reduceIte] at selectedTimers
+                obtain ⟨wake, settled, _⟩ := timers_settle_spec { checked.incarnation.timers with persist := seq.FAR }
+                obtain rfl := ok_inj (settled.symm.trans selectedTimers)
+                rfl
+            obtain ⟨ack, _, finished⟩ := bind_ok_inv finished
+            cases ack with
+            | none =>
+              obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
+              exact ⟨timerEq.trans (checkedTimer.trans restartedTimer), Or.inl rfl⟩
+            | some ack =>
+              obtain ⟨clock, time, finished⟩ := bind_ok_inv finished
+              exact builtFacts { checked with incarnation.timers := timers } clock
+                (timerEq.trans (checkedTimer.trans restartedTimer)) (chooseClock checked clock time) ack finished
+        · obtain ⟨clock, time, finished⟩ := bind_ok_inv run
+          exact builtFacts restarted clock restartedTimer (chooseClock restarted clock time) plan finished
       · obtain ⟨clock, time, finished⟩ := bind_ok_inv run
         exact builtFacts restarted clock restartedTimer (chooseClock restarted clock time) plan finished
-    · obtain ⟨clock, time, finished⟩ := bind_ok_inv run
-      exact builtFacts restarted clock restartedTimer (chooseClock restarted clock time) plan finished
 
 /-- Planning, holding and denial retain the previously armed flight timer. -/
 theorem plan_row_retransmit_eq {B E : Type}
