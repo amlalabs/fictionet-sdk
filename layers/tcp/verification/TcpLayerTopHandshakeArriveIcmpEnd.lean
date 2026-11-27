@@ -1,3 +1,4 @@
+import TcpLayerTopTimersTickCloseRow
 import TcpLayerTopHandshakeArriveIcmp
 import TcpLayerTopClosePullStep
 import TcpLayerTopDataReclaim
@@ -1597,6 +1598,38 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
       closed_record_of_post_icmp_readback old postReads named present clean listen consistent time)
     noUnmatched (opening_hard_icmp_kept rel.kept nm s.clock.val inc.pair ie true reported lower)
   exact rel'.1
+
+/-- The row written by an active hard close is a well-formed closed slot. -/
+theorem active_hard_icmp_slot_inv {M B E W O : Type}
+    {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {slot : Usize}
+    {clk : U64} {ro ao ro' ao' : Bool} {row after : conn.Conn B E}
+    (old : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clk ro ao slot row)
+    (tuple : HasFourTuple row.state) (reset : row.reset = .None)
+    (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool)
+    (rs : conn.ReopenState) (mask : U8)
+    (shape : after = { synSentAbortedRow (icmpQuoteDisposition row msg v6 .Hard).2 rs with
+        incarnation.cold_mask := mask })
+    (report : ro' = false → after.reports.pending = false)
+    (advice : ao' = false → after.retrans.negative_advice_owed = false)
+    (sound : ColdMaskSound after) (deferred : (mask.val &&& conn.COLD_DEFERRED.val) = 0) :
+    TcpLayerTopTimersTickSlot.SlotInv laws config key cs' l' clk ro' ao' slot after := by
+  obtain ⟨recv, send, _, _, _, _, sack, _⟩ := old.slot_wf
+  apply TcpLayerTopTimersTickCloseSlot.slotInv_closed old tuple
+    (by rw [shape]; rfl) (by rw [shape]; exact old.row_now_le) report advice sound
+    (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl)
+    (by rw [shape]; exact TcpLayerTopTimersTickCloseRow.ringWf_cleared recv)
+    (by rw [shape]; exact TcpLayerTopTimersTickCloseRow.ringWf_cleared send)
+    (by rw [shape]; exact sack)
+    (by rw [shape]; exact TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _)
+    (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl)
+    (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl)
+    (by rw [shape]; rfl) (by rw [shape]; rfl)
+    (by rw [shape]; change false = (match row.reset with
+      | .None => false | .Owed .. => true); rw [reset])
+    (by rw [shape]; rfl) (by rw [shape]; exact deferred) (by rw [shape]; rfl)
+    (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl)
 
 /-- An active hard opening error ends the selected connection record while
 keeping its earlier incarnations and any report emitted by the close. -/
