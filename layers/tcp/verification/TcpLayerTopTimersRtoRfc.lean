@@ -619,6 +619,126 @@ theorem first_transmission_eq_una_since_of_syn {Bf Rn : Type}
 
 /-! ## 3. Branch 3 (R2 close) RFC justification -/
 
+/-- An R2 close uses the synchronized logical retry clock, including any
+wait for the first lower handoff. The counted expiry applies to that same position. -/
+theorem r2_timeout_close_of_logical_clock {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (now : U64)
+    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hft : HasFourTuple row.state)
+    (hnot_tw : row.state ≠ conn.State.TimeWait)
+    (hiss : row.send.iss.val ≤ row.send.una.val)
+    (hmax : row.send.una.val < row.send.max.val)
+    (hdiff : row.send.max.val - row.send.una.val ≤ 1073741826)
+    (hr2s : row.retrans.r2_syn_ms = 180000#u64)
+    (hsyn_acked : (sndState inc.agreed inc.proto).synAcked = false ↔ row.send.una = row.send.iss)
+    (hsyn_no_pa : row.send.una = row.send.iss → probesAnswered inc.agreed inc.proto = false)
+
+    (hut_false : userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false)
+    (hece_ok : ∀ i x m, (entries inc.log)[i]? = some (.received x m) → x.d.action = .process →
+      x.seg.header.flags.ece = true → ecnMayMark (proj ((entries inc.log).take i)) = true →
+      reducedThisWindow inc.agreed ((entries inc.log).take i) = false →
+      ∀ c, congestionNow ((entries inc.log).take i) = some c → c.cwnd ≤ c.smss →
+      (∀ j, i < j → j < (entries inc.log).length → ∀ e', (entries inc.log)[j]? = some e' →
+        (match e' with | .timerExpired _ => False | _ => True)) →
+      (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) i ≤ (now.val : Rat))
+    (huna_since_le : row.retrans.una_since.val ≤ now.val)
+    (hprobe_since_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)
+    (clock : rtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
+      some (if row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64
+        then row.retrans.probe_since.val else row.retrans.una_since.val))
+    (hcount : 4 ≤ retransmissionTimeouts inc.agreed
+      (entries inc.log ++ [.timerExpired now.val]) (UInt32.ofNat row.send.una.val))
+    (hr2_hit :
+      let syn : Bool := decide (row.send.una = row.send.iss)
+      let zwp : Bool := !syn && (row.send.window == 0#u64)
+      let since : U64 := if zwp then row.retrans.probe_since else row.retrans.una_since
+      let r2 : U64 := if syn then row.retrans.r2_syn_ms else row.settings.r2_ms
+      since.val < seq.FAR.val ∧ r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
+      ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
+    CloseOk inc.agreed inc.proto now.val .timeout ∧
+    TimerCloseCond tcpEndpointConfig inc.agreed (entries inc.log) now.val .r2Timeout := by
+  dsimp only at hr2_hit
+  have htw_f : timeWait inc.agreed inc.proto = false := by
+    have hst := (hrm.state_sync hft).1
+    cases hs : row.state with
+    | TimeWait => exact absurd hs hnot_tw
+    | Listen | Closed | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
+      rw [hs] at hst; exact hst
+  refine ⟨htw_f, hut_false, ?_, fun i x m hi ha hece hecn hred c hc hcwnd hno_te =>
+    hece_ok i x m hi ha hece hecn hred c hc hcwnd (fun j h1 h2 e' hj => by
+      have h := hno_te j h1 h2 e' hj; cases e' <;> exact h)⟩
+  set syn : Bool := decide (row.send.una = row.send.iss)
+  set r2 : U64 := if syn then row.retrans.r2_syn_ms else row.settings.r2_ms
+  have hr2_ne : r2 ≠ seq.FAR := fun h => by rw [h] at hr2_hit; omega
+  have hpa_f : probesAnswered inc.agreed inc.proto = false := by
+    by_cases hs : row.send.una = row.send.iss
+    · exact hsyn_no_pa hs
+    · cases hpa : probesAnswered inc.agreed inc.proto with
+      | false => rfl
+      | true =>
+        obtain ⟨hw, hp⟩ := ((hrm.alive_sync hft).2.2 hnot_tw).mpr hpa
+        exact absurd ⟨hs, hw, hp⟩ hr2_hit.2.2.2
+  have heo := earliestOutstanding_of_row hrm hft hiss (Nat.le_of_lt hmax) hdiff
+  rw [ite_eq_left hmax] at heo
+  have hth := thresholds_of_row hrm hft hiss hmax hr2s hsyn_acked
+  have position : earliestRtoPosition inc.agreed (entries inc.log) =
+      some (UInt32.ofNat row.send.una.val) := by
+    simp [earliestRtoPosition, heo, show proj (entries inc.log) = inc.proto from rfl]
+  refine ⟨UInt32.ofNat row.send.una.val, .timeoutsAndElapsed 4 r2.val, hpa_f, position, ?_, ?_, ?_⟩
+  · rw [hth]
+    change (Threshold.timeouts 3,
+      if r2 = seq.FAR then none else some (Threshold.timeoutsAndElapsed 4 r2.val)).2 =
+        some (Threshold.timeoutsAndElapsed 4 r2.val)
+    dsimp only
+    rw [ite_eq_right hr2_ne]
+  · have hout := TcpLayerTopTimersUserTimeout.outstanding_of_earliestOutstanding heo
+    rw [reached_timeoutsAndElapsed, reached_elapsed_snoc_timeout _ _ _ _ _ hout,
+      Bool.and_eq_true]
+    refine ⟨decide_eq_true hcount, ?_⟩
+    have elapsed := hr2_hit.2.2.1
+    have sinceLE : (if (!syn && (row.send.window == 0#u64)) = true then
+        row.retrans.probe_since.val else row.retrans.una_since.val) ≤ now.val := by
+      by_cases hu : row.send.una = row.send.iss <;>
+        by_cases hw : row.send.window = 0#u64 <;> simp [syn, hu, hw] at hr2_hit ⊢
+      all_goals try exact huna_since_le
+      rcases hprobe_since_le with stopped | before
+      · rw [stopped] at hr2_hit
+        exact False.elim (Nat.lt_irrefl _ hr2_hit.1)
+      · exact before
+    unfold reached
+    rw [clock]
+    simp only [Option.any_some, decide_eq_true_eq]
+    by_cases hu : row.send.una = row.send.iss <;>
+      by_cases hw : row.send.window = 0#u64 <;>
+      simp [syn, hu, hw] at elapsed sinceLE ⊢ <;> omega
+  · intro haw f hf
+    unfold awaitingSynAck at haw
+    have hnsyn : (sndState inc.agreed inc.proto).synAcked = false := by
+      simp only [Bool.and_eq_true, Bool.not_eq_true'] at haw; exact haw.2
+    have hsyn_eq : row.send.una = row.send.iss := hsyn_acked.mp hnsyn
+    have hout := TcpLayerTopTimersUserTimeout.outstanding_of_earliestOutstanding heo
+    rw [TcpLayerTopTimersCloseRfc.snoc_timerExpired_ordinaryRtoStallSince _ _ _ _ hout] at hf
+    have ordinary : ordinaryRtoStallSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
+        some row.retrans.una_since.val := by
+      have hnsyn' : (sndState inc.agreed (proj (entries inc.log))).synAcked = false := hnsyn
+      simpa [rtoStallSince, zeroWindowRegime, hnsyn', hsyn_eq] using clock
+    rw [ordinary] at hf
+    have hf_le : f ≤ row.retrans.una_since.val := by cases hf; exact Nat.le_refl _
+    have hr2_val : r2.val = 180000 := by
+      simp [r2, syn, hsyn_eq, hr2s]
+    have hsince_eq : (if (!syn && (row.send.window == 0#u64)) = true
+        then row.retrans.probe_since else row.retrans.una_since) = row.retrans.una_since := by
+      simp [syn, hsyn_eq]
+    have hge := hr2_hit.2.2.1
+    rw [hsince_eq, hr2_val] at hge
+    omega
+
+#print axioms r2_timeout_close_of_logical_clock
+
 theorem r2_timeout_close_rfc {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -657,71 +777,49 @@ theorem r2_timeout_close_rfc {Bf Rn : Type}
       ¬ (row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     CloseOk inc.agreed inc.proto now.val .timeout ∧
     TimerCloseCond tcpEndpointConfig inc.agreed (entries inc.log) now.val .r2Timeout := by
-  dsimp only at hr2_hit
-  have htw_f : timeWait inc.agreed inc.proto = false := by
-    have hst := (hrm.state_sync hft).1
-    cases hs : row.state with
-    | TimeWait => exact absurd hs hnot_tw
-    | Listen | Closed | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
-      rw [hs] at hst; exact hst
-  refine ⟨htw_f, hut_false, ?_, fun i x m hi ha hece hecn hred c hc hcwnd hno_te =>
-    hece_ok i x m hi ha hece hecn hred c hc hcwnd (fun j h1 h2 e' hj => by
-      have h := hno_te j h1 h2 e' hj; cases e' <;> exact h)⟩
-  set syn : Bool := decide (row.send.una = row.send.iss)
-  set r2 : U64 := if syn then row.retrans.r2_syn_ms else row.settings.r2_ms
-  have hr2_ne : r2 ≠ seq.FAR := fun h => by rw [h] at hr2_hit; omega
-  have hpa_f : probesAnswered inc.agreed inc.proto = false := by
-    by_cases hs : row.send.una = row.send.iss
-    · exact hsyn_no_pa hs
-    · cases hpa : probesAnswered inc.agreed inc.proto with
-      | false => rfl
-      | true =>
-        obtain ⟨hw, hp⟩ := ((hrm.alive_sync hft).2.2 hnot_tw).mpr hpa
-        exact absurd ⟨hs, hw, hp⟩ hr2_hit.2.2.2
-  have heo := earliestOutstanding_of_row hrm hft hiss (Nat.le_of_lt hmax) hdiff
-  rw [ite_eq_left hmax] at heo
-  have hth := thresholds_of_row hrm hft hiss hmax hr2s hsyn_acked
-  have hfinite : (if row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64
-      then row.retrans.probe_since else row.retrans.una_since).val < seq.FAR.val ∨ 0 < r2.val := by
-    left
-    by_cases hu : row.send.una = row.send.iss <;> by_cases hw : row.send.window = 0#u64 <;>
-      simpa [syn, hu, hw] using hr2_hit.1
-  have hreach := reached_of_row now r2.val hrm hft hnot_tw hiss hmax huna_since_le
-    hprobe_since_le hsyn_acked noDeferred hfinite
-  have position : earliestRtoPosition inc.agreed (entries inc.log) =
-      some (UInt32.ofNat row.send.una.val) := by
-    simp [earliestRtoPosition, heo, show proj (entries inc.log) = inc.proto from rfl]
-  refine ⟨UInt32.ofNat row.send.una.val, .timeoutsAndElapsed 4 r2.val, hpa_f, position, ?_, ?_, ?_⟩
-  · rw [hth]
-    change (Threshold.timeouts 3,
-      if r2 = seq.FAR then none else some (Threshold.timeoutsAndElapsed 4 r2.val)).2 =
-        some (Threshold.timeoutsAndElapsed 4 r2.val)
-    dsimp only
-    rw [ite_eq_right hr2_ne]
-  · have hout := TcpLayerTopTimersUserTimeout.outstanding_of_earliestOutstanding heo
-    rw [reached_timeoutsAndElapsed, reached_elapsed_snoc_timeout _ _ _ _ _ hout,
-      hreach, Bool.and_eq_true]
-    exact ⟨decide_eq_true hcount, decide_eq_true ⟨hr2_hit.1, hr2_hit.2.2.1⟩⟩
-  · intro haw f hf
-    unfold awaitingSynAck at haw
-    have hnsyn : (sndState inc.agreed inc.proto).synAcked = false := by
-      simp only [Bool.and_eq_true, Bool.not_eq_true'] at haw; exact haw.2
-    have hsyn_eq : row.send.una = row.send.iss := hsyn_acked.mp hnsyn
-    have hout := TcpLayerTopTimersUserTimeout.outstanding_of_earliestOutstanding heo
-    rw [TcpLayerTopTimersCloseRfc.snoc_timerExpired_ordinaryRtoStallSince _ _ _ _ hout] at hf
-    unfold ordinaryRtoStallSince at hf
-    rw [noDeferred] at hf
-    change stalledSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) = some f at hf
-    rw [(hrm.retrans_sync hft hmax).1] at hf
-    have hf_le : f ≤ row.retrans.una_since.val := by cases hf; exact Nat.le_refl _
-    have hr2_val : r2.val = 180000 := by
-      simp [r2, syn, hsyn_eq, hr2s]
-    have hsince_eq : (if (!syn && (row.send.window == 0#u64)) = true
-        then row.retrans.probe_since else row.retrans.una_since) = row.retrans.una_since := by
-      simp [syn, hsyn_eq]
-    have hge := hr2_hit.2.2.1
-    rw [hsince_eq, hr2_val] at hge
-    omega
+  apply r2_timeout_close_of_logical_clock now hrm hft hnot_tw hiss hmax hdiff hr2s hsyn_acked
+    hsyn_no_pa hut_false hece_ok huna_since_le hprobe_since_le ?_ hcount hr2_hit
+  have hss := hrm.snd_sync hft (by omega)
+  have hrs := hrm.retrans_sync hft hmax
+  have projected : proj (entries inc.log) = inc.proto := rfl
+  unfold rtoStallSince
+  simp only [ordinaryRtoStallSince, rtoProbeSince, noDeferred,
+    Option.filter_none, Option.map_none, Option.bind_none, Option.none_or]
+  rw [projected]
+  by_cases syn : row.send.una = row.send.iss
+  · have notAcked := hsyn_acked.mpr syn
+    simp only [zeroWindowRegime, notAcked, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+      syn, ne_eq, not_true_eq_false, false_and]
+    rw [← syn]
+    exact hrs.1
+  · have acked : (sndState inc.agreed inc.proto).synAcked = true := by
+      cases result : (sndState inc.agreed inc.proto).synAcked
+      · exact absurd (hsyn_acked.mp result) syn
+      · rfl
+    simp only [zeroWindowRegime, acked, Bool.true_and]
+    have window := sndState_wnd_isSome_of_synAcked inc.agreed inc.proto acked
+    cases read : (sndState inc.agreed inc.proto).wnd with
+    | none => rw [read] at window; cases window
+    | some w =>
+      obtain ⟨_, _, equal⟩ := hss.2.2.2.2.2 hnot_tw w.1 w.2.1 w.2.2 read
+      have zero : adoptedZero inc.agreed inc.proto = (row.send.window.val == 0) := by
+        unfold adoptedZero effectiveWindow
+        dsimp only
+        rw [read]
+        simp only [Option.map_some, Option.any_some]
+        rw [equal]
+      rw [zero]
+      by_cases noWindow : row.send.window = 0#u64
+      · have nativeZero : row.send.window.val = 0 := by rw [noWindow]; rfl
+        have armed : row.retrans.probe_since ≠ seq.FAR := by
+          intro far
+          have finite := hr2_hit.1
+          simp [syn, noWindow, far] at finite
+        rw [nativeZero]
+        have uZero : (0#u64).val = 0 := rfl
+        simp [uZero, syn, noWindow, hrs.2.2.1 noWindow, armed]
+      · have positive : row.send.window.val ≠ 0 := fun eq => noWindow (UScalar.eq_of_val_eq eq)
+        simp [positive, noWindow, hrs.1]
 
 /-- A counted expiry can close the waiting first SYN before any wire
 transmission. The handshake minimum has no physical first send to check. -/
