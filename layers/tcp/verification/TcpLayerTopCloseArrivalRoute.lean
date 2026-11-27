@@ -9,7 +9,7 @@ open fictionet_layer_tcp
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopCloseSpec TcpLayerTopCloseArriveTwClassify
-open TcpLayerTopCloseArriveTimeWait
+open TcpLayerTopCloseArriveTimeWait TcpLayerTopCloseArriveSpec
 open TcpLayerTopHandshakeArriveBase TcpLayerTopCloseArriveCommon
 
 set_option autoImplicit false
@@ -83,6 +83,25 @@ structure CloseArrivalInputs {M Bf Rn Rw Ow : Type}
     row.state = .TimeWait → ¬ TimeWaitArrivalDue s row now →
     ∀ cs inc (after : conn.Conn Bf Rn) (rx : Rx) (clock : U64),
       ActiveRowInc mem laws s cs l i row inc → TwStayRel row after clock inc rx → TwStayOpen row after inc rx
+  time_wait_retransmit : ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
+    row.state = .TimeWait → row.incarnation.timers.retransmit = seq.FAR
+  time_wait_timestamp : ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
+    row.state = .TimeWait → ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
+      row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened
+  time_wait_challenge : ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
+    row.state = .TimeWait → ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
+      row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
+      row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
+      row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
+        (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
+        row.incarnation.challenge.window_ms.val
+  prepare_owed : 0 < s.owed_len.val → Machines.Calls.OwesPrepare (tcpTakes mem) s now
+  time_wait_no_room : ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
+    row.state = .TimeWait → ¬ TimeWaitArrivalDue s row now →
+    s.owed_len ≠ Slice.len ((owedLaw laws).view s.owed) →
+    (∀ decoded seg, TcpLayerTopCloseArriveReopen.ReopenInput mem s b i decoded seg →
+      canReopenTw row seg = true ∧ TcpLayerTopCloseArriveReopen.reopenSendRoom row decoded seg = 0) →
+    ArriveObl mem laws config key s l h now b
   closing : ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
     row.state = .Closing → ArriveObl mem laws config key s l h now b
   last_ack : ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
@@ -92,13 +111,14 @@ structure CloseArrivalInputs {M Bf Rn Rw Ow : Type}
 
 /-- Dispatch the public close arrival. TIME-WAIT uses the translated deadline
 checks and the existing live reopen-or-stay proof. -/
-theorem arrive_phase_three {M Bf Rn Rw Ow : Type}
+private theorem arrive_phase_three_unicast {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (rel : TcpTopRel mem laws config key s l h) (phase : IsPhase3Arrival mem s b)
-    (inputs : CloseArrivalInputs mem laws config key s l h now b) :
+    (inputs : CloseArrivalInputs mem laws config key s l h now b)
+    (unicast : DestinationUnicast b) :
     ArriveObl mem laws config key s l h now b := by
   obtain ⟨i, row, hasFin, target, kind⟩ := phase
   have four : HasFourTuple row.state := by
@@ -119,7 +139,15 @@ theorem arrive_phase_three {M Bf Rn Rw Ow : Type}
           rw [timeWaitUserTimeout selected state]
           exact fun expired => Nat.lt_irrefl _ expired.1
         exact arrive_phase3_timeWait_live mem laws config key now b rel target state timeWait
-          userTimeout (inputs.time_wait_stay i row hasFin selected state due)
+          userTimeout unicast (inputs.time_wait_retransmit i row hasFin selected state)
+          (inputs.time_wait_timestamp i row hasFin selected state)
+          inputs.prepare_owed
+          (inputs.time_wait_no_room i row hasFin selected state due)
+          (fun ordinary => arrive_phase3_timeWait mem laws config key now b rel target state timeWait
+            userTimeout unicast (inputs.time_wait_retransmit i row hasFin selected state)
+            (inputs.time_wait_timestamp i row hasFin selected state)
+            (inputs.time_wait_challenge i row hasFin selected state) ordinary
+            (inputs.time_wait_stay i row hasFin selected state due))
     all_goals simp [state, IsClosingState] at closing
   · subst hasFin
     exact inputs.peer_fin i row selected openRow
@@ -169,6 +197,17 @@ theorem arrive_close_transport {M Bf Rn Rw Ow : Type}
       rw [network] at readNetwork
       obtain rfl := Option.some.inj (Result.ok_injective readNetwork)
       exact broadcast.symm.trans group
+
+/-- Dispatch the unicast close branches and the native group discard. -/
+theorem arrive_phase_three {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (b : Bl)
+    (rel : TcpTopRel mem laws config key s l h) (phase : IsPhase3Arrival mem s b)
+    (inputs : CloseArrivalInputs mem laws config key s l h now b) :
+    ArriveObl mem laws config key s l h now b :=
+  arrive_close_transport now b rel phase (arrive_phase_three_unicast now b rel phase inputs)
 
 /-- Assemble the close phase once its remaining receive producers are given. -/
 theorem phase_three_close {M Bf Rn Rw Ow : Type}
