@@ -4528,12 +4528,11 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             (reported.val - TcpLayerTopRowPathNative.rowIpHeader row))
                           have shape : TcpLayerTopDataOnTime.extendOwn incPath (tags.map Tagged.ev) =
                               incAfterCongestion reported current := by
-                            change { incPath with own := incPath.own ++
-                              [.entry notice, .entry reduction, .entry (.congestion t current)] } =
-                              { incPath with own := (incPath.own ++ [.entry notice, .entry reduction]) ++
-                                [.entry (.congestion t current)] }
+                            change ({ incPath with own := incPath.own ++
+                              [.entry notice, .entry reduction, .entry (.congestion t current)] } : Inc Msg) =
+                              ({ incPath with own := (incPath.own ++ [.entry notice, .entry reduction]) ++
+                                [.entry (.congestion t current)] } : Inc Msg)
                             rw [List.append_assoc]
-                            rfl
                           have prefixLive (tail : List (Entry Msg)) (neutral : proj tail = []) :
                               let protocol := proj (entries incPath.log ++ [notice, reduction] ++ tail)
                               ended protocol = false ∧ phase incPath.agreed protocol ≠ .start := by
@@ -4542,13 +4541,15 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 (reported.val - TcpLayerTopRowPathNative.rowIpHeader row) (tcpErroredOf e) neutral
                             exact ⟨endEq.trans matchedPath.not_ended,
                               fun atStart => started (phaseEq.symm.trans atStart)⟩
-                          suffices reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0
-                              tcpEndpointConfig
+                          let readsOf (next : Inc Msg) :=
+                            HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
                               (toHostLog (l ++ [.clockTick t]) ++ tags.map
                                 (HostEv.conn (slotRecordId at_ row)))
-                              (Function.update csPath (slotRecordId at_ row)
-                                (init ++ [TcpLayerTopDataOnTime.extendOwn incPath (tags.map Tagged.ev)])) by
-                            simpa only [shape] using reads
+                              (Function.update csPath (slotRecordId at_ row) (init ++ [next]))
+                          change readsOf (incAfterCongestion reported current)
+                          suffices reads : readsOf (TcpLayerTopDataOnTime.extendOwn incPath (tags.map Tagged.ev)) from
+                            (congrArg readsOf shape).mp reads
+                          unfold readsOf
                           refine TcpLayerTopDataGeneralGoReadsAppend.hostReads_append_live pathReads
                             matchedPath.in_names selected (t := t) (xs := tags) (by simp [tags, reductionTags])
                             logTime ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
