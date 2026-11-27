@@ -1155,6 +1155,47 @@ theorem retransmit_timeout_waiting_syn_readback {B E : Type}
       rw [shape] <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, doubled, timer⟩
   · exact (conflict noFlight).elim
 
+/-- Either nonclosing SYN retry keeps the oldest position and its clock while
+writing the native expiry count. -/
+theorem retransmit_timeout_syn_retry_fields {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row after : conn.Conn B E) (now : U64)
+    (syn : row.send.una = row.send.iss)
+    (beforeR2 : ¬ (row.retrans.una_since.val < seq.FAR.val ∧
+      conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val ∧
+      row.retrans.r2_syn_ms.val < seq.FAR.val ∧
+      row.retrans.r2_syn_ms.val ≤ now.val - row.retrans.una_since.val))
+    (una : row.send.una.val ≤ row.send.max.val)
+    (flight : row.send.max.val - row.send.una.val ≤ 1073741826)
+    (mss : row.congestion.mss.val ≤ 65535)
+    (cfg : row.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64,
+                              minimum := 1000#u64, maximum := some 60000#u64 })
+    (valid : (RttProofs.config row.rtt_config).Valid)
+    (bounded : (RttProofs.tcp row.rtt).Bounded)
+    (floor : 1000 ≤ row.rtt.rto.val) (cap : row.rtt.rto.val ≤ 60000)
+    (run : output.Conn.retransmit_timeout bR bM eR eM row now = ok after) :
+    after.incarnation.send.una = row.incarnation.send.una ∧
+      after.incarnation.retrans.una_since = row.incarnation.retrans.una_since ∧
+      after.incarnation.retrans.retransmissions = rtoExpiryCount row := by
+  obtain ⟨row', result, _, backoff⟩ :=
+    retransmit_timeout_spec bR bM eR eM row now una flight mss cfg valid bounded floor cap
+  obtain rfl := ok_inj (result.symm.trans run)
+  have kept := backoff (by
+    simpa only [syn, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true,
+      ↓reduceIte, ne_eq, not_true_eq_false, false_and, not_false_eq_true, and_true] using beforeR2)
+  by_cases hit : row.retrans.una_since.val < seq.FAR.val ∧
+      conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val <;>
+    simp only [syn, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true,
+      ne_eq, not_true_eq_false, false_and, not_false_eq_true, and_true, hit, ↓reduceIte] at kept
+  all_goals
+    rcases kept with ⟨_, _, _, _, _, _, _, _, _, shape⟩ | ⟨_, sent⟩
+    · rcases shape with ⟨_, shape⟩ | ⟨_, _, _, _, _, _, shape⟩ <;>
+        rw [shape] <;> exact ⟨rfl, rfl, rfl⟩
+    · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, shape, _⟩ := sent
+      rw [shape]
+      exact ⟨rfl, rfl, rfl⟩
+
 /-- The active open's counted expiry closes the row and keeps the R1 report
 and advice fields written before the close. -/
 theorem retransmit_timeout_active_syn_close {B E : Type}
