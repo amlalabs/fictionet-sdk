@@ -837,4 +837,80 @@ theorem referral_ainv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponder
   obtain ⟨⟨e1, e2, e3⟩, hr⟩ := referral_loop_ainv MI hlaw z rr.owner _ ph s _ 0#usize r s' rp' le_rfl hI' hph h
   exact ⟨e1, e2, e3, hr⟩
 
+/-- `negative` (`AInv`): the zone's SOA, with the negative answer's TTL, at the end
+of the authority section, and `rcode`; or `Full`. -/
+theorem negative_ainv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {held : List Dns.RR} {ph : responder.resolve.Part} {A : List Dns.RR}
+    {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hI : AInv MI config held ph A s rp)
+    (hph : rank ph ≤ rank .Authority) (z : Usize) (hz : z.val < s.zones_len.val) (rcode : U16)
+    {r : core.result.Result Unit responder.resolve.Full} {s' : responder.Server M Z R B O S X}
+    {rp' : responder.write.Reply}
+    (h : responder.resolve.Server.negative MI s rp z rcode = ok (r, s', rp')) :
+    Moves MI rp.staged.val s rp s' rp' ∧
+    (r = .Ok () → AInv MI config held .Authority A s' rp' ∧ rp'.rcode = rcode ∧ rp'.aa = rp.aa ∧
+      rp'.blocked = rp.blocked) := by
+  obtain ⟨Ls, hLs⟩ := stageLen_of MI hlaw s
+  have hmv := negative_moves MI hlaw s rp z rcode rp.staged.val le_rfl Ls hLs h
+  refine ⟨hmv, fun hr => ?_⟩
+  obtain ⟨hg, hd, L, hb, hf, ho, ha⟩ := hI
+  have ho' : L.Open .Authority := open_mono ho hph
+  obtain ⟨hg0, he0⟩ := ho'
+  obtain ⟨hzl, hzr⟩ := DnsResponderStore.zone_view MI hlaw (hg.toW MI none) z hz
+  obtain ⟨rs, hrs, hrz, hrk, -, -⟩ := (hg.zoneRowsOk z.val hzl).soa
+  have hsoa : ((DnsResponderRun.zoneRows MI s)[z.val]'hzl).soa.val < s.records_len.val := by
+    have := (List.getElem?_eq_some_iff.mp hrs).1
+    rw [DnsResponderStore.recordRows_length MI (hg.toW MI none)] at this; exact this
+  unfold responder.resolve.Server.negative at h
+  obtain ⟨zr, hzr', h⟩ := bind_eq_ok h
+  rw [hzr, ok.injEq] at hzr'; subst hzr'
+  obtain ⟨row, -, h⟩ := bind_eq_ok h
+  obtain ⟨oc, -, h⟩ := bind_eq_ok h
+  obtain ⟨i, -, h⟩ := bind_eq_ok h
+  obtain ⟨i1, -, h⟩ := bind_eq_ok h
+  obtain ⟨mn, -, h⟩ := bind_eq_ok h
+  obtain ⟨cl, -, h⟩ := bind_eq_ok h
+  obtain ⟨ttl, -, h⟩ := bind_eq_ok h
+  obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
+  simp only [uncurry_apply_pair] at h
+  have hb' : Built MI s { rp with rcode := rcode } L := hb
+  obtain ⟨e1, e2, e3, hadd⟩ := add_built MI hlaw hg { rp with rcode := rcode } L .Authority _ .Own [] hsoa hb'
+    ⟨hg0, he0⟩ (fun a l h => by cases h) h1
+  obtain ⟨Ls1, hLs1⟩ := stageLen_of MI hlaw s
+  obtain ⟨hm1, -⟩ := add_moves MI hlaw s { rp with rcode := rcode } .Authority _ .Own 0 (Nat.zero_le _) Ls1 hLs1 h1
+  obtain ⟨hg1, hd1⟩ := keeps_good MI hm1.keeps hg
+  obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
+  split at h
+  · have hr1 := branch_cont hcf
+    obtain ⟨hil, y, hy, hb1, -, -⟩ := hadd _ hr1
+    obtain ⟨i2, hi2, h⟩ := bind_eq_ok h
+    obtain ⟨n, hn, h⟩ := bind_eq_ok h
+    obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
+    obtain ⟨⟨b, s2⟩, hp, h⟩ := bind_eq_ok h
+    simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨-, rfl, rfl⟩ := h
+    have hi2v := DnsResponderStore.add_val hi2
+    have hnv := DnsResponderStore.sub_val hn
+    have h1v : (1#usize : Usize).val = 1 := rfl
+    have hbN : Built MI s1 rp1 { L with ns := L.ns ++ [{ y with «name» := y.name }] } := by
+      have := hb1; simp only [Secs.add] at this; exact this
+    have hb2 := built_ttl MI hlaw hbN hg0 he0 n (by omega) ttl hr2 hp
+    have hk2 := put_keeps MI hlaw s1 n _ 0 hp
+    obtain ⟨hg2, hd2⟩ := keeps_good MI (hm1.keeps.trans hk2) hg
+    have hyh := held_of_row MI s _ hil hy
+    have hty : y.type.val = Dns.RRType.soa := by
+      obtain ⟨hty, -, -⟩ := DnsResponderStore.rrOf_fields hy
+      have : (recordRows MI s)[((DnsResponderRun.zoneRows MI s)[z.val]'hzl).soa.val]'hil = rs :=
+        Option.some.inj ((List.getElem?_eq_getElem hil).symm.trans hrs)
+      rw [hty, DnsResponderStore.fin16_val, this]; exact hrk
+    refine ⟨⟨hg2, by rw [hd2, hd], _, hb2, allFrom_ns ?_ ?_, ⟨hg0, he0⟩, ha⟩, e1, e2, e3⟩
+    · intro x hx; exact hf x (by simpa [Secs.all] using hx)
+    · rw [hd] at hyh
+      exact Or.inr (Or.inl ⟨y, hyh, hty, rfl⟩)
+  · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
+    obtain ⟨e, rfl⟩ := from_residual_err hr2
+    rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, -, -⟩ := h
+    cases hr
+
+
 end DnsResponderLookupNegative
