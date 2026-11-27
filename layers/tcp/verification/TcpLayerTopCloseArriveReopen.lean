@@ -355,6 +355,9 @@ private theorem take_general_reopen_spec {M Bf Rn Rw Ow : Type}
       c' 0#u64 0#u64 arrive.RST = ok (c'.settings.tos &&& 252#u8) :=
     tx_tos_rst_spec _ _ _ _ c'
   obtain ⟨hcnt2, hupd2⟩ := laws.rows.2.1 rows1 i row1 back1 hrm1 c'
+  have htv := tx_tsval_value
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c'
   have hrep_eq : c'.reports.pending = row.reports.pending := by
     simp only [hrf.reports]; exact congrArg conn.Reports.pending htp02.reports
   have hstate1 : row1.incarnation.state = .TimeWait := htp1.state
@@ -414,7 +417,7 @@ private theorem take_general_reopen_spec {M Bf Rn Rw Ow : Type}
   by_cases hfull : s.owed_len = Slice.len ((owedLaw laws).view s.owed) <;>
     simp only [s1, hfull] at hwo_false listener ⊢ <;>
     simp only [hfull, ↓reduceIte, hwo_false, Bool.false_and, Bool.false_eq_true,
-      bind_ok, uncurry_apply_pair, hrm1, hstate1, hrow_state, harr_rw, postState, htx_tos, listener, stableSettings] <;>
+      bind_ok, uncurry_apply_pair, hrm1, hstate1, hrow_state, harr_rw, postState, htx_tos, htv, listener, stableSettings] <;>
     by_cases hreported : c'.reports.pending = true
   all_goals
     first
@@ -560,7 +563,7 @@ private theorem take_general_time_wait_writeback {M Bf Rn Rw Ow : Type}
       | .None => ok (.Row slot, written)
       | _ => do
         let after ← Tcp.owe_with_ts mem written ends reply (final.settings.tos &&& 252#u8)
-          final.settings.hop_limit seg.stamps.isSome 0#u32 ((seg.stamps.map (·.1)).getD 0#u32)
+          final.settings.hop_limit seg.stamps.isSome (txTimestampValue final) ((seg.stamps.map (·.1)).getD 0#u32)
         ok (.Row slot, after)) := by
   have initialFrame : ({ row with incarnation.state := .TimeWait } : conn.Conn Bf Rn) = row := by
     rw [← initial]
@@ -578,6 +581,9 @@ private theorem take_general_time_wait_writeback {M Bf Rn Rw Ow : Type}
   have resetTos := tx_tos_rst_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst final
+  have htv := tx_tsval_value
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst final
   unfold Tcp.take_general
   rw [clock, bind_ok]
   simp only [uncurry_apply_pair]
@@ -603,7 +609,7 @@ private theorem take_general_time_wait_writeback {M Bf Rn Rw Ow : Type}
       | simp only [full, ↓reduceIte]
     all_goals
       simp only [bind_ok, mutate, uncurry_apply_pair, initial, initialFrame, arrived,
-        restored, Bool.false_eq_true, ↓reduceIte, resetTos, finalFrame]
+        restored, Bool.false_eq_true, ↓reduceIte, resetTos, htv, finalFrame]
       cases reply <;> cases reports : final.reports.pending <;>
         simp [endRead, bind_ok, reports, stamps, uncurry_apply_pair]
 
@@ -660,7 +666,7 @@ theorem take_general_reopen_retained {M Bf Rn Rw Ow : Type}
         | .None => ok (.Row slot, written)
         | _ => do
           let after ← Tcp.owe_with_ts mem written row.ends reply (final.settings.tos &&& 252#u8)
-            final.settings.hop_limit seg.stamps.isSome 0#u32 ((seg.stamps.map (·.1)).getD 0#u32)
+            final.settings.hop_limit seg.stamps.isSome (txTimestampValue final) ((seg.stamps.map (·.1)).getD 0#u32)
           ok (.Row slot, after)) := by
   let started : Tcp M Bf Rn Rw Ow := { s with clock := now, rows := rows }
   have clock : Tcp.step_clock mem started now = ok (now, started) := by
