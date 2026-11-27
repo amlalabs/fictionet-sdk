@@ -1886,6 +1886,7 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
       ack_timer_unacked := hrm.ack_timer_unacked
       syn_probe_unanswered := hrm.syn_probe_unanswered
       tw_una_max := hrm.tw_una_max
+      tw_probe_clear := hrm.tw_probe_clear
       retrans_sync := fun _ hlt => by
         change row.send.una.val < row.send.max.val at hlt
         rw [huna_eq] at hlt

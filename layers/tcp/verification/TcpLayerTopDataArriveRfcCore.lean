@@ -1113,6 +1113,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
     (hprobe_ans : row'.probe_answered = row.probe_answered)
     (hlast_heard : row'.last_heard = row.last_heard)
     (hka_from : row'.keep_alive_from = row.keep_alive_from)
+    (hka_owed : row'.keep_alive_owed = row.keep_alive_owed)
     (hout_since : row'.outstanding_since = row.outstanding_since)
     (hoffer_ts : row'.offer_timestamps = row.offer_timestamps)
     (hecn_en : row'.ecn.enabled = row.ecn.enabled)
@@ -1510,6 +1511,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
       tw_una_max := fun htw => by
         rw [hsend]
         exact hm.tw_una_max (by rw [← hstate]; exact htw)
+      tw_probe_clear := fun htw => hka_owed.trans (hm.tw_probe_clear (hstate ▸ htw))
       retrans_sync := fun _ hlt => by
         have hlt0 : row.send.una.val < row.send.max.val := by rw [hsend] at hlt; exact hlt
         have hss := hm.snd_sync hft (by omega)
@@ -2153,7 +2155,7 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
     rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws) hft hmatch0 hact hnc hq hflt_at
       hflt_row hrn hack_mono (fun hrep => ⟨hreply_ack hrep, hreply_ne_ss hrep⟩)
       hstate hends hbound hsend hrecv_f hsendBuf hrecvBuf hearly hsettings hrcold hscold hagreed hnagle hretrans hut_ms hka_ms htos hhop
-      hopened hreopen hcong hkarn htimers hrtt hidle hprobes hprobe_ans hlast_heard hka_from hout_since
+      hopened hreopen hcong hkarn htimers hrtt hidle hprobes hprobe_ans hlast_heard hka_from hka_owed hout_since
       hoffer_ts hecn_en hhas_rxw hlast_rxw hnow_ge hecn_cwr hecn_red hecn_hold hts_sync' hece_sync'
   have hnames_eq : ∀ n, n ∈ names (toHostLog (l ++ [ev])) ↔ n ∈ names (toHostLog l) := by
     intro n

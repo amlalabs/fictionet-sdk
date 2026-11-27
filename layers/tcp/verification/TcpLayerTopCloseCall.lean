@@ -1244,6 +1244,11 @@ private theorem call_close_sync
         rw [hr1_eq'] at htw
         rcases hsync_st with hst | hst | hst <;>
           simp [TcpLayerTopCloseSpec.finQueuedState, hst] at htw
+      tw_probe_clear := fun htw => by
+        exfalso
+        rw [hr1_eq'] at htw
+        rcases hsync_st with hst | hst | hst <;>
+          simp [TcpLayerTopCloseSpec.finQueuedState, hst] at htw
       retrans_sync := fun _ hlt0 => by
         rw [hr1_eq'] at hlt0
         have hiss_lt : r.send.iss.val < r.send.max.val := Nat.lt_of_le_of_lt b2_iss_le hlt0

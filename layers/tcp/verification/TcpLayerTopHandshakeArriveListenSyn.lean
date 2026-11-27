@@ -1451,6 +1451,7 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
       ack_timer_unacked := fun _ _ active => False.elim (active h1_ta)
       syn_probe_unanswered := fun _ _ => h2_pa
       tw_una_max := fun state => by rw [h1_st] at state; cases state
+      tw_probe_clear := fun state => by rw [h1_st] at state; cases state
       retrans_sync := fun _ hlt => by rw [h1_una, h1_max] at hlt; omega
       rto_sync := fun _ => by
         dsimp only [inc']
@@ -3275,6 +3276,7 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
       ack_timer_unacked := ?_
       syn_probe_unanswered := ?_
       tw_una_max := ?_
+      tw_probe_clear := ?_
       retrans_sync := ?_
       rto_sync := ?_
       retrans_timer_ge_lastSend := ?_
