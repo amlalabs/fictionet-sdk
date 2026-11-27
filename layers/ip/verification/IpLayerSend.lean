@@ -1789,6 +1789,286 @@ def HeaderSpecProp {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e = [] ∧
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = none)
 
+private theorem header_for_v4_run {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (c : Config)
+    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (sa da : Std.Array U8 4#usize)
+    (hcfg : s.host.config = c) (hsrc_eq : rq.source = .V4 sa)
+    (hdst_eq : rq.destination = .V4 da) :
+    let src32 := core.num.U32.from_be_bytes sa
+    let dst32 := core.num.U32.from_be_bytes da
+    let ttl := rq.hop_limit.getD c.hop_limit
+    let most4 := s.host.payload_max.1
+    let boot4 : Bool := rq.initializing && decide (rq.protocol = UDP) && decide (src32 = 0#u32) &&
+      decide (dst32 = core.num.U32.MAX)
+    Host.header_for mem s.host rq =
+        ((if ttl = 0#u8 then ok (.Never .Arguments)
+         else do
+           let i ← src32 >>> 24#i32
+           if i = 0#u32 then
+             if boot4 = true then do
+               let i1 ← dst32 >>> 24#i32
+               if (decide (i1 = 0#u32) || decide (i1 = 127#u32)) = true then ok (.Never .Arguments)
+               else do
+                 let hop ← Host.next_hop4_for mem s.host src32 dst32 rq.tos
+                 match hop with
+                 | none => ok (.Never .NoRoute)
+                 | some next_hop =>
+                   if rq.payload > most4 then ok (.Never .TooLarge)
+                   else do
+                     let i2 ← fictionet_interface_datagrams.length v4.HEADER
+                     let i3 ← i2 + rq.payload
+                     ok (.Now ⟨v4.HEADER, ⟨next_hop, i3, rq.tos⟩, 0#usize⟩)
+             else ok (.Never .Arguments)
+           else do
+             let b ← Host.holds4 mem s.host src32
+             if b = true then do
+               let i1 ← dst32 >>> 24#i32
+               if (decide (i1 = 0#u32) || decide (i1 = 127#u32)) = true then ok (.Never .Arguments)
+               else do
+                 let hop ←
+                   match s.host.last4.2 with
+                   | none => Host.next_hop4_for mem s.host src32 dst32 rq.tos
+                   | some nh =>
+                     if s.host.last4.1 = dst32 then do
+                       let a ← fictionet_core.addresses.Address.v4 nh
+                       ok (some a)
+                     else Host.next_hop4_for mem s.host src32 dst32 rq.tos
+                 match hop with
+                 | none => ok (.Never .NoRoute)
+                 | some next_hop =>
+                   if rq.payload > most4 then ok (.Never .TooLarge)
+                   else do
+                     let i2 ← fictionet_interface_datagrams.length v4.HEADER
+                     let i3 ← i2 + rq.payload
+                     ok (.Now ⟨v4.HEADER, ⟨next_hop, i3, rq.tos⟩, 0#usize⟩)
+             else ok (.Never .Arguments)) :
+          Result (fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
+            fictionet_interface_datagrams.SendRefusal)) := by
+  dsimp only
+  set src32 := core.num.U32.from_be_bytes sa
+  set dst32 := core.num.U32.from_be_bytes da
+  set ttl := rq.hop_limit.getD c.hop_limit
+  set most4 := s.host.payload_max.1
+  set boot4 : Bool := rq.initializing && decide (rq.protocol = UDP) && decide (src32 = 0#u32) &&
+    decide (dst32 = core.num.U32.MAX)
+  have houter : Host.header_for mem s.host rq =
+      ((if ttl = 0#u8 then ok (.Never .Arguments)
+       else do
+         let source ← lift (core.num.U32.from_be_bytes sa)
+         let destination ← lift (core.num.U32.from_be_bytes da)
+         let i ← source >>> 24#i32
+         if i = 0#u32 then do
+           let b ← initialization4 rq source destination
+           if b = true then do
+             let i1 ← destination >>> 24#i32
+             if (decide (i1 = 0#u32) || decide (i1 = 127#u32)) = true then ok (.Never .Arguments)
+             else do
+               let (self2, hop) ←
+                 if i = 0#u32 then do
+                   let hop1 ← Host.next_hop4_for mem s.host source destination rq.tos
+                   ok (s.host, hop1)
+                 else
+                   let (i2, o) := s.host.last4
+                   do
+                   let o1 ←
+                     match o with
+                     | none => Host.next_hop4_for mem s.host source destination rq.tos
+                     | some nh =>
+                       if i2 = destination then do
+                         let a ← fictionet_core.addresses.Address.v4 nh
+                         ok (some a)
+                       else Host.next_hop4_for mem s.host source destination rq.tos
+                   ok (s.host, o1)
+               let (most, _) := self2.payload_max
+               match hop with
+               | none => ok (.Never .NoRoute)
+               | some next_hop =>
+                 if rq.payload > most then ok (.Never .TooLarge)
+                 else do
+                   let i2 ← fictionet_interface_datagrams.length v4.HEADER
+                   let i3 ← i2 + rq.payload
+                   ok (.Now ⟨v4.HEADER, ⟨next_hop, i3, rq.tos⟩, 0#usize⟩)
+           else ok (.Never .Arguments)
+         else do
+           let b ← Host.holds4 mem s.host source
+           if b = true then do
+             let i1 ← destination >>> 24#i32
+             if (decide (i1 = 0#u32) || decide (i1 = 127#u32)) = true then ok (.Never .Arguments)
+             else do
+               let (self2, hop) ←
+                 if i = 0#u32 then do
+                   let hop1 ← Host.next_hop4_for mem s.host source destination rq.tos
+                   ok (s.host, hop1)
+                 else
+                   let (i2, o) := s.host.last4
+                   do
+                   let o1 ←
+                     match o with
+                     | none => Host.next_hop4_for mem s.host source destination rq.tos
+                     | some nh =>
+                       if i2 = destination then do
+                         let a ← fictionet_core.addresses.Address.v4 nh
+                         ok (some a)
+                       else Host.next_hop4_for mem s.host source destination rq.tos
+                   ok (s.host, o1)
+               let (most, _) := self2.payload_max
+               match hop with
+               | none => ok (.Never .NoRoute)
+               | some next_hop =>
+                 if rq.payload > most then ok (.Never .TooLarge)
+                 else do
+                   let i2 ← fictionet_interface_datagrams.length v4.HEADER
+                   let i3 ← i2 + rq.payload
+                   ok (.Now ⟨v4.HEADER, ⟨next_hop, i3, rq.tos⟩, 0#usize⟩)
+           else ok (.Never .Arguments)) :
+        Result (fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
+          fictionet_interface_datagrams.SendRefusal)) := by
+    cases hhl : rq.hop_limit with
+    | none =>
+      have httl_c : ttl = s.host.config.hop_limit := by simp [ttl, hhl, hcfg]
+      rw [httl_c]; unfold Host.header_for; rw [hdst_eq, hsrc_eq, hhl]; simp only [bind_ok]; rfl
+    | some h =>
+      have httl_h : ttl = h := by simp [ttl, hhl]
+      rw [httl_h]; unfold Host.header_for; rw [hdst_eq, hsrc_eq, hhl]; simp only [bind_ok]; rfl
+  rw [houter]
+  by_cases ht0 : ttl = 0#u8
+  · simp [ht0]
+  · simp only [ht0, ↓reduceIte, lift, bind_ok]
+    congr 1; funext i
+    by_cases hi0 : i = 0#u32
+    · simp only [hi0, ↓reduceIte]
+      rw [show initialization4 rq src32 dst32 = ok boot4 from rfl, bind_ok]
+      by_cases hinit : boot4 = true
+      · simp only [hinit, ↓reduceIte]
+        congr 1; funext i1
+        by_cases hd0 : (decide (i1 = 0#u32) || decide (i1 = 127#u32)) = true
+        · simp [hd0]
+        · rw [ite_eq_right hd0, ite_eq_right hd0]
+          rcases hpm : s.host.payload_max with ⟨m4, m6⟩
+          cases Host.next_hop4_for mem s.host src32 dst32 rq.tos <;>
+            simp [most4, hpm]
+      · simp [hinit]
+    · simp only [hi0, ↓reduceIte]
+      congr 1; funext b
+      by_cases hb : b = true
+      · simp only [hb, ↓reduceIte]
+        congr 1; funext i1
+        by_cases hd0 : (decide (i1 = 0#u32) || decide (i1 = 127#u32)) = true
+        · simp [hd0]
+        · rw [ite_eq_right hd0, ite_eq_right hd0]
+          rcases hlast : s.host.last4 with ⟨i2, o⟩
+          dsimp only
+          set m := match o with
+            | none => Host.next_hop4_for mem s.host src32 dst32 rq.tos
+            | some nh =>
+              if i2 = dst32 then do
+                let a ← fictionet_core.addresses.Address.v4 nh
+                ok (some a)
+              else Host.next_hop4_for mem s.host src32 dst32 rq.tos
+          refine Eq.trans (by rfl : _ = ((do
+            let (self2, hop) ← (do let o1 ← m; ok (s.host, o1))
+            let (most, _) := self2.payload_max
+            match hop with
+            | none => ok (.Never .NoRoute)
+            | some next_hop =>
+              if rq.payload > most then ok (.Never .TooLarge)
+              else do
+                let i2 ← fictionet_interface_datagrams.length v4.HEADER
+                let i3 ← i2 + rq.payload
+                ok (.Now ⟨v4.HEADER, ⟨next_hop, i3, rq.tos⟩, 0#usize⟩)) :
+              Result (fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
+                fictionet_interface_datagrams.SendRefusal))) ?_
+          rcases hpm : s.host.payload_max with ⟨m4, m6⟩
+          cases m <;> simp [most4, hpm]
+      · simp [hb]
+
+theorem bind_eq_ok_elim {α β : Type} {m : Result α} {f : α → Result β} {b : β}
+    (h : (m >>= f) = ok b) : ∃ a, m = ok a ∧ f a = ok b := by
+  cases m
+  · rename_i a; exact ⟨a, rfl, by simpa only [bind_tc_ok] using h⟩
+  · simp_all
+  · simp_all
+
+/-- Once the native IPv4 header accepts the source and route, a payload
+over the link limit is refused before packet construction. -/
+theorem header_ipv4_oversize {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (sa da : Std.Array U8 4#usize)
+    (hsrc : rq.source = .V4 sa) (hdst : rq.destination = .V4 da)
+    (probe : U32) (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
+    (route : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+      mem s { rq with payload := probe } = ok (.Now hd))
+    (oversize : rq.payload > s.host.payload_max.1) :
+    Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+      mem s rq = ok (.Never .TooLarge) := by
+  have neverNotNow (why : fictionet_interface_datagrams.SendRefusal)
+      (same : (ok (.Never why) : Result (fictionet_core.layer.Sending
+        (fictionet_interface_packets.Frame U32) fictionet_interface_datagrams.SendRefusal)) =
+        ok (.Now hd)) : False := by
+    rw [Result.ok.injEq] at same
+    cases same
+  let headerAfter (payload : U32) (next : Result (Option fictionet_core.addresses.Address)) :
+      Result (fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
+        fictionet_interface_datagrams.SendRefusal) := do
+    let hop ← next
+    match hop with
+    | none => ok (.Never .NoRoute)
+    | some next_hop =>
+      if payload > s.host.payload_max.1 then ok (.Never .TooLarge)
+      else do
+        let len ← fictionet_interface_datagrams.length v4.HEADER
+        let bytes ← len + payload
+        ok (.Now ⟨v4.HEADER, ⟨next_hop, bytes, rq.tos⟩, 0#usize⟩)
+  have refuseAfterRoute (next : Result (Option fictionet_core.addresses.Address))
+      (previous : headerAfter probe next = ok (.Now hd)) :
+      headerAfter rq.payload next = ok (.Never .TooLarge) := by
+    unfold headerAfter at previous ⊢
+    obtain ⟨hop, read, accepted⟩ := bind_eq_ok_elim previous
+    cases hop with
+    | none => exact (neverNotNow _ accepted).elim
+    | some _ => simp only [read, bind_ok, oversize, ↓reduceIte]
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at route ⊢
+  rw [header_for_v4_run mem s s.host.config rq sa da rfl hsrc hdst]
+  rw [header_for_v4_run mem s s.host.config { rq with payload := probe } sa da rfl hsrc hdst] at route
+  dsimp only at route ⊢
+  by_cases zeroTtl : rq.hop_limit.getD s.host.config.hop_limit = 0#u8
+  · simp only [zeroTtl, ↓reduceIte] at route
+    exact (neverNotNow _ route).elim
+  simp only [zeroTtl, ↓reduceIte] at route ⊢
+  obtain ⟨first, shifted, _⟩ := bind_eq_ok_elim route
+  rw [shifted, bind_ok] at route ⊢
+  by_cases zeroSource : first = 0#u32
+  · simp only [zeroSource, ↓reduceIte] at route ⊢
+    by_cases init : (rq.initializing && decide (rq.protocol = UDP) &&
+        decide (core.num.U32.from_be_bytes sa = 0#u32) &&
+        decide (core.num.U32.from_be_bytes da = core.num.U32.MAX)) = true
+    · simp only [init, ↓reduceIte] at route ⊢
+      obtain ⟨first, shifted, _⟩ := bind_eq_ok_elim route
+      rw [shifted, bind_ok] at route ⊢
+      by_cases invalid : (decide (first = 0#u32) || decide (first = 127#u32)) = true
+      · simp only [invalid, ↓reduceIte] at route
+        exact (neverNotNow _ route).elim
+      · simp only [invalid] at route ⊢
+        exact refuseAfterRoute _ route
+    · simp only [init] at route
+      exact (neverNotNow _ route).elim
+  · simp only [zeroSource, ↓reduceIte] at route ⊢
+    obtain ⟨assigned, checked, _⟩ := bind_eq_ok_elim route
+    rw [checked, bind_ok] at route ⊢
+    cases assigned
+    · simp only [Bool.false_eq_true, ↓reduceIte] at route
+      exact (neverNotNow _ route).elim
+    · simp only [↓reduceIte] at route ⊢
+      obtain ⟨first, shifted, _⟩ := bind_eq_ok_elim route
+      rw [shifted, bind_ok] at route ⊢
+      by_cases invalid : (decide (first = 0#u32) || decide (first = 127#u32)) = true
+      · simp only [invalid, ↓reduceIte] at route
+        exact (neverNotNow _ route).elim
+      · simp only [invalid] at route ⊢
+        exact refuseAfterRoute _ route
+
 private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
@@ -1844,180 +2124,14 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     have hmost4_val : most4.val = c.mtu.val - 20 := hpmax.1
     let boot4 : Bool := rq.initializing && decide (rq.protocol = UDP) && decide (src32 = 0#u32) &&
       decide (dst32 = core.num.U32.MAX)
-    have hhf_v4 : Host.header_for mem s.host rq =
-        ((if ttl = 0#u8 then ok (.Never .Arguments)
-         else do
-           let i ← src32 >>> 24#i32
-           if i = 0#u32 then
-             if boot4 = true then do
-               let i1 ← dst32 >>> 24#i32
-               if (decide (i1 = 0#u32) || decide (i1 = 127#u32)) = true then ok (.Never .Arguments)
-               else do
-                 let hop ← Host.next_hop4_for mem s.host src32 dst32 rq.tos
-                 match hop with
-                 | none => ok (.Never .NoRoute)
-                 | some next_hop =>
-                   if rq.payload > most4 then ok (.Never .TooLarge)
-                   else do
-                     let i2 ← fictionet_interface_datagrams.length v4.HEADER
-                     let i3 ← i2 + rq.payload
-                     ok (.Now ⟨v4.HEADER, ⟨next_hop, i3, rq.tos⟩, 0#usize⟩)
-             else ok (.Never .Arguments)
-           else do
-             let b ← Host.holds4 mem s.host src32
-             if b = true then do
-               let i1 ← dst32 >>> 24#i32
-               if (decide (i1 = 0#u32) || decide (i1 = 127#u32)) = true then ok (.Never .Arguments)
-               else do
-                 let hop ←
-                   match s.host.last4.2 with
-                   | none => Host.next_hop4_for mem s.host src32 dst32 rq.tos
-                   | some nh =>
-                     if s.host.last4.1 = dst32 then do
-                       let a ← fictionet_core.addresses.Address.v4 nh
-                       ok (some a)
-                     else Host.next_hop4_for mem s.host src32 dst32 rq.tos
-                 match hop with
-                 | none => ok (.Never .NoRoute)
-                 | some next_hop =>
-                   if rq.payload > most4 then ok (.Never .TooLarge)
-                   else do
-                     let i2 ← fictionet_interface_datagrams.length v4.HEADER
-                     let i3 ← i2 + rq.payload
-                     ok (.Now ⟨v4.HEADER, ⟨next_hop, i3, rq.tos⟩, 0#usize⟩)
-             else ok (.Never .Arguments)) :
-          Result (fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
-            fictionet_interface_datagrams.SendRefusal)) := by
-      have houter : Host.header_for mem s.host rq =
-          ((if ttl = 0#u8 then ok (.Never .Arguments)
-           else do
-             let source ← lift (core.num.U32.from_be_bytes sa)
-             let destination ← lift (core.num.U32.from_be_bytes da)
-             let i ← source >>> 24#i32
-             if i = 0#u32 then do
-               let b ← initialization4 rq source destination
-               if b = true then do
-                 let i1 ← destination >>> 24#i32
-                 if (decide (i1 = 0#u32) || decide (i1 = 127#u32)) = true then ok (.Never .Arguments)
-                 else do
-                   let (self2, hop) ←
-                     if i = 0#u32 then do
-                       let hop1 ← Host.next_hop4_for mem s.host source destination rq.tos
-                       ok (s.host, hop1)
-                     else
-                       let (i2, o) := s.host.last4
-                       do
-                       let o1 ←
-                         match o with
-                         | none => Host.next_hop4_for mem s.host source destination rq.tos
-                         | some nh =>
-                           if i2 = destination then do
-                             let a ← fictionet_core.addresses.Address.v4 nh
-                             ok (some a)
-                           else Host.next_hop4_for mem s.host source destination rq.tos
-                       ok (s.host, o1)
-                   let (most, _) := self2.payload_max
-                   match hop with
-                   | none => ok (.Never .NoRoute)
-                   | some next_hop =>
-                     if rq.payload > most then ok (.Never .TooLarge)
-                     else do
-                       let i2 ← fictionet_interface_datagrams.length v4.HEADER
-                       let i3 ← i2 + rq.payload
-                       ok (.Now ⟨v4.HEADER, ⟨next_hop, i3, rq.tos⟩, 0#usize⟩)
-               else ok (.Never .Arguments)
-             else do
-               let b ← Host.holds4 mem s.host source
-               if b = true then do
-                 let i1 ← destination >>> 24#i32
-                 if (decide (i1 = 0#u32) || decide (i1 = 127#u32)) = true then ok (.Never .Arguments)
-                 else do
-                   let (self2, hop) ←
-                     if i = 0#u32 then do
-                       let hop1 ← Host.next_hop4_for mem s.host source destination rq.tos
-                       ok (s.host, hop1)
-                     else
-                       let (i2, o) := s.host.last4
-                       do
-                       let o1 ←
-                         match o with
-                         | none => Host.next_hop4_for mem s.host source destination rq.tos
-                         | some nh =>
-                           if i2 = destination then do
-                             let a ← fictionet_core.addresses.Address.v4 nh
-                             ok (some a)
-                           else Host.next_hop4_for mem s.host source destination rq.tos
-                       ok (s.host, o1)
-                   let (most, _) := self2.payload_max
-                   match hop with
-                   | none => ok (.Never .NoRoute)
-                   | some next_hop =>
-                     if rq.payload > most then ok (.Never .TooLarge)
-                     else do
-                       let i2 ← fictionet_interface_datagrams.length v4.HEADER
-                       let i3 ← i2 + rq.payload
-                       ok (.Now ⟨v4.HEADER, ⟨next_hop, i3, rq.tos⟩, 0#usize⟩)
-               else ok (.Never .Arguments)) :
-            Result (fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
-              fictionet_interface_datagrams.SendRefusal)) := by
-        cases hhl : rq.hop_limit with
-        | none =>
-          have httl_c : ttl = s.host.config.hop_limit := by simp [ttl, hhl, hcfg]
-          rw [httl_c]; unfold Host.header_for; rw [hdst_eq, hsrc_eq, hhl]; simp only [bind_ok]; rfl
-        | some h =>
-          have httl_h : ttl = h := by simp [ttl, hhl]
-          rw [httl_h]; unfold Host.header_for; rw [hdst_eq, hsrc_eq, hhl]; simp only [bind_ok]; rfl
-      rw [houter]
-      by_cases ht0 : ttl = 0#u8
-      · simp [ht0]
-      · simp only [ht0, ↓reduceIte, lift, bind_ok]
-        congr 1; funext i
-        by_cases hi0 : i = 0#u32
-        · simp only [hi0, ↓reduceIte]
-          rw [show initialization4 rq src32 dst32 = ok boot4 from rfl, bind_ok]
-          by_cases hinit : boot4 = true
-          · simp only [hinit, ↓reduceIte]
-            congr 1; funext i1
-            by_cases hd0 : (decide (i1 = 0#u32) || decide (i1 = 127#u32)) = true
-            · simp [hd0]
-            · rw [ite_eq_right hd0, ite_eq_right hd0]
-              rcases hpm : s.host.payload_max with ⟨m4, m6⟩
-              cases Host.next_hop4_for mem s.host src32 dst32 rq.tos <;>
-                simp [most4, hpm]
-          · simp [hinit]
-        · simp only [hi0, ↓reduceIte]
-          congr 1; funext b
-          by_cases hb : b = true
-          · simp only [hb, ↓reduceIte]
-            congr 1; funext i1
-            by_cases hd0 : (decide (i1 = 0#u32) || decide (i1 = 127#u32)) = true
-            · simp [hd0]
-            · rw [ite_eq_right hd0, ite_eq_right hd0]
-              rcases hlast : s.host.last4 with ⟨i2, o⟩
-              dsimp only
-              set m := match o with
-                | none => Host.next_hop4_for mem s.host src32 dst32 rq.tos
-                | some nh =>
-                  if i2 = dst32 then do
-                    let a ← fictionet_core.addresses.Address.v4 nh
-                    ok (some a)
-                  else Host.next_hop4_for mem s.host src32 dst32 rq.tos
-              refine Eq.trans (by rfl : _ = ((do
-                let (self2, hop) ← (do let o1 ← m; ok (s.host, o1))
-                let (most, _) := self2.payload_max
-                match hop with
-                | none => ok (.Never .NoRoute)
-                | some next_hop =>
-                  if rq.payload > most then ok (.Never .TooLarge)
-                  else do
-                    let i2 ← fictionet_interface_datagrams.length v4.HEADER
-                    let i3 ← i2 + rq.payload
-                    ok (.Now ⟨v4.HEADER, ⟨next_hop, i3, rq.tos⟩, 0#usize⟩)) :
-                  Result (fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
-                    fictionet_interface_datagrams.SendRefusal))) ?_
-              rcases hpm : s.host.payload_max with ⟨m4, m6⟩
-              cases m <;> simp [most4, hpm]
-          · simp [hb]
+    have hhf_v4 := header_for_v4_run mem s c rq sa da hcfg hsrc_eq hdst_eq
+    dsimp only at hhf_v4
+    simp only [show rq.hop_limit.getD c.hop_limit = ttl from rfl,
+      show s.host.payload_max.1 = most4 from rfl,
+      show core.num.U32.from_be_bytes sa = src32 from rfl,
+      show core.num.U32.from_be_bytes da = dst32 from rfl,
+      show (rq.initializing && decide (rq.protocol = UDP) && decide (src32 = 0#u32) &&
+        decide (dst32 = core.num.U32.MAX)) = boot4 from rfl] at hhf_v4
     by_cases httl0 : ttl = 0#u8
     · have hhf : Host.header_for mem s.host rq = ok (.Never .Arguments) := by
         rw [hhf_v4]; simp only [httl0, ↓reduceIte]
