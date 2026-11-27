@@ -773,6 +773,54 @@ theorem deferred_data_r2_readback {B E : Type} (row : conn.Conn B E)
 
 #print axioms deferred_data_r2_readback
 
+/-- A waiting zero-window probe that has not been answered counts from its
+own logical clock, even before the deferred segment has reached the wire. -/
+theorem deferred_probe_r2_readback {B E : Type} (row : conn.Conn B E)
+    (a : Agreed) (tr : List (Entry Message)) (now : U64) (ms : Nat)
+    (notSyn : row.send.una ≠ row.send.iss) (window : row.send.window = 0#u64)
+    (closedWindow : zeroWindowRegime a (proj tr) = true)
+    (unanswered : row.probe_answered ≠ conn.Answered.Yes)
+    (noReply : probesAnswered a (proj tr) = false)
+    (origin : deferredRtoOrigin a tr = some ⟨row.retrans.una_since.val,
+      UInt32.ofNat row.send.una.val, false, some row.retrans.probe_since.val⟩)
+    (position : earliestRtoPosition a tr = some (UInt32.ofNat row.send.una.val))
+    (finite : row.retrans.probe_since.val < seq.FAR.val)
+    (count : row.retrans.retransmissions.val =
+      min (retransmissionTimeouts a tr (UInt32.ofNat row.send.una.val)) U8.max) :
+    let y := UInt32.ofNat row.send.una.val
+    (rtoExpiryCount row).val = min (retransmissionTimeouts a (tr ++ [.timerExpired now.val]) y) U8.max ∧
+    r2ReachedAtTimeout a tr y now.val (.timeoutsAndElapsed 4 ms) =
+      decide (4 ≤ (rtoExpiryCount row).val ∧ row.retrans.probe_since.val + ms ≤ now.val) := by
+  dsimp only
+  let y := UInt32.ofNat row.send.una.val
+  have actual : rtoExpiryCount row = core.num.U8.saturating_add row.retrans.retransmissions 1#u8 := by
+    apply rtoExpiryCount_of_eligible
+    · simpa [notSyn, window] using finite
+    · exact fun answered => unanswered answered.2.2
+  have qualified : rtoCounts a tr y = true := by
+    simp [rtoCounts, rtoStallSince, rtoProbeSince, closedWindow, noReply, origin, y, Option.filter_some]
+  have afterCount : (rtoExpiryCount row).val =
+      min (retransmissionTimeouts a (tr ++ [.timerExpired now.val]) y) U8.max := by
+    rw [actual]
+    exact due_retransmission_count a tr y now.val _ position qualified count
+  refine ⟨afterCount, ?_⟩
+  have projection := TcpLayerTopTimersTickRfc.proj_snoc_timerExpired tr now.val
+  have dueClock : rtoStallSince a (tr ++ [.timerExpired now.val]) y =
+      some row.retrans.probe_since.val := by
+    simp [rtoStallSince, rtoProbeSince, projection, closedWindow,
+      deferredRtoOrigin_snoc_timer, origin, y, Option.filter_some]
+  change reached a (tr ++ [.timerExpired now.val]) y now.val (.timeoutsAndElapsed 4 ms) = _
+  have reachesCount : (4 ≤ retransmissionTimeouts a (tr ++ [.timerExpired now.val]) y) ↔
+      (4 ≤ (rtoExpiryCount row).val) := by
+    rw [afterCount]
+    have cap : 4 ≤ U8.max := by
+      norm_num [U8.max, UScalar.max, U8.numBits, UScalarTy.numBits]
+    omega
+  simp only [reached, dueClock, Option.any_some, reachesCount]
+  by_cases enough : 4 ≤ (rtoExpiryCount row).val <;> simp [enough]
+
+#print axioms deferred_probe_r2_readback
+
 /-- An unsent local SYN has introduced no ECN marking in any prefix. -/
 private theorem no_ecn_mark_before_first_syn (tr : List (Entry Message))
     (noSyn : ourSyns (proj tr) = []) (i : Nat) :
