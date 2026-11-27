@@ -919,15 +919,19 @@ theorem dname_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
           simp only [uncurry_apply_pair] at h
           obtain ⟨cf1, -, h⟩ := bind_eq_ok h
           split at h
-          · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-            obtain ⟨rfl, rfl, rfl⟩ := h
-            refine ⟨((hm1.trans hm2).trans hm3).trans hm4, fun a l hal => ?_⟩
-            rcases hal with hal | hal
-            · simp only [core.result.Result.Ok.injEq, responder.resolve.Step.Next.injEq] at hal
-              obtain ⟨rfl, rfl⟩ := hal
-              rw [e3] at e3L
-              exact ⟨by omega, by omega⟩
-            · cases hal
+          · split at h
+            · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
+              obtain ⟨rfl, rfl, rfl⟩ := h
+              exact ⟨((hm1.trans hm2).trans hm3).trans hm4, stepIn_done L⟩
+            · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
+              obtain ⟨rfl, rfl, rfl⟩ := h
+              refine ⟨((hm1.trans hm2).trans hm3).trans hm4, fun a l hal => ?_⟩
+              rcases hal with hal | hal
+              · simp only [core.result.Result.Ok.injEq, responder.resolve.Step.Next.injEq] at hal
+                obtain ⟨rfl, rfl⟩ := hal
+                rw [e3] at e3L
+                exact ⟨by omega, by omega⟩
+              · cases hal
           · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
             rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
             obtain ⟨rfl, rfl, rfl⟩ := h

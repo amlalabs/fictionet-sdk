@@ -384,6 +384,70 @@ fn dname_synthesizes_a_cname() {
     assert!(r.aa());
 }
 
+/// e.example. DNAME f.example., and f.example. DNAME a 254-octet name, so
+/// x.f.example.'s substitution is 256 octets.
+fn two_dnames(s: &mut Server<Heap>) {
+    let z = example(s);
+    let long = name(&format!(
+        "{}.{}.{}.{}.example.",
+        "a".repeat(63),
+        "b".repeat(63),
+        "c".repeat(63),
+        "d".repeat(52)
+    ));
+    assert_eq!(long.len(), 254);
+    let e = name("e.example.");
+    s.add_record(z, rec(&e, DNAME, 600, &name("f.example.")))
+        .expect("e DNAME");
+    let f = name("f.example.");
+    s.add_record(z, rec(&f, DNAME, 600, &long))
+        .expect("f DNAME");
+}
+
+/// RFC 1034 section 4.3.2 step 3a follows a CNAME only when the QTYPE is
+/// not CNAME, and a DNAME's synthesized CNAME (RFC 6672 section 3.2) is a
+/// CNAME like any other: for QTYPE CNAME or `*` the answer is the DNAME
+/// and the synthesized CNAME, and the lookup stops there, so the second
+/// DNAME's over-long substitution is never made.
+#[test]
+fn a_synthesized_cname_is_not_followed_for_qtype_cname_or_any() {
+    let mut s = server();
+    two_dnames(&mut s);
+    for qtype in [CNAME, 255] {
+        let r = udp(&mut s, "x.e.example.", qtype);
+        assert_eq!(r.rcode(), 0, "QTYPE {qtype}: NOERROR, not YXDOMAIN");
+        assert!(r.aa());
+        assert_eq!(r.answer.len(), 2, "QTYPE {qtype}: {:?}", r.answer);
+        assert_eq!(r.answer[0].0, "e.example.");
+        assert_eq!(r.answer[0].1, DNAME);
+        assert_eq!(r.answer[1].0, "x.e.example.");
+        assert_eq!(r.answer[1].1, CNAME);
+        assert_eq!(r.answer[1].3, name("x.f.example."));
+    }
+}
+
+/// For any other QTYPE the synthesized CNAME is followed: x.e.example. A
+/// reaches x.f.example., whose substitution is too long (RFC 6672 section
+/// 2.2): YXDOMAIN with both DNAMEs and the first synthesized CNAME.
+#[test]
+fn a_synthesized_cname_is_followed_for_other_qtypes() {
+    let mut s = server();
+    two_dnames(&mut s);
+    let r = udp(&mut s, "x.e.example.", A);
+    assert_eq!(r.rcode(), 6, "YXDOMAIN at the second DNAME");
+    assert!(r.aa());
+    let kinds: Vec<_> = r.answer.iter().map(|a| (a.0.as_str(), a.1)).collect();
+    assert_eq!(
+        kinds,
+        [
+            ("e.example.", DNAME),
+            ("x.e.example.", CNAME),
+            ("f.example.", DNAME)
+        ]
+    );
+    assert_eq!(r.answer[1].3, name("x.f.example."));
+}
+
 #[test]
 fn referral_has_glue() {
     let mut s = server();

@@ -1082,68 +1082,6 @@ theorem absent_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
 
 
 
-/-- `dname` completes the answer only with YXDOMAIN, after the DNAME RR in
-the answer section. -/
-theorem dname_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR}
-    {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hI : Inv MI config held .Answer s rp)
-    (d at_ len : Usize) (hd : d.val < s.records_len.val) {r s' rp'}
-    (h : responder.resolve.Server.dname MI s rp d at_ len = ok (r, s', rp')) :
-    r = .Ok .Done → Fin MI s' rp' := by
-  unfold responder.resolve.Server.dname at h
-  obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨-, hadd1⟩ := add_once_inv MI hlaw hI d hd h1
-  obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
-  split at h
-  swap
-  · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
-    rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl, rfl⟩ := h
-    exact fin_res hr2
-  have I1 := hadd1 (branch_cont hcf)
-  obtain ⟨row, -, h⟩ := bind_eq_ok h
-  obtain ⟨st1, -, h⟩ := bind_eq_ok h
-  obtain ⟨oc, -, h⟩ := bind_eq_ok h
-  obtain ⟨above, -, h⟩ := bind_eq_ok h
-  obtain ⟨i, -, h⟩ := bind_eq_ok h
-  obtain ⟨i1, -, h⟩ := bind_eq_ok h
-  obtain ⟨i2, -, h⟩ := bind_eq_ok h
-  obtain ⟨pre, -, h⟩ := bind_eq_ok h
-  obtain ⟨i3, -, h⟩ := bind_eq_ok h
-  split at h
-  · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl, rfl⟩ := h
-    exact fun _ => fin_answer (I1.head _ _ _)
-  obtain ⟨⟨o2, s2, rp2⟩, h2, h⟩ := bind_eq_ok h
-  simp only [uncurry_apply_pair] at h
-  split at h
-  · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl, rfl⟩ := h
-    exact fun h => by cases h
-  obtain ⟨⟨o3, s3, rp3⟩, h3, h⟩ := bind_eq_ok h
-  simp only [uncurry_apply_pair] at h
-  rcases o3 with _ | a3
-  · simp [core.option.Option.is_none] at h
-    obtain ⟨rfl, rfl, rfl⟩ := h
-    exact fun h => by cases h
-  try simp only [core.option.Option.is_none, Bool.false_eq_true, ↓reduceIte] at h
-  obtain ⟨e4, -, h⟩ := bind_eq_ok h
-  obtain ⟨e5, -, h⟩ := bind_eq_ok h
-  obtain ⟨e6, -, h⟩ := bind_eq_ok h
-  obtain ⟨⟨r4, s4, rp4⟩, h4, h⟩ := bind_eq_ok h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨cf1, hcf1, h⟩ := bind_eq_ok h
-  split at h
-  swap
-  · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
-    rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl, rfl⟩ := h
-    exact fin_res hr2
-  rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, rfl, rfl⟩ := h
-  exact fun h => by cases h
-
 /-- A `one_name` call that completes the answer, from a reply with nothing
 past the answer section, ends in a `Fin` reply. -/
 theorem one_name_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
@@ -1191,7 +1129,8 @@ theorem one_name_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     obtain ⟨m, hmv, hml, hmat⟩ := hn
     obtain ⟨rest, hrest⟩ := drop_of_at (hmat st hst)
     obtain ⟨hj, y, hdl, -, -, hk, -⟩ := dname_above_some MI hlaw hI.good z st at_ m rest hmv hrest d hdab
-    exact dname_fin MI hlaw (hb1 _) d at_ len hdl hdn rfl
+    exact fin_answer ((dname_answer_inv MI hlaw (hb1 _) d at_ len hdl
+      (fun _ => hk) (hn1 _) hdn).1 rfl)
   | absent hfr hst hbz hz hcut hex hne hdab hab =>
     rename_i st best z
     have hzl := ds_zone_lt MI best (best_zone_lt MI hlaw hI.good st at_ _ best hbz) _ _ z hz

@@ -1307,16 +1307,26 @@ theorem dname_ag (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
     rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
     exact ⟨(res_out hr2).1, fun a l hal => absurd hal ((res_out (Q := True) hr2).2 a l)⟩
-  rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, rfl, rfl⟩ := h
-  refine ⟨fun h => (by cases h), fun a l hal => ?_⟩
-  obtain ⟨⟨g4, d4, L4, hb4, hf4, ho4⟩, -⟩ := hstep.2 a l hal
-  obtain ⟨A3, ⟨-, -, L3, hb3, -, -, ha3⟩, hp3⟩ := I3
-  rw [branch_cont hcf1] at h4
-  obtain ⟨hpre, hh4⟩ := push_prefix MI hlaw hb3 _ _ h4 hb4
-  refine ⟨hs1.trans (hh2.trans (hh3.trans hh4)), L4.an, ⟨g4, d4, L4, hb4, hf4, ho4, rfl⟩, ?_⟩
-  rw [← ha3] at hp3
-  exact hp3.trans hpre
+  split at h
+  · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl, rfl⟩ := h
+    refine ⟨fun _ => ?_, fun _ _ impossible => by cases impossible⟩
+    obtain ⟨g4, d4, L4, hb4, hf4, ho4⟩ := hstep.1 rfl
+    obtain ⟨A3, ⟨-, -, L3, hb3, -, -, ha3⟩, hp3⟩ := I3
+    rw [branch_cont hcf1] at h4
+    obtain ⟨hpre, _⟩ := push_prefix MI hlaw hb3 _ _ h4 hb4
+    rw [← ha3] at hp3
+    exact ⟨L4.an, ⟨g4, d4, L4, hb4, hf4, ho4, rfl⟩, hp3.trans hpre⟩
+  · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl, rfl⟩ := h
+    refine ⟨fun h => (by cases h), fun a l hal => ?_⟩
+    obtain ⟨⟨g4, d4, L4, hb4, hf4, ho4⟩, -⟩ := hstep.2 a l hal
+    obtain ⟨A3, ⟨-, -, L3, hb3, -, -, ha3⟩, hp3⟩ := I3
+    rw [branch_cont hcf1] at h4
+    obtain ⟨hpre, hh4⟩ := push_prefix MI hlaw hb3 _ _ h4 hb4
+    refine ⟨hs1.trans (hh2.trans (hh3.trans hh4)), L4.an, ⟨g4, d4, L4, hb4, hf4, ho4, rfl⟩, ?_⟩
+    rw [← ha3] at hp3
+    exact hp3.trans hpre
 
 theorem wildOut_ag {MI : responder.Memory M Z R B O S X} {config : responder.Config} {held : List Dns.RR}
     {z : Usize} {qtype : U16} {src m : Dns.Name} {A0 A : List Dns.RR} {aa0 : Bool}
