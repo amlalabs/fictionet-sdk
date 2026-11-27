@@ -665,15 +665,14 @@ private theorem endpointTraceUntimed_and_noPending_tick
       refine ⟨j, x, m, hjk, by rwa [take_append_le tr suf (by omega)],
         by rwa [take_append_le tr suf (by omega)],
         by rwa [take_append_le tr suf (by omega)], ?_⟩
-      rcases hdisj with ⟨i, s, n, hij, hi, hss, hout, hr, honce⟩ | ⟨hts, i, s, n, hij, hi, hr, htsm⟩
+      rcases hdisj with ⟨i, s, n, hij, hi, hss, hout, hr, honce⟩ | ⟨hts, hticks⟩
       · left
         exact ⟨i, s, n, hij, by rwa [getElem?_append_lt (by omega)],
           by rwa [take_append_le tr suf (by omega)],
           by rwa [take_append_le tr suf (by omega)], hr,
           by rwa [take_append_le tr suf (by omega)]⟩
       · right
-        exact ⟨by rwa [take_append_le tr suf (by omega)],
-          i, s, n, hij, by rwa [getElem?_append_lt (by omega)], hr, htsm⟩
+        exact ⟨by rwa [take_append_le tr suf (by omega)], hticks⟩
     -- RttPerRttOk
     · intro i j s n x m hij _ hi hj hss honce hout hsampling
       have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.2.1 x m)

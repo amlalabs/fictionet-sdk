@@ -2649,13 +2649,20 @@ acknowledgment" (RFC 6298 §3). RFC 9293 §3.8.1: "The RTO MUST be computed acco
 the algorithm in [10], including Karn's algorithm for taking RTT samples
 (MUST-18)."
 
+RFC 7323 §4.1: "The difference between a received TSecr value and the
+current timestamp clock value provides an RTT measurement." Its event
+summary (Appendix D) uses Snd.TSclock - SEG.TSecr, and §5.2 orders timestamp
+values like sequence numbers, within 2^31 in unsigned 32-bit arithmetic.
+
 A measurement R occurs in the immediate reaction burst after an arriving ACK
 of new data (at most once per arriving ACK), and is either:
 - Without Timestamps (Karn): `x.t - s.t` for a newly acknowledged stream
   segment `s` sent once, OR
-- With Timestamps (`tsOkNow = true`, RFC 7323 §4.1): `x.t - s.t` for any
-  earlier sent segment `s` of this end (including a pure ACK whose `TSval`
-  was saved in the peer's `TS.Recent`) whose `TSval` equals `x`'s `TSecr`. -/
+- With Timestamps (`tsOkNow = true`, RFC 7323 §4.1): the arrival's own
+  timestamp sample `x.d.rttSampleTicks`, which `RttmOk` (in `RecvOk`) makes
+  the current timestamp clock less the TSecr of a received TSopt on an ACK
+  that advances SND.UNA, with the echo not after the clock (its age below
+  2^31). The echoed value need not be one this end sent. -/
 def RttSamplesOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ k t r, tr[k]? = some (.rtt t r) →
     ∃ j x m, j < k ∧ lastTrigger (tr.take k) = some (j, .received x m) ∧
@@ -2667,8 +2674,7 @@ def RttSamplesOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
             lt32 y (sndState a (p ++ [.received x])).una = true) ∧
           r = x.t - s.t ∧ sentOnce a (tr.take j) i s) ∨
        (tsOkNow a p = true ∧
-        ∃ i s n, i < j ∧ tr[i]? = some (.sent s n) ∧
-          r = x.t - s.t ∧ ∃ q ∈ x.seg.tsValues, ∃ v ∈ s.seg.tsValues, q.2 = v.1))
+        ∃ ticks, x.d.rttSampleTicks = some ticks ∧ ticks.toNat < 2147483648 ∧ r = ticks.toNat))
 
 /- RFC 6298 §3, verbatim:
 

@@ -162,8 +162,8 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
           (∃ y, occupies s.seg y = true ∧ outstanding (sndState a p) y = true ∧
             lt32 y (sndState a (p ++ [.received x])).una = true) ∧
           r = x.t - s.t ∧ sentOnce a (tr.take j) i s) ∨
-         (tsOkNow a p = true ∧ ∃ i s n, i < j ∧ tr[i]? = some (.sent s n) ∧
-           r = x.t - s.t ∧ ∃ q ∈ x.seg.tsValues, ∃ v ∈ s.seg.tsValues, q.2 = v.1)))
+         (tsOkNow a p = true ∧
+           ∃ ticks, x.d.rttSampleTicks = some ticks ∧ ticks.toNat < 2147483648 ∧ r = ticks.toNat)))
     (hcong_new : ∀ t c, e = .congestion t c → CongestionRecordOk (cfgOf secret) net a tr c)
     (hcong_ca : ∀ t c, e = .congestion t c →
       ∀ i j s n x m, i < j → j < tr.length → tr[i]? = some (.sent s n) → tr[j]? = some (.received x m) →
@@ -319,15 +319,14 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
       · rw [take_snoc_of_le (Nat.le_of_lt hltk)]; exact htrig
       · rw [take_snoc_of_le (Nat.le_of_lt hltk)]; exact hno
       · rw [take_snoc_of_le (by omega)]; exact hacks
-      · rcases hdisj with ⟨i, s, n, hij, hi, hss, hocc, hdt, hok⟩ | ⟨hts, i, s, n, hij, hi, hdt, hech⟩
+      · rcases hdisj with ⟨i, s, n, hij, hi, hss, hocc, hdt, hok⟩ | ⟨hts, hticks⟩
         · left
           refine ⟨i, s, n, hij, by rw [getElem?_snoc_lt (by omega)]; exact hi,
             by rw [take_snoc_of_le (by omega)]; exact hss,
             by rw [take_snoc_of_le (by omega)]; exact hocc,
             hdt, by rw [take_snoc_of_le (by omega)]; exact hok⟩
         · right
-          exact ⟨by rw [take_snoc_of_le (by omega)]; exact hts,
-            i, s, n, hij, by rw [getElem?_snoc_lt (by omega)]; exact hi, hdt, hech⟩
+          exact ⟨by rw [take_snoc_of_le (by omega)]; exact hts, hticks⟩
     · by_cases heqk : k = tr.length
       · subst heqk; simp at hk
         obtain ⟨j, x, m, hjk, htrig, hno, hacks, evidence⟩ := hrtt_new t r hk
@@ -336,15 +335,14 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
         · rw [take_snoc_of_le (Nat.le_refl _), List.take_length]; exact hno
         · rw [take_snoc_of_le (Nat.le_of_lt hjk)]; exact hacks
         · rcases evidence with ⟨i, s, n, hij, hi, hss, hocc, hdt, hso⟩ |
-              ⟨hts, i, s, n, hij, hi, hdt, hech⟩
+              ⟨hts, hticks⟩
           · left
             refine ⟨i, s, n, hij, by rw [getElem?_snoc_lt (by omega)]; exact hi,
               by rw [take_snoc_of_le (by omega)]; exact hss,
               by rw [take_snoc_of_le (Nat.le_of_lt hjk)]; exact hocc,
               hdt, by rw [take_snoc_of_le (Nat.le_of_lt hjk)]; exact hso⟩
           · right
-            exact ⟨by rw [take_snoc_of_le (Nat.le_of_lt hjk)]; exact hts,
-              i, s, n, hij, by rw [getElem?_snoc_lt (by omega)]; exact hi, hdt, hech⟩
+            exact ⟨by rw [take_snoc_of_le (Nat.le_of_lt hjk)]; exact hts, hticks⟩
       · have : (tr ++ [e]).length ≤ k := by simp; omega
         rw [List.getElem?_eq_none this] at hk; cases hk
   -- 10. RttPerRttOk (discharged cleanly via reactionEnd_snoc_reaction_lt!)
