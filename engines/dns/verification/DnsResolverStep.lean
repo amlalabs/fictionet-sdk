@@ -65,9 +65,11 @@ theorem begin_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U
       unfold lookup.begin at hp1
       ok_simp hp1
       obtain ⟨em, edns, -, rfl⟩ := hp1
-      refine ⟨rfl, hn, hq, ?_⟩
-      simp only
-      rw [h.config]
+      refine ⟨rfl, hn, hq, ?_, ?_, fun j => ⟨⟨?_, ?_⟩, fun hj => ⟨?_, ?_⟩⟩⟩
+      · simp only
+        rw [h.config]
+      · simp only; rw [h.config]; simp
+      all_goals simp [recordOf, sendsIn]
     have hrows := take_free_rows _ _ sl hsl
     exact h.rows' rfl rfl (by rw [hrows]; exact rowsOk_set h.rows slot hrow) rfl
   · rw [ok_eq_ok] at h'; subst h'; exact h
@@ -142,6 +144,18 @@ theorem lose_same {S A : Usize} (p : Pending S A) (key now : U64) :
     exact ⟨rfl, rfl, rfl⟩
   · rw [ok_eq_ok] at h; subst h; exact ⟨rfl, rfl, rfl⟩
 
+theorem lose_count {S A : Usize} (p : Pending S A) (key now : U64) :
+    Ok (lookup.lose p key now) (SameCount p) := by
+  intro p' h
+  unfold lookup.lose at h
+  ok_simp h
+  obtain ⟨b, -, h⟩ := h
+  split at h
+  · ok_simp h
+    obtain ⟨i, a, -, rfl⟩ := h
+    exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
+  · rw [ok_eq_ok] at h; subst h; exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
+
 theorem lose_all_loop_rows {L S A P X : Usize} {cfg : Config P X} (key now : U64) :
     ∀ (sl : slots.Slots (Pending S A) L) (at_ : Usize),
       Ok (lookup.lose_all_loop sl key now at_) (fun r => RowsOk cfg sl.rows → RowsOk cfg r.1) := by
@@ -164,7 +178,8 @@ theorem lose_all_loop_rows {L S A P X : Usize} {cfg : Config P X} (key now : U64
         · ok_simp ha
           obtain ⟨p, back, hmut, p1, hp1, rfl⟩ := ha
           obtain ⟨hsl, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
-          exact rowsOk_set hs slot (rowOk_of_same (rowsOk_get hs slot hsl) (lose_same _ _ _ p1 hp1))
+          exact rowsOk_set hs slot (rowOk_of_same (rowsOk_get hs slot hsl) (lose_same _ _ _ p1 hp1)
+            (lose_count _ _ _ p1 hp1))
         · rw [ok_eq_ok] at ha; subst ha; exact hs
       · rw [ok_eq_ok] at ha; subst ha; exact hs
     · rw [ok_eq_ok] at h; subst h; exact hs
@@ -180,7 +195,7 @@ theorem lose_connection_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List
   ok_simp hsl
   obtain ⟨a1, a2, i1, hl, rfl⟩ := hsl
   exact ⟨h.config, h.cfgOk, drop_where_good _ _ _ h.queue q hq,
-    lose_all_loop_rows key s.now _ 0#usize _ hl h.rows, h.draw⟩
+    lose_all_loop_rows key s.now _ 0#usize _ hl h.rows, h.draw, h.dims⟩
 
 theorem abort_connection_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (key : U64) (h : Inv cfg d s) :
@@ -208,9 +223,10 @@ theorem spend_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U
   have hrow := rowsOk_get h.rows slot hsl
   split at h'
   · ok_simp h'
-    obtain ⟨i, -, i1, -, rfl⟩ := h'
+    obtain ⟨i, hi, i1, -, rfl⟩ := h'
     refine h.row slot _ ?_ rfl rfl rfl rfl
-    exact rowOk_of_same hrow ⟨rfl, rfl, rfl⟩
+    have hv := u32_pred hi
+    exact rowOk_of_same hrow ⟨rfl, rfl, rfl⟩ ⟨rfl, rfl, rfl, rfl, by simp only; omega⟩
   · rw [ok_eq_ok] at h'; subst h'
     exact h.row slot _ hrow rfl rfl rfl rfl
 
@@ -244,8 +260,8 @@ theorem reduce_udp_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16
         obtain ⟨_, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
         refine spend_inv _ slot ?_ s' h'
         refine h.row slot _ ?_ rfl rfl rfl rfl
-        obtain ⟨h1, h2, h3, h4⟩ := hrow
-        exact ⟨h1, h2, h3, by simp only; omega⟩
+        obtain ⟨h1, h2, h3, h4, h5⟩ := hrow
+        exact ⟨h1, h2, h3, by simp only; omega, h5⟩
       · rw [ok_eq_ok] at h'; subst h'; exact h
     · rw [ok_eq_ok] at h'; subst h'; exact h
   · rw [ok_eq_ok] at h'; subst h'; exact h
@@ -280,7 +296,7 @@ theorem cancel_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × 
   obtain ⟨-, rfl⟩ := hmk
   have hrows : a = s.lookups.rows := remove_handle_loop_rows handle s.lookups 0#u64 at_ _ hl
   exact ⟨h.config, h.cfgOk, drop_where_good _ _ _ h.queue q hq, by simp only; rw [hrows]; exact h.rows,
-    h.draw⟩
+    h.draw, h.dims⟩
 
 /-! ## A reply -/
 
@@ -294,7 +310,7 @@ theorem restart_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 ×
   have hi1 := clear_queries_inv s slot h s1 hs1
   obtain ⟨hsl, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
   refine hi1.row slot _ ?_ rfl rfl rfl rfl
-  exact rowOk_of_same (rowsOk_get hi1.rows slot hsl) ⟨rfl, rfl, rfl⟩
+  exact rowOk_of_same (rowsOk_get hi1.rows slot hsl) ⟨rfl, rfl, rfl⟩ ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
 
 theorem retry_classic_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (slot : Usize) (h : Inv cfg d s) :
@@ -307,7 +323,7 @@ theorem retry_classic_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (
   obtain ⟨hsl, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
   refine spend_inv _ slot ?_ s' h'
   refine hi1.row slot _ ?_ rfl rfl rfl rfl
-  exact rowOk_of_same (rowsOk_get hi1.rows slot hsl) ⟨rfl, rfl, rfl⟩
+  exact rowOk_of_same (rowsOk_get hi1.rows slot hsl) ⟨rfl, rfl, rfl⟩ ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
 
 theorem retry_tcp_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (slot server : Usize) (h : Inv cfg d s) :
@@ -320,7 +336,7 @@ theorem retry_tcp_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 
   obtain ⟨hsl, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
   refine spend_inv _ slot ?_ s' h'
   refine hi1.row slot _ ?_ rfl rfl rfl rfl
-  exact rowOk_of_same (rowsOk_get hi1.rows slot hsl) ⟨rfl, rfl, rfl⟩
+  exact rowOk_of_same (rowsOk_get hi1.rows slot hsl) ⟨rfl, rfl, rfl⟩ ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
 
 theorem leave_round_same {S A : Usize} (p : Pending S A) (server : Usize) :
     Ok (lookup.leave_round p server) (SameKey p) := by
@@ -334,6 +350,18 @@ theorem leave_round_same {S A : Usize} (p : Pending S A) (server : Usize) :
     exact ⟨rfl, rfl, rfl⟩
   · rw [ok_eq_ok] at h; subst h; exact ⟨rfl, rfl, rfl⟩
 
+theorem leave_round_count {S A : Usize} (p : Pending S A) (server : Usize) :
+    Ok (lookup.leave_round p server) (SameCount p) := by
+  intro p' h
+  unfold lookup.leave_round at h
+  ok_simp h
+  obtain ⟨place, -, h⟩ := h
+  split at h
+  · ok_simp h
+    obtain ⟨a, -, i, -, rfl⟩ := h
+    exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
+  · rw [ok_eq_ok] at h; subst h; exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
+
 theorem remove_server_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (at_ slot server : Usize) (h : Inv cfg d s) :
     Ok (retry.Dns.remove_server s at_ slot server) (Inv cfg d) := by
@@ -346,12 +374,16 @@ theorem remove_server_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (
     obtain ⟨tried, -, row, back, hmut, i, -, i1, -, row1, hrow1, row2, hrow2, h'⟩ := h'
     obtain ⟨hsl, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
     have hk1 := leave_round_same _ server row1 hrow1
+    have hc1 := leave_round_count _ server row1 hrow1
     have hk2 : SameKey row1 row2 := by
       split at hrow2 <;> (rw [ok_eq_ok] at hrow2; subst hrow2; exact ⟨rfl, rfl, rfl⟩)
+    have hc2 : SameCount row1 row2 := by
+      split at hrow2 <;> (rw [ok_eq_ok] at hrow2; subst hrow2; exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩)
     refine spend_inv _ slot ?_ s' h'
     refine h.row slot _ ?_ rfl rfl rfl rfl
     exact rowOk_of_same (rowsOk_get h.rows slot hsl)
       ((SameKey.trans ⟨rfl, rfl, rfl⟩ hk1).trans (hk2.trans ⟨rfl, rfl, rfl⟩))
+      ((SameCount.trans ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩ hc1).trans (hc2.trans ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩))
   · exact finish_inv s at_ _ h no_servers_ok s' h'
 
 theorem consume_attempt_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
@@ -363,7 +395,7 @@ theorem consume_attempt_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List
   obtain ⟨row, back, hmut, i, a, -, rfl⟩ := h'
   obtain ⟨hsl, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
   refine h.row slot _ ?_ rfl rfl rfl rfl
-  exact rowOk_of_same (rowsOk_get h.rows slot hsl) ⟨rfl, rfl, rfl⟩
+  exact rowOk_of_same (rowsOk_get h.rows slot hsl) ⟨rfl, rfl, rfl⟩ ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
 
 theorem server_fault_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (at_ slot server : Usize) (route : Route) (id : U16)
@@ -452,7 +484,7 @@ theorem entropy_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 ×
   split at h'
   · rw [ok_eq_ok] at h'; subst h'
     have h2 := inv_mono hm h
-    refine ⟨h2.config, h2.cfgOk, h2.queue, h2.rows, fun i p hd => ?_⟩
+    refine ⟨h2.config, h2.cfgOk, h2.queue, h2.rows, fun i p hd => ?_, h2.dims⟩
     simp only [Option.some.injEq] at hd
     rw [hd]; exact List.mem_append_right _ (List.mem_singleton_self _)
   · rw [ok_eq_ok] at h'; subst h'; exact inv_mono hm h

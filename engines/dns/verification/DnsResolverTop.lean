@@ -95,7 +95,8 @@ theorem empty_row {S A P X : Usize} (cfg : Config P X) (p : Pending S A)
   unfold lookup.empty at h
   rw [ok_eq_ok] at h
   subst h
-  exact ⟨rfl, nameOk_root, by simp, by simp⟩
+  refine ⟨rfl, nameOk_root, by simp, by simp, by simp, fun j => ⟨⟨?_, ?_⟩, fun hj => ⟨?_, ?_⟩⟩⟩
+  all_goals simp [recordOf, sendsIn]
 
 /-- `Dns::new` establishes the invariant, with no draws yet. -/
 theorem new_inv {L S A C Q P X : Usize} (cfg : Config P X) (s0 : Dns L S A C Q P X)
@@ -121,6 +122,10 @@ theorem new_inv {L S A C Q P X : Usize} (cfg : Config P X) (s0 : Dns L S A C Q P
       decide (UScalar.cast .U64 cfg.work_limit > UScalar.cast .U64 A)) = true
   · simp only [h4, ↓reduceIte] at hnew; exact absurd hnew hnone
   simp only [h4, Bool.false_eq_true, ↓reduceIte] at hnew
+  have hdims : S.val ≤ 64 ∧ cfg.work_limit.val ≤ A.val := by
+    simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at h4
+    obtain ⟨ha, hb⟩ := h4
+    constructor <;> scalar_tac
   by_cases hmin : (decide (cfg.udp_minimum < 2000#u32) ||
       decide (cfg.udp_minimum > 5000#u32)) = true
   · simp only [hmin, ↓reduceIte] at hnew; exact absurd hnew hnone
@@ -168,7 +173,7 @@ theorem new_inv {L S A C Q P X : Usize} (cfg : Config P X) (s0 : Dns L S A C Q P
     ok_simp hsl
     obtain ⟨a1, -, rfl⟩ := hsl
     refine ⟨rfl, ⟨h512, hxc, hsc_le, huc, tables_valid_own cfg htv hsc_le huc⟩, ⟨[], hh, by simp⟩,
-      fun i hi => ?_, fun _ _ h => by cases h⟩
+      fun i hi => ?_, fun _ _ h => (by cases h), hdims⟩
     simp only [Array.repeat_val, List.getElem_replicate]
     exact empty_row cfg p hp
 

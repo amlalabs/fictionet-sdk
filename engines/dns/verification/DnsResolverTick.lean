@@ -64,6 +64,264 @@ theorem record_same {S A : Usize} (p : Pending S A) (server : Usize) (attempt : 
   have hk2 := count_send_same _ server p2 h2
   exact hk1.trans (SameKey.trans ⟨rfl, rfl, rfl⟩ (hk2.trans ⟨rfl, rfl, rfl⟩))
 
+/-! ## The record of transmissions (RFC 1035 7.1) -/
+
+theorem spec_ok {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
+    ∃ v, m = ok v ∧ P v := by
+  cases m <;> simp_all
+
+theorem u32_succ {x z : U32} (h : x + 1#u32 = ok z) : z.val = x.val + 1 := by
+  have := UScalar.add_equiv x 1#u32
+  rw [h] at this
+  simp at this
+  omega
+
+theorem u32_pred {x z : U32} (h : x - 1#u32 = ok z) : z.val + 1 = x.val := by
+  have := UScalar.sub_equiv x 1#u32
+  rw [h] at this
+  simp at this
+  omega
+
+theorem usize_succ {x z : Usize} (h : x + 1#usize = ok z) : z.val = x.val + 1 := by
+  have := UScalar.add_equiv x 1#usize
+  rw [h] at this
+  simp at this
+  omega
+
+/-- `index_usize`, in bounds. -/
+theorem arr_index {α : Type _} {n : Usize} (v : Array α n) (i : Usize) (x : α)
+    (h : Array.index_usize v i = ok x) :
+    ∃ hi : i.val < n.val, x = v.val[i.val]'(by rw [v.property]; exact hi) := by
+  by_cases hs : i.val < n.val
+  · have hl : i.val < v.val.length := by rw [v.property]; exact hs
+    have hidx : Array.index_usize v i = ok (v.val[i.val]'hl) := by
+      simp [Array.index_usize, Slice.index_usize, List.getElem?_eq_getElem hl]
+    rw [hidx, ok_eq_ok] at h
+    exact ⟨hs, h.symm⟩
+  · have hl : ¬ i.val < v.val.length := by rw [v.property]; exact hs
+    have hidx : Array.index_usize v i = fail .arrayOutOfBounds := by
+      simp [Array.index_usize, Slice.index_usize,
+        List.getElem?_eq_none (by omega : v.val.length ≤ i.val)]
+    rw [hidx] at h
+    exact absurd h fail_not_ok
+
+/-- `update`, in bounds. -/
+theorem arr_update {α : Type _} {n : Usize} (v : Array α n) (i : Usize) (x : α) (v' : Array α n)
+    (hi : i.val < n.val) (h : Array.update v i x = ok v') : v'.val = v.val.set i.val x := by
+  obtain ⟨w, hw, hwv⟩ := spec_ok (Array.update_spec v i x (by simpa [v.property] using hi))
+  rw [hw, ok_eq_ok] at h
+  subst h hwv
+  simp [Array.set_val_eq]
+
+theorem take_set_succ {α : Type _} (l : List α) (n : Nat) (x : α) (h : n < l.length) :
+    (l.set n x).take (n + 1) = l.take n ++ [x] := by
+  rw [List.take_add_one, List.getElem?_set_self h, List.take_set, List.set_eq_of_length_le (by simp)]
+  rfl
+
+theorem sendsIn_snoc (es : List Sent) (e : Sent) (j : Nat) (tcp : Bool) :
+    sendsIn (es ++ [e]) j tcp =
+      sendsIn es j tcp + (if e.server.val = j ∧ e.tcp = tcp then 1 else 0) := by
+  unfold sendsIn
+  rw [List.filter_append, List.length_append]
+  by_cases hc : e.server.val = j ∧ e.tcp = tcp
+  · obtain ⟨h1, h2⟩ := hc
+    simp [h1, h2]
+  · simp only [hc, ↓reduceIte]
+    have : (e.server.val == j && e.tcp == tcp) = false := by
+      simp only [Bool.and_eq_false_iff, beq_eq_false_iff_ne, ne_eq]
+      by_cases h1 : e.server.val = j
+      · exact Or.inr (fun h2 => hc ⟨h1, h2⟩)
+      · exact Or.inl h1
+    simp [List.filter_cons, this]
+
+theorem rotate_frame {S A : Usize} (p : Pending S A) (server : Usize) (retry : U32) (all_in : Bool) :
+    Ok (lookup.rotate p server retry all_in) (fun p' => p'.sent = p.sent ∧
+      p'.sent_count = p.sent_count ∧ p'.udp_sends = p.udp_sends ∧ p'.tcp_sends = p.tcp_sends ∧
+      p'.remaining = p.remaining ∧ p'.tcp = p.tcp) := by
+  intro p' h
+  unfold lookup.rotate at h
+  ok_simp h
+  obtain ⟨p1, h1, h⟩ := h
+  have hp1 : p1.sent = p.sent ∧ p1.sent_count = p.sent_count ∧ p1.udp_sends = p.udp_sends ∧
+      p1.tcp_sends = p.tcp_sends ∧ p1.remaining = p.remaining ∧ p1.tcp = p.tcp := by
+    split at h1 <;> (rw [ok_eq_ok] at h1; subst h1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩)
+  obtain ⟨place, -, h⟩ := h
+  split at h
+  · ok_simp h
+    obtain ⟨a, -, i, -, a1, -, i1, -, b, -, h⟩ := h
+    split at h <;> (rw [ok_eq_ok] at h; subst h; exact hp1)
+  · ok_simp h
+    obtain ⟨b, -, h⟩ := h
+    split at h <;> (rw [ok_eq_ok] at h; subst h; exact hp1)
+
+/-- `count_send`: one more send to `server` on the row's transport. -/
+theorem count_send_spec {S A : Usize} (p : Pending S A) (server : Usize) (hs : server.val < S.val)
+    (p' : Pending S A) (h : lookup.count_send p server = ok p') :
+    p'.sent = p.sent ∧ p'.sent_count = p.sent_count ∧ p'.remaining = p.remaining ∧
+      p'.tcp = p.tcp ∧ ∀ j (hj : j < S.val),
+        (p'.udp_sends.val[j]'(by rw [p'.udp_sends.property]; exact hj)).val =
+          (p.udp_sends.val[j]'(by rw [p.udp_sends.property]; exact hj)).val +
+            (if j = server.val ∧ p.tcp = false then 1 else 0) ∧
+        (p'.tcp_sends.val[j]'(by rw [p'.tcp_sends.property]; exact hj)).val =
+          (p.tcp_sends.val[j]'(by rw [p.tcp_sends.property]; exact hj)).val +
+            (if j = server.val ∧ p.tcp = true then 1 else 0) := by
+  unfold lookup.count_send at h
+  have hsS : server < S := (UScalar.lt_equiv _ _).mpr hs
+  simp only [hsS, ↓reduceIte] at h
+  cases ht : p.tcp with
+  | true =>
+    rw [ht] at h
+    simp only [↓reduceIte] at h
+    ok_simp h
+    obtain ⟨i, hi, i1, hi1, a, ha, rfl⟩ := h
+    obtain ⟨_, hieq⟩ := arr_index _ _ _ hi
+    have hv := u32_succ hi1
+    rw [hieq] at hv
+    have hav := arr_update _ _ _ _ hs ha
+    refine ⟨rfl, rfl, rfl, rfl, fun j hj => ⟨by simp, ?_⟩⟩
+    simp only [hav]
+    by_cases hjs : j = server.val
+    · subst hjs; simp [hv]
+    · rw [List.getElem_set_ne (Ne.symm hjs)]; simp [hjs]
+  | false =>
+    rw [ht] at h
+    simp only [Bool.false_eq_true, ↓reduceIte] at h
+    ok_simp h
+    obtain ⟨i, hi, i1, hi1, a, ha, rfl⟩ := h
+    obtain ⟨_, hieq⟩ := arr_index _ _ _ hi
+    have hv := u32_succ hi1
+    rw [hieq] at hv
+    have hav := arr_update _ _ _ _ hs ha
+    refine ⟨rfl, rfl, rfl, rfl, fun j hj => ⟨?_, by simp⟩⟩
+    simp only [hav]
+    by_cases hjs : j = server.val
+    · subst hjs; simp [hv]
+    · rw [List.getElem_set_ne (Ne.symm hjs)]; simp [hjs]
+
+/-- A server `is_next` picks has had fewer than `retry_limit` sends on the
+row's transport (`lookup::eligible`). -/
+theorem is_next_elig {S A : Usize} (p : Pending S A) (server : Usize) (retry : U32) (all_in : Bool)
+    (h : lookup.is_next p server retry all_in = ok true) (hs : server.val < S.val) :
+    (if p.tcp then (p.tcp_sends.val[server.val]'(by rw [p.tcp_sends.property]; exact hs)).val
+      else (p.udp_sends.val[server.val]'(by rw [p.udp_sends.property]; exact hs)).val) <
+      retry.val := by
+  unfold lookup.is_next at h
+  ok_simp h
+  obtain ⟨b, hb, h⟩ := h
+  cases b with
+  | false => simp at h
+  | true =>
+    unfold lookup.eligible at hb
+    ok_simp hb
+    obtain ⟨b1, -, hb⟩ := hb
+    cases b1 with
+    | true => simp at hb
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at hb
+      ok_simp hb
+      obtain ⟨i, hi, hb⟩ := hb
+      have hlt : i < retry := by simpa using hb
+      have hlt' : i.val < retry.val := (UScalar.lt_equiv _ _).mp hlt
+      unfold lookup.sends at hi
+      have hge : ¬ server >= S := by
+        intro hg; have := (UScalar.le_equiv _ _).mp hg; omega
+      simp only [hge, ↓reduceIte] at hi
+      cases ht : p.tcp with
+      | true =>
+        rw [ht] at hi
+        simp only [↓reduceIte] at hi
+        obtain ⟨_, hieq⟩ := arr_index _ _ _ hi
+        rw [hieq] at hlt'
+        simpa using hlt'
+      | false =>
+        rw [ht] at hi
+        simp only [Bool.false_eq_true, ↓reduceIte] at hi
+        obtain ⟨_, hieq⟩ := arr_index _ _ _ hi
+        rw [hieq] at hlt'
+        simpa using hlt'
+
+/-- RFC 1035 7.1: `record` of a send to an eligible server keeps the row's
+`RowOk`: one more entry in its record, one less unit of work, and the
+counter of that server and transport one higher and still within
+`retry_limit`. -/
+theorem record_rowOk {S A P X : Usize} {cfg : Config P X} (p : Pending S A) (server : Usize)
+    (attempt : Attempt) (delay : U64) (retry : U32) (all_in : Bool) (hrow : RowOk cfg p)
+    (hS : S.val ≤ 64) (hA : cfg.work_limit.val ≤ A.val) (hs : server.val < S.val)
+    (helig : (if p.tcp then (p.tcp_sends.val[server.val]'(by rw [p.tcp_sends.property]; exact hs)).val
+      else (p.udp_sends.val[server.val]'(by rw [p.udp_sends.property]; exact hs)).val) <
+      cfg.retry_limit.val) :
+    Ok (lookup.record p server attempt delay retry all_in) (RowOk cfg) := by
+  intro p' h
+  have hk := record_same p server attempt delay retry all_in p' h
+  unfold lookup.record at h
+  ok_simp h
+  obtain ⟨p1, h1, a, i, -, a1, i1, hsent, p2, h2, b, -, i2, -, i3, hi3, hfin⟩ := h
+  have e1 : p'.sent = p2.sent := by rw [← hfin]
+  have e2 : p'.sent_count = p2.sent_count := by rw [← hfin]
+  have e3 : p'.udp_sends = p2.udp_sends := by rw [← hfin]
+  have e4 : p'.tcp_sends = p2.tcp_sends := by rw [← hfin]
+  have e5 : p'.remaining = i3 := by rw [← hfin]
+  obtain ⟨hs1, hsc1, hu1, ht1, hr1, htcp1⟩ := rotate_frame p server retry all_in p1 h1
+  obtain ⟨hs2, hsc2, hr2, htcp2, hcnt2⟩ := count_send_spec _ server hs p2 h2
+  simp only at hs2 hsc2 hr2 htcp2 hcnt2
+  obtain ⟨hcur, hnm, hqt, hud, hw, hj⟩ := hrow
+  have hrem : i3.val + 1 = p.remaining.val := by rw [u32_pred hi3, hr2, hr1]
+  have hlt : p1.sent_count.val < A.val := by rw [hsc1]; omega
+  have hltA : p1.sent_count < A := (UScalar.lt_equiv _ _).mpr hlt
+  simp only [hltA, ↓reduceIte] at hsent
+  ok_simp hsent
+  obtain ⟨i4, hcast, a2, hupd, i5, hadd, hsent⟩ := hsent
+  simp only [Prod.mk.injEq] at hsent
+  obtain ⟨rfl, rfl⟩ := hsent
+  have hcast' : i4.val = server.val := by
+    simp only [lift, ok_eq_ok] at hcast
+    subst hcast
+    simp only [UScalar.cast_val_eq]
+    apply Nat.mod_eq_of_lt
+    show server.val < 2 ^ 8
+    omega
+  have hlen : p1.sent_count.val < p1.sent.val.length := by rw [p1.sent.property]; exact hlt
+  have hav := arr_update _ _ _ _ hlt hupd
+  have hsc := usize_succ hadd
+  have hrec : recordOf p' = recordOf p ++ [({ server := i4, tcp := p.tcp } : Sent)] := by
+    unfold recordOf
+    rw [e1, e2, hs2, hsc2, hav, hsc, ← htcp1, take_set_succ _ _ _ hlen, hs1, hsc1]
+  obtain ⟨hq, hc, hu⟩ := hk
+  refine ⟨by rw [hc, hq, hcur], by rw [hq]; exact hnm, by rw [hq]; exact hqt, by rw [hu]; exact hud,
+    ?_, fun j => ?_⟩
+  · rw [e2, e5, hsc2, hsc, hsc1]
+    omega
+  · rw [hrec, sendsIn_snoc, sendsIn_snoc]
+    simp only [hcast']
+    have hjj := hj j
+    refine ⟨⟨?_, ?_⟩, fun hjS => ?_⟩
+    · by_cases hc1 : server.val = j ∧ p.tcp = false
+      · obtain ⟨rfl, htf⟩ := hc1
+        have := ((hj server.val).2 hs).1
+        simp only [htf, Bool.false_eq_true, ↓reduceIte] at helig
+        simp only [htf, and_self, ↓reduceIte]
+        omega
+      · simp only [hc1, ↓reduceIte]; exact hjj.1.1
+    · by_cases hc1 : server.val = j ∧ p.tcp = true
+      · obtain ⟨rfl, htf⟩ := hc1
+        have := ((hj server.val).2 hs).2
+        simp only [htf, ↓reduceIte] at helig
+        simp only [htf, and_self, ↓reduceIte]
+        omega
+      · simp only [hc1, ↓reduceIte]; exact hjj.1.2
+    · obtain ⟨c1, c2⟩ := hjj.2 hjS
+      obtain ⟨d1, d2⟩ := hcnt2 j hjS
+      simp only [e3, e4, d1, d2, hu1, ht1, htcp1, c1, c2]
+      refine ⟨?_, ?_⟩
+      · by_cases hjs : j = server.val
+        · subst hjs; simp
+        · have : ¬ server.val = j := fun h => hjs h.symm
+          simp [hjs, this]
+      · by_cases hjs : j = server.val
+        · subst hjs; simp
+        · have : ¬ server.val = j := fun h => hjs h.symm
+          simp [hjs, this]
+
 /-! ## Finishing a lookup -/
 
 theorem clear_queries_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
@@ -252,7 +510,9 @@ theorem question_ok {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 ×
 
 theorem send_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (slot server : Usize) (route : Route) (id : U16) (delay : U64)
-    (all_in : Bool) (h : Inv cfg d s)
+    (all_in : Bool) (h : Inv cfg d s) (hsrv : server.val < S.val)
+    (hnext : ∀ p, Array.index_usize s.lookups.rows slot = ok p →
+      ∃ ai, lookup.is_next p server s.config.retry_limit ai = ok true)
     (hdraw : ∃ port, (id, port) ∈ d ∧ ∀ loc rem, route = .Udp loc rem → loc.port = port)
     (hudp : ∀ loc rem, route = .Udp loc rem →
       Dns.QueryPortRange (portFin loc.port) ∧ portFin loc.port ∉ excludedOf cfg ∧
@@ -267,13 +527,16 @@ theorem send_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U1
     obtain ⟨hs, rfl⟩ := rows_index _ _ _ hp
     obtain ⟨_, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
     have hrow := rowsOk_get h.rows slot hs
-    have hrow2 := rowOk_of_same hrow (record_same _ _ _ _ _ _ p2 hrec)
+    obtain ⟨ai, hnx⟩ := hnext _ hp
+    have helig := is_next_elig _ server _ ai hnx hsrv
+    rw [h.config] at helig
+    have hrow2 := record_rowOk _ server _ _ _ _ hrow h.dims.1 h.dims.2 hsrv helig p2 hrec
     have hinv0 : Inv cfg d ({ s with client_credits := i, lookups := { s.lookups with
         rows := s.lookups.rows.set slot p2 } } : Dns L S A C Q P X) :=
       h.row slot p2 hrow2 rfl rfl rfl rfl
     have hs1 := touch_inv _ route hinv0 s1 htouch
     have hs1' : Inv cfg d { s1 with draw := none } :=
-      ⟨hs1.config, hs1.cfgOk, hs1.queue, hs1.rows, fun _ _ h => by cases h⟩
+      ⟨hs1.config, hs1.cfgOk, hs1.queue, hs1.rows, (fun _ _ h => by cases h), hs1.dims⟩
     obtain ⟨hqn, hqt⟩ := question_ok _ i1 hs1' question hq
     refine enqueue_inv _ _ hs1' ?_ s' h'
     refine ⟨hqn, hqt, ?_, hdraw, hudp⟩
@@ -281,7 +544,7 @@ theorem send_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U1
     split at hopt
     · rw [ok_eq_ok] at hopt; subst hopt
       simp only [Option.some.injEq] at hsz; subst hsz
-      exact hrow.2.2.2
+      exact hrow.2.2.2.1
     · rw [ok_eq_ok] at hopt; subst hopt; cases hsz
   · rw [ok_eq_ok] at h'; subst h'; exact h
 
@@ -421,6 +684,150 @@ theorem udp_route_src {L S A C Q P X : Usize} (self : Dns L S A C Q P X) (slot :
         0#usize r h
   · rw [ok_eq_ok] at h; subst h; intro srv route hr; cases hr
 
+theorem udp_route_loop_next {L S A C Q P X : Usize} (i : U64) (i1 i2 : Usize) (i3 : U64)
+    (o : Option (U16 × U16)) (o1 : Option U64) (q : fictionet_core.queue.Queue Queued Q)
+    (i4 : U32) (i5 : U64) (i6 : U32) (i7 : U16) (i8 i9 retry : U32) (i10 i11 : U64)
+    (a : Array Endpoint P) (i12 : Usize) (a1 : Array U16 X) (i13 : Usize) (a2 : Array Address P)
+    (i14 : Usize) (a3 : Array (Pending S A) L) (a4 : Array U16 L) (i15 : Usize)
+    (s : slots.Slots Rtt 1024#usize) (a5 : Array Connection C) (a6 : Array Open C) (slot : Usize)
+    (all_in : Bool) (id port : U16) (retry1 : U32) (count : Usize) :
+    ∀ server, Ok (tick.Dns.udp_route_loop i i1 i2 i3 o o1 q i4 i5 i6 i7 i8 i9 retry i10 i11 a i12
+      a1 i13 a2 i14 a3 a4 i15 s a5 a6 slot all_in id port retry1 count server)
+      (fun r => ∀ srv route, r = some (srv, route) → srv.val < count.val ∧
+        ∀ p, Array.index_usize a3 slot = ok p → lookup.is_next p srv retry1 all_in = ok true) := by
+  apply tick.Dns.udp_route_loop.fixpoint_induct i i1 i2 i3 o o1 q i4 i5 i6 i7 i8 i9 retry i10 i11
+    a i12 a1 i13 a2 i14 a3 a4 i15 s a5 a6 slot all_in id port retry1 count
+    (motive := fun f => ∀ server, Ok (f server)
+      (fun r => ∀ srv route, r = some (srv, route) → srv.val < count.val ∧
+        ∀ p, Array.index_usize a3 slot = ok p → lookup.is_next p srv retry1 all_in = ok true))
+  · exact Ok.admissible1 (fun _ r => ∀ srv route, r = some (srv, route) → srv.val < count.val ∧
+        ∀ p, Array.index_usize a3 slot = ok p → lookup.is_next p srv retry1 all_in = ok true)
+  · intro f ih server r h
+    dsimp only at h
+    split at h
+    · rename_i hlt
+      ok_simp h
+      obtain ⟨p, hp, b, hb, h⟩ := h
+      cases b with
+      | true =>
+        simp only [↓reduceIte] at h
+        ok_simp h
+        obtain ⟨o2, -, h⟩ := h
+        split at h
+        · ok_simp h
+          obtain ⟨s1, -, h⟩ := h
+          exact ih s1 r h
+        · rw [ok_eq_ok] at h; subst h
+          intro srv route hr
+          simp only [Option.some.injEq, Prod.mk.injEq] at hr
+          obtain ⟨rfl, -⟩ := hr
+          refine ⟨(UScalar.lt_equiv _ _).mp hlt, fun p' hp' => ?_⟩
+          rw [hp, ok_eq_ok] at hp'
+          subst hp'
+          exact hb
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at h
+        ok_simp h
+        obtain ⟨s1, -, h⟩ := h
+        exact ih s1 r h
+    · rw [ok_eq_ok] at h; subst h; intro srv route hr; cases hr
+
+theorem server_count_le {S : Usize} (l : Lookup S) (c : Usize) (h : lookup.server_count l = ok c) :
+    c.val ≤ S.val := by
+  unfold lookup.server_count at h
+  split at h <;> (rw [ok_eq_ok] at h; subst h; scalar_tac)
+
+/-- `udp_route` picks a server of the table that `is_next`. -/
+theorem udp_route_next {L S A C Q P X : Usize} (self : Dns L S A C Q P X) (slot : Usize)
+    (all_in : Bool) (id port : U16) :
+    Ok (tick.Dns.udp_route self slot all_in id port)
+      (fun r => ∀ srv route, r = some (srv, route) → srv.val < S.val ∧
+        ∀ p, Array.index_usize self.lookups.rows slot = ok p →
+          lookup.is_next p srv self.config.retry_limit all_in = ok true) := by
+  intro r h
+  unfold tick.Dns.udp_route at h
+  ok_simp h
+  obtain ⟨b, -, h⟩ := h
+  split at h
+  · ok_simp h
+    obtain ⟨b1, -, h⟩ := h
+    split at h
+    · rw [ok_eq_ok] at h; subst h; intro srv route hr; cases hr
+    · ok_simp h
+      obtain ⟨p, -, count, hcount, h⟩ := h
+      have hc := server_count_le _ _ hcount
+      intro srv route hr
+      obtain ⟨h1, h2⟩ := udp_route_loop_next _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+        _ _ _ _ _ _ _ _ 0#usize r h srv route hr
+      exact ⟨by omega, h2⟩
+  · rw [ok_eq_ok] at h; subst h; intro srv route hr; cases hr
+
+theorem tcp_route_loop_next {L S A C Q P X : Usize} (i : U64) (i1 i2 : Usize) (i3 : U64)
+    (o : Option (U16 × U16)) (o1 : Option U64) (q : fictionet_core.queue.Queue Queued Q)
+    (i4 : U32) (i5 : U64) (i6 : U32) (i7 : U16) (i8 i9 retry : U32) (i10 i11 : U64)
+    (a : Array Endpoint P) (i12 : Usize) (a1 : Array U16 X) (i13 : Usize) (a2 : Array Address P)
+    (i14 : Usize) (a3 : Array (Pending S A) L) (a4 : Array U16 L) (i15 : Usize)
+    (s : slots.Slots Rtt 1024#usize) (a5 : Array Connection C) (a6 : Array Open C) (slot : Usize)
+    (all_in : Bool) (id : U16) (retry1 : U32) (count : Usize) :
+    ∀ server, Ok (tick.Dns.tcp_route_loop i i1 i2 i3 o o1 q i4 i5 i6 i7 i8 i9 retry i10 i11 a i12
+      a1 i13 a2 i14 a3 a4 i15 s a5 a6 slot all_in id retry1 count server)
+      (fun r => ∀ srv key, r = some (srv, key) → srv.val < S.val ∧
+        ∀ p, Array.index_usize a3 slot = ok p → lookup.is_next p srv retry1 all_in = ok true) := by
+  apply tick.Dns.tcp_route_loop.fixpoint_induct i i1 i2 i3 o o1 q i4 i5 i6 i7 i8 i9 retry i10 i11
+    a i12 a1 i13 a2 i14 a3 a4 i15 s a5 a6 slot all_in id retry1 count
+    (motive := fun f => ∀ server, Ok (f server)
+      (fun r => ∀ srv key, r = some (srv, key) → srv.val < S.val ∧
+        ∀ p, Array.index_usize a3 slot = ok p → lookup.is_next p srv retry1 all_in = ok true))
+  · exact Ok.admissible1 (fun _ r => ∀ srv key, r = some (srv, key) → srv.val < S.val ∧
+        ∀ p, Array.index_usize a3 slot = ok p → lookup.is_next p srv retry1 all_in = ok true)
+  · intro f ih server r h
+    dsimp only at h
+    split at h
+    · split at h
+      · rename_i hlt
+        ok_simp h
+        obtain ⟨p, hp, b, hb, h⟩ := h
+        cases b with
+        | true =>
+          simp only [↓reduceIte] at h
+          ok_simp h
+          obtain ⟨e, -, o2, -, h⟩ := h
+          split at h
+          · ok_simp h
+            obtain ⟨s1, -, h⟩ := h
+            exact ih s1 r h
+          · rw [ok_eq_ok] at h; subst h
+            intro srv key hr
+            simp only [Option.some.injEq, Prod.mk.injEq] at hr
+            obtain ⟨rfl, -⟩ := hr
+            refine ⟨(UScalar.lt_equiv _ _).mp hlt, fun p' hp' => ?_⟩
+            rw [hp, ok_eq_ok] at hp'
+            subst hp'
+            exact hb
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte] at h
+          ok_simp h
+          obtain ⟨s1, -, h⟩ := h
+          exact ih s1 r h
+      · ok_simp h
+        obtain ⟨s1, -, h⟩ := h
+        exact ih s1 r h
+    · rw [ok_eq_ok] at h; subst h; intro srv key hr; cases hr
+
+/-- `tcp_route` picks a server of the table that `is_next`. -/
+theorem tcp_route_next {L S A C Q P X : Usize} (self : Dns L S A C Q P X) (slot : Usize)
+    (all_in : Bool) (id : U16) :
+    Ok (tick.Dns.tcp_route self slot all_in id)
+      (fun r => ∀ srv key, r = some (srv, key) → srv.val < S.val ∧
+        ∀ p, Array.index_usize self.lookups.rows slot = ok p →
+          lookup.is_next p srv self.config.retry_limit all_in = ok true) := by
+  intro r h
+  unfold tick.Dns.tcp_route at h
+  ok_simp h
+  obtain ⟨p, -, count, -, h⟩ := h
+  exact tcp_route_loop_next _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+    0#usize r h
+
 /-- What `udp_route` chose meets `send_inv`'s UDP premises. -/
 theorem udp_route_ok {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (slot : Usize) (hslot : slot.val < L.val) (all_in : Bool)
@@ -466,14 +873,16 @@ theorem service_udp_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U1
       obtain ⟨o, ho, h'⟩ := h'
       split at h'
       · rw [ok_eq_ok] at h'; subst h'
-        exact ⟨h.config, h.cfgOk, h.queue, h.rows, fun _ _ h => by cases h⟩
+        exact ⟨h.config, h.cfgOk, h.queue, h.rows, (fun _ _ h => by cases h), h.dims⟩
       · rename_i pr2
         obtain ⟨srv, route⟩ := pr2
         ok_simp h'
         obtain ⟨delay, -, s1, hs1, rfl⟩ := h'
         obtain ⟨hdr, hudp⟩ := udp_route_ok s slot hs all_in id port h (h.draw id port hdraw) srv
           route ho
-        exact send_inv s slot srv route id delay all_in h hdr hudp s1 hs1
+        obtain ⟨hsrv, hnx⟩ := udp_route_next s slot all_in id port _ ho srv route rfl
+        exact send_inv s slot srv route id delay all_in h hsrv (fun p hp => ⟨all_in, hnx p hp⟩)
+          hdr hudp s1 hs1
   · ok_simp h'
     obtain ⟨s1, hs1, rfl⟩ := h'
     exact finish_inv s at_ _ h exhausted_ok s1 hs1
@@ -484,7 +893,7 @@ theorem start_open_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16
   intro s' h'
   unfold tick.Dns.start_open at h'
   ok_simp h'
-  obtain ⟨i, c, a, hica, p, hp, i1, -, p1, back, hmut, i2, -, h'⟩ := h'
+  obtain ⟨i, c, a, hica, p, hp, i1, hi1, p1, back, hmut, i2, -, h'⟩ := h'
   have hc : c = s.config := by
     split at hica
     · ok_simp hica
@@ -499,7 +908,8 @@ theorem start_open_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16
   have hrow := rowsOk_get h.rows slot hs
   refine enqueue_inv _ (Queued.Connect loc remote) ?_ trivial s' h'
   refine h.row slot _ ?_ rfl rfl rfl rfl
-  exact rowOk_of_same hrow ⟨rfl, rfl, rfl⟩
+  have hv := u32_pred hi1
+  exact rowOk_of_same hrow ⟨rfl, rfl, rfl⟩ ⟨rfl, rfl, rfl, rfl, by simp only; omega⟩
 
 theorem service_tcp_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (at_ slot : Usize) (all_in : Bool) (h : Inv cfg d s) :
@@ -514,15 +924,17 @@ theorem service_tcp_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U1
     · rename_i pr hdraw
       obtain ⟨id, port⟩ := pr
       ok_simp h'
-      obtain ⟨o, -, h'⟩ := h'
+      obtain ⟨o, ho, h'⟩ := h'
       split at h'
       · rw [ok_eq_ok] at h'; subst h'
-        exact ⟨h.config, h.cfgOk, h.queue, h.rows, fun _ _ h => by cases h⟩
+        exact ⟨h.config, h.cfgOk, h.queue, h.rows, (fun _ _ h => by cases h), h.dims⟩
       · rename_i pr2
         obtain ⟨srv, key⟩ := pr2
         ok_simp h'
         obtain ⟨s1, hs1, rfl⟩ := h'
-        refine send_inv s slot srv (Route.Tcp key) id _ all_in h
+        obtain ⟨hsrv, hnx⟩ := tcp_route_next s slot all_in id _ ho srv key rfl
+        refine send_inv s slot srv (Route.Tcp key) id _ all_in h hsrv
+          (fun p hp => ⟨all_in, hnx p hp⟩)
           ⟨port, h.draw id port hdraw, fun _ _ he => by cases he⟩ (fun _ _ he => by cases he) s1 hs1
   · ok_simp h'
     obtain ⟨p, -, choice, -, h'⟩ := h'

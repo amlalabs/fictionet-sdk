@@ -93,3 +93,6 @@ package engineDns where
 -- RFC 5452 9.1 over every run: every UDP reply the resolver takes up matches
 -- the standard query of a transmission its lookup recorded.
 @[default_target] lean_lib DnsResolverReplies
+-- RFC 1035 7.1 over every run: every lookup's record of transmissions stays
+-- within work_limit in all and retry_limit per server and transport.
+@[default_target] lean_lib DnsResolverLimits
