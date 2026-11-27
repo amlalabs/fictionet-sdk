@@ -28,6 +28,7 @@ public import FictionetLayerIp.Groups.v4_broadcast_of
 public import FictionetLayerIp.Groups.reasm_Reassembly_recount_loop
 public import FictionetLayerIp.Groups.reasm_same_key
 public import FictionetLayerIp.Groups.v4_taken
+public import FictionetLayerIp.Groups.v4_fragmentation_needed_loop
 public import FictionetLayerIp.Groups.v4_Arrived
 public import FictionetLayerIp.Groups.v4_datagram
 public import FictionetLayerIp.Groups.reasm_ecn_of
@@ -41,7 +42,6 @@ public import FictionetLayerIp.Groups.reasm_Reassembly_keep_headers
 public import FictionetLayerIp.Groups.reasm_Overlaps
 public import FictionetLayerIp.Groups.reasm_Placed
 public import FictionetLayerIp.Groups.v4_reply_target_forbidden_loop
-public import FictionetLayerIp.Groups.v4_fragmentation_needed_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
