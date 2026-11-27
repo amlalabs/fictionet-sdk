@@ -1068,3 +1068,6 @@ lean_lib TcpLayerTopTimersTickRecordInputs
 
 @[default_target]
 lean_lib TcpLayerTopDataArriveQuiet
+
+@[default_target]
+lean_lib TcpLayerTopTimersPrepareCompose
