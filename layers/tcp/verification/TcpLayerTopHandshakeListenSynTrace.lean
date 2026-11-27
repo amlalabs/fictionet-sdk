@@ -1839,31 +1839,13 @@ private theorem agree_full_spec {B E : Type}
     c'.agreed.receive_shift =
       conn.Scaling.casesOn (motive := fun _ => U8) c'.agreed.scaling 0#u8 receive_shift := by
   unfold arrive.Conn.agree at h
-  obtain ⟨⟨n, v6⟩, hv6, h⟩ := bind_ok_inv h
-  have hv6_eq : n = c.ends.network ∧
-      v6 = (match c.ends.network with | .V4 _ _ => false | .V6 _ _ => true) := by
-    cases hnet : c.ends.network <;> rw [hnet] at hv6 <;>
-      exact ⟨(Prod.mk.inj (ok_inj hv6)).1.symm, (Prod.mk.inj (ok_inj hv6)).2.symm⟩
-  obtain ⟨rfl, hv6_def⟩ := hv6_eq
-  obtain ⟨⟨d, o⟩, hdo, h⟩ := bind_ok_inv h
-  have hdo_eq : d = (if v6 then conn.DEFAULT_MSS_V6 else conn.DEFAULT_MSS_V4) ∧
-      o = (if v6 then conn.MSS_V6 else conn.MSS_V4) := by
-    cases hv : v6 <;> rw [hv] at hdo <;>
-      exact ⟨(Prod.mk.inj (ok_inj hdo)).1.symm, (Prod.mk.inj (ok_inj hdo)).2.symm⟩
-  obtain ⟨rfl, rfl⟩ := hdo_eq
-  obtain ⟨peer, hpeer, h⟩ := bind_ok_inv h
-  have hpeer_val : peer.val = optPeerMss c.ends.network mss := by
-    revert hpeer
-    cases mss with
-    | none =>
-      intro hpeer
-      rw [← ok_inj hpeer, hv6_def]
-      cases c.ends.network <;> simp [optPeerMss, conn.DEFAULT_MSS_V4, conn.DEFAULT_MSS_V6]
-    | some m =>
-      intro hpeer
-      rw [← ok_inj hpeer, UScalar.cast_val_eq]
-      simp only [optPeerMss]
-      exact Nat.mod_eq_of_lt (by simp [UScalarTy.numBits]; have := m.hBounds; scalar_tac)
+  obtain ⟨ours, receiveMss, h⟩ := bind_ok_inv h
+  have oursVal : ours.val = netMaxMss c.ends.network := by
+    unfold arrive.Conn.receive_mss at receiveMss
+    cases network : c.incarnation.ends.network <;>
+      simp only [network, bind_ok, Bool.false_eq_true, ↓reduceIte] at receiveMss <;>
+      obtain rfl := Result.ok_injective receiveMss <;>
+      simp [netMaxMss, conn.MSS_V4, conn.MSS_V6]
   obtain ⟨⟨ss, rs, sc⟩, hws, h⟩ := bind_ok_inv h
   have hrs_le : rs.val ≤ 14 ∧ (sc = conn.Scaling.On ↔ ws.isSome = true) ∧
       rs = conn.Scaling.casesOn (motive := fun _ => U8) sc 0#u8 receive_shift := by
@@ -1883,83 +1865,84 @@ private theorem agree_full_spec {B E : Type}
       cases shiftEq
       cases scalingEq
       exact ⟨hsh, by simp, rfl⟩
-  obtain ⟨⟨ts_rec, st, kr, rc, opts⟩, hts, h⟩ := bind_ok_inv h
-  have hts_facts : kr.active = false ∧ rc.urgent_signaled = false ∧
-      opts.val = stampsOptLen st ∧
-      (st = .On → ∃ v e, stamps = some (v, e) ∧ ts_rec = v ∧ rc.ts_recent_at = c.now) := by
-    by_cases hot : c.offer_timestamps = true
-    · simp only [hot, ↓reduceIte] at hts
-      revert hts
-      cases stamps with
+  simp only [uncurry_apply_pair] at h
+  have offer : conn.Conn.syn_timestamp_offer bR bM eR eM
+      { c with incarnation.agreed := { c.incarnation.agreed with
+          receive_mss := ours
+          send_shift := ss
+          receive_shift := rs
+          scaling := sc } } = ok (TcpLayerUser.connSynTimestampOffer c) :=
+    TcpLayerUser.syn_timestamp_offer_readback bR bM eR eM _
+  rw [offer, bind_ok] at h
+  obtain ⟨⟨tsRecent, stampsOn, karn, receive, stampsRead⟩, stampsResult, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  have stampsFacts : karn.active = false ∧ receive.urgent_signaled = false ∧
+      (if TcpLayerUser.connSynTimestampOffer c && stamps.isSome then 12 else 0) = stampsOptLen stampsOn ∧
+      (stampsOn = .On → ∃ v e, stamps = some (v, e) ∧ tsRecent = v ∧ receive.ts_recent_at = c.now) ∧
+      core.option.Option.is_some stampsRead = stamps.isSome := by
+    by_cases offered : TcpLayerUser.connSynTimestampOffer c = true
+    · rw [offered] at stampsResult
+      simp only [↓reduceIte] at stampsResult
+      cases stamp : stamps with
       | none =>
-        intro hts
-        have heq := ok_inj hts
-        obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ :
-            ts_rec = c.ts_recent ∧ st = conn.Stamps.Off ∧ kr = c.karn ∧
-            rc = c.recv_cold ∧ opts = 0#u64 :=
-          ⟨(Prod.mk.inj heq).1.symm, (Prod.mk.inj (Prod.mk.inj heq).2).1.symm,
-            (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj heq).2).2).1.symm,
-            (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj heq).2).2).2).1.symm,
-            (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj heq).2).2).2).2.symm⟩
-        exact ⟨hkarn, hurg, rfl, fun hc => by cases hc⟩
-      | some p =>
-        intro hts
-        have heq := ok_inj hts
-        obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ :
-            ts_rec = p.1 ∧ st = conn.Stamps.On ∧
-            kr = { c.karn with active := false } ∧
-            rc = { c.recv_cold with ts_recent_at := c.now } ∧
-            opts = arrive.TIMESTAMPS_LEN :=
-          ⟨(Prod.mk.inj heq).1.symm, (Prod.mk.inj (Prod.mk.inj heq).2).1.symm,
-            (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj heq).2).2).1.symm,
-            (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj heq).2).2).2).1.symm,
-            (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj heq).2).2).2).2.symm⟩
-        exact ⟨rfl, hurg, by simp [stampsOptLen, arrive.TIMESTAMPS_LEN], fun _ => ⟨p.1, p.2, rfl, rfl, rfl⟩⟩
-    · simp only [hot, ↓reduceIte] at hts
-      have heq := ok_inj hts
-      obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ :
-          ts_rec = c.ts_recent ∧ st = conn.Stamps.Off ∧ kr = c.karn ∧
-          rc = c.recv_cold ∧ opts = 0#u64 :=
-        ⟨(Prod.mk.inj heq).1.symm, (Prod.mk.inj (Prod.mk.inj heq).2).1.symm,
-          (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj heq).2).2).1.symm,
-          (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj heq).2).2).2).1.symm,
-          (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj heq).2).2).2).2.symm⟩
-      exact ⟨hkarn, hurg, rfl, fun hc => by cases hc⟩
-  obtain ⟨bs1, _, h⟩ := bind_ok_inv h
-  obtain ⟨sk, _, h⟩ := bind_ok_inv h
-  let o := if v6 then conn.MSS_V6 else conn.MSS_V4
-  obtain ⟨i3, hi3, hi3v⟩ := min64_spec peer o
-  rw [hi3, bind_ok] at h
-  obtain ⟨i4, hi4, hi4v⟩ := min64_spec i3 c.send_cold.path_mss
-  rw [hi4, bind_ok] at h
-  unfold seq.sub0 at h; simp only [bind_ok] at h
-  obtain ⟨bs2, _, h⟩ := bind_ok_inv h
-  obtain ⟨rep, _, h⟩ := bind_ok_inv h
-  have ho_val : o.val = netMaxMss c.ends.network := by
-    dsimp only [o]; rw [hv6_def]; cases c.ends.network <;> simp [netMaxMss, conn.MSS_V4, conn.MSS_V6]
-  have ho_le : o.val ≤ 1460 := by rw [ho_val]; cases c.ends.network <;> simp [netMaxMss]
-  have hi5_le : (core.num.U64.saturating_sub i4 opts).val ≤ 1460 := by
-    rw [TcpLayerScoreboard.sat_val]; omega
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+        rw [stamp] at stampsResult
+        obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective stampsResult)
+        refine ⟨hkarn, hurg, by simp [offered, stampsOptLen], ?_, rfl⟩
+        intro on
+        cases on
+      | some pair =>
+        rw [stamp] at stampsResult
+        obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective stampsResult)
+        exact ⟨rfl, hurg, by simp [offered, stampsOptLen], (fun _ => ⟨pair.1, pair.2, rfl, rfl, rfl⟩), rfl⟩
+    · have disabled := Bool.eq_false_of_not_eq_true offered
+      rw [disabled] at stampsResult
+      simp only [Bool.false_eq_true, ↓reduceIte] at stampsResult
+      obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective stampsResult)
+      refine ⟨hkarn, hurg, by simp [disabled, stampsOptLen], ?_, rfl⟩
+      intro on
+      cases on
   obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨cg, hcg, hcg_mss, -, -, hcg_rec, -, -, -⟩ :=
-    congestion_opened_spec (core.num.U64.saturating_sub i4 opts) c.send.iss rep (by omega)
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨sendMss, readMss, h⟩ := bind_ok_inv h
+  rw [stampsFacts.2.2.2.2] at readMss
+  have mssRead : arrive.Conn.send_mss_for bR bM eR eM c mss stamps.isSome = ok sendMss := by
+    unfold arrive.Conn.send_mss_for arrive.Conn.receive_mss at readMss ⊢
+    exact readMss
+  have mssVal := TcpLayerTier1.send_mss_for_val bR bM eR eM c mss stamps.isSome sendMss mssRead
+  have rawMss : sendMss.val ≤
+      min (optPeerMss c.ends.network mss) (netMaxMss c.ends.network) - stampsOptLen stampsOn := by
+    rw [mssVal, stampsFacts.2.2.1]
+    apply Nat.sub_le_sub_right
+    have peer : TcpLayerTier1.peerSendMss c.ends.network mss = optPeerMss c.ends.network mss := by
+      cases c.ends.network <;> cases mss <;>
+        simp [TcpLayerTier1.peerSendMss, optPeerMss, conn.DEFAULT_MSS_V4, conn.DEFAULT_MSS_V6]
+    have own : TcpLayerTier1.ownMss c.ends.network = netMaxMss c.ends.network := by
+      cases c.ends.network <;> simp [TcpLayerTier1.ownMss, netMaxMss, conn.MSS_V4, conn.MSS_V6]
+    rw [← peer, ← own]
+    exact Nat.min_le_left _ _
+  have mssBound : sendMss.val ≤ 1460 := by
+    have networkBound : netMaxMss c.ends.network ≤ 1460 := by
+      cases c.ends.network <;> simp [netMaxMss]
+    exact rawMss.trans ((Nat.sub_le ..).trans ((Nat.min_le_right ..).trans networkBound))
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨repair, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨cg, hcg, hcg_mss, _, _, hcg_rec, _, _, _⟩ :=
+    congestion_opened_spec sendMss c.send.iss repair (by omega)
   rw [hcg, bind_ok] at h
-  -- After a lost SYN only cwnd differs (one SMSS, RFC 5681 section 3.1).
   obtain ⟨cg1, hcg1, h⟩ := bind_ok_inv h
   have hcg1_eq : cg1.mss = cg.mss ∧ cg1.recover = cg.recover := by
     split at hcg1 <;> (obtain rfl := ok_inj hcg1; exact ⟨rfl, rfl⟩)
-  obtain ⟨m2, hm2, -⟩ := refresh_cold_mask_spec bR bM eR eM _
+  obtain ⟨_, hm2, -⟩ := refresh_cold_mask_spec bR bM eR eM _
   rw [hm2] at h
   obtain rfl := ok_inj h
-  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, hts_facts.1, hts_facts.2.1, hrs_le.1, ?_, ?_, hts_facts.2.2.2,
-    rfl, rfl, rfl, hrs_le.2.1, ho_val, rfl, hrs_le.2.2⟩
-  · refine ⟨by rw [hcg1_eq.1, hcg_mss]; omega, by rw [hcg1_eq.2, hcg_rec, hiss],
-      by rw [hcg1_eq.2, hcg_rec, hiss]; simp [seq.CYCLE, seq.LIMIT]⟩
-  · dsimp only
-    rw [TcpLayerScoreboard.sat_val, hi4v, hi3v, hpeer_val, ho_val, hts_facts.2.2.1]
-    omega
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, stampsFacts.1, stampsFacts.2.1, hrs_le.1, ?_,
+    rawMss, stampsFacts.2.2.2.1, rfl, rfl, rfl, hrs_le.2.1, oursVal, rfl, hrs_le.2.2⟩
+  refine ⟨by rw [hcg1_eq.1, hcg_mss]; omega, by rw [hcg1_eq.2, hcg_rec, hiss],
+    by rw [hcg1_eq.2, hcg_rec, hiss]; simp [seq.CYCLE, seq.LIMIT]⟩
 
 private theorem offer_window_le_room {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
