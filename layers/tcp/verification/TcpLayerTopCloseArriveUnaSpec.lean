@@ -2187,25 +2187,32 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
       exact ⟨cg, { cubic := cb }, by simp only [run, bind_ok, uncurry_apply_pair], mss,
         by simpa [isCubic, lossThresholdFor, Nat.mul_comm 7] using threshold⟩
   obtain ⟨cg, cc, startRun, mss, threshold⟩ := start
-  let entered := { row with incarnation.congestion := { cg with cwnd := cg.ssthresh }, incarnation.cc := cc }
+  have lowered : ∃ th0 : U64,
+      (if ece then do
+        let th0 ← seq.min64 cg.ssthresh old.congestion.ssthresh
+        ok { cg with ssthresh := th0 }
+       else ok cg) = ok { cg with ssthresh := th0 } ∧ th0.val ≤ cg.ssthresh.val := by
+    cases ece
+    · exact ⟨cg.ssthresh, rfl, Nat.le_refl _⟩
+    · obtain ⟨t, tr, tv⟩ := seq_min64_total cg.ssthresh old.congestion.ssthresh
+      exact ⟨t, by simp only [↓reduceIte, tr, bind_ok], by rw [tv]; exact Nat.min_le_left _ _⟩
+  obtain ⟨th0, lowerRun, lowerBound⟩ := lowered
+  let entered := { row with
+    incarnation.congestion := { cg with ssthresh := th0, cwnd := th0 }, incarnation.cc := cc }
   obtain ⟨window, th, cappedRun, _, cappedBound, _⟩ := cap_successive_loss_total iR iM eR eM entered
     old.congestion (by change cg.mss.val ≤ 65535; rw [mss]; exact congestionOk.1)
   let capped := { entered with incarnation.congestion.cwnd := window, incarnation.congestion.ssthresh := th }
-  have clamped : ∃ window' th' : U64,
+  have clamped : ∃ window' : U64,
       (if ece then do
         let window' ← seq.min64 window old.congestion.cwnd
-        let th' ← seq.min64 th old.congestion.ssthresh
-        ok { capped with incarnation.congestion.cwnd := window', incarnation.congestion.ssthresh := th' }
-       else ok capped) = ok { capped with
-        incarnation.congestion.cwnd := window',
-        incarnation.congestion.ssthresh := th' } ∧ th'.val ≤ th.val := by
+        ok { capped with incarnation.congestion.cwnd := window' }
+       else ok capped) = ok { capped with incarnation.congestion.cwnd := window' } := by
     cases ece
-    · exact ⟨window, th, rfl, Nat.le_refl _⟩
+    · exact ⟨window, rfl⟩
     · obtain ⟨w, wr, _⟩ := seq_min64_total window old.congestion.cwnd
-      obtain ⟨t, tr, tv⟩ := seq_min64_total th old.congestion.ssthresh
-      exact ⟨w, t, by simp only [↓reduceIte, wr, tr, bind_ok], by rw [tv]; exact Nat.min_le_left _ _⟩
-  obtain ⟨window', th', clampRun, clampBound⟩ := clamped
-  let adjusted := { capped with incarnation.congestion.cwnd := window', incarnation.congestion.ssthresh := th' }
+      exact ⟨w, by simp only [↓reduceIte, wr, bind_ok]⟩
+  obtain ⟨window', clampRun⟩ := clamped
+  let adjusted := { capped with incarnation.congestion.cwnd := window' }
   let limited := (old.cold_mask &&& conn.COLD_LIMITED) != 0#u8
   let clearedMask := if limited then old.cold_mask &&& ~~~conn.COLD_LIMITED else old.cold_mask
   let clearedCold := if limited then { old.send_cold with limited_sent := 0#u64, limited_credit := 0#u8 }
@@ -2249,6 +2256,8 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
       dataRun]
     refine (congrArg (fun x => Std.bind x _) startRun).trans ?_
     simp only [bind_ok, uncurry_apply_pair]
+    refine (congrArg (fun x => Std.bind x _) lowerRun).trans ?_
+    rw [bind_ok]
     refine (congrArg (fun x => Std.bind x _) cappedRun).trans ?_
     rw [bind_ok]
     refine (congrArg (fun x => Std.bind x _) clampRun).trans ?_
@@ -2275,9 +2284,9 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
     refine ⟨rfl, rfl, ?_, flightValue, mss, rfl, rfl, ?_, ?_⟩
     · change recover.val = old.send.max.val - 1
       rw [recoverValue]; rfl
-    · change th'.val ≤ _
+    · change th.val ≤ _
       rw [← flightValue, ← dataValue, ← threshold]
-      exact clampBound.trans cappedBound
+      exact cappedBound.trans lowerBound
     · change clearedCold.urgent = old.send_cold.urgent ∧
         clearedCold.urgent_active = old.send_cold.urgent_active ∧
         clearedCold.path_mss = old.send_cold.path_mss ∧
@@ -2396,6 +2405,36 @@ private theorem limited_credit_total (mask credit : U8) (grant : Bool)
       decide
     · unfold conn.COLD_LIMITED conn.COLD_DEFERRED
       decide
+
+/-- `clear_limited_transmit` changes only the mask's Limited Transmit bit and
+the Limited Transmit counters. -/
+private theorem clear_limited_transmit_total (x : conn.Conn B E) :
+    ∃ (mask : U8) (cold : conn.SendCold),
+      conn.Conn.clear_limited_transmit iR iM eR eM x =
+        ok { x with incarnation.cold_mask := mask, incarnation.send_cold := cold } ∧
+      (mask.val &&& conn.COLD_TX.val) = (x.incarnation.cold_mask.val &&& conn.COLD_TX.val) ∧
+      (mask.val &&& conn.COLD_RX.val) = (x.incarnation.cold_mask.val &&& conn.COLD_RX.val) ∧
+      (mask.val &&& conn.COLD_DEFERRED.val) =
+        (x.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      cold = { x.incarnation.send_cold with
+        limited_sent := cold.limited_sent, limited_credit := cold.limited_credit } := by
+  unfold conn.Conn.clear_limited_transmit
+  simp only [lift, bind_ok]
+  split
+  · let mask := x.incarnation.cold_mask &&& ~~~conn.COLD_LIMITED
+    have bit (k : Nat) (separate : ((~~~conn.COLD_LIMITED : U8).val &&& k) = k) :
+        (mask.val &&& k) = (x.incarnation.cold_mask.val &&& k) := by
+      rw [show mask.val = x.incarnation.cold_mask.val &&& (~~~conn.COLD_LIMITED : U8).val by
+        exact UScalar.val_and _ _, Nat.and_assoc, separate]
+    refine ⟨mask, { x.incarnation.send_cold with limited_sent := 0#u64, limited_credit := 0#u8 },
+      rfl, bit _ ?_, bit _ ?_, bit _ ?_, rfl⟩
+    · unfold conn.COLD_LIMITED conn.COLD_TX
+      decide
+    · unfold conn.COLD_LIMITED conn.COLD_RX
+      decide
+    · unfold conn.COLD_LIMITED conn.COLD_DEFERRED
+      decide
+  · exact ⟨x.incarnation.cold_mask, x.incarnation.send_cold, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
     (window : U16) (ece_block newSack : Bool)
@@ -2644,7 +2683,7 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
       incarnation.congestion := cg2, incarnation.cc := { cubic := cb1 } }
     have limitedSend : ∃ (mask : U8) (cold : conn.SendCold),
         (if cg2.duplicate_acks >= 3#u64 then
-          conn.Conn.clear_limited_transmit iR iM eR eM counted
+          conn.Conn.end_limited_credit iR iM eR eM counted
         else do
           let (sack, sackOff) ← match counted.incarnation.agreed.sack with
             | .Off => ok (conn.Sack.Off, true)
@@ -2673,24 +2712,9 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
         cold.ts_bytes = c.incarnation.send_cold.ts_bytes ∧ cold.ts_offset = c.incarnation.send_cold.ts_offset := by
       by_cases clear : cg2.duplicate_acks >= 3#u64
       · simp only [clear, ↓reduceIte]
-        unfold conn.Conn.clear_limited_transmit
-        simp only [lift, bind_ok]
-        split
-        · let mask := c.incarnation.cold_mask &&& ~~~conn.COLD_LIMITED
-          let cold := { counted.incarnation.send_cold with limited_sent := 0#u64, limited_credit := 0#u8 }
-          have bit (k : Nat) (separate : ((~~~conn.COLD_LIMITED : U8).val &&& k) = k) :
-              (mask.val &&& k) = (c.incarnation.cold_mask.val &&& k) := by
-            rw [show mask.val = c.incarnation.cold_mask.val &&& (~~~conn.COLD_LIMITED : U8).val by
-              exact UScalar.val_and _ _, Nat.and_assoc, separate]
-          refine ⟨mask, cold, rfl, bit _ ?_, bit _ ?_, bit _ ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-          · unfold conn.COLD_LIMITED conn.COLD_TX
-            decide
-          · unfold conn.COLD_LIMITED conn.COLD_RX
-            decide
-          · unfold conn.COLD_LIMITED conn.COLD_DEFERRED
-            decide
-        · exact ⟨c.incarnation.cold_mask, counted.incarnation.send_cold, rfl,
-            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        unfold conn.Conn.end_limited_credit
+        exact ⟨c.incarnation.cold_mask, { counted.incarnation.send_cold with limited_credit := 0#u8 }, rfl,
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       · let sackOff := match counted.incarnation.agreed.sack with | .Off => true | .On => false
         have sackInput :
             (match counted.incarnation.agreed.sack with
@@ -2742,8 +2766,10 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
         (ecn1 : conn.EcnState) (sc1 : conn.SendCold),
         Std.bind (match res1 with | .No => ok false | .First => ok true | .Lost => ok false)
         (fun b => if b then do
-          let self2 ← if was_fast then ok loaded
-            else arrive.Conn.init_recovery_budget iR iM eR eM loaded fl c.incarnation.send.una c.incarnation.send.max
+          let self3 ← conn.Conn.clear_limited_transmit iR iM eR eM limited
+          let self2 ← if was_fast then ok { self3 with
+              incarnation.send_cold.loss_flight := fl, incarnation.send_cold.sack_resent := 0#u64 }
+            else arrive.Conn.init_recovery_budget iR iM eR eM ({ self3 with incarnation.send_cold.loss_flight := fl, incarnation.send_cold.sack_resent := 0#u64 }) fl c.incarnation.send.una c.incarnation.send.max
           let self2 ← if was_fast then ok self2
             else
               arrive.Conn.cap_successive_loss iR iM eR eM self2 c.incarnation.send.una
@@ -2806,6 +2832,32 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
         simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, limited, counted, rounded]
       | First =>
         simp only [bind_ok, ↓reduceIte]
+        obtain ⟨clearMask, clearCold, clearRun, -, -, clearDeferred, clearFrame⟩ :=
+          clear_limited_transmit_total iR iM eR eM limited
+        -- Fast retransmit clears Limited Transmit first; the facts read below
+        -- are of the cleared row.
+        have limitDeferred := clearDeferred.trans limitDeferred
+        have limitUrgent : clearCold.urgent = c.incarnation.send_cold.urgent :=
+          (congrArg conn.SendCold.urgent clearFrame).trans limitUrgent
+        have limitActive : clearCold.urgent_active = c.incarnation.send_cold.urgent_active :=
+          (congrArg conn.SendCold.urgent_active clearFrame).trans limitActive
+        have limitMss : clearCold.path_mss = c.incarnation.send_cold.path_mss :=
+          (congrArg conn.SendCold.path_mss clearFrame).trans limitMss
+        have limitBytesAt : clearCold.ts_bytes_at = c.incarnation.send_cold.ts_bytes_at :=
+          (congrArg conn.SendCold.ts_bytes_at clearFrame).trans limitBytesAt
+        have limitBytes : clearCold.ts_bytes = c.incarnation.send_cold.ts_bytes :=
+          (congrArg conn.SendCold.ts_bytes clearFrame).trans limitBytes
+        have limitOffset : clearCold.ts_offset = c.incarnation.send_cold.ts_offset :=
+          (congrArg conn.SendCold.ts_offset clearFrame).trans limitOffset
+        have limitLossEnd : clearCold.prev_loss_end = c.incarnation.send_cold.prev_loss_end :=
+          (congrArg conn.SendCold.prev_loss_end clearFrame).trans limitLossEnd
+        have limitLossStart : clearCold.prev_loss_start = c.incarnation.send_cold.prev_loss_start :=
+          (congrArg conn.SendCold.prev_loss_start clearFrame).trans limitLossStart
+        clear clearFrame
+        let limited := { counted with
+          incarnation.cold_mask := clearMask, incarnation.send_cold := clearCold }
+        let loaded := { limited with
+          incarnation.send_cold.loss_flight := fl, incarnation.send_cold.sack_resent := 0#u64 }
         let base2 := loaded
         have hs2 : ∃ sc2 : conn.SendCold,
             (if was_fast then ok base2
@@ -3018,6 +3070,10 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
               rw [hm4, hss4]
               exact ⟨hcw4.trans outcome.1, outcome.2.1, hcw4.trans outcome.2.2⟩⟩,
           fun h => absurd rfl h⟩
+        rw [clearRun, bind_ok]
+        change Std.bind (if was_fast then ok base2
+          else arrive.Conn.init_recovery_budget iR iM eR eM base2 fl c.incarnation.send.una
+            c.incarnation.send.max) _ = _
         rw [hs2_ok, bind_ok, hc3_ok, bind_ok, hc4_ok, bind_ok]
         cases hec : c.incarnation.agreed.ecn with
         | Off =>
