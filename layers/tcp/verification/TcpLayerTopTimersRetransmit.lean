@@ -276,8 +276,8 @@ private theorem retransmit_timeout_r2 {B E : Type}
             incarnation.retrans.first_handoff := .None,
             send_buffer := { rowR1.send_buffer with start := 0#usize, len := 0#usize },
             recv_buffer := { rowR1.recv_buffer with start := 0#usize, len := 0#usize },
-            early := { rowR1.early with len := 0#usize },
-            sacked := { rowR1.sacked with len := 0#usize },
+            early := { rowR1.early with len := 0#usize, dropped := 0#u64 },
+            sacked := { rowR1.sacked with len := 0#usize, dropped := 0#u64 },
             reports := { rowR1.reports with close := conn.CloseReport.Aborted, pending := true },
             incarnation.keep_alive_at := seq.FAR,
             incarnation.user_timeout_at := seq.FAR,
@@ -440,22 +440,22 @@ private theorem retransmit_timeout_r2 {B E : Type}
         { rowR1 with
           send_buffer := { rowR1.send_buffer with start := 0#usize, len := 0#usize },
           recv_buffer := { rowR1.recv_buffer with start := 0#usize, len := 0#usize },
-            early := { rowR1.early with len := 0#usize },
+            early := { rowR1.early with len := 0#usize, dropped := 0#u64 },
           reports := { rowR1.reports with close := conn.CloseReport.Aborted, pending := true },
-          sacked := { rowR1.sacked with len := 0#usize } }
+          sacked := { rowR1.sacked with len := 0#usize, dropped := 0#u64 } }
       have hmid_eq : { clearLimitedTransmit row with
           incarnation.state := row.incarnation.state,
           incarnation.cold_mask := rowR1.incarnation.cold_mask,
           send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize },
           recv_buffer := { row.recv_buffer with start := 0#usize, len := 0#usize },
-            early := { row.early with len := 0#usize },
+            early := { row.early with len := 0#usize, dropped := 0#u64 },
           incarnation.opened := row.incarnation.opened,
           incarnation.retrans := { row.retrans with
             retransmissions := rtoExpiryCount row,
             r1_advised := rowR1.retrans.r1_advised,
             negative_advice_owed := rowR1.retrans.negative_advice_owed },
           reports := { rowR1.reports with close := conn.CloseReport.Aborted, pending := true },
-          sacked := { row.sacked with len := 0#usize } } = rowMid := by
+          sacked := { row.sacked with len := 0#usize, dropped := 0#u64 } } = rowMid := by
         dsimp only [rowMid, rowR1]
         by_cases h1 : r1Hit
         · rw [ite_eq_left h1]
@@ -650,7 +650,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
             prev_loss_start := pls', prev_loss_end := ple',
             sack_resent := 0#u64, ep_seg_budget := 0#u64,
             ep_seg_sent := 0#u64 },
-          sacked := { rowR1.sacked with len := 0#usize },
+          sacked := { rowR1.sacked with len := 0#usize, dropped := 0#u64 },
           incarnation.cc := { rowR1.cc with cubic := cb' } } ∧ ColdMaskSound row')) ∧
       (RttProofs.tcp row'.rtt).estimate = (RttProofs.tcp row.rtt).estimate := by
   dsimp only at h2 ⊢
@@ -873,7 +873,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
         prev_loss_start := pls', prev_loss_end := ple',
         sack_resent := 0#u64, ep_seg_budget := 0#u64,
         ep_seg_sent := 0#u64 },
-      sacked := { rowR1.sacked with len := 0#usize },
+      sacked := { rowR1.sacked with len := 0#usize, dropped := 0#u64 },
       incarnation.cc := { rowR1.cc with cubic := cb' } }
   have hrowR1_fields :
       (rowR1.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
@@ -904,7 +904,7 @@ private theorem retransmit_timeout_backoff {B E : Type}
         prev_loss_start := pls', prev_loss_end := ple',
         sack_resent := 0#u64, ep_seg_budget := 0#u64,
         ep_seg_sent := 0#u64 },
-      sacked := { row.sacked with len := 0#usize },
+      sacked := { row.sacked with len := 0#usize, dropped := 0#u64 },
       incarnation.cc := { row.cc with cubic := cb' } } = rowPreMask := by
     dsimp only [rowPreMask, rowR1]
     by_cases h1 : r1Hit
@@ -1022,8 +1022,8 @@ theorem retransmit_timeout_spec {B E : Type}
               incarnation.retrans.first_handoff := .None,
               send_buffer := { rowR1.send_buffer with start := 0#usize, len := 0#usize },
               recv_buffer := { rowR1.recv_buffer with start := 0#usize, len := 0#usize },
-              early := { rowR1.early with len := 0#usize },
-              sacked := { rowR1.sacked with len := 0#usize },
+              early := { rowR1.early with len := 0#usize, dropped := 0#u64 },
+              sacked := { rowR1.sacked with len := 0#usize, dropped := 0#u64 },
               reports := { rowR1.reports with close := conn.CloseReport.Aborted, pending := true },
               incarnation.keep_alive_at := seq.FAR,
               incarnation.user_timeout_at := seq.FAR,
@@ -1083,7 +1083,7 @@ theorem retransmit_timeout_spec {B E : Type}
               prev_loss_start := pls', prev_loss_end := ple',
               sack_resent := 0#u64, ep_seg_budget := 0#u64,
               ep_seg_sent := 0#u64 },
-            sacked := { rowR1.sacked with len := 0#usize },
+            sacked := { rowR1.sacked with len := 0#usize, dropped := 0#u64 },
             incarnation.cc := { rowR1.cc with cubic := cb' } } ∧ ColdMaskSound row')) := by
   dsimp only
   by_cases h2 :
