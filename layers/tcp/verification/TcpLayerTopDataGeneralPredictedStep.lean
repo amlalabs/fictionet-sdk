@@ -134,7 +134,9 @@ theorem route_plain
   have hstw : c.state ≠ .TimeWait := by
     rcases henv.state with e | e | e | e | e | e <;> rw [e] <;> intro h0 <;> cases h0
   rw [TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec iR iM eR eM c decoded seg bytes ends
-    ce now hstw]
+    ce now hstw (.inl (by
+      change c.state ≠ .SynReceived
+      rcases henv.state with e | e | e | e | e | e <;> rw [e] <;> exact conn.State.noConfusion))]
   have hif {α : Type} {q : Prop} [Decidable q] (u v : α) (hq : ¬ q) : (if q then u else v) = v := by
     simp [hq]
   refine (hif _ _ ?_).trans ?_
