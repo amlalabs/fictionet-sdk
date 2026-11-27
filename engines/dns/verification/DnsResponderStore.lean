@@ -3325,6 +3325,17 @@ theorem Kept.refl {s : responder.Server M Z R B O S X} (h : s.octets_len.val ≤
     Kept MI s s :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨h, h, rfl⟩, rfl, fun st hst => ⟨st, hst, rfl⟩⟩
 
+/-- What every `add_record` keeps: the zone rows, and the octets below the
+mark, which does not go back. -/
+structure Grows (s s' : responder.Server M Z R B O S X) : Prop where
+  zones : s'.arenas.zones = s.arenas.zones
+  zones_len : s'.zones_len = s.zones_len
+  octets : Frame (octetsOf MI s) (octetsOf MI s') s.octets_len.val
+  mark : s.octets_len.val ≤ s'.octets_len.val
+
+theorem Kept.grows {s s' : responder.Server M Z R B O S X} (h : Kept MI s s') : Grows MI s s' :=
+  ⟨h.zones, h.zones_len, h.octets, by rw [h.octets_len]⟩
+
 theorem frame_trans {o o1 o2 : Dns.Bytes} {m m1 : Nat} (h1 : Frame o o1 m) (h2 : Frame o1 o2 m1)
     (hm : m ≤ m1) : Frame o o2 m := by
   obtain ⟨a1, b1, c1⟩ := h1
@@ -3526,9 +3537,10 @@ an RR of the record's TYPE owned by its owner; refused, nothing read changed
 (`Kept`). -/
 structure AddOut (s s' : responder.Server M Z R B O S X) (zone : Usize) (rec : responder.store.Data)
     (res : core.result.Result Unit responder.Refusal) : Prop where
-  added : res = .Ok () → ∃ n, wireOf rec.owner.val = n.flat ∧
+  added : res = .Ok () → ∃ n, Dns.Name.Valid n ∧ wireOf rec.owner.val = n.flat ∧
     ∃ y ∈ zoneRRs MI s' zone.val, y.type = fin16 rec.kind ∧ Dns.Name.Equiv y.name n
   kept : ∀ e, res = .Err e → Kept MI s s'
+  grows : Grows MI s s'
 
 theorem residual_err {T : Type} (e : responder.Refusal) (r1 : core.result.Result T responder.Refusal)
     (h : core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual T
@@ -3551,7 +3563,7 @@ theorem add_record_goodW (hlaw : DnsResponderArena.MemoryLawful MI) (hE : Encoda
     intro e he
     rw [ok.injEq, Prod.mk.injEq] at he
     obtain ⟨rfl, rfl⟩ := he
-    exact ⟨hg, (fun hr => by cases hr), fun _ _ => Kept.refl MI hmark⟩
+    exact ⟨hg, (fun hr => by cases hr), fun _ _ => Kept.refl MI hmark, (Kept.refl MI hmark).grows⟩
   unfold responder.store.Server.add_record at h
   by_cases hzz : zone ≥ s.zones_len
   · rw [ite_t hzz] at h; exact hkeep _ h
@@ -3602,10 +3614,10 @@ theorem add_record_goodW (hlaw : DnsResponderArena.MemoryLawful MI) (hE : Encoda
   swap
   · rw [ite_t rfl, ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
-    refine ⟨hg, fun _ => ?_, (fun e he => by cases he)⟩
+    refine ⟨hg, fun _ => ?_, (fun e he => by cases he), (Kept.refl MI hmark).grows⟩
     obtain ⟨j, hj, y, hy, hjz, hjk, he⟩ := held_true MI hlaw hg zone rec.owner rec.kind rec.data n
       hf.valid hf.flat (s.records_len.val + 1) 0#usize (by omega) hb
-    refine ⟨n, hf.flat, y, (mem_zoneRRs MI s _ y).mpr ⟨j, hj, by rw [hjz], hy⟩, ?_, he⟩
+    refine ⟨n, hf.valid, hf.flat, y, (mem_zoneRRs MI s _ y).mpr ⟨j, hj, by rw [hjz], hy⟩, ?_, he⟩
     rw [(rrOf_fields hy).1, hjk]
   rw [ite_f (by simp)] at h
   obtain ⟨room, hroom, h⟩ := bind_eq_ok h
@@ -3634,10 +3646,11 @@ theorem add_record_goodW (hlaw : DnsResponderArena.MemoryLawful MI) (hE : Encoda
     rw [residual_err e r0 hr0, ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
     obtain ⟨t1, n1, rfl, hl1, -, rfl, ho1⟩ := append_spec MI hlaw.2.2.2.1 s _ rec.owner _ ha1
-    refine ⟨good_of_octets MI hg t1 s.octets_len ⟨hmark, by rw [ho1]; exact hmark, by rw [ho1]⟩
-      (le_refl _) hl1 hmark, (fun hr => by cases hr), fun _ _ => ?_⟩
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨hmark, by rw [ho1]; exact hmark, by rw [ho1]⟩,
-      hl1, fun st hst => ⟨st, hst, rfl⟩⟩
+    have hk : Kept MI s { s with octets_len := s.octets_len, arenas := { s.arenas with octets := t1 } } :=
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨hmark, by rw [ho1]; exact hmark, by rw [ho1]⟩,
+        hl1, fun st hst => ⟨st, hst, rfl⟩⟩
+    exact ⟨good_of_octets MI hg t1 s.octets_len ⟨hmark, by rw [ho1]; exact hmark, by rw [ho1]⟩
+      (le_refl _) hl1 hmark, (fun hr => by cases hr), fun _ _ => hk, hk.grows⟩
   | Ok at1 =>
   simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf2
   subst hcf2
@@ -3647,9 +3660,9 @@ theorem add_record_goodW (hlaw : DnsResponderArena.MemoryLawful MI) (hE : Encoda
     change ok (.Err why, { s2 with octets_len := s.octets_len }) = ok (res, s') at h
     rw [ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
-    refine ⟨append_then_err MI hlaw hg rec.owner rec.data at1 why ha1 ha2, (fun hr => by cases hr),
-      fun _ _ => ?_⟩
-    exact append_then_err_kept MI hlaw hg rec.owner rec.data at1 why ha1 ha2
+    have hk := append_then_err_kept MI hlaw hg rec.owner rec.data at1 why ha1 ha2
+    exact ⟨append_then_err MI hlaw hg rec.owner rec.data at1 why ha1 ha2, (fun hr => by cases hr),
+      fun _ _ => hk, hk.grows⟩
   | Ok at2 =>
   obtain ⟨hg2, hat1, hat2, hn2, hf12, hsl1, hsl2, hlim2, hzl2, hrl2, hcf2', hza2, hra2, hba2, hbl2,
     hsa2, hsec2, hzrr2, hd2, hzs2, hrr2, hbs2, hzo2, hshape2, hlen2⟩ := two_appends MI hlaw hg rec.owner rec.data
@@ -3673,20 +3686,21 @@ theorem add_record_goodW (hlaw : DnsResponderArena.MemoryLawful MI) (hE : Encoda
           scratch := sc } := by
       rw [hs3]
       conv_lhs => rw [hshape2]
-    refine ⟨by rw [e]; exact hgB, (fun hr => by cases hr), fun _ _ => ?_⟩
     have ho3' : octetsOf MI { s3 with octets_len := s.octets_len } = octetsOf MI s2 := by rw [hs3]; rfl
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, by rw [ho3']; exact hf12, by rw [ho3']; exact hlen2, ?_⟩
-    · show s3.arenas.records = s.arenas.records; rw [hs3]; exact hra2
-    · show s3.arenas.zones = s.arenas.zones; rw [hs3]; exact hza2
-    · show s3.arenas.blocked = s.arenas.blocked; rw [hs3]; exact hba2
-    · show s3.arenas.sections = s.arenas.sections; rw [hs3]; exact hsec2
-    · show s3.records_len = s.records_len; rw [hs3]; exact hrl2
-    · show s3.zones_len = s.zones_len; rw [hs3]; exact hzl2
-    · show s3.blocked_len = s.blocked_len; rw [hs3]; exact hbl2
-    · show s3.config = s.config; rw [hs3]; exact hcf2'
-    · intro st0 hst0
-      show ∃ st', MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s3.arenas.stage = ok st' ∧ _
-      rw [hs3]; exact hst st0 (by rw [hsa2]; exact hst0)
+    have hk : Kept MI s { s3 with octets_len := s.octets_len } := by
+      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, by rw [ho3']; exact hf12, by rw [ho3']; exact hlen2, ?_⟩
+      · show s3.arenas.records = s.arenas.records; rw [hs3]; exact hra2
+      · show s3.arenas.zones = s.arenas.zones; rw [hs3]; exact hza2
+      · show s3.arenas.blocked = s.arenas.blocked; rw [hs3]; exact hba2
+      · show s3.arenas.sections = s.arenas.sections; rw [hs3]; exact hsec2
+      · show s3.records_len = s.records_len; rw [hs3]; exact hrl2
+      · show s3.zones_len = s.zones_len; rw [hs3]; exact hzl2
+      · show s3.blocked_len = s.blocked_len; rw [hs3]; exact hbl2
+      · show s3.config = s.config; rw [hs3]; exact hcf2'
+      · intro st0 hst0
+        show ∃ st', MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s3.arenas.stage = ok st' ∧ _
+        rw [hs3]; exact hst st0 (by rw [hsa2]; exact hst0)
+    exact ⟨by rw [e]; exact hgB, (fun hr => by cases hr), fun _ _ => hk, hk.grows⟩
   | true =>
   change (do
     let self4 ← responder.store.Server.push_row MI s3
@@ -3824,13 +3838,20 @@ theorem add_record_goodW (hlaw : DnsResponderArena.MemoryLawful MI) (hE : Encoda
   have hg4 := good_push_row MI hlaw hg3 row1 x1 hrowok hroom3 hnew1 hb1
     (by rw [hd3]; exact httl1) hblk1 hds1 hp4
   obtain ⟨-, -, -, -, -, -, -, hzrr4', -, -⟩ := push_view MI hlaw s3 s4 row1 x1 hrowok.rr hroom3 hp4
+  obtain ⟨t4, i4', hs4, -, -, -⟩ := push_row_spec MI hlaw s3 s4 row1 hroom3 hp4
+  have hgr4 : Grows MI s s4 := by
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · rw [hs4]; show s3.arenas.zones = _; rw [hs3]; exact hza2
+    · rw [hs4]; show s3.zones_len = _; rw [hs3]; exact hzl2
+    · rw [show octetsOf MI s4 = octetsOf MI s2 by rw [hs4, hs3]; rfl]; exact hf12
+    · rw [hs4]; show s.octets_len.val ≤ s3.octets_len.val; rw [hs3, hn2]; omega
   have hx4 : x1 ∈ zoneRRs MI s4 zone.val := by
     rw [hzrr4' zone.val, ite_t rfl]; exact List.mem_append_right _ (List.mem_singleton_self _)
   cases val with
   | none =>
     simp only [ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
-    exact ⟨hg4, fun _ => ⟨n, hf.flat, x1, hx4, rfl, eqv_refl _⟩, (fun e he => by cases he)⟩
+    exact ⟨hg4, fun _ => ⟨n, hf.valid, hf.flat, x1, hx4, rfl, eqv_refl _⟩, (fun e he => by cases he), hgr4⟩
   | some other =>
   obtain ⟨s5, hp5, h⟩ := bind_eq_ok h
   rw [ok.injEq, Prod.mk.injEq] at h
@@ -3925,7 +3946,14 @@ theorem add_record_goodW (hlaw : DnsResponderArena.MemoryLawful MI) (hE : Encoda
     exact newDS_ns ono _ _ hrules_o x1 hx1t hcase'
   have hg5 := good_push_row MI hlaw hg4 row2 x1 hrowok2 hroom4 hnew2 hb2 httl2 hblk2 hds2 hp5
   obtain ⟨-, -, -, -, -, -, -, hzrr5, -, -⟩ := push_view MI hlaw s4 s5 row2 x1 hrowok2.rr hroom4 hp5
-  refine ⟨hg5, fun _ => ⟨n, hf.flat, x1, ?_, rfl, eqv_refl _⟩, (fun e he => by cases he)⟩
+  obtain ⟨t5, i5', hs5, -, -, -⟩ := push_row_spec MI hlaw s4 s5 row2 hroom4 hp5
+  have hgr5 : Grows MI s s5 := by
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · rw [hs5]; exact hgr4.zones
+    · rw [hs5]; exact hgr4.zones_len
+    · rw [show octetsOf MI s5 = octetsOf MI s4 by rw [hs5]; rfl]; exact hgr4.octets
+    · rw [hs5]; exact hgr4.mark
+  refine ⟨hg5, fun _ => ⟨n, hf.valid, hf.flat, x1, ?_, rfl, eqv_refl _⟩, (fun e he => by cases he), hgr5⟩
   rw [hzrr5 zone.val]; exact List.mem_append_left _ hx4
 
 
