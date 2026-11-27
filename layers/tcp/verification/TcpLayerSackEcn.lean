@@ -72,18 +72,18 @@ namespace TcpLayerSackEcn
 congestion and CUBIC fields. Written as a local notation so no theorem signature
 mentions a package-local definition (required by `#rfc_acceptance`). -/
 local notation "cubicState⟦" c "⟧" =>
-  ({ cwnd := ((congestion.Congestion.cwnd (conn.Conn.congestion c)).val : ℝ),
-     ssthresh := ((congestion.Congestion.ssthresh (conn.Conn.congestion c)).val : ℝ),
-     smss := ((congestion.Congestion.mss (conn.Conn.congestion c)).val : ℝ),
-     wMax := ((congestion.Cubic.w_max (conn.Cc.cubic (conn.Conn.cc c))).val : ℝ),
-     cwndPrior := ((congestion.Cubic.cwnd_prior (conn.Cc.cubic (conn.Conn.cc c))).val : ℝ),
-     cwndEpoch := ((congestion.Cubic.cwnd_epoch (conn.Cc.cubic (conn.Conn.cc c))).val : ℝ),
-     wEst := ((congestion.Cubic.w_est (conn.Cc.cubic (conn.Conn.cc c))).val : ℝ),
-     k := ((congestion.Cubic.k_ms (conn.Cc.cubic (conn.Conn.cc c))).val : ℝ) / 1000,
-     tEpoch := ((congestion.Cubic.t_epoch (conn.Cc.cubic (conn.Conn.cc c))).val : ℝ) / 1000,
-     epochActive := congestion.Cubic.epoch_active (conn.Cc.cubic (conn.Conn.cc c)),
-     fastConvergence := congestion.Cubic.fast_convergence (conn.Cc.cubic (conn.Conn.cc c)),
-     inTimeout := match congestion.Congestion.recovery (conn.Conn.congestion c) with
+  ({ cwnd := ((congestion.Congestion.cwnd (conn.Incarnation.congestion (conn.Conn.incarnation c))).val : ℝ),
+     ssthresh := ((congestion.Congestion.ssthresh (conn.Incarnation.congestion (conn.Conn.incarnation c))).val : ℝ),
+     smss := ((congestion.Congestion.mss (conn.Incarnation.congestion (conn.Conn.incarnation c))).val : ℝ),
+     wMax := ((congestion.Cubic.w_max (conn.Cc.cubic (conn.Incarnation.cc (conn.Conn.incarnation c)))).val : ℝ),
+     cwndPrior := ((congestion.Cubic.cwnd_prior (conn.Cc.cubic (conn.Incarnation.cc (conn.Conn.incarnation c)))).val : ℝ),
+     cwndEpoch := ((congestion.Cubic.cwnd_epoch (conn.Cc.cubic (conn.Incarnation.cc (conn.Conn.incarnation c)))).val : ℝ),
+     wEst := ((congestion.Cubic.w_est (conn.Cc.cubic (conn.Incarnation.cc (conn.Conn.incarnation c)))).val : ℝ),
+     k := ((congestion.Cubic.k_ms (conn.Cc.cubic (conn.Incarnation.cc (conn.Conn.incarnation c)))).val : ℝ) / 1000,
+     tEpoch := ((congestion.Cubic.t_epoch (conn.Cc.cubic (conn.Incarnation.cc (conn.Conn.incarnation c)))).val : ℝ) / 1000,
+     epochActive := congestion.Cubic.epoch_active (conn.Cc.cubic (conn.Incarnation.cc (conn.Conn.incarnation c))),
+     fastConvergence := congestion.Cubic.fast_convergence (conn.Cc.cubic (conn.Incarnation.cc (conn.Conn.incarnation c))),
+     inTimeout := match congestion.Congestion.recovery (conn.Incarnation.congestion (conn.Conn.incarnation c)) with
        | congestion.Recovery.Timeout => true | _ => false } :
     TcpProtoSpec.Cubic.State)
 

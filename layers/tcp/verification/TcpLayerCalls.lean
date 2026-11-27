@@ -93,17 +93,17 @@ local notation "rowAwaits " r:max =>
        | conn.Bound.Any => none
        | conn.Bound.V4 a => some (AddressesRoutes.Address.v4 (UScalar.bv a))
        | conn.Bound.V6 a => some (AddressesRoutes.Address.v6 (UScalar.bv a)),
-     port := UInt16.ofNat (UScalar.val (conn.Ends.local_port (conn.Conn.ends r))),
+     port := UInt16.ofNat (UScalar.val (conn.Ends.local_port (conn.Incarnation.ends (conn.Conn.incarnation r)))),
      remote := none } : TcpProtoSpec.Lookup.Awaits AddressesRoutes.Address)
 
 local notation "rowsRecords " rs:max =>
   ({ tcbs := List.filterMap (fun o => match o with
-       | some r => match conn.Conn.state r with
+       | some r => match conn.Incarnation.state (conn.Conn.incarnation r) with
          | conn.State.Closed | conn.State.Listen => none
-         | _ => some (endsPair (conn.Conn.ends r))
+         | _ => some (endsPair (conn.Incarnation.ends (conn.Conn.incarnation r)))
        | none => none) rs,
      listening := List.filterMap (fun o => match o with
-       | some r => match conn.Conn.state r with
+       | some r => match conn.Incarnation.state (conn.Conn.incarnation r) with
          | conn.State.Listen => some (rowAwaits r)
          | _ => none
        | none => none) rs } : TcpProtoSpec.Lookup.Records AddressesRoutes.Address)
@@ -170,14 +170,14 @@ theorem call_rfc {M Bf Rn Rw Ow Msg : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (∀ r, o = some r → r.generation ≠ nm.generation → ans = .Gone .ConnectionDoesNotExist) ∧
     (∀ r, o = some r → r.generation = nm.generation →
       TcpProtoSpec.RefusedOk net a tr →
-      (r.state = .Closed → ¬ (LIVE a tr)) →
-      (r.state = .Listen → TcpProtoSpec.listening tr = true) →
-      (r.state ≠ .Closed → r.state ≠ .Listen → LIVE a tr ∧ TcpProtoSpec.listening tr = false) →
-      (r.send.fin ≠ .None → List.any tr TcpProtoSpec.Entry.closeCall = true) →
-      (r.send.fin ≠ .None → r.state ≠ .Closed ∧ r.state ≠ .Listen) →
-      (r.state = .FinWait1 ∨ r.state = .FinWait2 ∨ r.state = .Closing ∨
-        r.state = .LastAck ∨ r.state = .TimeWait → r.send.fin ≠ .None) →
-      (List.any tr TcpProtoSpec.Entry.closeCall = true → r.send.fin ≠ .None) →
+      (r.incarnation.state = .Closed → ¬ (LIVE a tr)) →
+      (r.incarnation.state = .Listen → TcpProtoSpec.listening tr = true) →
+      (r.incarnation.state ≠ .Closed → r.incarnation.state ≠ .Listen → LIVE a tr ∧ TcpProtoSpec.listening tr = false) →
+      (r.incarnation.send.fin ≠ .None → List.any tr TcpProtoSpec.Entry.closeCall = true) →
+      (r.incarnation.send.fin ≠ .None → r.incarnation.state ≠ .Closed ∧ r.incarnation.state ≠ .Listen) →
+      (r.incarnation.state = .FinWait1 ∨ r.incarnation.state = .FinWait2 ∨ r.incarnation.state = .Closing ∨
+        r.incarnation.state = .LastAck ∨ r.incarnation.state = .TimeWait → r.incarnation.send.fin ≠ .None) →
+      (List.any tr TcpProtoSpec.Entry.closeCall = true → r.incarnation.send.fin ≠ .None) →
       (match (generalizing := false) call with
        | .Send _ _ =>
            (∀ e, ans = .Refused e →
@@ -395,7 +395,7 @@ theorem connect_rfc {M Bf Rn Rw Ow Msg : Type} {mem : memory.Memory M Bf Rn Rw O
           (tr ++ [TcpProtoSpec.Entry.refused t (TcpProtoSpec.UserCall.openActive localAddress false none)
             .insufficientResources]))) ∧
     (∀ r, o = some r →
-      (r.state ≠ .Closed → r.state ≠ .Listen → LIVE a tr ∧ TcpProtoSpec.listening tr = false) →
+      (r.incarnation.state ≠ .Closed → r.incarnation.state ≠ .Listen → LIVE a tr ∧ TcpProtoSpec.listening tr = false) →
       ends.remote_port ≠ 0#u16 →
       (match ends.network with | .V4 _ d => d ≠ 0#u32 | .V6 _ d => d ≠ 0#u128) →
       net = net⟦ends.network⟧ →
@@ -406,7 +406,7 @@ theorem connect_rfc {M Bf Rn Rw Ow Msg : Type} {mem : memory.Memory M Bf Rn Rw O
           TcpProtoSpec.RefusedOk net a
             (tr ++ [TcpProtoSpec.Entry.refused t (TcpProtoSpec.UserCall.openActive localAddress false none)
               (RFCERR e)])) ∧
-        ((r.state = .Closed ∨ r.state = .Listen) → net.remoteGroup = true →
+        ((r.incarnation.state = .Closed ∨ r.incarnation.state = .Listen) → net.remoteGroup = true →
           res = .Err .InvalidRemote))) := by
   unfold Tcp.connect at hconn
   rw [hrow, bind_ok] at hconn
@@ -495,13 +495,13 @@ theorem listen_call_rfc {M Bf Rn Rw Ow Msg : Type} {mem : memory.Memory M Bf Rn 
           (tr ++ [TcpProtoSpec.Entry.refused t (TcpProtoSpec.UserCall.openPassive localAddress)
             .insufficientResources]))) ∧
     (∀ r, o = some r →
-      (r.state = .Closed → ¬ (LIVE a tr)) →
-      (r.state = .Listen → TcpProtoSpec.listening tr = true) →
-      (r.state ≠ .Closed → r.state ≠ .Listen → LIVE a tr ∧ TcpProtoSpec.listening tr = false) →
-      (r.send.fin ≠ .None → List.any tr TcpProtoSpec.Entry.closeCall = true) →
-      (r.send.fin ≠ .None → r.state ≠ .Closed ∧ r.state ≠ .Listen) →
-      (r.state = .FinWait1 ∨ r.state = .FinWait2 ∨ r.state = .Closing ∨
-        r.state = .LastAck ∨ r.state = .TimeWait → r.send.fin ≠ .None) →
+      (r.incarnation.state = .Closed → ¬ (LIVE a tr)) →
+      (r.incarnation.state = .Listen → TcpProtoSpec.listening tr = true) →
+      (r.incarnation.state ≠ .Closed → r.incarnation.state ≠ .Listen → LIVE a tr ∧ TcpProtoSpec.listening tr = false) →
+      (r.incarnation.send.fin ≠ .None → List.any tr TcpProtoSpec.Entry.closeCall = true) →
+      (r.incarnation.send.fin ≠ .None → r.incarnation.state ≠ .Closed ∧ r.incarnation.state ≠ .Listen) →
+      (r.incarnation.state = .FinWait1 ∨ r.incarnation.state = .FinWait2 ∨ r.incarnation.state = .Closing ∨
+        r.incarnation.state = .LastAck ∨ r.incarnation.state = .TimeWait → r.incarnation.send.fin ≠ .None) →
       (Tcp.listen_conflicts mem s at' port bound = ok true →
         res = .Err .PortInUse) ∧
       (Tcp.listen_conflicts mem s at' port bound = ok false →
@@ -2456,11 +2456,15 @@ theorem take_dispatch_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     (hrm : ∀ i : Usize, i.val < rs.length →
       ∃ back, mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (rs[i.val]?.join, back) ∧
         back (rs[i.val]?.join) = s.rows)
-    (hcache : ∀ r, some r ∈ rs → r.state = .Established →
-      (∃ pc, fictionet_proto_tcp.segment.pseudo_const r.ends.network = ok pc ∧
-        r.tx_base_sum.val = pc.val + r.ends.local_port.val + r.ends.remote_port.val) ∧
-      fictionet_proto_tcp.segment.max_segment_len r.ends.network = ok r.tx_max_len)
-    (admitted : UnicastDestination dgram network)
+    (hcache : ∀ r, some r ∈ rs → r.incarnation.state = .Established →
+      (∃ pc, fictionet_proto_tcp.segment.pseudo_const r.incarnation.ends.network = ok pc ∧
+        r.incarnation.tx_base_sum.val = pc.val + r.incarnation.ends.local_port.val + r.incarnation.ends.remote_port.val) ∧
+      fictionet_proto_tcp.segment.max_segment_len r.incarnation.ends.network = ok r.incarnation.tx_max_len)
+    (admitted : (dgram.directed_broadcast ||
+      (match dgram.link with | .Unicast => false | _ => true) ||
+      (match network with
+        | .V4 src dst => TcpProtoSpec.Network.ipv4 dst.bv src.bv
+        | .V6 src dst => TcpProtoSpec.Network.ipv6 dst.bv src.bv).localGroup) = false)
     (hsyns : syns_of dgram = ok syns)
     (htake : Tcp.take mem s network bytes syns now = ok (arrived, s')) :
     let sClk := if now > s.clock then { s with clock := now } else s
@@ -2483,7 +2487,12 @@ theorem take_dispatch_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
             (s.owed_len.val = (lw.view s.owed).length ∨
               ∃ idx0 b_exp, idx0.val < rs.length ∧
                 Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) =
-                  ok (b_exp, s') ∧ TakeSelectedUnsent mem s' network seg idx0 b_exp)) ∧
+                  ok (b_exp, s') ∧
+                ∃ idx, (if b_exp then
+                  ∃ src dst : U16, seg.header.srcPort = UInt16.ofNat src.val ∧
+                    seg.header.dstPort = UInt16.ofNat dst.val ∧
+                    Tcp.find_for mem s' network src dst = ok (some idx)
+                  else idx = idx0) ∧ Tcp.syn_sent_unsent mem s' idx = ok true)) ∧
           (arrived = .Closed →
             (∀ reply, TcpProtoSpec.ClosedOk arr reply →
               TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.closed reply)) ∨
@@ -2491,9 +2500,9 @@ theorem take_dispatch_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
               Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (true, s1))) ∧
           (∀ idx, arrived = .Row idx →
             (idx.val < rs.length ∧ ∃ r, rs[idx.val]? = some (some r) ∧
-              ((r.state ≠ .Closed ∧ r.state ≠ .Listen ∧
+              ((r.incarnation.state ≠ .Closed ∧ r.incarnation.state ≠ .Listen ∧
                   TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.tcb pair)) ∨
-               (r.state = .Listen ∧
+               (r.incarnation.state = .Listen ∧
                   TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.listen (rowAwaits r))))) ∨
             (∃ idx0 s1, idx0.val < rs.length ∧
               Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (true, s1))))) := by
@@ -2620,7 +2629,7 @@ theorem take_dispatch_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
             | some r' => simp at hrs_idx; subst hrs_idx; rfl
         have hmem_row : some row ∈ rs := List.mem_of_getElem? hrs_some
         obtain ⟨⟨pc, hpc, htxsum⟩, htxmax⟩ := hcache row hmem_row hst_est
-        have hrow_ends : row.ends = ends :=
+        have hrow_ends : row.incarnation.ends = ends :=
           find_established_ends sClk rs ends count idx row hcnt1 hlen hrow1 ho hrs_some hst_est
         rw [hrow_ends] at hpc htxsum htxmax
         rw [pseudo_const_flip network sp dp ends hends] at hpc

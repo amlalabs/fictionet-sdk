@@ -72,24 +72,24 @@ answers `none` (a SEND or CLOSE after CLOSE), and ABORT never. The row's
 side of writing is its FIN: none queued is `Writing.open`, queued or sent
 is `Writing.finished` (CLOSE was called). -/
 theorem calls_sockets {B E : Type} (c : conn.Conn B E) (n : Nat)
-    (held : c.state ≠ conn.State.Closed ∧ c.state ≠ conn.State.Listen)
-    (afterFin : c.state = conn.State.FinWait1 ∨ c.state = conn.State.FinWait2 ∨
-      c.state = conn.State.Closing ∨ c.state = conn.State.LastAck ∨
-      c.state = conn.State.TimeWait → c.send.fin ≠ conn.Fin.None) :
+    (held : c.incarnation.state ≠ conn.State.Closed ∧ c.incarnation.state ≠ conn.State.Listen)
+    (afterFin : c.incarnation.state = conn.State.FinWait1 ∨ c.incarnation.state = conn.State.FinWait2 ∨
+      c.incarnation.state = conn.State.Closing ∨ c.incarnation.state = conn.State.LastAck ∨
+      c.incarnation.state = conn.State.TimeWait → c.incarnation.send.fin ≠ conn.Fin.None) :
     user.Conn.send_refusal c =
-        ok (match Sockets.afterCommand (match c.send.fin with
+        ok (match Sockets.afterCommand (match c.incarnation.send.fin with
               | conn.Fin.None => Sockets.Writing.«open»
               | _ => Sockets.Writing.finished) (ByteStream.Many.Call.send n ()) with
           | some _ => none
           | none => some user.CallError.ConnectionClosing) ∧
     user.Conn.close_refusal c =
-        ok (match Sockets.afterCommand (match c.send.fin with
+        ok (match Sockets.afterCommand (match c.incarnation.send.fin with
               | conn.Fin.None => Sockets.Writing.«open»
               | _ => Sockets.Writing.finished) (ByteStream.Many.Call.close : ByteStream.Many.Call Unit) with
           | some _ => none
           | none => some user.CallError.ConnectionClosing) ∧
     user.Conn.abort_refusal c =
-        ok (match Sockets.afterCommand (match c.send.fin with
+        ok (match Sockets.afterCommand (match c.incarnation.send.fin with
               | conn.Fin.None => Sockets.Writing.«open»
               | _ => Sockets.Writing.finished) (ByteStream.Many.Call.abort : ByteStream.Many.Call Unit) with
           | some _ => none
@@ -162,16 +162,16 @@ given an endpoint log the row reads as (see the module's notes). -/
 theorem calls_rfc {B E M : Type} (c : conn.Conn B E) (net : TcpProtoSpec.Network)
     (a : TcpProtoSpec.Agreed) (tr : List (TcpProtoSpec.Entry M)) (t : Nat)
     (prior : TcpProtoSpec.RefusedOk net a tr)
-    (closedR : c.state = conn.State.Closed → ¬ LIVE a tr)
-    (listenR : c.state = conn.State.Listen → TcpProtoSpec.listening tr = true)
-    (heldR : c.state ≠ conn.State.Closed → c.state ≠ conn.State.Listen →
+    (closedR : c.incarnation.state = conn.State.Closed → ¬ LIVE a tr)
+    (listenR : c.incarnation.state = conn.State.Listen → TcpProtoSpec.listening tr = true)
+    (heldR : c.incarnation.state ≠ conn.State.Closed → c.incarnation.state ≠ conn.State.Listen →
       LIVE a tr ∧ TcpProtoSpec.listening tr = false)
-    (finR : c.send.fin ≠ conn.Fin.None → List.any tr TcpProtoSpec.Entry.closeCall = true)
-    (finHeld : c.send.fin ≠ conn.Fin.None →
-      c.state ≠ conn.State.Closed ∧ c.state ≠ conn.State.Listen)
-    (afterFin : c.state = conn.State.FinWait1 ∨ c.state = conn.State.FinWait2 ∨
-      c.state = conn.State.Closing ∨ c.state = conn.State.LastAck ∨
-      c.state = conn.State.TimeWait → c.send.fin ≠ conn.Fin.None)
+    (finR : c.incarnation.send.fin ≠ conn.Fin.None → List.any tr TcpProtoSpec.Entry.closeCall = true)
+    (finHeld : c.incarnation.send.fin ≠ conn.Fin.None →
+      c.incarnation.state ≠ conn.State.Closed ∧ c.incarnation.state ≠ conn.State.Listen)
+    (afterFin : c.incarnation.state = conn.State.FinWait1 ∨ c.incarnation.state = conn.State.FinWait2 ∨
+      c.incarnation.state = conn.State.Closing ∨ c.incarnation.state = conn.State.LastAck ∨
+      c.incarnation.state = conn.State.TimeWait → c.incarnation.send.fin ≠ conn.Fin.None)
     (data : TcpProtoSpec.Bytes) (localAddress : Option AddressesRoutes.Address) :
     (∀ e, user.Conn.send_refusal c = ok (some e) → TcpProtoSpec.RefusedOk net a
       (tr ++ [TcpProtoSpec.Entry.refused t (TcpProtoSpec.UserCall.send data false true) (RFCERR e)])) ∧
@@ -218,7 +218,7 @@ theorem calls_rfc {B E M : Type} (c : conn.Conn B E) (net : TcpProtoSpec.Network
 theorem send_after_close_rfc {B E M : Type} (c : conn.Conn B E)
     (tr : List (TcpProtoSpec.Entry M)) (t : Nat) (data : TcpProtoSpec.Bytes)
     (prior : TcpProtoSpec.SendAfterCloseOk tr)
-    (closeR : List.any tr TcpProtoSpec.Entry.closeCall = true → c.send.fin ≠ conn.Fin.None) :
+    (closeR : List.any tr TcpProtoSpec.Entry.closeCall = true → c.incarnation.send.fin ≠ conn.Fin.None) :
     user.Conn.send_refusal c = ok none →
       TcpProtoSpec.SendAfterCloseOk (tr ++ [TcpProtoSpec.Entry.user t (TcpProtoSpec.UserCall.send data false true)]) := by
   intro h
@@ -296,7 +296,7 @@ theorem open_active_rfc {B E M : Type} (c : conn.Conn B E) (net : TcpProtoSpec.N
     (localAddress : Option AddressesRoutes.Address)
     (ends : conn.Ends)
     (prior : TcpProtoSpec.RefusedOk net a tr)
-    (heldR : c.state ≠ conn.State.Closed → c.state ≠ conn.State.Listen →
+    (heldR : c.incarnation.state ≠ conn.State.Closed → c.incarnation.state ≠ conn.State.Listen →
       LIVE a tr ∧ TcpProtoSpec.listening tr = false)
     (port : ends.remote_port ≠ 0#u16)
     (remote : match ends.network with
@@ -308,7 +308,7 @@ theorem open_active_rfc {B E M : Type} (c : conn.Conn B E) (net : TcpProtoSpec.N
     (∀ e, user.Conn.open_active_refusal c ends = ok (some e) → TcpProtoSpec.RefusedOk net a
       (tr ++ [TcpProtoSpec.Entry.refused t (TcpProtoSpec.UserCall.openActive localAddress false none)
         (RFCERR e)])) ∧
-    ((c.state = conn.State.Closed ∨ c.state = conn.State.Listen) → net.remoteGroup = true →
+    ((c.incarnation.state = conn.State.Closed ∨ c.incarnation.state = conn.State.Listen) → net.remoteGroup = true →
       user.Conn.open_active_refusal c ends = ok (some user.CallError.InvalidRemote)) := by
   have hu : user.unspecified_remote ends.network = ok false := by
     cases hn : ends.network <;> simp_all [user.unspecified_remote]

@@ -2638,14 +2638,14 @@ theorem segment_written_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (hsq : pl.seq.val ≤ c.incarnation.send.max.val)
     (htlt : pl.text.val ≤ 1073741826)
     (hN2 : c.incarnation.send.max.val - c.incarnation.send.una.val ≤ 1073741826)
-    (hsum : ∃ pc, fictionet_proto_tcp.segment.pseudo_const c.ends.network = ok pc ∧
-      c.tx_base_sum.val = pc.val + c.ends.local_port.val + c.ends.remote_port.val)
-    (hml : fictionet_proto_tcp.segment.max_segment_len c.ends.network = ok c.tx_max_len)
+    (hsum : ∃ pc, fictionet_proto_tcp.segment.pseudo_const c.incarnation.ends.network = ok pc ∧
+      c.incarnation.tx_base_sum.val = pc.val + c.incarnation.ends.local_port.val + c.incarnation.ends.remote_port.val)
+    (hml : fictionet_proto_tcp.segment.max_segment_len c.incarnation.ends.network = ok c.incarnation.tx_max_len)
     (hbuf : ∃ st, iR.as_ref c.send_buffer.storage = ok st)
     (hbuild : output.Conn.build iR iM eR eM c pl = ok (some b))
     (hw : output.Conn.write iR iM eR eM c b out = ok (true, out')) :
     ∃ s : TcpProtoSpec.Segment,
-      TcpProtoSpec.decode net⟦c.ends.network⟧ ⟪out'.val⟫ = .ok s ∧
+      TcpProtoSpec.decode net⟦c.incarnation.ends.network⟧ ⟪out'.val⟫ = .ok s ∧
       s.header.seq = UInt32.ofNat pl.seq.val ∧
       (s.header.flags.ack = true → s.header.ack = UInt32.ofNat c.incarnation.recv.next.val) ∧
       (∃ st, iR.as_ref c.send_buffer.storage = ok st ∧
@@ -2738,9 +2738,9 @@ theorem segment_out_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (hN : c.incarnation.send.una.val ≤ c.incarnation.send.next.val) (hX : c.incarnation.send.next.val ≤ c.incarnation.send.max.val)
     (hN2 : c.incarnation.send.max.val - c.incarnation.send.una.val ≤ 1073741826)
     (hW : c.incarnation.send.window.val ≤ 1073741824)
-    (hsum : ∃ pc, fictionet_proto_tcp.segment.pseudo_const c.ends.network = ok pc ∧
-      c.tx_base_sum.val = pc.val + c.ends.local_port.val + c.ends.remote_port.val)
-    (hml : fictionet_proto_tcp.segment.max_segment_len c.ends.network = ok c.tx_max_len)
+    (hsum : ∃ pc, fictionet_proto_tcp.segment.pseudo_const c.incarnation.ends.network = ok pc ∧
+      c.incarnation.tx_base_sum.val = pc.val + c.incarnation.ends.local_port.val + c.incarnation.ends.remote_port.val)
+    (hml : fictionet_proto_tcp.segment.max_segment_len c.incarnation.ends.network = ok c.incarnation.tx_max_len)
     (hbuf : ∃ st, iR.as_ref c.send_buffer.storage = ok st)
     (hlost : c.incarnation.resend = conn.Resend.Lost →
       ∃ lw : PoolProofs.Lawful eR eM,
@@ -2750,7 +2750,7 @@ theorem segment_out_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (hbuild : output.Conn.build iR iM eR eM c pl = ok (some b))
     (hw : output.Conn.write iR iM eR eM c b out = ok (true, out')) :
     ∃ s : TcpProtoSpec.Segment,
-      TcpProtoSpec.decode net⟦c.ends.network⟧ ⟪out'.val⟫ = .ok s ∧
+      TcpProtoSpec.decode net⟦c.incarnation.ends.network⟧ ⟪out'.val⟫ = .ok s ∧
       s.header.seq = UInt32.ofNat pl.seq.val ∧
       (s.header.flags.ack = true → s.header.ack = UInt32.ofNat c.incarnation.recv.next.val) ∧
       (∃ st, iR.as_ref c.send_buffer.storage = ok st ∧
@@ -2765,8 +2765,15 @@ theorem segment_out_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           (c.incarnation.send.next.val + pl.text.val ≤
               c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val ∧
             pl.text.val ≤ c.incarnation.agreed.send_mss.val) ∨
-          (pl.text.val = 1 ∧ seq.reached c.timers.persist c.now = ok true) ∨
-          LimitedTransmitPlan c pl)) ∨
+          (pl.text.val = 1 ∧ seq.reached c.incarnation.timers.persist c.now = ok true) ∨
+          (c.incarnation.send.next = c.incarnation.send.max ∧
+            c.incarnation.send_cold.limited_credit ≠ 0#u8 ∧ c.incarnation.ecn.timer_hold = false ∧
+            c.incarnation.congestion.cwnd.val ≤ c.incarnation.send.max.val - c.incarnation.send.una.val ∧
+            0 < pl.text.val ∧ pl.text.val ≤ c.incarnation.agreed.send_mss.val ∧
+            c.incarnation.send.next.val + pl.text.val ≤ c.incarnation.send.una.val + c.incarnation.send.window.val ∧
+            c.incarnation.send.max.val - c.incarnation.send.una.val + pl.text.val ≤
+              c.incarnation.congestion.cwnd.val + 2 * c.incarnation.congestion.mss.val ∧
+            pl.flags = arrive.ACK ||| arrive.PSH))) ∨
       (pl.seq = c.incarnation.send.max ∧ pl.text.val = 0) ∨
       (c.incarnation.send.una.val ≤ pl.seq.val ∧ pl.text.val ≤ c.incarnation.send.max.val - pl.seq.val ∧
         pl.text.val ≤ c.incarnation.agreed.send_mss.val ∧
