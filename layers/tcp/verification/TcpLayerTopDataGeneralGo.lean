@@ -144,8 +144,10 @@ structure ProcOut {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       ∀ idx r, inc'.proto[idx]? = some (.received r) →
         needsAck inc'.agreed (inc'.proto.take idx) r = true →
         r.t + ackDelayMs ≤ t →
-        ∃ k tx, idx < k ∧ k < inc'.proto.length ∧ inc'.proto[k]? = some (.sent tx) ∧
-          tx.t < r.t + ackDelayMs ∧ acksRx inc'.agreed (inc'.proto.take idx) r tx = true
+        (∃ k tx, idx < k ∧ k < inc'.proto.length ∧ inc'.proto[k]? = some (.sent tx) ∧
+          tx.t < r.t + ackDelayMs ∧ acksRx inc'.agreed (inc'.proto.take idx) r tx = true) ∨
+        AckDeferredBelow (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest)
+          (slotRecordId at_ row) r
   gen : row'.generation = row.generation
   ends : row'.ends = row.ends
   not_closed : row'.state ≠ .Closed
@@ -2296,8 +2298,9 @@ theorem goStep_slice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
           ∀ idx r, inc'.proto[idx]? = some (.received r) →
             needsAck inc'.agreed (inc'.proto.take idx) r = true →
             r.t + ackDelayMs ≤ t →
-            ∃ k tx, idx < k ∧ k < inc'.proto.length ∧ inc'.proto[k]? = some (.sent tx) ∧
-              tx.t < r.t + ackDelayMs ∧ acksRx inc'.agreed (inc'.proto.take idx) r tx = true) →
+            (∃ k tx, idx < k ∧ k < inc'.proto.length ∧ inc'.proto[k]? = some (.sent tx) ∧
+              tx.t < r.t + ackDelayMs ∧ acksRx inc'.agreed (inc'.proto.take idx) r tx = true) ∨
+            AckDeferredBelow l' (slotRecordId at_ c) r) →
       ProcRowOk mem laws config key s' l' at_ c' inc' →
       ProcOut mem laws config key s' cs l t at_ c c' init inc x m [] inc' none) := by
   have hft : HasFourTuple c.state := by rw [hest]; trivial
@@ -2380,24 +2383,26 @@ end SliceOut
 section SliceAcks
 
 /-- The ACK deadlines of a record's log after one arrival `x` at the call's
-clock `t`, in `ProcOut.acks`'s strict form: the log before meets
+clock `t`, in `ProcOut.acks`'s form: the log before meets
 `AckDeadlinesOkCalls` (`hack0`) and every owed ACK of it whose deadline has
-passed at `t` was sent before its deadline (`hfresh`); the new arrival's own
-deadline is still ahead (`x.t = t`). -/
+passed at `t` was sent before its deadline or deferred by the layer below
+(`hfresh`); the new arrival's own deadline is still ahead (`x.t = t`). -/
 theorem ackDeadlines_snoc_rx_at_t
     {l es : List (CallsEv Msg)} {nm : Nat} {a : Agreed} {p : List Event} {x : Rx} {t : Nat}
     (hack0 : AckDeadlinesOkCalls l nm a p)
     (hfresh : ∀ idx r, p[idx]? = some (.received r) → needsAck a (p.take idx) r = true →
       r.t + ackDelayMs ≤ t →
-      ∃ k tx, idx < k ∧ k < p.length ∧ p[k]? = some (.sent tx) ∧
-        tx.t < r.t + ackDelayMs ∧ acksRx a (p.take idx) r tx = true)
+      (∃ k tx, idx < k ∧ k < p.length ∧ p[k]? = some (.sent tx) ∧
+        tx.t < r.t + ackDelayMs ∧ acksRx a (p.take idx) r tx = true) ∨
+      AckDeferredBelow l nm r)
     (hxt : x.t = t) :
     AckDeadlinesOkCalls (l ++ es) nm a (p ++ [Event.received x]) ∧
     ∀ idx r, (p ++ [Event.received x])[idx]? = some (.received r) →
       needsAck a ((p ++ [Event.received x]).take idx) r = true → r.t + ackDelayMs ≤ t →
-      ∃ k tx, idx < k ∧ k < (p ++ [Event.received x]).length ∧
+      (∃ k tx, idx < k ∧ k < (p ++ [Event.received x]).length ∧
         (p ++ [Event.received x])[k]? = some (.sent tx) ∧
-        tx.t < r.t + ackDelayMs ∧ acksRx a ((p ++ [Event.received x]).take idx) r tx = true := by
+        tx.t < r.t + ackDelayMs ∧ acksRx a ((p ++ [Event.received x]).take idx) r tx = true) ∨
+      AckDeferredBelow (l ++ es) nm r := by
   have htake_lt : ∀ i, i < p.length → (p ++ [Event.received x]).take i = p.take i := fun i hi => by
     rw [List.take_append_of_le_length (Nat.le_of_lt hi)]
   have hlast : ∀ i r, (p ++ [Event.received x])[i]? = some (.received r) → p.length ≤ i → r = x := by
@@ -2425,16 +2430,18 @@ theorem ackDeadlines_snoc_rx_at_t
       simp at hej
       subst hej
       have hge' : r.t + ackDelayMs ≤ t := by rw [← hxt]; exact hge
-      obtain ⟨k, tx, hik, hk_lt, hkp, hkt, hacks⟩ := hfresh i r hri hna hge'
-      exact Or.inl ⟨k, tx, hik, hk_lt, by rw [List.getElem?_append_left hk_lt]; exact hkp,
-        hkt, hacks⟩
+      rcases hfresh i r hri hna hge' with ⟨k, tx, hik, hk_lt, hkp, hkt, hacks⟩ | hdef
+      · exact Or.inl ⟨k, tx, hik, hk_lt, by rw [List.getElem?_append_left hk_lt]; exact hkp,
+          hkt, hacks⟩
+      · exact Or.inr (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef)
   · intro idx r hri hna hle
     by_cases hi_lt : idx < p.length
     · rw [List.getElem?_append_left hi_lt] at hri
       rw [htake_lt idx hi_lt] at hna ⊢
-      obtain ⟨k, tx, hik, hk_lt, hkp, hkt, hacks⟩ := hfresh idx r hri hna hle
-      exact ⟨k, tx, hik, by simp; omega, by rw [List.getElem?_append_left hk_lt]; exact hkp,
-        hkt, hacks⟩
+      rcases hfresh idx r hri hna hle with ⟨k, tx, hik, hk_lt, hkp, hkt, hacks⟩ | hdef
+      · exact Or.inl ⟨k, tx, hik, by simp; omega, by rw [List.getElem?_append_left hk_lt]; exact hkp,
+          hkt, hacks⟩
+      · exact Or.inr (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef)
     · have hrx := hlast idx r hri (by omega)
       subst hrx
       have : ackDelayMs > 0 := by decide
@@ -2458,8 +2465,9 @@ theorem go_slice_acks_urgent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       ∀ idx r, inc.proto[idx]? = some (.received r) →
         needsAck inc.agreed (inc.proto.take idx) r = true →
         r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key).clock l now →
-        ∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
-          tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) :
+        (∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
+          tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
+        AckDeferredBelow l (slotRecordId at_ c) r) :
     let t := (tcpHostForm config.receive_bytes key).clock l now
     let es : List (Entry Msg) :=
       TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))
@@ -2472,8 +2480,9 @@ theorem go_slice_acks_urgent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       AckDeadlinesOkCalls l' (slotRecordId at_ c) inc'.agreed inc'.proto ∧
       ∀ idx r, inc'.proto[idx]? = some (.received r) →
         needsAck inc'.agreed (inc'.proto.take idx) r = true → r.t + ackDelayMs ≤ t →
-        ∃ k tx, idx < k ∧ k < inc'.proto.length ∧ inc'.proto[k]? = some (.sent tx) ∧
-          tx.t < r.t + ackDelayMs ∧ acksRx inc'.agreed (inc'.proto.take idx) r tx = true := by
+        (∃ k tx, idx < k ∧ k < inc'.proto.length ∧ inc'.proto[k]? = some (.sent tx) ∧
+          tx.t < r.t + ackDelayMs ∧ acksRx inc'.agreed (inc'.proto.take idx) r tx = true) ∨
+        AckDeferredBelow l' (slotRecordId at_ c) r := by
   intro t es rest inc' l' hrec
   have ht : s.clock.val ≤ t := by
     rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
@@ -2513,8 +2522,9 @@ theorem go_slice_acks {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       ∀ idx r, inc.proto[idx]? = some (.received r) →
         needsAck inc.agreed (inc.proto.take idx) r = true →
         r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key).clock l now →
-        ∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
-          tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) :
+        (∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
+          tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
+        AckDeferredBelow l (slotRecordId at_ c) r) :
     let t := (tcpHostForm config.receive_bytes key).clock l now
     let inc' := TcpLayerTopDataGeneralGoLog.procInc inc [Entry.received x m]
     let l' := l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ c) inc.pair x m]
@@ -2522,8 +2532,9 @@ theorem go_slice_acks {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       AckDeadlinesOkCalls l' (slotRecordId at_ c) inc'.agreed inc'.proto ∧
       ∀ idx r, inc'.proto[idx]? = some (.received r) →
         needsAck inc'.agreed (inc'.proto.take idx) r = true → r.t + ackDelayMs ≤ t →
-        ∃ k tx, idx < k ∧ k < inc'.proto.length ∧ inc'.proto[k]? = some (.sent tx) ∧
-          tx.t < r.t + ackDelayMs ∧ acksRx inc'.agreed (inc'.proto.take idx) r tx = true := by
+        (∃ k tx, idx < k ∧ k < inc'.proto.length ∧ inc'.proto[k]? = some (.sent tx) ∧
+          tx.t < r.t + ackDelayMs ∧ acksRx inc'.agreed (inc'.proto.take idx) r tx = true) ∨
+        AckDeferredBelow l' (slotRecordId at_ c) r := by
   have h := go_slice_acks_urgent (m := m) (optUrg := none) hrel hR hRows hcs_nm hmatch0 hxt hfresh
   simpa [TcpLayerTopDataProcBurst.optEntry] using h
 
@@ -2601,8 +2612,9 @@ theorem goStep_slice_urgent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       ∀ idx r, inc.proto[idx]? = some (.received r) →
         needsAck inc.agreed (inc.proto.take idx) r = true →
         r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key).clock l now →
-        ∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
-          tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) :
+        (∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
+          tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
+        AckDeferredBelow l (slotRecordId at_ c) r) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
@@ -2785,8 +2797,9 @@ theorem goStep_slice_fresh {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       ∀ idx r, inc.proto[idx]? = some (.received r) →
         needsAck inc.agreed (inc.proto.take idx) r = true →
         r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key).clock l now →
-        ∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
-          tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) :
+        (∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
+          tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
+        AckDeferredBelow l (slotRecordId at_ c) r) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧ StageKeep c c5 ∧ c'.early = c6.early ∧
@@ -2926,8 +2939,9 @@ theorem goStep_slice_take {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       ∀ idx r, inc.proto[idx]? = some (.received r) →
         needsAck inc.agreed (inc.proto.take idx) r = true →
         r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key).clock l now →
-        ∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
-          tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) :
+        (∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
+          tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
+        AckDeferredBelow l (slotRecordId at_ c) r) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧ StageKeep c c5 ∧ c'.early = c6.early ∧

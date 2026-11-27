@@ -138,16 +138,18 @@ theorem ackDeadlines_append_burst_at_t
     (hack0 : AckDeadlinesOkCalls l nm a p)
     (hfresh : ∀ idx r, p[idx]? = some (.received r) → needsAck a (p.take idx) r = true →
       r.t + ackDelayMs ≤ t →
-      ∃ k tx, idx < k ∧ k < p.length ∧ p[k]? = some (.sent tx) ∧
-        tx.t < r.t + ackDelayMs ∧ acksRx a (p.take idx) r tx = true)
+      (∃ k tx, idx < k ∧ k < p.length ∧ p[k]? = some (.sent tx) ∧
+        tx.t < r.t + ackDelayMs ∧ acksRx a (p.take idx) r tx = true) ∨
+      AckDeferredBelow l nm r)
     (hxt : x.t = t)
     (hq : ∀ e ∈ q, (∃ t', e = .cwndReduced t') ∧ e.time = t) :
     AckDeadlinesOkCalls (l ++ es) nm a (p ++ Event.received x :: q) ∧
     ∀ idx r, (p ++ Event.received x :: q)[idx]? = some (.received r) →
       needsAck a ((p ++ Event.received x :: q).take idx) r = true → r.t + ackDelayMs ≤ t →
-      ∃ k tx, idx < k ∧ k < (p ++ Event.received x :: q).length ∧
+      (∃ k tx, idx < k ∧ k < (p ++ Event.received x :: q).length ∧
         (p ++ Event.received x :: q)[k]? = some (.sent tx) ∧
-        tx.t < r.t + ackDelayMs ∧ acksRx a ((p ++ Event.received x :: q).take idx) r tx = true := by
+        tx.t < r.t + ackDelayMs ∧ acksRx a ((p ++ Event.received x :: q).take idx) r tx = true) ∨
+      AckDeferredBelow (l ++ es) nm r := by
   have hpos : ackDelayMs > 0 := by decide
   have htake_lt : ∀ i, i < p.length → (p ++ Event.received x :: q).take i = p.take i :=
     fun i hi => by rw [List.take_append_of_le_length (Nat.le_of_lt hi)]
@@ -179,9 +181,10 @@ theorem ackDeadlines_append_burst_at_t
         · exact Or.inr (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef)
       · have hge' : r.t + ackDelayMs ≤ t := by
           rw [← (htail j ej hej (by omega)).1]; exact hge
-        obtain ⟨k, tx, hik, hk_lt, hkp, hkt, hacks⟩ := hfresh i r hri hna hge'
-        exact Or.inl ⟨k, tx, hik, by omega, by rw [List.getElem?_append_left hk_lt]; exact hkp,
-          hkt, hacks⟩
+        rcases hfresh i r hri hna hge' with ⟨k, tx, hik, hk_lt, hkp, hkt, hacks⟩ | hdef
+        · exact Or.inl ⟨k, tx, hik, by omega, by rw [List.getElem?_append_left hk_lt]; exact hkp,
+            hkt, hacks⟩
+        · exact Or.inr (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef)
     · obtain ⟨-, hrx⟩ := htail i _ hri (by omega)
       obtain ⟨rfl, -⟩ := hrx r rfl
       have hej_t := (htail j ej hej (by omega)).1
@@ -190,9 +193,10 @@ theorem ackDeadlines_append_burst_at_t
     by_cases hi_lt : idx < p.length
     · rw [List.getElem?_append_left hi_lt] at hri
       rw [htake_lt idx hi_lt] at hna ⊢
-      obtain ⟨k, tx, hik, hk_lt, hkp, hkt, hacks⟩ := hfresh idx r hri hna hle
-      exact ⟨k, tx, hik, by simp; omega, by rw [List.getElem?_append_left hk_lt]; exact hkp,
-        hkt, hacks⟩
+      rcases hfresh idx r hri hna hle with ⟨k, tx, hik, hk_lt, hkp, hkt, hacks⟩ | hdef
+      · exact Or.inl ⟨k, tx, hik, by simp; omega, by rw [List.getElem?_append_left hk_lt]; exact hkp,
+          hkt, hacks⟩
+      · exact Or.inr (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef)
     · obtain ⟨-, hrx⟩ := htail idx _ hri (by omega)
       obtain ⟨rfl, -⟩ := hrx r rfl
       omega
@@ -222,8 +226,9 @@ theorem go_slice_acks_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       ∀ idx r, inc.proto[idx]? = some (.received r) →
         needsAck inc.agreed (inc.proto.take idx) r = true →
         r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key).clock l now →
-        ∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
-          tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) :
+        (∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
+          tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
+        AckDeferredBelow l (slotRecordId at_ c) r) :
     let t := (tcpHostForm config.receive_bytes key).clock l now
     let es : List (Entry Msg) :=
       TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)) ++ rs
@@ -233,8 +238,9 @@ theorem go_slice_acks_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       AckDeadlinesOkCalls l' (slotRecordId at_ c) inc'.agreed inc'.proto ∧
       ∀ idx r, inc'.proto[idx]? = some (.received r) →
         needsAck inc'.agreed (inc'.proto.take idx) r = true → r.t + ackDelayMs ≤ t →
-        ∃ k tx, idx < k ∧ k < inc'.proto.length ∧ inc'.proto[k]? = some (.sent tx) ∧
-          tx.t < r.t + ackDelayMs ∧ acksRx inc'.agreed (inc'.proto.take idx) r tx = true := by
+        (∃ k tx, idx < k ∧ k < inc'.proto.length ∧ inc'.proto[k]? = some (.sent tx) ∧
+          tx.t < r.t + ackDelayMs ∧ acksRx inc'.agreed (inc'.proto.take idx) r tx = true) ∨
+        AckDeferredBelow l' (slotRecordId at_ c) r := by
   intro t es inc' l' hrec
   have ht : s.clock.val ≤ t := by
     rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
@@ -595,8 +601,9 @@ theorem goStep_slice_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       ∀ idx r, inc.proto[idx]? = some (.received r) →
         needsAck inc.agreed (inc.proto.take idx) r = true →
         r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key).clock l now →
-        ∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
-          tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true)
+        (∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
+          tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
+        AckDeferredBelow l (slotRecordId at_ c) r)
     -- the reaction after the receive
     (rs : List (Entry Msg)) (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = c.now.val)
     (hstep : ∀ q (optUrg : Option Nat),
