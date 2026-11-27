@@ -808,15 +808,15 @@ theorem prepare_selected_row
     (slot : chosen.prepared = .Row i)
     (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row chosen.rows i = ok (some row)) :
     ∃ hd, (tcpTakes mem).LayerInst.prepare s now = ok (some hd, chosen) ∧ hd.len = len := by
-  obtain ⟨tos, call⟩ := TcpLayerTopDataTake.conn_tx_tos_spec
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row chosen.built.plan.seq chosen.built.plan.text chosen.built.plan.flags
-  have ipFields : tx_ip_fields mem.coreconvertAsRefSelf_BufferSliceU8Inst
+  obtain ⟨tos, ipFields⟩ : ∃ tos, tx_ip_fields mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row chosen.built.plan = ok (tos, row.hop_limit) := by
-    unfold tx_ip_fields
-    rw [call, bind_ok]
+    unfold tx_ip_fields conn.Conn.tx_tos
+    cases mode : row.incarnation.agreed.ecn with
+    | Off => simp only [bind_ok, mode, Bool.false_eq_true, ↓reduceIte]; exact ⟨_, rfl⟩
+    | On =>
+      simp only [mode, lift, bind_ok, ↓reduceIte]
+      split <;> simp only [bind_ok] <;> exact ⟨_, rfl⟩
   let cold := (row.cold_mask &&& conn.COLD_TX) != 0#u8
   let requestTos := if cold then tos else 0#u8
   let requestHop := if cold then row.hop_limit else none
