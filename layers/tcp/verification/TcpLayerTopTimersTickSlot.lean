@@ -333,8 +333,13 @@ theorem reopenBody_now_mono {inc prev : Inc Msg} {sv : conn.Incarnation} {settin
     exact ⟨b1, b2, b3, fun hv => by have := b4 hv; omega, b5, b6⟩
   · replace h := h.2
     repeat (refine ⟨h.1, ?_⟩; replace h := h.2)
-    refine ⟨fun t ht => ?_, h.2⟩
-    rw [h.1 t (by omega), h.1 n' hle]
+    refine ⟨fun t ht => ?_, ?_⟩
+    · rw [h.1 t (by omega), h.1 n' hle]
+    · replace h := h.2
+      repeat (refine ⟨h.1, ?_⟩; replace h := h.2)
+      exact ⟨h.rtt_config, h.r2_syn_ms, h.tx_checksum_mtu,
+        h.una_since.trans hle, h.outstanding_since.trans hle,
+        h.probe_since.imp_right (fun ht => ht.trans hle)⟩
 
 end
 
