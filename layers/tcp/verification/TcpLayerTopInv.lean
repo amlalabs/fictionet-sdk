@@ -1632,6 +1632,12 @@ structure RowMatchesInc {Bf Rn : Type}
     (row.agreed.stamps = .On →
       (TcpProtoSpec.peerSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true ∧
       (TcpProtoSpec.ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) = true)
+  /-- In the SYN-RECEIVED of a simultaneous open, until the crossed SYN,ACK settles
+  the options, our SYNs carried a Timestamps option exactly when the offer pinned
+  for this handshake is on (RFC 7323 section 3.2). -/
+  syn_recv_crossing_offer : row.state = .SynReceived → row.send_cold.crossing ≠ .Settled →
+    (TcpProtoSpec.ourSyns inc.proto).any (fun s => !s.tsValues.isEmpty) =
+      TcpLayerUser.connSynTimestampOffer row
 
 /-- Crossing SYNs include a processed peer SYN. -/
 theorem peerSyn_isSome_of_crossingSyns {p : List TcpProtoSpec.Event}
