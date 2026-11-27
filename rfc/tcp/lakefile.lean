@@ -8,6 +8,8 @@ require addressesRoutesSpec from "../../core/verification/address-spec"
 package protoTcpSpec where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
 
+@[default_target] lean_lib TcpWireSpec
+
 @[default_target] lean_lib TcpProtoSpec
 
 -- The work of option parsing, bounded for every option area.
