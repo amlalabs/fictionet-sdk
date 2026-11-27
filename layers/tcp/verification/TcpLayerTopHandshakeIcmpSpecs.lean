@@ -1396,6 +1396,34 @@ theorem icmp_reading_explicit_path_feedback
       simp [IcmpError.pathMtuFeedback, protocol, length, flight, versionEq, kindEq, codeEq,
         wireEq, guard, Option.bind, positive, supported, lowers]
 
+/-- A supported explicit reduction follows its quoted ICMP immediately. -/
+theorem icmpPathMtuOk_append_explicit_reading {cfg : LocalConfig} {a : Agreed}
+    {tr : List (Entry Msg)} (old : IcmpPathMtuOk cfg a tr) (t : Nat)
+    (e : fictionet_interface_datagrams.Errored (Slice U8))
+    (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (mtu : U32)
+    (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
+    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (reading : icmp.reading msg v6 = ok (.TooBig mtu))
+    (version : v6 = (tcpErroredOf e).ipv6)
+    (protocol : (tcpErroredOf e).protocol = 6)
+    (flight : (tcpErroredOf e).seqInFlight a (proj tr) = true)
+    (floor : (if v6 then 1280 else 68) ≤ mtu.val)
+    (decrease : mtu.val - (if v6 then 40 else 20) <
+      pathLimit (cfg.pathVersion (if v6 then .v6 else .v4)) (proj tr)) :
+    IcmpPathMtuOk cfg a
+      (tr ++ [.icmp t (tcpErroredOf e), .wire (.pathMtuReduced t (mtu.val - (if v6 then 40 else 20)))]) := by
+  have nonzero : v6 = false → mtu.val ≠ 0 := by
+    intro ipv4
+    simp [ipv4] at floor
+    omega
+  apply icmpPathMtuOk_append_icmp old
+  · intro i t' error entry
+    cases i <;> cases entry
+  · dsimp only
+    rw [← version, icmp_reading_explicit_path_feedback e msg v6 mtu a (proj tr) _
+      message bounds reading version protocol flight nonzero, ite_eq_left ⟨floor, decrease⟩]
+    rfl
+
 /-- The native reading separates MTU feedback from other ICMP errors. -/
 theorem icmp_reading_not_mtu (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool)
     {said : icmp.Reading} (reading : icmp.reading msg v6 = ok said)
