@@ -302,7 +302,7 @@ theorem crossing_native {B E : Type}
     subst hafter; exact crossingRow_scaling _ _ _ _ _
   have n_sound : ColdMaskSound after := by subst hafter; exact hsound
   -- `agree` as one record update.
-  obtain ⟨-, -, -, -, -, -, -, hc2, -⟩ :=
+  obtain ⟨_ours, _smss, _cg, _mask2, -, -, -, hc2, -⟩ :=
     TcpLayerTopHandshakeSynSentEstFacts.agree_synSent_shape bR bM eR eM _ mss ws seg.stamps
       sack_perm shift c2 _ (by exact hc1st) rfl hagree
   subst hc2
