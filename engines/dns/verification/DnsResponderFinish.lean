@@ -503,4 +503,80 @@ theorem section_size_loop_spec (MI : responder.Memory M Z R B O S X)
     simp only [hlt, ↓reduceIte, row_spec MI self rows hrows n hnl, bind_ok, hi, hs1, hn1]
     exact hv
 
+/-! ## Rows written in full -/
+
+/-- A row of the sections arena whose owner and RDATA are the RR `x`'s
+written in full in `bytes` (no compression pointer, RFC 1035 4.1.4 permits
+that), with its TYPE, CLASS and TTL, and `x` within the field limits. -/
+def RowFlat (bytes : List Std.U8) (r : fictionet_proto_dns.dns_message.Record) (x : Dns.RR) : Prop :=
+  r.kind.val ≠ 41 ∧ x.type.val = r.kind.val ∧ x.rclass.val = r.class.val ∧ x.ttlRaw.val = r.ttl.val ∧
+  r.name.wire.end.val = r.name.wire.start.val + x.name.flat.length ∧
+  Dns.Wire.At (wireOf bytes) r.name.wire.start.val x.name.flat ∧
+  r.data.end.val = r.data.start.val + (Dns.flatRData x.rdata).length ∧
+  Dns.Wire.At (wireOf bytes) r.data.start.val (Dns.flatRData x.rdata) ∧
+  r.data.end.val ≤ bytes.length ∧
+  x.name.Valid ∧ Dns.Wire.RData.Fits (Dns.rdataFormat x.type.val x.rclass.val) x.rdata
+
+theorem at_length {msg : Dns.Bytes} {p : Nat} {x : Dns.Bytes} (h : Dns.Wire.At msg p x)
+    (hx : 0 < x.length) : p + x.length ≤ msg.length := by
+  obtain ⟨post, h⟩ := h
+  by_cases hp : p ≤ msg.length
+  · have := congrArg List.length h
+    simp at this
+    omega
+  · rw [List.drop_eq_nil_of_le (by omega)] at h
+    cases x with
+    | nil => simp at hx
+    | cons _ _ => simp at h
+
+theorem at_prefix {a b : List Std.U8} (hab : a <+: b) {p : Nat} {x : Dns.Bytes}
+    (h : Dns.Wire.At (wireOf a) p x) : Dns.Wire.At (wireOf b) p x := by
+  cases x with
+  | nil => exact ⟨(wireOf b).drop p, rfl⟩
+  | cons c x =>
+  have hp : p + (c :: x).length ≤ (wireOf a).length := at_length h (by simp)
+  obtain ⟨post, h⟩ := h
+  obtain ⟨t, rfl⟩ := hab
+  refine ⟨post ++ wireOf t, ?_⟩
+  simp only [wireOf, List.map_append] at h hp ⊢
+  rw [List.drop_append_of_le_length (by simp at hp ⊢; omega), h, List.append_assoc]
+
+theorem rowFlat_prefix {a b : List Std.U8} (hab : a <+: b) {r : fictionet_proto_dns.dns_message.Record}
+    {x : Dns.RR} (h : RowFlat a r x) : RowFlat b r x := by
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, he, h9, h10⟩ := h
+  exact ⟨h1, h2, h3, h4, h5, at_prefix hab h6, h7, at_prefix hab h8,
+    le_trans he hab.length_le, h9, h10⟩
+
+/-- A row written in full stands for its RR (`DnsEncAccept.RMean`). -/
+theorem rMean_of_flat (bytes : Slice Std.U8) (r : fictionet_proto_dns.dns_message.Record) (x : Dns.RR)
+    (h : RowFlat bytes.val r x) : DnsEncAccept.RMean bytes r x := by
+  obtain ⟨-, h2, h3, h4, h5, h6, h7, h8, he, h9, h10⟩ := h
+  have hfl : 0 < x.name.flat.length := by
+    rw [Dns.Wire.length_flat]; unfold Dns.Name.wireLength
+    induction x.name <;> simp_all
+  have hl6 := at_length h6 hfl
+  have hw : (wireOf bytes.val).length = bytes.length := by simp [wireOf, Slice.length]
+  obtain ⟨t1, hd1⟩ := Dns.Wire.decodeName_flat (wireOf bytes.val) [] h9 h6 (limit := r.name.wire.end.val)
+    (by omega)
+  have hfmt : Dns.rdataFormat r.kind.val r.class.val = Dns.rdataFormat x.type.val x.rclass.val := by
+    rw [h2, h3]
+  obtain ⟨t2, hd2⟩ := Dns.Wire.decodeRData_enc (wireOf bytes.val) false [] _ x.rdata h10 h8
+  refine ⟨by omega, ⟨t1, ?_⟩, h2, h3, h4, by omega, he, ⟨t2, ?_⟩, ?_⟩
+  · have := hd1; rw [← h5] at this; exact this
+  · rw [hfmt, h7]; exact hd2
+  · have := Dns.Wire.at_slice h8
+    rw [h7, show r.data.start.val + (Dns.flatRData x.rdata).length - r.data.start.val =
+      (Dns.flatRData x.rdata).length by omega]
+    exact this
+
+theorem length_beBytes' (k v : Nat) : (Dns.beBytes k v).length = k := Dns.Wire.length_beBytes k v
+
+/-- The size of a row written in full is its RR's encoding. -/
+theorem recSize_flat (bytes : List Std.U8) (r : fictionet_proto_dns.dns_message.Record) (x : Dns.RR)
+    (h : RowFlat bytes r x) : recSize r = (Dns.Encode.rr x).length := by
+  obtain ⟨-, -, -, -, h5, -, h7, -⟩ := h
+  unfold recSize Dns.Encode.rr
+  simp only [List.length_append, Dns.Wire.length_beBytes]
+  omega
+
 end DnsResponderFinish
