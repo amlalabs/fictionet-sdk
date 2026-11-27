@@ -1264,8 +1264,8 @@ impl<M: Memory> Host<M> {
     /// TTL on IPv4, a source not assigned to this host or a this-network
     /// source outside address initialization, a this-network or loopback
     /// IPv4 destination, RFC 1122 3.2.1.3 and 3.2.1.7), a destination with
-    /// no route, or a datagram longer than its length field says or the
-    /// link carries (this host does not fragment what it sends).
+    /// no route, or a datagram longer than its length field or MTU
+    /// permits. IPv4 uses the current path MTU and sends atomic datagrams.
     #[must_use]
     #[allow(
         clippy::inline_always,
@@ -1307,7 +1307,7 @@ impl<M: Memory> Host<M> {
                 } else {
                     self.next_hop4_for(source, destination, send.tos)
                 };
-                (v4::HEADER, self.payload_max.0, hop)
+                (v4::HEADER, self.payload_max4(destination), hop)
             }
             Address::V6(d) => match self.hop6_for(send, u128::from_be_bytes(d)) {
                 Ok(hop) => (v6::HEADER, self.payload_max.1, hop),
