@@ -1945,7 +1945,8 @@ private theorem agree_full_spec {B E : Type}
     c'.agreed.ecn = c.agreed.ecn ∧
     c'.agreed.receive_shift =
       conn.Scaling.casesOn (motive := fun _ => U8) c'.agreed.scaling 0#u8 receive_shift ∧
-    c'.settings = c.settings ∧ c'.recv_buffer = c.recv_buffer := by
+    c'.settings = c.settings ∧ c'.recv_buffer = c.recv_buffer ∧
+    c'.incarnation.tw_at_far = c.incarnation.tw_at_far := by
   unfold arrive.Conn.agree at h
   obtain ⟨ours, receiveMss, h⟩ := bind_ok_inv h
   have oursVal : ours.val = netMaxMss c.ends.network := by
@@ -2048,7 +2049,7 @@ private theorem agree_full_spec {B E : Type}
   obtain rfl := ok_inj h
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, stampsFacts.1, stampsFacts.2.1, hrs_le.1, ?_,
-    rawMss, stampsFacts.2.2.2.1, rfl, rfl, rfl, hrs_le.2.1, oursVal, rfl, hrs_le.2.2, rfl, rfl⟩
+    rawMss, stampsFacts.2.2.2.1, rfl, rfl, rfl, hrs_le.2.1, oursVal, rfl, hrs_le.2.2, rfl, rfl, rfl⟩
   refine ⟨by rw [hcg1_eq.1, hcg_mss]; omega, by rw [hcg1_eq.2, hcg_rec, hiss],
     by rw [hcg1_eq.2, hcg_rec, hiss]; simp [seq.CYCLE, seq.LIMIT]⟩
 
@@ -2226,7 +2227,8 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     c'.agreed.receive_shift.val =
       (match c'.agreed.scaling with
        | .On => tcpShiftFor (lw.view c'.recv_buffer.storage).length
-       | .Off => 0)) ∧ c'.rtt.estimate = none := by
+       | .Off => 0)) ∧ c'.rtt.estimate = none ∧
+    c'.settings = c.settings ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far := by
   unfold user.Conn.accept_syn at h
   obtain ⟨pc, hpc, -⟩ := pseudo_const_spec ends.network
   rw [hpc, bind_ok] at h
@@ -2277,7 +2279,8 @@ theorem accept_syn_with_estimator_spec {B E : Type}
       s1.send_cold.ts_bytes_at = 0#u64 ∧
       s1.send_cold.urgent_active = false ∧
       s1.retrans.retransmissions = 0#u8 ∧ s1.agreed.ecn = conn.Ecn.Off ∧
-      s1.retrans.r2_syn_ms = c.retrans.r2_syn_ms := by
+      s1.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧ s1.settings = c.settings ∧
+      s1.incarnation.tw_at_far = c.incarnation.tw_at_far := by
     unfold user.Conn.start_sending at hs1
     obtain ⟨start, urg, hseat, hstartv, -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
     have hstart_eq : start = seq.CYCLE :=
@@ -2334,12 +2337,12 @@ theorem accept_syn_with_estimator_spec {B E : Type}
       rfl, rfl, (by simp [conn.EcnState.OFF]), (by simp [conn.EcnState.OFF]),
       (by simp [conn.EcnState.OFF]), (by simp [conn.EcnState.OFF]), rfl,
       (by simp [conn.RecvCold.EMPTY]), rfl, rfl, rfl, rfl, rfl, htc_eq, hrto_val, hrt_sst,
-      (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), rfl, rfl, rfl⟩
+      (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨s1_rv, s1_rb, s1_rlo, s1_rhi, s1_rmin, s1_iss, s1_ends, s1_now, _,
       s1_rbs, s1_rbl, s1_kaf, s1_unas, s1_outs, s1_lh, s1_idl, s1_kaa, s1_uta, s1_kao, s1_prb,
       s1_op, s1_ro, s1_nag, s1_id, s1_ad, s1_kam, s1_utm, s1_r2m, s1_tos, s1_hl, s1_ch, s1_alg,
       s1_ece, s1_cwr, s1_th, s1_red, s1_karn, s1_urg, s1_ps, s1_nega, s1_pa, s1_hraw, s1_unack,
-      s1_rcfg, s1_rto, s1_sst, s1_tsb, s1_tsba, s1_urga, s1_r1m, s1_ecn_off, s1_r2syn⟩ := hs1_facts
+      s1_rcfg, s1_rto, s1_sst, s1_tsb, s1_tsba, s1_urga, s1_r1m, s1_ecn_off, s1_r2syn, s1_settings, s1_far⟩ := hs1_facts
   obtain ⟨capacity, capacityRead, h⟩ := bind_ok_inv h
   have capacityEq : capacity = Slice.len (lw.view s1.recv_buffer.storage) := by
     unfold ring.Ring.capacity at capacityRead
@@ -2369,7 +2372,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
   obtain ⟨s2_rcfg, s2_rtt, s2_snd, s2_rcv, s2_las, s2_kaf, s2_ret, s2_outs, s2_lh,
       s2_tm, s2_kaa, s2_uta, s2_kao, s2_prb, s2_op, s2_ro, s2_nag, s2_id, s2_ad, s2_kam, s2_utm,
       s2_tos, s2_hl, s2_ch, s2_cc, s2_ecn, s2_karn, s2_urg, s2_rs, s2_cgwf, s2_smss, s2_stamps,
-      s2_sc, s2_pa, s2_hraw, s2_scaling, s2_receive_mss, s2_agreed_ecn, s2_receive_shift, s2_settings, s2_buffer⟩ := hs2_facts
+      s2_sc, s2_pa, s2_hraw, s2_scaling, s2_receive_mss, s2_agreed_ecn, s2_receive_shift, s2_settings, s2_buffer, s2_far⟩ := hs2_facts
   -- Unpack ECN + `refresh_cold_mask` + `offer_window`!
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   obtain ⟨b1, hb1⟩ : ∃ b1 : Bool, arrive.has seg.flags arrive.ECE = ok b1 :=
@@ -2539,6 +2542,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
       dsimp only [s1_pre]
       cases scaling : s2.agreed.scaling <;>
         simp [scaling, shiftValue, capacityEq, Slice.len_val]⟩, ?_⟩
+  refine ⟨?_, s2_settings.trans s1_settings, s2_far.trans s1_far⟩
   change s2.rtt.estimate = none
   rw [s2_rtt]
   exact initialEmpty
