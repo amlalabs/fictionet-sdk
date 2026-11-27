@@ -211,11 +211,21 @@ theorem close_step_rel (H : CloseStep mem laws config key s s' cs l now at_ row 
     rw [← hclk'.clock_eq, H.clk]
     show max now.val s.clock.val = max now.val ((tcpHostForm config.receive_bytes key).latest l)
     rw [← hclk.clock_eq]
+  have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (l ++ [ev]) := by
+    apply unmatchedIcmpOk_append hrel.kept.allowed.2.2.2.2.1
+    intro entry member
+    rw [List.mem_singleton] at member
+    subst entry
+    intro time protocol equal
+    change CallsEv.host _ = CallsEv.unmatchedIcmp time protocol at equal
+    cases equal
   -- `Allowed` and `Kept`:
   have hall : r.Allowed (l ++ [ev]) := by
     obtain ⟨ost, host, -⟩ := hq'.owed_match
     obtain ⟨prs, hprs, -⟩ := hq'.pending_reports_match
-    exact ⟨⟨closeCs cs nm init inc x m, hR'⟩, ⟨ost, host⟩, ⟨prs, hprs⟩, hclk'.non_decreasing⟩
+    exact ⟨⟨closeCs cs nm init inc x m, hR'⟩, ⟨ost, host⟩, ⟨prs, hprs⟩, hclk'.non_decreasing, unmatched,
+      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩
   have hkept' : Kept r tcpReading (l ++ [ev]) (h ++ [.below b]) :=
     TcpLayerTopDataKept.kept_snoc_arrive_burst (burst := []) hrel.kept b nm inc.pair x m hb
       rfl rfl rfl rfl hall
@@ -229,7 +239,7 @@ theorem close_step_rel (H : CloseStep mem laws config key s s' cs l now at_ row 
     intro hrec
     have hsub : ∀ z ∈ l, z ∈ l ++ [ev] := fun _ hz => List.mem_append_left _ hz
     refine TcpLayerTopDataRelOnTime.recoverable_of_tcpTopInv_step hrec hclk hR hRows hclk' hq' hR'
-      hRows' hsub hle_l (by rw [hlat']) ?_ ?_
+      hRows' hsub hle_l (by rw [hlat']) ?_ ?_ unmatched
     · intro i r0 inc0 hact_i
       obtain ⟨hne_i, _⟩ := close_active H hRows i r0 inc0 hact_i
       left
