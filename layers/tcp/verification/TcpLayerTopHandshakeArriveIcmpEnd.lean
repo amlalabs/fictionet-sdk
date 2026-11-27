@@ -5009,8 +5009,8 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               · intro j otherRow slot
                                 have sameNow : row1.now = row.now := by rw [rowShape]
                                 rcases TcpLayerTopFrameHost.slot_after step j otherRow slot with
-                                  ⟨rfl, rfl⟩ | ⟨_, previousSlot⟩
-                                · rw [sameNow]
+                                  ⟨_, rowRead⟩ | ⟨_, previousSlot⟩
+                                · rw [rowRead, sameNow]
                                   exact Nat.le_trans
                                     (clockedRel.clock_inv.row_now_le at_ row selectedPath) step.clk_le
                                 · exact Nat.le_trans
