@@ -1094,6 +1094,248 @@ theorem opening_hard_icmp_pending_reports {B E : Type} {l : List (CallsEv Msg)}
         simpa using belongs r
       · simp [own]
 
+/-- A selected hard ICMP response accounts for precisely one actual input. -/
+theorem opening_hard_icmp_kept
+    {receiveBytes : Usize} {key : Std.Array U8 32#usize} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {b : Bl}
+    (kept : Kept (tcpHostForm receiveBytes key) tcpReading l h)
+    (nm t : Nat) (p : Lookup.Pair AddressesRoutes.Address) (ie : IcmpError Msg)
+    (passive reported : Bool)
+    (lower : tookBelow tcpReading h [.below b] = [.icmp ie]) :
+    let logs := (openingHardIcmpEntries t ie passive reported).map
+      (TcpLayerTopTimersTickCloseLog.closeEv nm p)
+    (tcpHostForm receiveBytes key).Allowed (l ++ logs) →
+      Kept (tcpHostForm receiveBytes key) tcpReading (l ++ logs) (h ++ [.below b]) := by
+  intro logs allowed
+  obtain ⟨_, exactInput, _, _, _, silent, _, _⟩ :=
+    opening_hard_icmp_call_frame nm t p ie passive reported
+  have above : logs.flatMap CallsEv.above = [] :=
+    List.flatMap_eq_nil_iff.mpr (fun e he => (silent e he).1)
+  have up : logs.flatMap CallsEv.up = [] :=
+    List.flatMap_eq_nil_iff.mpr (fun e he => (silent e he).2.1)
+  have down : logs.flatMap CallsEv.down = [] :=
+    List.flatMap_eq_nil_iff.mpr (fun e he => (silent e he).2.2)
+  refine ⟨allowed, ?_, ?_, ?_, ?_⟩
+  · change (l ++ logs).flatMap CallsEv.below = tookBelow tcpReading [] (h ++ [.below b])
+    have old : l.flatMap CallsEv.below = tookBelow tcpReading [] h := kept.below
+    rw [List.flatMap_append, tookBelow_append, List.nil_append, old, exactInput, lower]
+  · change (l ++ logs).flatMap CallsEv.above = tookAbove tcpReading [] (h ++ [.below b])
+    have old : l.flatMap CallsEv.above = tookAbove tcpReading [] h := kept.above
+    rw [List.flatMap_append, tookAbove_append, List.nil_append, old, above]
+    rfl
+  · change List.Forall₂ tcpReading.up (ups (h ++ [.below b])) ((l ++ logs).flatMap CallsEv.up)
+    rw [List.flatMap_append, ups_append, up]
+    exact forall₂_append kept.up List.Forall₂.nil
+  · change List.Forall₂ tcpReading.down (downs (h ++ [.below b])) ((l ++ logs).flatMap CallsEv.down)
+    rw [List.flatMap_append, downs_append, down]
+    exact forall₂_append kept.down List.Forall₂.nil
+
+private theorem closed_record_of_post_icmp_readback {config : memory.Config} {key : Std.Array U8 32#usize}
+    {l es : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {inc : Inc Msg}
+    (old : TcpLayerTopTimersTickLogParts.ClosedIncOk config key l nm inc)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs)
+    (named : nm ∈ names (toHostLog (l ++ es))) (member : inc ∈ cs nm)
+    (clean : Uniq.AllReopenClean (cs nm)) (listen : Uniq.AllListenStartClean (cs nm))
+    (consistent : Uniq.SynsWsConsistent inc.proto)
+    (time : ∀ e ∈ toHostLog (l ++ es), ∀ te, e.time = some te →
+      te ≤ (tcpHostForm config.receive_bytes key).latest (l ++ es)) :
+    TcpLayerTopTimersTickLogParts.ClosedIncOk config key (l ++ es) nm inc := by
+  refine ⟨old.1, old.2.1, fun recoverable => ?_⟩
+  have ack := Uniq.ackDeadlinesOkCalls_of_recoverable reads time recoverable named clean
+    listen member consistent
+  obtain ⟨_, _, trace, _⟩ := old.2.1
+  exact ⟨ack, TcpLayerTopHandshakeArriveIcmp.finishedAckOkCalls_of_ended_of_ackDeadlinesOkCalls
+    trace.2.2.2.2.1 old.1 ack⟩
+
+/-- A selected passive hard error preserves the outer relation after the
+native slot has been settled. The actual lower event is retained. -/
+theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
+    {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {b : Bl} {slot : Usize} {row after : conn.Conn B E} {inc : Inc Msg}
+    (rel : TcpTopRel mem laws config key s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (timers : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
+    (active : ActiveRowInc mem laws s cs l slot row inc)
+    (state : row.state = .SynReceived) (opened : row.opened = .Passive)
+    (update : TcpLayerTopTimersTickFrame.SlotUpdate mem s s' slot after)
+    (reportFlag : s.reports_owed = true → s'.reports_owed = true)
+    (adviceFlag : s.advice_owed = true → s'.advice_owed = true)
+    (generation : after.generation = row.generation) (ends : after.ends = row.ends)
+    (bound : after.bound = row.bound) (reset : after.reset = row.reset)
+    (deferred : (after.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
+    (outcome : (TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s slot row.ends.local_port row.bound ∧
+        after.state = .Closed) ∨
+      (¬ TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s slot row.ends.local_port row.bound ∧
+        after.state = .Listen))
+    (pending : after.reports.pending = true ↔ rowPendingReports after ≠ [])
+    (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (ie : IcmpError Msg)
+    (ipv6 : ie.ipv6 = v6) (kind : ie.type = msg.kind.val) (code : ie.code = msg.code.val)
+    (reports : after.reports = (icmpQuoteDisposition row msg v6 .Hard).2.reports)
+    (tcp : ie.protocol = 6) (quote : icmpQuotedPair ie = some inc.pair)
+    (hard : ie.hard = true) (notTooBig : ie.ipv6 = true ∨ ie.code ≠ 4)
+    (flight : ie.seqInFlight inc.agreed inc.proto = true)
+    (lower : tookBelow tcpReading h [.below b] = [.icmp ie])
+    (entryTime : ∀ e ∈ entries inc.log, e.time ≤ s.clock.val)
+    (mtu : IcmpPathMtuOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed
+      (entries inc.log ++ [.icmp s.clock.val ie, .wire (.closed s.clock.val (.hardIcmp true))]))
+    (selectedSlot :
+      let d := TcpLayerTopTimersTickReturnListenLog.listenAfter inc
+      let reported := match row.settings.reports with | .On => true | .Off => false
+      let logs := (openingHardIcmpEntries s.clock.val ie true reported).map
+        (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row) inc.pair)
+      ∀ cs', (after.state = .Listen → (cs' (slotRecordId slot row)).getLast? = some d) →
+        TcpLayerTopTimersTickSlot.SlotInv laws config key cs' (l ++ logs)
+          s'.clock s'.reports_owed s'.advice_owed slot after) :
+    let reported := match row.settings.reports with | .On => true | .Off => false
+    let logs := (openingHardIcmpEntries s.clock.val ie true reported).map
+      (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row) inc.pair)
+    TcpTopRel mem laws config key s' (l ++ logs) (h ++ [.below b]) := by
+  intro reported logs
+  let nm := slotRecordId slot row
+  let d := TcpLayerTopTimersTickReturnListenLog.listenAfter inc
+  let es := openingHardIcmpEntries s.clock.val ie true reported
+  let cE := extendMany inc (es.map Ev.entry)
+  have noRestore := passive_hard_icmp_not_reopened reads rows active opened
+  have matched := active.2.2.2
+  obtain ⟨init, next, prior, wasBlocked, wasFree, finalReads⟩ := passive_hard_icmp_host_reads
+    reads rows active state opened ie tcp quote hard notTooBig flight rel.clock_inv.host_time_le
+    entryTime mtu
+  let final := csEnd cs nm init cE next
+  obtain ⟨host, _, noWire, noOpen, tagTime, _, atTime, owed⟩ :=
+    opening_hard_icmp_call_frame nm s.clock.val inc.pair ie true reported
+  have postReads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (toHostLog (l ++ logs)) final := by
+    rw [toHostLog_append, host]
+    exact finalReads
+  have postNamed : nm ∈ names (toHostLog (l ++ logs)) := by
+    rw [toHostLog_append, TcpLayerTopRecoverable.names_append]
+    exact List.mem_append_left _ matched.in_names
+  have latest := TcpLayerTopTimersTickShared.latest_append_const
+    (tcpHostForm config.receive_bytes key) rel.clock_inv.clock_eq.symm atTime
+  have postTime : ∀ e ∈ toHostLog (l ++ logs), ∀ te, e.time = some te →
+      te ≤ (tcpHostForm config.receive_bytes key).latest (l ++ logs) := by
+    intro e he te ht
+    rw [latest]
+    rw [toHostLog_append, host, List.mem_append] at he
+    rcases he with he | he
+    · exact rel.clock_inv.host_time_le _ he _ ht
+    · obtain ⟨tag, present, rfl⟩ := List.mem_map.mp he
+      change tag.ev.time = some te at ht
+      rw [tagTime tag present] at ht
+      exact Nat.le_of_eq (Option.some.inj ht).symm
+  obtain ⟨closeRecord, closeFacts⟩ := passive_hard_icmp_closed_record
+    reads rows active state opened ie hard flight entryTime mtu
+  have newFacts := TcpLayerTopTimersTickReturnListenLog.incFacts_listenAfter matched state opened noRestore
+  have finalRecord : final nm = init ++ cE :: next := by simp [final, csEnd]
+  have handles : ∀ c ∈ final nm, c ∈ init ∨ c = cE ∨ c = d := by
+    intro c hc
+    rw [finalRecord, List.mem_append, List.mem_cons] at hc
+    rcases hc with hc | rfl | hc
+    · exact Or.inl hc
+    · exact Or.inr (Or.inl rfl)
+    · rcases outcome with ⟨blocked, _⟩ | ⟨free, _⟩
+      · rw [wasBlocked blocked] at hc
+        cases hc
+      · rw [wasFree free, List.mem_singleton] at hc
+        exact Or.inr (Or.inr hc)
+  have pend := opening_hard_icmp_pending_reports (l := l) nm s.clock.val inc.pair row after
+    msg v6 ie true ipv6 kind code reports
+  have noUnmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (l ++ logs) := by
+    apply unmatchedIcmpOk_append rel.kept.allowed.2.2.2.2.1
+    intro e he te feedback equal
+    subst e
+    have shape : CallsEv.unmatchedIcmp te feedback ∈
+        (openingHardIcmpEntries s.clock.val ie true reported).map
+          (TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair) := he
+    cases setting : row.settings.reports <;>
+      simp [reported, setting, openingHardIcmpEntries, TcpLayerTopTimersTickCloseLog.closeEv] at shape
+  have stateFinal : after.state = .Listen ∨ after.state = .TimeWait ∨ after.state = .Closed :=
+    outcome.elim (fun h => Or.inr (Or.inr h.2)) (fun h => Or.inl h.2)
+  have freeListen : after.state = .Listen →
+      ∀ j other, j ≠ slot → SlotSome mem s j other → other.state = .Listen →
+        after.ends.local_port = other.ends.local_port →
+        bounds_overlap after.bound other.bound = ok false ∧ bounds_overlap other.bound after.bound = ok false := by
+    intro listening
+    rw [ends, bound]
+    have free : ¬ TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s slot row.ends.local_port row.bound := by
+      rcases outcome with ⟨_, closed⟩ | ⟨free, _⟩
+      · rw [closed] at listening
+        cases listening
+      · exact free
+    exact TcpLayerTopHandshakeSynRecvSettle.no_conflict_both s slot row free
+  have lastListen : after.state = .Listen → (final nm).getLast? = some d := by
+    intro listening
+    rcases outcome with ⟨_, closed⟩ | ⟨free, _⟩
+    · rw [closed] at listening
+      cases listening
+    · rw [finalRecord, wasFree free]
+      simp [d]
+  have slotInv := selectedSlot final lastListen
+  have closedPresent : cE ∈ final nm := by
+    rw [finalRecord]
+    exact List.mem_append_right _ List.mem_cons_self
+  have recordClosed := closeRecord final postReads postNamed closedPresent
+    (by
+      intro c hc
+      rcases handles c hc with hc | rfl | rfl
+      · exact rows.reopen_no_syn_data nm matched.in_names _ (by rw [prior]; exact List.mem_append_left _ hc)
+      · exact closeFacts.1
+      · exact newFacts.1)
+    (by
+      intro c hc
+      rcases handles c hc with hc | rfl | rfl
+      · exact rows.listen_start_clean nm matched.in_names _ (by rw [prior]; exact List.mem_append_left _ hc)
+      · exact closeFacts.2.1
+      · exact newFacts.2.1)
+    postTime
+  have finalLive : after.state ≠ .Closed → RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ logs) nm after d := by
+    intro notClosed
+    have listening : after.state = .Listen :=
+      outcome.elim (fun h => (notClosed h.2).elim) And.right
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, listenFacts, _⟩ := slotInv.slot_wf
+    obtain ⟨_, lastInc, last, readback, _⟩ := listenFacts listening
+    have id : slotRecordId slot after = nm := by unfold slotRecordId; rw [generation]; rfl
+    rw [id, lastListen listening] at last
+    cases last
+    rw [id] at readback
+    exact readback
+  classical
+  let nextInc := if after.state = .Closed then cE else d
+  have newInc : TcpLayerTopTimersTickFrameRe.IncFacts nextInc := by
+    by_cases closing : after.state = .Closed
+    · simpa [nextInc, closing] using closeFacts
+    · simpa [nextInc, closing] using newFacts
+  have casesFinal : ∀ c ∈ final nm, c ∈ (cs nm).dropLast ∨ c = cE ∨ c = nextInc := by
+    intro c hc
+    rcases handles c hc with hi | rfl | rfl
+    · left
+      rwa [prior, List.dropLast_concat]
+    · exact Or.inr (Or.inl rfl)
+    · rcases outcome with ⟨blocked, closed⟩ | ⟨_, listening⟩
+      · rw [finalRecord, wasBlocked blocked, List.mem_append, List.mem_singleton] at hc
+        rcases hc with hc | hc
+        · left
+          rwa [prior, List.dropLast_concat]
+        · exact Or.inr (Or.inl hc)
+      · exact Or.inr (Or.inr (by simp [nextInc, listening]))
+  have rel' := TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_input_records
+    (ie := cE) (cn := nextInc) rel reads rows timers due active.1 update reportFlag adviceFlag
+    generation ends bound reset state stateFinal freeListen
+    (fun _ h => (h deferred).elim) host noWire noOpen tagTime atTime owed pend pending
+    ⟨postReads, fun n hn => by
+      change n ≠ nm at hn
+      simp [final, csEnd, hn], casesFinal, closeFacts, newInc,
+      slotInv, recordClosed, (fun h => by simpa [nextInc, h] using finalLive h),
+      fun h => by simpa [nextInc, h] using recordClosed⟩
+    (fun n c old named present clean listen consistent time =>
+      closed_record_of_post_icmp_readback old postReads named present clean listen consistent time)
+    noUnmatched (opening_hard_icmp_kept rel.kept nm s.clock.val inc.pair ie true reported lower)
+  exact rel'.1
+
 end PassiveHardError
 
 /-! ## Exact struct spec of `user.Conn.abort` in `SynSent` -/
