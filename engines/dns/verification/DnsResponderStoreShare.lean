@@ -428,7 +428,7 @@ theorem Share.add_pair (hB : Base n org cl rrs) (hS : Share n org cl rrs) {I O z
 
 /-- Zone `n`, made with its SOA RR `soa` at its origin `on` and the NS RRs
 `copies` other zones hold there, in a store where every RR of its CLASS at
-or below `on` is such an NS RR (`hpl`, `Server::zone_place_ok`). -/
+or below `on` is an NS or DS RR at that origin (`hpl`, `Server::zone_place_ok`). -/
 theorem Share.add_zone (hB : Base n org cl rrs) (hS : Share n org cl rrs)
     (on : Dns.Name) (cls : Fin (2 ^ 16)) (soa : Dns.RR) (copies : List Dns.RR)
     (org' : Nat → Dns.Name) (cl' : Nat → Fin (2 ^ 16)) (rrs' : Nat → List Dns.RR)
@@ -436,7 +436,7 @@ theorem Share.add_zone (hB : Base n org cl rrs) (hS : Share n org cl rrs)
     (hcl : ∀ k, k < n → cl' k = cl k) (hcl' : cl' n = cls)
     (hrrs : ∀ k, k < n → rrs' k = rrs k) (hrrs' : rrs' n = soa :: copies)
     (hpl : ∀ j, j < n → ∀ a ∈ rrs j, a.rclass = cls → Dns.Name.AtOrBelow a.name on →
-      a.type.val = Dns.RRType.ns ∧ Dns.Name.Equiv a.name on)
+      (a.type.val = Dns.RRType.ns ∨ a.type.val = 43) ∧ Dns.Name.Equiv a.name on)
     (hsoa : Dns.Name.Equiv soa.name on ∧ soa.type.val = Dns.RRType.soa ∧ soa.rclass = cls)
     (hcopy : ∀ c ∈ copies, ∃ j, j < n ∧ c ∈ rrs j ∧ c.type.val = Dns.RRType.ns ∧ c.rclass = cls ∧
       Dns.Name.Equiv c.name on)
@@ -450,8 +450,7 @@ theorem Share.add_zone (hB : Base n org cl rrs) (hS : Share n org cl rrs)
     obtain ⟨a, ha, hae, hat⟩ := hB.soa j hj
     have hac : a.rclass = cls := by rw [(hB.inZone j hj a ha).1, hcj]
     have := (hpl j hj a ha hac (below_tr (below_eqv hae) hb)).1
-    rw [hat, soa_eq, ns_eq] at this
-    omega
+    simp [hat, Dns.RRType.soa, Dns.RRType.ns] at this
   refine ⟨?_, ?_, ?_⟩
   · intro i j hi hj hij a ha b hb hab
     rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hi) with hin' | hin
@@ -465,8 +464,8 @@ theorem Share.add_zone (hB : Base n org cl rrs) (hS : Share n org cl rrs)
         · rw [hbs] at hab
           have hac : a.rclass = cls := by rw [hab.2.1, hsoa.2.2]
           have := (hpl i hin' a ha hac (below_cg (eqv_sy hab.1) (eqv_rf _) (below_eqv hsoa.1))).1
-          rw [hab.2.2.1] at this
-          exact absurd this hsoa_ns
+          rw [hab.2.2.1, hsoa.2.1] at this
+          simp [Dns.RRType.soa, Dns.RRType.ns] at this
         · obtain ⟨k, hk, hbk, hbt, -, -⟩ := hcopy b hb
           have hat : a.type.val = Dns.RRType.ns := by rw [hab.2.2.1]; exact hbt
           refine ⟨hat, ?_⟩
@@ -482,8 +481,8 @@ theorem Share.add_zone (hB : Base n org cl rrs) (hS : Share n org cl rrs)
       · rw [has] at hab
         have hbc : b.rclass = cls := by rw [← hab.2.1, hsoa.2.2]
         have := (hpl j hjn b hb hbc (below_cg hab.1 (eqv_rf _) (below_eqv hsoa.1))).1
-        rw [← hab.2.2.1] at this
-        exact absurd this hsoa_ns
+        rw [← hab.2.2.1, hsoa.2.1] at this
+        simp [Dns.RRType.soa, Dns.RRType.ns] at this
       · obtain ⟨k, hk, -, hat, hac, hae⟩ := hcopy a ha
         have hbt : b.type.val = Dns.RRType.ns := by rw [← hab.2.2.1]; exact hat
         refine ⟨hat, b, ?_, sameRR_refl b⟩
@@ -501,7 +500,7 @@ theorem Share.add_zone (hB : Base n org cl rrs) (hS : Share n org cl rrs)
       · rw [hjn, horg'] at haj ⊢
         rw [hjn, hcl i hin', hcl'] at hcij
         obtain ⟨h1, h2⟩ := hpl i hin' a ha (by rw [(hB.inZone i hin' a ha).1, hcij]) haj
-        exact ⟨h2, Or.inl h1⟩
+        exact ⟨h2, h1⟩
     · have hjn : j < n := by omega
       rw [hin, hcl', hcl j hjn] at hcij
       rw [hin, horg', horg j hjn] at hji
@@ -545,7 +544,7 @@ theorem NestedV.grow {cuts cuts' : Nat → List Dns.Name} (h : NestedV n org cl 
 
 /-- A new zone `n` at `on`, in a store where every zone of its CLASS with
 `on` at or below its origin has a cut at or above `on` (`hplace`) and every
-RR of the CLASS at or below `on` is an NS RR there (`hpl`). -/
+RR of the CLASS at or below `on` is an NS or DS RR there (`hpl`). -/
 theorem NestedV.add_zone (hB : Base n org cl rrs) {cuts : Nat → List Dns.Name}
     (h : NestedV n org cl cuts) (on : Dns.Name) (cls : Fin (2 ^ 16))
     (org' : Nat → Dns.Name) (cl' : Nat → Fin (2 ^ 16)) (cuts' : Nat → List Dns.Name)
@@ -553,7 +552,7 @@ theorem NestedV.add_zone (hB : Base n org cl rrs) {cuts : Nat → List Dns.Name}
     (hcl : ∀ k, k < n → cl' k = cl k) (hcl' : cl' n = cls)
     (hcuts : ∀ k, k < n → cuts' k = cuts k)
     (hpl : ∀ j, j < n → ∀ a ∈ rrs j, a.rclass = cls → Dns.Name.AtOrBelow a.name on →
-      a.type.val = Dns.RRType.ns ∧ Dns.Name.Equiv a.name on)
+      (a.type.val = Dns.RRType.ns ∨ a.type.val = 43) ∧ Dns.Name.Equiv a.name on)
     (hplace : ∀ i, i < n → cl i = cls → Dns.Name.AtOrBelow on (org i) →
       ∃ c ∈ cuts i, Dns.Name.AtOrBelow on c) :
     NestedV (n + 1) org' cl' cuts' := by
@@ -575,8 +574,7 @@ theorem NestedV.add_zone (hB : Base n org cl rrs) {cuts : Nat → List Dns.Name}
     obtain ⟨a, ha, hae, hat⟩ := hB.soa j hjn
     have hac : a.rclass = cls := by rw [(hB.inZone j hjn a ha).1, ← hcij]
     have := (hpl j hjn a ha hac (below_tr (below_eqv hae) hji)).1
-    rw [hat, soa_eq, ns_eq] at this
-    omega
+    simp [hat, Dns.RRType.soa, Dns.RRType.ns] at this
 
 end Lemmas
 

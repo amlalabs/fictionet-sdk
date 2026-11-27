@@ -5427,9 +5427,7 @@ theorem good_of_view {config : responder.Config} {s s' : responder.Server M Z R 
     rw [hzo p _ (List.getElem_mem hp)]
     exact hapex p hp hw
 
-/-- `data_below` with no zone skipped and NS records at the name not
-counted: false exactly when every row of the class at or below the name is
-an NS row owned by the name. -/
+/-- With no zone skipped, `data_below` ignores NS and DS rows owned by the name. -/
 theorem data_below_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
     {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (x : Slice U8)
     (a : Usize) (cls : U16) (n : Dns.Name) (rest : Dns.Bytes) (hv : Dns.Name.Valid n)
@@ -5438,14 +5436,16 @@ theorem data_below_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : res
       (b = false → ∀ j (hj : j < (recordRows MI s).length) y,
         rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y →
         ((recordRows MI s)[j]'hj).class = cls → Dns.Name.AtOrBelow y.name n →
-        ((recordRows MI s)[j]'hj).kind = responder.store.NS ∧ Dns.Name.Equiv y.name n) := by
+        (((recordRows MI s)[j]'hj).kind = responder.store.NS ∨
+          ((recordRows MI s)[j]'hj).kind = responder.store.DS) ∧ Dns.Name.Equiv y.name n) := by
   obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
   obtain ⟨b, hb, hiff⟩ := scan_true s.records_len.val
     (responder.store.Server.data_below_loop MI s x a cls none true)
     (fun j => ∃ h : j < (recordRows MI s).length, ∃ y,
       rrOf (octetsOf MI s) ((recordRows MI s)[j]'h) = some y ∧
       ((recordRows MI s)[j]'h).class = cls ∧ Dns.Name.AtOrBelow y.name n ∧
-      ¬ (((recordRows MI s)[j]'h).kind = responder.store.NS ∧ Dns.Name.Equiv y.name n))
+      ¬ ((((recordRows MI s)[j]'h).kind = responder.store.NS ∨
+          ((recordRows MI s)[j]'h).kind = responder.store.DS) ∧ Dns.Name.Equiv y.name n))
     (by
       intro i hi
       obtain ⟨hil, y, hrec, hy⟩ := row_view MI hlaw hg i hi
@@ -5456,7 +5456,8 @@ theorem data_below_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : res
             let b ← zones.below o ((recordRows MI s)[i.val]'hil).owner x a
             if b = true then (do
               let b1 ← zones.same_name o ((recordRows MI s)[i.val]'hil).owner x a
-              if (true && (decide (((recordRows MI s)[i.val]'hil).kind = responder.store.NS) && b1)) = true
+              if (true && ((decide (((recordRows MI s)[i.val]'hil).kind = responder.store.NS) ||
+                decide (((recordRows MI s)[i.val]'hil).kind = responder.store.DS)) && b1)) = true
               then (do
                 let i1 ← i + 1#usize
                 responder.store.Server.data_below_loop MI s x a cls none true i1)
@@ -5486,16 +5487,23 @@ theorem data_below_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : res
           rw [hy.rr, Option.some.injEq] at hy'; subst hy'
           exact absurd (hbbv.mpr hab) (by simp)
         · simp only [↓reduceIte, hsn, bind_ok] at hf
-          by_cases hk : ((recordRows MI s)[i.val]'hil).kind = responder.store.NS ∧ sn = true
-          · rw [hk.2] at hf
-            simp only [hk.1, decide_true, Bool.and_self, ↓reduceIte] at hf
+          by_cases hk : (((recordRows MI s)[i.val]'hil).kind = responder.store.NS ∨
+              ((recordRows MI s)[i.val]'hil).kind = responder.store.DS) ∧ sn = true
+          · have hskip : ((decide (((recordRows MI s)[i.val]'hil).kind = responder.store.NS) ||
+                decide (((recordRows MI s)[i.val]'hil).kind = responder.store.DS)) && sn) = true := by
+              simpa only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] using hk
+            simp only [hskip, ↓reduceIte] at hf
             right
             refine ⟨?_, i1, hi1, hf.trans hnext⟩
             rintro ⟨h, y', hy', -, -, hno⟩
             rw [hy.rr, Option.some.injEq] at hy'; subst hy'
             exact hno ⟨hk.1, hsnv.mp hk.2⟩
-          · have : (decide (((recordRows MI s)[i.val]'hil).kind = responder.store.NS) && sn) = false := by
-              cases hsn' : sn <;> simp_all
+          · have : ((decide (((recordRows MI s)[i.val]'hil).kind = responder.store.NS) ||
+                decide (((recordRows MI s)[i.val]'hil).kind = responder.store.DS)) && sn) = false := by
+              apply Bool.eq_false_iff.mpr
+              intro hskip
+              apply hk
+              simpa only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] using hskip
             simp only [this, Bool.false_eq_true, ↓reduceIte] at hf
             left
             refine ⟨⟨hil, y, hy.rr, hc, hbbv.mp rfl, fun ⟨hk1, he⟩ => hk ⟨hk1, hsnv.mpr he⟩⟩, hf⟩
@@ -5515,8 +5523,7 @@ theorem data_below_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : res
   have := hiff.mpr ⟨j, by simp, lt_records MI hg hj, hj, y, hy, hc, hab, hno⟩
   rw [hbf] at this; cases this
 
-/-- `zone_place_ok` accepting: no other data of the class at or below the
-origin than NS rows owned by it. -/
+/-- A successful `zone_place_ok` permits only exact-origin NS and DS rows of the class. -/
 theorem zone_place_ok_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
     {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s)
     (origin : Slice U8) (cls : U16) (n : Dns.Name) (hv : Dns.Name.Valid n) (hx : wireOf origin.val = n.flat)
@@ -5524,7 +5531,8 @@ theorem zone_place_ok_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : 
     ∀ j (hj : j < (recordRows MI s).length) y,
       rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y →
       ((recordRows MI s)[j]'hj).class = cls → Dns.Name.AtOrBelow y.name n →
-      ((recordRows MI s)[j]'hj).kind = responder.store.NS ∧ Dns.Name.Equiv y.name n := by
+      (((recordRows MI s)[j]'hj).kind = responder.store.NS ∨
+          ((recordRows MI s)[j]'hj).kind = responder.store.DS) ∧ Dns.Name.Equiv y.name n := by
   have hy0 : (origin.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) =
       n.flat ++ [] := by simpa [wireOf] using hx
   obtain ⟨b, hb, hbv⟩ := data_below_spec MI hlaw hg origin 0#usize cls n [] hv hy0
@@ -5801,7 +5809,8 @@ theorem new_zone_good {config : responder.Config}
     (hpl : ∀ j (hj : j < (recordRows MI s).length) y,
       rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y →
       ((recordRows MI s)[j]'hj).class = cls → Dns.Name.AtOrBelow y.name on →
-      ((recordRows MI s)[j]'hj).kind = responder.store.NS ∧ Dns.Name.Equiv y.name on)
+      (((recordRows MI s)[j]'hj).kind = responder.store.NS ∨
+          ((recordRows MI s)[j]'hj).kind = responder.store.DS) ∧ Dns.Name.Equiv y.name on)
     (hzroom : s.zones_len.val < (listOf MI.coreconvertAsRefSelf_ZonesSliceZoneRowInst s.arenas.zones).length)
     (hrroom : s.records_len.val <
       (listOf MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst s.arenas.records).length)
@@ -5969,9 +5978,15 @@ theorem new_zone_good {config : responder.Config}
       have hjc : ((recordRows MI s)[j]'hj).class = cls := fin16_inj (by rw [← hyc]; exact hc)
       obtain ⟨hk, -⟩ := hpl j hj y hy hjc (below_of_eqv he)
       have : fin16 ((recordRows MI s)[j]'hj).kind = fin16 responder.store.SOA := by rw [← hyt]; exact ht
-      rw [hk] at this
-      have := congrArg Fin.val this
-      rw [fin16_val, fin16_val, NS_val, SOA_val] at this; cases this
+      rcases hk with hk | hk
+      · rw [hk] at this
+        have := congrArg Fin.val this
+        rw [fin16_val, fin16_val, NS_val, SOA_val] at this
+        cases this
+      · rw [hk] at this
+        have := congrArg Fin.val this
+        rw [fin16_val, fin16_val, DS_val, SOA_val] at this
+        cases this
     intro a ha b hb hab
     simp only [List.mem_append, List.mem_singleton] at ha hb
     rcases ha with ha | rfl <;> rcases hb with hb | rfl
@@ -6004,9 +6019,15 @@ theorem new_zone_good {config : responder.Config}
         rw [hre]; exact hrc
       obtain ⟨hk, -⟩ := hpl _ hlt y hy' hjc (below_of_eqv (by rw [hyn]; exact he))
       rw [hre] at hk
-      have := congrArg UScalar.val hk
-      rw [NS_val] at this
-      rw [this] at hrk; simp [Dns.RRType.soa] at hrk
+      rcases hk with hns | hds
+      · have hkind := congrArg UScalar.val hns
+        rw [NS_val] at hkind
+        rw [hkind] at hrk
+        simp [Dns.RRType.soa] at hrk
+      · have hkind := congrArg UScalar.val hds
+        rw [DS_val] at hkind
+        rw [hkind] at hrk
+        simp [Dns.RRType.soa] at hrk
     have hi' : i < (DnsResponderRun.zoneRows MI s).length + 1 := by rw [hzr'] at hi; simpa using hi
     have hj' : j < (DnsResponderRun.zoneRows MI s).length + 1 := by rw [hzr'] at hj; simpa using hj
     have hlast : (DnsResponderRun.zoneRows MI s1')[(DnsResponderRun.zoneRows MI s).length]'(by
@@ -6133,7 +6154,7 @@ theorem cutMatch_apart {config : responder.Config} {s : responder.Server M Z R B
     (hg : StoreGoodW MI w config s) (hc : Cuts MI s) (on : Dns.Name) (cls : U16)
     (hpl : ∀ j, j < (DnsResponderRun.zoneRows MI s).length → ∀ a ∈ zoneRRs MI s j,
       a.rclass = fin16 cls → Dns.Name.AtOrBelow a.name on →
-      a.type.val = Dns.RRType.ns ∧ Dns.Name.Equiv a.name on)
+      (a.type.val = Dns.RRType.ns ∨ a.type.val = 43) ∧ Dns.Name.Equiv a.name on)
     {ja jb : Nat} (hja : ja < (recordRows MI s).length) (hjb : jb < (recordRows MI s).length) (hlt : ja < jb)
     (hca : CutMatch MI s cls on ja) {x y : Dns.RR}
     (hx : x ∈ rrOf (octetsOf MI s) ((recordRows MI s)[ja]'hja))
@@ -6987,13 +7008,15 @@ theorem add_zone_good (hlaw : DnsResponderArena.MemoryLawful MI)
     -- `zone_place_ok`'s check, read on the zone RRs
     have hplR : ∀ j, j < (DnsResponderRun.zoneRows MI s).length → ∀ a ∈ zoneRRs MI s j,
         a.rclass = fin16 cls → Dns.Name.AtOrBelow a.name on →
-        a.type.val = Dns.RRType.ns ∧ Dns.Name.Equiv a.name on := by
+        (a.type.val = Dns.RRType.ns ∨ a.type.val = 43) ∧ Dns.Name.Equiv a.name on := by
       intro j _ a ha hac hab
       obtain ⟨r, hr, -, hra⟩ := (mem_zoneRRs MI s j a).mp ha
       obtain ⟨hat, hacl, -⟩ := rrOf_fields hra
       obtain ⟨hk, he⟩ := hpl r hr a hra (fin16_inj (hacl.symm.trans hac)) hab
       refine ⟨?_, he⟩
-      rw [hat, fin16_val, hk, NS_val]; rfl
+      rw [hat, fin16_val]
+      exact hk.imp (fun h => by simp [h, NS_val, Dns.RRType.ns])
+        (fun h => by simp [h, DS_val])
     have hshare := DnsResponderStoreShare.Share.add_zone hB hcs.share on (fin16 cls) soaRR
       (L2.filterMap (rrOf (octetsOf MI s2))) (orgOf MI s2) (clOf MI s2) (zoneRRs MI s2)
       (fun k hk => (horgcl k hk).1) horg' (fun k hk => (horgcl k hk).2) hcl' hrrOld2 hz2n hplR

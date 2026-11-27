@@ -743,6 +743,66 @@ fn child_zone_shares_the_cut() {
     );
 }
 
+/// The parent is authoritative for the DS RRset at its cut (RFC 4034
+/// section 5, RFC 4035 section 3.1.4.1), so the child zone is accepted
+/// whichever is loaded first: the parent with its cut's NS and DS records,
+/// then the child, answers a DS query at the child's apex as the other
+/// order does.
+#[test]
+fn child_zone_after_the_parents_ds() {
+    const DS: u16 = 43;
+    let ds = [
+        0x30, 0x39, 8, 2, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+        21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
+    ];
+    let parent = name("example.");
+    let origin = name("sub.example.");
+    let mut replies = Vec::new();
+    for ds_first in [true, false] {
+        let mut s = server();
+        let z = s
+            .add_zone(
+                &parent,
+                1,
+                3600,
+                &soa("ns1.example.", 300),
+                rec(&parent, NS, 3600, &name("ns1.example.")),
+            )
+            .unwrap();
+        s.add_record(z, rec(&origin, NS, 3600, &name("ns.sub.example.")))
+            .unwrap();
+        if ds_first {
+            s.add_record(z, rec(&origin, DS, 3600, &ds))
+                .expect("DS at the cut");
+        }
+        let c = s
+            .add_zone(
+                &origin,
+                1,
+                3600,
+                &soa("ns.sub.example.", 60),
+                rec(&origin, NS, 3600, &name("ns.sub.example.")),
+            )
+            .expect("the child, with the parent's DS at its apex");
+        if !ds_first {
+            s.add_record(z, rec(&origin, DS, 3600, &ds))
+                .expect("DS at the cut");
+        }
+        s.add_record(c, rec(&name("host.sub.example."), A, 60, &[192, 0, 2, 11]))
+            .unwrap();
+        let r = udp(&mut s, "sub.example.", DS);
+        assert_eq!(r.rcode(), 0);
+        assert!(r.aa());
+        assert_eq!(r.answer.len(), 1);
+        assert_eq!(r.answer[0].1, DS);
+        let host = udp(&mut s, "host.sub.example.", A);
+        assert!(host.aa());
+        assert_eq!(host.answer.len(), 1);
+        replies.push((r.flags, r.answer, r.authority, host.answer));
+    }
+    assert_eq!(replies[0], replies[1]);
+}
+
 /// RFC 1035 section 4.2.1, RFC 2181 section 6.1: the NS record a zone is
 /// added with is its apex NS RRSet, so it is an NS record owned by the
 /// origin.
