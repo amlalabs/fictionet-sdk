@@ -558,6 +558,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentFolded
 -- SYN-SENT: the native host steps for a SYN to process and the zero-MSS resets.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentProcessStep
+-- SYN-SENT: the native steps of a SYN,ACK with an acceptable ACK to ESTABLISHED.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentEstRow
 -- SYN-SENT: the step for a reset with an acceptable ACK.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentResetStep
 -- Phase 2 Data: GeneralTake route and TcpObsEq (rows read the same) with TcpTopRel transfer.
