@@ -3,6 +3,7 @@ import TcpLayerCalls
 import TcpLayerTopCloseArriveRfc
 import TcpLayerTopCloseHelpers
 import TcpLayerTopTimersDeferred
+import TcpLayerTopHandshakeArriveBase
 import TcpLayerHost
 import TcpSegmentRfc
 
@@ -349,27 +350,6 @@ theorem ce_of_ok (network : fictionet_proto_tcp.segment.Network)
       obtain ⟨i4, hi4, -⟩ := ok_of_spec (Slice.index_usize_spec d.packet 1#usize (by simp [Slice.length]; omega))
       obtain ⟨i5, hi5, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec i4 4#i32 (by decide) (by decide))
       rw [hi1, bind_ok]; simp only [lift, bind_ok]; rw [hi3, bind_ok, hi4, bind_ok, hi5, bind_ok]; exact ⟨_, rfl⟩
-
-theorem takes_arrive_of_take_with_ce {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (s s' : Tcp M Bf Rn Rw Ow) (now : U64)
-    (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-    {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
-    {bytes : Slice U8} {sy : Syns} {ce : Bool} {r : Arrived}
-    (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
-    (hnet : network_of src dst = ok (some net))
-    (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
-    (hsy : syns_of dg = ok sy)
-    (hce : ce_of net dg = ok ce)
-    (ht : Tcp.take_with_ce mem s net bytes sy ce now = ok (r, s'))
-    (unicast : (dg.directed_broadcast ||
-      (match dg.link with | .Unicast => false | _ => true) ||
-        (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false) :
-    (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
-  apply TcpLayerHost.arrive_take_unicast mem s now proto dg src dst net bytes sy ce r s'
-    haddr hnet (by cases net <;> exact unicast) hbytes hsy hce
-  cases ce
-  · simpa [Tcp.take_with_ce] using ht
-  · exact ht
 
 theorem accepted_syn_transport_unicast
     (dg : fictionet_interface_datagrams.Datagram (Slice U8))

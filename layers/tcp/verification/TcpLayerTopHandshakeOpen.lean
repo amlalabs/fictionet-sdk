@@ -1,3 +1,4 @@
+import TcpLayerTopHandshakeArriveBase
 import TcpLayerTopHandshakeStatusSet
 import TcpLayerTopHandshakeOnTime
 import TcpLayerTopHandshakeOpenListen
@@ -445,32 +446,6 @@ private theorem nodup_eraseFirstAbort (xs : List (Nat × QueuedReply)) (nm : Nat
       obtain ⟨q, hq, hqf⟩ := List.mem_map.mp hmem
       have hqr := ((mem_eraseFirstAbort_iff rest nm hnd.2 q).mp hq).1
       exact List.mem_map.mpr ⟨q, hqr, hqf⟩
-
-private theorem owe_with_ts_clock {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {s s' : Tcp M Bf Rn Rw Ow} {ends : conn.Ends} {reply : arrive.Reply}
-    {tos : U8} {hop : Option U8} {tp : Bool} {tv te : U32}
-    (howe : Tcp.owe_with_ts mem s ends reply tos hop tp tv te = ok s') :
-    s'.clock = s.clock := by
-  unfold Tcp.owe_with_ts at howe
-  obtain ⟨⟨places, back⟩, -, howe⟩ := bind_ok_inv howe
-  change (if s.owed_len >= Slice.len places then _ else _) = ok s' at howe
-  split at howe
-  · rw [← ok_inj howe]
-  · cases reply with
-    | None => rw [← ok_inj howe]
-    | Reset sq =>
-      obtain ⟨_, _, howe⟩ := bind_ok_inv howe
-      obtain ⟨_, _, howe⟩ := bind_ok_inv howe
-      obtain ⟨_, _, howe⟩ := bind_ok_inv howe
-      obtain ⟨_, _, howe⟩ := bind_ok_inv howe
-      rw [← ok_inj howe]
-    | ResetAck ak =>
-      simp only [lift, bind_ok] at howe
-      obtain ⟨_, _, howe⟩ := bind_ok_inv howe
-      obtain ⟨_, _, howe⟩ := bind_ok_inv howe
-      obtain ⟨_, _, howe⟩ := bind_ok_inv howe
-      obtain ⟨_, _, howe⟩ := bind_ok_inv howe
-      rw [← ok_inj howe]
 
 private theorem put_address_ok (out : Std.Array U8 40#usize) (pos : Usize)
     (addr : fictionet_core.addresses.Address)
@@ -1259,7 +1234,7 @@ theorem step_flush_row_reset_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     rw [hrst, hcl]
     simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
     exact howe
-  have hfl_clk : s_fl.clock = eff := owe_with_ts_clock howe
+  have hfl_clk : s_fl.clock = eff := TcpLayerTopHandshakeArriveBase.owe_with_ts_clock howe
   have hcnt_fl : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s_fl.rows =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows := by
     rw [hf_rows]; exact hcnt1
