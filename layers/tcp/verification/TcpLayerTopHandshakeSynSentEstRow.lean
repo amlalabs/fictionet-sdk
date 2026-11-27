@@ -805,7 +805,7 @@ theorem take_general_synSent_synAck_bare {M Bf Rn Rw Ow : Type}
         rw [lifted] at native
         obtain rfl := ok_inj native
         exact good)
-      run
+      mssv nonzero run
   exact ⟨after, rows_final, run, take, count, slot, others⟩
 
 #print axioms take_general_synSent_synAck_bare

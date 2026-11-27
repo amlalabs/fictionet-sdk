@@ -38,7 +38,7 @@ def CrossingEcnSetup {B E : Type} (c2 : conn.Conn B E) (flags : U8) : Bool :=
 
 /-- A `<SYN>` without ACK or RST leaving a positive send MSS: the row `heard`
 and `agree` build, moved to SYN-RECEIVED with the peer's window, SND.NXT back
-at ISS, the ACK owed, and the crossing timestamp offer recorded. -/
+at ISS, the ACK owed, and a crossing SYN,ACK awaited when the SYN was sent. -/
 theorem arrive_syn_sent_crossing_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -80,9 +80,8 @@ theorem arrive_syn_sent_crossing_spec {B E : Type}
                   window := wnd, wl1 := c2.incarnation.recv.irs, max_window := wnd,
                   next := c2.incarnation.send.iss, wl2 := wl2 }
                 send_cold := { c2.incarnation.send_cold with
-                  crossing_ts_offer := TcpLayerUser.connSynTimestampOffer c2 &&
-                    decide (c2.incarnation.send.iss < c2.incarnation.send.max) &&
-                    (match c2.incarnation.agreed.stamps with | .Off => true | .On => false) } } }) := by
+                  crossing := if c2.incarnation.send.iss < c2.incarnation.send.max then
+                    .Awaited else .Settled } } }) := by
   have hcyc : seq.CYCLE.val = 4294967296 := by simp [seq.CYCLE]
   obtain ⟨c1, hheard, -⟩ := TcpLayerTopHandshakeConnSpecs.heard_spec bR bM eR eM
     { c with owes := true } c.now
@@ -106,15 +105,6 @@ theorem arrive_syn_sent_crossing_spec {B E : Type}
   have rcm := fun x : conn.Conn B E =>
     TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM x
   choose mk hmk hmkd using rcm
-  obtain ⟨ofr, hofr⟩ : ∃ b, TcpLayerUser.connSynTimestampOffer c2 = b := ⟨_, rfl⟩
-  have hcso : ∀ y : conn.Conn B E,
-      y.incarnation.send_cold.active_ts_offer = c2.incarnation.send_cold.active_ts_offer →
-      y.settings.offer_timestamps = c2.settings.offer_timestamps →
-      TcpLayerUser.connSynTimestampOffer y = ofr := by
-    intro y h1 h2
-    rw [← hofr]
-    unfold TcpLayerUser.connSynTimestampOffer conn.Conn.send_cold conn.Conn.offer_timestamps
-    rw [h1, h2]
   let ag : conn.Agreed := if CrossingEcnSetup c2 seg.flags then
     { c2.incarnation.agreed with ecn := .On } else c2.incarnation.agreed
   let x3 : conn.Conn B E := { c2 with incarnation := { c2.incarnation with agreed := ag } }
@@ -132,9 +122,8 @@ theorem arrive_syn_sent_crossing_spec {B E : Type}
               wl1 := c2.incarnation.recv.irs
               max_window := wnd }
           send_cold := { c2.incarnation.send_cold with
-            crossing_ts_offer := TcpLayerUser.connSynTimestampOffer c2 &&
-              decide (c2.incarnation.send.iss < c2.incarnation.send.max) &&
-              (match c2.incarnation.agreed.stamps with | .Off => true | .On => false) } } }
+            crossing := if c2.incarnation.send.iss < c2.incarnation.send.max then
+              .Awaited else .Settled } } }
   refine ⟨c1, c2, irs, nxt, wnd, wl2, mk x4,
     by rw [hirsv, hsq], by simp [hnxtv], hwin, by rw [hwl2v, hak], hheard, hagree,
     by simp only [x4, x3, hmkd], ?_⟩
@@ -142,17 +131,15 @@ theorem arrive_syn_sent_crossing_spec {B E : Type}
   simp only [has_spec, bind_ok, noAck, noRst, synSet, room, positive, Bool.false_eq_true,
     ↓reduceIte, hheard, lift, hirs, hnxt]
   rw [hagree, bind_ok]
-  simp only [hmk, TcpLayerUser.syn_timestamp_offer_readback, bind_ok, hwl2]
-  simp (disch := rfl) only [hcso]
-  simp only [x4, x3, ag, wnd, hofr]
+  simp only [hmk, bind_ok, hwl2, x4, x3, ag, wnd]
   obtain ⟨⟨en, eo, co, ru, th⟩, hE⟩ : ∃ e, c2.incarnation.ecn = e := ⟨_, rfl⟩
   obtain ⟨⟨sm, rm, ss, rs, st, sc, sk, ae⟩, hA⟩ : ∃ a, c2.incarnation.agreed = a := ⟨_, rfl⟩
   rw [hE, hA]
-  cases en <;> cases st <;> cases ofr <;>
+  cases en <;>
     by_cases hlt : c2.incarnation.send.iss < c2.incarnation.send.max <;>
     by_cases hece : ((seg.flags &&& arrive.ECE) != 0#u8) = true <;>
     by_cases hcwr : ((seg.flags &&& arrive.CWR) != 0#u8) = true <;>
-    simp [CrossingEcnSetup, hlt, hece, hcwr, hE, hA]
+    simp [CrossingEcnSetup, hlt, hece, hcwr, hE, hA, hmk]
 
 #print axioms arrive_syn_sent_crossing_spec
 
@@ -308,7 +295,7 @@ theorem take_general_synSent_crossing {M Bf Rn Rw Ow : Type}
   obtain ⟨rows_final, take, count, read, other⟩ :=
     TcpLayerTopHandshakeSynSentProcessStep.take_general_synSent_process mem laws s net bytes sy ce
       now hdec hseg hign hfind hslot hst sent hnow oldClock hwake htw huna noRst
-      (fun ackSet => absurd (noAck.symm.trans ackSet) Bool.false_ne_true) arrival
+      (fun ackSet => absurd (noAck.symm.trans ackSet) Bool.false_ne_true) room positive arrival
   exact ⟨_, rows_final, arrival, take, count, read, other⟩
 
 #print axioms take_general_synSent_crossing
