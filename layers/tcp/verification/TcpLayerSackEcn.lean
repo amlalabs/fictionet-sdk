@@ -2658,6 +2658,28 @@ private theorem syn_ack_unsent_true
   cases hs : c.incarnation.state <;> simp [hs] at h
   exact ⟨rfl, h.2.trans h.1.symm⟩
 
+/-- An ACK that reaches processing comes from a row outside the unsent SYN,ACK branch. -/
+theorem syn_ack_unsent_false_of_ack_go
+    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c2 : conn.Conn B E) (seg : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
+    (run : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, c2)) :
+    user.Conn.syn_ack_unsent iR iM eR eM c = ok false := by
+  by_cases flat : c.incarnation.send.max = c.incarnation.send.iss ∧
+      c.incarnation.send.una = c.incarnation.send.iss
+  · have inactive : c.incarnation.state ≠ .SynReceived := fun state =>
+      arrive_ack_with_flat_not_go iR iM eR eM c c2 seg sack sack_len state
+        (flat.2.trans flat.1.symm) run
+    unfold user.Conn.syn_ack_unsent
+    cases state : c.incarnation.state <;> simp_all
+  · unfold user.Conn.syn_ack_unsent
+    by_cases maxIsIss : c.incarnation.send.max = c.incarnation.send.iss
+    · have unaIsNotIss : c.incarnation.send.una ≠ c.incarnation.send.iss :=
+        fun unaIsIss => flat ⟨maxIsIss, unaIsIss⟩
+      cases state : c.incarnation.state <;> simp [state, unaIsNotIss]
+    · cases state : c.incarnation.state <;> simp [state, maxIsIss]
+
 /-- Taking a crossed SYN,ACK's options leaves the ECN state as it was. -/
 private theorem crossing_syn_ack_ecn
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
