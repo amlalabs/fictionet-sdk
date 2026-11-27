@@ -417,7 +417,7 @@ theorem lookupServes_of_done (MI : responder.Memory M Z R B O S X)
   rcases hcase with ⟨-, hfin⟩ | ⟨a, l, rfl, st, b, hst, hcp, rfl, rfl⟩ | ⟨hdn, hroom, hfin⟩
   · -- SERVFAIL
     have hrp : failedOf rp1 = echoReply Q.opt.isSome responder.write.SERVFAIL len1 asked := by
-      obtain ⟨-, -, hq', he', ht', hc', ho'⟩ := hmv
+      obtain ⟨-, -, hq', he', ht', hc', ho', -⟩ := hmv
       cases rp1; simp only [echoReply] at hq' he' ht' hc' ho'
       simp [failedOf, echoReply, hq', he', ht', hc', ho']
     rw [hrp] at hfin

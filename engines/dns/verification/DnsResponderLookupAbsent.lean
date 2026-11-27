@@ -321,7 +321,7 @@ theorem closest_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     have hno : ¬ Occupied MI s z src := fun ho => hbf (hocc.mpr ho)
     refine ⟨fun ho => absurd ho hno, fun _ => ?_⟩
     have I3 : AInv MI config held .Answer A { s with arenas := { s.arenas with stage := t2 } } rp :=
-      ainv_staged hI ⟨t2, rfl, Or.inl ⟨rfl, rfl⟩⟩ ⟨hm12.keeps, le_rfl, rfl, rfl, rfl, rfl, rfl⟩
+      ainv_staged hI ⟨t2, rfl, Or.inl ⟨rfl, rfl⟩⟩ ⟨hm12.keeps, le_rfl, rfl, rfl, rfl, rfl, rfl, hm12.keeps.room (le_refl _)⟩
         (fun st' h' => by rw [hst, ok.injEq] at h'; subst h'; exact hstg)
     exact nxdomain_spec MI hlaw I3 z at_ len hz ask h
 

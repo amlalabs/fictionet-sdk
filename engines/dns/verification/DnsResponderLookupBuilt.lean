@@ -2163,7 +2163,7 @@ theorem wildcard_loop_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
 
 theorem moves_mono {MI : responder.Memory M Z R B O S X} {k k' : Nat} {s s' : responder.Server M Z R B O S X}
     {rp rp' : responder.write.Reply} (h : Moves MI k s rp s' rp') (hk : k' ≤ k) : Moves MI k' s rp s' rp' :=
-  ⟨h.keeps.mono hk, le_trans hk h.staged, h.qname_len, h.echo, h.qtype, h.qclass, h.opt⟩
+  ⟨h.keeps.mono hk, le_trans hk h.staged, h.qname_len, h.echo, h.qtype, h.qclass, h.opt, h.room⟩
 
 /-- A step that rewrites only the stage, keeps its staged octets and stages
 no fewer, and changes only how many octets are staged, keeps the
@@ -2366,7 +2366,7 @@ theorem closest_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
         rw [e] at h
         have hm2' : Moves MI rp.staged.val s rp { s with arenas := { s.arenas with stage := t2 } }
             { rp with staged := rp.staged } := by
-          rw [← es]; exact ⟨hm12.keeps, le_rfl, rfl, rfl, rfl, rfl, rfl⟩
+          rw [← es]; exact ⟨hm12.keeps, le_rfl, rfl, rfl, rfl, rfl, rfl, hm12.keeps.room (le_refl _)⟩
         have I3 := inv_restage hlaw hI t2 rp.staged hm2' (fun st hst => by
           obtain ⟨-, -, L, ⟨st0, rows, hst', -, hstg, -⟩, -⟩ := hI
           rw [hst, ok.injEq] at hst'; subst hst'; exact hstg)

@@ -199,6 +199,128 @@ theorem done_rcode (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
   obtain ⟨I0, hrc0, hn0, hF⟩ := done_start MI hc
   exact follows_rcode MI hlaw hF [] q.qname I0 hrc0 hn0
 
+
+/-! ## The message fits (RFC 1035 4.1, 4.1.1, 4.1.3; RFC 6891 6.1.1) -/
+
+theorem forall₂_mem_right {α β : Type} {Rel : α → β → Prop} :
+    ∀ {l₁ : List α} {l₂ : List β}, List.Forall₂ Rel l₁ l₂ → ∀ {x}, x ∈ l₂ → ∃ a ∈ l₁, Rel a x
+  | _, _, .nil, _, hx => by cases hx
+  | _, _, .cons h t, _, hx => by
+    rcases List.mem_cons.mp hx with rfl | hx
+    · exact ⟨_, List.mem_cons_self .., h⟩
+    · obtain ⟨a, ha, hr⟩ := forall₂_mem_right t hx
+      exact ⟨a, List.mem_cons_of_mem _ ha, hr⟩
+
+/-- Every RR of the zones held fits the wire (`RRFits`). -/
+theorem held_fits (MI : responder.Memory M Z R B O S X) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} (hg : DnsResponderStore.StoreGood MI config s) :
+    ∀ a ∈ (dataOf MI s).held, Dns.Wire.RRFits a := by
+  intro a ha
+  simp only [dataOf, List.mem_filterMap] at ha
+  obtain ⟨r, hr, hra⟩ := ha
+  obtain ⟨x, hx⟩ := hg.rows r hr
+  have hxa : x = a := Option.some.inj (hx.rr.symm.trans hra)
+  subst hxa
+  exact (DnsResponderStore.rowOk_rrFits hx hg.sizes.octets).1
+
+/-- A row written in full for an RR taken from the zones: the RR fits the
+wire. The owner, TYPE and RDATA format from the row (`RowFlat`), the
+RDLENGTH from the held RR it copies or, for a synthesized CNAME, from its
+target's 255 octets. -/
+theorem rrFits_of_row {held : List Dns.RR} (hh : ∀ a ∈ held, Dns.Wire.RRFits a) {bytes : List Std.U8}
+    {r : fictionet_proto_dns.dns_message.Record} {x : Dns.RR} (hr : RowFlat bytes r x) (hx : FromZones held x) :
+    Dns.Wire.RRFits x := by
+  obtain ⟨h41, hty, -, -, -, -, -, -, -, hv, hfit⟩ := hr
+  refine ⟨hv, by rw [hty]; exact h41, hfit, ?_⟩
+  rcases hx with ⟨a, ha, hxa⟩ | ⟨a, ha, -, -, hxa⟩ | ⟨d, -, -, -, -, -, n, hn, hnv⟩
+  · rw [hxa]; exact (hh a ha).2.2.2
+  · rw [hxa]; exact (hh a ha).2.2.2
+  · rw [hn]
+    have h1 : (Dns.flatRData (.cname n)).length = n.flat.length := rfl
+    have h2 := hnv.2
+    rw [← Dns.Wire.length_flat] at h2
+    omega
+
+/-- `DoneGroups.fits` given the one fact of the walk it needs beyond `Room`:
+a reply with glue or other addresses has an answer or an authority RR (the
+addresses are those of their targets). -/
+theorem done_fits_of (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {s : responder.Server M Z R B O S X} {query : Slice U8} {ask : responder.Ask}
+    {m : Dns.Message} {q : Dns.Question} {Q : responder.read.Query} {asked : responder.read.Asked} {t : S}
+    {len1 : Usize} {s1 : Slice U8} {self1 : responder.Server M Z R B O S X} {rp1 : responder.write.Reply}
+    {L : Secs} (hc : DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L)
+    (hadd : L.gl ++ L.ex ≠ [] → L.an ++ L.ns ≠ []) :
+    Dns.Wire.MessageFits (fullOf config.udp_payload Q rp1 q L) := by
+  obtain ⟨hg, hd, hqr, hop, hq1, hver0, hxfr, hcls, hread, hid, hfl, hkind, hclass, hn, hs, ht, hlen1, hl1, hat1,
+    hfol, hb, hf⟩ := hc
+  obtain ⟨⟨st0, hst0, hstl, hmax0⟩, ⟨rows, hrows⟩, hrows1, -⟩ := DnsResponderUndecoded.store_ready MI config s hg
+  have hl1' := hl1 st0 hst0
+  have hdw : Dns.decodeWith true (wireOf query.val) = .ok m := hd
+  have hv : q.qname.Valid := Dns.Wire.decode_question_names hdw q (by rw [hq1]; exact List.mem_singleton_self q)
+  have hfl1 : q.qname.flat.length ≤ 255 := by rw [Dns.Wire.length_flat]; exact hv.2
+  have hL0 : StageLen MI (staged0 s t) st0.length := by
+    intro x hx; rw [ht, ok.injEq] at hx; subst hx; exact hl1'
+  obtain ⟨hmv, -, -⟩ := follow_moves MI hlaw len1.val st0.length (staged0 s t)
+    (echoReply Q.opt.isSome responder.write.NOERROR len1 asked) ask (by simp [echoReply]) hL0
+    (DnsResponderLookup.rowsShort_staged MI s _ (DnsResponderLookup.storeGood_rowsShort MI hlaw hg))
+    (by simp only [echoReply]; omega) hfol
+  have hR0 : Room MI (staged0 s t) (echoReply Q.opt.isSome responder.write.NOERROR len1 asked) :=
+    ⟨rows, hrows, by
+      have := hrows1 rows hrows; have h0 : (0#usize : Usize).val = 0 := rfl; simp only [echoReply]; omega⟩
+  obtain ⟨rr, hrr, hroom⟩ := hmv.room hR0
+  obtain ⟨st, rows1, hst, hrows1', hstg, hA, hN, hG, hE, hcnt, fA, fN, fG, fE⟩ := hb
+  rw [hrows1', ok.injEq] at hrr; subst hrr
+  have h65 : rows1.length ≤ 65536 := by
+    obtain ⟨sec, st', hsec, -, -, hsec65, -⟩ := hg.sizes.arenas
+    obtain ⟨t', t2, he, -, hsc⟩ := hmv.keeps
+    obtain ⟨rs', h', hl'⟩ := hsc sec hsec
+    have h2 : MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref t2 = ok rows1 := by
+      rw [he] at hrows1'; exact hrows1'
+    rw [h', ok.injEq] at h2; subst h2
+    omega
+  have hh := held_fits MI hg
+  have hrow : ∀ {l : List fictionet_proto_dns.dns_message.Record} {xs : List Dns.RR},
+      List.Forall₂ (RowFlat (st.val.take rp1.staged.val)) l xs → (∀ x ∈ xs, x ∈ L.all) →
+      ∀ x ∈ xs, Dns.Wire.RRFits x := by
+    intro l xs hl hsub x hx
+    obtain ⟨a, -, ha⟩ := forall₂_mem_right hl hx
+    exact rrFits_of_row hh ha (hf.1 x (hsub x hx))
+  have hgl : L.gl.length + L.ex.length ≠ 0 → L.an.length + L.ns.length ≠ 0 := by
+    intro h0 h1
+    apply hadd
+    · intro he; have := congrArg List.length he; rw [List.length_append] at this; exact h0 this
+    · have h2 : L.an = [] ∧ L.ns = [] := ⟨List.eq_nil_of_length_eq_zero (by omega),
+        List.eq_nil_of_length_eq_zero (by omega)⟩
+      rw [h2.1, h2.2]; rfl
+  have hol := optN_le rp1
+  have hadds : (DnsResponderError.addsOf (optFor config.udp_payload Q rp1)).length = optN rp1 := by
+    unfold optFor optN; split <;> rfl
+  unfold fullOf DnsResponderTrunc.reply
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro x hx; simp only [List.mem_singleton] at hx; subst hx; exact hv
+  · exact hrow fA (fun x hx => by simp [Secs.all, hx])
+  · exact hrow fN (fun x hx => by simp [Secs.all, hx])
+  · intro a ha
+    rcases List.mem_append.mp ha with ha | ha
+    · unfold optFor at ha
+      split at ha
+      · simp only [DnsResponderError.addsOf, List.mem_singleton] at ha
+        subst ha
+        unfold optOf
+        split <;> simp [Dns.Wire.AddFits, Dns.Wire.OptFits, edeBlocked, Dns.Encode.option]
+      · simp [DnsResponderError.addsOf] at ha
+    · obtain ⟨x, hx, rfl⟩ := List.mem_map.mp ha
+      rcases List.mem_append.mp hx with hx | hx
+      · exact hrow fG (fun y hy => by simp [Secs.all, hy]) x hx
+      · exact hrow fE (fun y hy => by simp [Secs.all, hy]) x hx
+  · unfold optFor; split <;> simp [DnsResponderError.addsOf, Dns.optCount, List.filter_append, List.filter_map, Function.comp_def]
+  · simp only [Dns.CountsFit, List.length_singleton, List.length_append, List.length_map, hadds]
+    rcases Nat.eq_zero_or_pos (L.gl.length + L.ex.length) with h0 | h0
+    · refine ⟨by omega, by omega, by omega, by omega⟩
+    · have := hgl (by omega)
+      refine ⟨by omega, by omega, by omega, by omega⟩
+
 end DnsResponderLookupMisc
 
 #print axioms DnsResponderLookupMisc.done_rcode
+#print axioms DnsResponderLookupMisc.done_fits_of
