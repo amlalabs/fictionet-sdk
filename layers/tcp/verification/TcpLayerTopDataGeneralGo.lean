@@ -581,12 +581,12 @@ theorem go_slice_recv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     {reply : arrive.Reply}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hwf : RingWf lwB c.recv.buffer)
-    (hruns : RunsInv lwE c.recv.early c.recv.next.val
+    (hwf : RingWf lwB c.recv_buffer)
+    (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + ((lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val))))
+        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hrecv : Received net bts (.accept arv.segment)) (hseg : SegRel sg arv.segment)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
@@ -601,6 +601,7 @@ theorem go_slice_recv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (hsui : c.send.una = c.send.iss →
       c.state = .SynSent ∨ c.state = .SynReceived ∨ c.state = .FinWait1 ∨ c.state = .Closing)
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     -- the segment's octets
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -618,7 +619,7 @@ theorem go_slice_recv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
       (c5.has_rx_ack_window = true ∧ c5.last_rx_ack_window = sg.window ∧
         receiveSettings c5 = receiveSettings c) ∧
       (let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
-          (boardSeqs (boardOf (lwE.view c6.recv.early.rows) c6.recv.early.len)) samp;
+          (boardSeqs (boardOf (lwE.view c6.early.rows) c6.early.len)) samp;
         RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x ∧
         RcvSyncAt lwE c6 inc.agreed (inc.proto ++ [.received x]) ∧
         RecvBufAt lwB c6 inc.agreed (inc.proto ++ [.received x])
@@ -677,7 +678,11 @@ theorem go_slice_recv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
   intro x
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hnss : c.state ≠ .SynSent := by rw [hest]; intro hh; cases hh
-  have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, stageRing, stageRuns, _⟩ := hkeep
+  have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, stageRing, stageRuns, stageFin⟩ := hkeep
+  have noKept : ¬ TcpLayerArrive.KeptFin c5 := by
+    change ¬ (c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧ c5.recv_cold.early_fin.val < c5.recv.edge.val)
+    rw [h5recv, stageFin]
+    exact hnoKept
   have hcg := rx_clauses_congr lwB lwE h5recv h5us h5cons stageRing stageRuns inc.agreed inc.proto
     (receivedStream (entries inc.log)).length
   have hrcv5 : RcvSyncAt lwE c5 inc.agreed inc.proto := hcg.1.mpr (hm.rcv_sync hft hnss)
@@ -686,10 +691,10 @@ theorem go_slice_recv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
   have hearly5 : RecvEarlyAt lwB lwE c5 inc.agreed inc.proto :=
     hcg.2.2.mpr (hm.recv_early_bytes hft hnss)
   have hmin : min c.recv.edge.val
-      (c.recv.next.val + ((lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)) =
+      (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
       c.recv.edge.val := by omega
   rw [hmin] at hruns
-  have hnot : ¬ inBoard (boardOf (lwE.view c.recv.early.rows) c.recv.early.len) c.recv.next.val :=
+  have hnot : ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) c.recv.next.val :=
     TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hm.early_above_next hft)
   have hiu : c.send.iss.val < c.send.una.val := by
     have h1 := env.iss_le_una
@@ -711,10 +716,10 @@ theorem go_slice_recv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
       (by show rxVerd c arv.segment = .accept; exact hverd) rfl
       (by show rxRcvNxt c = _; rw [h5recv]; rfl)
       (by show rxRcvWnd c = _; rw [h5recv]; rfl) rfl env.peer_syn hestL
-      (by rw [h5recv]; exact hwf) (by rw [h5recv]; exact hruns)
-      (by rw [h5recv]; exact hroom) (by rw [h5recv]; exact env.next_lo)
+      (by rw [stageRing]; exact hwf) (by rw [stageRuns, h5recv]; exact hruns)
+      (by rw [stageRing, h5recv]; exact hroom) (by rw [h5recv]; exact env.next_lo)
       (by rw [h5recv]; exact hle) (by rw [h5recv]; exact env.wnd_le)
-      (by rw [h5recv]; exact hedge) (by rw [h5recv]; exact hnot) hrcv5 hbuf5 hearly5 hc6
+      (by rw [h5recv]; exact hedge) (by rw [stageRuns, h5recv]; exact hnot) hrcv5 hbuf5 hearly5 noKept hc6
   refine ⟨?_, hrcv6, hbuf6, hearly6, hestL, hpost⟩
   -- `RecvOk` of the decision.
   obtain ⟨ack, hack_l, hlo, hhi⟩ := go_ack_in_range lwB lwE env hgo
