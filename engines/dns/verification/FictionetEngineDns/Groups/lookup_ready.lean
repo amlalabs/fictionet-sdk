@@ -34,6 +34,19 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
+/-- [fictionet_engine_dns::lookup::ready]:
+    Source: 'engines/dns/src/lookup.rs'
+    Visibility: public -/
+def lookup.ready
+  {S : Std.Usize} {A : Std.Usize} (pending : Pending S A) (server : Std.Usize)
+  (now : Std.U64) :
+  Result Bool
+  := do
+  if server >= S
+  then ok false
+  else let i ← Array.index_usize pending.server_next server
+       ok (i <= now)
+
 /-- [fictionet_engine_dns::tick::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::udp_route]: loop 0:
     Source: 'engines/dns/src/tick.rs' -/
 @[rust_loop]
@@ -57,7 +70,8 @@ def tick.Dns.udp_route_loop
   then
     let p ← Array.index_usize a3 slot
     let b ← lookup.is_next p server retry1 all_in
-    if b
+    let b1 ← lookup.ready p server i
+    if b && b1
     then
       let o2 ←
         tick.Dns.udp_source
