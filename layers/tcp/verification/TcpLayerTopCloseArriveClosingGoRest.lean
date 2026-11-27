@@ -420,41 +420,24 @@ section ProcRow
 open TcpLayerTopDataGeneralProcRow (ProcRowOk)
 
 /-- The rows of `slot_wf` of the processed CLOSING or LAST-ACK row that
-`close_go_procRowOk` takes as named inputs: all but the timer and clock rows
-(`TcpLayerTopCloseArriveClosingGoTimers.close_go_timer_clauses`), the CLOSED
-and LISTEN rows (the row is in neither) and its `RowMatchesInc`
-(`close_go_rowMatchesInc`). -/
+`close_go_procRowOk` takes as named inputs: those the ACK stage writes. The
+timer and clock rows come from
+`TcpLayerTopCloseArriveClosingGoTimers.close_go_timer_clauses`, the rows of
+the receive side, the ISS, SND.MAX, the Agreed and the generation from the old
+row (`CloseGoKeep`), the CLOSED and LISTEN rows from the state and the match
+from `close_go_rowMatchesInc`. -/
 structure CloseGoSlotRest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (config : memory.Config) (row : conn.Conn Bf Rn) : Prop where
-  recv_ring : RingWf (bufLaw laws) row.recv_buffer
   send_ring : RingWf (bufLaw laws) row.send_buffer
-  recv_cap : config.receive_bytes.val ≤ ((bufLaw laws).view row.recv_buffer.storage).length
   send_cap : config.send_bytes.val ≤ ((bufLaw laws).view row.send_buffer.storage).length
-  early_cap : config.runs.val ≤ ((runsLaw laws).view row.early.rows).length
   sacked_cap : config.runs.val ≤ ((runsLaw laws).view row.sacked.rows).length
   sack_board : TcpLayerSackInv.SackBoardInv (runsLaw laws) row
-  early_runs : TcpLayerSackInv.RunsInv (runsLaw laws) row.early row.recv.next.val
-    (min row.recv.edge.val
-      (row.recv.next.val +
-        (((bufLaw laws).view row.recv_buffer.storage).length - row.recv_buffer.len.val)))
   ack_delay : row.ack_delay_ms.val ≤ 200
   challenge : row.challenge.count.val ≤ row.settings.challenge_limit.val
-  cycle_iss : seq.CYCLE.val ≤ row.send.iss.val
-  iss_una : row.send.iss.val ≤ row.send.una.val
   una_next : row.send.una.val ≤ row.send.next.val
   next_max : row.send.next.val ≤ row.send.max.val
-  max_lim : row.send.max.val < seq.LIMIT.val
-  flight : row.send.max.val - row.send.una.val ≤ 1073741826
   window : row.send.window.val ≤ 1073741824
   max_window : row.send.max_window.val ≤ 1073725440
-  send_shift : row.agreed.send_shift.val ≤ 14
-  recv_shift : row.agreed.receive_shift.val ≤ 14
-  cycle_irs : seq.CYCLE.val ≤ row.recv.irs.val
-  irs_next : row.recv.irs.val ≤ row.recv.next.val
-  next_edge : row.recv.next.val ≤ row.recv.edge.val
-  edge_wnd : row.recv.edge.val - row.recv.next.val ≤ 1073741824
-  edge_scaled : row.recv.edge.val - row.recv.next.val ≤ 65535 * 2 ^ row.agreed.receive_shift.val
-  edge_lim : row.recv.edge.val < seq.LIMIT.val - 1
   rtt_valid : (RttProofs.config row.rtt_config).Valid
   rtt_bounded : (RttProofs.tcp row.rtt).Bounded
   tx_ok : TxChecksumAndMtuOk row
@@ -462,14 +445,11 @@ structure CloseGoSlotRest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   fin_pos : ∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
     (row.send.una.val ≤ at'.val → at'.val = textStart row + row.send_buffer.len.val) ∧
     (at'.val < row.send.una.val → row.send_buffer.len.val = 0)
-  edge_room : row.recv.edge.val - row.recv.next.val ≤
-    ((bufLaw laws).view row.recv_buffer.storage).length - row.recv_buffer.len.val
-  gen_pos : row.generation.val > 0
 
 /-- The clauses of `ProcRowOk` of the processed CLOSING or LAST-ACK row that
 `close_go_procRowOk` takes as named inputs, each stated as `ProcRowOk` states
 it. -/
-structure CloseGoRowRest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+structure CloseGoRowRest {M Bf Rn Rw Ow : Type}
     (s' : Tcp M Bf Rn Rw Ow) (l' : List (CallsEv Msg)) (at_ : Usize) (row : conn.Conn Bf Rn)
     (inc : Inc Msg) : Prop where
   gen_mono : ∀ g, tcpNameId { row := at_, generation := g } ∈ names (toHostLog l') →
@@ -494,11 +474,12 @@ last log `procInc inc (.received x m :: es)` and the call log `l ++ r`. From
 `close_go_ack_armed_owed` and `ack_armed_react` for the ACK deadlines, and
 `close_go_rowMatchesInc`, with the old row's facts read off `RowsInv` and the
 endpoint trace (`close_fin_flight`,
-`TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot`, `snd_shift_of_slot`).
-Named inputs: `hsynRto` (`close_go_timer_clauses`' RTO range after the ACK of
+`TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot`, `snd_shift_of_slot`),
+and no keep-alive owed on the row (`heard` clears it with the idle state on;
+with it off it is off, `idle_deadlines_exact`). Named inputs: `hsynRto` (`close_go_timer_clauses`' RTO range after the ACK of
 our SYN), `hfinAck` (a running delayed-ACK timer of the old row has its ACK
 owed), `hshiftSyn` (Snd.Wind.Shift in force while SND.UNA = ISS), `hsndStay`
-(`snd_sync` when SND.UNA = ISS stays), `hkao`, the fields of
+(`snd_sync` when SND.UNA = ISS stays), the fields of
 `CloseGoOpenFields`, the rows of `CloseGoSlotRest` and the clauses of
 `CloseGoRowRest`. -/
 theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -543,7 +524,6 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     (hsndStay : c.send.una = c.send.iss → c'.send.una = c.send.una →
       Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
         (procInc inc (Entry.received x m :: es)))
-    (hkao : c'.state = .TimeWait → c'.keep_alive_owed = .No)
     (named : CloseGoOpenFields (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)))
     (slotRest : CloseGoSlotRest laws config c')
@@ -560,9 +540,10 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   have hrid : slotRecordId at_ c' = slotRecordId at_ c := by
     unfold slotRecordId; rw [k.generation]
   -- the old row's facts
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hle, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    hfinpos, _, _, _, _, _, _⟩ :=
-    (hRows.slot_wf at_ c hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  obtain ⟨w_rr, -, w_rc, -, w_ec, -, -, w_er, -, -, -, -, -, -, -, w_four⟩ :=
+    hRows.slot_wf at_ c hslot
+  obtain ⟨o_ci, o_iu, -, -, o_ml, o_fl, -, -, o_ss, o_rs, o_cirs, o_in, hle, o_ew, o_es, o_el,
+    -, -, -, -, -, -, -, -, -, -, hfinpos, o_er2, -, -, -, -, o_gen⟩ := w_four hft
   have hsmb := hRows.send_max_le_buf at_ c hslot hft
   have hiss_max := TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows hR hslot hst6 hlast
     hmatch0
@@ -572,6 +553,31 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         env.una_le_max
     · exact hshiftSyn (UScalar.eq_of_val_eq (by have := env.iss_le_una; omega))
   have hxseg : x.seg = arv.segment := by show x.arrival.segment = _; rw [hxa]
+  obtain ⟨t_rto, t_persist, t_pw, t_tw, t_two, t_ut, t_idle, t_ide, t_wake, t_ftw, t_kam, t_utm,
+    t_iff, t_rlo, t_rhi, t_kaf, t_us, t_os, t_lh, t_ps⟩ :=
+    TcpLayerTopCloseArriveClosingGoTimers.close_go_timer_clauses hRows hNB hslot hcs_nm hmatch0 env
+      hst hrfin hseg hrst hsyn hack (Or.inl hverd) hgo hrun hsynRto hclk
+  -- no keep-alive owed: `heard` clears it with the idle state on, and it is off with it off
+  have hkao : c'.state = .TimeWait → c'.keep_alive_owed = .No := by
+    intro _
+    obtain ⟨-, -, -, a_now, -, -, a_os, -, a_send, -, a_idle, a_kam, a_utm, -, a_on, -⟩ :=
+      TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) env hst
+        hrfin hseg hrst hsyn hack (Or.inl hverd) hgo hrun
+    cases hid : c2.idle with
+    | Off => exact (t_ide.2.2.1 (by rw [a_idle, hid])).2.2
+    | On =>
+      refine (a_on hid (by rw [← a_kam]; exact t_kam) (by rw [← a_utm]; exact t_utm) ?_ ?_ ?_).1
+      · intro hb
+        rw [← a_kam, ← a_utm] at hb
+        have h0 := t_iff.mpr hb
+        rw [a_idle, hid] at h0
+        cases h0
+      · rw [← a_send]
+        have := k.una_ge
+        have hi := congrArg UScalar.val k.iss
+        have := env.iss_le_una
+        omega
+      · rw [← a_os, ← a_now]; exact t_os
   have hM := close_go_rowMatchesInc (r := r) (m := m) (bufLaw laws) (runsLaw laws) env hmatch0 hst
     hrfin hseg hrst hsyn hack hverd hxa hact hacc hgo hrun hnotw hes hsettled hnxt hq hle hiss_max
     hsmb hfinpos (close_fin_flight hR hRows hslot hcs_nm hmatch0 hst) hkao hshift hsndStay named
@@ -580,10 +586,6 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     rcases k.state with h | h | h <;> rw [h] <;> intro h' <;> cases h'
   have hnl' : c'.state ≠ .Listen := by
     rcases k.state with h | h | h <;> rw [h] <;> intro h' <;> cases h'
-  obtain ⟨t_rto, t_persist, t_pw, t_tw, t_two, t_ut, t_idle, t_ide, t_wake, t_ftw, t_kam, t_utm,
-    t_iff, t_rlo, t_rhi, t_kaf, t_us, t_os, t_lh, t_ps⟩ :=
-    TcpLayerTopCloseArriveClosingGoTimers.close_go_timer_clauses hRows hNB hslot hcs_nm hmatch0 env
-      hst hrfin hseg hrst hsyn hack (Or.inl hverd) hgo hrun hsynRto hclk
   obtain ⟨-, -, r_cms, r_lnr, r_lncr, r_efn, r_rse, r_rlw, r_sui, r_tso, r_rss, r_psc, r_rmf,
     r_ocr, r_aos, r_zwp, r_fqp, r_fqr, r_up, r_prt⟩ :=
     TcpLayerTopCloseArriveClosingGoRow.close_go_row_clauses
@@ -616,16 +618,21 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       receive_shift_sync := r_rss
       pre_sync_clean := r_psc
       send_max_le_buf := rowRest.send_max_le_buf
-      slot_wf := ⟨slotRest.recv_ring, slotRest.send_ring, slotRest.recv_cap, slotRest.send_cap,
-        slotRest.early_cap, slotRest.sacked_cap, slotRest.sack_board, slotRest.early_runs,
+      slot_wf := ⟨by rw [k.recv_buffer]; exact w_rr, slotRest.send_ring,
+        by rw [k.recv_buffer]; exact w_rc, slotRest.send_cap, by rw [k.early]; exact w_ec,
+        slotRest.sacked_cap, slotRest.sack_board, by rw [k.early, k.recv, k.recv_buffer]; exact w_er,
         slotRest.ack_delay, slotRest.challenge, t_kam, t_utm, t_iff, fun h => absurd h hncl',
-        fun h => absurd h hnl', fun _ => ⟨slotRest.cycle_iss, slotRest.iss_una, slotRest.una_next,
-          slotRest.next_max, slotRest.max_lim, slotRest.flight, slotRest.window,
-          slotRest.max_window, slotRest.send_shift, slotRest.recv_shift, slotRest.cycle_irs,
-          slotRest.irs_next, slotRest.next_edge, slotRest.edge_wnd, slotRest.edge_scaled,
-          slotRest.edge_lim, slotRest.rtt_valid, slotRest.rtt_bounded, t_rlo, t_rhi, t_kaf, t_us,
-          t_os, t_lh, slotRest.tx_ok, slotRest.cong_wf, slotRest.fin_pos, slotRest.edge_room,
-          t_ps, by rw [hrid]; exact hM, slotRest.gen_pos⟩⟩
+        fun h => absurd h hnl', fun _ => ⟨by rw [k.iss]; exact o_ci,
+          by have := k.una_ge; have hi := congrArg UScalar.val k.iss; omega,
+          slotRest.una_next, slotRest.next_max, by rw [k.max]; exact o_ml,
+          by have := k.una_ge; have hx := congrArg UScalar.val k.max; omega,
+          slotRest.window, slotRest.max_window, by rw [k.agreed]; exact o_ss,
+          by rw [k.agreed]; exact o_rs, by rw [k.recv]; exact o_cirs, by rw [k.recv]; exact o_in,
+          by rw [k.recv]; exact hle, by rw [k.recv]; exact o_ew, by rw [k.recv, k.agreed]; exact o_es,
+          by rw [k.recv]; exact o_el, slotRest.rtt_valid, slotRest.rtt_bounded, t_rlo, t_rhi, t_kaf,
+          t_us, t_os, t_lh, slotRest.tx_ok, slotRest.cong_wf, slotRest.fin_pos,
+          by rw [k.recv, k.recv_buffer]; exact o_er2, t_ps, by rw [hrid]; exact hM,
+          by rw [k.generation]; exact o_gen⟩⟩
       rto_floor := t_rto
       persist_floor := t_persist
       persist_at_una := t_pw
@@ -648,7 +655,7 @@ theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       pending_report_pullable := rowRest.pending_report_pullable
       from_tw_clear := t_ftw }
   · by_cases htw : c'.state = .TimeWait
-    · refine ⟨fun h => by rw [htw] at h; rcases h with h | h <;> cases h, fun hui => ?_⟩
+    · refine ⟨fun h => (by rw [htw] at h; rcases h with h | h <;> cases h), fun hui => ?_⟩
       exfalso
       have hum := (hM.tw_una_max htw)
       have hm1 := congrArg UScalar.val k.max
