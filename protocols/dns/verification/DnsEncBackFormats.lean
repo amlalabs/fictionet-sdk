@@ -309,7 +309,7 @@ theorem spec_ext_nxt (bytes : Slice U8) (s e q : Nat) {ns : List Dns.Name}
   have hn : ¬ (s > e) := by omega
   refine ⟨_, tbl', ?_, hfl⟩
   unfold Dns.decodeRData Dns.decodeExtension
-  simp only [hlay, Bind.bind, Except.bind, Nat.add_zero, hn, ↓reduceIte, Bool.false_and] 
+  simp only [hlay, Bind.bind, Except.bind, Nat.add_zero, hn, ↓reduceIte, Bool.false_and]
   rw [hrdn]
   simp only [hne, ↓reduceIte]
   by_cases hb : Dns.octet (spec bytes) q < 128
