@@ -821,6 +821,30 @@ theorem rowRepairHistory_append {Bf Rn : Type} {c c' : conn.Conn Bf Rn} {inc inc
     exact ⟨fun _ => rfl, fun _ => Nat.zero_le _⟩
 
 
+/-- The queued FIN position before peer FIN completion. A marker outside
+the receive window or left over after completion does not describe queued data. -/
+def keptPeerFin {Bf Rn : Type} (row : conn.Conn Bf Rn) : Option UInt32 :=
+  if row.recv.fin = false ∧ row.recv.next.val ≤ row.recv_cold.early_fin.val ∧
+      row.recv_cold.early_fin.val < row.recv.edge.val then
+    some (UInt32.ofNat row.recv_cold.early_fin.val)
+  else none
+
+theorem keptPeerFin_none_iff {Bf Rn : Type} (row : conn.Conn Bf Rn) :
+    keptPeerFin row = none ↔
+      ¬ (row.recv.fin = false ∧ row.recv.next.val ≤ row.recv_cold.early_fin.val ∧
+        row.recv_cold.early_fin.val < row.recv.edge.val) := by
+  unfold keptPeerFin
+  split <;> simp_all
+
+theorem keptPeerFin_fresh {Bf Rn : Type} (row : conn.Conn Bf Rn)
+    (marker : row.recv_cold.early_fin = seq.FAR) (edge : row.recv.edge.val ≤ seq.LIMIT.val) :
+    keptPeerFin row = none := by
+  rw [keptPeerFin_none_iff]
+  rintro ⟨_, _, inside⟩
+  rw [marker] at inside
+  have horizon : seq.LIMIT.val ≤ seq.FAR.val := by unfold seq.LIMIT seq.FAR; decide
+  exact (Nat.not_lt_of_ge (edge.trans horizon)) inside
+
 /-- Full row <-> incarnation refinement map between a live row `row` (at record
 ID `nm`) and its current `HostForm.Inc` incarnation `inc` across Phases 1–4. -/
 structure RowMatchesInc {Bf Rn : Type}
