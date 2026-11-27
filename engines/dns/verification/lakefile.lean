@@ -159,3 +159,8 @@ package engineDns where
 -- The replies to queries that do not decode (NOTIMP, FORMERR) against
 -- AnswerServes, and Server::answer with only the lookup branch open.
 @[default_target] lean_lib DnsResponderUndecoded
+-- What the zone lookup (Server::follow) may change: the stage and sections
+-- arenas in place, the question staged at the front kept.
+@[default_target] lean_lib DnsResponderLookupFrame
+-- The zone lookup's replies against AnswerServes, branch by branch.
+@[default_target] lean_lib DnsResponderLookup
