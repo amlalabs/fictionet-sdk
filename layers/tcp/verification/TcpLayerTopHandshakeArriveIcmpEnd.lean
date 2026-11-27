@@ -3474,6 +3474,108 @@ private theorem path_reduction_protocol_fields {M : Type}
     rw [TcpProtoSpec.Progress.peerSyn_quiet quiet, TcpProtoSpec.Progress.sndState_quiet quiet,
       TcpProtoSpec.Progress.ourFinSeq_quiet quiet, TcpProtoSpec.Progress.ourSyns_quiet quiet]
 
+/-- A path reduction adds a timed protocol event without introducing an ACK
+obligation or changing which incarnation is live. -/
+private theorem onTime_path_reduction {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s after : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
+    {h finalHistory : List LayerEv} {cs : Nat → List (Inc Msg)}
+    {slot : Usize} {row : conn.Conn Bf Rn} {last next : Inc Msg}
+    {init : List (Inc Msg)} {t limit : Nat}
+    (old : TcpTopRel mem laws config key s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (active : ActiveRowInc mem laws s cs l slot row last)
+    (selected : cs (slotRecordId slot row) = init ++ [last])
+    (projected : next.proto = last.proto ++ [.pathMtuReduced t limit])
+    (agreed : next.agreed = last.agreed)
+    (oldClock : s.clock.val ≤ t) (newClock : after.clock.val ≤ t)
+    (retainedNames : ∀ n ∈ names (toHostLog (l ++ es)), n ∈ names (toHostLog l))
+    (post : TcpTopRel mem laws config key after (l ++ es) finalHistory)
+    (nextReads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (toHostLog (l ++ es)) (Function.update cs (slotRecordId slot row) (init ++ [next])))
+    (nextRows : RowsInv mem laws config key after
+      (Function.update cs (slotRecordId slot row) (init ++ [next])) (l ++ es)) :
+    OnTime (tcpHostForm config.receive_bytes key) l es t t := by
+  intro recoverable
+  let nm := slotRecordId slot row
+  have lastName : nm ∈ names (toHostLog l) := active.2.2.2.in_names
+  have lastMember : last ∈ cs nm := List.mem_of_getLast? active.2.2.1
+  have nextLive : ended next.proto = false := by
+    rw [projected, TcpProtoSpec.ResetProgress.ended_append, active.2.2.2.not_ended]
+    rfl
+  obtain ⟨deadlines, _, live⟩ :=
+    ackDeadlines_and_live_of_rel_recoverable old.clock_inv reads rows oldClock recoverable
+  have oldLive := live slot row last active
+  have nextDeadlines : AckDeadlinesOkCalls (l ++ es) nm next.agreed next.proto := by
+    rw [agreed, projected]
+    exact TcpLayerTopCloseHelpers.ackDeadlines_snoc_nonrx_at_t
+      (deadlines nm lastName last lastMember) oldLive
+      (by intro event member rx equal
+          rw [List.mem_singleton] at member
+          subst event
+          cases equal)
+      (by intro event member
+          rw [List.mem_singleton] at member
+          subst event
+          rfl)
+  refine TcpLayerTopDataRelOnTime.recoverable_of_tcpTopInv_step
+    recoverable old.clock_inv reads rows post.clock_inv post.host_queue nextReads nextRows
+    (fun event member => List.mem_append_left _ member) ?_ ?_ ?_ ?_
+    post.kept.allowed.2.2.2.2.1
+  · rw [← old.clock_inv.clock_eq]
+    exact oldClock
+  · rw [← post.clock_inv.clock_eq]
+    exact newClock
+  · intro i row' inc' active'
+    by_cases same : slotRecordId i row' = slotRecordId slot row
+    · have lastEq := active'.2.2.1
+      rw [same, Function.update_self,
+        List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _), List.getLast?_singleton] at lastEq
+      have incEq := Option.some.inj lastEq
+      subst inc'
+      right
+      rw [same]
+      refine ⟨nextDeadlines, ?_⟩
+      rw [agreed, projected]
+      intro idx rx found requires due
+      have before : idx < last.proto.length := by
+        by_contra outside
+        rw [List.getElem?_append_right (Nat.le_of_not_lt outside)] at found
+        have member := List.mem_of_getElem? found
+        simp at member
+      rw [List.getElem?_append_left before] at found
+      rw [List.take_append_of_le_length (Nat.le_of_lt before)] at requires ⊢
+      rcases oldLive idx rx found requires with ⟨k, tx, ordered, read, timely, ack⟩ | early | deferred
+      · rcases timely with timely | deferred
+        · have within := (List.getElem?_eq_some_iff.mp read).1
+          exact Or.inl ⟨k, tx, ordered, by simp; omega,
+            by rwa [List.getElem?_append_left within], timely, ack⟩
+        · exact Or.inr (ackDeferredBelow_append_right deferred)
+      · exact (Nat.not_lt_of_ge due early).elim
+      · exact Or.inr (ackDeferredBelow_append_right deferred)
+    · exact Or.inl ⟨Function.update_of_ne same _ _, retainedNames _ active'.2.2.2.in_names⟩
+  · intro n named inc member unowned
+    have closed := (nextRows.closed_inc_ended n named inc member unowned).1
+    have oldMember : inc ∈ cs n := by
+      by_cases same : n = slotRecordId slot row
+      · subst n
+        rw [Function.update_self, List.mem_append, List.mem_singleton] at member
+        rcases member with prior | rfl
+        · rw [selected]
+          exact List.mem_append_left _ prior
+        · rw [nextLive] at closed
+          cases closed
+      · rwa [Function.update_of_ne same] at member
+    left
+    refine ⟨retainedNames n named, oldMember, ?_⟩
+    rintro ⟨_, _, _, _, _, matched⟩
+    rw [matched.not_ended] at closed
+    cases closed
+
+#print axioms onTime_path_reduction
+
 private theorem state_at_end_of_live_record {M : Type}
     (init : List (Inc M)) (last : Inc M) (aw : Option (Lookup.Awaits Address))
     (live : ended last.proto = false) (started : phase last.agreed last.proto ≠ .start) :
