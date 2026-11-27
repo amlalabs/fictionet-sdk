@@ -1579,20 +1579,30 @@ private theorem check_retrans_r1_r2_preserves_wf {B E : Type}
   · rw [(allowed rfl).1]
     exact hwf
 
-private theorem plan_row_ready {B E : Type}
+private theorem plan_row_ready_or_retry {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lwE : PoolProofs.Lawful eR eM) (clk now : U64) (key : Std.Array U8 32#usize)
-    (row row3 : conn.Conn B E) (built b5 : output.Built) (res : U8) (len : Usize)
+    (row row3 : conn.Conn B E) (built b5 : output.Built) (res : U8)
     (hwf : BurstRowWf lwE clk row)
-    (hres : res ≠ 0#u8)
-    (hplan : plan_row iR iM eR eM row key built now = ok (res, row3, b5))
-    (hlen : output.Built.length b5 = ok len) :
-    PreparedRowReady iR iM eR eM row3 b5 len := by
-  have hlen_eq : len.val = b5.header.val + (UScalar.cast UScalarTy.Usize b5.plan.text).val := by
-    unfold output.Built.length at hlen
-    simp only [lift, bind_ok] at hlen
-    exact add_ok b5.header _ len hlen
+    (hplan : plan_row iR iM eR eM row key built now = ok (res, row3, b5)) :
+    (res = PLAN_AGAIN → BurstRowWf lwE clk row3) ∧
+      (res = 1#u8 → ∀ len, output.Built.length b5 = ok len →
+        PreparedRowReady iR iM eR eM row3 b5 len) := by
+  have zeroNotAgain : (0#u8 : U8) ≠ PLAN_AGAIN := by unfold PLAN_AGAIN; decide
+  have oneNotAgain : (1#u8 : U8) ≠ PLAN_AGAIN := by unfold PLAN_AGAIN; decide
+  have no_output (code : res = 0#u8) :
+      (res = PLAN_AGAIN → BurstRowWf lwE clk row3) ∧
+        (res = 1#u8 → ∀ len, output.Built.length b5 = ok len →
+          PreparedRowReady iR iM eR eM row3 b5 len) :=
+    ⟨fun again => (zeroNotAgain (code.symm.trans again)).elim,
+      fun one => ((by decide : (0#u8 : U8) ≠ 1#u8) (code.symm.trans one)).elim⟩
+  have built_output (code : res = 1#u8)
+      (ready : ∀ len, output.Built.length b5 = ok len → PreparedRowReady iR iM eR eM row3 b5 len) :
+      (res = PLAN_AGAIN → BurstRowWf lwE clk row3) ∧
+        (res = 1#u8 → ∀ len, output.Built.length b5 = ok len →
+          PreparedRowReady iR iM eR eM row3 b5 len) :=
+    ⟨fun again => (oneNotAgain (code.symm.trans again)).elim, fun _ => ready⟩
   unfold plan_row at hplan
   obtain ⟨bsyn, hbsyn, hplan⟩ := bind_ok_inv hplan
   obtain ⟨row1, hrow1, hplan⟩ := bind_ok_inv hplan
@@ -1690,6 +1700,12 @@ private theorem plan_row_ready {B E : Type}
             exfalso; rcases hsyn_st.1 with h1 | h1
             · exact hns.1 h1
             · exact hns.2.1 h1⟩, hwf.now_le, hwf.rto_cap, hwf.held_deadline⟩
+  have restartWf (cwnd : U64) (cc : conn.Cc) :
+      BurstRowWf lwE clk
+        { row1 with incarnation.congestion.cwnd := cwnd, incarnation.cc := cc } :=
+    ⟨hwf1.ka_ms_ok, hwf1.ut_ms_ok, hwf1.idle_off_iff, hwf1.idle_off_ka,
+      hwf1.closed_wake, hwf1.listen_wake, hwf1.reopen_tw, hwf1.idle_exact, hwf1.ft,
+      hwf1.now_le, hwf1.rto_cap, hwf1.held_deadline⟩
   have hbuild_ready : ∀ (r_in : conn.Conn B E) (pl : output.Plan) (i_now : U64),
       BurstRowWf lwE clk r_in →
       PlanFacts r_in pl →
@@ -1699,8 +1715,13 @@ private theorem plan_row_ready {B E : Type}
       (r_in.state = .TimeWait → pl.text = 0#u64 ∧
         (pl.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8) →
       output.Conn.build iR iM eR eM { r_in with now := i_now } pl = ok (some b5) →
-      PreparedRowReady iR iM eR eM { r_in with now := i_now } b5 len := by
-    intro r_in pl i_now hwf_in hpf origin hft_in twQuiet ho
+      ∀ len, output.Built.length b5 = ok len →
+        PreparedRowReady iR iM eR eM { r_in with now := i_now } b5 len := by
+    intro r_in pl i_now hwf_in hpf origin hft_in twQuiet ho len hlen
+    have hlen_eq : len.val = b5.header.val + (UScalar.cast UScalarTy.Usize b5.plan.text).val := by
+      unfold output.Built.length at hlen
+      simp only [lift, bind_ok] at hlen
+      exact add_ok b5.header _ len hlen
     obtain ⟨a1, a2, a2', _, a4, a4', a5, _, _, a8, _, _, a11, a12, _⟩ := hwf_in.ft hft_in
     have hpl_eq : b5.plan = pl :=
       (build_header_and_len iR iM eR eM { r_in with now := i_now } pl b5 a1 a12 ho).1
@@ -1724,10 +1745,10 @@ private theorem plan_row_ready {B E : Type}
   | Held =>
     obtain ⟨_, _, hplan⟩ := bind_ok_inv hplan
     obtain ⟨rfl, _, _⟩ := Prod.mk.inj (ok_inj hplan)
-    exact (hres rfl).elim
+    exact no_output rfl
   | Nothing =>
     obtain ⟨rfl, _, _⟩ := Prod.mk.inj (ok_inj hplan)
-    exact (hres rfl).elim
+    exact no_output rfl
   | Segment pl =>
     dsimp only at hplan
     have hft1 : HasFourTuple row1.state := by
@@ -1762,92 +1783,173 @@ private theorem plan_row_ready {B E : Type}
       · exact (plan_ack_facts iR iM eR eM row1 pl a2 a4' a2' a4 (twAck timeWait)).1
       · exact plan_gives_facts iR iM eR eM row1 pl (fun _ => a2) (fun _ => a2') (fun _ hns => a3 hns)
           (fun _ => a4) (fun _ => a4') (fun _ hns hl => a13 ⟨hns.1, hns.2, timeWait⟩ hl) hp
-    split at hplan
-    · simp only [lift, bind_ok] at hplan
+    by_cases hasText : pl.text > 0#u64
+    case' neg =>
+      rw [ite_eq_right hasText] at hplan
+      let planned := row1
+      have eq : planned = row1 := rfl
+      rw [← eq] at hplan
+      have plannedFrame : ∃ cwnd cc, planned =
+          { row1 with incarnation.congestion.cwnd := cwnd, incarnation.cc := cc } :=
+        ⟨row1.congestion.cwnd, row1.incarnation.cc, rfl⟩
+    case' pos =>
+      rw [ite_eq_left hasText] at hplan
+      obtain ⟨idle, -, hplan⟩ := bind_ok_inv hplan
+      obtain ⟨rto, -, hplan⟩ := bind_ok_inv hplan
+      by_cases idleDue : idle > rto
+      case' neg =>
+        rw [ite_eq_right idleDue] at hplan
+        let planned := row1
+        have eq : planned = row1 := rfl
+        rw [← eq] at hplan
+        have plannedFrame : ∃ cwnd cc, planned =
+            { row1 with incarnation.congestion.cwnd := cwnd, incarnation.cc := cc } :=
+          ⟨row1.congestion.cwnd, row1.incarnation.cc, rfl⟩
+      case' pos =>
+        rw [ite_eq_left idleDue] at hplan
+        obtain ⟨⟨again, planned⟩, restartRun, hplan⟩ := bind_ok_inv hplan
+        simp only [uncurry_apply_pair] at hplan
+        have plannedFrame : ∃ cwnd cc, planned =
+            { row1 with incarnation.congestion.cwnd := cwnd, incarnation.cc := cc } := by
+          unfold output.Conn.restart_after_idle at restartRun
+          obtain ⟨_, -, restartRun⟩ := bind_ok_inv restartRun
+          obtain ⟨_, -, restartRun⟩ := bind_ok_inv restartRun
+          obtain ⟨⟨cong, cc⟩, update, restartRun⟩ := bind_ok_inv restartRun
+          simp only [uncurry_apply_pair] at restartRun
+          have stateEq := (Prod.mk.inj (ok_inj restartRun)).2.symm
+          have changed : ∃ cwnd, cong = { row1.congestion with cwnd := cwnd } := by
+            cases algorithm : row1.settings.algorithm <;> rw [algorithm] at update
+            · obtain ⟨result, run, write⟩ := bind_ok_inv update
+              rw [← (Prod.mk.inj (ok_inj write)).1]
+              unfold congestion.idle_restart at run
+              split at run
+              · obtain ⟨_, -, run⟩ := bind_ok_inv run
+                obtain ⟨cwnd, -, run⟩ := bind_ok_inv run
+                exact ⟨cwnd, (ok_inj run).symm⟩
+              · exact ⟨_, (ok_inj run).symm⟩
+            · obtain ⟨⟨result, cubic⟩, run, write⟩ := bind_ok_inv update
+              simp only [uncurry_apply_pair] at write
+              rw [← (Prod.mk.inj (ok_inj write)).1]
+              unfold congestion.cubic_idle_restart at run
+              split at run
+              · obtain ⟨_, -, run⟩ := bind_ok_inv run
+                obtain ⟨cwnd, -, run⟩ := bind_ok_inv run
+                exact ⟨cwnd, (Prod.mk.inj (ok_inj run)).1.symm⟩
+              · exact ⟨_, (Prod.mk.inj (ok_inj run)).1.symm⟩
+          obtain ⟨cwnd, congrFrame⟩ := changed
+          exact ⟨cwnd, cc, by rw [stateEq, congrFrame]⟩
+        by_cases retry : again = true
+        case' neg =>
+          rw [ite_eq_right retry] at hplan
+        case' pos =>
+          rw [ite_eq_left retry] at hplan
+          obtain ⟨rfl, rfl, -⟩ := Prod.mk.inj (ok_inj hplan)
+          obtain ⟨_, _, eq⟩ := plannedFrame
+          refine ⟨fun _ => ?_, fun code => (oneNotAgain code.symm).elim⟩
+          rw [eq]
+          exact restartWf _ _
+    all_goals
+      obtain ⟨_, _, plannedEq⟩ := plannedFrame
+      have hwfPlanned : BurstRowWf lwE clk planned := plannedEq.symm ▸ restartWf _ _
+      have hftPlanned : HasFourTuple planned.state := by rw [plannedEq]; exact hft1
+      have planFacts : PlanFacts planned pl := by
+        rw [plannedEq]
+        exact ⟨hpf1.seq_ge_una_or_ka, hpf1.seq_le_max, hpf1.progress⟩
+      have twQuietPlanned (tw : planned.state = .TimeWait) :
+          pl.text = 0#u64 ∧ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 := by
+        rw [plannedEq] at tw
+        exact twQuiet tw
+      have sendEq : row1.send = planned.send := by rw [plannedEq]
       split at hplan
-      · obtain ⟨⟨allow, row2⟩, hcr, hplan⟩ := bind_ok_inv hplan; simp only [uncurry_apply_pair] at hplan
-        cases allow with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at hplan
-          obtain ⟨reached, _, hplan⟩ := bind_ok_inv hplan
-          obtain ⟨timers, settled, hplan⟩ := bind_ok_inv hplan
-          obtain ⟨ack, hAck, hplan⟩ := bind_ok_inv hplan
-          cases ack with
-          | none =>
-            obtain ⟨rfl, _, _⟩ := Prod.mk.inj (ok_inj hplan)
-            exact (hres rfl).elim
-          | some ack =>
+      · simp only [lift, bind_ok] at hplan
+        split at hplan
+        · obtain ⟨⟨allow, row2⟩, hcr, hplan⟩ := bind_ok_inv hplan; simp only [uncurry_apply_pair] at hplan
+          cases allow with
+          | false =>
+            simp only [Bool.false_eq_true, ↓reduceIte] at hplan
+            obtain ⟨reached, _, hplan⟩ := bind_ok_inv hplan
+            obtain ⟨timers, settled, hplan⟩ := bind_ok_inv hplan
+            obtain ⟨ack, hAck, hplan⟩ := bind_ok_inv hplan
+            cases ack with
+            | none =>
+              obtain ⟨rfl, _, _⟩ := Prod.mk.inj (ok_inj hplan)
+              exact no_output rfl
+            | some ack =>
+              obtain ⟨i_now, _, hplan⟩ := bind_ok_inv hplan
+              obtain ⟨o, ho, hplan⟩ := bind_ok_inv hplan
+              cases o with
+              | none =>
+                obtain ⟨rfl, _, _⟩ := Prod.mk.inj (ok_inj hplan)
+                exact no_output rfl
+              | some b1 =>
+                simp only [lift, bind_ok] at hplan
+                obtain ⟨one, rfl, rfl⟩ := Prod.mk.inj (ok_inj hplan)
+                refine built_output one.symm ?_
+                have hwf2 := check_retrans_r1_r2_preserves_wf iR iM eR eM lwE clk now planned row2 false hwfPlanned hcr
+                obtain ⟨_, _, checked, denied, _⟩ :=
+                  TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec iR iM eR eM planned now
+                obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hcr.symm.trans checked))
+                have state2 : row2.state = planned.state := by
+                  rw [(denied rfl).2]
+                have hft2 : HasFourTuple row2.state := state2 ▸ hftPlanned
+                have cleaned : BurstRowWf lwE clk { row2 with incarnation.timers := timers } := by
+                  rcases denied_persist_timers row2.timers timers reached settled with rfl | ⟨_, rfl⟩
+                  · exact hwf2
+                  · refine { hwf2 with closed_wake := ?_, listen_wake := ?_ }
+                    · intro closed
+                      change row2.state = .Closed at closed
+                      rw [closed] at hft2
+                      exact False.elim hft2
+                    · intro listen
+                      change row2.state = .Listen at listen
+                      rw [listen] at hft2
+                      exact False.elim hft2
+                obtain ⟨_, lower, lowerNext, _, upperNext, upper, _⟩ := hwf2.ft hft2
+                have ackFacts := plan_ack_facts iR iM eR eM { row2 with incarnation.timers := timers } ack
+                  lower upper lowerNext upperNext hAck
+                have quiet := plan_ack_quiet iR iM eR eM { row2 with incarnation.timers := timers } ack hAck
+                exact hbuild_ready { row2 with incarnation.timers := timers } ack i_now cleaned ackFacts.1
+                  (fun positive => by rw [quiet.1] at positive; exact False.elim (Nat.lt_irrefl 0 positive))
+                  hft2 (fun _ => quiet) ho
+          | true =>
+            simp only [↓reduceIte] at hplan
             obtain ⟨i_now, _, hplan⟩ := bind_ok_inv hplan
             obtain ⟨o, ho, hplan⟩ := bind_ok_inv hplan
             cases o with
             | none =>
               obtain ⟨rfl, _, _⟩ := Prod.mk.inj (ok_inj hplan)
-              exact (hres rfl).elim
+              exact no_output rfl
             | some b1 =>
               simp only [lift, bind_ok] at hplan
-              obtain ⟨_, rfl, rfl⟩ := Prod.mk.inj (ok_inj hplan)
-              have hwf2 := check_retrans_r1_r2_preserves_wf iR iM eR eM lwE clk now row1 row2 false hwf1 hcr
-              obtain ⟨_, _, checked, denied, _⟩ :=
-                TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec iR iM eR eM row1 now
-              obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hcr.symm.trans checked))
-              have state2 : row2.state = row1.state := by
-                rw [(denied rfl).2]
-              have hft2 : HasFourTuple row2.state := state2 ▸ hft1
-              have cleaned : BurstRowWf lwE clk { row2 with incarnation.timers := timers } := by
-                rcases denied_persist_timers row2.timers timers reached settled with rfl | ⟨_, rfl⟩
-                · exact hwf2
-                · refine { hwf2 with closed_wake := ?_, listen_wake := ?_ }
-                  · intro closed
-                    change row2.state = .Closed at closed
-                    rw [closed] at hft2
-                    exact False.elim hft2
-                  · intro listen
-                    change row2.state = .Listen at listen
-                    rw [listen] at hft2
-                    exact False.elim hft2
-              obtain ⟨_, lower, lowerNext, _, upperNext, upper, _⟩ := hwf2.ft hft2
-              have ackFacts := plan_ack_facts iR iM eR eM { row2 with incarnation.timers := timers } ack
-                lower upper lowerNext upperNext hAck
-              have quiet := plan_ack_quiet iR iM eR eM { row2 with incarnation.timers := timers } ack hAck
-              exact hbuild_ready { row2 with incarnation.timers := timers } ack i_now cleaned ackFacts.1
-                (fun positive => by rw [quiet.1] at positive; exact False.elim (Nat.lt_irrefl 0 positive))
-                hft2 (fun _ => quiet) ho
-        | true =>
-          simp only [↓reduceIte] at hplan
-          obtain ⟨i_now, _, hplan⟩ := bind_ok_inv hplan
+              obtain ⟨one, rfl, rfl⟩ := Prod.mk.inj (ok_inj hplan)
+              refine built_output one.symm ?_
+              have hwf2 := check_retrans_r1_r2_preserves_wf iR iM eR eM lwE clk now planned row2 true hwfPlanned hcr
+              obtain ⟨al', r2', hcr', _, hcr_t⟩ := TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec iR iM eR eM planned now
+              obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hcr.symm.trans hcr'))
+              rw [(hcr_t rfl).1] at ho ⊢
+              exact hbuild_ready planned pl i_now hwfPlanned planFacts (fun _ => ⟨row1, sendEq, hp⟩) hftPlanned twQuietPlanned ho
+        · obtain ⟨i_now, _, hplan⟩ := bind_ok_inv hplan
           obtain ⟨o, ho, hplan⟩ := bind_ok_inv hplan
           cases o with
           | none =>
             obtain ⟨rfl, _, _⟩ := Prod.mk.inj (ok_inj hplan)
-            exact (hres rfl).elim
+            exact no_output rfl
           | some b1 =>
             simp only [lift, bind_ok] at hplan
-            obtain ⟨_, rfl, rfl⟩ := Prod.mk.inj (ok_inj hplan)
-            have hwf2 := check_retrans_r1_r2_preserves_wf iR iM eR eM lwE clk now row1 row2 true hwf1 hcr
-            obtain ⟨al', r2', hcr', _, hcr_t⟩ := TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec iR iM eR eM row1 now
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hcr.symm.trans hcr'))
-            rw [(hcr_t rfl).1] at ho ⊢
-            exact hbuild_ready row1 pl i_now hwf1 hpf1 (fun _ => ⟨row1, rfl, hp⟩) hft1 twQuiet ho
+            obtain ⟨one, rfl, rfl⟩ := Prod.mk.inj (ok_inj hplan)
+            refine built_output one.symm ?_
+            exact hbuild_ready planned pl i_now hwfPlanned planFacts (fun _ => ⟨row1, sendEq, hp⟩) hftPlanned twQuietPlanned ho
       · obtain ⟨i_now, _, hplan⟩ := bind_ok_inv hplan
         obtain ⟨o, ho, hplan⟩ := bind_ok_inv hplan
         cases o with
         | none =>
           obtain ⟨rfl, _, _⟩ := Prod.mk.inj (ok_inj hplan)
-          exact (hres rfl).elim
+          exact no_output rfl
         | some b1 =>
           simp only [lift, bind_ok] at hplan
-          obtain ⟨_, rfl, rfl⟩ := Prod.mk.inj (ok_inj hplan)
-          exact hbuild_ready row1 pl i_now hwf1 hpf1 (fun _ => ⟨row1, rfl, hp⟩) hft1 twQuiet ho
-    · obtain ⟨i_now, _, hplan⟩ := bind_ok_inv hplan
-      obtain ⟨o, ho, hplan⟩ := bind_ok_inv hplan
-      cases o with
-      | none =>
-        obtain ⟨rfl, _, _⟩ := Prod.mk.inj (ok_inj hplan)
-        exact (hres rfl).elim
-      | some b1 =>
-        simp only [lift, bind_ok] at hplan
-        obtain ⟨_, rfl, rfl⟩ := Prod.mk.inj (ok_inj hplan)
-        exact hbuild_ready row1 pl i_now hwf1 hpf1 (fun _ => ⟨row1, rfl, hp⟩) hft1 twQuiet ho
+          obtain ⟨one, rfl, rfl⟩ := Prod.mk.inj (ok_inj hplan)
+          refine built_output one.symm ?_
+          exact hbuild_ready planned pl i_now hwfPlanned planFacts (fun _ => ⟨row1, sendEq, hp⟩) hftPlanned twQuietPlanned ho
 
 /-! ## 3. `offer_burst_le` and loop-level `choose_len_retryBurst_le` -/
 
@@ -1944,10 +2046,43 @@ private theorem offerTail_burst_le
       have hr1_eq : { row with reset := r_rst } = row := by rw [hrst_eq]
       obtain ⟨⟨res, row3, b5_built⟩, hplan, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
       rw [hr1_eq] at hplan
-      obtain ⟨hrb_plan, mss_plan⟩ := plan_row_burst_and_mss _ _ _ _ s.clock eff2 s.key row row3 s.built b5_built res hplan
-      obtain ⟨hcnt3, hread3⟩ := hRows.2.1 s.rows at_ row back0 hmut0 row3
-      have hburst_row3 : ∀ (s_out : Tcp M Bf Rn Rw Ow),
-          s_out.clock = i_clk → s_out.rows = back0 (some row3) →
+      obtain ⟨firstRank, firstMss⟩ :=
+        plan_row_burst_and_mss _ _ _ _ s.clock eff2 s.key row row3 s.built b5_built res hplan
+      have firstReady := plan_row_ready_or_retry _ _ _ _ lwE s.clock eff2 s.key
+        row row3 s.built b5_built res hwf1 hplan
+      obtain ⟨⟨finalBuilt, row4, finalCode⟩, selected, h⟩ := bind_ok_inv h
+      change (if res = PLAN_AGAIN then do
+        let (code, next, built) ←
+          plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+            mem.coreconvertAsMutSelf_BufferSliceU8Inst
+            mem.coreconvertAsRefSelf_RunsSliceRunInst
+            mem.coreconvertAsMutSelf_RunsSliceRunInst row3 s.key b5_built eff2
+        ok (built, next, code)
+      else ok (b5_built, row3, res)) = ok (finalBuilt, row4, finalCode) at selected
+      simp only [uncurry_apply_pair] at h
+      have finalFacts : rowBurstLe s.clock row row4 ∧ rowMssBudget row4 = rowMssBudget row ∧
+          (finalCode = 1#u8 → ∀ len, output.Built.length finalBuilt = ok len →
+            PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
+              mem.coreconvertAsMutSelf_BufferSliceU8Inst
+              mem.coreconvertAsRefSelf_RunsSliceRunInst
+              mem.coreconvertAsMutSelf_RunsSliceRunInst row4 finalBuilt len) := by
+        by_cases retry : res = PLAN_AGAIN
+        · rw [ite_eq_left retry] at selected
+          obtain ⟨⟨code, row5, retryBuilt⟩, retried, selected⟩ := bind_ok_inv selected
+          simp only [uncurry_apply_pair] at selected
+          obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj selected)
+          obtain ⟨secondRank, secondMss⟩ :=
+            plan_row_burst_and_mss _ _ _ _ s.clock eff2 s.key row3 row4 b5_built retryBuilt finalCode retried
+          have secondReady := plan_row_ready_or_retry _ _ _ _ lwE s.clock eff2 s.key
+            row3 row4 b5_built retryBuilt finalCode (firstReady.1 retry) retried
+          exact ⟨rowBurstLe_trans firstRank secondRank, secondMss.trans firstMss, secondReady.2⟩
+        · rw [ite_eq_right retry] at selected
+          obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj selected)
+          exact ⟨firstRank, firstMss, firstReady.2⟩
+      obtain ⟨hrb_plan, mss_plan, ready⟩ := finalFacts
+      obtain ⟨hcnt3, hread3⟩ := hRows.2.1 s.rows at_ row back0 hmut0 row4
+      have hburst_row4 : ∀ (s_out : Tcp M Bf Rn Rw Ow),
+          s_out.clock = i_clk → s_out.rows = back0 (some row4) →
           s_out.owed_len = s.owed_len → s_out.deferred_mask = s.deferred_mask →
           s_out.deferred_at = s.deferred_at →
           retryBurst mem s_out ≤ retryBurst mem s := by
@@ -1957,7 +2092,7 @@ private theorem offerTail_burst_le
         · have hce2 : s_out.clock = s.clock := by rw [hco]; exact UScalar.eq_of_val_eq (by omega)
           have newCount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s_out.rows = ok n := by
             rw [hro]; exact hcnt3.trans hcnt
-          have newRead : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s_out.rows at_ = ok (some row3) := by
+          have newRead : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s_out.rows at_ = ok (some row4) := by
             rw [hro, hread3 at_]; simp
           have other j (different : j ≠ at_) : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s_out.rows j =
               mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
@@ -1967,19 +2102,26 @@ private theorem offerTail_burst_le
             hcnt newCount hat hrow0 newRead other hrb_plan
           have mss := mssBudget_update mem (s := s) (s' := s_out) hcnt newCount hat hrow0 newRead other
           exact retryBurst_le mem previous (by omega)
-      split at h
-      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-        exact ⟨hburst_row3 _ rfl rfl rfl rfl rfl, hi_ge, hcnt3.trans hcnt,
-          fun _ j hj => by change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row3)) j = _; rw [hread3 j]; simp [hj],
-          fun _ hc => by cases hc⟩
-      · rename_i hne0
+      by_cases hasFrame : finalCode = 1#u8
+      · simp only [hasFrame, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at h
         obtain ⟨len1, hlen1, h⟩ := bind_ok_inv h
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-        refine ⟨hburst_row3 _ rfl rfl rfl rfl rfl, hi_ge, hcnt3.trans hcnt,
+        refine ⟨hburst_row4 _ rfl rfl rfl rfl rfl, hi_ge, hcnt3.trans hcnt,
           (fun hc _ _ => by cases hc), fun len hlo => ?_⟩
         obtain rfl := Option.some.inj hlo
-        refine Or.inr ⟨rfl, row3, by change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row3)) at_ = _; rw [hread3 at_]; simp, ?_⟩
-        exact plan_row_ready _ _ _ _ lwE s.clock eff2 s.key row row3 s.built b5_built res len1 hwf1 hne0 hplan hlen1
+        refine Or.inr ⟨rfl, row4, ?_, ready hasFrame len1 hlen1⟩
+        change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row4)) at_ = _
+        rw [hread3 at_]
+        simp
+      · have noFrame : (finalCode != 1#u8) = true := by simp [hasFrame]
+        simp only [noFrame, ↓reduceIte] at h
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+        exact ⟨hburst_row4 _ rfl rfl rfl rfl rfl, hi_ge, hcnt3.trans hcnt,
+          fun _ j hj => by
+            change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row4)) j = _
+            rw [hread3 j]
+            simp [hj],
+          fun _ hc => by cases hc⟩
   · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
     obtain ⟨hcnt1, hread1⟩ := hRows.2.1 s.rows at_ row back0 hmut0 row
     have newRead : mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back0 (some row)) at_ = ok (some row) := by
