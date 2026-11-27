@@ -4663,10 +4663,13 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             · cases equal
                               exact enough
                             · cases impossible
+                        let reductionBatch (reported : U32) (current : CongestionVars) :
+                            List (CallsEv Msg) :=
+                          (reductionTags reported current).map
+                            (fun tag => .host (.conn (slotRecordId at_ row) tag))
                         let reductionCalls (reported : U32) (current : CongestionVars) :
                             List (CallsEv Msg) :=
-                          .clockTick t :: (reductionTags reported current).map
-                            (fun tag => .host (.conn (slotRecordId at_ row) tag))
+                          .clockTick t :: reductionBatch reported current
                         have reductionCallsLog (reported : U32) (current : CongestionVars) :
                             toHostLog (l ++ reductionCalls reported current) =
                               toHostLog (l ++ [.clockTick t]) ++ (reductionTags reported current).map
@@ -4677,7 +4680,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                         have reductionCallsTime (reported : U32) (current : CongestionVars) :
                             (tcpHostForm config.receive_bytes key).At t (reductionCalls reported current) := by
                           intro event member time read
-                          simp only [reductionCalls, reductionTags, List.map_cons, List.map_nil,
+                          simp only [reductionCalls, reductionBatch, reductionTags, List.map_cons, List.map_nil,
                             List.mem_cons, List.not_mem_nil, or_false] at member
                           rcases member with rfl | rfl | rfl | rfl
                           all_goals
@@ -4690,6 +4693,8 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             (establishedRow : established incPath.agreed incPath.proto = true) :
                             ∃ (reported : U32) (current : CongestionVars) (init : List (Inc Msg)),
                               csPath (slotRecordId at_ row) = init ++ [incPath] ∧
+                              PathMtuWrite row reduced reported.val
+                                (TcpLayerTopRowPathNative.rowIpHeader row) (TcpLayerTopRowPath.rowOptions row) ∧
                               let next := incAfterCongestion reported current
                               HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
                                 (toHostLog (l ++ reductionCalls reported current))
@@ -4725,7 +4730,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 incPath.start.isReopened
                               rw [incAfterReductionEntries]
                               exact nextTrace
-                          refine ⟨reported, current, init, selected,
+                          refine ⟨reported, current, init, selected, written,
                             ?_, reductionCallsTime reported current,
                             nextOk, ?_, reductionPathRoom reported current written,
                             ?_, ?_, cwnd, ssthresh, smss⟩
@@ -4746,14 +4751,62 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                         by_cases cut : min reduced.send_cold.path_mss.val pathCap <
                             min row.send_cold.path_mss.val pathCap
                         · by_cases connected : established incPath.agreed incPath.proto = true
-                          · obtain ⟨reported, current, init, selected, nextReads, atCalls, nextOk,
+                          · obtain ⟨reported, current, init, selected, written, nextReads, atCalls, nextOk,
                                 nextPath, nextRoom, nextPending, nextCongestion, cwnd, ssthresh, smss⟩ :=
                               reducedRecord cut connected
                             refine ⟨.Done, final, harr_of final reportRun, trivial, Or.inl
                               ⟨reductionCalls reported current, ?_, atCalls, ?_,
                                 (fun impossible => by cases impossible),
                                 (fun _ impossible => by cases impossible)⟩⟩
-                            · exact ?_
+                            · let sClock := if now > s.clock then { s with clock := now } else s
+                              let next := incAfterCongestion reported current
+                              let csNext := Function.update csPath (slotRecordId at_ row) (init ++ [next])
+                              have clockRows : sClock.rows = s.rows := by
+                                unfold sClock
+                                split <;> rfl
+                              have finalRows : final.rows = row_mut_back (some row1) := by
+                                unfold final
+                                split <;> rfl
+                              have generation : row1.generation = row.generation := by
+                                obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, shape⟩ := written
+                                split at capped
+                                · obtain ⟨_, _, changed⟩ := capped
+                                  rw [changed, shape]
+                                · rw [capped, shape]
+                              have step : TcpLayerTopFrameHost.SlotStep mem laws sClock final csPath csNext
+                                  (l ++ [.clockTick t]) (reductionBatch reported current) t
+                                  at_ row row1 init incPath next := by
+                                refine ⟨selectedPath, ?_, ?_, ?_, generation, selected, ?_, ?_,
+                                  rfl, rfl, rfl, rfl, matchedPath, ?_, ?_, ?_⟩
+                                · rw [finalRows, (hback_of row1).2 at_, if_pos rfl]
+                                · rw [finalRows, clockRows, (hback_of row1).1]
+                                · intro j other
+                                  rw [finalRows, clockRows, (hback_of row1).2 j, if_neg other]
+                                · simp [csNext]
+                                · intro name other
+                                  simp [csNext, Function.update_apply, other]
+                                · intro event member
+                                  change event ∈ [.conn _ _, .conn _ _, .conn _ _] at member
+                                  simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+                                  rcases member with rfl | rfl | rfl <;> exact ⟨_, rfl, rfl, rfl⟩
+                                · have finalClock : final.clock = eff := by
+                                    unfold final
+                                    split <;> rfl
+                                  rw [finalClock, heff]
+                                  unfold sClock
+                                  split
+                                  · exact Nat.le_max_right _ _
+                                  · exact Nat.le_max_left _ _
+                                · have clockReports : sClock.reports_owed = s.reports_owed := by
+                                    unfold sClock
+                                    split <;> rfl
+                                  rw [clockReports]
+                                  intro owed
+                                  unfold final
+                                  split
+                                  · rfl
+                                  · exact owed
+                              exact ?_
                             · exact ?_
                           · exact ?_
                         · exact ?_
