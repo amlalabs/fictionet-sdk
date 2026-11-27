@@ -2752,9 +2752,7 @@ impl<B: AsRef<[u8]> + Clone, M: Memory, const OFFERS: usize, const OUT: usize>
         self.restart(entropy, 0);
         match saved {
             Some(l) => {
-                if times_ok(l.t1, l.t2, l.expires)
-                    & host_address(l.server)
-                    & !self.reboot_rejected
+                if times_ok(l.t1, l.t2, l.expires) & host_address(l.server) & !self.reboot_rejected
                 {
                     self.phase = Phase::InitReboot;
                     self.remembered = Some(l);
