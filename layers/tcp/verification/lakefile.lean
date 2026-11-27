@@ -241,6 +241,7 @@ package layerTcp where
 
 -- Phase 3 (close): the due tick of a CLOSING or LAST-ACK row, and the arrival after it.
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingDue
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingTick
 
 -- Phase 3 (close): the processed row of a CLOSING or LAST-ACK arrival past the ACK check (the CloseGoStep producer).
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoStep
