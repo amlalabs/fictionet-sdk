@@ -369,7 +369,8 @@ theorem emit_spec (MI : responder.Memory M Z R B O S X) (self : responder.Server
         ok (.Reply n, { self with scratch := sc' }, out') ∧
       n.val = (Dns.Encode.message (headerOnly Q.id.val (flagWord Q.flags.val reply.rcode.val) adds)).length ∧
       (out'.val.map (fun x : Std.U8 => UInt8.ofBitVec x.bv)).take n.val =
-        Dns.Encode.message (headerOnly Q.id.val (flagWord Q.flags.val reply.rcode.val) adds) := by
+        Dns.Encode.message (headerOnly Q.id.val (flagWord Q.flags.val reply.rcode.val) adds) ∧
+      out'.length = out.length := by
   obtain ⟨F, hF, hFv⟩ := flags_spec MI Q reply haa
   -- The empty question slice.
   obtain ⟨qs, hqs, hqsv, -⟩ := ok_of_spec (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
@@ -408,8 +409,8 @@ theorem emit_spec (MI : responder.Memory M Z R B O S X) (self : responder.Server
   cases res with
   | Err e => exact absurd hfits hres
   | Ok w =>
-    obtain ⟨n, w', out', hw, hn, htake, -⟩ := hres.2.2 out hout hout'
-    refine ⟨n, sc', out', ?_, hn, htake⟩
+    obtain ⟨n, w', out', hw, hn, htake, -, hol⟩ := hres.2.2 out hout hout'
+    refine ⟨n, sc', out', ?_, hn, htake, hol⟩
     have hc1 : ¬ count > Slice.len rows := by scalar_tac
     have hc2 : ¬ reply.staged > Slice.len st := by scalar_tac
     have hc3 : ¬ (0#usize : Std.Usize) > count := by scalar_tac
@@ -566,6 +567,7 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
         r.header.opcode.val = Q.flags.val / 2048 % 16 ∧ r.header.aa = false ∧ r.header.tc = false ∧
         r.header.ra = false ∧ r.header.rd = (Q.flags.val / 256 % 2 == 1) ∧
         r.question = [] ∧ r.answer = [] ∧ r.authority = [] ∧ r.opt?.isSome = b ∧ Dns.SenderRules r ∧
+        out'.length = out.length ∧
         (∃ oo, r = headerOnly Q.id.val (flagWord Q.flags.val rcode.val) (addsOf oo) ∧
           length.val = (Dns.Encode.message r).length ∧
           (out'.val.map (fun x : Std.U8 => UInt8.ofBitVec x.bv)).take length.val = Dns.Encode.message r ∧
@@ -603,14 +605,14 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
     have hlen : (Dns.Encode.message (headerOnly Q.id.val (flagWord Q.flags.val rcode.val)
         (addsOf none))).length = 12 := by
       simp [Dns.Encode.message, Dns.Encode.header, headerOnly, addsOf, Dns.Wire.length_beBytes]
-    obtain ⟨n, sc', out', he, hn, htake⟩ := emit_spec MI self Q
+    obtain ⟨n, sc', out', he, hn, htake, hol⟩ := emit_spec MI self Q
       { rcode := rcode, aa := false, echo := false, qname_len := 0#usize, qtype := 0#u16,
         qclass := 0#u16, answers := 0#usize, authorities := 0#usize, opt := false, glue := 0#usize,
         extra := 0#usize, blocked := false, staged := 0#usize }
       0#usize out st rows (Slice.new Std.U8) (addsOf none) rfl rfl rfl rfl hst (by simp) hstm hrows
       (by simp) (by simp) (by simp [addsOf]) ⟨hfits, hsend⟩ (by rw [hlen]; omega) hout'
     refine ⟨n, _, out', ?_, headerOnly Q.id.val (flagWord Q.flags.val rcode.val) (addsOf none),
-      ?_, hrcv, hqr, hid, hop, haa, htc, hra, hrd, rfl, rfl, rfl, by simpa using hopt, hsend,
+      ?_, hrcv, hqr, hid, hop, haa, htc, hra, hrd, rfl, rfl, rfl, by simpa using hopt, hsend, hol,
       ⟨none, rfl, hn, htake, hfits, fun o h => by cases h⟩,
       self.arenas.stage, self.arenas.sections, sc', rfl,
       fun st h => ⟨st, h, rfl⟩, fun rs h => ⟨rs, h, rfl⟩⟩
@@ -673,7 +675,7 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
       (rows.set 0#usize (optRecord self.config.udp_payload ttl)) (optRecord self.config.udp_payload ttl)
       hrows2 (by simp [Slice.length] at hrows1 ⊢; omega)
       (by simp) rfl rfl
-    obtain ⟨n, sc', out', he, hn, htake⟩ := emit_spec MI
+    obtain ⟨n, sc', out', he, hn, htake, hol⟩ := emit_spec MI
       { self with arenas := { self.arenas with stage := t, sections := t2 } } Q
       { rcode := rcode, aa := false, echo := false, qname_len := 0#usize, qtype := 0#u16,
         qclass := 0#u16, answers := 0#usize, authorities := 0#usize, opt := true, glue := 0#usize,
@@ -685,7 +687,7 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
           exact List.Forall₂.cons hamean List.Forall₂.nil)
       ⟨hfits, hsend⟩ (by rw [hlen]; omega) hout'
     refine ⟨n, _, out', ?_, headerOnly Q.id.val (flagWord Q.flags.val rcode.val) (addsOf (some o)),
-      ?_, hrcv, hqr, hid, hop, haa, htc, hra, hrd, rfl, rfl, rfl, by simpa using hopt, hsend,
+      ?_, hrcv, hqr, hid, hop, haa, htc, hra, hrd, rfl, rfl, rfl, by simpa using hopt, hsend, hol,
       ⟨some o, rfl, hn, htake, hfits, fun o' h => by
         cases h; exact ⟨rfl, rfl, rfl, rfl, rfl, hdo⟩⟩,
       t, t2, sc', rfl,

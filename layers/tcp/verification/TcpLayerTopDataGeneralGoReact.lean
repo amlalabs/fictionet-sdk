@@ -953,7 +953,14 @@ theorem go_slice_third_duplicate_step (rb : Usize) (key : Std.Array U8 32#usize)
     (hflight : c.send.una.val < c.send.max.val)
     (hguard : DuplicateFirstGuard c seg.window)
     (htime : ∀ y ∈ entries inc.log, y.time ≤ x.t)
-    (reduced : Bool) (optUrg : Option Nat) :
+    (reduced : Bool) (optUrg : Option Nat)
+    (hnewreno : ∀ e, newRenoRecoveryEnd inc.agreed (entries inc.log) = some e →
+      c.send.una.val ≤ c.congestion.recover.val + 1)
+    (hlimited : limitedSent inc.agreed (entries inc.log) ≤ c.send_cold.limited_sent.val)
+    (hpostFast : c2.congestion.cwnd.val ≤
+      c2.congestion.ssthresh.val + 3 * c2.congestion.mss.val)
+    (hsmssCap : c.congestion.mss.val ≤
+      smssCap (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log ++ [Entry.received x m])) :
     ReactionStep rb key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m ::
         TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)))
@@ -991,15 +998,6 @@ theorem go_slice_third_duplicate_step (rb : Usize) (key : Std.Array U8 32#usize)
     unfold lastAck; simp [hpf]
   have htw : timeWait inc.agreed (inc.proto ++ [.received x]) = false := by
     unfold timeWait; simp [hpf]
-  have hmss : c.congestion.mss.val ≤ sendMssNow net.version inc.agreed (inc.proto ++ [.received x]) := by
-    have hps : (peerSyn (inc.proto ++ [.received x])).isSome = true := by
-      rw [(TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x hsyn).1]
-      exact env.peer_syn
-    have hle := (hm.cong_sync hft hestL).2.2.1
-    unfold sendMssNow
-    rw [hps]
-    simp only [↓reduceIte]
-    omega
   have htime' : ∀ y ∈ entries inc.log ++ Entry.received x m ::
       TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)),
       y.time ≤ x.t := by
@@ -1019,12 +1017,14 @@ theorem go_slice_third_duplicate_step (rb : Usize) (key : Std.Array U8 32#usize)
     simp only [List.isEmpty_iff]
     exact List.eq_nil_of_length_eq_zero h.symm
   have hwindow : x.seg.header.window = UInt16.ofNat c.last_rx_ack_window.val := by
-    rw [hseg.window, hguard.2.1]
+    rw [hseg.window]
+    exact congrArg (fun w : U16 => UInt16.ofNat w.val) hguard.2.1.symm
   have h := TcpLayerTopDataGeneralGo.go_slice_third_duplicate_loss rb key net lwB lwE
     (m := m) (optUrg := optUrg) (reduced := reduced) env hm hft hestL hact hack hsyn hfin
-    hempty_x hak hguard.1 hwindow hbu hbm hbs hba hframe hdup (hiff.mpr hguard) hout htr hnp htime'
+    hempty_x hak hguard.1 hwindow hbu hbm hbs hba hframe hdup (hiff.mpr hguard) hout
+    hnewreno hlimited hpostFast hsmssCap htr hnp htime'
     (by rw [hproj]; exact hended) (by rw [hproj]; exact hawait) (by rw [hproj]; exact habort)
-    (by rw [hproj]; exact hla) (by rw [hproj]; exact htw) (by rw [hproj]; exact hmss)
+    (by rw [hproj]; exact hla) (by rw [hproj]; exact htw)
   exact h
 
 #print axioms go_slice_third_duplicate_step

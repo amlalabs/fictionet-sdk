@@ -154,7 +154,7 @@ theorem served_t3 : NonEdnsServedOk plainResponder t3 := by
     rfl, ⟨false, recursion_r2⟩, aaOnly_r2, ⟨complete_r2, axfrAnswerOk_of_not (by decide)⟩,
     additional_r2,
     (fun h => by simp [plainResponder] at h),
-    fun _ _ _ z hz => by simp [plainResponder] at hz; subst hz; exact ⟨zoneAnswer_r2, wildcard_r2, negSoa_r2⟩⟩
+    fun _ _ _ _ _ z hz => by simp [plainResponder] at hz; subst hz; exact ⟨zoneAnswer_r2, wildcard_r2, negSoa_r2⟩⟩
 
 /-- The responder without EDNS meets RFC 6891 7 over its whole run. -/
 theorem plainRun_ok : NonEdnsResponderRunOk plainResponder plainRun := by
@@ -400,7 +400,7 @@ theorem served_sR : ServedOk referralResponder sR := by
       rfl, ⟨false, by unfold RecursionResponseRules; decide⟩, (fun h => by cases h),
       ⟨by unfold AnswerRRSetsComplete; decide, axfrAnswerOk_of_not (by decide)⟩, additional_rR,
       (fun h => by simp [referralResponder] at h),
-      fun _ _ _ z hz => by simp [referralResponder] at hz; subst hz; exact ⟨zoneAnswer_rR, wildcard_rR, negSoa_rR⟩⟩
+      fun _ _ _ _ _ z hz => by simp [referralResponder] at hz; subst hz; exact ⟨zoneAnswer_rR, wildcard_rR, negSoa_rR⟩⟩
 
 /-- Every rule the first world states for the answers of its server holds
 for the referral, in the parent zone, together with `ReferralTruncation`,
@@ -518,7 +518,7 @@ theorem served_f1 : ServedOk fwdResponder f1 := by
       rfl, ⟨false, by unfold RecursionResponseRules; decide⟩, (fun h => by cases h),
       ⟨by unfold AnswerRRSetsComplete; decide, axfrAnswerOk_of_not (by decide)⟩,
       (by unfold AdditionalAddresses; intro x hx; simp [rf] at hx; subst hx; simp [additionalTarget]),
-      (fun h => by simp [fwdResponder] at h), fun _ _ _ z hz => by simp [fwdResponder] at hz⟩
+      (fun h => by simp [fwdResponder] at h), fun _ _ _ _ _ z hz => by simp [fwdResponder] at hz⟩
 
 theorem served_f2 : ServedOk responder f2 := by
   refine ⟨fun _ _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩

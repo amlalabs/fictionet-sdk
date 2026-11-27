@@ -117,7 +117,7 @@ theorem emitter_fullEncoding (msg : dns_message.Message) (bytes : Slice U8) (sc 
   | Ok w =>
     obtain ⟨-, -, hw⟩ := h
     intro out hroom hmo
-    obtain ⟨n, w', out', he, -, -, henc⟩ := hw out hroom hmo
+    obtain ⟨n, w', out', he, -, -, henc, -⟩ := hw out hroom hmo
     exact ⟨n, w', out', he, henc⟩
   | Err e => exact h
 
@@ -256,7 +256,7 @@ theorem emitter_transparent (msg : dns_message.Message) (bytes : Slice U8) (sc :
   | Ok w =>
     obtain ⟨hfits, -, hw⟩ := h
     intro out hroom hmo
-    obtain ⟨n, w', out', he, -, ht, -⟩ := hw out hroom hmo
+    obtain ⟨n, w', out', he, -, ht, -, -⟩ := hw out hroom hmo
     refine ⟨n, w', out', m, he, ?_,
       forall₂_self (R := Dns.RDataTransparent) (fun _ => rfl) _,
       forall₂_self (R := Dns.RDataTransparent) (fun _ => rfl) _,
@@ -337,7 +337,7 @@ theorem emitter_tcpEncodes (msg : dns_message.Message) (bytes : Slice U8) (sc : 
   | Ok w =>
     obtain ⟨-, -, hw⟩ := h
     intro out hroom hmo
-    obtain ⟨n, w', out', he, hn, ht, henc⟩ := hw out hroom hmo
+    obtain ⟨n, w', out', he, hn, ht, henc, -⟩ := hw out hroom hmo
     refine ⟨n, w', out', he, fun sm frame hsm h16 hroom2 => ?_⟩
     have hlen : sm.message.length = n.val := by
       have h1 : sm.message.length = sm.message.val.length := rfl

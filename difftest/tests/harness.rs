@@ -245,6 +245,75 @@ fn rules(log: &[Event]) -> Vec<&'static str> {
         .collect()
 }
 
+#[test]
+fn stale_timestamps_do_not_start_ack_deadlines() {
+    let timestamped = |out, seq, ack, flags, len, stamp: u32, echo: u32| {
+        let mut options = vec![8, 10];
+        options.extend(stamp.to_be_bytes());
+        options.extend(echo.to_be_bytes());
+        seg(out, seq, ack, flags, 65535, len, &options)
+    };
+
+    for (delayed_stamp, late_ack) in [(19, false), (20, true)] {
+        let mut log = Vec::new();
+        both(
+            &mut log,
+            0,
+            true,
+            &timestamped(true, 0, 0, flag::SYN, 0, 10, 0),
+        );
+        both(
+            &mut log,
+            1,
+            false,
+            &timestamped(false, 5000, 1, flag::SYN | flag::ACK, 0, 18, 10),
+        );
+        both(
+            &mut log,
+            2,
+            true,
+            &timestamped(true, 1, 5001, flag::ACK, 0, 11, 18),
+        );
+        both(
+            &mut log,
+            10,
+            false,
+            &timestamped(false, 5001, 1, flag::ACK, 100, 20, 11),
+        );
+        both(
+            &mut log,
+            11,
+            true,
+            &timestamped(true, 1, 5101, flag::ACK, 0, 12, 20),
+        );
+        both(
+            &mut log,
+            12,
+            false,
+            &timestamped(false, 5101, 1, flag::ACK, 100, delayed_stamp, 11),
+        );
+        both(
+            &mut log,
+            1_000_000,
+            false,
+            &timestamped(false, 5101, 1, flag::ACK, 100, 21, 12),
+        );
+        both(
+            &mut log,
+            1_000_100,
+            true,
+            &timestamped(true, 1, 5201, flag::ACK, 0, 13, 21),
+        );
+        let violations = rules(&log);
+        assert_eq!(
+            violations.contains(&"ack-delay"),
+            late_ack,
+            "{violations:?}"
+        );
+        assert!(!violations.contains(&"ack-unsent"), "{violations:?}");
+    }
+}
+
 /// RFC 9293 3.8.6, SHLD-15: new data past the edge the peer gave last
 /// (after it moved left) is flagged "window-now"; old data resent is not,
 /// and neither is new data within the edge.

@@ -1,6 +1,7 @@
 import TcpLayerTopTimersTickReturnListenRel
 import TcpLayerTopTimersTickReturnTwRel
 import TcpLayerTopTimersTickRelOut
+import TcpLayerTopHandshakeTickSpecs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -13,6 +14,7 @@ open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickRelOut
 open TcpLayerTopTimersTickReturnRun
 open TcpLayerTopHandshakeSynRecvSettle
+open TcpLayerTopTimersTickReturnListenStep (SynRetryMatches)
 open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
@@ -131,6 +133,7 @@ theorem tick_row_out_return_listen_of_run_with_timing {s s' : Tcp M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := if now > row.now then now else row.now } now = ok row1)
     (hdue : ReturnListen row now)
+    (retry : SynRetryMatches (cs := cs) at_ row)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
@@ -153,7 +156,7 @@ theorem tick_row_out_return_listen_of_run_with_timing {s s' : Tcp M Bf Rn Rw Ow}
     exact hrun
   have hframe := tick_frame_of_run (laws := laws) hslot hmut hrun' htick
   obtain ⟨es, hr, ha, ho, _, _, hs, row', hslot', hc, hk, suffix, post⟩ :=
-    TcpLayerTopTimersTickReturnListenRel.tick_return_listen_rel_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue htick hp
+    TcpLayerTopTimersTickReturnListenRel.tick_return_listen_rel_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue retry htick hp
   refine ⟨?_, es, hr, ha, ho, suffix, post⟩
   refine ⟨es, hr, ha, ho, hframe, fun hn _ => (hn hdue.1.2.1).elim,
     row', hslot', hc, ?_⟩
@@ -181,6 +184,7 @@ theorem tick_row_out_return_listen_of_run_with_reads {s s' : Tcp M Bf Rn Rw Ow} 
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := if now > row.now then now else row.now } now = ok row1)
     (hdue : ReturnListen row now)
+    (retry : SynRetryMatches (cs := cs) at_ row)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
@@ -195,7 +199,7 @@ theorem tick_row_out_return_listen_of_run_with_reads {s s' : Tcp M Bf Rn Rw Ow} 
           ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   obtain ⟨out, es, relation, atNow, own, suffix, postCs, postReads, postRows, postNb,
     postDue, sameOther, _⟩ :=
-    tick_row_out_return_listen_of_run_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue htick
+    tick_row_out_return_listen_of_run_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue retry htick
   exact ⟨out, es, relation, atNow, own, suffix, postCs, postReads, postRows, postNb,
     postDue, sameOther⟩
 
@@ -215,10 +219,12 @@ theorem tick_row_out_return_listen_of_run {s s' : Tcp M Bf Rn Rw Ow} {l : List (
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := if now > row.now then now else row.now } now = ok row1)
     (hdue : ReturnListen row now)
+    (retry : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (toHostLog l) cs → RowsInv mem laws config key s cs l → SynRetryMatches (cs := cs) at_ row)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key s l h at_ row now closed s'  := by
   obtain ⟨cs, hR, hRows, hnb, hdueBefore⟩ := hRel.witness
-  exact (tick_row_out_return_listen_of_run_with_reads hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue htick).1
+  exact (tick_row_out_return_listen_of_run_with_reads hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue (retry cs hR hRows) htick).1
 
 #print axioms tick_row_out_return_listen_of_run_with_reads
 
@@ -240,6 +246,7 @@ theorem tick_row_out_return_tw_of_run_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l 
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := if now > row.now then now else row.now } now = ok row1)
     (hdue : ReturnTimeWait row now)
+    (retry : SynRetryMatches (cs := cs) at_ row)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
@@ -266,7 +273,7 @@ theorem tick_row_out_return_tw_of_run_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l 
     exact hrun
   have hframe := tick_frame_of_run (laws := laws) hslot hmut hrun' htick
   obtain ⟨es, hr, ha, ho, _, _, hs, hslot', hc, suffix, post⟩ :=
-    TcpLayerTopTimersTickReturnTwRel.tick_return_tw_rel_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue htick hp
+    TcpLayerTopTimersTickReturnTwRel.tick_return_tw_rel_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue htick retry hp
   refine ⟨?_, es, hr, ha, ho, suffix, post⟩
   refine ⟨es, hr, ha, ho, hframe, fun hn _ => (hn hdue.1.2.1).elim,
     row1, hslot', hc, ?_⟩
@@ -293,6 +300,7 @@ theorem tick_row_out_return_tw_of_run_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l :
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := if now > row.now then now else row.now } now = ok row1)
     (hdue : ReturnTimeWait row now)
+    (retry : SynRetryMatches (cs := cs) at_ row)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
@@ -311,7 +319,7 @@ theorem tick_row_out_return_tw_of_run_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l :
           ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   obtain ⟨out, es, relation, atNow, own, suffix, postCs, postReads, postRows, postNb,
     postDue, sameOther, _⟩ :=
-    tick_row_out_return_tw_of_run_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue htick
+    tick_row_out_return_tw_of_run_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue retry htick
   exact ⟨out, es, relation, atNow, own, suffix, postCs, postReads, postRows, postNb,
     postDue, sameOther⟩
 
@@ -331,10 +339,12 @@ theorem tick_row_out_return_tw_of_run {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := if now > row.now then now else row.now } now = ok row1)
     (hdue : ReturnTimeWait row now)
+    (retry : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (toHostLog l) cs → RowsInv mem laws config key s cs l → SynRetryMatches (cs := cs) at_ row)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key s l h at_ row now closed s'  := by
   obtain ⟨cs, hR, hRows, hnb, hdueBefore⟩ := hRel.witness
-  exact (tick_row_out_return_tw_of_run_with_reads hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue htick).1
+  exact (tick_row_out_return_tw_of_run_with_reads hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue (retry cs hR hRows) htick).1
 
 #print axioms tick_row_out_return_tw_of_run_with_reads
 
@@ -350,6 +360,7 @@ theorem tick_row_out_return_listen_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : L
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
     (hdue : ReturnListen row now)
+    (retry : SynRetryMatches (cs := cs) at_ row)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
@@ -369,7 +380,7 @@ theorem tick_row_out_return_listen_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : L
   rw [hslotread] at hread
   cases ok_inj hread
   obtain ⟨row1, hrun⟩ := syn_received_tick_exists hRel hnow hslot hdue.1.1
-  exact tick_row_out_return_listen_of_run_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue htick
+  exact tick_row_out_return_listen_of_run_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue retry htick
 
 
 theorem tick_row_out_return_listen_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -384,6 +395,7 @@ theorem tick_row_out_return_listen_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l : Li
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
     (hdue : ReturnListen row now)
+    (retry : SynRetryMatches (cs := cs) at_ row)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
@@ -398,7 +410,7 @@ theorem tick_row_out_return_listen_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l : Li
           ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   obtain ⟨out, es, relation, atNow, own, suffix, postCs, postReads, postRows, postNb,
     postDue, sameOther, _⟩ :=
-    tick_row_out_return_listen_with_timing hRel hR hRows hnb hdueBefore hnow hslot hdue htick
+    tick_row_out_return_listen_with_timing hRel hR hRows hnb hdueBefore hnow hslot hdue retry htick
   exact ⟨out, es, relation, atNow, own, suffix, postCs, postReads, postRows, postNb,
     postDue, sameOther⟩
 
@@ -412,10 +424,12 @@ theorem tick_row_out_return_listen {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
     (hdue : ReturnListen row now)
+    (retry : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (toHostLog l) cs → RowsInv mem laws config key s cs l → SynRetryMatches (cs := cs) at_ row)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key s l h at_ row now closed s'  := by
   obtain ⟨cs, hR, hRows, hnb, hdueBefore⟩ := hRel.witness
-  exact (tick_row_out_return_listen_with_reads hRel hR hRows hnb hdueBefore hnow hslot hdue htick).1
+  exact (tick_row_out_return_listen_with_reads hRel hR hRows hnb hdueBefore hnow hslot hdue (retry cs hR hRows) htick).1
 
 #print axioms tick_row_out_return_listen_with_reads
 
@@ -431,6 +445,7 @@ theorem tick_row_out_return_tw_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List 
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
     (hdue : ReturnTimeWait row now)
+    (retry : SynRetryMatches (cs := cs) at_ row)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
@@ -454,7 +469,7 @@ theorem tick_row_out_return_tw_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List 
   rw [hslotread] at hread
   cases ok_inj hread
   obtain ⟨row1, hrun⟩ := syn_received_tick_exists hRel hnow hslot hdue.1.1
-  exact tick_row_out_return_tw_of_run_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue htick
+  exact tick_row_out_return_tw_of_run_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue retry htick
 
 
 theorem tick_row_out_return_tw_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -469,6 +484,7 @@ theorem tick_row_out_return_tw_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l : List (
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
     (hdue : ReturnTimeWait row now)
+    (retry : SynRetryMatches (cs := cs) at_ row)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
@@ -487,7 +503,7 @@ theorem tick_row_out_return_tw_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l : List (
           ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   obtain ⟨out, es, relation, atNow, own, suffix, postCs, postReads, postRows, postNb,
     postDue, sameOther, _⟩ :=
-    tick_row_out_return_tw_with_timing hRel hR hRows hnb hdueBefore hnow hslot hdue htick
+    tick_row_out_return_tw_with_timing hRel hR hRows hnb hdueBefore hnow hslot hdue retry htick
   exact ⟨out, es, relation, atNow, own, suffix, postCs, postReads, postRows, postNb,
     postDue, sameOther⟩
 
@@ -501,10 +517,12 @@ theorem tick_row_out_return_tw {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
     (hdue : ReturnTimeWait row now)
+    (retry : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (toHostLog l) cs → RowsInv mem laws config key s cs l → SynRetryMatches (cs := cs) at_ row)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key s l h at_ row now closed s'  := by
   obtain ⟨cs, hR, hRows, hnb, hdueBefore⟩ := hRel.witness
-  exact (tick_row_out_return_tw_with_reads hRel hR hRows hnb hdueBefore hnow hslot hdue htick).1
+  exact (tick_row_out_return_tw_with_reads hRel hR hRows hnb hdueBefore hnow hslot hdue (retry cs hR hRows) htick).1
 
 #print axioms tick_row_out_return_tw_with_reads
 

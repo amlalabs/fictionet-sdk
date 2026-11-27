@@ -1,4 +1,4 @@
-import TcpLayerTopTimersReset
+import TcpLayerTopRecoverable
 import TcpLayerTopTimersCloseRfc
 import TcpLayerTopTimersRtoRfc
 import TcpLayerTopTimersTickRfc
@@ -24,8 +24,6 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopTimersTickRfc
-open TcpLayerTopTimersReset (latest_ge_of_mem calls_time_le_clock
-  nonDecreasing_append_singleton)
 open TcpLayerTopRecoverable (extendLast total total_cons total_append csSnoc
   names_append subLog_append subLog_take_length_le awaitsAt_snoc
   mem_subLog subLog_of_mem incAt_append incAt_pair_extend incAt_new
@@ -46,21 +44,17 @@ theorem nonDecreasing_append_list {l es : List (CallsEv Msg)} {t : Nat}
     (hle : ∀ e ∈ l, ∀ ta, e.time = some ta → ta ≤ t)
     (hes : ∀ e ∈ es, e.time = some t) :
     NonDecreasing (l ++ es) := by
-  induction es generalizing l with
-  | nil => simpa using hnd
-  | cons x rest ih =>
-    have hxt : x.time = some t := hes x List.mem_cons_self
-    have h1 : NonDecreasing (l ++ [x]) :=
-      nonDecreasing_append_singleton hnd hle hxt
-    have hle1 : ∀ e ∈ l ++ [x], ∀ ta, e.time = some ta → ta ≤ t := by
-      intro e he ta hta
-      rw [List.mem_append, List.mem_singleton] at he
-      rcases he with h | h
-      · exact hle e h ta hta
-      · rw [h, hxt] at hta
-        exact le_of_eq (Option.some.inj hta).symm
-    have := ih h1 hle1 (fun e he => hes e (List.mem_cons_of_mem x he))
-    simpa [List.append_assoc] using this
+  unfold NonDecreasing at hnd ⊢
+  rw [List.pairwise_append]
+  refine ⟨hnd, ?_, ?_⟩
+  · refine List.pairwise_of_forall_mem_list ?_
+    intro a ha b hb ta tb hta htb
+    rw [hes a ha] at hta
+    rw [hes b hb] at htb
+    rw [← Option.some.inj hta, ← Option.some.inj htb]
+  · intro a ha b hb ta tb hta htb
+    rw [hes b hb] at htb
+    exact (Option.some.inj htb) ▸ hle a ha ta hta
 
 theorem latest_append_const {E B U W D : Type} (r : Rfc E B U W D)
     {l es : List E} {t : Nat}
@@ -71,8 +65,8 @@ theorem latest_append_const {E B U W D : Type} (r : Rfc E B U W D)
   | nil => simpa using hl
   | cons x rest ih =>
     have h1 : r.latest (l ++ [x]) = t := by
-      rw [TcpLayerTopTimersReset.latest_append, hl,
-        TcpLayerTopTimersReset.latest_singleton r x t (hes x List.mem_cons_self), Nat.max_self]
+      rw [Machines.Calls.latest_append, hl]
+      simp [Rfc.latest, hes x List.mem_cons_self]
     have := ih h1 (fun e he => hes e (List.mem_cons_of_mem x he))
     simpa [List.append_assoc] using this
 

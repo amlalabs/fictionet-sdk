@@ -181,13 +181,15 @@ theorem new_K {L S A C Q P X : Usize} (cfg : Config P X) (s0 : Dns L S A C Q P X
     simp [workOf, lifeOf]
 
 /-- What the first `n` calls showed of the lookups, in order. -/
-noncomputable def logOf {B : Type} {L S A C Q P X R : Usize} (st : Nat → Dns L S A C Q P X)
-    (call : Nat → Call S B R) (ans : Nat → Returned) (n : Nat) : List (LEv S) :=
-  (List.range n).flatMap fun i => eventsOf2 (st i) (call i) (ans i) (st (i + 1))
+noncomputable def logOf {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B)
+    (st : Nat → Dns L S A C Q P X) (call : Nat → Call S B R) (ans : Nat → Returned) (n : Nat) :
+    List (LEv S) :=
+  (List.range n).flatMap fun i => eventsOf2 inst (st i) (call i) (ans i) (st (i + 1))
 
-theorem logOf_succ {B : Type} {L S A C Q P X R : Usize} (st : Nat → Dns L S A C Q P X)
-    (call : Nat → Call S B R) (ans : Nat → Returned) (n : Nat) :
-    logOf st call ans (n + 1) = logOf st call ans n ++ eventsOf2 (st n) (call n) (ans n) (st (n + 1)) := by
+theorem logOf_succ {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B)
+    (st : Nat → Dns L S A C Q P X) (call : Nat → Call S B R) (ans : Nat → Returned) (n : Nat) :
+    logOf inst st call ans (n + 1) =
+      logOf inst st call ans n ++ eventsOf2 inst (st n) (call n) (ans n) (st (n + 1)) := by
   simp [logOf, List.range_succ, List.flatMap_append]
 
 /-- `K` holds of every state of a run the stack drives with a draining driver. -/
@@ -198,7 +200,7 @@ theorem prefix_K {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B)
     (hnt : ∀ i < n, ∀ at_ r msg, call i ≠ .take at_ r msg)
     (hdr : ∀ i < n, ((∃ e, call i = .step (.Tick e)) ∨ (∃ r msg, call i = .reply r msg)) →
       Drained (st i)) :
-    K cfg.udp_minimum.val (logOf st call ans n) (st n) := by
+    K cfg.udp_minimum.val (logOf inst st call ans n) (st n) := by
   have hL := (new_parts cfg s0 hnew).1
   induction n with
   | zero => simpa [logOf, hst] using new_K cfg s0 cfg.udp_minimum.val hnew
@@ -206,41 +208,73 @@ theorem prefix_K {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B)
     have hk := ih (fun i hi => hcalls i (by omega)) (fun i hi => hnt i (by omega))
       (fun i hi => hdr i (by omega))
     have hi := run_inv inst cfg s0 hnew st call ans hst n (fun i hi => hcalls i (by omega))
+    have hi' := run_inv inst cfg s0 hnew st call ans hst (n + 1) (fun i hi => hcalls i (by omega))
     rw [logOf_succ]
     exact call_K inst (st n) (st (n + 1)) (call n) (ans n) hi hk (le_refl _) hL
-      (hnt n (by omega)) (hdr n (by omega)) (hcalls n (by omega))
+      (hnt n (by omega)) (hdr n (by omega)) (hcalls n (by omega)) (hi'.config.trans hi.config.symm)
 
 /-! ## The clauses -/
 
 /-- Every event a call shows carries the clock before the call. -/
-theorem events_time {B : Type} {L S A C Q P X R : Usize} (s s' : Dns L S A C Q P X) (c : Call S B R)
-    (a : Returned) : ∀ e ∈ eventsOf2 s c a s', ∀ t, e.time? = some t → t = s.now.val := by
+theorem events_time {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B)
+    (s s' : Dns L S A C Q P X) (c : Call S B R) (a : Returned) :
+    ∀ e ∈ eventsOf2 inst s c a s', ∀ t, e.time? = some t → t = s.now.val := by
+  have hsp : ∀ e ∈ spendsOf s s', ∀ t, e.time? = some t → t = s.now.val := by
+    intro e he t ht
+    rw [(spends_nb (d := ⟨[], 0⟩) s s' 0#u64 e he).2.2.1] at ht; cases ht
+  have hen : ∀ e ∈ endsOf s s', ∀ t, e.time? = some t → t = s.now.val := by
+    intro e he t ht
+    unfold endsOf at he
+    obtain ⟨p, -, he⟩ := List.mem_filterMap.mp he
+    split at he
+    · cases he
+    · cases he; cases ht
   intro e he t ht
   unfold eventsOf2 at he
   split at he
-  · split at he
-    · simp at he; subst he; simp [LEv.time?] at ht
-    · cases he
+  · rcases List.mem_append.mp he with he | he
+    · rcases List.mem_append.mp he with he | he
+      · unfold beginsOf at he
+        split at he
+        · rcases List.mem_cons.mp he with he | he
+          · subst he; cases ht
+          · split at he
+            · cases he
+            · simp at he; subst he; cases ht
+        · cases he
+      · exact hsp e he t ht
+    · exact hen e he t ht
   · simp at he; subst he; simp [LEv.time?] at ht; omega
-  · split at he
-    · simp at he; subst he; simp [LEv.time?] at ht; omega
-    · cases he
   · cases he
+  · rcases List.mem_append.mp he with he | he
+    · rcases List.mem_append.mp he with he | he
+      · split at he
+        · simp at he; subst he; simp [LEv.time?] at ht; omega
+        · cases he
+      · exact hsp e he t ht
+    · exact hen e he t ht
+  · rcases List.mem_append.mp he with he | he
+    · exact hsp e he t ht
+    · exact hen e he t ht
 
-/-- A call shows at most one event. -/
-theorem events_pairwise {B : Type} {L S A C Q P X R : Usize} (s s' : Dns L S A C Q P X)
-    (c : Call S B R) (a : Returned) (Rel : LEv S → LEv S → Prop) :
-    (eventsOf2 s c a s').Pairwise Rel := by
-  unfold eventsOf2
-  split
-  · split
-    · exact List.pairwise_singleton _ _
-    · exact List.Pairwise.nil
-  · exact List.pairwise_singleton _ _
-  · split
-    · exact List.pairwise_singleton _ _
-    · exact List.Pairwise.nil
-  · exact List.Pairwise.nil
+theorem pairwise_of_all {α : Type} {R : α → α → Prop} :
+    ∀ (l : List α), (∀ a ∈ l, ∀ b ∈ l, R a b) → l.Pairwise R := by
+  intro l
+  induction l with
+  | nil => intro _; exact List.Pairwise.nil
+  | cons x l ih =>
+    intro h
+    exact List.Pairwise.cons (fun b hb => h x List.mem_cons_self b (List.mem_cons_of_mem _ hb))
+      (ih (fun a ha b hb => h a (List.mem_cons_of_mem _ ha) b (List.mem_cons_of_mem _ hb)))
+
+/-- The events of one call keep time order: they all carry one clock. -/
+theorem events_pairwise {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B)
+    (s s' : Dns L S A C Q P X) (c : Call S B R) (a : Returned) :
+    (eventsOf2 inst s c a s').Pairwise
+      (fun a b => ∀ ta tb, a.time? = some ta → b.time? = some tb → ta ≤ tb) := by
+  apply pairwise_of_all
+  intro x hx y hy ta tb hta htb
+  rw [events_time inst s s' c a x hx ta hta, events_time inst s s' c a y hy tb htb]
 
 /-- A live row keeps `RowOk`. -/
 theorem live_rowOk {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
@@ -265,17 +299,17 @@ theorem resolver_lookups_meet_rfc {B : Type} {L S A C Q P X R : Usize} (inst : m
     (hdr : ∀ i < n, ((∃ e, call i = .step (.Tick e)) ∨ (∃ r msg, call i = .reply r msg)) →
       Drained (st i)) :
     (∀ k ≤ n, ∀ h d, BOk cfg.udp_minimum.val
-      ((lifeOf (logOf st call ans k) h).filterMap (bevOf h d))) ∧
-    (logOf st call ans n).Pairwise
+      ((lifeOf (logOf inst st call ans k) h).filterMap (bevOf h d))) ∧
+    (logOf inst st call ans n).Pairwise
       (fun a b => ∀ ta tb, a.time? = some ta → b.time? = some tb → ta ≤ tb) ∧
     (∀ k < n, ∀ h route id q opt, call k = .step .Drain →
       ans k = .stepped (some (.Query h route id q opt)) →
-      ∃ req, lastBegin (logOf st call ans k) h = some req ∧ q = req.question) ∧
-    (∀ k ≤ n, ∀ h d, sendCount ((lifeOf (logOf st call ans k) h).filterMap (bevOf h d)) ≤
+      ∃ req, lastBegin (logOf inst st call ans k) h = some req ∧ q = req.question) ∧
+    (∀ k ≤ n, ∀ h d, sendCount ((lifeOf (logOf inst st call ans k) h).filterMap (bevOf h d)) ≤
       cfg.retry_limit.val) ∧
-    (∀ k ≤ n, ∀ h, (lifeOf (logOf st call ans k) h).countP (LEv.queryOf h) ≤
+    (∀ k ≤ n, ∀ h, (lifeOf (logOf inst st call ans k) h).countP (LEv.queryOf h) ≤
       cfg.work_limit.val) := by
-  have hK : ∀ k ≤ n, K cfg.udp_minimum.val (logOf st call ans k) (st k) := fun k hk =>
+  have hK : ∀ k ≤ n, K cfg.udp_minimum.val (logOf inst st call ans k) (st k) := fun k hk =>
     prefix_K inst cfg s0 hnew st call ans hst k (fun i hi => hcalls i (by omega))
       (fun i hi => hnt i (by omega)) (fun i hi => hdr i (by omega))
   refine ⟨fun k hk h d => ?_, ?_, fun k hk h route id q opt hc ha => ?_, fun k hk h d => ?_,
@@ -291,9 +325,11 @@ theorem resolver_lookups_meet_rfc {B : Type} {L S A C Q P X R : Usize} (inst : m
       have := hi2.worked xs hxs p hp
       rw [hph] at this
       unfold workOf at this
+      have := countP_query_le_works h (lifeOf (logOf inst st call ans k) h)
       omega
     · have := hi2.workCap xs hxs h (fun p hp he => hl ⟨p, hp, he⟩)
       unfold workOf at this
+      have := countP_query_le_works h (lifeOf (logOf inst st call ans k) h)
       omega
   · -- RFC 1035 7.1: the queries the driver took, per lookup and server
     obtain ⟨hi2, xs, hxs⟩ := hK k hk
@@ -313,7 +349,7 @@ theorem resolver_lookups_meet_rfc {B : Type} {L S A C Q P X R : Usize} (inst : m
     unfold recordOfServer at this
     exact BOk.prefix this
   · -- the clock never goes back
-    have : ∀ k ≤ n, (logOf st call ans k).Pairwise
+    have : ∀ k ≤ n, (logOf inst st call ans k).Pairwise
         (fun a b => ∀ ta tb, a.time? = some ta → b.time? = some tb → ta ≤ tb) := by
       intro k
       induction k with
@@ -321,9 +357,9 @@ theorem resolver_lookups_meet_rfc {B : Type} {L S A C Q P X R : Usize} (inst : m
       | succ k ih =>
         intro hk
         rw [logOf_succ, List.pairwise_append]
-        refine ⟨ih (by omega), events_pairwise _ _ _ _ _, fun a ha b hb ta tb hta htb => ?_⟩
+        refine ⟨ih (by omega), events_pairwise inst _ _ _ _, fun a ha b hb ta tb hta htb => ?_⟩
         have h1 := (hK k (by omega)).1.clock a ha ta hta
-        have h2 := events_time _ _ _ _ b hb tb htb
+        have h2 := events_time inst _ _ _ _ b hb tb htb
         omega
     exact this n (le_refl _)
   · -- the question of a drained query
@@ -352,7 +388,7 @@ theorem resolver_lookups_meet_rfc {B : Type} {L S A C Q P X R : Usize} (inst : m
         cases x <;> (unfold Queued.emit at ho1; rw [ok_eq_ok] at ho1; cases ho1; try rfl)
       subst hx
       obtain ⟨p, hp, hph, hpq, -⟩ := hi2.queries _ hxs h route id q opt List.mem_cons_self
-      refine ⟨p.request, by rw [← hph]; exact hi2.begun p hp, ?_⟩
+      refine ⟨p.request, by rw [← hph]; exact (hi2.begun p hp).1, ?_⟩
       have hrow := live_rowOk hinv hi2.slots p hp
       rw [hpq]
       unfold questionOf

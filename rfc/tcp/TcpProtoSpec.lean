@@ -1720,7 +1720,9 @@ def effSndMss (sendMss mmsS tcpHdrSize ipOptionSize : Nat) : Nat :=
 
      *  TCPhdrsize is the size of the fixed TCP header and any options.
 
-  RFC 9293 sets no rule for a send MSS that leaves no room for data. This
+-/
+
+/- The RFC leaves open what happens when a send MSS leaves no room for data. This
   specification names one (an exception to the SYN processing of
   §3.10.7.2 and §3.10.7.3, and an abort cause in `AbortCloseOk`): a
   connection whose effective send MSS is zero can never send data, since
@@ -3572,9 +3574,8 @@ def sendMssNow (v : IpVersion) (a : Agreed) (tr : List Event) : Nat :=
 it. -/
 structure LocalConfig where
   /-- MMS_S when the connection opens: the largest transport message the IP
-  layer lets it send, excluding the fixed IP header (RFC 9293 §3.7.1: "TCP
-  obtains MMS_R and MMS_S from the IP layer"; RFC 1122 §3.3.3 GET_MAXSIZES;
-  RFC 7323 §5.7). An observed environment input; path discovery lowers it
+  layer lets it send, excluding the fixed IP header (RFC 9293 §3.7.1,
+  RFC 1122 §4.2.2.6 and §3.4 GET_MAXSIZES, RFC 7323 §5.7). An observed environment input; path discovery lowers it
   and confirms larger values up to it (`pathLimit`). -/
   initialPathLimit : Nat := 65515
   /-- IPv6 MMS_S at OPEN when the host supplies separate path limits. -/
@@ -3719,9 +3720,9 @@ def LocalConfig.pathVersion (cfg : LocalConfig) (version : IpVersion) : LocalCon
   simp [LocalConfig.pathVersion, h]
 
 /-- MMS_S now: the largest transport message the IP layer lets the
-connection send after `p`, excluding the fixed IP header (RFC 9293 §3.7.1:
-"TCP obtains MMS_R and MMS_S from the IP layer"; RFC 1122 §3.3.3: "A host
-MUST implement a mechanism to allow the transport layer to learn MMS_S").
+connection send after `p`, excluding the fixed IP header (RFC 9293 §3.7.1
+and RFC 1122 §4.2.2.6). RFC 1122 §3.3.3 requires a means for transport to
+learn MMS_S.
 It starts at what IP supplied at open (`initialPathLimit`); validated
 path-MTU reductions lower it (RFC 1191, RFC 8201, RFC 7323 §5.7); a
 subsequently confirmed path limit may raise it, but never above the value
@@ -3742,8 +3743,8 @@ def probeAuthorized (p : List Event) (x : Tx) (limit : Nat) : Bool :=
     | _ => false
 
 /-- MMS_S for the segment `x` sent after `p`, read from the IP layer's
-inputs in the log, never from the sender (RFC 9293 §3.7.1, MUST-16: "TCP
-obtains MMS_R and MMS_S from the IP layer"; RFC 1122 §3.3.3): the current
+inputs in the log (RFC 9293 §3.7.1, MUST-16, and RFC 1122 §4.2.2.6):
+the current
 `pathLimit`, or, for a discovery probe the path service authorized for this
 very segment (`probeAuthorized`), the probe size it authorized. -/
 def mmsSFor (cfg : LocalConfig) (p : List Event) (x : Tx) : Nat :=
@@ -8535,10 +8536,10 @@ the configured value, or MMS_R - 20 when it chose that, the largest MUST-67
 allows. -/
 def LocalConfig.receiveMss (cfg : LocalConfig) : Nat := cfg.rcvMss.getD (cfg.mmsR - 20)
 
-/-- SHLD-5 (RFC 9293 §3.7.1; RFC 1122 §4.2.2.6, "Send MSS option unless
-536"): "TCP implementations SHOULD send an MSS Option in every SYN segment
-when its receive MSS differs from the default 536 for IPv4 or 1220 for IPv6
-(SHLD-5), and MAY send it always (MAY-3)." Every SYN this side sends carries
+/-- SHLD-5 (RFC 9293 §3.7.1, with the IPv4 recommendation in RFC 1122
+§4.2.2.6) recommends sending the MSS option when the receive MSS differs
+from the default of 536 for IPv4 or 1220 for IPv6. MAY-3 permits it always.
+Every SYN this side sends carries
 an MSS option when the receive MSS it chose (`LocalConfig.receiveMss`)
 differs from the default for the IP version. A stack that chose the default
 may omit it, whatever MMS_R is. -/

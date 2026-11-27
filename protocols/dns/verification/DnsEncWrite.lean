@@ -348,7 +348,7 @@ theorem write_message (msg : dns_message.Message) (bytes : Slice U8) (m : Dns.Me
           additionals := msg.additionals, bytes, chains := ch, pieces := p, current := none,
           «at» := 0#usize } out = ok ((n, true), w', out') ∧
       n.val = (Dns.Encode.message m).length ∧
-      (spec out').take n.val = Dns.Encode.message m := by
+      (spec out').take n.val = Dns.Encode.message m ∧ out'.length = out.length := by
   obtain ⟨hAn, hAu, hAd⟩ := accepts_recs msg bytes hacc
   obtain ⟨hmh, hmq, hma, hmau, hmad⟩ := hm
   have hpf : p.section = 0#usize ∧ p.index = 0#usize ∧ p.part = .Start ∧ p.header = some h := by
@@ -429,11 +429,11 @@ theorem write_message (msg : dns_message.Message) (bytes : Slice U8) (m : Dns.Me
       List.append_nil] at hx
     rcases hx with hx | hx | hx | hx <;>
       first | exact hokQ x hx | exact hokA x hx | exact hokU x hx | exact hokD x hx
-  obtain ⟨n, w', out', he, hn, hs⟩ := emit_pieces
+  obtain ⟨n, w', out', he, hn, hs, hlen⟩ := emit_pieces
     { questions := msg.questions, answers := msg.answers, authorities := msg.authorities,
       additionals := msg.additionals, bytes := bytes, chains := ch, pieces := p, current := none,
       «at» := 0#usize } out h _ pE4 rfl hpf.2.2.2 hAdv (by omega) hok
     (by dsimp only; rw [hEnc]; exact hroom) hmo
-  exact ⟨n, w', out', he, hn.trans (congrArg List.length hEnc), hs.trans hEnc⟩
+  exact ⟨n, w', out', he, hn.trans (congrArg List.length hEnc), hs.trans hEnc, hlen⟩
 
 end DnsEncAccept

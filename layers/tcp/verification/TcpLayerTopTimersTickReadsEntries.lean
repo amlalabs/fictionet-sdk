@@ -26,6 +26,7 @@ connection log is for the pair `p`: each entry `e` becomes the record's event
   rules of the final logs read off the host reading before the step.
 -/
 
+open Aeneas.Std Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopRecoverable (total current_last mem_subLog)
 open TcpLayerTopTimersTickShared (sndState_snoc_nonTxRx proj_entries_dropLast_of_getLast_received
@@ -442,6 +443,131 @@ theorem hostReads_append_tick_reopens {L : List (HostEv TcpLayerTopInv.Msg)}
       subst this
       exact htr'.2.2.2.2.1)
   exact hostReads_append_tick hR hnm hcs hp E ht hEt hEq (fun h => Or.inl (hnext h)) hok hre
+
+/-- A successful first handoff records its retry origin in the actual selected
+host incarnation. The endpoint projection stays unchanged. -/
+theorem hostReads_append_firstDeferred {L : List (HostEv TcpLayerTopInv.Msg)}
+    {cs : Nat → List (Inc TcpLayerTopInv.Msg)} {nm : Nat} {pre : List (Inc TcpLayerTopInv.Msg)}
+    {c : Inc TcpLayerTopInv.Msg} (reads : HostReads cfgOf secret tolPpm cfg L cs)
+    (named : nm ∈ names L) (last : cs nm = pre ++ [c])
+    (t : Nat) (position : UInt32) (syn : Bool)
+    (before : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
+    (logged : ∀ e ∈ entries c.log, e.time ≤ t)
+    (live : ended c.proto = false)
+    (done : NoPendingEndpointObligations cfg c.agreed (entries c.log) c.start.isReopened)
+    (empty : earliestOutstanding c.agreed c.proto = none)
+    (fresh : deferredRtoOrigin c.agreed (entries c.log) = none) :
+    let entry : Entry TcpLayerTopInv.Msg := .lowerDeferred t position syn
+    let after := extendMany c [.entry entry]
+    HostReads cfgOf secret tolPpm cfg
+      (L ++ [.conn nm ⟨some c.pair, none, .entry entry⟩])
+      (csAppend cs nm pre c [.entry entry]) ∧
+    NoPendingEndpointObligations cfg after.agreed (entries after.log) after.start.isReopened ∧
+    after.proto = c.proto := by
+  dsimp only
+  have member : c ∈ cs nm := by rw [last]; exact List.mem_append_right _ (by simp)
+  obtain ⟨net, network, own, valid⟩ := (reads.1 nm named).2.2.2.2.2.2.2.2 c member
+  obtain ⟨trace, pending⟩ :=
+    TcpLayerTopTimersAuxRfc.endpointTraceUntimed_and_noPending_snoc_firstDeferred
+      cfgOf secret net tolPpm cfg c.agreed (entries c.log) c.start.isReopened
+      t position syn valid done logged empty fresh
+  let entry : Entry TcpLayerTopInv.Msg := .lowerDeferred t position syn
+  have history : entries (extendMany c [.entry entry]).log = entries c.log ++ [entry] := by
+    rw [extendMany_log, TcpLayerTopDataRfc.entries_snoc_entry]
+  have projected : (extendMany c [.entry entry]).proto = c.proto := by
+    change proj (entries (extendMany c [.entry entry]).log) = proj (entries c.log)
+    rw [history]
+    exact proj_snoc_lowerDeferred _ _ _ _
+  have validAfter : (extendMany c [.entry entry]).Ok cfgOf secret tolPpm cfg := by
+    refine ⟨net, network, ?_, ?_⟩
+    · intro e h
+      change e ∈ c.own ++ [.entry entry] at h
+      rcases List.mem_append.1 h with earlier | new
+      · exact own e earlier
+      · rw [List.mem_singleton] at new
+        subst e
+        trivial
+    · change EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed
+        (entries (extendMany c [.entry entry]).log) c.start.isReopened
+      rwa [history]
+  refine ⟨?_, ?_, projected⟩
+  · have neverEnded : ended (extendMany c ([entry].map Ev.entry)).toConn.proto = true →
+        nextStart (extendMany c ([entry].map Ev.entry)).toConn = .fresh := by
+      intro endedAfter
+      change ended (extendMany c [.entry entry]).proto = true at endedAfter
+      rw [projected, live] at endedAfter
+      cases endedAfter
+    exact hostReads_append_tick_reopens reads named last rfl [entry] before
+      (by intro e h; rw [List.mem_singleton] at h; subst e; rfl)
+      (by intro e h; rw [List.mem_singleton] at h; subst e; trivial)
+      (by
+        intro old h
+        rw [List.mem_singleton] at h
+        change Entry.wire (.closed old .toListenTimeout) = Entry.lowerDeferred t position syn at h
+        cases h)
+      neverEnded validAfter
+  · change NoPendingEndpointObligations cfg c.agreed
+      (entries (extendMany c [.entry entry]).log) c.start.isReopened
+    rwa [history]
+
+/-- The first handoff extends the kept endpoint history without changing the
+layer projections or either host queue. -/
+theorem kept_append_firstDeferred {receiveBytes : Usize}
+    {key : Array U8 32#usize}
+    {l : List (CallsEv TcpLayerTopInv.Msg)} {h : List TcpLayerTopInv.LayerEv}
+    {cs : Nat → List (Inc TcpLayerTopInv.Msg)} {nm : Nat} {pre : List (Inc TcpLayerTopInv.Msg)}
+    {c : Inc TcpLayerTopInv.Msg}
+    (kept : Kept (tcpHostForm receiveBytes key) tcpReading l h)
+    (reads : HostReads (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (named : nm ∈ names (toHostLog l)) (last : cs nm = pre ++ [c])
+    (t : Nat) (position : UInt32) (syn : Bool)
+    (calls : ∀ e ∈ l, ∀ ta, e.time = some ta → ta ≤ t)
+    (before : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t)
+    (logged : ∀ e ∈ entries c.log, e.time ≤ t)
+    (live : ended c.proto = false)
+    (done : NoPendingEndpointObligations tcpEndpointConfig c.agreed (entries c.log) c.start.isReopened)
+    (empty : earliestOutstanding c.agreed c.proto = none)
+    (fresh : deferredRtoOrigin c.agreed (entries c.log) = none) :
+    let entry : Entry TcpLayerTopInv.Msg := .lowerDeferred t position syn
+    let after := extendMany c [.entry entry]
+    let event : CallsEv TcpLayerTopInv.Msg := .host (.conn nm ⟨some c.pair, none, .entry entry⟩)
+    Kept (tcpHostForm receiveBytes key) tcpReading (l ++ [event]) h ∧
+    HostReads (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (toHostLog (l ++ [event]))
+      (csAppend cs nm pre c [.entry entry]) ∧
+    NoPendingEndpointObligations tcpEndpointConfig after.agreed (entries after.log) after.start.isReopened ∧
+    after.proto = c.proto := by
+  dsimp only
+  let entry : Entry TcpLayerTopInv.Msg := .lowerDeferred t position syn
+  let event : CallsEv TcpLayerTopInv.Msg := .host (.conn nm ⟨some c.pair, none, .entry entry⟩)
+  obtain ⟨records, pending, projected⟩ :=
+    hostReads_append_firstDeferred reads named last t position syn before logged live done empty fresh
+  have host : toHostLog (l ++ [event]) =
+      toHostLog l ++ [.conn nm ⟨some c.pair, none, .entry entry⟩] := by
+    rw [toHostLog_append]
+    rfl
+  rw [← host] at records
+  refine ⟨?_, records, pending, projected⟩
+  apply TcpLayerTopTimersTickShared.kept_append_silent_list kept
+  · intro ev member
+    obtain rfl := List.mem_singleton.mp member
+    exact ⟨rfl, rfl, rfl, rfl⟩
+  obtain ⟨_, ⟨owed, oldOwed⟩, ⟨reports, oldReports⟩, ordered, icmp, _⟩ := kept.allowed
+  refine ⟨⟨_, records⟩, ⟨owed, ?_⟩, ⟨reports, ?_⟩, ?_, ?_,
+    TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩
+  · unfold owedState at oldOwed ⊢
+    rw [owedFrom_append, oldOwed]
+    rfl
+  · unfold pendingReports at oldReports ⊢
+    rw [pendingReportsFrom_append, oldReports]
+    rfl
+  · exact TcpLayerTopTimersTickShared.nonDecreasing_append_list ordered calls (by
+      intro ev member
+      obtain rfl := List.mem_singleton.mp member
+      rfl)
+  · apply unmatchedIcmpOk_append icmp
+    intro ev member tick err impossible
+    obtain rfl := List.mem_singleton.mp member
+    cases impossible
 
 end Step
 

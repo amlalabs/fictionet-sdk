@@ -1781,54 +1781,7 @@ theorem schedule_due_val (s : ArrayLink) (at' : U64) :
   · have : ¬ (at'.val < s.due.val) := fun hc => h (by scalar_tac)
     omega
 
-theorem owe_up_spec (s : ArrayLink) (item : OwedUp)
-    (hs : s.owed_up_start.val < 16) (hlen : s.owed_up_len.val < 16) :
-    ∃ s', fictionet_layer_link.Link.owe_up Mem s item = ok (true, s') ∧
-      s'.owed_up_start = s.owed_up_start ∧
-      s'.owed_up_len.val = s.owed_up_len.val + 1 ∧
-      s' = { s with owed_up := s'.owed_up, owed_up_len := s'.owed_up_len } ∧
-      ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 16 =
-        ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 16 ++ [item] := by
-  unfold fictionet_layer_link.Link.owe_up
-  have h16 : (OWED_UP : Usize).val = 16 := by simp [OWED_UP]
-  have hlt : s.owed_up_len < OWED_UP := by scalar_tac
-  rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-  obtain ⟨at', hat, hatv⟩ := LinkStationSend.ok_of_spec
-    (Usize.add_spec (x := s.owed_up_start) (y := s.owed_up_len) (by scalar_tac))
-  rw [hat, Std.bind_ok]
-  obtain ⟨at1, hat1, hat1v⟩ : ∃ at1 : Usize,
-      (if at' ≥ OWED_UP then at' - OWED_UP else ok at') = ok at1 ∧
-      at1.val = (s.owed_up_start.val + s.owed_up_len.val) % 16 := by
-    by_cases hge : at' ≥ OWED_UP
-    · rw [ite_eq_left_of_eq_true _ _ (eq_true hge)]
-      obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec
-        (Usize.sub_spec (x := at') (y := OWED_UP) (by scalar_tac))
-      refine ⟨r, hr, ?_⟩
-      have h1 : s.owed_up_start.val + s.owed_up_len.val ≥ 16 := by scalar_tac
-      have h2 : s.owed_up_start.val + s.owed_up_len.val - 16 < 16 := by omega
-      rw [Nat.mod_eq_sub_mod h1, Nat.mod_eq_of_lt h2]; scalar_tac
-    · rw [ite_eq_right_of_eq_false _ _ (eq_false hge)]
-      refine ⟨at', rfl, ?_⟩
-      have hlt16 : s.owed_up_start.val + s.owed_up_len.val < 16 := by
-        have : ¬ (at'.val ≥ 16) := fun hc => hge (by scalar_tac)
-        omega
-      rw [Nat.mod_eq_of_lt hlt16]; omega
-  rw [hat1, Std.bind_ok]
-  have hat1_16 : at1.val < 16 := by rw [hat1v]; omega
-  obtain ⟨arr1, harr1, harr1v⟩ := LinkStationSend.ok_of_spec
-    (Array.update_spec s.owed_up at1 item (by simp [owed_up_len_16]; exact hat1_16))
-  rw [harr1, Std.bind_ok]
-  obtain ⟨len1, hlen1, hlen1v⟩ := LinkStationSend.ok_of_spec
-    (Usize.add_spec (x := s.owed_up_len) (y := 1#usize) (by scalar_tac))
-  rw [hlen1, Std.bind_ok]
-  let s' : ArrayLink := { s with owed_up := arr1, owed_up_len := len1 }
-  refine ⟨s', rfl, rfl, by scalar_tac, rfl, ?_⟩
-  have hbv : s'.owed_up.val = s.owed_up.val.set ((s.owed_up_start.val + s.owed_up_len.val) % 16) item := by
-    change arr1.val = _
-    rw [harr1v, array_set_val, hat1v]
-  have hlen_eq : s'.owed_up_len.val = s.owed_up_len.val + 1 := by scalar_tac
-  rw [hbv, hlen_eq]
-  exact ringElems_push s.owed_up.val s.owed_up_start.val s.owed_up_len.val 16 item (owed_up_len_16 s) hs hlen
+export LinkLayerState (owe_up_spec)
 
 theorem owe_up_any_spec (s : ArrayLink) (item : OwedUp)
     (hs : s.owed_up_start.val < 16) (hlen : s.owed_up_len.val ≤ 16) :

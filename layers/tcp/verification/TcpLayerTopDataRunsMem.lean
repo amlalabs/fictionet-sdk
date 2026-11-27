@@ -499,7 +499,7 @@ theorem assemble_runs_stops_before_backed_fin {E : Type}
     (member : backing ∈ boardOf (lw.view r.rows) r.len) (finish : backing.2 = fin.val)
     (before : next.val < backing.1)
     (scan : assemble.Runs.reached eR eM r next = ok (joined, remaining)) :
-    joined.val < backing.1 ∧
+    joined.val < backing.1 ∧ joined.val < fin.val ∧
     ∃ held ∈ boardOf (lw.view remaining.rows) remaining.len, held.2 = fin.val := by
   have size : backing.1 < backing.2 := by
     generalize table : boardOf (lw.view r.rows) r.len = board at member
@@ -522,10 +522,42 @@ theorem assemble_runs_stops_before_backed_fin {E : Type}
     intro same
     have value := congrArg UScalar.val same
     omega
-  exact ⟨stops, (assemble_runs_retains_fin_before_gap lw inv ⟨backing, member, finish⟩
-    (by omega) distinct scan).2⟩
+  exact ⟨stops, assemble_runs_retains_fin_before_gap lw inv ⟨backing, member, finish⟩
+    (by omega) distinct scan⟩
 
 #print axioms assemble_runs_stops_before_backed_fin
+
+/-- After the native FIN store changes a row, the backing run it read is
+the last active entry in the resulting receive board. -/
+theorem hold_fin_changes_backed_board {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwE : PoolProofs.Lawful eR eM) {c final : conn.Conn B E} {at_ : U64}
+    (fits : c.early.len.val ≤ (lwE.view c.early.rows).length)
+    (run : arrive.Conn.hold_fin bR bM eR eM c at_ = ok final) (changed : final ≠ c) :
+    final.recv_cold.early_fin = at_ ∧
+      ∃ i : Nat, ∃ valid : i < (boardOf (lwE.view final.early.rows) final.early.len).length,
+        i + 1 = (boardOf (lwE.view final.early.rows) final.early.len).length ∧
+        ((boardOf (lwE.view final.early.rows) final.early.len)[i]'valid).2 = at_.val := by
+  rcases TcpLayerTier1.hold_fin_reads_backing_run bR bM lwE run with same | stored
+  · exact (changed same).elim
+  obtain ⟨n, index, held, shape, fitsOld, retained, read, ending⟩ := stored
+  have below : index.val < (lwE.view c.early.rows).length := by omega
+  obtain ⟨actual, readActual, selected⟩ :=
+    ok_of_spec (Slice.index_usize_spec (lwE.view c.early.rows) index below)
+  rw [read] at readActual
+  obtain rfl := ok_inj readActual
+  have short : n.val ≤ (lwE.view c.early.rows).length := fitsOld.trans fits
+  have length : (boardOf (lwE.view c.early.rows) n).length = n.val := by
+    simp [boardOf, Nat.min_eq_left short]
+  have valid : index.val < (boardOf (lwE.view c.early.rows) n).length := by rw [length]; omega
+  rw [shape]
+  refine ⟨rfl, index.val, valid, by rw [length, retained], ?_⟩
+  change ((boardOf (lwE.view c.early.rows) n)[index.val]'valid).2 = at_.val
+  simp only [boardOf, List.getElem_map, List.getElem_take]
+  rw [← selected, ending]
+
+#print axioms hold_fin_changes_backed_board
 
 /-! ## Exact `assemble.Runs.add_at` membership -/
 

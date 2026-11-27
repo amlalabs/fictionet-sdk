@@ -374,7 +374,8 @@ theorem emit_pieces (w : dns_message.WriteMessage) (out : Slice U8) (h : dns_mes
     ∃ (n : Usize) (w' : dns_message.WriteMessage) (out' : Slice U8),
       dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit w out = ok ((n, true), w', out') ∧
       n.val = ((.Header h :: ps).flatMap (pieceOcts w.bytes)).length ∧
-      (spec out').take n.val = (.Header h :: ps).flatMap (pieceOcts w.bytes) := by
+      (spec out').take n.val = (.Header h :: ps).flatMap (pieceOcts w.bytes) ∧
+      out'.length = out.length := by
   have _hmax_unused := hmax
   have hnext := next_header w.questions w.answers w.authorities w.additionals w.bytes w.chains
     w.pieces h hhdr
@@ -405,7 +406,7 @@ theorem emit_pieces (w : dns_message.WriteMessage) (out : Slice U8) (h : dns_mes
   have hT : List.take len.val (spec out1) = pieceOcts w.bytes (.Header h) := by
     rw [hS1]
     exact List.take_left' hlen_h
-  refine ⟨w', { w with pieces := p2, current := none, «at» := 0#usize }, out', ?_, ?_, ?_⟩
+  refine ⟨w', { w with pieces := p2, current := none, «at» := 0#usize }, out', ?_, ?_, ?_, ?_⟩
   · unfold dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit
     rw [hcur, hstep, hel, bind_six_ok]
   · rw [hw, hsa]
@@ -415,5 +416,13 @@ theorem emit_pieces (w : dns_message.WriteMessage) (out : Slice U8) (h : dns_mes
     rw [List.take_left' (l₁ := pieceOcts w.bytes (.Header h) ++
       (ps.flatMap (pieceOcts w.bytes))) (by simp [List.length_append, hlen_h])]
     simp [List.flatMap_cons]
+  · have hl := congrArg List.length hsp'
+    simp only [spec, List.length_append, List.length_take, List.length_drop, List.length_map] at hl
+    have hl1 : out1.val.length = out.val.length := by simpa [Slice.length] using hol
+    rw [hsa] at hl
+    simp only [Slice.length]
+    have hr1 : len.val + (ps.flatMap (pieceOcts w.bytes)).length ≤ out1.val.length := by
+      simpa [Slice.length, hsa] using hroom1
+    omega
 
 end DnsEncEmit

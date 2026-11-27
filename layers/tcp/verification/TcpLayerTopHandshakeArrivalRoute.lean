@@ -2,6 +2,7 @@ import TcpLayerTopHandshakeArriveListenSyn
 import TcpLayerTopHandshakeArriveDiscarded
 import TcpLayerTopHandshakeArriveIcmpEnd
 import TcpLayerTopHandshakeListenBackpressure
+import TcpLayerTopTimersProgressWrap
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -256,8 +257,6 @@ theorem arrive_phase_one_transport_decoded {M Bf Rn Rw Ow : Type}
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (unicast : (dg.directed_broadcast ||
       (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
-    (recover : ∀ {s l h}, TcpTopRel mem laws config key s l h →
-      (tcpHostForm config.receive_bytes key).Recoverable l ((tcpHostForm config.receive_bytes key).latest l))
     (prepare : 0 < host.owed_len.val → OwesPrepare (tcpTakes mem) host now)
     (listenerTimestamp : ∀ (slot : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem host slot row → row.state = .Listen →
@@ -310,8 +309,8 @@ theorem arrive_phase_one_transport_decoded {M Bf Rn Rw Ow : Type}
     | closedPort find =>
       by_cases room : host.owed_len.val < ((owedLaw laws).view host.owed).length
       · obtain ⟨next, events, arrived, _, related, atTime, onTime⟩ :=
-          arrive_transport_closed now proto dg src dst net bytes sy ce input decoded seg rel recover
-            hostTime network decode synsRead ignored find room receivedWire header inputBytes inputLocal
+          arrive_transport_closed now proto dg src dst net bytes sy ce input decoded seg rel
+            network decode synsRead ignored find room receivedWire header inputBytes inputLocal
             (broadcast.trans unicast) broadcast sourceValid pairNet below finishUnicast
         exact ⟨.Done, next, arrived, trivial, .inl ⟨events, related, atTime, onTime,
           (fun held => by cases held), (fun _ up => by cases up)⟩⟩
@@ -329,7 +328,7 @@ theorem arrive_phase_one_transport_decoded {M Bf Rn Rw Ow : Type}
           · obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
             have port := (selected_listener_dispatch src dst net _ _ slot row network find selected state reads rows).1
             exact TcpLayerTopHandshakeArriveListenSyn.arrive_transport_listener_zero_mss
-              now proto dg src dst net bytes sy ce input decoded slot row rel recover
+              now proto dg src dst net bytes sy ce input decoded slot row rel
               network decode ignored find selected state port room usable synsRead inputBytes
               (broadcast.trans unicast) broadcast sourceValid
               (fun _ incoming reads rows => (selected_listener_dispatch src dst net _ _ slot row
@@ -353,7 +352,7 @@ theorem arrive_phase_one_transport_decoded {M Bf Rn Rw Ow : Type}
                 pure ⟨Bool.eq_false_iff.mpr rst, Bool.eq_false_iff.mpr ack, syn⟩))
         by_cases room : host.owed_len.val < ((owedLaw laws).view host.owed).length
         · exact arrive_transport_listen_non_syn now proto dg src dst net bytes sy ce input decoded seg
-            slot row rel recover hostTime network decode synsRead ignored find selected state nonSyn
+            slot row rel network decode synsRead ignored find selected state nonSyn
             (fun _ => room) receivedWire header inputBytes inputLocal (broadcast.trans unicast) broadcast sourceValid pairNet
             below finishUnicast
         · by_cases reset : f.rst = false ∧ f.ack = true
@@ -362,7 +361,7 @@ theorem arrive_phase_one_transport_decoded {M Bf Rn Rw Ow : Type}
               src dst net bytes sy ce input decoded slot row rel prepare network decode ignored find
               selected state full reset.1 reset.2 inputBytes below finishUnicast
           · refine arrive_transport_listen_non_syn now proto dg src dst net bytes sy ce input decoded seg
-              slot row rel recover hostTime network decode synsRead ignored find selected state nonSyn
+              slot row rel network decode synsRead ignored find selected state nonSyn
               ?_ receivedWire header inputBytes inputLocal (broadcast.trans unicast) broadcast sourceValid pairNet
               below finishUnicast
             rw [flags]
@@ -464,8 +463,6 @@ theorem arrive_phase_one {M Bf Rn Rw Ow : Type}
     (now : U64) (input : Bl)
     (rel : TcpTopRel mem laws config key host log events)
     (phase : IsPhase1Arrival mem host input)
-    (recover : ∀ {s l h}, TcpTopRel mem laws config key s l h →
-      (tcpHostForm config.receive_bytes key).Recoverable l ((tcpHostForm config.receive_bytes key).latest l))
     (prepare : 0 < host.owed_len.val → OwesPrepare (tcpTakes mem) host now)
     (listenerTimestamp : ∀ (slot : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem host slot row → row.state = .Listen →
@@ -484,10 +481,40 @@ theorem arrive_phase_one {M Bf Rn Rw Ow : Type}
       refine arrive_transport_of_decoded now protocol datagram rel ?_
       intro src dst net bytes decoded addresses network data decode unicast
       exact arrive_phase_one_transport_decoded now protocol datagram src dst net bytes decoded
-        rel phase addresses network data decode unicast recover prepare listenerTimestamp
+        rel phase addresses network data decode unicast prepare listenerTimestamp
         (synSent protocol datagram src dst net bytes decoded · · · addresses network data decode unicast)
         (synReceived protocol datagram src dst net bytes decoded · · · addresses network data decode unicast)
 
 #print axioms arrive_phase_one
+
+/-- Every Phase 1 arrival of every related state. The reply queue's
+`OwesPrepare` comes from `Layer.prepare` answering at the arrival state,
+which `Phase4Timers.prepare_step` gives for every related state. The
+listener Timestamp readback and the two connected handshake states stay
+continuations. -/
+theorem arrive_handshake_of_continuations {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    (prepareTotal : ∀ {s l h} (now : U64), TcpTopRel mem laws config key s l h →
+      ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s'))
+    (listenerTimestamp : ∀ {s l h}, TcpTopRel mem laws config key s l h →
+      ∀ (slot : Usize) (row : conn.Conn Bf Rn),
+      SlotSome mem s slot row → row.state = .Listen →
+      ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+        row.settings.offer_timestamps = tsForNewAt cs (toHostLog l) (slotRecordId slot row))
+    (synSent : ∀ {s l h} (now : U64), TcpTopRel mem laws config key s l h →
+      ConnectedHandshakeArrival mem laws config key s l h now .SynSent)
+    (synReceived : ∀ {s l h} (now : U64), TcpTopRel mem laws config key s l h →
+      ConnectedHandshakeArrival mem laws config key s l h now .SynReceived) :
+    ∀ {s l h} (now : U64) (b : Bl),
+      TcpTopRel mem laws config key s l h →
+      IsPhase1Arrival mem s b →
+      ArriveObl mem laws config key s l h now b :=
+  fun now b rel phase => arrive_phase_one now b rel phase
+    (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now rel pos
+      (prepareTotal now rel))
+    (listenerTimestamp rel) (synSent now rel) (synReceived now rel)
+
+#print axioms arrive_handshake_of_continuations
 
 end TcpLayerTopHandshakeArrivalRoute
