@@ -147,13 +147,16 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
     (t : Nat) (bts : Bytes) (arv : Arrival) (sg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
     (reply : arrive.Reply) : Prop where
-  | nonProc (act : RxAction) (ceHon : Bool)
+  | nonProc (act : RxAction) (ceHon throttled : Bool)
       (hnone : reply = .None)
       (hact : act = .dropSilent ∨ act = .replyAck)
-      (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p (openRx c t bts arv act ceHon rs.queued none))
+      (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled))
       (hrow : NonProcRow c c')
       (hece : c'.ecn.ece_owed = (c.ecn.ece_owed || ceHon))
       (hreply : act = .replyAck → c'.owes = true ∧ c'.ack_owed = true)
+      (hthrottle : throttled = true → act = .dropSilent ∧ ceHon = false ∧
+        ∃ challenged, conn.Conn.owe_challenge_ack iR iM eR eM c = ok challenged ∧
+          challenged.incarnation.ack_owed = false)
   | reset
       (hnone : reply = .None)
       (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p (openRx c t bts arv .reset false rs.queued none))
@@ -188,12 +191,12 @@ theorem recvOk_unprocessed (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     (hrecv : Received net bts (.accept arv.segment)) (ht : t = c.now.val)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
     (hnc : ∀ x : Rx, x.arrival = arv → crossingSynAck p x = false)
-    (act : RxAction) (ceHon : Bool) (hne : act ≠ .process)
+    (act : RxAction) (ceHon throttled : Bool) (hne : act ≠ .process)
     (hce1 : ceHon = true → arv.ce = true ∧ arv.segment.header.flags.rst = false)
-    (hact : ActionOk (tcpLocalConfigOf rb key) a p (openRx c t bts arv act ceHon rs.queued none)) :
-    RecvOk net (tcpLocalConfigOf rb key) a p (openRx c t bts arv act ceHon rs.queued none) := by
+    (hact : ActionOk (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled)) :
+    RecvOk net (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled) := by
   have hsy : synced a p = true := by unfold synced; rw [env.phase]
-  refine recvOk_open net rb key a p c t bts arv act ceHon rs.queued none rs hrecv env.phase
+  refine recvOk_open_with_throttle net rb key a p c t bts arv act ceHon rs.queued none throttled rs hrecv env.phase
     env.peer_syn env.paws env.ts_now env.ts_some env.ts_sync env.lr_le ht env.rcv env.rcv_next
     (env.in_window _) env.wnd_bound ?_ hdisc ?_ hact
     (receiveQueueOk_unprocessed a p _ rs env.rcv hne rfl) (rttmOk_none net _ a p _ rfl) hce1
