@@ -822,7 +822,6 @@ private def mkTestHost (anyIp : Bool) (r6 : Slice routes.Route6) :
     now := 0#u64
     last4 := (0#u32, none), last4_until := 0#u64
     last6 := (0#u128, 0#u128, none), last6_until := 0#u64
-    identification := 0#u16
     limit := { tokens := 0#u64, last := 0#u64 }
     limit4 := { tokens := 0#u64, last := 0#u64 }
     icmp := { queue := slOf [], bytes := slOf [], count := 0#usize, size := 0#usize, start := 0#usize, len := 0#usize }
@@ -833,7 +832,10 @@ private def mkTestHost (anyIp : Bool) (r6 : Slice routes.Route6) :
     groups4_len := 0#usize, groups6_len := 0#usize
     groups4 := Std.Array.repeat 8#usize 0#u32
     groups6 := Std.Array.repeat 8#usize 0#u128
-    pmtu6 := Std.Array.repeat 61#usize NO_PMTU6 }
+    pmtu6 := Std.Array.repeat 61#usize NO_PMTU6
+    link_mtu6 := 0#u32
+    acquiring4 := .No
+    pmtu4 := Std.Array.repeat 61#usize NO_PMTU4 }
 
 -- Behavioral mutant 1: returns the FIRST active matching IPv4 route instead of
 -- the longest-prefix match.
