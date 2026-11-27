@@ -141,7 +141,8 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
       s.wsValues = [row.agreed.receive_shift.val] ∧
       (!s.tsValues.isEmpty) = TcpLayerUser.connSynTimestampOffer row ∧
       s.isEcnSetup = (match row.ecn.enabled with | .On => true | .Off => false) ∧
-      s.isNonEcnSetup = (match row.ecn.enabled with | .Off => true | .On => false)
+      s.isNonEcnSetup = (match row.ecn.enabled with | .Off => true | .On => false) ∧
+      s.header.window.toNat = min (lwB.view row.recv_buffer.storage).length 65535
   | .syn_recv_passive => row.state = .SynReceived →
     (TcpProtoSpec.passiveOpen inc.proto = true ↔
       (row.opened = conn.Opened.Passive ∨ row.reopen.from_tw = true))

@@ -21,11 +21,11 @@ host step of `arrive_synSent_synAck_bare`, the row from
 URG whose text and FIN fit the window our SYN offered (section 3.10.7.4,
 eighth check): the row moves to CLOSE-WAIT (`synAck_fin_run_rowMatchesInc`).
 
-Named inputs, besides `SynSentFactsOk` and `SynAckReactOk`:
+Inputs, besides `SynSentFactsOk` and `SynAckReactOk`:
 
 * `SynWindowOk`: our last SYN offered min(C, 65535), C the receive buffer of
-  the SYN-SENT row (output.rs `window_field` on a SYN; the clause asked for on
-  the board).
+  the SYN-SENT row (output.rs `window_field` on a SYN). `synWindowOk` proves
+  it from `RowMatchesInc.syn_sent_syns`.
 * `SynAckTextProcRowOk`: `synAck_procRowOk`'s statement for a `<SYN,ACK>`
   with text.
 -/
@@ -128,7 +128,7 @@ def SynSentSynAckFinInGuard {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn 
     ((sg.flags &&& arrive.URG) != 0#u8) = false ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = true ∧
     sg.text.val < win)
 
-/-- Named: our last SYN offered min(C, 65535), C the receive buffer of every
+/-- Our last SYN offered min(C, 65535), C the receive buffer of every
 quiet SYN-SENT row whose SYN was sent (output.rs `window_field` on a SYN: the
 room of the empty buffer, unscaled, RFC 7323 section 2.2). -/
 def SynWindowOk : Prop :=
@@ -145,6 +145,32 @@ def SynWindowOk : Prop :=
     RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
     ∃ syn, (ourSyns inc.proto).getLast? = some syn ∧
       syn.header.window.toNat = min ((bufLaw laws).view row.recv_buffer.storage).length 65535
+
+/-- `SynWindowOk` holds: the row's match gives the window of every SYN of ours
+(`RowMatchesInc.syn_sent_syns`), and a SYN-SENT row whose SYN was sent
+(ISS < SND.MAX, phase `synSent`) has one in its log. -/
+theorem synWindowOk : SynWindowOk := by
+  intro M Bf Rn Rw Ow mem laws config key base l h cs at_ row init inc _rel _reads _rows _slot
+    hst hsent _hcs hm
+  have hph : phase inc.agreed inc.proto = .synSent := by
+    rw [hm.phase_eq]
+    unfold rowPhase
+    rw [hst]
+    simp [hsent]
+  cases syns : ourSyns inc.proto with
+  | nil =>
+    exfalso
+    unfold phase at hph
+    rw [syns] at hph
+    split at hph
+    · cases hph
+    · split at hph
+      · cases hph
+      · simp at hph
+  | cons ours rest =>
+    obtain ⟨syn, last⟩ : ∃ syn, (ours :: rest).getLast? = some syn := ⟨_, rfl⟩
+    have member : syn ∈ ourSyns inc.proto := by rw [syns]; exact List.mem_of_getLast? last
+    exact ⟨syn, last, (hm.syn_sent_syns hst syn member).2.2.2.2⟩
 
 /-- Named: `TcpLayerTopHandshakeSynSentEstProcRow.synAck_procRowOk` for a
 `<SYN,ACK>` with URG, text or FIN (`Textual seg = true` in place of
@@ -1423,6 +1449,7 @@ theorem arrive_synSent_synAck_text {M Bf Rn Rw Ow : Type}
         exact ⟨u, Or.inl f, t⟩⟩)
     facts react synw procRow
 
+#print axioms synWindowOk
 #print axioms arrive_synSent_synAck_text
 
 end TcpLayerTopHandshakeSynSentEstTextArrive
