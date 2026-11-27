@@ -821,12 +821,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.incarnation.cc.cubic = cb;
             }
         }
+        // Under ECN-Echo ssthresh stays at most its value before (RFC 3168
+        // section 6.1.2); cwnd is set from the final ssthresh and only
+        // lowered after, so it ends at most ssthresh (RFC 6675 section 5).
+        if ece_block {
+            self.incarnation.congestion.ssthresh =
+                min64(self.incarnation.congestion.ssthresh, old.ssthresh);
+        }
         self.incarnation.congestion.cwnd = self.incarnation.congestion.ssthresh;
         self.cap_successive_loss(una, old.cwnd, old.ssthresh);
         if ece_block {
             self.incarnation.congestion.cwnd = min64(self.incarnation.congestion.cwnd, old.cwnd);
-            self.incarnation.congestion.ssthresh =
-                min64(self.incarnation.congestion.ssthresh, old.ssthresh);
         }
         self.clear_limited_transmit();
         self.incarnation.congestion.recovery = Recovery::Fast;
