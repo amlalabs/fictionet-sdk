@@ -87,7 +87,7 @@ theorem crit01_pos_ent :
     rfl
   have hnd : ∀ d ∈ auditZoneData, d.type.val ≠ 39 := by decide
   constructor
-  · refine ⟨auditZoneStructure, by decide, ?_, ?_, ?_, fun _ _ _ _ _ _ _ x hx _ _ => by cases hx⟩
+  · refine ⟨auditZoneStructure, by decide, ?_, ?_, ?_, fun _ _ _ _ _ _ _ _ x hx _ _ => by cases hx⟩
     · intro qn hqn _ n han _ _ _; simp at hqn; subst hqn; decide
     · intro _ qn hqn _ _ _ n han _ c hc _ hcn hct _
       simp at hqn; subst hqn
@@ -153,7 +153,7 @@ theorem crit01_pos_wildcard_cname :
   simp at hqn; subst hqn
   rcases answerName_wc n han with heq | heq
   · refine ⟨fun _ d hd _ hdt => absurd hdt (hnd d hd),
-      fun _ _ => ⟨fun _ => by decide, ?_, fun _ _ hb => absurd hb.1 (by decide),
+      fun _ _ => ⟨fun _ => by decide, ?_, fun _ _ _ hb => absurd hb.1 (by decide),
         fun _ _ h => absurd h (by decide), fun hno => absurd ?_ hno⟩,
       fun hex => absurd ((nameExists_congr heq).mp hex) (by decide)⟩
     · intro src hsrc _ a ha hcls hnm _ _
@@ -401,7 +401,7 @@ theorem crit03_pos_ent_wildcard : ZoneWildcardRules zone 1 entWcZoneData qEntWc 
       1, by decide, by omega, (nameExists_congr hdrop1).mpr (by decide),
       fun j hj1 hj2 => by omega, rfl, (nameExists_congr hsrc_eq).mpr (by decide)⟩
   refine ⟨fun _ d hd _ hdt => absurd hdt (hnd d hd),
-    fun _ _ => ⟨fun _ => by decide, ?_, fun _ _ hb => absurd hb.1 (by decide),
+    fun _ _ => ⟨fun _ => by decide, ?_, fun _ _ _ hb => absurd hb.1 (by decide),
       fun _ _ h => absurd h (by decide), fun hno => absurd ⟨_, hwcN⟩ hno⟩,
     fun hex => absurd ((nameExists_congr heq).mp hex) (by decide)⟩
   intro src hsrc _ a ha _ hnm _ _
@@ -951,7 +951,7 @@ theorem n1_pos_cname_nxdomain :
     rcases hw with rfl | rfl | rfl | rfl <;> revert hmem <;> decide
   constructor
   · refine ⟨zsGone, by decide, ?_, ?_, fun h => absurd h (by decide),
-      fun qn hqn _ _ _ _ hb => by simp at hqn; subst hqn; exact absurd hb.1 (by decide)⟩
+      fun _ qn hqn _ _ _ _ hb => by simp at hqn; subst hqn; exact absurd hb.1 (by decide)⟩
     · intro qn hqn _ n han _ hex hterm
       simp at hqn; subst hqn
       rcases answerName_anGone n han with heq | heq
@@ -1144,7 +1144,7 @@ theorem answerName_anWww : ∀ n, AnswerName anQ rAnFull.answer 1 n →
 `ZoneAnswerComplete`. -/
 theorem n4_pos_cname_followed : ZoneAnswerComplete zone 1 zdataAlias qAn rAnFull := by
   refine ⟨zsAlias, by decide, fun _ _ _ _ _ _ _ _ => by decide, ?_, ?_,
-    fun qn hqn _ _ _ _ hb => by simp at hqn; subst hqn; exact absurd hb.1 (by decide)⟩
+    fun _ qn hqn _ _ _ _ hb => by simp at hqn; subst hqn; exact absurd hb.1 (by decide)⟩
   · intro _ qn hqn _ _ _ n han _ c hc _ hcn hct _
     simp at hqn; subst hqn
     simp [zdataAlias] at hc
@@ -1564,7 +1564,7 @@ theorem q1_pos_cname_any_stop :
       ZoneWildcardRules zone 1 zdataAlias qAnAny rWwwAny) := by
   refine ⟨⟨?_, ?_⟩, ⟨?_, ?_⟩, ⟨?_, ?_⟩⟩
   · refine ⟨zsGone, by decide, fun _ _ _ _ _ _ _ _ => by decide, ?_, ?_,
-    fun qn hqn _ _ _ _ hb => by simp at hqn; subst hqn; exact absurd hb.1 (by decide)⟩
+    fun _ qn hqn _ _ _ _ hb => by simp at hqn; subst hqn; exact absurd hb.1 (by decide)⟩
     · intro _ qn hqn _ ht _ _ _ _ _ _ _ _ _; simp at hqn; subst hqn; exact absurd rfl ht
     · intro _ qn hqn _ n han _ _ a ha _ hanm hsel
       simp at hqn; subst hqn
@@ -1582,7 +1582,7 @@ theorem q1_pos_cname_any_stop :
     refine ⟨fun hne => absurd hex hne, fun hne => absurd hex hne, fun _ => ⟨fun _ => by decide, fun x hx _ _ => ?_⟩⟩
     simp at hx; subst hx; exact Or.inl ⟨anCnameGone, by simp, sameRR_refl _⟩
   · refine ⟨zsAlias, by decide, fun _ _ _ _ _ _ _ _ => by decide, ?_, ?_,
-    fun qn hqn _ _ _ _ hb => by simp at hqn; subst hqn; exact absurd hb.1 (by decide)⟩
+    fun _ qn hqn _ _ _ _ hb => by simp at hqn; subst hqn; exact absurd hb.1 (by decide)⟩
     · intro _ qn hqn _ ht _ _ _ _ _ _ _ _ _; simp at hqn; subst hqn; exact absurd rfl ht
     · intro _ qn hqn _ n han _ _ a ha _ hanm hsel
       simp at hqn; subst hqn
@@ -1600,7 +1600,7 @@ theorem q1_pos_cname_any_stop :
     refine ⟨fun hne => absurd hex hne, fun hne => absurd hex hne, fun _ => ⟨fun _ => by decide, fun x hx _ _ => ?_⟩⟩
     simp at hx; subst hx; exact Or.inl ⟨anCnameWww, by simp, sameRR_refl _⟩
   · refine ⟨zsAlias, by decide, fun _ _ _ _ _ _ _ _ => by decide, ?_, ?_,
-    fun qn hqn _ _ _ _ hb => by simp at hqn; subst hqn; exact absurd hb.1 (by decide)⟩
+    fun _ qn hqn _ _ _ _ hb => by simp at hqn; subst hqn; exact absurd hb.1 (by decide)⟩
     · intro _ qn hqn _ _ ha _ _ _ _ _ _ _ _; simp at hqn; subst hqn; exact absurd rfl ha
     · intro _ qn hqn _ n han _ _ a ha _ hanm hsel
       simp at hqn; subst hqn
@@ -1730,7 +1730,7 @@ theorem wc_stop {conf : List RR} {wc : RR} {qt : Fin (2 ^ 16)}
       Message).rcode ≠ Rcode.nxDomain := by rw [hrc]; decide
   constructor
   · refine ⟨hzs, fun _ _ => rfl, fun _ _ _ _ _ _ _ _ => hnx, ?_, ?_,
-      fun qn hqn _ _ _ _ hb => by simp at hqn; subst hqn; exact absurd hb.1 (not_beside_of hqt)⟩
+      fun _ qn hqn _ _ _ _ hb => by simp at hqn; subst hqn; exact absurd hb.1 (not_beside_of hqt)⟩
     · intro _ qn hqn _ h1 h2 _ _ _ _ _ _ _ _
       simp at hqn; subst hqn
       rcases hqt with h | h
@@ -1743,7 +1743,7 @@ theorem wc_stop {conf : List RR} {wc : RR} {qt : Fin (2 ^ 16)}
     simp at hqn; subst hqn
     have heq := answerName_noFollow hqt han
     refine ⟨fun _ d hd _ hdt => absurd hdt (hnd d hd), fun _ _ => ⟨fun _ => hnx,
-      ?_, fun _ _ hb => absurd hb.1 (not_beside_of hqt), fun _ _ h => absurd h hnx,
+      ?_, fun _ _ _ hb => absurd hb.1 (not_beside_of hqt), fun _ _ h => absurd h hnx,
       fun hno => absurd ⟨_, wc_src_of heq hne hpar hwcx⟩ hno⟩,
       fun hex => absurd ((nameExists_congr heq).mp hex) hne⟩
     intro src hsrc _ a ha _ hanm _ _

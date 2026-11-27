@@ -9951,8 +9951,9 @@ RFC 3596 2.3: when answering from this authoritative zone:
 * on NOERROR, every directly selected RR at each reached terminal in-zone name
   is returned in `full.answer`; a name whose QTYPE RRset is beside its CNAME
   (`BesideCnameAnswers`) is terminal;
-* the CNAME of such a name is not in `full.answer` (step 3a "Otherwise, copy
-  all RRs which match QTYPE into the answer section and go to step 6").
+* on NOERROR or NXDOMAIN, the CNAME of such a name is not in `full.answer`
+  (step 3a "Otherwise, copy all RRs which match QTYPE into the answer section
+  and go to step 6").
 
 The per-name rules skip the zone's origin when `parentDs` holds: a DS query
 there whose RRset a served zone above the cut holds (RFC 4035 3.1.4.1,
@@ -10005,10 +10006,11 @@ def ZoneAnswerComplete (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR)
         QuestionSelectsType qn.qtype.val a.type.val → ∃ x ∈ full.answer, SameRR x a) ∧
   -- RFC 1034 4.3.2 step 3a "Otherwise ... go to step 6": at a node whose
   -- QTYPE RRset is beside its CNAME, the CNAME is neither copied nor followed.
-  (∀ qn ∈ q.question, (qn.qclass = cls ∨ qn.qclass.val = RRClass.any) →
-    ∀ n, AnswerName qn full.answer cls n → (z.Contains n ∧ ¬ (parentDs ∧ Name.Equiv n z.origin)) →
-      BesideCnameAnswers cls configured qn.qtype.val n →
-      ∀ x ∈ full.answer, x.rclass = cls → Name.Equiv x.name n → x.type.val ≠ RRType.cname)
+  ((full.rcode = Rcode.noError ∨ full.rcode = Rcode.nxDomain) →
+    ∀ qn ∈ q.question, (qn.qclass = cls ∨ qn.qclass.val = RRClass.any) →
+      ∀ n, AnswerName qn full.answer cls n → (z.Contains n ∧ ¬ (parentDs ∧ Name.Equiv n z.origin)) →
+        BesideCnameAnswers cls configured qn.qtype.val n →
+        ∀ x ∈ full.answer, x.rclass = cls → Name.Equiv x.name n → x.type.val ≠ RRType.cname)
 
 /- RFC text (verbatim):
 RFC 1034 4.3.3:
@@ -10393,7 +10395,7 @@ def ZoneWildcardRules (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR)
             ∃ x ∈ full.answer, SameRR x { a with name := n }) ∧
         -- RFC 1034 4.3.2 step 3a "Otherwise" with RFC 4592 3.3.3: a wildcard
         -- whose QTYPE RRset is beside its CNAME gives no CNAME owned by `n`.
-        (∀ src, WildcardSource z cls configured n src →
+        (∀ src, WildcardSource z cls configured n src → full.rcode = Rcode.noError →
           BesideCnameAnswers cls configured qn.qtype.val src →
           ∀ x ∈ full.answer, x.rclass = cls → Name.Equiv x.name n → x.type.val ≠ RRType.cname) ∧
         (∀ src, WildcardSource z cls configured n src → full.rcode = Rcode.nxDomain →

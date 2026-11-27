@@ -404,7 +404,7 @@ theorem triple_unreached {z : Zone} {cls : Fin (2 ^ 16)} {conf : List RR} {q r :
   · intro qn hqn _ n han hc; exact absurd hc.1 (hreach qn hqn _ n han)
   · intro _ qn hqn _ _ _ n han hc; exact absurd hc.1 (hreach qn hqn _ n han)
   · intro _ qn hqn _ n han hc; exact absurd hc.1 (hreach qn hqn _ n han)
-  · intro qn hqn _ n han hc; exact absurd hc.1 (hreach qn hqn _ n han)
+  · intro _ qn hqn _ n han hc; exact absurd hc.1 (hreach qn hqn _ n han)
   · intro qn hqn _ n han hc; exact absurd hc.1 (hreach qn hqn _ n han)
   · rintro source - - - - ⟨qn, hqn, -, n, han, hc, -⟩; exact absurd hc.1 (hreach qn hqn _ n han)
 
@@ -430,7 +430,7 @@ theorem triple_at_apex {z : Zone} {cls : Fin (2 ^ 16)} {conf : List RR} {q r : M
   · intro qn hqn _ n han hs; exact absurd ⟨hP, hreach qn hqn _ n han⟩ hs.2
   · intro _ qn hqn _ _ _ n han hs; exact absurd ⟨hP, hreach qn hqn _ n han⟩ hs.2
   · intro _ qn hqn _ n han hs; exact absurd ⟨hP, hreach qn hqn _ n han⟩ hs.2
-  · intro qn hqn _ n han hs; exact absurd ⟨hP, hreach qn hqn _ n han⟩ hs.2
+  · intro _ qn hqn _ n han hs; exact absurd ⟨hP, hreach qn hqn _ n han⟩ hs.2
   · intro qn hqn _ n han hs; exact absurd ⟨hP, hreach qn hqn _ n han⟩ hs.2
   · rintro source - - - - ⟨qn, hqn, -, n, han, hs, -⟩; exact absurd ⟨hP, hreach qn hqn _ n han⟩ hs.2
 
@@ -447,7 +447,7 @@ theorem triple_inside {z : Zone} {cls : Fin (2 ^ 16)} {conf : List RR} {q r : Me
     (hfrom : ∀ x ∈ r.answer, Name.Equiv x.name qn.qname → x.rclass = cls → ∃ a ∈ conf, SameRR a x)
     (hneg : NegativeSoaTtl z conf q r) :
     ZoneAnswerComplete z cls conf q r ∧ ZoneWildcardRules z cls conf q r ∧ NegativeSoaTtl z conf q r := by
-  refine ⟨⟨hzs, fun _ _ => haa, ?_, ?_, ?_, fun _ _ _ _ _ _ _ x hx _ _ => hno x hx⟩, ?_, hneg⟩
+  refine ⟨⟨hzs, fun _ _ => haa, ?_, ?_, ?_, fun _ _ _ _ _ _ _ _ x hx _ _ => hno x hx⟩, ?_, hneg⟩
   · intro _ _ _ _ _ _ _ _; rw [hrc]; decide
   · intro _ _ _ _ _ _ _ _ _ c hc _ _ hct; exact absurd hct (hnc c hc)
   · intro _ qn' hqn' _ n han _ _ a ha hac hanm hs
@@ -782,7 +782,7 @@ theorem child_alias {q r : Message} {P : Prop} (hq : q.question = [xQ]) (hP : P)
     · exact h
     · exact absurd ⟨hP, h⟩ hs
   have hcnc : ∀ c ∈ configuredCX, c.type.val = RRType.cname → c = cnX := by decide
-  refine ⟨⟨zoneStructureCX, fun _ _ => haa, ?_, ?_, ?_, fun qn hqn _ _ _ _ hb => by
+  refine ⟨⟨zoneStructureCX, fun _ _ => haa, ?_, ?_, ?_, fun _ qn hqn _ _ _ _ hb => by
       rw [hmem qn hqn] at hb; exact absurd hb.1 (by decide)⟩, ?_, ?_⟩
   · intro _ _ _ _ _ _ _ _; rw [hrc]; decide
   · intro _ qn hqn _ _ _ n han _ c hc _ he hct _
@@ -885,9 +885,10 @@ theorem alias_no_cname_rejected : ¬ ResponderFullOk (respTwoX configuredPDs) qX
 
 /-! ## A TYPE beside a CNAME answers the query
 
-RFC 1034 4.3.2 step 3a ("Otherwise, copy all RRs which match QTYPE into the
-answer section and go to step 6") and RFC 4592 3.3.3, with RFC 2181 10.1 and
-RFC 4035 2.5 (`BesideCnameAnswers`). `an.ex.` owns `CNAME www.ex.` and an
+The rule (`BesideCnameAnswers`) follows RFC 1034 4.3.2 step 3a: "Otherwise,
+copy all RRs which match QTYPE into the answer section and go to step 6",
+at a wildcard too (RFC 4592 3.3.3), for the TYPEs RFC 2181 10.1 and RFC
+4035 2.5 let beside a CNAME. `an.ex.` owns `CNAME www.ex.` and an
 RRSIG; `*.w.ex.` owns `CNAME t.ex.` and an RRSIG. An RRSIG query at `an.ex.`,
 or at `foo.w.ex.`, which the wildcard covers, is answered from the RRSIG
 alone: the data there is not only a CNAME, so the CNAME is neither copied
@@ -948,7 +949,7 @@ theorem beside_node_ok :
         | exact absurd h1 (by decide)
         | exact absurd hsel (by decide)
         | exact ⟨anSig, by simp, sameRR_refl _⟩
-    · intro _ _ _ _ _ _ _ x hx _ _
+    · intro _ _ _ _ _ _ _ _ x hx _ _
       simp at hx; subst hx; decide
   · intro qn hqn _ n han _
     simp at hqn; subst hqn
@@ -967,7 +968,7 @@ theorem beside_node_cname_rejected :
   have hb : BesideCnameAnswers 1 zdataSig 46 anN := ⟨by decide, anSig, by simp, rfl, rfl, rfl⟩
   constructor
   · intro h
-    exact h.2.2.2.2.2 sigAnQ (by simp) (Or.inl rfl) anN (.question _ rfl) (by decide) hb
+    exact h.2.2.2.2.2 (Or.inl rfl) sigAnQ (by simp) (Or.inl rfl) anN (.question _ rfl) (by decide) hb
       anCnameWww (by simp) rfl rfl rfl
   · intro h
     obtain ⟨x, hx, hs⟩ := h.2.2.2.2.1 rfl sigAnQ (by simp) (Or.inl rfl) anN (.question _ rfl)
@@ -1008,7 +1009,7 @@ theorem beside_wildcard_ok : ZoneWildcardRules zone 1 wcSigData qSigWc rSigWc :=
     fun h => absurd ((nameExists_congr heq).mp h) (by decide)
   have hsrc := wc_src_of (conf := wcSigData) heq (by decide) (by decide) (by decide)
   refine ⟨fun _ d hd _ hdt => absurd hdt (hnd d hd),
-    fun _ _ => ⟨fun _ => by decide, ?_, fun _ _ _ x hx _ _ => by simp at hx; subst hx; decide,
+    fun _ _ => ⟨fun _ => by decide, ?_, fun _ _ _ _ x hx _ _ => by simp at hx; subst hx; decide,
       fun _ _ h => absurd h (by decide), fun hno' => absurd ⟨_, hsrc⟩ hno'⟩,
     fun hex => absurd hex hne⟩
   intro src hs _ a ha _ hanm _ hnb
@@ -1030,7 +1031,7 @@ theorem beside_wildcard_cname_rejected :
     simp [wcSigData] at hd
     rcases hd with rfl | rfl | rfl | rfl | rfl | rfl <;> simp at ht
   exact ((h sigWcQ (by simp) rfl wcQueryN (.question _ rfl) (by decide)).2.1 (by decide) hnd).2.2.1
-    _ (wc_src_of rfl (by decide) (by decide) (by decide))
+    _ (wc_src_of rfl (by decide) (by decide) (by decide)) rfl
     ⟨by decide, wcSig, by simp, rfl, by decide, rfl⟩ wcSynthCname (by simp) rfl rfl rfl
 
 end BesideCname
