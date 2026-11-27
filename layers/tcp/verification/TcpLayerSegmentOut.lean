@@ -42,10 +42,9 @@ local notation "board⟦" rows ", " len "⟧" =>
         UScalar.val (fictionet_layer_tcp.assemble.Run.«end» r)))
     (List.take (UScalar.val len) (rows).val)
 
-set_option quotPrecheck false in
 /-- Fresh text sent on Limited Transmit credit, within the advertised window
 and the congestion window plus two SMSS. -/
-local notation "limited⟦" c ", " pl "⟧" =>
+def LimitedTransmitPlan {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop :=
   (c).incarnation.send.next = (c).incarnation.send.max ∧
   (c).incarnation.send_cold.limited_credit ≠ 0#u8 ∧ (c).incarnation.ecn.timer_hold = false ∧
   (c).incarnation.congestion.cwnd.val ≤ (c).incarnation.send.max.val - (c).incarnation.send.una.val ∧
@@ -319,7 +318,7 @@ def PlanOk (c : conn.Conn B E) (pl : output.Plan) : Prop :=
       (c.incarnation.send.next.val + pl.text.val ≤ c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val ∧
         pl.text.val ≤ c.incarnation.agreed.send_mss.val) ∨
       (pl.text.val = 1 ∧ seq.reached c.timers.persist c.now = ok true) ∨
-      limited⟦c, pl⟧)) ∨
+      LimitedTransmitPlan c pl)) ∨
   (pl.seq = c.incarnation.send.max ∧ pl.text.val = 0) ∨
   (c.incarnation.send.una.val ≤ pl.seq.val ∧ pl.text.val ≤ c.incarnation.send.max.val - pl.seq.val ∧
     pl.text.val ≤ c.incarnation.agreed.send_mss.val ∧
@@ -327,10 +326,9 @@ def PlanOk (c : conn.Conn B E) (pl : output.Plan) : Prop :=
   (pl.seq.val + 1 = c.incarnation.send.next.val ∧ pl.text.val = 0 ∧ c.incarnation.send.max = c.incarnation.send.una ∧
     pl.flags = arrive.ACK)
 
-theorem plan_limited_transmit_ok (c : conn.Conn B E) (u : U64) (pl : output.Plan)
+theorem plan_limited_transmit_bounds (c : conn.Conn B E) (u : U64) (pl : output.Plan)
     (h : output.Conn.plan_limited_transmit iR iM eR eM c u = ok (some pl)) :
-    PlanOk c pl ∧ pl.seq = c.incarnation.send.next ∧
-      pl.flags = arrive.ACK ||| arrive.PSH ∧ pl.text.val ≤ u.val := by
+    LimitedTransmitPlan c pl ∧ pl.seq = c.incarnation.send.next ∧ pl.text.val ≤ u.val := by
   unfold output.Conn.plan_limited_transmit at h
   obtain ⟨flight, hflight, h⟩ := bind_ok_inv h
   obtain ⟨f, hf, hfv⟩ := ok_of_spec (sub0_spec c.incarnation.send.max c.incarnation.send.una)
@@ -375,13 +373,22 @@ theorem plan_limited_transmit_ok (c : conn.Conn B E) (u : U64) (pl : output.Plan
         exact hcapacityVal
       obtain ⟨credit, unheld, nextVal, cwnd⟩ := hgates
       have next : c.incarnation.send.next = c.incarnation.send.max := UScalar.eq_of_val_eq nextVal
-      refine ⟨Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr
-        ⟨next, credit, unheld, hfv' ▸ cwnd, hpositive, by dsimp only; omega, ?_, ?_, rfl⟩))⟩,
-        rfl, rfl, by dsimp only; omega⟩
+      refine ⟨⟨next, credit, unheld, hfv' ▸ cwnd, hpositive, by dsimp only; omega, ?_, ?_, rfl⟩,
+        rfl, by dsimp only; omega⟩
       · dsimp only
         omega
       · dsimp only
         omega
+
+theorem plan_limited_transmit_ok (c : conn.Conn B E) (u : U64) (pl : output.Plan)
+    (h : output.Conn.plan_limited_transmit iR iM eR eM c u = ok (some pl)) :
+    PlanOk c pl ∧ pl.seq = c.incarnation.send.next ∧
+      pl.flags = arrive.ACK ||| arrive.PSH ∧ pl.text.val ≤ u.val := by
+  obtain ⟨bounds, seqAtNext, length⟩ := plan_limited_transmit_bounds iR iM eR eM c u pl h
+  have flags : pl.flags = arrive.ACK ||| arrive.PSH := by
+    obtain ⟨_, _, _, _, _, _, _, _, flags⟩ := bounds
+    exact flags
+  exact ⟨Or.inl ⟨seqAtNext, Or.inr (Or.inr (Or.inr bounds))⟩, seqAtNext, flags, length⟩
 
 private theorem plan_ack_fields (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan_ack iR iM eR eM c = ok (some pl)) :
@@ -2449,7 +2456,10 @@ theorem PlanOk.native_bounds {B E : Type} (c : conn.Conn B E) (pl : output.Plan)
       pl.seq.val + pl.text.val ≤ c.incarnation.send.una.val + 1073741827 := by
   have htlt : pl.text.val ≤ 1073741826 := by
     rcases hpo with ⟨-, h0 | ⟨h1', -⟩ | ⟨h1', -⟩ | limited⟩ |
-      ⟨-, h0⟩ | ⟨h0', h1', -, -⟩ | ⟨-, h0, -⟩ <;> omega
+      ⟨-, h0⟩ | ⟨h0', h1', -, -⟩ | ⟨-, h0, -⟩
+    all_goals try omega
+    obtain ⟨_, _, _, _, _, _, window, _, _⟩ := limited
+    omega
   have hsq : pl.seq.val ≤ c.incarnation.send.max.val := by
     rcases hpo with ⟨e, -⟩ | ⟨e, -⟩ | ⟨-, -, -, e | e⟩ | ⟨e, -, -⟩
     · rw [e]; exact hX
@@ -2542,7 +2552,7 @@ theorem segment_out_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
               c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val ∧
             pl.text.val ≤ c.incarnation.agreed.send_mss.val) ∨
           (pl.text.val = 1 ∧ seq.reached c.timers.persist c.now = ok true) ∨
-          limited⟦c, pl⟧)) ∨
+          LimitedTransmitPlan c pl)) ∨
       (pl.seq = c.incarnation.send.max ∧ pl.text.val = 0) ∨
       (c.incarnation.send.una.val ≤ pl.seq.val ∧ pl.text.val ≤ c.incarnation.send.max.val - pl.seq.val ∧
         pl.text.val ≤ c.incarnation.agreed.send_mss.val ∧
