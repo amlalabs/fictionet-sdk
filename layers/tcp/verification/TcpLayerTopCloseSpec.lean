@@ -468,7 +468,7 @@ theorem abort_spec (c : conn.Conn B E) :
         c' = { closedRow { c with reset := c'.reset } with
           send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
           recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
-          early := { c.early with len := 0#usize } } ∧
+          early := { c.early with len := 0#usize, dropped := 0#u64 } } ∧
         (AbortSends c.state → ∃ w tv : U32,
           w.val = (if c.send.iss.val < c.send.max.val then c.send.max.val % 4294967296 else 0) ∧
           UInt32.ofNat tv.val = UInt32.ofNat c.now.val + UInt32.ofNat c.send_cold.ts_offset.val ∧
@@ -494,7 +494,7 @@ theorem abort_spec (c : conn.Conn B E) :
     let c' : conn.Conn B E := { closedRow c with
       send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
       recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
-      early := { c.early with len := 0#usize } }
+      early := { c.early with len := 0#usize, dropped := 0#u64 } }
     refine ⟨.Ok (), c', ?_, (fun h => by cases h), fun _ =>
       ⟨rfl, rfl, (fun h => by exact False.elim h), fun _ => rfl⟩⟩
     unfold user.Conn.abort user.Conn.abort_refusal
@@ -510,7 +510,7 @@ theorem abort_spec (c : conn.Conn B E) :
     let c' : conn.Conn B E := { closedRow { c with reset := r' } with
       send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
       recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
-      early := { c.early with len := 0#usize } }
+      early := { c.early with len := 0#usize, dropped := 0#u64 } }
     have hw'_val : w'.val = (if c.send.iss.val < c.send.max.val then c.send.max.val % 4294967296 else 0) := by
       dsimp only [w']; split_ifs <;> [exact hwv; rfl]
     refine ⟨.Ok (), c', ?_, (fun h => by cases h), fun _ =>
