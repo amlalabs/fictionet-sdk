@@ -679,6 +679,116 @@ fn child_zone_shares_the_cut() {
     );
 }
 
+/// RFC 1035 section 4.2.1, RFC 2181 section 6.1: the NS record a zone is
+/// added with is its apex NS RRSet, so it is an NS record owned by the
+/// origin.
+#[test]
+fn a_zone_is_added_with_its_apex_ns() {
+    let origin = name("example.");
+    let www = name("www.example.");
+    let mut s = server();
+    assert_eq!(
+        s.add_zone(
+            &origin,
+            1,
+            3600,
+            &soa("ns1.example.", 300),
+            rec(&www, A, 3600, &[192, 0, 2, 1]),
+        ),
+        Err(Refusal::Data)
+    );
+    assert_eq!(
+        s.add_zone(
+            &origin,
+            1,
+            3600,
+            &soa("ns1.example.", 300),
+            rec(&www, NS, 3600, &name("ns1.example.")),
+        ),
+        Err(Refusal::Data)
+    );
+    assert_eq!(
+        s.add_zone(
+            &origin,
+            1,
+            3600,
+            &soa("ns1.example.", 300),
+            rec(&origin, A, 3600, &[192, 0, 2, 1]),
+        ),
+        Err(Refusal::Data)
+    );
+    assert_eq!(s.records(), 0);
+    let z = s
+        .add_zone(
+            &origin,
+            1,
+            3600,
+            &soa("ns1.example.", 300),
+            rec(&name("EXAMPLE."), NS, 3600, &name("ns1.example.")),
+        )
+        .expect("an NS record at the origin, in any case");
+    let r = udp(&mut s, "example.", NS);
+    assert!(r.aa());
+    assert_eq!(r.answer.len(), 1);
+    assert_eq!(z, 0);
+}
+
+/// RFC 4034 section 5: "The DS RR appears only on the upper (parental)
+/// side of a delegation". A zone holds DS records only at its cuts: not
+/// at its apex, not at a name with no NS records, not below a cut, and no
+/// NS record later puts a held DS below a cut.
+#[test]
+fn ds_records_are_only_at_cuts() {
+    const DS: u16 = 43;
+    let ds = [
+        0x30, 0x39, 8, 2, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+        21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
+    ];
+    let mut s = server();
+    let origin = name("example.");
+    let z = s
+        .add_zone(
+            &origin,
+            1,
+            3600,
+            &soa("ns1.example.", 300),
+            rec(&origin, NS, 3600, &name("ns1.example.")),
+        )
+        .expect("zone");
+    let www = name("www.example.");
+    assert_eq!(
+        s.add_record(z, rec(&origin, DS, 3600, &ds)),
+        Err(Refusal::Outside),
+        "DS at the zone's own apex"
+    );
+    assert_eq!(
+        s.add_record(z, rec(&www, DS, 3600, &ds)),
+        Err(Refusal::Outside),
+        "DS where there is no cut"
+    );
+    let cut = name("b.a.example.");
+    s.add_record(z, rec(&cut, NS, 3600, &name("ns.elsewhere.test.")))
+        .expect("the cut");
+    let under = name("x.b.a.example.");
+    assert_eq!(
+        s.add_record(z, rec(&under, DS, 3600, &ds)),
+        Err(Refusal::Outside),
+        "DS below a cut"
+    );
+    s.add_record(z, rec(&cut, DS, 3600, &ds))
+        .expect("DS at the cut");
+    let above = name("a.example.");
+    assert_eq!(
+        s.add_record(z, rec(&above, NS, 3600, &name("ns.elsewhere.test."))),
+        Err(Refusal::Conflict),
+        "an NS record above the cut would put its DS below a cut"
+    );
+    s.add_record(z, rec(&www, NS, 3600, &name("ns.elsewhere.test.")))
+        .expect("an NS record beside the DS's cut");
+    s.add_record(z, rec(&origin, NS, 3600, &name("ns2.example.")))
+        .expect("an apex NS record");
+}
+
 fn v4(a: [u8; 4], port: u16) -> fictionet_engine_dns::Endpoint {
     let mut addr = [0; 16];
     addr[..4].copy_from_slice(&a);

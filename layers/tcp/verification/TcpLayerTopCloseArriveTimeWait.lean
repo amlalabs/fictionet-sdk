@@ -704,10 +704,7 @@ private theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
         rcases hr with hr | rfl
         · exact hold hr
         · have hv' : x.d.verdict = .outsideWindow := by simpa using hv
-          refine Or.inl (hnew ?_)
-          by_cases hl : 0 < x.seg.segLen
-          · exact hstay.ack_owed_text ha hv' hl
-          · exact hopen.zero_window_ack ha hv' (by omega)
+          exact Or.inl (hnew (hstay.ack_owed_outside ha hv'))
       · exact hold hr
   case alive =>
     intro _
@@ -755,7 +752,7 @@ private theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
       fun hlt => by rw [reducedThisWindow_snoc_tw hiss_some huna_nxt_p hnsyn_i]; exact he7 hlt,
       fun h => absurd hstay.state h, fun h => absurd hstay.state h⟩
     rw [eceOn_snoc_received]
-    rcases hstay.ecn_ece with ⟨hh, -⟩ | ⟨-, -, -, -, hf⟩ | ⟨hh, hnc, heq⟩ | ⟨hh, hcase, -⟩
+    rcases hstay.ecn_ece with ⟨hh, -⟩ | ⟨-, -, -, -, hf⟩ | ⟨hh, hnc, heq⟩
     · simp [hh]
     · rw [hf] at hece; cases hece
     · rw [hh]
@@ -768,8 +765,6 @@ private theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
         · have := hopen.ece_ecn_off hcp.2 he; rw [← heq, hece] at this; cases this
         · exact hnc ⟨hcp.2, hcp.1, he⟩
       · simp only [hcp, Bool.false_eq_true, ↓reduceIte]; exact hold
-    · have := hopen.ce_ignored hh hcase hece
-      rw [eceOn_snoc_received] at this; exact this
   case cong =>
     intro _ hest
     have hest0 : established inc.agreed inc.proto = true := by

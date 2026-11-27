@@ -9730,11 +9730,19 @@ RFC 2181 5.3.2:
   two different RRSets of any other type.  That is, cache one, and
   ignore the other.  Security aware servers will need to correctly
   process the NXT record in the received response though.
+
+RFC 4034 5:
+  The DS RR and its corresponding DNSKEY RR have the same owner name,
+  but they are stored in different locations.  The DS RR appears only
+  on the upper (parental) side of a delegation, and is authoritative
+  data in the parent zone.
 -/
 /-- RFC 2181 6 and 6.1: a zone has apex NS and one SOA, and each declared
 child cut has delegation NS records. A cut is strictly below the origin;
 child cuts are not descendants of one another. RFC 2181 5.3.2 supplies
-NXT uniqueness separately for this zone. -/
+NXT uniqueness separately for this zone. RFC 4034 5: every DS RR (TYPE 43)
+of the zone is at one of its cuts, the parent side of a delegation: not at
+the origin, not at a name with no delegation, not below a cut. -/
 def ZoneStructure (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR) : Prop :=
   Name.Valid z.origin ∧
   (∃ r ∈ configured, Name.Equiv r.name z.origin ∧ r.rclass = cls ∧ r.type.val = RRType.ns) ∧
@@ -9747,7 +9755,8 @@ def ZoneStructure (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR) : Prop 
   (∀ r ∈ configured, r.rclass = cls → r.type.val = RRType.ns →
     Name.AtOrBelow r.name z.origin → ¬ Name.Equiv r.name z.origin →
     ∃ c ∈ z.cuts, Name.AtOrBelow r.name c) ∧
-  ZoneNxtUnique configured
+  ZoneNxtUnique configured ∧
+  (∀ r ∈ configured, r.rclass = cls → r.type.val = 43 → ∃ c ∈ z.cuts, Name.Equiv r.name c)
 
 /- RFC text (verbatim):
 RFC 2308 4:

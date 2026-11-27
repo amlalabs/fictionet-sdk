@@ -421,7 +421,7 @@ fn random_cubic() {
 
 mod scripted {
     use super::{A, B, Host, host};
-    use fictionet_layer_tcp::{ACK, Ends, Recovery, SYN, State, Syns};
+    use fictionet_layer_tcp::{ACK, Algorithm, ECE, Ecn, Ends, Recovery, SYN, State, Syns};
     use fictionet_proto_tcp::segment::{self, Network, Outgoing, Permitted, SackBlock, Summary};
 
     const PEER: Network = Network::V4 {
@@ -571,5 +571,86 @@ mod scripted {
             now + 1,
         );
         assert_eq!(pull(&mut a, iss, now + 1), None);
+    }
+
+    /// RFC 5681 section 3.2, step 4: entering fast recovery "set cwnd to
+    /// ssthresh plus 3*SMSS". An ECN-Echo on the third duplicate ACK, when
+    /// cwnd was already reduced for this window of data (RFC 3168 section
+    /// 6.1.2), keeps the lower ssthresh, and cwnd may not stay above it
+    /// plus 3*SMSS. Eight segments of 1000 octets in flight, cwnd 8000 and
+    /// ssthresh 2000: the entry leaves ssthresh 2000 and cwnd at most 5000.
+    fn ece_on_third_duplicate_after_reduction(algorithm: Algorithm) {
+        let mut a = host(65536, 78);
+        a.connect(
+            0,
+            Ends {
+                network: Network::V4 {
+                    source: A,
+                    destination: B,
+                },
+                local_port: 10000,
+                remote_port: 80,
+            },
+            0,
+        )
+        .unwrap();
+        let mut syn_buf = vec![0u8; 200];
+        let (_, _) = a.pull(&mut syn_buf, 0).expect("SYN");
+        let iss = u32::from_be_bytes([syn_buf[4], syn_buf[5], syn_buf[6], syn_buf[7]]);
+        let mut o = Summary::absent();
+        o.mss = Some(SMSS as u16);
+        let syn_ack = from_peer(iss, 1, SYN | ACK, &[], o);
+        a.take(&PEER, &syn_ack, Syns::Taken, 10);
+        assert_eq!(a.rows[0].incarnation.state, State::Established);
+        while pull(&mut a, iss, 10).is_some() {}
+        a.rows[0].settings.algorithm = algorithm;
+        a.rows[0].incarnation.agreed.ecn = Ecn::On;
+        a.rows[0].refresh_cold_mask();
+        // One segment acknowledged, so SND.UNA covers `recover`.
+        let mut base = 1u64;
+        let mut now = 20;
+        a.rows[0].send(&[1u8; SMSS as usize]).unwrap();
+        assert_eq!(pull(&mut a, iss, now), Some((base, SMSS)));
+        base += SMSS;
+        now += 10;
+        a.take(
+            &PEER,
+            &from_peer(iss, base, ACK, &[], Summary::absent()),
+            Syns::Taken,
+            now,
+        );
+        a.rows[0].incarnation.congestion.cwnd = 8 * SMSS;
+        a.rows[0].incarnation.congestion.ssthresh = 2 * SMSS;
+        a.rows[0].send(&[2u8; 8 * SMSS as usize]).unwrap();
+        for i in 0..8 {
+            assert_eq!(pull(&mut a, iss, now), Some((base + i * SMSS, SMSS)));
+        }
+        assert_eq!(pull(&mut a, iss, now), None);
+        // cwnd already reduced for this window of data.
+        a.rows[0].incarnation.ecn.reduced_until = a.rows[0].incarnation.send.max;
+        now += 10;
+        dup(&mut a, iss, base, &[], now);
+        dup(&mut a, iss, base, &[], now);
+        let s = from_peer(iss, base, ACK | ECE, &[], Summary::absent());
+        a.take(&PEER, &s, Syns::Taken, now);
+        let c = a.rows[0].incarnation.congestion;
+        assert_eq!(c.recovery, Recovery::Fast);
+        assert_eq!(c.ssthresh, 2 * SMSS);
+        assert!(
+            c.cwnd <= c.ssthresh + 3 * SMSS,
+            "cwnd {} above ssthresh {} + 3*SMSS",
+            c.cwnd,
+            c.ssthresh
+        );
+    }
+
+    #[test]
+    fn reno_ece_fast_entry_caps_cwnd_at_ssthresh_plus_three() {
+        ece_on_third_duplicate_after_reduction(Algorithm::Reno);
+    }
+
+    #[test]
+    fn cubic_ece_fast_entry_caps_cwnd_at_ssthresh_plus_three() {
+        ece_on_third_duplicate_after_reduction(Algorithm::Cubic);
     }
 }

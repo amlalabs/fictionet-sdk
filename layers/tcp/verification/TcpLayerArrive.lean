@@ -996,14 +996,22 @@ private theorem duplicate_receive_frame (x d : conn.Conn B E) (window : U16)
               cap_successive_loss_receive_frame iR iM eR eM _ capped _ _ _ cappedRun
             exact ⟨hr.trans preparedFrame.1, hs.trans preparedFrame.2.1,
               by rw [hu]; exact preparedFrame.2.2.1, hf.trans preparedFrame.2.2.2⟩
+        obtain ⟨eced, ecedRun, thirdRun⟩ := bind_ok_inv thirdRun
+        have ecedFrame : frame eced := by
+          split at ecedRun
+          · iterate 3 (obtain ⟨_, _, ecedRun⟩ := bind_ok_inv ecedRun)
+            rw [← ok_inj ecedRun]
+            exact cappedFrame
+          · rw [← ok_inj ecedRun]
+            exact cappedFrame
         obtain ⟨⟨_, _⟩, _, thirdRun⟩ := bind_ok_inv thirdRun
         obtain ⟨⟨send, _⟩, sendRun, thirdRun⟩ := bind_ok_inv thirdRun
-        have sameSend : send = capped.send := by
+        have sameSend : send = eced.send := by
           split at sendRun <;> exact (Prod.mk.inj (ok_inj sendRun)).1.symm
         subst send
         obtain ⟨mask, final⟩ := refresh_cold_mask_only_mask iR iM eR eM _ third thirdRun
         rw [final]
-        exact cappedFrame
+        exact ecedFrame
       · rw [← ok_inj thirdRun]
         exact creditFrame
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h

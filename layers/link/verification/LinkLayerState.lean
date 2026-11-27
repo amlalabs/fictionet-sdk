@@ -180,6 +180,84 @@ theorem bytes4_inj {a b : U32} (h : bytes4 a = bytes4 b) : a = b := by
   rw [Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb] at h2
   exact UScalar.eq_of_val_eq h2
 
+/-- Reading the native broadcast array as the station's directed broadcast configuration. -/
+def readArpBroadcasts (s : ArrayLink) : List _root_.Link.Bytes :=
+  s.ipv4_broadcasts.val.map bytes4
+
+/-- Agreement on entries the native link can treat as directed broadcasts. -/
+def ArpBroadcastsAgree (s : ArrayLink) (cfg : _root_.Link.Station.Config) : Prop :=
+  ∀ address : U32, (address &&& 3#u32) = 3#u32 →
+    (bytes4 address ∈ cfg.ipv4Broadcasts ↔ address ∈ s.ipv4_broadcasts.val)
+
+theorem arpBroadcastsAgree_of_read (s : ArrayLink) (cfg : _root_.Link.Station.Config)
+    (settings : cfg.ipv4Broadcasts = readArpBroadcasts s) : ArpBroadcastsAgree s cfg := by
+  intro address _
+  rw [settings]
+  unfold readArpBroadcasts
+  constructor
+  · intro present
+    obtain ⟨other, member, value⟩ := List.mem_map.mp present
+    rwa [bytes4_inj value] at member
+  · intro member
+    exact List.mem_map.mpr ⟨address, member, rfl⟩
+
+/-- The station and native link classify the same IPv4 ARP groups when they read the same interface broadcasts. -/
+theorem arp_group4_matches_station (s : ArrayLink) (cfg : _root_.Link.Station.Config)
+    (configured : ArpBroadcastsAgree s cfg) (address : U32) :
+    fictionet_layer_link.Link.arp_group4 Mem s address = ok (cfg.ipv4ArpGroup (bytes4 address)) := by
+  obtain ⟨result, native, reflects⟩ :=
+    LinkStationSend.ok_of_spec (LinkStationSend.arp_group4_spec Mem s address)
+  rw [native]
+  have octets : bytes4 address =
+      [_root_.Link.ofWire (Wire.byte (address.val / 256 ^ 3)),
+       _root_.Link.ofWire (Wire.byte (address.val / 256 ^ 2)),
+       _root_.Link.ofWire (Wire.byte (address.val / 256)),
+       _root_.Link.ofWire (Wire.byte address.val)] := by
+    simp [bytes4, Wire.beBytes]
+  have bounded : address.val < 2 ^ 32 := by
+    have bound := address.hBounds
+    simpa [UScalarTy.numBits] using bound
+  have high : (_root_.Link.ofWire (Wire.byte (address.val / 256 ^ 3))).toNat / 16 =
+      address.val / 2 ^ 28 := by
+    rw [LinkStationSend.ofWire_toNat, Wire.byte_val, Nat.mod_eq_of_lt (by omega)]
+    omega
+  have mask : (address &&& 3#u32).val = address.val % 4 := by
+    rw [UScalar.val_and, show (3#u32).val = 2 ^ 2 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
+  have low : (_root_.Link.ofWire (Wire.byte address.val)).toNat % 4 = 3 ↔
+      (address &&& 3#u32) = 3#u32 := by
+    rw [LinkStationSend.ofWire_toNat, Wire.byte_val]
+    constructor
+    · intro last
+      apply UScalar.eq_of_val_eq
+      rw [mask]
+      change address.val % 4 = 3
+      omega
+    · intro nativeLow
+      have value := congrArg UScalar.val nativeLow
+      rw [mask] at value
+      change address.val % 4 = 3 at value
+      omega
+  have limited : bytes4 address = [255, 255, 255, 255] ↔ address = core.num.U32.MAX := by
+    rw [← show bytes4 core.num.U32.MAX = [255, 255, 255, 255] by decide]
+    exact ⟨bytes4_inj, congrArg bytes4⟩
+  have directed :
+      ((_root_.Link.ofWire (Wire.byte address.val)).toNat % 4 = 3 ∧
+        bytes4 address ∈ cfg.ipv4Broadcasts) ↔
+      ((address &&& 3#u32) = 3#u32 ∧ address ∈ s.ipv4_broadcasts.val) := by
+    rw [low]
+    exact ⟨fun ⟨mask, listed⟩ => ⟨mask, (configured address mask).mp listed⟩,
+      fun ⟨mask, listed⟩ => ⟨mask, (configured address mask).mpr listed⟩⟩
+  have reflectsCfg : cfg.ipv4ArpGroup (bytes4 address) = true ↔
+      address.val / 2 ^ 28 = 14 ∨ address = core.num.U32.MAX ∨
+        (address &&& 3#u32) = 3#u32 ∧ address ∈ s.ipv4_broadcasts.val := by
+    rw [octets] at limited directed ⊢
+    simp only [_root_.Link.Station.Config.ipv4ArpGroup, Bool.or_eq_true, Bool.and_eq_true,
+      beq_iff_eq, List.contains_iff_mem, limited, high, directed]
+    tauto
+  have boolExt (a b : Bool) (agrees : a = true ↔ b = true) : a = b := by
+    cases a <;> cases b <;> simp_all
+  rw [boolExt _ _ (reflects.trans reflectsCfg.symm)]
+
 theorem bytes16_inj {a b : U128} (h : bytes16 a = bytes16 b) : a = b := by
   have h1 : Wire.beBytes 16 a.val = Wire.beBytes 16 b.val := by
     have := congrArg (List.map _root_.Link.toWire) h
@@ -395,16 +473,78 @@ theorem advance_spec (s : ArrayLink) (now : U64) :
   unfold fictionet_layer_link.Link.advance
   split <;> rfl
 
-/-- The ARP scan preserves pending work when the notice queue is full or no row is due. -/
-theorem fail_due_arp_stalled (s : ArrayLink) (t : U64)
-    (blocked : s.owed_up_len.val = 16 ∨ ∀ n ∈ s.neighbours.val,
-      ¬ (n.kept = .Unresolved ∧ n.sent = ARP_ATTEMPTS ∧ spaced n.asked t = ok true)) :
-    fictionet_layer_link.Link.fail_due_arp Mem s t = ok s := by
-  have length : fictionet_layer_link.Link.neighbours_len Mem s = ok 8#usize := by
+/-- Native conditions for an exhausted row to be ready for the failure scan. -/
+abbrev ArpFailureDue (row : Neighbour) (now : U64) : Prop :=
+  row.kept = .Unresolved ∧ row.sent = ARP_ATTEMPTS ∧ spaced row.asked now = ok true
+
+private theorem fail_due_arp_skip (s : ArrayLink) (t : U64) (index : Usize) (row : Neighbour)
+    (entry : s.neighbours.val[index.val]? = some row)
+    (blocked : s.owed_up_len.val = 16 ∨ ¬ ArpFailureDue row t) :
+    ∃ next, next.val = index.val + 1 ∧
+      fictionet_layer_link.Link.fail_due_arp_loop Mem s t index =
+        fictionet_layer_link.Link.fail_due_arp_loop Mem s t next := by
+  obtain ⟨slotBound, rowValue⟩ := List.getElem?_eq_some_iff.mp entry
+  have size : s.neighbours.val.length = 8 := s.neighbours.property
+  have naturalBound : index.val < 8 := by omega
+  have count : fictionet_layer_link.Link.neighbours_len Mem s = ok 8#usize := by
     unfold fictionet_layer_link.Link.neighbours_len
     simp only [array_as_ref_eq, Std.bind_ok, ok.injEq]
     apply UScalar.eq_of_val_eq
-    simp [Slice.len, Array.val_to_slice, s.neighbours.property]
+    simp [Slice.len, Array.val_to_slice, size]
+  have atEntry : index < 8#usize := by scalar_tac
+  have sliceBound : index.val < s.neighbours.to_slice.length := by
+    simpa [Slice.length, Array.val_to_slice] using slotBound
+  obtain ⟨item, read, itemValue⟩ :=
+    LinkStationSend.ok_of_spec (Slice.index_usize_spec s.neighbours.to_slice index sliceBound)
+  have itemIsRow : item = row :=
+    (by simpa only [Array.val_to_slice] using itemValue : item = _).trans rowValue
+  rw [itemIsRow] at read
+  obtain ⟨next, add, nextVal⟩ := LinkStationSend.ok_of_spec
+    (Usize.add_spec (x := index) (y := 1#usize) (by scalar_tac))
+  refine ⟨next, nextVal, ?_⟩
+  rw [fictionet_layer_link.Link.fail_due_arp_loop.eq_1, count, Std.bind_ok, ite_eq_left atEntry]
+  simp only [array_as_ref_eq, read, Std.bind_ok]
+  cases kept : row.kept with
+  | Empty | Resolved => simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, add]
+  | Unresolved =>
+    by_cases attempts : row.sent = ARP_ATTEMPTS
+    · have elapsed : spaced row.asked t = ok
+          (match row.asked with
+            | .Never => true
+            | .At since => decide (since.val + RETRY_MS.val ≤ t.val)) := by
+        unfold spaced
+        exact when_elapsed_spec _ _ _
+      cases due : (match row.asked with
+          | .Never => true
+          | .At since => decide (since.val + RETRY_MS.val ≤ t.val)) with
+      | false =>
+        rw [due] at elapsed
+        simp only [Std.bind_ok, attempts, elapsed, Bool.false_eq_true, ↓reduceIte, add]
+      | true =>
+        rw [due] at elapsed
+        have full := blocked.resolve_right (fun noDue => noDue ⟨kept, attempts, elapsed⟩)
+        have refuse : fictionet_layer_link.Link.owe_up Mem s (.Unreachable4 row.address) =
+            ok (false, s) := by
+          unfold fictionet_layer_link.Link.owe_up
+          have room : ¬ (s.owed_up_len < OWED_UP) := by
+            have cap : OWED_UP.val = 16 := by simp [OWED_UP]
+            scalar_tac
+          rw [ite_eq_right room]
+        simp only [Std.bind_ok, attempts, elapsed, ↓reduceIte, refuse, Bool.false_eq_true, add]
+        change (ok s >>= fun state => fictionet_layer_link.Link.fail_due_arp_loop Mem state t next) = _
+        simp only [Bind.bind, Std.bind_ok]
+    · simp only [Std.bind_ok, attempts, ↓reduceIte, add]
+
+/-- The ARP scan preserves pending work when the notice queue is full or no row is due. -/
+theorem fail_due_arp_stalled (s : ArrayLink) (t : U64)
+    (blocked : s.owed_up_len.val = 16 ∨ ∀ row ∈ s.neighbours.val, ¬ ArpFailureDue row t) :
+    fictionet_layer_link.Link.fail_due_arp Mem s t = ok s := by
+  have size : s.neighbours.val.length = 8 := s.neighbours.property
+  have count : fictionet_layer_link.Link.neighbours_len Mem s = ok 8#usize := by
+    unfold fictionet_layer_link.Link.neighbours_len
+    simp only [array_as_ref_eq, Std.bind_ok, ok.injEq]
+    apply UScalar.eq_of_val_eq
+    simp [Slice.len, Array.val_to_slice, size]
   have scan : ∀ (fuel : Nat) (index : Usize), 8 - index.val = fuel →
       fictionet_layer_link.Link.fail_due_arp_loop Mem s t index = ok s := by
     intro fuel
@@ -412,59 +552,25 @@ theorem fail_due_arp_stalled (s : ArrayLink) (t : U64)
     | zero =>
       intro index remaining
       have atEnd : ¬ index < 8#usize := by scalar_tac
-      rw [fictionet_layer_link.Link.fail_due_arp_loop.eq_1, length, Std.bind_ok, ite_eq_right atEnd]
+      rw [fictionet_layer_link.Link.fail_due_arp_loop.eq_1, count, Std.bind_ok, ite_eq_right atEnd]
     | succ fuel ih =>
       intro index remaining
-      have atEntry : index < 8#usize := by scalar_tac
-      rw [fictionet_layer_link.Link.fail_due_arp_loop.eq_1, length, Std.bind_ok, ite_eq_left atEntry]
-      simp only [array_as_ref_eq, Std.bind_ok]
-      obtain ⟨n, read, item⟩ := LinkStationSend.ok_of_spec
-        (Slice.index_usize_spec s.neighbours.to_slice index
-          (by simp [Slice.length, Array.val_to_slice, s.neighbours.property]; scalar_tac))
-      have member : n ∈ s.neighbours.val := by
-        rw [item]
-        simp only [Array.val_to_slice]
-        exact List.getElem_mem _
-      obtain ⟨next, add, nextVal⟩ := LinkStationSend.ok_of_spec
-        (Usize.add_spec (x := index) (y := 1#usize) (by scalar_tac))
-      have tail := ih next (by scalar_tac)
-      rw [read, Std.bind_ok]
-      cases kept : n.kept with
-      | Empty | Resolved => simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, add, tail]
-      | Unresolved =>
-        by_cases attempts : n.sent = ARP_ATTEMPTS
-        · have elapsed : spaced n.asked t = ok
-              (match n.asked with
-                | .Never => true
-                | .At since => decide (since.val + RETRY_MS.val ≤ t.val)) := by
-            unfold spaced
-            exact when_elapsed_spec _ _ _
-          cases due : (match n.asked with
-              | .Never => true
-              | .At since => decide (since.val + RETRY_MS.val ≤ t.val)) with
-          | false =>
-            rw [due] at elapsed
-            simp only [Std.bind_ok, attempts, elapsed, Bool.false_eq_true, ↓reduceIte, add, tail]
-          | true =>
-            rw [due] at elapsed
-            have full := blocked.resolve_right (fun noDue => noDue n member ⟨kept, attempts, elapsed⟩)
-            have refuse : fictionet_layer_link.Link.owe_up Mem s (.Unreachable4 n.address) =
-                ok (false, s) := by
-              unfold fictionet_layer_link.Link.owe_up
-              have room : ¬ (s.owed_up_len < OWED_UP) := by
-                have cap : OWED_UP.val = 16 := by simp [OWED_UP]
-                scalar_tac
-              rw [ite_eq_right room]
-            simp only [Std.bind_ok, attempts, elapsed, ↓reduceIte, refuse, Bool.false_eq_true, add]
-            change (ok s >>= fun state => fictionet_layer_link.Link.fail_due_arp_loop Mem state t next) = _
-            simp only [Bind.bind, Std.bind_ok, tail]
-        · simp only [Std.bind_ok, attempts, ↓reduceIte, add, tail]
+      have bound : index.val < s.neighbours.val.length := by omega
+      let row := s.neighbours.val[index.val]'bound
+      have entry : s.neighbours.val[index.val]? = some row := List.getElem?_eq_getElem bound
+      obtain ⟨next, nextVal, skipped⟩ :=
+        fail_due_arp_skip s t index row entry (blocked.imp_right fun noDue => noDue row (List.getElem_mem _))
+      rw [skipped]
+      exact ih next (by omega)
   exact scan 8 0#usize rfl
 
 theorem fail_due_arp_empty (s : ArrayLink) (t : U64)
     (empty : ∀ n ∈ s.neighbours.val, n.kept = .Empty) :
     fictionet_layer_link.Link.fail_due_arp Mem s t = ok s :=
-  fail_due_arp_stalled s t (Or.inr (fun n member due => by rw [empty n member] at due; cases due.1))
+  fail_due_arp_stalled s t (Or.inr (fun n member due => by
+    have kept := due.1
+    rw [empty n member] at kept
+    cases kept))
 
 /-- A neighbour slot with a live resolution or cooldown cannot be reused. -/
 theorem free_arp_neighbour_read (s : ArrayLink) (index : Usize) (now : U64) (row : Neighbour)
@@ -724,16 +830,37 @@ private theorem failed4_loop_read (neighbours : Slice Neighbour) (now : U64) (ad
       | Unresolved | Resolved =>
         simp [increment, Std.bind_ok, recurse]
 
+/-- The native ARP lookup finds exactly the unexpired cooldown for this next hop. -/
+theorem failed4_read_at (s : ArrayLink) (now : U64) (target : U32) :
+    ∃ result, fictionet_layer_link.Link.failed4 Mem s now target = ok result ∧
+      (result = true ↔ ∃ row ∈ s.neighbours.val,
+        row.kept = .Empty ∧ row.address = target ∧ now.val < row.until.val) := by
+  obtain ⟨result, read, exactRead⟩ := failed4_loop_read s.neighbours.to_slice now
+    target s.neighbours.to_slice.length 0#usize (Nat.sub_zero _)
+  refine ⟨result, ?_, ?_⟩
+  · unfold fictionet_layer_link.Link.failed4
+    rw [mem_nb_ref, Std.bind_ok]
+    exact read
+  · simpa only [Array.val_to_slice, show (0#usize).val = 0 by rfl, List.drop_zero] using exactRead
+
+/-- A next hop in cooldown does not open a new ARP resolution round. -/
+theorem resolve4_during_cooldown (s : ArrayLink) (now : U64) (target : U32)
+    (cooling : ∃ row ∈ s.neighbours.val,
+      row.kept = .Empty ∧ row.address = target ∧ now.val < row.until.val) :
+    fictionet_layer_link.Link.resolve4 Mem s now target = ok s := by
+  obtain ⟨group, groupRead, _⟩ := LinkStationSend.ok_of_spec (LinkStationSend.arp_group4_spec Mem s target)
+  obtain ⟨failed, read, reflects⟩ := failed4_read_at s now target
+  unfold fictionet_layer_link.Link.resolve4
+  rw [groupRead, Std.bind_ok]
+  cases group <;> simp [read, reflects.mpr cooling, Std.bind_ok]
+
 /-- The native IPv4 query reads exactly the unexpired failure records. -/
 theorem resolution_failed4_read (s : ArrayLink) (address : Std.Array U8 4#usize) :
     ∃ result, fictionet_layer_link.Link.resolution_failed Mem s (.V4 address) = ok result ∧
       (result = true ↔ ∃ row ∈ s.neighbours.val,
         row.kept = .Empty ∧ row.address = core.num.U32.from_be_bytes address ∧ s.now.val < row.until.val) := by
-  obtain ⟨result, read, exactRead⟩ := failed4_loop_read s.neighbours.to_slice s.now
-    (core.num.U32.from_be_bytes address) s.neighbours.to_slice.length 0#usize (Nat.sub_zero _)
-  refine ⟨result, ?_, by simpa only [Array.val_to_slice, show (0#usize).val = 0 by rfl, List.drop_zero] using exactRead⟩
-  unfold fictionet_layer_link.Link.resolution_failed fictionet_layer_link.Link.failed4
-  simpa [lift, Std.bind_ok] using read
+  unfold fictionet_layer_link.Link.resolution_failed
+  simpa only [lift, Std.bind_ok] using failed4_read_at s s.now (core.num.U32.from_be_bytes address)
 
 /-- A native IPv4 cooldown returns a network refusal when no destination is resolved. -/
 theorem header_refuses_failed4 (s : ArrayLink) (request : fictionet_interface_packets.Frame U32)
@@ -945,6 +1072,85 @@ theorem fail_due_arp_step (s : ArrayLink) (now : U64) (index : Usize) (row : Nei
       rw [updateBack]
       simp [Slice.set, Slice.setAtNat, Array.val_to_slice]
     rw [arrayMutBack_val _ _ (by rw [value, List.length_set]; exact s.neighbours.property), value]
+
+/-- One ARP failure updates its slot and appends its notice in the same step. -/
+structure ArpFailureUpdate (now : U64) (index : Nat) (before after : ArrayLink) (row : Neighbour) : Prop where
+  entry : before.neighbours.val[index]? = some row
+  due : ArpFailureDue row now
+  room : before.owed_up_len.val < 16
+  fields : after = { before with
+    neighbours := after.neighbours, owed_up := after.owed_up, owed_up_len := after.owed_up_len }
+  neighbours : after.neighbours.val = before.neighbours.val.set index
+    { row with kept := .Empty, «until» := core.num.U64.saturating_add now UNREACHABLE_MS, want := .No }
+  length : after.owed_up_len.val = before.owed_up_len.val + 1
+  queue : ringElems after.owed_up.val after.owed_up_start.val after.owed_up_len.val 16 =
+    ringElems before.owed_up.val before.owed_up_start.val before.owed_up_len.val 16 ++ [.Unreachable4 row.address]
+
+/-- The ARP failure scan visits rows in order, with one queued notice for each cooled row. -/
+inductive ArpFailureScan (now : U64) :
+    Nat → ArrayLink → ArrayLink → List U32 → Prop where
+  | done (s : ArrayLink) : ArpFailureScan now 8 s s []
+  | skip {index : Nat} {s final : ArrayLink} {row : Neighbour} {failed : List U32}
+      (entry : s.neighbours.val[index]? = some row)
+      (blocked : s.owed_up_len.val = 16 ∨ ¬ ArpFailureDue row now)
+      (rest : ArpFailureScan now (index + 1) s final failed) :
+      ArpFailureScan now index s final failed
+  | expire {index : Nat} {s updated final : ArrayLink} {row : Neighbour} {failed : List U32}
+      (step : ArpFailureUpdate now index s updated row)
+      (rest : ArpFailureScan now (index + 1) updated final failed) :
+      ArpFailureScan now index s final (row.address :: failed)
+
+/-- The native scan has a complete finite trace of skipped and failed rows. -/
+theorem fail_due_arp_read (s : ArrayLink) (now : U64)
+    (start : s.owed_up_start.val < 16) (length : s.owed_up_len.val ≤ 16) :
+    ∃ final failed, fictionet_layer_link.Link.fail_due_arp Mem s now = ok final ∧
+      ArpFailureScan now 0 s final failed := by
+  classical
+  have count (state : ArrayLink) : fictionet_layer_link.Link.neighbours_len Mem state = ok 8#usize := by
+    unfold fictionet_layer_link.Link.neighbours_len
+    simp only [array_as_ref_eq, Std.bind_ok, ok.injEq]
+    apply UScalar.eq_of_val_eq
+    simp [Slice.len, Array.val_to_slice, state.neighbours.property]
+  have scan : ∀ (fuel : Nat) (index : Usize) (state : ArrayLink),
+      8 - index.val = fuel → index.val ≤ 8 → state.owed_up_start.val < 16 → state.owed_up_len.val ≤ 16 →
+      ∃ final failed, fictionet_layer_link.Link.fail_due_arp_loop Mem state now index = ok final ∧
+        ArpFailureScan now index.val state final failed := by
+    intro fuel
+    induction fuel with
+    | zero =>
+      intro index state remaining upper head size
+      have atEnd : ¬ index < 8#usize := by scalar_tac
+      have last : index.val = 8 := by omega
+      rw [fictionet_layer_link.Link.fail_due_arp_loop.eq_1, count, Std.bind_ok, ite_eq_right atEnd]
+      exact ⟨state, [], rfl, by rw [last]; exact .done state⟩
+    | succ fuel ih =>
+      intro index state remaining upper head size
+      have inArena : index.val < state.neighbours.val.length := by
+        have rows : state.neighbours.val.length = 8 := state.neighbours.property
+        omega
+      let row := state.neighbours.val[index.val]'inArena
+      have entry : state.neighbours.val[index.val]? = some row := List.getElem?_eq_getElem inArena
+      by_cases blocked : state.owed_up_len.val = 16 ∨ ¬ ArpFailureDue row now
+      · obtain ⟨next, nextValue, native⟩ := fail_due_arp_skip state now index row entry blocked
+        obtain ⟨final, failed, run, rest⟩ := ih next state (by omega) (by omega) head size
+        rw [native, run]
+        exact ⟨final, failed, rfl, .skip entry blocked (by simpa only [nextValue] using rest)⟩
+      · have due : ArpFailureDue row now := Classical.not_not.mp (fun notDue => blocked (Or.inr notDue))
+        have room : state.owed_up_len.val < 16 := by
+          have notFull : state.owed_up_len.val ≠ 16 := fun full => blocked (Or.inl full)
+          omega
+        obtain ⟨updated, next, native, nextValue, frame, rows, count, items⟩ :=
+          fail_due_arp_step state now index row entry due.1 due.2.1 due.2.2 head room
+        have updatedHead : updated.owed_up_start.val < 16 := by
+          have startFrame := congrArg (fun s : ArrayLink => s.owed_up_start) frame
+          rw [startFrame]
+          exact head
+        obtain ⟨final, failed, run, rest⟩ :=
+          ih next updated (by omega) (by omega) updatedHead (by omega)
+        rw [native, run]
+        exact ⟨final, row.address :: failed, rfl,
+          .expire ⟨entry, due, room, frame, rows, count, items⟩ (by simpa only [nextValue] using rest)⟩
+  exact scan 8 0#usize s rfl (by decide) start length
 
 /-! ## Conversions between translated interface types and `Link.Calls` -/
 
@@ -1425,6 +1631,7 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   station_active : c.station.recog.active = _root_.Link.Eth.isGroup
   station_promisc : c.station.recog.promiscuous = false
   station_timeout : c.station.timeout = s.keep_ms.val
+  station_broadcasts : ArpBroadcastsAgree s c.station
   keep_ms_eq : s.keep_ms = KEEP_MS
   transmits_eq : c.transmits = s.nd.dad_transmits.val
   dad_one : s.nd.dad_transmits = 1#u8
@@ -1901,6 +2108,15 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
               station_active := rfl
               station_promisc := rfl
               station_timeout := rfl
+              station_broadcasts := by
+                intro target mask
+                change bytes4 target ∈ ([] : List _root_.Link.Bytes) ↔
+                  target ∈ (Std.Array.repeat 5#usize 0#u32).val
+                simp only [List.not_mem_nil, false_iff]
+                intro member
+                have zero : target = 0#u32 := by simpa [Std.Array.repeat] using member
+                rw [zero] at mask
+                exact (by decide : (0#u32 &&& 3#u32) ≠ 3#u32) mask
               keep_ms_eq := rfl
               transmits_eq := by simp [linkCfg, nd₀, nd.DUP_ADDR_DETECT_TRANSMITS]
               dad_one := by simp [nd₀, nd.DUP_ADDR_DETECT_TRANSMITS]
@@ -2159,6 +2375,7 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       station_active := inv.station_active
       station_promisc := inv.station_promisc
       station_timeout := inv.station_timeout
+      station_broadcasts := inv.station_broadcasts
       keep_ms_eq := inv.keep_ms_eq
       transmits_eq := inv.transmits_eq
       dad_one := inv.dad_one

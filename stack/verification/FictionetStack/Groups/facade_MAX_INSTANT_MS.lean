@@ -18,7 +18,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-
 /-- [fictionet_stack::facade::MAX_INSTANT_MS]
     Source: 'stack/src/facade.rs'
     Visibility: public -/

@@ -883,12 +883,13 @@ def PathMtuWrite {B E : Type} (row after : conn.Conn B E) (room ip options : Nat
       incarnation.send_cold := { row.send_cold with path_mss := pmss } }
 
 /-- Read the selected limit and all three MSS values from the native MTU write. -/
-theorem path_mtu_exact_spec {B E : Type}
+private theorem path_mtu_exact_with_floor {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (mtu : U32) (quoted_total_len quoted_ihl_bytes : U16) :
     ∃ row', icmp.Conn.path_mtu bR bM eR eM row mtu quoted_total_len quoted_ihl_bytes = ok row' ∧
       (row' = row ∨ ∃ reported : U32, (mtu ≠ 0#u32 → reported = mtu) ∧
+        (match row.ends.network with | .V4 _ _ => 20 | .V6 _ _ => 40) + 48 ≤ reported.val ∧
         PathMtuWrite row row' reported.val
           (match row.ends.network with | .V4 _ _ => 20 | .V6 _ _ => 40)
           (match row.agreed.stamps with | .Off => 0 | .On => 12)) := by
@@ -973,7 +974,7 @@ theorem path_mtu_exact_spec {B E : Type}
     rw [BitVec.toNat_setWidth]
     exact Nat.mod_eq_of_lt (by scalar_tac)
   have finish : ∀ (ip opt : U64),
-      ip.val ≤ 40 → opt.val ≤ 12 →
+      ip.val ≤ 40 → opt.val ≤ 12 → ip.val + 48 ≤ mtu.val →
       ∃ row',
         (do
           let room ← lift (core.convert.num.FromU64U32.from mtu)
@@ -1003,8 +1004,8 @@ theorem path_mtu_exact_spec {B E : Type}
               incarnation.agreed := { row.agreed with send_mss := i4 },
               incarnation.send_cold := { row.send_cold with path_mss := i3 } }) = ok row' ∧
         (row' = row ∨ ∃ reported : U32, (mtu ≠ 0#u32 → reported = mtu) ∧
-          PathMtuWrite row row' reported.val ip.val opt.val) := by
-    intro ip opt hip hopt
+          ip.val + 48 ≤ reported.val ∧ PathMtuWrite row row' reported.val ip.val opt.val) := by
+    intro ip opt hip hopt floor
     simp only [lift, bind_ok]
     obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.add_spec (x := ip) (y := 20#u64) (by scalar_tac))
     obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (UScalar.add_spec (x := i) (y := opt) (by scalar_tac))
@@ -1017,7 +1018,15 @@ theorem path_mtu_exact_spec {B E : Type}
         have h20 : (20#u64 : U64).val = 20 := rfl; omega
       obtain ⟨row', hok, hpost⟩ := finish_tail (core.convert.num.FromU64U32.from mtu) ip opt hip hopt hgt
       rw [roomRead] at hpost
-      exact ⟨row', hok, Or.inr ⟨mtu, fun _ => rfl, hpost⟩⟩
+      exact ⟨row', hok, Or.inr ⟨mtu, fun _ => rfl, floor, hpost⟩⟩
+  have floor4 (reported : U32) (h : ¬ reported < icmp.MTU_MIN_V4) : 20 + 48 ≤ reported.val := by
+    change ¬ reported.val < icmp.MTU_MIN_V4.val at h
+    rw [show icmp.MTU_MIN_V4.val = 68 by unfold icmp.MTU_MIN_V4; decide] at h
+    omega
+  have floor6 (reported : U32) (h : ¬ reported < icmp.MTU_MIN_V6) : 40 + 48 ≤ reported.val := by
+    change ¬ reported.val < icmp.MTU_MIN_V6.val at h
+    rw [show icmp.MTU_MIN_V6.val = 1280 by unfold icmp.MTU_MIN_V6; decide] at h
+    omega
   have hnorm : ∀ (n : fictionet_proto_tcp.segment.Network) (s : conn.Stamps),
       row.ends.network = n → row.agreed.stamps = s →
       ({ row with incarnation.ends := { row.ends with network := n }, incarnation.agreed := { row.agreed with stamps := s } } : conn.Conn B E) = row ∧
@@ -1046,7 +1055,7 @@ theorem path_mtu_exact_spec {B E : Type}
       simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, h1, h2, h4]
       by_cases hfl : mtu < icmp.MTU_MIN_V6
       · simp only [hfl, ↓reduceIte]; exact ⟨row, rfl, Or.inl rfl⟩
-      · simp only [hfl, ↓reduceIte]; exact finish 40#u64 0#u64 (by decide) (by decide)
+      · simp only [hfl, ↓reduceIte]; exact finish 40#u64 0#u64 (by decide) (by decide) (floor6 mtu hfl)
     | On =>
       obtain ⟨h1, h2, h4⟩ := hnorm (.V6 a b) .On hn hs
       simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, h1, h2, h4]
@@ -1054,7 +1063,7 @@ theorem path_mtu_exact_spec {B E : Type}
       · simp only [hfl, ↓reduceIte]; exact ⟨row, rfl, Or.inl rfl⟩
       · simp only [hfl, ↓reduceIte]
         simpa [arrive.TIMESTAMPS_LEN] using
-          finish 40#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN])
+          finish 40#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN]) (floor6 mtu hfl)
   | V4 a b =>
     cases hs : row.agreed.stamps with
     | Off =>
@@ -1089,11 +1098,11 @@ theorem path_mtu_exact_spec {B E : Type}
                 have : ¬ (core.convert.num.FromU64U32.from rep).val ≤ i2.val := hrm; scalar_tac
               obtain ⟨row', hok, hpost⟩ := finish_tail (core.convert.num.FromU64U32.from rep) 20#u64 0#u64 (by decide) (by decide) hgt
               rw [roomRead] at hpost
-              exact ⟨row', hok, Or.inr ⟨rep, fun nonzero => (nonzero rfl).elim, hpost⟩⟩
+              exact ⟨row', hok, Or.inr ⟨rep, fun nonzero => (nonzero rfl).elim, floor4 rep hfl, hpost⟩⟩
       · simp only [hm0, ↓reduceIte]
         by_cases hfl : mtu < icmp.MTU_MIN_V4
         · simp only [hfl, ↓reduceIte]; exact ⟨row, rfl, Or.inl rfl⟩
-        · simp only [hfl, ↓reduceIte]; exact finish 20#u64 0#u64 (by decide) (by decide)
+        · simp only [hfl, ↓reduceIte]; exact finish 20#u64 0#u64 (by decide) (by decide) (floor4 mtu hfl)
     | On =>
       obtain ⟨h1, h2, h4⟩ := hnorm (.V4 a b) .On hn hs
       simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, h1, h2, h4]
@@ -1127,13 +1136,50 @@ theorem path_mtu_exact_spec {B E : Type}
                 simp only [arrive.TIMESTAMPS_LEN] at hi2v ⊢; scalar_tac
               obtain ⟨row', hok, hpost⟩ := finish_tail (core.convert.num.FromU64U32.from rep) 20#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN]) hgt
               rw [roomRead] at hpost
-              exact ⟨row', hok, Or.inr ⟨rep, fun nonzero => (nonzero rfl).elim, (by simpa [arrive.TIMESTAMPS_LEN] using hpost)⟩⟩
+              exact ⟨row', hok, Or.inr ⟨rep, fun nonzero => (nonzero rfl).elim, floor4 rep hfl, (by simpa [arrive.TIMESTAMPS_LEN] using hpost)⟩⟩
       · simp only [hm0, ↓reduceIte]
         by_cases hfl : mtu < icmp.MTU_MIN_V4
         · simp only [hfl, ↓reduceIte]; exact ⟨row, rfl, Or.inl rfl⟩
         · simp only [hfl, ↓reduceIte]
           simpa [arrive.TIMESTAMPS_LEN] using
-            finish 20#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN])
+            finish 20#u64 arrive.TIMESTAMPS_LEN (by decide) (by simp [arrive.TIMESTAMPS_LEN]) (floor4 mtu hfl)
+
+/-- Read the selected limit and all three MSS values from the native MTU write. -/
+theorem path_mtu_exact_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (mtu : U32) (quoted_total_len quoted_ihl_bytes : U16) :
+    ∃ row', icmp.Conn.path_mtu bR bM eR eM row mtu quoted_total_len quoted_ihl_bytes = ok row' ∧
+      (row' = row ∨ ∃ reported : U32, (mtu ≠ 0#u32 → reported = mtu) ∧
+        PathMtuWrite row row' reported.val
+          (match row.ends.network with | .V4 _ _ => 20 | .V6 _ _ => 40)
+          (match row.agreed.stamps with | .Off => 0 | .On => 12)) := by
+  obtain ⟨after, run, unchanged | ⟨reported, chosen, _, write⟩⟩ :=
+    path_mtu_exact_with_floor bR bM eR eM row mtu quoted_total_len quoted_ihl_bytes
+  · exact ⟨after, run, Or.inl unchanged⟩
+  · exact ⟨after, run, Or.inr ⟨reported, chosen, write⟩⟩
+
+/-- The native path MTU writer preserves room for the largest supported
+Timestamp option when the row already has that room. -/
+theorem path_mtu_preserves_floor {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {row row' : conn.Conn B E} (mtu : U32) (quoted_total_len quoted_ihl_bytes : U16)
+    (h : icmp.Conn.path_mtu bR bM eR eM row mtu quoted_total_len quoted_ihl_bytes = ok row')
+    (floor : 12 < row.send_cold.path_mss.val) : 12 < row'.send_cold.path_mss.val := by
+  obtain ⟨after, run, outcome⟩ :=
+    path_mtu_exact_with_floor bR bM eR eM row mtu quoted_total_len quoted_ihl_bytes
+  rw [h] at run
+  obtain rfl := TcpLayerArrive.ok_inj run
+  rcases outcome with unchanged | ⟨reported, _, room, write⟩
+  · rwa [unchanged]
+  · obtain ⟨pmss, _, _, _, path, _, _, _, _, _, _, _, shape⟩ := write
+    rw [shape]
+    change 12 < pmss.val
+    rw [path]
+    omega
+
+#print axioms path_mtu_preserves_floor
 
 /-- A path-limit reduction caps SMSS while preserving the prior handshake and route observations. -/
 theorem smssCap_append_icmp_path_reduction {M : Type} (cfg : LocalConfig) (net : Network)
@@ -1924,6 +1970,48 @@ theorem hard_icmp_close_spec {B E : Type}
 
 #print axioms hard_icmp_close_spec
 
+/-- The native aborted SYN-SENT row with its buffers cleared. -/
+def synSentAbortedRow {B E : Type} (row : conn.Conn B E)
+    (reopen : conn.ReopenState) : conn.Conn B E :=
+  { row with
+    incarnation.state := .Closed
+    owes := false
+    incarnation.ack_owed := false
+    changed := true
+    incarnation.keep_alive_owed := .No
+    incarnation.cold_mask := row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)
+    incarnation.timers := conn.Timers.NONE
+    incarnation.send := { row.send with fin := .None }
+    send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize }
+    recv_buffer := { row.recv_buffer with start := 0#usize, len := 0#usize }
+    early := { row.early with len := 0#usize }
+    incarnation.keep_alive_at := seq.FAR
+    incarnation.user_timeout_at := seq.FAR
+    incarnation.tw_at_far := false
+    reopen := reopen }
+
+/-- Read the complete row written by a native SYN-SENT abort. -/
+theorem abort_syn_sent_exact {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (hst : row.state = .SynSent) (hrst : row.reset = .None) :
+    ∃ rs : conn.ReopenState, conn.ReopenState.NONE = rs ∧ rs.from_tw = false ∧
+      user.Conn.abort bR bM eR eM row = ok (.Ok (), synSentAbortedRow row rs) ∧
+      ((synSentAbortedRow row rs).cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
+  unfold user.Conn.abort user.Conn.abort_refusal
+  simp only [hst, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
+  have unchanged : ({ row with incarnation.state := .SynSent } : conn.Conn B E) = row := by
+    rw [← hst]
+  rw [unchanged]
+  obtain ⟨rs, closed, empty, run, shape, noDeferred, _, fromTw, _⟩ :=
+    TcpLayerTopTimersTickRow.close_row_spec bR bM eR eM row
+  refine ⟨rs, empty, fromTw, ?_, ?_⟩
+  · rw [run, bind_ok, shape, hrst]
+    unfold ring.Ring.clear assemble.Runs.clear
+    simp only [bind_ok, synSentAbortedRow, hrst]
+  · rw [shape] at noDeferred
+    exact noDeferred
+
 theorem abort_syn_sent_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -1964,20 +2052,12 @@ theorem abort_syn_sent_spec {B E : Type}
       row2.sacked = row.sacked ∧
       (row2.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
       row2.cold_mask = (row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)) := by
-  unfold user.Conn.abort user.Conn.abort_refusal
-  simp only [hst, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
-  have hrow_id : ({ row with incarnation.state := .SynSent } : conn.Conn B E) = row := by
-    rw [← hst]
-  rw [hrow_id]
-  obtain ⟨rs, closed, -, hcr, hclosed, hcm0, -, -, -⟩ :=
-    TcpLayerTopTimersTickRow.close_row_spec bR bM eR eM row
-  rw [hclosed] at hcm0
-  rw [hcr, bind_ok, hclosed, hrst]
-  unfold ring.Ring.clear assemble.Runs.clear
-  simp only [bind_ok]
-  exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+  obtain ⟨rs, _, _, run, noDeferred⟩ := abort_syn_sent_exact bR bM eR eM row hst hrst
+  exact ⟨synSentAbortedRow row rs, run, rfl, rfl, rfl, hrst, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    hcm0, rfl⟩
+    noDeferred, rfl⟩
+
+#print axioms abort_syn_sent_exact
 
 /-! ## `upsertReport` coalescing spec for `.icmp` -/
 
