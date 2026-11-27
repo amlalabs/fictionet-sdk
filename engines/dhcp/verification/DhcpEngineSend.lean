@@ -1276,7 +1276,7 @@ theorem client_random_must_spec
   have hxid : ∀ w : UInt32, ∃ s',
       Client.new_transaction asRef cl inst ent self w = ok s' ∧ u32Of s'.xid = xidOf w := by
     intro w
-    unfold Client.new_transaction Client.transaction_sequence
+    unfold Client.new_transaction Client.select_xid Client.transaction_sequence
     rw [hpol]
     simp only [bind_ok]
     obtain ⟨i1, hi1, -⟩ := u64_add_ok self.entropy_index 1#u64 (by scalar_tac)
@@ -1657,7 +1657,7 @@ theorem new_transaction_spec
   have h1 : (1#u64).val = 1 := rfl
   obtain ⟨i, hi_eq, hi_val⟩ := u64_add_ok self.entropy_index 1#u64 (by omega)
   have hi_nat : i.val = self.entropy_index.val + 1 := by omega
-  unfold Client.new_transaction
+  unfold Client.new_transaction Client.select_xid
   rw [transaction_sequence_spec, bind_ok]
   cases hp : self.config.transaction_identifiers with
   | Random =>

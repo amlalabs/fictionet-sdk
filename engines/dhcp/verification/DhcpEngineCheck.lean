@@ -280,7 +280,7 @@ theorem sampleAck_leaseFrom :
     Dhcp.LeaseFrom 1000 sampleAckMsg sampleSpecLease := by
   refine ⟨rfl, by decide +kernel, by decide +kernel, ?_,
     Dhcp.leaseTimers_of_ordered sampleAck_d51 sampleAck_d58 sampleAck_d59 (fun h => by cases h)
-      (by unfold Dhcp.LeaseTimesOk; decide)⟩
+      (by unfold Dhcp.LeaseTimesOk; decide), by decide +kernel⟩
   rw [sampleAck_d51]; rfl
 
 theorem sampleAck_leaseShould0 :
