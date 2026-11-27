@@ -893,7 +893,8 @@ theorem terminal_r1 (cls : Fin (2 ^ 16)) : TerminalAnswer q1 r1 cls := by
   subst hqn
   rcases hc with hc | hc
   · subst hc
-    exact ⟨wwwA, by simp, rfl, .question _ rfl, Or.inl rfl⟩
+    exact ⟨wwwA, by simp, rfl, .question _ rfl, Or.inl rfl,
+      Or.inr fun ⟨c, hcm, -, hct, -⟩ => by simp at hcm; subst hcm; cases hct⟩
   · simp at hc
 
 theorem negUpdate_l1 : NegativeCacheUpdate true 1000 [] q1 r1 [] :=
@@ -961,13 +962,15 @@ type and class is a completed answer in every class (RFC 1034 4.3.2). -/
 theorem terminal_of {q m : Message} {qn : Question} {a : RR} (hq : q.question = [qn])
     (ha : a ∈ m.answer) (hc : a.rclass = qn.qclass) (hn : a.name = qn.qname)
     (ht : qn.qtype.val = a.type.val) (hany : qn.qclass.val ≠ RRClass.any)
+    (hno : ∀ c ∈ m.answer, c.type.val ≠ RRType.cname)
     (cls : Fin (2 ^ 16)) : TerminalAnswer q m cls := by
   intro x hx hcls
   rw [hq, List.mem_singleton] at hx
   subst hx
   rcases hcls with hcls | hcls
   · subst hcls
-    exact ⟨a, ha, hc, .question _ (by rw [hn]; rfl), Or.inl ht⟩
+    exact ⟨a, ha, hc, .question _ (by rw [hn]; rfl), Or.inl ht,
+      Or.inr fun ⟨c, hcm, -, hct, -⟩ => hno c hcm hct⟩
   · exact absurd hcls hany
 
 /-- A negative cache kept as it was when the reply denies nothing. -/
@@ -1129,7 +1132,7 @@ theorem lookup_l3 : LookupOk requestor l3 := by
       subst hx
       exact absurd h.2.2.1 (by decide)
     · exact not_denies_of_terminal (by decide)
-        (terminal_of (qn := bigQ) (a := bigTxt) rfl (by simp) rfl rfl rfl (by decide))
+        (terminal_of (qn := bigQ) (a := bigTxt) rfl (by simp) rfl rfl rfl (by decide) (by decide))
 
 theorem ranked_r7 : r7.ranked = [(wwwA, .authAnswer)] := by
   simp [Message.ranked, AaCovers, Name.Equiv]
@@ -1212,7 +1215,7 @@ theorem lookup_l4 : LookupOk requestor l4 := by
   · intro i hi j q r h
     obtain ⟨-, -, rfl, rfl⟩ := ans h
     exact ⟨cacheUpdate_l4, negKeep (cur_n1 1020 (by decide)) (not_denies_of_terminal (by decide)
-      (terminal_of (qn := wwwQ) (a := wwwA) rfl (by simp) rfl rfl rfl (by decide)))⟩
+      (terminal_of (qn := wwwQ) (a := wwwA) rfl (by simp) rfl rfl rfl (by decide) (by decide)))⟩
 
 theorem lookup_l5 : LookupOk requestor l5 := by
   have ans : ∀ {i j q r}, ¬ l5.Answers true i j q r := by
@@ -1460,7 +1463,7 @@ theorem wildcard_r1 : ZoneWildcardRules zone 1 configured q1 r1 :=
   wildcard_of rfl (by decide) (by decide) (by decide) (by decide)
 
 theorem negSoa_r1 : NegativeSoaTtl zone configured q1 r1 := negSoa_of_not (by decide)
-  (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) c))
+  (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) (by decide) c))
 
 theorem aaOnly_r1 : AaOnlyForServedZones [(zone, 1)] r1 := aaOnly_of (by decide) (by decide)
 
@@ -1532,7 +1535,7 @@ theorem wildcard_full5 : ZoneWildcardRules zone 1 configured q5 full5 :=
   wildcard_of rfl (by decide) (by decide) (by decide) (by decide)
 
 theorem negSoa_full5 : NegativeSoaTtl zone configured q5 full5 := negSoa_of_not (by decide)
-  (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) c))
+  (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) (by decide) c))
 
 theorem aaOnly_full5 : AaOnlyForServedZones [(zone, 1)] full5 := aaOnly_of (by decide) (by decide)
 
@@ -1557,7 +1560,7 @@ theorem wildcard_r6 : ZoneWildcardRules zone 1 configured q6 r6 :=
   wildcard_of rfl (by decide) (by decide) (by decide) (by decide)
 
 theorem negSoa_r6 : NegativeSoaTtl zone configured q6 r6 := negSoa_of_not (by decide)
-  (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) c))
+  (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) (by decide) c))
 
 theorem aaOnly_r6 : AaOnlyForServedZones [(zone, 1)] r6 := aaOnly_of (by decide) (by decide)
 
@@ -1582,7 +1585,7 @@ theorem wildcard_r7 : ZoneWildcardRules zone 1 configured q7 r7 :=
   wildcard_of rfl (by decide) (by decide) (by decide) (by decide)
 
 theorem negSoa_r7 : NegativeSoaTtl zone configured q7 r7 := negSoa_of_not (by decide)
-  (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) c))
+  (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) (by decide) c))
 
 theorem aaOnly_r7 : AaOnlyForServedZones [(zone, 1)] r7 := aaOnly_of (by decide) (by decide)
 

@@ -547,7 +547,7 @@ theorem served_f2 : ServedOk responder f2 := by
       (zoneAnswer_of_no_cname rfl (by decide) (by decide) (by decide) (by decide))
       (wildcard_of rfl (by decide) (by decide) (by decide) (by decide))
       (negSoa_of_not (by decide)
-        (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) c)))
+        (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) (by decide) c)))
       (by decide)⟩
 
 /-- RFC 6891 6.2.6 and 6.1.1 for both hops: the forwarder's query and its
