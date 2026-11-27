@@ -220,8 +220,6 @@ theorem hostReads_proc_burst {rb : Usize} {key : Std.Array U8 32#usize}
     have hholds : Holds cs (toHostLog l) nm (.tcb inc.pair) := by
       unfold Holds recordAt
       rw [hcs, hlen, stateOf_live _ (current_last inc init) hend hph]
-    show ∃ w, Dispatch (held cs (toHostLog l)) (pairOf inc.pair x) x.arrival w ∧
-      Holds cs (toHostLog l) nm w ∧ ∀ l', w = .listen l' → ListenLogged x
     exact ⟨.tcb inc.pair, by rw [hpair]; exact hdispatch, hholds, fun _ h => by cases h⟩
   · -- the reactions meet the arrival rules anywhere
     intro y hy cs₀ P

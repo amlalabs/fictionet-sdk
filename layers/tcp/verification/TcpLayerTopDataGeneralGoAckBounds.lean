@@ -72,21 +72,21 @@ theorem send_seq_go {c c' : conn.Conn Bf Rn} {A wv : Nat}
     (hspan : c.send.max.val - c.send.una.val ≤ 1073741826)
     (hwnd : c.send.window.val ≤ 1073741824) (hmw : c.send.max_window.val ≤ 1073725440)
     (hsh : c.agreed.send_shift.val ≤ 14)
-    (hsmb : c.send.max.val ≤ textStart c + c.send.buffer.len.val +
+    (hsmb : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
       (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
     (hfinpos : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' →
-      (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send.buffer.len.val) ∧
-      (at'.val < c.send.una.val → c.send.buffer.len.val = 0))
+      (c.send.una.val ≤ at'.val → at'.val = textStart c + c.send_buffer.len.val) ∧
+      (at'.val < c.send.una.val → c.send_buffer.len.val = 0))
     (hA : A ≤ c.send.max.val) (hwv : wv < 65536)
     (hiss' : c'.send.iss = c.send.iss) (hmax' : c'.send.max = c.send.max)
     (hfin' : c'.send.fin = c.send.fin) (hag' : c'.agreed = c.agreed)
     (huna' : c'.send.una.val = if c.send.una.val < A then A else c.send.una.val)
     (hnxt' : c'.send.next.val =
       if c.send.una.val < A then max c.send.next.val A else c.send.next.val)
-    (hlen' : c'.send.buffer.len.val =
+    (hlen' : c'.send_buffer.len.val =
       if c.send.una.val < A then
-        c.send.buffer.len.val - min (min A (finAt c) - textStart c) c.send.buffer.len.val
-      else c.send.buffer.len.val)
+        c.send_buffer.len.val - min (min A (finAt c) - textStart c) c.send_buffer.len.val
+      else c.send_buffer.len.val)
     (hwnd' : c'.send.window = c.send.window ∨
       c'.send.window.val = wv * 2 ^ c.agreed.send_shift.val)
     (hmw' : c'.send.max_window.val = max c.send.max_window.val (wv * 2 ^ c.agreed.send_shift.val)) :
@@ -100,9 +100,9 @@ theorem send_seq_go {c c' : conn.Conn Bf Rn} {A wv : Nat}
       c'.send.max_window.val ≤ 1073725440 ∧
       c'.agreed.send_shift.val ≤ 14 ∧
       (∀ at' : U64, c'.send.fin = conn.Fin.Sent at' →
-        (c'.send.una.val ≤ at'.val → at'.val = textStart c' + c'.send.buffer.len.val) ∧
-        (at'.val < c'.send.una.val → c'.send.buffer.len.val = 0))) ∧
-    c'.send.max.val ≤ textStart c' + c'.send.buffer.len.val +
+        (c'.send.una.val ≤ at'.val → at'.val = textStart c' + c'.send_buffer.len.val) ∧
+        (at'.val < c'.send.una.val → c'.send_buffer.len.val = 0))) ∧
+    c'.send.max.val ≤ textStart c' + c'.send_buffer.len.val +
       (match c'.send.fin with
        | .Sent at' => if c'.send.una.val ≤ at'.val then 1 else 0 | _ => 0) := by
   have hpow : 2 ^ c.agreed.send_shift.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by omega) hsh
@@ -203,13 +203,13 @@ theorem syn_unacked_no_text_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.
     (hfin_iss : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → c.send.iss.val < at'.val)
     (hiss' : c'.send.iss = c.send.iss)
     (huna' : c'.send.una.val = if c.send.una.val < A then A else c.send.una.val)
-    (hlen' : c'.send.buffer.len.val =
+    (hlen' : c'.send_buffer.len.val =
       if c.send.una.val < A then
-        c.send.buffer.len.val - min (min A (finAt c) - textStart c) c.send.buffer.len.val
-      else c.send.buffer.len.val)
+        c.send_buffer.len.val - min (min A (finAt c) - textStart c) c.send_buffer.len.val
+      else c.send_buffer.len.val)
     (hstate' : ¬ FinAcked c c'.send.una.val → c'.state = c.state) :
     HasFourTuple c'.state → c'.send.una = c'.send.iss →
-      c'.state = .FinWait1 → c'.send.buffer.len = 0#usize := by
+      c'.state = .FinWait1 → c'.send_buffer.len = 0#usize := by
   intro _ h hfw
   have hv : c'.send.una.val = c'.send.iss.val := by rw [h]
   rw [huna', hiss'] at hv
