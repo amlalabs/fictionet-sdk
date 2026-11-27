@@ -2444,7 +2444,9 @@ def PendingFinReceiveBytes (lwB : PoolProofs.Lawful iR iM)
       else UInt8.ofNat (bytes.val.getD (seg.at.val + (q - position.val)) 0#u8).val) ∧
   (∀ q, inBoard remaining q →
     ringByteAt lwB final.recv_buffer (final.recv_buffer.len.val + (q - final.recv.next.val)) =
-      ringByteAt lwB c.recv_buffer (c.recv_buffer.len.val + (q - c.recv.next.val)))
+      ringByteAt lwB c.recv_buffer (c.recv_buffer.len.val + (q - c.recv.next.val))) ∧
+  (lwB.view final.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+  (lwE.view final.early.rows).length = (lwE.view c.early.rows).length
 
 private theorem keptFin_no_text_at_join {start joined position text edge room finish : Nat}
     (inOrder : position ≤ start) (progress : start ≤ joined) (beforeFin : joined < finish)
@@ -2707,13 +2709,13 @@ theorem take_text_inorder_kept_established_frame (lwB : PoolProofs.Lawful iR iM)
               have nextValue : newNext.val = c.recv.next.val + capped.val :=
                 newNextValue.trans (congrArg (c.recv.next.val + ·) wide)
               have scanHigh : newNext.val ≤ high := by dsimp only [high]; omega
-              obtain ⟨actual, rest, reads, _, _, upper', remainingRuns, coversRun, gap, maps⟩ :=
+              obtain ⟨actual, rest, reads, earlyCapacity, _, upper', remainingRuns, coversRun, gap, maps⟩ :=
                 TcpLayerTopDataRunsMem.assemble_runs_reached_mem_spec lwE c.early newNext
                   c.recv.next.val high runs scanHigh
               rw [scanned] at reads
               obtain ⟨readNext, readRuns⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj reads)
               rw [← readNext] at upper' coversRun gap maps
-              rw [← readRuns] at maps
+              rw [← readRuns] at maps earlyCapacity
               rw [← readNext, ← readRuns] at remainingRuns
               have remaining : TcpLayerSackInv.RunsInv lwE beforeFin.early beforeFin.recv.next.val c.recv.edge.val :=
                 ⟨remainingRuns.len_le, remainingRuns.apart, fun r member =>
@@ -2742,7 +2744,13 @@ theorem take_text_inorder_kept_established_frame (lwB : PoolProofs.Lawful iR iM)
                 exact (Nat.min_le_left _ _).trans ((Nat.min_le_left _ _).trans (Nat.min_le_right _ _))
               have textSize : text.length = capped.val := by
                 rw [sliceLen, toValue, Nat.add_sub_cancel_left]
-              refine ⟨le, savedEdge, savedIrs, len, joinedWf, remaining, ?_, gap, ?_, maps, ?_, ?_, ?_⟩
+              have capacity : (lwB.view beforeFin.recv_buffer.storage).length =
+                  (lwB.view c.recv_buffer.storage).length := by
+                change beforeFin.recv_buffer.storage = extended.storage at joinedStorage
+                rw [joinedStorage, extendStorage]
+                exact writtenCapacity
+              refine ⟨le, savedEdge, savedIrs, len, joinedWf, remaining, ?_, gap, ?_, maps, ?_, ?_, ?_,
+                capacity, earlyCapacity⟩
               · intro q lower upper
                 by_cases copied : q < newNext.val
                 · rw [nextValue] at copied
