@@ -36,6 +36,26 @@ namespace TcpLayerTopDataGeneralProcHost
 
 open TcpLayerArrive (ok_inj)
 
+/-- Two logs that follow the same earlier logs start the same way when one is
+reopened: only `nextStart` can make a log reopened. -/
+private theorem linked_last_reopened {M : Type} :
+    ∀ (before : Option (Conn M)) (xs : List (Conn M)) (a b : Conn M),
+      Linked before (xs ++ [a]) → Linked before (xs ++ [b]) → xs ≠ [] →
+      b.start = .reopened → a.start = .reopened
+  | _, [], _, _, _, _, hne, _ => absurd rfl hne
+  | bf, [c], a, b, ha, hb, _, hs => by
+    have ha' : Follows bf c a := ha.1
+    have hb' : Follows bf c b := hb.1
+    rcases ha'.2.1 with h | ⟨hl, hf⟩
+    · rcases hb'.2.1 with h' | ⟨_, hf'⟩
+      · rw [h, ← h', hs]
+      · rw [hs] at hf'; cases hf'
+    · rcases hb'.2.1 with h' | ⟨_, hf'⟩
+      · rw [← h', hs] at hl; cases hl
+      · rw [hs] at hf'; cases hf'
+  | bf, c :: d :: t, a, b, ha, hb, _, hs =>
+    linked_last_reopened (some c) (d :: t) a b ha.2 hb.2 (by simp) hs
+
 /-- A live row's last log matches it (`RowsInv.slot_wf`). -/
 theorem activeRowInc_old {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -439,7 +459,25 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
       rcases hinc0 with hp | rfl
       · exact hRows.reopen_no_syn_data _ hnm_l inc0 (by rw [hcs_nm]; exact List.mem_append_left _ hp)
           y m0 hcar
-      · exact hRows.reopen_no_syn_data _ hnm_l inc hinc_mem y m0 (by rw [← hcarried']; exact hcar)
+      · have hstart : inc.start = .reopened := by
+          have hrA := hR.1 _ hnm_l
+          have hrB := hR'.1 _ hnm0
+          rw [hcs_nm] at hrA
+          rw [hcs'_nm] at hrB
+          by_cases hinit : init = []
+          · subst hinit
+            obtain ⟨c, r0, hc, hcs, -⟩ := hrB.1
+            simp only [List.nil_append, List.cons.injEq] at hc
+            rw [← hc.1] at hcs
+            rw [hcs] at hcar
+            cases hcar.1
+          · have ha := hrA.2.1
+            have hb := hrB.2.1
+            simp only [List.map_append, List.map_cons, List.map_nil] at ha hb
+            exact linked_last_reopened none (init.map Inc.toConn) inc.toConn inc0.toConn ha hb
+              (by simpa using hinit) hcar.1
+        exact hRows.reopen_no_syn_data _ hnm_l inc hinc_mem y m0
+          ⟨hstart, by rw [← hcarried']; exact hcar.2⟩
     · rw [hcs'_other nm0 heq] at hinc0
       exact hRows.reopen_no_syn_data _ hnm_l inc0 hinc0 y m0 hcar
   have currentNoListen : nextStart inc'.toConn ≠ .listen := by

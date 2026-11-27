@@ -176,7 +176,7 @@ theorem incFacts_listenAfter
   refine ⟨fun y m0 hcar => ?_, fun _ => ?_, fun _ => ?_⟩
   · have hmem : Entry.received y m0 ∈ entries (listenCarried inc.agreed inc.log) := by
       have hc : (listenAfter inc).carried = listenCarried inc.agreed inc.log := rfl
-      obtain ⟨initial, split⟩ := List.getLast?_eq_some_iff.mp hcar
+      obtain ⟨initial, split⟩ := List.getLast?_eq_some_iff.mp hcar.2
       rw [← hc, split, TcpLayerTopDataRfc.entries_append]
       simp [entries]
     exact (hall _ hmem).elim
