@@ -395,9 +395,10 @@ theorem advance_spec (s : ArrayLink) (now : U64) :
   unfold fictionet_layer_link.Link.advance
   split <;> rfl
 
-/-- The IPv4 failure scan leaves an empty neighbour arena unchanged. -/
-theorem fail_due_arp_empty (s : ArrayLink) (t : U64)
-    (empty : ∀ n ∈ s.neighbours.val, n.kept = .Empty) :
+/-- The ARP scan preserves pending work when the notice queue is full or no row is due. -/
+theorem fail_due_arp_stalled (s : ArrayLink) (t : U64)
+    (blocked : s.owed_up_len.val = 16 ∨ ∀ n ∈ s.neighbours.val,
+      ¬ (n.kept = .Unresolved ∧ n.sent = ARP_ATTEMPTS ∧ spaced n.asked t = ok true)) :
     fictionet_layer_link.Link.fail_due_arp Mem s t = ok s := by
   have length : fictionet_layer_link.Link.neighbours_len Mem s = ok 8#usize := by
     unfold fictionet_layer_link.Link.neighbours_len
@@ -424,13 +425,46 @@ theorem fail_due_arp_empty (s : ArrayLink) (t : U64)
         rw [item]
         simp only [Array.val_to_slice]
         exact List.getElem_mem _
-      rw [read, Std.bind_ok, empty n member]
-      simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
       obtain ⟨next, add, nextVal⟩ := LinkStationSend.ok_of_spec
         (Usize.add_spec (x := index) (y := 1#usize) (by scalar_tac))
-      rw [add, Std.bind_ok]
-      exact ih next (by scalar_tac)
+      have tail := ih next (by scalar_tac)
+      rw [read, Std.bind_ok]
+      cases kept : n.kept with
+      | Empty | Resolved => simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, add, tail]
+      | Unresolved =>
+        by_cases attempts : n.sent = ARP_ATTEMPTS
+        · have elapsed : spaced n.asked t = ok
+              (match n.asked with
+                | .Never => true
+                | .At since => decide (since.val + RETRY_MS.val ≤ t.val)) := by
+            unfold spaced
+            exact when_elapsed_spec _ _ _
+          cases due : (match n.asked with
+              | .Never => true
+              | .At since => decide (since.val + RETRY_MS.val ≤ t.val)) with
+          | false =>
+            rw [due] at elapsed
+            simp only [Std.bind_ok, attempts, elapsed, Bool.false_eq_true, ↓reduceIte, add, tail]
+          | true =>
+            rw [due] at elapsed
+            have full := blocked.resolve_right (fun noDue => noDue n member ⟨kept, attempts, elapsed⟩)
+            have refuse : fictionet_layer_link.Link.owe_up Mem s (.Unreachable4 n.address) =
+                ok (false, s) := by
+              unfold fictionet_layer_link.Link.owe_up
+              have room : ¬ (s.owed_up_len < OWED_UP) := by
+                have cap : OWED_UP.val = 16 := by simp [OWED_UP]
+                scalar_tac
+              rw [ite_eq_right room]
+            simp only [Std.bind_ok, attempts, elapsed, ↓reduceIte, refuse, Bool.false_eq_true, add]
+            change (ok s >>= fun state => fictionet_layer_link.Link.fail_due_arp_loop Mem state t next) = _
+            simp only [Bind.bind, Std.bind_ok, tail]
+        · simp only [Std.bind_ok, attempts, ↓reduceIte, add, tail]
   exact scan 8 0#usize rfl
+
+theorem fail_due_arp_empty (s : ArrayLink) (t : U64)
+    (empty : ∀ n ∈ s.neighbours.val, n.kept = .Empty) :
+    fictionet_layer_link.Link.fail_due_arp Mem s t = ok s :=
+  fail_due_arp_stalled s t (Or.inr (fun n member due => by rw [empty n member] at due; cases due.1))
 
 private theorem failed4_loop_read (neighbours : Slice Neighbour) (now : U64) (address : U32) :
     ∀ (fuel : Nat) (index : Usize), neighbours.length - index.val = fuel →
