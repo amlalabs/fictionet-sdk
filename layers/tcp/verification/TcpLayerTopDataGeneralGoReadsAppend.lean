@@ -187,6 +187,16 @@ theorem hostReads_append_live {Secret : Type}
       exact current_key_extendOwn c (xs.map Tagged.ev) pre _
         (by have := subLog_take_length_le n L i; omega)
     · rw [hcs'ne n hn]
+  have htsAt : ∀ i n, tsForNewAt cs' (L.take i) n = tsForNewAt cs (L.take i) n := by
+    intro i n
+    have read (cs₀ : Nat → List (Inc Message)) :
+        tsForNewAt cs₀ (L.take i) n =
+          (((current (cs₀ n) (subLog n (L.take i)).length).map TcpLayerTopRecoverable.key).map
+            (fun k => timestampOfferNow k.1 (entries k.2.2))).getD false := by
+      unfold tsForNewAt
+      generalize current (cs₀ n) (subLog n (L.take i)).length = cur
+      cases cur <;> rfl
+    rw [read cs', read cs, hcurr i n]
   -- the record holds `c.pair` before the events, and after each of them
   have hold_nm : ∀ aw, stateOf (pre ++ [c]) (total pre + c.own.length) aw = ⟨[c.pair], []⟩ := by
     intro aw
@@ -319,7 +329,7 @@ theorem hostReads_append_live {Secret : Type}
       intro i e he
       by_cases hi : i < L.length
       · rw [List.getElem?_append_left hi] at he
-        rw [List.take_append_of_le_length (Nat.le_of_lt hi), evOk_congr (hrecAt i) e]
+        rw [List.take_append_of_le_length (Nat.le_of_lt hi), evOk_congr (hrecAt i) (htsAt i) (hcurr i) e]
         exact hev i e he
       · rw [List.getElem?_append_right (by omega), List.getElem?_map] at he
         cases hj : xs[i - L.length]? with
@@ -332,7 +342,10 @@ theorem hostReads_append_live {Secret : Type}
           · have hil : i = L.length := by omega
             have htk : (L ++ xs.map (HostEv.conn nm)).take i = L := by
               rw [hil, List.take_append_of_le_length (le_refl _), List.take_length]
-            rw [htk, evOk_congr hrecL]
+            have htsL (n : Nat) := htsAt L.length n
+            have hcurrL (n : Nat) := hcurr L.length n
+            simp only [List.take_length] at htsL hcurrL
+            rw [htk, evOk_congr hrecL htsL hcurrL]
             refine hev0 x ?_
             rw [hj0] at hj
             rw [List.head?_eq_getElem?]; exact hj
