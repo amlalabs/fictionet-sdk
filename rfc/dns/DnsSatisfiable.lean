@@ -204,27 +204,27 @@ def n1 : NegativeEntry := ⟨nxN, 1, .nameError, soaSent, [], [], 1010, 1310⟩
 def l1 : Lookup :=
   ⟨wwwQ, [.sent 1000 .udp (client 40000) server (b q1),
       .received 1000 .udp server (client 40000) (b r1)],
-    some 1, some (.data [wwwA]), 1000, ([], [e1]), ([], [])⟩
+    some 1, some (.data [wwwA]), 1000, ([], [e1]), ([], []), 0, [], none, 0, false⟩
 def l2 : Lookup :=
   ⟨nxQ, [.sent 1010 .udp (client 40001) server (b q2),
       .received 1010 .udp server (client 40001) (b r2)],
-    some 1, some .nameError, 1010, ([e1], [e1]), ([], [n1])⟩
+    some 1, some .nameError, 1010, ([e1], [e1]), ([], [n1]), 0, [], none, 0, false⟩
 def l3 : Lookup :=
   ⟨bigQ, [.sent 1020 .udp (client 40002) server (b q5),
       .received 1020 .udp server (client 40002) (b r5),
       .sent 1020 (.tcp 1) (client 40100) server (b q6),
       .received 1020 (.tcp 1) server (client 40100) (b r6)],
-    some 3, some (.data [bigTxt]), 1020, ([e1], [e1]), ([n1], [n1])⟩
+    some 3, some (.data [bigTxt]), 1020, ([e1], [e1]), ([n1], [n1]), 0, [], none, 0, false⟩
 def l4 : Lookup :=
   ⟨wwwQ, [.sent 1020 (.tcp 1) (client 40100) server (b q7),
       .received 1020 (.tcp 1) server (client 40100) (b r7)],
-    some 1, some (.data [wwwA]), 1020, ([e1], [e1]), ([n1], [n1])⟩
+    some 1, some (.data [wwwA]), 1020, ([e1], [e1]), ([n1], [n1]), 0, [], none, 0, false⟩
 def l5 : Lookup :=
   ⟨wwwQ, [.sent 1000 .udp (client 40003) server2 (b q9),
       .sent 8500 .udp (client 40003) server2 (b q9),
       .sent 23500 .udp (client 40003) server2 (b q9),
       .sent 53500 .udp (client 40003) server2 (b q9)],
-    none, some .temporaryFailure, 1030, ([e1], [e1]), ([n1], [n1])⟩
+    none, some .temporaryFailure, 1030, ([e1], [e1]), ([n1], [n1]), 0, [], none, 0, false⟩
 
 /-- The second server, deemed dead after 120 s without a reply (RFC 2308
 7.2), held for five minutes against the query tuple. -/
@@ -715,6 +715,55 @@ theorem sendsTo_le (l : Lookup) (on : Transport) (dst : Endpoint) (qn : Question
       · exact Nat.le_succ_of_le ih
     | received => simpa [List.filter_cons, Event.isSent] using ih
 
+theorem sendsTcp_le (l : Lookup) (dst : Endpoint) (qn : Question) :
+    l.sendsTcp dst qn ≤ l.transmissions := by
+  unfold Lookup.sendsTcp Lookup.transmissions
+  generalize l.log = es
+  induction es with
+  | nil => exact Nat.le_refl _
+  | cons e es ih =>
+    cases e with
+    | sent t on' src dst' b' =>
+      cases on' with
+      | udp => simpa [List.filter_cons, Event.isSent] using Nat.le_succ_of_le ih
+      | tcp c =>
+        simp only [List.filter_cons, Event.isSent, ↓reduceIte]
+        split
+        · exact Nat.succ_le_succ ih
+        · exact Nat.le_succ_of_le ih
+    | received => simpa [List.filter_cons, Event.isSent] using ih
+
+/-- A query the log names is a transmission in the log. -/
+theorem queryAt_mem {l : Lookup} {j : Nat} {on : Transport} {qs qd : Endpoint} {q : Message}
+    (h : l.queryAt j = some (on, qs, qd, q)) : ∃ t b, Event.sent t on qs qd b ∈ l.log := by
+  unfold Lookup.queryAt at h
+  split at h
+  · rename_i t on' src dst b hj
+    split at h
+    · cases h
+      exact ⟨t, b, List.mem_of_getElem? hj⟩
+    · cases h
+  · cases h
+
+/-- A lookup with work left, fewer transmissions than one server may get, no
+deadline, no server list, no EDNS requirement and no TCP transmission has no
+reason to end with a soft error. -/
+theorem softError_none {p : Requestor} {l : Lookup}
+    (hw : l.transmissions + l.otherWork < p.limits.work)
+    (hr : l.transmissions < 1 + p.limits.retries) (hd : l.deadline = none)
+    (hs : l.servers = []) (he : l.ednsRequired = false)
+    (htcp : ∀ t c src dst b, Event.sent t (.tcp c) src dst b ∉ l.log) :
+    ¬ l.SoftErrorAllowed p := by
+  rintro (h | ⟨dst, h | h⟩ | ⟨t, h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨i, j, q, r, c, qs, qd, -, -, h⟩)
+  · omega
+  · have := sendsTo_le l .udp dst l.question; omega
+  · have := sendsTcp_le l dst l.question; omega
+  · rw [hd] at h; cases h
+  · exact h hs
+  · rw [he] at h; cases h
+  · obtain ⟨t, b, hm⟩ := queryAt_mem h
+    exact htcp _ _ _ _ _ hm
+
 theorem requestor_timing_and_ports :
     MinIntervalOk requestor.rate requestor.minInterval ∧
     TimeoutOk requestor.minInterval requestor.noHistoryRtt (requestor.backoff 0) ∧
@@ -1150,7 +1199,7 @@ theorem lookup_l5 : LookupOk requestor l5 := by
   refine ⟨?_, by simp [l5, Event.time], hmin, hto, hbo, ?_, hexcl, hunp,
     fun i h => (by cases h), fun i j q r h => absurd h ans, by decide,
     fun _ _ _ => Nat.le_trans (sendsTo_le _ _ _ _) (by decide), Or.inl (by decide),
-    fun _ _ => ⟨rfl, Or.inr ⟨.udp, server2, hsends5⟩⟩,
+    fun _ _ => ⟨rfl, Or.inr (Or.inl ⟨server2, Or.inl hsends5⟩)⟩,
     fun _ _ _ _ hi => (by cases hi), ?_,
     fun i h => (by cases h), fun _ => ⟨rfl, rfl⟩, fun h => (by cases h)⟩
   · intro i t on src dst bs h

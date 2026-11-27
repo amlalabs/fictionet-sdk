@@ -233,7 +233,8 @@ def PrefixOk (p : Requestor) (l : Lookup) : Prop :=
   UnpredictableQueryIdentity p.unavailablePort p.idPortWeight ∧
   l.used = none ∧ l.result = none ∧ l.cache.2 = l.cache.1 ∧
   l.negative.2 = l.negative.1 ∧ (p.caching = false → l.cache.1 = [] ∧ l.negative.1 = []) ∧
-  l.transmissions ≤ p.limits.work ∧ (∀ on dst qn, l.sendsTo on dst qn ≤ 1 + p.limits.retries) ∧
+  l.transmissions + l.otherWork ≤ p.limits.work ∧
+  (∀ on dst qn, l.sendsTo on dst qn ≤ 1 + p.limits.retries) ∧
   (∀ i j q r on qs qd n, l.Answers p.opq i j q r → r.header.tc = true →
     l.queryAt j = some (on, qs, qd, q) → l.requeryLimit i = some n →
     channelLimit on q < n ∨ channelLimit on q = tcpMessageLimit)
@@ -276,10 +277,8 @@ is still owed a larger query (unless work is exhausted) and any started lookup
 has exhausted its work or its retries to some server (RFC 1035 7.1, RFC 1123
 6.1.3.3). -/
 theorem finish_ok {p : Requestor} {l : Lookup} (h : PrefixOk p l)
-    (hp : ¬ Pending p l ∨ l.transmissions = p.limits.work)
-    (hret : 0 < l.transmissions →
-      l.transmissions = p.limits.work ∨
-      ∃ on dst, l.sendsTo on dst l.question = 1 + p.limits.retries) :
+    (hp : ¬ Pending p l ∨ l.SoftErrorAllowed p)
+    (hret : 0 < l.transmissions → l.SoftErrorAllowed p) :
     LookupOk p (finish l) := by
   obtain ⟨hs, hpw, hmin, hto, hbo, hudp, hexcl, hunp, hu, -, hc, hn, hcach, hw, hr, htc⟩ := h
   refine ⟨hs, hpw, hmin, hto, hbo, hudp, hexcl, hunp,
@@ -307,7 +306,7 @@ theorem finish_ok {p : Requestor} {l : Lookup} (h : PrefixOk p l)
         · simp only [tcpMessageLimit] at h
           omega
     · right
-      exact ⟨hp, by simp [finish, hu], rfl⟩
+      exact ⟨by simp [finish, hu], rfl, hp⟩
   · intro res hres
     simp only [finish, Option.some.injEq] at hres
     subst hres
@@ -505,7 +504,7 @@ every rule of `PrefixOk`. -/
 theorem step_tcp_ok {p : Requestor} {l : Lookup} (h : PrefixOk p l)
     {j t0 : Nat} {on0 : Transport} {qs qd : Endpoint} {bj : Bytes}
     (hj : l.log[j]? = some (Event.sent t0 on0 qs qd bj))
-    (hw : l.transmissions < p.limits.work) :
+    (hw : l.transmissions + l.otherWork < p.limits.work) :
     ∃ e, e.isSent = true ∧ PrefixOk p (push l e) := by
   obtain ⟨hs, hpw, hmin, hto, hbo, hudp, hexcl, hunp, hu, hres, hc, hn, hcach, -, hr, htc⟩ := h
   obtain ⟨q', he, hqs, hqq, hqa, hqp, hnu, -, -⟩ := hs j t0 on0 qs qd bj hj
@@ -533,8 +532,9 @@ theorem step_tcp_ok {p : Requestor} {l : Lookup} (h : PrefixOk p l)
     have hl := udpSendsAt_lt hi2
     rw [← udpSendsAt_push_tcp l (maxTime l) c qs dst qd bj] at hi1 hi2
     exact hno i1 i2 hi1 hi2 (repliedBetween_push rfl hl hr)
-  · rw [transmissions_push rfl]
-    exact hw
+  · show (push l e).transmissions + l.otherWork ≤ p.limits.work
+    rw [transmissions_push rfl]
+    omega
   · intro on' dst qn
     dsimp only [e]
     by_cases hcd : Transport.tcp c = on' ∧ qd = dst
@@ -576,9 +576,9 @@ error (when no truncated reply is owed a larger query and retries or work are
 exhausted), or send another query that keeps every rule. -/
 theorem never_stuck {p : Requestor} {l : Lookup} (h : PrefixOk p l) :
     LookupOk p (finish l) ∨ ∃ e, e.isSent = true ∧ PrefixOk p (push l e) := by
-  by_cases hw : l.transmissions = p.limits.work
-  · exact Or.inl (finish_ok h (Or.inr hw) (fun _ => Or.inl hw))
-  · have hlt : l.transmissions < p.limits.work :=
+  by_cases hw : l.transmissions + l.otherWork = p.limits.work
+  · exact Or.inl (finish_ok h (Or.inr (Or.inl hw)) (fun _ => Or.inl hw))
+  · have hlt : l.transmissions + l.otherWork < p.limits.work :=
       Nat.lt_of_le_of_ne h.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hw
     by_cases hpos : 0 < l.transmissions
     · obtain ⟨j, t0, on0, qs, qd, bj, hj⟩ := exists_sent_of_pos hpos
@@ -599,21 +599,23 @@ ends every request): every lookup in progress ends, keeping every rule,
 after at most as many more transmissions as its work limit leaves. -/
 theorem terminates {p : Requestor} {l : Lookup} (h : PrefixOk p l) :
     ∃ extra : List Event, (∀ e ∈ extra, e.isSent = true) ∧
-      extra.length ≤ p.limits.work - l.transmissions ∧
+      extra.length ≤ p.limits.work - (l.transmissions + l.otherWork) ∧
       LookupOk p (finish { l with log := l.log ++ extra }) := by
-  generalize hk : p.limits.work - l.transmissions = k
+  generalize hk : p.limits.work - (l.transmissions + l.otherWork) = k
   induction k generalizing l with
   | zero =>
     rcases never_stuck h with hf | ⟨e, hs, hp⟩
     · exact ⟨[], by simp, by simp, by simpa using hf⟩
     · have := hp.2.2.2.2.2.2.2.2.2.2.2.2.2.1
       rw [transmissions_push hs] at this
+      have ho : (push l e).otherWork = l.otherWork := rfl
       omega
   | succ k ih =>
     rcases never_stuck h with hf | ⟨e, hs, hp⟩
     · exact ⟨[], by simp, by simp, by simpa using hf⟩
-    · have hk' : p.limits.work - (push l e).transmissions = k := by
+    · have hk' : p.limits.work - ((push l e).transmissions + (push l e).otherWork) = k := by
         rw [transmissions_push hs]
+        show p.limits.work - (l.transmissions + 1 + l.otherWork) = k
         omega
       obtain ⟨extra, hall, hlen, hok⟩ := ih hp hk'
       refine ⟨e :: extra, ?_, by simp; omega, ?_⟩
@@ -628,14 +630,15 @@ theorem terminates {p : Requestor} {l : Lookup} (h : PrefixOk p l) :
 open Satisfiable in
 /-- The lookup to the dead server after its first transmission. -/
 def deadPrefix : Lookup :=
-  ⟨wwwQ, [.sent 1000 .udp (client 40003) server2 (b q9)], none, none, 1030, ([e1], [e1]), ([n1], [n1])⟩
+  ⟨wwwQ, [.sent 1000 .udp (client 40003) server2 (b q9)], none, none, 1030, ([e1], [e1]), ([n1], [n1]),
+    0, [], none, 0, false⟩
 
 open Satisfiable in
 /-- The `big.ex.` lookup just after the truncated UDP reply. -/
 def tcPrefix : Lookup :=
   ⟨bigQ, [.sent 1020 .udp (client 40002) server (b q5),
       .received 1020 .udp server (client 40002) (b r5)],
-    none, none, 1020, ([e1], [e1]), ([n1], [n1])⟩
+    none, none, 1020, ([e1], [e1]), ([n1], [n1]), 0, [], none, 0, false⟩
 
 open Satisfiable in
 theorem deadPrefix_ok : PrefixOk requestor deadPrefix := by
