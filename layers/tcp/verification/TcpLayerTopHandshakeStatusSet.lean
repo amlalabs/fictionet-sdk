@@ -2218,7 +2218,7 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
               omega
             obtain ⟨hot, hecn⟩ := hstep.syn_opts_ok
               ((TcpLayerUser.connSynOfferUnsettled_iff _).mpr (.inl ⟨hss, sent⟩))
-            rw [hpres.agreed, hot, hecn]
+            rw [hpres.agreed, hot, hecn, hpres.recv_buffer]
             exact hrm.syn_sent_syns (hst_eq ▸ hss) s0 (by rwa [← hinc'_proto])
         syn_recv_passive := fun hsr => by
           rw [hinc'_proto, hpres.opened, hpres.reopen]
@@ -3377,7 +3377,7 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
               omega
             obtain ⟨hot, hecn⟩ := hwf.syn_opts_ok
               ((TcpLayerUser.connSynOfferUnsettled_iff _).mpr (.inl ⟨hss, sent⟩))
-            rw [hpres.agreed, hot, hecn]
+            rw [hpres.agreed, hot, hecn, hpres.recv_buffer]
             exact hm0.syn_sent_syns (hst_eq ▸ hss) s0 hs0
         syn_recv_passive := fun hsr => by
           rw [hpres.opened, hpres.reopen]; exact hm0.syn_recv_passive (hst_eq ▸ hsr)

@@ -152,7 +152,7 @@ def Fld.rowReads : Fld → List Part
   | .phase_eq => [.state, .sendIss, .sendMax]
   | .listening_eq | .syn_recv_not_resumed | .live_sync | .state_sync => [.state]
   | .listen_sync => [.state, .bound, .ends]
-  | .syn_sent_syns => [.state, .agreed, .offerTs, .ecnEnabled]
+  | .syn_sent_syns => [.state, .agreed, .offerTs, .ecnEnabled, .recvBuffer]
   | .syn_recv_passive => [.state, .opened, .reopenFromTw]
   | .syn_recv_reopened => [.state, .reopenFromTw]
   | .syn_recv_listen_carried => [.state, .opened, .reopenFromTw, .bound, .ends]

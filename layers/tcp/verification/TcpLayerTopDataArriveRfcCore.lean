@@ -1180,7 +1180,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
       listen_sync := fun hs => absurd (hstate ▸ hs) hnot_lis
       syn_sent_syns := fun hss => by
         unfold TcpLayerUser.connSynTimestampOffer
-        rw [hproto_eq, ourSyns_snoc_received, hagreed, hscold, hoffer_ts, hecn_en]
+        rw [hproto_eq, ourSyns_snoc_received, hagreed, hscold, hoffer_ts, hecn_en, hrecvBuf]
         exact hm.syn_sent_syns (hstate ▸ hss)
       syn_recv_passive := fun hsr => by
         rw [hproto_eq, passiveOpen_snoc_rx, hopened, hreopen]
