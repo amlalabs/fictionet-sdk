@@ -257,4 +257,175 @@ theorem emit_len (w w' : dns_message.WriteMessage) (out out' : Slice U8) (n : Us
   simp only [Aeneas.Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at h
   rw [← h.2.2]; exact hl
 
+/-! ## A copy reported complete wrote the whole piece -/
+
+theorem copy_part_complete (part out : Slice U8) (written tk : Usize) (out1 : Slice U8)
+    (hw : written.val ≤ out.length)
+    (h : dns_message.copy_part part 0#usize out written = ok ((tk, true), out1)) :
+    written.val + part.length ≤ out.length := by
+  unfold dns_message.copy_part at h
+  obtain ⟨i1, hi1, h⟩ := DnsNameRun.bind_ok_inv h
+  obtain ⟨i3, hi3, h⟩ := DnsNameRun.bind_ok_inv h
+  obtain ⟨t, ht, h⟩ := DnsNameRun.bind_ok_inv h
+  obtain ⟨en, hen, h⟩ := DnsNameRun.bind_ok_inv h
+  obtain ⟨oe, -, h⟩ := DnsNameRun.bind_ok_inv h
+  obtain ⟨o, -, h⟩ := DnsNameRun.bind_ok_inv h
+  obtain ⟨⟨o1, back⟩, -, h⟩ := DnsNameRun.bind_ok_inv h
+  obtain ⟨out2, -, h⟩ := DnsNameRun.bind_ok_inv h
+  simp only [lift, ok.injEq] at hi1 hi3 ht hen
+  subst hi1 hi3 ht hen
+  simp only [ok.injEq, Prod.mk.injEq] at h
+  obtain ⟨⟨-, hc⟩, -⟩ := h
+  have hc0 : Slice.len part ≤
+      core.num.Usize.saturating_add 0#usize (core.cmp.impls.OrdUsize.min
+        (core.num.Usize.saturating_sub (Slice.len part) 0#usize)
+        (core.num.Usize.saturating_sub (Slice.len out) written)) := by
+    simpa using hc
+  have hc' := (UScalar.le_equiv _ _).mp hc0
+  rw [sat_val, DnsRData.ord_usize_min_val, sat_sub_eq, sat_sub_eq, Slice.len_val, Slice.len_val] at hc'
+  simp only [Slice.length]
+  have h0 : (0#usize : Usize).val = 0 := rfl
+  rw [h0] at hc'
+  have : out.val.length ≤ Usize.max := by scalar_tac
+  simp only [Slice.length] at *
+  omega
+
+theorem copy_fixed_complete {N : Usize} (part : Std.Array U8 N) (out : Slice U8) (written tk : Usize)
+    (out1 : Slice U8) (hw : written.val ≤ out.length)
+    (h : dns_message.copy_fixed part 0#usize out written = ok ((tk, true), out1)) :
+    written.val + N.val ≤ out.length := by
+  have hpl : (Array.to_slice part).length = N.val := by
+    rw [Slice.length, Array.val_to_slice]; exact part.length_eq
+  unfold dns_message.copy_fixed at h
+  simp only [↓reduceIte] at h
+  obtain ⟨i, hi, h⟩ := DnsNameRun.bind_ok_inv h
+  obtain ⟨⟨o, back⟩, hgm, h⟩ := DnsNameRun.bind_ok_inv h
+  simp only [Aeneas.Std.uncurry_apply_pair] at h
+  simp only [lift, ok.injEq] at hi
+  subst hi
+  cases o with
+  | none =>
+    obtain ⟨sl, hsl, h⟩ := DnsNameRun.bind_ok_inv h
+    simp only [lift, ok.injEq] at hsl; subst hsl
+    have := copy_part_complete _ _ written tk out1 (by rw [(get_mut_gen _ _ _ _ _ hgm none).1]; exact hw) h
+    rw [hpl, (get_mut_gen _ _ _ _ _ hgm none).1] at this
+    exact this
+  | some t0 =>
+    have hrange : written ≤ core.num.Usize.saturating_add written N ∧
+        (core.num.Usize.saturating_add written N).val ≤ out.length := by
+      unfold core.slice.Slice.get_mut at hgm
+      simp only [core.slice.index.SliceIndexRangeUsizeSlice.get_mut] at hgm
+      split at hgm
+      · rename_i hc; exact hc
+      · simp at hgm
+    have hto : t0.length = (core.num.Usize.saturating_add written N).val - written.val := by
+      unfold core.slice.Slice.get_mut at hgm
+      simp only [core.slice.index.SliceIndexRangeUsizeSlice.get_mut, hrange.1, hrange.2, and_self,
+        ↓reduceIte, ok.injEq, Prod.mk.injEq, Option.some.injEq] at hgm
+      rw [← hgm.1]
+      simp [Slice.length, List.slice]
+      have := hrange.1; scalar_tac
+    split at h
+    · rename_i heq; simp at heq
+    rename_i to' heq
+    simp only [Option.some.injEq] at heq
+    subst heq
+    split at h
+    · rename_i hN
+      have hNv : t0.length = N.val := by
+        have := congrArg UScalar.val hN; rw [Slice.len_val] at this; exact this
+      have h1 := (UScalar.le_equiv _ _).mp hrange.1
+      have h2 := hrange.2
+      omega
+    · obtain ⟨sl, hsl, h⟩ := DnsNameRun.bind_ok_inv h
+      simp only [lift, ok.injEq] at hsl; subst hsl
+      have hb := get_mut_gen _ _ _ _ _ hgm (some t0)
+      have := copy_part_complete _ _ written tk out1 (by rw [hb.1]; exact hw) h
+      rw [hpl, hb.1] at this
+      exact this
+
+theorem pieceOcts_len_header (bytes : Slice U8) (hd : dns_message.Header) :
+    (pieceOcts bytes (.Header hd)).length = 12 := by
+  simp [pieceOcts]
+
+theorem pieceOcts_len_question (bytes : Slice U8) (k c : U16) :
+    (pieceOcts bytes (.Question k c)).length = 4 := by
+  simp [pieceOcts]
+
+theorem pieceOcts_len_record (bytes : Slice U8) (k c : U16) (t : U32) (l : U16) :
+    (pieceOcts bytes (.Record k c t l)).length = 10 := by
+  simp [pieceOcts]
+
+/-- **A copy reported complete, from the piece's start, wrote the whole
+piece** at `written`. -/
+theorem copy_full (x : dns_message.Piece) (bytes out : Slice U8) (written tk : Usize)
+    (out1 : Slice U8) (hw : written.val ≤ out.length)
+    (h : dns_message.Piece.copy x bytes 0#usize out written = ok (some (tk, true), out1)) :
+    PieceOk bytes x ∧ tk.val = (pieceOcts bytes x).length ∧
+      written.val + tk.val ≤ out.length ∧
+      spec out1 = (spec out).take written.val ++ pieceOcts bytes x ++
+        (spec out).drop (written.val + tk.val) := by
+  have hfit : PieceOk bytes x ∧ written.val + (pieceOcts bytes x).length ≤ out.length := by
+    cases x with
+    | Header hd =>
+      unfold dns_message.Piece.copy at h
+      eat h
+      obtain ⟨⟨p, o⟩, hc, h⟩ := DnsNameRun.bind_ok_inv h
+      simp only [Aeneas.Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq, Option.some.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      have := copy_fixed_complete _ out written tk _ hw hc
+      rw [pieceOcts_len_header]
+      exact ⟨trivial, by simpa using this⟩
+    | Question k c =>
+      unfold dns_message.Piece.copy at h
+      eat h; eat h; eat h; eat h; eat h; eat h
+      obtain ⟨⟨p, o⟩, hc, h⟩ := DnsNameRun.bind_ok_inv h
+      simp only [Aeneas.Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq, Option.some.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      have := copy_fixed_complete _ out written tk _ hw hc
+      rw [pieceOcts_len_question]
+      exact ⟨trivial, by simpa using this⟩
+    | Record k c t l =>
+      unfold dns_message.Piece.copy at h
+      eat h; eat h; eat h; eat h; eat h; eat h; eat h; eat h; eat h; eat h; eat h; eat h; eat h
+      eat h
+      obtain ⟨⟨p, o⟩, hc, h⟩ := DnsNameRun.bind_ok_inv h
+      simp only [Aeneas.Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq, Option.some.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      have := copy_fixed_complete _ out written tk _ hw hc
+      rw [pieceOcts_len_record]
+      exact ⟨trivial, by simpa using this⟩
+    | Bytes sp =>
+      unfold dns_message.Piece.copy at h
+      obtain ⟨o, ho, h⟩ := DnsNameRun.bind_ok_inv h
+      cases o with
+      | none => simp at h
+      | some part =>
+        obtain ⟨⟨p, o⟩, hc, h⟩ := DnsNameRun.bind_ok_inv h
+        simp only [Aeneas.Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq, Option.some.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        have hsp : sp.start ≤ sp.end ∧ sp.end.val ≤ bytes.length := by
+          unfold fictionet_codec.parse.Span.of at ho
+          simp only [core.slice.Slice.get, core.slice.index.SliceIndexRangeUsizeSlice.get] at ho
+          by_contra hc
+          simp only [hc, ↓reduceIte] at ho
+          simp at ho
+        have hpart : part.val = (bytes.val.drop sp.start.val).take (sp.end.val - sp.start.val) := by
+          unfold fictionet_codec.parse.Span.of at ho
+          simp only [core.slice.Slice.get, core.slice.index.SliceIndexRangeUsizeSlice.get, hsp,
+            and_self, ↓reduceIte, ok.injEq, Option.some.injEq] at ho
+          rw [← ho, Slice.from_val]
+          simp [List.slice]
+        have hse := (UScalar.le_equiv _ _).mp hsp.1
+        have := copy_part_complete part out written tk _ hw hc
+        have hpl : part.length = (pieceOcts bytes (.Bytes sp)).length := by
+          simp only [Slice.length, hpart, pieceOcts, Dns.slice, spec, List.length_take,
+            List.length_drop, List.length_map]
+        refine ⟨⟨hse, hsp.2⟩, by rw [← hpl]; exact this⟩
+  obtain ⟨hok, hroom⟩ := hfit
+  obtain ⟨len, out', hc, hl, hol, hsp⟩ := copy_piece x bytes out written hok hroom
+  rw [hc, ok.injEq, Prod.mk.injEq, Option.some.injEq, Prod.mk.injEq] at h
+  obtain ⟨⟨rfl, -⟩, rfl⟩ := h
+  exact ⟨hok, hl, by rw [hl]; exact hroom, hsp⟩
+
 end DnsEncBack
