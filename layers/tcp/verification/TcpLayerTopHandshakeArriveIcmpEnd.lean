@@ -5182,6 +5182,12 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 entry.setting = false := by
                               simp only [suffix, List.mem_cons, List.not_mem_nil, or_false] at member
                               rcases member with rfl | rfl | rfl <;> rfl
+                            have quietStall (entry : Entry Msg) (member : entry ∈ suffix) :
+                                TcpLayerTopTimersTickRtoRmiLog.StallQuiet entry := by
+                              simp only [suffix, List.mem_cons, List.not_mem_nil, or_false] at member
+                              rcases member with rfl | rfl | rfl <;>
+                                refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩ <;>
+                                intros <;> contradiction
                             have agreementRead : next.agreed = incPath.agreed := rfl
                             have protocolRead : next.proto = incPath.proto ++ [pathEvent] :=
                               reductionProto reported current
@@ -5218,7 +5224,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             let observers : List TcpLayerTopFrame.Obs :=
                               [.names, .obl, .pathRoom, .bytesSent, .phase, .owed, .syns,
                                 .stateFlags, .rxProc, .pfx, .settingsRead, .rcv, .sentAcks, .ts, .snd, .ackAllowance,
-                                .live, .streams, .rto, .calls, .awaits, .listenCarried, .alive]
+                                .live, .streams, .rto, .calls, .awaits, .listenCarried, .alive, .stall]
                             have observerFrame (observer : TcpLayerTopFrame.Obs) (member : observer ∈ observers) :
                                 observer.KeptTo (slotRecordId at_ row) (l ++ [.clockTick t]) incPath
                                   ((l ++ [.clockTick t]) ++ reductionBatch reported current) next := by
@@ -5226,7 +5232,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               rcases member with
                                 rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
                                 rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-                                rfl | rfl | rfl | rfl | rfl | rfl | rfl
+                                rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
                               · intro nameRead old
                                 exact (TcpLayerTopFrameHost.names_after step nameRead).mpr old
                               · exact fun _ => nextPending
@@ -5429,32 +5435,110 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 intro entry member
                                 simp only [suffix, List.mem_cons, List.not_mem_nil, or_false] at member
                                 rcases member with rfl | rfl | rfl
-                                · exact ⟨fun _ _ impossible => by cases impossible, fun _ impossible => by cases impossible⟩
+                                · refine ⟨fun _ _ impossible => by cases impossible, ?_⟩
+                                  intro ev read
+                                  change none = some ev at read
+                                  cases read
                                 · refine ⟨fun _ _ impossible => by cases impossible, ?_⟩
                                   intro ev read
                                   change some pathEvent = some ev at read
                                   obtain rfl := Option.some.inj read
-                                  exact ⟨fun _ impossible => by cases impossible, fun _ impossible => by cases impossible⟩
-                                · exact ⟨fun _ _ impossible => by cases impossible, fun _ impossible => by cases impossible⟩
+                                  constructor
+                                  · intro send impossible
+                                    dsimp only [pathEvent] at impossible
+                                    cases impossible
+                                  · intro received impossible
+                                    dsimp only [pathEvent] at impossible
+                                    cases impossible
+                                · refine ⟨fun _ _ impossible => by cases impossible, ?_⟩
+                                  intro ev read
+                                  change none = some ev at read
+                                  cases read
                               · simp only [TcpLayerTopFrame.Obs.KeptTo, TcpLayerTopFrame.keptOf,
                                   protocolRead, agreementRead]
                                 refine ⟨?_, ?_, TcpLayerTopTimersUserTimeout.probesAnswered_snoc_nonTxRx _ _ _
-                                  (fun _ impossible => by cases impossible) (fun _ impossible => by cases impossible)⟩
+                                  (fun _ impossible => by dsimp only [pathEvent] at impossible; cases impossible)
+                                  (fun _ impossible => by dsimp only [pathEvent] at impossible; cases impossible)⟩
                                 · unfold keepAlivesUnanswered
                                   rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append]
                                   rfl
                                 · unfold lastKeepAliveTime
                                   rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append]
                                   rfl
+                              · simp only [TcpLayerTopFrame.Obs.KeptTo, TcpLayerTopFrame.keptOf,
+                                  entriesRead, agreementRead]
+                                have noIo (entry : Entry Msg) (member : entry ∈ suffix) :=
+                                  (quietStall entry member).1
+                                refine ⟨TcpLayerTopTimersTickRtoRmiLog.sndState_append_nonTxRx
+                                  _ _ _ noIo, ?_⟩
+                                intro y outstandingOld
+                                obtain ⟨_, stalled, probes, _⟩ :=
+                                  TcpLayerTopTimersTickRtoRmiLog.stall_append tcpEndpointConfig
+                                    incPath.agreed y t suffix (entries incPath.log) quietStall
+                                    outstandingOld
+                                exact ⟨stalled, probes, fun k =>
+                                  TcpLayerTopTimersTickRtoRmiLog.sameStall_append
+                                    _ _ _ _ k noIo⟩
+                            have sentOnceKept (prior tail : List (Entry Msg))
+                                (quiet : ∀ entry ∈ tail, ∀ send more, entry ≠ .sent send more)
+                                (i : Nat) (oldIndex : i < prior.length) (send : Tx) :
+                                sentOnce incPath.agreed (prior ++ tail) i send ↔
+                                  sentOnce incPath.agreed prior i send := by
+                              induction tail generalizing prior with
+                              | nil => simp
+                              | cons entry tail ih =>
+                                have extended : i < (prior ++ [entry]).length := by simp; omega
+                                rw [show prior ++ entry :: tail = (prior ++ [entry]) ++ tail by simp]
+                                exact (ih _ (fun other member => quiet other (by simp [member])) extended).trans
+                                  (TcpLayerTopRowRecovery.sentOnce_snoc_iff (quiet entry (by simp)) oldIndex)
+                            have karnKept : TcpLayerTopFrame.Fld.karn_sync.holds
+                                (bufLaw laws) (runsLaw laws)
+                                ((l ++ [.clockTick t]) ++ reductionBatch reported current)
+                                (slotRecordId at_ row) row1 next := by
+                              simp only [TcpLayerTopFrame.Fld.holds, rowShape, entriesRead, agreementRead]
+                              intro four
+                              obtain ⟨active, inactive⟩ := matchedPath.karn_sync four
+                              have noSends (entry : Entry Msg) (member : entry ∈ suffix) :=
+                                (quietStall entry member).1.1
+                              have once (i : Nat) (oldIndex : i < (entries incPath.log).length)
+                                  (send : Tx) :=
+                                sentOnceKept (entries incPath.log) suffix noSends i oldIndex send
+                              refine ⟨?_, ?_⟩
+                              · intro enabled
+                                obtain ⟨una, max, i, send, more, before, read, time, stream, single, occupies⟩ :=
+                                  active enabled
+                                refine ⟨una, max, i, send, more, by simp; omega,
+                                  by rwa [List.getElem?_append_left before], time,
+                                  by rwa [List.take_append_of_le_length (Nat.le_of_lt before)],
+                                  (once i before send).mpr single, occupies⟩
+                              · intro off disabled i send more inside read stream single y una max covers
+                                have before : i < (entries incPath.log).length := by
+                                  by_contra outside
+                                  rw [List.getElem?_append_right (Nat.le_of_not_gt outside)] at read
+                                  exact noSends _ (List.mem_of_getElem? read) send more rfl
+                                rw [List.getElem?_append_left before] at read
+                                rw [List.take_append_of_le_length (Nat.le_of_lt before)] at stream
+                                rcases inactive off disabled i send more before read stream
+                                    ((once i before send).mp single) y una max covers with
+                                  ⟨k, time, sample, after, within, sampleRead⟩ |
+                                  ⟨k, entry, after, within, cancelRead, cancels⟩
+                                · exact Or.inl ⟨k, time, sample, after, by simp; omega,
+                                    by rwa [List.getElem?_append_left within]⟩
+                                · refine Or.inr ⟨k, entry, after, by simp; omega,
+                                    by rwa [List.getElem?_append_left within], ?_⟩
+                                  cases entry with
+                                  | sent => rw [List.take_append_of_le_length (Nat.le_of_lt within)]; exact cancels
+                                  | _ => exact cancels
                             let provedFields : List TcpLayerTopFrame.Fld :=
                               [.agreed_sync, .listen_sync, .syn_sent_syns, .agreed_scaling_sync,
-                                .receive_mss_ok, .ecn_setup_syn_ack, .crossing_offers, .ts_sync, .ack_allowance_sync]
+                                .receive_mss_ok, .ecn_setup_syn_ack, .crossing_offers, .ts_sync,
+                                .ack_allowance_sync, .karn_sync]
                             have proveField (field : TcpLayerTopFrame.Fld) (member : field ∈ provedFields) :
                                 field.holds (bufLaw laws) (runsLaw laws)
                                   ((l ++ [.clockTick t]) ++ reductionBatch reported current)
                                   (slotRecordId at_ row) row1 next := by
                               simp only [provedFields, List.mem_cons, List.not_mem_nil, or_false] at member
-                              rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+                              rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
                               · exact agreement
                               · intro state
                                 have four := hft
@@ -5491,6 +5575,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               · simp only [TcpLayerTopFrame.Fld.holds]
                                 rw [rowShape, allowanceRead, repliesRead]
                                 exact matchedPath.ack_allowance_sync
+                              · exact karnKept
                             have postMatch : RowMatchesInc (bufLaw laws) (runsLaw laws)
                                 ((l ++ [.clockTick t]) ++ reductionBatch reported current)
                                 (slotRecordId at_ row) row1 next := by
