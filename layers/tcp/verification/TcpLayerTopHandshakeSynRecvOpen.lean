@@ -282,7 +282,7 @@ private theorem reset_syn_received_total (c : conn.Conn B E)
       let drained := { next with
         send_buffer := { next.send_buffer with start := 0#usize, len := 0#usize },
         recv_buffer := { next.recv_buffer with start := 0#usize, len := 0#usize },
-        early := { next.early with len := 0#usize }, sacked := { next.sacked with len := 0#usize } }
+        early := { next.early with len := 0#usize, dropped := 0#u64 }, sacked := { next.sacked with len := 0#usize, dropped := 0#u64 } }
       obtain ⟨mask, drainedRun, _⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM drained
       refine ⟨{ drained with incarnation.cold_mask := mask, changed := true }, ?_⟩
       change Std.bind (conn.Conn.refresh_cold_mask bR bM eR eM drained)
