@@ -738,6 +738,70 @@ theorem tick_unheld_retransmit_shape
     simpa only [ready, noHold, Bool.and_false, Bool.false_eq_true, and_self, ↓reduceIte] using selected
   exact ⟨four, idleRow, rtoRow, ack, ackAt, persistAt, wakeAt, kept, ordinary, tail⟩
 
+
+open scoped Classical in
+/-- On the waiting path below R2, the actual retransmission handler keeps
+the send state and handoff clock. It writes the counted expiry and backs off
+the retransmission deadline without changing congestion or Karn state. -/
+theorem retransmit_waiting_fields
+    (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
+    (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
+    (row after : conn.Conn Bf Rn) (now : U64)
+    (empty : row.send.max = row.send.una) (belowR2 : ¬ RtoR2Hit row now)
+    (mss : row.congestion.mss.val ≤ 65535)
+    (cfg : row.rtt_config =
+      { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 })
+    (valid : (RttProofs.config row.rtt_config).Valid) (bounded : (RttProofs.tcp row.rtt).Bounded)
+    (floor : 1000 ≤ row.rtt.rto.val) (cap : row.rtt.rto.val ≤ 60000)
+    (run : output.Conn.retransmit_timeout bR bM eR eM row now = ok after) :
+    after.state = row.state ∧ after.send = row.send ∧ after.congestion = row.congestion ∧
+    after.cc = row.cc ∧ after.karn = row.karn ∧ after.settings = row.settings ∧
+    after.retrans.first_handoff = row.retrans.first_handoff ∧
+    after.retrans.una_since = row.retrans.una_since ∧
+    after.retrans.probe_since = row.retrans.probe_since ∧
+    after.retrans.retransmissions = rtoExpiryCount row ∧
+    (after.retrans.r1_advised = true ↔ row.retrans.r1_advised = true ∨ RtoR1Due row now) ∧
+    after.reports = (if RtoR1Due row now then
+      TcpLayerTopTimersTickReturnRows.r1Reports row else row.reports) ∧
+    (RttProofs.tcp after.rtt).Bounded ∧
+    after.rtt.rto.val = min 60000 (2 * row.rtt.rto.val) ∧
+    after.rtt.short_syn_timeout = (row.rtt.short_syn_timeout || decide (row.send.una = row.send.iss)) ∧
+    after.timers.retransmit.val = min (now.val + after.rtt.rto.val) seq.FAR.val := by
+  obtain ⟨out, expected, _, branch⟩ := TcpLayerTopTimersTickRto.retransmit_timeout_spec
+    bR bM eR eM row now (by rw [empty]) (by rw [empty, Nat.sub_self]; decide)
+    mss cfg valid bounded floor cap
+  obtain rfl := ok_inj (expected.symm.trans run)
+  have wait := (branch belowR2).resolve_right (fun wire => wire.1 empty)
+  dsimp only at wait
+  by_cases due : RtoR1Due row now
+  · have due' := due
+    unfold RtoR1Due at due'
+    dsimp only at due'
+    rw [ite_eq_left due'] at wait
+    obtain ⟨_, rtt, deadline, wf, doubled, _, _, short, rearm, shape⟩ := wait
+    rcases shape with ⟨_, shape⟩ | ⟨_, _, _, _, _, _, shape⟩ <;>
+      rw [shape] <;>
+      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        ⟨fun _ => Or.inr due, fun _ => rfl⟩, ?_, wf, doubled, short, rearm⟩ <;>
+      rw [ite_eq_left due] <;>
+      change (match row.retrans.r1_advised, row.settings.reports with
+        | false, .On => { row.reports with r1 := true, pending := true }
+        | _, _ => row.reports) = TcpLayerTopTimersTickReturnRows.r1Reports row <;>
+      unfold TcpLayerTopTimersTickReturnRows.r1Reports <;>
+      cases row.retrans.r1_advised <;> cases row.settings.reports <;> rfl
+  · have due' := due
+    unfold RtoR1Due at due'
+    dsimp only at due'
+    rw [ite_eq_right due'] at wait
+    obtain ⟨_, rtt, deadline, wf, doubled, _, _, short, rearm, shape⟩ := wait
+    rcases shape with ⟨_, shape⟩ | ⟨_, _, _, _, _, _, shape⟩ <;>
+      rw [shape] <;>
+      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        ⟨Or.inl, fun advice => advice.elim id (fun impossible => (due impossible).elim)⟩,
+        ?_, wf, doubled, short, rearm⟩ <;>
+      rw [ite_eq_right due]
+
+
 end
 
 #print axioms idleKept_more
@@ -745,5 +809,6 @@ end
 #print axioms tick_rto_shape_with_estimate
 #print axioms tick_rto_shape
 #print axioms tick_unheld_retransmit_shape
+#print axioms retransmit_waiting_fields
 
 end TcpLayerTopTimersTickRtoShape
