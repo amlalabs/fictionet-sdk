@@ -338,12 +338,12 @@ end RowSums
 
 def probeAnsBit {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
   (if row.reopen.from_tw then 2 else 0) +
-  (match row.probe_answered with
+  (match row.incarnation.probe_answered with
    | conn.Answered.Yes => 1
    | conn.Answered.No => 0)
 
 theorem probeAnsBit_le {Bf Rn : Type} (row : conn.Conn Bf Rn) : probeAnsBit row ≤ 3 := by
-  unfold probeAnsBit; cases row.reopen.from_tw <;> cases row.probe_answered <;> decide
+  unfold probeAnsBit; cases row.reopen.from_tw <;> cases row.incarnation.probe_answered <;> decide
 
 def timerReached (t clk : U64) : Nat :=
   if t.val < seq.FAR.val ∧ t.val ≤ clk.val then 1 else 0
@@ -352,36 +352,36 @@ theorem timerReached_le (t clk : U64) : timerReached t clk ≤ 1 := by
   unfold timerReached; split <;> decide
 
 def tickingCount {Bf Rn : Type} (clk : U64) (row : conn.Conn Bf Rn) : Nat :=
-  if (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 then 0
+  if (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 then 0
   else
-    timerReached row.timers.time_wait clk +
-    (match row.state with
+    timerReached row.incarnation.timers.time_wait clk +
+    (match row.incarnation.state with
       | conn.State.TimeWait =>
-        if row.timers.time_wait = seq.FAR ∧ row.reopen.tw_at_far = true ∧ clk = seq.FAR then 1 else 0
+        if row.incarnation.timers.time_wait = seq.FAR ∧ row.incarnation.tw_at_far = true ∧ clk = seq.FAR then 1 else 0
       | _ => 0) +
-    timerReached row.timers.idle clk +
-    timerReached row.timers.retransmit clk +
-    timerReached row.timers.ack clk +
-    (match row.state with | conn.State.Closed => 0 | _ => 1)
+    timerReached row.incarnation.timers.idle clk +
+    timerReached row.incarnation.timers.retransmit clk +
+    timerReached row.incarnation.timers.ack clk +
+    (match row.incarnation.state with | conn.State.Closed => 0 | _ => 1)
 
 theorem tickingCount_le {Bf Rn : Type} (clk : U64) (row : conn.Conn Bf Rn) :
     tickingCount clk row ≤ 6 := by
   unfold tickingCount
   split
   · exact Nat.zero_le 6
-  · have h1 := timerReached_le row.timers.time_wait clk
-    have h2 := timerReached_le row.timers.idle clk
-    have h3 := timerReached_le row.timers.retransmit clk
-    have h4 := timerReached_le row.timers.ack clk
-    have htw : (match row.state with
+  · have h1 := timerReached_le row.incarnation.timers.time_wait clk
+    have h2 := timerReached_le row.incarnation.timers.idle clk
+    have h3 := timerReached_le row.incarnation.timers.retransmit clk
+    have h4 := timerReached_le row.incarnation.timers.ack clk
+    have htw : (match row.incarnation.state with
         | conn.State.TimeWait =>
-          if row.timers.time_wait = seq.FAR ∧ row.reopen.tw_at_far = true ∧ clk = seq.FAR then 1 else 0
+          if row.incarnation.timers.time_wait = seq.FAR ∧ row.incarnation.tw_at_far = true ∧ clk = seq.FAR then 1 else 0
         | _ => 0) ≤ 1 := by
-      cases row.state <;> simp only []
+      cases row.incarnation.state <;> simp only []
       all_goals try exact Nat.zero_le 1
       split <;> decide
-    have hlive : (match row.state with | conn.State.Closed => 0 | _ => 1) ≤ 1 := by
-      cases row.state <;> decide
+    have hlive : (match row.incarnation.state with | conn.State.Closed => 0 | _ => 1) ≤ 1 := by
+      cases row.incarnation.state <;> decide
     omega
 
 def resetBit {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
@@ -393,35 +393,35 @@ theorem resetBit_le {Bf Rn : Type} (row : conn.Conn Bf Rn) : resetBit row ≤ 1 
   unfold resetBit; cases row.reset <;> simp
 
 def synUnsentBit {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
-  match row.isn, row.state with
-  | conn.Isn.Due, conn.State.SynSent => if row.send.max = row.send.iss then 1 else 0
-  | conn.Isn.Due, conn.State.SynReceived => if row.send.max = row.send.iss then 1 else 0
+  match row.incarnation.isn, row.incarnation.state with
+  | conn.Isn.Due, conn.State.SynSent => if row.incarnation.send.max = row.incarnation.send.iss then 1 else 0
+  | conn.Isn.Due, conn.State.SynReceived => if row.incarnation.send.max = row.incarnation.send.iss then 1 else 0
   | _, _ => 0
 
 theorem synUnsentBit_le {Bf Rn : Type} (row : conn.Conn Bf Rn) : synUnsentBit row ≤ 1 := by
   unfold synUnsentBit
-  cases row.isn <;> cases row.state <;> simp only []
+  cases row.incarnation.isn <;> cases row.incarnation.state <;> simp only []
   all_goals try exact Nat.zero_le 1
   all_goals (split <;> decide)
 
 def resendRank {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
-  match row.resend with
+  match row.incarnation.resend with
   | conn.Resend.No => 0
   | conn.Resend.First => 1
-  | conn.Resend.Lost => 2 + (seq.LIMIT.val - min row.send_cold.rxt.val seq.LIMIT.val)
+  | conn.Resend.Lost => 2 + (seq.LIMIT.val - min row.incarnation.send_cold.rxt.val seq.LIMIT.val)
 
 theorem resendRank_lt {Bf Rn : Type} (row : conn.Conn Bf Rn) :
     resendRank row < seq.LIMIT.val + 4 := by
   unfold resendRank
-  have hmin := Nat.min_le_right row.send_cold.rxt.val seq.LIMIT.val
-  cases row.resend <;> simp only [] <;> omega
+  have hmin := Nat.min_le_right row.incarnation.send_cold.rxt.val seq.LIMIT.val
+  cases row.incarnation.resend <;> simp only [] <;> omega
 
 def rowSendProgress {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
   synUnsentBit row * ((seq.LIMIT.val + 1) * (4 * (seq.LIMIT.val + 4))) +
-  (seq.LIMIT.val - min row.send.next.val seq.LIMIT.val) * (4 * (seq.LIMIT.val + 4)) +
+  (seq.LIMIT.val - min row.incarnation.send.next.val seq.LIMIT.val) * (4 * (seq.LIMIT.val + 4)) +
   resendRank row * 4 +
-  (match row.keep_alive_owed with | conn.KeepAlive.Owed => 2 | conn.KeepAlive.No => 0) +
-  (if row.ack_owed = true then 1 else 0)
+  (match row.incarnation.keep_alive_owed with | conn.KeepAlive.Owed => 2 | conn.KeepAlive.No => 0) +
+  (if row.incarnation.ack_owed = true then 1 else 0)
 
 def B_ROW : Nat := 2 * ((seq.LIMIT.val + 1) * (4 * (seq.LIMIT.val + 4)))
 
@@ -434,13 +434,13 @@ theorem rowSendProgress_lt {Bf Rn : Type} (row : conn.Conn Bf Rn) :
   unfold rowSendProgress B_ROW
   have h1 := synUnsentBit_le row
   have h2 := resendRank_lt row
-  have hka : (match row.keep_alive_owed with | conn.KeepAlive.Owed => 2 | conn.KeepAlive.No => 0) ≤ 2 := by
-    cases row.keep_alive_owed <;> decide
-  have ha : (if row.ack_owed = true then 1 else 0) ≤ 1 := by split <;> decide
-  have hnx : seq.LIMIT.val - min row.send.next.val seq.LIMIT.val ≤ seq.LIMIT.val := Nat.sub_le _ _
+  have hka : (match row.incarnation.keep_alive_owed with | conn.KeepAlive.Owed => 2 | conn.KeepAlive.No => 0) ≤ 2 := by
+    cases row.incarnation.keep_alive_owed <;> decide
+  have ha : (if row.incarnation.ack_owed = true then 1 else 0) ≤ 1 := by split <;> decide
+  have hnx : seq.LIMIT.val - min row.incarnation.send.next.val seq.LIMIT.val ≤ seq.LIMIT.val := Nat.sub_le _ _
   have hmul1 : synUnsentBit row * ((seq.LIMIT.val + 1) * (4 * (seq.LIMIT.val + 4))) ≤
       1 * ((seq.LIMIT.val + 1) * (4 * (seq.LIMIT.val + 4))) := Nat.mul_le_mul_right _ h1
-  have hmul2 : (seq.LIMIT.val - min row.send.next.val seq.LIMIT.val) * (4 * (seq.LIMIT.val + 4)) ≤
+  have hmul2 : (seq.LIMIT.val - min row.incarnation.send.next.val seq.LIMIT.val) * (4 * (seq.LIMIT.val + 4)) ≤
       seq.LIMIT.val * (4 * (seq.LIMIT.val + 4)) := Nat.mul_le_mul_right _ hnx
   have hexp : ∀ n : Nat,
       1 * ((n + 1) * (4 * (n + 4))) + n * (4 * (n + 4)) + 4 * (n + 4) =
@@ -571,7 +571,7 @@ def rowBurstLt (clk : U64) (r1 r2 : conn.Conn Bf Rn) : Prop :=
 theorem rowBurstLt_timer_resent_end (clk : U64) (before after : conn.Conn Bf Rn)
     (frontier : U64) :
     rowBurstLt clk before
-      { after with send_cold := { after.send_cold with timer_resent_end := frontier } } ↔
+      { after with incarnation.send_cold := { after.incarnation.send_cold with timer_resent_end := frontier } } ↔
     rowBurstLt clk before after := by rfl
 
 theorem rowBurstLe_refl (clk : U64) (r : conn.Conn Bf Rn) : rowBurstLe clk r r :=
@@ -830,10 +830,10 @@ theorem offer_reset_burst_le
               obtain ⟨_, _, h⟩ := bind_ok_inv h
               exact (Prod.mk.inj (ok_inj h)).2.symm
           subst hs1_eq
-          have hst_eq : st' = row.state := by
-            cases hs : row.state <;> rw [hs] at hst' <;> exact (Prod.mk.inj (ok_inj hst')).1.symm
+          have hst_eq : st' = row.incarnation.state := by
+            cases hs : row.incarnation.state <;> rw [hs] at hst' <;> exact (Prod.mk.inj (ok_inj hst')).1.symm
           subst hst_eq
-          let r2 : conn.Conn Bf Rn := { row with state := row.state, owes := b1, reset := conn.Reset.None }
+          let r2 : conn.Conn Bf Rn := { row with incarnation.state := row.incarnation.state, owes := b1, reset := conn.Reset.None }
           obtain ⟨hc1, hread1⟩ := hRows.2.1 s.rows at_ row back0 hmut0 r2
           obtain ⟨hrows2, hclk2, hdm2, hda2, howed2⟩ :=
             owe_with_burst_fields mem _ s2 ends (.Reset sq) tos hop ts_p ts_v ts_e hs2
@@ -951,7 +951,7 @@ theorem unsent_chosen_row_spec
         mem.coreconvertAsMutSelf_RunsSliceRunInst c s.built (effNow s now) = ok after ∧
       s''.clock = effNow s now ∧
       s''.rows = back (some { after with
-        send_cold := { after.send_cold with timer_resent_end := c.send_cold.timer_resent_end } }) ∧
+        incarnation.send_cold := { after.incarnation.send_cold with timer_resent_end := c.incarnation.send_cold.timer_resent_end } }) ∧
       s''.owed_len = s.owed_len ∧ s''.deferred_mask = s.deferred_mask ∧
       s''.deferred_at = s.deferred_at := by
   unfold Tcp.unsent_chosen at h
@@ -968,7 +968,7 @@ theorem unsent_chosen_row_spec
   obtain ⟨c1, hc1, ht_body⟩ := bind_ok_inv ht_body
   obtain rfl := ok_inj ht_body
   let restored : conn.Conn Bf Rn :=
-    { c1 with send_cold := { c1.send_cold with timer_resent_end := c.send_cold.timer_resent_end } }
+    { c1 with incarnation.send_cold := { c1.incarnation.send_cold with timer_resent_end := c.incarnation.send_cold.timer_resent_end } }
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   have hs''_fields : s''.clock = effNow s now ∧ s''.rows = back0 (some restored) ∧
@@ -998,7 +998,7 @@ theorem unsent_chosen_row_burst_lt
   obtain ⟨back0, c1, hmut0, hc1, hs''_fields⟩ :=
     unsent_chosen_row_spec mem hRows s s'' now at_ c hp hrow h
   let restored : conn.Conn Bf Rn :=
-    { c1 with send_cold := { c1.send_cold with timer_resent_end := c.send_cold.timer_resent_end } }
+    { c1 with incarnation.send_cold := { c1.incarnation.send_cold with timer_resent_end := c.incarnation.send_cold.timer_resent_end } }
   by_cases hgt : s.clock.val < now.val
   · exact burst_lt_of_clock_gt mem (by rw [hs''_fields.1, effNow_val]; omega)
   · have heff : effNow s now = s.clock := by
