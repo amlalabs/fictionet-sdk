@@ -370,8 +370,8 @@ theorem assemble_runs_reached_mem_spec {E : Type}
   simp only [hlp, hrem, bind_ok, uncurry_apply_pair]
   have hv : lw.view (back rows1) = rows1 := hback rows1 hlen1
   have hleft_le : left.val ≤ rows1.val.length := by have := hok.le_len; omega
-  have hinv' : RunsInv lw { rows := back rows1, len := left } cur.val hi := by
-    apply sliceRunsOk_to_runsInv (r := { rows := back rows1, len := left })
+  have hinv' : RunsInv lw { r with rows := back rows1, len := left } cur.val hi := by
+    apply sliceRunsOk_to_runsInv (r := { r with rows := back rows1, len := left })
     rw [hv]
     refine ⟨hleft_le, ?_, ?_⟩
     · intro j hj
@@ -388,7 +388,7 @@ theorem assemble_runs_reached_mem_spec {E : Type}
       rw [hget1, hget2]
       have hidx : j + 1 + gone.val = j + gone.val + 1 := by omega
       simpa [hidx] using hok.apart (j + gone.val) (by omega)
-  refine ⟨cur, { rows := back rows1, len := left }, rfl, by rw [hv]; exact hlen1,
+  refine ⟨cur, { r with rows := back rows1, len := left }, rfl, by rw [hv]; exact hlen1,
     hge_next, hle_hi, hinv', hcov, ?_, ?_⟩
   · intro hin
     rw [inBoard_iff_slice_idx hok.le_len] at hin
@@ -859,9 +859,7 @@ theorem runs_add_at_mem_spec {E : Type}
       (∀ idx, at_ = some idx →
         ∀ p, inBoard (boardOf (lw.view r'.rows) r'.len) p ↔
           (inBoard (boardOf (lw.view r.rows) r.len) p ∨ (start.val ≤ p ∧ p < stop.val))) := by
-  unfold assemble.Runs.add_at
   obtain ⟨back, hmut, hback⟩ := lw.as_mut r.rows
-  simp only [hmut, bind_ok, uncurry_apply_pair]
   set s := lw.view r.rows with hs_def
   have hok : SliceRunsOk s.val r.len.val lo hi := runsInv_to_sliceRunsOk hinv
   have hadd : ∃ at_ left s1, assemble.add_at s r.len start stop = ok ((at_, left), s1) ∧
@@ -1050,14 +1048,14 @@ theorem runs_add_at_mem_spec {E : Type}
             exact ⟨some i, left, s_out, hm, hlen_out, (fun h => by cases h), fun _ _ => hmem_out⟩
   obtain ⟨at_, left, s1, hadd_eq, hlen1, hnone, hsome⟩ := hadd
   obtain ⟨_, hok'⟩ := TcpLayerSackInv.assemble_add_at_inv hok hlo hhi hadd_eq
-  rw [hadd_eq, bind_ok]
   have hv : lw.view (back s1) = s1 := hback s1 hlen1
-  have hinv' : RunsInv lw { rows := back s1, len := left } lo hi := by
-    apply sliceRunsOk_to_runsInv (r := { rows := back s1, len := left })
-    rw [hv]; exact hok'
-  exact ⟨at_, { rows := back s1, len := left }, rfl, hinv', by rw [hv]; exact hlen1,
+  have run := TcpLayerSackInv.runs_add_at_result (eR := eR) r start stop hmut hadd_eq
+  dsimp only at run
+  refine ⟨at_, _, run, ?_, by rw [hv]; exact hlen1,
     fun hn => by dsimp only; rw [hv]; exact hnone hn,
     fun idx hidx => by dsimp only; rw [hv]; exact hsome idx hidx⟩
+  apply sliceRunsOk_to_runsInv
+  rw [hv]; exact hok'
 
 /-! ## Pointwise `ringByteAt` helpers for `ring.Ring.{write, write_at, extend}` -/
 
