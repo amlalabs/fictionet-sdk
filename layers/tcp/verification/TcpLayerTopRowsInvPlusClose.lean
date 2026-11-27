@@ -581,7 +581,7 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
     · rw [hsame]; exact old.tw_probes_zero htw
   have hst_eq : c'.state = row.state := stay.state.trans htw.symm
   have notSynRecv : c'.state ≠ .SynReceived := by rw [stay.state]; exact conn.State.noConfusion
-  obtain ⟨iss, wnd, marker⟩ := unsent_of_not (Or.inl notSynRecv)
+  obtain ⟨wnd, marker⟩ := unsent_of_not (Or.inl notSynRecv)
   refine
     { ka_off_probes := kaOffProbes_of_zero hprobes0
       tw_probes_zero := twProbesZero_of_zero hprobes0
@@ -604,7 +604,6 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
         (by rw [hag, hproto, effProbeAny_snoc_received])
       crossing_taken := crossingTaken_of_not_synRecv notSynRecv
       crossing_awaited := crossingAwaited_of_not_synRecv notSynRecv
-      unsent_iss := iss
       unsent_wnd := wnd
       unsent_crossing := marker
       awaited_syns := awaitedSyns_of_not_synRecv notSynRecv
@@ -1260,7 +1259,7 @@ theorem rowReads_tw_noRoom {row c : conn.Conn Bf Rn}
     (es := [.received x m, .sent tx more])
     old.challenge_sync hst_eq R.now_le rfl
   have notSynRecv : c.state ≠ .SynReceived := by rw [R.state]; exact conn.State.noConfusion
-  obtain ⟨iss, wnd, marker⟩ := unsent_of_not (Or.inl notSynRecv)
+  obtain ⟨wnd, marker⟩ := unsent_of_not (Or.inl notSynRecv)
   refine
     { ka_off_probes := kaOffProbes_of_zero hprobes0
       tw_probes_zero := twProbesZero_of_zero hprobes0
@@ -1281,7 +1280,6 @@ theorem rowReads_tw_noRoom {row c : conn.Conn Bf Rn}
               effProbeAny_snoc_received])
       crossing_taken := crossingTaken_of_not_synRecv notSynRecv
       crossing_awaited := crossingAwaited_of_not_synRecv notSynRecv
-      unsent_iss := iss
       unsent_wnd := wnd
       unsent_crossing := marker
       awaited_syns := awaitedSyns_of_not_synRecv notSynRecv
@@ -1720,7 +1718,7 @@ theorem rowReads_tw_reopen
     change c'.send_cold.crossing ≠ .Awaited
     rw [facts.send_cold]
     simp [conn.SendCold.EMPTY]
-  obtain ⟨iss, wnd, marker⟩ := unsent_of_fields facts.send_iss window notAwaited
+  obtain ⟨wnd, marker⟩ := unsent_of_fields window notAwaited
   refine
     { ka_off_probes := kaOffProbes_of_zero facts.probes_unanswered
       tw_probes_zero := twProbesZero_of_not_tw (by rw [facts.state]; exact conn.State.noConfusion)
@@ -1736,7 +1734,6 @@ theorem rowReads_tw_reopen
         exact ⟨by simp [withPrefix, withPrefixAux], fun h => by cases h⟩
       crossing_taken := crossingTaken_of_passive hpassive
       crossing_awaited := crossingAwaited_of_passive hpassive
-      unsent_iss := iss
       unsent_wnd := wnd
       unsent_crossing := marker
       awaited_syns := awaitedSyns_of_not_awaited notAwaited
@@ -2204,7 +2201,7 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
     · exact hz
     · rw [hsame]; exact old.ka_off_probes h4t hka_far
   have notSynRecv : c'.state ≠ .SynReceived := by rw [htw]; exact conn.State.noConfusion
-  obtain ⟨iss, wnd, marker⟩ := unsent_of_not (Or.inl notSynRecv)
+  obtain ⟨wnd, marker⟩ := unsent_of_not (Or.inl notSynRecv)
   refine
     { ka_off_probes := kaOffProbes_of_zero hprobes0
       tw_probes_zero := twProbesZero_of_zero hprobes0
@@ -2238,7 +2235,6 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
           · exact hans_imp
       crossing_taken := crossingTaken_of_not_synRecv notSynRecv
       crossing_awaited := crossingAwaited_of_not_synRecv notSynRecv
-      unsent_iss := iss
       unsent_wnd := wnd
       unsent_crossing := marker
       awaited_syns := awaitedSyns_of_not_synRecv notSynRecv
