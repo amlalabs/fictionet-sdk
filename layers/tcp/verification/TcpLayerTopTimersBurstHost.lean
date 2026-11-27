@@ -52,10 +52,10 @@ private theorem options_when_no_syn_no_early {B E : Type}
     (c : conn.Conn B E) (flags : U8) (has_text : Bool)
     (opts : fictionet_proto_tcp.segment.Summary)
     (hnosyn : (flags &&& arrive.SYN) = 0#u8)
-    (hnoearly : c.recv.early.len = 0#usize)
+    (hnoearly : c.early.len = 0#usize)
     (h : output.Conn.options iR iM eR eM c flags has_text = ok opts) :
     (TcpSegmentRfc.optBytesR opts).length =
-      (match c.agreed.stamps with | .On => 10 | .Off => 0) := by
+      (match c.incarnation.agreed.stamps with | .On => 10 | .Off => 0) := by
   unfold output.Conn.options at h
   obtain ⟨opts0, hopts0, h⟩ := bind_ok_inv h
   have hopts0_eq : opts0 =
@@ -66,23 +66,24 @@ private theorem options_when_no_syn_no_early {B E : Type}
     unfold fictionet_proto_tcp.segment.Summary.absent at hopts0
     exact (ok_inj hopts0).symm
   obtain ⟨⟨s, st_on⟩, hst, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  have hst_eq : st_on = (match c.agreed.stamps with | .On => true | .Off => false) := by
-    cases hs : c.agreed.stamps <;> rw [hs] at hst <;> exact (Prod.mk.inj (ok_inj hst)).2.symm
+  have hst_eq : st_on = (match c.incarnation.agreed.stamps with | .On => true | .Off => false) := by
+    cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hst <;> exact (Prod.mk.inj (ok_inj hst)).2.symm
   simp only [lift, bind_ok, hnosyn, bne_self_eq_false, Bool.false_and, Bool.or_false,
     Bool.false_eq_true, ↓reduceIte] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨opts1, hopts1, h⟩ := bind_ok_inv h
-  have hnoearly_f : (c.recv.early.len > 0#usize) = false := by rw [hnoearly]; decide
+  have hnoearly_f : (c.early.len > 0#usize) = false := by rw [hnoearly]; decide
   simp only [lift, bind_ok, hnosyn, bne_self_eq_false, hnoearly_f, Bool.and_false,
     decide_false, Bool.false_eq_true, ↓reduceIte] at h
   obtain rfl := ok_inj h
-  cases hs : c.agreed.stamps
-  · rw [hs] at hst_eq; subst hst_eq
+  cases hs : c.incarnation.agreed.stamps
+  · rw [hs] at hst_eq; subst st_on
     simp only [Bool.false_eq_true, ↓reduceIte] at hopts1
     obtain rfl := ok_inj hopts1
     rw [hopts0_eq]
     simp [TcpSegmentRfc.optBytesR, TcpSegmentRfc.mssR, TcpSegmentRfc.wsR,
       TcpSegmentRfc.tsR, TcpSegmentRfc.spR, TcpSegmentRfc.sackR]
-  · rw [hs] at hst_eq; subst hst_eq
+  · rw [hs] at hst_eq; subst st_on
     simp only [↓reduceIte] at hopts1
     obtain ⟨v, _, hopts1⟩ := bind_ok_inv hopts1
     obtain rfl := ok_inj hopts1
@@ -99,15 +100,15 @@ theorem build_header_and_len {B E : Type}
     (htx : TxChecksumAndMtuOk c)
     (hb : output.Conn.build iR iM eR eM c pl = ok (some b)) :
     b.plan = pl ∧
-    b.header.val + (UScalar.cast UScalarTy.Usize b.plan.text).val ≤ c.tx_max_len.val ∧
-    c.tx_max_len.val ≤ 65535 ∧
+    b.header.val + (UScalar.cast UScalarTy.Usize b.plan.text).val ≤ c.incarnation.tx_max_len.val ∧
+    c.incarnation.tx_max_len.val ≤ 65535 ∧
     (output.Conn.needs_full_header iR iM eR eM c pl = ok false →
-      b.header.val = (match c.agreed.stamps with | .On => 32 | .Off => 20)) ∧
+      b.header.val = (match c.incarnation.agreed.stamps with | .On => 32 | .Off => 20)) ∧
     (output.Conn.needs_full_header iR iM eR eM c pl = ok true →
       ∃ o, output.Conn.outgoing iR iM eR eM c pl b.window = ok o ∧
-        TcpSegmentRfc.HlOut c.ends.network o 0 (UScalar.cast UScalarTy.Usize pl.text).val (some b.header)) := by
+        TcpSegmentRfc.HlOut c.incarnation.ends.network o 0 (UScalar.cast UScalarTy.Usize pl.text).val (some b.header)) := by
   have hplan := TcpLayerSegmentOut.build_facts iR iM eR eM c pl b hb
-  obtain ⟨hml_val, hml_lo, hml_hi⟩ := max_segment_len_val c.ends.network c.tx_max_len htx.2
+  obtain ⟨hml_val, hml_lo, hml_hi⟩ := max_segment_len_val c.incarnation.ends.network c.incarnation.tx_max_len htx.2
   unfold output.Conn.build at hb
   obtain ⟨win, _, hb⟩ := bind_ok_inv hb
   simp only [lift, bind_ok] at hb
@@ -123,37 +124,37 @@ theorem build_header_and_len {B E : Type}
       unfold output.Conn.full_header_len at ho_hl
       obtain ⟨outg, houtg, ho_hl⟩ := bind_ok_inv ho_hl
       obtain ⟨r_hl, hr_hl, hsp⟩ := ok_of_spec
-        (TcpSegmentRfc.header_len_spec c.ends.network outg 0#usize (UScalar.cast UScalarTy.Usize pl.text))
+        (TcpSegmentRfc.header_len_spec c.incarnation.ends.network outg 0#usize (UScalar.cast UScalarTy.Usize pl.text))
       rw [hr_hl] at ho_hl
       obtain rfl := ok_inj ho_hl
-      have hhl : TcpSegmentRfc.HlOut c.ends.network outg 0 (UScalar.cast UScalarTy.Usize pl.text).val (some hl) := hsp
+      have hhl : TcpSegmentRfc.HlOut c.incarnation.ends.network outg 0 (UScalar.cast UScalarTy.Usize pl.text).val (some hl) := hsp
       refine ⟨rfl, ?_, hml_hi, ?_, fun _ => ⟨outg, houtg, hhl⟩⟩
       · rw [hml_val]; exact hhl.2.2.2
       · intro hf; rw [hnf] at hf; cases ok_inj hf
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at hb
-    have hnf_vals : (pl.flags &&& arrive.SYN) = 0#u8 ∧ (c.cold_mask.val &&& conn.COLD_TX.val) = 0 := by
+    have hnf_vals : (pl.flags &&& arrive.SYN) = 0#u8 ∧ (c.incarnation.cold_mask.val &&& conn.COLD_TX.val) = 0 := by
       unfold output.Conn.needs_full_header at hnf
       simp only [lift, bind_ok] at hnf
       have hf := ok_inj hnf
       simp only [Bool.or_eq_false_iff, bne_eq_false_iff_eq] at hf
       exact ⟨hf.1, by have := congrArg UScalar.val hf.2; simpa [UScalar.val_and] using this⟩
-    have hnoearly : c.recv.early.len = 0#usize := by
+    have hnoearly : c.early.len = 0#usize := by
       by_contra hne
-      have hpos : 0 < c.recv.early.len.val := by
+      have hpos : 0 < c.early.len.val := by
         by_contra h0; apply hne; apply UScalar.eq_of_val_eq
         have h0v : (0#usize).val = 0 := rfl; omega
       have hct : coldTx c = true := by unfold coldTx; simp [hpos]
       exact hcm hct hnf_vals.2
     obtain ⟨⟨st_s, b1⟩, hst_s, hb⟩ := bind_ok_inv hb; simp only [uncurry_apply_pair] at hb
-    have hst_eq : st_s = c.agreed.stamps ∧
-        b1 = (match c.agreed.stamps with | .On => true | .Off => false) := by
-      cases hs : c.agreed.stamps <;> rw [hs] at hst_s <;>
+    have hst_eq : st_s = c.incarnation.agreed.stamps ∧
+        b1 = (match c.incarnation.agreed.stamps with | .On => true | .Off => false) := by
+      cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hst_s <;>
         exact ⟨(Prod.mk.inj (ok_inj hst_s)).1.symm, (Prod.mk.inj (ok_inj hst_s)).2.symm⟩
     obtain ⟨rfl, rfl⟩ := hst_eq
     obtain ⟨hdr, hhdr, hb⟩ := bind_ok_inv hb
-    have hhdr_v : hdr.val = (match c.agreed.stamps with | .On => 32 | .Off => 20) := by
-      cases hs : c.agreed.stamps <;> rw [hs] at hhdr
+    have hhdr_v : hdr.val = (match c.incarnation.agreed.stamps with | .On => 32 | .Off => 20) := by
+      cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hhdr
       · simp only [Bool.false_eq_true, ↓reduceIte] at hhdr; obtain rfl := ok_inj hhdr; rfl
       · simp only [↓reduceIte] at hhdr; obtain rfl := ok_inj hhdr; rfl
     obtain ⟨rem, hrem, hb⟩ := bind_ok_inv hb
@@ -165,7 +166,7 @@ theorem build_header_and_len {B E : Type}
       obtain rfl := Option.some.inj (ok_inj hb)
       have hlev : (UScalar.cast UScalarTy.Usize pl.text).val ≤ rem.val := hle
       refine ⟨rfl, ?_, hml_hi, fun _ => hhdr_v, fun ht => by rw [hnf] at ht; cases ok_inj ht⟩
-      dsimp only; cases hs : c.agreed.stamps <;> rw [hs] at hhdr_v <;> omega
+      dsimp only; cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hhdr_v <;> omega
     · obtain ⟨o_hl, ho_hl, hb⟩ := bind_ok_inv hb
       cases o_hl with
       | none => cases ok_inj hb
@@ -174,12 +175,12 @@ theorem build_header_and_len {B E : Type}
         unfold output.Conn.full_header_len at ho_hl
         obtain ⟨outg, houtg, ho_hl⟩ := bind_ok_inv ho_hl
         obtain ⟨r_hl, hr_hl, hsp⟩ := ok_of_spec
-          (TcpSegmentRfc.header_len_spec c.ends.network outg 0#usize (UScalar.cast UScalarTy.Usize pl.text))
+          (TcpSegmentRfc.header_len_spec c.incarnation.ends.network outg 0#usize (UScalar.cast UScalarTy.Usize pl.text))
         rw [hr_hl] at ho_hl
         obtain rfl := ok_inj ho_hl
-        have hhl : TcpSegmentRfc.HlOut c.ends.network outg 0 (UScalar.cast UScalarTy.Usize pl.text).val (some hl) := hsp
+        have hhl : TcpSegmentRfc.HlOut c.incarnation.ends.network outg 0 (UScalar.cast UScalarTy.Usize pl.text).val (some hl) := hsp
         have hopts_len : (TcpSegmentRfc.optBytesR outg.options).length =
-            (match c.agreed.stamps with | .On => 10 | .Off => 0) := by
+            (match c.incarnation.agreed.stamps with | .On => 10 | .Off => 0) := by
           unfold output.Conn.outgoing at houtg
           simp only [lift, bind_ok] at houtg
           obtain ⟨⟨s1, _⟩, hs1, houtg⟩ := bind_ok_inv houtg; simp only [uncurry_apply_pair] at houtg
@@ -189,13 +190,13 @@ theorem build_header_and_len {B E : Type}
             · exact (Prod.mk.inj (ok_inj hs1)).1.symm
           rw [hs1_eq] at houtg
           obtain ⟨⟨e_a, _⟩, hea, houtg⟩ := bind_ok_inv houtg; simp only [uncurry_apply_pair] at houtg
-          have hea_eq : e_a = c.agreed.ecn := by
-            cases he : c.agreed.ecn <;> rw [he] at hea <;> exact (Prod.mk.inj (ok_inj hea)).1.symm
+          have hea_eq : e_a = c.incarnation.agreed.ecn := by
+            cases he : c.incarnation.agreed.ecn <;> rw [he] at hea <;> exact (Prod.mk.inj (ok_inj hea)).1.symm
           obtain ⟨⟨e_e, _⟩, hee, houtg⟩ := bind_ok_inv houtg; simp only [uncurry_apply_pair] at houtg
           have hee_eq : e_e = c.ecn.enabled := by
             cases he : c.ecn.enabled <;> rw [he] at hee <;> exact (Prod.mk.inj (ok_inj hee)).1.symm
           obtain ⟨⟨snd_s, _⟩, hsnd, houtg⟩ := bind_ok_inv houtg; simp only [uncurry_apply_pair] at houtg
-          have hsnd_eq : snd_s = c.send := by
+          have hsnd_eq : snd_s = c.incarnation.send := by
             simp only [hnf_vals.1, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hsnd
             split at hsnd
             · obtain ⟨_, _, hsnd⟩ := bind_ok_inv hsnd
@@ -206,14 +207,14 @@ theorem build_header_and_len {B E : Type}
           obtain ⟨_, _, houtg⟩ := bind_ok_inv houtg
           obtain ⟨opts, hopts, houtg⟩ := bind_ok_inv houtg
           obtain rfl := ok_inj houtg
-          have hc_id : ({ c with agreed := { c.agreed with ecn := e_a }, send := snd_s, ecn := { c.ecn with enabled := e_e } } : conn.Conn B E) = c := by
+          have hc_id : ({ c with incarnation.agreed.ecn := e_a, incarnation.send := snd_s, incarnation.ecn.enabled := e_e } : conn.Conn B E) = c := by
             rw [hea_eq, hee_eq, hsnd_eq]
           rw [hc_id] at hopts
           exact options_when_no_syn_no_early iR iM eR eM c pl.flags _ opts hnf_vals.1 hnoearly hopts
-        have hhl_v : hl.val = (match c.agreed.stamps with | .On => 32 | .Off => 20) := by
+        have hhl_v : hl.val = (match c.incarnation.agreed.stamps with | .On => 32 | .Off => 20) := by
           have h1 := hhl.2.2.1
           rw [hopts_len] at h1
-          cases hs : c.agreed.stamps <;> rw [hs] at h1 <;> omega
+          cases hs : c.incarnation.agreed.stamps <;> rw [hs] at h1 <;> omega
         refine ⟨rfl, ?_, hml_hi, fun _ => hhl_v, fun ht => by rw [hnf] at ht; cases ok_inj ht⟩
         rw [hml_val]; exact hhl.2.2.2
 
@@ -260,7 +261,7 @@ theorem write_ok_of_built {B E : Type}
       rw [houtg, bind_ok] at hbeg
       simp only [lift, bind_ok] at hbeg
       obtain ⟨p_b, hp_b, hsp⟩ := ok_of_spec
-        (TcpSegmentRfc.begin_spec c.ends.network outg
+        (TcpSegmentRfc.begin_spec c.incarnation.ends.network outg
           (Array.to_slice (Std.Array.empty U8)) s1' (UScalar.cast UScalarTy.Usize b.plan.text))
       rw [hp_b] at hbeg
       obtain rfl := ok_inj hbeg
@@ -284,14 +285,14 @@ theorem write_ok_of_built {B E : Type}
       · exact (Prod.mk.inj (ok_inj hself1)).1.symm
     rw [hself1_eq] at hwr
     obtain ⟨⟨st_s, b1⟩, hst_s, hwr⟩ := bind_ok_inv hwr; simp only [uncurry_apply_pair] at hwr
-    have hst_eq : st_s = c.agreed.stamps ∧
-        b1 = (match c.agreed.stamps with | .On => true | .Off => false) := by
-      cases hs : c.agreed.stamps <;> rw [hs] at hst_s <;>
+    have hst_eq : st_s = c.incarnation.agreed.stamps ∧
+        b1 = (match c.incarnation.agreed.stamps with | .On => true | .Off => false) := by
+      cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hst_s <;>
         exact ⟨(Prod.mk.inj (ok_inj hst_s)).1.symm, (Prod.mk.inj (ok_inj hst_s)).2.symm⟩
     obtain ⟨rfl, rfl⟩ := hst_eq
     obtain ⟨ts, hts, hwr⟩ := bind_ok_inv hwr
-    have hts_some : ts.isSome = (match c.agreed.stamps with | .On => true | .Off => false) := by
-      cases hs : c.agreed.stamps <;> rw [hs] at hts
+    have hts_some : ts.isSome = (match c.incarnation.agreed.stamps with | .On => true | .Off => false) := by
+      cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hts
       · simp only [Bool.false_eq_true, ↓reduceIte] at hts; obtain rfl := ok_inj hts; rfl
       · simp only [↓reduceIte, lift, bind_ok] at hts
         obtain ⟨_, _, hts⟩ := bind_ok_inv hts; obtain rfl := ok_inj hts; rfl
@@ -312,18 +313,18 @@ theorem write_ok_of_built {B E : Type}
         rw [hhdr_v]
         cases hts_c : ts <;> rw [hts_c] at hts_some <;>
           simp [hts_c, core.option.Option.is_some] at hexp hts_some
-        · cases hs : c.agreed.stamps <;> rw [hs] at hts_some <;> try cases hts_some
+        · cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hts_some <;> try cases hts_some
           subst hexp; rfl
-        · cases hs : c.agreed.stamps <;> rw [hs] at hts_some <;> try cases hts_some
+        · cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hts_some <;> try cases hts_some
           subst hexp; rfl
       have hlen_s1 : Slice.len s1' = exp := UScalar.eq_of_val_eq (by rw [Slice.len_val, hs1l, hexp_v])
-      have hge_exp : ¬ (c.tx_max_len < exp) := by
-        intro hlt; have : c.tx_max_len.val < exp.val := hlt; omega
-      have hc1 : ((Slice.len s1' != exp) || decide (c.tx_max_len < exp)) = false := by
+      have hge_exp : ¬ (c.incarnation.tx_max_len < exp) := by
+        intro hlt; have : c.incarnation.tx_max_len.val < exp.val := hlt; omega
+      have hc1 : ((Slice.len s1' != exp) || decide (c.incarnation.tx_max_len < exp)) = false := by
         simp [hlen_s1, hge_exp]
       simp only [hc1, Bool.false_eq_true, ↓reduceIte] at hbeg
       obtain ⟨rem, hrem, hbeg⟩ := bind_ok_inv hbeg
-      obtain ⟨_, hrem_v⟩ := sub_ok c.tx_max_len exp rem hrem
+      obtain ⟨_, hrem_v⟩ := sub_ok c.incarnation.tx_max_len exp rem hrem
       have hnot_lt : ¬ (rem < UScalar.cast UScalarTy.Usize b.plan.text) := by
         intro hlt; have : rem.val < (UScalar.cast UScalarTy.Usize b.plan.text).val := hlt; omega
       simp only [hnot_lt, ↓reduceIte, lift, bind_ok] at hbeg
