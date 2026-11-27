@@ -132,4 +132,72 @@ theorem echo_route (MI : responder.Memory M Z R B O S X) (self : responder.Serve
       simp [DnsResponderAnswer.names_octet_two, h2, hs, Nat.not_le.mpr hbyte, hread, hopc, hoq,
         responder.write.Reply.empty, hm, hexp, echoReply, version, hv0]
 
+/-! ## The echoing reply's message -/
+
+/-- A reply with the question, no RR and OPT with no option is within the field
+limits, meets the sender rules (given its RCODE is a response's, or BADVERS with
+OPT) and the RRSet rules. -/
+theorem echo_rules (H : Dns.Header) (q : Dns.Question) (hv : q.qname.Valid) (oo : Option Dns.Opt)
+    (hoo : ∀ o, oo = some o → o.options = [] ∧ o.z.val = 0) (hz : H.z.val < 4) (hqr : H.qr = true)
+    (hrc : (DnsResponderTrunc.reply H [q] [] [] oo []).rcode ≤ Dns.Rcode.yxDomain ∨
+      ((DnsResponderTrunc.reply H [q] [] [] oo []).rcode = Dns.Rcode.badVers ∧ oo.isSome = true)) :
+    Dns.Wire.MessageFits (DnsResponderTrunc.reply H [q] [] [] oo []) ∧
+    Dns.SenderRules (DnsResponderTrunc.reply H [q] [] [] oo []) ∧
+    Dns.ResponseRRSetRules (DnsResponderTrunc.reply H [q] [] [] oo []) := by
+  have hrecs : (DnsResponderTrunc.reply H [q] [] [] oo []).records = [] := by
+    rw [DnsResponderTrunc.reply_records]; rfl
+  have hadd : (DnsResponderTrunc.reply H [q] [] [] oo []).additionalRRs = [] := by
+    rw [DnsResponderTrunc.reply_additionalRRs]
+  have hopt := DnsResponderTrunc.reply_opt H [q] [] [] oo []
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩
+  · intro x hx; simp [DnsResponderTrunc.reply] at hx; subst hx; exact hv
+  · intro r hr; simp [DnsResponderTrunc.reply] at hr
+  · intro r hr; simp [DnsResponderTrunc.reply] at hr
+  · intro a ha
+    cases oo with
+    | none => simp [DnsResponderTrunc.reply, addsOf] at ha
+    | some o =>
+      simp [DnsResponderTrunc.reply, addsOf] at ha
+      subst ha
+      simp [Dns.Wire.AddFits, Dns.Wire.OptFits, (hoo o rfl).1]
+  · cases oo <;> simp [DnsResponderTrunc.reply, addsOf, Dns.optCount]
+  · cases oo <;> simp [DnsResponderTrunc.reply, addsOf, Dns.CountsFit]
+  · exact hz
+  · rcases hrc with h | ⟨h1, h2⟩
+    · left; simp only [DnsResponderTrunc.reply, hqr, Dns.Rcode.baseLimit, ↓reduceIte] at h ⊢; exact h
+    · right; right
+      refine ⟨hqr, h1, ?_⟩
+      rw [hopt]; exact h2
+  · intro r hr; rw [hrecs] at hr; cases hr
+  · intro r hr; rw [hrecs] at hr; cases hr
+  · intro r hr; rw [hrecs] at hr; cases hr
+  · intro r hr x hx
+    cases oo with
+    | none => simp [DnsResponderTrunc.reply, addsOf] at hr
+    | some o => simp [DnsResponderTrunc.reply, addsOf] at hr; subst hr; cases hx
+  · intro r hr; simp [DnsResponderTrunc.reply] at hr
+  · intro r hr; simp [DnsResponderTrunc.reply] at hr
+  · intro r hr; rw [hadd] at hr; cases hr
+  · intro o ho
+    rw [hopt] at ho
+    obtain ⟨h1, h2⟩ := hoo o ho
+    exact ⟨h2, by simp [h1]⟩
+  · intro pre x post h ht
+    cases oo with
+    | none => simp [DnsResponderTrunc.reply, addsOf] at h
+    | some o =>
+      simp only [DnsResponderTrunc.reply, addsOf, List.map_nil, List.append_nil] at h
+      cases pre with
+      | nil =>
+        simp at h
+        obtain ⟨rfl, rfl⟩ := h
+        rfl
+      | cons p ps => simp at h
+  · intro _; simp [DnsResponderTrunc.reply]
+  · intro a ha; rw [hrecs] at ha; cases ha
+  · rw [hrecs]; exact List.Pairwise.nil
+  · intro a ha; simp [DnsResponderTrunc.reply] at ha
+  · intro a ha; simp [DnsResponderTrunc.reply] at ha
+  · intro r hr; rw [hadd] at hr; cases hr
+
 end DnsResponderEchoed
