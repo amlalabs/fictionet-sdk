@@ -160,7 +160,8 @@ theorem take_general_advancing_ack_backed_fin {M Bf Rn Rw Ow : Type}
             (bufLaw laws) (runsLaw laws) c final sg bytes textPosition ∧
           TcpLayerTopDataGeneralOpenBranch.recvColdText final.recv_cold =
             TcpLayerTopDataGeneralOpenBranch.recvColdText c.recv_cold ∧
-          final.recv.urgent = c.recv.urgent ∧ final.reports = c.reports) ∨
+          final.recv.urgent = c.recv.urgent ∧ final.reports = c.reports ∧
+          TcpLayerTopCloseArriveTextSpec.TextHostFrame c final) ∨
         (final.state = .CloseWait ∧ final.recv.fin = true ∧
           final.recv.next.val = c.recv_cold.early_fin.val + 1 ∧ final.early.len = 0#usize ∧
           final.ack_owed = true ∧ final.owes = true ∧
