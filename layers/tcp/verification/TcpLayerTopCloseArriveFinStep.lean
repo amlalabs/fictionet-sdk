@@ -356,7 +356,7 @@ theorem finWait1_fin_closing (c c' : conn.Conn B E) (a : Agreed) (p : List Event
     { c with
       incarnation.cold_mask := cm
       incarnation.recv := { c.incarnation.recv with next := next1, fin := true }
-      early := { c.early with len := 0#usize }
+      early := { c.early with len := 0#usize, dropped := 0#u64 }
       incarnation.state := .Closing
       incarnation.ack_owed := true
       changed := true }
