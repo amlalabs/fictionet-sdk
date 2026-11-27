@@ -139,7 +139,7 @@ def ipSpecOf (dst : List UInt8) : fictionet_interface_datagrams.Specific → Opt
   | .Destination => some dst
   | .Own4 a => some (ipWire a.val)
   | .Unknown => none
-  | .Acquiring => some dst
+  | .Acquiring => none
 
 /-- How an IPv4 `Datagram (Slice U8)` stands for `rfc/ip`'s `Received`. -/
 def ipReadDg4 (d : fictionet_interface_datagrams.Datagram (Slice U8)) (r : Received) : Prop :=
