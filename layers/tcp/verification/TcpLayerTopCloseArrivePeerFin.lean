@@ -564,6 +564,41 @@ theorem open_data_ack_always_go {M Bf Rn Rw Ow : Type}
 #print axioms open_data_ack_go_fields
 #print axioms open_data_ack_always_go
 
+/-- The received FIN's ACK advances the RFC send edge precisely when the
+native lifted ACK advances SND.UNA. -/
+theorem peer_fin_acks_new {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
+    {x : Rx} {sg : arrive.Seg} {ack : U64}
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c a p rs)
+    (sentSyn : (sndState a p).iss.isSome = true)
+    (processed : x.d.action = .process) (ackFlag : x.seg.header.flags.ack = true)
+    (wireAck : x.seg.header.ack = UInt32.ofNat sg.ack.val)
+    (lift : seq.lift_seq c.send.una sg.ack = ok ack)
+    (inRange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val) :
+    acksNew a p x = decide (c.send.una.val < ack.val) := by
+  have unaBound := env.una_le_max
+  have maxBound := env.max_lim
+  have limit : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
+  have liftValue : ack.val = TcpLayerAcceptable.lifted c.send.una.val sg.ack.val := by
+    have spec := TcpLayerAcceptable.lift_seq_spec c.send.una sg.ack (by omega)
+    rw [lift] at spec
+    simpa using spec
+  have cycle : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  have lower := env.iss_lo
+  have le := env.iss_le_una
+  have flight := env.flight_le
+  have cmp := TcpLayerTopDataGeneralGoAckSeq.lifted_ack_cmp
+    c.send.una.val c.send.max.val c.send.max_window.val sg.ack.val
+    (by omega) unaBound (by omega) env.max_window_le sg.ack.hBounds
+    (by rw [← liftValue]; exact inRange.1) (by rw [← liftValue]; exact inRange.2)
+  rw [TcpLayerTopCloseArriveOpenFinRfc.acksNew_iff_process_ack a p x processed ackFlag sentSyn,
+    env.snd_una, env.snd_nxt, wireAck, cmp.2.1, cmp.2.2.2.1, ← liftValue, Bool.and_true]
+
+#print axioms peer_fin_acks_new
+
 /-- The selected Go path sees the decoder's SACK prefix and the original CE mark whenever ECN is active. -/
 theorem peer_fin_selected_wire_controls {B E : Type} (row : conn.Conn B E)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (ce : Bool)
