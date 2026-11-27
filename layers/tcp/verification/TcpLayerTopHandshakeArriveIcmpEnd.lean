@@ -4594,8 +4594,8 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             have small : length ≤ 3 := by simpa [tags, reductionTags] using bounded
                             have cases : length = 0 ∨ length = 1 ∨ length = 2 ∨ length = 3 := by omega
                             rcases cases with rfl | rfl | rfl | rfl
-                            · simpa only [List.take_zero, List.append_nil] using
-                                And.intro matchedPath.not_ended started
+                            · simp only [List.take_zero, List.append_nil]
+                              exact ⟨matchedPath.not_ended, started⟩
                             · change ended (proj (entries (incPath.log ++ [.entry notice]))) = false ∧
                                 phase incPath.agreed (proj (entries (incPath.log ++ [.entry notice]))) ≠ .start
                               rw [TcpLayerTopRecoverable.entries_append, TcpLayerTopDataRfc.proj_append]
@@ -4617,7 +4617,8 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               rw [TcpLayerTopRecoverable.entries_append,
                                 show entries ([.entry notice, .entry reduction, .entry (.congestion t current)] :
                                   List (Ev Msg)) = [notice, reduction, .congestion t current] from rfl]
-                              exact prefixLive [.congestion t current] rfl
+                              simpa only [List.append_assoc, List.cons_append, List.nil_append] using
+                                prefixLive [.congestion t current] rfl
                           · rw [shape]
                             exact nextOk
                           · rw [shape]
@@ -4653,6 +4654,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 List (Entry Msg)) = [.pathMtuReduced t room] from rfl,
                               show proj ([.congestion t current] : List (Entry Msg)) = [] from rfl,
                               List.append_nil]
+                            rfl
                           intro event member time limit kind
                           rw [protocol, List.mem_append, List.mem_singleton] at member
                           rcases member with old | rfl
@@ -4678,7 +4680,6 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                           simp only [reductionCalls, reductionTags, List.map_cons, List.map_nil,
                             List.mem_cons, List.not_mem_nil, or_false] at member
                           rcases member with rfl | rfl | rfl | rfl
-                          · exact atTime (.clockTick t) (by simp) time read
                           all_goals
                             simp only [Rfc.time, tcpHostForm, HostCalls.form, CallsEv.time, HostEv.time,
                               Ev.time, Entry.time, Option.some.injEq] at read
