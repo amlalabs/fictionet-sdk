@@ -237,4 +237,50 @@ theorem emit_gen (MI : responder.Memory M Z R B O S X) (self : responder.Server 
       hs2, hs3, hem, hw, ↓reduceIte]
     simp [hw]
 
+/-! ## Staging octets and the OPT record -/
+
+/-- `stage` of `len` octets of `x` from `fr` at the end of the stage, when they
+fit: the octets are copied there and `staged` moves past them. -/
+theorem stage_gen (MI : responder.Memory M Z R B O S X) (self : responder.Server M Z R B O S X)
+    (reply : responder.write.Reply) (x : Slice Std.U8) (fr len : Std.Usize) (st : Slice Std.U8)
+    (hlaw : DnsResponderArena.Lawful MI.coreconvertAsRefSelf_StageSliceU8Inst
+      MI.coreconvertAsMutSelf_StageSliceU8Inst)
+    (hst : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage = ok st)
+    (hx : fr.val + len.val ≤ x.length) (hroom : reply.staged.val + len.val ≤ st.length)
+    (hmax : st.length + 65600 ≤ Usize.max) (hxm : x.length + 65600 ≤ Usize.max) :
+    ∃ t st' i, responder.write.Server.stage MI self reply x fr len =
+        ok (some reply.staged, { self with arenas := { self.arenas with stage := t } },
+          { reply with staged := i }) ∧
+      i.val = reply.staged.val + len.val ∧
+      MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref t = ok st' ∧ st'.length = st.length ∧
+      st'.val = DnsResponderEcho.copied x.val st.val fr.val reply.staged.val len.val := by
+  obtain ⟨s0, back, hm, hr, hb⟩ := hlaw self.arenas.stage
+  rw [hst, ok.injEq] at hr
+  subst hr
+  obtain ⟨b, out1, hcp, hbb, hbt, -⟩ := DnsResponderEcho.copy_spec x st fr len reply.staged
+    (by omega) (by omega)
+  have hbtrue : b = true := hbb.mpr ⟨hx, hroom⟩
+  subst hbtrue
+  have hv := hbt rfl
+  have hl : out1.length = st.length := by
+    have := DnsResponderEcho.copied_length x.val st.val fr.val reply.staged.val len.val
+      (by simpa [Slice.length] using hx) (by simpa [Slice.length] using hroom)
+    simp [Slice.length, hv, this]
+  obtain ⟨i, hi, hiv⟩ : ∃ i : Std.Usize, reply.staged + len = ok i ∧ i.val = reply.staged.val + len.val := by
+    obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.add_spec (x := reply.staged) (y := len) (by scalar_tac))
+    exact ⟨z, hz, by simpa using hzv⟩
+  refine ⟨back out1, out1, i, ?_, hiv, hb out1 hl, hl, hv⟩
+  unfold responder.write.Server.stage
+  simp [hm, hcp, hi]
+
+/-- The extended RCODE, VERSION 0 and DO bit in an OPT record's TTL. -/
+theorem ttl_gen (rcode : Std.U16) (hrc : rcode.val ≤ 16) (d : Bool) :
+    ∃ i1 t : Std.U32, UScalar.cast .U32 rcode >>> 4#i32 = ok i1 ∧ i1 <<< 24#i32 = ok t ∧
+      (if d then ok (t ||| 32768#u32) else ok t : Result Std.U32) =
+        ok (if d then t ||| 32768#u32 else t) ∧
+      (if d then t ||| 32768#u32 else t).val = rcode.val / 16 * 2 ^ 24 + (if d then 2 ^ 15 else 0) := by
+  obtain ⟨i1, t, hi1, ht, htv, horv⟩ := DnsResponderError.ttl_spec rcode hrc
+  refine ⟨i1, t, hi1, ht, by cases d <;> rfl, ?_⟩
+  cases d <;> simp [htv, horv]
+
 end DnsResponderFinish
