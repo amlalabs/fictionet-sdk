@@ -119,6 +119,7 @@ theorem servedOk_bare (p : Dns.Run.Responder) (on : Dns.Transport)
       ((¬ ∃ o, q.opt? = some o ∧ o.version.val ≠ 0) → r.rcode = Dns.Rcode.notImp))
     (hzone : q.header.opcode.val = Dns.Opcode.query → ¬ Dns.StandardQuestionOverflow q →
       (∀ o, q.opt? = some o → o.version.val = 0) →
+      ¬ Dns.Run.TransferRefusal q r → ¬ Dns.Run.ServerFailure r →
       ∀ z ∈ p.zones,
         Dns.ZoneAnswerComplete z.1 z.2.1 z.2.2 q r ∧ Dns.ZoneWildcardRules z.1 z.2.1 z.2.2 q r ∧
         Dns.NegativeSoaTtl z.1 z.2.2 q r) :

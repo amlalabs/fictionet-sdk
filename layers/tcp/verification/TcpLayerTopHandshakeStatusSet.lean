@@ -876,6 +876,7 @@ structure SettingWf {B E : Type} (c c' : conn.Conn B E) (setting : fictionet_int
   karn_eq         : c'.karn = c.karn
   probe_ans_eq    : c'.probe_answered = c.probe_answered
   probes_le       : c'.probes_unanswered.val ≤ c.probes_unanswered.val
+  probe_clear     : c.keep_alive_owed = .No → c'.keep_alive_owed = .No
   last_heard_eq   : c'.idle = conn.Idle.On → c'.last_heard = c.now ∨ (c.idle = conn.Idle.On ∧ c'.last_heard = c.last_heard)
   ka_from_eq      : c'.idle = conn.Idle.On → c'.keep_alive_from = c.now ∨ (c.idle = conn.Idle.On ∧ c'.keep_alive_from = c.keep_alive_from)
   out_sync        : HasFourTuple c'.state → c'.send.una.val < c'.send.max.val → c'.idle = conn.Idle.On →
@@ -949,6 +950,7 @@ private theorem start_keeping_wf {B E : Type}
       c'.timers = c.timers ∧ ColdMaskSound c' ∧
       (c'.keep_alive_ms = seq.FAR → c'.keep_alive_owed = conn.KeepAlive.No) ∧
       c'.probes_unanswered.val ≤ c.probes_unanswered.val ∧
+      (c.keep_alive_owed = .No → c'.keep_alive_owed = .No) ∧
       (c'.last_heard = c.now ∨ (c.idle = conn.Idle.On ∧ c'.last_heard = c.last_heard)) ∧
       (c'.keep_alive_from = c.now ∨ (c.idle = conn.Idle.On ∧ c'.keep_alive_from = c.keep_alive_from)) ∧
       (HasFourTuple c'.state → c'.send.una.val < c'.send.max.val → c'.outstanding_since = c'.retrans.una_since) ∧
@@ -960,20 +962,20 @@ private theorem start_keeping_wf {B E : Type}
   | On =>
     simp only [hid, bind_ok, ↓reduceIte]
     exact ⟨c, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      hcms, hka_ow, Nat.le_refl _, Or.inr ⟨trivial, rfl⟩, Or.inr ⟨trivial, rfl⟩,
+      hcms, hka_ow, Nat.le_refl _, id, Or.inr ⟨trivial, rfl⟩, Or.inr ⟨trivial, rfl⟩,
       fun hft hlt => hout_sync hft hlt hid, htimes, rfl, rfl⟩
   | Off =>
     simp only [hid, bind_ok, Bool.false_eq_true, ↓reduceIte]
     by_cases hgt : c.incarnation.send.max > c.incarnation.send.una
     · simp only [hgt, ↓reduceIte]
       exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        hcms, fun _ => rfl, Nat.zero_le _, Or.inl rfl, Or.inl rfl,
+        hcms, fun _ => rfl, Nat.zero_le _, (fun _ => rfl), Or.inl rfl, Or.inl rfl,
         fun _ _ => rfl, fun hft => ⟨Nat.le_refl _, huna_le hft, Nat.le_refl _⟩, rfl, rfl⟩
     · simp only [hgt, ↓reduceIte]
       have hle_um : ¬ c.send.una.val < c.send.max.val := by
         intro hlt; exact hgt (show c.send.max.val > c.send.una.val by omega)
       exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        hcms, fun _ => rfl, Nat.zero_le _, Or.inl rfl, Or.inl rfl,
+        hcms, fun _ => rfl, Nat.zero_le _, (fun _ => rfl), Or.inl rfl, Or.inl rfl,
         fun _ hlt => False.elim (hle_um hlt), fun _ => ⟨Nat.le_refl _, Nat.le_refl _, Nat.le_refl _⟩, rfl, rfl⟩
 
 private theorem settle_idle_wf {B E : Type}
@@ -1143,7 +1145,7 @@ theorem apply_setting_wf {B E : Type}
       simp only [↓reduceIte, bind_ok] at hset
       obtain rfl := ok_inj hset
       have hdl := hdl_of_eq_idle _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _,
+      exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, id,
         (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
         hout_sync, fun _ h => h, hcms, hack_le, hchal_le, hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
         hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
@@ -1158,7 +1160,7 @@ theorem apply_setting_wf {B E : Type}
         subst hceq
         have hdl := hdl_of_eq_idle { c with incarnation.state := st, owes := ow, changed := ch, settings.nagle := .Off }
           hst.symm rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-        exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _,
+        exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, id,
           (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
           (fun hft => hout_sync (hst.symm ▸ hft)), fun _ h => h,
           ⟨by simpa [coldTx, hst] using hcms.1, by simpa [coldRx, hst] using hcms.2⟩,
@@ -1175,7 +1177,7 @@ theorem apply_setting_wf {B E : Type}
     have eq : c' = { c with settings.r2_ms := ms } := (ok_inj hset).symm
     subst c'
     have hdl := hdl_of_eq_idle _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-    exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _,
+    exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, id,
       (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
       hout_sync, fun _ h => h, hcms, hack_le, hchal_le, hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
       hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
@@ -1184,7 +1186,7 @@ theorem apply_setting_wf {B E : Type}
     unfold conn.Conn.apply_setting at hset; dsimp only at hset
     obtain rfl := ok_inj hset
     have hdl := hdl_of_eq_idle _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-    exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _,
+    exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, id,
       (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
       hout_sync, fun _ h => h, hcms, hack_le, hchal_le, hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
       hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
@@ -1194,7 +1196,7 @@ theorem apply_setting_wf {B E : Type}
     dsimp only at hset
     unfold alive.Conn.set_user_timeout at hset
     obtain ⟨c1, hc1, h1_st, h1_now, h1_snd, h1_ret, h1_ka, _, h1_ad, h1_ch, h1_nag, h1_cc, h1_rep,
-        h1_tos, h1_hl, h1_ecn, h1_ot, h1_hrx, h1_lrx, h1_karn, h1_pa, h1_tim, h1_cms, h1_kow, h1_ple,
+        h1_tos, h1_hl, h1_ecn, h1_ot, h1_hrx, h1_lrx, h1_karn, h1_pa, h1_tim, h1_cms, h1_kow, h1_ple, h1_clear,
         h1_lh, h1_kaf, h1_os, h1_tm, h1_cfg, h1_sc⟩ :=
       start_keeping_wf bR bM eR eM c hcms hidle_dl.2.1 huna_le htimes hout_sync
     rw [hc1, bind_ok] at hset
@@ -1298,7 +1300,7 @@ theorem apply_setting_wf {B E : Type}
         by simpa [c2] using congrArg conn.EcnState.cwr_owed h1_ecn,
         by simpa [c2] using congrArg conn.EcnState.reduced_until h1_ecn,
         by simpa [c2] using congrArg conn.EcnState.timer_hold h1_ecn,
-        by simpa [c2] using h1_karn, by simpa [c2] using h1_pa, h1_ple,
+        by simpa [c2] using h1_karn, by simpa [c2] using h1_pa, h1_ple, h1_clear,
         (fun _ => hp_lh), (fun _ => h1_kaf), (fun hft hlt _ => hp_os hft hlt),
         (fun _ h => by simpa [c2, h1_cfg] using h),
         h1_cms, by simpa [c2, h1_ad] using hack_le, by simpa [c2, h1_ch, h1_cfg] using hchal_le,
@@ -1328,7 +1330,7 @@ theorem apply_setting_wf {B E : Type}
     dsimp only at hset
     unfold alive.Conn.set_keep_alive at hset
     obtain ⟨c1, hc1, h1_st, h1_now, h1_snd, h1_ret, _, h1_ut, h1_ad, h1_ch, h1_nag, h1_cc, h1_rep,
-        h1_tos, h1_hl, h1_ecn, h1_ot, h1_hrx, h1_lrx, h1_karn, h1_pa, h1_tim, h1_cms, _, h1_ple,
+        h1_tos, h1_hl, h1_ecn, h1_ot, h1_hrx, h1_lrx, h1_karn, h1_pa, h1_tim, h1_cms, _, h1_ple, _,
         h1_lh, h1_kaf, h1_os, h1_tm, h1_cfg, h1_sc⟩ :=
       start_keeping_wf bR bM eR eM c hcms hidle_dl.2.1 huna_le htimes hout_sync
     rw [hc1, bind_ok] at hset
@@ -1404,7 +1406,7 @@ theorem apply_setting_wf {B E : Type}
         by simpa [c2] using congrArg conn.EcnState.cwr_owed h1_ecn,
         by simpa [c2] using congrArg conn.EcnState.reduced_until h1_ecn,
         by simpa [c2] using congrArg conn.EcnState.timer_hold h1_ecn,
-        by simpa [c2] using h1_karn, by simpa [c2] using h1_pa, hkf_ple,
+        by simpa [c2] using h1_karn, by simpa [c2] using h1_pa, hkf_ple, (fun _ => rfl),
         (fun _ => h1_lh), (fun _ => hkf_kaf), (fun hft hlt _ => h1_os hft hlt),
         (fun _ h => by simpa [c2, h1_cfg] using h),
         h1_cms, by simpa [c2, h1_ad] using hack_le, by simpa [c2, h1_ch, h1_cfg] using hchal_le,
@@ -1448,7 +1450,7 @@ theorem apply_setting_wf {B E : Type}
         simp only [hrep, Bool.and_true, ↓reduceIte, bind_ok] at hset
         obtain rfl := ok_inj hset
         have hdl := hdl_of_eq_idle _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-        exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _,
+        exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, id,
           (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
           hout_sync, (fun h _ => False.elim (Bool.false_ne_true h)),
           ⟨hcms.1, fun hrx => hcms.2 (by
@@ -1463,7 +1465,7 @@ theorem apply_setting_wf {B E : Type}
         simp only [hrep, Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok] at hset
         obtain rfl := ok_inj hset
         have hdl := hdl_of_eq_idle _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-        exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _,
+        exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, id,
           (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
           hout_sync, (fun _ h => by cases h), hcms, hack_le, hchal_le,
           hka_ms, hut_ms, hidle_iff, hlis_wake, htimes, hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl,
@@ -1474,7 +1476,7 @@ theorem apply_setting_wf {B E : Type}
         simp only [hrep, Bool.and_false, Bool.false_eq_true, ↓reduceIte, bind_ok] at hset
         obtain rfl := ok_inj hset
         have hdl := hdl_of_eq_idle _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-        exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _,
+        exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, id,
           (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
           hout_sync, (fun _ _ => hrep), hcms, hack_le, hchal_le,
           hka_ms, hut_ms, hidle_iff, hlis_wake, htimes, hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl,
@@ -1490,7 +1492,7 @@ theorem apply_setting_wf {B E : Type}
     rw [hm] at hset
     obtain rfl := ok_inj hset
     have hdl := hdl_of_eq_idle _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-    exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _,
+    exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, id,
       (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
       hout_sync, fun _ h => h, hsound, hack_le, hchal_le, hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
       hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
@@ -1506,7 +1508,7 @@ theorem apply_setting_wf {B E : Type}
       simp only [hm, bind_ok] at hset
       obtain rfl := ok_inj hset
       have hdl := hdl_of_eq_idle _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _,
+      exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, id,
         (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
         hout_sync, fun _ h => h, hsound, hack_le, hchal_le, hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
         hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
@@ -1519,7 +1521,7 @@ theorem apply_setting_wf {B E : Type}
       · simp only [hv, ↓reduceIte, bind_ok] at hset
         obtain rfl := ok_inj hset
         have hdl := hdl_of_eq_idle _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-        exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _,
+        exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, id,
           (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
           hout_sync, fun _ h => h, hcms, hack_le, hchal_le, hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
           hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
@@ -1530,7 +1532,7 @@ theorem apply_setting_wf {B E : Type}
         simp only [hm, bind_ok] at hset
         obtain rfl := ok_inj hset
         have hdl := hdl_of_eq_idle _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-        exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _,
+        exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, id,
           (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
           hout_sync, fun _ h => h, hsound, hack_le, hchal_le, hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
           hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
@@ -1546,7 +1548,7 @@ theorem apply_setting_wf {B E : Type}
     rw [TcpLayerUser.set_timestamps_readback] at run
     obtain rfl := ok_inj run
     have hdl := hdl_of_eq_idle _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-    exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _,
+    exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, id,
       (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
       hout_sync, fun _ h => h, hcms, hack_le, hchal_le, hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
       hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
@@ -1569,7 +1571,7 @@ theorem apply_setting_wf {B E : Type}
       obtain rfl := ok_inj hset
       have sound := refresh_cold_mask_sound bR bM eR eM _ mask run
       have hdl := hdl_of_eq_idle _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _,
+      exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, id,
         (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
         hout_sync, fun _ h => h, sound, hack_le, hchal_le,
         hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
@@ -1584,7 +1586,7 @@ theorem apply_setting_wf {B E : Type}
     · rw [readback, ite_eq_right hu] at hset
       obtain rfl := ok_inj hset
       have hdl := hdl_of_eq_idle _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _,
+      exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, id,
         (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
         hout_sync, fun _ h => h, hcms, hack_le, hchal_le, hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
         hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
@@ -1597,7 +1599,7 @@ theorem apply_setting_wf {B E : Type}
       obtain rfl := ok_inj hset
       have h200 : (200#u64 : U64).val ≤ 200 := by decide
       have hdl := hdl_of_eq_idle _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _,
+      exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, id,
         (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
         hout_sync, fun _ h => h, hcms, h200, hchal_le, hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
         hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
@@ -1605,7 +1607,7 @@ theorem apply_setting_wf {B E : Type}
     · simp only [hgt, ↓reduceIte] at hset
       obtain rfl := ok_inj hset
       have hdl := hdl_of_eq_idle _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _,
+      exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, id,
         (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
         hout_sync, fun _ h => h, hcms, by scalar_tac, hchal_le, hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
         hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
@@ -1621,7 +1623,7 @@ theorem apply_setting_wf {B E : Type}
       rw [hm] at hset
       obtain rfl := ok_inj hset
       have hdl := hdl_of_eq_idle _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _,
+      exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, id,
         (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
         hout_sync, fun _ h => h, hsound, hack_le, hchal_le, hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
         hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
@@ -1634,7 +1636,7 @@ theorem apply_setting_wf {B E : Type}
     · simp only [hgt, ↓reduceIte] at hset
       obtain rfl := ok_inj hset
       have hdl := hdl_of_eq_idle _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _,
+      exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, id,
         (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
         hout_sync, fun _ h => h, hcms, hack_le, Nat.le_refl _, hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
         hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
@@ -1642,7 +1644,7 @@ theorem apply_setting_wf {B E : Type}
     · simp only [hgt, ↓reduceIte] at hset
       obtain rfl := ok_inj hset
       have hdl := hdl_of_eq_idle _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _,
+      exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, id,
         (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
         hout_sync, fun _ h => h, hcms, hack_le, by scalar_tac, hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
         hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
@@ -1654,7 +1656,7 @@ theorem apply_setting_wf {B E : Type}
     split at hset <;> (
       obtain rfl := ok_inj hset
       have hdl := hdl_of_eq_idle _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _,
+      exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, id,
         (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
         hout_sync, fun _ h => h, hcms, hack_le, hchal_le, hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
         hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
@@ -1729,6 +1731,7 @@ structure RowStepOk {Bf Rn : Type} (row row' : conn.Conn Bf Rn) (t : Nat) : Prop
   karn_eq         : row'.karn = row.karn
   probe_ans_eq    : row'.probe_answered = row.probe_answered
   probes_le       : row'.probes_unanswered.val ≤ row.probes_unanswered.val
+  probe_clear     : row.keep_alive_owed = .No → row'.keep_alive_owed = .No
   last_heard_ok   : row'.idle = conn.Idle.On → t ≤ row'.last_heard.val ∨ (row.idle = conn.Idle.On ∧ row'.last_heard = row.last_heard)
   ka_from_ok      : row'.idle = conn.Idle.On → t ≤ row'.keep_alive_from.val ∨ (row.idle = conn.Idle.On ∧ row'.keep_alive_from = row.keep_alive_from)
   out_sync        : HasFourTuple row'.state → row'.send.una.val < row'.send.max.val → row'.idle = conn.Idle.On →
@@ -1777,6 +1780,7 @@ private theorem rowStepOk_of_settingWf {Bf Rn : Type} {row row' : conn.Conn Bf R
   karn_eq := hwf.karn_eq
   probe_ans_eq := hwf.probe_ans_eq
   probes_le := hwf.probes_le
+  probe_clear := hwf.probe_clear
   last_heard_ok := fun hon => (hwf.last_heard_eq hon).imp (fun heq => by rw [heq]; exact ht_le) id
   ka_from_ok := fun hon => (hwf.ka_from_eq hon).imp (fun heq => by rw [heq]; exact ht_le) id
   out_sync := hwf.out_sync
@@ -2384,6 +2388,7 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
         tw_una_max := fun htw => by
           rw [hpres.send]
           exact hrm.tw_una_max (by rw [← hst_eq]; exact htw)
+        tw_probe_clear := fun htw => hstep.probe_clear (hrm.tw_probe_clear (hst_eq ▸ htw))
         retrans_sync := fun hft hlt => by
           obtain ⟨r1, r2, r3, r4⟩ := hrm.retrans_sync (hst_eq ▸ hft) (hpres.send ▸ hlt)
           have hft0 : HasFourTuple row.state := hst_eq ▸ hft
@@ -3307,6 +3312,7 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         tw_una_max := fun htw => by
           rw [hpres.send]
           exact hm0.tw_una_max (by rw [← hst_eq]; exact htw)
+        tw_probe_clear := fun htw => hwf.probe_clear (hm0.tw_probe_clear (hst_eq ▸ htw))
         retrans_sync := fun hft hlt => by
           simpa only [hpres.send, hpres.retrans_una, hidle_eq, hos_eq, hwf.retrans_probe, hr1_eq] using
             hm0.retrans_sync (hst_eq ▸ hft) (hpres.send ▸ hlt)
@@ -3846,7 +3852,7 @@ theorem call_status_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       { preserves := settingPreserves_refl row
         reports_urg_rem := rfl, retrans_probe := rfl, has_rx_ack := rfl, last_rx_ack := rfl,
         ecn_ece := rfl, ecn_cwr := rfl, ecn_red := rfl, ecn_th := rfl, karn_eq := rfl,
-        probe_ans_eq := rfl, probes_le := Nat.le_refl _,
+        probe_ans_eq := rfl, probes_le := Nat.le_refl _, probe_clear := id,
         last_heard_ok := fun hon => Or.inr ⟨hon, rfl⟩,
         ka_from_ok := fun hon => Or.inr ⟨hon, rfl⟩,
         out_sync := fun hft hlt hon => by

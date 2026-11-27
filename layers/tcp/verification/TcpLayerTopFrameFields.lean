@@ -74,6 +74,7 @@ inductive Fld where
   | ack_allowance_sync
   | ack_timer_unacked
   | syn_probe_unanswered
+  /-- The TIME-WAIT row has acknowledged its flight and cleared any owed probe. -/
   | tw_una_max
   | retrans_sync
   | rto_sync
@@ -404,7 +405,8 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     row.timers.ack ≠ seq.FAR → 0 < row.recv.unacknowledged.val
   | .syn_probe_unanswered => HasFourTuple row.state → row.send.una = row.send.iss →
     row.probe_answered = conn.Answered.No
-  | .tw_una_max => row.state = .TimeWait → row.send.una = row.send.max
+  | .tw_una_max => row.state = .TimeWait →
+    row.send.una = row.send.max ∧ row.keep_alive_owed = .No
   | .retrans_sync => HasFourTuple row.state → row.send.una.val < row.send.max.val →
     stalledSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
       some row.retrans.una_since.val ∧
@@ -523,7 +525,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h.our_syns_ws, h.ts_sync, h.settings_sync, h.cong_sync, h.ecn_sync, h.owed_sync,
       h.receive_mss_ok, h.path_room, h.syn_unacked_no_text, h.syn_ack_peer_sync,
       h.ecn_setup_syn_ack, h.urgent_sync, h.alive_sync, h.ack_allowance_sync,
-      h.ack_timer_unacked, h.syn_probe_unanswered, h.tw_una_max, h.retrans_sync,
+      h.ack_timer_unacked, h.syn_probe_unanswered, (fun stayed => ⟨h.tw_una_max stayed, h.tw_probe_clear stayed⟩), h.retrans_sync,
       h.rto_sync, h.retrans_timer_ge_lastSend, h.last_send_rto, h.karn_sync, h.sent_before, h.written_eq,
       h.send_buf_bytes, h.recv_buf_bytes, h.recv_early_bytes, h.early_above_next,
       h.kept_fin_backed, h.rx_urgent_floor
@@ -541,7 +543,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h Fld.settings_sync, h Fld.cong_sync, h Fld.ecn_sync, h Fld.owed_sync,
       h Fld.receive_mss_ok, h Fld.path_room, h Fld.syn_unacked_no_text, h Fld.syn_ack_peer_sync,
       h Fld.ecn_setup_syn_ack, h Fld.urgent_sync, h Fld.alive_sync, h Fld.ack_allowance_sync,
-      h Fld.ack_timer_unacked, h Fld.syn_probe_unanswered, h Fld.tw_una_max, h Fld.retrans_sync, h Fld.rto_sync, h Fld.retrans_timer_ge_lastSend, h Fld.last_send_rto, h Fld.karn_sync,
+      h Fld.ack_timer_unacked, h Fld.syn_probe_unanswered, (fun stayed => (h Fld.tw_una_max stayed).1), (fun stayed => (h Fld.tw_una_max stayed).2), h Fld.retrans_sync, h Fld.rto_sync, h Fld.retrans_timer_ge_lastSend, h Fld.last_send_rto, h Fld.karn_sync,
       h Fld.sent_before, h Fld.written_eq, h Fld.send_buf_bytes, h Fld.recv_buf_bytes,
       h Fld.recv_early_bytes, h Fld.early_above_next, h Fld.kept_fin_backed, h Fld.rx_urgent_floor
       ⟩

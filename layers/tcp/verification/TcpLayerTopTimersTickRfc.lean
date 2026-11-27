@@ -84,7 +84,7 @@ theorem rmi_owes_true {Bf Rn : Type}
     urgent_sync := hrm.urgent_sync
     alive_sync := hrm.alive_sync
     ack_allowance_sync := hrm.ack_allowance_sync, ack_timer_unacked := hrm.ack_timer_unacked,
-    syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max
+    syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max, tw_probe_clear := hrm.tw_probe_clear
     retrans_sync := hrm.retrans_sync
     rto_sync := hrm.rto_sync
     retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend
@@ -154,7 +154,7 @@ theorem rmi_now_bump {Bf Rn : Type}
       urgent_sync := hrm.urgent_sync
       alive_sync := hrm.alive_sync
       ack_allowance_sync := hrm.ack_allowance_sync, ack_timer_unacked := hrm.ack_timer_unacked,
-      syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max
+      syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max, tw_probe_clear := hrm.tw_probe_clear
       retrans_sync := hrm.retrans_sync
       rto_sync := hrm.rto_sync
       retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend
@@ -188,7 +188,7 @@ theorem rmi_idle_false {Bf Rn : Type}
       row1 = row ∨
       ∃ r1 ka ut idle_t wake_t,
         (r1 = row ∨
-         r1 = { row with incarnation.keep_alive_owed := conn.KeepAlive.Owed } ∨
+         (row.state ≠ .TimeWait ∧ r1 = { row with incarnation.keep_alive_owed := conn.KeepAlive.Owed }) ∨
          r1 = { row with incarnation.keep_alive_from := now }) ∧
         row1 = { r1 with
           incarnation.timers := { r1.timers with idle := idle_t, wake := wake_t },
@@ -199,13 +199,13 @@ theorem rmi_idle_false {Bf Rn : Type}
   · exact hrm
   · have hka_ge : HasFourTuple row.state → row.keep_alive_from.val ≤ r1.keep_alive_from.val := by
       intro hft
-      rcases hr1 with rfl | rfl | rfl
+      rcases hr1 with rfl | ⟨notTimeWait, rfl⟩ | rfl
       · exact le_refl _
       · exact le_refl _
       · exact le_trans (hka_le hft) hnow_ge
     -- All fields other than `keep_alive_owed`, `keep_alive_from`, `keep_alive_at`,
     -- `user_timeout_at`, `timers.idle`, `timers.wake` are identical to `row`!
-    rcases hr1 with rfl | rfl | rfl
+    rcases hr1 with rfl | ⟨notTimeWait, rfl⟩ | rfl
     · exact
         { in_names := hrm.in_names, not_ended := hrm.not_ended,
           not_awaiting_rst := hrm.not_awaiting_rst, not_pending_abort := hrm.not_pending_abort,
@@ -229,7 +229,7 @@ theorem rmi_idle_false {Bf Rn : Type}
           syn_ack_peer_sync := hrm.syn_ack_peer_sync, ecn_setup_syn_ack := hrm.ecn_setup_syn_ack,
           urgent_sync := hrm.urgent_sync, alive_sync := hrm.alive_sync,
           ack_allowance_sync := hrm.ack_allowance_sync, ack_timer_unacked := hrm.ack_timer_unacked,
-          syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max, retrans_sync := hrm.retrans_sync,
+          syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max, tw_probe_clear := hrm.tw_probe_clear, retrans_sync := hrm.retrans_sync,
           rto_sync := hrm.rto_sync, retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend,
           last_send_rto := hrm.last_send_rto,
           karn_sync := hrm.karn_sync, sent_before := hrm.sent_before,
@@ -258,7 +258,7 @@ theorem rmi_idle_false {Bf Rn : Type}
           syn_ack_peer_sync := hrm.syn_ack_peer_sync, ecn_setup_syn_ack := hrm.ecn_setup_syn_ack,
           urgent_sync := hrm.urgent_sync, alive_sync := hrm.alive_sync,
           ack_allowance_sync := hrm.ack_allowance_sync, ack_timer_unacked := hrm.ack_timer_unacked,
-          syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max, retrans_sync := hrm.retrans_sync,
+          syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max, tw_probe_clear := fun timeWait => (notTimeWait timeWait).elim, retrans_sync := hrm.retrans_sync,
           rto_sync := hrm.rto_sync, retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend,
           last_send_rto := hrm.last_send_rto,
           karn_sync := hrm.karn_sync, sent_before := hrm.sent_before,
@@ -287,7 +287,7 @@ theorem rmi_idle_false {Bf Rn : Type}
           syn_ack_peer_sync := hrm.syn_ack_peer_sync, ecn_setup_syn_ack := hrm.ecn_setup_syn_ack,
           urgent_sync := hrm.urgent_sync, alive_sync := ?_,
           ack_allowance_sync := hrm.ack_allowance_sync, ack_timer_unacked := hrm.ack_timer_unacked,
-          syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max, retrans_sync := hrm.retrans_sync,
+          syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max, tw_probe_clear := hrm.tw_probe_clear, retrans_sync := hrm.retrans_sync,
           rto_sync := hrm.rto_sync, retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend,
           last_send_rto := hrm.last_send_rto,
           karn_sync := hrm.karn_sync, sent_before := hrm.sent_before,
@@ -344,7 +344,7 @@ theorem rmi_ack_persist_settle {Bf Rn : Type}
       syn_ack_peer_sync := hrm.syn_ack_peer_sync, ecn_setup_syn_ack := hrm.ecn_setup_syn_ack,
       urgent_sync := hrm.urgent_sync, alive_sync := hrm.alive_sync,
       ack_allowance_sync := ?_, ack_timer_unacked := ?_, retrans_sync := hrm.retrans_sync,
-      syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max,
+      syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max, tw_probe_clear := hrm.tw_probe_clear,
       rto_sync := hrm.rto_sync, retrans_timer_ge_lastSend := hrm.retrans_timer_ge_lastSend,
           last_send_rto := hrm.last_send_rto,
       karn_sync := hrm.karn_sync, sent_before := hrm.sent_before,
@@ -440,7 +440,7 @@ theorem rmi_ecn_hold_clear {Bf Rn : Type}
       urgent_sync := hrm.urgent_sync
       alive_sync := hrm.alive_sync
       ack_allowance_sync := hrm.ack_allowance_sync, ack_timer_unacked := hrm.ack_timer_unacked,
-      syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max
+      syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max, tw_probe_clear := hrm.tw_probe_clear
       retrans_sync := hrm.retrans_sync
       rto_sync := hrm.rto_sync
       retrans_timer_ge_lastSend := fun _ hne => absurd rfl hne

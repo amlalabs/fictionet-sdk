@@ -239,14 +239,18 @@ theorem rtoR2Hit_idleKept {B E : Type} {row row' : conn.Conn B E} {now : U64}
 
 private theorem idle_preserves_backoff_parts {B E : Type} {row after : conn.Conn B E} {now : U64}
     (step : IdleKept ({ ({ row with now := now } : conn.Conn B E) with owes := true } :
-      conn.Conn B E) after now) (forward : row.now.val ≤ now.val) :
+      conn.Conn B E) after now) (forward : row.now.val ≤ now.val)
+    (outstanding : row.send.una.val < row.send.max.val) :
     ∀ part, part ∉ backoffChangedParts → part.Same row after := by
   intro part outside
   rcases step with rfl | ⟨_, prior, ka, ut, it, wt, alive, rfl, _⟩
   · cases part <;> simp [Part.Same, TcpLayerUser.connSynTimestampOffer, forward]
-  rcases alive with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
-    cases part <;> simp [Part.Same, TcpLayerUser.connSynTimestampOffer, forward]
-  exact False.elim (outside (by decide))
+  rcases alive with rfl | ⟨_, _, ⟨_, empty, rfl⟩ | rfl⟩
+  · cases part <;> simp [Part.Same, TcpLayerUser.connSynTimestampOffer, forward]
+  · have emptyFlight : row.send.max = row.send.una := empty
+    exact ((Nat.ne_of_lt outstanding) (congrArg UScalar.val emptyFlight.symm)).elim
+  · cases part <;> simp [Part.Same, TcpLayerUser.connSynTimestampOffer, forward]
+    exact False.elim (outside (by decide))
 
 private theorem idle_preserves_slot_constants {B E : Type} {row after : conn.Conn B E} {now : U64}
     (step : IdleKept ({ ({ row with now := now } : conn.Conn B E) with owes := true } :
@@ -511,7 +515,7 @@ theorem tick_rto_shape_with_estimate
       rw [hrow1, rtoEq, afterRto] <;>
       exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   refine ⟨finalEstimate, hft, rowI, row2, a', at', pt', wt', ⟨hk, idleFields⟩, hstep', hack_s, hpers_s, hwt, hrow1, ?_⟩
-  have before := idle_preserves_backoff_parts hk hle
+  have before := idle_preserves_backoff_parts hk hle hlt
   have after : row1.karn.active = false ∧
       row1.timers.retransmit.val = min (now.val + row1.rtt.rto.val) seq.FAR.val ∧
       row1.rtt.rto.val = min 60000 (2 * row.rtt.rto.val) ∧

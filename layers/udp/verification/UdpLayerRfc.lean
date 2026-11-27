@@ -1680,7 +1680,9 @@ theorem take_rfc {X M P R A : Type}
       have hspc_ex : ∃ sp, specific dst dg = ok sp ∧ ctx.specificDestination = sp.map addrOcts := by
         cases dst with
         | V6 y =>
-          refine ⟨some (.V6 y), rfl, ?_⟩
+          refine ⟨some (.V6 y), ?_, ?_⟩
+          · unfold specific
+            cases hsd : dg.specific <;> simp [bind_ok]
           have hd' : Udp.SpecificDestinationValid ctx := hdel'
           rcases src with x | x <;> simp only [FromIp] at haddr
           cases hca : ctx.addrs with
@@ -1699,8 +1701,8 @@ theorem take_rfc {X M P R A : Type}
               | .Unknown => none
               | .Acquiring => none, ?_, ?_⟩
             · unfold specific
-              simp only [lift, bind_ok, hgb, hgrp, ↓reduceIte]
-              rcases dg.specific <;> rfl
+              cases hsd : dg.specific <;>
+                simp only [lift, bind_ok, hgb, hgrp, ↓reduceIte] <;> rfl
             · show a.specificDestination = _
               rw [fspec]
               cases hsd : dg.specific with
@@ -1715,7 +1717,8 @@ theorem take_rfc {X M P R A : Type}
             have hdbF : dg.directed_broadcast = false := by simp at hgrpF; exact hgrpF.2
             refine ⟨some (.V4 y), ?_, ?_⟩
             · unfold specific
-              simp only [lift, bind_ok, hgb, hgrpF, Bool.false_eq_true, ↓reduceIte]
+              cases hsd : dg.specific <;>
+                simp only [lift, bind_ok, hgb, hgrpF] <;> rfl
             · have hd' : Udp.SpecificDestinationValid ctx := hdel'
               rcases src with x | x <;> simp only [FromIp] at haddr
               cases hca : ctx.addrs with
@@ -3799,8 +3802,9 @@ theorem addresses_v4 (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (p
     have : (16#usize).val = 16 := rfl; simp only [Slice.length] at h20 ⊢; omega)
   refine ⟨a, b, ?_, hav, hbv⟩
   unfold fictionet_interface_datagrams.DatagramSharedASliceU8.addresses
+    fictionet_interface_datagrams.DatagramSharedASliceU8.has_ipv6_header
   rw [hp, octet_spec p 0#usize h0]
-  simp only [z, hs, bind_ok, hn6, ↓reduceIte, ha, hb]
+  simp [z, hs, bind_ok, hn6, ha, hb]
 
 theorem datagram_spec (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (p : Slice U8)
     (hp : dg.packet = p)

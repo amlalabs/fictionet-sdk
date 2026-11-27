@@ -15,7 +15,11 @@ run or message aimed at the rule's requirement, which the rule refuses):
 * an AXFR is answered with an error or the zone's SOA first
   (`AxfrAnswerOk`, RFC 1034 4.3.5);
 * a TCP connection idle for the server's idle period is closed
-  (`ServerIdleTimeoutRecommended`, RFC 7766 6.2.3 and 6.2.4, RFC 1035 4.2.2).
+  (`ServerIdleTimeoutRecommended`, RFC 7766 6.2.3 and 6.2.4, RFC 1035 4.2.2);
+* a refused zone transfer and a server failure are exempt from the per-zone
+  answer rules (`TransferRefusal`, RFC 1034 4.3.5; `ServerFailure`, RFC 1035
+  4.1.1), and the same refusal or a server failure claiming authority to a
+  standard query for a name the zone does not hold is not.
 -/
 
 namespace Dns.ResponderWitnesses
@@ -185,5 +189,85 @@ whole message, with a 30-second idle period, fails
 theorem idle_held : ¬ ServerIdleTimeoutRecommended 30000 0 3600000 true := by
   intro h
   exact absurd (h (by decide)) (by decide)
+
+/-! ## Zone transfers refused, and server failures -/
+
+/-- The world's zone holds no `gone.ex.`, no DNAME and no wildcard. -/
+theorem gone_absent : ¬ zone.NameExists 1 configured Dns.AuditWitnesses.goneN := by decide
+
+theorem gone_no_dname : ¬ zone.DnameMatch 1 configured Dns.AuditWitnesses.goneN := by
+  rintro ⟨d, hd, -, ht, -⟩
+  simp [configured] at hd
+  rcases hd with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp at ht
+
+/-- An AXFR query, and an A query, for `gone.ex.`. -/
+@[simp] def qXfrGone : Message := ⟨hdr 21 false 0 false false 0, [⟨Dns.AuditWitnesses.goneN, 252, 1⟩], [], [], []⟩
+@[simp] def qAGone : Message := ⟨hdr 22 false 0 false false 0, [⟨Dns.AuditWitnesses.goneN, 1, 1⟩], [], [], []⟩
+
+/-- REFUSED with AA clear to the AXFR query, and to the A query. -/
+@[simp] def rXfrGone : Message := ⟨hdr 21 true 0 false false 5, [⟨Dns.AuditWitnesses.goneN, 252, 1⟩], [], [], []⟩
+@[simp] def rRefGone : Message := ⟨hdr 22 true 0 false false 5, [⟨Dns.AuditWitnesses.goneN, 1, 1⟩], [], [], []⟩
+
+/-- SERVFAIL to the A query: with AA clear, and claiming authority. -/
+@[simp] def rFailGone : Message := ⟨hdr 22 true 0 false false 2, [⟨Dns.AuditWitnesses.goneN, 1, 1⟩], [], [], []⟩
+@[simp] def rFailAaGone : Message := ⟨hdr 22 true 0 true false 2, [⟨Dns.AuditWitnesses.goneN, 1, 1⟩], [], [], []⟩
+
+/-- What `ResponderFullOk` asks of an error reply with no record, AA clear, to
+a standard query, but the per-zone rules. -/
+theorem full_of_bare {q r : Message} (hcd : CdCopied q r) (hra : r.header.ra = false)
+    (haa : r.header.aa = false) (han : r.answer = []) (hns : r.authority = [])
+    (hrc : r.rcode ≠ Rcode.noError) (hop : q.header.opcode.val = 0)
+    (hzone : q.header.opcode.val = Opcode.query → ¬ StandardQuestionOverflow q →
+      (∀ o, q.opt? = some o → o.version.val = 0) → ¬ TransferRefusal q r → ¬ ServerFailure r →
+      ∀ z ∈ Satisfiable.responder.zones,
+        ZoneAnswerComplete z.1 z.2.1 z.2.2 q r ∧ ZoneWildcardRules z.1 z.2.1 z.2.2 q r ∧
+        NegativeSoaTtl z.1 z.2.2 q r) :
+    ResponderFullOk Satisfiable.responder q r := by
+  refine ⟨hcd, ⟨false, hra, fun _ _ h => by simp [Satisfiable.responder] at h⟩, ?_, ⟨?_, ?_⟩, ?_, ?_, hzone⟩
+  · intro h; rw [haa] at h; cases h
+  · refine ⟨(fun a ha => by rw [han] at ha; cases ha), (fun _ _ _ a ha => by rw [han] at ha; cases ha)⟩
+  · exact fun _ => Or.inl hrc
+  · intro x hx; rw [han, hns] at hx; cases hx
+  · intro h; exfalso; simp [Satisfiable.responder, hop, Opcode.query] at h
+
+/-- RFC 1034 4.3.5, "The AXFR may cause an error, such as refused": REFUSED
+with AA clear to an AXFR query for `gone.ex.` meets `ResponderFullOk`, though
+the zone does not hold that name: the per-zone answer rules do not apply to a
+refused transfer. -/
+theorem transfer_refused_ok : ResponderFullOk Satisfiable.responder qXfrGone rXfrGone :=
+  full_of_bare rfl rfl rfl rfl rfl (by decide) rfl
+    (fun _ _ _ hT _ => absurd ⟨⟨_, List.mem_singleton_self _, Or.inl rfl⟩, by decide, rfl⟩ hT)
+
+/-- The same refusal to the standard A query for `gone.ex.` fails
+`ResponderFullOk`: the zone does not hold the name and has no wildcard for
+it, so the per-zone rules ask NXDOMAIN with AA set (`ZoneWildcardRules`). -/
+theorem refused_standard_rejected : ¬ ResponderFullOk Satisfiable.responder qAGone rRefGone := by
+  intro h
+  have hz := h.2.2.2.2.2.2 rfl (by decide) (fun o ho => by simp [Message.opt?] at ho)
+    (fun ⟨⟨qn, hqn, ht⟩, _⟩ => by simp at hqn; subst hqn; revert ht; decide)
+    (fun ⟨hr, _⟩ => absurd hr (by decide)) (zone, 1, configured) (by simp [Satisfiable.responder])
+  have hnx := ((hz.2.1 ⟨Dns.AuditWitnesses.goneN, 1, 1⟩ (by simp) rfl Dns.AuditWitnesses.goneN
+    (.question _ rfl) (by decide)).2.1 gone_absent gone_no_dname).2.2.2
+    (fun ⟨src, hw⟩ => no_wildcard _ _ hw)
+  exact absurd hnx.1 (by decide)
+
+/-- RFC 1035 4.1.1, RCODE 2: SERVFAIL with AA clear and no record to the A
+query for `gone.ex.` meets `ResponderFullOk`. -/
+theorem server_failure_ok : ResponderFullOk Satisfiable.responder qAGone rFailGone :=
+  full_of_bare rfl rfl rfl rfl rfl (by decide) rfl
+    (fun _ _ _ _ hF => absurd ⟨by decide, rfl, rfl, rfl⟩ hF)
+
+/-- SERVFAIL claiming authority (AA set) to the same query is no server
+failure in the sense of `ServerFailure`, and the per-zone rules then ask
+NXDOMAIN: it fails `ResponderFullOk`. -/
+theorem server_failure_aa_rejected : ¬ ResponderFullOk Satisfiable.responder qAGone rFailAaGone := by
+  intro h
+  have hz := h.2.2.2.2.2.2 rfl (by decide) (fun o ho => by simp [Message.opt?] at ho)
+    (fun ⟨⟨qn, hqn, ht⟩, _⟩ => by simp at hqn; subst hqn; revert ht; decide)
+    (fun ⟨_, ha, _⟩ => by simp at ha) (zone, 1, configured) (by simp [Satisfiable.responder])
+  have hnx := ((hz.2.1 ⟨Dns.AuditWitnesses.goneN, 1, 1⟩ (by simp) rfl Dns.AuditWitnesses.goneN
+    (.question _ rfl) (by decide)).2.1 gone_absent gone_no_dname).2.2.2
+    (fun ⟨src, hw⟩ => no_wildcard _ _ hw)
+  exact absurd hnx.1 (by decide)
 
 end Dns.ResponderWitnesses

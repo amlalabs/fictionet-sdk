@@ -97,7 +97,7 @@ scoped notation:max "erroredN " e:max =>
      match fictionet_interface_datagrams.Errored.specific e with
      | .Destination => some dst
      | .Own4 a => some (octsN a.val)
-     | .Unknown => none
+     | .Unknown | .Acquiring => none
    let hdr : TcpProtoSpec.Bytes :=
      if (fictionet_interface_datagrams.Errored.start e).val ≤
          (fictionet_interface_datagrams.Errored.packet e).length then

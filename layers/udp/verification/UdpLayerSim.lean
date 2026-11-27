@@ -5456,6 +5456,27 @@ def arrivalOf (dg : fictionet_interface_datagrams.Datagram (Slice U8)) : Udp.Hos
     fromOutside := dg.from_outside
     sourceAnycast := dg.source_anycast }
 
+private theorem specific6_read (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (destination : Std.Array U8 16#usize) :
+    specific (.V6 destination) dg = ok (some (.V6 destination)) := by
+  unfold specific
+  cases hsd : dg.specific <;> simp [bind_ok]
+
+private theorem specific4_read (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (destination : Std.Array U8 4#usize) (group : Bool)
+    (readGroup : group4 (core.num.U32.from_be_bytes destination) = ok group) :
+    specific (.V4 destination) dg = ok
+      (if group || dg.directed_broadcast then
+        match dg.specific with
+        | .Destination => some (.V4 destination)
+        | .Own4 address => some (.V4 address)
+        | .Unknown | .Acquiring => none
+      else some (.V4 destination)) := by
+  unfold specific
+  cases hgroup : (group || dg.directed_broadcast) <;>
+    cases hsd : dg.specific <;>
+    simp only [lift, bind_ok, readGroup, hgroup, ↓reduceIte] <;> rfl
+
 theorem addresses_total (dg : fictionet_interface_datagrams.Datagram (Slice U8)) :
     ∃ src dst, fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
       FromIp src dst (arrivalOf dg) := by
@@ -5488,7 +5509,8 @@ theorem addresses_total (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     obtain ⟨b, hb, hbv⟩ := sixteen_total dg.packet 24#usize (by scalar_tac)
     refine ⟨.V6 a, .V6 b, ?_, ?_⟩
     · unfold fictionet_interface_datagrams.DatagramSharedASliceU8.addresses
-      simp only [hoct, bind_ok, hsh, hs6, ↓reduceIte, ha, hb]
+        fictionet_interface_datagrams.DatagramSharedASliceU8.has_ipv6_header
+      simp only [hoct, bind_ok, hsh, hs6, decide_true, ↓reduceIte, ha, hb]
     · simp only [FromIp, arrivalOf, hv6, decide_true, ↓reduceIte, hav, hbv]
       constructor
       · by_cases h : 24 ≤ dg.packet.length <;> simp [h]
@@ -5498,7 +5520,8 @@ theorem addresses_total (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     obtain ⟨b, hb, hbv⟩ := four_total dg.packet 16#usize (by scalar_tac)
     refine ⟨.V4 a, .V4 b, ?_, ?_⟩
     · unfold fictionet_interface_datagrams.DatagramSharedASliceU8.addresses
-      simp only [hoct, bind_ok, hsh, hns6, ↓reduceIte, ha, hb]
+        fictionet_interface_datagrams.DatagramSharedASliceU8.has_ipv6_header
+      simp only [hoct, bind_ok, hsh, hns6, decide_false, Bool.false_eq_true, ↓reduceIte, ha, hb]
     · simp only [FromIp, arrivalOf, hv6, decide_false, Bool.false_eq_true, ↓reduceIte, hav, hbv]
       constructor
       · by_cases h : 16 ≤ dg.packet.length <;> simp [h]
@@ -5699,7 +5722,7 @@ theorem take_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
       have hspc_ex : ∃ sp, specific dst dg = ok sp ∧ ctx.specificDestination = sp.map addrOcts := by
         cases dst with
         | V6 y =>
-          refine ⟨some (.V6 y), rfl, ?_⟩
+          refine ⟨some (.V6 y), specific6_read dg y, ?_⟩
           have hd' : Udp.SpecificDestinationValid ctx := hdel'
           rcases src with x | x <;> simp only [FromIp] at haddr
           cases hca : ctx.addrs with
@@ -5752,8 +5775,7 @@ theorem take_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
               | .Own4 z => some (.V4 z)
               | .Unknown => none
               | .Acquiring => none, ?_, ?_⟩
-            · unfold specific; simp only [lift, bind_ok, hgb, hgrp, ↓reduceIte]
-              rcases dg.specific <;> rfl
+            · simpa only [hgrp, ↓reduceIte] using specific4_read dg y gb hgb
             · show a.specificDestination = _
               have hgb2 : (dg.directed_broadcast || decide (a.destination = [255, 255, 255, 255]) ||
                   (decide (224 ≤ (a.destination.headD 0).toNat) &&
@@ -5773,7 +5795,7 @@ theorem take_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
               · rfl
           · have hgrpF : (gb || dg.directed_broadcast) = false := by simpa using hgrp
             refine ⟨some (.V4 y), ?_, ?_⟩
-            · unfold specific; simp only [lift, bind_ok, hgb, hgrpF, Bool.false_eq_true, ↓reduceIte]
+            · simpa only [hgrpF, Bool.false_eq_true, ↓reduceIte] using specific4_read dg y gb hgb
             · have hd' : Udp.SpecificDestinationValid ctx := hdel'
               cases hca : ctx.addrs with
               | v6 _ _ _ _ => rw [hca] at hA; exact False.elim hA
@@ -6115,7 +6137,7 @@ theorem take_acquiring_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Sli
       have hspc_ex : ∃ sp, specific dst dg = ok sp ∧ ctx.specificDestination = sp.map addrOcts := by
         cases dst with
         | V6 y =>
-          refine ⟨some (.V6 y), rfl, ?_⟩
+          refine ⟨some (.V6 y), specific6_read dg y, ?_⟩
           have hd' : Udp.SpecificDestinationValid ctx := hdel'
           rcases src with x | x <;> simp only [FromIp] at haddr
           cases hca : ctx.addrs with
@@ -6168,8 +6190,7 @@ theorem take_acquiring_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Sli
               | .Own4 z => some (.V4 z)
               | .Unknown => none
               | .Acquiring => none, ?_, ?_⟩
-            · unfold specific; simp only [lift, bind_ok, hgb, hgrp, ↓reduceIte]
-              rcases dg.specific <;> rfl
+            · simpa only [hgrp, ↓reduceIte] using specific4_read dg y gb hgb
             · show a.specificDestination = _
               have hgb2 : (dg.directed_broadcast || decide (a.destination = [255, 255, 255, 255]) ||
                   (decide (224 ≤ (a.destination.headD 0).toNat) &&
@@ -6189,7 +6210,7 @@ theorem take_acquiring_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Sli
               · rfl
           · have hgrpF : (gb || dg.directed_broadcast) = false := by simpa using hgrp
             refine ⟨some (.V4 y), ?_, ?_⟩
-            · unfold specific; simp only [lift, bind_ok, hgb, hgrpF, Bool.false_eq_true, ↓reduceIte]
+            · simpa only [hgrpF, Bool.false_eq_true, ↓reduceIte] using specific4_read dg y gb hgb
             · have hd' : Udp.SpecificDestinationValid ctx := hdel'
               cases hca : ctx.addrs with
               | v6 _ _ _ _ => rw [hca] at hA; exact False.elim hA

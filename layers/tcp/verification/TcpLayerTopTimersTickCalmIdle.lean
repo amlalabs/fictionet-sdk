@@ -146,9 +146,12 @@ theorem rmi_idle_kept {Bf Rn : Type}
   rcases h with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
   · exact Or.inl rfl
   · refine Or.inr ⟨r1, ka, ut, it, wt, ?_, rfl⟩
-    rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
+    rcases hr1 with rfl | ⟨_, _, ⟨eligible, _, rfl⟩ | rfl⟩
     · exact Or.inl rfl
-    · exact Or.inr (Or.inl rfl)
+    · refine Or.inr (Or.inl ⟨?_, rfl⟩)
+      intro timeWait
+      rw [timeWait] at eligible
+      rcases eligible with impossible | impossible | impossible <;> cases impossible
     · exact Or.inr (Or.inr rfl)
 
 section

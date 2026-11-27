@@ -626,6 +626,8 @@ private theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
         exfalso; rw [hstay.send_una, hstay.send_iss, huna_max] at h
         have := congrArg UScalar.val h; omega
       tw_una_max := fun _ => by rw [hstay.send_una, hstay.send_max]; exact huna_max
+      tw_probe_clear := fun _ => hstay.idle_far.2.2.2.elim id
+        (fun kept => kept.trans (hrmi.tw_probe_clear htw))
       retrans_sync := fun _ hlt => by
         rw [hstay.send_una, hstay.send_max, huna_max] at hlt; exact absurd hlt (Nat.lt_irrefl _)
       rto_sync := fun _ => by

@@ -1159,6 +1159,9 @@ theorem call_send {M Bf Rn Rw Ow : Type}
               tw_una_max := fun htw => by
                 rw [hr_una, hr_max]
                 exact hmatch0.tw_una_max (by rw [← hr_state]; exact htw)
+              tw_probe_clear := fun htw => by
+                have kept : row0'.keep_alive_owed = row.keep_alive_owed := by rw [hrow'_eq]
+                exact kept.trans (hmatch0.tw_probe_clear (hr_state ▸ htw))
               retrans_sync := fun _ hlt => by
                 have hlt0 : row.send.una.val < row.send.max.val := by rw [hr_una, hr_max] at hlt; exact hlt
                 have hss := hmatch0.snd_sync hft (by have := hfw.2.1; omega)

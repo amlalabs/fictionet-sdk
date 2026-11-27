@@ -142,7 +142,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     s49, _, s51, s52, s53, s54, s55, s56, s57, s58, s59, s60, s61, s62, s63, s64,
     s65, s66, s67, _, _, _, s70, s71, nagle, cubic, r2, user, keep, keepMs, reports, tos,
     ttl, passive, _, _, hphase, hsynAcked, _, hsent, hmss, _, _, _, _, hsyns2, _, _,
-    savedUna, _, savedFin, savedAck, savedAllowance, savedAcked, savedProbes, savedKarn, savedEnds, _⟩ := hsv
+    savedUna, _, savedFin, savedAck, savedAllowance, savedAcked, savedProbes, savedKarn, savedEnds, savedNative⟩ := hsv
   have howed : owedReplies prev.agreed prev.proto.dropLast = [] := s7
   have hsyns := fun h => (hsyns2 h).1
   have hP : (resumedNext prev inc).proto = prev.proto.dropLast := resumedNext_proto prev inc y my hlast
@@ -269,6 +269,7 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
         exfalso; apply h; show conn.Timers.NONE.ack = seq.FAR; unfold conn.Timers.NONE; rfl
       syn_probe_unanswered := fun _ h => absurd (congrArg UScalar.val h) (Nat.ne_of_gt sendAdvanced)
       tw_una_max := fun _ => savedUna
+      tw_probe_clear := fun _ => savedNative.probe_clear
       retrans_sync := fun _ h => absurd h (by change ¬ sv.send.una.val < sv.send.max.val; rw [savedUna]; omega)
       rto_sync := fun _ => by rw [hA, hRto]; exact ⟨s70, s71⟩
       retrans_timer_ge_lastSend := fun _ h => by

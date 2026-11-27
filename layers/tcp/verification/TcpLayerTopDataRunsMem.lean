@@ -81,6 +81,34 @@ theorem run_end_not_inBoard {b : Board} {run : Nat × Nat}
           omega
         · exact ih tailApart later ⟨cover, coverLater, left, right⟩
 
+private theorem run_start_preceded_by_gap {b : Board} {run : Nat × Nat} {q : Nat}
+    (apart : Apart b) (member : run ∈ b) (before : q + 1 = run.1) :
+    ¬ inBoard b q := by
+  induction b generalizing run with
+  | nil => cases member
+  | cons head rest ih =>
+    rintro ⟨cover, coverMember, left, right⟩
+    cases rest with
+    | nil =>
+      have selected : run = head := by simpa using member
+      have covering : cover = head := by simpa using coverMember
+      rw [selected] at before
+      rw [covering] at left
+      omega
+    | cons second rest =>
+      have headNonempty : head.1 < head.2 := apart.1
+      have gap : head.2 < second.1 := apart.2.1
+      have tailApart : Apart (second :: rest) := apart.2.2
+      rcases List.mem_cons.mp member with rfl | selected
+      · rcases List.mem_cons.mp coverMember with rfl | later
+        · omega
+        · have sorted := (apart_head_start tailApart later).1
+          omega
+      · rcases List.mem_cons.mp coverMember with rfl | later
+        · have sorted := (apart_head_start tailApart selected).1
+          omega
+        · exact ih tailApart selected before ⟨cover, later, left, right⟩
+
 /-- The list of 32-bit wire sequence numbers covered by all runs in `b`. -/
 def boardSeqs (b : Board) : List UInt32 :=
   b.flatMap (fun r => (List.range (r.2 - r.1)).map (fun k => UInt32.ofNat (r.1 + k)))
@@ -459,6 +487,45 @@ theorem assemble_runs_retains_fin_before_gap {E : Type}
   exact ⟨stopped, held, retainedRun, by omega⟩
 
 #print axioms assemble_runs_retains_fin_before_gap
+
+/-- The run scan cannot reach a stored FIN when it starts before the
+backing run. The final cursor stays before that run and the FIN remains
+backed by the returned run table. -/
+theorem assemble_runs_stops_before_backed_fin {E : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lw : PoolProofs.Lawful eR eM) {r remaining : assemble.Runs E}
+    {next fin joined : U64} {lo hi : Nat} {backing : Nat × Nat} (inv : RunsInv lw r lo hi)
+    (member : backing ∈ boardOf (lw.view r.rows) r.len) (finish : backing.2 = fin.val)
+    (before : next.val < backing.1)
+    (scan : assemble.Runs.reached eR eM r next = ok (joined, remaining)) :
+    joined.val < backing.1 ∧ joined.val < fin.val ∧
+    ∃ held ∈ boardOf (lw.view remaining.rows) remaining.len, held.2 = fin.val := by
+  have size : backing.1 < backing.2 := by
+    generalize table : boardOf (lw.view r.rows) r.len = board at member
+    have apart := inv.apart
+    rw [table] at apart
+    cases board with
+    | nil => cases member
+    | cons first rest => exact (apart_head_start apart member).2
+  have bound := (inv.within backing member).2
+  obtain ⟨actual, rest, reached, _, _, _, _, consumed, _, _⟩ :=
+    assemble_runs_reached_mem_spec lw r next lo hi inv (by omega)
+  rw [scan] at reached
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj reached)
+  have outside : ¬ inBoard (boardOf (lw.view r.rows) r.len) (backing.1 - 1) :=
+    run_start_preceded_by_gap inv.apart member (by omega)
+  have stops : joined.val < backing.1 := by
+    by_contra continues
+    exact outside (consumed _ (by omega) (by omega))
+  have distinct : joined ≠ fin := by
+    intro same
+    have value := congrArg UScalar.val same
+    omega
+  exact ⟨stops, assemble_runs_retains_fin_before_gap lw inv ⟨backing, member, finish⟩
+    (by omega) distinct scan⟩
+
+#print axioms assemble_runs_stops_before_backed_fin
 
 /-! ## Exact `assemble.Runs.add_at` membership -/
 
