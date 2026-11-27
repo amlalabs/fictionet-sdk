@@ -59,12 +59,12 @@ theorem same_ack_retransmit {B E : Type}
     {reply : arrive.Reply}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hwf : RingWf lwB c.recv.buffer)
-    (hruns : RunsInv lwE c.recv.early c.recv.next.val
+    (hwf : RingWf lwB c.recv_buffer)
+    (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + ((lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val))))
+        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
@@ -73,6 +73,7 @@ theorem same_ack_retransmit {B E : Type}
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hsame : c'.send.una = c.send.una) :
@@ -83,7 +84,7 @@ theorem same_ack_retransmit {B E : Type}
       c.timers.retransmit.val ≤ c'.timers.retransmit.val) := by
   obtain ⟨view, _, _, sameTimer, _, _, _⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
-      hseg hrst hsyn hack hgo hrun hest hrfin hfin hverd hbytes
+      hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
   simp only [ackView, Prod.mk.injEq] at view
   obtain ⟨_, send, _⟩ := view
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
