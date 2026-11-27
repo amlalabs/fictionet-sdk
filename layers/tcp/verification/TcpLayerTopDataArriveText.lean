@@ -1,6 +1,7 @@
 import TcpLayerTopDataArriveCore
 import FictionetLayerTcp.Groups.arrive_Conn_evict_highest_run
 import TcpLayerTopDataRuns
+import TcpLayerTopCloseArriveSpec
 import TcpLayerTopTimersTickRow
 
 
@@ -1318,6 +1319,99 @@ theorem arrive_take_text_spec {B E : Type}
       · rcases hwake3 with hw | hw
         · exact Or.inl hw
         · right; rw [hw, hc2eq]
+
+/-- In-order text may finish a FIN retained by a previous receive. This
+completes the exact native continuation in both cases of the assembly spec. -/
+theorem take_text_returns_with_held_fin {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (position : U64)
+    (state : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
+    (fresh : c.recv.fin = false) (edge : c.recv.edge.val < seq.LIMIT.val)
+    (ring : RingWf lwB c.recv_buffer)
+    (early : RunsInv lwE c.early c.recv.next.val
+      (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)))
+    (fit : seg.at.val + seg.text.val ≤ bytes.length)
+    (skip : c.recv.next.val - position.val ≤ Usize.max)
+    (capacity : c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val) ≤ U64.max) :
+    ∃ whole next, arrive.Conn.take_text bR bM eR eM c seg bytes position = ok (whole, next) ∧
+      next.state ≠ .SynReceived ∧ next.recv.edge = c.recv.edge ∧
+      (next.recv.fin = true → next.recv.next.val < seq.LIMIT.val) ∧
+      next.early.len.val ≤ (lwE.view next.early.rows).length := by
+  obtain ⟨whole, fin, pre, plain, kept⟩ :=
+    arrive_take_text_spec lwB lwE c seg bytes position c.recv.next.val ring early
+      (Nat.le_refl _) fit skip capacity
+  have hnstate : c.state ≠ .SynReceived := by rcases state with h | h | h <;> simp [h]
+  cases fin
+  · obtain ⟨next, run, frame, _, _, _, _, _, runs, _⟩ := plain rfl
+    refine ⟨whole, next, run, ?_, ?_, ?_, runs.len_le⟩
+    · rw [frame]; exact hnstate
+    · rw [frame]
+    · intro finished
+      rw [frame] at finished
+      change c.recv.fin = true at finished
+      rw [fresh] at finished
+      cases finished
+  · obtain ⟨_, inside, _, frame, _, _, _, _, _, _, _, run⟩ := kept rfl
+    have preState : pre.state = c.state := by rw [frame]
+    have preFin : pre.recv.fin = false := by rw [frame]; exact fresh
+    have preEdge : pre.recv.edge = c.recv.edge := by rw [frame]
+    have before : pre.recv.next.val < seq.LIMIT.val := Nat.lt_trans inside edge
+    obtain ⟨after, afterRun, _, finShape⟩ :=
+      TcpLayerTopCloseArriveSpec.arrive_fin_spec bR bM eR eM pre before
+    obtain ⟨next, textRun, textShape, _⟩ :=
+      TcpLayerTopDataArriveCore.arrive_text_taken_spec bR bM eR eM { after with changed := true }
+    have ⟨afterFin, afterEdge⟩ := TcpLayerArrive.arrive_fin_fin_edge bR bM eR eM pre after afterRun
+    have ⟨afterNext, afterState⟩ := TcpLayerArrive.arrive_fin_next bR bM eR eM pre after afterRun
+    refine ⟨whole, next, by rw [run, afterRun, bind_ok, textRun, bind_ok], ?_, ?_, ?_, ?_⟩
+    · rw [textShape]
+      exact afterState (show pre.state ≠ .SynReceived by rwa [preState])
+    · rw [textShape]
+      exact afterEdge.trans preEdge
+    · intro _
+      rw [textShape]
+      change after.recv.next.val < seq.LIMIT.val
+      rw [afterNext, preFin]
+      change pre.recv.next.val + 1 < seq.LIMIT.val
+      exact (Nat.succ_le_of_lt (show pre.recv.next.val < c.recv.edge.val from inside)).trans_lt edge
+    · have empty : after.early.len = 0#usize := by
+        obtain ⟨_, _, _, _, _, established, first, second, _⟩ := finShape preFin
+        rcases state with h | h | h
+        · have shape := established (preState.trans h)
+          cases idle : pre.idle
+          · rw [shape.1 idle]
+          · obtain ⟨_, _, same, _⟩ := shape.2 idle
+            rw [same]
+        · have shape := first (preState.trans h)
+          cases sent : pre.send.fin
+          · have shape := shape.1 (Or.inl sent)
+            cases idle : pre.idle
+            · rw [shape.1 idle]
+            · obtain ⟨_, _, same, _⟩ := shape.2 idle
+              rw [same]
+          · have shape := shape.1 (Or.inr sent)
+            cases idle : pre.idle
+            · rw [shape.1 idle]
+            · obtain ⟨_, _, same, _⟩ := shape.2 idle
+              rw [same]
+          · rename_i at_
+            by_cases acked : pre.send.una.val > at_.val
+            · obtain ⟨_, same, _⟩ := (shape.2 at_ sent).1 acked
+              rw [same]
+            · have shape := (shape.2 at_ sent).2 acked
+              cases idle : pre.idle
+              · rw [shape.1 idle]
+              · obtain ⟨_, _, same, _⟩ := shape.2 idle
+                rw [same]
+        · obtain ⟨_, same, _⟩ := second (preState.trans h)
+          rw [same]
+      rw [textShape]
+      change after.early.len.val ≤ (lwE.view after.early.rows).length
+      rw [empty]
+      exact Nat.zero_le _
+
+#print axioms take_text_returns_with_held_fin
 
 #print axioms cast_u64_usize
 #print axioms runsInv_mono_hi
