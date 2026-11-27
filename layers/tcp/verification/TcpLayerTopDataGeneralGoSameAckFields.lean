@@ -459,9 +459,9 @@ theorem duplicate_ecn {x d : conn.Conn B E} {window : U16} {ece newSack : Bool}
   obtain ⟨self2, grantRun, h⟩ := bind_ok_inv h
   have h2 : EcnKeep x self2 ∧ self2.send.max = x.send.max := by
     split at grantRun
-    · unfold conn.Conn.clear_limited_transmit at grantRun
-      simp only [lift, bind_ok] at grantRun
-      split at grantRun <;> rw [← ok_inj grantRun] <;> exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
+    · unfold conn.Conn.end_limited_credit at grantRun
+      rw [← ok_inj grantRun]
+      exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
     · obtain ⟨⟨sk, bk⟩, hsk, grantRun⟩ := bind_ok_inv grantRun
       have hskv : sk = x.incarnation.agreed.sack := by
         cases hk : x.incarnation.agreed.sack <;> rw [hk] at hsk <;>
@@ -490,8 +490,13 @@ theorem duplicate_ecn {x d : conn.Conn B E} {window : U16} {ece newSack : Bool}
         | No => have := ok_inj hb; subst this; cases hbt
         | First => rfl
         | Lost => have := ok_inj hb; subst this; cases hbt
+      obtain ⟨cleared, clearRun, hs1⟩ := bind_ok_inv hs1
+      have clearKeep : EcnKeep self2 cleared ∧ cleared.send.max = self2.send.max := by
+        unfold conn.Conn.clear_limited_transmit at clearRun
+        simp only [lift, bind_ok] at clearRun
+        split at clearRun <;> rw [← ok_inj clearRun] <;> exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
       obtain ⟨s4, hs4, hs1⟩ := bind_ok_inv hs1
-      have hB4 : EcnKeep self2 s4 ∧ s4.send.max = self2.send.max := by
+      have hB4 : EcnKeep cleared s4 ∧ s4.send.max = cleared.send.max := by
         split at hs4
         · rw [← ok_inj hs4]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
         · have k := init_recovery_budget_ecn hs4; exact k
@@ -511,8 +516,9 @@ theorem duplicate_ecn {x d : conn.Conn B E} {window : U16} {ece newSack : Bool}
           rw [← ok_inj hs6]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
         · rw [← ok_inj hs6]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
       have hB : EcnKeep x s6 ∧ s6.send.max = x.send.max :=
-        ⟨EcnKeep.trans (⟨h2e, h2r, h2a⟩ : EcnKeep x self2) (hB4.1.trans (hB5.1.trans hB6.1)),
-          hB6.2.trans (hB5.2.trans (hB4.2.trans h2m))⟩
+        ⟨EcnKeep.trans (⟨h2e, h2r, h2a⟩ : EcnKeep x self2)
+            (clearKeep.1.trans (hB4.1.trans (hB5.1.trans hB6.1))),
+          hB6.2.trans (hB5.2.trans (hB4.2.trans (clearKeep.2.trans h2m)))⟩
       obtain ⟨⟨hBe, hBr, hBa⟩, hBm⟩ := hB
       obtain ⟨⟨e, b1'⟩, he, hs1⟩ := bind_ok_inv hs1
       have hee : e = s6.agreed.ecn ∧ (b1' = true ↔ s6.agreed.ecn = .On) := by
@@ -606,6 +612,7 @@ theorem enter_sack_recovery_ecn {x d : conn.Conn B E} {ece : Bool}
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
     have k1 : EcnKeep x s1 ∧ s1.state = x.state := by
       unfold arrive.Conn.cap_successive_loss at hs1
@@ -616,7 +623,7 @@ theorem enter_sack_recovery_ecn {x d : conn.Conn B E} {ece : Bool}
     obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
     have k2 : EcnKeep s1 s2 ∧ s2.state = s1.state := by
       split at hs2
-      · iterate 2 (obtain ⟨_, _, hs2⟩ := bind_ok_inv hs2)
+      · obtain ⟨_, _, hs2⟩ := bind_ok_inv hs2
         rw [← ok_inj hs2]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
       · rw [← ok_inj hs2]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
     obtain ⟨s3, hs3, h⟩ := bind_ok_inv h
