@@ -226,6 +226,124 @@ theorem ack_for_iff (c X : Client B M V D W S OFFERS OUT) (g : Ghost) (yiaddr : 
     simp only [hl, Option.map_some, Option.some.injEq, DhcpEngineClient.leaseOf,
       DhcpEngineClient.ofU32_eq_iff, decide_eq_true_eq]
 
+/-- `Client.accept_ack` on a DHCPACK that answers the outstanding request
+with a lease: an ended lease sends the client back to INIT; a live one is
+held for its check (REQUESTING, REBOOTING) or renews the lease (RENEWING,
+REBINDING). -/
+theorem accept_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice U8} {entropy : E}
+    (c c₁ : Client B M V D W S OFFERS OUT) (g : Ghost)
+    (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) (m : Received B)
+    (idx : dhcp.Index) (scr : S) (sl : Slice U8) (f : Facts) (t : Times)
+    (hpre : Pre asRef inst EInst config vals entropy c g T m)
+    (hfl : Floor inst scr) (hix : Indexed asRef inst (reread c idx scr) m sl)
+    (hp : c.phase = .Requesting ∨ c.phase = .Rebooting ∨ c.phase = .Renewing ∨
+      c.phase = .Rebinding)
+    (hcn : c.candidate = none)
+    (hm : (stateOf asRef inst c g).matches (msgOf asRef m))
+    (hack : (msgOf asRef m).msgType = some .ack)
+    (hfacts : DhcpEngineValues.FactsMatch f (msgOf asRef m))
+    (hfrom : Dhcp.LeaseFrom c.request_at.val (msgOf asRef m)
+      (DhcpEngineValues.leaseOf m.reading.header.yiaddr t))
+    (hreq : (stateOf asRef inst c g).requested = some (ofU32 m.reading.header.yiaddr))
+    (h : Client.accept_ack asRef cl inst EInst (reread c idx scr) entropy m f t = ok c₁) :
+    StageConcl asRef inst EInst config vals entropy g T
+        ⟨c, some (.recv (msgOf asRef m) false c.now.val), c₁⟩ ∧
+      Grow c c₁ ∧ Settles asRef cl inst EInst entropy 3 c₁ := by
+  have hinv := hpre.inv
+  have hroom1 : (itemsOf c.outputs).length < OUT.val := by have := hpre.room; omega
+  have hlo : (stateOf asRef inst c g).LeaseOf (msgOf asRef m)
+      (DhcpEngineValues.leaseOf m.reading.header.yiaddr t) := ⟨hfrom, hreq⟩
+  unfold Client.accept_ack at h
+  rw [DhcpEngineClient.reached_iff_ltT, bind_ok] at h
+  cases hlive : Dhcp.ltT (some c.now.val) (t.expires.map (·.val)) with
+  | false =>
+    simp only [hlive, Bool.not_false, ↓reduceIte] at h
+    have hx : Dhcp.ltT (some c.now.val)
+        (DhcpEngineValues.leaseOf m.reading.header.yiaddr t).expiry = false := hlive
+    cases hl : c.lease with
+    | none =>
+      simp only [hl, bind_ok, uncurry] at h
+      obtain ⟨tt, e, a, rfl, he⟩ := restart_frame asRef cl inst EInst h
+      exact recv_expired asRef cl inst EInst c g T m _ tt e a [] _ hpre
+        (by rcases hp with h | h | h | h <;> simp [h]) hcn hm hack hlo hx rfl rfl rfl rfl rfl rfl rfl
+        rfl rfl rfl rfl he hfl (by simpa using hinv.queue) (by simp) (by simp)
+    | some l0 =>
+      simp only [hl, bind_ok, uncurry] at h
+      obtain ⟨q, hq, h⟩ := expire_frame asRef cl inst EInst h hinv.queue hroom1
+      obtain ⟨tt, e, a, rfl, he⟩ := restart_frame asRef cl inst EInst h
+      exact recv_expired asRef cl inst EInst c g T m _ tt e a _ _ hpre
+        (by rcases hp with h | h | h | h <;> simp [h]) hcn hm hack hlo hx rfl rfl rfl rfl rfl rfl rfl
+        rfl rfl rfl rfl he hfl hq (by simp) (by simp [NotSend])
+  | true =>
+    simp only [hlive, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
+    have hok : Dhcp.LeaseTimesOk (t.t1.map UScalar.val) (t.t2.map UScalar.val)
+        (t.expires.map UScalar.val) :=
+      timesOk_of_live hfrom (hinv.shape.request_le.trans (le_refl _)) hlive
+    obtain ⟨fz, hfz, h⟩ := bind_eq_ok _ _ _ h
+    obtain ⟨hsrv, hfexp, hfok, -, -, -, -⟩ := fuzz_frame asRef cl inst EInst hok hfz
+    have hfrom' := fuzz_from asRef cl inst EInst hfacts hfrom hok hfz
+    obtain ⟨⟨conf, c3⟩, hcf, h⟩ := bind_eq_ok _ _ _ h
+    rw [uncurry_apply_pair] at h
+    obtain ⟨haddr, scr3, rfl, hix3⟩ := configure_frame asRef cl inst hlaw.1 hcf hix
+    obtain ⟨i1, hi1, h⟩ := bind_eq_ok _ _ _ h
+    have hi1v := add_val hi1
+    obtain ⟨c4, hvn, h⟩ := bind_eq_ok _ _ _ h
+    obtain ⟨scr4, q1, ns1, rfl, hq1, hns1, hnot1, hix4⟩ := vendor_notices_frame asRef cl inst hlaw.1 hvn
+      (Indexed.congr asRef inst hix3 rfl rfl) hinv.queue hroom1
+    obtain ⟨aw, haw, h⟩ := bind_eq_ok _ _ _ h
+    have hlease : DhcpEngineClient.leaseOf
+        ({ configuration := conf, server := fz.server, origin := c.request_at, t1 := fz.t1, t2 := fz.t2, expires := fz.expires } : Lease B) =
+        DhcpEngineValues.leaseOf m.reading.header.yiaddr fz := by
+      simp [DhcpEngineClient.leaseOf, DhcpEngineValues.leaseOf, haddr]
+    have hlo' : (stateOf asRef inst c g).LeaseOf (msgOf asRef m)
+        (DhcpEngineClient.leaseOf ({ configuration := conf, server := fz.server, origin := c.request_at, t1 := fz.t1, t2 := fz.t2, expires := fz.expires } : Lease B)) := by
+      rw [hlease]; exact ⟨hfrom', hreq⟩
+    have hx' : Dhcp.ltT (some c.now.val) (DhcpEngineClient.leaseOf
+        ({ configuration := conf, server := fz.server, origin := c.request_at, t1 := fz.t1, t2 := fz.t2, expires := fz.expires } : Lease B)).expiry = true := by
+      simp only [DhcpEngineClient.leaseOf, hfexp]; exact hlive
+    have htimes : TimesOk ({ configuration := conf, server := fz.server, origin := c.request_at, t1 := fz.t1, t2 := fz.t2, expires := fz.expires } : Lease B) := by
+      unfold TimesOk; simpa [DhcpEngineClient.leaseOf] using hfok
+    have hhost : Dhcp.hostAddress (ofU32 fz.server) = true := by
+      have := hfrom.2.2.2.2.2
+      simpa [DhcpEngineValues.leaseOf, hsrv] using this
+    have he : i1.val = c.entropy_index.val + 1 := by rw [hi1v]; rfl
+    have hfl4 : Floor inst scr4 := hix4.scratch
+    have hnot2 : ∀ o ∈ ns1 ++ [Output.CheckAddress conf.address], NotSend o := by
+      intro o ho
+      simp only [List.mem_append, List.mem_singleton] at ho
+      rcases ho with ho | ho
+      · exact hnot1 o ho
+      · subst ho; trivial
+    unfold Client.awaits_check at haw
+    have hph : (({ withScratch { withScratch (reread c idx scr) scr3 with entropy_index := i1 } scr4 with outputs := q1 } : Client B M V D W S OFFERS OUT)).phase = c.phase := rfl
+    rw [hph] at haw
+    rcases hp with hp | hp | hp | hp <;> rw [hp] at haw <;> simp only [Result.ok.injEq] at haw <;>
+      subst haw <;> simp only [Bool.false_eq_true, ↓reduceIte] at h
+    · obtain ⟨q2, rfl, hq2⟩ := hold_candidate_frame asRef cl inst h hq1 (by have := hpre.room; simp only [List.length_append]; omega)
+      rw [List.append_assoc] at hq2
+      exact recv_check asRef cl inst EInst c g T m idx scr4 i1 _ q2 _ hpre hfl4 (Or.inl hp) hcn
+        hm hack hlo' hx' htimes hhost he hq2 (by simp; omega) hnot2
+    · obtain ⟨q2, rfl, hq2⟩ := hold_candidate_frame asRef cl inst h hq1 (by have := hpre.room; simp only [List.length_append]; omega)
+      rw [List.append_assoc] at hq2
+      exact recv_check asRef cl inst EInst c g T m idx scr4 i1 _ q2 _ hpre hfl4 (Or.inr hp) hcn
+        hm hack hlo' hx' htimes hhost he hq2 (by simp; omega) hnot2
+    · obtain ⟨q2, n, rfl, hq2⟩ := bind_ack_frame asRef cl inst h hq1 (by have := hpre.room; simp only [List.length_append]; omega)
+      rw [List.append_assoc] at hq2
+      exact recv_reacquire asRef cl inst EInst c g T m idx scr4 i1 _ q2 _ hpre hfl4 (Or.inl hp) hcn
+        hm hack hlo' hx' htimes hhost he hq2 (by simp; omega)
+        (by intro o ho; simp only [List.mem_append, List.mem_singleton] at ho
+            rcases ho with ho | ho
+            · exact hnot1 o ho
+            · subst ho; trivial)
+    · obtain ⟨q2, n, rfl, hq2⟩ := bind_ack_frame asRef cl inst h hq1 (by have := hpre.room; simp only [List.length_append]; omega)
+      rw [List.append_assoc] at hq2
+      exact recv_reacquire asRef cl inst EInst c g T m idx scr4 i1 _ q2 _ hpre hfl4 (Or.inr hp) hcn
+        hm hack hlo' hx' htimes hhost he hq2 (by simp; omega)
+        (by intro o ho; simp only [List.mem_append, List.mem_singleton] at ho
+            rcases ho with ho | ho
+            · exact hnot1 o ho
+            · subst ho; trivial)
+
 end Recv
 
 end DhcpClientRecv
