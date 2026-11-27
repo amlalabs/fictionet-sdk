@@ -27,3 +27,4 @@ package protoUdp where
 -- enablement, zero-checksum rules, specific-destination delivery, sending
 -- recommendations, and ICMPv6 origin checks.
 @[default_target] lean_lib UdpContext
+@[default_target] lean_lib UdpTunnelCodec
