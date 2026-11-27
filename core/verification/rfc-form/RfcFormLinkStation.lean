@@ -88,6 +88,20 @@ structure Config where
   timeout : Nat
   /-- RFC 1122 section 2.3.2.1: a flushing mechanism, a timeout here. -/
   flushes : Arp.FlushOk [.timeout timeout]
+  /-- IPv4 directed broadcasts configured for this interface. -/
+  ipv4Broadcasts : List Bytes := []
+
+/-- ARP has no individual peer for a multicast or broadcast IPv4 address. -/
+def Config.ipv4ArpGroup (c : Config) (address : Bytes) : Bool :=
+  match address with
+  | [first, _, _, last] =>
+    address == [255, 255, 255, 255] || first.toNat / 16 == 14 ||
+      (last.toNat % 4 == 3 && c.ipv4Broadcasts.contains address)
+  | _ => false
+
+/-- An IPv4 sender or target naming a group is discarded before learning or replying. -/
+def Config.discardsArpGroup (c : Config) (p : Arp.Packet) : Prop :=
+  p.pro = etherTypeIPv4 ∧ (c.ipv4ArpGroup p.spa = true ∨ c.ipv4ArpGroup p.tpa = true)
 
 /-- A reply RFC 826 has the station send, with the reception step that made
 it: the optional checks, the tables before and after, and the request. -/
@@ -215,7 +229,8 @@ def Step (c : Config) (q : State) : Ev → State → Prop
   | .arpBad b f e, q' => Eth.Receives b (.ok f) ∧ c.recog.Recognizes f.dst ∧
       Arp.ofFrame f = some (.error e) ∧ q' = q
   | .arpIgnored b f, q' => Eth.Receives b (.ok f) ∧ (∃ x, Arp.ofFrame f = some x) ∧
-      (¬ c.recog.Recognizes f.dst ∨ ∃ llc, f.payload = .llc llc) ∧ q' = q
+      (¬ c.recog.Recognizes f.dst ∨ (∃ llc, f.payload = .llc llc) ∨
+        ∃ p, Arp.ofFrame f = some (.ok p) ∧ c.discardsArpGroup p) ∧ q' = q
   | .reply r w, q' => ∃ o rest, q.owed = o :: rest ∧
       Arp.EthReplyEncodes o.st o.chk o.before o.after o.request o.reply r w ∧
       q' = { q with owed := rest }
@@ -352,7 +367,7 @@ def yRecognition : Recognition where
   promiscuous := false
 
 /-- Y, with the one-minute flush timeout of RFC 1122 section 2.3.2.1. -/
-def y : Config := ⟨yStation, yRecognition, 60000, ⟨by simp, by simp⟩⟩
+def y : Config := ⟨yStation, yRecognition, 60000, ⟨by simp, by simp⟩, []⟩
 
 /-- X's request, broadcast, padded with 18 zero octets to the minimum. -/
 def requestFrame : Bytes :=
