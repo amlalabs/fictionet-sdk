@@ -3174,6 +3174,73 @@ theorem arrive_icmp_clocked_report {M B E W O : Type}
 
 #print axioms arrive_icmp_clocked_report
 
+/-- Read the length and header size passed to native IPv4 path MTU processing. -/
+private theorem quoted_path_mtu_header (orig : Slice U8) (v6 : Bool) (long : 4 ≤ orig.val.length) :
+    ∃ total ihl : U16,
+      (if v6 then ok (0#u16, 0#u16)
+       else
+         if Slice.len orig >= 4#usize then do
+           let i3 ← Slice.index_usize orig 2#usize
+           let i4 ← lift (core.convert.num.FromU16U8.from i3)
+           let i5 ← i4 <<< 8#i32
+           let i6 ← Slice.index_usize orig 3#usize
+           let i7 ← lift (core.convert.num.FromU16U8.from i6)
+           let i8 ← lift (i5 ||| i7)
+           let i9 ← Slice.index_usize orig 0#usize
+           let i10 ← lift (i9 &&& 15#u8)
+           let i11 ← lift (core.convert.num.FromU16U8.from i10)
+           let i12 ← i11 * 4#u16
+           ok (i8, i12)
+         else ok (0#u16, 0#u16)) = ok (total, ihl) ∧
+      (v6 = false →
+        total.val = be16At (tcpOcts orig.val) 2 ∧
+        ihl.val = 4 * (byteAt (tcpOcts orig.val) 0 % 16)) := by
+  cases v6 with
+  | true => exact ⟨0#u16, 0#u16, rfl, by intro impossible; cases impossible⟩
+  | false =>
+    have enough : Slice.len orig ≥ 4#usize := by
+      change (4#usize).val ≤ (Slice.len orig).val
+      rw [Slice.len_val, Slice.length]
+      exact long
+    simp only [Bool.false_eq_true, ↓reduceIte, enough, true_implies]
+    obtain ⟨hi, hiRun, hiVal⟩ :=
+      ok_of_spec (Slice.index_usize_spec orig 2#usize (by simp [Slice.length]; omega))
+    obtain ⟨lo, loRun, loVal⟩ :=
+      ok_of_spec (Slice.index_usize_spec orig 3#usize (by simp [Slice.length]; omega))
+    obtain ⟨first, firstRun, firstVal⟩ :=
+      ok_of_spec (Slice.index_usize_spec orig 0#usize (by simp [Slice.length]; omega))
+    obtain ⟨total, totalRun, totalVal⟩ := quoted_be16_val hi lo
+    simp only [lift, bind_ok] at totalRun
+    obtain ⟨shift, shiftRun, totalShape⟩ := TcpLayerScoreboard.bind_ok_inv totalRun
+    have mask : (first &&& 15#u8).val = first.val % 16 := by
+      rw [UScalar.val_and]
+      change (first.val &&& (2 ^ 4 - 1)) = first.val % 16
+      rw [Nat.and_two_pow_sub_one_eq_mod]
+    have mask16 : (core.convert.num.FromU16U8.from (first &&& 15#u8)).val = first.val % 16 := by
+      unfold core.convert.num.FromU16U8.from
+      change ((BitVec.setWidth 16 (first &&& 15#u8).bv).toNat) = _
+      rw [BitVec.toNat_setWidth]
+      change ((first &&& 15#u8).val % 2 ^ 16) = _
+      rw [mask, Nat.mod_eq_of_lt (by have := Nat.mod_lt first.val (by decide : 0 < 16); omega)]
+    obtain ⟨ihl, ihlRun, ihlVal⟩ := ok_of_spec
+      (UScalar.mul_spec (x := core.convert.num.FromU16U8.from (first &&& 15#u8))
+        (y := 4#u16) (by rw [mask16]; have := Nat.mod_lt first.val (by decide : 0 < 16); scalar_tac))
+    refine ⟨total, ihl, ?_, ?_, ?_⟩
+    · rw [hiRun, bind_ok, lift, bind_ok, shiftRun, bind_ok, loRun, bind_ok,
+        lift, bind_ok, lift, bind_ok]
+      have shape := ok_inj totalShape
+      rw [shape, firstRun, bind_ok, lift, bind_ok, lift, bind_ok, ihlRun, bind_ok]
+    · change hi = orig.val[2] at hiVal
+      change lo = orig.val[3] at loVal
+      rw [be16At, show (2 : Nat) + 1 = 3 from rfl,
+        byteAt_tcpOcts (by omega : 2 < orig.val.length), byteAt_tcpOcts (by omega : 3 < orig.val.length)]
+      change total.val = orig.val[2].val * 256 + orig.val[3].val
+      simpa only [hiVal, loVal] using totalVal
+    · change first = orig.val[0] at firstVal
+      rw [byteAt_tcpOcts (by omega : 0 < orig.val.length), ← firstVal, ihlVal, mask16]
+      change first.val % 16 * 4 = 4 * (first.val % 16)
+      exact Nat.mul_comm _ _
+
 /-- Read the selected native PMTU write and separate it from the optional congestion window rescale. -/
 private theorem selected_too_big_native_effect {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -3327,54 +3394,9 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
               obtain ⟨cs, _, hrows, _, _⟩ := hRel.witness
               obtain ⟨cnt, hcnt, _⟩ := hrows.count_ok
               obtain ⟨o2, hconn, hconn_some, hnone⟩ := connection_spec laws.rows s1 cnt hcnt ends
-              have hqt_ok : ∃ qtl qihl : U16,
-                  (if v6 then ok (0#u16, 0#u16)
-                   else
-                     if Slice.len orig >= 4#usize then do
-                       let i3 ← Slice.index_usize orig 2#usize
-                       let i4 ← lift (core.convert.num.FromU16U8.from i3)
-                       let i5 ← i4 <<< 8#i32
-                       let i6 ← Slice.index_usize orig 3#usize
-                       let i7 ← lift (core.convert.num.FromU16U8.from i6)
-                       let i8 ← lift (i5 ||| i7)
-                       let i9 ← Slice.index_usize orig 0#usize
-                       let i10 ← lift (i9 &&& 15#u8)
-                       let i11 ← lift (core.convert.num.FromU16U8.from i10)
-                       let i12 ← i11 * 4#u16
-                       ok (i8, i12)
-                     else ok (0#u16, 0#u16)) = ok (qtl, qihl) := by
-                cases v6 with
-                | true => exact ⟨0#u16, 0#u16, rfl⟩
-                | false =>
-                  simp only [Bool.false_eq_true, ↓reduceIte]
-                  by_cases h4 : Slice.len orig >= 4#usize
-                  · simp only [h4, ↓reduceIte]
-                    have h4_v : 4 ≤ orig.val.length := by
-                      have : (4#usize).val ≤ (Slice.len orig).val := h4
-                      rw [Slice.len_val, Slice.length] at this; simp at this; omega
-                    obtain ⟨o2_, ho2_, -⟩ := ok_of_spec (Slice.index_usize_spec orig 2#usize (by simp [Slice.length]; omega))
-                    obtain ⟨o3_, ho3_, -⟩ := ok_of_spec (Slice.index_usize_spec orig 3#usize (by simp [Slice.length]; omega))
-                    obtain ⟨o0_, ho0_, -⟩ := ok_of_spec (Slice.index_usize_spec orig 0#usize (by simp [Slice.length]; omega))
-                    obtain ⟨i5_, hi5_, -, -⟩ := ok_of_spec
-                      (UScalar.ShiftLeft_IScalar_spec (core.convert.num.FromU16U8.from o2_) 8#i32 (UScalar.size .U16) (by decide) (by decide) rfl)
-                    have hand_le : (o0_ &&& 15#u8).val ≤ 15 := by
-                      have : (o0_ &&& 15#u8).val = o0_.val &&& 15 := by simp [UScalar.val_and]
-                      rw [this]; exact Nat.and_le_right
-                    have hfrom_le : (core.convert.num.FromU16U8.from (o0_ &&& 15#u8)).val ≤ 15 := by
-                      unfold core.convert.num.FromU16U8.from
-                      change (BitVec.setWidth 16 (o0_ &&& 15#u8).bv).toNat ≤ 15
-                      have maskBound : (o0_ &&& 15#u8).bv.toNat < 2 ^ 16 := by
-                        change (o0_ &&& 15#u8).val < 2 ^ 16
-                        omega
-                      rw [BitVec.toNat_setWidth, Nat.mod_eq_of_lt maskBound]
-                      exact hand_le
-                    obtain ⟨i12_, hi12_, -⟩ := ok_of_spec
-                      (UScalar.mul_spec (x := core.convert.num.FromU16U8.from (o0_ &&& 15#u8)) (y := 4#u16) (by scalar_tac))
-                    rw [ho2_, bind_ok, lift, bind_ok, hi5_, bind_ok, ho3_, bind_ok, lift, bind_ok, lift, bind_ok,
-                        ho0_, bind_ok, lift, bind_ok, lift, bind_ok, hi12_, bind_ok]
-                    exact ⟨_, _, rfl⟩
-                  · simp only [h4, ↓reduceIte]; exact ⟨0#u16, 0#u16, rfl⟩
-              obtain ⟨qtl, qihl, hqt_eq⟩ := hqt_ok
+              obtain ⟨hqe_len, hqe_v4, hqe_v6⟩ := hqe_spec src dst net hoqe hnet
+              obtain ⟨qtl, qihl, hqt_eq, quotedPathHeader⟩ :=
+                quoted_path_mtu_header orig v6 (by omega)
               have hrep_prefix : Tcp.report mem s1 e =
                   (match o2 with
                   | none => ok s1
@@ -3425,7 +3447,6 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                   simp only [hv6b, Bool.false_eq_true, ↓reduceIte, hqt_eq, bind_ok, uncurry_apply_pair,
                     hb0, lift, h1, hb1, hb2, h2, hb3, hb4, h3, hb5, h4, hb6, h5, hb7, hconn]
                   cases o2 <;> rfl
-              obtain ⟨hqe_len, hqe_v4, hqe_v6⟩ := hqe_spec src dst net hoqe hnet
               have hcontrol : 2 ≤ (tcpErroredOf e).control.bytes.length := by
                 rw [← hbs_read]
                 simpa [tcpOcts] using hbs_ge2
@@ -3820,6 +3841,18 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                     | Soft => exact (ordinary (Or.inr rfl)).elim
                     | TooBig mtu =>
                       obtain ⟨effectKept, reduced, path, _, capped⟩ := hcases
+                      have legacyQuote (ipv4 : v6 = false) :
+                          qtl.val = be16At (tcpErroredOf e).originalHeader 2 ∧
+                          qihl.val = 4 * (byteAt (tcpErroredOf e).originalHeader 0 % 16) := by
+                        rw [← horig_read]
+                        exact quotedPathHeader ipv4
+                      have selectedIPv4 (ipv4 : v6 = false) :
+                          quotedNetworkIpv6 row.ends.network = false := by
+                        rw [hends_eq]
+                        change b = false
+                        exact hv6_eq_b.symm.trans ipv4
+                      have legacySelection (ipv4 : v6 = false) (zero : mtu = 0#u32) :=
+                        path_mtu_legacy_plateau _ _ _ _ (selectedIPv4 ipv4) (zero ▸ path)
                       have nativeEffect := selected_too_big_native_effect _ _ _ _ path capped
                       let final : Tcp M Bf Rn Rw Ow :=
                         if row.reports.pending then
