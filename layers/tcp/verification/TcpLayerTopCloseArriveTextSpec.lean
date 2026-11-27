@@ -1237,6 +1237,35 @@ theorem TextHostFrame.trans {B E : Type} {a b c : conn.Conn B E}
     second.clock.trans first.clock, second.advice.trans first.advice,
     second.deferred.trans first.deferred⟩
 
+/-- The record updates and timers of text that leaves the peer FIN pending. -/
+structure TextTimerFrame {B E : Type} (before after : conn.Conn B E) : Prop where
+  shape : after = { before with
+    changed := after.changed
+    incarnation.ack_owed := after.ack_owed
+    incarnation.cold_mask := after.cold_mask
+    incarnation.timers := after.timers
+    incarnation.recv.next := after.recv.next
+    incarnation.recv.unacknowledged := after.recv.unacknowledged
+    recv_buffer := after.recv_buffer
+    early := after.early }
+  retransmit : after.timers.retransmit = before.timers.retransmit
+  persist : after.timers.persist = before.timers.persist
+  time_wait : after.timers.time_wait = before.timers.time_wait
+  idle : after.timers.idle = before.timers.idle
+  wake : (after.timers.wake.val = min after.timers.retransmit.val
+      (min after.timers.ack.val (min after.timers.time_wait.val (min after.timers.persist.val after.timers.idle.val)))) ∨
+    after.timers = before.timers
+
+theorem TextTimerFrame.trans {B E : Type} {a b c : conn.Conn B E}
+    (first : TextTimerFrame a b) (second : TextTimerFrame b c) : TextTimerFrame a c := by
+  refine ⟨second.shape.trans (by rw [first.shape]), second.retransmit.trans first.retransmit,
+    second.persist.trans first.persist, second.time_wait.trans first.time_wait,
+    second.idle.trans first.idle, ?_⟩
+  rcases second.wake with settled | same
+  · exact Or.inl settled
+  · rw [same]
+    exact first.wake
+
 /-- The actual join either returns the assembled text or takes the stored FIN
 at exactly the next sequence position inside the receive window. -/
 theorem join_early_held_readback (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
@@ -1250,7 +1279,7 @@ theorem join_early_held_readback (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
       beforeFin.recv.irs = c.recv.irs ∧
       beforeFin.recv.urgent = c.recv.urgent ∧ beforeFin.recv_cold = c.recv_cold ∧ beforeFin.state = c.state ∧
       beforeFin.send = c.send ∧ beforeFin.now = c.now ∧ beforeFin.reports = c.reports ∧
-      TextHostFrame c beforeFin ∧
+      TextHostFrame c beforeFin ∧ TextTimerFrame c beforeFin ∧
       c.recv.next.val ≤ beforeFin.recv.next.val ∧ beforeFin.recv.next.val ≤ c.recv.edge.val ∧
       beforeFin.recv_buffer.len.val =
         c.recv_buffer.len.val + (beforeFin.recv.next.val - c.recv.next.val) ∧
@@ -1269,6 +1298,7 @@ theorem join_early_held_readback (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
     incarnation.ack_owed := true, incarnation.cold_mask := mask,
     incarnation.recv.next := next, recv_buffer := buffer, early := early }
   have hostFrame : TextHostFrame c beforeFin := ⟨rfl, rfl, rfl, rfl, deferred⟩
+  have timerFrame : TextTimerFrame c beforeFin := ⟨rfl, rfl, rfl, rfl, rfl, Or.inr rfl⟩
   have nextLe : next.val ≤ c.recv.edge.val := (Nat.le_min.mp le).1
   change arrive.Conn.join_early_held iR iM eR eM c =
     (if next = c.recv_cold.early_fin ∧ next < c.recv.edge
@@ -1280,10 +1310,12 @@ theorem join_early_held_readback (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
       omega
     obtain ⟨final, finRun, _, _⟩ := arrive_fin_spec iR iM eR eM beforeFin nextLimit
     have finNext := (TcpLayerArrive.arrive_fin_next iR iM eR eM beforeFin final finRun).1
-    refine ⟨beforeFin, final, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hostFrame, ge, nextLe, len, storage, start, wf, scan,
+    refine ⟨beforeFin, final, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hostFrame, timerFrame,
+      ge, nextLe, len, storage, start, wf, scan,
       Or.inl ⟨reached, finRun, finNext⟩⟩
     rw [runsJoin, ite_eq_left_of_eq_true _ _ (eq_true reached), finRun]
-  · refine ⟨beforeFin, beforeFin, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hostFrame, ge, nextLe, len, storage, start, wf, scan,
+  · refine ⟨beforeFin, beforeFin, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hostFrame, timerFrame,
+      ge, nextLe, len, storage, start, wf, scan,
       Or.inr ⟨reached, rfl⟩⟩
     rw [runsJoin, ite_eq_right_of_eq_false _ _ (eq_false reached)]
 
@@ -2450,7 +2482,8 @@ theorem take_text_inorder_kept_established_frame (lwB : PoolProofs.Lawful iR iM)
       final.recv.next.val ≤ c.recv.edge.val ∧ final.recv.edge = c.recv.edge ∧
       (c.recv.fin = false → final.state = .Established →
         final.recv.fin = false ∧ final.recv_cold = c.recv_cold ∧
-        final.recv.urgent = c.recv.urgent ∧ final.reports = c.reports ∧ TextHostFrame c final ∧
+        final.recv.urgent = c.recv.urgent ∧ final.reports = c.reports ∧
+        TextHostFrame c final ∧ TextTimerFrame c final ∧
         ((seg.flags &&& arrive.FIN) = 0#u8 →
           (∃ held ∈ TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len,
             held.2 = c.recv_cold.early_fin.val) →
@@ -2506,12 +2539,14 @@ theorem take_text_inorder_kept_established_frame (lwB : PoolProofs.Lawful iR iM)
       omega)
     let changed : conn.Conn B E := { c with
       incarnation.recv.next := next, recv_buffer := buffer, changed := true }
-    obtain ⟨owed, timers, textRun, timer, _⟩ := text_taken_total_spec iR iM eR eM changed
+    obtain ⟨owed, timers, textRun, timer, timeWait, persist, idle, wake, _⟩ :=
+      text_taken_total_spec iR iM eR eM changed
     let final : conn.Conn B E := { changed with
       incarnation.ack_owed := owed, incarnation.timers := timers,
       incarnation.recv.unacknowledged := core.num.U8.saturating_add changed.recv.unacknowledged 1#u8 }
     refine ⟨decide (count = offered), final, ?_, Or.inl state, timer, rfl, rfl, sound, ?_, rfl,
-      fun fresh _ => ⟨fresh, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, fun _ backing => by
+      fun fresh _ => ⟨fresh, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩,
+        ⟨rfl, timer, persist, timeWait, idle, wake⟩, fun _ backing => by
         obtain ⟨held, member, _⟩ := backing
         simp [TcpLayerSackInv.boardOf, earlyEmpty] at member⟩, fun _ => state⟩
     swap
@@ -2596,7 +2631,8 @@ theorem take_text_inorder_kept_established_frame (lwB : PoolProofs.Lawful iR iM)
           row.recv.next.val ≤ c.recv.edge.val ∧ row.recv.edge = c.recv.edge ∧
           (c.recv.fin = false → row.state = .Established →
             row.recv.fin = false ∧ row.recv_cold = c.recv_cold ∧
-            row.recv.urgent = c.recv.urgent ∧ row.reports = c.reports ∧ TextHostFrame c row ∧
+            row.recv.urgent = c.recv.urgent ∧ row.reports = c.reports ∧
+            TextHostFrame c row ∧ TextTimerFrame c row ∧
             ((seg.flags &&& arrive.FIN) = 0#u8 →
               (∃ held ∈ TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len,
                 held.2 = c.recv_cold.early_fin.val) →
@@ -2607,7 +2643,8 @@ theorem take_text_inorder_kept_established_frame (lwB : PoolProofs.Lawful iR iM)
           (CappedTextBeforeFinRun iR iM eR eM lwB lwE c seg position → row.state = .Established) := by
       by_cases here : finHere = true
       · refine ⟨writtenRow, ite_eq_left here, Or.inl state, rfl, rfl, rfl, sound, wnd, rfl,
-          (fun fresh _ => ⟨fresh, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, ?_⟩), fun _ => state⟩
+          (fun fresh _ => ⟨fresh, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩,
+            ⟨rfl, rfl, rfl, rfl, rfl, Or.inr rfl⟩, ?_⟩), fun _ => state⟩
         intro noFin _
         have noFlag : finFlag = false := by
           have decoded := TcpLayerTopDataArriveText.arrive_has_spec seg.flags arrive.FIN
@@ -2616,7 +2653,7 @@ theorem take_text_inorder_kept_established_frame (lwB : PoolProofs.Lawful iR iM)
           exact TcpLayerArrive.ok_inj decoded
         simp [finHere, noFlag] at here
       · obtain ⟨beforeFin, joined, jun, savedEdge, finBefore, savedIrs, urgentBefore, coldBefore, stateBefore, _, _,
-          reportsBefore, hostBefore, joinedGe, upper, joinedLen,
+          reportsBefore, hostBefore, timersBefore, joinedGe, upper, joinedLen,
           joinedStorage, joinedStart, joinedWf, scanned, branch⟩ :=
           join_early_held_readback iR iM eR eM lwB lwE writtenRow c.recv.next.val
             sound extendWf newRuns lo wnd edge
@@ -2652,7 +2689,9 @@ theorem take_text_inorder_kept_established_frame (lwB : PoolProofs.Lawful iR iM)
               cases remains
           · rw [sameJoined]
             have writtenHost : TextHostFrame c writtenRow := ⟨rfl, rfl, rfl, rfl, rfl⟩
-            refine ⟨finBefore.trans fresh, coldBefore, urgentBefore, reportsBefore, writtenHost.trans hostBefore, ?_⟩
+            have writtenTimers : TextTimerFrame c writtenRow := ⟨rfl, rfl, rfl, rfl, rfl, Or.inr rfl⟩
+            refine ⟨finBefore.trans fresh, coldBefore, urgentBefore, reportsBefore, writtenHost.trans hostBefore,
+              writtenTimers.trans timersBefore, ?_⟩
             intro _ backing
             have before : newNext.val ≤ c.recv_cold.early_fin.val := by
               rw [newNextValue, wide, cappedValue, capValue]
@@ -2787,18 +2826,20 @@ theorem take_text_inorder_kept_established_frame (lwB : PoolProofs.Lawful iR iM)
     obtain ⟨row, selectedRun, selectedState, selectedTimer, selectedClock, selectedRtt, selectedSound,
       selectedBound, selectedEdge, selectedFin, selectedGap⟩ := selected
     let changed : conn.Conn B E := { row with changed := true }
-    obtain ⟨owed, timers, textRun, sameTimer, _⟩ := text_taken_total_spec iR iM eR eM changed
+    obtain ⟨owed, timers, textRun, sameTimer, timeWait, persist, idle, wake, _⟩ :=
+      text_taken_total_spec iR iM eR eM changed
     let final : conn.Conn B E := { changed with
       incarnation.ack_owed := owed, incarnation.timers := timers,
       incarnation.recv.unacknowledged := core.num.U8.saturating_add changed.recv.unacknowledged 1#u8 }
     have takenHost : TextHostFrame row final := ⟨rfl, rfl, rfl, rfl, rfl⟩
+    have takenTimers : TextTimerFrame row final := ⟨rfl, sameTimer, persist, timeWait, idle, wake⟩
     refine ⟨decide (capped = offered), final, ?_, selectedState,
       sameTimer.trans selectedTimer, selectedClock, selectedRtt, selectedSound, selectedBound, selectedEdge,
       ?_, selectedGap⟩
     swap
     · intro fresh stays
-      obtain ⟨pending, cold, pointer, reports, host, reads⟩ := selectedFin fresh stays
-      exact ⟨pending, cold, pointer, reports, host.trans takenHost, reads⟩
+      obtain ⟨pending, cold, pointer, reports, host, timer, reads⟩ := selectedFin fresh stays
+      exact ⟨pending, cold, pointer, reports, host.trans takenHost, timer.trans takenTimers, reads⟩
     dsimp only [count] at capRun
     dsimp only [skipped] at notSkipped offerRun fromRun
     dsimp only [capped] at toRun wide newNextRun
@@ -2831,7 +2872,8 @@ theorem arrive_text_inorder_keeps_pending_fin
     (run : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok final)
     (staysOpen : final.state = .Established ∨ CappedTextBeforeFinRun iR iM eR eM lwB lwE c seg textPos) :
     final.state = .Established ∧ final.recv.fin = false ∧ final.recv_cold = c.recv_cold ∧
-    final.recv.urgent = c.recv.urgent ∧ final.reports = c.reports ∧ TextHostFrame c final ∧
+    final.recv.urgent = c.recv.urgent ∧ final.reports = c.reports ∧
+    TextHostFrame c final ∧ TextTimerFrame c final ∧
     ((∃ held ∈ TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len,
       held.2 = c.recv_cold.early_fin.val) →
       final.recv.next.val < c.recv_cold.early_fin.val ∧
@@ -2862,8 +2904,8 @@ theorem arrive_text_inorder_keeps_pending_fin
   rw [run] at executed
   obtain rfl := TcpLayerArrive.ok_inj executed
   have stillOpen := staysOpen.elim id stops
-  obtain ⟨heldFin, cold, urgent, reports, host, backing⟩ := pending fresh stillOpen
-  exact ⟨stillOpen, heldFin, cold, urgent, reports, host, backing noFin⟩
+  obtain ⟨heldFin, cold, urgent, reports, host, timers, backing⟩ := pending fresh stillOpen
+  exact ⟨stillOpen, heldFin, cold, urgent, reports, host, timers, backing noFin⟩
 
 #print axioms arrive_text_inorder_keeps_pending_fin
 
