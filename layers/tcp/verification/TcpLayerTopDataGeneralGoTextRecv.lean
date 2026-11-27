@@ -159,6 +159,41 @@ theorem procInc_proto (inc : Inc Msg) (x : Rx) (m : RecvMore) (rest : List (Entr
   rfl
 
 
+/-- Processing a receive and its reaction entries preserves the text
+stage's cursor, buffer and held-octet clauses in the updated record. -/
+theorem rx_payload_procInc {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {c6 c' : conn.Conn B E} {inc : Inc Msg} {x : Rx} {m : RecvMore} {rest : List (Entry Msg)}
+    (hrest : ∀ e ∈ rest, BurstEntry e) (hnr : ∀ e ∈ rest, ∀ y m', e ≠ .received y m')
+    (hrecv : c'.recv = c6.recv) (hcold : c'.recv_cold = c6.recv_cold)
+    (hbuf : c'.recv_buffer = c6.recv_buffer) (hearly : c'.early = c6.early)
+    (h1 : RcvSyncAt lwE c6 inc.agreed (inc.proto ++ [.received x]))
+    (h2 : RecvBufAt lwB c6 inc.agreed (inc.proto ++ [.received x])
+      (receivedStream (entries inc.log)).length)
+    (h3 : RecvEarlyAt lwB lwE c6 inc.agreed (inc.proto ++ [.received x])) :
+    let inc' := procInc inc (Entry.received x m :: rest)
+    RcvSyncAt lwE c' inc'.agreed inc'.proto ∧
+    RecvBufAt lwB c' inc'.agreed inc'.proto (receivedStream (entries inc'.log)).length ∧
+    RecvEarlyAt lwB lwE c' inc'.agreed inc'.proto := by
+  intro inc'
+  have hp : inc'.proto = inc.proto ++ [.received x] ++ proj rest := procInc_proto inc x m rest
+  have ha : inc'.agreed = inc.agreed := rfl
+  have hdl : (receivedStream (entries inc'.log)).length = (receivedStream (entries inc.log)).length := by
+    show (receivedStream (entries (procInc inc (Entry.received x m :: rest)).log)).length = _
+    rw [procInc_entries, receivedStream_burst _ _ x m hrest]
+  obtain ⟨o1, o2, o3, o4, o5, _, o7⟩ :=
+    obs_append_cwnd inc.agreed (inc.proto ++ [.received x]) (proj rest)
+      (proj_burst_cwnd rest hrest hnr)
+  have octets : peerOctets inc.agreed (inc.proto ++ [.received x] ++ proj rest) =
+      peerOctets inc.agreed (inc.proto ++ [.received x]) := by unfold peerOctets; rw [o4]
+  rw [hp, ha, hdl]
+  unfold RcvSyncAt RecvBufAt RecvEarlyAt at *
+  simp only [keptPeerFin] at h1 ⊢
+  rw [hrecv, hcold, hbuf, hearly, o1, o2, o3, o4, octets, o5, o7]
+  exact ⟨h1, h2, h3⟩
+
 /-- The receive-side clauses carry from the row the text stage left, against
 the log with the arrival, to a row with the same receive fields against the
 record's last log after the burst. -/
@@ -182,21 +217,21 @@ theorem rx_clauses_procInc {B E : Type}
     RecvEarlyAt lwB lwE c' inc'.agreed inc'.proto ∧
     RxUrgentAt c' inc'.agreed inc'.proto (receivedStream (entries inc'.log)).length := by
   intro inc'
+  obtain ⟨sync, buffer, early⟩ := rx_payload_procInc hrest hnr hrecv hcold hbuf hearly h1 h2 h3
+  refine ⟨sync, buffer, early, ?_⟩
   have hp : inc'.proto = inc.proto ++ [.received x] ++ proj rest := procInc_proto inc x m rest
   have ha : inc'.agreed = inc.agreed := rfl
   have hdl : (receivedStream (entries inc'.log)).length = (receivedStream (entries inc.log)).length := by
     show (receivedStream (entries (procInc inc (Entry.received x m :: rest)).log)).length = _
     rw [procInc_entries, receivedStream_burst _ _ x m hrest]
-  obtain ⟨o1, o2, o3, o4, o5, o6, o7⟩ :=
+  obtain ⟨_, _, _, _, _, urgent, _⟩ :=
     obs_append_cwnd inc.agreed (inc.proto ++ [.received x]) (proj rest)
       (proj_burst_cwnd rest hrest hnr)
-  have o4' : peerOctets inc.agreed (inc.proto ++ [.received x] ++ proj rest) =
-      peerOctets inc.agreed (inc.proto ++ [.received x]) := by unfold peerOctets; rw [o4]
   rw [hp, ha, hdl]
-  unfold RcvSyncAt RecvBufAt RecvEarlyAt RxUrgentAt at *
-  simp only [keptPeerFin] at h1 ⊢
-  rw [hrecv, hcold, hbuf, hearly, o1, o2, o3, o4, o4', o5, o6, o7]
-  exact ⟨h1, h2, h3, h4⟩
+  unfold RxUrgentAt at h4 ⊢
+  simpa only [hrecv, hcold, urgent] using h4
+
+#print axioms rx_payload_procInc
 
 #print axioms recvOk_go
 #print axioms rx_clauses_procInc

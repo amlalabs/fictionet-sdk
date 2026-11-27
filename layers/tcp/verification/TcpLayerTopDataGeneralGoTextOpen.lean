@@ -1143,7 +1143,14 @@ theorem advancing_ack_receives_retained_fin {B E : Type}
     RecvBufAt lwB final inc.agreed (inc.proto ++ [.received x])
       (receivedStream (entries inc.log)).length ∧
     RecvEarlyAt lwB lwE final inc.agreed (inc.proto ++ [.received x]) ∧
-    needsAck inc.agreed inc.proto x = true := by
+    needsAck inc.agreed inc.proto x = true ∧
+    (∀ (m : RecvMore) (rest : List (Entry Msg)),
+      (∀ e ∈ rest, TcpLayerTopDataGeneralGoLog.BurstEntry e) →
+      (∀ e ∈ rest, ∀ y m', e ≠ .received y m') →
+      let inc' := TcpLayerTopDataGeneralGoLog.procInc inc (Entry.received x m :: rest)
+      RcvSyncAt lwE final inc'.agreed inc'.proto ∧
+      RecvBufAt lwB final inc'.agreed inc'.proto (receivedStream (entries inc'.log)).length ∧
+      RecvEarlyAt lwB lwE final inc'.agreed inc'.proto) := by
   rw [TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec iR iM eR eM original c key
     decoded sg bytes wireNet sourcePort destPort ce now ends ready (Or.inr (Or.inl establishedRow))
     endpoints] at run
@@ -1251,7 +1258,7 @@ theorem advancing_ack_receives_retained_fin {B E : Type}
         noRst noSyn hasAck processAck.symm)
   obtain ⟨queueOk, sync, buffer, early⟩ := receiveProof
   refine ⟨sacks, sackLen, marked, afterAck, native, go, una, noReply, closed, ackOwed, owes,
-    timer, clock, rtt, markForward, markBack, ?_, queueOk, sync, buffer, early, ?_⟩
+    timer, clock, rtt, markForward, markBack, ?_, queueOk, sync, buffer, early, ?_, ?_⟩
   · exact TcpLayerTopDataGeneralGoTextRecv.recvOk_go rb key net env c.now.val bts arv rx rfl
       dispatched hasStamp noRst noSyn hasAck ce ceForward ceBack
       (rowMatch.ecn_sync connected).2.2.1 [] sample action queueOk sampleOk
@@ -1276,6 +1283,10 @@ theorem advancing_ack_receives_retained_fin {B E : Type}
     rw [distance]
     simp only [decide_eq_true_eq, Bool.and_eq_true]
     omega
+  · intro m rest burst noReceive
+    exact TcpLayerTopDataGeneralGoTextRecv.rx_payload_procInc
+      (c6 := final) (c' := final) burst noReceive rfl rfl rfl rfl sync buffer early
+
 
 /-- A processed arrival with no new receive positions retains the queued FIN
 and its backing data while RCV.NXT stays below every held position. -/
