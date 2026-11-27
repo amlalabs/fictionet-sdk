@@ -3,6 +3,7 @@ import TcpLayerTopDataProcNoPend
 import TcpLayerTopDataProcTail
 import TcpLayerTopDataProcRetransObs
 import TcpLayerTopHandshakeReclaim
+import TcpLayerTopTimersTickCloseR2Rfc
 
 /-! # Pure `TcpProtoSpec` / `HostForm` multi-event tick-burst theorems (`TcpLayerTopDataTickBurst`)
 
@@ -110,36 +111,6 @@ theorem proj_time_le_of_all {tr : List (Entry Message)} {t : Nat}
   rw [entry_event?_time hev]
   exact htime e he
 
-theorem thresholds_snoc_eq (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message))
-    (e : Entry Message) (y : UInt32)
-    (hsnd : sndState a (proj (tr ++ [e])) = sndState a (proj tr))
-    (hr2 : r2Now cfg (tr ++ [e]) = r2Now cfg tr) :
-    thresholds cfg a (tr ++ [e]) y = thresholds cfg a tr y := by
-  unfold thresholds
-  dsimp only
-  rw [hsnd, hr2]
-
-theorem reached_snoc_of_obs_eq (a : Agreed) (tr tr' : List (Entry Message))
-    (y : UInt32) (now : Nat) (th : Threshold)
-    (hsnd : sndState a (proj tr') = sndState a (proj tr))
-    (htr : transmissions a tr' y = transmissions a tr y)
-    (hst : stalledSince a tr' y = stalledSince a tr y)
-    (hpr : probeTransmissions a tr' y = probeTransmissions a tr y)
-    (htimeouts : retransmissionTimeouts a tr' y = retransmissionTimeouts a tr y) :
-    reached a tr' y now th = reached a tr y now th := by
-  have hregime : zeroWindowRegime a (proj tr') = zeroWindowRegime a (proj tr) := by
-    unfold zeroWindowRegime adoptedZero effectiveWindow
-    rw [hsnd]
-  induction th with
-  | count n =>
-    simp only [reached, effectiveTransmissions, hregime, htr, hpr]
-    rfl
-  | elapsed ms =>
-    simp only [reached, hregime, hst, hpr]
-  | timeouts n => simp only [reached, htimeouts]
-  | timeoutsAndElapsed n ms => simp only [reached, hregime, hst, hpr, htimeouts]
-  | both x y ihx ihy => simp only [reached_both, ihx, ihy]
-
 theorem userTimeoutExpiredAt_snoc_timerExpired (a : Agreed) (tr : List (Entry Message)) (t : Nat) :
     userTimeoutExpiredAt a (tr ++ [.timerExpired t]) t = userTimeoutExpiredAt a tr t := by
   unfold userTimeoutExpiredAt
@@ -209,7 +180,7 @@ theorem tick_rto_nonClose_burst_ok {Secret : Type}
         (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
           (match e' with | .timerExpired _ => False | _ => True)) →
         (x.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat))
-    (hno_r2 : ∀ y, earliestOutstanding a (proj tr) = some y →
+    (hno_r2 : ∀ y, earliestRtoPosition a tr = some y →
       ∀ r2, (thresholds cfg a tr y).2 = some r2 → r2ReachedAtTimeout a tr y t r2 = true →
       probesAnswered a (proj tr) = false → False)
     (hno_ut : userTimeoutExpiredAt a tr t = false)
@@ -400,90 +371,38 @@ theorem tick_rto_nonClose_burst_ok {Secret : Type}
         (fun _ _ _ _ h => by cases h)
         (fun t0 r0 hr0 => by
           obtain ⟨rfl, rfl⟩ := Entry.report.inj hr0
-          change ∃ y, outstanding (sndState a (proj tr3)) y = true ∧
-            reached a tr3 y t (thresholds cfg a tr3 y).1 = true ∧
-            probesAnswered a (proj tr3) = false
           obtain ⟨y, hout_y, hreach_y, hpa_y⟩ := hr1 hr1_b
-          refine ⟨y, by rw [hsnd3]; exact hout_y, ?_, by rw [hpaw3]; exact hpa_y⟩
-          -- Show `thresholds` and `reached` are invariant from `tr` to `tr3`!
-          have hr2_1 : r2Now cfg tr1 = r2Now cfg tr :=
-            (settings_snoc_timerOrAdvice cfg tr _ (Or.inl ⟨t, rfl⟩)).2.2.1
-          have hr2_2 : r2Now cfg tr2 = r2Now cfg tr := by
-            have : r2Now cfg tr2 = r2Now cfg tr1 := by
-              unfold r2Now settingsNow
-              change (Settings.read _ (tr1 ++ [.congestion t c'])).r2 = _
-              rw [Settings.read_append]
-              rfl
-            rw [this, hr2_1]
-          have hr2_3 : r2Now cfg tr3 = r2Now cfg tr := by
-            cases hcw_b : emitCwndRed with
-            | false =>
-              have : tr3 = tr2 := by simp [tr3, cwndRed, hcw_b]
-              rw [this, hr2_2]
-            | true =>
-              have : tr3 = tr2 ++ [.wire (.cwndReduced t)] := by simp [tr3, cwndRed, hcw_b]
-              rw [this]
-              have : r2Now cfg (tr2 ++ [Entry.wire (.cwndReduced t)]) = r2Now cfg tr2 := by
-                unfold r2Now settingsNow
-                rw [Settings.read_append]
-                rfl
-              rw [this, hr2_2]
-          have hth3 : thresholds cfg a tr3 y = thresholds cfg a tr y := by
-            unfold thresholds; dsimp only; rw [hsnd3, hr2_3]
-          have hobs2 := retrans_obs_snoc_quiet a tr1 (.congestion t c')
-            (by rw [proj_snoc_none tr1 _ rfl]) trivial
-          have htr₂ : transmissions a tr2 y = transmissions a tr1 y := by
-            rw [hobs2.1 y, hproj1, hout_y]; simp
-          have hst₂ : stalledSince a tr2 y = stalledSince a tr1 y := by
-            rw [hobs2.2.1 y, hproj1, hout_y]; simp
-          have hpr₂ : probeTransmissions a tr2 y = probeTransmissions a tr1 y := by
-            rw [hobs2.2.2.1 y, hproj1, hout_y]; simp
-          have countAtMiss : (earliestOutstanding a (proj tr) != some y) = true →
-              retransmissionTimeouts a tr1 y = 0 := by
-            intro misses
-            rw [show tr1 = tr ++ [.timerExpired t] from rfl, retransmissionTimeouts_snoc_timeout, misses]
-            rfl
-          have count₂ : retransmissionTimeouts a tr2 y = retransmissionTimeouts a tr1 y := by
-            rw [show tr2 = tr1 ++ [.congestion t c'] from rfl,
-              retransmissionTimeouts_snoc_other _ _ _ _ (fun _ h => by cases h)
-                (fun _ _ h => by cases h)]
-            change (if earliestOutstanding a (proj tr2) != some y then 0
-              else retransmissionTimeouts a tr1 y) = retransmissionTimeouts a tr1 y
-            rw [hproj2]
-            split
-            · exact (countAtMiss ‹_›).symm
-            · rfl
-          have hsnd1 : sndState a (proj tr3) = sndState a (proj tr1) := by
-            rwa [hproj1]
-          have hobs3_eq : transmissions a tr3 y = transmissions a tr1 y ∧
-              stalledSince a tr3 y = stalledSince a tr1 y ∧
-              probeTransmissions a tr3 y = probeTransmissions a tr1 y ∧
-              retransmissionTimeouts a tr3 y = retransmissionTimeouts a tr1 y := by
-            cases hcw_b : emitCwndRed with
-            | false =>
-              have : tr3 = tr2 := by simp [tr3, cwndRed, hcw_b]
-              rw [this]; exact ⟨htr₂, hst₂, hpr₂, count₂⟩
-            | true =>
-              have : tr3 = tr2 ++ [.wire (.cwndReduced t)] := by simp [tr3, cwndRed, hcw_b]
-              rw [this]
-              have hobs3 := retrans_obs_snoc_quiet a tr2 (.wire (.cwndReduced t))
-                (by rw [proj_snoc_cwndReduced, sndState_snoc_cwndReduced]) trivial
-              refine ⟨?_, ?_, ?_, ?_⟩
-              · rw [hobs3.1 y, hproj2, hout_y]; simp [htr₂]
-              · rw [hobs3.2.1 y, hproj2, hout_y]; simp [hst₂]
-              · rw [hobs3.2.2.1 y, hproj2, hout_y]; simp [hpr₂]
-              · rw [retransmissionTimeouts_snoc_other _ _ _ _ (fun _ h => by cases h)
-                    (fun _ _ h => by cases h), proj_snoc_cwndReduced, hproj2]
-                rw [show earliestOutstanding a (proj tr ++ [.cwndReduced t]) =
-                    earliestOutstanding a (proj tr) by
-                  unfold earliestOutstanding
-                  rw [sndState_snoc_cwndReduced]]
-                split
-                · exact (countAtMiss ‹_›).symm
-                · exact count₂
-          rw [hth3, reached_snoc_of_obs_eq a tr1 tr3 y t (thresholds cfg a tr y).1 hsnd1
-            hobs3_eq.1 hobs3_eq.2.1 hobs3_eq.2.2.1 hobs3_eq.2.2.2]
-          exact hreach_y)
+          refine ⟨y, Or.inl (by rwa [hsnd3]), ?_, by rwa [hpaw3]⟩
+          have hit1 : reached a tr1 y t (thresholds cfg a tr1 y).1 = true := by
+            change reached a (tr ++ [.timerExpired t]) y t
+              (thresholds cfg a (tr ++ [.timerExpired t]) y).1 = true
+            rwa [TcpLayerTopTimersCloseRfc.snoc_timerExpired_thresholds]
+          have out1 : outstanding (sndState a (proj tr1)) y = true := by rwa [hproj1]
+          have congMeasures := TcpLayerTopTimersTickCloseR2Rfc.r2_measures_snoc cfg a t tr1
+            (.congestion t c') ⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h),
+              (fun _ h => by cases h), (fun _ h => by cases h)⟩
+            (fun _ _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ h => by cases h)
+            (fun _ _ h => by cases h) (fun _ _ h => by cases h)
+          obtain ⟨threshold2, _, hit2frame⟩ := congMeasures.1 y out1
+          have hit2 : reached a tr2 y t (thresholds cfg a tr2 y).1 = true := by
+            change reached a (tr1 ++ [.congestion t c']) y t
+              (thresholds cfg a (tr1 ++ [.congestion t c']) y).1 = true
+            rwa [threshold2, (hit2frame (thresholds cfg a tr1 y).1).1]
+          cases hcw_b : emitCwndRed with
+          | false =>
+            have noWire : tr3 = tr2 := by simp [tr3, cwndRed, hcw_b]
+            rwa [noWire]
+          | true =>
+            have withWire : tr3 = tr2 ++ [.wire (.cwndReduced t)] := by
+              simp [tr3, cwndRed, hcw_b]
+            have out2 : outstanding (sndState a (proj tr2)) y = true := by rwa [hproj2]
+            have wireMeasures := TcpLayerTopTimersTickCloseR2Rfc.r2_measures_snoc cfg a t tr2
+              (.wire (.cwndReduced t)) ⟨(fun _ _ h => by cases h), (fun _ _ h => by cases h),
+                (fun _ h => by cases h), (fun _ h => by cases h)⟩
+              (fun _ _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ h => by cases h)
+              (fun _ _ h => by cases h) (fun _ _ h => by cases h)
+            obtain ⟨threshold3, _, hit3frame⟩ := wireMeasures.1 y out2
+            rwa [withWire, threshold3, (hit3frame (thresholds cfg a tr2 y).1).1])
   have htime4 : ∀ x ∈ tr4, x.time ≤ t := by
     refine time_le_append_const htime3 ?_
     intro x hx
@@ -534,6 +453,7 @@ theorem tick_rto_nonClose_burst_ok {Secret : Type}
 
 /-! ## Theorem 2: R2-closing `retransmit_timeout` burst -/
 
+set_option maxHeartbeats 800000 in
 /-- Full RFC preservation for an R2-closing `retransmit_timeout` burst on an open row:
 ```
   tr ++ [.timerExpired t, .wire (.closed t .timeout), .report t .aborted]
@@ -742,26 +662,14 @@ theorem tick_r2_close_burst_ok {Secret : Type}
       dsimp only
       rw [hq, hproj1]
       have hout_y := earliestOutstanding_outstanding a (proj tr) y heo
-      have hobs1 := retrans_obs_snoc_timerExpired a tr t
-      have hth1 : thresholds cfg a tr1 y = thresholds cfg a tr y :=
-        thresholds_snoc_eq cfg a tr (.timerExpired t) y (by rw [hproj1])
-          (settings_snoc_timerOrAdvice cfg tr _ (Or.inl ⟨t, rfl⟩)).2.2.1
-      have hreach1 (threshold : Threshold) :
-          reached a tr1 y t threshold = r2ReachedAtTimeout a tr y t threshold := by
-        induction threshold with
-        | count n =>
-          rw [r2ReachedAtTimeout.eq_def]
-          simp only [reached, effectiveTransmissions, hproj1]
-          rw [hobs1.1 y, hobs1.2.2.1 y, hout_y]
-          rfl
-        | elapsed ms =>
-          rw [r2ReachedAtTimeout.eq_def]
-          exact reached_elapsed_snoc_timeout a tr y t ms hout_y
-        | timeouts n => rfl
-        | timeoutsAndElapsed n ms => rfl
-        | both first second ihFirst ihSecond =>
-          rw [reached_both, r2ReachedAtTimeout.eq_def, ihFirst, ihSecond]
-      refine ⟨hpa, heo, by rw [hth1]; exact hr2_eq, by rw [hreach1 r2]; exact hreach,
+      have hth1 := TcpLayerTopTimersCloseRfc.snoc_timerExpired_thresholds cfg a tr t y
+      have hreach1 := TcpLayerTopTimersTickCloseR2Rfc.snoc_timerExpired_reached a tr t y r2 hout_y
+      have wirePosition : earliestRtoPosition a tr = some y := by
+        rw [earliestRtoPosition, heo]
+        rfl
+      have position : earliestRtoPosition a tr1 = some y :=
+        (earliestRtoPosition_snoc_timer a tr t).trans wirePosition
+      exact ⟨hpa, position, (congrArg Prod.snd hth1).trans hr2_eq, hreach1.trans hreach,
         fun hs => by rw [hnot_syn] at hs; cases hs⟩
   -- Step 3: `.report t .aborted`
   have htime2 : ∀ x ∈ tr2, x.time ≤ t := time_le_append_const htime1 (by simp [Entry.time, Event.time])
