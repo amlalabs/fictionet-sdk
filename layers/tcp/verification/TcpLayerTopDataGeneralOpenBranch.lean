@@ -486,7 +486,8 @@ theorem aogw_ack_with_text {B E : Type}
             textInput.recv = c2.recv ∧ textInput.state = c2.state ∧ textInput.recv_buffer = c2.recv_buffer ∧
         textInput.early = c2.early ∧ textInput.recv_cold.early_fin = c2.recv_cold.early_fin ∧
             (TcpLayerTopInv.ColdMaskSound c2 → TcpLayerTopInv.ColdMaskSound textInput)) ∧
-          c'.state = textOutput.state) := by
+          c'.state = textOutput.state ∧
+          (TcpLayerTopInv.ColdMaskSound textOutput → TcpLayerTopInv.ColdMaskSound c')) := by
   aogw_to_ack
   try rw [ite_t hya] at h
   obtain ⟨⟨step, c2⟩, hstep, h⟩ := bind_ok_inv h
@@ -577,14 +578,18 @@ theorem aogw_ack_with_text {B E : Type}
         mring.trans (sring.trans hring), mearly.trans (searly.trans hearly), mfin.trans (sfin.trans hfin),
         fun sound => msound (ssound (hsound sound))⟩
     have posted : c7.timers.retransmit = c6.timers.retransmit ∧
-        c7.now = c6.now ∧ c7.rtt = c6.rtt ∧ c7.incarnation.state = c6.incarnation.state := by
+        c7.now = c6.now ∧ c7.rtt = c6.rtt ∧ c7.incarnation.state = c6.incarnation.state ∧
+        (TcpLayerTopInv.ColdMaskSound c6 → TcpLayerTopInv.ColdMaskSound c7) := by
       split at hposted
       · rw [← ok_inj hposted]
-        exact ⟨rfl, rfl, rfl, rfl⟩
+        exact ⟨rfl, rfl, rfl, rfl, id⟩
       · cases hs : c6.incarnation.state <;>
           simp only [hs, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hposted <;>
           rw [← ok_inj hposted] <;>
-          exact ⟨rfl, rfl, rfl, rfl⟩
+          refine ⟨rfl, rfl, rfl, rfl, ?_⟩ <;>
+          intro sound <;>
+          simpa only [TcpLayerTopInv.ColdMaskSound, TcpLayerTopInv.coldTx, TcpLayerTopInv.coldRx,
+            conn.Conn.state, hs] using sound
     obtain ⟨⟨s1, b10⟩, hs1, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     have selected : s1 = c7.incarnation.state ∧ (b10 = true → s1 = .Closed) := by
@@ -594,12 +599,13 @@ theorem aogw_ack_with_text {B E : Type}
     split at h
     · rename_i hb
       obtain ⟨hr, hc⟩ := Prod.mk.inj (ok_inj h)
-      refine ⟨hr.symm, (fun hn _ => ?_), c5, c6, htext, ?_, ?_, ?_, entered, ?_⟩
+      refine ⟨hr.symm, (fun hn _ => ?_), c5, c6, htext, ?_, ?_, ?_, entered, ?_, ?_⟩
       · exact (hn (by rw [← hc]; exact hclosed hb)).elim
       · rw [← hc]; exact posted.1
       · rw [← hc]; exact posted.2.1
       · rw [← hc]; exact posted.2.2.1
-      · rw [← hc]; exact selected.1.trans posted.2.2.2
+      · rw [← hc]; exact selected.1.trans posted.2.2.2.1
+      · rw [← hc, selected.1]; exact posted.2.2.2.2
     · obtain ⟨i1, -, h⟩ := bind_ok_inv h
       obtain ⟨⟨fn, b11⟩, hfin, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
@@ -612,20 +618,22 @@ theorem aogw_ack_with_text {B E : Type}
       simp only [uncurry_apply_pair] at h
       split at h
       · obtain ⟨hr, hc⟩ := Prod.mk.inj (ok_inj h)
-        refine ⟨hr.symm, (fun _ _ => by rw [← hc]), c5, c6, htext, ?_, ?_, ?_, entered, ?_⟩
+        refine ⟨hr.symm, (fun _ _ => by rw [← hc]), c5, c6, htext, ?_, ?_, ?_, entered, ?_, ?_⟩
         · rw [← hc]; exact posted.1
         · rw [← hc]; exact posted.2.1
         · rw [← hc]; exact posted.2.2.1
-        · rw [← hc]; exact selected.1.trans posted.2.2.2
+        · rw [← hc]; exact selected.1.trans posted.2.2.2.1
+        · rw [← hc, selected.1]; exact posted.2.2.2.2
       · rename_i hnot
         obtain ⟨hr, hc⟩ := Prod.mk.inj (ok_inj h)
-        refine ⟨hr.symm, (fun _ hq => ?_), c5, c6, htext, ?_, ?_, ?_, entered, ?_⟩
+        refine ⟨hr.symm, (fun _ hq => ?_), c5, c6, htext, ?_, ?_, ?_, entered, ?_, ?_⟩
         · have hb := hqueued (by rw [← hc] at hq; exact hq)
           simp [hb] at hnot
         · rw [← hc]; exact posted.1
         · rw [← hc]; exact posted.2.1
         · rw [← hc]; exact posted.2.2.1
-        · rw [← hc]; exact selected.1.trans posted.2.2.2
+        · rw [← hc]; exact selected.1.trans posted.2.2.2.1
+        · rw [← hc, selected.1]; exact posted.2.2.2.2
 
 theorem aogw_ack {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
