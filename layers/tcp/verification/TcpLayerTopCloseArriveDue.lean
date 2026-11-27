@@ -635,10 +635,86 @@ theorem finish_time_wait_due_closed {M Bf Rn Rw Ow : Type}
   · intro x impossible
     cases impossible
 
+/-- A due TIME-WAIT arrival with reset ring room continues in the CLOSED
+port path or selects the actual listener found after the timeout. -/
+theorem arrive_time_wait_due_room {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
+    (target : TargetsRow mem s b i row hasFin)
+    (deadline : TcpLayerTopCloseSpec.isTimeWaitDue row (effNow s now) = true)
+    (unicast : TcpLayerTopCloseArriveCommon.DestinationUnicast b)
+    (room : s.owed_len.val < ((owedLaw laws).view s.owed).length)
+    (recover : ∀ {host log history}, TcpTopRel mem laws config key host log history →
+      (tcpHostForm config.receive_bytes key).Recoverable log
+        ((tcpHostForm config.receive_bytes key).latest log)) :
+    ArriveObl mem laws config key s l h now b ∨
+      ∃ rows after events index listener net sourcePort destinationPort,
+        let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
+        Tcp.tick_row_for_take mem (stepped start now) i (effNow start now) = ok (true, after) ∧
+        TcpTopRel mem laws config key after (l ++ events) h ∧
+        index ≠ i ∧ SlotSome mem after index listener ∧ listener.state = .Listen ∧
+        Tcp.find_for mem after net sourcePort destinationPort = ok (some index) := by
+  have state := ((TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff row (effNow s now)).mp deadline).1
+  obtain ⟨net, bytes, sy, ce, rows, startRel, observed, startTarget, publicRun⟩ :=
+    time_wait_public_take_general now b rel target state unicast
+  obtain ⟨proto, dg, src, dst, decoded, input, addresses, network, data, decode, syns,
+    keep, _, _, ceRead⟩ := observed
+  let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
+  have deadlineStart : TcpLayerTopCloseSpec.isTimeWaitDue row (effNow start now) = true := deadline
+  obtain ⟨p, d, src', dst', net', bytes', decoded', seg, sy', transport, addresses',
+    network', data', decode', segment, syns', _, _, after, _, events,
+    _, tick, frame, _, _, kept, atTime, onTime, lookup⟩ :=
+      time_wait_arrival_after_tick now b startRel startTarget deadlineStart
+  have consistent := (input.symm.trans transport)
+  injection consistent with upwardEq
+  injection upwardEq with protoEq datagramEq
+  subst p
+  subst d
+  rw [addresses] at addresses'
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective addresses')
+  rw [network] at network'
+  obtain rfl := Option.some.inj (Result.ok_injective network')
+  rw [data] at data'
+  obtain rfl := Result.ok_injective data'
+  rw [decode] at decode'
+  injection (Result.ok_injective decode') with decodeEq
+  subst decoded'
+  rw [syns] at syns'
+  obtain rfl := Result.ok_injective syns'
+  rcases lookup with ⟨index, listener, different, slot, listening, found⟩ | ⟨unmatched, restart, _, _⟩
+  · exact .inr ⟨rows, after, events, index, listener, net, decoded.fields.source_port,
+      decoded.fields.destination_port, tick, kept, different, slot, listening, found⟩
+  · have roomAfter : after.owed_len.val < ((owedLaw laws).view after.owed).length := by
+      rw [frame.owed_len, frame.owed]
+      unfold stepped
+      split <;> exact room
+    have cap : after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) := by
+      intro full
+      rw [full, Slice.len_val] at roomAfter
+      exact (Nat.lt_irrefl _ roomAfter)
+    have clockAfter : after.clock = effNow start now := frame.clock.trans (stepped_clock start now)
+    have clockBefore : (effNow start now).val = (tcpHostForm config.receive_bytes key).clock l now :=
+      TcpLayerTopTimersReset.effNow_eq_clock now startRel.clock_inv
+    have take (r next) (run : Tcp.take_general mem after net bytes sy ce (effNow start now) =
+        ok (r, next)) :
+        (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next) := by
+      rw [← input]
+      apply publicRun r next
+      rw [restart ce (.inr cap)]
+      exact run
+    rw [input]
+    exact .inl (finish_time_wait_due_closed now (effNow start now) proto dg addresses network data
+      decode syns ceRead keep (unicast _ _ _ _ _ input addresses network) unmatched roomAfter recover
+      clockAfter clockBefore kept atTime onTime take)
+
 #print axioms time_wait_arrival_tick
 #print axioms time_wait_arrival_after_tick
 #print axioms finish_time_wait_due_untaken
 #print axioms arrive_time_wait_due_full_queue
 #print axioms finish_time_wait_due_closed
+#print axioms arrive_time_wait_due_room
 
 end TcpLayerTopCloseArriveDue
