@@ -5,6 +5,7 @@ import TcpLayerTopTimersTickRow
 import TcpLayerTopHandshakeSynRecvResumed
 import TcpLayerTopDataRfcRx
 import TcpLayerTopDataReclaimCore
+import TcpLayerTopDataArriveRfcCore
 
 /-! # A record's log ends with a `toListen` arrival: the ended log's facts
 
@@ -321,7 +322,7 @@ theorem endNext_inc1 {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   have hntw_p : timeWait inc.agreed inc.proto = false := by rw [hss.1, hst]
   have hnla_p : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false := by
     rw [hss.2.2.1, hss.2.2.2, hst]; simp
-  have agreement := TcpLayerTopCloseArriveTwRfc.agreedOk_snoc_nonProcess hne hnc
+  have agreement := TcpLayerTopDataArriveRfcCore.agreedOk_snoc_nonProcess _ _ _ _ _ hne hnc
     (TcpLayerTopDataReclaimCore.agreedOk_of_validUntimed hvalid0)
   have eventOk : EventOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed
       (inc.proto, .received x) :=
@@ -361,8 +362,8 @@ theorem endNext_inc1 {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     rcases he0 with he0 | rfl
     · exact hown_ok e0 he0
     · trivial
-  · rw [hproto1, TcpLayerTopCloseArriveTwRfc.crossingSyns_snoc_tw (Or.inr hne), ourSyns_snoc_received,
-      TcpLayerTopCloseArriveTwRfc.peerSyns_snoc_tw (Or.inr hne) hnc]
+  · rw [hproto1, TcpLayerTopDataArriveRfcCore.crossingSyns_snoc_nonProcess _ _ hne, ourSyns_snoc_received,
+      TcpLayerTopDataArriveRfcCore.peerSyns_snoc_nonProcess _ _ hne hnc]
     exact hRows.all_syns_ws _ hm.in_names inc hinc_mem
 
 end TcpLayerTopHandshakeSynRecvEndNextArrive
