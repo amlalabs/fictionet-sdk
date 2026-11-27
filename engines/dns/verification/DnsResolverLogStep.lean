@@ -89,4 +89,62 @@ theorem valid_servers {S : Usize} (req : Lookup S) (hv : lookup.valid req = ok t
             (by simp) (by rw [hcc]; exact hic) he.symm
   · rw [ok_eq_ok] at hv; cases hv
 
+/-! ## Events -/
+
+theorem lifeOf_snoc {S : Usize} (tr : List (LEv S)) (e : LEv S) (h : U64) :
+    lifeOf (tr ++ [e]) h = if e.begins h then [] else lifeOf tr h ++ [e] := by
+  unfold lifeOf
+  rw [List.reverse_append, List.reverse_singleton, List.singleton_append, List.takeWhile_cons]
+  split
+  · rename_i hb
+    simp only [Bool.not_eq_true'] at hb
+    simp [hb]
+  · rename_i hb
+    simp only [Bool.not_eq_true', Bool.not_eq_false] at hb
+    simp [hb]
+
+theorem lastBegin_snoc {S : Usize} (tr : List (LEv S)) (e : LEv S) (h : U64) :
+    lastBegin (tr ++ [e]) h = match e with
+      | .begin r => if r.handle = h then some r else lastBegin tr h
+      | _ => lastBegin tr h := by
+  unfold lastBegin
+  rw [List.reverse_append, List.reverse_singleton, List.singleton_append, List.findSome?_cons]
+  cases e with
+  | begin r => by_cases hr : r.handle = h <;> simp [hr]
+  | out t o => rfl
+  | reply hh t src => rfl
+
+/-- A lookup's handle is free when `handle_in_use` says so. -/
+theorem handle_free {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (handle : U64)
+    (hsl : SlotsOk s.lookups) (h : Dns.handle_in_use s handle = ok false) :
+    ∀ p ∈ live s.lookups, p.request.handle ≠ handle := by
+  unfold Dns.handle_in_use slots.Slots.any slots.Slots.find slots.Slots.find_from at h
+  obtain ⟨at0, hf, h⟩ := DnsResolverInv.bind_eq_ok.mp h
+  rw [ok_eq_ok] at h
+  obtain ⟨-, hr2, hr3, -⟩ := find_from_loop_handle s.lookups handle hsl.1 s.lookups.count.val
+    0#usize (by simp) at0 hf
+  have hge : at0.val = s.lookups.count.val := by
+    have : ¬ (at0 < s.lookups.count) := by simpa using h
+    have : ¬ (at0.val < s.lookups.count.val) := by scalar_tac
+    omega
+  intro p hp
+  rw [List.mem_iff_getElem?] at hp
+  obtain ⟨i, hi⟩ := hp
+  rw [live_getElem? _ hsl] at hi
+  split at hi
+  · exact hr3 i (by simp) (by omega) p hi
+  · cases hi
+
+/-- A begun lookup's row holds its request. -/
+theorem begin_row {S A : Usize} (row : Pending S A) (req : Lookup S) (now : U64) (w : U32)
+    (u : U16) (p1 : Pending S A) (h : lookup.begin row req now w u = ok p1) :
+    p1.request = req ∧ p1.current = req.question.name := by
+  unfold lookup.begin at h
+  ok_simp h
+  obtain ⟨em, edns, hem, rfl⟩ := h
+  refine ⟨?_, rfl⟩
+  simp only
+  cases hr : req.edns <;> rw [hr] at hem <;> simp only [ok_eq_ok, Prod.mk.injEq] at hem <;>
+    (obtain ⟨rfl, -⟩ := hem; cases req; simp_all)
+
 end DnsResolverLog
