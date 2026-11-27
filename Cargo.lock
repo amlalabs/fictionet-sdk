@@ -1161,8 +1161,13 @@ dependencies = [
  "fictionet-core",
  "fictionet-interface-datagrams",
  "fictionet-interface-streams",
+ "fictionet-layer-tcp-trace-derive",
  "fictionet-proto-tcp",
 ]
+
+[[package]]
+name = "fictionet-layer-tcp-trace-derive"
+version = "0.1.0"
 
 [[package]]
 name = "fictionet-layer-udp"
