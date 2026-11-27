@@ -1047,6 +1047,48 @@ theorem adv_ece_congestion (lwE : PoolProofs.Lawful eR eM)
 
 #print axioms adv_ece_congestion
 
+/-- `finish_fast_recovery` at the ACK `ack` that ends an episode (RFC 6582
+section 3.2 step 3): `round_end` at SND.MAX, the per-episode counts cleared,
+and the previous loss window from `ack` to one loss flight past it or SND.MAX,
+whichever is later, or none when the ACK reaches SND.MAX. -/
+theorem finish_fast_recovery_window {x d : conn.Conn B E} {ack : U64}
+    (h : arrive.Conn.finish_fast_recovery iR iM eR eM x ack = ok d)
+    (hsum : ack.val + max x.send_cold.loss_flight.val 1 < 2 ^ 64) :
+    d.send_cold.prev_loss_start = ack ∧
+    d.send_cold.prev_loss_end.val =
+      (if ack.val < x.send.max.val then
+        max (ack.val + max x.send_cold.loss_flight.val 1) x.send.max.val else 0) ∧
+    d.send_cold.loss_flight = x.send_cold.loss_flight ∧
+    d.send_cold.ep_seg_budget = 0#u64 ∧ d.send_cold.ep_seg_sent = 0#u64 ∧
+    d.congestion = { x.congestion with round_end := x.send.max } ∧
+    d.send = x.send ∧ d.ecn = x.ecn := by
+  unfold arrive.Conn.finish_fast_recovery at h
+  split at h
+  · rename_i hlt
+    obtain ⟨i, hi, h⟩ := bind_ok_inv h
+    simp only [lift, bind_ok] at h
+    obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
+    rw [← ok_inj h]
+    have hiv := TcpLayerCongestion.max64_val hi
+    have hi2v := TcpLayerCongestion.max64_val hi2
+    have hmax : UScalar.max UScalarTy.U64 = 2 ^ 64 - 1 := by
+      rw [UScalar.max_def]; simp [UScalarTy.numBits]
+    have h1 : (1#u64).val = 1 := rfl
+    rw [core.num.U64.saturating_add_val_eq, hmax, hiv, h1] at hi2v
+    refine ⟨rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    have hlt' : ack.val < x.send.max.val := hlt
+    show i2.val = _
+    rw [if_pos hlt', hi2v]
+    congr 1
+    omega
+  · rename_i hge
+    rw [← ok_inj h]
+    refine ⟨rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    have hge' : ¬ ack.val < x.send.max.val := hge
+    rw [if_neg hge'] <;> rfl
+
+#print axioms finish_fast_recovery_window
+
 end Inner
 
 /-! ## `cong_sync` after an advancing ACK with CUBIC -/
@@ -1446,6 +1488,97 @@ theorem adv_prev_loss {c c' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Rx} {m 
       exact ⟨hne, hs, rfl, hlt, hbelow, hes, by omega, by omega⟩
 
 #print axioms adv_prev_loss
+
+theorem lt32_ofNat_true (a b : Nat) (hab : a < b) (hd : b - a < 2147483648) :
+    lt32 (UInt32.ofNat a) (UInt32.ofNat b) = true := by
+  rw [TcpLayerArrive.lt32_nat]
+  simp only [UInt32.toNat_ofNat', decide_eq_true_eq]
+  have h32 : (2 : Nat) ^ 32 = 4294967296 := by decide
+  rw [h32]
+  omega
+
+theorem lt32_ofNat_false (a b : Nat) (hab : b ≤ a) (hd : a - b < 2147483648) :
+    lt32 (UInt32.ofNat a) (UInt32.ofNat b) = false := by
+  rw [TcpLayerArrive.lt32_nat]
+  simp only [UInt32.toNat_ofNat', decide_eq_false_iff_not, not_and, Nat.not_lt]
+  have h32 : (2 : Nat) ^ 32 = 4294967296 := by decide
+  rw [h32]
+  omega
+
+/-- The previous loss window an advancing ACK that ends fast recovery leaves
+(RFC 6582 section 3.2 step 3 full acknowledgment; section 4.2's window). The
+log opens it at SND.UNA with its end one loss flight past SND.UNA or SND.NXT,
+whichever is later (none when SND.UNA reaches SND.NXT); `finish_fast_recovery`
+writes `ack` and `max(ack + max(loss_flight, 1), SND.MAX)` (0 at SND.MAX).
+The end lies within 2^31 of SND.UNA, since the saved flight and the flight
+are both below 2^30 + 3. -/
+theorem adv_prev_loss_finish {c c' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Rx}
+    {m : RecvMore} {rs : List (Entry Msg)} {ep : LossEpisode}
+    (hep : (lossEpisode inc.agreed (entries inc.log)).1 = some ep)
+    (hrec : ep.recover = UInt32.ofNat (c.congestion.recover.val + 1))
+    (hfl : ep.flight = c.send_cold.loss_flight.val)
+    (hsaved : c.send_cold.loss_flight.val ≤ 1073741821)
+    (hunarec : c.send.una.val ≤ c.congestion.recover.val + 1)
+    (hfull : c.congestion.recover.val < c'.send.una.val)
+    (hnew : acksNew inc.agreed inc.proto x = true)
+    (hnxt : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat c.send.max.val)
+    (hle' : c'.send.una.val ≤ c.send.max.val)
+    (huna' : (sndState inc.agreed (inc.proto ++ [.received x])).una =
+      UInt32.ofNat c'.send.una.val)
+    (hflight : c.send.max.val - c.send.una.val ≤ 1073741826)
+    (hstart : c'.send_cold.prev_loss_start = c'.send.una)
+    (hend : c'.send_cold.prev_loss_end.val =
+      (if c'.send.una.val < c.send.max.val then
+        max (c'.send.una.val + max c.send_cold.loss_flight.val 1) c.send.max.val else 0))
+    (hneu : ∀ e ∈ rs, Neutral e)
+    (hents : entries inc'.log = (entries inc.log ++ [.received x m]) ++ rs)
+    (hagr : inc'.agreed = inc.agreed) :
+    rowPreviousLoss c' inc' := by
+  have hnxt' : (sndState inc.agreed (inc.proto ++ [.received x])).nxt =
+      UInt32.ofNat c.send.max.val := by
+    rw [(TcpLayerTopDataGeneralGoHost.sndState_snoc_rx_iss_nxt _ _ _).2, hnxt]
+  have hstep := TcpLayerTopCloseArriveOpenFinRfc.lossEpisode_snoc_received inc.agreed
+    (entries inc.log) x m
+  have hproj : proj (entries inc.log) = inc.proto := rfl
+  rw [hproj] at hstep
+  unfold rowPreviousLoss
+  rw [hagr, hents, lossEpisode_append_neutral _ _ _ hneu, hstep]
+  dsimp only
+  rw [hep]
+  dsimp only
+  have hcov : le32 ep.recover (sndState inc.agreed (inc.proto ++ [.received x])).una = true := by
+    rw [hrec, huna']
+    exact le32_ofNat_of_le _ _ (by omega) (by omega)
+  rw [hcov, hnew, Bool.and_self, if_pos rfl, huna', hnxt', ofNat32_beq _ _ hle' (by omega), hfl]
+  have zero : (0#u64 : U64).val = 0 := rfl
+  by_cases hat : c'.send.una.val = c.send.max.val
+  · rw [decide_eq_true hat, if_pos rfl]
+    dsimp only
+    apply UScalar.eq_of_val_eq
+    rw [hend, if_neg (by omega), zero]
+  · rw [decide_eq_false hat, if_neg Bool.false_ne_true]
+    dsimp only
+    have hlt : c'.send.una.val < c.send.max.val := by omega
+    rw [if_pos hlt] at hend
+    have hs1 : 1 ≤ max c.send_cold.loss_flight.val 1 := Nat.le_max_right _ _
+    have hs2 : max c.send_cold.loss_flight.val 1 ≤ 1073741821 := by omega
+    refine ⟨fun hz => by rw [hz, zero] at hend; omega, by rw [hstart], ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [← UInt32.ofNat_add]
+      by_cases hbelow : c'.send.una.val + max c.send_cold.loss_flight.val 1 < c.send.max.val
+      · rw [if_pos (lt32_ofNat_true _ _ hbelow (by omega)), hend]
+        congr 1
+        omega
+      · rw [if_neg (by rw [lt32_ofNat_false _ _ (by omega) (by omega)]; exact Bool.false_ne_true),
+          hend]
+        congr 1
+        omega
+    · rw [hstart]; omega
+    · omega
+    · rw [hstart]; omega
+    · rw [hstart]; omega
+    · omega
+
+#print axioms adv_prev_loss_finish
 
 /-- `cong_sync` of the processed row after an advancing ACK outside fast
 recovery, whose congestion record grows nothing counted: SMSS and `recover`
