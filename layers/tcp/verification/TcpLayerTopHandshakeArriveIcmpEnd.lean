@@ -4838,11 +4838,72 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               exact nextReads
                             have changedPairs := TcpLayerTopFrameHost.changedPairs_of_same step pathRows.1
                               (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape])
+                            have finalFrame :
+                                final.key = s.key ∧ final.clock = eff ∧ final.owed = s.owed ∧
+                                final.owed_len = s.owed_len ∧ final.owed_start = s.owed_start ∧
+                                final.turn = s.turn ∧ final.deferred_mask = s.deferred_mask ∧
+                                final.deferred_at = s.deferred_at := by
+                              unfold final
+                              split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+                            obtain ⟨keyRead, clockRead, owedRead, owedLen, owedStart, turnRead,
+                              deferredMask, deferredAt⟩ := finalFrame
+                            have callTimes : ∀ event ∈ reductionCalls reported current,
+                                event.time = some t := by
+                              intro event member
+                              simp only [reductionCalls, reductionBatch, reductionTags, List.map_cons,
+                                List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at member
+                              rcases member with rfl | rfl | rfl | rfl <;> rfl
+                            have latest : (tcpHostForm config.receive_bytes key).latest
+                                (l ++ reductionCalls reported current) = t :=
+                              latest_append_const l (reductionCalls reported current) now
+                                (by simp [reductionCalls]) callTimes
+                            have postClock : ClockInv mem laws config.receive_bytes key final
+                                (l ++ reductionCalls reported current) := by
+                              refine
+                                { key_eq := keyRead.trans hRel.clock_inv.key_eq
+                                  non_decreasing := TcpLayerTopDataKept.nonDecreasing_append_at
+                                    hRel.clock_inv.non_decreasing (Nat.le_max_right _ _) atCalls
+                                  clock_eq := by rw [clockRead, latest, timeRead]
+                                  host_time_le := ?_
+                                  owed_cap_pos := by rw [owedRead]; exact hRel.clock_inv.owed_cap_pos
+                                  owed_cap_ok := by rw [owedRead]; exact hRel.clock_inv.owed_cap_ok
+                                  owed_len_le := by rw [owedRead, owedLen]; exact hRel.clock_inv.owed_len_le
+                                  owed_start_lt := by rw [owedRead, owedStart]; exact hRel.clock_inv.owed_start_lt
+                                  turn_bound := ?_
+                                  deferred_clock := ?_
+                                  row_now_le := ?_ }
+                              · intro event member time eventTime
+                                rw [reductionCallsLog, List.mem_append] at member
+                                rw [clockRead, ← timeRead]
+                                rcases member with old | appended
+                                · exact logTime event old time eventTime
+                                · obtain ⟨tag, member, rfl⟩ := List.mem_map.mp appended
+                                  simp only [reductionTags, List.mem_cons, List.not_mem_nil, or_false] at member
+                                  rcases member with rfl | rfl | rfl <;>
+                                    exact Nat.le_of_eq (Option.some.inj eventTime).symm
+                              · intro count read positive
+                                rw [turnRead]
+                                apply hRel.clock_inv.turn_bound count _ positive
+                                rw [← clockRows, ← step.count]
+                                exact read
+                              · intro deferred
+                                rw [deferredAt, clockRead, heff]
+                                apply Nat.le_trans _ (Nat.le_max_left _ _)
+                                exact hRel.clock_inv.deferred_clock (by rwa [← deferredMask])
+                              · intro j otherRow slot
+                                rcases TcpLayerTopFrameHost.slot_after step j otherRow slot with
+                                  ⟨rfl, rfl⟩ | ⟨_, previousSlot⟩
+                                · have sameNow : row1.now = row.now := by rw [rowShape]
+                                  rw [sameNow]
+                                  exact Nat.le_trans
+                                    (clockedRel.clock_inv.row_now_le at_ row selectedPath) step.clk_le
+                                · exact Nat.le_trans
+                                    (clockedRel.clock_inv.row_now_le j otherRow previousSlot) step.clk_le
                             have postRows : RowsInv mem laws config key final csNext
                                 (l ++ reductionCalls reported current) := by
                               rw [logSplit]
                               exact TcpLayerTopFrameHost.rowsInv_after step pathReads pathRows.1
-                                batchReads ?_ ?_ changedPairs
+                                batchReads (logSplit ▸ postClock) ?_ changedPairs
                             have postRel : TcpTopRel mem laws config key final
                                 (l ++ reductionCalls reported current)
                                 (h ++ [.below (.Upward (.Error p e))]) := by
