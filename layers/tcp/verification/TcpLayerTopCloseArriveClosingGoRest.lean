@@ -522,6 +522,7 @@ theorem close_go_fin_rows (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     refine ⟨?_, fun b hb => by cases hb⟩
     have hAF : ack.val ≤ seq.FAR.val := by omega
     rw [Nat.min_eq_left hAF]
+    clear * - hsmb hulm hilu hamax
     by_cases h1 : c.send.una.val < ack.val <;> simp only [h1, ↓reduceIte] <;> omega
   | Queued =>
     rw [hf] at hsmb
@@ -529,6 +530,7 @@ theorem close_go_fin_rows (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     refine ⟨?_, fun b hb => by cases hb⟩
     have hAF : ack.val ≤ seq.FAR.val := by omega
     rw [Nat.min_eq_left hAF]
+    clear * - hsmb hulm hilu hamax
     by_cases h1 : c.send.una.val < ack.val <;> simp only [h1, ↓reduceIte] <;> omega
 
 #print axioms close_go_fin_rows
