@@ -1,6 +1,7 @@
 import TcpLayerTopTimersTickShared
 import TcpLayerTopTimersRtoRfc
 import TcpLayerTopTimersTickRtoShape
+import TcpLayerTopFrameReads
 
 /-! # Phase 4 (`TcpLayerTopTimersTickEcnRfc`): the expiry an ECN timer-hold release logs
 
@@ -24,6 +25,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
+open TcpLayerTopFrame (Inc.appendOwn appendOwn_entries)
 open TcpLayerTopRecoverable (extendLast)
 open TcpLayerTopTimersAuxRfc (TimerAuxEntry TimerAuxCond endpointTraceUntimed_and_noPending_snoc_aux)
 
@@ -193,6 +195,32 @@ theorem ecn_deferred_backoff_cond {l : List (CallsEv Msg)} {nm : Nat} {row : con
 
 #print axioms ecn_deferred_backoff_cond
 
+/-- Endpoint events from a retained open-window retry with no wire flight. -/
+def deferredBackoffEntries {B E : Type} (row : conn.Conn B E) (now : U64) : List (Entry Msg) :=
+  let advice := decide (3 ≤ (TcpLayerTopTimersTickRto.rtoExpiryCount row).val)
+  let report := advice && !row.retrans.r1_advised &&
+    (match row.settings.reports with | .On => true | .Off => false)
+  TcpLayerTopTimersRtoRfc.rtoBackoffEntries now.val none false advice report
+
+theorem mem_deferredBackoffEntries {B E : Type} {row : conn.Conn B E} {now : U64}
+    {e : Entry Msg} (member : e ∈ deferredBackoffEntries row now) :
+    e = .timerExpired now.val ∨ e = .negativeAdvice now.val ∨
+      e = .report now.val .excessiveRetransmission := by
+  let advice : Bool := decide (3 ≤ (TcpLayerTopTimersTickRto.rtoExpiryCount row).val)
+  let report : Bool := advice && !row.retrans.r1_advised &&
+    (match row.settings.reports with | .On => true | .Off => false)
+  change e ∈ [.timerExpired now.val] ++ (if advice then [.negativeAdvice now.val] else []) ++
+    (if report then [.report now.val .excessiveRetransmission] else []) at member
+  simp only [List.mem_append, List.mem_singleton] at member
+  rcases member with (rfl | advised) | reported
+  · exact Or.inl rfl
+  · split at advised
+    · exact Or.inr (Or.inl (List.mem_singleton.mp advised))
+    · simp at advised
+  · split at reported
+    · exact Or.inr (Or.inr (List.mem_singleton.mp reported))
+    · simp at reported
+
 /-- A counted retry without wire flight leaves the congestion variables alone.
 Its endpoint log contains the expiry and any advice or report newly queued by it. -/
 theorem ecn_deferred_backoff_trace {Secret : Type} {cfgOf : Secret → LocalConfig}
@@ -211,15 +239,11 @@ theorem ecn_deferred_backoff_trace {Secret : Type} {cfgOf : Secret → LocalConf
     (pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log)
       inc.start.isReopened)
     (times : ∀ e ∈ entries inc.log, e.time ≤ now.val) :
-    let advice := decide (3 ≤ (TcpLayerTopTimersTickRto.rtoExpiryCount row).val)
-    let report := advice && !row.retrans.r1_advised &&
-      (match row.settings.reports with | .On => true | .Off => false)
-    let history := entries inc.log ++
-      TcpLayerTopTimersRtoRfc.rtoBackoffEntries now.val none false advice report
+    let history := entries inc.log ++ deferredBackoffEntries row now
     EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed history inc.start.isReopened ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed history inc.start.isReopened ∧
     TcpLayerTopTimersAuxRfc.NotInRxOrLossReaction history := by
-  dsimp only
+  dsimp only [deferredBackoffEntries]
   refine TcpLayerTopTimersRtoRfc.rto_backoff_burst_rfc cfgOf secret net 0 tcpEndpointConfig
     inc.agreed (entries inc.log) inc.start.isReopened now.val none false _ _ trace pending times
     (fun impossible => by cases impossible) cond (fun _ impossible => by cases impossible) ?_
@@ -239,6 +263,56 @@ theorem ecn_deferred_backoff_trace {Secret : Type} {cfgOf : Secret → LocalConf
   · exact (window (((matched.alive_sync four).2.2 notTw).mpr answered).1).elim
 
 #print axioms ecn_deferred_backoff_trace
+
+/-- The selected incarnation remains valid when the retained retry appends its
+actual expiry, advice, and report entries. -/
+theorem ecn_deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
+    {secret : Secret} {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
+    {inc : Inc Msg} {now : U64}
+    (matched : RowMatchesInc lwB lwE l nm row inc) (four : HasFourTuple row.state)
+    (notTw : row.state ≠ .TimeWait) (window : row.send.window ≠ 0#u64)
+    (position : earliestRtoPosition inc.agreed (entries inc.log) =
+      some (UInt32.ofNat row.send.una.val))
+    (count : (TcpLayerTopTimersTickRto.rtoExpiryCount row).val =
+      min (retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired now.val])
+        (UInt32.ofNat row.send.una.val)) U8.max)
+    (cond : ∀ net, network inc.pair = some net →
+      TimerAuxCond net tcpEndpointConfig inc.agreed (entries inc.log) now.val .timerExpired)
+    (valid : inc.Ok cfgOf secret 0 tcpEndpointConfig)
+    (times : ∀ e ∈ inc.log, ∀ t, e.time = some t → t ≤ now.val) :
+    let after := Inc.appendOwn inc ((deferredBackoffEntries row now).map Ev.entry)
+    after.Ok cfgOf secret 0 tcpEndpointConfig ∧
+    NoPendingEndpointObligations tcpEndpointConfig after.agreed (entries after.log)
+      after.start.isReopened ∧ after.proto = inc.proto := by
+  dsimp only
+  obtain ⟨net, netEq, own, trace⟩ := valid
+  obtain ⟨trace', noPending, _⟩ := ecn_deferred_backoff_trace matched four notTw window position count
+    (cond net netEq) trace matched.no_pending_obl (entries_time_le times)
+  have log : entries (Inc.appendOwn inc ((deferredBackoffEntries row now).map Ev.entry)).log =
+      entries inc.log ++ deferredBackoffEntries row now := by
+    rw [appendOwn_entries]
+    congr 1
+    generalize deferredBackoffEntries row now = es
+    induction es with
+    | nil => rfl
+    | cons _ _ ih => simp [entries, ih]
+  refine ⟨⟨net, netEq, ?_, ?_⟩, ?_, ?_⟩
+  · intro ev occurs
+    change ev ∈ inc.own ++ (deferredBackoffEntries row now).map Ev.entry at occurs
+    rcases List.mem_append.1 occurs with previous | inserted
+    · exact own ev previous
+    · obtain ⟨e, member, rfl⟩ := List.mem_map.1 inserted
+      rcases mem_deferredBackoffEntries member with rfl | rfl | rfl <;> trivial
+  · rw [log]
+    exact trace'
+  · rw [log]
+    exact noPending
+  · change proj (entries (Inc.appendOwn inc ((deferredBackoffEntries row now).map Ev.entry)).log) =
+      inc.proto
+    rw [log]
+    exact TcpLayerTopTimersRtoRfc.proj_rtoBackoffEntries _ _ _ _ _ _
+
+#print axioms ecn_deferred_backoff_ok
 
 /-- **The endpoint log with the expiry** meets the endpoint rules and owes nothing. -/
 theorem ecn_release_trace {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
