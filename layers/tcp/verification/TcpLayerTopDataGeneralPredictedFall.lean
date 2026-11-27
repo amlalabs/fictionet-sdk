@@ -1,4 +1,5 @@
 import TcpLayerTopDataGeneralPredictedSpec
+import TcpLayerTopDataGeneralRowWith
 
 /-! # `Conn::arrive_open` outside its header-predicted branches
 
@@ -160,7 +161,31 @@ theorem arrive_open_with_backed_fin (c final : conn.Conn B E) (reply : arrive.Re
   exact arrive_open_fall iR iM eR eM c final reply seg bytes
     (fun _ _ data => heldRuns data.head.early) (fun _ ack => heldRuns ack.head.early) run
 
+/-- The option-aware arrival also reaches a general receive operation on
+a row with a backed FIN. The selected arguments are either the decoded
+SACK blocks and CE or the empty SACK list with CE off. -/
+theorem arrive_open_options_with_backed_fin
+    (c final : conn.Conn B E) (reply : arrive.Reply)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice U8)
+    (ends : conn.Ends) (ce : Bool) (now : U64) (lwE : PoolProofs.Lawful eR eM)
+    (notWaiting : c.state ≠ .TimeWait)
+    (backed : ∃ held ∈ TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len,
+      held.2 = c.recv_cold.early_fin.val)
+    (run : arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends ce now =
+      ok (reply, final)) :
+    arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes
+      decoded.options.sack decoded.options.sack_len ce = ok (reply, final) ∨
+    arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes
+      (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 false = ok (reply, final) := by
+  rw [TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec _ _ _ _ c decoded seg bytes ends ce now
+    notWaiting] at run
+  split_ifs at run
+  · exact Or.inl run
+  · exact Or.inr (arrive_open_with_backed_fin iR iM eR eM c final reply seg bytes lwE backed run)
+
+
 #print axioms arrive_open_with_backed_fin
+#print axioms arrive_open_options_with_backed_fin
 
 end
 
