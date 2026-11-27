@@ -1860,7 +1860,7 @@ theorem go_ack_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
     (hest : c.state = .Established)
     (hv : ackView c' = ackView c2) (rowRtt : c'.rtt = c2.rtt) :
-    SlotSenderGeometry laws config c' := by
+    SlotSenderGeometry laws config c' ∧ c'.send.iss = c.send.iss ∧ c'.send.fin = c.send.fin := by
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hwf := hRows.slot_wf at_ c hslot
   obtain ⟨issFloor, issUna, unaNext, nextMax, maxLimit, flightLimit, w_wn, w_mw, w_ss, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
@@ -2010,7 +2010,8 @@ theorem go_ack_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       · have empty := before.2 (by omega)
         simp only [oldOutstanding, ↓reduceIte] at original
         omega
-  refine ⟨r_sk, r_sb, r_ad, r_ch, r_wn, r_mw, r_tx, r_cg, ?_⟩
+  refine ⟨⟨r_sk, r_sb, r_ad, r_ch, r_wn, r_mw, r_tx, r_cg, ?_⟩,
+    by rw [e_send, iss], by rw [e_send, finKept]⟩
   simp only [textStart, e_send, e_buffer, sendCapacity, rowRttConfig, rttConfig, rowRtt]
   exact ⟨ring, hwf.2.2.2.1, (by rw [iss]; exact issFloor), coordinates.1, coordinates.2.1,
     coordinates.2.2.1, (by rw [maxSeq]; exact maxLimit), coordinates.2.2.2, env.rtt_valid, bounded, (by simpa only [textStart] using finGeometry),
@@ -2048,7 +2049,7 @@ theorem go_slice_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   obtain ⟨view, rtt, _⟩ :=
     go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 hwf.1 hwf.2.2.2.2.2.2.2.1
       hroom hle (by omega) hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
-  exact go_ack_slot_rest hRows hslot env hgo hest view rtt
+  exact (go_ack_slot_rest hRows hslot env hgo hest view rtt).1
 
 #print axioms go_slice_slot_rest
 

@@ -1468,6 +1468,29 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 #print axioms goStep_adv
 
+/-- Per-row state and settings checks for an established row after receive. -/
+structure EstablishedRowFacts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (row : conn.Conn Bf Rn) : Prop where
+  no_reset : row.reset = conn.Reset.None
+  no_close_report : row.reports.close = conn.CloseReport.None
+  send_fin_none : row.send.fin = conn.Fin.None
+  syn_acked : row.send.iss.val < row.send.una.val
+  receive_capacity_shift :
+    tcpShiftFor ((bufLaw laws).view row.recv_buffer.storage).length = tcpShiftFor config.receive_bytes.val
+  syn_retry_limit : row.retrans.r2_syn_ms = 180000#u64
+  timestamp_offset :
+    let net := match row.ends.network with
+      | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
+      | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv
+    row.send_cold.ts_offset.val =
+      (tcpTsOffset key net (UInt16.ofNat row.ends.local_port.val)
+        (UInt16.ofNat row.ends.remote_port.val)) % 4294967296
+  receive_shift : row.agreed.receive_shift.val =
+    (match row.agreed.scaling with
+     | .On => tcpShiftFor config.receive_bytes.val
+     | .Off => 0)
+
 /-- The advancing ACK whose native text stops before the retained FIN's
 backing run produces a processed host receive with the exact pending row. -/
 theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -1562,6 +1585,9 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     TcpLayerTopDataGeneralGoTextOpen.PendingFinReceiveGeometry (bufLaw laws) (runsLaw laws) c final ∧
     TcpLayerTopDataGeneralGoHost.SlotSenderGeometry laws config final ∧
     TcpLayerTopDataGeneralGoAdvTail.OpenTailSettingsFrame c final ∧
+    EstablishedRowFacts laws config key final ∧
+    Fld.settings_reads.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    Fld.tw_retransmit_clear.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     final.ack_owed = true ∧ final.owes = true ∧ ColdMaskSound final ∧
     Fld.ack_allowance_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     Fld.ack_timer_unacked.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
@@ -1598,7 +1624,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   obtain ⟨readNet, read, _, history⟩ := (hostReads.1 (slotRecordId at_ c) rowMatch.in_names).2.2.2.2.2.2.2.2 inc member
   rw [route] at read
   obtain rfl := Option.some.inj read
-  obtain ⟨sacks, sackLen, marked, afterAck, selected, selectedAck, _, quiet, finalState, _, _,
+  obtain ⟨sacks, sackLen, marked, afterAck, selected, selectedAck, una, quiet, finalState, _, _,
     pending, marker, short, backed, reports, native, ackOwed, owes, mask, counted, bytesRead,
     receive, _, _, _, _, needs, processed⟩ :=
     TcpLayerTopDataGeneralGoTextOpen.advancing_ack_receives_pending_fin
@@ -1634,7 +1660,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       segment noRst noSyn hasAck selectedAck selectedOpen establishedRow freshFin
       (Or.inr ⟨kept, noUrgBit, position, textPosition, liftedStart, textStart, inOrder, newText, gap⟩)
       noFin verdict fit
-  have sender := TcpLayerTopDataGeneralGoHost.go_ack_slot_rest rows slot env selectedAck
+  obtain ⟨sender, sendIss, sendFin⟩ := TcpLayerTopDataGeneralGoHost.go_ack_slot_rest rows slot env selectedAck
     establishedRow ackView rtt
   have keptFinal : TcpLayerArrive.KeptFin final := by
     change final.recv.next.val ≤ final.recv_cold.early_fin.val ∧
@@ -1702,7 +1728,45 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     rw [show inc'.proto = _ from TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m es,
       show inc'.agreed = inc.agreed from rfl, cwnd]
     exact seen
-  exact ⟨quiet, finalState, pending, marker, keptFinal, backing, geometry, sender, rowSettings, ackOwed, owes, mask,
+  have oldLive : c.state ≠ .Closed := by
+    rw [establishedRow]
+    intro impossible
+    cases impossible
+  have finalUna : final.send.una = ack := by rw [finalSend]; exact una
+  have stateFacts : EstablishedRowFacts laws config key final := by
+    refine ⟨rowSettings.reset.trans (rows.live_no_reset at_ c slot oldLive), ?_, ?_, ?_,
+      ?_, rowSettings.syn_retry_limit.trans (rows.retrans_limits_wf at_ c slot), ?_, ?_⟩
+    · rw [reports]
+      exact rows.live_no_close_report at_ c slot oldLive
+    · rw [sendFin]
+      exact rows.est_fin_none at_ c slot establishedRow
+    · rw [finalUna, sendIss]
+      exact synAcked.trans advancing
+    · rw [geometry.receive_capacity]
+      exact rows.rx_shift_eq at_ c slot
+    · dsimp only
+      rw [rowSettings.ends, rowSettings.timestamp_offset]
+      exact rows.ts_offset_sync at_ c slot connected
+    · have oldShift := rows.receive_shift_sync at_ c slot connected
+      rw [establishedRow] at oldShift
+      rw [rowSettings.agreed]
+      cases scaled : c.agreed.scaling <;> rw [scaled] at oldShift <;> exact oldShift
+  have settingsReads : Fld.settings_reads.holds (bufLaw laws) (runsLaw laws) l'
+      (slotRecordId at_ final) final inc' := by
+    dsimp only [Fld.holds]
+    rw [show entries inc'.log = _ from TcpLayerTopDataGeneralGoLog.procInc_entries inc (Entry.received x m :: es)]
+    apply settingsReads_of_append _ rowSettings.settings rowMatch.settings_reads
+    intro entry found
+    rcases List.mem_cons.mp found with rfl | found
+    · rfl
+    rcases reacts entry found with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
+  have timeWaitClear : Fld.tw_retransmit_clear.holds (bufLaw laws) (runsLaw laws) l'
+      (slotRecordId at_ final) final inc' := by
+    intro impossible
+    rw [finalState] at impossible
+    cases impossible
+  exact ⟨quiet, finalState, pending, marker, keptFinal, backing, geometry, sender, rowSettings,
+    stateFacts, settingsReads, timeWaitClear, ackOwed, owes, mask,
     allowance, unacked, sndSync, written, sendBuffer, sentBefore, receive, needs, sync, buffer, early, urgent,
     clear, out⟩
 
