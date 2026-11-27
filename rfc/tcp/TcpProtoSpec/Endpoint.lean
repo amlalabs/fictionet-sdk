@@ -2683,10 +2683,22 @@ def RttSamplesOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   Karn's algorithm).
 -/
 
-/-- Karn permits an RTT sample when timestamps remove the ambiguity or when
-the ACK covers only singly sent data and no intervening loss obscures timing. -/
+/-- With Timestamps, the arrival at `j` echoes in a TSecr the TSval of a
+segment this end sent less than 2^31 ms before it (RFC 7323 §4.1: "These
+TSval values are echoed in TSecr values in the reverse direction."; §5.2
+orders timestamp values within 2^31). Only then does its TSecr give a valid
+measurement. -/
+def TsEchoRecent (tr : List (Entry Message)) (j : Nat) : Prop :=
+  ∃ x m, tr[j]? = some (.received x m) ∧ ∃ q ∈ x.seg.tsValues,
+    ∃ k s n, k < j ∧ tr[k]? = some (.sent s n) ∧ s.t ≤ x.t ∧ x.t - s.t < 2147483648 ∧
+      ∃ v ∈ s.seg.tsValues, v.1 = q.2
+
+/-- Karn permits an RTT sample when the ACK covers only singly sent data and
+no intervening loss obscures timing; with Timestamps a sample is possible
+when the ACK echoes a TSval this end sent less than 2^31 ms before
+(`TsEchoRecent`). -/
 def RttSamplingPossible (a : Agreed) (tr : List (Entry Message)) (i j : Nat) : Prop :=
-  tsOkNow a (proj (tr.take j)) = false →
+  (tsOkNow a (proj (tr.take j)) = false →
       (∀ i' s' n', i' < j → tr[i']? = some (.sent s' n') →
         streamSend a (proj (tr.take i')) s'.seg = true →
         (∃ y', occupies s'.seg y' = true ∧ outstanding (sndState a (proj (tr.take j))) y' = true ∧
@@ -2696,7 +2708,18 @@ def RttSamplingPossible (a : Agreed) (tr : List (Entry Message)) (i j : Nat) : P
         match e with
         | .lossDetected _ _ | .timerExpired _ => False
         | .sent z _ => ∀ y', retransmits a (proj (tr.take k)) z.seg y' = false
-        | _ => True)
+        | _ => True)) ∧
+  (tsOkNow a (proj (tr.take j)) = true → TsEchoRecent tr j)
+
+theorem tsEchoRecent_append (tr tail : List (Entry Message)) (j : Nat) (hj : j < tr.length) :
+    TsEchoRecent (tr ++ tail) j ↔ TsEchoRecent tr j := by
+  unfold TsEchoRecent
+  rw [List.getElem?_append_left hj]
+  constructor
+  · rintro ⟨x, m, hx, q, hq, k, s, n, hk, hs, rest⟩
+    exact ⟨x, m, hx, q, hq, k, s, n, hk, by rwa [List.getElem?_append_left (by omega)] at hs, rest⟩
+  · rintro ⟨x, m, hx, q, hq, k, s, n, hk, hs, rest⟩
+    exact ⟨x, m, hx, q, hq, k, s, n, hk, by rwa [List.getElem?_append_left (by omega)], rest⟩
 
 theorem rttSamplingPossible_append (a : Agreed) (tr tail : List (Entry Message))
     (i j : Nat) (hj : j < tr.length) :
@@ -2706,7 +2729,8 @@ theorem rttSamplingPossible_append (a : Agreed) (tr tail : List (Entry Message))
   have hget : ∀ {k}, k < j → (tr ++ tail)[k]? = tr[k]? :=
     fun hk => List.getElem?_append_left (by omega)
   unfold RttSamplingPossible
-  rw [htake (Nat.le_succ _), htake (Nat.le_refl _)]
+  rw [htake (Nat.le_succ _), htake (Nat.le_refl _), tsEchoRecent_append tr tail j hj]
+  refine and_congr_left fun _ => ?_
   constructor <;> intro h hts <;> obtain ⟨cover, gap⟩ := h hts
   · refine ⟨?_, ?_⟩
     · intro k tx n hk htx hstream hack
@@ -2730,8 +2754,9 @@ reaction burst of the ACK that acknowledges it, a measurement is made —
 exempt without Timestamps when Karn's algorithm prevents unambiguous sampling
 (either the ACK also newly acknowledges a retransmitted position, or a
 retransmission / loss detection / RTO occurred between transmission `i` and
-acknowledgment `j`). With Timestamps (`tsOkNow = true`), the exemption does
-not apply. -/
+acknowledgment `j`). With Timestamps (`tsOkNow = true`), the measurement is
+owed when the ACK echoes a TSval this end sent less than 2^31 ms before
+(`TsEchoRecent`); an echo of no such TSval gives no valid measurement. -/
 def RttPerRttOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ i j s n x m, i < j → reactionEnd tr j < tr.length →
     tr[i]? = some (.sent s n) → tr[j]? = some (.received x m) →
