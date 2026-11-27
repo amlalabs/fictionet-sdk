@@ -2510,14 +2510,14 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           by rw [hinc'_ent, inRecovery_snoc_icmp, lossEpisode_snoc_icmp]; exact c7,
           fun ep hep => by
             rw [hinc'_ent, lossEpisode_snoc_icmp] at hep
-            obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := c8 ep hep
-            refine ⟨e1, e2, e3, e4, e5, e6, e7, e8, fun i0 s0 n0 hi0 hget hss hle hy => ?_⟩
+            obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := c8 ep hep
+            refine ⟨e1, e2, e3, e4, e5, e6, e7, fun i0 s0 n0 hi0 hget hss hle hy => ?_⟩
             rw [hinc'_ent] at hi0 hget hss hle ⊢
             have hi0_lt : i0 < (entries inc.log).length :=
               lt_of_getElem?_snoc_ne hget (by intro h0; cases h0)
             rw [getElem?_snoc_lt hi0_lt] at hget
             rw [take_snoc_le _ _ (by omega)] at hss hle
-            have hres := e9 i0 s0 n0 hi0_lt hget hss hle hy
+            have hres := e8 i0 s0 n0 hi0_lt hget hss hle hy
             have hfilt : ((List.range (entries inc.log ++ [Entry.icmp t ie]).length).filter fun k =>
                 decide (i0 ≤ k) &&
                 (match (entries inc.log ++ [Entry.icmp t ie])[k]? with
@@ -3510,14 +3510,14 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
           by rw [hinc'_ent, inRecovery_append2_icmp_report, lossEpisode_append2_icmp_report]; exact c7,
           fun ep hep => by
             rw [hinc'_ent, lossEpisode_append2_icmp_report] at hep
-            obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := c8 ep hep
-            refine ⟨e1, e2, e3, e4, e5, e6, e7, e8, fun i0 s0 n0 hi0 hget hss hle hy => ?_⟩
+            obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := c8 ep hep
+            refine ⟨e1, e2, e3, e4, e5, e6, e7, fun i0 s0 n0 hi0 hget hss hle hy => ?_⟩
             rw [hinc'_ent] at hi0 hget hss hle ⊢
             have hi0_lt : i0 < (entries inc.log).length :=
               lt_of_getElem?_append2_ne hget (by intro h0; cases h0) (by intro h0; cases h0)
             rw [getElem?_append2_lt hi0_lt] at hget
             rw [take_append2_le _ _ _ (by omega)] at hss hle
-            have hres := e9 i0 s0 n0 hi0_lt hget hss hle hy
+            have hres := e8 i0 s0 n0 hi0_lt hget hss hle hy
             have hfilt : ((List.range (entries inc.log ++ [Entry.icmp t ie, Entry.report t rep]).length).filter fun k =>
                 decide (i0 ≤ k) &&
                 (match (entries inc.log ++ [Entry.icmp t ie, Entry.report t rep])[k]? with
@@ -4592,14 +4592,14 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           by rw [hinc'_ent, inRecovery_append2_icmp_cong, lossEpisode_append2_icmp_cong]; exact c7,
           fun ep hep => by
             rw [hinc'_ent, lossEpisode_append2_icmp_cong] at hep
-            obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := c8 ep hep
-            refine ⟨e1, e2, e3, e4, e5, e6, e7, e8, fun i0 s0 n0 hi0 hget hss hle hy => ?_⟩
+            obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := c8 ep hep
+            refine ⟨e1, e2, e3, e4, e5, e6, e7, fun i0 s0 n0 hi0 hget hss hle hy => ?_⟩
             rw [hinc'_ent] at hi0 hget hss hle ⊢
             have hi0_lt : i0 < (entries inc.log).length :=
               lt_of_getElem?_append2_ne hget (by intro h0; cases h0) (by intro h0; cases h0)
             rw [getElem?_append2_lt hi0_lt] at hget
             rw [take_append2_le _ _ _ (by omega)] at hss hle
-            have hres := e9 i0 s0 n0 hi0_lt hget hss hle hy
+            have hres := e8 i0 s0 n0 hi0_lt hget hss hle hy
             have hfilt : ((List.range (entries inc.log ++ [Entry.icmp t ie, Entry.congestion t cv]).length).filter fun k =>
                 decide (i0 ≤ k) &&
                 (match (entries inc.log ++ [Entry.icmp t ie, Entry.congestion t cv])[k]? with
