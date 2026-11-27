@@ -1565,7 +1565,7 @@ theorem m3_r1_split_pos : R1Ok ecfgM3 agreed m3PosTr := by
       · rfl
     subst hi3
     refine ⟨⟨4, 3100, by omega, by omega, rfl⟩, fun _ => ⟨5, 3100, ?_, by decide +kernel, rfl⟩⟩
-    refine ⟨by omega, fun l hl1 hl2 => ?_, fun l r mr hl1 hl2 hr => ?_⟩
+    refine Or.inl ⟨by omega, fun l hl1 hl2 => ?_, fun l r mr hl1 hl2 hr => ?_⟩
     · rcases (show l = 5 ∨ l = 6 by omega) with rfl | rfl <;> decide +kernel
     · rcases (show l = 5 by omega) with rfl; cases hr
   · obtain ⟨k, hk, rfl⟩ := inRange32_some hoz
@@ -1583,7 +1583,7 @@ theorem m3_r1_split_pos : R1Ok ecfgM3 agreed m3PosTr := by
       · rfl
     subst hi6
     refine ⟨⟨7, 7100, by omega, by omega, rfl⟩, fun _ => ⟨5, 3100, ?_, by decide +kernel, rfl⟩⟩
-    refine ⟨by omega, fun l hl1 hl2 => ?_, fun l r mr hl1 hl2 hr => ?_⟩
+    refine Or.inl ⟨by omega, fun l hl1 hl2 => ?_, fun l r mr hl1 hl2 hr => ?_⟩
     · rcases (show l = 5 ∨ l = 6 ∨ l = 7 ∨ l = 8 by omega) with rfl | rfl | rfl | rfl <;>
         decide +kernel
     · rcases (show l = 5 ∨ l = 6 ∨ l = 7 by omega) with rfl | rfl | rfl <;> cases hr
@@ -1609,7 +1609,7 @@ theorem m3_r1_split_neg_no_report : ¬ R1Ok ecfgM3 agreed m3NegNoReportTr := by
       (by decide +kernel) (by decide +kernel)
       (fun k hk1 hk2 w o hk => by
         rcases (show k = 4 by omega) with rfl; cases hk)).2 (by decide +kernel)
-  have hlt : k < 5 := hstall.1
+  have hlt : k < 5 := hstall.elim (·.1) (·.1)
   rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 by omega) with
     rfl | rfl | rfl | rfl | rfl <;> cases hrep
 
@@ -1624,7 +1624,7 @@ theorem m3_r1_split_neg_report_before_r1 : ¬ R1Ok ecfgM3 agreed m3NegReportBefo
       (by decide +kernel) (by decide +kernel)
       (fun k hk1 hk2 w o hk => by
         rcases (show k = 4 ∨ k = 5 by omega) with rfl | rfl <;> cases hk)).2 (by decide +kernel)
-  have hlt : k < 6 := hstall.1
+  have hlt : k < 6 := hstall.elim (·.1) (·.1)
   rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 by omega) with
     rfl | rfl | rfl | rfl | rfl | rfl <;>
     (dsimp only [m3NegReportBeforeR1Tr, List.getElem?_cons_zero, List.getElem?_cons_succ] at hrep; try cases hrep)
