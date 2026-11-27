@@ -3484,6 +3484,7 @@ private theorem state_at_end_of_live_record {M : Type}
   have logStarted : phase last.agreed (proj (entries (last.carried ++ last.own))) ≠ .start := started
   simp [current, logLive, logStarted]
 
+set_option maxHeartbeats 600000 in
 theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -4561,11 +4562,11 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             simp only [tags, reductionTags, List.mem_cons, List.not_mem_nil, or_false] at member
                             rcases member with rfl | rfl | rfl
                             · exact ⟨fun _ eq => Option.some.inj eq.symm, fun _ => rfl,
-                                fun _ _ _ eq => by cases eq, trivial⟩
-                            · exact ⟨fun _ eq => by cases eq, fun eq => by cases eq,
-                                fun _ _ _ eq => by cases eq, trivial⟩
-                            · exact ⟨fun _ eq => by cases eq, fun eq => by cases eq,
-                                fun _ _ _ eq => by cases eq, trivial⟩
+                                fun _ _ _ eq => Option.noConfusion eq, trivial⟩
+                            · exact ⟨fun _ eq => Option.noConfusion eq, fun eq => Bool.noConfusion eq,
+                                fun _ _ _ eq => Option.noConfusion eq, trivial⟩
+                            · exact ⟨fun _ eq => Option.noConfusion eq, fun eq => Bool.noConfusion eq,
+                                fun _ _ _ eq => Option.noConfusion eq, trivial⟩
                           · intro event member
                             simp only [tags, reductionTags, List.mem_cons, List.not_mem_nil, or_false] at member
                             rcases member with rfl | rfl | rfl <;> rfl
