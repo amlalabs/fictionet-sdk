@@ -2565,12 +2565,16 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           · simp [List.getElem?_append_right (Nat.le_refl _)]
           · intro k hk; rw [getElem?_snoc_lt hk, take_snoc_le _ _ (by omega)]
       ecn_sync := fun hft0 => by
-        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := hrm.ecn_sync hft0
+        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10⟩ := hrm.ecn_sync hft0
         refine ⟨by rw [hinc'_proto]; exact e1, by rw [hinc'_proto]; exact e2,
           by rw [hinc'_proto]; exact e3, by rw [hinc'_proto]; exact e4,
           by rw [hinc'_proto]; exact e5, by rw [hinc'_proto]; exact e6,
           by rw [hinc'_ent, reducedThisWindow_snoc_icmp]; exact e7, e8,
-          fun hntw i0 x0 m0 hi0 hact hece hmay hnr c0 hc0 hcle hnt => ?_⟩
+          fun hntw i0 x0 m0 hi0 hact hece hmay hnr c0 hc0 hcle hnt => ?_,
+          fun hg => by
+            rw [hinc'_ent, hinc'_proto, TcpLayerTopInv.lro_snoc_other _ _ (.icmp _ _) trivial,
+              TcpLayerTopInv.sentNew_snoc_other _ _ (.icmp _ _) (fun _ _ h => Entry.noConfusion h)]
+            exact e10 hg⟩
         rw [hinc'_ent] at hi0 hmay hnr hc0 hnt ⊢
         have hi0_lt : i0 < (entries inc.log).length :=
           lt_of_getElem?_snoc_ne hi0 (by intro h0; cases h0)
@@ -3571,12 +3575,16 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
           · simp [getElem?_append2_eq2]
           · intro k hk; rw [getElem?_append2_lt hk, take_append2_le _ _ _ (by omega)]
       ecn_sync := fun hft0 => by
-        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := hrm.ecn_sync hft0
+        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10⟩ := hrm.ecn_sync hft0
         refine ⟨by rw [hinc'_proto]; exact e1, by rw [hinc'_proto]; exact e2,
           by rw [hinc'_proto]; exact e3, by rw [hinc'_proto]; exact e4,
           by rw [hinc'_proto]; exact e5, by rw [hinc'_proto]; exact e6,
           by rw [hinc'_ent, reducedThisWindow_append2_icmp_report]; exact e7, e8,
-          fun hntw i0 x0 m0 hi0 hact hece hmay hnr c0 hc0 hcle hnt => ?_⟩
+          fun hntw i0 x0 m0 hi0 hact hece hmay hnr c0 hc0 hcle hnt => ?_,
+          fun hg => by
+            rw [hinc'_ent, hinc'_proto, lastReductionOffset_append2_icmp_report,
+              sentNew_append2_icmp_report]
+            exact e10 hg⟩
         rw [hinc'_ent] at hi0 hmay hnr hc0 hnt ⊢
         have hi0_lt : i0 < (entries inc.log).length :=
           lt_of_getElem?_append2_ne hi0 (by intro h0; cases h0) (by intro h0; cases h0)
@@ -4672,12 +4680,16 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         exact Nat.le_trans (Nat.le_of_eq hsum_eq)
           (Nat.le_trans (hres.2 h) (maxSmss_append2_icmp_cong_ge (entries inc.log) t ie cv i0 hi0_lt))
       ecn_sync := fun hft0 => by
-        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := hrm.ecn_sync hft0
+        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10⟩ := hrm.ecn_sync hft0
         refine ⟨by rw [hinc'_proto]; exact e1, by rw [hinc'_proto]; exact e2,
           by rw [hinc'_proto]; exact e3, by rw [hinc'_proto]; exact e4,
           by rw [hinc'_proto]; exact e5, by rw [hinc'_proto]; exact e6,
           by rw [hinc'_ent, reducedThisWindow_append2_icmp_cong _ _ _ _ _ _ hpc_now]; exact e7, e8,
-          fun hntw i0 x0 m0 hi0 hact hece hmay hnr c0 hc0 hcle hnt => ?_⟩
+          fun hntw i0 x0 m0 hi0 hact hece hmay hnr c0 hc0 hcle hnt => ?_,
+          fun hg => by
+            rw [hinc'_ent, hinc'_proto, lastReductionOffset_append2_icmp_cong _ _ _ _ _ _ hpc_now,
+              sentNew_append2_icmp_cong]
+            exact e10 hg⟩
         rw [hinc'_ent] at hi0 hmay hnr hc0 hnt ⊢
         have hi0_lt : i0 < (entries inc.log).length :=
           lt_of_getElem?_append2_ne hi0 (by intro h0; cases h0) (by intro h0; cases h0)

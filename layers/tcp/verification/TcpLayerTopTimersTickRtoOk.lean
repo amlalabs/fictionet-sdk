@@ -542,8 +542,11 @@ theorem ecn_sync_backoff {row : conn.Conn Bf Rn}
   simp only [Fld.holds, appendOwn_agreed, hentries, hproto, ectEver_cw, ecnMayMark_cw,
     ecnRequired_cw, eceOn_cw, sameState, sameAgreed, echo]
   intro four
-  obtain ⟨seen, marks, required, owed, pending, request, _, _, _⟩ := hrm.ecn_sync four
-  refine ⟨seen, marks, required, owed, ?_, ?_, ?_, ?_, ?_⟩
+  obtain ⟨seen, marks, required, owed, pending, request, _, _, _, _⟩ := hrm.ecn_sync four
+  refine ⟨seen, marks, required, owed, ?_, ?_, ?_, ?_, ?_,
+    TcpLayerTopInv.reductionWindow_at_sent
+      ((TcpLayerTopTimersTickRtoRmiLog.lastReductionOffset_backoff _ _ _ _ _ _ _).trans
+        (congrArg some (TcpLayerTopTimersTickRtoRmiLog.sentNew_backoff _ _ _ _ _ _ _).symm))⟩
   · intro after
     cases sent : cr with
     | false =>

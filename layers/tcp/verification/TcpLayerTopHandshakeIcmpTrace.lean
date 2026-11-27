@@ -1554,15 +1554,18 @@ theorem sentNew_append2_icmp_report {M : Type} (a : Agreed) (tr : List (Entry M)
   rw [prefixes_append2, List.map_append, List.sum_append]
   simp
 
+theorem lastReductionOffset_append2_icmp_report {M : Type} (a : Agreed) (tr : List (Entry M))
+    (t : Nat) (ie : IcmpError M) (r : Report) :
+    lastReductionOffset a (tr ++ [.icmp t ie, .report t r]) = lastReductionOffset a tr := by
+  unfold lastReductionOffset
+  rw [prefixes_append2, List.foldl_append]
+  rfl
+
 theorem reducedThisWindow_append2_icmp_report {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat)
     (ie : IcmpError M) (r : Report) :
     reducedThisWindow a (tr ++ [.icmp t ie, .report t r]) = reducedThisWindow a tr := by
-  have hlast : lastReductionOffset a (tr ++ [.icmp t ie, .report t r]) = lastReductionOffset a tr := by
-    unfold lastReductionOffset
-    rw [prefixes_append2, List.foldl_append]
-    rfl
   unfold reducedThisWindow
-  rw [hlast, proj_append2_icmp_report, sentNew_append2_icmp_report]
+  rw [lastReductionOffset_append2_icmp_report, proj_append2_icmp_report, sentNew_append2_icmp_report]
 
 theorem sentOnce_append2_icmp_report {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat)
     (ie : IcmpError M) (r : Report) {i : Nat} (hi : i < tr.length) (s : Tx) :
@@ -1846,24 +1849,29 @@ theorem sentNew_append2_icmp_cong {M : Type} (a : Agreed) (tr : List (Entry M)) 
     sentNew a (tr ++ [.icmp t ie, .congestion t c]) = sentNew a tr := by
   unfold sentNew; rw [prefixes_append2, List.map_append, List.sum_append]; simp
 
+theorem lastReductionOffset_append2_icmp_cong {M : Type} (a : Agreed) (tr : List (Entry M))
+    (t : Nat) (ie : IcmpError M) (pc : CongestionVars) (smss' : Nat)
+    (hpc : congestionNow tr = some pc) :
+    lastReductionOffset a (tr ++ [.icmp t ie, .congestion t { pc with smss := smss' }]) =
+      lastReductionOffset a tr := by
+  unfold lastReductionOffset
+  rw [prefixes_append2, List.foldl_append]
+  have hc1 : congestionNow (tr ++ [.icmp t ie]) = some pc := by
+    unfold congestionNow; rw [List.reverse_append, List.filterMap_append]; exact hpc
+  have hlt : lastTrigger (tr ++ [Entry.icmp t ie]) = some ((tr ++ [Entry.icmp t ie]).length - 1, Entry.icmp t ie) :=
+    lastTrigger_of_getLast (by simp) rfl
+  dsimp only [List.foldl]
+  rw [hc1, hlt]
+  simp
+
 theorem reducedThisWindow_append2_icmp_cong {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat)
     (ie : IcmpError M) (pc : CongestionVars) (smss' : Nat)
     (hpc : congestionNow tr = some pc) :
     reducedThisWindow a (tr ++ [.icmp t ie, .congestion t { pc with smss := smss' }]) =
       reducedThisWindow a tr := by
-  have hlast : lastReductionOffset a (tr ++ [.icmp t ie, .congestion t { pc with smss := smss' }]) =
-      lastReductionOffset a tr := by
-    unfold lastReductionOffset
-    rw [prefixes_append2, List.foldl_append]
-    have hc1 : congestionNow (tr ++ [.icmp t ie]) = some pc := by
-      unfold congestionNow; rw [List.reverse_append, List.filterMap_append]; exact hpc
-    have hlt : lastTrigger (tr ++ [Entry.icmp t ie]) = some ((tr ++ [Entry.icmp t ie]).length - 1, Entry.icmp t ie) :=
-      lastTrigger_of_getLast (by simp) rfl
-    dsimp only [List.foldl]
-    rw [hc1, hlt]
-    simp
   unfold reducedThisWindow
-  rw [hlast, proj_append2_icmp_cong, sentNew_append2_icmp_cong]
+  rw [lastReductionOffset_append2_icmp_cong a tr t ie pc smss' hpc, proj_append2_icmp_cong,
+    sentNew_append2_icmp_cong]
 
 theorem sentOnce_append2_icmp_cong {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat)
     (ie : IcmpError M) (c : CongestionVars) {i : Nat} (hi : i < tr.length) (s : Tx) :

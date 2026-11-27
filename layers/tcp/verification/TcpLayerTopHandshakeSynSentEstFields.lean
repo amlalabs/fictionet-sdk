@@ -1558,7 +1558,7 @@ theorem synAck_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
   have hold := rowMatchesInc_field hm .ecn_sync
   have hsyns := rowMatchesInc_field hm .syn_sent_syns
   simp only [Fld.holds] at hold hsyns
-  obtain ⟨o1, -, -, o4, o5, o6, o7, -, -⟩ := hold hft
+  obtain ⟨o1, -, -, o4, o5, o6, o7, -, -, o10⟩ := hold hft
   have hecn : row.incarnation.ecn = c.incarnation.ecn := h.ecn
   have hon : ∀ t ∈ txs inc.proto, t.seg.isEcnSetup = true → x.seg.isEcnSetup = true →
       row.incarnation.agreed.ecn = .On := by
@@ -1599,7 +1599,7 @@ theorem synAck_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
   simp only [Fld.holds, synAckInc_agreed, synAckInc_proto, synAckInc_entries]
   intro _
   refine ⟨fun he => ?_, fun he => ?_, fun he => ?_, ?_, fun hp => ?_, fun hco he => ?_,
-    fun hr => ?_, fun _ hh => ?_, fun _ => ?_⟩
+    fun hr => ?_, fun _ hh => ?_, fun _ => ?_, fun hr => ?_⟩
   · rw [hect] at he
     have h1 := o1 he
     show row.incarnation.agreed.ecn = .On
@@ -1667,6 +1667,27 @@ theorem synAck_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
         have hre := TcpLayerTopHandshakeEstRxTrace.estTail_all_reaction (M := Msg) x.t rtt cg urg _
           (List.mem_of_getElem? hi)
         cases hre
+  · -- the reduction window's offsets: the `<SYN,ACK>` records no reduction and sends nothing
+    have hu : row.incarnation.send.una = ack := by simp [h.send]
+    have hmx : row.incarnation.send.max = c.incarnation.send.max := by simp [h.send]
+    have hr' : row.incarnation.send.una.val < row.incarnation.ecn.reduced_until.val ∨
+        row.incarnation.send.max.val ≤ row.incarnation.ecn.reduced_until.val := hr
+    rw [hu, hmx, hecn] at hr'
+    have hmax' : c.incarnation.send.max.val = c.incarnation.send.iss.val + 1 := hmax
+    have hack' : ack.val = c.incarnation.send.iss.val + 1 := hack
+    have hru : c.incarnation.send.max.val ≤ c.incarnation.ecn.reduced_until.val := by omega
+    obtain ⟨off, hl, -, h3⟩ := o10 (Or.inr hru)
+    have hlro : lastReductionOffset a'
+        (entries inc.log ++ TcpLayerTopHandshakeEstRxTrace.estBurst Msg x m rtt cg urg) = some off := by
+      rw [lastReductionOffset_estBurst a' _ x m rtt cg urg hcn,
+        ← TcpLayerTopHandshakeSynSentAgreedCongFns.lastReductionOffset_eqA inc.agreed a' hnp']
+      exact hl
+    have hsn : sentNew a'
+        (entries inc.log ++ TcpLayerTopHandshakeEstRxTrace.estBurst Msg x m rtt cg urg) =
+        sentNew inc.agreed (entries inc.log) := by
+      rw [TcpLayerTopHandshakeEstRxTrace.sentNew_estBurst,
+        ← TcpLayerTopHandshakeSynSentAgreedCongFns.sentNew_eqA inc.agreed a' hnp']
+    exact ⟨off, hlro, fun _ => Or.inl (by rw [hsn]; exact h3 hru), fun _ => by rw [hsn]; exact h3 hru⟩
 
 
 /-- `rto_sync` after the `<SYN,ACK>`, with the estimator containment carried

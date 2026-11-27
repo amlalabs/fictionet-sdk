@@ -122,7 +122,7 @@ theorem ecn_release_deadlines {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Co
     rw [heo]
     cases userTimeoutNow (entries inc.log) <;> simp
   · intro i r m' hget hact hece hmay hred c hc hcwnd hno
-    obtain ⟨_, _, _, _, _, _, _, _, e9⟩ := hrm.ecn_sync hft
+    obtain ⟨_, _, _, _, _, _, _, _, e9, _⟩ := hrm.ecn_sync hft
     have h := (e9 hntw i r m' hget hact hece hmay hred c hc hcwnd
       (fun j h1 h2 e' he => by
         have hx := hno j h1 h2 e' he
