@@ -1,5 +1,6 @@
 import TcpLayerTopHandshakeSynRecvFront
 import TcpLayerTopHandshakeSynRecvFrontNow
+import TcpLayerTopHandshakeArriveBase
 
 /-! # Phase 1 (`Handshake`): a segment for a SYN-RECEIVED row when the reset ring is full
 
@@ -9,7 +10,7 @@ owe one (`Tcp.row_would_owe_reset`), `Tcp.take_general` leaves the segment
 `Untaken` (`SynRecvFront.take_spec`): only the clock steps and the row's clock
 moves to it. `ArriveObl`'s second disjunct holds: the host owes resets
 (`OwesPrepare`), the segment is one only the control path reads
-(`controlOnly_of_row_would_owe_reset`), and the log gains a clock tick.
+(by the selected row and parsed flags), and the log gains a clock tick.
 
 * `row_would_owe_reset_now_spec`: `row_would_owe_reset` reads the row's
   state, flags and send positions, not its clock.
@@ -40,6 +41,30 @@ theorem row_would_owe_reset_now_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory
   unfold Tcp.row_would_owe_reset
   rw [h1, h2, bind_ok, bind_ok]
 
+/-- Read the selected SYN-RECEIVED slot's native reset precheck. -/
+theorem synRecv_row_would_owe_reset_spec {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
+    (at_ : Usize) (row : conn.Conn Bf Rn) (sg : arrive.Seg)
+    (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
+    (state : row.incarnation.state = .SynReceived)
+    (bound : row.incarnation.send.una.val < 2 ^ 62) :
+    ∃ b, Tcp.row_would_owe_reset mem s at_ sg = ok b ∧
+      (b = true → (Flags.ofNat sg.flags.val).rst = false ∧
+        (Flags.ofNat sg.flags.val).ack = true) := by
+  unfold Tcp.row_would_owe_reset
+  rw [read, bind_ok, TcpLayerArrive.has_rst]
+  cases rst : (Flags.ofNat sg.flags.val).rst
+  · simp only [rst, Bool.false_eq_true, ↓reduceIte, state, TcpLayerArrive.has_ack, bind_ok]
+    cases ack : (Flags.ofNat sg.flags.val).ack
+    · exact ⟨false, by simp [ack], fun h => nomatch h⟩
+    · obtain ⟨lifted, liftRun, _⟩ :=
+        TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.lift_seq_spec row.incarnation.send.una sg.ack bound)
+      obtain ⟨low, lowRun, _⟩ :=
+        TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.sub0_spec row.incarnation.send.una row.incarnation.send.max_window)
+      refine ⟨decide (low ≤ lifted) && decide (lifted ≤ row.incarnation.send.una), ?_, fun _ => ⟨trivial, rfl⟩⟩
+      simp only [↓reduceIte, liftRun, bind_ok, lowRun]
+  · exact ⟨false, by simp [rst], fun h => nomatch h⟩
+
 /-- A segment for a SYN-RECEIVED row that would owe a reset while the reset
 ring is full: `Untaken`, and `ArriveObl` by its second disjunct. -/
 theorem synRecv_arm_untaken {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -60,9 +85,6 @@ theorem synRecv_arm_untaken {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
     (hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (hfull : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed))
     (hwould : Tcp.row_would_owe_reset mem s2 at_ sg = ok true)
-    (hnet_of : network_of srcA dstA = ok (some net))
-    (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
-      ok (some at_))
     (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
     (hseg_hdr : seg.header =
       { srcPort := UInt16.ofNat decoded.fields.source_port.val
@@ -102,13 +124,36 @@ theorem synRecv_arm_untaken {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
   have hctrl : (tcpHostForm config.receive_bytes key).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
     rw [hbelow_eq]
-    refine TcpLayerTopHandshakeArriveDispatch.controlOnly_of_row_would_owe_reset srcA dstA net bytes
-      segIn decoded seg at_ sg hRel hnet_of F.seg_of hfind hwould_s ?_ hrec_raw hseg_hdr hbytes_eq
-    intro r hr hss
-    obtain ⟨_, _, _, hr'⟩ := hr
-    rw [hrow_at] at hr'
-    obtain rfl := Option.some.inj (ok_inj hr')
-    rw [hsr] at hss; cases hss
+    obtain ⟨cs, reads, rows, _, _⟩ := hRel.witness
+    have fourTuple : HasFourTuple row.state := by rw [hsr]; trivial
+    obtain ⟨inc, last, rowMatches, _⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows hslot fourTuple
+    have current := TcpLayerTopHandshakeArriveDispatch.current_of_active_row reads last rowMatches
+    have pair : (arrOf srcA dstA segIn seg).pair = inc.pair :=
+      F.pair_eq.trans (rowMatches.pair_eq fourTuple)
+    have bound : row.incarnation.send.una.val < 2 ^ 62 := by
+      have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, connected⟩ := rows.slot_wf at_ row hslot
+      obtain ⟨_, _, unaNext, nextMax, maxLimit, _⟩ := connected fourTuple
+      rw [← limit]
+      exact unaNext.trans_lt (nextMax.trans_lt maxLimit)
+    obtain ⟨b, run, flags⟩ := synRecv_row_would_owe_reset_spec mem s at_ row sg hrow_at hsr bound
+    rw [hwould_s] at run
+    obtain rfl := ok_inj run
+    obtain ⟨noRst, hasAck⟩ := flags rfl
+    have parsed : parseHeader segIn.bytes = seg.header := by
+      rw [hbytes_eq]
+      exact hrec_raw.2.2.2.2.2.1.symm
+    have decodeFlags : seg.header.flags = Flags.ofNat sg.flags.val := by rw [hseg_hdr, F.sg_fields.2.2.1]
+    have localAddr : inc.pair.localSocket.address = tcpToAddr dstA := by rw [← pair]; rfl
+    have remoteAddr : inc.pair.remoteSocket.address = tcpToAddr srcA := by rw [← pair]; rfl
+    have localPort : inc.pair.localSocket.port = (parseHeader segIn.bytes).dstPort := by rw [← pair, parsed]; rfl
+    have remotePort : inc.pair.remoteSocket.port = (parseHeader segIn.bytes).srcPort := by rw [← pair, parsed]; rfl
+    have phaseEq : phase inc.agreed inc.proto = .synReceived := by
+      rw [rowMatches.phase_eq, rowPhase, hsr]
+    exact ⟨cs, reads, Or.inr (Or.inr
+      ⟨by rw [parsed, decodeFlags]; exact noRst, _, rowMatches.in_names, inc, inc.log, current, rowMatches.not_ended,
+        localAddr, remoteAddr, localPort, remotePort,
+        Or.inl ⟨Or.inr (Or.inl phaseEq), by rw [parsed, decodeFlags]; exact hasAck⟩⟩)⟩
   -- The log gains a clock tick; the host is `s` at clock `eff` with the row's clock moved.
   let t := (tcpHostForm config.receive_bytes key).clock l now
   let ev : CallsEv Msg := .clockTick t
