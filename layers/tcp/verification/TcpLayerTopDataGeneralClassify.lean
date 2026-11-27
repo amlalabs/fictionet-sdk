@@ -50,7 +50,7 @@ structure OpenEnv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM
   wnd_le : c.recv.edge.val - c.recv.next.val ≤ 1073741824
   -- the ACK check's preconditions
   cold : ColdMaskSound c
-  send_buf : RingWf lwB c.send.buffer
+  send_buf : RingWf lwB c.send_buffer
   sacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val
   iss_lo : seq.CYCLE.val ≤ c.send.iss.val
   iss_le_una : c.send.iss.val ≤ c.send.una.val
@@ -62,7 +62,7 @@ structure OpenEnv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM
   cong : CongestionWf c.congestion c.cc.cubic
   rtt_valid : (RttProofs.config c.rtt_config).Valid
   rtt_bounded : (RttProofs.tcp c.rtt).Bounded
-  challenge_le : c.challenge.count.val ≤ c.challenge.limit.val
+  challenge_le : c.challenge.count.val ≤ c.settings.challenge_limit.val
   -- the log
   phase : phase a p = .synchronized
   time_wait : timeWait a p = false
@@ -86,8 +86,12 @@ structure OpenEnv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM
 /-- Row `c` with what it owes set. -/
 def owing (c : conn.Conn B E) (ak ow : Bool) (ch : conn.ChallengeLimit) (ece : Bool) (cm : U8) :
     conn.Conn B E :=
-  { c with ack_owed := ak, owes := ow, challenge := ch, ecn := { c.ecn with ece_owed := ece },
-           cold_mask := cm }
+  { c with
+    incarnation.ack_owed := ak
+    owes := ow
+    incarnation.challenge := ch
+    incarnation.ecn := { c.ecn with ece_owed := ece }
+    incarnation.cold_mask := cm }
 
 /-- A dropped segment changed the row only in what it owes: `ack_owed`,
 `owes`, the challenge-ACK counter, and (a CE mark taken) `ece_owed` with the
@@ -96,17 +100,17 @@ structure NonProcRow (c c' : conn.Conn B E) : Prop where
   eq : c' = owing c c'.ack_owed c'.owes c'.challenge c'.ecn.ece_owed c'.cold_mask
   owes_mono : c.owes = true → c'.owes = true
   ack_mono : c.ack_owed = true → c'.ack_owed = true
-  challenge_le : c'.challenge.count.val ≤ c'.challenge.limit.val
-  challenge_cfg : c'.challenge.limit = c.challenge.limit ∧
-    c'.challenge.interval_ms = c.challenge.interval_ms
+  challenge_le : c'.challenge.count.val ≤ c'.settings.challenge_limit.val
+  challenge_cfg : c'.settings.challenge_limit = c.settings.challenge_limit ∧
+    c'.settings.challenge_interval_ms = c.settings.challenge_interval_ms
   deferred : (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
     (c.cold_mask.val &&& conn.COLD_DEFERRED.val)
   cold : ColdMaskSound c'
 
 theorem NonProcRow.owing {c : conn.Conn B E} (hcl : ColdMaskSound c)
-    (hch : c.challenge.count.val ≤ c.challenge.limit.val) (ak ow : Bool)
+    (hch : c.challenge.count.val ≤ c.settings.challenge_limit.val) (ak ow : Bool)
     (hak : c.ack_owed = true → ak = true) (how : c.owes = true → ow = true) :
-    NonProcRow c { c with ack_owed := ak, owes := ow } :=
+    NonProcRow c { c with incarnation.ack_owed := ak, owes := ow } :=
   ⟨rfl, how, hak, hch, ⟨rfl, rfl⟩, rfl, hcl⟩
 
 /-- RFC 5961 section 5.2's ACK test against `ackAction`, with the window the
@@ -213,35 +217,34 @@ private theorem ok_pair_inj {α β : Type} {a a' : α} {b b' : β}
   Prod.mk.inj (TcpLayerArrive.ok_inj h)
 
 theorem challengeOk_of (rb : Usize) (key : Std.Array U8 32#usize) (b : Bool) :
-    ChallengeOk (tcpLocalConfigOf rb key) (if b then .replyAck else .dropSilent) := by
+    ChallengeOk (tcpLocalConfigOf rb key) (!b) (if b then .replyAck else .dropSilent) := by
   cases b
-  · exact Or.inr ⟨rfl, rfl⟩
+  · exact Or.inr ⟨rfl, rfl, rfl⟩
   · exact Or.inl rfl
 
 /-- The row after a challenge ACK (RFC 5961 sections 4.2 and 7): `owe_challenge_ack`'s
 row, `owes` raised with `ack_owed`. -/
 theorem challenge_row {c : conn.Conn B E} (hcl : ColdMaskSound c)
-    (hch : c.challenge.count.val ≤ c.challenge.limit.val) (sent : Bool) (ch : conn.ChallengeLimit)
-    (hlim : ch.limit = c.challenge.limit) (hint : ch.interval_ms = c.challenge.interval_ms)
-    (hle : c.challenge.count.val ≤ c.challenge.limit.val → ch.count.val ≤ ch.limit.val) :
-    let c1 : conn.Conn B E := { c with ack_owed := if sent then true else c.ack_owed, challenge := ch }
-    let c' := if c1.ack_owed then { c1 with owes := true } else c1
+    (hch : c.challenge.count.val ≤ c.settings.challenge_limit.val) (sent : Bool) (ch : conn.ChallengeLimit)
+    (hle : c.challenge.count.val ≤ c.settings.challenge_limit.val → ch.count.val ≤ c.settings.challenge_limit.val) :
+    let c1 : conn.Conn B E := { c with incarnation.ack_owed := if sent then true else c.ack_owed, incarnation.challenge := ch }
+    let c' := if c1.incarnation.ack_owed then { c1 with owes := true } else c1
     NonProcRow c c' ∧ c'.ecn.ece_owed = (c.ecn.ece_owed || false) ∧
-      ((if c1.ack_owed then RxAction.replyAck else RxAction.dropSilent) = .replyAck →
+      ((if c1.incarnation.ack_owed then RxAction.replyAck else RxAction.dropSilent) = .replyAck →
         c'.owes = true ∧ c'.ack_owed = true) := by
   intro c1 c'
-  cases hb : c1.ack_owed with
+  cases hb : c1.incarnation.ack_owed with
   | true =>
     have hc' : c' = { c1 with owes := true } := by simp only [c', hb, ↓reduceIte]
     refine ⟨⟨by rw [hc']; rfl, fun _ => by rw [hc'], fun h => by rw [hc']; exact hb,
-      by rw [hc']; exact hle hch, by rw [hc']; exact ⟨hlim, hint⟩, by rw [hc'], ?_⟩,
-      by rw [hc']; simp; rfl, fun _ => by rw [hc']; exact ⟨rfl, hb⟩⟩
+      by rw [hc']; exact hle hch, by rw [hc']; exact ⟨rfl, rfl⟩, by rw [hc'], ?_⟩,
+      by rw [hc', Bool.or_false], fun _ => by rw [hc']; exact ⟨rfl, hb⟩⟩
     rw [hc']; exact hcl
   | false =>
     have hc' : c' = c1 := by simp only [c', hb, Bool.false_eq_true, ↓reduceIte]
     refine ⟨⟨by rw [hc']; rfl, fun h => by rw [hc']; exact h, fun h => ?_,
-      by rw [hc']; exact hle hch, by rw [hc']; exact ⟨hlim, hint⟩, by rw [hc'], ?_⟩,
-      by rw [hc']; simp; rfl, fun h => by simp at h⟩
+      by rw [hc']; exact hle hch, by rw [hc']; exact ⟨rfl, rfl⟩, by rw [hc'], ?_⟩,
+      by rw [hc', Bool.or_false], fun h => by simp at h⟩
     · rw [hc']; simp only [c1] at hb ⊢; cases sent <;> simp_all
     · rw [hc']; exact hcl
 

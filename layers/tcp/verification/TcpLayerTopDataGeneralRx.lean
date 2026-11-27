@@ -102,6 +102,18 @@ def openRx (c : conn.Conn B E) (t : Nat) (bytes : Bytes) (arv : Arrival)
            verdict := rxVerd c arv.segment, action := act, ceHonored := ceHon,
            queued := queued, rttSampleTicks := samp, rstEcho := rxRstEcho arv.segment } }
 
+/-- The receive event records whether the native challenge was withheld. -/
+def openRxWithThrottle (c : conn.Conn B E) (t : Nat) (bytes : Bytes) (arv : Arrival)
+    (act : RxAction) (ceHon : Bool) (queued : List UInt32) (samp : Option UInt32)
+    (throttled : Bool) : Rx :=
+  let rx := openRx c t bytes arv act ceHon queued samp
+  { rx with d.throttled := throttled }
+
+@[simp] theorem openRxWithThrottle_false (c : conn.Conn B E) (t : Nat) (bytes : Bytes)
+    (arv : Arrival) (act : RxAction) (ceHon : Bool) (queued : List UInt32) (samp : Option UInt32) :
+    openRxWithThrottle c t bytes arv act ceHon queued samp false =
+      openRx c t bytes arv act ceHon queued samp := rfl
+
 /-- The timestamp facts of a row against the timestamp state of its log
 (`RowMatchesInc.ts_sync`, on rows with Timestamps on). -/
 def TsSync (c : conn.Conn B E) (tc : TsConn) : Prop :=
