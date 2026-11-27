@@ -2382,7 +2382,15 @@ private theorem plan_row_retry_source (row after : conn.Conn Bf Rn) (key : Array
           incarnation.isn := .Seated, incarnation.send_cold := sendCold }) ∧
       output.Conn.restart_after_idle mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst selected now = ok (true, after) := by
+        mem.coreconvertAsMutSelf_RunsSliceRunInst selected now = ok (true, after) ∧
+      ∃ plan : output.Plan, ∃ idle rto : U64,
+        output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst selected = ok (.Segment plan) ∧
+        plan.text > 0#u64 ∧ seq.sub0 now selected.incarnation.last_send = ok idle ∧
+        conn.Conn.rto_ms mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst selected = ok rto ∧ rto < idle := by
   have zero : (0#u8 : U8) ≠ PLAN_AGAIN := by unfold PLAN_AGAIN; decide
   have one : (1#u8 : U8) ≠ PLAN_AGAIN := by unfold PLAN_AGAIN; decide
   unfold plan_row at run
@@ -2408,7 +2416,7 @@ private theorem plan_row_retry_source (row after : conn.Conn Bf Rn) (key : Array
         TcpLayerTopTimersEmitRow.seat_syn_iss_spec _ _ _ _ row key now
       obtain rfl := ok_inj (seatedRun.symm.trans selection)
       exact Or.inr ⟨start, _, state, seatedEq⟩
-  obtain ⟨plan, _, run⟩ := bind_ok_inv run
+  obtain ⟨plan, planned, run⟩ := bind_ok_inv run
   cases plan with
   | Nothing => exact (zero (Prod.mk.inj (ok_inj run)).1).elim
   | Held =>
@@ -2421,8 +2429,8 @@ private theorem plan_row_retry_source (row after : conn.Conn Bf Rn) (key : Array
       rw [ite_eq_right hasText] at run
     case' pos =>
       rw [ite_eq_left hasText] at run
-      obtain ⟨idle, _, run⟩ := bind_ok_inv run
-      obtain ⟨rto, _, run⟩ := bind_ok_inv run
+      obtain ⟨idle, idleRun, run⟩ := bind_ok_inv run
+      obtain ⟨rto, rtoRun, run⟩ := bind_ok_inv run
       by_cases idleDue : idle > rto
       case' neg =>
         rw [ite_eq_right idleDue] at run
@@ -2436,7 +2444,8 @@ private theorem plan_row_retry_source (row after : conn.Conn Bf Rn) (key : Array
         case' pos =>
           rw [ite_eq_left retry] at run
           have same := (Prod.mk.inj (Prod.mk.inj (ok_inj run)).2).1
-          exact ⟨selected, selectedFrame, by rwa [retry, same] at restart⟩
+          exact ⟨selected, selectedFrame, by rwa [retry, same] at restart,
+            plan, idle, rto, planned, hasText, idleRun, rtoRun, idleDue⟩
     all_goals
       split at run
       · simp only [lift, bind_ok] at run
@@ -2475,6 +2484,37 @@ private theorem plan_row_retry_source (row after : conn.Conn Bf Rn) (key : Array
         | none => exact (zero (Prod.mk.inj (ok_inj run)).1).elim
         | some _ => exact (one (Prod.mk.inj (ok_inj run)).1).elim
 
+/-- A native retry selected positive text strictly after one RTO since
+the original row's last send. Seating the SYN does not change either clock. -/
+theorem plan_row_idle_guard (row after : conn.Conn Bf Rn) (key : Array U8 32#usize)
+    (built result : output.Built) (now : U64)
+    (run : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row key built now = ok (PLAN_AGAIN, after, result)) :
+    ∃ (selected : conn.Conn Bf Rn) (plan : output.Plan) (rto : U64),
+      output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst selected = ok (.Segment plan) ∧
+      0 < plan.text.val ∧
+      conn.Conn.rto_ms mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok rto ∧
+      row.incarnation.last_send.val + rto.val < now.val := by
+  obtain ⟨selected, seated, _, plan, idle, rto, planned, hasText, idleRun, rtoRun, due⟩ :=
+    plan_row_retry_source mem row after key built result now run
+  have clocks : selected.incarnation.last_send = row.incarnation.last_send ∧
+      selected.incarnation.rtt = row.incarnation.rtt := by
+    rcases seated with rfl | ⟨_, _, _, rfl⟩ <;> exact ⟨rfl, rfl⟩
+  rw [clocks.1] at idleRun
+  have before : idle.val = now.val - row.incarnation.last_send.val := sub0_val idleRun
+  have strict : rto.val < idle.val := due
+  refine ⟨selected, plan, rto, planned, hasText, ?_, by omega⟩
+  unfold conn.Conn.rto_ms at rtoRun ⊢
+  rw [clocks.2] at rtoRun
+  exact rtoRun
+
+#print axioms plan_row_idle_guard
+
 private theorem plan_row_retry_facts (eff now : U64) (row after : conn.Conn Bf Rn)
     (key : Array U8 32#usize) (built result : output.Built)
     (run : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -2486,7 +2526,7 @@ private theorem plan_row_retry_facts (eff now : U64) (row after : conn.Conn Bf R
       after.incarnation.congestion.cwnd.val = limit.val ∧
       after.incarnation.congestion.cwnd.val < row.incarnation.congestion.cwnd.val ∧
       (TickedQuiet mem eff row → TickedQuiet mem eff after) := by
-  obtain ⟨selected, seated, retry⟩ := plan_row_retry_source mem row after key built result now run
+  obtain ⟨selected, seated, retry, _⟩ := plan_row_retry_source mem row after key built result now run
   obtain ⟨cwnd, cc, limit, frame, window, cap, reduced⟩ := idle_retry_frame mem selected after now retry
   rcases seated with rfl | ⟨start, sendCold, synState, rfl⟩
   · rw [frame]
