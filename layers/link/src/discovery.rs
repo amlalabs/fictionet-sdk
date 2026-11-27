@@ -261,7 +261,7 @@ impl<M: Memory> Link<M> {
         let mut place = 0;
         while place < cache_len {
             let n = self.nd.cache.as_ref()[place];
-            if n.address != 0 {
+            if (n.address != 0) & !n.failed {
                 let deadline = match n.entry.reach {
                     Reach::Reachable => active_at(n.since.saturating_add(reachable_ms)),
                     Reach::Delay => active_at(n.since.saturating_add(DELAY_FIRST_PROBE_TIME_MS)),
