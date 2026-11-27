@@ -1250,6 +1250,9 @@ structure TwStayRel {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (now1 : U64)
     (x.d.ceHonored = false ∧
       ¬ (x.d.action = .process ∧ x.seg.header.flags.cwr = true ∧ row.agreed.ecn = conn.Ecn.On) ∧
       c'.ecn.ece_owed = row.ecn.ece_owed)
+  /-- A CE mark is honored only on a row that agreed ECN (the native CE write is gated on
+  `agreed.ecn = On`). -/
+  ce_on : x.d.ceHonored = true → row.agreed.ecn = conn.Ecn.On
 
 namespace TwStayRel
 
@@ -1311,6 +1314,15 @@ theorem recv_buf_wf {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.A
   · rw [reset]
     obtain ⟨half, _, _, _⟩ := wf
     exact ⟨half, by simp, fun pos => by simpa using pos, fun _ => by simp⟩
+
+/-- A row without ECN keeps its ECN-Echo flag: the CWR clear and the CE set are both gated
+on `agreed.ecn = On`. -/
+theorem ece_off (h : TwStayRel row c' now1 inc x) (off : row.agreed.ecn = conn.Ecn.Off) :
+    c'.ecn.ece_owed = row.ecn.ece_owed := by
+  rcases h.ecn_ece with ⟨honored, _⟩ | ⟨_, _, _, on, _⟩ | ⟨_, _, same⟩
+  · rw [h.ce_on honored] at off; cases off
+  · rw [on] at off; cases off
+  · exact same
 
 end TwStayRel
 
@@ -1463,7 +1475,8 @@ stay summary follows from `TwStayPre` once an honored CE mark is known to have s
 private theorem TwStayPre.to_rel {Bf Rn : Type}
     {row c2 : conn.Conn Bf Rn} {now1 : U64} {inc : Inc Msg} {x : Rx}
     (hp : TwStayPre row c2 now1 inc x)
-    (hce : x.d.ceHonored = true → c2.ecn.ece_owed = true) :
+    (hce : x.d.ceHonored = true → c2.ecn.ece_owed = true)
+    (hon : x.d.ceHonored = true → row.agreed.ecn = conn.Ecn.On) :
     TwStayRel row c2 now1 inc x :=
   { state := hp.state, now := hp.now, generation := hp.generation, bound := hp.bound,
     ends := hp.ends, reports := hp.reports, reset := hp.reset, agreed := hp.agreed,
@@ -1493,7 +1506,7 @@ private theorem TwStayPre.to_rel {Bf Rn : Type}
     persist_eq_or_far := hp.persist_eq_or_far, tw_exact := hp.tw_exact,
     idle_far := hp.idle_far, wake_eq := hp.wake_eq, times_le := hp.times_le,
     probe_answered := hp.probe_answered, rx_ack := hp.rx_ack, alive := hp.alive,
-    ack_owed_reply := hp.ack_owed_reply, ack_owed_outside := hp.ack_owed_outside, ecn_ece := hp.ecn_ece }
+    ack_owed_reply := hp.ack_owed_reply, ack_owed_outside := hp.ack_owed_outside, ecn_ece := hp.ecn_ece, ce_on := hon }
 
 /-- Shared invariant fields between two `TimeWait` `Conn` states across any non-reset
 branch of `arrive_open_general` (everything except `owes`, `ack_owed`, `changed`,
@@ -2308,6 +2321,7 @@ theorem timeWait_silent_stay {Bf Rn : Type}
     (fun process _ => (notProcess process).elim)
     (Or.inr (Or.inr ⟨quietCe, fun p => notProcess p.1, rfl⟩))
   exact pre.to_rel (fun mark => by rw [quietCe] at mark; cases mark)
+    (fun mark => by rw [quietCe] at mark; cases mark)
 
 private theorem tw_mk_stay {Bf Rn : Type}
     {row c1 c2 : conn.Conn Bf Rn} {now1 : U64} {inc : Inc Msg}
@@ -4573,7 +4587,11 @@ theorem tw_branch_classify {M Bf Rn Rw Ow : Type}
       agreedOk_snoc_tw_settled hnsyn h2g.crossing_settled hAg0,
       ⟨rs, hrs, rfl, hrs_fd⟩,
       twMkRx_policy_read row row2 now1 inc dg net bytes seg segSpec rs act,
-      Or.inl ⟨hact_in, hpre.to_rel (fun hh => ?_)⟩⟩
+      Or.inl ⟨hact_in, hpre.to_rel (fun hh => ?_) (fun hh => ?_)⟩⟩
+    rotate_left
+    · revert hh
+      dsimp only [twMkRx, twCeHon]
+      cases e : row.agreed.ecn <;> simp
     cases hp : (act == .process)
     · have hf : (twMkRx row row2 now1 inc dg net bytes seg segSpec rs act).d.ceHonored = false := by
         dsimp only [twMkRx, twCeHon]; rw [hp]; simp
