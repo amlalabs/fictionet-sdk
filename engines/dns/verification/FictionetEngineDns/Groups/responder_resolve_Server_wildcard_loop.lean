@@ -26,6 +26,7 @@ public import FictionetEngineDns.Groups.responder_resolve_Server_negative
 public import FictionetEngineDns.Groups.responder_write_Server_stage_again_loop
 public import FictionetEngineDns.Groups.responder_store_CNAME
 public import FictionetEngineDns.Groups.responder_resolve_Server_additional
+public import FictionetEngineDns.Groups.responder_store_NXT
 public import FictionetEngineDns.Groups.responder_store_Server_is_blocked_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -56,7 +57,7 @@ def responder.resolve.Server.wildcard_loop
   (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
   Clause0_Octets Clause0_Stage Clause0_Sections)
   (reply : responder.write.Reply) (z : Std.Usize) («at» : Std.Usize)
-  (len : Std.Usize) (star : Std.Usize) (qtype : Std.U16)
+  (len : Std.Usize) (star : Std.Usize) (qtype : Std.U16) (cname : Bool)
   (next : Option (Std.Usize × Std.Usize)) (added : Std.I32) (i : Std.Usize) :
   Result ((core.result.Result responder.resolve.Step responder.resolve.Full) ×
     (responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
@@ -66,7 +67,7 @@ def responder.resolve.Server.wildcard_loop
   then
     let row ← responder.store.Server.record MemoryInst self i
     let b ← responder.resolve.selects qtype row.kind
-    if (row.zone = z) && (b || (row.kind = responder.store.CNAME))
+    if (row.zone = z) && (b || ((row.kind = responder.store.CNAME) && cname))
     then
       let s ← responder.store.Server.octets MemoryInst self
       let s1 ←
@@ -90,7 +91,7 @@ def responder.resolve.Server.wildcard_loop
             else ok next
           let i1 ← i + 1#usize
           responder.resolve.Server.wildcard_loop MemoryInst self1 reply1 z
-            «at» len star qtype next1 added1 i1
+            «at» len star qtype cname next1 added1 i1
         | core.ops.control_flow.ControlFlow.Break residual =>
           let r1 ←
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -100,11 +101,11 @@ def responder.resolve.Server.wildcard_loop
       else
         let i1 ← i + 1#usize
         responder.resolve.Server.wildcard_loop MemoryInst self reply z «at»
-          len star qtype next added i1
+          len star qtype cname next added i1
     else
       let i1 ← i + 1#usize
       responder.resolve.Server.wildcard_loop MemoryInst self reply z «at» len
-        star qtype next added i1
+        star qtype cname next added i1
   else
     match next with
     | none =>
@@ -144,7 +145,6 @@ partial_fixpoint
 
 /-- [fictionet_engine_dns::responder::resolve::{fictionet_engine_dns::responder::Server<M, Clause0_Zones, Clause0_Records, Clause0_Blocked, Clause0_Octets, Clause0_Stage, Clause0_Sections>}::wildcard]:
     Source: 'engines/dns/src/responder/resolve.rs' -/
-@[reducible]
 def responder.resolve.Server.wildcard
   {M : Type _} {Clause0_Zones : Type _} {Clause0_Records : Type _}
   {Clause0_Blocked : Type _} {Clause0_Octets : Type _} {Clause0_Stage : Type _}
@@ -159,8 +159,10 @@ def responder.resolve.Server.wildcard
     (responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
     Clause0_Octets Clause0_Stage Clause0_Sections) × responder.write.Reply)
   := do
+  let b ←
+    responder.resolve.Server.beside_answers MemoryInst self z star reply.qtype
   responder.resolve.Server.wildcard_loop MemoryInst self reply z «at» len
-    star reply.qtype none 0#i32 0#usize
+    star reply.qtype (¬ b) none 0#i32 0#usize
 
 /-- [fictionet_engine_dns::responder::resolve::{fictionet_engine_dns::responder::Server<M, Clause0_Zones, Clause0_Records, Clause0_Blocked, Clause0_Octets, Clause0_Stage, Clause0_Sections>}::closest]:
     Source: 'engines/dns/src/responder/resolve.rs' -/
