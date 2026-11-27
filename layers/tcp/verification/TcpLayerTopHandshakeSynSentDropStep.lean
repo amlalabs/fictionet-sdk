@@ -51,7 +51,7 @@ theorem take_general_synSent_no_controls {M Bf Rn Rw Ow : Type}
     (hslot : SlotSome mem s i row) (hst : row.state = .SynSent)
     (hnow : row.now.val = max now.val s.clock.val)
     (hwake : ¬ (row.timers.wake ≤ row.now ∧ row.timers.wake < seq.FAR))
-    (htw : ¬ (row.now = seq.FAR ∧ row.reopen.tw_at_far = true))
+    (htw : ¬ (row.now = seq.FAR ∧ row.tw_at_far = true))
     (huna : row.send.una.val < 2 ^ 62)
     (hnrst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (hnsyn : ((sg.flags &&& arrive.SYN) != 0#u8) = false)
@@ -85,7 +85,7 @@ theorem take_general_synSent_no_controls {M Bf Rn Rw Ow : Type}
       ok (false, s2) := by
     have e := TcpLayerTopHandshakeSynRecvTake.tick_row_for_take_quiet_spec mem
       { s with clock := row.now } i row.now row back emut hwake htw
-      (by rw [hst]; exact conn.State.noConfusion)
+      (by rw [show row.incarnation.state = .SynSent from hst]; exact conn.State.noConfusion)
     simpa only [TcpLayerTopHandshakeSynRecvTake.now_step_idem row row.now (le_refl _)] using e
   have hrow2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows i = ok (some row) := by
     change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some row)) i = _
@@ -212,6 +212,8 @@ theorem synSent_drop_step_rel {M Bf Rn Rw Ow : Type}
       m.localAddress = inc.pair.localSocket.address)
     (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key)
+      tcpEndpointConfig inc.agreed (entries inc.log) x)
     -- Host-state update on `s'`:
     (hs'_clk : s'.clock.val = max now.val s.clock.val)
     (hs'_owed : s'.owed = s.owed)
@@ -246,13 +248,14 @@ theorem synSent_drop_step_rel {M Bf Rn Rw Ow : Type}
     hrel hR hRows hNB hDue hslot hft (by rw [hst]; intro h0; cases h0)
     (by rw [phase_synSent_of_row hmatch0 hst hsent]; intro h0; cases h0)
     hcs_nm hmatch0 (Or.inr hdrop) (crossingSynAck_false_of_peerSyn_none hps x)
-    (fun rs hrs => by rw [hqd, hrs]; rfl) hxt hb hfits hretRoute hdispatch
+    (fun rs hrs => by rw [hqd, hrs]; rfl) hxt hb hfits hretRoute hdispatch hchallenge
     (fun net hnet => TcpLayerTopHandshakeSynSentRecv.recvOk_preSync_np net _ inc.agreed inc.proto x
       hps hne (hrec net hnet) hecho hts hverd hinv hqd hrtt (hactok net hnet) hce hiw)
     hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt
     hs'_other hs'_at
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    rfl rfl rfl rfl rfl
     hwf.2.2.2.2.2.2.2.2.2.1 hnow' hnow_ge rfl (hRows.cold_mask_sound at_ row hslot)
     (fun _ => rfl) id (fun h0 => by rw [hdrop] at h0; cases h0)
     (fun h0 => by rw [hdrop] at h0; cases h0) ?_ ?_
@@ -304,6 +307,8 @@ theorem take_general_synSent_drop_step_rel {M Bf Rn Rw Ow : Type}
       m.localAddress = inc.pair.localSocket.address)
     (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key)
+      tcpEndpointConfig inc.agreed (entries inc.log) x)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns) (ce : Bool)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -313,7 +318,7 @@ theorem take_general_synSent_drop_step_rel {M Bf Rn Rw Ow : Type}
       decoded.fields.destination_port = ok (some at_))
     (hnow : row.now.val = max now.val s.clock.val)
     (hwake : ¬ (row.timers.wake ≤ row.now ∧ row.timers.wake < seq.FAR))
-    (htw : ¬ (row.now = seq.FAR ∧ row.reopen.tw_at_far = true))
+    (htw : ¬ (row.now = seq.FAR ∧ row.tw_at_far = true))
     (hnrst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (hnsyn : ((sg.flags &&& arrive.SYN) != 0#u8) = false)
     (hnack : ((sg.flags &&& arrive.ACK) != 0#u8) = false) :
@@ -348,7 +353,7 @@ theorem take_general_synSent_drop_step_rel {M Bf Rn Rw Ow : Type}
   exact synSent_drop_step_rel (n' := row.now)
     hrel hR hRows hNB hDue hslot hst hsent hcs_nm hmatch0
     hdrop hrec hecho hts hverd hinv hqd hrtt hactok hce hiw
-    hxt hb hfits hretRoute hdispatch hnow
+    hxt hb hfits hretRoute hdispatch hchallenge hnow
     rfl rfl rfl rfl rfl rfl rfl rfl rfl hcount hother hrow (le_refl _) (le_refl _)
 
 #print axioms take_general_synSent_drop_step_rel
@@ -395,6 +400,8 @@ theorem arrive_transport_synSent_no_controls_ce {M Bf Rn Rw Ow : Type}
       m.localAddress = inc.pair.localSocket.address)
     (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key)
+      tcpEndpointConfig inc.agreed (entries inc.log) x)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -404,7 +411,7 @@ theorem arrive_transport_synSent_no_controls_ce {M Bf Rn Rw Ow : Type}
       decoded.fields.destination_port = ok (some at_))
     (hnow : row.now.val = max now.val s.clock.val)
     (hwake : ¬ (row.timers.wake ≤ row.now ∧ row.timers.wake < seq.FAR))
-    (htw : ¬ (row.now = seq.FAR ∧ row.reopen.tw_at_far = true))
+    (htw : ¬ (row.now = seq.FAR ∧ row.tw_at_far = true))
     (hnrst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (hnsyn : ((sg.flags &&& arrive.SYN) != 0#u8) = false)
     (hnack : ((sg.flags &&& arrive.ACK) != 0#u8) = false)
@@ -420,7 +427,7 @@ theorem arrive_transport_synSent_no_controls_ce {M Bf Rn Rw Ow : Type}
   obtain ⟨s', htake, hrel', hat, htime⟩ := take_general_synSent_drop_step_rel
     hrel hR hRows hNB hDue hslot hst hsent hcs_nm hmatch0
     hdrop hrec hecho hts hverd hinv hqd hrtt hactok hce hiw
-    hxt hb hfits hretRoute hdispatch net bytes sy true hdec hseg hign hfind
+    hxt hb hfits hretRoute hdispatch hchallenge net bytes sy true hdec hseg hign hfind
     hnow hwake htw hnrst hnsyn hnack
   obtain ⟨src0, dst0, net0, bytes0, sy0, ce0, segIn,
     haddr0, hnet0, hbytes0, hsy0, hce0, -, -, -, -, -, below, _, htake_arr⟩ :=
