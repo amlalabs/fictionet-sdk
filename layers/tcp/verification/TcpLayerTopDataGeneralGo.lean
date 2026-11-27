@@ -1208,6 +1208,70 @@ theorem third_duplicate_ack_loss_trigger (lwB : PoolProofs.Lawful iR iM)
 #print axioms third_duplicate_ack_loss_trigger
 
 
+/-- The third duplicate ACK passes the RFC 6582 section 3.2 entry test when
+the row covers `recover`. NewReno's recovery end lies at or above SND.UNA
+only while the row's `recover` does not yet cover it. -/
+theorem third_duplicate_enters_fast (lwB : PoolProofs.Lawful iR iM)
+    (lwE : PoolProofs.Lawful eR eM)
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {x : Rx}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hft : HasFourTuple c.state) (hest : established inc.agreed inc.proto = true)
+    (hflight : c.send.una.val < c.send.max.val)
+    (hcount : c.congestion.duplicate_acks.val = 2)
+    (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
+    (hsyn : x.seg.header.flags.syn = false) (hfin : x.seg.header.flags.fin = false)
+    (hempty : x.seg.data.isEmpty = true)
+    (huna : x.seg.header.ack = UInt32.ofNat c.send.una.val)
+    (hseen : c.has_rx_ack_window = true)
+    (hwindow : x.seg.header.window = UInt16.ofNat c.last_rx_ack_window.val)
+    (hfast : c.congestion.recovery ≠ .Fast)
+    (hcovered : c.congestion.recover.val < c.send.una.val - 1)
+    (hnewreno : ∀ e, newRenoRecoveryEnd inc.agreed (entries inc.log) = some e →
+      c.send.una.val ≤ c.congestion.recover.val + 1) :
+    entersFastRecovery inc.agreed (entries inc.log) x = true := by
+  have hiss : (sndState inc.agreed inc.proto).iss.isSome = true := by
+    have hlt : c.send.iss.val < c.send.max.val :=
+      Nat.lt_of_le_of_lt env.iss_le_una hflight
+    rw [(hm.snd_sync hft hlt).1]; rfl
+  have hwindow' := (hm.rx_ack_window_sync hft).symm
+  simp only [hseen, ite_true, ← hwindow] at hwindow'
+  have hdiff : (UInt32.ofNat c.send.max.val - UInt32.ofNat c.send.una.val).toNat =
+      c.send.max.val - c.send.una.val :=
+    TcpLayerTopDataProcPos.ofNat32_sub_toNat env.una_le_max
+      (by have := env.flight_le; omega)
+  have hne : (sndState inc.agreed inc.proto).una ≠ (sndState inc.agreed inc.proto).nxt := by
+    intro he
+    rw [env.snd_una, env.snd_nxt] at he
+    rw [he, UInt32.sub_self] at hdiff
+    simp at hdiff
+    omega
+  have hack_una := huna.trans env.snd_una.symm
+  have hdup : isDuplicateAck inc.agreed inc.proto x = true := by
+    rw [TcpLayerTopDataProcSnd.isDuplicateAck_open _ _ _ hact hack hiss hsyn hfin]
+    simp only [hempty, hack_una, hwindow', beq_self_eq_true, Bool.and_true, bne_iff_ne]
+    exact hne
+  obtain ⟨_, _, _, _, hcount_sync, hrec, _⟩ := hm.cong_sync hft hest
+  have hold_count : dupAcks inc.agreed (entries inc.log) = 2 :=
+    (hcount_sync (by omega : c.congestion.duplicate_acks.val < 3)).symm.trans hcount
+  have hno_episode : (lossEpisode inc.agreed (entries inc.log)).1 = none := by
+    cases h : (lossEpisode inc.agreed (entries inc.log)).1 with
+    | none => rfl
+    | some ep => exact (hfast (hrec.mpr (Or.inr (by rw [h]; rfl)))).elim
+  have hno_end : newRenoRecoveryEnd inc.agreed (entries inc.log) = none := by
+    cases h : newRenoRecoveryEnd inc.agreed (entries inc.log) with
+    | none => rfl
+    | some e =>
+      have := hnewreno e h
+      omega
+  unfold entersFastRecovery
+  rw [show proj (entries inc.log) = inc.proto from rfl, hdup, hold_count, hno_episode, hno_end]
+  rfl
+
+#print axioms third_duplicate_enters_fast
+
+
 open TcpLayerTopCloseArriveAckSpec TcpLayerTopCloseArriveAckSyncSpec in
 /-- The actual successful ACK check exposes the prepared row and the duplicate
 outcome when the ACK advances no bytes. -/
@@ -1269,6 +1333,35 @@ theorem go_slice_duplicate_ack_outcome (lwB : PoolProofs.Lawful iR iM)
 
 #print axioms go_slice_duplicate_ack_outcome
 
+/-- A report and a loss notification keep the sender's segment size cap:
+neither is an event, a user call or a receive. -/
+theorem smssCap_snoc_report {M : Type} (lcfg : LocalConfig) (net : Network)
+    (a : Agreed) (tr : List (Entry M)) (t : Nat) (r : Report) :
+    smssCap lcfg net a (tr ++ [.report t r]) = smssCap lcfg net a tr := by
+  have hproj : proj (tr ++ [.report t r]) = proj tr := by
+    simp [proj, List.filterMap_append, Entry.event?]
+  have hlast {α : Type} (f : UserCall → Option α) :
+      lastCall (tr ++ [.report t r]) f = lastCall tr f := by
+    simp [lastCall, List.reverse_append]
+  have hroutes : returnRoutes (tr ++ [.report t r]) = returnRoutes tr := by
+    simp [returnRoutes, List.filterMap_append]
+  simp only [smssCap, hproj, routeOptionFloor, userRoute, hlast, hroutes]
+
+theorem smssCap_snoc_lossDetected {M : Type} (lcfg : LocalConfig) (net : Network)
+    (a : Agreed) (tr : List (Entry M)) (t : Nat) (y : UInt32) :
+    smssCap lcfg net a (tr ++ [.lossDetected t y]) = smssCap lcfg net a tr := by
+  have hproj : proj (tr ++ [.lossDetected t y]) = proj tr := by
+    simp [proj, List.filterMap_append, Entry.event?]
+  have hlast {α : Type} (f : UserCall → Option α) :
+      lastCall (tr ++ [.lossDetected t y]) f = lastCall tr f := by
+    simp [lastCall, List.reverse_append]
+  have hroutes : returnRoutes (tr ++ [.lossDetected t y]) = returnRoutes tr := by
+    simp [returnRoutes, List.filterMap_append]
+  simp only [smssCap, hproj, routeOptionFloor, userRoute, hlast, hroutes]
+
+#print axioms smssCap_snoc_report
+#print axioms smssCap_snoc_lossDetected
+
 open TcpLayerTopCloseArriveAckSpec TcpLayerTopCloseArriveAckSyncSpec
   TcpLayerTopCloseArriveUnaSpec in
 /-- Compose the actual ACK writer's fresh loss outcome with endpoint history.
@@ -1290,13 +1383,21 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
     (hwindow : x.seg.header.window = UInt16.ofNat c.last_rx_ack_window.val)
     (hbefore_una : before.send.una = c.send.una)
     (hbefore_max : before.send.max = c.send.max)
-    (hbefore_send : before.send_cold = c.send_cold)
-    (hbefore_alg : before.cc.algorithm = c.cc.algorithm)
+    (hbefore_send : before.send_cold =
+      { c.send_cold with ep_seg_sent := before.send_cold.ep_seg_sent })
+    (hbefore_alg : before.settings.algorithm = c.settings.algorithm)
     (hframe : EceAckFrame c.congestion before.congestion)
     (hdup : ((((ack = before.send.una) && (seg.text = 0#usize)) &&
       (¬ ((seg.flags &&& arrive.FIN) != 0#u8))) && (before.send.max > before.send.una)) = true)
     (hguard : DuplicateFirstGuard before seg.window)
-    (hout : AckDuplicateOutcome before after seg ack ece) :
+    (hout : AckDuplicateOutcome before after seg ack ece)
+    (hnewreno : ∀ e, newRenoRecoveryEnd inc.agreed (entries inc.log) = some e →
+      c.send.una.val ≤ c.congestion.recover.val + 1)
+    (hlimited : limitedSent inc.agreed (entries inc.log) ≤ c.send_cold.limited_sent.val)
+    (hpostFast : after.congestion.cwnd.val ≤
+      after.congestion.ssthresh.val + 3 * after.congestion.mss.val)
+    (hsmssCap : c.congestion.mss.val ≤
+      smssCap (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log ++ [Entry.received x m])) :
     let tr := entries inc.log ++ Entry.received x m ::
       TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))
     let cv : CongestionVars := ⟨after.congestion.cwnd.val, after.congestion.ssthresh.val,
@@ -1312,12 +1413,16 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
     pendingAbort inc.agreed (proj tr) = false →
     lastAck inc.agreed (proj tr) = false →
     timeWait inc.agreed (proj tr) = false →
-    c.congestion.mss.val ≤ sendMssNow net.version inc.agreed (proj tr) →
     EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
       (tr ++ rest) inc.start.isReopened ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed (tr ++ rest) inc.start.isReopened := by
   dsimp only
-  intro htr hnp htime hend hrst hab hla htw hmss
+  intro htr hnp htime hend hrst hab hla htw
+  have hbl : before.send_cold.limited_sent = c.send_cold.limited_sent := by rw [hbefore_send]
+  have hbps : before.send_cold.prev_loss_start = c.send_cold.prev_loss_start := by
+    rw [hbefore_send]
+  have hbpe : before.send_cold.prev_loss_end = c.send_cold.prev_loss_end := by
+    rw [hbefore_send]
   obtain ⟨hmss0, hrecover, hrecovery, hcount, hcw, hss⟩ := hframe
   have hguards := hguard
   obtain ⟨_, _, hnotfast, htwo, hcovered⟩ := hguards
@@ -1332,9 +1437,23 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
   obtain ⟨hol, hthree, hnor, hpnone, hflightLog, hprev⟩ :=
     third_duplicate_ack_loss_trigger lwB lwE (m := m) (optUrg := optUrg) env hm hft hest
       hflight htwo hact hack hsyn hfin hempty huna hseen hwindow hnotfast hcovered
-  obtain ⟨_, _, _, _, _, _, hmss1, hthreshold, hwindow1, _⟩ := hout.2.2.2.1 hdup hguard
+  have henters := third_duplicate_enters_fast lwB lwE env hm hft hest
+    hflight htwo hact hack hsyn hfin hempty huna hseen hwindow hnotfast hcovered hnewreno
+  have hnew : acksNew inc.agreed (proj (entries inc.log)) x = false := by
+    show acksNew inc.agreed inc.proto x = false
+    unfold acksNew
+    rw [sndState_una_snoc_rx_at_una _ _ _ (huna.trans env.snd_una.symm),
+      TcpProtoSpec.SendStream.lt32_self]
+  obtain ⟨hfr, hls⟩ :=
+    TcpLayerTopDataProcBurst.duplicate_loss_observations inc.agreed (entries inc.log) x m optUrg hnew
+  have hfr' : fastRetransmitLoss inc.agreed (entries inc.log ++ Entry.received x m ::
+      TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)))
+      x.t (UInt32.ofNat c.send.una.val) = true := by
+    rw [← env.snd_una]
+    exact hfr.trans henters
+  obtain ⟨_, _, _, _, _, _, hmss1, hthreshold, _, _⟩ := hout.2.2.2.1 hdup hguard
   have hsmss : after.congestion.mss = c.congestion.mss := hmss1.trans hmss0
-  have ⟨pc, hpc, hpcw, hpss, _⟩ := (hm.cong_sync hft hest).1
+  have ⟨pc, hpc, hpcw, hpss, hpsm⟩ := (hm.cong_sync hft hest).1
   have ⟨_, _, _, _, hpCong, hpAlg⟩ :=
     urgent_report_loss_prefix inc.agreed (entries inc.log ++ [Entry.received x m]) x.t optUrg
   have hsplit : entries inc.log ++ Entry.received x m ::
@@ -1347,29 +1466,89 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
     rw [hsplit, hpCong, TcpLayerTopDataProcSnd.congestionNow_snoc_rx, hpc]
   have hctxAlg : cubicOn (entries inc.log ++ Entry.received x m ::
       TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))) =
-        isCubic before.cc.algorithm := by
+        isCubic before.settings.algorithm := by
     rw [hsplit, hpAlg, (TcpLayerTopDataProcSnd.settings_observers_snoc_process_open inc.agreed
       tcpEndpointConfig (entries inc.log) x m hact hsyn hm.not_ended).2.1,
       hm.settings_sync.2.1, hbefore_alg]
-    cases c.cc.algorithm <;> rfl
-  have hthreshold' := hthreshold
-  rw [← hctxAlg, hbefore_una, hbefore_max, ← hflightLog, ← hmss1] at hthreshold'
+    cases c.settings.algorithm <;> rfl
+  have hthrNative := hthreshold
+  rw [← hctxAlg, hbefore_una, hbefore_max, hbl, ← hflightLog, ← hmss1] at hthrNative
+  have hthreshold' := hthrNative.trans
+    (TcpLayerTopDataProcBurst.loss_threshold_flight_mono _ _ (Nat.sub_le _ _))
+  have hthrLimited := hthrNative.trans
+    (TcpLayerTopDataProcBurst.loss_threshold_flight_mono _ _
+      (show flightSize inc.agreed (proj (entries inc.log ++ Entry.received x m ::
+            TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)))) -
+            c.send_cold.limited_sent.val ≤
+          flightSize inc.agreed (proj (entries inc.log ++ Entry.received x m ::
+            TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)))) -
+            limitedSent inc.agreed (entries inc.log ++ Entry.received x m ::
+              TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)))
+        by rw [hls]; omega))
+  have hlossOk : (sackAgreed (proj (entries inc.log ++ Entry.received x m ::
+        TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)))) = true ∧
+      ((3 ≤ dupAcks inc.agreed (entries inc.log ++ Entry.received x m ::
+          TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))) ∧
+        UInt32.ofNat c.send.una.val = (sndState inc.agreed (proj (entries inc.log ++
+          Entry.received x m :: TcpLayerTopDataProcBurst.optEntry optUrg
+            (fun n => Entry.report x.t (.urgent n))))).una) ∨
+        sackIsLost inc.agreed (entries inc.log ++ Entry.received x m ::
+          TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)))
+          (UInt32.ofNat c.send.una.val) = true)) ∨
+      (sackAgreed (proj (entries inc.log ++ Entry.received x m ::
+        TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)))) = false ∧
+        fastRetransmitLoss inc.agreed (entries inc.log ++ Entry.received x m ::
+          TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)))
+          x.t (UInt32.ofNat c.send.una.val) = true) := by
+    cases hs : sackAgreed (proj (entries inc.log ++ Entry.received x m ::
+        TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))))
+    · exact Or.inr ⟨rfl, hfr'⟩
+    · exact Or.inl ⟨rfl, Or.inl hthree⟩
   refine TcpLayerTopDataProcBurst.loss_detected_burst_ok (optCong := some _)
     (emitCwndRed := reduced) htr hnp htime hend hrst hab hla htw
-    ⟨hol, Or.inl hthree, fun _ => hnor⟩ ?_ (fun _ => ⟨_, rfl, hthreshold'⟩) ?_
+    ⟨hol, hlossOk.elim Or.inl (fun h => Or.inr (Or.inl h)), fun _ => hnor⟩ ?_
+    (fun _ => ⟨_, rfl, hthreshold'⟩) ?_
   · intro v hv
     cases hv
-    refine ⟨⟨pc, hprevCong, hthreshold', ?_⟩, ?_⟩
-    · exact hwindow1.imp (fun h => h.trans (hcw.trans_eq hpcw.symm))
-        (fun h => by simpa only [hmss1] using h)
-    · simpa only [hsmss] using hmss
+    refine ⟨⟨pc, hprevCong, ?_⟩, ?_⟩
+    · simp only [hfr', ↓reduceIte]
+      exact ⟨hthrLimited, hpostFast⟩
+    · have hcapEq : smssCap (tcpLocalConfigOf rb key) net inc.agreed
+          ((entries inc.log ++ Entry.received x m ::
+            TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))) ++
+            [Entry.lossDetected x.t (UInt32.ofNat c.send.una.val)]) =
+          smssCap (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log ++ [Entry.received x m]) := by
+        rw [smssCap_snoc_lossDetected]
+        cases optUrg with
+        | none => rfl
+        | some n =>
+          rw [show entries inc.log ++ Entry.received x m ::
+              TcpLayerTopDataProcBurst.optEntry (some n) (fun n => Entry.report x.t (.urgent n)) =
+              (entries inc.log ++ [Entry.received x m]) ++ [Entry.report x.t (.urgent n)] by simp,
+            smssCap_snoc_report]
+      have hcnLoss : congestionNow ((entries inc.log ++ Entry.received x m ::
+            TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))) ++
+            [Entry.lossDetected x.t (UInt32.ofNat c.send.una.val)]) =
+          congestionNow (entries inc.log ++ Entry.received x m ::
+            TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))) := by
+        unfold congestionNow; simp
+      refine ⟨?_, fun pc' hpc' => Or.inl ?_⟩
+      · show after.congestion.mss.val ≤ _
+        rw [hcapEq, hsmss]; exact hsmssCap
+      · rw [hcnLoss, hprevCong] at hpc'
+        obtain rfl := Option.some.inj hpc'
+        show after.congestion.mss.val ≤ pc.smss
+        rw [hpsm]
+        exact Nat.le_of_eq (congrArg (·.val) hsmss)
   · dsimp only
     intro hp
     rcases hp with hactive | ⟨_, prev, hprev_eq, hstart, _⟩
     · simp [hpnone] at hactive
     have hcap : PrevLossCap before = true := by
-      simpa only [PrevLossCap, hbefore_una, hbefore_send] using hprev prev hprev_eq hstart
+      simpa only [PrevLossCap, hbefore_una, hbps, hbpe] using hprev prev hprev_eq hstart
     obtain ⟨hcw1, hss1, hlim⟩ := hout.2.2.2.2 hdup hguard hcap
+    have hbcw : before.incarnation.congestion.cwnd.val = before.congestion.cwnd.val := rfl
+    have hbss : before.incarnation.congestion.ssthresh.val = before.congestion.ssthresh.val := rfl
     refine ⟨_, pc, rfl, hprevCong, ?_, ?_, ?_, hthreshold'⟩
     · rw [hpcw]
       change after.congestion.cwnd.val < c.congestion.cwnd.val ∨
@@ -1380,7 +1559,7 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
         c.congestion.ssthresh.val ≤ 2 * after.congestion.mss.val
       omega
     · rw [hctxAlg, hpcw]
-      cases hAlg : isCubic before.cc.algorithm
+      cases hAlg : isCubic before.settings.algorithm
       · simp only [hAlg, Bool.false_eq_true, ↓reduceIte] at hlim ⊢
         exact hlim.trans (max_le_max_right _ (Nat.div_le_div_right hcw))
       · simpa only [hAlg, ↓reduceIte] using hlim
