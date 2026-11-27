@@ -2737,7 +2737,7 @@ theorem r3_c6_negative_unfrag600_rejected :
       unfold Whole.key4 kOutHP; rw [hs, hd, ht]
     rw [hnot6] at hle
     simp only [Bool.false_eq_true, ↓reduceIte, echoRepFrame600, pmtu576State, initState, State.cfg6,
-      HostConfig.withLinkMtu6, hkey600, hlimOut, hlen600] at hle
+      HostConfig.withLinkMtu6, Option.getD_none, hkey600, hlimOut, hlen600] at hle
     omega
 
 /-! ## R3-C8: `Step.icmp6` discards invalid (`MTU < 1280`) / spoofed Packet Too Big -/

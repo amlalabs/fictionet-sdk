@@ -1002,7 +1002,7 @@ theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           q'.sent4 = q.sent4 ∧
           q'.errors6 = q.errors6) ∨
        (a = .Done ∧ h'.limit.last = s.host.limit.last ∧ v4Protocol (wire p.val) = 1 ∧
-         q.owed.dropWhile (IpLayerFrontFitting.outgrown (hostOf c e4 e6 g4 g6) q.paths) ≠ [] ∧
+         q.owed.dropWhile (IpLayerFrontFitting.outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths) ≠ [] ∧
          IpInv mem c e4 e6 g4 g6 { s with host := h' } q0 ∧
          (ds = [] → h' = s.host))) := by
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4

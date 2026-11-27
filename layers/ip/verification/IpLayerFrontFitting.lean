@@ -99,14 +99,14 @@ private def v6Cfg : Ipv6Config := ⟨fun _ => false, fun _ => true, fun _ => 0�
 its path allows (`Whole.Step.outTooBig` drops it). -/
 def outgrown (hc : HostConfig) (paths : HostPaths) (f : StackBoundary.Frame) : Bool :=
   decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) &&
-    decide (paths.sendLimit hc (Whole.key6 f.bytes) < f.bytes.length)
+    decide (min hc.mtu6 (paths.sendLimit hc (Whole.key6 f.bytes)) < f.bytes.length)
 
 /-- A frame that is not outgrown fits its path when it is IPv6 (what `emit`
 needs to send it). -/
 theorem fits_of_not_outgrown {hc : HostConfig} {paths : HostPaths} {f : StackBoundary.Frame}
     (h : outgrown hc paths f = false) :
     decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = true →
-      f.bytes.length ≤ paths.sendLimit hc (Whole.key6 f.bytes) := by
+      f.bytes.length ≤ min hc.mtu6 (paths.sendLimit hc (Whole.key6 f.bytes)) := by
   intro h6
   unfold outgrown at h
   rw [h6, Bool.true_and, decide_eq_false_iff_not] at h
@@ -147,8 +147,8 @@ structure Fitted {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (i' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (q' : Whole.State)
     (drops : List StackBoundary.Frame) : Prop where
   owedEq : q.owed = drops ++ q'.owed
-  rest : q'.owed = q.owed.dropWhile (outgrown (hostOf c e4 e6 g4 g6) q.paths)
-  dropsOutgrown : ∀ f ∈ drops, outgrown (hostOf c e4 e6 g4 g6) q.paths f = true
+  rest : q'.owed = q.owed.dropWhile (outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths)
+  dropsOutgrown : ∀ f ∈ drops, outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths f = true
   stateEq : q' = { q with owed := q'.owed }
   runs : Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
     (drops.map (Whole.Ev.outTooBig t)) q'
@@ -158,7 +158,8 @@ structure Fitted {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   same : drops = [] → i' = s.host.icmp
   fits : ∀ f rest, q'.owed = f :: rest →
     decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = true →
-      f.bytes.length ≤ q'.paths.sendLimit (hostOf c e4 e6 g4 g6) (Whole.key6 f.bytes)
+      f.bytes.length ≤ min (q'.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
+        (q'.paths.sendLimit (q'.cfg6 (hostOf c e4 e6 g4 g6)) (Whole.key6 f.bytes))
 
 /-- Nothing dropped, when the head of the ring (if any) is not outgrown;
 `Icmp.front` answers about the ring as it is. -/
@@ -167,7 +168,7 @@ private theorem fitted_front {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (t : Nat)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
-    (hfit : ∀ f rest, q.owed = f :: rest → outgrown (hostOf c e4 e6 g4 g6) q.paths f = false) :
+    (hfit : ∀ f rest, q.owed = f :: rest → outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths f = false) :
     ∃ o, icmp.Icmp.front mem s.host.icmp = ok o ∧ Fitted mem c e4 e6 g4 g6 s q t s.host.icmp q [] := by
   obtain ⟨o, hfront, _, _⟩ := front_spec mem s.host.icmp q.owed hinv.owed
   refine ⟨o, hfront,
@@ -239,16 +240,18 @@ theorem front_fitting_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         show _ = (⟨true, source6 f.bytes, destination6 f.bytes, trafficClass6 f.bytes⟩ : PathKey)
         rw [IpLayerV6.destination6_eq f.bytes h40, ← hdst]
       rw [hkey] at hrv
-      have hlim_le : q.paths.sendLimit (hostOf c e4 e6 g4 g6) (Whole.key6 f.bytes) ≤ c.mtu.val :=
-        (sendLimit6_bounds (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6) hinv.paths rfl).2
-      have hrmin : r.val + 40 = q.paths.sendLimit (hostOf c e4 e6 g4 g6) (Whole.key6 f.bytes) := by
-        rw [hrv]; omega
+      let cfg := q.cfg6 (hostOf c e4 e6 g4 g6)
+      let limit := min cfg.mtu6 (q.paths.sendLimit cfg (Whole.key6 f.bytes))
+      have hrmin : r.val + 40 = min 65575 limit := hrv
+      have frameWithin : f.bytes.length ≤ 65535 :=
+        ((hinv.owedOk f (by rw [hq]; exact List.mem_cons_self)).1).trans hinv.cfgOk.2.1
       have hcast : (UScalar.cast .Usize r : Usize).val = r.val := U32.cast_Usize_val_eq r
       obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (Usize.add_spec (x := UScalar.cast .Usize r) (y := 40#usize)
         (by
           rw [hcast, show (40#usize : Usize).val = 40 from rfl]
-          have := hinv.icmpSize.2; have := hinv.icmpSize.1
-          exact le_usize_max _ (by omega)))
+          have bounded : (65575#usize : Usize).val ≤ Usize.max := by scalar_tac
+          change 65575 ≤ Usize.max at bounded
+          omega))
       have hi3_val : i3.val = r.val + 40 := by rw [hi3v, hcast]; rfl
       have hbody : icmp.Icmp.front_fitting_loop mem s.host.icmp s.host.pmtu6 s.host.payload_max.2 =
           (if Slice.len first <= i3 then do
@@ -260,8 +263,7 @@ theorem front_fitting_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
              icmp.Icmp.front_fitting_loop mem self1 s.host.pmtu6 s.host.payload_max.2) := by
         rw [icmp.Icmp.front_fitting_loop]
         simp only [hpos, ↓reduceIte, hfirst, bind_ok, hfix_ok, hr', lift, hi3, decide_eq_true_eq]
-      have hfits_iff : Slice.len first <= i3 ↔
-          f.bytes.length ≤ q.paths.sendLimit (hostOf c e4 e6 g4 g6) (Whole.key6 f.bytes) := by
+      have hfits_iff : Slice.len first <= i3 ↔ f.bytes.length ≤ limit := by
         have hsl : (Slice.len first).val = f.bytes.length := by rw [Slice.len_val]; exact hfl
         constructor
         · intro h; have : (Slice.len first).val ≤ i3.val := h; omega
@@ -274,9 +276,9 @@ theorem front_fitting_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             have := hfits_iff.mp hfit; omega)
         refine ⟨o, s.host.icmp, q, [], ?_, hft⟩
         rw [hbody]; simp only [hfit, ↓reduceIte, hfront, bind_ok]
-      · have hgt : q.paths.sendLimit (hostOf c e4 e6 g4 g6) (Whole.key6 f.bytes) < f.bytes.length := by
+      · have hgt : limit < f.bytes.length := by
           have := mt hfits_iff.mpr hfit; omega
-        have hout : outgrown (hostOf c e4 e6 g4 g6) q.paths f = true := by
+        have hout : outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths f = true := by
           unfold outgrown; rw [his6, Bool.true_and, decide_eq_true_eq]; exact hgt
         obtain ⟨q_icmp, hpop, howes', hcnt, hsz⟩ := pop_spec mem s.host.icmp f rest howes
         let s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb := { s with host := { s.host with icmp := q_icmp } }
@@ -305,7 +307,9 @@ theorem front_fitting_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             simp only [List.length_cons] at h2; omega
           exact
             { owedEq := by rw [hq, List.cons_append, ← hft.owedEq]
-              rest := by rw [hft.rest, hq, List.dropWhile_cons_of_pos hout]
+              rest := by
+                rw [hft.rest, hq, List.dropWhile_cons_of_pos hout]
+                rfl
               dropsOutgrown := by
                 intro x hx
                 rcases List.mem_cons.mp hx with rfl | hx
