@@ -1,0 +1,1733 @@
+//! One run of a [`Scenario`]: the stack under test and its peer (another
+//! stack in-process, on a simulated clock, or Linux in the guest, in real
+//! time) joined by a link that applies the scenario's chaos, outages, MTU
+//! and SYN option stripping, with the network's forged segments, ICMP
+//! errors and crafted UDP datagrams injected on time. Every application of
+//! the stack under test runs its script; the peer's run their modes.
+
+use std::collections::HashMap;
+use std::net::{IpAddr, SocketAddr};
+use std::time::{Duration, Instant};
+
+use fictionet_difftest_guest::{GUEST_MAC, fill, mismatch};
+
+use super::frames::{self, Piece, Seg};
+use super::plan::{
+    Act, Chaos, Conn, Event as NetEvent, Forge, Icmp, Net, Open, Rng, Scenario, Strip, Udp, When,
+};
+use crate::app::{App, Mode, Report, Role, Spec};
+use crate::link::Direction;
+use crate::monitor::{Event, Monitor, Violation};
+use crate::run::parse_report;
+use crate::scenarios::{SUBJECT_MAC, peer_ip, subject_ip};
+use crate::stack::{Stack, TcpSetting, TcpState};
+use crate::vm::Vm;
+use crate::wire::{self, Packet, Transport, flag};
+
+/// The address the network's routers send ICMP errors from.
+#[must_use]
+pub fn router_ip(v6: bool) -> IpAddr {
+    if v6 {
+        "fd00::fe".parse().unwrap_or(IpAddr::from([0u8; 16]))
+    } else {
+        IpAddr::from([10, 0, 0, 254])
+    }
+}
+
+/// The port the network's crafted UDP datagrams come from.
+pub const UDP_SOURCE_PORT: u16 = 9;
+
+/// The port of UDP item `i` of a scenario.
+#[must_use]
+pub fn udp_port(scenario: &Scenario, i: usize) -> u16 {
+    let base = scenario.conns.first().map_or(40_000, |c| c.subject_port);
+    base.wrapping_add(200 + i as u16)
+}
+
+/// The stream the stack under test sends on `conn` (the guest's source
+/// and trickle modes read `seed + 1000` back).
+#[must_use]
+pub const fn subject_send_seed(conn: &Conn, linux: bool) -> u64 {
+    match conn.peer.mode {
+        Mode::Source(_) | Mode::Trickle(..) if linux => conn.seed + 1000,
+        _ => conn.seed,
+    }
+}
+
+/// The stream the stack under test must read on `conn`, if the peer sends.
+#[must_use]
+pub const fn subject_recv_seed(conn: &Conn, linux: bool) -> Option<u64> {
+    match conn.peer.mode {
+        Mode::Source(_) | Mode::Trickle(..) => Some(conn.seed),
+        Mode::Duplex(_) => Some(conn.seed ^ 1),
+        Mode::Echo => Some(subject_send_seed(conn, linux)),
+        _ => None,
+    }
+}
+
+/// What the stack under test's application on one connection did and saw.
+#[derive(Debug, Clone, Default)]
+pub struct SubjectSide {
+    /// Its socket, once opened.
+    pub socket: Option<usize>,
+    /// The error its OPEN gave.
+    pub open_error: Option<String>,
+    /// States and when each was entered.
+    pub states: Vec<(i64, TcpState)>,
+    /// Octets the stack took to send.
+    pub tx: u64,
+    /// Octets the script asked to send.
+    pub want: u64,
+    /// Octets read.
+    pub rx: u64,
+    /// The first octet read that was not the stream's.
+    pub bad: Option<u64>,
+    /// Whether the peer's FIN was read.
+    pub fin: bool,
+    /// The state CLOSE was called in.
+    pub closed_in: Option<TcpState>,
+    /// Whether that CLOSE was a script action (not the close at the end).
+    pub script_close: bool,
+    /// The state ABORT was called in.
+    pub aborted_in: Option<TcpState>,
+    /// Settings the stack does not have per socket.
+    pub unsupported: Vec<TcpSetting>,
+    /// When the connection was over for this side.
+    pub done_at: Option<i64>,
+    pause_until: i64,
+    chunk: usize,
+    fired: Vec<bool>,
+    scheduled: Vec<(i64, usize)>,
+}
+
+impl SubjectSide {
+    /// The last state.
+    #[must_use]
+    pub fn state(&self) -> Option<TcpState> {
+        self.states.last().map(|(_, s)| *s)
+    }
+
+    /// Whether it ever was in `state`.
+    #[must_use]
+    pub fn entered(&self, state: TcpState) -> bool {
+        self.states.iter().any(|(_, s)| *s == state)
+    }
+
+    /// Whether the connection was ever synchronized on this side.
+    #[must_use]
+    pub fn synchronized(&self) -> bool {
+        self.states.iter().any(|(_, s)| {
+            !matches!(
+                s,
+                TcpState::Closed | TcpState::Listen | TcpState::SynSent | TcpState::SynReceived
+            )
+        })
+    }
+}
+
+/// An injection the network made, and what the wire showed at the time.
+#[derive(Debug, Clone)]
+pub struct Injected {
+    /// When.
+    pub at: i64,
+    /// What.
+    pub net: Net,
+    /// Whether the receiver had sent an ACK without SYN on the connection
+    /// by then (it had entered a synchronized state).
+    pub receiver_synchronized: bool,
+    /// The flags of a replayed segment.
+    pub replay_flags: Option<u8>,
+    /// Whether the forged sequence number lay inside the receiver's last
+    /// advertised window (RSTs and SYNs).
+    pub in_window: bool,
+}
+
+/// What a UDP item gave.
+#[derive(Debug, Clone, Default)]
+pub struct UdpSide {
+    /// The datagram's octets as sent (after any checksum fix-up).
+    pub payload: Vec<u8>,
+    /// Other octets an overlapping fragment could leave in it.
+    pub alternative: Option<Vec<u8>>,
+    /// Datagrams the receiver's socket got.
+    pub got: Vec<Vec<u8>>,
+    /// Linux: datagrams its socket counted (the guest reports a count).
+    pub linux_count: Option<u64>,
+    /// The sender's refusal.
+    pub refused: Option<String>,
+    /// Whether the stack under test sent an ICMP port unreachable about it.
+    pub port_unreachable: bool,
+}
+
+/// What a run gave.
+#[derive(Debug, Default)]
+pub struct Outcome {
+    /// Per connection: the stack under test's side.
+    pub subject: Vec<SubjectSide>,
+    /// Per connection: the peer application's report.
+    pub peer: Vec<Option<Report>>,
+    /// Per connection: the peer's start error.
+    pub peer_error: Vec<Option<String>>,
+    /// Per connection: whether the peer's connection is over.
+    pub peer_ended: Vec<bool>,
+    /// Per UDP item.
+    pub udp: Vec<UdpSide>,
+    /// The injections made.
+    pub injected: Vec<Injected>,
+    /// Every frame sent and delivered.
+    pub events: Vec<Event>,
+    /// Lines for injected frames (for the printed trace).
+    pub injected_lines: Vec<(i64, String)>,
+    /// Rules frames broke.
+    pub violations: Vec<Violation>,
+    /// Retransmission series of the stack under test whose gaps did not grow.
+    pub flat_backoff: Vec<(u32, Vec<i64>)>,
+    /// Whether the stack under test busy-polled.
+    pub busy_poll: bool,
+    /// When it started to (the first of the run of spins).
+    pub busy_poll_at: Option<i64>,
+    /// Whether the limit came first.
+    pub timed_out: bool,
+    /// Scenario time at the end (µs).
+    pub elapsed: i64,
+    /// MTU changes, by time.
+    pub mtu_changes: Vec<(i64, u16)>,
+    /// Outages (start, end).
+    pub outages: Vec<(i64, i64)>,
+    /// Whether the peer runs in real time (Linux).
+    pub real_time: bool,
+}
+
+/// The other end.
+pub trait Peer {
+    /// Its name in the table.
+    fn name(&self) -> String;
+    /// Before the clock starts: sockets that must be listening first.
+    ///
+    /// # Errors
+    ///
+    /// The peer could not be prepared.
+    fn prepare(&mut self, scenario: &Scenario) -> Result<(), String>;
+    /// Starts the peer's side of `conn` (an active open).
+    ///
+    /// # Errors
+    ///
+    /// The peer refused.
+    fn connect(&mut self, index: usize, conn: &Conn, scenario: &Scenario) -> Result<(), String>;
+    /// Gives the peer a frame.
+    fn deliver(&mut self, frame: &[u8]);
+    /// Runs the peer at `now`.
+    fn advance(&mut self, now: i64, out: &mut Vec<Vec<u8>>);
+    /// When it next needs to run (simulated peers).
+    fn wake_at(&mut self, now: i64) -> Option<i64>;
+    /// The report of `conn`'s application, once done.
+    fn report(&mut self, index: usize) -> Option<Report>;
+    /// Whether the peer is done with `conn` (reported, or never connected).
+    fn ended(&mut self, index: usize, subject_synchronized: bool) -> bool;
+    /// UDP datagrams its socket of item `i` got.
+    fn udp_got(&mut self, index: usize) -> (Vec<Vec<u8>>, Option<u64>);
+    /// Whether the peer's UDP items are all answered.
+    fn udp_done(&mut self) -> bool;
+    /// Real time: waits for a frame up to `wait`.
+    fn wait(&mut self, wait: Duration);
+    /// Whether it runs in real time.
+    fn real_time(&self) -> bool;
+}
+
+/// An in-process stack as the peer.
+pub struct SimPeer {
+    stack: Box<dyn Stack>,
+    apps: Vec<Option<App>>,
+    udp: HashMap<usize, usize>,
+    got: HashMap<usize, Vec<Vec<u8>>>,
+}
+
+impl SimPeer {
+    /// A peer on `stack`.
+    #[must_use]
+    pub fn new(stack: Box<dyn Stack>) -> Self {
+        Self {
+            stack,
+            apps: Vec::new(),
+            udp: HashMap::new(),
+            got: HashMap::new(),
+        }
+    }
+}
+
+fn spec(conn: &Conn, role: Role) -> Spec {
+    Spec {
+        role,
+        mode: conn.peer.mode,
+        seed: conn.seed,
+        tcp: conn.peer.tcp,
+        close_rst: conn.peer.close_rst,
+    }
+}
+
+impl Peer for SimPeer {
+    fn name(&self) -> String {
+        match self.stack.name() {
+            "fictionet" => "ours".into(),
+            "smoltcp" => "smol".into(),
+            other => other.into(),
+        }
+    }
+
+    fn prepare(&mut self, scenario: &Scenario) -> Result<(), String> {
+        self.apps = (0..scenario.conns.len()).map(|_| None).collect();
+        for (i, c) in scenario.conns.iter().enumerate() {
+            if c.open == Open::SubjectConnects {
+                let app = App::start(self.stack.as_mut(), spec(c, Role::Listen(c.peer_port)));
+                if let Some(e) = &app.open_error {
+                    return Err(format!("conn {i} listen: {e}"));
+                }
+                self.apps[i] = Some(app);
+            }
+        }
+        for (i, u) in scenario.udp.iter().enumerate() {
+            if let Udp::Outbound { open: true, .. } = u.udp {
+                let socket = self.stack.udp_socket(udp_port(scenario, i));
+                self.udp.insert(i, socket);
+            }
+        }
+        Ok(())
+    }
+
+    fn connect(&mut self, index: usize, conn: &Conn, _: &Scenario) -> Result<(), String> {
+        let remote = SocketAddr::new(subject_ip(conn.v6), conn.subject_port);
+        let app = App::start(
+            self.stack.as_mut(),
+            spec(conn, Role::Connect(remote, conn.peer_port)),
+        );
+        let error = app.open_error.clone();
+        self.apps[index] = Some(app);
+        error.map_or(Ok(()), Err)
+    }
+
+    fn deliver(&mut self, frame: &[u8]) {
+        self.stack.receive(frame.to_vec());
+    }
+
+    fn advance(&mut self, now: i64, out: &mut Vec<Vec<u8>>) {
+        self.stack.poll(now, out);
+        for app in self.apps.iter_mut().flatten() {
+            app.step(self.stack.as_mut(), now);
+        }
+        for (item, socket) in &self.udp {
+            while let Some((d, _)) = self.stack.udp_recv(*socket) {
+                self.got.entry(*item).or_default().push(d);
+            }
+        }
+        self.stack.poll(now, out);
+    }
+
+    fn wake_at(&mut self, now: i64) -> Option<i64> {
+        self.stack.poll_at(now)
+    }
+
+    fn report(&mut self, index: usize) -> Option<Report> {
+        self.apps
+            .get(index)?
+            .as_ref()
+            .and_then(|a| a.report().cloned())
+    }
+
+    fn ended(&mut self, index: usize, _: bool) -> bool {
+        let Some(Some(app)) = self.apps.get(index) else {
+            return true;
+        };
+        let state = self.stack.tcp_state(app.socket());
+        if app.report().is_some() {
+            return matches!(state, TcpState::Closed | TcpState::TimeWait);
+        }
+        // Never connected: still listening, or back to CLOSED from SYN-SENT
+        // or SYN-RECEIVED without ever being synchronized.
+        app.progress() == (0, 0) && matches!(state, TcpState::Listen | TcpState::Closed)
+    }
+
+    fn udp_got(&mut self, index: usize) -> (Vec<Vec<u8>>, Option<u64>) {
+        (self.got.get(&index).cloned().unwrap_or_default(), None)
+    }
+
+    fn udp_done(&mut self) -> bool {
+        true
+    }
+
+    fn wait(&mut self, _: Duration) {}
+
+    fn real_time(&self) -> bool {
+        false
+    }
+}
+
+/// The Linux guest as the peer.
+pub struct LinuxPeer<'a> {
+    vm: &'a mut Vm,
+    ids: Vec<Option<u64>>,
+    reports: Vec<Option<Report>>,
+    udp_ids: HashMap<usize, u64>,
+    udp_reports: HashMap<usize, Report>,
+    inbox: Vec<Vec<u8>>,
+    timeout_ms: u64,
+}
+
+impl<'a> LinuxPeer<'a> {
+    /// The guest `vm` as the peer.
+    pub fn new(vm: &'a mut Vm) -> Self {
+        vm.flush_frames();
+        Self {
+            vm,
+            ids: Vec::new(),
+            reports: Vec::new(),
+            udp_ids: HashMap::new(),
+            udp_reports: HashMap::new(),
+            inbox: Vec::new(),
+            timeout_ms: 10_000,
+        }
+    }
+
+    fn command(&self, conn: &Conn, role: Role) -> String {
+        crate::run::guest_command(
+            &crate::run::PeerSpec {
+                role,
+                mode: conn.peer.mode,
+                seed: conn.seed,
+                tcp: conn.peer.tcp,
+                mss: conn.peer.mss,
+                keepalive: None,
+                close_rst: conn.peer.close_rst,
+                sysctls: Vec::new(),
+            },
+            self.timeout_ms,
+        )
+    }
+
+    fn ready(&mut self, id: u64, what: &str) -> Result<(), String> {
+        let start = Instant::now();
+        while !self.vm.ready(id) {
+            if let Some(answer) = self.vm.done(id) {
+                return Err(format!("{what}: {answer}"));
+            }
+            if start.elapsed() > Duration::from_secs(5) {
+                return Err(format!("{what}: no answer"));
+            }
+            std::thread::sleep(Duration::from_micros(200));
+        }
+        Ok(())
+    }
+}
+
+impl Peer for LinuxPeer<'_> {
+    fn name(&self) -> String {
+        "linux".into()
+    }
+
+    fn prepare(&mut self, scenario: &Scenario) -> Result<(), String> {
+        self.timeout_ms = (scenario.limit / 1000) as u64;
+        let timestamps = scenario
+            .conns
+            .first()
+            .is_some_and(|c| c.peer.tcp.timestamps);
+        let sysctls: [(&str, String); 14] = [
+            ("net/ipv4/tcp_timestamps", u8::from(timestamps).to_string()),
+            ("net/ipv4/tcp_sack", "1".into()),
+            ("net/ipv4/tcp_window_scaling", "1".into()),
+            ("net/ipv4/tcp_syn_retries", "6".into()),
+            ("net/ipv4/tcp_synack_retries", "5".into()),
+            ("net/ipv4/tcp_retries2", "15".into()),
+            ("net/ipv4/tcp_ecn", "2".into()),
+            ("net/ipv4/tcp_no_metrics_save", "1".into()),
+            ("net/ipv4/route/mtu_expires", "1".into()),
+            ("net/ipv4/route/flush", "1".into()),
+            ("net/ipv6/route/mtu_expires", "1".into()),
+            ("net/ipv6/route/flush", "1".into()),
+            ("net/ipv4/icmp_ratelimit", "0".into()),
+            ("net/ipv6/icmp/ratelimit", "0".into()),
+        ];
+        for (key, value) in sysctls {
+            self.vm
+                .run(
+                    &format!("sysctl key={key} value={value}"),
+                    Duration::from_secs(5),
+                )
+                .ok_or("sysctl: no answer")?;
+        }
+        self.ids = vec![None; scenario.conns.len()];
+        self.reports = vec![None; scenario.conns.len()];
+        for (i, c) in scenario.conns.iter().enumerate() {
+            if c.open == Open::SubjectConnects {
+                let id = self.vm.command(&self.command(c, Role::Listen(c.peer_port)));
+                self.ids[i] = Some(id);
+                self.ready(id, "listen")?;
+            }
+        }
+        for (i, u) in scenario.udp.iter().enumerate() {
+            let (v6, size, seed) = match u.udp {
+                Udp::Outbound {
+                    v6,
+                    size,
+                    open: true,
+                } => (v6, size, udp_seed(scenario, i)),
+                Udp::Inbound {
+                    v6,
+                    size,
+                    open: true,
+                    ..
+                } => (v6, size, udp_seed(scenario, i)),
+                _ => continue,
+            };
+            let id = self.vm.command(&format!(
+                "udp recv port={} size={size} seed={seed} count=2 timeout_ms={} v6={}",
+                udp_port(scenario, i),
+                self.timeout_ms.min(8000),
+                u8::from(v6)
+            ));
+            self.ready(id, "udp recv")?;
+            self.udp_ids.insert(i, id);
+        }
+        Ok(())
+    }
+
+    fn connect(&mut self, index: usize, conn: &Conn, _: &Scenario) -> Result<(), String> {
+        let remote = SocketAddr::new(subject_ip(conn.v6), conn.subject_port);
+        let id = self
+            .vm
+            .command(&self.command(conn, Role::Connect(remote, conn.peer_port)));
+        self.ids[index] = Some(id);
+        Ok(())
+    }
+
+    fn deliver(&mut self, frame: &[u8]) {
+        self.vm.send_frame(frame);
+    }
+
+    fn advance(&mut self, _: i64, out: &mut Vec<Vec<u8>>) {
+        out.append(&mut self.inbox);
+        while let Some(frame) = self.vm.recv_frame(Duration::from_micros(1)) {
+            out.push(frame);
+        }
+        for (i, id) in self.ids.iter().enumerate() {
+            if self.reports[i].is_none()
+                && let Some(id) = id
+                && let Some(answer) = self.vm.done(*id)
+            {
+                self.reports[i] = Some(parse_report(&answer));
+            }
+        }
+        for (i, id) in &self.udp_ids {
+            if !self.udp_reports.contains_key(i)
+                && let Some(answer) = self.vm.done(*id)
+            {
+                self.udp_reports.insert(*i, parse_report(&answer));
+            }
+        }
+    }
+
+    fn wake_at(&mut self, _: i64) -> Option<i64> {
+        None
+    }
+
+    fn report(&mut self, index: usize) -> Option<Report> {
+        self.reports.get(index).cloned().flatten()
+    }
+
+    fn ended(&mut self, index: usize, subject_synchronized: bool) -> bool {
+        self.ids.get(index).is_none_or(Option::is_none)
+            || self.reports.get(index).is_some_and(Option::is_some)
+            || !subject_synchronized
+    }
+
+    fn udp_got(&mut self, index: usize) -> (Vec<Vec<u8>>, Option<u64>) {
+        (
+            Vec::new(),
+            self.udp_reports.get(&index).map(|r| r.rx).or_else(|| {
+                // No socket on the port: nothing could be delivered.
+                (!self.udp_ids.contains_key(&index)).then_some(0)
+            }),
+        )
+    }
+
+    fn udp_done(&mut self) -> bool {
+        self.udp_ids
+            .keys()
+            .all(|i| self.udp_reports.contains_key(i))
+    }
+
+    fn wait(&mut self, wait: Duration) {
+        if let Some(frame) = self.vm.recv_frame(wait) {
+            self.inbox.push(frame);
+        }
+    }
+
+    fn real_time(&self) -> bool {
+        true
+    }
+}
+
+/// The seed of UDP item `i`'s payload.
+#[must_use]
+pub const fn udp_seed(scenario: &Scenario, i: usize) -> u64 {
+    scenario.seed.wrapping_mul(31).wrapping_add(i as u64) % 1_000_000 + 7
+}
+
+struct Flight {
+    due: i64,
+    order: u64,
+    frame: Vec<u8>,
+}
+
+/// The link with the scenario's impairments.
+struct Link {
+    chaos: Chaos,
+    rng: Rng,
+    order: u64,
+    queues: [Vec<Flight>; 2],
+    outages: Vec<(i64, i64, Option<Direction>)>,
+    mtu: usize,
+    strips: Vec<(u16, u16, Direction, Strip)>,
+    /// ICMP errors the link's router owes: (direction, frame).
+    owed: Vec<(Direction, Vec<u8>)>,
+}
+
+const fn index(d: Direction) -> usize {
+    match d {
+        Direction::Out => 0,
+        Direction::In => 1,
+    }
+}
+
+const fn other(d: Direction) -> Direction {
+    match d {
+        Direction::Out => Direction::In,
+        Direction::In => Direction::Out,
+    }
+}
+
+/// Writes NOPs over the options `strip` names in a SYN's TCP header.
+fn strip_options(frame: &mut [u8], strip: Strip) -> bool {
+    let Some(v) = frames::view(frames::ip_of(frame)) else {
+        return false;
+    };
+    let at = frames::ETH + v.header;
+    if frame.len() < at + 20 {
+        return false;
+    }
+    let data_off = usize::from(frame[at + 12] >> 4) * 4;
+    let end = (at + data_off).min(frame.len());
+    let mut i = at + 20;
+    let mut changed = false;
+    while i < end {
+        match frame[i] {
+            0 => break,
+            1 => i += 1,
+            kind => {
+                let Some(&len) = frame.get(i + 1) else { break };
+                let len = usize::from(len).max(2);
+                let hit = (kind == 8 && strip.timestamps)
+                    || (kind == 3 && strip.wscale)
+                    || (kind == 4 && strip.sack);
+                if hit {
+                    for b in frame.iter_mut().skip(i).take(len.min(end - i)) {
+                        *b = 1;
+                    }
+                    changed = true;
+                }
+                i += len;
+            }
+        }
+    }
+    if changed {
+        // The TCP checksum again.
+        frame[at + 16] = 0;
+        frame[at + 17] = 0;
+        let tcp_len = frame.len() - at;
+        let check = !(wire::sum(wire::pseudo(v.src, v.dst, 6, tcp_len), &frame[at..]) as u16);
+        frame[at + 16..at + 18].copy_from_slice(&check.to_be_bytes());
+    }
+    changed
+}
+
+fn tcp_ports(frame: &[u8]) -> Option<(u16, u16, u8)> {
+    let v = frames::view(frames::ip_of(frame))?;
+    if v.protocol != 6 || v.fragment {
+        return None;
+    }
+    let t = frames::ETH + v.header;
+    let b = frame.get(t..t + 14)?;
+    Some((
+        u16::from_be_bytes([b[0], b[1]]),
+        u16::from_be_bytes([b[2], b[3]]),
+        b[13],
+    ))
+}
+
+impl Link {
+    fn chaotic(&self, now: i64, frame: &[u8]) -> bool {
+        // Only TCP and IP fragments of the stack's own: resolution, ICMP
+        // and UDP are spared, so what is judged there is the stack's.
+        now < self.chaos.until && tcp_ports(frame).is_some()
+    }
+
+    fn out_now(&self, now: i64, d: Direction) -> bool {
+        self.outages
+            .iter()
+            .any(|(s, e, w)| now >= *s && now < *e && w.is_none_or(|w| w == d))
+    }
+
+    fn enqueue(&mut self, d: Direction, due: i64, frame: Vec<u8>) {
+        self.order += 1;
+        self.queues[index(d)].push(Flight {
+            due,
+            order: self.order,
+            frame,
+        });
+    }
+
+    fn draw(&mut self, ppm: u32) -> bool {
+        ppm > 0 && self.rng.next() % 1_000_000 < u64::from(ppm)
+    }
+
+    /// Puts `frame` on the link going `d` at `now`; gives whether it was lost.
+    fn send(&mut self, d: Direction, now: i64, mut frame: Vec<u8>) -> bool {
+        // Only a SYN without ACK: its receiver then sees no offer, and its
+        // SYN,ACK offers nothing back (RFC 7323 2.2, 3.2; RFC 2018 2), so
+        // both ends agree the options are off.
+        if let Some((sport, dport, flags)) = tcp_ports(&frame)
+            && flags & (flag::SYN | flag::ACK) == flag::SYN
+        {
+            let strips: Vec<Strip> = self
+                .strips
+                .iter()
+                .filter(|(a, b, w, _)| *w == d && ((*a, *b) == (sport, dport)))
+                .map(|s| s.3)
+                .collect();
+            for s in strips {
+                strip_options(&mut frame, s);
+            }
+        }
+        if tcp_ports(&frame).is_some() && self.out_now(now, d) {
+            return true;
+        }
+        let packet = frames::ip_of(&frame);
+        if packet.len() > self.mtu
+            && let Some(v) = frames::view(packet)
+        {
+            if v.src.is_ipv4() && !v.df {
+                let macs = (frame[6..12].to_vec(), frame[..6].to_vec());
+                let mut src = [0u8; 6];
+                let mut dst = [0u8; 6];
+                src.copy_from_slice(&macs.0);
+                dst.copy_from_slice(&macs.1);
+                for piece in frames::refragment_v4(packet, self.mtu) {
+                    let f = frames::ethernet(src, dst, &piece);
+                    self.enqueue(d, now + self.chaos.delay_us, f);
+                }
+                return false;
+            }
+            let v6 = v.src.is_ipv6();
+            let (kind, rest) = if v6 {
+                ((2, 0), self.mtu as u32)
+            } else {
+                ((3, 4), self.mtu as u32)
+            };
+            let icmp = frames::icmp_error(router_ip(v6), v.src, kind, rest, packet);
+            let mut src = [0u8; 6];
+            let mut dst = [0u8; 6];
+            src.copy_from_slice(&frame[..6]);
+            dst.copy_from_slice(&frame[6..12]);
+            self.owed
+                .push((other(d), frames::ethernet(src, dst, &icmp)));
+            return true;
+        }
+        let chaotic = self.chaotic(now, &frame);
+        if chaotic && self.draw(self.chaos.loss_ppm) {
+            return true;
+        }
+        let mut due = now + self.chaos.delay_us;
+        if chaotic && self.chaos.jitter_us > 0 {
+            due += (self.rng.next() % (self.chaos.jitter_us as u64 + 1)) as i64;
+        }
+        if chaotic && self.draw(self.chaos.hold_ppm) {
+            due += self.chaos.hold_us;
+        }
+        if chaotic && self.draw(self.chaos.dup_ppm) {
+            self.enqueue(d, due + 1, frame.clone());
+        }
+        self.enqueue(d, due, frame);
+        false
+    }
+
+    fn due(&mut self, d: Direction, now: i64) -> Vec<Vec<u8>> {
+        let q = &mut self.queues[index(d)];
+        q.sort_by_key(|f| (f.due, f.order));
+        let n = q.iter().take_while(|f| f.due <= now).count();
+        q.drain(..n).map(|f| f.frame).collect()
+    }
+
+    fn next_due(&self) -> Option<i64> {
+        self.queues.iter().flatten().map(|f| f.due).min()
+    }
+}
+
+/// What the wire showed of one direction of a connection.
+#[derive(Debug, Clone, Default)]
+struct WireSide {
+    snd_max: Option<u32>,
+    last: Option<(u32, u32, u16)>,
+    synchronized: bool,
+    frames: Vec<Vec<u8>>,
+}
+
+fn wire_side(events: &[Event], d: Direction, sport: u16, dport: u16) -> WireSide {
+    let mut w = WireSide::default();
+    for e in events.iter().filter(|e| e.sent && e.direction == d) {
+        let Some(f) = wire::parse(&e.frame) else {
+            continue;
+        };
+        let Packet::Ip(ip) = f.packet else { continue };
+        let Transport::Tcp(t) = ip.transport else {
+            continue;
+        };
+        if (t.sport, t.dport) != (sport, dport) {
+            continue;
+        }
+        let end = t.seq.wrapping_add(t.len());
+        if w.snd_max.is_none_or(|m| (end.wrapping_sub(m) as i32) > 0) {
+            w.snd_max = Some(end);
+        }
+        if t.has(flag::ACK) && !t.has(flag::SYN) && !t.has(flag::RST) {
+            w.synchronized = true;
+        }
+        w.last = Some((t.seq, t.ack, t.window));
+        w.frames.push(e.frame.clone());
+    }
+    w
+}
+
+/// How long after its script ends an application waits for its connection
+/// to come up and its writes to be taken before it closes anyway.
+pub const FINISH_US: i64 = 60_000_000;
+
+/// The stack under test's applications.
+struct Apps<'s> {
+    scenario: &'s Scenario,
+    sides: Vec<SubjectSide>,
+    linux: bool,
+}
+
+impl Apps<'_> {
+    fn new(scenario: &Scenario, linux: bool) -> Apps<'_> {
+        Apps {
+            scenario,
+            sides: scenario
+                .conns
+                .iter()
+                .map(|c| SubjectSide {
+                    chunk: 65_536,
+                    fired: vec![false; c.actions.len()],
+                    ..SubjectSide::default()
+                })
+                .collect(),
+            linux,
+        }
+    }
+
+    fn act(&mut self, stack: &mut dyn Stack, i: usize, act: Act, now: i64) {
+        let side = &mut self.sides[i];
+        let Some(socket) = side.socket else { return };
+        let state = stack.tcp_state(socket);
+        match act {
+            Act::Send(n) => {
+                if side.closed_in.is_none() && side.aborted_in.is_none() {
+                    side.want += n;
+                }
+            }
+            Act::PauseRead(ms) => side.pause_until = now + (ms as i64) * 1000,
+            Act::ReadChunk(k) => side.chunk = k.max(1),
+            Act::Close => {
+                if side.closed_in.is_none() && side.aborted_in.is_none() {
+                    side.closed_in = Some(state);
+                    side.script_close = true;
+                    stack.tcp_close(socket);
+                }
+            }
+            Act::Abort => {
+                if side.aborted_in.is_none() {
+                    side.aborted_in = Some(state);
+                    stack.tcp_abort(socket);
+                }
+            }
+            Act::Set(s) => {
+                if !stack.tcp_set(socket, s) {
+                    side.unsupported.push(s);
+                }
+            }
+        }
+    }
+
+    fn open(&mut self, stack: &mut dyn Stack, i: usize) {
+        let conn = &self.scenario.conns[i];
+        let socket = stack.tcp_socket(&conn.tcp);
+        let result = match conn.open {
+            Open::SubjectListens => stack.tcp_listen(socket, conn.subject_port),
+            _ => stack.tcp_connect(
+                socket,
+                SocketAddr::new(peer_ip(conn.v6), conn.peer_port),
+                conn.subject_port,
+            ),
+        };
+        let side = &mut self.sides[i];
+        side.socket = Some(socket);
+        side.open_error = result.err();
+    }
+
+    fn write(&mut self, stack: &mut dyn Stack, i: usize) {
+        let seed = subject_send_seed(&self.scenario.conns[i], self.linux);
+        let side = &mut self.sides[i];
+        let Some(socket) = side.socket else { return };
+        if side.aborted_in.is_some() || side.closed_in.is_some() {
+            return;
+        }
+        let mut chunk = [0u8; 16_384];
+        while side.tx < side.want {
+            let n = (side.want - side.tx).min(chunk.len() as u64) as usize;
+            fill(seed, side.tx, &mut chunk[..n]);
+            let taken = stack.tcp_send(socket, &chunk[..n]);
+            if taken == 0 {
+                return;
+            }
+            side.tx += taken as u64;
+        }
+    }
+
+    fn read(&mut self, stack: &mut dyn Stack, i: usize, now: i64) {
+        let expect = subject_recv_seed(&self.scenario.conns[i], self.linux);
+        let finishing = now >= self.scenario.finish_at;
+        let side = &mut self.sides[i];
+        let Some(socket) = side.socket else { return };
+        if now < side.pause_until && !finishing {
+            return;
+        }
+        let mut buffer = vec![0u8; side.chunk.min(65_536)];
+        loop {
+            match stack.tcp_recv(socket, &mut buffer) {
+                crate::stack::Received::Data(n) => {
+                    if side.bad.is_none() {
+                        let at =
+                            expect.map_or(Some(0), |seed| mismatch(seed, side.rx, &buffer[..n]));
+                        if let Some(at) = at {
+                            side.bad = Some(side.rx + at as u64);
+                        }
+                    }
+                    side.rx += n as u64;
+                    if !finishing && side.chunk < 65_536 {
+                        return;
+                    }
+                }
+                crate::stack::Received::Finished => {
+                    side.fin = true;
+                    return;
+                }
+                crate::stack::Received::Nothing | crate::stack::Received::Invalid => return,
+            }
+        }
+    }
+
+    /// Runs every application at `now` (after a poll).
+    fn step(&mut self, stack: &mut dyn Stack, now: i64) {
+        let scripting = now < self.scenario.finish_at;
+        for i in 0..self.sides.len() {
+            let conn = &self.scenario.conns[i];
+            if self.sides[i].socket.is_none() {
+                if now >= conn.open_at {
+                    self.open(stack, i);
+                } else {
+                    continue;
+                }
+            }
+            let Some(socket) = self.sides[i].socket else {
+                continue;
+            };
+            let state = stack.tcp_state(socket);
+            if self.sides[i].state() != Some(state) {
+                self.sides[i].states.push((now, state));
+            }
+            if scripting {
+                for (k, a) in conn.actions.iter().enumerate() {
+                    if self.sides[i].fired[k] {
+                        continue;
+                    }
+                    match a.when {
+                        When::At(t) if now >= t => {
+                            self.sides[i].fired[k] = true;
+                            self.act(stack, i, a.act, now);
+                        }
+                        When::OnState(s, delay) => {
+                            if let Some((t, _)) =
+                                self.sides[i].states.iter().find(|(_, x)| *x == s).copied()
+                            {
+                                if now >= t + delay {
+                                    self.sides[i].fired[k] = true;
+                                    self.act(stack, i, a.act, now);
+                                } else if !self.sides[i].scheduled.iter().any(|(_, j)| *j == k) {
+                                    self.sides[i].scheduled.push((t + delay, k));
+                                }
+                            }
+                        }
+                        When::At(_) => {}
+                    }
+                }
+            }
+            self.write(stack, i);
+            self.read(stack, i, now);
+            let side = &mut self.sides[i];
+            if !scripting && side.closed_in.is_none() && side.aborted_in.is_none() {
+                // The end of the script closes once the connection is up
+                // (or over) and the writes are in, or after a minute.
+                let state = stack.tcp_state(socket);
+                let up = !matches!(
+                    state,
+                    TcpState::Listen | TcpState::SynSent | TcpState::SynReceived
+                );
+                let drained = side.tx >= side.want;
+                if (up && drained) || now >= self.scenario.finish_at + FINISH_US {
+                    side.closed_in = Some(stack.tcp_state(socket));
+                    stack.tcp_close(socket);
+                }
+            }
+            let state = stack.tcp_state(socket);
+            if side.state() != Some(state) {
+                side.states.push((now, state));
+            }
+            if side.done_at.is_none()
+                && !scripting
+                && (side.closed_in.is_some() || side.aborted_in.is_some())
+                && matches!(state, TcpState::Closed | TcpState::TimeWait)
+            {
+                side.done_at = Some(now);
+            }
+        }
+    }
+
+    fn next_wake(&self, now: i64) -> Option<i64> {
+        let mut t: Vec<i64> = Vec::new();
+        for (i, side) in self.sides.iter().enumerate() {
+            let conn = &self.scenario.conns[i];
+            if side.socket.is_none() {
+                t.push(conn.open_at);
+            }
+            if side.pause_until > now {
+                t.push(side.pause_until);
+            }
+            for (k, a) in conn.actions.iter().enumerate() {
+                if !side.fired[k]
+                    && let When::At(at) = a.when
+                {
+                    t.push(at);
+                }
+            }
+            t.extend(
+                side.scheduled
+                    .iter()
+                    .filter(|(_, k)| !side.fired[*k])
+                    .map(|(at, _)| *at),
+            );
+        }
+        t.push(self.scenario.finish_at);
+        t.push(self.scenario.finish_at + FINISH_US);
+        t.into_iter().filter(|x| *x > now).min()
+    }
+
+    fn done(&self) -> bool {
+        self.sides.iter().all(|s| s.done_at.is_some())
+    }
+}
+
+fn ip_frame_for(to_subject: bool, packet: &[u8]) -> Vec<u8> {
+    if to_subject {
+        frames::ethernet(GUEST_MAC, SUBJECT_MAC, packet)
+    } else {
+        frames::ethernet(SUBJECT_MAC, GUEST_MAC, packet)
+    }
+}
+
+/// The UDP datagram of item `i` cut into the frames the network sends, each
+/// with how long after the item's time it goes; also its payload and the
+/// payload an overlapping fragment could leave.
+fn udp_frames(
+    scenario: &Scenario,
+    i: usize,
+    to_subject: bool,
+) -> (Vec<(i64, Vec<u8>)>, Vec<u8>, Option<Vec<u8>>) {
+    let Udp::Inbound {
+        v6,
+        size,
+        checksum,
+        fragments: plan,
+        ..
+    } = scenario.udp[i].udp
+    else {
+        return (Vec::new(), Vec::new(), None);
+    };
+    let (src, dst) = if to_subject {
+        (peer_ip(v6), subject_ip(v6))
+    } else {
+        (subject_ip(v6), peer_ip(v6))
+    };
+    let mut payload = vec![0u8; size];
+    fill(udp_seed(scenario, i), 0, &mut payload);
+    let datagram = frames::udp(
+        (src, UDP_SOURCE_PORT),
+        (dst, udp_port(scenario, i)),
+        &payload,
+        checksum,
+    );
+    let payload = datagram[8..].to_vec();
+    let Some(plan) = plan else {
+        let packet = frames::ip_packet(src, dst, 17, &datagram, frames::Ip4::default());
+        return (vec![(0, ip_frame_for(to_subject, &packet))], payload, None);
+    };
+    let id = (scenario.seed as u32) ^ (i as u32).wrapping_mul(0x9e37);
+    let mut pieces = frames::cut(&datagram, plan.size);
+    let mut alternative = None;
+    if let Some((k, same)) = plan.overlap {
+        // An extra fragment from the middle of piece `k` (in 8-octet
+        // units) past its end into the next, or, for the last piece, from
+        // before it: it overlaps, and is never an exact copy of one piece.
+        let k = k.min(pieces.len() - 1);
+        let p = &pieces[k];
+        let total = datagram.len();
+        let half = (p.data.len() / 2 / 8) * 8;
+        let (start, end) = if k + 1 < pieces.len() {
+            (p.offset + half, (p.offset + p.data.len() + 8).min(total))
+        } else {
+            (p.offset.saturating_sub(8), total)
+        };
+        let mut data = datagram[start..end].to_vec();
+        if !same {
+            for b in &mut data {
+                *b ^= 0x5a;
+            }
+            let mut alt = datagram.clone();
+            alt[start..end].copy_from_slice(&data);
+            alternative = Some(alt[8..].to_vec());
+        }
+        if end > start {
+            pieces.push(Piece {
+                offset: start,
+                data,
+                more: end < total,
+            });
+        }
+    }
+    if plan.odd_middle && pieces.len() > 1 {
+        let k = (plan.size % (pieces.len() - 1)).min(pieces.len() - 2);
+        if pieces[k].more && pieces[k].data.len() > 1 {
+            pieces[k].data.pop();
+        }
+    }
+    let count = pieces.len();
+    let mut order: Vec<usize> = (0..count).collect();
+    match plan.order {
+        0 => {}
+        1 => order.reverse(),
+        s => {
+            let mut r = Rng::new(s);
+            for j in (1..count).rev() {
+                let k = (r.next() % (j as u64 + 1)) as usize;
+                order.swap(j, k);
+            }
+        }
+    }
+    if let Some(m) = plan.missing {
+        let m = m.min(count - 1);
+        order.retain(|k| *k != m);
+    }
+    if let Some(d) = plan.duplicate {
+        let d = d.min(count - 1);
+        if order.contains(&d) {
+            order.push(d);
+        }
+    }
+    let packets = frames::fragments(src, dst, 17, id, &pieces);
+    let late = plan.late.map(|(k, delay)| (k.min(count - 1), delay));
+    let out = order
+        .iter()
+        .enumerate()
+        .map(|(n, k)| {
+            let at = n as i64 * 50 + late.filter(|(l, _)| l == k).map_or(0, |(_, d)| d);
+            (at, ip_frame_for(to_subject, &packets[*k]))
+        })
+        .collect();
+    (out, payload, alternative)
+}
+
+/// Runs `scenario` with `subject` against `peer`.
+#[allow(clippy::too_many_lines, reason = "the one event loop of a run")]
+pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) -> Outcome {
+    let real = peer.real_time();
+    let linux = real;
+    let mut out = Outcome {
+        peer: vec![None; scenario.conns.len()],
+        peer_error: vec![None; scenario.conns.len()],
+        peer_ended: vec![false; scenario.conns.len()],
+        udp: vec![UdpSide::default(); scenario.udp.len()],
+        real_time: real,
+        ..Outcome::default()
+    };
+    let mut apps = Apps::new(scenario, linux);
+    let mut link = Link {
+        chaos: scenario.chaos,
+        rng: Rng::new(scenario.seed ^ 0x51_7cc1_b727_220a),
+        order: 0,
+        queues: [Vec::new(), Vec::new()],
+        outages: Vec::new(),
+        mtu: 1500,
+        strips: scenario
+            .conns
+            .iter()
+            .filter_map(|c| {
+                c.strip.map(|(d, s)| {
+                    let ports = if d == Direction::Out {
+                        (c.subject_port, c.peer_port)
+                    } else {
+                        (c.peer_port, c.subject_port)
+                    };
+                    (ports.0, ports.1, d, s)
+                })
+            })
+            .collect(),
+        owed: Vec::new(),
+    };
+    if let Err(e) = peer.prepare(scenario) {
+        for slot in &mut out.peer_error {
+            *slot = Some(e.clone());
+        }
+        return out;
+    }
+    // The UDP sockets of the stack under test that take inbound datagrams.
+    let mut subject_udp: HashMap<usize, usize> = HashMap::new();
+    let mut udp_started = vec![false; scenario.udp.len()];
+    let mut peer_started: Vec<bool> = scenario
+        .conns
+        .iter()
+        .map(|c| !matches!(c.open, Open::SubjectListens | Open::Simultaneous))
+        .collect();
+    let mut events_done = vec![false; scenario.events.len()];
+    let mut pending_udp: Vec<(i64, usize, Vec<u8>, bool)> = Vec::new();
+    let clock = Instant::now();
+    let mut now: i64 = 0;
+    let mut spins = 0u32;
+    let mut spin_from = 0i64;
+    let mut ended_at: Option<i64> = None;
+    loop {
+        if real {
+            now = clock.elapsed().as_micros() as i64;
+        }
+        crate::stack::set_clock(now);
+        // The network's events.
+        for (k, e) in scenario.events.iter().enumerate() {
+            if events_done[k] || e.at > now {
+                continue;
+            }
+            events_done[k] = true;
+            inject(scenario, e, now, &mut link, &mut out);
+        }
+        // UDP items.
+        for (i, item) in scenario.udp.iter().enumerate() {
+            if udp_started[i] || item.at > now {
+                continue;
+            }
+            udp_started[i] = true;
+            match item.udp {
+                Udp::Inbound { open, .. } => {
+                    if open && !real {
+                        let socket = subject.udp_socket(udp_port(scenario, i));
+                        subject_udp.insert(i, socket);
+                    }
+                    let (frames, payload, alt) = udp_frames(scenario, i, !real);
+                    out.udp[i].payload = payload;
+                    out.udp[i].alternative = alt;
+                    for (after, f) in frames {
+                        pending_udp.push((now + after, i, f, !real));
+                    }
+                }
+                Udp::Outbound { v6, size, .. } => {
+                    let socket = subject.udp_socket(udp_port(scenario, i) + 1000);
+                    let mut data = vec![0u8; size];
+                    fill(udp_seed(scenario, i), 0, &mut data);
+                    let to = SocketAddr::new(peer_ip(v6), udp_port(scenario, i));
+                    out.udp[i].payload = data.clone();
+                    if let Err(e) = subject.udp_send(socket, &data, to) {
+                        out.udp[i].refused = Some(e);
+                    }
+                }
+            }
+        }
+        pending_udp.sort_by_key(|p| p.0);
+        while pending_udp.first().is_some_and(|p| p.0 <= now) {
+            let (_, i, f, to_subject) = pending_udp.remove(0);
+            let d = if to_subject {
+                Direction::In
+            } else {
+                Direction::Out
+            };
+            out.injected_lines
+                .push((now, format!("udp item {i}: {}", summary(&f))));
+            link.enqueue(d, now, f);
+        }
+        // Peers' active opens.
+        for (i, c) in scenario.conns.iter().enumerate() {
+            if !peer_started[i] && now >= c.peer_at {
+                peer_started[i] = true;
+                if let Err(e) = peer.connect(i, c, scenario) {
+                    out.peer_error[i] = Some(e);
+                }
+            }
+        }
+        // The peer.
+        for frame in link.due(Direction::Out, now) {
+            log(&mut out, now, Direction::Out, false, &frame);
+            peer.deliver(&frame);
+        }
+        let mut sent = Vec::new();
+        peer.advance(now, &mut sent);
+        for frame in sent {
+            log(&mut out, now, Direction::In, true, &frame);
+            let lost = link.send(Direction::In, now, frame);
+            mark(&mut out, lost);
+        }
+        // The stack under test.
+        for frame in link.due(Direction::In, now) {
+            log(&mut out, now, Direction::In, false, &frame);
+            subject.receive(frame);
+        }
+        let mut sent = Vec::new();
+        subject.poll(now, &mut sent);
+        apps.step(subject, now);
+        for (i, socket) in &subject_udp {
+            while let Some((d, _)) = subject.udp_recv(*socket) {
+                out.udp[*i].got.push(d);
+            }
+        }
+        subject.poll(now, &mut sent);
+        let quiet = sent.is_empty();
+        for frame in sent {
+            log(&mut out, now, Direction::Out, true, &frame);
+            let lost = link.send(Direction::Out, now, frame);
+            mark(&mut out, lost);
+        }
+        for (d, frame) in std::mem::take(&mut link.owed) {
+            out.injected_lines
+                .push((now, format!("router: {}", summary(&frame))));
+            link.enqueue(d, now, frame);
+        }
+        if quiet && subject.poll_at(now).is_some_and(|t| t <= now) {
+            if spins == 0 {
+                spin_from = now;
+            }
+            spins += 1;
+            if spins > 2000 && !out.busy_poll {
+                out.busy_poll = true;
+                out.busy_poll_at = Some(spin_from);
+            }
+        } else {
+            spins = 0;
+        }
+        // Done?
+        let mut all = apps.done()
+            && events_done.iter().all(|d| *d)
+            && udp_started.iter().all(|s| *s)
+            && pending_udp.is_empty()
+            && peer.udp_done();
+        for i in 0..scenario.conns.len() {
+            let sync = apps.sides[i].synchronized() || apps.sides[i].entered(TcpState::SynReceived);
+            out.peer_ended[i] = peer.ended(i, sync);
+            all &= out.peer_ended[i];
+        }
+        if all && ended_at.is_none() {
+            ended_at = Some(now);
+        }
+        if ended_at.is_some_and(|t| now - t >= 300_000) {
+            break;
+        }
+        if now >= scenario.limit {
+            out.timed_out = true;
+            break;
+        }
+        let mut next = [
+            subject.poll_at(now),
+            peer.wake_at(now),
+            link.next_due(),
+            apps.next_wake(now),
+            ended_at.map(|t| t + 300_000),
+            Some(scenario.limit),
+            pending_udp.iter().map(|p| p.0).min(),
+            scenario
+                .events
+                .iter()
+                .zip(&events_done)
+                .filter(|(_, d)| !**d)
+                .map(|(e, _)| e.at)
+                .min(),
+            scenario
+                .udp
+                .iter()
+                .zip(&udp_started)
+                .filter(|(_, s)| !**s)
+                .map(|(u, _)| u.at)
+                .min(),
+            scenario
+                .conns
+                .iter()
+                .zip(&peer_started)
+                .filter(|(_, s)| !**s)
+                .map(|(c, _)| c.peer_at)
+                .min(),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
+        .unwrap_or(scenario.limit);
+        if real {
+            let wait = (next - now).clamp(0, 2000);
+            peer.wait(Duration::from_micros(wait as u64));
+        } else {
+            if next <= now {
+                next = now + if out.busy_poll { 1000 } else { 1 };
+            }
+            now = next;
+        }
+    }
+    for i in 0..scenario.conns.len() {
+        out.peer[i] = peer.report(i);
+    }
+    for i in 0..scenario.udp.len() {
+        if let Udp::Outbound { .. } = scenario.udp[i].udp {
+            let (got, count) = peer.udp_got(i);
+            out.udp[i].got = got;
+            out.udp[i].linux_count = count;
+        } else if real {
+            let (_, count) = peer.udp_got(i);
+            out.udp[i].linux_count = count;
+        }
+    }
+    // The stack under test's states at the end.
+    for side in &mut apps.sides {
+        if let Some(socket) = side.socket {
+            let state = subject.tcp_state(socket);
+            if side.state() != Some(state) {
+                side.states.push((now, state));
+            }
+        }
+    }
+    out.subject = apps.sides;
+    out.elapsed = now;
+    out.outages = link.outages.iter().map(|(s, e, _)| (*s, *e)).collect();
+    out.port_unreachables(scenario);
+    let mut monitor = Monitor::default();
+    monitor.check(&out.events);
+    out.flat_backoff = monitor.flat_backoff(subject_ip(false));
+    out.flat_backoff
+        .extend(monitor.flat_backoff(subject_ip(true)));
+    out.violations = monitor.violations;
+    out
+}
+
+impl Outcome {
+    /// Marks the UDP items the stack under test answered with an ICMP port
+    /// unreachable (quoting the item's destination port).
+    fn port_unreachables(&mut self, scenario: &Scenario) {
+        for e in self
+            .events
+            .iter()
+            .filter(|e| e.sent && e.direction == Direction::Out)
+        {
+            let Some(f) = wire::parse(&e.frame) else {
+                continue;
+            };
+            let Packet::Ip(ip) = f.packet else { continue };
+            let Transport::Icmp {
+                kind, code, body, ..
+            } = ip.transport
+            else {
+                continue;
+            };
+            let v6 = ip.src.is_ipv6();
+            if !((v6 && kind == 1 && code == 4) || (!v6 && kind == 3 && code == 3)) {
+                continue;
+            }
+            // body: 4 unused octets, then the quoted IP packet.
+            let quoted = body.get(4..).unwrap_or(&[]);
+            let Some(v) = frames::view(quoted) else {
+                continue;
+            };
+            let mut at = v.header;
+            if v6 && v.protocol == 44 {
+                at += 8;
+            }
+            let Some(p) = quoted.get(at + 2..at + 4) else {
+                continue;
+            };
+            let dport = u16::from_be_bytes([p[0], p[1]]);
+            for i in 0..scenario.udp.len() {
+                if udp_port(scenario, i) == dport {
+                    self.udp[i].port_unreachable = true;
+                }
+            }
+        }
+    }
+}
+
+fn summary(frame: &[u8]) -> String {
+    wire::parse(frame)
+        .map(|f| wire::summary(&f))
+        .unwrap_or_default()
+}
+
+fn log(out: &mut Outcome, now: i64, direction: Direction, sent: bool, frame: &[u8]) {
+    out.events.push(Event {
+        time_us: now,
+        direction,
+        sent,
+        frame: frame.to_vec(),
+        dropped: false,
+    });
+}
+
+fn mark(out: &mut Outcome, lost: bool) {
+    if let Some(e) = out.events.last_mut() {
+        e.dropped = lost;
+    }
+}
+
+/// The ICMP type and code of `icmp` for the family.
+const fn icmp_code(icmp: Icmp, v6: bool) -> ((u8, u8), u32) {
+    match (icmp, v6) {
+        (Icmp::Unreachable(code), false) => ((3, code), 0),
+        (Icmp::Unreachable(0), true) => ((1, 0), 0),
+        (Icmp::Unreachable(1), true) => ((1, 3), 0),
+        (Icmp::Unreachable(2), true) => ((4, 1), 40 + 6),
+        (Icmp::Unreachable(3), true) => ((1, 4), 0),
+        (Icmp::Unreachable(13), true) => ((1, 1), 0),
+        (Icmp::Unreachable(_), true) => ((1, 5), 0),
+        (Icmp::TooBig(mtu), false) => ((3, 4), mtu as u32),
+        (Icmp::TooBig(mtu), true) => ((2, 0), mtu as u32),
+        (Icmp::TimeExceeded, false) => ((11, 0), 0),
+        (Icmp::TimeExceeded, true) => ((3, 0), 0),
+        (Icmp::ParameterProblem, false) => ((12, 0), 0),
+        (Icmp::ParameterProblem, true) => ((4, 0), 6),
+        (Icmp::SourceQuench, _) => ((4, 0), 0),
+    }
+}
+
+fn inject(scenario: &Scenario, e: &NetEvent, now: i64, link: &mut Link, out: &mut Outcome) {
+    match e.net {
+        Net::Outage(d, len) => {
+            link.outages.push((now, now + len, d));
+        }
+        Net::Mtu(m) => {
+            link.mtu = usize::from(m).max(if scenario.conns.iter().any(|c| c.v6) {
+                1280
+            } else {
+                68
+            });
+            out.mtu_changes.push((now, m));
+        }
+        Net::Icmp(i, d, icmp) => {
+            let Some(c) = scenario.conns.get(i) else {
+                return;
+            };
+            if c.v6 && icmp == Icmp::SourceQuench {
+                return;
+            }
+            let (sport, dport) = if d == Direction::Out {
+                (c.subject_port, c.peer_port)
+            } else {
+                (c.peer_port, c.subject_port)
+            };
+            let w = wire_side(&out.events, d, sport, dport);
+            let Some(last) = w.frames.last() else { return };
+            let packet = frames::ip_of(last).to_vec();
+            let Some(v) = frames::view(&packet) else {
+                return;
+            };
+            let (kind, rest) = icmp_code(icmp, c.v6);
+            let icmp_packet = frames::icmp_error(router_ip(c.v6), v.src, kind, rest, &packet);
+            let mut src = [0u8; 6];
+            let mut dst = [0u8; 6];
+            src.copy_from_slice(&last[..6]);
+            dst.copy_from_slice(&last[6..12]);
+            let frame = frames::ethernet(src, dst, &icmp_packet);
+            out.injected_lines
+                .push((now, format!("icmp conn {i}: {}", summary(&frame))));
+            let receiver = wire_side(&out.events, d, sport, dport);
+            out.injected.push(Injected {
+                at: now,
+                net: e.net,
+                receiver_synchronized: receiver.synchronized,
+                replay_flags: None,
+                in_window: false,
+            });
+            link.enqueue(other(d), now, frame);
+        }
+        Net::Forge(i, d, forge) => {
+            let Some(c) = scenario.conns.get(i) else {
+                return;
+            };
+            // `d` is the direction of the forged segment: In toward the
+            // stack under test (as if from the peer).
+            let (sport, dport) = if d == Direction::In {
+                (c.peer_port, c.subject_port)
+            } else {
+                (c.subject_port, c.peer_port)
+            };
+            let sender = wire_side(&out.events, d, sport, dport);
+            let receiver = wire_side(&out.events, other(d), dport, sport);
+            let (Some(rcv_nxt), Some((_, _, window))) = (sender.snd_max, receiver.last) else {
+                return;
+            };
+            let snd_max = receiver.snd_max.unwrap_or(0);
+            let (src, dst) = if d == Direction::In {
+                (peer_ip(c.v6), subject_ip(c.v6))
+            } else {
+                (subject_ip(c.v6), peer_ip(c.v6))
+            };
+            let window_octets = u32::from(window).max(1);
+            let mut replay_flags = None;
+            let mut in_window = false;
+            let mut seg = Seg {
+                sport,
+                dport,
+                ack: snd_max,
+                window: 1024,
+                ..Seg::default()
+            };
+            match forge {
+                Forge::RstExact => {
+                    seg.seq = rcv_nxt;
+                    seg.flags = flag::RST | flag::ACK;
+                    in_window = true;
+                }
+                Forge::RstInWindow(off) => {
+                    seg.seq = rcv_nxt.wrapping_add(1 + off % window_octets);
+                    seg.flags = flag::RST | flag::ACK;
+                    in_window = true;
+                }
+                Forge::RstBelow => {
+                    seg.seq = rcv_nxt.wrapping_sub(0x4000_0000);
+                    seg.flags = flag::RST | flag::ACK;
+                }
+                Forge::RstAbove => {
+                    seg.seq = rcv_nxt.wrapping_add(0x6000_0000);
+                    seg.flags = flag::RST | flag::ACK;
+                }
+                Forge::Syn => {
+                    seg.seq = rcv_nxt.wrapping_add(1 + window_octets / 2);
+                    seg.flags = flag::SYN;
+                    seg.ack = 0;
+                    in_window = true;
+                }
+                Forge::AckUnsent => {
+                    seg.seq = rcv_nxt;
+                    seg.ack = snd_max.wrapping_add(100_000);
+                    seg.flags = flag::ACK;
+                }
+                Forge::Replay(back) => {
+                    let n = sender.frames.len();
+                    let k = (back as usize).min(n);
+                    let old = sender.frames[n - k].clone();
+                    replay_flags = tcp_ports(&old).map(|p| p.2);
+                    out.injected_lines
+                        .push((now, format!("replay conn {i}: {}", summary(&old))));
+                    out.injected.push(Injected {
+                        at: now,
+                        net: e.net,
+                        receiver_synchronized: receiver.synchronized,
+                        replay_flags,
+                        in_window,
+                    });
+                    link.enqueue(d, now, old);
+                    return;
+                }
+            }
+            let t = frames::tcp(src, dst, &seg);
+            let packet = frames::ip_packet(src, dst, 6, &t, frames::Ip4::default());
+            let frame = ip_frame_for(d == Direction::In, &packet);
+            out.injected_lines
+                .push((now, format!("forge conn {i}: {}", summary(&frame))));
+            out.injected.push(Injected {
+                at: now,
+                net: e.net,
+                receiver_synchronized: receiver.synchronized,
+                replay_flags,
+                in_window,
+            });
+            link.enqueue(d, now, frame);
+        }
+    }
+}
+
+/// Checks the octets of every data segment on the wire against the
+/// stream its sender's application wrote: a sender that puts other octets
+/// at a sequence number than the stream's.
+#[must_use]
+pub fn stream_rule(scenario: &Scenario, out: &Outcome) -> Vec<Violation> {
+    let mut found = Vec::new();
+    let mut isn: HashMap<(u16, u16), u32> = HashMap::new();
+    for e in out.events.iter().filter(|e| e.sent) {
+        let Some(f) = wire::parse(&e.frame) else {
+            continue;
+        };
+        let Packet::Ip(ip) = f.packet else { continue };
+        let Transport::Tcp(t) = ip.transport else {
+            continue;
+        };
+        if t.has(flag::SYN) {
+            isn.insert((t.sport, t.dport), t.seq);
+        }
+        if t.payload.is_empty() || !t.checksum_ok {
+            continue;
+        }
+        let Some(start) = isn.get(&(t.sport, t.dport)) else {
+            continue;
+        };
+        let Some(c) = scenario.conns.iter().find(|c| {
+            (c.subject_port, c.peer_port) == (t.sport, t.dport)
+                || (c.peer_port, c.subject_port) == (t.sport, t.dport)
+        }) else {
+            continue;
+        };
+        let from_subject = e.direction == Direction::Out;
+        let seed = if from_subject {
+            Some(subject_send_seed(c, out.real_time))
+        } else {
+            match c.peer.mode {
+                Mode::Source(_) | Mode::Trickle(..) => Some(c.seed),
+                Mode::Duplex(_) => Some(c.seed ^ 1),
+                Mode::Echo => Some(subject_send_seed(c, out.real_time)),
+                _ => None,
+            }
+        };
+        let Some(seed) = seed else { continue };
+        let offset = u64::from(t.seq.wrapping_sub(start.wrapping_add(1)));
+        if offset > u64::from(u32::MAX / 2) {
+            continue;
+        }
+        if let Some(at) = mismatch(seed, offset, &t.payload) {
+            found.push(Violation {
+                rule: "stream-octets",
+                sender: e.direction,
+                time_us: e.time_us,
+                detail: format!(
+                    "octet {} of the stream sent on port {} is not the one the application wrote (RFC 9293 3.4: each octet has one sequence number)",
+                    offset + at as u64,
+                    t.sport
+                ),
+            });
+            break;
+        }
+    }
+    found
+}

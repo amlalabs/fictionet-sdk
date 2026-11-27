@@ -156,11 +156,20 @@ struct Side {
     /// Whether nothing this side sent has been acknowledged yet.
     initial_open: bool,
     /// Whether this side sent its SYN (or SYN,ACK) more than once: it
-    /// took the first as lost.
+    /// took the first as lost. A SYN,ACK after a SYN of the same ISN is a
+    /// simultaneous open (RFC 9293 3.5, figure 8), not a resend.
     syn_resent: bool,
+    /// Whether the last SYN this side sent carried ACK.
+    syn_acked: bool,
     /// The segments carrying new data sent into an open window while
-    /// `initial_open`: when, and their new octets.
-    initial_flight: Vec<(i64, u64)>,
+    /// `initial_open`: when, their new octets, and the duplicate ACKs
+    /// heard before each.
+    initial_flight: Vec<(i64, u64, u64)>,
+    /// Duplicate ACKs (RFC 5681 2: no data, no SYN or FIN, the ACK not
+    /// moving) heard while `initial_open` and data was outstanding: each
+    /// of the first two lets one more new segment go (RFC 3042 Limited
+    /// Transmit, which RFC 5681 3.2 says SHOULD be used).
+    initial_dupacks: u64,
     /// The largest data segment this side sent, and the peer's MSS (or
     /// the default without one): the sender's SMSS lies between them.
     largest: u64,
@@ -494,7 +503,7 @@ impl Monitor {
         side.largest = side.largest.max(len);
         side.peer_mss = smss;
         if side.initial_open && open && new > 0 {
-            side.initial_flight.push((now, new));
+            side.initial_flight.push((now, new, side.initial_dupacks));
         }
         let first = side.first_sent.get(&t.seq).copied();
         side.first_sent
@@ -571,13 +580,14 @@ impl Monitor {
             let max_octets = initial_window_max(lo, hi);
             let mut octets = 0;
             let (mut over_segments, mut over_octets, mut over_peer) = (None, None, None);
-            for (i, (at, new)) in side.initial_flight.iter().enumerate() {
+            for (i, (at, new, dupacks)) in side.initial_flight.iter().enumerate() {
                 let count = i as u64 + 1;
                 octets += new;
-                if over_segments.is_none() && count > max_segments {
+                let limited = (*dupacks).min(2);
+                if over_segments.is_none() && count > max_segments + limited {
                     over_segments = Some((*at, count));
                 }
-                if over_octets.is_none() && octets > max_octets {
+                if over_octets.is_none() && octets > max_octets + limited * hi {
                     over_octets = Some((*at, octets));
                 }
                 if over_peer.is_none() && (count > iw_segments(hi) || octets > initial_window(hi)) {
@@ -600,7 +610,11 @@ impl Monitor {
             // SMSS bytes." A side that sent its SYN again took the first
             // as lost; the segment's size is the "mss" rule's.
             if side.syn_resent
-                && let Some((at, _)) = side.initial_flight.get(1)
+                && let Some((at, ..)) = side
+                    .initial_flight
+                    .iter()
+                    .skip(1)
+                    .find(|(_, _, dupacks)| *dupacks == 0)
             {
                 found.push((who, *at, "initial-window-syn-lost", format!(
                     "{} segments of new data sent before any was acknowledged, after this side sent its SYN again: over the one segment RFC 5681 3.1 allows (\"if the SYN or SYN/ACK is lost, the initial window used by a sender after a correctly transmitted SYN MUST be one segment consisting of at most SMSS bytes\")",
@@ -627,16 +641,21 @@ impl Monitor {
 
     fn sent_syn(&mut self, key: Key, t: &Tcp) {
         let side = self.sides.entry(key).or_default();
-        let resent = side.isn == Some(t.seq) && side.syn.is_some();
-        if side.isn != Some(t.seq) {
+        let resent =
+            side.isn == Some(t.seq) && side.syn.is_some() && side.syn_acked == t.has(flag::ACK);
+        // A new ISN is a new connection on the same ends; a passive side's
+        // first SYN,ACK keeps what it heard of the peer's SYN.
+        if side.isn.is_some_and(|isn| isn != t.seq) {
             *side = Side::default();
         }
         side.syn_resent |= resent;
+        side.syn_acked = t.has(flag::ACK);
         side.syn = Some(t.options.clone());
         side.isn = Some(t.seq);
         side.snd_max = Some(t.seq.wrapping_add(1));
         side.initial_open = true;
         side.initial_flight.clear();
+        side.initial_dupacks = 0;
         if let Some((val, _)) = t.options.timestamps {
             side.last_tsval = Some(val);
         }
@@ -664,7 +683,9 @@ impl Monitor {
                     t.seq
                 ),
             ),
-            (false, true, _) if peer.timestamps.is_none() => self.flag(
+            // RFC 7323 5.2: a RST SHOULD carry TSopt when the segment that
+            // caused it did, negotiated or not.
+            (false, true, false) if peer.timestamps.is_none() => self.flag(
                 "ts-not-negotiated",
                 who,
                 now,
@@ -930,9 +951,14 @@ impl Monitor {
             return;
         }
         if t.has(flag::SYN) {
-            side.heard_end = Some(t.seq.wrapping_add(t.len()));
-            side.ooo.clear();
-            side.heard_fin = None;
+            // The first SYN heard sets RCV.NXT; a later one (a resend, an
+            // old duplicate or a forged SYN) moves nothing the receiver has
+            // (RFC 9293 3.10.7.4: answered with an ACK, or a reset).
+            if side.heard_end.is_none() {
+                side.heard_end = Some(t.seq.wrapping_add(t.len()));
+                side.ooo.clear();
+                side.heard_fin = None;
+            }
         } else if !t.is_empty() && side.heard_end.is_some() {
             let data_end = t.seq.wrapping_add(t.payload.len() as u32);
             take(side, now, t.seq, data_end, t.has(flag::FIN));
@@ -978,6 +1004,13 @@ impl Monitor {
                 .is_some_and(|isn| seq_lt(isn.wrapping_add(1), t.ack))
             {
                 side.initial_open = false;
+            } else if side.initial_open
+                && !side.initial_flight.is_empty()
+                && t.payload.is_empty()
+                && !t.has(flag::FIN)
+                && !advanced
+            {
+                side.initial_dupacks += 1;
             }
             if una.is_none_or(|u| seq_le(u, t.ack)) {
                 update_window(side, rcv_nxt == Some(t.seq), t, edge);
