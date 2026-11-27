@@ -2029,7 +2029,7 @@ theorem h2_f1_rtt_per_rtt_no_retx_neg : ¬ RttPerRttOk agreed f1NegNoRetxTr := b
     (by
       refine ⟨?_, fun hts => absurd hts (by decide +kernel)⟩
       intro _
-      refine ⟨?_, ?_⟩
+      refine ⟨?_, ?_, ?_⟩
       · intro i' s' n' hi' hs' hss' hocc'
         rcases (show i' = 0 ∨ i' = 1 ∨ i' = 2 ∨ i' = 3 by omega) with rfl | rfl | rfl | rfl <;>
           (dsimp only [f1NegNoRetxTr] at hs'; try cases hs')
@@ -2763,6 +2763,9 @@ theorem h2_c6_close_wait_receive_after_close :
 #print axioms h2_wall2_linear_passes_keyed_fails_prf
 #print axioms h2_f1_rtt_per_rtt_karn_pos
 #print axioms h2_f1_rtt_per_rtt_no_retx_neg
+#print axioms f1_partial_ack_no_sampling
+#print axioms f1_partial_ack_owes_none
+#print axioms f1_whole_ack_owes_one
 #print axioms h2_f1_rtt_per_rtt_ts_neg
 #print axioms f1_ts_echo_recent
 #print axioms h2_f1_ts_echo_unsent_exempt
