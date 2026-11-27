@@ -264,8 +264,9 @@ theorem send_inv2 {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     (hL : L.val < 2 ^ 16) (hat : at_.val < s.lookups.count.val)
     (hslot : slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) s.lookups at_ = ok slot)
     (hrow : ∀ p, Array.index_usize s.lookups.rows slot = ok p →
-      ∃ hs : srv.val < S.val, srv.val < cntOf p.request ∧
-      (∀ loc rem, route = .Udp loc rem → p.tcp = false ∧ epOf rem = serverOf p.request srv.val hs ∧
+      ∃ hs : srv.val < S.val,
+      (∀ loc rem, route = .Udp loc rem → srv.val < cntOf p.request ∧ p.tcp = false ∧
+        epOf rem = serverOf p.request srv.val hs ∧
         (p.server_next.val[srv.val]'(by rw [p.server_next.property]; exact hs)).val ≤ s.now.val ∧
         m ≤ delay.val) ∧
       (∀ key, route = .Tcp key → p.tcp = true)) :
@@ -279,7 +280,7 @@ theorem send_inv2 {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     obtain ⟨hsL, rfl⟩ := rows_index _ _ _ hp
     obtain ⟨_, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
     set p := s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)
-    obtain ⟨hsS, hsrv, hudp, htcp⟩ := hrow p hp
+    obtain ⟨hsS, hudp, htcp⟩ := hrow p hp
     obtain ⟨o, ho, hso, -, hrowAt⟩ := rowAt_slot _ _ h.slots at_ slot hat hslot
     have hpl : (live s.lookups)[at_.val]? = some p := by
       rw [live_getElem? _ h.slots, ite_eq_left_of_eq_true _ _ (eq_true hat), hrowAt,
@@ -435,7 +436,7 @@ theorem send_inv2 {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
         · simp only [List.mem_singleton, hnq, Queued.Query.injEq] at hm
           obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hm
           refine ⟨p3, hmem3, rfl, hq', fun loc rem he => ?_⟩
-          obtain ⟨-, hre, -⟩ := hudp loc rem he
+          obtain ⟨hsrv, -, hre, -⟩ := hudp loc rem he
           exact ⟨srv.val, hsS, by rw [hreq]; exact hsrv, by rw [hreq]; exact hre⟩
       · obtain ⟨x, hx, hxh, hxq, hxr⟩ := h.queries ys hxs hh r' id' q' opt' hm
         obtain ⟨y, hy, hyr, hyc⟩ := hold x hx
@@ -455,7 +456,7 @@ theorem send_inv2 {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
           obtain ⟨⟨loc, rem, rfl, hd⟩, hhd⟩ := hc
           apply BOk.snoc_send hb
           intro t0 ht0
-          obtain ⟨hpt, hre, hle, hmd⟩ := hudp loc rem rfl
+          obtain ⟨hsrv, hpt, hre, hle, hmd⟩ := hudp loc rem rfl
           subst hhd hd
           rw [hre] at ht0
           have := h.armed xs hxs p (List.mem_of_getElem? hpl) srv.val hsS hsrv t0 ht0
@@ -473,7 +474,7 @@ theorem send_inv2 {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
           split at ht0
           · rename_i hc
             obtain ⟨⟨loc, rem, hroute, hd⟩, -⟩ := hc
-            obtain ⟨hpt, hre, hle, hmd⟩ := hudp loc rem hroute
+            obtain ⟨hsrv, hpt, hre, hle, hmd⟩ := hudp loc rem hroute
             obtain ⟨hsn, hnx⟩ := hun hpt hsS
             have hjs : j = srv.val := by
               have := h.servers p (List.mem_of_getElem? hpl) j srv.val hj hsS hjc' hsrv
@@ -496,7 +497,7 @@ theorem send_inv2 {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
             | Tcp key =>
               rw [hut (htcp key hrt)]; exact this
             | Udp loc rem =>
-              obtain ⟨hpt, hre, hle, hmd⟩ := hudp loc rem hrt
+              obtain ⟨hsrv, hpt, hre, hle, hmd⟩ := hudp loc rem hrt
               obtain ⟨hsn, -⟩ := hun hpt hsS
               have hjs : j ≠ srv.val := by
                 intro hjs; subst hjs
@@ -509,7 +510,7 @@ theorem send_inv2 {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
           cases hrt : route with
           | Tcp key => rw [hut (htcp key hrt)]; exact this
           | Udp loc rem =>
-            obtain ⟨hpt, hre, hle, hmd⟩ := hudp loc rem hrt
+            obtain ⟨hsrv, hpt, hre, hle, hmd⟩ := hudp loc rem hrt
             obtain ⟨hsn, hnx⟩ := hun hpt hsS
             by_cases hjs : j = srv.val
             · subst hjs
