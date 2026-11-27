@@ -123,7 +123,7 @@ def TimersQuiescent (s : ArrayLink) : Prop :=
   (∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.failed = false → n.want_ns = .Nothing →
     (n.entry.reach = .Reachable → s.now.val < n.since.val + s.nd.reachable_ms.val) ∧
     (n.entry.reach = .Delay → s.now.val < n.since.val + 5000) ∧
-    ((n.entry.reach = .Incomplete ∧ (n.sent.val < 3 ∨ s.owed_up_len.val < 16) ∨
+    ((n.entry.reach = .Incomplete ∧ (n.sent.val < 3 ∨ s.owed_up_len.val < 32) ∨
         n.entry.reach = .Probe) →
       s.now.val < n.since.val + s.nd.retrans_ms.val)) ∧
   (∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val)
@@ -741,10 +741,10 @@ theorem found_duplicate_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLin
       nd := { s.nd with own := s'.nd.own, generation := s'.nd.generation }
       owed_up := s'.owed_up, owed_up_len := s'.owed_up_len })
     (hown_val : s'.nd.own.val = s.nd.own.val.set at'.val { o with dad := dad', state := .Duplicate, deadline := core.num.U64.MAX })
-    (hup_len' : s'.owed_up_len.val ≤ 16)
-    (hup_ring : (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 16).map readOwedUp =
+    (hup_len' : s'.owed_up_len.val ≤ 32)
+    (hup_ring : (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32).map readOwedUp =
       _root_.Link.Calls.pushOwedUp (some 16)
-        ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 16).map readOwedUp)
+        ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
         [readOwedUp (OwedUp.Address (.Duplicate o.address false))])
     {m : Bool} (hm : _root_.Link.Calls.missedAt c q.nd s.now.val m) :
     let n' : _root_.Link.Calls.NdState :=
@@ -868,6 +868,7 @@ theorem found_duplicate_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLin
       maxAddrs4_eq := inv.maxAddrs4_eq
       maxAddrs6_eq := inv.maxAddrs6_eq
       maxOwedUp_eq := inv.maxOwedUp_eq
+      maxResolutionOwedUp_eq := inv.maxResolutionOwedUp_eq
       supportsLifetimes_eq := inv.supportsLifetimes_eq
       station_hrd := inv.station_hrd
       station_hw := by rw [hinv_fields.2.1]; exact inv.station_hw
@@ -1894,24 +1895,24 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
           (∃ d, n.dests.val[at2.val]? = some d ∧ d.destination ≠ 0#u128 ∧ d.destination ≠ dst))
   owe_up_spec :
     ∀ (s : ArrayLink) (item : OwedUp),
-      s.owed_up_start.val < 16 → s.owed_up_len.val < 16 →
+      s.owed_up_start.val < 32 → s.owed_up_len.val < 16 →
       ∃ s', fictionet_layer_link.Link.owe_up Mem s item = ok (true, s') ∧
         s'.owed_up_start = s.owed_up_start ∧
         s'.owed_up_len.val = s.owed_up_len.val + 1 ∧
         s' = { s with owed_up := s'.owed_up, owed_up_len := s'.owed_up_len } ∧
-        ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 16 =
-          ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 16 ++ [item]
+        ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32 =
+          ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32 ++ [item]
   owe_up_any_spec :
     ∀ (s : ArrayLink) (item : OwedUp),
-      s.owed_up_start.val < 16 → s.owed_up_len.val ≤ 16 →
+      s.owed_up_start.val < 32 → s.owed_up_len.val ≤ 32 →
       ∃ b s', fictionet_layer_link.Link.owe_up Mem s item = ok (b, s') ∧
         s'.owed_up_start = s.owed_up_start ∧
-        s'.owed_up_len.val ≤ 16 ∧
+        s'.owed_up_len.val ≤ 32 ∧
         s.owed_up_len.val ≤ s'.owed_up_len.val ∧
         s' = { s with owed_up := s'.owed_up, owed_up_len := s'.owed_up_len } ∧
-        (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 16).map readOwedUp =
+        (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32).map readOwedUp =
           _root_.Link.Calls.pushOwedUp (some 16)
-            ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 16).map readOwedUp)
+            ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
             [readOwedUp item]
   drop_oldest_unresolved_spec :
     ∀ {s : ArrayLink} {q : _root_.Link.Calls.State},
@@ -1938,16 +1939,16 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
   found_duplicate_spec :
     ∀ (s : ArrayLink) (at' : Usize) (o : nd.Own),
       at'.val < 4 → s.nd.own.val[at'.val]? = some o →
-      s.owed_up_start.val < 16 → s.owed_up_len.val ≤ 16 →
+      s.owed_up_start.val < 32 → s.owed_up_len.val ≤ 32 →
       ∃ s', discovery.Link.found_duplicate Mem s at' = ok s' ∧
         s' = { s with
           nd := { s.nd with own := s'.nd.own, generation := s'.nd.generation }
           owed_up := s'.owed_up, owed_up_len := s'.owed_up_len } ∧
         s'.nd.own.val = s.nd.own.val.set at'.val { o with state := .Duplicate, deadline := core.num.U64.MAX } ∧
-        s'.owed_up_len.val ≤ 16 ∧
-        (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 16).map readOwedUp =
+        s'.owed_up_len.val ≤ 32 ∧
+        (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32).map readOwedUp =
           _root_.Link.Calls.pushOwedUp (some 16)
-            ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 16).map readOwedUp)
+            ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
             [readOwedUp (OwedUp.Address (.Duplicate o.address false))]
   refresh_deadlines_spec :
     ∀ (s : ArrayLink), s.nd.own_len.val ≤ 4 →
@@ -2929,6 +2930,7 @@ theorem owe_nd_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       maxAddrs4_eq := inv.maxAddrs4_eq
       maxAddrs6_eq := inv.maxAddrs6_eq
       maxOwedUp_eq := inv.maxOwedUp_eq
+      maxResolutionOwedUp_eq := inv.maxResolutionOwedUp_eq
       supportsLifetimes_eq := inv.supportsLifetimes_eq
       station_hrd := inv.station_hrd
       station_hw := by rw [hf.2.1]; exact inv.station_hw
@@ -3312,7 +3314,7 @@ theorem advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
     (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes)
     (router solicited overrides : Bool) (target : U128)
     (tlla : Option (Std.Array U8 6#usize)) (os : List _root_.Link.Nd.Option')
-    (hup_len : s.owed_up_len.val ≤ 16)
+    (hup_len : s.owed_up_len.val ≤ 32)
     (hcarries : _root_.Link.Calls.CarriesNd b f ip icmp)
     (hrecog : c.station.recog.Recognizes f.dst)
     (hident : _root_.Link.Nd.Host.Identifies q.nd.own (fun _ => false) ip.dst)
@@ -3652,6 +3654,7 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
         maxAddrs4_eq := inv1.maxAddrs4_eq
         maxAddrs6_eq := inv1.maxAddrs6_eq
         maxOwedUp_eq := inv1.maxOwedUp_eq
+        maxResolutionOwedUp_eq := inv1.maxResolutionOwedUp_eq
         supportsLifetimes_eq := inv1.supportsLifetimes_eq
         station_hrd := inv1.station_hrd
         station_hw := inv1.station_hw
@@ -4191,7 +4194,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
     (env : ndwire.Envelope) (rd : ndwire.Read)
     (hop : U8) (managed other : Bool) (lifetime : U16) (reachable_time retrans_timer : U32)
     (os : List _root_.Link.Nd.Option')
-    (hup_len : s.owed_up_len.val ≤ 16)
+    (hup_len : s.owed_up_len.val ≤ 32)
     (hlive : ∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val)
     (hcarries : _root_.Link.Calls.CarriesNd b f ip icmp)
     (hrecog : c.station.recog.Recognizes f.dst)
@@ -4490,23 +4493,23 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
           ok self3
         else ok s1_vars) = ok s2 ∧
         s2 = { s1_vars with owed_up := s2.owed_up, owed_up_len := s2.owed_up_len } ∧
-        s2.owed_up_len.val ≤ 16 ∧
-        (ringElems s2.owed_up.val s2.owed_up_start.val s2.owed_up_len.val 16).map readOwedUp =
+        s2.owed_up_len.val ≤ 32 ∧
+        (ringElems s2.owed_up.val s2.owed_up_start.val s2.owed_up_len.val 32).map readOwedUp =
           _root_.Link.Calls.pushOwedUp c.maxOwedUp q.nd.owedUp
             (if vars'.parameters = q.nd.vars.parameters then [] else [.parameters vars'.parameters]) := by
     by_cases hpc : ((hop_new != s1.nd.cur_hop_limit) || (mtu_new != s1.nd.link_mtu)) = true
     · have hne_p : vars'.parameters ≠ q.nd.vars.parameters := hparams_changed_iff.mp hpc
       simp only [hpc, ↓reduceIte, hne_p]
-      have hst16 : s1_vars.owed_up_start.val < 16 := inv1.owed_up_start_lt
-      have hlen16 : s1_vars.owed_up_len.val ≤ 16 := by simp [s1_vars, hs1_up_len]; exact hup_len
+      have upperHeadBound : s1_vars.owed_up_start.val < 32 := inv1.owed_up_start_lt
+      have upperLengthBound : s1_vars.owed_up_len.val ≤ 32 := by simp [s1_vars, hs1_up_len]; exact hup_len
       obtain ⟨_, s2, howe_ok, -, hlen2, -, hs2_eq, hring2⟩ :=
-        deps.owe_up_any_spec s1_vars (OwedUp.Parameters { link_mtu := mtu_new, cur_hop_limit := hop_new }) hst16 hlen16
+        deps.owe_up_any_spec s1_vars (OwedUp.Parameters { link_mtu := mtu_new, cur_hop_limit := hop_new }) upperHeadBound upperLengthBound
       refine ⟨s2, ?_, hs2_eq, hlen2, ?_⟩
       · unfold discovery.Link.parameters
         simp only [s1_vars, nd_vars, Std.bind_ok, howe_ok]
         rfl
       · rw [hring2, inv.maxOwedUp_eq]
-        have hprev : (ringElems s1_vars.owed_up.val s1_vars.owed_up_start.val s1_vars.owed_up_len.val 16).map readOwedUp = q.nd.owedUp := by
+        have hprev : (ringElems s1_vars.owed_up.val s1_vars.owed_up_start.val s1_vars.owed_up_len.val 32).map readOwedUp = q.nd.owedUp := by
           have hs1_st : s1.owed_up_start = s.owed_up_start := by rw [hs1_eq]
           simp only [s1_vars, hs1_up, hs1_up_len, hs1_st]
           exact inv.owed_up_eq.symm
@@ -4968,6 +4971,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
           maxAddrs4_eq := inv1_rl.maxAddrs4_eq
           maxAddrs6_eq := inv1_rl.maxAddrs6_eq
           maxOwedUp_eq := inv1_rl.maxOwedUp_eq
+          maxResolutionOwedUp_eq := inv1_rl.maxResolutionOwedUp_eq
           supportsLifetimes_eq := inv1_rl.supportsLifetimes_eq
           station_hrd := inv1_rl.station_hrd
           station_hw := by rw [hsf_f.2.1]; exact inv1_rl.station_hw
@@ -6491,7 +6495,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
         nd.Nd.entry Mem s.nd env.source = ok before →
         nd.ns_learn env.source slla before = ok learned →
         ∃ initial, discovery.Link.replace_pending_reply Mem s env.source learned = ok (true, initial))
-    (hup_len : s.owed_up_len.val ≤ 16)
+    (hup_len : s.owed_up_len.val ≤ 32)
     (hquiesc : TimersQuiescent s)
     (hcarries : _root_.Link.Calls.CarriesNd b f ip icmp)
     (hrecog : c.station.recog.Recognizes f.dst)
@@ -6599,9 +6603,9 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
         have hown_val_s : s'.nd.own.val =
             s.nd.own.val.set idx.val { o with dad := { o.dad with received := 1#u32 }, state := .Duplicate, deadline := core.num.U64.MAX } := by
           rw [hown_val', hs_dad_own, List.set_set]
-        have hup_ring_s : (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 16).map readOwedUp =
+        have hup_ring_s : (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32).map readOwedUp =
             _root_.Link.Calls.pushOwedUp (some 16)
-              ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 16).map readOwedUp)
+              ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
               [readOwedUp (OwedUp.Address (.Duplicate o.address false))] := by
           simpa [s_dad, o_dad] using hup_ring'
         obtain ⟨hends, hdis, ht_b, ht_a, ha_a, inv'⟩ :=
@@ -6793,7 +6797,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
 /-! ## Section 6: `discovery_spec` -/
 
 /-- Shared read-and-dispatch tail of `discovery.Link.discovery` once
-`owed_up_len ≤ 16` and `TimersQuiescent` hold, and a Neighbor Solicitation
+`owed_up_len ≤ 32` and `TimersQuiescent` hold, and a Neighbor Solicitation
 finds room for its answer in the owed ring (`hroom`). -/
 theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
     {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
@@ -6802,7 +6806,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
     (hend : env.end.val ≤ p.val.length) (hsize : env.end.val - env.start.val ≤ 65535)
     (hroom : _root_.Link.byteAt (LinkLayerReceive.wireSlice p env.start.val env.end.val) 0 =
         _root_.Link.Nd.Kind.neighborSolicitation.type → s.owed_len.val < 8)
-    (hup_len : s.owed_up_len.val ≤ 16)
+    (hup_len : s.owed_up_len.val ≤ 32)
     (hquiesc : TimersQuiescent s)
     (hcarries :
       let ip : _root_.Link.Nd.IpFields :=
@@ -6951,7 +6955,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
       dsimp only
       rw [hexp_ok, Std.bind_ok]
       have hs_e_now : s_e.now = s.now := by rw [hs_e_eq]
-      have hs_e_up : s_e.owed_up_len.val ≤ 16 := by rw [hs_e_eq]; exact hup_len
+      have hs_e_up : s_e.owed_up_len.val ≤ 32 := by rw [hs_e_eq]; exact hup_len
       have hs_e_quiesc : TimersQuiescent s_e := by
         unfold TimersQuiescent at hquiesc ⊢; rw [hs_e_eq]; exact hquiesc
       have hident_e : _root_.Link.Nd.Host.Identifies q_e.nd.own (fun _ => false) ip.dst := by
