@@ -30,7 +30,7 @@ variable {B E : Type}
 when a timer is due. -/
 def rowTick (row : conn.Conn B E) (now : U64) : Result (conn.Conn B E) :=
   let i := if now > row.now then now else row.now
-  if ((row.timers.wake <= now) && (row.timers.wake < seq.FAR)) = true then
+  if ((row.incarnation.timers.wake <= now) && (row.incarnation.timers.wake < seq.FAR)) = true then
     output.Conn.tick bR bM eR eM { row with now := i } now
   else ok { row with now := i }
 
@@ -44,7 +44,7 @@ theorem arrive_row_with_open_spec (row row1 : conn.Conn B E) (key : Std.Array U8
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce : Bool) (now : U64)
     (ends : conn.Ends)
     (htick : rowTick bR bM eR eM row now = ok row1)
-    (hst : OpenWithState row1.state)
+    (hst : OpenWithState row1.incarnation.state)
     (hends : ends_of net sp dp = ok ends) :
     arrive_row_with bR bM eR eM row key decoded seg bytes net sp dp ce now =
       arrive.Conn.arrive_open_with bR bM eR eM row1 decoded seg bytes ends ce now := by
@@ -69,11 +69,11 @@ theorem arrive_row_with_timer_return_spec (row ready : conn.Conn B E) (key : Std
     (tick : rowTick bR bM eR eM row now = ok ready)
     (endpoints : ends_of net sp dp = ok ends) :
     let run := arrive_row_with bR bM eR eM row key decoded seg bytes net sp dp ce now
-    (ready.state = .Closed → run = (do let reply ← arrive.reset_for seg; ok (reply, ready))) ∧
-    (ready.state = .Listen → run = listen bR bM eR eM ready key
+    (ready.incarnation.state = .Closed → run = (do let reply ← arrive.reset_for seg; ok (reply, ready))) ∧
+    (ready.incarnation.state = .Listen → run = listen bR bM eR eM ready key
       decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted seg ends now) ∧
-    (ready.state = .TimeWait → run =
-      if (now = seq.FAR) && ready.reopen.tw_at_far then
+    (ready.incarnation.state = .TimeWait → run =
+      if (now = seq.FAR) && ready.incarnation.tw_at_far then
         (do let expired ← output.Conn.tick bR bM eR eM ready now
             let reply ← arrive.reset_for seg
             ok (reply, expired))
@@ -95,22 +95,24 @@ theorem arrive_row_with_timer_return_spec (row ready : conn.Conn B E) (key : Std
 
 theorem arrive_open_with_open_spec (c : conn.Conn B E)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice U8)
-    (ends : conn.Ends) (ce : Bool) (now : U64) (hne : c.state ≠ .TimeWait) :
+    (ends : conn.Ends) (ce : Bool) (now : U64) (hne : c.incarnation.state ≠ .TimeWait) :
     arrive.Conn.arrive_open_with bR bM eR eM c decoded seg bytes ends ce now =
-      if ((match c.agreed.sack with | .On => true | .Off => false) &&
+      if ((match c.incarnation.agreed.sack with | .On => true | .Off => false) &&
             decide (decoded.options.sack_len > 0#u8) &&
             ((seg.flags &&& arrive.ACK) != 0#u8)) ||
-          (ce && (match c.agreed.ecn with | .On => true | .Off => false)) then
+          (ce && (match c.incarnation.agreed.ecn with | .On => true | .Off => false)) then
         arrive.Conn.arrive_open_general_with bR bM eR eM c seg bytes
           decoded.options.sack decoded.options.sack_len ce
       else arrive.Conn.arrive_open bR bM eR eM c seg bytes := by
   unfold arrive.Conn.arrive_open_with
-  rw [TcpLayerTopDataArriveAck.arrive_can_reopen_time_wait_ne bR bM eR eM c seg hne, bind_ok]
-  simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerTopDataArriveText.arrive_has_spec, bind_ok]
-  have heta : ∀ (s : conn.Sack) (e : conn.Ecn), s = c.agreed.sack → e = c.agreed.ecn →
-      ({ c with agreed := { c.agreed with sack := s, ecn := e } } : conn.Conn B E) = c := by
+  rw [TcpLayerTopDataArriveAck.arrive_time_wait_syn_freshness_ne bR bM eR eM c seg hne, bind_ok]
+  simp only [TcpLayerTopDataArriveText.arrive_has_spec, bind_ok]
+  have heta : ∀ (s : conn.Sack) (e : conn.Ecn), s = c.incarnation.agreed.sack →
+      e = c.incarnation.agreed.ecn →
+      ({ c with incarnation := { c.incarnation with
+          agreed := { c.incarnation.agreed with sack := s, ecn := e } } } : conn.Conn B E) = c := by
     intro s e hs he; subst hs; subst he; rfl
-  cases he : c.agreed.ecn <;> cases hsk : c.agreed.sack <;>
+  cases he : c.incarnation.agreed.ecn <;> cases hsk : c.incarnation.agreed.sack <;>
     simp only [bind_ok, uncurry_apply_pair, heta _ _ hsk.symm he.symm]
 
 end TcpLayerTopDataGeneralRowWith
