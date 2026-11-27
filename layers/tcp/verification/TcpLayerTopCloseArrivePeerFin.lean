@@ -469,11 +469,8 @@ theorem peer_fin_returns {M Bf Rn Rw Ow : Type}
 
 #print axioms peer_fin_returns
 
-/-- On any `IsOpenDataState` row (`Established`, `FinWait1`, `FinWait2`, `CloseWait`),
-an in-range ACK in `arrive_ack_with` **always** answers `arrive.Step.Go`. Unlike
-`LastAck` (which returns `.Drop` on our FIN's ACK), open data states never take a
-non-`Go` exit after an in-range ACK. -/
-theorem open_data_ack_always_go {M Bf Rn Rw Ow : Type}
+/-- Read the selected ACK stage before the text and peer FIN change the receiving state. -/
+theorem open_data_ack_go_fields {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {last : Option (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat}
     {c c2 : conn.Conn Bf Rn} {sg : arrive.Seg}
@@ -487,7 +484,17 @@ theorem open_data_ack_always_go {M Bf Rn Rw Ow : Type}
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (step, c2)) :
-    step = .Go := by
+    step = .Go ∧
+    (let finAcked := match c.send.fin with
+      | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
+      | _ => false
+     c2.state = match c.state with
+       | .FinWait1 => if finAcked then .FinWait2 else .FinWait1
+       | state => state) ∧
+    c2.recv = c.recv ∧ c2.send.fin = c.send.fin ∧
+    c2.send.una = (if c.send.una.val < ack.val then ack else c.send.una) ∧
+    c2.send.iss = c.send.iss ∧ c2.send.max = c.send.max ∧ c2.now = c.now ∧
+    c2.reports = c.reports := by
   unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf
   obtain ⟨_, ring, _, _, _, _, board, _, _, _, _, _, _, _, _, bounds⟩ := wf
   obtain ⟨iss, issUna, unaNext, nextMax, maxLimit, span, _, _, shift, _, _, _, recvEdge,
@@ -511,27 +518,75 @@ theorem open_data_ack_always_go {M Bf Rn Rw Ow : Type}
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective hrun')
   rw [hlift] at hlift'
   obtain rfl := Result.ok_injective hlift'
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, transition⟩ := inside hrange
-  dsimp only at transition
+  obtain ⟨_, _, _, _, _, _, _, _, _, issRead, unaRead, maxRead, _, _, recvRead, clockRead,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, transition⟩ := inside hrange
+  dsimp only at transition ⊢
   cases fin : (match c.send.fin with
     | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
     | _ => false)
-  · exact (transition.1 fin).1
-  · obtain ⟨wait, -, -, other⟩ := transition.2 fin
-    cases hst : c.state with
-    | Established =>
-      exact (other (by simp [hst]) (by simp [hst]) (by simp [hst])).1
+  · obtain ⟨go, same, _, _, reports, localFin, _⟩ := transition.1 fin
+    exact ⟨go, by cases state : c.state <;> simp [fin, same, state],
+      recvRead, localFin, unaRead, issRead, maxRead, clockRead, reports⟩
+  · obtain ⟨wait, _, _, other⟩ := transition.2 fin
+    cases state : c.state with
     | FinWait1 =>
-      exact (wait hst).1
-    | FinWait2 =>
-      exact (other (by simp [hst]) (by simp [hst]) (by simp [hst])).1
-    | CloseWait =>
-      exact (other (by simp [hst]) (by simp [hst]) (by simp [hst])).1
-    | _ => simp [IsOpenDataState, hst] at openRow
+      obtain ⟨go, next, _, _, _, reports, localFin, _⟩ := wait state
+      exact ⟨go, by simp [state, fin, next], recvRead, localFin, unaRead, issRead, maxRead, clockRead, reports⟩
+    | Established | FinWait2 | CloseWait =>
+      obtain ⟨go, same, _, _, reports, localFin, _⟩ :=
+        other (by simp [state]) (by simp [state]) (by simp [state])
+      exact ⟨go, by simp [state, fin, same], recvRead, localFin, unaRead, issRead, maxRead, clockRead, reports⟩
+    | _ => simp [IsOpenDataState, state] at openRow
 
+/-- On any `IsOpenDataState` row (`Established`, `FinWait1`, `FinWait2`, `CloseWait`),
+an in-range ACK in `arrive_ack_with` **always** answers `arrive.Step.Go`. Unlike
+`LastAck` (which returns `.Drop` on our FIN's ACK), open data states never take a
+non-`Go` exit after an in-range ACK. -/
+theorem open_data_ack_always_go {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {last : Option (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat}
+    {c c2 : conn.Conn Bf Rn} {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
+    {ack : U64} {step : arrive.Step}
+    (openRow : IsOpenDataState c.state)
+    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    (sound : ColdMaskSound c)
+    (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
+    (hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (step, c2)) :
+    step = .Go :=
+  (open_data_ack_go_fields openRow wf sound hlift hrange hgo).1
+
+#print axioms open_data_ack_go_fields
 #print axioms open_data_ack_always_go
+
+/-- The selected Go path sees the decoder's SACK prefix and the original CE mark whenever ECN is active. -/
+theorem peer_fin_selected_wire_controls {B E : Type} (row : conn.Conn B E)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (ce : Bool)
+    (options : List TcpOption) (rep : TcpSegmentRfc.Rep decoded.options options) :
+    let selectedCe := if sackUsed row decoded sg ce then ce else false
+    let selectedSack := runSack row decoded sg ce
+    let selectedLen := runSackLen row decoded sg ce
+    (selectedCe && TcpLayerTopDataGeneralGoTextRecv.ecnOn row) =
+      (ce && TcpLayerTopDataGeneralGoTextRecv.ecnOn row) ∧
+    selectedLen.val ≤ 4 ∧
+    (selectedSack.val.take selectedLen.val).map TcpSegmentRfc.blk =
+      if sackUsed row decoded sg ce then (options.filterMap TcpSegmentRfc.sackOf).flatten else [] := by
+  dsimp only [runSack, runSackLen]
+  by_cases used : sackUsed row decoded sg ce = true
+  · simp only [used, ↓reduceIte]
+    exact ⟨True.intro, rep.len, rep.sack⟩
+  · have inactive : sackUsed row decoded sg ce = false := Bool.eq_false_iff.mpr used
+    have ecn : (ce && TcpLayerTopDataGeneralGoTextRecv.ecnOn row) = false :=
+      (Bool.or_eq_false_iff.mp inactive).2
+    simp only [inactive, Bool.false_eq_true, ↓reduceIte, ecn, Bool.false_and]
+    exact ⟨True.intro, by decide, rfl⟩
+
+#print axioms peer_fin_selected_wire_controls
 
 /-! ## Section 3: Processed-row interface (`PeerFinGoStep` & `PeerFinGoInputs`) -/
 
