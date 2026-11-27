@@ -120,7 +120,7 @@ private theorem classify_checked_ack (rb : Usize) (key : Std.Array U8 32#usize) 
         obtain ⟨rfl, rfl⟩ := ok_pair_inj run
         rw [hack_l] at lifted
         obtain rfl := TcpLayerArrive.ok_inj lifted
-        exact harm)
+        exact harm) ⟨hm', hpass⟩
     refine actionOk_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
     refine synced_ack rb key a p _ _ env.phase hrs hss has ?_
     show RxAction.process = ackAction true false (sndState a p).una (sndState a p).nxt
