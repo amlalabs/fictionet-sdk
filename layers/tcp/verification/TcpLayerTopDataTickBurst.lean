@@ -453,7 +453,6 @@ theorem tick_rto_nonClose_burst_ok {Secret : Type}
 
 /-! ## Theorem 2: R2-closing `retransmit_timeout` burst -/
 
-set_option maxHeartbeats 800000 in
 /-- Full RFC preservation for an R2-closing `retransmit_timeout` burst on an open row:
 ```
   tr ++ [.timerExpired t, .wire (.closed t .timeout), .report t .aborted]
