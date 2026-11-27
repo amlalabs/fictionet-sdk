@@ -576,6 +576,41 @@ fn text_past_a_held_fin_does_not_extend_the_stream() {
     }
 }
 
+#[test]
+fn the_earliest_retained_fin_ends_the_stream() {
+    let (mut a, mut b) = pair(made(4096, 4096, 8, 1), made(4096, 4096, 8, 2), false);
+    let segs = small_segments(&mut a, &mut b, 2);
+    let first = word(&segs[0], 4);
+    let next = b.rows[0].incarnation.recv.next;
+
+    let later_text = text_at(&segs[0], first.wrapping_add(20), 2);
+    let _ = b.take(&up(), &later_text, Syns::Taken, 3);
+    assert_eq!(b.rows[0].early.len, 1);
+
+    for (offset, len) in [(8, 2), (22, 0)] {
+        let mut fin = text_at(&segs[0], first.wrapping_add(offset), len);
+        fin[13] |= 1;
+        let sum = checksum_up(&fin);
+        fin[16..18].copy_from_slice(&sum.to_be_bytes());
+        let _ = b.take(&up(), &fin, Syns::Taken, 3);
+        assert_eq!(b.rows[0].incarnation.recv_cold.early_fin, next + 10);
+    }
+    assert_eq!(b.rows[0].early.len, 1);
+    assert_eq!(
+        b.rows[0].early.rows[0].end,
+        next + 10,
+        "held text stops at the retained FIN"
+    );
+
+    let gap = text_at(&segs[0], first, 22);
+    let _ = b.take(&up(), &gap, Syns::Taken, 3);
+    assert_eq!(b.rows[0].receive_queue(), 10);
+    assert_eq!(b.rows[0].incarnation.state, State::CloseWait);
+    let mut out = vec![0u8; 1600];
+    let (n, _) = b.pull(&mut out, 3).unwrap();
+    assert_eq!(word(&out[..n], 8), first.wrapping_add(11));
+}
+
 /// A FIN kept ahead of RCV.NXT is forgotten with its held text when a full
 /// run table evicts that text (RFC 2018 section 8 reneging); the peer
 /// resends both. After the eviction no FIN is kept, and later in-order text
