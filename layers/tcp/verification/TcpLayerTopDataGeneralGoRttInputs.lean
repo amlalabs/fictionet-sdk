@@ -379,7 +379,8 @@ theorem rtt_inputs_core (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
         obtain ⟨value, e⟩ := pr
         have negotiated : tsOkNow inc.agreed inc.proto = true := by
           rw [tsNow]; simp [rxTsOn, hst]
-        exact ts_rtt_witness hst hstamps negotiated acks (sampOf_of_advancing hadv) hsel
+        exact ts_rtt_witness hst hstamps negotiated (by rw [← hstamps]; exact acks)
+          (by rw [← hstamps]; exact sampOf_of_advancing hadv) hsel
 
 #print axioms rtt_inputs_core
 
