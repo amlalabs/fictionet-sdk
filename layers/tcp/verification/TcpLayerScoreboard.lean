@@ -389,6 +389,20 @@ theorem isLostKept_zero (b : Board) (smss s : Nat) :
     isLostKept b 0 smss s = isLost b smss s := by
   simp [isLostKept, isLost]
 
+/-- Filtering the run count preserves sufficient loss evidence in the
+unfiltered board. -/
+theorem isLostKept_sound {b : Board} {dropped smss s : Nat}
+    (h : isLostKept b dropped smss s = true) : isLost b smss s = true := by
+  simp only [isLostKept, isLost, Bool.or_eq_true, decide_eq_true_eq] at h ⊢
+  refine h.imp_left fun enough => enough.trans ?_
+  unfold runsAbove
+  have same :
+      (b.filter (fun r => dropped ≤ r.1)).filter (fun r => max r.1 (s + 1) < r.2) =
+        (b.filter (fun r => max r.1 (s + 1) < r.2)).filter (fun r => dropped ≤ r.1) := by
+    simp only [List.filter_filter, Bool.and_comm]
+  rw [same]
+  exact List.length_filter_le _ _
+
 private theorem bytes_cons (x : Nat × Nat) (l : Board) :
     bytes (x :: l) = (x.2 - x.1) + bytes l := rfl
 
@@ -982,11 +996,35 @@ private theorem unsacked_sum (edge rxt mx : Nat) (b : Board) :
         (fun q hq => Nat.le_of_lt (hp.1 q hq)) (fun q hq => hmx q (List.mem_cons_of_mem _ hq))]
     simp only [holeSum, List.map_nil, List.sum_nil, Nat.zero_add]
 
-private theorem pipe_ok {b : Board} {smss una mx edge rxt p : Nat} (hap : Apart b)
+private def octetPipeWith (lost : Nat → Bool) (rxt s : Nat) : Nat :=
+  (if lost s then 0 else 1) + (if s < rxt then 1 else 0)
+
+private def pipeWith (b : Board) (lost : Nat → Bool) (una mx rxt : Nat) : Nat :=
+  (((List.range' una (mx - una)).filter fun s => !sacked b s).map
+    (octetPipeWith lost rxt)).sum
+
+/-- The pipe computed with the native filtered loss criterion and the stored
+board's SACK coverage. -/
+def PipeOkKept (b : Board) (dropped smss una mx rxt p : Nat) : Prop :=
+  p = pipeWith b (isLostKept b dropped smss) una mx rxt
+
+theorem PipeOkKept.unique {b : Board} {dropped smss una mx rxt p p' : Nat}
+    (left : PipeOkKept b dropped smss una mx rxt p)
+    (right : PipeOkKept b dropped smss una mx rxt p') : p = p' :=
+  left.trans right.symm
+
+theorem pipeOkKept_zero (b : Board) (smss una mx rxt p : Nat) :
+    PipeOkKept b 0 smss una mx rxt p = PipeOk b smss una mx rxt p := by
+  have zero : isLostKept b 0 smss = isLost b smss := funext (isLostKept_zero b smss)
+  unfold PipeOkKept
+  rw [zero]
+  rfl
+
+private theorem pipe_ok {b : Board} {lost : Nat → Bool} {una mx edge rxt p : Nat} (hap : Apart b)
     (hin : ∀ r ∈ b, una ≤ r.1 ∧ r.2 ≤ mx)
-    (hedge : ∀ s, sacked b s = false → (s < edge ↔ isLost b smss s = true))
-    (hpv : p = holeSum edge rxt b una mx) : PipeOk b smss una mx rxt p := by
-  unfold PipeOk TcpProtoSpec.SackRecovery.pipe
+    (hedge : ∀ s, sacked b s = false → (s < edge ↔ lost s = true))
+    (hpv : p = holeSum edge rxt b una mx) : p = pipeWith b lost una mx rxt := by
+  unfold pipeWith
   rw [hpv, ← unsacked_sum edge rxt mx b una ((apart_iff b).1 hap).1 ((apart_iff b).1 hap).2
     (fun r hr => (hin r hr).1) (fun r hr => (hin r hr).2)]
   congr 1
@@ -996,8 +1034,8 @@ private theorem pipe_ok {b : Board} {smss una mx edge rxt p : Nat} (hap : Apart 
     have := (List.mem_filter.1 hs).2
     simpa using this
   have hiff := hedge s hs'
-  unfold octetPipe octetEdge
-  by_cases hl : isLost b smss s = true
+  unfold octetPipeWith octetEdge
+  by_cases hl : lost s = true
   · have hlt : s < edge := hiff.2 hl
     simp [hl, hlt]
   · have hnl : ¬ s < edge := fun h => hl (hiff.1 h)
@@ -1016,6 +1054,17 @@ theorem pipe_rfc (rows : Slice assemble.Run) (len : Usize) (mss una mx edge rxt 
     (hedge : ∀ s, sacked board⟦rows, len⟧ s = false →
       (s < edge.val ↔ isLost board⟦rows, len⟧ mss.val s = true)) :
     PipeOk board⟦rows, len⟧ mss.val una.val mx.val rxt.val p.val :=
+  pipe_ok hap hin hedge
+    (pipe_val rows len _ (board_length_le rows len) (board_get rows len) una mx edge rxt p h)
+
+/-- The native loss edge gives an exact pipe readback for any drop boundary. -/
+theorem pipe_kept (rows : Slice assemble.Run) (len : Usize) (mss dropped una mx edge rxt p : U64)
+    (h : assemble.pipe rows len una mx edge rxt = ok p)
+    (hap : Apart board⟦rows, len⟧)
+    (hin : ∀ r ∈ board⟦rows, len⟧, una.val ≤ r.1 ∧ r.2 ≤ mx.val)
+    (hedge : ∀ s, sacked board⟦rows, len⟧ s = false →
+      (s < edge.val ↔ isLostKept board⟦rows, len⟧ dropped.val mss.val s = true)) :
+    PipeOkKept board⟦rows, len⟧ dropped.val mss.val una.val mx.val rxt.val p.val :=
   pipe_ok hap hin hedge
     (pipe_val rows len _ (board_length_le rows len) (board_get rows len) una mx edge rxt p h)
 
@@ -1197,21 +1246,41 @@ theorem lost_hole_end {b : Board} (hap : Apart b) {smss hs he : Nat}
   · have := (sacked_false_iff.1 (hun hs (Nat.le_refl _) hlt)) r hr
     omega
 
-private theorem next_lost_pure {b : Board} {smss una mx rxt frm edge hs he : Nat}
+private def rule1With (b : Board) (lost : Nat → Bool) (una mx rxt s : Nat) : Prop :=
+  una ≤ s ∧ s < mx ∧ sacked b s = false ∧
+  rxt ≤ s ∧ s + 1 < highestSacked b ∧ lost s = true
+
+/-- The first retransmission rule using the stored board's filtered loss
+criterion. -/
+def Rule1Kept (b : Board) (dropped smss una mx rxt s : Nat) : Prop :=
+  rule1With b (isLostKept b dropped smss) una mx rxt s
+
+theorem rule1Kept_iff {b : Board} {dropped smss una mx rxt s : Nat} :
+    Rule1Kept b dropped smss una mx rxt s ↔
+      una ≤ s ∧ s < mx ∧ sacked b s = false ∧
+      rxt ≤ s ∧ s + 1 < highestSacked b ∧ isLostKept b dropped smss s = true :=
+  Iff.rfl
+
+theorem rule1Kept_zero (b : Board) (smss una mx rxt s : Nat) :
+    Rule1Kept b 0 smss una mx rxt s = Rule1 b smss una mx rxt s := by
+  simp [Rule1Kept, rule1With, Rule1, isLostKept_zero]
+
+private theorem next_lost_pure {b : Board} {lost : Nat → Bool} {smss una mx rxt frm edge hs he : Nat}
     (hfrm : frm = max una rxt)
     (hin : ∀ r ∈ b, r.2 ≤ mx)
-    (hedge : ∀ s, sacked b s = false → (s < edge ↔ isLost b smss s = true))
+    (hedge : ∀ s, sacked b s = false → (s < edge ↔ lost s = true))
+    (sound : ∀ s, lost s = true → isLost b smss s = true)
     (hfh : (edge ≤ frm ∧ hs = frm ∧ he = frm) ∨
       (frm < edge ∧ frm ≤ hs ∧ (∀ s, frm ≤ s → s < hs → sacked b s = true) ∧
         ((hs < he ∧ he ≤ edge ∧ ∀ s, hs ≤ s → s < he → sacked b s = false) ∨
           (hs = edge ∧ he = edge)))) :
     (hs < he →
-      Rule1 b smss una mx rxt hs ∧ (∀ s, s < hs → ¬ Rule1 b smss una mx rxt s) ∧
+      rule1With b lost una mx rxt hs ∧ (∀ s, s < hs → ¬ rule1With b lost una mx rxt s) ∧
       (∀ s, hs ≤ s → s < he → sacked b s = false)) ∧
-    (¬ hs < he → ∀ s, ¬ Rule1 b smss una mx rxt s) := by
-  have key : ∀ s, Rule1 b smss una mx rxt s → frm ≤ s ∧ s < edge ∧ sacked b s = false := by
+    (¬ hs < he → ∀ s, ¬ rule1With b lost una mx rxt s) := by
+  have key : ∀ s, rule1With b lost una mx rxt s → frm ≤ s ∧ s < edge ∧ sacked b s = false := by
     intro s hr
-    unfold Rule1 at hr
+    unfold rule1With at hr
     obtain ⟨h1, _, h3, h4, _, h6⟩ := hr
     exact ⟨by omega, (hedge s h3).2 h6, h3⟩
   rcases hfh with ⟨h1, h2, h3⟩ | ⟨h1, h2, h3, h4⟩
@@ -1222,10 +1291,10 @@ private theorem next_lost_pure {b : Board} {smss una mx rxt frm edge hs he : Nat
     · refine ⟨fun _ => ⟨?_, ?_, h7⟩, fun hn => absurd h5 hn⟩
       · have hun := h7 hs (Nat.le_refl _) h5
         have hl := (hedge hs hun).1 (by omega)
-        obtain ⟨r, hr, hgt⟩ := lost_above hl
+        obtain ⟨r, hr, hgt⟩ := lost_above (sound hs hl)
         have hrm := hin r hr
         have hrh := le_highest hr
-        unfold Rule1
+        unfold rule1With
         exact ⟨by omega, by omega, hun, by omega, by omega, hl⟩
       · intro s hlt hr
         have hk := key s hr
@@ -1259,7 +1328,27 @@ theorem next_lost_rfc (rows : Slice assemble.Run) (len : Usize)
       (∀ s, hs.val ≤ s → s < he.val → sacked board⟦rows, len⟧ s = false)) ∧
     (¬ hs.val < he.val →
       ∀ s, ¬ Rule1 board⟦rows, len⟧ mss.val una.val mx.val rxt.val s) :=
-  next_lost_pure (max64_val hfrm) hin hedge (first_hole_rfc rows len frm edge hs he h hap)
+  next_lost_pure (max64_val hfrm) hin hedge (fun _ h => h)
+    (first_hole_rfc rows len frm edge hs he h hap)
+
+/-- The first native hole contains the first eligible octet under the
+filtered loss criterion. An empty hole has no eligible octet. -/
+theorem next_lost_kept (rows : Slice assemble.Run) (len : Usize)
+    (mss dropped una mx rxt frm edge hs he : U64)
+    (hfrm : seq.max64 una rxt = ok frm)
+    (h : assemble.first_hole rows len frm edge = ok (hs, he))
+    (hap : Apart board⟦rows, len⟧)
+    (hin : ∀ r ∈ board⟦rows, len⟧, r.2 ≤ mx.val)
+    (hedge : ∀ s, sacked board⟦rows, len⟧ s = false →
+      (s < edge.val ↔ isLostKept board⟦rows, len⟧ dropped.val mss.val s = true)) :
+    (hs.val < he.val →
+      Rule1Kept board⟦rows, len⟧ dropped.val mss.val una.val mx.val rxt.val hs.val ∧
+      (∀ s, s < hs.val → ¬ Rule1Kept board⟦rows, len⟧ dropped.val mss.val una.val mx.val rxt.val s) ∧
+      (∀ s, hs.val ≤ s → s < he.val → sacked board⟦rows, len⟧ s = false)) ∧
+    (¬ hs.val < he.val →
+      ∀ s, ¬ Rule1Kept board⟦rows, len⟧ dropped.val mss.val una.val mx.val rxt.val s) :=
+  next_lost_pure (max64_val hfrm) hin hedge (fun _ h => isLostKept_sound h)
+    (first_hole_rfc rows len frm edge hs he h hap)
 
 /-! ## The methods of `Runs<E>` under the storage law -/
 
