@@ -763,9 +763,13 @@ theorem advancing_ack_text_stage {B E : Type}
       exact ⟨state.trans established, reports⟩
     · obtain ⟨_, state, _, _, reports, _⟩ := after.1 (Bool.eq_false_iff.mpr finished)
       exact ⟨state.trans established, reports⟩
+  have inactive : c.state ≠ .SynReceived := by
+    rw [established]
+    exact conn.State.noConfusion
+  have hunsent := TcpLayerArrive.syn_ack_unsent_false iR iM eR eM c (.inl inactive)
   obtain ⟨step, post, ackRun, _, tail⟩ :=
     TcpLayerTopDataGeneralOpenBranch.aogw_ack_with_text iR iM eR eM c sg bytes sack sackLen ce
-      reply final c run noRst stamp checks (Or.inl ⟨noSyn, rfl⟩) hasAck
+      reply final c run noRst hunsent stamp checks ⟨noSyn, rfl⟩ hasAck
   rw [go] at ackRun
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj ackRun)
   obtain ⟨noReply, _, input, output, textInput, finalTimer, finalNow, finalRtt, entered, finalState, outputSound, finalRecv,
