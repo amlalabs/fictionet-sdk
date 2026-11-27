@@ -36,6 +36,51 @@ def inBoard (b : Board) (p : Nat) : Prop :=
 instance instDecidableInBoard (b : Board) (p : Nat) : Decidable (inBoard b p) := by
   unfold inBoard; infer_instance
 
+
+private theorem apart_head_start {head run : Nat × Nat} {rest : Board}
+    (apart : Apart (head :: rest)) (member : run ∈ head :: rest) :
+    head.1 ≤ run.1 ∧ run.1 < run.2 := by
+  induction rest generalizing head with
+  | nil =>
+    have same : run = head := by simpa using member
+    subst run
+    exact ⟨Nat.le_refl _, by simpa [Apart] using apart⟩
+  | cons second rest ih =>
+    have headNonempty : head.1 < head.2 := apart.1
+    rcases List.mem_cons.mp member with rfl | later
+    · exact ⟨Nat.le_refl _, headNonempty⟩
+    · have gap : head.2 < second.1 := apart.2.1
+      obtain ⟨start, nonempty⟩ := ih apart.2.2 later
+      exact ⟨by omega, nonempty⟩
+
+/-- A run's right endpoint is uncovered. Later runs may exist, but the
+scoreboard's gap keeps all of them strictly past the endpoint. -/
+theorem run_end_not_inBoard {b : Board} {run : Nat × Nat}
+    (apart : Apart b) (member : run ∈ b) : ¬ inBoard b run.2 := by
+  induction b generalizing run with
+  | nil => cases member
+  | cons head rest ih =>
+    intro covered
+    obtain ⟨cover, coverMember, left, right⟩ := covered
+    cases rest with
+    | nil =>
+      have runEq : run = head := by simpa using member
+      have coverEq : cover = head := by simpa using coverMember
+      rw [runEq, coverEq] at right
+      omega
+    | cons second rest =>
+      have gap : head.2 < second.1 := apart.2.1
+      have tailApart : Apart (second :: rest) := apart.2.2
+      rcases List.mem_cons.mp member with rfl | later
+      · rcases List.mem_cons.mp coverMember with rfl | coverLater
+        · omega
+        · have h := (apart_head_start tailApart coverLater).1
+          omega
+      · rcases List.mem_cons.mp coverMember with rfl | coverLater
+        · obtain ⟨start, nonempty⟩ := apart_head_start tailApart later
+          omega
+        · exact ih tailApart later ⟨cover, coverLater, left, right⟩
+
 /-- The list of 32-bit wire sequence numbers covered by all runs in `b`. -/
 def boardSeqs (b : Board) : List UInt32 :=
   b.flatMap (fun r => (List.range (r.2 - r.1)).map (fun k => UInt32.ofNat (r.1 + k)))
@@ -343,6 +388,30 @@ theorem assemble_runs_reached_mem_spec {E : Type}
       · have hget := hshift (j - gone.val) (Nat.zero_le _) (by omega) (by omega) (by have := hok.le_len; omega)
         rw [hget]; have hidx : j - gone.val + gone.val = j := by omega
         simpa [hidx] using h2
+
+/-- From the start or interior of the FIN's backing run, the native scan
+reaches exactly its end, even with further separated runs in the table. -/
+theorem assemble_runs_reaches_stored_fin {E : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lw : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (next fin : U64) (lo hi : Nat)
+    (inv : RunsInv lw r lo hi)
+    (backed : ∃ run ∈ boardOf (lw.view r.rows) r.len,
+      run.2 = fin.val ∧ run.1 ≤ next.val ∧ next.val ≤ run.2) :
+    ∃ rem, assemble.Runs.reached eR eM r next = ok (fin, rem) := by
+  obtain ⟨run, member, endAt, start, beforeEnd⟩ := backed
+  have window := (inv.within run member).2
+  obtain ⟨end_, remaining, reached, _, after, _, _, covered, firstGap, _⟩ :=
+    assemble_runs_reached_mem_spec lw r next lo hi inv (by omega)
+  have noCross : end_.val ≤ run.2 := by
+    by_contra h
+    exact run_end_not_inBoard inv.apart member (covered run.2 beforeEnd (by omega))
+  have allTaken : run.2 ≤ end_.val := by
+    by_contra h
+    exact firstGap ⟨run, member, by omega, by omega⟩
+  have endEq : end_ = fin := UScalar.eq_of_val_eq (by omega)
+  exact ⟨remaining, endEq ▸ reached⟩
+
 
 /-! ## Exact `assemble.Runs.add_at` membership -/
 
@@ -1767,3 +1836,6 @@ theorem arrive_note_urgent_exact_spec {B E : Type}
 #print axioms merge_from_mem_spec
 
 end TcpLayerTopDataRunsMem
+
+#print axioms TcpLayerTopDataRunsMem.run_end_not_inBoard
+#print axioms TcpLayerTopDataRunsMem.assemble_runs_reaches_stored_fin
