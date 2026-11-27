@@ -163,12 +163,12 @@ theorem arrive_reset_sync_spec {B E : Type}
       ring_clear_spec lwB c2.send_buffer (by rw [hc2_tx]; exact hwf_tx)
     obtain ⟨rrx, hrrx, hrrx_st, -, hrrx_len, hrrx_wf, -⟩ :=
       ring_clear_spec lwB c2.recv_buffer (by rw [hc2_rx]; exact hwf_rx)
-    have hcl_early : assemble.Runs.clear eR eM c2.early = ok { c2.early with len := 0#usize } := rfl
-    have hcl_sack : assemble.Runs.clear eR eM c2.sacked = ok { c2.sacked with len := 0#usize } := rfl
+    have hcl_early : assemble.Runs.clear eR eM c2.early = ok { c2.early with len := 0#usize, dropped := 0#u64 } := rfl
+    have hcl_sack : assemble.Runs.clear eR eM c2.sacked = ok { c2.sacked with len := 0#usize, dropped := 0#u64 } := rfl
     set c1 := { c2 with
       send_buffer := rtx
-      recv_buffer := rrx, early := { c2.early with len := 0#usize }
-      sacked := { c2.sacked with len := 0#usize } }
+      recv_buffer := rrx, early := { c2.early with len := 0#usize, dropped := 0#u64 }
+      sacked := { c2.sacked with len := 0#usize, dropped := 0#u64 } }
     obtain ⟨c3, hc3, hc3eq, hdef3⟩ := refresh_cold_mask_spec bR bM eR eM c1
     dsimp only [c1] at hc3
     let c0_dup : conn.Conn B E :=
