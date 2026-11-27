@@ -1538,11 +1538,30 @@ theorem ack_check_expired_neg :
     rename_i h2
     exact absurd h2 (by decide)
 
-/-- checkClear positive: the check found the address free; the client binds. -/
+/-- checkClear positive: the check found the address free; the client binds,
+and the offers of the finished exchange are gone. -/
 theorem check_clear_pos :
     ∃ s', ClientStep s3c (.checked false 400) s' [] ∧ s'.phase = .bound ∧
-      s'.lease = some lease ∧ s'.checking = none :=
-  ⟨_, ClientStep.checkClear s3c lease 400 (Or.inl rfl) rfl (by decide), rfl, rfl, rfl⟩
+      s'.lease = some lease ∧ s'.checking = none ∧ s'.offers = [] ∧ s'.chosen = none :=
+  ⟨_, ClientStep.checkClear s3c lease 400 (Or.inl rfl) rfl (by decide), rfl, rfl, rfl, rfl,
+    rfl⟩
+
+/-- BOUND after the check of `s3c`, still holding the finished exchange's
+offers and chosen offer. -/
+private def s3cKept : ClientState :=
+  { s3c with phase := .bound, lease := some lease, remembered := some lease, checking := none,
+             noReuse := s3c.noReuse.filter (· ≠ lease.addr) }
+
+/-- checkClear negative: a bind after the check that keeps the offers and the
+chosen offer of the finished exchange is no step. -/
+theorem check_clear_keeps_offers_neg :
+    ¬ ClientStep s3c (.checked false 400) s3cKept [] := by
+  intro h
+  generalize hs' : s3cKept = s' at h
+  cases h with
+  | checkClear l _ _ _ _ =>
+    have h := congrArg ClientState.offers hs'
+    simp [s3cKept, s3c, s3, s2, s1] at h
 
 /-- checkClear negative: with no lease under check, a clear result binds
 nothing. -/
@@ -1692,6 +1711,7 @@ theorem lease_from_broadcast_server_neg : ∀ l, ¬ LeaseFrom 0 bcastAck l := by
 #print axioms ack_check_pos
 #print axioms ack_check_expired_neg
 #print axioms check_clear_pos
+#print axioms check_clear_keeps_offers_neg
 #print axioms check_clear_unheld_neg
 #print axioms check_in_use_pos
 #print axioms check_in_use_unheld_neg

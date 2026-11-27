@@ -534,7 +534,9 @@ theorem locate_spec {B M V D W S : Type} {OFFERS OUT : Usize}
       Client.locate asRef cl inst self message code =
         ok (l, { self with arenas := { self.arenas with scratch := scratch' } }) ∧
       inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref scratch' = ok sc' ∧
-      sl.val.length ≤ sc'.val.length ∧
+      (sl.val.length ≤ sc'.val.length ∧
+        ∀ sc0, inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref self.arenas.scratch = ok sc0 →
+          sc'.val.length = sc0.val.length) ∧
       match l with
       | .Absent => rd.msg.opts (ofU8 code) = none
       | .At pos n => pos.val + n.val ≤ sl.val.length ∧
@@ -553,7 +555,9 @@ theorem locate_spec {B M V D W S : Type} {OFFERS OUT : Usize}
   cases hopt : rd.msg.opts (ofU8 code) with
   | none =>
     simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-    exact ⟨rd, .Absent, self.arenas.scratch, sc, hrd, rfl, hr, hscr', hopt⟩
+    refine ⟨rd, .Absent, self.arenas.scratch, sc, hrd, rfl, hr, ⟨hscr', fun sc0 h0 => ?_⟩, hopt⟩
+    rw [hr, Result.ok.injEq] at h0
+    rw [h0]
   | some val =>
     simp only [Option.isSome_some, ↓reduceIte, hasRef, bind_ok, hm, uncurry]
     obtain ⟨rd2, hrd2, -, h240, hmax⟩ := DhcpRfc.accepted sl message.reading hdec
@@ -566,7 +570,10 @@ theorem locate_spec {B M V D W S : Type} {OFFERS OUT : Usize}
     obtain ⟨rfl, rfl⟩ := hlo2
     simp only [hlo, bind_ok]
     refine ⟨rd, r, back out', out', hrd, rfl, hback out' (by simp [Slice.length, hlen2]),
-      by omega, ?_⟩
+      ⟨by omega, fun sc0 h0 => ?_⟩, ?_⟩
+    · rw [hr, Result.ok.injEq] at h0
+      rw [← h0]
+      exact hlen2
     cases r with
     | Absent => exact hmatch
     | At pos n => exact hmatch
@@ -589,13 +596,24 @@ theorem identified_spec {B M V D W S : Type} {OFFERS OUT : Usize}
       Dhcp.decode (ofBytes sl.val) = .ok rd ∧
       Client.identified asRef cl inst self message =
         ok (b, { self with arenas := { self.arenas with scratch := scratch' } }) ∧
+      (∀ sc0 sc1, inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref self.arenas.scratch = ok sc0 →
+        inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref scratch' = ok sc1 →
+        sc1.val.length = sc0.val.length) ∧
       (b = true ↔
         match rd.msg.opts 61 with
         | some id => (DhcpEngineSend.clientIdOf self.config vals.val).map ofBytes = some id
         | none => rd.msg.htype = ofU8 self.config.htype ∧
             rd.msg.hwAddr = ofBytes (DhcpEngineSend.hwOf self.config)) := by
-  obtain ⟨rd, l, scratch', sc', hrd, hloc, hsc', -, hmatch⟩ :=
+  obtain ⟨rd, l, scratch', sc', hrd, hloc, hsc', ⟨-, hkeep0⟩, hmatch⟩ :=
     locate_spec asRef cl inst self message sl 61#u8 hasRef hdec idx0 hidx hlaw hscr
+  have hkeep : ∀ sc0 sc1,
+      inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref self.arenas.scratch = ok sc0 →
+      inst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref scratch' = ok sc1 →
+      sc1.val.length = sc0.val.length := by
+    intro sc0 sc1 h0 h1
+    rw [hsc', Result.ok.injEq] at h1
+    rw [← h1]
+    exact hkeep0 sc0 h0
   obtain ⟨rd2, hrd2, hmsg2, h240, -⟩ := DhcpRfc.accepted sl message.reading hdec
   have hrd2' : Dhcp.decode (ofBytes sl.val) = .ok rd2 := hrd2
   rw [hrd, Except.ok.injEq] at hrd2'
@@ -677,7 +695,7 @@ theorem identified_spec {B M V D W S : Type} {OFFERS OUT : Usize}
       simp only [core.slice.index.Slice.index, hsub, bind_ok]
       obtain ⟨hw, hhw, hhwv⟩ := hardware_spec self.config
       rw [hhw, bind_ok, same_u8_spec sub hw, bind_ok]
-      refine ⟨rd, _, scratch', hrd, rfl, ?_⟩
+      refine ⟨rd, _, scratch', hrd, rfl, hkeep, ?_⟩
       have h61' : rd.msg.opts 61 = none := h61
       rw [h61']
       simp only [decide_eq_true_eq]
@@ -694,7 +712,7 @@ theorem identified_spec {B M V D W S : Type} {OFFERS OUT : Usize}
       exact (ofBytes_eq_iff sub.val hw.val).symm
     · have hne : (message.reading.header.htype != self.config.htype) = true := by simp [hht]
       simp only [hne, ↓reduceIte]
-      refine ⟨rd, false, scratch', hrd, rfl, ?_⟩
+      refine ⟨rd, false, scratch', hrd, rfl, hkeep, ?_⟩
       have h61' : rd.msg.opts 61 = none := h61
       rw [h61']
       simp only [Bool.false_eq_true, false_iff, not_and]
@@ -712,7 +730,7 @@ theorem identified_spec {B M V D W S : Type} {OFFERS OUT : Usize}
         { start := pos, «end» := endPos } sl (by scalar_tac) (by scalar_tac))
     simp only [core.slice.index.Slice.index, hsub, bind_ok]
     rw [identifier_is_spec, bind_ok]
-    refine ⟨rd, _, scratch', hrd, rfl, ?_⟩
+    refine ⟨rd, _, scratch', hrd, rfl, hkeep, ?_⟩
     rw [h61']
     simp only [decide_eq_true_eq]
     rw [hsubv.1, hendv]
@@ -734,7 +752,7 @@ theorem identified_spec {B M V D W S : Type} {OFFERS OUT : Usize}
         { «end» := n } sc' hbound)
     simp only [core.slice.index.Slice.index, hsub, bind_ok]
     rw [identifier_is_spec, bind_ok]
-    refine ⟨rd, _, scratch', hrd, rfl, ?_⟩
+    refine ⟨rd, _, scratch', hrd, rfl, hkeep, ?_⟩
     rw [h61']
     simp only [decide_eq_true_eq]
     have hsubtake : sub.val = sc'.val.take n.val := by
@@ -1649,7 +1667,7 @@ theorem input_discard_phase_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
     obtain ⟨idx', hbuild, -⟩ := DhcpIndex.build_spec self.index sl message.reading.overload h240 hmax
     rw [hbuild, bind_ok]
     obtain ⟨vals, -, hvals, -⟩ := hvlaw self.arenas.values
-    obtain ⟨-, b, scratch', -, hid, -⟩ :=
+    obtain ⟨-, b, scratch', -, hid, -, -⟩ :=
       identified_spec asRef cl inst { self with index := idx' } message sl hasRef hdec self.index
         hbuild hlaw hscr vals hvals
     rw [hid, bind_ok]
@@ -1705,7 +1723,7 @@ theorem input_nak_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
     href.2.2.2.1 vals hvals
   obtain ⟨-, -, -, h240, hmax⟩ := DhcpRfc.accepted sl message.reading hdec
   obtain ⟨idx', hbuild, -⟩ := DhcpIndex.build_spec self.index sl message.reading.overload h240 hmax
-  obtain ⟨rd, b, scratch', hrd, hid, hbid⟩ :=
+  obtain ⟨rd, b, scratch', hrd, hid, -, hbid⟩ :=
     identified_spec asRef cl inst { self with index := idx' } message sl hasRef hdec self.index
       hbuild hlaw hscr vals hvals
   have hsm : s.matches rd.msg := hmatchIn rd hrd

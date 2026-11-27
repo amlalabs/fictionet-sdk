@@ -2902,12 +2902,14 @@ inductive ClientStep : ClientState → ClientEvent → ClientState → List (Cli
       ClientStep s (.recv m u now) { s with checking := some l } []
   /-- The check found the address free: record the lease and go to BOUND,
   as `ackBound` does (§3.1 step 5 "At this point, the client is
-  configured", §4.4.1). -/
+  configured", §4.4.1). The exchange is over, so the offers it collected
+  and the one it chose are no longer kept. -/
   | checkClear (s : ClientState) (l : Lease) (now : Nat) :
       (s.phase = .requesting ∨ s.phase = .rebooting) → s.checking = some l →
       ltT (some now) l.expiry = true →
       ClientStep s (.checked false now)
         { s with phase := .bound, lease := some l, remembered := some l, checking := none,
+                 chosen := none, offers := [],
                  noReuse := if s.phase = .requesting then s.noReuse.filter (· ≠ l.addr)
                             else s.noReuse } []
   /-- The check found the address in use: the client "MUST send a
