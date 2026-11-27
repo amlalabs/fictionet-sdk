@@ -1216,15 +1216,22 @@ impl<M: Memory> Link<M> {
     }
 
     /// An ARP packet from a frame, read at the link's time. While the queue
-    /// of frames owed is full the packet is not read: the link owes the
-    /// layer below a frame and has no room for a reply, and the packet is
-    /// lost as one lost on the wire.
+    /// of frames owed is full with a ready frame, the packet is not read: the
+    /// link owes the layer below a frame and has no room for a reply, and the
+    /// packet is lost as one lost on the wire. If every queued frame is an
+    /// unresolved Neighbor Advertisement awaiting resolution, the oldest one
+    /// is reclaimed so ARP admission never stalls behind unready replies.
     fn arp_frame(&mut self, p: &[u8]) {
         let now = self.now;
         if self.owed_len == self.owed.as_ref().len() {
-            self.prune_owed(now);
+            if now >= self.due {
+                self.timers(now);
+            }
+            if self.owed_len > 0 {
+                self.prune_owed(now);
+            }
         }
-        if self.owed_len == self.owed.as_ref().len() {
+        if !self.reclaim_unready_owed(now) {
             return;
         }
         self.arp(now, p);

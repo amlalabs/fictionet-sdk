@@ -109,12 +109,9 @@ impl<M: Memory> Link<M> {
         if !matches!(own.state, OwnState::Assigned) {
             return;
         }
-        let before = self.nd.entry(source);
-        let after = nd::ns_learn(source, slla, before);
-        let full = self.owed_len == self.owed.as_ref().len();
-        if full && !self.replace_pending_reply(source, after) {
+        let Some((full, after)) = self.admit_solicited(now, source, slla) else {
             return;
-        }
+        };
         self.apply6(now, source, after, nd::NO_ACTIONS, Confirmed::No);
         let reply = nd::na_reply(
             false,
@@ -180,6 +177,45 @@ impl<M: Memory> Link<M> {
         }
         self.drop_oldest_unresolved(source);
         self.owed_len < self.owed.as_ref().len()
+    }
+
+    /// Prepares `owed` for a solicited Neighbor Advertisement reply, returning
+    /// `(was_full, learned_entry)` when admitted or `None` when the link
+    /// already owes a downward frame on a full reply queue.
+    fn admit_solicited(
+        &mut self,
+        now: u64,
+        source: u128,
+        slla: Option<[u8; 6]>,
+    ) -> Option<(bool, Option<Entry>)> {
+        if self.owed_len == self.owed.as_ref().len() {
+            self.prune_owed(now);
+        }
+        let before = self.nd.entry(source);
+        let after = nd::ns_learn(source, slla, before);
+        let full = self.owed_len == self.owed.as_ref().len();
+        if full && !self.replace_pending_reply(source, after) && !self.reclaim_unready_owed(now) {
+            return None;
+        }
+        Some((full, after))
+    }
+
+    /// Reclaims the oldest unresolved Neighbor Advertisement when the lower
+    /// reply ring is full and `prepare` would owe neither a ready reply nor a
+    /// due Neighbor Discovery solicitation. Returns `true` when room is
+    /// available (or was reclaimed) and `false` when the link already owes a
+    /// downward frame.
+    pub(crate) fn reclaim_unready_owed(&mut self, now: u64) -> bool {
+        if self.owed_len < self.owed.as_ref().len() {
+            return true;
+        }
+        if self.ready_owed_offset() < self.owed_len
+            || (now >= self.due && self.nd_ready_len(now) > 0)
+        {
+            return false;
+        }
+        let _ = self.pop_owed(0);
+        true
     }
 
     /// A valid Neighbor Advertisement for `target` with flags (R, S, O)
