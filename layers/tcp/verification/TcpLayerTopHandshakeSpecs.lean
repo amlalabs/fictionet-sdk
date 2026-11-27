@@ -1209,7 +1209,7 @@ theorem unmatchedIcmpOk_insert_empty_host {pre post : List (CallsEv Msg)}
 timed at `r.clock l now` that leaves `toHostLog`, `owedState`, and `pendingReports`
 unchanged. The appended ICMP demultiplexing condition is explicit,
 while advancing `s.clock` to `eff` (`eff.val = max s.clock.val now.val`). -/
-theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_noop_event_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (ev : CallsEv Msg)
@@ -1225,12 +1225,21 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
     (hbelow : ev.below = tookBelow tcpReading h xs)
     (habove : ev.above = tookAbove tcpReading h xs)
     (hup : List.Forall₂ tcpReading.up (ups xs) ev.up)
-    (hdown : List.Forall₂ tcpReading.down (downs xs) ev.down) :
+    (hdown : List.Forall₂ tcpReading.down (downs xs) ev.down)
+    {cs : Nat → List (Inc Msg)}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
     TcpTopRel mem laws config key { s with clock := eff } (l ++ [ev]) (h ++ xs) ∧
     (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) [ev] ∧
     OnTime (tcpHostForm config.receive_bytes key) l [ev]
       ((tcpHostForm config.receive_bytes key).clock l now)
-      ((tcpHostForm config.receive_bytes key).clock l now) := by
+      ((tcpHostForm config.receive_bytes key).clock l now) ∧
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (toHostLog (l ++ [ev])) cs ∧
+    RowsInv mem laws config key { s with clock := eff } cs (l ++ [ev]) ∧
+    NotBeforeInv mem laws { s with clock := eff } cs (l ++ [ev]) ∧
+    DueInv mem laws { s with clock := eff } cs (l ++ [ev]) := by
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now
   have ht_ge : r.latest l ≤ t := Nat.le_max_right _ _
@@ -1368,12 +1377,11 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
       reports_owed_sound := hRel.host_queue.reports_owed_sound
       advice_owed_sound := hRel.host_queue.advice_owed_sound
       pending_reports_match := by rw [hrep_eq]; exact hRel.host_queue.pending_reports_match }
-  have hwit' : ∃ cs,
+  have hwit' :
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs ∧
       RowsInv mem laws config key s' cs (l ++ [ev]) ∧
       NotBeforeInv mem laws s' cs (l ++ [ev]) ∧
       DueInv mem laws s' cs (l ++ [ev]) := by
-    obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
     have hact_mp : ∀ i row inc, ActiveRowInc mem laws s' cs (l ++ [ev]) i row inc →
         ActiveRowInc mem laws s cs l i row inc := by
       rintro i row inc ⟨h1, h2, h3, h4⟩
@@ -1382,7 +1390,7 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
         ActiveRowOwns mem laws s' (l ++ [ev]) nm inc := by
       rintro nm inc ⟨i, row, h1, h2, h3, h4⟩
       exact ⟨i, row, h1, h2, h3, rowMatchesInc_of_toHostLog_eq htohl_eq h4⟩
-    refine ⟨cs, by rwa [htohl_eq], ?_, ?_, ?_⟩
+    refine ⟨by rwa [htohl_eq], ?_, ?_, ?_⟩
     · exact
         { count_ok := hrows.count_ok
           gen_mono := fun i row g hslot hmem => hrows.gen_mono i row g hslot (by rwa [htohl_eq] at hmem)
@@ -1478,8 +1486,8 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
               (fun h1 => h1.imp id (fun hle => by dsimp only [s']; omega))
           pending_reset_tracked := hdue.pending_reset_tracked
           pending_report_pullable := fun i row inc ha => hdue.pending_report_pullable i row inc (hact_mp i row inc ha) }
-  refine ⟨⟨hkept', hclock', hqueue', hwit', htohl_eq.symm ▸ hRel.no_wire_close,
-    htohl_eq.symm ▸ hRel.open_first⟩, ?_, ?_⟩
+  refine ⟨⟨hkept', hclock', hqueue', ⟨cs, hwit'⟩, htohl_eq.symm ▸ hRel.no_wire_close,
+    htohl_eq.symm ▸ hRel.open_first⟩, ?_, ?_, hwit'⟩
   · intro e he t' ht'
     rw [List.mem_singleton] at he; subst he
     change e.time = some t' at ht'
@@ -1529,5 +1537,34 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
           rw [htime] at hta; cases hta
           exact hfrom b hb tb htb
       · simpa only [HostChallengeThrottleOk, hth_eq] using throttle
+
+
+/-- `step_noop_event_with` at the relation's own witness. -/
+theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
+    (now eff : U64) (ev : CallsEv Msg)
+    (hRel : TcpTopRel mem laws config key s l h)
+    (heff : eff.val = max s.clock.val now.val)
+    (htime : ev.time = some ((tcpHostForm config.receive_bytes key).clock l now))
+    (hthl : toHostLog [ev] = [])
+    (howed : ∀ st, HostCalls.owedStep st ev = some st)
+    (hrep : ∀ prs, HostCalls.reportsStep prs ev = some prs)
+    (hne_def : ∀ td nm, ev ≠ .deferred td nm)
+    (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0
+      tcpEndpointConfig (l ++ [ev]))
+    (hbelow : ev.below = tookBelow tcpReading h xs)
+    (habove : ev.above = tookAbove tcpReading h xs)
+    (hup : List.Forall₂ tcpReading.up (ups xs) ev.up)
+    (hdown : List.Forall₂ tcpReading.down (downs xs) ev.down) :
+    TcpTopRel mem laws config key { s with clock := eff } (l ++ [ev]) (h ++ xs) ∧
+    (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) [ev] ∧
+    OnTime (tcpHostForm config.receive_bytes key) l [ev]
+      ((tcpHostForm config.receive_bytes key).clock l now)
+      ((tcpHostForm config.receive_bytes key).clock l now) := by
+  obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
+  obtain ⟨rel, at_, on, -⟩ := step_noop_event_with now eff ev hRel heff htime hthl howed hrep
+    hne_def icmp hbelow habove hup hdown hreads hrows hnb hdue
+  exact ⟨rel, at_, on⟩
 
 end TcpLayerTopHandshakeSpecs

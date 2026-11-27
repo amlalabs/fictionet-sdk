@@ -5,6 +5,7 @@ import TcpLayerTopRowSack
 import TcpLayerTopFrameHost
 import TcpLayerTopStart
 import TcpLayerTopHandshakeConnRstRows
+import TcpLayerTopArriveOver
 
 /-! # `RowsInv` with the row records carried next to `RowMatchesInc`
 
@@ -28,6 +29,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRowRecovery
+open TcpLayerTopArriveOver
 
 set_option autoImplicit false
 
@@ -213,6 +215,72 @@ theorem callOblPlus_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
   obtain ⟨x, s', es, call, rel, at_, on, recs⟩ := step cs reads rows notBefore due
   exact ⟨x, s', es, call, TcpTopInvPlus.of_step rel recs records, at_, on⟩
+
+/-! ## Arrivals at a named witness
+
+`ArriveObl` relates every state it reaches (the arrival's, the held unit's
+release, the refusal from above, the untaken record's) by `TcpTopRel`.
+`ArriveOblRecords` asks the same with each of them reached by a records step
+from the witness `cs`, and `ArriveOblPlus` asks it over `TcpTopInvPlus`. -/
+
+/-- `ArriveObl` at a named witness `cs`: every state the arrival relates is
+reached by a records step from `s` and `cs`. -/
+def ArriveOblRecords {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
+    (now : U64) (b : Bl) : Prop :=
+  ArriveOblOver mem config key
+    (fun s' l' h' => TcpTopRel mem laws config key s' l' h' ∧ RecordsStep mem laws config key s cs s' l')
+    s l h now b
+
+/-- `ArriveObl` from its form at a witness. -/
+theorem ArriveOblRecords.toArriveObl {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
+    (H : ArriveOblRecords mem laws config key s cs l h now b) :
+    TcpLayerTopAssembly.ArriveObl mem laws config key s l h now b :=
+  ArriveOblOver.mono (fun _ _ _ hr => hr.1) H
+
+/-- The `arrive` obligation over the carried relation. -/
+def ArriveOblPlus {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
+    (now : U64) (b : Bl) : Prop :=
+  ArriveOblOver mem config key (TcpTopInvPlus mem laws config key) s l h now b
+
+/-- `ArriveObl` from its carried form. -/
+theorem ArriveOblPlus.toArriveObl {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {now : U64} {b : Bl} (H : ArriveOblPlus mem laws config key s l h now b) :
+    TcpLayerTopAssembly.ArriveObl mem laws config key s l h now b :=
+  ArriveOblOver.mono (fun _ _ _ hr => hr.toRel) H
+
+/-- **The carried arrival.** An arrival whose obligation holds at every witness
+with its records steps holds over the carried relation. -/
+theorem arriveOblPlus_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {now : U64} {b : Bl} (H : TcpTopInvPlus mem laws config key s l h)
+    (step : ∀ cs,
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+      RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+      ArriveOblRecords mem laws config key s cs l h now b) :
+    ArriveOblPlus mem laws config key s l h now b := by
+  obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
+  exact ArriveOblOver.mono (fun _ _ _ hr => TcpTopInvPlus.of_step hr.1 hr.2 records)
+    (step cs reads rows notBefore due)
+
+/-- An arrival answered `Done` that took its record, with the step's relation
+and records: its obligation at the witness. -/
+theorem arriveOblRecords_of_done {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l es : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
+    (arr : (tcpTakes mem).arrive s now b = ok (.Done, s'))
+    (rel : TcpTopRel mem laws config key s' (l ++ es) (h ++ [.below b]))
+    (step : RecordsStep mem laws config key s cs s' (l ++ es))
+    (at_ : (tcpHostForm config.receive_bytes key).At
+      ((tcpHostForm config.receive_bytes key).clock l now) es)
+    (on : OnTime (tcpHostForm config.receive_bytes key) l es
+      ((tcpHostForm config.receive_bytes key).clock l now)
+      ((tcpHostForm config.receive_bytes key).clock l now)) :
+    ArriveOblRecords mem laws config key s cs l h now b :=
+  ⟨.Done, s', arr, trivial,
+    Or.inl ⟨es, ⟨rel, step⟩, at_, on, (fun h0 => by cases h0), (fun _ h0 => by cases h0)⟩⟩
 
 /-- A row without a four-tuple (CLOSED, LISTEN) has its row records against any
 log: every clause is about a connected row. -/
@@ -597,6 +665,40 @@ theorem recordsInv_gone {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc M
     RecordsInv laws s' cs' :=
   recordsInv_step hold count other cs'_other hslot at_row (fun _ => LastRecords.of_not_four gone)
 
+/-! ## Records steps -/
+
+/-- A step that keeps the row table and names the same witness: its records
+are the old ones. -/
+theorem recordsStep_of_rows_eq {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l' : List (CallsEv Msg)} (hrows : s'.rows = s.rows)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (toHostLog l') cs)
+    (rows : RowsInv mem laws config key s' cs l') (notBefore : NotBeforeInv mem laws s' cs l')
+    (due : DueInv mem laws s' cs l') : RecordsStep mem laws config key s cs s' l' :=
+  ⟨cs, reads, rows, notBefore, due, fun hold => recordsInv_of_rows_eq hold hrows⟩
+
+/-- An arrival whose every state keeps the rows and the witness: its obligation at
+the witness. -/
+theorem arriveOblRecords_of_rowsKept {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
+    (H : ArriveOblOver mem config key (RowsKeptAt mem laws config key s cs) s l h now b) :
+    ArriveOblRecords mem laws config key s cs l h now b :=
+  ArriveOblOver.mono (fun _ _ _ hr =>
+    ⟨hr.1, recordsStep_of_rows_eq hr.2.1 hr.2.2.1 hr.2.2.2.1 hr.2.2.2.2.1 hr.2.2.2.2.2⟩) H
+
+/-- A records step from the witness tuple of the grown log, given the records
+of every witness the tuple can name. -/
+theorem recordsStep_of_tuple {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l' : List (CallsEv Msg)} {Q : (Nat → List (Inc Msg)) → Prop}
+    (H : ∃ cs',
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs' ∧
+      RowsInv mem laws config key s' cs' l' ∧ NotBeforeInv mem laws s' cs' l' ∧
+      DueInv mem laws s' cs' l' ∧ Q cs')
+    (records : ∀ cs', Q cs' → RecordsInv laws s cs → RecordsInv laws s' cs') :
+    RecordsStep mem laws config key s cs s' l' := by
+  obtain ⟨cs', reads, rows, notBefore, due, q⟩ := H
+  exact ⟨cs', reads, rows, notBefore, due, records cs' q⟩
+
 end
 
 #print axioms tcp_new_inv_plus
@@ -609,6 +711,13 @@ end
 #print axioms TcpTopInvPlus.of_step
 #print axioms CallOblRecords.toCallObl
 #print axioms callOblPlus_of_records
+#print axioms ArriveOblRecords.toArriveObl
+#print axioms ArriveOblPlus.toArriveObl
+#print axioms arriveOblPlus_of_records
+#print axioms arriveOblRecords_of_done
+#print axioms recordsStep_of_rows_eq
+#print axioms recordsStep_of_tuple
+#print axioms arriveOblRecords_of_rowsKept
 #print axioms recordsInv_step
 #print axioms recordsInv_of_rows
 #print axioms recordsInv_of_rows_eq

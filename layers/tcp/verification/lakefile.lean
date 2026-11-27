@@ -96,6 +96,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopRowsInvPlus
 -- Kits for the row records of a changed row (field-keeping steps, SEND/RECEIVE, clock steps, the reopen).
 @[default_target] lean_lib TcpLayerTopRowsInvPlusKit
+@[default_target] lean_lib TcpLayerTopRowsInvPlusArrive
 -- RowsInvPlus over the steps with an explicit record witness (SynRecv close/endNext, slot frames, calm tick).
 @[default_target] lean_lib TcpLayerTopRowsInvPlusSteps
 -- RowsInvPlus over the timer steps that leave the slot CLOSED or LISTEN.
@@ -110,6 +111,7 @@ package layerTcp where
 
 -- Frozen 4-phase interfaces (Handshake, Data, Close, Timers) and top assembly (tcp_meets_rfc_of_phases).
 @[default_target] lean_lib TcpLayerTopAssembly
+@[default_target] lean_lib TcpLayerTopArriveOver
 
 -- RFC 9293 section 3.10.4: the FIN bit of the segment a pull writes against rfc/tcp (FinAfterCloseOk, finSeqOf).
 @[default_target] lean_lib TcpLayerSegmentFin
