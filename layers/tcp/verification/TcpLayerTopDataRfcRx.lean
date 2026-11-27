@@ -1,4 +1,5 @@
 import TcpLayerTopDataRfc
+import TcpLayerTopChallengeCount
 
 /-! # Frozen RFC trace snoc preservation lemmas for incoming `.received x m`
 
@@ -1047,36 +1048,6 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
     cases same
     exact hchallenge
   · exact hIsn.snoc_nonSend (rx_ne_sent x m)
-
-/-- Count prior challenge decisions at or after the native window start. -/
-def challengeCountSince {M : Type} (lcfg : LocalConfig) (a : Agreed)
-    (tr : List (Entry M)) (start : Nat) : Nat :=
-  ((List.range tr.length).filter fun j =>
-    match (tr[j]? : Option (Entry M)) with
-    | some (.received y _) => challengeAnswered lcfg a (proj (tr.take j)) y && decide (start ≤ y.t)
-    | _ => false).length
-
-/-- The new trace entry contributes one exactly when it is a challenge reply
-in the same window. -/
-theorem challengeCountSince_snoc {M : Type} (lcfg : LocalConfig) (a : Agreed)
-    (tr : List (Entry M)) (e : Entry M) (start : Nat) :
-    challengeCountSince lcfg a (tr ++ [e]) start =
-      challengeCountSince lcfg a tr start +
-        match e with
-        | .received y _ => if challengeAnswered lcfg a (proj tr) y && decide (start ≤ y.t) then 1 else 0
-        | _ => 0 := by
-  unfold challengeCountSince
-  rw [List.length_append, List.length_singleton, List.range_succ, List.filter_append, List.length_append]
-  congr 1
-  · apply congrArg List.length
-    apply List.filter_congr
-    intro j member
-    have earlier := List.mem_range.mp member
-    rw [List.getElem?_append_left earlier, List.take_append_of_le_length (Nat.le_of_lt earlier)]
-  · rw [List.filter_cons, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
-      List.getElem?_cons_zero, List.take_append_of_le_length (Nat.le_refl _), List.take_length]
-    cases e <;> simp
-    split <;> rfl
 
 /-- A selected challenge consumes one count and a discarded arrival can
 leave the count unchanged. -/
