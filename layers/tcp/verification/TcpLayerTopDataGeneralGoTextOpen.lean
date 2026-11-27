@@ -1,3 +1,4 @@
+import TcpLayerTopDataGeneralPredictedSpec
 import TcpLayerTopDataGeneralGoTextSpec
 import TcpLayerTopDataGeneralRxBridge
 import TcpLayerTopDataProcText
@@ -505,51 +506,10 @@ theorem advancing_ack_joins_retained_fin {B E : Type}
       final.recv = output.recv ∧ final.early = output.early ∧
       TcpLayerTopCloseArriveTextSpec.BackedFinReceiveBytes lwB lwE c beforeFin sg bytes textPosition ∧
       final.recv_buffer = beforeFin.recv_buffer := by
-  have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
-    rw [UScalarTy.Usize_numBits_eq]
-    have := env.flight_le
-    rcases System.Platform.numBits_eq with bits | bits <;> rw [bits] <;> omega
-  obtain ⟨ack', step, post, ackRun, lifted, _, inside⟩ :=
-    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec iR iM eR eM lwB lwE
-      c sg sack sackLen env.state env.cold env.send_buf env.sacked env.iss_lo
-      (env.iss_le_una.trans_lt (env.una_le_max.trans_lt env.max_lim))
-      env.iss_le_una env.una_le_max env.max_lim.le (env.una_le_max.trans_lt env.max_lim)
-      env.next_lim env.send_shift env.cong env.rtt_valid env.rtt_bounded flight
-  rw [go] at ackRun
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj ackRun)
-  rw [liftAck] at lifted
-  obtain rfl := TcpLayerArrive.ok_inj lifted
-  have lower := (Nat.sub_le c.send.una.val c.send.max_window.val).trans advancing.le
-  obtain ⟨mask, _, _, _, _, _, _, _, _, _, una, _, _, _, recv, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, after⟩ :=
-    inside ⟨lower, sent⟩
-  have state : c2.state = .Established := by
-    have notFinWait : c.state ≠ .FinWait1 := by rw [established]; intro h; cases h
-    have notClosing : c.state ≠ .Closing := by rw [established]; intro h; cases h
-    have notLastAck : c.state ≠ .LastAck := by rw [established]; intro h; cases h
-    refine Eq.trans ?_ established
-    by_cases finished : (match c.send.fin with
-      | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
-      | _ => false) = true
-    · exact ((after.2 finished).2.2.2 notFinWait notClosing notLastAck).2.1
-    · exact (after.1 (Bool.eq_false_iff.mpr finished)).2.1
-  obtain ⟨step, post, ackRun, _, tail⟩ :=
-    TcpLayerTopDataGeneralOpenBranch.aogw_ack_with_text iR iM eR eM c sg bytes sack sackLen ce
-      reply final c run noRst stamp checks (Or.inl ⟨noSyn, rfl⟩) hasAck
-  rw [go] at ackRun
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj ackRun)
-  obtain ⟨noReply, _, input, output, textInput, _, _, _, entered, finalState, _, finalRecv,
-    finalRing, finalEarly⟩ := tail rfl
-  obtain ⟨_, _, _, inputRecv, inputState, inputRing, inputRuns, inputMarker, inputMask⟩ :=
-    entered (by rw [recv]; exact env.next_lim)
-  have hr := inputRecv.trans recv
-  obtain ⟨buffer, early⟩ := TcpLayerArrive.arrive_ack_with_go_receive_storage iR iM eR eM _ _
-    sg sack sackLen go
-  have hb := inputRing.trans buffer
-  have he := inputRuns.trans early
-  have hf := inputMarker.trans
-    (TcpLayerArrive.arrive_ack_with_go_early_fin iR iM eR eM _ _ sg sack sackLen go)
+  obtain ⟨una, noReply, input, output, state, hr, hb, he, hf, mask, textInput, finalState,
+    finalRecv, finalRing, finalEarly, _⟩ :=
+    advancing_ack_text_stage lwB lwE env established run noRst stamp checks noSyn hasAck
+      go liftAck advancing sent
   have keptInput : TcpLayerArrive.KeptFin input := by
     change input.recv.next.val ≤ input.recv_cold.early_fin.val ∧
       input.recv_cold.early_fin.val < input.recv.edge.val
@@ -558,21 +518,66 @@ theorem advancing_ack_joins_retained_fin {B E : Type}
   obtain ⟨beforeFin, _, actual, arrived, _, _, _, _, _, consumed, next, received, sameRing,
     empty, finalEdge, finalIrs, closes⟩ :=
     TcpLayerTopCloseArriveTextSpec.arrive_text_reaches_backed_fin_with_bytes iR iM eR eM lwB lwE
-      input sg bytes position textPosition c.recv.next.val (Or.inl (inputState.trans state))
-      (inputMask mask) (by rw [hb]; exact ring) (by rw [he, hr, hb]; exact runs)
+      input sg bytes position textPosition c.recv.next.val (Or.inl state)
+      mask (by rw [hb]; exact ring) (by rw [he, hr, hb]; exact runs)
       keptInput (by rw [hr]; exact edge) (by rw [hr]; exact fresh)
       (by rw [hr]; exact positionRun) textRun (by rw [hr]; exact inOrder)
       (by rw [hr]; exact newText) noFin fit (by rw [he, hr, hb, hf]; exact backed)
   rw [textInput] at arrived
   obtain rfl := TcpLayerArrive.ok_inj arrived
-  rw [ite_eq_left advancing] at una
-  refine ⟨una, noReply, finalState.trans (closes (inputState.trans state)),
+  refine ⟨una, noReply, finalState.trans (closes state),
     by rw [finalRecv, consumed], by rw [finalRecv, next, hf], by rw [finalEarly, empty],
     by rw [finalRecv, finalEdge, hr], by rw [finalRecv, finalIrs, hr],
     input, output, beforeFin, hr, hb, he, hf, textInput, finalRecv, finalEarly, ?_,
     finalRing.trans sameRing⟩
   simpa only [TcpLayerTopCloseArriveTextSpec.BackedFinReceiveBytes, hr, hb, he, hf] using received
 
+/-- The pure advancing ACK at RCV.NXT keeps the backed FIN in the actual
+output row when its segment carries no sequence space. -/
+theorem advancing_ack_without_text {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c2 final : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
+    {ce : Bool} {reply : arrive.Reply} {ack : U64}
+    {a : Agreed} {p : List Event} {rs : ReceiveState}
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c a p rs)
+    (established : c.state = .Established)
+    (run : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sackLen ce =
+      ok (reply, final))
+    (noRst : (Flags.ofNat sg.flags.val).rst = false)
+    (stamp : TcpLayerTopDataGeneralOpenBranch.missingStamp c sg = false)
+    (checks : TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg)
+    (noSyn : (Flags.ofNat sg.flags.val).syn = false)
+    (hasAck : (Flags.ofNat sg.flags.val).ack = true)
+    (go : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sackLen = ok (.Go, c2))
+    (liftAck : seq.lift_seq c.send.una sg.ack = ok ack)
+    (advancing : c.send.una.val < ack.val) (sent : ack.val ≤ c.send.max.val)
+    (flags : (sg.flags &&& ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
+      arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) = arrive.ACK)
+    (position : seq.lift_seq c.recv.next sg.seq = ok c.recv.next)
+    (empty : ¬ sg.text > 0#usize) :
+    c2.send.una = ack ∧ reply = .None ∧ final.state = .Established ∧
+    final.recv = c.recv ∧ final.recv_buffer = c.recv_buffer ∧ final.early = c.early ∧
+    final.recv_cold.early_fin = c.recv_cold.early_fin := by
+  obtain ⟨una, noReply, input, output, state, recv, buffer, early, marker, _, text, finalState,
+    finalRecv, finalRing, finalEarly, finalMarker⟩ :=
+    advancing_ack_text_stage lwB lwE env established run noRst stamp checks noSyn hasAck
+      go liftAck advancing sent
+  have same := TcpLayerTopDataGeneralPredictedSpec.arrive_text_empty_eq iR iM eR eM input sg bytes
+    state flags (by rw [recv]; exact position) empty
+  have bounded : ¬ input.recv.next ≥ seq.LIMIT := by
+    change ¬ seq.LIMIT.val ≤ input.recv.next.val
+    rw [recv]
+    exact Nat.not_le_of_gt env.next_lim
+  rw [ite_eq_right bounded, text] at same
+  obtain rfl := TcpLayerArrive.ok_inj same
+  exact ⟨una, noReply, finalState.trans state, finalRecv.trans recv, finalRing.trans buffer,
+    finalEarly.trans early, finalMarker.trans marker⟩
+
+#print axioms advancing_ack_text_stage
+#print axioms advancing_ack_without_text
 /-- Interpret a completed retained FIN using the row's existing receive
 history. The processed decision has no queued positions because the
 actual final row cleared its early runs. -/
@@ -740,6 +745,7 @@ theorem advancing_ack_receives_retained_fin {B E : Type}
 #print axioms receive_from_completed_retained_fin
 #print axioms text_open_fin_from_queue
 #print axioms advancing_ack_joins_retained_fin
+
 #print axioms retained_fin_receive_of_row
 #print axioms advancing_ack_receives_retained_fin
 
