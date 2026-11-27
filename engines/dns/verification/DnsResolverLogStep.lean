@@ -111,8 +111,9 @@ theorem lastBegin_snoc {S : Usize} (tr : List (LEv S)) (e : LEv S) (h : U64) :
   rw [List.reverse_append, List.reverse_singleton, List.singleton_append, List.findSome?_cons]
   cases e with
   | begin r => by_cases hr : r.handle = h <;> simp [hr]
-  | out t o => rfl
-  | reply hh t src => rfl
+  | out t o pe => rfl
+  | reply hh t src fs => rfl
+  | spend hh => rfl
 
 /-- A lookup's handle is free when `handle_in_use` says so. -/
 theorem handle_free {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (handle : U64)
@@ -256,7 +257,7 @@ theorem begin_inv2 {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
           simp only [LEv.begins, decide_eq_true_eq]
           exact Ne.symm hhe
         rw [ite_eq_right_of_eq_false _ _ (eq_false hb)]
-        simp [hhe, List.countP_append, LEv.queryOf]
+        simp [hhe, List.countP_append, LEv.worksFor, LEv.queryOf, LEv.isSpend]
     refine ⟨⟨⟨hok, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩, p1, hmem, hreq⟩
     rotate_left 11
     · intro xs hxs x hx
