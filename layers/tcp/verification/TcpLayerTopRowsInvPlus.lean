@@ -159,7 +159,7 @@ theorem TcpTopInvPlus.of_step {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
     (hrec : RecordsInv laws s cs) : TcpTopInvPlus mem laws config key s' l' h' := by
   obtain ⟨cs', reads, rows, notBefore, due, records⟩ := step
   exact ⟨rel.kept, rel.clock_inv, rel.host_queue,
-    ⟨cs', reads, ⟨rows, records hrec⟩, notBefore, due⟩, rel.no_wire_close⟩
+    ⟨cs', reads, ⟨rows, records hrec⟩, notBefore, due⟩, rel.no_wire_close, rel.open_first⟩
 
 /-- The witness of the carried relation, with its records. -/
 theorem TcpTopInvPlus.witness_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
