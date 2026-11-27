@@ -1212,9 +1212,12 @@ private theorem nextStart_eq_fresh_iff {Message : Type} (c : Conn Message)
       | _ => rfl
     | _ => rfl
 
-private theorem actionOk_reopen_isInitialSyn (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
+/-- An arrival a connection reopens on is an initial SYN without RST, and it
+arrives in TIME-WAIT. -/
+theorem actionOk_reopen_isInitialSyn (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
     (h : ActionOk cfg a p x) (hr : x.d.action = .reopen) :
-    x.seg.isInitialSyn = true ∧ x.seg.header.flags.rst = false := by
+    x.seg.isInitialSyn = true ∧ x.seg.header.flags.rst = false ∧ timeWait a p = true ∧
+      (phase a p = .synReceived ∨ phase a p = .synchronized) := by
   have hnc : ∀ (act : RxAction), ChallengeOk cfg x.d.throttled act → act ≠ .reopen := by
     intro act hc hre; subst hre; unfold ChallengeOk at hc; rcases hc with h1 | ⟨-, -, h1⟩ <;> cases h1
   have hns : ∀ (act : RxAction), SyncedActionOk cfg a p x act → act ≠ .reopen := by
@@ -1244,8 +1247,8 @@ private theorem actionOk_reopen_isInitialSyn (cfg : LocalConfig) (a : Agreed) (p
         · split at h <;> (rw [hr] at h; rcases h with h | ⟨-, h⟩ <;> cases h)
     | synReceived | synchronized =>
       rw [hph] at h; dsimp only at h
-      rcases h with ⟨-, hinit, hrst, -⟩ | hrest
-      · exact ⟨hinit, hrst⟩
+      rcases h with ⟨htw, hinit, hrst, -⟩ | hrest
+      · exact ⟨hinit, hrst, htw, by simp⟩
       · exfalso
         split at hrest
         · rw [hr] at hrest; cases hrest
@@ -1777,7 +1780,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                         cases hd : (discardsSyn x₁'.arrival || (x₁'.seg.header.flags.syn && net_b1.localGroup)) with
                         | false =>
                           simp only [hd, Bool.false_eq_true, ↓reduceIte] at hax
-                          have ⟨hinit_x, hrst_x⟩ := actionOk_reopen_isInitialSyn _ _ _ _ hax hx1_reop
+                          obtain ⟨hinit_x, hrst_x, -, -⟩ := actionOk_reopen_isInitialSyn _ _ _ _ hax hx1_reop
                           have hseg : y₁.seg = x₁'.seg := by unfold Rx.seg; rw [har1]
                           exact ⟨by rw [har1, hseg]; exact hd, by rw [hseg]; exact hinit_x,
                             by rw [hseg]; exact hrst_x⟩
@@ -1816,7 +1819,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                         cases hd : (discardsSyn x₁'.arrival || (x₁'.seg.header.flags.syn && net_b2.localGroup)) with
                         | false =>
                           simp only [hd, Bool.false_eq_true, ↓reduceIte] at hax
-                          have ⟨hinit_x, hrst_x⟩ := actionOk_reopen_isInitialSyn _ _ _ _ hax hx2_reop
+                          obtain ⟨hinit_x, hrst_x, -, -⟩ := actionOk_reopen_isInitialSyn _ _ _ _ hax hx2_reop
                           have hseg : y₂.seg = x₁'.seg := by unfold Rx.seg; rw [har2]
                           exact ⟨by rw [har2, hseg]; exact hd, by rw [hseg]; exact hinit_x,
                             by rw [hseg]; exact hrst_x⟩
