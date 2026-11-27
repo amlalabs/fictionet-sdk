@@ -195,13 +195,13 @@ private theorem offer_tail_reset_readback {M Bf Rn Rw Ow : Type}
       simp only [↓reduceIte] at h
       obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
-      obtain ⟨⟨res, _, _⟩, _, h⟩ := bind_ok_inv h
+      obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
-      by_cases hres0 : res = 0#u8
-      · simp only [hres0, ↓reduceIte] at h
-        cases (Prod.mk.inj (ok_inj h)).1
-      · simp only [hres0, ↓reduceIte] at h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
+      obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
+      simp only [uncurry_apply_pair] at h
+      split at h
+      · cases (Prod.mk.inj (ok_inj h)).1
+      · obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
         cases hreset
     | false =>
