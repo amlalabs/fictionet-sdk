@@ -707,9 +707,8 @@ impl<'a> Socket<'a> {
             self.conn.set_keep_alive(settings.keep_alive_ms);
         }
         self.conn.settings = settings;
-        if matches!(settings.offer_ecn, fictionet_layer_tcp::Ecn::On) {
-            self.conn.set_ecn(true);
-        }
+        self.conn
+            .set_ecn(matches!(settings.offer_ecn, fictionet_layer_tcp::Ecn::On));
     }
 
     /// Listens on `local_endpoint` (a passive OPEN).
