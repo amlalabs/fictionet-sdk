@@ -851,7 +851,7 @@ theorem lookup_l1 : LookupOk requestor l1 := by
     · cases this
   obtain ⟨hmin, hto, hbo, hexcl, hunp⟩ := requestor_timing_and_ports
   refine ⟨?_, by simp [l1, Event.time], hmin, hto, hbo,
-    udpSendTimes_short (fun dst => by by_cases h : server = dst <;> simp only [server] at h <;> simp [l1, Lookup.udpSendTimes, List.filterMap, h]),
+    fun dst k t1 t2 h1 h2 _ => udpSendTimes_short (fun dst => by by_cases h : server = dst <;> simp only [server] at h <;> simp [l1, Lookup.udpSendTimes, List.filterMap, h]) dst k t1 t2 h1 h2,
     hexcl, hunp, ?_, ?_, by decide, fun _ _ _ => Nat.le_trans (sendsTo_le _ _ _ _) (by decide),
     Or.inl (by decide), fun _ h => (by cases h), ?_, ?_, ?_, fun h => (by cases h), fun h => (by cases h)⟩
   · intro i t on src dst bs h
@@ -957,7 +957,7 @@ theorem lookup_l2 : LookupOk requestor l2 := by
     · cases this
   obtain ⟨hmin, hto, hbo, hexcl, hunp⟩ := requestor_timing_and_ports
   refine ⟨?_, by simp [l2, Event.time], hmin, hto, hbo,
-    udpSendTimes_short (fun dst => by by_cases h : server = dst <;> simp only [server] at h <;> simp [l2, Lookup.udpSendTimes, List.filterMap, h]),
+    fun dst k t1 t2 h1 h2 _ => udpSendTimes_short (fun dst => by by_cases h : server = dst <;> simp only [server] at h <;> simp [l2, Lookup.udpSendTimes, List.filterMap, h]) dst k t1 t2 h1 h2,
     hexcl, hunp, ?_, ?_, by decide, fun _ _ _ => Nat.le_trans (sendsTo_le _ _ _ _) (by decide),
     Or.inl (by decide), fun _ h => (by cases h), ?_, ?_, ?_, fun h => (by cases h), fun h => (by cases h)⟩
   · intro i t on src dst bs h
@@ -1008,7 +1008,7 @@ theorem lookup_l3 : LookupOk requestor l3 := by
       · cases this
   obtain ⟨hmin, hto, hbo, hexcl, hunp⟩ := requestor_timing_and_ports
   refine ⟨?_, by simp [l3, Event.time], hmin, hto, hbo,
-    udpSendTimes_short (fun dst => by by_cases h : server = dst <;> simp only [server] at h <;> simp [l3, Lookup.udpSendTimes, List.filterMap, h]),
+    fun dst k t1 t2 h1 h2 _ => udpSendTimes_short (fun dst => by by_cases h : server = dst <;> simp only [server] at h <;> simp [l3, Lookup.udpSendTimes, List.filterMap, h]) dst k t1 t2 h1 h2,
     hexcl, hunp, ?_, ?_, by decide, fun _ _ _ => Nat.le_trans (sendsTo_le _ _ _ _) (by decide),
     Or.inl (by decide), fun _ h => (by cases h), ?_, ?_, ?_, fun h => (by cases h), fun h => (by cases h)⟩
   · intro i t on src dst bs h
@@ -1109,7 +1109,7 @@ theorem lookup_l4 : LookupOk requestor l4 := by
     · cases this
   obtain ⟨hmin, hto, hbo, hexcl, hunp⟩ := requestor_timing_and_ports
   refine ⟨?_, by simp [l4, Event.time], hmin, hto, hbo,
-    udpSendTimes_short (fun dst => by simp [l4, Lookup.udpSendTimes]),
+    fun dst k t1 t2 h1 h2 _ => udpSendTimes_short (fun dst => by simp [l4, Lookup.udpSendTimes]) dst k t1 t2 h1 h2,
     hexcl, hunp, ?_, ?_, by decide, fun _ _ _ => Nat.le_trans (sendsTo_le _ _ _ _) (by decide),
     Or.inl (by decide), fun _ h => (by cases h), ?_, ?_, ?_, fun h => (by cases h), fun h => (by cases h)⟩
   · intro i t on src dst bs h
@@ -1161,7 +1161,7 @@ theorem lookup_l5 : LookupOk requestor l5 := by
     all_goals
       exact sendOk_of enc_q9 qsr_q9 rfl rfl (Or.inr (by decide)) (by decide)
         (fun _ => Or.inl (by decide +kernel))
-  · intro dst k t1 t2 h1 h2
+  · intro dst k t1 t2 h1 h2 _
     by_cases hd : server2 = dst
     · subst hd
       simp [l5, Lookup.udpSendTimes, List.filterMap] at h1 h2

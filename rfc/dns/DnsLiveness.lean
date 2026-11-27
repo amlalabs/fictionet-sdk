@@ -225,7 +225,10 @@ def PrefixOk (p : Requestor) (l : Lookup) : Prop :=
   TimeoutOk p.minInterval p.noHistoryRtt (p.backoff 0) ∧
   BackoffOk p.minInterval p.maxInterval p.backoff ∧
   (∀ dst k t1 t2, (l.udpSendTimes dst)[k]? = some t1 →
-    (l.udpSendTimes dst)[k + 1]? = some t2 → p.backoff k ≤ t2 - t1) ∧
+    (l.udpSendTimes dst)[k + 1]? = some t2 →
+    (∀ i1 i2, (l.udpSendsAt dst)[k]? = some i1 → (l.udpSendsAt dst)[k + 1]? = some i2 →
+      ¬ l.RepliedBetween p.opq dst i1 i2) →
+    p.backoff k ≤ t2 - t1) ∧
   PortExclusionsUnavailable p.excludedPorts p.unavailablePort ∧
   UnpredictableQueryIdentity p.unavailablePort p.idPortWeight ∧
   l.used = none ∧ l.result = none ∧ l.cache.2 = l.cache.1 ∧
@@ -443,6 +446,31 @@ theorem udpSendTimes_push_tcp (l : Lookup) (t c : Nat) (src dst dst' : Endpoint)
     (push l (.sent t (.tcp c) src dst' b')).udpSendTimes dst = l.udpSendTimes dst := by
   simp [Lookup.udpSendTimes, push, List.filterMap_append]
 
+theorem udpSendsAt_push_tcp (l : Lookup) (t c : Nat) (src dst dst' : Endpoint) (b' : Bytes) :
+    (push l (.sent t (.tcp c) src dst' b')).udpSendsAt dst = l.udpSendsAt dst := by
+  unfold Lookup.udpSendsAt
+  have hlen : (push l (.sent t (.tcp c) src dst' b')).log.length = l.log.length + 1 := by
+    simp [push]
+  rw [hlen, List.range_succ, List.filter_append]
+  simp only [List.filter_cons, List.filter_nil, push_len, Bool.false_eq_true, ↓reduceIte,
+    List.append_nil]
+  exact List.filter_congr fun i hi => by
+    rw [List.mem_range] at hi
+    simp only [push_lt hi]
+
+theorem udpSendsAt_lt {l : Lookup} {dst : Endpoint} {k i : Nat}
+    (h : (l.udpSendsAt dst)[k]? = some i) : i < l.log.length := by
+  have hm := List.mem_of_getElem? h
+  unfold Lookup.udpSendsAt at hm
+  exact List.mem_range.mp (List.mem_filter.mp hm).1
+
+theorem repliedBetween_push {opq : Bool} {l : Lookup} {e : Event} (hs : e.isSent = true)
+    {dst : Endpoint} {i1 i2 : Nat} (hi2 : i2 < l.log.length) :
+    l.RepliedBetween opq dst i1 i2 → (push l e).RepliedBetween opq dst i1 i2 := by
+  rintro ⟨i, h1, h2, ⟨t, on, rd, b, hi⟩, j, q, r, ha⟩
+  exact ⟨i, h1, h2, ⟨t, on, rd, b, by rw [push_lt (by omega)]; exact hi⟩, j, q, r,
+    (answers_push hs).mpr ha⟩
+
 theorem queryAt_some {l : Lookup} {j : Nat} {on : Transport} {qs qd : Endpoint} {q : Message}
     (h : l.queryAt j = some (on, qs, qd, q)) :
     ∃ t b, l.log[j]? = some (.sent t on qs qd b) ∧ decode b = .ok q := by
@@ -499,9 +527,12 @@ theorem step_tcp_ok {p : Requestor} {l : Lookup} (h : PrefixOk p l)
   · rw [push, List.pairwise_append]
     exact ⟨hpw, List.pairwise_singleton _ _, fun x hx y hy => by
       simp at hy; subst hy; exact time_le_maxTime hx⟩
-  · intro dst k t1 t2 h1 h2
+  · intro dst k t1 t2 h1 h2 hno
     rw [udpSendTimes_push_tcp] at h1 h2
-    exact hudp dst k t1 t2 h1 h2
+    refine hudp dst k t1 t2 h1 h2 fun i1 i2 hi1 hi2 hr => ?_
+    have hl := udpSendsAt_lt hi2
+    rw [← udpSendsAt_push_tcp l (maxTime l) c qs dst qd bj] at hi1 hi2
+    exact hno i1 i2 hi1 hi2 (repliedBetween_push rfl hl hr)
   · rw [transmissions_push rfl]
     exact hw
   · intro on' dst qn
@@ -610,7 +641,7 @@ open Satisfiable in
 theorem deadPrefix_ok : PrefixOk requestor deadPrefix := by
   obtain ⟨hmin, hto, hbo, hexcl, hunp⟩ := requestor_timing_and_ports
   refine ⟨?_, by simp [deadPrefix, Event.time], hmin, hto, hbo,
-    udpSendTimes_short (fun dst => by by_cases h : server2 = dst <;> simp only [server2] at h <;> simp [deadPrefix, Lookup.udpSendTimes, List.filterMap, h]),
+    fun dst k t1 t2 h1 h2 _ => udpSendTimes_short (fun dst => by by_cases h : server2 = dst <;> simp only [server2] at h <;> simp [deadPrefix, Lookup.udpSendTimes, List.filterMap, h]) dst k t1 t2 h1 h2,
     hexcl, hunp, rfl, rfl, rfl, rfl, fun h => (by cases h), by decide,
     fun _ _ _ => Nat.le_trans (sendsTo_le _ _ _ _) (by decide), ?_⟩
   · intro i t on src dst bs h
@@ -630,7 +661,7 @@ theorem tcPrefix_ok : PrefixOk requestor tcPrefix ∧ Pending requestor tcPrefix
   have hrq : tcPrefix.requeryLimit 1 = none := by decide +kernel
   obtain ⟨hmin, hto, hbo, hexcl, hunp⟩ := requestor_timing_and_ports
   refine ⟨⟨?_, by simp [tcPrefix, Event.time], hmin, hto, hbo,
-    udpSendTimes_short (fun dst => by by_cases h : server = dst <;> simp only [server] at h <;> simp [tcPrefix, Lookup.udpSendTimes, List.filterMap, h]),
+    fun dst k t1 t2 h1 h2 _ => udpSendTimes_short (fun dst => by by_cases h : server = dst <;> simp only [server] at h <;> simp [tcPrefix, Lookup.udpSendTimes, List.filterMap, h]) dst k t1 t2 h1 h2,
     hexcl, hunp, rfl, rfl, rfl, rfl, fun h => (by cases h), by decide,
     fun _ _ _ => Nat.le_trans (sendsTo_le _ _ _ _) (by decide), ?_⟩,
     ⟨1, 0, q5, r5, .udp, client 40002, server, answers_of (by

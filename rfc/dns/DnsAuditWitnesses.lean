@@ -1260,6 +1260,9 @@ theorem n7_neg_one_shot_and_fast_retry :
       exact absurd hle (by decide)
   · intro h
     have hbo := h.2.2.2.2.2.1 server2 0 1000 1001 (by decide) (by decide)
+      (fun _ _ _ _ ⟨_, _, _, ⟨_, _, _, _, hi⟩, _⟩ => by
+        have := List.mem_of_getElem? hi
+        simp at this)
     exact absurd hbo (by decide)
 
 /-! ### N8 (res-5): A referral is not reported as `.dataNotFound` -/

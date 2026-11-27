@@ -570,6 +570,20 @@ def Lookup.udpSendTimes (l : Lookup) (dst : Endpoint) : List Nat :=
     | .sent t .udp _ dst' _ => if dst' == dst then some t else none
     | _ => none
 
+/-- Positions in the log of the UDP transmissions to `dst`, in log order: the
+events whose times `udpSendTimes` lists. -/
+def Lookup.udpSendsAt (l : Lookup) (dst : Endpoint) : List Nat :=
+  (List.range l.log.length).filter fun i =>
+    match l.log[i]? with
+    | some (.sent _ .udp _ dst' _) => dst' == dst
+    | _ => false
+
+/-- Between log positions `i1` and `i2` the requestor received from `dst` a
+reply that answers a query of the lookup (`Lookup.Answers`). -/
+def Lookup.RepliedBetween (opq : Bool) (l : Lookup) (dst : Endpoint) (i1 i2 : Nat) : Prop :=
+  ∃ i, i1 < i ∧ i < i2 ∧ (∃ t on rd b, l.log[i]? = some (.received t on dst rd b)) ∧
+    ∃ j q r, l.Answers opq i j q r
+
 /- RFC text (verbatim):
 RFC 2181 9:
   Where TC is set, the partial RRSet that would not completely fit may
@@ -673,6 +687,16 @@ RFC 5452 9.1:
 
   A mismatch and the response MUST be considered invalid.
 
+RFC 1123 6.1.3.3:
+  (5)  When a DNS server or resolver retries a UDP query, the
+       retry interval SHOULD be constrained by an exponential
+       backoff algorithm, and SHOULD also have upper and lower
+       bounds.
+
+RFC 6891 6.2.2:
+  If a requestor detects that the remote end does not support EDNS(0),
+  it MAY issue queries without an OPT record.
+
 RFC 2308 8:
   Negative caching in resolvers is no-longer optional, if a resolver
   caches anything it must also cache negative answers.
@@ -690,6 +714,12 @@ RFC 2308 8:
   (`QueryAddressing`), from a port of `QueryPortRange`, never AXFR over UDP
   (`AxfrQueryTransportOk`), within the UDP request size
   (`UdpRequestFits`).
+* RFC 1035 4.2.1 and 7.2, RFC 1123 6.1.3.3 (5): retransmission timing within
+  the bounds of `MinIntervalOk`, `TimeoutOk` and `BackoffOk`; two
+  consecutive UDP transmissions to one server with no reply from that
+  server between them are a retransmission, at least `backoff k` apart. A
+  query sent after the server replied (RFC 6891 6.2.2: again without OPT
+  after the server showed it lacks EDNS) retries no unanswered query.
 * RFC 5452 9.1: the reply used answers an earlier query of the lookup
   (`Lookup.Answers`); a mismatch is never used.
 * RFC 2181 9 (a requirement, RFC 2181 3): a reply with TC set that answers a
@@ -722,7 +752,10 @@ def LookupOk (p : Requestor) (l : Lookup) : Prop :=
   TimeoutOk p.minInterval p.noHistoryRtt (p.backoff 0) ∧
   BackoffOk p.minInterval p.maxInterval p.backoff ∧
   (∀ dst k t1 t2, (l.udpSendTimes dst)[k]? = some t1 →
-    (l.udpSendTimes dst)[k + 1]? = some t2 → p.backoff k ≤ t2 - t1) ∧
+    (l.udpSendTimes dst)[k + 1]? = some t2 →
+    (∀ i1 i2, (l.udpSendsAt dst)[k]? = some i1 → (l.udpSendsAt dst)[k + 1]? = some i2 →
+      ¬ l.RepliedBetween p.opq dst i1 i2) →
+    p.backoff k ≤ t2 - t1) ∧
   PortExclusionsUnavailable p.excludedPorts p.unavailablePort ∧
   UnpredictableQueryIdentity p.unavailablePort p.idPortWeight ∧
   (∀ i, l.used = some i → ∃ j q r, l.Answers p.opq i j q r) ∧
