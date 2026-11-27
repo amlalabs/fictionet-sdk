@@ -687,13 +687,14 @@ theorem put_gen (MI : responder.Memory M Z R B O S X) (self : responder.Server M
   simp [hm, hupd, hge, hn']
 
 theorem head_size_spec (MI : responder.Memory M Z R B O S X) (self : responder.Server M Z R B O S X)
-    (reply : responder.write.Reply) (h : reply.qname_len.val + 16 ≤ Usize.max) :
+    (reply : responder.write.Reply) (h : reply.echo = true → reply.qname_len.val + 16 ≤ Usize.max) :
     ∃ v : Std.Usize, responder.write.Server.head_size MI self reply = ok v ∧
       v.val = 12 + (if reply.echo then reply.qname_len.val + 4 else 0) := by
   unfold responder.write.Server.head_size
   cases he : reply.echo with
   | false => exact ⟨12#usize, by simp, by simp⟩
   | true =>
+    have h := h he
     obtain ⟨a, ha, hav⟩ := ok_of_spec (UScalar.add_spec (x := 12#usize) (y := reply.qname_len)
       (by scalar_tac))
     obtain ⟨b, hb, hbv⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := 4#usize) (by
@@ -702,7 +703,8 @@ theorem head_size_spec (MI : responder.Memory M Z R B O S X) (self : responder.S
     rw [hbv, hav]; simp; omega
 
 theorem records_spec (reply : responder.write.Reply)
-    (h : reply.answers.val + reply.authorities.val + 1 + reply.glue.val + reply.extra.val ≤ Usize.max) :
+    (h : reply.answers.val + reply.authorities.val + (if reply.opt then 1 else 0) + reply.glue.val +
+      reply.extra.val ≤ Usize.max) :
     ∃ v : Std.Usize, responder.write.Reply.records reply = ok v ∧
       v.val = reply.answers.val + reply.authorities.val + (if reply.opt then 1 else 0) +
         reply.glue.val + reply.extra.val := by
@@ -711,6 +713,7 @@ theorem records_spec (reply : responder.write.Reply)
     (by scalar_tac))
   cases ho : reply.opt with
   | false =>
+    simp only [ho, Bool.false_eq_true, ↓reduceIte] at h
     obtain ⟨b, hb, hbv⟩ := ok_of_spec (UScalar.add_spec (x := 0#usize) (y := reply.glue) (by scalar_tac))
     obtain ⟨c, hc, hcv⟩ := ok_of_spec (UScalar.add_spec (x := b) (y := reply.extra) (by
       rw [hbv]; simp; scalar_tac))
@@ -719,6 +722,7 @@ theorem records_spec (reply : responder.write.Reply)
     refine ⟨d, by simp [ha, hb, hc, hd], ?_⟩
     rw [hdv, hav, hcv, hbv]; simp; omega
   | true =>
+    simp only [ho, ↓reduceIte] at h
     obtain ⟨b, hb, hbv⟩ := ok_of_spec (UScalar.add_spec (x := 1#usize) (y := reply.glue) (by scalar_tac))
     obtain ⟨c, hc, hcv⟩ := ok_of_spec (UScalar.add_spec (x := b) (y := reply.extra) (by
       rw [hbv]; simp; scalar_tac))
@@ -856,5 +860,122 @@ theorem sizeSum_split (rows : List fictionet_proto_dns.dns_message.Record) (a b 
     rw [show c - a = (b - a) + (c - b) by omega, List.take_add, List.drop_drop,
       show a + (b - a) = b by omega]
   rw [this, List.map_append, List.sum_append]
+
+theorem slice_append {α : Type} (l : List α) (a b c : Nat) (hab : a ≤ b) (hbc : b ≤ c) :
+    l.slice a c = l.slice a b ++ l.slice b c := by
+  unfold List.slice
+  rw [show c - a = (b - a) + (c - b) by omega, List.take_add, List.drop_drop,
+    show a + (b - a) = b by omega]
+
+theorem forall₂_split {α β : Type} {R : α → β → Prop} :
+    ∀ (A B : List α) (xs ys : List β), A.length = xs.length →
+      List.Forall₂ R (A ++ B) (xs ++ ys) → List.Forall₂ R A xs ∧ List.Forall₂ R B ys := by
+  intro A
+  induction A with
+  | nil =>
+    intro B xs ys h hf
+    cases xs with
+    | nil => exact ⟨List.Forall₂.nil, by simpa using hf⟩
+    | cons _ _ => simp at h
+  | cons a A ih =>
+    intro B xs ys h hf
+    cases xs with
+    | nil => simp at h
+    | cons x xs =>
+      simp only [List.cons_append, List.forall₂_cons] at hf
+      obtain ⟨hr, hrest⟩ := hf
+      obtain ⟨h1, h2⟩ := ih B xs ys (by simpa using h) hrest
+      exact ⟨List.Forall₂.cons hr h1, h2⟩
+
+theorem sizeSum_flat (bytes : List Std.U8) (rows : List fictionet_proto_dns.dns_message.Record)
+    (a b : Nat) (xs : List Dns.RR) (h : List.Forall₂ (RowFlat bytes) (rows.slice a b) xs) :
+    sizeSum rows a b = (xs.flatMap Dns.Encode.rr).length := by
+  unfold sizeSum
+  exact sum_flat bytes _ _ h
+
+/-- The sizes `finish` computes for a staged reply: the header and question,
+the full reply, and the reply without the other additional addresses, are
+the encodings' lengths. -/
+theorem tail_sizes (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
+    (rp : responder.write.Reply) (H : Dns.Header) (qs : List Dns.Question) (an ns : List Dns.RR)
+    (oo : Option Dns.Opt) (glue extra : List Dns.RR)
+    (hs : Staged MI s rp qs an ns oo (glue ++ extra))
+    (hgl : glue.length = rp.glue.val) (hex : extra.length = rp.extra.val)
+    (hbound : (Dns.Encode.message (DnsResponderTrunc.reply H qs an ns oo (glue ++ extra))).length + 16 ≤
+      Usize.max) :
+    ∃ h rc v1 req v2 : Std.Usize,
+      responder.write.Server.head_size MI s rp = ok h ∧ responder.write.Reply.records rp = ok rc ∧
+      responder.write.Server.section_size MI s rp 0#usize rc = ok v1 ∧
+      h.val + v1.val = (Dns.Encode.message (DnsResponderTrunc.reply H qs an ns oo (glue ++ extra))).length ∧
+      rc - rp.extra = ok req ∧
+      responder.write.Server.section_size MI s rp 0#usize req = ok v2 ∧
+      h.val + v2.val = (Dns.Encode.message (DnsResponderTrunc.reply H qs an ns oo glue)).length ∧
+      rc.val = rp.answers.val + rp.authorities.val + (if rp.opt then 1 else 0) + rp.glue.val +
+        rp.extra.val ∧
+      req.val = rp.answers.val + rp.authorities.val + (if rp.opt then 1 else 0) + rp.glue.val := by
+  obtain ⟨st, rows, hst, hrows, hstg, hmax, han, hns, har, hoo, hcnt, hq, hql, hA, hN, hO, hR⟩ := hs
+  have hlen := message_length H qs an ns oo (glue ++ extra)
+  have hlenp := message_length H qs an ns oo glue
+  simp only [List.flatMap_append, List.length_append] at hlen
+  obtain ⟨h, hh, hhv⟩ := head_size_spec MI s rp (fun he => by rw [he] at hql; simp only [↓reduceIte] at hql; omega)
+  obtain ⟨rc, hrc, hrcv⟩ := records_spec rp (by
+    have := rows.property; simp only [Slice.length] at hcnt; omega)
+  set b := rp.answers.val + rp.authorities.val with hb
+  set o1 := (if rp.opt then 1 else 0) with ho1
+  -- the four parts of the rows
+  have hsA := sizeSum_flat _ rows.val 0 rp.answers.val an hA
+  have hsN := sizeSum_flat _ rows.val rp.answers.val b ns hN
+  have hRs : rows.val.slice (b + o1) (b + o1 + rp.glue.val + rp.extra.val) =
+      rows.val.slice (b + o1) (b + o1 + rp.glue.val) ++
+        rows.val.slice (b + o1 + rp.glue.val) (b + o1 + rp.glue.val + rp.extra.val) :=
+    slice_append _ _ _ _ (by omega) (by omega)
+  rw [hRs] at hR
+  have hRl : (rows.val.slice (b + o1) (b + o1 + rp.glue.val)).length = glue.length := by
+    rw [List.slice_length]; simp [Slice.length] at hcnt; omega
+  obtain ⟨hG, hE⟩ := forall₂_split _ _ glue extra hRl hR
+  have hsG := sizeSum_flat _ rows.val _ _ glue hG
+  have hsE := sizeSum_flat _ rows.val _ _ extra hE
+  have hsO : sizeSum rows.val b (b + o1) = ((addsOf oo).flatMap Dns.Encode.additional).length := by
+    cases hopt : rp.opt with
+    | false =>
+      have : oo = none := by cases oo <;> simp_all
+      subst this
+      simp [ho1, hopt, sizeSum_nil, addsOf]
+    | true =>
+      obtain ⟨o, rfl⟩ : ∃ o, oo = some o := by cases oo <;> simp_all
+      obtain ⟨hlt, -, hsz⟩ := hO o rfl
+      simp only [ho1, hopt, ↓reduceIte]
+      rw [sizeSum_step _ _ _ (by omega) (by omega), sizeSum_nil, hsz]
+      simp [addsOf]
+  have hrcl : rc.val ≤ rows.length := by rw [hrcv]; exact hcnt
+  have htot : sizeSum rows.val 0 rc.val =
+      (an.flatMap Dns.Encode.rr).length + (ns.flatMap Dns.Encode.rr).length +
+        ((addsOf oo).flatMap Dns.Encode.additional).length + (glue.flatMap Dns.Encode.rr).length +
+        (extra.flatMap Dns.Encode.rr).length := by
+    rw [hrcv, sizeSum_split _ 0 rp.answers.val _ (by omega) (by omega),
+      sizeSum_split _ rp.answers.val b _ (by omega) (by omega),
+      sizeSum_split _ b (b + o1) _ (by omega) (by omega),
+      sizeSum_split _ (b + o1) (b + o1 + rp.glue.val) _ (by omega) (by omega),
+      hsA, hsN, hsO, hsG, hsE]
+    omega
+  obtain ⟨v1, hv1, hv1v⟩ := section_size_loop_spec MI s rows hrows rc hrcl _ 0#usize 0#usize rfl
+    (by simp) (by simp; rw [htot]; omega)
+  obtain ⟨req, hreq, hreqv⟩ := ok_of_spec (UScalar.sub_spec (x := rc) (y := rp.extra) (by
+    rw [hrcv]; omega))
+  have hreqv' : req.val = b + o1 + rp.glue.val := by rw [hreqv.1, hrcv]; omega
+  have hpart : sizeSum rows.val 0 req.val =
+      (an.flatMap Dns.Encode.rr).length + (ns.flatMap Dns.Encode.rr).length +
+        ((addsOf oo).flatMap Dns.Encode.additional).length + (glue.flatMap Dns.Encode.rr).length := by
+    rw [hreqv', sizeSum_split _ 0 rp.answers.val _ (by omega) (by omega),
+      sizeSum_split _ rp.answers.val b _ (by omega) (by omega),
+      sizeSum_split _ b (b + o1) _ (by omega) (by omega), hsA, hsN, hsO, hsG]
+    omega
+  obtain ⟨v2, hv2, hv2v⟩ := section_size_loop_spec MI s rows hrows req (by omega) _ 0#usize 0#usize rfl
+    (by simp) (by simp; rw [hpart]; omega)
+  refine ⟨h, rc, v1, req, v2, hh, hrc, hv1, ?_, hreq, hv2, ?_, hrcv, by rw [hreqv']⟩
+  · simp only [show (0#usize : Std.Usize).val = 0 from rfl] at hv1v
+    rw [hhv, hv1v, htot, hlen, hql]; omega
+  · simp only [show (0#usize : Std.Usize).val = 0 from rfl] at hv2v
+    rw [hhv, hv2v, hpart, hlenp, hql]; omega
 
 end DnsResponderFinish
