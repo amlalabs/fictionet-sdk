@@ -253,6 +253,7 @@ package layerTcp where
 
 -- Phase 3 (close): the processed row of a CLOSING or LAST-ACK arrival past the ACK check (the CloseGoStep producer).
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoStep
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGoTail
 
 -- Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (lastAck_close_row).
 @[default_target] lean_lib TcpLayerTopCloseArriveLastAckRow
@@ -988,6 +989,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvDue
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvProcGo
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoStep
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoTail
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvSynCheck
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvUnsentRun
