@@ -5003,9 +5003,10 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                   pathRows.1.reopen_saved_sync at_ row incPath
                                     (TcpLayerTopFrameHost.active_before step selectedLive) wasReopened
                                 have prefix : init = pre ++ [previous] := by
-                                  apply List.append_cancel_right (bs := [incPath])
-                                  rw [← selected, history, List.append_assoc]
-                                  rfl
+                                  have same : init ++ [incPath] = (pre ++ [previous]) ++ [incPath] := by
+                                    rw [← selected, history]
+                                    simp
+                                  exact List.append_cancel_right same
                                 have recordId := TcpLayerTopFrameHost.recordId_eq step
                                 refine ⟨by rw [rowShape]; exact state,
                                   by rw [step.start_eq]; exact start,
