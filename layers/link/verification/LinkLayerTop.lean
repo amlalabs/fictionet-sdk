@@ -6074,49 +6074,65 @@ theorem prepare_eq_at_now (s : ArrayLink) (now : U64) (hle : now.val ≤ s.now.v
 /-- `linkTakes.pull` never returns `Pulled.Taken`. -/
 theorem pull_ne_taken (s : ArrayLink) (now : U64) (s' : ArrayLink) :
     linkTakes.pull s now ≠ ok (.Taken, s') := by
-  intro h
-  change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = _ at h
-  unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull at h
-  split at h
-  · rw [ok.injEq, Prod.mk.injEq] at h; cases h.1
-  · unfold fictionet_layer_link.Link.pull_owed at h
-    rw [advance_spec, Std.bind_ok] at h
-    let now1 : U64 := if now > s.now then now else s.now
-    let s1 : ArrayLink := { s with now := now1 }
-    change (do let self2 ← (if s1.due.val ≤ s1.now.val then discovery.Link.timers Mem s1 s1.now else ok s1); _) = _ at h
-    cases htm : (if s1.due.val ≤ s1.now.val then discovery.Link.timers Mem s1 s1.now else ok s1) with
-    | vis _ _ => simp [htm] at h
-    | div => simp [htm] at h
-    | ret s2 =>
-      simp only [htm, bind_tc_ok, Std.bind_ok] at h
-      split at h
-      · rw [ok.injEq, Prod.mk.injEq] at h; cases h.1
-      · cases hi : Array.index_usize s2.owed_up s2.owed_up_start with
-        | vis _ _ => simp [hi] at h
-        | div => simp [hi] at h
-        | ret item =>
-          simp only [hi, bind_tc_ok, Std.bind_ok] at h
-          cases ha : after s2.owed_up_start OWED_UP with
-          | vis _ _ => simp [ha] at h
-          | div => simp [ha] at h
-          | ret i =>
-            simp only [ha, bind_tc_ok, Std.bind_ok] at h
-            cases hs : s2.owed_up_len - 1#usize with
-            | vis _ _ => simp [hs] at h
-            | div => simp [hs] at h
-            | ret i1 =>
-              simp only [hs, bind_tc_ok, Std.bind_ok] at h
-              cases item with
-              | Address _ => rw [ok.injEq, Prod.mk.injEq] at h; cases h.1
-              | Parameters _ => rw [ok.injEq, Prod.mk.injEq] at h; cases h.1
-              | Unreachable hop =>
-                simp only [lift, bind_tc_ok, Std.bind_ok] at h
-                cases hix : core.array.Array.index
-                    (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8))
-                    EMPTY_PACKET () with
-                | vis _ _ => simp [hix] at h
-                | div => simp [hix] at h
-                | ret sl => simp only [hix, bind_tc_ok, Std.bind_ok, ok.injEq, Prod.mk.injEq] at h; cases h.1
+  intro run
+  change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = _ at run
+  unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull at run
+  split at run
+  · rw [ok.injEq, Prod.mk.injEq] at run
+    cases run.1
+  · unfold Link.pull_owed at run
+    obtain ⟨_, _, run⟩ := bind_ok_elim run
+    obtain ⟨_, _, run⟩ := bind_ok_elim run
+    obtain ⟨_, _, run⟩ := bind_ok_elim run
+    split at run
+    · rw [ok.injEq, Prod.mk.injEq] at run
+      cases run.1
+    · obtain ⟨item, _, run⟩ := bind_ok_elim run
+      obtain ⟨_, _, run⟩ := bind_ok_elim run
+      obtain ⟨_, _, run⟩ := bind_ok_elim run
+      cases item with
+      | Address _ | Parameters _ =>
+        rw [ok.injEq, Prod.mk.injEq] at run
+        cases run.1
+      | Unreachable _ | Unreachable4 _ =>
+        obtain ⟨_, _, run⟩ := bind_ok_elim run
+        obtain ⟨_, _, run⟩ := bind_ok_elim run
+        rw [ok.injEq, Prod.mk.injEq] at run
+        cases run.1
+
+private theorem pull_scan_arp {c : _root_.Link.Calls.Config}
+    {swept : ArrayLink} {sweptState : _root_.Link.Calls.State} {now1 : U64}
+    (sweptInv : StateInv c swept sweptState) (sweptSolicit : SolicitAtInv swept)
+    (sweptClock : swept.now = now1) :
+  ∃ s2 arpEvents q2,
+    (if now1 ≥ swept.arp_due then Link.fail_due_arp Mem swept now1 else ok swept) = ok s2 ∧
+    Machines.Rfc.Runs (fun x => x = sweptState) (_root_.Link.Calls.Step c) arpEvents q2 ∧
+    (∀ e ∈ arpEvents, (_root_.Link.Calls.rfc c).below e = [] ∧
+      (_root_.Link.Calls.rfc c).above e = [] ∧ (_root_.Link.Calls.rfc c).up e = [] ∧
+      (_root_.Link.Calls.rfc c).down e = [] ∧
+      ((_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some now1.val)) ∧
+    StateInv c s2 q2 ∧ SolicitAtInv s2 ∧ s2.now = now1 ∧
+    (CleanAt c swept sweptState now1.val → CleanAt c s2 q2 now1.val) ∧
+    (s2.owed_up_len = 0#usize → s2 = swept) := by
+  by_cases due : now1 ≥ swept.arp_due
+  · obtain ⟨scanned, _, read, trace⟩ := fail_due_arp_read swept now1
+      sweptInv.owed_up_start_lt sweptInv.owed_up_len_le
+    obtain ⟨events, next, run, silent, valid, frame, stable⟩ :=
+      arp_failure_scan_runs trace sweptInv sweptClock
+    have clock : scanned.now = now1 := by rw [frame]; exact sweptClock
+    have solicit : SolicitAtInv scanned := by rw [frame]; exact sweptSolicit
+    refine ⟨scanned, events, next, by rw [ite_eq_left due]; exact read,
+      run, silent, valid, solicit, clock, ?_, ?_⟩
+    · intro clean
+      have nd := stable clean.1 clean.2.1
+      exact cleanAt_of_not_overdue valid (le_of_eq (congrArg UScalar.val clock))
+        (by rw [nd]; exact clean.1) (by rw [nd]; exact clean.2.1)
+    · intro empty
+      apply (LinkLayerWakeProgress.arp_scan_keeps_upper_queue trace).2.2
+      rw [empty]
+      rfl
+  · exact ⟨swept, [], sweptState, by rw [ite_eq_right due], .nil rfl, by simp, sweptInv,
+      sweptSolicit, sweptClock, id, fun _ => rfl⟩
 
 /-- `pull_owed` executes cleanly, pops `owed_up` when non-empty (emitting `Step.up`), and preserves
 `StateInv`, `SolicitAtInv`, and `CleanAt`. -/
@@ -6165,30 +6181,50 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     exact cleanAt_of_nd_eq hcl_t (le_refl _)
       (by change { q.nd with missedDeadline := false } = q.nd; exact nd_with_missed_false hcl.1) hm_f rfl rfl
   -- Step 2: optional `timers`
-  obtain ⟨s2, es2, q2, htm, hrun2, hb2, ha2, hu2, hd2, ht2, inv2, hsol2, hclean2, hs2_now, hrank2⟩ :
-      ∃ s2 es2 q2,
-        (if s1.now >= s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s2 ∧
-        Machines.Rfc.Runs (fun x => x = q1) (_root_.Link.Calls.Step c) es2 q2 ∧
-        es2.flatMap (_root_.Link.Calls.rfc c).below = [] ∧
-        es2.flatMap (_root_.Link.Calls.rfc c).above = [] ∧
-        es2.flatMap (_root_.Link.Calls.rfc c).up = [] ∧
-        es2.flatMap (_root_.Link.Calls.rfc c).down = [] ∧
-        (∀ e ∈ es2, (_root_.Link.Calls.rfc c).time e = none ∨
+  obtain ⟨swept, tickEvents, sweptState, htm, tickRun, tickBelow, tickAbove, tickUp, tickDown, tickTime, sweptInv, sweptSolicit, sweptClean, sweptClock, sweptRank⟩ :
+      ∃ swept tickEvents sweptState,
+        (if s1.now >= s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok swept ∧
+        Machines.Rfc.Runs (fun x => x = q1) (_root_.Link.Calls.Step c) tickEvents sweptState ∧
+        tickEvents.flatMap (_root_.Link.Calls.rfc c).below = [] ∧
+        tickEvents.flatMap (_root_.Link.Calls.rfc c).above = [] ∧
+        tickEvents.flatMap (_root_.Link.Calls.rfc c).up = [] ∧
+        tickEvents.flatMap (_root_.Link.Calls.rfc c).down = [] ∧
+        (∀ e ∈ tickEvents, (_root_.Link.Calls.rfc c).time e = none ∨
           (_root_.Link.Calls.rfc c).time e = some now1.val) ∧
-        StateInv c s2 q2 ∧ SolicitAtInv s2 ∧
-        (CleanAt c s1 q1 now1.val → CleanAt c s2 q2 now1.val) ∧
-        s2.now = now1 ∧
-        deps.rank s2 ≤ deps.rank s1 := by
+        StateInv c swept sweptState ∧ SolicitAtInv swept ∧
+        (CleanAt c s1 q1 now1.val → CleanAt c swept sweptState now1.val) ∧
+        swept.now = now1 ∧
+        deps.rank swept ≤ deps.rank s1 := by
     by_cases hge : s1.now >= s1.due
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hge)]
-      obtain ⟨s2, es2, q2, htm, hrun2, hb2, ha2, hu2, hd2, ht2, inv2, hcl2,
+      obtain ⟨swept, tickEvents, sweptState, htm, tickRun, tickBelow, tickAbove, tickUp, tickDown, tickTime, sweptInv, hcl2,
         hs2n, -, -, -, -, -, -, hrk2⟩ := deps.timers_spec inv1 hge
-      exact ⟨s2, es2, q2, htm, hrun2, hb2, ha2, hu2, hd2, ht2, inv2,
+      exact ⟨swept, tickEvents, sweptState, htm, tickRun, tickBelow, tickAbove, tickUp, tickDown, tickTime, sweptInv,
         (timers_now_solicit htm).2 hsol1, hcl2, hs2n, hrk2⟩
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hge)]
       exact ⟨s1, [], q1, rfl, .nil rfl, rfl, rfl, rfl, rfl, by simp, inv1, hsol1, id, rfl, le_refl _⟩
-  have hrank_le : deps.rank s2 ≤ deps.rank s :=
-    Nat.le_trans hrank2 (deps.rank_advance_le s now1 hle)
+  obtain ⟨s2, arpEvents, q2, scanRead, scanRun, quiet, inv2, hsol2, hs2_now, scanClean, unchanged⟩ :=
+    pull_scan_arp sweptInv sweptSolicit sweptClock
+  let es2 := tickEvents ++ arpEvents
+  have hrun2 := runs_append tickRun scanRun
+  have hb2 : es2.flatMap (_root_.Link.Calls.rfc c).below = [] := by
+    rw [List.flatMap_append, tickBelow, List.flatMap_eq_nil_iff.mpr (fun e he => (quiet e he).1), List.nil_append]
+  have ha2 : es2.flatMap (_root_.Link.Calls.rfc c).above = [] := by
+    rw [List.flatMap_append, tickAbove, List.flatMap_eq_nil_iff.mpr (fun e he => (quiet e he).2.1), List.nil_append]
+  have hu2 : es2.flatMap (_root_.Link.Calls.rfc c).up = [] := by
+    rw [List.flatMap_append, tickUp, List.flatMap_eq_nil_iff.mpr (fun e he => (quiet e he).2.2.1), List.nil_append]
+  have hd2 : es2.flatMap (_root_.Link.Calls.rfc c).down = [] := by
+    rw [List.flatMap_append, tickDown, List.flatMap_eq_nil_iff.mpr (fun e he => (quiet e he).2.2.2.1), List.nil_append]
+  have ht2 : ∀ e ∈ es2, (_root_.Link.Calls.rfc c).time e = none ∨
+      (_root_.Link.Calls.rfc c).time e = some now1.val := by
+    intro e member
+    rcases List.mem_append.mp member with ticked | scanned
+    · exact tickTime e ticked
+    · exact (quiet e scanned).2.2.2.2
+  have hclean2 := scanClean ∘ sweptClean
+  have hrank_le (empty : s2.owed_up_len = 0#usize) : deps.rank s2 ≤ deps.rank s := by
+    rw [unchanged empty]
+    exact sweptRank.trans (deps.rank_advance_le s now1 hle)
   have hpo_step : fictionet_layer_link.Link.pull_owed Mem s now =
       (if s2.owed_up_len = 0#usize then ok (fictionet_core.layer.Pulled.Nothing, s2)
        else do
@@ -6201,21 +6237,31 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
          | OwedUp.Unreachable hop => do
            let a ← lift (core.num.U128.to_be_bytes hop)
            let sl ← core.array.Array.index (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET ()
-           ok (fictionet_core.layer.Pulled.Up (fictionet_interface_packets.ToIp.Unreachable { next_hop := .V6 a, packet := sl }), { s2 with owed_up_start := i, owed_up_len := i1 })) := by
+           ok (fictionet_core.layer.Pulled.Up (fictionet_interface_packets.ToIp.Unreachable { next_hop := .V6 a, packet := sl }), { s2 with owed_up_start := i, owed_up_len := i1 })
+         | OwedUp.Unreachable4 hop => do
+           let a ← lift (core.num.U32.to_be_bytes hop)
+           let sl ← core.array.Array.index (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET ()
+           ok (fictionet_core.layer.Pulled.Up (fictionet_interface_packets.ToIp.Unreachable { next_hop := .V4 a, packet := sl }), { s2 with owed_up_start := i, owed_up_len := i1 })) := by
     unfold fictionet_layer_link.Link.pull_owed
     rw [advance_spec, Std.bind_ok]
     dsimp only [s1] at htm
-    rw [htm, Std.bind_ok]; rfl
+    rw [htm, Std.bind_ok]
+    change (do
+      let self3 ← (if now1 ≥ swept.arp_due then Link.fail_due_arp Mem swept now1 else ok swept)
+      _) = _
+    rw [scanRead]
+    simp only [Std.bind_ok, bind_tc_ok]
+    rfl
   by_cases h0 : s2.owed_up_len = 0#usize
   · refine ⟨.Nothing, s2, .tick now1.val :: es2, q2, ?_, Or.inl rfl,
-      runs_append hrun1 hrun2,
+      runs_append hrun1 (show Machines.Rfc.Runs (fun x => x = q1) (_root_.Link.Calls.Step c) es2 q2 from hrun2),
       by simp only [List.flatMap_cons, hb2]; rfl,
       by simp only [List.flatMap_cons, ha2]; rfl,
       by simp only [List.flatMap_cons, hu2]; rfl,
       by simp only [List.flatMap_cons, hd2]; rfl,
       ?_, inv2, hsol2,
       by rw [hs2_now, hnow1_val],
-      fun hcl => by rw [← hnow1_val]; exact hclean2 (hclean1 hcl), fun _ => hrank_le⟩
+      fun hcl => by rw [← hnow1_val]; exact hclean2 (hclean1 hcl), fun _ => hrank_le h0⟩
     · rw [hpo_step, ite_eq_left_of_eq_true _ _ (eq_true h0)]
     · intro e he
       rcases List.mem_cons.mp he with rfl | he'
@@ -6318,6 +6364,36 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         simp only [x, hitem_case, readToIp, readOwedUp, readAddress, bytes16]
         congr 1
         rw [CodecMeaning.u128_to_be_bytes]
+      refine ⟨.Up x, s3, (.tick now1.val :: es2) ++ [.up (readOwedUp item)], q3,
+        ?_, Or.inr ⟨x, rfl⟩, hrun_all, ?_, ?_, ?_, ?_, ?_, inv3, hsol3,
+        by change s2.now.val = _; rw [hs2_now, hnow1_val],
+        fun hcl => by rw [← hnow1_val]; exact hclean3 (hclean2 (hclean1 hcl)),
+        fun h => by cases h⟩
+      · rw [hpo_step, ite_eq_right_of_eq_false _ _ (eq_false h0)]
+        simp only [hitem, hnxt, hlen1, hitem_case, lift, hsl, x, bind_tc_ok, Std.bind_ok]; rfl
+      · simp only [List.flatMap_append, List.flatMap_cons, hb2, List.append_nil]; rfl
+      · simp only [List.flatMap_append, List.flatMap_cons, ha2, List.append_nil]; rfl
+      · simp only [List.flatMap_append, List.flatMap_cons, hu2, List.append_nil, hread_x]; rfl
+      · simp only [List.flatMap_append, List.flatMap_cons, hd2, List.append_nil]; rfl
+      · intro e he
+        simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at he
+        rcases he with (h1 | he') | h3
+        · rw [h1]; exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
+        · simpa [hnow1_val] using ht2 e he'
+        · rw [h3]; exact Or.inl rfl
+
+    | Unreachable4 hop =>
+      obtain ⟨sl, hsl⟩ : ∃ sl : Slice U8,
+          core.array.Array.index
+            (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8))
+            EMPTY_PACKET () = ok sl :=
+        ⟨EMPTY_PACKET.to_slice, rfl⟩
+      let x : fictionet_interface_packets.ToIp (Slice U8) :=
+        .Unreachable { next_hop := .V4 (core.num.U32.to_be_bytes hop), packet := sl }
+      have hread_x : readToIp x = readOwedUp item := by
+        simp only [x, hitem_case, readToIp, readOwedUp, readAddress]
+        congr 1
+        exact to_be_bytes4_eq hop
       refine ⟨.Up x, s3, (.tick now1.val :: es2) ++ [.up (readOwedUp item)], q3,
         ?_, Or.inr ⟨x, rfl⟩, hrun_all, ?_, ?_, ?_, ?_, ?_, inv3, hsol3,
         by change s2.now.val = _; rw [hs2_now, hnow1_val],
