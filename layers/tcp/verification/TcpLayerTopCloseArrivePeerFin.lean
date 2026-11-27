@@ -36,7 +36,7 @@ to `TcpLayerTopInv` or existing Phase 2/3 modules:
    * `PeerFinGoStep`: the row-level Go interface for `IsOpenDataState` with
      `FIN = true` (mirroring `TcpLayerTopCloseArriveClosingGo.CloseGoStep`).
    * `PeerFinGoInputs` & `peerFinGoStep_of_inputs`: the factored producer
-     through `TcpLayerTopDataGeneralGoAdvReact.go_slice_reads_open` and
+     through `TcpLayerTopDataGeneralGoAdvReact.go_slice_reads_open_compatible` and
      `procOut_of_adv`, supporting out-of-order queues `q` and urgent reports
      `optUrg`.
 
@@ -673,41 +673,6 @@ theorem peer_fin_crossing_settlement_options {M Bf Rn Rw Ow : Type}
 
 #print axioms peer_fin_crossing_settlement_options
 
-/-- Append a processed non-SYN arrival through the exact negotiation facts
-required if its ACK settles the crossing. -/
-theorem validTraceUntimed_snoc_peer_fin {Secret : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
-    {a : Agreed} {p : List Event} {x : Rx}
-    (valid : ValidTraceUntimed cfgOf secret net tolPpm a p)
-    (endedBefore : ended p = false) (noReset : awaitingRstClose p = false)
-    (noAbort : pendingAbort a p = false)
-    (lastAckOpen : lastAck a p = true → ourFinAcked a p = false)
-    (notTimeWait : timeWait a p = false)
-    (ports : ConnectionPortsOk (p ++ [.received x]))
-    (noCap : (cfgOf secret).maxSndWndCap = none)
-    (time : ∀ last, p.getLast? = some last → last.time ≤ x.t)
-    (nonSyn : x.seg.header.flags.syn = false)
-    (settlement : crossingSyns p = true → crossingOptionsSettled p = false →
-      crossingAckSeen (p ++ [.received x]) = true →
-      (windowScaleSeen p = false → a.rcvShift = 0 ∧ a.sndShift = 0) ∧
-        ((!((peerSyns p).any (fun o => !o.tsValues.isEmpty) &&
-            (ourSyns p).any (fun o => !o.tsValues.isEmpty))) = true → a.tsOk = false))
-    (recv : RecvOk net (cfgOf secret) a p x) :
-    ValidTraceUntimed cfgOf secret net tolPpm a (p ++ [.received x]) := by
-  have agreed := TcpLayerTopCloseArriveTwRfc.agreedOk_snoc_tw_nonSyn nonSyn
-    (TcpLayerTopDataReclaimCore.agreedOk_of_validUntimed valid) settlement
-  have event : EventOk net (cfgOf secret) a (p, .received x) :=
-    ⟨agreed, endedBefore,
-      (fun h => by rw [noReset] at h; cases h),
-      (fun h => by rw [noAbort] at h; cases h),
-      (fun h acked => by rw [lastAckOpen h] at acked; cases acked),
-      (fun h => by rw [notTimeWait] at h; cases h),
-      recv⟩
-  exact TcpLayerTopDataRfcRx.validTraceUntimed_snoc_received valid ports
-    (fun cap someCap => by rw [noCap] at someCap; cases someCap) time event
-
-#print axioms validTraceUntimed_snoc_peer_fin
-
 /-! ## Section 3: Processed-row interface (`PeerFinGoStep` & `PeerFinGoInputs`) -/
 
 /-- The row-level half of a peer-`<FIN>` arrival on an open data row (`Established`,
@@ -730,6 +695,7 @@ def PeerFinGoStep : Prop :=
     cs (slotRecordId at_ c) = init ++ [inc] →
     RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
     TcpLayerTopDataGeneralClassify.OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs →
+    TcpLayerTopDataGeneralEnvTrace.CrossingOffers c inc.agreed inc.proto →
     c.now.val = (tcpHostForm config.receive_bytes key).clock l now →
     Received net bts (.accept arv.segment) →
     fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded) →
@@ -779,7 +745,8 @@ section GoProducer
 
 open TcpLayerTopDataGeneralGo (ProcOut UrgentSet connectionPortsOk_snoc_rx)
 open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep)
-open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk burstEs advRest go_slice_reads_open procOut_of_adv)
+open TcpLayerTopDataGeneralGoAdvReact
+  (AdvReactionOk CrossingAckCompatible burstEs advRest go_slice_reads_open_compatible procOut_of_adv)
 open TcpLayerTopDataGeneralGoLog (procInc)
 open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 
@@ -802,6 +769,7 @@ def PeerFinGoInputs : Prop :=
     cs (slotRecordId at_ c) = init ++ [inc] →
     RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
     TcpLayerTopDataGeneralClassify.OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0 →
+    TcpLayerTopDataGeneralEnvTrace.CrossingOffers c inc.agreed inc.proto →
     c.now.val = (tcpHostForm config.receive_bytes key).clock l now →
     Received net bts (.accept arv.segment) →
     fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded) →
@@ -864,8 +832,7 @@ def PeerFinGoInputs : Prop :=
           (∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
             tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
           AckDeferredBelow l (slotRecordId at_ c) r) ∧
-      (c.send.una = c.send.iss →
-        crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true) ∧
+      CrossingAckCompatible inc.agreed inc.proto x ∧
       (∀ n, optUrg = some n →
         established inc.agreed (inc.proto ++ [.received x]) = true ∧
         (peerFinSeq inc.agreed inc.proto).isNone = true ∧
@@ -901,21 +868,20 @@ def PeerFinGoInputs : Prop :=
       (∀ n, optUrg = some n → UrgentSet c c' n) ∧
       TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key s' l' at_ c' inc'
 
-/-- Build `PeerFinGoStep` from `PeerFinGoInputs` through `go_slice_reads_open` and
+/-- Build `PeerFinGoStep` from `PeerFinGoInputs` through `go_slice_reads_open_compatible` and
 `procOut_of_adv`. -/
 theorem peerFinGoStep_of_inputs (inputs : PeerFinGoInputs) : PeerFinGoStep := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded
-    hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc hnc
+    hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env offers hnow hrecv hdec hsg hbts hrep hdisc hnc
     hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun hclk howed hstart hlen
     hkey hturn hrepo hadvo hdm hda hcnt hother hat
-  obtain ⟨q, samp, optRtt, optUrg, optCong, emitCwndRed, rs, hrq, hsamp, hfresh, hsettled,
+  obtain ⟨q, samp, optRtt, optUrg, optCong, emitCwndRed, rs, hrq, hsamp, hfresh, hcompat,
     hurg_ok, hurg_new, hreact, hrs, hstep, gen, ends, hnc', hnl', clk, defbit, adv, hnone, hsome, hok⟩ :=
-    inputs hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc
+    inputs hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env offers hnow hrecv hdec hsg hbts hrep hdisc
       hnc hnet hloc hdst hsrc hret hv1 hv2 hrst hsyn hack hfin hingress hact hgo hrun hclk
       howed hstart hlen hkey hturn hrepo hadvo hdm hda hcnt hother hat
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
-  have hnss : c.state ≠ .SynSent := (open_data_state_ne hst).2.2.2.2
   have hmem : inc ∈ cs (slotRecordId at_ c) := by
     rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
   let x := TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process (arv.ce && ecnOn c) q samp
@@ -930,15 +896,6 @@ theorem peerFinGoStep_of_inputs (inputs : PeerFinGoInputs) : PeerFinGoStep := by
     | Established | FinWait1 | FinWait2 | CloseWait =>
       rw [hstEq] at h0; rw [hla_true] at h0; cases h0
     | _ => simp [IsOpenDataState, hstEq] at hst
-  have hset : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true := by
-    rcases Nat.lt_or_ge c.send.iss.val c.send.una.val with hiu | hge
-    · have hsynA : (sndState inc.agreed inc.proto).synAcked = true := by
-        have hss := hmatch0.snd_sync hft (by have := env.una_le_max; omega)
-        rw [hss.2.2.2.1]; exact decide_eq_true hiu
-      have hestL : established inc.agreed inc.proto = true := by
-        unfold established; rw [env.peer_syn, hsynA]; rfl
-      exact (hmatch0.agreed_sync hft hnss).2.2.2.2.2 hestL
-    · exact hsettled (UScalar.eq_of_val_eq (by have := env.iss_le_una; omega))
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ x.t := by
     intro ev hev te hte
     have h1 := hrel.clock_inv.host_time_le ev hev te hte
@@ -952,8 +909,8 @@ theorem peerFinGoStep_of_inputs (inputs : PeerFinGoInputs) : PeerFinGoStep := by
   have hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair arv (.tcb inc.pair) :=
     ⟨hingress, rfl, (TcpLayerTopHandshakeArriveDispatch.mem_held_tcbs_iff hR hRows inc.pair).mpr
       ⟨at_, c, hslot, hft, hmatch0.pair_eq hft⟩⟩
-  obtain ⟨hreads, -⟩ := go_slice_reads_open config.receive_bytes key net
-    (bufLaw laws) (runsLaw laws) (optUrg := optUrg) (rs := rs) hR hcs_nm env hmatch0 hset hla
+  obtain ⟨hreads, -⟩ := go_slice_reads_open_compatible config.receive_bytes key net
+    (bufLaw laws) (runsLaw laws) (optUrg := optUrg) (rs := rs) hR hcs_nm env hmatch0 hcompat hla
     hnet hrecvx rfl hsyn hchallenge hurg_ok hurg_new
     (connectionPortsOk_snoc_rx hR hmatch0.in_names hmem ⟨hdst, hsrc⟩) htimeH
     (hloc.trans (TcpLayerTopRecoverable.network_localAddress hnet).symm) hret ⟨hdst, hsrc, hloc⟩
@@ -1479,7 +1436,7 @@ theorem peerFin_arrival_quiet {M Bf Rn Rw Ow : Type}
       change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back' (some final)) i = _
       rw [eread']; simp
     obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ := go (m := m) rel1b hR hRows hNb hDue hslot1b
-      openRow hcs_eq hmatch env hnow0 hrecv hdec hseg rfl hrep hdisc hnc hnet_pair hloc_a.symm
+      openRow hcs_eq hmatch env hco hnow0 hrecv hdec hseg rfl hrep hdisc hnc hnet_pair hloc_a.symm
       hloc_port hrem_port (fun hr => absurd hr (by simp [arv, dgArrival]))
       hverd.1 hverd.2 hflags.1 hflags.2.1 hflags.2.2 hfin_arv hnd hact
       hgo hrun hclk' rfl rfl rfl rfl rfl hrep' hadv' rfl rfl hcnt' hother' hat'
