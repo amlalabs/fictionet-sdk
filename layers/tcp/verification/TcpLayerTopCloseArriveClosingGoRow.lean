@@ -1,0 +1,274 @@
+import TcpLayerTopCloseArriveClosingGoTail
+import TcpLayerTopDataGeneralProcRow
+
+/-! # Row clauses of the processed CLOSING or LAST-ACK row (`TcpLayerTopCloseArriveClosingGoRow`)
+
+RFC 9293 section 3.10.7.4. On a CLOSING or LAST-ACK row whose ACK check
+answered `Go` (the ACK left CLOSING or LAST-ACK in place, or acknowledged our
+FIN in CLOSING: "enter the TIME-WAIT state"), and an acceptable segment, the
+processed row `c'` is read from the ACK check
+(`TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec`, any of
+the six open states) and the receive tail
+(`TcpLayerTopCloseArriveClosingGoTail.close_tail_keep`).
+
+`close_go_row_clauses`: the clauses of `ProcRowOk` for `c'` that need neither
+the log nor the ACK check's timers, each stated as `ProcRowOk` states it:
+
+* from the old row's `RowsInv` / `NotBeforeInv` clauses and the fields the ACK
+  check and the tail keep: `cold_mask_sound`, `live_no_reset`,
+  `live_no_close_report`, `est_fin_none` (the state is CLOSING, LAST-ACK or
+  TIME-WAIT), `rx_shift_eq`, `retrans_limits_wf`, `ts_offset_sync`,
+  `receive_shift_sync`, `pre_sync_clean`, `rtt_min_floor`, and
+  `syn_una_iss_sync` for a row still in CLOSING or LAST-ACK;
+* from `owes`: our FIN is queued or sent in these states
+  (`RowMatchesInc.fin_in_closing`), so the tail raises `owes`, and the row is
+  ready to send: `owed_conn_replies`, `active_open_syn_due`, `zwp_armed`,
+  `fin_queued_progress`, `fin_queued_ready`, `unsent_progress`,
+  `pending_reset_tracked`.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
+
+set_option autoImplicit false
+
+namespace TcpLayerTopCloseArriveClosingGoRow
+
+private theorem bool_cases {b : Bool} {P : Prop} (h0 : b = false → P) (h1 : b = true → P) : P := by
+  cases b
+  · exact h0 rfl
+  · exact h1 rfl
+
+/-- **The row clauses of the processed CLOSING or LAST-ACK row** (see the
+module comment). -/
+theorem close_go_row_clauses {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {rs : ReceiveState}
+    {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {seg : Segment}
+    (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
+    (hslot : SlotSome mem s at_ c)
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hst : c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
+    (hseg : SegRel sg seg)
+    (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
+    (hack : seg.header.flags.ack = true)
+    (hverd : rxVerd c seg = .accept)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
+        ok (arrive.Reply.None, c'))
+    (hnotw : seg.header.flags.fin = false ∨ c2.state ≠ .TimeWait) :
+    (c'.state = .Closing ∨ c'.state = .LastAck ∨ c'.state = .TimeWait) ∧
+    c'.owes = true ∧
+    -- RowsInv, at the slot
+    ColdMaskSound c' ∧
+    (c'.state ≠ .Closed → c'.reset = conn.Reset.None) ∧
+    (c'.state ≠ .Closed → c'.reports.close = conn.CloseReport.None) ∧
+    (c'.state = .Established → c'.send.fin = .None) ∧
+    tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
+      tcpShiftFor config.receive_bytes.val ∧
+    c'.retrans.r2_syn_ms = 180000#u64 ∧
+    (c'.state ≠ .TimeWait → HasFourTuple c'.state →
+      ((c'.state = .SynSent ∨ c'.state = .SynReceived) → c'.send.una = c'.send.iss) ∧
+      (c'.send.una = c'.send.iss →
+        c'.state = .SynSent ∨ c'.state = .SynReceived ∨ c'.state = .FinWait1 ∨
+          c'.state = .Closing)) ∧
+    (HasFourTuple c'.state →
+      let net := match c'.ends.network with
+        | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
+        | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv
+      c'.send_cold.ts_offset.val =
+        (tcpTsOffset key net (UInt16.ofNat c'.ends.local_port.val)
+          (UInt16.ofNat c'.ends.remote_port.val)) % 4294967296) ∧
+    (HasFourTuple c'.state →
+      c'.agreed.receive_shift.val =
+        (match c'.state, c'.agreed.scaling with
+         | .SynSent, _ => tcpShiftFor config.receive_bytes.val
+         | _, .On => tcpShiftFor config.receive_bytes.val
+         | _, .Off => 0)) ∧
+    ((c'.state = .Closed →
+        c'.recv.edge.val - c'.recv.next.val ≤ 1073741824) ∧
+      (c'.state = .Listen →
+        c'.send.fin = conn.Fin.None ∧ c'.recv.fin = false ∧
+        c'.recv_buffer.len = 0#usize ∧
+        c'.recv.edge.val - c'.recv.next.val ≤ 1073741824) ∧
+      (c'.state = .SynSent →
+        c'.recv.fin = false ∧ c'.recv_buffer.len = 0#usize ∧
+        c'.send.max.val ≤ c'.send.iss.val + 1 ∧
+        c'.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧
+        c'.early.len = 0#usize)) ∧
+    -- NotBeforeInv, at the slot
+    (1000 ≤ c'.rtt_config.minimum.val ∧
+      c'.rtt_config =
+        { granularity := 1#u64, initial_rto := 1000#u64,
+          minimum := 1000#u64, maximum := some 60000#u64 }) ∧
+    -- DueInv, at the slot
+    (TcpProtoSpec.owedReplies inc'.agreed inc'.proto ≠ [] → RowReadyOrDeferred c') ∧
+    (c'.state = .SynSent → c'.send.next = c'.send.iss → RowReadyOrDeferred c') ∧
+    (∀ b, TcpProtoSpec.peerAckWindow inc'.agreed inc'.proto = some (b, 0) →
+      0 < c'.send_buffer.len.val →
+      (c'.send.una = c'.send.next →
+        RowReadyOrDeferred c' ∨ c'.timers.persist ≠ seq.FAR ∨
+          seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val) ∧
+      (c'.send.una.val < c'.send.next.val →
+        RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨
+          seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val)) ∧
+    (c'.send.fin = conn.Fin.Queued →
+      RowReadyOrDeferred c' ∨
+      c'.send.una.val < c'.send.max.val ∨
+      c'.timers.persist ≠ seq.FAR ∨
+      seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val) ∧
+    (c'.send.fin = conn.Fin.Queued →
+      c'.send.una = c'.send.max → c'.send_buffer.len = 0#usize →
+      RowReadyOrDeferred c') ∧
+    (HasFourTuple c'.state →
+      c'.state ≠ .SynSent →
+      0 < c'.send_buffer.len.val →
+      c'.send.una = c'.send.max →
+      RowReadyOrDeferred c' ∨
+      c'.timers.persist ≠ seq.FAR ∨
+      seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val) ∧
+    (c'.reset ≠ conn.Reset.None → c'.owes = true) := by
+  obtain ⟨-, hst2, -, hshape, -, -, -, -, -, -, -, hsound', -, -, howes', -, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTail.close_tail_keep (bufLaw laws) (runsLaw laws) env hst hrfin
+      hseg hrst hsyn hack hverd hgo hrun hnotw
+  have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
+  -- The ACK check.
+  have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
+  obtain ⟨ack, step', c2', hstep', -, hout, hin2⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec _ _ _ _
+      (bufLaw laws) (runsLaw laws) c sg sack sack_len env.state env.cold env.send_buf env.sacked
+      env.iss_lo
+      (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded hflight
+  rw [hgo] at hstep'
+  obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
+  subst hs1 hs2
+  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
+    by_contra hn
+    have h1 := (hout (by omega)).1
+    cases h1
+  obtain ⟨-, -, -, -, hcfg2, -, -, -, -, hiss2, huna2, -, -, -, -, -, hends2, hagr2,
+    -, -, -, -, -, -, -, -, -, -, -, -, hreset2, -, -, -, -, -, -,
+    -, -, -, -, -, -, -, -, hr2s2, -, -, -, -, -, -, htso2, -, -, -, -, hfa⟩ := hin2 hrange
+  have hfa2 : (c2.state = c.state ∨ c2.state = .TimeWait) ∧ c2.reports = c.reports ∧
+      c2.send.fin = c.send.fin := by
+    refine bool_cases (b := match c.send.fin with
+      | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
+      | _ => false) (fun h => ?_) (fun h => ?_)
+    · obtain ⟨-, hs, -, -, hrep, hfin, -⟩ := hfa.1 h
+      exact ⟨Or.inl hs, hrep, hfin⟩
+    · rcases hst with h' | h'
+      · obtain ⟨-, hs, -, -, -, hrep, hfin, -⟩ := (hfa.2 h).2.1 h'
+        exact ⟨Or.inr hs, hrep, hfin⟩
+      · obtain ⟨hdrop, -⟩ := (hfa.2 h).2.2.1 h'
+        cases hdrop
+  have storage := TcpLayerArrive.arrive_ack_with_go_receive_storage _ _ _ _ c c2 sg sack sack_len hgo
+  -- What the processed row keeps.
+  have k : c'.state = c2.state ∧ c'.reset = c2.reset ∧ c'.reports = c2.reports ∧
+      c'.send = c2.send ∧ c'.recv_buffer = c2.recv_buffer ∧ c'.retrans = c2.retrans ∧
+      c'.send_cold = c2.send_cold ∧ c'.ends = c2.ends ∧ c'.agreed = c2.agreed ∧
+      c'.rtt_config = c2.rtt_config ∧ c'.recv = c2.recv ∧ c'.early = c2.early := by
+    rw [hshape]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have hst' : c'.state = .Closing ∨ c'.state = .LastAck ∨ c'.state = .TimeWait := by
+    rw [k.1]; exact hst2
+  have hnc' : c'.state ≠ .Closed := by
+    rcases hst' with h | h | h <;> rw [h] <;> intro h' <;> cases h'
+  have hncl : c.state ≠ .Closed := by
+    rcases hst with h | h <;> rw [h] <;> intro h' <;> cases h'
+  have hft' : HasFourTuple c'.state := by rcases hst' with h | h | h <;> rw [h] <;> trivial
+  -- Our FIN is queued or sent, so the tail raised `owes`.
+  have hfinc : c.send.fin ≠ .None :=
+    hmatch0.fin_in_closing (by
+      rcases hst with h | h
+      · exact Or.inr (Or.inr (Or.inl h))
+      · exact Or.inr (Or.inr (Or.inr (Or.inl h))))
+  have howes : c'.owes = true := howes' (by rw [hfa2.2.2]; exact hfinc)
+  have hready : RowReadyOrDeferred c' := Or.inl howes
+  have hreset' : c'.reset = conn.Reset.None := by
+    rw [k.2.1, hreset2]; exact hRows.live_no_reset at_ c hslot hncl
+  refine ⟨hst', howes, hsound', fun _ => hreset', fun _ => ?_, fun h => ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    ?_, fun _ => hready, fun h => ?_, fun _ _ _ => ⟨fun _ => Or.inl hready, fun _ => Or.inl hready⟩,
+    fun _ => Or.inl hready, fun _ _ _ => hready, fun _ _ _ _ => Or.inl hready, fun _ => howes⟩
+  · -- live_no_close_report
+    rw [k.2.2.1, hfa2.2.1]; exact hRows.live_no_close_report at_ c hslot hncl
+  · -- est_fin_none: the row is not ESTABLISHED
+    exfalso
+    rcases hst' with h' | h' | h' <;> rw [h'] at h <;> cases h
+  · -- rx_shift_eq
+    rw [k.2.2.2.2.1, storage.1]; exact hRows.rx_shift_eq at_ c hslot
+  · -- retrans_limits_wf
+    rw [k.2.2.2.2.2.1, hr2s2]; exact hRows.retrans_limits_wf at_ c hslot
+  · -- syn_una_iss_sync, the row still in CLOSING or LAST-ACK
+    intro hntw _
+    have hkept : c2.state = c.state := by
+      rcases hfa2.1 with h | h
+      · exact h
+      · exact absurd (k.1.trans h) hntw
+    have hsame : c'.state = c.state := k.1.trans hkept
+    refine ⟨fun h => ?_, fun h => ?_⟩
+    · exfalso
+      rw [hsame] at h
+      rcases hst with h' | h' <;> rw [h'] at h <;> rcases h with h | h <;> cases h
+    · rcases hst with h' | h'
+      · exact Or.inr (Or.inr (Or.inr (by rw [hsame, h'])))
+      · exfalso
+        have old := (hRows.syn_una_iss_sync at_ c hslot hft).2
+        have hne : c.send.una ≠ c.send.iss := by
+          intro he
+          rcases old he with h0 | h0 | h0 | h0 <;> rw [h'] at h0 <;> cases h0
+        have hlt : c.send.iss.val < c.send.una.val := by
+          have := env.iss_le_una
+          have hne' : c.send.una.val ≠ c.send.iss.val := fun e => hne (UScalar.eq_of_val_eq e)
+          omega
+        have hsend : c'.send = c2.send := k.2.2.2.1
+        have hu : c'.send.una.val = (if c.send.una.val < ack.val then ack else c.send.una).val := by
+          rw [hsend, huna2]
+        have hi : c'.send.iss.val = c.send.iss.val := by rw [hsend, hiss2]
+        have hval := congrArg UScalar.val h
+        rw [hu, hi] at hval
+        split at hval <;> omega
+  · -- ts_offset_sync
+    intro _
+    have old := hRows.ts_offset_sync at_ c hslot hft
+    have ets : c'.send_cold.ts_offset = c.send_cold.ts_offset := by
+      rw [k.2.2.2.2.2.2.1]; exact htso2
+    have eends : c'.ends = c.ends := k.2.2.2.2.2.2.2.1.trans hends2
+    simp only [ets, eends]
+    exact old
+  · -- receive_shift_sync
+    intro _
+    have old := hRows.receive_shift_sync at_ c hslot hft
+    have eagr : c'.agreed = c.agreed := k.2.2.2.2.2.2.2.2.1.trans hagr2
+    rw [eagr]
+    revert old
+    rcases hst' with h | h | h <;> rw [h] <;> rcases hst with h' | h' <;> rw [h'] <;>
+      cases c.agreed.scaling <;> exact id
+  · -- pre_sync_clean: none of CLOSED, LISTEN, SYN-SENT
+    refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩ <;> exfalso <;>
+      rcases hst' with h' | h' | h' <;> rw [h'] at h <;> cases h
+  · -- rtt_min_floor
+    rw [k.2.2.2.2.2.2.2.2.2.1, hcfg2]; exact hNB.rtt_min_floor at_ c hslot
+  · -- active_open_syn_due: the row is not SYN-SENT
+    exfalso
+    rcases hst' with h' | h' | h' <;> rw [h'] at h <;> cases h
+
+#print axioms close_go_row_clauses
+
+end TcpLayerTopCloseArriveClosingGoRow
