@@ -18,6 +18,12 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersUserTimeout
 
+theorem property_append_of_snoc {α : Type} {P : List α → Prop} {log suffix : List α}
+    (base : P log) (step : ∀ leading e, e ∈ suffix → P (log ++ leading) → P (log ++ leading ++ [e])) :
+    P (log ++ suffix) :=
+  TcpLayerTopHandshakeReclaim.property_append_of_snoc base step
+
+
 /-! ## 1. `sndState`, `probesAnswered`, `userTimeoutNow`, `stalledSince` snoc invariance -/
 
 private theorem prefixesAux_append_snoc {α : Type} (acc xs : List α) (e : α) :
@@ -78,8 +84,8 @@ theorem earliestOutstanding_snoc_nonTxRx (a : Agreed) (p : List Event) (ev : Eve
 theorem probesAnswered_snoc_nonTxRx (a : Agreed) (p : List Event) (ev : Event)
     (hnx : ∀ x, ev ≠ .sent x) (hnr : ∀ r, ev ≠ .received r) :
     probesAnswered a (p ++ [ev]) = probesAnswered a p := by
-  unfold probesAnswered
-  rw [peerAckWindow_snoc_nonTxRx a p ev hnx hnr, TcpLayerTopHandshakeReclaim.withPrefix_snoc]
+  unfold probesAnswered adoptedZero effectiveWindow
+  rw [sndState_snoc_nonTxRx a p ev hnx hnr, TcpLayerTopHandshakeReclaim.withPrefix_snoc]
   have hfilt_eq : ∀ f : List Event × Event → Bool, f (p, ev) = false →
       (withPrefix p ++ [(p, ev)]).filter f = (withPrefix p).filter f := fun f hf => by
     rw [List.filter_append, List.filter_cons, List.filter_nil, hf]; simp
@@ -89,12 +95,12 @@ theorem probesAnswered_snoc_nonTxRx (a : Agreed) (p : List Event) (ev : Event)
     | received _ | closed _ _ | cwndReduced _ | pathMtuReduced _ _
     | pathMtuConfirmed _ _ | pathProbeRequested _ _ _ | closeRequested _ => rfl)]
   cases hlast : ((withPrefix p).filter fun pe => match pe.2 with
-      | .sent x => isProbe a pe.1 x.seg
+      | .sent x => isEffProbe a pe.1 x.seg
       | _ => false).getLast? with
   | none => rfl
   | some last =>
     have hmem : last ∈ (withPrefix p).filter fun pe => match pe.2 with
-        | .sent x => isProbe a pe.1 x.seg
+        | .sent x => isEffProbe a pe.1 x.seg
         | _ => false := List.mem_of_getLast? hlast
     have hmem_wp : last ∈ withPrefix p := (List.mem_filter.mp hmem).1
     have hlen_wp : (withPrefix p).length = p.length := by
@@ -130,8 +136,8 @@ theorem probesAnswered_snoc_nonTxRx (a : Agreed) (p : List Event) (ev : Event)
 theorem userTimeoutNow_snoc_ne {M : Type} (tr : List (Entry M)) (e : Entry M)
     (hne : ∀ t ms, e ≠ .user t (.setUserTimeout ms)) :
     userTimeoutNow (tr ++ [e]) = userTimeoutNow tr := by
-  unfold userTimeoutNow lastCall
-  rw [List.reverse_append, List.reverse_singleton, List.singleton_append, List.filterMap_cons]
+  unfold userTimeoutNow
+  rw [Settings.read_append]
   cases e with
   | user t c =>
     cases c with
@@ -187,10 +193,11 @@ theorem proj_snoc_nonTxRx_sndState {M : Type} (a : Agreed) (tr : List (Entry M))
       exact sndState_snoc_nonTxRx a (proj tr) (.closeRequested t) (fun _ h => by cases h) (fun _ h => by cases h)
     | openActive _ _ | openPassive _ | send _ _ | receive _ | abort | status
     | setNagle _ | setCubic _ | setR2 _ | setUserTimeout _ | setKeepAlive _ _
-    | setReports _ | setDiffserv _ | setTtl _ =>
+    | setReports _ | setDiffserv _ | setTtl _ | setTimestampOffer _ | setEcnOffer _
+    | setAckDelay _ | setChallengeLimit _ | setChallengeInterval _ =>
       have hpe : proj ([e] : List (Entry M)) = [] := by rw [he]; rfl
       rw [← he, hpe, List.append_nil]
-  | refused _ _ | timerExpired _ | rtt _ _ | rttCleared _ | congestion _ _ | lossDetected _ _
+  | refused _ _ | lowerDeferred _ _ _ | timerExpired _ | rtt _ _ | rttCleared _ | congestion _ _ | lossDetected _ _
   | report _ _ | negativeAdvice _ | icmp _ _ | sourceSelected _ _ | interfaceMtus _ _
   | memoryLost _ | optionReset _ _ | reclaimed _ =>
     have hpe : proj [e] = [] := by rw [he]; rfl
@@ -217,10 +224,11 @@ theorem proj_snoc_nonTxRx_probesAnswered {M : Type} (a : Agreed) (tr : List (Ent
       exact probesAnswered_snoc_nonTxRx a (proj tr) (.closeRequested t) (fun _ h => by cases h) (fun _ h => by cases h)
     | openActive _ _ | openPassive _ | send _ _ | receive _ | abort | status
     | setNagle _ | setCubic _ | setR2 _ | setUserTimeout _ | setKeepAlive _ _
-    | setReports _ | setDiffserv _ | setTtl _ =>
+    | setReports _ | setDiffserv _ | setTtl _ | setTimestampOffer _ | setEcnOffer _
+    | setAckDelay _ | setChallengeLimit _ | setChallengeInterval _ =>
       have hpe : proj ([e] : List (Entry M)) = [] := by rw [he]; rfl
       rw [← he, hpe, List.append_nil]
-  | refused _ _ | timerExpired _ | rtt _ _ | rttCleared _ | congestion _ _ | lossDetected _ _
+  | refused _ _ | lowerDeferred _ _ _ | timerExpired _ | rtt _ _ | rttCleared _ | congestion _ _ | lossDetected _ _
   | report _ _ | negativeAdvice _ | icmp _ _ | sourceSelected _ _ | interfaceMtus _ _
   | memoryLost _ | optionReset _ _ | reclaimed _ =>
     have hpe : proj [e] = [] := by rw [he]; rfl

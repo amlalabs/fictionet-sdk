@@ -78,6 +78,16 @@ theorem hostReads_snoc_toListen_blocked {Secret : Type} {cfgOf : Secret → Loca
       apply current_key_extend
       have := subLog_take_length_le n L i; omega
     · rw [hcs'ne n hn]
+  have htsAt : ∀ i n, tsForNewAt cs' (L.take i) n = tsForNewAt cs (L.take i) n := by
+    intro i n
+    have read (rows : Nat → List (Inc Msg)) :
+        tsForNewAt rows (L.take i) n =
+          (((TcpProtoSpec.HostForm.current (rows n) (subLog n (L.take i)).length).map
+            TcpLayerTopRecoverable.key).map
+            (fun k => timestampOfferNow k.1 (entries k.2.2))).getD false := by
+      unfold tsForNewAt
+      cases TcpProtoSpec.HostForm.current (rows n) (subLog n (L.take i)).length <;> rfl
+    rw [read cs', read cs, hcurr i n]
   have hrecL : ∀ n', recordAt cs' L n' = recordAt cs L n' := by
     intro n'; have := hrecAt L.length n'; rwa [List.take_length] at this
   have htakeL : ∀ i, i ≤ L.length → (L ++ [HostEv.conn nm x]).take i = L.take i :=
@@ -186,7 +196,7 @@ theorem hostReads_snoc_toListen_blocked {Secret : Type} {cfgOf : Secret → Loca
     refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩
     · intro i e he
       by_cases hi : i < L.length
-      · rw [hgetL i hi] at he; rw [htakeL i (by omega), evOk_congr (hrecAt i) e]; exact hev i e he
+      · rw [hgetL i hi] at he; rw [htakeL i (by omega), evOk_congr (hrecAt i) (htsAt i) (hcurr i) e]; exact hev i e he
       · obtain ⟨rfl, rfl⟩ := hgetNew i e he hi; trivial
     · intro i n y he hop j hj y'
       by_cases hi : i < L.length

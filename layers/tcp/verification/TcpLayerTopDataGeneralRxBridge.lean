@@ -1,3 +1,4 @@
+import TcpLayerCalls
 import TcpLayerTopDataGeneralRx
 
 /-! # The Rust checks against the decision (`TcpLayerTopDataGeneralRxBridge`)
@@ -28,16 +29,6 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopDataGeneralRxBridge
 
 variable {B E : Type}
-
-/-- The Rust segment `sg` and the decoded segment `s` agree. -/
-structure SegRel (sg : arrive.Seg) (s : Segment) : Prop where
-  flags : s.header.flags = Flags.ofNat sg.flags.val
-  seq : s.header.seq = UInt32.ofNat sg.seq.val
-  ack : s.header.ack = UInt32.ofNat sg.ack.val
-  window : s.header.window = UInt16.ofNat sg.window.val
-  text : sg.text.val = s.data.length
-  stamps : sg.stamps.map (fun p => (UInt32.ofNat p.1.val, UInt32.ofNat p.2.val)) = s.tsValues.head?
-  text_le : sg.text.val ≤ 65535
 
 theorem SegRel.seq_toNat {sg : arrive.Seg} {s : Segment} (h : SegRel sg s) :
     s.header.seq.toNat = sg.seq.val := by

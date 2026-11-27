@@ -12,8 +12,8 @@ TCP decoding (`segment.decode net bytes = ok (.Err decErr)`), including:
 * `ce = false` slow-path fallthrough (`Tcp.take` → `Tcp.take_general` → `Arrived.Dropped`)
 * `ce = false` fast-path pure-ACK (`text = 0`) bad-checksum rejection (`Arrived.Dropped`, rows unchanged)
 * `ce = false` fast-path data (`text > 0`) speculative `ring.Ring.copy_into_free` + bad-checksum
-  rejection (`Arrived.Dropped`, touching ONLY free bytes of `row.recv.buffer.storage` while
-  `row.recv.early.len = 0#usize`, preserving `TcpTopRel` via `copy_into_free_preserves_live`).
+  rejection (`Arrived.Dropped`, touching ONLY free bytes of `row.recv_buffer.storage` while
+  `row.early.len = 0#usize`, preserving `TcpTopRel` via `copy_into_free_preserves_live`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -430,20 +430,20 @@ theorem paws_rejects_fields_total {B E : Type}
           rw [hi, bind_ok, hlim, bind_ok]
           exact ⟨decide (i ≤ lim), rfl⟩
 
-/-! ## Replacing `row.recv.buffer` with free-space-copied `r_buf` preserves `TcpTopRel` -/
+/-! ## Replacing `row.recv_buffer` with free-space-copied `r_buf` preserves `TcpTopRel` -/
 
 theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s_a s_b : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
     (at_ : Usize) (row : conn.Conn Bf Rn) (r_buf : ring.Ring Bf)
-    (hearly0 : row.recv.early.len = 0#usize)
-    (hbuf_len : ((bufLaw laws).view r_buf.storage).length = ((bufLaw laws).view row.recv.buffer.storage).length)
-    (hbuf_st : r_buf.start = row.recv.buffer.start)
-    (hbuf_rl : r_buf.len = row.recv.buffer.len)
-    (hbuf_live : ∀ k < row.recv.buffer.len.val,
-      ((bufLaw laws).view r_buf.storage).val[(row.recv.buffer.start.val + k) % ((bufLaw laws).view row.recv.buffer.storage).length]? =
-        ((bufLaw laws).view row.recv.buffer.storage).val[(row.recv.buffer.start.val + k) % ((bufLaw laws).view row.recv.buffer.storage).length]?)
+    (hearly0 : row.early.len = 0#usize)
+    (hbuf_len : ((bufLaw laws).view r_buf.storage).length = ((bufLaw laws).view row.recv_buffer.storage).length)
+    (hbuf_st : r_buf.start = row.recv_buffer.start)
+    (hbuf_rl : r_buf.len = row.recv_buffer.len)
+    (hbuf_live : ∀ k < row.recv_buffer.len.val,
+      ((bufLaw laws).view r_buf.storage).val[(row.recv_buffer.start.val + k) % ((bufLaw laws).view row.recv_buffer.storage).length]? =
+        ((bufLaw laws).view row.recv_buffer.storage).val[(row.recv_buffer.start.val + k) % ((bufLaw laws).view row.recv_buffer.storage).length]?)
     (h_o : s_a.owed = s_b.owed) (h_os : s_a.owed_start = s_b.owed_start) (h_ol : s_a.owed_len = s_b.owed_len)
     (h_k : s_a.key = s_b.key) (h_t : s_a.turn = s_b.turn) (h_rep : s_a.reports_owed = s_b.reports_owed)
     (h_adv : s_a.advice_owed = s_b.advice_owed)
@@ -454,11 +454,11 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
     (h_rne : ∀ j, j ≠ at_ → mem.fictionet_corelayerRowsSelf_RowsConnInst.row s_a.rows j =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s_b.rows j)
     (h_rat_a : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s_a.rows at_ =
-      ok (some { row with recv := { row.recv with buffer := r_buf } }))
+      ok (some { row with recv_buffer := r_buf }))
     (h_rat_b : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s_b.rows at_ = ok (some row))
     (hR : TcpTopRel mem laws config key s_b l' h') :
     TcpTopRel mem laws config key s_a l' h' := by
-  let row2 : conn.Conn Bf Rn := { row with recv := { row.recv with buffer := r_buf } }
+  let row2 : conn.Conn Bf Rn := { row with recv_buffer := r_buf }
   have hslot_cases : ∀ j r, SlotSome mem s_a j r →
       (j = at_ ∧ r = row2 ∧ SlotSome mem s_b at_ row) ∨ (j ≠ at_ ∧ SlotSome mem s_b j r) := by
     intro j r ⟨n1, hn1, hlt1, hr1⟩
@@ -475,13 +475,13 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
       exact Or.inl ⟨rfl, rfl, n1, hcnt_ab.trans hn1, hlt1, h_rat_a⟩
     · rw [← h_rne j hja] at hr1
       exact Or.inr ⟨hja, n1, hcnt_ab.trans hn1, hlt1, hr1⟩
-  have hbyte_eq : ∀ k < row.recv.buffer.len.val,
-      ringByteAt (bufLaw laws) r_buf k = ringByteAt (bufLaw laws) row.recv.buffer k := by
+  have hbyte_eq : ∀ k < row.recv_buffer.len.val,
+      ringByteAt (bufLaw laws) r_buf k = ringByteAt (bufLaw laws) row.recv_buffer k := by
     intro k hk
     unfold ringByteAt
     dsimp only
     rw [hbuf_st, hbuf_len, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, hbuf_live k hk]
-  have hboard_nil : TcpLayerSackInv.boardOf ((runsLaw laws).view row.recv.early.rows) row.recv.early.len = [] := by
+  have hboard_nil : TcpLayerSackInv.boardOf ((runsLaw laws).view row.early.rows) row.early.len = [] := by
     rw [hearly0]; simp [TcpLayerSackInv.boardOf]
   have hrm_iff : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row2) row2 inc ↔
       RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row) row inc := by
@@ -606,10 +606,6 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; exact hrows.est_fin_none at_ row hsb established
           · exact hrows.est_fin_none j r hsb established
-        echo_negotiated := fun j r hs => by
-          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
-          · subst j; subst r; exact hrows.echo_negotiated at_ row hsb
-          · exact hrows.echo_negotiated j r hsb
         rx_shift_eq := fun j r hs => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; dsimp only [row2]; rw [hbuf_len]; exact hrows.rx_shift_eq at_ row hsb

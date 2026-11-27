@@ -1,6 +1,6 @@
 import TcpLayerTopHandshakeArriveDispatch
 import TcpLayerTopHandshakeSynRecvFrontNow
-import TcpLayerTopCloseArriveUntaken
+import TcpLayerCalls
 import TcpLayerTopDataTake
 
 open Aeneas Aeneas.Std Result
@@ -18,6 +18,44 @@ namespace TcpLayerTopHandshakeListenBackpressure
 
 open TcpLayerArrive (ok_inj)
 
+/-- The new native reset guard justifies backpressure only for the listener
+selected by the RFC dispatch and with the offer read from that record. -/
+theorem listener_syn_reset_controlOnly {M Bf Rn Rw Ow Message Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {log : List (CallsEv Message)} {cs : Nat → List (Inc Message)}
+    (mem : memory.Memory M Bf Rn Rw Ow) (host : Tcp M Bf Rn Rw Ow)
+    (slot : Usize) (row : conn.Conn Bf Rn) (d : fictionet_proto_tcp.segment.Decoded)
+    (sg : arrive.Seg) (incoming : HostForm.Arriving) (nm : Nat)
+    (listener : Lookup.Awaits HostForm.Address)
+    (selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row host.rows slot = ok (some row))
+    (state : row.state = .Listen)
+    (stamps : sg.stamps = d.options.timestamps.map (fun t => (t.value, t.echo)))
+    (options : TcpSegmentRfc.Rep d.options incoming.seg.options)
+    (flags : incoming.seg.header.flags = Flags.ofNat sg.flags.val)
+    (guard : Tcp.listen_syn_would_owe_reset mem host slot sg d.options.mss = ok true)
+    (reads : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs)
+    (hold : Holds cs (toHostLog log) nm (.listen listener))
+    (dispatch : Lookup.Dispatch (held cs (toHostLog log)) incoming.pair incoming.arrival (.listen listener))
+    (offer : row.offer_timestamps = tsForNewAt cs (toHostLog log) nm)
+    (localAddress : incoming.s.ip.localAddress = incoming.destination)
+    (accepted : incoming.Accepted) (initial : incoming.seg.isInitialSyn = true) :
+    (HostCalls.form Message cfgOf secret tolPpm cfg).controlOnly log
+      (.host (.segment incoming.source incoming.destination incoming.s)) := by
+  have evaluation := TcpLayerTier1.listen_syn_would_owe_reset_decoded mem host slot row d incoming.seg
+    sg _ selected state offer stamps options flags
+  rw [guard] at evaluation
+  have outcome := congrArg Result.match evaluation
+  simp only [Result.match.ok] at outcome
+  have enabled := Bool.and_eq_true_iff.mp (MatchResult.ok.inj outcome).symm
+  have noRst : incoming.seg.header.flags.rst = false := by
+    simpa using (Bool.and_eq_true_iff.mp enabled.1).2
+  apply controlOnly_of_listenSynNeedsReset reads
+  refine ⟨incoming.seg, nm, listener, localAddress, accepted, initial, noRst, dispatch, hold, ?_⟩
+  cases mss : incoming.seg.mssValues.head? with
+  | none => simp [mss, Option.any] at enabled
+  | some m =>
+    exact ⟨m, rfl, by simpa [mss, Option.any] using enabled.2⟩
+
 private theorem listener_would_reset {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (host : Tcp M Bf Rn Rw Ow)
     (slot : Usize) (row : conn.Conn Bf Rn) (seg : arrive.Seg)
@@ -29,9 +67,9 @@ private theorem listener_would_reset {M Bf Rn Rw Ow : Type}
   simp only [selected, bind_ok, TcpLayerArrive.has_rst, rst, Bool.false_eq_true,
     ↓reduceIte, state, TcpLayerArrive.has_ack, ack]
 
-/-- A selected quiet handshake row that needs to send a reset and has a full
-reset ring keeps the transport offer blocked while its clock advances. -/
-theorem arrive_handshake_reset_full {M Bf Rn Rw Ow : Type}
+/-- A LISTEN row that needs to send a reset and has a full reset ring keeps
+the transport offer blocked. The row clock still advances before refusal. -/
+theorem arrive_listen_reset_full_of_guard {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
@@ -46,16 +84,18 @@ theorem arrive_handshake_reset_full {M Bf Rn Rw Ow : Type}
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (admitted : syn_ignored decoded.fields.flags sy net = ok false)
     (find : Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot))
-    (selected : SlotSome mem host slot row)
-    (mode : row.state = .Listen ∨ row.state = .SynSent ∧ row.send.iss.val < row.send.max.val ∧
-      ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock log now ∧
-        row.timers.wake < seq.FAR))
+    (selected : SlotSome mem host slot row) (state : row.state = .Listen)
     (full : host.owed_len.val = ((owedLaw laws).view host.owed).length)
-    (reset : ∀ sg, arrive.seg_of decoded (Slice.len bytes) = ok sg →
-      Tcp.row_would_owe_reset mem host slot sg = ok true)
     (inputBytes : input.bytes = tcpOcts bytes.val)
     (below : tcpReading.below (downs events) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
+    (reason :
+      ((Flags.ofNat decoded.fields.flags.val).rst = false ∧
+        (Flags.ofNat decoded.fields.flags.val).ack = true) ∨
+      (∀ sg, arrive.seg_of decoded (Slice.len bytes) = ok sg →
+        Tcp.listen_syn_would_owe_reset mem host slot sg decoded.options.mss = ok true ∧
+        (tcpHostForm config.receive_bytes key).controlOnly log
+          (.host (.segment (tcpToAddr src) (tcpToAddr dst) input))))
     (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem host net bytes sy true now
         else Tcp.take mem host net bytes sy now) = ok (r, next) →
@@ -73,7 +113,7 @@ theorem arrive_handshake_reset_full {M Bf Rn Rw Ow : Type}
     obtain rfl := Option.some.inj (ok_inj (find.symm.trans found))
     obtain ⟨_, _, _, read⟩ := atRow
     obtain rfl := Option.some.inj (ok_inj (rowRun.symm.trans read))
-    rcases mode with state | ⟨state, _, _⟩ <;> simp [state]
+    simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
     take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
   obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := step_clock_spec mem host now
@@ -101,21 +141,8 @@ theorem arrive_handshake_reset_full {M Bf Rn Rw Ow : Type}
     · change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (backward (some stepped)) slot = _
       rw [nextRows slot, ite_eq_left rfl]
   obtain ⟨_, _, rows, notBefore, _⟩ := rel.witness
-  have wake : ¬ (row.timers.wake ≤ eff ∧ row.timers.wake < seq.FAR) := by
-    rcases mode with listen | ⟨_, _, quiet⟩
-    · have never := ((rows.slot_wf slot row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 listen).1
-      rw [never]; simp
-    · rintro ⟨due, finite⟩
-      have time : eff.val = (tcpHostForm config.receive_bytes key).clock log now := by
-        change eff.val = max now.val ((tcpHostForm config.receive_bytes key).latest log)
-        rw [effVal, ← rel.clock_inv.clock_eq, Nat.max_comm]
-      have dueValue : row.timers.wake.val ≤ eff.val := due
-      exact quiet ⟨time ▸ dueValue, finite⟩
-  have notTimeWait : row.state ≠ .TimeWait := by
-    rcases mode with state | ⟨state, _, _⟩ <;> simp [state]
-  have notClosed : row.state ≠ .Closed := by
-    rcases mode with state | ⟨state, _, _⟩ <;> simp [state]
-  have twFar := (notBefore.time_wait_only slot row selected notTimeWait).2
+  have wake := ((rows.slot_wf slot row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 state).1
+  have twFar : row.incarnation.tw_at_far = false := (notBefore.time_wait_only slot row selected (by simp [state])).2
   have rowLe := Nat.le_trans (rel.clock_inv.row_now_le slot row selected) clockLe
   have rowNow : (if eff > row.now then eff else row.now) = eff := by
     split
@@ -136,59 +163,73 @@ theorem arrive_handshake_reset_full {M Bf Rn Rw Ow : Type}
     · simp
   have tick : Tcp.tick_row_for_take mem start slot eff = ok (false, next) := by
     rw [tick_row_for_take_quiet_spec mem start slot eff row backward rowMut
-      wake (by rw [twFar]; simp) notClosed]
+      (by rw [wake]; simp) (by rw [twFar]; simp) (by change row.state ≠ .Closed; simp [state])]
     simp only [rowNow, reportFlag, adviceFlag, stepped, next]
-  have atStart : ({ start with clock := eff } : Tcp M Bf Rn Rw Ow) = start := by
-    rw [← startClock]
-  have clockStart : Tcp.step_clock mem start eff = ok (eff, { start with clock := eff }) := by
+  have clockStart : Tcp.step_clock mem start eff = ok (eff, start) := by
     unfold Tcp.step_clock
-    simp [startClock, atStart]
+    simp [startClock]
+  have headerFits : 4 * decoded.fields.data_offset.val ≤ (Slice.len bytes).val := by
+    have fits := wire.2.2.2.1
+    rw [← wire.2.2.2.2.2.1, header] at fits
+    simpa [Slice.len_val, Slice.length, tcpOcts] using fits
+  have offsetFits : decoded.fields.data_offset.val ≤ 15 := by
+    have offset := congrArg Header.dataOffset (wire.2.2.2.2.2.1.symm.trans header)
+    dsimp only [parseHeader, byteAt] at offset
+    have byteFits : ((tcpOcts bytes.val).getD 12 0).toNat < 256 := UInt8.toNat_lt _
+    omega
   obtain ⟨sg, segRead, _, _, flags, _, _, _, _, _⟩ :=
-    TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes
-      (TcpLayerTopCloseArriveUntaken.decode_received_ok_hdr_facts decode).2.2.2.1
+    seg_of_spec decoded (Slice.len bytes) offsetFits headerFits
   have segAdmitted : syn_ignored sg.flags sy net = ok false := by rw [flags]; exact admitted
-  have originalReset := reset sg segRead
-  have willReset : Tcp.row_would_owe_reset mem next slot sg = ok true := by
-    unfold Tcp.row_would_owe_reset at originalReset ⊢
-    rw [rowRun, bind_ok] at originalReset
-    rw [update.at_row, bind_ok]
-    exact originalReset
-  have control : (tcpHostForm config.receive_bytes key).controlOnly log
-      (tcpReading.below (downs events) (.record (.Upward (.Transport proto dg)))) := by
-    rw [below]
-    exact controlOnly_of_row_would_owe_reset src dst net bytes input decoded segment slot sg rel
-      network segRead find originalReset (by
-        intro other otherSlot synSent
-        obtain ⟨_, _, _, sameRow⟩ := otherSlot
-        obtain rfl := Option.some.inj (ok_inj (rowRun.symm.trans sameRow))
-        rcases mode with listen | ⟨_, sent, _⟩
-        · rw [listen] at synSent
-          cases synSent
-        · exact sent) wire header inputBytes
-  obtain ⟨_, nextBack, nextRead, nextMut⟩ := laws.rows.1 next.rows slot
-  rw [update.at_row] at nextRead
-  obtain rfl := ok_inj nextRead
-  obtain ⟨ends, endsRead, _, _, _⟩ := ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
-  obtain ⟨present, echo, marks⟩ := stampMarks_exists sg
+  obtain ⟨legacy, readLegacy, cold, control⟩ :
+      ∃ legacy,
+        Tcp.row_would_owe_reset mem next slot sg = ok legacy ∧
+        (legacy = false →
+          Tcp.listen_syn_would_owe_reset mem next slot sg decoded.options.mss = ok true) ∧
+        (tcpHostForm config.receive_bytes key).controlOnly log
+          (tcpReading.below (downs events) (.record (.Upward (.Transport proto dg)))) := by
+    rcases reason with ⟨rst, ack⟩ | cold
+    · have originalReset := listener_would_reset mem host slot row sg rowRun state
+        (by rw [flags]; exact rst) (by rw [flags]; exact ack)
+      have willReset := listener_would_reset mem next slot stepped sg update.at_row state
+        (by rw [flags]; exact rst) (by rw [flags]; exact ack)
+      refine ⟨true, willReset, Bool.noConfusion, ?_⟩
+      rw [below]
+      exact controlOnly_of_row_would_owe_reset src dst net bytes input decoded segment slot sg rel
+        network segRead find originalReset (by
+          intro other otherSlot synSent
+          obtain ⟨_, _, _, sameRow⟩ := otherSlot
+          obtain rfl := Option.some.inj (ok_inj (rowRun.symm.trans sameRow))
+          rw [state] at synSent
+          cases synSent) wire header inputBytes
+    · obtain ⟨guard, control⟩ := cold sg segRead
+      have willReset : Tcp.listen_syn_would_owe_reset mem next slot sg decoded.options.mss =
+          ok true := by
+        rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem next slot stepped sg
+          decoded.options.mss update.at_row state]
+        exact (TcpLayerTier1.listen_syn_would_owe_reset_spec mem host slot row sg
+          decoded.options.mss rowRun state).symm.trans guard
+      refine ⟨if (Flags.ofNat sg.flags.val).rst then false else (Flags.ofNat sg.flags.val).ack,
+        ?_, fun _ => willReset, ?_⟩
+      · unfold Tcp.row_would_owe_reset
+        simp only [update.at_row, bind_ok, TcpLayerArrive.has_rst]
+        have listen : stepped.state = .Listen := state
+        cases (Flags.ofNat sg.flags.val).rst
+        · simp [listen, TcpLayerArrive.has_ack]
+        · rfl
+      · rwa [below]
   have fullNext : next.owed_len = Slice.len ((owedLaw laws).view next.owed) := by
     apply UScalar.eq_of_val_eq
     rw [Slice.len_val, update.owed, update.owed_len, owed, owedLen]
     exact full
-  have taken : Tcp.take_general mem start net bytes sy ce eff = ok (.Untaken, next) := by
-    rcases mode with state | ⟨state, _, _⟩
-    · exact (TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws start net bytes
-        sy ce eff eff decoded sg slot next stepped nextBack ends true present echo clockStart
-        decode segRead segAdmitted marks (atStart ▸ startFind) (atStart ▸ tick) nextMut state
-        endsRead (fun _ => willReset)).1 ⟨fullNext, rfl⟩
-    · exact (TcpLayerTopHandshakeTakeRow.take_general_synSent_spec mem laws start net bytes
-        sy ce eff eff decoded sg slot next stepped nextBack ends true present echo clockStart
-        decode segRead segAdmitted marks (atStart ▸ startFind) (atStart ▸ tick) nextMut state
-        endsRead (fun _ => willReset)).1 ⟨fullNext, rfl⟩
+  have taken := TcpLayerTier1.take_general_reset_queue_full mem start start next net bytes sy ce
+    eff eff slot decoded sg _ clockStart decode segRead segAdmitted startFind tick
+    ((owedLaw laws).as_ref next.owed) fullNext legacy readLegacy cold
   have arrive := finish .Untaken next (takeEq.trans taken)
   let event : CallsEv Msg := .clockTick ((tcpHostForm config.receive_bytes key).clock log now)
   obtain ⟨clockRel, timing, onTime⟩ := step_noop_event
     (xs := [.offered (.Upward (.Transport proto dg))]) now eff event rel effVal
     rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ impossible => by simp [event] at impossible)
+    (unmatchedIcmpOk_append rel.kept.allowed.2.2.2.2.1 (by simp [event]))
     (by simp [event, CallsEv.below, tookBelow]) (by simp [event, CallsEv.above, tookAbove])
     (by simp [event, CallsEv.up, ups]) (by simp [event, CallsEv.down, downs])
   have nextRel := TcpLayerTopHandshakeSynRecvFrontNow.rel_row_now_bump
@@ -197,8 +238,7 @@ theorem arrive_handshake_reset_full {M Bf Rn Rw Ow : Type}
   have owe := prepare (by rw [full]; exact rel.clock_inv.owed_cap_pos)
   exact ⟨.Done, next, arrive, trivial, Or.inr ⟨rfl, owe, control, [event], nextRel, timing, onTime⟩⟩
 
-/-- A LISTEN row that needs to send a reset and has a full reset ring keeps
-the transport offer blocked. The row clock still advances before refusal. -/
+/-- The ordinary LISTEN ACK leaves the offer blocked when its reset ring is full. -/
 theorem arrive_listen_reset_full {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
@@ -225,19 +265,12 @@ theorem arrive_listen_reset_full {M Bf Rn Rw Ow : Type}
       (if ce then Tcp.take_with_ce mem host net bytes sy true now
         else Tcp.take mem host net bytes sy now) = ok (r, next) →
       (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
-    ArriveObl mem laws config key host log events now (.Upward (.Transport proto dg)) := by
-  refine arrive_handshake_reset_full now proto dg src dst net bytes sy ce input decoded slot
-    row rel prepare network decode admitted find selected (Or.inl state) full ?_ inputBytes below finish
-  intro sg parsed
-  obtain ⟨actual, parsedActual, _, _, flags, _, _, _, _, _⟩ :=
-    TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes
-      (TcpLayerTopCloseArriveUntaken.decode_received_ok_hdr_facts decode).2.2.2.1
-  obtain rfl := ok_inj (parsed.symm.trans parsedActual)
-  obtain ⟨_, _, _, rowRead⟩ := selected
-  exact listener_would_reset mem host slot row sg rowRead state
-    (by rw [flags]; exact rst) (by rw [flags]; exact ack)
+    ArriveObl mem laws config key host log events now (.Upward (.Transport proto dg)) :=
+  arrive_listen_reset_full_of_guard now proto dg src dst net bytes sy ce input decoded slot row
+    rel prepare network decode admitted find selected state full inputBytes below
+    (Or.inl ⟨rst, ack⟩) finish
 
-#print axioms arrive_handshake_reset_full
+#print axioms arrive_listen_reset_full_of_guard
 #print axioms arrive_listen_reset_full
 
 end TcpLayerTopHandshakeListenBackpressure

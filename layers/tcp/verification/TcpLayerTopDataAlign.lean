@@ -640,19 +640,27 @@ private theorem receiveState_reopen_rel {net₁ net₂ : Network} {cfg : LocalCo
         by_cases htk : r.taken = true
         · simp only [receiveArrival, htk, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
             Option.getD_some, hfd1, hfd2, hfn1, hfn2, hadd, hest, hnx, Option.map_some]
-          have hstep_rel : ∀ (n₁ n₂ : UInt32) (qd : List UInt32) (finOpt : Option UInt32),
+          let positions := receivePositions a₂ (.received y₂ :: pre) r
+          let finPosition := r.seg.header.seq + UInt32.ofNat (r.seg.segLen - 1)
+          let offersFin := r.seg.header.flags.fin && positions.contains finPosition
+          let finOpt := if offersFin then some finPosition else none
+          let retained (next : UInt32) :=
+            if offersFin && (finOpt != none) && !finOpt.any (fun f => lt32 f next) &&
+                !r.d.queued.contains finPosition then none
+            else finOpt
+          have hstep_rel : ∀ (n₁ n₂ : UInt32) (qd : List UInt32),
               ReopenRxRel a₂ y₂
                 (some { next := n₁, queued := qd,
-                        fin := finOpt.filter (fun f => finOpt.any (fun f => lt32 f n₁) || qd.contains f),
+                        fin := (retained n₁).filter (fun f => finOpt.any (fun f => lt32 f n₁) || qd.contains f),
                         finDone := finOpt.any (fun f => lt32 f n₁) })
                 (some { next := n₂, queued := qd,
-                        fin := finOpt.filter (fun f => finOpt.any (fun f => lt32 f n₂) || qd.contains f),
+                        fin := (retained n₂).filter (fun f => finOpt.any (fun f => lt32 f n₂) || qd.contains f),
                         finDone := finOpt.any (fun f => lt32 f n₂) }) := by
-            intro n₁ n₂ qd finOpt
+            intro n₁ n₂ qd
             by_cases heqn : n₁ = n₂
             · subst heqn; exact Or.inl rfl
             · exact Or.inr (Or.inr ⟨_, _, rfl, rfl, heqn⟩)
-          exact hstep_rel _ _ _ _
+          exact hstep_rel _ _ _
         · have htk_f : r.taken = false := Bool.eq_false_iff.mpr htk
           left
           unfold receiveArrival
@@ -1036,8 +1044,7 @@ theorem recReads_prefix_proto_align {Secret : Type}
     (h2 : RecReads cfgOf secret tolPpm cfg (slog₁ ++ slog₂) cs₂)
     (hcs₁ : cs₁ = init ++ [last₁])
     (hend₁ : ended last₁.proto = false)
-    (hreop_clean : ∀ c ∈ cs₁, ∀ y m, c.carried = [.entry (.received y m)] →
-      y.d.queued = [] ∧ y.seg.header.flags.fin = false)
+    (hreop_clean : Uniq.AllReopenClean cs₁)
     (hlisten_clean : Uniq.AllListenStartClean cs₁)
     (hown₂ : ∀ x ∈ slog₂, x.ev.below = [])
     (hfrom₂ : ∀ x ∈ slog₂, ∀ te, x.ev.time = some te → t ≤ te) :
@@ -1175,8 +1182,7 @@ theorem ackDeadlines_and_fresh_of_recoverable {Secret : Type}
     (hnm : nm ∈ names (toHostLog l))
     (hcs : cs_l nm = init ++ [last_l])
     (hend : ended last_l.proto = false)
-    (hreop_clean : ∀ c ∈ cs_l nm, ∀ y m, c.carried = [.entry (.received y m)] →
-      y.d.queued = [] ∧ y.seg.header.flags.fin = false)
+    (hreop_clean : Uniq.AllReopenClean (cs_l nm))
     (hlisten_clean : Uniq.AllListenStartClean (cs_l nm))
     (hproto_le : ∀ e ∈ last_l.proto, e.time ≤ t) :
     AckDeadlinesOkCalls l nm last_l.agreed last_l.proto ∧
@@ -1466,8 +1472,7 @@ theorem closed_inc_ackDeadlines_and_finished_of_recoverable {Secret : Type}
     (hnm : nm ∈ names (toHostLog l))
     (hinc : inc ∈ cs_l nm)
     (hend : ended inc.proto = true)
-    (hreop_clean : ∀ c ∈ cs_l nm, ∀ y m, c.carried = [.entry (.received y m)] →
-      y.d.queued = [] ∧ y.seg.header.flags.fin = false)
+    (hreop_clean : Uniq.AllReopenClean (cs_l nm))
     (hlisten_clean : Uniq.AllListenStartClean (cs_l nm))
     (hproto_le : ∀ e ∈ inc.proto, e.time ≤ t) :
     AckDeadlinesOkCalls l nm inc.agreed inc.proto ∧

@@ -24,7 +24,7 @@ use fictionet_engine_dns::responder::{
 use fictionet_net::iface::{Config, Interface, SocketHandle, SocketSet};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use fictionet_net::socket::dns::{
-    DnsQuery, GetQueryResultError, Socket as DnsSocket, TCP_SENDS_MIN,
+    DnsQuery, GetQueryResultError, QueryFailureReason, Socket as DnsSocket, TCP_SENDS_MIN,
 };
 use fictionet_net::socket::dns_server::{Buffers, Connection, DnsServer, FRAME_MAX, Polled};
 use fictionet_net::socket::{tcp, udp};
@@ -301,17 +301,21 @@ fn resolve(
     w: &mut World,
     dns: SocketHandle,
     host: &str,
-) -> Result<Vec<IpAddress>, GetQueryResultError> {
+) -> Result<Vec<IpAddress>, QueryFailureReason> {
     let q =
         w.sc.get_mut::<DnsSocket>(dns)
             .start_query(w.client.context(), host, DnsQueryType::A)
             .unwrap();
     for _ in 0..20 {
         w.settle();
-        match w.sc.get_mut::<DnsSocket>(dns).get_query_result(q) {
+        let socket = w.sc.get_mut::<DnsSocket>(dns);
+        let reason = socket.query_failure_reason(q);
+        match socket.get_query_result(q) {
             Err(GetQueryResultError::Pending) => {}
             Ok(addrs) => return Ok(addrs.iter().copied().collect()),
-            Err(e) => return Err(e),
+            Err(GetQueryResultError::Failed) => {
+                return Err(reason.expect("failed query has a reason"));
+            }
         }
     }
     panic!("{host}: no result");
@@ -369,11 +373,11 @@ fn a_client_resolves_through_the_server() {
     assert_eq!(alias, www, "the CNAME chain is followed");
     assert_eq!(
         resolve(&mut w, dns, "nothing.example"),
-        Err(GetQueryResultError::NoSuchName)
+        Err(QueryFailureReason::NoSuchName)
     );
     assert_eq!(
         resolve(&mut w, dns, "dns.google"),
-        Err(GetQueryResultError::NoSuchName)
+        Err(QueryFailureReason::NoSuchName)
     );
 
     // Place on ask: the server hands the name over, the caller adds it.

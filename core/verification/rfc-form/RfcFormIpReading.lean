@@ -42,6 +42,12 @@ def ipSendRefusalOf : fictionet_interface_datagrams.SendRefusal → StackBoundar
   | .TooLarge => .tooLarge
   | .LocalNetwork => .localNetwork
 
+/-- A translated `LinkParameters` read as `StackBoundary.LinkParameters`
+(RFC 4861 6.3.2 `LinkMTU` and `CurHopLimit`). -/
+def ipLinkParametersOf (p : fictionet_interface_packets.LinkParameters) :
+    StackBoundary.LinkParameters :=
+  ⟨p.link_mtu.val, p.cur_hop_limit.val⟩
+
 /-- 32-bit IPv4 prefix mask for prefix length `k`. -/
 def ipMask4 (k : Nat) : BitVec 32 :=
   if k = 0 then (0#32 : BitVec 32)
@@ -139,6 +145,7 @@ def ipSpecOf (dst : List UInt8) : fictionet_interface_datagrams.Specific → Opt
   | .Destination => some dst
   | .Own4 a => some (ipWire a.val)
   | .Unknown => none
+  | .Acquiring => none
 
 /-- How an IPv4 `Datagram (Slice U8)` stands for `rfc/ip`'s `Received`. -/
 def ipReadDg4 (d : fictionet_interface_datagrams.Datagram (Slice U8)) (r : Received) : Prop :=
@@ -252,7 +259,8 @@ def ipReading :
           tos := f.tos.val
           nextHop := ipAddrOf f.next_hop })
     | .record (.Unreachable u) => .unreachable (ipAddrOf u.next_hop)
-    | .record (.Address _) | .record (.Parameters _) => .input (.failure
+    | .record (.Parameters l) => .linkParameters (ipLinkParametersOf l)
+    | .record (.Address _) => .input (.failure
         { ipv6 := false, source := [], destination := [], tos := 0, nextHop := [] })
     | .never f => .unsent (ipSendRefusalOf f)
   above := fun _ w =>

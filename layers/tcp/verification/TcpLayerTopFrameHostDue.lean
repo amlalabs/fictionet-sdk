@@ -48,11 +48,11 @@ structure ChangedNotBefore {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn R
     row'.state = .TimeWait →
     row'.timers.time_wait.val =
       min (TcpProtoSpec.twAnchor inc2.agreed inc2.proto + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
-    row'.reopen.tw_at_far =
+    row'.tw_at_far =
       decide (TcpProtoSpec.twAnchor inc2.agreed inc2.proto + 2 * TcpProtoSpec.mslMs = seq.FAR.val)
   time_wait_only :
     row'.state ≠ .TimeWait →
-    row'.timers.time_wait = seq.FAR ∧ row'.reopen.tw_at_far = false
+    row'.timers.time_wait = seq.FAR ∧ row'.tw_at_far = false
   user_timeout_valid :
     row'.user_timeout_at ≠ seq.FAR →
     row'.user_timeout_ms ≠ seq.FAR ∧
@@ -115,7 +115,7 @@ structure ChangedDue {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val)
   zwp_armed : ∀ b, ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
     TcpProtoSpec.peerAckWindow inc2.agreed inc2.proto = some (b, 0) →
-    0 < row'.send.buffer.len.val →
+    0 < row'.send_buffer.len.val →
     (row'.send.una = row'.send.next →
       RowReadyOrDeferred row' ∨ row'.timers.persist ≠ seq.FAR ∨
         seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val) ∧
@@ -131,12 +131,12 @@ structure ChangedDue {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   fin_queued_ready : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
     row'.send.fin = conn.Fin.Queued →
     row'.send.una = row'.send.max →
-    row'.send.buffer.len = 0#usize →
+    row'.send_buffer.len = 0#usize →
     RowReadyOrDeferred row'
   unsent_progress : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
     HasFourTuple row'.state →
     row'.state ≠ .SynSent →
-    0 < row'.send.buffer.len.val →
+    0 < row'.send_buffer.len.val →
     row'.send.una = row'.send.max →
     RowReadyOrDeferred row' ∨
     row'.timers.persist ≠ seq.FAR ∨

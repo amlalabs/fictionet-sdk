@@ -1,6 +1,7 @@
 import TcpLayerTopDataHostBurst
 import TcpLayerTopDataArrivePrep
 import TcpLayerDispatch
+import TcpLayerCalls
 
 /-! # Closed-port arrival helpers (`TcpLayerTopDataArriveClosedPort`)
 
@@ -616,32 +617,6 @@ theorem hostQueueInv_snoc_closedOwe {M Bf Rn Rw Ow : Type}
 
 /-! ## `Tcp.find_for = ok none` -> `pair ∉ tcbs` and no listener takes `pair` -/
 
-private theorem matches_peer_eq_matches_row {Bf Rn : Type}
-    (row : conn.Conn Bf Rn) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
-    (ends : conn.Ends) (hends : ends_of net sp dp = ok ends) :
-    matches_peer row net sp dp = matches_row row ends := by
-  unfold matches_peer matches_peer_early matches_row
-  cases hst : row.state with
-  | Closed => simp [bind_ok]
-  | Listen =>
-    unfold ends_of at hends
-    cases net <;> simp only [ok.injEq] at hends <;> subst hends <;>
-      cases row.bound <;> simp [bound_to, bound_to_peer, bind_ok]
-  | SynSent =>
-    unfold ends_of at hends
-    cases net <;> simp only [ok.injEq] at hends <;> subst hends <;>
-      cases hne : row.ends.network <;>
-      by_cases hlp : row.ends.local_port = dp <;>
-      by_cases hrp : row.ends.remote_port = sp <;>
-      simp [same_ends, hne, hlp, hrp, bind_ok]
-  | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
-    unfold ends_of at hends
-    cases net <;> simp only [ok.injEq] at hends <;> subst hends <;>
-      cases hne : row.ends.network <;>
-      by_cases hlp : row.ends.local_port = dp <;>
-      by_cases hrp : row.ends.remote_port = sp <;>
-      simp [same_ends, hne, hlp, hrp, bind_ok]
-
 private theorem find_for_loop_none_all_no {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (t : Rw)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (count : Usize) :
@@ -790,7 +765,7 @@ theorem find_for_none_no_tcb_no_listen {M Bf Rn Rw Ow : Type}
     rw [hcnt] at hcnt'; obtain rfl := ok_inj hcnt'
     have hmp := find_for_loop_none_all_no mem s.rows net sp dp n n.val 0#usize
       (by simp) hloop i (Nat.zero_le _) hi row hrow
-    rwa [← matches_peer_eq_matches_row row net sp dp ends hends]
+    rwa [← TcpLayerCalls.matches_peer_eq_matches_row row net sp dp ends hends]
   have hcur_owns : ∀ nm, nm ∈ names (toHostLog l) → ∀ c evs,
       current (cs nm) (subLog nm (toHostLog l)).length = some (c, evs) →
       ended (proj (entries evs)) = false →

@@ -518,3 +518,194 @@ fn an_outgoing_option_too_long_is_left_out() {
         dhcp::Value::Absent
     );
 }
+
+#[test]
+fn decline_and_release_carry_no_outgoing_options() {
+    // RFC 2131 section 4.4.1, Table 5: in DHCPDECLINE and DHCPRELEASE,
+    // "All others" options are "MUST NOT"; the caller's outgoing options
+    // (here a host name, option 12) go only in DHCPDISCOVER, DHCPREQUEST
+    // and DHCPINFORM, where they are "MAY".
+    let host_name = b"fictionet-host";
+    let opts = [DhcpOption {
+        kind: 12,
+        data: host_name,
+    }];
+    let has_host_name = |p: &[u8]| {
+        let m = dhcp::decode(p).expect("decodes");
+        let mut out = vec![0u8; 2000];
+        (
+            m.kind,
+            dhcp::option(p, m.overload, 12, &mut out) != dhcp::Value::Absent,
+        )
+    };
+
+    // DHCPDECLINE after the address check finds the address in use.
+    let mut sock = DhcpSocket::new();
+    sock.set_outgoing_options(&opts);
+    sock.set_auto_probe(false);
+    let mut storage = [SocketStorage::EMPTY; 2];
+    let mut rig = Rig::new(&mut storage[..], sock, 0xfeed_cafe);
+    rig.bind_with(CLIENT_IP, &standard(600), |a| bcast(&a));
+    assert_eq!(rig.sock().pending_probe(), Some(CLIENT_IP));
+    rig.sock().report_probe(CLIENT_IP, true);
+    let decline = rig.next_sent();
+    let (_, _, _, p) = parse(&decline[0]);
+    assert_eq!(has_host_name(&p), (dhcp::MessageType::Decline, false));
+
+    // DHCPRELEASE of a bound lease; the renewal before it carries the name.
+    let mut sock = DhcpSocket::new();
+    sock.set_outgoing_options(&opts);
+    let mut storage = [SocketStorage::EMPTY; 2];
+    let mut rig = Rig::new(&mut storage[..], sock, 0xfeed_cafe);
+    rig.bind_with(CLIENT_IP, &standard(600), |a| bcast(&a));
+    rig.iface.update_ip_addrs(|a| {
+        a.push(Ipv4Cidr::new(CLIENT_IP, 24).into()).unwrap();
+    });
+    let sent = rig.next_sent();
+    rig.deliver(arp_reply(&sent[0], SERVER_MAC, SERVER_IP));
+    let renew = rig.next_sent();
+    let (_, _, _, p) = parse(&renew[0]);
+    assert_eq!(has_host_name(&p), (dhcp::MessageType::Request, true));
+    rig.sock().release();
+    let rel = rig.next_sent();
+    let (_, _, _, p) = parse(&rel[0]);
+    assert_eq!(has_host_name(&p), (dhcp::MessageType::Release, false));
+}
+
+#[test]
+fn dns_servers_that_are_not_unicast_are_left_out() {
+    // A DNS server address is a query's destination; 0.0.0.0, the limited
+    // broadcast address and multicast addresses are not unicast host
+    // addresses (RFC 1122 section 3.2.1.3: { 0, 0 } "MUST NOT be sent,
+    // except as a source address"). smoltcp 0.14 keeps only unicast
+    // servers (some routers send 0.0.0.0 as an unset second server).
+    let mut storage = [SocketStorage::EMPTY; 2];
+    let mut rig = Rig::new(&mut storage[..], DhcpSocket::new(), 0xfeed_cafe);
+    let mut opts = standard(600);
+    opts.retain(|(c, _)| *c != 6);
+    opts.push((
+        6,
+        vec![
+            1, 1, 1, 1, 0, 0, 0, 0, 255, 255, 255, 255, 224, 0, 0, 1, 8, 8, 8, 8,
+        ],
+    ));
+    rig.bind_with(CLIENT_IP, &opts, |a| bcast(&a));
+    let servers = configured(&mut rig).dns_servers;
+    assert_eq!(
+        servers.as_slice(),
+        &[Ipv4Address::new(1, 1, 1, 1), Ipv4Address::new(8, 8, 8, 8)]
+    );
+}
+
+#[test]
+fn a_reset_client_starts_with_a_new_xid() {
+    // RFC 2131 section 4.1: "a client may choose a different, random
+    // initial 'xid' each time the client is rebooted"; the 'xid' "is used
+    // by the client to match incoming DHCP messages with pending
+    // requests". After `reset` (smoltcp's restart, as on a link change) a
+    // late DHCPOFFER of the exchange before it answers no pending request.
+    let mut storage = [SocketStorage::EMPTY; 2];
+    let mut rig = Rig::new(&mut storage[..], DhcpSocket::new(), 0xfeed_cafe);
+    let old = rig.discover();
+    rig.sock().reset();
+    let new = rig.discover();
+    assert_ne!(old, new, "the restarted client reused its first 'xid'");
+    rig.deliver(bcast(&reply(2, old, CLIENT_IP, &standard(600))));
+    assert_eq!(rig.sock().phase(), Some(Phase::Selecting));
+}
+
+/// `frame` with the destination port set to `port` (checksum fixed).
+fn to_port(mut f: Vec<u8>, port: u16) -> Vec<u8> {
+    let ip = &mut f[14..];
+    let src = Ipv4Address::new(ip[12], ip[13], ip[14], ip[15]);
+    let dst = Ipv4Address::new(ip[16], ip[17], ip[18], ip[19]);
+    let udp = &mut ip[20..];
+    udp[2..4].copy_from_slice(&port.to_be_bytes());
+    udp[6..8].copy_from_slice(&[0, 0]);
+    let mut pseudo = [0u8; 12];
+    pseudo[0..4].copy_from_slice(&src.octets());
+    pseudo[4..8].copy_from_slice(&dst.octets());
+    pseudo[9] = 17;
+    pseudo[10..12].copy_from_slice(&(udp.len() as u16).to_be_bytes());
+    let mut c = checksum(internet_sum(internet_sum(0, &pseudo), udp));
+    if c == 0 {
+        c = 0xffff;
+    }
+    udp[6..8].copy_from_slice(&c.to_be_bytes());
+    f
+}
+
+/// RFC 2131 section 4.1: a server that does not broadcast "unicasts
+/// DHCPOFFER and DHCPACK messages to the client's hardware address and
+/// 'yiaddr' address". While the client acquires its address, its binding
+/// takes such a unicast OFFER and ACK in a frame to its own hardware
+/// address, and the DISCOVER and REQUEST go from 0.0.0.0 to the limited
+/// broadcast address.
+#[test]
+fn a_unicast_offer_and_ack_to_the_clients_hardware_address_are_taken() {
+    let mut storage = [SocketStorage::EMPTY; 2];
+    let mut rig = Rig::new(&mut storage[..], DhcpSocket::new(), 0xfeed_cafe);
+    let xid = {
+        let sent = rig.next_sent();
+        let (mac, src, dst, p) = parse(&sent[0]);
+        assert_eq!(
+            (mac, src, dst),
+            (BCAST_MAC, Ipv4Address::UNSPECIFIED, Ipv4Address::BROADCAST)
+        );
+        xid_of(&p)
+    };
+    rig.deliver(frame(
+        CLIENT_MAC.0,
+        SERVER_IP,
+        CLIENT_IP,
+        &reply(2, xid, CLIENT_IP, &standard(600)),
+    ));
+    let sent = rig.next();
+    let (mac, src, dst, p) = parse(&sent[0]);
+    assert_eq!(
+        (mac, src, dst),
+        (BCAST_MAC, Ipv4Address::UNSPECIFIED, Ipv4Address::BROADCAST)
+    );
+    assert_eq!(dhcp::decode(&p).unwrap().kind, dhcp::MessageType::Request);
+    rig.deliver(frame(
+        CLIENT_MAC.0,
+        SERVER_IP,
+        CLIENT_IP,
+        &reply(5, xid, CLIENT_IP, &standard(600)),
+    ));
+    assert_eq!(rig.sock().phase(), Some(Phase::Bound));
+}
+
+/// A unicast for the acquisition reaches the client's binding alone: one
+/// to another port, or once the client holds its lease (the acquisition
+/// over, the address not yet on the interface), is dropped, and no ICMP
+/// error answers it (RFC 1122 section 3.2.1.3: "A host MUST silently
+/// discard an incoming datagram that is not destined for the host").
+#[test]
+fn a_unicast_for_another_port_or_after_the_acquisition_is_dropped_silently() {
+    let mut storage = [SocketStorage::EMPTY; 2];
+    let mut rig = Rig::new(&mut storage[..], DhcpSocket::new(), 0xfeed_cafe);
+    let xid = rig.discover();
+    let offer = frame(
+        CLIENT_MAC.0,
+        SERVER_IP,
+        CLIENT_IP,
+        &reply(2, xid, CLIENT_IP, &standard(600)),
+    );
+    rig.deliver(to_port(offer.clone(), DHCP_CLIENT_PORT + 1));
+    assert_eq!(rig.sock().phase(), Some(Phase::Selecting));
+    assert!(rig.device.tx.is_empty(), "no ICMP error");
+    rig.bind_with(CLIENT_IP, &standard(600), |a| bcast(&a));
+    assert_eq!(rig.sock().phase(), Some(Phase::Bound));
+    rig.device.tx.clear();
+    // The same unicast now: not the host's address, and nothing acquires.
+    let late = frame(
+        CLIENT_MAC.0,
+        SERVER_IP,
+        CLIENT_IP,
+        &reply(5, xid, CLIENT_IP, &standard(900)),
+    );
+    rig.deliver(late);
+    assert!(rig.device.tx.is_empty(), "no ICMP error");
+    assert_eq!(rig.sock().phase(), Some(Phase::Bound));
+}

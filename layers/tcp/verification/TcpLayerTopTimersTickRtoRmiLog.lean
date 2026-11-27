@@ -291,8 +291,13 @@ theorem inRecovery_backoff (a : Agreed) (tr : List (Entry M)) (t : Nat) (cong : 
     have hd : dupAcks a ((tr ++ [Entry.timerExpired t]) ++ ys1) = 0 :=
       dupAcks_after_timer a tr t ys1 (fun x hx => hrest x (sub_of_split hsplit x hx))
     rcases hrest e (mem_of_split hsplit) with ⟨c, rfl⟩ | rfl | rfl | rfl
-    · show (acc || decide (3 ≤ dupAcks a ((tr ++ [Entry.timerExpired t]) ++ ys1))) = false
-      rw [hd, hacc]; rfl
+    · show (acc || fastRetransmitRecord a ((tr ++ [Entry.timerExpired t]) ++ ys1)) = false
+      cases fast : fastRetransmitRecord a ((tr ++ [Entry.timerExpired t]) ++ ys1) with
+      | false => simp [hacc]
+      | true =>
+        have three := dupAcks_three_of_fastRetransmitRecord a fast
+        rw [hd] at three
+        omega
     · exact hacc
     · exact hacc
     · exact hacc
@@ -309,6 +314,26 @@ theorem lossEpisode_backoff (a : Agreed) (tr : List (Entry M)) (t : Nat) (cong :
     lossEpisode a (tr ++ rtoBackoffEntries t cong cr na rep) = (none, prevAfterTimeout a tr) := by
   rw [append_backoff_eq]
   unfold lossEpisode
+  rw [foldl_prefixes_append_inert]
+  · rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append]
+    rfl
+  · intro e he p acc
+    rcases restKind_of_mem he with ⟨c, rfl⟩ | rfl | rfl | rfl <;> rfl
+
+/-- The post-RTO recovery point after an RTO backoff: the timeout raises it
+to SND.NXT when data is outstanding (RFC 6675 section 5.1); the entries after
+it keep it. -/
+theorem rtoRecoveryPoint_backoff (a : Agreed) (tr : List (Entry M)) (t : Nat)
+    (cong : Option CongestionVars) (cr na rep : Bool) :
+    rtoRecoveryPoint a (tr ++ rtoBackoffEntries t cong cr na rep) =
+      (if (earliestOutstanding a (proj tr)).isSome then
+        match rtoRecoveryPoint a tr with
+        | none => some (sndState a (proj tr)).nxt
+        | some rp => some (if lt32 rp (sndState a (proj tr)).nxt then (sndState a (proj tr)).nxt
+            else rp)
+      else rtoRecoveryPoint a tr) := by
+  rw [append_backoff_eq]
+  unfold rtoRecoveryPoint
   rw [foldl_prefixes_append_inert]
   · rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append]
     rfl
@@ -385,7 +410,7 @@ theorem lossEpisode_flight_source (a : Agreed) (tr : List (Entry M)) {ep : LossE
         | some old =>
           dsimp only at same
           split at same
-          · cases same
+          · split at same <;> cases same
           · exact prior current same
       | timerExpired _ => cases same
       | _ => exact prior current same
@@ -477,7 +502,10 @@ theorem reducedThisWindow_backoff (a : Agreed) (tr : List (Entry M)) (t : Nat)
         split
         · exact ite_some_of _ _ _ hacc
         · exact hacc
-      · exact congrArg some hsn
+      · dsimp only
+        split
+        · exact congrArg some hsn
+        · exact hacc
       · exact hacc
       · exact hacc
   unfold reducedThisWindow
@@ -498,16 +526,29 @@ theorem sndState_append_nonTxRx (a : Agreed) :
 theorem stall_step (cfg : EndpointConfig) (a : Agreed) (y : UInt32) (now : Nat)
     (xs : List (Entry M)) (e : Entry M) (hnt : IsNonWireTxRx e)
     (hnr2 : ∀ t' r, e ≠ Entry.user t' (.setR2 r))
+    (hnClose : ∀ t cause, e ≠ .wire (.closed t cause))
+    (hnDefer : ∀ t pos syn, e ≠ .lowerDeferred t pos syn)
     (hout : outstanding (sndState a (proj xs)) y = true) :
     thresholds cfg a (xs ++ [e]) y = thresholds cfg a xs y ∧
     stalledSince a (xs ++ [e]) y = stalledSince a xs y ∧
     probeTransmissions a (xs ++ [e]) y = probeTransmissions a xs y ∧
     transmissions a (xs ++ [e]) y = transmissions a xs y ∧
-    (∀ th, reached a (xs ++ [e]) y now th = reached a xs y now th) := by
+    (∀ th, reached a xs y now th = true → reached a (xs ++ [e]) y now th = true) := by
   have hsnd := TcpLayerTopTimersUserTimeout.proj_snoc_nonTxRx_sndState a xs e hnt
+  have origin : deferredRtoOrigin a (xs ++ [e]) = deferredRtoOrigin a xs := by
+    unfold deferredRtoOrigin
+    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    cases e with
+    | wire ev =>
+      cases ev with
+      | closed t cause => exact (hnClose t cause rfl).elim
+      | _ => rfl
+    | received x m => exact (hnt.2.1 x m rfl).elim
+    | lowerDeferred t pos syn => exact (hnDefer t pos syn rfl).elim
+    | _ => rfl
   have hr2_s : r2Now cfg (xs ++ [e]) = r2Now cfg xs := by
-    unfold r2Now lastCall
-    rw [List.reverse_append, List.reverse_singleton, List.singleton_append, List.filterMap_cons]
+    unfold r2Now settingsNow
+    rw [Settings.read_append]
     cases e with
     | user t' c =>
       cases c with
@@ -515,7 +556,7 @@ theorem stall_step (cfg : EndpointConfig) (a : Agreed) (y : UInt32) (now : Nat)
       | _ => rfl
     | _ => rfl
   have hth_s : thresholds cfg a (xs ++ [e]) y = thresholds cfg a xs y := by
-    unfold thresholds; rw [hsnd, hr2_s]
+    unfold thresholds; rw [hsnd, hr2_s, origin]
   have hst_s := TcpLayerTopTimersUserTimeout.stalledSince_snoc_nonTxRx a xs e y hnt hout
   have hpt_s : probeTransmissions a (xs ++ [e]) y = probeTransmissions a xs y := by
     unfold probeTransmissions
@@ -537,18 +578,47 @@ theorem stall_step (cfg : EndpointConfig) (a : Agreed) (y : UInt32) (now : Nat)
     | _ => simp
   have hregime_s : zeroWindowRegime a (proj (xs ++ [e])) = zeroWindowRegime a (proj xs) := by
     simp only [zeroWindowRegime, adoptedZero, effectiveWindow, hsnd]
+  have oldest : earliestRtoPosition a (xs ++ [e]) = earliestRtoPosition a xs := by
+    unfold earliestRtoPosition earliestOutstanding
+    rw [hsnd, origin]
+  have clock : rtoStallSince a (xs ++ [e]) y = rtoStallSince a xs y := by
+    unfold rtoStallSince rtoProbeSince ordinaryRtoStallSince
+    rw [hregime_s, origin, hpt_s, hst_s]
+  have count : retransmissionTimeouts a xs y ≤ retransmissionTimeouts a (xs ++ [e]) y := by
+    by_cases current : earliestRtoPosition a xs = some y
+    · by_cases timer : ∃ t, e = .timerExpired t
+      · obtain ⟨t, rfl⟩ := timer
+        rw [retransmissionTimeouts_snoc_timeout, current]
+        simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+        split <;> omega
+      · rw [retransmissionTimeouts_snoc_other a xs y e (fun t h => timer ⟨t, h⟩) hnt.2.1,
+          oldest, current]
+        simp
+    · rw [retransmissionTimeouts_of_no_position a xs y current]
+      exact Nat.zero_le _
   refine ⟨hth_s, hst_s, hpt_s, htx_s, fun th => ?_⟩
-  cases th with
-  | count n => unfold reached effectiveTransmissions; rw [hregime_s, hpt_s, htx_s]
-  | elapsed ms => unfold reached; rw [hregime_s, hpt_s, hst_s]
+  induction th with
+  | count n => unfold reached effectiveTransmissions; rw [hregime_s, hpt_s, htx_s]; exact id
+  | elapsed ms => unfold reached; rw [clock]; exact id
+  | timeouts n => simpa only [reached, decide_eq_true_eq] using
+      (fun prior : n ≤ retransmissionTimeouts a xs y => prior.trans count)
+  | timeoutsAndElapsed n ms =>
+    simp only [reached, clock, Bool.and_eq_true, decide_eq_true_eq]
+    exact fun ⟨prior, elapsed⟩ => ⟨prior.trans count, elapsed⟩
+  | both left right hleft hright =>
+    simp only [reached, Bool.and_eq_true]
+    exact fun ⟨priorLeft, priorRight⟩ => ⟨hleft priorLeft, hright priorRight⟩
 
-/-- Entries that neither send nor receive nor set R2. -/
-def StallQuiet (e : Entry M) : Prop := IsNonWireTxRx e ∧ ∀ t' r, e ≠ Entry.user t' (.setR2 r)
+/-- Backoff entries preserve the selected stall, its clock and threshold settings. -/
+def StallQuiet (e : Entry M) : Prop :=
+  IsNonWireTxRx e ∧ (∀ t' r, e ≠ Entry.user t' (.setR2 r)) ∧
+    (∀ t cause, e ≠ .wire (.closed t cause)) ∧ (∀ t pos syn, e ≠ .lowerDeferred t pos syn)
 
 theorem stallQuiet_of_backoff {t : Nat} {cong : Option CongestionVars} {cr na rep : Bool} {e : Entry M}
     (h : e ∈ (rtoBackoffEntries t cong cr na rep : List (Entry M))) : StallQuiet e := by
-  refine ⟨backoff_nonTxRx h, fun t' r he => ?_⟩
-  rcases mem_backoff h with rfl | ⟨c, rfl⟩ | rfl | rfl | rfl <;> cases he
+  refine ⟨backoff_nonTxRx h, fun _ _ he => ?_, fun _ _ he => ?_, fun _ _ _ he => ?_⟩
+  all_goals
+    rcases mem_backoff h with rfl | ⟨c, rfl⟩ | rfl | rfl | rfl <;> cases he
 
 theorem stall_append (cfg : EndpointConfig) (a : Agreed) (y : UInt32) (now : Nat) :
     ∀ (ys xs : List (Entry M)), (∀ e ∈ ys, StallQuiet e) →
@@ -556,15 +626,16 @@ theorem stall_append (cfg : EndpointConfig) (a : Agreed) (y : UInt32) (now : Nat
       thresholds cfg a (xs ++ ys) y = thresholds cfg a xs y ∧
       stalledSince a (xs ++ ys) y = stalledSince a xs y ∧
       probeTransmissions a (xs ++ ys) y = probeTransmissions a xs y ∧
-      (∀ th, reached a (xs ++ ys) y now th = reached a xs y now th)
+      (∀ th, reached a xs y now th = true → reached a (xs ++ ys) y now th = true)
   | [], xs, _, _ => by simp
   | e :: ys, xs, h, hout => by
-    obtain ⟨h1, h2, h3, _, h5⟩ := stall_step cfg a y now xs e (h e (by simp)).1 (h e (by simp)).2 hout
+    obtain ⟨nonIO, noSetting, noClose, noDefer⟩ := h e (by simp)
+    obtain ⟨h1, h2, h3, _, h5⟩ := stall_step cfg a y now xs e nonIO noSetting noClose noDefer hout
     have hout' : outstanding (sndState a (proj (xs ++ [e]))) y = true := by
       rw [TcpLayerTopTimersUserTimeout.proj_snoc_nonTxRx_sndState a xs e (h e (by simp)).1]; exact hout
     obtain ⟨g1, g2, g3, g5⟩ := stall_append cfg a y now ys (xs ++ [e]) (fun x hx => h x (by simp [hx])) hout'
     rw [show xs ++ e :: ys = (xs ++ [e]) ++ ys by simp]
-    exact ⟨g1.trans h1, g2.trans h2, g3.trans h3, fun th => (g5 th).trans (h5 th)⟩
+    exact ⟨g1.trans h1, g2.trans h2, g3.trans h3, fun th hit => g5 th (h5 th hit)⟩
 
 theorem sndState_take_append (a : Agreed) (tr ys : List (Entry M)) (hys : ∀ e ∈ ys, IsNonWireTxRx e)
     (l : Nat) (hl : tr.length ≤ l) :
@@ -656,8 +727,8 @@ theorem report_stall_backoff (cfg : EndpointConfig) (a : Agreed) (tr : List (Ent
     cases received
   · rw [takeBefore]
     change reached a (tr ++ suffix) y t (thresholds cfg a (tr ++ suffix) y).1 = true
-    rw [threshold, reaches]
-    exact hit
+    rw [threshold]
+    exact reaches _ hit
 
 /-! ## Causal avoidance accounting through the exact timeout suffix -/
 
@@ -946,7 +1017,8 @@ theorem onTime_backoff_of_step {M Bf Rn Rw Ow : Type}
     (live : before.state ≠ .Closed) (state : after.state = before.state)
     (logged : next.proto = cwOpt reduced s.clock.val inc.proto)
     (atNow : (tcpHostForm config.receive_bytes key).At s.clock.val es)
-    (own : ∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) :
+    (own : ∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e)
+    (noUnmatched : ∀ e ∈ es, ∀ t feedback, e ≠ .unmatchedIcmp t feedback) :
     (tcpHostForm config.receive_bytes key).At s.clock.val es ∧
       (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
       OnTime (tcpHostForm config.receive_bytes key) l es s.clock.val s.clock.val := by
@@ -977,7 +1049,7 @@ theorem onTime_backoff_of_step {M Bf Rn Rw Ow : Type}
     post.clock_inv post.host_queue postReads postRows (le_refl _) (by rw [clock])
     (TcpLayerTopFrameHost.active_before step live) step.cs_nm step.cs'_nm step.cs'_other
     (fun n named => (TcpLayerTopFrameHost.names_after step n).mp named) step.agreed_eq ?_
-    (Or.inl ⟨⟨ext, protocol, noRx, timed⟩, owned⟩)
+    (Or.inl ⟨⟨ext, protocol, noRx, timed⟩, owned⟩) noUnmatched
   intro j row current active
   rcases TcpLayerTopFrameHost.active_after step rows j row current active with
     ⟨rfl, rfl, rfl⟩ | ⟨other, previous⟩

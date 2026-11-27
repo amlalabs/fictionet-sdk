@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.ring_Ring
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
@@ -52,10 +52,10 @@ def conn.Conn.update_step
   := do
   let i ←
     ring.Ring.capacity coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self.recv.buffer
-  let i1 ← i / 2#usize
+      coreconvertAsMutBSliceU8Inst self.recv_buffer
+  let i1 ← core.num.Usize.div_ceil i 2#usize
   let i2 ← lift (UScalar.cast .U64 i1)
-  seq.min64 i2 self.agreed.send_mss
+  seq.min64 i2 self.incarnation.agreed.send_mss
 
 /-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B, E>}::window_offered]:
     Source: 'layers/tcp/src/conn.rs'
@@ -87,7 +87,7 @@ def conn.Conn.window_offered
     then
       let i2 ← 1#u64 <<< 31#i32
       let i3 ← seq.LIMIT - i2
-      if self.recv.next >= i3
+      if self.incarnation.recv.next >= i3
       then
         conn.Conn.window_offered_near_limit coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -110,11 +110,21 @@ def arrive.Conn.offer_window
     conn.Conn.window_offered coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self
-  let i1 ← i >>> self.agreed.receive_shift
+  let i1 ← i >>> self.incarnation.agreed.receive_shift
   let field ← seq.min64 i1 65535#u64
-  let i2 ← field <<< self.agreed.receive_shift
-  let edge ← self.recv.next + i2
-  let i3 ← seq.max64 self.recv.edge edge
-  ok { self with recv := { self.recv with edge := i3 } }
+  let i2 ← field <<< self.incarnation.agreed.receive_shift
+  let edge ← self.incarnation.recv.next + i2
+  let i3 ← seq.max64 self.incarnation.recv.edge edge
+  ok
+    {
+      self
+        with
+        incarnation :=
+          {
+            self.incarnation
+              with
+              recv := { self.incarnation.recv with edge := i3 }
+          }
+    }
 
 end fictionet_layer_tcp

@@ -21,6 +21,81 @@ use crate::wire::{
 };
 
 #[test]
+fn a_deferred_datagram_retries_at_the_link_failure_time() {
+    use fictionet_stack::UdpEthStep;
+
+    let mut device = FixedLoopback::<16, 1514>::new(Medium::Ethernet);
+    let mut iface = Interface::new(
+        Config::with_seed(
+            HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1])),
+            1,
+        ),
+        &mut device,
+        Instant::ZERO,
+    );
+    iface.update_ip_addrs(|addrs| {
+        addrs
+            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24))
+            .unwrap();
+    });
+    iface.poll_maintenance(Instant::ZERO);
+
+    let mut rx_meta = [udp::PacketMetadata::EMPTY; 2];
+    let mut rx = [0; 128];
+    let mut tx_meta = [udp::PacketMetadata::EMPTY; 2];
+    let mut tx = [0; 128];
+    let mut sender = udp::Socket::new(
+        udp::PacketBuffer::new(&mut rx_meta[..], &mut rx[..]),
+        udp::PacketBuffer::new(&mut tx_meta[..], &mut tx[..]),
+    );
+    sender.bind(5000).unwrap();
+    let mut storage = [SocketStorage::EMPTY];
+    let mut sockets = SocketSet::new(&mut storage[..]);
+    let handle = sockets.add(sender);
+    iface.sync_sockets_slow(&mut sockets);
+    sockets
+        .get_mut::<udp::Socket<'_>>(handle)
+        .send_slice(b"queued", (IpAddress::v4(10, 0, 0, 9), 6000))
+        .unwrap();
+
+    let slice = &mut sockets.tcp.rows.storage.as_mut()[..1];
+    let mut udp = sockets.udp.make_tx_view::<false, true>(
+        slice,
+        &mut sockets.kept[..],
+        &sockets.udp_addresses,
+        0,
+    );
+    assert!(matches!(
+        iface.stack.prepare_udp_eth(&mut udp),
+        UdpEthStep::DrainLink
+    ));
+    let mut frame = [0; 1514];
+    for now in [0, 1000, 2000] {
+        let _ = iface.stack.advance_clock(now);
+        while let Some(plan) = iface.stack.prepare_link() {
+            iface.stack.emit_link(&plan, &mut frame);
+        }
+    }
+
+    let _ = iface.stack.advance_clock(3000);
+    assert!(matches!(
+        iface.stack.prepare_udp_eth(&mut udp),
+        UdpEthStep::DrainLink
+    ));
+    assert_eq!(udp.deferred_at, 3000);
+    while let Some(plan) = iface.stack.prepare_link() {
+        iface.stack.emit_link(&plan, &mut frame);
+    }
+    assert!(matches!(
+        iface.stack.prepare_udp_eth(&mut udp),
+        UdpEthStep::Retry
+    ));
+    assert_eq!(iface.stack.last_now(), 3000);
+    sockets.udp.save_tx_view(&udp);
+    assert_eq!(sockets.get::<udp::Socket<'_>>(handle).send_queue(), 0);
+}
+
+#[test]
 fn nostd_tcp_and_udp_over_fixed_slice_and_loopback() {
     let mut device = FixedLoopback::<16, 1500>::new(Medium::Ip);
     let mut iface = Interface::new(
@@ -267,16 +342,16 @@ fn facade_helpers_and_wire_exports() {
         !sock.timestamp_enabled(),
         "RFC 7323 timestamps must be OFF by default"
     );
-    assert!(!sock.conn.offer_timestamps);
+    assert!(!sock.conn.settings.offer_timestamps);
     fn custom_tsval() -> u32 {
         42
     }
     sock.set_tsval_generator(Some(custom_tsval));
     assert!(sock.timestamp_enabled());
-    assert!(sock.conn.offer_timestamps);
+    assert!(sock.conn.settings.offer_timestamps);
     sock.set_tsval_generator(None);
     assert!(!sock.timestamp_enabled());
-    assert!(!sock.conn.offer_timestamps);
+    assert!(!sock.conn.settings.offer_timestamps);
 
     // Routes default IPv4 & IPv6 add/get/remove.
     let gw6 = Ipv6Address::new(0xfe80, 0, 0, 0, 0, 0, 0, 0xff);

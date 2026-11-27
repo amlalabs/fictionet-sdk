@@ -23,6 +23,7 @@ in `rfc/texts/rfc4862.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 4862" "§5.1 s1"
   "A node MUST allow the following autoconfiguration-related variable to be configured by system management for each multicast-capable interface:" => missing
 
+-- note: FictionetSpec.Ip.Host.OwnOnlyAssigned is a rule no model or theorem uses: the whole-host IP model (core/verification/rfc-form RfcFormIpHost) has own6 fixed for the run and takes no address report; the runtime gives IP only addresses the link reports assigned (stack/src/lib.rs configure6), but no claim states that
 #rfc_requirement "RFC 4862" "§5.4 s1"
   "Duplicate Address Detection MUST be performed on all unicast addresses prior to assigning them to an interface, regardless of whether they are obtained through stateless autoconfiguration, DHCPv6, or manual configuration, with the following exceptions:" => stated Link.Nd.Host.NeedsDad Link.Nd.Host.AddressRequestAllowed Link.Nd.Host.TestEnds Link.Nd.Host.DadTimes FictionetSpec.Ip.Host.OwnOnlyAssigned
 
@@ -86,6 +87,7 @@ in `rfc/texts/rfc4862.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 4862" "§5.5.4 s7"
   "An implementation MAY prevent any new communication from using a deprecated address, but system management MUST have the ability to disable such a facility, and the facility MUST be disabled by default." => missing
 
+-- note: FictionetSpec.Ip.Host.OwnOnlyAssigned is a rule no model or theorem uses: the whole-host IP model (core/verification/rfc-form RfcFormIpHost) has own6 fixed for the run and takes no address report; the runtime gives IP only addresses the link reports assigned (stack/src/lib.rs configure6), but no claim states that
 #rfc_requirement "RFC 4862" "§5.5.4 s12"
   "An invalid address MUST NOT be used as a source address in outgoing communications and MUST NOT be recognized as a destination on a receiving interface." => stated Link.Nd.Host.Ages FictionetSpec.Ip.Host.OwnOnlyAssigned FictionetSpec.Ip.Host.Addressed6 FictionetSpec.Ip.Ipv6NodeMaySend
 

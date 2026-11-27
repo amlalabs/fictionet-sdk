@@ -132,11 +132,10 @@ theorem established_mono (a : Agreed) (p q : List Event)
   simp only [Bool.and_eq_true] at h ⊢
   exact ⟨peerSyn_isSome_append p q h.1, TcpProtoSpec.SendStream.sndState_synAcked_append a p q h.2⟩
 
-private theorem no_congestion_of_not_established {M : Type} {net : Network} {a : Agreed}
+private theorem no_congestion_of_not_established {M : Type} {a : Agreed}
     {tr : List (Entry M)}
     (hcr : ∀ pe ∈ prefixes tr, match pe.2 with
-      | .congestion _ c => CongestionStepOk a pe.1 (congestionNow pe.1) c ∧
-          c.smss ≤ sendMssNow net.version a (proj pe.1)
+      | .congestion _ c => CongestionStepOk a pe.1 (congestionNow pe.1) c
       | _ => True)
     (hnest : established a (proj tr) = false) :
     ∀ e ∈ tr, ∀ t c, e ≠ Entry.congestion t c := by
@@ -152,8 +151,7 @@ private theorem no_congestion_of_not_established {M : Type} {net : Network} {a :
         have h1 := established_mono a (proj pre) (proj [e]) h
         rw [← hproj_app, hnest] at h1; cases h1
     have hcr_pre : ∀ pe ∈ prefixes pre, match pe.2 with
-        | .congestion _ c => CongestionStepOk a pe.1 (congestionNow pe.1) c ∧
-            c.smss ≤ sendMssNow net.version a (proj pe.1)
+        | .congestion _ c => CongestionStepOk a pe.1 (congestionNow pe.1) c
         | _ => True := fun pe hpe =>
       hcr pe (by rw [prefixes_snoc, List.mem_append]; exact Or.inl hpe)
     have hno_pre := ih hcr_pre hnest_pre
@@ -173,15 +171,22 @@ private theorem no_congestion_of_not_established {M : Type} {net : Network} {a :
       have hlast := hcr (pre, .congestion t c) (by rw [prefixes_snoc, List.mem_append, List.mem_singleton]; exact Or.inr rfl)
       dsimp only at hlast
       rw [hcnow_none] at hlast
-      have hest_true : established a (proj pre) = true := hlast.1.1
+      have hest_true : established a (proj pre) = true := hlast.1
       rw [hnest_pre] at hest_true; cases hest_true
 
-theorem congestionNow_none_of_not_established {M : Type} {net : Network} {a : Agreed}
+theorem congestionNow_none_of_not_established {M : Type} {lcfg : LocalConfig} {net : Network} {a : Agreed}
     {tr : List (Entry M)}
-    (hcr : CongestionRecordsOk net a tr)
+    (hcr : CongestionRecordsOk lcfg net a tr)
     (hnest : established a (proj tr) = false) (i : Nat) :
     congestionNow (tr.take i) = none := by
-  have hno := no_congestion_of_not_established hcr.1 hnest
+  have steps : ∀ pe ∈ prefixes tr, match pe.2 with
+      | .congestion _ c => CongestionStepOk a pe.1 (congestionNow pe.1) c
+      | _ => True := by
+    intro pe mem
+    obtain ⟨history, entry⟩ := pe
+    have ok := hcr.1 (history, entry) mem
+    cases entry <;> first | exact True.intro | exact ok.1
+  have hno := no_congestion_of_not_established steps hnest
   unfold congestionNow
   rw [List.filterMap_eq_nil_iff.mpr (fun x hx => by
     have hxm : x ∈ tr := List.mem_of_mem_take (List.mem_reverse.mp hx)
@@ -273,19 +278,70 @@ theorem effectiveTransmissions_snoc_none {M : Type} (a : Agreed) (tr : List (Ent
   rw [proj_snoc_none tr e he, probeTransmissions_snoc_none a tr e he hns hnr y hout,
     transmissions_snoc_none a tr e he hns y hout]
 
+private theorem deferredRtoOrigin_snoc_none {M : Type} (a : Agreed)
+    (tr : List (Entry M)) (e : Entry M) (he : e.event? = none)
+    (hnD : ∀ t y syn, e ≠ .lowerDeferred t y syn) :
+    deferredRtoOrigin a (tr ++ [e]) = deferredRtoOrigin a tr := by
+  unfold deferredRtoOrigin
+  rw [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  cases e with
+  | received x m => cases he
+  | wire ev => cases ev <;> cases he
+  | lowerDeferred t y syn => exact (hnD t y syn rfl).elim
+  | _ => rfl
+
+private theorem ordinaryRtoStallSince_snoc_none {M : Type} (a : Agreed)
+    (tr : List (Entry M)) (e : Entry M) (he : e.event? = none)
+    (hns : ∀ x m, e ≠ .sent x m) (hnr : ∀ x m, e ≠ .received x m)
+    (hnD : ∀ t y syn, e ≠ .lowerDeferred t y syn) (y : UInt32)
+    (hout : outstanding (sndState a (proj tr)) y = true) :
+    ordinaryRtoStallSince a (tr ++ [e]) y = ordinaryRtoStallSince a tr y := by
+  unfold ordinaryRtoStallSince
+  rw [deferredRtoOrigin_snoc_none a tr e he hnD, stalledSince_snoc_none a tr e he hns hnr y hout]
+
 theorem reached_snoc_none {M : Type} (a : Agreed) (tr : List (Entry M)) (e : Entry M)
     (he : e.event? = none) (hns : ∀ x m, e ≠ .sent x m) (hnr : ∀ x m, e ≠ .received x m)
+    (hnt : ∀ t, e ≠ .timerExpired t) (hnD : ∀ t y syn, e ≠ .lowerDeferred t y syn)
     (y : UInt32) (now : Nat) (th : Threshold)
     (hout : outstanding (sndState a (proj tr)) y = true) :
     reached a (tr ++ [e]) y now th = reached a tr y now th := by
-  cases th with
+  have origin := deferredRtoOrigin_snoc_none a tr e he hnD
+  have position : earliestRtoPosition a (tr ++ [e]) = earliestRtoPosition a tr := by
+    unfold earliestRtoPosition
+    rw [proj_snoc_none tr e he, origin]
+  have htime : retransmissionTimeouts a (tr ++ [e]) y = retransmissionTimeouts a tr y := by
+    rw [retransmissionTimeouts_snoc_other a tr y e hnt hnr, position]
+    by_cases hy : earliestRtoPosition a tr = some y
+    · simp [hy]
+    · simp [hy, retransmissionTimeouts_of_no_position a tr y hy]
+  have helapsed (ms : Nat) :
+      reached a (tr ++ [e]) y now (.elapsed ms) = reached a tr y now (.elapsed ms) := by
+    unfold reached rtoStallSince rtoProbeSince
+    rw [proj_snoc_none tr e he, probeTransmissions_snoc_none a tr e he hns hnr y hout, origin,
+      ordinaryRtoStallSince_snoc_none a tr e he hns hnr hnD y hout]
+  induction th with
   | count n =>
     unfold reached
     rw [effectiveTransmissions_snoc_none a tr e he hns hnr y hout]
-  | elapsed ms =>
-    unfold reached
-    rw [proj_snoc_none tr e he, probeTransmissions_snoc_none a tr e he hns hnr y hout,
-      stalledSince_snoc_none a tr e he hns hnr y hout]
+  | elapsed ms => exact helapsed ms
+  | timeouts n => simp only [reached, htime]
+  | timeoutsAndElapsed n ms =>
+    rw [reached_timeoutsAndElapsed, reached_timeoutsAndElapsed, helapsed]
+    simp only [reached, htime]
+  | both b c ihb ihc => rw [reached_both, reached_both, ihb, ihc]
+
+private theorem reached_snoc_timeout {M : Type} (a : Agreed) (tr : List (Entry M))
+    (y : UInt32) (t : Nat) (r2 : Threshold)
+    (hout : outstanding (sndState a (proj tr)) y = true) :
+    reached a (tr ++ [.timerExpired t]) y t r2 = r2ReachedAtTimeout a tr y t r2 := by
+  induction r2 with
+  | count n =>
+    unfold r2ReachedAtTimeout reached
+    rw [effectiveTransmissions_snoc_none a tr (.timerExpired t) rfl
+      (fun _ _ h => by cases h) (fun _ _ h => by cases h) y hout]
+  | elapsed ms => exact reached_elapsed_snoc_timeout a tr y t ms hout
+  | timeouts _ | timeoutsAndElapsed _ _ => rfl
+  | both b c ihb ihc => rw [reached_both, ihb, ihc]; rfl
 
 theorem lastCall_snoc_nonUser {M α : Type} (tr : List (Entry M)) (e : Entry M)
     (hnu : ∀ t c, e ≠ .user t c) (f : UserCall → Option α) :
@@ -296,21 +352,36 @@ theorem lastCall_snoc_nonUser {M α : Type} (tr : List (Entry M)) (e : Entry M)
   | user t c => exact absurd rfl (hnu t c)
   | _ => simp
 
+theorem settings_read_snoc_nonUser {M : Type} (defaults : Settings) (tr : List (Entry M))
+    (e : Entry M) (hnu : ∀ t c, e ≠ .user t c) :
+    Settings.read defaults (tr ++ [e]) = Settings.read defaults tr := by
+  rw [Settings.read_append]
+  apply Settings.read_of_noSettings
+  intro entry member
+  simp only [List.mem_singleton] at member
+  subst entry
+  cases e with
+  | user t c => exact (hnu t c rfl).elim
+  | _ => rfl
+
 theorem thresholds_snoc_none {M : Type} (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M))
-    (e : Entry M) (he : e.event? = none) (hnu : ∀ t c, e ≠ .user t c) (y : UInt32) :
+    (e : Entry M) (he : e.event? = none) (hnu : ∀ t c, e ≠ .user t c)
+    (hnD : ∀ t y syn, e ≠ .lowerDeferred t y syn) (y : UInt32) :
     thresholds cfg a (tr ++ [e]) y = thresholds cfg a tr y := by
-  unfold thresholds r2Now
-  rw [proj_snoc_none tr e he, lastCall_snoc_nonUser tr e hnu]
+  unfold thresholds r2Now settingsNow
+  rw [proj_snoc_none tr e he, settings_read_snoc_nonUser _ tr e hnu,
+    deferredRtoOrigin_snoc_none a tr e he hnD]
 
 theorem rtoAfter_snoc_timerExpired {M : Type} (p : RtoProfile) (a : Agreed)
     (tr : List (Entry M)) (t : Nat)
-    (heo : (earliestOutstanding a (proj tr)).isSome = true) :
+    (heo : (earliestRtoPosition a tr).isSome = true) :
     let st := rtoAfter p a tr
     rtoAfter p a (tr ++ [.timerExpired t]) =
       { st with
         rto := match p.cap with | none => 2 * st.rto | some c => min c (2 * st.rto)
         backoffs := st.backoffs + 1
-        shortSyn := st.shortSyn || (awaitingSynAck a (proj tr) && decide (st.rto < 3000)) } := by
+        shortSyn := st.shortSyn || ((awaitingSynAck a (proj tr) ||
+          (deferredRtoOrigin a tr).any (·.syn)) && decide (st.rto < 3000)) } := by
   unfold rtoAfter
   rw [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
   dsimp only [rtoStep]
@@ -468,16 +539,16 @@ private theorem endpointTraceUntimed_and_noPending_tick
       userTimeoutExpiredAt a tr t = false ∧
       probesAnswered a (proj tr) = false ∧
       ∃ y r2, earliestOutstanding a (proj tr) = some y ∧
-        (thresholds cfg a tr y).2 = some r2 ∧ reached a tr y t r2 = true ∧
-        (awaitingSynAck a (proj tr) = true → ∀ f, (transmissions a tr y).2 = some f → f + 180000 ≤ t))
+        (thresholds cfg a tr y).2 = some r2 ∧ r2ReachedAtTimeout a tr y t r2 = true ∧
+        (awaitingSynAck a (proj tr) = true → ∀ f, ordinaryRtoStallSince a tr y = some f → f + 180000 ≤ t))
     (hrto_live : (kind = .rtoOnly ∨ kind = .rtoR1Off ∨ kind = .rtoR1On) →
       userTimeoutExpiredAt a tr t = false ∧
-      (∀ y, earliestOutstanding a (proj tr) = some y →
-        ∀ r2, (thresholds cfg a tr y).2 = some r2 → reached a tr y t r2 = true →
+      (∀ y, earliestRtoPosition a tr = some y →
+        ∀ r2, (thresholds cfg a tr y).2 = some r2 → r2ReachedAtTimeout a tr y t r2 = true →
         probesAnswered a (proj tr) = true))
     (hr1_on : kind = .rtoR1On →
       ∃ y, outstanding (sndState a (proj tr)) y = true ∧
-        reached a tr y t (thresholds cfg a tr y).1 = true ∧
+        reached a (tr ++ [.timerExpired t]) y t (thresholds cfg a tr y).1 = true ∧
         probesAnswered a (proj tr) = false) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ kind.suffix M t) reopened ∧
     NoPendingEndpointObligations cfg a (tr ++ kind.suffix M t) reopened := by
@@ -503,10 +574,10 @@ private theorem endpointTraceUntimed_and_noPending_tick
      hR1, hR2, hTimClose, hKeepAlive, hCongRec,
      hCaPerRtt, hCwndBnd, hEceTim, hEcnResp, hCwndRed,
      hCloseRep, hUrgRep, hSendUrg, hWinUpd, hUserState,
-     hOpen, hPush, hIcmp, hIpFields, hLossRec,
+     hOpen, hPush, ⟨hIcmp, hIcmpPmtu⟩, hIpFields, hLossRec,
      hLocAddr, hRetRoute, hSendData, hSendAfter, hFinAfter,
      hAbortCall, hRecvData, hAbortClose, hRefused, hCloseCall,
-     hLossDet, hSynReq, hUserTim, hRepSound⟩
+     hLossDet, hSynReq, hUserTim, hRepSound, hTsOffer, hChallenge, hIsn⟩
   rcases hno with
     ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2,
      hNoLoss1, hNoRepairs, hNoLoss2, hNoRtt, hNoUtExp, hNoUtClose⟩
@@ -538,7 +609,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
   constructor
   · refine ⟨?_, ?_, hCfgV, hTsEq, hvalid',
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     -- ShapeOk
     · intro x hx
       rw [List.mem_append] at hx
@@ -604,14 +675,15 @@ private theorem endpointTraceUntimed_and_noPending_tick
         exact ⟨by rwa [take_append_le tr suf (by omega)],
           i, s, n, hij, by rwa [getElem?_append_lt (by omega)], hr, htsm⟩
     -- RttPerRttOk
-    · intro i j s n x m hij _ hi hj hss honce hout _hkarn
+    · intro i j s n x m hij _ hi hj hss honce hout hsampling
       have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.2.1 x m)
       have hilt : i < tr.length := by omega
       rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
       rw [take_append_le tr suf (by omega)] at hss
       rw [take_append_le tr suf (by omega)] at honce
       rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)] at hout
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout
+      have hsamp := (rttSamplingPossible_append a tr suf i j hjlt).mp hsampling
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [hre_eq j hjlt], tk, r, by rwa [getElem?_append_lt hklt]⟩
     -- R1Ok
@@ -630,14 +702,10 @@ private theorem endpointTraceUntimed_and_noPending_tick
       refine ⟨⟨k1, t1, h1a, h1b, by rwa [getElem?_append_lt (by omega)]⟩, fun hron => ?_⟩
       rw [take_append_le tr suf (by omega)] at hron
       obtain ⟨k2, t2, hsame, hreach2, hk2⟩ := hrep hron
-      have hk2_lt : k2 < j := hsame.1
-      refine ⟨k2, t2, ?_, by rwa [take_append_le tr suf (by omega)], by rwa [getElem?_append_lt (by omega)]⟩
-      refine ⟨hsame.1, fun l hl1 hl2 => ?_, fun l r0 m0 hl1 hl2 hlget hack hact => ?_⟩
-      · rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)]
-        exact hsame.2.1 l hl1 hl2
-      · rw [getElem?_append_lt (by omega)] at hlget
-        rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)]
-        exact hsame.2.2 l r0 m0 hl1 hl2 hlget hack hact
+      have hk2_lt : k2 < j := hsame.elim (·.1) (·.1)
+      exact ⟨k2, t2, sameR1Stall_of_take_eq a tr (tr ++ suf) y k2 j
+        (take_append_le tr suf (Nat.le_of_lt hjlt)).symm hsame,
+        by rwa [take_append_le tr suf (by omega)], by rwa [getElem?_append_lt (by omega)]⟩
     -- R2Ok
     · refine ⟨fun j z n hj hss y hocc hout r2 hr2 => ?_, fun i ti hi hi1' y heo r2 hr2 hreach hpa => ?_⟩
       · have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.1 z n)
@@ -749,11 +817,15 @@ private theorem endpointTraceUntimed_and_noPending_tick
           refine ⟨tr.length, t, y, r2, inResponse_next tr' tr.length,
             by simp [tr', suf, TickKind.suffix, List.getElem?_append_right], ?_⟩
           rw [htk]; dsimp only
-          rw [proj_snoc_none tr (.timerExpired t) rfl,
-            thresholds_snoc_none cfg a tr (.timerExpired t) rfl (fun _ _ h => by cases h) y,
-            reached_snoc_none a tr (.timerExpired t) rfl (fun _ _ h => by cases h) (fun _ _ h => by cases h) y t r2 hout,
-            transmissions_snoc_none a tr (.timerExpired t) rfl (fun _ _ h => by cases h) y hout]
-          exact ⟨hpa, heo, hr2, hreach, hsyn⟩
+          have timerNotLower : ∀ t' y' syn, (Entry.timerExpired (Message := M) t) ≠
+              .lowerDeferred t' y' syn := fun _ _ _ h => by cases h
+          have synClock := ordinaryRtoStallSince_snoc_none a tr (.timerExpired t) rfl
+            (fun _ _ h => by cases h) (fun _ _ h => by cases h) timerNotLower y hout
+          rw [proj_snoc_none tr (.timerExpired t) rfl, earliestRtoPosition_snoc_timer,
+            thresholds_snoc_none cfg a tr (.timerExpired t) rfl (fun _ _ h => by cases h)
+              timerNotLower y,
+            reached_snoc_timeout a tr y t r2 hout, synClock]
+          exact ⟨hpa, by simp [earliestRtoPosition, heo], hr2, hreach, hsyn⟩
         | rtoOnly | rtoR1Off | rtoR1On =>
           have hm := List.mem_of_getElem? hi; simp [suf, TickKind.suffix] at hm
     -- KeepAliveOk
@@ -765,7 +837,8 @@ private theorem endpointTraceUntimed_and_noPending_tick
           (fun _ => trivial) (fun _ => trivial) (fun _ => trivial)
         (fun _ => trivial) (fun _ => trivial) (fun _ => trivial),
         fun i ti hi hest hcs heo j x m hij hj hss hdata => ?_,
-        fun i x m hi hacks hrec hlep pc hpc j s n hij hj hss hdata => ?_⟩
+        fun i x m hi hacks hrec hlep pc hpc j s n hij hj hss hdata => ?_,
+        fun i ti lim hi pc hpc hcap j s n hij hj hss hdata => ?_⟩
       · have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.1 x m)
         have hilt : i < tr.length := by omega
         rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
@@ -783,8 +856,17 @@ private theorem endpointTraceUntimed_and_noPending_tick
         rw [take_append_le tr suf (by omega)] at hacks hrec hlep hpc
         rw [take_append_le tr suf (by omega)] at hss
         obtain ⟨k, tk, cv, hik, hkj, hk, hle⟩ :=
-          hCongRec.2.2 i x m hi hacks hrec hlep pc hpc j s n hij hj hss hdata
+          hCongRec.2.2.1 i x m hi hacks hrec hlep pc hpc j s n hij hj hss hdata
         exact ⟨k, tk, cv, hik, hkj, by rwa [getElem?_append_lt (by omega)], hle⟩
+      · have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.1 s n)
+        have hilt : i < tr.length := by omega
+        rw [getElem?_append_lt hilt] at hi
+        rw [getElem?_append_lt hjlt] at hj
+        rw [take_append_le tr suf (by omega)] at hpc hss
+        rw [take_append_le tr suf (by omega : i + 1 ≤ tr.length)] at hcap
+        obtain ⟨k, tk, cv, hik, hkj, hk⟩ :=
+          hCongRec.2.2.2 i ti lim hi pc hpc hcap j s n hij hj hss hdata
+        exact ⟨k, tk, cv, hik, hkj, by rwa [getElem?_append_lt (by omega)]⟩
     -- CaPerRttOk
     · intro i j s n x m hij hi hj hss hout
       have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.2.1 x m)
@@ -882,7 +964,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
         have hi1 : i + 1 < tr.length := hNoReset i x m hi hact
         obtain ⟨k, tk, hir, hk⟩ := (hCloseRep i hi1).1 x m hi hact
         have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-        exact ⟨k, tk, by rwa [inResponse_append_le tr suf (by omega)], by rwa [getElem?_append_lt hklt]⟩
+        exact ⟨k, tk, by rwa [inResponse_append_le tr suf (by omega)], by rw [getElem?_append_lt hklt, take_append_le tr suf (by omega)]; exact hk⟩
       · have hne_to : cl ≠ .timeout := by rcases hfin with rfl | rfl <;> intro h <;> cases h
         have hilt := lt_of_getElem?_append_not_mem hi (hmisc.2.2.2.2.2.2.2.2.2.2 ti cl hne_to)
         rw [getElem?_append_lt hilt] at hi
@@ -955,8 +1037,8 @@ private theorem endpointTraceUntimed_and_noPending_tick
       exact htriv_suf (hPush hnf)
         (fun _ => trivial) (fun _ => trivial) (fun _ => trivial)
         (fun _ => trivial) (fun _ => trivial) (fun _ => trivial)
-    -- IcmpOk
-    · refine ⟨fun i ti ci hi => ?_, fun i ti ie' hi _ => ?_⟩
+    -- IcmpOk and IcmpPathMtuOk
+    · refine ⟨⟨fun i ti ci hi => ?_, fun i ti ie' hi _ => ?_⟩, ?_⟩
       · have hilt : i < tr.length := lt_of_getElem?_append_not_mem hi (by
           cases kind <;> simp [suf, TickKind.suffix])
         rw [getElem?_append_lt hilt] at hi; exact hIcmp.1 i ti ci hi
@@ -986,12 +1068,18 @@ private theorem endpointTraceUntimed_and_noPending_tick
                 obtain ⟨t', r, hj⟩ := hrep j hij hjk
                 exact ⟨t', r, by rwa [getElem?_append_lt (by omega)] at hj⟩
             exact ((hIcmp.2 i ti ie' hi hi1).2 hsoft k hik hrep').2 tk hk
+      · apply hIcmpPmtu.append_neutral suf
+        · intro i ti error entry
+          exact hmisc.2.2.2.2.1 ti error (List.mem_of_getElem? entry)
+        · intro i ti lim entry
+          have member := List.mem_of_getElem? entry
+          cases kind <;> simp [suf, TickKind.suffix] at member
     -- IpFieldsOk
     · exact htriv_suf hIpFields
         (fun _ => trivial) (fun _ => trivial) (fun _ => trivial)
         (fun _ => trivial) (fun _ => trivial) (fun _ => trivial)
     -- LossRecoveryOk
-    · refine ⟨fun i ti y hi _ hep => ?_, fun i j s n x m ep hij hi hj hss hep hout => ?_,
+    · refine ⟨fun i ti y hi _ hep => ?_, ?_,
         fun i x m hi hrep _ => ?_, fun i x m hi hrep k tk cv hrek hk hcub hmid pc hpc => ?_,
         fun i j s n x m hi hrep i' hii' hi'j hi' hss x' m' hj hout hmid => ?_,
         fun i ti y hi _ => ?_, fun i s n ep r hi hss hep hmin => ?_⟩
@@ -1001,27 +1089,8 @@ private theorem endpointTraceUntimed_and_noPending_tick
         obtain ⟨k, tk, cv, hik, hkre, hk, hle⟩ := hNoLoss1 i ti y hi hep
         have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
         exact ⟨k, tk, cv, hik, by rwa [hre_eq i hilt], by rwa [getElem?_append_lt hklt], hle⟩
-      · have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.2.1 x m)
-        have hilt : i < tr.length := by omega
-        rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
-        rw [take_append_le tr suf (by omega)] at hss hep
-        rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)] at hout
-        rw [List.length_append]
-        rw [range_filter_append_false (fun k hk1 hk2 => by
-          have : tr'[k]? = suf[k - tr.length]? := List.getElem?_append_right hk1
-          dsimp only [tr'] at this ⊢; rw [this]
-          cases hs : suf[k - tr.length]? with
-          | none => simp
-          | some e =>
-            cases e with
-            | sent x0 m0 => exact absurd (List.mem_of_getElem? hs) (hmisc.1 x0 m0)
-            | _ => simp)]
-        refine le_trans (le_of_eq (congrArg List.length ?_))
-          (hLossRec.2.1 i j s n x m ep hij hi hj hss hep hout)
-        apply List.filter_congr
-        intro k hk
-        have hklt : k < tr.length := List.mem_range.mp hk
-        rw [getElem?_append_lt hklt, take_append_le tr suf (by omega)]
+      · exact TcpLayerTopHandshakeReclaim.property_append_of_snoc (P := fun q => RecoveryRoundOk a q cfg.rto) hLossRec.2.1
+          (fun _ e member prior => recoveryRoundOk_snoc_nonSend prior ((fun x m eq => hmisc.1 x m (eq ▸ member))))
       · have hilt := lt_of_getElem?_append_not_mem hi (hmisc.2.1 x m)
         rw [getElem?_append_lt hilt] at hi
         rw [take_append_le tr suf (by omega)] at hrep
@@ -1172,7 +1241,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
       rw [getElem?_append_lt hilt] at hi
       rcases hAbortClose i ti hi with
         ⟨j, hji, tj, hj⟩ | ⟨j, hji, tj, bs, er, hj, hrec, ht1, hr1⟩ |
-        ⟨j, hji, tj, ie', hj, hhard, hinf⟩ | ⟨j, hji, tj, hj, hrcvd⟩ | ⟨j, hji, tj, hj⟩
+        ⟨j, hji, tj, ie', hj, hhard, hinf⟩ | ⟨j, hji, tj, hj, hrcvd⟩ | ⟨j, hji, tj, hj⟩ | ⟨j, hji, xr, mr, hj, hab⟩
       · exact Or.inl ⟨j, hji, tj, by rwa [getElem?_append_lt (by omega)]⟩
       · exact Or.inr (Or.inl ⟨j, hji, tj, bs, er, by rwa [getElem?_append_lt (by omega)], hrec,
           by rw [htxs_eq]; exact ht1, by rw [hrxs_eq]; exact hr1⟩)
@@ -1180,7 +1249,11 @@ private theorem endpointTraceUntimed_and_noPending_tick
           by rwa [take_append_le tr suf (by omega)]⟩))
       · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨j, hji, tj, by rwa [getElem?_append_lt (by omega)],
           by rwa [take_append_le tr suf (by omega), take_append_le tr suf (by omega)]⟩)))
-      · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, hji, tj, by rwa [getElem?_append_lt (by omega)]⟩)))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨j, hji, tj, by rwa [getElem?_append_lt (by omega)]⟩))))
+      · have hjl := TcpProtoSpec.lt_of_inResponse hji
+        exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨j,
+          by rw [TcpProtoSpec.inResponse_append _ _ j i (by omega)]; exact hji, xr, mr, by rwa [getElem?_append_lt (by omega)],
+          by rwa [take_append_le tr suf (by omega)]⟩))))
     -- RefusedOk
     · exact htriv_suf hRefused
         (fun _ => trivial) (fun _ => trivial) (fun _ => trivial)
@@ -1309,7 +1382,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
             rw [htk] at hexp
             have hut_eq : userTimeoutNow (tr ++ [.timerExpired t]) = userTimeoutNow tr := by
               unfold userTimeoutNow
-              rw [lastCall_snoc_nonUser tr (.timerExpired t) (fun _ _ h => by cases h)]
+              rw [settings_read_snoc_nonUser {} tr (.timerExpired t) (fun _ _ h => nomatch h)]
             have hutf := (hr2_close rfl).1
             unfold userTimeoutExpiredAt at hexp hutf
             rw [proj_snoc_none tr (.timerExpired t) rfl, hut_eq] at hexp
@@ -1356,6 +1429,12 @@ private theorem endpointTraceUntimed_and_noPending_tick
           · have hji := lt_of_inResponse hir
             exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, trc, by rwa [inResponse_append_le tr suf (by omega)],
               by rwa [getElem?_append_lt (by omega)]⟩)))
+        | refused =>
+          obtain ⟨j, x, m, hir, hj, hact, hph⟩ := hrs
+          have hji := lt_of_inResponse hir
+          exact ⟨j, x, m, by rwa [inResponse_append_le tr suf (by omega)],
+            by rwa [getElem?_append_lt (by omega)], hact,
+            by rwa [take_append_le tr suf (by omega)]⟩
         | closing =>
           obtain ⟨j, tu, hir, hj, hph, hq⟩ := hrs
           have hji := lt_of_inResponse hir
@@ -1444,17 +1523,27 @@ private theorem endpointTraceUntimed_and_noPending_tick
             simp [List.append_assoc]
           refine ⟨y, ?_, ?_, ?_⟩
           · rw [htk, proj_snoc_none _ (.negativeAdvice t) rfl, proj_snoc_none _ (.timerExpired t) rfl]
-            exact hout
+            exact Or.inl hout
           · rw [htk]
             have hout1 : outstanding (sndState a (proj (tr ++ [.timerExpired t]))) y = true := by
               rw [proj_snoc_none tr (.timerExpired t) rfl]; exact hout
-            rw [thresholds_snoc_none cfg a _ (.negativeAdvice t) rfl (fun _ _ h => by cases h) y,
-              thresholds_snoc_none cfg a tr (.timerExpired t) rfl (fun _ _ h => by cases h) y,
-              reached_snoc_none a _ (.negativeAdvice t) rfl (fun _ _ h => by cases h) (fun _ _ h => by cases h) y t _ hout1,
-              reached_snoc_none a tr (.timerExpired t) rfl (fun _ _ h => by cases h) (fun _ _ h => by cases h) y t _ hout]
+            rw [thresholds_snoc_none cfg a _ (.negativeAdvice t) rfl (fun _ _ h => by cases h)
+                (fun _ _ _ h => by cases h) y,
+              thresholds_snoc_none cfg a tr (.timerExpired t) rfl (fun _ _ h => by cases h)
+                (fun _ _ _ h => by cases h) y,
+              reached_snoc_none a _ (.negativeAdvice t) rfl (fun _ _ h => by cases h)
+                (fun _ _ h => by cases h) (fun _ h => by cases h)
+                (fun _ _ _ h => by cases h) y t _ hout1]
             exact hreach
           · rw [htk, proj_snoc_none _ (.negativeAdvice t) rfl, proj_snoc_none _ (.timerExpired t) rfl]
             exact hpa
+    · exact timestampOfferOk_append
+        (fun e member => ⟨fun x m same => (hmisc.1 x m (same ▸ member)).elim,
+          fun x m same => hmisc.2.1 x m (same ▸ member)⟩) hTsOffer
+    · exact TcpLayerTopHandshakeReclaim.property_append_of_snoc hChallenge
+        (fun _ e member prior => ChallengeThrottleOk.snoc_nonReceive prior ((fun x m eq => hmisc.2.1 x m (eq ▸ member))))
+    · exact TcpLayerTopHandshakeReclaim.property_append_of_snoc (P := fun q => IsnClockDrivenOk net (cfgOf secret) a q reopened) hIsn
+        (fun _ e member prior => IsnClockDrivenOk.snoc_nonSend prior ((fun x m eq => hmisc.1 x m (eq ▸ member))))
   -- NoPendingEndpointObligations
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     -- 1. reset recv
@@ -1562,14 +1651,15 @@ private theorem endpointTraceUntimed_and_noPending_tick
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, tk, cv, pc, hik, by rwa [hre_eq i hilt], by rwa [getElem?_append_lt hklt], hpc, h1, h2, h3, h4⟩
     -- 10. RTT per RTT
-    · intro i j s n x m hij hi hj hss honce hout
+    · intro i j s n x m hij hi hj hss honce hout hsampling
       have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.2.1 x m)
       have hilt : i < tr.length := by omega
       rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
       rw [take_append_le tr suf (by omega)] at hss
       rw [take_append_le tr suf (by omega)] at honce
       rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)] at hout
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout
+      have hsamp := (rttSamplingPossible_append a tr suf i j hjlt).mp hsampling
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [hre_eq j hjlt], tk, r, by rwa [getElem?_append_lt hklt]⟩
     -- 11. userTimeout timerExpired
@@ -1666,7 +1756,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
           rw [htk] at hexp
           have hut_eq : userTimeoutNow (tr ++ [.timerExpired t]) = userTimeoutNow tr := by
             unfold userTimeoutNow
-            rw [lastCall_snoc_nonUser tr (.timerExpired t) (fun _ _ h => by cases h)]
+            rw [settings_read_snoc_nonUser {} tr (.timerExpired t) (fun _ _ h => nomatch h)]
           have hutf := (hr2_close rfl).1
           unfold userTimeoutExpiredAt at hexp hutf
           rw [proj_snoc_none tr (.timerExpired t) rfl, hut_eq] at hexp
@@ -1755,8 +1845,8 @@ theorem endpointTraceUntimed_tick_r2Close
     (y : UInt32) (r2 : Threshold)
     (heo : earliestOutstanding a (proj tr) = some y)
     (hr2 : (thresholds cfg a tr y).2 = some r2)
-    (hreach : reached a tr y t r2 = true)
-    (hsyn : awaitingSynAck a (proj tr) = true → ∀ f, (transmissions a tr y).2 = some f → f + 180000 ≤ t) :
+    (hreach : r2ReachedAtTimeout a tr y t r2 = true)
+    (hsyn : awaitingSynAck a (proj tr) = true → ∀ f, ordinaryRtoStallSince a tr y = some f → f + 180000 ≤ t) :
     let tr' : List (Entry M) := tr ++ [.timerExpired t, .wire (.closed t .timeout), .report t .aborted]
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened ∧
     NoPendingEndpointObligations cfg a tr' reopened ∧
@@ -1795,8 +1885,8 @@ theorem endpointTraceUntimed_tick_rtoOnly
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hnest : established a (proj tr) = false)
     (hutf : userTimeoutExpiredAt a tr t = false)
-    (hnr2 : ∀ y, earliestOutstanding a (proj tr) = some y →
-      ∀ r2, (thresholds cfg a tr y).2 = some r2 → reached a tr y t r2 = true →
+    (hnr2 : ∀ y, earliestRtoPosition a tr = some y →
+      ∀ r2, (thresholds cfg a tr y).2 = some r2 → r2ReachedAtTimeout a tr y t r2 = true →
       probesAnswered a (proj tr) = true) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.timerExpired t]) reopened ∧
     NoPendingEndpointObligations cfg a (tr ++ [.timerExpired t]) reopened :=
@@ -1814,8 +1904,8 @@ theorem endpointTraceUntimed_tick_rtoR1Off
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hnest : established a (proj tr) = false)
     (hutf : userTimeoutExpiredAt a tr t = false)
-    (hnr2 : ∀ y, earliestOutstanding a (proj tr) = some y →
-      ∀ r2, (thresholds cfg a tr y).2 = some r2 → reached a tr y t r2 = true →
+    (hnr2 : ∀ y, earliestRtoPosition a tr = some y →
+      ∀ r2, (thresholds cfg a tr y).2 = some r2 → r2ReachedAtTimeout a tr y t r2 = true →
       probesAnswered a (proj tr) = true) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
       (tr ++ [.timerExpired t, .negativeAdvice t]) reopened ∧
@@ -1835,11 +1925,11 @@ theorem endpointTraceUntimed_tick_rtoR1On
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hnest : established a (proj tr) = false)
     (hutf : userTimeoutExpiredAt a tr t = false)
-    (hnr2 : ∀ y, earliestOutstanding a (proj tr) = some y →
-      ∀ r2, (thresholds cfg a tr y).2 = some r2 → reached a tr y t r2 = true →
+    (hnr2 : ∀ y, earliestRtoPosition a tr = some y →
+      ∀ r2, (thresholds cfg a tr y).2 = some r2 → r2ReachedAtTimeout a tr y t r2 = true →
       probesAnswered a (proj tr) = true)
     (hr1 : ∃ y, outstanding (sndState a (proj tr)) y = true ∧
-      reached a tr y t (thresholds cfg a tr y).1 = true ∧
+      reached a (tr ++ [.timerExpired t]) y t (thresholds cfg a tr y).1 = true ∧
       probesAnswered a (proj tr) = false) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
       (tr ++ [.timerExpired t, .negativeAdvice t, .report t .excessiveRetransmission]) reopened ∧
@@ -1860,13 +1950,14 @@ theorem proj_tick_rto_live {M : Type} (tr : List (Entry M)) (t : Nat) (k : TickK
 theorem rtoAfter_tick_rto_live {M : Type} (p : RtoProfile) (a : Agreed)
     (tr : List (Entry M)) (t : Nat) (k : TickKind)
     (hk : k = .rtoOnly ∨ k = .rtoR1Off ∨ k = .rtoR1On)
-    (heo : (earliestOutstanding a (proj tr)).isSome = true) :
+    (heo : (earliestRtoPosition a tr).isSome = true) :
     let st := rtoAfter p a tr
     rtoAfter p a (tr ++ k.suffix M t) =
       { st with
         rto := match p.cap with | none => 2 * st.rto | some c => min c (2 * st.rto)
         backoffs := st.backoffs + 1
-        shortSyn := st.shortSyn || (awaitingSynAck a (proj tr) && decide (st.rto < 3000)) } := by
+        shortSyn := st.shortSyn || ((awaitingSynAck a (proj tr) ||
+          (deferredRtoOrigin a tr).any (·.syn)) && decide (st.rto < 3000)) } := by
   rcases hk with rfl | rfl | rfl
   · exact rtoAfter_snoc_timerExpired p a tr t heo
   · have h : tr ++ [Entry.timerExpired t, .negativeAdvice t] =

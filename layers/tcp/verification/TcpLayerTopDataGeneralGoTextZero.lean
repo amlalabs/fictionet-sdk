@@ -38,9 +38,9 @@ theorem text_open_zero_window {B E : Type}
     (hfin0 : c.recv.fin = false)
     (hverd : x.d.verdict ≠ .accept)
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
-    (hq : x.d.queued = boardSeqs (boardOf (lwE.view c6.recv.early.rows) c6.recv.early.len))
+    (hq : x.d.queued = boardSeqs (boardOf (lwE.view c6.early.rows) c6.early.len))
     (hpeer : (peerSyn p).isSome = true)
-    (hruns : RunsInv lwE c.recv.early c.recv.next.val c.recv.edge.val)
+    (hruns : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
     (hzero : c.recv.edge.val = c.recv.next.val)
     (hrcv : RcvSyncAt lwE c a p) (hbuf : RecvBufAt lwB c a p dl) :
     ReceiveQueueOk a p x ∧
@@ -56,9 +56,9 @@ theorem text_open_zero_window {B E : Type}
   have hfin6 : c6.recv.fin = c.recv.fin := by rw [heq]
   have hirs6 : c6.recv.irs = c.recv.irs := by rw [heq]
   have hnext6 : c6.recv.next.val = c.recv.next.val := by omega
-  have hlen6 : c6.recv.buffer.len.val = c.recv.buffer.len.val := by rw [hlen', hnext6]; simp
+  have hlen6 : c6.recv_buffer.len.val = c.recv_buffer.len.val := by rw [hlen', hnext6]; simp
   -- No run is held: the window `[RCV.NXT, edge)` is empty.
-  have hb1_none : ∀ y, y ∉ boardSeqs (boardOf (lwE.view c6.recv.early.rows) c6.recv.early.len) := by
+  have hb1_none : ∀ y, y ∉ boardSeqs (boardOf (lwE.view c6.early.rows) c6.early.len) := by
     intro y hy
     obtain ⟨r, hr, q, h1, h2, -⟩ := exists_of_mem_boardSeqs hy
     have := hruns'.within r hr
@@ -109,7 +109,7 @@ theorem text_open_zero_window {B E : Type}
         omega
     · intro k hk
       dsimp only
-      have hk0 : k < c.recv.buffer.len.val := by omega
+      have hk0 : k < c.recv_buffer.len.val := by omega
       rw [hold k hk0, hpo', hab']
       exact hb4 k hk0
   · intro r hr q h1 h2

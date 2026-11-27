@@ -1,4 +1,5 @@
 import TcpLayerTopDataGeneralPredictedSpec
+import TcpLayerTopDataGeneralRowWith
 
 /-! # `Conn::arrive_open` outside its header-predicted branches
 
@@ -39,7 +40,7 @@ structure PredHead (c : conn.Conn B E) (seg : arrive.Seg) : Prop where
   flags : (seg.flags &&& ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
     arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) = arrive.ACK
   seq : seq.wire c.recv.next = ok seg.seq
-  early : c.recv.early.len = 0#usize
+  early : c.early.len = 0#usize
   fin : c.send.fin = .None
   idle : c.idle = .Off
   snd_wnd : c.send.window > 0#u64
@@ -70,8 +71,10 @@ structure PredAck (c : conn.Conn B E) (seg : arrive.Seg) (ack : U64) : Prop wher
 
 /-- The row `arrive_open` hands `arrive_open_general` is the row it was given. -/
 theorem head_eta (x : conn.Conn B E) :
-    ({ x with state := x.state, idle := x.idle, agreed := { x.agreed with stamps := x.agreed.stamps },
-              send := { x.send with fin := x.send.fin } } : conn.Conn B E) = x := rfl
+    ({ x with incarnation := { x.incarnation with
+        state := x.state, idle := x.idle,
+        agreed := { x.incarnation.agreed with stamps := x.agreed.stamps },
+        send := { x.incarnation.send with fin := x.send.fin } } } : conn.Conn B E) = x := rfl
 
 /-- Neither header-predicted branch: `arrive_open` is `arrive_open_general`. -/
 theorem arrive_open_fall (c x : conn.Conn B E) (r : arrive.Reply) (seg : arrive.Seg)
@@ -142,6 +145,47 @@ theorem arrive_open_fall (c x : conn.Conn B E) (r : arrive.Reply) (seg : arrive.
         exact (ha ack ⟨hhead, htz, hack, hc2.1, hc2.2⟩).elim
       · exact h
   · exact h
+
+/-- A backed peer FIN has an early run, so the actual open arrival takes
+the general path even if the segment is otherwise header-predictable. -/
+theorem arrive_open_with_backed_fin (c final : conn.Conn B E) (reply : arrive.Reply)
+    (seg : arrive.Seg) (bytes : Slice U8) (lwE : PoolProofs.Lawful eR eM)
+    (backed : ∃ held ∈ TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len,
+      held.2 = c.recv_cold.early_fin.val)
+    (run : arrive.Conn.arrive_open iR iM eR eM c seg bytes = ok (reply, final)) :
+    arrive.Conn.arrive_open_general iR iM eR eM c seg bytes = ok (reply, final) := by
+  have heldRuns : c.early.len ≠ 0#usize := by
+    intro empty
+    obtain ⟨held, member, _⟩ := backed
+    simp [TcpLayerSackInv.boardOf, empty] at member
+  exact arrive_open_fall iR iM eR eM c final reply seg bytes
+    (fun _ _ data => heldRuns data.head.early) (fun _ ack => heldRuns ack.head.early) run
+
+/-- The option-aware arrival also reaches a general receive operation on
+a row with a backed FIN. The selected arguments are either the decoded
+SACK blocks and CE or the empty SACK list with CE off. -/
+theorem arrive_open_options_with_backed_fin
+    (c final : conn.Conn B E) (reply : arrive.Reply)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice U8)
+    (ends : conn.Ends) (ce : Bool) (now : U64) (lwE : PoolProofs.Lawful eR eM)
+    (notWaiting : c.state ≠ .TimeWait)
+    (backed : ∃ held ∈ TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len,
+      held.2 = c.recv_cold.early_fin.val)
+    (run : arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends ce now =
+      ok (reply, final)) :
+    arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes
+      decoded.options.sack decoded.options.sack_len ce = ok (reply, final) ∨
+    arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes
+      (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 false = ok (reply, final) := by
+  rw [TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec _ _ _ _ c decoded seg bytes ends ce now
+    notWaiting] at run
+  split_ifs at run
+  · exact Or.inl run
+  · exact Or.inr (arrive_open_with_backed_fin iR iM eR eM c final reply seg bytes lwE backed run)
+
+
+#print axioms arrive_open_with_backed_fin
+#print axioms arrive_open_options_with_backed_fin
 
 end
 

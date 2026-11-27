@@ -47,12 +47,12 @@ theorem go_tail_keep {B E : Type}
     {reply : arrive.Reply}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hwf : RingWf lwB c.recv.buffer)
-    (hruns : RunsInv lwE c.recv.early c.recv.next.val
+    (hwf : RingWf lwB c.recv_buffer)
+    (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + ((lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val))))
+        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
@@ -61,6 +61,7 @@ theorem go_tail_keep {B E : Type}
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     c'.timers.retransmit = c2.timers.retransmit ∧
@@ -87,7 +88,7 @@ theorem go_tail_keep {B E : Type}
       ¬ (c2.keep_alive_ms = seq.FAR ∧ c2.user_timeout_ms = seq.FAR) →
       c2.send.iss.val ≤ c2.send.una.val → c2.outstanding_since.val ≤ c2.now.val →
       c'.keep_alive_owed = .No ∧ c'.keep_alive_from = c2.now ∧ c'.last_heard = c2.now ∧
-      IdleClauses c') ∧ (EchoRow c2 → EchoRow c') := by
+      IdleClauses c') := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
     exact this
@@ -125,8 +126,9 @@ theorem go_tail_keep {B E : Type}
       hack' hgo
   have hA : isAcc = true := hacc_true L W isAcc hL hW hacc
   obtain ⟨hkeep, -⟩ := go_stage_rx lwB lwE env hest hgo hc3
-    (hc4a hA) (fun hs => hc4b (fun _ => hs)) hc5a hc5b
-  obtain ⟨h5recv, -, -, h5st, -, -, -, -, -, -, -⟩ := hkeep
+    (hc4a hA) (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b
+  obtain ⟨h5recv, -, -, h5st, -, -, -, -, -, -, -, -, -, -, -, -, -,
+    stageRing, stageRuns, stageFin⟩ := hkeep
   obtain ⟨-, -, hncl⟩ := htail hA
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
@@ -189,8 +191,8 @@ theorem go_tail_keep {B E : Type}
       IdleView c4 c5 := by
     by_cases hce : ce = true ∧ c4.agreed.ecn = .On
     · obtain ⟨mask, hm5, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM
-        { c4 with ecn := { tailEcn c4 sg with ece_owed := true } }
-      rw [hc5a hce.1 hce.2] at hm5
+        { c4 with incarnation.ecn :={ tailEcn c4 sg with ece_owed := true } }
+      rw [hc5a hA hce.1 hce.2] at hm5
       obtain rfl := TcpLayerArrive.ok_inj hm5
       exact ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
@@ -205,19 +207,25 @@ theorem go_tail_keep {B E : Type}
   -- The text stage.
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hmin : min c.recv.edge.val
-      (c.recv.next.val + ((lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val)) =
+      (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
       c.recv.edge.val := by clear h3wake; omega
   rw [hmin] at hruns
-  have hnot : ¬ inBoard (boardOf (lwE.view c.recv.early.rows) c.recv.early.len) c.recv.next.val :=
+  have hnot : ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) c.recv.next.val :=
     TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hm.early_above_next hft)
   have hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) hsyn'
   have hfin0 : (sg.flags &&& arrive.FIN) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_fin sg.flags) (by rw [← hfl]; exact hfin)
+  have noKept : ¬ TcpLayerArrive.KeptFin c5 := by
+    change ¬ (c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧
+      c5.recv_cold.early_fin.val < c5.recv.edge.val)
+    rw [h5recv, stageFin]
+    exact hnoKept
   obtain ⟨c6', hc6', hpost⟩ := arrive_text_nofin_open_bytes_spec lwB lwE c5 sg bytes
     (Or.inl h5st) (by rw [h5recv]; exact hrfin) hsyn0 hfin0
-    (by rw [h5recv]; exact hwf) (by rw [h5recv]; exact hruns) (by rw [h5recv]; exact hroom)
-    (by rw [h5recv]; exact hle) (by rw [h5recv]; exact hedge) (by rw [h5recv]; exact hnot) hbytes
+    (by rw [stageRing]; exact hwf) (by rw [stageRuns, h5recv]; exact hruns)
+    (by rw [stageRing, h5recv]; exact hroom)
+    (by rw [h5recv]; exact hle) (by rw [h5recv]; exact hedge) (by rw [stageRuns, h5recv]; exact hnot) hbytes noKept
   rw [hc6] at hc6'
   obtain rfl := TcpLayerArrive.ok_inj hc6'
   dsimp only [ArriveTextOpenPost] at hpost
@@ -242,7 +250,7 @@ theorem go_tail_keep {B E : Type}
     v.rtt.trans g_rtt, ?_, v.retrans.trans g_retrans, v.outstanding_since.trans g_os,
     v.reopen.trans g_reopen, v.idle.trans g_idle, v.keep_alive_ms.trans g_kam,
     v.user_timeout_ms.trans g_utm, ?_, v.send_cold.trans g_cold, fun hoff => ?_,
-    fun hon hka hut hnb hiss hos => ?_, ?_⟩
+    fun hon hka hut hnb hiss hos => ?_⟩
   · show c6.timers.persist = _
     rw [h6per, h54.2.1, h43.2.1]
     exact h3per
@@ -276,12 +284,6 @@ theorem go_tail_keep {B E : Type}
       (c2 := c2) (c3 := c3) hka hut hon hnb hiss hos hc3
     exact ⟨v.keep_alive_owed.trans k1, v.keep_alive_from.trans k2, v.last_heard.trans k3,
       hcl.congr v⟩
-  · intro echo
-    have beforeText := go_pre_text_echo iR iM eR eM hc3 (hc4a hA)
-      (fun hs => hc4b (fun _ => hs)) hc5a hc5b echo
-    change EchoRow c6
-    rw [heq]
-    exact beforeText
 
 #print axioms go_tail_keep
 

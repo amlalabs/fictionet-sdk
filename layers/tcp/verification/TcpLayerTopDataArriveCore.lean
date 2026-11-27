@@ -286,7 +286,7 @@ theorem arrive_update_window_scaled_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (pos ack win : U64) :
     ∃ c', arrive.Conn.update_window_scaled bR bM eR eM c pos ack win = ok c' ∧
-      c' = { c with send := { c.send with window := c'.send.window, wl1 := c'.send.wl1, wl2 := c'.send.wl2 } } ∧
+      c' = { c with incarnation.send := { c.send with window := c'.send.window, wl1 := c'.send.wl1, wl2 := c'.send.wl2 } } ∧
       (c'.send.window = win ∨ c'.send.window = c.send.window) := by
   unfold arrive.Conn.update_window_scaled
   obtain ⟨i, hi, -⟩ := seq_wire_spec pos
@@ -302,7 +302,7 @@ theorem arrive_update_window_scaled_spec {B E : Type}
     rw [hi2, bind_ok, hi3, bind_ok, hb, bind_ok]
     cases b with
     | true =>
-      exact ⟨{ c with send := { c.send with window := win, wl1 := pos, wl2 := ack } }, rfl, rfl, Or.inl rfl⟩
+      exact ⟨{ c with incarnation.send := { c.send with window := win, wl1 := pos, wl2 := ack } }, rfl, rfl, Or.inl rfl⟩
     | false =>
       exact ⟨c, rfl, rfl, Or.inr rfl⟩
   · simp only [hd, ↓reduceIte]
@@ -310,7 +310,7 @@ theorem arrive_update_window_scaled_spec {B E : Type}
     rw [hb, bind_ok]
     cases b with
     | true =>
-      exact ⟨{ c with send := { c.send with window := win, wl1 := pos, wl2 := ack } }, rfl, rfl, Or.inl rfl⟩
+      exact ⟨{ c with incarnation.send := { c.send with window := win, wl1 := pos, wl2 := ack } }, rfl, rfl, Or.inl rfl⟩
     | false =>
       exact ⟨c, rfl, rfl, Or.inr rfl⟩
 
@@ -320,7 +320,7 @@ theorem arrive_update_window_spec {B E : Type}
     (c : conn.Conn B E) (pos ack : U64) (field : U16)
     (hshift : c.agreed.send_shift.val ≤ 14) :
     ∃ c', arrive.Conn.update_window bR bM eR eM c pos ack field = ok c' ∧
-      c' = { c with send := { c.send with window := c'.send.window, wl1 := c'.send.wl1, wl2 := c'.send.wl2 } } ∧
+      c' = { c with incarnation.send := { c.send with window := c'.send.window, wl1 := c'.send.wl1, wl2 := c'.send.wl2 } } ∧
       (c'.send.window.val = field.val * 2 ^ c.agreed.send_shift.val ∨
         c'.send.window = c.send.window) ∧
       (c.send.window.val ≤ 1073741824 → c'.send.window.val ≤ 1073741824) := by
@@ -390,9 +390,9 @@ theorem arrive_text_taken_spec {B E : Type}
     (c : conn.Conn B E) :
     ∃ c', arrive.Conn.text_taken bR bM eR eM c = ok c' ∧
       c' = { c with
-        ack_owed := c'.ack_owed
-        timers := c'.timers
-        recv := { c.recv with unacknowledged := c'.recv.unacknowledged } } ∧
+        incarnation.ack_owed := c'.ack_owed
+        incarnation.timers := c'.timers
+        incarnation.recv := { c.recv with unacknowledged := c'.recv.unacknowledged } } ∧
       (c.ack_owed = true → c'.ack_owed = true) ∧
       c'.timers.retransmit = c.timers.retransmit ∧
       c'.timers.time_wait = c.timers.time_wait ∧
@@ -411,7 +411,7 @@ theorem arrive_text_taken_spec {B E : Type}
   set i := core.num.U8.saturating_add c.recv.unacknowledged 1#u8
   by_cases himm : ((c.ack_delay_ms = 0#u64) || (i >= 2#u8)) = true
   · simp only [himm, ↓reduceIte]
-    exact ⟨{ c with ack_owed := true, recv := { c.recv with unacknowledged := i } }, rfl, rfl,
+    exact ⟨{ c with incarnation.ack_owed := true, incarnation.recv := { c.recv with unacknowledged := i } }, rfl, rfl,
       fun _ => rfl, rfl, rfl, rfl, rfl, Or.inr rfl, Or.inl rfl⟩
   · simp only [himm, Bool.false_eq_true, ↓reduceIte]
     unfold arrive.Conn.text_taken_delayed
@@ -421,7 +421,7 @@ theorem arrive_text_taken_spec {B E : Type}
     rw [hfm1, bind_ok]
     by_cases hhi : c.now >= fm1
     · simp only [hhi, ↓reduceIte]
-      exact ⟨{ c with ack_owed := true, recv := { c.recv with unacknowledged := i } }, rfl, rfl,
+      exact ⟨{ c with incarnation.ack_owed := true, incarnation.recv := { c.recv with unacknowledged := i } }, rfl, rfl,
         fun _ => rfl, rfl, rfl, rfl, rfl, Or.inr rfl, Or.inl rfl⟩
     · simp only [hhi, ↓reduceIte]
       by_cases hfar_ack : c.timers.ack = seq.FAR
@@ -429,14 +429,14 @@ theorem arrive_text_taken_spec {B E : Type}
         obtain ⟨at_, hat, hat_ne, hatv⟩ := seq_arm_spec c.now c.ack_delay_ms
         rw [hat, bind_ok]
         obtain ⟨c', hc', hceq, hrt, hack, htw, hper, hidle, hwake⟩ :=
-          set_ack_spec bR bM eR eM { c with recv := { c.recv with unacknowledged := i } } at_
+          set_ack_spec bR bM eR eM { c with incarnation.recv := { c.recv with unacknowledged := i } } at_
         refine ⟨c', hc', ?_, ?_, hrt, htw, hper, hidle,
           Or.inl (by rw [hrt, hack, htw, hper, hidle]; exact hwake),
           Or.inr (Or.inl ⟨trivial, by rw [hack]; exact hat_ne, by rw [hack, hatv]; exact Nat.min_le_left _ _⟩)⟩
         · rw [hceq]
         · intro ha; rw [hceq]; exact ha
       · simp only [hfar_ack, ↓reduceIte]
-        exact ⟨{ c with recv := { c.recv with unacknowledged := i } }, rfl, rfl,
+        exact ⟨{ c with incarnation.recv := { c.recv with unacknowledged := i } }, rfl, rfl,
           fun h => h, rfl, rfl, rfl, rfl, Or.inr rfl, Or.inr (Or.inr ⟨hfar_ack, rfl⟩)⟩
 
 /-! ## `arrive.Conn.note_timestamp` & `arrive.Conn.note_urgent` -/
@@ -459,8 +459,8 @@ theorem arrive_note_timestamp_spec {B E : Type}
     (c : conn.Conn B E) (seg : arrive.Seg) (hnext : c.recv.next.val < 2 ^ 62) :
     ∃ c', arrive.Conn.note_timestamp bR bM eR eM c seg = ok c' ∧
       c' = { c with
-        ts_recent := c'.ts_recent
-        recv_cold := { c.recv_cold with ts_recent_at := c'.recv_cold.ts_recent_at } } := by
+        incarnation.ts_recent := c'.ts_recent
+        incarnation.recv_cold := { c.recv_cold with ts_recent_at := c'.recv_cold.ts_recent_at } } := by
   unfold arrive.Conn.note_timestamp
   cases hst : seg.stamps with
   | none => exact ⟨c, rfl, rfl⟩
@@ -472,12 +472,12 @@ theorem arrive_note_timestamp_spec {B E : Type}
         if position <= c.last_ack_sent then do
           let b ← seq.le32 c.ts_recent val
           if b then
-            ok { c with ts_recent := val, recv_cold := { c.recv_cold with ts_recent_at := c.now } }
+            ok { c with incarnation.ts_recent := val, incarnation.recv_cold := { c.recv_cold with ts_recent_at := c.now } }
           else do
             let i ← seq.sub0 c.now c.recv_cold.ts_recent_at
             let i1 ← arrive.TS_IDLE_LIMIT_MS
             if i > i1 then
-              ok { c with ts_recent := val, recv_cold := { c.recv_cold with ts_recent_at := c.now } }
+              ok { c with incarnation.ts_recent := val, incarnation.recv_cold := { c.recv_cold with ts_recent_at := c.now } }
             else ok c
         else ok c) = ok c' ∧ _
     obtain ⟨pos, hpos, -⟩ := ok_of_spec (lift_seq_spec c.recv.next seg.seq hnext)
@@ -491,7 +491,7 @@ theorem arrive_note_timestamp_spec {B E : Type}
       cases b with
       | true =>
         simp only [↓reduceIte]
-        exact ⟨{ c with ts_recent := val, recv_cold := { c.recv_cold with ts_recent_at := c.now } }, rfl, rfl⟩
+        exact ⟨{ c with incarnation.ts_recent := val, incarnation.recv_cold := { c.recv_cold with ts_recent_at := c.now } }, rfl, rfl⟩
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte]
         obtain ⟨diff, hdiff, -⟩ := ok_of_spec (sub0_spec c.now c.recv_cold.ts_recent_at)
@@ -499,7 +499,7 @@ theorem arrive_note_timestamp_spec {B E : Type}
         rw [hdiff, bind_ok, hlim, bind_ok]
         by_cases hgt : diff > lim
         · simp only [hgt, ↓reduceIte]
-          exact ⟨{ c with ts_recent := val, recv_cold := { c.recv_cold with ts_recent_at := c.now } }, rfl, rfl⟩
+          exact ⟨{ c with incarnation.ts_recent := val, incarnation.recv_cold := { c.recv_cold with ts_recent_at := c.now } }, rfl, rfl⟩
         · simp only [hgt, ↓reduceIte]
           exact ⟨c, rfl, rfl⟩
     · simp only [hle, ↓reduceIte]; exact ⟨c, rfl, rfl⟩
@@ -508,20 +508,20 @@ theorem arrive_note_urgent_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (seg : arrive.Seg) (base : U64)
-    (hcap : c.recv.buffer.len.val ≤ Usize.max / 2)
+    (hcap : c.recv_buffer.len.val ≤ Usize.max / 2)
     (hbase : base.val < 2 ^ 62) :
     ∃ c', arrive.Conn.note_urgent bR bM eR eM c seg base = ok c' ∧
       c' = { c with
-        recv := { c.recv with urgent := c'.recv.urgent }
+        incarnation.recv := { c.recv with urgent := c'.recv.urgent }
         reports := c'.reports
-        recv_cold := c'.recv_cold
-        cold_mask := c'.cold_mask } ∧
+        incarnation.recv_cold := c'.recv_cold
+        incarnation.cold_mask := c'.cold_mask } ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
         (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       (c.reports.pending = true → c'.reports.pending = true) := by
   unfold arrive.Conn.note_urgent
   simp only [lift, bind_ok]
-  have hb_len : (UScalar.cast .U64 c.recv.buffer.len).val = c.recv.buffer.len.val := cast_usize_u64 _
+  have hb_len : (UScalar.cast .U64 c.recv_buffer.len).val = c.recv_buffer.len.val := cast_usize_u64 _
   have hb_fin : (UScalar.cast_fromBool .U64 c.recv.fin).val = if c.recv.fin then 1 else 0 := by
     cases c.recv.fin <;> rfl
   have h64 : UScalar.max .U64 = 2 ^ 64 - 1 := by
@@ -530,7 +530,7 @@ theorem arrive_note_urgent_spec {B E : Type}
     have h := usize_max_le_u64_max
     simp only [U64.max_def, U64.numBits, UScalarTy.numBits] at h; exact h
   obtain ⟨held, hheld, hheldv⟩ := ok_of_spec
-    (UScalar.add_spec (x := UScalar.cast .U64 c.recv.buffer.len)
+    (UScalar.add_spec (x := UScalar.cast .U64 c.recv_buffer.len)
       (y := UScalar.cast_fromBool .U64 c.recv.fin)
       (by
         rw [h64, hb_len, hb_fin]
@@ -556,19 +556,19 @@ theorem arrive_note_urgent_spec {B E : Type}
       rw [hi6, bind_ok]
       obtain ⟨c', hc', hceq, hdef⟩ := refresh_cold_mask_spec bR bM eR eM
         { c with
-          recv := { c.recv with urgent := i5 }
+          incarnation.recv := { c.recv with urgent := i5 }
           reports := { c.reports with urgent := true, urgent_remaining := i6, pending := true }
-          recv_cold := { c.recv_cold with consumed := i2, urgent_signaled := true } }
+          incarnation.recv_cold := { c.recv_cold with consumed := i2, urgent_signaled := true } }
       refine ⟨c', hc', ?_, hdef, fun _ => by rw [hceq]⟩
       rw [hceq]
     · simp only [hnot, Bool.false_eq_true, ↓reduceIte]
       exact ⟨{ c with
-        recv := { c.recv with urgent := i5 }
-        recv_cold := { c.recv_cold with consumed := i2 } }, rfl, rfl, rfl, fun h => h⟩
+        incarnation.recv := { c.recv with urgent := i5 }
+        incarnation.recv_cold := { c.recv_cold with consumed := i2 } }, rfl, rfl, rfl, fun h => h⟩
   · simp only [hgt, ↓reduceIte]
     exact ⟨{ c with
-      recv := { c.recv with urgent := i5 }
-      recv_cold := { c.recv_cold with consumed := i2 } }, rfl, rfl, rfl, fun h => h⟩
+      incarnation.recv := { c.recv with urgent := i5 }
+      incarnation.recv_cold := { c.recv_cold with consumed := i2 } }, rfl, rfl, rfl, fun h => h⟩
 
 #print axioms assemble_runs_reached_spec
 #print axioms arrive_update_window_scaled_spec

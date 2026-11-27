@@ -307,6 +307,8 @@ theorem station_step_clock {sc : _root_.Link.Station.Config}
     obtain ⟨hle, -, -, rfl⟩ := hs
     exact ⟨hle, rfl⟩
   | taken => subst hs; rfl
+  | holdBack => obtain ⟨-, rfl⟩ := hs; rfl
+  | forget _ _ => obtain ⟨-, -, rfl⟩ := hs; rfl
 
 /-- Exact clock tracking for one `Link.Calls.Step`. -/
 theorem step_clock {c : _root_.Link.Calls.Config}
@@ -685,7 +687,7 @@ theorem emit_frame_step_preserves_cleanAt {c : _root_.Link.Calls.Config}
       | reply _ _ =>
         simp [_root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps] at ht
       | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ | arp _ _ _ _ _
-      | send _ _ | flush _ _ _ | taken =>
+      | send _ _ | flush _ _ _ | taken | holdBack | forget _ _ =>
         simp [_root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps] at hb ha hu hd
     | na t0 sol reply opts ip icmp r w0 =>
       simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ht; subst ht
@@ -912,6 +914,10 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
       exact ⟨hm_false m hm, hnod, hnd_own, hmatch⟩
     | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ | arp _ _ _ _ _ | reply _ _ | send _ _ | request _ _ _ _ _ | taken =>
       simp [_root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps] at hb ha hu hd
+    | holdBack | forget _ _ =>
+      obtain ⟨_, m, -, hm, rfl, -⟩ := hstep
+      subst hm
+      exact ⟨hnm, hnod, hnd_own, hmatch⟩
   | tick t0 =>
     have ht0 : t0 = t := by
       rcases ht with h | h <;> simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at h
@@ -2036,7 +2042,7 @@ theorem write_request_preserves_nd {c : _root_.Link.Calls.Config} {s : ArrayLink
       (es.flatMap (_root_.Link.Calls.rfc c).above) = [] ∧
       (es.flatMap (_root_.Link.Calls.rfc c).up) = [] ∧
       (es.flatMap (_root_.Link.Calls.rfc c).down) = [.frame (out'.val.map _root_.Link.ofWire)] ∧
-      (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = some s.now.val) ∧
+      (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some s.now.val) ∧
       StateInv c s' q' ∧
       s'.nd = s.nd ∧
       (CleanAt c s q s.now.val → CleanAt c s' q' s.now.val) ∧
@@ -2111,7 +2117,40 @@ theorem write_request_preserves_nd {c : _root_.Link.Calls.Config} {s : ArrayLink
       let i2 ← fictionet_layer_link.Link.next_arp Mem s1
       ok ({ s1 with arp_due := i2 }, out1)) = ok (s', out')
     rw [hwa, Std.bind_ok, hdue1, Std.bind_ok]
-  obtain ⟨es1, q1, hruns1, hsil1, hclk1, inv1, hfresh1, hclean1⟩ := flush_expired_clean inv
+  have hnot_cached : ∀ m ∈ s.neighbours.val, m.kept = .Resolved → s.now.val < m.until.val →
+      m.address ≠ n0.address := by
+    intro m hm hmk _ haddr
+    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
+    have hj8 : j < 8 := by rw [hnb8] at hj; exact hj
+    by_cases hji : j = idx.val
+    · subst hji
+      have hmj : s.neighbours.val[idx.val] = n0 := by
+        rw [List.getElem?_eq_getElem hj] at hn_get; exact Option.some.inj hn_get
+      rw [hmj, hku] at hmk; cases hmk
+    · exact inv.nb_nodup j idx.val hj8 hidx_lt hji _ _ (List.getElem?_eq_getElem hj) hn_get
+        (by rw [hmk]; intro hc; cases hc) (by rw [hku]; intro hc; cases hc) haddr
+  have hover : ∀ u : U64, s.unheld_since = .At u → u.val + s.keep_ms.val ≤ s.now.val := by
+    intro u hu; rw [hu] at hunh; exact hunh
+  obtain ⟨es0, q0, hruns0, hsil0, hclk0, inv0, hfresh0, hclean0⟩ := flush_expired_clean inv
+  obtain ⟨esU, q1, hrunsU, hsilU, hclkU, -, hndU, inv1, hfresh1, hnone⟩ :=
+    inv0.forget_unkept n0.address hover hnot_cached hfresh0
+  let es1 := es0 ++ esU
+  have hruns1 : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es1 q1 :=
+    runs_append hruns0 hrunsU
+  have hclk1 : q1.arp.clock = q.arp.clock := by rw [hclkU, hclk0]
+  have hsil1 : ∀ e ∈ es1,
+      (_root_.Link.Calls.rfc c).below e = [] ∧ (_root_.Link.Calls.rfc c).above e = [] ∧
+      (_root_.Link.Calls.rfc c).up e = [] ∧ (_root_.Link.Calls.rfc c).down e = [] ∧
+      ((_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some q.arp.clock) := by
+    intro e he
+    rcases List.mem_append.mp he with h | h
+    · obtain ⟨h1, h2, h3, h4, h5⟩ := hsil0 e h; exact ⟨h1, h2, h3, h4, Or.inr h5⟩
+    · obtain ⟨h1, h2, h3, h4, h5⟩ := hsilU e h; exact ⟨h1, h2, h3, h4, Or.inl h5⟩
+  have hclean1 : ∀ t, q.arp.clock ≤ t → CleanAt c s q t → CleanAt c s q1 t := by
+    intro t hle hcl
+    have hcl0 := hclean0 t hle hcl
+    exact cleanAt_of_nd_eq hcl0 (le_of_eq hclkU.symm)
+      (by rw [hndU]; exact nd_with_missed_false hcl0.1) (by rw [hndU]; exact hcl0.1) rfl rfl
   have hq1_clk : q1.arp.clock = s.now.val := by rw [hclk1, inv.clock_eq]
   let pkt : _root_.Link.Arp.Packet :=
     ⟨1, 0x0800, 1, s.address.val.map _root_.Link.ofWire,
@@ -2129,23 +2168,9 @@ theorem write_request_preserves_nd {c : _root_.Link.Calls.Config} {s : ArrayLink
   have hn0_mem : n0 ∈ s.neighbours.val := List.mem_of_getElem? hn_get
   have huni := inv1.nb_want_unicast n0 hn0_mem hku hwy
   have hnot_in_tbl : ¬ ∃ e ∈ q1.arp.tbl, e.pro = _root_.Link.Eth.etherTypeIPv4 ∧ e.spa = bytes4 n0.address := by
-    rintro ⟨e, he, hpro, hspa⟩
+    rintro ⟨e, he, -, hspa⟩
     obtain ⟨ea, hea_mem, rfl⟩ := List.mem_map.mp he
-    have hlt_ea : s.now.val < ea.2 + s.keep_ms.val := by
-      have := hfresh1 ea hea_mem; rw [hq1_clk, inv1.station_timeout] at this; exact this
-    rcases inv1.table_in_nb ea hea_mem hlt_ea with ⟨m, hm_mem, hmk, hmea, -, -⟩ | ⟨u, hu, hle_u⟩
-    · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm_mem
-      have hj8 : j < 8 := by rw [hnb8] at hj; exact hj
-      have haddr_eq : s.neighbours.val[j].address = n0.address := by
-        apply bytes4_inj; rw [← hspa, hmea]
-      by_cases hji : j = idx.val
-      · subst hji
-        have hmj : s.neighbours.val[idx.val] = n0 := by
-          rw [List.getElem?_eq_getElem hj] at hn_get; exact Option.some.inj hn_get
-        rw [hmj, hku] at hmk; cases hmk
-      · exact inv1.nb_nodup j idx.val hj8 hidx_lt hji _ _ (List.getElem?_eq_getElem hj) hn_get
-          (by rw [hmk]; intro hc; cases hc) (by rw [hku]; intro hc; cases hc) haddr_eq
-    · rw [hu] at hunh; omega
+    exact hnone ea hea_mem hspa
   have hwf_pkt : _root_.Link.Arp.WellFormed pkt := by
     refine ⟨?_, ?_, ?_, ?_, by simp [pkt], by simp [pkt], by simp [pkt]⟩
     · simp [pkt, s.address.property, (Std.Array.repeat 6#usize 0#u8).property]
@@ -2311,8 +2336,10 @@ theorem write_request_preserves_nd {c : _root_.Link.Calls.Config} {s : ArrayLink
   · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsil1 e he).2.2.2.1)]; rfl
   · intro e he
     rcases List.mem_append.mp he with h1 | h2
-    · rw [(hsil1 e h1).2.2.2.2, inv.clock_eq]
-    · simp only [List.mem_singleton] at h2; subst h2; rfl
+    · rcases (hsil1 e h1).2.2.2.2 with h | h
+      · exact Or.inl h
+      · exact Or.inr (by rw [h, inv.clock_eq])
+    · simp only [List.mem_singleton] at h2; subst h2; exact Or.inr rfl
   · rfl
   · intro hcl
     have hcl1 := hclean1 s.now.val (by rw [inv.clock_eq]) hcl
@@ -2393,7 +2420,7 @@ private theorem ownRefused_of_step {c : _root_.Link.Calls.Config}
       obtain ⟨arp', m, hst, hm, hq', -, hb⟩ := hstep
       exact ⟨.request t target req r w0, ⟨arp', m, hst, hm, hq', hb.resolve_left (by intro h; cases h)⟩, rfl, rfl, rfl, rfl, rfl⟩
     | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ | arp _ _ _ _ _
-    | send _ _ | flush _ _ _ | taken =>
+    | send _ _ | flush _ _ _ | taken | holdBack | forget _ _ =>
       simp [_root_.Link.Calls.rfc, _root_.Link.Station.rfc, Machines.Rfc.ofSteps] at ha hd
   | na t s reply opts ip icmp r w0 =>
     exact ⟨.na t s reply opts ip icmp r w0, hstep, rfl, rfl, rfl, rfl, rfl⟩
@@ -4594,7 +4621,7 @@ private theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
     intro st st' t hu
     unfold Link.unheld at hu
     obtain ⟨_, -, hu⟩ := bind_ok_elim hu
-    rw [ok.injEq] at hu; rw [← hu]
+    split at hu <;> (rw [ok.injEq] at hu; rw [← hu])
   have hlearn_rs : ∀ (st st' : ArrayLink) (addr : U32) (lk : Std.Array U8 6#usize) (t : U64)
       (ins : Insert) (b : Bool),
       Link.learn Mem st addr lk t ins = ok (b, st') → rsFields st'.nd = rsFields st.nd := by
@@ -4651,26 +4678,20 @@ private theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
           obtain ⟨_, s1, hl1, ha⟩ := bind_pair_ok_elim ha
           have h1 := hlearn_rs st s1 _ _ _ _ _ hl1
           obtain ⟨_, -, ha⟩ := bind_ok_elim ha
-          obtain ⟨s2, hs2, ha⟩ := bind_ok_elim ha
-          have h2 : rsFields s2.nd = rsFields s1.nd := by
-            split at hs2
-            · exact hunheld_rs _ _ _ hs2
-            · rw [ok.injEq] at hs2; rw [← hs2]
-          obtain ⟨_, -, ha⟩ := bind_ok_elim ha
           split at ha
           · obtain ⟨s3, hs3, ha⟩ := bind_ok_elim ha
-            have h3 : rsFields s3.nd = rsFields s2.nd := by
+            have h3 : rsFields s3.nd = rsFields s1.nd := by
               split at hs3
               · rw [ok.injEq] at hs3; rw [← hs3]
               · obtain ⟨_, s4, hl4, hs3⟩ := bind_pair_ok_elim hs3
-                rw [ok.injEq] at hs3; rw [← hs3]; exact hlearn_rs s2 s4 _ _ _ _ _ hl4
+                rw [ok.injEq] at hs3; rw [← hs3]; exact hlearn_rs s1 s4 _ _ _ _ _ hl4
             obtain ⟨_, -, ha⟩ := bind_ok_elim ha
             split at ha
             · obtain ⟨_, s4, how, ha⟩ := bind_pair_ok_elim ha
               rw [ok.injEq] at ha; rw [← ha]
-              exact (owe_now_rs how).2.trans (h3.trans (h2.trans h1))
-            · rw [ok.injEq] at ha; rw [← ha]; exact h3.trans (h2.trans h1)
-          · rw [ok.injEq] at ha; rw [← ha]; exact h2.trans h1
+              exact (owe_now_rs how).2.trans (h3.trans h1)
+            · rw [ok.injEq] at ha; rw [← ha]; exact h3.trans h1
+          · rw [ok.injEq] at ha; rw [← ha]; exact h1
   have hfd_rs : ∀ (st st' : ArrayLink) (at' : Usize),
       discovery.Link.found_duplicate Mem st at' = ok st' → rsFields st'.nd = rsFields st.nd := by
     intro st st' at' hfd
@@ -7059,15 +7080,24 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       have heth := LinkStationSend.header_eth Mem s rq a inv.medium hhop
       change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq = _ at ho
       rw [heth] at ho
-      have hstep : _root_.Link.Calls.Step c q
-          (.sendRefused (a.val.map _root_.Link.ofWire) rq.bytes.val (readSendRefusal f)) q := by
+      obtain ⟨esF, qF, hrunsF, hsilF, hclkF, hndF, invF, hfreshF, hstep⟩ : ∃ esF qF,
+          Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) esF qF ∧
+          (∀ e ∈ esF,
+            (_root_.Link.Calls.rfc c).below e = [] ∧ (_root_.Link.Calls.rfc c).above e = [] ∧
+            (_root_.Link.Calls.rfc c).up e = [] ∧ (_root_.Link.Calls.rfc c).down e = [] ∧
+            (_root_.Link.Calls.rfc c).time e = none) ∧
+          qF.arp.clock = q.arp.clock ∧ qF.nd = q.nd ∧ StateInv c s qF ∧
+          (∀ ea ∈ qF.arp.table, qF.arp.clock < ea.2 + c.station.timeout) ∧
+          _root_.Link.Calls.Step c qF
+            (.sendRefused (a.val.map _root_.Link.ofWire) rq.bytes.val (readSendRefusal f)) qF := by
         by_cases hbig : rq.bytes > MTU
         · rw [ite_eq_left_of_eq_true _ _ (eq_true hbig), ok.injEq] at ho
           cases ho
           have hgt : rq.bytes.val > 1500 := by
             have hmtu : MTU.val = 1500 := by simp [MTU]
             scalar_tac
-          exact ⟨Or.inl ⟨rfl, Or.inl ⟨by simp [a.property], hgt⟩⟩, rfl⟩
+          exact ⟨[], q, .nil rfl, by simp, rfl, rfl, inv, hfresh,
+            ⟨Or.inl ⟨rfl, Or.inl ⟨by simp [a.property], hgt⟩⟩, rfl⟩⟩
         · rw [ite_eq_right_of_eq_false _ _ (eq_false hbig)] at ho
           cases er : Link.destination Mem s (.V4 a) with
           | vis _ _ => simp [er] at ho
@@ -7100,34 +7130,46 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
               obtain ⟨hne_bc, hne_mc, hnot_held⟩ := destination_v4_none_spec s a inv.nb_nodup er
               have hbytes_a : bytes4 (core.num.U32.from_be_bytes a) = a.val.map _root_.Link.ofWire :=
                 bytes4_from_be_bytes a
-              have haddrs_nil : q.addrs4 = [] := by simp [inv.addrs4_eq, h0]
-              have hno_tbl : ¬ ∃ ea ∈ q.arp.table, ea.1.pro = _root_.Link.Eth.etherTypeIPv4 ∧
+              obtain ⟨esU, q1, hrunsU, hsilU, hclkU, haddrU, hndU, inv1, hfresh1, hnone⟩ :=
+                inv.forget_unkept (core.num.U32.from_be_bytes a) hnot_live
+                  (fun m hm hmr hmu haddr => hnot_held m hm haddr ⟨hmr, hmu⟩) hfresh
+              have haddrs_nil : q1.addrs4 = [] := by rw [haddrU]; simp [inv.addrs4_eq, h0]
+              have hno_tbl : ¬ ∃ ea ∈ q1.arp.table, ea.1.pro = _root_.Link.Eth.etherTypeIPv4 ∧
                   ea.1.spa = a.val.map _root_.Link.ofWire := by
                 rintro ⟨ea, hea, -, hspa⟩
-                have hlt_ea : s.now.val < ea.2 + s.keep_ms.val := by
-                  have := hfresh ea hea; rw [inv.clock_eq, inv.station_timeout] at this; exact this
-                rcases inv.table_in_nb ea hea hlt_ea with ⟨m, hm, hmr, hmea, -, hmu⟩ | ⟨u, hu, hle_u⟩
-                · have hm_addr : m.address = core.num.U32.from_be_bytes a := by
-                    apply bytes4_inj; rw [hbytes_a, ← hspa, hmea]
-                  exact hnot_held m hm hm_addr ⟨hmr, by rw [hmu]; exact hlt_ea⟩
-                · have := hnot_live u hu; omega
-              exact ⟨Or.inr (Or.inl ⟨rfl, by simp [a.property], hne_bc, hne_mc, hno_tbl, haddrs_nil⟩), rfl⟩
+                exact hnone ea hea (by rw [hspa, hbytes_a])
+              exact ⟨esU, q1, hrunsU, hsilU, hclkU, hndU, inv1, hfresh1,
+                ⟨Or.inr (Or.inl ⟨rfl, by simp [a.property], hne_bc, hne_mc, hno_tbl, haddrs_nil⟩), rfl⟩⟩
       let ev := _root_.Link.Calls.Ev.sendRefused (a.val.map _root_.Link.ofWire) rq.bytes.val (readSendRefusal f)
-      have hrun_es : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) [ev] q :=
-        runs_single hstep
+      have hrun_es : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) (esF ++ [ev]) qF :=
+        runs_append hrunsF (runs_single hstep)
+      have hbF : esF.flatMap (_root_.Link.Calls.rfc c).below = [] :=
+        List.flatMap_eq_nil_iff.mpr (fun e he => (hsilF e he).1)
+      have haF : esF.flatMap (_root_.Link.Calls.rfc c).above = [] :=
+        List.flatMap_eq_nil_iff.mpr (fun e he => (hsilF e he).2.1)
+      have huF : esF.flatMap (_root_.Link.Calls.rfc c).up = [] :=
+        List.flatMap_eq_nil_iff.mpr (fun e he => (hsilF e he).2.2.1)
+      have hdF : esF.flatMap (_root_.Link.Calls.rfc c).down = [] :=
+        List.flatMap_eq_nil_iff.mpr (fun e he => (hsilF e he).2.2.2.1)
       have hkept' := kept_extend hrun hrun_es hkept
         (xs := [.above (.request rq), .up (.never f)])
-        (by simp [Machines.Calls.tookBelow, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-        (by simp [Machines.Calls.tookAbove, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, linkReading, readAddress, hhop])
-        (by simp [Machines.Calls.ups, List.filterMap, Machines.Calls.Ev.asUp, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, linkReading])
-        (by simp [Machines.Calls.downs, List.filterMap, Machines.Calls.Ev.asDown, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-      have hon : Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l [ev]
+        (by rw [List.flatMap_append, hbF]; simp [Machines.Calls.tookBelow, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
+        (by rw [List.flatMap_append, haF]; simp [Machines.Calls.tookAbove, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, linkReading, readAddress, hhop])
+        (by rw [List.flatMap_append, huF]; simp [Machines.Calls.ups, List.filterMap, Machines.Calls.Ev.asUp, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, linkReading])
+        (by rw [List.flatMap_append, hdF]; simp [Machines.Calls.downs, List.filterMap, Machines.Calls.Ev.asDown, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
+      have hon : Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l (esF ++ [ev])
           ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) := by
         rw [clock_eq_max hrun inv now]
-        exact onTime_of_cleanAt hrun hrun_es inv inv (le_max_left _ _)
-          (by rw [inv.clock_eq]; exact le_max_left _ _) id
-      exact ⟨[ev], ⟨q, runs_append hrun hrun_es, hkept', inv, hsol, hfresh⟩,
-        at_of_time_eq (by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]), hon⟩
+        exact onTime_of_cleanAt hrun hrun_es inv invF (le_max_left _ _)
+          (by rw [hclkF, inv.clock_eq]; exact le_max_left _ _)
+          (fun hcl => cleanAt_of_nd_eq hcl (le_of_eq hclkF.symm)
+            (by rw [hndF]; exact nd_with_missed_false hcl.1) (by rw [hndF]; exact hcl.1) rfl rfl)
+      refine ⟨esF ++ [ev], ⟨qF, runs_append hrun hrun_es, hkept', invF, hsol, hfreshF⟩,
+        at_of_time_eq (fun e he => ?_), hon⟩
+      rcases List.mem_append.mp he with h | h
+      · exact Or.inl (hsilF e h).2.2.2.2
+      · simp only [List.mem_singleton] at h; subst h
+        left; simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]
   | V6 a =>
     obtain ⟨o, ho, hnow, hlater, hnever⟩ := LinkLayerNdWire.header_v6_spec inv rq a hhop
     refine ⟨o, ho, ?_, ?_, ?_⟩
@@ -7974,13 +8016,13 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
                   rw [hmax_s3, inv''.clock_eq]
                   have := runs_clock_eq_latest (runs_append hrun_r hrun_w)
                   have hlat := Machines.Calls.latest_le_of_at (r := _root_.Link.Calls.rfc c)
-                    (at_of_time_eq (fun e he => Or.inr (htw e he)))
+                    (at_of_time_eq htw)
                   rw [Machines.Calls.latest_append, ← runs_clock_eq_latest hrun_r, inv_r.clock_eq] at this
                   rcases hlat with h1 | rfl
                   · rw [inv''.clock_eq] at this; omega
                   · simp [Machines.Rfc.latest] at this; rw [inv''.clock_eq] at this; omega
                 exact ⟨s'', out', es_w, q'', hemit, by rw [h60]; exact hout'_len, hrun_w, hbw, haw, huw, hdw,
-                  fun e he => Or.inr (by rw [htw e he, hmax_s3]), inv'', hsol'', hclk_q'',
+                  fun e he => (htw e he).imp id (fun h => by rw [h, hmax_s3]), inv'', hsol'', hclk_q'',
                   by rw [hmax_s3]; exact hcl_w, hnd_w⟩)
             exact ⟨by dsimp only; rw [h60]; omega, by dsimp only; rw [h60]; omega, hon, hemit_part, hunsent_part, hdef_of hrel_h⟩
     · -- Branch A3: `s1.now < s3.due`, check `arp_due` / `request_header`
@@ -8088,13 +8130,13 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
                 rw [hmax_s3]
                 have := runs_clock_eq_latest (runs_append hrun_r hrun_w)
                 have hlat := Machines.Calls.latest_le_of_at (r := _root_.Link.Calls.rfc c)
-                  (at_of_time_eq (fun e he => Or.inr (htw e he)))
+                  (at_of_time_eq htw)
                 rw [Machines.Calls.latest_append, ← runs_clock_eq_latest hrun_r, inv_r.clock_eq] at this
                 rcases hlat with h1 | rfl
                 · omega
                 · simp [Machines.Rfc.latest] at this; omega
               exact ⟨s'', out', es_w, q'', hemit, by rw [h60]; exact hout'_len, hrun_w, hbw, haw, huw, hdw,
-                fun e he => Or.inr (by rw [htw e he, hmax_s3]), inv'', hsol'', hclk_q'',
+                fun e he => (htw e he).imp id (fun h => by rw [h, hmax_s3]), inv'', hsol'', hclk_q'',
                 by rw [hmax_s3]; exact hcl_w, hnd_w⟩)
           exact ⟨by dsimp only; rw [h60]; omega, by dsimp only; rw [h60]; omega, hon, hemit_part, hunsent_part, hdef_of hrel_h⟩
   · -- Branch B: `ready < s3.owed_len`, emit queued ARP reply or queued ND NA!

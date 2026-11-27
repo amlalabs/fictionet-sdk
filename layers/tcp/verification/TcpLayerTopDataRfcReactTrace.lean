@@ -131,7 +131,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
     -- No unfulfilled `i + 1 < tr.length` boundary obligations sitting at the tail of `tr`:
     (hclose_tail : ∀ i, i + 1 = tr.length →
       (∀ x m, tr[i]? = some (.received x m) → x.d.action = .reset →
-        ∃ t, e = .report t .aborted) ∧
+        ∃ t, e = .report t (resetReport a (proj (tr.take i)))) ∧
       (∀ t c, tr[i]? = some (.wire (.closed t c)) → (c = .finished ∨ c = .timeWaitDone) →
         ∃ t', e = .report t' .closedNormally))
     (hicmp_tail : ∀ i t ic, i + 1 = tr.length → tr[i]? = some (.icmp t ic) →
@@ -139,9 +139,10 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
       reportsOn cfg (tr.take i) = true →
       ∃ t', e = .report t' (.icmp ic.ipv6 ic.type ic.code))
     (hr2_tail : ∀ i t, i + 1 = tr.length → tr[i]? = some (.timerExpired t) →
-      ∀ y, earliestOutstanding a (proj (tr.take i)) = some y →
+      ∀ y, earliestRtoPosition a (tr.take i) = some y →
       ∀ r2, (thresholds cfg a (tr.take i) y).2 = some r2 →
-      reached a (tr.take i) y t r2 = true → probesAnswered a (proj (tr.take i)) = false → False)
+      r2ReachedAtTimeout a (tr.take i) y t r2 = true →
+      probesAnswered a (proj (tr.take i)) = false → False)
     (hcloseCall_tail : ∀ i t, tr[i]? = some (.user t .close) →
       connectionLive a (tr.take i) reopened = true →
       (phase a (proj (tr.take i)) = .start ∨ phase a (proj (tr.take i)) = .synSent) →
@@ -163,9 +164,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
           r = x.t - s.t ∧ sentOnce a (tr.take j) i s) ∨
          (tsOkNow a p = true ∧ ∃ i s n, i < j ∧ tr[i]? = some (.sent s n) ∧
            r = x.t - s.t ∧ ∃ q ∈ x.seg.tsValues, ∃ v ∈ s.seg.tsValues, q.2 = v.1)))
-    (hcong_new : ∀ t c, e = .congestion t c →
-      CongestionStepOk a tr (congestionNow tr) c ∧
-      c.smss ≤ sendMssNow net.version a (proj tr))
+    (hcong_new : ∀ t c, e = .congestion t c → CongestionRecordOk (cfgOf secret) net a tr c)
     (hcong_ca : ∀ t c, e = .congestion t c →
       ∀ i j s n x m, i < j → j < tr.length → tr[i]? = some (.sent s n) → tr[j]? = some (.received x m) →
       reactionEnd tr j = tr.length →
@@ -211,6 +210,9 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
         (∃ j tc, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.wire (.closed tc .timeout))) ∨
         (∃ j tu, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.user tu .abort)) ∨
         (∃ j trc, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.reclaimed trc))
+      | .refused =>
+        ∃ j x m, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.received x m) ∧
+          x.d.action = .reset ∧ phase a (proj (tr.take j)) = .synReceived
       | .closing =>
         ∃ j tu, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.user tu .close) ∧
           (phase a (proj (tr.take j)) = .start ∨ phase a (proj (tr.take j)) = .synSent) ∧
@@ -231,7 +233,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
           ic.ipv6 = ipv6 ∧ ic.type = typ ∧ ic.code = code ∧
           ic.sourceQuench = false ∧ ic.seqInFlight a (proj (tr.take j)) = true
       | .excessiveRetransmission =>
-        ∃ y, outstanding (sndState a (proj tr)) y = true ∧
+        ∃ y, (outstanding (sndState a (proj tr)) y = true ∨ earliestRtoPosition a tr = some y) ∧
           reached a tr y t (thresholds cfg a tr y).1 = true ∧
           probesAnswered a (proj tr) = false
       | .userTimeout =>
@@ -250,7 +252,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
      hCloseRep, hUrgRep, hSendUrg, hWndUpd,
      hUserState, hOpen, hPush, hIcmp, hIpFields, hLossRec, hLocalAddr, hRetRoute,
      hSendData, hSendAfterClose, hFinAfterClose, hAbortCall, hRecvData,
-     hAbortClose, hRefused, hCloseCall, hLossDet, hSynReq, hUserTimeout, hRepSound⟩
+     hAbortClose, hRefused, hCloseCall, hLossDet, hSynReq, hUserTimeout, hRepSound, hTsOffer, hChallenge, hIsn⟩
   refine ⟨?_, ?_, hCfgV, hTsNew, ?_,
     ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_,
@@ -258,7 +260,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
     ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   -- 1. ShapeOk
   · intro x hx
     rcases List.mem_append.mp hx with hx | hx
@@ -376,31 +378,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
     obtain ⟨k, hik, hkre, t, r, hk⟩ := hRttPerRtt i j s n x m hij hre_lt hi hj' hss hso hocc hno_ret'
     exact ⟨k, hik, by rw [hre_eq]; exact hkre, t, r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
   -- 11. R1Ok
-  · intro i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid
-    obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (nwr_ne_sent he z n)
-    have hlti : i < tr.length := by omega
-    rw [getElem?_snoc_lt hlti] at hi
-    rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss1
-    rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss2 hreach hpa ⊢
-    have hmid' : ∀ k, i < k → k < j → ∀ w o, tr[k]? = some (.sent w o) →
-        streamSend a (proj (tr.take k)) w.seg = true → occupies w.seg y = false := by
-      intro k hk1 hk2 w o hk hssk
-      exact hmid k hk1 hk2 w o (by rw [getElem?_snoc_lt (by omega)]; exact hk)
-        (by rw [take_snoc_of_le (by omega)]; exact hssk)
-    obtain ⟨⟨k1, t1, hk1a, hk1b, hk1⟩, hrep⟩ := hR1 i j x m z n y hij hi hj' hss1 hocc1 hss2 hocc2 hreach hpa hmid'
-    refine ⟨⟨k1, t1, hk1a, hk1b, by rw [getElem?_snoc_lt (by omega)]; exact hk1⟩, fun hron => ?_⟩
-    obtain ⟨k2, t2, hk2a, hk2b, hk2⟩ := hrep hron
-    have hltk2 : k2 < tr.length := Nat.lt_trans hk2a.1 hltj
-    have hss_snoc : sameStall a (tr ++ [e]) y k2 j := by
-      obtain ⟨hk2j, h1, h2⟩ := hk2a
-      refine ⟨hk2j, fun l hl1 hl2 => ?_, fun l r m' hl1 hl2 hl hack hact => ?_⟩
-      · rw [take_snoc_of_le (by omega), take_snoc_of_le (Nat.le_of_lt hltj)]
-        exact h1 l hl1 hl2
-      · rw [getElem?_snoc_lt (by omega)] at hl
-        rw [take_snoc_of_le (by omega), take_snoc_of_le (by omega)]
-        exact h2 l r m' hl1 hl2 hl hack hact
-    exact ⟨k2, t2, hss_snoc, by rw [take_snoc_of_le (Nat.le_of_lt hltk2)]; exact hk2b,
-      by rw [getElem?_snoc_lt hltk2]; exact hk2⟩
+  · exact r1Ok_snoc_nonSend cfg a tr e (nwr_ne_sent he) hR1
   -- 12. R2Ok
   · refine ⟨?_, ?_⟩
     · intro j z n hj hss y hocc hout r2 hr2
@@ -437,28 +415,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
   · unfold KeepAliveOk; rw [forall_snoc]; refine ⟨hKeepAlive, ?_⟩
     rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial
   -- 15. CongestionRecordsOk
-  · unfold CongestionRecordsOk; refine ⟨?_, ?_, ?_⟩
-    · rw [forall_snoc]; refine ⟨hCongRec.1, ?_⟩
-      rcases he with ⟨t, r, rfl⟩ | ⟨t, c, rfl⟩ | ⟨t, rep, rfl⟩
-      · trivial
-      · exact hcong_new t c rfl
-      · trivial
-    · intro i t hi hest hcn hout j x m hij hj hss hdata
-      obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (nwr_ne_sent he x m)
-      have hlti : i < tr.length := by omega
-      rw [getElem?_snoc_lt hlti] at hi
-      rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hest hcn hout ⊢
-      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss
-      obtain ⟨k, t', c, hk1, hk2, hk, hcw, hss2⟩ := hCongRec.2.1 i t hi hest hcn hout j x m hij hj' hss hdata
-      exact ⟨k, t', c, hk1, hk2, by rw [getElem?_snoc_lt (by omega)]; exact hk, hcw, hss2⟩
-    · intro i x m hi hacks hrec hep pc hpc j s n hij hj hss hdata
-      obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (nwr_ne_sent he s n)
-      have hlti : i < tr.length := by omega
-      rw [getElem?_snoc_lt hlti] at hi
-      rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hacks hrec hep hpc
-      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss
-      obtain ⟨k, t', c, hk1, hk2, hk, hcw⟩ := hCongRec.2.2 i x m hi hacks hrec hep pc hpc j s n hij hj' hss hdata
-      exact ⟨k, t', c, hk1, hk2, by rw [getElem?_snoc_lt (by omega)]; exact hk, hcw⟩
+  · exact hCongRec.snoc_nonSend (nwr_ne_sent he) hcong_new
   -- 16. CaPerRttOk
   · intro i j s n x m hij hi hj hss hocc
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (nwr_ne_received he x m)
@@ -649,11 +606,11 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
         have hltk : k < tr.length := by
           by_contra hge; rw [List.getElem?_eq_none (Nat.le_of_not_lt hge)] at hk; cases hk
         exact ⟨k, t, by rw [inResponse_snoc_of_le tr e i k (Nat.le_of_lt hltk)]; exact hresp,
-          by rw [getElem?_snoc_lt hltk]; exact hk⟩
+          by rw [getElem?_snoc_lt hltk, take_snoc_of_le (Nat.le_of_lt hlti)]; exact hk⟩
       · obtain ⟨t, he_eq⟩ := (hclose_tail i (by omega)).1 x m hi hact
         refine ⟨i + 1, t, inResponse_next _ i, ?_⟩
         have : i + 1 = tr.length := by omega
-        rw [this, he_eq]; simp
+        rw [this, he_eq, take_snoc_of_le (Nat.le_of_lt hlti)]; simp
     · intro t c hi hc
       rw [getElem?_snoc_lt hlti] at hi
       by_cases hi1 : i + 1 < tr.length
@@ -732,7 +689,11 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
   · unfold PushOk; intro hpf; rw [forall_snoc]; refine ⟨hPush hpf, ?_⟩
     rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial
   -- 28. IcmpOk
-  · refine ⟨?_, ?_⟩
+  · obtain ⟨hIcmp, hPmtu⟩ := hIcmp
+    refine ⟨?_, hPmtu.append_neutral [e]
+      (fun i ts ic => by cases i <;> simp [nwr_ne_icmp he])
+      (fun i ts limit => by cases i <;> simp [nwr_ne_wire he])⟩
+    refine ⟨?_, ?_⟩
     · intro i t c hi
       by_cases hlti : i < tr.length
       · rw [getElem?_snoc_lt hlti] at hi
@@ -789,21 +750,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hep ⊢
       obtain ⟨k, t', c, hik, hkre, hk, hc⟩ := hLossRec.1 i t y hi' hre_lt hep
       exact ⟨k, t', c, hik, by rw [hre_eq]; exact hkre, by rw [getElem?_snoc_lt (by omega)]; exact hk, hc⟩
-    · intro i j s n x m ep hij hi hj hss hep hocc
-      obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (nwr_ne_received he x m)
-      have hlti : i < tr.length := by omega
-      rw [getElem?_snoc_lt hlti] at hi
-      rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss hep
-      rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
-      rw [List.length_append, List.length_singleton]
-      refine Nat.le_trans (Nat.le_of_eq ?_) (hLossRec.2.1 i j s n x m ep hij hi hj' hss hep hocc)
-      congr 1
-      rw [range_filter_snoc_lt tr.length _ (j - 1) (by omega) (fun k hk => by
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hk; omega)]
-      apply List.filter_congr
-      intro k hk
-      rw [List.mem_range] at hk
-      rw [getElem?_snoc_lt hk, take_snoc_of_le (Nat.le_of_lt hk)]
+    · exact recoveryRoundOk_snoc_nonSend hLossRec.2.1 (nwr_ne_sent he)
     · intro i x m hi hrep hre
       obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (nwr_ne_received he x m)
       obtain ⟨hre_eq, hre_lt⟩ := reactionEnd_snoc_reaction_lt hlti hreact hre
@@ -1047,14 +994,18 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
     rw [hproj, take_snoc_of_le (Nat.le_of_lt hlti)]
     rcases hAbortClose i t hi' with
       ⟨j, hji, t', hj⟩ | ⟨j, hji, t', bs, err, hj, hrx, htx, hrxs⟩ |
-      ⟨j, hji, t', ic, hj, hh, hfl⟩ | ⟨j, hji, t', hj, hlen⟩ | ⟨j, hji, t', hj⟩
+      ⟨j, hji, t', ic, hj, hh, hfl⟩ | ⟨j, hji, t', hj, hlen⟩ | ⟨j, hji, t', hj⟩ | ⟨j, hji, xr, mr, hj, hab⟩
     · exact Or.inl ⟨j, hji, t', by rw [getElem?_snoc_lt (by omega)]; exact hj⟩
     · exact Or.inr (Or.inl ⟨j, hji, t', bs, err, by rw [getElem?_snoc_lt (by omega)]; exact hj, hrx, htx, hrxs⟩)
     · exact Or.inr (Or.inr (Or.inl ⟨j, hji, t', ic, by rw [getElem?_snoc_lt (by omega)]; exact hj, hh,
         by rw [take_snoc_of_le (by omega)]; exact hfl⟩))
     · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨j, hji, t', by rw [getElem?_snoc_lt (by omega)]; exact hj,
         by rw [take_snoc_of_le (by omega)]; exact hlen⟩)))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, hji, t', by rw [getElem?_snoc_lt (by omega)]; exact hj⟩)))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨j, hji, t', by rw [getElem?_snoc_lt (by omega)]; exact hj⟩))))
+    · have hjl := TcpProtoSpec.lt_of_inResponse hji
+      exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨j,
+        by rw [TcpProtoSpec.inResponse_append _ _ j i (by omega)]; exact hji, xr, mr, by rw [getElem?_snoc_lt (by omega)]; exact hj,
+        by rw [take_snoc_of_le (by omega)]; exact hab⟩))))
   -- 39. RefusedOk
   · unfold RefusedOk; rw [forall_snoc]; refine ⟨hRefused, ?_⟩
     rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial
@@ -1153,6 +1104,12 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
         · have hji := lt_of_inResponse hresp
           exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, trc, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
             by rw [getElem?_snoc_lt (by omega)]; exact hj⟩)))
+      | refused =>
+        obtain ⟨j, x, m, hresp, hj, hact, hph⟩ := hsound
+        have hji := lt_of_inResponse hresp
+        exact ⟨j, x, m, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
+          by rw [getElem?_snoc_lt (by omega)]; exact hj, hact,
+          by rw [take_snoc_of_le (by omega)]; exact hph⟩
       | closing =>
         obtain ⟨j, tu, hresp, hj, hph, hq⟩ := hsound
         have hji := lt_of_inResponse hresp
@@ -1211,6 +1168,12 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
             exact Or.inr (Or.inr (Or.inr (Or.inl ⟨j, tu, hresp, by rw [getElem?_snoc_lt hji]; exact hj⟩)))
           · have hji := lt_of_inResponse hresp
             exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, trc, hresp, by rw [getElem?_snoc_lt hji]; exact hj⟩)))
+        | refused =>
+          obtain ⟨j, x, m, hresp, hj, hact, hph⟩ := hs
+          have hji := lt_of_inResponse hresp
+          exact ⟨j, x, m, hresp,
+            by rw [getElem?_snoc_lt hji]; exact hj, hact,
+            by rw [take_snoc_of_le (Nat.le_of_lt hji)]; exact hph⟩
         | closing =>
           obtain ⟨j, tu, hresp, hj, hph, hq⟩ := hs
           have hji := lt_of_inResponse hresp
@@ -1243,6 +1206,11 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
               by rw [take_snoc_of_le (Nat.le_of_lt hji)]; exact hexp⟩
       · have : (tr ++ [e]).length ≤ i := by simp; omega
         rw [List.getElem?_eq_none this] at hi; cases hi
+
+  · exact timestampOfferOk_snoc (fun x m h => (nwr_ne_sent he x m h).elim)
+      (fun x m h => (nwr_ne_received he x m h).elim) hTsOffer
+  · exact hChallenge.snoc_nonReceive (nwr_ne_received he)
+  · exact hIsn.snoc_nonSend (nwr_ne_sent he)
 
 #print axioms endpointTraceUntimed_snoc_nonWireReact
 

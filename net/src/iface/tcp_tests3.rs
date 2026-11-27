@@ -495,9 +495,9 @@ fn test_fast_retransmit_after_triple_duplicate_ack() {
     recv(&mut s, 1100, &[text(0, b"aaa"), text(12, b"eee")]);
     // A fourth duplicate inflates cwnd by one segment more, but RFC 5681
     // section 4.3 caps recovery to e.segments / 2 = 2 segments per RTT.
-    let cwnd_before = s.conn.congestion.cwnd;
+    let cwnd_before = s.conn.incarnation.congestion.cwnd;
     s.send(1102, &ack(0, 256));
-    assert_eq!(s.conn.congestion.cwnd, cwnd_before + 3);
+    assert_eq!(s.conn.incarnation.congestion.cwnd, cwnd_before + 3);
     recv_nothing(&mut s, 1110);
     s.send(1115, &ack(15, 256));
     recv(&mut s, 1116, &[text(15, b"FFF")]);
@@ -516,7 +516,7 @@ fn test_fast_retransmit_duplicate_detection_with_data() {
     recv(&mut s, 1000, &[text(0, b"abc")]);
     s.send(1000, &ack(0, 256));
     s.send(1000, &ack(0, 256));
-    assert_eq!(s.conn.congestion.duplicate_acks, 2);
+    assert_eq!(s.conn.incarnation.congestion.duplicate_acks, 2);
     s.send(1000, &data(0, b"xxxxxx"));
     recv(
         &mut s,
@@ -526,7 +526,7 @@ fn test_fast_retransmit_duplicate_detection_with_data() {
             ..ours(3, 6)
         }],
     );
-    assert_eq!(s.conn.congestion.duplicate_acks, 2);
+    assert_eq!(s.conn.incarnation.congestion.duplicate_acks, 2);
 }
 
 /// smoltcp's `test_fast_retransmit_duplicate_detection_with_window_update`:
@@ -538,9 +538,9 @@ fn test_fast_retransmit_duplicate_detection_with_window_update() {
     recv(&mut s, 1000, &[text(0, b"abc")]);
     s.send(1000, &ack(0, 256));
     s.send(1000, &ack(0, 256));
-    assert_eq!(s.conn.congestion.duplicate_acks, 2);
+    assert_eq!(s.conn.incarnation.congestion.duplicate_acks, 2);
     s.send(1000, &ack(0, 400));
-    assert_eq!(s.conn.congestion.duplicate_acks, 2);
+    assert_eq!(s.conn.incarnation.congestion.duplicate_acks, 2);
     // The next duplicate (window 400 again) is the third: fast retransmit.
     s.send(1000, &ack(0, 400));
     recv(&mut s, 1000, &[text(0, b"abc")]);
@@ -551,17 +551,17 @@ fn test_fast_retransmit_duplicate_detection() {
     let mut s = established_mss(6, 64, 64);
     // Nothing outstanding: not a duplicate (RFC 5681 section 2, (a)).
     s.send(0, &ack(0, 256));
-    assert_eq!(s.conn.congestion.duplicate_acks, 0);
+    assert_eq!(s.conn.incarnation.congestion.duplicate_acks, 0);
     s.send_slice(b"xxxxxxyyyyyywwwwwwzzzzzz").unwrap();
     for i in 0..4u64 {
         let _ = s.pull(1000 + 5 * i);
     }
     s.send(1050, &ack(0, 256));
     s.send(1055, &ack(0, 256));
-    assert_eq!(s.conn.congestion.duplicate_acks, 2);
+    assert_eq!(s.conn.incarnation.congestion.duplicate_acks, 2);
     // A new ACK ends the count.
     s.send(1060, &ack(18, 256));
-    assert_eq!(s.conn.congestion.duplicate_acks, 0);
+    assert_eq!(s.conn.incarnation.congestion.duplicate_acks, 0);
     s.send(1120, &ack(24, 256));
     assert_eq!(s.send_queue(), 0);
 }
@@ -577,7 +577,7 @@ fn test_fast_retransmit_dup_acks_counter() {
     for _ in 0..300 {
         s.send(0, &ack(0, 256));
     }
-    assert_eq!(s.conn.congestion.duplicate_acks, 300);
+    assert_eq!(s.conn.incarnation.congestion.duplicate_acks, 300);
 }
 
 #[test]
@@ -620,9 +620,9 @@ fn test_data_retransmit_ack_more_than_expected() {
     recv_nothing(&mut s, 50);
     recv(&mut s, 1000, &[text(0, b"aaaaaa")]);
     s.send(3000, &ack(6, 256));
-    assert_ne!(s.conn.timers.retransmit, FAR);
+    assert_ne!(s.conn.incarnation.timers.retransmit, FAR);
     s.send(3000, &ack(18, 256));
-    assert_eq!(s.conn.timers.retransmit, FAR);
+    assert_eq!(s.conn.incarnation.timers.retransmit, FAR);
     assert_eq!(s.send_queue(), 0);
     recv_nothing(&mut s, 5000);
 }
@@ -1032,7 +1032,7 @@ fn test_zero_window_probe_enter_on_win_update() {
     s.send_slice(b"abcdef123456!@#$%^").unwrap();
     s.send(0, &ack(0, 0));
     recv_nothing(&mut s, 0);
-    assert_ne!(s.conn.timers.persist, FAR);
+    assert_ne!(s.conn.incarnation.timers.persist, FAR);
 }
 
 #[test]
@@ -1040,10 +1040,10 @@ fn test_zero_window_probe_enter_on_send() {
     let mut s = socket_established();
     s.send(0, &ack(0, 0));
     recv_nothing(&mut s, 0);
-    assert_eq!(s.conn.timers.persist, FAR);
+    assert_eq!(s.conn.incarnation.timers.persist, FAR);
     s.send_slice(b"abcdef123456!@#$%^").unwrap();
     recv_nothing(&mut s, 0);
-    assert_ne!(s.conn.timers.persist, FAR);
+    assert_ne!(s.conn.incarnation.timers.persist, FAR);
 }
 
 #[test]
@@ -1052,7 +1052,7 @@ fn test_zero_window_probe_exit() {
     s.send_slice(b"abcdef123456!@#$%^").unwrap();
     s.send(0, &ack(0, 0));
     recv_nothing(&mut s, 0);
-    assert_ne!(s.conn.timers.persist, FAR);
+    assert_ne!(s.conn.incarnation.timers.persist, FAR);
     // A window of 6 is open, but six octets are below Eff.snd.MSS and half
     // the largest window: the same timer, now the SWS override timeout
     // (RFC 9293 section 3.8.6.2.1), lets them go.
@@ -1729,7 +1729,7 @@ fn test_nagle_works_with_reduced_payload_from_options() {
             ..ack(0, 256)
         },
     );
-    let off = s.conn.send_cold.ts_offset;
+    let off = s.conn.incarnation.send_cold.ts_offset;
     s.send_slice(b"abcdef").unwrap();
     recv(
         &mut s,
@@ -1843,7 +1843,7 @@ fn test_tsval_established_connection() {
             ..ack(0, 256)
         },
     );
-    let off = s.conn.send_cold.ts_offset;
+    let off = s.conn.incarnation.send_cold.ts_offset;
     s.send_slice(b"abcdef").unwrap();
     recv(
         &mut s,
@@ -2008,4 +2008,25 @@ fn test_recv_before_established_is_invalid_state() {
             "peek_slice in {state}"
         );
     }
+}
+
+#[test]
+fn socket_settings_report_the_effective_row_values() {
+    let mut receive = [0; 64];
+    let mut send = [0; 64];
+    let mut socket = crate::socket::tcp::Socket::new(
+        crate::socket::tcp::SocketBuffer::new(&mut receive[..]),
+        crate::socket::tcp::SocketBuffer::new(&mut send[..]),
+    );
+    socket.conn.set_user_timeout(250);
+    socket.conn.set_keep_alive(500);
+    socket.conn.settings.ack_delay_ms = 12;
+    assert!(socket.conn.set_hop_limit(Some(40)));
+    socket.conn.set_timestamps(true);
+
+    assert_eq!(socket.timeout(), Some(Duration::from_millis(250)));
+    assert_eq!(socket.keep_alive(), Some(Duration::from_millis(500)));
+    assert_eq!(socket.ack_delay(), Some(Duration::from_millis(12)));
+    assert_eq!(socket.hop_limit(), Some(40));
+    assert!(socket.timestamp_enabled());
 }

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_KeepAlive
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_SYN
@@ -40,33 +40,49 @@ def alive.Conn.idle_sent
   := do
   let i ← lift (plan.flags &&& arrive.FIN)
   let (ka, i1, i2) ←
-    if ((plan.seq < self.send.next) && (plan.text = 0#u64)) && (i = 0#u8)
+    if ((plan.seq < self.incarnation.send.next) && (plan.text = 0#u64)) && (i =
+      0#u8)
     then
       do
-      let i3 ← lift (core.num.U8.saturating_add self.probes_unanswered 1#u8)
+      let i3 ←
+        lift (core.num.U8.saturating_add self.incarnation.probes_unanswered
+          1#u8)
       ok (conn.KeepAlive.No, i3, now)
     else
-      ok (self.keep_alive_owed, self.probes_unanswered, self.keep_alive_from)
+      ok (self.incarnation.keep_alive_owed, self.incarnation.probes_unanswered,
+        self.incarnation.keep_alive_from)
   let i3 ← lift (arrive.SYN ||| arrive.FIN)
   let flags ← lift (plan.flags &&& i3)
-  if ((plan.text > 0#u64) || (flags != 0#u8)) && (self.send.max =
-    self.send.una)
+  if ((plan.text > 0#u64) || (flags != 0#u8)) && (self.incarnation.send.max =
+    self.incarnation.send.una)
   then
     ok
       {
         self
           with
-          keep_alive_owed := ka,
-          probes_unanswered := i1,
-          keep_alive_from := i2,
-          outstanding_since := now
+          incarnation :=
+            {
+              self.incarnation
+                with
+                keep_alive_owed := ka,
+                probes_unanswered := i1,
+                keep_alive_from := i2,
+                outstanding_since := now
+            }
       }
   else
     ok
       {
         self
           with
-          keep_alive_owed := ka, probes_unanswered := i1, keep_alive_from := i2
+          incarnation :=
+            {
+              self.incarnation
+                with
+                keep_alive_owed := ka,
+                probes_unanswered := i1,
+                keep_alive_from := i2
+            }
       }
 
 end fictionet_layer_tcp

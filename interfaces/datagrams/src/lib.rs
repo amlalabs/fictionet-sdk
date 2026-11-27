@@ -92,6 +92,12 @@ pub enum Specific {
     Own4([u8; 4]),
     /// None: the arrival interface has no address.
     Unknown,
+    /// None of the host's: a unicast the host took only because it is
+    /// acquiring its address, for the binding that acquires it alone (RFC
+    /// 2131 section 4.1: a server may unicast its DHCPOFFER and DHCPACK
+    /// "to the client's hardware address and 'yiaddr' address" before the
+    /// client holds that address). It never makes the address the host's.
+    Acquiring,
 }
 
 /// Octet `at` of `p`, zero past its end.
@@ -176,7 +182,7 @@ impl<P: AsRef<[u8]>> Datagram<P> {
         match self.specific {
             Specific::Destination => Some(self.destination()),
             Specific::Own4(a) => Some(Address::V4(a)),
-            Specific::Unknown => None,
+            Specific::Unknown | Specific::Acquiring => None,
         }
     }
 
@@ -231,12 +237,36 @@ impl<P: AsRef<[u8]>> Datagram<P> {
 }
 
 impl<'a> Datagram<&'a [u8]> {
+    /// Whether the packet header uses IPv6.
+    #[must_use]
+    pub const fn has_ipv6_header(self) -> bool {
+        octet(self.packet, 0) >> 4 == 6
+    }
+
+    /// The IPv4 source and destination in network byte order.
+    #[must_use]
+    pub const fn ipv4_endpoints(self) -> (u32, u32) {
+        (
+            u32::from_be_bytes(four(self.packet, 12)),
+            u32::from_be_bytes(four(self.packet, 16)),
+        )
+    }
+
+    /// The IPv6 source and destination in network byte order.
+    #[must_use]
+    pub const fn ipv6_endpoints(self) -> (u128, u128) {
+        (
+            u128::from_be_bytes(sixteen(self.packet, 8)),
+            u128::from_be_bytes(sixteen(self.packet, 24)),
+        )
+    }
+
     /// `source` and `destination`, read once in the packet: the addresses
     /// of the IP header.
     #[must_use]
     pub const fn addresses(self) -> (Address, Address) {
         let p = self.packet;
-        if octet(p, 0) >> 4 == 6 {
+        if self.has_ipv6_header() {
             (Address::V6(sixteen(p, 8)), Address::V6(sixteen(p, 24)))
         } else {
             (Address::V4(four(p, 12)), Address::V4(four(p, 16)))
@@ -766,7 +796,7 @@ impl<'a> Errored<&'a [u8]> {
         match self.specific {
             Specific::Destination => Some(self.destination()),
             Specific::Own4(a) => Some(Address::V4(a)),
-            Specific::Unknown => None,
+            Specific::Unknown | Specific::Acquiring => None,
         }
     }
 
@@ -857,14 +887,6 @@ pub struct PathNotice {
 pub enum Up<D, E> {
     /// A datagram or an ICMP error for a transport (`StackBoundary.Upward`).
     Upward(Upward<D, E>),
-    /// The Path MTU estimate of a path the protocol named uses changed (RFC
-    /// 1191 6.1, 6.3; RFC 8201 5.2).
-    PathMtu {
-        /// The protocol.
-        protocol: u8,
-        /// The path and its estimate.
-        notice: PathNotice,
-    },
     /// A path's estimate may be probed for a larger one (RFC 1191 6.5; RFC
     /// 8201 5.4).
     ProbeDue {
@@ -991,7 +1013,6 @@ impl<D, E> Routed for Up<D, E> {
     fn protocol(&self) -> u8 {
         match self {
             Self::Upward(u) => upward_protocol(u),
-            Self::PathMtu { protocol, .. } => *protocol,
             Self::ProbeDue { protocol, .. } => *protocol,
         }
     }

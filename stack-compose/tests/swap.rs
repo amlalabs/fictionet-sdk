@@ -71,6 +71,8 @@ impl UdpMemory for Datagrams {
     type Meta = Vec<Meta>;
     type Payload = Vec<u8>;
     type Rows = Vec<UdpRow<Vec<Meta>, Vec<u8>>>;
+    type Addresses = fictionet_layer_udp::Addresses;
+    const BOOTSTRAP: fictionet_layer_udp::Bootstrap = fictionet_layer_udp::Bootstrap::Acquiring;
 }
 
 const fn v4(last: u8) -> [u8; 4] {
@@ -128,7 +130,7 @@ fn tcp(last: u8) -> Tcp<Streams> {
         vec![Run::EMPTY; runs_for(TCP_BUF)],
         vec![Run::EMPTY; runs_for(TCP_BUF)],
     );
-    conn.ack_delay_ms = 0;
+    conn.settings.ack_delay_ms = 0;
     let config = TcpConfig {
         connections: 1,
         receive_bytes: TCP_BUF,
@@ -154,7 +156,10 @@ fn udp(last: u8, port: u16) -> Udp<Datagrams> {
         port: 0,
         deferred: false,
         address: None,
+        checked4: fictionet_layer_udp::SourceCheck::Unchecked,
+        checked6: fictionet_layer_udp::SourceCheck::Unchecked,
         remote: None,
+        bootstrap: fictionet_layer_udp::Bootstrap::Off,
         rx: UdpQueue::new(vec![Meta::EMPTY; UDP_META], vec![0; UDP_BYTES]),
         tx: UdpQueue::new(vec![Meta::EMPTY; UDP_META], vec![0; UDP_BYTES]),
     };
@@ -168,8 +173,15 @@ fn udp(last: u8, port: u16) -> Udp<Datagrams> {
         size4_max: MTU - fictionet_layer_ip::HEADER4,
         ..UdpHostConfig::ZERO
     };
-    let mut udp: Udp<Datagrams> =
-        Udp::new(&config, &host, UdpArenas { rows: vec![row] }).expect("udp arenas");
+    let mut udp: Udp<Datagrams> = Udp::new(
+        &config,
+        &host,
+        UdpArenas {
+            rows: vec![row],
+            addresses: fictionet_layer_udp::Addresses::NONE,
+        },
+    )
+    .expect("udp arenas");
     assert!(matches!(
         udp.rows[0].bind(&BindRequest {
             address: None,
@@ -257,10 +269,10 @@ where
 // ------------------------------------------------------------ the exchanges
 
 fn read_all(conn: &mut Conn<Vec<u8>, Vec<Run>>) -> Vec<u8> {
-    let n = conn.recv.buffer.len;
+    let n = conn.recv_buffer.len;
     let mut out = vec![0; n];
     if n > 0 {
-        conn.recv.buffer.read_at(0, &mut out);
+        conn.recv_buffer.read_at(0, &mut out);
         conn.consume(n);
     }
     out
@@ -290,8 +302,8 @@ fn tcp_exchange<A, B>(
         .open_active(ends, world.now)
         .expect("open");
     world.settle();
-    assert_eq!(row_a(&mut world.a).state, TcpState::Established);
-    assert_eq!(row_b(&mut world.b).state, TcpState::Established);
+    assert_eq!(row_a(&mut world.a).incarnation.state, TcpState::Established);
+    assert_eq!(row_b(&mut world.b).incarnation.state, TcpState::Established);
 
     let ask = b"GET / over a swapped stack";
     assert_eq!(row_a(&mut world.a).send(ask).expect("send"), ask.len());
@@ -310,8 +322,8 @@ fn tcp_exchange<A, B>(
     world.settle();
     let _ = row_b(&mut world.b).close();
     world.settle();
-    assert_eq!(row_b(&mut world.b).state, TcpState::Closed);
-    assert_eq!(row_a(&mut world.a).state, TcpState::TimeWait);
+    assert_eq!(row_b(&mut world.b).incarnation.state, TcpState::Closed);
+    assert_eq!(row_a(&mut world.a).incarnation.state, TcpState::TimeWait);
 }
 
 const fn outbound(source_port: u16) -> Entry {
@@ -320,6 +332,7 @@ const fn outbound(source_port: u16) -> Entry {
         tos: 0,
         hop_limit: None,
         dont_fragment: false,
+        source: fictionet_layer_udp::SourceCheck::Unchecked,
     }
 }
 

@@ -6,9 +6,10 @@ public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetInterfacePackets.Groups.LinkCast
+public import FictionetProtoIp.Groups.ip_protocol_TCP
 public import FictionetProtoIp.Groups.ipv4_Header
 public import FictionetLayerIp.Groups.Cidr4
-public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v4_ICMP
 public import FictionetLayerIp.Groups.v4_Cast4
 public import FictionetLayerIp.Groups.v4_specific
@@ -78,32 +79,69 @@ def v4.quoted
           if raw_header < i4
           then ok raw_header
           else ok (Slice.len quote)
-        let s ←
-          core.slice.index.Slice.index
-            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
-            { «end» := h.total_len }
-        let i5 ← lift (UScalar.cast .U32 h.header_len)
-        let i6 ← i + header
-        let i7 ← lift (UScalar.cast .U32 i6)
-        let i8 ← lift (UScalar.cast .U32 h.total_len)
-        let b ←
-          match arrived.cast with
-          | v4.Cast4.Ours => ok true
-          | v4.Cast4.Broadcast => ok false
-          | v4.Cast4.Multicast => ok false
-          | v4.Cast4.Not => ok false
-        let s1 ← v4.specific memoryMemoryInst host b
-        ok (some (fictionet_interface_datagrams.Up.Upward
-          (fictionet_interface_datagrams.Upward.Error protocol
-          {
-            packet := s,
-            start := i5,
-            upper := i7,
-            «end» := i8,
-            protocol,
-            hop_limit := h.ttl,
-            fragment_header := false,
-            specific := s1
-          })))
+        if protocol = fictionet_proto_ip.ip.protocol.TCP
+        then
+          let i5 := Slice.len quote
+          let i6 ← i5 - header
+          if i6 < 8#usize
+          then ok none
+          else
+            let s ←
+              core.slice.index.Slice.index
+                (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
+                { «end» := h.total_len }
+            let i7 ← lift (UScalar.cast .U32 h.header_len)
+            let i8 ← i + header
+            let i9 ← lift (UScalar.cast .U32 i8)
+            let i10 ← lift (UScalar.cast .U32 h.total_len)
+            let b ←
+              match arrived.cast with
+              | v4.Cast4.Ours => ok true
+              | v4.Cast4.Broadcast => ok false
+              | v4.Cast4.Multicast => ok false
+              | v4.Cast4.Not => ok false
+              | v4.Cast4.Acquiring => ok false
+            let s1 ← v4.specific memoryMemoryInst host b
+            ok (some (fictionet_interface_datagrams.Up.Upward
+              (fictionet_interface_datagrams.Upward.Error protocol
+              {
+                packet := s,
+                start := i7,
+                upper := i9,
+                «end» := i10,
+                protocol,
+                hop_limit := h.ttl,
+                fragment_header := false,
+                specific := s1
+              })))
+        else
+          let s ←
+            core.slice.index.Slice.index
+              (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
+              { «end» := h.total_len }
+          let i5 ← lift (UScalar.cast .U32 h.header_len)
+          let i6 ← i + header
+          let i7 ← lift (UScalar.cast .U32 i6)
+          let i8 ← lift (UScalar.cast .U32 h.total_len)
+          let b ←
+            match arrived.cast with
+            | v4.Cast4.Ours => ok true
+            | v4.Cast4.Broadcast => ok false
+            | v4.Cast4.Multicast => ok false
+            | v4.Cast4.Not => ok false
+            | v4.Cast4.Acquiring => ok false
+          let s1 ← v4.specific memoryMemoryInst host b
+          ok (some (fictionet_interface_datagrams.Up.Upward
+            (fictionet_interface_datagrams.Upward.Error protocol
+            {
+              packet := s,
+              start := i5,
+              upper := i7,
+              «end» := i8,
+              protocol,
+              hop_limit := h.ttl,
+              fragment_header := false,
+              specific := s1
+            })))
 
 end fictionet_layer_ip

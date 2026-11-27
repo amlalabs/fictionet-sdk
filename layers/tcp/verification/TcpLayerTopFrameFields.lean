@@ -122,9 +122,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
       | .user _ (.openPassive la) => la = boundToAddr row.bound
       | .user _ .status => True
       | .user _ (.receive []) => True
-      | .user _ (.setNagle _) | .user _ (.setCubic _) | .user _ (.setR2 _)
-      | .user _ (.setUserTimeout _) | .user _ (.setKeepAlive _ _)
-      | .user _ (.setReports _) | .user _ (.setDiffserv _) | .user _ (.setTtl _) => True
+      | .user _ c => c.isSetting = true
       | .refused _ (.openActive ..) _ => False
       | .refused _ _ _ => True
       | _ => False) ∧
@@ -133,7 +131,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
   | .syn_sent_syns => row.state = .SynSent →
     ∀ s ∈ TcpProtoSpec.ourSyns inc.proto,
       s.wsValues = [row.agreed.receive_shift.val] ∧
-      (!s.tsValues.isEmpty) = row.offer_timestamps ∧
+      (!s.tsValues.isEmpty) = TcpLayerUser.connSynTimestampOffer row ∧
       s.isEcnSetup = (match row.ecn.enabled with | .On => true | .Off => false) ∧
       s.isNonEcnSetup = (match row.ecn.enabled with | .Off => true | .On => false)
   | .syn_recv_passive => row.state = .SynReceived →
@@ -155,9 +153,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
       | .user _ (.openPassive la) => la = boundToAddr row.bound
       | .user _ .status => True
       | .user _ (.receive []) => True
-      | .user _ (.setNagle _) | .user _ (.setCubic _) | .user _ (.setR2 _)
-      | .user _ (.setUserTimeout _) | .user _ (.setKeepAlive _ _)
-      | .user _ (.setReports _) | .user _ (.setDiffserv _) | .user _ (.setTtl _) => True
+      | .user _ c => c.isSetting = true
       | .refused _ (.openActive ..) _ => False
       | .refused _ _ _ => True
       | _ => False) ∧
@@ -219,7 +215,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
         TcpProtoSpec.remainingWindow (UInt32.ofNat row.recv.next.val) sa = some w →
         w.1 = UInt32.ofNat row.recv.next.val ∧ w.2 ≤ row.recv.edge.val - row.recv.next.val) ∧
       (∀ y ∈ rs.queued,
-        ∃ r ∈ TcpLayerSackInv.boardOf (lwE.view row.recv.early.rows) row.recv.early.len,
+        ∃ r ∈ TcpLayerSackInv.boardOf (lwE.view row.early.rows) row.early.len,
           ∃ p, r.1 ≤ p ∧ p < r.2 ∧ y = UInt32.ofNat p)
   | .rx_ack_window_sync => HasFourTuple row.state →
     (if row.has_rx_ack_window then some (UInt16.ofNat row.last_rx_ack_window.val) else none) =
@@ -268,10 +264,9 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     nagleOn tcpEndpointConfig (entries inc.log) =
       (match row.nagle with | .On => true | .Off => false) ∧
     cubicOn (entries inc.log) =
-      (match row.cc.algorithm with | .Cubic => true | .Reno => false) ∧
+      (match row.settings.algorithm with | .Cubic => true | .Reno => false) ∧
     r2AboveR1 tcpEndpointConfig.r1 (r2Now tcpEndpointConfig (entries inc.log)) =
-      (if row.retrans.r2_ms = seq.FAR then none else some (.elapsed row.retrans.r2_ms.val)) ∧
-    row.retrans.r1_ms.val = 3000 ∧
+      (if row.settings.r2_ms = seq.FAR then none else some (.timeoutsAndElapsed 4 row.settings.r2_ms.val)) ∧
     userTimeoutNow (entries inc.log) =
       (if row.user_timeout_ms = seq.FAR then none else some row.user_timeout_ms.val) ∧
     (keepAliveNow tcpEndpointConfig (entries inc.log)).1 =
@@ -279,7 +274,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     (row.keep_alive_ms ≠ seq.FAR →
       (keepAliveNow tcpEndpointConfig (entries inc.log)).2 = row.keep_alive_ms.val) ∧
     reportsOn tcpEndpointConfig (entries inc.log) =
-      (match row.reports.enabled with | .On => true | .Off => false) ∧
+      (match row.settings.reports with | .On => true | .Off => false) ∧
     diffservNow tcpEndpointConfig (entries inc.log) = row.tos.val / 4 ∧
     ttlNow tcpEndpointConfig (entries inc.log) =
       (match row.hop_limit with | none => tcpEndpointConfig.ttl | some v => v.val) ∧
@@ -309,8 +304,8 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
       row.congestion.recover.val + 1 ≤ row.send.max.val ∧
       row.send_cold.ep_seg_budget.val ≤ max (ep.segments / 2) 1 ∧
       row.send_cold.ep_seg_sent.val ≤ row.send_cold.ep_seg_budget.val ∧
-      row.send.una.val ≤ row.send_cold.ep_round_end.val ∧
-      row.send_cold.ep_round_end.val ≤ row.send.max.val ∧
+      (row.send_cold.ep_seg_sent.val > 0 → row.send_cold.ep_first_seq.val < row.send.max.val) ∧
+      (row.send_cold.ep_seg_sent.val > 0 → row.send_cold.ep_last_seq.val < row.send.max.val) ∧
       ∀ i s n, i < (entries inc.log).length →
         (entries inc.log)[i]? = some (.sent s n) →
         streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true →
@@ -325,8 +320,11 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
                decide (0 < z.seg.segLen) &&
                (lossEpisode inc.agreed ((entries inc.log).take k)).1.isSome
            | _ => false)).length) ≤ row.send_cold.ep_seg_sent.val) ∧
-    (rtoRecoveryPoint inc.agreed (entries inc.log) ≠ none →
-      row.send.una.val ≤ row.congestion.recover.val + 1) ∧
+    ((rtoRecoveryPoint inc.agreed (entries inc.log) ≠ none →
+        row.send.una.val ≤ row.congestion.recover.val + 1) ∧
+      (∀ rp, rtoRecoveryPoint inc.agreed (entries inc.log) = some rp →
+        rp = UInt32.ofNat (row.congestion.recover.val + 1) ∧
+        row.congestion.recover.val + 1 ≤ row.send.max.val)) ∧
     (row.has_rx_ack_window = true ↔
       ((rxs inc.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).isEmpty = false) ∧
     (∀ r, ((rxs inc.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).getLast? = some r →
@@ -365,7 +363,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
     TcpProtoSpec.fixedHeaderLen + 12 ≤ n
   | .syn_unacked_no_text => HasFourTuple row.state → row.send.una = row.send.iss →
-    row.state = .FinWait1 → row.send.buffer.len = 0#usize
+    row.state = .FinWait1 → row.send_buffer.len = 0#usize
   | .syn_ack_peer_sync => HasFourTuple row.state →
     (row.state = .SynReceived ∨ row.state = .FinWait1) →
     row.send.una = row.send.iss →
@@ -397,7 +395,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     (row.ack_owed = true →
       0 < (ackAllowance inc.agreed inc.proto).1 ∨
       owedReplies inc.agreed inc.proto ≠ [] ∨
-      (let room := ((lwB.view row.recv.buffer.storage).length - row.recv.buffer.len.val)
+      (let room := ((lwB.view row.recv_buffer.storage).length - row.recv_buffer.len.val)
        let offered := row.recv.edge.val - row.recv.next.val
        let newWnd := (min (room >>> row.agreed.receive_shift.val) 65535) <<< row.agreed.receive_shift.val
        offered < newWnd))
@@ -460,13 +458,13 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
             | _ => False))
   | .sent_before => HasFourTuple row.state →
     ∀ y : Nat, textStart row ≤ y →
-      y < min (textStart row + row.send.buffer.len.val) (row.send.una.val + 2147483648) →
+      y < min (textStart row + row.send_buffer.len.val) (row.send.una.val + 2147483648) →
       TcpProtoSpec.sentBefore inc.agreed inc.proto (UInt32.ofNat y) =
         decide (y < row.send.max.val)
   | .written_eq => HasFourTuple row.state →
     TcpProtoSpec.written (entries inc.log) =
       TcpProtoSpec.sentNew inc.agreed (entries inc.log) +
-        (textStart row + row.send.buffer.len.val - max row.send.max.val (textStart row))
+        (textStart row + row.send_buffer.len.val - max row.send.max.val (textStart row))
   | .send_buf_bytes => HasFourTuple row.state →
     let s := sendStream (entries inc.log)
     let finAcked : Nat :=
@@ -474,29 +472,29 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
       | .Sent at' => if at'.val < row.send.una.val then 1 else 0
       | _ => 0
     let off := textStart row - (row.send.iss.val + 1) - finAcked
-    s.length = off + row.send.buffer.len.val ∧
-    ∀ k, k < row.send.buffer.len.val →
-      s[off + k]? = some (ringByteAt lwB row.send.buffer k)
+    s.length = off + row.send_buffer.len.val ∧
+    ∀ k, k < row.send_buffer.len.val →
+      s[off + k]? = some (ringByteAt lwB row.send_buffer k)
   | .recv_buf_bytes => HasFourTuple row.state → row.state ≠ .SynSent →
     let delivered := (receivedStream (entries inc.log)).length
-    rcvdData inc.agreed inc.proto = delivered + row.recv.buffer.len.val ∧
+    rcvdData inc.agreed inc.proto = delivered + row.recv_buffer.len.val ∧
     row.recv.next.val - (if row.recv.fin then 1 else 0) =
       row.recv.irs.val + 1 + rcvdData inc.agreed inc.proto ∧
     (row.recv_cold.urgent_signaled = true → row.recv.fin = false →
       row.recv_cold.consumed.val = row.recv.irs.val + 1 + delivered) ∧
-    ∀ k, k < row.recv.buffer.len.val →
-      let b := ringByteAt lwB row.recv.buffer k
+    ∀ k, k < row.recv_buffer.len.val →
+      let b := ringByteAt lwB row.recv_buffer k
       (peerOctets inc.agreed inc.proto)[delivered + k]? = some (some b) ∧
       (delivered + k, b) ∈ acceptedBytes inc.agreed inc.proto
   | .recv_early_bytes => HasFourTuple row.state → row.state ≠ .SynSent →
-    ∀ r ∈ TcpLayerSackInv.boardOf (lwE.view row.recv.early.rows) row.recv.early.len,
+    ∀ r ∈ TcpLayerSackInv.boardOf (lwE.view row.early.rows) row.early.len,
       ∀ p, r.1 ≤ p → p < r.2 →
-        let k := row.recv.buffer.len.val + (p - row.recv.next.val)
-        let b := ringByteAt lwB row.recv.buffer k
+        let k := row.recv_buffer.len.val + (p - row.recv.next.val)
+        let b := ringByteAt lwB row.recv_buffer k
         (recvOctets inc.agreed inc.proto).held.lookup (UInt32.ofNat p) = some b ∧
         (p - (row.recv.irs.val + 1), b) ∈ acceptedBytes inc.agreed inc.proto
   | .early_above_next => HasFourTuple row.state →
-    ∀ r ∈ TcpLayerSackInv.boardOf (lwE.view row.recv.early.rows) row.recv.early.len,
+    ∀ r ∈ TcpLayerSackInv.boardOf (lwE.view row.early.rows) row.early.len,
       row.recv.next.val < r.1
   | .rx_urgent_floor => HasFourTuple row.state → row.state ≠ .SynSent → row.recv.fin = false →
     row.recv.irs.val + 1 ≤ row.recv.urgent.val ∧

@@ -36,25 +36,11 @@ impl<M: Memory> Link<M> {
         let Some(envelope) = ndwire::envelope(p) else {
             return false;
         };
-        // While the queue of frames owed is full, the message is not read:
-        // the link owes an output and has no room for an answer, and the
-        // message is lost as one lost on the wire.
-        if self.owed_len == self.owed.as_ref().len() {
-            self.prune_owed(now);
-        }
-        if self.owed_len == self.owed.as_ref().len() {
-            return true;
-        }
-        // A test that ended by `now` has its verdict before the message is
-        // read (RFC 4862 section 5.4).
+        // A test that ended by this time has its verdict before the message
+        // is read. Advertisements must still be read with a full output
+        // queue: resolving a neighbor makes queued frames ready to send.
         if now >= self.due {
             self.timers(now);
-            if self.owed_len == self.owed.as_ref().len() {
-                self.prune_owed(now);
-            }
-            if self.owed_len == self.owed.as_ref().len() {
-                return true;
-            }
         }
         if !self.nd.listens(envelope.destination)
             | (envelope.source == 1)
@@ -143,10 +129,11 @@ impl<M: Memory> Link<M> {
         } else if let Some(link) = self.nd.resolved(reply.destination) {
             to = link;
         } else {
-            self.resolve6(now, reply.destination);
-            if self.unresolved_owed_count() + 1 >= self.owed.as_ref().len() {
-                self.drop_oldest_unresolved();
+            self.drop_oldest_unresolved(reply.destination);
+            if self.owed_len == self.owed.as_ref().len() {
+                return;
             }
+            self.resolve6(now, reply.destination);
             target_link = TargetLink::Resolve;
         }
         let option = if reply.tlla.is_some() {
@@ -410,8 +397,8 @@ impl<M: Memory> Link<M> {
             self.remove_router(address);
         }
         if matches!(actions.queued, nd::Queued::Unreachable) {
-            let _ = self.owe_up(crate::OwedUp::Unreachable(address));
-            self.drop_owed_na_to(address);
+            self.fail_resolution6(now, address);
+            return;
         }
         let mut at = self.nd.place(address);
         let Some(en) = after else {
@@ -433,7 +420,7 @@ impl<M: Memory> Link<M> {
         if fresh & (before.address != 0) {
             self.note_ns_evicted(before.ns_spaced_from);
         }
-        let moved = fresh | !same_reach(before.entry.reach, en.reach);
+        let moved = fresh | before.failed | !same_reach(before.entry.reach, en.reach);
         let unheld = self.nd.ns_unheld;
         let ns_spaced_from = if fresh { unheld } else { before.ns_spaced_from };
         let want_ns = if !matches!(actions.solicit, Solicit::Nothing) {
@@ -449,6 +436,7 @@ impl<M: Memory> Link<M> {
             since: before.since,
             deadline: before.deadline,
             sent: before.sent,
+            failed: false,
             want_ns,
             ns_spaced_from,
         };
@@ -466,6 +454,21 @@ impl<M: Memory> Link<M> {
             };
         }
         self.finish_apply6(now, at, place);
+    }
+
+    fn fail_resolution6(&mut self, now: u64, address: u128) {
+        if !self.owe_up(crate::OwedUp::Unreachable(address)) {
+            return;
+        }
+        self.drop_owed_na_to(address);
+        let at = self.nd.place(address);
+        if at < self.nd.cache_len() {
+            let deadline = active_at(now.saturating_add(crate::UNREACHABLE_MS));
+            let failed = &mut self.nd.cache.as_mut()[at];
+            failed.failed = true;
+            failed.deadline = deadline;
+            self.schedule(deadline);
+        }
     }
 
     /// Commits `place` into `self.nd.cache[at]`, schedules its timers, and
@@ -798,49 +801,22 @@ impl<M: Memory> Link<M> {
         }
     }
 
-    /// How many queued frames are unicast Neighbor Advertisements awaiting
-    /// Neighbor Cache resolution.
-    #[must_use]
-    fn unresolved_owed_count(&self) -> usize {
-        let places = self.owed.as_ref();
-        let size = places.len();
-        let mut count = 0;
-        let mut k = 0;
-        while k < self.owed_len {
-            let idx = crate::ring_at(self.owed_start, k, size);
-            let item = places[idx];
-            let is_res = match item {
-                Owed::Nd(out) => {
-                    let tl = out.target_link;
-                    matches!(tl, TargetLink::Resolve)
-                }
-                Owed::Arp(_) => false,
-            };
-            if is_res {
-                count += 1;
-            }
-            k += 1;
-        }
-        count
-    }
-
-    /// Drops the oldest queued unicast Neighbor Advertisement awaiting
-    /// Neighbor Cache resolution (RFC 4861 section 7.2.2: "When a queue
-    /// overflows, the new arrival SHOULD replace the oldest entry").
-    fn drop_oldest_unresolved(&mut self) {
+    /// Keeps one pending advertisement per resolving neighbor. A new
+    /// advertisement for that neighbor replaces its oldest pending one.
+    fn drop_oldest_unresolved(&mut self, destination: u128) {
         let size = self.owed.as_ref().len();
         let mut k = 0;
         while k < self.owed_len {
             let idx = crate::ring_at(self.owed_start, k, size);
             let item = self.owed.as_ref()[idx];
-            let is_res = match item {
+            let pending = match item {
                 Owed::Nd(out) => {
-                    let tl = out.target_link;
-                    matches!(tl, TargetLink::Resolve)
+                    let target_link = out.target_link;
+                    (out.destination == destination) & matches!(target_link, TargetLink::Resolve)
                 }
                 Owed::Arp(_) => false,
             };
-            if is_res {
+            if pending {
                 let _ = self.pop_owed(k);
                 return;
             }
@@ -964,6 +940,10 @@ impl<M: Memory> Link<M> {
 
     /// The timer of the neighbour `n` ran out (RFC 4861 section 7.3.3).
     fn neighbour_timer(&mut self, now: u64, n: Neighbour6) {
+        if n.failed {
+            self.apply6(now, n.address, None, nd::NO_ACTIONS, Confirmed::No);
+            return;
+        }
         let (event, duration) = match n.entry.reach {
             Reach::Reachable => (Event::ReachableTimeout, self.nd.reachable_ms),
             Reach::Delay => (Event::DelayTimeout, DELAY_FIRST_PROBE_TIME_MS),
@@ -1028,34 +1008,19 @@ impl<M: Memory> Link<M> {
         while j < self.owed_len {
             let idx = crate::ring_at(self.owed_start, j, size);
             let item = self.owed.as_ref()[idx];
-            match item {
-                Owed::Arp(_) => {
-                    j += 1;
-                }
-                Owed::Nd(mut out) => {
-                    if out.destination == ALL_NODES {
-                        j += 1;
-                    } else if let Some(link) = self.nd.resolved(out.destination) {
+            if let Owed::Nd(mut out) = item {
+                let destination = out.destination;
+                if destination != ALL_NODES {
+                    if let Some(link) = self.nd.resolved(destination) {
                         out.to = link;
                         out.target_link = TargetLink::Known;
-                        self.owed.as_mut()[idx] = Owed::Nd(out);
-                        j += 1;
                     } else {
-                        let tl = out.target_link;
-                        if matches!(tl, TargetLink::Resolve) {
-                            j += 1;
-                        } else {
-                            out.target_link = TargetLink::Resolve;
-                            self.owed.as_mut()[idx] = Owed::Nd(out);
-                            if self.unresolved_owed_count() >= size {
-                                self.drop_oldest_unresolved();
-                            } else {
-                                j += 1;
-                            }
-                        }
+                        out.target_link = TargetLink::Resolve;
                     }
+                    self.owed.as_mut()[idx] = Owed::Nd(out);
                 }
             }
+            j += 1;
         }
     }
 

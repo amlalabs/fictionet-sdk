@@ -15,7 +15,7 @@ public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.icmp_Icmp_on_path4
 public import FictionetLayerIp.Groups.mask4
-public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_tick
 public import FictionetLayerIp.Groups.Host_set_now
 public import FictionetLayerIp.Groups.Host_is_direct4_loop
@@ -28,6 +28,7 @@ public import FictionetLayerIp.Groups.v4_broadcast_of
 public import FictionetLayerIp.Groups.reasm_Reassembly_recount_loop
 public import FictionetLayerIp.Groups.reasm_same_key
 public import FictionetLayerIp.Groups.v4_taken
+public import FictionetLayerIp.Groups.v4_fragmentation_needed_loop
 public import FictionetLayerIp.Groups.v4_Arrived
 public import FictionetLayerIp.Groups.v4_datagram
 public import FictionetLayerIp.Groups.reasm_ecn_of
@@ -271,6 +272,7 @@ def v4.reassembled
                 | v4.Cast4.Broadcast => ok false
                 | v4.Cast4.Multicast => ok false
                 | v4.Cast4.Not => ok true
+                | v4.Cast4.Acquiring => ok false
               if b2
               then ok ip.host
               else
@@ -290,6 +292,7 @@ def v4.reassembled
                     | v4.Cast4.Broadcast => ok false
                     | v4.Cast4.Multicast => ok false
                     | v4.Cast4.Not => ok false
+                    | v4.Cast4.Acquiring => ok false
                   if ((kind = 8#u8) && (i4 = 0#u8)) && b3
                   then
                     let i5 ← Slice.index_usize message 4#usize
@@ -309,7 +312,25 @@ def v4.reassembled
                     then
                       v4.handle_redirect memoryMemoryInst ip.host h1.source
                         message
-                    else ok ip.host
+                    else
+                      if kind = 3#u8
+                      then
+                        if i4 = 4#u8
+                        then
+                          let b4 ←
+                            match cast with
+                            | v4.Cast4.Ours => ok true
+                            | v4.Cast4.Broadcast => ok false
+                            | v4.Cast4.Multicast => ok false
+                            | v4.Cast4.Not => ok false
+                            | v4.Cast4.Acquiring => ok false
+                          if b4
+                          then
+                            v4.fragmentation_needed memoryMemoryInst 
+                              ip.host h1.destination message
+                          else ok ip.host
+                        else ok ip.host
+                      else ok ip.host
                 else ok ip.host
             else ok ip.host
         let r1 ← reasm.Reassembly.free memoryMemoryInst r «at»
@@ -541,6 +562,7 @@ def v4.icmp
           | v4.Cast4.Broadcast => ok false
           | v4.Cast4.Multicast => ok false
           | v4.Cast4.Not => ok false
+          | v4.Cast4.Acquiring => ok false
         if (code = 0#u8) && b
         then
           if host.icmp.len > 0#usize
@@ -628,10 +650,32 @@ def v4.icmp
           if ((kind != 3#u8) && (kind != 11#u8)) && (kind != 12#u8)
           then ok (fictionet_core.layer.Arrival.Done, host2)
           else
-            let o1 ← v4.quoted memoryMemoryInst host2 h arrived d
+            let (host3, arrived1) ←
+              if kind = 3#u8
+              then
+                if code = 4#u8
+                then
+                  do
+                  let (c, b) ←
+                    match arrived.cast with
+                    | v4.Cast4.Ours => ok (v4.Cast4.Ours, true)
+                    | v4.Cast4.Broadcast => ok (v4.Cast4.Broadcast, false)
+                    | v4.Cast4.Multicast => ok (v4.Cast4.Multicast, false)
+                    | v4.Cast4.Not => ok (v4.Cast4.Not, false)
+                    | v4.Cast4.Acquiring => ok (v4.Cast4.Acquiring, false)
+                  let h1 ←
+                    if b
+                    then
+                      v4.fragmentation_needed memoryMemoryInst host2
+                        h.destination message
+                    else ok host2
+                  ok (h1, { arrived with cast := c })
+                else ok (host2, arrived)
+              else ok (host2, arrived)
+            let o1 ← v4.quoted memoryMemoryInst host3 h arrived1 d
             match o1 with
-            | none => ok (fictionet_core.layer.Arrival.Done, host2)
-            | some e => ok (fictionet_core.layer.Arrival.Up e, host2)
+            | none => ok (fictionet_core.layer.Arrival.Done, host3)
+            | some e => ok (fictionet_core.layer.Arrival.Up e, host3)
 
 /-- [fictionet_layer_ip::v4::deliver]:
     Source: 'layers/ip/src/v4.rs' -/

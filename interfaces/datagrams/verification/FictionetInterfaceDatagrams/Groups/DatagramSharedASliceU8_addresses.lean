@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.Specific
-public import FictionetInterfaceDatagrams.Groups.octet
 public import FictionetInterfaceDatagrams.Groups.four
 public import FictionetInterfaceDatagrams.Groups.sixteen_loop
+public import FictionetInterfaceDatagrams.Groups.DatagramSharedASliceU8_has_ipv6_header
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,9 +30,8 @@ def DatagramSharedASliceU8.addresses
   (self : Datagram (Slice Std.U8)) :
   Result (fictionet_core.addresses.Address × fictionet_core.addresses.Address)
   := do
-  let i ← octet self.packet 0#usize
-  let i1 ← i >>> 4#i32
-  if i1 = 6#u8
+  let b ← DatagramSharedASliceU8.has_ipv6_header self
+  if b
   then
     let a ← sixteen self.packet 8#usize
     let a1 ← sixteen self.packet 24#usize

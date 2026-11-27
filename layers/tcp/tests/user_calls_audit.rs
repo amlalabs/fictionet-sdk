@@ -1,6 +1,5 @@
-//! User calls and per-connection settings against rfc/tcp: settings made in
-//! SYN-RECEIVED across return to LISTEN (U1), R2 > R1 delivery report (U3),
-//! and unified RECEIVE refusal across call paths (U4).
+//! User calls and per-connection settings across return to LISTEN,
+//! retransmission timeout limits, and RECEIVE refusal.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Address;
@@ -124,7 +123,7 @@ fn setting_made_in_syn_received_persists_across_return_to_listen() {
     let mut out = vec![0u8; 1600];
     let (n, net) = a.pull(&mut out, 1).expect("A's SYN");
     let _ = b.take(&net, &out[..n], Syns::Taken, 1);
-    assert_eq!(b.rows[0].state, State::SynReceived);
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
 
     assert_eq!(
         call(
@@ -144,14 +143,14 @@ fn setting_made_in_syn_received_persists_across_return_to_listen() {
     let _ = stranger.take(&net, &out[..n], Syns::Taken, 3);
     let (n, net) = stranger.pull(&mut out, 3).expect("the stranger's RST");
     let _ = b.take(&net, &out[..n], Syns::Taken, 3);
-    assert_eq!(b.rows[0].state, State::Listen);
+    assert_eq!(b.rows[0].incarnation.state, State::Listen);
 
     let mut c = make_host(1, 3);
     c.connect(0, ends_ab(10001), 4).expect("connect");
     settle(&mut c, &mut b, 4);
-    assert_eq!(b.rows[0].state, State::Established);
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
     assert_eq!(b.rows[0].generation, nb.generation);
-    assert_eq!(b.rows[0].nagle, Nagle::Off);
+    assert_eq!(b.rows[0].settings.nagle, Nagle::Off);
 
     assert_eq!(
         call(
@@ -187,11 +186,11 @@ fn setting_made_in_syn_received_persists_across_return_to_listen() {
     );
 }
 
-/// U3: RFC 9293 3.8.3 (c)/(e): R2 is kept strictly greater than R1, and the R1
-/// excessive-retransmission report fires before R2 closes the connection even
-/// when the application asks for R2 <= R1.
+/// R2 is greater than R1 (RFC 9293 section 3.8.3 (c)): an R2 time shorter
+/// than R1 closes only once the time has passed and R1 plus one timeouts
+/// have occurred, so the negative advice and the report owed at R1 come first.
 #[test]
-fn r2_set_below_r1_still_delivers_excessive_retransmission_report() {
+fn r2_set_below_r1_closes_after_r1_plus_one_timeouts() {
     let mut a = make_host(1, 1);
     let mut b = make_host(1, 2);
     let _ = listen(&mut b, 0);
@@ -210,7 +209,7 @@ fn r2_set_below_r1_still_delivers_excessive_retransmission_report() {
         panic!("active OPEN refused");
     };
     settle(&mut a, &mut b, 0);
-    assert_eq!(a.rows[0].state, State::Established);
+    assert_eq!(a.rows[0].incarnation.state, State::Established);
     assert_eq!(
         call(
             &mut a,
@@ -223,10 +222,7 @@ fn r2_set_below_r1_still_delivers_excessive_retransmission_report() {
         ),
         TcpHostAnswer::Taken
     );
-    assert!(
-        a.rows[0].retrans.r2_ms > a.rows[0].retrans.r1_ms,
-        "R2 must remain strictly greater than R1"
-    );
+    assert_eq!(a.rows[0].settings.r2_ms, 2000, "R2 is the value set");
     assert_eq!(
         call(
             &mut a,
@@ -241,22 +237,50 @@ fn r2_set_below_r1_still_delivers_excessive_retransmission_report() {
     );
     let mut out = vec![0u8; 1600];
     let mut reports = Vec::new();
+    let mut sends = 0;
     let mut t = 0;
-    while t <= 600_000 && a.rows[0].state != State::Closed {
+    let mut closed_at = None;
+    let mut advice = Vec::new();
+    while t <= 600_000 && closed_at.is_none() {
         a.tick(t);
-        while a.pull(&mut out, t).is_some() {}
+        while a.take_negative_advice().is_some() {
+            advice.push((t, sends));
+        }
+        while a.pull(&mut out, t).is_some() {
+            sends += 1;
+        }
         while let Pulled::Up(Notice::Report(r)) = a.pull_report() {
             reports.push(r.report);
+        }
+        if a.rows[0].incarnation.state == State::Closed {
+            closed_at = Some(t);
         }
         t += 10;
     }
     while let Pulled::Up(Notice::Report(r)) = a.pull_report() {
         reports.push(r.report);
     }
-    assert_eq!(a.rows[0].state, State::Closed);
-    assert!(
-        reports.contains(&TcpReport::ExcessiveRetransmission),
-        "closed by R2 at t={t} with reports {reports:?} and no excessive-retransmission report"
+    let closed_at = closed_at.expect("R2 closes the connection");
+    assert_eq!(
+        closed_at, 15_000,
+        "close on the fourth timeout, the first after R1, once R2 time has elapsed"
+    );
+    assert_eq!(
+        sends, 4,
+        "original data and three retransmissions preceded the final timeout"
+    );
+    assert_eq!(
+        a.rows[0].incarnation.retrans.retransmissions,
+        fictionet_layer_tcp::R1_RETRANSMISSIONS + 1
+    );
+    assert_eq!(
+        advice.first(),
+        Some(&(7_000, 3)),
+        "negative advice at R1, before the third retransmission"
+    );
+    assert_eq!(
+        reports,
+        [TcpReport::ExcessiveRetransmission, TcpReport::Aborted]
     );
 }
 
@@ -275,7 +299,7 @@ fn return_to_listen_without_a_setting_keeps_nagle_on() {
     let _ = stranger.take(&net, &out[..n], Syns::Taken, 3);
     let (n, net) = stranger.pull(&mut out, 3).expect("the stranger's RST");
     let _ = b.take(&net, &out[..n], Syns::Taken, 3);
-    assert_eq!(b.rows[0].state, State::Listen);
+    assert_eq!(b.rows[0].incarnation.state, State::Listen);
     let mut c = make_host(1, 3);
     c.connect(0, ends_ab(10001), 4).expect("connect");
     settle(&mut c, &mut b, 4);
@@ -312,10 +336,10 @@ fn receive_after_the_connection_ended_is_refused_on_every_call_path() {
     assert_eq!(b.rows[0].send(&[3; 10]).unwrap(), 10);
     b.rows[0].close().unwrap();
     settle(&mut a, &mut b, 1);
-    assert_eq!(a.rows[0].state, State::CloseWait);
+    assert_eq!(a.rows[0].incarnation.state, State::CloseWait);
     a.rows[0].close().unwrap();
     settle(&mut a, &mut b, 2);
-    assert_eq!(a.rows[0].state, State::Closed);
+    assert_eq!(a.rows[0].incarnation.state, State::Closed);
     let got = a.call(3, &na, &Call::<SendParams>::Receive { count: 10 });
     assert!(
         !matches!(got, Called::Taken),
@@ -360,7 +384,7 @@ fn ttl_set_in_syn_received_persists_across_return_to_listen() {
     let _ = stranger.take(&net, &out[..n], Syns::Taken, 3);
     let (n, net) = stranger.pull(&mut out, 3).expect("the stranger's RST");
     let _ = b.take(&net, &out[..n], Syns::Taken, 3);
-    assert_eq!(b.rows[0].state, State::Listen);
+    assert_eq!(b.rows[0].incarnation.state, State::Listen);
     let mut c = make_host(1, 3);
     c.connect(0, ends_ab(10001), 4).expect("connect");
     let (n, net) = c.pull(&mut out, 4).expect("C's SYN");
@@ -370,5 +394,96 @@ fn ttl_set_in_syn_received_persists_across_return_to_listen() {
         hdr.requested.hop_limit,
         Some(10),
         "hop limit set on listener name persists across listen_again"
+    );
+}
+
+/// RFC 1122 4.2.3.5: R1 is counted per stall. A processed zero-window ACK of
+/// SND.UNA restarts the stall (with no zero-window probe running), so a later
+/// R1 crossing in the new stall is reported again.
+#[test]
+fn zero_window_ack_restarts_the_stall_and_r1_is_reported_again() {
+    use fictionet_proto_tcp::segment::{self, Outgoing, Summary};
+    let mut a = make_host(1, 1);
+    let mut b = make_host(1, 2);
+    let _ = listen(&mut b, 0);
+    let TcpHostAnswer::Named(na) = call(
+        &mut a,
+        0,
+        TcpHostCall::OpenActive {
+            row: 0,
+            local_address: Address::v4(A_IP),
+            local_port: 10000,
+            remote_address: Address::v4(B_IP),
+            remote_port: 80,
+        },
+        &[],
+    ) else {
+        panic!("active OPEN refused");
+    };
+    settle(&mut a, &mut b, 0);
+    assert_eq!(a.rows[0].incarnation.state, State::Established);
+    assert_eq!(
+        call(
+            &mut a,
+            0,
+            TcpHostCall::Send {
+                name: na,
+                urgent: false,
+            },
+            &[7; 100],
+        ),
+        TcpHostAnswer::Taken
+    );
+    let mut out = vec![0u8; 1600];
+    // Every segment A sends is lost until A reports R1, then once more.
+    let mut stall = |a: &mut Host, from: u64| {
+        let mut t = from;
+        while t <= from + 60_000 {
+            a.tick(t);
+            while a.pull(&mut out, t).is_some() {}
+            while let Pulled::Up(Notice::Report(r)) = a.pull_report() {
+                if r.report == TcpReport::ExcessiveRetransmission {
+                    return Some(t);
+                }
+            }
+            t += 10;
+        }
+        None
+    };
+    let first = stall(&mut a, 0).expect("R1 reported in the first stall");
+    assert_eq!(a.rows[0].incarnation.state, State::Established);
+    // B acknowledges nothing new and closes its window, then opens it.
+    let b_to_a = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let ack = |window: u16| {
+        let seg = Outgoing {
+            source_port: 80,
+            destination_port: 10000,
+            sequence: fictionet_layer_tcp::wire(b.rows[0].incarnation.send.next),
+            acknowledgment: fictionet_layer_tcp::wire(b.rows[0].incarnation.recv.next),
+            flags: 0x10,
+            window,
+            urgent: 0,
+            options: Summary::absent(),
+        };
+        let header = segment::encode(&b_to_a, &seg, &[]).expect("fits");
+        header.bytes[..header.len as usize].to_vec()
+    };
+    let at = first + 10;
+    let _ = a.take(&b_to_a, &ack(0), Syns::Taken, at);
+    assert_eq!(a.rows[0].incarnation.send.window, 0);
+    assert_eq!(
+        a.rows[0].incarnation.retrans.probe_since,
+        fictionet_layer_tcp::FAR,
+        "the peer closed its window before the first probe"
+    );
+    assert_eq!(a.rows[0].incarnation.retrans.retransmissions, 0);
+    let _ = a.take(&b_to_a, &ack(65535), Syns::Taken, at);
+    assert_eq!(a.rows[0].incarnation.state, State::Established);
+    assert!(
+        stall(&mut a, at).is_some(),
+        "the new stall reached R1 again and was not reported"
     );
 }

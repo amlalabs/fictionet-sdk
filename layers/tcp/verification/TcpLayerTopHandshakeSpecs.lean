@@ -144,7 +144,7 @@ theorem matches_peer_spec {B E : Type} (row : conn.Conn B E)
       (m = Match.Connection ↔ MatchesPeerConn row net sp dp) ∧
       (m = Match.Listener ↔ MatchesPeerListen row net dp) := by
   unfold matches_peer
-  cases hst : row.state with
+  cases hst : row.incarnation.state with
   | Closed =>
     refine ⟨Match.No, by simp [matches_peer_early], ?_, ?_⟩
     · simp [MatchesPeerConn, HasFourTuple, hst]
@@ -152,8 +152,8 @@ theorem matches_peer_spec {B E : Type} (row : conn.Conn B E)
   | Listen =>
     obtain ⟨b1, hb1, hb1_iff⟩ := bound_to_peer_spec row.bound net
     simp only [bind_ok, ↓reduceIte, matches_peer_early, hb1]
-    by_cases hcond : ((row.ends.local_port = dp) && b1) = true
-    · have hcond' : row.ends.local_port = dp ∧ b1 = true := by
+    by_cases hcond : ((row.incarnation.ends.local_port = dp) && b1) = true
+    · have hcond' : row.incarnation.ends.local_port = dp ∧ b1 = true := by
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
         exact hcond
       refine ⟨Match.Listener, by simp [hcond], ?_, ?_⟩
@@ -168,17 +168,17 @@ theorem matches_peer_spec {B E : Type} (row : conn.Conn B E)
         simp [hp, hb1_iff.mpr hbd]
   | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
     simp only [bind_ok, ↓reduceIte, matches_peer_early, Bool.false_eq_true]
-    by_cases hp : ((row.ends.local_port != dp) || (row.ends.remote_port != sp)) = true
-    · have hp' : row.ends.local_port ≠ dp ∨ row.ends.remote_port ≠ sp := by
+    by_cases hp : ((row.incarnation.ends.local_port != dp) || (row.incarnation.ends.remote_port != sp)) = true
+    · have hp' : row.incarnation.ends.local_port ≠ dp ∨ row.incarnation.ends.remote_port ≠ sp := by
         simpa [Bool.or_eq_true, bne_iff_ne] using hp
       refine ⟨Match.No, by simp [hp], ?_, ?_⟩
       · simp only [reduceCtorEq, false_iff, MatchesPeerConn, HasFourTuple, hst, true_and]
         rintro ⟨h1, h2, -⟩; rcases hp' with h | h <;> exact h (by assumption)
       · simp [MatchesPeerListen, hst]
-    · have hp' : row.ends.local_port = dp ∧ row.ends.remote_port = sp := by
+    · have hp' : row.incarnation.ends.local_port = dp ∧ row.incarnation.ends.remote_port = sp := by
         simp only [Bool.or_eq_true, bne_iff_ne, not_or, not_not] at hp
         exact hp
-      cases hrn : row.ends.network with
+      cases hrn : row.incarnation.ends.network with
       | V4 l r =>
         cases net with
         | V4 p u =>
@@ -394,22 +394,22 @@ theorem find_for_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 private theorem matches_row_conn_spec {B E : Type} (row : conn.Conn B E) (ends : conn.Ends) :
     ∃ m, matches_row row ends = ok m ∧
-      (m = Match.Connection ↔ HasFourTuple row.state ∧ row.ends = ends) := by
+      (m = Match.Connection ↔ HasFourTuple row.incarnation.state ∧ row.incarnation.ends = ends) := by
   unfold matches_row
-  cases hst : row.state with
+  cases hst : row.incarnation.state with
   | Closed =>
     exact ⟨Match.No, by simp, by simp [HasFourTuple, hst]⟩
   | Listen =>
     obtain ⟨b1, hb1⟩ : ∃ b1, bound_to row.bound ends.network = ok b1 := by
       unfold bound_to
       cases row.bound <;> cases ends.network <;> exact ⟨_, rfl⟩
-    cases hcond : (decide (row.ends.local_port = ends.local_port) && b1) with
+    cases hcond : (decide (row.incarnation.ends.local_port = ends.local_port) && b1) with
     | true =>
       exact ⟨Match.Listener, by simp only [hb1, bind_ok, hcond, ↓reduceIte]; rfl, by simp [HasFourTuple, hst]⟩
     | false =>
       exact ⟨Match.No, by simp only [hb1, bind_ok, hcond, Bool.false_eq_true, ↓reduceIte]; rfl, by simp [HasFourTuple, hst]⟩
   | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
-    obtain ⟨b, hb, hb_iff⟩ := same_ends_spec row.ends ends
+    obtain ⟨b, hb, hb_iff⟩ := same_ends_spec row.incarnation.ends ends
     cases b with
     | true =>
       exact ⟨Match.Connection, by simp [hb], by simp [HasFourTuple, hst, hb_iff.mp rfl]⟩
@@ -514,11 +514,11 @@ private theorem connect_conflicts_loop_spec {M Bf Rn Rw Ow : Type}
     (hfuel : count.val - i.val ≤ fuel)
     (hprev : ∀ j : Usize, j.val < i.val → j ≠ skip → ∀ r,
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok (some r) →
-      ¬ (HasFourTuple r.state ∧ r.ends = ends)) :
+      ¬ (HasFourTuple r.incarnation.state ∧ r.incarnation.ends = ends)) :
     ∃ b, Tcp.connect_conflicts_loop mem t skip ends count i = ok b ∧
       (b = true ↔ ∃ j : Usize, j.val < count.val ∧ j ≠ skip ∧
         ∃ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j = ok (some r) ∧
-          HasFourTuple r.state ∧ r.ends = ends) := by
+          HasFourTuple r.incarnation.state ∧ r.incarnation.ends = ends) := by
   induction fuel generalizing i with
   | zero =>
     unfold Tcp.connect_conflicts_loop
@@ -552,8 +552,8 @@ private theorem connect_conflicts_loop_spec {M Bf Rn Rw Ow : Type}
             subst hjeq; rw [ho] at hr; cases ok_inj hr
         | some row =>
           dsimp only
-          obtain ⟨b1, hb1, hb1_iff⟩ := same_ends_spec row.ends ends
-          cases hst : row.state with
+          obtain ⟨b1, hb1, hb1_iff⟩ := same_ends_spec row.incarnation.ends ends
+          cases hst : row.incarnation.state with
           | Closed | Listen =>
             simp only [bind_ok, hb1, Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hi1]
             apply ih i1 (by omega)
@@ -616,16 +616,16 @@ theorem connect_conflicts_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
 private theorem row_listen_conflicts_spec {B E : Type} (row : conn.Conn B E)
     (port : U16) (bound : conn.Bound) :
     ∃ b, row_listen_conflicts row port bound = ok b ∧
-      (b = true ↔ row.state = .Listen ∧ row.ends.local_port = port ∧
+      (b = true ↔ row.incarnation.state = .Listen ∧ row.incarnation.ends.local_port = port ∧
         bounds_overlap row.bound bound = ok true) := by
   unfold row_listen_conflicts
-  by_cases hp : (row.ends.local_port != port) = true
+  by_cases hp : (row.incarnation.ends.local_port != port) = true
   · simp only [hp, ↓reduceIte]
-    have hp' : row.ends.local_port ≠ port := by simpa [bne_iff_ne] using hp
+    have hp' : row.incarnation.ends.local_port ≠ port := by simpa [bne_iff_ne] using hp
     exact ⟨false, rfl, by simp [hp']⟩
   · simp only [hp, ↓reduceIte]
-    have hp' : row.ends.local_port = port := UScalar.eq_of_val_eq (by simpa [bne_iff_ne] using hp)
-    cases hst : row.state with
+    have hp' : row.incarnation.ends.local_port = port := UScalar.eq_of_val_eq (by simpa [bne_iff_ne] using hp)
+    cases hst : row.incarnation.state with
     | Listen =>
       have hov : ∃ b, bounds_overlap row.bound bound = ok b := by
         unfold bounds_overlap
@@ -1009,11 +1009,11 @@ theorem host_status_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     (s : Tcp M Bf Rn Rw Ow) (nm : fictionet_interface_streams.tcp.TcpName) :
     ∃ ans, Tcp.host_status mem s nm = ok ans ∧
       ((∃ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) ∧
-          row.generation = nm.generation ∧ row.state ≠ .Closed ∧
-          ∃ st, tcp_state_of row.state = ok (some st) ∧ ans = .Status st) ∨
+          row.generation = nm.generation ∧ row.incarnation.state ≠ .Closed ∧
+          ∃ st, tcp_state_of row.incarnation.state = ok (some st) ∧ ans = .Status st) ∨
        ((mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok none ∨
           ∃ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) ∧
-            (row.generation ≠ nm.generation ∨ row.state = .Closed)) ∧
+            (row.generation ≠ nm.generation ∨ row.incarnation.state = .Closed)) ∧
         ans = .Refused .ConnectionDoesNotExist)) := by
   unfold Tcp.host_status
   obtain ⟨o, _, ho, -⟩ := hRows.1 s.rows nm.row
@@ -1027,7 +1027,7 @@ theorem host_status_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         Or.inr ⟨Or.inr ⟨row, ho, Or.inl hne'⟩, rfl⟩⟩
     · have heq : row.generation = nm.generation :=
         UScalar.eq_of_val_eq (by simpa [bne_iff_ne] using hne)
-      cases hst : row.state with
+      cases hst : row.incarnation.state with
       | Closed =>
         exact ⟨.Refused .ConnectionDoesNotExist, by rw [ho, bind_ok]; simp [hne, tcp_state_of, hst],
           Or.inr ⟨Or.inr ⟨row, ho, Or.inr hst⟩, rfl⟩⟩
@@ -1145,9 +1145,69 @@ theorem rowMatchesInc_of_toHostLog_eq {Bf Rn : Type}
     syn_recv_listen_carried := fun h1 h2 h3 => by
       rw [heq]; exact h.syn_recv_listen_carried h1 h2 h3 }
 
+/-- Check unmatched ICMP events in a prefix and in its appended suffix. -/
+theorem unmatchedIcmpOk_append_iff {pre post : List (CallsEv Msg)}
+    {receiveBytes : Usize} {key : Std.Array U8 32#usize} :
+    UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (pre ++ post) ↔
+      UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig pre ∧
+      ∀ i t e, post[i]? = some (.unmatchedIcmp t e) → e.protocol = 6 →
+        ∀ pair, icmpQuotedPair e = some pair →
+          ∀ cs, HostReads (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig
+            (toHostLog (pre ++ post.take i)) cs →
+            pair ∉ (held cs (toHostLog (pre ++ post.take i))).tcbs := by
+  constructor
+  · intro all
+    refine ⟨?_, ?_⟩
+    · intro i t e event protocol pair quote cs reads
+      have before := (List.getElem?_eq_some_iff.mp event).1
+      have actual : (pre ++ post)[i]? = some (.unmatchedIcmp t e) := by
+        rwa [List.getElem?_append_left before]
+      have beforeEvent : (pre ++ post).take i = pre.take i :=
+        List.take_append_of_le_length (Nat.le_of_lt before)
+      have unmatched := all i t e actual protocol pair quote cs (by rwa [beforeEvent])
+      rwa [beforeEvent] at unmatched
+    · intro i t e event protocol pair quote cs reads
+      have actual : (pre ++ post)[pre.length + i]? = some (.unmatchedIcmp t e) := by
+        rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]
+        exact event
+      have beforeEvent : (pre ++ post).take (pre.length + i) = pre ++ post.take i := by
+        rw [List.take_append, List.take_of_length_le (by omega), Nat.add_sub_cancel_left]
+      have unmatched := all (pre.length + i) t e actual protocol pair quote cs (by rwa [beforeEvent])
+      rwa [beforeEvent] at unmatched
+  · rintro ⟨before, after⟩ i t e event protocol pair quote cs reads
+    by_cases early : i < pre.length
+    · rw [List.getElem?_append_left early] at event
+      rw [List.take_append_of_le_length (Nat.le_of_lt early)] at reads ⊢
+      exact before i t e event protocol pair quote cs reads
+    · rw [List.getElem?_append_right (by omega)] at event
+      have beforeEvent : (pre ++ post).take i = pre ++ post.take (i - pre.length) := by
+        rw [List.take_append, List.take_of_length_le (by omega)]
+      rw [beforeEvent] at reads ⊢
+      exact after _ t e event protocol pair quote cs reads
+
+/-- Inserting a call event that contributes no host event preserves the
+quoted-pair checks for older and later ICMP events. -/
+theorem unmatchedIcmpOk_insert_empty_host {pre post : List (CallsEv Msg)}
+    {receiveBytes : Usize} {key : Std.Array U8 32#usize} (ev : CallsEv Msg)
+    (empty : toHostLog [ev] = []) :
+    UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig
+        ((pre ++ [ev]) ++ post) ↔
+      UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (pre ++ post) ∧
+      UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (pre ++ [ev]) := by
+  have same (i : Nat) :
+      toHostLog ((pre ++ [ev]) ++ post.take i) = toHostLog (pre ++ post.take i) := by
+    simp only [toHostLog_append, empty, List.append_nil]
+  rw [unmatchedIcmpOk_append_iff, unmatchedIcmpOk_append_iff (pre := pre) (post := post)]
+  simp only [same]
+  constructor
+  · rintro ⟨beforeEvent, later⟩
+    exact ⟨⟨(unmatchedIcmpOk_append_iff.mp beforeEvent).1, later⟩, beforeEvent⟩
+  · rintro ⟨⟨_, later⟩, beforeEvent⟩
+    exact ⟨beforeEvent, later⟩
+
 /-- Step `Kept`, `TcpTopRel`, `At`, and `OnTime` across any single event `ev`
 timed at `r.clock l now` that leaves `toHostLog`, `owedState`, and `pendingReports`
-unchanged (e.g., `unmatchedPath`, `unmatchedIcmp`, `hostRefused`, `localSetting`),
+unchanged. The appended ICMP demultiplexing condition is explicit,
 while advancing `s.clock` to `eff` (`eff.val = max s.clock.val now.val`). -/
 theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -1160,6 +1220,8 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
     (howed : ∀ st, HostCalls.owedStep st ev = some st)
     (hrep : ∀ prs, HostCalls.reportsStep prs ev = some prs)
     (hne_def : ∀ td nm, ev ≠ .deferred td nm)
+    (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0
+      tcpEndpointConfig (l ++ [ev]))
     (hbelow : ev.below = tookBelow tcpReading h xs)
     (habove : ev.above = tookAbove tcpReading h xs)
     (hup : List.Forall₂ tcpReading.up (ups xs) ev.up)
@@ -1250,17 +1312,21 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
         rw [hpr] at hf3
         simp only [Option.bind_some, List.singleton_append, pendingReportsFrom, hrep prs] at hf3
         exact hf3
-    · unfold NonDecreasing at hf4 ⊢
-      rw [List.pairwise_append] at hf4
-      rw [List.pairwise_append]
-      exact ⟨hRel.clock_inv.non_decreasing, hf4.2.1,
-        fun a ha b hb ta tb hta htb => hf4.2.2 a (List.mem_append_left _ ha) b hb ta tb hta htb⟩
+    · obtain ⟨times, unmatched, throttle⟩ := hf4
+      refine ⟨?_, (unmatchedIcmpOk_insert_empty_host ev hthl).mp unmatched |>.1, ?_⟩
+      · unfold NonDecreasing at times ⊢
+        rw [List.pairwise_append] at times
+        rw [List.pairwise_append]
+        exact ⟨hRel.clock_inv.non_decreasing, times.2.1,
+          fun a ha b hb ta tb hta htb => times.2.2 a (List.mem_append_left _ ha) b hb ta tb hta htb⟩
+      · simpa only [HostChallengeThrottleOk, hth_eq] using throttle
   have hall' : r.Allowed (l ++ [ev]) := by
-    obtain ⟨ha1, ha2, ha3, -⟩ := hRel.kept.allowed
-    refine ⟨?_, ?_, ?_, hnd'⟩
+    obtain ⟨ha1, ha2, ha3, _, _, throttle⟩ := hRel.kept.allowed
+    refine ⟨?_, ?_, ?_, hnd', icmp, ?_⟩
     · rwa [htohl_eq]
     · rwa [howed_eq]
     · rwa [hrep_eq]
+    · simpa only [HostChallengeThrottleOk, htohl_eq] using throttle
   have hkept' : Kept r tcpReading (l ++ [ev]) (h ++ xs) := by
     have kb : l.flatMap CallsEv.below = tookBelow tcpReading [] h := hRel.kept.below
     have ka : l.flatMap CallsEv.above = tookAbove tcpReading [] h := hRel.kept.above
@@ -1324,7 +1390,6 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
           live_no_reset := hrows.live_no_reset
           live_no_close_report := hrows.live_no_close_report
           est_fin_none := hrows.est_fin_none
-          echo_negotiated := hrows.echo_negotiated
           rx_shift_eq := hrows.rx_shift_eq
           retrans_limits_wf := hrows.retrans_limits_wf
           syn_una_iss_sync := hrows.syn_una_iss_sync
@@ -1451,14 +1516,17 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
         simp only [Option.bind_some] at hf3 ⊢
         rw [List.singleton_append, pendingReportsFrom, hrep prs]
         exact hf3
-    · unfold NonDecreasing at hf4 ⊢
-      rw [List.pairwise_append] at hf4
-      rw [List.pairwise_append]
-      refine ⟨hnd', hf4.2.1, fun a ha b hb ta tb hta htb => ?_⟩
-      rcases List.mem_append.mp ha with ha' | ha'
-      · exact hf4.2.2 a ha' b hb ta tb hta htb
-      · rw [List.mem_singleton] at ha'; subst ha'
-        rw [htime] at hta; cases hta
-        exact hfrom b hb tb htb
+    · obtain ⟨times, unmatched, throttle⟩ := hf4
+      refine ⟨?_, (unmatchedIcmpOk_insert_empty_host ev hthl).mpr ⟨unmatched, icmp⟩, ?_⟩
+      · unfold NonDecreasing at times ⊢
+        rw [List.pairwise_append] at times
+        rw [List.pairwise_append]
+        refine ⟨hnd', times.2.1, fun a ha b hb ta tb hta htb => ?_⟩
+        rcases List.mem_append.mp ha with ha' | ha'
+        · exact times.2.2 a ha' b hb ta tb hta htb
+        · rw [List.mem_singleton] at ha'; subst ha'
+          rw [htime] at hta; cases hta
+          exact hfrom b hb tb htb
+      · simpa only [HostChallengeThrottleOk, hth_eq] using throttle
 
 end TcpLayerTopHandshakeSpecs

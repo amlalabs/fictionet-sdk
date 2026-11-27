@@ -60,6 +60,10 @@ pub mod flag {
     pub const PSH: u8 = 0x08;
     /// ACK.
     pub const ACK: u8 = 0x10;
+    /// ECN-Echo (RFC 3168 section 6.1).
+    pub const ECE: u8 = 0x40;
+    /// Congestion Window Reduced (RFC 3168 section 6.1).
+    pub const CWR: u8 = 0x80;
 }
 
 impl Tcp {
@@ -410,6 +414,8 @@ fn tcp_summary(out: &mut String, t: &Tcp) {
         (flag::FIN, 'F'),
         (flag::RST, 'R'),
         (flag::PSH, 'P'),
+        (flag::ECE, 'E'),
+        (flag::CWR, 'W'),
     ];
     let mut flags: String = names
         .iter()
@@ -568,6 +574,17 @@ pub fn build_tcp4(
     frame.extend_from_slice(&ip);
     frame.extend_from_slice(&tcp);
     frame
+}
+
+/// Marks an IPv4 frame from [`build_tcp4`] Congestion Experienced: the
+/// ECN field of the IP header is set to 11 (RFC 3168 section 5), and the
+/// header checksum written again.
+pub fn mark_ce(frame: &mut [u8]) {
+    let ip = &mut frame[14..34];
+    ip[1] |= 0b11;
+    ip[10..12].copy_from_slice(&[0, 0]);
+    let check = !(sum(0, ip) as u16);
+    ip[10..12].copy_from_slice(&check.to_be_bytes());
 }
 
 /// An ARP reply from (`mac`, `ip`) to (`to_mac`, `to_ip`).

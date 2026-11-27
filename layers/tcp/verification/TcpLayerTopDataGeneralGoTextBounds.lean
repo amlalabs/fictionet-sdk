@@ -1,4 +1,5 @@
 import TcpLayerTopDataGeneralGoTextSpec
+import TcpLayerTopDataProcText
 
 /-! # The receive bounds of the row the text stage leaves (`TcpLayerTopDataGeneralGoTextBounds`)
 
@@ -34,20 +35,20 @@ theorem text_open_bounds {B E : Type}
     {c c6 : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
     (hpost : ArriveTextOpenPost lwB lwE c c6 sg bytes)
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv.buffer.storage).length - c.recv.buffer.len.val) :
-    RingWf lwB c6.recv.buffer ∧
-    (lwB.view c6.recv.buffer.storage).length = (lwB.view c.recv.buffer.storage).length ∧
-    (lwE.view c6.recv.early.rows).length = (lwE.view c.recv.early.rows).length ∧
-    RunsInv lwE c6.recv.early c6.recv.next.val
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val) :
+    RingWf lwB c6.recv_buffer ∧
+    (lwB.view c6.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+    (lwE.view c6.early.rows).length = (lwE.view c.early.rows).length ∧
+    RunsInv lwE c6.early c6.recv.next.val
       (min c6.recv.edge.val
         (c6.recv.next.val +
-          ((lwB.view c6.recv.buffer.storage).length - c6.recv.buffer.len.val))) ∧
+          ((lwB.view c6.recv_buffer.storage).length - c6.recv_buffer.len.val))) ∧
     c.recv.next.val ≤ c6.recv.next.val ∧ c6.recv.next.val ≤ c6.recv.edge.val ∧
     c6.recv.edge = c.recv.edge ∧ c6.recv.irs = c.recv.irs ∧ c6.recv.fin = c.recv.fin ∧
     c6.agreed = c.agreed ∧ c6.state = c.state ∧
     c6.recv.edge.val - c6.recv.next.val ≤
-      (lwB.view c6.recv.buffer.storage).length - c6.recv.buffer.len.val ∧
-    ¬ inBoard (boardOf (lwE.view c6.recv.early.rows) c6.recv.early.len) c6.recv.next.val ∧
+      (lwB.view c6.recv_buffer.storage).length - c6.recv_buffer.len.val ∧
+    ¬ inBoard (boardOf (lwE.view c6.early.rows) c6.early.len) c6.recv.next.val ∧
     (c6.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
     (c.ack_owed = true → c6.ack_owed = true) := by
   dsimp only [ArriveTextOpenPost] at hpost
@@ -57,10 +58,10 @@ theorem text_open_bounds {B E : Type}
     -, hstop, hb1sub, -, -, -⟩ := htake
   have hedge6 : c6.recv.edge = c.recv.edge := by rw [heq]
   have hroom6 : c6.recv.edge.val - c6.recv.next.val ≤
-      (lwB.view c6.recv.buffer.storage).length - c6.recv.buffer.len.val := by
+      (lwB.view c6.recv_buffer.storage).length - c6.recv_buffer.len.val := by
     rw [hedge6, hstor]; exact room_arith hroom hn_ge hn_le hlen'
   have hmin : min c6.recv.edge.val
-      (c6.recv.next.val + ((lwB.view c6.recv.buffer.storage).length - c6.recv.buffer.len.val)) =
+      (c6.recv.next.val + ((lwB.view c6.recv_buffer.storage).length - c6.recv_buffer.len.val)) =
       c6.recv.edge.val := Nat.min_eq_left (by omega)
   refine ⟨hwf', hstor, hrows, ?_, hn_ge, by rw [hedge6]; exact hn_le, hedge6, by rw [heq],
     by rw [heq], by rw [heq], by rw [heq], hroom6, ?_, ?_, hack⟩

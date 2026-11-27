@@ -247,6 +247,41 @@ theorem kept_step {E B U W D Bl Ab Rq Ur Rd Rf Q A N : Type}
     rw [downs_append, Rfc.madeDown, List.flatMap_append]
     exact forall2_append hk.down hdown
 
+private theorem unmatchedIcmpOk_insert_refusal {receiveBytes : Usize}
+    {key : Std.Array U8 32#usize} {l ext : List (CallsEv Msg)}
+    (t : Nat) (ask : Above) (why : CallError)
+    (h : UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (l ++ ext)) :
+    UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig
+      (l ++ [.hostRefused t ask why] ++ ext) := by
+  intro i ti e he hp pair hpair cs hreads
+  by_cases hleft : i < l.length
+  · rw [List.getElem?_append_left (by simp; omega), List.getElem?_append_left hleft] at he
+    rw [List.take_append_of_le_length (by simp; omega),
+      List.take_append_of_le_length (Nat.le_of_lt hleft)] at hreads ⊢
+    have hkept := h i ti e (by rwa [List.getElem?_append_left hleft]) hp pair hpair cs
+      (by rwa [List.take_append_of_le_length (Nat.le_of_lt hleft)])
+    rwa [List.take_append_of_le_length (Nat.le_of_lt hleft)] at hkept
+  · by_cases hself : i = l.length
+    · subst i
+      rw [List.getElem?_append_left (by simp), List.getElem?_append_right (Nat.le_refl _),
+        Nat.sub_self] at he
+      cases he
+    · have hright : (l ++ [CallsEv.hostRefused t ask why]).length ≤ i := by simp; omega
+      have he' : (l ++ ext)[i - 1]? = some (.unmatchedIcmp ti e) := by
+        rw [List.getElem?_append_right (by omega)]
+        rw [List.getElem?_append_right hright] at he
+        simp only [List.length_append, List.length_singleton] at he
+        rwa [show i - 1 - l.length = i - (l.length + 1) by omega]
+      have htakes : toHostLog ((l ++ [CallsEv.hostRefused t ask why] ++ ext).take i) =
+          toHostLog ((l ++ ext).take (i - 1)) := by
+        rw [List.take_append, List.take_of_length_le hright,
+          List.take_append, List.take_of_length_le (show l.length ≤ i - 1 by omega)]
+        simp only [List.length_append, List.length_singleton, toHostLog_append, toHostLog,
+          List.nil_append, List.append_nil]
+        rw [show i - (l.length + 1) = i - 1 - l.length by omega]
+      rw [htakes] at hreads ⊢
+      exact h _ ti e he' hp pair hpair cs hreads
+
 theorem kept_snoc_hostRefused {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (hk : Kept (tcpHostForm receiveBytes key) tcpReading l h)
@@ -262,16 +297,22 @@ theorem kept_snoc_hostRefused {receiveBytes : Usize} {key : Std.Array U8 32#usiz
   intro t ev
   obtain ⟨c, hc⟩ := hask_call
   have hnd : NonDecreasing (l ++ [ev]) :=
-    nonDecreasing_snoc hk.allowed.2.2.2 (fun e he te ht => time_le_clock_of_mem now he ht) (fun _ ht => by cases ht; rfl)
+    nonDecreasing_snoc hk.allowed.2.2.2.1 (fun e he te ht => time_le_clock_of_mem now he ht) (fun _ ht => by cases ht; rfl)
   obtain ⟨st0, hst0⟩ := hk.allowed.2.1
   obtain ⟨prs0, hprs0⟩ := hk.allowed.2.2.1
   have hallowed : (tcpHostForm receiveBytes key).Allowed (l ++ [ev]) := by
-    refine ⟨?_, ⟨st0, owedState_snoc_hostRefused t _ why hst0⟩,
-      ⟨prs0, pendingReports_snoc_hostRefused t _ why hprs0⟩, hnd⟩
     have hto : toHostLog (l ++ [ev]) = toHostLog l := by
       rw [toHostLog_append]; simp [ev, toHostLog]
-    rw [hto]
-    exact hk.allowed.1
+    refine ⟨?_, ⟨st0, owedState_snoc_hostRefused t _ why hst0⟩,
+      ⟨prs0, pendingReports_snoc_hostRefused t _ why hprs0⟩, hnd, ?_, ?_⟩
+    · show (HostForm.form Msg _ key 0 tcpEndpointConfig).Allowed (toHostLog (l ++ [ev]))
+      rw [hto]; exact hk.allowed.1
+    · exact unmatchedIcmpOk_append hk.allowed.2.2.2.2.1 (by
+        intro x hx ti e
+        rw [List.mem_singleton] at hx
+        subst x
+        exact fun contra => nomatch contra)
+    · simpa only [HostChallengeThrottleOk, hto] using hk.allowed.2.2.2.2.2
   refine ⟨kept_step hk hallowed ?_ ?_ ?_ ?_, ?_⟩
   · simp [tcpHostForm, HostCalls.form, CallsEv.below, ev, tookBelow]
   · simp [tcpHostForm, HostCalls.form, CallsEv.above, ev, tookAbove]
@@ -422,17 +463,17 @@ theorem onTime_snoc_hostRefused {receiveBytes : Usize} {key : Std.Array U8 32#us
   intro r t hrec
   obtain ⟨ext, hown, hfrom, hfin⟩ := hrec
   refine ⟨ext, hown, hfrom, ?_⟩
-  rcases hfin with ⟨⟨cs, hreads, hack, hlive⟩, howed, hprs, hnd⟩
+  rcases hfin with ⟨⟨cs, hreads, hack, hlive⟩, howed, hprs, hnd, hicmp, hchallenge⟩
   have hsub : ∀ e ∈ l ++ ext, e ∈ l ++ [.hostRefused t ask why] ++ ext := by
     intro e he
     rcases List.mem_append.mp he with hl | hext
     · exact List.mem_append_left _ (List.mem_append_left _ hl)
     · exact List.mem_append_right _ hext
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · have hto : toHostLog (l ++ [.hostRefused t ask why] ++ ext) = toHostLog (l ++ ext) := by
-      rw [toHostLog_append, toHostLog_append, toHostLog_append]
-      simp [toHostLog]
-    rw [hto]
+  have hto : toHostLog (l ++ [.hostRefused t ask why] ++ ext) = toHostLog (l ++ ext) := by
+    rw [toHostLog_append, toHostLog_append, toHostLog_append]
+    simp [toHostLog]
+  refine ⟨?_, ?_, ?_, ?_, unmatchedIcmpOk_insert_refusal t ask why hicmp, ?_⟩
+  · rw [hto]
     refine ⟨cs, hreads,
       fun nm hnm c hc => ackDeadlinesOkCalls_mono hsub (hack nm hnm c hc),
       fun nm hnm => incLive_mono (fun _ => incFinishedCalls_mono hsub) (hlive nm hnm)⟩
@@ -466,6 +507,7 @@ theorem onTime_snoc_hostRefused {receiveBytes : Usize} {key : Std.Array U8 32#us
       · simp only [List.mem_singleton] at ha; subst ha
         simp only [CallsEv.time, Option.some.injEq] at hta; subst hta
         exact hfrom b hb tb htb
+  · simpa only [HostChallengeThrottleOk, hto] using hchallenge
 
 #print axioms kept_step
 #print axioms kept_snoc_hostRefused

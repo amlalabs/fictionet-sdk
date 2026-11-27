@@ -26,8 +26,9 @@ socket-dhcpv4 = ["alloc", "dep:fictionet-engine-dhcp", "dep:fictionet-proto-dhcp
 # every connection are gone.
 socket-tcp-cubic = ["fictionet-layer-tcp/cubic", "fictionet-stack/cubic"]
 # The DNS client socket and the DNS server socket, with the resolver the
-# interface keeps for them.
-socket-dns = ["dep:fictionet-engine-dns", "dep:fictionet-proto-dns"]
+# interface keeps for them. Each query goes out on a UDP socket of its own
+# whose buffers the set allocates.
+socket-dns = ["alloc", "dep:fictionet-engine-dns", "dep:fictionet-proto-dns"]
 # For the goodput bench only: builds smoltcp with its Reno and CUBIC
 # controllers, so the bench can run them beside ours. It also changes
 # smoltcp's default controller (to CUBIC) in every bench of the same build,

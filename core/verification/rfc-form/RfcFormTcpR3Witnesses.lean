@@ -1,4 +1,5 @@
 import RfcFormTcpHost
+import RfcFormTcpUniq
 
 /-! # TCP `rfc-form` Positive & Negative Witnesses (`R3-C9`, `R3-m5`, `M3`, `M6`, `m1`, `m9`)
 
@@ -102,7 +103,8 @@ private def ecfg : EndpointConfig where
   receiveFraction := 1 / 2
   overrideMs := 200
   probeBackoff := 2
-  timestampsForNew := false
+  challengeLimit := 100
+  challengeIntervalMs := 1000
 
 private theorem ecfg_valid : ecfg.Valid := by
   unfold EndpointConfig.Valid ecfg rtoStd
@@ -129,8 +131,8 @@ private theorem ecfg_valid : ecfg.Valid := by
   · decide +kernel
 
 private def sendMore1 : SendMore :=
-  { diffserv := 0, ttl := 64, sourceRoute := none
-    rcvBuff := 65535, rcvUser := 0, localAddress := addr1 }
+  { diffserv := 0, ttl := 64, sourceRoute := none,
+    localAddress := addr1 }
 
 private def recvMore1 : RecvMore :=
   { localAddress := addr1, ipOptions := [] }
@@ -141,10 +143,10 @@ private def syn1Tx : Tx := exWireSend
 /-- Valid wire `<SYN>` for `p1` at `t = 2` (same bytes/segment, timestamp `2`). -/
 private def syn1At2Tx : Tx := { exWireSend with t := 2 }
 
-/-- 20-byte IPv4 `<SYN>` for `p2` (`12346 → 80`, `seq = 1000`, `window = 64240`)
+/-- 20-byte IPv4 `<SYN>` for `p2` (`12346 → 80`, `seq = 1250`, the ISN clock at 2 ms (MUST-8), `window = 64240`)
 with valid checksum over `net12`. -/
 private def syn2Raw : Bytes :=
-  beBytes 2 12346 ++ beBytes 2 80 ++ beBytes 4 1000 ++ beBytes 4 0 ++
+  beBytes 2 12346 ++ beBytes 2 80 ++ beBytes 4 1250 ++ beBytes 4 0 ++
     [0x50, 0x02] ++ beBytes 2 64240 ++ [0x00, 0x00, 0x00, 0x00]
 
 private def syn2Cksum : Nat := computedChecksum net12 syn2Raw
@@ -162,7 +164,7 @@ private def syn2Tx : Tx :=
     ect := false
     dontFragment := true
     pathProbeLimit := none
-    loc := { rcvWnd := 64240, mmsS := 1500, ipOptionSize := 0, sndUp := none, held := fun _ => false } }
+    loc := { rcvWnd := 64240, ipOptionSize := 0, sndUp := none, held := fun _ => false } }
 
 private def evOpenActive (p : Pair AddressesRoutes.Address) (t : Nat) : Tagged Unit :=
   ⟨some p, some (.active p.localSocket.port p.remoteSocket),
@@ -216,13 +218,13 @@ private theorem syn2_validTrace :
     refine ⟨hencode, ?_⟩
     simp [SendRules, SendSequenceOk, DataWindowOk, OfferedEdgeOk, maxOfferedEdge,
       keepAliveForm,
-      PathMtuSendOk, SegmentSizeOk, effSndMss, sendMssNow,
+      PathMtuSendOk, SegmentSizeOk, effSndMss, sendMssNow, mmsSFor, pathLimit,
       owedReplies, withPrefix, withPrefixAux, sndState, SndState.init,
       sentOctets, ourFinSeq, phase, established, peerSyn, txs, rxs,
       Event.tx?, Event.rx?, ourSyns, tsOkNow, handshakeSeen, peerSyns,
       tsState, synced, isProbe, peerAckWindow, ectEver, cwrPending,
       syn2Tx, syn2Seg, syn2Bytes, syn2Raw, syn2Cksum, exWireConfig, exWireAgreed, net12, exNet,
-      Network.version, defaultSendMss, maxSegmentLen, fixedHeaderLen, Segment.isSyn,
+      Network.version, defaultSendMss, maxSegmentLen, Segment.isSyn,
       Segment.isInitialSyn, Segment.isSynAck, Segment.mssValues,
       Segment.wsValues, Segment.tsValues, Segment.sackValues,
       Segment.hasSackPermitted, Segment.isEcnSetupSynAck,
@@ -324,7 +326,8 @@ private theorem endpointTrace_openActive_syn (tOpen : Nat) (tx : Tx)
     (hsyn : tx.seg.header.flags.syn = true)
     (hack : tx.seg.header.flags.ack = false)
     (hfin : tx.seg.header.flags.fin = false)
-    (hdata : tx.seg.data = []) :
+    (hdata : tx.seg.data = [])
+    (hisn : IsnFormulaOk net12 exWireConfig exWireAgreed [] tx) :
     EndpointTrace exWireCfgOf 0 net12 0 ecfg exWireAgreed
       ([.user tOpen (.openActive (some addr1) false none), .sent tx sendMore1] : List (Entry Unit)) false := by
   let tr : List (Entry Unit) :=
@@ -336,7 +339,7 @@ private theorem endpointTrace_openActive_syn (tOpen : Nat) (tx : Tx)
   show EndpointTrace exWireCfgOf 0 net12 0 ecfg exWireAgreed tr false
   unfold EndpointTrace
   refine ⟨?_, ?_, ecfg_valid, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · -- ShapeOk
     intro e he
     simp only [tr, List.mem_cons, List.not_mem_nil, or_false] at he
@@ -403,11 +406,12 @@ private theorem endpointTrace_openActive_syn (tOpen : Nat) (tx : Tx)
       have hp0 : proj ([.user tOpen (.openActive (some addr1) false none)] : List (Entry Unit)) = [] := rfl
       simp [keepAliveForm, hp0, sndState_nil, SndState.init] at hka
   · -- CongestionRecordsOk
-    refine ⟨?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_⟩
     · intro pe hp; rw [hpref] at hp
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
       rcases hp with rfl | rfl <;> trivial
     · intro i _ hi; match i with | 0 | 1 | i + 2 => simp [tr] at hi
+    · intro i _ _ hi; match i with | 0 | 1 | i + 2 => simp [tr] at hi
     · intro i _ _ hi; match i with | 0 | 1 | i + 2 => simp [tr] at hi
   · -- CaPerRttOk
     intro _ j _ _ _ _ _ _ hj
@@ -491,7 +495,8 @@ private theorem endpointTrace_openActive_syn (tOpen : Nat) (tx : Tx)
     · intro hnew
       simp [newOctets, hdata] at hnew
   · -- IcmpOk
-    refine ⟨fun i _ _ hi => by match i with | 0 | 1 | i + 2 => simp [tr] at hi,
+    refine ⟨⟨fun i _ _ hi => by match i with | 0 | 1 | i + 2 => simp [tr] at hi,
+            fun i _ _ hi => by match i with | 0 | 1 | i + 2 => simp [tr] at hi⟩,
             fun i _ _ hi => by match i with | 0 | 1 | i + 2 => simp [tr] at hi⟩
   · -- IpFieldsOk
     intro pe hp; rw [hpref] at hp
@@ -502,7 +507,7 @@ private theorem endpointTrace_openActive_syn (tOpen : Nat) (tx : Tx)
       simp [userRoute, lastCall, openedPassively]
   · -- LossRecoveryOk
     refine ⟨fun i _ _ hi => by match i with | 0 | 1 | i + 2 => simp [tr] at hi,
-            fun _ j _ _ _ _ _ _ _ hj => by match j with | 0 | 1 | j + 2 => simp [tr] at hj,
+            rfl,
             fun i _ _ hi => by match i with | 0 | 1 | i + 2 => simp [tr] at hi,
             fun i _ _ hi => by match i with | 0 | 1 | i + 2 => simp [tr] at hi,
             fun i _ _ _ _ _ hi => by match i with | 0 | 1 | i + 2 => simp [tr] at hi,
@@ -565,6 +570,24 @@ private theorem endpointTrace_openActive_syn (tOpen : Nat) (tx : Tx)
             fun i _ hi => by match i with | 0 | 1 | i + 2 => simp [tr] at hi⟩
   · -- ReportSoundOk
     intro i _ _ hi; match i with | 0 | 1 | i + 2 => simp [tr] at hi
+  · refine ⟨?_, ?_, ?_⟩
+    · refine ⟨fun j x m hj hsa => ?_, fun i _ _ hi => by
+        match i with | 0 | 1 | i + 2 => simp [tr] at hi⟩
+      match j with
+      | 0 => simp [tr] at hj
+      | 1 =>
+        simp only [tr, List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq,
+          Entry.sent.injEq] at hj
+        obtain ⟨rfl, -⟩ := hj
+        simp [Segment.isSynAck, hack] at hsa
+      | j + 2 => simp [tr] at hj
+    · exact fun i _ _ hi => by match i with | 0 | 1 | i + 2 => simp [tr] at hi
+    · intro _ pe hp
+      rw [hpref] at hp
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+      rcases hp with rfl | rfl
+      · trivial
+      · rw [exWireCfgOf_zero]; exact hisn
 
 /-- Full `EndpointTrace` proof for a validly ended passive-open + close + `.userClose`
 incarnation `[.user t (.openPassive (some addr1)), .user t .close, .wire (.closed t .userClose)]`. -/
@@ -581,7 +604,7 @@ private theorem endpointTrace_passive_closed (t : Nat) :
   show EndpointTrace exWireCfgOf 0 net12 0 ecfg exWireAgreed tr false
   unfold EndpointTrace
   refine ⟨?_, ?_, ecfg_valid, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro e he
     simp only [tr, List.mem_cons, List.not_mem_nil, or_false] at he
     rcases he with rfl | rfl | rfl <;> trivial
@@ -613,6 +636,7 @@ private theorem endpointTrace_passive_closed (t : Nat) :
       rw [hpref] at hp; simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
       rcases hp with rfl | rfl | rfl <;> trivial,
       fun i _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi,
+      fun i _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi,
       fun i _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi⟩
   · intro _ j _ _ _ _ _ _ hj; match j with | 0 | 1 | 2 | j + 3 => simp [tr] at hj
   · intro pe hp; rw [hpref] at hp
@@ -671,13 +695,14 @@ private theorem endpointTrace_passive_closed (t : Nat) :
   · intro _ pe hp; rw [hpref] at hp
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
     rcases hp with rfl | rfl | rfl <;> trivial
-  · refine ⟨fun i _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi,
+  · refine ⟨⟨fun i _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi,
+            fun i _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi⟩,
             fun i _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi⟩
   · intro pe hp; rw [hpref] at hp
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
     rcases hp with rfl | rfl | rfl <;> trivial
   · refine ⟨fun i _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi,
-            fun _ j _ _ _ _ _ _ _ hj => by match j with | 0 | 1 | 2 | j + 3 => simp [tr] at hj,
+            rfl,
             fun i _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi,
             fun i _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi,
             fun i _ _ _ _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi,
@@ -729,6 +754,14 @@ private theorem endpointTrace_passive_closed (t : Nat) :
   · refine ⟨fun i _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi,
             fun i _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi⟩
   · intro i _ _ hi; match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi
+  · refine ⟨?_, ?_, ?_⟩
+    · exact ⟨fun j _ _ hj => by match j with | 0 | 1 | 2 | j + 3 => simp [tr] at hj,
+        fun i _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi⟩
+    · exact fun i _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi
+    · intro _ pe hp
+      rw [hpref] at hp
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+      rcases hp with rfl | rfl | rfl <;> trivial
 
 /-- Full `EndpointTrace` proof for a 1-entry passive-open incarnation
 `[.user t (.openPassive (some addr1))]`. -/
@@ -741,7 +774,7 @@ private theorem endpointTrace_passive_only (t : Nat) :
   show EndpointTrace exWireCfgOf 0 net12 0 ecfg exWireAgreed tr false
   unfold EndpointTrace
   refine ⟨?_, ?_, ecfg_valid, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro e he; simp only [tr, List.mem_singleton] at he; subst he; trivial
   · intro i j hij x y hx hy
     match i, j with
@@ -760,6 +793,7 @@ private theorem endpointTrace_passive_only (t : Nat) :
   · intro pe hp; rw [hpref] at hp; simp only [List.mem_singleton] at hp; subst hp; trivial
   · refine ⟨fun pe hp => by rw [hpref] at hp; simp only [List.mem_singleton] at hp; subst hp; trivial,
             fun i _ hi => by match i with | 0 | i + 1 => simp [tr] at hi,
+            fun i _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi,
             fun i _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi⟩
   · intro _ j _ _ _ _ _ _ hj; match j with | 0 | j + 1 => simp [tr] at hj
   · intro pe hp; rw [hpref] at hp; simp only [List.mem_singleton] at hp; subst hp; trivial
@@ -792,11 +826,12 @@ private theorem endpointTrace_passive_only (t : Nat) :
         refine ⟨rfl, fun _ _ hm => by simp [tr] at hm, fun _ _ hm => by simp [tr] at hm⟩
     | i + 1 => simp [tr] at hi
   · intro _ pe hp; rw [hpref] at hp; simp only [List.mem_singleton] at hp; subst hp; trivial
-  · refine ⟨fun i _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi,
+  · refine ⟨⟨fun i _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi,
+            fun i _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi⟩,
             fun i _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi⟩
   · intro pe hp; rw [hpref] at hp; simp only [List.mem_singleton] at hp; subst hp; trivial
   · refine ⟨fun i _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi,
-            fun _ j _ _ _ _ _ _ _ hj => by match j with | 0 | j + 1 => simp [tr] at hj,
+            rfl,
             fun i _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi,
             fun i _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi,
             fun i _ _ _ _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi,
@@ -819,6 +854,15 @@ private theorem endpointTrace_passive_only (t : Nat) :
   · refine ⟨fun i _ hi => by match i with | 0 | i + 1 => simp [tr] at hi,
             fun i _ hi => by match i with | 0 | i + 1 => simp [tr] at hi⟩
   · intro i _ _ hi; match i with | 0 | i + 1 => simp [tr] at hi
+  · refine ⟨?_, ?_, ?_⟩
+    · exact ⟨fun j _ _ hj => by match j with | 0 | j + 1 => simp [tr] at hj,
+        fun i _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi⟩
+    · exact fun i _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi
+    · intro _ pe hp
+      rw [hpref] at hp
+      simp only [List.mem_singleton] at hp
+      subst hp
+      trivial
 
 /-! ## `RecReads` inversion helpers (quantifying over ALL `cs`) -/
 
@@ -1042,7 +1086,8 @@ private theorem r3c9Pos_recReads_1 :
       rcases he with rfl | rfl <;> trivial
     · exact ((endpointTrace_iff_untimed_and_ackDeadlines exWireCfgOf 0 net12 0 ecfg exWireAgreed
         _ false).mp (endpointTrace_openActive_syn 1 syn1Tx (Nat.le_refl 1) wireSynTrace
-        (by decide +kernel) (by decide +kernel) (by decide +kernel) rfl)).1
+        (by decide +kernel) (by decide +kernel) (by decide +kernel) rfl
+        (by unfold IsnFormulaOk; decide +kernel))).1
 
 private theorem r3c9Pos_recReads_2 :
     RecReads exWireCfgOf 0 0 ecfg (subLog 2 r3c9PosLog) (r3c9PosCs 2) := by
@@ -1084,7 +1129,8 @@ private theorem r3c9Pos_recReads_2 :
       rcases he with rfl | rfl <;> trivial
     · exact ((endpointTrace_iff_untimed_and_ackDeadlines exWireCfgOf 0 net12 0 ecfg exWireAgreed
         _ false).mp (endpointTrace_openActive_syn 2 syn2Tx (Nat.le_refl 2) syn2_validTrace
-        (by decide +kernel) (by decide +kernel) (by decide +kernel) rfl)).1
+        (by decide +kernel) (by decide +kernel) (by decide +kernel) rfl
+        (by unfold IsnFormulaOk; decide +kernel))).1
 
 /-- `R3-C9` positive witness (`m9` upgraded): two distinct live records (`nm = 1`
 and `nm = 2`) owning different 4-tuples (`p1 ≠ p2`) with genuine `.openActive` +
@@ -1655,6 +1701,27 @@ private def icmpWrongIp : IcmpError Unit :=
 private def icmpWrongProto : IcmpError Unit :=
   mkIcmpError4 17 [10, 0, 0, 1] [10, 0, 0, 2] 12345 80 1000
 
+theorem truncated_tcp_icmp_quote_has_no_pair (n : Nat) (h : n < 8) :
+    icmpQuotedPair { icmpForP1 with quoted := icmpForP1.quoted.take n } = none := by
+  simp [icmpQuotedPair, Nat.not_le_of_lt h]
+
+theorem family_inconsistent_tcp_icmp_quote_has_no_pair :
+    icmpQuotedPair
+      { icmpForP1 with originalHeader := 0x60 :: icmpForP1.originalHeader.drop 1 } = none := by
+  decide +kernel
+
+theorem incomplete_icmp_control_has_no_pair :
+    icmpQuotedPair
+      { icmpForP1 with control := { icmpForP1.control with bytes := [3] } } = none := by
+  decide +kernel
+
+theorem complete_ipv6_tcp_icmp_quote_has_pair :
+    let e := { icmpForP1 with
+      control := { icmpForP1.control with ipv6 := true }
+      originalHeader := [0x60] ++ List.replicate 22 0 ++ [1] ++ List.replicate 15 0 ++ [2] }
+    icmpQuotedPair e = some ⟨⟨.v6 1, 12345⟩, ⟨.v6 2, 80⟩⟩ := by
+  decide +kernel
+
 /-- `M6` positive witness (MUST-54): an IPv4 ICMP error quoting `p1`'s IP addresses
 and TCP ports (`protocol = 6`) delivered to live TCB `p1` (record `1`) satisfies
 `HostForm.EvOk`. -/
@@ -1665,6 +1732,47 @@ theorem m6_pos_icmp_demux_evOk :
   have hq : icmpQuotedPair icmpForP1 = some p1 := by decide +kernel
   refine ⟨hq, p1, rfl, hq, ?_, fun _ h => (Option.some.inj h).symm⟩
   exact r3c9Pos_recordAt_1_after_2
+
+private def hardIcmpForP1 : IcmpError Unit :=
+  mkIcmpError4 6 [10, 0, 0, 1] [10, 0, 0, 2] 12345 80 syn1Tx.seg.header.seq |>
+    fun e => { e with control := { e.control with bytes := [3, 3, 0, 0, 0, 0, 0, 0] } }
+
+private def hardIcmpTag : Tagged Unit := ⟨some p1, none, .entry (.icmp 5 hardIcmpForP1)⟩
+
+private def hardIcmpActiveClose : HostEv Unit :=
+  .conn 1 ⟨some p1, none, .entry (.wire (.closed 5 (.hardIcmp false)))⟩
+
+theorem active_opening_hard_icmp_closes_without_reset :
+    let c : Inc Unit := ⟨⟨.fresh, exWireAgreed, [],
+      [(evOpenActive p1 1).ev, evSyn1.ev, hardIcmpTag.ev]⟩, p1⟩
+    EvOk (fun n => if n = 1 then [c] else []) ((r3c9PosLog.take 2) ++ [.conn 1 hardIcmpTag])
+      hardIcmpActiveClose ∧
+    nextStart { c.toConn with own := c.own ++ [.entry (.wire (.closed 5 (.hardIcmp false)))] } =
+      .fresh := by
+  dsimp only
+  constructor
+  · refine ⟨hardIcmpTag, hardIcmpForP1, _, _, rfl, rfl, rfl, rfl, ?_,
+      ?_, Or.inr (by decide), ?_, ?_, ?_⟩
+    · decide +kernel
+    · decide +kernel
+    · decide +kernel
+    · decide +kernel
+    · change CloseOk exWireAgreed [.sent syn1Tx] 5 (.hardIcmp false)
+      exact Or.inl (phase_sent_syn _ _ (by decide +kernel))
+  · rfl
+
+theorem opening_hard_icmp_close_rejects_missing_error (cs : Nat → List (Inc Unit)) :
+    ¬ EvOk cs (r3c9PosLog.take 2) hardIcmpActiveClose := by
+  rintro ⟨tag, e, _, _, previous, event, _⟩
+  have syn : (subLog 1 (r3c9PosLog.take 2)).getLast? = some evSyn1 := rfl
+  have same := Option.some.inj (syn.symm.trans previous)
+  rw [← same] at event
+  cases event
+
+theorem hard_icmp_close_rejects_established {a : Agreed} {p : List Event} {t : Nat}
+    {passive : Bool} (state : phase a p = .synchronized) :
+    ¬ CloseOk a p t (.hardIcmp passive) := by
+  simp [CloseOk, state]
 
 /-- `M6` negative witness (1): an ICMP error quoting `p2`'s ports delivered to
 record `1` (which holds TCB `p1`) violates `HostForm.EvOk` — BOTH with
@@ -1753,6 +1861,60 @@ private def peerSynRx : Rx :=
         queued := [] } }
 
 private def peerSynEv : Ev Unit := .entry (.received peerSynRx recvMore1)
+
+private def customizedSettingsLog : List (Ev Unit) :=
+  ([.setNagle false, .setCubic true, .setTimestampOffer false, .setTimestampOffer true,
+    .setEcnOffer true, .setR2 none, .setUserTimeout (some 17000), .setKeepAlive true 41000,
+    .setReports false, .setDiffserv 10, .setTtl 51, .setAckDelay 310,
+    .setChallengeLimit 7, .setChallengeInterval 0] : List UserCall).map
+      (fun call => .entry (.user 2 call))
+
+private def customizedSettings : Settings :=
+  { nagle := false, cubic := true, timestamps := true, ecn := true, r2 := none,
+    userTimeout := some 17000, keepAlive := (true, 41000), reports := false,
+    diffserv := 10, ttl := 51, ackDelayMs := 200, challengeLimit := 7,
+    challengeIntervalMs := 1 }
+
+theorem settings_survive_reopen :
+    settingsNow ecfg (entries (reopenCarried (customizedSettingsLog ++ [peerSynEv])
+      peerSynRx recvMore1)) = customizedSettings := by
+  decide +kernel
+
+theorem settings_survive_restore_and_relisten :
+    let later : List (Ev Unit) :=
+      [.entry (.user 11 (.setTimestampOffer false)), .entry (.user 12 (.setChallengeLimit 11)),
+       .entry (.refused 13 (.setChallengeLimit 17) .connectionDoesNotExist)]
+    let expected := { customizedSettings with timestamps := false, challengeLimit := 11 }
+    settingsNow ecfg (entries (resumeCarried (customizedSettingsLog ++ [peerSynEv]) later)) =
+      expected ∧
+    settingsNow ecfg (entries (listenCarried exWireAgreed
+      ([.entry (.user 1 (.openPassive (some addr1)))] ++
+        customizedSettingsLog ++ [peerSynEv] ++ later))) = expected := by
+  decide +kernel
+
+/-- A received FIN stays in the restored history when it was last before
+the reopening SYN. A fresh reopen may not use that FIN as a clean SYN. -/
+theorem restored_fin_keeps_time_wait_history :
+    let fin := { peerSynRx with arrival.segment.header.flags :=
+      { peerSynSeg.header.flags with syn := false, fin := true } }
+    let event : Ev Unit := .entry (.received fin recvMore1)
+    let resumed : Inc Unit :=
+      { start := .resumed false, agreed := exWireAgreed, pair := p1,
+        carried := resumeCarried [event, peerSynEv] [], own := [] }
+    resumed.carried.getLast? = some event ∧
+      HostCalls.Uniq.AllReopenClean [resumed] ∧
+      ¬ HostCalls.Uniq.AllReopenClean [{ resumed with start := .reopened }] := by
+  intro fin event resumed
+  refine ⟨rfl, ?_, ?_⟩
+  · intro c member x m h
+    rw [List.mem_singleton] at member
+    subst c
+    cases h.1
+  · intro clean
+    have h := clean { resumed with start := .reopened } List.mem_cons_self fin recvMore1 ⟨rfl, rfl⟩
+    have finSet : fin.seg.header.flags.fin = true := rfl
+    rw [finSet] at h
+    cases h.2
 
 /-- `M3` negative witness: in `RfcFormTcp.form`, a fresh log `[peerSynEv]` that
 processes an incoming `<SYN>` with NO prior `OPEN` is rejected for EVERY `cs` and
@@ -1912,6 +2074,13 @@ private def incPassiveSynRecvTimeout : Inc Unit :=
     [ (evOpenPassiveTag (some addr1) 10).ev
     , peerSynEv
     , .entry (.wire (.closed 50 .toListenTimeout)) ]⟩, p1⟩
+
+theorem passive_hard_icmp_close_keeps_listener_collision_rule :
+    let c : Conn Unit :=
+      { incPassiveSynRecvTimeout.toConn with
+        own := incPassiveSynRecvTimeout.own.dropLast ++ [.entry (.wire (.closed 50 (.hardIcmp true)))] }
+    nextStart c = .listen ∧ nextStart c none true = .fresh := by
+  exact ⟨rfl, rfl⟩
 
 private def incListenReturn : Inc Unit :=
   ⟨⟨.listen, exWireAgreed,

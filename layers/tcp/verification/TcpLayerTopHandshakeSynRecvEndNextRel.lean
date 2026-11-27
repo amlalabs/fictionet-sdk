@@ -1,5 +1,5 @@
 import TcpLayerTopHandshakeSynRecvEndNextRows
-import TcpLayerTopDataArriveRfcCore
+import TcpLayerTopDataRelOnTime
 
 /-! # A record's log ends and the next one starts: the `TcpTopRel` step
 
@@ -18,7 +18,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopHandshakeSynRecvEndNextDefs TcpLayerTopHandshakeSynRecvEndNextHost
 open TcpLayerTopHandshakeSynRecvEndNextRows TcpLayerTopHandshakeSynRecvToListen
-open TcpLayerTopDataKept TcpLayerTopDataRfc TcpLayerTopDataRelOnTime TcpLayerTopDataArriveRfcCore
+open TcpLayerTopDataKept TcpLayerTopDataRfc TcpLayerTopDataRelOnTime
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -74,6 +74,8 @@ theorem endNext_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   have hNB' := endNext_notBefore H hRows hNB
   have hDue' := endNext_due H hRows hDue
   have hne : x.d.action ≠ .process := by rw [H.act]; intro h0; cases h0
+  have notTaken : x.taken = false := by
+    simp [Rx.taken, H.act]
   have hle_l : r.latest l ≤ t := Nat.le_max_right _ _
   have hev_time : ev.time = some t := by
     simp only [ev, endEv, CallsEv.time, HostEv.time, Ev.time, Entry.time, H.xt]; rfl
@@ -81,11 +83,20 @@ theorem endNext_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     rw [← hclk'.clock_eq, H.clk]
     show max now.val s.clock.val = max now.val ((tcpHostForm config.receive_bytes key).latest l)
     rw [← hclk.clock_eq]
+  have hicmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0
+      tcpEndpointConfig (l ++ [ev]) := by
+    apply unmatchedIcmpOk_append hrel.kept.allowed.2.2.2.2.1
+    intro x0 hx ti err
+    rw [List.mem_singleton] at hx
+    subst x0
+    exact fun impossible => nomatch impossible
   -- `Allowed` and `Kept`:
   have hall : r.Allowed (l ++ [ev]) := by
     obtain ⟨ost, host, -⟩ := hq'.owed_match
     obtain ⟨prs, hprs, -⟩ := hq'.pending_reports_match
-    exact ⟨⟨endCs cs nm init inc x m d, hR'⟩, ⟨ost, host⟩, ⟨prs, hprs⟩, hclk'.non_decreasing⟩
+    exact ⟨⟨endCs cs nm init inc x m d, hR'⟩, ⟨ost, host⟩, ⟨prs, hprs⟩,
+      hclk'.non_decreasing, hicmp,
+      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩
   have hkept' : Kept r tcpReading (l ++ [ev]) (h ++ [.below b]) :=
     kept_snoc_arrive_burst (burst := []) hrel.kept b nm inc.pair x m hb rfl rfl rfl rfl hall
   -- `At`:
@@ -98,7 +109,7 @@ theorem endNext_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     intro hrec
     have hsub : ∀ z ∈ l, z ∈ l ++ [ev] := fun _ hz => List.mem_append_left _ hz
     refine recoverable_of_tcpTopInv_step hrec hclk hR hRows hclk' hq' hR' hRows'
-      hsub hle_l (by rw [hlat']) ?_ ?_
+      hsub hle_l (by rw [hlat']) ?_ ?_ hicmp
     · intro i r0 inc0 hact_i
       rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨hne_i, _⟩
       · right
@@ -131,7 +142,7 @@ theorem endNext_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
             rcases Nat.lt_or_eq_of_le hle_i with hlt | heq
             · exact hlt
             · subst heq; simp at hidx; subst hidx
-              unfold needsAck at hneeds; rw [rx_taken_false_of_ne_process hne] at hneeds; cases hneeds
+              unfold needsAck at hneeds; rw [notTaken] at hneeds; cases hneeds
           rw [getElem?_snoc_lt hlt_idx] at hidx
           rw [take_snoc_of_le (Nat.le_of_lt hlt_idx)] at hneeds
           have hle_j : j ≤ inc.proto.length := by
@@ -157,7 +168,7 @@ theorem endNext_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
             rcases Nat.lt_or_eq_of_le hle_i with hlt | heq
             · exact hlt
             · subst heq; simp at hidx; subst hidx
-              unfold needsAck at hneeds; rw [rx_taken_false_of_ne_process hne] at hneeds; cases hneeds
+              unfold needsAck at hneeds; rw [notTaken] at hneeds; cases hneeds
           rw [getElem?_snoc_lt hlt_idx] at hidx
           rw [take_snoc_of_le (Nat.le_of_lt hlt_idx)] at hneeds
           by_cases hle_t : rx.t + ackDelayMs ≤ t

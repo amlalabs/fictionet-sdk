@@ -97,38 +97,50 @@ DNS clients are not built.
   handshakes both ways and with lost SYN, SYN-ACK and ACK, options both ways
   (timestamps, SACK and window scaling off on Linux, MSS 536), bulk both ways
   with loss, reordering and duplication, gaps, IPv4 and IPv6, small and large
-  buffers, zero windows, half-close both ways, simultaneous close, TIME-WAIT,
+  buffers, zero windows (also held 10 s, both ways), many small writes with
+  Nagle on and off, half-close both ways (also through loss), simultaneous
+  close, TIME-WAIT,
   lost FINs, resets every way, RTO backoff, keep-alives (and a dead peer), the
   user timeout, and 20 short connections in a row on one stack both ways.
 - `probes`: crafted segments, as packetdrill sends them: RST in and out of
   the window and exact, SYN in ESTABLISHED, data right of the window, old
   duplicates, ACK of unsent data and too-old ACKs, no ACK bit, bad checksum,
   segments to closed and listening ports, SYN-RECEIVED and SYN-SENT with bad
-  ACKs and resets, simultaneous open, TIME-WAIT's FIN, a zero-window probe.
+  ACKs and resets, simultaneous open, TIME-WAIT's FIN, a zero-window probe,
+  and pure ACKs out of sequence into a zero receive window (answered with
+  an ACK, though the zero-window allowance takes their ACK field).
   Each step names the RFC 9293 (and RFC 5961) answer and runs against
   Fictionet, smoltcp and Linux (column `linux`).
 - `send`: the sending path, from a crafted receiver. The stack under test
   connects to the harness and sends a stream; the harness plays the
   receiver segment by segment (`src/sendcases.rs`): MSS 1, 20, 536, 999,
-  1220 and 9000, window scale 0, 7 and 14 (a window just under 2^30),
-  SACK and timestamps; it loses chosen segments and takes others only in
-  part, shrinks its window, shuts it (for up to 40 s, and from the
-  SYN,ACK), loses a window update, repeats the stale window update of a
-  segment below SND.WL1, sends window updates alone, duplicate ACK
-  storms, partial, reordered and impossible ACKs, reneges on SACKed
-  data, goes dark, loses the FIN, closes at once with the stack, offers
-  a 100-octet window (sender SWS avoidance), and shuts its window in the
-  middle of timeout recovery. Cases with Nagle and small writes, a full
-  send buffer, writes during recovery, a pause (the restart window), an
-  ISS just below 2^32 (found by host seed), and random receivers (losses,
-  ACK losses, and a "chaos" receiver that does all of the above at
-  random) run over `--seeds` seeds. Each case checks that the stream
-  arrives whole, its own RFC requirement, and every monitor rule. They
-  run on each in-process stack and on Linux (column `linux`). A case that
-  finds a bug in Fictionet's TCP not fixed yet names it (`open_bug`), is
-  left out of the default run (the run prints which), and runs when
-  `--only` names it: now `snd-newreno-partial`, `snd-nagle-off-small-writes`
-  and `snd-stale-window-update`.
+  1220 and 9000, window scale 0, 7 and 14 (a window just under 2^30), SACK
+  and timestamps; it loses chosen segments and takes others only in part,
+  shrinks its window, shuts it (for up to 40 s, and from the SYN,ACK),
+  loses a window update, repeats the stale window update of a segment
+  below SND.WL1, sends window updates alone, duplicate ACK storms,
+  partial, reordered and impossible ACKs, reneges on SACKed data, goes
+  dark, loses the FIN, closes at once with the stack, offers a 100-octet
+  window (sender SWS avoidance), shuts its window in the middle of timeout
+  recovery (and opens it again: the octet the probes carried left to the
+  retransmission timer is the note `probe-octet`, which the RFC allows),
+  loses the stack's first SYN or its own first SYN,ACK (one segment until
+  the first ACK of data), and loses three to five segments of one window
+  without SACK, with ACKs sent once and twice (`NewReno`: each partial ACK
+  repairs the next hole, and new data stays within the cwnd RFC 5681 3.2
+  and RFC 6582 3.2 give, replayed from the wire). With ECN asked for
+  (Linux is set to ask; the in-process stacks here cannot, so these cases
+  note `not-exercised` there) the harness marks ECN-Echo on every ACK
+  after a loss (a partial ACK with ECE still deflates cwnd), and sends a
+  CE-marked data segment without ACK, which must set no ECN-Echo, then one
+  with ACK, which must. Cases with Nagle and small writes, a full send
+  buffer, writes during recovery, a pause (the restart window), an ISS
+  just below 2^32 (found by host seed), and random receivers (losses, ACK
+  losses, and a "chaos" receiver that does all of the above at random) run
+  over `--seeds` seeds. Each case checks that the stream arrives whole,
+  its own RFC requirement, and every monitor rule. They run on each
+  in-process stack and on Linux (column `linux`). Every case runs by
+  default, including those that find a bug not fixed yet.
 - `configs`: every socket setting, not one default: buffers (1024 to 1 MiB),
   timestamps, Nagle, delayed ACK (default, off, 200 ms), Reno and CUBIC,
   keep-alives, hop limit, IPv4 and IPv6. In-process the full product (768
@@ -152,7 +164,9 @@ after FIN, retransmission and zero-window probe backoff, sequence numbers
 that never skip octets that were never sent, no new data past the window
 the peer gave last (`window-now`, RFC 9293 3.8.6 SHLD-15), the initial
 window (RFC 5681 3.1: at most 2, 3 or 4 segments by SMSS,
-`initial-window-segments`, and that many SMSS octets, `initial-window`) and
+`initial-window-segments`, and that many SMSS octets, `initial-window`;
+one segment after a side sent its SYN or SYN,ACK again,
+`initial-window-syn-lost`) and
 one segment after a retransmission timeout (`loss-window`, RFC 5681 3.1).
 The sender's SMSS is known when its largest segment equals the peer's MSS;
 otherwise it lies between the two, only what no SMSS there allows is a
@@ -162,7 +176,8 @@ identifies the timer (nothing delivered to the sender since the resent
 segment first went, and data past it sent); a resend only the 50 ms
 heuristic takes for the timer's is the note `loss-window-inferred`.
 "note" marks what the RFC allows but differs from Linux (a FIN held back
-an RTO, a slow but moving run), or what the wire cannot settle. Failed runs print their
+an RTO, a slow but moving run), what the wire cannot settle, or what a
+case could not exercise on a stack (`not-exercised`). Failed runs print their
 frames and leave a pcap in `target/difftest/pcap/` (`difftest --read-pcap FILE`
 prints one).
 

@@ -37,10 +37,10 @@ pub use congestion::{
 };
 pub use conn::{
     Agreed, Answered, Bound, COLD_DEFERRED, COLD_RX, COLD_TX, Cc, ChallengeLimit, CloseReport,
-    Conn, DEFAULT_CHALLENGE_LIMIT, DEFAULT_R1_MS, DEFAULT_R2_MS, Ecn, EcnState, Ends, Fin,
-    IcmpReport, Idle, Isn, KarnRtt, KeepAlive, MIN_R2_SYN_MS, MSL_MS, Nagle, Opened, PartialAck,
-    RecvCold, ReopenState, Report, ReportSwitch, Reports, Reset, RetransLimits, Sack, Scaling,
-    SendCold, Stamps, State, TimeWaitSaved, Timers,
+    Conn, DEFAULT_CHALLENGE_LIMIT, DEFAULT_R2_MS, Ecn, EcnState, Ends, Fin, IcmpReport, Idle,
+    Incarnation, Isn, KarnRtt, KeepAlive, MIN_R2_SYN_MS, MSL_MS, Nagle, Opened, PartialAck,
+    R1_RETRANSMISSIONS, RecvCold, ReopenState, Report, ReportSwitch, Reports, Reset, RetransLimits,
+    Sack, Scaling, SendCold, Settings, Stamps, State, Timers,
 };
 pub use icmp::{Effect, MTU_MIN_V4, MTU_MIN_V6};
 pub use memory::{Arenas, Config, Layout, MAX_HALF, Memory, layout, runs_for};
@@ -137,9 +137,14 @@ pub const fn syns_of(d: &Datagram<&[u8]>) -> Syns {
 /// Whether a segment with control bits `flags` over `network` is a SYN TCP
 /// ignores (RFC 9293 section 3.9.2.3, MUST-57 and MUST-63).
 ///
-/// It is when IP's verdicts `syns` say so, or when either address is a
+/// It is when IP's verdicts `syns` say so, when either address is a
 /// multicast or limited broadcast address (a group source is invalid as a
-/// source).
+/// source), or when the source is unspecified: IPv4 `{0, 0}` or
+/// `{0, <Host-number>}`, a source only "as part of an initialization procedure by
+/// which the host learns its own IP address" (RFC 1122 section 3.2.1.3 (a),
+/// (b)), which IP lets through for that procedure and which no connection
+/// is; the IPv6 unspecified address, "the absence of an address" (RFC 4291
+/// section 2.5.2).
 #[must_use]
 #[inline]
 pub const fn syn_ignored(flags: u8, syns: Syns, network: &Network) -> bool {
@@ -157,7 +162,15 @@ const fn syn_ignored_at(syns: Syns, network: &Network) -> bool {
         return true;
     }
     let (source, destination) = addresses_of(network);
-    source.is_group() | destination.is_group()
+    syn_source_unspecified(network) | source.is_group() | destination.is_group()
+}
+
+#[inline]
+const fn syn_source_unspecified(network: &Network) -> bool {
+    match *network {
+        Network::V4 { source, .. } => source >> 24 == 0,
+        Network::V6 { source, .. } => source == 0,
+    }
 }
 
 /// A local connection name, RFC 9293 section 3.9.1.1's.
@@ -286,6 +299,10 @@ pub struct Tcp<M: Memory> {
     /// Host-wide monotonic clock (maximum `now` seen across all host entries),
     /// matching `Rfc.clock l now = max (latest l) now`.
     pub clock: u64,
+    /// The link MTU of each family, IPv4 then IPv6, as the host last set
+    /// it, or zero where it set none: a segment IP refuses as too large
+    /// recomputes its row's send MSS from it (`refused_chosen`).
+    pub link_mtu: (u32, u32),
 }
 
 /// The ends of a segment that arrived over `network` (remote source),
@@ -561,6 +578,7 @@ impl<M: Memory> Tcp<M> {
             deferred_mask: 0,
             deferred_at: FAR,
             clock: 0,
+            link_mtu: (0, 0),
         })
     }
 
@@ -714,25 +732,16 @@ impl<M: Memory> Tcp<M> {
             return;
         };
         let message = e.message();
-        let reported = if let Some(row) = self.rows.row_mut(at) {
-            if matches!(
-                row.icmp_error_with_quote(
-                    message,
-                    v6,
-                    quoted_seq,
-                    quoted_total_len,
-                    quoted_ihl_bytes,
-                ),
-                Effect::Abort
-            ) {
-                // Only SYN-SENT returns Effect::Abort (RFC 5461 §4); aborting
-                // SYN-SENT closes without emitting a RST (RFC 9293 §3.10.5).
-                let _ = row.abort();
-            }
-            row.reports.pending
-        } else {
-            false
+        let Some(row) = self.rows.row_mut(at) else {
+            return;
         };
+        let effect =
+            row.icmp_error_with_quote(message, v6, quoted_seq, quoted_total_len, quoted_ihl_bytes);
+        let returned_to_listen = matches!(effect, Effect::Abort) && row.hard_icmp_close();
+        let reported = row.reports.pending;
+        if returned_to_listen {
+            let _ = self.settle_listen(at);
+        }
         if reported {
             self.reports_owed = true;
         }
@@ -827,15 +836,15 @@ impl<M: Memory> Tcp<M> {
                 & ((flags & (SYN | RST | FIN | URG | ECE | CWR | ACK)) == ACK)
                 && let Some(at) = self.find_for(network, source_port, destination_port)
                 && let Some(row) = self.rows.row_mut(at)
-                && (bytes.len() <= row.tx_max_len)
-                    & matches!(row.state, State::Established)
-                    & (seq_wire == wire(row.recv.next))
-                    & (row.recv.early.len == 0)
-                    & matches!(row.send.fin, Fin::None)
-                    & matches!(row.idle, Idle::Off)
-                    & (row.send.window > 0)
+                && (bytes.len() <= row.incarnation.tx_max_len)
+                    & matches!(row.incarnation.state, State::Established)
+                    & (seq_wire == wire(row.incarnation.recv.next))
+                    & (row.early.len == 0)
+                    & matches!(row.incarnation.send.fin, Fin::None)
+                    & matches!(row.incarnation.idle, Idle::Off)
+                    & (row.incarnation.send.window > 0)
                     & (window > 0)
-                    & !reached(row.timers.wake, now)
+                    & !reached(row.incarnation.timers.wake, now)
             {
                 let (opt_ok, opt_sum, stamps) = if data_offset == 8 {
                     let o0 = be32(bytes, 20);
@@ -856,10 +865,14 @@ impl<M: Memory> Tcp<M> {
                         matches!((ok_ts, row.paws_rejects_fields(flags, ts)), (true, false));
                     (opt_ok, sum, ts)
                 } else {
-                    (matches!(row.agreed.stamps, Stamps::Off), 0, None)
+                    (
+                        matches!(row.incarnation.agreed.stamps, Stamps::Off),
+                        0,
+                        None,
+                    )
                 };
                 if opt_ok {
-                    let hdr_total = row.tx_base_sum
+                    let hdr_total = row.incarnation.tx_base_sum
                         + (bytes.len() as u64)
                         + u64::from(seq_wire)
                         + u64::from(ack_wire)
@@ -869,15 +882,14 @@ impl<M: Memory> Tcp<M> {
                     let text = bytes.len() - header_len;
                     if text > 0 {
                         let text64 = text as u64;
-                        if (ack_wire == wire(row.send.una))
-                            & (row.send.una <= row.send.max)
+                        if (ack_wire == wire(row.incarnation.send.una))
+                            & (row.incarnation.send.una <= row.incarnation.send.max)
                             & (text64 <= row.receive_window())
                             & (text64 <= row.room())
-                            & ((row.recv.next >> 61) == 0)
+                            & ((row.incarnation.recv.next >> 61) == 0)
                         {
                             let mut sum = Internet::of_total(hdr_total);
-                            row.recv
-                                .buffer
+                            row.recv_buffer
                                 .copy_into_free(&mut sum, &bytes[header_len..]);
                             if sum.value() != 0 {
                                 return Arrived::Dropped;
@@ -885,70 +897,74 @@ impl<M: Memory> Tcp<M> {
                             if now > row.now {
                                 row.now = now;
                             }
-                            row.has_rx_ack_window = true;
-                            row.last_rx_ack_window = window;
-                            let offered = u64::from(window) << row.agreed.send_shift;
-                            if offered > row.send.max_window {
-                                row.send.max_window = offered;
+                            row.incarnation.has_rx_ack_window = true;
+                            row.incarnation.last_rx_ack_window = window;
+                            let offered = u64::from(window) << row.incarnation.agreed.send_shift;
+                            if offered > row.incarnation.send.max_window {
+                                row.incarnation.send.max_window = offered;
                             }
-                            row.update_window_scaled(row.recv.next, row.send.una, offered);
-                            if matches!(row.agreed.stamps, Stamps::On)
+                            row.update_window_scaled(
+                                row.incarnation.recv.next,
+                                row.incarnation.send.una,
+                                offered,
+                            );
+                            if matches!(row.incarnation.agreed.stamps, Stamps::On)
                                 && let Some((value, _)) = stamps
-                                && row.recv.next <= row.last_ack_sent
-                                && (seq::le32(row.ts_recent, value)
-                                    || sub0(row.now, row.recv_cold.ts_recent_at)
+                                && row.incarnation.recv.next <= row.incarnation.last_ack_sent
+                                && (seq::le32(row.incarnation.ts_recent, value)
+                                    || sub0(row.now, row.incarnation.recv_cold.ts_recent_at)
                                         > arrive::TS_IDLE_LIMIT_MS)
                             {
-                                row.ts_recent = value;
-                                row.recv_cold.ts_recent_at = row.now;
+                                row.incarnation.ts_recent = value;
+                                row.incarnation.recv_cold.ts_recent_at = row.now;
                             }
-                            row.recv.buffer.len += text;
-                            row.recv.next += text64;
+                            row.recv_buffer.len += text;
+                            row.incarnation.recv.next += text64;
                             row.changed = true;
                             row.text_taken();
-                            if row.ack_owed
+                            if row.incarnation.ack_owed
                                 || ((row.unsent() > 0)
-                                    | !matches!(row.resend, congestion::Resend::No)
-                                    | matches!(row.keep_alive_owed, KeepAlive::Owed)
-                                    | (row.send.next == row.send.iss))
+                                    | !matches!(row.incarnation.resend, congestion::Resend::No)
+                                    | matches!(row.incarnation.keep_alive_owed, KeepAlive::Owed)
+                                    | (row.incarnation.send.next == row.incarnation.send.iss))
                             {
                                 row.owes = true;
                             }
                             return Arrived::Row(at);
                         }
                     } else {
-                        let ack = lift_seq(row.send.una, ack_wire);
-                        if (row.send.una < ack) & (ack <= row.send.max) {
+                        let ack = lift_seq(row.incarnation.send.una, ack_wire);
+                        if (row.incarnation.send.una < ack) & (ack <= row.incarnation.send.max) {
                             if Internet::of_total(hdr_total).value() != 0 {
                                 return Arrived::Dropped;
                             }
                             if now > row.now {
                                 row.now = now;
                             }
-                            row.has_rx_ack_window = true;
-                            row.last_rx_ack_window = window;
-                            let offered = u64::from(window) << row.agreed.send_shift;
-                            if offered > row.send.max_window {
-                                row.send.max_window = offered;
+                            row.incarnation.has_rx_ack_window = true;
+                            row.incarnation.last_rx_ack_window = window;
+                            let offered = u64::from(window) << row.incarnation.agreed.send_shift;
+                            if offered > row.incarnation.send.max_window {
+                                row.incarnation.send.max_window = offered;
                             }
-                            let una = row.send.una;
+                            let una = row.incarnation.send.una;
                             row.advance_una(ack, stamps);
-                            row.take_window(row.recv.next, una, ack, offered);
-                            if matches!(row.agreed.stamps, Stamps::On)
+                            row.take_window(row.incarnation.recv.next, una, ack, offered);
+                            if matches!(row.incarnation.agreed.stamps, Stamps::On)
                                 && let Some((value, _)) = stamps
-                                && row.recv.next <= row.last_ack_sent
-                                && (seq::le32(row.ts_recent, value)
-                                    || sub0(row.now, row.recv_cold.ts_recent_at)
+                                && row.incarnation.recv.next <= row.incarnation.last_ack_sent
+                                && (seq::le32(row.incarnation.ts_recent, value)
+                                    || sub0(row.now, row.incarnation.recv_cold.ts_recent_at)
                                         > arrive::TS_IDLE_LIMIT_MS)
                             {
-                                row.ts_recent = value;
-                                row.recv_cold.ts_recent_at = row.now;
+                                row.incarnation.ts_recent = value;
+                                row.incarnation.recv_cold.ts_recent_at = row.now;
                             }
-                            if row.ack_owed
+                            if row.incarnation.ack_owed
                                 | (row.unsent() > 0)
-                                | !matches!(row.resend, congestion::Resend::No)
-                                | matches!(row.keep_alive_owed, KeepAlive::Owed)
-                                | (row.send.next == row.send.iss)
+                                | !matches!(row.incarnation.resend, congestion::Resend::No)
+                                | matches!(row.incarnation.keep_alive_owed, KeepAlive::Owed)
+                                | (row.incarnation.send.next == row.incarnation.send.iss)
                             {
                                 row.owes = true;
                             }
@@ -1022,7 +1038,9 @@ impl<M: Memory> Tcp<M> {
         };
         let at = if self.tick_row_for_take(at, now) {
             let Some(at2) = self.find_for(network, source_port, destination_port) else {
-                if self.owed_len == self.owed.as_ref().len() {
+                // An arriving RST is never answered (RFC 9293 3.10.7.1), so
+                // it needs no reset slot.
+                if (self.owed_len == self.owed.as_ref().len()) & !has(seg.flags, RST) {
                     return Arrived::Untaken;
                 }
                 let ends = ends_of(network, source_port, destination_port);
@@ -1041,12 +1059,15 @@ impl<M: Memory> Tcp<M> {
         } else {
             at
         };
-        if (self.owed_len == self.owed.as_ref().len()) && self.row_would_owe_reset(at, &seg) {
+        if self.owed_len == self.owed.as_ref().len()
+            && (self.row_would_owe_reset(at, &seg)
+                || self.listen_syn_would_owe_reset(at, &seg, decoded.options.mss))
+        {
             return Arrived::Untaken;
         }
         let (reply, reported, rst_tos, rst_hop, relisten) = match self.rows.row_mut(at) {
             Some(row) => {
-                let was_syn_recv = matches!(row.state, State::SynReceived);
+                let was_syn_recv = matches!(row.incarnation.state, State::SynReceived);
                 let r = arrive_row_with(
                     row,
                     &self.key,
@@ -1059,11 +1080,11 @@ impl<M: Memory> Tcp<M> {
                     ce,
                     now,
                 );
-                let st = row.state;
+                let st = row.incarnation.state;
                 let (tos, hop) = if matches!(st, State::Closed | State::Listen) {
                     (0, None)
                 } else {
-                    (row.tx_tos(0, 0, RST), row.hop_limit)
+                    (row.tx_tos(0, 0, RST), row.settings.hop_limit)
                 };
                 (
                     r,
@@ -1097,18 +1118,20 @@ impl<M: Memory> Tcp<M> {
         let (expired_closed, expired_listen, expired_reported, expired_advised) =
             match self.rows.row_mut(at) {
                 Some(row) => {
-                    let was_syn_recv = matches!(row.state, State::SynReceived);
+                    let was_syn_recv = matches!(row.incarnation.state, State::SynReceived);
                     if now > row.now {
                         row.now = now;
                     }
-                    if reached(row.timers.wake, now) || ((now == FAR) & row.reopen.tw_at_far) {
+                    if reached(row.incarnation.timers.wake, now)
+                        || ((now == FAR) & row.incarnation.tw_at_far)
+                    {
                         row.tick(now);
                     }
                     (
-                        matches!(row.state, State::Closed),
-                        was_syn_recv & matches!(row.state, State::Listen),
+                        matches!(row.incarnation.state, State::Closed),
+                        was_syn_recv & matches!(row.incarnation.state, State::Listen),
                         row.reports.pending,
-                        row.retrans.negative_advice_owed,
+                        row.incarnation.retrans.negative_advice_owed,
                     )
                 }
                 None => (false, false, false, false),
@@ -1144,24 +1167,51 @@ impl<M: Memory> Tcp<M> {
         if has(seg.flags, RST) {
             return false;
         }
-        match row.state {
+        match row.incarnation.state {
             State::Closed => true,
             State::Listen => has(seg.flags, ACK),
             State::SynSent => {
                 has(seg.flags, ACK) && {
-                    let ack = lift_seq(row.send.una, seg.ack);
-                    (ack <= row.send.iss) | (ack > row.send.max)
+                    let ack = lift_seq(row.incarnation.send.una, seg.ack);
+                    (ack <= row.incarnation.send.iss) | (ack > row.incarnation.send.max)
                 }
             }
             State::SynReceived => {
                 has(seg.flags, ACK) && {
-                    let ack = lift_seq(row.send.una, seg.ack);
-                    let low = sub0(row.send.una, row.send.max_window);
-                    (low <= ack) & (ack <= row.send.una)
+                    let ack = lift_seq(row.incarnation.send.una, seg.ack);
+                    let low = sub0(row.incarnation.send.una, row.incarnation.send.max_window);
+                    (low <= ack) & (ack <= row.incarnation.send.una)
                 }
             }
             _ => false,
         }
+    }
+
+    /// A SYN opening a listener or reopening TIME-WAIT owes a reset when it
+    /// leaves no send room. A fresh connection starts with a path allowance
+    /// and default MSS larger than the Timestamps option.
+    #[cold]
+    #[inline(never)]
+    fn listen_syn_would_owe_reset(&self, at: usize, seg: &Seg, mss: Option<u16>) -> bool {
+        let Some(mss) = mss else {
+            return false;
+        };
+        if !has(seg.flags, SYN) || has(seg.flags, RST) {
+            return false;
+        }
+        let Some(row) = self.rows.row(at) else {
+            return false;
+        };
+        let no_room = mss == 0
+            || (u64::from(mss) <= arrive::TIMESTAMPS_LEN
+                && row.settings.offer_timestamps
+                && seg.stamps.is_some());
+        no_room
+            && match row.incarnation.state {
+                State::Listen => true,
+                State::TimeWait => row.can_reopen_time_wait(seg),
+                _ => false,
+            }
     }
 
     /// The next segment owed at `now`, chosen and kept for `emit`: a reset
@@ -1179,7 +1229,7 @@ impl<M: Memory> Tcp<M> {
         match self.prepared {
             Prepared::Reset => Some((len, self.owed.as_ref()[self.owed_start].ends.network)),
             Prepared::Row(at) => match self.rows.row(at) {
-                Some(row) => Some((len, row.ends.network)),
+                Some(row) => Some((len, row.incarnation.ends.network)),
                 None => None,
             },
             Prepared::Nothing => None,
@@ -1281,9 +1331,9 @@ impl<M: Memory> Tcp<M> {
         let Some(row) = self.rows.row_mut(at) else {
             return None;
         };
-        if row.timers.wake < FAR {
+        if row.incarnation.timers.wake < FAR {
             let eff = if now < self.clock { self.clock } else { now };
-            if row.timers.wake <= eff {
+            if row.incarnation.timers.wake <= eff {
                 return self.offer_after_tick(at, now, eff);
             }
         }
@@ -1300,22 +1350,14 @@ impl<M: Memory> Tcp<M> {
         } else {
             clock
         };
-        let res = plan_row(row, &self.key, &mut self.built, eff);
-        if res == 0 {
+        if plan_row(row, &self.key, &mut self.built, eff) == 0 {
             return None;
-        }
-        if res > 1 {
-            self.reports_owed |= (res & 2) != 0;
-            self.advice_owed |= (res & 4) != 0;
-            if (res & 1) == 0 {
-                return None;
-            }
         }
         self.prepared = Prepared::Row(at);
         Some(self.built.length())
     }
 
-    /// Cold path of [`offer`](Self::offer) when `row.timers.wake <= eff`: ticks
+    /// Cold path of [`offer`](Self::offer) when `row.incarnation.timers.wake <= eff`: ticks
     /// the row, updates host flags, settles any `SynReceived -> Listen`
     /// collision ([`settle_listen`](Self::settle_listen)), then plans output.
     #[cold]
@@ -1351,16 +1393,8 @@ impl<M: Memory> Tcp<M> {
         } else {
             clock
         };
-        let res = plan_row(row, &self.key, &mut self.built, eff);
-        if res == 0 {
+        if plan_row(row, &self.key, &mut self.built, eff) == 0 {
             return None;
-        }
-        if res > 1 {
-            self.reports_owed |= (res & 2) != 0;
-            self.advice_owed |= (res & 4) != 0;
-            if (res & 1) == 0 {
-                return None;
-            }
         }
         self.prepared = Prepared::Row(at);
         Some(self.built.length())
@@ -1398,7 +1432,7 @@ impl<M: Memory> Tcp<M> {
     #[inline(never)]
     fn settle_listen(&mut self, at: usize) -> bool {
         let (port, bound) = match self.rows.row(at) {
-            Some(row) => (row.ends.local_port, row.bound),
+            Some(row) => (row.incarnation.ends.local_port, row.bound),
             None => return false,
         };
         if self.has_listen_conflict(at, port, bound)
@@ -1436,7 +1470,7 @@ impl<M: Memory> Tcp<M> {
             return None;
         };
         row.reset = Reset::None;
-        if matches!(row.state, State::Closed) {
+        if matches!(row.incarnation.state, State::Closed) {
             row.owes = false;
         }
         self.owe_with_ts(
@@ -1510,10 +1544,10 @@ impl<M: Memory> Tcp<M> {
             }
             Prepared::Row(row) => {
                 if let Some(conn) = self.rows.row_mut(row) {
-                    let timer_resent_end = conn.send_cold.timer_resent_end;
+                    let timer_resent_end = conn.incarnation.send_cold.timer_resent_end;
                     conn.sent(&self.built, now);
                     // A refused SEND advances TCP state without resending its bytes.
-                    conn.send_cold.timer_resent_end = timer_resent_end;
+                    conn.incarnation.send_cold.timer_resent_end = timer_resent_end;
                 }
                 let next = row + 1;
                 self.turn = if next < self.rows.count() { next } else { 0 };
@@ -1521,6 +1555,33 @@ impl<M: Memory> Tcp<M> {
             Prepared::Nothing => {}
         }
         self.prepared = Prepared::Nothing;
+    }
+
+    /// IP refused the segment `choose` chose. `MMS_S` follows the link MTU
+    /// (RFC 9293 section 3.7.1: `Eff.snd.MSS = min(SendMSS + 20, MMS_S) -
+    /// TCPhdrsize - IPoptionsize`), so the row's send MSS is recomputed from
+    /// its family's `link_mtu`. When that lowers it (the segment was larger
+    /// than the link carries), the segment is chosen again at the new size,
+    /// as after `Sending::Later`; otherwise the refusal is taken as
+    /// `unsent_chosen` takes it.
+    #[cold]
+    #[inline(never)]
+    pub fn refused_chosen(&mut self, now: u64) {
+        if let Prepared::Row(row) = self.prepared
+            && let Some(conn) = self.rows.row_mut(row)
+        {
+            let mtu = match conn.incarnation.ends.network {
+                Network::V4 { .. } => self.link_mtu.0,
+                Network::V6 { .. } => self.link_mtu.1,
+            };
+            let before = conn.incarnation.agreed.send_mss;
+            conn.path_mtu(mtu, 0, 0);
+            if conn.incarnation.agreed.send_mss < before {
+                self.prepared = Prepared::Nothing;
+                return;
+            }
+        }
+        self.unsent_chosen(now);
     }
 
     /// Clears all lower-layer deferrals once time advances or an arrival
@@ -1537,9 +1598,9 @@ impl<M: Memory> Tcp<M> {
             let mut at = 0;
             while at < count {
                 if let Some(row) = self.rows.row_mut(at)
-                    && (row.cold_mask & COLD_DEFERRED) != 0
+                    && (row.incarnation.cold_mask & COLD_DEFERRED) != 0
                 {
-                    row.cold_mask &= !COLD_DEFERRED;
+                    row.incarnation.cold_mask &= !COLD_DEFERRED;
                     row.owes = true;
                 }
                 at += 1;
@@ -1559,7 +1620,8 @@ impl<M: Memory> Tcp<M> {
         match self.prepared {
             Prepared::Row(row) => {
                 if let Some(c) = self.rows.row_mut(row) {
-                    c.cold_mask |= COLD_DEFERRED;
+                    c.arm_deferred_first(&self.built.plan, now);
+                    c.incarnation.cold_mask |= COLD_DEFERRED;
                     c.owes = false;
                 }
                 self.deferred_mask |= DEFERRED_ROWS;
@@ -1641,8 +1703,8 @@ impl<M: Memory> Tcp<M> {
                 {
                     return 0;
                 }
-                if row.timers.wake < wake {
-                    wake = row.timers.wake;
+                if row.incarnation.timers.wake < wake {
+                    wake = row.incarnation.timers.wake;
                 }
             }
             at += 1;
@@ -1664,11 +1726,11 @@ impl<M: Memory> Tcp<M> {
         let mut at = 0;
         while at < count {
             if let Some(row) = self.rows.row(at) {
-                let st = row.state;
+                let st = row.incarnation.state;
                 let has_work = matches!(st, State::TimeWait)
-                    | (row.send.una < row.send.max)
-                    | (row.send.buffer.len > 0)
-                    | !matches!(row.send.fin, Fin::None)
+                    | (row.incarnation.send.una < row.incarnation.send.max)
+                    | (row.send_buffer.len > 0)
+                    | !matches!(row.incarnation.send.fin, Fin::None)
                     | row.idle_on();
                 if !matches!(st, State::Closed | State::Listen) & has_work {
                     return FAR - 1;
@@ -1702,12 +1764,12 @@ impl<M: Memory> Tcp<M> {
         let mut at = 0;
         while at < count {
             if let Some(row) = self.rows.row(at) {
-                if has_deferred_rows && (row.cold_mask & COLD_DEFERRED) != 0 {
-                    let w = if row.timers.wake < FAR {
-                        if row.timers.wake < floor {
+                if has_deferred_rows && (row.incarnation.cold_mask & COLD_DEFERRED) != 0 {
+                    let w = if row.incarnation.timers.wake < FAR {
+                        if row.incarnation.timers.wake < floor {
                             floor
                         } else {
-                            row.timers.wake
+                            row.incarnation.timers.wake
                         }
                     } else {
                         FAR - 1
@@ -1722,8 +1784,8 @@ impl<M: Memory> Tcp<M> {
                     {
                         return 0;
                     }
-                    if row.timers.wake < wake {
-                        wake = row.timers.wake;
+                    if row.incarnation.timers.wake < wake {
+                        wake = row.incarnation.timers.wake;
                     }
                 }
             }
@@ -1748,8 +1810,10 @@ impl<M: Memory> Tcp<M> {
             if i != skip
                 && let Some(row) = self.rows.row(i)
             {
-                let st = row.state;
-                if !matches!(st, State::Closed | State::Listen) & same_ends(&row.ends, ends) {
+                let st = row.incarnation.state;
+                if !matches!(st, State::Closed | State::Listen)
+                    & same_ends(&row.incarnation.ends, ends)
+                {
                     return true;
                 }
             }
@@ -1848,7 +1912,7 @@ impl<M: Memory> Tcp<M> {
             return;
         };
         row.reset = Reset::None;
-        if matches!(row.state, State::Closed) {
+        if matches!(row.incarnation.state, State::Closed) {
             row.owes = false;
         }
         self.owe_with_ts(
@@ -1883,7 +1947,7 @@ impl<M: Memory> Tcp<M> {
         };
         match row.open_active(ends, now) {
             Ok(()) => {
-                row.send_cold.ts_offset = ts_off;
+                row.incarnation.send_cold.ts_offset = ts_off;
                 Ok(Name {
                     row: at,
                     generation: row.generation,
@@ -1988,7 +2052,7 @@ impl<M: Memory> Tcp<M> {
             return TcpHostAnswer::Refused(TcpError::ConnectionAlreadyExists);
         }
         if let Some(c) = self.rows.row(row) {
-            if matches!(c.state, State::Listen) {
+            if matches!(c.incarnation.state, State::Listen) {
                 return TcpHostAnswer::Refused(TcpError::InsufficientResources);
             }
             if let Some(e) = c.open_active_refusal(&ends) {
@@ -2005,7 +2069,7 @@ impl<M: Memory> Tcp<M> {
         };
         match c.open_active(ends, now) {
             Ok(()) => {
-                c.send_cold.ts_offset = ts_off;
+                c.incarnation.send_cold.ts_offset = ts_off;
                 TcpHostAnswer::Named(TcpName {
                     row,
                     generation: c.generation,
@@ -2078,9 +2142,9 @@ impl<M: Memory> Tcp<M> {
         }
         match row.receive() {
             Receive::Ready => {
-                let avail = row.recv.buffer.len;
+                let avail = row.recv_buffer.len;
                 let n = if out.len() < avail { out.len() } else { avail };
-                row.recv.buffer.read_at(0, &mut out[..n]);
+                row.recv_buffer.read_at(0, &mut out[..n]);
                 row.consume(n);
                 TcpHostAnswer::Received(n)
             }
@@ -2147,7 +2211,7 @@ impl<M: Memory> Tcp<M> {
         if row.generation != name.generation {
             return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
         }
-        match tcp_state_of(row.state) {
+        match tcp_state_of(row.incarnation.state) {
             Some(st) => TcpHostAnswer::Status(st),
             None => TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist),
         }
@@ -2159,7 +2223,7 @@ impl<M: Memory> Tcp<M> {
         let Some(row) = self.rows.row_mut(name.row) else {
             return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
         };
-        let st = row.state;
+        let st = row.incarnation.state;
         if matches!(st, State::Closed) | (row.generation != name.generation) {
             return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
         }
@@ -2254,15 +2318,15 @@ impl<M: Memory> Tcp<M> {
         let mut at = 0;
         while at < count {
             if let Some(row) = self.rows.row_mut(at)
-                && row.retrans.negative_advice_owed
+                && row.incarnation.retrans.negative_advice_owed
             {
                 let _ = row.take_negative_advice();
-                let (local_address, remote) = addresses_of(&row.ends.network);
+                let (local_address, remote) = addresses_of(&row.incarnation.ends.network);
                 return Some(Query::Advise {
                     positive: false,
                     local_address,
                     remote,
-                    tos: row.tos,
+                    tos: row.settings.tos,
                 });
             }
             at += 1;
@@ -2278,14 +2342,14 @@ impl<M: Memory> Tcp<M> {
         let mut at = 0;
         while at < count {
             let (reported, advised, relisten) = if let Some(row) = self.rows.row_mut(at)
-                && (reached(row.timers.wake, now) || row.time_wait_due(now))
+                && (reached(row.incarnation.timers.wake, now) || row.time_wait_due(now))
             {
-                let was_syn_recv = matches!(row.state, State::SynReceived);
+                let was_syn_recv = matches!(row.incarnation.state, State::SynReceived);
                 row.tick(now);
                 (
                     row.reports.pending,
-                    row.retrans.negative_advice_owed,
-                    was_syn_recv & matches!(row.state, State::Listen),
+                    row.incarnation.retrans.negative_advice_owed,
+                    was_syn_recv & matches!(row.incarnation.state, State::Listen),
                 )
             } else {
                 (false, false, false)
@@ -2309,6 +2373,7 @@ const fn tcp_report_of(r: Report) -> TcpReport {
     match r {
         Report::ClosedNormally => TcpReport::ClosedNormally,
         Report::Aborted => TcpReport::Aborted,
+        Report::Refused => TcpReport::Refused,
         Report::UserTimeout => TcpReport::UserTimeout,
         Report::Closing => TcpReport::Closing,
         Report::Icmp { ipv6, kind, code } => TcpReport::Icmp { ipv6, kind, code },
@@ -2373,10 +2438,10 @@ pub const fn bounds_overlap(a: Bound, b: Bound) -> bool {
 /// SYN-RECEIVED never conflict).
 #[must_use]
 pub const fn row_listen_conflicts<B, E>(row: &Conn<B, E>, port: u16, bound: Bound) -> bool {
-    if row.ends.local_port != port {
+    if row.incarnation.ends.local_port != port {
         return false;
     }
-    let st = row.state;
+    let st = row.incarnation.state;
     match st {
         State::Listen => bounds_overlap(row.bound, bound),
         _ => false,
@@ -2403,7 +2468,8 @@ const fn matches_peer_early<B, E>(
     state: State,
 ) -> Match {
     if matches!(state, State::Listen) {
-        if (row.ends.local_port == destination_port) & bound_to_peer(row.bound, network) {
+        if (row.incarnation.ends.local_port == destination_port) & bound_to_peer(row.bound, network)
+        {
             return Match::Listener;
         }
         return Match::No;
@@ -2411,10 +2477,12 @@ const fn matches_peer_early<B, E>(
     if matches!(state, State::Closed) {
         return Match::No;
     }
-    if (row.ends.local_port != destination_port) | (row.ends.remote_port != source_port) {
+    if (row.incarnation.ends.local_port != destination_port)
+        | (row.incarnation.ends.remote_port != source_port)
+    {
         return Match::No;
     }
-    match (row.ends.network, *network) {
+    match (row.incarnation.ends.network, *network) {
         (
             Network::V4 {
                 source: local,
@@ -2460,14 +2528,16 @@ const fn matches_peer<B, E>(
     source_port: u16,
     destination_port: u16,
 ) -> Match {
-    let state = row.state;
+    let state = row.incarnation.state;
     if matches!(state, State::Closed | State::Listen | State::SynSent) {
         return matches_peer_early(row, network, source_port, destination_port, state);
     }
-    if (row.ends.local_port != destination_port) | (row.ends.remote_port != source_port) {
+    if (row.incarnation.ends.local_port != destination_port)
+        | (row.incarnation.ends.remote_port != source_port)
+    {
         return Match::No;
     }
-    match (row.ends.network, *network) {
+    match (row.incarnation.ends.network, *network) {
         (
             Network::V4 {
                 source: local,
@@ -2517,9 +2587,10 @@ const fn bound_to_peer(bound: Bound, network: &Network) -> bool {
 
 /// How `row` stands to a segment with `ends`.
 const fn matches_row<B, E>(row: &Conn<B, E>, ends: &Ends) -> Match {
-    let state = row.state;
+    let state = row.incarnation.state;
     if matches!(state, State::Listen) {
-        if (row.ends.local_port == ends.local_port) & bound_to(row.bound, &ends.network) {
+        if (row.incarnation.ends.local_port == ends.local_port) & bound_to(row.bound, &ends.network)
+        {
             return Match::Listener;
         }
         return Match::No;
@@ -2527,7 +2598,7 @@ const fn matches_row<B, E>(row: &Conn<B, E>, ends: &Ends) -> Match {
     if matches!(state, State::Closed) {
         return Match::No;
     }
-    if same_ends(&row.ends, ends) {
+    if same_ends(&row.incarnation.ends, ends) {
         Match::Connection
     } else {
         Match::No
@@ -2556,15 +2627,15 @@ fn tick_if_not_deferred<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[R
     row: &mut Conn<B, E>,
     now: u64,
 ) -> (bool, bool, bool) {
-    if (row.cold_mask & COLD_DEFERRED) != 0 {
+    if (row.incarnation.cold_mask & COLD_DEFERRED) != 0 {
         return (false, false, false);
     }
-    let was_syn_recv = matches!(row.state, State::SynReceived);
+    let was_syn_recv = matches!(row.incarnation.state, State::SynReceived);
     row.tick(now);
     (
         row.reports.pending,
-        row.retrans.negative_advice_owed,
-        was_syn_recv & matches!(row.state, State::Listen),
+        row.incarnation.retrans.negative_advice_owed,
+        was_syn_recv & matches!(row.incarnation.state, State::Listen),
     )
 }
 
@@ -2577,7 +2648,7 @@ fn seat_syn_iss<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     key: &[u8; 32],
     now: u64,
 ) {
-    let mut iss = isn(key, &row.ends, now);
+    let mut iss = isn(key, &row.incarnation.ends, now);
     if row.reopen.from_tw {
         let prev_last = wire(sub0(row.reopen.prev_max, 1));
         if !lt32(prev_last, iss) {
@@ -2585,7 +2656,7 @@ fn seat_syn_iss<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
         }
     }
     row.seat_iss(iss);
-    row.send_cold.ts_offset = ts_offset(key, &row.ends);
+    row.incarnation.send_cold.ts_offset = ts_offset(key, &row.incarnation.ends);
 }
 
 /// Plans the segment `row`, marked as owing one, owes at `now`, and builds
@@ -2593,6 +2664,10 @@ fn seat_syn_iss<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
 /// is marked so. A row whose first SYN is still to go has its ISS chosen
 /// first, from the ISN key `key`. Out of line, so a pull that finds every
 /// row clear is a few instructions where it is made.
+#[allow(
+    clippy::useless_let_if_seq,
+    reason = "Keeping the selected plan fields scalar avoids copies on the send path"
+)]
 #[inline(never)]
 fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     row: &mut Conn<B, E>,
@@ -2618,29 +2693,22 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     let mut chosen_seq = plan.seq;
     let mut chosen_text = plan.text;
     let mut chosen_flags = plan.flags;
-    let mut flags = 0u8;
-    if (plan.seq < row.send.max) && ((plan.text > 0) | ((plan.flags & (SYN | FIN)) != 0)) {
-        let allow = row.check_retrans_r1_r2(now);
-        if row.reports.pending {
-            flags |= 2;
+    if (plan.seq < row.incarnation.send.max)
+        && ((plan.text > 0) | ((plan.flags & (SYN | FIN)) != 0))
+        && !row.check_retrans_r1_r2(now)
+    {
+        if reached(row.incarnation.timers.persist, now) {
+            row.incarnation.timers.persist = FAR;
+            row.incarnation.timers.settle();
         }
-        if row.retrans.negative_advice_owed {
-            flags |= 4;
-        }
-        if !allow {
-            if reached(row.timers.persist, now) {
-                row.timers.persist = FAR;
-                row.timers.settle();
-            }
-            // A denied retransmission does not cancel an owed acknowledgment.
-            let Some(ack) = row.plan_ack() else {
-                row.owes = false;
-                return flags;
-            };
-            chosen_seq = ack.seq;
-            chosen_text = ack.text;
-            chosen_flags = ack.flags;
-        }
+        // A denied retransmission does not cancel an owed acknowledgment.
+        let Some(ack) = row.plan_ack() else {
+            row.owes = false;
+            return 0;
+        };
+        chosen_seq = ack.seq;
+        chosen_text = ack.text;
+        chosen_flags = ack.flags;
     }
     if now > row.now {
         row.now = now;
@@ -2651,14 +2719,14 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
         flags: chosen_flags,
     };
     let Some(b) = row.build(&chosen) else {
-        return flags;
+        return 0;
     };
     built.plan.seq = b.plan.seq;
     built.plan.text = b.plan.text;
     built.plan.flags = b.plan.flags;
     built.header = b.header;
     built.window = b.window;
-    flags | 1
+    1
 }
 
 /// The segment for `row`, by its state, with decoded options and IP's CE flag.
@@ -2683,10 +2751,10 @@ fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>
     if now > row.now {
         row.now = now;
     }
-    if reached(row.timers.wake, now) {
+    if reached(row.incarnation.timers.wake, now) {
         row.tick(now);
     }
-    match row.state {
+    match row.incarnation.state {
         State::Listen => {
             let ends = ends_of(network, source_port, destination_port);
             listen(
@@ -2705,7 +2773,7 @@ fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>
             {
                 seat_syn_iss(row, key, now);
             }
-            let shift = row.agreed.receive_shift;
+            let shift = row.incarnation.agreed.receive_shift;
             row.arrive_syn_sent(
                 decoded.options.mss,
                 decoded.options.window_scale,
@@ -2717,7 +2785,7 @@ fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>
         }
         State::Closed => arrive::reset_for(seg),
         State::TimeWait => {
-            if (now == FAR) & row.reopen.tw_at_far {
+            if (now == FAR) & row.incarnation.tw_at_far {
                 row.tick(now);
                 return arrive::reset_for(seg);
             }
@@ -2755,7 +2823,13 @@ fn listen<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     if has(seg.flags, SYN) {
         let ts_off = ts_offset(key, &ends);
         row.accept_syn(mss, window_scale, sack_permitted, seg, ends, now);
-        row.send_cold.ts_offset = ts_off;
+        row.incarnation.send_cold.ts_offset = ts_off;
+        if row.incarnation.agreed.send_mss == 0 {
+            // An effective send MSS of 0 (RFC 9293 section 3.7.1) leaves no
+            // room for text: back to LISTEN, the SYN answered with a reset.
+            row.reset();
+            return arrive::reset_for(seg);
+        }
     }
     Reply::None
 }
@@ -2791,7 +2865,10 @@ const fn tx_ip_fields<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run
     row: &Conn<B, E>,
     plan: &Plan,
 ) -> (u8, Option<u8>) {
-    (row.tx_tos(plan.seq, plan.text, plan.flags), row.hop_limit)
+    (
+        row.tx_tos(plan.seq, plan.text, plan.flags),
+        row.settings.hop_limit,
+    )
 }
 
 /// TCP as a layer over IP: it takes segments with their datagram's
@@ -2819,9 +2896,35 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
     ) -> Arrival<ToUser, PortUnreachable<Datagram<&'a [u8]>>> {
         match below {
             Up::Upward(Upward::Transport { d, .. }) => {
-                let (source, destination) = d.addresses();
-                if let Some(network) = network_of(source, destination) {
-                    let syns = syns_of(&d);
+                let network = if d.has_ipv6_header() {
+                    let (source, destination) = d.ipv6_endpoints();
+                    if destination >> 120 == 0xff {
+                        None
+                    } else {
+                        Some(Network::V6 {
+                            source,
+                            destination,
+                        })
+                    }
+                } else {
+                    let (source, destination) = d.ipv4_endpoints();
+                    if (destination >> 28 != 14) & (destination != u32::MAX) {
+                        Some(Network::V4 {
+                            source,
+                            destination,
+                        })
+                    } else {
+                        None
+                    }
+                };
+                if let Some(network) = network
+                    && (!d.directed_broadcast & matches!(d.link, LinkCast::Unicast))
+                {
+                    let syns = if d.source_directed_broadcast | d.source_anycast {
+                        Syns::Ignored
+                    } else {
+                        Syns::Taken
+                    };
                     if ce_of(&network, &d) {
                         let _ = self.take_with_ce(&network, d.datagram(), syns, true, now);
                     } else {
@@ -2892,12 +2995,12 @@ impl<M: Memory> Layer for Tcp<M> {
         let requested = match self.prepared {
             Prepared::Row(at) => match self.rows.row(at) {
                 Some(row) => {
-                    let (tos, hop_limit) = if (row.cold_mask & COLD_TX) != 0 {
+                    let (tos, hop_limit) = if (row.incarnation.cold_mask & COLD_TX) != 0 {
                         tx_ip_fields(row, &self.built.plan)
                     } else {
                         (0, None)
                     };
-                    send_of_with(&row.ends.network, len, tos, hop_limit)
+                    send_of_with(&row.incarnation.ends.network, len, tos, hop_limit)
                 }
                 None => return None,
             },
@@ -2919,7 +3022,7 @@ impl<M: Memory> Layer for Tcp<M> {
     #[cold]
     #[inline(never)]
     fn unsent(&mut self, now: u64, _why: SendRefusal) {
-        self.unsent_chosen(now);
+        self.refused_chosen(now);
     }
 
     #[cold]

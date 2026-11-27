@@ -3615,7 +3615,7 @@ theorem taken_not_rst {cfg : LocalConfig} {p : List Event} {x : Rx} (h : RecvOk 
               simp only [hr, ↓reduceIte] at hs
               split at hs
               · split at hs
-                · unfold ChallengeOk at hs; rcases hs with hs | ⟨-, hs⟩ <;> cases hs
+                · unfold ChallengeOk at hs; rcases hs with hs | ⟨-, -, hs⟩ <;> cases hs
                 · cases hs
               · split at hs <;> cases hs
             split at hact

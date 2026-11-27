@@ -2,7 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Rows
-public import FictionetLayerUdp.Groups.Checksummed
+public import FictionetLayerUdp.Groups.SourceCheck
+public import FictionetLayerUdp.Groups.memory_Addresses
+public import FictionetLayerUdp.Groups.Bootstrap
 public import FictionetLayerUdp.Groups.Socket
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,7 +27,8 @@ namespace fictionet_layer_udp
     Source: 'layers/udp/src/memory.rs'
     Visibility: public -/
 structure memory.Memory (Self : Type _) (Self_Meta : Type _) (Self_Payload :
-  Type _) (Self_Rows : Type _) where
+  Type _) (Self_Rows : Type _) (Self_Addresses : Type _) where
+  BOOTSTRAP : Result Bootstrap
   coreconvertAsRefSelf_MetaSliceMetaInst : core.convert.AsRef Self_Meta (Slice
     Meta)
   coreconvertAsMutSelf_MetaSliceMetaInst : core.convert.AsMut Self_Meta (Slice
@@ -36,5 +39,7 @@ structure memory.Memory (Self : Type _) (Self_Meta : Type _) (Self_Payload :
     (Slice Std.U8)
   fictionet_corelayerRowsSelf_RowsSocketInst : fictionet_core.layer.Rows
     Self_Rows (Socket Self_Meta Self_Payload)
+  coreconvertAsRefSelf_AddressesAddressesInst : core.convert.AsRef
+    Self_Addresses memory.Addresses
 
 end fictionet_layer_udp

@@ -93,71 +93,70 @@ theorem lastCall_listenCarried {M α : Type} (a : Agreed) (l : List (Ev M)) (f :
 theorem nagleOn_listenCarried {M : Type} (cfg : EndpointConfig) (a : Agreed) (l : List (Ev M)) :
     nagleOn cfg (entries (listenCarried a l)) = nagleOn cfg (entries l) := by
   unfold nagleOn
-  rw [lastCall_listenCarried]
-  intro c hc; cases c <;> simp_all [isListenerSetting]
+  rw [show settingsNow cfg (entries (listenCarried a l)) = settingsNow cfg (entries l) from
+    listenCarried_read _ a l]
 
 theorem cubicOn_listenCarried {M : Type} (a : Agreed) (l : List (Ev M)) :
     cubicOn (entries (listenCarried a l)) = cubicOn (entries l) := by
   unfold cubicOn
-  rw [lastCall_listenCarried]
-  intro c hc; cases c <;> simp_all [isListenerSetting]
+  rw [listenCarried_read ({} : Settings) a l]
 
 theorem r2Now_listenCarried {M : Type} (cfg : EndpointConfig) (a : Agreed) (l : List (Ev M)) :
     r2Now cfg (entries (listenCarried a l)) = r2Now cfg (entries l) := by
   unfold r2Now
-  rw [lastCall_listenCarried]
-  intro c hc; cases c <;> simp_all [isListenerSetting]
+  rw [show settingsNow cfg (entries (listenCarried a l)) = settingsNow cfg (entries l) from
+    listenCarried_read _ a l]
 
 theorem userTimeoutNow_listenCarried {M : Type} (a : Agreed) (l : List (Ev M)) :
     userTimeoutNow (entries (listenCarried a l)) = userTimeoutNow (entries l) := by
   unfold userTimeoutNow
-  rw [lastCall_listenCarried]
-  intro c hc; cases c <;> simp_all [isListenerSetting]
+  rw [listenCarried_read ({} : Settings) a l]
 
 theorem keepAliveNow_listenCarried {M : Type} (cfg : EndpointConfig) (a : Agreed) (l : List (Ev M)) :
     keepAliveNow cfg (entries (listenCarried a l)) = keepAliveNow cfg (entries l) := by
   unfold keepAliveNow
-  rw [lastCall_listenCarried]
-  intro c hc; cases c <;> simp_all [isListenerSetting]
+  rw [show settingsNow cfg (entries (listenCarried a l)) = settingsNow cfg (entries l) from
+    listenCarried_read _ a l]
 
 theorem reportsOn_listenCarried {M : Type} (cfg : EndpointConfig) (a : Agreed) (l : List (Ev M)) :
     reportsOn cfg (entries (listenCarried a l)) = reportsOn cfg (entries l) := by
   unfold reportsOn
-  rw [lastCall_listenCarried]
-  intro c hc; cases c <;> simp_all [isListenerSetting]
+  rw [show settingsNow cfg (entries (listenCarried a l)) = settingsNow cfg (entries l) from
+    listenCarried_read _ a l]
 
 theorem diffservNow_listenCarried {M : Type} (cfg : EndpointConfig) (a : Agreed) (l : List (Ev M)) :
     diffservNow cfg (entries (listenCarried a l)) = diffservNow cfg (entries l) := by
   unfold diffservNow
-  rw [lastCall_listenCarried]
-  intro c hc; cases c <;> simp_all [isListenerSetting]
+  rw [show settingsNow cfg (entries (listenCarried a l)) = settingsNow cfg (entries l) from
+    listenCarried_read _ a l]
 
 theorem ttlNow_listenCarried {M : Type} (cfg : EndpointConfig) (a : Agreed) (l : List (Ev M)) :
     ttlNow cfg (entries (listenCarried a l)) = ttlNow cfg (entries l) := by
   unfold ttlNow
-  rw [lastCall_listenCarried]
-  intro c hc; cases c <;> simp_all [isListenerSetting]
+  rw [show settingsNow cfg (entries (listenCarried a l)) = settingsNow cfg (entries l) from
+    listenCarried_read _ a l]
 
 /-! ## The LISTEN row -/
 
 /-- The row `arrive.Conn.listen_again` makes (`listen_again_spec`). -/
 def listenRow {Bf Rn : Type} (row : conn.Conn Bf Rn) (rs : conn.ReopenState) : conn.Conn Bf Rn :=
   { row with
-    state := conn.State.Listen,
-    ack_owed := false,
-    keep_alive_owed := conn.KeepAlive.No,
-    cold_mask := row.cold_mask &&& ~~~ conn.COLD_DEFERRED,
-    timers := conn.Timers.NONE,
-    send := { row.send with
-      buffer := { row.send.buffer with start := 0#usize, len := 0#usize },
-      fin := conn.Fin.None },
-    recv := { row.recv with
-      buffer := { row.recv.buffer with start := 0#usize, len := 0#usize },
-      fin := false,
-      early := { row.recv.early with len := 0#usize } },
-    keep_alive_at := seq.FAR,
-    user_timeout_at := seq.FAR,
-    reopen := rs }
+    send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize },
+    recv_buffer := { row.recv_buffer with start := 0#usize, len := 0#usize },
+    early := { row.early with len := 0#usize },
+    reopen := rs,
+    incarnation := { row.incarnation with
+      state := conn.State.Listen,
+      ack_owed := false,
+      keep_alive_owed := conn.KeepAlive.No,
+      cold_mask := row.cold_mask &&& ~~~ conn.COLD_DEFERRED,
+      timers := conn.Timers.NONE,
+      send := { row.send with fin := conn.Fin.None },
+      recv := { row.recv with fin := false },
+      keep_alive_at := seq.FAR,
+      user_timeout_at := seq.FAR,
+      tw_at_far := false,
+      challenge := { row.challenge with count := 0#u32 } } }
 
 /-- What the next log carries, entry by entry, when it goes back to LISTEN. -/
 private theorem lc_entry {e : Entry Msg} {bnd : Option AddressesRoutes.Address}
@@ -165,15 +164,13 @@ private theorem lc_entry {e : Entry Msg} {bnd : Option AddressesRoutes.Address}
       | .user _ (.openPassive la) => la = bnd
       | .user _ .status => True
       | .user _ (.receive []) => True
-      | .user _ (.setNagle _) | .user _ (.setCubic _) | .user _ (.setR2 _)
-      | .user _ (.setUserTimeout _) | .user _ (.setKeepAlive _ _)
-      | .user _ (.setReports _) | .user _ (.setDiffserv _) | .user _ (.setTtl _) => True
+      | .user _ c => c.isSetting = true
       | .refused _ (.openActive ..) _ => False
       | .refused _ _ _ => True
       | _ => False) :
     e.abortCall = false := by
   cases e with
-  | user t c => cases c <;> first | rfl | simp at h
+  | user t c => cases c <;> first | rfl | simp [UserCall.isSetting] at h
   | _ => first | rfl | simp at h
 
 /-- The LISTEN row matches a next log `d` that starts in LISTEN with the record's
@@ -277,8 +274,8 @@ theorem listenRow_match_of {Bf Rn : Type}
   · rw [hlog, nagleOn_listenCarried, cubicOn_listenCarried, r2Now_listenCarried,
       userTimeoutNow_listenCarried, keepAliveNow_listenCarried, reportsOn_listenCarried,
       diffservNow_listenCarried, ttlNow_listenCarried]
-    obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, _⟩ := hss
-    refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, ?_⟩
+    obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, _⟩ := hss
+    refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, ?_⟩
     show openedPassively (entries (listenCarried inc.agreed inc.log)) =
       (match row.opened with | .Passive => true | .Active => false)
     rw [hop]

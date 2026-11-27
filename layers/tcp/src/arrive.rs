@@ -8,8 +8,8 @@ use fictionet_proto_tcp::segment::{Decoded, Permitted, SackBlock};
 use crate::assemble::Run;
 use crate::congestion::{self, Algorithm, Recovery, Repair, Resend};
 use crate::conn::{
-    COLD_IW, COLD_RX, CloseReport, Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Ecn, Fin, MSS_V4, MSS_V6,
-    Opened, PartialAck, Sack, Scaling, Stamps, State, TimeWaitSaved,
+    COLD_IW, COLD_LIMITED, COLD_RX, CloseReport, Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Ecn, Fin,
+    MSS_V4, MSS_V6, Opened, PartialAck, Sack, Scaling, Stamps, State,
 };
 use crate::seq::{CYCLE, FAR, LIMIT, in_window, le32, lift_seq, lt32, max64, min64, sub0, wire};
 
@@ -144,10 +144,61 @@ pub const fn reset_for(seg: Seg) -> Reply {
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
+    /// This end's MSS (`MMS_S` less twenty) for its network.
+    #[must_use]
+    pub const fn receive_mss(&self) -> u64 {
+        if matches!(
+            self.incarnation.ends.network,
+            fictionet_proto_tcp::segment::Network::V6 { .. }
+        ) {
+            MSS_V6
+        } else {
+            MSS_V4
+        }
+    }
+
+    /// Eff.snd.MSS a SYN or SYN,ACK with the MSS option `mss` (the default
+    /// `SendMSS` without one, MUST-15) sets (RFC 9293 section 3.7.1):
+    /// `min(SendMSS + 20, MMS_S) - TCPhdrsize - IPoptionsize`, with `MMS_S`
+    /// the link's (this end's own MSS plus 20) and `TCPhdrsize` the twenty
+    /// octets and the twelve of the Timestamps option, which every segment
+    /// carries when this end offers Timestamps and the segment carries them
+    /// (`stamps`, RFC 7323 section 3.2).
+    #[must_use]
+    pub const fn send_mss_for(&self, mss: Option<u16>, stamps: bool) -> u64 {
+        let v6 = matches!(
+            self.incarnation.ends.network,
+            fictionet_proto_tcp::segment::Network::V6 { .. }
+        );
+        let peer = match mss {
+            Some(m) => m as u64,
+            None => {
+                if v6 {
+                    DEFAULT_MSS_V6
+                } else {
+                    DEFAULT_MSS_V4
+                }
+            }
+        };
+        let options = if self.syn_timestamp_offer() & stamps {
+            TIMESTAMPS_LEN
+        } else {
+            0
+        };
+        sub0(
+            min64(
+                min64(peer, self.receive_mss()),
+                self.incarnation.send_cold.path_mss,
+            ),
+            options,
+        )
+    }
+
     /// The options of a SYN or SYN,ACK, taken on (RFC 9293
     /// section 3.7.1, RFC 7323 sections 2.2 and 3.2): Eff.snd.MSS from the
     /// peer's MSS option or the default, window scaling when both sides
-    /// sent the option, timestamps when both did.
+    /// sent the option, timestamps when both did. After a lost SYN the
+    /// initial window is one SMSS (RFC 5681 section 3.1).
     #[cold]
     #[inline(never)]
     pub const fn agree(
@@ -158,67 +209,65 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         sack_permitted: Permitted,
         offered_shift: u8,
     ) {
-        let v6 = matches!(
-            self.ends.network,
-            fictionet_proto_tcp::segment::Network::V6 { .. }
-        );
-        let (default, ours) = if v6 {
-            (DEFAULT_MSS_V6, MSS_V6)
-        } else {
-            (DEFAULT_MSS_V4, MSS_V4)
-        };
-        let peer = match mss {
-            Some(m) => m as u64,
-            None => default,
-        };
-        self.agreed.receive_mss = ours;
+        let ours = self.receive_mss();
+        self.incarnation.agreed.receive_mss = ours;
         if let Some(shift) = window_scale {
-            self.agreed.send_shift = if shift > 14 { 14 } else { shift };
-            self.agreed.receive_shift = offered_shift;
-            self.agreed.scaling = Scaling::On;
+            self.incarnation.agreed.send_shift = if shift > 14 { 14 } else { shift };
+            self.incarnation.agreed.receive_shift = offered_shift;
+            self.incarnation.agreed.scaling = Scaling::On;
         } else {
-            self.agreed.send_shift = 0;
-            self.agreed.receive_shift = 0;
-            self.agreed.scaling = Scaling::Off;
+            self.incarnation.agreed.send_shift = 0;
+            self.incarnation.agreed.receive_shift = 0;
+            self.incarnation.agreed.scaling = Scaling::Off;
         }
-        // RFC 9293 section 3.7.1: Eff.snd.MSS = min(SendMSS + 20, MMS_S)
-        // - TCPhdrsize - IPoptionsize, with MMS_S the link's (this end's
-        // own MSS plus 20) and TCPhdrsize the twenty octets and the twelve
-        // of the Timestamps option every segment carries once agreed.
-        let options = if self.offer_timestamps {
+        if self.syn_timestamp_offer() {
             if let Some((value, _)) = stamps {
-                self.agreed.stamps = Stamps::On;
-                self.ts_recent = value;
-                self.recv_cold.ts_recent_at = self.now;
-                self.karn.active = false;
-                TIMESTAMPS_LEN
+                self.incarnation.agreed.stamps = Stamps::On;
+                self.incarnation.ts_recent = value;
+                self.incarnation.recv_cold.ts_recent_at = self.now;
+                self.incarnation.karn.active = false;
             } else {
-                self.agreed.stamps = Stamps::Off;
-                0
+                self.incarnation.agreed.stamps = Stamps::Off;
             }
         } else {
-            self.agreed.stamps = Stamps::Off;
-            0
-        };
-        self.agreed.sack = if matches!(sack_permitted, Permitted::Yes) {
+            self.incarnation.agreed.stamps = Stamps::Off;
+        }
+        self.incarnation.agreed.sack = if matches!(sack_permitted, Permitted::Yes) {
             Sack::On
         } else {
             Sack::Off
         };
-        self.agreed.send_mss = sub0(min64(min64(peer, ours), self.send_cold.path_mss), options);
+        self.incarnation.agreed.send_mss = self.send_mss_for(mss, stamps.is_some());
         let repair = if matches!(sack_permitted, Permitted::Yes) {
             Repair::Sack
         } else {
             Repair::Partial
         };
-        self.congestion =
-            congestion::Congestion::opened(self.agreed.send_mss, self.send.iss, repair);
+        // RFC 5681 section 3.1: "if the SYN or SYN/ACK is lost, the initial
+        // window used by a sender after a correctly transmitted SYN MUST be
+        // one segment consisting of at most SMSS bytes." In SYN-SENT only a
+        // retransmission timeout of the SYN leaves the recovery at Timeout.
+        let syn_resent = matches!(self.incarnation.state, State::SynSent)
+            & matches!(self.incarnation.congestion.recovery, Recovery::Timeout);
+        self.incarnation.congestion = congestion::Congestion::opened(
+            self.incarnation.agreed.send_mss,
+            self.incarnation.send.iss,
+            repair,
+        );
+        if syn_resent {
+            self.incarnation.congestion.cwnd = self.incarnation.agreed.send_mss;
+        }
         self.refresh_cold_mask();
     }
 
-    /// SEGMENT ARRIVES in SYN-SENT (section 3.10.7.3).
+    /// SEGMENT ARRIVES in SYN-SENT (section 3.10.7.3). A SYN or SYN,ACK
+    /// leaving an effective send MSS of 0 (section 3.7.1) leaves no room for
+    /// text and is answered with a reset: a SYN,ACK with an acceptable ACK
+    /// ends the connection, reported; a SYN without ACK acknowledges nothing
+    /// of ours and leaves the connection in SYN-SENT as it was.
     #[cold]
     #[inline(never)]
+    #[allow(clippy::too_many_lines)]
     pub fn arrive_syn_sent(
         &mut self,
         mss: Option<u16>,
@@ -230,11 +279,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     ) -> Reply {
         self.owes = true;
         let acceptable_ack = if has(seg.flags, ACK) {
-            let ack = lift_seq(self.send.una, seg.ack);
-            if (ack <= self.send.iss) | (ack > self.send.max) {
+            let ack = lift_seq(self.incarnation.send.una, seg.ack);
+            if (ack <= self.incarnation.send.iss) | (ack > self.incarnation.send.max) {
                 return reset_for(seg);
             }
-            (self.send.una < ack) & (ack <= self.send.max)
+            (self.incarnation.send.una < ack) & (ack <= self.incarnation.send.max)
         } else {
             false
         };
@@ -247,52 +296,58 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if !has(seg.flags, SYN) {
             return Reply::None;
         }
+        if self.send_mss_for(mss, seg.stamps.is_some()) == 0 {
+            if acceptable_ack {
+                self.reset();
+            }
+            return reset_for(seg);
+        }
         self.heard(self.now);
-        self.recv.irs = CYCLE + u64::from(seg.seq);
-        self.recv.next = self.recv.irs + 1;
-        self.recv.edge = self.recv.next;
-        self.recv.urgent = self.recv.next;
-        self.recv_cold.consumed = self.recv.next;
-        self.last_ack_sent = self.recv.next;
+        self.incarnation.recv.irs = CYCLE + u64::from(seg.seq);
+        self.incarnation.recv.next = self.incarnation.recv.irs + 1;
+        self.incarnation.recv.edge = self.incarnation.recv.next;
+        self.incarnation.recv.urgent = self.incarnation.recv.next;
+        self.incarnation.recv_cold.consumed = self.incarnation.recv.next;
+        self.incarnation.last_ack_sent = self.incarnation.recv.next;
         self.agree(mss, window_scale, seg.stamps, sack_permitted, shift);
-        let ecn_enabled = matches!(self.ecn.enabled, Ecn::On);
+        let ecn_enabled = matches!(self.incarnation.ecn.enabled, Ecn::On);
         let syn_ack_ecn = has(seg.flags, ECE) & !has(seg.flags, CWR) & acceptable_ack;
         let sim_syn_ecn = has(seg.flags, ECE) & has(seg.flags, CWR) & !acceptable_ack;
         if ecn_enabled & (syn_ack_ecn | sim_syn_ecn) {
-            self.agreed.ecn = Ecn::On;
+            self.incarnation.agreed.ecn = Ecn::On;
         }
         self.refresh_cold_mask();
         // RFC 7323 §2.2: SYN and SYN,ACK window fields are never scaled.
-        self.send.window = u64::from(seg.window);
-        self.send.max_window = self.send.window;
-        self.send.wl1 = self.recv.irs;
+        self.incarnation.send.window = u64::from(seg.window);
+        self.incarnation.send.max_window = self.incarnation.send.window;
+        self.incarnation.send.wl1 = self.incarnation.recv.irs;
         if acceptable_ack {
-            self.has_rx_ack_window = true;
-            self.last_rx_ack_window = seg.window;
-            let ack = lift_seq(self.send.una, seg.ack);
-            self.send.una = ack;
-            if self.send.next < ack {
-                self.send.next = ack;
+            self.incarnation.has_rx_ack_window = true;
+            self.incarnation.last_rx_ack_window = seg.window;
+            let ack = lift_seq(self.incarnation.send.una, seg.ack);
+            self.incarnation.send.una = ack;
+            if self.incarnation.send.next < ack {
+                self.incarnation.send.next = ack;
             }
-            self.send.wl2 = ack;
-            self.state = State::Established;
+            self.incarnation.send.wl2 = ack;
+            self.incarnation.state = State::Established;
             self.syn_acked(&seg);
             self.changed = true;
-            self.ack_owed = true;
+            self.incarnation.ack_owed = true;
             self.offer_window();
             if has(seg.flags, URG) | (seg.text > 0) | has(seg.flags, FIN) {
                 self.arrive_text(&seg, bytes);
             }
             return Reply::None;
         }
-        self.send_cold.crossing_ts_offer = self.offer_timestamps
-            && self.send.iss < self.send.max
-            && matches!(self.agreed.stamps, Stamps::Off);
-        self.state = State::SynReceived;
+        self.incarnation.send_cold.crossing_ts_offer = self.syn_timestamp_offer()
+            && self.incarnation.send.iss < self.incarnation.send.max
+            && matches!(self.incarnation.agreed.stamps, Stamps::Off);
+        self.incarnation.state = State::SynReceived;
         self.refresh_cold_mask();
-        self.send.next = self.send.iss;
-        self.send.wl2 = CYCLE + u64::from(seg.ack);
-        self.ack_owed = true;
+        self.incarnation.send.next = self.incarnation.send.iss;
+        self.incarnation.send.wl2 = CYCLE + u64::from(seg.ack);
+        self.incarnation.ack_owed = true;
         Reply::None
     }
 
@@ -302,17 +357,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     fn syn_acked(&mut self, seg: &Seg) {
-        self.rtt = Estimator::begin_data(self.rtt);
-        self.sample_from_ack(seg.stamps, self.send.una);
-        self.retrans.r1_advised = false;
-        self.retrans.probe_since = FAR;
+        self.incarnation.rtt = Estimator::begin_data(self.incarnation.rtt);
+        self.sample_from_ack(seg.stamps, self.incarnation.send.una);
+        self.incarnation.retrans.r1_advised = false;
+        self.incarnation.retrans.retransmissions = 0;
+        self.incarnation.retrans.probe_since = FAR;
         // SND.UNA = ISS + 1: the initial window (RFC 5681 section 3.1).
-        self.cold_mask |= COLD_IW;
+        self.incarnation.cold_mask |= COLD_IW;
         self.refresh_cold_mask();
-        if self.send.una >= self.send.max {
+        if self.incarnation.send.una >= self.incarnation.send.max {
             self.set_retransmit(FAR);
         } else {
-            self.retrans.una_since = self.now;
+            self.incarnation.retrans.una_since = self.now;
             let at = self.now.saturating_add(self.rto_ms());
             self.set_retransmit(at);
         }
@@ -326,15 +382,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// non-timestamp measurement (RFC 6298 section 3, MUST-18).
     #[inline]
     fn sample_from_ack(&mut self, stamps: Option<(u32, u32)>, ack: u64) {
-        let on = matches!(self.agreed.stamps, Stamps::On);
+        let on = matches!(self.incarnation.agreed.stamps, Stamps::On);
         if on {
-            self.karn.active = false;
+            self.incarnation.karn.active = false;
             if let Some((_, echo)) = stamps {
                 self.sample(echo);
             }
             return;
         }
-        if self.karn.active & (ack >= self.karn.seq) {
+        if self.incarnation.karn.active & (ack >= self.incarnation.karn.seq) {
             self.sample_karn();
         }
     }
@@ -344,17 +400,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// retransmitted (`karn.active`).
     #[inline]
     fn sample_karn(&mut self) {
-        self.karn.active = false;
-        if self.now < self.karn.sent_at {
+        self.incarnation.karn.active = false;
+        if self.now < self.incarnation.karn.sent_at {
             return;
         }
         let observation = TcpSample {
-            sent_at: self.karn.sent_at,
+            sent_at: self.incarnation.karn.sent_at,
             acknowledged_at: self.now,
             retransmitted: false,
             timestamp_disambiguated: false,
         };
-        Estimator::observe(&self.rtt_config, &mut self.rtt, &observation);
+        Estimator::observe(
+            &self.incarnation.rtt_config,
+            &mut self.incarnation.rtt,
+            &observation,
+        );
     }
 
     /// An RTT sample from the echoed timestamp `echo` (RFC 7323 section
@@ -373,32 +433,44 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             retransmitted: false,
             timestamp_disambiguated: true,
         };
-        Estimator::observe(&self.rtt_config, &mut self.rtt, &observation);
+        Estimator::observe(
+            &self.incarnation.rtt_config,
+            &mut self.incarnation.rtt,
+            &observation,
+        );
     }
 
     /// A reset taken (section 3.10.7.4, second check): back to TIME-WAIT if
     /// reopened from TIME-WAIT (RFC 6191 / MAY-2 condition (2)), back to
-    /// LISTEN from a passive SYN-RECEIVED, else CLOSED with `CloseReport::Aborted`
-    /// (MUST-12) and flushed buffers.
+    /// LISTEN from a passive SYN-RECEIVED, else CLOSED with flushed buffers
+    /// and `CloseReport::Refused` from an actively opened SYN-RECEIVED ("the
+    /// connection was refused; signal the user "connection refused"") or
+    /// `CloseReport::Aborted` (MUST-12).
     #[cold]
     #[inline(never)]
     pub const fn reset(&mut self) {
-        if matches!(self.state, State::SynReceived) & self.reopen.from_tw & self.reopen.saved.active
+        if matches!(self.incarnation.state, State::SynReceived)
+            & self.reopen.from_tw
+            & self.reopen.has_saved()
         {
             self.restore_time_wait();
             return;
         }
-        let back =
-            matches!(self.state, State::SynReceived) & matches!(self.opened, Opened::Passive);
+        let back = matches!(self.incarnation.state, State::SynReceived)
+            & matches!(self.incarnation.opened, Opened::Passive);
         if back {
             self.listen_again();
         } else {
-            self.reports.close = CloseReport::Aborted;
+            self.reports.close = if matches!(self.incarnation.state, State::SynReceived) {
+                CloseReport::Refused
+            } else {
+                CloseReport::Aborted
+            };
             self.reports.pending = true;
             self.close_row();
-            self.send.buffer.clear();
-            self.recv.buffer.clear();
-            self.recv.early.clear();
+            self.send_buffer.clear();
+            self.recv_buffer.clear();
+            self.early.clear();
             self.sacked.clear();
         }
         self.refresh_cold_mask();
@@ -408,110 +480,90 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Restores the saved TIME-WAIT incarnation when a reopened SYN-RECEIVED
     /// receives a RST or in-window SYN (RFC 9293 section 3.6.1 MAY-2 condition
     /// (2), RFC 6191).
+    #[cold]
+    #[inline(never)]
     pub const fn restore_time_wait(&mut self) {
-        let saved = self.reopen.saved;
-        self.reopen.from_tw = false;
-        self.reopen.tw_at_far = saved.tw_at_far;
-        self.reopen.saved = TimeWaitSaved::NONE;
-        self.state = State::TimeWait;
-        self.recv.next = saved.recv_next;
-        self.recv.irs = saved.recv_irs;
-        self.recv.edge = saved.recv_edge;
-        self.recv.urgent = saved.recv_urgent;
-        self.recv.fin = true;
-        self.last_ack_sent = saved.last_ack_sent;
-        self.has_rx_ack_window = saved.has_rx_ack_window;
-        self.last_rx_ack_window = saved.last_rx_ack_window;
-        self.send.fin = saved.send_fin;
-        self.send.iss = saved.send_iss;
-        self.send.max = saved.send_max;
-        self.send.una = saved.send_max;
-        self.send.next = saved.send_max;
-        self.send.max_window = saved.send_max_window;
-        self.send.window = saved.send_window;
-        self.send.wl1 = saved.send_wl1;
-        self.send.wl2 = saved.send_wl2;
-        self.congestion = saved.cc_state;
-        self.ecn = saved.ecn;
-        self.send_cold = saved.send_cold;
-        self.probe_answered = saved.probe_answered;
-        self.rtt = saved.rtt;
-        self.karn = crate::conn::KarnRtt::OFF;
-        self.ts_recent = saved.ts_recent;
-        self.recv_cold.ts_recent_at = saved.ts_recent_at;
-        self.agreed = saved.agreed;
-        self.tos = saved.tos;
-        self.hop_limit = saved.hop_limit;
-        self.nagle = saved.nagle;
-        self.reports.enabled = saved.reports_enabled;
-        self.retrans.r2_ms = saved.r2_ms;
-        self.user_timeout_ms = saved.user_timeout_ms;
-        self.keep_alive_ms = saved.keep_alive_ms;
-        self.idle = if (saved.keep_alive_ms & saved.user_timeout_ms) == FAR {
-            crate::conn::Idle::Off
-        } else {
-            crate::conn::Idle::On
+        let Some(saved) = self.reopen.saved else {
+            return;
         };
-        self.cc.algorithm = saved.algorithm;
-        self.opened = saved.opened;
-        self.keep_alive_at = FAR;
-        self.user_timeout_at = FAR;
-        self.keep_alive_owed = crate::conn::KeepAlive::No;
-        self.probes_unanswered = 0;
-        self.last_heard = self.now;
-        self.keep_alive_from = self.now;
-        self.recv.unacknowledged = 0;
-        self.timers = crate::conn::Timers::NONE;
-        self.timers.time_wait = saved.time_wait_at;
-        self.timers.settle();
-        self.ack_owed = false;
-        self.send.buffer.clear();
-        self.recv.buffer.clear();
-        self.recv.early.clear();
+        let deferred = self.incarnation.cold_mask & crate::conn::COLD_DEFERRED;
+        let r1_advised = self.incarnation.retrans.r1_advised;
+        let negative_advice_owed = self.incarnation.retrans.negative_advice_owed;
+        self.incarnation = saved;
+        self.incarnation.state = State::TimeWait;
+        self.incarnation.retrans.r1_advised = r1_advised;
+        self.incarnation.retrans.negative_advice_owed = negative_advice_owed;
+        self.incarnation.cold_mask = (saved.cold_mask & !crate::conn::COLD_DEFERRED) | deferred;
+        self.incarnation.timers = crate::conn::Timers {
+            time_wait: saved.timers.time_wait,
+            wake: saved.timers.time_wait,
+            ..crate::conn::Timers::NONE
+        };
+        self.incarnation.keep_alive_at = FAR;
+        self.incarnation.user_timeout_at = FAR;
+        self.reopen.saved = None;
+        self.reopen.from_tw = false;
+        self.send_buffer.clear();
+        self.recv_buffer.clear();
+        self.early.clear();
         self.sacked.clear();
+        self.incarnation.last_heard = self.now;
+        self.incarnation.keep_alive_from = self.now;
+        if self.incarnation.challenge.count > self.settings.challenge_limit {
+            self.incarnation.challenge.count = self.settings.challenge_limit;
+        }
+        self.settle_idle();
         self.refresh_cold_mask();
         self.changed = true;
     }
 
-    /// Whether a SYN arriving in TIME-WAIT may reopen the connection directly
-    /// (RFC 6191 section 2, RFC 9293 section 3.6.1 MAY-2 / SHLD-4). Not while
-    /// an acknowledgment is owed or its delayed-ACK timer runs: reopening is
-    /// a MAY (RFC 1122 section 4.2.2.13), and the TIME-WAIT row restored if
-    /// the SYN turns out to be an old duplicate keeps no owed ACK, so the
-    /// SYN gets the usual TIME-WAIT answer instead.
+    /// Whether an eligible SYN can reopen this TIME-WAIT row.
     #[must_use]
     pub const fn can_reopen_time_wait(&self, seg: &Seg) -> bool {
-        if !matches!(self.state, State::TimeWait) {
-            return false;
+        matches!(self.time_wait_syn_freshness(seg), Some(true))
+    }
+
+    /// Classifies a bare SYN on a reusable TIME-WAIT row under RFC 6191.
+    /// When the row cannot be reused, the usual arrival checks still apply.
+    const fn time_wait_syn_freshness(&self, seg: &Seg) -> Option<bool> {
+        if !matches!(self.incarnation.state, State::TimeWait) {
+            return None;
         }
-        if self.ack_owed | (self.timers.ack != FAR) {
-            return false;
+        if self.incarnation.ack_owed | (self.incarnation.timers.ack != FAR) {
+            return None;
         }
-        if self.recv.buffer.len > 0 {
-            return false;
+        // An eligible TIME-WAIT incarnation has no live queue entries, so
+        // the tentative handshake can reuse the backing allocations.
+        if (self.recv_buffer.len != 0)
+            | (self.send_buffer.len != 0)
+            | (self.early.len != 0)
+            | (self.sacked.len != 0)
+        {
+            return None;
         }
-        if self.send.max >= LIMIT - (1u64 << 33) {
-            return false;
+        if self.incarnation.send.max >= LIMIT - (1u64 << 33) {
+            return None;
         }
         if !has(seg.flags, SYN) | has(seg.flags, ACK) | has(seg.flags, RST) | has(seg.flags, FIN) {
-            return false;
+            return None;
         }
-        let seq_gt = lt32(wire(self.recv.next).wrapping_sub(1), seg.seq);
-        // RFC 6191 section 2: a SYN without a Timestamps option will not
-        // enable them for the new incarnation, so its sequence number
-        // alone decides, even when the previous incarnation used them.
-        if matches!(self.agreed.stamps, Stamps::On)
-            && let Some((tsval, _)) = seg.stamps
-        {
-            return seq_gt & (lt32(self.ts_recent, tsval) | (tsval == self.ts_recent));
+        let seq_gt = lt32(wire(self.incarnation.recv.next).wrapping_sub(1), seg.seq);
+        let offers = self.settings.offer_timestamps;
+        if offers && let Some((tsval, _)) = seg.stamps {
+            return Some(
+                !matches!(self.incarnation.agreed.stamps, Stamps::On)
+                    | lt32(self.incarnation.ts_recent, tsval)
+                    | ((tsval == self.incarnation.ts_recent) & seq_gt),
+            );
         }
-        seq_gt
+        Some(seq_gt)
     }
 
     /// Reopens a TIME-WAIT row on a fresh SYN (RFC 6191 section 2, RFC 9293
     /// section 3.6.1 MAY-2): saves the TIME-WAIT state in case the SYN turns
     /// out to be an old duplicate, records `tw_prev_max` so the new ISS is
-    /// strictly greater, and transitions to SYN-RECEIVED.
+    /// strictly greater, and transitions to SYN-RECEIVED with the current
+    /// application settings.
     #[cold]
     #[inline(never)]
     pub fn reopen_from_time_wait(
@@ -521,46 +573,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         ends: crate::conn::Ends,
         now: u64,
     ) {
-        let saved = TimeWaitSaved {
-            active: true,
-            tw_at_far: self.reopen.tw_at_far,
-            time_wait_at: self.timers.time_wait,
-            recv_next: self.recv.next,
-            recv_irs: self.recv.irs,
-            recv_edge: self.recv.edge,
-            recv_urgent: self.recv.urgent,
-            last_ack_sent: self.last_ack_sent,
-            has_rx_ack_window: self.has_rx_ack_window,
-            last_rx_ack_window: self.last_rx_ack_window,
-            send_fin: self.send.fin,
-            send_iss: self.send.iss,
-            send_max: self.send.max,
-            send_max_window: self.send.max_window,
-            send_window: self.send.window,
-            send_wl1: self.send.wl1,
-            send_wl2: self.send.wl2,
-            cc_state: self.congestion,
-            ecn: self.ecn,
-            send_cold: self.send_cold,
-            probe_answered: self.probe_answered,
-            rtt: self.rtt,
-            ts_recent: self.ts_recent,
-            ts_recent_at: self.recv_cold.ts_recent_at,
-            agreed: self.agreed,
-            tos: self.tos,
-            hop_limit: self.hop_limit,
-            nagle: self.nagle,
-            reports_enabled: self.reports.enabled,
-            r2_ms: self.retrans.r2_ms,
-            user_timeout_ms: self.user_timeout_ms,
-            keep_alive_ms: self.keep_alive_ms,
-            algorithm: self.cc.algorithm,
-            opened: self.opened,
-        };
-        let prev_max = self.send.max;
-        let prev_ts_offset = self.send_cold.ts_offset;
-        self.reopen.tw_at_far = false;
-        self.reset_settings();
+        let saved = self.incarnation;
+        let prev_max = saved.send.max;
+        let prev_ts_offset = saved.send_cold.ts_offset;
+        self.incarnation = crate::conn::Incarnation::EMPTY;
         self.accept_syn(
             decoded.options.mss,
             decoded.options.window_scale,
@@ -569,9 +585,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             ends,
             now,
         );
-        self.send_cold.ts_offset = prev_ts_offset;
-        self.opened = Opened::Active;
-        self.reopen.saved = saved;
+        self.incarnation.send_cold.ts_offset = prev_ts_offset;
+        self.incarnation.opened = Opened::Active;
+        self.reopen.saved = Some(saved);
         self.reopen.from_tw = true;
         self.reopen.prev_max = prev_max;
         self.refresh_cold_mask();
@@ -590,13 +606,24 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         ce: bool,
         now: u64,
     ) -> Reply {
-        if self.can_reopen_time_wait(&seg) {
+        if let Some(fresh) = self.time_wait_syn_freshness(&seg) {
+            if !fresh {
+                return Reply::None;
+            }
             self.reopen_from_time_wait(decoded, seg, ends, now);
+            if self.incarnation.agreed.send_mss == 0 {
+                // No room for text (RFC 9293 section 3.7.1): back to
+                // TIME-WAIT, and the SYN answered with a reset.
+                self.reset();
+                return reset_for(seg);
+            }
             return Reply::None;
         }
         let has_ack = has(seg.flags, ACK);
-        let ce_ecn = ce & matches!(self.agreed.ecn, Ecn::On);
-        if (matches!(self.agreed.sack, Sack::On) & (decoded.options.sack_len > 0) & has_ack)
+        let ce_ecn = ce & matches!(self.incarnation.agreed.ecn, Ecn::On);
+        if (matches!(self.incarnation.agreed.sack, Sack::On)
+            & (decoded.options.sack_len > 0)
+            & has_ack)
             | ce_ecn
         {
             self.arrive_open_general_with(
@@ -614,20 +641,85 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Records incoming SACK blocks in `sacked` (RFC 2018 / RFC 6675).
     #[cold]
     #[inline(never)]
-    fn ingest_sack_blocks(&mut self, sack: &[SackBlock; 4], sack_len: u8) {
+    fn ingest_sack_blocks(
+        &mut self,
+        sack: &[SackBlock; 4],
+        sack_len: u8,
+        inspect_new: bool,
+    ) -> bool {
         let count = sack_len as usize;
         let limit = if count <= 4 { count } else { 4 };
+        let last = self.incarnation.send_cold.ep_last_seq;
+        let first = self.incarnation.send_cold.ep_first_seq;
+        let mut covered = false;
         let mut i = 0;
+        let mut learned = false;
         while i < limit {
             let block = sack[i];
-            let left = lift_seq(self.send.una, block.left);
-            let right = lift_seq(self.send.una, block.right);
-            if (left > self.send.una) & (left < right) & (right <= self.send.max) {
-                let _ = self.sacked.add(left, right);
+            let left = lift_seq(self.incarnation.send.una, block.left);
+            let right = lift_seq(self.incarnation.send.una, block.right);
+            if (left > self.incarnation.send.una)
+                & (left < right)
+                & (right <= self.incarnation.send.max)
+            {
+                let is_new = if inspect_new && !learned {
+                    let hole = self.sacked.first_hole(left, right);
+                    hole.0 < hole.1
+                } else {
+                    false
+                };
+                learned |= self.sacked.add(left, right) & is_new;
+                // A block holds the whole run a segment arrived in.
+                covered |= ((left <= last) & (last < right)) | ((left <= first) & (first < right));
             }
             i += 1;
         }
+        if matches!(self.incarnation.congestion.recovery, Recovery::Fast) {
+            self.ep_round_check(covered);
+        }
         self.refresh_cold_mask();
+        learned
+    }
+
+    /// RFC 5681 section 4.3: "the number of segments transmitted in each
+    /// RTT MUST be no more than half the number of outstanding segments when
+    /// the loss was detected". The episode's round of `ep_seg_budget`
+    /// segments ends one RTT after the last segment it sent: at an ACK that
+    /// acknowledges, cumulatively or by a SACK block (`covered`), that
+    /// segment or the first one sent in the same millisecond. Either comes
+    /// whatever holes remain below them. With SACK, when those segments were
+    /// lost, the ACKs of earlier ones still arrive, and the round ends at the
+    /// first a smoothed RTT after the last segment went. Without SACK the
+    /// repairs follow partial ACKs, each of which acknowledges the repair
+    /// before it, the round's last segment.
+    #[cold]
+    #[inline(never)]
+    const fn ep_round_check(&mut self, covered: bool) {
+        let srtt = match self.incarnation.rtt.smoothed_rtt() {
+            Some(r) => r,
+            None => self.rto_ms(),
+        };
+        let elapsed = self
+            .now
+            .saturating_sub(self.incarnation.send_cold.ep_last_at);
+        let timed = matches!(self.incarnation.congestion.repair, Repair::Sack)
+            & (elapsed >= max64(srtt, 1));
+        if covered | timed {
+            self.incarnation.send_cold.ep_seg_sent = 0;
+        }
+    }
+
+    /// [`ep_round_check`](Self::ep_round_check) for an ACK that moves SND.UNA
+    /// to `ack`: it acknowledges the round's last segment, or the first one
+    /// sent in the same millisecond, when it passes the start of either.
+    #[cold]
+    #[inline(never)]
+    const fn ep_round_ack(&mut self, ack: u64) {
+        let first = min64(
+            self.incarnation.send_cold.ep_first_seq,
+            self.incarnation.send_cold.ep_last_seq,
+        );
+        self.ep_round_check(ack > first);
     }
 
     /// In fast recovery with SACK, the scoreboard's answer to an ACK (RFC
@@ -641,21 +733,22 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     pub(crate) fn sack_recovery(&mut self) {
-        let una = self.send.una;
-        let max = self.send.max;
-        let rxt = self.send_cold.rxt;
-        let mss = self.congestion.mss;
-        let ssthresh = self.congestion.ssthresh;
+        let una = self.incarnation.send.una;
+        let max = self.incarnation.send.max;
+        let rxt = self.incarnation.send_cold.rxt;
+        let mss = self.incarnation.congestion.mss;
+        let ssthresh = self.incarnation.congestion.ssthresh;
         let edge = self.sacked.lost_edge(mss);
         let pipe = self.sacked.pipe(una, max, edge, rxt);
         let flight = congestion::flight(una, max);
-        self.congestion = congestion::sack_window(self.congestion, flight, pipe);
-        self.send_cold.sack_resent = 0;
-        if matches!(self.resend, Resend::First) {
+        self.incarnation.congestion =
+            congestion::sack_window(self.incarnation.congestion, flight, pipe);
+        self.incarnation.send_cold.sack_resent = 0;
+        if matches!(self.incarnation.resend, Resend::First) {
             return;
         }
-        self.resend = Resend::No;
-        if self.send_cold.ep_seg_sent >= self.send_cold.ep_seg_budget {
+        self.incarnation.resend = Resend::No;
+        if self.incarnation.send_cold.ep_seg_sent >= self.incarnation.send_cold.ep_seg_budget {
             return;
         }
         if ssthresh < pipe + mss {
@@ -665,42 +758,121 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if hole.0 >= hole.1 {
             return;
         }
-        self.send_cold.room = ssthresh - pipe;
-        self.resend = Resend::Lost;
+        self.incarnation.send_cold.room = ssthresh - pipe;
+        self.incarnation.resend = Resend::Lost;
+    }
+
+    /// A new loss in the next window cuts the congestion window again.
+    #[cold]
+    #[inline(never)]
+    const fn cap_successive_loss(&mut self, una: u64, prev_cwnd: u64, prev_ssthresh: u64) {
+        if (self.incarnation.send_cold.prev_loss_end == 0)
+            | (una < self.incarnation.send_cold.prev_loss_start)
+            | (una >= self.incarnation.send_cold.prev_loss_end)
+        {
+            return;
+        }
+        let mss = self.incarnation.congestion.mss;
+        let threshold = max64(sub0(prev_ssthresh, 1), 2 * mss);
+        let cwnd = match self.settings.algorithm {
+            Algorithm::Reno => max64(prev_cwnd / 2, mss),
+            #[cfg(feature = "cubic")]
+            Algorithm::Cubic => {
+                if prev_cwnd > mss {
+                    prev_cwnd - 1
+                } else {
+                    prev_cwnd
+                }
+            }
+        };
+        self.incarnation.congestion.ssthresh =
+            min64(self.incarnation.congestion.ssthresh, threshold);
+        self.incarnation.congestion.cwnd = min64(self.incarnation.congestion.ssthresh, cwnd);
+    }
+
+    /// SACK can identify the first outstanding segment as lost before
+    /// three duplicate ACKs arrive (RFC 6675 section 5).
+    #[cold]
+    #[inline(never)]
+    fn enter_sack_recovery(&mut self, ece_block: bool) {
+        let una = self.incarnation.send.una;
+        let next = self.incarnation.send.max;
+        let old = self.incarnation.congestion;
+        if !matches!(old.recovery, Recovery::None)
+            || sub0(una, 1) < old.recover
+            || una >= next
+            || self.sacked.lost_edge(old.mss) <= una
+        {
+            return;
+        }
+        let flight = congestion::flight(una, next);
+        let data_flight = sub0(flight, self.incarnation.send_cold.limited_sent);
+        let algo = self.settings.algorithm;
+        match algo {
+            Algorithm::Reno => {
+                self.incarnation.congestion.ssthresh =
+                    congestion::loss_threshold(data_flight, old.mss);
+            }
+            #[cfg(feature = "cubic")]
+            Algorithm::Cubic => {
+                let (c, cb) =
+                    congestion::cubic_on_loss(old, self.incarnation.cc.cubic, data_flight);
+                self.incarnation.congestion = c;
+                self.incarnation.cc.cubic = cb;
+            }
+        }
+        self.incarnation.congestion.cwnd = self.incarnation.congestion.ssthresh;
+        self.cap_successive_loss(una, old.cwnd, old.ssthresh);
+        if ece_block {
+            self.incarnation.congestion.cwnd = min64(self.incarnation.congestion.cwnd, old.cwnd);
+            self.incarnation.congestion.ssthresh =
+                min64(self.incarnation.congestion.ssthresh, old.ssthresh);
+        }
+        self.clear_limited_transmit();
+        self.incarnation.congestion.recovery = Recovery::Fast;
+        self.incarnation.congestion.recover = sub0(next, 1);
+        self.incarnation.send_cold.loss_flight = flight;
+        self.incarnation.send_cold.sack_resent = 0;
+        self.init_recovery_budget(flight, una, next);
+        self.incarnation.resend = Resend::First;
+        self.refresh_cold_mask();
     }
 
     /// The row back in LISTEN on its port, its buffers empty.
     #[cold]
     #[inline(never)]
     pub const fn listen_again(&mut self) {
-        self.state = State::Listen;
-        self.send.buffer.clear();
-        self.recv.buffer.clear();
-        self.recv.early.clear();
-        self.send.fin = Fin::None;
-        self.recv.fin = false;
-        self.timers = crate::conn::Timers::NONE;
-        self.keep_alive_at = FAR;
-        self.user_timeout_at = FAR;
-        self.keep_alive_owed = crate::conn::KeepAlive::No;
+        self.incarnation.state = State::Listen;
+        self.send_buffer.clear();
+        self.recv_buffer.clear();
+        self.early.clear();
+        self.incarnation.send.fin = Fin::None;
+        self.incarnation.recv.fin = false;
+        self.incarnation.timers = crate::conn::Timers::NONE;
+        self.incarnation.keep_alive_at = FAR;
+        self.incarnation.user_timeout_at = FAR;
+        self.incarnation.keep_alive_owed = crate::conn::KeepAlive::No;
         self.reopen = crate::conn::ReopenState::NONE;
-        self.ack_owed = false;
-        self.cold_mask &= !crate::conn::COLD_DEFERRED;
+        self.incarnation.tw_at_far = false;
+        self.incarnation.challenge.count = 0;
+        self.incarnation.ack_owed = false;
+        self.incarnation.cold_mask &= !crate::conn::COLD_DEFERRED;
     }
 
     /// The row CLOSED: the TCB deleted (section 3.10.7.4).
     #[cold]
     #[inline(never)]
     pub const fn close_row(&mut self) {
-        self.state = State::Closed;
-        self.timers = crate::conn::Timers::NONE;
-        self.keep_alive_at = FAR;
-        self.user_timeout_at = FAR;
-        self.keep_alive_owed = crate::conn::KeepAlive::No;
+        self.incarnation.state = State::Closed;
+        self.incarnation.timers = crate::conn::Timers::NONE;
+        self.incarnation.keep_alive_at = FAR;
+        self.incarnation.user_timeout_at = FAR;
+        self.incarnation.keep_alive_owed = crate::conn::KeepAlive::No;
         self.reopen = crate::conn::ReopenState::NONE;
-        self.ack_owed = false;
-        self.send.fin = Fin::None;
-        self.cold_mask &= !(crate::conn::COLD_DEFERRED | COLD_IW);
+        self.incarnation.tw_at_far = false;
+        self.incarnation.ack_owed = false;
+        self.incarnation.send.fin = Fin::None;
+        self.incarnation.cold_mask &= !(crate::conn::COLD_DEFERRED | COLD_IW);
         self.owes = !matches!(self.reset, crate::conn::Reset::None);
         self.changed = true;
     }
@@ -710,17 +882,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     pub fn offer_window(&mut self) {
-        let shift = self.agreed.receive_shift;
+        let shift = self.incarnation.agreed.receive_shift;
         let field = min64(self.window_offered() >> shift, 65535);
-        let edge = self.recv.next + (field << shift);
-        self.recv.edge = max64(self.recv.edge, edge);
+        let edge = self.incarnation.recv.next + (field << shift);
+        self.incarnation.recv.edge = max64(self.incarnation.recv.edge, edge);
     }
 
     /// The window field `field` went on a segment other than a SYN: the
     /// window it offers, scaled, is offered from now on, never shrinking.
     pub fn offered(&mut self, field: u16) {
-        let edge = self.recv.next + (u64::from(field) << self.agreed.receive_shift);
-        self.recv.edge = max64(self.recv.edge, edge);
+        let edge = self.incarnation.recv.next
+            + (u64::from(field) << self.incarnation.agreed.receive_shift);
+        self.incarnation.recv.edge = max64(self.incarnation.recv.edge, edge);
     }
 
     /// PAWS (RFC 7323 section 5.3): a segment whose `TSval` is older than
@@ -730,13 +903,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if has(flags, RST) {
             return false;
         }
-        if !matches!(self.agreed.stamps, Stamps::On) {
+        if !matches!(self.incarnation.agreed.stamps, Stamps::On) {
             return false;
         }
         match stamps {
             Some((value, _)) => {
-                lt32(value, self.ts_recent)
-                    && (sub0(self.now, self.recv_cold.ts_recent_at) <= TS_IDLE_LIMIT_MS)
+                lt32(value, self.incarnation.ts_recent)
+                    && (sub0(self.now, self.incarnation.recv_cold.ts_recent_at) <= TS_IDLE_LIMIT_MS)
             }
             None => false,
         }
@@ -763,88 +936,100 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn arrive_open(&mut self, seg: Seg, bytes: &[u8]) -> Reply {
-        let predicted = matches!(self.state, State::Established)
+        let predicted = matches!(self.incarnation.state, State::Established)
             & ((seg.flags & (SYN | RST | FIN | URG | ECE | CWR | ACK)) == ACK)
-            & (seg.seq == wire(self.recv.next))
-            & (self.recv.early.len == 0)
-            & matches!(self.send.fin, Fin::None)
-            & matches!(self.idle, crate::conn::Idle::Off)
-            & (self.send.window > 0)
+            & (seg.seq == wire(self.incarnation.recv.next))
+            & (self.early.len == 0)
+            & matches!(self.incarnation.send.fin, Fin::None)
+            & matches!(self.incarnation.idle, crate::conn::Idle::Off)
+            & (self.incarnation.send.window > 0)
             & (seg.window > 0)
-            & (seg.stamps.is_some() | !matches!(self.agreed.stamps, Stamps::On))
+            & (seg.stamps.is_some() | !matches!(self.incarnation.agreed.stamps, Stamps::On))
             & !self.paws_rejects_fields(seg.flags, seg.stamps);
         if predicted {
             if seg.text > 0 {
                 let text = seg.text as u64;
-                if (seg.ack == wire(self.send.una))
-                    & (self.send.una <= self.send.max)
+                if (seg.ack == wire(self.incarnation.send.una))
+                    & (self.incarnation.send.una <= self.incarnation.send.max)
                     & (text <= self.receive_window())
                     & (text <= self.room())
                 {
-                    self.has_rx_ack_window = true;
-                    self.last_rx_ack_window = seg.window;
-                    let offered = u64::from(seg.window) << self.agreed.send_shift;
-                    if offered > self.send.max_window {
-                        self.send.max_window = offered;
+                    self.incarnation.has_rx_ack_window = true;
+                    self.incarnation.last_rx_ack_window = seg.window;
+                    let offered = u64::from(seg.window) << self.incarnation.agreed.send_shift;
+                    if offered > self.incarnation.send.max_window {
+                        self.incarnation.send.max_window = offered;
                     }
-                    self.update_window(self.recv.next, self.send.una, seg.window);
-                    if matches!(self.agreed.stamps, Stamps::On)
+                    self.update_window(
+                        self.incarnation.recv.next,
+                        self.incarnation.send.una,
+                        seg.window,
+                    );
+                    if matches!(self.incarnation.agreed.stamps, Stamps::On)
                         && let Some((value, _)) = seg.stamps
-                        && self.recv.next <= self.last_ack_sent
-                        && (le32(self.ts_recent, value)
-                            || sub0(self.now, self.recv_cold.ts_recent_at) > TS_IDLE_LIMIT_MS)
+                        && self.incarnation.recv.next <= self.incarnation.last_ack_sent
+                        && (le32(self.incarnation.ts_recent, value)
+                            || sub0(self.now, self.incarnation.recv_cold.ts_recent_at)
+                                > TS_IDLE_LIMIT_MS)
                     {
-                        self.ts_recent = value;
-                        self.recv_cold.ts_recent_at = self.now;
+                        self.incarnation.ts_recent = value;
+                        self.incarnation.recv_cold.ts_recent_at = self.now;
                     }
-                    let taken = self.recv.buffer.write(&bytes[seg.at..seg.at + seg.text]);
-                    self.recv.next += taken as u64;
+                    let taken = self.recv_buffer.write(&bytes[seg.at..seg.at + seg.text]);
+                    self.incarnation.recv.next += taken as u64;
                     self.changed = true;
                     self.text_taken();
-                    if self.recv.next >= LIMIT {
+                    if self.incarnation.recv.next >= LIMIT {
                         self.reset();
                         return Reply::None;
                     }
-                    if self.ack_owed
+                    if self.incarnation.ack_owed
                         | (self.unsent() > 0)
-                        | !matches!(self.resend, Resend::No)
-                        | matches!(self.keep_alive_owed, crate::conn::KeepAlive::Owed)
-                        | (self.send.next == self.send.iss)
+                        | !matches!(self.incarnation.resend, Resend::No)
+                        | matches!(
+                            self.incarnation.keep_alive_owed,
+                            crate::conn::KeepAlive::Owed
+                        )
+                        | (self.incarnation.send.next == self.incarnation.send.iss)
                     {
                         self.owes = true;
                     }
                     return Reply::None;
                 }
             } else {
-                let ack = lift_seq(self.send.una, seg.ack);
-                if (self.send.una < ack) & (ack <= self.send.max) {
-                    self.has_rx_ack_window = true;
-                    self.last_rx_ack_window = seg.window;
-                    let offered = u64::from(seg.window) << self.agreed.send_shift;
-                    if offered > self.send.max_window {
-                        self.send.max_window = offered;
+                let ack = lift_seq(self.incarnation.send.una, seg.ack);
+                if (self.incarnation.send.una < ack) & (ack <= self.incarnation.send.max) {
+                    self.incarnation.has_rx_ack_window = true;
+                    self.incarnation.last_rx_ack_window = seg.window;
+                    let offered = u64::from(seg.window) << self.incarnation.agreed.send_shift;
+                    if offered > self.incarnation.send.max_window {
+                        self.incarnation.send.max_window = offered;
                     }
-                    let una = self.send.una;
+                    let una = self.incarnation.send.una;
                     self.advance_una(ack, seg.stamps);
-                    self.take_window(self.recv.next, una, ack, offered);
-                    if matches!(self.agreed.stamps, Stamps::On)
+                    self.take_window(self.incarnation.recv.next, una, ack, offered);
+                    if matches!(self.incarnation.agreed.stamps, Stamps::On)
                         && let Some((value, _)) = seg.stamps
-                        && self.recv.next <= self.last_ack_sent
-                        && (le32(self.ts_recent, value)
-                            || sub0(self.now, self.recv_cold.ts_recent_at) > TS_IDLE_LIMIT_MS)
+                        && self.incarnation.recv.next <= self.incarnation.last_ack_sent
+                        && (le32(self.incarnation.ts_recent, value)
+                            || sub0(self.now, self.incarnation.recv_cold.ts_recent_at)
+                                > TS_IDLE_LIMIT_MS)
                     {
-                        self.ts_recent = value;
-                        self.recv_cold.ts_recent_at = self.now;
+                        self.incarnation.ts_recent = value;
+                        self.incarnation.recv_cold.ts_recent_at = self.now;
                     }
-                    if self.recv.next >= LIMIT {
+                    if self.incarnation.recv.next >= LIMIT {
                         self.reset();
                         return Reply::None;
                     }
-                    if self.ack_owed
+                    if self.incarnation.ack_owed
                         | (self.unsent() > 0)
-                        | !matches!(self.resend, Resend::No)
-                        | matches!(self.keep_alive_owed, crate::conn::KeepAlive::Owed)
-                        | (self.send.next == self.send.iss)
+                        | !matches!(self.incarnation.resend, Resend::No)
+                        | matches!(
+                            self.incarnation.keep_alive_owed,
+                            crate::conn::KeepAlive::Owed
+                        )
+                        | (self.incarnation.send.next == self.incarnation.send.iss)
                     {
                         self.owes = true;
                     }
@@ -873,16 +1058,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[inline(never)]
     #[allow(clippy::missing_const_for_fn)]
     fn arrive_open_syn(&mut self, seg: &Seg) -> bool {
-        let syn_in_win = lift_seq(self.recv.next, seg.seq) >= self.recv.next;
-        if matches!(self.state, State::SynReceived) {
-            if self.reopen.from_tw & self.reopen.saved.active {
+        let syn_in_win =
+            lift_seq(self.incarnation.recv.next, seg.seq) >= self.incarnation.recv.next;
+        if matches!(self.incarnation.state, State::SynReceived) {
+            if self.reopen.from_tw & self.reopen.has_saved() {
                 if syn_in_win {
                     self.restore_time_wait();
                     return true;
                 }
                 return false;
             }
-            if matches!(self.opened, Opened::Passive) {
+            if matches!(self.incarnation.opened, Opened::Passive) {
                 if syn_in_win {
                     self.listen_again();
                     return true;
@@ -893,7 +1079,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         // Active (simultaneous-open) SYN-RECEIVED or synchronized states:
         // RFC 5961 sections 4.2 and 7 rate-limited challenge ACK.
         self.owe_challenge_ack();
-        if self.ack_owed {
+        if self.incarnation.ack_owed {
             self.owes = true;
         }
         true
@@ -904,24 +1090,25 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     const fn crossing_syn_ack_timestamp(&mut self, seg: &Seg) {
-        if !matches!(self.state, State::SynReceived)
-            || !self.send_cold.crossing_ts_offer
-            || seg.seq != wire(self.recv.irs)
+        if !matches!(self.incarnation.state, State::SynReceived)
+            || !self.incarnation.send_cold.crossing_ts_offer
+            || seg.seq != wire(self.incarnation.recv.irs)
         {
             return;
         }
-        let ack = lift_seq(self.send.iss, seg.ack);
-        if ack <= self.send.iss || ack > self.send.max {
+        let ack = lift_seq(self.incarnation.send.iss, seg.ack);
+        if ack <= self.incarnation.send.iss || ack > self.incarnation.send.max {
             return;
         }
         if let Some((value, _)) = seg.stamps {
-            self.send_cold.crossing_ts_offer = false;
-            self.agreed.stamps = Stamps::On;
-            self.ts_recent = value;
-            self.recv_cold.ts_recent_at = self.now;
-            self.karn.active = false;
-            self.agreed.send_mss = sub0(self.agreed.send_mss, TIMESTAMPS_LEN);
-            self.congestion.mss = sub0(self.congestion.mss, TIMESTAMPS_LEN);
+            self.incarnation.send_cold.crossing_ts_offer = false;
+            self.incarnation.agreed.stamps = Stamps::On;
+            self.incarnation.ts_recent = value;
+            self.incarnation.recv_cold.ts_recent_at = self.now;
+            self.incarnation.karn.active = false;
+            self.incarnation.agreed.send_mss =
+                sub0(self.incarnation.agreed.send_mss, TIMESTAMPS_LEN);
+            self.incarnation.congestion.mss = sub0(self.incarnation.congestion.mss, TIMESTAMPS_LEN);
         }
     }
 
@@ -946,7 +1133,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.arrive_reset(seg.seq);
             return Reply::None;
         }
-        if matches!(self.agreed.stamps, Stamps::On) & seg.stamps.is_none() {
+        if matches!(self.incarnation.agreed.stamps, Stamps::On) & seg.stamps.is_none() {
             // RFC 7323 §3.2: silently drop non-RST segments missing TSopt once
             // Timestamps were negotiated (`PawsVerdict.dropMissingTs`).
             return Reply::None;
@@ -954,8 +1141,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let length = segment_length(seg);
         let paws = self.paws_rejects(seg);
         let window = self.receive_window();
-        let is_acc = acceptable(self.recv.next, window, seg.seq, length);
-        let lifted_seq = lift_seq(self.recv.next, seg.seq);
+        let is_acc = acceptable(self.incarnation.recv.next, window, seg.seq, length);
+        let lifted_seq = lift_seq(self.incarnation.recv.next, seg.seq);
         // RFC 9293 §3.10.7.4 first check: "If the RCV.WND is zero, no segments
         // will be acceptable, but special allowance should be made to accept
         // valid ACKs, URGs, and RSTs." Accept non-SYN ACKs at RCV.NXT or
@@ -963,10 +1150,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         // URGs at RCV.NXT; text and FIN remain unaccepted at window == 0.
         let zw_allow = (window == 0)
             & !has(seg.flags, SYN)
-            & (((lifted_seq == self.recv.next) & (has(seg.flags, ACK) | has(seg.flags, URG)))
-                | ((lifted_seq == self.recv.next.saturating_add(1)) & has(seg.flags, ACK)));
+            & (((lifted_seq == self.incarnation.recv.next)
+                & (has(seg.flags, ACK) | has(seg.flags, URG)))
+                | ((lifted_seq == self.incarnation.recv.next.saturating_add(1))
+                    & has(seg.flags, ACK)));
         if paws | (!is_acc & !zw_allow) {
-            self.ack_owed = true;
+            self.incarnation.ack_owed = true;
             self.owes = true;
             if !paws {
                 if (seg.flags & (SYN | ACK)) == (SYN | ACK) {
@@ -985,15 +1174,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return Reply::None;
         }
         if !has(seg.flags, ACK) {
-            if ce & matches!(self.agreed.ecn, Ecn::On) {
-                self.ecn.ece_owed = true;
-                self.refresh_cold_mask();
-            }
             return Reply::None;
         }
         let reply = self.arrive_ack_with(seg, sack, sack_len);
         if !matches!(reply, Step::Go) {
-            if self.ack_owed {
+            if self.incarnation.ack_owed {
                 self.owes = true;
             }
             return match reply {
@@ -1002,27 +1187,30 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             };
         }
         self.heard(self.now);
-        if is_acc && matches!(self.agreed.stamps, Stamps::On) {
+        if is_acc && matches!(self.incarnation.agreed.stamps, Stamps::On) {
             self.note_timestamp(seg);
         }
-        if matches!(self.agreed.ecn, Ecn::On) & has(seg.flags, CWR) {
-            self.ecn.ece_owed = false;
+        if matches!(self.incarnation.agreed.ecn, Ecn::On) & has(seg.flags, CWR) {
+            self.incarnation.ecn.ece_owed = false;
         }
-        if ce & matches!(self.agreed.ecn, Ecn::On) {
-            self.ecn.ece_owed = true;
+        if ce & is_acc & matches!(self.incarnation.agreed.ecn, Ecn::On) {
+            self.incarnation.ecn.ece_owed = true;
             self.refresh_cold_mask();
         }
         self.arrive_text(seg, bytes);
-        if !is_acc && (length > 0) && !matches!(self.state, State::Closed) {
-            self.ack_owed = true;
+        if !is_acc && !matches!(self.incarnation.state, State::Closed) {
+            self.incarnation.ack_owed = true;
         }
-        if !matches!(self.state, State::Closed)
-            && (self.ack_owed
+        if !matches!(self.incarnation.state, State::Closed)
+            && (self.incarnation.ack_owed
                 | (self.unsent() > 0)
-                | !matches!(self.send.fin, Fin::None)
-                | !matches!(self.resend, Resend::No)
-                | matches!(self.keep_alive_owed, crate::conn::KeepAlive::Owed)
-                | (self.send.next == self.send.iss))
+                | !matches!(self.incarnation.send.fin, Fin::None)
+                | !matches!(self.incarnation.resend, Resend::No)
+                | matches!(
+                    self.incarnation.keep_alive_owed,
+                    crate::conn::KeepAlive::Owed
+                )
+                | (self.incarnation.send.next == self.incarnation.send.iss))
         {
             self.owes = true;
         }
@@ -1036,15 +1224,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     const fn time_wait_again(&mut self, flags: u8, sequence: u32, text: usize) {
-        let again = matches!(self.state, State::TimeWait)
+        let again = matches!(self.incarnation.state, State::TimeWait)
             & has(flags, FIN)
             & !has(flags, SYN)
-            & self.recv.fin;
+            & self.incarnation.recv.fin;
         if !again {
             return;
         }
-        let fin_at = lift_seq(self.recv.next, sequence) + text as u64;
-        if fin_at + 1 == self.recv.next {
+        let fin_at = lift_seq(self.incarnation.recv.next, sequence) + text as u64;
+        if fin_at + 1 == self.incarnation.recv.next {
             let now = self.now;
             self.enter_time_wait(now);
         }
@@ -1057,12 +1245,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     const fn arrive_reset(&mut self, sequence: u32) {
-        let position = lift_seq(self.recv.next, sequence);
-        if position == self.recv.next {
+        let position = lift_seq(self.incarnation.recv.next, sequence);
+        if position == self.incarnation.recv.next {
             self.reset();
-        } else if in_window(self.recv.next, self.receive_window(), position) {
+        } else if in_window(self.incarnation.recv.next, self.receive_window(), position) {
             self.owe_challenge_ack();
-            if self.ack_owed {
+            if self.incarnation.ack_owed {
                 self.owes = true;
             }
         }
@@ -1073,13 +1261,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// has expired past the 24-day idle limit).
     const fn note_timestamp(&mut self, seg: &Seg) {
         if let Some((value, _)) = seg.stamps {
-            let position = lift_seq(self.recv.next, seg.seq);
-            if position <= self.last_ack_sent
-                && (le32(self.ts_recent, value)
-                    || sub0(self.now, self.recv_cold.ts_recent_at) > TS_IDLE_LIMIT_MS)
+            let position = lift_seq(self.incarnation.recv.next, seg.seq);
+            if position <= self.incarnation.last_ack_sent
+                && (le32(self.incarnation.ts_recent, value)
+                    || sub0(self.now, self.incarnation.recv_cold.ts_recent_at) > TS_IDLE_LIMIT_MS)
             {
-                self.ts_recent = value;
-                self.recv_cold.ts_recent_at = self.now;
+                self.incarnation.ts_recent = value;
+                self.incarnation.recv_cold.ts_recent_at = self.now;
             }
         }
     }
@@ -1118,23 +1306,25 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn arrive_ack_with(&mut self, seg: &Seg, sack: &[SackBlock; 4], sack_len: u8) -> Step {
-        let ack = lift_seq(self.send.una, seg.ack);
+        let ack = lift_seq(self.incarnation.send.una, seg.ack);
         // RFC 9293 section 3.10.7.4 fifth check / RFC 5961 section 5.2:
         // SEG.ACK below SND.UNA - MAX.SND.WND or past SND.NXT is answered
         // with an ACK and dropped, before per-state processing (including
         // SYN-RECEIVED).
-        let low = sub0(self.send.una, self.send.max_window);
-        if (ack < low) | (ack > self.send.max) {
-            self.ack_owed = true;
+        let low = sub0(self.incarnation.send.una, self.incarnation.send.max_window);
+        if (ack < low) | (ack > self.incarnation.send.max) {
+            self.incarnation.ack_owed = true;
             return Step::Drop;
         }
-        let syn_received = matches!(self.state, State::SynReceived);
-        if syn_received & (ack <= self.send.una) {
+        let syn_received = matches!(self.incarnation.state, State::SynReceived);
+        if syn_received & (ack <= self.incarnation.send.una) {
             return Step::Reset(Reply::Reset(seg.ack));
         }
         // The ACK of our SYN, in SYN-RECEIVED or in the state a CLOSE in
         // SYN-RECEIVED left (FIN-WAIT-1, then CLOSING, CLOSE-WAIT or LAST-ACK).
-        if (syn_received | (self.send.una == self.send.iss)) & (self.send.una < ack) {
+        if (syn_received | (self.incarnation.send.una == self.incarnation.send.iss))
+            & (self.incarnation.send.una < ack)
+        {
             self.ack_of_syn(seg.seq, seg.window, ack);
         }
         self.accept_ack(seg, sack, sack_len, ack)
@@ -1152,36 +1342,48 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         // MAX.SND.WND: "the largest window that the local sender has ever
         // received from its peer" (RFC 5961 section 5.2), from every ACK
         // processed, newer than the last window update or not.
-        let offered = u64::from(seg.window) << self.agreed.send_shift;
-        if offered > self.send.max_window {
-            self.send.max_window = offered;
+        let offered = u64::from(seg.window) << self.incarnation.agreed.send_shift;
+        if offered > self.incarnation.send.max_window {
+            self.incarnation.send.max_window = offered;
         }
-        if matches!(self.state, State::TimeWait) {
-            self.has_rx_ack_window = true;
-            self.last_rx_ack_window = seg.window;
+        if matches!(self.incarnation.state, State::TimeWait) {
+            self.incarnation.has_rx_ack_window = true;
+            self.incarnation.last_rx_ack_window = seg.window;
             return Step::Go;
         }
-        if (sack_len > 0) & matches!(self.agreed.sack, Sack::On) {
-            self.ingest_sack_blocks(sack, sack_len);
-        }
-        let ece_block = matches!(self.agreed.ecn, Ecn::On) & has(seg.flags, ECE);
+        let has_sack = (sack_len > 0) & matches!(self.incarnation.agreed.sack, Sack::On);
+        let new_sack = if has_sack {
+            let inspect_new = (ack == self.incarnation.send.una)
+                & (self.incarnation.congestion.duplicate_acks < 2);
+            self.ingest_sack_blocks(sack, sack_len, inspect_new)
+        } else {
+            false
+        };
+        let ece_block = matches!(self.incarnation.agreed.ecn, Ecn::On) & has(seg.flags, ECE);
         if ece_block {
             self.handle_ece();
         }
-        let una = self.send.una;
-        if (una < ack) & (ack <= self.send.max) {
+        let una = self.incarnation.send.una;
+        if (una < ack) & (ack <= self.incarnation.send.max) {
             self.advance_una_inner(ack, seg.stamps, ece_block);
-        } else if (ack == una) & (seg.text == 0) & !has(seg.flags, FIN) & (self.send.max > una) {
-            self.duplicate(seg.window, ece_block);
+        } else if (ack == una)
+            & (seg.text == 0)
+            & !has(seg.flags, FIN)
+            & (self.incarnation.send.max > una)
+        {
+            self.duplicate(seg.window, ece_block, new_sack);
         }
-        self.has_rx_ack_window = true;
-        self.last_rx_ack_window = seg.window;
-        let prev_window = self.send.window;
-        if (una <= ack) & (ack <= self.send.max) {
-            let position = lift_seq(self.recv.next, seg.seq);
+        if has_sack && (una <= ack) && (ack <= self.incarnation.send.max) {
+            self.enter_sack_recovery(ece_block);
+        }
+        self.incarnation.has_rx_ack_window = true;
+        self.incarnation.last_rx_ack_window = seg.window;
+        let prev_window = self.incarnation.send.window;
+        if (una <= ack) & (ack <= self.incarnation.send.max) {
+            let position = lift_seq(self.incarnation.recv.next, seg.seq);
             self.take_window(position, una, ack, offered);
         }
-        if (prev_window == 0) | (self.send.window == 0) {
+        if (prev_window == 0) | (self.incarnation.send.window == 0) {
             self.zwp_acked();
         }
         if self.idle_on() {
@@ -1198,20 +1400,20 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     const fn ack_of_syn(&mut self, seg_seq: u32, window: u16, ack: u64) {
-        if matches!(self.state, State::SynReceived) {
-            self.state = if matches!(self.send.fin, Fin::None) {
+        if matches!(self.incarnation.state, State::SynReceived) {
+            self.incarnation.state = if matches!(self.incarnation.send.fin, Fin::None) {
                 State::Established
             } else {
                 State::FinWait1
             };
             self.changed = true;
         }
-        self.send.window = (window as u64) << self.agreed.send_shift;
-        if self.send.window > self.send.max_window {
-            self.send.max_window = self.send.window;
+        self.incarnation.send.window = (window as u64) << self.incarnation.agreed.send_shift;
+        if self.incarnation.send.window > self.incarnation.send.max_window {
+            self.incarnation.send.max_window = self.incarnation.send.window;
         }
-        self.send.wl1 = lift_seq(self.recv.next, seg_seq);
-        self.send.wl2 = ack;
+        self.incarnation.send.wl1 = lift_seq(self.incarnation.recv.next, seg_seq);
+        self.incarnation.send.wl2 = ack;
         // The cold mask covers a zero send window.
         self.refresh_cold_mask();
     }
@@ -1225,16 +1427,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     const fn after_ack(&mut self) -> Step {
-        let fin_acked = match self.send.fin {
-            Fin::Sent(at) => self.send.una > at,
+        let fin_acked = match self.incarnation.send.fin {
+            Fin::Sent(at) => self.incarnation.send.una > at,
             _ => false,
         };
         if !fin_acked {
             return Step::Go;
         }
-        match self.state {
+        match self.incarnation.state {
             State::FinWait1 => {
-                self.state = State::FinWait2;
+                self.incarnation.state = State::FinWait2;
                 if self.idle_on() {
                     self.arm_idle();
                 }
@@ -1263,52 +1465,68 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     const fn handle_ece(&mut self) {
-        if (self.send.una < self.ecn.reduced_until) | (self.send.max <= self.ecn.reduced_until) {
+        if (self.incarnation.send.una < self.incarnation.ecn.reduced_until)
+            | (self.incarnation.send.max <= self.incarnation.ecn.reduced_until)
+        {
             return;
         }
-        self.ecn.cwr_owed = true;
-        self.ecn.reduced_until = self.send.max;
-        let flight = congestion::flight(self.send.una, self.send.max);
-        let prev_cwnd = self.congestion.cwnd;
-        let prev_ssthresh = self.congestion.ssthresh;
-        let algo = self.cc.algorithm;
-        if self.congestion.cwnd <= self.congestion.mss {
-            self.ecn.timer_hold = true;
+        self.incarnation.ecn.cwr_owed = true;
+        self.incarnation.ecn.reduced_until = self.incarnation.send.max;
+        let flight = congestion::flight(self.incarnation.send.una, self.incarnation.send.max);
+        let prev_cwnd = self.incarnation.congestion.cwnd;
+        let prev_ssthresh = self.incarnation.congestion.ssthresh;
+        let algo = self.settings.algorithm;
+        if self.incarnation.congestion.cwnd <= self.incarnation.congestion.mss {
+            self.incarnation.ecn.timer_hold = true;
             let at = self.now.saturating_add(self.rto_ms());
-            if (self.timers.retransmit == FAR) | (at > self.timers.retransmit) {
+            if (self.incarnation.timers.retransmit == FAR)
+                | (at > self.incarnation.timers.retransmit)
+            {
                 self.set_retransmit(at);
             }
             match algo {
                 Algorithm::Reno => {
-                    let threshold = congestion::loss_threshold(flight, self.congestion.mss);
-                    self.congestion.ssthresh =
-                        min64(min64(prev_ssthresh, threshold), self.congestion.cwnd);
+                    let threshold =
+                        congestion::loss_threshold(flight, self.incarnation.congestion.mss);
+                    self.incarnation.congestion.ssthresh = min64(
+                        min64(prev_ssthresh, threshold),
+                        self.incarnation.congestion.cwnd,
+                    );
                 }
                 #[cfg(feature = "cubic")]
                 Algorithm::Cubic => {
-                    let (c, _) = congestion::cubic_on_ece(self.congestion, self.cc.cubic, flight);
-                    self.congestion.ssthresh = min64(prev_ssthresh, c.ssthresh);
+                    let (c, _) = congestion::cubic_on_ece(
+                        self.incarnation.congestion,
+                        self.incarnation.cc.cubic,
+                        flight,
+                    );
+                    self.incarnation.congestion.ssthresh = min64(prev_ssthresh, c.ssthresh);
                 }
             }
-            self.congestion.round_end = self.send.max;
+            self.incarnation.congestion.round_end = self.incarnation.send.max;
             self.refresh_cold_mask();
             return;
         }
         match algo {
             Algorithm::Reno => {
-                let new_cwnd = max64(prev_cwnd / 2, self.congestion.mss);
-                let threshold = congestion::loss_threshold(flight, self.congestion.mss);
-                self.congestion.cwnd = new_cwnd;
-                self.congestion.ssthresh = min64(min64(prev_ssthresh, threshold), new_cwnd);
-                self.congestion.round_end = self.send.max;
+                let new_cwnd = max64(prev_cwnd / 2, self.incarnation.congestion.mss);
+                let threshold = congestion::loss_threshold(flight, self.incarnation.congestion.mss);
+                self.incarnation.congestion.cwnd = new_cwnd;
+                self.incarnation.congestion.ssthresh =
+                    min64(min64(prev_ssthresh, threshold), new_cwnd);
+                self.incarnation.congestion.round_end = self.incarnation.send.max;
             }
             #[cfg(feature = "cubic")]
             Algorithm::Cubic => {
-                let (mut c, cb) = congestion::cubic_on_ece(self.congestion, self.cc.cubic, flight);
+                let (mut c, cb) = congestion::cubic_on_ece(
+                    self.incarnation.congestion,
+                    self.incarnation.cc.cubic,
+                    flight,
+                );
                 c.cwnd = min64(prev_cwnd, c.cwnd);
                 c.ssthresh = min64(prev_ssthresh, c.ssthresh);
-                self.congestion = c;
-                self.cc.cubic = cb;
+                self.incarnation.congestion = c;
+                self.incarnation.cc.cubic = cb;
             }
         }
         self.refresh_cold_mask();
@@ -1327,49 +1545,55 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         stamps: Option<(u32, u32)>,
         ece_block: bool,
     ) {
-        if self.send_cold.urgent_active & (ack >= self.send_cold.urgent) {
-            self.send_cold.urgent_active = false;
+        self.clear_limited_transmit();
+        if self.incarnation.send_cold.urgent_active & (ack >= self.incarnation.send_cold.urgent) {
+            self.incarnation.send_cold.urgent_active = false;
         }
-        if self.sacked.len > 0 {
-            self.sacked.prune_below(ack);
-        }
+        self.sacked.prune_below(ack);
         if self.reopen.from_tw {
             self.reopen.from_tw = false;
-            self.reopen.saved = TimeWaitSaved::NONE;
+            self.reopen.saved = None;
         }
-        self.retrans.r1_advised = false;
+        self.incarnation.retrans.r1_advised = false;
+        self.incarnation.retrans.retransmissions = 0;
         self.sample_from_ack(stamps, ack);
-        let was_fast = matches!(self.congestion.recovery, Recovery::Fast);
-        let prev_recover = self.congestion.recover;
-        if was_fast & (ack >= self.send_cold.ep_round_end) {
-            self.send_cold.ep_seg_sent = 0;
+        let was_fast = matches!(self.incarnation.congestion.recovery, Recovery::Fast);
+        let prev_recover = self.incarnation.congestion.recover;
+        if was_fast {
+            self.ep_round_ack(ack);
         }
         if ece_block {
-            self.congestion.duplicate_acks = 0;
+            let congestion = &mut self.incarnation.congestion;
+            congestion.duplicate_acks = 0;
             if was_fast {
                 if ack > prev_recover {
-                    self.congestion.recovery = Recovery::None;
-                    let capped = min64(self.congestion.cwnd, self.congestion.ssthresh);
-                    self.congestion.cwnd = capped;
-                    self.congestion.ssthresh = capped;
-                    self.congestion.round_end = self.send.max;
+                    congestion.recovery = Recovery::None;
+                    let capped = min64(congestion.cwnd, congestion.ssthresh);
+                    congestion.cwnd = capped;
+                    congestion.ssthresh = capped;
+                    congestion.round_end = self.incarnation.send.max;
                     #[cfg(feature = "cubic")]
                     {
-                        self.cc.cubic.epoch_active = false;
+                        self.incarnation.cc.cubic.epoch_active = false;
                     }
-                    self.resend = Resend::No;
+                    self.incarnation.resend = Resend::No;
                 } else {
+                    // A partial ACK still deflates cwnd (RFC 6582 section
+                    // 3.2 step 3); ECE only keeps it from growing.
+                    let c = congestion::recovery_ack(*congestion, acked, ack);
+                    congestion.cwnd = min64(congestion.cwnd, c.cwnd);
                     self.recovery_acked();
                 }
             } else {
-                self.congestion.recovery = Recovery::None;
+                congestion.recovery = Recovery::None;
             }
         } else {
-            let next = self.send.max;
-            let algo = self.cc.algorithm;
+            let next = self.incarnation.send.max;
+            let algo = self.settings.algorithm;
             match algo {
                 Algorithm::Reno => {
-                    self.congestion = congestion::new_ack(self.congestion, acked, una, ack, next);
+                    self.incarnation.congestion =
+                        congestion::new_ack(self.incarnation.congestion, acked, una, ack, next);
                 }
                 #[cfg(feature = "cubic")]
                 Algorithm::Cubic => self.advance_una_cubic(ack, acked, next),
@@ -1379,19 +1603,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             }
         }
         if was_fast & (ack > prev_recover) {
-            self.congestion.round_end = self.send.max;
-            self.send_cold.sack_resent = 0;
-            self.send_cold.ep_seg_budget = 0;
-            self.send_cold.ep_seg_sent = 0;
-            self.send_cold.ep_round_end = 0;
-            self.send_cold.prev_loss_start = ack;
-            let end_est = ack.saturating_add(max64(self.send_cold.loss_flight, 1));
-            self.send_cold.prev_loss_end = max64(end_est, self.send.max);
+            self.finish_fast_recovery(ack);
         } else if !was_fast
-            & (self.send_cold.prev_loss_end != 0)
-            & (ack >= self.send_cold.prev_loss_end)
+            & (self.incarnation.send_cold.prev_loss_end != 0)
+            & ((ack >= self.incarnation.send_cold.prev_loss_end)
+                | (ack >= self.incarnation.send.max))
         {
-            self.send_cold.prev_loss_end = 0;
+            self.incarnation.send_cold.prev_loss_end = 0;
         }
         self.refresh_cold_mask();
     }
@@ -1402,23 +1620,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     const fn advance_una_cubic(&mut self, ack: u64, acked: u64, next: u64) {
-        let rtt_ms = match self.rtt.smoothed_rtt() {
+        let rtt_ms = match self.incarnation.rtt.smoothed_rtt() {
             Some(r) => r,
             None => self.rto_ms(),
         };
         let flight = congestion::flight(ack, next);
-        let app_limited = (self.unsent() == 0) & (flight < self.congestion.cwnd);
+        let app_limited = (self.unsent() == 0) & (flight < self.incarnation.congestion.cwnd);
         let (c, cb) = congestion::cubic_new_ack(
-            self.congestion,
-            self.cc.cubic,
+            self.incarnation.congestion,
+            self.incarnation.cc.cubic,
             acked,
             ack,
             rtt_ms,
             self.now,
             app_limited,
         );
-        self.congestion = c;
-        self.cc.cubic = cb;
+        self.incarnation.congestion = c;
+        self.incarnation.cc.cubic = cb;
     }
 
     /// An ACK that moves SND.UNA to `ack`: the acknowledged text leaves the
@@ -1440,11 +1658,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     const fn left_handshake_edge(&mut self, una: u64, ack: u64) {
-        if (una == self.send.iss) && (ack > self.send.iss) {
-            self.rtt = Estimator::begin_data(self.rtt);
+        if (una == self.incarnation.send.iss) && (ack > self.incarnation.send.iss) {
+            self.incarnation.rtt = Estimator::begin_data(self.incarnation.rtt);
         }
-        let initial = ack == self.send.iss + 1;
-        self.cold_mask = (self.cold_mask & !COLD_IW) | ((initial as u8) << 3);
+        let initial = ack == self.incarnation.send.iss + 1;
+        self.incarnation.cold_mask =
+            (self.incarnation.cold_mask & !COLD_IW) | ((initial as u8) << 3);
     }
 
     /// Inner implementation of `advance_una` with optional ECN ECE growth hold.
@@ -1454,65 +1673,86 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn advance_una_inner(&mut self, ack: u64, stamps: Option<(u32, u32)>, ece_block: bool) {
-        let una = self.send.una;
-        let fin_at = match self.send.fin {
+        let una = self.incarnation.send.una;
+        let fin_at = match self.incarnation.send.fin {
             Fin::Sent(at) => at,
             _ => FAR,
         };
         // The SYN takes the position at ISS, and the FIN the one after the
         // text: neither is in the send buffer.
-        let text_start = max64(una, self.send.iss + 1);
+        let text_start = max64(una, self.incarnation.send.iss + 1);
         let text_end = min64(ack, fin_at);
         let acked = sub0(text_end, text_start);
-        if (acked as usize) >= self.send.buffer.len {
-            self.send.buffer.clear();
+        if (acked as usize) >= self.send_buffer.len {
+            self.send_buffer.clear();
         } else {
-            self.send.buffer.consume(acked as usize);
+            self.send_buffer.consume(acked as usize);
         }
-        self.send.una = ack;
-        if self.send.next < ack {
-            self.send.next = ack;
+        self.incarnation.send.una = ack;
+        if self.incarnation.send.next < ack {
+            self.incarnation.send.next = ack;
         }
-        if una <= self.send.iss + 1 {
+        if una <= self.incarnation.send.iss + 1 {
             self.left_handshake_edge(una, ack);
         }
-        if ((self.cold_mask & COLD_RX) != 0) | ece_block {
+        if ((self.incarnation.cold_mask & (COLD_RX | COLD_LIMITED)) != 0) | ece_block {
             self.advance_una_cold(una, ack, acked, stamps, ece_block);
         } else {
             self.sample_from_ack(stamps, ack);
-            if matches!(self.congestion.recovery, Recovery::Fast) {
+            if matches!(self.incarnation.congestion.recovery, Recovery::Fast) {
                 self.recovery_ack(acked, ack);
             } else {
-                let next = self.send.max;
-                self.congestion = congestion::open_ack(self.congestion, acked, una, next);
+                let next = self.incarnation.send.max;
+                self.incarnation.congestion =
+                    congestion::open_ack(self.incarnation.congestion, acked, una, next);
             }
         }
-        if ack >= self.send.max {
-            self.retrans.probe_since = FAR;
-            if ((self.cold_mask & COLD_RX) == 0) || !self.ecn.timer_hold {
+        if ack >= self.incarnation.send.max {
+            self.incarnation.send_cold.largest_flight_segment = 0;
+            self.incarnation.retrans.probe_since = FAR;
+            if ((self.incarnation.cold_mask & COLD_RX) == 0) || !self.incarnation.ecn.timer_hold {
                 self.set_retransmit(FAR);
-            } else if ece_block {
+            } else {
+                // The full ACK may have raised the RTO while keeping the ECN hold.
                 let at = self.now.saturating_add(self.rto_ms());
-                if (self.timers.retransmit == FAR) | (at > self.timers.retransmit) {
+                if (self.incarnation.timers.retransmit == FAR)
+                    | (at > self.incarnation.timers.retransmit)
+                {
                     self.set_retransmit(at);
                 }
             }
         } else {
-            self.retrans.una_since = self.now;
-            self.retrans.r1_advised = false;
+            self.incarnation.retrans.una_since = self.now;
+            self.incarnation.retrans.r1_advised = false;
+            self.incarnation.retrans.retransmissions = 0;
             let at = self.now.saturating_add(self.rto_ms());
-            if ((self.cold_mask & COLD_RX) == 0)
-                || !self.ecn.timer_hold
-                || (self.timers.retransmit == FAR)
-                || (at > self.timers.retransmit)
+            if ((self.incarnation.cold_mask & COLD_RX) == 0)
+                || !self.incarnation.ecn.timer_hold
+                || (self.incarnation.timers.retransmit == FAR)
+                || (at > self.incarnation.timers.retransmit)
             {
                 self.set_retransmit(at);
             }
             if self.idle_on() {
-                self.outstanding_since = self.now;
+                self.incarnation.outstanding_since = self.now;
             }
         }
         self.changed = true;
+    }
+
+    const fn finish_fast_recovery(&mut self, ack: u64) {
+        let max = self.incarnation.send.max;
+        self.incarnation.congestion.round_end = max;
+        let cold = &mut self.incarnation.send_cold;
+        cold.sack_resent = 0;
+        cold.ep_seg_budget = 0;
+        cold.ep_seg_sent = 0;
+        cold.prev_loss_start = ack;
+        cold.prev_loss_end = if ack < max {
+            max64(ack.saturating_add(max64(cold.loss_flight, 1)), max)
+        } else {
+            0
+        };
     }
 
     /// An ACK of new data in fast recovery, up to `ack`, acknowledging
@@ -1521,66 +1761,50 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     fn recovery_ack(&mut self, acked: u64, ack: u64) {
-        let prev_recover = self.congestion.recover;
-        if ack >= self.send_cold.ep_round_end {
-            self.send_cold.ep_seg_sent = 0;
-        }
-        self.congestion = congestion::recovery_ack(self.congestion, acked, ack);
+        let prev_recover = self.incarnation.congestion.recover;
+        self.ep_round_ack(ack);
+        self.incarnation.congestion =
+            congestion::recovery_ack(self.incarnation.congestion, acked, ack);
         self.recovery_acked();
         if ack > prev_recover {
-            self.congestion.round_end = self.send.max;
-            self.send_cold.sack_resent = 0;
-            self.send_cold.ep_seg_budget = 0;
-            self.send_cold.ep_seg_sent = 0;
-            self.send_cold.ep_round_end = 0;
-            self.send_cold.prev_loss_start = ack;
-            let end_est = ack.saturating_add(max64(self.send_cold.loss_flight, 1));
-            self.send_cold.prev_loss_end = max64(end_est, self.send.max);
+            self.finish_fast_recovery(ack);
             self.refresh_cold_mask();
         }
     }
 
-    /// Enforces R1/R2 thresholds (RFC 9293 §3.8.3) before any retransmission
-    /// at `now`: suppresses the retransmission at/past R2 (returning `false`),
-    /// queues negative advice on every retransmission at/past R1, and queues
-    /// the R1 application report once per stall.
+    /// Suppresses a planned retransmission once R2 has been reached: its
+    /// time has passed and more timeouts than R1 have occurred (RFC 9293
+    /// section 3.8.3 (c), "a threshold R2 greater than R1").
     #[cold]
     #[inline(never)]
     pub(crate) const fn check_retrans_r1_r2(&mut self, now: u64) -> bool {
-        let syn = self.send.una == self.send.iss;
-        let zwp = !syn & (self.send.window == 0);
-        let zwp_answered = zwp & matches!(self.probe_answered, crate::conn::Answered::Yes);
+        if self.incarnation.retrans.retransmissions <= crate::conn::R1_RETRANSMISSIONS {
+            return true;
+        }
+        let syn = self.incarnation.send.una == self.incarnation.send.iss;
+        let zwp = !syn & (self.incarnation.send.window == 0);
+        let zwp_answered =
+            zwp & matches!(self.incarnation.probe_answered, crate::conn::Answered::Yes);
         if zwp_answered {
             return true;
         }
         let since = if zwp {
-            self.retrans.probe_since
+            self.incarnation.retrans.probe_since
         } else {
-            self.retrans.una_since
+            self.incarnation.retrans.una_since
         };
         if since == FAR {
             return true;
         }
         let elapsed = sub0(now, since);
         let r2 = if syn {
-            self.retrans.r2_syn_ms
+            self.incarnation.retrans.r2_syn_ms
         } else {
-            self.retrans.r2_ms
+            self.settings.r2_ms
         };
         if (r2 < FAR) & (elapsed >= r2) {
-            self.resend = Resend::No;
+            self.incarnation.resend = Resend::No;
             return false;
-        }
-        if elapsed >= self.retrans.r1_ms {
-            self.retrans.negative_advice_owed = true;
-            if !self.retrans.r1_advised {
-                self.retrans.r1_advised = true;
-                if matches!(self.reports.enabled, crate::conn::ReportSwitch::On) {
-                    self.reports.r1 = true;
-                    self.reports.pending = true;
-                }
-            }
-            self.refresh_cold_mask();
         }
         true
     }
@@ -1589,31 +1813,35 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// and nothing is owed again. A partial one, without SACK (RFC 6582
     /// section 3.2 step 3): "retransmit the first unacknowledged segment".
     /// With SACK the scoreboard answers
-    /// ([`sack_recovery`](Self::sack_recovery)).
+    /// ([`sack_recovery`](Self::sack_recovery)). The Karn marker stays:
+    /// owing the hole again makes nothing ambiguous until it is resent,
+    /// which clears the marker (`sent_karn`, RFC 6298 section 3).
     #[cold]
     #[inline(never)]
     fn recovery_acked(&mut self) {
-        if !matches!(self.congestion.recovery, Recovery::Fast) {
-            self.resend = Resend::No;
+        if !matches!(self.incarnation.congestion.recovery, Recovery::Fast) {
+            self.incarnation.resend = Resend::No;
             return;
         }
-        if matches!(self.congestion.repair, Repair::Sack) {
+        if matches!(self.incarnation.congestion.repair, Repair::Sack) {
             self.sack_recovery();
             return;
         }
-        self.send_cold.ep_partial = PartialAck::Seen;
-        let una = self.send.una;
-        let rxt = self.send_cold.rxt;
-        if (una >= rxt) & (self.send_cold.ep_seg_sent < self.send_cold.ep_seg_budget) {
-            self.resend = Resend::First;
+        self.incarnation.send_cold.ep_partial = PartialAck::Seen;
+        // One retransmission per partial ACK, as RFC 6582 section 3.2 step 3
+        // says, whatever the RFC 5681 section 4.3 round budget has counted.
+        let una = self.incarnation.send.una;
+        let rxt = self.incarnation.send_cold.rxt;
+        if una >= rxt {
+            self.incarnation.resend = Resend::First;
         } else {
-            self.resend = Resend::No;
+            self.incarnation.resend = Resend::No;
         }
-        self.karn.active = false;
     }
 
-    /// Initializes the RFC 5681 §4.3 per-episode segment budget (`e.segments / 2`
-    /// per RTT) when entering fast recovery.
+    /// Initializes the RFC 5681 §4.3 per-episode segment budget when entering
+    /// fast recovery. The largest send in the flight gives a lower bound on
+    /// how many segments still cover the outstanding octets.
     #[cold]
     #[inline(never)]
     #[allow(
@@ -1621,22 +1849,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         reason = "Aeneas-friendly non-zero guard before integer division"
     )]
     const fn init_recovery_budget(&mut self, flight: u64, una: u64, next: u64) {
-        let mss = self.congestion.mss;
-        let fin_len = match self.send.fin {
+        let mss = self.incarnation.send_cold.largest_flight_segment;
+        let fin_len = match self.incarnation.send.fin {
             Fin::Sent(at) if (at >= una) & (at < next) => 1u64,
             _ => 0u64,
         };
-        let syn_len = ((una == self.send.iss) & (next > una)) as u64;
+        let syn_len = ((una == self.incarnation.send.iss) & (next > una)) as u64;
         let data_flight = sub0(flight, syn_len + fin_len);
         let est_segs = if mss > 0 {
             data_flight.saturating_add(mss - 1) / mss
         } else {
             0
         };
-        self.send_cold.ep_seg_budget = max64(est_segs / 2, 1);
-        self.send_cold.ep_seg_sent = 0;
-        self.send_cold.ep_round_end = una;
-        self.send_cold.ep_partial = PartialAck::NotYet;
+        self.incarnation.send_cold.ep_seg_budget = max64(est_segs / 2, 1);
+        self.incarnation.send_cold.ep_seg_sent = 0;
+        self.incarnation.send_cold.ep_partial = PartialAck::NotYet;
     }
 
     /// A duplicate ACK (RFC 5681 section 3.2 / RFC 9438 section 4.6): the
@@ -1647,85 +1874,92 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     )]
     #[cold]
     #[inline(never)]
-    fn duplicate(&mut self, window: u16, ece_block: bool) {
-        if !self.has_rx_ack_window | (self.last_rx_ack_window != window) {
+    fn duplicate(&mut self, window: u16, ece_block: bool, new_sack: bool) {
+        let fast = matches!(self.incarnation.congestion.recovery, Recovery::Fast);
+        if fast {
+            self.ep_round_check(false);
+        }
+        if !self.incarnation.has_rx_ack_window | (self.incarnation.last_rx_ack_window != window) {
+            // Not a duplicate as RFC 5681 counts them (the window moved), but
+            // in SACK loss recovery every ACK is answered from the scoreboard
+            // (RFC 6675 section 5, step C).
+            if fast & matches!(self.incarnation.congestion.repair, Repair::Sack) {
+                self.sack_recovery();
+            }
             return;
         }
-        let una = self.send.una;
-        let next = self.send.max;
+        let una = self.incarnation.send.una;
+        let next = self.incarnation.send.max;
         let flight = congestion::flight(una, next);
-        let prev_cwnd = self.congestion.cwnd;
-        let prev_ssthresh = self.congestion.ssthresh;
-        let was_fast = matches!(self.congestion.recovery, Recovery::Fast);
-        let algo = self.cc.algorithm;
+        let prev_cwnd = self.incarnation.congestion.cwnd;
+        let prev_ssthresh = self.incarnation.congestion.ssthresh;
+        let was_fast = matches!(self.incarnation.congestion.recovery, Recovery::Fast);
+        let algo = self.settings.algorithm;
+        let loss_flight = if !was_fast & (self.incarnation.congestion.duplicate_acks == 2) {
+            sub0(flight, self.incarnation.send_cold.limited_sent)
+        } else {
+            flight
+        };
         let resend = match algo {
             Algorithm::Reno => {
-                let (c, r) = congestion::duplicate_ack(self.congestion, flight, una, next);
-                self.congestion = c;
+                let (c, r) =
+                    congestion::duplicate_ack(self.incarnation.congestion, loss_flight, una, next);
+                self.incarnation.congestion = c;
                 r
             }
             #[cfg(feature = "cubic")]
             Algorithm::Cubic => {
                 let (c, cb, r) = congestion::cubic_duplicate_ack(
-                    self.congestion,
-                    self.cc.cubic,
-                    flight,
+                    self.incarnation.congestion,
+                    self.incarnation.cc.cubic,
+                    loss_flight,
                     una,
                     next,
                 );
-                self.congestion = c;
-                self.cc.cubic = cb;
+                self.incarnation.congestion = c;
+                self.incarnation.cc.cubic = cb;
                 r
             }
         };
         if ece_block {
-            self.congestion.cwnd = min64(self.congestion.cwnd, prev_cwnd);
-            self.congestion.ssthresh = min64(self.congestion.ssthresh, prev_ssthresh);
+            self.incarnation.congestion.cwnd = min64(self.incarnation.congestion.cwnd, prev_cwnd);
+            self.incarnation.congestion.ssthresh =
+                min64(self.incarnation.congestion.ssthresh, prev_ssthresh);
+        }
+        if self.incarnation.congestion.duplicate_acks >= 3 {
+            self.clear_limited_transmit();
+        } else if !was_fast
+            & !ece_block
+            & (self.incarnation.congestion.duplicate_acks > 0)
+            & ((matches!(self.incarnation.agreed.sack, Sack::Off)) | new_sack)
+            & (self.incarnation.send_cold.limited_credit < 2)
+            & (self.unsent() > 0)
+        {
+            self.incarnation.send_cold.limited_credit += 1;
+            self.incarnation.cold_mask |= COLD_LIMITED;
         }
         if matches!(resend, Resend::First) {
-            self.send_cold.loss_flight = flight;
-            self.send_cold.sack_resent = 0;
+            self.incarnation.send_cold.loss_flight = flight;
+            self.incarnation.send_cold.sack_resent = 0;
             if !was_fast {
                 self.init_recovery_budget(flight, una, next);
             }
-            if !was_fast
-                & (self.send_cold.prev_loss_end != 0)
-                & (una >= self.send_cold.prev_loss_start)
-                & (una < self.send_cold.prev_loss_end)
-            {
-                let mss = self.congestion.mss;
-                let ssthresh_cap = max64(sub0(prev_ssthresh, 1), 2 * mss);
-                let ssthresh = min64(self.congestion.ssthresh, ssthresh_cap);
-                let cwnd_cap = match algo {
-                    Algorithm::Reno => max64(prev_cwnd / 2, mss),
-                    #[cfg(feature = "cubic")]
-                    Algorithm::Cubic => {
-                        if prev_cwnd > mss {
-                            prev_cwnd - 1
-                        } else {
-                            prev_cwnd
-                        }
-                    }
-                };
-                self.congestion.ssthresh = ssthresh;
-                self.congestion.cwnd = min64(ssthresh, cwnd_cap);
+            if !was_fast {
+                self.cap_successive_loss(una, prev_cwnd, prev_ssthresh);
             }
-            self.resend = Resend::First;
-            self.send_cold.rxt = una;
-            self.karn.active = false;
-            if matches!(self.agreed.ecn, Ecn::On) {
-                self.ecn.cwr_owed = true;
-                self.ecn.reduced_until = self.send.max;
+            self.incarnation.resend = Resend::First;
+            self.incarnation.send_cold.rxt = una;
+            self.incarnation.karn.active = false;
+            if matches!(self.incarnation.agreed.ecn, Ecn::On) {
+                self.incarnation.ecn.cwr_owed = true;
+                self.incarnation.ecn.reduced_until = self.incarnation.send.max;
             }
             self.refresh_cold_mask();
         }
-        if matches!(self.congestion.recovery, Recovery::Fast)
-            & matches!(self.congestion.repair, Repair::Sack)
+        if matches!(self.incarnation.congestion.recovery, Recovery::Fast)
+            & matches!(self.incarnation.congestion.repair, Repair::Sack)
         {
             self.sack_recovery();
-            if was_fast & (self.congestion.cwnd < prev_cwnd) {
-                self.congestion.cwnd = prev_cwnd;
-            }
         }
     }
 
@@ -1737,11 +1971,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// the right edge stays the one the peer offered (section 3.8.6).
     #[inline]
     pub(crate) const fn take_window(&mut self, position: u64, una: u64, ack: u64, window: u64) {
-        let before = self.send.window;
+        let before = self.incarnation.send.window;
         self.update_window_scaled(position, ack, window);
-        if (self.send.wl1 != position) | (self.send.wl2 != ack) {
-            self.send.window = sub0(before, ack - una);
-            if self.send.window == 0 {
+        if (self.incarnation.send.wl1 != position) | (self.incarnation.send.wl2 != ack) {
+            self.incarnation.send.window = sub0(before, ack - una);
+            if self.incarnation.send.window == 0 {
                 self.zwp_acked();
             }
         }
@@ -1750,7 +1984,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// The send window's update (section 3.10.7.4): when the segment is
     /// newer than the last update.
     pub(crate) const fn update_window(&mut self, position: u64, ack: u64, field: u16) {
-        let window = (field as u64) << self.agreed.send_shift;
+        let window = (field as u64) << self.incarnation.agreed.send_shift;
         self.update_window_scaled(position, ack, window);
     }
 
@@ -1758,7 +1992,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// already computed.
     #[inline]
     pub(crate) const fn update_window_scaled(&mut self, position: u64, ack: u64, window: u64) {
-        let s = &mut self.send;
+        let s = &mut self.incarnation.send;
         let d = wire(position).wrapping_sub(wire(s.wl1));
         let newer = if d == 0 {
             le32(wire(s.wl2), wire(ack))
@@ -1779,19 +2013,20 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     const fn note_urgent(&mut self, seg: &Seg, base: u64) {
-        let held = (self.recv.buffer.len as u64) + (self.recv.fin as u64);
-        self.recv_cold.consumed = sub0(self.recv.next, held);
+        let held = (self.recv_buffer.len as u64) + (self.incarnation.recv.fin as u64);
+        self.incarnation.recv_cold.consumed = sub0(self.incarnation.recv.next, held);
         let up = lift_seq(base, seg.seq.wrapping_add(seg.urgent as u32));
-        let prev = self.recv.urgent;
-        if up > self.recv.urgent {
-            self.recv.urgent = up;
+        let prev = self.incarnation.recv.urgent;
+        if up > self.incarnation.recv.urgent {
+            self.incarnation.recv.urgent = up;
         }
-        if up > self.recv_cold.consumed {
-            let notify = (!self.recv_cold.urgent_signaled) | (up > prev);
+        if up > self.incarnation.recv_cold.consumed {
+            let notify = (!self.incarnation.recv_cold.urgent_signaled) | (up > prev);
             if notify {
-                self.recv_cold.urgent_signaled = true;
+                self.incarnation.recv_cold.urgent_signaled = true;
                 self.reports.urgent = true;
-                self.reports.urgent_remaining = self.recv.urgent - self.recv_cold.consumed;
+                self.reports.urgent_remaining =
+                    self.incarnation.recv.urgent - self.incarnation.recv_cold.consumed;
                 self.reports.pending = true;
                 self.refresh_cold_mask();
             }
@@ -1807,13 +2042,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn arrive_text(&mut self, seg: &Seg, bytes: &[u8]) {
         let takes_text = matches!(
-            self.state,
+            self.incarnation.state,
             State::Established | State::FinWait1 | State::FinWait2
         );
-        let position = lift_seq(self.recv.next, seg.seq);
+        let position = lift_seq(self.incarnation.recv.next, seg.seq);
         let text_pos = position + u64::from(has(seg.flags, SYN));
-        if has(seg.flags, URG) & takes_text & !self.recv.fin {
-            self.note_urgent(seg, self.recv.next);
+        if has(seg.flags, URG) & takes_text & !self.incarnation.recv.fin {
+            self.note_urgent(seg, self.incarnation.recv.next);
         }
         let whole = if takes_text & (seg.text > 0) {
             if self.receive_window() > 0 {
@@ -1822,11 +2057,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 false
             }
         } else if takes_text {
-            if text_pos == self.recv.next {
+            if text_pos == self.incarnation.recv.next {
                 true
             } else {
-                if has(seg.flags, FIN) & (text_pos > self.recv.next) {
-                    self.ack_owed = true;
+                if has(seg.flags, FIN) & (text_pos > self.incarnation.recv.next) {
+                    self.incarnation.ack_owed = true;
                 }
                 false
             }
@@ -1834,13 +2069,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             true
         };
         if has(seg.flags, FIN) & whole {
-            if self.recv.fin | (self.recv.next < self.recv.edge) {
+            if self.incarnation.recv.fin | (self.incarnation.recv.next < self.incarnation.recv.edge)
+            {
                 self.arrive_fin();
             } else {
-                self.ack_owed = true;
+                self.incarnation.ack_owed = true;
             }
+        } else if has(seg.flags, FIN) & takes_text {
+            self.hold_fin(text_pos + seg.text as u64);
         }
-        if self.recv.next >= LIMIT {
+        if self.incarnation.recv.next >= LIMIT {
             self.reset();
         }
     }
@@ -1854,29 +2092,31 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn take_text(&mut self, seg: &Seg, bytes: &[u8], position: u64) -> bool {
-        if position > self.recv.next {
+        if position > self.incarnation.recv.next {
             self.hold_early(seg.at, seg.text, bytes, position);
             return false;
         }
-        let skip = (self.recv.next - position) as usize;
+        let skip = (self.incarnation.recv.next - position) as usize;
         if skip >= seg.text {
-            self.ack_owed = true;
+            self.incarnation.ack_owed = true;
             return skip == seg.text;
         }
         let window = self.receive_window();
         let offered = seg.text - skip;
         let count = min64(min64(offered as u64, window), self.room()) as usize;
         let from = seg.at + skip;
-        let taken = if self.recv.early.len == 0 {
-            let n = self.recv.buffer.write(&bytes[from..from + count]);
-            self.recv.next += n as u64;
+        let taken = if self.early.len == 0 {
+            let n = self.recv_buffer.write(&bytes[from..from + count]);
+            self.incarnation.recv.next += n as u64;
             n
         } else {
-            self.write_uncovered(self.recv.next, &bytes[from..from + count]);
-            self.recv.buffer.extend(count);
-            self.recv.next += count as u64;
-            let fin_here =
-                has(seg.flags, FIN) & (count == offered) & (self.recv.next < self.recv.edge);
+            let count = min64(count as u64, self.fin_room()) as usize;
+            self.write_uncovered(self.incarnation.recv.next, &bytes[from..from + count]);
+            self.recv_buffer.extend(count);
+            self.incarnation.recv.next += count as u64;
+            let fin_here = has(seg.flags, FIN)
+                & (count == offered)
+                & (self.incarnation.recv.next < self.incarnation.recv.edge);
             if !fin_here {
                 self.join_early_held();
             }
@@ -1888,19 +2128,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// Writes only the octets of `data` at `[start_pos, start_pos + data.len())`
-    /// that are not already covered by an existing run in `self.recv.early`
+    /// that are not already covered by an existing run in `self.early`
     /// (RFC 9293 section 3.10: preserve the first octet taken at each sequence
     /// number).
     #[cold]
     #[inline(never)]
     fn write_uncovered(&mut self, start_pos: u64, data: &[u8]) {
-        let base = self.recv.next;
+        let base = self.incarnation.recv.next;
         let end_pos = start_pos + data.len() as u64;
         let mut cur = start_pos;
         let mut i = 0;
-        let len = self.recv.early.len;
+        let len = self.early.len;
         while (i < len) & (cur < end_pos) {
-            let run = self.recv.early.rows.as_ref()[i];
+            let run = self.early.rows.as_ref()[i];
             if run.end <= cur {
                 i += 1;
             } else if run.start >= end_pos {
@@ -1910,7 +2150,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     let off = (cur - base) as usize;
                     let d_from = (cur - start_pos) as usize;
                     let d_to = (run.start - start_pos) as usize;
-                    self.recv.buffer.write_at(off, &data[d_from..d_to]);
+                    self.recv_buffer.write_at(off, &data[d_from..d_to]);
                 }
                 if run.end > cur {
                     cur = run.end;
@@ -1921,7 +2161,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if cur < end_pos {
             let off = (cur - base) as usize;
             let d_from = (cur - start_pos) as usize;
-            self.recv.buffer.write_at(off, &data[d_from..]);
+            self.recv_buffer.write_at(off, &data[d_from..]);
         }
     }
 
@@ -1932,17 +2172,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         next[0] = start;
         let mut out = 1usize;
         let mut i = 0usize;
-        let len = self.recv_cold.sack_recent_len;
+        let len = self.incarnation.recv_cold.sack_recent_len;
         while (i < len) & (i < 4) & (out < 4) {
-            let old = self.recv_cold.sack_recent[i];
+            let old = self.incarnation.recv_cold.sack_recent[i];
             if !((start <= old) & (old < end)) {
                 next[out] = old;
                 out += 1;
             }
             i += 1;
         }
-        self.recv_cold.sack_recent = next;
-        self.recv_cold.sack_recent_len = out;
+        self.incarnation.recv_cold.sack_recent = next;
+        self.incarnation.recv_cold.sack_recent_len = out;
     }
 
     /// Text that came ahead of RCV.NXT: written at its place in the
@@ -1954,53 +2194,108 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     fn hold_early(&mut self, at: usize, text: usize, bytes: &[u8], position: u64) {
-        self.ack_owed = true;
-        let offset = position - self.recv.next;
+        self.incarnation.ack_owed = true;
+        let offset = position - self.incarnation.recv.next;
         let window = self.receive_window();
         let room = self.room();
-        let limit = min64(window, room);
+        let limit = min64(min64(window, room), self.fin_room());
         if offset >= limit {
             return;
         }
         let count = min64(text as u64, limit - offset);
         let count_usize = count as usize;
-        if self.recv.early.len == 0 {
-            if let Some(idx) = self.recv.early.add_at(position, position + count) {
-                self.recv_cold.early_last = idx;
-                let run = self.recv.early.rows.as_ref()[idx];
+        if self.early.len == 0 {
+            if let Some(idx) = self.early.add_at(position, position + count) {
+                self.incarnation.recv_cold.early_last = idx;
+                let run = self.early.rows.as_ref()[idx];
                 self.record_sack_recent(run.start, run.end);
-                self.recv
-                    .buffer
+                self.recv_buffer
                     .write_at(offset as usize, &bytes[at..at + count_usize]);
                 self.refresh_cold_mask();
             }
         } else {
             self.write_uncovered(position, &bytes[at..at + count_usize]);
-            let added = if let Some(idx) = self.recv.early.add_at(position, position + count) {
+            let added = if let Some(idx) = self.early.add_at(position, position + count) {
                 Some(idx)
             } else {
-                self.recv.early.len -= 1;
-                self.recv.early.add_at(position, position + count)
+                self.evict_highest_run();
+                self.early.add_at(position, position + count)
             };
             if let Some(idx) = added {
-                self.recv_cold.early_last = idx;
-                let run = self.recv.early.rows.as_ref()[idx];
+                self.incarnation.recv_cold.early_last = idx;
+                let run = self.early.rows.as_ref()[idx];
                 self.record_sack_recent(run.start, run.end);
                 self.refresh_cold_mask();
             }
         }
     }
 
+    /// A full run table drops its highest run (RFC 2018 section 8
+    /// reneging). A FIN kept at that run's end is forgotten with it, so the
+    /// peer resends both.
+    #[cold]
+    #[inline(never)]
+    fn evict_highest_run(&mut self) {
+        let last = self.early.len - 1;
+        if self.early.rows.as_ref()[last].end == self.incarnation.recv_cold.early_fin {
+            self.incarnation.recv_cold.early_fin = FAR;
+        }
+        self.early.len = last;
+    }
+
     #[cold]
     #[inline(never)]
     fn join_early_held(&mut self) {
-        self.ack_owed = true;
-        let next = self.recv.next;
-        let end = self.recv.early.reached(next);
+        self.incarnation.ack_owed = true;
+        let next = self.incarnation.recv.next;
+        let end = self.early.reached(next);
         if end > next {
-            self.recv.buffer.extend((end - next) as usize);
-            self.recv.next = end;
+            self.recv_buffer.extend((end - next) as usize);
+            self.incarnation.recv.next = end;
             self.refresh_cold_mask();
+        }
+        // RCV.NXT at a FIN kept ahead of it: the FIN is taken, whether the
+        // held text or the text just taken reached it.
+        if (end == self.incarnation.recv_cold.early_fin) & (end < self.incarnation.recv.edge) {
+            self.arrive_fin();
+        }
+    }
+
+    /// The octets from RCV.NXT up to a FIN kept ahead of it, or `FAR` when
+    /// none is kept: text after the FIN cannot extend the stream (RFC 9293
+    /// section 3.10.7.4), so held and joined text stop at it.
+    #[inline]
+    const fn fin_room(&self) -> u64 {
+        if self.incarnation.recv_cold.early_fin >= self.incarnation.recv.next {
+            self.incarnation.recv_cold.early_fin - self.incarnation.recv.next
+        } else {
+            FAR
+        }
+    }
+
+    /// A FIN at `at`, ahead of RCV.NXT and inside the window: kept when
+    /// held text ends at it, so it is taken once that text joins RCV.NXT
+    /// (RFC 9293 section 3.10.7.4, SHLD-31: "segments with higher beginning
+    /// sequence numbers SHOULD be held for later processing"). The earliest
+    /// retained FIN ends the stream and discards any later held runs. A FIN
+    /// at or past the right window edge is outside the window.
+    #[cold]
+    #[inline(never)]
+    fn hold_fin(&mut self, at: u64) {
+        let next = self.incarnation.recv.next;
+        let kept = self.incarnation.recv_cold.early_fin;
+        if (at <= next) | (at >= self.incarnation.recv.edge) | ((next <= kept) & (kept <= at)) {
+            return;
+        }
+        let rows = self.early.rows.as_ref();
+        let mut i = 0;
+        while i < self.early.len {
+            if rows[i].end == at {
+                self.incarnation.recv_cold.early_fin = at;
+                self.early.len = i + 1;
+                return;
+            }
+            i += 1;
         }
     }
 
@@ -2009,9 +2304,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// (RFC 9293 section 3.8.6.3).
     #[inline]
     pub(crate) const fn text_taken(&mut self) {
-        self.recv.unacknowledged = self.recv.unacknowledged.saturating_add(1);
-        if (self.ack_delay_ms == 0) | (self.recv.unacknowledged >= 2) {
-            self.ack_owed = true;
+        self.incarnation.recv.unacknowledged =
+            self.incarnation.recv.unacknowledged.saturating_add(1);
+        if (self.settings.ack_delay_ms == 0) | (self.incarnation.recv.unacknowledged >= 2) {
+            self.incarnation.ack_owed = true;
             return;
         }
         self.text_taken_delayed();
@@ -2020,11 +2316,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     const fn text_taken_delayed(&mut self) {
         if self.now >= FAR - 1 {
-            self.ack_owed = true;
+            self.incarnation.ack_owed = true;
             return;
         }
-        if self.timers.ack == FAR {
-            let at = crate::seq::arm(self.now, self.ack_delay_ms);
+        if self.incarnation.timers.ack == FAR {
+            let at = crate::seq::arm(self.now, self.settings.ack_delay_ms);
             self.set_ack(at);
         }
     }
@@ -2033,37 +2329,37 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     const fn arrive_fin(&mut self) {
-        if self.recv.fin {
-            if matches!(self.state, State::TimeWait) {
+        if self.incarnation.recv.fin {
+            if matches!(self.incarnation.state, State::TimeWait) {
                 let now = self.now;
                 self.enter_time_wait(now);
             }
-            self.ack_owed = true;
+            self.incarnation.ack_owed = true;
             return;
         }
-        self.recv.fin = true;
-        self.recv.next += 1;
-        self.recv.early.clear();
+        self.incarnation.recv.fin = true;
+        self.incarnation.recv.next += 1;
+        self.early.clear();
         self.refresh_cold_mask();
-        self.ack_owed = true;
+        self.incarnation.ack_owed = true;
         self.changed = true;
-        match self.state {
+        match self.incarnation.state {
             State::SynReceived | State::Established => {
-                self.state = State::CloseWait;
+                self.incarnation.state = State::CloseWait;
                 if self.idle_on() {
                     self.arm_idle();
                 }
             }
             State::FinWait1 => {
-                let acked = match self.send.fin {
-                    Fin::Sent(at) => self.send.una > at,
+                let acked = match self.incarnation.send.fin {
+                    Fin::Sent(at) => self.incarnation.send.una > at,
                     _ => false,
                 };
                 if acked {
                     let now = self.now;
                     self.enter_time_wait(now);
                 } else {
-                    self.state = State::Closing;
+                    self.incarnation.state = State::Closing;
                     if self.idle_on() {
                         self.arm_idle();
                     }

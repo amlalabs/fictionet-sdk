@@ -1,4 +1,5 @@
 import TcpLayerTopDataArrivePrep
+import TcpLayerTopDataReclaimCore
 import TcpLayerTopDataRfcHostRx
 import TcpLayerTopDataRfcReact
 import TcpLayerTopDataRfcLossHost
@@ -348,13 +349,13 @@ theorem lastKeepAliveTime_snoc_nonProcess (a : Agreed) (p : List Event) (x : Rx)
 theorem probesAnswered_snoc_nonProcess (a : Agreed) (p : List Event) (x : Rx) (hne : x.d.action ≠ .process) :
     probesAnswered a (p ++ [.received x]) = probesAnswered a p := by
   unfold probesAnswered
-  have hpw : peerAckWindow a (p ++ [.received x]) = peerAckWindow a p := by
-    unfold peerAckWindow; rw [sndState_snoc_nonProcess a p x hne]
+  have hzero : adoptedZero a (p ++ [.received x]) = adoptedZero a p := by
+    unfold adoptedZero effectiveWindow; rw [sndState_snoc_nonProcess a p x hne]
   have h1 : (x.d.action == .process) = false := beq_false_of_ne hne
-  rw [hpw, withPrefix_snoc, List.filter_append]
+  rw [hzero, withPrefix_snoc, List.filter_append]
   simp only [List.filter_cons, List.filter_nil, Bool.false_eq_true, ↓reduceIte, List.append_nil]
   cases hgl : ((withPrefix p).filter fun pe => match pe.2 with
-      | .sent x => isProbe a pe.1 x.seg | _ => false).getLast? with
+      | .sent x => isEffProbe a pe.1 x.seg | _ => false).getLast? with
   | none => rfl
   | some last =>
     have hmem := List.mem_of_getLast? hgl
@@ -774,15 +775,19 @@ theorem settings_observers_snoc_rx {Message : Type} (cfg : EndpointConfig)
     listening (tr ++ [.received x m]) = listening tr ∧
     (tr ++ [Entry.received x m]).any Entry.closeCall = tr.any Entry.closeCall ∧
     (tr ++ [Entry.received x m]).any Entry.abortCall = tr.any Entry.abortCall := by
+  have settingsRead (defaults : Settings) :
+      Settings.read defaults (tr ++ [.received x m]) = Settings.read defaults tr := by
+    rw [Settings.read_append]
+    rfl
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · unfold nagleOn; rw [lastCall_snoc_rx]
-  · unfold cubicOn; rw [lastCall_snoc_rx]
-  · unfold r2Now; rw [lastCall_snoc_rx]
-  · unfold userTimeoutNow; rw [lastCall_snoc_rx]
-  · unfold keepAliveNow; rw [lastCall_snoc_rx]
-  · unfold reportsOn; rw [lastCall_snoc_rx]
-  · unfold diffservNow; rw [lastCall_snoc_rx]
-  · unfold ttlNow; rw [lastCall_snoc_rx]
+  · unfold nagleOn settingsNow; rw [settingsRead]
+  · unfold cubicOn; rw [settingsRead]
+  · unfold r2Now settingsNow; rw [settingsRead]
+  · unfold userTimeoutNow; rw [settingsRead]
+  · unfold keepAliveNow settingsNow; rw [settingsRead]
+  · unfold reportsOn settingsNow; rw [settingsRead]
+  · unfold diffservNow settingsNow; rw [settingsRead]
+  · unfold ttlNow settingsNow; rw [settingsRead]
   · unfold openedPassively; rw [lastCall_snoc_rx]
   · unfold listening
     rw [lastCall_snoc_rx, proj_snoc_received, ended_snoc_nonProcessReply _ _ hact,
@@ -957,7 +962,7 @@ theorem noPendingEndpointObligations_snoc_nonProcessReply {Message : Type}
     have hkl : k < tr.length := Nat.lt_of_lt_of_le hkr (reactionEnd_le_length tr i hlt)
     exact ⟨k, t', c, pc, hik, by rw [reactionEnd_snoc_nonReaction tr _ i hlt hnr]; exact hkr,
       by rw [getElem?_snoc_lt hkl]; exact hk, hpc, h1', h2', h3', h4'⟩
-  · intro i j s n x' m' hij hi hj hss hso hout
+  · intro i j s n x' m' hij hi hj hss hso hout hsample
     obtain ⟨hlen, _⟩ := List.getElem?_eq_some_iff.mp hj
     have hlej : j ≤ tr.length := by simp at hlen; omega
     rcases Nat.lt_or_eq_of_le hlej with hltj | heqj
@@ -966,7 +971,8 @@ theorem noPendingEndpointObligations_snoc_nonProcessReply {Message : Type}
       rw [take_snoc_of_le (by omega)] at hss
       rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hso hout
       rw [take_snoc_of_le (by omega)] at hout
-      obtain ⟨k, hik, hkr, t, r, hk⟩ := h10 i j s n x' m' hij hi hj hss hso hout
+      have sampled := (rttSamplingPossible_append a tr [_] i j hltj).mp hsample
+      obtain ⟨k, hik, hkr, t, r, hk⟩ := h10 i j s n x' m' hij hi hj hss hso hout sampled
       have hkl : k < tr.length := Nat.lt_of_lt_of_le hkr (reactionEnd_le_length tr j hltj)
       exact ⟨k, hik, by rw [reactionEnd_snoc_nonReaction tr _ j hltj hnr]; exact hkr,
         t, r, by rw [getElem?_snoc_lt hkl]; exact hk⟩
@@ -1033,6 +1039,8 @@ theorem endpointTraceUntimed_snoc_nonProcess_open {Secret Message : Type}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
     (hnp : NoPendingEndpointObligations cfg a tr reopened)
     (hend : ended (proj tr) = false)
+    (hntw : timeWait a (proj tr) = false)
+    (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x)
     (hph : phase a (proj tr) ≠ .start)
     (htime : ∀ y ∈ tr, y.time ≤ x.t)
     (hValid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr ++ [.received x]))
@@ -1048,10 +1056,10 @@ theorem endpointTraceUntimed_snoc_nonProcess_open {Secret Message : Type}
     intro y hout hlt
     rw [sndState_snoc_nonProcess a (proj tr) x hne] at hlt
     exact outstanding_lt32_una_false _ y hflt hout hlt
-  exact endpointTraceUntimed_snoc_received htr hnp hend htime hValid' hlocal hretRoute hno_abort
+  exact endpointTraceUntimed_snoc_received htr hnp
+    (fun ht => by rw [hntw] at ht; cases ht) hchallenge hend htime hValid' hlocal hretRoute hno_abort
     (fun hp _ => absurd hp hph)
     (fun _ _ _ _ _ _ ⟨y, _, ho, hl⟩ => False.elim (hno_adv y ho hl))
-    (fun _ _ _ _ _ _ _ _ ⟨y, _, ho, hl⟩ => False.elim (hno_adv y ho hl))
     (fun _ _ _ _ _ _ _ _ _ _ _ _ _ ⟨y, _, ho, hl⟩ => False.elim (hno_adv y ho hl))
 
 /-! ## `RowMatchesInc` preservation for non-process open-row arrivals -/
@@ -1081,15 +1089,17 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
     (hbound : row'.bound = row.bound)
     (hsend : row'.send = row.send)
     (hrecv : row'.recv = row.recv)
+    (hsendBuf : row'.send_buffer = row.send_buffer)
+    (hrecvBuf : row'.recv_buffer = row.recv_buffer)
+    (hearly : row'.early = row.early)
+    (hsettings : row'.settings = row.settings)
     (hrcold : row'.recv_cold = row.recv_cold)
     (hscold : row'.send_cold = row.send_cold)
     (hagreed : row'.agreed = row.agreed)
     (hnagle : row'.nagle = row.nagle)
-    (hcc : row'.cc = row.cc)
     (hretrans : row'.retrans = row.retrans)
     (hut_ms : row'.user_timeout_ms = row.user_timeout_ms)
     (hka_ms : row'.keep_alive_ms = row.keep_alive_ms)
-    (hreports : row'.reports = row.reports)
     (htos : row'.tos = row.tos)
     (hhop : row'.hop_limit = row.hop_limit)
     (hopened : row'.opened = row.opened)
@@ -1168,7 +1178,8 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
       listening_eq := by rw [hent_eq, hobs.2.2.2.2.2.2.2.2.2.1, hstate]; exact hm.listening_eq
       listen_sync := fun hs => absurd (hstate ▸ hs) hnot_lis
       syn_sent_syns := fun hss => by
-        rw [hproto_eq, ourSyns_snoc_received, hagreed, hoffer_ts, hecn_en]
+        unfold TcpLayerUser.connSynTimestampOffer
+        rw [hproto_eq, ourSyns_snoc_received, hagreed, hscold, hoffer_ts, hecn_en]
         exact hm.syn_sent_syns (hstate ▸ hss)
       syn_recv_passive := fun hsr => by
         rw [hproto_eq, passiveOpen_snoc_rx, hopened, hreopen]
@@ -1193,7 +1204,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
         · exact hm.path_room e he t n hpm
         · rcases hpm with h | h <;> cases h
       syn_unacked_no_text := fun hft' huna hfw => by
-        rw [hsend]
+        rw [hsendBuf]
         exact hm.syn_unacked_no_text (hstate ▸ hft') (hsend ▸ huna) (hstate ▸ hfw)
       agreed_scaling_sync := fun _ hne_ss => by
         rw [hproto_eq, peerSyns_snoc_nonProcess _ _ hne hnc, hagreed]
@@ -1217,7 +1228,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
         have hne_ss0 : row.state ≠ .SynSent := hstate ▸ hne_ss
         obtain ⟨rs, hrs, hnext, hfinD, hfinN, hpf, hsa1, hsa2, hqu⟩ := hm.rcv_sync hft hne_ss0
         rw [hproto_eq, receiveState_snoc_nonProcess _ _ _ rs hne hrs (hq rs hrs),
-            peerFinSeq_snoc_nonProcess _ _ _ rs hne hrs (hq rs hrs), sentAcks_snoc_rx, hrecv]
+            peerFinSeq_snoc_nonProcess _ _ _ rs hne hrs (hq rs hrs), sentAcks_snoc_rx, hrecv, hearly]
         refine ⟨rs, rfl, hnext, hfinD, hfinN, hpf, ?_, ?_, hqu⟩
         · intro w hw y hle hin
           by_cases hps : (peerSyn inc.proto).isSome = true
@@ -1263,7 +1274,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
         rw [hproto_eq, hent_eq, rcvUpOffset_snoc_nonProcess _ _ _ hne, hstr_obs.2.2.2, hrecv, hrcold]
         exact hm.rx_urgent_sync hft (hstate ▸ hne_ss) (hrecv ▸ hnf)
       early_above_next := fun _ => by
-        rw [hrecv]; exact hm.early_above_next hft
+        rw [hrecv, hearly]; exact hm.early_above_next hft
       rx_urgent_floor := fun _ hne_ss hnf => by
         rw [hproto_eq, hent_eq, rcvUpOffset_snoc_nonProcess _ _ _ hne, hstr_obs.2.2.2, hrecv, hrcold]
         exact hm.rx_urgent_floor hft (hstate ▸ hne_ss) (hrecv ▸ hnf)
@@ -1290,16 +1301,15 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
           fun t0 ht0 => by simp only [bytesSent_snoc_rx]; exact p6 t0 ht0,
           hts_sync' hs⟩
       settings_sync := by
-        obtain ⟨s1, s2, s3, s3b, s4, s5, s6, s7, s8, s9, s10⟩ := hm.settings_sync
+        obtain ⟨s1, s2, s3, s4, s5, s6, s7, s8, s9, s10⟩ := hm.settings_sync
         rw [hent_eq]
         exact ⟨by rw [hobs.1, hnagle]; exact s1,
-          by rw [hobs.2.1, hcc]; exact s2,
-          by rw [hobs.2.2.1, hretrans]; exact s3,
-          by rw [hretrans]; exact s3b,
+          by rw [hobs.2.1, hsettings]; exact s2,
+          by rw [hobs.2.2.1, hsettings]; exact s3,
           by rw [hobs.2.2.2.1, hut_ms]; exact s4,
           by rw [hobs.2.2.2.2.1, hka_ms]; exact s5,
           fun hka => by rw [hobs.2.2.2.2.1, hka_ms]; exact s6 (by rw [← hka_ms]; exact hka),
-          by rw [hobs.2.2.2.2.2.1, hreports]; exact s7,
+          by rw [hobs.2.2.2.2.2.1, hsettings]; exact s7,
           by rw [hobs.2.2.2.2.2.2.1, htos]; exact s8,
           by rw [hobs.2.2.2.2.2.2.2.1, hhop]; exact s9,
           by rw [hobs.2.2.2.2.2.2.2.2.1, hopened]; exact s10⟩
@@ -1308,12 +1318,31 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
           rw [hproto_eq, established_snoc_nonProcess _ _ _ hne] at hest; exact hest
         have previous := hm.cong_sync hft hest0
         unfold rowCongestionHistory rowPreviousLoss rowAvoidanceHistory at previous ⊢
-        obtain ⟨hc1, hc2, hc3, hc4, hc5, hc6, hc7, hc8, hc9, hc10, hc11, hc12, hc13⟩ := previous
+        obtain ⟨hc1, hc2, hc3, hc4, hc5, hc6, hc7, hc8, hc9, hc10, hc11, hc12, hc13, hc14⟩ := previous
+        have hrep : rowRepairHistory row' inc' :=
+          rowRepairHistory_append [.received x m] hc14 hent_eq rfl
+            (le_of_eq (by rw [hcong])) (le_of_eq (by rw [hcong])) (Or.inl (by rw [hcong]))
+            (by rw [hsend]) (by rw [hsend])
+            (by rw [hstate]; exact id)
+            (fun j x' m' hj => by
+              match j with
+              | 0 =>
+                simp only [List.getElem?_cons_zero, Option.some.injEq, Entry.received.injEq] at hj
+                obtain ⟨rfl, rfl⟩ := hj
+                rw [Nat.add_zero, List.take_left' rfl]
+                unfold repairs acksNew
+                rw [sndState_snoc_nonProcess _ _ _ hne, TcpProtoSpec.SendStream.lt32_self]
+                split <;> simp
+              | _ + 1 => simp at hj)
+            (fun j t' cv' pc' hj => by
+              match j with
+              | 0 => simp at hj
+              | _ + 1 => simp at hj)
         rw [hent_eq, hproto_eq, hcong_obs.1, hcong_obs.2.1, hcong_obs.2.2.1, hcong_obs.2.2.2.1,
             rtoRecoveryPoint_snoc_nonProcess _ _ _ _ hne, rxs_process_ack_snoc_nonProcess _ _ hne,
             hcong, hagreed, hends, hsend, hscold, hhas_rxw, hlast_rxw]
         refine ⟨hc1, hc2, hc3, hc4, hc5, hc6, hc7, ?_, hc9, hc10, hc11, hc12,
-          fun i s n hilt hi hss y hy1 hy2 hocc => ?_⟩
+          fun i s n hilt hi hss y hy1 hy2 hocc => ?_, hrep⟩
         · intro ep hep
           dsimp only [inc']
           obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := hc8 ep hep
@@ -1542,24 +1571,25 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
       sent_before := fun _ y hy1 hy2 => by
         unfold textStart at hy1 hy2
         rw [hsend] at hy1 hy2 ⊢
+        rw [hsendBuf] at hy2
         rw [hproto_eq, sentBefore_snoc_nonProcess _ _ _ _ hne]
         exact hm.sent_before hft y hy1 hy2
       written_eq := fun _ => by
-        unfold textStart; rw [hsend, hent_eq, hstr_obs.2.1, hstr_obs.2.2.1]
+        unfold textStart; rw [hsend, hsendBuf, hent_eq, hstr_obs.2.1, hstr_obs.2.2.1]
         exact hm.written_eq hft
       send_buf_bytes := fun _ => by
-        unfold textStart; rw [hsend, hent_eq, hstr_obs.1]
+        unfold textStart; rw [hsend, hsendBuf, hent_eq, hstr_obs.1]
         exact hm.send_buf_bytes hft
       recv_buf_bytes := fun _ hne_ss => by
         obtain ⟨rs, hrs, -⟩ := hm.rcv_sync hft (hstate ▸ hne_ss)
-        rw [hrecv, hrcold, hent_eq, hproto_eq, hstr_obs.2.2.2,
+        rw [hrecv, hrecvBuf, hrcold, hent_eq, hproto_eq, hstr_obs.2.2.2,
             rcvdData_snoc_nonProcess _ _ _ rs hne hrs (hq rs hrs),
             peerOctets_snoc_nonProcess _ _ _ rs hne hrs (hq rs hrs),
             acceptedBytes_snoc_nonProcess _ _ _ hne]
         exact hm.recv_buf_bytes hft (hstate ▸ hne_ss)
       recv_early_bytes := fun _ hne_ss => by
         obtain ⟨rs, hrs, -⟩ := hm.rcv_sync hft (hstate ▸ hne_ss)
-        rw [hrecv, hproto_eq,
+        rw [hrecv, hrecvBuf, hearly, hproto_eq,
             recvOctets_snoc_nonProcess _ _ _ rs hne hrs (hq rs hrs),
             acceptedBytes_snoc_nonProcess _ _ _ hne]
         exact hm.recv_early_bytes hft (hstate ▸ hne_ss) }
@@ -1608,8 +1638,8 @@ private theorem incReopens_snoc_last_nonProcess {Secret : Type}
           · exact h1
           · rw [hs] at h1; cases h1
           · rw [hs] at h1; cases h1
-        obtain ⟨hv1, _, ⟨xr, yr, tail, hgl_a, hlast_p, ht_y, hbs_y, har_y⟩, hisn, _⟩ := hr.1 hs net hnet
-        refine ⟨hv1, ?_, ⟨xr, yr, tail ++ [.received x], hgl_a, hlast_p, ?_, hbs_y, har_y⟩, ?_, ?_⟩
+        obtain ⟨hv1, _, ⟨xr, yr, tail, hgl_a, hlast_p, ht_y, hbs_y, har_y⟩, hisn, _, hTie⟩ := hr.1 hs net hnet
+        refine ⟨hv1, ?_, ⟨xr, yr, tail ++ [.received x], hgl_a, hlast_p, ?_, hbs_y, har_y⟩, ?_, ?_, hTie⟩
         · rw [hproto_eq]; exact hvalid' net (by rw [hpair_eq]; exact hnet)
         · rw [hproto_eq, ht_y]; simp
         · intro iss hiss
@@ -1624,7 +1654,7 @@ private theorem incReopens_snoc_last_nonProcess {Secret : Type}
         | nil =>
           simp only [List.cons_append, List.nil_append] at hr hl hp ⊢
           refine ⟨fun hs net hnet => ?_, ?_⟩
-          · obtain ⟨hv1, hv2, hhead, hisn, htl⟩ := hr.1 hs net hnet
+          · obtain ⟨hv1, hv2, hhead, hisn, htl, hTie⟩ := hr.1 hs net hnet
             by_cases hres : last.start.isResumed = true
             · obtain ⟨r_flag, hr_eq⟩ : ∃ r, last.start = .resumed r := by
                 cases hs0 : last.start <;> simp [Start.isResumed, hs0] at hres ⊢
@@ -1639,7 +1669,7 @@ private theorem incReopens_snoc_last_nonProcess {Secret : Type}
                 · rw [hr_eq] at h1; cases h1
                 · rw [hr_eq] at h1; cases h1
               have hfol_l : Follows (some a.toConn) b.toConn last.toConn := hl.2.1
-              have hcar_l : last.carried = a.log.dropLast ∧ last.agreed = a.agreed := by
+              have hcar_l : last.carried = resumeCarried a.log b.own ∧ last.agreed = a.agreed := by
                 obtain ⟨_, _, hmatch⟩ := hfol_l
                 rw [show last.toConn.start = .resumed r_flag from hr_eq] at hmatch
                 obtain ⟨b0, hb0, hcar, hag, -⟩ := hmatch
@@ -1666,9 +1696,11 @@ private theorem incReopens_snoc_last_nonProcess {Secret : Type}
                 exact hown_eq
               simp only [List.map_cons, List.map_nil]
               rw [hres_eq]
-              refine ⟨hv1, hv2, hhead, hisn, fun hzb => ⟨?_, ?_⟩⟩
+              refine ⟨hv1, hv2, hhead, hisn, fun hzb => ⟨?_, ?_⟩, hTie⟩
               · have htot : a.proto.dropLast ++ (proj (entries last.own) ++ [.received x]) = last.proto ++ [.received x] := by
-                  rw [← List.append_assoc, ← ha_drop, ← hcar_l.1]
+                  have carriedProjection : proj (entries last.carried) = a.proto.dropLast := by
+                    rw [hcar_l.1, resumeCarried_proj, ha_drop]
+                  rw [← List.append_assoc, ← carriedProjection]
                   show proj (entries last.carried) ++ proj (entries last.own) ++ [.received x] =
                     proj (entries (last.carried ++ last.own)) ++ [.received x]
                   rw [entries_append, proj_append]
@@ -1692,6 +1724,7 @@ private theorem incReopens_snoc_last_nonProcess {Secret : Type}
           refine ⟨hr.1, ih (some a.toConn) hr.2 hl.2 hp.2 (fun prev hprev => ht prev (List.mem_cons_of_mem _ hprev))⟩
   exact hwalk none init hreop hlk hpl htime_prev
 
+set_option maxHeartbeats 600000 in
 /-- Master `TcpTopRel` + `At` + `OnTime` preservation for any non-`.process`,
 non-ending arrival (`IsNonProcessReply`: `.replyAck` or `.dropSilent`) on an
 open data row `at_`, updating only `s.clock` and slot `at_` to `row'`. -/
@@ -1725,6 +1758,8 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
       m.localAddress = inc.pair.localSocket.address)
     (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key)
+      tcpEndpointConfig inc.agreed (entries inc.log) x)
     (hrecv : ∀ net, network inc.pair = some net →
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
     -- Host-state update on `s'`:
@@ -1750,6 +1785,10 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
     (hbound : row'.bound = row.bound)
     (hsend : row'.send = row.send)
     (hrecv_f : row'.recv = row.recv)
+    (hsendBuf : row'.send_buffer = row.send_buffer)
+    (hrecvBuf : row'.recv_buffer = row.recv_buffer)
+    (hearly : row'.early = row.early)
+    (hsettings : row'.settings = row.settings)
     (hrcold : row'.recv_cold = row.recv_cold)
     (hscold : row'.send_cold = row.send_cold)
     (hsacked : row'.sacked = row.sacked)
@@ -1773,6 +1812,7 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
     (hkarn : row'.karn = row.karn)
     (htimers : row'.timers = row.timers)
     (hreset : row'.reset = row.reset)
+    (htw_at_far : row'.tw_at_far = row.tw_at_far)
     (hreopen : row'.reopen = row.reopen)
     (hrtt : row'.rtt = row.rtt)
     (hrtt_cfg : row'.rtt_config = row.rtt_config)
@@ -1789,7 +1829,7 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
     (hecn_cwr : row'.ecn.cwr_owed = row.ecn.cwr_owed)
     (hecn_red : row'.ecn.reduced_until = row.ecn.reduced_until)
     (hecn_hold : row'.ecn.timer_hold = row.ecn.timer_hold)
-    (hchal : row'.challenge.count.val ≤ row'.challenge.limit.val)
+    (hchal : row'.challenge.count.val ≤ row'.settings.challenge_limit.val)
     (hnow' : row'.now.val ≤ s'.clock.val)
     (hnow_ge : row.now.val ≤ row'.now.val)
     (hdef' : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
@@ -1807,8 +1847,7 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
           TcpProtoSpec.tsIdleLimitMs < row'.now.val - row'.recv_cold.ts_recent_at.val) ∧
         row'.last_ack_sent.val ≤ row'.recv.next.val ∧
         row'.recv.edge.val - row'.last_ack_sent.val ≤ 1073741824)
-    (hece_sync' : eceOn (inc.proto ++ [.received x]) = true ↔ row'.ecn.ece_owed = true)
-    (echo : EchoRow row') :
+    (hece_sync' : eceOn (inc.proto ++ [.received x]) = true ↔ row'.ecn.ece_owed = true) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -1950,7 +1989,7 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
         · subst hnet; rfl
       rw [show entries inc'.toConn.log = entries inc.log ++ [.received x m] from hent_inc']
       exact endpointTraceUntimed_snoc_nonProcess_open htr0 hmatch0.no_pending_obl
-        hmatch0.not_ended hph_ne htime_tr hvalid' hloc_net hretRoute hmatch0.no_abort_call hne hflt_at
+        hmatch0.not_ended hntw_p hchallenge hph_ne htime_tr hvalid' hloc_net hretRoute hmatch0.no_abort_call hne hflt_at
   -- 2. `HostReads` on `toHostLog (l ++ [ev])`:
   have hreop_nm' : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [inc']) :=
     incReopens_snoc_last_nonProcess
@@ -2109,11 +2148,11 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
     unfold ActionOk at haok
     simp only [hph_ss] at haok
     rw [hrep] at haok
-    split_ifs at haok
+    split_ifs at haok; simp at haok
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' :=
     rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws) hft hmatch0 hact hnc hq hflt_at
       hflt_row hrn hack_mono (fun hrep => ⟨hreply_ack hrep, hreply_ne_ss hrep⟩)
-      hstate hends hbound hsend hrecv_f hrcold hscold hagreed hnagle hcc hretrans hut_ms hka_ms hreports htos hhop
+      hstate hends hbound hsend hrecv_f hsendBuf hrecvBuf hearly hsettings hrcold hscold hagreed hnagle hretrans hut_ms hka_ms htos hhop
       hopened hreopen hcong hkarn htimers hrtt hidle hprobes hprobe_ans hlast_heard hka_from hout_since
       hoffer_ts hecn_en hhas_rxw hlast_rxw hnow_ge hecn_cwr hecn_red hecn_hold hts_sync' hece_sync'
   have hnames_eq : ∀ n, n ∈ names (toHostLog (l ++ [ev])) ↔ n ∈ names (toHostLog l) := by
@@ -2138,12 +2177,17 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
         simp only [toHostLog_append, ev, toHostLog]
         rw [awaitsAt_snoc_nonOpen (slotRecordId i r0) nm (toHostLog l) _ rfl]; exact h4
       syn_recv_listen_carried := fun h1 h2 h3 => by
-        have hc := hm0.syn_recv_listen_carried h1 h2 h3
+        obtain ⟨hstart, hlistens, hlisten, hproj, hbound, hentries, htrace⟩ :=
+          hm0.syn_recv_listen_carried h1 h2 h3
+        refine ⟨hstart, hlistens, hlisten, hproj, ?_, hentries, htrace⟩
         simp only [toHostLog_append, ev, toHostLog]
-        rw [awaitsAt_snoc_nonOpen (slotRecordId i r0) nm (toHostLog l) _ rfl]; exact hc }
+        rw [awaitsAt_snoc_nonOpen (slotRecordId i r0) nm (toHostLog l) _ rfl]
+        exact hbound }
   -- 6. `RowsInv`:
   have hreop_clean' : ∀ nm0 ∈ names (toHostLog (l ++ [ev])), ∀ inc0 ∈ cs' nm0,
-      ∀ y m0, inc0.carried = [.entry (.received y m0)] → y.d.queued = [] ∧ y.seg.header.flags.fin = false := by
+      ∀ y m0, (inc0.start = .reopened ∧
+        inc0.carried.getLast? = some (.entry (.received y m0))) →
+        y.d.queued = [] ∧ y.seg.header.flags.fin = false := by
     intro nm0 hnm0 inc0 hinc0 y m0 hcar
     have hnm_l := (hnames_eq nm0).mp hnm0
     by_cases heq : nm0 = nm
@@ -2174,7 +2218,7 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
     · simp only [cs', heq, ↓reduceIte] at hinc0
       exact hRows.listen_start_clean _ hnm_l inc0 hinc0 hns
   have hRows' : RowsInv mem laws config key s' cs' (l ++ [ev]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', hls', ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', hls', ?_, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hs'_cnt]; exact hc, hle⟩
     · intro i r0 g hs' hnm
       have hnm_l := (hnames_eq _).mp hnm
@@ -2198,12 +2242,8 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
       · subst i; subst r0; rw [hstate, hsend]; exact hRows.est_fin_none at_ row hslot
       · exact hRows.est_fin_none i r0 hs
     · intro i r0 hs'
-      rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-      · exact echo
-      · exact hRows.echo_negotiated i r0 hs
-    · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0; rw [hrecv_f]; exact hRows.rx_shift_eq at_ row hslot
+      · subst i; subst r0; rw [hrecvBuf]; exact hRows.rx_shift_eq at_ row hslot
       · exact hRows.rx_shift_eq i r0 hs
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
@@ -2223,11 +2263,11 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
       · exact hRows.receive_shift_sync i r0 hs hft0
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0; rw [hstate, hsend, hrecv_f, hagreed]; exact hRows.pre_sync_clean at_ row hslot
+      · subst i; subst r0; rw [hstate, hsend, hrecv_f, hrecvBuf, hearly, hagreed]; exact hRows.pre_sync_clean at_ row hslot
       · exact hRows.pre_sync_clean i r0 hs
     · intro i r0 hs' hft0
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0; unfold textStart; rw [hsend]; exact hRows.send_max_le_buf at_ row hslot hft
+      · subst i; subst r0; unfold textStart; rw [hsend, hsendBuf]; exact hRows.send_max_le_buf at_ row hslot hft
       · exact hRows.send_max_le_buf i r0 hs hft0
     · intro nm0 hnm0 inc0 hinc0 hcr
       have hnm_l := (hnames_eq nm0).mp hnm0
@@ -2249,11 +2289,14 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
         have hwf0 := hRows.slot_wf at_ row hslot
         have hgl_at : (cs' (slotRecordId at_ row')).getLast? = some inc' := by
           rw [hrec_id']; simp [cs', inc']
-        refine ⟨by rw [hrecv_f]; exact hwf0.1, by rw [hsend]; exact hwf0.2.1,
-          by rw [hrecv_f]; exact hwf0.2.2.1, by rw [hsend]; exact hwf0.2.2.2.1,
-          by rw [hrecv_f]; exact hwf0.2.2.2.2.1, by rw [hsacked]; exact hwf0.2.2.2.2.2.1,
-          by unfold TcpLayerSackInv.SackBoardInv; rw [hsacked, hsend]; exact hwf0.2.2.2.2.2.2.1,
-          by rw [hrecv_f]; exact hwf0.2.2.2.2.2.2.2.1,
+        refine ⟨by rw [hrecvBuf]; exact hwf0.1, by rw [hsendBuf]; exact hwf0.2.1,
+          by rw [hrecvBuf]; exact hwf0.2.2.1, by rw [hsendBuf]; exact hwf0.2.2.2.1,
+          by rw [hearly]; exact hwf0.2.2.2.2.1, by rw [hsacked]; exact hwf0.2.2.2.2.2.1,
+          by
+            change TcpLayerSackInv.RunsInv (runsLaw laws) row'.sacked row'.send.una.val row'.send.max.val
+            rw [hsacked, hsend]
+            exact hwf0.2.2.2.2.2.2.1,
+          by rw [hrecv_f, hearly, hrecvBuf]; exact hwf0.2.2.2.2.2.2.2.1,
           by rw [hack_delay]; exact hwf0.2.2.2.2.2.2.2.2.1,
           hchal,
           by rw [hka_ms]; exact hwf0.2.2.2.2.2.2.2.2.2.2.1,
@@ -2283,8 +2326,8 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
           by rw [hlast_heard]; exact Nat.le_trans hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hnow_ge,
           by unfold TxChecksumAndMtuOk; rw [hends, htx_base, htx_max]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
           by rw [hcong, hcc]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          by unfold textStart; rw [hsend]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-          by rw [hrecv_f]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+          by unfold textStart; rw [hsend, hsendBuf]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+          by rw [hrecv_f, hrecvBuf]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
           by rw [hretrans]; exact hfw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.imp id (fun h => Nat.le_trans h hnow_ge),
           inc', hgl_at, by rw [hrec_id']; exact hmatch', by rw [hgen]; exact hgen_pos⟩
       · have hwf := hRows.slot_wf i r0 hs
@@ -2370,36 +2413,24 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
         subst hinc_eq
         have hact0 : ActiveRowInc mem laws s cs l at_ row inc :=
           ⟨hslot, hne_cl, by rw [hcs_nm]; simp, hmatch0⟩
-        obtain ⟨h1, h2, h3, pre, prev, hcs_pre, hp1, hp2, hp3, hrest⟩ :=
+        obtain ⟨h1, h2, saved, pre, prev, savedRead, records, body⟩ :=
           hRows.reopen_saved_sync at_ row inc hact0 (by rw [← hreopen]; exact hftw)
-        refine ⟨by rw [hstate]; exact h1, by rw [hreopen]; exact h2, h3, pre, prev, ?_, hp1, hp2, hp3, ?_⟩
+        refine ⟨by rw [hstate]; exact h1, h2, saved, pre, prev, by rw [hreopen]; exact savedRead, ?_, ?_⟩
         · rw [hrec_id']; simp only [cs', ↓reduceIte]
           have hinit_eq : init = pre ++ [prev] := by
             have h1' : init ++ [inc] = (pre ++ [prev]) ++ [inc] := by
-              simpa [List.append_assoc] using hcs_nm.symm.trans hcs_pre
+              simpa [List.append_assoc] using hcs_nm.symm.trans records
             exact List.append_inj_left' h1' rfl
           rw [hinit_eq]; simp [List.append_assoc, inc']
-        · rw [hreopen, hends, hrecv_f]
-          rcases hrest with ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15,
-            r16, r17, r18, r19, r20, r21, r22, r23, r24, r25, r26, r27, r28, r29, r30, r31, r32,
-            r33, r34, r35, r36, r37, r38, r39⟩
-          refine ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15,
-            r16, r17, r18, r19, r20, r21, r22, r23, r24, r25, r26, r27, r28, r29, r30, r31, r32,
-            r33, r34, r35, r36, r37, ?_, ?_⟩
-          rotate_left
-          · -- The saved log's bytes-sent count is constant from `row.now` on, so from `row'.now` on.
-            obtain ⟨q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15, q16, q17, q18,
-              q19, q20, q21, q22, q23, q24, q25, q26, q27, q28, q29, q30, q31, q32, q33, q34, q35,
-              q36, q37, q38, q39, q40, q41, q42, q43, q44, q45, q46, q47, qb, qrest⟩ := r39
-            exact ⟨q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15, q16, q17, q18,
-              q19, q20, q21, q22, q23, q24, q25, q26, q27, q28, q29, q30, q31, q32, q33, q34, q35,
-              q36, q37, q38, q39, q40, q41, q42, q43, q44, q45, q46, q47,
-              fun t ht => (qb t (Nat.le_trans hnow_ge ht)).trans (qb _ hnow_ge).symm, qrest⟩
-          intro hon
-          obtain ⟨ts0, ts1, ts2, ts3, ts4, ts5, ts6⟩ := r38 hon
-          refine ⟨ts0, ts1, Nat.le_trans ts2 hnow_ge, ts3, ts4, ts5, fun tc htc => ?_⟩
-          obtain ⟨u1, u2, u3, u4, u5, u6⟩ := ts6 tc htc
-          exact ⟨u1, u2, u3, fun hf => Nat.lt_of_lt_of_le (u4 hf) (Nat.sub_le_sub_right hnow_ge _), u5, u6⟩
+        · have retimed := TcpLayerTopTimersTickSlot.reopenBody_now_mono body hnow_ge
+          have settingsRead := settings_observers_snoc_rx tcpEndpointConfig (entries inc.log) x m hact
+          unfold TcpLayerTopTimersTickSlot.ReopenBody at retimed ⊢
+          dsimp only
+          rw [hsettings, hreopen, hends, hrecvBuf, hent_inc',
+            settingsRead.1, settingsRead.2.1, settingsRead.2.2.1, settingsRead.2.2.2.1,
+            settingsRead.2.2.2.2.1, settingsRead.2.2.2.2.2.1, settingsRead.2.2.2.2.2.2.1,
+            settingsRead.2.2.2.2.2.2.2.1]
+          exact retimed
       · have hcs_eq : cs' (slotRecordId i r0) = cs (slotRecordId i r0) := by
           simp [cs', hother_id_ne i r0 hne_i]
         have hgl : (cs (slotRecordId i r0)).getLast? = some inc0 := by
@@ -2416,8 +2447,9 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
             obtain ⟨inc1, hgl1, hm1, _⟩ := (hwf_i.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft_i).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
             rw [hgl1] at hgl; obtain rfl := Option.some.inj hgl; exact hm1
         have hact0 : ActiveRowInc mem laws s cs l i r0 inc0 := ⟨hs, hact_i.2.1, hgl, hm0⟩
-        obtain ⟨h1, h2, h3, pre, prev, hcs_pre, hrest⟩ := hRows.reopen_saved_sync i r0 inc0 hact0 hftw
-        exact ⟨h1, h2, h3, pre, prev, by rw [hcs_eq]; exact hcs_pre, hrest⟩
+        obtain ⟨h1, h2, saved, pre, prev, savedRead, records, body⟩ :=
+          hRows.reopen_saved_sync i r0 inc0 hact0 hftw
+        exact ⟨h1, h2, saved, pre, prev, savedRead, by rw [hcs_eq]; exact records, body⟩
   -- Helper: active row in `(s', cs', l ++ [ev])` came from `(s, cs, l)`:
   have hact_to_old : ∀ i r0 inc0, ActiveRowInc mem laws s' cs' (l ++ [ev]) i r0 inc0 →
       (i = at_ ∧ r0 = row' ∧ inc0 = inc') ∨ (i ≠ at_ ∧ ActiveRowInc mem laws s cs l i r0 inc0) := by
@@ -2475,7 +2507,7 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
       · exact hNB.time_wait_exact i r0 inc0 hact0 htw
     · intro i r0 hs' hne_tw
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0; rw [htimers, hreopen]; exact hNB.time_wait_only at_ row hslot hnot_tw
+      · subst i; subst r0; rw [htimers, htw_at_far]; exact hNB.time_wait_only at_ row hslot hnot_tw
       · exact hNB.time_wait_only i r0 hs hne_tw
     · intro i r0 hs' hut_ne
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
@@ -2597,7 +2629,7 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
         have hpw0 : peerAckWindow inc.agreed inc.proto = some (b0, 0) := by
           unfold peerAckWindow at hpw ⊢
           rw [hproto_inc', sndState_snoc_nonProcess _ _ _ hne] at hpw; exact hpw
-        obtain ⟨hz1, hz2⟩ := hDue.zwp_armed at_ row inc b0 hact0_at hpw0 (by rw [← hsend]; exact hbuf)
+        obtain ⟨hz1, hz2⟩ := hDue.zwp_armed at_ row inc b0 hact0_at hpw0 (by rw [← hsendBuf]; exact hbuf)
         rw [hsend, htimers, hrtt]
         refine ⟨fun heq => ?_, fun hlt => ?_⟩
         · rcases hz1 heq with hrd | hp | hsat
@@ -2635,12 +2667,12 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0
         exact hrow_rd_mono (hDue.fin_queued_ready at_ row inc hact0_at
-          (hsend ▸ hfin) (hsend ▸ huna) (hsend ▸ hlen))
+          (hsend ▸ hfin) (hsend ▸ huna) (hsendBuf ▸ hlen))
       · exact hDue.fin_queued_ready i r0 inc0 hact0 hfin huna hlen
     · intro i r0 inc0 hact_i hft_i hne_ss hpos heq
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0
-        rcases hDue.unsent_progress at_ row inc hact0_at hft (hstate ▸ hne_ss) (hsend ▸ hpos) (hsend ▸ heq) with hrd | hp | hsat
+        rcases hDue.unsent_progress at_ row inc hact0_at hft (hstate ▸ hne_ss) (hsendBuf ▸ hpos) (hsend ▸ heq) with hrd | hp | hsat
         · exact Or.inl (hrow_rd_mono hrd)
         · exact Or.inr (Or.inl (by rw [htimers]; exact hp))
         · exact Or.inr (Or.inr (by rw [hrtt, hs'_clk]; omega))
@@ -2659,10 +2691,20 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
       · obtain ⟨h1, h2⟩ := hDue.pending_report_pullable i r0 inc0 hact0 hnot_np
         exact ⟨h1, by rw [hs'_rep]; exact h2⟩
   -- 9. `Allowed` & `Kept`:
+  have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (l ++ [ev]) := by
+    apply unmatchedIcmpOk_append hrel.kept.allowed.2.2.2.2.1
+    intro e member
+    rw [List.mem_singleton] at member
+    subst e
+    intro ti prot equal
+    change CallsEv.host _ = CallsEv.unmatchedIcmp ti prot at equal
+    cases equal
   have hall_exact : r.Allowed (l ++ [ev]) := by
     obtain ⟨ost, host, -⟩ := hq'.owed_match
     obtain ⟨prs, hprs, -⟩ := hq'.pending_reports_match
-    exact ⟨⟨cs', hR'⟩, ⟨ost, host⟩, ⟨prs, hprs⟩, hnd'⟩
+    exact ⟨⟨cs', hR'⟩, ⟨ost, host⟩, ⟨prs, hprs⟩, hnd', unmatched,
+      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩
   have hkept' : Kept r tcpReading (l ++ [ev]) (h ++ [.below b]) :=
     kept_snoc_arrive_burst hrel.kept b nm inc.pair x m hb rfl rfl rfl rfl hall_exact
   -- 10. `At` & `OnTime`:
@@ -2676,7 +2718,7 @@ theorem arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
     intro hrec
     have hsub : ∀ z ∈ l, z ∈ l ++ [ev] := fun _ hz => List.mem_append_left _ hz
     refine recoverable_of_tcpTopInv_step hrec hclk hR hRows hclk' hq' hR' hRows'
-      hsub hle_l (by rw [hlat']) ?_ ?_
+      hsub hle_l (by rw [hlat']) ?_ ?_ unmatched
     · intro i r0 inc0 hact_i
       by_cases hnm_eq : slotRecordId i r0 = nm
       · right

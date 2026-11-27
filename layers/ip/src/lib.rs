@@ -26,7 +26,6 @@ pub mod mld;
 pub mod multicast;
 mod reasm;
 mod routes;
-pub mod tx_frag;
 mod v4;
 mod v6;
 
@@ -45,10 +44,6 @@ pub use routes::{
     NO_ROUTE4, NO_ROUTE6, ROUTES, Route4, Route6, common_prefix_len6, earliest_expiry4,
     is_unicast4, is_unicast6, lookup4, lookup6, prefer6, scope6, select_source4, select_source6,
 };
-pub use tx_frag::{
-    FragmentPlan, MAX_PAYLOAD as TX_FRAG_MAX_PAYLOAD, MIN_MTU as TX_FRAG_MIN_MTU, TxFrag,
-    fragment_count, max_fragment_payload, plan_fragment, write_fragment_at,
-};
 pub use v4::HEADER as HEADER4;
 pub use v6::{HEADER as HEADER6, Problem};
 
@@ -57,7 +52,7 @@ use fictionet_core::layer::{Arrival, Header, Holds, Layer, PairRefusal, Pulled, 
 use fictionet_interface_datagrams::{
     Datagram, Errored, IpSend, PortUnreachable, SendRefusal, Up, Upward, length,
 };
-use fictionet_interface_packets::{Frame, IpInput, LinkCast, Taken, ToIp};
+use fictionet_interface_packets::{Frame, IpInput, LinkCast, LinkParameters, Taken, ToIp};
 use fictionet_proto_ip::{ipv4, ipv6};
 
 /// What IP hands its transports: a datagram or an ICMP error for one.
@@ -101,6 +96,9 @@ const fn refusal_of(why: Refusal<'_>) -> Option<(Datagram<&[u8]>, Refused)> {
 /// A transport's SEND, its payload written in place behind the header:
 /// the record carries the payload's length (RFC 1122 3.4 SEND's `len`).
 pub type Send = IpSend<u32, ()>;
+
+/// UDP's protocol number (RFC 768).
+const UDP: u8 = 17;
 
 /// The most octets a 16-bit length field says.
 ///
@@ -148,6 +146,19 @@ pub const NO_CIDR6: Cidr6 = Cidr6 {
     prefix: 0,
 };
 
+const PMTU4_SLOTS: usize = 61;
+
+#[derive(Clone, Copy)]
+struct PathMtu4 {
+    destination: u32,
+    mtu: u16,
+}
+
+const NO_PMTU4: PathMtu4 = PathMtu4 {
+    destination: 0,
+    mtu: 0,
+};
+
 /// How many IPv6 Path MTU entries a host keeps.
 ///
 /// RFC 8201 section 5.2: "a node must associate a PMTU value with some
@@ -192,8 +203,8 @@ pub const fn pmtu6_slot(destination: u128) -> usize {
 /// On a link whose longest is `link`, with the Path MTU entries `pmtu6`:
 /// the link's, or less when a Packet Too Big lowered the PMTU of its path (RFC 8201
 /// section 5.4: a packetization layer "must use the PMTU for the path(s)
-/// in use"; RFC 1122 section 3.3.3: "`MMS_S` = `EMTU_S` - <IP header
-/// size>").
+/// in use"; RFC 1122 section 3.3.3: "`MMS_S` = `EMTU_S` - &lt;IP header
+/// size&gt;").
 #[must_use]
 pub const fn path_payload6(pmtu6: &[Pmtu6; PMTU6_SLOTS], link: u32, destination: u128) -> u32 {
     let entry = pmtu6[pmtu6_slot(destination)];
@@ -262,6 +273,44 @@ impl Config {
     }
 }
 
+/// Whether an IPv4 SEND with a source on this network (`source`, in
+/// 0.0.0.0/8) to `destination` is the one such SEND IP makes: part of an
+/// address initialization (`initializing`, from the binding that acquires
+/// the host's address), over UDP, from 0.0.0.0 exactly, to the limited
+/// broadcast address. RFC 1122 section 3.2.1.3 (a) and (b): {0, 0} and {0,
+/// Host-number} "MUST NOT be sent, except as a source address as part of
+/// an initialization procedure by which the host learns its own IP
+/// address"; this host's one such procedure, DHCP (RFC 2131 section 4.1),
+/// broadcasts from {0, 0} over UDP. It names no port.
+const fn initialization4(send: &Send, source: u32, destination: u32) -> bool {
+    send.initializing & (send.protocol == UDP) & (source == 0) & (destination == u32::MAX)
+}
+
+/// The top 104 bits of every solicited-node multicast group,
+/// `FF02:0:0:0:0:1:FF00::/104` (RFC 4291 section 2.7.1).
+const SOLICITED_NODE_PREFIX: u128 = 0x00ff_0200_0000_0000_0000_0000_01ff;
+
+/// The all-routers multicast group `FF02::2` (RFC 4291 section 2.7.1).
+const ALL_ROUTERS6: u128 = 0xff02_0000_0000_0000_0000_0000_0000_0002;
+
+/// Whether an IPv6 SEND from the unspecified address `::` to `destination`
+/// is one of address initialization, the datagram itself saying so: an
+/// initializing `ICMPv6` datagram with Hop Limit 255 to a solicited-node
+/// group (Duplicate Address Detection's Neighbor Solicitation, RFC 4862
+/// section 5.4.2: "the IP Source Address is set to the unspecified
+/// address" and "the solicited-node multicast address of the target") or
+/// to all-routers (a Router Solicitation, RFC 4861 sections 6.3.7 and 4.1).
+/// RFC 4291 section 2.5.2: `::` is used "in the Source Address field of any
+/// IPv6 packets sent by an initializing host before it has learned its own
+/// address". The initialization flag alone is not enough.
+const fn initialization6(send: &Send, destination: u128) -> bool {
+    let group = ((destination >> 24) == SOLICITED_NODE_PREFIX) | (destination == ALL_ROUTERS6);
+    send.initializing
+        & (send.protocol == ipv6::ICMPV6)
+        & matches!(send.hop_limit, Some(255))
+        & group
+}
+
 /// The mask of a prefix of `prefix` bits of 32.
 #[cfg_attr(not(feature = "small"), inline(always))]
 #[must_use]
@@ -289,9 +338,8 @@ pub const fn mask6(prefix: u8) -> u128 {
 
 /// The host's IP state apart from reassembly.
 ///
-/// Holds the configuration, addresses, static route tables, identification
-/// counter, ICMP messages owed, error rate limit, and last IPv4/IPv6 routes
-/// looked up.
+/// Holds the configuration, addresses, static route tables, ICMP messages
+/// owed, error rate limit, and last IPv4/IPv6 routes looked up.
 pub struct Host<M: Memory> {
     /// The configuration. A change to it is followed by `configured`.
     pub config: Config,
@@ -309,8 +357,6 @@ pub struct Host<M: Memory> {
     pub last4: (u32, Option<u32>),
     /// The last IPv6 `(source, destination)` pair routed, and its next hop.
     pub last6: (u128, u128, Option<u128>),
-    /// The next IPv4 Identification (RFC 6864).
-    pub identification: u16,
     /// The limit on the rate of ICMP errors sent. (Before `icmp`: in the
     /// Lean translation a field named like the module would shadow the
     /// module in the fields after it.)
@@ -365,6 +411,36 @@ pub struct Host<M: Memory> {
     /// The IPv6 Path MTU entries, one per [`pmtu6_slot`] (RFC 8201 section
     /// 5.2) (cold tail).
     pub pmtu6: [Pmtu6; PMTU6_SLOTS],
+    /// The IPv6 link MTU the link last handed up (`LinkParameters`, RFC
+    /// 4861 6.3.2 `LinkMTU`), or zero while it handed up none: then
+    /// `config.mtu` (cold tail).
+    pub link_mtu6: u32,
+    /// Whether a binding of the host's acquires its IPv4 address on a link
+    /// that addresses its frames, and so takes a unicast for it (`v4`'s
+    /// `acquiring4`, RFC 2131 section 4.1) (cold tail).
+    acquiring4: Acquiring,
+    pmtu4: [PathMtu4; PMTU4_SLOTS],
+}
+
+/// Whether the host takes a unicast IPv4 datagram to an address it does
+/// not hold because a binding of its own is acquiring its address.
+///
+/// RFC 2131 section 4.1: "If the broadcast bit is not set ... the server
+/// unicasts DHCPOFFER and DHCPACK messages to the client's hardware
+/// address and 'yiaddr' address", before the client holds it; RFC 1122
+/// section 3.2.1.3: "A host MUST silently discard an incoming datagram
+/// that is not destined for the host".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Acquiring {
+    /// No: a datagram not destined for the host is discarded.
+    No,
+    /// A binding acquires the host's address, and the link addresses its
+    /// frames (Ethernet): a UDP datagram, whole, in a frame to this
+    /// interface's own link address, to a unicast address the host does
+    /// not hold, is handed up for that binding alone
+    /// (`Specific::Acquiring`). It never makes the address the host's, and
+    /// no ICMP error answers it.
+    OnLink,
 }
 
 impl<M: Memory> Host<M> {
@@ -389,7 +465,6 @@ impl<M: Memory> Host<M> {
             v6_len: 0,
             last4: (0, None),
             last6: (0, 0, None),
-            identification: 0,
             limit: Limit::new(),
             icmp: owed,
             payload_max: payload_limits(config.mtu),
@@ -412,12 +487,63 @@ impl<M: Memory> Host<M> {
             groups4: [NO_GROUP4; GROUPS],
             groups6: [NO_GROUP6; GROUPS],
             pmtu6: [NO_PMTU6; PMTU6_SLOTS],
+            link_mtu6: 0,
+            acquiring4: Acquiring::No,
+            pmtu4: [NO_PMTU4; PMTU4_SLOTS],
         };
         host.v4.as_mut().fill(NO_CIDR4);
         host.v6.as_mut().fill(NO_CIDR6);
         host.routes4.as_mut().fill(NO_ROUTE4);
         host.routes6.as_mut().fill(NO_ROUTE6);
         host
+    }
+
+    /// The last IPv6 link MTU, capped at `config.mtu`, or `config.mtu` before any notice.
+    #[must_use]
+    pub const fn mtu6(&self) -> usize {
+        if self.link_mtu6 == 0 {
+            self.config.mtu
+        } else {
+            self.link_mtu6 as usize
+        }
+    }
+
+    /// The link handed up its parameters `l` (RFC 4861 6.3.4): IPv6 uses its
+    /// link MTU when that is at least the minimum link MTU (RFC 8200 5).
+    ///
+    /// RFC 4861 6.3.4 Cur Hop Limit (SHOULD) is not applied: a separate IPv6
+    /// hop limit costs instructions on the shared send path; `config.hop_limit`
+    /// is also IPv4's TTL.
+    #[cold]
+    #[inline(never)]
+    pub const fn link_parameters(&mut self, l: LinkParameters) {
+        if l.link_mtu as usize >= v6::MTU_MIN {
+            let cap = self.config.mtu as u32;
+            self.link_mtu6 = if l.link_mtu > cap { cap } else { l.link_mtu };
+            self.payload_max.1 = payload_limits(self.mtu6()).1;
+        }
+    }
+
+    /// The IPv4 payload limit for this destination, bounded by the link.
+    #[must_use]
+    #[cold]
+    #[inline(never)]
+    pub const fn payload_max4(&self, destination: u32) -> u32 {
+        let path = self.pmtu4[(destination as usize) % PMTU4_SLOTS];
+        let link = self.payload_max.0;
+        if path.mtu != 0 && path.destination == destination {
+            let payload = (path.mtu as u32).saturating_sub(v4::HEADER as u32);
+            if payload < link { payload } else { link }
+        } else {
+            link
+        }
+    }
+
+    /// Records a smaller IPv4 path MTU from an ICMP Fragmentation Needed.
+    fn lower_pmtu4(&mut self, destination: u32, mtu: u16) {
+        if u32::from(mtu) < self.payload_max4(destination) + v4::HEADER as u32 {
+            self.pmtu4[(destination as usize) % PMTU4_SLOTS] = PathMtu4 { destination, mtu };
+        }
     }
 
     /// The longest payload of an IPv6 packet to `destination`: the link's
@@ -442,7 +568,7 @@ impl<M: Memory> Host<M> {
     #[cold]
     #[inline(never)]
     pub const fn too_big6(&mut self, now: u64, destination: u128, mtu: u32) {
-        let link = self.config.mtu as u32;
+        let link = self.mtu6() as u32;
         let slot = pmtu6_slot(destination);
         let entry = self.pmtu6[slot];
         let estimate = if entry.mtu == 0 { link } else { entry.mtu };
@@ -765,19 +891,6 @@ impl<M: Memory> Host<M> {
         select_source6(self.v6.as_ref(), self.v6_len, destination)
     }
 
-    /// The IPv4 next hop for `destination`, as a raw IPv4 address, from
-    /// the last one looked up when it went to the same place.
-    #[cfg_attr(not(feature = "small"), inline(always))]
-    #[must_use]
-    pub fn route4_v4(&self, destination: u32) -> Option<u32> {
-        if let Some(hop) = self.last4.1
-            && self.last4.0 == destination
-        {
-            return Some(hop);
-        }
-        self.next_hop4_v4(destination)
-    }
-
     /// The IPv4 next hop for `destination`, as a raw IPv4 address, at
     /// `self.now`: on-link prefixes, then longest-prefix unexpired static
     /// route, then default gateway.
@@ -949,17 +1062,6 @@ impl<M: Memory> Host<M> {
     #[inline(never)]
     pub fn next_hop4_at(&self, destination: u32, now: u64) -> Option<Address> {
         match self.next_hop4_v4_at(destination, now) {
-            Some(hop) => Some(Address::v4(hop)),
-            None => None,
-        }
-    }
-
-    /// The IPv4 next hop for `destination`, from the last one looked up
-    /// when it went to the same place.
-    #[cfg_attr(not(feature = "small"), inline(always))]
-    #[must_use]
-    pub fn route4(&self, destination: u32) -> Option<Address> {
-        match self.route4_v4(destination) {
             Some(hop) => Some(Address::v4(hop)),
             None => None,
         }
@@ -1138,7 +1240,7 @@ impl<M: Memory> Host<M> {
             return Err(Sending::Never(SendRefusal::Arguments));
         }
         if source == 0 {
-            if !send.initializing {
+            if !initialization6(send, destination) {
                 return Err(Sending::Never(SendRefusal::Arguments));
             }
         } else {
@@ -1162,8 +1264,8 @@ impl<M: Memory> Host<M> {
     /// TTL on IPv4, a source not assigned to this host or a this-network
     /// source outside address initialization, a this-network or loopback
     /// IPv4 destination, RFC 1122 3.2.1.3 and 3.2.1.7), a destination with
-    /// no route, or a datagram longer than its length field says or the
-    /// link carries (this host does not fragment what it sends).
+    /// no route, or a datagram longer than its length field or MTU
+    /// permits. IPv4 uses the current path MTU and sends atomic datagrams.
     #[must_use]
     #[allow(
         clippy::inline_always,
@@ -1184,15 +1286,15 @@ impl<M: Memory> Host<M> {
                     return Sending::Never(SendRefusal::Arguments);
                 }
                 let source = u32::from_be_bytes(s);
+                let destination = u32::from_be_bytes(d);
                 let init_src = source >> 24 == 0;
                 if init_src {
-                    if !send.initializing {
+                    if !initialization4(send, source, destination) {
                         return Sending::Never(SendRefusal::Arguments);
                     }
                 } else if !self.holds4(source) {
                     return Sending::Never(SendRefusal::Arguments);
                 }
-                let destination = u32::from_be_bytes(d);
                 if (destination >> 24 == 0) | (destination >> 24 == 127) {
                     return Sending::Never(SendRefusal::Arguments);
                 }
@@ -1205,7 +1307,7 @@ impl<M: Memory> Host<M> {
                 } else {
                     self.next_hop4_for(source, destination, send.tos)
                 };
-                (v4::HEADER, self.payload_max.0, hop)
+                (v4::HEADER, self.payload_max4(destination), hop)
             }
             Address::V6(d) => match self.hop6_for(send, u128::from_be_bytes(d)) {
                 Ok(hop) => (v6::HEADER, self.payload_max.1, hop),
@@ -1227,70 +1329,6 @@ impl<M: Memory> Host<M> {
             },
             least: 0,
         })
-    }
-
-    /// Validates an IPv4 send request and stages `payload` into `tx` for
-    /// RFC 791 section 3.2 fragmentation over the host's configured MTU,
-    /// allocating one IPv4 Identification shared across all fragments.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`SendRefusal::Arguments`] for non-IPv4, zero TTL, invalid
-    /// source, or `0/8` / `127/8` destination; [`SendRefusal::NoRoute`] when
-    /// no route exists; [`SendRefusal::TooLarge`] when `send.dont_fragment`
-    /// is set, `mtu < 68`, or `payload` exceeds `65,515` or the `tx` arena.
-    #[cold]
-    #[inline(never)]
-    pub fn stage_ipv4_fragment<B: AsRef<[u8]> + AsMut<[u8]>>(
-        &mut self,
-        tx: &mut TxFrag<B>,
-        send: &Send,
-        payload: &[u8],
-    ) -> Result<usize, SendRefusal> {
-        let (Address::V4(s), Address::V4(d)) = (send.source, send.destination) else {
-            return Err(SendRefusal::Arguments);
-        };
-        let ttl = match send.hop_limit {
-            Some(h) => h,
-            None => self.config.hop_limit,
-        };
-        if ttl == 0 {
-            return Err(SendRefusal::Arguments);
-        }
-        let source = u32::from_be_bytes(s);
-        if source >> 24 == 0 {
-            if !send.initializing {
-                return Err(SendRefusal::Arguments);
-            }
-        } else if !self.holds4(source) {
-            return Err(SendRefusal::Arguments);
-        }
-        let destination = u32::from_be_bytes(d);
-        if (destination >> 24 == 0) | (destination >> 24 == 127) {
-            return Err(SendRefusal::Arguments);
-        }
-        let Some(next_hop) = self.route4(destination) else {
-            return Err(SendRefusal::NoRoute);
-        };
-        if send.dont_fragment {
-            return Err(SendRefusal::TooLarge);
-        }
-        let id = self.identification;
-        let header = ipv4::Outgoing {
-            tos: send.tos,
-            identification: id,
-            dont_fragment: false,
-            ttl,
-            protocol: send.protocol,
-            source,
-            destination,
-        };
-        let count = match tx.stage(header, next_hop, self.config.mtu, payload) {
-            Ok(c) => c,
-            Err(e) => return Err(e),
-        };
-        self.identification = id.wrapping_add(1);
-        Ok(count)
     }
 }
 
@@ -1454,11 +1492,11 @@ impl<M: Memory> Ip<M> {
     }
 
     /// Answers RFC 1122 section 3.4 `GET_MAXSIZES(local, remote, TOS)` with
-    /// `(MMS_R, MMS_S)` for this host's IPv4 configuration.
+    /// `(MMS_R, MMS_S)` for the destination's IPv4 path.
     #[cold]
     #[inline(never)]
     #[must_use]
-    pub const fn max_sizes4(&self, _now: u64, _query: (u32, u32, u8)) -> (u32, u32) {
+    pub const fn max_sizes4(&self, _now: u64, query: (u32, u32, u8)) -> (u32, u32) {
         let emtu_r = if self.host.config.mtu > 576 {
             self.host.config.mtu
         } else {
@@ -1469,7 +1507,23 @@ impl<M: Memory> Ip<M> {
         } else {
             (emtu_r - v4::HEADER) as u32
         };
-        (mms_r, self.host.payload_max.0)
+        (mms_r, self.host.payload_max4(query.1))
+    }
+
+    /// Answers the corresponding transport limits for an IPv6 destination.
+    #[cold]
+    #[inline(never)]
+    #[must_use]
+    pub const fn max_sizes6(&self, destination: u128) -> (u32, u32) {
+        let link = self.host.payload_max.1;
+        let reassembly = length(self.reasm.data_max);
+        let receive = if reassembly > link { reassembly } else { link };
+        let receive = if receive > LENGTH_MAX as u32 {
+            LENGTH_MAX as u32
+        } else {
+            receive
+        };
+        (receive, self.host.payload_max6(destination))
     }
 
     /// Forgets the routes looked up, after a change to the configuration.
@@ -1480,7 +1534,21 @@ impl<M: Memory> Ip<M> {
         self.host.last6_until = u64::MAX;
         self.host.redirect4_set = false;
         self.host.redirect4_gw = 0;
-        self.host.payload_max = payload_limits(self.host.config.mtu);
+        self.host.pmtu4 = [NO_PMTU4; PMTU4_SLOTS];
+        self.host.payload_max = (
+            payload_limits(self.host.config.mtu).0,
+            payload_limits(self.host.mtu6()).1,
+        );
+    }
+
+    /// Records whether an application is acquiring this interface's IPv4
+    /// address on a link that addresses its frames.
+    pub const fn set_acquiring4(&mut self, acquiring: bool) {
+        self.host.acquiring4 = if acquiring {
+            Acquiring::OnLink
+        } else {
+            Acquiring::No
+        };
     }
 
     /// Ends every reassembly whose deadline has come by `now` (RFC 1122
@@ -1560,9 +1628,11 @@ impl<'a, M: Memory> Takes<'a> for Ip<M> {
                 self.unreachable(u.next_hop);
                 Arrival::Done
             }
-            ToIp::Packet(IpInput::Failure(_)) | ToIp::Address(_) | ToIp::Parameters(_) => {
+            ToIp::Parameters(l) => {
+                self.host.link_parameters(l);
                 Arrival::Done
             }
+            ToIp::Packet(IpInput::Failure(_)) | ToIp::Address(_) => Arrival::Done,
         }
     }
 
@@ -1708,9 +1778,8 @@ impl<M: Memory> Layer for Ip<M> {
                 if host.last4.0 != destination {
                     host.cache_hop4(source, destination, request.tos);
                 }
-                // RFC 6864 sections 4.1-4.2: unfragmented datagrams are sent
-                // as atomic (DF=1, ID=0); the identification counter + DF=0
-                // are used only by `stage_ipv4_fragment`.
+                // RFC 6864 sections 4.1-4.2: datagrams are sent unfragmented,
+                // as atomic (DF=1, ID=0).
                 let header = ipv4::Outgoing {
                     tos: request.tos,
                     identification: 0,
@@ -1765,8 +1834,11 @@ impl<M: Memory> Holds for Ip<M> {
                     Version::V4 => v4::refused(&mut self.host, now, slot.cast, unit, which),
                     Version::V6 => v6::refused(&mut self.host, now, slot.cast, unit, which),
                 }
-            } else if matches!(slot.key.version, Version::V6) {
-                v6::released(&mut self.host, unit);
+            } else {
+                match slot.key.version {
+                    Version::V4 => v4::released(&mut self.host, slot.cast, unit),
+                    Version::V6 => v6::released(&mut self.host, unit),
+                }
             }
         }
         self.reasm.release();

@@ -116,6 +116,7 @@ theorem endpointTraceUntimed_crossingSyn {Secret M : Type} (cfgOf : Secret → L
       ((sndState a (proj tr)).nxt - (sndState a (proj tr)).una).toNat ≤ 2147483648)
     (ht : ∀ e ∈ tr, e.time ≤ x.t)
     (hact : x.d.action = .process)
+    (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg a' tr x)
     (hinit : x.seg.isInitialSyn = true)
     (hloc : m.localAddress = net.localAddress)
     (hrr : x.arrival.returnRoute = none)
@@ -137,7 +138,8 @@ theorem endpointTraceUntimed_crossingSyn {Secret M : Type} (cfgOf : Secret → L
       (timeWait_false a' hnp) hports hcap hag hrecv
   have hsi := sndState_snoc_initialSyn a' (proj tr) x hinit
   exact endpointTraceUntimed_preEst_rx_stayLive cfgOf secret net tolPpm cfg a' tr reopened x m
-    htr' hno' ht (established_false a' hnp) (established_snoc_initialSyn a' hnp x hinit)
+    htr' hno' hchallenge ht (established_false a' hnp) (timeWait_false a' hnp)
+    (established_snoc_initialSyn a' hnp x hinit)
     (by rw [phase_agreed a' a hnp, hph]; decide) hnab hsi.1
     (fun y hy => by
       rw [hsi.1]

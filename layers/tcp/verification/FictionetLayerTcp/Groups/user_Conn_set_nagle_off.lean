@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Nagle
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.user_Conn_release_nagle
 @[expose] public section
@@ -35,6 +35,7 @@ def user.Conn.set_nagle_off
   := do
   user.Conn.release_nagle coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-    coreconvertAsMutESliceRunInst { self with nagle := conn.Nagle.Off }
+    coreconvertAsMutESliceRunInst
+    { self with settings := { self.settings with nagle := conn.Nagle.Off } }
 
 end fictionet_layer_tcp

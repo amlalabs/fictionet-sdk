@@ -11,7 +11,7 @@ and keeps `established = false`:
   no outstanding position satisfies `lt32 y una' = true`.
 * `endpointTraceUntimed_preEst_rx_stayLive`: `[.received x m]` (`.dropSilent`, `.replyRst`,
   `.replyAck`, or simultaneous-open `SYN-SENT → SYN-RECEIVED`).
-* `endpointTraceUntimed_preEst_rx_resetClose`: `[.received x m, .report x.t .aborted]`
+* `endpointTraceUntimed_preEst_rx_resetClose`: `[.received x m, .report x.t (resetReport a (proj tr))]`
   (`.reset` in `SYN-SENT` or active `SYN-RECEIVED`).
 * `endpointTraceUntimed_preEst_rx_toListen`: `[.received x m]`
   (`.toListen` in passive `SYN-RECEIVED` / `TIME-WAIT` restore).
@@ -181,19 +181,19 @@ inductive PreEstRxKind where
   | toListen
 deriving DecidableEq
 
-def PreEstRxKind.suffix (M : Type) (x : Rx) (m : RecvMore) : PreEstRxKind → List (Entry M)
+def PreEstRxKind.suffix (M : Type) (x : Rx) (m : RecvMore) (rr : Report) : PreEstRxKind → List (Entry M)
   | .stayLive => [.received x m]
-  | .resetClose => [.received x m, .report x.t .aborted]
+  | .resetClose => [.received x m, .report x.t rr]
   | .toListen => [.received x m]
 
-private theorem preEstRxKind_suffix_head {M : Type} (x : Rx) (m : RecvMore) (k : PreEstRxKind) :
-    ∃ tail, k.suffix M x m = .received x m :: tail := by
+private theorem preEstRxKind_suffix_head {M : Type} (x : Rx) (m : RecvMore) (rr : Report) (k : PreEstRxKind) :
+    ∃ tail, k.suffix M x m rr = .received x m :: tail := by
   cases k <;> exact ⟨_, rfl⟩
 
-private theorem preEstRxKind_forall_mem {M : Type} {x : Rx} {m : RecvMore} {k : PreEstRxKind}
+private theorem preEstRxKind_forall_mem {M : Type} {x : Rx} {m : RecvMore} {k : PreEstRxKind} {rr : Report}
     {P : Entry M → Prop}
-    (h1 : P (.received x m)) (h2 : P (.report x.t .aborted)) :
-    ∀ e ∈ k.suffix M x m, P e := by
+    (h1 : P (.received x m)) (h2 : P (.report x.t rr)) :
+    ∀ e ∈ k.suffix M x m rr, P e := by
   intro e he
   cases k <;> simp only [PreEstRxKind.suffix, List.mem_cons, List.not_mem_nil, or_false] at he
   · subst he; exact h1
@@ -201,27 +201,28 @@ private theorem preEstRxKind_forall_mem {M : Type} {x : Rx} {m : RecvMore} {k : 
   · subst he; exact h1
 
 private theorem preEstRxKind_mem_time {M : Type} {x : Rx} {m : RecvMore} {k : PreEstRxKind}
-    {e : Entry M} (he : e ∈ k.suffix M x m) : e.time = x.t :=
+    {rr : Report} {e : Entry M} (he : e ∈ k.suffix M x m rr) : e.time = x.t :=
   preEstRxKind_forall_mem (P := fun z => z.time = x.t) rfl rfl e he
 
-private theorem preEstRxKind_not_mem_misc {M : Type} (x : Rx) (m : RecvMore) (k : PreEstRxKind) :
-    (∀ s n, Entry.sent s n ∉ k.suffix M x m) ∧
-    (∀ ti c, Entry.user ti c ∉ k.suffix M x m) ∧
-    (∀ ti c er, Entry.refused ti c er ∉ k.suffix M x m) ∧
-    (∀ ti ie, Entry.icmp ti ie ∉ k.suffix M x m) ∧
-    (∀ ti, Entry.timerExpired ti ∉ k.suffix M x m) ∧
-    (∀ ti y, Entry.lossDetected ti y ∉ k.suffix M x m) ∧
-    (∀ ti cv, Entry.congestion ti cv ∉ k.suffix M x m) ∧
-    (∀ ti r, Entry.rtt ti r ∉ k.suffix M x m) ∧
-    (∀ ti, Entry.rttCleared ti ∉ k.suffix M x m) ∧
-    (∀ ti, Entry.wire (.cwndReduced ti) ∉ k.suffix M x m) ∧
-    (∀ ti cl, Entry.wire (.closed ti cl) ∉ k.suffix M x m) := by
+private theorem preEstRxKind_not_mem_misc {M : Type} (x : Rx) (m : RecvMore) (rr : Report)
+    (k : PreEstRxKind) :
+    (∀ s n, Entry.sent s n ∉ k.suffix M x m rr) ∧
+    (∀ ti c, Entry.user ti c ∉ k.suffix M x m rr) ∧
+    (∀ ti c er, Entry.refused ti c er ∉ k.suffix M x m rr) ∧
+    (∀ ti ie, Entry.icmp ti ie ∉ k.suffix M x m rr) ∧
+    (∀ ti, Entry.timerExpired ti ∉ k.suffix M x m rr) ∧
+    (∀ ti y, Entry.lossDetected ti y ∉ k.suffix M x m rr) ∧
+    (∀ ti cv, Entry.congestion ti cv ∉ k.suffix M x m rr) ∧
+    (∀ ti r, Entry.rtt ti r ∉ k.suffix M x m rr) ∧
+    (∀ ti, Entry.rttCleared ti ∉ k.suffix M x m rr) ∧
+    (∀ ti, Entry.wire (.cwndReduced ti) ∉ k.suffix M x m rr) ∧
+    (∀ ti cl, Entry.wire (.closed ti cl) ∉ k.suffix M x m rr) := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals cases k <;> simp [PreEstRxKind.suffix]
 
 private theorem preEstRxKind_proj {M : Type} (tr : List (Entry M)) (x : Rx) (m : RecvMore)
-    (k : PreEstRxKind) :
-    proj (tr ++ k.suffix M x m) = proj tr ++ [.received x] := by
+    (rr : Report) (k : PreEstRxKind) :
+    proj (tr ++ k.suffix M x m rr) = proj tr ++ [.received x] := by
   cases k <;> simp [PreEstRxKind.suffix, proj, List.filterMap_append, Entry.event?, List.filterMap]
 
 private theorem endpointTraceUntimed_and_noPending_preEst_rx
@@ -230,8 +231,10 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
     (tr : List (Entry M)) (reopened : Bool) (x : Rx) (m : RecvMore) (kind : PreEstRxKind)
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x)
     (ht : ∀ e ∈ tr, e.time ≤ x.t)
     (hnest : established a (proj tr) = false)
+    (hntw : timeWait a (proj tr) = false)
     (hnest' : established a (proj tr ++ [.received x]) = false)
     (hphase_ns : phase a (proj tr) ≠ .start)
     (hnab : tr.any Entry.abortCall = false)
@@ -244,14 +247,14 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
       (kind = .resetClose → x.d.action = .reset) ∧
       (kind ≠ .resetClose → x.d.action ≠ .reset))
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr ++ [.received x])) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ kind.suffix M x m) reopened ∧
-    NoPendingEndpointObligations cfg a (tr ++ kind.suffix M x m) reopened := by
-  let suf := kind.suffix M x m
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ kind.suffix M x m (resetReport a (proj tr))) reopened ∧
+    NoPendingEndpointObligations cfg a (tr ++ kind.suffix M x m (resetReport a (proj tr))) reopened := by
+  let suf := kind.suffix M x m (resetReport a (proj tr))
   let tr' := tr ++ suf
-  obtain ⟨tail, hsuf_eq⟩ := preEstRxKind_suffix_head (M := M) x m kind
+  obtain ⟨tail, hsuf_eq⟩ := preEstRxKind_suffix_head (M := M) x m (resetReport a (proj tr)) kind
   have hnr0 : (Entry.received x m : Entry M).isReaction = false := rfl
-  have hmisc := preEstRxKind_not_mem_misc (M := M) x m kind
-  have hproj' : proj tr' = proj tr ++ [.received x] := preEstRxKind_proj tr x m kind
+  have hmisc := preEstRxKind_not_mem_misc (M := M) x m (resetReport a (proj tr)) kind
+  have hproj' : proj tr' = proj tr ++ [.received x] := preEstRxKind_proj tr x m (resetReport a (proj tr)) kind
   have htxs_eq : txs (proj tr') = txs (proj tr) := by rw [hproj', txs_snoc_rx]
   have hrxs_eq : rxs (proj tr') = rxs (proj tr) ++ [x] := by rw [hproj', rxs_snoc_rx]
   have hre_eq : ∀ j, j < tr.length → reactionEnd tr' j = reactionEnd tr j := fun j hj => by
@@ -304,7 +307,7 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
      hOpen, hPush, hIcmp, hIpFields, hLossRec,
      hLocAddr, hRetRoute, hSendData, hSendAfter, hFinAfter,
      hAbortCall, hRecvData, hAbortClose, hRefused, hCloseCall,
-     hLossDet, hSynReq, hUserTim, hRepSound⟩
+     hLossDet, hSynReq, hUserTim, hRepSound, hTsOffer, hThrottle, hIsn⟩
   rcases hno with
     ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2,
      hNoLoss1, hNoRepairs, hNoLoss2, hNoRtt, hNoUtExp, hNoUtClose⟩
@@ -312,7 +315,7 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
   have htriv_suf : ∀ {P : List (Entry M) × Entry M → Prop},
       (∀ pe ∈ prefixes tr, P pe) →
       (∀ pre, P (pre, .received x m)) →
-      (∀ pre, P (pre, .report x.t .aborted)) →
+      (∀ pre, P (pre, .report x.t (resetReport a (proj tr)))) →
       ∀ pe ∈ prefixes (tr ++ suf), P pe := fun {P} hxs h1 h2 =>
     forall_prefixes_append hxs (fun pe hpe => by
       have hmem : pe.2 ∈ suf := by
@@ -331,7 +334,7 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
   constructor
   · refine ⟨?_, ?_, hCfgV, hTsEq, by rw [hproj']; exact hvalid',
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     -- ShapeOk
     · intro e he
       rw [List.mem_append] at he
@@ -392,14 +395,15 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
         exact ⟨by rwa [take_append_le tr suf (by omega)],
           i, s, n, hij, by rwa [getElem?_append_lt (by omega)], hr, htsm⟩
     -- RttPerRttOk
-    · intro i j s n x0 m0 hij _ hi hj hss honce hout _hkarn
+    · intro i j s n x0 m0 hij _ hi hj hss honce hout hsampling
       rcases hrx_idx j x0 m0 hj with hjlt | ⟨rfl, rfl, rfl⟩
       · have hilt : i < tr.length := by omega
         rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
         rw [take_append_le tr suf (by omega)] at hss
         rw [take_append_le tr suf (by omega)] at honce
         rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)] at hout
-        obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x0 m0 hij hi hj hss honce hout
+        have hsamp := (rttSamplingPossible_append a tr suf i j hjlt).mp hsampling
+        obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x0 m0 hij hi hj hss honce hout hsamp
         have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
         exact ⟨k, hik, by rwa [hre_eq j hjlt], tk, r, by rwa [getElem?_append_lt hklt]⟩
       · rcases hout with ⟨y, _, hout_y, hlt_y⟩
@@ -422,14 +426,10 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
       refine ⟨⟨k1, t1, h1a, h1b, by rwa [getElem?_append_lt (by omega)]⟩, fun hron => ?_⟩
       rw [take_append_le tr suf (by omega)] at hron
       obtain ⟨k2, t2, hsame, hreach2, hk2⟩ := hrep hron
-      have hk2_lt : k2 < j := hsame.1
-      refine ⟨k2, t2, ?_, by rwa [take_append_le tr suf (by omega)], by rwa [getElem?_append_lt (by omega)]⟩
-      refine ⟨hsame.1, fun l hl1 hl2 => ?_, fun l r0 m0 hl1 hl2 hlget hack hact => ?_⟩
-      · rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)]
-        exact hsame.2.1 l hl1 hl2
-      · rw [getElem?_append_lt (by omega)] at hlget
-        rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)]
-        exact hsame.2.2 l r0 m0 hl1 hl2 hlget hack hact
+      have hk2_lt : k2 < j := hsame.elim (·.1) (·.1)
+      exact ⟨k2, t2, sameR1Stall_of_take_eq a tr (tr ++ suf) y k2 j
+        (take_append_le tr suf (Nat.le_of_lt hjlt)).symm hsame,
+        by rwa [take_append_le tr suf (by omega)], by rwa [getElem?_append_lt (by omega)]⟩
     -- R2Ok
     · refine ⟨fun j z n hj hss y hocc hout r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
       · have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.1 z n)
@@ -467,28 +467,14 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
     -- KeepAliveOk
     · exact htriv_suf hKeepAlive (fun _ => trivial) (fun _ => trivial)
     -- CongestionRecordsOk
-    · refine ⟨htriv_suf hCongRec.1 (fun _ => trivial) (fun _ => trivial),
-        fun i ti hi hest hcs heo j s ms hij hj hss hdata => ?_,
-        fun i x0 m0 hi hacks hrec hlep pc hpc j s n hij hj hss hdata => ?_⟩
-      · have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.1 s ms)
-        have hilt : i < tr.length := by omega
-        rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
-        rw [take_append_le tr suf (by omega)] at hest hcs heo
-        rw [take_append_le tr suf (by omega)] at hss
-        obtain ⟨k, tk, cv, hik, hkj, hk, hcwnd, hss2⟩ :=
-          hCongRec.2.1 i ti hi hest hcs heo j s ms hij hj hss hdata
-        exact ⟨k, tk, cv, hik, hkj, by rwa [getElem?_append_lt (by omega)], hcwnd,
-          fun hnr => by
-            rw [take_append_le tr suf (by omega)] at hnr ⊢
-            exact hss2 hnr⟩
-      · have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.1 s n)
-        have hilt : i < tr.length := by omega
-        rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
-        rw [take_append_le tr suf (by omega)] at hacks hrec hlep hpc
-        rw [take_append_le tr suf (by omega)] at hss
-        obtain ⟨k, tk, cv, hik, hkj, hk, hle⟩ :=
-          hCongRec.2.2 i x0 m0 hi hacks hrec hlep pc hpc j s n hij hj hss hdata
-        exact ⟨k, tk, cv, hik, hkj, by rwa [getElem?_append_lt (by omega)], hle⟩
+    · have received := hCongRec.snoc_nonSend_nonRecord
+        (e := Entry.received x m) (fun _ _ h => nomatch h) (fun _ _ h => nomatch h)
+      cases kind with
+      | stayLive | toListen => exact received
+      | resetClose =>
+        simpa [PreEstRxKind.suffix, List.append_assoc] using
+          received.snoc_nonSend_nonRecord (e := Entry.report x.t (resetReport a (proj tr)))
+            (fun _ _ h => nomatch h) (fun _ _ h => nomatch h)
     -- CaPerRttOk
     · intro i j s n x0 m0 hij hi hj hss hout
       rcases hrx_idx j x0 m0 hj with hjlt | ⟨rfl, rfl, rfl⟩
@@ -588,11 +574,11 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
           have hi1 : i + 1 < tr.length := hNoReset i x0 m0 hi hact
           obtain ⟨k, tk, hir, hk⟩ := (hCloseRep i hi1).1 x0 m0 hi hact
           have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-          exact ⟨k, tk, by rwa [inResponse_append_le tr suf (by omega)], by rwa [getElem?_append_lt hklt]⟩
+          exact ⟨k, tk, by rwa [inResponse_append_le tr suf (by omega)], by rw [getElem?_append_lt hklt, take_append_le tr suf (by omega)]; exact hk⟩
         · cases kind with
           | resetClose =>
             exact ⟨tr.length + 1, x0.t, inResponse_next tr' tr.length,
-              by simp [tr', suf, PreEstRxKind.suffix, List.getElem?_append_right]⟩
+              by simp [tr', suf, PreEstRxKind.suffix, List.getElem?_append_right, List.take_left]⟩
           | stayLive | toListen =>
             exact absurd hact (hact_kind.2 (by intro h; cases h))
       · have hilt := lt_of_getElem?_append_not_mem hi (hmisc.2.2.2.2.2.2.2.2.2.2 ti cl)
@@ -667,39 +653,48 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
     · intro hnf
       exact htriv_suf (hPush hnf) (fun _ => trivial) (fun _ => trivial)
     -- IcmpOk
-    · refine ⟨fun i ti ci hi => ?_, fun i ti ie' hi _ => ?_⟩
-      · have hilt : i < tr.length := lt_of_getElem?_append_not_mem hi (by
-          cases kind <;> simp [suf, PreEstRxKind.suffix])
-        rw [getElem?_append_lt hilt] at hi; exact hIcmp.1 i ti ci hi
-      · have hilt := lt_of_getElem?_append_not_mem hi (hmisc.2.2.2.1 ti ie')
-        rw [getElem?_append_lt hilt] at hi
-        refine ⟨fun hsoft hinf hron => ?_, fun hsoft k hik hrep => ?_⟩
-        · rw [take_append_le tr suf (by omega)] at hinf hron
-          have hi1 : i + 1 < tr.length := hNoIcmp i ti ie' hi hsoft hinf hron
-          obtain ⟨t', ht'⟩ := (hIcmp.2 i ti ie' hi hi1).1 hsoft hinf hron
-          exact ⟨t', by rwa [getElem?_append_lt hi1]⟩
-        · refine ⟨fun s ms hk hrst => ?_, fun tk hk => ?_⟩
-          · have hklt := lt_of_getElem?_append_not_mem hk (hmisc.1 s ms)
-            have hi1 : i + 1 < tr.length := by omega
-            rw [getElem?_append_lt hklt] at hk
-            rw [take_append_le tr suf (by omega)]
-            have hrep' : ∀ j, i < j → j < k → ∃ t' r, tr[j]? = some (.report t' r) :=
-              fun j hij hjk => by
-                obtain ⟨t', r, hj⟩ := hrep j hij hjk
-                exact ⟨t', r, by rwa [getElem?_append_lt (by omega)] at hj⟩
-            exact ((hIcmp.2 i ti ie' hi hi1).2 hsoft k hik hrep').1 s ms hk hrst
-          · have hklt := lt_of_getElem?_append_not_mem hk (hmisc.2.2.2.2.2.2.2.2.2.2 tk .abort)
-            have hi1 : i + 1 < tr.length := by omega
-            rw [getElem?_append_lt hklt] at hk
-            have hrep' : ∀ j, i < j → j < k → ∃ t' r, tr[j]? = some (.report t' r) :=
-              fun j hij hjk => by
-                obtain ⟨t', r, hj⟩ := hrep j hij hjk
-                exact ⟨t', r, by rwa [getElem?_append_lt (by omega)] at hj⟩
-            exact ((hIcmp.2 i ti ie' hi hi1).2 hsoft k hik hrep').2 tk hk
+    · obtain ⟨hIcmp, hMtu⟩ := hIcmp
+      refine ⟨?_, hMtu.append_neutral suf ?_ ?_⟩
+      · refine ⟨fun i ti ci hi => ?_, fun i ti ie' hi _ => ?_⟩
+        · have hilt : i < tr.length := lt_of_getElem?_append_not_mem hi (by
+            cases kind <;> simp [suf, PreEstRxKind.suffix]
+            intro _; unfold resetReport; split <;> simp)
+          rw [getElem?_append_lt hilt] at hi; exact hIcmp.1 i ti ci hi
+        · have hilt := lt_of_getElem?_append_not_mem hi (hmisc.2.2.2.1 ti ie')
+          rw [getElem?_append_lt hilt] at hi
+          refine ⟨fun hsoft hinf hron => ?_, fun hsoft k hik hrep => ?_⟩
+          · rw [take_append_le tr suf (by omega)] at hinf hron
+            have hi1 : i + 1 < tr.length := hNoIcmp i ti ie' hi hsoft hinf hron
+            obtain ⟨t', ht'⟩ := (hIcmp.2 i ti ie' hi hi1).1 hsoft hinf hron
+            exact ⟨t', by rwa [getElem?_append_lt hi1]⟩
+          · refine ⟨fun s ms hk hrst => ?_, fun tk hk => ?_⟩
+            · have hklt := lt_of_getElem?_append_not_mem hk (hmisc.1 s ms)
+              have hi1 : i + 1 < tr.length := by omega
+              rw [getElem?_append_lt hklt] at hk
+              rw [take_append_le tr suf (by omega)]
+              have hrep' : ∀ j, i < j → j < k → ∃ t' r, tr[j]? = some (.report t' r) :=
+                fun j hij hjk => by
+                  obtain ⟨t', r, hj⟩ := hrep j hij hjk
+                  exact ⟨t', r, by rwa [getElem?_append_lt (by omega)] at hj⟩
+              exact ((hIcmp.2 i ti ie' hi hi1).2 hsoft k hik hrep').1 s ms hk hrst
+            · have hklt := lt_of_getElem?_append_not_mem hk (hmisc.2.2.2.2.2.2.2.2.2.2 tk .abort)
+              have hi1 : i + 1 < tr.length := by omega
+              rw [getElem?_append_lt hklt] at hk
+              have hrep' : ∀ j, i < j → j < k → ∃ t' r, tr[j]? = some (.report t' r) :=
+                fun j hij hjk => by
+                  obtain ⟨t', r, hj⟩ := hrep j hij hjk
+                  exact ⟨t', r, by rwa [getElem?_append_lt (by omega)] at hj⟩
+              exact ((hIcmp.2 i ti ie' hi hi1).2 hsoft k hik hrep').2 tk hk
+      · intro i ti ic hit
+        have member := List.mem_of_getElem? hit
+        cases kind <;> simp [suf, PreEstRxKind.suffix] at member
+      · intro i ti limit hit
+        have member := List.mem_of_getElem? hit
+        cases kind <;> simp [suf, PreEstRxKind.suffix] at member
     -- IpFieldsOk
     · exact htriv_suf hIpFields (fun _ => trivial) (fun _ => trivial)
     -- LossRecoveryOk
-    · refine ⟨fun i ti y hi _ hep => ?_, fun i j s n x0 m0 ep hij hi hj hss hep hout => ?_,
+    · refine ⟨fun i ti y hi _ hep => ?_, ?_,
         fun i x0 m0 hi hrep _ => ?_, fun i x0 m0 hi hrep k tk cv hrek hk hcub hmid pc hpc => ?_,
         fun i j s n x0 m0 hi hrep i' hii' hi'j hi' hss x' m' hj hout hmid => ?_,
         fun i ti y hi _ => ?_, fun i s n ep r hi hss hep hmin => ?_⟩
@@ -709,31 +704,14 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
         obtain ⟨k, tk, cv, hik, hkre, hk, hle⟩ := hNoLoss1 i ti y hi hep
         have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
         exact ⟨k, tk, cv, hik, by rwa [hre_eq i hilt], by rwa [getElem?_append_lt hklt], hle⟩
-      · rcases hrx_idx j x0 m0 hj with hjlt | ⟨rfl, rfl, rfl⟩
-        · have hilt : i < tr.length := by omega
-          rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
-          rw [take_append_le tr suf (by omega)] at hss hep
-          rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)] at hout
-          rw [List.length_append]
-          rw [range_filter_append_false (fun k hk1 _ => by
-            have : (tr ++ suf)[k]? = suf[k - tr.length]? := List.getElem?_append_right hk1
-            dsimp only [suf] at this ⊢; rw [this]
-            cases hs : suf[k - tr.length]? with
-            | none => simp
-            | some e =>
-              cases e with
-              | sent z0 n0 => exact absurd (List.mem_of_getElem? hs) (hmisc.1 z0 n0)
-              | _ => simp)]
-          refine le_trans (le_of_eq (congrArg List.length ?_))
-            (hLossRec.2.1 i j s n x0 m0 ep hij hi hj hss hep hout)
-          apply List.filter_congr
-          intro k hk
-          have hklt : k < tr.length := List.mem_range.mp hk
-          rw [getElem?_append_lt hklt, take_append_le tr suf (by omega)]
-        · rcases hout with ⟨y, _, hout_y, hlt_y⟩
-          rw [htk_tr] at hout_y
-          rw [htk_tr1] at hlt_y
-          rw [hno_adv y hout_y] at hlt_y; cases hlt_y
+      · have received := recoveryRoundOk_snoc_nonSend (e := Entry.received x m)
+          hLossRec.2.1 (fun _ _ h => nomatch h)
+        cases kind with
+        | stayLive | toListen => exact received
+        | resetClose =>
+          simpa [PreEstRxKind.suffix, List.append_assoc] using
+            recoveryRoundOk_snoc_nonSend (e := Entry.report x.t (resetReport a (proj tr)))
+              received (fun _ _ h => nomatch h)
       · rcases hrx_idx i x0 m0 hi with hilt | ⟨rfl, rfl, rfl⟩
         · rw [getElem?_append_lt hilt] at hi
           rw [take_append_le tr suf (by omega)] at hrep
@@ -978,6 +956,12 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
           · have hji := lt_of_inResponse hir
             exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, trc, by rwa [inResponse_append_le tr suf (by omega)],
               by rwa [getElem?_append_lt (by omega)]⟩)))
+        | refused =>
+          obtain ⟨j, x, m, hir, hj, hact, hph⟩ := hrs
+          have hji := lt_of_inResponse hir
+          exact ⟨j, x, m, by rwa [inResponse_append_le tr suf (by omega)],
+            by rwa [getElem?_append_lt (by omega)], hact,
+            by rwa [take_append_le tr suf (by omega)]⟩
         | closing =>
           obtain ⟨j, tu, hir, hj, hph, hq⟩ := hrs
           have hji := lt_of_inResponse hir
@@ -1023,8 +1007,31 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
           simp only [suf, PreEstRxKind.suffix, List.getElem?_cons_succ, List.getElem?_cons_zero,
             Option.some.injEq, Entry.report.injEq] at hi
           obtain ⟨rfl, rfl⟩ := hi
-          exact Or.inl ⟨tr.length, x, m, inResponse_next tr' tr.length,
-            by simp [tr', suf, PreEstRxKind.suffix, List.getElem?_append_right], hact_kind.1 rfl⟩
+          by_cases hph : phase a (proj tr) = .synReceived
+          · simp only [resetReport, hph, ↓reduceIte]
+            exact ⟨tr.length, x, m, inResponse_next _ tr.length,
+              by simp [tr', suf, PreEstRxKind.suffix, List.getElem?_append_right], hact_kind.1 rfl,
+              by simp only [tr', List.take_left]; exact hph⟩
+          · simp only [resetReport, hph, ↓reduceIte]
+            exact Or.inl ⟨tr.length, x, m, inResponse_next _ tr.length,
+              by simp [tr', suf, PreEstRxKind.suffix, List.getElem?_append_right], hact_kind.1 rfl⟩
+    · have receivedOffer : TimestampOfferOk a (tr ++ [.received x m]) reopened :=
+        timestampOfferOk_snoc (fun _ _ h => nomatch h)
+          (fun _ _ _ h => by rw [hntw] at h; cases h) hTsOffer
+      have receivedThrottle : ChallengeThrottleOk (cfgOf secret) cfg a (tr ++ [.received x m]) :=
+        hThrottle.snoc (fun _ _ found => by cases found; exact hchallenge)
+      have receivedIsn := hIsn.snoc_nonSend (e := Entry.received x m) (fun _ _ h => nomatch h)
+      cases kind with
+      | stayLive | toListen => exact ⟨receivedOffer, receivedThrottle, receivedIsn⟩
+      | resetClose =>
+        simp only [PreEstRxKind.suffix]
+        rw [show tr ++ [.received x m, .report x.t (resetReport a (proj tr))] =
+          (tr ++ [.received x m]) ++ [.report x.t (resetReport a (proj tr))] by
+            rw [List.append_assoc]; rfl]
+        exact ⟨timestampOfferOk_snoc (fun _ _ h => nomatch h)
+            (fun _ _ h => nomatch h) receivedOffer,
+          receivedThrottle.snoc_nonReceive (fun _ _ h => nomatch h),
+          receivedIsn.snoc_nonSend (fun _ _ h => nomatch h)⟩
   -- NoPendingEndpointObligations
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     -- 1. reset recv
@@ -1103,14 +1110,15 @@ private theorem endpointTraceUntimed_and_noPending_preEst_rx
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, tk, cv, pc, hik, by rwa [hre_eq i hilt], by rwa [getElem?_append_lt hklt], hpc, h1, h2, h3, h4⟩
     -- 10. RTT per RTT
-    · intro i j s n x0 m0 hij hi hj hss honce hout
+    · intro i j s n x0 m0 hij hi hj hss honce hout hsampling
       rcases hrx_idx j x0 m0 hj with hjlt | ⟨rfl, rfl, rfl⟩
       · have hilt : i < tr.length := by omega
         rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
         rw [take_append_le tr suf (by omega)] at hss
         rw [take_append_le tr suf (by omega)] at honce
         rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)] at hout
-        obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x0 m0 hij hi hj hss honce hout
+        have hsamp := (rttSamplingPossible_append a tr suf i j hjlt).mp hsampling
+        obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x0 m0 hij hi hj hss honce hout hsamp
         have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
         exact ⟨k, hik, by rwa [hre_eq j hjlt], tk, r, by rwa [getElem?_append_lt hklt]⟩
       · rcases hout with ⟨y, _, hout_y, hlt_y⟩
@@ -1146,8 +1154,10 @@ theorem endpointTraceUntimed_preEst_rx_stayLive
     (tr : List (Entry M)) (reopened : Bool) (x : Rx) (m : RecvMore)
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x)
     (ht : ∀ e ∈ tr, e.time ≤ x.t)
     (hnest : established a (proj tr) = false)
+    (hntw : timeWait a (proj tr) = false)
     (hnest' : established a (proj tr ++ [.received x]) = false)
     (hphase_ns : phase a (proj tr) ≠ .start)
     (hnab : tr.any Entry.abortCall = false)
@@ -1161,7 +1171,7 @@ theorem endpointTraceUntimed_preEst_rx_stayLive
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened ∧
     NoPendingEndpointObligations cfg a (tr ++ [.received x m]) reopened :=
   endpointTraceUntimed_and_noPending_preEst_rx cfgOf secret net tolPpm cfg a tr reopened x m .stayLive
-    htr hno ht hnest hnest' hphase_ns hnab huna hno_adv hloc hrr
+    htr hno hchallenge ht hnest hntw hnest' hphase_ns hnab huna hno_adv hloc hrr
     ⟨(fun h => by cases h), fun _ => hnrst⟩ hvalid'
 
 theorem endpointTraceUntimed_preEst_rx_resetClose
@@ -1170,8 +1180,10 @@ theorem endpointTraceUntimed_preEst_rx_resetClose
     (tr : List (Entry M)) (reopened : Bool) (x : Rx) (m : RecvMore)
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x)
     (ht : ∀ e ∈ tr, e.time ≤ x.t)
     (hnest : established a (proj tr) = false)
+    (hntw : timeWait a (proj tr) = false)
     (hnest' : established a (proj tr ++ [.received x]) = false)
     (hphase_ns : phase a (proj tr) ≠ .start)
     (hnab : tr.any Entry.abortCall = false)
@@ -1182,7 +1194,7 @@ theorem endpointTraceUntimed_preEst_rx_resetClose
     (hrr : x.arrival.returnRoute = none)
     (hact : x.d.action = .reset)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr ++ [.received x])) :
-    let tr' : List (Entry M) := tr ++ [.received x m, .report x.t .aborted]
+    let tr' : List (Entry M) := tr ++ [.received x m, .report x.t (resetReport a (proj tr))]
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened ∧
     NoPendingEndpointObligations cfg a tr' reopened ∧
     ended (proj tr') = true ∧
@@ -1191,15 +1203,15 @@ theorem endpointTraceUntimed_preEst_rx_resetClose
     RetransmittedOnExpiry a tr' ∧
     ActiveOpenSentOk net a tr' := by
   have hpair := endpointTraceUntimed_and_noPending_preEst_rx cfgOf secret net tolPpm cfg a tr reopened x m .resetClose
-    htr hno ht hnest hnest' hphase_ns hnab huna hno_adv hloc hrr
+    htr hno hchallenge ht hnest hntw hnest' hphase_ns hnab huna hno_adv hloc hrr
     ⟨fun _ => hact, fun h => absurd rfl h⟩ hvalid'
-  have hproj : proj (tr ++ [.received x m, .report x.t .aborted]) = proj tr ++ [.received x] :=
-    preEstRxKind_proj tr x m .resetClose
-  have hend : ended (proj (tr ++ [.received x m, .report x.t .aborted])) = true := by
+  have hproj : proj (tr ++ [.received x m, .report x.t (resetReport a (proj tr))]) = proj tr ++ [.received x] :=
+    preEstRxKind_proj tr x m (resetReport a (proj tr)) .resetClose
+  have hend : ended (proj (tr ++ [.received x m, .report x.t (resetReport a (proj tr))])) = true := by
     rw [hproj, ended_snoc_rx]; simp [hact]
-  have howed : owedReplies a (proj (tr ++ [.received x m, .report x.t .aborted])) = [] := by
+  have howed : owedReplies a (proj (tr ++ [.received x m, .report x.t (resetReport a (proj tr))])) = [] := by
     rw [hproj, owedReplies_snoc_rx]; simp [owedStep, hact]
-  have hpab : pendingAbort a (proj (tr ++ [.received x m, .report x.t .aborted])) = false := by
+  have hpab : pendingAbort a (proj (tr ++ [.received x m, .report x.t (resetReport a (proj tr))])) = false := by
     rw [hproj, pendingAbort_snoc_rx]
   exact ⟨hpair.1, hpair.2, hend, howed, hpab,
     fun _ _ _ _ _ => Or.inr (Or.inr hend),
@@ -1211,8 +1223,10 @@ theorem endpointTraceUntimed_preEst_rx_toListen
     (tr : List (Entry M)) (reopened : Bool) (x : Rx) (m : RecvMore)
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x)
     (ht : ∀ e ∈ tr, e.time ≤ x.t)
     (hnest : established a (proj tr) = false)
+    (hntw : timeWait a (proj tr) = false)
     (hnest' : established a (proj tr ++ [.received x]) = false)
     (hphase_ns : phase a (proj tr) ≠ .start)
     (hnab : tr.any Entry.abortCall = false)
@@ -1232,10 +1246,10 @@ theorem endpointTraceUntimed_preEst_rx_toListen
     RetransmittedOnExpiry a tr' ∧
     ActiveOpenSentOk net a tr' := by
   have hpair := endpointTraceUntimed_and_noPending_preEst_rx cfgOf secret net tolPpm cfg a tr reopened x m .toListen
-    htr hno ht hnest hnest' hphase_ns hnab huna hno_adv hloc hrr
+    htr hno hchallenge ht hnest hntw hnest' hphase_ns hnab huna hno_adv hloc hrr
     ⟨(fun h => by cases h), fun _ => by rw [hact]; intro h; cases h⟩ hvalid'
   have hproj : proj (tr ++ [.received x m]) = proj tr ++ [.received x] :=
-    preEstRxKind_proj tr x m .toListen
+    preEstRxKind_proj tr x m .aborted .toListen
   have hend : ended (proj (tr ++ [.received x m])) = true := by
     rw [hproj, ended_snoc_rx]; simp [hact]
   have howed : owedReplies a (proj (tr ++ [.received x m])) = [] := by
@@ -1250,7 +1264,7 @@ theorem endpointTraceUntimed_preEst_rx_toListen
 
 theorem proj_snoc_rx {M : Type} (tr : List (Entry M)) (x : Rx) (m : RecvMore) :
     proj (tr ++ [.received x m]) = proj tr ++ [.received x] :=
-  preEstRxKind_proj tr x m .stayLive
+  preEstRxKind_proj tr x m .aborted .stayLive
 
 theorem rtoAfter_snoc_rx_not_est {M : Type} (p : RtoProfile) (a : Agreed)
     (tr : List (Entry M)) (x : Rx) (m : RecvMore)

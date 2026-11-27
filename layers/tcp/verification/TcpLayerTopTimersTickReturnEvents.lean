@@ -46,7 +46,7 @@ theorem rowPendingReports_r1 {A B : conn.Conn Bf Rn} (hB : B.reports = r1Reports
     TcpLayerTopTimersTickReturnRows.r1Reports_urgent,
     TcpLayerTopTimersTickReturnRows.r1Reports_urgent_remaining,
     TcpLayerTopTimersTickReturnRows.r1Reports_icmp, TcpLayerTopTimersTickReturnRows.r1Reports_r1]
-  cases A.reports.r1 <;> cases r1Fresh A <;> simp <;> tauto
+  cases A.reports.close <;> cases A.reports.r1 <;> cases r1Fresh A <;> simp <;> tauto
 
 /-- The pending flag still says whether reports are pending after the R1 marks. -/
 theorem pending_r1 {A B : conn.Conn Bf Rn} (hB : B.reports = r1Reports A)

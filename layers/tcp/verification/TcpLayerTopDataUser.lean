@@ -67,19 +67,19 @@ theorem set_ack_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (at_ : U64) :
     ∃ c', conn.Conn.set_ack bR bM eR eM c at_ = ok c' ∧
-      c' = { c with timers := c'.timers } ∧
-      c'.timers.retransmit = c.timers.retransmit ∧
-      c'.timers.ack = at_ ∧
-      c'.timers.time_wait = c.timers.time_wait ∧
-      c'.timers.persist = c.timers.persist ∧
-      c'.timers.idle = c.timers.idle ∧
-      c'.timers.wake.val =
-        min c.timers.retransmit.val
-          (min at_.val (min c.timers.time_wait.val (min c.timers.persist.val c.timers.idle.val))) := by
+      c' = { c with incarnation.timers := c'.incarnation.timers } ∧
+      c'.incarnation.timers.retransmit = c.incarnation.timers.retransmit ∧
+      c'.incarnation.timers.ack = at_ ∧
+      c'.incarnation.timers.time_wait = c.incarnation.timers.time_wait ∧
+      c'.incarnation.timers.persist = c.incarnation.timers.persist ∧
+      c'.incarnation.timers.idle = c.incarnation.timers.idle ∧
+      c'.incarnation.timers.wake.val =
+        min c.incarnation.timers.retransmit.val
+          (min at_.val (min c.incarnation.timers.time_wait.val (min c.incarnation.timers.persist.val c.incarnation.timers.idle.val))) := by
   unfold conn.Conn.set_ack
-  obtain ⟨t', ht', ht'eq, ht'w⟩ := timers_settle_spec { c.timers with ack := at_ }
+  obtain ⟨t', ht', ht'eq, ht'w⟩ := timers_settle_spec { c.incarnation.timers with ack := at_ }
   rw [ht', bind_ok]
-  refine ⟨{ c with timers := t' }, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ht'w⟩
+  refine ⟨{ c with incarnation.timers := t' }, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ht'w⟩
   · rw [ht'eq]
   · rw [ht'eq]
   · rw [ht'eq]
@@ -93,9 +93,9 @@ theorem refresh_cold_mask_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) :
     ∃ c', conn.Conn.refresh_cold_mask bR bM eR eM c = ok c' ∧
-      c' = { c with cold_mask := c'.cold_mask } ∧
-      (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
-        (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+      c' = { c with incarnation.cold_mask := c'.incarnation.cold_mask } ∧
+      (c'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+        (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
   obtain ⟨i2, _, hev, hdef, _⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_eval bR bM eR eM c
   exact ⟨_, hev, rfl, hdef⟩
 
@@ -104,18 +104,18 @@ theorem receive_window_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) :
     ∃ w : U64, conn.Conn.receive_window bR bM eR eM c = ok w ∧
-      w.val = c.recv.edge.val - c.recv.next.val := by
+      w.val = c.incarnation.recv.edge.val - c.incarnation.recv.next.val := by
   unfold conn.Conn.receive_window
-  exact ok_of_spec (sub0_spec c.recv.edge c.recv.next)
+  exact ok_of_spec (sub0_spec c.incarnation.recv.edge c.incarnation.recv.next)
 
 theorem conn_room_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) (hwf : RingWf lw c.recv.buffer) :
+    (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) (hwf : RingWf lw c.recv_buffer) :
     ∃ rm : U64, conn.Conn.room bR bM eR eM c = ok rm ∧
-      rm.val = (lw.view c.recv.buffer.storage).length - c.recv.buffer.len.val := by
+      rm.val = (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
   unfold conn.Conn.room
-  obtain ⟨r, hr, hrv⟩ := ring_room_spec lw c.recv.buffer hwf
+  obtain ⟨r, hr, hrv⟩ := ring_room_spec lw c.recv_buffer hwf
   rw [hr, bind_ok]
   exact ⟨UScalar.cast .U64 r, rfl, by rw [cast_usize_u64, hrv]⟩
 
@@ -124,11 +124,11 @@ theorem update_step_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) :
     ∃ step : U64, conn.Conn.update_step bR bM eR eM c = ok step ∧
-      step.val = min ((lw.view c.recv.buffer.storage).length / 2) c.agreed.send_mss.val := by
+      step.val = min ((lw.view c.recv_buffer.storage).length ⌈/⌉ 2) c.incarnation.agreed.send_mss.val := by
   unfold conn.Conn.update_step ring.Ring.capacity
-  obtain ⟨half, hhalf, hhalfv⟩ := UScalar.div_spec (x := Slice.len (lw.view c.recv.buffer.storage))
-    (y := 2#usize) (by decide)
-  obtain ⟨st, hst, hstv⟩ := min64_spec (UScalar.cast .U64 half) c.agreed.send_mss
+  obtain ⟨half, hhalf, hhalfv⟩ := ok_of_spec
+    (core.num.Usize.div_ceil.spec (Slice.len (lw.view c.recv_buffer.storage)) 2#usize (by decide))
+  obtain ⟨st, hst, hstv⟩ := min64_spec (UScalar.cast .U64 half) c.incarnation.agreed.send_mss
   simp only [lw.as_ref, hhalf, lift, hst, bind_ok]
   refine ⟨st, rfl, ?_⟩
   rw [hstv, cast_usize_u64, hhalfv, Slice.len_val]
@@ -141,29 +141,29 @@ theorem user_receive_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) :
     ∃ r : user.Receive, user.Conn.receive bR bM eR eM c = ok r ∧
-      (c.state = .Closed → r = .DoesNotExist) ∧
-      (c.state ≠ .Closed → 0 < c.recv.buffer.len.val → r = .Ready) ∧
-      (c.state ≠ .Closed → c.recv.buffer.len.val = 0 →
-        (c.recv.fin = true ∨ c.state = .Closing ∨ c.state = .LastAck ∨ c.state = .TimeWait) →
+      (c.incarnation.state = .Closed → r = .DoesNotExist) ∧
+      (c.incarnation.state ≠ .Closed → 0 < c.recv_buffer.len.val → r = .Ready) ∧
+      (c.incarnation.state ≠ .Closed → c.recv_buffer.len.val = 0 →
+        (c.incarnation.recv.fin = true ∨ c.incarnation.state = .Closing ∨ c.incarnation.state = .LastAck ∨ c.incarnation.state = .TimeWait) →
         r = .Closing) ∧
-      (c.state ≠ .Closed → c.recv.buffer.len.val = 0 → c.recv.fin = false →
-        c.state ≠ .Closing → c.state ≠ .LastAck → c.state ≠ .TimeWait → r = .Ready) := by
+      (c.incarnation.state ≠ .Closed → c.recv_buffer.len.val = 0 → c.incarnation.recv.fin = false →
+        c.incarnation.state ≠ .Closing → c.incarnation.state ≠ .LastAck → c.incarnation.state ≠ .TimeWait → r = .Ready) := by
   unfold user.Conn.receive
-  cases hst : c.state with
+  cases hst : c.incarnation.state with
   | Closed =>
     simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
     exact ⟨.DoesNotExist, rfl, fun _ => rfl, fun h _ => absurd rfl h,
       fun h _ _ => absurd rfl h, fun h _ _ _ _ _ => absurd rfl h⟩
   | Listen | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait =>
     simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-    by_cases hpos : c.recv.buffer.len > 0#usize
-    · have hp : 0 < c.recv.buffer.len.val := hpos
+    by_cases hpos : c.recv_buffer.len > 0#usize
+    · have hp : 0 < c.recv_buffer.len.val := hpos
       simp only [hpos, ↓reduceIte]
       exact ⟨.Ready, rfl, (fun h => by cases h), fun _ _ => rfl, (fun _ h0 _ => by omega), fun _ _ _ _ _ _ => rfl⟩
-    · have h0 : c.recv.buffer.len.val = 0 := by
-        have : ¬ (0#usize).val < c.recv.buffer.len.val := hpos; simp at this; omega
+    · have h0 : c.recv_buffer.len.val = 0 := by
+        have : ¬ (0#usize).val < c.recv_buffer.len.val := hpos; simp at this; omega
       simp only [hpos, ↓reduceIte]
-      cases hfin : c.recv.fin
+      cases hfin : c.incarnation.recv.fin
       · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
         exact ⟨.Ready, rfl, (fun h => by cases h), fun _ _ => rfl,
           (fun _ _ hor => by
@@ -178,14 +178,14 @@ theorem user_receive_spec {B E : Type}
           fun _ _ _ => rfl, (fun _ _ hf _ _ _ => by cases hf)⟩
   | Closing | LastAck | TimeWait =>
     simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-    by_cases hpos : c.recv.buffer.len > 0#usize
-    · have hp : 0 < c.recv.buffer.len.val := hpos
+    by_cases hpos : c.recv_buffer.len > 0#usize
+    · have hp : 0 < c.recv_buffer.len.val := hpos
       simp only [hpos, ↓reduceIte]
       exact ⟨.Ready, rfl, (fun h => by cases h), fun _ _ => rfl, (fun _ h0 _ => by omega), fun _ _ _ _ _ _ => rfl⟩
-    · have h0 : c.recv.buffer.len.val = 0 := by
-        have : ¬ (0#usize).val < c.recv.buffer.len.val := hpos; simp at this; omega
+    · have h0 : c.recv_buffer.len.val = 0 := by
+        have : ¬ (0#usize).val < c.recv_buffer.len.val := hpos; simp at this; omega
       simp only [hpos, ↓reduceIte]
-      cases hfin : c.recv.fin
+      cases hfin : c.incarnation.recv.fin
       · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
         exact ⟨.Closing, rfl, (fun h => by cases h), (fun _ hp => by omega),
           fun _ _ _ => rfl, (fun _ _ _ h1 h2 h3 => by first | exact absurd rfl h1 | exact absurd rfl h2 | exact absurd rfl h3)⟩
@@ -196,113 +196,113 @@ theorem user_receive_spec {B E : Type}
 theorem user_consume_cold_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) (hcap : c.recv.buffer.len.val ≤ Usize.max / 2) :
+    (c : conn.Conn B E) (hcap : c.recv_buffer.len.val ≤ Usize.max / 2) :
     ∃ c', user.Conn.consume_cold bR bM eR eM c = ok c' ∧
-      c' = { c with recv_cold := c'.recv_cold, cold_mask := c'.cold_mask } ∧
-      (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
-        (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-      c'.recv_cold.consumed.val =
-        c.recv.next.val - (c.recv.buffer.len.val + if c.recv.fin then 1 else 0) ∧
-      c'.recv_cold.early_last = c.recv_cold.early_last ∧
-      c'.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at ∧
-      c'.recv_cold.urgent_signaled =
-        (if c.recv.urgent.val ≤ c'.recv_cold.consumed.val then false else c.recv_cold.urgent_signaled) := by
+      c' = { c with incarnation.recv_cold := c'.incarnation.recv_cold, incarnation.cold_mask := c'.incarnation.cold_mask } ∧
+      (c'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+        (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      c'.incarnation.recv_cold.consumed.val =
+        c.incarnation.recv.next.val - (c.recv_buffer.len.val + if c.incarnation.recv.fin then 1 else 0) ∧
+      c'.incarnation.recv_cold.early_last = c.incarnation.recv_cold.early_last ∧
+      c'.incarnation.recv_cold.ts_recent_at = c.incarnation.recv_cold.ts_recent_at ∧
+      c'.incarnation.recv_cold.urgent_signaled =
+        (if c.incarnation.recv.urgent.val ≤ c'.incarnation.recv_cold.consumed.val then false else c.incarnation.recv_cold.urgent_signaled) := by
   unfold user.Conn.consume_cold
   simp only [lift, bind_ok]
-  have hb_len : (UScalar.cast .U64 c.recv.buffer.len).val = c.recv.buffer.len.val := cast_usize_u64 _
-  have hb_fin : (UScalar.cast_fromBool .U64 c.recv.fin).val = if c.recv.fin then 1 else 0 := by
-    cases c.recv.fin <;> rfl
+  have hb_len : (UScalar.cast .U64 c.recv_buffer.len).val = c.recv_buffer.len.val := cast_usize_u64 _
+  have hb_fin : (UScalar.cast_fromBool .U64 c.incarnation.recv.fin).val = if c.incarnation.recv.fin then 1 else 0 := by
+    cases c.incarnation.recv.fin <;> rfl
   have h64 : UScalar.max .U64 = 2 ^ 64 - 1 := by
     simp only [u64_max_eq, U64.max_def, U64.numBits, UScalarTy.numBits]
   have husize_le : Usize.max ≤ 2 ^ 64 - 1 := by
     have h := usize_max_le_u64_max
     simp only [U64.max_def, U64.numBits, UScalarTy.numBits] at h; exact h
   obtain ⟨held, hheld, hheldv⟩ := ok_of_spec
-    (UScalar.add_spec (x := UScalar.cast .U64 c.recv.buffer.len)
-      (y := UScalar.cast_fromBool .U64 c.recv.fin)
+    (UScalar.add_spec (x := UScalar.cast .U64 c.recv_buffer.len)
+      (y := UScalar.cast_fromBool .U64 c.incarnation.recv.fin)
       (by
         rw [h64, hb_len, hb_fin]
-        cases h : c.recv.fin <;> simp only [h, Bool.false_eq_true, ↓reduceIte] <;> omega))
-  obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (sub0_spec c.recv.next held)
+        cases h : c.incarnation.recv.fin <;> simp only [h, Bool.false_eq_true, ↓reduceIte] <;> omega))
+  obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (sub0_spec c.incarnation.recv.next held)
   rw [hheld, bind_ok, hi2, bind_ok]
-  have hi2_eq : i2.val = c.recv.next.val - (c.recv.buffer.len.val + if c.recv.fin then 1 else 0) := by
+  have hi2_eq : i2.val = c.incarnation.recv.next.val - (c.recv_buffer.len.val + if c.incarnation.recv.fin then 1 else 0) := by
     rw [hi2v, hheldv, hb_len, hb_fin]
-  by_cases hge : i2 >= c.recv.urgent
-  · have hgev : c.recv.urgent.val ≤ i2.val := hge
+  by_cases hge : i2 >= c.incarnation.recv.urgent
+  · have hgev : c.incarnation.recv.urgent.val ≤ i2.val := hge
     simp only [hge, ↓reduceIte]
     obtain ⟨c', hc', hc'eq, hdef⟩ := refresh_cold_mask_spec bR bM eR eM
-      { c with recv_cold := { c.recv_cold with consumed := i2, urgent_signaled := false } }
+      { c with incarnation.recv_cold := { c.incarnation.recv_cold with consumed := i2, urgent_signaled := false } }
     refine ⟨c', hc', ?_, hdef, ?_, ?_, ?_, ?_⟩
     · rw [hc'eq]
     · rw [hc'eq]; exact hi2_eq
     · rw [hc'eq]
     · rw [hc'eq]
     · rw [hc'eq]; simp [hgev]
-  · have hlt : ¬ c.recv.urgent.val ≤ i2.val := hge
+  · have hlt : ¬ c.incarnation.recv.urgent.val ≤ i2.val := hge
     simp only [hge, ↓reduceIte]
-    refine ⟨{ c with recv_cold := { c.recv_cold with consumed := i2 } }, rfl, rfl, rfl, hi2_eq, rfl, rfl, ?_⟩
+    refine ⟨{ c with incarnation.recv_cold := { c.incarnation.recv_cold with consumed := i2 } }, rfl, rfl, rfl, hi2_eq, rfl, rfl, ?_⟩
     simp [hlt]
 
 theorem user_consume_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) (count : Usize)
-    (hwf : RingWf lw c.recv.buffer)
-    (hw : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
-    (hsh : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 →
-      c.agreed.receive_shift.val ≤ 14) :
+    (hwf : RingWf lw c.recv_buffer)
+    (hw : c.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤ 1073741824)
+    (hsh : c.incarnation.state = .Established ∨ c.incarnation.state = .FinWait1 ∨ c.incarnation.state = .FinWait2 →
+      c.incarnation.agreed.receive_shift.val ≤ 14) :
     ∃ c', user.Conn.consume bR bM eR eM c count = ok c' ∧
       c' = { c with
-        recv := { c.recv with buffer := c'.recv.buffer }
-        recv_cold := c'.recv_cold
-        cold_mask := c'.cold_mask
+        recv_buffer := c'.recv_buffer
+        incarnation.recv_cold := c'.incarnation.recv_cold
+        incarnation.cold_mask := c'.incarnation.cold_mask
         owes := c'.owes
-        ack_owed := c'.ack_owed } ∧
-      RingWf lw c'.recv.buffer ∧
-      c'.recv.buffer.storage = c.recv.buffer.storage ∧
-      c'.recv.buffer.len.val = c.recv.buffer.len.val - min count.val c.recv.buffer.len.val ∧
-      ringBytes lw c'.recv.buffer =
-        (ringBytes lw c.recv.buffer).drop (min count.val c.recv.buffer.len.val) ∧
-      (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
-        (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+        incarnation.ack_owed := c'.incarnation.ack_owed } ∧
+      RingWf lw c'.recv_buffer ∧
+      c'.recv_buffer.storage = c.recv_buffer.storage ∧
+      c'.recv_buffer.len.val = c.recv_buffer.len.val - min count.val c.recv_buffer.len.val ∧
+      ringBytes lw c'.recv_buffer =
+        (ringBytes lw c.recv_buffer).drop (min count.val c.recv_buffer.len.val) ∧
+      (c'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+        (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       (c.owes = true → c'.owes = true) ∧
-      (c.ack_owed = true → c'.ack_owed = true) ∧
-      (c.ack_owed = false → c'.ack_owed = true →
-        c.recv.edge.val - c.recv.next.val <
-          (min (((lw.view c.recv.buffer.storage).length - c'.recv.buffer.len.val) >>>
-            c.agreed.receive_shift.val) 65535) <<< c.agreed.receive_shift.val) := by
+      (c.incarnation.ack_owed = true → c'.incarnation.ack_owed = true) ∧
+      (c.incarnation.ack_owed = false → c'.incarnation.ack_owed = true →
+        c.incarnation.recv.edge.val - c.incarnation.recv.next.val <
+          (min (((lw.view c.recv_buffer.storage).length - c'.recv_buffer.len.val) >>>
+            c.incarnation.agreed.receive_shift.val) 65535) <<< c.incarnation.agreed.receive_shift.val) := by
   unfold user.Conn.consume
   have hbuf_step : ∃ r,
-      (if (count >= c.recv.buffer.len) && (c.recv.early.len = 0#usize) then
-        ring.Ring.clear bR bM c.recv.buffer
-       else ring.Ring.consume bR bM c.recv.buffer count) = ok r ∧
+      (if (count >= c.recv_buffer.len) && (c.early.len = 0#usize) then
+        ring.Ring.clear bR bM c.recv_buffer
+       else ring.Ring.consume bR bM c.recv_buffer count) = ok r ∧
       RingWf lw r ∧
-      r.storage = c.recv.buffer.storage ∧
-      r.len.val = c.recv.buffer.len.val - min count.val c.recv.buffer.len.val ∧
-      ringBytes lw r = (ringBytes lw c.recv.buffer).drop (min count.val c.recv.buffer.len.val) := by
-    by_cases hclr : ((count >= c.recv.buffer.len) && (c.recv.early.len = 0#usize)) = true
+      r.storage = c.recv_buffer.storage ∧
+      r.len.val = c.recv_buffer.len.val - min count.val c.recv_buffer.len.val ∧
+      ringBytes lw r = (ringBytes lw c.recv_buffer).drop (min count.val c.recv_buffer.len.val) := by
+    by_cases hclr : ((count >= c.recv_buffer.len) && (c.early.len = 0#usize)) = true
     · simp only [hclr, ↓reduceIte]
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hclr
-      have hge : c.recv.buffer.len.val ≤ count.val := hclr.1
-      obtain ⟨r, hr, hst, -, hlen0, hwf', hrb⟩ := ring_clear_spec lw c.recv.buffer hwf
+      have hge : c.recv_buffer.len.val ≤ count.val := hclr.1
+      obtain ⟨r, hr, hst, -, hlen0, hwf', hrb⟩ := ring_clear_spec lw c.recv_buffer hwf
       refine ⟨r, hr, hwf', hst, by rw [hlen0]; have h0 : (0#usize).val = 0 := rfl; omega, ?_⟩
       rw [hrb]
-      by_cases hcap0 : (lw.view c.recv.buffer.storage).length = 0
-      · simp [ringBytes, ringSlice, show (lw.view c.recv.buffer.storage).val.length = 0 from hcap0]
-      · have hpos : 0 < (lw.view c.recv.buffer.storage).val.length := Nat.pos_of_ne_zero hcap0
+      by_cases hcap0 : (lw.view c.recv_buffer.storage).length = 0
+      · simp [ringBytes, ringSlice, show (lw.view c.recv_buffer.storage).val.length = 0 from hcap0]
+      · have hpos : 0 < (lw.view c.recv_buffer.storage).val.length := Nat.pos_of_ne_zero hcap0
         rw [List.drop_eq_nil_of_le (by rw [ringBytes, ringSlice_length _ _ _ hpos]; omega)]
     · simp only [hclr, Bool.false_eq_true, ↓reduceIte]
-      obtain ⟨r, hr, hst, hwf', hlen', -, hrb⟩ := ring_consume_spec lw c.recv.buffer count hwf
+      obtain ⟨r, hr, hst, hwf', hlen', -, hrb⟩ := ring_consume_spec lw c.recv_buffer count hwf
       exact ⟨r, hr, hwf', hst, hlen', hrb⟩
   obtain ⟨r, hr, hwf_r, hst_r, hlen_r, hrb_r⟩ := hbuf_step
   rw [hr, bind_ok]
   simp only [lift, bind_ok]
-  set c0 : conn.Conn B E := { c with recv := { c.recv with buffer := r } }
+  set c0 : conn.Conn B E := { c with recv_buffer := r }
   have hc1_step : ∃ c1,
-      (if (c.cold_mask &&& conn.COLD_RX) != 0#u8 then user.Conn.consume_cold bR bM eR eM c0 else ok c0) = ok c1 ∧
-      c1 = { c0 with recv_cold := c1.recv_cold, cold_mask := c1.cold_mask } ∧
-      (c1.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
-    by_cases hcold : ((c.cold_mask &&& conn.COLD_RX) != 0#u8) = true
+      (if (c.incarnation.cold_mask &&& conn.COLD_RX) != 0#u8 then user.Conn.consume_cold bR bM eR eM c0 else ok c0) = ok c1 ∧
+      c1 = { c0 with incarnation.recv_cold := c1.incarnation.recv_cold, incarnation.cold_mask := c1.incarnation.cold_mask } ∧
+      (c1.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+    by_cases hcold : ((c.incarnation.cold_mask &&& conn.COLD_RX) != 0#u8) = true
     · simp only [hcold, ↓reduceIte]
       obtain ⟨c1, hc1, hc1eq, hdef, -, -, -, -⟩ := user_consume_cold_spec bR bM eR eM c0
         (by show r.len.val ≤ Usize.max / 2; have := hwf_r.1; have := hwf_r.2.1; omega)
@@ -311,33 +311,34 @@ theorem user_consume_spec {B E : Type}
       exact ⟨c0, rfl, rfl, rfl⟩
   obtain ⟨c1, hc1, hc1eq, hdef1⟩ := hc1_step
   rw [hc1, bind_ok]
-  have hc1_recv : c1.recv = c0.recv := by rw [hc1eq]
-  have hc1_st : c1.state = c.state := by rw [hc1eq]
+  have hc1_recv : c1.incarnation.recv = c0.incarnation.recv := by rw [hc1eq]
+  have hc1_buffer : c1.recv_buffer = c0.recv_buffer := by rw [hc1eq]
+  have hc1_st : c1.incarnation.state = c.incarnation.state := by rw [hc1eq]
   have hc1_owes : c1.owes = c.owes := by rw [hc1eq]
-  have hc1_ack : c1.ack_owed = c.ack_owed := by rw [hc1eq]
+  have hc1_ack : c1.incarnation.ack_owed = c.incarnation.ack_owed := by rw [hc1eq]
   obtain ⟨off, hoff, hoffv⟩ := receive_window_spec bR bM eR eM c1
   rw [hoff, bind_ok]
-  have hcap_eq : ring.Ring.capacity bR bM c1.recv.buffer = ok (Slice.len (lw.view c1.recv.buffer.storage)) := by
+  have hcap_eq : ring.Ring.capacity bR bM c1.recv_buffer = ok (Slice.len (lw.view c1.recv_buffer.storage)) := by
     unfold ring.Ring.capacity; rw [lw.as_ref, bind_ok]
   rw [hcap_eq, bind_ok]
   have hstep {α β : Type} {m : Result α} {a : α} {f : α → Result β} (hm : m = ok a) :
       Std.bind m f = f a := by rw [hm, bind_ok]
-  rw [hstep (a := (c1.state, match c1.state with | .Established | .FinWait1 | .FinWait2 => true | _ => false))
-    (by cases c1.state <;> rfl)]
+  rw [hstep (a := (c1.incarnation.state, match c1.incarnation.state with | .Established | .FinWait1 | .FinWait2 => true | _ => false))
+    (by cases c1.incarnation.state <;> rfl)]
   simp only [uncurry_apply_pair]
-  by_cases hsync : (match c1.state with | .Established | .FinWait1 | .FinWait2 => true | _ => false) = true
+  by_cases hsync : (match c1.incarnation.state with | .Established | .FinWait1 | .FinWait2 => true | _ => false) = true
   swap
-  · have quiet : (match c1.state with | .Established | .FinWait1 | .FinWait2 => true | _ => false) = false := by
-      cases state : c1.state <;> simp [state] at hsync ⊢
+  · have quiet : (match c1.incarnation.state with | .Established | .FinWait1 | .FinWait2 => true | _ => false) = false := by
+      cases state : c1.incarnation.state <;> simp [state] at hsync ⊢
     simp only [quiet, Bool.false_eq_true, ↓reduceIte]
-    refine ⟨c1, rfl, by rw [hc1eq], by rw [hc1_recv]; exact hwf_r, by rw [hc1_recv]; exact hst_r,
-      by rw [hc1_recv]; exact hlen_r, by rw [hc1_recv]; exact hrb_r, hdef1,
+    refine ⟨c1, rfl, by rw [hc1eq], by rw [hc1_buffer]; exact hwf_r, by rw [hc1_buffer]; exact hst_r,
+      by rw [hc1_buffer]; exact hlen_r, by rw [hc1_buffer]; exact hrb_r, hdef1,
       fun h => by rw [hc1_owes]; exact h, fun h => by rw [hc1_ack]; exact h,
       fun h0 h1 => by rw [hc1_ack] at h1; rw [h0] at h1; cases h1⟩
   simp only [hsync, ↓reduceIte]
-  have hsh : c.agreed.receive_shift.val ≤ 14 := hsh (by
+  have hsh : c.incarnation.agreed.receive_shift.val ≤ 14 := hsh (by
     rw [← hc1_st]
-    cases state : c1.state <;> simp [state] at hsync ⊢)
+    cases state : c1.incarnation.state <;> simp [state] at hsync ⊢)
   have hoff_le : off.val ≤ 1073741824 := by rw [hoffv, hc1_recv]; exact hw
   have h64 : UScalar.max .U64 = 2 ^ 64 - 1 := by
     simp only [u64_max_eq, U64.max_def, U64.numBits, UScalarTy.numBits]
@@ -346,37 +347,38 @@ theorem user_consume_spec {B E : Type}
       have h2 : (2#u64).val = 2 := by decide
       rw [h64, h2]; omega))
   rw [hi2, bind_ok]
-  set cap64 := UScalar.cast .U64 (Slice.len (lw.view c1.recv.buffer.storage))
+  set cap64 := UScalar.cast .U64 (Slice.len (lw.view c1.recv_buffer.storage))
   by_cases hle : i2 <= cap64
   · simp only [hle, ↓reduceIte]
-    have hc1_sh : c1.agreed.receive_shift = c.agreed.receive_shift := by rw [hc1eq]
-    obtain ⟨rm, hrm, hrmv⟩ := conn_room_spec eR eM lw c1 (by rw [hc1_recv]; exact hwf_r)
-    have hsh64 : c1.agreed.receive_shift.val < 64 := by rw [hc1_sh]; omega
-    obtain ⟨i3, hi3, hi3v, -⟩ := ok_of_spec (U64.ShiftRight_spec rm c1.agreed.receive_shift hsh64)
+    have hc1_sh : c1.incarnation.agreed.receive_shift = c.incarnation.agreed.receive_shift := by rw [hc1eq]
+    obtain ⟨rm, hrm, hrmv⟩ := conn_room_spec eR eM lw c1 (by rw [hc1_buffer]; exact hwf_r)
+    have hsh64 : c1.incarnation.agreed.receive_shift.val < 64 := by rw [hc1_sh]; omega
+    obtain ⟨i3, hi3, hi3v, -⟩ := ok_of_spec (U64.ShiftRight_spec rm c1.incarnation.agreed.receive_shift hsh64)
     obtain ⟨i4, hi4, hi4v⟩ := min64_spec i3 65535#u64
     obtain ⟨sc, hsc, hscv, -⟩ := ok_of_spec
-      (UScalar.ShiftLeft_spec i4 c1.agreed.receive_shift (UScalar.size .U64)
+      (UScalar.ShiftLeft_spec i4 c1.incarnation.agreed.receive_shift (UScalar.size .U64)
         (by simp only [UScalarTy.numBits]; exact hsh64) rfl)
     have hsc_val : sc.val =
-        (min (((lw.view c.recv.buffer.storage).length - r.len.val) >>> c.agreed.receive_shift.val) 65535) <<<
-          c.agreed.receive_shift.val := by
+        (min (((lw.view c.recv_buffer.storage).length - r.len.val) >>> c.incarnation.agreed.receive_shift.val) 65535) <<<
+          c.incarnation.agreed.receive_shift.val := by
       have hsz64 : UScalar.size .U64 = 2 ^ 64 := by simp only [UScalar.size, UScalarTy.numBits]
       have hi4_le : i4.val ≤ 65535 := by rw [hi4v]; exact Nat.min_le_right _ _
-      have hpow_le : 2 ^ c1.agreed.receive_shift.val ≤ 2 ^ 14 :=
+      have hpow_le : 2 ^ c1.incarnation.agreed.receive_shift.val ≤ 2 ^ 14 :=
         Nat.pow_le_pow_right (by decide) (by rw [hc1_sh]; exact hsh)
-      have hlt64 : i4.val <<< c1.agreed.receive_shift.val < 2 ^ 64 := by
+      have hlt64 : i4.val <<< c1.incarnation.agreed.receive_shift.val < 2 ^ 64 := by
         rw [Nat.shiftLeft_eq]
-        calc i4.val * 2 ^ c1.agreed.receive_shift.val ≤ 65535 * 2 ^ 14 := Nat.mul_le_mul hi4_le hpow_le
+        calc i4.val * 2 ^ c1.incarnation.agreed.receive_shift.val ≤ 65535 * 2 ^ 14 := Nat.mul_le_mul hi4_le hpow_le
           _ < 2 ^ 64 := by decide
-      rw [hscv, hsz64, Nat.mod_eq_of_lt hlt64, hi4v, hi3v, hrmv, hc1_sh, hc1_recv]
+      rw [hscv, hsz64, Nat.mod_eq_of_lt hlt64, hi4v, hi3v, hrmv, hc1_sh, hc1_buffer]
       simp only [c0, hst_r]; rfl
     erw [hrm, bind_ok, hi3, bind_ok, hi4, bind_ok, hsc, bind_ok]
     by_cases hgt : sc > off
     · simp only [hgt, ↓reduceIte]
       obtain ⟨us, hus, husv⟩ := update_step_spec eR eM lw c1
-      have hus_le : us.val ≤ Usize.max / 4 := by
-        have h1 : (lw.view c1.recv.buffer.storage).length ≤ Usize.max / 2 := by
-          rw [hc1_recv]; exact hwf_r.1
+      have hus_le : us.val ≤ Usize.max / 4 + 1 := by
+        have h1 : (lw.view c1.recv_buffer.storage).length ≤ Usize.max / 2 := by
+          rw [hc1_buffer]; exact hwf_r.1
+        rw [Nat.ceilDiv_eq_add_pred_div] at husv
         omega
       have husize_le : Usize.max ≤ 2 ^ 64 - 1 := by
         have h := usize_max_le_u64_max
@@ -386,26 +388,26 @@ theorem user_consume_spec {B E : Type}
       erw [hus, bind_ok, hi6, bind_ok]
       by_cases hge6 : rm >= i6
       · simp only [hge6, ↓reduceIte]
-        have hsc_gt : c.recv.edge.val - c.recv.next.val < sc.val := by
+        have hsc_gt : c.incarnation.recv.edge.val - c.incarnation.recv.next.val < sc.val := by
           have : off.val < sc.val := hgt
           rw [hoffv, hc1_recv] at this; exact this
-        refine ⟨{ c1 with owes := true, ack_owed := true }, rfl, by rw [hc1eq],
-          by rw [hc1_recv]; exact hwf_r, by rw [hc1_recv]; exact hst_r,
-          by rw [hc1_recv]; exact hlen_r, by rw [hc1_recv]; exact hrb_r, hdef1,
-          fun _ => rfl, fun _ => rfl, fun _ _ => by dsimp only; rw [hc1_recv]; rw [← hsc_val]; exact hsc_gt⟩
+        refine ⟨{ c1 with owes := true, incarnation.ack_owed := true }, rfl, by rw [hc1eq],
+          by rw [hc1_buffer]; exact hwf_r, by rw [hc1_buffer]; exact hst_r,
+          by rw [hc1_buffer]; exact hlen_r, by rw [hc1_buffer]; exact hrb_r, hdef1,
+          fun _ => rfl, fun _ => rfl, fun _ _ => by dsimp only; rw [hc1_buffer, ← hsc_val]; exact hsc_gt⟩
       · simp only [hge6, ↓reduceIte]
-        refine ⟨c1, rfl, by rw [hc1eq], by rw [hc1_recv]; exact hwf_r, by rw [hc1_recv]; exact hst_r,
-          by rw [hc1_recv]; exact hlen_r, by rw [hc1_recv]; exact hrb_r, hdef1,
+        refine ⟨c1, rfl, by rw [hc1eq], by rw [hc1_buffer]; exact hwf_r, by rw [hc1_buffer]; exact hst_r,
+          by rw [hc1_buffer]; exact hlen_r, by rw [hc1_buffer]; exact hrb_r, hdef1,
           fun h => by rw [hc1_owes]; exact h, fun h => by rw [hc1_ack]; exact h,
           fun h0 h1 => by rw [hc1_ack] at h1; rw [h0] at h1; cases h1⟩
     · simp only [hgt, ↓reduceIte]
-      refine ⟨c1, rfl, by rw [hc1eq], by rw [hc1_recv]; exact hwf_r, by rw [hc1_recv]; exact hst_r,
-        by rw [hc1_recv]; exact hlen_r, by rw [hc1_recv]; exact hrb_r, hdef1,
+      refine ⟨c1, rfl, by rw [hc1eq], by rw [hc1_buffer]; exact hwf_r, by rw [hc1_buffer]; exact hst_r,
+        by rw [hc1_buffer]; exact hlen_r, by rw [hc1_buffer]; exact hrb_r, hdef1,
         fun h => by rw [hc1_owes]; exact h, fun h => by rw [hc1_ack]; exact h,
         fun h0 h1 => by rw [hc1_ack] at h1; rw [h0] at h1; cases h1⟩
   · simp only [hle, ↓reduceIte]
-    refine ⟨c1, rfl, by rw [hc1eq], by rw [hc1_recv]; exact hwf_r, by rw [hc1_recv]; exact hst_r,
-      by rw [hc1_recv]; exact hlen_r, by rw [hc1_recv]; exact hrb_r, hdef1,
+    refine ⟨c1, rfl, by rw [hc1eq], by rw [hc1_buffer]; exact hwf_r, by rw [hc1_buffer]; exact hst_r,
+      by rw [hc1_buffer]; exact hlen_r, by rw [hc1_buffer]; exact hrb_r, hdef1,
       fun h => by rw [hc1_owes]; exact h, fun h => by rw [hc1_ack]; exact h,
       fun h0 h1 => by rw [hc1_ack] at h1; rw [h0] at h1; cases h1⟩
 
@@ -413,20 +415,20 @@ theorem user_consume_spec {B E : Type}
 
 theorem user_send_refusal_spec {B E : Type} (c : conn.Conn B E) :
     ∃ o : Option user.CallError, user.Conn.send_refusal c = ok o ∧
-      (o = none ↔ c.send.fin = .None ∧
-        (c.state = .SynSent ∨ c.state = .SynReceived ∨
-         c.state = .Established ∨ c.state = .CloseWait)) ∧
-      (o = some .ConnectionDoesNotExist ↔ c.send.fin = .None ∧ c.state = .Closed) ∧
-      (o = some .RemoteSocketUnspecified ↔ c.send.fin = .None ∧ c.state = .Listen) ∧
+      (o = none ↔ c.incarnation.send.fin = .None ∧
+        (c.incarnation.state = .SynSent ∨ c.incarnation.state = .SynReceived ∨
+         c.incarnation.state = .Established ∨ c.incarnation.state = .CloseWait)) ∧
+      (o = some .ConnectionDoesNotExist ↔ c.incarnation.send.fin = .None ∧ c.incarnation.state = .Closed) ∧
+      (o = some .RemoteSocketUnspecified ↔ c.incarnation.send.fin = .None ∧ c.incarnation.state = .Listen) ∧
       (o = some .ConnectionClosing ↔
-        c.send.fin ≠ .None ∨
-        c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
-        c.state = .Closing ∨ c.state = .LastAck ∨ c.state = .TimeWait) := by
+        c.incarnation.send.fin ≠ .None ∨
+        c.incarnation.state = .FinWait1 ∨ c.incarnation.state = .FinWait2 ∨
+        c.incarnation.state = .Closing ∨ c.incarnation.state = .LastAck ∨ c.incarnation.state = .TimeWait) := by
   unfold user.Conn.send_refusal
-  cases hfin : c.send.fin with
+  cases hfin : c.incarnation.send.fin with
   | None =>
     simp only [bind_ok, ↓reduceIte]
-    cases hst : c.state <;> exact ⟨_, rfl, by simp, by simp, by simp, by simp⟩
+    cases hst : c.incarnation.state <;> exact ⟨_, rfl, by simp, by simp, by simp, by simp⟩
   | Queued =>
     simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
     exact ⟨some .ConnectionClosing, rfl, by simp, by simp, by simp, by simp⟩
@@ -438,39 +440,39 @@ theorem user_send_data_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) (data : Slice U8) (urgent : Bool)
-    (hwf : RingWf lw c.send.buffer) :
+    (hwf : RingWf lw c.send_buffer) :
     ∃ res c', user.Conn.send_data bR bM eR eM c data urgent = ok (res, c') ∧
-      RingWf lw c'.send.buffer ∧
-      (lw.view c'.send.buffer.storage).length = (lw.view c.send.buffer.storage).length ∧
-      (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
-        (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      RingWf lw c'.send_buffer ∧
+      (lw.view c'.send_buffer.storage).length = (lw.view c.send_buffer.storage).length ∧
+      (c'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+        (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       (∀ e, res = .Err e →
         c' = c ∧
         ((user.Conn.send_refusal c = ok (some e)) ∨
          (user.Conn.send_refusal c = ok none ∧
           e = .InsufficientResources ∧
-          (lw.view c.send.buffer.storage).length - c.send.buffer.len.val < data.length))) ∧
+          (lw.view c.send_buffer.storage).length - c.send_buffer.len.val < data.length))) ∧
       (res = .Ok () →
         user.Conn.send_refusal c = ok none ∧
-        data.length ≤ (lw.view c.send.buffer.storage).length - c.send.buffer.len.val ∧
+        data.length ≤ (lw.view c.send_buffer.storage).length - c.send_buffer.len.val ∧
         c' = { c with
           owes := true
-          send := { c.send with buffer := c'.send.buffer }
-          send_cold := { c.send_cold with
-            urgent := c'.send_cold.urgent
-            urgent_active := c'.send_cold.urgent_active }
-          cold_mask := c'.cold_mask } ∧
-        c'.send.buffer.start = c.send.buffer.start ∧
-        c'.send.buffer.len.val = c.send.buffer.len.val + data.length ∧
-        ringBytes lw c'.send.buffer = ringBytes lw c.send.buffer ++ data.val ∧
-        (urgent = false → c'.send_cold = c.send_cold ∧ c'.cold_mask = c.cold_mask) ∧
+          send_buffer := c'.send_buffer
+          incarnation.send_cold := { c.incarnation.send_cold with
+            urgent := c'.incarnation.send_cold.urgent
+            urgent_active := c'.incarnation.send_cold.urgent_active }
+          incarnation.cold_mask := c'.incarnation.cold_mask } ∧
+        c'.send_buffer.start = c.send_buffer.start ∧
+        c'.send_buffer.len.val = c.send_buffer.len.val + data.length ∧
+        ringBytes lw c'.send_buffer = ringBytes lw c.send_buffer ++ data.val ∧
+        (urgent = false → c'.incarnation.send_cold = c.incarnation.send_cold ∧ c'.incarnation.cold_mask = c.incarnation.cold_mask) ∧
         (urgent = true →
-          c'.send_cold.urgent_active = decide (0 < c'.send.buffer.len.val) ∧
-          c'.send_cold.urgent =
+          c'.incarnation.send_cold.urgent_active = decide (0 < c'.send_buffer.len.val) ∧
+          c'.incarnation.send_cold.urgent =
             core.num.U64.saturating_add
-              (if c.send.una >= core.num.U64.saturating_add c.send.iss 1#u64
-               then c.send.una else core.num.U64.saturating_add c.send.iss 1#u64)
-              (UScalar.cast .U64 c'.send.buffer.len))) := by
+              (if c.incarnation.send.una >= core.num.U64.saturating_add c.incarnation.send.iss 1#u64
+               then c.incarnation.send.una else core.num.U64.saturating_add c.incarnation.send.iss 1#u64)
+              (UScalar.cast .U64 c'.send_buffer.len))) := by
   unfold user.Conn.send_data
   obtain ⟨o, ho, -, -, -, -⟩ := user_send_refusal_spec c
   rw [ho, bind_ok]
@@ -480,22 +482,22 @@ theorem user_send_data_spec {B E : Type}
       fun e' he' => ⟨rfl, Or.inl (by cases he'; rfl)⟩,
       fun hok => by cases hok⟩
   | none =>
-    obtain ⟨rm, hrm, hrmv⟩ := ring_room_spec lw c.send.buffer hwf
+    obtain ⟨rm, hrm, hrmv⟩ := ring_room_spec lw c.send_buffer hwf
     rw [hrm, bind_ok]
     by_cases hgt : Slice.len data > rm
-    · have hgtv : (lw.view c.send.buffer.storage).length - c.send.buffer.len.val < data.length := by
+    · have hgtv : (lw.view c.send_buffer.storage).length - c.send_buffer.len.val < data.length := by
         have : rm.val < (Slice.len data).val := hgt
         rw [Slice.len_val, hrmv] at this; exact this
       simp only [hgt, ↓reduceIte]
       refine ⟨.Err .InsufficientResources, c, rfl, hwf, rfl, rfl,
         fun e' he' => ⟨rfl, Or.inr ⟨trivial, by cases he'; rfl, hgtv⟩⟩,
         fun hok => by cases hok⟩
-    · have hle : data.length ≤ (lw.view c.send.buffer.storage).length - c.send.buffer.len.val := by
+    · have hle : data.length ≤ (lw.view c.send_buffer.storage).length - c.send_buffer.len.val := by
         have : ¬ rm.val < (Slice.len data).val := hgt
         rw [Slice.len_val, hrmv] at this; omega
       simp only [hgt, ↓reduceIte]
       obtain ⟨taken, r', hwr, hwf', hcap', htakv, hst', hlen', hrb', -⟩ :=
-        ring_write_spec lw c.send.buffer data hwf
+        ring_write_spec lw c.send_buffer data hwf
       have htak_eq : taken.val = data.length := by omega
       have htake_all : data.val.take taken.val = data.val :=
         List.take_of_length_le (Nat.le_of_eq htak_eq.symm)
@@ -503,32 +505,32 @@ theorem user_send_data_spec {B E : Type}
       cases urgent with
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte]
-        refine ⟨.Ok (), { c with owes := true, send := { c.send with buffer := r' } }, rfl,
+        refine ⟨.Ok (), { c with owes := true, send_buffer := r' }, rfl,
           hwf', hcap', rfl, (fun _ h => by cases h), fun _ => ?_⟩
-        refine ⟨trivial, hle, rfl, hst', by show r'.len.val = c.send.buffer.len.val + data.length; omega,
+        refine ⟨trivial, hle, rfl, hst', by show r'.len.val = c.send_buffer.len.val + data.length; omega,
           by rw [hrb', htake_all], fun _ => ⟨rfl, rfl⟩, (fun h => by cases h)⟩
       | true =>
         simp only [↓reduceIte, lift, bind_ok]
-        set i2 := core.num.U64.saturating_add c.send.iss 1#u64
-        obtain ⟨text_start, hts, htsv⟩ := max64_spec c.send.una i2
-        have hts_val : text_start = if c.send.una >= i2 then c.send.una else i2 := by
+        set i2 := core.num.U64.saturating_add c.incarnation.send.iss 1#u64
+        obtain ⟨text_start, hts, htsv⟩ := max64_spec c.incarnation.send.una i2
+        have hts_val : text_start = if c.incarnation.send.una >= i2 then c.incarnation.send.una else i2 := by
           apply UScalar.eq_of_val_eq
-          by_cases hge : c.send.una >= i2
-          · have : i2.val ≤ c.send.una.val := hge; simp only [hge, ↓reduceIte]; omega
-          · have : ¬ i2.val ≤ c.send.una.val := hge; simp only [hge, ↓reduceIte]; omega
+          by_cases hge : c.incarnation.send.una >= i2
+          · have : i2.val ≤ c.incarnation.send.una.val := hge; simp only [hge, ↓reduceIte]; omega
+          · have : ¬ i2.val ≤ c.incarnation.send.una.val := hge; simp only [hge, ↓reduceIte]; omega
         set endU := core.num.U64.saturating_add text_start (UScalar.cast .U64 r'.len)
         obtain ⟨c1, hc1, hc1eq, hdef1⟩ := refresh_cold_mask_spec bR bM eR eM
           { c with
             owes := true
-            send := { c.send with buffer := r' }
-            send_cold := { c.send_cold with urgent := endU, urgent_active := (r'.len > 0#usize) } }
+            send_buffer := r'
+            incarnation.send_cold := { c.incarnation.send_cold with urgent := endU, urgent_active := (r'.len > 0#usize) } }
         rw [hts, bind_ok, hc1, bind_ok]
         refine ⟨.Ok (), c1, rfl, by rw [hc1eq]; exact hwf', by rw [hc1eq]; exact hcap', hdef1,
           (fun _ h => by cases h), fun _ => ?_⟩
         refine ⟨trivial, hle, ?_, ?_, ?_, ?_, (fun h => by cases h), fun _ => ?_⟩
         · rw [hc1eq]
         · rw [hc1eq]; exact hst'
-        · rw [hc1eq]; show r'.len.val = c.send.buffer.len.val + data.length; omega
+        · rw [hc1eq]; show r'.len.val = c.send_buffer.len.val + data.length; omega
         · rw [hc1eq, hrb', htake_all]
         · rw [hc1eq]; exact ⟨by show decide ((0#usize).val < r'.len.val) = decide (0 < r'.len.val); rfl, by rw [← hts_val]⟩
 
@@ -539,10 +541,10 @@ theorem tcp_host_receive_spec {M Bf Rn Rw Ow : Type}
     (s : Tcp M Bf Rn Rw Ow) (now : U64)
     (nm : fictionet_interface_streams.tcp.TcpName) (out : Slice U8)
     (hwf : ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) →
-      RingWf (bufLaw laws) row.recv.buffer ∧
-      (row.state ≠ .Closed → row.recv.edge.val - row.recv.next.val ≤ 1073741824) ∧
-      (row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 →
-        row.agreed.receive_shift.val ≤ 14)) :
+      RingWf (bufLaw laws) row.recv_buffer ∧
+      (row.incarnation.state ≠ .Closed → row.incarnation.recv.edge.val - row.incarnation.recv.next.val ≤ 1073741824) ∧
+      (row.incarnation.state = .Established ∨ row.incarnation.state = .FinWait1 ∨ row.incarnation.state = .FinWait2 →
+        row.incarnation.agreed.receive_shift.val ≤ 14)) :
     ∃ ans s' out', Tcp.host_receive mem s now nm out = ok (ans, s', out') ∧
       s'.clock = s.clock ∧
       s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len ∧
@@ -563,21 +565,21 @@ theorem tcp_host_receive_spec {M Bf Rn Rw Ow : Type}
           mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows nm.row = ok (some row)) ∧
         (row.generation = nm.generation →
           let now' := if now > row.now then now else row.now
-          (row.state = .Closed →
+          (row.incarnation.state = .Closed →
             ans = .Refused .ConnectionDoesNotExist ∧ out' = out ∧
             mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows nm.row =
               ok (some { row with now := now' })) ∧
-          (row.state ≠ .Closed → row.recv.buffer.len.val = 0 →
-            (row.recv.fin = true ∨ row.state = .Closing ∨ row.state = .LastAck ∨ row.state = .TimeWait) →
+          (row.incarnation.state ≠ .Closed → row.recv_buffer.len.val = 0 →
+            (row.incarnation.recv.fin = true ∨ row.incarnation.state = .Closing ∨ row.incarnation.state = .LastAck ∨ row.incarnation.state = .TimeWait) →
             ans = .Refused .ConnectionClosing ∧ out' = out ∧
             mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows nm.row =
               ok (some { row with now := now' })) ∧
-          (row.state ≠ .Closed →
-            (0 < row.recv.buffer.len.val ∨
-              (row.recv.fin = false ∧ row.state ≠ .Closing ∧ row.state ≠ .LastAck ∧ row.state ≠ .TimeWait)) →
+          (row.incarnation.state ≠ .Closed →
+            (0 < row.recv_buffer.len.val ∨
+              (row.incarnation.recv.fin = false ∧ row.incarnation.state ≠ .Closing ∧ row.incarnation.state ≠ .LastAck ∧ row.incarnation.state ≠ .TimeWait)) →
             ∃ n row', ans = .Received n ∧
-              n.val = min out.length row.recv.buffer.len.val ∧
-              out'.val.take n.val = (ringBytes (bufLaw laws) row.recv.buffer).take n.val ∧
+              n.val = min out.length row.recv_buffer.len.val ∧
+              out'.val.take n.val = (ringBytes (bufLaw laws) row.recv_buffer).take n.val ∧
               user.Conn.consume
                 mem.coreconvertAsRefSelf_BufferSliceU8Inst
                 mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -627,15 +629,15 @@ theorem tcp_host_receive_spec {M Bf Rn Rw Ow : Type}
       simp only [hrec, bind_ok]
       cases hrc : rec with
       | DoesNotExist =>
-        have hst_cl : row.state = .Closed := by
+        have hst_cl : row.incarnation.state = .Closed := by
           by_contra hne
-          by_cases hp : 0 < row.recv.buffer.len.val
+          by_cases hp : 0 < row.recv_buffer.len.val
           · have := hrec_pos hne hp; rw [hrc] at this; cases this
-          · have h0 : row.recv.buffer.len.val = 0 := by omega
-            by_cases hor : row.recv.fin = true ∨ row.state = .Closing ∨ row.state = .LastAck ∨ row.state = .TimeWait
+          · have h0 : row.recv_buffer.len.val = 0 := by omega
+            by_cases hor : row.incarnation.recv.fin = true ∨ row.incarnation.state = .Closing ∨ row.incarnation.state = .LastAck ∨ row.incarnation.state = .TimeWait
             · have := hrec_cl hne h0 hor; rw [hrc] at this; cases this
             · push Not at hor
-              have hf : row.recv.fin = false := Bool.eq_false_iff.mpr hor.1
+              have hf : row.incarnation.recv.fin = false := Bool.eq_false_iff.mpr hor.1
               have := hrec_ok hne h0 hf hor.2.1 hor.2.2.1 hor.2.2.2
               rw [hrc] at this; cases this
         obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows nm.row row back hmut { row with now := now' }
@@ -650,14 +652,14 @@ theorem tcp_host_receive_spec {M Bf Rn Rw Ow : Type}
                fun hne _ _ => absurd hst_cl hne,
                fun hne _ => absurd hst_cl hne⟩⟩⟩
       | Closing =>
-        have hne_cl : row.state ≠ .Closed := fun hc => by
+        have hne_cl : row.incarnation.state ≠ .Closed := fun hc => by
           have := hrec_dne hc; rw [hrc] at this; cases this
-        have h0 : row.recv.buffer.len.val = 0 := by
+        have h0 : row.recv_buffer.len.val = 0 := by
           by_contra hp
           have := hrec_pos hne_cl (Nat.pos_of_ne_zero hp); rw [hrc] at this; cases this
-        have hclosing_cond : row.recv.fin = true ∨ row.state = .Closing ∨ row.state = .LastAck ∨ row.state = .TimeWait := by
+        have hclosing_cond : row.incarnation.recv.fin = true ∨ row.incarnation.state = .Closing ∨ row.incarnation.state = .LastAck ∨ row.incarnation.state = .TimeWait := by
           by_contra hnot; push Not at hnot
-          have hf : row.recv.fin = false := Bool.eq_false_iff.mpr hnot.1
+          have hf : row.incarnation.recv.fin = false := Bool.eq_false_iff.mpr hnot.1
           have := hrec_ok hne_cl h0 hf hnot.2.1 hnot.2.2.1 hnot.2.2.2
           rw [hrc] at this; cases this
         obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows nm.row row back hmut { row with now := now' }
@@ -677,37 +679,37 @@ theorem tcp_host_receive_spec {M Bf Rn Rw Ow : Type}
                     · exact h2 h
                     · exact h3 h))⟩⟩⟩
       | Ready =>
-        have hne_cl : row.state ≠ .Closed := fun hc => by
+        have hne_cl : row.incarnation.state ≠ .Closed := fun hc => by
           have := hrec_dne hc; rw [hrc] at this; cases this
-        have hready_cond : 0 < row.recv.buffer.len.val ∨
-            (row.recv.fin = false ∧ row.state ≠ .Closing ∧ row.state ≠ .LastAck ∧ row.state ≠ .TimeWait) := by
-          by_cases hp : 0 < row.recv.buffer.len.val
+        have hready_cond : 0 < row.recv_buffer.len.val ∨
+            (row.incarnation.recv.fin = false ∧ row.incarnation.state ≠ .Closing ∧ row.incarnation.state ≠ .LastAck ∧ row.incarnation.state ≠ .TimeWait) := by
+          by_cases hp : 0 < row.recv_buffer.len.val
           · exact Or.inl hp
           · right
-            have h0 : row.recv.buffer.len.val = 0 := by omega
+            have h0 : row.recv_buffer.len.val = 0 := by omega
             refine ⟨?_, ?_, ?_, ?_⟩
-            · cases hf : row.recv.fin
+            · cases hf : row.incarnation.recv.fin
               · rfl
               · have := hrec_cl hne_cl h0 (Or.inl hf); rw [hrc] at this; cases this
             · intro h; have := hrec_cl hne_cl h0 (Or.inr (Or.inl h)); rw [hrc] at this; cases this
             · intro h; have := hrec_cl hne_cl h0 (Or.inr (Or.inr (Or.inl h))); rw [hrc] at this; cases this
             · intro h; have := hrec_cl hne_cl h0 (Or.inr (Or.inr (Or.inr h))); rw [hrc] at this; cases this
         obtain ⟨hwf_rx, hwin_rx, hsh_rx⟩ := hwf row hrow
-        let n : Usize := if Slice.len out < row.recv.buffer.len then Slice.len out else row.recv.buffer.len
-        have hn_eq : (if Slice.len out < row.recv.buffer.len then ok (Slice.len out) else ok row.recv.buffer.len) = ok n := by
-          by_cases h : Slice.len out < row.recv.buffer.len <;> simp [n, h]
-        have hnv : n.val = min out.length row.recv.buffer.len.val := by
+        let n : Usize := if Slice.len out < row.recv_buffer.len then Slice.len out else row.recv_buffer.len
+        have hn_eq : (if Slice.len out < row.recv_buffer.len then ok (Slice.len out) else ok row.recv_buffer.len) = ok n := by
+          by_cases h : Slice.len out < row.recv_buffer.len <;> simp [n, h]
+        have hnv : n.val = min out.length row.recv_buffer.len.val := by
           have hol := Slice.len_val out
-          by_cases h : Slice.len out < row.recv.buffer.len
-          · have : (Slice.len out).val < row.recv.buffer.len.val := h
+          by_cases h : Slice.len out < row.recv_buffer.len
+          · have : (Slice.len out).val < row.recv_buffer.len.val := h
             simp only [n, h, ↓reduceIte]; omega
-          · have : ¬ (Slice.len out).val < row.recv.buffer.len.val := h
+          · have : ¬ (Slice.len out).val < row.recv_buffer.len.val := h
             simp only [n, h, ↓reduceIte]; omega
         obtain ⟨⟨s0, back_out⟩, hs0, hs0v, hs0l, hback_out⟩ := ok_of_spec
           (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec
             { «end» := n } out (by dsimp only; omega))
         dsimp only at hs0v hs0l hback_out
-        obtain ⟨s1, hs1, hs1l, hs1v⟩ := ring_read_at_zero_spec (bufLaw laws) row.recv.buffer s0
+        obtain ⟨s1, hs1, hs1l, hs1v⟩ := ring_read_at_zero_spec (bufLaw laws) row.recv_buffer s0
           hwf_rx (by rw [hs0l]; omega)
         obtain ⟨row1, hcons, -, -, -, -, -, -, -, -, -⟩ := user_consume_spec
           mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -719,7 +721,7 @@ theorem tcp_host_receive_spec {M Bf Rn Rw Ow : Type}
         have hout1_len : (back_out s1).length = out.length := by
           show (back_out s1).val.length = out.val.length; rw [hback_out, setSlice_length]
         have hout1_take : (back_out s1).val.take n.val =
-            (ringBytes (bufLaw laws) row.recv.buffer).take n.val := by
+            (ringBytes (bufLaw laws) row.recv_buffer).take n.val := by
           rw [hback_out, CodecMeaning.setSlice_eq out.val s1.val 0
             (by show 0 + s1.length ≤ out.length; rw [hs1l, hs0l]; omega)]
           simp only [List.append_assoc, List.take_zero, List.nil_append, Nat.zero_add]
@@ -747,7 +749,7 @@ theorem tcp_host_send_spec {M Bf Rn Rw Ow : Type}
     (s : Tcp M Bf Rn Rw Ow) (now : U64)
     (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8) (urgent : Bool)
     (hwf : ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) →
-      RingWf (bufLaw laws) row.send.buffer) :
+      RingWf (bufLaw laws) row.send_buffer) :
     ∃ ans s', Tcp.host_send mem s now nm data urgent = ok (ans, s') ∧
       s'.clock = s.clock ∧
       s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len ∧
@@ -878,7 +880,7 @@ theorem user_consume_cold_sound {B E : Type}
   simp only [lift, bind_ok] at h
   obtain ⟨held, hheld, h⟩ := bind_ok_inv h
   obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-  by_cases hge : i2 >= c.recv.urgent
+  by_cases hge : i2 >= c.incarnation.recv.urgent
   · simp only [hge, ↓reduceIte] at h
     exact refresh_cold_mask_sound bR bM eR eM _ c' h
   · simp only [hge, ↓reduceIte] at h
@@ -889,56 +891,56 @@ theorem user_consume_urgent_and_cold {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lw : PoolProofs.Lawful bR bM) (c c' : conn.Conn B E) (count : Usize)
-    (hwf : RingWf lw c.recv.buffer)
+    (hwf : RingWf lw c.recv_buffer)
     (h : user.Conn.consume bR bM eR eM c count = ok c')
     (hcm : ColdMaskSound c) :
     ColdMaskSound c' ∧
-    (0 < c.recv.early.len.val → 0 < (lw.view c.recv.buffer.storage).length →
-      c'.recv.buffer.start.val =
-        (c.recv.buffer.start.val + min count.val c.recv.buffer.len.val) %
-          (lw.view c.recv.buffer.storage).length) ∧
-    (c.recv_cold.urgent_signaled = false → c'.recv_cold.urgent_signaled = false) ∧
-    (c.recv_cold.urgent_signaled = true →
-      c'.recv_cold.consumed.val =
-        c'.recv.next.val - (c'.recv.buffer.len.val + if c'.recv.fin then 1 else 0) ∧
-      c'.recv_cold.urgent_signaled =
-        (if c.recv.urgent.val ≤ c'.recv_cold.consumed.val then false else true)) ∧
-    c'.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at := by
+    (0 < c.early.len.val → 0 < (lw.view c.recv_buffer.storage).length →
+      c'.recv_buffer.start.val =
+        (c.recv_buffer.start.val + min count.val c.recv_buffer.len.val) %
+          (lw.view c.recv_buffer.storage).length) ∧
+    (c.incarnation.recv_cold.urgent_signaled = false → c'.incarnation.recv_cold.urgent_signaled = false) ∧
+    (c.incarnation.recv_cold.urgent_signaled = true →
+      c'.incarnation.recv_cold.consumed.val =
+        c'.incarnation.recv.next.val - (c'.recv_buffer.len.val + if c'.incarnation.recv.fin then 1 else 0) ∧
+      c'.incarnation.recv_cold.urgent_signaled =
+        (if c.incarnation.recv.urgent.val ≤ c'.incarnation.recv_cold.consumed.val then false else true)) ∧
+    c'.incarnation.recv_cold.ts_recent_at = c.incarnation.recv_cold.ts_recent_at := by
   unfold user.Conn.consume at h
   obtain ⟨r, hr, h⟩ := bind_ok_inv h
   have hr_props : RingWf lw r ∧
-      (0 < c.recv.early.len.val → 0 < (lw.view c.recv.buffer.storage).length →
+      (0 < c.early.len.val → 0 < (lw.view c.recv_buffer.storage).length →
         r.start.val =
-          (c.recv.buffer.start.val + min count.val c.recv.buffer.len.val) %
-            (lw.view c.recv.buffer.storage).length) := by
-    by_cases hclr : ((count >= c.recv.buffer.len) && (c.recv.early.len = 0#usize)) = true
+          (c.recv_buffer.start.val + min count.val c.recv_buffer.len.val) %
+            (lw.view c.recv_buffer.storage).length) := by
+    by_cases hclr : ((count >= c.recv_buffer.len) && (c.early.len = 0#usize)) = true
     · simp only [hclr, ↓reduceIte] at hr
-      obtain ⟨r0, hr0, -, -, -, hwf0, -⟩ := ring_clear_spec lw c.recv.buffer hwf
+      obtain ⟨r0, hr0, -, -, -, hwf0, -⟩ := ring_clear_spec lw c.recv_buffer hwf
       rw [hr0] at hr; obtain rfl := ok_inj hr
       refine ⟨hwf0, fun hearly _ => ?_⟩
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hclr
-      have h0 : c.recv.early.len.val = 0 := by rw [hclr.2]; rfl
+      have h0 : c.early.len.val = 0 := by rw [hclr.2]; rfl
       omega
     · simp only [hclr, Bool.false_eq_true, ↓reduceIte] at hr
-      obtain ⟨r0, hr0, -, hwf0, -, hstart0, -⟩ := ring_consume_spec lw c.recv.buffer count hwf
+      obtain ⟨r0, hr0, -, hwf0, -, hstart0, -⟩ := ring_consume_spec lw c.recv_buffer count hwf
       rw [hr0] at hr; obtain rfl := ok_inj hr
       exact ⟨hwf0, fun _ hcap => hstart0 hcap⟩
   obtain ⟨hwf_r, hstart_r⟩ := hr_props
-  set c0 : conn.Conn B E := { c with recv := { c.recv with buffer := r } }
+  set c0 : conn.Conn B E := { c with recv_buffer := r }
   have hcm0 : ColdMaskSound c0 := hcm
   simp only [lift, bind_ok] at h
   obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
   have hc1_props :
-      c1 = { c0 with recv_cold := c1.recv_cold, cold_mask := c1.cold_mask } ∧
+      c1 = { c0 with incarnation.recv_cold := c1.incarnation.recv_cold, incarnation.cold_mask := c1.incarnation.cold_mask } ∧
       ColdMaskSound c1 ∧
-      (c.recv_cold.urgent_signaled = false → c1.recv_cold.urgent_signaled = false) ∧
-      (c.recv_cold.urgent_signaled = true →
-        c1.recv_cold.consumed.val =
-          c1.recv.next.val - (c1.recv.buffer.len.val + if c1.recv.fin then 1 else 0) ∧
-        c1.recv_cold.urgent_signaled =
-          (if c.recv.urgent.val ≤ c1.recv_cold.consumed.val then false else true)) ∧
-      c1.recv_cold.ts_recent_at = c.recv_cold.ts_recent_at := by
-    by_cases hcold : ((c.cold_mask &&& conn.COLD_RX) != 0#u8) = true
+      (c.incarnation.recv_cold.urgent_signaled = false → c1.incarnation.recv_cold.urgent_signaled = false) ∧
+      (c.incarnation.recv_cold.urgent_signaled = true →
+        c1.incarnation.recv_cold.consumed.val =
+          c1.incarnation.recv.next.val - (c1.recv_buffer.len.val + if c1.incarnation.recv.fin then 1 else 0) ∧
+        c1.incarnation.recv_cold.urgent_signaled =
+          (if c.incarnation.recv.urgent.val ≤ c1.incarnation.recv_cold.consumed.val then false else true)) ∧
+      c1.incarnation.recv_cold.ts_recent_at = c.incarnation.recv_cold.ts_recent_at := by
+    by_cases hcold : ((c.incarnation.cold_mask &&& conn.COLD_RX) != 0#u8) = true
     · simp only [hcold, ↓reduceIte] at hc1
       obtain ⟨c1', hc1', hc1'eq, -, hcons, -, htsra, hurg⟩ := user_consume_cold_spec bR bM eR eM c0
         (by show r.len.val ≤ Usize.max / 2; have := hwf_r.1; have := hwf_r.2.1; omega)
@@ -951,8 +953,8 @@ theorem user_consume_urgent_and_cold {B E : Type}
       refine ⟨rfl, hcm0, fun huf => huf, fun hus => ?_, rfl⟩
       exfalso
       have hrx : coldRx c = true := by simp [coldRx, hus]
-      have hne : (c.cold_mask.val &&& conn.COLD_RX.val) ≠ 0 := hcm.2 hrx
-      have hne_u8 : (c.cold_mask &&& conn.COLD_RX) ≠ 0#u8 := by
+      have hne : (c.incarnation.cold_mask.val &&& conn.COLD_RX.val) ≠ 0 := hcm.2 hrx
+      have hne_u8 : (c.incarnation.cold_mask &&& conn.COLD_RX) ≠ 0#u8 := by
         intro heq; apply hne
         have hv := congrArg UScalar.val heq
         simpa [UScalar.val_and] using hv
@@ -961,12 +963,12 @@ theorem user_consume_urgent_and_cold {B E : Type}
   obtain ⟨off, -, h⟩ := bind_ok_inv h
   obtain ⟨cap, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨state, sync⟩, hs, h⟩ := bind_ok_inv h
-  have hs_eq : state = c1.state := by
-    cases hx : c1.state <;> rw [hx] at hs <;>
+  have hs_eq : state = c1.incarnation.state := by
+    cases hx : c1.incarnation.state <;> rw [hx] at hs <;>
       exact (Prod.mk.inj (ok_inj hs)).1.symm
   subst hs_eq
   simp only [uncurry_apply_pair] at h
-  have hc'_eq : c' = { c1 with owes := c'.owes, ack_owed := c'.ack_owed } := by
+  have hc'_eq : c' = { c1 with owes := c'.owes, incarnation.ack_owed := c'.incarnation.ack_owed } := by
     split at h
     · obtain ⟨i2, -, h⟩ := bind_ok_inv h
       split at h
@@ -989,13 +991,14 @@ theorem user_consume_urgent_and_cold {B E : Type}
            fun h2 => by rw [hmask]; exact hcm1.2 (hrx ▸ h2)⟩
   refine ⟨hcm', ?_, fun huf => by rw [hc'_eq]; exact hurg0 huf, fun hus => ?_, by rw [hc'_eq]; exact htsra1⟩
   · intro hearly hcap
-    have hrv : c'.recv = c1.recv := by rw [hc'_eq]
-    have hrv1 : c1.recv = c0.recv := by rw [hc1eq]
-    rw [hrv, hrv1]
+    have buffer : c'.recv_buffer = c1.recv_buffer := by rw [hc'_eq]
+    have consumed : c1.recv_buffer = c0.recv_buffer := by rw [hc1eq]
+    rw [buffer, consumed]
     exact hstart_r hearly hcap
-  · have hrc : c'.recv_cold = c1.recv_cold := by rw [hc'_eq]
-    have hrv : c'.recv = c1.recv := by rw [hc'_eq]
-    rw [hrc, hrv]
+  · have hrc : c'.incarnation.recv_cold = c1.incarnation.recv_cold := by rw [hc'_eq]
+    have hrv : c'.incarnation.recv = c1.incarnation.recv := by rw [hc'_eq]
+    have buffer : c'.recv_buffer = c1.recv_buffer := by rw [hc'_eq]
+    rw [hrc, hrv, buffer]
     exact hurg1 hus
 
 theorem user_send_data_cold_sound {B E : Type}
@@ -1003,7 +1006,7 @@ theorem user_send_data_cold_sound {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lw : PoolProofs.Lawful bR bM) (c c' : conn.Conn B E) (data : Slice U8) (urgent : Bool)
     (res : core.result.Result Unit user.CallError)
-    (_hwf : RingWf lw c.send.buffer)
+    (_hwf : RingWf lw c.send_buffer)
     (h : user.Conn.send_data bR bM eR eM c data urgent = ok (res, c'))
     (hcm : ColdMaskSound c) :
     ColdMaskSound c' := by

@@ -232,7 +232,7 @@ theorem tick_row_for_take_due_exists
   rw [observed] at read
   cases ok_inj read
   have trigger : (row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) ∨
-      (now = seq.FAR ∧ row.reopen.tw_at_far = true) := by
+      (now = seq.FAR ∧ row.incarnation.tw_at_far = true) := by
     rcases due with wake | ⟨_, finite | far⟩
     · exact Or.inl wake
     · have order : row.timers.wake.val ≤ row.timers.time_wait.val := by

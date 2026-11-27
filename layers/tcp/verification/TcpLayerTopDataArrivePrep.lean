@@ -243,6 +243,7 @@ theorem dg_addresses_spec (d : fictionet_interface_datagrams.Datagram (Slice U8)
         ∃ a b, src = .V6 a ∧ dst = .V6 b ∧
           net = .V6 (core.num.U128.from_be_bytes a) (core.num.U128.from_be_bytes b))) := by
   unfold fictionet_interface_datagrams.DatagramSharedASliceU8.addresses
+    fictionet_interface_datagrams.DatagramSharedASliceU8.has_ipv6_header
   rw [octet_zero_spec d.packet, bind_ok]
   obtain ⟨i1, hi1, hi1v, -⟩ := ok_of_spec
     (UScalar.ShiftRight_IScalar_spec (d.packet.val.headD 0#u8) 4#i32 (by decide) (by decide))
@@ -259,7 +260,8 @@ theorem dg_addresses_spec (d : fictionet_interface_datagrams.Datagram (Slice U8)
     obtain ⟨a1, ha1, ha1v⟩ := sixteen_spec d.packet 24#usize (by simp; omega)
     rw [ha, bind_ok, ha1, bind_ok]
     refine ⟨.V6 a, .V6 a1, .V6 (core.num.U128.from_be_bytes a) (core.num.U128.from_be_bytes a1),
-      rfl, by simp [network_of, lift], ?_, ?_, Or.inr ⟨trivial, a, a1, rfl, rfl, rfl⟩⟩
+      by simp only [bind_ok, ↓reduceIte], by simp [network_of, lift],
+      ?_, ?_, Or.inr ⟨trivial, a, a1, rfl, rfl, rfl⟩⟩
     · have hmap : a.val.map UScalar.bv =
           if 24 ≤ d.packet.val.length then ((d.packet.val.drop 8).take 16).map UScalar.bv
           else List.replicate 16 0#8 := by
@@ -279,7 +281,8 @@ theorem dg_addresses_spec (d : fictionet_interface_datagrams.Datagram (Slice U8)
     obtain ⟨a1, ha1, ha1v⟩ := four_spec d.packet 16#usize (by simp; omega)
     rw [ha, bind_ok, ha1, bind_ok]
     refine ⟨.V4 a, .V4 a1, .V4 (core.num.U32.from_be_bytes a) (core.num.U32.from_be_bytes a1),
-      rfl, by simp [network_of, lift], ?_, ?_, Or.inl ⟨hndiv6, a, a1, rfl, rfl, rfl⟩⟩
+      by simp only [bind_ok, Bool.false_eq_true, ↓reduceIte], by simp [network_of, lift],
+      ?_, ?_, Or.inl ⟨hndiv6, a, a1, rfl, rfl, rfl⟩⟩
     · have hmap : a.val.map UScalar.bv =
           if 16 ≤ d.packet.val.length then ((d.packet.val.drop 12).take 4).map UScalar.bv
           else List.replicate 4 0#8 := by
@@ -436,7 +439,8 @@ private theorem matches_peer_open_iff {Bf Rn : Type}
   have hrp_e : ends.remote_port = sp := by
     unfold ends_of at hends
     cases net <;> simp only [bind_ok] at hends <;> cases ok_inj hends <;> rfl
-  cases hst : row.state <;> try (simp [IsOpenDataState, hst] at hopen)
+  cases hst : row.incarnation.state <;>
+    try (simp [IsOpenDataState, show row.state = _ from hst] at hopen)
   all_goals
     simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
     by_cases hports : ((row.ends.local_port != dp) || (row.ends.remote_port != sp)) = true
@@ -667,7 +671,7 @@ theorem targetsRow_dispatch_tcb {M Bf Rn Rw Ow : Type}
     (hact : ActiveRowInc mem laws s cs l i row inc)
     (hopen : IsOpenDataState row.state)
     (arr : TcpProtoSpec.Arrival)
-    (hnd : TcpProtoSpec.discardsSyn arr = false) :
+    (hnd : TcpProtoSpec.Lookup.discardsIngress arr = false) :
     TcpProtoSpec.Lookup.Dispatch (held cs (toHostLog l)) inc.pair arr (.tcb inc.pair) :=
   ⟨hnd, rfl, active_open_tcb_mem_held hR hact hopen⟩
 
@@ -997,8 +1001,17 @@ theorem tcpTopRel_clock_step_core {M Bf Rn Rw Ow : Type}
     unfold owedState at host ⊢; rw [owedFrom_append, host]; rfl
   have hprs' : pendingReports (l ++ [.clockTick t]) = some prs := by
     unfold pendingReports at hprs ⊢; rw [pendingReportsFrom_append, hprs]; rfl
+  have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (l ++ [.clockTick t]) := by
+    apply unmatchedIcmpOk_append hkept.allowed.2.2.2.2.1
+    intro e he time message
+    simp only [List.mem_singleton] at he
+    subst e
+    intro impossible
+    cases impossible
   have hallowed' : r.Allowed (l ++ [.clockTick t]) :=
-    ⟨by rw [hto]; exact hkept.allowed.1, ⟨ost, host'⟩, ⟨prs, hprs'⟩, hnd'⟩
+    ⟨by rw [hto]; exact hkept.allowed.1, ⟨ost, host'⟩, ⟨prs, hprs'⟩, hnd', unmatched,
+      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩
   have hkept' : Kept r tcpReading (l ++ [.clockTick t]) (h ++ hs) := by
     refine kept_step hkept hallowed' ?_ ?_ ?_ ?_
     · rw [htb]; simp [r, tcpHostForm, HostCalls.form, CallsEv.below]
@@ -1090,7 +1103,6 @@ theorem tcpTopRel_clock_step_core {M Bf Rn Rw Ow : Type}
       live_no_reset := fun i row hs => hRows.live_no_reset i row ((hslot_iff i row).mp hs)
       live_no_close_report := fun i row hs => hRows.live_no_close_report i row ((hslot_iff i row).mp hs)
       est_fin_none := fun i row hs => hRows.est_fin_none i row ((hslot_iff i row).mp hs)
-      echo_negotiated := fun i row hs => hRows.echo_negotiated i row ((hslot_iff i row).mp hs)
       rx_shift_eq := fun i row hs => hRows.rx_shift_eq i row ((hslot_iff i row).mp hs)
       retrans_limits_wf := fun i row hs => hRows.retrans_limits_wf i row ((hslot_iff i row).mp hs)
       syn_una_iss_sync := fun i row hs => hRows.syn_una_iss_sync i row ((hslot_iff i row).mp hs)
@@ -1206,7 +1218,7 @@ theorem tcpTopRel_clock_step_core {M Bf Rn Rw Ow : Type}
     simp only [List.mem_singleton] at he; subst he
     simp only [r, tcpHostForm, HostCalls.form, CallsEv.time, Option.some.injEq] at hte
     exact hte.symm
-  · exact onTime_of_rel_same_host hclk hclk' hq' hR hRows hRows' hto ht_ge (by rw [hsClk_val])
+  · exact onTime_of_rel_same_host hclk hclk' hq' hR hRows hRows' hto ht_ge (by rw [hsClk_val]) unmatched
 
 theorem tcpTopRel_clock_step_offered {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}

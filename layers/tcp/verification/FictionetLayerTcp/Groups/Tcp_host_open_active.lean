@@ -15,7 +15,7 @@ public import FictionetLayerTcp.Groups.Tcp_connect_conflicts_loop
 public import FictionetLayerTcp.Groups.Tcp_owed_matches_ends_loop
 public import FictionetLayerTcp.Groups.Tcp_row_reusable
 public import FictionetLayerTcp.Groups.Tcp_flush_row_reset
-public import FictionetLayerTcp.Groups.user_invalid_remote
+public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.Tcp_host_set
 public import FictionetLayerTcp.Groups.tcp_state_of
 public import FictionetLayerTcp.Groups.tcp_error_of
@@ -118,8 +118,17 @@ def Tcp.host_open_active
                       {
                         c1
                           with
-                          send_cold :=
-                            { c1.send_cold with ts_offset := ts_off }
+                          incarnation :=
+                            {
+                              c1.incarnation
+                                with
+                                send_cold :=
+                                  {
+                                    c1.incarnation.send_cold
+                                      with
+                                      ts_offset := ts_off
+                                  }
+                            }
                       })
                   ok (fictionet_interface_streams.tcp.TcpHostAnswer.Named
                     { row, generation := c1.generation },
@@ -135,7 +144,7 @@ def Tcp.host_open_active
               self)
         | some c =>
           let (s, b2) ←
-            match c.state with
+            match c.incarnation.state with
             | conn.State.Closed => ok (conn.State.Closed, false)
             | conn.State.Listen => ok (conn.State.Listen, true)
             | conn.State.SynSent => ok (conn.State.SynSent, false)
@@ -154,7 +163,8 @@ def Tcp.host_open_active
               self)
           else
             let o2 ←
-              user.Conn.open_active_refusal { c with state := s }
+              user.Conn.open_active_refusal
+                { c with incarnation := { c.incarnation with state := s } }
                 { network, local_port, remote_port }
             match o2 with
             | none =>
@@ -197,8 +207,17 @@ def Tcp.host_open_active
                           {
                             c2
                               with
-                              send_cold :=
-                                { c2.send_cold with ts_offset := ts_off }
+                              incarnation :=
+                                {
+                                  c2.incarnation
+                                    with
+                                    send_cold :=
+                                      {
+                                        c2.incarnation.send_cold
+                                          with
+                                          ts_offset := ts_off
+                                      }
+                                }
                           })
                       ok (fictionet_interface_streams.tcp.TcpHostAnswer.Named
                         { row, generation := c2.generation },

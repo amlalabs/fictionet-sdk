@@ -102,8 +102,8 @@ fn pair(mut a: Host, mut b: Host, ecn: bool) -> (Host, Host) {
         b.rows[0].set_ecn(true);
     }
     assert_eq!(settle(&mut a, &mut b, 1), 3);
-    assert_eq!(a.rows[0].state, State::Established);
-    assert_eq!(b.rows[0].state, State::Established);
+    assert_eq!(a.rows[0].incarnation.state, State::Established);
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
     (a, b)
 }
 
@@ -150,10 +150,13 @@ fn sack_blocks(out: &[u8]) -> Vec<(u32, u32)> {
 #[test]
 fn sack_blocks_after_the_first_repeat_the_most_recently_reported() {
     let (mut a_conn, mut b) = pair(made(4096, 4096, 64, 51), made(4096, 4096, 64, 52), false);
-    assert!(matches!(b.rows[0].agreed.sack, Sack::On));
+    assert!(matches!(b.rows[0].incarnation.agreed.sack, Sack::On));
     let segments = small_segments(&mut a_conn, &mut b, 12);
     let mut out = vec![0u8; 1600];
-    let max_blocks = if matches!(b.rows[0].agreed.stamps, fictionet_layer_tcp::Stamps::On) {
+    let max_blocks = if matches!(
+        b.rows[0].incarnation.agreed.stamps,
+        fictionet_layer_tcp::Stamps::On
+    ) {
         3
     } else {
         4
@@ -182,14 +185,14 @@ fn sack_blocks_after_the_first_repeat_the_most_recently_reported() {
 #[test]
 fn first_sack_block_reports_the_newest_segment_when_the_run_table_is_full() {
     let (mut a, mut b) = pair(made(4096, 4096, 64, 53), made(4096, 4096, 2, 54), false);
-    assert!(matches!(b.rows[0].agreed.sack, Sack::On));
+    assert!(matches!(b.rows[0].incarnation.agreed.sack, Sack::On));
     let segments = small_segments(&mut a, &mut b, 6);
     let mut out = vec![0u8; 1600];
     for k in [1, 3] {
         b.take(&up(), &segments[k], Syns::Taken, 3);
         let _ = b.pull(&mut out, 3).expect("ACK");
     }
-    assert_eq!(b.rows[0].recv.early.len, 2, "the table is full");
+    assert_eq!(b.rows[0].early.len, 2, "the table is full");
     b.take(&up(), &segments[5], Syns::Taken, 4);
     let (n, _) = b
         .pull(&mut out, 4)
@@ -208,19 +211,100 @@ fn first_sack_block_reports_the_newest_segment_when_the_run_table_is_full() {
 #[test]
 fn ce_on_an_out_of_window_segment_is_ignored() {
     let (mut a, mut b) = pair(made(4096, 4096, 8, 61), made(4096, 4096, 8, 62), true);
-    assert!(matches!(b.rows[0].agreed.ecn, Ecn::On));
+    assert!(matches!(b.rows[0].incarnation.agreed.ecn, Ecn::On));
     a.rows[0].send(&[9; 100]).unwrap();
     let mut out = vec![0u8; 1600];
     let (n, _) = a.pull(&mut out, 5).unwrap();
     let old = out[..n].to_vec();
     b.take(&up(), &old, Syns::Taken, 5);
     settle(&mut a, &mut b, 5);
-    assert!(!b.rows[0].ecn.ece_owed);
+    assert!(!b.rows[0].incarnation.ecn.ece_owed);
     b.take_with_ce(&up(), &old, Syns::Taken, true, 6);
     assert!(
-        !b.rows[0].ecn.ece_owed,
+        !b.rows[0].incarnation.ecn.ece_owed,
         "CE on an out-of-window segment must not turn ECE on"
     );
+}
+
+#[test]
+fn ce_on_a_zero_window_ack_allowance_is_ignored() {
+    let (_, mut b) = pair(made(4096, 4096, 8, 67), made(4096, 4096, 8, 68), true);
+    assert!(matches!(b.rows[0].incarnation.agreed.ecn, Ecn::On));
+    b.rows[0].incarnation.recv.edge = b.rows[0].incarnation.recv.next;
+    let next = b.rows[0].incarnation.recv.next as u32;
+    let acknowledgment = b.rows[0].incarnation.send.una as u32;
+    let ack = |sequence, window| {
+        let outgoing = segment::Outgoing {
+            source_port: 20000,
+            destination_port: 80,
+            sequence,
+            acknowledgment,
+            flags: fictionet_layer_tcp::ACK,
+            window,
+            urgent: 0,
+            options: segment::Summary::absent(),
+        };
+        let header = segment::header_len(&up(), &outgoing, 0, 0).unwrap();
+        let mut bytes = vec![0; header];
+        assert!(segment::write(&up(), &outgoing, &[], header, &mut bytes));
+        bytes
+    };
+
+    let allowed = ack(next.wrapping_add(1), 321);
+    b.take_with_ce(&up(), &allowed, Syns::Taken, true, 2);
+    assert_eq!(b.rows[0].incarnation.last_rx_ack_window, 321);
+    assert!(
+        !b.rows[0].incarnation.ecn.ece_owed,
+        "CE outside the window must be ignored"
+    );
+
+    let acceptable = ack(next, 654);
+    b.take_with_ce(&up(), &acceptable, Syns::Taken, true, 2);
+    assert_eq!(b.rows[0].incarnation.last_rx_ack_window, 654);
+    assert!(
+        b.rows[0].incarnation.ecn.ece_owed,
+        "CE on the acceptable ACK must be echoed"
+    );
+}
+
+#[test]
+fn ce_on_data_without_ack_is_ignored() {
+    let (mut a, mut b) = pair(made(4096, 4096, 8, 65), made(4096, 4096, 8, 66), true);
+    assert!(matches!(b.rows[0].incarnation.agreed.ecn, Ecn::On));
+    a.rows[0].send(&[9; 100]).unwrap();
+    let mut sent = [0; 1600];
+    let (len, _) = a.pull(&mut sent, 5).unwrap();
+    let decoded = segment::decode(&up(), &sent[..len]).unwrap();
+    let header = 4 * usize::from(decoded.fields.data_offset);
+    let payload = &sent[header..len];
+    let outgoing = segment::Outgoing {
+        source_port: decoded.fields.source_port,
+        destination_port: decoded.fields.destination_port,
+        sequence: decoded.fields.sequence,
+        acknowledgment: 0,
+        flags: decoded.fields.flags & !fictionet_layer_tcp::ACK,
+        window: decoded.fields.window,
+        urgent: 0,
+        options: decoded.options,
+    };
+    let header = segment::header_len(&up(), &outgoing, 0, payload.len()).unwrap();
+    let mut without_ack = vec![0; header + payload.len()];
+    without_ack[header..].copy_from_slice(payload);
+    assert!(segment::write(
+        &up(),
+        &outgoing,
+        &[],
+        header,
+        &mut without_ack
+    ));
+
+    b.take_with_ce(&up(), &without_ack, Syns::Taken, true, 6);
+    assert_eq!(b.rows[0].receive_queue(), 0);
+    assert!(!b.rows[0].incarnation.ecn.ece_owed);
+
+    b.take_with_ce(&up(), &sent[..len], Syns::Taken, true, 6);
+    assert_eq!(b.rows[0].receive_queue(), payload.len());
+    assert!(b.rows[0].incarnation.ecn.ece_owed);
 }
 
 /// R3: CE on a segment past the window is ignored.
@@ -251,7 +335,7 @@ fn ce_on_a_segment_past_the_window_is_ignored() {
     assert!(segment::write(&up(), &outgoing, &[], hlen, &mut spoof));
     b.take_with_ce(&up(), &spoof, Syns::Taken, true, 6);
     assert!(
-        !b.rows[0].ecn.ece_owed,
+        !b.rows[0].incarnation.ecn.ece_owed,
         "CE on a segment past the window must not turn ECE on"
     );
 }
@@ -267,8 +351,8 @@ fn scaled_window_right_edge_retraction_bounded_by_scale_granularity() {
         made(200_000, 4096, runs_for(200_000), 72),
         false,
     );
-    assert!(matches!(b.rows[0].agreed.scaling, Scaling::On));
-    let shift = b.rows[0].agreed.receive_shift;
+    assert!(matches!(b.rows[0].incarnation.agreed.scaling, Scaling::On));
+    let shift = b.rows[0].incarnation.agreed.receive_shift;
     assert_eq!(shift, 2);
     a.rows[0].set_nagle_off();
     let mut out = vec![0u8; 1600];
@@ -315,15 +399,15 @@ fn acks_reach_a_receiver_whose_window_is_zero() {
         settle(&mut a, &mut b, t);
     }
     assert!(
-        a.rows[0].send.max > a.rows[0].send.una,
+        a.rows[0].incarnation.send.max > a.rows[0].incarnation.send.una,
         "a has a probe octet out"
     );
     b.rows[0].send(&[3; 100]).unwrap();
     t += 1;
     settle(&mut a, &mut b, t);
-    assert_eq!(a.rows[0].recv.buffer.len, 100, "a took b's text");
+    assert_eq!(a.rows[0].recv_buffer.len, 100, "a took b's text");
     assert_eq!(
-        b.rows[0].send.una, b.rows[0].send.max,
+        b.rows[0].incarnation.send.una, b.rows[0].incarnation.send.max,
         "b learns that a acknowledged its text"
     );
 }
@@ -349,15 +433,272 @@ fn zero_receive_window_does_not_abort_a_live_connection() {
     b.rows[0].send(&[3; 100]).unwrap();
     settle(&mut a, &mut b, t);
     let end = t + 400_000;
-    while t < end && b.rows[0].state != State::Closed {
+    while t < end && b.rows[0].incarnation.state != State::Closed {
         t += 500;
         a.tick(t);
         b.tick(t);
         settle(&mut a, &mut b, t);
     }
     assert_ne!(
-        b.rows[0].state,
+        b.rows[0].incarnation.state,
         State::Closed,
         "b closed a connection whose peer acknowledged its text"
     );
+}
+
+/// RFC 9293 section 3.10.7.4 (SHLD-31): segments with higher beginning
+/// sequence numbers SHOULD be held for later processing. A FIN that comes
+/// ahead of RCV.NXT, with text or alone after held text, is kept with the
+/// text; when the gap fills, the FIN is taken in order and the connection
+/// goes to CLOSE-WAIT without the peer sending its FIN again.
+#[test]
+fn fin_ahead_of_rcv_nxt_is_taken_when_the_gap_fills() {
+    for bare in [false, true] {
+        let (mut a, mut b) = pair(made(4096, 4096, 8, 1), made(4096, 4096, 8, 2), false);
+        let mut segs = small_segments(&mut a, &mut b, 2);
+        a.rows[0].send(&[7; 20]).unwrap();
+        let mut out = vec![0u8; 1600];
+        if bare {
+            let (n, _) = a.pull(&mut out, 2).unwrap();
+            segs.push(out[..n].to_vec());
+        }
+        a.rows[0].close().unwrap();
+        while let Some((n, _)) = a.pull(&mut out, 2) {
+            segs.push(out[..n].to_vec());
+        }
+        let fin = segs.last().unwrap();
+        assert_ne!(fin[13] & 1, 0, "the last segment carries the FIN");
+        // Everything but the first segment, then the first.
+        for s in segs[1..].iter().chain(segs[..1].iter()) {
+            let _ = b.take(&up(), s, Syns::Taken, 3);
+        }
+        assert_eq!(
+            b.rows[0].incarnation.state,
+            State::CloseWait,
+            "bare FIN {bare}: the held FIN is taken once the gap fills"
+        );
+        assert_eq!(b.rows[0].receive_queue(), 60);
+        settle(&mut a, &mut b, 4);
+        assert_eq!(
+            a.rows[0].incarnation.state,
+            State::FinWait2,
+            "bare FIN {bare}"
+        );
+    }
+}
+
+/// The TCP checksum of `seg` from `A` to `B`, its checksum field taken as
+/// zero.
+fn checksum_up(seg: &[u8]) -> u16 {
+    let mut sum: u32 = 0;
+    for w in [
+        A >> 16,
+        A & 0xffff,
+        B >> 16,
+        B & 0xffff,
+        6,
+        seg.len() as u32,
+    ] {
+        sum += w;
+    }
+    for (i, pair) in seg.chunks(2).enumerate() {
+        let hi = if i == 8 { 0 } else { pair[0] as u32 };
+        let lo = if i == 8 {
+            0
+        } else {
+            pair.get(1).copied().unwrap_or(0) as u32
+        };
+        sum += (hi << 8) | lo;
+    }
+    while sum > 0xffff {
+        sum = (sum & 0xffff) + (sum >> 16);
+    }
+    !(sum as u16)
+}
+
+/// A segment with the header of `like`, sequence number `seq`, no FIN, and
+/// `len` octets of text.
+fn text_at(like: &[u8], seq: u32, len: usize) -> Vec<u8> {
+    let off = (like[12] >> 4) as usize * 4;
+    let mut seg = like[..off].to_vec();
+    seg[4..8].copy_from_slice(&seq.to_be_bytes());
+    seg[13] &= !1;
+    seg.extend(std::iter::repeat_n(9u8, len));
+    let sum = checksum_up(&seg);
+    seg[16..18].copy_from_slice(&sum.to_be_bytes());
+    seg
+}
+
+/// RFC 9293 section 3.10.7.4: once the FIN is kept ahead of RCV.NXT, text
+/// after it cannot extend the stream. Text past the held FIN, out of order
+/// or in a segment that fills the gap and runs past the FIN, is not taken;
+/// when the gap fills, the FIN is taken and RCV.NXT is one past it.
+#[test]
+fn text_past_a_held_fin_does_not_extend_the_stream() {
+    for in_order in [false, true] {
+        let (mut a, mut b) = pair(made(4096, 4096, 8, 1), made(4096, 4096, 8, 2), false);
+        let segs = small_segments(&mut a, &mut b, 2);
+        let mut out = vec![0u8; 1600];
+        a.rows[0].close().unwrap();
+        let (n, _) = a.pull(&mut out, 2).unwrap();
+        let fin = out[..n].to_vec();
+        assert_ne!(fin[13] & 1, 0, "a bare FIN after the text");
+        let first = word(&segs[0], 4);
+        let fin_seq = word(&fin, 4);
+        assert_eq!(fin_seq, first.wrapping_add(40));
+        // The second segment and the FIN arrive ahead of RCV.NXT and are held.
+        let _ = b.take(&up(), &segs[1], Syns::Taken, 3);
+        let _ = b.take(&up(), &fin, Syns::Taken, 3);
+        if in_order {
+            // Text from RCV.NXT that runs 20 octets past the held FIN.
+            let _ = b.take(&up(), &text_at(&segs[0], first, 60), Syns::Taken, 3);
+        } else {
+            // Text past the held FIN, then the segment that fills the gap.
+            let _ = b.take(&up(), &text_at(&segs[0], fin_seq, 20), Syns::Taken, 3);
+            let _ = b.take(&up(), &segs[0], Syns::Taken, 3);
+        }
+        assert_eq!(
+            b.rows[0].incarnation.state,
+            State::CloseWait,
+            "in order {in_order}: the held FIN is taken when the gap fills"
+        );
+        assert_eq!(
+            b.rows[0].receive_queue(),
+            40,
+            "in order {in_order}: no text past the FIN is taken"
+        );
+        let (n, _) = b.pull(&mut out, 3).unwrap();
+        assert_eq!(
+            word(&out[..n], 8),
+            fin_seq.wrapping_add(1),
+            "in order {in_order}: the ACK is one past the FIN"
+        );
+    }
+}
+
+#[test]
+fn the_earliest_retained_fin_ends_the_stream() {
+    let (mut a, mut b) = pair(made(4096, 4096, 8, 1), made(4096, 4096, 8, 2), false);
+    let segs = small_segments(&mut a, &mut b, 2);
+    let first = word(&segs[0], 4);
+    let next = b.rows[0].incarnation.recv.next;
+
+    let later_text = text_at(&segs[0], first.wrapping_add(20), 2);
+    let _ = b.take(&up(), &later_text, Syns::Taken, 3);
+    assert_eq!(b.rows[0].early.len, 1);
+
+    for (offset, len) in [(8, 2), (22, 0)] {
+        let mut fin = text_at(&segs[0], first.wrapping_add(offset), len);
+        fin[13] |= 1;
+        let sum = checksum_up(&fin);
+        fin[16..18].copy_from_slice(&sum.to_be_bytes());
+        let _ = b.take(&up(), &fin, Syns::Taken, 3);
+        assert_eq!(b.rows[0].incarnation.recv_cold.early_fin, next + 10);
+    }
+    assert_eq!(b.rows[0].early.len, 1);
+    assert_eq!(
+        b.rows[0].early.rows[0].end,
+        next + 10,
+        "held text stops at the retained FIN"
+    );
+
+    let gap = text_at(&segs[0], first, 22);
+    let _ = b.take(&up(), &gap, Syns::Taken, 3);
+    assert_eq!(b.rows[0].receive_queue(), 10);
+    assert_eq!(b.rows[0].incarnation.state, State::CloseWait);
+    let mut out = vec![0u8; 1600];
+    let (n, _) = b.pull(&mut out, 3).unwrap();
+    assert_eq!(word(&out[..n], 8), first.wrapping_add(11));
+}
+
+/// A FIN kept ahead of RCV.NXT is forgotten with its held text when a full
+/// run table evicts that text (RFC 2018 section 8 reneging); the peer
+/// resends both. After the eviction no FIN is kept, and later in-order text
+/// is taken normally.
+#[test]
+fn a_kept_fin_is_forgotten_when_its_run_is_evicted() {
+    let (mut a, mut b) = pair(made(4096, 4096, 1, 1), made(4096, 4096, 1, 2), false);
+    let segs = small_segments(&mut a, &mut b, 2);
+    let mut out = vec![0u8; 1600];
+    a.rows[0].close().unwrap();
+    let (n, _) = a.pull(&mut out, 2).unwrap();
+    let fin = out[..n].to_vec();
+    let first = word(&segs[0], 4);
+    let fin_seq = word(&fin, 4);
+    assert_eq!(fin_seq, first.wrapping_add(40));
+    // [20, 40) and the FIN at 40 are held: the FIN is kept.
+    let _ = b.take(&up(), &segs[1], Syns::Taken, 3);
+    let _ = b.take(&up(), &fin, Syns::Taken, 3);
+    assert_ne!(
+        b.rows[0].incarnation.recv_cold.early_fin,
+        fictionet_layer_tcp::FAR
+    );
+    // [5, 10) arrives; the one-run table is full, so [20, 40) is evicted,
+    // and the FIN with it.
+    let _ = b.take(
+        &up(),
+        &text_at(&segs[0], first.wrapping_add(5), 5),
+        Syns::Taken,
+        3,
+    );
+    assert_eq!(
+        b.rows[0].incarnation.recv_cold.early_fin,
+        fictionet_layer_tcp::FAR,
+        "no FIN is kept once its text is evicted"
+    );
+    // [0, 5) joins [5, 10): RCV.NXT is 10 and no text is held.
+    let _ = b.take(&up(), &text_at(&segs[0], first, 5), Syns::Taken, 3);
+    // Text from RCV.NXT that runs 60 octets is taken whole.
+    let _ = b.take(
+        &up(),
+        &text_at(&segs[0], first.wrapping_add(10), 60),
+        Syns::Taken,
+        3,
+    );
+    assert_eq!(b.rows[0].receive_queue(), 70, "the later text is taken");
+    assert_eq!(
+        b.rows[0].incarnation.state,
+        State::Established,
+        "no FIN was taken"
+    );
+}
+
+/// RFC 9293 section 3.10.7.4: a FIN exactly at the right window edge is
+/// outside the window, so it is not acceptable and not kept with the held
+/// text that ends there; once the window opens, text past that point is
+/// taken.
+#[test]
+fn a_fin_at_the_right_window_edge_is_not_kept() {
+    let (mut a, mut b) = pair(made(4096, 4096, 8, 1), made(4096, 4096, 8, 2), false);
+    let segs = small_segments(&mut a, &mut b, 1);
+    let first = word(&segs[0], 4);
+    let room = (b.rows[0].incarnation.recv.edge - b.rows[0].incarnation.recv.next) as u32;
+    assert!(room > 20);
+    // Held text [20, room) with a FIN at room, the right window edge.
+    let mut held = text_at(&segs[0], first.wrapping_add(20), (room - 20) as usize);
+    held[13] |= 1;
+    let sum = checksum_up(&held);
+    held[16..18].copy_from_slice(&sum.to_be_bytes());
+    let _ = b.take(&up(), &held, Syns::Taken, 3);
+    assert_eq!(
+        b.rows[0].incarnation.recv_cold.early_fin,
+        fictionet_layer_tcp::FAR,
+        "a FIN at the window edge is not kept"
+    );
+    // [0, 20) fills the gap; the window is now closed.
+    let _ = b.take(&up(), &text_at(&segs[0], first, 20), Syns::Taken, 3);
+    assert_eq!(b.rows[0].receive_queue(), room as usize);
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
+    // The application reads it all and the window opens.
+    b.rows[0].consume(room as usize);
+    let mut out = vec![0u8; 1600];
+    while b.pull(&mut out, 4).is_some() {}
+    let _ = b.take(
+        &up(),
+        &text_at(&segs[0], first.wrapping_add(room), 10),
+        Syns::Taken,
+        5,
+    );
+    assert_eq!(b.rows[0].receive_queue(), 10, "text past the edge is taken");
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
 }

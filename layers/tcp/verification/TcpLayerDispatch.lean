@@ -37,6 +37,7 @@ namespace TcpLayerDispatch
 open TcpLayerArrive (bind_ok_inv ok_inj has_rst has_syn has_fin has_ack segment_length_spec ofNat32
   ofNat32_eq)
 open TcpLayerAcceptable (ok_of_spec)
+open TcpLayerUser (connSynTimestampOffer)
 
 /-! ## Notations into `rfc/tcp` (no package definitions in statements) -/
 
@@ -376,7 +377,7 @@ theorem closed_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (sg : arrive.Seg) (arr : TcpProtoSpec.Arrival)
-    (hdisc : TcpProtoSpec.discardsSyn arr = false)
+    (admitted : TcpProtoSpec.Lookup.discardsIngress arr = false)
     (hseq : arr.segment.header.seq = UInt32.ofNat sg.seq.val)
     (hack : arr.segment.header.ack = UInt32.ofNat sg.ack.val)
     (hf : arr.segment.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val)
@@ -401,11 +402,12 @@ theorem closed_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
             TcpProtoSpec.Encodes net⟦((lw.view s.owed).val[s.owed_start.val]'hstart).ends.network⟧ r
               ⟪out'.val⟫ ∧
             TcpProtoSpec.ClosedOk arr (some r)) := by
+  obtain ⟨group, hdisc⟩ := Bool.or_eq_false_iff.mp admitted
   obtain ⟨rep, hrep, hrf_rst, hrf_ack, hrf_noack⟩ := reset_for_spec sg arr.segment hseq hf ht hlt
   refine ⟨rep, hrep, ?_, ?_⟩
   · intro hnone
     cases hrst : arr.segment.header.flags.rst with
-    | true => simp [TcpProtoSpec.ClosedOk, hdisc, hrst]
+    | true => simp [TcpProtoSpec.ClosedOk, hdisc, group, hrst]
     | false =>
       exfalso
       cases ha : arr.segment.header.flags.ack with
@@ -426,10 +428,222 @@ theorem closed_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       write_reset_rfc lw s out sg arr.segment rep hstart hlen hpos hout hts hseq hack hf ht hlt hrst hrep
         hports howed
     refine ⟨s', out', r, hwr, henc, ?_⟩
-    simp only [TcpProtoSpec.ClosedOk, hdisc, hrst, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
+    simp only [TcpProtoSpec.ClosedOk, hdisc, group, hrst, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
     exact ⟨r, rfl, hrst_ok⟩
 
 /-! ## `listen` against `ListenOk` (RFC 9293 section 3.10.7.2) -/
+
+section ZeroSendMss
+
+variable {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+  (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
+  (eM : core.convert.AsMut E (Slice assemble.Run))
+
+private theorem sat_sub_val (a b : U64) :
+    (core.num.U64.saturating_sub a b).val = a.val - b.val := by
+  simp only [core.num.U64.saturating_sub, UScalar.saturating_sub]
+  have ha := a.hBounds
+  simp only [UScalar.val, BitVec.toNat_ofNat] at *
+  simp only [UScalarTy.numBits] at *
+  omega
+
+private theorem min64_val {a b m : U64} (h : seq.min64 a b = ok m) : m.val = min a.val b.val := by
+  unfold seq.min64 at h
+  by_cases hl : a < b
+  · have hv : a.val < b.val := hl
+    simp only [hl, ↓reduceIte] at h
+    obtain rfl := ok_inj h; omega
+  · have hv : ¬ (a.val < b.val) := hl
+    simp only [hl, ↓reduceIte] at h
+    obtain rfl := ok_inj h; omega
+
+/-- `arm_idle` leaves the send state's cold half and the agreed values. -/
+private theorem arm_idle_cold (x d : conn.Conn B E) (h : alive.Conn.arm_idle iR iM eR eM x = ok d) :
+    d.send_cold = x.send_cold := by
+  unfold alive.Conn.arm_idle at h
+  obtain ⟨⟨s, _⟩, hs, h⟩ := bind_ok_inv h
+  have hseq : s = x.state := by
+    cases hx : x.state <;> simp only [hx] at hs <;> exact (Prod.mk.inj (ok_inj hs)).1.symm
+  subst hseq
+  simp only [uncurry_apply_pair] at h
+  iterate 6 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  rw [← ok_inj h]
+
+/-- `start_sending` resets the path MSS and the prior active SYN offer. -/
+private theorem start_sending_path_and_offer (x d : conn.Conn B E)
+    (h : user.Conn.start_sending iR iM eR eM x = ok d) :
+    d.send_cold.path_mss = seq.FAR ∧ d.send_cold.active_ts_offer = .Current := by
+  unfold user.Conn.start_sending at h
+  iterate 12 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  obtain ⟨settled, settleRun, h⟩ := bind_ok_inv h
+  obtain ⟨started, startRun, h⟩ := bind_ok_inv h
+  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM started d h
+  unfold alive.Conn.start_idle at startRun
+  rw [arm_idle_cold iR iM eR eM _ _ startRun]
+  unfold alive.Conn.settle_idle at settleRun
+  simp only [lift, bind_ok] at settleRun
+  split at settleRun <;> rw [← ok_inj settleRun] <;> simp [conn.Conn.send_cold, conn.SendCold.EMPTY]
+
+/-- `seat_iss` leaves the Timestamps setting. -/
+private theorem seat_iss_offer (x d : conn.Conn B E) (iss : U32)
+    (h : user.Conn.seat_iss iR iM eR eM x iss = ok d) : d.offer_timestamps = x.offer_timestamps := by
+  unfold user.Conn.seat_iss at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  split at h
+  · iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+    rw [← ok_inj h]
+  · rw [← ok_inj h]
+
+/-- `arm_idle` leaves the Timestamps setting. -/
+private theorem arm_idle_offer (x d : conn.Conn B E) (h : alive.Conn.arm_idle iR iM eR eM x = ok d) :
+    d.offer_timestamps = x.offer_timestamps := by
+  unfold alive.Conn.arm_idle at h
+  obtain ⟨⟨s, _⟩, hs, h⟩ := bind_ok_inv h
+  have hseq : s = x.state := by
+    cases hx : x.state <;> simp only [hx] at hs <;> exact (Prod.mk.inj (ok_inj hs)).1.symm
+  subst hseq
+  simp only [uncurry_apply_pair] at h
+  iterate 6 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  rw [← ok_inj h]
+
+/-- `start_sending` leaves the Timestamps setting. -/
+private theorem start_sending_offer (x d : conn.Conn B E)
+    (h : user.Conn.start_sending iR iM eR eM x = ok d) : d.offer_timestamps = x.offer_timestamps := by
+  unfold user.Conn.start_sending at h
+  obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
+  iterate 11 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  obtain ⟨settled, settleRun, h⟩ := bind_ok_inv h
+  obtain ⟨started, startRun, h⟩ := bind_ok_inv h
+  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM started d h
+  unfold alive.Conn.start_idle at startRun
+  rw [arm_idle_offer iR iM eR eM _ _ startRun]
+  unfold alive.Conn.settle_idle at settleRun
+  simp only [lift, bind_ok] at settleRun
+  have unchanged := seat_iss_offer iR iM eR eM _ _ _ hs1
+  split at settleRun <;> (rw [← ok_inj settleRun]; exact unchanged)
+
+/-- RFC 9293 section 3.7.1 on `send_mss_for`: with a path MSS above the
+twelve octets of the Timestamps option, Eff.snd.MSS is zero only for an MSS
+option of 0, or of at most 12 when this end offers Timestamps and the segment
+carries them. -/
+theorem send_mss_for_zero (c : conn.Conn B E) (mss : Option U16) (b : Bool) (v : U64)
+    (h : arrive.Conn.send_mss_for iR iM eR eM c mss b = ok v)
+    (hpath : 12 < c.incarnation.send_cold.path_mss.val) (hzero : v.val = 0) :
+    ∃ m : U16, mss = some m ∧
+      (m.val = 0 ∨ (m.val ≤ 12 ∧ connSynTimestampOffer c = true ∧ b = true)) := by
+  have hv := TcpLayerTier1.send_mss_for_val iR iM eR eM c mss b v h
+  have hown : 12 < TcpLayerTier1.ownMss c.incarnation.ends.network := by
+    cases c.incarnation.ends.network <;> simp [TcpLayerTier1.ownMss, conn.MSS_V4, conn.MSS_V6]
+  cases mss with
+  | none =>
+    exfalso
+    have hdef : 12 < TcpLayerTier1.peerSendMss c.incarnation.ends.network none := by
+      cases c.incarnation.ends.network <;>
+        simp [TcpLayerTier1.peerSendMss, conn.DEFAULT_MSS_V4, conn.DEFAULT_MSS_V6]
+    split at hv <;> omega
+  | some m =>
+    refine ⟨m, rfl, ?_⟩
+    have hm : TcpLayerTier1.peerSendMss c.incarnation.ends.network (some m) = m.val := rfl
+    rw [hm] at hv
+    by_cases hc : (connSynTimestampOffer c && b) = true
+    · simp only [hc, ↓reduceIte] at hv
+      right
+      simp only [Bool.and_eq_true] at hc
+      exact ⟨by omega, hc.1, hc.2⟩
+    · simp only [hc, Bool.false_eq_true, ↓reduceIte, Nat.sub_zero] at hv
+      left; omega
+
+/-- `accept_syn` agrees a send MSS of zero only for a SYN whose MSS option is
+0, or at most 12 when the row offers Timestamps and the SYN carries them (RFC
+9293 section 3.7.1); the path MSS it starts from is `FAR`. -/
+theorem accept_syn_zero (row row1 : conn.Conn B E) (mss : Option U16) (window_scale : Option U8)
+    (sack_permitted : fictionet_proto_tcp.segment.Permitted) (sg : arrive.Seg) (ends : conn.Ends)
+    (now : U64)
+    (h : user.Conn.accept_syn iR iM eR eM row mss window_scale sack_permitted sg ends now = ok row1)
+    (hzero : row1.agreed.send_mss = 0#u64) :
+    ∃ m : U16, mss = some m ∧
+      (m.val = 0 ∨ (m.val ≤ 12 ∧ row.offer_timestamps = true ∧ sg.stamps.isSome = true)) := by
+  unfold user.Conn.accept_syn at h
+  iterate 6 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
+  iterate 5 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
+  iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  rename_i a ha
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨s3, hs3, h⟩ := bind_ok_inv h
+  obtain ⟨s4, hs4, h⟩ := bind_ok_inv h
+  obtain rfl := ok_inj h
+  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ hs3
+  unfold arrive.Conn.offer_window at hs4
+  iterate 6 (obtain ⟨_, _, hs4⟩ := bind_ok_inv hs4)
+  obtain rfl := ok_inj hs4
+  have ha_mss : a.send_mss = s2.agreed.send_mss := by
+    split at ha <;> obtain rfl := ok_inj ha <;> rfl
+  have hfar : seq.FAR.val = 18446744073709551615 := by
+    simp only [seq.FAR, core.num.U64.MAX, UScalar.val]; decide
+  have hmss := (TcpLayerTier1.agree_parts iR iM eR eM _ _ _ _ _ _ s2 hs2).1
+  have hoff := start_sending_offer iR iM eR eM _ _ hs1
+  obtain ⟨hpath, hsnap⟩ := start_sending_path_and_offer iR iM eR eM _ _ hs1
+  obtain ⟨m, hm, hmv⟩ := send_mss_for_zero iR iM eR eM _ mss _ _ hmss
+    (by show 12 < s1.send_cold.path_mss.val; rw [hpath, hfar]; omega)
+    (by have hz : (0#u64 : U64).val = 0 := rfl; rw [← ha_mss, ← hz, ← hzero])
+  refine ⟨m, hm, ?_⟩
+  rcases hmv with h0 | ⟨h12, ho, hst⟩
+  · exact Or.inl h0
+  · have hrow : connSynTimestampOffer s1 = true := ho
+    unfold connSynTimestampOffer at hrow
+    rw [hsnap, hoff] at hrow
+    exact Or.inr ⟨h12, hrow, hst⟩
+
+/-- The MSS option the decoder takes from a segment is one of its MSS options,
+and it takes a Timestamps option only from a segment that carries one
+(`TcpSegmentRfc.Rep`, `seg_of`). -/
+theorem decoded_mss_ts (d : fictionet_proto_tcp.segment.Decoded) (s : TcpProtoSpec.Segment)
+    (len : Usize) (sg : arrive.Seg) (hrep : TcpSegmentRfc.Rep d.options s.options)
+    (hsg : arrive.seg_of d len = ok sg) :
+    (∀ m : U16, d.options.mss = some m → m.val ∈ s.mssValues) ∧
+    (sg.stamps.isSome = true → s.tsValues ≠ []) := by
+  obtain ⟨-, -, -, -, -, -, -, hst⟩ := TcpLayerArrive.seg_of_facts d len sg hsg
+  refine ⟨fun m hm => ?_, fun hs => ?_⟩
+  · have h := hrep.mss
+    rw [hm] at h
+    have hmem := List.mem_of_mem_head? h.symm
+    exact hmem
+  · rw [hst] at hs
+    obtain ⟨t, ht⟩ := Option.isSome_iff_exists.mp (by simpa using hs)
+    have h := hrep.ts
+    rw [ht] at h
+    have hmem := List.mem_of_mem_head? h.symm
+    exact List.ne_nil_of_mem hmem
+
+/-- An effective send MSS of zero from `send_mss_for` on the decoder's MSS
+and Timestamps options is the spec's `noSendRoom` for the segment the decoder
+read, with Timestamps counted when this end's offer is `ourTs`'s (RFC 9293
+section 3.7.1). -/
+theorem noSendRoom_of_send_mss_zero (c : conn.Conn B E) (d : fictionet_proto_tcp.segment.Decoded)
+    (s : TcpProtoSpec.Segment) (len : Usize) (sg : arrive.Seg) (ourTs : Bool) (v : U64)
+    (hrep : TcpSegmentRfc.Rep d.options s.options) (hsg : arrive.seg_of d len = ok sg)
+    (h : arrive.Conn.send_mss_for iR iM eR eM c d.options.mss sg.stamps.isSome = ok v)
+    (hpath : 12 < c.incarnation.send_cold.path_mss.val) (hzero : v.val = 0)
+    (hours : connSynTimestampOffer c = true → ourTs = true) :
+    TcpProtoSpec.noSendRoom (TcpProtoSpec.tsUsedWith ourTs s) s = true := by
+  obtain ⟨hmss, hts⟩ := decoded_mss_ts d s len sg hrep hsg
+  obtain ⟨m, hm, hmv⟩ := send_mss_for_zero iR iM eR eM c _ _ v h hpath hzero
+  unfold TcpProtoSpec.noSendRoom
+  refine List.any_eq_true.mpr ⟨m.val, hmss m hm, decide_eq_true ?_⟩
+  unfold TcpProtoSpec.synHdrSize TcpProtoSpec.tsUsedWith
+  rcases hmv with h0 | ⟨h12, hoff, hst⟩
+  · split <;> omega
+  · have hne := hts hst
+    have hemp : s.tsValues.isEmpty = false := by
+      cases hl : s.tsValues with
+      | nil => exact absurd hl hne
+      | cons _ _ => rfl
+    rw [hemp, hours hoff]; simp only [Bool.not_false, Bool.and_self, ↓reduceIte]; omega
+
+end ZeroSendMss
 
 /-- RFC 9293 section 3.10.7.2 (`ListenOk`): for any non-ignored segment
 `arr` (`discardsSyn arr = false`), `fictionet_layer_tcp.listen` on a row in
@@ -437,28 +651,45 @@ LISTEN:
 * ignores an incoming RST (`ListenOk arr .ignore`, row unchanged);
 * answers an ACK (without RST) with `Reply.Reset seg.ack` (row unchanged),
   so any `RstFormOk` reset it builds meets `ListenOk arr (.reply r)`;
-* takes a SYN (without RST or ACK) into `State.SynReceived` (`ListenOk arr .opens`);
-* ignores any other segment (`ListenOk arr .ignore`, row unchanged). -/
+* takes a SYN (without RST or ACK) into `State.SynReceived` (`ListenOk arr .opens`),
+  except, by the named rule of `TcpProtoSpec.noSendRoom` (RFC 9293 section
+  3.7.1), a SYN whose effective send MSS would be zero: that one is answered
+  with the reset of `arrive.reset_for`, which `ListenOk arr (.reply r)` allows;
+* ignores any other segment (`ListenOk arr .ignore`, row unchanged).
+The listener's setting `tsForNew` of `ListenOk` is the row's: it offers
+Timestamps (`offer_timestamps`). `arr.segment` is the segment the decoder read
+(`hhdr`, `hrep`: what `decode_received` gives, `TcpLayerCalls`), and `sg` its
+fields (`seg_of`). -/
 theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (row : conn.Conn B E)
     (key : Array U8 32#usize)
     (d : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (ends : conn.Ends) (now : U64)
-    (arr : TcpProtoSpec.Arrival) (rep : arrive.Reply) (row' : conn.Conn B E)
-    (hdisc : TcpProtoSpec.discardsSyn arr = false)
-    (hf : arr.segment.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val)
+    (arr : TcpProtoSpec.Arrival) (rep : arrive.Reply) (row' : conn.Conn B E) (len : Usize)
+    (admitted : TcpProtoSpec.Lookup.discardsIngress arr = false)
+    (hhdr : TcpSegmentRfc.hdrOf d.fields = arr.segment.header)
+    (hrep : TcpSegmentRfc.Rep d.options arr.segment.options)
+    (hsg : arrive.seg_of d len = ok sg)
     (h : fictionet_layer_tcp.listen iR iM eR eM row key d.options.mss d.options.window_scale
       d.options.sack_permitted sg ends now = ok (rep, row')) :
     (arr.segment.header.flags.rst = true →
-      rep = .None ∧ row' = row ∧ TcpProtoSpec.ListenOk arr .ignore) ∧
+      rep = .None ∧ row' = row ∧ TcpProtoSpec.ListenOk row.offer_timestamps arr .ignore) ∧
     (arr.segment.header.flags.rst = false → arr.segment.header.flags.ack = true →
       rep = .Reset sg.ack ∧ row' = row ∧
-        ∀ r, TcpProtoSpec.RstFormOk arr.segment r → TcpProtoSpec.ListenOk arr (.reply r)) ∧
+        ∀ r, TcpProtoSpec.RstFormOk arr.segment r →
+          TcpProtoSpec.ListenOk row.offer_timestamps arr (.reply r)) ∧
     (arr.segment.header.flags.rst = false → arr.segment.header.flags.ack = false →
       arr.segment.header.flags.syn = true →
-      rep = .None ∧ row'.state = .SynReceived ∧ TcpProtoSpec.ListenOk arr .opens) ∧
+      (rep = .None ∧ row'.state = .SynReceived ∧ TcpProtoSpec.ListenOk row.offer_timestamps arr .opens) ∨
+      (arrive.reset_for sg = ok rep ∧
+        ∀ r, TcpProtoSpec.RstFormOk arr.segment r →
+          TcpProtoSpec.ListenOk row.offer_timestamps arr (.reply r))) ∧
     (arr.segment.header.flags.rst = false → arr.segment.header.flags.ack = false →
       arr.segment.header.flags.syn = false →
-      rep = .None ∧ row' = row ∧ TcpProtoSpec.ListenOk arr .ignore) := by
+      rep = .None ∧ row' = row ∧ TcpProtoSpec.ListenOk row.offer_timestamps arr .ignore) := by
+  obtain ⟨group, hdisc⟩ := Bool.or_eq_false_iff.mp admitted
+  have hf : arr.segment.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := by
+    rw [← hhdr, (TcpLayerArrive.seg_of_facts d len sg hsg).2.2.1]; rfl
+  obtain ⟨hmss, hts⟩ := decoded_mss_ts d arr.segment len sg hrep hsg
   unfold fictionet_layer_tcp.listen at h
   rw [has_rst, bind_ok, ← hf] at h
   refine ⟨?_, ?_, ?_, ?_⟩
@@ -466,14 +697,14 @@ theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     rw [hr] at h
     simp only [↓reduceIte] at h
     obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj h)
-    exact ⟨e1.symm, e2.symm, Or.inr (Or.inl hr)⟩
+    exact ⟨e1.symm, e2.symm, Or.inr (Or.inr (Or.inl hr))⟩
   · intro hr ha
     rw [hr] at h
     simp only [Bool.false_eq_true, ↓reduceIte] at h
     rw [has_ack, bind_ok, ← hf, ha] at h
     simp only [↓reduceIte] at h
     obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj h)
-    exact ⟨e1.symm, e2.symm, fun r hok => ⟨hdisc, hr, ha, hok⟩⟩
+    exact ⟨e1.symm, e2.symm, fun r hok => ⟨hdisc, group, hr, Or.inl ha, hok⟩⟩
   · intro hr ha hs
     rw [hr] at h
     simp only [Bool.false_eq_true, ↓reduceIte] at h
@@ -483,26 +714,47 @@ theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     simp only [↓reduceIte] at h
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨row1, hacc, h⟩ := bind_ok_inv h
-    obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj h)
-    have hst : row1.state = .SynReceived := by
-      unfold user.Conn.accept_syn at hacc
-      iterate 18 (obtain ⟨_, _, hacc⟩ := bind_ok_inv hacc)
-      obtain ⟨r3, hr3, hacc⟩ := bind_ok_inv hacc
-      obtain ⟨r4, hr4, hacc⟩ := bind_ok_inv hacc
-      rw [← ok_inj hacc]
-      have hr3_st : r3.state = .SynReceived := by
-        obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result _ _ _ _ _ _ hr3
-        rfl
-      unfold arrive.Conn.offer_window at hr4
-      obtain ⟨_, _, hr4⟩ := bind_ok_inv hr4
-      obtain ⟨_, _, hr4⟩ := bind_ok_inv hr4
-      obtain ⟨_, _, hr4⟩ := bind_ok_inv hr4
-      obtain ⟨_, _, hr4⟩ := bind_ok_inv hr4
-      obtain ⟨_, _, hr4⟩ := bind_ok_inv hr4
-      obtain ⟨_, _, hr4⟩ := bind_ok_inv hr4
-      rw [← ok_inj hr4]
-      exact hr3_st
-    exact ⟨e1.symm, by rw [← e2]; exact hst, ⟨hdisc, hr, ha, hs⟩⟩
+    split at h
+    · -- The effective send MSS is zero: the SYN is answered with a reset.
+      rename_i hzero
+      right
+      obtain ⟨_, -, h⟩ := bind_ok_inv h
+      obtain ⟨r0, hr0, h⟩ := bind_ok_inv h
+      obtain ⟨e1, -⟩ := Prod.mk.inj (ok_inj h)
+      refine ⟨by rw [hr0, e1], fun r hok => ⟨hdisc, group, hr, Or.inr ⟨hs, ?_⟩, hok⟩⟩
+      obtain ⟨m, hm, hmv⟩ := accept_syn_zero iR iM eR eM _ _ _ _ _ _ _ _ hacc hzero
+      unfold TcpProtoSpec.noSendRoom
+      refine List.any_eq_true.mpr ⟨m.val, hmss m hm, decide_eq_true ?_⟩
+      unfold TcpProtoSpec.synHdrSize TcpProtoSpec.tsUsedWith
+      rcases hmv with h0 | ⟨h12, hoff, hst⟩
+      · split <;> omega
+      · have hne := hts hst
+        have hemp : arr.segment.tsValues.isEmpty = false := by
+          cases hl : arr.segment.tsValues with
+          | nil => exact absurd hl hne
+          | cons _ _ => rfl
+        rw [hemp, hoff]; simp only [Bool.not_false, Bool.and_self, ↓reduceIte]; omega
+    · left
+      obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj h)
+      have hst : row1.state = .SynReceived := by
+        unfold user.Conn.accept_syn at hacc
+        iterate 18 (obtain ⟨_, _, hacc⟩ := bind_ok_inv hacc)
+        obtain ⟨r3, hr3, hacc⟩ := bind_ok_inv hacc
+        obtain ⟨r4, hr4, hacc⟩ := bind_ok_inv hacc
+        rw [← ok_inj hacc]
+        have hr3_st : r3.state = .SynReceived := by
+          obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result _ _ _ _ _ _ hr3
+          rfl
+        unfold arrive.Conn.offer_window at hr4
+        obtain ⟨_, _, hr4⟩ := bind_ok_inv hr4
+        obtain ⟨_, _, hr4⟩ := bind_ok_inv hr4
+        obtain ⟨_, _, hr4⟩ := bind_ok_inv hr4
+        obtain ⟨_, _, hr4⟩ := bind_ok_inv hr4
+        obtain ⟨_, _, hr4⟩ := bind_ok_inv hr4
+        obtain ⟨_, _, hr4⟩ := bind_ok_inv hr4
+        rw [← ok_inj hr4]
+        exact hr3_st
+      exact ⟨e1.symm, by rw [← e2]; exact hst, ⟨hdisc, group, hr, ha, hs⟩⟩
   · intro hr ha hs
     rw [hr] at h
     simp only [Bool.false_eq_true, ↓reduceIte] at h
@@ -511,7 +763,7 @@ theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     rw [has_syn, bind_ok, ← hf, hs] at h
     simp only [Bool.false_eq_true, ↓reduceIte] at h
     obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj h)
-    exact ⟨e1.symm, e2.symm, Or.inr (Or.inr ⟨hr, ha, hs⟩)⟩
+    exact ⟨e1.symm, e2.symm, Or.inr (Or.inr (Or.inr ⟨hr, ha, hs⟩))⟩
 
 /-! ## `Tcp.find` against `Lookup.Dispatch` -/
 
@@ -610,12 +862,12 @@ theorem bound_to_spec (bd : conn.Bound) (net : fictionet_proto_tcp.segment.Netwo
 theorem matches_row_spec {B E : Type} (row : conn.Conn B E) (ends : conn.Ends) :
     ∃ m, matches_row row ends = ok m ∧
       (m = .Connection ↔
-        row.state ≠ .Closed ∧ row.state ≠ .Listen ∧
-        endsPair row.ends = endsPair ends) ∧
+        row.incarnation.state ≠ .Closed ∧ row.incarnation.state ≠ .Listen ∧
+        endsPair row.incarnation.ends = endsPair ends) ∧
       (m = .Listener ↔
-        row.state = .Listen ∧ (rowAwaits row).takes (endsPair ends)) := by
+        row.incarnation.state = .Listen ∧ (rowAwaits row).takes (endsPair ends)) := by
   unfold matches_row
-  cases hs : row.state with
+  cases hs : row.incarnation.state with
   | Listen =>
     have hbd_spec : ∃ b1, bound_to row.bound ends.network = ok b1 ∧
         (b1 = true ↔ ∀ a, (match row.bound with
@@ -643,7 +895,7 @@ theorem matches_row_spec {B E : Type} (row : conn.Conn B E) (ends : conn.Ends) :
           exact (bv128_inj x s).symm
     obtain ⟨b1, hb1, hb1_iff⟩ := hbd_spec
     simp only [bind_ok, ↓reduceIte, hb1]
-    by_cases hc : ((row.ends.local_port = ends.local_port) && b1) = true
+    by_cases hc : ((row.incarnation.ends.local_port = ends.local_port) && b1) = true
     · simp only [hc, ↓reduceIte]
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
       refine ⟨.Listener, rfl, by simp, ?_⟩
@@ -660,7 +912,7 @@ theorem matches_row_spec {B E : Type} (row : conn.Conn B E) (ends : conn.Ends) :
     refine ⟨.No, ?_, by simp, by simp⟩
     simp
   | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
-    by_cases hc : endsPair row.ends = endsPair ends
+    by_cases hc : endsPair row.incarnation.ends = endsPair ends
     · refine ⟨.Connection, ?_, by simp [hc], by simp⟩
       simp [same_ends_iff, hc]
     · refine ⟨.No, ?_, by simp [hc], by simp⟩
@@ -866,7 +1118,7 @@ non-ignored arrival `arr`, `Tcp.find` completes and matches `Lookup.Dispatch`:
 * `none`: `Dispatch ... (.closed reply)` for every `ClosedOk` reply. -/
 theorem find_dispatch_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (s : Tcp M Bf Rn Rw Ow) (rs : List (Option (conn.Conn Bf Rn))) (ends : conn.Ends)
-    (arr : TcpProtoSpec.Arrival) (hkept : TcpProtoSpec.discardsSyn arr = false) (count : Usize)
+    (arr : TcpProtoSpec.Arrival) (hkept : TcpProtoSpec.Lookup.discardsIngress arr = false) (count : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
     (hlen : count.val = rs.length)
     (hrow : ∀ i : Usize, i.val < rs.length →

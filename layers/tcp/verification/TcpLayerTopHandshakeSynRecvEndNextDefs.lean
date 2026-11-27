@@ -51,19 +51,19 @@ last log is `last`. -/
 def SlotWf {Bf Rn : Type} {M Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (config : memory.Config) (last : Option (Inc Msg))
     (l : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) : Prop :=
-    RingWf (bufLaw laws) row.recv.buffer ∧
-    RingWf (bufLaw laws) row.send.buffer ∧
-    config.receive_bytes.val ≤ ((bufLaw laws).view row.recv.buffer.storage).length ∧
-    config.send_bytes.val ≤ ((bufLaw laws).view row.send.buffer.storage).length ∧
-    config.runs.val ≤ ((runsLaw laws).view row.recv.early.rows).length ∧
+    RingWf (bufLaw laws) row.recv_buffer ∧
+    RingWf (bufLaw laws) row.send_buffer ∧
+    config.receive_bytes.val ≤ ((bufLaw laws).view row.recv_buffer.storage).length ∧
+    config.send_bytes.val ≤ ((bufLaw laws).view row.send_buffer.storage).length ∧
+    config.runs.val ≤ ((runsLaw laws).view row.early.rows).length ∧
     config.runs.val ≤ ((runsLaw laws).view row.sacked.rows).length ∧
     TcpLayerSackInv.SackBoardInv (runsLaw laws) row ∧
-    TcpLayerSackInv.RunsInv (runsLaw laws) row.recv.early row.recv.next.val
+    TcpLayerSackInv.RunsInv (runsLaw laws) row.early row.recv.next.val
       (min row.recv.edge.val
         (row.recv.next.val +
-          (((bufLaw laws).view row.recv.buffer.storage).length - row.recv.buffer.len.val))) ∧
+          (((bufLaw laws).view row.recv_buffer.storage).length - row.recv_buffer.len.val))) ∧
     row.ack_delay_ms.val ≤ 200 ∧
-    row.challenge.count.val ≤ row.challenge.limit.val ∧
+    row.challenge.count.val ≤ row.settings.challenge_limit.val ∧
     (row.keep_alive_ms = seq.FAR ∨
       (1 ≤ row.keep_alive_ms.val ∧ row.keep_alive_ms.val ≤ seq.FAR.val / 4)) ∧
     (row.user_timeout_ms = seq.FAR ∨
@@ -106,10 +106,10 @@ def SlotWf {Bf Rn : Type} {M Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       TxChecksumAndMtuOk row ∧
       CongestionWf row.congestion row.cc.cubic ∧
       (∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
-        (row.send.una.val ≤ at'.val → at'.val = textStart row + row.send.buffer.len.val) ∧
-        (at'.val < row.send.una.val → row.send.buffer.len.val = 0)) ∧
+        (row.send.una.val ≤ at'.val → at'.val = textStart row + row.send_buffer.len.val) ∧
+        (at'.val < row.send.una.val → row.send_buffer.len.val = 0)) ∧
       row.recv.edge.val - row.recv.next.val ≤
-        ((bufLaw laws).view row.recv.buffer.storage).length - row.recv.buffer.len.val ∧
+        ((bufLaw laws).view row.recv_buffer.storage).length - row.recv_buffer.len.val ∧
       (row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ row.now.val) ∧
       ∃ inc, last = some inc ∧
         RowMatchesInc (bufLaw laws) (runsLaw laws) l (nm) row inc ∧
@@ -167,7 +167,8 @@ structure EndNextStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   follows : Follows (init.getLast?.map Inc.toConn) (endInc inc x m).toConn d.toConn
   d_ok : d.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
   reopens : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [endInc inc x m, d])
-  d_clean : ∀ y m0, d.carried = [.entry (.received y m0)] →
+  d_clean : ∀ y m0, (d.start = .reopened ∧
+    d.carried.getLast? = some (.entry (.received y m0))) →
     y.d.queued = [] ∧ y.seg.header.flags.fin = false
   d_syns_ws : TcpProtoSpec.crossingSyns d.proto = false →
     (∀ s1 ∈ TcpProtoSpec.ourSyns d.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns d.proto,
@@ -207,7 +208,6 @@ structure EndNextStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   at_row : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row')
   -- The row after.
   not_closed : row'.state ≠ .Closed
-  echo_negotiated : EchoRow row'
   not_syn_sent : row'.state ≠ .SynSent
   not_established : row'.state ≠ .Established
   generation : row'.generation = row.generation
@@ -219,14 +219,12 @@ structure EndNextStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   now_le : row'.now.val ≤ s'.clock.val
   deferred_bit : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
     (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0
-  rx_storage : row'.recv.buffer.storage = row.recv.buffer.storage
+  rx_storage : row'.recv_buffer.storage = row.recv_buffer.storage
   rtt_config : row'.rtt_config = row.rtt_config
   from_tw : row'.reopen.from_tw = false
   ends_eq : HasFourTuple row'.state → row'.ends = row.ends
   -- `RowsInv` at the slot.
-  retrans_wf : row'.retrans.r1_ms = 3000#u64 ∧
-    row'.retrans.r2_syn_ms = 180000#u64 ∧
-    (row'.retrans.r2_ms = seq.FAR ∨ 3000 < row'.retrans.r2_ms.val)
+  retrans_wf : row'.retrans.r2_syn_ms = 180000#u64
   syn_una_iss : HasFourTuple row'.state →
     ((row'.state = .SynSent ∨ row'.state = .SynReceived) → row'.send.una = row'.send.iss) ∧
     (row'.send.una = row'.send.iss →
@@ -248,15 +246,15 @@ structure EndNextStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       row'.recv.edge.val - row'.recv.next.val ≤ 1073741824) ∧
     (row'.state = .Listen →
       row'.send.fin = conn.Fin.None ∧ row'.recv.fin = false ∧
-      row'.recv.buffer.len = 0#usize ∧
+      row'.recv_buffer.len = 0#usize ∧
       row'.recv.edge.val - row'.recv.next.val ≤ 1073741824) ∧
     (row'.state = .SynSent →
-      row'.recv.fin = false ∧ row'.recv.buffer.len = 0#usize ∧
+      row'.recv.fin = false ∧ row'.recv_buffer.len = 0#usize ∧
       row'.send.max.val ≤ row'.send.iss.val + 1 ∧
       row'.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧
-      row'.recv.early.len = 0#usize)
+      row'.early.len = 0#usize)
   send_max_le_buf : HasFourTuple row'.state →
-    row'.send.max.val ≤ textStart row' + row'.send.buffer.len.val +
+    row'.send.max.val ≤ textStart row' + row'.send_buffer.len.val +
       (match row'.send.fin with | .Sent at' => if row'.send.una.val ≤ at'.val then 1 else 0 | _ => 0)
   slot_wf : SlotWf laws config (some d) (l ++ [endEv (slotRecordId at_ row) inc.pair x m])
     (slotRecordId at_ row) row'
@@ -272,14 +270,14 @@ structure EndNextStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       min (t_arm + 1) seq.FAR.val ≤ row'.timers.persist.val
   persist_at_una : row'.timers.persist ≠ seq.FAR → row'.send.next = row'.send.una
   fin_ready : row'.send.fin = conn.Fin.Queued → row'.send.una = row'.send.max →
-    row'.send.buffer.len = 0#usize → RowReadyOrDeferred row'
+    row'.send_buffer.len = 0#usize → RowReadyOrDeferred row'
   time_wait_exact : row'.state = .TimeWait →
     row'.timers.time_wait.val =
       min (TcpProtoSpec.twAnchor d.agreed d.proto + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
-    row'.reopen.tw_at_far =
+    row'.incarnation.tw_at_far =
       decide (TcpProtoSpec.twAnchor d.agreed d.proto + 2 * TcpProtoSpec.mslMs = seq.FAR.val)
   time_wait_only : row'.state ≠ .TimeWait →
-    row'.timers.time_wait = seq.FAR ∧ row'.reopen.tw_at_far = false
+    row'.timers.time_wait = seq.FAR ∧ row'.incarnation.tw_at_far = false
   user_timeout_valid : row'.user_timeout_at ≠ seq.FAR →
     row'.user_timeout_ms ≠ seq.FAR ∧
     HasFourTuple row'.state ∧
@@ -320,7 +318,7 @@ structure EndNextStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (RowReadyOrDeferred row' ∨ row'.timers.retransmit ≠ seq.FAR ∨
       seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val)
   zwp_armed : ∀ b, TcpProtoSpec.peerAckWindow d.agreed d.proto = some (b, 0) →
-    0 < row'.send.buffer.len.val →
+    0 < row'.send_buffer.len.val →
     (row'.send.una = row'.send.next →
       RowReadyOrDeferred row' ∨ row'.timers.persist ≠ seq.FAR ∨
         seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val) ∧
@@ -333,7 +331,7 @@ structure EndNextStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     row'.timers.persist ≠ seq.FAR ∨
     seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val
   unsent_progress : HasFourTuple row'.state →
-    0 < row'.send.buffer.len.val →
+    0 < row'.send_buffer.len.val →
     row'.send.una = row'.send.max →
     RowReadyOrDeferred row' ∨
     row'.timers.persist ≠ seq.FAR ∨

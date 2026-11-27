@@ -65,6 +65,8 @@ theorem arrive_replyRst_synRecv_step_rel {M Bf Rn Rw Ow : Type}
       m.localAddress = inc.pair.localSocket.address)
     (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key)
+      tcpEndpointConfig inc.agreed (entries inc.log) x)
     (hrecv : RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
     (n' : U64) (hn : row.now.val ≤ n'.val) (hn' : n'.val ≤ s'.clock.val)
     -- The row's timestamp and ECE facts against the log with the arrival:
@@ -162,8 +164,8 @@ theorem arrive_replyRst_synRecv_step_rel {M Bf Rn Rw Ow : Type}
     hR hmatch0.in_names hcs_nm hnet htime_L hxt hmatch0.not_ended hmatch0.not_awaiting_rst
     hmatch0.not_pending_abort hnla hntw hmatch0.no_abort_call hmatch0.no_pending_obl hph hflt
     hmatch0.path_room
-    (by simp [tcpLocalConfigOf, fixedHeaderLen]) rfl
-    hrecv hact hack hnc hfits hretRoute hdispatch hhold hmore_loc hipf
+    (by cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf, fixedHeaderLen]) rfl
+    hchallenge hrecv hact hack hnc hfits hretRoute hdispatch hhold hmore_loc hipf
   -- RCV.NXT of the arrival (`RecvOk`, the synchronized checks).
   have hrn : ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.rcvNxt = rs.next := by
     intro rs hrs
@@ -177,9 +179,9 @@ theorem arrive_replyRst_synRecv_step_rel {M Bf Rn Rw Ow : Type}
     (TcpLayerTopHandshakeSynRecvRstMatch.rstHeld_covers _ _) hno' hts_sync' hece_sync'
   exact TcpLayerTopHandshakeConnRstStep.connRst_step_rel (ow := row.ack_owed || row.owes)
     hrel hR hRows hNB hDue hslot (Or.inr hst) hcs_nm hmatch0 hph hnet hact hack hnc hxt hb hfits
-    hretRoute hdispatch hrecv hhold hmore_loc hipf hs'_clk hs'_start hs'_cap hs'_len hs'_lt
+    hretRoute hdispatch hchallenge hrecv hhold hmore_loc hipf hs'_clk hs'_start hs'_cap hs'_len hs'_lt
     hs'_old hs'_new hitem hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other n' hn hn' hs'_at
-    (fun h0 => by rw [h0, Bool.or_true]) (fun _ => hmatch')
+    (fun h0 => by rw [h0, Bool.or_true]) hmatch'
 
 #print axioms arrive_replyRst_synRecv_step_rel
 

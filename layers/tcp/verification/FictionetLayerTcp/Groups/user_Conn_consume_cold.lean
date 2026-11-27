@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
@@ -39,11 +40,11 @@ def user.Conn.consume_cold
   assemble.Run)) (self : conn.Conn B E) :
   Result (conn.Conn B E)
   := do
-  let i ← lift (UScalar.cast .U64 self.recv.buffer.len)
-  let i1 ← lift (UScalar.cast_fromBool .U64 self.recv.fin)
+  let i ← lift (UScalar.cast .U64 self.recv_buffer.len)
+  let i1 ← lift (UScalar.cast_fromBool .U64 self.incarnation.recv.fin)
   let held ← i + i1
-  let i2 ← seq.sub0 self.recv.next held
-  if i2 >= self.recv.urgent
+  let i2 ← seq.sub0 self.incarnation.recv.next held
+  if i2 >= self.incarnation.recv.urgent
   then
     conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -51,10 +52,30 @@ def user.Conn.consume_cold
       {
         self
           with
-          recv_cold :=
-            { self.recv_cold with consumed := i2, urgent_signaled := false }
+          incarnation :=
+            {
+              self.incarnation
+                with
+                recv_cold :=
+                  {
+                    self.incarnation.recv_cold
+                      with
+                      consumed := i2, urgent_signaled := false
+                  }
+            }
       }
-  else ok { self with recv_cold := { self.recv_cold with consumed := i2 } }
+  else
+    ok
+      {
+        self
+          with
+          incarnation :=
+            {
+              self.incarnation
+                with
+                recv_cold := { self.incarnation.recv_cold with consumed := i2 }
+            }
+      }
 
 /-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::consume]:
     Source: 'layers/tcp/src/user.rs'
@@ -68,32 +89,31 @@ def user.Conn.consume
   Result (conn.Conn B E)
   := do
   let r ←
-    if (count >= self.recv.buffer.len) && (self.recv.early.len = 0#usize)
+    if (count >= self.recv_buffer.len) && (self.early.len = 0#usize)
     then
       ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        self.recv.buffer
+        self.recv_buffer
     else
       ring.Ring.consume coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst self.recv.buffer count
-  let i ← lift (self.cold_mask &&& conn.COLD_RX)
+        coreconvertAsMutBSliceU8Inst self.recv_buffer count
+  let i ← lift (self.incarnation.cold_mask &&& conn.COLD_RX)
   let self1 ←
     if i != 0#u8
     then
       user.Conn.consume_cold coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst
-        { self with recv := { self.recv with buffer := r } }
-    else ok { self with recv := { self.recv with buffer := r } }
+        coreconvertAsMutESliceRunInst { self with recv_buffer := r }
+    else ok { self with recv_buffer := r }
   let offered ←
     conn.Conn.receive_window coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self1
   let i1 ←
     ring.Ring.capacity coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst self1.recv.buffer
+      coreconvertAsMutBSliceU8Inst self1.recv_buffer
   let cap ← lift (UScalar.cast .U64 i1)
   let (s, synchronized) ←
-    match self1.state with
+    match self1.incarnation.state with
     | conn.State.Closed => ok (conn.State.Closed, false)
     | conn.State.Listen => ok (conn.State.Listen, false)
     | conn.State.SynSent => ok (conn.State.SynSent, false)
@@ -113,22 +133,35 @@ def user.Conn.consume
       let room ←
         conn.Conn.room coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst { self1 with state := s }
-      let i3 ← room >>> self1.agreed.receive_shift
+          coreconvertAsMutESliceRunInst
+          { self1 with incarnation := { self1.incarnation with state := s } }
+      let i3 ← room >>> self1.incarnation.agreed.receive_shift
       let i4 ← seq.min64 i3 65535#u64
-      let scaled ← i4 <<< self1.agreed.receive_shift
+      let scaled ← i4 <<< self1.incarnation.agreed.receive_shift
       if scaled > offered
       then
         let i5 ←
           conn.Conn.update_step coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst { self1 with state := s }
+            coreconvertAsMutESliceRunInst
+            { self1 with incarnation := { self1.incarnation with state := s } }
         let i6 ← offered + i5
         if room >= i6
-        then ok { self1 with state := s, owes := true, ack_owed := true }
-        else ok { self1 with state := s }
-      else ok { self1 with state := s }
-    else ok { self1 with state := s }
-  else ok { self1 with state := s }
+        then
+          ok
+            {
+              self1
+                with
+                incarnation :=
+                  { self1.incarnation with state := s, ack_owed := true },
+                owes := true
+            }
+        else
+          ok
+            { self1 with incarnation := { self1.incarnation with state := s } }
+      else
+        ok { self1 with incarnation := { self1.incarnation with state := s } }
+    else ok { self1 with incarnation := { self1.incarnation with state := s } }
+  else ok { self1 with incarnation := { self1.incarnation with state := s } }
 
 end fictionet_layer_tcp

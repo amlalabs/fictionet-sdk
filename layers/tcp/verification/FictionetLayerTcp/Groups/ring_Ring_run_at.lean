@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.checksum_Internet
 public import FictionetCodec.Groups.checksum_copy_long_le
 public import FictionetLayerTcp.Groups.ring_Ring
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.ring_wrap
 @[expose] public section
@@ -79,7 +79,7 @@ def output.Conn.copy_text
   let i := Slice.len out
   let (first, second) ←
     ring.Ring.run_at coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      self.send.buffer offset i
+      self.send_buffer offset i
   let split := Slice.len first
   let (s, index_mut_back) ←
     core.slice.index.Slice.index_mut

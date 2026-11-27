@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.congestion_Cubic
-public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.congestion_Repair
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.congestion_Algorithm
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
@@ -68,12 +68,13 @@ def arrive.Conn.handle_ece
   assemble.Run)) (self : conn.Conn B E) :
   Result (conn.Conn B E)
   := do
-  if (self.send.una < self.ecn.reduced_until) || (self.send.max <=
-    self.ecn.reduced_until)
+  if (self.incarnation.send.una < self.incarnation.ecn.reduced_until) ||
+    (self.incarnation.send.max <= self.incarnation.ecn.reduced_until)
   then ok self
   else
-    let flight ← congestion.flight self.send.una self.send.max
-    if self.congestion.cwnd <= self.congestion.mss
+    let flight ←
+      congestion.flight self.incarnation.send.una self.incarnation.send.max
+    if self.incarnation.congestion.cwnd <= self.incarnation.congestion.mss
     then
       let i ←
         conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
@@ -82,19 +83,24 @@ def arrive.Conn.handle_ece
           {
             self
               with
-              ecn :=
+              incarnation :=
                 {
-                  self.ecn
+                  self.incarnation
                     with
-                    cwr_owed := true,
-                    reduced_until := self.send.max,
-                    timer_hold := true
+                    ecn :=
+                      {
+                        self.incarnation.ecn
+                          with
+                          cwr_owed := true,
+                          reduced_until := self.incarnation.send.max,
+                          timer_hold := true
+                      }
                 }
           }
       let «at» ← lift (core.num.U64.saturating_add self.now i)
       let self1 ←
-        if (self.timers.retransmit = seq.FAR) || («at» >
-          self.timers.retransmit)
+        if (self.incarnation.timers.retransmit = seq.FAR) || («at» >
+          self.incarnation.timers.retransmit)
         then
           conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -102,13 +108,18 @@ def arrive.Conn.handle_ece
             {
               self
                 with
-                ecn :=
+                incarnation :=
                   {
-                    self.ecn
+                    self.incarnation
                       with
-                      cwr_owed := true,
-                      reduced_until := self.send.max,
-                      timer_hold := true
+                      ecn :=
+                        {
+                          self.incarnation.ecn
+                            with
+                            cwr_owed := true,
+                            reduced_until := self.incarnation.send.max,
+                            timer_hold := true
+                        }
                   }
             } «at»
         else
@@ -116,88 +127,110 @@ def arrive.Conn.handle_ece
             {
               self
                 with
-                ecn :=
+                incarnation :=
                   {
-                    self.ecn
+                    self.incarnation
                       with
-                      cwr_owed := true,
-                      reduced_until := self.send.max,
-                      timer_hold := true
+                      ecn :=
+                        {
+                          self.incarnation.ecn
+                            with
+                            cwr_owed := true,
+                            reduced_until := self.incarnation.send.max,
+                            timer_hold := true
+                        }
                   }
             }
       let (i1, c) ←
-        match self.cc.algorithm with
+        match self.settings.algorithm with
         | congestion.Algorithm.Reno =>
           do
           let threshold ←
-            congestion.loss_threshold flight self1.congestion.mss
-          let i2 ← seq.min64 self.congestion.ssthresh threshold
-          let i3 ← seq.min64 i2 self1.congestion.cwnd
-          ok (i3, self1.cc)
+            congestion.loss_threshold flight self1.incarnation.congestion.mss
+          let i2 ← seq.min64 self.incarnation.congestion.ssthresh threshold
+          let i3 ← seq.min64 i2 self1.incarnation.congestion.cwnd
+          ok (i3, self1.incarnation.cc)
         | congestion.Algorithm.Cubic =>
           do
           let (c1, _) ←
-            congestion.cubic_on_ece self1.congestion self1.cc.cubic flight
-          let i2 ← seq.min64 self.congestion.ssthresh c1.ssthresh
-          ok (i2, self1.cc)
+            congestion.cubic_on_ece self1.incarnation.congestion
+              self1.incarnation.cc.cubic flight
+          let i2 ← seq.min64 self.incarnation.congestion.ssthresh c1.ssthresh
+          ok (i2, self1.incarnation.cc)
       conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst
         {
           self1
             with
-            congestion :=
+            incarnation :=
               {
-                self1.congestion
+                self1.incarnation
                   with
-                  ssthresh := i1, round_end := self1.send.max
-              },
-            cc := c
+                  congestion :=
+                    {
+                      self1.incarnation.congestion
+                        with
+                        ssthresh := i1, round_end := self1.incarnation.send.max
+                    },
+                  cc := c
+              }
         }
     else
       let (i, i1, i2, i3, r, i4, i5, r1, c) ←
-        match self.cc.algorithm with
+        match self.settings.algorithm with
         | congestion.Algorithm.Reno =>
           do
-          let i6 ← self.congestion.cwnd / 2#u64
-          let new_cwnd ← seq.max64 i6 self.congestion.mss
+          let i6 ← self.incarnation.congestion.cwnd / 2#u64
+          let new_cwnd ← seq.max64 i6 self.incarnation.congestion.mss
           let threshold ←
-            congestion.loss_threshold flight self.congestion.mss
-          let i7 ← seq.min64 self.congestion.ssthresh threshold
+            congestion.loss_threshold flight self.incarnation.congestion.mss
+          let i7 ← seq.min64 self.incarnation.congestion.ssthresh threshold
           let i8 ← seq.min64 i7 new_cwnd
-          ok (new_cwnd, i8, self.congestion.mss,
-            self.congestion.duplicate_acks, self.congestion.recovery,
-            self.send.max, self.congestion.recover, self.congestion.repair,
-            self.cc.cubic)
+          ok (new_cwnd, i8, self.incarnation.congestion.mss,
+            self.incarnation.congestion.duplicate_acks,
+            self.incarnation.congestion.recovery, self.incarnation.send.max,
+            self.incarnation.congestion.recover,
+            self.incarnation.congestion.repair, self.incarnation.cc)
         | congestion.Algorithm.Cubic =>
           do
           let (c1, cb) ←
-            congestion.cubic_on_ece self.congestion self.cc.cubic flight
-          let i6 ← seq.min64 self.congestion.cwnd c1.cwnd
-          let i7 ← seq.min64 self.congestion.ssthresh c1.ssthresh
+            congestion.cubic_on_ece self.incarnation.congestion
+              self.incarnation.cc.cubic flight
+          let i6 ← seq.min64 self.incarnation.congestion.cwnd c1.cwnd
+          let i7 ← seq.min64 self.incarnation.congestion.ssthresh c1.ssthresh
           ok (i6, i7, c1.mss, c1.duplicate_acks, c1.recovery, c1.round_end,
-            c1.recover, c1.repair, cb)
+            c1.recover, c1.repair, ({ cubic := cb } : conn.Cc))
       conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst
         {
           self
             with
-            congestion :=
+            incarnation :=
               {
-                cwnd := i,
-                ssthresh := i1,
-                mss := i2,
-                duplicate_acks := i3,
-                recovery := r,
-                round_end := i4,
-                recover := i5,
-                repair := r1
-              },
-            ecn :=
-              { self.ecn with cwr_owed := true, reduced_until := self.send.max
-              },
-            cc := { self.cc with cubic := c }
+                self.incarnation
+                  with
+                  congestion :=
+                    {
+                      cwnd := i,
+                      ssthresh := i1,
+                      mss := i2,
+                      duplicate_acks := i3,
+                      recovery := r,
+                      round_end := i4,
+                      recover := i5,
+                      repair := r1
+                    },
+                  ecn :=
+                    {
+                      self.incarnation.ecn
+                        with
+                        cwr_owed := true,
+                        reduced_until := self.incarnation.send.max
+                    },
+                  cc := c
+              }
         }
 
 end fictionet_layer_tcp

@@ -73,7 +73,7 @@ theorem actionOk_sr_iff (rb : Usize) (key : Std.Array U8 32#usize)
        else
          x.d.action = (if x.seg.header.flags.rst then RxAction.dropSilent else RxAction.replyAck) ∨
          (x.seg.header.flags.syn = true ∧ x.seg.header.flags.rst = false ∧ (tcpLocalConfigOf rb key).rfc5961Syn = true ∧
-           (phase a p == .synReceived && passiveOpen p) = false ∧ ChallengeOk (tcpLocalConfigOf rb key) x.d.action) ∨
+           (phase a p == .synReceived && passiveOpen p) = false ∧ ChallengeOk (tcpLocalConfigOf rb key) x.d.throttled x.d.action) ∨
          (x.d.rcvWnd = 0 ∧ x.seg.header.flags.syn = false ∧
            (x.seg.header.seq = x.d.rcvNxt ∨ (x.seg.header.flags.ack = true ∧ x.seg.header.seq = x.d.rcvNxt + 1)) ∧
            SyncedActionOk (tcpLocalConfigOf rb key) a p x x.d.action)) := by
@@ -166,7 +166,7 @@ theorem sr_syn_challenge (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx) (act : RxAction)
     (hph : phase a p = .synReceived) (hpo : passiveOpen p = false)
     (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = true)
-    (hact : ChallengeOk (tcpLocalConfigOf rb key) act) :
+    (hact : ChallengeOk (tcpLocalConfigOf rb key) x.d.throttled act) :
     SyncedActionOk (tcpLocalConfigOf rb key) a p x act := by
   unfold SyncedActionOk
   have h5961 : (tcpLocalConfigOf rb key).rfc5961Syn = true := rfl
@@ -326,7 +326,7 @@ synchronized phase. -/
 theorem recvOk_sr (net : Network) (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (c : conn.Conn B E)
     (t : Nat) (bts : Bytes) (arv : Arrival) (act : RxAction) (ceHon : Bool)
-    (q : List UInt32) (samp : Option UInt32) (rs : ReceiveState)
+    (q : List UInt32) (samp : Option UInt32) (throttled : Bool) (rs : ReceiveState)
     (hrecv : Received net bts (.accept arv.segment))
     (hsy : synced a p = true)
     (hps : (peerSyn p).isSome = true) (hpaws : a.pawsEnabled = true)
@@ -339,17 +339,17 @@ theorem recvOk_sr (net : Network) (rb : Usize) (key : Std.Array U8 32#usize)
     (hinw : InWindowOk { rcvNxt := rxRcvNxt c, rcvWnd := rxRcvWnd c, sentAcks := sentAcks a p }
       arv.segment (rxInWin c arv.segment))
     (hwnd : rxRcvWnd c < 65536 * 2 ^ rcvShiftNow a p)
-    (hhs : isHandshakeSyn p (openRx c t bts arv act ceHon q samp) = false)
+    (hhs : isHandshakeSyn p (openRxWithThrottle c t bts arv act ceHon q samp throttled) = false)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
-    (hverd : rxMissing c arv.segment = true → missingTs a p (openRx c t bts arv act ceHon q samp) = true)
-    (hact : ActionOk (tcpLocalConfigOf rb key) a p (openRx c t bts arv act ceHon q samp))
-    (hrq : ReceiveQueueOk a p (openRx c t bts arv act ceHon q samp))
-    (hrttm : RttmOk net (tcpLocalConfigOf rb key) a p (openRx c t bts arv act ceHon q samp))
+    (hverd : rxMissing c arv.segment = true → missingTs a p (openRxWithThrottle c t bts arv act ceHon q samp throttled) = true)
+    (hact : ActionOk (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon q samp throttled))
+    (hrq : ReceiveQueueOk a p (openRxWithThrottle c t bts arv act ceHon q samp throttled))
+    (hrttm : RttmOk net (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon q samp throttled))
     (hce1 : ceHon = true → arv.ce = true ∧ arv.segment.header.flags.rst = false)
     (hce2 : arv.ce = true → rxVerd c arv.segment = .accept → act = .process →
       arv.segment.data ≠ [] → ecnRequired p = true → ceHon = true) :
-    RecvOk net (tcpLocalConfigOf rb key) a p (openRx c t bts arv act ceHon q samp) := by
-  set x := openRx c t bts arv act ceHon q samp with hx
+    RecvOk net (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon q samp throttled) := by
+  set x := openRxWithThrottle c t bts arv act ceHon q samp throttled with hx
   unfold RecvOk
   simp only [hsy, hhs, Bool.false_eq_true, ↓reduceIte, true_implies, false_implies]
   rw [show (discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup)) = false from hdisc]

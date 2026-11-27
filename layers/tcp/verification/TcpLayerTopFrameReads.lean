@@ -56,7 +56,7 @@ def Part.Same {Bf Rn : Type} : Part → conn.Conn Bf Rn → conn.Conn Bf Rn → 
   | .opened, r, r' => r'.opened = r.opened
   | .reopenFromTw, r, r' => r'.reopen.from_tw = r.reopen.from_tw
   | .agreed, r, r' => r'.agreed = r.agreed
-  | .offerTs, r, r' => r'.offer_timestamps = r.offer_timestamps
+  | .offerTs, r, r' => TcpLayerUser.connSynTimestampOffer r' = TcpLayerUser.connSynTimestampOffer r
   | .ecnEnabled, r, r' => r'.ecn.enabled = r.ecn.enabled
   | .ecnState, r, r' =>
     r'.ecn.ece_owed = r.ecn.ece_owed ∧ r'.ecn.cwr_owed = r.ecn.cwr_owed ∧
@@ -69,13 +69,13 @@ def Part.Same {Bf Rn : Type} : Part → conn.Conn Bf Rn → conn.Conn Bf Rn → 
   | .sendWl, r, r' => r'.send.wl1 = r.send.wl1 ∧ r'.send.wl2 = r.send.wl2
   | .sendMaxWindow, r, r' => r'.send.max_window = r.send.max_window
   | .sendFin, r, r' => r'.send.fin = r.send.fin
-  | .sendBuffer, r, r' => r'.send.buffer = r.send.buffer
+  | .sendBuffer, r, r' => r'.send_buffer = r.send_buffer
   | .recvNext, r, r' => r'.recv.next = r.recv.next
   | .recvEdge, r, r' => r'.recv.edge = r.recv.edge
   | .recvIrs, r, r' => r'.recv.irs = r.recv.irs
   | .recvFin, r, r' => r'.recv.fin = r.recv.fin
-  | .recvBuffer, r, r' => r'.recv.buffer = r.recv.buffer
-  | .recvEarly, r, r' => r'.recv.early = r.recv.early
+  | .recvBuffer, r, r' => r'.recv_buffer = r.recv_buffer
+  | .recvEarly, r, r' => r'.early = r.early
   | .recvUrgent, r, r' => r'.recv.urgent = r.recv.urgent
   | .recvUnack, r, r' => r'.recv.unacknowledged = r.recv.unacknowledged
   | .recvColdUrgent, r, r' =>
@@ -88,7 +88,8 @@ def Part.Same {Bf Rn : Type} : Part → conn.Conn Bf Rn → conn.Conn Bf Rn → 
     r'.send_cold.loss_flight = r.send_cold.loss_flight ∧
     r'.send_cold.ep_seg_budget = r.send_cold.ep_seg_budget ∧
     r'.send_cold.ep_seg_sent = r.send_cold.ep_seg_sent ∧
-    r'.send_cold.ep_round_end = r.send_cold.ep_round_end ∧
+    r'.send_cold.ep_first_seq = r.send_cold.ep_first_seq ∧
+    r'.send_cold.ep_last_seq = r.send_cold.ep_last_seq ∧
     r'.send_cold.prev_loss_start = r.send_cold.prev_loss_start ∧
     r'.send_cold.prev_loss_end = r.send_cold.prev_loss_end
   | .sendColdUrgent, r, r' =>
@@ -99,14 +100,14 @@ def Part.Same {Bf Rn : Type} : Part → conn.Conn Bf Rn → conn.Conn Bf Rn → 
   | .lastAckSent, r, r' => r'.last_ack_sent = r.last_ack_sent
   | .ackOwed, r, r' => r'.ack_owed = r.ack_owed
   | .nagle, r, r' => r'.nagle = r.nagle
-  | .ccAlgorithm, r, r' => r'.cc.algorithm = r.cc.algorithm
-  | .retransLimits, r, r' => r'.retrans.r1_ms = r.retrans.r1_ms ∧ r'.retrans.r2_ms = r.retrans.r2_ms
+  | .ccAlgorithm, r, r' => r'.settings.algorithm = r.settings.algorithm
+  | .retransLimits, r, r' => r'.settings.r2_ms = r.settings.r2_ms
   | .retransState, r, r' =>
     r'.retrans.una_since = r.retrans.una_since ∧ r'.retrans.probe_since = r.retrans.probe_since ∧
     r'.retrans.r1_advised = r.retrans.r1_advised
   | .userTimeoutMs, r, r' => r'.user_timeout_ms = r.user_timeout_ms
   | .keepAliveMs, r, r' => r'.keep_alive_ms = r.keep_alive_ms
-  | .reportsEnabled, r, r' => r'.reports.enabled = r.reports.enabled
+  | .reportsEnabled, r, r' => r'.settings.reports = r.settings.reports
   | .tos, r, r' => r'.tos = r.tos
   | .hopLimit, r, r' => r'.hop_limit = r.hop_limit
   | .congestion, r, r' => r'.congestion = r.congestion
@@ -241,7 +242,7 @@ theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     simp only [RowAgree, Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false,
       forall_eq_or_imp, forall_eq, Part.Same, List.not_mem_nil, IsEmpty.forall_iff,
       implies_true] at hs
-    simpa only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory, hs, textStart, rowPhase] using h
+    simpa only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory, rowRepairHistory, hs, textStart, rowPhase] using h
 
 /-- A row that keeps every part read by `RowMatchesInc` matches the same log. -/
 theorem rowMatchesInc_row_frame {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
@@ -362,9 +363,7 @@ def ListenLog (l : List (CallsEv Msg)) (nm : Nat) (inc : Inc Msg)
     | .user _ (.openPassive la) => la = b
     | .user _ .status => True
     | .user _ (.receive []) => True
-    | .user _ (.setNagle _) | .user _ (.setCubic _) | .user _ (.setR2 _)
-    | .user _ (.setUserTimeout _) | .user _ (.setKeepAlive _ _)
-    | .user _ (.setReports _) | .user _ (.setDiffserv _) | .user _ (.setTtl _) => True
+    | .user _ c => c.isSetting = true
     | .refused _ (.openActive ..) _ => False
     | .refused _ _ _ => True
     | _ => False) ∧

@@ -263,7 +263,6 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeHostLog
 @[default_target] lean_lib TcpLayerTopHandshakeOnTime
 @[default_target] lean_lib TcpLayerTopHandshakeStatusSet
-@[default_target] lean_lib TcpLayerTopHandshakeRecovery
 @[default_target] lean_lib TcpLayerTopHandshakeOpenListen
 @[default_target] lean_lib TcpLayerTopHandshakeOpen
 @[default_target] lean_lib TcpLayerTopHandshakeArriveDispatch
@@ -451,7 +450,6 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentDropSpec
 -- Phase 1 SYN-SENT arrival (Claude worker tcp-pw-synsent): RowMatchesInc after a dropped segment.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentDropRow
-@[default_target] lean_lib TcpLayerTopHandshakeSynSentConnRstRow
 -- Phase 1 SYN-SENT (Claude worker tcp-pw-synsent): Agreed independence before any processed segment.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentAgreedBase
 -- Phase 1 SYN-SENT (Claude worker tcp-pw-agreed-a3): the congestion functions under NoProc.
@@ -532,7 +530,6 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentClassify
 -- SYN-SENT: the step for a segment the row drops.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentDropStep
-@[default_target] lean_lib TcpLayerTopHandshakeSynSentFolded
 -- SYN-SENT: the step for a reset with an acceptable ACK.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentResetStep
 -- Phase 2 Data: GeneralTake route and TcpObsEq (rows read the same) with TcpTopRel transfer.
@@ -616,7 +613,6 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvClassify
 @[default_target] lean_lib TcpLayerTopHandshakeListenBackpressure
 @[default_target] lean_lib TcpLayerTopHandshakeArrivalRoute
-@[default_target] lean_lib TcpLayerTopHandshakePhase
 -- Phase 2 Data: the log-only clauses of a processed row (go_log).
 @[default_target] lean_lib TcpLayerTopDataGeneralGoLog
 

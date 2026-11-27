@@ -34,7 +34,6 @@ structure LastAckCloseRel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     (laws : TcpStorageLaws mem) (config : memory.Config) (i : Usize)
     (row c' : conn.Conn Bf Rn) (now1 : U64) : Prop where
   state : c'.state = conn.State.Closed
-  echo_negotiated : EchoRow row → EchoRow c'
   now_le : c'.now.val ≤ now1.val
   generation : c'.generation = row.generation
   reset : c'.reset = conn.Reset.None
@@ -43,14 +42,12 @@ structure LastAckCloseRel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   keep_alive_at : c'.keep_alive_at = seq.FAR
   user_timeout_at : c'.user_timeout_at = seq.FAR
   keep_alive_owed : c'.keep_alive_owed = conn.KeepAlive.No
-  reopen_tw_far : c'.reopen.tw_at_far = false
+  reopen_tw_far : c'.tw_at_far = false
   rtt_config : c'.rtt_config = row.rtt_config
-  r1_ms : c'.retrans.r1_ms = row.retrans.r1_ms
   r2_syn_ms : c'.retrans.r2_syn_ms = row.retrans.r2_syn_ms
-  r2_ms : c'.retrans.r2_ms = row.retrans.r2_ms
   reports : c'.reports = { row.reports with close := conn.CloseReport.Normal, pending := true }
   advice : row.retrans.negative_advice_owed = false → c'.retrans.negative_advice_owed = false
-  recv_storage : c'.recv.buffer.storage = row.recv.buffer.storage
+  recv_storage : c'.recv_buffer.storage = row.recv_buffer.storage
   recv_window : c'.recv.edge.val - c'.recv.next.val ≤ 1073741824
   slot_wf : ∀ cs l, SlotWf laws config cs l i c'
 

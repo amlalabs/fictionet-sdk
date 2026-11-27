@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.Name
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
@@ -39,7 +40,7 @@ def stream.Tcp.named
   | none => ok none
   | some row =>
     let b ←
-      match row.state with
+      match row.incarnation.state with
       | conn.State.Closed => ok true
       | conn.State.Listen => ok false
       | conn.State.SynSent => ok false

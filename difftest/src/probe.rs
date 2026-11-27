@@ -654,6 +654,43 @@ fn open_close_probes() -> Vec<Probe> {
                 },
             ],
         },
+        Probe {
+            name: "zero-window-ack-unacceptable",
+            role: Role::ListenHold,
+            steps: vec![
+                Step {
+                    label: "SYN",
+                    make: Some(|c| c.seg(flag::SYN, c.snd_nxt, 0, 0)),
+                    judge: syn_ack,
+                    after: learn_syn,
+                },
+                Step {
+                    label: "ACK",
+                    make: Some(|c| c.seg(flag::ACK, c.snd_nxt, c.rcv_nxt, 0)),
+                    judge: nothing,
+                    after: keep,
+                },
+                Step {
+                    label: "fill its window (64 KiB in 1000-octet segments)",
+                    make: None,
+                    judge: |_, _| Ok(()),
+                    after: keep,
+                },
+                // RFC 9293 3.10.7.4 first: with RCV.WND zero a segment of no length is acceptable only at SEG.SEQ = RCV.NXT; "If the RCV.WND is zero, no segments will be acceptable, but special allowance should be made to accept valid ACKs, URGs, and RSTs", and "If an incoming segment is not acceptable, an acknowledgment should be sent in reply": the allowance takes its ACK, and it is still answered.
+                Step {
+                    label: "a pure ACK at RCV.NXT+1 into the zero window",
+                    make: Some(|c| c.seg(flag::ACK, c.snd_nxt.wrapping_add(1), c.rcv_nxt, 0)),
+                    judge: acks_rcv,
+                    after: keep,
+                },
+                Step {
+                    label: "a pure ACK at RCV.NXT+1000 into the zero window",
+                    make: Some(|c| c.seg(flag::ACK, c.snd_nxt.wrapping_add(1000), c.rcv_nxt, 0)),
+                    judge: acks_rcv,
+                    after: keep,
+                },
+            ],
+        },
     ]
 }
 

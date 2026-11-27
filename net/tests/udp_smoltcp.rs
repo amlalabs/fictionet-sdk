@@ -588,3 +588,135 @@ fn test_close_drops_queued_datagrams() {
     host.poll();
     assert!(host.sent().is_empty());
 }
+
+/// A socket bound to the interface's second address answers from it, as
+/// smoltcp's does: the datagram goes with that source address (RFC 1122
+/// section 3.3.4.2: the source is one of the host's addresses).
+#[test]
+fn test_send_from_second_address() {
+    let mut host = Host::new(&[LOCAL_ADDR, OTHER_ADDR]);
+    let mut socket = Socket::new(buffer(1), buffer(1));
+    let other_end = IpEndpoint::new(OTHER_ADDR.into(), LOCAL_PORT);
+    assert_eq!(socket.bind(other_end), Ok(()));
+    let h = host.set.add(socket);
+    host.deliver(OTHER_ADDR, LOCAL_PORT, PAYLOAD);
+    let (_, from) = host.socket(h).recv().map(|(d, m)| (d.to_vec(), m)).unwrap();
+    assert_eq!(host.socket(h).send_slice(PAYLOAD, from), Ok(()));
+    host.poll();
+    let sent = host.sent();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(&sent[0][12..16], &OTHER_ADDR.octets());
+    assert_eq!(&sent[0][16..20], &REMOTE_ADDR.octets());
+    assert_eq!(&sent[0][28..], PAYLOAD);
+}
+
+/// An ICMP Port Unreachable about a datagram a socket sent from the
+/// interface's second address reaches that socket (RFC 1122 section
+/// 4.1.3.3; the quoted source is one of the host's addresses).
+#[test]
+fn test_icmp_error_about_second_address_reaches_socket() {
+    let mut host = Host::new(&[LOCAL_ADDR, OTHER_ADDR]);
+    let mut socket = Socket::new(buffer(1), buffer(1));
+    let other_end = IpEndpoint::new(OTHER_ADDR.into(), LOCAL_PORT);
+    assert_eq!(socket.bind(other_end), Ok(()));
+    let h = host.set.add(socket);
+    host.poll();
+    let quoted = ipv4_udp(OTHER_ADDR, REMOTE_ADDR, LOCAL_PORT, REMOTE_PORT, PAYLOAD);
+    let mut icmp = vec![3u8, 3, 0, 0, 0, 0, 0, 0];
+    icmp.extend_from_slice(&quoted[..28]);
+    let c = fold(sum(&icmp, 0));
+    icmp[2..4].copy_from_slice(&c.to_be_bytes());
+    let total = 20 + icmp.len();
+    let mut p = vec![0u8; 20];
+    p[0] = 0x45;
+    p[2..4].copy_from_slice(&(total as u16).to_be_bytes());
+    p[8] = 64;
+    p[9] = 1;
+    p[12..16].copy_from_slice(&REMOTE_ADDR.octets());
+    p[16..20].copy_from_slice(&OTHER_ADDR.octets());
+    let hc = fold(sum(&p[..20], 0));
+    p[10..12].copy_from_slice(&hc.to_be_bytes());
+    p.extend_from_slice(&icmp);
+    host.inbound.borrow_mut().push_back(p);
+    host.poll();
+    assert!(host.socket(h).take_icmp_error().is_some());
+}
+
+/// A socket bound to the interface's second address sends from it until
+/// the interface no longer holds it; what it sends after is dropped, never
+/// sent from the removed address (RFC 1122 section 3.3.4.2).
+#[test]
+fn test_removing_an_address_invalidates_a_socket_bound_to_it() {
+    let mut host = Host::new(&[LOCAL_ADDR, OTHER_ADDR]);
+    let mut socket = Socket::new(buffer(0), buffer(2));
+    let other_end = IpEndpoint::new(OTHER_ADDR.into(), LOCAL_PORT);
+    assert_eq!(socket.bind(other_end), Ok(()));
+    let h = host.set.add(socket);
+    host.poll();
+    assert_eq!(host.socket(h).send_slice(PAYLOAD, REMOTE_END), Ok(()));
+    host.poll();
+    let sent = host.sent();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(&sent[0][12..16], &OTHER_ADDR.octets());
+
+    host.iface.update_ip_addrs(|a| {
+        a.clear();
+        a.push(IpCidr::new(IpAddress::Ipv4(LOCAL_ADDR), 24))
+            .unwrap();
+    });
+    assert_eq!(host.socket(h).send_slice(PAYLOAD, REMOTE_END), Ok(()));
+    host.poll();
+    host.poll();
+    assert!(host.sent().is_empty());
+    assert_eq!(host.socket(h).send_queue(), 0);
+}
+
+/// A datagram from a source the host does not hold is dropped, never
+/// sent (RFC 1122 section 3.3.4.2), and does not hold up the datagram
+/// queued after it.
+#[test]
+fn test_send_from_foreign_address_is_dropped() {
+    let mut host = Host::new(&[LOCAL_ADDR]);
+    let mut socket = Socket::new(buffer(0), buffer(2));
+    assert_eq!(socket.bind(LOCAL_PORT), Ok(()));
+    let h = host.set.add(socket);
+    let foreign = UdpMetadata {
+        local_address: Some(OTHER_ADDR.into()),
+        ..REMOTE_END.into()
+    };
+    assert_eq!(host.socket(h).send_slice(PAYLOAD, foreign), Ok(()));
+    assert_eq!(host.socket(h).send_slice(PAYLOAD, REMOTE_END), Ok(()));
+    host.poll();
+    host.poll();
+    let sent = host.sent();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(&sent[0][12..16], &LOCAL_ADDR.octets());
+}
+
+/// A datagram larger than the interface's MTU allows is refused at
+/// `send_slice`, not queued and dropped at the poll: the interface does
+/// not fragment (RFC 1122 section 3.3.3: no datagram larger than
+/// `MMS_S`). One that fits exactly goes.
+#[test]
+fn test_send_larger_than_mtu_is_refused() {
+    let mut host = Host::new(&[LOCAL_ADDR]);
+    let big = |n| PacketBuffer::new(vec![PacketMetadata::EMPTY; n], vec![0; 4096]);
+    let mut socket = Socket::new(big(1), big(2));
+    assert_eq!(socket.bind(LOCAL_PORT), Ok(()));
+    let h = host.set.add(socket);
+    host.poll();
+    let most = 1500 - 20 - 8;
+    assert_eq!(
+        host.socket(h).send_slice(&vec![7; most + 1], REMOTE_END),
+        Err(SendError::TooLarge)
+    );
+    assert_eq!(host.socket(h).send_queue(), 0);
+    assert_eq!(
+        host.socket(h).send_slice(&vec![7; most], REMOTE_END),
+        Ok(())
+    );
+    host.poll();
+    let sent = host.sent();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].len(), 1500);
+}

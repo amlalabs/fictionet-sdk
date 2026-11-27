@@ -2,6 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetLayerUdp.Groups.SourceCheck
+public import FictionetLayerUdp.Groups.Bootstrap
+public import FictionetLayerUdp.Groups.Socket
+public import FictionetLayerUdp.Groups.unspecified
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -50,5 +54,57 @@ def bound_to
         let i ← lift (core.num.U128.from_be_bytes a1)
         let i1 ← lift (core.num.U128.from_be_bytes d)
         ok (i = i1)
+
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Socket<M, P>}::source_of]:
+    Source: 'layers/udp/src/lib.rs'
+    Visibility: public -/
+def Socket.source_of
+  {M : Type _} {P : Type _} (coreconvertAsRefMSliceMetaInst :
+  core.convert.AsRef M (Slice Meta)) (coreconvertAsMutMSliceMetaInst :
+  core.convert.AsMut M (Slice Meta)) (coreconvertAsRefPSliceU8Inst :
+  core.convert.AsRef P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst :
+  core.convert.AsMut P (Slice Std.U8)) (self : Socket M P)
+  («local» : fictionet_core.addresses.Address) :
+  Result SourceCheck
+  := do
+  let b ←
+    match self.bootstrap with
+    | Bootstrap.Off => ok false
+    | Bootstrap.Acquiring => ok true
+  if b
+  then
+    let b1 ←
+      match «local» with
+      | fictionet_core.addresses.Address.V4 a =>
+        do
+        let i ← lift (core.num.U32.from_be_bytes a)
+        if i = 0#u32
+        then ok true
+        else ok false
+      | fictionet_core.addresses.Address.V6 _ => ok false
+    if b1
+    then ok SourceCheck.Unspecified
+    else
+      let bound ←
+        match self.address with
+        | none => unspecified «local»
+        | some _ => bound_to self.address «local»
+      if bound
+      then
+        match «local» with
+        | fictionet_core.addresses.Address.V4 _ => ok self.checked4
+        | fictionet_core.addresses.Address.V6 _ => ok self.checked6
+      else ok SourceCheck.Unchecked
+  else
+    let bound ←
+      match self.address with
+      | none => unspecified «local»
+      | some _ => bound_to self.address «local»
+    if bound
+    then
+      match «local» with
+      | fictionet_core.addresses.Address.V4 _ => ok self.checked4
+      | fictionet_core.addresses.Address.V6 _ => ok self.checked6
+    else ok SourceCheck.Unchecked
 
 end fictionet_layer_udp

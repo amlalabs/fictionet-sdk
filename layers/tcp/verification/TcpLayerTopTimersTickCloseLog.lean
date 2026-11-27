@@ -68,8 +68,11 @@ theorem closeEvs_no_wire_close_of_close {nm t : Nat} {p : Lookup.Pair AddressesR
   rcases closes e member with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl <;>
     intro equal <;> cases equal
 
-theorem closeEntry_quiet {t : Nat} {e : Entry Msg} (h : CloseEntry t e) : QuietEntry e := by
-  rcases h with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl <;> trivial
+theorem closeEntry_quiet {t : Nat} {e : Entry Msg} (h : CloseEntry t e)
+    (notHard : ∀ t0 passive, e ≠ .wire (.closed t0 (.hardIcmp passive))) : QuietEntry e := by
+  rcases h with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl <;> try trivial
+  cases c <;> try trivial
+  exact (notHard _ _ rfl).elim
 
 theorem closeEntry_time {t : Nat} {e : Entry Msg} (h : CloseEntry t e) : e.time = t := by
   rcases h with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl <;> rfl
@@ -197,10 +200,14 @@ theorem onTime_of_closeEvs
     exact TcpLayerTopTimersTickShared.at_of_time_list _ (closeEvs_frame hE).2.2.2.2.1
   · apply TcpLayerTopCloseHelpers.onTime_of_close_abort_step hClk hR hRows hClk' hQ' hR' hRows'
       ht ht' hact0 hcs_eq hcs'_nm hcs'_ne hnames_sub hagree_eq hactBack
-    exact Or.inr ⟨[.closed t cause], hproto',
-      (by intro e he rx; simp only [List.mem_singleton] at he; subst e; intro h; cases h),
-      (by intro e he; simp only [List.mem_singleton] at he; subst e; rfl),
-      (by simp), (by rw [hproto']; exact TcpLayerTopHandshakeReclaim.ended_snoc_closed _ _ _)⟩
+    · exact Or.inr ⟨[.closed t cause], hproto',
+        (by intro e he rx; simp only [List.mem_singleton] at he; subst e; intro h; cases h),
+        (by intro e he; simp only [List.mem_singleton] at he; subst e; rfl),
+        (by simp), (by rw [hproto']; exact TcpLayerTopHandshakeReclaim.ended_snoc_closed _ _ _)⟩
+    · rw [hes]
+      intro ev member ti err
+      obtain ⟨entry, _, rfl⟩ := List.mem_map.mp member
+      cases entry <;> intro equal <;> cases equal
 
 #print axioms onTime_of_closeEvs
 

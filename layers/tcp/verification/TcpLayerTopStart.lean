@@ -161,13 +161,13 @@ private theorem buffers_fit_loop_spec {B E R : Type}
     (h : memory.buffers_fit_loop bR bM eR eM rowsI rows lay count at_ = ok true) :
     ∀ i : Usize, at_.val ≤ i.val → i.val < count.val →
       ∀ row : conn.Conn B E, rowsI.row rows i = ok (some row) →
-        lay.receive_bytes.val ≤ (lwB.view row.recv.buffer.storage).length ∧
-        (lwB.view row.recv.buffer.storage).length ≤ Usize.max / 2 ∧
-        lay.send_bytes.val ≤ (lwB.view row.send.buffer.storage).length ∧
-        (lwB.view row.send.buffer.storage).length ≤ Usize.max / 2 ∧
-        lay.runs.val ≤ (lwE.view row.recv.early.rows).length ∧
+        lay.receive_bytes.val ≤ (lwB.view row.recv_buffer.storage).length ∧
+        (lwB.view row.recv_buffer.storage).length ≤ Usize.max / 2 ∧
+        lay.send_bytes.val ≤ (lwB.view row.send_buffer.storage).length ∧
+        (lwB.view row.send_buffer.storage).length ≤ Usize.max / 2 ∧
+        lay.runs.val ≤ (lwE.view row.early.rows).length ∧
         lay.runs.val ≤ (lwE.view row.sacked.rows).length ∧
-        tcpShiftFor (lwB.view row.recv.buffer.storage).length = tcpShiftFor lay.receive_bytes.val := by
+        tcpShiftFor (lwB.view row.recv_buffer.storage).length = tcpShiftFor lay.receive_bytes.val := by
   induction fuel generalizing at_ with
   | zero =>
     intro i hi1 hi2; omega
@@ -192,8 +192,8 @@ private theorem buffers_fit_loop_spec {B E R : Type}
         obtain ⟨rx_cap, hrx, h⟩ := bind_ok_inv h
         obtain ⟨tx_cap, htx, h⟩ := bind_ok_inv h
         obtain ⟨mh, hmh, h⟩ := bind_ok_inv h
-        have hrxv := ring_capacity_spec lwB row0.recv.buffer rx_cap hrx
-        have htxv := ring_capacity_spec lwB row0.send.buffer tx_cap htx
+        have hrxv := ring_capacity_spec lwB row0.recv_buffer rx_cap hrx
+        have htxv := ring_capacity_spec lwB row0.send_buffer tx_cap htx
         have hmhv := max_half_spec hmh
         split at h
         · exact absurd (ok_inj h) (by decide)
@@ -204,7 +204,7 @@ private theorem buffers_fit_loop_spec {B E R : Type}
           · exact absurd (ok_inj h) (by decide)
           · rename_i hsh_ok
             obtain ⟨ecap, hecap, h⟩ := bind_ok_inv h
-            have hecapv := runs_capacity_spec lwE row0.recv.early ecap hecap
+            have hecapv := runs_capacity_spec lwE row0.early ecap hecap
             split at h
             · exact absurd (ok_inj h) (by decide)
             · rename_i he_ok
@@ -231,7 +231,7 @@ private theorem buffers_fit_loop_spec {B E R : Type}
                   have hsheq : sh1 = sh2 := by
                     simp only [bne_iff_ne, ne_eq, not_not] at hsh_ok
                     exact hsh_ok
-                  have hshv : tcpShiftFor (lwB.view row0.recv.buffer.storage).length =
+                  have hshv : tcpShiftFor (lwB.view row0.recv_buffer.storage).length =
                       tcpShiftFor lay.receive_bytes.val := by
                     rw [← hrxv, ← output_shift_for_spec rx_cap sh1 hsh1,
                         ← output_shift_for_spec lay.receive_bytes sh2 hsh2, hsheq]
@@ -252,13 +252,13 @@ theorem buffers_fit_spec {B E R : Type}
     (h : memory.buffers_fit bR bM eR eM rowsI rows lay = ok true) :
     ∀ i : Usize, i.val < count.val →
       ∀ row : conn.Conn B E, rowsI.row rows i = ok (some row) →
-        lay.receive_bytes.val ≤ (lwB.view row.recv.buffer.storage).length ∧
-        (lwB.view row.recv.buffer.storage).length ≤ Usize.max / 2 ∧
-        lay.send_bytes.val ≤ (lwB.view row.send.buffer.storage).length ∧
-        (lwB.view row.send.buffer.storage).length ≤ Usize.max / 2 ∧
-        lay.runs.val ≤ (lwE.view row.recv.early.rows).length ∧
+        lay.receive_bytes.val ≤ (lwB.view row.recv_buffer.storage).length ∧
+        (lwB.view row.recv_buffer.storage).length ≤ Usize.max / 2 ∧
+        lay.send_bytes.val ≤ (lwB.view row.send_buffer.storage).length ∧
+        (lwB.view row.send_buffer.storage).length ≤ Usize.max / 2 ∧
+        lay.runs.val ≤ (lwE.view row.early.rows).length ∧
         lay.runs.val ≤ (lwE.view row.sacked.rows).length ∧
-        tcpShiftFor (lwB.view row.recv.buffer.storage).length = tcpShiftFor lay.receive_bytes.val := by
+        tcpShiftFor (lwB.view row.recv_buffer.storage).length = tcpShiftFor lay.receive_bytes.val := by
   unfold memory.buffers_fit at h
   rw [hcnt, bind_ok] at h
   intro i hi row hrow
@@ -280,15 +280,15 @@ theorem reset_closed_in_place_spec {B E : Type}
     row'.timers = conn.Timers.NONE ∧
     row'.reset = conn.Reset.None ∧
     row'.reports = conn.Reports.EMPTY ∧
-    row'.challenge = conn.ChallengeLimit.DEFAULT ∧
-    row'.recv.buffer.storage = row.recv.buffer.storage ∧
-    row'.recv.buffer.start = 0#usize ∧
-    row'.recv.buffer.len = 0#usize ∧
-    row'.send.buffer.storage = row.send.buffer.storage ∧
-    row'.send.buffer.start = 0#usize ∧
-    row'.send.buffer.len = 0#usize ∧
-    row'.recv.early.rows = row.recv.early.rows ∧
-    row'.recv.early.len = 0#usize ∧
+    (row'.challenge = conn.ChallengeLimit.DEFAULT ∧ row'.settings = conn.Settings.DEFAULT) ∧
+    row'.recv_buffer.storage = row.recv_buffer.storage ∧
+    row'.recv_buffer.start = 0#usize ∧
+    row'.recv_buffer.len = 0#usize ∧
+    row'.send_buffer.storage = row.send_buffer.storage ∧
+    row'.send_buffer.start = 0#usize ∧
+    row'.send_buffer.len = 0#usize ∧
+    row'.early.rows = row.early.rows ∧
+    row'.early.len = 0#usize ∧
     row'.sacked.rows = row.sacked.rows ∧
     row'.sacked.len = 0#usize ∧
     row'.send.una = seq.CYCLE ∧
@@ -299,7 +299,7 @@ theorem reset_closed_in_place_spec {B E : Type}
     row'.user_timeout_ms = seq.FAR ∧
     row'.keep_alive_at = seq.FAR ∧
     row'.user_timeout_at = seq.FAR ∧
-    row'.reopen.tw_at_far = false ∧
+    row'.incarnation.tw_at_far = false ∧
     row'.idle = conn.Idle.Off ∧
     row'.keep_alive_owed = conn.KeepAlive.No ∧
     row'.rtt_config =
@@ -308,43 +308,41 @@ theorem reset_closed_in_place_spec {B E : Type}
     row'.retrans = conn.RetransLimits.DEFAULT ∧
     ColdMaskSound row' := by
   unfold conn.Conn.reset_closed_in_place at h
-  obtain ⟨rc, hrc, h⟩ := bind_ok_inv h
-  unfold fictionet_core.rtt.TcpConfig.Insts.CoreDefaultDefault.default at hrc
-  obtain rfl := ok_inj hrc
-  obtain ⟨s, hs, h⟩ := bind_ok_inv h
-  obtain ⟨r, hr, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨cg, hcg, h⟩ := bind_ok_inv h
-  obtain ⟨rs, hrs, h⟩ := bind_ok_inv h
-  obtain ⟨rk, hrk, h⟩ := bind_ok_inv h
+  obtain ⟨incarnation, incarnationRun, h⟩ := bind_ok_inv h
+  obtain ⟨_, sendRun, h⟩ := bind_ok_inv h
+  obtain ⟨_, receiveRun, h⟩ := bind_ok_inv h
+  obtain ⟨_, earlyRun, h⟩ := bind_ok_inv h
+  obtain ⟨_, sackRun, h⟩ := bind_ok_inv h
   obtain rfl := ok_inj h
-  unfold conn.ReopenState.NONE at hrs
-  obtain ⟨_, _, hrs⟩ := bind_ok_inv hrs
-  obtain rfl := ok_inj hrs
+  unfold conn.Incarnation.EMPTY at incarnationRun
+  obtain ⟨cg, hcg, incarnationRun⟩ := bind_ok_inv incarnationRun
+  obtain ⟨_, _, incarnationRun⟩ := bind_ok_inv incarnationRun
+  obtain rfl := ok_inj incarnationRun
   have hcg_rec : cg.recovery = congestion.Recovery.None := by
     unfold congestion.Congestion.new at hcg
     obtain ⟨_, _, hcg⟩ := bind_ok_inv hcg
     obtain ⟨_, _, hcg⟩ := bind_ok_inv hcg
     obtain rfl := ok_inj hcg
     rfl
-  unfold conn.Sending.reset_empty ring.Ring.clear at hs
-  obtain ⟨sb, hsb, hs⟩ := bind_ok_inv hs
-  obtain rfl := ok_inj hsb
-  obtain rfl := ok_inj hs
-  unfold conn.Receiving.reset_empty ring.Ring.clear assemble.Runs.clear at hr
-  obtain ⟨rb, hrb, hr⟩ := bind_ok_inv hr
-  obtain rfl := ok_inj hrb
-  obtain ⟨re, hre, hr⟩ := bind_ok_inv hr
-  obtain rfl := ok_inj hre
-  obtain rfl := ok_inj hr
-  unfold assemble.Runs.clear at hrk
-  obtain rfl := ok_inj hrk
-  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl, rfl, rfl, ?_⟩
+  unfold ring.Ring.clear at sendRun receiveRun
+  unfold assemble.Runs.clear at earlyRun sackRun
+  obtain rfl := ok_inj sendRun
+  obtain rfl := ok_inj receiveRun
+  obtain rfl := ok_inj earlyRun
+  obtain rfl := ok_inj sackRun
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ⟨?_, ?_⟩, ?_, ?_, ?_,
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    ?_, ?_, ?_, ?_, ?_, ?_⟩
+  all_goals try solve
+    | simp only [conn.Conn.ack_delay_ms, conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms,
+        conn.Conn.send, conn.Conn.recv, conn.Conn.rtt_config, conn.Conn.state, conn.Conn.cold_mask,
+        conn.Settings.DEFAULT, conn.Sending.EMPTY, conn.Receiving.EMPTY,
+        fictionet_core.rtt.TcpConfig.DEFAULT]
+
   constructor <;> intro hcm <;>
-    simp [coldTx, coldRx, hcg_rec, conn.EcnState.OFF, conn.SendCold.EMPTY, conn.Cc.DEFAULT,
-      conn.RetransLimits.DEFAULT, conn.RecvCold.EMPTY] at hcm
+    simp [coldTx, coldRx, conn.Conn.tos, conn.Conn.hop_limit, conn.Conn.congestion,
+      hcg_rec, conn.Settings.DEFAULT, conn.ReopenState.NONE, conn.EcnState.OFF,
+      conn.SendCold.EMPTY, conn.RetransLimits.DEFAULT, conn.RecvCold.EMPTY] at hcm
 
 private theorem reset_rows_loop_spec {B E R : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
@@ -446,72 +444,6 @@ theorem reset_rows_spec {B E R : Type}
   obtain ⟨hcnt', -, hhi'⟩ := reset_rows_loop_spec hRows rows rows' count 0#usize count.val (by simp) h
   exact ⟨hcnt'.trans hcnt, fun i hi row' hrow' => hhi' i (Nat.zero_le _) hi row' hrow'⟩
 
-theorem saved_none_echo {saved : conn.TimeWaitSaved}
-    (run : conn.TimeWaitSaved.NONE = ok saved) : EchoNegotiated saved.agreed saved.ecn := by
-  unfold conn.TimeWaitSaved.NONE at run
-  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
-  obtain rfl := (Result.ok_injective run).symm
-  exact EchoNegotiated.reset _
-
-theorem reopen_none_echo {reopen : conn.ReopenState}
-    (run : conn.ReopenState.NONE = ok reopen) :
-    SavedEcho reopen := by
-  unfold conn.ReopenState.NONE at run
-  obtain ⟨_, saved, run⟩ := TcpLayerScoreboard.bind_ok_inv run
-  obtain rfl := (Result.ok_injective run).symm
-  exact SavedEcho.inactive rfl
-
-section
-variable {B E : Type}
-  (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-  (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-
-theorem reset_closed_echo_row {c row : conn.Conn B E}
-    (run : conn.Conn.reset_closed_in_place iR iM eR eM c = ok row) : EchoRow row := by
-  unfold conn.Conn.reset_closed_in_place at run
-  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
-  obtain ⟨_, clearSaved, run⟩ := TcpLayerScoreboard.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := TcpLayerScoreboard.bind_ok_inv run
-  obtain rfl := (Result.ok_injective run).symm
-  exact ⟨EchoNegotiated.reset _, reopen_none_echo clearSaved⟩
-
-end
-
-/-- Successful host initialization clears both echo fields in every occupied row. -/
-theorem tcp_new_rows_echo {M B E R O : Type} {mem : memory.Memory M B E R O}
-    (rowLaw : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    {config : memory.Config} {arenas : memory.Arenas M B E R O} {key : Std.Array U8 32#usize}
-    {s : Tcp M B E R O} (created : Tcp.new mem config arenas key = ok (some s)) :
-    RowsEcho mem s := by
-  unfold Tcp.new at created
-  obtain ⟨_, _, created⟩ := TcpLayerScoreboard.bind_ok_inv created
-  split at created
-  · cases Result.ok_injective created
-  · obtain ⟨_, _, created⟩ := TcpLayerScoreboard.bind_ok_inv created
-    obtain ⟨_, count, created⟩ := TcpLayerScoreboard.bind_ok_inv created
-    split at created
-    · cases Result.ok_injective created
-    · obtain ⟨_, _, created⟩ := TcpLayerScoreboard.bind_ok_inv created
-      dsimp only at created
-      split at created
-      · cases Result.ok_injective created
-      · obtain ⟨_, _, created⟩ := TcpLayerScoreboard.bind_ok_inv created
-        split at created
-        · obtain ⟨_, reset, created⟩ := TcpLayerScoreboard.bind_ok_inv created
-          obtain rfl := (Option.some.inj (Result.ok_injective created)).symm
-          obtain ⟨count', allReset⟩ := reset_rows_spec rowLaw count reset
-          intro i row slot
-          obtain ⟨_, slots, hidx, lookup⟩ := slot
-          have same := Result.ok_injective (slots.symm.trans count')
-          obtain ⟨_, _, resetRow⟩ := allReset i (same ▸ hidx) row lookup
-          exact reset_closed_echo_row _ _ _ _ resetRow
-        · cases Result.ok_injective created
-
 /-! ## Main base-case theorem: `tcp_new_inv` -/
 
 /-- For every configuration `config`, arenas `arenas`, and ISN key `key` accepted
@@ -539,7 +471,6 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
   let lwB := bufLaw laws
   let lwE := runsLaw laws
   let lwO := owedLaw laws
-  have echoNegotiated := tcp_new_rows_echo hRows start
   unfold Tcp.new at start
   obtain ⟨mh, hmh, start⟩ := bind_ok_inv start
   have hmhv := max_half_spec hmh
@@ -586,19 +517,19 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                   prepared := Prepared.Nothing, built := output.Built.NONE,
                   reports_owed := false, advice_owed := false,
                   deferred_mask := 0#u8, deferred_at := seq.FAR,
-                  clock := 0#u64 }
+                  clock := 0#u64, link_mtu := (0#u32, 0#u32) }
                 i row' →
-              RingWf lwB row'.recv.buffer ∧
-              RingWf lwB row'.send.buffer ∧
-              config.receive_bytes.val ≤ (lwB.view row'.recv.buffer.storage).length ∧
-              config.send_bytes.val ≤ (lwB.view row'.send.buffer.storage).length ∧
-              config.runs.val ≤ (lwE.view row'.recv.early.rows).length ∧
+              RingWf lwB row'.recv_buffer ∧
+              RingWf lwB row'.send_buffer ∧
+              config.receive_bytes.val ≤ (lwB.view row'.recv_buffer.storage).length ∧
+              config.send_bytes.val ≤ (lwB.view row'.send_buffer.storage).length ∧
+              config.runs.val ≤ (lwE.view row'.early.rows).length ∧
               config.runs.val ≤ (lwE.view row'.sacked.rows).length ∧
               TcpLayerSackInv.SackBoardInv lwE row' ∧
-              TcpLayerSackInv.RunsInv lwE row'.recv.early row'.recv.next.val
+              TcpLayerSackInv.RunsInv lwE row'.early row'.recv.next.val
                 (min row'.recv.edge.val
                   (row'.recv.next.val +
-                    ((lwB.view row'.recv.buffer.storage).length - row'.recv.buffer.len.val))) ∧
+                    ((lwB.view row'.recv_buffer.storage).length - row'.recv_buffer.len.val))) ∧
               row'.state = conn.State.Closed ∧
               row'.owes = false ∧
               row'.cold_mask = 0#u8 ∧
@@ -607,16 +538,16 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
               row'.timers = conn.Timers.NONE ∧
               row'.reset = conn.Reset.None ∧
               row'.reports = conn.Reports.EMPTY ∧
-              row'.challenge = conn.ChallengeLimit.DEFAULT ∧
+              (row'.challenge = conn.ChallengeLimit.DEFAULT ∧ row'.settings = conn.Settings.DEFAULT) ∧
               row'.keep_alive_ms = seq.FAR ∧
               row'.user_timeout_ms = seq.FAR ∧
               row'.idle = conn.Idle.Off ∧
               ColdMaskSound row' ∧
-              tcpShiftFor (lwB.view row'.recv.buffer.storage).length = tcpShiftFor config.receive_bytes.val ∧
+              tcpShiftFor (lwB.view row'.recv_buffer.storage).length = tcpShiftFor config.receive_bytes.val ∧
               row'.recv.edge.val - row'.recv.next.val ≤ 1073741824 ∧
               row'.keep_alive_at = seq.FAR ∧
               row'.user_timeout_at = seq.FAR ∧
-              row'.reopen.tw_at_far = false ∧
+              row'.incarnation.tw_at_far = false ∧
               row'.keep_alive_owed = conn.KeepAlive.No ∧
               row'.rtt_config =
       { granularity := 1#u64, initial_rto := 1000#u64,
@@ -721,13 +652,12 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                 est_fin_none := fun i row hslot established => by
                   rw [(hrow_facts i row hslot).2.2.2.2.2.2.2.2.1] at established
                   cases established
-                echo_negotiated := echoNegotiated
                 rx_shift_eq := fun i row hslot =>
                   (hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
                 retrans_limits_wf := fun i row hslot => by
                   rw [(hrow_facts i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]
-                  unfold conn.RetransLimits.DEFAULT conn.DEFAULT_R1_MS conn.DEFAULT_R2_MS conn.MIN_R2_SYN_MS
-                  refine ⟨rfl, rfl, Or.inr (by decide)⟩
+                  unfold conn.RetransLimits.DEFAULT conn.MIN_R2_SYN_MS
+                  rfl
                 syn_una_iss_sync := fun i row hslot hft => by
                   have hst := (hrow_facts i row hslot).2.2.2.2.2.2.2.2.1
                   rw [hst] at hft; exact False.elim hft
@@ -752,7 +682,9 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
                     hrow_facts i row hslot
                   refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, ?_, ?_, Or.inl hka, Or.inl hut, by simp [hidle, hka, hut], ?_, ?_, ?_⟩
                   · rw [had]; decide
-                  · rw [hchal]; unfold conn.ChallengeLimit.DEFAULT conn.DEFAULT_CHALLENGE_LIMIT; decide
+                  · rw [hchal.1, hchal.2]
+                    unfold conn.ChallengeLimit.DEFAULT conn.Settings.DEFAULT conn.DEFAULT_CHALLENGE_LIMIT
+                    decide
                   · intro _
                     refine ⟨by rw [howes, hrst],
                       by rw [htim]; simp [conn.Timers.NONE],

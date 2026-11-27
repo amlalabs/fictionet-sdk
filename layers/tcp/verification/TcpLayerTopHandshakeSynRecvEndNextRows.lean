@@ -159,7 +159,7 @@ theorem endNext_reopClean (H : EndNextStep mem laws config key s s' cs l now at_
     (hRows : RowsInv mem laws config key s cs l) :
     ∀ nm0 ∈ names (toHostLog (l ++ [endEv (slotRecordId at_ row) inc.pair x m])),
       ∀ inc0 ∈ endCs cs (slotRecordId at_ row) init inc x m d nm0,
-      ∀ y m0, inc0.carried = [.entry (.received y m0)] →
+      ∀ y m0, (inc0.start = .reopened ∧ inc0.carried.getLast? = some (.entry (.received y m0))) →
         y.d.queued = [] ∧ y.seg.header.flags.fin = false := by
   intro nm0 hnm0 inc0 hinc0 y m0 hcar
   have hnm_l := (endNext_names H nm0).mp hnm0
@@ -213,7 +213,7 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key s s' cs l now at_ r
     fun i r0 hi => endCs_ne cs (hother i r0 hi)
   refine
     { count_ok := ?_, gen_mono := ?_, cold_mask_sound := ?_, live_no_reset := ?_,
-      live_no_close_report := ?_, est_fin_none := ?_, echo_negotiated := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_,
+      live_no_close_report := ?_, est_fin_none := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_,
       syn_una_iss_sync := ?_, ts_offset_sync := ?_, receive_shift_sync := ?_,
       pre_sync_clean := ?_, send_max_le_buf := ?_,
       reopen_no_syn_data := endNext_reopClean H hRows, listen_start_clean := ?_,
@@ -241,10 +241,6 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key s s' cs l now at_ r
     rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
     · exact False.elim (H.not_established established)
     · exact hRows.est_fin_none i r0 hs established
-  · intro i r0 hs'
-    rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact H.echo_negotiated
-    · exact hRows.echo_negotiated i r0 hs
   · intro i r0 hs'
     rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
     · rw [H.rx_storage]; exact hRows.rx_shift_eq i row H.slot
@@ -344,8 +340,10 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key s s' cs l now at_ r
     intro i r0 inc0 hact_i hftw
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨hne_i, hact0⟩
     · rw [H.from_tw] at hftw; cases hftw
-    · obtain ⟨h1, h2, h3, pre, prev, hcs_pre, hrest⟩ := hRows.reopen_saved_sync i r0 inc0 hact0 hftw
-      exact ⟨h1, h2, h3, pre, prev, by rw [hslot_cs i r0 hne_i]; exact hcs_pre, hrest⟩
+    · obtain ⟨hstate, hstart, saved, pre, prev, savedRead, records, body⟩ :=
+        hRows.reopen_saved_sync i r0 inc0 hact0 hftw
+      exact ⟨hstate, hstart, saved, pre, prev, savedRead,
+        by rw [hslot_cs i r0 hne_i]; exact records, body⟩
 
 /-! ## `NotBeforeInv` -/
 

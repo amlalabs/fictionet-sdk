@@ -3,11 +3,13 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.seq_HALF
+public import FictionetLayerTcp.Groups.conn_ReopenState_has_saved
 public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
-public import FictionetLayerTcp.Groups.conn_KarnRtt_OFF
+public import FictionetLayerTcp.Groups.arrive_Conn_restore_time_wait
 public import FictionetLayerTcp.Groups.conn_Conn_owe_challenge_ack
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -36,9 +38,9 @@ def arrive.Conn.arrive_open_syn
   assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg) :
   Result (Bool × (conn.Conn B E))
   := do
-  let i ← seq.lift_seq self.recv.next seg.seq
+  let i ← seq.lift_seq self.incarnation.recv.next seg.seq
   let (s, b) ←
-    match self.state with
+    match self.incarnation.state with
     | conn.State.Closed => ok (conn.State.Closed, false)
     | conn.State.Listen => ok (conn.State.Listen, false)
     | conn.State.SynSent => ok (conn.State.SynSent, false)
@@ -52,46 +54,69 @@ def arrive.Conn.arrive_open_syn
     | conn.State.TimeWait => ok (conn.State.TimeWait, false)
   if b
   then
-    if self.reopen.from_tw && self.reopen.saved.active
+    let b1 ← conn.ReopenState.has_saved self.reopen
+    if self.reopen.from_tw && b1
     then
-      if i >= self.recv.next
+      if i >= self.incarnation.recv.next
       then
         let self1 ←
           arrive.Conn.restore_time_wait coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst { self with state := s }
+            coreconvertAsMutESliceRunInst
+            { self with incarnation := { self.incarnation with state := s } }
         ok (true, self1)
-      else ok (false, { self with state := s })
+      else
+        ok (false,
+          { self with incarnation := { self.incarnation with state := s } })
     else
-      let (o, b1) ←
-        match self.opened with
+      let (o, b2) ←
+        match self.incarnation.opened with
         | conn.Opened.Active => ok (conn.Opened.Active, false)
         | conn.Opened.Passive => ok (conn.Opened.Passive, true)
-      if b1
+      if b2
       then
-        if i >= self.recv.next
+        if i >= self.incarnation.recv.next
         then
           let self1 ←
             arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst
-              { self with state := s, opened := o }
+              {
+                self
+                  with
+                  incarnation :=
+                    { self.incarnation with state := s, opened := o }
+              }
           ok (true, self1)
-        else ok (false, { self with state := s, opened := o })
+        else
+          ok (false,
+            {
+              self
+                with
+                incarnation :=
+                  { self.incarnation with state := s, opened := o }
+            })
       else
         let self1 ←
           conn.Conn.owe_challenge_ack coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst { self with state := s, opened := o }
-        if self1.ack_owed
+            coreconvertAsMutESliceRunInst
+            {
+              self
+                with
+                incarnation :=
+                  { self.incarnation with state := s, opened := o }
+            }
+        if self1.incarnation.ack_owed
         then ok (true, { self1 with owes := true })
         else ok (true, self1)
   else
     let self1 ←
       conn.Conn.owe_challenge_ack coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst { self with state := s }
-    if self1.ack_owed
+        coreconvertAsMutESliceRunInst
+        { self with incarnation := { self.incarnation with state := s } }
+    if self1.incarnation.ack_owed
     then ok (true, { self1 with owes := true })
     else ok (true, self1)
 

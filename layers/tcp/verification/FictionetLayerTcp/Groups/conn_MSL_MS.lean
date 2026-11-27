@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Timers_settle
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
@@ -51,12 +52,17 @@ def conn.Conn.enter_time_wait
     {
       self
         with
-        state := conn.State.TimeWait,
-        changed := true,
-        timers := t,
-        keep_alive_at := seq.FAR,
-        user_timeout_at := seq.FAR,
-        reopen := { self.reopen with tw_at_far := (now = i2) }
+        incarnation :=
+          {
+            self.incarnation
+              with
+              state := conn.State.TimeWait,
+              timers := t,
+              keep_alive_at := seq.FAR,
+              user_timeout_at := seq.FAR,
+              tw_at_far := (now = i2)
+          },
+        changed := true
     }
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::arrive_fin]:
@@ -69,10 +75,10 @@ def arrive.Conn.arrive_fin
   assemble.Run)) (self : conn.Conn B E) :
   Result (conn.Conn B E)
   := do
-  if self.recv.fin
+  if self.incarnation.recv.fin
   then
     let (s, b) ←
-      match self.state with
+      match self.incarnation.state with
       | conn.State.Closed => ok (conn.State.Closed, false)
       | conn.State.Listen => ok (conn.State.Listen, false)
       | conn.State.SynSent => ok (conn.State.SynSent, false)
@@ -89,14 +95,25 @@ def arrive.Conn.arrive_fin
       let self1 ←
         conn.Conn.enter_time_wait coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst { self with state := s } self.now
-      ok { self1 with ack_owed := true }
-    else ok { self with state := s, ack_owed := true }
+          coreconvertAsMutESliceRunInst
+          { self with incarnation := { self.incarnation with state := s } }
+          self.now
+      ok
+        { self1 with incarnation := { self1.incarnation with ack_owed := true }
+        }
+    else
+      ok
+        {
+          self
+            with
+            incarnation :=
+              { self.incarnation with state := s, ack_owed := true }
+        }
   else
-    let i ← self.recv.next + 1#u64
+    let i ← self.incarnation.recv.next + 1#u64
     let r ←
       assemble.Runs.clear coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self.recv.early
+        coreconvertAsMutESliceRunInst self.early
     let self1 ←
       conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -104,12 +121,39 @@ def arrive.Conn.arrive_fin
         {
           self
             with
-            recv := { self.recv with next := i, fin := true, early := r }
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  recv := { self.incarnation.recv with next := i, fin := true }
+              },
+            early := r
         }
-    match self1.state with
-    | conn.State.Closed => ok { self1 with ack_owed := true, changed := true }
-    | conn.State.Listen => ok { self1 with ack_owed := true, changed := true }
-    | conn.State.SynSent => ok { self1 with ack_owed := true, changed := true }
+    match self1.incarnation.state with
+    | conn.State.Closed =>
+      ok
+        {
+          self1
+            with
+            incarnation := { self1.incarnation with ack_owed := true },
+            changed := true
+        }
+    | conn.State.Listen =>
+      ok
+        {
+          self1
+            with
+            incarnation := { self1.incarnation with ack_owed := true },
+            changed := true
+        }
+    | conn.State.SynSent =>
+      ok
+        {
+          self1
+            with
+            incarnation := { self1.incarnation with ack_owed := true },
+            changed := true
+        }
     | conn.State.SynReceived =>
       let b ←
         alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
@@ -118,7 +162,13 @@ def arrive.Conn.arrive_fin
           {
             self1
               with
-              state := conn.State.CloseWait, ack_owed := true, changed := true
+              incarnation :=
+                {
+                  self1.incarnation
+                    with
+                    state := conn.State.CloseWait, ack_owed := true
+                },
+              changed := true
           }
       if b
       then
@@ -128,14 +178,26 @@ def arrive.Conn.arrive_fin
           {
             self1
               with
-              state := conn.State.CloseWait, ack_owed := true, changed := true
+              incarnation :=
+                {
+                  self1.incarnation
+                    with
+                    state := conn.State.CloseWait, ack_owed := true
+                },
+              changed := true
           }
       else
         ok
           {
             self1
               with
-              state := conn.State.CloseWait, ack_owed := true, changed := true
+              incarnation :=
+                {
+                  self1.incarnation
+                    with
+                    state := conn.State.CloseWait, ack_owed := true
+                },
+              changed := true
           }
     | conn.State.Established =>
       let b ←
@@ -145,7 +207,13 @@ def arrive.Conn.arrive_fin
           {
             self1
               with
-              state := conn.State.CloseWait, ack_owed := true, changed := true
+              incarnation :=
+                {
+                  self1.incarnation
+                    with
+                    state := conn.State.CloseWait, ack_owed := true
+                },
+              changed := true
           }
       if b
       then
@@ -155,21 +223,34 @@ def arrive.Conn.arrive_fin
           {
             self1
               with
-              state := conn.State.CloseWait, ack_owed := true, changed := true
+              incarnation :=
+                {
+                  self1.incarnation
+                    with
+                    state := conn.State.CloseWait, ack_owed := true
+                },
+              changed := true
           }
       else
         ok
           {
             self1
               with
-              state := conn.State.CloseWait, ack_owed := true, changed := true
+              incarnation :=
+                {
+                  self1.incarnation
+                    with
+                    state := conn.State.CloseWait, ack_owed := true
+                },
+              changed := true
           }
     | conn.State.FinWait1 =>
       let (f, acked) ←
-        match self1.send.fin with
+        match self1.incarnation.send.fin with
         | conn.Fin.None => ok (conn.Fin.None, false)
         | conn.Fin.Queued => ok (conn.Fin.Queued, false)
-        | conn.Fin.Sent «at» => ok (self1.send.fin, self1.send.una > «at»)
+        | conn.Fin.Sent «at» =>
+          ok (self1.incarnation.send.fin, self1.incarnation.send.una > «at»)
       if acked
       then
         conn.Conn.enter_time_wait coreconvertAsRefBSliceU8Inst
@@ -178,9 +259,14 @@ def arrive.Conn.arrive_fin
           {
             self1
               with
-              ack_owed := true,
-              changed := true,
-              send := { self1.send with fin := f }
+              incarnation :=
+                {
+                  self1.incarnation
+                    with
+                    ack_owed := true,
+                    send := { self1.incarnation.send with fin := f }
+                },
+              changed := true
           } self1.now
       else
         let b ←
@@ -190,10 +276,15 @@ def arrive.Conn.arrive_fin
             {
               self1
                 with
-                state := conn.State.Closing,
-                ack_owed := true,
-                changed := true,
-                send := { self1.send with fin := f }
+                incarnation :=
+                  {
+                    self1.incarnation
+                      with
+                      state := conn.State.Closing,
+                      ack_owed := true,
+                      send := { self1.incarnation.send with fin := f }
+                  },
+                changed := true
             }
         if b
         then
@@ -203,31 +294,72 @@ def arrive.Conn.arrive_fin
             {
               self1
                 with
-                state := conn.State.Closing,
-                ack_owed := true,
-                changed := true,
-                send := { self1.send with fin := f }
+                incarnation :=
+                  {
+                    self1.incarnation
+                      with
+                      state := conn.State.Closing,
+                      ack_owed := true,
+                      send := { self1.incarnation.send with fin := f }
+                  },
+                changed := true
             }
         else
           ok
             {
               self1
                 with
-                state := conn.State.Closing,
-                ack_owed := true,
-                changed := true,
-                send := { self1.send with fin := f }
+                incarnation :=
+                  {
+                    self1.incarnation
+                      with
+                      state := conn.State.Closing,
+                      ack_owed := true,
+                      send := { self1.incarnation.send with fin := f }
+                  },
+                changed := true
             }
     | conn.State.FinWait2 =>
       conn.Conn.enter_time_wait coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst
-        { self1 with ack_owed := true, changed := true } self1.now
+        {
+          self1
+            with
+            incarnation := { self1.incarnation with ack_owed := true },
+            changed := true
+        } self1.now
     | conn.State.CloseWait =>
-      ok { self1 with ack_owed := true, changed := true }
-    | conn.State.Closing => ok { self1 with ack_owed := true, changed := true }
-    | conn.State.LastAck => ok { self1 with ack_owed := true, changed := true }
+      ok
+        {
+          self1
+            with
+            incarnation := { self1.incarnation with ack_owed := true },
+            changed := true
+        }
+    | conn.State.Closing =>
+      ok
+        {
+          self1
+            with
+            incarnation := { self1.incarnation with ack_owed := true },
+            changed := true
+        }
+    | conn.State.LastAck =>
+      ok
+        {
+          self1
+            with
+            incarnation := { self1.incarnation with ack_owed := true },
+            changed := true
+        }
     | conn.State.TimeWait =>
-      ok { self1 with ack_owed := true, changed := true }
+      ok
+        {
+          self1
+            with
+            incarnation := { self1.incarnation with ack_owed := true },
+            changed := true
+        }
 
 end fictionet_layer_tcp

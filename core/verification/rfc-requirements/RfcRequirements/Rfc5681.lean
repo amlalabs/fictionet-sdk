@@ -80,7 +80,7 @@ in `rfc/texts/rfc5681.txt`, then the rfc/ rules that state it, `missing`, or
   "Further, the TCP sender MUST NOT change cwnd to reflect these two segments [RFC3042]." => stated TcpProtoSpec.CongestionStepOk
 
 #rfc_requirement "RFC 5681" "§3.2 s21"
-  "Note that a sender using SACK [RFC2018] MUST NOT send new data unless the incoming duplicate acknowledgment contains new SACK information." => stated TcpProtoSpec.CwndBoundOk
+  "Note that a sender using SACK [RFC2018] MUST NOT send new data unless the incoming duplicate acknowledgment contains new SACK information." => stated TcpProtoSpec.CwndBoundOk TcpProtoSpec.sackAgreed
 
 #rfc_requirement "RFC 5681" "§3.2 s23"
   "When the third duplicate ACK is received, a TCP MUST set ssthresh to no more than the value given in equation (4)." => stated TcpProtoSpec.CongestionStepOk
@@ -144,7 +144,7 @@ in `rfc/texts/rfc5681.txt`, then the rfc/ rules that state it, `missing`, or
   "Second, until all lost segments in the window of data in question are repaired, the number of segments transmitted in each RTT MUST be no more than half the number of outstanding segments when the loss was detected." => stated TcpProtoSpec.LossRecoveryOk
 
 #rfc_requirement "RFC 5681" "§4.3 s7"
-  "Finally, after all loss in the given window of segments has been successfully retransmitted, cwnd MUST be set to no more than ssthresh and congestion avoidance MUST be used to further increase cwnd." => stated TcpProtoSpec.LossRecoveryOk
+  "Finally, after all loss in the given window of segments has been successfully retransmitted, cwnd MUST be set to no more than ssthresh and congestion avoidance MUST be used to further increase cwnd." => stated TcpProtoSpec.LossRecoveryOk TcpProtoSpec.CongestionStepOk
 
 #rfc_requirement "RFC 5681" "§4.3 s8"
   "Loss in two successive windows of data, or the loss of a retransmission, should be taken as two indications of congestion and, therefore, cwnd (and ssthresh) MUST be lowered twice in this case." => stated TcpProtoSpec.LossRecoveryOk

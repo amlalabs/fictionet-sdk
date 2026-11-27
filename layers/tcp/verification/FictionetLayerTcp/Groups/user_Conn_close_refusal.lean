@@ -5,8 +5,9 @@ public import FictionetInterfaceStreams.Groups.tcp_TcpError
 public import FictionetInterfaceStreams.Groups.tcp_TcpHostAnswer
 public import FictionetInterfaceStreams.Groups.tcp_TcpName
 public import FictionetLayerTcp.Groups.conn_Fin
-public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.conn_CloseReport
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.conn_COLD_IW
@@ -42,13 +43,13 @@ def user.Conn.close_refusal
   Result (Option user.CallError)
   := do
   let b ←
-    match self.send.fin with
+    match self.incarnation.send.fin with
     | conn.Fin.None => ok true
     | conn.Fin.Queued => ok false
     | conn.Fin.Sent _ => ok false
   if b
   then
-    match self.state with
+    match self.incarnation.state with
     | conn.State.Closed => ok (some user.CallError.ConnectionDoesNotExist)
     | conn.State.Listen => ok none
     | conn.State.SynSent => ok none
@@ -77,13 +78,20 @@ def user.Conn.close
   match o with
   | none =>
     let self1 ←
-      match self.state with
+      match self.incarnation.state with
       | conn.State.Closed =>
         ok
           {
             self
               with
-              owes := true, send := { self.send with fin := conn.Fin.Queued }
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    send :=
+                      { self.incarnation.send with fin := conn.Fin.Queued }
+                },
+              owes := true
           }
       | conn.State.Listen =>
         arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
@@ -92,7 +100,7 @@ def user.Conn.close
       | conn.State.SynSent =>
         do
         let r ←
-          if self.send.buffer.len > 0#usize
+          if self.send_buffer.len > 0#usize
           then
             ok
               {
@@ -103,17 +111,24 @@ def user.Conn.close
           else ok self.reports
         let r1 ←
           ring.Ring.clear coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst self.send.buffer
+            coreconvertAsMutBSliceU8Inst self.send_buffer
         arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
-          { self with send := { self.send with buffer := r1 }, reports := r }
+          { self with reports := r, send_buffer := r1 }
       | conn.State.SynReceived =>
         ok
           {
             self
               with
-              owes := true, send := { self.send with fin := conn.Fin.Queued }
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    send :=
+                      { self.incarnation.send with fin := conn.Fin.Queued }
+                },
+              owes := true
           }
       | conn.State.Established =>
         do
@@ -124,9 +139,15 @@ def user.Conn.close
             {
               self
                 with
-                state := conn.State.FinWait1,
-                owes := true,
-                send := { self.send with fin := conn.Fin.Queued }
+                incarnation :=
+                  {
+                    self.incarnation
+                      with
+                      state := conn.State.FinWait1,
+                      send :=
+                        { self.incarnation.send with fin := conn.Fin.Queued }
+                  },
+                owes := true
             }
         if b
         then
@@ -136,60 +157,114 @@ def user.Conn.close
             {
               self
                 with
-                state := conn.State.FinWait1,
-                owes := true,
-                send := { self.send with fin := conn.Fin.Queued }
+                incarnation :=
+                  {
+                    self.incarnation
+                      with
+                      state := conn.State.FinWait1,
+                      send :=
+                        { self.incarnation.send with fin := conn.Fin.Queued }
+                  },
+                owes := true
             }
         else
           ok
             {
               self
                 with
-                state := conn.State.FinWait1,
-                owes := true,
-                send := { self.send with fin := conn.Fin.Queued }
+                incarnation :=
+                  {
+                    self.incarnation
+                      with
+                      state := conn.State.FinWait1,
+                      send :=
+                        { self.incarnation.send with fin := conn.Fin.Queued }
+                  },
+                owes := true
             }
       | conn.State.FinWait1 =>
         ok
           {
             self
               with
-              owes := true, send := { self.send with fin := conn.Fin.Queued }
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    send :=
+                      { self.incarnation.send with fin := conn.Fin.Queued }
+                },
+              owes := true
           }
       | conn.State.FinWait2 =>
         ok
           {
             self
               with
-              owes := true, send := { self.send with fin := conn.Fin.Queued }
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    send :=
+                      { self.incarnation.send with fin := conn.Fin.Queued }
+                },
+              owes := true
           }
       | conn.State.CloseWait =>
         ok
           {
             self
               with
-              owes := true, send := { self.send with fin := conn.Fin.Queued }
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    send :=
+                      { self.incarnation.send with fin := conn.Fin.Queued }
+                },
+              owes := true
           }
       | conn.State.Closing =>
         ok
           {
             self
               with
-              owes := true, send := { self.send with fin := conn.Fin.Queued }
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    send :=
+                      { self.incarnation.send with fin := conn.Fin.Queued }
+                },
+              owes := true
           }
       | conn.State.LastAck =>
         ok
           {
             self
               with
-              owes := true, send := { self.send with fin := conn.Fin.Queued }
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    send :=
+                      { self.incarnation.send with fin := conn.Fin.Queued }
+                },
+              owes := true
           }
       | conn.State.TimeWait =>
         ok
           {
             self
               with
-              owes := true, send := { self.send with fin := conn.Fin.Queued }
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    send :=
+                      { self.incarnation.send with fin := conn.Fin.Queued }
+                },
+              owes := true
           }
     let i ←
       conn.Conn.unsent coreconvertAsRefBSliceU8Inst
@@ -198,9 +273,14 @@ def user.Conn.close
     if i = 0#u64
     then
       let i1 ← lift (~~~ conn.COLD_IW)
-      let i2 ← lift (self1.cold_mask &&& i1)
+      let i2 ← lift (self1.incarnation.cold_mask &&& i1)
       ok (core.result.Result.Ok (),
-        { self1 with changed := true, cold_mask := i2 })
+        {
+          self1
+            with
+            incarnation := { self1.incarnation with cold_mask := i2 },
+            changed := true
+        })
     else ok (core.result.Result.Ok (), { self1 with changed := true })
   | some e => ok (core.result.Result.Err e, self)
 

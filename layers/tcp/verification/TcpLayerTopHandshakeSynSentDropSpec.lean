@@ -154,8 +154,8 @@ theorem peerAckWindow_snoc_np (a : Agreed) (p : List Event) :
 
 theorem probesAnswered_snoc_np (a : Agreed) (p : List Event) :
     probesAnswered a (p ++ [.received x]) = probesAnswered a p := by
-  unfold probesAnswered
-  rw [peerAckWindow_snoc_np hne, Progress.withPrefix_append, List.filter_append]
+  unfold probesAnswered adoptedZero effectiveWindow
+  rw [sndState_snoc_np hne, Progress.withPrefix_append, List.filter_append]
   simp only [List.filter_cons, List.filter_nil, Bool.false_eq_true, ↓reduceIte, List.append_nil]
   congr 1
   split
@@ -265,16 +265,12 @@ theorem settings_snoc_rx {M : Type} (cfg : EndpointConfig) (tr : List (Entry M))
     diffservNow cfg (tr ++ [.received x m]) = diffservNow cfg tr ∧
     ttlNow cfg (tr ++ [.received x m]) = ttlNow cfg tr ∧
     openedPassively (tr ++ [.received x m]) = openedPassively tr := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · unfold nagleOn; rw [lastCall_snoc_rx]
-  · unfold cubicOn; rw [lastCall_snoc_rx]
-  · unfold r2Now; rw [lastCall_snoc_rx]
-  · unfold userTimeoutNow; rw [lastCall_snoc_rx]
-  · unfold keepAliveNow; rw [lastCall_snoc_rx]
-  · unfold reportsOn; rw [lastCall_snoc_rx]
-  · unfold diffservNow; rw [lastCall_snoc_rx]
-  · unfold ttlNow; rw [lastCall_snoc_rx]
-  · unfold openedPassively; rw [lastCall_snoc_rx]
+  have readSettings (defaults : Settings) :
+      Settings.read defaults (tr ++ [.received x m]) = Settings.read defaults tr :=
+    TcpLayerTopHandshakeTickTrace.settings_read_snoc_nonUser defaults tr
+      (.received x m) (fun _ _ h => nomatch h)
+  simp [nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn, diffservNow,
+    ttlNow, settingsNow, readSettings, openedPassively, lastCall_snoc_rx]
 
 theorem ecn_snoc_np {x : Rx} (hne : x.d.action ≠ .process) {p : List Event}
     (hnc : crossingSynAck p x = false) (a : Agreed) :

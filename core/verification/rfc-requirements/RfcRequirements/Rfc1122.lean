@@ -102,9 +102,9 @@ in `rfc/texts/rfc1122.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 1122" "table 3.5 row 14"
   "Src address must be host's own IP address |3.2.1.3 |x| | | | |" => stated FictionetSpec.Ip.Ipv4HostMaySend
 
--- partial: FictionetSpec.Ip.Ipv4HostDelivery states the discard (delivery only when Ipv4DestinedForHost holds); no rule makes it silent: Icmp4ErrorResponse lets an ICMP error (e.g. a Parameter Problem or Destination Unreachable codes 0, 1, 6-12) be sent about a unicast datagram not destined for the host
+-- note: FictionetSpec.Ip.Host.Recv4 and Ipv4HostDelivery pass up only a datagram destined for the host; Icmp4ErrorFor's Protocol and Port Unreachable require Ipv4HostAccepts. Icmp4ErrorResponse alone admits other codes, but the whole host (core/verification/rfc-form RfcFormIpHost.Step) originates IPv4 errors only for a handed-back accepted datagram (handBack4) and for the reassembly timeout of fragments addressed to it (expireReasm4, Addressed4), so the discard is silent
 #rfc_requirement "RFC 1122" "table 3.5 row 15"
-  "Silently discard datagram with bad dest addr |3.2.1.3 |x| | | | |" => missing
+  "Silently discard datagram with bad dest addr |3.2.1.3 |x| | | | |" => stated FictionetSpec.Ip.Host.Recv4 FictionetSpec.Ip.Ipv4HostDelivery FictionetSpec.Ip.Icmp4ErrorFor
 
 #rfc_requirement "RFC 1122" "table 3.5 row 16"
   "Silently discard datagram with bad src addr |3.2.1.3 |x| | | | |" => stated FictionetSpec.Ip.Ipv4HostDelivery FictionetSpec.Ip.Ipv4SourceInvalid FictionetSpec.Ip.Icmp4ErrorForbidden
@@ -480,9 +480,9 @@ in `rfc/texts/rfc1122.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 1122" "table 4.1.5 row 6"
   "- UDP passes IP options down to IP layer |4.1.3.2 |x| | | | |" => stated Udp.Host.SendAllowed
 
--- partial: Udp.Host.IcmpAllowed passes every ICMP error up to the receive port that sent the reported datagram except Source Quench, which it discards (RFC 6633); RFC 1122 4.1.3.3 asks that all ICMP error messages be passed up
+-- note: Udp.Host.IcmpAllowed passes every ICMP error up to the receive port that sent the reported datagram except Source Quench, which RFC 6633 (Updates: 1122) section 5 requires UDP to discard: 'UDP endpoints MUST silently discard received ICMP Source Quench messages'
 #rfc_requirement "RFC 1122" "table 4.1.5 row 7"
-  "Pass ICMP msgs up to applic layer |4.1.3.3 |x| | | | |" => missing
+  "Pass ICMP msgs up to applic layer |4.1.3.3 |x| | | | |" => stated Udp.Host.IcmpAllowed
 
 #rfc_requirement "RFC 1122" "table 4.1.5 row 8"
   "- Able to generate/check checksum |4.1.3.4 |x| | | | |" => stated Udp.Encodes Udp.ChecksumMatches Udp.AcceptAllowed
@@ -581,9 +581,8 @@ in `rfc/texts/rfc1122.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 1122" "table 4.2.5 row 26"
   "Implement sending & receiving MSS option |4.2.2.6 |x| | | | |" => stated TcpProtoSpec.SendRules TcpProtoSpec.SendMss TcpProtoSpec.SendOk
 
--- partial: TcpProtoSpec.SendRules and TcpProtoSpec.MssFromSmallestMtuOk constrain the MSS value a SYN carries; no rule asks that every SYN carry the MSS option when the receive MSS differs from 536
 #rfc_requirement "RFC 1122" "table 4.2.5 row 27"
-  "Send MSS option unless 536 |4.2.2.6 | |x| | | |" => missing
+  "Send MSS option unless 536 |4.2.2.6 | |x| | | |" => stated TcpProtoSpec.MssOfferedOk
 
 #rfc_requirement "RFC 1122" "table 4.2.5 row 29"
   "Send-MSS default is 536 |4.2.2.6 |x| | | | |" => stated TcpProtoSpec.SendMss
@@ -622,7 +621,7 @@ in `rfc/texts/rfc1122.txt`, then the rfc/ rules that state it, `missing`, or
   "OPEN to broadcast/multicast IP Address |4.2.3.14| | | | |x|" => stated TcpProtoSpec.OpenOk TcpProtoSpec.RefusedOk
 
 #rfc_requirement "RFC 1122" "table 4.2.5 row 41"
-  "Silently discard seg to bcast/mcast addr |4.2.3.14|x| | | | |" => stated TcpProtoSpec.discardsSyn TcpProtoSpec.RecvOk TcpProtoSpec.ClosedOk TcpProtoSpec.ListenOk
+  "Silently discard seg to bcast/mcast addr |4.2.3.14|x| | | | |" => stated TcpProtoSpec.discardsSyn TcpProtoSpec.discardsBroadcast TcpProtoSpec.RecvOk TcpProtoSpec.ClosedOk TcpProtoSpec.ListenOk
 
 #rfc_requirement "RFC 1122" "table 4.2.5 row 42"
   "RST can contain data |4.2.2.12| |x| | | |" => stated TcpProtoSpec.Received TcpProtoSpec.ActionOk TcpProtoSpec.SyncedActionOk
@@ -659,9 +658,8 @@ in `rfc/texts/rfc1122.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 1122" "table 4.2.5 row 55"
   "Recommended initial values and bounds |4.2.3.1 | |x| | | |" => missing
 
--- partial: TcpProtoSpec.ReceiveQueueOk lets the receiver hold out-of-order octets that arrived; no rule asks that they be queued
 #rfc_requirement "RFC 1122" "table 4.2.5 row 56"
-  "Queue out-of-order segments |4.2.2.20| |x| | | |" => missing
+  "Queue out-of-order segments |4.2.2.20| |x| | | |" => stated TcpProtoSpec.RetainOutOfOrderOk TcpProtoSpec.RetainOutOfOrderSendOk
 
 -- partial: TcpProtoSpec.SendRules (with owedReplies) lets one ACK answer every arrival processed before it; no rule forbids an ACK between queued segments
 #rfc_requirement "RFC 1122" "table 4.2.5 row 57"
@@ -756,7 +754,7 @@ in `rfc/texts/rfc1122.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 1122" "table 4.2.5 row 90"
   "Dest. Unreach (0,1,5) => abort conn |4.2.3.9 | | | | |x|" => stated TcpProtoSpec.IcmpOk
 
--- partial: TcpProtoSpec.IcmpRecommendedOk aborts on Destination Unreachable codes 2-4 except code 4 while PAWS (and so PMTU discovery) is in use; RFC 1122 makes no such exception
+-- partial: TcpProtoSpec.IcmpRecommendedOk aborts on Destination Unreachable codes 2-4 in SYN-SENT and SYN-RECEIVED, with two named deviations: code 4 while path MTU discovery is active (RFC 1191: it is the PMTU signal) and synchronized states (RFC 5927 §5.2 blind-reset defense, as RFC 9293 §3.9.2.2 notes of [35]); RFC 1122 makes neither exception
 #rfc_requirement "RFC 1122" "table 4.2.5 row 91"
   "Dest. Unreach (2-4) => abort conn |4.2.3.9 | |x| | | |" => missing
 
@@ -781,9 +779,8 @@ in `rfc/texts/rfc1122.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 1122" "table 4.2.5 row 98"
   "Error Report mechanism |4.2.4.1 |x| | | | |" => stated TcpProtoSpec.IcmpOk TcpProtoSpec.R1Ok TcpProtoSpec.UrgentReportOk
 
--- partial: TcpProtoSpec.IcmpOk and TcpProtoSpec.R1Ok require ERROR_REPORT calls only while reports are on (UserCall.setReports); no rule stops the calls after the application disables them
 #rfc_requirement "RFC 1122" "table 4.2.5 row 99"
-  "ALP can disable Error Report Routine |4.2.4.1 | |x| | | |" => missing
+  "ALP can disable Error Report Routine |4.2.4.1 | |x| | | |" => stated TcpProtoSpec.ErrorReportsOffOk
 
 #rfc_requirement "RFC 1122" "table 4.2.5 row 100"
   "ALP can specify TOS for sending |4.2.4.2 |x| | | | |" => stated TcpProtoSpec.IpFieldsRecommendedOk

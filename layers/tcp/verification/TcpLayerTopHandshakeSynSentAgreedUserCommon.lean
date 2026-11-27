@@ -123,6 +123,34 @@ theorem action_ne_process {tr : List (Entry Message)} (h : NoProc (proj tr)) {i 
     {m : RecvMore} (hi : tr[i]? = some (.received x m)) : x.d.action ≠ .process :=
   noProc_snoc_received (noProc_take_received h hi)
 
+theorem entersFastRecovery_noProc {tr : List (Entry Message)} (a : Agreed)
+    (h : NoProc (proj tr)) {j : Nat} {x : Rx} {m : RecvMore}
+    (hj : tr[j]? = some (.received x m)) :
+    entersFastRecovery a (tr.take j) x = false := by
+  have ha : (x.d.action == .process) = false :=
+    beq_false_of_ne (action_ne_process h hj)
+  simp [entersFastRecovery, isDuplicateAck, ha]
+
+theorem fastRetransmitLoss_noProc {tr : List (Entry Message)} (a : Agreed)
+    (h : NoProc (proj tr)) (t : Nat) (y : UInt32) :
+    fastRetransmitLoss a tr t y = false := by
+  unfold fastRetransmitLoss
+  split
+  · rename_i j x m hlast
+    simp only [entersFastRecovery_noProc a h (lastTrigger_getElem? hlast), Bool.false_and]
+  · rfl
+
+theorem fastRetransmitRecord_noProc {tr : List (Entry Message)} (a : Agreed)
+    (h : NoProc (proj tr)) :
+    fastRetransmitRecord a tr = false := by
+  unfold fastRetransmitRecord
+  split
+  · rename_i j x m hlast
+    exact entersFastRecovery_noProc a h (lastTrigger_getElem? hlast)
+  · rename_i j t y _
+    exact fastRetransmitLoss_noProc a (noProc_take h j) t y
+  · rfl
+
 /-! ## Send state -/
 
 theorem sndStep_noProc (a a' : Agreed) {q : List Event} {e : Event} (h : NoProc (q ++ [e]))
@@ -154,6 +182,11 @@ theorem peerAckWindow_noProc (a a' : Agreed) {p : List Event} (h : NoProc p) :
 theorem adoptedZero_noProc (a a' : Agreed) {p : List Event} (h : NoProc p) :
     adoptedZero a p = adoptedZero a' p := by
   unfold adoptedZero effectiveWindow; rw [sndState_agreed_noProc a a' p h]
+
+theorem effectiveProbe_noProc (a a' : Agreed) {p : List Event} (h : NoProc p) (s : Segment) :
+    isEffProbe a p s = isEffProbe a' p s := by
+  unfold isEffProbe
+  rw [sndState_agreed_noProc a a' p h, adoptedZero_noProc a a' h]
 
 theorem sentAcks_noProc (a a' : Agreed) {p : List Event} (h : NoProc p) :
     sentAcks a p = sentAcks a' p := by

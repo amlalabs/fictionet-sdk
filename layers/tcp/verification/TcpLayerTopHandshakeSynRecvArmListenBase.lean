@@ -37,9 +37,12 @@ namespace TcpLayerTopHandshakeSynRecvArmListenBase
 that arrival as its input. -/
 theorem input_eq (x : Rx) (srcA dstA : fictionet_core.addresses.Address) (si : SegmentIn)
     (seg : TcpProtoSpec.Segment) (hx_arr : x.arrival = (arrOf srcA dstA si seg).arrival)
-    (hx_bytes : x.bytes = si.bytes) : x.input si.ip = si := by
-  obtain ⟨bts, ⟨u, a1, a2, a3, a4, a5⟩, ip⟩ := si
+    (hx_bytes : x.bytes = si.bytes)
+    (hsource : si.facts.sourceUnspecified = unspecifiedSource (tcpToAddr srcA)) : x.input si.ip = si := by
+  obtain ⟨bts, ⟨u, a1, a2, a3, a4, a5, source⟩, ip⟩ := si
   cases u
+  change source = _ at hsource
+  subst source
   simp only [Rx.input, hx_arr, hx_bytes, arrOf, HostForm.Arriving.arrival]
 
 variable {M Bf Rn Rw Ow : Type}
@@ -78,7 +81,7 @@ theorem arm_inputs {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws me
     x.t = (tcpHostForm config.receive_bytes key).clock l now := by
   have hpair : inc.pair = (arrOf srcA dstA segIn seg).pair := (hm.pair_eq hft).symm.trans F.pair_eq.symm
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · rw [hpair, input_eq x srcA dstA segIn seg hx_arr hx_bytes]
+  · rw [hpair, input_eq x srcA dstA segIn seg hx_arr hx_bytes F.source_eq]
     exact hbelow_eq
   · rw [hpair]
     simp only [Rx.seg, hx_arr, arrOf, HostForm.Arriving.arrival, HostForm.Arriving.pair]

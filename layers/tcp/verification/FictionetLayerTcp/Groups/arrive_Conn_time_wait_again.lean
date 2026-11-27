@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_FIN
@@ -37,7 +38,7 @@ def arrive.Conn.time_wait_again
   Result (conn.Conn B E)
   := do
   let (s, b) ←
-    match self.state with
+    match self.incarnation.state with
     | conn.State.Closed => ok (conn.State.Closed, false)
     | conn.State.Listen => ok (conn.State.Listen, false)
     | conn.State.SynSent => ok (conn.State.SynSent, false)
@@ -51,18 +52,20 @@ def arrive.Conn.time_wait_again
     | conn.State.TimeWait => ok (conn.State.TimeWait, true)
   let b1 ← arrive.has flags arrive.FIN
   let b2 ← arrive.has flags arrive.SYN
-  if ((b && b1) && (¬ b2)) && self.recv.fin
+  if ((b && b1) && (¬ b2)) && self.incarnation.recv.fin
   then
-    let i ← seq.lift_seq self.recv.next sequence
+    let i ← seq.lift_seq self.incarnation.recv.next sequence
     let i1 ← lift (UScalar.cast .U64 text)
     let fin_at ← i + i1
     let i2 ← fin_at + 1#u64
-    if i2 = self.recv.next
+    if i2 = self.incarnation.recv.next
     then
       conn.Conn.enter_time_wait coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst { self with state := s } self.now
-    else ok { self with state := s }
-  else ok { self with state := s }
+        coreconvertAsMutESliceRunInst
+        { self with incarnation := { self.incarnation with state := s } }
+        self.now
+    else ok { self with incarnation := { self.incarnation with state := s } }
+  else ok { self with incarnation := { self.incarnation with state := s } }
 
 end fictionet_layer_tcp

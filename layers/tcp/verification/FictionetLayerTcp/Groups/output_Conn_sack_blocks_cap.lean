@@ -8,7 +8,7 @@ public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_Scaling
 public import FictionetLayerTcp.Groups.conn_Sack
 public import FictionetLayerTcp.Groups.conn_Stamps
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.output_Plan
@@ -18,6 +18,7 @@ public import FictionetLayerTcp.Groups.arrive_URG
 public import FictionetLayerTcp.Groups.arrive_ECE
 public import FictionetLayerTcp.Groups.arrive_CWR
 public import FictionetLayerTcp.Groups.seq_wire
+public import FictionetLayerTcp.Groups.conn_Conn_syn_timestamp_offer
 public import FictionetLayerTcp.Groups.conn_Conn_tx_tsval
 public import FictionetLayerTcp.Groups.output_used_contains
 @[expose] public section
@@ -48,30 +49,30 @@ def output.Conn.sack_blocks_cap
   Result Std.Usize
   := do
   let b ←
-    match self.agreed.sack with
+    match self.incarnation.agreed.sack with
     | conn.Sack.Off => ok false
     | conn.Sack.On => ok true
-  if (¬ b) || (self.recv.early.len = 0#usize)
+  if (¬ b) || (self.early.len = 0#usize)
   then ok 0#usize
   else
     let stamps_on ←
-      match self.agreed.stamps with
+      match self.incarnation.agreed.stamps with
       | conn.Stamps.Off => ok false
       | conn.Stamps.On => ok true
     let max_blocks ← if stamps_on
                        then ok 3#usize
                        else ok 4#usize
     let raw ←
-      if self.recv.early.len < max_blocks
-      then ok self.recv.early.len
+      if self.early.len < max_blocks
+      then ok self.early.len
       else ok max_blocks
-    if has_text && (self.agreed.send_mss = 0#u64)
+    if has_text && (self.incarnation.agreed.send_mss = 0#u64)
     then ok 0#usize
     else
       let avail ←
         if has_text
-        then self.agreed.send_mss - 1#u64
-        else ok self.agreed.send_mss
+        then self.incarnation.agreed.send_mss - 1#u64
+        else ok self.incarnation.agreed.send_mss
       let fit ←
         if stamps_on
         then avail / 8#u64
@@ -98,39 +99,62 @@ def output.Conn.options
   := do
   let options ← fictionet_proto_tcp.segment.Summary.absent
   let (s, stamps_on) ←
-    match self.agreed.stamps with
+    match self.incarnation.agreed.stamps with
     | conn.Stamps.Off => ok (conn.Stamps.Off, false)
     | conn.Stamps.On => ok (conn.Stamps.On, true)
   let i ← lift (flags &&& arrive.SYN)
   let i1 ← lift (flags &&& arrive.ACK)
+  let b ←
+    conn.Conn.syn_timestamp_offer coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst
+      {
+        self
+          with
+          incarnation :=
+            {
+              self.incarnation
+                with
+                agreed := { self.incarnation.agreed with stamps := s }
+            }
+      }
   let options1 ←
-    if stamps_on || (((i != 0#u8) && (i1 = 0#u8)) && self.offer_timestamps)
+    if stamps_on || (((i != 0#u8) && (i1 = 0#u8)) && b)
     then
       do
       let i2 ←
         conn.Conn.tx_tsval coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
-          { self with agreed := { self.agreed with stamps := s } }
+          {
+            self
+              with
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    agreed := { self.incarnation.agreed with stamps := s }
+                }
+          }
       let i3 ←
         if (i != 0#u8) && (i1 = 0#u8)
         then ok 0#u32
-        else ok self.ts_recent
+        else ok self.incarnation.ts_recent
       ok { options with timestamps := (some { value := i2, echo := i3 }) }
     else ok options
   if i != 0#u8
   then
-    let i2 ← lift (UScalar.cast .U16 self.agreed.receive_mss)
+    let i2 ← lift (UScalar.cast .U16 self.incarnation.agreed.receive_mss)
     let scaled ←
-      match self.agreed.scaling with
+      match self.incarnation.agreed.scaling with
       | conn.Scaling.Off => ok false
       | conn.Scaling.On => ok true
     let o ←
       if ((i != 0#u8) && (i1 = 0#u8)) || scaled
-      then ok (some self.agreed.receive_shift)
+      then ok (some self.incarnation.agreed.receive_shift)
       else ok options1.window_scale
     let sack_on ←
-      match self.agreed.sack with
+      match self.incarnation.agreed.sack with
       | conn.Sack.Off => ok false
       | conn.Sack.On => ok true
     if ((i != 0#u8) && (i1 = 0#u8)) || sack_on
@@ -154,19 +178,37 @@ def output.Conn.options
         }
   else
     let i2 ← lift (flags &&& arrive.ACK)
-    if (i2 != 0#u8) && (self.recv.early.len > 0#usize)
+    if (i2 != 0#u8) && (self.early.len > 0#usize)
     then
       let cap ←
         output.Conn.sack_blocks_cap coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
-          { self with agreed := { self.agreed with stamps := s } } has_text
+          {
+            self
+              with
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    agreed := { self.incarnation.agreed with stamps := s }
+                }
+          } has_text
       if cap > 0#usize
       then
         output.Conn.fill_sack coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
-          { self with agreed := { self.agreed with stamps := s } } options1 cap
+          {
+            self
+              with
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    agreed := { self.incarnation.agreed with stamps := s }
+                }
+          } options1 cap
       else ok options1
     else ok options1
 
@@ -185,16 +227,16 @@ def output.Conn.outgoing
   let (self1, ack) ←
     if i != 0#u8
     then do
-         let ack1 ← seq.wire self.recv.next
+         let ack1 ← seq.wire self.incarnation.recv.next
          ok (self, ack1)
     else ok (self, 0#u32)
   let i1 ← lift (plan.flags &&& arrive.SYN)
   let (e, ecn_on) ←
-    match self1.agreed.ecn with
+    match self1.incarnation.agreed.ecn with
     | conn.Ecn.Off => ok (conn.Ecn.Off, false)
     | conn.Ecn.On => ok (conn.Ecn.On, true)
   let (e1, ecn_enabled) ←
-    match self1.ecn.enabled with
+    match self1.incarnation.ecn.enabled with
     | conn.Ecn.Off => ok (conn.Ecn.Off, false)
     | conn.Ecn.On => ok (conn.Ecn.On, true)
   let (s, flags) ←
@@ -214,31 +256,32 @@ def output.Conn.outgoing
           if (i4 != 0#u8) && ecn_on
           then ok (plan.flags ||| arrive.ECE)
           else ok plan.flags
-      ok (self1.send, i3)
+      ok (self1.incarnation.send, i3)
     else
       if ecn_on
       then
         do
         let i2 ← lift (plan.flags &&& arrive.ACK)
         let flags1 ←
-          if self1.ecn.ece_owed && (i2 != 0#u8)
+          if self1.incarnation.ecn.ece_owed && (i2 != 0#u8)
           then ok (plan.flags ||| arrive.ECE)
           else ok plan.flags
         let i3 ← lift (core.num.U64.saturating_add plan.seq plan.text)
         let i4 ←
-          if ((self1.ecn.cwr_owed && (plan.text > 0#u64)) && (i3 >
-            self1.send.max)) && (self1.send.window > 0#u64)
+          if ((self1.incarnation.ecn.cwr_owed && (plan.text > 0#u64)) && (i3 >
+            self1.incarnation.send.max)) && (self1.incarnation.send.window >
+            0#u64)
           then ok (flags1 ||| arrive.CWR)
           else ok flags1
-        ok (self1.send, i4)
-      else ok (self1.send, plan.flags)
+        ok (self1.incarnation.send, i4)
+      else ok (self1.incarnation.send, plan.flags)
   let (flags1, urgent) ←
-    if ((self1.send_cold.urgent_active && (¬ (i1 != 0#u8))) && (plan.seq >=
-      s.una)) && (self1.send_cold.urgent > plan.seq)
+    if ((self1.incarnation.send_cold.urgent_active && (¬ (i1 != 0#u8))) &&
+      (plan.seq >= s.una)) && (self1.incarnation.send_cold.urgent > plan.seq)
     then
       do
       let flags2 ← lift (flags ||| arrive.URG)
-      let i2 ← self1.send_cold.urgent - plan.seq
+      let i2 ← self1.incarnation.send_cold.urgent - plan.seq
       let i3 ← seq.min64 i2 65535#u64
       let urgent1 ← lift (UScalar.cast .U16 i3)
       ok (flags2, urgent1)
@@ -251,14 +294,19 @@ def output.Conn.outgoing
       {
         self1
           with
-          agreed := { self1.agreed with ecn := e },
-          send := s,
-          ecn := { self1.ecn with enabled := e1 }
+          incarnation :=
+            {
+              self1.incarnation
+                with
+                agreed := { self1.incarnation.agreed with ecn := e },
+                send := s,
+                ecn := { self1.incarnation.ecn with enabled := e1 }
+            }
       } plan.flags (plan.text > 0#u64)
   ok
     {
-      source_port := self1.ends.local_port,
-      destination_port := self1.ends.remote_port,
+      source_port := self1.incarnation.ends.local_port,
+      destination_port := self1.incarnation.ends.remote_port,
       sequence := i2,
       acknowledgment := ack,
       flags := flags1,
@@ -282,7 +330,7 @@ def output.Conn.full_header_len
     output.Conn.outgoing coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self plan window
-  fictionet_proto_tcp.segment.header_len self.ends.network outgoing 0#usize
-    text
+  fictionet_proto_tcp.segment.header_len self.incarnation.ends.network outgoing
+    0#usize text
 
 end fictionet_layer_tcp

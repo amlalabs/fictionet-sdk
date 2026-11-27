@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeConnSpecs
+import TcpLayerTopHandshakeHostLog
 import TcpSegment
 
 /-! # Phase 1 (`Handshake`) host-call refusal `CallObl`, unmatched ICMP `ArriveObl`, and non-conn `HostEv` stepper
@@ -94,6 +95,8 @@ theorem arrive_icmp_unmatched {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (hRel : TcpTopRel mem laws config key s l h)
+    (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (l ++ [.unmatchedIcmp ((tcpHostForm config.receive_bytes key).clock l now) (tcpErroredOf e)]))
     (hrep : ∀ eff : U64, Tcp.report mem { s with clock := eff } e = ok { s with clock := eff }) :
     ArriveObl mem laws config key s l h now (.Upward (.Error p e)) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
@@ -105,7 +108,7 @@ theorem arrive_icmp_unmatched {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive,
       hclk, bind_ok, uncurry_apply_pair]
     rw [hrep eff, bind_ok]
-  obtain ⟨hRel', hAt, hOT⟩ := step_noop_event (xs := [.below (.Upward (.Error p e))]) now eff ev hRel heff rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ h => by simp [ev] at h)
+  obtain ⟨hRel', hAt, hOT⟩ := step_noop_event (xs := [.below (.Upward (.Error p e))]) now eff ev hRel heff rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ h => by simp [ev] at h) icmp
     (by simp [ev, CallsEv.below, tookBelow, tcpReading])
     (by simp [ev, CallsEv.above, tookAbove])
     (by simp [ev, CallsEv.up, ups])
@@ -557,6 +560,10 @@ theorem holds_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (Ho
 theorem evOk_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (HostEv Msg))
     (he e : HostEv Msg) (hnc : ∀ n x, he ≠ .conn n x) :
     HostForm.EvOk cs (pre ++ [he] ++ post) e ↔ HostForm.EvOk cs (pre ++ post) e := by
+  have htimestamp (nm : Nat) :
+      tsForNewAt cs (pre ++ [he] ++ post) nm = tsForNewAt cs (pre ++ post) nm := by
+    unfold tsForNewAt
+    rw [subLog_insert_non_conn nm pre post he hnc]
   cases e with
   | conn nm x =>
     simp only [HostForm.EvOk]
@@ -567,9 +574,15 @@ theorem evOk_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (Hos
         cases x.pair with
         | none => rfl
         | some p =>
-          simp only [held_insert_non_conn cs pre post he hnc, holds_insert_non_conn cs pre post he hnc]
+          simp only [held_insert_non_conn cs pre post he hnc, holds_insert_non_conn cs pre post he hnc, htimestamp]
       | icmp t err =>
         simp only [holds_insert_non_conn cs pre post he hnc]
+      | wire event =>
+        cases event with
+        | closed t cause =>
+          cases cause <;> cases x.pair <;>
+            simp only [HostForm.HardIcmpCloseOk, subLog_insert_non_conn _ pre post he hnc]
+        | _ => cases x.pair <;> rfl
       | _ => cases x.pair <;> rfl
     | dropped _ _ _ =>
       cases x.pair with
@@ -582,7 +595,7 @@ theorem evOk_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (Hos
   | closed t a r =>
     simp only [HostForm.EvOk, held_insert_non_conn cs pre post he hnc]
   | listen t nm a r =>
-    simp only [HostForm.EvOk, held_insert_non_conn cs pre post he hnc, holds_insert_non_conn cs pre post he hnc]
+    simp only [HostForm.EvOk, held_insert_non_conn cs pre post he hnc, holds_insert_non_conn cs pre post he hnc, htimestamp]
   | ignored t a =>
     simp only [HostForm.EvOk, held_insert_non_conn cs pre post he hnc]
   | discarded _ _ _ _ _ => rfl
@@ -1104,9 +1117,84 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     · rw [List.pairwise_append, List.pairwise_append] at hpw
       rw [List.pairwise_append]
       exact ⟨hpw.1.1, hpw.2.1, fun a ha b hb ta tb hta htb => hpw.2.2 a (List.mem_append_left _ ha) b hb ta tb hta htb⟩
+  have icmpAppend : ∀ {pre : List (CallsEv Msg)},
+      UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig pre →
+      UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        (pre ++ [.host he]) :=
+    fun prior => unmatchedIcmpOk_append prior (by simp)
+  have icmpInsert (post : List (CallsEv Msg))
+      (postTime : ∀ b ∈ toHostLog post, ∀ tb, b.time = some tb → t ≤ tb) :
+      UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+          ((l ++ [.host he]) ++ post) ↔
+        UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (l ++ post) := by
+    have takeTime (i : Nat) : ∀ b ∈ toHostLog (post.take i), ∀ tb, b.time = some tb → t ≤ tb := by
+      intro b member tb time
+      apply postTime b _ tb time
+      rw [← List.take_append_drop i post, toHostLog_append]
+      exact List.mem_append_left _ member
+    rw [unmatchedIcmpOk_append_iff, unmatchedIcmpOk_append_iff (pre := l) (post := post)]
+    constructor
+    · rintro ⟨before, later⟩
+      refine ⟨(unmatchedIcmpOk_append_iff.mp before).1, ?_⟩
+      intro i ti e atIndex protocol pair quote cs' reads
+      rw [toHostLog_append] at reads ⊢
+      have matched := hostReads_insert (toHostLog (post.take i)) cs' reads (takeTime i)
+      have unmatched := later i ti e atIndex protocol pair quote cs' (by
+        rw [toHostLog_append, hthl]
+        exact matched)
+      rwa [toHostLog_append, hthl, held_insert_non_conn cs' _ _ he hnc] at unmatched
+    · rintro ⟨before, later⟩
+      refine ⟨icmpAppend before, ?_⟩
+      intro i ti e atIndex protocol pair quote cs' reads
+      rw [toHostLog_append, hthl] at reads ⊢
+      rw [held_insert_non_conn cs' _ _ he hnc]
+      simpa only [toHostLog_append] using (later i ti e atIndex protocol pair quote cs' (by
+        rw [toHostLog_append]
+        exact hostReads_drop (toHostLog (post.take i)) cs' reads))
+  have throttleInsert (post : List (CallsEv Msg))
+      (postTime : ∀ b ∈ toHostLog post, ∀ tb, b.time = some tb → t ≤ tb) :
+      HostChallengeThrottleOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+          ((l ++ [.host he]) ++ post) ↔
+        HostChallengeThrottleOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+          (l ++ post) := by
+    have connectionMember (nm : Nat) (tag : Tagged Msg) :
+        HostEv.conn nm tag ∈ toHostLog ((l ++ [.host he]) ++ post) ↔
+          HostEv.conn nm tag ∈ toHostLog (l ++ post) := by
+      simp only [toHostLog_append, hthl, List.mem_append, List.mem_singleton]
+      constructor
+      · rintro ((before | same) | after)
+        · exact Or.inl before
+        · exact False.elim (hnc nm tag same.symm)
+        · exact Or.inr after
+      · rintro (before | after)
+        · exact Or.inl (Or.inl before)
+        · exact Or.inr after
+    constructor
+    · intro throttle cs' reads i nm tag rx more index entry withheld
+      obtain ⟨j, index'⟩ := List.mem_iff_getElem?.mp
+        ((connectionMember nm tag).mpr (List.mem_of_getElem? index))
+      rw [toHostLog_append] at reads
+      obtain ⟨_, _, limit, _⟩ := throttle cs' (by
+        rw [toHostLog_append, hthl]
+        exact hostReads_insert (toHostLog post) cs' reads postTime)
+        j nm tag rx more index' entry withheld
+      cases limit
+    · intro throttle cs' reads i nm tag rx more index entry withheld
+      obtain ⟨j, index'⟩ := List.mem_iff_getElem?.mp
+        ((connectionMember nm tag).mp (List.mem_of_getElem? index))
+      rw [toHostLog_append, hthl] at reads
+      obtain ⟨_, _, limit, _⟩ := throttle cs' (by
+        rw [toHostLog_append]
+        exact hostReads_drop (toHostLog post) cs' reads)
+        j nm tag rx more index' entry withheld
+      cases limit
   have hrec_back : r.Recoverable (l ++ [.host he]) (r.latest (l ++ [.host he])) → r.Recoverable l (r.latest l) := by
     rintro ⟨tail, hown, hfrom, ⟨cs_t, hreads_t, hack_t, hfin_t⟩, hf2, hf3, hf4⟩
     rw [toHostLog_append, hthl] at hreads_t hack_t hfin_t
+    have postTime : ∀ b ∈ toHostLog tail, ∀ tb, b.time = some tb → t ≤ tb := by
+      intro b member tb time
+      obtain ⟨ce, ownEvent, eventTime⟩ := mem_toHostLog_of_own_time hown member time
+      simpa only [hlat_eq] using hfrom ce ownEvent tb eventTime
     have hreads_drop := hostReads_drop (toHostLog tail) cs_t hreads_t
     have hdef_back : ∀ nm rx, AckDeferredBelow ((l ++ [.host he]) ++ tail) nm rx → AckDeferredBelow (l ++ tail) nm rx := by
       rintro nm rx ⟨td, hmem, h1, h2⟩
@@ -1153,16 +1241,21 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
         rw [hpr] at hf3
         simp only [Option.bind_some, List.singleton_append, pendingReportsFrom, HostCalls.reportsStep] at hf3
         exact hf3
-    · unfold NonDecreasing at hf4 ⊢
-      rw [List.pairwise_append] at hf4
+    · obtain ⟨times, unmatched, throttle⟩ := hf4
+      refine ⟨?_, (icmpInsert tail postTime).mp unmatched, (throttleInsert tail postTime).mp throttle⟩
+      unfold NonDecreasing at times ⊢
+      rw [List.pairwise_append] at times
       rw [List.pairwise_append]
-      exact ⟨hRel.clock_inv.non_decreasing, hf4.2.1,
-        fun a ha b hb ta tb hta htb => hf4.2.2 a (List.mem_append_left _ ha) b hb ta tb hta htb⟩
+      exact ⟨hRel.clock_inv.non_decreasing, times.2.1,
+        fun a ha b hb ta tb hta htb => times.2.2 a (List.mem_append_left _ ha) b hb ta tb hta htb⟩
   have hAllow' : r.Allowed (l ++ [.host he]) := by
-    obtain ⟨_, hq_some, hpr_some, _⟩ := hRel.kept.allowed
-    refine ⟨⟨cs, hreads'⟩, ?_, ?_, hnd'⟩
+    obtain ⟨_, hq_some, hpr_some, _, unmatched, throttle⟩ := hRel.kept.allowed
+    refine ⟨⟨cs, hreads'⟩, ?_, ?_, hnd', icmpAppend unmatched, ?_⟩
     · rw [howed_eq]; exact hq_some
     · rw [hrep_eq]; exact hpr_some
+    · have safe := (throttleInsert [] (by simp [toHostLog])).mpr
+          (by simpa only [List.append_nil] using throttle)
+      simpa only [List.append_nil] using safe
   have hKept' : Kept r tcpReading (l ++ [.host he]) (h ++ xs) := by
     have kb : l.flatMap CallsEv.below = tookBelow tcpReading [] h := hRel.kept.below
     have ka : l.flatMap CallsEv.above = tookAbove tcpReading [] h := hRel.kept.above
@@ -1262,7 +1355,6 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
           live_no_reset := hrows.live_no_reset
           live_no_close_report := hrows.live_no_close_report
           est_fin_none := hrows.est_fin_none
-          echo_negotiated := hrows.echo_negotiated
           rx_shift_eq := hrows.rx_shift_eq
           retrans_limits_wf := hrows.retrans_limits_wf
           syn_una_iss_sync := hrows.syn_una_iss_sync
@@ -1360,14 +1452,14 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     exact (Option.some.inj ht').symm
   have hOT : OnTime r l [.host he] t t := by
     intro ⟨tail, hown, hfrom, hf1, hf2, hf3, hf4⟩
+    have postTime : ∀ b ∈ toHostLog tail, ∀ tb, b.time = some tb → t ≤ tb := by
+      intro b hb tb htb
+      obtain ⟨ce, hce, htce⟩ := mem_toHostLog_of_own_time hown hb htb
+      exact hfrom ce hce tb htce
     refine ⟨tail, hown, hfrom, ?_, ?_, ?_, ?_⟩
     · obtain ⟨cs_t, hreads_t, hack_t, hfin_t⟩ := hf1
       rw [toHostLog_append] at hreads_t hack_t hfin_t
-      have hpost_ge : ∀ b ∈ toHostLog tail, ∀ tb, b.time = some tb → t ≤ tb := by
-        intro b hb tb htb
-        obtain ⟨ce, hce, htce⟩ := mem_toHostLog_of_own_time hown hb htb
-        exact hfrom ce hce tb htce
-      have hreads_ins := hostReads_insert (toHostLog tail) cs_t hreads_t hpost_ge
+      have hreads_ins := hostReads_insert (toHostLog tail) cs_t hreads_t postTime
       have hsub : ∀ e, e ∈ l ++ tail → e ∈ (l ++ [.host he]) ++ tail := fun e he' => by
         rcases List.mem_append.mp he' with h1 | h2
         · exact List.mem_append_left _ (List.mem_append_left _ h1)
@@ -1400,12 +1492,14 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
         simp only [Option.bind_some] at hf3 ⊢
         simp only [List.singleton_append, pendingReportsFrom, HostCalls.reportsStep, Option.bind_some]
         exact hf3
-    · unfold NonDecreasing at hf4 ⊢
-      rw [List.pairwise_append] at hf4
+    · obtain ⟨times, unmatched, throttle⟩ := hf4
+      refine ⟨?_, (icmpInsert tail postTime).mpr unmatched, (throttleInsert tail postTime).mpr throttle⟩
+      unfold NonDecreasing at times ⊢
+      rw [List.pairwise_append] at times
       rw [List.pairwise_append]
-      refine ⟨hnd', hf4.2.1, fun a ha b hb ta tb hta htb => ?_⟩
+      refine ⟨hnd', times.2.1, fun a ha b hb ta tb hta htb => ?_⟩
       rcases List.mem_append.mp ha with ha' | ha'
-      · exact hf4.2.2 a ha' b hb ta tb hta htb
+      · exact times.2.2 a ha' b hb ta tb hta htb
       · rw [List.mem_singleton] at ha'; subst ha'
         simp only [CallsEv.time] at hta
         rw [htime] at hta; cases hta
@@ -1413,3 +1507,226 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
   exact ⟨hRel', hAt, hOT⟩
 
 end TcpLayerTopHandshakeHostSpecs
+
+namespace TcpLayerTopHandshakeArriveDispatch
+
+open TcpLayerTopHandshakeHostLog
+
+/-- The live incarnation of a row that holds a 4-tuple (`RowsInv.slot_wf`, last clause). -/
+theorem slot_tcb_inc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (hrows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
+    (hslot : SlotSome mem s i row) (hft : HasFourTuple row.state) :
+    ∃ inc, (cs (slotRecordId i row)).getLast? = some inc ∧
+      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc ∧
+      row.generation.val > 0 := by
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+    inc, hlast, hrm, hpos⟩ := (hrows.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
+  exact ⟨inc, hlast, hrm, hpos⟩
+
+/-- An unended log whose last OPEN is not passive, but which has an OPEN, was opened actively. -/
+private theorem activeOpen_of_open_not_listens (l : List (Ev Msg))
+    (hany : (entries l).any Entry.openCall = true) (hnl : listens l = false) :
+    activeOpen l = true := by
+  unfold activeOpen
+  unfold listens at hnl
+  generalize entries l = tr at hany hnl ⊢
+  unfold lastCall at hnl ⊢
+  induction tr using List.reverseRecOn with
+  | nil => simp at hany
+  | append_singleton tr e ih =>
+    rw [List.reverse_append, List.reverse_singleton, List.singleton_append, List.filterMap_cons] at hnl ⊢
+    cases e with
+    | user t c =>
+      cases c with
+      | openActive la rb rt => rfl
+      | openPassive la => simp at hnl
+      | _ =>
+        simp only [List.any_append, List.any_cons, List.any_nil, Entry.openCall, Bool.or_false] at hany
+        exact ih hany hnl
+    | _ =>
+      simp only [List.any_append, List.any_cons, List.any_nil, Entry.openCall, Bool.or_false] at hany
+      exact ih hany hnl
+
+/-! ## Exact bridge between `HostForm.held` / `recordAt` and `SlotSome` -/
+
+theorem current_of_active_row {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+    {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hlast : (cs (slotRecordId i row)).getLast? = some inc)
+    (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc) :
+    current (cs (slotRecordId i row)) (subLog (slotRecordId i row) (toHostLog l)).length =
+      some (inc, inc.log) := by
+  let nm := slotRecordId i row
+  have hrec := hreads.1 nm hrm.in_names
+  have htot : (subLog nm (toHostLog l)).length = totalOwn (cs nm) := by
+    simpa [totalOwn] using congrArg List.length hrec.2.2.2.2.2.1
+  have hne : cs nm ≠ [] := fun h0 => by rw [h0] at hlast; cases hlast
+  have hsplit : cs nm = (cs nm).dropLast ++ [inc] := by
+    have h1 := (List.dropLast_append_getLast hne).symm
+    have h2 : (cs nm).getLast hne = inc := by
+      have := List.getLast?_eq_some_getLast hne
+      rw [hlast] at this
+      exact (Option.some.inj this).symm
+    rwa [h2] at h1
+  rw [htot, hsplit, current_end]
+  rfl
+
+theorem recordAt_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+    {i : Usize} {row : conn.Conn Bf Rn}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrows : RowsInv mem laws config key s cs l)
+    (hslot : SlotSome mem s i row) (hlis : row.state = .Listen) :
+    recordAt cs (toHostLog l) (slotRecordId i row) =
+      ⟨[], [⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩]⟩ := by
+  obtain ⟨-, inc, hlast, hrm, -⟩ := (hrows.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis
+  have hcur := current_of_active_row hreads hlast hrm
+  obtain ⟨hl_t, -, -, haw, -⟩ := hrm.listen_sync hlis
+  have hph : phase inc.agreed inc.proto = .start := by
+    rw [hrm.phase_eq, rowPhase, hlis]
+  unfold recordAt stateOf
+  rw [hcur, haw]
+  change (if ended inc.proto then _ else if phase inc.agreed inc.proto == .start then _ else _) = _
+  rw [hrm.not_ended, hph, hl_t]
+  rfl
+
+theorem recordAt_tcb {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+    {i : Usize} {row : conn.Conn Bf Rn}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrows : RowsInv mem laws config key s cs l)
+    (hslot : SlotSome mem s i row) (hft : HasFourTuple row.state) :
+    recordAt cs (toHostLog l) (slotRecordId i row) = ⟨[endsToPair row.ends], []⟩ := by
+  obtain ⟨inc, hlast, hrm, -⟩ := slot_tcb_inc hrows hslot hft
+  have hcur := current_of_active_row hreads hlast hrm
+  have hpair : inc.pair = endsToPair row.ends := (hrm.pair_eq hft).symm
+  unfold recordAt stateOf
+  rw [hcur]
+  change (if ended inc.proto then _ else if phase inc.agreed inc.proto == .start then _ else _) = _
+  rw [hrm.not_ended]
+  by_cases hph : phase inc.agreed inc.proto = .start
+  · have hst : row.state = .SynSent := by
+      have h1 : rowPhase row = .start := hrm.phase_eq.symm.trans hph
+      unfold rowPhase at h1
+      cases hst : row.state with
+      | SynSent => rfl
+      | Closed => simp [HasFourTuple, hst] at hft
+      | Listen => simp [HasFourTuple, hst] at hft
+      | _ => rw [hst] at h1; simp at h1
+    have hnl : listens inc.log = false := (hrm.live_sync hft).2 hst
+    have hlive := (hrm.live_sync hft).1
+    have hph' : phase inc.agreed (proj (entries inc.log)) = .start := hph
+    have hany : (entries inc.log).any Entry.openCall = true := by
+      unfold connectionLive at hlive
+      simp only [hph', bne_self_eq_false, Bool.and_false, Bool.or_false, Bool.and_eq_true] at hlive
+      exact hlive.1
+    have hao := activeOpen_of_open_not_listens inc.log hany hnl
+    simp [hph, hnl, hao, hpair]
+  · simp [hph, hpair]
+
+private theorem recordAt_of_mem_names {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrows : RowsInv mem laws config key s cs l)
+    {nm : Nat} (hnm : nm ∈ names (toHostLog l)) :
+    (recordAt cs (toHostLog l) nm = ⟨[], []⟩) ∨
+    (∃ i row, SlotSome mem s i row ∧ slotRecordId i row = nm ∧ row.state = .Listen ∧
+      recordAt cs (toHostLog l) nm =
+        ⟨[], [⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩]⟩) ∨
+    (∃ i row, SlotSome mem s i row ∧ slotRecordId i row = nm ∧ HasFourTuple row.state ∧
+      recordAt cs (toHostLog l) nm = ⟨[endsToPair row.ends], []⟩) := by
+  have hrec := hreads.1 nm hnm
+  obtain ⟨c0, rest, hcs_eq, -, -⟩ := hrec.1
+  have hne : cs nm ≠ [] := by rw [hcs_eq]; simp
+  obtain ⟨inc, hlast⟩ : ∃ inc, (cs nm).getLast? = some inc :=
+    ⟨(cs nm).getLast hne, List.getLast?_eq_some_getLast hne⟩
+  have hinc_mem : inc ∈ cs nm := List.mem_of_getLast? hlast
+  have htot : (subLog nm (toHostLog l)).length = totalOwn (cs nm) := by
+    simpa [totalOwn] using congrArg List.length hrec.2.2.2.2.2.1
+  have hcur : current (cs nm) (subLog nm (toHostLog l)).length = some (inc, inc.log) := by
+    have hsplit : cs nm = (cs nm).dropLast ++ [inc] := by
+      have h1 := (List.dropLast_append_getLast hne).symm
+      have h2 : (cs nm).getLast hne = inc := by
+        have := List.getLast?_eq_some_getLast hne
+        rw [hlast] at this
+        exact (Option.some.inj this).symm
+      rwa [h2] at h1
+    rw [htot, hsplit, current_end]
+    rfl
+  by_cases hact : ActiveRowOwns mem laws s l nm inc
+  · obtain ⟨i, row, hslot, hne_cl, hid, hrm⟩ := hact
+    cases hst : row.state with
+    | Closed => exact absurd hst hne_cl
+    | Listen =>
+      right; left
+      refine ⟨i, row, hslot, hid, hst, ?_⟩
+      rw [← hid]; exact recordAt_listen hreads hrows hslot hst
+    | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
+      right; right
+      have hft : HasFourTuple row.state := by simp [HasFourTuple, hst]
+      refine ⟨i, row, hslot, hid, hft, ?_⟩
+      rw [← hid]; exact recordAt_tcb hreads hrows hslot hft
+  · left
+    have hend := (hrows.closed_inc_ended nm hnm inc hinc_mem hact).1
+    unfold recordAt stateOf
+    rw [hcur]
+    change (if ended inc.proto then _ else _) = _
+    rw [hend]
+    rfl
+
+theorem mem_held_tcbs_iff {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrows : RowsInv mem laws config key s cs l)
+    (p : Lookup.Pair AddressesRoutes.Address) :
+    p ∈ (held cs (toHostLog l)).tcbs ↔
+      ∃ i row, SlotSome mem s i row ∧ HasFourTuple row.state ∧
+        endsToPair row.ends = p := by
+  simp only [held, List.mem_flatMap]
+  constructor
+  · rintro ⟨nm, hnm, hp⟩
+    rcases recordAt_of_mem_names hreads hrows hnm with h0 | ⟨_, _, _, _, _, h0⟩ | ⟨i, row, hslot, _, hft, h0⟩
+    · rw [h0] at hp; cases hp
+    · rw [h0] at hp; cases hp
+    · rw [h0] at hp
+      simp only [List.mem_singleton] at hp
+      exact ⟨i, row, hslot, hft, hp.symm⟩
+  · rintro ⟨i, row, hslot, hft, hpeq⟩
+    obtain ⟨inc, -, hrm, -⟩ := slot_tcb_inc hrows hslot hft
+    refine ⟨slotRecordId i row, hrm.in_names, ?_⟩
+    rw [recordAt_tcb hreads hrows hslot hft, hpeq]
+    exact List.mem_singleton_self _
+
+theorem mem_held_listening_iff {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrows : RowsInv mem laws config key s cs l)
+    (w : Lookup.Awaits AddressesRoutes.Address) :
+    w ∈ (held cs (toHostLog l)).listening ↔
+      ∃ i row, SlotSome mem s i row ∧ row.state = .Listen ∧
+        ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩ = w := by
+  simp only [held, List.mem_flatMap]
+  constructor
+  · rintro ⟨nm, hnm, hw⟩
+    rcases recordAt_of_mem_names hreads hrows hnm with h0 | ⟨i, row, hslot, _, hlis, h0⟩ | ⟨_, _, _, _, _, h0⟩
+    · rw [h0] at hw; cases hw
+    · rw [h0] at hw
+      simp only [List.mem_singleton] at hw
+      exact ⟨i, row, hslot, hlis, hw.symm⟩
+    · rw [h0] at hw; cases hw
+  · rintro ⟨i, row, hslot, hlis, hweq⟩
+    obtain ⟨-, inc, -, hrm, -⟩ := (hrows.slot_wf i row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hlis
+    refine ⟨slotRecordId i row, hrm.in_names, ?_⟩
+    rw [recordAt_listen hreads hrows hslot hlis, hweq]
+    exact List.mem_singleton_self _
+
+end TcpLayerTopHandshakeArriveDispatch

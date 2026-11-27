@@ -126,7 +126,7 @@ theorem end_slot4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           hm.reasmV4Ok k0 r0 (by rw [hqm]; exact (List.mem_filter.mp hm0).1) hv40,
         owed := hm.owed, icmpCountHalf := hm.icmpCountHalf, icmpSize := hm.icmpSize,
         owedOk := hm.owedOk, limit := hm.limit, limit4 := hm.limit4, limitNow := hm.limitNow,
-        paths := hm.paths, sent4Atomic := hm.sent4Atomic, heldNone := hm.heldNone, holdNone := by show r1.holding = r1.count; rw [hhold1, hcnt1]; exact hm.holdNone, defaults := hm.defaults, pmtu := hm.pmtu,
+        paths := hm.paths, sent4Atomic := hm.sent4Atomic, heldNone := hm.heldNone, holdNone := by show r1.holding = r1.count; rw [hhold1, hcnt1]; exact hm.holdNone, defaults := hm.defaults, pmtu := hm.pmtu, pmtu4 := hm.pmtu4, acquiring4 := hm.acquiring4,
         frozen := hm.frozen_of rfl rfl hcnt1 rfl hdm1,
         sound := fun k0 r0 hm0 => hm.sound k0 r0 (by rw [hqm]; exact (List.mem_filter.mp hm0).1),
         v4Live := fun s0 d0 p0 i0 r0 hm0 =>

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_PartialAck
 public import FictionetLayerTcp.Groups.conn_Fin
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_sub0
@@ -36,7 +36,7 @@ def arrive.Conn.init_recovery_budget
   Result (conn.Conn B E)
   := do
   let (f, fin_len) ←
-    match self.send.fin with
+    match self.incarnation.send.fin with
     | conn.Fin.None => ok (conn.Fin.None, 0#u64)
     | conn.Fin.Queued => ok (conn.Fin.Queued, 0#u64)
     | conn.Fin.Sent «at» =>
@@ -45,18 +45,19 @@ def arrive.Conn.init_recovery_budget
         if («at» >= una) && («at» < next)
         then ok 1#u64
         else ok 0#u64
-      ok (self.send.fin, i)
+      ok (self.incarnation.send.fin, i)
   let syn_len ←
-    lift (UScalar.cast_fromBool .U64 ((una = self.send.iss) && (next > una)))
+    lift (UScalar.cast_fromBool .U64 ((una = self.incarnation.send.iss) &&
+      (next > una)))
   let i ← syn_len + fin_len
   let data_flight ← seq.sub0 flight i
   let est_segs ←
-    if self.congestion.mss > 0#u64
+    if self.incarnation.send_cold.largest_flight_segment > 0#u64
     then
       do
-      let i1 ← self.congestion.mss - 1#u64
+      let i1 ← self.incarnation.send_cold.largest_flight_segment - 1#u64
       let i2 ← lift (core.num.U64.saturating_add data_flight i1)
-      i2 / self.congestion.mss
+      i2 / self.incarnation.send_cold.largest_flight_segment
     else ok 0#u64
   let i1 ← est_segs / 2#u64
   let i2 ← seq.max64 i1 1#u64
@@ -64,15 +65,19 @@ def arrive.Conn.init_recovery_budget
     {
       self
         with
-        send := { self.send with fin := f },
-        send_cold :=
+        incarnation :=
           {
-            self.send_cold
+            self.incarnation
               with
-              ep_seg_budget := i2,
-              ep_seg_sent := 0#u64,
-              ep_round_end := una,
-              ep_partial := conn.PartialAck.NotYet
+              send := { self.incarnation.send with fin := f },
+              send_cold :=
+                {
+                  self.incarnation.send_cold
+                    with
+                    ep_seg_budget := i2,
+                    ep_seg_sent := 0#u64,
+                    ep_partial := conn.PartialAck.NotYet
+                }
           }
     }
 

@@ -42,11 +42,11 @@ theorem reopenOkUntimed_snoc_cwndReduced_opened {Secret : Type}
     (hro : ReopenOkUntimed cfgOf secret net tolPpm aOld old aNew opened [])
     (hvu' : ValidTraceUntimed cfgOf secret net tolPpm aNew (opened ++ [.cwndReduced t])) :
     ReopenOkUntimed cfgOf secret net tolPpm aOld old aNew (opened ++ [.cwndReduced t]) [] := by
-  rcases hro with ⟨hOld, _, ⟨x, y, tail, hlast, hact, hopen, ht, hb, ha⟩, hisn, _⟩
+  rcases hro with ⟨hOld, _, ⟨x, y, tail, hlast, hact, hopen, ht, hb, ha⟩, hisn, _, hstamps⟩
   refine ⟨hOld, hvu',
     ⟨x, y, tail ++ [.cwndReduced t], hlast, hact, by rw [hopen]; simp, ht, hb, ha⟩,
     fun iss h => hisn iss (by rw [sndState_snoc_cwndReduced] at h; exact h),
-    fun h => by rcases h with ⟨z, hz, _⟩ | ⟨t0, hz⟩ <;> simp at hz⟩
+    fun h => by rcases h with ⟨z, hz, _⟩ | ⟨t0, hz⟩ <;> simp at hz, hstamps⟩
 
 theorem inc_ok_snoc_entry {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}

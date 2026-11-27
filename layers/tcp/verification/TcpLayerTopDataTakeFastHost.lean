@@ -1,5 +1,7 @@
 import TcpLayerTopDataTakeFastRow
-import TcpLayerTopDataGeneralGoHost
+import TcpLayerTopDataGeneralRowWith
+import TcpLayerTopDataTake
+import TcpLayerTopHandshakeTakeRow
 import TcpLayerTopDataGeneralDefs
 
 /-! # `Tcp::take`'s folded-checksum branch from the host (`TcpLayerTopDataTakeFastHost`)
@@ -51,7 +53,7 @@ theorem tick_row_for_take_lag {M Bf Rn Rw Ow : Type}
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
     (hest : row.state = .Established)
     (hquiet : ((row.timers.wake <= now1) && (row.timers.wake < seq.FAR)) = false)
-    (hfar : row.reopen.tw_at_far = false) :
+    (hfar : row.tw_at_far = false) :
     ∃ rows2, Tcp.tick_row_for_take mem s at_ now1 =
         ok (false, { s with
           rows := rows2
@@ -69,18 +71,21 @@ theorem tick_row_for_take_lag {M Bf Rn Rw Ow : Type}
   obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows at_ row back hmut_r c1
   refine ⟨back (some c1), ?_, hcnt, by rw [hread]; simp, fun j hj => by
     rw [hread j]; simp [hj]⟩
-  have hrw : ({ row with state := conn.State.Established, now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn) = c1 := by
-    rw [← hest]
-  have hc1st : c1.state = .Established := hest
-  have hc1p : c1.reports.pending = row.reports.pending := rfl
-  have hc1a : c1.retrans.negative_advice_owed = row.retrans.negative_advice_owed := rfl
-  unfold Tcp.tick_row_for_take
-  rw [hmut_r, bind_ok]
-  simp only [hest, bind_ok, uncurry_apply_pair, TcpLayerTopDataTick.seq_reached_spec, hquiet, hfar,
-    Bool.false_eq_true, Bool.and_false, ↓reduceIte, TcpLayerTopDataTakeFastRow.ite_ok]
-  rw [hrw]
-  cases hp : row.reports.pending <;> cases ha : row.retrans.negative_advice_owed <;>
-    simp only [Bool.or_false, Bool.or_true, Bool.false_eq_true, ↓reduceIte]
+  have quiet : ¬ (row.incarnation.timers.wake ≤ now1 ∧ row.incarnation.timers.wake < seq.FAR) := by
+    rintro ⟨due, finite⟩
+    change row.timers.wake ≤ now1 at due
+    change row.timers.wake < seq.FAR at finite
+    simp [due, finite] at hquiet
+  have unsaturated : ¬ (now1 = seq.FAR ∧ row.incarnation.tw_at_far = true) := by
+    intro reached
+    have far : row.incarnation.tw_at_far = false := hfar
+    rw [far] at reached
+    cases reached.2
+  have live : row.incarnation.state ≠ .Closed := by
+    rw [show row.incarnation.state = .Established from hest]
+    exact conn.State.noConfusion
+  simpa only [Bool.or_comm] using
+    TcpLayerTopHandshakeSynRecvTake.tick_row_for_take_quiet_spec mem s at_ now1 row back hmut_r quiet unsaturated live
 
 /-- `take_general` on a decoded segment without SYN or SACK blocks that
 selects an ESTABLISHED row with no timer due and no TIME-WAIT expiry pending,
@@ -100,7 +105,7 @@ theorem take_general_open_run {M Bf Rn Rw Ow : Type}
     (hfind : Tcp.find_for mem s1 net d.fields.source_port d.fields.destination_port = ok (some at_))
     (hslot : SlotSome mem s1 at_ row) (hest : row.state = .Established)
     (hquiet : ((row.timers.wake <= now1) && (row.timers.wake < seq.FAR)) = false)
-    (hfar : row.reopen.tw_at_far = false)
+    (hfar : row.tw_at_far = false)
     (hsack : d.options.sack_len = 0#u8)
     (htg : Tcp.take_general mem s1 net bytes sy false now1 = ok (arr, sg)) :
     ∃ rep X, arrive.Conn.arrive_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -135,6 +140,8 @@ theorem take_general_open_run {M Bf Rn Rw Ow : Type}
     (by rw [hc1st]; trivial)
   obtain ⟨o3, back2, hrow_r, hmut_r⟩ := laws.rows.1 rows2 at_
   rw [hread2at] at hrow_r; obtain rfl := ok_inj hrow_r
+  have hopening := TcpLayerTopHandshakeTakeRow.no_opening_reset mem laws s2 at_ c1 back2 seg d.options.mss hmut_r
+    (by rw [hc1st]; exact conn.State.noConfusion) (by rw [hc1st]; exact conn.State.noConfusion)
   have hsc : Tcp.step_clock mem s1 now1 = ok (now1, s1) := by
     rw [TcpLayerTopDataTake.tcp_step_clock_spec]
     have hng : ¬ (now1 > now1) := Nat.lt_irrefl _
@@ -167,10 +174,8 @@ theorem take_general_open_run {M Bf Rn Rw Ow : Type}
     rw [TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec _ _ _ _ c1 c1 key d seg bytes
       net _ _ false now1 ends hrt (Or.inr (Or.inl hc1st)) hends,
       TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec _ _ _ _ c1 d seg bytes ends false now1
-        (by rw [hc1st]; intro h; cases h)]
+        (by rw [show c1.incarnation.state = .Established from hc1st]; exact conn.State.noConfusion)]
     simp [hsack]
-  have hcst : ({ c1 with state := conn.State.Established } : conn.Conn Bf Rn) = c1 := by
-    rw [← hc1st]
   -- run `take_general`
   unfold Tcp.take_general at htg
   rw [hsc, bind_ok] at htg
@@ -190,7 +195,7 @@ theorem take_general_open_run {M Bf Rn Rw Ow : Type}
   have hrw' : ∀ key, arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
-      ({ row with state := conn.State.Established, now := if now1 > row.now then now1 else row.now })
+      ({ row with incarnation.state := conn.State.Established, now := if now1 > row.now then now1 else row.now })
       key d ({ seg with stamps := seg.stamps }) bytes net
       d.fields.source_port d.fields.destination_port false now1 =
         arrive.Conn.arrive_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -198,9 +203,12 @@ theorem take_general_open_run {M Bf Rn Rw Ow : Type}
           mem.coreconvertAsMutSelf_RunsSliceRunInst c1 seg bytes := fun key => by rw [← hest]; exact hrw key
   split at htg
   all_goals
-    try (rw [hwo, bind_ok] at htg; simp only [Bool.false_eq_true, ↓reduceIte] at htg)
+    try (rw [hwo, bind_ok] at htg
+         simp only [Bool.false_eq_true, ↓reduceIte] at htg
+         rw [hopening, bind_ok] at htg
+         simp only [Bool.false_eq_true, ↓reduceIte] at htg)
     rw [hmut_r, bind_ok] at htg
-    simp only [uncurry_apply_pair, hest, bind_ok] at htg
+    simp only [uncurry_apply_pair, show row.incarnation.state = .Established from hest, bind_ok] at htg
     rw [hrw'] at htg
     obtain ⟨x, hx, htg⟩ := bind_ok_inv htg
     obtain ⟨⟨r1, row1⟩, hr1, hx⟩ := bind_ok_inv hx
@@ -213,7 +221,7 @@ theorem take_general_open_run {M Bf Rn Rw Ow : Type}
     have hxv : ∃ tos' hop', x =
         (back2 (some row1), arrive.Reply.None, row1.reports.pending, tos', hop', false) := by
       simp only [uncurry_apply_pair] at hx
-      cases hcs : row1.state <;>
+      cases hcs : row1.incarnation.state <;>
         simp only [hcs, htos, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
           Bool.false_and] at hx <;>
         exact ⟨_, _, (ok_inj hx).symm⟩
@@ -361,11 +369,11 @@ theorem fast_options_true {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw
 the host invariant (`fastRow_of_slot`). -/
 structure FastRow {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (row : conn.Conn Bf Rn) : Prop where
-  rx_wf : RingWf (bufLaw laws) row.recv.buffer
-  tx_wf : RingWf (bufLaw laws) row.send.buffer
+  rx_wf : RingWf (bufLaw laws) row.recv_buffer
+  tx_wf : RingWf (bufLaw laws) row.send_buffer
   sacked : TcpLayerSackInv.RunsInv (runsLaw laws) row.sacked row.send.una.val row.send.max.val
   cold : ColdMaskSound row
-  tw_far : row.reopen.tw_at_far = false
+  tw_far : row.tw_at_far = false
   iss_lo : seq.CYCLE.val ≤ row.send.iss.val
   iss_una : row.send.iss.val ≤ row.send.una.val
   una_max : row.send.una.val ≤ row.send.max.val

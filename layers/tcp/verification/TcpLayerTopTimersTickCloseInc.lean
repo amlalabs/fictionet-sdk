@@ -74,6 +74,7 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
     (hE : ∀ e ∈ E, CloseEntry t e)
     (hproj : proj E = [.closed t cause])
     (hcause : cause ≠ .toListenTimeout)
+    (notHard : ∀ passive, cause ≠ .hardIcmp passive)
     (hnet : network inc.pair = some net)
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
       tcpEndpointConfig inc.agreed (entries inc.log ++ E) inc.start.isReopened)
@@ -84,7 +85,8 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog (l ++ E.map (closeEv nm p))) (csAppend cs nm pre inc (E.map Ev.entry)) ∧
     ClosedIncOk config key (l ++ E.map (closeEv nm p)) nm (extendMany inc (E.map Ev.entry)) ∧
-    (∀ y m, (extendMany inc (E.map Ev.entry)).carried = [.entry (.received y m)] →
+      (∀ y m, ((extendMany inc (E.map Ev.entry)).start = .reopened ∧
+        (extendMany inc (E.map Ev.entry)).carried.getLast? = some (.entry (.received y m))) →
       y.d.queued = [] ∧ y.seg.header.flags.fin = false) ∧
     (TcpProtoSpec.nextStart (extendMany inc (E.map Ev.entry)).toConn = .listen →
       TcpProtoSpec.proj (TcpProtoSpec.entries (TcpProtoSpec.startPrefix
@@ -101,8 +103,14 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
   have hproto : (extendMany inc (E.map Ev.entry)).proto = inc.proto ++ [.closed t cause] := by
     rw [proto_extendMany, entries_map_entry, hproj]
   have hEt : ∀ e ∈ E, e.time = t := fun e he => closeEntry_time (hE e he)
-  have hEq : ∀ e ∈ E, TcpLayerTopTimersTickReads.QuietEntry e :=
-    fun e he => closeEntry_quiet (hE e he)
+  have hEq : ∀ e ∈ E, TcpLayerTopTimersTickReads.QuietEntry e := by
+    intro e he
+    apply closeEntry_quiet (hE e he)
+    intro t0 passive equal
+    have member : Event.closed t0 (.hardIcmp passive) ∈ proj E :=
+      List.mem_filterMap.2 ⟨e, he, by rw [equal]; rfl⟩
+    rw [hproj, List.mem_singleton] at member
+    exact notHard passive (Event.closed.inj member).2.symm
   have hEl : ∀ t0, Entry.wire (.closed t0 .toListenTimeout) ∉ E := by
     intro t0 hm
     have hin : Event.closed t0 .toListenTimeout ∈ proj E := List.mem_filterMap.2 ⟨_, hm, rfl⟩
@@ -113,7 +121,7 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
     unfold nextStart
     rw [show (extendMany inc (E.map Ev.entry)).toConn.proto = inc.proto ++ [.closed t cause]
       from hproto, List.getLast?_concat]
-    cases cause <;> first | rfl | exact absurd rfl hcause
+    cases cause <;> first | rfl | exact (hcause rfl).elim | exact (notHard _ rfl).elim
   have hinc_mem : inc ∈ cs nm := by rw [hcs]; exact List.mem_append_right _ List.mem_cons_self
   have hlast : (cs nm).getLast? = some inc := by rw [hcs]; exact List.getLast?_concat
   obtain ⟨net0, hnet0, hown0, _⟩ := (hR.1 nm hnm).2.2.2.2.2.2.2.2 inc hinc_mem

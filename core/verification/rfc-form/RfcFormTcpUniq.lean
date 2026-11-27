@@ -55,7 +55,8 @@ def SynsWsConsistent (p : List Event) : Prop :=
 /-- Every reopened incarnation in `cs` carries a clean initial SYN (`queued = []`,
 `fin = false`). -/
 def AllReopenClean {Message : Type} (cs : List (Inc Message)) : Prop :=
-  ∀ c ∈ cs, ∀ y m, c.carried = [.entry (.received y m)] →
+  ∀ c ∈ cs, ∀ y m,
+    (c.start = .reopened ∧ c.carried.getLast? = some (.entry (.received y m))) →
     y.d.queued = [] ∧ y.seg.header.flags.fin = false
 
 /-- Every passive `SYN-RECEIVED` incarnation that ends with `nextStart = .listen`
@@ -872,16 +873,6 @@ theorem needsAck_and_acksRx_eq {Secret : Type} {cfgOf : Secret → LocalConfig} 
 /-- Protocol events contributed by one incarnation's own events. -/
 def pevs {Message : Type} (c : Inc Message) : List Event := proj (entries c.own)
 
-theorem entries_append {Message : Type} (a b : List (Ev Message)) :
-    entries (a ++ b) = entries a ++ entries b := by
-  induction a with
-  | nil => rfl
-  | cons e rest ih => cases e <;> simp [entries, ih]
-
-theorem proj_append {Message : Type} (a b : List (Entry Message)) :
-    proj (a ++ b) = proj a ++ proj b := by
-  simp [proj, List.filterMap_append]
-
 theorem proto_eq_carried_append_pevs {Message : Type} (c : Inc Message) :
     c.proto = proj (entries c.carried) ++ pevs c := by
   unfold Conn.proto Conn.log pevs
@@ -1211,8 +1202,8 @@ private theorem nextStart_eq_fresh_iff {Message : Type} (c : Conn Message)
 private theorem actionOk_reopen_isInitialSyn (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
     (h : ActionOk cfg a p x) (hr : x.d.action = .reopen) :
     x.seg.isInitialSyn = true ∧ x.seg.header.flags.rst = false := by
-  have hnc : ∀ (act : RxAction), ChallengeOk cfg act → act ≠ .reopen := by
-    intro act hc hre; subst hre; unfold ChallengeOk at hc; rcases hc with h1 | ⟨-, h1⟩ <;> cases h1
+  have hnc : ∀ (act : RxAction), ChallengeOk cfg x.d.throttled act → act ≠ .reopen := by
+    intro act hc hre; subst hre; unfold ChallengeOk at hc; rcases hc with h1 | ⟨-, -, h1⟩ <;> cases h1
   have hns : ∀ (act : RxAction), SyncedActionOk cfg a p x act → act ≠ .reopen := by
     intro act hs hre; subst hre; dsimp only [SyncedActionOk] at hs
     repeat (first | split at hs
@@ -1237,7 +1228,7 @@ private theorem actionOk_reopen_isInitialSyn (cfg : LocalConfig) (a : Agreed) (p
       · split at h <;> (rw [hr] at h; cases h)
       · split at h
         · split at h <;> (rw [hr] at h; cases h)
-        · split at h <;> (rw [hr] at h; cases h)
+        · split at h <;> (rw [hr] at h; rcases h with h | ⟨-, h⟩ <;> cases h)
     | synReceived | synchronized =>
       rw [hph] at h; dsimp only at h
       rcases h with ⟨-, hinit, hrst, -⟩ | hrest
@@ -1431,6 +1422,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                     | closed _ c0 =>
                       cases c0 with
                       | toListenTimeout => simp only at hnext2; split at hnext2 <;> cases hnext2
+                      | hardIcmp passive => cases passive <;> simp at hnext2
                       | _ => simp at hnext2
                     | _ => simp at hnext2
                 obtain ⟨x, hx_last, _⟩ := hlast_rx
@@ -1576,7 +1568,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                 rw [hfilt _ _ (fun x _ hx en hxe => by
                   subst hxe
                   cases en with
-                  | user _ uc => cases uc <;> simp [isListenerSetting] at hx <;> rfl
+                  | user _ uc => cases uc <;> simp [isListenerSetting, UserCall.isSetting] at hx <;> rfl
                   | _ => simp at hx), List.append_nil]
               have hns_listen_none : nextStart c₁.toConn (b₁?.map Inc.toConn) = .listen →
                   nextStart c₁.toConn none = .listen := by
@@ -1602,6 +1594,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                       split at h
                       · cases h
                       · rename_i hnr; simp only [hnr, ↓reduceIte]; rfl
+                    | hardIcmp _ => exact h
                     | _ => simp at h
                   | _ => simp at h
               cases r₂ with
@@ -1642,6 +1635,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                               split at hli
                               · cases hli
                               · rename_i hnr; simp only [hnr, ↓reduceIte]; rfl
+                            | hardIcmp _ => exact hli
                             | _ => simp at hli
                           | _ => simp at hli
                       exact hns.trans hns2
@@ -1722,11 +1716,11 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                     obtain ⟨x₂', y₂', tail₂', hx₂', hx2_reop, hop2, ht2, hbs2, har2⟩ := hrop2.2.2.1
                     have hy1_eq : y₁ = y₁' := by
                       have hp1 : d₁.proto = .received y₁ :: pevs d₁ := by
-                        rw [proto_eq_carried_append_pevs d₁, hcar1]; rfl
+                        rw [proto_eq_carried_append_pevs d₁, hcar1, reopenCarried_proj]; rfl
                       rw [hp1] at hop1; cases hop1; rfl
                     have hy2_eq : y₂ = y₂' := by
                       have hp2 : d₂.proto = .received y₂ :: pevs d₂ := by
-                        rw [proto_eq_carried_append_pevs d₂, hcar2]; rfl
+                        rw [proto_eq_carried_append_pevs d₂, hcar2, reopenCarried_proj]; rfl
                       rw [hp2] at hop2; cases hop2; rfl
                     have hx_eq : x₁' = x₂' := by
                       have h2 : c₁.proto = c₂.proto ∨ 2 ≤ c₁.proto.length := by
@@ -1816,8 +1810,9 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                         Bool.false_and, Bool.or_self, List.isEmpty_nil, bne_self_eq_false,
                         hack_y, hrst_y, hsyn_y] at ha
                       exact ha
-                    obtain ⟨hq1, hf1⟩ := hCl1 d₁ (List.mem_cons_of_mem _ List.mem_cons_self) y₁ m₁ hcar1
-                    rw [hcar1, hcar2]
+                    obtain ⟨hq1, hf1⟩ := hCl1 d₁ (List.mem_cons_of_mem _ List.mem_cons_self) y₁ m₁
+                      ⟨hds, by rw [hcar1, reopenCarried_getLast]⟩
+                    rw [hcar1, hcar2, reopenCarried_proj, reopenCarried_proj]
                     refine ⟨Or.inr ⟨y₁, y₂, [], rfl, rfl, ht1.trans ht2.symm, hbs1.trans hbs2.symm,
                       har1.trans har2.symm, hact1, hact2, hq1, hf1, hsyn1⟩, ?_⟩
                     simp [entries, proj, Entry.event?, ended, withPrefix, withPrefixAux, hact1]
@@ -1858,6 +1853,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                               by_cases hr : c₁.toConn.start = .reopened
                               · exact hr
                               · simp only [hr, ↓reduceIte] at hns_r; cases hns_r
+                            | hardIcmp passive => cases passive <;> simp at hns_r
                             | _ => simp at hns_r
                           | _ => simp at hns_r
                       obtain ⟨-, -, hb_rel, hb_last⟩ := hb b₁ b₂ rfl rfl
@@ -1875,7 +1871,8 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                         rw [hsp, List.dropLast_append_of_ne_nil (by simp), List.dropLast_singleton,
                           List.append_nil, entries_append, proj_append]
                         simp [entries, proj, Entry.event?]
-                      rw [hcar1, hcar2, hdrop_proj b₁ hb1_l, hdrop_proj b₂ hb2_l]
+                      rw [hcar1, hcar2, resumeCarried_proj, resumeCarried_proj,
+                        hdrop_proj b₁ hb1_l, hdrop_proj b₂ hb2_l]
                       exact ⟨hb_rel.dropLast, hb1_nd⟩)
           rcases hih_res c hcr1 with hemp' | ⟨c₂', rest₂', hsuf, he1, he2⟩
           · exact Or.inl hemp'
@@ -2262,7 +2259,7 @@ theorem mem_subLog_time_of_proto_aux {Secret Message : Type}
             rw [hfilt _ _ (fun x _ hx en hxe => by
               subst hxe
               cases en with
-              | user _ uc => cases uc <;> simp [isListenerSetting] at hx <;> rfl
+              | user _ uc => cases uc <;> simp [isListenerSetting, UserCall.isSetting] at hx <;> rfl
               | _ => simp at hx), List.append_nil]
           rw [hlc_proj] at hev
           have hsub : ev ∈ c.proto := by
@@ -2284,12 +2281,10 @@ theorem mem_subLog_time_of_proto_aux {Secret Message : Type}
           obtain ⟨x', y', tail', hx', -, hop, ht, -, -⟩ := hrop.2.2.1
           have hy_eq : y0 = y' := by
             have hp : d0.proto = .received y0 :: pevs d0 := by
-              rw [proto_eq_carried_append_pevs d0, hcar0]; rfl
+              rw [proto_eq_carried_append_pevs d0, hcar0, reopenCarried_proj]; rfl
             rw [hp] at hop; cases hop; rfl
           subst hy_eq
-          rw [hcar0] at hev
-          simp only [entries, proj, List.filterMap_cons, List.filterMap_nil, Entry.event?,
-            List.mem_singleton] at hev
+          rw [hcar0, reopenCarried_proj, List.mem_singleton] at hev
           subst hev
           have hx_mem : Event.received x' ∈ c.proto := List.mem_of_getLast? hx'
           obtain ⟨x, hx, hxt⟩ := hc_all (.received x') hx_mem
@@ -2302,7 +2297,7 @@ theorem mem_subLog_time_of_proto_aux {Secret Message : Type}
           | some b =>
             simp only [Option.map_some, Option.some.injEq] at hbc
             subst hbc
-            rw [hcar0] at hev
+            rw [hcar0, resumeCarried_proj] at hev
             have hsub : ev ∈ b.proto := by
               cases hne : b.log with
               | nil => rw [hne] at hev; cases hev

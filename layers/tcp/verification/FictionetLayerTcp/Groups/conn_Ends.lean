@@ -27,20 +27,4 @@ structure conn.Ends where
   local_port : Std.U16
   remote_port : Std.U16
 
-/-- [fictionet_layer_tcp::conn::Reset]
-    Source: 'layers/tcp/src/conn.rs'
-    Visibility: public -/
-@[discriminant isize]
-inductive conn.Reset where
-| None : conn.Reset
-| Owed :
-  conn.Ends →
-  Std.U32 →
-  Std.U8 →
-  Option Std.U8 →
-  Bool →
-  Std.U32 →
-  Std.U32 →
-  conn.Reset
-
 end fictionet_layer_tcp

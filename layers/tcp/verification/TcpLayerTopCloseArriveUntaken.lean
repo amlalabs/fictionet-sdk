@@ -3,6 +3,7 @@ import TcpLayerCalls
 import TcpLayerTopCloseArriveRfc
 import TcpLayerTopCloseHelpers
 import TcpLayerTopTimersDeferred
+import TcpLayerTopHandshakeArriveBase
 import TcpLayerHost
 import TcpSegmentRfc
 
@@ -262,6 +263,7 @@ theorem dg_addresses_ok (d : fictionet_interface_datagrams.Datagram (Slice U8)) 
        (∃ a b, src = .V6 a ∧ dst = .V6 b ∧
           net = .V6 (core.num.U128.from_be_bytes a) (core.num.U128.from_be_bytes b))) := by
   unfold fictionet_interface_datagrams.DatagramSharedASliceU8.addresses
+    fictionet_interface_datagrams.DatagramSharedASliceU8.has_ipv6_header
   rw [octet_zero_spec d.packet, bind_ok]
   obtain ⟨i1, hi1, hi1v, -⟩ := ok_of_spec
     (UScalar.ShiftRight_IScalar_spec (d.packet.val.headD 0#u8) 4#i32 (by decide) (by decide))
@@ -278,7 +280,7 @@ theorem dg_addresses_ok (d : fictionet_interface_datagrams.Datagram (Slice U8)) 
     obtain ⟨a1, ha1, ha1v⟩ := sixteen_spec d.packet 24#usize (by simp; omega)
     rw [ha, bind_ok, ha1, bind_ok]
     refine ⟨.V6 a, .V6 a1, .V6 (core.num.U128.from_be_bytes a) (core.num.U128.from_be_bytes a1),
-      rfl, by simp [network_of, lift], ?_, ?_, Or.inr ⟨a, a1, rfl, rfl, rfl⟩⟩
+      by simp only [↓reduceIte, bind_ok], by simp [network_of, lift], ?_, ?_, Or.inr ⟨a, a1, rfl, rfl, rfl⟩⟩
     · have hmap : a.val.map UScalar.bv =
           if 24 ≤ d.packet.val.length then ((d.packet.val.drop 8).take 16).map UScalar.bv
           else List.replicate 16 0#8 := by
@@ -298,7 +300,8 @@ theorem dg_addresses_ok (d : fictionet_interface_datagrams.Datagram (Slice U8)) 
     obtain ⟨a1, ha1, ha1v⟩ := four_spec d.packet 16#usize (by simp; omega)
     rw [ha, bind_ok, ha1, bind_ok]
     refine ⟨.V4 a, .V4 a1, .V4 (core.num.U32.from_be_bytes a) (core.num.U32.from_be_bytes a1),
-      rfl, by simp [network_of, lift], ?_, ?_, Or.inl ⟨a, a1, rfl, rfl, rfl⟩⟩
+      by simp only [Bool.false_eq_true, ↓reduceIte, bind_ok],
+      by simp [network_of, lift], ?_, ?_, Or.inl ⟨a, a1, rfl, rfl, rfl⟩⟩
     · have hmap : a.val.map UScalar.bv =
           if 16 ≤ d.packet.val.length then ((d.packet.val.drop 12).take 4).map UScalar.bv
           else List.replicate 4 0#8 := by
@@ -348,26 +351,22 @@ theorem ce_of_ok (network : fictionet_proto_tcp.segment.Network)
       obtain ⟨i5, hi5, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec i4 4#i32 (by decide) (by decide))
       rw [hi1, bind_ok]; simp only [lift, bind_ok]; rw [hi3, bind_ok, hi4, bind_ok, hi5, bind_ok]; exact ⟨_, rfl⟩
 
-theorem takes_arrive_of_take_with_ce {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (s s' : Tcp M Bf Rn Rw Ow) (now : U64)
-    (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-    {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
-    {bytes : Slice U8} {sy : Syns} {ce : Bool} {r : Arrived}
-    (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
-    (hnet : network_of src dst = ok (some net))
-    (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
-    (hsy : syns_of dg = ok sy)
-    (hce : ce_of net dg = ok ce)
-    (ht : Tcp.take_with_ce mem s net bytes sy ce now = ok (r, s')) :
-    (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
-  show Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-      mem s now (.Upward (.Transport proto dg)) = ok (.Done, s')
-  unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-  cases ce
-  · unfold Tcp.take_with_ce at ht
-    simp only [Bool.false_eq_true, ↓reduceIte] at ht
-    simp only [haddr, hnet, hsy, hce, hbytes, ht, bind_ok, uncurry, Bool.false_eq_true, ↓reduceIte]
-  · simp only [haddr, hnet, hsy, hce, hbytes, ht, bind_ok, uncurry, ↓reduceIte]
+theorem accepted_syn_transport_unicast
+    (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (net : fictionet_proto_tcp.segment.Network) (flags : U8) (segment : TcpProtoSpec.Segment)
+    (sy : Syns) (readSyns : syns_of dg = ok sy) (kept : syn_ignored flags sy net = ok false)
+    (readFlags : segment.header.flags = TcpProtoSpec.Flags.ofNat flags.val)
+    (syn : segment.header.flags.syn = true) :
+    (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+      (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false := by
+  obtain ⟨actual, mode, observed⟩ := TcpLayerHost.syn_ignored_rfc dg net flags segment readFlags
+  rw [readSyns] at mode
+  obtain rfl := ok_inj mode
+  rw [kept] at observed
+  have accepted := (ok_inj observed).symm
+  unfold TcpProtoSpec.discardsSyn at accepted
+  rw [syn, Bool.true_and, Bool.or_eq_false_iff, Bool.or_eq_false_iff] at accepted
+  cases net <;> exact accepted.1.1
 
 theorem below_transport_eq (h : List LayerEv) (proto : U8)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -418,7 +417,8 @@ theorem below_transport_eq (h : List LayerEv) (proto : U8)
                 (dg.packet.val.getD 1 0#u8).val / 16) % 4) == 3)
             else
               (((dg.packet.val.getD 1 0#u8).val % 4) == 3)
-          returnRoute := none }
+          returnRoute := none
+          sourceUnspecified := unspecifiedSource (toAddr src) }
       ip := { localAddress := toAddr dst, ipOptions := [] } }
   refine ⟨segIn, ?_, rfl, hfam⟩
   unfold tcpReading
@@ -1106,7 +1106,65 @@ theorem take_with_ce_phase3_to_general_received {M Bf Rn Rw Ow : Type}
   · simp only [↓reduceIte]
     exact ⟨s.rows, ⟨rfl, fun _ => rfl⟩, (htg_idem s.rows ⟨rfl, fun _ => rfl⟩).symm⟩
 
+/-- A decoded segment with no matching row uses the general receive path.
+The ACK fast path does not borrow a row in this case. -/
+theorem take_with_ce_no_match_eq {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (syns : Syns) (ce : Bool) (now : U64)
+    {decoded : fictionet_proto_tcp.segment.Decoded}
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (unmatched : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok none) :
+    Tcp.take_with_ce mem s net bytes syns ce now = Tcp.take_general mem s net bytes syns ce now := by
+  cases ce
+  case true => rfl
+  case false =>
+    let effective := if now > s.clock then now else s.clock
+    let clocked : Tcp M Bf Rn Rw Ow := { s with clock := effective }
+    have advance : Tcp.step_clock mem s now = ok (effective, clocked) := by
+      unfold Tcp.step_clock
+      by_cases later : now > s.clock <;> simp [effective, clocked, later]
+    have same : Tcp.step_clock mem clocked effective = ok (effective, clocked) := by
+      unfold Tcp.step_clock
+      simp [clocked]
+    have restart : Tcp.take_general mem s net bytes syns false now =
+        Tcp.take_general mem clocked net bytes syns false effective := by
+      unfold Tcp.take_general
+      simp only [advance, same, bind_ok, uncurry_apply_pair]
+    change Tcp.take mem s net bytes syns now = Tcp.take_general mem s net bytes syns false now
+    rw [restart]
+    unfold Tcp.take
+    rw [advance, bind_ok]
+    simp only [uncurry_apply_pair]
+    obtain ⟨minimum, _, _, _, header⟩ := decode_received_ok_hdr_facts decode
+    have length : Slice.len bytes >= 20#usize := by
+      show (20#usize).val ≤ (Slice.len bytes).val
+      rw [Slice.len_val]
+      simpa using minimum
+    simp only [length, ↓reduceIte]
+    obtain ⟨_, _, _, _, i3, _, _, _, _, _, headerLength,
+      word0, high, source, destination, word1, word2, word3, offset, flags, low, word4,
+      lengthRead, rfl, rfl⟩ := be32_hdr_ports_flags bytes minimum decoded header
+    simp only [word0, high, source, destination, word1, word2, word3, offset, flags, low, word4,
+      lengthRead, lift, bind_ok]
+    let mask : U8 := ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
+      arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)
+    by_cases predicts : ((((UScalar.cast .Usize i3 = 5#usize) ||
+        (UScalar.cast .Usize i3 = 8#usize)) && (headerLength <= Slice.len bytes)) &&
+        ((decoded.fields.flags &&& mask) = arrive.ACK)) = true
+    · have noneAtClock : Tcp.find_for mem clocked net decoded.fields.source_port
+          decoded.fields.destination_port = ok none := unmatched
+      simp only [mask] at predicts
+      simp only [predicts, ↓reduceIte, noneAtClock, bind_ok]
+    · simp only [mask] at predicts
+      simp only [predicts, Bool.false_eq_true, ↓reduceIte]
+
+#print axioms TcpLayerTopCloseArriveUntaken.take_with_ce_no_match_eq
+
 #print axioms TcpLayerTopCloseArriveUntaken.take_with_ce_phase3_to_general
 #print axioms TcpLayerTopCloseArriveUntaken.take_with_ce_phase3_to_general_received
+#print axioms TcpLayerTopCloseArriveUntaken.accepted_syn_transport_unicast
+#print axioms TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce
+#print axioms TcpLayerTopCloseArriveUntaken.below_transport_eq
 
 end TcpLayerTopCloseArriveUntaken

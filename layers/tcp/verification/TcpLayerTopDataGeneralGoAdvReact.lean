@@ -41,7 +41,7 @@ report's `queueReport`, in the same order.
   sample is the run's own (`w_rtt_native`), which gives `karn_sync`,
   `rto_sync`, `retrans_timer_ge_lastSend` and the estimator containment
   after the step. What stays open is named there: `w_rto_hold`,
-  `w_karn_covered`, `w_rtt_contained`, `hrs_rtt`, and the fields of the processed row's match
+  `w_est_fin_unsent`, `w_karn_covered`, `w_rtt_contained`, `hrs_rtt`, and the fields of the processed row's match
   that `goStep_adv_procRowOk` does not prove.
 -/
 
@@ -248,14 +248,14 @@ theorem go_slice_trace_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
   have hV := TcpLayerTopDataProcRecvOk.validTraceUntimed_snoc_process_open htr.2.2.2.2.1
     hm.not_ended hm.not_awaiting_rst hm.not_pending_abort hnla env.time_wait hports rfl
     (fun last hl => entry_time_le_proj htime last (List.mem_of_getLast? hl)) hsyn hsettled hrecv
-  obtain ⟨hca_rx, hloss2, hloss5, hrtt_ok, hcong_ok, hcwnd_ok, hrep_new, hrtt_new⟩ := hreact
+  obtain ⟨hca_rx, _hloss2, hloss5, hrtt_ok, hcong_ok, hcwnd_ok, hrep_new, hrtt_new⟩ := hreact
   have hburst := TcpLayerTopDataProcBurst.proc_rx_react_burst_ok (optRtt := optRtt)
     (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)
     htr hm.no_pending_obl hact hm.not_ended htime hV hlocal hret hm.no_abort_call
     (fun h => by
       have h2 : phase inc.agreed inc.proto = .start := h
       rw [env.phase] at h2; cases h2)
-    hca_rx hloss2 hloss5 hrtt_ok hurg_ok hcong_ok hcwnd_ok hurg_new hrep_new hrtt_new
+    hca_rx hloss5 hrtt_ok hurg_ok hcong_ok hcwnd_ok hurg_new hrep_new hrtt_new
   simpa only [burstEs, List.append_assoc] using hburst
 
 #print axioms go_slice_trace_adv
@@ -1075,7 +1075,7 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     hgo hrun hest hrfin hfin hverd hurg hlift hadv hce_back samp hsamp m hx
     (adv_reactEntry x.t optRtt optUrg optCong emitCwndRed rs hrsx) rfl rfl
     (toHostLog_advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emitCwndRed rs)
-    w_rto_hold w_karn_covered optRtt _ hes_split
+    w_rto_hold w_est_fin_unsent w_karn_covered optRtt _ hes_split
     (tail_noRtt x.t optUrg optCong emitCwndRed rs hrs_rtt) w_rtt_native htime w_rtt_contained
     ?_ (fun hn => absurd hnp hn) hclk hnow').elim
     fun hrow hcont => ⟨himp hrow, hcont⟩

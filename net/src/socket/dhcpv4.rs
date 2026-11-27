@@ -5,9 +5,19 @@
 //! and RFC 6842 in `engines/dhcp/verification`). This module wraps that
 //! pure state machine with smoltcp-compatible types (`Socket`, `Config`,
 //! `Event::Configured`, `Event::Deconfigured`, `RetryConfig`, `ServerInfo`),
-//! RFC 2131/2132 wire serialization for outgoing BOOTREQUEST messages,
-//! IPv4/UDP/Ethernet framing for unconfigured and bound exchanges, and
+//! RFC 2131/2132 wire serialization for outgoing BOOTREQUEST messages, and
 //! [`core::task::Waker`] notification strictly at the `net` layer.
+//!
+//! The socket is an application on the stack's ordinary UDP: the socket
+//! set keeps a UDP socket for it, bound to the 'DHCP client' port on every
+//! address, and its messages go out and its replies come in there through
+//! IP and UDP like any other datagram. While the client acquires its
+//! address (INIT, SELECTING, REQUESTING, INIT-REBOOT, REBOOTING) that
+//! binding may send from 0.0.0.0 to the limited broadcast address (RFC
+//! 1122 section 3.2.1.3 (a), RFC 2131 section 4.1) and takes a unicast to
+//! the address offered to it (`fictionet_layer_udp::Bootstrap`). The lease
+//! is the application's to apply, as with smoltcp: it comes as
+//! [`Event::Configured`] and [`Event::Deconfigured`].
 //!
 //! Zero `unsafe` code; `#![no_std]` + `alloc` (gated by `socket-dhcpv4`).
 
@@ -24,11 +34,10 @@ use fictionet_engine_dhcp::{
 };
 use fictionet_proto_dhcp::dhcp;
 
-use crate::phy::Medium;
 #[cfg(feature = "async")]
 use crate::socket::WakerRegistration;
 use crate::time::{Duration, Instant};
-use crate::wire::{EthernetAddress, HardwareAddress, IpAddress, IpEndpoint, Ipv4Address, Ipv4Cidr};
+use crate::wire::{HardwareAddress, IpAddress, IpEndpoint, Ipv4Address, Ipv4Cidr};
 
 /// Standard DHCP server UDP port (RFC 2131 §4.1).
 pub const DHCP_SERVER_PORT: u16 = 67;
@@ -46,17 +55,10 @@ const DEFAULT_PARAMETER_REQUEST_LIST: &[u8] = &[
     6, // Domain Name Server
 ];
 
-const MAX_PACKET_SIZE: usize = 1500;
+/// The octets of the longest message the client takes.
+pub(crate) const MAX_PACKET_SIZE: usize = 1500;
 /// The octets of the longest message the client sends.
 pub(crate) const MAX_OUTGOING_SIZE: usize = 576;
-/// The octets of the longest frame the client sends.
-pub(crate) const MAX_FRAME_SIZE: usize =
-    ETH_HEADER_LEN + IPV4_HEADER_LEN + UDP_HEADER_LEN + MAX_OUTGOING_SIZE;
-pub(crate) const ETH_HEADER_LEN: usize = 14;
-pub(crate) const IPV4_HEADER_LEN: usize = 20;
-pub(crate) const UDP_HEADER_LEN: usize = 8;
-const IPV4_PROTO_UDP: u8 = 17;
-const ETHERTYPE_IPV4: [u8; 2] = [0x08, 0x00];
 const FALLBACK_MAC: [u8; 6] = [0x02, 0x00, 0x00, 0x00, 0x00, 0x01];
 
 /// An outgoing `DHCPv4` option (RFC 2132), as smoltcp's `wire::DhcpOption`.
@@ -255,16 +257,14 @@ struct StoredConfig {
     dns_servers: DnsServers,
 }
 
-/// A datagram the client has to send: its addresses and ports, whether it
-/// goes in a link-layer broadcast frame (the engine's `link_broadcast`, RFC
-/// 1122 section 3.3.6: a link-layer broadcast carries only an IP broadcast
-/// or multicast), and the length of its encoding.
+/// A datagram the client has to send: its addresses and server port (it
+/// goes from the client port, its UDP socket's), and the
+/// length of its encoding. One to the limited broadcast address goes in a
+/// link-layer broadcast (RFC 1122 section 3.3.6), as IP sends any.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Outgoing {
     pub source: Ipv4Address,
     pub destination: Ipv4Address,
-    pub link_broadcast: bool,
-    pub local_port: u16,
     pub remote_port: u16,
     pub length: usize,
 }
@@ -391,6 +391,12 @@ impl Memory for DhcpMemory {
 struct DhcpClient {
     engine: Client<PacketBuf, DhcpMemory, 2, 8>,
     pending_sends: PendingSends,
+    /// The message handed to the UDP socket and not yet known to be sent:
+    /// the address it goes from, when it is a message of an exchange.
+    in_socket: Option<u32>,
+    /// The engine has moved on from the exchange message in the UDP socket
+    /// (a newer one, or its address stopped): it is not to be sent.
+    superseded: bool,
 }
 
 /// A `DHCPv4` client socket backed by Fictionet's formally verified
@@ -401,6 +407,10 @@ struct DhcpClient {
 pub struct Socket<'a> {
     client: Option<Box<DhcpClient>>,
     entropy: SeedEntropy,
+    /// How many times [`Socket::reset`] restarted the client: each start
+    /// draws from its own stream, so a restarted client takes a new
+    /// initial 'xid' (RFC 2131 section 4.1).
+    boots: u64,
     /// Origin timestamp (in milliseconds) corresponding to `client.now() == 0`.
     base_ms: Option<i64>,
     /// Current bound configuration, if any.
@@ -437,8 +447,6 @@ pub struct Socket<'a> {
     /// Registered async waker (strictly inside `net/`).
     #[cfg(feature = "async")]
     waker: WakerRegistration,
-    /// Monotonic IPv4 packet identification counter for outgoing frames.
-    ip_ident: u16,
 }
 
 impl core::fmt::Debug for Socket<'_> {
@@ -466,6 +474,7 @@ impl<'a> Socket<'a> {
         Self {
             client: None,
             entropy: SeedEntropy(1),
+            boots: 0,
             base_ms: None,
             configured: None,
             config_changed: true,
@@ -490,7 +499,6 @@ impl<'a> Socket<'a> {
             receive_packet_len: 0,
             #[cfg(feature = "async")]
             waker: WakerRegistration::new(),
-            ip_ident: 1,
         }
     }
 
@@ -603,6 +611,7 @@ impl<'a> Socket<'a> {
         self.pending_probe = None;
         self.client = None;
         self.base_ms = None;
+        self.boots = self.boots.wrapping_add(1);
         if was_configured {
             self.mark_config_changed();
         }
@@ -764,29 +773,6 @@ impl<'a> Socket<'a> {
         true
     }
 
-    /// Inspects a raw link-layer (`Ethernet` or `Ip`) frame and feeds it to
-    /// this `DHCPv4` socket if it is an IPv4 UDP datagram matching the DHCP ports.
-    pub(crate) fn process_frame(
-        &mut self,
-        medium: Medium,
-        frame: &[u8],
-        now: Instant,
-        hardware_addr: HardwareAddress,
-        seed: u64,
-    ) -> bool {
-        let Some((src_ip, dst_ip, src_port, dst_port, payload)) =
-            parse_udp_ipv4_frame(medium, frame)
-        else {
-            return false;
-        };
-        if !for_this_host(medium, frame, hardware_addr, dst_ip) {
-            return false;
-        }
-        let src = IpEndpoint::new(IpAddress::Ipv4(src_ip), src_port);
-        let dst = IpEndpoint::new(IpAddress::Ipv4(dst_ip), dst_port);
-        self.process(now, hardware_addr, seed, src, dst, payload)
-    }
-
     /// Advances timers and, if an outgoing `DHCPv4` datagram is ready,
     /// encodes it into `wire` and says where it goes, leaving it queued until
     /// [`Self::sent`]. A length of 0 is a datagram that did not encode.
@@ -812,16 +798,15 @@ impl<'a> Socket<'a> {
         Some(Outgoing {
             source: Ipv4Address::from_bits(outgoing.source),
             destination: Ipv4Address::from_bits(outgoing.destination),
-            link_broadcast: outgoing.link_broadcast,
-            local_port: self.client_port,
             remote_port: self.server_port,
             length,
         })
     }
 
-    /// Notes that the datagram [`Self::next_outgoing`] showed waits for the
-    /// link to resolve its next hop. Until the queue's first datagram
-    /// changes, [`Self::poll_at`] asks for no poll for it: the link's own
+    /// Notes that the datagram [`Self::next_outgoing`] showed waits for
+    /// room in the UDP socket, whose datagram waits for the link to resolve
+    /// its next hop. Until the queue's first datagram changes,
+    /// [`Self::poll_at`] asks for no poll for it: UDP's and the link's own
     /// retry wake brings the next one.
     pub(crate) fn wait_for_link(&mut self) {
         if let Some(client) = self.client.as_mut() {
@@ -829,41 +814,59 @@ impl<'a> Socket<'a> {
         }
     }
 
-    /// Takes the datagram [`Self::next_outgoing`] showed off the queue.
+    /// Takes the datagram [`Self::next_outgoing`] showed off the queue: it
+    /// is in the UDP socket.
     pub(crate) fn sent(&mut self) {
-        if let Some(client) = self.client.as_mut() {
-            let _ = client.pending_sends.pop();
+        if let Some(client) = self.client.as_mut()
+            && let Some(send) = client.pending_sends.pop()
+        {
+            client.in_socket = if is_exchange(&send) {
+                Some(send.source)
+            } else {
+                None
+            };
+            client.superseded = false;
         }
     }
 
-    /// The link-layer broadcast frame of `out`, whose encoding is `payload`,
-    /// in `frame`: its length.
-    pub(crate) fn broadcast_frame(
-        &mut self,
-        medium: Medium,
-        hardware_addr: HardwareAddress,
-        out: &Outgoing,
-        payload: &[u8],
-        frame: &mut [u8],
-    ) -> usize {
-        let src_mac = match hardware_addr {
-            HardwareAddress::Ethernet(mac) => mac.0,
-            HardwareAddress::Ip => FALLBACK_MAC,
+    /// The UDP socket has sent what it was given.
+    pub(crate) fn socket_drained(&mut self) {
+        if let Some(client) = self.client.as_mut() {
+            client.in_socket = None;
+            client.superseded = false;
+        }
+    }
+
+    /// Whether the exchange message in the UDP socket is superseded, so the
+    /// socket's queue is to be emptied; asking clears it.
+    pub(crate) fn take_superseded(&mut self) -> bool {
+        let Some(client) = self.client.as_mut() else {
+            return false;
         };
-        let length = build_udp_ipv4_frame(
-            medium,
-            src_mac,
-            EthernetAddress::BROADCAST.0,
-            self.ip_ident,
-            out.source,
-            out.destination,
-            out.local_port,
-            out.remote_port,
-            payload,
-            frame,
-        );
-        self.ip_ident = self.ip_ident.wrapping_add(1);
-        length
+        let superseded = client.superseded;
+        if superseded {
+            client.in_socket = None;
+            client.superseded = false;
+        }
+        superseded
+    }
+
+    /// Whether the client is acquiring its address (RFC 2131 Figure 5:
+    /// INIT, SELECTING, REQUESTING, INIT-REBOOT and REBOOTING, or not yet
+    /// started): its binding may then send from 0.0.0.0 and take a unicast
+    /// to the address offered to it.
+    pub(crate) fn acquiring(&self) -> bool {
+        match self.client.as_deref() {
+            None => true,
+            Some(c) => matches!(
+                c.engine.phase(),
+                Phase::Init
+                    | Phase::Selecting
+                    | Phase::Requesting
+                    | Phase::InitReboot
+                    | Phase::Rebooting
+            ),
+        }
     }
 
     #[allow(
@@ -939,13 +942,18 @@ impl<'a> Socket<'a> {
             scratch: alloc::vec![0; layout(&config).scratch_bytes],
         };
         let mut engine = Client::new(config, arenas).expect("DHCP client configuration is sound");
-        let entropy = SeedEntropy(seed | 1);
+        // RFC 2131 section 4.1: "a different, random initial 'xid' each
+        // time the client is rebooted".
+        let stream = seed.wrapping_add(self.boots.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+        let entropy = SeedEntropy(stream | 1);
         let _ = engine.command(&entropy, Command::Boot(None));
         self.entropy = entropy;
         self.base_ms = Some(now.total_millis());
         self.client = Some(Box::new(DhcpClient {
             engine,
             pending_sends: PendingSends::new(),
+            in_socket: None,
+            superseded: false,
         }));
         self.drain_engine();
     }
@@ -977,6 +985,12 @@ impl<'a> Socket<'a> {
             match output {
                 Output::Send(send) => {
                     if let Some(client) = self.client.as_mut() {
+                        // A message of an exchange supersedes the one the
+                        // UDP socket still holds, as it does the queued
+                        // ones.
+                        if is_exchange(&send) & client.in_socket.is_some() {
+                            client.superseded = true;
+                        }
                         client.pending_sends.push(send);
                     }
                 }
@@ -1010,6 +1024,9 @@ impl<'a> Socket<'a> {
                             client
                                 .pending_sends
                                 .retire(|send| is_exchange(send) & (send.source == address));
+                            if client.in_socket == Some(address) {
+                                client.superseded = true;
+                            }
                         }
                         if self.configured.take().is_some() {
                             self.receive_packet_len = 0;
@@ -1058,12 +1075,17 @@ impl<'a> Socket<'a> {
             if let dhcp::Value::Held(n) = dhcp::option(bytes, overload, 6, &mut opt_buf) {
                 let mut i = 0;
                 while i + 4 <= n && dns_servers.len < DHCP_MAX_DNS_SERVER_COUNT {
-                    let _ = dns_servers.push(Ipv4Address::new(
+                    let server = Ipv4Address::new(
                         opt_buf[i],
                         opt_buf[i + 1],
                         opt_buf[i + 2],
                         opt_buf[i + 3],
-                    ));
+                    );
+                    // Only a unicast address can be a query's destination
+                    // (RFC 1122 section 3.2.1.3); smoltcp keeps only those.
+                    if !(server.is_unspecified() | server.is_broadcast() | server.is_multicast()) {
+                        let _ = dns_servers.push(server);
+                    }
                     i += 4;
                 }
             }
@@ -1114,209 +1136,15 @@ fn encode_send(
     let Some(mut w) = send.start_encode(cfg, values, out) else {
         return 0;
     };
+    // RFC 2131 Table 5: DHCPDECLINE and DHCPRELEASE carry no options
+    // beyond the engine's own ("All others: MUST NOT").
+    let extra_options = if send.extras { extra_options } else { &[] };
     for opt in extra_options {
         if opt.kind != 0 && opt.kind != 255 && opt.kind != 52 && opt.kind != 53 {
             let _ = w.option(opt.kind, opt.data, out);
         }
     }
     w.finish(300, out).unwrap_or(0)
-}
-
-/// Parses an Ethernet or IPv4 frame containing an IPv4 UDP datagram.
-fn parse_udp_ipv4_frame(
-    medium: Medium,
-    frame: &[u8],
-) -> Option<(Ipv4Address, Ipv4Address, u16, u16, &[u8])> {
-    let ip = match medium {
-        Medium::Ethernet => {
-            if frame.len() < ETH_HEADER_LEN || frame[12..14] != ETHERTYPE_IPV4 {
-                return None;
-            }
-            &frame[ETH_HEADER_LEN..]
-        }
-        Medium::Ip => frame,
-    };
-    if ip.len() < IPV4_HEADER_LEN {
-        return None;
-    }
-    if ip[0] >> 4 != 4 {
-        return None;
-    }
-    let ihl = usize::from(ip[0] & 0x0f) * 4;
-    if ihl < IPV4_HEADER_LEN || ip.len() < ihl {
-        return None;
-    }
-    let total_len = usize::from(u16::from_be_bytes([ip[2], ip[3]]));
-    if total_len < ihl + UDP_HEADER_LEN || total_len > ip.len() {
-        return None;
-    }
-    // Reject fragmented datagrams.
-    let frag = u16::from_be_bytes([ip[6], ip[7]]);
-    if (frag & 0x3fff) != 0 {
-        return None;
-    }
-    if ip[9] != IPV4_PROTO_UDP {
-        return None;
-    }
-    let src_ip = Ipv4Address::new(ip[12], ip[13], ip[14], ip[15]);
-    let dst_ip = Ipv4Address::new(ip[16], ip[17], ip[18], ip[19]);
-    let udp = &ip[ihl..total_len];
-    let src_port = u16::from_be_bytes([udp[0], udp[1]]);
-    let dst_port = u16::from_be_bytes([udp[2], udp[3]]);
-    let udp_len = usize::from(u16::from_be_bytes([udp[4], udp[5]]));
-    if udp_len < UDP_HEADER_LEN || udp_len > udp.len() {
-        return None;
-    }
-    // RFC 1122 section 3.2.1.2: "A host MUST verify the IP header checksum
-    // on every received datagram and silently discard every datagram that
-    // has a bad checksum"; section 4.1.3.4: "If a UDP datagram is received
-    // with a checksum that is non-zero and invalid, UDP MUST silently
-    // discard the datagram."
-    if internet_checksum(&ip[..ihl]) != 0 {
-        return None;
-    }
-    let udp = &udp[..udp_len];
-    if (u16::from_be_bytes([udp[6], udp[7]]) != 0) & !udp_checksum_ok(src_ip, dst_ip, udp) {
-        return None;
-    }
-    Some((
-        src_ip,
-        dst_ip,
-        src_port,
-        dst_port,
-        &udp[UDP_HEADER_LEN..udp_len],
-    ))
-}
-
-/// Builds an IPv4 UDP datagram (wrapped in Ethernet when `medium == Medium::Ethernet`).
-#[expect(
-    clippy::too_many_arguments,
-    reason = "internal frame builder combining link, IPv4, and UDP fields"
-)]
-pub(crate) fn build_udp_ipv4_frame(
-    medium: Medium,
-    src_mac: [u8; 6],
-    dst_mac: [u8; 6],
-    ip_id: u16,
-    src_ip: Ipv4Address,
-    dst_ip: Ipv4Address,
-    src_port: u16,
-    dst_port: u16,
-    payload: &[u8],
-    out: &mut [u8],
-) -> usize {
-    let eth_len = match medium {
-        Medium::Ethernet => ETH_HEADER_LEN,
-        Medium::Ip => 0,
-    };
-    let udp_len = UDP_HEADER_LEN + payload.len();
-    let ip_len = IPV4_HEADER_LEN + udp_len;
-    let total = eth_len + ip_len;
-    if total > out.len() {
-        return 0;
-    }
-
-    if medium == Medium::Ethernet {
-        out[0..6].copy_from_slice(&dst_mac);
-        out[6..12].copy_from_slice(&src_mac);
-        out[12..14].copy_from_slice(&ETHERTYPE_IPV4);
-    }
-
-    let ip = &mut out[eth_len..eth_len + ip_len];
-    ip[0] = 0x45; // IPv4, IHL = 5
-    ip[1] = 0;
-    ip[2..4].copy_from_slice(&(ip_len as u16).to_be_bytes());
-    ip[4..6].copy_from_slice(&ip_id.to_be_bytes());
-    ip[6..8].copy_from_slice(&[0, 0]);
-    ip[8] = 64; // TTL
-    ip[9] = IPV4_PROTO_UDP;
-    ip[10..12].copy_from_slice(&[0, 0]);
-    ip[12..16].copy_from_slice(&src_ip.octets());
-    ip[16..20].copy_from_slice(&dst_ip.octets());
-    let hdr_cksum = internet_checksum(&ip[..IPV4_HEADER_LEN]);
-    ip[10..12].copy_from_slice(&hdr_cksum.to_be_bytes());
-
-    let udp = &mut ip[IPV4_HEADER_LEN..];
-    udp[0..2].copy_from_slice(&src_port.to_be_bytes());
-    udp[2..4].copy_from_slice(&dst_port.to_be_bytes());
-    udp[4..6].copy_from_slice(&(udp_len as u16).to_be_bytes());
-    udp[6..8].copy_from_slice(&[0, 0]);
-    udp[UDP_HEADER_LEN..].copy_from_slice(payload);
-
-    let udp_cksum = udp_ipv4_checksum(src_ip, dst_ip, udp);
-    udp[6..8].copy_from_slice(&udp_cksum.to_be_bytes());
-
-    total
-}
-
-fn checksum_add(mut acc: u32, data: &[u8]) -> u32 {
-    let mut i = 0;
-    while i + 1 < data.len() {
-        acc += u32::from(u16::from_be_bytes([data[i], data[i + 1]]));
-        i += 2;
-    }
-    if i < data.len() {
-        acc += u32::from(data[i]) << 8;
-    }
-    acc
-}
-
-const fn checksum_finish(mut acc: u32) -> u16 {
-    while (acc >> 16) != 0 {
-        acc = (acc & 0xffff) + (acc >> 16);
-    }
-    !(acc as u16)
-}
-
-fn internet_checksum(data: &[u8]) -> u16 {
-    checksum_finish(checksum_add(0, data))
-}
-
-/// Whether an Ethernet `frame` (already parsed) is addressed to this host:
-/// to its hardware address, or to the link-layer broadcast with the IP
-/// limited broadcast. RFC 1122 section 3.3.6: "A host SHOULD silently
-/// discard a datagram that is received via a link-layer broadcast (see
-/// Section 2.4) but does not specify an IP multicast or broadcast
-/// destination address." A frame for another host is not this client's.
-fn for_this_host(
-    medium: Medium,
-    frame: &[u8],
-    hardware_addr: HardwareAddress,
-    dst_ip: Ipv4Address,
-) -> bool {
-    let (Medium::Ethernet, HardwareAddress::Ethernet(own)) = (medium, hardware_addr) else {
-        return true;
-    };
-    let to = &frame[..6];
-    if to == EthernetAddress::BROADCAST.0 {
-        return dst_ip == Ipv4Address::BROADCAST;
-    }
-    to == own.0
-}
-
-/// Whether the checksum of the UDP datagram `udp` (its field included) from
-/// `src_ip` to `dst_ip` is right: the sum over the pseudo-header and the
-/// datagram is all ones.
-fn udp_checksum_ok(src_ip: Ipv4Address, dst_ip: Ipv4Address, udp: &[u8]) -> bool {
-    let mut pseudo = [0u8; 12];
-    pseudo[0..4].copy_from_slice(&src_ip.octets());
-    pseudo[4..8].copy_from_slice(&dst_ip.octets());
-    pseudo[9] = IPV4_PROTO_UDP;
-    pseudo[10..12].copy_from_slice(&(udp.len() as u16).to_be_bytes());
-    checksum_finish(checksum_add(checksum_add(0, &pseudo), udp)) == 0
-}
-
-fn udp_ipv4_checksum(src_ip: Ipv4Address, dst_ip: Ipv4Address, udp: &[u8]) -> u16 {
-    let mut pseudo = [0u8; 12];
-    pseudo[0..4].copy_from_slice(&src_ip.octets());
-    pseudo[4..8].copy_from_slice(&dst_ip.octets());
-    pseudo[8] = 0;
-    pseudo[9] = IPV4_PROTO_UDP;
-    pseudo[10..12].copy_from_slice(&(udp.len() as u16).to_be_bytes());
-    let mut acc = checksum_add(0, &pseudo);
-    acc = checksum_add(acc, udp);
-    let c = checksum_finish(acc);
-    if c == 0 { 0xffff } else { c }
 }
 
 #[cfg(test)]
@@ -1333,6 +1161,189 @@ mod tests {
     use super::*;
     use crate::iface::{Config as IfaceConfig, Interface, SocketSet, SocketStorage};
     use crate::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
+    use crate::wire::EthernetAddress;
+
+    // Frames as a server and the link carry them: the test's own plumbing.
+    const ETH_HEADER_LEN: usize = 14;
+    const IPV4_HEADER_LEN: usize = 20;
+    const UDP_HEADER_LEN: usize = 8;
+    const IPV4_PROTO_UDP: u8 = 17;
+    const ETHERTYPE_IPV4: [u8; 2] = [0x08, 0x00];
+
+    /// Parses an Ethernet or IPv4 frame containing an IPv4 UDP datagram.
+    fn parse_udp_ipv4_frame(
+        medium: Medium,
+        frame: &[u8],
+    ) -> Option<(Ipv4Address, Ipv4Address, u16, u16, &[u8])> {
+        let ip = match medium {
+            Medium::Ethernet => {
+                if frame.len() < ETH_HEADER_LEN || frame[12..14] != ETHERTYPE_IPV4 {
+                    return None;
+                }
+                &frame[ETH_HEADER_LEN..]
+            }
+            Medium::Ip => frame,
+        };
+        if ip.len() < IPV4_HEADER_LEN {
+            return None;
+        }
+        if ip[0] >> 4 != 4 {
+            return None;
+        }
+        let ihl = usize::from(ip[0] & 0x0f) * 4;
+        if ihl < IPV4_HEADER_LEN || ip.len() < ihl {
+            return None;
+        }
+        let total_len = usize::from(u16::from_be_bytes([ip[2], ip[3]]));
+        if total_len < ihl + UDP_HEADER_LEN || total_len > ip.len() {
+            return None;
+        }
+        // Reject fragmented datagrams.
+        let frag = u16::from_be_bytes([ip[6], ip[7]]);
+        if (frag & 0x3fff) != 0 {
+            return None;
+        }
+        if ip[9] != IPV4_PROTO_UDP {
+            return None;
+        }
+        let src_ip = Ipv4Address::new(ip[12], ip[13], ip[14], ip[15]);
+        let dst_ip = Ipv4Address::new(ip[16], ip[17], ip[18], ip[19]);
+        let udp = &ip[ihl..total_len];
+        let src_port = u16::from_be_bytes([udp[0], udp[1]]);
+        let dst_port = u16::from_be_bytes([udp[2], udp[3]]);
+        let udp_len = usize::from(u16::from_be_bytes([udp[4], udp[5]]));
+        if udp_len < UDP_HEADER_LEN || udp_len > udp.len() {
+            return None;
+        }
+        // RFC 1122 section 3.2.1.2: "A host MUST verify the IP header checksum
+        // on every received datagram and silently discard every datagram that
+        // has a bad checksum"; section 4.1.3.4: "If a UDP datagram is received
+        // with a checksum that is non-zero and invalid, UDP MUST silently
+        // discard the datagram."
+        if internet_checksum(&ip[..ihl]) != 0 {
+            return None;
+        }
+        let udp = &udp[..udp_len];
+        if (u16::from_be_bytes([udp[6], udp[7]]) != 0) & !udp_checksum_ok(src_ip, dst_ip, udp) {
+            return None;
+        }
+        Some((
+            src_ip,
+            dst_ip,
+            src_port,
+            dst_port,
+            &udp[UDP_HEADER_LEN..udp_len],
+        ))
+    }
+
+    /// Builds an IPv4 UDP datagram (wrapped in Ethernet when `medium == Medium::Ethernet`).
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "internal frame builder combining link, IPv4, and UDP fields"
+    )]
+    fn build_udp_ipv4_frame(
+        medium: Medium,
+        src_mac: [u8; 6],
+        dst_mac: [u8; 6],
+        ip_id: u16,
+        src_ip: Ipv4Address,
+        dst_ip: Ipv4Address,
+        src_port: u16,
+        dst_port: u16,
+        payload: &[u8],
+        out: &mut [u8],
+    ) -> usize {
+        let eth_len = match medium {
+            Medium::Ethernet => ETH_HEADER_LEN,
+            Medium::Ip => 0,
+        };
+        let udp_len = UDP_HEADER_LEN + payload.len();
+        let ip_len = IPV4_HEADER_LEN + udp_len;
+        let total = eth_len + ip_len;
+        if total > out.len() {
+            return 0;
+        }
+
+        if medium == Medium::Ethernet {
+            out[0..6].copy_from_slice(&dst_mac);
+            out[6..12].copy_from_slice(&src_mac);
+            out[12..14].copy_from_slice(&ETHERTYPE_IPV4);
+        }
+
+        let ip = &mut out[eth_len..eth_len + ip_len];
+        ip[0] = 0x45; // IPv4, IHL = 5
+        ip[1] = 0;
+        ip[2..4].copy_from_slice(&(ip_len as u16).to_be_bytes());
+        ip[4..6].copy_from_slice(&ip_id.to_be_bytes());
+        ip[6..8].copy_from_slice(&[0, 0]);
+        ip[8] = 64; // TTL
+        ip[9] = IPV4_PROTO_UDP;
+        ip[10..12].copy_from_slice(&[0, 0]);
+        ip[12..16].copy_from_slice(&src_ip.octets());
+        ip[16..20].copy_from_slice(&dst_ip.octets());
+        let hdr_cksum = internet_checksum(&ip[..IPV4_HEADER_LEN]);
+        ip[10..12].copy_from_slice(&hdr_cksum.to_be_bytes());
+
+        let udp = &mut ip[IPV4_HEADER_LEN..];
+        udp[0..2].copy_from_slice(&src_port.to_be_bytes());
+        udp[2..4].copy_from_slice(&dst_port.to_be_bytes());
+        udp[4..6].copy_from_slice(&(udp_len as u16).to_be_bytes());
+        udp[6..8].copy_from_slice(&[0, 0]);
+        udp[UDP_HEADER_LEN..].copy_from_slice(payload);
+
+        let udp_cksum = udp_ipv4_checksum(src_ip, dst_ip, udp);
+        udp[6..8].copy_from_slice(&udp_cksum.to_be_bytes());
+
+        total
+    }
+
+    fn checksum_add(mut acc: u32, data: &[u8]) -> u32 {
+        let mut i = 0;
+        while i + 1 < data.len() {
+            acc += u32::from(u16::from_be_bytes([data[i], data[i + 1]]));
+            i += 2;
+        }
+        if i < data.len() {
+            acc += u32::from(data[i]) << 8;
+        }
+        acc
+    }
+
+    const fn checksum_finish(mut acc: u32) -> u16 {
+        while (acc >> 16) != 0 {
+            acc = (acc & 0xffff) + (acc >> 16);
+        }
+        !(acc as u16)
+    }
+
+    fn internet_checksum(data: &[u8]) -> u16 {
+        checksum_finish(checksum_add(0, data))
+    }
+
+    /// Whether the checksum of the UDP datagram `udp` (its field included) from
+    /// `src_ip` to `dst_ip` is right: the sum over the pseudo-header and the
+    /// datagram is all ones.
+    fn udp_checksum_ok(src_ip: Ipv4Address, dst_ip: Ipv4Address, udp: &[u8]) -> bool {
+        let mut pseudo = [0u8; 12];
+        pseudo[0..4].copy_from_slice(&src_ip.octets());
+        pseudo[4..8].copy_from_slice(&dst_ip.octets());
+        pseudo[9] = IPV4_PROTO_UDP;
+        pseudo[10..12].copy_from_slice(&(udp.len() as u16).to_be_bytes());
+        checksum_finish(checksum_add(checksum_add(0, &pseudo), udp)) == 0
+    }
+
+    fn udp_ipv4_checksum(src_ip: Ipv4Address, dst_ip: Ipv4Address, udp: &[u8]) -> u16 {
+        let mut pseudo = [0u8; 12];
+        pseudo[0..4].copy_from_slice(&src_ip.octets());
+        pseudo[4..8].copy_from_slice(&dst_ip.octets());
+        pseudo[8] = 0;
+        pseudo[9] = IPV4_PROTO_UDP;
+        pseudo[10..12].copy_from_slice(&(udp.len() as u16).to_be_bytes());
+        let mut acc = checksum_add(0, &pseudo);
+        acc = checksum_add(acc, udp);
+        let c = checksum_finish(acc);
+        if c == 0 { 0xffff } else { c }
+    }
 
     const MAC: EthernetAddress = EthernetAddress([0x02, 0x00, 0x00, 0x00, 0x00, 0x01]);
     const SERVER_IP: Ipv4Address = Ipv4Address::new(192, 0, 2, 1);

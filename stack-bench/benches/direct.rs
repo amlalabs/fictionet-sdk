@@ -221,6 +221,8 @@ mod direct {
         type Meta = Vec<Meta>;
         type Payload = Vec<u8>;
         type Rows = SingleUdpRow;
+        type Addresses = fictionet_layer_udp::Addresses;
+        const BOOTSTRAP: fictionet_layer_udp::Bootstrap = fictionet_layer_udp::Bootstrap::Acquiring;
     }
 
     type Stack = Chain<Chain<Link<LinkArrays>, Ip<IpArena>>, Pair<Tcp<DirectTcp>, Udp<DirectUdp>>>;
@@ -287,7 +289,7 @@ mod direct {
                 vec![Run::EMPTY; runs_for(TCP_BUF)],
                 vec![Run::EMPTY; runs_for(TCP_BUF)],
             );
-            conn.ack_delay_ms = 0;
+            conn.settings.ack_delay_ms = 0;
             rows.push(conn);
         }
         let tcp_cfg = TcpConfig {
@@ -313,7 +315,10 @@ mod direct {
             port: 0,
             deferred: false,
             address: None,
+            checked4: fictionet_layer_udp::SourceCheck::Unchecked,
+            checked6: fictionet_layer_udp::SourceCheck::Unchecked,
             remote: None,
+            bootstrap: fictionet_layer_udp::Bootstrap::Off,
             rx: UdpQueue::new(vec![Meta::EMPTY; UDP_META], vec![0; UDP_BYTES]),
             tx: UdpQueue::new(vec![Meta::EMPTY; UDP_META], vec![0; UDP_BYTES]),
         };
@@ -334,6 +339,7 @@ mod direct {
             &udp_host,
             UdpArenas {
                 rows: SingleUdpRow([urow]),
+                addresses: fictionet_layer_udp::Addresses::NONE,
             },
         )
         .expect("udp arenas");
@@ -398,9 +404,9 @@ mod direct {
     }
 
     fn tcp_read_all(conn: &mut Conn<Vec<u8>, Vec<Run>>, dst: &mut [u8]) -> usize {
-        let n = conn.recv.buffer.len.min(dst.len());
+        let n = conn.recv_buffer.len.min(dst.len());
         if n > 0 {
-            conn.recv.buffer.read_at(0, &mut dst[..n]);
+            conn.recv_buffer.read_at(0, &mut dst[..n]);
             conn.consume(n);
         }
         n
@@ -490,8 +496,14 @@ mod direct {
                 self.poll_until_quiet();
             }
             for idx in 0..self.tcp_flows {
-                assert_eq!(tcp_row_at(&self.a, idx).state, TcpState::Established);
-                assert_eq!(tcp_row_at(&self.b, idx).state, TcpState::Established);
+                assert_eq!(
+                    tcp_row_at(&self.a, idx).incarnation.state,
+                    TcpState::Established
+                );
+                assert_eq!(
+                    tcp_row_at(&self.b, idx).incarnation.state,
+                    TcpState::Established
+                );
             }
         }
 
@@ -533,7 +545,7 @@ mod direct {
             while recv < total {
                 if sent < total {
                     let c = tcp_row_mut(&mut self.a);
-                    if c.send.buffer.room() > 0 {
+                    if c.send_buffer.room() > 0 {
                         sent += c.send(&self.tx_buf[sent..total]).unwrap();
                     }
                 }
@@ -597,8 +609,8 @@ mod direct {
             tcp_row_mut(&mut self.a)
                 .open_active(ends, self.now)
                 .unwrap();
-            while tcp_row(&self.a).state != TcpState::Established
-                || tcp_row(&self.b).state != TcpState::Established
+            while tcp_row(&self.a).incarnation.state != TcpState::Established
+                || tcp_row(&self.b).incarnation.state != TcpState::Established
             {
                 poll_stack(&mut self.a, self.now, &mut self.b_to_a, &mut self.a_to_b);
                 poll_stack(&mut self.b, self.now, &mut self.a_to_b, &mut self.b_to_a);
@@ -619,8 +631,8 @@ mod direct {
             self.poll_until_quiet();
             let _ = tcp_row_mut(&mut self.b).close();
             self.poll_until_quiet();
-            assert_eq!(tcp_row(&self.b).state, TcpState::Closed);
-            assert_eq!(tcp_row(&self.a).state, TcpState::TimeWait);
+            assert_eq!(tcp_row(&self.b).incarnation.state, TcpState::Closed);
+            assert_eq!(tcp_row(&self.a).incarnation.state, TcpState::TimeWait);
         }
 
         const fn udp_addrs(&self) -> (Address, Address) {
@@ -640,6 +652,7 @@ mod direct {
                 tos: 0,
                 hop_limit: None,
                 dont_fragment: false,
+                source: fictionet_layer_udp::SourceCheck::Unchecked,
             };
             assert!(udp_row_mut(&mut self.a).tx.push(
                 local,
@@ -667,6 +680,7 @@ mod direct {
                 tos: 0,
                 hop_limit: None,
                 dont_fragment: false,
+                source: fictionet_layer_udp::SourceCheck::Unchecked,
             };
             {
                 let ua = udp_row_mut(&mut self.a);
@@ -700,7 +714,7 @@ mod direct {
             while recv < total {
                 if sent < total {
                     let c = tcp_row_mut(&mut self.a);
-                    if c.send.buffer.room() > 0 {
+                    if c.send_buffer.room() > 0 {
                         sent += c.send(&self.tx_buf[sent..total]).unwrap();
                     }
                 }
@@ -727,7 +741,7 @@ mod direct {
             while recv < total {
                 if sent < total {
                     let c = tcp_row_mut(&mut self.a);
-                    if c.send.buffer.room() > 0 {
+                    if c.send_buffer.room() > 0 {
                         sent += c.send(&self.tx_buf[sent..total]).unwrap();
                     }
                 }
@@ -789,6 +803,7 @@ mod direct {
                 tos: 0,
                 hop_limit: None,
                 dont_fragment: false,
+                source: fictionet_layer_udp::SourceCheck::Unchecked,
             };
             {
                 let ua = udp_row_mut(&mut self.a);
@@ -829,7 +844,7 @@ mod direct {
             while s0_got < 4096 || r1_rep < 128 || r2_rep < 256 {
                 if s0_sent < 4096 {
                     let c = tcp_row_at_mut(&mut self.a, 0);
-                    if c.send.buffer.room() > 0 {
+                    if c.send_buffer.room() > 0 {
                         s0_sent += c.send(&self.tx_buf[s0_sent..4096]).unwrap();
                     }
                 }

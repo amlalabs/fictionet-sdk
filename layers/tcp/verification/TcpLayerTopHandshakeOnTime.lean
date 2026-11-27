@@ -9,7 +9,7 @@ import RfcFormTcpCalls
 * `swapCallsEv` + `toHostLog_map_swapCallsEv`, `owedFrom_map_swapCallsEv`,
   `swapCallsEv_own`, `swapCallsEv_time`, `nonDecreasing_map_swapCallsEv`,
   `fresh_name_of_list`: record-ID involution alpha-renaming on `CallsEv`.
-* `mem_toHostLog_of_own_form`, `own_hostEv_is_conn`, `evOk_of_own_hostEv`:
+* `mem_toHostLog_of_own_form`, `own_hostEv_is_conn`:
   structural properties of `Own` call-layer tails.
 * `hostReads_clean`: cleans a `HostReads` witness outside `names log` to `[]`.
 * `endpointFinished_openPassive_reclaimed`: closes a fresh passive OPEN via
@@ -396,37 +396,6 @@ theorem own_hostEv_of_own_tail {Secret M : Type}
     | localSetting _ _ => cases he_own.2
     | upperRefusal _ => cases he_own.2
 
-theorem evOk_of_own_hostEv {M : Type} (cs : Nat → List (Inc M)) (pre : List (HostEv M))
-    {e : HostEv M} (hb : e.below = []) (ha : e.above = []) :
-    EvOk cs pre e := by
-  cases e with
-  | conn nm x =>
-    rcases x with ⟨xp, xo, xev⟩
-    simp only [HostEv.below, Tagged.below, HostEv.above, Tagged.above] at hb ha
-    unfold EvOk; dsimp only
-    cases xev with
-    | entry ent =>
-      cases ent with
-      | received r m =>
-        cases xp with
-        | none => trivial
-        | some p => simp [Ev.below] at hb
-      | icmp t ie => simp [Ev.below] at hb
-      | _ => cases xp <;> trivial
-    | dropped t s d =>
-      cases xp with
-      | none => trivial
-      | some p => simp [Ev.below] at hb
-    | reset t s d =>
-      cases xp with
-      | none => trivial
-      | some p => simp [Ev.below] at hb
-  | closed _ _ _ => simp [HostEv.below] at hb
-  | listen _ _ _ _ => simp [HostEv.below] at hb
-  | ignored _ _ => simp [HostEv.below] at hb
-  | discarded _ _ _ _ _ => simp [HostEv.below] at hb
-  | refused _ _ _ _ => simp [HostEv.above] at ha
-
 theorem own_hostEv_no_user {M : Type} {nm : Nat} {x : Tagged M} {t : Nat} {c : UserCall}
     (ha : (HostEv.conn nm x).above = []) :
     x.ev ≠ .entry (.user t c) := by
@@ -483,6 +452,13 @@ theorem hostReads_clean {Secret M : Type}
         | icmp t ie =>
           obtain ⟨p, h1, h2, hh, h3⟩ := hev0
           exact ⟨p, h1, h2, by unfold Holds at hh ⊢; rwa [hrec_mem i nm hmem], h3⟩
+        | wire event =>
+          cases event with
+          | closed t cause =>
+            cases cause with
+            | hardIcmp passive => simpa only [HardIcmpCloseOk, cs', hmem, ↓reduceIte] using hev0
+            | _ => trivial
+          | _ => trivial
         | _ => exact hev0
       | dropped _ _ _ =>
         cases xp with
@@ -515,7 +491,8 @@ theorem hostReads_clean {Secret M : Type}
                 · split at hh <;> simp at hh
               | some w => exact mem_names_of_awaitsAt_some haw
             · simp at hh
-      exact ⟨h1, h2, h3, l, by rwa [hheld], by unfold Holds at hh ⊢; rwa [hrec_mem i nm hmem], hok⟩
+      refine ⟨h1, h2, h3, l, by rwa [hheld], by unfold Holds at hh ⊢; rwa [hrec_mem i nm hmem], ?_⟩
+      simpa only [tsForNewAt, cs', hmem, ↓reduceIte] using hok
     | ignored t a => unfold EvOk at hev0 ⊢; rwa [hheld]
     | discarded _ _ _ _ _ => exact hev0
     | refused _ _ _ _ => exact hev0

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_KeepAlive
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.output_Plan
@@ -61,7 +61,8 @@ def output.Conn.plan_ecn_hold
     output.Conn.ts_byte_room coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self
-  let retransmit_room ← seq.sub0 self.send.max self.send.next
+  let retransmit_room ←
+    seq.sub0 self.incarnation.send.max self.incarnation.send.next
   if (((retransmit_room > 0#u64) && (unsent > 0#u64)) && (mss > 0#u64)) &&
     (ts_room > 0#u64)
   then
@@ -82,8 +83,10 @@ def output.Conn.plan_ecn_hold
       then
         let flags1 ← lift (flags ||| arrive.FIN)
         ok (output.Planned.Segment
-          { seq := self.send.next, text, flags := flags1 })
-      else ok (output.Planned.Segment { seq := self.send.next, text, flags })
+          { seq := self.incarnation.send.next, text, flags := flags1 })
+      else
+        ok (output.Planned.Segment
+          { seq := self.incarnation.send.next, text, flags })
     else
       let b ←
         output.Conn.fin_goes coreconvertAsRefBSliceU8Inst
@@ -93,9 +96,9 @@ def output.Conn.plan_ecn_hold
       then
         let i2 ← lift (arrive.ACK ||| arrive.FIN)
         ok (output.Planned.Segment
-          { seq := self.send.next, text := 0#u64, flags := i2 })
+          { seq := self.incarnation.send.next, text := 0#u64, flags := i2 })
       else
-        let b1 ← seq.reached self.timers.persist self.now
+        let b1 ← seq.reached self.incarnation.timers.persist self.now
         if ((b1 && (unsent > 0#u64)) && (mss > 0#u64)) && (ts_room > 0#u64)
         then
           let i2 ←
@@ -107,18 +110,19 @@ def output.Conn.plan_ecn_hold
           if fits > 0#u64
           then
             ok (output.Planned.Segment
-              { seq := self.send.next, text := fits, flags := i3 })
+              { seq := self.incarnation.send.next, text := fits, flags := i3 })
           else
             ok (output.Planned.Segment
-              { seq := self.send.next, text := 1#u64, flags := i3 })
+              { seq := self.incarnation.send.next, text := 1#u64, flags := i3 })
         else
           let b2 ←
-            match self.keep_alive_owed with
+            match self.incarnation.keep_alive_owed with
             | conn.KeepAlive.No => ok false
             | conn.KeepAlive.Owed => ok true
-          if (b2 && (self.send.max = self.send.una)) && (¬ self.ack_owed)
+          if (b2 && (self.incarnation.send.max = self.incarnation.send.una)) &&
+            (¬ self.incarnation.ack_owed)
           then
-            let i2 ← self.send.next - 1#u64
+            let i2 ← self.incarnation.send.next - 1#u64
             ok (output.Planned.Segment
               { seq := i2, text := 0#u64, flags := arrive.ACK })
           else
@@ -141,9 +145,9 @@ def output.Conn.plan_ecn_hold
     then
       let i ← lift (arrive.ACK ||| arrive.FIN)
       ok (output.Planned.Segment
-        { seq := self.send.next, text := 0#u64, flags := i })
+        { seq := self.incarnation.send.next, text := 0#u64, flags := i })
     else
-      let b1 ← seq.reached self.timers.persist self.now
+      let b1 ← seq.reached self.incarnation.timers.persist self.now
       if ((b1 && (unsent > 0#u64)) && (mss > 0#u64)) && (ts_room > 0#u64)
       then
         let i ←
@@ -155,18 +159,19 @@ def output.Conn.plan_ecn_hold
         if fits > 0#u64
         then
           ok (output.Planned.Segment
-            { seq := self.send.next, text := fits, flags := i1 })
+            { seq := self.incarnation.send.next, text := fits, flags := i1 })
         else
           ok (output.Planned.Segment
-            { seq := self.send.next, text := 1#u64, flags := i1 })
+            { seq := self.incarnation.send.next, text := 1#u64, flags := i1 })
       else
         let b2 ←
-          match self.keep_alive_owed with
+          match self.incarnation.keep_alive_owed with
           | conn.KeepAlive.No => ok false
           | conn.KeepAlive.Owed => ok true
-        if (b2 && (self.send.max = self.send.una)) && (¬ self.ack_owed)
+        if (b2 && (self.incarnation.send.max = self.incarnation.send.una)) &&
+          (¬ self.incarnation.ack_owed)
         then
-          let i ← self.send.next - 1#u64
+          let i ← self.incarnation.send.next - 1#u64
           ok (output.Planned.Segment
             { seq := i, text := 0#u64, flags := arrive.ACK })
         else

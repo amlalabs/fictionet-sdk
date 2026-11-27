@@ -1,10 +1,12 @@
 import TcpLayerTopInv
-import TcpLayerTopDataOnTime
+import TcpLayerTopRecoverable
+import TcpLayerTopDataAlign
+import TcpLayerTopDataKept
 
 /-! # Relational `TcpTopInv` -> `OnTime` / `Recoverable` bridge (`TcpLayerTopDataRelOnTime`)
 
 Connects `TcpLayerTopInv` (`ClockInv`, `HostQueueInv`, `RowsInv`, `RowMatchesInc`)
-to `TcpLayerTopDataOnTime.host_finish_live_records` and `TcpLayerTopDataAlign`:
+to the recoverability proof and the receive trace alignment lemmas:
 * `recoverable_of_ge`: antitonicity of `Rfc.Recoverable` in the start time `t`.
 * `inc_entries_time_le_of_host_le`: entry-time bound `≤ t` for every `c ∈ cs nm`.
 * `inc_ports_loc_of_hostReads`: port & `localAddress` consistency across
@@ -22,8 +24,8 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
-open TcpLayerTopInv TcpLayerTopDataKept TcpLayerTopDataEndpointFinish
-open TcpLayerTopDataAlign TcpLayerTopDataOnTime TcpLayerTopDataRfc TcpLayerTopDataAgreedIndep
+open TcpLayerTopInv TcpLayerTopDataKept
+open TcpLayerTopDataAlign TcpLayerTopDataRfc TcpLayerTopDataAgreedIndep
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -171,6 +173,9 @@ private theorem linked_entries_time_le {Secret : Type}
           rw [hds] at hfol
           obtain ⟨x0, y0, m0, hgl, hcar_d⟩ := hfol
           rw [hcar_d] at hy
+          rw [reopenCarried, entries_append, List.mem_append] at hy
+          rcases hy with hy | hy
+          · exact hc_log y (entries_mem_mono (fun _ h => (List.mem_filter.mp h).1) y hy)
           simp only [entries, List.mem_singleton] at hy
           subst hy
           obtain ⟨net, hnet, -, -⟩ := hok c List.mem_cons_self
@@ -178,7 +183,9 @@ private theorem linked_entries_time_le {Secret : Type}
           obtain ⟨x1, y1, tail1, hglp, _, hop, ht_eq, _, _⟩ := hro.2.2.1
           have hy1 : y0 = y1 := by
             have hp : d.proto = .received y0 :: proj (entries d.own) := by
-              unfold Conn.proto Conn.log; rw [hcar_d]; rfl
+              unfold Conn.proto Conn.log
+              rw [hcar_d, entries_append, Uniq.proj_append, reopenCarried_proj]
+              rfl
             rw [hp] at hop; cases hop; rfl
           subst hy1
           have hx_mem : Event.received x1 ∈ c.proto := List.mem_of_getLast? hglp
@@ -193,6 +200,11 @@ private theorem linked_entries_time_le {Secret : Type}
             simp only [Option.map_some, Option.some.injEq] at hpb
             subst hpb
             rw [hcar_d] at hy
+            rw [resumeCarried, entries_append, List.mem_append] at hy
+            rcases hy with hy | hy
+            swap
+            · exact hown c List.mem_cons_self y (entries_mem_mono
+                (fun _ h => (List.mem_filter.mp h).1) y hy)
             have hsub : ∀ e ∈ p0.log.dropLast, e ∈ p0.log := fun e he => by
               cases hpl : p0.log with
               | nil => rw [hpl] at he; cases he
@@ -236,7 +248,8 @@ theorem closed_inc_ended_timed_of_rowsInv {M Bf Rn Rw Ow : Type}
     (hclock : ClockInv mem laws config.receive_bytes key s l)
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hreop_clean : ∀ nm ∈ names (toHostLog l), ∀ inc ∈ cs nm,
-      ∀ y m, inc.carried = [.entry (.received y m)] →
+      ∀ y m, (inc.start = .reopened ∧
+        inc.carried.getLast? = some (.entry (.received y m))) →
         y.d.queued = [] ∧ y.seg.header.flags.fin = false)
     (hlisten_clean : ∀ nm ∈ names (toHostLog l), Uniq.AllListenStartClean (cs nm))
     {nm : Nat} (hnm : nm ∈ names (toHostLog l)) {inc : Inc Msg} (hinc : inc ∈ cs nm)
@@ -300,7 +313,8 @@ theorem recoverable_of_tcpTopInv_step {M Bf Rn Rw Ow : Type}
     (hmod_closed : ∀ nm ∈ names (toHostLog l'), ∀ inc ∈ cs' nm,
       ¬ ActiveRowOwns mem laws s' l' nm inc →
       (nm ∈ names (toHostLog l) ∧ inc ∈ cs nm ∧ ¬ ActiveRowOwns mem laws s l nm inc) ∨
-      (AckDeadlinesOkCalls l' nm inc.agreed inc.proto ∧ FinishedAckOkCalls l' nm inc.agreed inc.proto)) :
+      (AckDeadlinesOkCalls l' nm inc.agreed inc.proto ∧ FinishedAckOkCalls l' nm inc.agreed inc.proto))
+    (hicmp' : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l') :
     (tcpHostForm config.receive_bytes key).Recoverable l' t := by
   classical
   have hrec_latest : (tcpHostForm config.receive_bytes key).Recoverable l
@@ -349,7 +363,7 @@ theorem recoverable_of_tcpTopInv_step {M Bf Rn Rw Ow : Type}
       · exact Or.inl h1
       · exact Or.inr (ackDeferredBelow_mono hsub hdef)
     · exact ⟨hd, hfr⟩
-  refine TcpLayerTopRecoverable.recoverable_of_rel_at hclock' hqueue' hreads' hrows' ht' ?_ ?_ ?_
+  refine TcpLayerTopRecoverable.recoverable_of_rel_at hclock' hqueue' hreads' hrows' ht' ?_ ?_ ?_ hicmp'
   · intro nm hnm c hc
     by_cases howns : ActiveRowOwns mem laws s' l' nm c
     · obtain ⟨i, row', hslot', hne_cl', hnm_eq, hm'⟩ := howns
@@ -410,8 +424,14 @@ theorem onTime_snoc_entry_step {M Bf Rn Rw Ow : Type}
     simp only [ev, CallsEv.time, HostEv.time, Ev.time, ht_e]; rfl
   have hle' : r.latest (l ++ [ev]) ≤ t := by
     rw [latest_snoc_at hle_l hev_time]
+  have hicmp' := unmatchedIcmpOk_append (TcpLayerTopRecoverable.unmatchedIcmpOk_of_recoverable hrec)
+    (d := [ev]) (by
+      intro e' he' t' ic
+      rw [List.mem_singleton] at he'
+      subst e'
+      exact fun eq => nomatch eq)
   refine recoverable_of_tcpTopInv_step hrec hclock hreads hrows hclock' hqueue' hreads' hrows'
-    hsub hle_l hle' ?_ ?_
+    hsub hle_l hle' ?_ ?_ hicmp'
   · intro i row' inc' hact
     by_cases hnm_eq : slotRecordId i row' = nm0
     · right

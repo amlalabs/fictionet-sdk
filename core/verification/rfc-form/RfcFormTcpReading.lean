@@ -70,7 +70,7 @@ def tcpErroredOf (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     match e.specific with
     | .Destination => some dst
     | .Own4 a => some (tcpOcts a.val)
-    | .Unknown => none
+    | .Unknown | .Acquiring => none
   let hdr : Bytes :=
     if e.start.val ≤ e.packet.length then tcpOcts (e.packet.val.slice 0 e.start.val)
     else []
@@ -145,6 +145,7 @@ def tcpBoundAddr : fictionet_interface_streams.tcp.TcpBound → Option Addresses
 def tcpReportOf : fictionet_interface_streams.tcp.TcpReport → Report
   | .ClosedNormally => .closedNormally
   | .Aborted => .aborted
+  | .Refused => .refused
   | .UserTimeout => .userTimeout
   | .Closing => .closing
   | .Icmp ipv6 kind code => .icmp ipv6 kind.val code.val
@@ -179,6 +180,9 @@ def tcpClampIdleMs (ms : Nat) : Nat :=
 def tcpSettingAsk : fictionet_interface_streams.tcp.TcpSetting → UserAsk
   | .Nagle on => .setNagle on
   | .Cubic on => .setCubic on
+  | .Timestamps on => .setTimestampOffer on
+  | .Ecn on => .setEcnOffer on
+  | .AckDelayMs ms => .setAckDelay (min ms.val 200)
   | .R2Ms ms => .setR2 (if ms.val = U64.max then none else some (.elapsed ms.val))
   | .UserTimeoutMs ms =>
       .setUserTimeout (if ms.val = U64.max then none else some (tcpClampIdleMs ms.val))
@@ -189,6 +193,8 @@ def tcpSettingAsk : fictionet_interface_streams.tcp.TcpSetting → UserAsk
   | .Tos v => .setDiffserv (v.val / 4)
   | .HopLimit .Default => .setTtl 64
   | .HopLimit (.Set v) => if v.val = 0 then .setLocal else .setTtl v.val
+  | .ChallengeAckLimit n => .setChallengeLimit n.val
+  | .ChallengeAckIntervalMs ms => .setChallengeInterval (if ms.val = 0 then 1 else ms.val)
   | _ => .setLocal
 
 /-- Shared `Reading` between the translated TCP layer's interface types and
@@ -276,11 +282,10 @@ def tcpReading :
                 sourceValid := srcValid
                 more := false
                 ce := ce
-                returnRoute := none }
+                returnRoute := none
+                sourceUnspecified := unspecifiedSource src }
             ip := { localAddress := dst, ipOptions := [] } })
     | .record (.Upward (.Error _ e)) => .icmp (tcpErroredOf e)
-    | .record (.PathMtu _ pn) =>
-        .pathNotice (tcpToAddr pn.source) (tcpToAddr pn.destination) pn.tos.val pn.mtu.val
     | .record (.ProbeDue _ pn) =>
         .pathNotice (tcpToAddr pn.source) (tcpToAddr pn.destination) pn.tos.val pn.mtu.val
   above := fun _ w =>
@@ -419,7 +424,10 @@ configuration (`receive_bytes`) and secret key (`key`).
 SYN MSS `1220` satisfies `v + 20 ≤ mmsR`, RFC 9293 §3.7.1). -/
 noncomputable def tcpLocalConfigOf (receiveBytes : Usize)
     (key : Std.Array U8 32#usize) : LocalConfig where
+  initialPathLimit := 1480
+  initialIpv6PathLimit := some 1240
   mmsR := 1480
+  rcvBuff := receiveBytes.val
   rcvShiftWanted := tcpShiftFor receiveBytes.val
   clock := { ticks := id, offset := 0 }
   tsOffset := tcpTsOffset key
@@ -431,7 +439,11 @@ noncomputable def tcpLocalConfigOf (receiveBytes : Usize)
   maxSndWndCap := none
   ackThrottle := true
   rfc6191 := true
-  timestampsForNew := false
+
+theorem tcpLocalConfigOf_path_limits (receiveBytes : Usize) (key : Std.Array U8 32#usize) :
+    pathLimit ((tcpLocalConfigOf receiveBytes key).pathVersion .v4) [] = 1480 ∧
+    pathLimit ((tcpLocalConfigOf receiveBytes key).pathVersion .v6) [] = 1240 :=
+  ⟨rfl, rfl⟩
 
 /-- Named cryptographic assumption (RFC 6528 §3 / RFC 9293 §3.4.1 MUST-9):
 20-round ChaCha20 keyed ISN hash (`tcpIsnOffset`) is a PRF whose output on
@@ -440,14 +452,14 @@ explicit `Prop` alias (never an axiom). -/
 def ChaChaIsPrf (receiveBytes : Usize) : Prop :=
   IsnPrfOk (tcpLocalConfigOf receiveBytes)
 
-/-- `TcpProtoSpec.EndpointConfig` matching RFC 9293 / RFC 6298 defaults of
-`layers/tcp`. -/
+/-- `TcpProtoSpec.EndpointConfig` matching the TCP layer defaults.
+R1 counts three retransmission timeouts. -/
 def tcpEndpointConfig : EndpointConfig where
   rto := { alpha := 1 / 8, beta := 1 / 4, granularity := 1, initial := 1000,
            floor := 1000, cap := some 60000 }
-  r1 := .elapsed 3000
+  r1 := .timeouts 3
   r2 := some (.elapsed 180000)
-  r1Syn := .elapsed 3000
+  r1Syn := .timeouts 3
   r2Syn := some (.elapsed 180000)
   keepIdle := 7200000
   keepAliveOctet := false
@@ -460,7 +472,8 @@ def tcpEndpointConfig : EndpointConfig where
   receiveFraction := 1 / 2
   overrideMs := 200
   probeBackoff := 2
-  timestampsForNew := false
+  challengeLimit := 100
+  challengeIntervalMs := 1000
 
 /-- Shared RFC form for `layers/tcp` determined purely from the constructor's
 binders (`receiveBytes`, `key`), with zero fixed configuration literals in the

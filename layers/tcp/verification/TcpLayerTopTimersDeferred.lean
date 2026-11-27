@@ -1,3 +1,4 @@
+import TcpLayerTopTimersTickRow
 import TcpLayerTopInv
 
 /-! # Phase 4: clearing Form 2 deferrals (`Layer.unblocked`)
@@ -35,7 +36,7 @@ namespace TcpLayerTopTimersDeferred
 cleared and `owes` set when the mark was on, else the row as it was. -/
 def clrRow {Bf Rn : Type} (r : conn.Conn Bf Rn) : conn.Conn Bf Rn :=
   if (r.cold_mask &&& conn.COLD_DEFERRED) != 0#u8 then
-    { r with owes := true, cold_mask := r.cold_mask &&& ~~~conn.COLD_DEFERRED }
+    { r with owes := true, incarnation.cold_mask := r.incarnation.cold_mask &&& ~~~conn.COLD_DEFERRED }
   else r
 
 /-- The row as the host's walk leaves it: cleared when rows were deferred. -/
@@ -103,14 +104,14 @@ private theorem walkRow_cold_mask_sound {Bf Rn : Type} (b : Bool) (r : conn.Conn
 
 /-- `clrRow` changes only `owes` and `cold_mask`. -/
 theorem clrRow_eq {Bf Rn : Type} (r : conn.Conn Bf Rn) :
-    ∃ o c, clrRow r = { r with owes := o, cold_mask := c } := by
+    ∃ o c, clrRow r = { r with owes := o, incarnation.cold_mask := c } := by
   unfold clrRow
   split
   · exact ⟨_, _, rfl⟩
   · exact ⟨r.owes, r.cold_mask, rfl⟩
 
 theorem walkRow_eq {Bf Rn : Type} (b : Bool) (r : conn.Conn Bf Rn) :
-    ∃ o c, walkRow b r = { r with owes := o, cold_mask := c } := by
+    ∃ o c, walkRow b r = { r with owes := o, incarnation.cold_mask := c } := by
   unfold walkRow
   split
   · exact clrRow_eq r
@@ -123,7 +124,7 @@ theorem rmi_with {Bf Rn : Type}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     (l : List (CallsEv Msg)) (nm : Nat)
     (row : conn.Conn Bf Rn) (o : Bool) (c : U8) (inc : Inc Msg) :
-    RowMatchesInc lwB lwE l nm { row with owes := o, cold_mask := c } inc ↔
+    RowMatchesInc lwB lwE l nm { row with owes := o, incarnation.cold_mask := c } inc ↔
       RowMatchesInc lwB lwE l nm row inc :=
   ⟨fun h => { h with }, fun h => { h with }⟩
 
@@ -588,11 +589,6 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           obtain ⟨o, c, heq⟩ := walkRow_eq b row
           rw [heq]
           exact hrows.est_fin_none i row hrow
-        echo_negotiated := fun i row' hs => by
-          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-          obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          rw [heq]
-          exact hrows.echo_negotiated i row hrow
         rx_shift_eq := fun i row' hs => by
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
           obtain ⟨o, c, heq⟩ := walkRow_eq b row
@@ -822,3 +818,357 @@ theorem unblocked_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
 end Keep
 
 end TcpLayerTopTimersDeferred
+
+namespace TcpLayerTopTimersBurstRows
+
+open Classical in
+/-- Exact keep-alive deadline computed by `alive.Conn.arm_idle` (via `rto_ms`). -/
+noncomputable def kaDeadline {B E : Type} (row : conn.Conn B E) : Nat :=
+  let eligible := match row.incarnation.state with
+    | .Established | .CloseWait | .FinWait2 => true
+    | _ => false
+  if row.settings.keep_alive_ms = seq.FAR ∨ eligible = false ∨ row.incarnation.send.max ≠ row.incarnation.send.una ∨
+     row.incarnation.keep_alive_owed = conn.KeepAlive.Owed
+  then seq.FAR.val
+  else
+    let by_idle := min (row.incarnation.keep_alive_from.val + row.settings.keep_alive_ms.val) seq.FAR.val
+    if 0 < row.incarnation.probes_unanswered.val then
+      max by_idle (min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
+    else by_idle
+
+open Classical in
+/-- Exact user-timeout deadline computed by `alive.Conn.user_timeout_deadline` (via `rto_ms`). -/
+noncomputable def utDeadline {B E : Type} (row : conn.Conn B E) : Nat :=
+  if row.settings.user_timeout_ms = seq.FAR then seq.FAR.val
+  else match row.incarnation.state with
+  | .Closed | .Listen | .TimeWait => seq.FAR.val
+  | _ =>
+    if row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = conn.Answered.Yes ∧
+        row.incarnation.send.iss.val < row.incarnation.send.una.val then seq.FAR.val
+    else if row.incarnation.send.una.val < row.incarnation.send.max.val then
+      min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
+    else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val then
+      max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
+        (min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
+    else seq.FAR.val
+
+/-- Idle-timer deadline consistency invariant matching `alive.Conn.arm_idle`. -/
+def IdleDeadlineOk {B E : Type} (row : conn.Conn B E) : Prop :=
+  row.incarnation.timers.idle.val = min row.incarnation.keep_alive_at.val row.incarnation.user_timeout_at.val ∧
+  row.incarnation.keep_alive_at.val ≤ kaDeadline row ∧
+  row.incarnation.user_timeout_at.val ≤ utDeadline row ∧
+  (row.incarnation.state ≠ .TimeWait → row.incarnation.keep_alive_owed = conn.KeepAlive.Owed → row.incarnation.idle = conn.Idle.On)
+
+/-- Replacing the RTO with a larger estimate only postpones these deadlines. -/
+theorem idleDeadlines_mono_rto {B E : Type} (row : conn.Conn B E)
+    (rtt : fictionet_core.rtt.Tcp) (retransmit : U64)
+    (grows : row.incarnation.rtt.rto.val ≤ rtt.rto.val) :
+    let backoff := { row with incarnation.rtt := rtt, incarnation.timers.retransmit := retransmit }
+    kaDeadline row ≤ kaDeadline backoff ∧ utDeadline row ≤ utDeadline backoff := by
+  dsimp only
+  have rto : min row.incarnation.rtt.rto.val seq.FAR.val ≤ min rtt.rto.val seq.FAR.val :=
+    min_le_min grows (le_refl _)
+  have wait : min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val ≤
+      min (row.incarnation.keep_alive_from.val + min rtt.rto.val seq.FAR.val) seq.FAR.val :=
+    min_le_min (Nat.add_le_add_left rto _) (le_refl _)
+  constructor
+  · unfold kaDeadline
+    dsimp only
+    split_ifs <;> omega
+  · unfold utDeadline
+    dsimp only
+    cases row.incarnation.state <;> dsimp only <;>
+      split_ifs <;> omega
+
+
+end TcpLayerTopTimersBurstRows
+
+namespace TcpLayerTopTimersBurstHost
+
+open TcpLayerTopTimersBurstRows
+
+/-- One-way soundness of the `COLD_TX` summary bit. -/
+def ColdTxSound {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  coldTx row = true → (row.cold_mask.val &&& conn.COLD_TX.val) ≠ 0
+
+theorem rto_le_standard_cap (cfg : fictionet_core.rtt.TcpConfig) (value : Nat)
+    (standard : cfg =
+      { granularity := 1#u64
+        initial_rto := 1000#u64
+        minimum := 1000#u64
+        maximum := some 60000#u64 })
+    (bounded : value ≤ 60000) :
+    ∀ cap, (RttProofs.config cfg).maximum = some cap → value ≤ cap := by
+  intro cap maximum
+  rw [standard] at maximum
+  change some (60000 : Nat) = some cap at maximum
+  rw [← Option.some.inj maximum]
+  exact bounded
+
+/-- The saved sequence, RTT, and transmit readbacks used after restoring TIME-WAIT. -/
+structure SavedBurstRowWf (saved : conn.Incarnation) : Prop where
+  iss_le_max : saved.send.iss.val ≤ saved.send.max.val
+  max_lt : saved.send.max.val < seq.LIMIT.val
+  rtt_bounded : (RttProofs.tcp saved.rtt).Bounded
+  rto_floor : 1000 ≤ saved.rtt.rto.val
+  rto_ceiling : saved.rtt.rto.val ≤ 60000
+  una_max : saved.send.una = saved.send.max
+  next_max : saved.send.next = saved.send.max
+  restore : ∃ clock, TcpLayerTopTimersTickSlot.SavedRestoreWf saved clock
+
+/-- Row invariants shared by the deferred walk and the timer offer proofs. -/
+structure BurstRowWf {Bf Rn : Type}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    (lwE : PoolProofs.Lawful eR eM) (clk : U64) (row : conn.Conn Bf Rn) : Prop where
+  ka_ms_ok : HasFourTuple row.state → row.state ≠ .TimeWait → row.keep_alive_ms = seq.FAR ∨ 1 ≤ row.keep_alive_ms.val
+  ut_ms_ok : HasFourTuple row.state → row.state ≠ .TimeWait → row.user_timeout_ms = seq.FAR ∨ 1 ≤ row.user_timeout_ms.val
+  idle_off_iff : row.idle = conn.Idle.Off ↔ (row.keep_alive_ms = seq.FAR ∧ row.user_timeout_ms = seq.FAR)
+  idle_off_ka : row.idle = conn.Idle.Off → row.keep_alive_at = seq.FAR
+  closed_wake : row.state = .Closed → row.timers.wake = seq.FAR
+  listen_wake : row.state = .Listen → row.timers.wake = seq.FAR
+  reopen_tw : ∀ {saved : conn.Incarnation},
+    row.state = .SynReceived → row.reopen.from_tw = true → row.reopen.saved = some saved →
+    SavedBurstRowWf saved
+  idle_exact : row.timers.idle.val = min row.keep_alive_at.val row.user_timeout_at.val ∧
+    (row.idle = conn.Idle.Off → row.keep_alive_at = seq.FAR ∧ row.user_timeout_at = seq.FAR) ∧
+    (row.idle = conn.Idle.On →
+      row.keep_alive_at.val = keepAliveDeadline row ∧
+      row.user_timeout_at.val = userTimeoutDeadline row)
+  ft : HasFourTuple row.state →
+    ColdTxSound row ∧
+    row.send.iss.val ≤ row.send.una.val ∧
+    row.send.iss.val ≤ row.send.next.val ∧
+    (row.state ≠ .SynSent ∧ row.state ≠ .SynReceived → row.send.una.val ≤ row.send.next.val) ∧
+    row.send.next.val ≤ row.send.max.val ∧
+    row.send.una.val ≤ row.send.max.val ∧
+    row.send.max.val < seq.LIMIT.val ∧
+    (RttProofs.config row.rtt_config).Valid ∧
+    (RttProofs.tcp row.rtt).Bounded ∧
+    1000 ≤ row.rtt.rto.val ∧
+    1000 ≤ row.rtt_config.minimum.val ∧
+    row.keep_alive_from.val ≤ clk.val ∧
+    IdleDeadlineOk row ∧
+    TxChecksumAndMtuOk row ∧
+    (row.state ≠ .SynSent ∧ row.state ≠ .SynReceived ∧ row.state ≠ .TimeWait → row.resend = conn.Resend.Lost →
+      ∃ lw : PoolProofs.Lawful eR eM,
+        TcpProtoSpec.SackRecovery.Apart (TcpLayerSackInv.boardOf (lw.view row.sacked.rows) row.sacked.len) ∧
+        ∀ r ∈ TcpLayerSackInv.boardOf (lw.view row.sacked.rows) row.sacked.len, r.2 ≤ row.send.max.val)
+  now_le : row.now.val ≤ clk.val
+  rto_cap : HasFourTuple row.state → ∀ cap,
+    (RttProofs.config row.rtt_config).maximum = some cap → row.rtt.rto.val ≤ cap
+
+theorem kaDeadline_eq_keepAliveDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) :
+    kaDeadline row = keepAliveDeadline row := by
+  unfold kaDeadline keepAliveDeadline
+  simp only [conn.Conn.state, conn.Conn.keep_alive_owed, conn.Conn.keep_alive_ms,
+    conn.Conn.send, conn.Conn.keep_alive_from, conn.Conn.probes_unanswered, conn.Conn.rtt]
+  cases row.incarnation.state <;> cases row.incarnation.keep_alive_owed <;> simp
+
+theorem utDeadline_eq_userTimeoutDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn)
+    (hiss_una : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val) :
+    utDeadline row = userTimeoutDeadline row := by
+  unfold utDeadline userTimeoutDeadline
+  simp only [conn.Conn.state, conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms,
+    conn.Conn.send, conn.Conn.probe_answered, conn.Conn.probes_unanswered,
+    conn.Conn.outstanding_since, conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt]
+  cases hs : row.incarnation.state with
+  | Closed | Listen | TimeWait => simp
+  | _ =>
+    have hle : row.send.iss.val ≤ row.send.una.val := hiss_una (by simp [HasFourTuple, hs])
+    have hiff : (row.send.iss.val < row.send.una.val) ↔ (row.send.una == row.send.iss) = false := by
+      simp only [beq_eq_false_iff_ne]
+      constructor
+      · intro hlt heq; rw [heq] at hlt; exact lt_irrefl _ hlt
+      · intro hne
+        have hnv : row.send.una.val ≠ row.send.iss.val := fun hv => hne (UScalar.eq_of_val_eq hv)
+        omega
+    cases row.incarnation.probe_answered <;>
+      by_cases hms : row.settings.user_timeout_ms = seq.FAR <;>
+      by_cases hwin : row.incarnation.send.window = 0#u64 <;>
+      by_cases hlt : row.incarnation.send.iss.val < row.incarnation.send.una.val <;>
+      simp [hms, hwin, hlt, hiff.mp, mt hiff.mpr]
+
+/-- Exact idle rearming cannot move the cached idle timer earlier when the RTO increases. -/
+theorem waiting_idle_rearm_deadline {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row after : conn.Conn B E) (rtt : fictionet_core.rtt.Tcp) (retransmit : U64)
+    (sender : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val)
+    (cached : row.timers.idle.val ≤ min (kaDeadline row) (utDeadline row))
+    (grows : row.rtt.rto.val ≤ rtt.rto.val)
+    (run : alive.Conn.arm_idle iR iM eR eM
+      { row with incarnation.rtt := rtt, incarnation.timers.retransmit := retransmit } = ok after) :
+    row.timers.idle.val ≤ after.timers.idle.val := by
+  let backed := { row with incarnation.rtt := rtt, incarnation.timers.retransmit := retransmit }
+  obtain ⟨ka, ut, idle, _, actual, kaRead, utRead, idleRead, _⟩ :=
+    TcpLayerTopTimersTickRow.arm_idle_spec iR iM eR eM backed sender
+  have same := ok_inj (run.symm.trans actual)
+  have kaLater := (idleDeadlines_mono_rto row rtt retransmit grows).1
+  have utLater := (idleDeadlines_mono_rto row rtt retransmit grows).2
+  change kaDeadline row ≤ kaDeadline backed at kaLater
+  change utDeadline row ≤ utDeadline backed at utLater
+  rw [same]
+  change row.timers.idle.val ≤ idle.val
+  rw [idleRead, kaRead, utRead, ← kaDeadline_eq_keepAliveDeadline,
+    ← utDeadline_eq_userTimeoutDeadline backed sender]
+  exact le_trans cached (min_le_min kaLater utLater)
+
+/-- The nonclosing idle handler leaves a cached deadline no later than its current clocks. -/
+theorem idle_due_cached_deadline {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row after : conn.Conn B E) (now : U64)
+    (sender : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val)
+    (before : IdleDeadlineOk row)
+    (idleExact : row.timers.idle.val = min row.keep_alive_at.val row.user_timeout_at.val ∧
+      (row.idle = .Off → row.keep_alive_at = seq.FAR ∧ row.user_timeout_at = seq.FAR) ∧
+      (row.idle = .On →
+        row.keep_alive_at.val = keepAliveDeadline row ∧ row.user_timeout_at.val = userTimeoutDeadline row))
+    (run : alive.Conn.idle_due iR iM eR eM row now = ok (false, after)) :
+    after.timers.idle.val ≤ min (kaDeadline after) (utDeadline after) := by
+  obtain ⟨_, _, exactRun, _, nonclosing⟩ :=
+    TcpLayerTopTimersTickRow.idle_due_spec iR iM eR eM row now sender idleExact
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (exactRun.symm.trans run))
+  obtain ⟨_, state⟩ := nonclosing rfl
+  rcases state with ⟨_, rfl⟩ | ⟨_, watched, ka, ut, idle, wake, changed, shape, kaRead, utRead, idleRead, _⟩
+  · rw [before.1]
+    exact min_le_min before.2.1 before.2.2.1
+  · subst shape
+    let armed : conn.Conn B E :=
+      { watched with
+        incarnation.timers := { watched.incarnation.timers with idle := idle, wake := wake }
+        incarnation.keep_alive_at := ka
+        incarnation.user_timeout_at := ut }
+    have stable : watched.incarnation.state = row.incarnation.state ∧
+        watched.incarnation.send = row.incarnation.send := by
+      rcases changed with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl⟩
+    have hsender : HasFourTuple armed.state → armed.send.iss.val ≤ armed.send.una.val := by
+      intro tuple
+      change HasFourTuple watched.incarnation.state at tuple
+      rw [stable.1] at tuple
+      change watched.incarnation.send.iss.val ≤ watched.incarnation.send.una.val
+      rw [stable.2]
+      exact sender tuple
+    change idle.val ≤ min (kaDeadline armed) (utDeadline armed)
+    rw [kaDeadline_eq_keepAliveDeadline, utDeadline_eq_userTimeoutDeadline armed hsender]
+    exact le_of_eq (idleRead.trans (congrArg₂ min kaRead utRead))
+
+theorem burstRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (hRel : TcpTopRel mem laws config key s l h)
+    {i : Usize} {row : conn.Conn Bf Rn}
+    (hslot : SlotSome mem s i row) :
+    BurstRowWf (runsLaw laws) s.clock row := by
+  obtain ⟨cs, _, hRows, hNb, _⟩ := hRel.witness
+  have hwf := hRows.slot_wf i row hslot
+  have hcm := hRows.cold_mask_sound i row hslot
+  have hnow_le := hRel.clock_inv.row_now_le i row hslot
+  have hmin := (hNb.rtt_min_floor i row hslot).1
+  have hde := hNb.idle_deadlines_exact i row hslot
+  have hidle_iff := hwf.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hft_all := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  have hiss_una : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val := fun hft =>
+    (hft_all hft).2.1
+  have hid : IdleDeadlineOk row := by
+    refine ⟨hde.1, ?_, ?_, ?_⟩
+    · apply Nat.le_of_eq
+      apply Eq.trans _ (kaDeadline_eq_keepAliveDeadline row).symm
+      cases hi : row.idle with
+      | Off =>
+        calc
+          row.keep_alive_at.val = seq.FAR.val := congrArg UScalar.val (hde.2.2.1 hi).1
+          _ = keepAliveDeadline row := by simp [keepAliveDeadline, (hidle_iff.1 hi).1]
+      | On => exact (hde.2.2.2 hi).1
+    · apply Nat.le_of_eq
+      apply Eq.trans _ (utDeadline_eq_userTimeoutDeadline row hiss_una).symm
+      cases hi : row.idle with
+      | Off =>
+        calc
+          row.user_timeout_at.val = seq.FAR.val := congrArg UScalar.val (hde.2.2.1 hi).2.1
+          _ = userTimeoutDeadline row := by simp [userTimeoutDeadline, (hidle_iff.1 hi).2]
+      | On => exact (hde.2.2.2 hi).2
+    · intro _ ho
+      cases hi : row.idle with
+      | On => exact hi
+      | Off =>
+        have impossible := (hde.2.2.1 hi).2.2.symm.trans ho
+        cases impossible
+  have hreopen_tw : ∀ {saved : conn.Incarnation},
+      row.state = .SynReceived → row.reopen.from_tw = true → row.reopen.saved = some saved →
+      SavedBurstRowWf saved := by
+    intro saved hsr hftw hsaved
+    have hft_sr : HasFourTuple row.state := by rw [hsr]; trivial
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      inc, hlast, hmatch, _⟩ := hft_all hft_sr
+    have hact_inc : ActiveRowInc mem laws s cs l i row inc :=
+      ⟨hslot, (by rw [hsr]; intro hc; cases hc), hlast, hmatch⟩
+    obtain ⟨_, _, old, _, _, hold, _, hbody⟩ :=
+      hRows.reopen_saved_sync i row inc hact_inc hftw
+    have equal : saved = old := Option.some.inj (hsaved.symm.trans hold)
+    subst old
+    unfold TcpLayerTopTimersTickSlot.ReopenBody at hbody
+    rcases hbody with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      _, hiss, hmax, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      _, _, _, hbnd, hrto, hceil, _, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      huna, hnext, _, _, _, _, _, _, _, native⟩
+    exact ⟨Nat.le_of_lt hiss, hmax, hbnd, hrto, hceil, huna, hnext, ⟨_, native⟩⟩
+  refine ⟨fun _ _ => ?_, fun _ _ => ?_, hidle_iff, fun hi => (hde.2.2.1 hi).1,
+    fun hcl => (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hcl).2.1,
+    fun hli => (hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hli).1,
+    hreopen_tw, ⟨hde.1, fun hi => ⟨(hde.2.2.1 hi).1, (hde.2.2.1 hi).2.1⟩, hde.2.2.2⟩, fun hft => ?_, hnow_le, ?_⟩
+  · rcases hwf.2.2.2.2.2.2.2.2.2.2.1 with h1 | ⟨h1, _⟩
+    · exact Or.inl h1
+    · exact Or.inr h1
+  · rcases hwf.2.2.2.2.2.2.2.2.2.2.2.1 with h1 | ⟨h1, _⟩
+    · exact Or.inl h1
+    · exact Or.inr h1
+  · rcases hft_all hft with ⟨_, h_iu, h_un, h_nm, h_ml, _, _, _, _, _, _, _, _, _, _, _,
+      h_cfg, h_bnd, h_rto, _, h_ka, _, _, _, h_tx, _⟩
+    have hsb := TcpLayerSackInv.hlost_of_sack_inv (runsLaw laws) hwf.2.2.2.2.2.2.1
+    exact ⟨hcm.1, h_iu, le_trans h_iu h_un, fun _ => h_un, h_nm, le_trans h_un h_nm, h_ml,
+      h_cfg, h_bnd, h_rto, hmin, le_trans h_ka hnow_le, hid, h_tx, fun _ hl => hsb hl⟩
+  · intro hft
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      _, _, cap, _⟩ := hft_all hft
+    exact rto_le_standard_cap row.rtt_config row.rtt.rto.val
+      (hNb.rtt_min_floor i row hslot).2 cap
+
+theorem walkRow_preserves_wf {Bf Rn : Type}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwE : PoolProofs.Lawful eR eM}
+    (clk : U64) (b : Bool) (r : conn.Conn Bf Rn) (hwf : BurstRowWf lwE clk r) :
+    BurstRowWf lwE clk (TcpLayerTopTimersDeferred.walkRow b r) := by
+  unfold TcpLayerTopTimersDeferred.walkRow
+  split
+  · unfold TcpLayerTopTimersDeferred.clrRow
+    split
+    · refine ⟨hwf.ka_ms_ok, hwf.ut_ms_ok, hwf.idle_off_iff, hwf.idle_off_ka, hwf.closed_wake, hwf.listen_wake,
+        hwf.reopen_tw, hwf.idle_exact, fun hft => ?_, hwf.now_le, hwf.rto_cap⟩
+      obtain ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ := hwf.ft hft
+      refine ⟨fun hct => ?_, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩
+      change ((r.cold_mask &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_TX.val) ≠ 0
+      have hbit : ((r.cold_mask &&& ~~~conn.COLD_DEFERRED) &&& conn.COLD_TX).bv =
+          (r.cold_mask &&& conn.COLD_TX).bv := by
+        apply BitVec.eq_of_getElem_eq; intro k hk
+        simp only [UScalar.bv_and, UScalar.bv_not, BitVec.getElem_and, BitVec.getElem_not]
+        have htx : ∀ m : Fin 8, conn.COLD_TX.bv[m.val]'(m.isLt) = decide (m.val = 0) := by unfold conn.COLD_TX; decide
+        have hdef : ∀ m : Fin 8, conn.COLD_DEFERRED.bv[m.val]'(m.isLt) = decide (m.val = 2) := by unfold conn.COLD_DEFERRED; decide
+        rw [htx ⟨k, hk⟩, hdef ⟨k, hk⟩]
+        by_cases hk0 : k = 0
+        · subst hk0; simp
+        · simp [hk0]
+      have hv : ((r.cold_mask &&& ~~~conn.COLD_DEFERRED) &&& conn.COLD_TX).val =
+          (r.cold_mask &&& conn.COLD_TX).val := congrArg BitVec.toNat hbit
+      rw [UScalar.val_and] at hv
+      rw [UScalar.val_and (r.cold_mask) conn.COLD_TX] at hv
+      rw [hv]; exact a1 hct
+    · exact hwf
+  · exact hwf
+
+end TcpLayerTopTimersBurstHost

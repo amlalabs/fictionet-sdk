@@ -3,9 +3,10 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_KeepAlive
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.output_Plan
+public import FictionetLayerTcp.Groups.conn_COLD_LIMITED
 public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.conn_COLD_TX
@@ -13,6 +14,7 @@ public import FictionetLayerTcp.Groups.output_Conn_plan_ack
 public import FictionetLayerTcp.Groups.output_Conn_sendable_unsent
 public import FictionetLayerTcp.Groups.output_Planned
 public import FictionetLayerTcp.Groups.output_Conn_plan_new_text
+public import FictionetLayerTcp.Groups.output_Conn_plan_limited_transmit
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -54,12 +56,12 @@ def output.Conn.plan_new
   if unsent = 0#u64
   then
     let (f, b) ←
-      match self.send.fin with
+      match self.incarnation.send.fin with
       | conn.Fin.None => ok (conn.Fin.None, true)
       | conn.Fin.Queued => ok (conn.Fin.Queued, false)
-      | conn.Fin.Sent _ => ok (self.send.fin, false)
+      | conn.Fin.Sent _ => ok (self.incarnation.send.fin, false)
     let (ka, b1) ←
-      match self.keep_alive_owed with
+      match self.incarnation.keep_alive_owed with
       | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
       | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)
     if b && (¬ b1)
@@ -71,13 +73,20 @@ def output.Conn.plan_new
           {
             self
               with
-              keep_alive_owed := ka, send := { self.send with fin := f }
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    keep_alive_owed := ka,
+                    send := { self.incarnation.send with fin := f }
+                }
           }
       output.segment_or_nothing o
     else
       let i ← lift (conn.COLD_TX ||| conn.COLD_IW)
-      let i1 ← lift (self.cold_mask &&& i)
-      if i1 != 0#u8
+      let i1 ← lift (i ||| conn.COLD_LIMITED)
+      let i2 ← lift (self.incarnation.cold_mask &&& i1)
+      if i2 != 0#u8
       then
         output.Conn.plan_new_cold coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -85,7 +94,13 @@ def output.Conn.plan_new
           {
             self
               with
-              keep_alive_owed := ka, send := { self.send with fin := f }
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    keep_alive_owed := ka,
+                    send := { self.incarnation.send with fin := f }
+                }
           } unsent
       else
         let (a, text) ←
@@ -99,24 +114,36 @@ def output.Conn.plan_new
                 {
                   self
                     with
-                    keep_alive_owed := ka, send := { self.send with fin := f }
-                } unsent self.agreed.send_mss
-            ok (self.agreed, text1)
-          else ok (self.agreed, 0#u64)
+                    incarnation :=
+                      {
+                        self.incarnation
+                          with
+                          keep_alive_owed := ka,
+                          send := { self.incarnation.send with fin := f }
+                      }
+                } unsent self.incarnation.agreed.send_mss
+            ok (self.incarnation.agreed, text1)
+          else ok (self.incarnation.agreed, 0#u64)
         output.Conn.plan_new_text coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
           {
             self
               with
-              keep_alive_owed := ka,
-              agreed := a,
-              send := { self.send with fin := f }
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    keep_alive_owed := ka,
+                    agreed := a,
+                    send := { self.incarnation.send with fin := f }
+                }
           } unsent text
   else
     let i ← lift (conn.COLD_TX ||| conn.COLD_IW)
-    let i1 ← lift (self.cold_mask &&& i)
-    if i1 != 0#u8
+    let i1 ← lift (i ||| conn.COLD_LIMITED)
+    let i2 ← lift (self.incarnation.cold_mask &&& i1)
+    if i2 != 0#u8
     then
       output.Conn.plan_new_cold coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -129,11 +156,14 @@ def output.Conn.plan_new
           let text1 ←
             output.Conn.sendable_unsent coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst self unsent self.agreed.send_mss
-          ok (self.agreed, text1)
-        else ok (self.agreed, 0#u64)
+              coreconvertAsMutESliceRunInst self unsent
+              self.incarnation.agreed.send_mss
+          ok (self.incarnation.agreed, text1)
+        else ok (self.incarnation.agreed, 0#u64)
       output.Conn.plan_new_text coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst { self with agreed := a } unsent text
+        coreconvertAsMutESliceRunInst
+        { self with incarnation := { self.incarnation with agreed := a } }
+        unsent text
 
 end fictionet_layer_tcp

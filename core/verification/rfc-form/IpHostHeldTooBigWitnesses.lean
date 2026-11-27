@@ -197,9 +197,10 @@ theorem held_too_big_release_lowers :
     Step ptbCfg testCh qPtbHeld (.releaseHeld 7 kPtb)
       { qPtbHeld with paths := ptbLowered, reasm := [], held := none } ∧
     ptbLowered.estimate ptbCfg (Whole.key6 quotedTcp6) = 1280 := by
-  refine ⟨⟨rfl, rPtb, 68, zPtb, ptbLowered, by simp [qPtbHeld], hfin, ?_,
+  refine ⟨⟨rfl, rPtb, 68, zPtb, ptbLowered, qPtbHeld.pmtu4, by simp [qPtbHeld], hfin, ?_, by simp only [HeldReleasedCache4, kPtb],
     by simp [qPtbHeld, kPtb]⟩, by unfold ptbLowered; decide +kernel⟩
   simp only [HeldReleased, kPtb]
+  rw [show qPtbHeld.cfg6 ptbCfg = ptbCfg from rfl]
   refine ⟨ptb1280Msg, 0, hreasm, hecn, Or.inl ⟨1280#32, quotedTcp6, htoobig, ?_⟩⟩
   unfold TooBigReceived6
   rw [hquoted_sent]
@@ -223,7 +224,7 @@ estimate as it was is refused, the node having received the Packet Too Big. -/
 theorem held_too_big_release_keeps_rejected :
     ¬ Step ptbCfg testCh qPtbHeld (.releaseHeld 7 kPtb)
       { qPtbHeld with reasm := [], held := none } := by
-  rintro ⟨-, r, n, z, paths, hmem, hf, hrel, hq'⟩
+  rintro ⟨-, r, n, z, paths, _, hmem, hf, hrel, _, hq'⟩
   have hr : r = rPtb := by
     simp only [qPtbHeld, List.mem_singleton, Prod.mk.injEq] at hmem; exact hmem.2
   subst hr

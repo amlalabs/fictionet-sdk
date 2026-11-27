@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Stamps
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.output_Plan
@@ -52,7 +52,7 @@ def output.Conn.window_field
       conn.Conn.window_offered coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self
-    let i2 ← i1 >>> self.agreed.receive_shift
+    let i2 ← i1 >>> self.incarnation.agreed.receive_shift
     let i3 ← seq.min64 i2 65535#u64
     ok (UScalar.cast .U16 i3)
 
@@ -87,7 +87,7 @@ def output.Conn.build
     | some header => ok (some { plan, header, window })
   else
     let (s, b1) ←
-      match self.agreed.stamps with
+      match self.incarnation.agreed.stamps with
       | conn.Stamps.Off => ok (conn.Stamps.Off, false)
       | conn.Stamps.On => ok (conn.Stamps.On, true)
     let header ← if b1
@@ -101,8 +101,16 @@ def output.Conn.build
         output.Conn.full_header_len coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
-          { self with agreed := { self.agreed with stamps := s } } plan window
-          text
+          {
+            self
+              with
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    agreed := { self.incarnation.agreed with stamps := s }
+                }
+          } plan window text
       match o with
       | none => ok none
       | some header1 => ok (some { plan, header := header1, window })

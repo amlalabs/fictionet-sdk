@@ -1,5 +1,6 @@
 import TcpLayerTopHandshakeSynRecvClassifyEnv
-import TcpLayerTopDataGeneralEnvTrace
+import TcpLayerTopDataGeneralEnvTraceSyn
+import TcpLayerTopDataProcRecvOk
 
 /-! # The SYN-RECEIVED classifier's facts from the invariant (`TcpLayerTopHandshakeSynRecvEnv`)
 
@@ -56,53 +57,6 @@ private theorem ourFinSeq_none_of_sr (a : Agreed) (p : List Event) (hph : phase 
     unfold phase at hph
     rw [hps, h] at hph
     simp at hph
-
-/-- Before the local SYN goes out, the row and history both have an empty
-send flight. An arriving ACK within the sent interval cannot advance UNA. -/
-theorem unsent_synRecv_of_slot
-    (hRows : RowsInv mem laws config key s cs l)
-    (hslot : SlotSome mem s i row)
-    (hsr : row.state = .SynReceived)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
-    (hunsent : ¬ row.send.iss.val < row.send.max.val) :
-    ourSyns inc.proto = [] ∧ row.send.una = row.send.iss ∧
-      row.send.next.val = row.send.max.val ∧
-      ∀ ack : U64, ack.val ≤ row.send.max.val → ack.val ≤ row.send.una.val := by
-  have hft : HasFourTuple row.state := by rw [hsr]; trivial
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := hRows.slot_wf i row hslot
-  obtain ⟨_, hi, hu, hn, _⟩ := bounds hft
-  have hmax : row.send.max.val = row.send.iss.val := by omega
-  have huna := (hRows.syn_una_iss_sync i row hslot hft).1 (Or.inr hsr)
-  exact ⟨hm.unsent_syn_no_syns hft hmax, huna, by omega, fun ack hAck => by omega⟩
-
-/-- The selected row still has no advancing ACK branch after the take
-moves its clock to the receive time. -/
-theorem before_synAck_spec_of_slot
-    (hRows : RowsInv mem laws config key s cs l)
-    (hslot : SlotSome mem s i row)
-    (hsr : row.state = .SynReceived)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
-    (hunsent : ¬ row.send.iss.val < row.send.max.val)
-    (n : U64) (sg : arrive.Seg)
-    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sackLen : U8) :
-    let current := { row with now := n }
-    let out := arrive.Conn.arrive_ack_with
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      current sg sack sackLen
-    out = ok (.Drop, { current with ack_owed := true }) ∨
-      out = ok (.Reset (.Reset sg.ack), current) := by
-  have hft : HasFourTuple row.state := by rw [hsr]; trivial
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bounds⟩ := hRows.slot_wf i row hslot
-  obtain ⟨_, _, hsendNext, hsendMax, hsendLimit, _, _, _, hshift, _, _, _, hrecvEdge, _, _,
-    hrecvLimit, _⟩ := bounds hft
-  have hlimit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
-  have hu : row.send.una.val < 2 ^ 62 := by omega
-  have hr : row.recv.next.val < 2 ^ 62 := by omega
-  have noAdvance := (unsent_synRecv_of_slot hRows hslot hsr hm hunsent).2.2.2
-  exact TcpLayerTopHandshakeSynRecvClassifyAck.arrive_ack_with_before_synAck_spec
-    _ _ _ _ { row with now := n } sg sack sackLen hsr hu hr hshift
-    (noAdvance row.send.max (Nat.le_refl _))
 
 theorem synRecvEnv_of_slot
     (hRows : RowsInv mem laws config key s cs l)
@@ -225,43 +179,27 @@ theorem synRecvEnv_of_slot
   refine ⟨rs, ?_⟩
   exact
     { state := hsr
-      open_wf :=
-        { open_state := trivial
-          wf_tx := htx_wf
-          wf_rx := hrx_wf
-          sack_inv := hsack
-          sack_sync := by
-            have h := TcpLayerTopDataTake.sackColdSync_of_coldMaskSound hcold
-            exact h
-          early_inv := hearly
-          send_cycle := hiss_lo
-          send_iss_una := hiss_una
-          send_una_nxt := huna_nxt
-          send_nxt_max := hnxt_max
-          send_max_lim := hmax_lim
-          send_span := hflight
-          send_win := hwin
-          send_max_win := hmaxw
-          send_shift := hsh
-          recv_shift := hrsh
-          recv_cycle := hirs_lo
-          recv_irs_nxt := hirs_nxt
-          recv_nxt_edge := hnxt_edge
-          recv_win := hW_le
-          recv_nxt_lim := by
-            show row.recv.next.val < seq.LIMIT.val
-            have : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
-            omega
-          rtt_cfg := hrtt_v
-          rtt_b := hrtt_b
-          cong_wf := hcong
-          tx_cache := htxc }
+      send_cycle := hiss_lo
+      send_iss_una := hiss_una
+      send_una_nxt := huna_nxt
+      send_nxt_max := hnxt_max
+      send_max_lim := hmax_lim
+      send_span := hflight
+      send_max_win := hmaxw
+      send_shift := hsh
+      recv_cycle := hirs_lo
+      recv_irs_nxt := hirs_nxt
+      recv_nxt_lim := hnxt_edge.trans_lt (Nat.lt_of_lt_of_le hedge_lim (Nat.sub_le _ _))
+      recv_win := hW_le
       cold := hcold
       challenge_le := hchal
       una_iss := huna
       fin := hfin
-      reopen_saved := fun hftw =>
-        (hRows.reopen_saved_sync i row inc ⟨hslot, hne_cl, hlast, hm⟩ hftw).2.1
+      reopen_saved := fun hftw => by
+        obtain ⟨_, _, sv, _, _, saved, _, _⟩ :=
+          hRows.reopen_saved_sync i row inc ⟨hslot, hne_cl, hlast, hm⟩ hftw
+        rw [show row.reopen.saved = some sv from saved]
+        rfl
       phase := hph
       time_wait := htw
       passive := hm.syn_recv_passive hsr

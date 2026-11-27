@@ -46,6 +46,7 @@ segment sent or received, and no ICMP error. Timer entries are quiet:
 `.negativeAdvice`, `.congestion`, `.rttCleared`, `.lossDetected`. -/
 def QuietEntry : Entry Message → Prop
   | .user .. | .refused .. | .sent .. | .received .. | .icmp .. => False
+  | .wire (.closed _ (.hardIcmp _)) => False
   | _ => True
 
 /-- The record's event for the entry `e` of a connection log for `p`: a
@@ -70,7 +71,10 @@ theorem openCall_tickTag {p : Pair Address} {e : Entry Message} (he : QuietEntry
 theorem evOk_tickTag {p : Pair Address} {e : Entry Message} (he : QuietEntry e) (nm : Nat)
     (cs₀ : Nat → List (Inc Message)) (P : List (HostEv Message)) :
     EvOk cs₀ P (HostEv.conn nm (tickTag p e)) := by
-  cases e <;> simp_all [QuietEntry, EvOk, tickTag]
+  cases e <;> try simp_all [QuietEntry, EvOk, tickTag]
+  case wire ev =>
+    cases ev <;> try trivial
+    case closed t cause => cases cause <;> simp_all [QuietEntry, EvOk, tickTag]
 
 theorem entry_mem_entries {e : Entry Message} :
     ∀ {l : List (Ev Message)}, Ev.entry e ∈ l → e ∈ entries l
@@ -306,11 +310,12 @@ theorem incReopens_extendMany {pre : List (Inc Message)} {c : Inc Message} {es :
           apply hisn iss
           change (sndState c.agreed (extendMany c es).proto).iss = some iss at hiss
           rwa [proto_extendMany, sndState_append_nonTxRx c.agreed c.proto _ hnt] at hiss
-        · intro hlast
+        · refine ⟨?_, hret.2⟩
+          intro hlast
           by_cases hq : proj (entries es) = []
           · have hp : (extendMany c es).proto = c.proto := by rw [proto_extendMany, hq, List.append_nil]
             rw [hp] at hlast ⊢
-            exact hret hlast
+            exact hret.1 hlast
           · exfalso
             rw [proto_extendMany, List.getLast?_append_of_ne_nil _ hq] at hlast
             rcases hlast with ⟨z, hz, _⟩ | ⟨t0, hz⟩
@@ -359,11 +364,11 @@ theorem incReopens_extendMany {pre : List (Inc Message)} {c : Inc Message} {es :
                     unfold Conn.proto Conn.log
                     rw [show (extendMany c es).toConn.carried = c.carried from rfl, hc_car,
                       TcpLayerTopDataRfc.entries_append, TcpLayerTopDataRfc.proj_append,
-                      proj_entries_dropLast_of_getLast_received ha_last]
+                      resumeCarried_proj, proj_entries_dropLast_of_getLast_received ha_last]
                     rfl
                   rwa [hpeq] at h1
                 obtain ⟨hva, hvb, hopen, hisn, hret⟩ := hro
-                refine ⟨hva, hvb, hopen, hisn, fun hlast => ?_⟩
+                refine ⟨hva, hvb, hopen, hisn, ⟨fun hlast => ?_, hret.2⟩⟩
                 refine ⟨by simpa [resumedOwn, extendMany, hcs, Start.isResumed] using hvalid_c', ?_⟩
                 intro last hgl ev hev
                 simp only [List.map_cons, List.map_nil, resumedOwn, extendMany, hcs, Start.isResumed,
@@ -371,7 +376,7 @@ theorem incReopens_extendMany {pre : List (Inc Message)} {c : Inc Message} {es :
                 rw [TcpLayerTopDataRfc.entries_append, TcpLayerTopDataRfc.proj_append,
                   List.mem_append] at hev
                 rcases hev with h1 | h2
-                · exact (hret hlast).2 last hgl ev (by simpa [resumedOwn, hcs, Start.isResumed] using h1)
+                · exact (hret.1 hlast).2 last hgl ev (by simpa [resumedOwn, hcs, Start.isResumed] using h1)
                 · rw [hqt ev h2]
                   exact hpt_x b (List.mem_cons_of_mem a List.mem_cons_self) last (List.mem_of_getLast? hgl)
           · exact ih (some a.toConn) hre_x.2 hlk_x.2 hpl_x.2

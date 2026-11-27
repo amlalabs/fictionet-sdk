@@ -123,6 +123,7 @@ private theorem isReaction_ne_loss {e : Entry Message} (h : e.isReaction = true)
 
 /-! ## Theorem 1: `tr ++ [.received x m] ++ rs` (`.process` + reaction entries) -/
 
+set_option maxHeartbeats 400000 in
 /-- Restores all 12 conjuncts of `NoPendingEndpointObligations` after appending
 `[.received x m] ++ rs` (`x.d.action = .process`, every entry in `rs` has
 `isReaction = true`), parameterized ONLY by the 3 potential reaction obligations
@@ -148,6 +149,7 @@ theorem noPendingEndpointObligations_snoc_process_react
       streamSend a (proj (tr.take i)) s.seg = true → sentOnce a tr i s →
       (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
         lt32 y (sndState a (proj tr ++ [.received x])).una = true) →
+      RttSamplingPossible a (tr ++ [.received x m]) i tr.length →
       (∃ k t' r, i < k ∧ k < tr.length ∧ tr[k]? = some (.rtt t' r)) ∨
       ∃ k' t' r, k' < rs.length ∧ rs[k']? = some (.rtt t' r)) :
     NoPendingEndpointObligations cfg a (tr ++ (.received x m :: rs)) reopened := by
@@ -260,14 +262,16 @@ theorem noPendingEndpointObligations_snoc_process_react
     exact ⟨k, t', c, pc, hik, by rw [reactionEnd_append_of_lt hlt hnr]; exact hkre,
       by rw [hget_lt (by omega)]; exact hk, hpc, ha, hb, hc, hd⟩
   · -- 10. RttPerRttOk
-    intro i j s n x' m' hij hi hj hss hso hocc
+    intro i j s n x' m' hij hi hj hss hso hocc sampling
     by_cases hltj : j < tr.length
     · have hlti : i < tr.length := by omega
       rw [hget_lt hlti] at hi; rw [hget_lt hltj] at hj
       rw [htake_le (Nat.le_of_lt hlti)] at hss
       rw [htake_le (Nat.le_of_lt hltj)] at hso
       rw [htake_le (Nat.le_of_lt hltj), htake_le (by omega)] at hocc
-      obtain ⟨k, hik, hkre, t', r, hk⟩ := h10 i j s n x' m' hij hi hj hss hso hocc
+      have oldSampling :=
+        (rttSamplingPossible_append a tr (Entry.received x m :: rs) i j hltj).mp sampling
+      obtain ⟨k, hik, hkre, t', r, hk⟩ := h10 i j s n x' m' hij hi hj hss hso hocc oldSampling
       have hre_le := reactionEnd_le_length tr j hltj
       exact ⟨k, hik, by rw [reactionEnd_append_of_lt hltj hnr]; exact hkre, t', r,
         by rw [hget_lt (by omega)]; exact hk⟩
@@ -292,7 +296,11 @@ theorem noPendingEndpointObligations_snoc_process_react
         have hlen : (tr ++ [Entry.received x m]).length = tr.length + 1 := by simp
         rw [← hlen, List.take_length]
       rw [htake_le (Nat.le_refl _), List.take_length, htk1, proj_snoc_received] at hocc
-      rcases hrtt_new i s n hij hi hss hso hocc with ⟨k, t', r, hik, hklt, hk⟩ | ⟨k', t', r, hk'lt, hk'⟩
+      have currentSampling : RttSamplingPossible a (tr ++ [.received x m]) i tr.length := by
+        have lifted : RttSamplingPossible a ((tr ++ [.received x m]) ++ rs) i tr.length := by
+          simpa only [List.append_assoc, List.singleton_append] using sampling
+        exact (rttSamplingPossible_append a (tr ++ [.received x m]) rs i tr.length (by simp)).mp lifted
+      rcases hrtt_new i s n hij hi hss hso hocc currentSampling with ⟨k, t', r, hik, hklt, hk⟩ | ⟨k', t', r, hk'lt, hk'⟩
       · refine ⟨k, hik, ?_, t', r, ?_⟩
         · rw [reactionEnd_at_head_of_all_react hreact]; omega
         · rw [hget_lt hklt]; exact hk
@@ -445,7 +453,7 @@ theorem noPendingEndpointObligations_snoc_lossDetected_react
       · rw [reactionEnd_at_head_of_all_react hreact]; omega
       · rw [getElem?_append_tail]; exact hk'
   · -- 10. RttPerRttOk
-    intro i j s n x' m' hij hi hj hss hso hocc
+    intro i j s n x' m' hij hi hj hss hso hocc sampling
     have hltj := lt_tr_of_not_head_not_rs hj (by intro h; cases h)
       (fun e he => isReaction_ne_received (hreact e he) x' m')
     have hlti : i < tr.length := by omega
@@ -453,7 +461,8 @@ theorem noPendingEndpointObligations_snoc_lossDetected_react
     rw [htake_le (Nat.le_of_lt hlti)] at hss
     rw [htake_le (Nat.le_of_lt hltj)] at hso
     rw [htake_le (Nat.le_of_lt hltj), htake_le (by omega)] at hocc
-    obtain ⟨k, hik, hkre, t', r, hk⟩ := h10 i j s n x' m' hij hi hj hss hso hocc
+    have oldSampling := (rttSamplingPossible_append a tr (Entry.lossDetected t y :: rs) i j hltj).mp sampling
+    obtain ⟨k, hik, hkre, t', r, hk⟩ := h10 i j s n x' m' hij hi hj hss hso hocc oldSampling
     have hre_le := reactionEnd_le_length tr j hltj
     exact ⟨k, hik, by rw [reactionEnd_append_of_lt hltj hnr]; exact hkre, t', r,
       by rw [hget_lt (by omega)]; exact hk⟩
@@ -489,8 +498,8 @@ theorem noPendingEndpointObligations_snoc_timerExpired_nonClose
     {t : Nat} {rs : List (Entry Message)}
     (hrs : ∀ e ∈ rs, e.isReaction = true ∨ ∃ t', e = .negativeAdvice t')
     (hnp : NoPendingEndpointObligations cfg a tr reopened)
-    (hno_r2 : ∀ y, earliestOutstanding a (proj tr) = some y →
-      ∀ r2, (thresholds cfg a tr y).2 = some r2 → reached a tr y t r2 = true →
+    (hno_r2 : ∀ y, earliestRtoPosition a tr = some y →
+      ∀ r2, (thresholds cfg a tr y).2 = some r2 → r2ReachedAtTimeout a tr y t r2 = true →
       probesAnswered a (proj tr) = false → False)
     (hno_ut : userTimeoutExpiredAt a tr t = false) :
     NoPendingEndpointObligations cfg a (tr ++ (.timerExpired t :: rs)) reopened := by
@@ -588,14 +597,15 @@ theorem noPendingEndpointObligations_snoc_timerExpired_nonClose
     have hre_le := reactionEnd_le_length tr i hlt
     exact ⟨k, t', c, pc, hik, by rw [reactionEnd_append_of_lt hlt hnr]; exact hkre,
       by rw [hget_lt (by omega)]; exact hk, hpc, ha, hb, hc, hd⟩
-  · intro i j s n x' m' hij hi hj hss hso hocc
+  · intro i j s n x' m' hij hi hj hss hso hocc sampling
     have hltj := lt_tr_of_not_head_not_rs hj (by intro h; cases h) (fun e he => hrs_ne_rx e he x' m')
     have hlti : i < tr.length := by omega
     rw [hget_lt hlti] at hi; rw [hget_lt hltj] at hj
     rw [htake_le (Nat.le_of_lt hlti)] at hss
     rw [htake_le (Nat.le_of_lt hltj)] at hso
     rw [htake_le (Nat.le_of_lt hltj), htake_le (by omega)] at hocc
-    obtain ⟨k, hik, hkre, t', r, hk⟩ := h10 i j s n x' m' hij hi hj hss hso hocc
+    have oldSampling := (rttSamplingPossible_append a tr (Entry.timerExpired t :: rs) i j hltj).mp sampling
+    obtain ⟨k, hik, hkre, t', r, hk⟩ := h10 i j s n x' m' hij hi hj hss hso hocc oldSampling
     have hre_le := reactionEnd_le_length tr j hltj
     exact ⟨k, hik, by rw [reactionEnd_append_of_lt hltj hnr]; exact hkre, t', r,
       by rw [hget_lt (by omega)]; exact hk⟩

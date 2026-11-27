@@ -22,6 +22,7 @@ struct Pipe {
     rx: Shared,
     tx: Shared,
     medium: Medium,
+    mtu: usize,
     sent: Rc<RefCell<usize>>,
 }
 
@@ -62,10 +63,7 @@ impl Device for Pipe {
     fn capabilities(&self) -> DeviceCapabilities {
         let mut caps = DeviceCapabilities::default();
         caps.medium = self.medium;
-        caps.max_transmission_unit = match self.medium {
-            Medium::Ethernet => 1514,
-            _ => 1500,
-        };
+        caps.max_transmission_unit = self.mtu;
         caps
     }
 }
@@ -102,6 +100,14 @@ struct World {
 
 impl World {
     fn new(medium: Medium) -> Self {
+        let mtu = match medium {
+            Medium::Ethernet => 1514,
+            _ => 1500,
+        };
+        Self::with_mtu(medium, mtu)
+    }
+
+    fn with_mtu(medium: Medium, mtu: usize) -> Self {
         let x: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let y: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let log: Shared = Rc::new(RefCell::new(VecDeque::new()));
@@ -111,6 +117,7 @@ impl World {
             rx: x.clone(),
             tx: y.clone(),
             medium,
+            mtu,
             sent: n.clone(),
         };
         let mut db = Pipe {
@@ -118,6 +125,7 @@ impl World {
             rx: y,
             tx: x,
             medium,
+            mtu,
             sent: n,
         };
         let a = iface(&mut da, 1, A);
@@ -679,5 +687,133 @@ fn ipv6_tcp_bulk_transfer_exceeding_1220b_succeeds() {
     assert_eq!(
         received, payload,
         "Item 26: 10 KB IPv6 TCP transfer must complete cleanly with MSS_V6 = 1220"
+    );
+}
+
+fn offer_router_mtu(w: &mut World, mtu: u32) {
+    let router_ip: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_00ff;
+    let router_mac = [2, 0, 0, 0, 0, 0xff];
+    let mut ra = vec![
+        134, 0, 0, 0, // Type 134, Code 0, Checksum
+        0, 0, 0, 60, // Router Lifetime 60 s
+        0, 0, 0, 0, // Reachable Time
+        0, 0, 0, 0, // Retrans Timer
+        1, 1, // Source Link-Layer Address
+    ];
+    ra.extend_from_slice(&router_mac);
+    ra.extend_from_slice(&[5, 1, 0, 0]); // MTU option
+    ra.extend_from_slice(&mtu.to_be_bytes());
+    let all_nodes: u128 = 0xff02_0000_0000_0000_0000_0000_0000_0001;
+    let frame = eth_icmpv6(
+        [0x33, 0x33, 0, 0, 0, 1],
+        router_mac,
+        router_ip,
+        all_nodes,
+        ra,
+    );
+    w.da.rx.borrow_mut().push_back(frame);
+    w.now += 1;
+    w.settle();
+}
+
+#[test]
+fn router_advertisement_mtu_is_capped_by_the_interface() {
+    let mut w = World::with_mtu(Medium::Ethernet, 1414);
+    w.run(2000, 100);
+    let configured = w.a.udp_max_sizes(v6(A), v6(B), 0);
+    assert_eq!(configured.1, 1360);
+
+    offer_router_mtu(&mut w, 1280);
+    assert_eq!(w.a.udp_max_sizes(v6(A), v6(B), 0).1, 1240);
+    offer_router_mtu(&mut w, 1500);
+    assert_eq!(w.a.udp_max_sizes(v6(A), v6(B), 0), configured);
+}
+
+#[test]
+fn a_router_advertisement_s_mtu_is_used() {
+    // RFC 4861 6.3.4: "hosts SHOULD copy the option's value into LinkMTU".
+    // After an advertisement with an MTU option of 1280, no IPv6 packet over
+    // 1280 octets leaves, and a small one still goes.
+    let mut w = World::new(Medium::Ethernet);
+    w.run(2000, 100);
+    offer_router_mtu(&mut w, 1280);
+    let meta = || vec![udp::PacketMetadata::EMPTY; 4];
+    let mut u1 = udp::Socket::new(
+        udp::PacketBuffer::new(meta(), vec![0; 4096]),
+        udp::PacketBuffer::new(meta(), vec![0; 4096]),
+    );
+    u1.bind(5000).unwrap();
+    let mut u2 = udp::Socket::new(
+        udp::PacketBuffer::new(meta(), vec![0; 4096]),
+        udp::PacketBuffer::new(meta(), vec![0; 4096]),
+    );
+    u2.bind(5001).unwrap();
+    let ua = w.sa.add(u1);
+    w.sb.add(u2);
+    w.log.borrow_mut().clear();
+    let _ =
+        w.sa.get_mut::<udp::Socket<'_>>(ua)
+            .send_slice(&[7; 1300], (v6(B), 5001));
+    w.now += 1;
+    w.settle();
+    w.sa.get_mut::<udp::Socket<'_>>(ua)
+        .send_slice(&[8; 4], (v6(B), 5001))
+        .unwrap();
+    w.now += 1;
+    w.settle();
+    let mut small = 0;
+    for f in w.log.borrow().iter() {
+        if u16::from_be_bytes([f[12], f[13]]) != 0x86dd {
+            continue;
+        }
+        let p = &f[14..];
+        let length = 40 + usize::from(u16::from_be_bytes([p[4], p[5]]));
+        assert!(length <= 1280, "an IPv6 packet of {length} octets left");
+        let source = u128::from_be_bytes(p[8..24].try_into().unwrap());
+        if (source == A) && (p[6] == 17) {
+            small += 1;
+        }
+    }
+    assert_eq!(small, 1, "the small datagram went");
+}
+
+#[test]
+fn udp_queued_while_the_address_is_tentative_goes_once_it_is_assigned() {
+    // A datagram queued during the duplicate address test (RFC 4862 5.4:
+    // a tentative address is not used as a source) waits for the test to
+    // end and then goes: send accepted it, so it is not lost.
+    let mut w = World::new(Medium::Ethernet);
+    let meta = || vec![udp::PacketMetadata::EMPTY; 4];
+    let mut u = udp::Socket::new(
+        udp::PacketBuffer::new(meta(), vec![0; 1024]),
+        udp::PacketBuffer::new(meta(), vec![0; 1024]),
+    );
+    u.bind(5000).unwrap();
+    let uh = w.sa.add(u);
+    w.a.poll(Instant::from_millis(0), &mut w.da, &mut w.sa);
+    w.sa.get_mut::<udp::Socket<'_>>(uh)
+        .send_slice(b"early", (v6(B), 5001))
+        .unwrap();
+    w.a.poll(Instant::from_millis(0), &mut w.da, &mut w.sa);
+    let wake = w.a.poll_at(Instant::from_millis(0), &w.sa);
+    assert!(
+        wake.is_none_or(|t| t > Instant::from_millis(0)),
+        "a datagram waiting for its source must not busy-poll (got {wake:?})"
+    );
+    let mut sb_udp = udp::Socket::new(
+        udp::PacketBuffer::new(meta(), vec![0; 1024]),
+        udp::PacketBuffer::new(meta(), vec![0; 1024]),
+    );
+    sb_udp.bind(5001).unwrap();
+    let bh = w.sb.add(sb_udp);
+    w.run(3000, 10);
+    let got =
+        w.sb.get_mut::<udp::Socket<'_>>(bh)
+            .recv()
+            .map(|(d, _)| d.to_vec());
+    assert_eq!(
+        got.ok(),
+        Some(b"early".to_vec()),
+        "a datagram queued while the source was tentative must be sent once DAD ends"
     );
 }

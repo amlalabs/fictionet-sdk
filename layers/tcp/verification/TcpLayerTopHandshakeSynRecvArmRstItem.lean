@@ -1,5 +1,6 @@
+import TcpLayerTopHandshakeSynRecvTake
 import TcpLayerTopHandshakeSynRecvRstArm
-import TcpLayerTopCloseHelpers
+import TcpLayerTopHandshakeArriveBase
 import TcpLayerTopDataReclaim
 
 /-! # The reset a SYN-RECEIVED row owes for a bad ACK, as the host queues it
@@ -32,20 +33,6 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvArmRstItem
-
-/-- `tx_tos` of a reset: the row's TOS with the ECN bits cleared. -/
-theorem tx_tos_rst_spec {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) :
-    conn.Conn.tx_tos iR iM eR eM c 0#u64 0#u64 arrive.RST = ok (c.tos &&& 252#u8) := by
-  unfold conn.Conn.tx_tos
-  cases c.agreed.ecn with
-  | Off => simp [bind_ok]
-  | On =>
-    have hbit : (arrive.RST &&& (arrive.SYN ||| arrive.RST) != 0#u8) = true := by
-      unfold arrive.SYN arrive.RST; decide
-    simp [bind_ok, lift, hbit]
 
 /-- A TOS with the ECN bits cleared carries no ECN codepoint. -/
 theorem tos_mask_mod4 (v : U8) : (v &&& 252#u8).val % 4 = 0 := by
@@ -92,12 +79,16 @@ def rstMore (inc : Inc Msg) (x : Rx) (m : RecvMore) : SendMore :=
 theorem diffservNow_snoc_received (inc : Inc Msg) (x : Rx) (m : RecvMore) :
     diffservNow tcpEndpointConfig (entries inc.log ++ [.received x m]) =
       diffservNow tcpEndpointConfig (entries inc.log) := by
-  unfold diffservNow lastCall; rw [List.reverse_append, List.filterMap_append]; simp
+  unfold diffservNow settingsNow
+  rw [Settings.read_append]
+  rfl
 
 theorem ttlNow_snoc_received (inc : Inc Msg) (x : Rx) (m : RecvMore) :
     ttlNow tcpEndpointConfig (entries inc.log ++ [.received x m]) =
       ttlNow tcpEndpointConfig (entries inc.log) := by
-  unfold ttlNow lastCall; rw [List.reverse_append, List.filterMap_append]; simp
+  unfold ttlNow settingsNow
+  rw [Settings.read_append]
+  rfl
 
 /-- The item `owe_with_ts` queues for a SYN-RECEIVED row's reset matches the
 reset `replyRstTx` the record's log sends. -/
@@ -129,12 +120,12 @@ theorem owedItem_replyRst {Bf Rn : Type}
   rw [hends]
   dsimp only
   refine ⟨hinfo.2.1, hinfo.2.2.1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · have hds := hm.settings_sync.2.2.2.2.2.2.2.2.1
+  · have hds := hm.settings_sync.2.2.2.2.2.2.2.1
     show o.tos.val / 4 = diffservNow tcpEndpointConfig (entries inc.log ++ [.received x m])
     rw [diffservNow_snoc_received, hds, htos]
     exact TcpLayerTopCloseHelpers.tos_mask_div4 row.tos
   · intro v hv
-    have httl := hm.settings_sync.2.2.2.2.2.2.2.2.2.1
+    have httl := hm.settings_sync.2.2.2.2.2.2.2.2.1
     show v.val = ttlNow tcpEndpointConfig (entries inc.log ++ [.received x m])
     rw [ttlNow_snoc_received, httl, ← hhop, hv]
   · rw [hf.1, hdp, hinfo.2.2.2.1]

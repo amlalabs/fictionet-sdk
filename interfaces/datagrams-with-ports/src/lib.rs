@@ -30,7 +30,7 @@
 
 pub use fictionet_core::Address;
 use fictionet_interface_datagrams::{
-    Datagram, HostView, IpSend, PathNotice, Query, Reply, SendResult, TransportError,
+    Datagram, HostView, IpSend, Query, Reply, SendResult, TransportError,
 };
 
 /// A receive port, `Udp.ReceivePort`: a port within one local address or
@@ -424,6 +424,27 @@ pub enum ToUdp<H, B> {
     /// result, src, dst, SpecDest, TOS, len, opt)`"). A datagram goes up
     /// only in answer to one.
     Receive(H),
+    /// `Udp.Event.permitBootstrap`: give the receive port with this handle
+    /// the permission to send from the unspecified IPv4 address while the
+    /// host acquires its address, a socket option (RFC 1122 3.2.1.3 (a):
+    /// "MUST NOT be sent, except as a source address as part of an
+    /// initialization procedure by which the host learns its own IP
+    /// address"; RFC 2131 4.1).
+    PermitBootstrap(H),
+    /// `Udp.Event.endBootstrap`: take that permission back from the receive
+    /// port with this handle: its address acquisition has ended.
+    EndBootstrap(H),
+}
+
+/// What became of a call about the bootstrap permission, `Udp.BootstrapResult`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BootstrapOutcome {
+    /// `permitted`: the receive port holds the permission.
+    Permitted,
+    /// `refused`: the receive port was not given it.
+    Refused,
+    /// `ended`: the receive port no longer holds it.
+    Ended,
 }
 
 /// What UDP gives the layer above.
@@ -476,9 +497,6 @@ pub enum FromUdp<H, B, M> {
         /// The result.
         result: SendResult,
     },
-    /// A Path MTU change notice passed up to the application (`Udp.PathResult.notified`;
-    /// RFC 1191 6.2; RFC 8201 5.2).
-    PathMtu(PathNotice),
     /// A receive operation whose caller-supplied buffer was shorter than the
     /// oldest datagram held on `handle` (`needed` octets: data plus received IP
     /// options); the datagram remains held unchanged (`Udp.Result.receiveTooSmall`).
@@ -487,6 +505,14 @@ pub enum FromUdp<H, B, M> {
         handle: H,
         /// Minimum buffer length in octets required to receive the oldest entry.
         needed: usize,
+    },
+    /// `Udp.Result.bootstrap`: what became of a call about the bootstrap
+    /// permission of the receive port with this handle.
+    Bootstrap {
+        /// The receive port's handle.
+        handle: H,
+        /// What became of it.
+        outcome: BootstrapOutcome,
     },
 }
 

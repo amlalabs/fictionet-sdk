@@ -5,7 +5,7 @@ public import FictionetCore.Groups.layer_Pulled
 public import FictionetInterfacePackets.Groups.ToIp
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.Link_pull_owed
+public import FictionetLayerLink.Groups.Link_fail_due_arp_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

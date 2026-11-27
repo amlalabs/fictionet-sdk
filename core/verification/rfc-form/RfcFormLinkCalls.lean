@@ -1176,7 +1176,7 @@ def Done (c : Config) (q : State) : Prop :=
 /-- The state the host starts in: nothing learned, no address, the
 configured variables. -/
 def State.initial (c : Config) : State where
-  arp := ⟨[], [], [], 0⟩
+  arp := ⟨[], [], [], 0, none⟩
   addrs4 := c.station.st.addrs
   dups := []
   nd :=
@@ -1384,7 +1384,7 @@ theorem took_not_finished : ¬ (rfc y).Finished [.station Station.Checks.took] :
 /-- Sending the reply finishes it. -/
 theorem answered_finished :
     (rfc y).Finished [.station Station.Checks.took, .station Station.Checks.answered] := by
-  refine ⟨{ State.initial y with arp := ⟨Station.Checks.afterTook.table, [], [], 0⟩ },
+  refine ⟨{ State.initial y with arp := ⟨Station.Checks.afterTook.table, [], [], 0, none⟩ },
     .snoc (log := [Ev.station Station.Checks.took]) (.snoc (log := []) (.nil rfl) step_took)
       ⟨_, false, ⟨_, [], rfl, Station.Checks.reply_encodes, rfl⟩, rfl,
         rfl, (fun _ _ _ h => by cases h), Or.inr rfl⟩, ?_⟩
@@ -1499,10 +1499,10 @@ theorem na_in_ethernet : EncodesInEthernet (n1.sender x) (.answers nsIp nsWire) 
 
 /-- X's state once the advertisement went at 1. -/
 def answered : State :=
-  { State.at ⟨⟨[], [], [], 0⟩, x.station.st.addrs, [], n1⟩ 1 with nd := { n1 with owedNa := [] } }
+  { State.at ⟨⟨[], [], [], 0, none⟩, x.station.st.addrs, [], n1⟩ 1 with nd := { n1 with owedNa := [] } }
 
 /-- Sending the advertisement is a step of the reading. -/
-theorem step_na : Step x ⟨⟨[], [], [], 0⟩, x.station.st.addrs, [], n1⟩
+theorem step_na : Step x ⟨⟨[], [], [], 0, none⟩, x.station.st.addrs, [], n1⟩
     (.na 1 ⟨0, nsIp, nsWire, xLl⟩ reply [xLinkOpt] naIp naWire naFrame (Model.frame naFrame)) answered := by
   have hnot_od : ¬ n1.Overdue x 1 := by
     rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, hor⟩ | ⟨a, act, h, -⟩ | ⟨s, hs, hany, -, -⟩ | ⟨a, d, h, -⟩⟩

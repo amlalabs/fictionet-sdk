@@ -35,6 +35,7 @@ def nd.NO_NEIGHBOUR6 : nd.Neighbour6 :=
     since := 0#u64,
     deadline := core.num.U64.MAX,
     sent := 0#u8,
+    failed := false,
     want_ns := nd.Solicit.Nothing,
     ns_spaced_from := When.Never
   }

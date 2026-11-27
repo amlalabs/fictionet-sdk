@@ -96,10 +96,10 @@ fn pair_at(stamps: bool, now: u64) -> (Host, Host) {
     a.rows[0].set_timestamps(stamps);
     b.rows[0].set_timestamps(stamps);
     settle(&mut a, &mut b, now);
-    assert_eq!(a.rows[0].state, State::Established);
-    assert_eq!(b.rows[0].state, State::Established);
+    assert_eq!(a.rows[0].incarnation.state, State::Established);
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
     assert_eq!(
-        a.rows[0].agreed.stamps == fictionet_layer_tcp::Stamps::On,
+        a.rows[0].incarnation.agreed.stamps == fictionet_layer_tcp::Stamps::On,
         stamps
     );
     (a, b)
@@ -177,9 +177,9 @@ fn hostile_segments_never_panic() {
         settle(&mut a, &mut b, now);
         for step in 0..2000 {
             let r = &b.rows[0];
-            let rn = wire(r.recv.next);
-            let su = wire(r.send.una);
-            let sm = wire(r.send.max);
+            let rn = wire(r.incarnation.recv.next);
+            let su = wire(r.incarnation.send.una);
+            let sm = wire(r.incarnation.send.max);
             let seq = match rng.below(6) {
                 0 => rn,
                 1 => rn.wrapping_add(rng.below(70000) as u32),
@@ -203,7 +203,8 @@ fn hostile_segments_never_panic() {
             }
             let mut opts = Summary::absent();
             if rng.below(2) == 0 {
-                let tv = wire(r.ts_recent as u64).wrapping_add(rng.below(1 << 20) as u32);
+                let tv =
+                    wire(r.incarnation.ts_recent as u64).wrapping_add(rng.below(1 << 20) as u32);
                 let tv = if rng.below(5) == 0 {
                     rng.next() as u32
                 } else {
@@ -278,7 +279,9 @@ fn hostile_segments_never_panic() {
                 _ => {}
             }
             total += 1;
-            if b.rows[0].state == State::Closed || b.rows[0].state == State::Listen {
+            if b.rows[0].incarnation.state == State::Closed
+                || b.rows[0].incarnation.state == State::Listen
+            {
                 let (na, nb) = pair_at(stamps_on, now);
                 a = na;
                 b = nb;
@@ -300,11 +303,11 @@ fn forged_timestamp_then_text(flags: u8) -> (u32, u32, usize) {
     settle(&mut a, &mut b, 10);
     let n = b.rows[0].receive_queue();
     b.rows[0].consume(n);
-    let before = b.rows[0].ts_recent;
+    let before = b.rows[0].incarnation.ts_recent;
     let r = &b.rows[0];
     let forged = outgoing(
-        wire(r.recv.next).wrapping_sub(100),
-        wire(r.send.max).wrapping_add(1_000_000),
+        wire(r.incarnation.recv.next).wrapping_sub(100),
+        wire(r.incarnation.send.max).wrapping_add(1_000_000),
         flags,
         1000,
         stamps(before.wrapping_add(0x4000_0000), 0),
@@ -312,7 +315,7 @@ fn forged_timestamp_then_text(flags: u8) -> (u32, u32, usize) {
     let payload = vec![0xee; 200];
     let bytes = seg_bytes(&A_TO_B, &forged, &payload);
     let _ = b.take(&A_TO_B, &bytes, Syns::Taken, 20);
-    let after_forged = b.rows[0].ts_recent;
+    let after_forged = b.rows[0].incarnation.ts_recent;
     let _ = drain(&mut b, 20);
     let _ = a.rows[0].send(b"hello");
     for t in [30u64, 2_000, 6_000, 14_000, 30_000] {
@@ -379,9 +382,9 @@ fn warm_pair() -> (Host, Host) {
     b.tick(t + 500);
     settle(&mut a, &mut b, t + 500);
     assert!(
-        a.rows[0].congestion.cwnd >= 9 * 1460,
+        a.rows[0].incarnation.congestion.cwnd >= 9 * 1460,
         "cwnd {}",
-        a.rows[0].congestion.cwnd
+        a.rows[0].incarnation.congestion.cwnd
     );
     (a, b)
 }
@@ -421,8 +424,8 @@ fn unacceptable_segments_do_not_reset_duplicate_ack_counting() {
         let forged = Outgoing {
             source_port: 80,
             destination_port: 10000,
-            sequence: wire(r.recv.next).wrapping_add(0x4000_0000),
-            acknowledgment: wire(r.send.una),
+            sequence: wire(r.incarnation.recv.next).wrapping_add(0x4000_0000),
+            acknowledgment: wire(r.incarnation.send.una),
             flags: F_ACK,
             window: window ^ 1,
             urgent: 0,
@@ -443,7 +446,7 @@ fn unacceptable_segments_do_not_reset_duplicate_ack_counting() {
     assert!(
         resent_at_once,
         "three duplicate ACKs did not trigger a fast retransmit (cwnd {}, dupacks {})",
-        a.rows[0].congestion.cwnd, a.rows[0].congestion.duplicate_acks
+        a.rows[0].incarnation.congestion.cwnd, a.rows[0].incarnation.congestion.duplicate_acks
     );
 }
 
@@ -485,13 +488,13 @@ fn unacceptable_segments_do_not_reset_keep_alive_heard() {
     let (mut a, _b) = pair_at(false, 1);
     a.rows[0].set_keep_alive(1_000);
     a.rows[0].set_user_timeout(5_000);
-    let heard_before = a.rows[0].last_heard;
+    let heard_before = a.rows[0].incarnation.last_heard;
     let r = &a.rows[0];
     let forged = Outgoing {
         source_port: 80,
         destination_port: 10000,
-        sequence: wire(r.recv.next).wrapping_add(0x4000_0000),
-        acknowledgment: wire(r.send.una),
+        sequence: wire(r.incarnation.recv.next).wrapping_add(0x4000_0000),
+        acknowledgment: wire(r.incarnation.send.una),
         flags: F_ACK,
         window: 1000,
         urgent: 0,
@@ -500,7 +503,7 @@ fn unacceptable_segments_do_not_reset_keep_alive_heard() {
     let bytes = seg_bytes(&B_TO_A, &forged, &[]);
     let _ = a.take(&B_TO_A, &bytes, Syns::Taken, 900);
     assert_eq!(
-        a.rows[0].last_heard, heard_before,
+        a.rows[0].incarnation.last_heard, heard_before,
         "forged out-of-window segment moved last_heard"
     );
 }
@@ -581,7 +584,7 @@ fn a_full_reset_queue_does_not_drop_an_ack_that_owes_no_reset() {
     let _ = b.take(&A_TO_B, &out[..n], Syns::Taken, 10);
     let (m, _) = b.pull(&mut out, 10).expect("B's ACK");
     let ack = out[..m].to_vec();
-    let due = a.rows[0].timers.retransmit;
+    let due = a.rows[0].incarnation.timers.retransmit;
     assert!(due < u64::MAX);
     for port in 0..4u16 {
         let o = Outgoing {
@@ -606,8 +609,8 @@ fn challenge_ack_interval_is_tunable() {
     let syn = Outgoing {
         source_port: 80,
         destination_port: 10000,
-        sequence: wire(r.recv.next),
-        acknowledgment: wire(r.send.una),
+        sequence: wire(r.incarnation.recv.next),
+        acknowledgment: wire(r.incarnation.send.una),
         flags: F_SYN,
         window: 1000,
         urgent: 0,
@@ -638,8 +641,8 @@ fn tolerant_option_decode_accepts_nonzero_eol_padding_and_skips_wrong_length() {
     let mut raw = [0u8; 28 + 2];
     raw[0..2].copy_from_slice(&10000u16.to_be_bytes());
     raw[2..4].copy_from_slice(&80u16.to_be_bytes());
-    raw[4..8].copy_from_slice(&wire(r.recv.next).to_be_bytes());
-    raw[8..12].copy_from_slice(&wire(r.send.una).to_be_bytes());
+    raw[4..8].copy_from_slice(&wire(r.incarnation.recv.next).to_be_bytes());
+    raw[8..12].copy_from_slice(&wire(r.incarnation.send.una).to_be_bytes());
     raw[12] = 7 << 4; // 28-byte header (8 bytes of options)
     raw[13] = F_ACK;
     raw[14..16].copy_from_slice(&1000u16.to_be_bytes());
@@ -675,13 +678,13 @@ fn paws_wraps_and_invalidates_after_24_days() {
         settle(&mut a, &mut b, 5);
         let n = b.rows[0].receive_queue();
         b.rows[0].consume(n);
-        b.rows[0].ts_recent = 0xffff_fff0;
+        b.rows[0].incarnation.ts_recent = 0xffff_fff0;
         let now = 5 + idle;
         let r = &b.rows[0];
         let tsval = if tsval_back { 0x8000_0000 } else { 0x0000_0005 };
         let o = outgoing(
-            wire(r.recv.next),
-            wire(r.send.una),
+            wire(r.incarnation.recv.next),
+            wire(r.incarnation.send.una),
             F_ACK | F_PSH,
             1000,
             stamps(tsval, wire(now)),
@@ -695,7 +698,7 @@ fn paws_wraps_and_invalidates_after_24_days() {
             b.rows[0].receive_queue()
         );
         if taken {
-            assert_eq!(b.rows[0].ts_recent, tsval);
+            assert_eq!(b.rows[0].incarnation.ts_recent, tsval);
         }
     }
 }

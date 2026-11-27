@@ -107,7 +107,8 @@ def ecfg : EndpointConfig where
   receiveFraction := 1 / 2
   overrideMs := 200
   probeBackoff := 2
-  timestampsForNew := false
+  challengeLimit := 100
+  challengeIntervalMs := 1000
 
 /-- The congestion state set when the connection is established: the RFC
 5681 §3.1 initial window for SMSS 1460, min(4*SMSS, max(2*SMSS, 4380)). -/
@@ -321,7 +322,7 @@ theorem wit_sendData : SendDataOk agreed wit := by
   unfold SendDataOk
   wit_prefix_rule
 
-theorem wit_closeReport : CloseReportOk wit := by
+theorem wit_closeReport : CloseReportOk agreed wit := by
   intro i hi
   rw [wit_length] at hi
   constructor
@@ -458,9 +459,9 @@ theorem wit_keepAlive : KeepAliveOk ecfg agreed wit := by
   unfold KeepAliveOk
   wit_prefix_rule
 
-theorem wit_congestion : CongestionRecordsOk exNet agreed wit := by
+theorem wit_congestion : CongestionRecordsOk (exWireCfgOf 0) exNet agreed wit := by
   unfold CongestionRecordsOk CongestionStepOk
-  refine ⟨?_, fun i t h => by wit_at i h, ?_⟩
+  refine ⟨?_, fun i t h => by wit_at i h, ?_, fun i t n h => by wit_at i h⟩
   · wit_prefix_rule
   · intro i x m h _ hrec
     wit_at i h
@@ -582,10 +583,7 @@ theorem wit_lossRecovery : LossRecoveryOk agreed wit := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i t y h
     wit_at i h
-  · intro i j s n x m e hij hs hx _ he
-    wit_at i hs
-    all_goals obtain ⟨rfl, rfl⟩ := hs
-    all_goals exact absurd he (ne_some_of_isNone (by decide +kernel) e)
+  · unfold RecoveryRoundOk; decide +kernel
   · intro i x m h hr
     wit_at i h
     all_goals obtain ⟨rfl, rfl⟩ := h
@@ -666,6 +664,27 @@ theorem wit_reportSound : ReportSoundOk ecfg agreed wit := by
   obtain ⟨rfl, rfl⟩ := h
   exact ⟨19, twEnd, .timeWaitDone, by decide +kernel, rfl, Or.inr rfl⟩
 
+/-- The active side sends no <SYN,ACK>. -/
+theorem wit_timestampOffer : TimestampOfferOk agreed wit false := by
+  refine ⟨fun j x m h hsa => ?_, fun i x m h _ => ?_⟩
+  · wit_at j h
+    all_goals obtain ⟨rfl, rfl⟩ := h
+    all_goals exact absurd hsa (by decide +kernel)
+  · wit_at i h
+    all_goals obtain ⟨rfl, rfl⟩ := h
+    all_goals decide +kernel
+
+theorem wit_challengeThrottle : ChallengeThrottleOk (exWireCfgOf 0) ecfg agreed wit := by
+  intro i x m h
+  wit_at i h <;> (obtain ⟨rfl, rfl⟩ := h
+                  exact ⟨fun hh => absurd hh (by decide), fun hth => absurd hth (by decide)⟩)
+
+/-- MUST-8: the SYN's ISS is the clock plus F() (`IsnFormulaOk`). -/
+theorem wit_isnClockDriven : IsnClockDrivenOk exNet (exWireCfgOf 0) agreed wit false := by
+  intro _
+  unfold IsnFormulaOk
+  wit_prefix_rule
+
 /-! ## The connection meets every MUST rule, and is finished -/
 
 /-- **Satisfiable.** The endpoint log meets every MUST rule of the endpoint:
@@ -677,10 +696,11 @@ theorem wit_valid :
    wit_timeoutResend, wit_rttSamples, wit_rttPerRtt, wit_r1, wit_r2, wit_timeoutClose, wit_keepAlive,
    wit_congestion, wit_caPerRtt, wit_cwndBound, wit_eceTimer, wit_ecnResponse, wit_cwndReduced,
    wit_closeReport, wit_urgentReport, wit_sendUrgent, wit_windowUpdateBacked, wit_userCallsState,
-   wit_open, wit_push, wit_icmp, wit_ipFields, wit_lossRecovery, wit_localAddress, wit_returnRoute,
+   wit_open, wit_push, ⟨wit_icmp, fun i _ _ h => by wit_at i h⟩, wit_ipFields, wit_lossRecovery, wit_localAddress, wit_returnRoute,
    wit_sendData, wit_sendAfterClose, wit_finAfterClose, wit_abortCall, wit_receiveData,
    wit_abortClose, wit_refused, wit_closeCall,
-   wit_lossDetected, wit_synRequiresOpen, wit_userTimeout, wit_reportSound⟩
+   wit_lossDetected, wit_synRequiresOpen, wit_userTimeout, wit_reportSound, wit_timestampOffer, wit_challengeThrottle,
+   wit_isnClockDriven⟩
 
 theorem wit_noPending : NoPendingEndpointObligations ecfg agreed wit := by
   refine ⟨?_, ?_, ?_, fun i t e h => by wit_at i h, ?_, fun i t h => by wit_at i h,
@@ -705,7 +725,7 @@ theorem wit_noPending : NoPendingEndpointObligations ecfg agreed wit := by
     wit_at i h
     all_goals obtain ⟨rfl, rfl⟩ := h
     all_goals exact absurd hrep (by decide +kernel)
-  · intro i j s n x m hij hs hx _ _ _
+  · intro i j s n x m hij hs hx _ _ _ _
     wit_at i hs <;> wit_at j hx
     all_goals obtain ⟨rfl, rfl⟩ := hs
     all_goals obtain ⟨rfl, rfl⟩ := hx
@@ -808,10 +828,14 @@ resource management's request, is rejected. -/
 theorem spontaneous_rejected : ¬AbortCloseOk exNet agreed spontaneous := by
   intro h
   rcases h 19 60 rfl with ⟨j, hj, t', hjt⟩ | ⟨j, hj, t', bs, e, hjt, _⟩ | ⟨j, hj, t', e, hjt, _⟩ |
-      ⟨j, hj, t', hjt, hlost⟩ | ⟨j, hj, t', hjt⟩ <;>
-    rw [spontaneous_get j hj] at hjt <;> wit_at j hjt
-  revert hlost
-  decide +kernel
+      ⟨j, hj, t', hjt, hlost⟩ | ⟨j, hj, t', hjt⟩ | ⟨j, hres, x, m, hjt, hab⟩
+  rotate_left 5
+  · have hj := lt_of_inResponse hres
+    rw [spontaneous_get j hj] at hjt
+    wit_at j hjt
+    all_goals (obtain ⟨rfl, -⟩ := hjt; revert hab; decide +kernel)
+  all_goals (rw [spontaneous_get j hj] at hjt; wit_at j hjt)
+  all_goals (revert hlost; decide +kernel)
 
 /-- "hello" with its first octet changed: "jello". -/
 def jello : Tx := tx 11 (wire lp rp 1001 5001 24 65535 [] [106, 101, 108, 108, 111]) []
