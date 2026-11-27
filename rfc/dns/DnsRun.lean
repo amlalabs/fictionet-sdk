@@ -294,24 +294,28 @@ RFC 4035 3.1.4.1:
    apex.  See Appendix B.8 for an example of such a response.
 -/
 /-- RFC 4035 3.1.4.1: the query `q` asks, in the class of the served zone
-`z`, for the DS RRset at `z`'s origin, and another served zone `p` of that
-class has `z`'s origin among its cuts. The DS RRset of that delegation "is
-stored in the "example" zone rather than in the "foo.example" zone": the
-zone above the cut answers it (`DsAtCutRules`), not `z`. -/
-def DsAtServedCut (zones : List (Zone × Fin (2 ^ 16) × List RR)) (q : Message)
+`z`, for a DS RRset, and another served zone `p` of that class has `z`'s
+origin among its cuts. The DS RRset of that delegation "is stored in the
+"example" zone rather than in the "foo.example" zone": at `z`'s origin the
+zone above the cut answers the query (`DsAtCutRules`), not `z`. The zone
+rules of `z` skip its origin then (their `parentDs` argument); every other
+name the answer reaches in `z` keeps `z`'s rules. -/
+def ParentDsAt (zones : List (Zone × Fin (2 ^ 16) × List RR)) (q : Message)
     (z : Zone × Fin (2 ^ 16) × List RR) : Prop :=
-  ∃ qn ∈ q.question, qn.qtype.val = 43 ∧ qn.qclass = z.2.1 ∧ Name.Equiv qn.qname z.1.origin ∧
+  (∃ qn ∈ q.question, qn.qtype.val = 43 ∧ qn.qclass = z.2.1) ∧
     ∃ p ∈ zones, p.2.1 = z.2.1 ∧ ∃ c ∈ p.1.cuts, Name.Equiv c z.1.origin
 
-/-- RFC 4035 3.1.4.1 and RFC 2308 3: a DS query in class `cls` at a cut `c`
-of the zone `z` (configured RRs `configured`) is answered from `z`, which
-holds the DS RRset of the delegation: NOERROR with AA set, every DS RR of
-`z` at `c` in the answer; when `z` holds none, `z`'s SOA in the authority
-section with the negative TTL of `NegativeSoaTtl` (the minimum of the SOA
-TTL and `ttlClamp` MINIMUM). -/
+/-- RFC 4035 3.1.4.1 and RFC 2308 3: a DS query in class `cls` whose answer
+reaches a cut `c` of the zone `z` (configured RRs `configured`), from the
+question or along the answer's CNAME chain, is answered there from `z`, which
+holds the DS RRset of the delegation: NOERROR, AA set when `c` is the
+question's own name, every DS RR of `z` at `c` in the answer; when `z` holds
+none, `z`'s SOA in the authority section with the negative TTL of
+`NegativeSoaTtl` (the minimum of the SOA TTL and `ttlClamp` MINIMUM). -/
 def DsAtCutRules (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR) (q full : Message) : Prop :=
-  ∀ qn ∈ q.question, qn.qtype.val = 43 → qn.qclass = cls → ∀ c ∈ z.cuts, Name.Equiv qn.qname c →
-    full.rcode = Rcode.noError ∧ full.header.aa = true ∧
+  ∀ qn ∈ q.question, qn.qtype.val = 43 → qn.qclass = cls → ∀ n, AnswerName qn full.answer cls n →
+    ∀ c ∈ z.cuts, Name.Equiv n c →
+    full.rcode = Rcode.noError ∧ (Name.Equiv qn.qname c → full.header.aa = true) ∧
     (∀ a ∈ configured, a.rclass = cls → a.type.val = 43 → Name.Equiv a.name c →
       ∃ x ∈ full.answer, SameRR x a) ∧
     ((¬ ∃ a ∈ configured, a.rclass = cls ∧ a.type.val = 43 ∧ Name.Equiv a.name c) →
@@ -320,19 +324,18 @@ def DsAtCutRules (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR) (q full 
           ∃ sent ∈ full.authority, SameRR s sent ∧ sent.ttlRaw.val = min s.ttl (ttlClamp mi.val))
 
 /-- The rules each served zone `z` of the responder's `zones` sets for the
-response `full` to `q`: `z` is structured (`ZoneStructure`); unless `q` is a
-DS query at `z`'s origin that a served zone above the cut answers
-(`DsAtServedCut`), `ZoneAnswerComplete`, `ZoneWildcardRules` and
-`NegativeSoaTtl`; and a DS query at one of `z`'s cuts is answered from `z`
-(`DsAtCutRules`). The child keeps its authority for every other QTYPE, and
-for a DS query at its origin when no served zone of its class has that cut
-(RFC 4035 3.1.4.1: an authoritative "no data" response). -/
+response `full` to `q`: `ZoneAnswerComplete`, `ZoneWildcardRules` and
+`NegativeSoaTtl`, skipping `z`'s origin for a DS query whose RRset a served
+zone above the cut holds (`ParentDsAt`); and a DS query reaching one of `z`'s
+cuts is answered from `z` (`DsAtCutRules`). The child keeps its authority for
+every other QTYPE, for every other name, and for a DS query at its origin when
+no served zone of its class has that cut (RFC 4035 3.1.4.1: an authoritative
+"no data" response). -/
 def ServedZoneRules (zones : List (Zone × Fin (2 ^ 16) × List RR)) (q full : Message)
     (z : Zone × Fin (2 ^ 16) × List RR) : Prop :=
-  ZoneStructure z.1 z.2.1 z.2.2 ∧
-  (¬ DsAtServedCut zones q z →
-    ZoneAnswerComplete z.1 z.2.1 z.2.2 q full ∧ ZoneWildcardRules z.1 z.2.1 z.2.2 q full ∧
-      NegativeSoaTtl z.1 z.2.2 q full) ∧
+  ZoneAnswerComplete z.1 z.2.1 z.2.2 q full (ParentDsAt zones q z) ∧
+  ZoneWildcardRules z.1 z.2.1 z.2.2 q full (ParentDsAt zones q z) ∧
+  NegativeSoaTtl z.1 z.2.2 q full (ParentDsAt zones q z) ∧
   DsAtCutRules z.1 z.2.1 z.2.2 q full
 
 /-- `DsAtCutRules` binds only a DS query in the zone's class. -/
@@ -349,23 +352,43 @@ theorem dsAtCutRules_of_type {z : Zone} {cls : Fin (2 ^ 16)} {configured : List 
 /-- `DsAtCutRules` binds only at a cut: a zone without cuts meets it. -/
 theorem dsAtCutRules_of_no_cuts {z : Zone} {cls : Fin (2 ^ 16)} {configured : List RR} {q full : Message}
     (h : z.cuts = []) : DsAtCutRules z cls configured q full := by
-  intro _ _ _ _ c hc
+  intro _ _ _ _ _ _ c hc
   rw [h] at hc
   cases hc
 
-/-- No DS question, no `DsAtServedCut`. -/
-theorem not_dsAtServedCut_of_type {zones : List (Zone × Fin (2 ^ 16) × List RR)} {q : Message}
+/-- No DS question, no `ParentDsAt`. -/
+theorem not_parentDsAt_of_type {zones : List (Zone × Fin (2 ^ 16) × List RR)} {q : Message}
     {z : Zone × Fin (2 ^ 16) × List RR} (h : ∀ qn ∈ q.question, qn.qtype.val ≠ 43) :
-    ¬ DsAtServedCut zones q z :=
-  fun ⟨qn, hqn, ht, _⟩ => h qn hqn ht
+    ¬ ParentDsAt zones q z :=
+  fun ⟨⟨qn, hqn, ht, _⟩, _⟩ => h qn hqn ht
 
-/-- `ServedZoneRules` from the zone's three answer rules and `DsAtCutRules`. -/
+/-- The zone rules without the skip (`parentDs` `False`) give them with any. -/
+theorem zoneAnswerComplete_skip {z : Zone} {cls : Fin (2 ^ 16)} {configured : List RR} {q full : Message}
+    (P : Prop) (h : ZoneAnswerComplete z cls configured q full) :
+    ZoneAnswerComplete z cls configured q full P := by
+  obtain ⟨hs, ha, h1, h2, h3⟩ := h
+  exact ⟨hs, ha, fun qn hqn hc n han hz => h1 qn hqn hc n han ⟨hz.1, fun h => h.1⟩,
+    fun hr qn hqn hc h4 h5 n han hz => h2 hr qn hqn hc h4 h5 n han ⟨hz.1, fun h => h.1⟩,
+    fun hr qn hqn hc n han hz => h3 hr qn hqn hc n han ⟨hz.1, fun h => h.1⟩⟩
+
+theorem zoneWildcardRules_skip {z : Zone} {cls : Fin (2 ^ 16)} {configured : List RR} {q full : Message}
+    (P : Prop) (h : ZoneWildcardRules z cls configured q full) :
+    ZoneWildcardRules z cls configured q full P :=
+  fun qn hqn hc n han hz => h qn hqn hc n han ⟨hz.1, fun h => h.1⟩
+
+theorem negativeSoaTtl_skip {z : Zone} {configured : List RR} {q full : Message}
+    (P : Prop) (h : NegativeSoaTtl z configured q full) : NegativeSoaTtl z configured q full P :=
+  fun s hs ht he hn ⟨qn, hqn, hc, n, han, hz, hcn⟩ =>
+    h s hs ht he hn ⟨qn, hqn, hc, n, han, ⟨hz.1, fun h => h.1⟩, hcn⟩
+
+/-- `ServedZoneRules` from the zone's three answer rules (without the skip)
+and `DsAtCutRules`. -/
 theorem servedZoneRules_of {zones : List (Zone × Fin (2 ^ 16) × List RR)} {q full : Message}
     {z : Zone × Fin (2 ^ 16) × List RR}
     (h : ZoneAnswerComplete z.1 z.2.1 z.2.2 q full ∧ ZoneWildcardRules z.1 z.2.1 z.2.2 q full ∧
       NegativeSoaTtl z.1 z.2.2 q full)
     (hds : DsAtCutRules z.1 z.2.1 z.2.2 q full) : ServedZoneRules zones q full z :=
-  ⟨h.1.1, fun _ => h, hds⟩
+  ⟨zoneAnswerComplete_skip _ h.1, zoneWildcardRules_skip _ h.2.1, negativeSoaTtl_skip _ h.2.2, hds⟩
 
 /-- Per-message answer obligations for a decoded query `q` answered with full
 response `full` by responder `p` (RFC 1034, 1035, 2181, 2308, 3596, 4035, 6672):
@@ -377,7 +400,7 @@ response `full` by responder `p` (RFC 1034, 1035, 2181, 2308, 3596, 4035, 6672):
 * unsupported OPCODE answered with `NotImpResponse` (except FORMERR overflow);
 * for normal standard queries (OPCODE 0, no QDCOUNT overflow, EDNS v0 or none),
   every served zone obeys `ServedZoneRules` (`ZoneAnswerComplete`,
-  `ZoneWildcardRules` and `NegativeSoaTtl`, but for a DS query at its origin
+  `ZoneWildcardRules` and `NegativeSoaTtl`, but at its origin for a DS query
   that a served zone above the cut answers, and `DsAtCutRules`, RFC 4035
   3.1.4.1), unless the response refuses a zone transfer (`TransferRefusal`,
   RFC 1034 4.3.5) or reports a server failure (`ServerFailure`, RFC 1035

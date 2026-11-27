@@ -100,7 +100,7 @@ theorem zoneWildcardRules_of_parts (z : Dns.Zone) (cls : Fin (2 ^ 16)) (configur
     (he : ∀ qn ∈ q.question, qn.qclass = cls → ∀ n, Dns.AnswerName qn full.answer cls n → z.Contains n →
       ExistsPart z cls configured full qn n) :
     Dns.ZoneWildcardRules z cls configured q full := fun qn hqn hc n han hz =>
-  ⟨hd qn hqn hc n han hz, ha qn hqn hc n han hz, he qn hqn hc n han hz⟩
+  ⟨hd qn hqn hc n han hz.1, ha qn hqn hc n han hz.1, he qn hqn hc n han hz.1⟩
 
 /-! ## One zone contains a name -/
 

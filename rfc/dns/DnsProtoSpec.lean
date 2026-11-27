@@ -9884,9 +9884,13 @@ RFC 3596 2.3: when answering from this authoritative zone:
   CNAME in `configured`, that CNAME MUST be copied into `full.answer`
   (RFC 1034 4.3.2 step 3a);
 * on NOERROR, every directly selected RR at each reached terminal in-zone name
-  is returned in `full.answer`. -/
+  is returned in `full.answer`.
+
+The per-name rules skip the zone's origin when `parentDs` holds: a DS query
+there whose RRset a served zone above the cut holds (RFC 4035 3.1.4.1,
+`Dns.Run.ParentDsAt`); by default `parentDs` is `False`. -/
 def ZoneAnswerComplete (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR)
-    (q full : Message) : Prop :=
+    (q full : Message) (parentDs : Prop := False) : Prop :=
   ZoneStructure z cls configured ∧
   -- RFC 1035 4.1.1: an answer obtained from this authoritative zone
   -- reports that authority, rather than merely avoiding false AA claims.
@@ -9898,7 +9902,7 @@ def ZoneAnswerComplete (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR)
   -- MUST NOT receive NXDOMAIN; an alias node being followed to a target is not
   -- terminal, so an in-zone CNAME chain ending at an absent target may get NXDOMAIN.
   (∀ qn ∈ q.question, qn.qclass = cls →
-    ∀ n, AnswerName qn full.answer cls n → z.Contains n →
+    ∀ n, AnswerName qn full.answer cls n → (z.Contains n ∧ ¬ (parentDs ∧ Name.Equiv n z.origin)) →
       (∃ r ∈ configured, r.rclass = cls ∧ Name.AtOrBelow r.name z.origin ∧
         Name.AtOrBelow r.name n) →
       (qn.qtype.val = RRType.cname ∨ qn.qtype.val = RRType.any ∨
@@ -9910,12 +9914,12 @@ def ZoneAnswerComplete (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR)
   ((full.rcode = Rcode.noError ∨ full.rcode = Rcode.nxDomain) →
     ∀ qn ∈ q.question, (qn.qclass = cls ∨ qn.qclass.val = RRClass.any) →
       qn.qtype.val ≠ RRType.cname → qn.qtype.val ≠ RRType.any →
-      ∀ n, AnswerName qn full.answer cls n → z.Contains n →
+      ∀ n, AnswerName qn full.answer cls n → (z.Contains n ∧ ¬ (parentDs ∧ Name.Equiv n z.origin)) →
         ∀ c ∈ configured, c.rclass = cls → Name.Equiv c.name n → c.type.val = RRType.cname →
           ∃ x ∈ full.answer, SameRR x c) ∧
   (full.rcode = Rcode.noError → ∀ qn ∈ q.question,
     (qn.qclass = cls ∨ qn.qclass.val = RRClass.any) →
-    ∀ n, AnswerName qn full.answer cls n → z.Contains n →
+    ∀ n, AnswerName qn full.answer cls n → (z.Contains n ∧ ¬ (parentDs ∧ Name.Equiv n z.origin)) →
       -- RFC 1034 section 4.3.2 step 3a restarts the search at a CNAME
       -- target unless the question selects the CNAME itself. Step 3b's
       -- direct RR selection applies otherwise. SIG/KEY/NXT may coexist
@@ -10229,11 +10233,14 @@ answer's CNAME chain (`AnswerName qn full.answer cls n`):
   - if no wildcard matches, `full.rcode = Rcode.nxDomain ∧ full.header.aa = true`
     (RFC 1034 4.3.2 step 3c, RFC 2308 2.1 Type 2, RFC 6604 3);
 * when `n` exists: if `n` is terminal (not a followed CNAME), `full.rcode ≠ Rcode.nxDomain`,
-  and every answer RR owned by `n` comes from `configured` or DNAME synthesis. -/
+  and every answer RR owned by `n` comes from `configured` or DNAME synthesis.
+
+The zone's origin is skipped when `parentDs` holds (RFC 4035 3.1.4.1, as in
+`ZoneAnswerComplete`). -/
 def ZoneWildcardRules (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR)
-    (q full : Message) : Prop :=
+    (q full : Message) (parentDs : Prop := False) : Prop :=
   ∀ qn ∈ q.question, qn.qclass = cls →
-    ∀ n, AnswerName qn full.answer cls n → z.Contains n →
+    ∀ n, AnswerName qn full.answer cls n → (z.Contains n ∧ ¬ (parentDs ∧ Name.Equiv n z.origin)) →
       -- RFC 6672 3.1 and 3.2 step 3.C: strict subdomain of a DNAME in `z`.
       (¬ z.NameExists cls configured n →
         ∀ d ∈ configured, d.rclass = cls → d.type.val = 39 →
@@ -12585,15 +12592,19 @@ def ttlClamp (v : Nat) : Nat := if v < 2 ^ 31 then v else 0
 must accompany an authoritative NXDOMAIN or NODATA response, including after a
 CNAME chain. Its transmitted TTL is the minimum of the SOA TTL and
 `ttlClamp SOA.MINIMUM`. The server chooses the actual terminal zone; no cache
-or timer is needed to state this per-message encoder obligation. -/
-def NegativeSoaTtl (z : Zone) (configured : List RR) (q full : Message) : Prop :=
+or timer is needed to state this per-message encoder obligation. A terminal
+name at the zone's origin does not count when `parentDs` holds: the zone above
+the cut answers that DS query (RFC 4035 3.1.4.1, `Dns.Run.DsAtCutRules`). -/
+def NegativeSoaTtl (z : Zone) (configured : List RR) (q full : Message) (parentDs : Prop := False) :
+    Prop :=
   ∀ source ∈ configured, source.type.val = RRType.soa → Name.Equiv source.name z.origin →
     (full.rcode = Rcode.nxDomain ∨
       (full.rcode = Rcode.noError ∧ ¬ TerminalAnswer q full source.rclass)) →
     -- A CNAME-only answer ending outside this zone is not a negative
     -- answer from this zone (RFC 1034 section 4.3.2 step 3a).
     (∃ qn ∈ q.question, (qn.qclass = source.rclass ∨ qn.qclass.val = RRClass.any) ∧
-      ∃ n, AnswerName qn full.answer source.rclass n ∧ z.Contains n ∧
+      ∃ n, AnswerName qn full.answer source.rclass n ∧
+        (z.Contains n ∧ ¬ (parentDs ∧ Name.Equiv n z.origin)) ∧
         ¬ ∃ c ∈ full.answer, c.type.val = RRType.cname ∧ c.rclass = source.rclass ∧
           Name.Equiv c.name n) →
     ∃ mn rn serial refresh retry expire minimum,
