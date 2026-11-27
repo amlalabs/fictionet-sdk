@@ -6106,17 +6106,17 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                     (∀ send, ev ≠ .sent send) ∧ (∀ received, ev ≠ .received received)) := by
                                 intro entry member
                                 rcases suffixCases entry member with rfl | rfl | ⟨_, rfl⟩
-                                · refine ⟨fun _ _ impossible => by cases impossible, ?_⟩
+                                · refine ⟨(fun _ _ impossible => by cases impossible), ?_⟩
                                   intro ev read
                                   change none = some ev at read
                                   cases read
-                                · refine ⟨fun _ _ impossible => by cases impossible, ?_⟩
+                                · refine ⟨(fun _ _ impossible => by cases impossible), ?_⟩
                                   intro ev read
                                   change some pathEvent = some ev at read
                                   obtain rfl := Option.some.inj read
                                   simp only [ne_eq, pathEvent, reduceCtorEq, not_false_eq_true, implies_true,
                                     and_self]
-                                · refine ⟨fun _ _ impossible => by cases impossible, ?_⟩
+                                · refine ⟨(fun _ _ impossible => by cases impossible), ?_⟩
                                   intro ev read
                                   change none = some ev at read
                                   cases read
