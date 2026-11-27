@@ -2434,7 +2434,8 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
         · exact ⟨j, r', hsl0, hid', hin⟩
   -- Prove `RowsInv` on `s'`, `cs'`, `l'`
   have hreop_no_data' : ∀ nm ∈ names (toHostLog l'), ∀ inc0 ∈ cs' nm,
-      ∀ y0 m0, inc0.carried.getLast? = some (.entry (.received y0 m0)) →
+      ∀ y0 m0, (inc0.start = .reopened ∧
+        inc0.carried.getLast? = some (.entry (.received y0 m0))) →
         y0.d.queued = [] ∧ y0.seg.header.flags.fin = false := by
     intro nm hnm inc0 hinc0 y0 m0 hcar
     by_cases hnn : nm = nmId
@@ -2442,8 +2443,9 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
       rcases hinc0 with hpre | rfl | rfl
       · exact hRows.reopen_no_syn_data nmId hrmi.in_names inc0 (by rw [hcs_eq]; exact List.mem_append_left _ hpre) y0 m0 hcar
       · exact hRows.reopen_no_syn_data nmId hrmi.in_names inc hinc_mem y0 m0 hcar
-      · simp only [cNew, reopenCarried_getLast, Option.some.injEq, Ev.entry.injEq, Entry.received.injEq] at hcar
-        obtain ⟨rfl, rfl⟩ := hcar
+      · have last := hcar.2
+        simp only [cNew, reopenCarried_getLast, Option.some.injEq, Ev.entry.injEq, Entry.received.injEq] at last
+        obtain ⟨rfl, rfl⟩ := last
         exact ⟨rfl, hfin_s⟩
     · rw [hcs'_ne nm hnn] at hinc0
       exact hRows.reopen_no_syn_data nm (hnames_sub nm hnm) inc0 hinc0 y0 m0 hcar

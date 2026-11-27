@@ -159,7 +159,7 @@ theorem endNext_reopClean (H : EndNextStep mem laws config key s s' cs l now at_
     (hRows : RowsInv mem laws config key s cs l) :
     ∀ nm0 ∈ names (toHostLog (l ++ [endEv (slotRecordId at_ row) inc.pair x m])),
       ∀ inc0 ∈ endCs cs (slotRecordId at_ row) init inc x m d nm0,
-      ∀ y m0, inc0.carried = [.entry (.received y m0)] →
+      ∀ y m0, (inc0.start = .reopened ∧ inc0.carried.getLast? = some (.entry (.received y m0))) →
         y.d.queued = [] ∧ y.seg.header.flags.fin = false := by
   intro nm0 hnm0 inc0 hinc0 y m0 hcar
   have hnm_l := (endNext_names H nm0).mp hnm0

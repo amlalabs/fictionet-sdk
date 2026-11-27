@@ -44,7 +44,8 @@ theorem close_reopClean (H : CloseStep mem laws config key s s' cs l now at_ row
     (hRows : RowsInv mem laws config key s cs l) :
     ∀ nm0 ∈ names (toHostLog (l ++ [endEv (slotRecordId at_ row) inc.pair x m])),
       ∀ inc0 ∈ closeCs cs (slotRecordId at_ row) init inc x m nm0,
-      ∀ y m0, inc0.carried.getLast? = some (.entry (.received y m0)) →
+      ∀ y m0, (inc0.start = .reopened ∧
+        inc0.carried.getLast? = some (.entry (.received y m0))) →
         y.d.queued = [] ∧ y.seg.header.flags.fin = false := by
   intro nm0 hnm0 inc0 hinc0 y m0 hcar
   have hnm_l := (close_names H nm0).mp hnm0

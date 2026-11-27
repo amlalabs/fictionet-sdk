@@ -428,7 +428,8 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
     rw [hrec_id', hcs'_nm]; simp
   -- 4. `RowsInv`.
   have hreop_clean' : ∀ nm0 ∈ names (toHostLog (l ++ es)), ∀ inc0 ∈ cs' nm0,
-      ∀ y m0, inc0.carried.getLast? = some (.entry (.received y m0)) →
+      ∀ y m0, (inc0.start = .reopened ∧
+        inc0.carried.getLast? = some (.entry (.received y m0))) →
         y.d.queued = [] ∧ y.seg.header.flags.fin = false := by
     intro nm0 hnm0 inc0 hinc0 y m0 hcar
     have hnm_l := (hnames_eq nm0).mp hnm0

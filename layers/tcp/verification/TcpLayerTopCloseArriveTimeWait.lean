@@ -1192,7 +1192,8 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
         · exact ⟨j, r', hsl0, hid', hin⟩
   -- `RowsInv`
   have hreop_no_data' : ∀ nm ∈ names (toHostLog l'), ∀ inc0 ∈ cs' nm,
-      ∀ y0 m0, inc0.carried.getLast? = some (.entry (.received y0 m0)) → y0.d.queued = [] ∧ y0.seg.header.flags.fin = false := by
+      ∀ y0 m0, (inc0.start = .reopened ∧
+        inc0.carried.getLast? = some (.entry (.received y0 m0))) → y0.d.queued = [] ∧ y0.seg.header.flags.fin = false := by
     intro nm hnm inc0 hinc0 y0 m0 hcar
     by_cases hnn : nm = nmId
     · subst hnn; rw [hcs'_nm, List.mem_append, List.mem_singleton] at hinc0
@@ -2002,7 +2003,8 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
       (fun h0 => by rw [hrst.state] at h0; cases h0)⟩
   -- `RowsInv`
   have hreop_no_data' : ∀ nm ∈ names (toHostLog l'), ∀ inc0 ∈ cs' nm,
-      ∀ y0 m0, inc0.carried.getLast? = some (.entry (.received y0 m0)) → y0.d.queued = [] ∧ y0.seg.header.flags.fin = false := by
+      ∀ y0 m0, (inc0.start = .reopened ∧
+        inc0.carried.getLast? = some (.entry (.received y0 m0))) → y0.d.queued = [] ∧ y0.seg.header.flags.fin = false := by
     intro nm hnm inc0 hinc0 y0 m0 hcar
     by_cases hnn : nm = nmId
     · subst hnn; rw [hcs'_nm, List.mem_append, List.mem_singleton] at hinc0

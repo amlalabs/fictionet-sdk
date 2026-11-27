@@ -1394,7 +1394,8 @@ private theorem call_close_sync
       rw [hcs'_ne _ hnid] at hlast'
       exact Or.inr ⟨hji, hsl0, hst', hlast', rmi_other_slot_back hnid hhost_eq hrmi'⟩
   have hreop' : ∀ n ∈ names (toHostLog (l ++ es)), ∀ c ∈ cs' n,
-      ∀ y m, c.carried.getLast? = some (.entry (.received y m)) →
+      ∀ y m, (c.start = .reopened ∧
+        c.carried.getLast? = some (.entry (.received y m))) →
         y.d.queued = [] ∧ y.seg.header.flags.fin = false := by
     intro n hn c hc' y m hcar
     have hn0 : n ∈ names (toHostLog l) := by
@@ -2502,7 +2503,8 @@ theorem call_close
               rw [hcs'_ne _ hnid] at hlast'
               exact ⟨hji, hsl0, hst', hlast', rmi_other_slot_back hnid hhost_eq hrmi'⟩
           have hreop' : ∀ n ∈ names (toHostLog (l ++ es)), ∀ c ∈ cs' n,
-              ∀ y m, c.carried.getLast? = some (.entry (.received y m)) →
+              ∀ y m, (c.start = .reopened ∧
+                c.carried.getLast? = some (.entry (.received y m))) →
                 y.d.queued = [] ∧ y.seg.header.flags.fin = false := by
             intro n hn c hc' y m hcar
             have hn0 : n ∈ names (toHostLog l) := by
@@ -3040,7 +3042,8 @@ theorem call_close
               rw [hcs'_ne _ hnid] at hlast'
               exact ⟨hji, hsl0, hst', hlast', rmi_other_slot_back hnid hhost_eq hrmi'⟩
           have hreop' : ∀ n ∈ names (toHostLog (l ++ es)), ∀ c ∈ cs' n,
-              ∀ y m, c.carried.getLast? = some (.entry (.received y m)) →
+              ∀ y m, (c.start = .reopened ∧
+                c.carried.getLast? = some (.entry (.received y m))) →
                 y.d.queued = [] ∧ y.seg.header.flags.fin = false := by
             intro n hn c hc' y m hcar
             have hn0 : n ∈ names (toHostLog l) := by

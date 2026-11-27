@@ -688,7 +688,8 @@ private theorem call_abort_tw_expired
       rw [hcs'_ne _ hnid] at hlast'
       exact ⟨hji, hsl0, hst', hlast', rmi_other_slot_back hnid hhost_eq hrmi'⟩
   have hreop' : ∀ n ∈ names (toHostLog (l ++ es)), ∀ c ∈ cs' n,
-      ∀ y m, c.carried.getLast? = some (.entry (.received y m)) →
+      ∀ y m, (c.start = .reopened ∧
+        c.carried.getLast? = some (.entry (.received y m))) →
         y.d.queued = [] ∧ y.seg.header.flags.fin = false := by
     intro n hn c hc' y m hcar
     have hn0 : n ∈ names (toHostLog l) := by
@@ -1446,7 +1447,8 @@ private theorem call_abort_no_sends
         exact hrows.all_syns_ws nmId hm.in_names inc hinc_mem hnc
     · rw [hcs'_ne n hnn] at hc'; exact hrows.all_syns_ws n hn0 c hc' hnc
   have hreop' : ∀ n ∈ names (toHostLog (l ++ es)), ∀ c ∈ cs' n,
-      ∀ y m, c.carried.getLast? = some (.entry (.received y m)) →
+      ∀ y m, (c.start = .reopened ∧
+        c.carried.getLast? = some (.entry (.received y m))) →
         y.d.queued = [] ∧ y.seg.header.flags.fin = false := by
     intro n hn c hc' y m hcar
     have hn0 : n ∈ names (toHostLog l) := by
@@ -2489,7 +2491,8 @@ theorem call_abort
           rw [hcs'_ne _ hnid] at hlast'
           exact ⟨hji, hsl0, hst', hlast', rmi_other_slot_back hnid hhost_eq hrmi'⟩
       have hreop' : ∀ n ∈ names (toHostLog (l ++ es)), ∀ c ∈ cs' n,
-          ∀ y m, c.carried.getLast? = some (.entry (.received y m)) →
+          ∀ y m, (c.start = .reopened ∧
+            c.carried.getLast? = some (.entry (.received y m))) →
             y.d.queued = [] ∧ y.seg.header.flags.fin = false := by
         intro n hn c hc' y m hcar
         have hn0 : n ∈ names (toHostLog l) := by

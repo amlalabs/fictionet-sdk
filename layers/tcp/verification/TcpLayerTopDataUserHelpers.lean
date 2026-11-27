@@ -1768,7 +1768,8 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
           awaitsAt_snoc_nonOpen (slotRecordId i r0) (tcpNameId nm) (toHostLog l)
             ⟨none, none, .entry e⟩ hno] using hm.syn_recv_listen_carried hst hop htw }
   have hreop_clean' : ∀ nm' ∈ names (toHostLog (l ++ [ev])), ∀ inc ∈ cs' nm',
-      ∀ y m, inc.carried.getLast? = some (.entry (.received y m)) →
+      ∀ y m, (inc.start = .reopened ∧
+        inc.carried.getLast? = some (.entry (.received y m))) →
         y.d.queued = [] ∧ y.seg.header.flags.fin = false := by
     intro nm' hnm' inc hinc y m hcar
     have hnm_l := (hnames_eq nm').mp hnm'

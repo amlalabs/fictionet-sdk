@@ -2635,7 +2635,8 @@ theorem arrive_transport_listen_syn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
       simp only [cs', hnm_ne, hnm_l, ↓reduceIte] at hgl
       exact Or.inr ⟨hja, hs_old, hne, hgl, hrm_other_back _ _ _ hnm_ne hm⟩
   have reopenNoSynData : ∀ n ∈ names (toHostLog (l ++ [.host he])), ∀ c ∈ cs' n,
-      ∀ y m, c.carried.getLast? = some (.entry (.received y m)) →
+      ∀ y m, (c.start = .reopened ∧
+        c.carried.getLast? = some (.entry (.received y m))) →
         y.d.queued = [] ∧ y.seg.header.flags.fin = false := by
     intro n hn c0 hc0 y m hcar
     have hn_l := (hnames' n).mp hn

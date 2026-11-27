@@ -29,7 +29,8 @@ namespace TcpLayerTopTimersTickFrameRe
 /-- The facts `RowsInv` asks of every log of a record (`reopen_no_syn_data`,
 `listen_start_clean`, `all_syns_ws`). -/
 def IncFacts (inc : Inc Msg) : Prop :=
-  (∀ y m, inc.carried.getLast? = some (.entry (.received y m)) →
+  (∀ y m, (inc.start = .reopened ∧
+    inc.carried.getLast? = some (.entry (.received y m))) →
     y.d.queued = [] ∧ y.seg.header.flags.fin = false) ∧
   (TcpProtoSpec.nextStart inc.toConn = .listen →
     TcpProtoSpec.proj (TcpProtoSpec.entries

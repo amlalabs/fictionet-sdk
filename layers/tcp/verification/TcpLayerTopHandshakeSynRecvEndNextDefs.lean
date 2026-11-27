@@ -167,7 +167,8 @@ structure EndNextStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   follows : Follows (init.getLast?.map Inc.toConn) (endInc inc x m).toConn d.toConn
   d_ok : d.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
   reopens : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [endInc inc x m, d])
-  d_clean : ∀ y m0, d.carried = [.entry (.received y m0)] →
+  d_clean : ∀ y m0, (d.start = .reopened ∧
+    d.carried.getLast? = some (.entry (.received y m0))) →
     y.d.queued = [] ∧ y.seg.header.flags.fin = false
   d_syns_ws : TcpProtoSpec.crossingSyns d.proto = false →
     (∀ s1 ∈ TcpProtoSpec.ourSyns d.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns d.proto,
