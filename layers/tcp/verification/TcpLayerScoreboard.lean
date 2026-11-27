@@ -706,6 +706,53 @@ theorem lost_edge_rfc (rows : Slice assemble.Run) (len : Usize) (mss e : U64)
   intro s hs
   exact lost_iff hap hs (lost_edge_scan rows len mss e h)
 
+private def sackedOctetsAbove (b : Board) (s : Nat) : List Nat :=
+  b.flatMap fun r => List.range' (max r.1 (s + 1)) (r.2 - max r.1 (s + 1))
+
+private theorem mem_sackedOctetsAbove {b : Board} {s x : Nat} :
+    x ∈ sackedOctetsAbove b s ↔ s < x ∧ sacked b x = true := by
+  unfold sackedOctetsAbove sacked
+  simp only [List.mem_flatMap, List.mem_range'_1, List.any_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+  constructor
+  · rintro ⟨r, hr, lower, upper⟩
+    have hleft := Nat.le_max_left r.1 (s + 1)
+    have hright := Nat.le_max_right r.1 (s + 1)
+    exact ⟨by omega, r, hr, by omega, by omega⟩
+  · rintro ⟨above, r, hr, lower, upper⟩
+    have bound : max r.1 (s + 1) ≤ x := max_le lower (by omega)
+    exact ⟨r, hr, bound, by omega⟩
+
+private theorem sackedOctetsAbove_nodup {b : Board} (s : Nat)
+    (pairwise : b.Pairwise fun r q => r.2 < q.1) :
+    (sackedOctetsAbove b s).Nodup := by
+  induction b with
+  | nil => simp [sackedOctetsAbove]
+  | cons r rest ih =>
+    have separated := List.pairwise_cons.mp pairwise
+    rw [sackedOctetsAbove, List.flatMap_cons, List.nodup_append]
+    refine ⟨List.nodup_range', ih separated.2, ?_⟩
+    intro x hx y hy eq
+    subst y
+    obtain ⟨q, hq, hy⟩ := List.mem_flatMap.mp hy
+    have gap := separated.1 q hq
+    have left := List.mem_range'_1.mp hx
+    have right := List.mem_range'_1.mp hy
+    have lo := Nat.le_max_left q.1 (s + 1)
+    omega
+
+/-- Retaining fewer acknowledged octets cannot increase the octet count
+above the checked position. The history may merge the retained ranges. -/
+theorem octetsAbove_mono_of_sacked {retained history : Board} (s : Nat)
+    (hap : Apart retained)
+    (covered : ∀ x, s < x → sacked retained x = true → sacked history x = true) :
+    octetsAbove retained s ≤ octetsAbove history s := by
+  have included : sackedOctetsAbove retained s ⊆ sackedOctetsAbove history s := by
+    intro x inside
+    obtain ⟨hs, hx⟩ := mem_sackedOctetsAbove.mp inside
+    exact mem_sackedOctetsAbove.mpr ⟨hs, covered x hs hx⟩
+  have bound := (sackedOctetsAbove_nodup s ((apart_iff retained).1 hap).2).length_le_of_subset included
+  simpa only [sackedOctetsAbove, List.length_flatMap, List.length_range', octetsAbove] using bound
+
 /-! ## `SetPipe` -/
 
 /-- What the octets `a ≤ s < c`, none SACKed, add to pipe: those at or
