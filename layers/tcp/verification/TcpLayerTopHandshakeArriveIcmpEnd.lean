@@ -4789,10 +4789,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               case agreed => exact (kept (by simp)).elim
                               case congestion => exact (kept (by simp)).elim
                               case now => exact Nat.le_refl _
-                              all_goals
-                                first | rfl | exact ⟨rfl, rfl⟩ | exact ⟨rfl, rfl, rfl⟩
-                                  | exact ⟨rfl, rfl, rfl, rfl⟩
-                                  | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+                              all_goals simp only [TcpLayerTopFrame.Part.Same, eq_self, and_self]
                             have congestionWellFormed : CongestionWf row1.congestion row1.cc.cubic := by
                               obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
                                 _, _, _, _, _, oldCongestion, _⟩ := hf_i
@@ -4915,7 +4912,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             have postRows : RowsInv mem laws config key final csNext
                                 (l ++ reductionCalls reported current) := by
                               rw [logSplit]
-                              exact TcpLayerTopFrameHost.rowsInv_after step pathReads pathRows.1
+                              exact TcpLayerTopFrameHostRows.rowsInv_after step pathReads pathRows.1
                                 batchReads (logSplit ▸ postClock) ?_ changedPairs
                             have postRel : TcpTopRel mem laws config key final
                                 (l ++ reductionCalls reported current)
