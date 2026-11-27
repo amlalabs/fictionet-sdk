@@ -2596,6 +2596,10 @@ private theorem emit_ns_burst_lt {c : _root_.Link.Calls.Config} {s s' : ArrayLin
   have hcache8 : s.nd.cache.val.length = 8 := s.nd.cache.property
   have hn_mem : n ∈ s.nd.cache.val := List.mem_of_getElem? hn
   obtain ⟨hn_nz, hn_want, -⟩ := hready
+  have hlive : n.failed = false := by
+    cases hfailed : n.failed with
+    | false => rfl
+    | true => exact (hn_want (inv.cache_failed n hn_mem hn_nz hfailed).2.1).elim
   have hcf := inv.cache_fields n hn_mem hn_nz
   obtain ⟨hsent_lt3, hreach_ip⟩ := hcf.2.2.2.2.2.2.1 hn_want
   unfold discovery.Link.emit_ns at hemit
@@ -2645,7 +2649,8 @@ private theorem emit_ns_burst_lt {c : _root_.Link.Calls.Config} {s s' : ArrayLin
       have hnz_b : (n.address == 0#u128) = false := beq_false_of_ne hn_nz
       have hn'_a : n'.address = n.address := by dsimp only [n']; rw [heneq]
       have hn'_r : n'.entry.reach = n.entry.reach := by dsimp only [n']; rw [heneq]
-      rw [hn'_a, hnz_b, hn'_r]; simp only [Bool.false_eq_true, ↓reduceIte]
+      have hn'_f : n'.failed = n.failed := by dsimp only [n']; rw [heneq]
+      rw [hn'_a, hnz_b, hn'_r, hn'_f, hlive]; simp only [Bool.false_eq_true, ↓reduceIte]
       rcases hreach_ip with hr | hr <;> rw [hr]
       · cases hwn : n.want_ns with
         | Nothing => exact absurd hwn hn_want
@@ -2663,37 +2668,17 @@ private theorem emit_ns_burst_lt {c : _root_.Link.Calls.Config} {s s' : ArrayLin
     intro x _
     cases x with
     | Arp _ => rfl
-    | Nd out_x =>
-      dsimp only
-      cases out_x.target_link with
-      | Known => rfl
+    | Nd frame =>
+      cases htarget : frame.target_link with
+      | Known => simp only [LinkLayerProgress.resolveWithoutLive, htarget]
       | Resolve =>
-        dsimp only
-        rw [hcache'_val, Bool.not_eq_true', Bool.not_eq_true', Bool.eq_false_iff, Bool.eq_false_iff]
-        apply not_congr
-        simp only [List.any_eq_true, Bool.and_eq_true, bne_iff_ne, beq_iff_eq]
-        constructor
-        · rintro ⟨nb, hnb, h1, h2⟩
-          obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
-          have hj8 : j < s.nd.cache.val.length := by rw [List.length_set] at hj; exact hj
-          by_cases hjp : j = place.val
-          · subst hjp; rw [List.getElem_set_self] at h1 h2
-            have ha' : n'.address = n.address := by dsimp only [n']; rw [heneq]
-            rw [ha'] at h1 h2; exact ⟨n, hn_mem, h1, h2⟩
-          · rw [List.getElem_set_ne (Ne.symm hjp)] at h1 h2
-            exact ⟨s.nd.cache.val[j]'hj8, List.getElem_mem hj8, h1, h2⟩
-        · rintro ⟨nb, hnb, h1, h2⟩
-          obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
-          have hj' : j < (s.nd.cache.val.set place.val n').length := by rw [List.length_set]; exact hj
-          by_cases hjp : j = place.val
-          · subst hjp
-            have hnb_eq : s.nd.cache.val[place.val]'hj = n := hget_c
-            rw [hnb_eq] at h1 h2
-            refine ⟨n', List.mem_iff_getElem.mpr ⟨place.val, hj', by simp⟩, ?_, ?_⟩
-            · dsimp only [n']; rw [heneq]; exact h1
-            · dsimp only [n']; rw [heneq]; exact h2
-          · refine ⟨s.nd.cache.val[j]'hj,
-              List.mem_iff_getElem.mpr ⟨j, hj', by simp [List.getElem_set_ne (Ne.symm hjp)]⟩, h1, h2⟩
+        simp only [LinkLayerProgress.resolveWithoutLive, htarget, hcache'_val]
+        have hsame :
+            LinkLayerProgress.liveCacheMatches frame.destination n' =
+              LinkLayerProgress.liveCacheMatches frame.destination n := by
+          dsimp only [LinkLayerProgress.liveCacheMatches, n']
+          rw [heneq]
+        rw [LinkLayerProgress.cacheAny_set_eq hn hsame]
   have hcore_lt : LinkLayerWakeProgress.coreWakeRank s' < LinkLayerWakeProgress.coreWakeRank s := by
     unfold LinkLayerWakeProgress.coreWakeRank LinkLayerWakeProgress.knownNdCount
     have hf : s'.nd.solicit_at = s.nd.solicit_at ∧ s'.nd.routers = s.nd.routers ∧
