@@ -86,10 +86,12 @@ theorem v4_quoted_time_exceeded_ext {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     hd.symm hw hhl htl httl hsrc hdst h8 hcast_ne haddr hours hbc
   obtain ⟨ou, hou, hm⟩ := ok_of_spec hq
   rw [quote4] at hm
-  have hp : quotedProtocol (original4 ++ List.replicate 100 0 ++ extensionStructure) = some 17 := by
+  have hp0 : quotedProtocol (original4 ++ List.replicate 100 0 ++ extensionStructure) = some 17 := by
     have := timeExceeded4_protocol
     rwa [show timeExceeded4.drop 8 = original4 ++ List.replicate 100 0 ++ extensionStructure by
       decide +kernel] at this
+  have hp : deliveredQuotedProtocol4 (original4 ++ List.replicate 100 0 ++ extensionStructure) = some 17 := by
+    unfold deliveredQuotedProtocol4; rw [hp0]; simp [Option.filter, quotedTransportEligible]
   cases ou with
   | none =>
     have := hm 17 hp
@@ -141,10 +143,12 @@ theorem v6_quoted_time_exceeded_ext (h : fictionet_proto_ip.ipv6.Packet) (at_ : 
     rcases hm with ⟨hnone, -⟩ | ⟨pr, up, -, -, hc, -, hbad⟩
     · rw [hip] at hnone; cases hnone
     · rw [hcu, Option.some.injEq, Prod.mk.injEq] at hc
-      obtain ⟨rfl, -⟩ := hc
-      omega
+      obtain ⟨rfl, rfl⟩ := hc
+      rcases hbad with unsupported | short
+      · omega
+      · simp [quotedTransportEligible] at short
   | some u =>
-    obtain ⟨pr, up, -, -, hc, -, -, -, -, hread⟩ := hm
+    obtain ⟨pr, up, -, -, hc, -, -, -, -, -, hread⟩ := hm
     rw [hcu, Option.some.injEq, Prod.mk.injEq] at hc
     obtain ⟨rfl, rfl⟩ := hc
     refine ⟨u, _, hou, hread, ?_, ?_, ?_⟩ <;> simp only [error6] <;> decide +kernel
