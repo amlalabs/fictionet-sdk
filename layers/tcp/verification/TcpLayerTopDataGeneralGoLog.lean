@@ -80,11 +80,11 @@ theorem go_log {Bf Rn : Type}
     (hes : ∀ e ∈ es, BurstEntry e)
     (hft : HasFourTuple row.state) (hft' : HasFourTuple row'.state)
     (hss' : row'.state ≠ .SynSent) (hsr' : row'.state ≠ .SynReceived)
-    (hnagle : row'.nagle = row.nagle) (halg : row'.cc.algorithm = row.cc.algorithm)
-    (hr2 : row'.retrans.r2_ms = row.retrans.r2_ms)
+    (hnagle : row'.nagle = row.nagle) (halg : row'.settings.algorithm = row.settings.algorithm)
+    (hr2 : row'.settings.r2_ms = row.settings.r2_ms)
     (hut : row'.user_timeout_ms = row.user_timeout_ms)
     (hka : row'.keep_alive_ms = row.keep_alive_ms)
-    (hrep : row'.reports.enabled = row.reports.enabled)
+    (hrep : row'.settings.reports = row.settings.reports)
     (htos : row'.tos = row.tos) (hhop : row'.hop_limit = row.hop_limit)
     (hopened : row'.opened = row.opened)
     (hrmss : row'.agreed.receive_mss = row.agreed.receive_mss)
@@ -93,16 +93,16 @@ theorem go_log {Bf Rn : Type}
     (nagleOn tcpEndpointConfig (entries inc'.log) =
         (match row'.nagle with | .On => true | .Off => false) ∧
       cubicOn (entries inc'.log) =
-        (match row'.cc.algorithm with | .Cubic => true | .Reno => false) ∧
+        (match row'.settings.algorithm with | .Cubic => true | .Reno => false) ∧
       r2AboveR1 tcpEndpointConfig.r1 (r2Now tcpEndpointConfig (entries inc'.log)) =
-        (if row'.retrans.r2_ms = seq.FAR then none else some (.timeoutsAndElapsed 3 row'.retrans.r2_ms.val)) ∧
+        (if row'.settings.r2_ms = seq.FAR then none else some (.timeoutsAndElapsed 4 row'.settings.r2_ms.val)) ∧
       userTimeoutNow (entries inc'.log) =
         (if row'.user_timeout_ms = seq.FAR then none else some row'.user_timeout_ms.val) ∧
       (keepAliveNow tcpEndpointConfig (entries inc'.log)).1 = (row'.keep_alive_ms != seq.FAR) ∧
       (row'.keep_alive_ms ≠ seq.FAR →
         (keepAliveNow tcpEndpointConfig (entries inc'.log)).2 = row'.keep_alive_ms.val) ∧
       reportsOn tcpEndpointConfig (entries inc'.log) =
-        (match row'.reports.enabled with | .On => true | .Off => false) ∧
+        (match row'.settings.reports with | .On => true | .Off => false) ∧
       diffservNow tcpEndpointConfig (entries inc'.log) = row'.tos.val / 4 ∧
       ttlNow tcpEndpointConfig (entries inc'.log) =
         (match row'.hop_limit with | none => tcpEndpointConfig.ttl | some v => v.val) ∧
@@ -119,18 +119,27 @@ theorem go_log {Bf Rn : Type}
   have hlc : ∀ {α : Type} (f : UserCall → Option α),
       lastCall (entries inc'.log) f = lastCall (entries inc.log) f := by
     intro α f; rw [hent]; exact lastCall_append_burst _ es hes f
+  have hsettings (defaults : Settings) :
+      defaults.read (entries inc'.log) = defaults.read (entries inc.log) := by
+    rw [hent, Settings.read_append]
+    apply Settings.read_of_noSettings
+    intro e he
+    rcases hes e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ |
+      ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
+  have hconfig : settingsNow tcpEndpointConfig (entries inc'.log) =
+      settingsNow tcpEndpointConfig (entries inc.log) := hsettings _
   obtain ⟨hcl, hab, -⟩ := any_call_append_burst (entries inc.log) es hes
   obtain ⟨s1, s2, s3, s4, s5, s6, s7, s8, s9, s10⟩ := hm.settings_sync
   refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · unfold nagleOn; rw [hlc, hnagle]; exact s1
-  · unfold cubicOn; rw [hlc, halg]; exact s2
-  · unfold r2Now; rw [hlc, hr2]; exact s3
-  · unfold userTimeoutNow; rw [hlc, hut]; exact s4
-  · unfold keepAliveNow; rw [hlc, hka]; exact s5
-  · unfold keepAliveNow; rw [hlc, hka]; exact s6
-  · unfold reportsOn; rw [hlc, hrep]; exact s7
-  · unfold diffservNow; rw [hlc, htos]; exact s8
-  · unfold ttlNow; rw [hlc, hhop]; exact s9
+  · unfold nagleOn; rw [hconfig, hnagle]; exact s1
+  · unfold cubicOn; rw [hsettings, halg]; exact s2
+  · unfold r2Now; rw [hconfig, hr2]; exact s3
+  · unfold userTimeoutNow; rw [hsettings, hut]; exact s4
+  · unfold keepAliveNow; rw [hconfig, hka]; exact s5
+  · unfold keepAliveNow; rw [hconfig, hka]; exact s6
+  · unfold reportsOn; rw [hconfig, hrep]; exact s7
+  · unfold diffservNow; rw [hconfig, htos]; exact s8
+  · unfold ttlNow; rw [hconfig, hhop]; exact s9
   · unfold openedPassively; rw [hlc, hopened]; exact s10
   · rw [hent, hab]; exact hm.no_abort_call
   · rw [hent, hcl, hfin]; exact hm.fin_called_iff hft
@@ -138,5 +147,7 @@ theorem go_log {Bf Rn : Type}
   · intro h; rw [h] at hft'; exact hft'
   · exact fun h => hss' h
   · exact fun h => hsr' h
+
+#print axioms go_log
 
 end TcpLayerTopDataGeneralGoLog
