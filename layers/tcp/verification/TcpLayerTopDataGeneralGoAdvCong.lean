@@ -1690,13 +1690,13 @@ theorem adv_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       inc.agreed := rfl
   have hproj : proj tr = inc.proto := rfl
   rw [hent, hproto, hagrI, hagr, hst, hecnK]
-  obtain ⟨o1, o2, o3, o4, o5, o6, -, -, o9⟩ := hm.ecn_sync hft
+  obtain ⟨o1, o2, o3, o4, o5, o6, -, -, o9, -⟩ := hm.ecn_sync hft
   have hntw : c.state ≠ .TimeWait := by rw [hest]; intro h; cases h
   have hece0 : eceOn inc.proto = false := by
     cases h : eceOn inc.proto
     · rfl
     · rw [o4.mp h] at hoff; cases hoff
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [TcpLayerTopCloseArriveOpenFinRfc.ectEver_snoc_received]; exact o1
   · rw [TcpLayerTopDataGeneralGoSameAckFields.ecnMayMark_snoc_nonsyn _ _ hsynx]; exact o2
   · rw [TcpLayerTopDataGeneralGoSameAckFields.ecnRequired_snoc_nonsyn _ _ hsynx]; exact o3
@@ -1739,6 +1739,12 @@ theorem adv_ecn_sync_open {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         obtain ⟨j, rfl⟩ : ∃ j, i = tr.length + 1 + j := ⟨i - tr.length - 1, by omega⟩
         rw [TcpLayerTopDataGeneralGoSameAckCong.get_after_arrival] at hi
         rcases hq3 _ (List.mem_of_getElem? hi) with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+  · intro hg
+    exfalso; apply hru
+    rw [hmax] at hg
+    rcases hg with h | h
+    · left; omega
+    · right; exact h
 
 #print axioms adv_ecn_sync_open
 

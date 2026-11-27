@@ -264,6 +264,12 @@ private theorem dataUser_preserves_extra {Message : Type} (cfg : EndpointConfig)
   · unfold keepAliveNow; rw [settingsNow_snoc_dataUser cfg tr he]
   · unfold reducedThisWindow; rw [hlro, proj_snoc_dataUser tr he, sentNew_snoc_dataUser a tr he]
 
+theorem lastReductionOffset_snoc_dataUser {Message : Type} (a : Agreed)
+    (tr : List (Entry Message)) {e : Entry Message} (he : IsDataUserEntry e) :
+    lastReductionOffset a (tr ++ [e]) = lastReductionOffset a tr := by
+  unfold lastReductionOffset; rw [TcpLayerUser.prefixes_snoc, List.foldl_append]
+  rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> rfl
+
 theorem listenCarried_snoc_nonSetting {Message : Type} {a : Agreed}
     {l : List (Ev Message)} {e : Entry Message}
     (hph_snoc : phase a (proj (entries (l ++ [Ev.entry e]))) ≠ .start)
@@ -469,7 +475,16 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
             match e' with | .timerExpired _ => False | _ => True) →
           row'.ecn.timer_hold = true ∧
           (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto last'.agreed tr' i ≤
-            (row'.timers.retransmit.val : Rat))) ∧
+            (row'.timers.retransmit.val : Rat)) ∧
+      ((row'.send.una.val < row'.ecn.reduced_until.val ∨
+          row'.send.max.val ≤ row'.ecn.reduced_until.val) →
+        ∃ off, lastReductionOffset last'.agreed tr' = some off ∧
+          (row'.send.una.val < row'.ecn.reduced_until.val →
+            sentNew last'.agreed tr' ≤ off ∨
+            ackedStreamOffset last'.agreed last'.proto +
+              (row'.ecn.reduced_until.val - row'.send.una.val) ≤ off) ∧
+          (row'.send.max.val ≤ row'.ecn.reduced_until.val →
+            sentNew last'.agreed tr' ≤ off))) ∧
     (HasFourTuple row'.state →
       (row'.karn.active = true →
         row'.send.una.val < row'.karn.seq.val ∧ row'.karn.seq.val ≤ row'.send.max.val ∧
@@ -676,9 +691,11 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
       exact c13 i s n hlti' hi hss y hy1 hy2 hocc
   · intro hft
     have hft0 : HasFourTuple row.state := hst ▸ hft
-    obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := hm.ecn_sync hft0
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10⟩ := hm.ecn_sync hft0
     rw [hproto', htr', show last'.agreed = last.agreed from rfl, hst, hag, hecn, huna, hmax, htim]
-    refine ⟨e1, e2, e3, e4, e5, e6, fun hlt => by rw [hex.2.2.2.2.2.2.2.2]; exact e7 hlt, e8, ?_⟩
+    refine ⟨e1, e2, e3, e4, e5, e6, fun hlt => by rw [hex.2.2.2.2.2.2.2.2]; exact e7 hlt, e8, ?_,
+      TcpLayerTopInv.reductionWindow_keep e10 (lastReductionOffset_snoc_dataUser _ tr he)
+        (sentNew_snoc_dataUser _ tr he) rfl rfl rfl rfl⟩
     intro hntw i x m hi hpr hece hmay hred c hc hcw hnote
     have hlti : i < tr.length := by
       by_contra hge
