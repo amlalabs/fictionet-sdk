@@ -119,8 +119,8 @@ theorem sel_class {s : responder.Server M Z R B O S X} (hg : StoreGood MI config
 /-- The wildcard copies are of the zone's class. -/
 theorem wild_class {s s1 : responder.Server M Z R B O S X} (hg : StoreGood MI config s) {k : Nat}
     (hk : Keeps MI k s s1) (z : Usize) (hzl : z.val < (zoneRows MI s).length)
-    (hzc : (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).2.1 = qn.qclass) {qtype : U16} {src m : Dns.Name}
-    {A an : List Dns.RR} (hA : OfClass qn A) (hw : DnsResponderLookupNegative.WildAn MI s1 z qtype src m A an) :
+    (hzc : (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).2.1 = qn.qclass) {qtype : U16} {cname : Bool} {src m : Dns.Name}
+    {A an : List Dns.RR} (hA : OfClass qn A) (hw : DnsResponderLookupNegative.WildAn MI s1 z qtype cname src m A an) :
     OfClass qn an := by
   obtain ⟨N, rfl, hN⟩ := hw
   refine ofClass_append hA fun x hx => ?_
@@ -227,13 +227,13 @@ theorem cdone_absent (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR
     ask habs
   have hnx : DnsResponderLookupAbsent.NxOut MI config held A (first || rp.aa) (.Ok .Done) s' rp' →
       COut MI qn s' rp' := fun hn => cOut_of MI (hn.1 rfl).1 hR.cl
-  have hwild : ∀ src, DnsResponderLookupAbsent.WildOut MI config held z rp.qtype src m A (first || rp.aa)
+  have hwild : ∀ src cn, DnsResponderLookupAbsent.WildOut MI config held z rp.qtype cn src m A (first || rp.aa)
       (.Ok .Done) s' rp' → COut MI qn s' rp' := by
-    intro src hw
+    intro src cn hw
     obtain ⟨L, hB, -, -, -, hwa, -⟩ := hw.1 rfl
     exact ⟨L, hB, wild_class MI hg hmv.keeps z hzl hzc hR.cl hwa⟩
   rcases hout with ⟨k, -, -, -, -, hw, hn⟩ | ⟨-, hn⟩
-  · exact (Classical.em _).elim (fun ho' => hwild _ (hw ho')) (fun ho' => hnx (hn ho'))
+  · exact (Classical.em _).elim (fun ho' => (hw ho').elim fun cn h => hwild _ cn h.2) (fun ho' => hnx (hn ho'))
   · exact hnx hn
 
 theorem cwalk_done (hlaw : DnsResponderArena.MemoryLawful MI) (q : Dns.Message) (hq : q.question = [qn])
@@ -278,7 +278,7 @@ theorem cnext_node (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR} 
     ∃ A1 t, CInv MI config held qn A1 t s1 rp1 a l := by
   obtain ⟨hnext, -⟩ := DnsResponderLookupExact.node_ainv MI hlaw (hR.head first) z at_ len hzlen m hR.named.1
     hR.named.2.2 hnode
-  obtain ⟨-, -, hsh, c, hc, y, hyr, hcz, hck, -, hI1, t, -, htv, hl, hsn⟩ := hnext a l rfl
+  obtain ⟨-, -, -, hsh, c, hc, y, hyr, hcz, hck, -, hI1, t, -, htv, hl, hsn⟩ := hnext a l rfl
   exact ⟨A ++ [y], t, hI1, ⟨htv, hl, hsn⟩, by rw [hsh.1]; exact hR.rcode, by rw [hqt]; exact hR.qtype,
     by rw [hqc]; exact hR.qclass, ofClass_append hR.cl (ofClass_single (rec_class MI hR.ainv.good z hzl hzc hc hcz hyr))⟩
 
@@ -329,9 +329,9 @@ theorem cnext_absent (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR
     (DnsResponderLookupChain.name_in MI hlaw hR.named hLs) habs).1
   have hout := DnsResponderLookupAbsent.absent_spec MI hlaw (hR.head first) hR.rcode z hzlen at_ len m hR.named
     ask habs
-  have hwild : ∀ src, DnsResponderLookupAbsent.WildOut MI config held z rp.qtype src m A (first || rp.aa)
+  have hwild : ∀ src cn, DnsResponderLookupAbsent.WildOut MI config held z rp.qtype cn src m A (first || rp.aa)
       (.Ok (.Next a l)) s1 rp1 → ∃ A1 t, CInv MI config held qn A1 t s1 rp1 a l := by
-    intro src hw
+    intro src cn hw
     obtain ⟨t, L, hni, hinv, hB, hrc1, -, hwa, -⟩ := hw.2 a l rfl
     have hI1 : DnsResponderLookupNegative.AInv MI config held .Answer L.an s1 rp1 := by
       obtain ⟨hg', hd', L0, hB0, hf0, ho0⟩ := hinv
@@ -339,7 +339,7 @@ theorem cnext_absent (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR
     exact ⟨L.an, t, hI1, hni, hrc1, by rw [hqt]; exact hR.qtype, by rw [hqc]; exact hR.qclass,
       wild_class MI hg hmv.keeps z hzl hzc hR.cl hwa⟩
   rcases hout with ⟨k, -, -, -, -, hw, hn⟩ | ⟨-, hn⟩
-  · exact (Classical.em _).elim (fun ho' => hwild _ (hw ho')) (fun ho' => absurd rfl ((hn ho').2 a l))
+  · exact (Classical.em _).elim (fun ho' => (hw ho').elim fun cn h => hwild _ cn h.2) (fun ho' => absurd rfl ((hn ho').2 a l))
   · exact absurd rfl (hn.2 a l)
 
 theorem cwalk_next (hlaw : DnsResponderArena.MemoryLawful MI) (q : Dns.Message) (hq : q.question = [qn])
@@ -497,7 +497,7 @@ theorem aa_first (hlaw : DnsResponderArena.MemoryLawful MI) (q : Dns.Message) (h
       obtain ⟨hzl, hzlen, -, -, -⟩ := hcut hst hzone hz ho hb hqd
       obtain ⟨rest, hx⟩ := drop_of_at (hm.2.2 _ hst)
       obtain ⟨hnext, -⟩ := DnsResponderLookupExact.node_ainv MI hlaw (hI1 (true || rp.aa)) z at_ len hzlen qn.qname hm.1 hm.2.2 hn
-      obtain ⟨-, -, -, c, hc, y, hyr, hcz, hck, hym, -⟩ := hnext _ _ rfl
+      obtain ⟨-, -, -, -, c, hc, y, hyr, hcz, hck, hym, -⟩ := hnext _ _ rfl
       have hyM : y ∈ (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).2.2 :=
         (DnsResponderLookupChain.mem_rows MI).mpr ⟨c, hc, by rw [hcz], hyr⟩
       have hf := DnsResponderLookupNegative.zone_rr_facts MI hg z.val hzl
