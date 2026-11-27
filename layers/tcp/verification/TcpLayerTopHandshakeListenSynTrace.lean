@@ -1838,7 +1838,8 @@ private theorem agree_full_spec {B E : Type}
     c'.agreed.receive_mss.val = netMaxMss c.ends.network ∧
     c'.agreed.ecn = c.agreed.ecn ∧
     c'.agreed.receive_shift =
-      conn.Scaling.casesOn (motive := fun _ => U8) c'.agreed.scaling 0#u8 receive_shift := by
+      conn.Scaling.casesOn (motive := fun _ => U8) c'.agreed.scaling 0#u8 receive_shift ∧
+    c'.settings = c.settings ∧ c'.recv_buffer = c.recv_buffer := by
   unfold arrive.Conn.agree at h
   obtain ⟨ours, receiveMss, h⟩ := bind_ok_inv h
   have oursVal : ours.val = netMaxMss c.ends.network := by
@@ -1941,7 +1942,7 @@ private theorem agree_full_spec {B E : Type}
   obtain rfl := ok_inj h
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, stampsFacts.1, stampsFacts.2.1, hrs_le.1, ?_,
-    rawMss, stampsFacts.2.2.2.1, rfl, rfl, rfl, hrs_le.2.1, oursVal, rfl, hrs_le.2.2⟩
+    rawMss, stampsFacts.2.2.2.1, rfl, rfl, rfl, hrs_le.2.1, oursVal, rfl, hrs_le.2.2, rfl, rfl⟩
   refine ⟨by rw [hcg1_eq.1, hcg_mss]; omega, by rw [hcg1_eq.2, hcg_rec, hiss],
     by rw [hcg1_eq.2, hcg_rec, hiss]; simp [seq.CYCLE, seq.LIMIT]⟩
 
@@ -1949,30 +1950,30 @@ private theorem offer_window_le_room {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) (edge' : U64)
-    (hbuf0 : c.recv.buffer.len = 0#usize)
+    (hbuf0 : c.recv_buffer.len = 0#usize)
     (hed0 : c.recv.edge = c.recv.next)
     (hsh : c.agreed.receive_shift.val ≤ 14)
     (hnxt_lt : c.recv.next.val < seq.LIMIT.val - 2 ^ 31)
-    (hoff : arrive.Conn.offer_window bR bM eR eM c = ok { c with recv := { c.recv with edge := edge' } }) :
-    edge'.val - c.recv.next.val ≤ (lw.view c.recv.buffer.storage).length := by
+    (hoff : arrive.Conn.offer_window bR bM eR eM c = ok { c with incarnation.recv := { c.recv with edge := edge' } }) :
+    edge'.val - c.recv.next.val ≤ (lw.view c.recv_buffer.storage).length := by
   unfold arrive.Conn.offer_window at hoff
   obtain ⟨w, hw, hoff⟩ := bind_ok_inv hoff
-  have hw_le : w.val ≤ (lw.view c.recv.buffer.storage).length := by
+  have hw_le : w.val ≤ (lw.view c.recv_buffer.storage).length := by
     unfold conn.Conn.window_offered at hw
     have hkept : conn.Conn.receive_window bR bM eR eM c = ok 0#u64 := by
       unfold conn.Conn.receive_window seq.sub0
       rw [hed0]; congr 1; apply UScalar.eq_of_val_eq
       rw [TcpLayerScoreboard.sat_val]; simp
-    have hroom : conn.Conn.room bR bM eR eM c = ok (UScalar.cast .U64 (Slice.len (lw.view c.recv.buffer.storage))) := by
+    have hroom : conn.Conn.room bR bM eR eM c = ok (UScalar.cast .U64 (Slice.len (lw.view c.recv_buffer.storage))) := by
       unfold conn.Conn.room ring.Ring.room
       rw [lw.as_ref, bind_ok, hbuf0]
-      obtain ⟨d, hd, hdv⟩ := ok_of_spec (UScalar.sub_spec (x := Slice.len (lw.view c.recv.buffer.storage)) (y := 0#usize) (by scalar_tac))
-      have hd_eq : d = Slice.len (lw.view c.recv.buffer.storage) := UScalar.eq_of_val_eq (by simpa using hdv.1)
+      obtain ⟨d, hd, hdv⟩ := ok_of_spec (UScalar.sub_spec (x := Slice.len (lw.view c.recv_buffer.storage)) (y := 0#usize) (by scalar_tac))
+      have hd_eq : d = Slice.len (lw.view c.recv_buffer.storage) := UScalar.eq_of_val_eq (by simpa using hdv.1)
       rw [hd, hd_eq, bind_ok]
-    have hroom_v : (UScalar.cast .U64 (Slice.len (lw.view c.recv.buffer.storage))).val = (lw.view c.recv.buffer.storage).length := by
+    have hroom_v : (UScalar.cast .U64 (Slice.len (lw.view c.recv_buffer.storage))).val = (lw.view c.recv_buffer.storage).length := by
       rw [UScalar.cast_val_eq, Slice.len_val]
       apply Nat.mod_eq_of_lt
-      have hb := (Slice.len (lw.view c.recv.buffer.storage)).hBounds
+      have hb := (Slice.len (lw.view c.recv_buffer.storage)).hBounds
       rw [Slice.len_val] at hb
       rcases System.Platform.numBits_eq with h | h <;> (simp [UScalarTy.numBits, h] at hb ⊢; omega)
     rw [hkept, bind_ok, hroom, bind_ok] at hw
@@ -2073,15 +2074,15 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     c'.opened = c.opened ∧
     c'.reopen = c.reopen ∧
     c'.nagle = c.nagle ∧
-    c'.idle = c.idle ∧
+    c'.idle = (if (c.keep_alive_ms &&& c.user_timeout_ms) = seq.FAR then .Off else .On) ∧
     c'.ack_delay_ms = c.ack_delay_ms ∧
     c'.keep_alive_ms = c.keep_alive_ms ∧
     c'.user_timeout_ms = c.user_timeout_ms ∧
-    c'.retrans.r2_ms = c.retrans.r2_ms ∧
+    c'.settings.r2_ms = c.settings.r2_ms ∧
     c'.tos = c.tos ∧
     c'.hop_limit = c.hop_limit ∧
     c'.challenge = c.challenge ∧
-    c'.cc.algorithm = c.cc.algorithm ∧
+    c'.settings.algorithm = c.settings.algorithm ∧
     c'.ecn.ece_owed = false ∧
     c'.ecn.cwr_owed = false ∧
     c'.ecn.timer_hold = false ∧
@@ -2097,7 +2098,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
       ∃ v e, seg.stamps = some (v, e) ∧ c'.ts_recent = v ∧ c'.recv_cold.ts_recent_at = now) ∧
     1000 ≤ c'.rtt_config.minimum.val ∧
     c'.recv.edge.val - c'.recv.next.val ≤ 65535 * 2 ^ c'.agreed.receive_shift.val ∧
-    c'.recv.edge.val - c'.recv.next.val ≤ (lw.view c'.recv.buffer.storage).length - c'.recv.buffer.len.val ∧
+    c'.recv.edge.val - c'.recv.next.val ≤ (lw.view c'.recv_buffer.storage).length - c'.recv_buffer.len.val ∧
     c'.retrans.probe_since = seq.FAR ∧
     c'.retrans.negative_advice_owed = false ∧
     c'.probe_answered = conn.Answered.No ∧
@@ -2111,14 +2112,14 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     c'.send_cold.urgent_active = false ∧
     c'.recv.urgent = c'.recv.next ∧
     (c'.agreed.scaling = conn.Scaling.On ↔ ws.isSome = true) ∧
-    c'.retrans.r1_ms = c.retrans.r1_ms ∧
+    c'.retrans.retransmissions = 0#u8 ∧
     c'.agreed.receive_mss.val + 20 ≤ 1480 ∧
     (c'.agreed.ecn = conn.Ecn.On →
       arrive.has seg.flags arrive.ECE = ok true ∧ arrive.has seg.flags arrive.CWR = ok true) ∧
     c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧
     c'.agreed.receive_shift.val =
       (match c'.agreed.scaling with
-       | .On => tcpShiftFor (lw.view c'.recv.buffer.storage).length
+       | .On => tcpShiftFor (lw.view c'.recv_buffer.storage).length
        | .Off => 0)) ∧ c'.rtt.estimate = none := by
   unfold user.Conn.accept_syn at h
   obtain ⟨pc, hpc, -⟩ := pseudo_const_spec ends.network
@@ -2129,14 +2130,15 @@ theorem accept_syn_with_estimator_spec {B E : Type}
   obtain ⟨ml, hml, -⟩ := max_segment_len_spec ends.network
   rw [hml, bind_ok] at h
   obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
+  let prepared : conn.Conn B E :=
+    { c with owes := true, now := now, incarnation.ends := ends, incarnation.tx_base_sum := i4, incarnation.tx_max_len := ml }
   have initialEmpty : s1.rtt.estimate = none := by
     obtain ⟨actual, ⟨run, _⟩, empty⟩ := start_sending_full_spec bR bM eR eM lw
-      { c with owes := true, now := now, ends := ends, tx_base_sum := i4, tx_max_len := ml }
+      prepared
     rw [hs1] at run
     have same := ok_inj run
     subst actual
     exact empty
-  -- Unpack `start_sending` on `{ c with owes := true, now := now, ends := ends, tx_base_sum := i4, tx_max_len := ml }`
   have hs1_facts :
       (RttProofs.config s1.rtt_config).Valid ∧
       (RttProofs.tcp s1.rtt).Bounded ∧
@@ -2144,16 +2146,16 @@ theorem accept_syn_with_estimator_spec {B E : Type}
       1000 ≤ s1.rtt_config.minimum.val ∧
       s1.send.iss = seq.CYCLE ∧ s1.ends = ends ∧ s1.now = now ∧
       s1.agreed.receive_shift.val ≤ 14 ∧
-      s1.recv.buffer.storage = c.recv.buffer.storage ∧ s1.recv.buffer.len = 0#usize ∧
+      s1.recv_buffer.storage = c.recv_buffer.storage ∧ s1.recv_buffer.len = 0#usize ∧
       s1.keep_alive_from = now ∧ s1.retrans.una_since = now ∧
       s1.outstanding_since = now ∧ s1.last_heard = now ∧
       s1.timers.idle = seq.FAR ∧ s1.keep_alive_at = seq.FAR ∧ s1.user_timeout_at = seq.FAR ∧
       s1.keep_alive_owed = conn.KeepAlive.No ∧ s1.probes_unanswered = 0#u8 ∧
       s1.opened = c.opened ∧ s1.reopen = c.reopen ∧ s1.nagle = c.nagle ∧
-      s1.idle = c.idle ∧ s1.ack_delay_ms = c.ack_delay_ms ∧
+      s1.idle = (if (c.keep_alive_ms &&& c.user_timeout_ms) = seq.FAR then .Off else .On) ∧ s1.ack_delay_ms = c.ack_delay_ms ∧
       s1.keep_alive_ms = c.keep_alive_ms ∧ s1.user_timeout_ms = c.user_timeout_ms ∧
-      s1.retrans.r2_ms = c.retrans.r2_ms ∧ s1.tos = c.tos ∧ s1.hop_limit = c.hop_limit ∧
-      s1.challenge = c.challenge ∧ s1.cc.algorithm = c.cc.algorithm ∧
+      s1.settings.r2_ms = c.settings.r2_ms ∧ s1.tos = c.tos ∧ s1.hop_limit = c.hop_limit ∧
+      s1.challenge = c.challenge ∧ s1.settings.algorithm = c.settings.algorithm ∧
       s1.ecn.ece_owed = false ∧ s1.ecn.cwr_owed = false ∧ s1.ecn.timer_hold = false ∧
       s1.ecn.reduced_until = 0#u64 ∧ s1.karn.active = false ∧
       s1.recv_cold.urgent_signaled = false ∧
@@ -2168,7 +2170,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
       s1.send_cold.ts_bytes = 0#u32 ∧
       s1.send_cold.ts_bytes_at = 0#u64 ∧
       s1.send_cold.urgent_active = false ∧
-      s1.retrans.r1_ms = c.retrans.r1_ms ∧ s1.agreed.ecn = conn.Ecn.Off ∧
+      s1.retrans.retransmissions = 0#u8 ∧ s1.agreed.ecn = conn.Ecn.Off ∧
       s1.retrans.r2_syn_ms = c.retrans.r2_syn_ms := by
     unfold user.Conn.start_sending at hs1
     obtain ⟨start, urg, hseat, hstartv, -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
@@ -2177,7 +2179,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     rw [hseat, bind_ok] at hs1
     unfold assemble.Runs.clear ring.Ring.clear ring.Ring.capacity at hs1
     simp only [bind_ok, lw.as_ref] at hs1
-    obtain ⟨sh, hsh, hsh_le, -⟩ := shift_for_spec (Slice.len (lw.view c.recv.buffer.storage))
+    obtain ⟨sh, hsh, hsh_le, -⟩ := shift_for_spec (Slice.len (lw.view c.recv_buffer.storage))
     rw [hsh, bind_ok] at hs1
     obtain ⟨tc, htc, htc_cfg⟩ := ok_of_spec RttProofs.config_default_spec
     have htc_val : (RttProofs.config tc).Valid := by rw [htc_cfg]; simp [RttSpec.Tcp.Config.Valid]
@@ -2196,8 +2198,16 @@ theorem accept_syn_with_estimator_spec {B E : Type}
       (by simp [conn.DEFAULT_MSS_V4])
     rw [hcg0, bind_ok] at hs1
     simp only [lift, bind_ok] at hs1
+    have settle (row : conn.Conn B E) :
+        alive.Conn.settle_idle bR bM eR eM row =
+          ok { row with incarnation.idle :=
+            if (row.keep_alive_ms &&& row.user_timeout_ms) = seq.FAR then .Off else .On } := by
+      unfold alive.Conn.settle_idle
+      simp only [lift, bind_ok]
+      split <;> rename_i h <;> simp only [h, ↓reduceIte]
+    rw [settle, bind_ok] at hs1
     unfold alive.Conn.start_idle at hs1
-    obtain ⟨ka, ut, idle1, w, harm, -, -, hcl_far, -, -⟩ := arm_idle_spec bR bM eR eM _
+    obtain ⟨_, _, _, _, harm, -, -, hcl_far, -, -⟩ := arm_idle_spec bR bM eR eM _
     rw [harm, bind_ok] at hs1
     obtain ⟨hka, hut, hidle⟩ := hcl_far (Or.inr hlis)
     obtain ⟨m1, hm1, -⟩ := refresh_cold_mask_spec bR bM eR eM _
@@ -2225,7 +2235,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
       s1_ece, s1_cwr, s1_th, s1_red, s1_karn, s1_urg, s1_ps, s1_nega, s1_pa, s1_hraw, s1_unack,
       s1_rcfg, s1_rto, s1_sst, s1_tsb, s1_tsba, s1_urga, s1_r1m, s1_ecn_off, s1_r2syn⟩ := hs1_facts
   obtain ⟨capacity, capacityRead, h⟩ := bind_ok_inv h
-  have capacityEq : capacity = Slice.len (lw.view s1.recv.buffer.storage) := by
+  have capacityEq : capacity = Slice.len (lw.view s1.recv_buffer.storage) := by
     unfold ring.Ring.capacity at capacityRead
     rw [lw.as_ref, bind_ok] at capacityRead
     exact (ok_inj capacityRead).symm
@@ -2242,9 +2252,9 @@ theorem accept_syn_with_estimator_spec {B E : Type}
   -- Unpack `agree` on `s1_pre` via `agree_full_spec`
   let s1_pre : conn.Conn B E :=
     { s1 with
-      last_ack_sent := i8,
-      recv := { s1.recv with next := i8, edge := i8, irs := i7, urgent := i8 },
-      recv_cold := { s1.recv_cold with consumed := i8 } }
+      incarnation.last_ack_sent := i8,
+      incarnation.recv := { s1.recv with next := i8, edge := i8, irs := i7, urgent := i8 },
+      incarnation.recv_cold := { s1.recv_cold with consumed := i8 } }
   have hs2_facts := agree_full_spec bR bM eR eM s1_pre s2 mss ws seg.stamps sack_perm shift
     s1_iss shiftBound s1_karn s1_urg hs2
   have hends1 : s1_pre.ends = ends := s1_ends
@@ -2253,7 +2263,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
   obtain ⟨s2_rcfg, s2_rtt, s2_snd, s2_rcv, s2_las, s2_kaf, s2_ret, s2_outs, s2_lh,
       s2_tm, s2_kaa, s2_uta, s2_kao, s2_prb, s2_op, s2_ro, s2_nag, s2_id, s2_ad, s2_kam, s2_utm,
       s2_tos, s2_hl, s2_ch, s2_cc, s2_ecn, s2_karn, s2_urg, s2_rs, s2_cgwf, s2_smss, s2_stamps,
-      s2_sc, s2_pa, s2_hraw, s2_scaling, s2_receive_mss, s2_agreed_ecn, s2_receive_shift⟩ := hs2_facts
+      s2_sc, s2_pa, s2_hraw, s2_scaling, s2_receive_mss, s2_agreed_ecn, s2_receive_shift, s2_settings, s2_buffer⟩ := hs2_facts
   -- Unpack ECN + `refresh_cold_mask` + `offer_window`!
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   obtain ⟨b1, hb1⟩ : ∃ b1 : Bool, arrive.has seg.flags arrive.ECE = ok b1 :=
@@ -2285,13 +2295,13 @@ theorem accept_syn_with_estimator_spec {B E : Type}
   have hi9 : i9.val = seg.window.val := fromU64U16_val seg.window
   let accepted : conn.Conn B E :=
     { s2 with
-      agreed := a, state := .SynReceived,
-      send := { s2.send with window := i9, wl1 := s2.recv.irs, max_window := 0#u64 } }
+      incarnation.agreed := a, incarnation.state := .SynReceived,
+      incarnation.send := { s2.send with window := i9, wl1 := s2.recv.irs, max_window := 0#u64 } }
   obtain ⟨m, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM accepted
   have hcms_m := refresh_cold_mask_sound bR bM eR eM accepted m hm
   rw [hm, bind_ok] at h
-  have hbuf0 : s2.recv.buffer.len.val ≤ (lw.view s2.recv.buffer.storage).length := by
-    rw [s2_rcv]; dsimp only [s1_pre]; rw [s1_rbl]; exact Nat.zero_le _
+  have hbuf0 : s2.recv_buffer.len.val ≤ (lw.view s2.recv_buffer.storage).length := by
+    rw [s2_buffer]; dsimp only [s1_pre]; rw [s1_rbl]; exact Nat.zero_le _
   have hkept0 : (s2.recv.edge.val - s2.recv.next.val) + a.send_mss.val ≤ U64.max := by
     rw [s2_rcv]; dsimp only [s1_pre]; rw [ha_mss]
     have hsm : s2.agreed.send_mss.val ≤ 1460 := by
@@ -2305,25 +2315,29 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     have : U64.max = 18446744073709551615 := by rw [U64.max_eq]
     have : seg.seq.val < 2 ^ 32 := by scalar_tac
     omega
-  let s3 : conn.Conn B E := { accepted with cold_mask := m }
+  let s3 : conn.Conn B E := { accepted with incarnation.cold_mask := m }
   obtain ⟨edge', hoff, -, hnxt_le_ed, hed_le⟩ :=
     offer_window_spec bR bM eR eM lw s3 hbuf0 (by rw [ha_rs]; exact s2_rs) hkept0 hnxt0
-  have hed_room : edge'.val - i8.val ≤ (lw.view s1.recv.buffer.storage).length := by
+  have hed_room : edge'.val - i8.val ≤ (lw.view s1.recv_buffer.storage).length := by
     have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
     have hsq_lt : seg.seq.val < 2 ^ 32 := by scalar_tac
     have h0 := offer_window_le_room bR bM eR eM lw s3 edge'
-      (by dsimp only [s3]; rw [s2_rcv]; exact s1_rbl)
+      (by dsimp only [s3, accepted]; rw [s2_buffer]; exact s1_rbl)
       (by dsimp only [s3]; rw [s2_rcv])
       (by dsimp only [s3]; rw [ha_rs]; exact s2_rs)
       (by dsimp only [s3]; rw [s2_rcv]; dsimp only [s1_pre]; omega)
       hoff
-    dsimp only [s3] at h0; rw [s2_rcv] at h0; exact h0
+    dsimp only [s3, accepted] at h0; rw [s2_rcv, s2_buffer] at h0; exact h0
   rw [hoff, bind_ok] at h
   obtain rfl := ok_inj h
   have hpow : 2 ^ a.receive_shift.val ≤ 2 ^ 14 :=
     Nat.pow_le_pow_right (by omega) (by rw [ha_rs]; exact s2_rs)
   have hedge_diff_sh : edge'.val - i8.val ≤ 65535 * 2 ^ a.receive_shift.val := by
-    dsimp only [s3, accepted] at hed_le; rw [s2_rcv] at hed_le; dsimp only [s1_pre] at hed_le
+    change edge'.val ≤ max s2.recv.edge.val
+      (s2.recv.next.val + 65535 * 2 ^ a.receive_shift.val) at hed_le
+    rw [s2_rcv] at hed_le
+    change edge'.val ≤ max i8.val (i8.val + 65535 * 2 ^ a.receive_shift.val) at hed_le
+    rw [max_eq_right (Nat.le_add_right _ _)] at hed_le
     omega
   have hedge_diff : edge'.val - i8.val ≤ 1073741824 := by
     have h2 : 65535 * 2 ^ a.receive_shift.val ≤ 65535 * 2 ^ 14 := Nat.mul_le_mul_left 65535 hpow
@@ -2359,11 +2373,11 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     by rw [s2_ad]; exact s1_ad,
     by rw [s2_kam]; exact s1_kam,
     by rw [s2_utm]; exact s1_utm,
-    by rw [s2_ret]; exact s1_r2m,
+    by rw [s2_settings]; exact s1_r2m,
     by rw [s2_tos]; exact s1_tos,
     by rw [s2_hl]; exact s1_hl,
     by rw [s2_ch]; exact s1_ch,
-    by rw [s2_cc]; exact s1_alg,
+    by rw [s2_settings]; exact s1_alg,
     by rw [s2_ecn]; exact s1_ece,
     by rw [s2_ecn]; exact s1_cwr,
     by rw [s2_ecn]; exact s1_th,
@@ -2380,8 +2394,8 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     fun hon => s2_stamps (by rwa [← ha_st]),
     by rw [s2_rcfg]; exact s1_rmin,
     by show edge'.val - s2.recv.next.val ≤ 65535 * 2 ^ a.receive_shift.val; rw [s2_rcv]; exact hedge_diff_sh,
-    by show edge'.val - s2.recv.next.val ≤ (lw.view s2.recv.buffer.storage).length - s2.recv.buffer.len.val
-       rw [s2_rcv]; dsimp only [s1_pre]; rw [s1_rbl]
+    by show edge'.val - s2.recv.next.val ≤ (lw.view s2.recv_buffer.storage).length - s2.recv_buffer.len.val
+       rw [s2_rcv, s2_buffer]; dsimp only [s1_pre]; rw [s1_rbl]
        have hz : (0#usize : Usize).val = 0 := rfl
        rw [hz, Nat.sub_zero]; exact hed_room,
     by rw [s2_ret]; exact s1_ps,
@@ -2413,9 +2427,9 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     by
       change a.receive_shift.val =
         (match a.scaling with
-         | .On => tcpShiftFor (lw.view s2.recv.buffer.storage).length
+         | .On => tcpShiftFor (lw.view s2.recv_buffer.storage).length
          | .Off => 0)
-      rw [ha_rs, ha_sc, s2_receive_shift, s2_rcv]
+      rw [ha_rs, ha_sc, s2_receive_shift, s2_buffer]
       dsimp only [s1_pre]
       cases scaling : s2.agreed.scaling <;>
         simp [scaling, shiftValue, capacityEq, Slice.len_val]⟩, ?_⟩
@@ -2453,15 +2467,15 @@ theorem accept_syn_full_spec {B E : Type}
     c'.opened = c.opened ∧
     c'.reopen = c.reopen ∧
     c'.nagle = c.nagle ∧
-    c'.idle = c.idle ∧
+    c'.idle = (if (c.keep_alive_ms &&& c.user_timeout_ms) = seq.FAR then .Off else .On) ∧
     c'.ack_delay_ms = c.ack_delay_ms ∧
     c'.keep_alive_ms = c.keep_alive_ms ∧
     c'.user_timeout_ms = c.user_timeout_ms ∧
-    c'.retrans.r2_ms = c.retrans.r2_ms ∧
+    c'.settings.r2_ms = c.settings.r2_ms ∧
     c'.tos = c.tos ∧
     c'.hop_limit = c.hop_limit ∧
     c'.challenge = c.challenge ∧
-    c'.cc.algorithm = c.cc.algorithm ∧
+    c'.settings.algorithm = c.settings.algorithm ∧
     c'.ecn.ece_owed = false ∧
     c'.ecn.cwr_owed = false ∧
     c'.ecn.timer_hold = false ∧
@@ -2477,7 +2491,7 @@ theorem accept_syn_full_spec {B E : Type}
       ∃ v e, seg.stamps = some (v, e) ∧ c'.ts_recent = v ∧ c'.recv_cold.ts_recent_at = now) ∧
     1000 ≤ c'.rtt_config.minimum.val ∧
     c'.recv.edge.val - c'.recv.next.val ≤ 65535 * 2 ^ c'.agreed.receive_shift.val ∧
-    c'.recv.edge.val - c'.recv.next.val ≤ (lw.view c'.recv.buffer.storage).length - c'.recv.buffer.len.val ∧
+    c'.recv.edge.val - c'.recv.next.val ≤ (lw.view c'.recv_buffer.storage).length - c'.recv_buffer.len.val ∧
     c'.retrans.probe_since = seq.FAR ∧
     c'.retrans.negative_advice_owed = false ∧
     c'.probe_answered = conn.Answered.No ∧
@@ -2491,14 +2505,14 @@ theorem accept_syn_full_spec {B E : Type}
     c'.send_cold.urgent_active = false ∧
     c'.recv.urgent = c'.recv.next ∧
     (c'.agreed.scaling = conn.Scaling.On ↔ ws.isSome = true) ∧
-    c'.retrans.r1_ms = c.retrans.r1_ms ∧
+    c'.retrans.retransmissions = 0#u8 ∧
     c'.agreed.receive_mss.val + 20 ≤ 1480 ∧
     (c'.agreed.ecn = conn.Ecn.On →
       arrive.has seg.flags arrive.ECE = ok true ∧ arrive.has seg.flags arrive.CWR = ok true) ∧
     c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧
     c'.agreed.receive_shift.val =
       (match c'.agreed.scaling with
-       | .On => tcpShiftFor (lw.view c'.recv.buffer.storage).length
+       | .On => tcpShiftFor (lw.view c'.recv_buffer.storage).length
        | .Off => 0) := by
   exact (accept_syn_with_estimator_spec bR bM eR eM lw c c' mss ws sack_perm seg ends now hlis h).1
 
