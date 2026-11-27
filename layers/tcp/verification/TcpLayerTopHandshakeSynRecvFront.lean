@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeHostSpecs
+import TcpLayerTopHandshakeRowSpecs
 import TcpLayerTopHandshakeSynRecvTake
 
 /-! # Phase 1 (`Handshake`): a segment for a SYN-RECEIVED row, up to the row's own step
@@ -34,6 +35,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopHandshakeSpecs TcpLayerTopHandshakeRowSpecs
+open TcpLayerTopHandshakeArriveDispatch
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -118,6 +120,8 @@ structure SynRecvFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
     sg.urgent = decoded.fields.urgent ∧ sg.«at».val = 4 * decoded.fields.data_offset.val ∧
     sg.text.val = (Slice.len bytes).val - 4 * decoded.fields.data_offset.val ∧
     sg.stamps = decoded.options.timestamps.map (fun t => (t.value, t.echo))
+  text_fit : sg.«at».val + sg.text.val ≤ bytes.length
+  text_limit : sg.text.val ≤ 65535
   ign : syn_ignored sg.flags syns net = ok false
   ends_of_eq : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends
   row_ends : row.ends = ends
@@ -129,6 +133,7 @@ structure SynRecvFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff
   -- The host form's reading of the arrival.
+  source_eq : segIn.facts.sourceUnspecified = unspecifiedSource (tcpToAddr srcA)
   accepted : (arrOf srcA dstA segIn seg).Accepted
   disc : TcpProtoSpec.discardsSyn (arrOf srcA dstA segIn seg).arrival = false
   pair_eq : (arrOf srcA dstA segIn seg).pair = endsToPair row.ends

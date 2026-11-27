@@ -857,3 +857,250 @@ theorem takes_arrive_of_take_with_ce {M Bf Rn Rw Ow : Type}
   · exact ht
 
 end TcpLayerTopCloseArriveUntaken
+
+namespace TcpLayerTopHandshakeArriveDispatch
+
+open TcpLayerTopHandshakeArriveBase
+open TcpLayerArrive (ok_inj)
+
+theorem matchesPeerConn_iff_endsToPair {B E : Type} (row : conn.Conn B E)
+    (srcA dstA : fictionet_core.addresses.Address)
+    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
+    (hnet_of : network_of srcA dstA = ok (some net)) :
+    MatchesPeerConn row net sp dp ↔
+      HasFourTuple row.state ∧
+      endsToPair row.ends =
+        ⟨⟨tcpToAddr dstA, UInt16.ofNat dp.val⟩, ⟨tcpToAddr srcA, UInt16.ofNat sp.val⟩⟩ := by
+  cases srcA with
+  | V4 a =>
+    cases dstA with
+    | V6 _ => simp [network_of] at hnet_of
+    | V4 b =>
+      simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
+      subst hnet_of
+      constructor
+      · rintro ⟨hft, hlp, hrp, hnet_m⟩
+        refine ⟨hft, ?_⟩
+        cases hrn : row.ends.network with
+        | V4 l r =>
+          rw [hrn] at hnet_m; obtain ⟨rfl, rfl⟩ := hnet_m
+          simp only [endsToPair, hrn, hlp, hrp, tcpToAddr]
+        | V6 _ _ => rw [hrn] at hnet_m; exact False.elim hnet_m
+      · rintro ⟨hft, heq⟩
+        have hlp : row.ends.local_port = dp :=
+          (TcpLayerDispatch.u16_ofNat_inj _ _).mp (congrArg (fun x => x.localSocket.port) heq)
+        have hrp : row.ends.remote_port = sp :=
+          (TcpLayerDispatch.u16_ofNat_inj _ _).mp (congrArg (fun x => x.remoteSocket.port) heq)
+        have hloc := congrArg (fun x => x.localSocket.address) heq
+        have hrem := congrArg (fun x => x.remoteSocket.address) heq
+        refine ⟨hft, hlp, hrp, ?_⟩
+        cases hrn : row.ends.network with
+        | V4 l r =>
+          simp only [endsToPair, hrn, tcpToAddr, AddressesRoutes.Address.v4.injEq] at hloc hrem
+          exact ⟨(TcpLayerDispatch.bv32_inj _ _).mp hloc, (TcpLayerDispatch.bv32_inj _ _).mp hrem⟩
+        | V6 l r => simp [endsToPair, hrn, tcpToAddr] at hloc
+  | V6 a =>
+    cases dstA with
+    | V4 _ => simp [network_of] at hnet_of
+    | V6 b =>
+      simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
+      subst hnet_of
+      constructor
+      · rintro ⟨hft, hlp, hrp, hnet_m⟩
+        refine ⟨hft, ?_⟩
+        cases hrn : row.ends.network with
+        | V4 _ _ => rw [hrn] at hnet_m; exact False.elim hnet_m
+        | V6 l r =>
+          rw [hrn] at hnet_m; obtain ⟨rfl, rfl⟩ := hnet_m
+          simp only [endsToPair, hrn, hlp, hrp, tcpToAddr]
+      · rintro ⟨hft, heq⟩
+        have hlp : row.ends.local_port = dp :=
+          (TcpLayerDispatch.u16_ofNat_inj _ _).mp (congrArg (fun x => x.localSocket.port) heq)
+        have hrp : row.ends.remote_port = sp :=
+          (TcpLayerDispatch.u16_ofNat_inj _ _).mp (congrArg (fun x => x.remoteSocket.port) heq)
+        have hloc := congrArg (fun x => x.localSocket.address) heq
+        have hrem := congrArg (fun x => x.remoteSocket.address) heq
+        refine ⟨hft, hlp, hrp, ?_⟩
+        cases hrn : row.ends.network with
+        | V4 l r => simp [endsToPair, hrn, tcpToAddr] at hloc
+        | V6 l r =>
+          simp only [endsToPair, hrn, tcpToAddr, AddressesRoutes.Address.v6.injEq] at hloc hrem
+          exact ⟨(TcpLayerDispatch.bv128_inj _ _).mp hloc, (TcpLayerDispatch.bv128_inj _ _).mp hrem⟩
+
+/-! ## Helper: decoded Phase 1 arrival always falls through `Tcp.take` to `Tcp.take_general` -/
+
+theorem take_eq_take_general_of_phase1 {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
+    (hRel : TcpTopRel mem laws config key s l h)
+    (hnot_est : ∀ at_ row,
+      Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some at_) →
+      SlotSome mem s at_ row → row.state ≠ .Established)
+    (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
+    (hseg_hdr : seg.header =
+      { srcPort := UInt16.ofNat decoded.fields.source_port.val
+        dstPort := UInt16.ofNat decoded.fields.destination_port.val
+        seq := UInt32.ofNat decoded.fields.sequence.val
+        ack := UInt32.ofNat decoded.fields.acknowledgment.val
+        dataOffset := decoded.fields.data_offset.val
+        reserved := decoded.fields.reserved.val
+        flags := TcpProtoSpec.Flags.ofNat decoded.fields.flags.val
+        window := UInt16.ofNat decoded.fields.window.val
+        checksum := UInt16.ofNat decoded.fields.checksum.val
+        urgent := UInt16.ofNat decoded.fields.urgent.val }) :
+    ∃ (eff : U64) (s0 : Tcp M Bf Rn Rw Ow),
+      Tcp.step_clock mem s now = ok (eff, { s with clock := eff }) ∧
+      TcpRowsEquiv mem s0 { s with clock := eff } ∧
+      (if ce then Tcp.take_with_ce mem s net bytes syns true now
+       else Tcp.take mem s net bytes syns now) =
+        Tcp.take_general mem s0 net bytes syns ce eff := by
+  obtain ⟨eff, hclk, -, -, -⟩ := step_clock_spec mem s now
+  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
+  cases ce with
+  | true =>
+    have hclk_idem : Tcp.step_clock mem s1 eff = ok (eff, s1) := by
+      unfold Tcp.step_clock; simp [s1]
+    refine ⟨eff, s1, hclk, tcpRowsEquiv_refl mem s1, ?_⟩
+    simp only [↓reduceIte, Tcp.take_with_ce]
+    unfold Tcp.take_general
+    rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+    rw [hclk_idem, bind_ok]; simp only [uncurry_apply_pair]; rfl
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    suffices h : ∃ s0, TcpRowsEquiv mem s0 s1 ∧
+        Tcp.take mem s net bytes syns now = Tcp.take_general mem s0 net bytes syns false eff by
+      obtain ⟨s0, heq, htk⟩ := h
+      exact ⟨eff, s0, hclk, heq, htk⟩
+    obtain ⟨cs, -, hrows, -, -⟩ := hRel.witness
+    obtain ⟨n_cnt, hcnt, -⟩ := hrows.count_ok
+    have h20_ports : 20 ≤ bytes.length →
+        ∃ w0 i2, be32 bytes 0#usize = ok w0 ∧
+          w0 >>> 16#i32 = ok i2 ∧
+          UScalar.cast .U16 i2 = decoded.fields.source_port ∧
+          UScalar.cast .U16 (w0 &&& 65535#u32) = decoded.fields.destination_port := by
+      intro h20
+      have hbe0 : be32 bytes 0#usize = fictionet_proto_tcp.segment.be32 bytes 0#usize := rfl
+      obtain ⟨w0, hw0, hw0v⟩ := ok_of_spec (TcpSegmentRfc.be32_spec bytes 0#usize (by simp [Slice.length] at h20 ⊢; omega))
+      obtain ⟨i2, hi2, hi2v, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec w0 16#i32 (by decide) (by decide))
+      have hph : TcpProtoSpec.parseHeader (tcpOcts bytes.val) = seg.header := hrec_raw.2.2.2.2.2.1.symm
+      have hb_get : ∀ k, k < 4 → TcpProtoSpec.byteAt (tcpOcts bytes.val) k = bytes.val[k]!.val := fun k hk =>
+        TcpSegmentRfc.byteAt_tb bytes.val k (by simp [Slice.length] at h20; omega)
+      have hb_lt : ∀ k, k < 4 → bytes.val[k]!.val < 256 := fun k _ => by scalar_tac
+      have hb0 := hb_lt 0 (by omega); have hb1 := hb_lt 1 (by omega)
+      have hb2 := hb_lt 2 (by omega); have hb3 := hb_lt 3 (by omega)
+      have hw0_eq : w0.val = ((bytes.val[0]!.val * 256 + bytes.val[1]!.val) * 256 +
+          bytes.val[2]!.val) * 256 + bytes.val[3]!.val := by simpa using hw0v
+      have hu16_nat : ∀ n, n < 65536 → (UInt16.ofNat n).toNat = n := fun n hn => by
+        simp only [UInt16.toNat, UInt16.ofNat, BitVec.toNat_ofNat]
+        exact Nat.mod_eq_of_lt hn
+      have hsp_nat : (UScalar.cast .U16 i2).val = decoded.fields.source_port.val := by
+        have h1 := congrArg (fun x => x.srcPort.toNat) (hph.trans hseg_hdr)
+        simp only [TcpProtoSpec.parseHeader, TcpProtoSpec.be16At] at h1
+        rw [hb_get 0 (by omega), hb_get 1 (by omega)] at h1
+        have hsp_lt : decoded.fields.source_port.val < 65536 := by scalar_tac
+        rw [hu16_nat _ hsp_lt, hu16_nat _ (by omega)] at h1
+        rw [UScalar.cast_val_eq, hi2v, Nat.shiftRight_eq_div_pow]
+        simp only [UScalarTy.numBits]
+        have h16 : (16#i32 : I32).toNat = 16 := by decide
+        rw [hw0_eq, h16]; simp only [Nat.reducePow]; omega
+      have hdp_nat : (UScalar.cast .U16 (w0 &&& 65535#u32)).val = decoded.fields.destination_port.val := by
+        have h1 := congrArg (fun x => x.dstPort.toNat) (hph.trans hseg_hdr)
+        simp only [TcpProtoSpec.parseHeader, TcpProtoSpec.be16At] at h1
+        rw [hb_get 2 (by omega), hb_get 3 (by omega)] at h1
+        have hdp_lt : decoded.fields.destination_port.val < 65536 := by scalar_tac
+        rw [hu16_nat _ hdp_lt, hu16_nat _ (by omega)] at h1
+        rw [UScalar.cast_val_eq, UScalar.val_and]
+        have hm : (65535#u32 : U32).val = 2 ^ 16 - 1 := by decide
+        rw [hm, Nat.and_two_pow_sub_one_eq_mod]
+        simp only [UScalarTy.numBits]
+        rw [Nat.mod_mod, hw0_eq]; simp only [Nat.reducePow]; omega
+      exact ⟨w0, i2, by rwa [hbe0], hi2, UScalar.eq_of_val_eq hsp_nat, UScalar.eq_of_val_eq hdp_nat⟩
+    unfold Tcp.take
+    rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+    by_cases h20 : Slice.len bytes >= 20#usize
+    · simp only [h20, ↓reduceIte]
+      have hge : 20 ≤ bytes.length := by
+        have : 20 ≤ (Slice.len bytes).val := h20; rwa [Slice.len_val] at this
+      have hbe : ∀ (at' : Usize), at'.val + 4 ≤ bytes.length → ∃ w, be32 bytes at' = ok w := fun at' hlt' => by
+        have eq : be32 bytes at' = fictionet_proto_tcp.segment.be32 bytes at' := rfl
+        rw [eq]; obtain ⟨w, hw, -⟩ := ok_of_spec (TcpSegmentRfc.be32_spec bytes at' hlt'); exact ⟨w, hw⟩
+      obtain ⟨w0, i2, hw0, hi2, hsp_eq, hdp_eq⟩ := h20_ports hge
+      obtain ⟨w1, hw1⟩ := hbe 4#usize (by simp [Slice.length] at hge ⊢; omega)
+      obtain ⟨w2, hw2⟩ := hbe 8#usize (by simp [Slice.length] at hge ⊢; omega)
+      obtain ⟨w3, hw3⟩ := hbe 12#usize (by simp [Slice.length] at hge ⊢; omega)
+      obtain ⟨i4, hi4, hi4v, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec w3 28#i32 (by decide) (by decide))
+      obtain ⟨i5, hi5, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec w3 16#i32 (by decide) (by decide))
+      obtain ⟨w4, hw4⟩ := hbe 16#usize (by simp [Slice.length] at hge ⊢; omega)
+      have hi4_le : (UScalar.cast .Usize i4).val * 4 ≤ UScalar.max .Usize := by
+        rw [usize_max_eq]
+        have hw3b : w3.val < 2 ^ 32 := by have := w3.hBounds; simpa using this
+        have hi4_lt : i4.val < 16 := by rw [hi4v, Nat.shiftRight_eq_div_pow]; simp; omega
+        have hcast : (UScalar.cast .Usize i4).val = i4.val := by
+          rw [UScalar.cast_val_eq]
+          rcases System.Platform.numBits_eq with h | h <;> (simp [UScalarTy.numBits, h]; try omega)
+        rw [Usize.max_def]
+        rcases System.Platform.numBits_eq with h | h <;> (simp [Usize.numBits, h]; omega)
+      obtain ⟨hlen, hhlen, -⟩ := ok_of_spec (UScalar.mul_spec (x := UScalar.cast .Usize i4) (y := 4#usize)
+        (by simpa using hi4_le))
+      rw [hw0, bind_ok, hi2, bind_ok]
+      simp only [lift, bind_ok]
+      rw [hw1, bind_ok, hw2, bind_ok, hw3, bind_ok, hi4, bind_ok, hi5, bind_ok, hw4, bind_ok, hhlen, bind_ok]
+      by_cases hfast : ((((UScalar.cast .Usize i4 = 5#usize) || (UScalar.cast .Usize i4 = 8#usize)) &&
+          (hlen <= Slice.len bytes)) &&
+          ((UScalar.cast .U8 (i5 &&& 255#u32) &&&
+            ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) ||| arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) =
+            arrive.ACK)) = true
+      · simp only [hfast, ↓reduceIte, hsp_eq, hdp_eq]
+        obtain ⟨o, hfind, -, -⟩ := find_for_spec laws.rows s1 n_cnt hcnt net decoded.fields.source_port decoded.fields.destination_port
+        have hfind_s : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok o := by
+          simpa [Tcp.find_for, s1] using hfind
+        rw [hfind, bind_ok]
+        cases o with
+        | none => exact ⟨s1, tcpRowsEquiv_refl mem s1, rfl⟩
+        | some at_ =>
+          dsimp only
+          obtain ⟨o1, back, ho1, hmut1⟩ := laws.rows.1 s1.rows at_
+          rw [hmut1, bind_ok]; simp only [uncurry_apply_pair]
+          cases o1 with
+          | none =>
+            have hb := laws.rows.2.2.2 s1.rows at_ back hmut1
+            rw [hb]; exact ⟨s1, tcpRowsEquiv_refl mem s1, rfl⟩
+          | some row =>
+            dsimp only
+            have hat_lt : at_.val < n_cnt.val := by
+              by_contra hge2
+              have hn := laws.rows.2.2.1 s1.rows n_cnt at_ hcnt (Nat.le_of_not_lt hge2)
+              rw [ho1] at hn; cases ok_inj hn
+            have hslot : SlotSome mem s at_ row := ⟨n_cnt, hcnt, hat_lt, ho1⟩
+            have hne_est : row.state ≠ .Established := hnot_est at_ row hfind_s hslot
+            obtain ⟨w_rx, hwire⟩ : ∃ w, seq.wire row.recv.next = ok w := by
+              unfold seq.wire; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
+            obtain ⟨b_rch, hb_rch⟩ : ∃ b, seq.reached row.timers.wake eff = ok b := by
+              unfold seq.reached; exact ⟨_, rfl⟩
+            obtain ⟨hcnt', hrow'⟩ := laws.rows.2.1 s1.rows at_ row back hmut1 row
+            have heq_row : TcpRowsEquiv mem { s1 with rows := back (some row) } s1 := by
+              refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_⟩
+              rw [hrow' j]
+              by_cases hja : j = at_
+              · subst hja; simp [ho1]
+              · simp [hja]
+            refine ⟨{ s1 with rows := back (some row) }, heq_row, ?_⟩
+            cases hst : row.state with
+            | Established => exact absurd hst hne_est
+            | Closed | Listen | SynSent | SynReceived | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
+              simp only [hst, bind_ok, uncurry_apply_pair, hwire]
+              cases hfin : row.send.fin <;> (
+                simp only [hfin, bind_ok, uncurry_apply_pair]
+                cases hidl : row.idle <;> (
+                  simp only [hidl, bind_ok, uncurry_apply_pair, hb_rch,
+                    Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+                  rw [← hst, ← hfin, ← hidl]))
+      · simp only [hfast, ↓reduceIte]
+        exact ⟨s1, tcpRowsEquiv_refl mem s1, rfl⟩
+    · simp only [h20, ↓reduceIte]
+      exact ⟨s1, tcpRowsEquiv_refl mem s1, rfl⟩
+
+end TcpLayerTopHandshakeArriveDispatch
