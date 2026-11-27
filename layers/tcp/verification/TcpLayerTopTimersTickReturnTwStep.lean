@@ -159,8 +159,10 @@ theorem tw_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : Lis
       rw [endInc_eq, TcpLayerTopTimersTickShared.nextStart_toListenTimeout_reopened
         (c := extendMany inc ((retEntries now.val fresh).map Ev.entry)) hreop] at h0
       cases h0)
-/-- **An R2 return to the saved TIME-WAIT.** -/
-theorem return_tw_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+/-- **An R2 return to the saved TIME-WAIT**, with the record witness's last log for the
+slot: the TIME-WAIT log `prev` resumed after the reopened log `inc` (`resumedNext prev inc`),
+the record's last two logs before the return. -/
+theorem return_tw_keep_step_onTime_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {saved : conn.Incarnation} {mask : U8}
     (hRel : TcpTopRel mem laws config key s l h)
@@ -196,7 +198,9 @@ theorem return_tw_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ retEvs at_ row now (r1Fresh rowI))) cs' ∧
       RowsInv mem laws config key (raiseFlags (twOf rowI saved mask) { s with rows := back (some (twOf rowI saved mask)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
       NotBeforeInv mem laws (raiseFlags (twOf rowI saved mask) { s with rows := back (some (twOf rowI saved mask)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧ DueInv mem laws (raiseFlags (twOf rowI saved mask) { s with rows := back (some (twOf rowI saved mask)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
-      ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
+      (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
+      ∃ pre prev inc, cs (slotRecordId at_ row) = pre ++ [prev, inc] ∧
+        (cs' (slotRecordId at_ (twOf rowI saved mask))).getLast? = some (resumedNext prev inc)) ∧
     OnTime (tcpHostForm config.receive_bytes key) l
       (retEvs at_ row now (r1Fresh rowI)) now.val now.val := by
   obtain ⟨kao, kaf, ka, ut, it, wt, rfl⟩ := idleKept_eq hk
@@ -514,7 +518,53 @@ theorem return_tw_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
         rw [← otherRecords n same]
         exact member
   exact ⟨⟨framed.1, TcpLayerTopTimersTickShared.at_of_time_list _ htime,
-    (fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩), records, framed.2⟩, temporal⟩
+    (fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩), records, framed.2.1, framed.2.2.1,
+    framed.2.2.2.1, framed.2.2.2.2.1, framed.2.2.2.2.2, pre, prev, inc, hcs, hlastN⟩, temporal⟩
+
+/-- **An R2 return to the saved TIME-WAIT.** -/
+theorem return_tw_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {at_ : Usize} {row rowI : conn.Conn Bf Rn} {now : U64}
+    {back : Option (conn.Conn Bf Rn) → Rw} {saved : conn.Incarnation} {mask : U8}
+    (hRel : TcpTopRel mem laws config key s l h)
+    {cs : Nat → List (Inc Msg)}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l)
+    (hdueBefore : DueInv mem laws s cs l)
+    (hnow : s.clock = now)
+    (hslot : SlotSome mem s at_ row)
+    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hst : row.state = .SynReceived)
+    (hftw : row.reopen.from_tw = true)
+    (hmax : row.send.una.val < row.send.max.val)
+    (retry : SynRetryMatches (cs := cs) at_ row)
+    (hr2 : R2Hit row now)
+    (hno : IdleNoClose row now)
+    (hk : IdleKept ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true }) rowI now)
+    (present : row.reopen.saved = some saved)
+    (hnoProbe : saved.keep_alive_owed = .No)
+    (hmask : (mask.val &&& conn.COLD_DEFERRED.val) = (rowI.cold_mask.val &&& conn.COLD_DEFERRED.val))
+    (hcold : ColdMaskSound (twOf rowI saved mask))
+    (hrt : row.timers.retransmit.val ≤ now.val)
+    (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
+      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
+    (TcpTopRel mem laws config key
+        (raiseFlags (twOf rowI saved mask)
+          { s with rows := back (some (twOf rowI saved mask)) })
+        (l ++ retEvs at_ row now (r1Fresh rowI)) h ∧
+      (tcpHostForm config.receive_bytes key).At now.val (retEvs at_ row now (r1Fresh rowI)) ∧
+      (∀ e ∈ retEvs at_ row now (r1Fresh rowI), (tcpHostForm config.receive_bytes key).Own e) ∧
+      ∃ cs',
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ retEvs at_ row now (r1Fresh rowI))) cs' ∧
+      RowsInv mem laws config key (raiseFlags (twOf rowI saved mask) { s with rows := back (some (twOf rowI saved mask)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
+      NotBeforeInv mem laws (raiseFlags (twOf rowI saved mask) { s with rows := back (some (twOf rowI saved mask)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧ DueInv mem laws (raiseFlags (twOf rowI saved mask) { s with rows := back (some (twOf rowI saved mask)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
+      ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
+    OnTime (tcpHostForm config.receive_bytes key) l
+      (retEvs at_ row now (r1Fresh rowI)) now.val now.val := by
+  obtain ⟨⟨rel, atNow, own, cs', reads, rows, notBefore, due, off, _⟩, timing⟩ :=
+    return_tw_keep_step_onTime_records hRel hR hRows hnb hdueBefore hnow hslot hmut hst hftw
+      hmax retry hr2 hno hk present hnoProbe hmask hcold hrt hsyn_pa
+  exact ⟨⟨rel, atNow, own, cs', reads, rows, notBefore, due, off⟩, timing⟩
 
 theorem return_tw_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI : conn.Conn Bf Rn} {now : U64}
@@ -561,5 +611,6 @@ end
 
 end TcpLayerTopTimersTickReturnTwStep
 
+#print axioms TcpLayerTopTimersTickReturnTwStep.return_tw_keep_step_onTime_records
 #print axioms TcpLayerTopTimersTickReturnTwStep.return_tw_keep_step_onTime
 #print axioms TcpLayerTopTimersTickReturnTwStep.return_tw_keep_step

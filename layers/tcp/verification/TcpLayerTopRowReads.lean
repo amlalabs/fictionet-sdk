@@ -4,7 +4,7 @@ import TcpProtoSpec.Progress
 
 /-! # Row reads carried next to `RowMatchesInc`
 
-`RowReads row inc` holds six facts of a live row that its consumers read and
+`RowReads row inc` holds eleven facts of a live row that its consumers read and
 that `RowMatchesInc` does not carry:
 
 * keep-alives off: no keep-alive is counted unanswered (`ka_off_probes`);
@@ -15,7 +15,18 @@ that `RowMatchesInc` does not carry:
 * TIME-WAIT has no first segment waiting for the link (`tw_no_handoff`);
 * the native challenge-ACK window starts no later than the row's clock and
   its count is at most the challenge ACKs the log answered since that start
-  (`challenge_sync`, RFC 5961 section 7).
+  (`challenge_sync`, RFC 5961 section 7);
+* the native probe marks against the effective probes the log sent
+  (`probe_sync`);
+* an active SYN-RECEIVED row past its crossing has the crossing SYN,ACK in its
+  log (`crossing_taken`), and one still awaiting it has none and no crossing
+  ACK (`crossing_awaited`);
+* SYN-SENT: what OPEN zeroes and SYN-SENT never sets (`syn_sent`,
+  `SynSentFresh`): the delayed-ACK timer off, nothing unacknowledged, no
+  urgent data signalled, no kept peer FIN (`recv_cold.early_fin` outside
+  `[RCV.NXT, edge)`), no owed replies on the log, the timestamp byte count
+  below 2^31 and counted no later than the row's clock, no previous loss
+  episode end, and no ECE owed or ECN timer hold.
 
 `TcpLayerTopRowsInvPlus` carries it for every live row. The producers below
 build each field from the old row's field and what a step changed.
@@ -31,6 +42,34 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowReads
 
+/-- A SYN-SENT row: what OPEN zeroes and SYN-SENT never sets. -/
+structure SynSentFresh {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
+  ack_far      : row.timers.ack = seq.FAR
+  unacked_zero : row.recv.unacknowledged = 0#u8
+  urgent_clear : row.recv_cold.urgent_signaled = false
+  no_kept_fin  : ¬ (row.recv.next.val ≤ row.recv_cold.early_fin.val ∧
+                   row.recv_cold.early_fin.val < row.recv.edge.val)
+  no_owed      : owedReplies inc.agreed inc.proto = []
+  ts_bytes_small : row.send_cold.ts_bytes.val < 2 ^ 31
+  ts_bytes_at_le : row.send_cold.ts_bytes_at.val ≤ row.now.val
+  prev_loss_zero : row.send_cold.prev_loss_end = 0#u64
+  ece_clear      : row.ecn.ece_owed = false
+  hold_clear     : row.ecn.timer_hold = false
+
+/-- An actively opened SYN-RECEIVED row whose crossing marker is not `Awaited` has a
+SYN,ACK among the peer's SYNs in its log (RFC 9293 section 3.5, figure 7: the marker settles
+only when the first crossing SYN,ACK counts). -/
+def CrossingTaken {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  row.state = .SynReceived → passiveOpen inc.proto = false →
+    row.incarnation.send_cold.crossing ≠ .Awaited → (peerSyns inc.proto).any (·.isSynAck) = true
+
+/-- The converse: an actively opened SYN-RECEIVED row whose crossing marker is `Awaited`
+has no SYN,ACK among the peer's SYNs and has seen no crossing ACK. -/
+def CrossingAwaited {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  row.state = .SynReceived → passiveOpen inc.proto = false →
+    row.incarnation.send_cold.crossing = .Awaited →
+      (peerSyns inc.proto).any (·.isSynAck) = false ∧ crossingAckSeen inc.proto = false
+
 /-- The row reads kept outside `RowMatchesInc` for the row `row` against its
 last log `inc`. -/
 structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
@@ -44,6 +83,14 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
                      ∀ (rb : Usize) (key : Std.Array U8 32#usize), row.challenge.count.val ≤
                        TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb key) inc.agreed
                          (entries inc.log) row.challenge.window_ms.val
+  syn_sent       : row.state = .SynSent → SynSentFresh row inc
+  probe_sync     : HasFourTuple row.state →
+                     (row.retrans.probe_seen = true ↔
+                       ((withPrefix inc.proto).any fun pe => match pe.2 with
+                         | .sent x => isEffProbe inc.agreed pe.1 x.seg | _ => false) = true) ∧
+                     (row.probe_answered = conn.Answered.Yes → row.retrans.probe_seen = true)
+  crossing_taken : CrossingTaken row inc
+  crossing_awaited : CrossingAwaited row inc
 
 section
 variable {Bf Rn : Type}
@@ -61,6 +108,10 @@ theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
   ecn_may_mark four := absurd four h
   tw_no_handoff tw := absurd (four_of_timeWait tw) h
   challenge_sync four := absurd four h
+  syn_sent st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
+  probe_sync four := absurd four h
+  crossing_taken st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
+  crossing_awaited st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
 
 /-! ## `ka_off_probes` and `tw_probes_zero` -/
 
@@ -258,6 +309,152 @@ theorem challengeSync_of_zero {row' : conn.Conn Bf Rn} {a : Agreed} {tr : List (
 
 /-! ## The whole record -/
 
+/-! ## `syn_sent` -/
+
+/-- A row outside SYN-SENT has nothing to keep. -/
+theorem synSent_of_not_synSent {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.state ≠ .SynSent) : row.state = .SynSent → SynSentFresh row inc :=
+  fun st => absurd st h
+
+/-- An empty receive window `[RCV.NXT, edge)` keeps no FIN (OPEN: both are `seq.CYCLE`). -/
+theorem noKeptFin_of_empty {row : conn.Conn Bf Rn}
+    (h : row.recv.edge.val ≤ row.recv.next.val) :
+    ¬ (row.recv.next.val ≤ row.recv_cold.early_fin.val ∧
+      row.recv_cold.early_fin.val < row.recv.edge.val) := by
+  intro ⟨_, _⟩
+  omega
+
+/-- No FIN marker (`early_fin = FAR`, the largest `u64`) keeps no FIN. -/
+theorem noKeptFin_of_far {row : conn.Conn Bf Rn} (h : row.recv_cold.early_fin = seq.FAR) :
+    ¬ (row.recv.next.val ≤ row.recv_cold.early_fin.val ∧
+      row.recv_cold.early_fin.val < row.recv.edge.val) := by
+  intro ⟨_, hi⟩
+  have e := row.recv.edge.hBounds
+  have far : seq.FAR.val = 18446744073709551615 := by
+    simp [seq.FAR, core.num.U64.MAX, U64.rMax]
+  rw [h, far] at hi
+  simp only [UScalarTy.numBits] at e
+  omega
+
+/-- A step that keeps the state, the row fields and the owed replies, and does not
+move the clock back (SYN retransmit: the log only gains our SYN). -/
+theorem synSent_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (old : row.state = .SynSent → SynSentFresh row inc)
+    (state : row'.state = row.state) (ack : row'.timers.ack = row.timers.ack)
+    (unack : row'.recv.unacknowledged = row.recv.unacknowledged)
+    (urgent : row'.recv_cold.urgent_signaled = row.recv_cold.urgent_signaled)
+    (next : row'.recv.next = row.recv.next) (edge : row'.recv.edge = row.recv.edge)
+    (fin : row'.recv_cold.early_fin = row.recv_cold.early_fin)
+    (owed : owedReplies inc.agreed inc.proto = [] → owedReplies inc'.agreed inc'.proto = [])
+    (tsBytes : row'.send_cold.ts_bytes = row.send_cold.ts_bytes)
+    (tsAt : row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at)
+    (now : row.now.val ≤ row'.now.val)
+    (prevLoss : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
+    (ece : row'.ecn.ece_owed = row.ecn.ece_owed) (hold : row'.ecn.timer_hold = row.ecn.timer_hold) :
+    row'.state = .SynSent → SynSentFresh row' inc' := by
+  intro st
+  obtain ⟨a, u, g, f, o, tb, ta, pl, ec, ho⟩ := old (state ▸ st)
+  exact ⟨by rw [ack]; exact a, by rw [unack]; exact u, by rw [urgent]; exact g,
+    by rw [next, edge, fin]; exact f, owed o, by rw [tsBytes]; exact tb,
+    by rw [tsAt]; omega, by rw [prevLoss]; exact pl, by rw [ece]; exact ec,
+    by rw [hold]; exact ho⟩
+
+/-! ## `probe_sync` -/
+
+/-- The inner test of `probe_sync`: the log sent an effective zero-window probe. -/
+def effProbeAny (a : Agreed) (p : List Event) : Bool :=
+  (withPrefix p).any fun pe => match pe.2 with
+    | .sent x => isEffProbe a pe.1 x.seg | _ => false
+
+/-- `probe_sync` of a row whose probe marks and effective probes are kept. -/
+theorem probeSync_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (old : HasFourTuple row.state →
+        (row.retrans.probe_seen = true ↔
+          ((withPrefix inc.proto).any fun pe => match pe.2 with
+            | .sent x => isEffProbe inc.agreed pe.1 x.seg | _ => false) = true) ∧
+        (row.probe_answered = conn.Answered.Yes → row.retrans.probe_seen = true))
+    (state : row'.state = row.state) (seen : row'.retrans.probe_seen = row.retrans.probe_seen)
+    (answered : row'.probe_answered = row.probe_answered)
+    (eff : effProbeAny inc'.agreed inc'.proto = effProbeAny inc.agreed inc.proto) :
+    HasFourTuple row'.state →
+        (row'.retrans.probe_seen = true ↔
+          ((withPrefix inc'.proto).any fun pe => match pe.2 with
+            | .sent x => isEffProbe inc'.agreed pe.1 x.seg | _ => false) = true) ∧
+        (row'.probe_answered = conn.Answered.Yes → row'.retrans.probe_seen = true) := by
+  intro four
+  have h : (row.retrans.probe_seen = true ↔ effProbeAny inc.agreed inc.proto = true) ∧
+      (row.probe_answered = conn.Answered.Yes → row.retrans.probe_seen = true) :=
+    old (state ▸ four)
+  show (row'.retrans.probe_seen = true ↔ effProbeAny inc'.agreed inc'.proto = true) ∧
+    (row'.probe_answered = conn.Answered.Yes → row'.retrans.probe_seen = true)
+  rw [seen, answered, eff]
+  exact h
+
+/-! ## `crossing_taken` -/
+
+theorem crossingTaken_of_not_synRecv {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.state ≠ .SynReceived) : CrossingTaken row inc := fun st => absurd st h
+
+/-- A passive open (LISTEN's SYN, a TIME-WAIT reopen): no crossing. -/
+theorem crossingTaken_of_passive {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : passiveOpen inc.proto = true) : CrossingTaken row inc := fun _ act => by
+  rw [h] at act; cases act
+
+/-- The marker awaits the first crossing SYN,ACK (SYN-SENT to SYN-RECEIVED on a bare SYN). -/
+theorem crossingTaken_of_awaited {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.incarnation.send_cold.crossing = .Awaited) : CrossingTaken row inc :=
+  fun _ _ ne => absurd h ne
+
+/-- A SYN,ACK among the peer's SYNs (the crossing step that counts it). -/
+theorem crossingTaken_of_synAck {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : (peerSyns inc.proto).any (·.isSynAck) = true) : CrossingTaken row inc :=
+  fun _ _ _ => h
+
+/-- A step that keeps the state and the marker, and whose log keeps the open's side and
+every SYN,ACK of the peer (accept_ack, listen, restore). -/
+theorem crossingTaken_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (old : CrossingTaken row inc) (state : row'.state = row.state)
+    (marker : row'.incarnation.send_cold.crossing = row.incarnation.send_cold.crossing)
+    (passive : passiveOpen inc'.proto = passiveOpen inc.proto)
+    (syns : (peerSyns inc.proto).any (·.isSynAck) = true →
+      (peerSyns inc'.proto).any (·.isSynAck) = true) : CrossingTaken row' inc' :=
+  fun st act ne => syns (old (state ▸ st) (passive ▸ act) (marker ▸ ne))
+
+theorem crossingAwaited_of_not_synRecv {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.state ≠ .SynReceived) : CrossingAwaited row inc := fun st => absurd st h
+
+theorem crossingAwaited_of_passive {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : passiveOpen inc.proto = true) : CrossingAwaited row inc := fun _ act => by
+  rw [h] at act; cases act
+
+/-- The marker not awaiting (Settled after the crossing SYN,ACK, or Arrived). -/
+theorem crossingAwaited_of_not_awaited {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : row.incarnation.send_cold.crossing ≠ .Awaited) : CrossingAwaited row inc :=
+  fun _ _ aw => absurd aw h
+
+/-- No SYN,ACK and no crossing ACK in the log (the bare SYN that sets the marker). -/
+theorem crossingAwaited_of_none {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (syns : (peerSyns inc.proto).any (·.isSynAck) = false)
+    (ack : crossingAckSeen inc.proto = false) : CrossingAwaited row inc :=
+  fun _ _ _ => ⟨syns, ack⟩
+
+/-- A step that keeps the state and the marker, and whose log adds no peer SYN,ACK and no
+crossing ACK while the marker awaits. -/
+theorem crossingAwaited_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (old : CrossingAwaited row inc) (state : row'.state = row.state)
+    (marker : row'.incarnation.send_cold.crossing = row.incarnation.send_cold.crossing)
+    (passive : passiveOpen inc'.proto = passiveOpen inc.proto)
+    (keep : (peerSyns inc.proto).any (·.isSynAck) = false ∧ crossingAckSeen inc.proto = false →
+      (peerSyns inc'.proto).any (·.isSynAck) = false ∧ crossingAckSeen inc'.proto = false) :
+    CrossingAwaited row' inc' :=
+  fun st act aw => keep (old (state ▸ st) (passive ▸ act) (marker ▸ aw))
+
+/-- `no_kept_fin` gives no kept peer FIN (`keptPeerFin = none`). -/
+theorem keptPeerFin_none_of_synSent {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : SynSentFresh row inc) : keptPeerFin row = none := by
+  rw [keptPeerFin_none_iff]
+  exact fun ⟨_, k⟩ => h.no_kept_fin k
+
 /-- A step that keeps every read field, keeps the agreed options, does not move
 the clock back, and only appends to the log, with no SYN sent, keeps the row
 reads. -/
@@ -270,7 +467,21 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (clock : row.now.val ≤ row'.now.val) (challenge : row'.challenge = row.challenge)
     (agreed : inc'.agreed = inc.agreed)
     (es : List (Entry Msg)) (log : entries inc'.log = entries inc.log ++ es)
-    (mono : TcpProtoSpec.ecnMayMark inc.proto = true → TcpProtoSpec.ecnMayMark inc'.proto = true) :
+    (mono : TcpProtoSpec.ecnMayMark inc.proto = true → TcpProtoSpec.ecnMayMark inc'.proto = true)
+    (synSent : (row.state = .SynSent → SynSentFresh row inc) →
+      row'.state = .SynSent → SynSentFresh row' inc')
+    (probe : (HasFourTuple row.state →
+        (row.retrans.probe_seen = true ↔
+          ((withPrefix inc.proto).any fun pe => match pe.2 with
+            | .sent x => isEffProbe inc.agreed pe.1 x.seg | _ => false) = true) ∧
+        (row.probe_answered = conn.Answered.Yes → row.retrans.probe_seen = true)) →
+      HasFourTuple row'.state →
+        (row'.retrans.probe_seen = true ↔
+          ((withPrefix inc'.proto).any fun pe => match pe.2 with
+            | .sent x => isEffProbe inc'.agreed pe.1 x.seg | _ => false) = true) ∧
+        (row'.probe_answered = conn.Answered.Yes → row'.retrans.probe_seen = true))
+    (crossing : CrossingTaken row inc → CrossingTaken row' inc')
+    (awaited : CrossingAwaited row inc → CrossingAwaited row' inc') :
     RowReads row' inc' where
   ka_off_probes := kaOffProbes_of_same old.ka_off_probes state ka probes
   tw_probes_zero := twProbesZero_of_same old.tw_probes_zero state probes
@@ -280,10 +491,21 @@ theorem RowReads.of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   challenge_sync := by
     rw [agreed, log]
     exact challengeSync_of_append old.challenge_sync state clock challenge
+  syn_sent := synSent old.syn_sent
+  probe_sync := probe old.probe_sync
+  crossing_taken := crossing old.crossing_taken
+  crossing_awaited := awaited old.crossing_awaited
 
 end
 
 end TcpLayerTopRowReads
 
 #print axioms TcpLayerTopRowReads.RowReads.of_same
+#print axioms TcpLayerTopRowReads.noKeptFin_of_far
+#print axioms TcpLayerTopRowReads.noKeptFin_of_empty
+#print axioms TcpLayerTopRowReads.synSent_of_same
+#print axioms TcpLayerTopRowReads.keptPeerFin_none_of_synSent
+#print axioms TcpLayerTopRowReads.probeSync_of_same
+#print axioms TcpLayerTopRowReads.crossingTaken_of_same
+#print axioms TcpLayerTopRowReads.crossingAwaited_of_same
 #print axioms TcpLayerTopRowReads.ecnMayMark_append

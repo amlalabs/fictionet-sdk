@@ -1,0 +1,237 @@
+import TcpLayerTopRowsInvPlus
+import TcpLayerTopCloseFrame
+
+/-! # Kits for the row records of a changed row
+
+Producers of `RowRecords` and `LastRecords` for a row a step rewrites: the
+saved TIME-WAIT estimator at the reopen, a step that keeps every field the
+records read and grows the log by quiet entries (`rowRecords_of_append`), a
+SEND or RECEIVE call (`rowRecords_of_snoc_dataUser`), and a step that moves
+only the rows' clocks (`recordsInv_of_closeStep`).
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+open TcpLayerTopRowsInvPlus
+
+set_option autoImplicit false
+
+namespace TcpLayerTopRowsInvPlusSteps
+
+section
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+
+/-! ## The saved estimator at the reopen
+
+A TIME-WAIT row that a new SYN reopens (RFC 9293 section 3.6.1, RFC 6191) saves
+its incarnation; its record gains the new log after the TIME-WAIT log
+`prev`. The saved estimator is the TIME-WAIT row's, and `prev` without its
+last entry reads as the TIME-WAIT row's last log, so its `RtoEst` is the
+saved clause. -/
+
+/-- **The saved estimator at the reopen.** -/
+theorem savedEst_of_reopen {row tw : conn.Conn Bf Rn} {L : List (Inc Msg)} {twInc : Inc Msg}
+    (hrto : TcpLayerTopRowRecovery.RtoEst tw twInc) (four : HasFourTuple tw.state)
+    (hsv : ∀ sv, row.reopen.saved = some sv → sv.rtt = tw.rtt)
+    (hprev : ∀ pre prev inc, L = pre ++ [prev, inc] →
+      prev.agreed = twInc.agreed ∧ entries prev.log.dropLast = entries twInc.log) :
+    SavedEst row L := by
+  intro _ _ sv pre prev inc hs hL
+  obtain ⟨ha, he⟩ := hprev pre prev inc hL
+  rw [hsv sv hs, ha, he]
+  exact hrto four
+
+/-- The TIME-WAIT log with one more event, without it, is the TIME-WAIT log. -/
+theorem extendLast_log_dropLast (c : Inc Msg) (e : Ev Msg) :
+    (TcpLayerTopRecoverable.extendLast c e).log.dropLast = c.log := by
+  show (c.carried ++ (c.own ++ [e])).dropLast = c.carried ++ c.own
+  rw [← List.append_assoc]; simp
+
+/-- `savedEst_of_reopen` for the record `pre ++ [extendLast twInc e, inc']`: the
+TIME-WAIT log took the reopening event `e`, then the new log `inc'` started. -/
+theorem savedEst_of_reopen_extendLast {row tw : conn.Conn Bf Rn} {pre : List (Inc Msg)}
+    {twInc inc' : Inc Msg} {e : Ev Msg}
+    (hrto : TcpLayerTopRowRecovery.RtoEst tw twInc) (four : HasFourTuple tw.state)
+    (hsv : ∀ sv, row.reopen.saved = some sv → sv.rtt = tw.rtt) :
+    SavedEst row (pre ++ [TcpLayerTopRecoverable.extendLast twInc e, inc']) := by
+  refine savedEst_of_reopen hrto four hsv (fun pre0 prev inc0 hL => ?_)
+  obtain ⟨-, h2⟩ := List.append_inj' hL rfl
+  obtain rfl := (List.cons.inj h2).1
+  exact ⟨rfl, by rw [extendLast_log_dropLast]⟩
+
+/-! ## The row records over a step that keeps the fields they read
+
+A kit for `hnew`: a row that keeps its state and every field the four records
+read, against its log grown by quiet entries (no timeout, no loss signal, no
+path-MTU event, no SYN sent), keeps its records. -/
+
+/-- The cold send fields the records read are kept: the Limited Transmit count, the path
+MSS and the crossing marker (a SEND with URG moves only the urgent pointer). -/
+structure SendColdKept {Bf Rn : Type} (row row' : conn.Conn Bf Rn) : Prop where
+  limited : row'.send_cold.limited_sent = row.send_cold.limited_sent
+  path : row'.send_cold.path_mss = row.send_cold.path_mss
+  crossing : row'.send_cold.crossing = row.send_cold.crossing
+
+theorem SendColdKept.of_eq {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    (h : row'.send_cold = row.send_cold) : SendColdKept row row' :=
+  ⟨by rw [h], by rw [h], by rw [h]⟩
+
+theorem rowRecords_of_append {Bf Rn : Type}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwE : PoolProofs.Lawful eR eM} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {es : List (Entry Msg)} (h : RowRecords lwE row inc)
+    (state : row'.state = row.state) (send : row'.send = row.send)
+    (congestion : row'.congestion = row.congestion) (retrans : row'.retrans = row.retrans)
+    (sendCold : SendColdKept row row') (agreedRow : row'.agreed = row.agreed)
+    (ends : row'.ends = row.ends) (ka : row'.keep_alive_ms = row.keep_alive_ms)
+    (probes : row'.probes_unanswered = row.probes_unanswered)
+    (ece : row'.ecn.ece_owed = row.ecn.ece_owed) (clock : row.now.val ≤ row'.now.val)
+    (challenge : row'.challenge = row.challenge)
+    (synSent : row'.state = .SynSent → TcpLayerTopRowReads.SynSentFresh row' inc')
+    (probeSeen : row'.retrans.probe_seen = row.retrans.probe_seen)
+    (answered : row'.probe_answered = row.probe_answered)
+    (effProbes : TcpLayerTopRowReads.effProbeAny inc'.agreed inc'.proto =
+      TcpLayerTopRowReads.effProbeAny inc.agreed inc.proto)
+    (crossing : TcpLayerTopRowReads.CrossingTaken row inc → TcpLayerTopRowReads.CrossingTaken row' inc')
+    (awaited : TcpLayerTopRowReads.CrossingAwaited row inc →
+      TcpLayerTopRowReads.CrossingAwaited row' inc')
+    (karnBefore : TcpLayerTopRowRecovery.KarnBefore row inc →
+      TcpLayerTopRowRecovery.KarnBefore row' inc')
+    (rtoEst : TcpLayerTopRowRecovery.RtoEst row inc → TcpLayerTopRowRecovery.RtoEst row' inc')
+    (lastSend : row'.incarnation.last_send = row.incarnation.last_send)
+    (board : TcpLayerSackInv.boardOf (lwE.view row'.sacked.rows) row'.sacked.len =
+      TcpLayerSackInv.boardOf (lwE.view row.sacked.rows) row.sacked.len)
+    (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ es)
+    (quiet : ∀ e ∈ es, TcpLayerTopRowRecovery.Quiet e)
+    (noPath : ∀ e ∈ es, ∀ t n, e ≠ .wire (.pathMtuReduced t n) ∧ e ≠ .wire (.pathMtuConfirmed t n))
+    (mono : TcpProtoSpec.ecnMayMark inc.proto = true → TcpProtoSpec.ecnMayMark inc'.proto = true) :
+    RowRecords lwE row' inc' := by
+  obtain ⟨recovery, reads, path, sack⟩ := h
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · exact recovery.append_quiet (fun four => state ▸ four) (by rw [send]) (by rw [send])
+      (by rw [send]) (by rw [congestion]) sendCold.limited
+      (by rw [retrans]) (by rw [retrans])
+      (by rw [retrans]) agreed log quiet (fun st => state ▸ st) (by rw [congestion])
+      karnBefore rtoEst
+      (fun old => TcpLayerTopRowRecovery.lastSendLe_of_same old (fun four => state ▸ four) lastSend
+        (by rw [log]; exact TcpLayerTopRowRecovery.lastTextSendAt_append_quiet _ _ quiet))
+  · exact reads.of_same state ka probes (by rw [agreedRow]) ece (by rw [retrans]) clock challenge
+      agreed es log mono (fun _ => synSent)
+      (fun hold => TcpLayerTopRowReads.probeSync_of_same hold state probeSeen answered effProbes)
+      crossing awaited
+  · exact path.of_append (TcpLayerTopRowPath.RowPathCong.same_state state) (by rw [ends])
+      sendCold.path (by rw [congestion]) (by rw [agreedRow]) log noPath
+  · exact sack.of_append (fun four => state ▸ four) board log (fun e he => (quiet e he).2.1)
+
+/-- A SEND or RECEIVE call, answered or refused, is quiet. -/
+theorem quiet_of_dataUser {e : Entry Msg} (he : TcpLayerTopDataRfc.IsDataUserEntry e) :
+    TcpLayerTopRowRecovery.Quiet e := by
+  rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
+    exact ⟨Or.inl rfl, fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
+
+theorem not_sent_of_dataUser {e : Entry Msg} (he : TcpLayerTopDataRfc.IsDataUserEntry e) :
+    ∀ z m, e ≠ .sent z m := by
+  rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
+    exact fun _ _ => nofun
+
+theorem not_path_of_dataUser {e : Entry Msg} (he : TcpLayerTopDataRfc.IsDataUserEntry e) :
+    ∀ t n, e ≠ .wire (.pathMtuReduced t n) ∧ e ≠ .wire (.pathMtuConfirmed t n) := by
+  rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
+    exact fun _ _ => ⟨nofun, nofun⟩
+
+/-- **The kit for a SEND or RECEIVE call** (answered or refused) that keeps the fields the
+records read: the log gains the call, which is no protocol event, and the row keeps its
+records. The SYN-SENT clause is the caller's (`synSent`), from the old row's. -/
+theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwE : PoolProofs.Lawful eR eM} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {e : Entry Msg} (h : RowRecords lwE row inc) (he : TcpLayerTopDataRfc.IsDataUserEntry e)
+    (state : row'.state = row.state) (send : row'.send = row.send)
+    (congestion : row'.congestion = row.congestion) (retrans : row'.retrans = row.retrans)
+    (sendCold : SendColdKept row row') (agreedRow : row'.agreed = row.agreed)
+    (ends : row'.ends = row.ends) (ka : row'.keep_alive_ms = row.keep_alive_ms)
+    (probes : row'.probes_unanswered = row.probes_unanswered)
+    (ecn : row'.ecn = row.ecn) (clock : row.now.val ≤ row'.now.val)
+    (challenge : row'.challenge = row.challenge)
+    (synSent : (row.state = .SynSent → TcpLayerTopRowReads.SynSentFresh row inc) →
+      row'.state = .SynSent → TcpLayerTopRowReads.SynSentFresh row' inc')
+    (answered : row'.probe_answered = row.probe_answered)
+    (karn : row'.karn = row.karn) (rtt : row'.rtt = row.rtt)
+    (lastSend : row'.incarnation.last_send = row.incarnation.last_send)
+    (sacked : row'.sacked = row.sacked)
+    (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ [e]) :
+    RowRecords lwE row' inc' := by
+  have hproto : inc'.proto = inc.proto := by
+    change proj (entries inc'.log) = proj (entries inc.log)
+    rw [log]
+    exact TcpLayerTopDataUserHelpers.proj_snoc_dataUser _ he
+  have quiet : ∀ x ∈ [e], TcpLayerTopRowRecovery.Quiet x := by
+    intro x hx
+    rw [List.mem_singleton] at hx
+    subst hx
+    exact quiet_of_dataUser he
+  refine rowRecords_of_append h state send congestion retrans sendCold agreedRow ends ka probes
+    (by rw [ecn]) clock challenge (synSent h.2.1.syn_sent) (by rw [retrans]) answered
+    (by unfold TcpLayerTopRowReads.effProbeAny; rw [hproto, agreed])
+    (fun old => TcpLayerTopRowReads.crossingTaken_of_same old state
+      sendCold.crossing
+      (by rw [hproto]) (by rw [hproto]; exact id))
+    (fun old => TcpLayerTopRowReads.crossingAwaited_of_same old state
+      sendCold.crossing
+      (by rw [hproto]) (by rw [hproto]; exact id))
+    (fun old => TcpLayerTopRowRecovery.karnBefore_snoc old (fun four => state ▸ four)
+      (by rw [agreedRow]) karn (by rw [send]) (by rw [send]) agreed log (not_sent_of_dataUser he))
+    (fun old => TcpLayerTopRowRecovery.rtoEst_of_same old (fun four => state ▸ four) rtt
+      (by rw [agreed, log,
+        (TcpLayerTopDataUserHelpers.retrans_rto_snoc_dataUser tcpEndpointConfig.rto inc.agreed
+          (entries inc.log) he).2.2.2.1]))
+    lastSend (by rw [sacked]) agreed log quiet
+    (fun x hx => by
+      rw [List.mem_singleton] at hx
+      subst hx
+      exact not_path_of_dataUser he)
+    (fun hm => by rw [hproto]; exact hm)
+
+/-! ## A step that moves only clocks -/
+
+/-- A row whose clock moves forward keeps its records against the same log. -/
+theorem rowRecords_of_bump {Bf Rn : Type}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwE : PoolProofs.Lawful eR eM} {row : conn.Conn Bf Rn} {inc : Inc Msg} (x : U64)
+    (hx : row.now.val ≤ x.val) (h : RowRecords lwE row inc) :
+    RowRecords lwE { row with now := x } inc :=
+  rowRecords_of_append (es := []) h rfl rfl rfl rfl (SendColdKept.of_eq rfl) rfl rfl rfl rfl rfl hx rfl
+    (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent rfl rfl rfl rfl rfl rfl rfl id
+      rfl rfl hx rfl rfl rfl st)
+    rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id
+
+theorem lastRecords_of_bump {Bf Rn : Type}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwE : PoolProofs.Lawful eR eM} {row : conn.Conn Bf Rn} {L : List (Inc Msg)} (x : U64)
+    (hx : row.now.val ≤ x.val) (h : LastRecords lwE row L) :
+    LastRecords lwE { row with now := x } L :=
+  h.of_kept (ReopenKept.of_same rfl rfl) (fun _ _ r => rowRecords_of_bump x hx r)
+
+/-- **The records over a step that moves only clocks** (`TcpLayerTopCloseFrame.Step`):
+every row of the new host is a row of the old one with a later clock, under the same logs. -/
+theorem recordsInv_of_closeStep {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    (hold : RecordsInv laws s cs) (hs : TcpLayerTopCloseFrame.Step mem s s') :
+    RecordsInv laws s' cs := by
+  intro i r' slot
+  obtain ⟨r, slot0, hb⟩ := TcpLayerTopCloseFrame.slot_back hs slot
+  obtain ⟨x, rfl, hx, -⟩ := TcpLayerTopCloseFrame.bumped_cases hb
+  exact lastRecords_of_bump x hx (hold i r slot0)
+
+end
+
+#print axioms rowRecords_of_append
+#print axioms rowRecords_of_snoc_dataUser
+#print axioms savedEst_of_reopen
+#print axioms savedEst_of_reopen_extendLast
+#print axioms rowRecords_of_bump
+#print axioms recordsInv_of_closeStep
+
+end TcpLayerTopRowsInvPlusSteps

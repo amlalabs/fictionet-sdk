@@ -42,11 +42,31 @@ def RowRecords {Bf Rn : Type}
   RowRecovery row inc ∧ TcpLayerTopRowReads.RowReads row inc ∧
     TcpLayerTopRowPath.RowPathCong row inc ∧ TcpLayerTopRowSack.RowSackCong lwE row inc
 
-/-- Every row in a slot has its row records against its record's last log. -/
+/-- The TIME-WAIT incarnation a reopened SYN-RECEIVED row saved
+(`RowsInv.reopen_saved_sync`): its RTT estimator contains the spec's estimate
+after the TIME-WAIT log `prev` the reopen left behind, without that log's last
+entry (the reopening SYN), as `ReopenBody` reads `prev` (RFC 6298 section 2).
+`L` is the row's record. The restored TIME-WAIT row carries this estimator
+(`rtoEst_of_saved`). -/
+def SavedEst {Bf Rn : Type} (row : conn.Conn Bf Rn) (L : List (Inc Msg)) : Prop :=
+  row.state = .SynReceived → row.reopen.from_tw = true →
+    ∀ sv pre prev inc, row.reopen.saved = some sv → L = pre ++ [prev, inc] →
+      RttSpec.Precision.ContainsEstimate (RttProofs.tcp sv.rtt).estimate
+        (rtoAfter tcpEndpointConfig.rto prev.agreed (entries prev.log.dropLast)).estimate
+
+/-- The records of `row` against its record `L`: the row records against the
+last log of `L`, if any (`last`), and the saved TIME-WAIT estimator against
+the log before it (`saved`). -/
+structure LastRecords {Bf Rn : Type}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn Bf Rn) (L : List (Inc Msg)) : Prop where
+  last : ∀ inc, L.getLast? = some inc → RowRecords lwE row inc
+  saved : SavedEst row L
+
+/-- Every row in a slot has its records against its record. -/
 def RecordsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) : Prop :=
-  ∀ i row, SlotSome mem s i row → ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
-    RowRecords (runsLaw laws) row inc
+  ∀ i row, SlotSome mem s i row → LastRecords (runsLaw laws) row (cs (slotRecordId i row))
 
 /-- `RowsInv` with the row records of every live row. -/
 def RowsInvPlus {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
@@ -81,26 +101,26 @@ theorem RowsInvPlus.recovery {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg
     {l : List (CallsEv Msg)} (h : RowsInvPlus mem laws config key s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row) {inc : Inc Msg}
     (last : (cs (slotRecordId i row)).getLast? = some inc) : RowRecovery row inc :=
-  (h.2 i row slot inc last).1
+  ((h.2 i row slot).last inc last).1
 
 theorem RowsInvPlus.reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} (h : RowsInvPlus mem laws config key s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row) {inc : Inc Msg}
     (last : (cs (slotRecordId i row)).getLast? = some inc) : TcpLayerTopRowReads.RowReads row inc :=
-  (h.2 i row slot inc last).2.1
+  ((h.2 i row slot).last inc last).2.1
 
 theorem RowsInvPlus.path {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} (h : RowsInvPlus mem laws config key s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row) {inc : Inc Msg}
     (last : (cs (slotRecordId i row)).getLast? = some inc) : TcpLayerTopRowPath.RowPathCong row inc :=
-  (h.2 i row slot inc last).2.2.1
+  ((h.2 i row slot).last inc last).2.2.1
 
 theorem RowsInvPlus.sack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} (h : RowsInvPlus mem laws config key s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row) {inc : Inc Msg}
     (last : (cs (slotRecordId i row)).getLast? = some inc) :
     TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc :=
-  (h.2 i row slot inc last).2.2.2
+  ((h.2 i row slot).last inc last).2.2.2
 
 /-- The plain relation of the carried one. -/
 theorem TcpTopInvPlus.toRel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -199,21 +219,140 @@ theorem rowRecovery_of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : ¬ HasFourTuple row.state) : RowRecovery row inc :=
   ⟨fun four => absurd four h, fun four => absurd four h, fun four => absurd four h,
     fun four => absurd four h, fun four => absurd four h,
-    fun st => absurd (by rw [st]; trivial) h⟩
+    fun st => absurd (by rw [st]; trivial) h, fun four => absurd four h, fun four => absurd four h,
+    fun four => absurd four h⟩
+
+section
+variable
+  {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+  {lwE : PoolProofs.Lawful eR eM}
+
+/-- A row without a four-tuple has its row records against any log. -/
+theorem rowRecords_of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : ¬ HasFourTuple row.state) : RowRecords lwE row inc :=
+  ⟨rowRecovery_of_not_four h, TcpLayerTopRowReads.RowReads.of_not_four h,
+      TcpLayerTopRowPath.RowPathCong.of_idle (fun f => (h f).elim),
+      TcpLayerTopRowSack.RowSackCong.of_idle h⟩
+
+/-- A row without a four-tuple is not SYN-RECEIVED. -/
+theorem SavedEst.of_not_four {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
+    (h : ¬ HasFourTuple row.state) : SavedEst row L :=
+  fun st => absurd (by rw [st]; trivial) h
+
+/-- A row outside SYN-RECEIVED has no saved estimator to keep. -/
+theorem SavedEst.of_not_synReceived {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
+    (h : row.state ≠ .SynReceived) : SavedEst row L :=
+  fun st => absurd st h
+
+/-- A row not reopened from TIME-WAIT has no saved estimator to keep. -/
+theorem SavedEst.of_not_from_tw {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
+    (h : row.reopen.from_tw = false) : SavedEst row L :=
+  fun _ ftw => by rw [h] at ftw; cases ftw
+
+/-- The step keeps what `SavedEst` reads of the row: a SYN-RECEIVED row reopened
+from TIME-WAIT after the step was one before it, with the same saved
+incarnation. -/
+def ReopenKept {Bf Rn : Type} (row row' : conn.Conn Bf Rn) : Prop :=
+  row'.state = .SynReceived → row'.reopen.from_tw = true →
+    row.state = .SynReceived ∧ row.reopen.from_tw = true ∧ row'.reopen.saved = row.reopen.saved
+
+theorem ReopenKept.of_same {row row' : conn.Conn Bf Rn}
+    (state : row'.state = row.state) (reopen : row'.reopen = row.reopen) : ReopenKept row row' :=
+  fun st ftw => ⟨state ▸ st, reopen ▸ ftw, by rw [reopen]⟩
+
+theorem ReopenKept.of_not_synReceived {row row' : conn.Conn Bf Rn}
+    (h : row'.state ≠ .SynReceived) : ReopenKept row row' :=
+  fun st => absurd st h
+
+/-- The saved estimator over a step that replaces the record's last log and
+keeps what `SavedEst` reads of the row. -/
+theorem SavedEst.of_snoc {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc inc' : Inc Msg}
+    (h : SavedEst row (init ++ [inc])) (kept : ReopenKept row row') :
+    SavedEst row' (init ++ [inc']) := by
+  intro st ftw sv pre prev inc0 hsv hL
+  obtain ⟨st0, ftw0, hs⟩ := kept st ftw
+  have hL' : init ++ [inc'] = (pre ++ [prev]) ++ [inc0] := by rw [hL]; simp
+  have hinit : init = pre ++ [prev] := (List.append_inj' hL' rfl).1
+  subst hinit
+  exact h st0 ftw0 sv pre prev inc (by rw [← hs]; exact hsv) (by simp)
+
+/-- The saved estimator over a step that keeps the record and what
+`SavedEst` reads of the row. -/
+theorem SavedEst.of_kept {row row' : conn.Conn Bf Rn} {L : List (Inc Msg)}
+    (h : SavedEst row L) (kept : ReopenKept row row') : SavedEst row' L := by
+  intro st ftw sv pre prev inc0 hsv hL
+  obtain ⟨st0, ftw0, hs⟩ := kept st ftw
+  exact h st0 ftw0 sv pre prev inc0 (by rw [← hs]; exact hsv) hL
+
+/-- The estimate a saved incarnation carries, read from `SavedEst`. -/
+theorem SavedEst.estimate {row : conn.Conn Bf Rn} {L pre : List (Inc Msg)} {prev inc : Inc Msg}
+    {sv : conn.Incarnation} (h : SavedEst row L) (st : row.state = .SynReceived)
+    (ftw : row.reopen.from_tw = true) (hsv : row.reopen.saved = some sv)
+    (hL : L = pre ++ [prev, inc]) :
+    RttSpec.Precision.ContainsEstimate (RttProofs.tcp sv.rtt).estimate
+      (rtoAfter tcpEndpointConfig.rto prev.agreed (entries prev.log.dropLast)).estimate :=
+  h st ftw sv pre prev inc hsv hL
+
+theorem LastRecords.of_not_four {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
+    (h : ¬ HasFourTuple row.state) : LastRecords lwE row L :=
+  ⟨fun _ _ => rowRecords_of_not_four h, SavedEst.of_not_four h⟩
+
+theorem LastRecords.of_closed {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
+    (h : row.state = .Closed) : LastRecords lwE row L :=
+  LastRecords.of_not_four (by rw [h]; exact id)
+
+theorem LastRecords.of_listen {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
+    (h : row.state = .Listen) : LastRecords lwE row L :=
+  LastRecords.of_not_four (by rw [h]; exact id)
+
+/-- The row records against the last log of a record that ends with it. -/
+theorem LastRecords.snoc_last {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
+    (h : LastRecords lwE row (init ++ [inc])) : RowRecords lwE row inc :=
+  h.last inc (by simp)
+
+theorem LastRecords.snoc {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
+    (h : RowRecords lwE row inc) (saved : SavedEst row (init ++ [inc])) :
+    LastRecords lwE row (init ++ [inc]) := by
+  refine ⟨fun inc0 last => ?_, saved⟩
+  simp at last
+  subst last
+  exact h
+
+theorem LastRecords.of_eq_snoc {row : conn.Conn Bf Rn} {L init : List (Inc Msg)} {inc : Inc Msg}
+    (hL : L = init ++ [inc]) (h : RowRecords lwE row inc) (saved : SavedEst row L) :
+    LastRecords lwE row L := by
+  subst hL
+  exact LastRecords.snoc h saved
+
+/-- **The kit for a step that replaces the record's last log.** The row records
+against the new last log come from the old ones (`hnew`); the saved estimator
+carries over when the step keeps what it reads (`kept`). -/
+theorem LastRecords.of_snoc {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)}
+    {inc inc' : Inc Msg} (h : LastRecords lwE row (init ++ [inc])) (kept : ReopenKept row row')
+    (hnew : RowRecords lwE row inc → RowRecords lwE row' inc') :
+    LastRecords lwE row' (init ++ [inc']) :=
+  LastRecords.snoc (hnew h.snoc_last) (h.saved.of_snoc kept)
+
+/-- **The kit for a step that keeps the record.** -/
+theorem LastRecords.of_kept {row row' : conn.Conn Bf Rn} {L : List (Inc Msg)}
+    (h : LastRecords lwE row L) (kept : ReopenKept row row')
+    (hnew : ∀ inc, L.getLast? = some inc → RowRecords lwE row inc → RowRecords lwE row' inc) :
+    LastRecords lwE row' L :=
+  ⟨fun inc last => hnew inc last (h.last inc last), h.saved.of_kept kept⟩
+
+end
 
 /-- Before any event no row has a four-tuple: a connected row's last log
 names its record, and the empty log names nothing. -/
 theorem recordsInv_of_empty {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (rows : RowsInv mem laws config key s cs []) : RecordsInv laws s cs := by
-  intro i row slot inc _
+  intro i row slot
   by_cases four : HasFourTuple row.state
   · obtain ⟨inc0, _, matches0, _⟩ := ((rows.slot_wf i row slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
       four).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
     have named := matches0.in_names
     simp [toHostLog, names] at named
-  · exact ⟨rowRecovery_of_not_four four, TcpLayerTopRowReads.RowReads.of_not_four four,
-      TcpLayerTopRowPath.RowPathCong.of_idle (fun f => (four f).elim),
-      TcpLayerTopRowSack.RowSackCong.of_idle four⟩
+  · exact LastRecords.of_not_four four
 
 /-- **The start, carried.** -/
 theorem tcp_new_inv_plus
@@ -242,14 +381,16 @@ theorem recordsInv_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc 
     {l evs : List (CallsEv Msg)} {tq : Nat} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc inc2 : Inc Msg}
     (H : TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
-    (hold : RecordsInv laws s cs) (hnew : RowRecords (runsLaw laws) row' inc2) : RecordsInv laws s' cs' := by
-  intro i r0 slot inc0 last
+    (hold : RecordsInv laws s cs) (hnew : RowRecords (runsLaw laws) row' inc2)
+    (kept : ReopenKept row row') : RecordsInv laws s' cs' := by
+  intro i r0 slot
   rcases TcpLayerTopFrameHost.slot_after H i r0 slot with ⟨rfl, rfl⟩ | ⟨hi, before⟩
-  · rw [TcpLayerTopFrameHost.getLast_at H] at last
-    cases last
-    exact hnew
-  · rw [H.cs'_other _ (TcpLayerTopFrameHost.other_id_ne i r0 hi)] at last
-    exact hold i r0 before inc0 last
+  · have old := hold _ row H.slot
+    rw [H.cs_nm] at old
+    rw [TcpLayerTopFrameHost.recordId_eq H, H.cs'_nm]
+    exact LastRecords.snoc hnew (old.saved.of_snoc kept)
+  · rw [H.cs'_other _ (TcpLayerTopFrameHost.other_id_ne i r0 hi)]
+    exact hold i r0 before
 
 /-- **The one-slot step, carried** (`TcpLayerTopFrameHostRows.rowsInv_after`). -/
 theorem rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
@@ -263,10 +404,10 @@ theorem rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc
     (hclk' : ClockInv mem laws config.receive_bytes key s' (l ++ evs))
     (C : TcpLayerTopFrameHostRows.ChangedRows mem laws config key s' cs' (l ++ evs) at_ row' inc2)
     (P : TcpLayerTopFrameHost.ChangedPairs mem s' at_ row')
-    (hnew : RowRecords (runsLaw laws) row' inc2) :
+    (hnew : RowRecords (runsLaw laws) row' inc2) (kept : ReopenKept row row') :
     RowsInvPlus mem laws config key s' cs' (l ++ evs) :=
   ⟨TcpLayerTopFrameHostRows.rowsInv_after H hR hRows.1 hR' hclk' C P,
-    recordsInv_after H hRows.2 hnew⟩
+    recordsInv_after H hRows.2 hnew kept⟩
 
 /-- A step that keeps every slot's row and the logs of their records keeps
 the records. -/
@@ -276,9 +417,9 @@ theorem recordsInv_of_same {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (In
     (logs : ∀ i row, SlotSome mem s' i row →
       cs' (slotRecordId i row) = cs (slotRecordId i row)) :
     RecordsInv laws s' cs' := by
-  intro i row slot inc last
-  rw [logs i row slot] at last
-  exact hold i row (slots i row slot) inc last
+  intro i row slot
+  rw [logs i row slot]
+  exact hold i row (slots i row slot)
 
 /-- **One slot changed.** The rows of the other slots and the logs of their
 records are kept, and slot `at_` (same generation) now holds `row'` whose
@@ -294,8 +435,9 @@ theorem recordsInv_one_slot {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (I
     (generation : row'.generation = row.generation)
     (cs'_at : (cs' (slotRecordId at_ row)).getLast? = some inc2)
     (cs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
-    (hnew : RowRecords (runsLaw laws) row' inc2) : RecordsInv laws s' cs' := by
-  intro i r0 slot inc0 last
+    (hnew : RowRecords (runsLaw laws) row' inc2)
+    (saved : SavedEst row' (cs' (slotRecordId at_ row))) : RecordsInv laws s' cs' := by
+  intro i r0 slot
   obtain ⟨n, hn, hlt, hr⟩ := slot
   by_cases hi : i = at_
   · subst hi
@@ -303,12 +445,14 @@ theorem recordsInv_one_slot {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (I
     obtain rfl : row' = r0 := Option.some.inj (TcpLayerArrive.ok_inj hr)
     have hid : slotRecordId i row' = slotRecordId i row := by
       unfold slotRecordId; rw [generation]
-    rw [hid, cs'_at] at last
+    rw [hid]
+    refine ⟨fun inc0 last => ?_, saved⟩
+    rw [cs'_at] at last
     cases last
     exact hnew
   · rw [other i hi] at hr
-    rw [cs'_other _ (TcpLayerTopFrameHost.other_id_ne i r0 hi)] at last
-    exact hold i r0 ⟨n, by rw [← count]; exact hn, hlt, hr⟩ inc0 last
+    rw [cs'_other _ (TcpLayerTopFrameHost.other_id_ne i r0 hi)]
+    exact hold i r0 ⟨n, by rw [← count]; exact hn, hlt, hr⟩
 
 /-- **The connection reset reply step, carried**
 (`TcpLayerTopHandshakeConnRstRows.rowsInv_after`). -/
@@ -326,62 +470,21 @@ theorem connRst_rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → L
     RowsInvPlus mem laws config key s' cs' (l ++ [ev]) :=
   ⟨TcpLayerTopHandshakeConnRstRows.rowsInv_after H hR hRows.1 hR' hclk',
     recordsInv_one_slot (row := row) hRows.2 H.count H.other H.at_row rfl
-      (by rw [H.cs'_nm]; simp) H.cs'_other hnew⟩
+      (by rw [H.cs'_nm]; simp) H.cs'_other hnew
+      (by
+        have old := (hRows.2 at_ row H.slot).saved
+        rw [H.cs_nm] at old
+        rw [H.cs'_nm]
+        exact old.of_snoc (ReopenKept.of_same rfl rfl))⟩
 
 /-! ## The generic frame
 
 `LastRecords lwE row L`: the row records of `row` against the last log of `L`, if
-any. `RecordsInv` is `LastRecords` for every slot's row and its record's logs.
+any, and the saved TIME-WAIT estimator against the log before it. `RecordsInv`
+is `LastRecords` for every slot's row and its record's logs.
 `recordsInv_step` carries `RecordsInv` over any step that changes one slot and
 no other record's logs; the changed row's records come from its old ones
 (`hnew`). -/
-
-/-- The row records of `row` against the last log of `L`. -/
-def LastRecords {Bf Rn : Type}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn Bf Rn) (L : List (Inc Msg)) : Prop :=
-  ∀ inc, L.getLast? = some inc → RowRecords lwE row inc
-
-section
-variable
-  {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-  {lwE : PoolProofs.Lawful eR eM}
-
-/-- A row without a four-tuple has its row records against any log. -/
-theorem rowRecords_of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : ¬ HasFourTuple row.state) : RowRecords lwE row inc :=
-  ⟨rowRecovery_of_not_four h, TcpLayerTopRowReads.RowReads.of_not_four h,
-      TcpLayerTopRowPath.RowPathCong.of_idle (fun f => (h f).elim),
-      TcpLayerTopRowSack.RowSackCong.of_idle h⟩
-
-theorem LastRecords.of_not_four {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
-    (h : ¬ HasFourTuple row.state) : LastRecords lwE row L :=
-  fun _ _ => rowRecords_of_not_four h
-
-theorem LastRecords.of_closed {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
-    (h : row.state = .Closed) : LastRecords lwE row L :=
-  LastRecords.of_not_four (by rw [h]; exact id)
-
-theorem LastRecords.of_listen {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
-    (h : row.state = .Listen) : LastRecords lwE row L :=
-  LastRecords.of_not_four (by rw [h]; exact id)
-
-theorem LastRecords.snoc_iff {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg} :
-    LastRecords lwE row (init ++ [inc]) ↔ RowRecords lwE row inc := by
-  constructor
-  · intro h
-    exact h inc (by simp)
-  · intro h inc0 last
-    simp at last
-    subst last
-    exact h
-
-theorem LastRecords.of_eq_snoc {row : conn.Conn Bf Rn} {L init : List (Inc Msg)} {inc : Inc Msg}
-    (hL : L = init ++ [inc]) (h : RowRecords lwE row inc) : LastRecords lwE row L := by
-  subst hL
-  exact LastRecords.snoc_iff.2 h
-
-end
 
 theorem RecordsInv.last {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (h : RecordsInv laws s cs) {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row) :
@@ -414,15 +517,15 @@ theorem recordsInv_step {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc M
     (hnew : LastRecords (runsLaw laws) row (cs (slotRecordId at_ row)) →
       LastRecords (runsLaw laws) row' (cs' (slotRecordId at_ row'))) :
     RecordsInv laws s' cs' := by
-  intro i r0 slot inc0 last
+  intro i r0 slot
   by_cases hi : i = at_
   · subst hi
     obtain rfl := slotSome_eq_of_row slot at_row
-    exact hnew (hold.last hslot) inc0 last
+    exact hnew (hold.last hslot)
   · obtain ⟨n, hn, hlt, hr⟩ := slot
     rw [other i hi] at hr
-    rw [cs'_other _ (TcpLayerTopFrameHost.other_id_ne i r0 hi)] at last
-    exact hold i r0 ⟨n, by rw [← count]; exact hn, hlt, hr⟩ inc0 last
+    rw [cs'_other _ (TcpLayerTopFrameHost.other_id_ne i r0 hi)]
+    exact hold i r0 ⟨n, by rw [← count]; exact hn, hlt, hr⟩
 
 /-- The same rows (count and every read) keep the records under the same logs. -/
 theorem recordsInv_of_rows {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -432,10 +535,10 @@ theorem recordsInv_of_rows {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
     (rows : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) :
     RecordsInv laws s' cs := by
-  intro i r0 slot inc0 last
+  intro i r0 slot
   obtain ⟨n, hn, hlt, hr⟩ := slot
   rw [rows i] at hr
-  exact hold i r0 ⟨n, by rw [← count]; exact hn, hlt, hr⟩ inc0 last
+  exact hold i r0 ⟨n, by rw [← count]; exact hn, hlt, hr⟩
 
 /-- The same row table keeps the records under the same logs. -/
 theorem recordsInv_of_rows_eq {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

@@ -1,5 +1,6 @@
 import TcpLayerTopAssembly
 import TcpLayerTopDataUserHelpers
+import TcpLayerTopRowsInvPlusSteps
 
 /-! # Phase 2 `call_receive` (`Tcp.host_call` on `TcpHostCall.Receive`)
 
@@ -15,6 +16,10 @@ Proves `Phase2Data.call_receive`: for every state `(s, l, h)` satisfying
   `user.Conn.consume`, preserves `recv_buf_bytes`, `recv_early_bytes` (modular
   `start + len` invariance), `RunsInv`, `urgent_signaled`/`consumed`, and
   `ColdMaskSound`, and logs `.host (.conn (tcpNameId nm) ⟨none, none, .entry (.user t (.receive (tcpOcts (out'.val.take n.val))))⟩)`.
+
+`call_receive_records` is the same at a named witness: it also gives the witness
+of the grown log and the row records over the step (`CallOblRecords`), so
+`call_receive_plus` carries `TcpTopInvPlus`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -31,18 +36,20 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopDataRecv
 
 /-- Phase 2 `call_receive`: `Tcp.host_call` on `TcpHostCall.Receive nm`. -/
-theorem call_receive {M Bf Rn Rw Ow : Type}
+theorem call_receive_records {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
     (data out : Slice U8)
-    (hrel : TcpTopRel mem laws config key s l h) :
-    CallObl mem laws config key s l h now (.Receive nm, data, out) := by
+    (hrel : TcpTopRel mem laws config key s l h) {cs : Nat → List (Inc Msg)}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
+    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now (.Receive nm, data, out) := by
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now
   let q : HostQ := (.Receive nm, data, out)
-  obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
   have hicmp := hrel.kept.allowed.2.2.2.2.1
   -- Step 1: `Tcp.step_clock`
   have ⟨hstep_clk, hnow1_val, hs1_eq⟩ := tcp_step_clock_spec mem s now
@@ -119,11 +126,14 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
     have hrows_all : ∀ i, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows i =
         mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i := by
       intro i; rw [hs2_eq, hs1_rows]
-    have ⟨hrel', hat', hot'⟩ := tcpTopRel_snoc_hostRefused hrel now now1 q
+    have ⟨hrel', hat', hot', hR', hRows', hNB', hDue'⟩ := tcpTopRel_snoc_hostRefused_with hrel
+      hreads hrows hnb hdue now now1 q
       .ConnectionDoesNotExist .connectionDoesNotExist out (tcpNameId nm) hnow1_val trivial
       ⟨_, hask_recv⟩ h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
       h2_cnt' (Or.inl hrows_all)
-    exact ⟨(.Refused .ConnectionDoesNotExist, out), s2, _, hcall_ok, hrel', hat', hot'⟩
+    exact ⟨(.Refused .ConnectionDoesNotExist, out), s2, _, hcall_ok, hrel', hat', hot',
+      cs, hR', hRows', hNB', hDue',
+      fun hrec => TcpLayerTopRowsInvPlus.recordsInv_of_rows hrec h2_cnt' hrows_all⟩
   | some row =>
     have hslot : SlotSome mem s nm.row row := slotSome_of_row_some laws hcnt_ex hrow_s
     obtain ⟨hgen_ne, hgen_eq⟩ := h2_some row (by rw [hs1_rows]; exact hrow_s)
@@ -140,11 +150,15 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
             mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows i0 =
               ok (some { row_cl with now := if now1 > row_cl.now then now1 else row_cl.now }) :=
           ⟨nm.row, row, hslot, hcl, h2_other', hrow'_at⟩
-        have ⟨hrel', hat', hot'⟩ := tcpTopRel_snoc_hostRefused hrel now now1 q
+        have ⟨hrel', hat', hot', hR', hRows', hNB', hDue'⟩ := tcpTopRel_snoc_hostRefused_with hrel
+          hreads hrows hnb hdue now now1 q
           .ConnectionDoesNotExist .connectionDoesNotExist out (tcpNameId nm) hnow1_val trivial
           ⟨_, hask_recv⟩ h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
           h2_cnt' (Or.inr hrows_cl)
-        exact ⟨(.Refused .ConnectionDoesNotExist, out), s2, _, hcall_ok, hrel', hat', hot'⟩
+        exact ⟨(.Refused .ConnectionDoesNotExist, out), s2, _, hcall_ok, hrel', hat', hot',
+          cs, hR', hRows', hNB', hDue',
+          fun hrec => TcpLayerTopRowsInvPlus.recordsInv_gone hrec h2_cnt' h2_other' hslot hrow'_at
+            (by show ¬ HasFourTuple row.state; rw [hcl]; exact id) (fun _ _ => rfl)⟩
       · -- Live non-Closed row (`row.state ≠ .Closed`)!
         have hwf0 := hrows.slot_wf nm.row row hslot
         have hrec_id : slotRecordId nm.row row = tcpNameId nm := by
@@ -194,7 +208,7 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
             ans = .Refused .ConnectionClosing →
             out' = out →
             mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows nm.row = ok (some row0) →
-            CallObl mem laws config key s l h now q := by
+            TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now q := by
           intro hrf hlen0 hans hout_eq hrow'_at
           subst hans; subst out'
           have hnot_lis : row.state ≠ .Listen := by
@@ -417,9 +431,31 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
                 · exact Or.inr (Nat.le_trans before hnow_mono))
           obtain ⟨hkept', hat'⟩ := kept_snoc_call_refused hrel.kept t q (tcpNameId nm)
             (.receive []) .ConnectionClosing .connectionClosing out trivial hask_recv hallowed
+          have hlogE : entries last'.log = entries last.log ++ [ent] := by
+            have hlog_eq : last'.log = last.log ++ [.entry ent] := by
+              unfold Conn.log; simp [last', List.append_assoc]
+            rw [hlog_eq, entries_snoc_entry]
+          have hrecs : TcpLayerTopRowsInvPlus.RecordsInv laws s cs →
+              TcpLayerTopRowsInvPlus.RecordsInv laws s2
+                (fun n => if n = tcpNameId nm then init ++ [last'] else cs n) := by
+            intro hrec
+            refine TcpLayerTopRowsInvPlus.recordsInv_step hrec h2_cnt' h2_other'
+              (fun n hn => ite_eq_right (by rw [← hrec_id]; exact hn)) hslot hrow'_at ?_
+            intro old
+            have hid' : slotRecordId nm.row row0 = tcpNameId nm := hrec_id
+            rw [hrec_id, hsplit_c] at old
+            have key : ∀ L, L = init ++ [last'] → TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row0 L := by
+              intro L hL
+              subst hL
+              exact old.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same rfl rfl) (fun rr =>
+                TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser rr hent_du rfl rfl rfl rfl
+                  (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq rfl) rfl rfl rfl rfl rfl hnow_mono rfl (fun _ st => absurd st hnot_ss) rfl rfl rfl rfl rfl rfl
+                  hlogE)
+            exact key _ (ite_eq_left hid')
           exact ⟨(.Refused .ConnectionClosing, out), s2, [ev], hcall_ok,
             ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,
-              hrel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; simp [ent] at equal))⟩, hat', hot'⟩
+              hrel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; simp [ent] at equal))⟩, hat', hot',
+            _, hreads', hrows', hnb', hdue', hrecs⟩
         by_cases hclosing : row.recv_buffer.len.val = 0 ∧
             (row.recv.fin = true ∨ row.state = .Closing ∨ row.state = .LastAck ∨ row.state = .TimeWait)
         · obtain ⟨hans, hout_eq, hrow'_at⟩ := hcl_both hcl hclosing.1 hclosing.2
@@ -1126,9 +1162,49 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
                   by rw [show row1.retrans = row.retrans from by rw [hrow'_eq]]; exact probeTime.imp_right (fun time => time.trans (by rw [hr_now]; exact hnow_mono)),
                   by rw [hr_gen]; exact hgen_pos⟩)
           obtain ⟨hkept', hat'⟩ := kept_snoc_call_receive hrel.kept t nm data out out' n hallowed
+          have hlogE : entries last'.log = entries last.log ++ [ent] := by
+            have hlog_eq : last'.log = last.log ++ [.entry ent] := by
+              unfold Conn.log; simp [last', List.append_assoc]
+            rw [hlog_eq, entries_snoc_entry]
+          have hproto' : last'.proto = last.proto := by
+            change proj (entries last'.log) = proj (entries last.log)
+            rw [hlogE]
+            exact TcpLayerTopDataUserHelpers.proj_snoc_dataUser _ hent_du
+          have hsc : row1.send_cold = row.send_cold := by rw [hrow'_eq]
+          have hecn : row1.ecn = row.ecn := by rw [hrow'_eq]
+          have hrecs : TcpLayerTopRowsInvPlus.RecordsInv laws s cs →
+              TcpLayerTopRowsInvPlus.RecordsInv laws s2
+                (fun n => if n = tcpNameId nm then init ++ [last'] else cs n) := by
+            intro hrec
+            refine TcpLayerTopRowsInvPlus.recordsInv_step hrec h2_cnt' h2_other'
+              (fun n hn => ite_eq_right (by rw [← hrec_id]; exact hn)) hslot hrow'_at ?_
+            intro old
+            have hid' : slotRecordId nm.row row1 = tcpNameId nm := by
+              rw [TcpLayerTopRowsInvPlusSteps.recordId_of_generation hr_gen]; exact hrec_id
+            rw [hrec_id, hsplit_c] at old
+            have fresh : (row.state = .SynSent → TcpLayerTopRowReads.SynSentFresh row last) →
+                row1.state = .SynSent → TcpLayerTopRowReads.SynSentFresh row1 last' := by
+              intro oldFresh st
+              obtain ⟨a, u, g, f, o, tb, ta, pl, ec, ho⟩ := oldFresh (hr_state ▸ st)
+              refine ⟨by rw [hr_timers]; exact a, by rw [show row1.recv = row.recv from by rw [hrow'_eq]]; exact u,
+                hurg0 g, by rw [hr_rnext, hr_redge, marker]; exact f, by rw [hproto']; exact o,
+                by rw [hsc]; exact tb, by rw [hsc, hr_now]; exact Nat.le_trans ta hnow_mono,
+                by rw [hsc]; exact pl, by rw [hecn]; exact ec, by rw [hecn]; exact ho⟩
+            have key : ∀ L, L = init ++ [last'] → TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row1 L := by
+              intro L hL
+              subst hL
+              exact old.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same hr_state (by rw [hrow'_eq]))
+                (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser rr hent_du hr_state hr_send
+                  (by rw [hrow'_eq]) (by rw [hrow'_eq])
+                  (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq hsc) hr_agreed hr_ends (by rw [hrow'_eq])
+                  (by rw [hrow'_eq]) hecn (by rw [hr_now]; exact hnow_mono) (by rw [hrow'_eq]) fresh
+                  (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
+                  (by rw [hrow'_eq]) rfl hlogE)
+            exact key _ (ite_eq_left hid')
           exact ⟨(.Received n, out'), s2, [ev], hcall_ok,
             ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,
-              hrel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; simp [ent] at equal))⟩, hat', hot'⟩
+              hrel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; simp [ent] at equal))⟩, hat', hot',
+            _, hreads', hrows', hnb', hdue', hrecs⟩
     · -- Wrong generation -> `.Refused .ConnectionDoesNotExist`, row untouched!
       have ⟨hans, hout_eq, hrow'_same⟩ := hgen_ne hg
       subst hans; subst out'
@@ -1138,12 +1214,41 @@ theorem call_receive {M Bf Rn Rw Ow : Type}
         by_cases hi : i = nm.row
         · subst hi; rw [hrow'_same, hrow_s]
         · exact h2_other' i hi
-      have ⟨hrel', hat', hot'⟩ := tcpTopRel_snoc_hostRefused hrel now now1 q
+      have ⟨hrel', hat', hot', hR', hRows', hNB', hDue'⟩ := tcpTopRel_snoc_hostRefused_with hrel
+        hreads hrows hnb hdue now now1 q
         .ConnectionDoesNotExist .connectionDoesNotExist out (tcpNameId nm) hnow1_val trivial
         ⟨_, hask_recv⟩ h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
         h2_cnt' (Or.inl hrows_all)
-      exact ⟨(.Refused .ConnectionDoesNotExist, out), s2, _, hcall_ok, hrel', hat', hot'⟩
+      exact ⟨(.Refused .ConnectionDoesNotExist, out), s2, _, hcall_ok, hrel', hat', hot',
+        cs, hR', hRows', hNB', hDue',
+        fun hrec => TcpLayerTopRowsInvPlus.recordsInv_of_rows hrec h2_cnt' hrows_all⟩
 
+/-- **Phase 2 `call_receive`.** -/
+theorem call_receive {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
+    (data out : Slice U8)
+    (hrel : TcpTopRel mem laws config key s l h) :
+    CallObl mem laws config key s l h now (.Receive nm, data, out) := by
+  obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
+  exact (call_receive_records now nm data out hrel hreads hrows hnb hdue).toCallObl
+
+/-- **`call_receive`, carried** over `TcpTopInvPlus`. -/
+theorem call_receive_plus {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
+    (data out : Slice U8)
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h) :
+    TcpLayerTopRowsInvPlus.CallOblPlus mem laws config key s l h now (.Receive nm, data, out) :=
+  TcpLayerTopRowsInvPlus.callOblPlus_of_records H (fun _ reads rows notBefore due =>
+    call_receive_records now nm data out H.toRel reads rows notBefore due)
+
+#print axioms call_receive_records
 #print axioms call_receive
+#print axioms call_receive_plus
 
 end TcpLayerTopDataRecv

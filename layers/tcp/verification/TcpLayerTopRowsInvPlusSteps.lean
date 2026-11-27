@@ -1,4 +1,4 @@
-import TcpLayerTopRowsInvPlus
+import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopHandshakeSynRecvCloseRows
 import TcpLayerTopHandshakeSynRecvEndNextRows
 import TcpLayerTopDataGeneralDefs
@@ -92,14 +92,15 @@ theorem lift_update_same {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
     (hslot : SlotSome mem s at_ row)
     (hup : TcpLayerTopTimersTickFrame.SlotUpdate mem s s' at_ row')
     (hgen : row'.generation = row.generation)
-    (hnew : ∀ inc, RowRecords (runsLaw laws) row inc → RowRecords (runsLaw laws) row' inc) :
+    (hnew : ∀ inc, RowRecords (runsLaw laws) row inc → RowRecords (runsLaw laws) row' inc)
+    (kept : ReopenKept row row') :
     TcpTopRel mem laws config key s' l h ∧ RowsInvPlus mem laws config key s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
   obtain ⟨rel, rows, notBefore, due⟩ := H
   refine ⟨rel, ⟨rows, recordsInv_of_slotUpdate hrec hup hslot (fun _ _ => rfl) ?_⟩, notBefore, due⟩
-  intro old inc last
-  rw [recordId_of_generation hgen] at last
-  exact hnew inc (old inc last)
+  intro old
+  rw [recordId_of_generation hgen]
+  exact old.of_kept kept (fun inc _ => hnew inc)
 
 /-! ## One slot rewritten, its record's logs grown -/
 
@@ -237,7 +238,8 @@ theorem endNext_rowsInvPlus {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
           inc0.agreed inc0.proto ∧
         FinishedAckOkCalls (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) nm0
           inc0.agreed inc0.proto))
-    (hnew : RowRecords (runsLaw laws) row inc → RowRecords (runsLaw laws) row' d) :
+    (hnew : RowRecords (runsLaw laws) row inc → RowRecords (runsLaw laws) row' d)
+    (saved : SavedEst row' (init ++ [endInc inc x m, d])) :
     RowsInvPlus mem laws config key s' (endCs cs (slotRecordId at_ row) init inc x m d)
       (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) := by
   refine ⟨TcpLayerTopHandshakeSynRecvEndNextRows.endNext_rowsInv H hR hRows.1 htimed,
@@ -246,11 +248,14 @@ theorem endNext_rowsInvPlus {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
   intro old
   rw [H.cs_nm] at old
   rw [recordId_of_generation H.generation]
-  intro inc0 last
-  unfold endCs at last
-  simp at last
-  subst last
-  exact hnew (LastRecords.snoc_iff.1 old)
+  have hcs : endCs cs (slotRecordId at_ row) init inc x m d (slotRecordId at_ row) =
+      (init ++ [endInc inc x m]) ++ [d] := by
+    unfold endCs; simp
+  rw [hcs]
+  exact LastRecords.snoc (hnew old.snoc_last) (by
+    have e : (init ++ [endInc inc x m]) ++ [d] = init ++ [endInc inc x m, d] := by simp
+    rw [e]; exact saved)
+
 
 end
 
