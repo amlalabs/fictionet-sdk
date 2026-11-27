@@ -628,6 +628,14 @@ theorem rmi_tw_stay {M Bf Rn Rw Ow : Type}
       tw_una_max := fun _ => by rw [hstay.send_una, hstay.send_max]; exact huna_max
       tw_probe_clear := fun _ => hstay.idle_far.2.2.2.elim id
         (fun kept => kept.trans (hrmi.tw_probe_clear htw))
+      tw_retransmit_clear := fun _ => hstay.retx_eq_or_far.elim
+        (fun kept => kept.trans (hrmi.tw_retransmit_clear htw)) id
+      settings_reads := by
+        obtain ⟨e1, e2, e3⟩ := settingsReads_append_noSettings inc.agreed inc'.agreed
+          inc.start.isReopened inc'.start.isReopened (entries inc.log) [.received x m]
+          (by simp [Entry.setting])
+        rw [hent', e1, e2, e3, hstay.settings]
+        exact hrmi.settings_reads
       retrans_sync := fun _ hlt => by
         rw [hstay.send_una, hstay.send_max, huna_max] at hlt; exact absurd hlt (Nat.lt_irrefl _)
       rto_sync := fun _ => by

@@ -1888,6 +1888,12 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
       syn_probe_unanswered := hrm.syn_probe_unanswered
       tw_una_max := hrm.tw_una_max
       tw_probe_clear := hrm.tw_probe_clear
+      tw_retransmit_clear := fun _ => rfl
+      settings_reads := by
+        obtain ⟨e1, e2, e3⟩ := settingsReads_append_noSettings inc.agreed inc'.agreed
+          inc.start.isReopened inc'.start.isReopened (entries inc.log) [.timerExpired now.val]
+          (by simp [Entry.setting])
+        rw [htr', e1, e2, e3]; exact hrm.settings_reads
       retrans_sync := fun _ hlt => by
         change row.send.una.val < row.send.max.val at hlt
         rw [huna_eq] at hlt

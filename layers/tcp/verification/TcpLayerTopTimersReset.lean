@@ -888,7 +888,7 @@ private theorem rowMatches_first_arm {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (old : RowMatchesInc lwB lwE l nm row inc)
     (empty : row.send.una = row.send.max) (disarmed : row.timers.retransmit = seq.FAR)
-    (now probe deadline wake : U64) :
+    (notTw : row.state ≠ .TimeWait) (now probe deadline wake : U64) :
     RowMatchesInc lwB lwE l nm { row with incarnation := { row.incarnation with
       retrans := { row.incarnation.retrans with
         una_since := now
@@ -902,7 +902,8 @@ private theorem rowMatches_first_arm {Bf Rn : Type}
   refine { old with
     ecn_sync := ?_
     retrans_sync := fun _ flight => (noFlight flight).elim
-    retrans_timer_ge_lastSend := fun _ _ flight => (noFlight flight).elim }
+    retrans_timer_ge_lastSend := fun _ _ flight => (noFlight flight).elim
+    tw_retransmit_clear := fun tw => (notTw tw).elim }
   intro tuple
   obtain ⟨ever, mark, req, echo, cwr, cwrBack, reduced, hold, delayed⟩ := old.ecn_sync tuple
   refine ⟨ever, mark, req, echo, cwr, cwrBack, reduced, ?_, ?_⟩
@@ -958,6 +959,12 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     simp only [TcpLayerTopTimersChosen.canArmDeferredFirst, listen, Bool.and_false, Bool.false_and,
       Bool.false_eq_true, ↓reduceIte] at returned
     exact (ok_inj returned).symm
+  have armTw (tw : row.state = .TimeWait) : armed = row := by
+    have returned := arm
+    rw [TcpLayerTopTimersChosen.arm_deferred_first_spec] at returned
+    simp only [TcpLayerTopTimersChosen.canArmDeferredFirst, tw, Bool.and_false, Bool.false_and,
+      Bool.false_eq_true, ↓reduceIte] at returned
+    exact (ok_inj returned).symm
   let marked := deferRow armed
   have frame : marked = { (deferRow row) with
       incarnation.retrans := armed.incarnation.retrans, incarnation.timers := armed.incarnation.timers } := by
@@ -980,7 +987,9 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     have matched : RowMatchesInc (bufLaw laws) (runsLaw laws) log nm armed inc := by
       rcases armFields with rfl | ⟨empty, stopped, _, _, rfl, _, _⟩
       · exact old
-      · exact rowMatches_first_arm old empty stopped _ _ _ _
+      · by_cases tw : row.state = .TimeWait
+        · rw [armTw tw]; exact old
+        · exact rowMatches_first_arm old empty stopped tw _ _ _ _
     exact (rmi_with _ _ _ _ _ _ _ _).2 matched
   let s1 := stepped s now
   let s'' : Tcp M Bf Rn Rw Ow :=

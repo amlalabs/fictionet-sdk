@@ -44,7 +44,7 @@ inductive Part where
   | reportsEnabled | tos | hopLimit
   | congestion | timersAck | timersRetransmit
   | probesUnanswered | idle | lastHeard | keepAliveFrom | keepAliveOwed | probeAnswered | outstandingSince
-  | rtt | karn
+  | rtt | karn | settingsRead
   deriving DecidableEq, Repr
 
 /-- `row'` keeps part `p` of `row`. -/
@@ -123,6 +123,10 @@ def Part.Same {Bf Rn : Type} : Part → conn.Conn Bf Rn → conn.Conn Bf Rn → 
   | .outstandingSince, r, r' => r'.outstanding_since = r.outstanding_since
   | .rtt, r, r' => r'.rtt = r.rtt
   | .karn, r, r' => r'.karn = r.karn
+  | .settingsRead, r, r' =>
+    r'.settings.offer_timestamps = r.settings.offer_timestamps ∧
+    r'.settings.challenge_limit = r.settings.challenge_limit ∧
+    r'.settings.challenge_interval_ms = r.settings.challenge_interval_ms
 
 /-- Every part in `ps` is kept from `row` to `row'`. -/
 def RowAgree {Bf Rn : Type} (ps : List Part) (row row' : conn.Conn Bf Rn) : Prop :=
@@ -184,6 +188,8 @@ def Fld.rowReads : Fld → List Part
   | .ack_timer_unacked => [.state, .timersAck, .recvUnack]
   | .syn_probe_unanswered => [.state, .sendUna, .sendIss, .probeAnswered]
   | .tw_una_max => [.state, .sendUna, .sendMax, .keepAliveOwed]
+  | .tw_retransmit_clear => [.state, .timersRetransmit]
+  | .settings_reads => [.settingsRead]
   | .retrans_sync =>
     [.state, .sendUna, .sendMax, .retransState, .idle, .outstandingSince, .sendWindow]
   | .rto_sync => [.state, .rtt]
@@ -287,6 +293,8 @@ them; `Obs.Kept o nm l inc l' sfx` says the step keeps group `o`:
 * `pfx`: the endpoint log only grows at its end.
 * `pathRoom`, `listenLog`, `listenCarried`: the path MTU floor and the
   LISTEN log facts are kept.
+* `settingsRead`: the future Timestamps offer and the challenge ACK limit
+  and interval are unchanged.
 * `congF`, `ecnF`, `karnF`: the congestion, ECN and Karn fields, whose
   statements quantify over log indices, are kept for every row.
 
@@ -377,7 +385,7 @@ def ListenLog (l : List (CallsEv Msg)) (nm : Nat) (inc : Inc Msg)
 inductive Obs where
   | names | awaits | live | owed | obl | bytesSent | phase | calls | syns | stateFlags
   | snd | streams | rcv | sentAcks | ts | rxProc | alive | rto | stall | pfx
-  | congF | ecnF | karnF | pathRoom | ackAllowance | listenLog | listenCarried
+  | congF | ecnF | karnF | pathRoom | ackAllowance | listenLog | listenCarried | settingsRead
   deriving DecidableEq, Repr
 
 /-- Field `f` holds after the step for every row it holds for before. -/
@@ -491,6 +499,13 @@ def keptOf (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
   | .ackAllowance => ackAllowance inc.agreed (Inc.appendOwn inc sfx).proto = ackAllowance inc.agreed inc.proto
   | .listenLog => ∀ b port, ListenLog l nm inc b port → ListenLog l' nm (Inc.appendOwn inc sfx) b port
   | .listenCarried => listenCarried inc.agreed (Inc.appendOwn inc sfx).log = listenCarried inc.agreed inc.log
+  | .settingsRead =>
+    tsOfferSetting inc.agreed (entries (Inc.appendOwn inc sfx).log) inc.start.isReopened =
+      tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened ∧
+    challengeLimitNow tcpEndpointConfig (entries (Inc.appendOwn inc sfx).log) =
+      challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
+    challengeIntervalNow tcpEndpointConfig (entries (Inc.appendOwn inc sfx).log) =
+      challengeIntervalNow tcpEndpointConfig (entries inc.log)
 
 /-- The step from `l` and `inc` to `l'` and `inc.appendOwn sfx` keeps group `o`. -/
 def Obs.Kept (o : Obs) (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
@@ -506,7 +521,8 @@ def Fld.logReads : Fld → List Obs
   | .sent_le_now => [.bytesSent]
   | .pair_eq | .syn_recv_reopened | .syn_recv_not_resumed | .fin_in_closing | .receive_mss_ok
   | .syn_unacked_no_text | .early_above_next | .kept_fin_backed | .ack_timer_unacked | .syn_probe_unanswered
-  | .tw_una_max => []
+  | .tw_una_max | .tw_retransmit_clear => []
+  | .settings_reads => [.settingsRead]
   | .phase_eq => [.phase]
   | .listening_eq | .fin_called_iff | .settings_sync => [.calls]
   | .listen_sync => [.listenLog]

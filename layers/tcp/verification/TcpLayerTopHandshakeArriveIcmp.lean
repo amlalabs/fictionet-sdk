@@ -2431,6 +2431,9 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
   have hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) nm row' inc' :=
     { hrm with
       in_names := (hnames_iff nm).mpr hrm.in_names
+      settings_reads := by
+        rw [hinc'_ent]
+        exact settingsReads_of_append (by simp [Entry.setting]) rfl hrm.settings_reads
       not_ended := by rw [hinc'_proto]; exact hrm.not_ended
       path_room := by rw [hinc'_proto]; exact hrm.path_room
       not_awaiting_rst := by rw [hinc'_proto]; exact hrm.not_awaiting_rst
@@ -3426,6 +3429,9 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
   have hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) nm row' inc' :=
     { hrm with
       in_names := (hnames_iff nm).mpr hrm.in_names
+      settings_reads := by
+        rw [hinc'_ent]
+        exact settingsReads_of_append (by simp [Entry.setting]) rfl hrm.settings_reads
       not_ended := by rw [hinc'_proto]; exact hrm.not_ended
       path_room := by rw [hinc'_proto]; exact hrm.path_room
       not_awaiting_rst := by rw [hinc'_proto]; exact hrm.not_awaiting_rst
@@ -4503,6 +4509,9 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     { hrm with
       path_room := by rw [hinc'_proto]; exact hrm.path_room
       in_names := (hnames_iff nm).mpr hrm.in_names
+      settings_reads := by
+        rw [hinc'_ent]
+        exact settingsReads_of_append (by simp [Entry.setting]) rfl hrm.settings_reads
       not_ended := by rw [hinc'_proto]; exact hrm.not_ended
       not_awaiting_rst := by rw [hinc'_proto]; exact hrm.not_awaiting_rst
       not_pending_abort := by rw [hinc'_proto]; exact hrm.not_pending_abort

@@ -259,6 +259,21 @@ theorem listenRow_match_of {Bf Rn : Type}
       syn_probe_unanswered := fun h => absurd h hnft
       tw_una_max := fun h => False.elim (hnft (by rw [h]; trivial))
       tw_probe_clear := fun h => False.elim (hnft (by rw [h]; trivial))
+      tw_retransmit_clear := fun h => False.elim (hnft (by rw [h]; trivial))
+      settings_reads := by
+        have defaultsRead :
+            Settings.read {} (entries (listenCarried inc.agreed inc.log)) =
+              Settings.read {} (entries inc.log) :=
+          listenCarried_read {} inc.agreed inc.log
+        have configuredRead :
+            settingsNow tcpEndpointConfig (entries (listenCarried inc.agreed inc.log)) =
+              settingsNow tcpEndpointConfig (entries inc.log) :=
+          listenCarried_read _ inc.agreed inc.log
+        obtain ⟨offer, limit, interval⟩ := hm.settings_reads
+        rw [hlog]
+        exact ⟨offer.trans (congrArg Settings.timestamps defaultsRead).symm,
+          limit.trans (congrArg Settings.challengeLimit configuredRead).symm,
+          interval.trans (congrArg Settings.challengeIntervalMs configuredRead).symm⟩
       retrans_sync := fun h => absurd h hnft
       rto_sync := fun h => absurd h hnft
       retrans_timer_ge_lastSend := fun h => absurd h hnft

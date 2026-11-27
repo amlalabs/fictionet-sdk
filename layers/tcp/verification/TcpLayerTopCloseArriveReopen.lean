@@ -1355,6 +1355,22 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
       syn_probe_unanswered := fun _ _ => hrf.probe_answered
       tw_una_max := fun h => by rw [hrf.state] at h; cases h
       tw_probe_clear := fun h => by rw [hrf.state] at h; cases h
+      tw_retransmit_clear := fun h => by rw [hrf.state] at h; cases h
+      settings_reads := by
+        have same : c'.settings = row.settings := hrf.settings.trans htp02.settings
+        obtain ⟨offer, limit, interval⟩ := hrmi.settings_reads
+        have defaultsRead :
+            Settings.read {} (entries (reopenCarried inc.log y_syn m)) =
+              Settings.read {} (entries inc.log) :=
+          reopenCarried_read {} inc.log y_syn m
+        have configuredRead :
+            settingsNow tcpEndpointConfig (entries (reopenCarried inc.log y_syn m)) =
+              settingsNow tcpEndpointConfig (entries inc.log) :=
+          reopenCarried_read _ inc.log y_syn m
+        rw [same, hent_eq]
+        exact ⟨offer.trans (congrArg Settings.timestamps defaultsRead).symm,
+          limit.trans (congrArg Settings.challengeLimit configuredRead).symm,
+          interval.trans (congrArg Settings.challengeIntervalMs configuredRead).symm⟩
       not_ended := by rw [hproto_eq]; exact hend_new
       not_awaiting_rst := by rw [hproto_eq]; exact hnrst_new
       not_pending_abort := by rw [hproto_eq]; exact hpab_new

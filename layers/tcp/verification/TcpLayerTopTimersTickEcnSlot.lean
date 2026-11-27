@@ -56,6 +56,8 @@ theorem rmi_ecn_release_tw {Bf Rn : Type}
     exact ⟨e1, e2, e3, e4, e5, e6, e7, fun hntw => absurd htw hntw, fun hntw => absurd htw hntw⟩
   case retrans_timer_ge_lastSend =>
     exact fun _ hne => absurd rfl hne
+  case tw_retransmit_clear =>
+    exact fun _ => rfl
 
 section
 
