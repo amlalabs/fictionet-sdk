@@ -1124,7 +1124,7 @@ theorem third_duplicate_ack_recovery_history (lwB : PoolProofs.Lawful iR iM)
     have hp := hhistory.1
     unfold rowPreviousLoss at hp
     rw [hprev] at hp
-    obtain ⟨hnonzero, hstartEq, _, _, hlt, _, hspan⟩ := hp
+    obtain ⟨hnonzero, hstartEq, _, _, hlt, _, hspan, -⟩ := hp
     have hle : c.send_cold.prev_loss_start.val ≤ c.send.una.val := by
       by_contra h
       have hfalse := TcpLayerTopDataProcPos.le32_ofNat_false (Nat.lt_of_not_ge h)
