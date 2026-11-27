@@ -102,7 +102,7 @@ Standalone, zero-`sorry` donor module compiling cleanly against `rel/main-candid
   - `TcpLayerTopTimersProgressWrap.prepare_owed_reset_step` (immediate owed-reset queue: 100% closed),
     `TcpLayerTopTimersOfferRow.offer_row_records_at_prior` (`33dea911f4` + `75c4c637d2`,
     discharging `H19` `timerOfferRow` via `dueOffer_of_tick_inputs` and
-    `offerRowInputs_of_residual` into `IdleRestartReceipt` and 5-clause `OfferRowResidual`),
+    `offerRowInputs_of_residual` into `IdleRestartReceipt` and `OfferRowResidual`),
     `TcpLayerTopTimersRowDeferred.timerRowDeferred_live` (`1a86d7f5ed`, eliminating `H22`
     `timerRowDeferred` completely),
     `TcpLayerTopTimersFinished.prepare_none_continuations` (`o = none`: 100% closed),
