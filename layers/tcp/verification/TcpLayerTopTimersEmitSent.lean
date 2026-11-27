@@ -9,8 +9,6 @@ sub-helpers called inside `output.Conn.sent`:
 * `output.Conn.after_fin_sent`
 * `output.Conn.sent_karn`
 * `output.Conn.sent_zwp` and `output.Conn.sent_cold`
-* `congestion.initial_window`, `congestion.idle_restart`, `congestion.cubic_idle_restart`,
-  and `output.Conn.sent_idle_restart`
 * `arrive.Conn.offered`
 -/
 
@@ -1196,7 +1194,7 @@ theorem sent_cold_timer_end {B E : Type}
 #print axioms sent_cold_timer_end_readback
 #print axioms sent_cold_timer_end
 
-/-! ## 4. `congestion.initial_window`, `idle_restart`, `cubic_idle_restart`, `sent_idle_restart` -/
+/-! ## 4. Congestion window restart before segment planning -/
 
 theorem initial_window_spec (mss : U64) (hmss : mss.val ≤ 65535) :
     ∃ iw : U64, congestion.initial_window mss = ok iw ∧
@@ -1263,77 +1261,35 @@ theorem cubic_idle_restart_spec (c : congestion.Congestion) (cb : congestion.Cub
     simp only [hb, hgt, ↓reduceIte]
     exact ⟨c, cb, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-open Classical in
-theorem sent_idle_restart_spec {B E : Type}
+/-- Restarting before planning updates the congestion window and its algorithm state. -/
+theorem restart_after_idle_frame {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) (idle rto : U64)
-    (hmss : row.incarnation.congestion.mss.val ≤ 65535) :
-    ∃ (c' : congestion.Congestion) (cb' : congestion.Cubic) (mask : U8),
-      output.Conn.sent_idle_restart bR bM eR eM row idle rto = ok
-        { row with
-          incarnation.cold_mask := mask,
-          incarnation.congestion := c',
-          incarnation.ecn := { row.incarnation.ecn with
-            cwr_owed := if row.incarnation.agreed.ecn = conn.Ecn.On ∧ c'.cwnd.val < row.incarnation.congestion.cwnd.val
-              then true else row.incarnation.ecn.cwr_owed },
-          incarnation.cc := { row.incarnation.cc with cubic := cb' } } ∧
-      (mask.val &&& conn.COLD_DEFERRED.val) = (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-      c'.cwnd.val = (if rto.val < idle.val then min (initialWindow row.incarnation.congestion.mss.val) row.incarnation.congestion.cwnd.val else row.incarnation.congestion.cwnd.val) ∧
-      c'.ssthresh = row.incarnation.congestion.ssthresh ∧ c'.mss = row.incarnation.congestion.mss ∧
-      c'.recovery = row.incarnation.congestion.recovery ∧ c'.recover = row.incarnation.congestion.recover ∧
-      c'.duplicate_acks = row.incarnation.congestion.duplicate_acks ∧ c'.repair = row.incarnation.congestion.repair ∧
-      c'.round_end = row.incarnation.congestion.round_end := by
-  unfold output.Conn.sent_idle_restart
-  have hcc : ∃ (c' : congestion.Congestion) (next : conn.Cc),
-      (match row.settings.algorithm with
-       | .Reno => do let c2 ← congestion.idle_restart row.incarnation.congestion idle rto; ok (c2, row.incarnation.cc)
-       | .Cubic => do
-         let (c2, cb) ← congestion.cubic_idle_restart row.incarnation.congestion row.incarnation.cc.cubic idle rto
-         ok (c2, { cubic := cb })) = ok (c', next) ∧
-      c'.cwnd.val = (if rto.val < idle.val then min (initialWindow row.incarnation.congestion.mss.val) row.incarnation.congestion.cwnd.val else row.incarnation.congestion.cwnd.val) ∧
-      c'.ssthresh = row.incarnation.congestion.ssthresh ∧ c'.mss = row.incarnation.congestion.mss ∧
-      c'.recovery = row.incarnation.congestion.recovery ∧ c'.recover = row.incarnation.congestion.recover ∧
-      c'.duplicate_acks = row.incarnation.congestion.duplicate_acks ∧ c'.repair = row.incarnation.congestion.repair ∧
-      c'.round_end = row.incarnation.congestion.round_end := by
-    cases row.settings.algorithm with
-    | Reno =>
-      obtain ⟨c', hc', h1, h2, h3, h4, h5, h6, h7, h8⟩ := idle_restart_spec row.incarnation.congestion idle rto hmss
-      exact ⟨c', row.incarnation.cc, by simp [hc'], h1, h2, h3, h4, h5, h6, h7, h8⟩
-    | Cubic =>
-      obtain ⟨c', cb', hc', h1, h2, h3, h4, h5, h6, h7, h8⟩ :=
-        cubic_idle_restart_spec row.incarnation.congestion row.incarnation.cc.cubic idle rto hmss
-      exact ⟨c', ⟨cb'⟩, by rw [hc', bind_ok, uncurry_apply_pair], h1, h2, h3, h4, h5, h6, h7, h8⟩
-  obtain ⟨c', ⟨cb'⟩, hcc_eq, h1, h2, h3, h4, h5, h6, h7, h8⟩ := hcc
-  set ecnOn : Bool := match row.incarnation.agreed.ecn with | .On => true | .Off => false
-  have hecn_iff : ecnOn = true ↔ row.incarnation.agreed.ecn = conn.Ecn.On := by
-    dsimp only [ecnOn]; cases row.incarnation.agreed.ecn <;> simp
-  have hag : { row.incarnation.agreed with ecn := row.incarnation.agreed.ecn } = row.incarnation.agreed := rfl
-  by_cases hcond : row.incarnation.agreed.ecn = conn.Ecn.On ∧ c'.cwnd.val < row.incarnation.congestion.cwnd.val
-  · have hb : (ecnOn && decide (c'.cwnd < row.incarnation.congestion.cwnd)) = true := by
-      simp [hecn_iff, hcond.1, UScalar.lt_equiv, hcond.2]
-    obtain ⟨mask, hmask, hcm⟩ := refresh_cold_mask_spec bR bM eR eM
-      { row with incarnation.congestion := c', incarnation.ecn := { row.incarnation.ecn with cwr_owed := true }, incarnation.cc := { row.incarnation.cc with cubic := cb' } }
-    refine ⟨c', cb', mask,
-      Eq.trans (bind_eq_of_ok (c', ⟨cb'⟩) hcc_eq) ?_,
-      hcm, h1, h2, h3, h4, h5, h6, h7, h8⟩
-    simp only [uncurry_apply_pair]
-    refine Eq.trans (bind_eq_of_ok (row.incarnation.agreed.ecn, ecnOn)
-      (by dsimp only [ecnOn]; cases row.incarnation.agreed.ecn <;> rfl)) ?_
-    simp only [uncurry_apply_pair, hb, ↓reduceIte, hag]
-    rw [ite_eq_left hcond]
-    exact hmask
-  · have hb : ¬ ((ecnOn && decide (c'.cwnd < row.incarnation.congestion.cwnd)) = true) := by
-      simp only [Bool.and_eq_true, hecn_iff, decide_eq_true_eq, UScalar.lt_equiv]; exact hcond
-    refine ⟨c', cb', row.incarnation.cold_mask,
-      Eq.trans (bind_eq_of_ok (c', ⟨cb'⟩) hcc_eq) ?_,
-      rfl, h1, h2, h3, h4, h5, h6, h7, h8⟩
-    simp only [uncurry_apply_pair]
-    refine Eq.trans (bind_eq_of_ok (row.incarnation.agreed.ecn, ecnOn)
-      (by dsimp only [ecnOn]; cases row.incarnation.agreed.ecn <;> rfl)) ?_
-    simp only [uncurry_apply_pair, hb, ↓reduceIte, hag]
-    rw [ite_eq_right hcond]
-    rfl
+    (row next : conn.Conn B E) (now : U64)
+    (run : output.Conn.restart_after_idle bR bM eR eM row now = ok next) :
+    ∃ congestionState cc,
+      next = { row with incarnation.congestion := congestionState, incarnation.cc := cc } := by
+  unfold output.Conn.restart_after_idle at run
+  obtain ⟨_, _, run⟩ := bind_ok_inv run
+  obtain ⟨⟨resend, normal⟩, resendRead, run⟩ := bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
+  have sameResend : resend = row.incarnation.resend := by
+    cases hs : row.incarnation.resend <;> rw [hs] at resendRead <;>
+      exact (Prod.mk.inj (ok_inj resendRead)).1.symm
+  subst resend
+  split at run
+  · obtain rfl := ok_inj run
+    exact ⟨_, _, rfl⟩
+  · obtain ⟨_, _, run⟩ := bind_ok_inv run
+    obtain ⟨_, _, run⟩ := bind_ok_inv run
+    split at run
+    · obtain ⟨_, _, run⟩ := bind_ok_inv run
+      obtain rfl := ok_inj run
+      exact ⟨_, _, rfl⟩
+    · obtain ⟨⟨_, _⟩, _, run⟩ := bind_ok_inv run
+      simp only [uncurry_apply_pair] at run
+      obtain rfl := ok_inj run
+      exact ⟨_, _, rfl⟩
 
 /-! ## 5. `arrive.Conn.offered` -/
 
@@ -1416,7 +1372,7 @@ theorem sent_cold_initial_count {B E : Type}
 #print axioms initial_window_spec
 #print axioms idle_restart_spec
 #print axioms cubic_idle_restart_spec
-#print axioms sent_idle_restart_spec
+#print axioms restart_after_idle_frame
 #print axioms offered_spec
 
 end TcpLayerTopTimersEmitSent
