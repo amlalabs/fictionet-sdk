@@ -147,4 +147,146 @@ theorem begin_row {S A : Usize} (row : Pending S A) (req : Lookup S) (now : U64)
   cases hr : req.edns <;> rw [hr] at hem <;> simp only [ok_eq_ok, Prod.mk.injEq] at hem <;>
     (obtain ⟨rfl, -⟩ := hem; cases req; simp_all)
 
+/-- `begin` of a valid request with a free handle: either the table had no free
+slot and nothing changed, or the lookup is live and the run shows it begun. -/
+theorem begin_inv2 {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+    (s : Dns L S A C Q P X) (req : Lookup S) (h : K m tr s) (hv : lookup.valid req = ok true)
+    (hfree : ∀ p ∈ live s.lookups, p.request.handle ≠ req.handle) :
+    Ok (Dns.begin s req) (fun s' => (K m (tr ++ [.begin req]) s' ∧
+      ∃ p ∈ live s'.lookups, p.request = req) ∨ s' = s) := by
+  intro s' h'
+  unfold Dns.begin at h'
+  ok_simp h'
+  obtain ⟨slot, hfr, h'⟩ := h'
+  split at h'
+  · rename_i hsL'
+    ok_simp h'
+    obtain ⟨p, back, hmut, p1, hp1, sl, hsl, i, -, i1, -, i2, -, i3, -, rfl⟩ := h'
+    obtain ⟨hsL, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
+    obtain ⟨hreq, -⟩ := begin_row _ req _ _ _ p1 hp1
+    -- the free slot: the order's entry at the count
+    have hcL : s.lookups.count.val < L.val := by
+      unfold slots.Slots.free at hfr
+      split at hfr
+      · scalar_tac
+      · rw [ok_eq_ok] at hfr; subst hfr; exfalso; scalar_tac
+    have hol : s.lookups.count.val < s.lookups.order.val.length := by
+      rw [s.lookups.order.property]; exact hcL
+    have hfr' : slot.val = (s.lookups.order.val[s.lookups.count.val]'hol).val := by
+      have hidx : Array.index_usize s.lookups.order s.lookups.count =
+          ok (s.lookups.order.val[s.lookups.count.val]'hol) := by
+        simp [Array.index_usize, Slice.index_usize, List.getElem?_eq_getElem hol]
+      unfold slots.Slots.free at hfr
+      simp only [show s.lookups.count < L by scalar_tac, ↓reduceIte, hidx, bind_tc_ok, bind_ok,
+        ok_eq_ok] at hfr
+      rw [← hfr]; scalar_tac
+    have hlive0 : live { s.lookups with rows := s.lookups.rows.set slot p1 } = live s.lookups := by
+      have := set_live s.lookups h.1.slots slot p1 s.lookups.count.val _
+        (List.getElem?_eq_getElem hol) hfr'
+      simp only [lt_irrefl, ↓reduceIte] at this
+      exact this
+    obtain ⟨hok, -, -, -, hlive⟩ := take_free_live _
+      { s.lookups with rows := s.lookups.rows.set slot p1 } sl h.1.slots hcL hsl
+    have hrow : rowAt { s.lookups with rows := s.lookups.rows.set slot p1 } s.lookups.count.val =
+        some p1 := by
+      unfold rowAt
+      simp only [List.getElem?_eq_getElem hol, Aeneas.Std.Array.set_val_eq]
+      rw [← hfr', List.getElem?_set_self (by rw [s.lookups.rows.property]; exact hsL)]
+    rw [hlive0, hrow] at hlive
+    simp only [Option.toList_some] at hlive
+    left
+    have hmem : p1 ∈ live sl := by rw [hlive]; simp
+    refine ⟨⟨⟨hok, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩, p1, hmem, hreq⟩
+    · simp only; rw [hlive, List.pairwise_append]
+      refine ⟨h.1.handles, List.pairwise_singleton _ _, fun a ha b hb => ?_⟩
+      simp at hb; subst hb; rw [hreq]; exact hfree a ha
+    · intro x hx; simp only at hx; rw [hlive] at hx
+      rw [lastBegin_snoc]; simp only
+      rcases List.mem_append.mp hx with hx | hx
+      · rw [ite_eq_right_of_eq_false _ _ (eq_false (Ne.symm (hfree x hx)))]
+        exact h.1.begun x hx
+      · simp at hx; subst hx; rw [hreq]; simp
+    · intro x hx; simp only at hx; rw [hlive] at hx
+      rcases List.mem_append.mp hx with hx | hx
+      · exact h.1.servers x hx
+      · simp at hx; subst hx; rw [hreq]; exact valid_servers req hv
+    · intro xs hxs hh route id q opt hm
+      obtain ⟨x, hx, hxh, hxq, hxr⟩ := h.1.queries xs hxs hh route id q opt hm
+      exact ⟨x, by simp only; rw [hlive]; exact List.mem_append_left _ hx, hxh, hxq, hxr⟩
+    · intro e he t ht
+      rcases List.mem_append.mp he with he | he
+      · exact h.1.clock e he t ht
+      · simp at he; subst he; cases ht
+    · intro xs hxs hh d
+      unfold recordOfServer
+      rw [lifeOf_snoc]
+      by_cases hb : (LEv.begin req : LEv S).begins hh = true
+      · rw [ite_eq_left_of_eq_true _ _ (eq_true hb)]
+        have : xs.filterMap (qsendOf hh d s.now.val) = [] := by
+          rw [List.filterMap_eq_nil_iff]
+          intro x hx
+          cases x with
+          | Query h' r id q opt =>
+            cases r with
+            | Udp loc rem =>
+              simp only [qsendOf]
+              split
+              · rename_i hc
+                obtain ⟨rfl, -⟩ := hc
+                obtain ⟨y, hy, hyh, -⟩ := h.1.queries xs hxs h' _ id q opt hx
+                simp [LEv.begins] at hb
+                exact absurd (hyh.trans hb.symm) (hfree y hy)
+              · rfl
+            | Tcp k => rfl
+          | _ => rfl
+        simp only at this ⊢
+        rw [this]
+        intro k t hk; simp at hk
+      · rw [ite_eq_right_of_eq_false _ _ (eq_false hb), List.filterMap_append]
+        have := h.1.backoff xs hxs hh d
+        unfold recordOfServer at this
+        have hb' : ([LEv.begin req] : List (LEv S)).filterMap (bevOf hh d) = [] := rfl
+        rw [hb', List.append_nil]
+        exact this
+    · intro xs hxs x hx j hj hjc t0 ht0
+      simp only at hx; rw [hlive] at hx
+      unfold recordOfServer at ht0
+      rw [lifeOf_snoc] at ht0
+      rcases List.mem_append.mp hx with hx | hx
+      · have hb : ¬ ((LEv.begin req : LEv S).begins x.request.handle = true) := by
+          unfold LEv.begins
+          simp only [decide_eq_true_eq]
+          exact Ne.symm (hfree x hx)
+        rw [ite_eq_right_of_eq_false _ _ (eq_false hb), List.filterMap_append] at ht0
+        have hb' : ([LEv.begin req] : List (LEv S)).filterMap
+            (bevOf x.request.handle (serverOf x.request j hj)) = [] := rfl
+        rw [hb', List.append_nil] at ht0
+        exact h.1.armed xs hxs x hx j hj hjc t0 ht0
+      · simp at hx; subst hx
+        have hb : (LEv.begin req : LEv S).begins x.request.handle = true := by
+          simp [LEv.begins, hreq]
+        rw [ite_eq_left_of_eq_true _ _ (eq_true hb)] at ht0
+        have : xs.filterMap (qsendOf x.request.handle (serverOf x.request j hj) s.now.val) = [] := by
+          rw [List.filterMap_eq_nil_iff]
+          intro y hy
+          cases y with
+          | Query h' r id q opt =>
+            cases r with
+            | Udp loc rem =>
+              simp only [qsendOf]
+              split
+              · rename_i hc
+                obtain ⟨rfl, -⟩ := hc
+                obtain ⟨z, hz, hzh, -⟩ := h.1.queries xs hxs _ _ id q opt hy
+                rw [hreq] at hzh
+                exact absurd hzh (hfree z hz)
+              · rfl
+            | Tcp k => rfl
+          | _ => rfl
+        simp only at ht0
+        rw [this] at ht0
+        cases ht0
+    · exact h.2
+  · rw [ok_eq_ok] at h'; subst h'; right; rfl
+
 end DnsResolverLog
