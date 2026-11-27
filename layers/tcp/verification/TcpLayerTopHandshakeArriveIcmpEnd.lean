@@ -4485,49 +4485,6 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               exact pathTrace.2.2.2.2.1
                           rw [pathInc] at next
                           exact incReopens_append_quiet init (incAfterReduction reported) (.congestion t current) rfl next
-                        have reducedRecord
-                            (cut : min reduced.send_cold.path_mss.val pathCap <
-                              min row.send_cold.path_mss.val pathCap)
-                            (establishedRow : established incPath.agreed incPath.proto = true) :
-                            ∃ (reported : U32) (current : CongestionVars),
-                              let next := incAfterCongestion reported current
-                              next.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig ∧
-                              TcpLayerTopRowPath.RowPathCong row1 next ∧
-                              NoPendingEndpointObligations tcpEndpointConfig next.agreed
-                                (entries next.log) next.start.isReopened ∧
-                              congestionNow (entries next.log) = some current ∧
-                              current.cwnd = row1.congestion.cwnd.val ∧
-                              current.ssthresh = row1.congestion.ssthresh.val ∧
-                              current.smss = row1.congestion.mss.val := by
-                          obtain ⟨reported, written, pathTrace, pathPending⟩ := reducingTrace cut
-                          obtain ⟨current, cwnd, ssthresh, smss, nextTrace, nextPending⟩ :=
-                            traceAfterReduction reported written establishedRow pathTrace pathPending
-                          refine ⟨reported, current, ?_, ?_, ?_, ?_, cwnd, ssthresh, smss⟩
-                          · apply TcpLayerTopDataHostBurst.inc_ok_snoc_entry
-                              (incAfterReductionOk reported pathTrace)
-                            · intro _ _
-                              trivial
-                            · intro nextNet read
-                              have same := Option.some.inj (read.symm.trans networkRead)
-                              subst nextNet
-                              change EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
-                                tcpEndpointConfig incPath.agreed
-                                (entries (incAfterReduction reported).log ++ [.congestion t current])
-                                incPath.start.isReopened
-                              rw [incAfterReductionEntries]
-                              exact nextTrace
-                          · apply pathRowAfterReduction reported written _ [.congestion t current]
-                              (incAfterCongestionEntries reported current)
-                            intro entry member time limit
-                            rw [List.mem_singleton] at member
-                            subst entry
-                            constructor <;> intro incompatible <;> cases incompatible
-                          · change NoPendingEndpointObligations tcpEndpointConfig incPath.agreed
-                              (entries (incAfterCongestion reported current).log) incPath.start.isReopened
-                            rw [incAfterCongestionEntries]
-                            exact nextPending
-                          · rw [incAfterCongestionEntries,
-                              TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_congestion]
                         have reductionKeepsHostRecord (reported : U32) (current : CongestionVars)
                             (init : List (Inc Msg)) (aw : Option (Lookup.Awaits Address)) :
                             let next := incAfterCongestion reported current
@@ -4648,6 +4605,59 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             exact nextOk
                           · rw [shape]
                             exact reductionKeepsReopens reported current init selected pathTrace
+                        have reducedRecord
+                            (cut : min reduced.send_cold.path_mss.val pathCap <
+                              min row.send_cold.path_mss.val pathCap)
+                            (establishedRow : established incPath.agreed incPath.proto = true) :
+                            ∃ (reported : U32) (current : CongestionVars) (init : List (Inc Msg)),
+                              csPath (slotRecordId at_ row) = init ++ [incPath] ∧
+                              let next := incAfterCongestion reported current
+                              HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+                                (toHostLog (l ++ [.clockTick t]) ++ (reductionTags reported current).map
+                                  (HostEv.conn (slotRecordId at_ row)))
+                                (Function.update csPath (slotRecordId at_ row) (init ++ [next])) ∧
+                              next.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig ∧
+                              TcpLayerTopRowPath.RowPathCong row1 next ∧
+                              NoPendingEndpointObligations tcpEndpointConfig next.agreed
+                                (entries next.log) next.start.isReopened ∧
+                              congestionNow (entries next.log) = some current ∧
+                              current.cwnd = row1.congestion.cwnd.val ∧
+                              current.ssthresh = row1.congestion.ssthresh.val ∧
+                              current.smss = row1.congestion.mss.val := by
+                          obtain ⟨reported, written, pathTrace, pathPending⟩ := reducingTrace cut
+                          obtain ⟨current, cwnd, ssthresh, smss, nextTrace, nextPending⟩ :=
+                            traceAfterReduction reported written establishedRow pathTrace pathPending
+                          obtain ⟨init, selected⟩ := List.getLast?_eq_some_iff.mp lastPath
+                          have nextOk : (incAfterCongestion reported current).Ok
+                              (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig := by
+                            apply TcpLayerTopDataHostBurst.inc_ok_snoc_entry
+                              (incAfterReductionOk reported pathTrace)
+                            · intro _ _
+                              trivial
+                            · intro nextNet read
+                              have same := Option.some.inj (read.symm.trans networkRead)
+                              subst nextNet
+                              change EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
+                                tcpEndpointConfig incPath.agreed
+                                (entries (incAfterReduction reported).log ++ [.congestion t current])
+                                incPath.start.isReopened
+                              rw [incAfterReductionEntries]
+                              exact nextTrace
+                          refine ⟨reported, current, init, selected,
+                            reductionHostReads reported current init selected pathTrace nextOk,
+                            nextOk, ?_, ?_, ?_, cwnd, ssthresh, smss⟩
+                          · apply pathRowAfterReduction reported written _ [.congestion t current]
+                              (incAfterCongestionEntries reported current)
+                            intro entry member time limit
+                            rw [List.mem_singleton] at member
+                            subst entry
+                            constructor <;> intro incompatible <;> cases incompatible
+                          · change NoPendingEndpointObligations tcpEndpointConfig incPath.agreed
+                              (entries (incAfterCongestion reported current).log) incPath.start.isReopened
+                            rw [incAfterCongestionEntries]
+                            exact nextPending
+                          · rw [incAfterCongestionEntries,
+                              TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_congestion]
                         exact ?_
 
 end TcpLayerTopHandshakeArriveIcmpEnd
