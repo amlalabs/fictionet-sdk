@@ -308,6 +308,41 @@ fn a_reassembled_echo_is_answered() {
 }
 
 #[test]
+fn reassembled_fragmentation_needed_updates_the_ipv4_path() {
+    let mut l = ip();
+    let query = (ME, YOU, 0);
+    let before = l.max_sizes4(0, query);
+    assert_eq!(before.1, 1480);
+
+    let mut original = [0u8; 1200];
+    assert!(ipv4::write(
+        &mut original,
+        &ipv4::Outgoing {
+            tos: 0,
+            identification: 0,
+            dont_fragment: true,
+            ttl: 64,
+            protocol: 1,
+            source: ME,
+            destination: YOU,
+        },
+    ));
+    let mut notice = vec![3, 4, 0, 0, 0, 0, 2, 88];
+    notice.extend_from_slice(&original[..28]);
+    let sum = internet(&notice);
+    notice[2..4].copy_from_slice(&sum.to_be_bytes());
+
+    assert!(done(
+        l.arrive(0, v4in(&frag4(1, 27, 0, true, 0, &notice[..16])))
+    ));
+    assert_eq!(l.max_sizes4(0, query), before);
+    assert!(done(
+        l.arrive(1, v4in(&frag4(1, 27, 2, false, 0, &notice[16..])))
+    ));
+    assert_eq!(l.max_sizes4(1, query), (before.0, 580));
+}
+
+#[test]
 fn an_ipv4_reassembly_that_times_out_sends_time_exceeded_if_fragment_zero_came() {
     let mut l = ip();
     let first = frag4(17, 13, 0, true, 0, &counting(16));

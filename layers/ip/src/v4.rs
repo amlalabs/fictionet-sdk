@@ -969,8 +969,7 @@ fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Ab
         ip.reasm.hold(at);
         return Arrival::Held;
     }
-    // Not for a transport: an Echo to this host is answered, a valid Redirect
-    // updates the route cache, anything else is dropped.
+    // Handle ICMP for this host even when no transport takes the notice.
     if let Some(h) = taken(ip.reasm.unit(at))
         && (h.protocol == ICMP)
     {
@@ -988,6 +987,8 @@ fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Ab
                     echo(&mut ip.host, &h, request, unit);
                 } else if kind == 5 {
                     handle_redirect(&mut ip.host, h.source, message);
+                } else if kind == 3 && message[1] == 4 && matches!(cast, Cast4::Ours) {
+                    fragmentation_needed(&mut ip.host, h.destination, message);
                 }
             }
         }
