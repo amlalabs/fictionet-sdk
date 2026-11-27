@@ -813,8 +813,8 @@ With no wake timer due at `arrivalClock s now`:
     step.
 
 Named inputs: `PeerFinGoStep`, `CrossingOffers` only when `SND.UNA = ISS` (when
-`SND.UNA > ISS` the connection is already established), no crossing SYN,ACK on
-a SYN (`crossing`), and the challenge-ACK counter bound (`challenge`). -/
+`SND.UNA > ISS` the connection is already established), and the challenge-ACK
+counter bound (`challenge`). -/
 theorem peerFin_arrival_quiet {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -829,9 +829,6 @@ theorem peerFin_arrival_quiet {M Bf Rn Rw Ow : Type}
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers { row with now := arrivalClock s now }
         inc.agreed inc.proto)
-    (crossing : ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
-      RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
-      ∀ x : Rx, x.seg.header.flags.syn = true → crossingSynAck inc.proto x = false)
     (challenge : ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
@@ -983,11 +980,8 @@ theorem peerFin_arrival_quiet {M Bf Rn Rw Ow : Type}
       (arv.segment.header.flags.syn && (netSwap (TcpSegmentRfc.netOf net)).localGroup)) = false := by
     change (discardsSyn arv || (segSpec.header.flags.syn && _)) = false
     rw [hdis_f, hsyn_lg]; rfl
-  have hnc : ∀ x : Rx, x.arrival = arv → crossingSynAck inc.proto x = false := by
-    intro x _
-    cases hs : x.seg.header.flags.syn with
-    | true => exact crossing L _ inc hmatch x hs
-    | false => exact crossingSynAck_false_of_no_syn inc.proto x hs
+  have hnc : ∀ x : Rx, x.arrival = arv → crossingSynAck inc.proto x = false :=
+    fun x _ => crossingSynAck_false_of_synchronized inc.agreed inc.proto x env.phase
   have hnd : Lookup.discardsIngress arv = false := by
     change (_ || discardsSyn (dgArrival dg net segSpec)) = false
     exact Bool.or_eq_false_iff.mpr ⟨unicast _ _ _ _ _ hb_eq haddr hnet, hdis_f⟩
@@ -1465,9 +1459,6 @@ theorem peerFin_arrival {M Bf Rn Rw Ow : Type}
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers { row with now := arrivalClock s now }
         inc.agreed inc.proto)
-    (crossing : ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
-      RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
-      ∀ x : Rx, x.seg.header.flags.syn = true → crossingSynAck inc.proto x = false)
     (challenge : ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
@@ -1479,7 +1470,7 @@ theorem peerFin_arrival {M Bf Rn Rw Ow : Type}
       ArriveObl mem laws config key s l h now b) :
     ArriveObl mem laws config key s l h now b := by
   by_cases quiet : ¬ (row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR)
-  · exact peerFin_arrival_quiet now b rel selected openRow quiet go offers crossing challenge
+  · exact peerFin_arrival_quiet now b rel selected openRow quiet go offers challenge
   · exact onDue (Classical.not_not.mp quiet)
 
 #print axioms peerFin_arrival
