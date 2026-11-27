@@ -151,3 +151,9 @@ package protoDns where
 
 -- A path of the encoder's pass is RDATA the RFC spec reads, written in full.
 @[default_target] lean_lib DnsEncBackDecode
+
+-- What rdata_walk returning a walk says of the RDATA.
+@[default_target] lean_lib DnsEncBackPass
+
+-- WriteMessage::emit on any pieces: what it keeps.
+@[default_target] lean_lib DnsEncBackEmit
