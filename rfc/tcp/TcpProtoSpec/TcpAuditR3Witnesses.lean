@@ -2239,7 +2239,7 @@ theorem f1_ts_echo_not_recent (t : Nat) (echo : UInt32)
   have hq' : q = (1030, echo) := by
     have h := hq
     simp [f1TsAckEcho, mkRx, mkSeg, Segment.tsValues] at h
-    first | exact h.symm | exact h
+    exact h.symm
   subst hq'
   exact stale k s n hk hs hle hage v (List.mem_of_mem_head? hv) heq
 

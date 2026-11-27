@@ -641,6 +641,27 @@ theorem once_rtt_open
 
 #print axioms once_rtt_open
 
+/-- `hsample` of `once_rtt_open` for the run's own sample `rttOf`: a covered Karn marker,
+sent no later than now (the log's entries are, `htime`), is sampled (`arrive.rs`
+`sample_from_ack`). -/
+theorem karn_sample_of_covered
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
+    {stamps : Option (U32 × U32)} {ack : U64} {tv : U32}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (four : HasFourTuple c.state)
+    (hadv : c.send.una.val < ack.val) (htime : ∀ e ∈ entries inc.log, e.time ≤ c.now.val) :
+    c.agreed.stamps = .Off → c.karn.active = true → c.karn.seq.val ≤ ack.val →
+      ∃ r, rttOf c stamps ack tv = some r := by
+  intro off act cov
+  obtain ⟨-, -, i, s0, n0, -, hent, hst, -⟩ := (hm.karn_sync four).1 act
+  have time : c.karn.sent_at.val ≤ c.now.val := by
+    rw [← hst]; exact htime _ (List.mem_of_getElem? hent)
+  rw [rttOf_of_advancing hadv]
+  simp only [TcpLayerTopCloseArriveAckSpec.ackRttSample, off, act, cov, time, and_self,
+    ↓reduceIte, Option.map_some] <;> exact ⟨_, rfl⟩
+
+#print axioms karn_sample_of_covered
+
 end Once
 
 /-! ## The users -/
