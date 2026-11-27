@@ -1015,6 +1015,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopTimersColdReset
 @[default_target] lean_lib TcpLayerTopTimersOfferRow
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentDue
+@[default_target] lean_lib TcpLayerTopTimersRowEmit
 @[default_target] lean_lib TcpLayerTopPhases
 @[default_target] lean_lib TcpLayerTopAssemblyDischarges
 
