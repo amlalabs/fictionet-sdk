@@ -202,13 +202,14 @@ theorem reportSoundOk_noProc (cfg : EndpointConfig) (a a' : Agreed) {tr : List (
     fun j => probesAnswered_noProc a a' (noProc_take h j)
   have hu : ∀ j t, userTimeoutExpiredAt a (tr.take j) t = userTimeoutExpiredAt a' (tr.take j) t :=
     fun j t => userTimeoutExpiredAt_noProc a a' (noProc_take h j) t
+  have he := TcpLayerTopHandshakeSynSentAgreedRttRules.take_earliestRtoPosition a a' h
   intro i t r hi
   have := hR i t r hi
   cases r with
   | urgent _ =>
     obtain ⟨j, x, m, _, _, hj, hproc, _⟩ := this
     exact absurd hproc (action_ne_process h hj)
-  | _ => simpa only [hp, hq, hs, hst, hre, hth, hpa, hu] using this
+  | _ => simpa only [hp, hq, hs, hst, hre, hth, hpa, hu, he] using this
 
 /-! ## No pending obligations -/
 
@@ -227,8 +228,7 @@ theorem noPendingEndpointObligations_noProc (cfg : EndpointConfig) (a a' : Agree
     fun j => phase_noProc a a' (noProc_take h j)
   have hq : ∀ j, queued a (tr.take j) = queued a' (tr.take j) :=
     fun j => queued_noProc a a' (noProc_take h j)
-  have he : ∀ j, earliestOutstanding a (proj (tr.take j)) = earliestOutstanding a' (proj (tr.take j)) :=
-    fun j => earliestOutstanding_noProc a a' (noProc_take h j)
+  have he := TcpLayerTopHandshakeSynSentAgreedRttRules.take_earliestRtoPosition a a' h
   have hth : ∀ j y, thresholds cfg a (tr.take j) y = thresholds cfg a' (tr.take j) y :=
     fun j y => thresholds_noProc cfg a a' (noProc_take h j) y
   have hre : ∀ j y now th, reached a (tr.take j) y now th = reached a' (tr.take j) y now th :=
