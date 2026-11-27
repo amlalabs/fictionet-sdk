@@ -135,6 +135,10 @@ package engineDns where
 -- Server::encodable: the stage and scratch only, and RDATA it accepts is RDATA
 -- the spec decodes, written in full (RFC 1035 3.3, 4.1.4; RFC 3597 4).
 @[default_target] lean_lib DnsResponderEncodable
+-- What two zones of the store share: one RRSet only for NS at a cut held on
+-- both sides, nothing else at or below an inner zone's origin (RFC 2181 6;
+-- RFC 4035 3.1.4.1).
+@[default_target] lean_lib DnsResponderStoreShare
 -- The responder's store invariant: Server::new establishes it, add_zone,
 -- add_record and block keep it (RFC 1034 3.6.2; RFC 2181 5.2, 6, 10.1; RFC 6672 2.4).
 @[default_target] lean_lib DnsResponderStore
