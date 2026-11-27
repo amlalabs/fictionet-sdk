@@ -2027,6 +2027,7 @@ theorem h2_f1_rtt_per_rtt_no_retx_neg : ¬ RttPerRttOk agreed f1NegNoRetxTr := b
       · exact absurd rfl hne)
     ⟨1001, by decide +kernel, by decide +kernel, by decide +kernel⟩
     (by
+      refine ⟨?_, fun hts => absurd hts (by decide +kernel)⟩
       intro _
       refine ⟨?_, ?_⟩
       · intro i' s' n' hi' hs' hss' hocc'
@@ -2068,6 +2069,14 @@ theorem pending_rtt_samples_no_retx_neg :
     ¬ PendingRttSamplesOk agreed f1NegNoRetxTr :=
   fun h => h2_f1_rtt_per_rtt_no_retx_neg h.rttPerRttOk
 
+/-- With Timestamps, the cumulative ACK of `f1NegTsTr` echoes `1020`, the
+TSval of the retransmission sent 10 ms before it: a sample is possible and
+owed (RFC 7323 §4.1). -/
+theorem f1_ts_echo_recent : RttSamplingPossible agreedTs f1NegTsTr 4 6 :=
+  ⟨fun hts => absurd hts (by decide +kernel), fun _ =>
+    ⟨f1TsAckAll, rMore, rfl, (1030, 1020), by decide +kernel, 5, f1TsRetx1, sMore, by omega, rfl,
+      by decide, by decide, (1020, 10), by decide +kernel, rfl⟩⟩⟩
+
 /-- **2H F1 Negative (b):** WITH Timestamps (`agreedTs`), Karn's exemption does
 NOT apply, so omitting `.rtt` after a retransmission FAILS `RttPerRttOk`. -/
 theorem h2_f1_rtt_per_rtt_ts_neg : ¬ RttPerRttOk agreedTs f1NegTsTr := by
@@ -2083,10 +2092,69 @@ theorem h2_f1_rtt_per_rtt_ts_neg : ¬ RttPerRttOk agreedTs f1NegTsTr := by
         (try exact absurd rfl hne) <;>
         exact forall_occupies f1TsData2.seg (fun y => occupies _ y = false) (by decide +kernel) y hy)
     ⟨1005, by decide +kernel, by decide +kernel, by decide +kernel⟩
-    (by intro hts; exact absurd hts (by decide +kernel))
+    f1_ts_echo_recent
   have hre : reactionEnd f1NegTsTr 6 = 7 := by decide +kernel
   rw [hre] at hk2
   rcases (show k = 5 ∨ k = 6 by omega) with rfl | rfl <;> cases hk
+
+/-- The cumulative ACK of `f1NegTsTr` with TSecr `echo`, arriving at `t`. -/
+def f1TsAckEcho (t : Nat) (echo : UInt32) : Rx :=
+  mkRx t 5001 1009 fAck 5001 (opts := [.timestamps 1030 echo])
+
+/-- `f1NegTsTr` with that ACK in place of `f1TsAckAll`. -/
+def f1TsEchoTr (t : Nat) (echo : UInt32) : List (Entry Unit) :=
+  [.sent f1TsSyn (sMore),
+   .received f1TsSynAck (rMore),
+   .sent f1TsAck (sMore),
+   .sent f1TsData1 (sMore),
+   .sent f1TsData2 (sMore),
+   .sent f1TsRetx1 (sMore),
+   .received (f1TsAckEcho t echo) (rMore),
+   .user (t + 5) .status]
+
+/-- No TSval this end sent before index 6 is `echo` (they are `1`, `11`,
+`20`, `21` and `1020`), or none was sent less than 2^31 ms before `t`:
+`RttSamplingPossible` fails at the ACK, so no sample is owed. -/
+theorem f1_ts_echo_not_recent (t : Nat) (echo : UInt32)
+    (stale : ∀ k (s : Tx) (n : SendMore), k < 6 → (f1TsEchoTr t echo)[k]? = some (.sent s n) →
+      s.t ≤ t → t - s.t < 2147483648 → ∀ v ∈ s.seg.tsValues, v.1 ≠ echo) :
+    ¬ RttSamplingPossible agreedTs (f1TsEchoTr t echo) 4 6 := by
+  intro h
+  obtain ⟨x, m, hx, q, hq, k, s, n, hk, hs, hle, hage, v, hv, heq⟩ := h.2 (by decide +kernel)
+  obtain ⟨rfl, rfl⟩ : x = f1TsAckEcho t echo ∧ m = rMore := by
+    simp only [f1TsEchoTr, List.getElem?_cons_succ, List.getElem?_cons_zero,
+      Option.some.injEq, Entry.received.injEq] at hx
+    exact ⟨hx.1.symm, hx.2.symm⟩
+  have hq' : q = (1030, echo) := by
+    simpa [f1TsAckEcho, mkRx, mkSeg, Segment.tsValues] using hq
+  subst hq'
+  exact stale k s n hk hs hle hage v hv heq
+
+/-- **2H F1 Positive (echo of no sent TSval):** the ACK at `t = 1030` echoes
+`999`, which this end never sent; it gives no valid measurement and owes no
+sample. -/
+theorem h2_f1_ts_echo_unsent_exempt :
+    ¬ RttSamplingPossible agreedTs (f1TsEchoTr 1030 999) 4 6 := by
+  refine f1_ts_echo_not_recent 1030 999 ?_
+  intro k s n hk hs _ _
+  rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl <;>
+    (dsimp only [f1TsEchoTr] at hs; try cases hs) <;>
+    decide +kernel
+
+/-- **2H F1 Positive (echo 2^31 ms old):** the ACK echoes `1020`, the TSval of
+the retransmission sent at `1020`, but arrives at `1020 + 2^31`; that echo
+is not before the clock in 32-bit order and owes no sample. -/
+theorem h2_f1_ts_echo_old_exempt :
+    ¬ RttSamplingPossible agreedTs (f1TsEchoTr (1020 + 2147483648) 1020) 4 6 := by
+  refine f1_ts_echo_not_recent _ 1020 ?_
+  intro k s n hk hs _ hage
+  rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl <;>
+    (dsimp only [f1TsEchoTr] at hs; try cases hs) <;>
+    first
+    | decide +kernel
+    | (exfalso; revert hage; decide +kernel)
 
 /-! ### 2H F3: `RttSamplesOk` Timestamps disjunct: RFC 7323 §4.1 `TSclock - TSecr` -/
 
@@ -2585,6 +2653,9 @@ theorem h2_c6_close_wait_receive_after_close :
 #print axioms h2_f1_rtt_per_rtt_karn_pos
 #print axioms h2_f1_rtt_per_rtt_no_retx_neg
 #print axioms h2_f1_rtt_per_rtt_ts_neg
+#print axioms f1_ts_echo_recent
+#print axioms h2_f1_ts_echo_unsent_exempt
+#print axioms h2_f1_ts_echo_old_exempt
 #print axioms h2_f3_rtt_samples_pure_ack_ts_pos
 #print axioms h2_f3_rtt_samples_unsent_echo_pos
 #print axioms h2_f3_rtt_samples_old_echo_neg
