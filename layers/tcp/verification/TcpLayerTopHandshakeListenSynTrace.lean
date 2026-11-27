@@ -47,9 +47,8 @@ def ListenEntryOk {M : Type} (bound : conn.Bound) : Entry M → Prop
     match c with
     | .openPassive la => la = boundToAddr bound
     | .receive [] => True
-    | .status | .setNagle _ | .setCubic _ | .setR2 _ | .setUserTimeout _
-    | .setKeepAlive _ _ | .setReports _ | .setDiffserv _ | .setTtl _ => True
-    | _ => False
+    | .status => True
+    | call => call.isSetting = true
   | .refused _ c _ =>
     match c with
     | .openActive .. => False
@@ -78,7 +77,7 @@ theorem receivedStream_nil_of_listenClean {M : Type} {bound : conn.Bound}
       | receive data =>
         cases data with
         | nil => simpa [receivedStream] using tail
-        | cons _ _ => simp [ListenEntryOk] at allowed
+        | cons _ _ => simp [ListenEntryOk, UserCall.isSetting] at allowed
       | _ => simpa only [receivedStream, List.filterMap_cons] using tail
     | _ => simpa only [receivedStream, List.filterMap_cons] using tail
 
@@ -366,8 +365,16 @@ private theorem activeOpen_false_of_listenClean {M : Type} {bound : conn.Bound} 
   obtain ⟨e, he_rev, he_eq⟩ := List.mem_filterMap.mp hmem
   have hok := h e (List.mem_reverse.mp he_rev)
   cases e with
-  | user _ uc => cases uc <;> simp [ListenEntryOk] at hok he_eq
+  | user _ uc => cases uc <;> simp [ListenEntryOk, UserCall.isSetting] at hok he_eq
   | _ => simp at he_eq
+
+private theorem listen_proto_take_nil {M : Type} (inc : Inc M) (empty : inc.proto = [])
+    (k : Nat) : proj (entries (inc.carried ++ inc.own.take k)) = [] := by
+  have parts : proj (entries inc.carried) = [] ∧ proj (entries inc.own) = [] := by
+    unfold Conn.proto Conn.log at empty
+    rwa [entries_append_ev, proj_append_entry, List.append_eq_nil_iff] at empty
+  rw [entries_append_ev, proj_append_entry, parts.1, proj_entries_take_nil parts.2]
+  rfl
 
 private theorem stateOf_snoc_listen_le {M : Type} {bound : conn.Bound} (init : List (Inc M)) (inc : Inc M)
     (pair' : Lookup.Pair AddressesRoutes.Address) (agreed' : Agreed) (ev : Ev M)
@@ -387,13 +394,7 @@ private theorem stateOf_snoc_listen_le {M : Type} {bound : conn.Bound} (init : L
     unfold stateOf
     rw [current_append_right init [inc'] (by simp) hge, current_append_right init [inc] (by simp) hge]
     simp only [current, inc', List.take_append_of_le_length hkle]
-    have hp0 : proj (entries (inc.carried ++ inc.own.take (k - totalOwn init))) = [] := by
-      have h1 : proj (entries inc.carried) = [] ∧ proj (entries inc.own) = [] := by
-        unfold Conn.proto Conn.log at hproto
-        rw [entries_append_ev, proj_append_entry, List.append_eq_nil_iff] at hproto
-        exact hproto
-      rw [entries_append_ev, proj_append_entry, h1.1, proj_entries_take_nil h1.2]
-      rfl
+    have hp0 := listen_proto_take_nil inc hproto (k - totalOwn init)
     have hno_act : activeOpen (inc.carried ++ inc.own.take (k - totalOwn init)) = false := by
       apply activeOpen_false_of_listenClean (bound := bound)
       intro e he
@@ -414,13 +415,31 @@ private theorem stateOf_snoc_listen_le {M : Type} {bound : conn.Bound} (init : L
 
 private theorem evOk_congr_listen {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : List (HostEv M)}
     {e : HostEv M}
-    (hrec : ∀ n, recordAt cs1 pre n = recordAt cs2 pre n) :
+    (hrec : ∀ n, recordAt cs1 pre n = recordAt cs2 pre n)
+    (hts : ∀ n, tsForNewAt cs1 pre n = tsForNewAt cs2 pre n)
+    (hard : ∀ n t passive, HardIcmpCloseOk cs1 pre n t passive → HardIcmpCloseOk cs2 pre n t passive) :
     EvOk cs1 pre e → EvOk cs2 pre e := by
   have hf : recordAt cs1 pre = recordAt cs2 pre := funext hrec
   have hheld : held cs1 pre = held cs2 pre := by unfold held; rw [hf]
   have hholds : Holds cs1 pre = Holds cs2 pre := by
     funext n w; cases w <;> simp [Holds, hf]
-  cases e <;> simp only [EvOk, hheld, hholds] <;> exact id
+  cases e with
+  | conn n x =>
+    obtain ⟨pair, opened, event⟩ := x
+    cases event with
+    | entry entry =>
+      cases entry with
+      | received rx more => cases pair <;> simp only [EvOk, hheld, hholds, hts] <;> exact id
+      | wire event =>
+        cases event with
+        | closed t cause =>
+          cases cause with
+          | hardIcmp passive => exact hard n t passive
+          | _ => exact id
+        | _ => exact id
+      | _ => simp only [EvOk, hheld, hholds, hts]; exact id
+    | _ => cases pair <;> simp only [EvOk, hheld, hholds, hts] <;> exact id
+  | _ => simp only [EvOk, hheld, hholds, hts]; exact id
 
 theorem hostReads_snoc_listen_syn {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
@@ -467,6 +486,50 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
         rw [← htot]; exact subLog_length_take_le nm log k
       exact stateOf_snoc_listen_le init inc pair' agreed' x.ev hproto hent_ok hle (awaitsAt nm (log.take k))
     · simp [cs', hn]
+  have hle_pre (k : Nat) : (subLog nm (log.take k)).length ≤ totalOwn (init ++ [inc]) := by
+    rw [← htot]
+    exact subLog_length_take_le nm log k
+  have hts_pre (k n : Nat) : tsForNewAt cs (log.take k) n = tsForNewAt cs' (log.take k) n := by
+    unfold tsForNewAt
+    by_cases hn : n = nm
+    · subst n
+      simp only [cs', ↓reduceIte, hcs_nm]
+      let j := (subLog nm (log.take k)).length
+      by_cases early : j < totalOwn init
+      · rw [current_append_left init [inc] early, current_append_left init [inc'] early]
+      · have later : totalOwn init ≤ j := by omega
+        have enough : j - totalOwn init ≤ inc.own.length := by
+          have bound := hle_pre k
+          rw [totalOwn_append, totalOwn_cons, totalOwn_nil] at bound
+          dsimp only [j]
+          omega
+        rw [current_append_right init [inc] (by simp) later,
+          current_append_right init [inc'] (by simp) later]
+        simp [current, inc', List.take_append_of_le_length enough, timestampOfferNow]
+    · simp [cs', hn]
+  have hhard_pre (k n t : Nat) (passive : Bool)
+      (old : HardIcmpCloseOk cs (log.take k) n t passive) :
+      HardIcmpCloseOk cs' (log.take k) n t passive := by
+    obtain ⟨tag, error, c, es, last, tagEq, readCurrent, tcp, quote, hard, code, inflight, opened, close⟩ := old
+    refine ⟨tag, error, c, es, last, tagEq, ?_, tcp, quote, hard, code, inflight, opened, close⟩
+    by_cases hn : n = nm
+    · subst n
+      simp only [cs', ↓reduceIte]
+      rw [hcs_nm] at readCurrent
+      let j := (subLog nm (log.take k)).length
+      by_cases early : j < totalOwn init
+      · rw [current_append_left init [inc'] early]
+        rwa [current_append_left init [inc] early] at readCurrent
+      · have later : totalOwn init ≤ j := by omega
+        rw [current_append_right init [inc] (by simp) later] at readCurrent
+        simp only [current, Option.some.injEq, Prod.mk.injEq] at readCurrent
+        obtain ⟨rfl, rfl⟩ := readCurrent
+        rw [listen_proto_take_nil inc hproto] at inflight
+        simp [IcmpError.seqInFlight, sndState, withPrefix, withPrefixAux, SndState.init] at inflight
+    · simpa [cs', hn] using readCurrent
+  have hEv_pre (k : Nat) {e : HostEv Msg} :
+      EvOk cs (log.take k) e → EvOk cs' (log.take k) e :=
+    evOk_congr_listen (fun n => (hrec_pre k n).symm) (hts_pre k) (hhard_pre k)
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   -- 1. RecReads
   · intro n hn
@@ -568,16 +631,16 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
               have hok_e := hent_ok ent hent_m
               cases ent with
               | user t0 uc =>
-                cases uc <;> simp [ListenEntryOk] at hok_e
+                cases uc <;> simp [ListenEntryOk, UserCall.isSetting] at hok_e
                 all_goals (cases hyo : y.opens with
                   | none => simp [hyo, hye, Ev.openCall, OpensOk] at hop ⊢
                   | some op => cases op <;> (simp [hyo, hye, Ev.openCall, OpensOk] at hop ⊢; try exact hop))
               | refused t0 uc ec =>
-                cases uc <;> simp [ListenEntryOk] at hok_e
+                cases uc <;> simp [ListenEntryOk, UserCall.isSetting] at hok_e
                 all_goals (cases hyo : y.opens with
                   | none => simp [hyo, hye, Ev.openCall, OpensOk] at hop ⊢
                   | some op => cases op <;> (simp [hyo, hye, Ev.openCall, OpensOk] at hop ⊢; try exact hop))
-              | _ => simp [ListenEntryOk] at hok_e
+              | _ => simp [ListenEntryOk, UserCall.isSetting] at hok_e
             | _ =>
               cases hyo : y.opens with
               | none => simp [hyo, hye, Ev.openCall, OpensOk] at hop ⊢
@@ -612,7 +675,7 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
     by_cases hlt : i < log.length
     · rw [List.getElem?_append_left hlt] at hi
       rw [List.take_append_of_le_length (Nat.le_of_lt hlt)]
-      exact evOk_congr_listen (fun n => (hrec_pre i n).symm) (hev_all i e hi)
+      exact hEv_pre i (hev_all i e hi)
     · have heq : i = log.length := by
         have hlen := (List.getElem?_eq_some_iff.mp hi).1
         simp only [List.length_append, List.length_singleton] at hlen; omega
@@ -621,7 +684,9 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
       simp only [Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq] at hi
       subst hi
       rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length]
-      exact evOk_congr_listen (fun n => by simpa using (hrec_pre log.length n).symm) hev
+      have old : EvOk cs (log.take log.length) (.conn nm x) := by
+        simpa only [List.take_length, x] using hev
+      simpa only [List.take_length, x] using hEv_pre log.length old
   -- 3. IncHostOpenOk
   · refine ⟨?_, ?_⟩
     · intro i n y hi hpass j hji y' hj
@@ -806,7 +871,7 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
                     · exact ih hr
                     · exact ih hr
               have hbad := hent_ok _ hent_m
-              simp [ListenEntryOk] at hbad
+              simp [ListenEntryOk, UserCall.isSetting] at hbad
           · simp only [cs', hn, ↓reduceIte] at hc
             exact ⟨c, hc, hcp⟩
       exact hact_all i n y t0 l b r p hi hy hp' nm' hne
