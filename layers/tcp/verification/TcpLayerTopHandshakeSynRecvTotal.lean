@@ -1,5 +1,6 @@
 import TcpLayerTopHandshakeSynRecvOpen
 import TcpLayerTopHandshakeSynRecvEndNextDefs
+import TcpLayerTopCloseArriveAckSyncSpec
 
 /-! # Total receive on a SYN-RECEIVED slot -/
 
@@ -9,7 +10,7 @@ open Machines Machines.Calls
 open TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopHandshakeSynRecvEndNextDefs
 open TcpLayerTopHandshakeSynRecvOpen
-open TcpLayerTopHandshakeSynRecvClassifyAck (synAckedRow)
+open TcpLayerTopHandshakeSynRecvClassifyAck (synAckedRow synAckedRow_state)
 
 set_option autoImplicit false
 
@@ -25,29 +26,16 @@ theorem arrive_open_with_syn_received_total_spec {M B E Rw Ow : Type}
     (seg : arrive.Seg) (bytes : Slice U8) (ends : conn.Ends) (ce : Bool) (now : U64)
     (state : c.incarnation.state = .SynReceived)
     (wf : SlotWf laws config last l nm c)
-    (fit : seg.at.val + seg.text.val ≤ bytes.length) (text : seg.text.val ≤ 65535)
-    (accept :
-      ∀ (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8)
-        (w mw wl1 ack : U64) (cm : U8),
-        w.val = seg.window.val * 2 ^ c.incarnation.agreed.send_shift.val →
-        mw.val = max c.incarnation.send.max_window.val w.val →
-        c.incarnation.send.una.val < ack.val → ack.val ≤ c.incarnation.send.max.val →
-        ColdMaskSound (synAckedRow c w mw wl1 ack cm) →
-        ∃ step next,
-          arrive.Conn.accept_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
-            mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-            mem.coreconvertAsMutSelf_RunsSliceRunInst (synAckedRow c w mw wl1 ack cm) seg sack len ack =
-              ok (step, next) ∧
-          (step = .Go → ColdMaskSound next ∧
-            next.incarnation.recv = c.incarnation.recv ∧ next.incarnation.state ≠ .SynReceived)) :
+    (fit : seg.at.val + seg.text.val ≤ bytes.length) (text : seg.text.val ≤ 65535) :
     ∃ reply next, arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c decoded seg bytes ends ce now = ok (reply, next) := by
   have connected : HasFourTuple c.state := by rw [show c.state = .SynReceived from state]; trivial
   unfold SlotWf at wf
-  obtain ⟨ring, _, _, _, _, _, _, early, _, _, _, _, _, _, _, hConnected⟩ := wf
-  obtain ⟨_, issUna, unaNxt, nxtMax, maxLimit, _, _, _, shift, _, recvCycle, irsNxt, nxtEdge, window,
-    _, edgeLimit, _⟩ := hConnected connected
+  obtain ⟨ring, sendRing, _, _, _, _, board, early, _, _, _, _, _, _, _, hConnected⟩ := wf
+  obtain ⟨issCycle, issUna, unaNxt, nxtMax, maxLimit, span, _, _, shift, _, recvCycle, irsNxt,
+    nxtEdge, window, _, edgeLimit, rttConfig, rtt, _, _, _, _, _, _, _, congestion, _⟩ :=
+    hConnected connected
   have cycle : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; decide
   have lower : 4294967296 ≤ c.recv.next.val := by
     rw [← cycle]
@@ -57,12 +45,26 @@ theorem arrive_open_with_syn_received_total_spec {M B E Rw Ow : Type}
   have unaLimit := unaNxt.trans_lt (nxtMax.trans_lt maxLimit)
   have issLimit := issUna.trans_lt unaLimit
   have earlyBuf := TcpLayerSackInv.runsInv_mono early (Nat.le_refl _) (Nat.min_le_right _ _)
-  exact arrive_open_syn_received_returns_of_accept_ack
+  apply arrive_open_syn_received_returns_of_accept_ack
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     (bufLaw laws) (runsLaw laws)
     c decoded seg bytes ends ce now state lower recvLimit issLimit unaLimit shift window edge
-    nxtEdge ring earlyBuf fit text accept
+    nxtEdge ring earlyBuf fit text
+  intro sack sackLen w mw wl1 ack cm _ _ advancing ackMax mask
+  let opened := synAckedRow c w mw wl1 ack cm
+  have openedState : opened.state = .Established ∨ opened.state = .FinWait1 :=
+    synAckedRow_state c w mw wl1 ack cm
+  have flight : opened.send.max.val - opened.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    change c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits
+    apply span.trans_lt
+    simp only [UScalarTy.numBits]
+    rcases System.Platform.numBits_eq with h | h <;> rw [h] <;> decide
+  exact TcpLayerTopCloseArriveAckSyncSpec.accept_ack_after_syn_spec
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    (bufLaw laws) (runsLaw laws) opened seg sack sackLen ack advancing ackMax openedState mask
+    sendRing board issCycle issUna maxLimit recvLimit shift congestion rttConfig rtt flight
 
 #print axioms arrive_open_with_syn_received_total_spec
 
