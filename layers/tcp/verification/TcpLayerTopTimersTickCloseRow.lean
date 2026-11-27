@@ -112,7 +112,7 @@ theorem ringWf_cleared {B : Type}
 theorem runsInv_cleared {E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lw : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (lo hi : Nat) :
-    TcpLayerSackInv.RunsInv lw { r with len := 0#usize } lo hi :=
+    TcpLayerSackInv.RunsInv lw { r with len := 0#usize, dropped := 0#u64 } lo hi :=
   (TcpLayerTopTimersTickRow.runs_clear_spec eR eM lw r lo hi).2
 
 end TcpLayerTopTimersTickCloseRow
