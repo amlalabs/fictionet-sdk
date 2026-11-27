@@ -42,6 +42,30 @@ theorem runs_add_spec {E : Type}
       (lw.view r'.rows).length = (lw.view r.rows).length :=
   TcpLayerTopCloseArriveAckSpec.runs_add_total eR eM lw r start stop lo hi hinv hlo hhi
 
+/-- A failed insertion of a nonempty range advances the drop boundary to
+the greater of its previous value and the attempted end. -/
+theorem runs_add_drop {E : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lw : PoolProofs.Lawful eR eM) (r r' : assemble.Runs E) (start stop : U64) (added : Bool)
+    (run : assemble.Runs.add eR eM r start stop = ok (added, r')) :
+    r'.dropped = if !added && decide (start < stop)
+      then if r.dropped < stop then stop else r.dropped else r.dropped := by
+  unfold assemble.Runs.add at run
+  obtain ⟨⟨at_, next⟩, atRun, run⟩ := bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
+  obtain ⟨reported, rfl⟩ := Prod.mk.inj (ok_inj run)
+  have raw := atRun
+  unfold assemble.Runs.add_at at raw
+  obtain ⟨back, read, _⟩ := lw.as_mut r.rows
+  rw [read, bind_ok] at raw
+  obtain ⟨⟨⟨index, len⟩, updated⟩, inserted, _⟩ := bind_ok_inv raw
+  have actual := TcpLayerSackInv.runs_add_at_result (eR := eR) r start stop read inserted
+  rw [atRun] at actual
+  obtain ⟨rfl, rows⟩ := Prod.mk.inj (ok_inj actual)
+  rw [← reported, rows]
+  cases at_ <;> rfl
+
 theorem arrive_ingest_sack_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -138,7 +162,7 @@ theorem assemble_lost_edge_spec {E : Type}
   have hloop : ∀ (fuel : Nat) (i : Usize) (ab ar : U64),
       i.val ≤ r.len.val → i.val ≤ fuel →
       ar.val ≤ 2 → ab.val ≤ 2 * mss.val →
-      ∃ e : U64, assemble.lost_edge_loop rows mss ab ar i = ok e ∧ e.val ≤ hi := by
+      ∃ e : U64, assemble.lost_edge_loop rows mss r.dropped ab ar i = ok e ∧ e.val ≤ hi := by
     intro fuel
     induction fuel with
     | zero =>
@@ -160,8 +184,14 @@ theorem assemble_lost_edge_spec {E : Type}
         obtain ⟨d, hd, hdv, -⟩ := ok_of_spec (UScalar.sub_spec (x := run.«end») (y := run.start) (by omega))
         obtain ⟨ab1, hab1, hab1v⟩ := ok_of_spec
           (UScalar.add_spec (x := ab) (y := d) (by rw [u64_scalar_max_val]; omega))
-        obtain ⟨ar1, har1, har1v⟩ := ok_of_spec
-          (UScalar.add_spec (x := ar) (y := 1#u64) (by rw [u64_scalar_max_val]; omega))
+        have count : ∃ ar1 : U64,
+            (if r.dropped ≤ run.start then ar + 1#u64 else ok ar) = ok ar1 := by
+          by_cases eligible : r.dropped ≤ run.start
+          · obtain ⟨next, added, _⟩ := ok_of_spec
+              (UScalar.add_spec (x := ar) (y := 1#u64) (by rw [u64_scalar_max_val]; omega))
+            exact ⟨next, by simpa only [eligible, ↓reduceIte] using added⟩
+          · exact ⟨ar, by simp only [eligible, ↓reduceIte]⟩
+        obtain ⟨ar1, har1⟩ := count
         rw [hi1, bind_ok, hrun, bind_ok, hd, bind_ok, hab1, bind_ok, har1, bind_ok]
         by_cases hge3 : ar1 >= 3#u64
         · simp only [hge3, ↓reduceIte]
@@ -393,6 +423,7 @@ theorem arrive_sack_recovery_spec {B E : Type}
           exact ⟨_, rfl, rfl, hcgeq, hcg_pos⟩
 
 #print axioms runs_add_spec
+#print axioms runs_add_drop
 #print axioms arrive_ingest_sack_spec
 #print axioms arrive_time_wait_again_ne_spec
 #print axioms conn_unsent_spec
