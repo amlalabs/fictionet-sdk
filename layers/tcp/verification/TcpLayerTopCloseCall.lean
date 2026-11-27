@@ -1,4 +1,5 @@
 import TcpLayerTopCloseHelpers
+import TcpLayerTopRowsInvPlusKit
 
 /-! # Phase 3 (close): full `call_close` (`HostQ.Close` in all states)
 
@@ -547,6 +548,256 @@ private theorem userCallsStateOk_of_endpoint {Secret M : Type}
     UserCallsStateOk a tr reopened :=
   htr.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
 
+/-! ## The row records over a live CLOSE
+
+CLOSE in SYN-RECEIVED, ESTABLISHED or CLOSE-WAIT (RFC 9293 section 3.10.4) queues
+the FIN and moves ESTABLISHED to FIN-WAIT-1; the log gains the call, which projects
+to `closeRequested`. Every fold the row records read steps through the call
+unchanged, so the records carry over to the queued row. -/
+
+private theorem newRenoRecoveryEnd_snoc_close (a : Agreed) (tr : List (Entry Msg)) (t : Nat) :
+    newRenoRecoveryEnd a (tr ++ [Entry.user t .close]) = newRenoRecoveryEnd a tr := by
+  unfold newRenoRecoveryEnd prefixes; rw [prefixesAux_snoc, List.foldl_append]; rfl
+
+private theorem limitedSent_snoc_close (a : Agreed) (tr : List (Entry Msg)) (t : Nat) :
+    limitedSent a (tr ++ [Entry.user t .close]) = limitedSent a tr := by
+  unfold limitedSent prefixes; rw [prefixesAux_snoc, List.foldl_append]; rfl
+
+private theorem deferredRtoOrigin_snoc_close (a : Agreed) (tr : List (Entry Msg)) (t : Nat) :
+    deferredRtoOrigin a (tr ++ [Entry.user t .close]) = deferredRtoOrigin a tr := by
+  unfold deferredRtoOrigin prefixes; rw [prefixesAux_snoc, List.foldl_append]; rfl
+
+private theorem earliestOutstanding_snoc_close (a : Agreed) (tr : List (Entry Msg)) (t : Nat) :
+    earliestOutstanding a (proj (tr ++ [Entry.user t .close])) = earliestOutstanding a (proj tr) := by
+  unfold earliestOutstanding
+  rw [proj_snoc_close_user, sndState_snoc_closeRequested]
+
+private theorem earliestRtoPosition_snoc_close (a : Agreed) (tr : List (Entry Msg)) (t : Nat) :
+    earliestRtoPosition a (tr ++ [Entry.user t .close]) = earliestRtoPosition a tr := by
+  simp only [earliestRtoPosition, earliestOutstanding_snoc_close, deferredRtoOrigin_snoc_close]
+
+private theorem ordinaryRtoStallSince_snoc_close (a : Agreed) (tr : List (Entry Msg)) (t : Nat)
+    (y : UInt32) (hpos : earliestRtoPosition a tr = some y) :
+    ordinaryRtoStallSince a (tr ++ [Entry.user t .close]) y = ordinaryRtoStallSince a tr y := by
+  cases hout : earliestOutstanding a (proj tr) with
+  | some z =>
+    have hz : z = y := by
+      simp only [earliestRtoPosition, hout, Option.some_or] at hpos
+      exact Option.some.inj hpos
+    subst hz
+    unfold ordinaryRtoStallSince
+    rw [deferredRtoOrigin_snoc_close, stalledSince_snoc_close a tr t z
+      (TcpLayerTopHandshakeTickTrace.outstanding_of_earliestOutstanding hout)]
+  | none =>
+    simp only [earliestRtoPosition, hout, Option.none_or] at hpos
+    obtain ⟨o, ho, hseq⟩ := Option.map_eq_some_iff.mp hpos
+    unfold ordinaryRtoStallSince
+    rw [deferredRtoOrigin_snoc_close, ho]
+    simp [Option.filter, hseq]
+
+private theorem retransmissionTimeouts_snoc_close (a : Agreed) (tr : List (Entry Msg)) (t : Nat)
+    (y : UInt32) (hpos : earliestRtoPosition a tr = some y) :
+    retransmissionTimeouts a (tr ++ [Entry.user t .close]) y = retransmissionTimeouts a tr y := by
+  rw [retransmissionTimeouts_snoc_other a tr y (.user t .close) (fun _ h => by cases h)
+    (fun _ _ h => by cases h), earliestRtoPosition_snoc_close, hpos]
+  simp
+
+private theorem lastTextSendAt_snoc_close (tr : List (Entry Msg)) (t : Nat) :
+    TcpLayerTopRowRecovery.lastTextSendAt (tr ++ [Entry.user t .close]) =
+      TcpLayerTopRowRecovery.lastTextSendAt tr := by
+  unfold TcpLayerTopRowRecovery.lastTextSendAt
+  rw [proj_snoc_close_user, txs_snoc_closeRequested]
+
+private theorem crossingAckSeen_snoc_closeRequested (p : List Event) (t : Nat) :
+    crossingAckSeen (p ++ [Event.closeRequested t]) = crossingAckSeen p := by
+  unfold crossingAckSeen; rw [txs_snoc_closeRequested, rxs_snoc_closeRequested]
+
+private theorem effProbeAny_snoc_closeRequested (a : Agreed) (p : List Event) (t : Nat) :
+    TcpLayerTopRowReads.effProbeAny a (p ++ [Event.closeRequested t]) =
+      TcpLayerTopRowReads.effProbeAny a p := by
+  unfold TcpLayerTopRowReads.effProbeAny; rw [withPrefix_snoc, List.any_append]; simp
+
+/-- What the state change of a live CLOSE keeps: the queued state is SYN-RECEIVED,
+FIN-WAIT-1 or CLOSE-WAIT, with a four-tuple, and SYN-RECEIVED only from SYN-RECEIVED. -/
+private theorem finQueued_facts {st st' : conn.State}
+    (sync : st = .SynReceived ∨ st = .Established ∨ st = .CloseWait)
+    (state : st' = TcpLayerTopCloseSpec.finQueuedState st) :
+    HasFourTuple st ∧ st ≠ .SynSent ∧ st ≠ .TimeWait ∧ st' ≠ .SynSent ∧ st' ≠ .TimeWait ∧
+      (st' = .SynReceived → st = .SynReceived) := by
+  subst state
+  rcases sync with h | h | h <;> subst h <;>
+    exact ⟨trivial, nofun, nofun, nofun, nofun, by simp [TcpLayerTopCloseSpec.finQueuedState]⟩
+
+section
+variable {Bf Rn : Type}
+
+/-- **The recovery records over a live CLOSE.** -/
+private theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {t : Nat}
+    (h : TcpLayerTopRowRecovery.RowRecovery row inc)
+    (sync : row.state = .SynReceived ∨ row.state = .Established ∨ row.state = .CloseWait)
+    (state : row'.state = TcpLayerTopCloseSpec.finQueuedState row.state)
+    (iss : row'.send.iss = row.send.iss) (una : row'.send.una = row.send.una)
+    (smax : row'.send.max = row.send.max)
+    (congestion : row'.congestion = row.congestion) (retrans : row'.retrans = row.retrans)
+    (limited : row'.send_cold.limited_sent = row.send_cold.limited_sent)
+    (agreedRow : row'.agreed = row.agreed) (karn : row'.karn = row.karn) (rtt : row'.rtt = row.rtt)
+    (lastSend : row'.incarnation.last_send = row.incarnation.last_send)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ [.user t .close]) :
+    TcpLayerTopRowRecovery.RowRecovery row' inc' := by
+  obtain ⟨four0, _, _, ss', _, _⟩ := finQueued_facts sync state
+  have four : HasFourTuple row'.state → HasFourTuple row.state := fun _ => four0
+  have hproto : inc'.proto = inc.proto ++ [.closeRequested t] := by
+    change proj (entries inc'.log) = proj (entries inc.log) ++ [.closeRequested t]
+    rw [log, proj_snoc_close_user]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro hf hsyn
+    rw [agreed, log, newRenoRecoveryEnd_snoc_close, una, smax, congestion]
+    rw [iss, smax] at hsyn
+    exact h.newreno_sync (four hf) hsyn
+  · intro hf hest hep hdup
+    rw [hproto, agreed, established_snoc_closeRequested] at hest
+    rw [agreed, log, lossEpisode_snoc_close] at hep
+    rw [agreed, log, dupAcks_snoc_close] at hdup
+    rw [agreed, log, limitedSent_snoc_close, limited]
+    exact h.limited_sync (four hf) hest hep hdup
+  · intro hf hflight
+    rw [una, smax] at hflight
+    obtain ⟨hpos, hsince, hcount⟩ := h.retrans_origin_sync (four hf) hflight
+    rw [agreed, log, una, retrans, earliestRtoPosition_snoc_close,
+      ordinaryRtoStallSince_snoc_close _ _ _ _ hpos, retransmissionTimeouts_snoc_close _ _ _ _ hpos]
+    exact ⟨hpos, hsince, hcount⟩
+  · intro hf hsyn rp hrp
+    rw [agreed, log, rtoRecoveryPoint_snoc_close] at hrp
+    rw [una, smax, congestion]
+    rw [iss, smax] at hsyn
+    exact h.rto_sync (four hf) hsyn rp hrp
+  · intro hf hidle
+    rw [una, smax] at hidle
+    obtain ⟨hdef, hnone⟩ := h.handoff_sync (four hf) hidle
+    rw [retrans, agreed, log, deferredRtoOrigin_snoc_close, una]
+    refine ⟨fun held => ?_, hnone⟩
+    obtain ⟨o, ho, hseq, htime, hpos, hcount⟩ := hdef held
+    rw [earliestRtoPosition_snoc_close, retransmissionTimeouts_snoc_close _ _ _ _ hpos]
+    exact ⟨o, ho, hseq, htime, hpos, hcount⟩
+  · intro hst
+    exact absurd hst ss'
+  · exact TcpLayerTopRowRecovery.karnBefore_snoc h.karn_before four (by rw [agreedRow]) karn
+      una smax agreed log (fun _ _ hs => by cases hs)
+  · exact TcpLayerTopRowRecovery.rtoEst_of_same h.rto_est_sync four rtt
+      (by rw [agreed, log, rtoAfter_snoc_close])
+  · exact TcpLayerTopRowRecovery.lastSendLe_of_same h.last_send_sync four lastSend
+      (by rw [log, lastTextSendAt_snoc_close])
+
+/-- **The row reads over a live CLOSE.** ESTABLISHED becomes FIN-WAIT-1; every read is
+gated on a four-tuple, TIME-WAIT, SYN-SENT or SYN-RECEIVED, and the queued state stays
+in the same class. -/
+private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {t : Nat}
+    (old : TcpLayerTopRowReads.RowReads row inc)
+    (sync : row.state = .SynReceived ∨ row.state = .Established ∨ row.state = .CloseWait)
+    (state : row'.state = TcpLayerTopCloseSpec.finQueuedState row.state)
+    (ka : row'.keep_alive_ms = row.keep_alive_ms)
+    (probes : row'.probes_unanswered = row.probes_unanswered)
+    (agreedRow : row'.agreed = row.agreed) (ecn : row'.ecn = row.ecn)
+    (retrans : row'.retrans = row.retrans)
+    (clock : row.now.val ≤ row'.now.val) (challenge : row'.challenge = row.challenge)
+    (answered : row'.probe_answered = row.probe_answered)
+    (marker : row'.incarnation.send_cold.crossing = row.incarnation.send_cold.crossing)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ [.user t .close]) :
+    TcpLayerTopRowReads.RowReads row' inc' := by
+  obtain ⟨four0, ss0, _, ss', tw', sr'⟩ := finQueued_facts sync state
+  have hproto : inc'.proto = inc.proto ++ [.closeRequested t] := by
+    change proj (entries inc'.log) = proj (entries inc.log) ++ [.closeRequested t]
+    rw [log, proj_snoc_close_user]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro _ off
+    rw [ka] at off
+    rw [probes]
+    exact old.ka_off_probes four0 off
+  · intro tw; exact absurd tw tw'
+  · intro _ off
+    rw [agreedRow] at off
+    rw [ecn]
+    exact old.ecn_off_quiet four0 off
+  · intro _ _ on
+    rw [agreedRow] at on
+    rw [hproto, ecnMayMark_snoc_closeRequested]
+    exact old.ecn_may_mark four0 ss0 on
+  · intro tw; exact absurd tw tw'
+  · intro _
+    obtain ⟨window, count⟩ := old.challenge_sync four0
+    rw [challenge, agreed, log]
+    exact ⟨Nat.le_trans window clock, fun rb key =>
+      Nat.le_trans (count rb key)
+        (TcpLayerTopDataRfcRx.challengeCountSince_le_append _ _ _ [.user t .close] _)⟩
+  · intro st; exact absurd st ss'
+  · intro _
+    have hp : (row.retrans.probe_seen = true ↔
+        TcpLayerTopRowReads.effProbeAny inc.agreed inc.proto = true) ∧
+        (row.probe_answered = conn.Answered.Yes → row.retrans.probe_seen = true) :=
+      old.probe_sync four0
+    show (row'.retrans.probe_seen = true ↔
+        TcpLayerTopRowReads.effProbeAny inc'.agreed inc'.proto = true) ∧
+      (row'.probe_answered = conn.Answered.Yes → row'.retrans.probe_seen = true)
+    rw [retrans, answered, hproto, agreed, effProbeAny_snoc_closeRequested]
+    exact hp
+  · intro st act ne
+    rw [hproto, passiveOpen_snoc_closeRequested] at act
+    rw [hproto, peerSyns_snoc_closeRequested]
+    exact old.crossing_taken (sr' st) act (marker ▸ ne)
+  · intro st act aw
+    rw [hproto, passiveOpen_snoc_closeRequested] at act
+    rw [hproto, peerSyns_snoc_closeRequested, crossingAckSeen_snoc_closeRequested]
+    exact old.crossing_awaited (sr' st) act (marker ▸ aw)
+
+/-- **The row records over a live CLOSE** (`call_close` in SYN-RECEIVED, ESTABLISHED or
+CLOSE-WAIT): the row queues its FIN, keeps every field the records read, and its log
+gains the call. -/
+private theorem rowRecords_snoc_close
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwE : PoolProofs.Lawful eR eM} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {t : Nat}
+    (h : TcpLayerTopRowsInvPlus.RowRecords lwE row inc)
+    (sync : row.state = .SynReceived ∨ row.state = .Established ∨ row.state = .CloseWait)
+    (state : row'.state = TcpLayerTopCloseSpec.finQueuedState row.state)
+    (iss : row'.send.iss = row.send.iss) (una : row'.send.una = row.send.una)
+    (smax : row'.send.max = row.send.max)
+    (congestion : row'.congestion = row.congestion) (retrans : row'.retrans = row.retrans)
+    (sendCold : row'.send_cold = row.send_cold)
+    (marker : row'.incarnation.send_cold.crossing = row.incarnation.send_cold.crossing)
+    (agreedRow : row'.agreed = row.agreed) (ends : row'.ends = row.ends)
+    (ka : row'.keep_alive_ms = row.keep_alive_ms)
+    (probes : row'.probes_unanswered = row.probes_unanswered)
+    (ecn : row'.ecn = row.ecn) (clock : row.now.val ≤ row'.now.val)
+    (challenge : row'.challenge = row.challenge)
+    (answered : row'.probe_answered = row.probe_answered)
+    (karn : row'.karn = row.karn) (rtt : row'.rtt = row.rtt)
+    (lastSend : row'.incarnation.last_send = row.incarnation.last_send)
+    (sacked : row'.sacked = row.sacked)
+    (agreed : inc'.agreed = inc.agreed)
+    (log : entries inc'.log = entries inc.log ++ [.user t .close]) :
+    TcpLayerTopRowsInvPlus.RowRecords lwE row' inc' := by
+  obtain ⟨recovery, reads, path, sack⟩ := h
+  obtain ⟨four0, _, tw0, _, _, _⟩ := finQueued_facts sync state
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · exact rowRecovery_snoc_close recovery sync state iss una smax congestion retrans
+      (by rw [sendCold]) agreedRow karn rtt lastSend agreed log
+  · exact rowReads_snoc_close reads sync state ka probes agreedRow ecn retrans clock challenge
+      answered marker agreed log
+  · exact path.of_append (fun _ _ => ⟨four0, tw0⟩) (by rw [ends]) (by rw [sendCold])
+      (by rw [congestion]) (by rw [agreedRow]) log
+      (fun e he _ _ => by
+        rw [List.mem_singleton] at he
+        subst he
+        exact ⟨nofun, nofun⟩)
+  · exact sack.of_append (fun _ => four0) (by rw [sacked]) log
+      (fun e he _ => by
+        rw [List.mem_singleton] at he
+        subst he
+        exact nofun)
+
+end
+
 /-! ## Main theorem: `call_close` (Phase 3, Field 2) -/
 
 section main
@@ -558,18 +809,21 @@ private theorem call_close_sync
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
     (hrel : TcpTopRel mem laws config key s l h)
+    {cs : Nat → List (Inc Msg)}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (r : conn.Conn Bf Rn)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some r))
     (hgen : r.generation = nm.generation)
     (hfin_none : r.send.fin = conn.Fin.None)
     (hsync_st : r.state = conn.State.SynReceived ∨ r.state = conn.State.Established ∨
       r.state = conn.State.CloseWait) :
-    CallObl mem laws config key s l h now (.Close nm, data, out) := by
+    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now (.Close nm, data, out) := by
   have hne_cl : r.state ≠ conn.State.Closed := by
     rcases hsync_st with hst | hst | hst <;> simp [hst]
   have hc := hrel.clock_inv
   have hq := hrel.host_queue
-  obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
   have hslI : SlotSome mem s nm.row r := slot_of_row hrel hrow
   have hnm_eq : tcpNameId nm = slotRecordId nm.row r := by
     unfold slotRecordId; rw [hgen]
@@ -1002,6 +1256,12 @@ private theorem call_close_sync
       our_syns_ws := by
         rw [hinc1_proto, crossingSyns_snoc_closeRequested, ourSyns_snoc_closeRequested]
         exact hm.our_syns_ws
+      crossing_offers := fun _ he hcr hst => by
+        rw [hinc1_proto, established_snoc_closeRequested] at he
+        rw [hinc1_proto, crossingSyns_snoc_closeRequested] at hcr
+        rw [hinc1_proto, crossingOptionsSettled_snoc_closeRequested] at hst
+        rw [hinc1_proto, ourSyns_snoc_closeRequested, peerSyns_snoc_closeRequested, hr1_eq']
+        exact hm.crossing_offers hft_r he hcr hst
       ts_sync := fun _ hts0 => by
         rw [hinc1_proto, tsState_snoc_closeRequested]
         have hbs : ∀ t0, bytesSent (inc.proto ++ [.closeRequested t]) t0 = bytesSent inc.proto t0 :=
@@ -1679,27 +1939,8 @@ private theorem call_close_sync
       · have hnid := hne_nmId j r' hji
         obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hrest⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
         exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hrest⟩ }
-  have hrel' : TcpTopRel mem laws config key s' (l ++ es)
-      (h ++ [.above (.call (.Close nm, data, out)), .up (.answer (.Taken, out))]) := by
-    refine
-      { kept := hkept'
-        clock_inv := hclk'
-        host_queue := hq'
-        witness := ⟨cs', hR1, hrows', ?_, ?_⟩
-        no_wire_close := by
-          rw [hhost_eq]
-          apply hrel.no_wire_close.append
-          apply NoWireClose.taggedList
-          intro tag member _
-          obtain rfl := List.mem_singleton.mp member
-          all_goals (intro equal; cases equal)
-        open_first := by
-          rw [hhost_eq]
-          apply hrel.open_first.append
-          apply NoActiveOpen.taggedList
-          intro tag member _ _ _ _
-          obtain rfl := List.mem_singleton.mp member
-          all_goals (intro equal; cases equal) }
+  have hnbdue : NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) := by
+    constructor
     · exact {
         rto_floor := fun j r' c hact hne0 => by
           rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, ha0⟩ | ⟨_, ha0⟩
@@ -1902,7 +2143,47 @@ private theorem call_close_sync
           · exact absurd (by rw [hinc1_ent]; exact hno1) hnp
           · obtain ⟨h1, h2⟩ := hdue.pending_report_pullable j r' c ha0 hnp
             exact ⟨h1, by rw [show s'.reports_owed = b from rfl, hb_eq]; exact h2⟩ }
-  refine ⟨(.Taken, out), s', es, hcall, hrel', ?_, ?_⟩
+  have hrel' : TcpTopRel mem laws config key s' (l ++ es)
+      (h ++ [.above (.call (.Close nm, data, out)), .up (.answer (.Taken, out))]) := by
+    refine
+      { kept := hkept'
+        clock_inv := hclk'
+        host_queue := hq'
+        witness := ⟨cs', hR1, hrows', hnbdue.1, hnbdue.2⟩
+        no_wire_close := by
+          rw [hhost_eq]
+          apply hrel.no_wire_close.append
+          apply NoWireClose.taggedList
+          intro tag member _
+          obtain rfl := List.mem_singleton.mp member
+          all_goals (intro equal; cases equal)
+        open_first := by
+          rw [hhost_eq]
+          apply hrel.open_first.append
+          apply NoActiveOpen.taggedList
+          intro tag member _ _ _ _
+          obtain rfl := List.mem_singleton.mp member
+          all_goals (intro equal; cases equal) }
+  have hrecs : TcpLayerTopRowsInvPlus.RecordsInv laws s cs →
+      TcpLayerTopRowsInvPlus.RecordsInv laws s' cs' := by
+    intro hrec
+    have hid1 : slotRecordId nm.row r1 = nmId := by
+      show slotRecordId nm.row r1 = slotRecordId nm.row r; unfold slotRecordId; rw [hgen1]
+    obtain ⟨-, -, -, -, -, hsr1⟩ := finQueued_facts (st' := r1.state) hsync_st (by rw [hr1_eq'])
+    refine TcpLayerTopRowsInvPlus.recordsInv_step (row := r) (row' := r1) hrec hset.1
+      (fun j hj => (hset.2 j).trans (ite_eq_right hj)) hcs'_ne hslI
+      ((hset.2 nm.row).trans (ite_eq_left rfl)) (fun old => ?_)
+    change TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) r (cs nmId) at old
+    rw [hcs_eq] at old
+    rw [hid1, hcs'_nm]
+    refine old.of_snoc
+      (fun st ftw => ⟨hsr1 st, by rw [hr1_eq'] at ftw; exact ftw, by rw [hr1_eq']⟩)
+      (fun rr => rowRecords_snoc_close rr hsync_st (by rw [hr1_eq']) (by rw [hr1_eq'])
+        (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq'])
+        (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq'])
+        (by rw [hr1_eq']) (by rw [hr1_eq']; exact hX.1) (by rw [hr1_eq']) (by rw [hr1_eq'])
+        (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) rfl hinc1_ent)
+  refine ⟨(.Taken, out), s', es, hcall, hrel', ?_, ?_, cs', hR1, hrows', hnbdue.1, hnbdue.2, hrecs⟩
   · intro e he t0 ht0
     rw [List.mem_singleton] at he; subst he; cases ht0; rfl
   · apply onTime_of_close_abort_step hc hreads hrows hclk' hq' hR1 hrows'
@@ -1933,18 +2214,21 @@ private theorem call_close_sync
 state (stale, `Closed`, refusals, `Listen`, `SynSent` empty/non-empty,
 `SynReceived`, `Established` with `arm_idle`, `CloseWait`), over all valid
 configs, arenas, memory, and keys. -/
-theorem call_close
+theorem call_close_records
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
-    (hrel : TcpTopRel mem laws config key s l h) :
-    CallObl mem laws config key s l h now (.Close nm, data, out) := by
+    (hrel : TcpTopRel mem laws config key s l h)
+    {cs : Nat → List (Inc Msg)}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
+    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now (.Close nm, data, out) := by
   by_cases hlive : ∃ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some r) ∧
       r.generation = nm.generation ∧ r.state ≠ conn.State.Closed
   · obtain ⟨r, hrow, hgen, hne_cl⟩ := hlive
     -- Unpack `TcpTopRel`
     have hc := hrel.clock_inv
     have hq := hrel.host_queue
-    obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
     have hslI : SlotSome mem s nm.row r := slot_of_row hrel hrow
     have hnm_eq : tcpNameId nm = slotRecordId nm.row r := by
       unfold slotRecordId; rw [hgen]
@@ -2000,7 +2284,7 @@ theorem call_close
       obtain ⟨te, hte, hans⟩ := herr_ans _ hres_err
       simp only [tcp_error_of, Result.ok.injEq] at hte
       subst hte hans
-      exact callObl_refused hrel hcall hstep hnow1 (tcpNameId nm) .close
+      exact callObl_refused_records hrel hreads hrows hnb hdue hcall hstep hnow1 (tcpNameId nm) .close
         .connectionClosing (fun _ => rfl) (Or.inr ⟨_, .connectionClosing, trivial, rfl⟩)
     · -- Non-refusal: `r.send.fin = .None` and `r.state ∈ {Listen, SynSent, SynReceived, Established, CloseWait}`
       push Not at href
@@ -2756,29 +3040,8 @@ theorem call_close
               have hnid := hne_nmId j r' hji
               obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hrest⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
               exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hrest⟩ }
-          have hrel' : TcpTopRel mem laws config key s' (l ++ es)
-              (h ++ [.above (.call (.Close nm, data, out)), .up (.answer (.Taken, out))]) := by
-            refine
-              { kept := hkept'
-                clock_inv := hclk'
-                host_queue := hq'
-                witness := ⟨cs', hR3, hrows', ?_, ?_⟩
-                no_wire_close := by
-                  rw [hhost_eq]
-                  apply hrel.no_wire_close.append
-                  apply NoWireClose.taggedList
-                  intro tag member _
-                  simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-                  rcases member with rfl | rfl | rfl
-                  all_goals (intro equal; cases equal)
-                open_first := by
-                  rw [hhost_eq]
-                  apply hrel.open_first.append
-                  apply NoActiveOpen.taggedList
-                  intro tag member _ _ _ _
-                  simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-                  rcases member with rfl | rfl | rfl
-                  all_goals (intro equal; cases equal) }
+          have hnbdue : NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) := by
+            constructor
             · exact {
                 rto_floor := fun j r' c hact hne0 => hnb.rto_floor j r' c (hactBack j r' c hact).2 hne0
                 persist_floor := fun j r' c hact hne0 => hnb.persist_floor j r' c (hactBack j r' c hact).2 hne0
@@ -2857,7 +3120,35 @@ theorem call_close
                 pending_report_pullable := fun j r' c hact hnp => by
                   obtain ⟨h1, _⟩ := hdue.pending_report_pullable j r' c (hactBack j r' c hact).2 hnp
                   exact ⟨h1, by rw [show s'.reports_owed = b from rfl, hb_true]⟩ }
-          refine ⟨(.Taken, out), s', es, hcall, hrel', ?_, ?_⟩
+          have hrel' : TcpTopRel mem laws config key s' (l ++ es)
+              (h ++ [.above (.call (.Close nm, data, out)), .up (.answer (.Taken, out))]) := by
+            refine
+              { kept := hkept'
+                clock_inv := hclk'
+                host_queue := hq'
+                witness := ⟨cs', hR3, hrows', hnbdue.1, hnbdue.2⟩
+                no_wire_close := by
+                  rw [hhost_eq]
+                  apply hrel.no_wire_close.append
+                  apply NoWireClose.taggedList
+                  intro tag member _
+                  simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+                  rcases member with rfl | rfl | rfl
+                  all_goals (intro equal; cases equal)
+                open_first := by
+                  rw [hhost_eq]
+                  apply hrel.open_first.append
+                  apply NoActiveOpen.taggedList
+                  intro tag member _ _ _ _
+                  simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+                  rcases member with rfl | rfl | rfl
+                  all_goals (intro equal; cases equal) }
+          have hrecs : TcpLayerTopRowsInvPlus.RecordsInv laws s cs →
+              TcpLayerTopRowsInvPlus.RecordsInv laws s' cs' := fun hrec =>
+            TcpLayerTopRowsInvPlus.recordsInv_gone (row' := r1) hrec hset.1
+              (fun j hj => (hset.2 j).trans (ite_eq_right hj)) hslI
+              ((hset.2 nm.row).trans (ite_eq_left rfl)) (by rw [hst1]; exact id) hcs'_ne
+          refine ⟨(.Taken, out), s', es, hcall, hrel', ?_, ?_, cs', hR3, hrows', hnbdue.1, hnbdue.2, hrecs⟩
           · intro e he t0 ht0
             simp only [es, List.mem_cons, List.not_mem_nil, or_false] at he
             rcases he with rfl | rfl | rfl <;> (cases ht0; rfl)
@@ -3301,29 +3592,8 @@ theorem call_close
               have hnid := hne_nmId j r' hji
               obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hrest⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
               exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hrest⟩ }
-          have hrel' : TcpTopRel mem laws config key s' (l ++ es)
-              (h ++ [.above (.call (.Close nm, data, out)), .up (.answer (.Taken, out))]) := by
-            refine
-              { kept := hkept'
-                clock_inv := hclk'
-                host_queue := hq'
-                witness := ⟨cs', hR2', hrows', ?_, ?_⟩
-                no_wire_close := by
-                  rw [hhost_eq]
-                  apply hrel.no_wire_close.append
-                  apply NoWireClose.taggedList
-                  intro tag member _
-                  simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-                  rcases member with rfl | rfl
-                  all_goals (intro equal; cases equal)
-                open_first := by
-                  rw [hhost_eq]
-                  apply hrel.open_first.append
-                  apply NoActiveOpen.taggedList
-                  intro tag member _ _ _ _
-                  simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-                  rcases member with rfl | rfl
-                  all_goals (intro equal; cases equal) }
+          have hnbdue : NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) := by
+            constructor
             · exact {
                 rto_floor := fun j r' c hact hne0 => hnb.rto_floor j r' c (hactBack j r' c hact).2 hne0
                 persist_floor := fun j r' c hact hne0 => hnb.persist_floor j r' c (hactBack j r' c hact).2 hne0
@@ -3402,7 +3672,35 @@ theorem call_close
                 pending_report_pullable := fun j r' c hact hnp => by
                   obtain ⟨h1, h2⟩ := hdue.pending_report_pullable j r' c (hactBack j r' c hact).2 hnp
                   exact ⟨h1, by rw [show s'.reports_owed = b from rfl, hb_eq]; exact h2⟩ }
-          refine ⟨(.Taken, out), s', es, hcall, hrel', ?_, ?_⟩
+          have hrel' : TcpTopRel mem laws config key s' (l ++ es)
+              (h ++ [.above (.call (.Close nm, data, out)), .up (.answer (.Taken, out))]) := by
+            refine
+              { kept := hkept'
+                clock_inv := hclk'
+                host_queue := hq'
+                witness := ⟨cs', hR2', hrows', hnbdue.1, hnbdue.2⟩
+                no_wire_close := by
+                  rw [hhost_eq]
+                  apply hrel.no_wire_close.append
+                  apply NoWireClose.taggedList
+                  intro tag member _
+                  simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+                  rcases member with rfl | rfl
+                  all_goals (intro equal; cases equal)
+                open_first := by
+                  rw [hhost_eq]
+                  apply hrel.open_first.append
+                  apply NoActiveOpen.taggedList
+                  intro tag member _ _ _ _
+                  simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+                  rcases member with rfl | rfl
+                  all_goals (intro equal; cases equal) }
+          have hrecs : TcpLayerTopRowsInvPlus.RecordsInv laws s cs →
+              TcpLayerTopRowsInvPlus.RecordsInv laws s' cs' := fun hrec =>
+            TcpLayerTopRowsInvPlus.recordsInv_gone (row' := r1) hrec hset.1
+              (fun j hj => (hset.2 j).trans (ite_eq_right hj)) hslI
+              ((hset.2 nm.row).trans (ite_eq_left rfl)) (by rw [hst1]; exact id) hcs'_ne
+          refine ⟨(.Taken, out), s', es, hcall, hrel', ?_, ?_, cs', hR2', hrows', hnbdue.1, hnbdue.2, hrecs⟩
           · intro e he t0 ht0
             simp only [es, List.mem_cons, List.not_mem_nil, or_false] at he
             rcases he with rfl | rfl <;> (cases ht0; rfl)
@@ -3434,13 +3732,33 @@ theorem call_close
           | CloseWait => exact Or.inr (Or.inr rfl)
           | FinWait1 | FinWait2 | Closing | LastAck | TimeWait =>
             exact absurd (by simp [TcpLayerTopCloseSpec.ClosingState, hst]) hnot_cl
-        exact call_close_sync now nm data out hrel r hrow hgen hfin_none hsync_st
+        exact call_close_sync now nm data out hrel hreads hrows hnb hdue r hrow hgen hfin_none hsync_st
   · -- Stale name or `Closed` row
-    exact call_close_stale now nm data out hrel (fun r hrow hgen => by
+    exact call_close_stale_records now nm data out hrel hreads hrows hnb hdue (fun r hrow hgen => by
       by_contra hne; exact hlive ⟨r, hrow, hgen, hne⟩)
+
+/-- **Phase 3, Field 2 (`call_close`).** -/
+theorem call_close
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
+    (hrel : TcpTopRel mem laws config key s l h) :
+    CallObl mem laws config key s l h now (.Close nm, data, out) := by
+  obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
+  exact (call_close_records now nm data out hrel hreads hrows hnb hdue).toCallObl
+
+/-- **`call_close`, carried** over `TcpTopInvPlus`. -/
+theorem call_close_plus
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h) :
+    TcpLayerTopRowsInvPlus.CallOblPlus mem laws config key s l h now (.Close nm, data, out) :=
+  TcpLayerTopRowsInvPlus.callOblPlus_of_records H (fun _ reads rows notBefore due =>
+    call_close_records now nm data out H.toRel reads rows notBefore due)
 
 end main
 
 end TcpLayerTopCloseCall
 
 #print axioms TcpLayerTopCloseCall.call_close
+#print axioms TcpLayerTopCloseCall.call_close_records
+#print axioms TcpLayerTopCloseCall.call_close_plus

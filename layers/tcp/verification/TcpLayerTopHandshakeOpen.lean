@@ -1906,6 +1906,7 @@ private theorem step_fresh_open_passive {M Bf Rn Rw Ow : Type} {mem : memory.Mem
         rx_urgent_floor := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         agreed_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         our_syns_ws := fun _ s1 hs1 => by rw [hinc_proto] at hs1; cases hs1
+        crossing_offers := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         ts_sync := fun hft => by rw [hr'_st] at hft; exact False.elim hft
         settings_sync := by
           rw [hinc_log]
@@ -2901,6 +2902,7 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
         rx_urgent_floor := fun _ hns => False.elim (hns hr'_st)
         agreed_sync := fun _ hns => False.elim (hns hr'_st)
         our_syns_ws := fun _ s1 hs1 => by rw [hinc_proto] at hs1; cases hs1
+        crossing_offers := fun _ _ hcr => by rw [hinc_proto] at hcr; exact absurd hcr (by decide)
         ts_sync := fun _ hon => by rw [hr'_stamps_off] at hon; cases hon
         settings_sync := by
           rw [hinc_log]

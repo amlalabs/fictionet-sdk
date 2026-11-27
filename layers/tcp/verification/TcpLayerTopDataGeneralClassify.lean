@@ -181,6 +181,7 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
         c2.state ≠ .Closed → c2.state ≠ .TimeWait →
         c2.timers.retransmit ≠ seq.FAR ∨
           seq.FAR.val ≤ c2.now.val + max 1000 c2.rtt.rto.val)
+      (hchecks : missingStamp c sg = false ∧ ChecksPass iR iM eR eM c sg)
 
 /-! ## The decision of a dropped segment meets `RecvOk` -/
 

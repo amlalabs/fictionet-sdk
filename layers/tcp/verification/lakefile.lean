@@ -264,6 +264,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoStep
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoTail
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoRow
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGoFields
 
 -- Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (lastAck_close_row).
 @[default_target] lean_lib TcpLayerTopCloseArriveLastAckRow
@@ -636,8 +637,20 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstOut
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstTen
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstProcRow
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentEstTextRecv
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentEstTextNative
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentEstTextRow
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentEstTextRun
+-- SYN-SENT: the log facts the SYN,ACK step reads.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentEstPreLog
+-- SYN-SENT: what a SYN,ACK agrees and moves on the log.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentEstBurst
+-- SYN-SENT: the bare SYN,ACK arrival (ArriveObl).
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentEstArrive
 -- Host reads with a record's live log read under another Agreed (SYN-SENT handshakes).
 @[default_target] lean_lib TcpLayerTopHandshakeHostReadsSwap
+-- SYN-SENT: the timestamp, ECN, keep-alive, Karn and retransmission fields of that row.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentCrossingSync
 -- SYN-SENT: the step for a reset with an acceptable ACK.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentResetStep
 -- Phase 2 Data: GeneralTake route and TcpObsEq (rows read the same) with TcpTopRel transfer.
@@ -693,6 +706,9 @@ package layerTcp where
 -- Phase 2 Data: the congestion state, its record and cong_sync after an advancing ACK.
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAdvCong
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAdvCongCc
+-- The advancing ACK's ECN state and ecn_sync, ECN on or off, ECN-Echo taken or not.
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAdvEcnRow
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAdvEcn
 @[default_target] lean_lib TcpLayerTopDataGeneralGoProcAlive
 @[default_target] lean_lib TcpLayerTopDataGeneralGoProcProbe
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAdvTailFields
@@ -1002,6 +1018,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoStep
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoTail
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoRow
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoFields
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvSynCheck
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvUnsentRun
@@ -1017,16 +1034,24 @@ package layerTcp where
 -- The four phase instances and the intermediate assembly of tcp_meets_rfc.
 @[default_target] lean_lib TcpLayerTopCloseTwFacts
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingDueSurvive
+-- The crossing SYN offers of a CLOSING or FIN-WAIT-1 row with SND.UNA = ISS (unaIssCrossingOffers).
+@[default_target] lean_lib TcpLayerTopCloseArriveUnaIssOffers
 @[default_target] lean_lib TcpLayerTopCloseArrivePeerFin
 @[default_target] lean_lib TcpLayerTopDataArriveDue
 @[default_target] lean_lib TcpLayerTopDataArriveDueClose
 @[default_target] lean_lib TcpLayerTopDataArriveDueKeep
+@[default_target] lean_lib TcpLayerTopDataArriveStillDue
 @[default_target] lean_lib TcpLayerTopTimersColdReset
 @[default_target] lean_lib TcpLayerTopTimersOfferRow
+@[default_target] lean_lib TcpLayerTopTimersOfferRowInputs
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentDue
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentCompose
 @[default_target] lean_lib TcpLayerTopTimersRowEmit
 @[default_target] lean_lib TcpLayerTopPhases
 @[default_target] lean_lib TcpLayerTopAssemblyDischarges
 
 @[default_target]
 lean_lib TcpLayerTopTimersTickRecordInputs
+
+@[default_target]
+lean_lib TcpLayerTopDataArriveQuiet

@@ -1256,7 +1256,7 @@ theorem close_arrival_due {M Bf Rn Rw Ow : Type}
     · intro recover
       rw [hL1] at hOT
       simpa only [L1, L, List.append_assoc] using hOT (onT' (onC recover))
-  | ackStage hverd hflags hact hstep _ =>
+  | ackStage hverd hflags hact hstep _ _ =>
     obtain ⟨ack, step, c2, hgo, hlift, hlo, hhi, hnotgo, hgo_reply⟩ := hstep
     by_cases hstepGo : step = .Go
     · subst hstepGo

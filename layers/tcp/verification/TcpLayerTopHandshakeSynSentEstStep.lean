@@ -43,7 +43,7 @@ def synAckKept : List Fld :=
 def synAckNeeds (changed : List Part) (s' : conn.State) : List Fld :=
   Fld.all.filter (Fld.Needs changed [] synAckKept true .SynSent s')
 
-/-- The bare case: 31 fields of 61. -/
+/-- The bare case: 32 fields of 62. -/
 theorem synAckNeeds_bare :
     synAckNeeds synAckChanged .Established =
       [.no_owed_rst, .no_pending_obl, .phase_eq, .agreed_scaling_sync, .live_sync, .snd_sync,
@@ -52,10 +52,10 @@ theorem synAckNeeds_bare :
         .ack_timer_unacked, .retrans_sync, .rto_sync, .retrans_timer_ge_lastSend,
         .last_send_rto, .karn_sync, .sent_before, .written_eq, .send_buf_bytes,
         .recv_buf_bytes, .recv_early_bytes, .early_above_next, .kept_fin_backed,
-        .rx_urgent_floor] := by
+        .rx_urgent_floor, .crossing_offers] := by
   decide
 
-/-- With text or FIN (ESTABLISHED or CLOSE-WAIT) the same 31. -/
+/-- With text or FIN (ESTABLISHED or CLOSE-WAIT) the same 32. -/
 theorem synAckNeeds_text (s' : conn.State) (hs' : s' = .Established ∨ s' = .CloseWait) :
     synAckNeeds synAckTextChanged s' = synAckNeeds synAckChanged .Established := by
   rcases hs' with rfl | rfl <;> decide
@@ -67,7 +67,7 @@ variable {Bf Rn : Type}
 
 /-- The match of the row a SYN-SENT SYN,ACK leaves, from the old match, the
 parts the steps keep, the record's start and pair, the kept log reads, the
-acknowledged SYN, and the 31 fields `synAckNeeds` lists. -/
+acknowledged SYN, and the 32 fields `synAckNeeds` lists. -/
 theorem synAck_rowMatchesInc {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (hm : RowMatchesInc lwB lwE l nm row inc)

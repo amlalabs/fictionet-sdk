@@ -3377,7 +3377,7 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
     exact List.mem_of_getElem? ((other j neIndex).trans read)
   have clockEq : q.arp.clock = now.val := inv.clock_eq.trans (congrArg UScalar.val clock)
   have queued : q'.nd.owedUp =
-      (ringElems after.owed_up.val after.owed_up_start.val after.owed_up_len.val 16).map readOwedUp := by
+      (ringElems after.owed_up.val after.owed_up_start.val after.owed_up_len.val 32).map readOwedUp := by
     dsimp only [q']
     rw [run.queue, List.map_append, ← inv.owed_up_eq]
     rfl
@@ -3399,9 +3399,9 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
     (inv.nb_want_unicast row (List.mem_of_getElem? run.entry) run.due.1 wanted)
   have event : _root_.Link.Calls.Step c q (.arpResolutionFailed target) q' := by
     refine ⟨inv.bareIp_false, bytes4_length _, notBroadcast, notMulticast, noCooldown, attempts, table, ?_, rfl⟩
-    rw [inv.maxOwedUp_eq, length]
+    rw [inv.maxResolutionOwedUp_eq, length]
     simp [Nat.not_le_of_lt run.room]
-  have bound : after.owed_up_len.val ≤ 16 := by rw [run.length]; have := run.room; omega
+  have bound : after.owed_up_len.val ≤ 32 := by rw [run.length]; have := run.room; omega
   have start : after.owed_up_start = before.owed_up_start := by
     conv_lhs => rw [run.fields]
   have cooldownValue : cooled.until.val = cooldown := by

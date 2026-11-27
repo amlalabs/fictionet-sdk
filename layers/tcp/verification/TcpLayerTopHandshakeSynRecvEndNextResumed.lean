@@ -238,6 +238,12 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       rx_urgent_floor := fun _ _ h => by rw [hRfin] at h; cases h
       agreed_sync := fun _ _ => by rw [hA, hP, hRends]; exact ⟨s42, s43, s44, s45, s46, s48⟩
       our_syns_ws := by rw [hP]; exact hsyns
+      crossing_offers := fun _ hest => by
+        rw [hA, hP] at hest
+        have hps := peerSyn_isSome_of_synchronized _ _ hphase
+        unfold established at hest
+        rw [hps, hsynAcked] at hest
+        cases hest
       ts_sync := fun _ hon => by rw [hP]; have h := s41 hon; exact ⟨fun _ => h.1, h.2⟩
       settings_sync := by
         refine ⟨?_, hCubic.trans cubic, ?_, hUser.trans user, ?_, ?_, ?_, ?_, ?_, hPassive.trans passive⟩

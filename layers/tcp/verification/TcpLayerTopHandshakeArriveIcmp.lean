@@ -2443,6 +2443,7 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     · rw [awaitsAt_snoc_ne (Ne.symm hnn)]
   have hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) nm row' inc' :=
     { hrm with
+      crossing_offers := by rw [hinc'_proto]; exact hrm.crossing_offers
       in_names := (hnames_iff nm).mpr hrm.in_names
       settings_reads := by
         rw [hinc'_ent]
@@ -3444,6 +3445,7 @@ theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     · rw [awaitsAt_snoc_ne (Ne.symm hnn), awaitsAt_snoc_ne (Ne.symm hnn)]
   have hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) nm row' inc' :=
     { hrm with
+      crossing_offers := by rw [hinc'_proto]; exact hrm.crossing_offers
       in_names := (hnames_iff nm).mpr hrm.in_names
       settings_reads := by
         rw [hinc'_ent]
@@ -4528,6 +4530,7 @@ theorem arrive_icmp_path_mtu_cong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     · rw [heq]; exact ht
   have hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) nm row' inc' :=
     { hrm with
+      crossing_offers := by rw [hinc'_proto]; exact hrm.crossing_offers
       path_room := by rw [hinc'_proto]; exact hrm.path_room
       in_names := (hnames_iff nm).mpr hrm.in_names
       settings_reads := by

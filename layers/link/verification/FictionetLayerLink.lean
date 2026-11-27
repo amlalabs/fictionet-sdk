@@ -74,11 +74,14 @@ public import FictionetLayerLink.Groups.discovery_same_reach
 public import FictionetLayerLink.Groups.when_latest
 public import FictionetLayerLink.Groups.Link_schedule
 public import FictionetLayerLink.Groups.discovery_Link_resolve_owed_na_loop
+public import FictionetLayerLink.Groups.nd_NEIGHBOURS6
+public import FictionetLayerLink.Groups.NEIGHBOURS
 public import FictionetLayerLink.Groups.OWED_UP
 public import FictionetLayerLink.Groups.UNREACHABLE_MS
 public import FictionetLayerLink.Groups.discovery_Link_drop_owed_na_to_loop
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 public import FictionetLayerLink.Groups.nd_Verdict
+public import FictionetLayerLink.Groups.Link_owe_up
 public import FictionetLayerLink.Groups.nd_Nd_dest_place_loop
 public import FictionetLayerLink.Groups.nd_Nd_entry
 public import FictionetLayerLink.Groups.nd_same_link
@@ -99,6 +102,7 @@ public import FictionetLayerLink.Groups.nd_group_link
 public import FictionetLayerLink.Groups.discovery_Link_drop_oldest_unresolved_loop
 public import FictionetLayerLink.Groups.nd_Nd_is_router_loop
 public import FictionetLayerLink.Groups.nd_Nd_active_count_loop
+public import FictionetLayerLink.Groups.Link_has_resolution_credit_loop0
 public import FictionetLayerLink.Groups.ndwire_sent_envelope
 public import FictionetLayerLink.Groups.ndwire_option_octets
 public import FictionetLayerLink.Groups.Link_owe
@@ -131,7 +135,6 @@ public import FictionetLayerLink.Groups.IPV4
 public import FictionetLayerLink.Groups.ARP
 public import FictionetLayerLink.Groups.ARP_LEN
 public import FictionetLayerLink.Groups.BROADCAST
-public import FictionetLayerLink.Groups.NEIGHBOURS
 public import FictionetLayerLink.Groups.KEEP_MS
 public import FictionetLayerLink.Groups.RETRY_MS
 public import FictionetLayerLink.Groups.ARP_ATTEMPTS
@@ -228,7 +231,6 @@ public import FictionetLayerLink.Groups.memory_Config_Insts_CoreCmpPartialEqConf
 public import FictionetLayerLink.Groups.memory_Config_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetLayerLink.Groups.nd_ROUTERS6
 public import FictionetLayerLink.Groups.nd_ADDRESSES6
-public import FictionetLayerLink.Groups.nd_NEIGHBOURS6
 public import FictionetLayerLink.Groups.memory_Layout_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.memory_Layout_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerLink.Groups.memory_Layout_Insts_CoreCmpPartialEqLayout_eq

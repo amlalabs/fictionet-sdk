@@ -526,6 +526,46 @@ private theorem advancing_ack_stage_spec
   obtain rfl := TcpLayerArrive.ok_inj run
   exact ⟨armed, ⟨seqEq, sentEq, active⟩, observed⟩
 
+/-- An active Karn marker an advancing ACK does not cover stays active with Timestamps off
+(RFC 6298 section 3: no sample is taken before the timed segment is acknowledged). -/
+def AckKarnKept (before after : conn.Conn B E) (ack : U64) : Prop :=
+  before.agreed.stamps = .Off → before.karn.active = true → ack.val < before.karn.seq.val →
+    after.karn.active = true
+
+private theorem advancing_ack_stage_kept
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (row next : conn.Conn B E) (ack : U64) (seg : arrive.Seg) (ece : Bool)
+    (fallback : Result (conn.Conn B E))
+    (run : (if (row.send.una < ack) && (ack <= row.send.max) then
+      arrive.Conn.advance_una_inner iR iM eR eM row ack seg.stamps ece
+      else fallback) = ok next)
+    (mask : ColdMaskSound row) (ring : RingWf lwB row.send_buffer)
+    (sack : TcpLayerSackInv.RunsInv lwE row.sacked row.send.una.val row.send.max.val)
+    (issLo : seq.CYCLE.val ≤ row.send.iss.val) (issHi : row.send.iss.val < seq.LIMIT.val)
+    (una : row.send.iss.val ≤ row.send.una.val) (ackMax : ack.val ≤ row.send.max.val)
+    (maxLim : row.send.max.val ≤ seq.LIMIT.val)
+    (congestion : CongestionWf row.congestion row.cc.cubic)
+    (valid : (RttProofs.config row.rtt_config).Valid) (bounded : (RttProofs.tcp row.rtt).Bounded)
+    (flight : row.send.max.val - row.send.una.val < 2 ^ UScalarTy.Usize.numBits)
+    (advancing : row.send.una.val < ack.val) :
+    AckKarnKept row next ack := by
+  have copied : min ack.val (match row.send.fin with
+        | .None => seq.FAR.val | .Queued => seq.FAR.val | .Sent at' => at'.val) -
+      max row.send.una.val (row.send.iss.val + 1) < 2 ^ UScalarTy.Usize.numBits := by
+    have ackBound := Nat.min_le_left ack.val (match row.send.fin with
+      | .None => seq.FAR.val | .Queued => seq.FAR.val | .Sent at' => at'.val)
+    have startBound := Nat.le_max_left row.send.una.val (row.send.iss.val + 1)
+    omega
+  have chosen : ((row.send.una < ack) && (ack <= row.send.max)) = true := by
+    simp only [Bool.and_eq_true, decide_eq_true_eq]
+    exact ⟨advancing, ackMax⟩
+  obtain ⟨actual, actualRun, kept⟩ := advance_una_inner_karn_kept
+    iR iM eR eM lwB lwE row ack seg.stamps ece mask ring sack issLo issHi una advancing ackMax
+    maxLim congestion valid bounded copied
+  simp only [chosen, ↓reduceIte, actualRun] at run
+  obtain rfl := TcpLayerArrive.ok_inj run
+  exact kept
+
 /-- The retransmission clocks, the idle deadlines and the TIME-WAIT reopen flag after an
 advancing ACK on an ESTABLISHED row: `AdvanceUnaTimers` carried through `take_window`,
 `zwp_acked`, `arm_idle` and `after_ack`, the idle timer and its deadlines kept when idle is off,
@@ -788,7 +828,8 @@ private theorem accept_ack_sync_detail_spec
         AckAdvancingTimers c c' ack ((match c.agreed.ecn with | .Off => false | .On => true) &&
           ((seg.flags &&& arrive.ECE) != 0#u8))) ∧
       (c.state = .Established → c'.timers.persist = c.timers.persist) ∧
-      AckProbeAnswer c c' := by
+      AckProbeAnswer c c' ∧
+      (c.state = .Established → c.send.una.val < ack.val → AckKarnKept c c' ack) := by
     have hlim62 : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
     have hw_lt : seg.window.val < 65536 := by
       have hb := seg.window.hBounds; simp [UScalarTy.numBits] at hb; omega
@@ -1357,6 +1398,13 @@ private theorem accept_ack_sync_detail_spec
       · obtain ⟨_, sameEcn⟩ := h2_off noEcho
         exact Or.inl ((congrArg conn.EcnState.timer_hold sameEcn).trans before)
       · exact Or.inr after
+    have advancingKept (established : c.state = .Established)
+        (adv : c.send.una.val < ack.val) : AckKarnKept c c' ack := by
+      rw [ordinaryAfterAckRow (by simp [established]) (by simp [established])
+        (by simp [established])]
+      exact advancing_ack_stage_kept iR iM eR eM lwB lwE self2 acked ack seg ece_on _ hs3_ok
+        hcms2 hsend_buf hsk1_inv hiss_lo hiss_hi huna_ge hir.2 hmax_lim hwf2
+        hvalid hbound hflight_usize adv
     have advancingTimers (established : c.state = .Established)
         (adv : c.send.una.val < ack.val) : AckAdvancingTimers c c' ack ece_on := by
       rw [ordinaryAfterAckRow (by simp [established]) (by simp [established])
@@ -1492,8 +1540,8 @@ private theorem accept_ack_sync_detail_spec
       sameAck, (fun hn1 hnc hnl hnadv =>
         ⟨mw', self2, hmw_val, postEceRun, rfl, rfl, rfl, rfl, rfl, h2_frame,
           duplicateAfter hn1 hnc hnl hnadv⟩), advancingObservation, fullHeldDeadline, advancingTimers, establishedPersist,
-      probeAnswer⟩
-    all_goals clear armedFinal advancingObservation advanceStage fullHeldDeadline h3_deadline advancingTimers
+      probeAnswer, advancingKept⟩
+    all_goals clear armedFinal advancingObservation advanceStage fullHeldDeadline h3_deadline advancingTimers advancingKept
     case winUp =>
       obtain ⟨pos, hpos, hT, hF⟩ := h4_upd hle
       refine ⟨pos, hpos, fun h => ?_, fun h => ?_⟩
@@ -1933,6 +1981,60 @@ theorem arrive_ack_with_advancing_timers
 
 #print axioms arrive_ack_with_advancing_timers
 
+/-- **The Karn marker an advancing ACK does not cover stays active** (RFC 6298 section 3):
+on an ESTABLISHED row with Timestamps off, `arrive_ack_with` answering `Go` for an ACK
+below the timed segment's end leaves an active marker active. -/
+theorem arrive_ack_with_karn_kept
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (seg : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack : U64)
+    (hcms : ColdMaskSound c)
+    (hsend_buf : RingWf lwB c.send_buffer)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked c.send.una.val c.send.max.val)
+    (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
+    (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
+    (hmax_lim : c.send.max.val ≤ seq.LIMIT.val) (huna_lim : c.send.una.val < seq.LIMIT.val)
+    (hrx_lim : c.recv.next.val < seq.LIMIT.val)
+    (hsh : c.agreed.send_shift.val ≤ 14)
+    (hwf : CongestionWf c.congestion c.cc.cubic)
+    (hvalid : (RttProofs.config c.rtt_config).Valid)
+    (hbound : (RttProofs.tcp c.rtt).Bounded)
+    (hflight_usize : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits)
+    (result : conn.Conn B E) (established : c.state = .Established)
+    (synAcked : c.send.iss.val < c.send.una.val)
+    (advancing : c.send.una.val < ack.val) (hack_le : ack.val ≤ c.send.max.val)
+    (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
+    (run : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, result)) :
+    AckKarnKept c result ack := by
+  have hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
+    ⟨by omega, hack_le⟩
+  obtain ⟨low, lowRun, lowVal⟩ := seq_sub0_spec c.send.una c.send.max_window
+  have inside : ((ack < low) || (ack > c.send.max)) = false := by
+    have below : ¬ ack < low := by
+      change ¬ ack.val < low.val
+      omega
+    have above : ¬ ack > c.send.max := by
+      change ¬ c.send.max.val < ack.val
+      omega
+    simp [below, above]
+  have notSynReceived : c.state ≠ .SynReceived := by rw [established]; intro h; cases h
+  have notInitial : ¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) := by
+    rintro ⟨same, _⟩
+    rw [same] at synAcked
+    exact Nat.lt_irrefl _ synAcked
+  obtain ⟨wrapper, _⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
+    iR iM eR eM c seg sack sack_len ack low lifted lowRun inside notSynReceived
+  obtain ⟨step, actual, accepted, _, _, _, _, _, _, _, _, _, _, _, _, _, kept⟩ :=
+    accept_ack_sync_detail_spec iR iM eR eM lwB lwE c seg sack sack_len ack hir
+      (Or.inl established) hcms hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max
+      hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
+  have selected := run.symm.trans ((wrapper notInitial).trans accepted)
+  obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
+  subst sameStep sameRow
+  exact kept established advancing
+
+#print axioms arrive_ack_with_karn_kept
+
 
 theorem accept_ack_sync_retransmit_spec
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
@@ -2371,7 +2473,7 @@ private theorem arrive_ack_with_sync_take_spec
        TcpProtoSpec.le32 (UInt32.ofNat ack.val) (UInt32.ofNat ack.val))) = true := by
     simp [TcpProtoSpec.le32]
   obtain ⟨step, c', hacc, hin', harmed, hpers, hAck, hTimeWait, hwin, _, _, _, _, _, hExactPersist,
-      hProbe⟩ :=
+      hProbe, _⟩ :=
     accept_ack_sync_detail_spec iR iM eR eM lwB lwE
     { c with incarnation.cold_mask := cm, incarnation.send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } }
     seg sack sack_len ack hir1 hstate hcms1 hsend_buf hsacked hiss_lo hiss_hi huna_ge
@@ -2690,7 +2792,7 @@ theorem accept_ack_probe_answer_spec
     {step : arrive.Step} {c' : conn.Conn B E}
     (hrun : arrive.Conn.accept_ack iR iM eR eM c seg sack sack_len ack = ok (step, c')) :
     AckProbeAnswer c c' := by
-  obtain ⟨step', c'', hacc, _, _, _, _, _, _, _, _, _, _, _, _, hP⟩ :=
+  obtain ⟨step', c'', hacc, _, _, _, _, _, _, _, _, _, _, _, _, hP, _⟩ :=
     accept_ack_sync_detail_spec iR iM eR eM lwB lwE
     c seg sack sack_len ack hir hstate hcms hsend_buf hsacked hiss_lo hiss_hi huna_ge
     huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
@@ -2757,7 +2859,7 @@ theorem arrive_ack_with_probe_answer_spec
       obtain ⟨hnt_run, -⟩ :=
         TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec iR iM eR eM c seg sack
           sack_len ack low hack hlow hin hns
-      obtain ⟨step', c'', hacc, _, _, _, _, _, _, _, _, _, _, _, _, hP⟩ :=
+      obtain ⟨step', c'', hacc, _, _, _, _, _, _, _, _, _, _, _, _, hP, _⟩ :=
         accept_ack_sync_detail_spec iR iM eR eM lwB lwE
         c seg sack sack_len ack hir hstate hcms hsend_buf hsacked hiss_lo hiss_hi huna_ge
         huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize

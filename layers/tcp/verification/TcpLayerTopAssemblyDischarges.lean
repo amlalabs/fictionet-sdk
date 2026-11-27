@@ -456,9 +456,6 @@ theorem closeInputs_live
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers
         { row with now := TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now }
         inc.agreed inc.proto)
-    (closeCrossingSynAck : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn)
-      (inc : Inc Msg), RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row inc →
-      ∀ x : Rx, x.seg.header.flags.syn = true → crossingSynAck inc.proto x = false)
     -- `@tcp-closing-due`: due `Closing` & `LastAck` timer arms.
     (closingDue : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopRel mem laws config key s l h → IsPhase3Arrival mem s b →
@@ -564,7 +561,6 @@ theorem closeInputs_live
               · exact h
               · rw [h] at hopen; cases hopen
             exact unaIssCrossingOffers now row L nm inc (.inr hfw1) hu hm)
-          (fun L nm inc hm x hsyn => closeCrossingSynAck L nm _ inc hm x hsyn)
           (fun L nm inc hm => ⟨hm.settings_reads.2.1, hm.settings_reads.2.2,
             challengeCountOk L nm
               { row with now := TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now } inc hm⟩)
@@ -907,11 +903,6 @@ theorem tcp_meets_rfc_discharged {M Bf Rn Rw Ow : Type}
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers
         { row with now := TcpLayerTopCloseArriveClosingLastAck.arrivalClock s now }
         inc.agreed inc.proto)
-    (closeCrossingSynAck : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn)
-      (inc : Inc Msg),
-      RowMatchesInc (bufLaw ⟨hBuf, hRuns, hRows, hOwed⟩)
-        (runsLaw ⟨hBuf, hRuns, hRows, hOwed⟩) L nm row inc →
-      ∀ x : Rx, x.seg.header.flags.syn = true → crossingSynAck inc.proto x = false)
     (closingDue : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s l h →
       IsPhase3Arrival mem s b → ∀ i row hasFin,
@@ -1100,7 +1091,7 @@ theorem tcp_meets_rfc_discharged {M Bf Rn Rw Ow : Type}
       TcpLayerTopHandshakeOpen.call_open_passive_impl now row lp bound data out rel)
     (dataArrive_live dataDue dataQuietEst dataQuietOther)
     (closeInputs_live hprepTotal challengeCountOk twRowFacts twNoRoom
-      closeGoInputs peerFinGoInputs unaIssCrossingOffers closeCrossingSynAck
+      closeGoInputs peerFinGoInputs unaIssCrossingOffers
       closingDue lastAckDue lastAckFinAckedLog peerFinDue)
     hprep
 
