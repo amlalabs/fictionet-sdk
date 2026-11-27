@@ -29,3 +29,8 @@ package netProofs where
 -- Facade clock forwarding, O1/O2 slot-dispatch soundness, wake/config-gen
 -- invariants, and zero-copy poll/egress bounds safety over `FictionetStack`.
 @[default_target] lean_lib NetFacade
+
+-- Core constructor decomposition, seam bridges, and parameterized four-layer
+-- stack theorems (`Stack.new` ↔ `Link.new` + `Ip.build`, `key_of_seed`,
+-- `StackOnTime`, `net_meets_rfc_of_link`, `net_on_time_of_link`).
+@[default_target] lean_lib NetTopCore
