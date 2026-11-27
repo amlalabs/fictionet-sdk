@@ -1735,6 +1735,11 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         c.karn.seq.val ≤ ack.val ∨ ∃ (j t : Nat) (position : UInt32),
           es[j]? = some (.lossDetected t position)) →
       Fld.karn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc') ∧
+    (s.clock.val ≤ s'.clock.val →
+      RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' →
+      ProcRowOk mem laws config key s' l' at_ final inc' ∧
+      ProcOut mem laws config key s' cs l ((tcpHostForm config.receive_bytes key).clock l now)
+        at_ c final init inc x m rest inc' none) ∧
     (ProcRowOk mem laws config key s' l' at_ final inc' →
       ProcOut mem laws config key s' cs l ((tcpHostForm config.receive_bytes key).clock l now)
         at_ c final init inc x m rest inc' none) := by
@@ -2227,6 +2232,63 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     simp only [earliestOutstanding] at outstanding
     rw [matched.2.1, matched.2.2.1, equal] at outstanding
     simp at outstanding
+  have reopenClear : final.reopen.from_tw = false := by rw [reopen]; exact leftTimeWait
+  have processedRow (clockProgress : s.clock.val ≤ s'.clock.val)
+      (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc') :
+      ProcRowOk mem laws config key s' l' at_ final inc' := by
+    obtain ⟨sackCapacity, sackBoard, delayedAck, challenge, window, maxWindow, tx, congestion, sendRing,
+      sendCapacity, issRange, issUna, unaNext, nextMax, maxRange, flight, rttConfig, rttBound,
+      localFin, sendSpace⟩ := sender
+    exact {
+      gen_mono := generation
+      cold_mask_sound := mask
+      live_no_reset := fun _ => stateFacts.no_reset
+      live_no_close_report := fun _ => stateFacts.no_close_report
+      est_fin_none := fun _ => stateFacts.send_fin_none
+      rx_shift_eq := stateFacts.receive_capacity_shift
+      retrans_limits_wf := stateFacts.syn_retry_limit
+      syn_una_iss_sync := fun _ => ⟨by simp [finalState], fun equal =>
+        (stateFacts.syn_acked.ne (congrArg UScalar.val equal.symm)).elim⟩
+      ts_offset_sync := fun _ => stateFacts.timestamp_offset
+      receive_shift_sync := fun _ => by
+        rw [finalState]
+        have shift := stateFacts.receive_shift
+        cases scaling : final.agreed.scaling <;> rw [scaling] at shift <;> exact shift
+      pre_sync_clean := by simp [finalState]
+      send_max_le_buf := fun _ => sendSpace
+      slot_wf := ⟨geometry.ring, sendRing, stateFacts.receive_capacity, sendCapacity,
+        stateFacts.early_capacity, sackCapacity, sackBoard, geometry.runs, delayedAck, challenge,
+        idleFacts.keep_alive_ms, idleFacts.user_timeout_ms, idleFacts.idle_off,
+        by simp [finalState], by simp [finalState],
+        fun _ => ⟨issRange, issUna, unaNext, nextMax, maxRange, flight, window, maxWindow,
+          stateFacts.send_shift_bound, stateFacts.receive_shift_bound, stateFacts.recv_irs_lower,
+          stateFacts.recv_irs_le_next, geometry.next_le_edge, stateFacts.recv_span,
+          stateFacts.recv_scaled_span, stateFacts.recv_edge_upper, rttConfig, rttBound,
+          rtoRange.1, rtoRange.2, idleFacts.keep_alive_from, idleFacts.una_since, idleFacts.outstanding_since,
+          idleFacts.last_heard, tx, congestion, localFin, geometry.room, idleFacts.probe_since,
+          matched, stateFacts.generation_positive⟩⟩
+      rto_floor := rtoFloor
+      persist_floor := persistFloor
+      persist_at_una := persistWake.clock_mono clockProgress
+      time_wait_exact := by simp [finalState]
+      time_wait_only := fun _ => ⟨timeWait.trans oldTimeWait, farFlag.trans oldFarFlag⟩
+      user_timeout_valid := idleFacts.user_timeout_valid
+      idle_positive_and_eligible := idleFacts.idle_positive
+      idle_deadlines_exact := idleFacts.idle_deadlines
+      rtt_min_floor := by rw [configEq]; exact minRtt
+      timers_wake_eq := idleFacts.wake
+      owed_conn_replies := fun _ => sendReady
+      active_open_syn_due := by simp [finalState]
+      ack_deadline_armed := fun _ _ _ _ _ => ⟨by simp [finalState], by simp [finalState],
+        by simp [finalState], Or.inl ⟨ackOwed, owes⟩⟩
+      unacked_rto_armed := unackedArmed
+      zwp_armed := fun _ _ _ => ⟨fun _ => Or.inl sendReady, fun _ => Or.inl sendReady⟩
+      fin_queued_progress := fun _ => Or.inl sendReady
+      fin_queued_ready := fun _ _ _ => sendReady
+      unsent_progress := fun _ _ _ _ => Or.inl sendReady
+      pending_reset_tracked := fun _ => owes
+      pending_report_pullable := fun impossible => (impossible clear).elim
+      from_tw_clear := reopenClear }
   have timeBound : ∀ ev ∈ toHostLog l, ∀ time, ev.time = some time → time ≤ c.now.val := by
     intro ev found time atTime
     have beforeNow := relation.clock_inv.host_time_le ev found time atTime
@@ -2284,12 +2346,14 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   refine ⟨quiet, finalState, pending, marker, keptFinal, backing, geometry, sender, rowSettings,
     stateFacts, idleFacts, observed, rtoRange, finalTimers, rtoFloor, persistFloor, persistWake,
     timeWait.trans oldTimeWait, farFlag.trans oldFarFlag, by rw [configEq]; exact minRtt,
-    by rw [reopen]; exact leftTimeWait, finalProbe,
+    reopenClear, finalProbe,
     settingsReads, timeWaitClear, ackOwed, owes, mask, sendReady, unackedArmed,
     allowance, unacked, sndSync, written, sendBuffer, sentBefore, retransSync, urgentSync,
     generation, named, pair, phaseSync, notEnded, live, stateSync, keptBacked,
     receive, needs, sync, buffer, early, urgent,
-    clear, ?_, karnSync, out⟩
+    clear, ?_, karnSync, fun progress matched =>
+      let row := processedRow progress matched
+      ⟨row, out row⟩, out⟩
   intro sampleMatches noMoreSamples contained
   obtain ⟨tv, timestamp, _⟩ :=
     TcpLayerTopCloseSpec.tx_tsval_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
