@@ -157,3 +157,6 @@ package protoDns where
 
 -- WriteMessage::emit on any pieces: what it keeps.
 @[default_target] lean_lib DnsEncBackEmit
+
+-- The encoder's name cursor read backwards.
+@[default_target] lean_lib DnsEncBackCursor
