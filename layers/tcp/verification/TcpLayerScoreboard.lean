@@ -13,11 +13,13 @@ The board of a table is its first `len` rows, each `(start, end)`; it is
 written `board⟦rows, len⟧`, a notation, so every statement is over the
 spec's `Board` and the translated functions only.
 
-* `lost_edge_rfc`: the edge `assemble.lost_edge` answers is RFC 6675
-  section 4 `IsLost` on every octet that is not SACKed: such an octet is
-  below the edge exactly when `isLost` holds.
-* `pipe_rfc`: `assemble.pipe`, given that edge, answers RFC 6675 section 4
-  `SetPipe` (`PipeOk`, an equality with the octet-level sum).
+* `lost_edge_kept`: the edge matches the filtered run count and full byte
+  count on each unsacked octet. `lost_edge_implies_loss` reads sufficient
+  RFC 6675 loss evidence from the stored board for every drop boundary.
+* `lost_edge_rfc`: with a zero drop boundary the edge is exact for RFC 6675
+  section 4 `IsLost` on every unsacked octet.
+* `pipe_rfc`: given an edge exact for `IsLost`, `assemble.pipe` answers
+  RFC 6675 section 4 `SetPipe` (`PipeOk`, an equality with the octet-level sum).
 * `first_hole_rfc`: `assemble.first_hole` answers the first octet at or
   after `from` and below `max` that is not SACKed, with an end up to which
   no octet is SACKed; or `(max, max)` when every octet there is SACKed.
@@ -374,10 +376,18 @@ private theorem unsacked_of {b : Board} (hap : Apart b) (i c s : Nat)
 /-- The octets the runs of a board hold. -/
 private def bytes (l : Board) : Nat := (l.map fun r => r.2 - r.1).sum
 
-/-- RFC 6675 section 4 `IsLost` on the runs above an octet: three of them,
-or more than two segments of octets in them. -/
-@[reducible] private def crit (smss : Nat) (l : Board) : Prop :=
-  3 ≤ l.length ∨ 2 * smss < bytes l
+/-- Run counting uses only ranges starting at or above the end of the
+highest dropped range. The byte threshold uses every stored range. -/
+def isLostKept (b : Board) (dropped smss s : Nat) : Bool :=
+  decide (dupThresh ≤ runsAbove (b.filter (fun r => dropped ≤ r.1)) s) ||
+    decide ((dupThresh - 1) * smss < octetsAbove b s)
+
+@[reducible] private def crit (dropped smss : Nat) (l : Board) : Prop :=
+  3 ≤ (l.filter (fun r => dropped ≤ r.1)).length ∨ 2 * smss < bytes l
+
+theorem isLostKept_zero (b : Board) (smss s : Nat) :
+    isLostKept b 0 smss s = isLost b smss s := by
+  simp [isLostKept, isLost]
 
 private theorem bytes_cons (x : Nat × Nat) (l : Board) :
     bytes (x :: l) = (x.2 - x.1) + bytes l := rfl
@@ -393,14 +403,19 @@ private theorem bytes_drop_le (l : Board) (n : Nat) : bytes (l.drop n) ≤ bytes
       have := ih n
       omega
 
-private theorem crit_mono {smss : Nat} {l : Board} {k k' : Nat} (hk : k ≤ k')
-    (h : crit smss (l.drop k')) : crit smss (l.drop k) := by
+private theorem crit_mono {dropped smss : Nat} {l : Board} {k k' : Nat} (hk : k ≤ k')
+    (h : crit dropped smss (l.drop k')) : crit dropped smss (l.drop k) := by
   have hd : l.drop k' = (l.drop k).drop (k' - k) := by
     rw [List.drop_drop]
     congr 1
     omega
   rcases h with h | h
-  · exact Or.inl (by rw [List.length_drop] at h ⊢; omega)
+  · apply Or.inl
+    rw [hd] at h
+    have split := congrArg (fun b : Board => (b.filter (fun r => dropped ≤ r.1)).length)
+      (List.take_append_drop (k' - k) (l.drop k))
+    simp only [List.filter_append, List.length_append] at split
+    omega
   · exact Or.inr (by
       rw [hd] at h
       have := bytes_drop_le (l.drop k) (k' - k)
@@ -487,13 +502,13 @@ private theorem above_split (pre suf : Board) (s : Nat)
     h4]
   exact ⟨by simp, by simp⟩
 
-/-- What the scan of `assemble.lost_edge` answers is `IsLost` on the
+/-- What the scan of `assemble.lost_edge` answers is the filtered loss criterion on
 octets that are not SACKed. -/
-private theorem lost_iff {b : Board} (hap : Apart b) {smss s e : Nat}
+private theorem lost_iff {b : Board} (hap : Apart b) {dropped smss s e : Nat}
     (hs : sacked b s = false)
-    (hloop : (∃ k, ∃ hk : k < b.length, e = b[k].1 ∧ crit smss (b.drop k) ∧
-        ¬ crit smss (b.drop (k + 1))) ∨ (e = 0 ∧ ¬ crit smss b)) :
-    (s < e ↔ isLost b smss s = true) := by
+    (hloop : (∃ k, ∃ hk : k < b.length, e = b[k].1 ∧ crit dropped smss (b.drop k) ∧
+        ¬ crit dropped smss (b.drop (k + 1))) ∨ (e = 0 ∧ ¬ crit dropped smss b)) :
+    (s < e ↔ isLostKept b dropped smss s = true) := by
   have hne := ((apart_iff b).1 hap).1
   obtain ⟨pre, suf, hb, hp, hsf⟩ :=
     split_at b s hne ((apart_iff b).1 hap).2 (sacked_false_iff.1 hs)
@@ -501,11 +516,18 @@ private theorem lost_iff {b : Board} (hap : Apart b) {smss s e : Nat}
   have hsf' : ∀ r ∈ suf, s < r.1 ∧ r.1 < r.2 :=
     fun r hr => ⟨hsf r hr, hne r (List.mem_append_right _ hr)⟩
   have habove := above_split pre suf s hp hsf'
+  have keptAbove :
+      runsAbove ((pre ++ suf).filter (fun r => dropped ≤ r.1)) s =
+        (suf.filter (fun r => dropped ≤ r.1)).length := by
+    rw [List.filter_append]
+    exact (above_split _ _ s
+      (fun r hr => hp r (List.mem_filter.1 hr).1)
+      (fun r hr => hsf' r (List.mem_filter.1 hr).1)).1
   have hd : (pre ++ suf).drop pre.length = suf := List.drop_left
-  have hlost : isLost (pre ++ suf) smss s = true ↔ crit smss ((pre ++ suf).drop pre.length) := by
+  have hlost : isLostKept (pre ++ suf) dropped smss s = true ↔ crit dropped smss ((pre ++ suf).drop pre.length) := by
     rw [hd]
-    unfold isLost dupThresh
-    rw [habove.1, habove.2]
+    unfold isLostKept dupThresh
+    rw [keptAbove, habove.2]
     simp
   have hidx : ∀ k (hk : k < (pre ++ suf).length), s < (pre ++ suf)[k].1 ↔ pre.length ≤ k := by
     intro k hk
@@ -547,16 +569,16 @@ private theorem lost_edge_loop_spec (fuel : Nat) (rows : Slice assemble.Run) (le
     (b : Board) (hlen : b.length ≤ len.val)
     (hget : ∀ i, i < len.val → ∀ hi : i < rows.val.length,
       ∃ h : i < b.length, b[i] = ((rows.val[i]).start.val, (rows.val[i]).end.val))
-    (mss ab ar : U64) (i : Usize) (e : U64)
+    (mss dropped ab ar : U64) (i : Usize) (e : U64)
     (hfuel : i.val ≤ fuel)
     (hi : i.val ≤ len.val)
     (hbl : i.val < len.val → b.length = len.val)
     (hab : ab.val = bytes (b.drop i.val))
-    (har : ar.val + i.val = len.val)
-    (hnc : ¬ crit mss.val (b.drop i.val))
-    (h : assemble.lost_edge_loop rows mss ab ar i = ok e) :
-    (∃ k, ∃ hk : k < b.length, e.val = b[k].1 ∧ crit mss.val (b.drop k) ∧
-        ¬ crit mss.val (b.drop (k + 1))) ∨ (e.val = 0 ∧ ¬ crit mss.val b) := by
+    (har : ar.val = ((b.drop i.val).filter (fun r => dropped.val ≤ r.1)).length)
+    (hnc : ¬ crit dropped.val mss.val (b.drop i.val))
+    (h : assemble.lost_edge_loop rows mss dropped ab ar i = ok e) :
+    (∃ k, ∃ hk : k < b.length, e.val = b[k].1 ∧ crit dropped.val mss.val (b.drop k) ∧
+        ¬ crit dropped.val mss.val (b.drop (k + 1))) ∨ (e.val = 0 ∧ ¬ crit dropped.val mss.val b) := by
   induction fuel generalizing ab ar i with
   | zero =>
     unfold assemble.lost_edge_loop at h
@@ -592,7 +614,17 @@ private theorem lost_edge_loop_spec (fuel : Nat) (rows : Slice assemble.Run) (le
       obtain ⟨ab1, hab1, h⟩ := bind_ok_inv h
       have hab1v := add_ok ab i2 ab1 hab1
       obtain ⟨ar1, har1, h⟩ := bind_ok_inv h
-      have har1v : ar1.val = ar.val + 1 := add_ok ar 1#u64 ar1 har1
+      have har1v : ar1.val = ((b.drop i1.val).filter (fun r => dropped.val ≤ r.1)).length := by
+        rw [List.drop_eq_getElem_cons hib, hii, List.filter_cons, hb1]
+        by_cases kept : dropped ≤ run.start
+        · have keptVal : dropped.val ≤ run.start.val := kept
+          simp only [kept, ↓reduceIte] at har1
+          simp only [keptVal, decide_true, ↓reduceIte, List.length_cons]
+          rw [add_ok ar 1#u64 ar1 har1, har, show (1#u64 : U64).val = 1 from rfl]
+        · have keptVal : ¬ dropped.val ≤ run.start.val := kept
+          simp only [kept, ↓reduceIte] at har1
+          simp only [keptVal, decide_false, Bool.false_eq_true, ↓reduceIte]
+          rw [← ok_inj har1, har]
       have hbd : bytes (b.drop i1.val) = (run.end.val - run.start.val) + bytes (b.drop i.val) := by
         rw [List.drop_eq_getElem_cons hib, hii, bytes_cons, hb1, hb2]
       split at h
@@ -601,7 +633,7 @@ private theorem lost_edge_loop_spec (fuel : Nat) (rows : Slice assemble.Run) (le
         have he := ok_inj h
         subst he
         refine Or.inl ⟨i1.val, hib, hb1.symm, Or.inl ?_, ?_⟩
-        · rw [List.length_drop]; omega
+        · exact har1v ▸ hge'
         · rw [hii]; exact hnc
       · rename_i hlt3
         have hlt3' : ¬ (3 ≤ ar1.val) := hlt3
@@ -618,9 +650,9 @@ private theorem lost_edge_loop_spec (fuel : Nat) (rows : Slice assemble.Run) (le
         · rename_i hle2
           have hle2' : ¬ (i3.val < ab1.val) := hle2
           refine ih ab1 ar1 i1 (by omega) (by omega) (fun _ => hbl') (by rw [hbd]; omega)
-            (by omega) ?_ h
+            har1v ?_ h
           rintro (h3 | h2)
-          · rw [List.length_drop] at h3; omega
+          · exact hlt3' (har1v.symm ▸ h3)
           · rw [hbd] at h2; omega
     · rename_i hng
       have hi0 : i.val = 0 := by
@@ -631,28 +663,28 @@ private theorem lost_edge_loop_spec (fuel : Nat) (rows : Slice assemble.Run) (le
       rw [hi0, List.drop_zero] at hnc
       exact Or.inr ⟨rfl, hnc⟩
 
-private theorem lost_edge_scan (rows : Slice assemble.Run) (len : Usize) (mss e : U64)
-    (h : assemble.lost_edge rows len mss = ok e) :
+private theorem lost_edge_scan (rows : Slice assemble.Run) (len : Usize) (mss dropped e : U64)
+    (h : assemble.lost_edge rows len mss dropped = ok e) :
     let b := board⟦rows, len⟧
-    (∃ k, ∃ hk : k < b.length, e.val = b[k].1 ∧ crit mss.val (b.drop k) ∧
-      ¬ crit mss.val (b.drop (k + 1))) ∨ (e.val = 0 ∧ ¬ crit mss.val b) := by
+    (∃ k, ∃ hk : k < b.length, e.val = b[k].1 ∧ crit dropped.val mss.val (b.drop k) ∧
+      ¬ crit dropped.val mss.val (b.drop (k + 1))) ∨ (e.val = 0 ∧ ¬ crit dropped.val mss.val b) := by
   have hd : (board⟦rows, len⟧).drop len.val = [] :=
     List.drop_of_length_le (board_length_le rows len)
   exact lost_edge_loop_spec len.val rows len _ (board_length_le rows len)
-    (board_get rows len) mss 0#u64 0#u64 len e (Nat.le_refl _) (Nat.le_refl _)
-    (fun hc => absurd hc (Nat.lt_irrefl _)) (by rw [hd]; rfl) (Nat.zero_add _)
+    (board_get rows len) mss dropped 0#u64 0#u64 len e (Nat.le_refl _) (Nat.le_refl _)
+    (fun hc => absurd hc (Nat.lt_irrefl _)) (by rw [hd]; rfl) (by rw [hd]; rfl)
     (by
       rw [hd]
       intro hc
       rcases hc with hc | hc <;> simp [bytes] at hc) h
 
 /-- An octet below the native edge has enough SACK evidence above it. -/
-theorem lost_edge_implies_loss (rows : Slice assemble.Run) (len : Usize) (mss e : U64)
-    (h : assemble.lost_edge rows len mss = ok e) (hap : Apart board⟦rows, len⟧)
+theorem lost_edge_implies_loss (rows : Slice assemble.Run) (len : Usize) (mss dropped e : U64)
+    (h : assemble.lost_edge rows len mss dropped = ok e) (hap : Apart board⟦rows, len⟧)
     {s : Nat} (before : s < e.val) : isLost board⟦rows, len⟧ mss.val s = true := by
   let b := board⟦rows, len⟧
   change Apart b at hap
-  rcases lost_edge_scan rows len mss e h with ⟨k, hk, edge, evidence, -⟩ | ⟨edge, -⟩
+  rcases lost_edge_scan rows len mss dropped e h with ⟨k, hk, edge, evidence, -⟩ | ⟨edge, -⟩
   · have above : ∀ r ∈ b.drop k, s < r.1 ∧ r.1 < r.2 := by
       intro r hr
       obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hr
@@ -689,22 +721,33 @@ theorem lost_edge_implies_loss (rows : Slice assemble.Run) (len : Usize) (mss e 
     simp only [List.filter_append, filterSuffix, List.length_append, List.map_append,
       bytesSuffix, List.sum_append_nat, Bool.or_eq_true, decide_eq_true_eq]
     rcases evidence with runs | octets
-    · change 3 ≤ (b.drop k).length at runs
-      exact Or.inl (by omega)
+    · have kept : 3 ≤ ((b.drop k).filter (fun r => dropped.val ≤ r.1)).length := runs
+      have hlen := List.length_filter_le (l := b.drop k) (p := fun r => dropped.val ≤ r.1)
+      exact Or.inl ((kept.trans hlen).trans (Nat.le_add_left _ _))
     · change 2 * mss.val < ((b.drop k).map fun r => r.2 - r.1).sum at octets
       exact Or.inr (by omega)
   · omega
 
-/-- RFC 6675 section 4, `IsLost`: the edge `assemble.lost_edge` answers on
-a table whose board is `Apart` is `isLost` on every octet that is not
-SACKed: such an octet is below the edge exactly when it is lost. -/
+/-- On a non-SACKed octet, the native edge agrees exactly with the loss
+criterion using the filtered run count and the full byte count. -/
+theorem lost_edge_kept (rows : Slice assemble.Run) (len : Usize) (mss dropped e : U64)
+    (h : assemble.lost_edge rows len mss dropped = ok e)
+    (hap : Apart board⟦rows, len⟧) :
+    ∀ s, sacked board⟦rows, len⟧ s = false →
+      (s < e.val ↔ isLostKept board⟦rows, len⟧ dropped.val mss.val s = true) := by
+  intro s hs
+  exact lost_iff hap hs (lost_edge_scan rows len mss dropped e h)
+
+/-- When no ranges have been dropped, the native edge computes RFC 6675
+section 4 `IsLost` on every octet that is not SACKed. -/
 theorem lost_edge_rfc (rows : Slice assemble.Run) (len : Usize) (mss e : U64)
-    (h : assemble.lost_edge rows len mss = ok e)
+    (h : assemble.lost_edge rows len mss 0#u64 = ok e)
     (hap : Apart board⟦rows, len⟧) :
     ∀ s, sacked board⟦rows, len⟧ s = false →
       (s < e.val ↔ isLost board⟦rows, len⟧ mss.val s = true) := by
   intro s hs
-  exact lost_iff hap hs (lost_edge_scan rows len mss e h)
+  simpa only [show (0#u64 : U64).val = 0 from rfl, isLostKept_zero] using
+    lost_edge_kept rows len mss 0#u64 e h hap s hs
 
 private def sackedOctetsAbove (b : Board) (s : Nat) : List Nat :=
   b.flatMap fun r => List.range' (max r.1 (s + 1)) (r.2 - max r.1 (s + 1))
@@ -1225,7 +1268,7 @@ shows, for storage that keeps `PoolProofs.Lawful`. -/
 theorem runs_lost_edge_eq {E : Type} (r : core.convert.AsRef E (Slice assemble.Run))
     (m : core.convert.AsMut E (Slice assemble.Run)) (lw : PoolProofs.Lawful r m)
     (t : assemble.Runs E) (mss : U64) :
-    assemble.Runs.lost_edge r m t mss = assemble.lost_edge (lw.view t.rows) t.len mss := by
+    assemble.Runs.lost_edge r m t mss = assemble.lost_edge (lw.view t.rows) t.len mss t.dropped := by
   unfold assemble.Runs.lost_edge
   simp only [lw.as_ref, bind_ok]
 
@@ -1289,7 +1332,7 @@ theorem witness_within :
   decide
 
 /-- `assemble.lost_edge` on the example: the edge is 12. -/
-theorem witness_lost_edge : assemble.lost_edge exRows 1#usize 2#u64 = ok 12#u64 := by
+theorem witness_lost_edge : assemble.lost_edge exRows 1#usize 2#u64 0#u64 = ok 12#u64 := by
   unfold assemble.lost_edge
   rw [assemble.lost_edge_loop]
   simp [exRows_index,
