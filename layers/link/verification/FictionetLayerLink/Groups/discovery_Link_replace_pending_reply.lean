@@ -32,11 +32,13 @@ public import FictionetLayerLink.Groups.discovery_Link_found_duplicate
 public import FictionetLayerLink.Groups.nd_Nd_resolved
 public import FictionetLayerLink.Groups.nd_dad_on_ns
 public import FictionetLayerLink.Groups.nd_Reply
-public import FictionetLayerLink.Groups.nd_ns_learn
 public import FictionetLayerLink.Groups.nd_group_link
 public import FictionetLayerLink.Groups.discovery_Link_drop_oldest_unresolved_loop
 public import FictionetLayerLink.Groups.Link_has_resolution_credit_loop0
 public import FictionetLayerLink.Groups.Link_owe
+public import FictionetLayerLink.Groups.nd_ns_learn
+public import FictionetLayerLink.Groups.discovery_Link_prune_owed_loop0
+public import FictionetLayerLink.Groups.discovery_Link_ready_owed_offset_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -116,6 +118,47 @@ def discovery.Link.replace_pending_reply
             let i2 := Slice.len s
             ok (self1.owed_len < i2, self1)
 
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::admit_solicited]:
+    Source: 'layers/link/src/discovery.rs' -/
+def discovery.Link.admit_solicited
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
+  (source : Std.U128) (slla : Option (Array Std.U8 6#usize)) :
+  Result ((Option (Bool × (Option nd.Entry))) × (Link M Clause0_Addresses
+    Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
+    Clause0_Owed))
+  := do
+  let s ←
+    memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed
+  let i := Slice.len s
+  let self1 ←
+    if self.owed_len = i
+    then discovery.Link.prune_owed memoryMemoryInst self now
+    else ok self
+  let before ← nd.Nd.entry memoryMemoryInst self1.nd source
+  let after1 ← nd.ns_learn source slla before
+  let s1 ←
+    memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self1.owed
+  let i1 := Slice.len s1
+  if self1.owed_len = i1
+  then
+    let (b, self2) ←
+      discovery.Link.replace_pending_reply memoryMemoryInst self1 source after1
+    if b
+    then ok (some (self1.owed_len = i1, after1), self2)
+    else
+      let (b1, self3) ←
+        discovery.Link.reclaim_unready_owed memoryMemoryInst self2 now
+      if b1
+      then ok (some (self1.owed_len = i1, after1), self3)
+      else ok (none, self3)
+  else ok (some (self1.owed_len = i1, after1), self1)
+
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::solicited]:
     Source: 'layers/link/src/discovery.rs' -/
 def discovery.Link.solicited
@@ -174,123 +217,43 @@ def discovery.Link.solicited
         | nd.OwnState.Duplicate => ok false
       if b1
       then
-        let before ← nd.Nd.entry memoryMemoryInst self.nd envelope.source
-        let after1 ← nd.ns_learn envelope.source slla before
-        let s1 ←
-          memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
-            self.owed
-        let i := Slice.len s1
-        if self.owed_len = i
-        then
-          let (b2, self1) ←
-            discovery.Link.replace_pending_reply memoryMemoryInst self
-              envelope.source after1
-          if b2
-          then
-            let self2 ←
-              discovery.Link.apply6 memoryMemoryInst self1 now envelope.source
-                after1 nd.NO_ACTIONS discovery.Confirmed.No
-            let reply ←
-              nd.na_reply false self2.address envelope.source
-                envelope.destination target own.anycast false true
-            let «to» := Array.repeat 6#usize 0#u8
-            let (self3, to1, target_link) ←
-              if reply.destination = nd.ALL_NODES
-              then
-                do
-                let to2 ← nd.group_link nd.ALL_NODES
-                ok (self2, to2, ndwire.TargetLink.Known)
-              else
-                do
-                let o ←
-                  nd.Nd.resolved memoryMemoryInst self2.nd reply.destination
-                match o with
-                | none =>
-                  let self4 ←
-                    if self.owed_len = i
-                    then ok self2
-                    else
-                      discovery.Link.drop_oldest_unresolved memoryMemoryInst
-                        self2 reply.destination
-                  let self5 ←
-                    discovery.Link.resolve6 memoryMemoryInst self4 now
-                      reply.destination
-                  ok (self5, «to», ndwire.TargetLink.Resolve)
-                | some link => ok (self2, link, ndwire.TargetLink.Known)
-            let b3 := core.option.Option.is_some reply.tlla
-            let option ←
-              if b3
-              then ok ndwire.LinkOption.Target
-              else ok ndwire.LinkOption.Nothing
-            if own.anycast
-            then
-              let (_, self4) ←
-                discovery.Link.owe_nd memoryMemoryInst self3
-                  {
-                    header :=
-                      (fictionet_proto_link.ndp.Header.NeighborAdvertisement
-                        reply.router
-                        reply.solicited
-                        reply.overrides
-                        target),
-                    source := target,
-                    destination := reply.destination,
-                    «to» := to1,
-                    option,
-                    anycast_at := (When.At now),
-                    target_link
-                  }
-              ok self4
-            else
-              let (_, self4) ←
-                discovery.Link.owe_nd memoryMemoryInst self3
-                  {
-                    header :=
-                      (fictionet_proto_link.ndp.Header.NeighborAdvertisement
-                        reply.router
-                        reply.solicited
-                        reply.overrides
-                        target),
-                    source := target,
-                    destination := reply.destination,
-                    «to» := to1,
-                    option,
-                    anycast_at := When.Never,
-                    target_link
-                  }
-              ok self4
-          else ok self1
-        else
-          let self1 ←
-            discovery.Link.apply6 memoryMemoryInst self now envelope.source
+        let (o, self1) ←
+          discovery.Link.admit_solicited memoryMemoryInst self now
+            envelope.source slla
+        match o with
+        | none => ok self1
+        | some p =>
+          let (full, after1) := p
+          let self2 ←
+            discovery.Link.apply6 memoryMemoryInst self1 now envelope.source
               after1 nd.NO_ACTIONS discovery.Confirmed.No
           let reply ←
-            nd.na_reply false self1.address envelope.source
+            nd.na_reply false self2.address envelope.source
               envelope.destination target own.anycast false true
           let «to» := Array.repeat 6#usize 0#u8
-          let (self2, to1, target_link) ←
+          let (self3, to1, target_link) ←
             if reply.destination = nd.ALL_NODES
             then
               do
               let to2 ← nd.group_link nd.ALL_NODES
-              ok (self1, to2, ndwire.TargetLink.Known)
+              ok (self2, to2, ndwire.TargetLink.Known)
             else
               do
-              let o ←
-                nd.Nd.resolved memoryMemoryInst self1.nd reply.destination
-              match o with
+              let o1 ←
+                nd.Nd.resolved memoryMemoryInst self2.nd reply.destination
+              match o1 with
               | none =>
-                let self3 ←
-                  if self.owed_len = i
-                  then ok self1
+                let self4 ←
+                  if full
+                  then ok self2
                   else
                     discovery.Link.drop_oldest_unresolved memoryMemoryInst
-                      self1 reply.destination
-                let self4 ←
-                  discovery.Link.resolve6 memoryMemoryInst self3 now
+                      self2 reply.destination
+                let self5 ←
+                  discovery.Link.resolve6 memoryMemoryInst self4 now
                     reply.destination
-                ok (self4, «to», ndwire.TargetLink.Resolve)
-              | some link => ok (self1, link, ndwire.TargetLink.Known)
+                ok (self5, «to», ndwire.TargetLink.Resolve)
+              | some link => ok (self2, link, ndwire.TargetLink.Known)
           let b2 := core.option.Option.is_some reply.tlla
           let option ←
             if b2
@@ -298,8 +261,8 @@ def discovery.Link.solicited
             else ok ndwire.LinkOption.Nothing
           if own.anycast
           then
-            let (_, self3) ←
-              discovery.Link.owe_nd memoryMemoryInst self2
+            let (_, self4) ←
+              discovery.Link.owe_nd memoryMemoryInst self3
                 {
                   header :=
                     (fictionet_proto_link.ndp.Header.NeighborAdvertisement
@@ -314,10 +277,10 @@ def discovery.Link.solicited
                   anycast_at := (When.At now),
                   target_link
                 }
-            ok self3
+            ok self4
           else
-            let (_, self3) ←
-              discovery.Link.owe_nd memoryMemoryInst self2
+            let (_, self4) ←
+              discovery.Link.owe_nd memoryMemoryInst self3
                 {
                   header :=
                     (fictionet_proto_link.ndp.Header.NeighborAdvertisement
@@ -332,7 +295,7 @@ def discovery.Link.solicited
                   anycast_at := When.Never,
                   target_link
                 }
-            ok self3
+            ok self4
       else ok self
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::discovery]:
