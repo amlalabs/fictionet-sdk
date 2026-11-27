@@ -1065,6 +1065,25 @@ theorem advancing_ack_timestamp_sample_history {B E : Type}
 
 #print axioms advancing_ack_timestamp_sample_history
 
+/-- The native row clock agrees with the timestamp clock configured for its pair. -/
+theorem tx_tsval_config_clock {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (rb : Usize) (key : Std.Array U8 32#usize) (net : Network) (src dst : UInt16)
+    {c : conn.Conn B E} {tv : U32}
+    (offset : c.send_cold.ts_offset.val = tcpTsOffset key net src dst % 4294967296)
+    (read : conn.Conn.tx_tsval iR iM eR eM c = ok tv) :
+    UInt32.ofNat tv.val = (tcpLocalConfigOf rb key).tsValue net src dst c.now.val := by
+  obtain ⟨native, nativeRun, nativeClock⟩ :=
+    TcpLayerTopCloseSpec.tx_tsval_spec iR iM eR eM c
+  rw [read] at nativeRun
+  obtain rfl := Result.ok_injective nativeRun
+  rw [nativeClock, offset]
+  apply UInt32.toNat_inj.mp
+  simp only [LocalConfig.tsValue, tcpLocalConfigOf, Nat.zero_add, id_eq, UInt32.toNat_add,
+    UInt32.toNat_ofNat', Nat.mod_mod]
+  omega
+
 open TcpLayerTopCloseArriveAckSpec in
 /-- Record the native modular timestamp measurement in the processed receive
 decision using the actual decoded option and connection clock. -/
@@ -1097,17 +1116,8 @@ theorem rttm_ok_open_native_timestamp {B E : Type}
     change rxTsVal c arv.segment = _
     unfold rxTsVal rxTsOn
     simp only [enabled, Bool.true_eq, ↓reduceIte, List.head?_map, optionHead, Option.map_some]
-  obtain ⟨native, nativeRun, nativeClock⟩ :=
-    TcpLayerTopCloseSpec.tx_tsval_spec iR iM eR eM c
-  rw [tsval] at nativeRun
-  obtain rfl := Result.ok_injective nativeRun
-  have clock : UInt32.ofNat tv.val = (tcpLocalConfigOf rb key).tsValue net
-      arv.segment.header.dstPort arv.segment.header.srcPort c.now.val := by
-    rw [nativeClock, offset]
-    apply UInt32.toNat_inj.mp
-    simp only [LocalConfig.tsValue, tcpLocalConfigOf, Nat.zero_add, id_eq, UInt32.toNat_add,
-      UInt32.toNat_ofNat', Nat.mod_mod]
-    omega
+  have clock := tx_tsval_config_clock rb key net
+    arv.segment.header.dstPort arv.segment.header.srcPort offset tsval
   have measured : ticks =
       UInt32.ofNat tv.val - UInt32.ofNat echo.val := by
     apply UInt32.toNat_inj.mp
