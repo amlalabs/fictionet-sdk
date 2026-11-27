@@ -1,4 +1,5 @@
 import TcpLayerTopDataGeneralClassify
+import TcpLayerSackEcn
 import TcpLayerTopCloseArriveSyncSpec
 import TcpLayerTopCloseArriveAckSyncSpec
 import TcpLayerTopDataProcText
@@ -57,7 +58,8 @@ private theorem classify_checked_ack (rb : Usize) (key : Std.Array U8 32#usize) 
     (hnc : ∀ x : Rx, x.arrival = arv → crossingSynAck p x = false)
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
-    (hr' : (Flags.ofNat sg.flags.val).rst = false) (hm' : missingStamp c sg = false)
+    (hr' : (Flags.ofNat sg.flags.val).rst = false)
+    (hunsent : user.Conn.syn_ack_unsent iR iM eR eM c = ok false) (hm' : missingStamp c sg = false)
     (hpass : ChecksPass iR iM eR eM c sg) (hpost : PostSyn iR iM eR eM c sg c)
     (hack : (Flags.ofNat sg.flags.val).ack = true)
     (hrs : arv.segment.header.flags.rst = false) (hss : arv.segment.header.flags.syn = false)
@@ -70,7 +72,7 @@ private theorem classify_checked_ack (rb : Usize) (key : Std.Array U8 32#usize) 
   have hfl := hseg.flags
   have has : arv.segment.header.flags.ack = true := by rw [hfl]; exact hack
   obtain ⟨step, c2, hstep, hng, hg⟩ :=
-    aogw_ack iR iM eR eM c sg bytes sack sack_len ce reply c' c h hr' hm' hpass hpost hack
+    aogw_ack iR iM eR eM c sg bytes sack sack_len ce reply c' c h hr' hunsent hm' hpass hpost hack
   have hcycle : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
   have hU : 4294967296 ≤ c.send.una.val := by
     rw [← hcycle]
@@ -166,6 +168,7 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
   have hB2 : c.recv.next.val < 2 ^ 62 := by have := env.next_lim; rw [limit_eq] at this; exact this
   have hns : c.state ≠ .SynReceived := by
     rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> intro hh <;> cases hh
+  have hunsent := TcpLayerArrive.syn_ack_unsent_false iR iM eR eM c (.inl hns)
   have hntw : c.state ≠ .TimeWait := by
     rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> intro hh <;> cases hh
   have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
@@ -186,7 +189,7 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
   have hmiss : rxMissing c arv.segment = false := by
     rw [← missingStamp_eq c hseg hrs]; exact hm'
   obtain ⟨L, W, isAcc, ls, hL, hW, hacc, hls, hpaws_case, hout_case⟩ :=
-    aogw_checks iR iM eR eM c sg bytes sack sack_len ce reply c' h hr' hm'
+    aogw_checks iR iM eR eM c sg bytes sack sack_len ce reply c' h hr' hunsent hm'
   obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
   rw [hW] at hW'
   obtain rfl := TcpLayerArrive.ok_inj hW'
@@ -234,14 +237,13 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
       by_cases hsyn : (Flags.ofNat sg.flags.val).syn = true
       · -- A SYN in the window: RFC 5961 section 4.2's challenge ACK.
         have hss : arv.segment.header.flags.syn = true := by rw [hfl]; exact hsyn
-        obtain ⟨handled, c1, hsy1, hhand⟩ :=
-          aogw_syn_handled iR iM eR eM c sg bytes sack sack_len ce reply c' h hr' hm' hpass hsyn
+        obtain ⟨hrep, hsy1⟩ :=
+          aogw_syn_handled iR iM eR eM c sg bytes sack sack_len ce reply c' h hr' hunsent hm' hpass hsyn
         obtain ⟨c2, hsy2, sent, ch, hc2, _, _, hle, hchallenge⟩ :=
           TcpLayerTopCloseArriveSyncSpec.arrive_open_syn_sync_spec iR iM eR eM c sg hns env.next_lim
         rw [hsy1] at hsy2
-        obtain ⟨rfl, rfl⟩ := ok_pair_inj hsy2
-        obtain ⟨hrep, hcc⟩ := hhand rfl
-        rw [hcc, hc2]
+        obtain rfl := TcpLayerArrive.ok_inj hsy2
+        rw [hc2]
         obtain ⟨hrow, hece, hreply⟩ := challenge_row env.cold env.challenge_le sent ch hle
         let challenge : conn.Conn B E :=
           { c with incarnation.ack_owed := if sent then true else c.ack_owed
@@ -258,15 +260,15 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
           exact ⟨by simp [act, bit, noAck], rfl, challenge, hchallenge, noAck⟩
       · have hsyn' : (Flags.ofNat sg.flags.val).syn = false := Bool.eq_false_iff.mpr hsyn
         have hss : arv.segment.header.flags.syn = false := by rw [hfl]; exact hsyn'
-        have hpost : PostSyn iR iM eR eM c sg c := Or.inl ⟨hsyn', rfl⟩
+        have hpost : PostSyn iR iM eR eM c sg c := ⟨hsyn', rfl⟩
         by_cases hack : (Flags.ofNat sg.flags.val).ack = true
         · exact classify_checked_ack rb key net lwB lwE env t bts arv hseg ht hrecv hdisc hnc
-            h hr' hm' hpass hpost hack hrs hss hv1 hv2 hpass_spec
+            h hr' hunsent hm' hpass hpost hack hrs hss hv1 hv2 hpass_spec
         · -- No <ACK>: the native check returns before processing ECN.
           have hack' : (Flags.ofNat sg.flags.val).ack = false := Bool.eq_false_iff.mpr hack
           have has : arv.segment.header.flags.ack = false := by rw [hfl]; exact hack'
           obtain ⟨hrep, hcc⟩ :=
-            aogw_no_ack iR iM eR eM c sg bytes sack sack_len ce reply c' c h hr' hm' hpass hpost hack'
+            aogw_no_ack iR iM eR eM c sg bytes sack sack_len ce reply c' c h hr' hunsent hm' hpass hpost hack'
           subst c'
           refine Outcome.nonProc .dropSilent false false hrep (Or.inl rfl) ?_
             (NonProcRow.owing env.cold env.challenge_le c.ack_owed c.owes id id) (by simp)
@@ -284,7 +286,7 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
           · rfl
           · exact absurd (Or.inr hh) hgo
       obtain ⟨hrep, crossed, hcrossed, htwa⟩ := hout_case hp' hgo'.1 hgo'.2
-      simp only [TcpLayerArrive.crossing_timestamp_inactive iR iM eR eM
+      simp only [TcpLayerArrive.crossing_arrived_inactive iR iM eR eM
         { c with owes := true, incarnation.ack_owed := true } sg (Or.inl hns), ite_self] at hcrossed
       obtain rfl := (TcpLayerArrive.ok_inj hcrossed).symm
       obtain ⟨-, htw2⟩ := TcpLayerArrive.time_wait_again_eq iR iM eR eM
@@ -323,6 +325,7 @@ theorem classify_general_with (rb : Usize) (key : Std.Array U8 32#usize) (net : 
   have hB2 : c.recv.next.val < 2 ^ 62 := by have := env.next_lim; rw [limit_eq] at this; exact this
   have hns : c.state ≠ .SynReceived := by
     rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> intro hh <;> cases hh
+  have hunsent := TcpLayerArrive.syn_ack_unsent_false iR iM eR eM c (.inl hns)
   have hntw : c.state ≠ .TimeWait := by
     rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> intro hh <;> cases hh
   have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
@@ -401,7 +404,7 @@ theorem classify_general_with (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     have hrs : arv.segment.header.flags.rst = false := by rw [hfl]; exact hr'
     by_cases hm : missingStamp c sg = true
     · -- RFC 7323 section 3.2: no TSopt.
-      obtain ⟨hrep, hcc⟩ := aogw_missing iR iM eR eM c sg bytes sack sack_len ce reply c' h hr' hm
+      obtain ⟨hrep, hcc⟩ := aogw_missing iR iM eR eM c sg bytes sack sack_len ce reply c' h hr' hunsent hm
       rw [hcc]
       have hmiss : rxMissing c arv.segment = true := by rw [← missingStamp_eq c hseg hrs]; exact hm
       have hv : rxVerd c arv.segment = .dropMissingTs := by simp [rxVerd, hmiss]
@@ -477,8 +480,11 @@ theorem arrive_open_options_advancing_ack_with_backed_fin
       afterAck.state = .Established ∧ afterAck.send.una = ack ∧ afterAck.recv = c.recv ∧
       (marked = true → ce = true) ∧ (ce = true → c.agreed.ecn = .On → marked = true) := by
   have notWaiting : c.state ≠ .TimeWait := by rw [established]; intro h; cases h
+  have notSynReceived : c.state ≠ .SynReceived := by
+    rw [established]
+    exact conn.State.noConfusion
   rw [TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec _ _ _ _ c decoded sg bytes ends ce now
-    notWaiting] at run
+    notWaiting (.inl notSynReceived)] at run
   have selected : ∃ sacks sackLen marked,
       arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sacks sackLen marked = ok (reply, final) ∧
       (marked = true → ce = true) ∧ (ce = true → c.agreed.ecn = .On → marked = true) := by
@@ -535,9 +541,11 @@ theorem ack_stage_text_retransmit_with_frame
       textInput.recv_buffer = afterAck.recv_buffer ∧ textInput.early = afterAck.early ∧
       textInput.recv_cold.early_fin = afterAck.recv_cold.early_fin ∧
       (ColdMaskSound afterAck → ColdMaskSound textInput) := by
+  have hunsent := TcpLayerSackEcn.syn_ack_unsent_false_of_ack_go
+    iR iM eR eM c afterAck sg sack sack_len advanced
   obtain ⟨step, row, actual, _, continued⟩ :=
     aogw_ack_with_text iR iM eR eM c sg bytes sack sack_len ce reply final c
-      run notReset notMissing passed (Or.inl ⟨notSyn, rfl⟩) hasAck
+      run notReset hunsent notMissing passed ⟨notSyn, rfl⟩ hasAck
   rw [advanced] at actual
   obtain ⟨rfl, rfl⟩ := ok_pair_inj actual
   obtain ⟨textInput, textOutput, textRun, timer, clock, rtt, entered, finalState, _, _⟩ := (continued rfl).2.2
