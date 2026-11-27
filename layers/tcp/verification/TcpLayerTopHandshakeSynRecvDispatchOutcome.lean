@@ -17,7 +17,7 @@ as `Outcome`, meets `ArriveObl`, each outcome by its arm:
 * `reset` (an <RST> at RCV.NXT, active open): `synRecv_arm_reset`;
 * `toListenPassive` (an <RST> or a SYN, passive open): `arm_toListen_passive`;
 * `toListenRestore` (an <RST> or a SYN, reopened from TIME-WAIT):
-  `arm_toListen_restore`, with the TIME-WAIT log's path MTU events (`hpath`);
+  `arm_toListen_restore`, using the saved TIME-WAIT incarnation;
 * `replyRst` (an <ACK> at or below SND.UNA): `arrive_replyRst_synRecv_arm`,
   the ring's room from `room_of_replyRst`;
 * `process`: the premise `SynRecvProcArm`.
@@ -68,6 +68,9 @@ theorem synRecv_of_outcome {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hsyns : syns_of dg = ok syns)
     (hce : ce_of net dg = ok ce)
+    (hce_eq : segIn.facts.ce = ce)
+    (hunicast : (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+      (netSwap (netOf net)).localGroup) = false)
     (hseg_hdr : seg.header.ack = UInt32.ofNat decoded.fields.acknowledgment.val)
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
     (hret : segIn.facts.returnRoute = none)
@@ -100,9 +103,11 @@ theorem synRecv_of_outcome {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       (arrOf srcA dstA segIn seg).arrival sg sack sack_len reply)
     -- Not yet available (see `SynRecvProcArm`, and the restore arm).
     (hproc : SynRecvProcArm)
-    (hpath : row.reopen.from_tw = true → ∀ pre prev, cs (slotRecordId at_ row) = pre ++ [prev, inc] →
-      ∀ e ∈ prev.proto.dropLast, ∀ t n,
-        (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) → TcpProtoSpec.fixedHeaderLen + 12 ≤ n) :
+    (hchallenge : row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
+      row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
+      row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
+        (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log) row.incarnation.challenge.window_ms.val)
+    (hnoProbe : ∀ saved, row.reopen.saved = some saved → saved.keep_alive_owed = .No) :
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hnetI : network inc.pair = some (netSwap (netOf net)) := by
@@ -125,30 +130,36 @@ theorem synRecv_of_outcome {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     | false => exact hrw hfull
     | true => exact absurd ⟨hfull, rfl⟩ hnot
   cases hO with
-  | nonProc act ceHon hnone hact hrecv hrow hece hreply =>
+  | nonProc act ceHon throttled hnone hact hrecv hrow hece hreply hwithheld =>
     subst hnone
+    have checkedThrottle := TcpLayerTopHandshakeSynRecvArmOtherRx.challengeArrivalOk_openRx
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      { row with now := eff } segIn.bytes (arrOf srcA dstA segIn seg).arrival act ceHon rs.queued throttled
+      (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
+      hchallenge.1 hchallenge.2.1 hchallenge.2.2 (fun hs => (hwithheld hs).2.2)
     exact TcpLayerTopHandshakeSynRecvArmOtherNonProc.synRecv_arm_nonProc F hRel hR hRows hNB hDue
       hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hnc hopen
-      act ceHon hact hrecv hrow hece hreply
+      act ceHon throttled hact checkedThrottle hrecv hrow hece hreply
   | reset hnone hrecv _ _ _ _ hrow =>
     subst hnone
-    obtain ⟨_, hcold, m, rs', hc', hm0, _, hrs_far, _⟩ := hrow
+    obtain ⟨_, hcold, m, rs', hc', hm0, _, _⟩ := hrow
     subst hc'
     exact TcpLayerTopHandshakeSynRecvArmOtherReset.synRecv_arm_reset F hRel hR hRows hNB hDue
       hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen hrecv
-      hcold hm0 hrs_far
+      hcold hm0
   | toListenPassive hnone hrecv hpassive hnotw hrow =>
     subst hnone
     exact TcpLayerTopHandshakeSynRecvArmListen.arm_toListen_passive F hRel hR hRows hNB hDue hslot hsr
       hpassive hnotw hcs_nm hm hbelow_eq hloc_eq hretRoute htake_arr hwr hopen
       (x := openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
-        .toListen false rs.queued none) rfl rfl rfl rfl (hrecvAll hrecv) (by exact hrow)
+        .toListen false rs.queued none) rfl rfl rfl rfl (by simp [ChallengeArrivalOk, openRx]) (hrecvAll hrecv) (by exact hrow)
   | toListenRestore hnone hrecv hreopen hrow =>
     subst hnone
     exact TcpLayerTopHandshakeSynRecvArmListenRestore.arm_toListen_restore F hRel hR hRows hNB hDue
       hslot hsr hreopen hcs_nm hm hbelow_eq hloc_eq hretRoute htake_arr hwr hopen
       (x := openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
-        .toListen false rs.queued none) rfl rfl rfl rfl (hrecvAll hrecv) hrow (hpath hreopen)
+        .toListen false rs.queued none) rfl rfl rfl rfl (by simp [ChallengeArrivalOk, openRx]) (hrecvAll hrecv) hrow hnoProbe
   | replyRst hreply hrecv _ hrow hack hrst0 hrange =>
     subst hreply
     subst hrow
@@ -165,10 +176,10 @@ theorem synRecv_of_outcome {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     have hroom : s.owed_len.val < ((owedLaw laws).view s.owed).length := by
       rw [F.owed_len, F.owed] at hroom2; exact hroom2
     exact TcpLayerTopHandshakeSynRecvArmRst.arrive_replyRst_synRecv_arm hRel F hsr hslot haddr hnet_of
-      hbytes hsyns hce hbelow_eq hloc_eq hretRoute hseg_hdr hroom hR hRows hNB hDue hcs_nm hm hnetI env
+      hbytes hsyns hce hunicast hbelow_eq hloc_eq hretRoute hseg_hdr hroom hR hRows hNB hDue hcs_nm hm hnetI env
       hnc (by exact hopen) hrecv hack
   | process hverd hflags hact hstep =>
-    exact hproc F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr
+    exact hproc F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq hnet_pair htake_arr
       wr hrw hnot env hnc hopen hverd hflags hact (by exact hstep)
 
 end TcpLayerTopHandshakeSynRecvDispatchOutcome
