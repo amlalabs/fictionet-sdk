@@ -1,6 +1,6 @@
 import TcpLayerTopHandshakeArriveIcmp
-import TcpLayerTopHandshakeSynRecvEndNextListen
 import TcpLayerTopHandshakeSynRecvSettle
+import TcpLayerTopTimersTickReturnListenLog
 
 /-! # Phase 1 (`Handshake`): ICMP `SynSent` Hard-Abort (`arrive_icmp_abort_syn_sent`) & Top `arrive_icmp_impl`
 
@@ -102,6 +102,56 @@ theorem settle_hard_icmp_listener_spec {M B E W O : Type}
     refine Or.inl ⟨conflict, back, closed, hmut, hsettle, ?_, ?_, ?_⟩ <;> rw [shape] <;> rfl
   · exact Or.inr ⟨conflict, TcpLayerTopHandshakeSynRecvSettle.settle_listen_keep_spec
       laws s slot listener hslot conflict⟩
+
+/-- The passive close leaves the LISTEN history intact. A binding conflict
+selects the fresh closed continuation without carrying the old listener history. -/
+theorem follows_passive_hard_icmp {M : Type}
+    (before : Option (Conn M)) (c d : Inc M) (t : Nat) (ie : IcmpError M)
+    (phaseReady : phase c.agreed c.proto ≠ .start)
+    (next : (d.start = .listen ∧ d.carried = listenCarried c.agreed c.log) ∨
+      (d.start = .fresh ∧ d.carried = [])) :
+    let tail : List (Entry M) := [.icmp t ie, .wire (.closed t (.hardIcmp true))]
+    Follows before (TcpLayerTopTimersTickReads.extendMany c (tail.map Ev.entry)).toConn d.toConn := by
+  intro tail
+  let closed := TcpLayerTopTimersTickReads.extendMany c (tail.map Ev.entry)
+  have hlog : closed.log = c.log ++ tail.map Ev.entry :=
+    TcpLayerTopTimersTickReads.extendMany_log c _
+  have hproto : closed.proto = c.proto ++ [.closed t (.hardIcmp true)] := by
+    show proj (entries closed.log) = _
+    rw [hlog, TcpLayerTopDataRfc.entries_append,
+      TcpLayerTopTimersTickCloseInc.entries_map_entry, TcpLayerTopDataRfc.proj_append]
+    rfl
+  have carried : listenCarried c.agreed closed.log = listenCarried c.agreed c.log := by
+    rw [hlog]
+    apply TcpLayerTopTimersTickReturnListenLog.listenCarried_append_entries _ _ _ phaseReady
+    · intro e he t' call bad
+      simp only [tail, List.mem_cons, List.not_mem_nil, or_false] at he
+      rcases he with rfl | rfl <;> cases bad
+    · intro e he ev hev
+      simp only [tail, List.mem_cons, List.not_mem_nil, or_false] at he
+      rcases he with rfl | rfl <;> simp [Entry.event?] at hev
+      subst ev
+      exact ⟨(fun _ h => by cases h), (fun _ h => by cases h)⟩
+  have terminal : nextStart closed.toConn before = .listen := by
+    unfold nextStart
+    have toProto : closed.toConn.proto = closed.proto := rfl
+    rw [toProto, hproto, List.getLast?_concat]
+    rfl
+  refine ⟨?_, ?_, ?_⟩
+  · show ended closed.proto = true
+    rw [hproto]
+    exact TcpLayerTopHandshakeReclaim.ended_snoc_closed _ _ _
+  · change d.start = nextStart closed.toConn before ∨
+      (nextStart closed.toConn before = .listen ∧ d.start = .fresh)
+    rw [terminal]
+    rcases next with ⟨hd, _⟩ | ⟨hd, _⟩
+    · exact Or.inl hd
+    · exact Or.inr ⟨rfl, hd⟩
+  · rcases next with ⟨hd, hcarried⟩ | ⟨hd, hcarried⟩
+    · change d.toConn.carried = _ at hcarried
+      simp only [Inc.toConn, hd]
+      exact hcarried.trans carried.symm
+    · simpa only [Inc.toConn, hd] using hcarried
 
 /-! ## Exact struct spec of `user.Conn.abort` in `SynSent` -/
 
