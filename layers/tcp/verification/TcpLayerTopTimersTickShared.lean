@@ -1051,59 +1051,40 @@ theorem listening_resumed_nil {Secret : Type} {cfgOf : Secret → LocalConfig} {
 (`c_new.own = []`, `c_new.pair = c.pair`, `ended c_new.proto = false`): `c_new` returns to
 LISTEN (`hunblocked`: no other record listens on an overlapping bound of what the record
 awaits) or restores TIME-WAIT (`.resumed`); it does not close (`hnew_fresh`). -/
-theorem hostReads_snoc_reincarnate {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+theorem hostReads_snoc_reincarnate_close {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
     (hR : HostReads cfgOf secret tolPpm cfg L cs)
     {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Msg)} {c c_new : Inc Msg} (hcs : cs nm = pre ++ [c])
-    {t : Nat}
+    {t : Nat} (cause : CloseCause)
     (ht : ∀ ev ∈ L, ∀ ta, ev.time = some ta → ta ≤ t)
     (hpair_new : c_new.pair = c.pair)
     (hown_new : c_new.own = [])
     (hnot_end_new : ended c_new.proto = false)
     (hfol : Follows (pre.getLast?.map Inc.toConn)
-      (extendLast c (.entry (.wire (.closed t .toListenTimeout)))).toConn c_new.toConn)
-    (hnew_fresh : c_new.start ≠ .fresh)
-    (hunblocked : c_new.start = .listen →
-      ∀ aw, awaitsAt nm L = some aw → ¬ otherListenerAt cs L nm aw)
-    (htcb : ∀ p, p ∈ (stateOf (pre ++ [extendLast c (.entry (.wire (.closed t .toListenTimeout))), c_new])
+      (extendLast c (.entry (.wire (.closed t cause)))).toConn c_new.toConn)
+    (hchoice : nextStart (extendLast c (.entry (.wire (.closed t cause)))).toConn = .listen →
+      let blocked := ∃ aw, awaitsAt nm L = some aw ∧ otherListenerAt cs L nm aw
+      (c_new.start = .fresh ↔ blocked) ∧ (c_new.start = .listen ↔ ¬ blocked))
+    (hnew_listen : ∀ w ∈ (stateOf
+      (pre ++ [extendLast c (.entry (.wire (.closed t cause))), c_new])
+      (total pre + c.own.length + 1) (awaitsAt nm L)).listening,
+      awaitsAt nm L = some w ∧ ¬ otherListenerAt cs L nm w)
+    (hcloseEvent : EvOk
+      (csReincarnate cs nm pre c (.entry (.wire (.closed t cause))) c_new) L
+      (.conn nm ⟨some c.pair, none, .entry (.wire (.closed t cause))⟩))
+    (htcb : ∀ p, p ∈ (stateOf (pre ++ [extendLast c (.entry (.wire (.closed t cause))), c_new])
         (total pre + c.own.length + 1) (awaitsAt nm L)).tcbs →
       p ∈ (stateOf (pre ++ [c]) (total pre + c.own.length) (awaitsAt nm L)).tcbs)
-    (hok' : (extendLast c (.entry (.wire (.closed t .toListenTimeout)))).Ok cfgOf secret tolPpm cfg)
+    (hok' : (extendLast c (.entry (.wire (.closed t cause)))).Ok cfgOf secret tolPpm cfg)
     (hok_new : c_new.Ok cfgOf secret tolPpm cfg)
     (hre' : IncReopens cfgOf secret tolPpm
-      (pre ++ [extendLast c (.entry (.wire (.closed t .toListenTimeout))), c_new])) :
+      (pre ++ [extendLast c (.entry (.wire (.closed t cause))), c_new])) :
     HostReads cfgOf secret tolPpm cfg
-      (L ++ [HostEv.conn nm ⟨some c.pair, none, .entry (.wire (.closed t .toListenTimeout))⟩])
-      (csReincarnate cs nm pre c (.entry (.wire (.closed t .toListenTimeout))) c_new) := by
-  -- `c_new` returns to LISTEN, or restores TIME-WAIT after a reopened log
-  have hstart_new : c_new.start = .listen ∨ (c.start = .reopened ∧ ∃ r, c_new.start = .resumed r) := by
-    have h21 := hfol.2.1
-    by_cases h0 : c.start = .reopened
-    · rw [nextStart_toListenTimeout_reopened h0] at h21
-      rcases h21 with h | ⟨h, -⟩
-      · exact Or.inr ⟨h0, _, h⟩
-      · cases h
-    · rw [nextStart_toListenTimeout_listen h0] at h21
-      rcases h21 with h | ⟨-, h⟩
-      · exact Or.inl h
-      · exact absurd h hnew_fresh
-  -- what the record listens on after the step: nothing another record listens on
-  have hnew_listen : ∀ w ∈ (stateOf
-      (pre ++ [extendLast c (.entry (.wire (.closed t .toListenTimeout))), c_new])
-      (total pre + c.own.length + 1) (awaitsAt nm L)).listening,
-      awaitsAt nm L = some w ∧ ¬ otherListenerAt cs L nm w := by
-    intro w hw
-    have haw := stateOf_listening_eq hw
-    refine ⟨haw, ?_⟩
-    rcases hstart_new with hl | ⟨-, r, hr⟩
-    · exact hunblocked hl w haw
-    · have hR' := hR.1 nm hnm
-      rw [hcs] at hR'
-      rw [listening_resumed_nil hR'.2.1 hR'.2.2.2.1 hR'.2.2.2.2.2.2.2.2 hfol hr] at hw
-      cases hw
-  let x : Tagged Msg := ⟨some c.pair, none, .entry (.wire (.closed t .toListenTimeout))⟩
+      (L ++ [HostEv.conn nm ⟨some c.pair, none, .entry (.wire (.closed t cause))⟩])
+      (csReincarnate cs nm pre c (.entry (.wire (.closed t cause))) c_new) := by
+  let x : Tagged Msg := ⟨some c.pair, none, .entry (.wire (.closed t cause))⟩
   set c' := extendLast c x.ev with hc'
   set cs' := csReincarnate cs nm pre c x.ev c_new with hcs'
   obtain ⟨hrec, hrules⟩ := hR
@@ -1242,7 +1223,9 @@ theorem hostReads_snoc_reincarnate {Secret : Type} {cfgOf : Secret → LocalConf
       · rw [hgetL i hi] at he
         rw [htakeL i (by omega), evOk_congr (hrecAt i) (htsAt i) (hcurr i) e]
         exact hev i e he
-      · obtain ⟨rfl, rfl⟩ := hgetNew i e he hi; trivial
+      · obtain ⟨rfl, rfl⟩ := hgetNew i e he hi
+        rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length]
+        exact hcloseEvent
     · intro i n y he hop j hj y'
       by_cases hi : i < L.length
       · rw [hgetL i hi] at he; rw [hgetL j (by omega)]; exact hopen.1 i n y he hop j hj y'
@@ -1424,17 +1407,13 @@ theorem hostReads_snoc_reincarnate {Secret : Type} {cfgOf : Secret → LocalConf
             rw [List.getElem?_append_right (le_refl _), Nat.sub_self] at hget
             simp only [List.getElem?_cons_zero, Option.some.injEq] at hget
             subst hget
-            have hns' : nextStart
-                (extendLast c (.entry (.wire (.closed t .toListenTimeout)))).toConn = .listen := hns
-            have hnreop : c.start ≠ .reopened := by
-              intro h0; rw [nextStart_toListenTimeout_reopened h0] at hns'; cases hns'
-            have hlisten : c_new.start = .listen := by
-              rcases hstart_new with h | ⟨h, -⟩
-              · exact h
-              · exact absurd h hnreop
-            have hnb : ¬ ∃ aw, awaitsAt n L = some aw ∧ otherListenerAt cs' L n aw := by
-              rintro ⟨aw, haw, n', hn', hne', aw', hmem', hov⟩
-              exact hunblocked hlisten aw haw ⟨n', hn', hne', aw', by rwa [← hrecL n'], hov⟩
+            have blocked :
+                (∃ aw, awaitsAt n L = some aw ∧ otherListenerAt cs' L n aw) ↔
+                (∃ aw, awaitsAt n L = some aw ∧ otherListenerAt cs L n aw) := by
+              constructor <;> rintro ⟨aw, haw, n', hn', hne', aw', hmem', hov⟩
+              · exact ⟨aw, haw, n', hn', hne', aw', by rwa [← hrecL n'], hov⟩
+              · exact ⟨aw, haw, n', hn', hne', aw', by rwa [hrecL n'], hov⟩
+            have choice := hchoice hns
             have htk2 : (pre ++ [c', c_new]).take (pre.length + 1) = pre ++ [c'] := by
               rw [show pre ++ [c', c_new] = (pre ++ [c']) ++ [c_new] by simp,
                 List.take_append_of_le_length (by simp), List.take_of_length_le (by simp)]
@@ -1446,8 +1425,7 @@ theorem hostReads_snoc_reincarnate {Secret : Type} {cfgOf : Secret → LocalConf
             have hget2 : (pre ++ [c', c_new])[pre.length + 1]? = some c_new := by simp
             dsimp only
             rw [htk2, hk, hget2, hostPrefixAt_snoc_self]
-            exact ⟨⟨fun h => (by rw [hlisten] at h; cases h), fun h => absurd h hnb⟩,
-              ⟨fun _ => hnb, fun _ => hlisten⟩⟩
+            exact ⟨choice.1.trans blocked.symm, choice.2.trans (not_congr blocked.symm)⟩
           · have hidx1 : idx = pre.length + 1 := by omega
             subst hidx1
             rw [List.getElem?_append_right (by omega)] at hget
@@ -1477,6 +1455,75 @@ theorem hostReads_snoc_reincarnate {Secret : Type} {cfgOf : Secret → LocalConf
       simp only [List.mem_singleton] at hb; subst hb
       have htb' : tb = t := by simp [HostEv.time, x, Ev.time, Entry.time] at htb; exact htb.symm
       subst htb'; exact ht a ha ta hta
+
+theorem hostReads_snoc_reincarnate {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {tolPpm : Nat} {cfg : EndpointConfig}
+    {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
+    (hR : HostReads cfgOf secret tolPpm cfg L cs)
+    {nm : Nat} (hnm : nm ∈ names L)
+    {pre : List (Inc Msg)} {c c_new : Inc Msg} (hcs : cs nm = pre ++ [c])
+    {t : Nat}
+    (ht : ∀ ev ∈ L, ∀ ta, ev.time = some ta → ta ≤ t)
+    (hpair_new : c_new.pair = c.pair)
+    (hown_new : c_new.own = [])
+    (hnot_end_new : ended c_new.proto = false)
+    (hfol : Follows (pre.getLast?.map Inc.toConn)
+      (extendLast c (.entry (.wire (.closed t .toListenTimeout)))).toConn c_new.toConn)
+    (hnew_fresh : c_new.start ≠ .fresh)
+    (hunblocked : c_new.start = .listen →
+      ∀ aw, awaitsAt nm L = some aw → ¬ otherListenerAt cs L nm aw)
+    (htcb : ∀ p, p ∈ (stateOf (pre ++ [extendLast c (.entry (.wire (.closed t .toListenTimeout))), c_new])
+        (total pre + c.own.length + 1) (awaitsAt nm L)).tcbs →
+      p ∈ (stateOf (pre ++ [c]) (total pre + c.own.length) (awaitsAt nm L)).tcbs)
+    (hok' : (extendLast c (.entry (.wire (.closed t .toListenTimeout)))).Ok cfgOf secret tolPpm cfg)
+    (hok_new : c_new.Ok cfgOf secret tolPpm cfg)
+    (hre' : IncReopens cfgOf secret tolPpm
+      (pre ++ [extendLast c (.entry (.wire (.closed t .toListenTimeout))), c_new])) :
+    HostReads cfgOf secret tolPpm cfg
+      (L ++ [HostEv.conn nm ⟨some c.pair, none, .entry (.wire (.closed t .toListenTimeout))⟩])
+      (csReincarnate cs nm pre c (.entry (.wire (.closed t .toListenTimeout))) c_new) := by
+  -- `c_new` returns to LISTEN, or restores TIME-WAIT after a reopened log
+  have hstart_new : c_new.start = .listen ∨ (c.start = .reopened ∧ ∃ r, c_new.start = .resumed r) := by
+    have h21 := hfol.2.1
+    by_cases h0 : c.start = .reopened
+    · rw [nextStart_toListenTimeout_reopened h0] at h21
+      rcases h21 with h | ⟨h, -⟩
+      · exact Or.inr ⟨h0, _, h⟩
+      · cases h
+    · rw [nextStart_toListenTimeout_listen h0] at h21
+      rcases h21 with h | ⟨-, h⟩
+      · exact Or.inl h
+      · exact absurd h hnew_fresh
+  -- what the record listens on after the step: nothing another record listens on
+  have hnew_listen : ∀ w ∈ (stateOf
+      (pre ++ [extendLast c (.entry (.wire (.closed t .toListenTimeout))), c_new])
+      (total pre + c.own.length + 1) (awaitsAt nm L)).listening,
+      awaitsAt nm L = some w ∧ ¬ otherListenerAt cs L nm w := by
+    intro w hw
+    have haw := stateOf_listening_eq hw
+    refine ⟨haw, ?_⟩
+    rcases hstart_new with hl | ⟨-, r, hr⟩
+    · exact hunblocked hl w haw
+    · have hR' := hR.1 nm hnm
+      rw [hcs] at hR'
+      rw [listening_resumed_nil hR'.2.1 hR'.2.2.2.1 hR'.2.2.2.2.2.2.2.2 hfol hr] at hw
+      cases hw
+  refine hostReads_snoc_reincarnate_close hR hnm hcs .toListenTimeout ht hpair_new hown_new
+    hnot_end_new hfol ?_ hnew_listen trivial htcb hok' hok_new hre'
+  intro hns
+  have hnreop : c.start ≠ .reopened := by
+    intro h0
+    rw [nextStart_toListenTimeout_reopened h0] at hns
+    cases hns
+  have hlisten : c_new.start = .listen := by
+    rcases hstart_new with h | ⟨h, -⟩
+    · exact h
+    · exact absurd h hnreop
+  have hnb : ¬ ∃ aw, awaitsAt nm L = some aw ∧ otherListenerAt cs L nm aw := by
+    rintro ⟨aw, haw, hother⟩
+    exact hunblocked hlisten aw haw hother
+  exact ⟨⟨fun h => (by rw [hlisten] at h; cases h), fun h => absurd h hnb⟩,
+    ⟨fun _ => hnb, fun _ => hlisten⟩⟩
 
 #print axioms onTime_of_recoverable_post
 #print axioms upsertReport_close_eq
