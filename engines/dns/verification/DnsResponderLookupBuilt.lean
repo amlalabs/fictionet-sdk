@@ -1979,6 +1979,7 @@ theorem node_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
     (h : responder.resolve.Server.node MI s rp z at_ len = ok (r, s', rp')) :
     StepOk MI config held s' rp' r := by
   unfold responder.resolve.Server.node at h
+  obtain ⟨bb, -, h⟩ := bind_eq_ok h
   split at h
   · obtain ⟨st, hst, h⟩ := bind_eq_ok h
     obtain ⟨o, ho, h⟩ := bind_eq_ok h
@@ -2025,12 +2026,12 @@ theorem nameIn_owner {MI : responder.Memory M Z R B O S X} {s : responder.Server
     exact ⟨hv, hl, hat⟩⟩
 
 theorem wildcard_loop_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} (z at_ len star : Usize) (qtype : U16) :
+    {config : responder.Config} {held : List Dns.RR} (z at_ len star : Usize) (qtype : U16) (cname : Bool) :
     ∀ n (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (next : Option (Usize × Usize))
       (added : I32) (i : Usize) r s' rp',
       s.records_len.val - i.val ≤ n → Inv MI config held .Answer s rp → z.val < s.zones_len.val →
       NameIn MI s rp at_ len → (∀ a l, next = some (a, l) → NameIn MI s rp a l) →
-      responder.resolve.Server.wildcard_loop MI s rp z at_ len star qtype next added i = ok (r, s', rp') →
+      responder.resolve.Server.wildcard_loop MI s rp z at_ len star qtype cname next added i = ok (r, s', rp') →
       StepOk MI config held s' rp' r := by
   intro n
   induction n with
@@ -2354,7 +2355,9 @@ theorem closest_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
       have hz2 : z.val < s2.zones_len.val := by
         obtain ⟨t, t2, rfl, -, -⟩ := (hm1.trans (moves_mono hm2 hm1.staged)).keeps; exact hz
       split at h
-      · exact wildcard_loop_inv MI hlaw z at_ len rp.staged rp2.qtype _ s2 rp2 none 0#i32 0#usize r s' rp'
+      · unfold responder.resolve.Server.wildcard at h
+        obtain ⟨bb, -, h⟩ := bind_eq_ok h
+        exact wildcard_loop_inv MI hlaw z at_ len rp.staged rp2.qtype _ _ s2 rp2 none 0#i32 0#usize r s' rp'
           le_rfl I2 hz2 hn2 (fun _ _ h => by cases h) h
       · have hm12 := hm1.trans (moves_mono hm2 hm1.staged)
         obtain ⟨t1, hs1, hc1⟩ := hsh1

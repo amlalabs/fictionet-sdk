@@ -432,7 +432,8 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
            row'.send_cold.prev_loss_start.val < row'.send_cold.prev_loss_end.val ∧
            row'.send.una.val < row'.send_cold.prev_loss_end.val ∧
            row'.send_cold.prev_loss_end.val - row'.send_cold.prev_loss_start.val < 2147483648 ∧
-           row'.send_cold.prev_loss_start.val - row'.send.una.val < 2147483648) ∧
+           row'.send_cold.prev_loss_start.val - row'.send.una.val < 2147483648 ∧
+           row'.send_cold.prev_loss_end.val - row'.send.una.val < 2147483648) ∧
       (∀ i s n, i < tr'.length → tr'[i]? = some (.sent s n) →
           streamSend last'.agreed (proj (tr'.take i)) s.seg = true →
           ∀ y : Nat, row'.send.una.val ≤ y → y < row'.send.max.val →

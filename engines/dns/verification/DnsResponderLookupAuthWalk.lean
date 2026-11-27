@@ -131,7 +131,7 @@ theorem not_terminal (hW : WalkInv MI config held Zs q qn V A m first s rp at_ l
         rw [hq, List.mem_singleton] at hqn'
         subst hqn'
         omega
-      rcases hW.settled v hv zd hin with ⟨-, -, ⟨c, hc, hcc, hcn, hc5⟩, hall⟩ | ⟨hne, -⟩
+      rcases hW.settled v hv zd hin with ⟨-, -, ⟨c, hc, hcc, hcn, hc5⟩, -, hall⟩ | ⟨hne, -⟩
       · obtain ⟨x, hx, ⟨hxn, hxc, hxt, -, -⟩, -⟩ := hall c hc hcc hcn hc5
         exact hnoC ⟨x, hx, hxc.trans (hcc.trans hzc), by rw [hxt]; exact hc5,
           eqv_trans hxn (eqv_trans hcn hvr)⟩
@@ -429,7 +429,7 @@ theorem auth_absent (hlaw : DnsResponderArena.MemoryLawful MI)
   intro L hb hne
   rcases hsoa with ⟨k, hk0, hkl, hocc, hmin, hw, hnx⟩ | ⟨-, hnx⟩
   · by_cases hwo : DnsResponderLookupAbsent.Occupied MI s z (Dns.wildcardLabel :: m.drop k)
-    · by_cases hrows : ∃ j y, DnsResponderLookupNegative.AtSrc MI s z rp.qtype (Dns.wildcardLabel :: m.drop k) j y
+    · by_cases hrows : ∃ j y, DnsResponderLookupNegative.AtSrc MI s z rp.qtype true (Dns.wildcardLabel :: m.drop k) j y
       · exfalso
         obtain ⟨j, y, hat⟩ := hrows
         have hout := DnsResponderLookupAbsent.absent_spec MI hlaw (hW.head MI) hW.rcode z hzlen at_ len m hW.named
@@ -458,7 +458,9 @@ theorem auth_absent (hlaw : DnsResponderArena.MemoryLawful MI)
             · exact he
             · exact absurd hocc (hmin' k hk0 hl)
           subst hkk
-          obtain ⟨L', hB', -, -, -, -, hcp, -⟩ := (hw' hwo).1 rfl
+          obtain ⟨cn, hcn, hwo'⟩ := hw' hwo
+          obtain ⟨j, y, hat⟩ := DnsResponderLookupAbsent.atSrc_some hcn ⟨j, y, hat⟩
+          obtain ⟨L', hB', -, -, -, -, hcp, -⟩ := hwo'.1 rfl
           have e := DnsResponderLookupNegative.built_unique hB' hb
           subst e
           obtain ⟨x, hx', hxs⟩ := hcp j y (hat.keeps hmv.keeps)
@@ -515,7 +517,7 @@ theorem knext_node (hlaw : DnsResponderArena.MemoryLawful MI)
     ∃ A1, DnsResponderLookupNegative.AInv MI config held .Answer A1 s1 rp1 ∧ Kinds Zs qn A1 := by
   obtain ⟨hnext, -⟩ := DnsResponderLookupExact.node_ainv MI hlaw (hW.head MI) z at_ len hzlen m hW.named.1
     hW.named.2.2 hnode
-  obtain ⟨-, -, -, c, hc, y, hyr, hcz, hck, -, hI1, -⟩ := hnext a l rfl
+  obtain ⟨-, -, -, -, c, hc, y, hyr, hcz, hck, -, hI1, -⟩ := hnext a l rfl
   refine ⟨A ++ [y], hI1, kinds_append hK fun x hx => ?_⟩
   rw [List.mem_singleton] at hx
   subst hx
@@ -589,12 +591,12 @@ theorem knext_absent (hlaw : DnsResponderArena.MemoryLawful MI)
     (DnsResponderLookupChain.name_in MI hlaw hW.named hLs) habs).1
   have hout := DnsResponderLookupAbsent.absent_spec MI hlaw (hW.head MI) hW.rcode z hzlen at_ len m hW.named ask habs
   have hf := DnsResponderLookupNegative.zone_rr_facts MI hg z.val hzl
-  have hwild : ∀ src, DnsResponderLookupAbsent.WildOut MI config held z rp.qtype src m A (first || rp.aa)
+  have hwild : ∀ src cn, DnsResponderLookupAbsent.WildOut MI config held z rp.qtype cn src m A (first || rp.aa)
       (.Ok (.Next a l)) s1 rp1 →
       ∃ A1, DnsResponderLookupNegative.AInv MI config held .Answer A1 s1 rp1 ∧ Kinds Zs qn A1 := by
-    intro src hw
+    intro src cn hw
     obtain ⟨t, L, hni, hinv, hB, hrc1, haa1, ⟨N, hN, hNs⟩, hall, hq5, hq255, j, y, hat, hy5, hyt⟩ := hw.2 a l rfl
-    have hsrc : ∀ j y, DnsResponderLookupNegative.AtSrc MI s1 z rp.qtype src j y →
+    have hsrc : ∀ j y, DnsResponderLookupNegative.AtSrc MI s1 z rp.qtype cn src j y →
         y ∈ (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).2.2 := by
       intro j y hat
       obtain ⟨hj, hy, hyz, -, -⟩ := DnsResponderLookupNegative.AtSrc.keeps' hmv.keeps hat
@@ -615,7 +617,7 @@ theorem knext_absent (hlaw : DnsResponderArena.MemoryLawful MI)
     · obtain ⟨j', y', hat', rfl⟩ := hNs x hx
       exact hcxn
   rcases hout with ⟨k, -, -, -, -, hw, hn⟩ | ⟨-, hn⟩
-  · exact (Classical.em _).elim (fun ho' => hwild _ (hw ho')) (fun ho' => absurd rfl ((hn ho').2 a l))
+  · exact (Classical.em _).elim (fun ho' => (hw ho').elim fun cn h => hwild _ cn h.2) (fun ho' => absurd rfl ((hn ho').2 a l))
   · exact absurd rfl (hn.2 a l)
 
 /-- A name the walk goes on from keeps `Kinds`. -/

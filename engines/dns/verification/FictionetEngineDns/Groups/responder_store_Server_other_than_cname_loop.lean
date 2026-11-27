@@ -6,7 +6,7 @@ public import FictionetEngineDns.Groups.responder_ZoneRow
 public import FictionetEngineDns.Groups.responder_RecordRow_EMPTY
 public import FictionetEngineDns.Groups.responder_store_Server_owned_by
 public import FictionetEngineDns.Groups.responder_store_CNAME
-public import FictionetEngineDns.Groups.responder_store_beside_cname
+public import FictionetEngineDns.Groups.responder_store_NXT
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

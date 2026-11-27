@@ -68,7 +68,7 @@ const fn delegation_data(kind: u16, inner: usize) -> Result<Option<usize>, Refus
 
 /// Whether TYPE `kind` may be at a CNAME's owner beside it (RFC 2181
 /// section 10.1, RFC 4035 section 2.5: SIG, KEY, NXT, RRSIG and NSEC).
-fn beside_cname(kind: u16) -> bool {
+pub(crate) fn beside_cname(kind: u16) -> bool {
     (kind == 24) | (kind == 25) | (kind == NXT) | (kind == 46) | (kind == 47)
 }
 

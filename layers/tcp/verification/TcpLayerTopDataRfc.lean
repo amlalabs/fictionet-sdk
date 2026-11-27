@@ -448,7 +448,7 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
     · rw [take_snoc_of_le (Nat.le_of_lt hltk)]; exact htrig
     · rw [take_snoc_of_le (Nat.le_of_lt hltk)]; exact hno
     · rw [take_snoc_of_le (by omega)]; exact hacks
-    · rcases hsrc with ⟨i, s, n, hij, hi, hss, hocc, hdt, hok⟩ | ⟨hts_on, ts_i, ts_s, ts_n, hts_lt, hts_at, hts_r, hts_ts⟩
+    · rcases hsrc with ⟨i, s, n, hij, hi, hss, hocc, hdt, hok⟩ | ⟨hts_on, hticks⟩
       · left
         refine ⟨i, s, n, hij, ?_, ?_, ?_, hdt, ?_⟩
         · rw [getElem?_snoc_lt (by omega)]; exact hi
@@ -456,8 +456,7 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
         · rw [take_snoc_of_le (by omega)]; exact hocc
         · rw [take_snoc_of_le (by omega)]; exact hok
       · right
-        exact ⟨by rw [take_snoc_of_le (by omega)]; exact hts_on, ts_i, ts_s, ts_n, hts_lt,
-          by rw [getElem?_snoc_lt (by omega)]; exact hts_at, hts_r, hts_ts⟩
+        exact ⟨by rw [take_snoc_of_le (by omega)]; exact hts_on, hticks⟩
   -- 10. RttPerRttOk (discharged via hnp10!)
   · intro i j s n x m hij _ hi hj hss hso hocc hsampling
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (isDataUserEntry_not_received he x m)

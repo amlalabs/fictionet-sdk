@@ -32,7 +32,7 @@ theorem rejected_by_zoneAnswerComplete :
     ¬ ZoneAnswerComplete zone 1 zdataGone qAn { rAnNx with answer := [] } := by
   refine ⟨n1_pos_cname_nxdomain.1, fun h => ?_⟩
   obtain ⟨x, hx, -⟩ := h.2.2.2.1 (Or.inr rfl) anQ (by simp) (Or.inl rfl) (by decide) (by decide)
-    anN (.question _ rfl) (by decide) anCnameGone (by simp) rfl rfl rfl
+    anN (.question _ rfl) (by decide) anCnameGone (by simp) rfl rfl rfl (fun hb => absurd hb.1 (by decide))
   cases hx
 
 theorem rejected_by_zoneWildcardRules :
@@ -112,7 +112,7 @@ theorem lie_breaks_zone_rules :
     ¬ ZoneAnswerComplete zone 1 configured q7 rLie ∧ ¬ NotImpResponse q8 rStatus := by
   constructor
   · intro h
-    obtain ⟨x, hx, -⟩ := h.2.2.2.2 rfl wwwQ (by simp) (Or.inl rfl) wwwN (.question _ rfl) (by decide)
+    obtain ⟨x, hx, -⟩ := h.2.2.2.2.1 rfl wwwQ (by simp) (Or.inl rfl) wwwN (.question _ rfl) (by decide)
       (Or.inr (Or.inr (by decide))) wwwA (by simp) rfl rfl (Or.inl rfl)
     cases hx
   · intro h

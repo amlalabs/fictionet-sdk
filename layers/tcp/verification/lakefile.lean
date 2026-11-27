@@ -97,6 +97,7 @@ package layerTcp where
 -- Kits for the row records of a changed row (field-keeping steps, SEND/RECEIVE, clock steps, the reopen).
 @[default_target] lean_lib TcpLayerTopRowsInvPlusKit
 @[default_target] lean_lib TcpLayerTopRowsInvPlusArrive
+@[default_target] lean_lib TcpLayerTopRowsInvPlusProc
 -- RowsInvPlus over the steps with an explicit record witness (SynRecv close/endNext, slot frames, calm tick).
 @[default_target] lean_lib TcpLayerTopRowsInvPlusSteps
 -- RowsInvPlus over the timer steps that leave the slot CLOSED or LISTEN.
@@ -105,6 +106,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopRowsInvPlusReturns
 @[default_target] lean_lib TcpLayerTopChallengeCount
 @[default_target] lean_lib TcpLayerTopRowReads
+-- Producers and frames for the awaited crossing row reads.
+@[default_target] lean_lib TcpLayerTopRowReadsAwaited
 
 -- Base case (Tcp.new -> TcpTopRel) and Check B2 closed witness (tcp_starts_net_default).
 @[default_target] lean_lib TcpLayerTopStart
@@ -260,11 +263,17 @@ package layerTcp where
 -- Phase 3 (close): a peer FIN arrival on an open data row with a timer due.
 @[default_target] lean_lib TcpLayerTopCloseArrivePeerFinDue
 
+-- Phase 3 (close): the host fields of the processed row of a peer FIN past the ACK check (PeerFinGoInputs, row half).
+@[default_target] lean_lib TcpLayerTopCloseArrivePeerFinGoRow
+
 -- Phase 3 (close): the processed row of a CLOSING or LAST-ACK arrival past the ACK check (the CloseGoStep producer).
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoStep
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoTail
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoRow
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGoTimers
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGoTailAny
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoFields
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGoMatch
 
 -- Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (lastAck_close_row).
 @[default_target] lean_lib TcpLayerTopCloseArriveLastAckRow
@@ -622,6 +631,10 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentCrossingFields
 -- SYN-SENT: the resets for a SYN or SYN,ACK that leaves no send room.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentZeroMss
+-- SYN-SENT: the abort close after the reset for a SYN,ACK that leaves no send room, the record's log.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentZeroMssTrace
+-- SYN-SENT: a SYN,ACK that leaves no send room, its reset and abort as an arrival step.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentZeroMssAbort
 -- SYN-SENT: the text stage of a SYN,ACK with URG, text or FIN.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstText
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstFacts
@@ -647,10 +660,18 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstBurst
 -- SYN-SENT: the bare SYN,ACK arrival (ArriveObl).
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstArrive
+-- SYN-SENT: the arrival of a SYN,ACK carrying text (ArriveObl).
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentEstTextArrive
+-- SYN-SENT: the peer SYN split (ACK x send MSS), the zero-MSS full-ring leaf, case e and SynSentRemainder.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentProcess
+-- SYN-SENT: the SYN,ACK arrival's SYN-SENT row facts from the row records.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentEstReact
 -- Host reads with a record's live log read under another Agreed (SYN-SENT handshakes).
 @[default_target] lean_lib TcpLayerTopHandshakeHostReadsSwap
 -- SYN-SENT: the timestamp, ECN, keep-alive, Karn and retransmission fields of that row.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentCrossingSync
+-- SYN-SENT: the per-slot clauses (ProcRowOk) of the SYN-RECEIVED row a crossing SYN leaves.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentCrossingProcRow
 -- SYN-SENT: the step for a reset with an acceptable ACK.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentResetStep
 -- Phase 2 Data: GeneralTake route and TcpObsEq (rows read the same) with TcpTopRel transfer.
@@ -1018,11 +1039,13 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoStep
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoTail
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoRow
+@[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoTimers
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoFields
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvSynCheck
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvGoSyn
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvUnsentRun
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvUnsentRfc
+@[default_target] lean_lib TcpLayerTopDataGeneralGoRttInputs
 
 -- Tcp::take's fused receive copy and checksum (lib.rs) against the general path.
 @[default_target] lean_lib TcpLayerTopDataTakeFastRing
@@ -1047,11 +1070,16 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentDue
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentCompose
 @[default_target] lean_lib TcpLayerTopTimersRowEmit
+@[default_target] lean_lib TcpLayerTopTimersRowEmitInputs
 @[default_target] lean_lib TcpLayerTopPhases
 @[default_target] lean_lib TcpLayerTopAssemblyDischarges
+@[default_target] lean_lib TcpLayerTopChallengeWire
 
 @[default_target]
 lean_lib TcpLayerTopTimersTickRecordInputs
 
 @[default_target]
 lean_lib TcpLayerTopDataArriveQuiet
+
+@[default_target]
+lean_lib TcpLayerTopTimersPrepareCompose
