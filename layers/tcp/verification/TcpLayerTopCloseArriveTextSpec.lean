@@ -1848,22 +1848,8 @@ theorem take_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM) 
     incarnation.ack_owed := owed, incarnation.timers := timers,
     incarnation.recv := { changed.recv with
       unacknowledged := core.num.U8.saturating_add changed.recv.unacknowledged 1#u8 } }
-  have finAck : c.state = .Established → afterFin.ack_owed = true := by
-    intro established
-    have beforeEstablished := state.trans established
-    have beforeBound : beforeFin.recv.next.val < seq.LIMIT.val := by
-      rw [stored]
-      exact finInside.trans_le edge
-    obtain ⟨actual, run, _, completed⟩ := arrive_fin_spec iR iM eR eM beforeFin beforeBound
-    rw [finRun] at run
-    obtain rfl := TcpLayerArrive.ok_inj run
-    obtain ⟨_, _, _, _, _, response, _⟩ := completed beforeFresh
-    obtain ⟨off, on⟩ := response beforeEstablished
-    cases idle : beforeFin.idle with
-    | Off => rw [off idle]
-    | On =>
-      obtain ⟨_, _, shape, _⟩ := on idle
-      rw [shape]
+  have finAck : afterFin.ack_owed = true :=
+    TcpLayerArrive.arrive_fin_ack_owed iR iM eR eM beforeFin afterFin finRun
   have reachedAt : beforeFin.recv.next = c.recv_cold.early_fin := stored
   have writtenLen' : written.len.val = c.recv_buffer.len.val := congrArg UScalar.val writtenLen
   have extendedLen : extended.len.val = c.recv_buffer.len.val + capped.val := by
@@ -1970,7 +1956,7 @@ theorem take_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM) 
           ite_eq_right_of_eq_false _ _ (eq_false held), Nat.add_sub_cancel_left, sliced]
   refine ⟨decide (capped = offered), beforeFin, afterFin, final, ?_,
     finRun, stored, state, sender, now, done, finNext, ringBytes, rfl, rfl, beforeFresh,
-    beforeEdge, beforeIrs, rfl, rfl, rfl, fun established => keepsAck (finAck established)⟩
+    beforeEdge, beforeIrs, rfl, rfl, rfl, fun _ => keepsAck finAck⟩
   have notAhead : ¬ position > c.recv.next := by change ¬ c.recv.next.val < position.val; omega
   have notSkipped : ¬ skipped ≥ seg.text := by change ¬ seg.text.val ≤ skipped.val; omega
   have noFlag : ((0#u8) != 0#u8) = false := by decide
@@ -2378,7 +2364,9 @@ theorem take_text_inorder_kept_established_frame (lwB : PoolProofs.Lawful iR iM)
       (final.state = .Established ∨ final.state = .CloseWait) ∧
       final.timers.retransmit = c.timers.retransmit ∧ final.now = c.now ∧
       final.rtt = c.rtt ∧ ColdMaskSound final ∧
-      final.recv.next.val ≤ c.recv.edge.val ∧ final.recv.edge = c.recv.edge := by
+      final.recv.next.val ≤ c.recv.edge.val ∧ final.recv.edge = c.recv.edge ∧
+      (c.recv.fin = false → final.state = .Established →
+        final.recv.fin = false ∧ final.recv_cold.early_fin = c.recv_cold.early_fin) := by
   have finAhead : c.recv.next.val ≤ c.recv_cold.early_fin.val := kept.1
   have finInside : c.recv_cold.early_fin.val < c.recv.edge.val := kept.2
   obtain ⟨diff, difference, differenceVal⟩ := sub_ok c.recv.next position inOrder
@@ -2430,7 +2418,7 @@ theorem take_text_inorder_kept_established_frame (lwB : PoolProofs.Lawful iR iM)
     let final : conn.Conn B E := { changed with
       incarnation.ack_owed := owed, incarnation.timers := timers,
       incarnation.recv.unacknowledged := core.num.U8.saturating_add changed.recv.unacknowledged 1#u8 }
-    refine ⟨decide (count = offered), final, ?_, Or.inl state, timer, rfl, rfl, sound, ?_, rfl⟩
+    refine ⟨decide (count = offered), final, ?_, Or.inl state, timer, rfl, rfl, sound, ?_, rfl, fun fresh _ => ⟨fresh, rfl⟩⟩
     swap
     · change next.val ≤ c.recv.edge.val
       omega
@@ -2496,32 +2484,54 @@ theorem take_text_inorder_kept_established_frame (lwB : PoolProofs.Lawful iR iM)
           (row.state = .Established ∨ row.state = .CloseWait) ∧
           row.timers.retransmit = c.timers.retransmit ∧ row.now = c.now ∧
           row.rtt = c.rtt ∧ ColdMaskSound row ∧
-          row.recv.next.val ≤ c.recv.edge.val ∧ row.recv.edge = c.recv.edge := by
+          row.recv.next.val ≤ c.recv.edge.val ∧ row.recv.edge = c.recv.edge ∧
+          (c.recv.fin = false → row.state = .Established →
+            row.recv.fin = false ∧ row.recv_cold.early_fin = c.recv_cold.early_fin) := by
       by_cases here : finHere = true
-      · exact ⟨writtenRow, ite_eq_left here, Or.inl state, rfl, rfl, rfl, sound, wnd, rfl⟩
-      · obtain ⟨beforeFin, joined, jun, savedEdge, _, _, _, _, _, _, upper, _, branch⟩ :=
+      · exact ⟨writtenRow, ite_eq_left here, Or.inl state, rfl, rfl, rfl, sound, wnd, rfl, fun fresh _ => ⟨fresh, rfl⟩⟩
+      · obtain ⟨beforeFin, joined, jun, savedEdge, finBefore, coldBefore, stateBefore, _, _, _, upper, _, branch⟩ :=
           join_early_held_readback iR iM eR eM lwB lwE writtenRow c.recv.next.val
             sound extendWf newRuns lo wnd edge
         obtain ⟨joinedState, joinedTimer, joinedClock, joinedRtt, joinedSound⟩ :=
           join_early_held_established_frame iR iM eR eM lwB lwE
             (c := writtenRow) c.recv.next.val state sound extendWf newRuns lo wnd edge jun
         refine ⟨joined, (ite_eq_right here).trans jun, joinedState, joinedTimer, joinedClock,
-          joinedRtt, joinedSound, ?_⟩
-        rcases branch with ⟨⟨_, inside⟩, finRun, next⟩ | ⟨_, rfl⟩
-        · have insideBound : beforeFin.recv.next.val < c.recv.edge.val := inside
-          rw [next]
-          refine ⟨?_, (TcpLayerArrive.arrive_fin_fin_edge iR iM eR eM beforeFin joined finRun).2.trans savedEdge⟩
-          split <;> omega
-        · exact ⟨upper, savedEdge⟩
+          joinedRtt, joinedSound, ?_, ?_, ?_⟩
+        · rcases branch with ⟨⟨_, inside⟩, _, next⟩ | ⟨_, rfl⟩
+          · have insideBound : beforeFin.recv.next.val < c.recv.edge.val := inside
+            rw [next]
+            split <;> omega
+          · exact upper
+        · rcases branch with ⟨_, finRun, _⟩ | ⟨_, rfl⟩
+          · exact (TcpLayerArrive.arrive_fin_fin_edge iR iM eR eM beforeFin joined finRun).2.trans savedEdge
+          · exact savedEdge
+        · intro fresh remains
+          rcases branch with ⟨⟨_, inside⟩, finRun, _⟩ | ⟨_, rfl⟩
+          · have bound : beforeFin.recv.next.val < seq.LIMIT.val :=
+              (show beforeFin.recv.next.val < c.recv.edge.val from inside).trans_le edge
+            obtain ⟨actual, executed, _, completed⟩ := arrive_fin_spec iR iM eR eM beforeFin bound
+            rw [finRun] at executed
+            obtain rfl := TcpLayerArrive.ok_inj executed
+            obtain ⟨_, _, _, _, _, handled, _⟩ := completed (finBefore.trans fresh)
+            obtain ⟨off, on⟩ := handled (stateBefore.trans state)
+            cases idle : beforeFin.idle with
+            | Off =>
+              rw [off idle] at remains
+              cases remains
+            | On =>
+              obtain ⟨_, _, shape, _⟩ := on idle
+              rw [shape] at remains
+              cases remains
+          · exact ⟨finBefore.trans fresh, congrArg conn.RecvCold.early_fin coldBefore⟩
     obtain ⟨row, selectedRun, selectedState, selectedTimer, selectedClock, selectedRtt, selectedSound,
-      selectedBound, selectedEdge⟩ := selected
+      selectedBound, selectedEdge, selectedFin⟩ := selected
     let changed : conn.Conn B E := { row with changed := true }
     obtain ⟨owed, timers, textRun, sameTimer, _⟩ := text_taken_total_spec iR iM eR eM changed
     let final : conn.Conn B E := { changed with
       incarnation.ack_owed := owed, incarnation.timers := timers,
       incarnation.recv.unacknowledged := core.num.U8.saturating_add changed.recv.unacknowledged 1#u8 }
     refine ⟨decide (capped = offered), final, ?_, selectedState,
-      sameTimer.trans selectedTimer, selectedClock, selectedRtt, selectedSound, selectedBound, selectedEdge⟩
+      sameTimer.trans selectedTimer, selectedClock, selectedRtt, selectedSound, selectedBound, selectedEdge, selectedFin⟩
     dsimp only [count] at capRun
     dsimp only [skipped] at notSkipped offerRun fromRun
     dsimp only [capped] at toRun wide newNextRun
@@ -2565,8 +2575,10 @@ theorem take_text_established_frame (lwB : PoolProofs.Lawful iR iM)
         Or.inl state, rfl, rfl, rfl, newSound, window, rfl⟩
     · have inOrder : position.val ≤ c.recv.next.val := Nat.le_of_not_gt ahead
       by_cases fresh : c.recv.next.val - position.val < seg.text.val
-      · exact take_text_inorder_kept_established_frame iR iM eR eM lwB lwE
-          c seg bytes position state sound ringWf runs kept edge inOrder fresh fit
+      · obtain ⟨whole, final, run, finish, timer, clock, rtt, mask, next, edge, _⟩ :=
+          take_text_inorder_kept_established_frame iR iM eR eM lwB lwE
+            c seg bytes position state sound ringWf runs kept edge inOrder fresh fit
+        exact ⟨whole, final, run, finish, timer, clock, rtt, mask, next, edge⟩
       · obtain ⟨diff, diffRun, diffValue⟩ := sub_ok c.recv.next position inOrder
         let skipped := UScalar.cast .Usize diff
         have skippedValue : skipped.val = diff.val := by
