@@ -424,6 +424,7 @@ public import FictionetLayerTcp.Groups.output_Conn_plan_again
 public import FictionetLayerTcp.Groups.output_Conn_data_mss
 public import FictionetLayerTcp.Groups.output_Conn_stamp_held
 public import FictionetLayerTcp.Groups.output_Conn_plan_syn
+public import FictionetLayerTcp.Groups.PLAN_AGAIN
 public import FictionetLayerTcp.Groups.seat_syn_iss
 public import FictionetLayerTcp.Groups.Tcp_offer_reset
 public import FictionetLayerTcp.Groups.tick_if_not_deferred

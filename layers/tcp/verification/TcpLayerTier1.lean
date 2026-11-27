@@ -2459,24 +2459,17 @@ private theorem check_retrans_r1_r2_preserves_iss {B E : Type}
         split at h <;> rw [← (Prod.mk.inj (ok_inj h)).2]
 
 private theorem restart_after_idle_preserves_iss {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row row' : conn.Conn B E) (now : U64)
-    (h : output.Conn.restart_after_idle iR iM eR eM row now = ok row') :
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row row' : conn.Conn B E) (now : U64) (again : Bool)
+    (h : output.Conn.restart_after_idle iR iM eR eM row now = ok (again, row')) :
     row'.incarnation.send.iss = row.incarnation.send.iss := by
   unfold output.Conn.restart_after_idle at h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
-  split at h
-  · rw [← ok_inj h]
-  · obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      rw [← ok_inj h]
-    · obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      rw [← ok_inj h]
+  rw [← (Prod.mk.inj (ok_inj h)).2]
 
 /-- RFC 6191 §2 and RFC 9293 §3.6.1 MAY-2 condition (1)
 (`TcpProtoSpec.ReopenIsnOk`): when `row.reopen.from_tw = true` and
@@ -2566,47 +2559,43 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
     have hi_lt : iss1.val < 4294967296 := by scalar_tac
     omega
   have hrow'_iss : row'.incarnation.send.iss = row1.send.iss := by
-    obtain ⟨_, -, h_plan⟩ := bind_ok_inv h_plan
-    obtain ⟨_, -, h_plan⟩ := bind_ok_inv h_plan
-    obtain ⟨rowR, hrowR, h_plan⟩ := bind_ok_inv h_plan
-    have hR : rowR.incarnation.send.iss = row1.incarnation.send.iss := by
-      split at hrowR
-      · exact restart_after_idle_preserves_iss iR iM eR eM _ _ now hrowR
-      · rw [← ok_inj hrowR]
-    refine Eq.trans ?_ hR
     obtain ⟨p, _, h_plan⟩ := bind_ok_inv h_plan
     cases p with
     | Segment pl =>
       dsimp only at h_plan
-      split at h_plan
-      · simp only [lift, bind_ok] at h_plan
-        split at h_plan
-        · obtain ⟨⟨allow, row2⟩, hchk, h_plan⟩ := bind_ok_inv h_plan
+      by_cases hasText : pl.text > 0#u64
+      case' neg =>
+        rw [ite_eq_right hasText] at h_plan
+      case' pos =>
+        rw [ite_eq_left hasText] at h_plan
+        obtain ⟨idle, -, h_plan⟩ := bind_ok_inv h_plan
+        obtain ⟨rto, -, h_plan⟩ := bind_ok_inv h_plan
+        by_cases idleDue : idle > rto
+        case' neg =>
+          rw [ite_eq_right idleDue] at h_plan
+        case' pos =>
+          rw [ite_eq_left idleDue] at h_plan
+          obtain ⟨⟨again, restarted⟩, restartRun, h_plan⟩ := bind_ok_inv h_plan
           simp only [uncurry_apply_pair] at h_plan
-          have h2_iss := check_retrans_r1_r2_preserves_iss iR iM eR eM rowR row2 now allow hchk
+          have keptIss := restart_after_idle_preserves_iss iR iM eR eM row1 restarted now again restartRun
+          by_cases retry : again = true
+          case' neg =>
+            rw [ite_eq_right retry] at h_plan
+            refine Eq.trans ?_ keptIss
+          case' pos =>
+            rw [ite_eq_left retry] at h_plan
+            rw [← (Prod.mk.inj (Prod.mk.inj (ok_inj h_plan)).2).1]
+            exact keptIss
+      all_goals
+        split at h_plan
+        · simp only [lift, bind_ok] at h_plan
           split at h_plan
-          · obtain ⟨_, _, h_plan⟩ := bind_ok_inv h_plan
-            obtain ⟨o, _, h_plan⟩ := bind_ok_inv h_plan
-            cases o with
-            | none =>
-              have hpr := Prod.mk.inj (ok_inj h_plan)
-              have hpr2 := Prod.mk.inj hpr.2
-              rw [← hpr2.1]; exact h2_iss
-            | some b1 =>
-              have hpr := Prod.mk.inj (ok_inj h_plan)
-              have hpr2 := Prod.mk.inj hpr.2
-              rw [← hpr2.1]; exact h2_iss
-          · obtain ⟨_, -, h_plan⟩ := bind_ok_inv h_plan
-            obtain ⟨_, -, h_plan⟩ := bind_ok_inv h_plan
-            obtain ⟨ack, -, h_plan⟩ := bind_ok_inv h_plan
-            cases ack with
-            | none =>
-              have hpr := Prod.mk.inj (ok_inj h_plan)
-              have hpr2 := Prod.mk.inj hpr.2
-              rw [← hpr2.1]; exact h2_iss
-            | some ack =>
-              obtain ⟨_, -, h_plan⟩ := bind_ok_inv h_plan
-              obtain ⟨o, -, h_plan⟩ := bind_ok_inv h_plan
+          · obtain ⟨⟨allow, row2⟩, hchk, h_plan⟩ := bind_ok_inv h_plan
+            simp only [uncurry_apply_pair] at h_plan
+            have h2_iss := check_retrans_r1_r2_preserves_iss iR iM eR eM _ row2 now allow hchk
+            split at h_plan
+            · obtain ⟨_, _, h_plan⟩ := bind_ok_inv h_plan
+              obtain ⟨o, _, h_plan⟩ := bind_ok_inv h_plan
               cases o with
               | none =>
                 have hpr := Prod.mk.inj (ok_inj h_plan)
@@ -2616,6 +2605,37 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
                 have hpr := Prod.mk.inj (ok_inj h_plan)
                 have hpr2 := Prod.mk.inj hpr.2
                 rw [← hpr2.1]; exact h2_iss
+            · obtain ⟨_, -, h_plan⟩ := bind_ok_inv h_plan
+              obtain ⟨_, -, h_plan⟩ := bind_ok_inv h_plan
+              obtain ⟨ack, -, h_plan⟩ := bind_ok_inv h_plan
+              cases ack with
+              | none =>
+                have hpr := Prod.mk.inj (ok_inj h_plan)
+                have hpr2 := Prod.mk.inj hpr.2
+                rw [← hpr2.1]; exact h2_iss
+              | some ack =>
+                obtain ⟨_, -, h_plan⟩ := bind_ok_inv h_plan
+                obtain ⟨o, -, h_plan⟩ := bind_ok_inv h_plan
+                cases o with
+                | none =>
+                  have hpr := Prod.mk.inj (ok_inj h_plan)
+                  have hpr2 := Prod.mk.inj hpr.2
+                  rw [← hpr2.1]; exact h2_iss
+                | some b1 =>
+                  have hpr := Prod.mk.inj (ok_inj h_plan)
+                  have hpr2 := Prod.mk.inj hpr.2
+                  rw [← hpr2.1]; exact h2_iss
+          · obtain ⟨_, _, h_plan⟩ := bind_ok_inv h_plan
+            obtain ⟨o, _, h_plan⟩ := bind_ok_inv h_plan
+            cases o with
+            | none =>
+              have hpr := Prod.mk.inj (ok_inj h_plan)
+              have hpr2 := Prod.mk.inj hpr.2
+              rw [← hpr2.1]
+            | some b1 =>
+              have hpr := Prod.mk.inj (ok_inj h_plan)
+              have hpr2 := Prod.mk.inj hpr.2
+              rw [← hpr2.1]
         · obtain ⟨_, _, h_plan⟩ := bind_ok_inv h_plan
           obtain ⟨o, _, h_plan⟩ := bind_ok_inv h_plan
           cases o with
@@ -2627,23 +2647,12 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
             have hpr := Prod.mk.inj (ok_inj h_plan)
             have hpr2 := Prod.mk.inj hpr.2
             rw [← hpr2.1]
-      · obtain ⟨_, _, h_plan⟩ := bind_ok_inv h_plan
-        obtain ⟨o, _, h_plan⟩ := bind_ok_inv h_plan
-        cases o with
-        | none =>
-          have hpr := Prod.mk.inj (ok_inj h_plan)
-          have hpr2 := Prod.mk.inj hpr.2
-          rw [← hpr2.1]
-        | some b1 =>
-          have hpr := Prod.mk.inj (ok_inj h_plan)
-          have hpr2 := Prod.mk.inj hpr.2
-          rw [← hpr2.1]
     | Held =>
       obtain ⟨row2, hrow2, h_plan⟩ := bind_ok_inv h_plan
       have hpr := Prod.mk.inj (ok_inj h_plan)
       have hpr2 := Prod.mk.inj hpr.2
       rw [← hpr2.1]
-      exact hold_preserves_iss iR iM eR eM { rowR with owes := false } row2 now hrow2
+      exact hold_preserves_iss iR iM eR eM { row1 with owes := false } row2 now hrow2
     | Nothing =>
       have hpr := Prod.mk.inj (ok_inj h_plan)
       have hpr2 := Prod.mk.inj hpr.2
