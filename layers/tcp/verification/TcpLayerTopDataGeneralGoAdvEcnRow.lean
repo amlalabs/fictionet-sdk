@@ -414,7 +414,7 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
   have hproj : proj (entries inc.log) = inc.proto := rfl
   have hprojRs : proj (es0 ++ optCwnd red t0) = proj (optCwnd red t0 : List (Entry Msg)) := by
     rw [TcpLayerTopDataRfc.proj_append, advQuiet_proj hes0, List.nil_append]
-  obtain ⟨o1, o2, o3, o4, o5, o6, o7, o8, o9, hE⟩ := hm.ecn_sync hft
+  obtain ⟨o1, o2, o3, o4, o5, o6, o7, o8, o9, hE, hru⟩ := hm.ecn_sync hft
   have hRW := adv_reduction_window_row (t0 := t0) hU huna' hes0 huna hspan hmax hcase hE
   unfold ReductionWindow at hRW
   rw [hent, hproto, hagrI, hmax] at hRW
@@ -458,7 +458,7 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
       rw [hprojRs, show proj (optCwnd true t0 : List (Entry Msg)) = [.cwndReduced t0] from rfl,
         TcpLayerTopCloseArriveOpenFinRfc.cwrPending_snoc_cwndReduced]
   refine ⟨by rw [eEct]; exact o1, by rw [eMay]; exact o2, by rw [eReq]; exact o3, ?_, ?_, ?_, ?_,
-    fun _ hh => h8 hh, ?_, ?_⟩
+    fun _ hh => h8 hh, ?_, ?_, ?_⟩
   · -- ECN-Echo owed (RFC 3168 section 6.1.3)
     rw [eEce, hece, hact]
     by_cases hce : x.d.ceHonored = true
@@ -555,6 +555,10 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
         simp [Entry.isReaction] at hr
   · -- the reduction window's offsets (RFC 3168 section 6.1.2)
     exact hRW
+  · -- `reduced_until` stays at most SND.MAX
+    rcases hcase with ⟨-, -, hc2⟩ | ⟨-, -, hc2, -⟩
+    · rw [hc2]; exact hru
+    · exact Nat.le_of_eq (congrArg UScalar.val hc2)
 
 #print axioms adv_ecn_sync_row
 

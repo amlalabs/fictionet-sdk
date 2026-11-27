@@ -484,7 +484,8 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
             ackedStreamOffset last'.agreed last'.proto +
               (row'.ecn.reduced_until.val - row'.send.una.val) ≤ off) ∧
           (row'.send.max.val ≤ row'.ecn.reduced_until.val →
-            sentNew last'.agreed tr' ≤ off))) ∧
+            sentNew last'.agreed tr' ≤ off)) ∧
+      row'.ecn.reduced_until.val ≤ row'.send.max.val) ∧
     (HasFourTuple row'.state →
       (row'.karn.active = true →
         row'.send.una.val < row'.karn.seq.val ∧ row'.karn.seq.val ≤ row'.send.max.val ∧

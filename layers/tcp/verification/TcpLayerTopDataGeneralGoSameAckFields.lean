@@ -1552,7 +1552,7 @@ theorem same_ack_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         rw [TcpLayerTopDataGeneralGoSameAckCong.get_after_arrival] at hi
         exact quietReact_not_received (hrs _ (List.mem_of_getElem? hi)) y my rfl
   · -- the reduction window's offsets (RFC 3168 section 6.1.2)
-    rcases hcase with ⟨h0, -, hc2⟩ | ⟨rs0, t, hrs0, -, -, hsig⟩
+    rcases hcase with ⟨h0, -, hc2⟩ | ⟨rs0, t, hrs0, -, hru2, hsig⟩
     · have hlrx : lastReductionOffset inc.agreed (entries inc.log ++ [Entry.received x m]) =
           lastReductionOffset inc.agreed (entries inc.log) := by
         unfold lastReductionOffset; rw [TcpLayerUser.prefixes_snoc, List.foldl_append]; rfl
@@ -1572,9 +1572,10 @@ theorem same_ack_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       · exact TcpLayerTopInv.reductionWindow_keep o10 (hkeep.trans hlrx) (hs0.trans hsrx) hack
           rfl rfl (by rw [hc2])
       · exact TcpLayerTopInv.reductionWindow_at_sent (by rw [hset, hs0])
+          (by rw [hc2]; exact o10.2)
     · rw [hrs0, show entries inc.log ++ Entry.received x m :: (rs0 ++ [Entry.wire (.cwndReduced t)]) =
         (entries inc.log ++ Entry.received x m :: rs0) ++ [Entry.wire (.cwndReduced t)] by simp]
-      apply TcpLayerTopInv.reductionWindow_at_sent
+      refine TcpLayerTopInv.reductionWindow_at_sent ?_ (Nat.le_of_eq (congrArg UScalar.val hru2))
       rw [lastReductionOffset_snoc_cut _ _ _ (Or.inl ⟨⟨t, rfl⟩, hsig⟩),
         TcpLayerTopCloseArriveOpenFinRfc.sentNew_snoc_nonSent _ _ _ (fun s m h => by cases h)]
 

@@ -1862,11 +1862,11 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
         rw [huna_eq] at hy1
         omega
       ecn_sync := fun hft => by
-        obtain ⟨e1, e2, e3, e4, e5, e6, _, _, _, _⟩ := hrm.ecn_sync hft
+        obtain ⟨e1, e2, e3, e4, e5, e6, _, _, _, _, e11⟩ := hrm.ecn_sync hft
         refine ⟨by rw [hproto']; exact e1, by rw [hproto']; exact e2, by rw [hproto']; exact e3,
           by rw [hproto']; exact e4, by rw [hproto']; exact e5, by rw [hproto']; exact e6,
           (fun _ => hred_true), (fun _ h => by cases h), ?_,
-          TcpLayerTopInv.reductionWindow_at_sent (hlast.trans (congrArg some hsn'.symm))⟩
+          TcpLayerTopInv.reductionWindow_at_sent (hlast.trans (congrArg some hsn'.symm)) e11⟩
         intro _ tr i x m hi _ _ _ _ _ _ _ hno_te
         dsimp only [tr] at hi hno_te
         have hilt : i < (entries inc.log).length := by

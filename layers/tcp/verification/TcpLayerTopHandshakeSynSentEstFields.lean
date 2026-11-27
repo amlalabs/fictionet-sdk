@@ -1599,7 +1599,7 @@ theorem synAck_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
   simp only [Fld.holds, synAckInc_agreed, synAckInc_proto, synAckInc_entries]
   intro _
   refine ⟨fun he => ?_, fun he => ?_, fun he => ?_, ?_, fun hp => ?_, fun hco he => ?_,
-    fun hr => ?_, fun _ hh => ?_, fun _ => ?_, fun hr => ?_⟩
+    fun hr => ?_, fun _ hh => ?_, fun _ => ?_, ⟨fun hr => ?_, ?_⟩⟩
   · rw [hect] at he
     have h1 := o1 he
     show row.incarnation.agreed.ecn = .On
@@ -1688,6 +1688,11 @@ theorem synAck_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
       rw [TcpLayerTopHandshakeEstRxTrace.sentNew_estBurst,
         ← TcpLayerTopHandshakeSynSentAgreedCongFns.sentNew_eqA inc.agreed a' hnp']
     exact ⟨off, hlro, fun _ => Or.inl (by rw [hsn]; exact h3 hru), fun _ => by rw [hsn]; exact h3 hru⟩
+  · -- `reduced_until` stays at most SND.MAX
+    have hmx : row.incarnation.send.max = c.incarnation.send.max := by simp [h.send]
+    show row.incarnation.ecn.reduced_until.val ≤ row.incarnation.send.max.val
+    rw [hmx, hecn]
+    exact o10.2
 
 
 /-- `rto_sync` after the `<SYN,ACK>`, with the estimator containment carried
