@@ -24,9 +24,9 @@ TIME-WAIT restarts the 2 MSL timer at the row's clock, the same deadline).
   `time_wait_only`, `user_timeout_valid`, `idle_positive_and_eligible`,
   `idle_deadlines_exact`, `timers_wake_eq`, `from_tw_clear`), the timer and
   clock rows of `slot_wf`, and the TIME-WAIT timer of a row the ACK moved to
-  TIME-WAIT: `min (now + 2 MSL) FAR`, with its far flag. One input is named:
-  the RTO range after an ACK of our SYN (SND.UNA = ISS), which the ACK stage
-  facts do not give (`left_handshake_edge`).
+  TIME-WAIT: `min (now + 2 MSL) FAR`, with its far flag. After an ACK of our
+  SYN (SND.UNA = ISS) the RTO range comes from
+  `TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_syn_observation_spec`.
 * `closing_time_wait_exact`: `time_wait_exact` against the new log: the
   CLOSING log `p` (not in TIME-WAIT) followed by the arrival `x` at the row's
   clock and only `cwndReduced` events, in TIME-WAIT, has its TIME-WAIT anchor
@@ -105,8 +105,6 @@ theorem close_go_timer_clauses {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
-    -- the RTO after an ACK of our SYN (SND.UNA = ISS on the old row)
-    (hsynRto : c.send.una = c.send.iss → 1000 ≤ c2.rtt.rto.val ∧ c2.rtt.rto.val ≤ 60000)
     (hclk : s.clock.val ≤ s'.clock.val) :
     -- NotBeforeInv, at the slot
     (c'.timers.retransmit ≠ seq.FAR →
@@ -302,7 +300,21 @@ theorem close_go_timer_clauses {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
           (r_obs hsa hadv).2 (hNB.rtt_min_floor at_ c hslot).2 o_rlo o_rhi
       · have heq : c.send.una = c.send.iss :=
           UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)
-        rw [← hcr.1]; exact hsynRto heq
+        obtain ⟨step5, c5, hrun5, syn⟩ :=
+          TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_syn_observation_spec _ _ _ _
+            (bufLaw laws) (runsLaw laws) c sg sack sack_len ack hlift hrange env.state env.cold
+            env.send_buf env.sacked env.iss_lo
+            (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+            env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+            (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+            env.cong env.rtt_valid env.rtt_bounded hflight
+        rw [hgo] at hrun5
+        obtain ⟨-, hc5⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hrun5)
+        obtain ⟨x, valid, cfg, began, obs⟩ := syn heq hadv
+        obtain ⟨lo, hi⟩ := TcpLayerTopCloseArriveUnaSpec.begin_data_rto_range began o_rlo o_rhi
+        rw [← hcr.1, hc5]
+        exact TcpLayerTopDataGeneralGoHost.rto_range_of_ack_observation (sg := sg) (row := c5) obs
+          (cfg.trans (hNB.rtt_min_floor at_ c hslot).2) lo hi
     · rw [(r_same hadv).1]; exact ⟨o_rlo, o_rhi⟩
   -- SND.UNA's time, the outstanding time and the probe time of `r`.
   have rClocks : r.retrans.una_since.val ≤ c.now.val ∧ r.outstanding_since.val ≤ c.now.val ∧

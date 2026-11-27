@@ -20,9 +20,10 @@ and the receive tail runs on its result
 `from_tw_clear`: the ACK of our SYN clears a TIME-WAIT reopen's flag) and
 the timer and clock rows of `slot_wf`, from the old row's clauses (the
 slot's row with its clock step, given as `old_*`, as in
-`TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_row_clauses`). One input is
-named: the RTO range after the ACK of our SYN (SND.UNA = ISS), which the ACK
-stage facts do not give (`left_handshake_edge`).
+`TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_row_clauses`), and the RTT
+configuration (`NotBeforeInv.rtt_min_floor`). The RTO range after the ACK of
+our SYN (SND.UNA = ISS) comes from
+`TcpLayerTopCloseArriveAckSyncSpec.accept_ack_syn_observation_spec`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -117,8 +118,10 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c'))
-    -- the RTO after the ACK of our SYN
-    (hsynRto : 1000 ≤ c2.rtt.rto.val ∧ c2.rtt.rto.val ≤ 60000)
+    -- the RTT configuration (`NotBeforeInv.rtt_min_floor`)
+    (old_config : c.rtt_config =
+      { granularity := 1#u64, initial_rto := 1000#u64,
+        minimum := 1000#u64, maximum := some 60000#u64 })
     (hclk : clk.val ≤ clk'.val) :
     (c'.timers.retransmit ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c'.now.val ∧
@@ -170,7 +173,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
   unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
   obtain ⟨recvRing, sendRing, _, _, _, _, board, _, _, _, _, _, _, _, _, hConnected⟩ := wf0
   obtain ⟨issCycle, issUna, unaNxt, nxtMax, maxLimit, span, _, _, shift, _, _, _,
-    nxtEdge, _, _, edgeLimit, rttConfig, rtt, _, _, _, _, _, _, _, congestion, _⟩ :=
+    nxtEdge, _, _, edgeLimit, rttConfig, rtt, rtoLo, rtoHi, _, _, _, _, _, congestion, _⟩ :=
     hConnected connected
   have edge : c.recv.edge.val < seq.LIMIT.val := by omega
   have recvLimit := nxtEdge.trans_lt edge
@@ -229,7 +232,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
     -, -, -, hidle2, -, -, -, -, -, -, -, -, -, hkam2, hutm2, hlh2, hkaf2, -, -,
     -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -⟩ := core
   -- The ACK stage's row `r`.
-  obtain ⟨step3, c3', r, hrun3, r_st, r_now, -, -, -, -, r_kao, -, r_pers, r_tw, -, -, -,
+  obtain ⟨step3, c3', r, hrun3, r_st, r_now, -, -, -, -, r_kao, -, r_pers, r_tw, -, -, r_obs,
       r_held, r_adv, r_after⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.accept_ack_stage_detail_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -278,6 +281,31 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
       c2.incarnation.tw_at_far = r.incarnation.tw_at_far ∧ c2.idle = r.idle := by
     rcases hcase with h | h | ⟨-, idl, w', h, -⟩ <;> rw [h] <;>
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  -- The RTO after the ACK of our SYN (RFC 6298 sections 2.1 to 2.5 and 5.7).
+  have synRange : 1000 ≤ c2.rtt.rto.val ∧ c2.rtt.rto.val ≤ 60000 := by
+    by_cases hsa : opened.send.iss.val < opened.send.una.val
+    · rw [hcr.1]
+      exact TcpLayerTopDataGeneralGoHost.rto_range_of_ack_observation (sg := sg)
+        (r_obs hsa advancing).2 old_config rtoLo rtoHi
+    · have heq : opened.incarnation.send.una = opened.incarnation.send.iss :=
+        UScalar.eq_of_val_eq (by
+          change ¬ c.send.iss.val < c.send.una.val at hsa
+          change c.send.una.val = c.send.iss.val
+          have := issUna; omega)
+      obtain ⟨step5, c5, hrun5, syn⟩ :=
+        TcpLayerTopCloseArriveAckSyncSpec.accept_ack_syn_observation_spec
+          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+          (bufLaw laws) (runsLaw laws) opened sg sack sack_len ack inRange state6
+          mask sendRing board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
+          (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
+      rw [hgo] at hrun5
+      obtain ⟨-, hc5⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hrun5)
+      obtain ⟨x, valid, cfg, began, obs⟩ := syn heq advancing
+      obtain ⟨lo, hi⟩ := TcpLayerTopCloseArriveUnaSpec.begin_data_rto_range began rtoLo rtoHi
+      rw [hc5]
+      exact TcpLayerTopDataGeneralGoHost.rto_range_of_ack_observation (sg := sg) (row := c5) obs
+        (cfg.trans old_config) lo hi
   -- The receive tail.
   obtain ⟨-, c3, c4, c5, c6, u, hc3, hc4a, hc4b, hc5a, hc5b, -, -, -, -, -, -, post, -, hc'⟩ :=
     TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape (bufLaw laws) (runsLaw laws)
@@ -418,13 +446,13 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
     by rw [kKam5, kam52, hkam2]; exact old_kam,
     by rw [kUtm5, utm52, hutm2]; exact old_utm,
     by rw [kIdle5, kKam5, kUtm5, idle52, kam52, utm52, hidle2, hkam2, hutm2]; exact old_iff,
-    by rw [kRtt, ← hcr.1]; exact hsynRto.1, by rw [kRtt, ← hcr.1]; exact hsynRto.2,
+    by rw [kRtt, ← hcr.1]; exact synRange.1, by rw [kRtt, ← hcr.1]; exact synRange.2,
     hidle_cl.2.2.2.1, ?us, ?os, hidle_cl.2.2.2.2, ?ps⟩
   case rto =>
     intro finite
     rw [kRt] at finite ⊢
     rw [kNow, kRtt]
-    have lo : 1000 ≤ r.rtt.rto.val := by rw [← hcr.1]; exact hsynRto.1
+    have lo : 1000 ≤ r.rtt.rto.val := by rw [← hcr.1]; exact synRange.1
     have deadline : (core.num.U64.saturating_add c.now
         (TcpLayerTopCloseSpec.connRtoU64 r)).val ≤ r.timers.retransmit.val := by
       rcases r_rt with far | running | ⟨full, noEcho, hold, _⟩
