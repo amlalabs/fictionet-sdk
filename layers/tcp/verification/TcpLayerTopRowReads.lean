@@ -29,7 +29,9 @@ that `RowMatchesInc` does not carry:
   urgent data signalled, no kept peer FIN (`recv_cold.early_fin` outside
   `[RCV.NXT, edge)`), no owed replies on the log, the timestamp byte count
   below 2^31 and counted no later than the row's clock, no previous loss
-  episode end, and no ECE owed or ECN timer hold.
+  episode end, no ECE owed or ECN timer hold, no FIN marker
+  (`early_fin = FAR`), no data octets sent, Timestamps not yet agreed and no
+  zero-window probe stall (`probe_since = FAR`).
 
 `TcpLayerTopRowsInvPlus` carries it for every live row. The producers below
 build each field from the old row's field and what a step changed.
@@ -58,6 +60,10 @@ structure SynSentFresh {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : 
   prev_loss_zero : row.send_cold.prev_loss_end = 0#u64
   ece_clear      : row.ecn.ece_owed = false
   hold_clear     : row.ecn.timer_hold = false
+  early_far      : row.recv_cold.early_fin = seq.FAR
+  bytes_zero     : ∀ t, bytesSent inc.proto t = 0
+  stamps_off     : row.agreed.stamps = .Off
+  probe_far      : row.retrans.probe_since = seq.FAR
 
 /-- An actively opened SYN-RECEIVED row whose crossing marker is not `Awaited` has a
 SYN,ACK among the peer's SYNs in its log (RFC 9293 section 3.5, figure 7: the marker settles
@@ -380,14 +386,18 @@ theorem synSent_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (tsAt : row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at)
     (now : row.now.val ≤ row'.now.val)
     (prevLoss : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
-    (ece : row'.ecn.ece_owed = row.ecn.ece_owed) (hold : row'.ecn.timer_hold = row.ecn.timer_hold) :
+    (ece : row'.ecn.ece_owed = row.ecn.ece_owed) (hold : row'.ecn.timer_hold = row.ecn.timer_hold)
+    (bytes : (∀ t, bytesSent inc.proto t = 0) → ∀ t, bytesSent inc'.proto t = 0)
+    (stamps : row'.agreed.stamps = row.agreed.stamps)
+    (probeSince : row'.retrans.probe_since = row.retrans.probe_since) :
     row'.state = .SynSent → SynSentFresh row' inc' := by
   intro st
-  obtain ⟨a, u, g, f, o, tb, ta, pl, ec, ho⟩ := old (state ▸ st)
+  obtain ⟨a, u, g, f, o, tb, ta, pl, ec, ho, ef, bz, so, pf⟩ := old (state ▸ st)
   exact ⟨by rw [ack]; exact a, by rw [unack]; exact u, by rw [urgent]; exact g,
     by rw [next, edge, fin]; exact f, owed o, by rw [tsBytes]; exact tb,
     by rw [tsAt]; omega, by rw [prevLoss]; exact pl, by rw [ece]; exact ec,
-    by rw [hold]; exact ho⟩
+    by rw [hold]; exact ho, by rw [fin]; exact ef, bytes bz, by rw [stamps]; exact so,
+    by rw [probeSince]; exact pf⟩
 
 /-! ## `probe_sync` -/
 
