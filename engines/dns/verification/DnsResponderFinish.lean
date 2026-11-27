@@ -579,4 +579,86 @@ theorem recSize_flat (bytes : List Std.U8) (r : fictionet_proto_dns.dns_message.
   simp only [List.length_append, Dns.Wire.length_beBytes]
   omega
 
+/-! ## The OPT row -/
+
+/-- The Blocked option (RFC 8914 2, 4.16): INFO-CODE 15, no EXTRA-TEXT. -/
+def edeBlocked : Dns.EdnsOption := ⟨15, [0, 15]⟩
+
+/-- The OPT record `stage_opt` stages for a reply: the offered payload size,
+the RCODE's upper eight bits, VERSION 0, the query's DO bit, Z clear, and the
+Blocked option for a blocked name. -/
+def optOf (payload : Std.U16) (rcode : Nat) (d blocked : Bool) : Dns.Opt :=
+  { udpPayloadSize := ⟨payload.val, by scalar_tac⟩
+    extendedRcode := ⟨rcode / 16 % 256, Nat.mod_lt _ (by norm_num)⟩
+    version := 0, dnssecOk := d, z := 0
+    options := if blocked then [edeBlocked] else [] }
+
+theorem wire_ede : wireOf edeOctets = [0, 15, 0, 2, 0, 15] := by
+  simp [wireOf, edeOctets]
+
+theorem spec_eq (bytes : Slice Std.U8) : DnsEncWalk.spec bytes = wireOf bytes.val := rfl
+
+theorem decodeOptions_ede (msg : Dns.Bytes) (p : Nat) (h : Dns.Wire.At msg p [0, 15, 0, 2, 0, 15]) :
+    Dns.decodeOptions msg (p + 6) p = .ok [edeBlocked] := by
+  have hb2 : Dns.be16 msg (p + 2) = 2 := by
+    rw [Dns.Wire.at_be16_in h (i := 2) (by simp)]; decide
+  have hb0 : Dns.be16 msg p = 15 := by
+    have := Dns.Wire.at_be16_in h (i := 0) (by simp)
+    rw [Nat.add_zero] at this; rw [this]; decide
+  have hsl : Dns.slice msg (p + 4) 2 = [0, 15] := by
+    rw [Dns.Wire.at_slice_in h (i := 4) (by simp)]; decide
+  rw [Dns.decodeOptions]
+  simp only [show p < p + 6 by omega, ↓reduceDIte, hb2, show p + 4 + 2 ≤ p + 6 by omega, ↓reduceIte]
+  rw [Dns.decodeOptions]
+  simp only [show ¬ (p + 4 + 2 < p + 6) by omega, ↓reduceDIte, hb0, hsl]
+  rfl
+
+theorem decodeOptions_empty (msg : Dns.Bytes) (p : Nat) : Dns.decodeOptions msg p p = .ok [] := by
+  rw [Dns.decodeOptions]; simp
+
+/-- The OPT row `stage_opt` made stands for `optOf` (`DnsEncAccept.AMean`)
+in any octets that hold the staged root and option where they were staged. -/
+theorem opt_row_amean (bytes : Slice Std.U8) (rec : fictionet_proto_dns.dns_message.Record)
+    (payload : Std.U16) (rcode : Std.U16) (hrc : rcode.val ≤ 16) (d blocked : Bool) (s : Nat)
+    (hn1 : rec.name.wire.start.val = s) (hn2 : rec.name.wire.end.val = s + 1)
+    (hk : rec.kind = 41#u16) (hc : rec.class = payload)
+    (httl : rec.ttl.val = rcode.val / 16 * 2 ^ 24 + (if d then 2 ^ 15 else 0))
+    (hd1 : rec.data.start.val = s + 1) (hd2 : rec.data.end.val = s + 1 + (if blocked then 6 else 0))
+    (hat : Dns.Wire.At (wireOf bytes.val) s (0 :: (if blocked then [0, 15, 0, 2, 0, 15] else [])))
+    (hlen : s + 1 + (if blocked then 6 else 0) ≤ bytes.length) :
+    DnsEncAccept.AMean bytes rec (.opt (optOf payload rcode.val d blocked)) := by
+  have hroot : Dns.Wire.At (wireOf bytes.val) s (Dns.Name.flat []) := by
+    have := (Dns.Wire.at_cons.mp hat).1
+    simpa [Dns.Name.flat] using this
+  obtain ⟨t, hdn⟩ := Dns.Wire.decodeName_flat (wireOf bytes.val) [] (n := [])
+    ⟨by simp, by simp [Dns.Name.wireLength]⟩ hroot (limit := s + 1) (by simp [Dns.Name.flat])
+  have hd : rec.ttl.val / 2 ^ 24 = rcode.val / 16 := by
+    rw [httl]; cases d
+    · simp
+    · simp only [↓reduceIte]; omega
+  refine ⟨by rw [hk]; rfl, by rw [hn2]; omega, ⟨t, ?_⟩, by rw [hc]; rfl, ?_, ?_, ?_, ?_, ?_, by rw [hd2]; omega, ?_⟩
+  · rw [hn1, hn2, spec_eq]; simpa [Dns.Name.flat] using hdn
+  · simp only [optOf]; rw [hd]; omega
+  · simp only [optOf]; rw [httl]; cases d <;> simp <;> omega
+  · simp only [optOf]; rw [httl]; cases d <;> simp <;> omega
+  · simp only [optOf]; rw [httl]; cases d <;> simp <;> omega
+  · rw [hd1, hd2]; omega
+  · rw [hd1, hd2, spec_eq]
+    cases blocked with
+    | false => simp [optOf, decodeOptions_empty]
+    | true =>
+      have hede := (Dns.Wire.at_cons.mp hat).2
+      simp only [↓reduceIte] at hede ⊢
+      simpa [optOf, Nat.add_assoc] using decodeOptions_ede _ (s + 1) hede
+
+/-- The OPT row's size is its encoding's. -/
+theorem opt_row_size (rec : fictionet_proto_dns.dns_message.Record) (payload rcode : Std.U16) (d blocked : Bool)
+    (s : Nat) (hn1 : rec.name.wire.start.val = s) (hn2 : rec.name.wire.end.val = s + 1)
+    (hd1 : rec.data.start.val = s + 1) (hd2 : rec.data.end.val = s + 1 + (if blocked then 6 else 0)) :
+    recSize rec = (Dns.Encode.additional (.opt (optOf payload rcode.val d blocked))).length := by
+  unfold recSize
+  rw [hn1, hn2, hd1, hd2]
+  cases blocked <;>
+    simp [Dns.Encode.additional, Dns.Encode.opt, optOf, edeBlocked, Dns.Encode.option, Dns.Wire.length_beBytes]
+
 end DnsResponderFinish
