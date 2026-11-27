@@ -3669,7 +3669,8 @@ one of the reasons the RFC gives.
   reached (`inResponse`), not while zero-window probes are answered
   (MUST-37). For a SYN: "R2 for a SYN segment
   MUST be set large enough to provide retransmission of the segment for at
-  least 3 minutes (MUST-23)."
+  least 3 minutes (MUST-23)." The SYN age starts when TCP hands the
+  segment to the lower layer. The observed wire time is used by user timeout.
 * The user timeout (§3.9.1.1): "If data is not successfully delivered to
   the destination within the timeout period, the TCP endpoint will abort
   the connection"; §3.8.3: "The application can close the connection (i.e.,
@@ -3688,7 +3689,8 @@ def TimeoutCloseOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message
       let q := tr.take (j + 1)
       probesAnswered a (proj q) = false ∧ earliestOutstanding a (proj q) = some y ∧
         (thresholds cfg a q y).2 = some r2 ∧ reached a q y te r2 = true ∧
-        (awaitingSynAck a (proj q) = true → ∀ f, (transmissions a q y).2 = some f → f + 180000 ≤ t)) ∨
+        (awaitingSynAck a (proj q) = true → ∀ f,
+          ordinaryRtoStallSince a q y = some f → f + 180000 ≤ t)) ∨
     (c = .timeout ∧ probesAnswered a p = false ∧
       ∃ ms y f, userTimeoutNow (tr.take i) = some ms ∧ earliestOutstanding a p = some y ∧
         stalledSince a (tr.take i) y = some f ∧ f + ms ≤ t) ∨

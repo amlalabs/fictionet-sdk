@@ -3386,7 +3386,7 @@ theorem h2_t5_toListenTimeout_passive_r2_pos :
     refine ⟨2, 200010, 5000, .elapsed 180000, by decide +kernel, rfl,
       by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, ?_⟩
     intro _ f hf
-    have htr : (transmissions agreed (t5TrPos.take 3) 5000).2 = some 10 := by decide +kernel
+    have htr : ordinaryRtoStallSince agreed (t5TrPos.take 3) 5000 = some 10 := by decide +kernel
     rw [htr] at hf; cases hf; omega
 
 /-- **2H `T5` Negative:** Active (simultaneous-open) `SYN-RECEIVED` FAILS
