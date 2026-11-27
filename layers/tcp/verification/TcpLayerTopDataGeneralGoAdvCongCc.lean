@@ -1087,7 +1087,7 @@ theorem finish_fast_recovery_window {x d : conn.Conn B E} {ack : U64}
     rw [← ok_inj h]
     refine ⟨rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩
     have hge' : ¬ ack.val < x.send.max.val := hge
-    rw [ite_eq_right hge'] <;> rfl
+    rw [ite_eq_right hge']
 
 #print axioms finish_fast_recovery_window
 
@@ -2059,7 +2059,7 @@ theorem adv_prev_loss_proc
     · exact (headEs_quiet3 t optRtt optUrg e he).1.neutral
     · rw [List.mem_singleton] at he
       exact (show Quiet3 e from Or.inr (Or.inr ⟨t, cv, he⟩)).neutral
-  exact adv_prev_loss o12.1 hep hnew hnxt huna hle' huna' hflight hloss.2.2.2.1 hloss.2.2.2.2
+  exact adv_prev_loss (m := m) o12.1 hep hnew hnxt huna hle' huna' hflight hloss.2.2.2.1 hloss.2.2.2.2
     hneu (by rw [procInc_entries]; simp) rfl
 
 #print axioms adv_prev_loss_proc
