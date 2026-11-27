@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.same_ends
@@ -39,7 +40,7 @@ def matches_row
   Result Match
   := do
   let (state, b) ←
-    match row.state with
+    match row.incarnation.state with
     | conn.State.Closed => ok (conn.State.Closed, false)
     | conn.State.Listen => ok (conn.State.Listen, true)
     | conn.State.SynSent => ok (conn.State.SynSent, false)
@@ -54,7 +55,7 @@ def matches_row
   if b
   then
     let b1 ← bound_to row.bound ends.network
-    if (row.ends.local_port = ends.local_port) && b1
+    if (row.incarnation.ends.local_port = ends.local_port) && b1
     then ok Match.Listener
     else ok Match.No
   else
@@ -74,7 +75,7 @@ def matches_row
     if b1
     then ok Match.No
     else
-      let b2 ← same_ends row.ends ends
+      let b2 ← same_ends row.incarnation.ends ends
       if b2
       then ok Match.Connection
       else ok Match.No

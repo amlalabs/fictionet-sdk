@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Resend
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
@@ -41,9 +41,9 @@ def output.Conn.data_mss
   assemble.Run)) (self : conn.Conn B E) :
   Result Std.U64
   := do
-  let i ← lift (self.cold_mask &&& conn.COLD_TX)
+  let i ← lift (self.incarnation.cold_mask &&& conn.COLD_TX)
   if i = 0#u8
-  then ok self.agreed.send_mss
+  then ok self.incarnation.agreed.send_mss
   else
     output.Conn.data_mss_cold coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -59,21 +59,23 @@ def output.Conn.plan_lost
   assemble.Run)) (self : conn.Conn B E) :
   Result (Option output.Plan)
   := do
-  let «from» ← seq.max64 self.send.una self.send_cold.rxt
+  let «from» ←
+    seq.max64 self.incarnation.send.una self.incarnation.send_cold.rxt
   let edge ←
     assemble.Runs.lost_edge coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self.sacked self.congestion.mss
+      coreconvertAsMutESliceRunInst self.sacked self.incarnation.congestion.mss
   let (h_start, h_end) ←
     assemble.Runs.first_hole coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self.sacked «from» edge
   if h_start >= h_end
   then ok none
   else
-    let i ← lift (UScalar.cast .U64 self.send.buffer.len)
-    let i1 ← seq.sub0 h_start self.send.una
+    let i ← lift (UScalar.cast .U64 self.send_buffer.len)
+    let i1 ← seq.sub0 h_start self.incarnation.send.una
     let held ← seq.sub0 i i1
     let i2 ←
-      lift (core.num.U64.saturating_add self.send.una self.send.window)
+      lift (core.num.U64.saturating_add self.incarnation.send.una
+        self.incarnation.send.window)
     let room ← seq.sub0 i2 h_start
     let i3 ← h_end - h_start
     let i4 ← seq.min64 i3 held
@@ -85,7 +87,8 @@ def output.Conn.plan_lost
     let text ← seq.min64 i6 room
     let i7 ← lift (core.num.U64.saturating_add h_start text)
     let i8 ←
-      lift (core.num.U64.saturating_add self.send.una self.congestion.cwnd)
+      lift (core.num.U64.saturating_add self.incarnation.send.una
+        self.incarnation.congestion.cwnd)
     if (text = 0#u64) || (i7 > i8)
     then ok none
     else
@@ -105,28 +108,31 @@ def output.Conn.plan_first
   assemble.Run)) (self : conn.Conn B E) :
   Result (Option output.Plan)
   := do
-  let i ← seq.min64 self.send_cold.rxt self.send.max
-  let «from» ← seq.max64 self.send.una i
+  let i ← seq.min64 self.incarnation.send_cold.rxt self.incarnation.send.max
+  let «from» ← seq.max64 self.incarnation.send.una i
   let (h_start, h_end) ←
     assemble.Runs.first_hole coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self.sacked «from» self.send.max
+      coreconvertAsMutESliceRunInst self.sacked «from»
+      self.incarnation.send.max
   let (start, avail) ←
     if (self.sacked.len > 0#usize) && (h_start < h_end)
     then
       do
-      let i1 ← lift (UScalar.cast .U64 self.send.buffer.len)
-      let i2 ← seq.sub0 h_start self.send.una
+      let i1 ← lift (UScalar.cast .U64 self.send_buffer.len)
+      let i2 ← seq.sub0 h_start self.incarnation.send.una
       let held ← seq.sub0 i1 i2
       let i3 ← h_end - h_start
       let i4 ← seq.min64 i3 held
       ok (h_start, i4)
     else
       do
-      let i1 ← seq.sub0 self.send.max self.send.una
-      let i2 ← lift (UScalar.cast .U64 self.send.buffer.len)
+      let i1 ← seq.sub0 self.incarnation.send.max self.incarnation.send.una
+      let i2 ← lift (UScalar.cast .U64 self.send_buffer.len)
       let i3 ← seq.min64 i1 i2
-      ok (self.send.una, i3)
-  let i1 ← lift (core.num.U64.saturating_add self.send.una self.send.window)
+      ok (self.incarnation.send.una, i3)
+  let i1 ←
+    lift (core.num.U64.saturating_add self.incarnation.send.una
+      self.incarnation.send.window)
   let room ← seq.sub0 i1 start
   let i2 ←
     output.Conn.data_mss coreconvertAsRefBSliceU8Inst
@@ -154,7 +160,7 @@ def output.Conn.plan_resend
   Result (Option output.Plan)
   := do
   let (r, b) ←
-    match self.resend with
+    match self.incarnation.resend with
     | conn.Resend.No => ok (conn.Resend.No, false)
     | conn.Resend.First => ok (conn.Resend.First, false)
     | conn.Resend.Lost => ok (conn.Resend.Lost, true)
@@ -162,10 +168,12 @@ def output.Conn.plan_resend
   then
     output.Conn.plan_lost coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst { self with resend := r }
+      coreconvertAsMutESliceRunInst
+      { self with incarnation := { self.incarnation with resend := r } }
   else
     output.Conn.plan_first coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst { self with resend := r }
+      coreconvertAsMutESliceRunInst
+      { self with incarnation := { self.incarnation with resend := r } }
 
 end fictionet_layer_tcp

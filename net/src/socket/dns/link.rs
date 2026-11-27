@@ -126,7 +126,7 @@ impl<'a> Sends<'a> {
             let rest = &self.octets[OWNER + self.written..end];
             // Written in place into the send buffer's free room, one run
             // at a time, then held for sending.
-            let room = sock.conn.send.buffer.free_mut();
+            let room = sock.conn.send_buffer.free_mut();
             let n = room.len().min(rest.len());
             if n == 0 {
                 return;
@@ -582,6 +582,6 @@ impl DnsRuntime {
             return DnsArrival::Claimed;
         };
         let route = EngineRoute::Tcp { key };
-        take_reply(engine, &mut self.tx_queue, sockets, &route, &msg, payload)
+        take_reply(engine, sockets, &route, &msg, payload)
     }
 }

@@ -71,9 +71,9 @@ fn test_syn_sent_syn_ack_window_scaling() {
         },
     );
     assert_eq!(s.state(), State::Established);
-    assert_eq!(s.conn.agreed.send_shift, 7);
+    assert_eq!(s.conn.incarnation.agreed.send_shift, 7);
     // Scaling does not apply to the window of a SYN.
-    assert_eq!(s.conn.send.window, 42);
+    assert_eq!(s.conn.incarnation.send.window, 42);
 }
 
 // =============================================================================================
@@ -505,7 +505,7 @@ fn test_established_bad_ack() {
         },
     );
     recv(&mut s, 0, &[ours(0, 0)]);
-    assert_eq!(s.conn.send.una, s.conn.send.next);
+    assert_eq!(s.conn.incarnation.send.una, s.conn.incarnation.send.next);
 }
 
 /// smoltcp's `test_established_bad_seq`: each unacceptable segment is
@@ -526,7 +526,7 @@ fn test_established_bad_seq() {
         recv(&mut s, time, &[ours(0, 0)]);
     }
     assert_eq!(
-        s.conn.recv.next,
+        s.conn.incarnation.recv.next,
         fictionet_layer_tcp::CYCLE + u64::from(REMOTE_SEQ) + 1
     );
 }
@@ -614,7 +614,7 @@ fn established_with_stamps(tx_len: usize, mss: u16) -> TestSocket {
             ..their_syn()
         },
     );
-    let off = s.conn.send_cold.ts_offset;
+    let off = s.conn.incarnation.send_cold.ts_offset;
     recv(
         &mut s,
         0,
@@ -646,7 +646,7 @@ fn established_with_stamps(tx_len: usize, mss: u16) -> TestSocket {
 #[test]
 fn test_established_options_reduce_payload_when_local_mss_limited() {
     let mut s = established_with_stamps(64, 64);
-    let off = s.conn.send_cold.ts_offset;
+    let off = s.conn.incarnation.send_cold.ts_offset;
     s.send_slice(&[0; 64]).unwrap();
     recv(
         &mut s,
@@ -663,7 +663,7 @@ fn test_established_options_reduce_payload_when_local_mss_limited() {
 fn test_established_options_reduce_payload_when_remote_mss_limited() {
     let mss = usize::from(BASE_MSS);
     let mut s = established_with_stamps(mss, 9999);
-    let off = s.conn.send_cold.ts_offset;
+    let off = s.conn.incarnation.send_cold.ts_offset;
     s.send_slice(&vec![0; mss]).unwrap();
     recv(
         &mut s,
@@ -679,8 +679,9 @@ fn test_established_options_reduce_payload_when_remote_mss_limited() {
 /// smoltcp's `test_established_tiny_mss_with_options_makes_progress`: the
 /// peer's MSS of 10 is smaller than the Timestamps option, so Eff.snd.MSS
 /// is zero (RFC 9293 section 3.7.1: "min(SendMSS+20, MMS_S) - TCPhdrsize -
-/// IPoptionsize", TCPhdrsize 32) and no text may go. smoltcp raises the
-/// MSS to its minimum and sends.
+/// IPoptionsize", TCPhdrsize 32) and no text may go: the connection could
+/// never send, so the SYN,ACK is answered with a reset and the user told.
+/// smoltcp raises the MSS to its minimum and sends.
 #[test]
 fn test_established_tiny_mss_with_options_makes_progress() {
     const fn ts_gen() -> u32 {
@@ -709,17 +710,24 @@ fn test_established_tiny_mss_with_options_makes_progress() {
             ..SEND_TEMPL
         },
     );
-    assert_eq!(s.state(), State::Established);
-    assert_eq!(s.conn.agreed.send_mss, 0);
     recv(
         &mut s,
         0,
         &[Repr {
+            control: Control::Rst,
+            seq_number: LOCAL_SEQ + 1,
+            ack_number: None,
+            window_len: 0,
             timestamp: Some((0, 500)),
-            ..ours(0, 0)
+            ..RECV_TEMPL
         }],
     );
-    s.send_slice(&[0; 64]).unwrap();
+    assert_eq!(s.state(), State::Closed);
+    assert_eq!(
+        s.conn.take_report(),
+        Some(fictionet_layer_tcp::Report::Aborted)
+    );
+    assert!(s.send_slice(&[0; 64]).is_err());
     recv_nothing(&mut s, 0);
 }
 
@@ -761,11 +769,11 @@ fn test_established_fin_after_missing() {
         &mut s,
         0,
         &[Repr {
-            window_len: 52,
-            ..ours(0, 12)
+            window_len: 51,
+            ..ours(0, 13)
         }],
     );
-    assert_eq!(s.state(), State::Established);
+    assert_eq!(s.state(), State::CloseWait);
 }
 
 #[test]
@@ -865,6 +873,40 @@ fn test_abort_then_listen_sends_the_reset() {
         }],
     );
     assert_eq!(s.state(), State::Listen);
+}
+
+/// An ABORT's reset still goes when the socket connects again before the
+/// next poll (RFC 9293 section 3.10.5: "Send a reset segment:
+/// <SEQ=SND.NXT><CTL=RST>").
+#[test]
+fn test_abort_then_connect_sends_the_reset() {
+    let mut s = socket_established();
+    s.abort();
+    s.connect(REMOTE_END, LOCAL_END).unwrap();
+    let first = s.pull(0);
+    assert_eq!(
+        first.as_ref().map(|r| (r.control, r.seq_number)),
+        Some((Control::Rst, LOCAL_SEQ + 1)),
+        "the reset goes first: {first:?}"
+    );
+    assert_eq!(s.state(), State::SynSent);
+}
+
+/// An ABORT's reset still goes when the socket listens again and takes a
+/// SYN before the next poll.
+#[test]
+fn test_abort_then_listen_and_syn_sends_the_reset() {
+    let mut s = socket_established();
+    s.abort();
+    s.listen(LISTEN_END).unwrap();
+    s.send(0, &their_syn());
+    assert_eq!(s.state(), State::SynReceived);
+    let first = s.pull(0);
+    assert_eq!(
+        first.as_ref().map(|r| (r.control, r.seq_number)),
+        Some((Control::Rst, LOCAL_SEQ + 1)),
+        "the reset goes first: {first:?}"
+    );
 }
 
 #[test]
@@ -1114,7 +1156,7 @@ fn test_time_wait_retransmit() {
         }],
     );
     assert_eq!(
-        s.conn.timers.time_wait,
+        s.conn.incarnation.timers.time_wait,
         5_000 + 2 * fictionet_layer_tcp::MSL_MS
     );
 }
@@ -1239,7 +1281,7 @@ fn test_last_ack_partial_ack_no_challenge_ack() {
     recv_nothing(&mut s, 0);
     assert_eq!(s.state(), State::LastAck);
     assert_eq!(
-        s.conn.send.una,
+        s.conn.incarnation.send.una,
         fictionet_layer_tcp::CYCLE + u64::from(LOCAL_SEQ) + 2
     );
 }

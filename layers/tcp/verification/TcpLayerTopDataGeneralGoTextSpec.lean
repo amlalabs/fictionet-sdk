@@ -1,4 +1,7 @@
-import TcpLayerTopDataProcText
+import TcpLayerTopDataArriveRfcCore
+import TcpLayerTopDataProcPos
+import TcpLayerTopDataRunsMem
+import TcpLayerTopCloseArriveSyncSpec
 
 /-! # The receive side of a processed row: clause bodies and pure lemmas (`TcpLayerTopDataGeneralGoTextSpec`)
 
@@ -60,30 +63,30 @@ def RcvSyncAt (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E) (a : Agreed)
       TcpProtoSpec.remainingWindow (UInt32.ofNat row.recv.next.val) sa = some w →
       w.1 = UInt32.ofNat row.recv.next.val ∧ w.2 ≤ row.recv.edge.val - row.recv.next.val) ∧
     (∀ y ∈ rs.queued,
-      ∃ r ∈ TcpLayerSackInv.boardOf (lwE.view row.recv.early.rows) row.recv.early.len,
+      ∃ r ∈ TcpLayerSackInv.boardOf (lwE.view row.early.rows) row.early.len,
         ∃ p, r.1 ≤ p ∧ p < r.2 ∧ y = UInt32.ofNat p)
 
 /-- `RowMatchesInc.recv_buf_bytes`'s body for row `row`, log `p` and the
 `delivered` octets the user has received. -/
 def RecvBufAt (lwB : PoolProofs.Lawful iR iM) (row : conn.Conn B E) (a : Agreed)
     (p : List Event) (delivered : Nat) : Prop :=
-  rcvdData a p = delivered + row.recv.buffer.len.val ∧
+  rcvdData a p = delivered + row.recv_buffer.len.val ∧
   row.recv.next.val - (if row.recv.fin then 1 else 0) =
     row.recv.irs.val + 1 + rcvdData a p ∧
   (row.recv_cold.urgent_signaled = true → row.recv.fin = false →
     row.recv_cold.consumed.val = row.recv.irs.val + 1 + delivered) ∧
-  ∀ k, k < row.recv.buffer.len.val →
-    let b := ringByteAt lwB row.recv.buffer k
+  ∀ k, k < row.recv_buffer.len.val →
+    let b := ringByteAt lwB row.recv_buffer k
     (peerOctets a p)[delivered + k]? = some (some b) ∧
     (delivered + k, b) ∈ acceptedBytes a p
 
 /-- `RowMatchesInc.recv_early_bytes`'s body for row `row` and log `p`. -/
 def RecvEarlyAt (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (row : conn.Conn B E) (a : Agreed) (p : List Event) : Prop :=
-  ∀ r ∈ TcpLayerSackInv.boardOf (lwE.view row.recv.early.rows) row.recv.early.len,
+  ∀ r ∈ TcpLayerSackInv.boardOf (lwE.view row.early.rows) row.early.len,
     ∀ p', r.1 ≤ p' → p' < r.2 →
-      let k := row.recv.buffer.len.val + (p' - row.recv.next.val)
-      let b := ringByteAt lwB row.recv.buffer k
+      let k := row.recv_buffer.len.val + (p' - row.recv.next.val)
+      let b := ringByteAt lwB row.recv_buffer k
       (recvOctets a p).held.lookup (UInt32.ofNat p') = some b ∧
       (p' - (row.recv.irs.val + 1), b) ∈ acceptedBytes a p
 
@@ -179,11 +182,11 @@ theorem queued_iff_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     (row : conn.Conn B E) (a : Agreed) (p : List Event) (rs : ReceiveState)
     (hrs : receiveState a p = some rs)
     (hqu : ∀ y ∈ rs.queued,
-      ∃ r ∈ boardOf (lwE.view row.recv.early.rows) row.recv.early.len,
+      ∃ r ∈ boardOf (lwE.view row.early.rows) row.early.len,
         ∃ q, r.1 ≤ q ∧ q < r.2 ∧ y = UInt32.ofNat q)
     (hearly : RecvEarlyAt lwB lwE row a p) :
     ∀ y, y ∈ rs.queued ↔
-      y ∈ boardSeqs (boardOf (lwE.view row.recv.early.rows) row.recv.early.len) := by
+      y ∈ boardSeqs (boardOf (lwE.view row.early.rows) row.early.len) := by
   intro y
   constructor
   · intro hy
@@ -196,6 +199,85 @@ theorem queued_iff_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     have hc := recvOctets_held_subset_queued a p rs hrs e he
     rw [he1, List.contains_eq_mem, decide_eq_true_eq] at hc
     exact hc
+
+/-- The accepted-segment continuation from the ACK result to the text input
+keeps the receive ring, early runs and FIN position, and keeps the cold mask sound. -/
+theorem accepted_text_input_frame {ackRow heard stamped textRow : conn.Conn B E}
+    {seg : arrive.Seg} {ce : Bool} (bound : ackRow.recv.next.val < seq.LIMIT.val)
+    (sound : ColdMaskSound ackRow)
+    (heardRun : alive.Conn.heard iR iM eR eM ackRow ackRow.now = ok heard)
+    (stampRun : heard.agreed.stamps = .On →
+      arrive.Conn.note_timestamp iR iM eR eM heard seg = ok stamped)
+    (stampOff : heard.agreed.stamps = .Off → stamped = heard)
+    (markRun : ce = true → stamped.agreed.ecn = .On →
+      conn.Conn.refresh_cold_mask iR iM eR eM
+        { stamped with incarnation.ecn := { stamped.ecn with ece_owed := true } } = ok textRow)
+    (markOff : (ce = true → stamped.agreed.ecn = .Off) →
+      textRow = { stamped with incarnation.ecn :=
+        if (match stamped.agreed.ecn with | .Off => false | .On => true) &&
+          ((seg.flags &&& arrive.CWR) != 0#u8)
+        then { stamped.ecn with ece_owed := false } else stamped.ecn }) :
+    textRow.state = ackRow.state ∧ textRow.recv = ackRow.recv ∧
+    textRow.recv_buffer = ackRow.recv_buffer ∧ textRow.early = ackRow.early ∧
+    textRow.recv_cold.early_fin = ackRow.recv_cold.early_fin ∧ ColdMaskSound textRow := by
+  let Frame (row : conn.Conn B E) :=
+    row.state = ackRow.state ∧ row.recv = ackRow.recv ∧
+    row.recv_buffer = ackRow.recv_buffer ∧ row.early = ackRow.early ∧
+    row.recv_cold.early_fin = ackRow.recv_cold.early_fin ∧ ColdMaskSound row
+  have heardFrame : Frame heard := by
+    obtain ⟨row, run, off, on⟩ :=
+      TcpLayerTopCloseArriveSyncSpec.heard_spec iR iM eR eM ackRow ackRow.now
+    rw [heardRun] at run
+    obtain rfl := TcpLayerArrive.ok_inj run
+    cases idle : ackRow.idle
+    · rw [off idle]
+      exact ⟨rfl, rfl, rfl, rfl, rfl, sound⟩
+    · obtain ⟨_, shape, _⟩ := on idle
+      rw [shape]
+      exact ⟨rfl, rfl, rfl, rfl, rfl, sound⟩
+  have stampFrame : Frame stamped := by
+    cases stamp : heard.agreed.stamps
+    · rw [stampOff stamp]
+      exact heardFrame
+    · obtain ⟨row, run, shape⟩ :=
+        TcpLayerTopCloseArriveSyncSpec.note_timestamp_spec iR iM eR eM heard seg
+          (by change heard.recv.next.val < seq.LIMIT.val; rw [heardFrame.2.1]; exact bound)
+      rw [stampRun stamp] at run
+      obtain rfl := TcpLayerArrive.ok_inj run
+      cases option : seg.stamps with
+      | none =>
+        rw [option] at shape
+        rw [shape]
+        exact heardFrame
+      | some pair =>
+        obtain ⟨value, echo⟩ := pair
+        rw [option] at shape
+        obtain ⟨_, _, shape⟩ := shape
+        rw [shape]
+        split <;> exact heardFrame
+  obtain ⟨state, recv, buffer, early, fin, stampSound⟩ := stampFrame
+  by_cases mark : ce = true ∧ stamped.agreed.ecn = .On
+  · obtain ⟨cm, run, _, snd⟩ :=
+      TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec iR iM eR eM
+        { stamped with incarnation.ecn := { stamped.ecn with ece_owed := true } }
+    rw [markRun mark.1 mark.2] at run
+    obtain rfl := TcpLayerArrive.ok_inj run
+    exact ⟨state, recv, buffer, early, fin, snd⟩
+  · have noMark (marked : ce = true) : stamped.agreed.ecn = .Off := by
+      cases tag : stamped.agreed.ecn
+      · rfl
+      · exact False.elim (mark ⟨marked, tag⟩)
+    rw [markOff noMark]
+    refine ⟨state, recv, buffer, early, fin, ?_⟩
+    by_cases clear : ((match stamped.agreed.ecn with
+        | .Off => false
+        | .On => true) && ((seg.flags &&& arrive.CWR) != 0#u8)) = true
+    · rw [ite_eq_left clear]
+      exact TcpLayerTopCloseArriveSyncSpec.cold_mask_clear_ece stampSound
+    · rw [ite_eq_right clear]
+      exact stampSound
+
+#print axioms accepted_text_input_frame
 
 /-! ## Control bits -/
 

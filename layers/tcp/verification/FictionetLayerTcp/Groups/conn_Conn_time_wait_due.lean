@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_reached
 @[expose] public section
@@ -34,7 +35,7 @@ def conn.Conn.time_wait_due
   Result Bool
   := do
   let b ←
-    match self.state with
+    match self.incarnation.state with
     | conn.State.Closed => ok false
     | conn.State.Listen => ok false
     | conn.State.SynSent => ok false
@@ -48,10 +49,10 @@ def conn.Conn.time_wait_due
     | conn.State.TimeWait => ok true
   if b
   then
-    let b1 ← seq.reached self.timers.time_wait now
+    let b1 ← seq.reached self.incarnation.timers.time_wait now
     if b1
     then ok true
-    else ok ((now = seq.FAR) && self.reopen.tw_at_far)
+    else ok ((now = seq.FAR) && self.incarnation.tw_at_far)
   else ok false
 
 end fictionet_layer_tcp

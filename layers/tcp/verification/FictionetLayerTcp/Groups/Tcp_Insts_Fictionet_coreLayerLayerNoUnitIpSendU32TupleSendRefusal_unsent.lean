@@ -33,6 +33,6 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
   (now : Std.U64) (_why : fictionet_interface_datagrams.SendRefusal) :
   Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := do
-  Tcp.unsent_chosen memoryMemoryInst self now
+  Tcp.refused_chosen memoryMemoryInst self now
 
 end fictionet_layer_tcp

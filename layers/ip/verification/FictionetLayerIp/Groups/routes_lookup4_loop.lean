@@ -5,7 +5,7 @@ public import FictionetLayerIp.Groups.routes_Route4
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.mask4
-public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Acquiring
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -162,28 +162,5 @@ def Host.next_hop4_v4
   Result (Option Std.U32)
   := do
   Host.next_hop4_v4_at memoryMemoryInst self destination self.now
-
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes>}::route4_v4]:
-    Source: 'layers/ip/src/lib.rs'
-    Visibility: public -/
-def Host.route4_v4
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
-  Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes)
-  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes) (destination : Std.U32) :
-  Result (Option Std.U32)
-  := do
-  let (i, o) := self.last4
-  match o with
-  | none => Host.next_hop4_v4 memoryMemoryInst self destination
-  | some _ =>
-    if i = destination
-    then ok o
-    else Host.next_hop4_v4 memoryMemoryInst self destination
 
 end fictionet_layer_ip

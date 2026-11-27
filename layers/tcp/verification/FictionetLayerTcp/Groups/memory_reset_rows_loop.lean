@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Rows
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Conn_reset_closed_in_place
 @[expose] public section

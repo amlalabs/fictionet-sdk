@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Idle
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -39,7 +39,7 @@ def alive.Conn.idle_on
   assemble.Run)) (self : conn.Conn B E) :
   Result Bool
   := do
-  match self.idle with
+  match self.incarnation.idle with
   | conn.Idle.Off => ok false
   | conn.Idle.On => ok true
 
@@ -53,9 +53,19 @@ def alive.Conn.settle_idle
   assemble.Run)) (self : conn.Conn B E) :
   Result (conn.Conn B E)
   := do
-  let i ← lift (self.keep_alive_ms &&& self.user_timeout_ms)
+  let i ←
+    lift (self.settings.keep_alive_ms &&& self.settings.user_timeout_ms)
   if i = seq.FAR
-  then ok { self with idle := conn.Idle.Off }
-  else ok { self with idle := conn.Idle.On }
+  then
+    ok
+      {
+        self
+          with
+          incarnation := { self.incarnation with idle := conn.Idle.Off }
+      }
+  else
+    ok
+      { self with incarnation := { self.incarnation with idle := conn.Idle.On }
+      }
 
 end fictionet_layer_tcp

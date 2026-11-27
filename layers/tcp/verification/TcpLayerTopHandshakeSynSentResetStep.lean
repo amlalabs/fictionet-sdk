@@ -80,6 +80,8 @@ theorem synSent_reset_step_rel {M Bf Rn Rw Ow : Type}
       m.localAddress = inc.pair.localSocket.address)
     (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key)
+      tcpEndpointConfig inc.agreed (entries inc.log) x)
     -- Host-state update on `s'`:
     (hs'_clk : s'.clock.val = max now.val s.clock.val)
     (hs'_owed : s'.owed = s.owed)
@@ -122,16 +124,17 @@ theorem synSent_reset_step_rel {M Bf Rn Rw Ow : Type}
   refine TcpLayerTopDataArriveRst.arrive_reset_step_rel
     hrel hR hRows hNB hDue hslot hft (by rw [hst]; intro h0; cases h0)
     (by rw [phase_synSent_of_row hmatch0 hst hsent]; intro h0; cases h0)
-    hcs_nm hmatch0 hrst hxt hb hfits hretRoute hdispatch
+    hcs_nm hmatch0 hrst hxt hb hfits hretRoute hdispatch hchallenge
     (fun net hnet => TcpLayerTopHandshakeSynSentRecv.recvOk_preSync_np net _ inc.agreed inc.proto x
       hps hne (hrec net hnet) hecho hts hverd hinv hqd hrtt (hactok net hnet) hce hiw)
     hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt
     hs'_other hs'_at
     rfl rfl (by show TcpLayerTopCloseSpec.resetOwes row.reset = false; rw [hnr]; rfl) rfl
     (fun hadv => hrel.host_queue.advice_owed_sound hadv at_ row hslot)
-    ⟨rfl, rfl, rfl⟩ rfl rfl rfl rfl rfl rfl rfl rfl rfl
-    hwf.2.2.2.2.2.2.2.2.2.1 rfl rfl rfl rfl
+    rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    hwf.2.2.2.2.2.2.2.2.2.1 rfl (Or.inl ⟨rfl, rfl⟩)
+    (by unfold resetReport; rw [phase_synSent_of_row hmatch0 hst hsent]; rfl) rfl rfl rfl
     (TcpLayerTopCloseHelpers.ringWf_clear hwf.1) (TcpLayerTopCloseHelpers.ringWf_clear hwf.2.1)
-    rfl rfl rfl rfl rfl rfl hdef0 hsound hnow' ⟨(hRows.echo_negotiated at_ row hslot).1, SavedEcho.inactive rfl⟩
+    rfl rfl rfl rfl rfl rfl hdef0 hsound hnow'
 
 end TcpLayerTopHandshakeSynSentResetStep

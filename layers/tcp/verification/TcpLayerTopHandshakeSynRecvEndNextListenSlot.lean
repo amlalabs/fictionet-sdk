@@ -166,12 +166,12 @@ theorem listenRow_slotWf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     (hm' : RowMatchesInc (bufLaw laws) (runsLaw laws) l' nm (listenRow row rs) d) :
     SlotWf laws config (some d) l' nm (listenRow row rs) := by
   unfold SlotWf at hwf ⊢
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, _, a9, a10, a11, a12, a13, _, _, hF⟩ := hwf
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, _, a9, _, a11, a12, a13, _, _, hF⟩ := hwf
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, hgen⟩ := hF hft
   refine ⟨ringWf_clear _ _ a1, ringWf_clear _ _ a2, a3, a4, a5, a6, a7,
-    runsInv_empty _ _ _ _, a9, a10, a11, a12, a13, (fun h => by cases h),
+    runsInv_empty _ _ _ _, a9, Nat.zero_le _, a11, a12, a13, (fun h => by cases h),
     fun _ => ⟨by simp only [listenRow]; unfold conn.Timers.NONE; rfl, d, rfl, hm', hgen⟩,
     fun h => h.elim⟩
 
@@ -182,7 +182,7 @@ theorem rmi_cold_changed {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} (cm : U8) (ch : Bool)
     (h : RowMatchesInc lwB lwE l nm row inc) :
-    RowMatchesInc lwB lwE l nm { row with cold_mask := cm, changed := ch } inc := by
+    RowMatchesInc lwB lwE l nm { row with incarnation.cold_mask := cm, changed := ch } inc := by
   cases h
   constructor <;> assumption
 
@@ -192,7 +192,7 @@ theorem slotWf_listen_cold {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     {laws : TcpStorageLaws mem} {config : memory.Config} {last : Option (Inc Msg)}
     {l : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} (cm : U8) (ch : Bool)
     (hst : r.state = .Listen) (hwf : SlotWf laws config last l nm r) :
-    SlotWf laws config last l nm { r with cold_mask := cm, changed := ch } := by
+    SlotWf laws config last l nm { r with incarnation.cold_mask := cm, changed := ch } := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, _, hli, _⟩ := hwf
   refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, fun hc => ?_, fun hl => ?_,
     fun hf => ?_⟩
@@ -250,18 +250,18 @@ theorem endNextStep_listen_cm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
     (n' : U64) (hn : row.now.val ≤ n'.val) (hn' : n'.val ≤ s'.clock.val)
     (cm : U8) (ch : Bool) (hcm : (cm.val &&& conn.COLD_DEFERRED.val) = 0)
-    (hcold : ColdMaskSound { listenRow { row with now := n' } rs with cold_mask := cm, changed := ch })
-    (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some ({ listenRow { row with now := n' } rs with cold_mask := cm, changed := ch })))
-    (hrs : rs.from_tw = false ∧ rs.tw_at_far = false)
+    (hcold : ColdMaskSound { listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch })
+    (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some ({ listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch })))
+    (hrs : rs.from_tw = false ∧ rs.saved = none)
     -- `settle_listen`'s keep branch: no other row listens on an overlapping bound.
     (hlisten : ∀ j r2, j ≠ at_ → SlotSome mem s j r2 →
       r2.state = .Listen → row.ends.local_port = r2.ends.local_port →
       bounds_overlap row.bound r2.bound = ok false ∧ bounds_overlap r2.bound row.bound = ok false) :
-    EndNextStep mem laws config key s s' cs l now at_ row ({ listenRow { row with now := n' } rs with cold_mask := cm, changed := ch }) init inc x m
+    EndNextStep mem laws config key s s' cs l now at_ row ({ listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch }) init inc x m
       (listenNext inc x m) := by
   set nm := slotRecordId at_ row with hnm_def
   have hft : HasFourTuple row.state := by rw [hst]; trivial
-  have hnft : ¬ HasFourTuple ({ listenRow { row with now := n' } rs with cold_mask := cm, changed := ch }).state := id
+  have hnft : ¬ HasFourTuple ({ listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch }).state := id
   have hproto := listenNext_proto hm hst hop htw x m
   have hnres : inc.start.isResumed = false := hm.syn_recv_not_resumed hst
   have hf := hm.syn_recv_listen_carried hst hop htw
@@ -291,7 +291,7 @@ theorem endNextStep_listen_cm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     listenRow_match (TcpLayerTopTimersTickRfc.rmi_now_bump hm hn) hst hop htw x m rs hnames hawait
       (tcpLocalConfigOf config.receive_bytes) key net rfl hv0 hloc
   have hm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [endEv nm inc.pair x m]) nm
-      ({ listenRow { row with now := n' } rs with cold_mask := cm, changed := ch }) (listenNext inc x m) :=
+      ({ listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch }) (listenNext inc x m) :=
     rmi_cold_changed cm ch hm0
   have htn : (listenRow { row with now := n' } rs).timers.retransmit = seq.FAR ∧
       (listenRow { row with now := n' } rs).timers.persist = seq.FAR ∧
@@ -315,7 +315,6 @@ theorem endNextStep_listen_cm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       deferred_at := hda, count := hcnt, other := hother, at_row := hat,
       not_closed := (fun h => by cases h), not_syn_sent := (fun h => by cases h),
       not_established := (fun h => by cases h),
-      echo_negotiated := ⟨(hRows.echo_negotiated at_ row hslot).1, SavedEcho.inactive hrs.1⟩,
       generation := rfl, reset := rfl, reports_kept := ⟨rfl, rfl, rfl⟩, negative_advice := rfl,
       cold := hcold,
       now_le := hn',
@@ -350,7 +349,7 @@ theorem endNextStep_listen_cm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         dsimp only at hlc
         rw [Uniq.entries_append, Uniq.proj_append] at hlc
         exact (List.append_eq_nil_iff.mp hlc).1,
-      time_wait_exact := (fun h => by cases h), time_wait_only := fun _ => ⟨htn.2.2.1, hrs.2⟩,
+      time_wait_exact := (fun h => by cases h), time_wait_only := fun _ => ⟨htn.2.2.1, rfl⟩,
       user_timeout_valid := fun h => absurd rfl h, idle_positive := fun h => absurd htn.2.2.2.2 h,
       idle_exact := ⟨by simp [listenRow, conn.Timers.NONE], fun _ => rfl, fun _ => ⟨rfl, rfl, rfl⟩,
         fun _ => ⟨by simp [keepAliveDeadline, listenRow], by simp [userTimeoutDeadline, listenRow]⟩⟩,
@@ -369,11 +368,7 @@ theorem endNextStep_listen_cm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
   · exact incReopens_end_next inc (endInc inc x m) (listenNext inc x m) init hrec.2.2.2.1 hnres rfl
       (fun h => by cases h) (fun _ _ h => absurd h hnreop)
   · intro y m0 hcar
-    have hc := listenNext_carried hm hst x m
-    rw [hcar] at hc
-    have hmem : Entry.received y m0 ∈ entries (listenCarried inc.agreed inc.log) := by
-      rw [← hc]; simp [entries]
-    exact (hall _ hmem).elim
+    cases hcar.1
   · rw [hproto]; intro _; exact ⟨fun s1 hs1 => by simp [ourSyns, txs] at hs1,
       fun s1 hs1 => by simp [peerSyns, rxs, withPrefix, withPrefixAux] at hs1⟩
   · -- The next log listens on the row's binding, which no other record's overlaps.
@@ -438,7 +433,7 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
     (n' : U64) (hn : row.now.val ≤ n'.val) (hn' : n'.val ≤ s'.clock.val)
     (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some (listenRow { row with now := n' } rs)))
-    (hrs : rs.from_tw = false ∧ rs.tw_at_far = false)
+    (hrs : rs.from_tw = false ∧ rs.saved = none)
     -- `settle_listen`'s keep branch: no other row listens on an overlapping bound.
     (hlisten : ∀ j r2, j ≠ at_ → SlotSome mem s j r2 →
       r2.state = .Listen → row.ends.local_port = r2.ends.local_port →

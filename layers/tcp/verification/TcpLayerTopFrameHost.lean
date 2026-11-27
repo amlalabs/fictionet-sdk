@@ -196,8 +196,25 @@ theorem match_of_last {config : memory.Config} {key : Std.Array U8 32#usize}
     {i : Usize} {r0 : conn.Conn Bf Rn} {inc0 : Inc Msg}
     (hs : SlotSome mem s i r0) (hne : r0.state ≠ .Closed)
     (hgl : (cs (slotRecordId i r0)).getLast? = some inc0) :
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i r0) r0 inc0 :=
-  TcpLayerTopDataGeneralProcHost.activeRowInc_old hRows hs hne hgl
+    RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i r0) r0 inc0 := by
+  have wf := hRows.slot_wf i r0 hs
+  cases state : r0.state with
+  | Closed => exact absurd state hne
+  | Listen =>
+    obtain ⟨_, actual, last, matched, _⟩ := wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 state
+    rw [last] at hgl
+    cases Option.some.inj hgl
+    exact matched
+  | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck
+  | TimeWait =>
+    have full : HasFourTuple r0.state := by rw [state]; trivial
+    have fields := wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 full
+    repeat (first
+      | (obtain ⟨actual, last, matched, _⟩ := fields
+         rw [last] at hgl
+         cases Option.some.inj hgl
+         exact matched)
+      | replace fields := fields.2)
 
 theorem active_after {config : memory.Config} {key : Std.Array U8 32#usize}
     (H : SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
@@ -285,14 +302,10 @@ structure ChangedRows {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   live_no_reset : row'.state ≠ .Closed → row'.reset = conn.Reset.None
   live_no_close_report : row'.state ≠ .Closed → row'.reports.close = conn.CloseReport.None
   est_fin_none : row'.state = .Established → row'.send.fin = .None
-  echo_negotiated : EchoRow row'
   rx_shift_eq :
-    tcpShiftFor ((bufLaw laws).view row'.recv.buffer.storage).length =
+    tcpShiftFor ((bufLaw laws).view row'.recv_buffer.storage).length =
       tcpShiftFor config.receive_bytes.val
-  retrans_limits_wf :
-    row'.retrans.r1_ms = 3000#u64 ∧
-    row'.retrans.r2_syn_ms = 180000#u64 ∧
-    (row'.retrans.r2_ms = seq.FAR ∨ 3000 < row'.retrans.r2_ms.val)
+  retrans_limits_wf : row'.retrans.r2_syn_ms = 180000#u64
   syn_una_iss_sync : HasFourTuple row'.state →
     ((row'.state = .SynSent ∨ row'.state = .SynReceived) → row'.send.una = row'.send.iss) ∧
     (row'.send.una = row'.send.iss →
@@ -315,17 +328,18 @@ structure ChangedRows {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       row'.recv.edge.val - row'.recv.next.val ≤ 1073741824) ∧
     (row'.state = .Listen →
       row'.send.fin = conn.Fin.None ∧ row'.recv.fin = false ∧
-      row'.recv.buffer.len = 0#usize ∧
+      row'.recv_buffer.len = 0#usize ∧
       row'.recv.edge.val - row'.recv.next.val ≤ 1073741824) ∧
     (row'.state = .SynSent →
-      row'.recv.fin = false ∧ row'.recv.buffer.len = 0#usize ∧
+      row'.recv.fin = false ∧ row'.recv_buffer.len = 0#usize ∧
       row'.send.max.val ≤ row'.send.iss.val + 1 ∧
       row'.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧
-      row'.recv.early.len = 0#usize)
+      row'.early.len = 0#usize)
   send_max_le_buf : HasFourTuple row'.state →
-    row'.send.max.val ≤ textStart row' + row'.send.buffer.len.val +
+    row'.send.max.val ≤ textStart row' + row'.send_buffer.len.val +
       (match row'.send.fin with | .Sent at' => if row'.send.una.val ≤ at'.val then 1 else 0 | _ => 0)
-  reopen_no_syn_data : ∀ y m, inc2.carried = [.entry (.received y m)] →
+  reopen_no_syn_data : ∀ y m, (inc2.start = .reopened ∧
+    inc2.carried.getLast? = some (.entry (.received y m))) →
     y.d.queued = [] ∧ y.seg.header.flags.fin = false
   listen_start_clean : TcpProtoSpec.nextStart inc2.toConn = .listen →
     TcpProtoSpec.proj (TcpProtoSpec.entries (TcpProtoSpec.startPrefix inc2.agreed inc2.log)) = []
@@ -335,19 +349,19 @@ structure ChangedRows {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (∀ s1 ∈ TcpProtoSpec.peerSyns inc2.proto, ∀ s2 ∈ TcpProtoSpec.peerSyns inc2.proto,
       s1.wsValues.isEmpty = s2.wsValues.isEmpty)
   slot_wf :
-    RingWf (bufLaw laws) row'.recv.buffer ∧
-    RingWf (bufLaw laws) row'.send.buffer ∧
-    config.receive_bytes.val ≤ ((bufLaw laws).view row'.recv.buffer.storage).length ∧
-    config.send_bytes.val ≤ ((bufLaw laws).view row'.send.buffer.storage).length ∧
-    config.runs.val ≤ ((runsLaw laws).view row'.recv.early.rows).length ∧
+    RingWf (bufLaw laws) row'.recv_buffer ∧
+    RingWf (bufLaw laws) row'.send_buffer ∧
+    config.receive_bytes.val ≤ ((bufLaw laws).view row'.recv_buffer.storage).length ∧
+    config.send_bytes.val ≤ ((bufLaw laws).view row'.send_buffer.storage).length ∧
+    config.runs.val ≤ ((runsLaw laws).view row'.early.rows).length ∧
     config.runs.val ≤ ((runsLaw laws).view row'.sacked.rows).length ∧
     TcpLayerSackInv.SackBoardInv (runsLaw laws) row' ∧
-    TcpLayerSackInv.RunsInv (runsLaw laws) row'.recv.early row'.recv.next.val
+    TcpLayerSackInv.RunsInv (runsLaw laws) row'.early row'.recv.next.val
       (min row'.recv.edge.val
         (row'.recv.next.val +
-          (((bufLaw laws).view row'.recv.buffer.storage).length - row'.recv.buffer.len.val))) ∧
+          (((bufLaw laws).view row'.recv_buffer.storage).length - row'.recv_buffer.len.val))) ∧
     row'.ack_delay_ms.val ≤ 200 ∧
-    row'.challenge.count.val ≤ row'.challenge.limit.val ∧
+    row'.challenge.count.val ≤ row'.settings.challenge_limit.val ∧
     (row'.keep_alive_ms = seq.FAR ∨
       (1 ≤ row'.keep_alive_ms.val ∧ row'.keep_alive_ms.val ≤ seq.FAR.val / 4)) ∧
     (row'.user_timeout_ms = seq.FAR ∨
@@ -390,10 +404,10 @@ structure ChangedRows {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       TxChecksumAndMtuOk row' ∧
       CongestionWf row'.congestion row'.cc.cubic ∧
       (∀ at' : U64, row'.send.fin = conn.Fin.Sent at' →
-        (row'.send.una.val ≤ at'.val → at'.val = textStart row' + row'.send.buffer.len.val) ∧
-        (at'.val < row'.send.una.val → row'.send.buffer.len.val = 0)) ∧
+        (row'.send.una.val ≤ at'.val → at'.val = textStart row' + row'.send_buffer.len.val) ∧
+        (at'.val < row'.send.una.val → row'.send_buffer.len.val = 0)) ∧
       row'.recv.edge.val - row'.recv.next.val ≤
-        ((bufLaw laws).view row'.recv.buffer.storage).length - row'.recv.buffer.len.val ∧
+        ((bufLaw laws).view row'.recv_buffer.storage).length - row'.recv_buffer.len.val ∧
       (row'.retrans.probe_since = seq.FAR ∨ row'.retrans.probe_since.val ≤ row'.now.val) ∧
       ∃ inc, (cs' (slotRecordId at_ row')).getLast? = some inc ∧
         RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row') row' inc ∧
@@ -421,11 +435,11 @@ structure ChangedRows {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   reopen_saved_sync : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
     row'.reopen.from_tw = true →
     row'.state = .SynReceived ∧
-    row'.reopen.saved.active = true ∧
     inc2.start = .reopened ∧
-    ∃ pre prev, cs' (slotRecordId at_ row') = pre ++ [prev, inc2] ∧
-      TcpLayerTopTimersTickSlot.ReopenBody config key inc2 prev row'.reopen.saved
-        row'.reopen.prev_max row'.ends ((bufLaw laws).view row'.recv.buffer.storage).length
+    ∃ saved pre prev, row'.reopen.saved = some saved ∧
+      cs' (slotRecordId at_ row') = pre ++ [prev, inc2] ∧
+      TcpLayerTopTimersTickSlot.ReopenBody config key inc2 prev saved row'.settings
+        row'.reopen.prev_max row'.ends ((bufLaw laws).view row'.recv_buffer.storage).length
         row'.now.val
 
 /-- A log that has not ended does not hand its record back to LISTEN. -/
@@ -472,7 +486,8 @@ theorem rowsInv_after
     (P : ChangedPairs mem s' at_ row') :
     RowsInv mem laws config key s' cs' (l ++ evs) := by
   have hreop_clean' : ∀ nm0 ∈ names (toHostLog (l ++ evs)), ∀ inc0 ∈ cs' nm0,
-      ∀ y m0, inc0.carried = [.entry (.received y m0)] →
+      ∀ y m0, (inc0.start = .reopened ∧
+        inc0.carried.getLast? = some (.entry (.received y m0))) →
         y.d.queued = [] ∧ y.seg.header.flags.fin = false := by
     intro nm0 hnm0 inc0 hinc0 y m0 hcar
     have hnm_l := (names_after H nm0).mp hnm0
@@ -490,7 +505,7 @@ theorem rowsInv_after
     · exact hRows.listen_start_clean _ hnm_l inc0 hold next
   refine
     { count_ok := ?_, gen_mono := ?_, cold_mask_sound := ?_, live_no_reset := ?_,
-      live_no_close_report := ?_, est_fin_none := ?_, echo_negotiated := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_,
+      live_no_close_report := ?_, est_fin_none := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_,
       syn_una_iss_sync := ?_, ts_offset_sync := ?_, receive_shift_sync := ?_,
       pre_sync_clean := ?_, send_max_le_buf := ?_, reopen_no_syn_data := hreop_clean',
       listen_start_clean := listenClean, all_syns_ws := ?_, slot_wf := ?_,
@@ -517,10 +532,6 @@ theorem rowsInv_after
     rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
     · exact C.est_fin_none
     · exact hRows.est_fin_none i r0 hs
-  · intro i r0 hs0
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact C.echo_negotiated
-    · exact hRows.echo_negotiated i r0 hs
   · intro i r0 hs0
     rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
     · exact C.rx_shift_eq
@@ -610,10 +621,10 @@ theorem rowsInv_after
   · intro i r0 inc0 hact_i hftw
     rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨hne_i, hact0⟩
     · exact C.reopen_saved_sync hact_i hftw
-    · obtain ⟨h1, h2, h3, pre, prev, hcs_pre, hrest0⟩ :=
+    · obtain ⟨state, start, saved, pre, prev, found, history, body⟩ :=
         hRows.reopen_saved_sync i r0 inc0 hact0 hftw
-      exact ⟨h1, h2, h3, pre, prev, by rw [H.cs'_other _ (other_id_ne i r0 hne_i)]; exact hcs_pre,
-        hrest0⟩
+      exact ⟨state, start, saved, pre, prev, found,
+        by rw [H.cs'_other _ (other_id_ne i r0 hne_i)]; exact history, body⟩
 
 /-- `ChangedRows` for a row that changes only its clock `now` (forward) and `owes`:
 every slot clause reads neither or holds for a later clock, the record's earlier
@@ -638,7 +649,6 @@ theorem changedRows_now_owes {n' : U64} {ow : Bool}
       live_no_reset := hRows.live_no_reset at_ row H.slot
       live_no_close_report := hRows.live_no_close_report at_ row H.slot
       est_fin_none := hRows.est_fin_none at_ row H.slot
-      echo_negotiated := hRows.echo_negotiated at_ row H.slot
       rx_shift_eq := hRows.rx_shift_eq at_ row H.slot
       retrans_limits_wf := hRows.retrans_limits_wf at_ row H.slot
       syn_una_iss_sync := hRows.syn_una_iss_sync at_ row H.slot
@@ -648,7 +658,7 @@ theorem changedRows_now_owes {n' : U64} {ow : Bool}
       send_max_le_buf := hRows.send_max_le_buf at_ row H.slot
       reopen_no_syn_data := fun y m0 hcar =>
         hRows.reopen_no_syn_data _ H.match0.in_names inc (inc_mem H) y m0
-          (by rw [← H.carried_eq]; exact hcar)
+          (by rw [← H.start_eq, ← H.carried_eq]; exact hcar)
       listen_start_clean := fun next => (nextStart_ne_listen _ hmatch'.not_ended next).elim
       all_syns_ws := hsyns
       slot_wf := ?_
@@ -666,17 +676,35 @@ theorem changedRows_now_owes {n' : U64} {ow : Bool}
         le_trans f24 hnow, f25, f26, f27, f28, f29.imp_right (fun hp => le_trans hp hnow),
         inc2, getLast_at H, hmatch', hg⟩
   · intro _ hftw
-    obtain ⟨h1, h2, h3, pre, prev, hcs_pre, hpair, hrest⟩ :=
+    obtain ⟨state, start, saved, pre, prev, found, hcs_pre, oldBody⟩ :=
       hRows.reopen_saved_sync at_ row inc (active_before H hlive) hftw
     have hinit : init = pre ++ [prev] := by
       have h0 : init ++ [inc] = (pre ++ [prev]) ++ [inc] := by
         rw [← H.cs_nm, hcs_pre]; simp
       exact List.append_cancel_right h0
-    have hb : TcpLayerTopTimersTickSlot.ReopenBody config key inc prev row.reopen.saved
-        row.reopen.prev_max row.ends ((bufLaw laws).view row.recv.buffer.storage).length n'.val :=
-      TcpLayerTopTimersTickSlot.reopenBody_now_mono (by exact ⟨hpair, hrest⟩) hnow
-    refine ⟨h1, h2, by rw [H.start_eq]; exact h3, pre, prev, ?_, by rw [H.pair_eq]; exact hb.1, hb.2⟩
-    rw [recordId_eq H, H.cs'_nm, hinit]; simp
+    have body : TcpLayerTopTimersTickSlot.ReopenBody config key inc prev saved row.settings
+        row.reopen.prev_max row.ends ((bufLaw laws).view row.recv_buffer.storage).length row.now.val :=
+      oldBody
+    have retimed := TcpLayerTopTimersTickSlot.reopenBody_now_mono body hnow
+    refine ⟨state, by rw [H.start_eq]; exact start, saved, pre, prev, found, ?_, ?_⟩
+    · rw [recordId_eq H, H.cs'_nm, hinit]; simp
+    · have current := hmatch'.settings_sync
+      have prior := H.match0.settings_sync
+      obtain ⟨nag, cub, r2, user, alive, interval, reports, tos, ttl, _⟩ := current
+      obtain ⟨nag0, cub0, r20, user0, alive0, interval0, reports0, tos0, ttl0, _⟩ := prior
+      have nagEq := nag.trans nag0.symm
+      have cubEq := cub.trans cub0.symm
+      have r2Eq := r2.trans r20.symm
+      have userEq := user.trans user0.symm
+      have aliveEq := alive.trans alive0.symm
+      have intervalEq := Iff.intro (fun _ => interval0) (fun _ => interval)
+      have reportEq := reports.trans reports0.symm
+      have tosEq := tos.trans tos0.symm
+      have ttlEq := ttl.trans ttl0.symm
+      unfold TcpLayerTopTimersTickSlot.ReopenBody at retimed ⊢
+      dsimp only at retimed ⊢
+      rw [H.pair_eq, nagEq, cubEq, r2Eq, userEq, aliveEq, intervalEq, reportEq, tosEq, ttlEq]
+      exact retimed
 
 end
 

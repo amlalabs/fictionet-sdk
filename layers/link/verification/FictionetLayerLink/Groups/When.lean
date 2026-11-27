@@ -37,6 +37,7 @@ structure nd.Neighbour6 where
   since : Std.U64
   deadline : Std.U64
   sent : Std.U8
+  failed : Bool
   want_ns : nd.Solicit
   ns_spaced_from : When
 

@@ -1567,7 +1567,6 @@ dependencies = [
  "fictionet-layer-link",
  "fictionet-layer-tcp",
  "fictionet-layer-udp",
- "fictionet-proto-udp",
 ]
 
 [[package]]

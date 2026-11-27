@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerLink.Groups.Want
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.ARP_ATTEMPTS
 public import FictionetLayerLink.Groups.spaced
 public import FictionetLayerLink.Groups.Link_neighbours_len
 public import FictionetLayerLink.Groups.Link_unheld_live
@@ -52,7 +53,7 @@ def Link.wanted_loop
                | Want.No => ok false
                | Want.Yes => ok true
     let b2 ← spaced n.asked now
-    if (b && b1) && b2
+    if ((b && b1) && (n.sent < ARP_ATTEMPTS)) && b2
     then ok «at»
     else
       let at1 ← «at» + 1#usize

@@ -43,16 +43,6 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralEnvTrace
 
-/-- The case `RowMatchesInc.agreed_sync` leaves open: not established, crossed
-initial SYNs, options not settled. There our SYN offered window scaling, and
-with Timestamps on both sides offered them. -/
-def CrossingOffers {B E : Type} (row : conn.Conn B E) (a : Agreed) (p : List Event) : Prop :=
-  established a p = false → crossingSyns p = true → crossingOptionsSettled p = false →
-    (ourSyns p).any (fun s => !s.wsValues.isEmpty) = true ∧
-    (row.agreed.stamps = .On →
-      (peerSyns p).any (fun s => !s.tsValues.isEmpty) = true ∧
-      (ourSyns p).any (fun s => !s.tsValues.isEmpty) = true)
-
 variable {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}

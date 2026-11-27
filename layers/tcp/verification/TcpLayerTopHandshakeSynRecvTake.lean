@@ -25,6 +25,24 @@ open TcpLayerTopInv
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
+namespace TcpLayerTopHandshakeSynRecvArmRstItem
+
+/-- `tx_tos` of a reset: the row's TOS with the ECN bits cleared. -/
+theorem tx_tos_rst_spec {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) :
+    conn.Conn.tx_tos iR iM eR eM c 0#u64 0#u64 arrive.RST = ok (c.tos &&& 252#u8) := by
+  unfold conn.Conn.tx_tos
+  cases c.agreed.ecn with
+  | Off => simp [bind_ok]
+  | On =>
+    have hbit : (arrive.RST &&& (arrive.SYN ||| arrive.RST) != 0#u8) = true := by
+      unfold arrive.SYN arrive.RST; decide
+    simp [bind_ok, lift, hbit]
+
+end TcpLayerTopHandshakeSynRecvArmRstItem
+
 namespace TcpLayerTopHandshakeSynRecvTake
 
 /-- `Tcp.tick_row_for_take` on a row that is not `CLOSED` and whose timers are
@@ -34,18 +52,18 @@ theorem tick_row_for_take_quiet_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory
     (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
-    (hwake : ¬ (row.timers.wake ≤ now ∧ row.timers.wake < seq.FAR))
-    (htw : ¬ (now = seq.FAR ∧ row.reopen.tw_at_far = true))
-    (hst : row.state ≠ .Closed) :
+    (hwake : ¬ (row.incarnation.timers.wake ≤ now ∧ row.incarnation.timers.wake < seq.FAR))
+    (htw : ¬ (now = seq.FAR ∧ row.incarnation.tw_at_far = true))
+    (hst : row.incarnation.state ≠ .Closed) :
     Tcp.tick_row_for_take mem s at_ now =
       ok (false,
         { s with
           rows := back (some { row with now := if now > row.now then now else row.now })
           reports_owed := row.reports.pending || s.reports_owed
-          advice_owed := row.retrans.negative_advice_owed || s.advice_owed }) := by
+          advice_owed := row.incarnation.retrans.negative_advice_owed || s.advice_owed }) := by
   unfold Tcp.tick_row_for_take
   rw [hmut, bind_ok]
-  have hrch : seq.reached row.timers.wake now = ok false := by
+  have hrch : seq.reached row.incarnation.timers.wake now = ok false := by
     unfold seq.reached
     simp only [ok.injEq]
     by_contra hne
@@ -54,24 +72,24 @@ theorem tick_row_for_take_quiet_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory
     exact hne
   have hif : (if now > row.now then (ok now : Result U64) else ok row.now) =
       ok (if now > row.now then now else row.now) := by split <;> rfl
-  have htw' : ((now = seq.FAR) && row.reopen.tw_at_far) = false := by
-    cases hb : row.reopen.tw_at_far with
+  have htw' : ((now = seq.FAR) && row.incarnation.tw_at_far) = false := by
+    cases hb : row.incarnation.tw_at_far with
     | false => simp
     | true =>
       simp only [Bool.and_true, decide_eq_false_iff_not]
       intro heq; exact htw ⟨heq, hb⟩
   show _ = ok (false,
     { s with
-      rows := back (some { row with state := row.state,
+      rows := back (some { row with incarnation.state := row.incarnation.state,
                                     now := if now > row.now then now else row.now })
       reports_owed := row.reports.pending || s.reports_owed
-      advice_owed := row.retrans.negative_advice_owed || s.advice_owed })
-  cases hs : row.state with
+      advice_owed := row.incarnation.retrans.negative_advice_owed || s.advice_owed })
+  cases hs : row.incarnation.state with
   | Closed => exact absurd hs hst
   | _ =>
     simp only [hs, bind_ok, uncurry_apply_pair, hif, hrch, htw', Bool.false_eq_true, ↓reduceIte,
       Bool.and_false, Bool.false_and, Bool.true_and]
-    cases hp : row.reports.pending <;> cases ha : row.retrans.negative_advice_owed <;>
+    cases hp : row.reports.pending <;> cases ha : row.incarnation.retrans.negative_advice_owed <;>
       simp
 
 /-- `arrive_row_with` on a `SYN-RECEIVED` row whose timers are not reached at
@@ -83,13 +101,13 @@ theorem arrive_row_with_synReceived_quiet_spec {B E : Type}
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (bytes : Slice U8)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce : Bool) (now : U64)
     (ends : conn.Ends) (hends : ends_of net sp dp = ok ends)
-    (hst : row.state = .SynReceived)
-    (hwake : ¬ (row.timers.wake ≤ now ∧ row.timers.wake < seq.FAR)) :
+    (hst : row.incarnation.state = .SynReceived)
+    (hwake : ¬ (row.incarnation.timers.wake ≤ now ∧ row.incarnation.timers.wake < seq.FAR)) :
     arrive_row_with iR iM eR eM row key decoded sg bytes net sp dp ce now =
       arrive.Conn.arrive_open_with iR iM eR eM
         { row with now := if now > row.now then now else row.now } decoded sg bytes ends ce now := by
   unfold arrive_row_with
-  have hrch : seq.reached row.timers.wake now = ok false := by
+  have hrch : seq.reached row.incarnation.timers.wake now = ok false := by
     unfold seq.reached
     simp only [ok.injEq]
     by_contra hne
@@ -115,8 +133,8 @@ def ResetMarks {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row' : conn.Conn B E) (tos : U8) (hop : Option U8) : Prop :=
-  ((row'.state = .Closed ∨ row'.state = .Listen) → tos = 0#u8 ∧ hop = none) ∧
-  ((row'.state ≠ .Closed ∧ row'.state ≠ .Listen) →
+  ((row'.incarnation.state = .Closed ∨ row'.incarnation.state = .Listen) → tos = 0#u8 ∧ hop = none) ∧
+  ((row'.incarnation.state ≠ .Closed ∧ row'.incarnation.state ≠ .Listen) →
     conn.Conn.tx_tos iR iM eR eM row' 0#u64 0#u64 arrive.RST = ok tos ∧ hop = row'.hop_limit)
 
 /-- What `take_general` reads off the segment's timestamps for a reset it
@@ -140,7 +158,7 @@ private theorem seg_stamps_some (sg : arrive.Seg) (p : U32 × U32) (h : sg.stamp
   cases sg; cases h; rfl
 
 private theorem with_state_self {B E : Type} (r : conn.Conn B E) (st : conn.State)
-    (h : r.state = st) : ({ r with state := st } : conn.Conn B E) = r := by
+    (h : r.incarnation.state = st) : ({ r with incarnation.state := st } : conn.Conn B E) = r := by
   subst h; rfl
 
 /-- The host after the row's write-back, `sb`, and after `settle_listen` when
@@ -148,9 +166,9 @@ the arrival took a SYN-RECEIVED row back to LISTEN (`s3`). -/
 def SettleStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (sb : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row2 row' : conn.Conn Bf Rn)
     (s3 : Tcp M Bf Rn Rw Ow) : Prop :=
-  (row2.state = .SynReceived ∧ row'.state = .Listen →
+  (row2.incarnation.state = .SynReceived ∧ row'.incarnation.state = .Listen →
     ∃ c, Tcp.settle_listen mem sb at_ = ok (c, s3)) ∧
-  (¬ (row2.state = .SynReceived ∧ row'.state = .Listen) → s3 = sb)
+  (¬ (row2.incarnation.state = .SynReceived ∧ row'.incarnation.state = .Listen) → s3 = sb)
 
 private def wasSynReceived : conn.State → Bool
   | .SynReceived => true
@@ -163,7 +181,7 @@ private theorem wasSynReceived_true (state : conn.State) :
 -- Isolate the extracted match so the arrival proof can use a state frame.
 set_option linter.auxLemma false in
 private theorem syn_received_match_spec {B E : Type} (row : conn.Conn B E) :
-    Tcp.tick_row_for_take.match_3 (fun _ => Result (conn.State × Bool)) row.state
+    Tcp.tick_row_for_take.match_3 (fun _ => Result (conn.State × Bool)) row.incarnation.state
       (fun _ => ok (.Closed, false))
       (fun _ => ok (.Listen, false))
       (fun _ => ok (.SynSent, false))
@@ -175,9 +193,10 @@ private theorem syn_received_match_spec {B E : Type} (row : conn.Conn B E) :
       (fun _ => ok (.Closing, false))
       (fun _ => ok (.LastAck, false))
       (fun _ => ok (.TimeWait, false)) =
-    (ok (row.state, wasSynReceived row.state) : Result (conn.State × Bool)) := by
-  cases row.state <;> rfl
+    (ok (row.incarnation.state, wasSynReceived row.incarnation.state) : Result (conn.State × Bool)) := by
+  cases row.incarnation.state <;> rfl
 
+set_option maxHeartbeats 650000 in
 /-- After the arrival tick, the real take uses either the retained slot or
 the slot found by redispatch. The reset gate, row writeback, and any listener
 settlement use that same selected slot. -/
@@ -201,6 +220,7 @@ theorem take_general_after_tick_row_spec {M Bf Rn Rw Ow : Type} (mem : memory.Me
     (hselect : if closed then Tcp.find_for mem s2 net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_) else initial = at_)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s2.rows at_ = ok (some row2, back))
+    (hstate : row2.incarnation.state = .SynReceived)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) :
@@ -224,6 +244,22 @@ theorem take_general_after_tick_row_spec {M Bf Rn Rw Ow : Type} (mem : memory.Me
           Tcp.owe_with_ts mem { s3 with reports_owed := row'.reports.pending || s3.reports_owed }
             ends r1 tos hop present 0#u32 ecr = ok s4 →
           Tcp.take_general mem s net bytes sy ce now = ok (.Row at_, s4))) := by
+  have selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s2.rows at_ = ok (some row2) := by
+    obtain ⟨option, back', read, write⟩ := laws.rows.1 s2.rows at_
+    rw [hmut] at write
+    simpa only [← (Prod.mk.inj (TcpLayerScoreboard.ok_inj write)).1] using read
+  have noOpeningReset : Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false := by
+    cases mss : decoded.options.mss
+    · simp [Tcp.listen_syn_would_owe_reset, mss]
+    · unfold Tcp.listen_syn_would_owe_reset
+      simp only [mss, arrive.has, lift, bind_ok]
+      split <;> simp_all [bind_ok]
+      intro _
+      split
+      · simp [bind_ok, hstate]
+      · split
+        · split <;> simp [bind_ok, hstate]
+        · simp [bind_ok, hstate]
   unfold Tcp.take_general
   rw [hclk, bind_ok]
   simp only [uncurry_apply_pair]
@@ -261,7 +297,8 @@ theorem take_general_after_tick_row_spec {M Bf Rn Rw Ow : Type} (mem : memory.Me
              | false => rfl
              | true => exact absurd ⟨hfull, rfl⟩ hnot
            simp only [eq_true hfull, ↓reduceIte]; rw [hrw hfull, bind_ok, hwr]
-           simp only [Bool.false_eq_true, ↓reduceIte])
+           simp only [Bool.false_eq_true, ↓reduceIte]
+           rw [noOpeningReset, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte])
         | simp only [eq_false hfull, ↓reduceIte]
       all_goals
         rw [hmut, bind_ok]
@@ -270,23 +307,23 @@ theorem take_general_after_tick_row_spec {M Bf Rn Rw Ow : Type} (mem : memory.Me
         simp only [bind_ok, uncurry_apply_pair]
         rw [with_state_self row2 _ rfl, harr, bind_ok]
         simp only [uncurry_apply_pair]
-        by_cases hc : row'.state = .Closed ∨ row'.state = .Listen
+        by_cases hc : row'.incarnation.state = .Closed ∨ row'.incarnation.state = .Listen
         all_goals first
           | (obtain ⟨rfl, rfl⟩ := hm1 hc
              rcases hc with hs | hs <;>
                simp only [hs, bind_ok, ↓reduceIte, uncurry_apply_pair, Bool.true_and,
                  Bool.false_and, Bool.and_true, Bool.and_false, Bool.false_eq_true])
-          | (have hc' : row'.state ≠ .Closed ∧ row'.state ≠ .Listen :=
+          | (have hc' : row'.incarnation.state ≠ .Closed ∧ row'.incarnation.state ≠ .Listen :=
                ⟨fun h => hc (Or.inl h), fun h => hc (Or.inr h)⟩
              obtain ⟨htos, rfl⟩ := hm2 hc'
-             cases hs : row'.state <;>
+             cases hs : row'.incarnation.state <;>
                first
                | exact absurd hs hc'.1
                | exact absurd hs hc'.2
                | simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, htos,
                    Bool.true_and, Bool.false_and, Bool.and_true, Bool.and_false])
         all_goals
-          by_cases relisten : row2.state = .SynReceived ∧ row'.state = .Listen <;>
+          by_cases relisten : row2.incarnation.state = .SynReceived ∧ row'.incarnation.state = .Listen <;>
             first
             | (have same := relisten.2
                rw [hs] at same
@@ -297,11 +334,11 @@ theorem take_general_after_tick_row_spec {M Bf Rn Rw Ow : Type} (mem : memory.Me
                simp only [uncurry_apply_pair])
             | (have noSettle := hs3.2 relisten
                subst s3
-               by_cases listener : row'.state = .Listen <;>
+               by_cases listener : row'.incarnation.state = .Listen <;>
                  first
                  | (have same := hs.symm.trans listener
                     contradiction)
-                 | (have noFlag : wasSynReceived row2.state = false := by
+                 | (have noFlag : wasSynReceived row2.incarnation.state = false := by
                       apply Bool.eq_false_iff.mpr
                       intro flag
                       exact relisten ⟨(wasSynReceived_true _).1 flag, listener⟩
@@ -351,7 +388,7 @@ theorem take_general_synReceived_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memor
       decoded.fields.destination_port = ok (some at_))
     (htick : Tcp.tick_row_for_take mem { s with clock := now1 } at_ now1 = ok (false, s2))
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s2.rows at_ = ok (some row2, back))
-    (_hst2 : row2.state = .SynReceived)
+    (hst2 : row2.incarnation.state = .SynReceived)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) :
@@ -377,7 +414,7 @@ theorem take_general_synReceived_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memor
           Tcp.take_general mem s net bytes sy ce now = ok (.Row at_, s4))) :=
   take_general_after_tick_row_spec mem laws s net bytes sy ce now now1 decoded sg
     at_ at_ { s with clock := now1 } s2 false row2 back ends wr present ecr hclk hdec hseg
-    hign hmarks hfind htick rfl hmut hends hrw
+    hign hmarks hfind htick rfl hmut hst2 hends hrw
 
 #print axioms take_general_after_tick_row_spec
 
@@ -406,12 +443,17 @@ theorem find_after_tick_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       obtain ⟨row, selectedSlot, _⟩ := found selected rfl
       exact Or.inl ⟨selected, row, selectedSlot, lookup⟩
 
+private theorem arrive_has_rst (seg : arrive.Seg) :
+    arrive.has seg.flags arrive.RST = ok ((seg.flags &&& arrive.RST) != 0#u8) := by
+  unfold arrive.has
+  simp [lift]
+
 /-- After the selected row expires and the second lookup finds no match,
 the rest of the native take is exactly a closed-port take on the ticked host
 at the effective clock. This lets the closed-port proof consume the actual
 timer writeback and event prefix. -/
 theorem take_general_after_tick_no_match_eq {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow)
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s clocked ticked : Tcp M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (syns : Syns) (ce : Bool) (now eff : U64)
@@ -426,12 +468,17 @@ theorem take_general_after_tick_no_match_eq {M Bf Rn Rw Ow : Type}
       decoded.fields.destination_port = ok (some slot))
     (tick : Tcp.tick_row_for_take mem clocked slot eff = ok (true, ticked))
     (noMatch : Tcp.find_for mem ticked net decoded.fields.source_port
-      decoded.fields.destination_port = ok none) :
+      decoded.fields.destination_port = ok none)
+    (guard : ((seg.flags &&& arrive.RST) != 0#u8) = false ∨
+      ticked.owed_len ≠ Slice.len ((owedLaw laws).view ticked.owed)) :
     Tcp.take_general mem s net bytes syns ce now =
       Tcp.take_general mem ticked net bytes syns ce eff := by
   unfold Tcp.take_general
   simp only [clock, clockTicked, bind_ok, uncurry_apply_pair, decode, segment, keep,
-    Bool.false_eq_true, ↓reduceIte, selected, tick, noMatch]
+    Bool.false_eq_true, ↓reduceIte, selected, tick, noMatch, arrive_has_rst]
+  rcases guard with hRst | hSpace
+  · simp [hRst]
+  · simp [((owedLaw laws).as_ref ticked.owed), bind_ok, hSpace]
 
 #print axioms take_general_after_tick_no_match_eq
 
@@ -456,8 +503,10 @@ theorem take_general_after_tick_no_match_spec {M Bf Rn Rw Ow : Type}
     (noMatch : Tcp.find_for mem ticked net decoded.fields.source_port
       decoded.fields.destination_port = ok none) :
     (ticked.owed_len = Slice.len ((owedLaw laws).view ticked.owed) →
+      ((seg.flags &&& arrive.RST) != 0#u8) = false →
       Tcp.take_general mem s net bytes syns ce now = ok (.Untaken, ticked)) ∧
-    (ticked.owed_len ≠ Slice.len ((owedLaw laws).view ticked.owed) →
+    (ticked.owed_len ≠ Slice.len ((owedLaw laws).view ticked.owed) ∨
+      ((seg.flags &&& arrive.RST) != 0#u8) = true →
       ∀ (ends : conn.Ends) (reply : arrive.Reply) (after : Tcp M Bf Rn Rw Ow),
         ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends →
         arrive.reset_for seg = ok reply →
@@ -482,13 +531,52 @@ theorem take_general_after_tick_no_match_spec {M Bf Rn Rw Ow : Type}
     simp only [uncurry_apply_pair, ↓reduceIte]
     rw [noMatch, bind_ok]
     dsimp only
-    rw [(owedLaw laws).as_ref, bind_ok]
+    rw [(owedLaw laws).as_ref, bind_ok, arrive_has_rst, bind_ok]
     constructor
-    · intro full
-      simp only [full, ↓reduceIte]
-    · intro space ends reply after endsEq replyEq owe
-      simp only [space, ↓reduceIte, endsEq, replyEq, owe, bind_ok]
+    · intro full rst
+      simp [full, rst]
+    · rintro (space | rst) ends reply after endsEq replyEq owe <;>
+        simp [*, bind_ok]
 
+/-- A reset after expiry takes the closed-port path regardless of ring
+space. It queues nothing and preserves the underlying queue view. -/
+theorem take_general_after_tick_no_match_rst_spec {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (s clocked ticked : Tcp M Bf Rn Rw Ow)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (syns : Syns) (ce : Bool) (now eff : U64)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
+    (slot : Usize)
+    (clock : Tcp.step_clock mem s now = ok (eff, clocked))
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
+    (keep : syn_ignored seg.flags syns net = ok false)
+    (selected : Tcp.find_for mem clocked net decoded.fields.source_port
+      decoded.fields.destination_port = ok (some slot))
+    (tick : Tcp.tick_row_for_take mem clocked slot eff = ok (true, ticked))
+    (noMatch : Tcp.find_for mem ticked net decoded.fields.source_port
+      decoded.fields.destination_port = ok none)
+    (rst : ((seg.flags &&& arrive.RST) != 0#u8) = true) :
+    ∃ owed', (owedLaw laws).view owed' = (owedLaw laws).view ticked.owed ∧
+      Tcp.take_general mem s net bytes syns ce now = ok (.Closed, { ticked with owed := owed' }) := by
+  obtain ⟨present, echo, stamp⟩ := stampMarks_exists seg
+  obtain ⟨ends, endsRun⟩ : ∃ ends,
+      ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends := by
+    cases net <;> exact ⟨_, rfl⟩
+  have resetRun : arrive.reset_for seg = ok .None := by
+    unfold arrive.reset_for
+    simp [arrive_has_rst, rst, bind_ok]
+  obtain ⟨back, mutate, unchanged⟩ := (owedLaw laws).as_mut ticked.owed
+  refine ⟨back ((owedLaw laws).view ticked.owed), unchanged _ rfl, ?_⟩
+  apply (take_general_after_tick_no_match_spec mem laws s clocked ticked net bytes syns ce now eff
+    decoded seg slot present echo clock decode segment keep stamp selected tick noMatch).2
+    (Or.inr rst) ends .None _ endsRun resetRun
+  unfold Tcp.owe_with_ts
+  rw [mutate, bind_ok]
+  simp only [uncurry_apply_pair]
+  split <;> rfl
+
+#print axioms take_general_after_tick_no_match_rst_spec
 #print axioms take_general_after_tick_no_match_spec
 #print axioms find_after_tick_spec
 

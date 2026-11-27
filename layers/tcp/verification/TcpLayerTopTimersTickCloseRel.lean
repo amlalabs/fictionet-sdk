@@ -146,6 +146,7 @@ theorem tick_close_rel_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     (hicmp : row1.reports.icmp = row.reports.icmp)
     (hr1 : row1.reports.r1 = (row.reports.r1 || fresh))
     (hcause : cause ≠ .toListenTimeout)
+    (notHard : ∀ passive, cause ≠ .hardIcmp passive)
     (hslot1 : ∀ cs, SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed at_ row →
       ∀ (cs' : Nat → List (Inc Msg)) (l' : List (CallsEv Msg)),
         SlotInv laws config key cs' l' s.clock (row1.reports.pending || s.reports_owed)
@@ -247,7 +248,7 @@ theorem tick_close_rel_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
   obtain ⟨hR', hok', hcar', hls', hws'⟩ := close_record (config := config) hR hnm hcs
     (hrmi.pair_eq hft) (hRows.reopen_no_syn_data _ hnm) (hRows.listen_start_clean _ hnm)
     (hRows.all_syns_ws _ hnm inc hmem) hrmi.not_ended hlat hhost_t hE
-    (proj_closeEntries now.val adv fresh expired cause r) hcause hnet htr' hno' hret' hact'
+    (proj_closeEntries now.val adv fresh expired cause r) hcause notHard hnet htr' hno' hret' hact'
   refine ⟨_, _, hR', fun n hn => by simp [csAppend, hn], fun c hc => ?_, hcar', hls', hws',
     by rw [hup.clock]; exact hslot1 cs hold _ _, fun _ => hok', fun h0 => absurd hst h0, ?_⟩
   · simp only [csAppend, ↓reduceIte, List.mem_append, List.mem_singleton] at hc
@@ -315,6 +316,7 @@ theorem tick_close_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
     (hicmp : row1.reports.icmp = row.reports.icmp)
     (hr1 : row1.reports.r1 = (row.reports.r1 || fresh))
     (hcause : cause ≠ .toListenTimeout)
+    (notHard : ∀ passive, cause ≠ .hardIcmp passive)
     (hslot1 : ∀ cs, SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed at_ row →
       ∀ (cs' : Nat → List (Inc Msg)) (l' : List (CallsEv Msg)),
         SlotInv laws config key cs' l' s.clock (row1.reports.pending || s.reports_owed)
@@ -359,7 +361,7 @@ theorem tick_close_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   obtain ⟨hRel', hAt, hOwn, cs', hR', hRows', hnb', hdue', hne, _⟩ :=
     tick_close_rel_with_timing hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft
-      hgen hends hbound hreset hst hcr hclose hpend hurg hurgr hicmp hr1 hcause hslot1 hrfc
+      hgen hends hbound hreset hst hcr hclose hpend hurg hurgr hicmp hr1 hcause notHard hslot1 hrfc
   exact ⟨hRel', hAt, hOwn, cs', hR', hRows', hnb', hdue', hne⟩
 
 #print axioms tick_close_rel_with_timing

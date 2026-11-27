@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.conn_CloseReport_Insts_CoreCmpPartialEqCloseReport_eq
 public import FictionetLayerTcp.Groups.conn_IcmpReport_Insts_CoreCmpPartialEqIcmpReport_eq
-public import FictionetLayerTcp.Groups.conn_ReportSwitch_Insts_CoreCmpPartialEqReportSwitch_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,18 +35,12 @@ def conn.Reports.Insts.CoreCmpPartialEqReports.eq
         if self.pending = other.pending
         then
           let b ←
-            conn.ReportSwitch.Insts.CoreCmpPartialEqReportSwitch.eq
-              self.enabled other.enabled
+            conn.CloseReport.Insts.CoreCmpPartialEqCloseReport.eq self.close
+              other.close
           if b
           then
-            let b1 ←
-              conn.CloseReport.Insts.CoreCmpPartialEqCloseReport.eq self.close
-                other.close
-            if b1
-            then
-              conn.IcmpReport.Insts.CoreCmpPartialEqIcmpReport.eq self.icmp
-                other.icmp
-            else ok false
+            conn.IcmpReport.Insts.CoreCmpPartialEqIcmpReport.eq self.icmp
+              other.icmp
           else ok false
         else ok false
       else ok false

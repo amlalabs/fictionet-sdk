@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -41,7 +42,7 @@ def user.Conn.receive
   Result user.Receive
   := do
   let (s, b) ←
-    match self.state with
+    match self.incarnation.state with
     | conn.State.Closed => ok (conn.State.Closed, true)
     | conn.State.Listen => ok (conn.State.Listen, false)
     | conn.State.SynSent => ok (conn.State.SynSent, false)
@@ -56,10 +57,10 @@ def user.Conn.receive
   if b
   then ok user.Receive.DoesNotExist
   else
-    if self.recv.buffer.len > 0#usize
+    if self.recv_buffer.len > 0#usize
     then ok user.Receive.Ready
     else
-      if self.recv.fin
+      if self.incarnation.recv.fin
       then ok user.Receive.Closing
       else
         let b1 ←

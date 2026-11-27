@@ -26,12 +26,13 @@ namespace fictionet_stack
 @[rust_loop]
 def tx.drain_udp_pulls_loop
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} (fictionet_layer_udpmemoryMemoryInst :
-  fictionet_layer_udp.memory.Memory M Clause0_Meta Clause0_Payload
-  Clause0_Rows)
-  (udp : fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
-  (now : Std.U64) (active : Bool) :
-  Result (fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
+  : Type _} {Clause0_Addresses : Type _} (fictionet_layer_udpmemoryMemoryInst :
+  fictionet_layer_udp.memory.Memory M Clause0_Meta Clause0_Payload Clause0_Rows
+  Clause0_Addresses)
+  (udp : fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows
+  Clause0_Addresses) (now : Std.U64) (active : Bool) :
+  Result (fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows
+    Clause0_Addresses)
   := do
   if active
   then
@@ -52,12 +53,13 @@ partial_fixpoint
 @[reducible]
 def tx.drain_udp_pulls
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} (fictionet_layer_udpmemoryMemoryInst :
-  fictionet_layer_udp.memory.Memory M Clause0_Meta Clause0_Payload
-  Clause0_Rows)
-  (udp : fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
-  (now : Std.U64) :
-  Result (fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
+  : Type _} {Clause0_Addresses : Type _} (fictionet_layer_udpmemoryMemoryInst :
+  fictionet_layer_udp.memory.Memory M Clause0_Meta Clause0_Payload Clause0_Rows
+  Clause0_Addresses)
+  (udp : fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows
+  Clause0_Addresses) (now : Std.U64) :
+  Result (fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows
+    Clause0_Addresses)
   := do
   tx.drain_udp_pulls_loop fictionet_layer_udpmemoryMemoryInst udp now true
 

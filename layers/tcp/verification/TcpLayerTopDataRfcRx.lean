@@ -199,7 +199,7 @@ private theorem reactionEnd_snoc_at_end (tr : List (Entry Message)) (e : Entry M
 * timestamp monotonicity (`∀ y ∈ tr, y.time ≤ x.t`)
 * local IP address matching `net.localAddress` (`m.localAddress = net.localAddress`)
 * return-route option backing (`x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood`)
-* the 3 new-ACK congestion/recovery window bounds at `j = tr.length` (vacuous
+* the two new-ACK congestion/recovery window bounds at `j = tr.length` (vacuous
   when `x` does not advance `SND.UNA`). -/
 theorem endpointTraceUntimed_snoc_received {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
@@ -207,6 +207,8 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
     {tr : List (Entry Message)} {reopened : Bool} {x : Rx} {m : RecvMore}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
     (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (htsTw : timeWait a (proj tr) = true → x.d.timestampOffer = tsOfferSetting a tr reopened)
+    (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x)
     (hend : ended (proj tr) = false)
     (htime : ∀ y ∈ tr, y.time ≤ x.t)
     (hValid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr ++ [.received x]))
@@ -214,7 +216,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
     (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
     (hno_abort : tr.any Entry.abortCall = false)
     (hsyn_req : phase a (proj tr) = .start → x.d.action = .process →
-      listening tr = true ∨ reopened = true ∧ tr = [])
+      listening tr = true ∨ reopened = true ∧ tr.all Entry.setting = true)
     (hca_new : ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
       streamSend a (proj (tr.take i)) s.seg = true →
       (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
@@ -224,15 +226,6 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
         | some (.congestion _ c), some pc =>
           if cubicOn (tr.take k) = false ∧ pc.ssthresh < pc.cwnd ∧ caGrowth a (tr.take k) = true then c.cwnd - pc.cwnd else 0
         | _, _ => 0).sum ≤ maxSmssInRange tr i (tr.length - 1))
-    (hloss_rec2_new : ∀ i s n ep, i < tr.length → tr[i]? = some (.sent s n) →
-      streamSend a (proj (tr.take i)) s.seg = true → (lossEpisode a (tr.take i)).1 = some ep →
-      (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
-        lt32 y (sndState a (proj tr ++ [.received x])).una = true) →
-      (((List.range tr.length).filter fun k => decide (i ≤ k) &&
-        (match tr[k]? with
-         | some (.sent z _) => streamSend a (proj (tr.take k)) z.seg && decide (0 < z.seg.segLen) &&
-             (lossEpisode a (tr.take k)).1.isSome
-         | _ => false)).length) ≤ max (ep.segments / 2) 1)
     (hloss_rec5_new : ∀ i s n rx0 m0, i < tr.length → tr[i]? = some (.received rx0 m0) →
       repairs a (tr.take i) rx0 = true →
       ∀ i', i < i' → i' < tr.length → tr[i']? = some (.sent s n) →
@@ -261,7 +254,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
      hCloseRep, hUrgRep, hSendUrg, hWndUpd,
      hUserState, hOpen, hPush, hIcmp, hIpFields, hLossRec, hLocalAddr, hRetRoute,
      hSendData, hSendAfterClose, hFinAfterClose, hAbortCall, hRecvData,
-     hAbortClose, hRefused, hCloseCall, hLossDet, hSynReq, hUserTimeout, hRepSound⟩
+     hAbortClose, hRefused, hCloseCall, hLossDet, hSynReq, hUserTimeout, hRepSound, hTsOffer, hChallenge, hIsn⟩
   rcases hnp with ⟨hnp1, hnp2, hnp3, hnp4, hnp5, hnp6, hnp7, hnp8, hnp9, hnp10, hnp11, hnp12⟩
   refine ⟨?_, ?_, hCfgV, hTsNew, ?_,
     ?_, ?_, ?_, ?_, ?_,
@@ -270,7 +263,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
     ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   -- 1. ShapeOk
   · intro y hy
     rcases List.mem_append.mp hy with hy | hy
@@ -330,7 +323,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
         exact ⟨by rw [take_snoc_of_le (by omega)]; exact hts,
           i, s, n, hij, by rw [getElem?_snoc_lt (by omega)]; exact hi, hdt, hech⟩
   -- 10. RttPerRttOk (j < tr.length via hnp10; j = tr.length impossible since reactionEnd = length!)
-  · intro i j s n rx0 m0 hij hre hi hj hss hso hocc _hno_ret
+  · intro i j s n rx0 m0 hij hre hi hj hss hso hocc hsampling
     by_cases hltj : j < tr.length
     · rw [getElem?_snoc_lt hltj] at hj
       have hlti : i < tr.length := by omega
@@ -338,7 +331,8 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss
       rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hso hocc
       rw [take_snoc_of_le (by omega)] at hocc
-      obtain ⟨k, hik, hkre, t, r, hk⟩ := hnp10 i j s n rx0 m0 hij hi hj hss hso hocc
+      have hsamp := (rttSamplingPossible_append a tr [e] i j hltj).mp hsampling
+      obtain ⟨k, hik, hkre, t, r, hk⟩ := hnp10 i j s n rx0 m0 hij hi hj hss hso hocc hsamp
       have hre_le := reactionEnd_le_length tr j hltj
       exact ⟨k, hik, by rw [reactionEnd_snoc_nonReaction tr e j hltj hnr]; exact hkre,
         t, r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
@@ -349,31 +343,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
       · have : (tr ++ [e]).length ≤ j := by simp; omega
         rw [List.getElem?_eq_none this] at hj; cases hj
   -- 11. R1Ok
-  · intro i j s1 n1 z n2 y hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid
-    obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (rx_ne_sent x m z n2)
-    have hlti : i < tr.length := by omega
-    rw [getElem?_snoc_lt hlti] at hi
-    rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss1
-    rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss2 hreach hpa ⊢
-    have hmid' : ∀ k, i < k → k < j → ∀ w o, tr[k]? = some (.sent w o) →
-        streamSend a (proj (tr.take k)) w.seg = true → occupies w.seg y = false := by
-      intro k hk1 hk2 w o hk hssk
-      exact hmid k hk1 hk2 w o (by rw [getElem?_snoc_lt (by omega)]; exact hk)
-        (by rw [take_snoc_of_le (by omega)]; exact hssk)
-    obtain ⟨⟨k1, t1, hk1a, hk1b, hk1⟩, hrep⟩ := hR1 i j s1 n1 z n2 y hij hi hj' hss1 hocc1 hss2 hocc2 hreach hpa hmid'
-    refine ⟨⟨k1, t1, hk1a, hk1b, by rw [getElem?_snoc_lt (by omega)]; exact hk1⟩, fun hron => ?_⟩
-    obtain ⟨k2, t2, hk2a, hk2b, hk2⟩ := hrep hron
-    have hltk2 : k2 < tr.length := Nat.lt_trans hk2a.1 hltj
-    have hss_snoc : sameStall a (tr ++ [Entry.received x m]) y k2 j := by
-      obtain ⟨hk2j, h1, h2⟩ := hk2a
-      refine ⟨hk2j, fun l hl1 hl2 => ?_, fun l r m' hl1 hl2 hl hack hact => ?_⟩
-      · rw [take_snoc_of_le (by omega), take_snoc_of_le (Nat.le_of_lt hltj)]
-        exact h1 l hl1 hl2
-      · rw [getElem?_snoc_lt (by omega)] at hl
-        rw [take_snoc_of_le (by omega), take_snoc_of_le (by omega)]
-        exact h2 l r m' hl1 hl2 hl hack hact
-    exact ⟨k2, t2, hss_snoc, by rw [take_snoc_of_le (Nat.le_of_lt hltk2)]; exact hk2b,
-      by rw [getElem?_snoc_lt hltk2]; exact hk2⟩
+  · exact r1Ok_snoc_nonSend cfg a tr (.received x m) (rx_ne_sent x m) hR1
   -- 12. R2Ok
   · refine ⟨?_, ?_⟩
     · intro j z n hj hss y hocc hout r2 hr2
@@ -408,24 +378,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
   -- 14. KeepAliveOk
   · unfold KeepAliveOk; rw [forall_snoc]; exact ⟨hKeepAlive, trivial⟩
   -- 15. CongestionRecordsOk
-  · unfold CongestionRecordsOk; refine ⟨?_, ?_, ?_⟩
-    · rw [forall_snoc]; exact ⟨hCongRec.1, trivial⟩
-    · intro i t hi hest hcn hout j s n hij hj hss hdata
-      obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (rx_ne_sent x m s n)
-      have hlti : i < tr.length := by omega
-      rw [getElem?_snoc_lt hlti] at hi
-      rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hest hcn hout ⊢
-      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss
-      obtain ⟨k, t', c, hk1, hk2, hk, hcw, hss2⟩ := hCongRec.2.1 i t hi hest hcn hout j s n hij hj' hss hdata
-      exact ⟨k, t', c, hk1, hk2, by rw [getElem?_snoc_lt (by omega)]; exact hk, hcw, hss2⟩
-    · intro i rx0 m0 hi hacks hrec hep pc hpc j s n hij hj hss hdata
-      obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (rx_ne_sent x m s n)
-      have hlti : i < tr.length := by omega
-      rw [getElem?_snoc_lt hlti] at hi
-      rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hacks hrec hep hpc
-      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss
-      obtain ⟨k, t', c, hk1, hk2, hk, hcw⟩ := hCongRec.2.2 i rx0 m0 hi hacks hrec hep pc hpc j s n hij hj' hss hdata
-      exact ⟨k, t', c, hk1, hk2, by rw [getElem?_snoc_lt (by omega)]; exact hk, hcw⟩
+  · exact hCongRec.snoc_nonSend_nonRecord (rx_ne_sent x m) (rx_ne_cong x m)
   -- 16. CaPerRttOk (j < tr.length from hCaPerRtt; j = tr.length from hca_new)
   · intro i j s n rx0 m0 hij hi hj hss hocc
     by_cases hltj : j < tr.length
@@ -603,7 +556,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
       have hltk : k < tr.length := by
         by_contra hge; rw [List.getElem?_eq_none (Nat.le_of_not_lt hge)] at hk; cases hk
       exact ⟨k, t, by rw [inResponse_snoc_of_le tr e i k (Nat.le_of_lt hltk)]; exact hresp,
-        by rw [getElem?_snoc_lt hltk]; exact hk⟩
+        by rw [getElem?_snoc_lt hltk, take_snoc_of_le (by omega)]; exact hk⟩
     · intro t c hi hc
       rw [getElem?_snoc_lt hlti] at hi
       have hi1 := hnp2 i t c hi hc
@@ -684,7 +637,11 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
   -- 27. PushOk
   · unfold PushOk; intro hpf; rw [forall_snoc]; exact ⟨hPush hpf, trivial⟩
   -- 28. IcmpOk
-  · refine ⟨?_, ?_⟩
+  · obtain ⟨hIcmp, hPmtu⟩ := hIcmp
+    refine ⟨?_, hPmtu.append_neutral [e]
+      (fun i ts ic => by cases i <;> simp [rx_ne_icmp x m])
+      (fun i ts limit => by cases i <;> simp [rx_ne_wire x m])⟩
+    refine ⟨?_, ?_⟩
     · intro i t c hi
       obtain ⟨_, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (rx_ne_report x m t _)
       exact hIcmp.1 i t c hi'
@@ -730,47 +687,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
       have hre_le := reactionEnd_le_length tr i hlti
       exact ⟨k, t', c, hik, by rw [reactionEnd_snoc_nonReaction tr e i hlti hnr]; exact hkre,
         by rw [getElem?_snoc_lt (by omega)]; exact hk, hc⟩
-    · intro i j s n rx0 m0 ep hij hi hj hss hep hocc
-      by_cases hltj : j < tr.length
-      · rw [getElem?_snoc_lt hltj] at hj
-        have hlti : i < tr.length := by omega
-        rw [getElem?_snoc_lt hlti] at hi
-        rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss hep
-        rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
-        rw [List.length_append, List.length_singleton]
-        refine Nat.le_trans (Nat.le_of_eq ?_) (hLossRec.2.1 i j s n rx0 m0 ep hij hi hj hss hep hocc)
-        congr 1
-        rw [range_filter_snoc_lt tr.length _ (j - 1) (by omega) (fun k hk => by
-          simp only [Bool.and_eq_true, decide_eq_true_eq] at hk; omega)]
-        apply List.filter_congr
-        intro k hk
-        rw [List.mem_range] at hk
-        rw [getElem?_snoc_lt hk, take_snoc_of_le (Nat.le_of_lt hk)]
-      · by_cases heqj : j = tr.length
-        · subst heqj
-          simp only [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self, List.getElem?_cons_zero,
-            Option.some.injEq, Entry.received.injEq] at hj
-          obtain ⟨rfl, rfl⟩ := hj
-          rw [getElem?_snoc_lt hij] at hi
-          rw [take_snoc_of_le (Nat.le_of_lt hij)] at hss hep
-          rw [take_snoc_of_le (Nat.le_refl _), List.take_length] at hocc
-          have htake_all : (tr ++ [e]).take (tr.length + 1) = tr ++ [e] := by
-            rw [List.take_of_length_le (by simp)]
-          rw [htake_all, proj_snoc_received] at hocc
-          rw [List.length_append, List.length_singleton]
-          refine Nat.le_trans (Nat.le_of_eq ?_) (hloss_rec2_new i s n ep hij hi hss hep hocc)
-          congr 1
-          rw [List.range_succ, List.filter_append]
-          simp only [List.filter_cons, List.filter_nil, Nat.lt_irrefl, decide_false,
-            Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, List.append_nil]
-          apply List.filter_congr
-          intro k hk
-          rw [List.mem_range] at hk
-          rw [getElem?_snoc_lt hk, take_snoc_of_le (Nat.le_of_lt hk)]
-          simp [hk]
-          rfl
-        · have : (tr ++ [e]).length ≤ j := by simp; omega
-          rw [List.getElem?_eq_none this] at hj; cases hj
+    · exact recoveryRoundOk_snoc_nonSend hLossRec.2.1 (rx_ne_sent x m)
     · intro i rx0 m0 hi hrep hre
       by_cases hlti : i < tr.length
       · rw [getElem?_snoc_lt hlti] at hi
@@ -1078,6 +995,12 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
       · have hji := lt_of_inResponse hresp
         exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, trc, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
           by rw [getElem?_snoc_lt (by omega)]; exact hj⟩)))
+    | refused =>
+      obtain ⟨j, x, m, hresp, hj, hact, hph⟩ := hsound
+      have hji := lt_of_inResponse hresp
+      exact ⟨j, x, m, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
+        by rw [getElem?_snoc_lt (by omega)]; exact hj, hact,
+        by rw [take_snoc_of_le (by omega)]; exact hph⟩
     | closing =>
       obtain ⟨j, tu, hresp, hj, hph, hq⟩ := hsound
       have hji := lt_of_inResponse hresp
@@ -1114,8 +1037,125 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
         exact Or.inr ⟨j, tc, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
           by rw [getElem?_snoc_lt (by omega)]; exact hj,
           by rw [take_snoc_of_le (by omega)]; exact hexp⟩
+  -- 45. TimestampOfferOk
+  · exact timestampOfferOk_snoc (fun s n isSent => (rx_ne_sent x m s n isSent).elim)
+      (fun _ _ observed htw => by
+        cases observed
+        exact htsTw htw) hTsOffer
+  · apply hChallenge.snoc
+    intro received more same
+    cases same
+    exact hchallenge
+  · exact hIsn.snoc_nonSend (rx_ne_sent x m)
+
+/-- Count prior challenge decisions at or after the native window start. -/
+def challengeCountSince {M : Type} (lcfg : LocalConfig) (a : Agreed)
+    (tr : List (Entry M)) (start : Nat) : Nat :=
+  ((List.range tr.length).filter fun j =>
+    match (tr[j]? : Option (Entry M)) with
+    | some (.received y _) => challengeAnswered lcfg a (proj (tr.take j)) y && decide (start ≤ y.t)
+    | _ => false).length
+
+/-- The new trace entry contributes one exactly when it is a challenge reply
+in the same window. -/
+theorem challengeCountSince_snoc {M : Type} (lcfg : LocalConfig) (a : Agreed)
+    (tr : List (Entry M)) (e : Entry M) (start : Nat) :
+    challengeCountSince lcfg a (tr ++ [e]) start =
+      challengeCountSince lcfg a tr start +
+        match e with
+        | .received y _ => if challengeAnswered lcfg a (proj tr) y && decide (start ≤ y.t) then 1 else 0
+        | _ => 0 := by
+  unfold challengeCountSince
+  rw [List.length_append, List.length_singleton, List.range_succ, List.filter_append, List.length_append]
+  congr 1
+  · apply congrArg List.length
+    apply List.filter_congr
+    intro j member
+    have earlier := List.mem_range.mp member
+    rw [List.getElem?_append_left earlier, List.take_append_of_le_length (Nat.le_of_lt earlier)]
+  · rw [List.filter_cons, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
+      List.getElem?_cons_zero, List.take_append_of_le_length (Nat.le_refl _), List.take_length]
+    cases e <;> simp
+    split <;> rfl
+
+/-- A selected challenge consumes one count and a discarded arrival can
+leave the count unchanged. -/
+theorem challengeCountSince_received_bound {M : Type} {lcfg : LocalConfig} {a : Agreed}
+    {tr : List (Entry M)} {start used : Nat} (x : Rx) (m : RecvMore) (sent : Bool)
+    (before : used ≤ challengeCountSince lcfg a tr start)
+    (answered : sent = true →
+      challengeAnswered lcfg a (proj tr) x = true ∧ start ≤ x.t) :
+    used + (if sent then 1 else 0) ≤ challengeCountSince lcfg a (tr ++ [.received x m]) start := by
+  rw [challengeCountSince_snoc]
+  dsimp only
+  cases sent
+  · simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
+    exact before.trans (Nat.le_add_right _ _)
+  · obtain ⟨yes, timed⟩ := answered rfl
+    simp only [yes, timed, decide_true, Bool.and_self, ↓reduceIte]
+    exact Nat.add_le_add_right before 1
+
+/-- The native fixed window only counts arrivals inside the current modeled
+interval while its start has not expired. -/
+theorem challengeCountSince_le_interval {M : Type} {lcfg : LocalConfig} {a : Agreed}
+    {tr : List (Entry M)} {start now interval : Nat} (live : now < start + interval) :
+    challengeCountSince lcfg a tr start ≤
+      ((List.range tr.length).filter fun j =>
+        match (tr[j]? : Option (Entry M)) with
+        | some (.received y _) =>
+          challengeAnswered lcfg a (proj (tr.take j)) y && decide (now < y.t + interval)
+        | _ => false).length := by
+  let since (j : Nat) : Bool :=
+    match (tr[j]? : Option (Entry M)) with
+    | some (.received y _) => challengeAnswered lcfg a (proj (tr.take j)) y && decide (start ≤ y.t)
+    | _ => false
+  let recent (j : Nat) : Bool :=
+    match (tr[j]? : Option (Entry M)) with
+    | some (.received y _) =>
+      challengeAnswered lcfg a (proj (tr.take j)) y && decide (now < y.t + interval)
+    | _ => false
+  have subset : ∀ j, since j = true → recent j = true := by
+    intro j counted
+    unfold since recent at *
+    cases seen : tr[j]? with
+    | none => simp [seen] at counted
+    | some e =>
+        cases e <;> simp only [seen, Bool.false_eq_true, Bool.and_eq_true, decide_eq_true_eq] at counted ⊢
+        exact ⟨counted.1, Nat.lt_of_lt_of_le live (Nat.add_le_add_right counted.2 _)⟩
+  change ((List.range tr.length).filter since).length ≤ ((List.range tr.length).filter recent).length
+  have eq : ((List.range tr.length).filter recent).filter since = (List.range tr.length).filter since := by
+    rw [List.filter_filter]
+    apply List.filter_congr
+    intro j _
+    cases counted : since j
+    · simp [counted]
+    · simp [counted, subset j counted]
+  rw [← eq]
+  exact List.filter_sublist.length_le
+
+/-- A native suppression with no host policy is justified by its live window
+count. An expired native window can suppress only at a zero limit. -/
+theorem challengeArrivalOk_of_window {M : Type} {lcfg : LocalConfig} {cfg : EndpointConfig}
+    {a : Agreed} {tr : List (Entry M)} {x : Rx} {nativeCount start : Nat}
+    (host : x.d.hostThrottled = false)
+    (reason : x.d.throttled = true → challengeLimitNow cfg tr = 0 ∨
+      (x.t < start + challengeIntervalNow cfg tr ∧
+        challengeLimitNow cfg tr ≤ nativeCount ∧ nativeCount ≤ challengeCountSince lcfg a tr start)) :
+    ChallengeArrivalOk lcfg cfg a tr x := by
+  refine ⟨?_, ?_⟩
+  · intro h
+    rw [host] at h
+    cases h
+  · intro suppressed
+    apply Or.inr
+    rcases reason suppressed with zero | ⟨live, reached, count⟩
+    · rw [zero]
+      exact Nat.zero_le _
+    · exact reached.trans (count.trans (challengeCountSince_le_interval live))
 
 #print axioms validTraceUntimed_snoc_received
 #print axioms endpointTraceUntimed_snoc_received
+#print axioms challengeCountSince_snoc
+#print axioms challengeArrivalOk_of_window
 
 end TcpLayerTopDataRfcRx

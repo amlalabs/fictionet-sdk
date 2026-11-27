@@ -93,13 +93,13 @@ in `rfc/texts/rfc791.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 791" "§3.2 s2"
   "Each implementation must expect to interoperate with others created by different individuals." => missing
 
--- partial: FictionetSpec.Ip.Ipv4Encodes states sending well-formed datagrams and FictionetSpec.Ip.Ipv4ReceiverContract requires accepting every valid datagram; it lets a receiver reject an interpretable datagram that breaks only a sender rule (the may-reject errors such as reservedFlag and nonzeroPadding), so accepting any datagram it can interpret is not stated
+-- note: the wire contract (Ipv4ReceiverContract) lets a receiver reject a datagram that breaks only a sender rule, but the host's RECV does not: FictionetSpec.Ip.Host.Recv4 must pass up every datagram that is WellFormed4, Whole4, Addressed4 and Clean4, and none of those reads the reserved flag, padding after End of Option List or a repeated option
 #rfc_requirement "RFC 791" "§3.2 s4"
-  "In general, an implementation must be conservative in its sending behavior, and liberal in its receiving behavior." => missing
+  "In general, an implementation must be conservative in its sending behavior, and liberal in its receiving behavior." => stated FictionetSpec.Ip.Ipv4Encodes FictionetSpec.Ip.Host.Recv4 FictionetSpec.Ip.Host.Clean4 FictionetSpec.Ip.Host.WellFormed4
 
--- partial: FictionetSpec.Ip.Ipv4Encodes states sending well-formed datagrams and FictionetSpec.Ip.Ipv4ReceiverContract requires accepting every valid datagram; it lets a receiver reject an interpretable datagram that breaks only a sender rule (the may-reject errors such as reservedFlag and nonzeroPadding), so accepting any datagram it can interpret is not stated
+-- note: the wire contract (Ipv4ReceiverContract) lets a receiver reject a datagram that breaks only a sender rule, but the host's RECV does not: FictionetSpec.Ip.Host.Recv4 must pass up every datagram that is WellFormed4, Whole4, Addressed4 and Clean4, and none of those reads the reserved flag, padding after End of Option List or a repeated option
 #rfc_requirement "RFC 791" "§3.2 s5"
-  "That is, it must be careful to send well-formed datagrams, but must accept any datagram that it can interpret (e.g., not object to technical errors where the meaning is still clear)." => missing
+  "That is, it must be careful to send well-formed datagrams, but must accept any datagram that it can interpret (e.g., not object to technical errors where the meaning is still clear)." => stated FictionetSpec.Ip.Ipv4Encodes FictionetSpec.Ip.Host.Recv4 FictionetSpec.Ip.Host.Clean4 FictionetSpec.Ip.Host.WellFormed4
 
 #rfc_requirement "RFC 791" "§3.2 s19"
   "The local address, assigned by the local network, must allow for a single physical host to act as several distinct internet hosts." => stated FictionetSpec.Ip.Ipv4DestinedForHost FictionetSpec.Ip.Ipv4HostMaySend

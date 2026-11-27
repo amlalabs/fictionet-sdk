@@ -1,6 +1,7 @@
 import RfcFormTcp
 import TcpProtoSpec.Lookup
 import AddressesRoutes
+import IpHostPaths
 
 /-! # `rfc/tcp` read as core's `Rfc`, for a whole host
 
@@ -33,8 +34,8 @@ The host's events (`HostEv`):
   LISTEN takes to open a connection is an event of that record: "A
   connection starts; its log begins with this segment"
   (`ListenOutcome.opens`).
-* `ignored`: a SYN the address rules have TCP ignore, dropped before any
-  record sees it (MUST-57, MUST-63; `Lookup.Went.ignored`).
+* `ignored`: a segment the address rules discard before any record sees
+  it (`Lookup.Went.ignored`).
 * `discarded`: octets IP handed TCP that are not a segment, dropped before
   any record sees them (`Received net bs (.drop e)`, MUST-3).
 * `refused`: a passive OPEN that returned an error (`HostEntry.refused`).
@@ -140,6 +141,28 @@ def network (p : Pair Address) : Option Network :=
   | .v6 l, .v6 r => some (.ipv6 l r)
   | _, _ => none
 
+open FictionetSpec.Ip.Host in
+/-- RFC 8201 §§5.2 and 5.4. Given a validated reduction and its resulting
+current IP state, an ordinary TCP send on the same IPv6 path uses the new
+limit. IP's path representation decides which flows share the estimate.
+The transport protocol of the packet that prompted the feedback is immaterial
+to this read of the path limit. -/
+def Ipv6PathMtuSendOk (cfg : HostConfig) (before after : HostPaths) (now : Nat)
+    (observed : PathKey) (reported : Nat) (net : Network) (trafficClass : Nat)
+    (localConfig : LocalConfig) (prior : List Event) (x : Tx) : Prop :=
+  match net with
+  | .ipv4 .. => True
+  | .ipv6 src dst =>
+    let path : PathKey :=
+      ⟨true, FictionetSpec.Ip.natBytes 16 src.toNat, FictionetSpec.Ip.natBytes 16 dst.toNat, trafficClass⟩
+    observed.ipv6 = true → observed.destination = path.destination →
+      pmtuKey cfg observed = pmtuKey cfg path →
+      TooBigReceived6 cfg before now observed reported true after →
+      after.estimate cfg observed < before.estimate cfg observed →
+      now ≤ x.t → x.pathProbeLimit = none →
+      let limit := after.sendLimit cfg path - 40
+      mmsSFor localConfig prior x ≤ limit ∧ x.bytes.length + x.loc.ipOptionSize ≤ limit
+
 /-- What an OPEN names beside its `UserCall` (RFC 9293 §3.9.1.1, "OPEN
 (local port, remote socket, active/passive ...)"): an active OPEN its local
 port and remote socket; a passive OPEN what it awaits (`Lookup.Awaits`). -/
@@ -165,7 +188,7 @@ structure Arriving where
 /-- What IP handed up with it. -/
 def Arriving.arrival (a : Arriving) : Arrival :=
   ⟨a.seg, a.s.facts.broadcastDestination, a.s.facts.sourceValid, a.s.facts.more, a.s.facts.ce,
-    a.s.facts.returnRoute⟩
+    a.s.facts.returnRoute, unspecifiedSource a.source⟩
 
 /-- The pair it arrived for: its destination is the local socket. -/
 def Arriving.pair (a : Arriving) : Pair Address :=
@@ -196,7 +219,7 @@ inductive HostEv (Message : Type) where
   /-- A segment the record `nm` in LISTEN took, ignored or answered with
   the reply (§3.10.7.2). -/
   | listen (t : Nat) (nm : Nat) (a : Arriving) (reply : Option (Segment × Bytes))
-  /-- A SYN dropped before any record saw it (MUST-57, MUST-63). -/
+  /-- A segment the address rules discard before any record sees it. -/
   | ignored (t : Nat) (a : Arriving)
   /-- Octets dropped before any record saw them, for the error they have. -/
   | discarded (t : Nat) (source destination : Address) (s : SegmentIn) (e : DecodeError)
@@ -486,8 +509,16 @@ ignores or answers with a reset is no connection's (RFC 9293 §3.4.1: "A
 connection is defined by a pair of sockets"; the pair is filled in by the
 SYN it takes, §3.10.7.2) and is the host's `listen` event, and a SYN the
 address rules silence is the host's `ignored` event (MUST-57, MUST-63). -/
-def ListenLogged (x : Rx) : Prop :=
-  x.d.action = .process ∧ ListenOk x.arrival .opens
+def ListenLogged (tsForNew : Bool) (x : Rx) : Prop :=
+  x.d.action = .process ∧ ListenOk tsForNew x.arrival .opens
+
+/-- The listener setting of the record `nm` after the events `pre`: whether
+the <SYN,ACK> its connection log would send to a new <SYN> carrying the
+Timestamps option carries it too, as read from the calls before that SYN. -/
+def tsForNewAt (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) (nm : Nat) : Bool :=
+  match current (cs nm) (subLog nm pre).length with
+  | some (c, log) => timestampOfferNow c.agreed (entries log)
+  | none => false
 
 /- RFC 9293 §3.9.2.2, verbatim:
 
@@ -506,9 +537,11 @@ quoted inside an ICMP error message (RFC 9293 §3.9.2.2 MUST-54): source and
 destination IP addresses from the quoted original IP header (`e.originalHeader`:
 bytes 12..19 for IPv4 per RFC 791 §3.1, bytes 8..39 for IPv6 per RFC 8200 §3),
 and source and destination TCP ports from the quoted TCP header (`e.quoted`:
-bytes 0..3 per RFC 9293 §3.1). Returns `none` if either header is too short. -/
+bytes 0..3 per RFC 9293 §3.1). Demultiplexing requires the ICMP type and code,
+the quoted TCP ports and sequence number, and matching outer and quoted IP families. -/
 def icmpQuotedPair (e : IcmpError Message) : Option (Pair Address) :=
-  if 4 ≤ e.quoted.length then
+  if 2 ≤ e.control.bytes.length ∧ 8 ≤ e.quoted.length ∧
+      e.ipv6 = decide (byteAt e.originalHeader 0 / 16 = 6) then
     let srcPort := UInt16.ofNat (be16At e.quoted 0)
     let dstPort := UInt16.ofNat (be16At e.quoted 2)
     let addrs? : Option (Address × Address) :=
@@ -529,6 +562,19 @@ def icmpQuotedPair (e : IcmpError Message) : Option (Pair Address) :=
     addrs?.map fun (src, dst) => ⟨⟨src, srcPort⟩, ⟨dst, dstPort⟩⟩
   else none
 
+/-- Ending a connection on a hard ICMP error requires the actual preceding
+error of that record, its complete quote, and an in-flight sequence. IPv4
+Fragmentation Needed is handled as path feedback. -/
+def HardIcmpCloseOk (cs : Nat → List (Inc Message)) (pre : List (HostEv Message))
+    (nm t : Nat) (passive : Bool) : Prop :=
+  ∃ tag e c evs,
+    (subLog nm pre).getLast? = some tag ∧ tag.ev = .entry (.icmp t e) ∧
+    current (cs nm) (subLog nm pre).length = some (c, evs) ∧
+    e.protocol = 6 ∧ icmpQuotedPair e = some c.pair ∧ e.hard = true ∧
+    (e.ipv6 = true ∨ e.code ≠ 4) ∧ e.seqInFlight c.agreed (proj (entries evs)) = true ∧
+    openedPassively (entries evs) = passive ∧
+    CloseOk c.agreed (proj (entries evs)) t (.hardIcmp passive)
+
 /-- The host rules of one event after the events `pre`: a segment a record
 received went there by `Lookup.Dispatch`, and if it went to a record in
 LISTEN what the record did meets `ListenOk` (`ListenLogged`); an ICMP error
@@ -537,18 +583,20 @@ held by that record (RFC 9293 §3.9.2.2 MUST-54); octets a record dropped or
 reset went to the TCB of their pair; a segment processed in CLOSED went there
 by `Dispatch`, with the reply `ClosedOk` allows; a segment a record in LISTEN
 ignored or answered went there by `Dispatch`, with an outcome `ListenOk`
-allows; a SYN dropped before any record is one `Dispatch` lets the host
-drop; octets dropped before any record have the error (`Received`); a
+allows; a segment discarded at ingress is one `Dispatch` lets the host
+discard; octets dropped before any record have the error (`Received`); a
 refused passive OPEN gives the local address it awaits. -/
 def EvOk (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) : HostEv Message → Prop
   | .conn nm x =>
     match x.ev, x.pair with
     | .entry (.received r _), some p =>
       ∃ w, Dispatch (held cs pre) (pairOf p r) r.arrival w ∧ Holds cs pre nm w ∧
-        ∀ l, w = .listen l → ListenLogged r
+        ∀ l, w = .listen l → ListenLogged (tsForNewAt cs pre nm) r
     | .entry (.icmp _ e), _ =>
       ∃ p, e.protocol = 6 ∧ icmpQuotedPair e = some p ∧ Holds cs pre nm (.tcb p) ∧
         (∀ q, x.pair = some q → q = p)
+    | .entry (.wire (.closed t (.hardIcmp passive))), _ =>
+      HardIcmpCloseOk cs pre nm t passive
     | .dropped .., some p | .reset .., some p => Holds cs pre nm (.tcb p)
     | _, _ => True
   | .closed _ a reply =>
@@ -557,7 +605,7 @@ def EvOk (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) : HostE
   | .listen _ nm a reply =>
     a.s.ip.localAddress = a.destination ∧ a.Accepted ∧ ReplyOk a reply ∧
       ∃ l, Dispatch (held cs pre) a.pair a.arrival (.listen l) ∧ Holds cs pre nm (.listen l) ∧
-        ListenOk a.arrival (outcome reply)
+        ListenOk (tsForNewAt cs pre nm) a.arrival (outcome reply)
   | .ignored _ a =>
     a.s.ip.localAddress = a.destination ∧ a.Accepted ∧ Dispatch (held cs pre) a.pair a.arrival .ignored
   | .discarded _ src dst s e =>
@@ -565,6 +613,14 @@ def EvOk (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) : HostE
       ∃ net, network ⟨⟨dst, (parseHeader s.bytes).dstPort⟩, ⟨src, (parseHeader s.bytes).srcPort⟩⟩ =
         some net ∧ Received net s.bytes (.drop e)
   | .refused _ l la _ => la = l.address
+
+/-- A group destination permits the host to discard a decoded segment
+before any record sees it. -/
+theorem evOk_ignored_group (cs : Nat → List (Inc Message)) (pre : List (HostEv Message))
+    (t : Nat) (a : Arriving) (localAddress : a.s.ip.localAddress = a.destination)
+    (accepted : a.Accepted) (group : a.s.facts.broadcastDestination = true) :
+    EvOk cs pre (.ignored t a) :=
+  ⟨localAddress, accepted, dispatch_discard_group _ _ _ group⟩
 
 /-- Per-incarnation host OPEN rules (RFC 9293 §3.9.1.1 MUST-41, MUST-42):
 * MUST-41: a passive OPEN starts a new record with no earlier event.

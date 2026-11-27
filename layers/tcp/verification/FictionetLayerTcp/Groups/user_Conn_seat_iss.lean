@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Isn
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.seq_CYCLE
@@ -36,45 +36,56 @@ def user.Conn.seat_iss
   := do
   let i ← lift (core.convert.num.FromU64U32.from iss)
   let start ← seq.CYCLE + i
-  if self.send_cold.urgent_active
+  if self.incarnation.send_cold.urgent_active
   then
-    let i1 ← lift (core.num.U64.saturating_add self.send.iss 1#u64)
-    let off ← seq.sub0 self.send_cold.urgent i1
+    let i1 ←
+      lift (core.num.U64.saturating_add self.incarnation.send.iss 1#u64)
+    let off ← seq.sub0 self.incarnation.send_cold.urgent i1
     let i2 ← lift (core.num.U64.saturating_add start 1#u64)
     let i3 ← lift (core.num.U64.saturating_add i2 off)
     ok
       {
         self
           with
-          send :=
+          incarnation :=
             {
-              self.send
+              self.incarnation
                 with
-                iss := start,
-                una := start,
-                next := start,
-                max := start,
-                wl2 := start
-            },
-          isn := conn.Isn.Seated,
-          send_cold := { self.send_cold with urgent := i3 }
+                send :=
+                  {
+                    self.incarnation.send
+                      with
+                      iss := start,
+                      una := start,
+                      next := start,
+                      max := start,
+                      wl2 := start
+                  },
+                isn := conn.Isn.Seated,
+                send_cold := { self.incarnation.send_cold with urgent := i3 }
+            }
       }
   else
     ok
       {
         self
           with
-          send :=
+          incarnation :=
             {
-              self.send
+              self.incarnation
                 with
-                iss := start,
-                una := start,
-                next := start,
-                max := start,
-                wl2 := start
-            },
-          isn := conn.Isn.Seated
+                send :=
+                  {
+                    self.incarnation.send
+                      with
+                      iss := start,
+                      una := start,
+                      next := start,
+                      max := start,
+                      wl2 := start
+                  },
+                isn := conn.Isn.Seated
+            }
       }
 
 end fictionet_layer_tcp

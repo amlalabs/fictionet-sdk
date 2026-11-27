@@ -10,7 +10,8 @@ use fictionet_interface_packets::{
     Address4Request, Frame, IpInput, LinkAnswer, LinkCall, LinkCast, ToIp,
 };
 use fictionet_layer_link::{
-    Arenas, Arrays, BROADCAST, Config, HEADER, KEEP_MS, Link, MIN_FRAME, Medium, NEIGHBOURS, OWED,
+    Arenas, Arrays, BROADCAST, Config, HEADER, Insert, KEEP_MS, Link, MIN_FRAME, Medium,
+    NEIGHBOURS, OWED,
 };
 
 /// A link on arrays of the default sizes.
@@ -236,8 +237,11 @@ fn an_ip_link_passes_packets_as_they_are() {
 
 #[test]
 fn group_and_broadcast_hops_need_no_resolution() {
-    let l = link();
+    let mut l = link();
+    let directed = 0x0a00_00ff;
+    l.set_ipv4_broadcasts([directed, 0, 0, 0, 0]);
     assert_eq!(l.destination(&Address::v4(u32::MAX)), Some(BROADCAST));
+    assert_eq!(l.destination(&Address::v4(directed)), Some(BROADCAST));
     assert_eq!(
         l.destination(&Address::v4(0xe000_00fb)),
         Some([1, 0, 0x5e, 0, 0, 0xfb])
@@ -246,6 +250,12 @@ fn group_and_broadcast_hops_need_no_resolution() {
         l.destination(&Address::v6(0xff02_0000_0000_0000_0000_0000_0000_0001)),
         Some([0x33, 0x33, 0, 0, 0, 1])
     );
+    for address in [directed, u32::MAX, 0xe000_00fb] {
+        assert!(!l.learn(address, PEER, 0, Insert::Yes));
+        assert_eq!(l.lookup(address, 0), None);
+        l.resolve4(0, address);
+    }
+    assert!(drain(&mut l, 0).is_empty());
 }
 
 #[test]
@@ -636,5 +646,62 @@ fn a_frame_the_link_can_never_send_is_refused_with_sends_error() {
     assert!(
         matches!(l.header(&hop(0xffff_ffff)), Sending::Now(_)),
         "broadcast needs no resolution"
+    );
+}
+
+#[test]
+fn a_full_cache_holds_requests_back_for_a_bounded_time_on_a_busy_link() {
+    // With no room, a pair RFC 826's table holds is not kept here, and no
+    // request goes while it may still be live. That period is counted from
+    // the pair the cache had no room for: ARP from other unknown senders,
+    // as a busy link carries all the time, does not stretch it, so the
+    // request goes once it ends.
+    let mut l = link();
+    for i in 0..NEIGHBOURS as u32 {
+        let peer = [2, 0, 0, 0, 1, i as u8];
+        let req = padded(BROADCAST, peer, 0x0806, &arp(1, peer, YOU + i, [0; 6], ME));
+        l.arrive(10, Wire { bytes: &req });
+    }
+    drain(&mut l, 10);
+    let late = [2, 0, 0, 0, 2, 0];
+    let req = padded(
+        BROADCAST,
+        late,
+        0x0806,
+        &arp(1, late, 0x0a00_0100, [0; 6], ME),
+    );
+    l.arrive(20, Wire { bytes: &req });
+    drain(&mut l, 20);
+    let wanted = 0x0a00_0200;
+    let mut asked_at = None;
+    let mut now = 30;
+    let mut n = 0u32;
+    while now < 20 + 4 * KEEP_MS {
+        // Another host's ARP, from a sender this cache does not hold.
+        let other = [2, 0, 0, 0, 3, (n % 250) as u8];
+        let elsewhere = padded(
+            BROADCAST,
+            other,
+            0x0806,
+            &arp(1, other, 0x0a00_0300 + n, [0; 6], 0x0a00_0009),
+        );
+        l.arrive(now, Wire { bytes: &elsewhere });
+        l.want(now, &hop(wanted));
+        for f in drain(&mut l, now) {
+            let p = &f[HEADER..];
+            if (u16::from_be_bytes([f[12], f[13]]) == 0x0806)
+                && (u16::from_be_bytes([p[6], p[7]]) == 1)
+                && (u32::from_be_bytes([p[24], p[25], p[26], p[27]]) == wanted)
+            {
+                asked_at.get_or_insert(now);
+            }
+        }
+        now += KEEP_MS / 8;
+        n += 1;
+    }
+    let asked_at = asked_at.expect("the request goes");
+    assert!(
+        asked_at <= 20 + KEEP_MS + KEEP_MS / 8,
+        "within the period from the pair not kept, not later: {asked_at}"
     );
 }

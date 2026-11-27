@@ -21,14 +21,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::{impl fictionet_core::layer::Takes<'a, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::Errored<&'a [u8]>>, fictionet_interface_datagrams_with_ports::FromUdp<usize, &'a [u8], fictionet_interface_datagrams::IcmpMessage>, fictionet_interface_datagrams::PortUnreachable<fictionet_interface_datagrams::Datagram<&'a [u8]>>, fictionet_interface_datagrams_with_ports::RecvError, fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::SendRefusal, ()> for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::held_refused]:
+/-- [fictionet_layer_udp::{impl fictionet_core::layer::Takes<'a, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::Errored<&'a [u8]>>, fictionet_interface_datagrams_with_ports::FromUdp<usize, &'a [u8], fictionet_interface_datagrams::IcmpMessage>, fictionet_interface_datagrams::PortUnreachable<fictionet_interface_datagrams::Datagram<&'a [u8]>>, fictionet_interface_datagrams_with_ports::RecvError, fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::SendRefusal, ()> for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::held_refused]:
     Source: 'layers/udp/src/lib.rs'
     Visibility: public -/
 def
   Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.held_refused
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
-  Clause0_Rows) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
+  : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+  (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (_why : fictionet_interface_datagrams_with_ports.RecvError) :
   Result Unit
   := do

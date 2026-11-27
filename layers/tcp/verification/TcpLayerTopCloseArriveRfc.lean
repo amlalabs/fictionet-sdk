@@ -512,7 +512,7 @@ private theorem proj_entries_dropLast_reopen_local {M : Type} (b : Inc M) (x : R
 
 /-- `IncReopens` across a `TIME-WAIT` RFC 6191 §2 reopen: appends `x_reop`
 (`x_reop.d.action = .reopen`) to `c` and appends fresh `cNew` (`start = .reopened`,
-`carried = [.entry (.received y_syn m)]`, `own = []`). -/
+carried settings and the accepted SYN, `own = []`). -/
 theorem incReopens_snoc_reopen {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv TcpLayerTopInv.Msg)} {cs : Nat → List (Inc TcpLayerTopInv.Msg)}
@@ -529,12 +529,13 @@ theorem incReopens_snoc_reopen {Secret : Type}
         pair := c.pair,
         start := .reopened,
         agreed := aNew,
-        carried := [.entry (.received y m)],
-        own := [] } : Inc TcpLayerTopInv.Msg)) :
+        carried := reopenCarried c.log y m,
+        own := [] } : Inc TcpLayerTopInv.Msg))
+    (htsNew : aNew.tsOk = (x.d.timestampOffer && !x.seg.tsValues.isEmpty)) :
     let c' := TcpLayerTopRecoverable.extendLast c (.entry (.received x m))
     let cNew : Inc TcpLayerTopInv.Msg :=
       { pair := c.pair, start := .reopened, agreed := aNew,
-        carried := [.entry (.received y m)], own := [] }
+        carried := reopenCarried c.log y m, own := [] }
     IncReopens cfgOf secret tolPpm (pre ++ [c', cNew]) := by
   intro c' cNew
   have hrec := hR.1 nm hnm
@@ -556,8 +557,8 @@ theorem incReopens_snoc_reopen {Secret : Type}
     rw [← List.append_assoc, entries_append_local, proj_append_local]
     simp [entries, proj, Entry.event?]; rfl
   have hproto_new : cNew.proto = [.received y] := by
-    show proj (entries ([.entry (.received y m)] ++ [])) = _
-    simp [entries, proj, Entry.event?]
+    change proj (entries (reopenCarried c.log y m ++ [])) = _
+    rw [List.append_nil, reopenCarried_proj]
   have hpair_reop_tail : IncReopens cfgOf secret tolPpm [c', cNew] := by
     simp only [IncReopens, and_true]
     intro _ net hnet_a
@@ -567,7 +568,7 @@ theorem incReopens_snoc_reopen {Secret : Type}
     subst net
     refine ⟨hvu_c', hvu_new,
       ⟨x, y, [], by rw [hproto_c']; simp, hx_reop, by rw [hproto_new], hyt, hyb, hyarr⟩,
-      ?_, ?_⟩
+      ?_, ?_, ?_⟩
     · intro iss hiss
       change (sndState cNew.agreed cNew.proto).iss = some iss at hiss
       rw [hproto_new, sndState_singleton_received_iss] at hiss
@@ -576,6 +577,11 @@ theorem incReopens_snoc_reopen {Secret : Type}
       · rw [hproto_new] at hzlast; simp at hzlast; subst hzlast
         rw [hy_proc] at hzact; cases hzact
       · rw [hproto_new] at ht0; simp at ht0
+    · intro x0 hx0
+      rw [hproto_c'] at hx0
+      simp at hx0
+      subst hx0
+      exact htsNew
   have hpre_time_le : ∀ b ∈ pre, ∀ last, b.proto.getLast? = some last → last.time ≤ x.t := by
     intro b hb last hlast
     have hb_mem : b ∈ cs nm := by rw [hcs]; exact List.mem_append_left _ hb
@@ -615,9 +621,10 @@ theorem incReopens_snoc_reopen {Secret : Type}
       have hres_empty : resumedOwn ([cNew].map Inc.toConn) = [] := by
         simp [resumedOwn, cNew]
       rw [hres_empty]
-      obtain ⟨h1, _, ⟨x0, y0, tail0, hx0last, hx0reop, hopen0, hy0t, hy0b, hy0arr⟩, h4, _⟩ :=
+      obtain ⟨h1, _, ⟨x0, y0, tail0, hx0last, hx0reop, hopen0, hy0t, hy0b, hy0arr⟩, h4, _, hTie⟩ :=
         hrp.1 hreop_st net_c hnet_a
-      refine ⟨h1, hvu_c', ⟨x0, y0, tail0 ++ [.received x], hx0last, hx0reop, ?_, hy0t, hy0b, hy0arr⟩, ?_, ?_⟩
+      refine ⟨h1, hvu_c', ⟨x0, y0, tail0 ++ [.received x], hx0last, hx0reop, ?_, hy0t, hy0b, hy0arr⟩,
+        ?_, ?_, hTie⟩
       · rw [hproto_c', hopen0, List.cons_append]
       · intro iss hiss'
         change (sndState c.agreed c'.proto).iss = some iss at hiss'
@@ -641,8 +648,8 @@ theorem incReopens_snoc_reopen {Secret : Type}
           have hcr'_is : c'.start.isResumed = true := hcr_is
           simp only [List.map_cons, List.map_nil, resumedOwn, hcr'_is, ↓reduceIte]
           simp only [List.map_cons, List.map_nil, resumedOwn, hcr_is, ↓reduceIte] at hro0
-          obtain ⟨h1, h2, h3, h4, h5⟩ := hro0
-          refine ⟨h1, h2, h3, h4, ?_⟩
+          obtain ⟨h1, h2, h3, h4, h5, hTie⟩ := hro0
+          refine ⟨h1, h2, h3, h4, ?_, hTie⟩
           intro htl
           obtain ⟨_, htim0⟩ := h5 htl
           have hfol_dc : Follows (some a.toConn) d.toConn c.toConn := by
@@ -675,7 +682,7 @@ theorem incReopens_snoc_reopen {Secret : Type}
             rw [← proj_entries_dropLast_reopen_local a x0 m0 halast]
             show proj (entries a.log.dropLast) ++ proj (entries c'.own) =
               proj (entries (c'.carried ++ c'.own))
-            rw [show c'.carried = c.carried from rfl, hc_car, entries_append_local, proj_append_local]
+            rw [show c'.carried = c.carried from rfl, hc_car, entries_append_local, proj_append_local, resumeCarried_proj]
           refine ⟨?_, ?_⟩
           · rw [hproto_eq, ← hc_ag]; exact hvu_c'
           · intro last hlast ev hev
@@ -699,10 +706,35 @@ theorem incReopens_snoc_reopen {Secret : Type}
         have hro0 := hrp.1 hd_reop net hnet_a
         simpa [resumedOwn] using hro0
 
+private theorem listens_reopenCarried {M : Type} (l : List (Ev M)) (y : Rx) (m : RecvMore) :
+    listens (reopenCarried l y m) = false := by
+  let openCall : UserCall → Option Bool := fun c => match c with
+    | .openPassive _ => some true
+    | .openActive .. => some false
+    | _ => none
+  have hsetting : lastCall (entries (settingsCarried l)) openCall = none := by
+    induction l with
+    | nil => rfl
+    | cons e rest ih =>
+      by_cases kept : e.setting = true
+      · rw [show settingsCarried (e :: rest) = [e] ++ settingsCarried rest from
+          List.filter_cons_of_pos kept, entries_append_local, lastCall_append, ih]
+        cases e with
+        | entry en =>
+          cases en with
+          | user t c => cases c <;> first | rfl | cases kept
+          | _ => cases kept
+        | _ => cases kept
+      · rw [show settingsCarried (e :: rest) = settingsCarried rest from
+          List.filter_cons_of_neg kept, ih]
+  change (lastCall (entries (reopenCarried l y m)) openCall == some true) = false
+  rw [reopenCarried, entries_append_local, lastCall_append, hsetting]
+  rfl
+
 /-- **RFC 6191 §2 `TIME-WAIT` reopen step for `HostReads`.** Appends the incoming
 `<SYN>` event `xTag` (`xTag.ev = .entry (.received x m)`, `x.d.action = .reopen`)
 to `c`, ending `c` with `nextStart = .reopened`, and opens the fresh reopened
-incarnation `cNew` (`start = .reopened`, `carried = [.entry (.received y m)]`,
+incarnation `cNew` (`start = .reopened`, carried settings and the accepted SYN,
 `own = []`, `y.d.action = .process`). -/
 theorem hostReads_snoc_reopen {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
@@ -726,18 +758,19 @@ theorem hostReads_snoc_reopen {Secret : Type}
         pair := c.pair,
         start := .reopened,
         agreed := aNew,
-        carried := [.entry (.received y m)],
-        own := [] } : Inc TcpLayerTopInv.Msg)) :
+        carried := reopenCarried c.log y m,
+        own := [] } : Inc TcpLayerTopInv.Msg))
+    (htsNew : aNew.tsOk = (x.d.timestampOffer && !x.seg.tsValues.isEmpty)) :
     let cNew : Inc TcpLayerTopInv.Msg :=
       { pair := c.pair, start := .reopened, agreed := aNew,
-        carried := [.entry (.received y m)], own := [] }
+        carried := reopenCarried c.log y m, own := [] }
     HostReads cfgOf secret tolPpm cfg (L ++ [HostEv.conn nm xTag])
       (csReopen cs nm pre c (.entry (.received x m)) cNew) := by
   intro cNew
   set c' := TcpLayerTopRecoverable.extendLast c (.entry (.received x m)) with hc'
   set cs' := csReopen cs nm pre c (.entry (.received x m)) cNew with hcs'
   have hre : IncReopens cfgOf secret tolPpm (pre ++ [c', cNew]) :=
-    incReopens_snoc_reopen hR hnm hcs ht hx_reop hy_proc hyt hyb hyarr hok_c' hok_new
+    incReopens_snoc_reopen hR hnm hcs ht hx_reop hy_proc hyt hyb hyarr hok_c' hok_new htsNew
   obtain ⟨hrec, hrules⟩ := hR
   have hcs'nm : cs' nm = pre ++ [c', cNew] := by
     rw [hcs']; unfold csReopen; simp only [↓reduceIte, hc']
@@ -777,6 +810,16 @@ theorem hostReads_snoc_reopen {Secret : Type}
       have := TcpLayerTopRecoverable.subLog_take_length_le n L i
       omega
     · rw [hcs'ne n hn]
+  have htsAt : ∀ i n, tsForNewAt cs' (L.take i) n = tsForNewAt cs (L.take i) n := by
+    intro i n
+    have read (cs₀ : Nat → List (Inc TcpLayerTopInv.Msg)) :
+        tsForNewAt cs₀ (L.take i) n =
+          (((current (cs₀ n) (subLog n (L.take i)).length).map TcpLayerTopRecoverable.key).map
+            (fun k => timestampOfferNow k.1 (entries k.2.2))).getD false := by
+      unfold tsForNewAt
+      generalize current (cs₀ n) (subLog n (L.take i)).length = cur
+      cases cur <;> rfl
+    rw [read cs', read cs, hcurr i n]
   have htakeL : ∀ i, i ≤ L.length → (L ++ [HostEv.conn nm xTag]).take i = L.take i :=
     fun i hi => List.take_append_of_le_length hi
   have hgetL : ∀ i, i < L.length → (L ++ [HostEv.conn nm xTag])[i]? = L[i]? :=
@@ -794,8 +837,8 @@ theorem hostReads_snoc_reopen {Secret : Type}
     rw [← List.append_assoc, entries_append_local, proj_append_local]
     simp [entries, proj, Entry.event?]; rfl
   have hproto_new : cNew.proto = [.received y] := by
-    show proj (entries ([.entry (.received y m)] ++ [])) = _
-    simp [entries, proj, Entry.event?]
+    change proj (entries (reopenCarried c.log y m ++ [])) = _
+    rw [List.append_nil, reopenCarried_proj]
   have hend_c' : ended c'.proto = true := by
     rw [hproto_c']; unfold ended
     rw [withPrefix_snoc, List.any_append, List.any_cons, List.any_nil]
@@ -824,11 +867,18 @@ theorem hostReads_snoc_reopen {Secret : Type}
       · rw [List.map_append] at hR2 ⊢
         simp only [List.map_cons, List.map_nil] at hR2 ⊢
         refine linked_append_reopen c.toConn c'.toConn cNew.toConn rfl rfl rfl (fun _ => ?_) none _ hR2
-        refine ⟨hend_c', ?_, x, y, m, ?_, rfl⟩
+        refine ⟨hend_c', ?_, x, y, m, ?_, ?_⟩
         · unfold nextStart
           rw [show c'.toConn.proto = c'.proto from rfl, hproto_c']; simp [hx_reop, cNew]
         · show (c.carried ++ (c.own ++ [Ev.entry (.received x m)])).getLast? = _
           rw [← List.append_assoc]; simp
+        · have oldLog : c'.log = c.log ++ [.entry (.received x m)] := by
+            change c.carried ++ (c.own ++ [.entry (.received x m)]) =
+              (c.carried ++ c.own) ++ [.entry (.received x m)]
+            rw [List.append_assoc]
+          change reopenCarried c.log y m = reopenCarried c'.log y m
+          rw [oldLog]
+          simp [reopenCarried, settingsCarried, Ev.setting, Entry.setting]
       · exact pairsLinked_append_reopen c c' cNew rfl rfl (by simp [c', TcpLayerTopRecoverable.extendLast]) rfl pre hR3
       · intro d hd hdend
         have hdl : d = cNew := by
@@ -891,13 +941,18 @@ theorem hostReads_snoc_reopen {Secret : Type}
     · intro i e he
       by_cases hi : i < L.length
       · rw [hgetL i hi] at he
-        rw [htakeL i (by omega), TcpLayerTopRecoverable.evOk_congr (hrecAt i) e]
+        rw [htakeL i (by omega), TcpLayerTopRecoverable.evOk_congr (hrecAt i) (htsAt i) (hcurr i) e]
         exact hev i e he
       · obtain ⟨rfl, rfl⟩ := hgetNew i e he hi
         rw [htakeL L.length (Nat.le_refl _), List.take_length]
         have hrecL : ∀ n, recordAt cs' L n = recordAt cs L n := fun n => by
           simpa using hrecAt L.length n
-        rw [TcpLayerTopRecoverable.evOk_congr hrecL]
+        have htsL : ∀ n, tsForNewAt cs' L n = tsForNewAt cs L n := fun n => by
+          simpa using htsAt L.length n
+        have hcL : ∀ n, (current (cs' n) (subLog n L).length).map TcpLayerTopRecoverable.key =
+            (current (cs n) (subLog n L).length).map TcpLayerTopRecoverable.key := fun n => by
+          simpa using hcurr L.length n
+        rw [TcpLayerTopRecoverable.evOk_congr hrecL htsL hcL]
         exact hevok
     · -- MUST-41
       intro i n y0 he hop j hj y'
@@ -1029,8 +1084,7 @@ theorem hostReads_snoc_reopen {Secret : Type}
       · have htk : (L ++ [HostEv.conn nm xTag]).take i = L ++ [HostEv.conn nm xTag] :=
           List.take_of_length_le (by simp; omega)
         rw [htk] at haw₁ haw₂
-        have hli : listens cNew.carried = false := by
-          rfl
+        have hli : listens cNew.carried = false := listens_reopenCarried c.log y m
         have hlist_nm : (recordAt cs' (L ++ [HostEv.conn nm xTag]) nm).listening = [] := by
           unfold recordAt
           rw [hcs'nm, hsub, TcpLayerTopRecoverable.awaitsAt_snoc nm nm xTag L hnopen]

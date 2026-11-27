@@ -44,7 +44,8 @@ theorem close_reopClean (H : CloseStep mem laws config key s s' cs l now at_ row
     (hRows : RowsInv mem laws config key s cs l) :
     ∀ nm0 ∈ names (toHostLog (l ++ [endEv (slotRecordId at_ row) inc.pair x m])),
       ∀ inc0 ∈ closeCs cs (slotRecordId at_ row) init inc x m nm0,
-      ∀ y m0, inc0.carried = [.entry (.received y m0)] →
+      ∀ y m0, (inc0.start = .reopened ∧
+        inc0.carried.getLast? = some (.entry (.received y m0))) →
         y.d.queued = [] ∧ y.seg.header.flags.fin = false := by
   intro nm0 hnm0 inc0 hinc0 y m0 hcar
   have hnm_l := (close_names H nm0).mp hnm0
@@ -120,7 +121,7 @@ theorem close_rowsInv (H : CloseStep mem laws config key s s' cs l now at_ row r
     TcpLayerTopDataRelOnTime.closed_inc_ended_timed_of_rowsInv hclk' hR' hreop' hlis' hnm0 hinc0 hend
   refine
     { count_ok := ?_, gen_mono := ?_, cold_mask_sound := ?_, live_no_reset := ?_,
-      live_no_close_report := ?_, est_fin_none := ?_, echo_negotiated := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_,
+      live_no_close_report := ?_, est_fin_none := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_,
       syn_una_iss_sync := ?_, ts_offset_sync := ?_, receive_shift_sync := ?_,
       pre_sync_clean := ?_, send_max_le_buf := ?_, reopen_no_syn_data := hreop',
       listen_start_clean := hlis', all_syns_ws := ?_, slot_wf := ?_,
@@ -147,10 +148,6 @@ theorem close_rowsInv (H : CloseStep mem laws config key s s' cs l now at_ row r
     rcases close_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
     · rw [H.closed] at established; cases established
     · exact hRows.est_fin_none i r0 hs established
-  · intro i r0 hs'
-    rcases close_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact H.echo_negotiated
-    · exact hRows.echo_negotiated i r0 hs
   · intro i r0 hs'
     rcases close_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
     · rw [H.rx_storage]; exact hRows.rx_shift_eq i row H.slot
@@ -200,7 +197,7 @@ theorem close_rowsInv (H : CloseStep mem laws config key s s' cs l now at_ row r
         H.sack,
         runsInv_len_zero (runsLaw laws) _ H.early_len _ _,
         by rw [H.ack_delay_ms]; exact hwf0.2.2.2.2.2.2.2.2.1,
-        by rw [H.challenge]; exact hwf0.2.2.2.2.2.2.2.2.2.1,
+        by rw [H.challenge_count]; exact Nat.zero_le _,
         by rw [H.keep_alive_ms]; exact hwf0.2.2.2.2.2.2.2.2.2.2.1,
         by rw [H.user_timeout_ms]; exact hwf0.2.2.2.2.2.2.2.2.2.2.2.1,
         by rw [H.idle, H.keep_alive_ms, H.user_timeout_ms]; exact hwf0.2.2.2.2.2.2.2.2.2.2.2.2.1,
@@ -264,8 +261,9 @@ theorem close_rowsInv (H : CloseStep mem laws config key s s' cs l now at_ row r
   · -- reopen_saved_sync
     intro i r0 inc0 hact_i hftw
     obtain ⟨hne_i, hact0⟩ := close_active H hRows i r0 inc0 hact_i
-    obtain ⟨h1, h2, h3, pre, prev, hcs_pre, hrest⟩ := hRows.reopen_saved_sync i r0 inc0 hact0 hftw
-    exact ⟨h1, h2, h3, pre, prev, by rw [hslot_cs i r0 hne_i]; exact hcs_pre, hrest⟩
+    obtain ⟨h1, h2, saved, pre, prev, savedEq, hcs_pre, hrest⟩ :=
+      hRows.reopen_saved_sync i r0 inc0 hact0 hftw
+    exact ⟨h1, h2, saved, pre, prev, savedEq, by rw [hslot_cs i r0 hne_i]; exact hcs_pre, hrest⟩
 
 /-! ## `NotBeforeInv` -/
 

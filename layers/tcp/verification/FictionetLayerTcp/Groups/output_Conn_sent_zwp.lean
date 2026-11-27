@@ -6,7 +6,7 @@ public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_Answered
 public import FictionetLayerTcp.Groups.congestion_Recovery
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
@@ -14,6 +14,7 @@ public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.conn_COLD_TX
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -48,21 +49,43 @@ def output.Conn.sent_zwp
   then ok self
   else
     let i1 ←
-      if (((«end» > plan.seq) && (plan.seq <= self.send.una)) && («end» >
-        self.send.una)) && (self.retrans.probe_since = seq.FAR)
+      if (((«end» > plan.seq) && (plan.seq <= self.incarnation.send.una)) &&
+        («end» > self.incarnation.send.una)) &&
+        (self.incarnation.retrans.probe_since = seq.FAR)
       then ok now
-      else ok self.retrans.probe_since
+      else ok self.incarnation.retrans.probe_since
     if plan.text > 0#u64
     then
       ok
         {
           self
             with
-            probe_answered := conn.Answered.No,
-            retrans :=
-              { self.retrans with probe_since := i1, probe_seen := true }
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  probe_answered := conn.Answered.No,
+                  retrans :=
+                    {
+                      self.incarnation.retrans
+                        with
+                        probe_since := i1, probe_seen := true
+                    }
+              }
         }
-    else ok { self with retrans := { self.retrans with probe_since := i1 } }
+    else
+      ok
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  retrans :=
+                    { self.incarnation.retrans with probe_since := i1 }
+              }
+        }
 
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::sent_cold]:
     Source: 'layers/tcp/src/output.rs' -/
@@ -75,38 +98,102 @@ def output.Conn.sent_cold
   (prev_max : Std.U64) («end» : Std.U64) (now : Std.U64) :
   Result (conn.Conn B E)
   := do
-  let i ← lift (self.cold_mask &&& conn.COLD_IW)
-  if i != 0#u8
+  let i ← seq.sub0 prev_max self.incarnation.send.una
+  let (i1, i2) ←
+    if (((self.incarnation.send_cold.limited_credit > 0#u8) && (plan.text >
+      0#u64)) && (plan.seq = prev_max)) && (i >=
+      self.incarnation.congestion.cwnd)
+    then
+      do
+      let i3 ← self.incarnation.send_cold.limited_credit - 1#u8
+      let i4 ←
+        lift (core.num.U64.saturating_add
+          self.incarnation.send_cold.limited_sent plan.text)
+      ok (i4, i3)
+    else
+      ok (self.incarnation.send_cold.limited_sent,
+        self.incarnation.send_cold.limited_credit)
+  let i3 ← lift (self.incarnation.cold_mask &&& conn.COLD_IW)
+  if i3 != 0#u8
   then
-    let sc ←
+    let i4 ←
       if (plan.text > 0#u64) && («end» > prev_max)
       then
-        do
-        let i1 ←
-          lift (core.num.U64.saturating_add self.send_cold.iw_sent 1#u64)
-        ok { self.send_cold with iw_sent := i1 }
-      else ok self.send_cold
-    let i1 ← lift (self.cold_mask &&& conn.COLD_TX)
-    if i1 = 0#u8
-    then ok { self with send_cold := sc }
+        ok (core.num.U64.saturating_add self.incarnation.send_cold.iw_sent
+          1#u64)
+      else ok self.incarnation.send_cold.iw_sent
+    let i5 ← lift (self.incarnation.cold_mask &&& conn.COLD_TX)
+    if i5 = 0#u8
+    then
+      ok
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  send_cold :=
+                    {
+                      self.incarnation.send_cold
+                        with
+                        limited_sent := i1, limited_credit := i2, iw_sent := i4
+                    }
+              }
+        }
     else
       let self1 ←
-        if self.send.window = 0#u64
+        if self.incarnation.send.window = 0#u64
         then
           output.Conn.sent_zwp coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst { self with send_cold := sc } plan
-            «end» now
-        else ok { self with send_cold := sc }
+            coreconvertAsMutESliceRunInst
+            {
+              self
+                with
+                incarnation :=
+                  {
+                    self.incarnation
+                      with
+                      send_cold :=
+                        {
+                          self.incarnation.send_cold
+                            with
+                            limited_sent := i1,
+                            limited_credit := i2,
+                            iw_sent := i4
+                        }
+                  }
+            } plan «end» now
+        else
+          ok
+            {
+              self
+                with
+                incarnation :=
+                  {
+                    self.incarnation
+                      with
+                      send_cold :=
+                        {
+                          self.incarnation.send_cold
+                            with
+                            limited_sent := i1,
+                            limited_credit := i2,
+                            iw_sent := i4
+                        }
+                  }
+            }
       let (e, b) ←
-        match self1.agreed.ecn with
+        match self1.incarnation.agreed.ecn with
         | conn.Ecn.Off => ok (conn.Ecn.Off, false)
         | conn.Ecn.On => ok (conn.Ecn.On, true)
-      let i2 ← lift (plan.flags &&& arrive.SYN)
-      let i3 ← lift (core.num.U64.saturating_add plan.seq plan.text)
+      let i6 ← lift (plan.flags &&& arrive.SYN)
+      let i7 ← lift (core.num.U64.saturating_add plan.seq plan.text)
       let self2 ←
-        if ((((self1.ecn.cwr_owed && b) && (i2 = 0#u8)) && (plan.text > 0#u64))
-          && (i3 > prev_max)) && (self1.send.window > 0#u64)
+        if ((((self1.incarnation.ecn.cwr_owed && b) && (i6 = 0#u8)) &&
+          (plan.text > 0#u64)) && (i7 > prev_max)) &&
+          (self1.incarnation.send.window > 0#u64)
         then
           conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -114,117 +201,195 @@ def output.Conn.sent_cold
             {
               self1
                 with
-                agreed := { self1.agreed with ecn := e },
-                ecn := { self1.ecn with cwr_owed := false }
+                incarnation :=
+                  {
+                    self1.incarnation
+                      with
+                      agreed := { self1.incarnation.agreed with ecn := e },
+                      ecn := { self1.incarnation.ecn with cwr_owed := false }
+                  }
             }
-        else ok { self1 with agreed := { self1.agreed with ecn := e } }
+        else
+          ok
+            {
+              self1
+                with
+                incarnation :=
+                  {
+                    self1.incarnation
+                      with
+                      agreed := { self1.incarnation.agreed with ecn := e }
+                  }
+            }
       let (r, b1) ←
-        match self2.congestion.recovery with
+        match self2.incarnation.congestion.recovery with
         | congestion.Recovery.None => ok (congestion.Recovery.None, false)
         | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, false)
         | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, true)
-      let i4 ← lift (plan.flags &&& arrive.SYN)
-      let sc1 ←
+      let i8 ← lift (plan.flags &&& arrive.SYN)
+      let sc ←
         if ((b1 && (plan.seq < prev_max)) && («end» > plan.seq)) &&
-          ((self2.send.window > 0#u64) || (i4 != 0#u8))
+          ((self2.incarnation.send.window > 0#u64) || (i8 != 0#u8))
         then
           do
-          let i5 ← seq.max64 self2.send.una self2.send_cold.timer_resent_end
-          let i6 ←
-            if plan.seq <= i5
+          let i9 ←
+            seq.max64 self2.incarnation.send.una
+              self2.incarnation.send_cold.timer_resent_end
+          let i10 ←
+            if plan.seq <= i9
             then
               do
-              let i7 ← seq.min64 «end» prev_max
-              seq.max64 self2.send_cold.timer_resent_end i7
-            else ok self2.send_cold.timer_resent_end
-          ok { self2.send_cold with timer_resent_end := i6 }
-        else ok self2.send_cold
+              let i11 ← seq.min64 «end» prev_max
+              seq.max64 self2.incarnation.send_cold.timer_resent_end i11
+            else ok self2.incarnation.send_cold.timer_resent_end
+          ok { self2.incarnation.send_cold with timer_resent_end := i10 }
+        else ok self2.incarnation.send_cold
       let b2 ←
         match r with
         | congestion.Recovery.None => ok false
         | congestion.Recovery.Fast => ok true
         | congestion.Recovery.Timeout => ok false
-      let sc2 ←
+      let sc1 ←
         if b2 && («end» > plan.seq)
         then
           do
-          let i5 ← lift (core.num.U64.saturating_add sc1.ep_seg_sent 1#u64)
-          let i6 ←
-            if «end» > sc1.ep_round_end
-            then ok «end»
-            else ok sc1.ep_round_end
-          ok { sc1 with ep_seg_sent := i5, ep_round_end := i6 }
-        else ok sc1
+          let i9 ←
+            if (sc.ep_seg_sent = 0#u64) || (now != sc.ep_last_at)
+            then ok plan.seq
+            else ok sc.ep_first_seq
+          let i10 ← lift (core.num.U64.saturating_add sc.ep_seg_sent 1#u64)
+          ok
+            {
+              sc
+                with
+                ep_seg_sent := i10,
+                ep_last_seq := plan.seq,
+                ep_first_seq := i9,
+                ep_last_at := now
+            }
+        else ok sc
       let b3 ←
         match r with
         | congestion.Recovery.None => ok false
         | congestion.Recovery.Fast => ok true
         | congestion.Recovery.Timeout => ok false
-      let i5 ←
-        if (((sc2.prev_loss_end != 0#u64) && (¬ b3)) && (self2.send.una =
-          sc2.prev_loss_start)) && (self2.send.max > sc2.prev_loss_end)
-        then ok self2.send.max
-        else ok sc2.prev_loss_end
+      let i9 ←
+        if (((sc1.prev_loss_end != 0#u64) && (¬ b3)) &&
+          (self2.incarnation.send.una = sc1.prev_loss_start)) &&
+          (self2.incarnation.send.max > sc1.prev_loss_end)
+        then ok self2.incarnation.send.max
+        else ok sc1.prev_loss_end
       let (s, b4) ←
-        match self2.agreed.stamps with
+        match self2.incarnation.agreed.stamps with
         | conn.Stamps.Off => ok (conn.Stamps.Off, false)
         | conn.Stamps.On => ok (conn.Stamps.On, true)
       if b4 && (plan.text > 0#u64)
       then
         let delta ← lift (UScalar.cast .U32 plan.text)
-        if now > sc2.ts_bytes_at
+        if now > sc1.ts_bytes_at
         then
           ok
             {
               self2
                 with
-                agreed := { self2.agreed with stamps := s },
-                congestion := { self2.congestion with recovery := r },
-                send_cold :=
+                incarnation :=
                   {
-                    sc2
+                    self2.incarnation
                       with
-                      prev_loss_end := i5,
-                      ts_bytes_at := now,
-                      ts_bytes := delta
+                      agreed := { self2.incarnation.agreed with stamps := s },
+                      congestion :=
+                        { self2.incarnation.congestion with recovery := r },
+                      send_cold :=
+                        {
+                          sc1
+                            with
+                            prev_loss_end := i9,
+                            ts_bytes_at := now,
+                            ts_bytes := delta
+                        }
                   }
             }
         else
-          let i6 ← lift (core.num.U32.saturating_add sc2.ts_bytes delta)
+          let i10 ← lift (core.num.U32.saturating_add sc1.ts_bytes delta)
           ok
             {
               self2
                 with
-                agreed := { self2.agreed with stamps := s },
-                congestion := { self2.congestion with recovery := r },
-                send_cold := { sc2 with prev_loss_end := i5, ts_bytes := i6 }
+                incarnation :=
+                  {
+                    self2.incarnation
+                      with
+                      agreed := { self2.incarnation.agreed with stamps := s },
+                      congestion :=
+                        { self2.incarnation.congestion with recovery := r },
+                      send_cold :=
+                        { sc1 with prev_loss_end := i9, ts_bytes := i10 }
+                  }
             }
       else
         ok
           {
             self2
               with
-              agreed := { self2.agreed with stamps := s },
-              congestion := { self2.congestion with recovery := r },
-              send_cold := { sc2 with prev_loss_end := i5 }
+              incarnation :=
+                {
+                  self2.incarnation
+                    with
+                    agreed := { self2.incarnation.agreed with stamps := s },
+                    congestion :=
+                      { self2.incarnation.congestion with recovery := r },
+                    send_cold := { sc1 with prev_loss_end := i9 }
+                }
           }
   else
     let self1 ←
-      if self.send.window = 0#u64
+      if self.incarnation.send.window = 0#u64
       then
         output.Conn.sent_zwp coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self plan «end» now
-      else ok self
+          coreconvertAsMutESliceRunInst
+          {
+            self
+              with
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    send_cold :=
+                      {
+                        self.incarnation.send_cold
+                          with
+                          limited_sent := i1, limited_credit := i2
+                      }
+                }
+          } plan «end» now
+      else
+        ok
+          {
+            self
+              with
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    send_cold :=
+                      {
+                        self.incarnation.send_cold
+                          with
+                          limited_sent := i1, limited_credit := i2
+                      }
+                }
+          }
     let (e, b) ←
-      match self1.agreed.ecn with
+      match self1.incarnation.agreed.ecn with
       | conn.Ecn.Off => ok (conn.Ecn.Off, false)
       | conn.Ecn.On => ok (conn.Ecn.On, true)
-    let i1 ← lift (plan.flags &&& arrive.SYN)
-    let i2 ← lift (core.num.U64.saturating_add plan.seq plan.text)
+    let i4 ← lift (plan.flags &&& arrive.SYN)
+    let i5 ← lift (core.num.U64.saturating_add plan.seq plan.text)
     let self2 ←
-      if ((((self1.ecn.cwr_owed && b) && (i1 = 0#u8)) && (plan.text > 0#u64))
-        && (i2 > prev_max)) && (self1.send.window > 0#u64)
+      if ((((self1.incarnation.ecn.cwr_owed && b) && (i4 = 0#u8)) && (
+        plan.text > 0#u64)) && (i5 > prev_max)) &&
+        (self1.incarnation.send.window > 0#u64)
       then
         conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -232,31 +397,49 @@ def output.Conn.sent_cold
           {
             self1
               with
-              agreed := { self1.agreed with ecn := e },
-              ecn := { self1.ecn with cwr_owed := false }
+              incarnation :=
+                {
+                  self1.incarnation
+                    with
+                    agreed := { self1.incarnation.agreed with ecn := e },
+                    ecn := { self1.incarnation.ecn with cwr_owed := false }
+                }
           }
-      else ok { self1 with agreed := { self1.agreed with ecn := e } }
+      else
+        ok
+          {
+            self1
+              with
+              incarnation :=
+                {
+                  self1.incarnation
+                    with
+                    agreed := { self1.incarnation.agreed with ecn := e }
+                }
+          }
     let (r, b1) ←
-      match self2.congestion.recovery with
+      match self2.incarnation.congestion.recovery with
       | congestion.Recovery.None => ok (congestion.Recovery.None, false)
       | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, false)
       | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, true)
-    let i3 ← lift (plan.flags &&& arrive.SYN)
+    let i6 ← lift (plan.flags &&& arrive.SYN)
     let sc ←
       if ((b1 && (plan.seq < prev_max)) && («end» > plan.seq)) &&
-        ((self2.send.window > 0#u64) || (i3 != 0#u8))
+        ((self2.incarnation.send.window > 0#u64) || (i6 != 0#u8))
       then
         do
-        let i4 ← seq.max64 self2.send.una self2.send_cold.timer_resent_end
-        let i5 ←
-          if plan.seq <= i4
+        let i7 ←
+          seq.max64 self2.incarnation.send.una
+            self2.incarnation.send_cold.timer_resent_end
+        let i8 ←
+          if plan.seq <= i7
           then
             do
-            let i6 ← seq.min64 «end» prev_max
-            seq.max64 self2.send_cold.timer_resent_end i6
-          else ok self2.send_cold.timer_resent_end
-        ok { self2.send_cold with timer_resent_end := i5 }
-      else ok self2.send_cold
+            let i9 ← seq.min64 «end» prev_max
+            seq.max64 self2.incarnation.send_cold.timer_resent_end i9
+          else ok self2.incarnation.send_cold.timer_resent_end
+        ok { self2.incarnation.send_cold with timer_resent_end := i8 }
+      else ok self2.incarnation.send_cold
     let b2 ←
       match r with
       | congestion.Recovery.None => ok false
@@ -266,25 +449,34 @@ def output.Conn.sent_cold
       if b2 && («end» > plan.seq)
       then
         do
-        let i4 ← lift (core.num.U64.saturating_add sc.ep_seg_sent 1#u64)
-        let i5 ←
-          if «end» > sc.ep_round_end
-          then ok «end»
-          else ok sc.ep_round_end
-        ok { sc with ep_seg_sent := i4, ep_round_end := i5 }
+        let i7 ←
+          if (sc.ep_seg_sent = 0#u64) || (now != sc.ep_last_at)
+          then ok plan.seq
+          else ok sc.ep_first_seq
+        let i8 ← lift (core.num.U64.saturating_add sc.ep_seg_sent 1#u64)
+        ok
+          {
+            sc
+              with
+              ep_seg_sent := i8,
+              ep_last_seq := plan.seq,
+              ep_first_seq := i7,
+              ep_last_at := now
+          }
       else ok sc
     let b3 ←
       match r with
       | congestion.Recovery.None => ok false
       | congestion.Recovery.Fast => ok true
       | congestion.Recovery.Timeout => ok false
-    let i4 ←
-      if (((sc1.prev_loss_end != 0#u64) && (¬ b3)) && (self2.send.una =
-        sc1.prev_loss_start)) && (self2.send.max > sc1.prev_loss_end)
-      then ok self2.send.max
+    let i7 ←
+      if (((sc1.prev_loss_end != 0#u64) && (¬ b3)) &&
+        (self2.incarnation.send.una = sc1.prev_loss_start)) &&
+        (self2.incarnation.send.max > sc1.prev_loss_end)
+      then ok self2.incarnation.send.max
       else ok sc1.prev_loss_end
     let (s, b4) ←
-      match self2.agreed.stamps with
+      match self2.incarnation.agreed.stamps with
       | conn.Stamps.Off => ok (conn.Stamps.Off, false)
       | conn.Stamps.On => ok (conn.Stamps.On, true)
     if b4 && (plan.text > 0#u64)
@@ -296,33 +488,54 @@ def output.Conn.sent_cold
           {
             self2
               with
-              agreed := { self2.agreed with stamps := s },
-              congestion := { self2.congestion with recovery := r },
-              send_cold :=
+              incarnation :=
                 {
-                  sc1
+                  self2.incarnation
                     with
-                    prev_loss_end := i4, ts_bytes_at := now, ts_bytes := delta
+                    agreed := { self2.incarnation.agreed with stamps := s },
+                    congestion :=
+                      { self2.incarnation.congestion with recovery := r },
+                    send_cold :=
+                      {
+                        sc1
+                          with
+                          prev_loss_end := i7,
+                          ts_bytes_at := now,
+                          ts_bytes := delta
+                      }
                 }
           }
       else
-        let i5 ← lift (core.num.U32.saturating_add sc1.ts_bytes delta)
+        let i8 ← lift (core.num.U32.saturating_add sc1.ts_bytes delta)
         ok
           {
             self2
               with
-              agreed := { self2.agreed with stamps := s },
-              congestion := { self2.congestion with recovery := r },
-              send_cold := { sc1 with prev_loss_end := i4, ts_bytes := i5 }
+              incarnation :=
+                {
+                  self2.incarnation
+                    with
+                    agreed := { self2.incarnation.agreed with stamps := s },
+                    congestion :=
+                      { self2.incarnation.congestion with recovery := r },
+                    send_cold :=
+                      { sc1 with prev_loss_end := i7, ts_bytes := i8 }
+                }
           }
     else
       ok
         {
           self2
             with
-            agreed := { self2.agreed with stamps := s },
-            congestion := { self2.congestion with recovery := r },
-            send_cold := { sc1 with prev_loss_end := i4 }
+            incarnation :=
+              {
+                self2.incarnation
+                  with
+                  agreed := { self2.incarnation.agreed with stamps := s },
+                  congestion :=
+                    { self2.incarnation.congestion with recovery := r },
+                  send_cold := { sc1 with prev_loss_end := i7 }
+              }
         }
 
 end fictionet_layer_tcp

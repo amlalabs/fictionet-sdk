@@ -1,7 +1,8 @@
 import TcpLayerTopHandshakeSynRecvArmRstItem
+import TcpLayerTopHandshakeSynRecvArmOtherRx
 import TcpLayerTopHandshakeSynRecvFront
 import TcpLayerTopHandshakeSynRecvClassifyEnv
-import TcpLayerTopCloseArriveUntaken
+import TcpLayerTopHandshakeArriveBase
 import TcpLayerTopCloseArriveOpenFinRfc
 
 /-! # The replyRst arm of a SYN-RECEIVED row's arrival: `ArriveObl`
@@ -34,7 +35,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv TcpLayerTopAssembly
-open TcpLayerTopHandshakeSynRecvFront
+open TcpLayerTopHandshakeSynRecvFront TcpLayerTopHandshakeArriveBase
 open TcpLayerTopHandshakeSynRecvClassifyEnv (SynRecvEnv)
 open TcpLayerTopDataGeneralRx (openRx rxTsOn TsSync)
 open TcpLayerTopHandshakeSynRecvArmRstItem
@@ -53,15 +54,6 @@ theorem take_with_ce_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw
     Tcp.take_with_ce mem s net bytes sy ce now =
       if ce then Tcp.take_with_ce mem s net bytes sy true now else Tcp.take mem s net bytes sy now := by
   cases ce <;> simp [Tcp.take_with_ce]
-
-/-- The segment the receiver's decision records is the one IP handed up. -/
-theorem input_openRx {B E : Type} (c : conn.Conn B E) (t : Nat)
-    (srcA dstA : fictionet_core.addresses.Address) (segIn : SegmentIn) (seg : Segment)
-    (act : RxAction) (ceHon : Bool) (q : List UInt32) (samp : Option UInt32) :
-    (openRx c t segIn.bytes (arrOf srcA dstA segIn seg).arrival act ceHon q samp).input segIn.ip =
-      segIn := by
-  cases segIn with
-  | mk bs f ip => cases f; rfl
 
 theorem arrive_replyRst_synRecv_arm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -86,6 +78,8 @@ theorem arrive_replyRst_synRecv_arm {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hsyns : syns_of dg = ok syns)
     (hce : ce_of net dg = ok ce)
+    (hunicast : (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+      (netSwap (netOf net)).localGroup) = false)
     (hbelow : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
@@ -136,14 +130,10 @@ theorem arrive_replyRst_synRecv_arm {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
   have hlen_lt : s3'.owed_len.val < ((owedLaw laws).view s3'.owed).length := by
     show s2.owed_len.val < ((owedLaw laws).view s2.owed).length
     rw [F.owed, F.owed_len]; exact hroom
-  obtain ⟨s4, howe, -, -, -, -, -, -, -, -, -, -, hcap4, -, hsome4⟩ :=
+  obtain ⟨s4, howe, rowsEq, keyEq, turnEq, _, _, reportsEq, adviceEq, maskEq, atEq, startEq,
+    hcap4, _, hsome4⟩ :=
     TcpLayerTopHandshakeSpecs.owe_with_ts_spec laws s3' hcap_pos hcap_ok hstart_lt hlen_lt ends
       (.Reset sg.ack) (row.tos &&& 252#u8) row.hop_limit present 0#u32 ecr
-  obtain ⟨s4', howe', hshape, -, -, -, -⟩ :=
-    TcpLayerTopDataTake.tcp_owe_with_ts_spec mem laws s3' ends (.Reset sg.ack) (row.tos &&& 252#u8)
-      row.hop_limit present 0#u32 ecr hcap_pos hcap_ok (Nat.le_of_lt hlen_lt) hstart_lt
-  rw [howe] at howe'
-  obtain rfl := ok_inj howe'
   have hsome4' := hsome4 (fun h0 => by cases h0)
   dsimp only at hsome4'
   obtain ⟨hlen4, hold4, item, hnew4, hie, hit, hih, hip, hiv, hiec, hseqf⟩ := hsome4'
@@ -161,7 +151,7 @@ theorem arrive_replyRst_synRecv_arm {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
   have hmarksR : TcpLayerTopHandshakeSynRecvTake.ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c1' (row.tos &&& 252#u8) row.hop_limit := by
-    have hst1 : c1'.state = .SynReceived := hsr
+    have hst1 : c1'.incarnation.state = .SynReceived := hsr
     refine ⟨fun h0 => ?_, fun _ => ⟨tx_tos_rst_spec _ _ _ _ c1', rfl⟩⟩
     rw [hst1] at h0
     rcases h0 with h0 | h0 <;> cases h0
@@ -172,27 +162,18 @@ theorem arrive_replyRst_synRecv_arm {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
     (fun h0 => by cases h0) howe
   have harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s4) :=
     TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce mem s s4 now proto dg haddr hnet_of
-      hbytes hsyns hce (by rw [take_with_ce_spec]; exact htake)
+      hbytes hsyns hce (by rw [take_with_ce_spec]; exact htake) hunicast
   -- The host after the reset is queued.
-  have hs4 : ∀ {α : Type} (f : Tcp M Bf Rn Rw Ow → α),
-      (∀ o n, f { s3' with owed := o, owed_len := n } = f s3') → f s4 = f s3' := by
-    intro α f hf
-    rw [hshape]; exact hf _ _
-  have h4clk : s4.clock = eff := by
-    rw [hs4 Tcp.clock (fun _ _ => rfl)]; exact F.clock2
-  have h4rows : s4.rows = back2 (some c1') := hs4 Tcp.rows (fun _ _ => rfl)
-  have h4start : s4.owed_start = s.owed_start := by
-    rw [hs4 Tcp.owed_start (fun _ _ => rfl)]; exact F.owed_start
-  have h4key : s4.key = s.key := by rw [hs4 Tcp.key (fun _ _ => rfl)]; exact F.key_eq
-  have h4turn : s4.turn = s.turn := by rw [hs4 Tcp.turn (fun _ _ => rfl)]; exact F.turn
-  have h4adv : s4.advice_owed = s.advice_owed := by
-    rw [hs4 Tcp.advice_owed (fun _ _ => rfl)]; exact F.advice_owed
-  have h4dm : s4.deferred_mask = s.deferred_mask := by
-    rw [hs4 Tcp.deferred_mask (fun _ _ => rfl)]; exact F.deferred_mask
-  have h4da : s4.deferred_at = s.deferred_at := by
-    rw [hs4 Tcp.deferred_at (fun _ _ => rfl)]; exact F.deferred_at
+  have h4clk : s4.clock = eff := (owe_with_ts_clock howe).trans F.clock2
+  have h4rows : s4.rows = back2 (some c1') := rowsEq
+  have h4start : s4.owed_start = s.owed_start := startEq.trans F.owed_start
+  have h4key : s4.key = s.key := keyEq.trans F.key_eq
+  have h4turn : s4.turn = s.turn := turnEq.trans F.turn
+  have h4adv : s4.advice_owed = s.advice_owed := adviceEq.trans F.advice_owed
+  have h4dm : s4.deferred_mask = s.deferred_mask := maskEq.trans F.deferred_mask
+  have h4da : s4.deferred_at = s.deferred_at := atEq.trans F.deferred_at
   have h4rep : s4.reports_owed = s.reports_owed := by
-    rw [hs4 Tcp.reports_owed (fun _ _ => rfl)]
+    rw [reportsEq]
     show (row.reports.pending || s2.reports_owed) = s.reports_owed
     rw [F.reports_owed]
     cases hp : row.reports.pending with
@@ -217,7 +198,7 @@ theorem arrive_replyRst_synRecv_arm {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
   have hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now := F.clock_eq.symm
   have hb : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input segIn.ip)) := by
-    rw [hbelow, ← hpair, show x.input segIn.ip = segIn from input_openRx _ _ _ _ _ _ _ _ _ _]; rfl
+    rw [hbelow, ← hpair, show x.input segIn.ip = segIn from TcpLayerTopHandshakeSynRecvArmOtherRx.input_arrOf _ _ _ _ _ _ _ _ _ _ F.source_eq]; rfl
   have hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
       segIn.ip.localAddress = inc.pair.localSocket.address := by
@@ -276,7 +257,7 @@ theorem arrive_replyRst_synRecv_arm {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
     (s' := s4) (x := x) (m := segIn.ip) (stamp := rstStamp present ecr)
     (more := rstMore inc x segIn.ip) (item := item) (b := .Upward (.Transport proto dg))
     hrel hR hRows hNB hDue hslot hsr hcs_nm hm hnetR rfl hack (hnc x rfl) hq hxt hb hfits
-    hroute hdispatch hrecv eff hn (Nat.le_of_eq (by rw [h4clk])) hts hece rfl
+    hroute hdispatch (by simp [x, ChallengeArrivalOk, openRx]) hrecv eff hn (Nat.le_of_eq (by rw [h4clk])) hts hece rfl
     hipf
     (by rw [h4clk]; exact F.eff_eq) h4start hcap4 hlen4 hroom hold4 hnew4 hitem
     h4key h4turn h4rep h4adv h4dm h4da

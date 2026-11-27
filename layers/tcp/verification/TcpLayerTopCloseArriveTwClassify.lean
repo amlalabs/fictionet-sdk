@@ -1,10 +1,12 @@
 import TcpLayerTopCloseArriveTwSpec
+import TcpLayerTopCloseArriveTwRfc
+import TcpLayerTopDataGeneralEnvTraceSyn
 
 /-! # Phase 3 (close): non-reopen `TIME-WAIT` arrival (`arrive_phase3_timeWait`)
 
 Proves `ArriveObl mem laws config key s l h now b` for any Phase 3 arrival on a
 live `TimeWait` row (`isTimeWaitDue = false`, `user_timeout_at` not due) with
-`canReopenTw row seg = false`:
+`reopenTwScope row seg = false`:
 0. `TwPre2GHyp`: facts projected from the active row and its trace.
 1. `TwLiveStep` + `take_general_tw_spec`: executes `Tcp.take_with_ce` →
    `Tcp.take_general` → `tick_row_for_take` → `arrive_row_with` (`tick`,
@@ -56,106 +58,6 @@ structure TwPre2GHyp {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg)
   paws_enabled : inc.agreed.pawsEnabled = true
   ts_isSome : row.agreed.stamps = .On → (tsState inc.agreed inc.proto).isSome = true
   ecn_req : ecnRequired inc.proto = true → row.agreed.ecn = .On
-
-private theorem withPrefix_snoc_local (p : List Event) (e : Event) :
-    withPrefix (p ++ [e]) = withPrefix p ++ [(p, e)] := by
-  have haux : ∀ acc xs, withPrefixAux acc (xs ++ [e]) = withPrefixAux acc xs ++ [(acc ++ xs, e)] := by
-    intro acc xs; induction xs generalizing acc with
-    | nil => simp [withPrefixAux]
-    | cons u v ihv =>
-      simp only [List.cons_append, withPrefixAux, ihv (acc ++ [u]), List.append_assoc,
-        List.singleton_append, List.nil_append]
-  simpa [withPrefix] using haux [] p
-
-private theorem timesOk_snoc_inv (pre : List Event) (e : Event)
-    (hT : TimesOk (pre ++ [e])) :
-    TimesOk pre ∧ ∀ ev ∈ pre, ev.time ≤ e.time := by
-  induction pre with
-  | nil => exact ⟨trivial, fun _ h => by cases h⟩
-  | cons a rest ih =>
-    cases rest with
-    | nil =>
-      simp only [List.cons_append, List.nil_append, TimesOk] at hT
-      exact ⟨trivial, fun ev hev => by simp at hev; subst hev; exact hT.1⟩
-    | cons b tl =>
-      simp only [List.cons_append, TimesOk] at hT
-      obtain ⟨hTr, hle⟩ := ih hT.2
-      refine ⟨⟨hT.1, hTr⟩, fun ev hev => ?_⟩
-      simp only [List.mem_cons] at hev
-      rcases hev with rfl | hr
-      · exact Nat.le_trans hT.1 (hle b (List.mem_cons_self ..))
-      · exact hle ev (List.mem_cons.mpr hr)
-
-private theorem tsState_lastRecord_le_lastSegment (a : Agreed) (p : List Event)
-    (hT : TimesOk p) :
-    ∀ tc, tsState a p = some tc →
-      tc.lastRecordMs ≤ tc.lastSegmentMs ∧ ∃ ev ∈ p, ev.time = tc.lastSegmentMs := by
-  induction p using List.reverseRecOn with
-  | nil => intro tc h; cases h
-  | append_singleton pre e ih =>
-    obtain ⟨hTpre, hle⟩ := timesOk_snoc_inv pre e hT
-    intro tc htc
-    unfold tsState at htc
-    rw [withPrefix_snoc_local, List.foldl_append, List.foldl_cons, List.foldl_nil] at htc
-    change tsStep a (tsState a pre) (pre, e) = some tc at htc
-    cases e with
-    | sent s =>
-      dsimp only [tsStep] at htc
-      cases hpre : tsState a pre with
-      | none => rw [hpre] at htc; cases htc
-      | some c0 =>
-        rw [hpre] at htc; obtain rfl := Option.some.inj htc
-        obtain ⟨hrec, ev0, hev0, hte0⟩ := ih hTpre c0 hpre
-        have hle0 : c0.lastSegmentMs ≤ s.t := by rw [← hte0]; exact hle ev0 hev0
-        exact ⟨by dsimp only [tsAfterSend]; omega,
-          .sent s, List.mem_append_right _ (List.mem_singleton_self _), rfl⟩
-    | received r =>
-      dsimp only [tsStep, rxEffect] at htc
-      split at htc
-      · split at htc
-        · unfold tsInitFrom at htc
-          cases hv : r.d.tsVal with
-          | none => rw [hv] at htc; cases htc
-          | some v =>
-            rw [hv] at htc; obtain rfl := Option.some.inj htc
-            exact ⟨le_refl _, .received r, List.mem_append_right _ (List.mem_singleton_self _), rfl⟩
-        · cases hpre : tsState a pre with
-          | none => rw [hpre] at htc; cases htc
-          | some c0 =>
-            rw [hpre] at htc; obtain rfl := Option.some.inj htc
-            obtain ⟨hrec, ev0, hev0, hte0⟩ := ih hTpre c0 hpre
-            have hle0 : c0.lastSegmentMs ≤ r.t := by rw [← hte0]; exact hle ev0 hev0
-            exact ⟨by dsimp only; omega,
-              .received r, List.mem_append_right _ (List.mem_singleton_self _), rfl⟩
-      · cases hpre : tsState a pre with
-        | none =>
-          rw [hpre] at htc
-          dsimp only at htc
-          split at htc
-          · unfold tsInitFrom at htc
-            cases hv : r.d.tsVal with
-            | none => rw [hv] at htc; cases htc
-            | some v =>
-              rw [hv] at htc; obtain rfl := Option.some.inj htc
-              exact ⟨le_refl _, .received r, List.mem_append_right _ (List.mem_singleton_self _), rfl⟩
-          · cases htc
-        | some c0 =>
-          rw [hpre] at htc
-          obtain ⟨hrec, ev0, hev0, hte0⟩ := ih hTpre c0 hpre
-          have hle0 : c0.lastSegmentMs ≤ r.t := by rw [← hte0]; exact hle ev0 hev0
-          dsimp only at htc
-          split at htc
-          · obtain rfl := Option.some.inj htc
-            refine ⟨?_, .received r, List.mem_append_right _ (List.mem_singleton_self _), rfl⟩
-            dsimp only; split_ifs <;> omega
-          · obtain rfl := Option.some.inj htc
-            exact ⟨by dsimp only; omega,
-              .received r, List.mem_append_right _ (List.mem_singleton_self _), rfl⟩
-    | closed _ _ | closeRequested _ | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _
-    | pathProbeRequested _ _ _ =>
-      dsimp only [tsStep] at htc
-      obtain ⟨hrec, ev0, hev0, hte0⟩ := ih hTpre tc htc
-      exact ⟨hrec, ev0, List.mem_append_left _ hev0, hte0⟩
 
 private theorem twAnchor_snoc_tw {a : Agreed} {p : List Event} {x : Rx}
     (htw : timeWait a p = true) (htw' : timeWait a (p ++ [.received x]) = true) :
@@ -484,8 +386,8 @@ private theorem coldMaskSound_of_fields_eq {B E : Type} {c1 c2 : conn.Conn B E}
     (he_ec : c2.ecn.ece_owed = true → c1.ecn.ece_owed = true)
     (he_cw : c2.ecn.cwr_owed = c1.ecn.cwr_owed)
     (hsu : c2.send_cold.urgent_active = c1.send_cold.urgent_active)
-    (her : c2.recv.early.len = c1.recv.early.len)
-    (hcc : c2.cc.algorithm = c1.cc.algorithm)
+    (her : c2.early.len = c1.early.len)
+    (hcc : c2.settings.algorithm = c1.settings.algorithm)
     (hsck : c2.sacked.len = c1.sacked.len)
     (hftw : c2.reopen.from_tw = c1.reopen.from_tw)
     (hr1 : c2.retrans.r1_advised = c1.retrans.r1_advised)
@@ -594,20 +496,20 @@ private theorem tick_timeWait_live_step {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (now1 : U64)
-    (htw : c.state = conn.State.TimeWait)
+    (htw : c.incarnation.state = conn.State.TimeWait)
     (hnot_tw : isTimeWaitDue c now1 = false)
-    (hnot_idle : ¬ (c.timers.idle.val < seq.FAR.val ∧ c.timers.idle.val ≤ now1.val))
-    (hidle_ut : c.timers.idle = c.user_timeout_at)
-    (huna_max : c.send.una = c.send.max)
-    (hka_far : c.keep_alive_at = seq.FAR)
-    (hwake0 : c.timers.wake.val =
-      min c.timers.retransmit.val (min c.timers.ack.val
-        (min c.timers.time_wait.val (min c.timers.persist.val c.timers.idle.val)))) :
+    (hnot_idle : ¬ (c.incarnation.timers.idle.val < seq.FAR.val ∧ c.incarnation.timers.idle.val ≤ now1.val))
+    (hidle_ut : c.incarnation.timers.idle = c.incarnation.user_timeout_at)
+    (farRto : c.incarnation.timers.retransmit = seq.FAR)
+    (hka_far : c.incarnation.keep_alive_at = seq.FAR)
+    (hwake0 : c.incarnation.timers.wake.val =
+      min c.incarnation.timers.retransmit.val (min c.incarnation.timers.ack.val
+        (min c.incarnation.timers.time_wait.val (min c.incarnation.timers.persist.val c.incarnation.timers.idle.val)))) :
     ∃ c1, output.Conn.tick iR iM eR eM { c with now := now1 } now1 = ok c1 ∧
       TwLiveStep c c1 now1 ∧
       c1.keep_alive_at = seq.FAR ∧
       c1.user_timeout_at = c.user_timeout_at ∧
-      c1.timers.idle = c.timers.idle ∧
+      c1.timers.idle = c.incarnation.timers.idle ∧
       isTimeWaitDue c1 now1 = false ∧
       ¬ (c1.timers.idle.val < seq.FAR.val ∧ c1.timers.idle.val ≤ now1.val) := by
   unfold output.Conn.tick
@@ -616,87 +518,51 @@ private theorem tick_timeWait_live_step {B E : Type}
   rw [time_wait_due_spec, bind_ok]
   have htw_f : isTimeWaitDue { c with now := now1 } now1 = false := hnot_tw
   simp only [htw_f, seq_reached_eq_tw, bind_ok]
-  by_cases hwake : c.timers.wake.val < seq.FAR.val ∧ c.timers.wake.val ≤ now1.val
+  by_cases hwake : c.incarnation.timers.wake.val < seq.FAR.val ∧ c.incarnation.timers.wake.val ≤ now1.val
   · simp only [hwake, decide_true, ↓reduceIte, Bool.false_eq_true]
-    have hnot_ut : ¬ (c.user_timeout_at.val < seq.FAR.val ∧ c.user_timeout_at.val ≤ now1.val) := by
+    have hnot_ut : ¬ (c.incarnation.user_timeout_at.val < seq.FAR.val ∧ c.incarnation.user_timeout_at.val ≤ now1.val) := by
       rwa [← hidle_ut]
     have hidle_due : alive.Conn.idle_due iR iM eR eM { c with owes := true, now := now1 } now1 =
         ok (false, { c with owes := true, now := now1 }) := by
       unfold alive.Conn.idle_due
-      cases hpa : c.probe_answered <;>
+      cases hpa : c.incarnation.probe_answered <;>
         simp [htw, seq.sub0, seq_reached_eq_tw, hnot_idle, hnot_ut, hka_far]
+      all_goals rw [← htw, ← hka_far]
     rw [hidle_due, bind_ok]
     simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, seq_reached_eq_tw, bind_ok]
-    have hnot_gt : ¬ (c.send.max > c.send.una) := by
-      rw [huna_max]; intro h; have : c.send.max.val < c.send.max.val := h; omega
-    let c_rto_clr : conn.Conn B E :=
-      { c with
-        owes := true,
-        now := now1,
-        timers := { c.timers with retransmit := seq.FAR },
-        ecn := { c.ecn with timer_hold := false } }
-    have hself2 : ∃ s2 : conn.Conn B E,
-        (if decide (c.timers.retransmit.val < seq.FAR.val ∧ c.timers.retransmit.val ≤ now1.val) = true then
-          if c.send.max > c.send.una then output.Conn.retransmit_timeout iR iM eR eM { c with owes := true, now := now1 } now1
-          else conn.Conn.refresh_cold_mask iR iM eR eM c_rto_clr
-        else ok { c with owes := true, now := now1 }) = ok s2 ∧
-        TwPreserved c s2 now1 ∧
-        s2.owes = true ∧ s2.ack_owed = c.ack_owed ∧
-        (s2.timers.retransmit = c.timers.retransmit ∨ s2.timers.retransmit = seq.FAR) ∧
-        s2.timers.ack = c.timers.ack ∧ s2.timers.persist = c.timers.persist ∧
-        s2.timers.idle = c.timers.idle ∧
-        s2.keep_alive_at = seq.FAR ∧ s2.user_timeout_at = c.user_timeout_at ∧
-        s2.keep_alive_owed = c.keep_alive_owed ∧
-        ((c.ecn.timer_hold = true → c.timers.retransmit ≠ seq.FAR) →
-          (s2.ecn.timer_hold = true → s2.timers.retransmit ≠ seq.FAR)) ∧
-        (s2.ecn.timer_hold = true → c.ecn.timer_hold = true) ∧
-        (s2.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-        (ColdMaskSound c → ColdMaskSound s2) ∧
-        s2.keep_alive_from = c.keep_alive_from ∧ s2.outstanding_since = c.outstanding_since ∧
-        s2.last_heard = c.last_heard ∧ s2.probes_unanswered = c.probes_unanswered ∧
-        s2.probe_answered = c.probe_answered ∧ s2.has_rx_ack_window = c.has_rx_ack_window ∧
-        s2.last_rx_ack_window = c.last_rx_ack_window := by
-      by_cases hrt : c.timers.retransmit.val < seq.FAR.val ∧ c.timers.retransmit.val ≤ now1.val
-      · simp only [hrt, decide_true, ↓reduceIte, hnot_gt]
-        obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM c_rto_clr
-        exact ⟨_, hcm, ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, fun _ => rfl⟩, rfl, rfl, Or.inr rfl, rfl, rfl, rfl, hka_far, rfl, rfl,
-          (fun _ h => by cases h), (fun h => by cases h), hdef, (fun _ => hsound), rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl⟩
-      · simp only [hrt, decide_false, Bool.false_eq_true, ↓reduceIte]
-        exact ⟨_, rfl, ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, id⟩, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, hka_far, rfl, rfl,
-          id, id, rfl, id, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    obtain ⟨s2, hs2, htp2, hs2_ow, hs2_ao, hs2_rt, hs2_ak, hs2_pe, hs2_id,
-      hs2_ka, hs2_ut, hs2_ko, hs2_th, hs2_thm, hs2_def, hs2_snd, hs2_kaf, hs2_os, hs2_lh, hs2_pr,
-      hs2_pa, hs2_hr, hs2_lr⟩ := hself2
-    rw [hs2, bind_ok]
-    set b4 := if decide (s2.timers.ack.val < seq.FAR.val ∧ s2.timers.ack.val ≤ now1.val) = true then true else s2.ack_owed
-    set i1 := if decide (s2.timers.ack.val < seq.FAR.val ∧ s2.timers.ack.val ≤ now1.val) = true then seq.FAR else s2.timers.ack
-    have hb4i1 : (if decide (s2.timers.ack.val < seq.FAR.val ∧ s2.timers.ack.val ≤ now1.val) = true then ok (true, seq.FAR)
-        else ok (s2.ack_owed, s2.timers.ack)) = ok (b4, i1) := by
-      by_cases h : s2.timers.ack.val < seq.FAR.val ∧ s2.timers.ack.val ≤ now1.val <;> simp [b4, i1, h]
+    have hNotRto : ¬ (c.incarnation.timers.retransmit.val < seq.FAR.val ∧
+        c.incarnation.timers.retransmit.val ≤ now1.val) := by
+      rw [farRto]
+      simp
+    simp only [hNotRto, decide_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
+    let s2 : conn.Conn B E := { c with owes := true, now := now1 }
+    have htp2 : TwPreserved c s2 now1 :=
+      ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id⟩
+    set b4 := if decide (c.incarnation.timers.ack.val < seq.FAR.val ∧ c.incarnation.timers.ack.val ≤ now1.val) = true then true else c.incarnation.ack_owed
+    set i1 := if decide (c.incarnation.timers.ack.val < seq.FAR.val ∧ c.incarnation.timers.ack.val ≤ now1.val) = true then seq.FAR else c.incarnation.timers.ack
+    have hb4i1 : (if decide (c.incarnation.timers.ack.val < seq.FAR.val ∧ c.incarnation.timers.ack.val ≤ now1.val) = true then ok (true, seq.FAR)
+        else ok (c.incarnation.ack_owed, c.incarnation.timers.ack)) = ok (b4, i1) := by
+      by_cases h : c.incarnation.timers.ack.val < seq.FAR.val ∧ c.incarnation.timers.ack.val ≤ now1.val <;> simp [b4, i1, h]
     simp only [and_self, decide_true, ↓reduceIte, hb4i1, bind_ok, uncurry_apply_pair]
     have hunsent : ∃ u : U64, conn.Conn.unsent iR iM eR eM
-        { s2 with ack_owed := b4, timers := { s2.timers with ack := i1 } } = ok u := by
+        { s2 with incarnation.ack_owed := b4, incarnation.timers := { s2.incarnation.timers with ack := i1 } } = ok u := by
       unfold conn.Conn.unsent seq.sub0; simp [lift]
     obtain ⟨u, hu⟩ := hunsent
     rw [hu, bind_ok]
-    have hst2 : s2.state = conn.State.TimeWait := htp2.state
-    rw [hst2]
+    rw [htw]
     simp only [bind_ok, uncurry_apply_pair]
-    set i3 := if (decide (s2.timers.persist.val < seq.FAR.val ∧ s2.timers.persist.val ≤ now1.val) &&
-      (((u = 0#u64) || (s2.send.next != s2.send.una)) || false)) = true then seq.FAR else s2.timers.persist
-    have hi3 : (if (decide (s2.timers.persist.val < seq.FAR.val ∧ s2.timers.persist.val ≤ now1.val) &&
-        (((u = 0#u64) || (s2.send.next != s2.send.una)) || false)) = true then ok seq.FAR else ok s2.timers.persist) = ok i3 := by
-      by_cases h : (decide (s2.timers.persist.val < seq.FAR.val ∧ s2.timers.persist.val ≤ now1.val) &&
-        (((u = 0#u64) || (s2.send.next != s2.send.una)) || false)) = true
+    set i3 := if (decide (s2.incarnation.timers.persist.val < seq.FAR.val ∧ s2.incarnation.timers.persist.val ≤ now1.val) &&
+      (((u = 0#u64) || (s2.incarnation.send.next != s2.incarnation.send.una)) || false)) = true then seq.FAR else s2.incarnation.timers.persist
+    have hi3 : (if (decide (s2.incarnation.timers.persist.val < seq.FAR.val ∧ s2.incarnation.timers.persist.val ≤ now1.val) &&
+        (((u = 0#u64) || (s2.incarnation.send.next != s2.incarnation.send.una)) || false)) = true then ok seq.FAR else ok s2.incarnation.timers.persist) = ok i3 := by
+      by_cases h : (decide (s2.incarnation.timers.persist.val < seq.FAR.val ∧ s2.incarnation.timers.persist.val ≤ now1.val) &&
+        (((u = 0#u64) || (s2.incarnation.send.next != s2.incarnation.send.una)) || false)) = true
       · simp only [i3, h, ↓reduceIte]
       · simp only [i3, h, Bool.false_eq_true, ↓reduceIte]
     rw [hi3, bind_ok]
-    obtain ⟨w, hw, hwv⟩ := timers_settle_spec { s2.timers with persist := i3, ack := i1 }
+    obtain ⟨w, hw, hwv⟩ := timers_settle_spec { s2.incarnation.timers with persist := i3, ack := i1 }
     rw [hw, bind_ok]
     refine ⟨_, rfl,
       { pres := ⟨rfl, htp2.now, htp2.reports, htp2.generation, htp2.bound, htp2.ends, htp2.send, htp2.recv,
@@ -706,39 +572,38 @@ private theorem tick_timeWait_live_step {B E : Type}
           htp2.rtt_config, htp2.congestion, htp2.karn, htp2.send_cold, htp2.last_ack_sent,
           htp2.tx_base_sum, htp2.tx_max_len, htp2.reset, htp2.ecn_enabled, htp2.ecn_ece,
           htp2.ecn_cwr, htp2.ecn_red, htp2.has_rx_ack_window, htp2.last_rx_ack_window,
-          htp2.probe_answered, (tickAck_inactive s2.ack_owed s2.timers.ack now1).trans htp2.ack_inactive,
-          htp2.ecn_hold⟩
-        owes_mono := fun _ => hs2_ow
+          htp2.probe_answered, (tickAck_inactive s2.incarnation.ack_owed s2.incarnation.timers.ack now1).trans htp2.ack_inactive,
+          htp2.settings, htp2.send_buffer, htp2.recv_buffer, htp2.early, htp2.tw_at_far, htp2.probes_le, htp2.outstanding_since, htp2.probe_clear⟩
+        owes_mono := fun _ => rfl
         ack_owed_mono := fun h => by
-          show b4 = true; dsimp only [b4]; split <;> [rfl; (rw [hs2_ao]; exact h)]
-        retx_eq_or_far := hs2_rt
+          show b4 = true; dsimp only [b4]; split <;> [rfl; exact h]
+        retx_eq_or_far := Or.inl rfl
         ack_eq_or_owed := by
           dsimp only [i1, b4]
           split
-          · exact Or.inr ⟨rfl, rfl, hs2_ow⟩
-          · exact Or.inl hs2_ak
+          · exact Or.inr ⟨rfl, rfl, rfl⟩
+          · exact Or.inl rfl
         persist_eq_or_far := by
-          dsimp only [i3]; split <;> [exact Or.inr rfl; exact Or.inl hs2_pe]
-        idle_eq_or_far := Or.inl ⟨hs2_id, by rw [hs2_ka, hka_far], hs2_ut, hs2_ko⟩
+          dsimp only [i3]; split <;> [exact Or.inr rfl; exact Or.inl rfl]
+        idle_eq_or_far := Or.inl ⟨rfl, rfl, rfl, rfl⟩
         wake_eq := hwv
-        timer_hold_imp := hs2_th
-        timer_hold_mono := hs2_thm
-        cold_def_eq := hs2_def
-        cold_sound := fun h => coldMaskSound_of_fields_eq (hs2_snd h) rfl rfl rfl rfl rfl id id rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl htp2.state.symm rfl
-        times_le := fun ha hb hc hle => by
-          dsimp only; rw [hs2_kaf, hs2_os, hs2_lh]; omega
-        probes_le := by dsimp only; rw [hs2_pr]
-        same := ⟨hs2_pr, hs2_lh, hs2_kaf, hs2_ko, hs2_pa, hs2_hr, hs2_lr⟩ },
-      hs2_ka, hs2_ut, hs2_id, ?_, by rw [hs2_id]; exact hnot_idle⟩
-    unfold isTimeWaitDue at hnot_tw ⊢
-    rw [htw] at hnot_tw
-    rw [htp2.reopen, htp2.time_wait]
-    exact hnot_tw
+        timer_hold_imp := id
+        timer_hold_mono := id
+        cold_def_eq := rfl
+        cold_sound := fun h => coldMaskSound_of_fields_eq h rfl rfl rfl rfl rfl id id rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl htp2.state.symm rfl
+        times_le := fun ha hb hc hle => ⟨ha.trans hle, hb.trans hle, hc.trans hle⟩
+        probes_le := le_refl _
+        same := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ },
+      hka_far, rfl, rfl, ?_, hnot_idle⟩
+    change (decide (c.incarnation.timers.time_wait.val < seq.FAR.val) &&
+          decide (c.incarnation.timers.time_wait.val ≤ now1.val) ||
+        decide (now1 = seq.FAR) && c.incarnation.tw_at_far) = false
+    simpa only [isTimeWaitDue, show c.state = .TimeWait from htw, Bool.true_and] using hnot_tw
   · simp only [hwake, decide_false, Bool.false_eq_true, ↓reduceIte]
     exact ⟨{ c with now := now1 }, rfl,
       { pres := ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, id⟩
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id⟩
         owes_mono := id
         ack_owed_mono := id
         retx_eq_or_far := Or.inl rfl
@@ -750,7 +615,7 @@ private theorem tick_timeWait_live_step {B E : Type}
         timer_hold_mono := id
         cold_def_eq := rfl
         cold_sound := id
-        times_le := fun ha hb hc hle => by dsimp only; exact ⟨by omega, by omega, by omega⟩
+        times_le := fun ha hb hc hle => ⟨ha.trans hle, hb.trans hle, hc.trans hle⟩
         probes_le := le_refl _
         same := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ },
       hka_far, rfl, rfl, hnot_tw, hnot_idle⟩
@@ -762,7 +627,7 @@ private theorem heard_tw_go {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (now1 : U64)
-    (htw : c.state = conn.State.TimeWait) (huna_max : c.send.una = c.send.max)
+    (htw : c.state = conn.State.TimeWait) (_huna_max : c.send.una = c.send.max)
     (hidle : c.timers.idle = seq.FAR)
     (hwake0 : c.timers.wake.val =
       min c.timers.retransmit.val (min c.timers.ack.val
@@ -770,25 +635,27 @@ private theorem heard_tw_go {B E : Type}
     ∃ c3, alive.Conn.heard iR iM eR eM c now1 = ok c3 ∧
       ((c.idle = conn.Idle.Off ∧ c3 = c) ∨ (c.idle = conn.Idle.On ∧
         c3 = { c with
-          keep_alive_owed := conn.KeepAlive.No
-          probes_unanswered := 0#u8
-          last_heard := now1
-          keep_alive_from := now1
-          keep_alive_at := seq.FAR
-          user_timeout_at := seq.FAR })) := by
+          incarnation.keep_alive_owed := conn.KeepAlive.No
+          incarnation.probes_unanswered := 0#u8
+          incarnation.last_heard := now1
+          incarnation.keep_alive_from := now1
+          incarnation.keep_alive_at := seq.FAR
+          incarnation.user_timeout_at := seq.FAR })) := by
   obtain ⟨c', h, hoff, hon⟩ := TcpLayerTopCloseArriveSyncSpec.heard_spec iR iM eR eM c now1
   by_cases hid : c.idle = conn.Idle.On
   · obtain ⟨tm, hc', h1, h2, h3, h4, h5, h6⟩ := hon hid
     have hka_v : keepAliveVal ({ c with
-        keep_alive_owed := conn.KeepAlive.No, probes_unanswered := 0#u8,
-        last_heard := now1, keep_alive_from := now1 } : conn.Conn B E) = seq.FAR := by
-      unfold keepAliveVal; simp [htw]
+        incarnation.keep_alive_owed := conn.KeepAlive.No, incarnation.probes_unanswered := 0#u8,
+        incarnation.last_heard := now1, incarnation.keep_alive_from := now1 } : conn.Conn B E) = seq.FAR := by
+      unfold keepAliveVal
+      have hs : c.incarnation.state = .TimeWait := htw
+      simp [hs, conn.Conn.state, conn.Conn.keep_alive_owed, conn.Conn.keep_alive_ms]
     have hut_v : userTimeoutVal ({ c with
-        keep_alive_owed := conn.KeepAlive.No, probes_unanswered := 0#u8,
-        last_heard := now1, keep_alive_from := now1 } : conn.Conn B E) = seq.FAR := by
+        incarnation.keep_alive_owed := conn.KeepAlive.No, incarnation.probes_unanswered := 0#u8,
+        incarnation.last_heard := now1, incarnation.keep_alive_from := now1 } : conn.Conn B E) = seq.FAR := by
       unfold userTimeoutVal
-      have hnot_lt : ¬ (c.send.una.val < c.send.max.val) := by rw [huna_max]; omega
-      simp [htw, hnot_lt]
+      have hs : c.incarnation.state = .TimeWait := htw
+      simp [hs, conn.Conn.state, conn.Conn.user_timeout_ms]
     have hidl : tm.idle = c.timers.idle :=
       UScalar.eq_of_val_eq (by rw [h5, hka_v, hut_v, hidle, Nat.min_self])
     have hwk : tm.wake = c.timers.wake :=
@@ -810,24 +677,24 @@ private theorem tick_row_for_take_timeWait_live_step {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn) (now1 : U64)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
-    (htw : row.state = conn.State.TimeWait)
+    (htw : row.incarnation.state = conn.State.TimeWait)
     (hnow : row.now.val ≤ now1.val)
     (hnot_tw : isTimeWaitDue row now1 = false)
-    (hnot_idle : ¬ (row.timers.idle.val < seq.FAR.val ∧ row.timers.idle.val ≤ now1.val))
-    (hidle_ut : row.timers.idle = row.user_timeout_at)
-    (huna_max : row.send.una = row.send.max)
+    (hnot_idle : ¬ (row.incarnation.timers.idle.val < seq.FAR.val ∧ row.incarnation.timers.idle.val ≤ now1.val))
+    (hidle_ut : row.incarnation.timers.idle = row.user_timeout_at)
+    (farRto : row.incarnation.timers.retransmit = seq.FAR)
     (hka_far : row.keep_alive_at = seq.FAR)
-    (hwake0 : row.timers.wake.val =
-      min row.timers.retransmit.val (min row.timers.ack.val
-        (min row.timers.time_wait.val (min row.timers.persist.val row.timers.idle.val))))
+    (hwake0 : row.incarnation.timers.wake.val =
+      min row.incarnation.timers.retransmit.val (min row.incarnation.timers.ack.val
+        (min row.incarnation.timers.time_wait.val (min row.incarnation.timers.persist.val row.incarnation.timers.idle.val))))
     (hrep_sound : row.reports.pending = true → s.reports_owed = true)
-    (hadv_sound : row.retrans.negative_advice_owed = true → s.advice_owed = true) :
+    (hadv_sound : row.incarnation.retrans.negative_advice_owed = true → s.advice_owed = true) :
     ∃ row1 rows1,
       Tcp.tick_row_for_take mem s at_ now1 = ok (false, { s with rows := rows1 }) ∧
       TwLiveStep row row1 now1 ∧
       row1.keep_alive_at = seq.FAR ∧
       row1.user_timeout_at = row.user_timeout_at ∧
-      row1.timers.idle = row.timers.idle ∧
+      row1.timers.idle = row.incarnation.timers.idle ∧
       isTimeWaitDue row1 now1 = false ∧
       ¬ (row1.timers.idle.val < seq.FAR.val ∧ row1.timers.idle.val ≤ now1.val) ∧
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows1 =
@@ -838,26 +705,16 @@ private theorem tick_row_for_take_timeWait_live_step {M Bf Rn Rw Ow : Type}
   obtain ⟨o, back, ho, hrm⟩ := laws.rows.1 s.rows at_
   rw [hrow] at ho; obtain rfl := Result.ok_injective ho
   have hupd := laws.rows.2.1 s.rows at_ row back hrm
-  have htw_far_f : ((now1 = seq.FAR) && row.reopen.tw_at_far) = false := by
-    unfold isTimeWaitDue at hnot_tw
-    simp only [htw, Bool.true_and, Bool.or_eq_false_iff, Bool.and_eq_false_iff] at hnot_tw
-    cases h1 : decide (now1 = seq.FAR) <;> cases h2 : row.reopen.tw_at_far
-    · rfl
-    · rfl
-    · rfl
-    · simp only [decide_eq_true_eq] at h1
-      rcases hnot_tw.2 with hf | hf
-      · simp [h1] at hf
-      · rw [h2] at hf; cases hf
+  have htw_far_f := timeWaitFarGuard_false htw hnot_tw
   have hrow1 : ∃ row1,
       (do
-        let b ← seq.reached row.timers.wake now1
+        let b ← seq.reached row.incarnation.timers.wake now1
         if b then
           output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := now1 } now1
-        else if (now1 = seq.FAR) && row.reopen.tw_at_far then
+        else if (now1 = seq.FAR) && row.incarnation.tw_at_far then
           output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -866,26 +723,26 @@ private theorem tick_row_for_take_timeWait_live_step {M Bf Rn Rw Ow : Type}
       TwLiveStep row row1 now1 ∧
       row1.keep_alive_at = seq.FAR ∧
       row1.user_timeout_at = row.user_timeout_at ∧
-      row1.timers.idle = row.timers.idle ∧
+      row1.timers.idle = row.incarnation.timers.idle ∧
       isTimeWaitDue row1 now1 = false ∧
       ¬ (row1.timers.idle.val < seq.FAR.val ∧ row1.timers.idle.val ≤ now1.val) := by
     rw [seq_reached_eq_tw, bind_ok]
-    by_cases hw : row.timers.wake.val < seq.FAR.val ∧ row.timers.wake.val ≤ now1.val
+    by_cases hw : row.incarnation.timers.wake.val < seq.FAR.val ∧ row.incarnation.timers.wake.val ≤ now1.val
     · simp only [hw, decide_true, ↓reduceIte]
       exact tick_timeWait_live_step
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row now1 htw hnot_tw hnot_idle hidle_ut huna_max hka_far hwake0
+        row now1 htw hnot_tw hnot_idle hidle_ut farRto hka_far hwake0
     · simp only [hw, decide_false, Bool.false_eq_true, ↓reduceIte, htw_far_f]
       exact ⟨{ row with now := now1 }, rfl,
         { pres := ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, id⟩
+            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id⟩
           owes_mono := id, ack_owed_mono := id, retx_eq_or_far := Or.inl rfl,
           ack_eq_or_owed := Or.inl rfl, persist_eq_or_far := Or.inl rfl,
           idle_eq_or_far := Or.inl ⟨rfl, rfl, rfl, rfl⟩, wake_eq := hwake0,
           timer_hold_imp := id, timer_hold_mono := id, cold_def_eq := rfl, cold_sound := id,
-          times_le := fun ha hb hc hle => by dsimp only; exact ⟨by omega, by omega, by omega⟩,
+          times_le := fun ha hb hc hle => ⟨ha.trans hle, hb.trans hle, hc.trans hle⟩,
           probes_le := le_refl _, same := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ },
         hka_far, rfl, rfl, hnot_tw, hnot_idle⟩
   obtain ⟨row1, hrun1, hst1, hka1, hut1, hid1, hntw1, hnidl1⟩ := hrow1
@@ -896,7 +753,7 @@ private theorem tick_row_for_take_timeWait_live_step {M Bf Rn Rw Ow : Type}
   rw [hrm, bind_ok]
   simp only [htw, bind_ok, uncurry_apply_pair]
   have hrow_tw : ({ row with now := now1 } : conn.Conn Bf Rn) =
-      { row with state := conn.State.TimeWait, now := now1 } := by
+      { row with incarnation.state := conn.State.TimeWait, now := now1 } := by
     rw [← htw]
   have hi_res : (if now1 > row.now then ok now1 else ok row.now) = ok now1 := by
     by_cases hgt : now1 > row.now
@@ -905,15 +762,17 @@ private theorem tick_row_for_take_timeWait_live_step {M Bf Rn Rw Ow : Type}
       simp only [hgt, ↓reduceIte]; exact congrArg ok (UScalar.eq_of_val_eq (by omega))
   simp only [uncurry_apply_pair, hi_res, bind_ok]
   have hrep_eq : row1.reports.pending = row.reports.pending := by rw [hst1.pres.reports]
-  have hadv_eq : row1.retrans.negative_advice_owed = row.retrans.negative_advice_owed := by rw [hst1.pres.retrans]
+  have hadv_eq : row1.incarnation.retrans.negative_advice_owed = row.incarnation.retrans.negative_advice_owed :=
+    congrArg conn.RetransLimits.negative_advice_owed hst1.pres.retrans
   rw [hrow_tw] at hrun1
-  have heta : ({ row1 with state := conn.State.TimeWait } : conn.Conn Bf Rn) = row1 := by
-    rw [← hst1.pres.state]
+  have hState : row1.incarnation.state = .TimeWait := hst1.pres.state
+  have heta : ({ row1 with incarnation.state := conn.State.TimeWait } : conn.Conn Bf Rn) = row1 := by
+    rw [← hState]
   rw [seq_reached_eq_tw, bind_ok] at hrun1 ⊢
-  by_cases hw : row.timers.wake.val < seq.FAR.val ∧ row.timers.wake.val ≤ now1.val
+  by_cases hw : row.incarnation.timers.wake.val < seq.FAR.val ∧ row.incarnation.timers.wake.val ≤ now1.val
   · simp only [hw, decide_true, ↓reduceIte] at hrun1 ⊢
-    rw [hrun1, bind_ok, hst1.pres.state]; simp only [bind_ok, htw]
-    cases hpend : row1.reports.pending <;> cases hadv : row1.retrans.negative_advice_owed
+    rw [hrun1, bind_ok, hState]; simp only [bind_ok, htw]
+    cases hpend : row1.reports.pending <;> cases hadv : row1.incarnation.retrans.negative_advice_owed
     · simp [heta, hpend, hadv]
     · have hs_adv : s.advice_owed = true := hadv_sound (hadv_eq ▸ hadv)
       simp [heta, hpend, hadv, hs_adv]
@@ -923,8 +782,8 @@ private theorem tick_row_for_take_timeWait_live_step {M Bf Rn Rw Ow : Type}
       have hs_adv : s.advice_owed = true := hadv_sound (hadv_eq ▸ hadv)
       simp [heta, hpend, hadv, hs_owed, hs_adv]
   · simp only [hw, decide_false, Bool.false_eq_true, ↓reduceIte, htw_far_f] at hrun1 ⊢
-    rw [hrun1, bind_ok, hst1.pres.state]; simp only [bind_ok, htw]
-    cases hpend : row1.reports.pending <;> cases hadv : row1.retrans.negative_advice_owed
+    rw [hrun1, bind_ok, hState]; simp only [bind_ok, htw]
+    cases hpend : row1.reports.pending <;> cases hadv : row1.incarnation.retrans.negative_advice_owed
     · simp [heta, hpend, hadv]
     · have hs_adv : s.advice_owed = true := hadv_sound (hadv_eq ▸ hadv)
       simp [heta, hpend, hadv, hs_adv]
@@ -947,7 +806,7 @@ private theorem tx_tos_rst_spec {B E : Type}
       unfold arrive.SYN arrive.RST; decide
     simp [bind_ok, lift, hbit]
 
-theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
+theorem take_general_tw_no_reopen_spec {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (rows' : Rw) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now1 : U64)
@@ -968,7 +827,7 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
     (hnow : row.now.val ≤ now1.val)
     (hnot_tw : isTimeWaitDue row now1 = false)
     (hnot_ut : ¬ (row.user_timeout_at.val < seq.FAR.val ∧ row.user_timeout_at.val ≤ now1.val))
-    (huna_max : row.send.una = row.send.max)
+    (farRto : row.incarnation.timers.retransmit = seq.FAR)
     (hka_far : row.keep_alive_at = seq.FAR)
     (hidle_eq : row.timers.idle = row.user_timeout_at)
     (hwake0 : row.timers.wake.val =
@@ -977,9 +836,11 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
     (hrep_sound : row.reports.pending = true → s.reports_owed = true)
     (hadv_sound : row.retrans.negative_advice_owed = true → s.advice_owed = true)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok row.ends)
-    (hno_reop : canReopenTw row seg = false) :
+    (route : reopenTwScope row seg = false ∨
+      (reopenTwScope row seg = true ∧ TcpLayerTier1.timeWaitSynFresh row seg = false)) :
     ∃ row2 c' rows_final,
       TwLiveStep row row2 now1 ∧
+      (reopenTwScope row seg = true → c' = row2) ∧
       arrive.Conn.arrive_open_with
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -1009,10 +870,11 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
     rw [hidle_eq]; exact hnot_ut
   obtain ⟨row1, rows1, htick, hst1, hka1, hut1, hid1, hntw1, hnidl1, hcnt1, hget1_i, hget1_ne⟩ :=
     tick_row_for_take_timeWait_live_step mem laws s1 i row now1 hrow1_get htw hnow hnot_tw
-      hnot_idl hidle_eq huna_max hka_far hwake0 hrep_sound hadv_sound
+      hnot_idl hidle_eq farRto hka_far hwake0 hrep_sound hadv_sound
   obtain ⟨o1, back1, ho1, hrm1⟩ := laws.rows.1 rows1 i
   rw [hget1_i] at ho1; obtain rfl := Result.ok_injective ho1
-  have huna1 : row1.send.una = row1.send.max := by rw [hst1.pres.send]; exact huna_max
+  have farRto1 : row1.incarnation.timers.retransmit = seq.FAR :=
+    hst1.retx_eq_or_far.elim (·.trans farRto) id
   have hrow1_step : ∃ row1b,
       (if decide (row1.timers.wake.val < seq.FAR.val ∧ row1.timers.wake.val ≤ now1.val) = true
        then output.Conn.tick
@@ -1028,14 +890,14 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
         tick_timeWait_live_step
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          row1 now1 hst1.pres.state hntw1 hnidl1 (by rw [hid1, hut1]; exact hidle_eq) huna1 hka1
+          row1 now1 hst1.pres.state hntw1 hnidl1 (by change row1.timers.idle = row1.user_timeout_at; rw [hid1, hut1]; exact hidle_eq) farRto1 hka1
           hst1.wake_eq
       exact ⟨r1b, hr1b, hst1b, hntw1b⟩
     · simp only [hw, decide_false, Bool.false_eq_true, ↓reduceIte]
       exact ⟨{ row1 with now := now1 }, rfl,
         { pres := ⟨hst1.pres.state, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, id⟩
+            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id⟩
           owes_mono := id, ack_owed_mono := id, retx_eq_or_far := Or.inl rfl,
           ack_eq_or_owed := Or.inl rfl, persist_eq_or_far := Or.inl rfl,
           idle_eq_or_far := Or.inl ⟨rfl, rfl, rfl, rfl⟩, wake_eq := hst1.wake_eq,
@@ -1045,105 +907,104 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
         hntw1⟩
   obtain ⟨row1b, hrun1b, hst1b, hntw1b⟩ := hrow1_step
   have hst02 : TwLiveStep row row1b now1 := hst1.trans hst1b
-  have htw_far_f : ((now1 = seq.FAR) && row1b.reopen.tw_at_far) = false := by
+  have htw_far_f : ((now1 = seq.FAR) && row1b.incarnation.tw_at_far) = false := by
     unfold isTimeWaitDue at hntw1b
     rw [hst1b.pres.state] at hntw1b
     simp only [Bool.true_and, Bool.or_eq_false_iff, Bool.and_eq_false_iff] at hntw1b
-    cases h1 : decide (now1 = seq.FAR) <;> cases h2 : row1b.reopen.tw_at_far
+    cases h1 : decide (now1 = seq.FAR) <;> cases h2 : row1b.incarnation.tw_at_far
     · rfl
     · rfl
     · rfl
     · simp only [decide_eq_true_eq] at h1
       rcases hntw1b.2 with hf | hf
       · simp [h1] at hf
-      · rw [h2] at hf; cases hf
-  -- `canReopenTw` reads `ack_owed` and the ACK timer, which the tick only raises together
-  have hno_reop2 : canReopenTw row1b seg = false := by
-    cases hao2 : row1b.ack_owed
-    · have hao : row.ack_owed = false := by
-        cases h : row.ack_owed
-        · rfl
-        · rw [hst02.ack_owed_mono h] at hao2; cases hao2
-      have hack : row1b.timers.ack = row.timers.ack := by
-        rcases hst02.ack_eq_or_owed with h | ⟨_, h, _⟩
-        · exact h
-        · rw [h] at hao2; cases hao2
-      unfold canReopenTw at hno_reop ⊢
-      rw [hst02.pres.state, hst02.pres.send, hst02.pres.recv, hst02.pres.agreed,
-        hst02.pres.ts_recent, hao2, hack]
-      rw [htw, hao] at hno_reop
-      exact hno_reop
-    · unfold canReopenTw; rw [hao2]; simp
-  have hp3 : row1b.state ≠ conn.State.Established ∨ ((seg.flags &&& arrive.FIN) != 0#u8) = true :=
-    Or.inl (by rw [hst02.pres.state]; intro h; cases h)
-  have hred := TcpLayerTopCloseArriveSyncSpec.arrive_open_with_reduce_spec
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row1b decoded seg bytes row.ends ce now1 hno_reop2 hp3
-  dsimp only at hred
-  have hns : row1b.state ≠ conn.State.SynReceived := by rw [hst02.pres.state]; intro h; cases h
-  have hB2 : 4294967296 ≤ row1b.recv.next.val := by rw [hst02.pres.recv]; exact hB
-  have hrx2 : row1b.recv.next.val < seq.LIMIT.val := by rw [hst02.pres.recv]; exact hrx_lim
-  have hW2 : row1b.recv.edge.val - row1b.recv.next.val ≤ 1073741824 := by rw [hst02.pres.recv]; exact hW
-  have hack_all : ∀ (sk : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (skl : U8),
-      ∃ step c2, arrive.Conn.arrive_ack_with
-          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          row1b seg sk skl = ok (step, c2) ∧
-        step ≠ arrive.Step.Reset (arrive.Reply.Reset seg.ack) ∧
-        (∀ r, step ≠ arrive.Step.Reset r) ∧
-        (step = arrive.Step.Go →
-          c2.recv.next.val < seq.LIMIT.val ∧
-          ∀ c5 : conn.Conn Bf Rn,
-            c5.state = c2.state → c5.recv = c2.recv → c5.send = c2.send →
-            c5.agreed = c2.agreed → c5.now = c2.now → c5.idle = c2.idle →
-            (ColdMaskSound c2 → ColdMaskSound c5) →
-            ∃ c6, arrive.Conn.arrive_text
-              mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-              mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-              c5 seg bytes = ok c6) := by
-    intro sk skl
-    obtain ⟨ack, -, step, c2, hacw, hbad, hgood⟩ :=
-      TcpLayerTopCloseArriveSyncSpec.arrive_ack_with_tw_spec
+      · change row1b.incarnation.tw_at_far = false at hf
+        rw [h2] at hf; cases hf
+  obtain ⟨c', haow, quiet⟩ : ∃ c', arrive.Conn.arrive_open_with
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row1b decoded seg bytes row.ends ce now1 = ok (arrive.Reply.None, c') ∧
+      (reopenTwScope row seg = true → c' = row1b) := by
+    rcases route with ineligible | ⟨eligible, stale⟩
+    · have hno_reop2 : reopenTwScope row1b seg = false :=
+        (hst02.pres.reopen_scope_eq htw seg).trans ineligible
+      have hp3 : row1b.state ≠ conn.State.Established ∨ ((seg.flags &&& arrive.FIN) != 0#u8) = true :=
+        Or.inl (by rw [hst02.pres.state]; intro h; cases h)
+      have hred := TcpLayerTopCloseArriveSyncSpec.arrive_open_with_reduce_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row1b seg sk skl hst02.pres.state (by rw [hst02.pres.send]; exact huna_lim) hrx2
-        (by rw [hst02.pres.agreed]; exact hsh)
-    have hstep : step = arrive.Step.Drop ∨
-        (step = arrive.Step.Go ∧ c2.state = row1b.state ∧ c2.recv = row1b.recv) := by
-      by_cases hb : ack.val < row1b.send.una.val - row1b.send.max_window.val ∨ ack.val > row1b.send.max.val
-      · exact Or.inl (hbad hb).1
-      · obtain ⟨hs, maxw', -, hnt, ht⟩ := hgood hb
-        refine Or.inr ⟨hs, ?_⟩
-        by_cases hcond : row1b.send.una = row1b.send.iss ∧ row1b.send.una.val < ack.val
-        · obtain ⟨_, _, _, -, -, hc⟩ := ht hcond
-          rw [hc]; exact ⟨rfl, rfl⟩
-        · rw [hnt hcond]; exact ⟨rfl, rfl⟩
-    refine ⟨step, c2, hacw, ?_, ?_, ?_⟩
-    · rcases hstep with h | ⟨h, -⟩ <;> rw [h] <;> intro h' <;> cases h'
-    · intro r; rcases hstep with h | ⟨h, -⟩ <;> rw [h] <;> intro h' <;> cases h'
-    · intro hgo
-      rcases hstep with h | ⟨-, hst, hrecv⟩
-      · rw [h] at hgo; cases hgo
-      · refine ⟨by rw [hrecv]; exact hrx2, fun c5 h5st h5recv _ _ _ _ _ => ?_⟩
-        obtain ⟨c6, hc6, -, -⟩ := arrive_text_tw_spec
-          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          c5 seg bytes (by rw [h5st, hst]; exact hst02.pres.state)
-          (by rw [h5recv, hrecv, hst02.pres.recv]; exact hrfin)
-          (by rw [h5recv, hrecv]; exact hrx2)
-        exact ⟨c6, hc6⟩
-  obtain ⟨c', haow⟩ : ∃ c', arrive.Conn.arrive_open_with
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row1b decoded seg bytes row.ends ce now1 = ok (arrive.Reply.None, c') := by
-    rw [hred]
-    obtain ⟨-, -, c', hgen, -⟩ := TcpLayerTopCloseArriveSyncSpec.arrive_open_general_with_sync_spec
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row1b seg bytes _ _ _ hns hB2 hrx2 hW2 htext (fun _ _ _ _ => hack_all _ _)
-    exact ⟨c', hgen⟩
-  have hrow1_tw : ({ row1 with state := conn.State.TimeWait } : conn.Conn Bf Rn) = row1 := by
+        row1b decoded seg bytes row.ends ce now1 hno_reop2 hp3
+      dsimp only at hred
+      have hns : row1b.state ≠ conn.State.SynReceived := by rw [hst02.pres.state]; intro h; cases h
+      have hB2 : 4294967296 ≤ row1b.recv.next.val := by rw [hst02.pres.recv]; exact hB
+      have hrx2 : row1b.recv.next.val < seq.LIMIT.val := by rw [hst02.pres.recv]; exact hrx_lim
+      have hW2 : row1b.recv.edge.val - row1b.recv.next.val ≤ 1073741824 := by rw [hst02.pres.recv]; exact hW
+      have hack_all : ∀ (sk : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (skl : U8),
+          ∃ step c2, arrive.Conn.arrive_ack_with
+              mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+              mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+              row1b seg sk skl = ok (step, c2) ∧
+            step ≠ arrive.Step.Reset (arrive.Reply.Reset seg.ack) ∧
+            (∀ r, step ≠ arrive.Step.Reset r) ∧
+            (step = arrive.Step.Go →
+              c2.recv.next.val < seq.LIMIT.val ∧
+              ∀ c5 : conn.Conn Bf Rn,
+                c5.state = c2.state → c5.recv = c2.recv → c5.send = c2.send →
+                c5.agreed = c2.agreed → c5.now = c2.now → c5.idle = c2.idle →
+                c5.recv_buffer = c2.recv_buffer → c5.early = c2.early →
+                (ColdMaskSound c2 → ColdMaskSound c5) →
+                ∃ c6, arrive.Conn.arrive_text
+                  mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+                  mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+                  c5 seg bytes = ok c6) := by
+        intro sk skl
+        obtain ⟨ack, -, step, c2, hacw, hbad, hgood⟩ :=
+          TcpLayerTopCloseArriveSyncSpec.arrive_ack_with_tw_spec
+            mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+            mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+            row1b seg sk skl hst02.pres.state
+            (by change row1b.send.una.val < seq.LIMIT.val; rw [hst02.pres.send]; exact huna_lim) hrx2
+            (by change row1b.agreed.send_shift.val ≤ 14; rw [hst02.pres.agreed]; exact hsh)
+        have hstep : step = arrive.Step.Drop ∨
+            (step = arrive.Step.Go ∧ c2.state = row1b.state ∧ c2.recv = row1b.recv) := by
+          by_cases hb : ack.val < row1b.send.una.val - row1b.send.max_window.val ∨ ack.val > row1b.send.max.val
+          · exact Or.inl (hbad hb).1
+          · obtain ⟨hs, maxw', -, hnt, ht⟩ := hgood hb
+            refine Or.inr ⟨hs, ?_⟩
+            by_cases hcond : row1b.send.una = row1b.send.iss ∧ row1b.send.una.val < ack.val
+            · obtain ⟨_, _, _, -, -, hc⟩ := ht hcond
+              rw [hc]; exact ⟨rfl, rfl⟩
+            · rw [hnt hcond]; exact ⟨rfl, rfl⟩
+        refine ⟨step, c2, hacw, ?_, ?_, ?_⟩
+        · rcases hstep with h | ⟨h, -⟩ <;> rw [h] <;> intro h' <;> cases h'
+        · intro r; rcases hstep with h | ⟨h, -⟩ <;> rw [h] <;> intro h' <;> cases h'
+        · intro hgo
+          rcases hstep with h | ⟨-, hst, hrecv⟩
+          · rw [h] at hgo; cases hgo
+          · refine ⟨by rw [hrecv]; exact hrx2, fun c5 h5st h5recv _ _ _ _ _ _ _ => ?_⟩
+            obtain ⟨c6, hc6, -, -⟩ := arrive_text_tw_spec
+              mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+              mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+              c5 seg bytes (by change c5.state = .TimeWait; rw [h5st, hst]; exact hst02.pres.state)
+              (by change c5.recv.fin = true; rw [h5recv, hrecv, hst02.pres.recv]; exact hrfin)
+              (by change c5.recv.next.val < seq.LIMIT.val; rw [h5recv, hrecv]; exact hrx2)
+            exact ⟨c6, hc6⟩
+      rw [hred]
+      obtain ⟨-, -, c', hgen, -⟩ := TcpLayerTopCloseArriveSyncSpec.arrive_open_general_with_sync_spec
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        row1b seg bytes _ _ _ hns hB2 hrx2 hW2 htext (fun _ _ _ _ => hack_all _ _)
+      exact ⟨c', hgen, fun bad => by rw [ineligible] at bad; cases bad⟩
+    · have scope := (hst02.pres.reopen_scope_eq htw seg).trans eligible
+      have old : canReopenTw row seg = false := by simp [canReopenTw, stale]
+      have stillOld := hst02.pres.cannot_reopen htw seg old
+      have noReceive := arrive_open_with_stale_spec
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        row1b decoded seg bytes row1b.ends ce now1 scope stillOld
+      rw [hst02.pres.ends] at noReceive
+      exact ⟨row1b, noReceive, fun _ => rfl⟩
+  have hrow1_tw : ({ row1 with incarnation.state := conn.State.TimeWait } : conn.Conn Bf Rn) = row1 := by
     rw [← hst1.pres.state]
   have harr_rw : arrive_row_with
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -1153,16 +1014,29 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
     unfold arrive_row_with
     have hi_eq : (if now1 > row1.now then ok now1 else ok row1.now) = ok now1 := by
       rw [hst1.pres.now]; simp
-    rw [hi_eq, bind_ok, seq_reached_eq_tw, bind_ok, hrun1b, bind_ok, hst1b.pres.state]
+    have state : row1b.incarnation.state = .TimeWait := hst1b.pres.state
+    rw [hi_eq, bind_ok, seq_reached_eq_tw, bind_ok, hrun1b, bind_ok, state]
     simp only [htw_far_f, Bool.false_eq_true, ↓reduceIte, hends, bind_ok, haow]
   obtain ⟨hcnt2, hupd2⟩ := laws.rows.2.1 rows1 i row1 back1 hrm1 c'
   have hwo_false : Tcp.row_would_owe_reset mem { s1 with rows := rows1 } i seg = ok false :=
     row_would_owe_reset_phase3_spec mem { s1 with rows := rows1 } i row1 seg hget1_i
       (Or.inl (by rw [hst1.pres.state]; trivial))
+  have state1 : row1.incarnation.state = .TimeWait := hst1.pres.state
+  have old : canReopenTw row seg = false := by
+    rcases route with ineligible | ⟨_, stale⟩
+    · simp [canReopenTw, ineligible]
+    · simp [canReopenTw, stale]
+  have cannotOpen : (TcpLayerTier1.timeWaitSynScope row1 seg &&
+      TcpLayerTier1.timeWaitSynFresh row1 seg) = false :=
+    hst1.pres.cannot_reopen htw seg old
+  have hlisten_false : Tcp.listen_syn_would_owe_reset mem { s1 with rows := rows1 }
+      i seg decoded.options.mss = ok false := by
+    rw [TcpLayerTier1.opening_syn_would_owe_reset_spec _ _ _ _ _ _ hget1_i, state1, cannotOpen]
+    simp
   have hrep_if : (if c'.reports.pending = true then ok true else ok s.reports_owed) =
       ok (if c'.reports.pending = true then true else s.reports_owed) := by
     cases c'.reports.pending <;> rfl
-  refine ⟨row1b, c', back1 (some c'), hst02, haow, ?_,
+  refine ⟨row1b, c', back1 (some c'), hst02, quiet, haow, ?_,
     hcnt2.trans (hcnt1.trans hsame.1),
     by simpa using hupd2 i,
     fun j hj => by rw [hupd2 j]; simp only [hj, ↓reduceIte]; rw [hget1_ne j hj]; exact hsame.2 j⟩
@@ -1174,32 +1048,87 @@ theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
     simp only [uncurry_apply_pair, hdec, hseg, hign, hsp, hso, hfind1, (owedLaw laws).as_ref, bind_ok,
       Bool.false_eq_true, ↓reduceIte, htick]
     split
-    · simp only [hwo_false, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair,
-        hrm1, hst1.pres.state, hrow1_tw]
+    · simp only [hwo_false, hlisten_false, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair,
+        hrm1, state1, hrow1_tw]
       rw [harr_rw]
-      cases hcs : c'.state <;> cases hp : c'.reports.pending <;>
-        simp [hcs, hp, tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1]
+      cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
+        simp [hcs, hp, tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1, Bool.or_eq_true]
     · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair,
-        hrm1, hst1.pres.state, hrow1_tw]
+        hrm1, state1, hrow1_tw]
       rw [harr_rw]
-      cases hcs : c'.state <;> cases hp : c'.reports.pending <;>
-        simp [hcs, hp, tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1]
+      cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
+        simp [hcs, hp, tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1, Bool.or_eq_true]
   | some p =>
     rcases p with ⟨v, e⟩
     have hso : ({ seg with stamps := some (v, e) } : arrive.Seg) = seg := by rw [← hsp]
     simp only [uncurry_apply_pair, hdec, hseg, hign, hsp, hso, hfind1, (owedLaw laws).as_ref, bind_ok,
       Bool.false_eq_true, ↓reduceIte, htick]
     split
-    · simp only [hwo_false, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair,
-        hrm1, hst1.pres.state, hrow1_tw]
+    · simp only [hwo_false, hlisten_false, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair,
+        hrm1, state1, hrow1_tw]
       rw [harr_rw]
-      cases hcs : c'.state <;> cases hp : c'.reports.pending <;>
-        simp [hcs, hp, tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1]
+      cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
+        simp [hcs, hp, tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1, Bool.or_eq_true]
     · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair,
-        hrm1, hst1.pres.state, hrow1_tw]
+        hrm1, state1, hrow1_tw]
       rw [harr_rw]
-      cases hcs : c'.state <;> cases hp : c'.reports.pending <;>
-        simp [hcs, hp, tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1]
+      cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
+        simp [hcs, hp, tx_tos_rst_spec, bind_ok, uncurry_apply_pair, hrep_if, s1, Bool.or_eq_true]
+
+/-- The ordinary receive uses the shared live TIME-WAIT row walk. -/
+theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow) (rows' : Rw) (net : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (syns : Syns) (ce : Bool) (now1 : U64)
+    {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
+    {i : Usize} {row : conn.Conn Bf Rn}
+    (hsame : SameRows mem rows' s.rows)
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (hseg : arrive.seg_of decoded (Slice.len bytes) = ok seg)
+    (hign : syn_ignored seg.flags syns net = ok false)
+    (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i))
+    (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row))
+    (htw : row.state = conn.State.TimeWait)
+    (hrfin : row.recv.fin = true)
+    (hB : 4294967296 ≤ row.recv.next.val) (hrx_lim : row.recv.next.val < seq.LIMIT.val)
+    (hW : row.recv.edge.val - row.recv.next.val ≤ 1073741824)
+    (huna_lim : row.send.una.val < seq.LIMIT.val) (hsh : row.agreed.send_shift.val ≤ 14)
+    (htext : seg.text.val ≤ 65535)
+    (hnow : row.now.val ≤ now1.val)
+    (hnot_tw : isTimeWaitDue row now1 = false)
+    (hnot_ut : ¬ (row.user_timeout_at.val < seq.FAR.val ∧ row.user_timeout_at.val ≤ now1.val))
+    (farRto : row.incarnation.timers.retransmit = seq.FAR)
+    (hka_far : row.keep_alive_at = seq.FAR)
+    (hidle_eq : row.timers.idle = row.user_timeout_at)
+    (hwake0 : row.timers.wake.val =
+      min row.timers.retransmit.val (min row.timers.ack.val
+        (min row.timers.time_wait.val (min row.timers.persist.val row.timers.idle.val))))
+    (hrep_sound : row.reports.pending = true → s.reports_owed = true)
+    (hadv_sound : row.retrans.negative_advice_owed = true → s.advice_owed = true)
+    (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok row.ends)
+    (hno_reop : reopenTwScope row seg = false) :
+    ∃ row2 c' rows_final,
+      TwLiveStep row row2 now1 ∧
+      arrive.Conn.arrive_open_with
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        row2 decoded seg bytes row.ends ce now1 = ok (arrive.Reply.None, c') ∧
+      Tcp.take_general mem { s with clock := now1, rows := rows' } net bytes syns ce now1 =
+        ok (.Row i,
+          { s with
+            clock := now1,
+            rows := rows_final,
+            reports_owed := if c'.reports.pending then true else s.reports_owed }) ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count rows_final =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final i = ok (some c') ∧
+      (∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) := by
+  obtain ⟨ticked, row', rows, step, _, received, taken, count, chosen, other⟩ :=
+    take_general_tw_no_reopen_spec mem laws s rows' net bytes syns ce now1
+      hsame hdec hseg hign hfind hrow htw hrfin hB hrx_lim hW huna_lim hsh htext hnow hnot_tw
+      hnot_ut farRto hka_far hidle_eq hwake0 hrep_sound hadv_sound hends (Or.inl hno_reop)
+  exact ⟨ticked, row', rows, step, received, taken, count, chosen, other⟩
 
 /-! ## Section 2: Unified Stay / Reset post-state structures & branch classification -/
 
@@ -1216,13 +1145,16 @@ structure TwStayRel {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (now1 : U64)
   reset : c'.reset = conn.Reset.None
   agreed : c'.agreed = row.agreed
   recv : c'.recv = row.recv
+  recv_buffer : c'.recv_buffer = row.recv_buffer
+  early : c'.early = row.early
+  settings : c'.settings = row.settings
   last_ack_sent : c'.last_ack_sent = row.last_ack_sent
   send_iss : c'.send.iss = row.send.iss
   send_una : c'.send.una = row.send.una
   send_next : c'.send.next = row.send.next
   send_max : c'.send.max = row.send.max
   send_fin : c'.send.fin = row.send.fin
-  send_buf : c'.send.buffer = row.send.buffer
+  send_buf : c'.send_buffer = row.send_buffer
   send_wl1 : c'.send.wl1 = row.send.wl1
   send_wl2 : c'.send.wl2 = row.send.wl2
   send_window : c'.send.window = row.send.window
@@ -1239,7 +1171,7 @@ structure TwStayRel {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (now1 : U64)
   opened : c'.opened = row.opened
   idle : c'.idle = row.idle
   ack_delay_ms : c'.ack_delay_ms = row.ack_delay_ms
-  challenge_le : c'.challenge.count.val ≤ c'.challenge.limit.val
+  challenge_le : c'.challenge.count.val ≤ c'.settings.challenge_limit.val
   rtt : c'.rtt = row.rtt
   rtt_config : c'.rtt_config = row.rtt_config
   congestion : c'.congestion = row.congestion
@@ -1272,7 +1204,7 @@ structure TwStayRel {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (now1 : U64)
   persist_eq_or_far : c'.timers.persist = row.timers.persist ∨ c'.timers.persist = seq.FAR
   tw_exact :
     c'.timers.time_wait.val = min (twAnchor inc.agreed (inc.proto ++ [.received x]) + 2 * mslMs) seq.FAR.val ∧
-    c'.reopen.tw_at_far = decide (twAnchor inc.agreed (inc.proto ++ [.received x]) + 2 * mslMs = seq.FAR.val)
+    c'.incarnation.tw_at_far = decide (twAnchor inc.agreed (inc.proto ++ [.received x]) + 2 * mslMs = seq.FAR.val)
   idle_far : c'.timers.idle = seq.FAR ∧ c'.keep_alive_at = seq.FAR ∧
     c'.user_timeout_at = seq.FAR ∧
     (c'.keep_alive_owed = conn.KeepAlive.No ∨ c'.keep_alive_owed = row.keep_alive_owed)
@@ -1328,21 +1260,22 @@ structure TwResetRel {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (now1 : U64) : Pr
   timers : c'.timers = conn.Timers.NONE
   cold_def0 : (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
   cold_sound : ColdMaskSound c'
-  send_buf : c'.send.buffer = { row.send.buffer with start := 0#usize, len := 0#usize }
-  recv_buf : c'.recv.buffer = { row.recv.buffer with start := 0#usize, len := 0#usize }
-  recv_early : c'.recv.early = { row.recv.early with len := 0#usize }
+  send_buf : c'.send_buffer = { row.send_buffer with start := 0#usize, len := 0#usize }
+  recv_buf : c'.recv_buffer = { row.recv_buffer with start := 0#usize, len := 0#usize }
+  recv_early : c'.early = { row.early with len := 0#usize }
   sacked : c'.sacked = { row.sacked with len := 0#usize }
   recv_next : c'.recv.next = row.recv.next
   recv_edge : c'.recv.edge = row.recv.edge
   ack_delay_ms : c'.ack_delay_ms = row.ack_delay_ms
   challenge : c'.challenge = row.challenge
+  settings : c'.settings = row.settings
   keep_alive_ms : c'.keep_alive_ms = row.keep_alive_ms
   user_timeout_ms : c'.user_timeout_ms = row.user_timeout_ms
   idle : c'.idle = row.idle
   keep_alive_at : c'.keep_alive_at = seq.FAR
   user_timeout_at : c'.user_timeout_at = seq.FAR
   keep_alive_owed : c'.keep_alive_owed = conn.KeepAlive.No
-  reopen_tw_far : c'.reopen.tw_at_far = false
+  reopen_tw_far : c'.incarnation.tw_at_far = false
   rtt_config : c'.rtt_config = row.rtt_config
   reports : c'.reports = { row.reports with close := conn.CloseReport.Aborted, pending := true }
   retrans : c'.retrans = row.retrans
@@ -1360,13 +1293,16 @@ private structure TwStayPre {Bf Rn : Type} (row c2 : conn.Conn Bf Rn) (now1 : U6
   reset : c2.reset = conn.Reset.None
   agreed : c2.agreed = row.agreed
   recv : c2.recv = row.recv
+  recv_buffer : c2.recv_buffer = row.recv_buffer
+  early : c2.early = row.early
+  settings : c2.settings = row.settings
   last_ack_sent : c2.last_ack_sent = row.last_ack_sent
   send_iss : c2.send.iss = row.send.iss
   send_una : c2.send.una = row.send.una
   send_next : c2.send.next = row.send.next
   send_max : c2.send.max = row.send.max
   send_fin : c2.send.fin = row.send.fin
-  send_buf : c2.send.buffer = row.send.buffer
+  send_buf : c2.send_buffer = row.send_buffer
   send_wl1 : c2.send.wl1 = row.send.wl1
   send_wl2 : c2.send.wl2 = row.send.wl2
   send_window : c2.send.window = row.send.window
@@ -1383,7 +1319,7 @@ private structure TwStayPre {Bf Rn : Type} (row c2 : conn.Conn Bf Rn) (now1 : U6
   opened : c2.opened = row.opened
   idle : c2.idle = row.idle
   ack_delay_ms : c2.ack_delay_ms = row.ack_delay_ms
-  challenge_le : c2.challenge.count.val ≤ c2.challenge.limit.val
+  challenge_le : c2.challenge.count.val ≤ c2.settings.challenge_limit.val
   rtt : c2.rtt = row.rtt
   rtt_config : c2.rtt_config = row.rtt_config
   congestion : c2.congestion = row.congestion
@@ -1416,7 +1352,7 @@ private structure TwStayPre {Bf Rn : Type} (row c2 : conn.Conn Bf Rn) (now1 : U6
   persist_eq_or_far : c2.timers.persist = row.timers.persist ∨ c2.timers.persist = seq.FAR
   tw_exact :
     c2.timers.time_wait.val = min (twAnchor inc.agreed (inc.proto ++ [.received x]) + 2 * mslMs) seq.FAR.val ∧
-    c2.reopen.tw_at_far = decide (twAnchor inc.agreed (inc.proto ++ [.received x]) + 2 * mslMs = seq.FAR.val)
+    c2.incarnation.tw_at_far = decide (twAnchor inc.agreed (inc.proto ++ [.received x]) + 2 * mslMs = seq.FAR.val)
   idle_far : c2.timers.idle = seq.FAR ∧ c2.keep_alive_at = seq.FAR ∧
     c2.user_timeout_at = seq.FAR ∧
     (c2.keep_alive_owed = conn.KeepAlive.No ∨ c2.keep_alive_owed = row.keep_alive_owed)
@@ -1471,7 +1407,8 @@ private theorem TwStayPre.to_rel {Bf Rn : Type}
     TwStayRel row c2 now1 inc x :=
   { state := hp.state, now := hp.now, generation := hp.generation, bound := hp.bound,
     ends := hp.ends, reports := hp.reports, reset := hp.reset, agreed := hp.agreed,
-    recv := hp.recv, last_ack_sent := hp.last_ack_sent, send_iss := hp.send_iss,
+    recv := hp.recv, recv_buffer := hp.recv_buffer, early := hp.early, settings := hp.settings,
+    last_ack_sent := hp.last_ack_sent, send_iss := hp.send_iss,
     send_una := hp.send_una, send_next := hp.send_next, send_max := hp.send_max,
     send_fin := hp.send_fin, send_buf := hp.send_buf, send_wl1 := hp.send_wl1,
     send_wl2 := hp.send_wl2, send_window := hp.send_window,
@@ -1520,7 +1457,7 @@ private structure TwCoreEq {Bf Rn : Type} (c1 c2 : conn.Conn Bf Rn) : Prop where
   send_next : c2.send.next = c1.send.next
   send_max : c2.send.max = c1.send.max
   send_fin : c2.send.fin = c1.send.fin
-  send_buf : c2.send.buffer = c1.send.buffer
+  send_buf : c2.send_buffer = c1.send_buffer
   send_wl1 : c2.send.wl1 = c1.send.wl1
   send_wl2 : c2.send.wl2 = c1.send.wl2
   send_window : c2.send.window = c1.send.window
@@ -1557,11 +1494,14 @@ private structure TwCoreEq {Bf Rn : Type} (c1 c2 : conn.Conn Bf Rn) : Prop where
   probe_answered : c2.probe_answered = c1.probe_answered
   has_rx_ack_window : c2.has_rx_ack_window = c1.has_rx_ack_window
   last_rx_ack_window : c2.last_rx_ack_window = c1.last_rx_ack_window
+  settings : c2.settings = c1.settings
+  recv_buffer : c2.recv_buffer = c1.recv_buffer
+  early : c2.early = c1.early
 
 private theorem TwCoreEq.refl {Bf Rn : Type} (c : conn.Conn Bf Rn) : TwCoreEq c c :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-   rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+   rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem TwCoreEq.trans {Bf Rn : Type} {c1 c2 c3 : conn.Conn Bf Rn}
     (h1 : TwCoreEq c1 c2) (h2 : TwCoreEq c2 c3) : TwCoreEq c1 c3 :=
@@ -1587,7 +1527,8 @@ private theorem TwCoreEq.trans {Bf Rn : Type} {c1 c2 c3 : conn.Conn Bf Rn}
    h2.probes_unanswered.trans h1.probes_unanswered, h2.keep_alive_from.trans h1.keep_alive_from,
    h2.outstanding_since.trans h1.outstanding_since, h2.last_heard.trans h1.last_heard,
    h2.probe_answered.trans h1.probe_answered, h2.has_rx_ack_window.trans h1.has_rx_ack_window,
-   h2.last_rx_ack_window.trans h1.last_rx_ack_window⟩
+   h2.last_rx_ack_window.trans h1.last_rx_ack_window, h2.settings.trans h1.settings,
+   h2.recv_buffer.trans h1.recv_buffer, h2.early.trans h1.early⟩
 
 /-- `TwCoreEq` without the fields `heard` and the CE step write (`cold_mask`,
 `keep_alive_owed`, `probes_unanswered`, `keep_alive_from`, `last_heard`): what the ACK `Go`
@@ -1608,7 +1549,7 @@ private structure TwCoreW {Bf Rn : Type} (c1 c2 : conn.Conn Bf Rn) : Prop where
   send_next : c2.send.next = c1.send.next
   send_max : c2.send.max = c1.send.max
   send_fin : c2.send.fin = c1.send.fin
-  send_buf : c2.send.buffer = c1.send.buffer
+  send_buf : c2.send_buffer = c1.send_buffer
   send_wl1 : c2.send.wl1 = c1.send.wl1
   send_wl2 : c2.send.wl2 = c1.send.wl2
   send_window : c2.send.window = c1.send.window
@@ -1639,22 +1580,26 @@ private structure TwCoreW {Bf Rn : Type} (c1 c2 : conn.Conn Bf Rn) : Prop where
   ecn_th : c2.ecn.timer_hold = c1.ecn.timer_hold
   outstanding_since : c2.outstanding_since = c1.outstanding_since
   probe_answered : c2.probe_answered = c1.probe_answered
+  settings : c2.settings = c1.settings
+  recv_buffer : c2.recv_buffer = c1.recv_buffer
+  early : c2.early = c1.early
 
 private theorem TwCoreEq.toW {Bf Rn : Type} {c1 c2 : conn.Conn Bf Rn}
     (h : TwCoreEq c1 c2) : TwCoreW c1 c2 :=
-  ⟨h.state, h.now, h.generation, h.bound, h.ends, h.reports, h.reset, h.agreed, h.recv, h.last_ack_sent, h.send_iss, h.send_una, h.send_next, h.send_max, h.send_fin, h.send_buf, h.send_wl1, h.send_wl2, h.send_window, h.sacked, h.nagle, h.cc, h.retrans, h.user_timeout_ms, h.keep_alive_ms, h.tos, h.hop_limit, h.opened, h.idle, h.ack_delay_ms, h.rtt, h.rtt_config, h.congestion, h.karn, h.send_cold, h.tx_base_sum, h.tx_max_len, h.reopen_from_tw, h.recv_cold_urg, h.recv_cold_cons, h.ecn_en, h.ecn_red, h.ecn_cwr, h.ecn_th, h.outstanding_since, h.probe_answered⟩
+  ⟨h.state, h.now, h.generation, h.bound, h.ends, h.reports, h.reset, h.agreed, h.recv, h.last_ack_sent, h.send_iss, h.send_una, h.send_next, h.send_max, h.send_fin, h.send_buf, h.send_wl1, h.send_wl2, h.send_window, h.sacked, h.nagle, h.cc, h.retrans, h.user_timeout_ms, h.keep_alive_ms, h.tos, h.hop_limit, h.opened, h.idle, h.ack_delay_ms, h.rtt, h.rtt_config, h.congestion, h.karn, h.send_cold, h.tx_base_sum, h.tx_max_len, h.reopen_from_tw, h.recv_cold_urg, h.recv_cold_cons, h.ecn_en, h.ecn_red, h.ecn_cwr, h.ecn_th, h.outstanding_since, h.probe_answered, h.settings, h.recv_buffer, h.early⟩
 
 private theorem TwCoreW.trans {Bf Rn : Type} {c1 c2 c3 : conn.Conn Bf Rn}
     (h1 : TwCoreW c1 c2) (h2 : TwCoreW c2 c3) : TwCoreW c1 c3 :=
-  ⟨h2.state.trans h1.state, h2.now.trans h1.now, h2.generation.trans h1.generation, h2.bound.trans h1.bound, h2.ends.trans h1.ends, h2.reports.trans h1.reports, h2.reset.trans h1.reset, h2.agreed.trans h1.agreed, h2.recv.trans h1.recv, h2.last_ack_sent.trans h1.last_ack_sent, h2.send_iss.trans h1.send_iss, h2.send_una.trans h1.send_una, h2.send_next.trans h1.send_next, h2.send_max.trans h1.send_max, h2.send_fin.trans h1.send_fin, h2.send_buf.trans h1.send_buf, h2.send_wl1.trans h1.send_wl1, h2.send_wl2.trans h1.send_wl2, h2.send_window.trans h1.send_window, h2.sacked.trans h1.sacked, h2.nagle.trans h1.nagle, h2.cc.trans h1.cc, h2.retrans.trans h1.retrans, h2.user_timeout_ms.trans h1.user_timeout_ms, h2.keep_alive_ms.trans h1.keep_alive_ms, h2.tos.trans h1.tos, h2.hop_limit.trans h1.hop_limit, h2.opened.trans h1.opened, h2.idle.trans h1.idle, h2.ack_delay_ms.trans h1.ack_delay_ms, h2.rtt.trans h1.rtt, h2.rtt_config.trans h1.rtt_config, h2.congestion.trans h1.congestion, h2.karn.trans h1.karn, h2.send_cold.trans h1.send_cold, h2.tx_base_sum.trans h1.tx_base_sum, h2.tx_max_len.trans h1.tx_max_len, h2.reopen_from_tw.trans h1.reopen_from_tw, h2.recv_cold_urg.trans h1.recv_cold_urg, h2.recv_cold_cons.trans h1.recv_cold_cons, h2.ecn_en.trans h1.ecn_en, h2.ecn_red.trans h1.ecn_red, h2.ecn_cwr.trans h1.ecn_cwr, h2.ecn_th.trans h1.ecn_th, h2.outstanding_since.trans h1.outstanding_since, h2.probe_answered.trans h1.probe_answered⟩
+  ⟨h2.state.trans h1.state, h2.now.trans h1.now, h2.generation.trans h1.generation, h2.bound.trans h1.bound, h2.ends.trans h1.ends, h2.reports.trans h1.reports, h2.reset.trans h1.reset, h2.agreed.trans h1.agreed, h2.recv.trans h1.recv, h2.last_ack_sent.trans h1.last_ack_sent, h2.send_iss.trans h1.send_iss, h2.send_una.trans h1.send_una, h2.send_next.trans h1.send_next, h2.send_max.trans h1.send_max, h2.send_fin.trans h1.send_fin, h2.send_buf.trans h1.send_buf, h2.send_wl1.trans h1.send_wl1, h2.send_wl2.trans h1.send_wl2, h2.send_window.trans h1.send_window, h2.sacked.trans h1.sacked, h2.nagle.trans h1.nagle, h2.cc.trans h1.cc, h2.retrans.trans h1.retrans, h2.user_timeout_ms.trans h1.user_timeout_ms, h2.keep_alive_ms.trans h1.keep_alive_ms, h2.tos.trans h1.tos, h2.hop_limit.trans h1.hop_limit, h2.opened.trans h1.opened, h2.idle.trans h1.idle, h2.ack_delay_ms.trans h1.ack_delay_ms, h2.rtt.trans h1.rtt, h2.rtt_config.trans h1.rtt_config, h2.congestion.trans h1.congestion, h2.karn.trans h1.karn, h2.send_cold.trans h1.send_cold, h2.tx_base_sum.trans h1.tx_base_sum, h2.tx_max_len.trans h1.tx_max_len, h2.reopen_from_tw.trans h1.reopen_from_tw, h2.recv_cold_urg.trans h1.recv_cold_urg, h2.recv_cold_cons.trans h1.recv_cold_cons, h2.ecn_en.trans h1.ecn_en, h2.ecn_red.trans h1.ecn_red, h2.ecn_cwr.trans h1.ecn_cwr, h2.ecn_th.trans h1.ecn_th, h2.outstanding_since.trans h1.outstanding_since, h2.probe_answered.trans h1.probe_answered, h2.settings.trans h1.settings,
+   h2.recv_buffer.trans h1.recv_buffer, h2.early.trans h1.early⟩
 
 private theorem coldMaskSound_of_coreW {Bf Rn : Type} {c1 c2 : conn.Conn Bf Rn}
     (hs : ColdMaskSound c1) (h : TwCoreW c1 c2) (hcm : c2.cold_mask = c1.cold_mask)
     (hec : c2.ecn.ece_owed = true → c1.ecn.ece_owed = true) : ColdMaskSound c2 :=
   coldMaskSound_of_fields_eq hs hcm h.tos h.hop_limit h.ecn_en (congrArg conn.Agreed.ecn h.agreed)
     (fun x => by rw [h.ecn_th] at x; exact x) hec h.ecn_cwr
-    (congrArg conn.SendCold.urgent_active h.send_cold) (congrArg (fun r => r.early.len) h.recv)
-    (congrArg conn.Cc.algorithm h.cc) (congrArg assemble.Runs.len h.sacked) h.reopen_from_tw
+    (congrArg conn.SendCold.urgent_active h.send_cold) (congrArg assemble.Runs.len h.early)
+    (congrArg conn.Settings.algorithm h.settings) (congrArg assemble.Runs.len h.sacked) h.reopen_from_tw
     (congrArg (fun r => r.r1_advised) h.retrans) h.recv_cold_urg
     (congrArg conn.Agreed.stamps h.agreed) (congrArg conn.SendCold.prev_loss_end h.send_cold)
     (congrArg (fun g => g.recovery) h.congestion) h.state h.send_window
@@ -1668,10 +1613,11 @@ private theorem TwCoreEq.with_owes {Bf Rn : Type} {c1 u : conn.Conn Bf Rn}
    h.congestion, h.karn, h.send_cold, h.tx_base_sum, h.tx_max_len, h.reopen_from_tw,
    h.recv_cold_urg, h.recv_cold_cons, h.ecn_en, h.ecn_red, h.ecn_cwr, h.ecn_th,
    h.keep_alive_owed, h.probes_unanswered, h.keep_alive_from, h.outstanding_since, h.last_heard,
-   h.probe_answered, h.has_rx_ack_window, h.last_rx_ack_window⟩
+   h.probe_answered, h.has_rx_ack_window, h.last_rx_ack_window,
+   h.settings, h.recv_buffer, h.early⟩
 
 private theorem TwCoreEq.with_owes_ack {Bf Rn : Type} {c1 u : conn.Conn Bf Rn}
-    (h : TwCoreEq c1 u) (ow ao : Bool) : TwCoreEq c1 { u with owes := ow, ack_owed := ao } :=
+    (h : TwCoreEq c1 u) (ow ao : Bool) : TwCoreEq c1 { u with owes := ow, incarnation.ack_owed := ao } :=
   ⟨h.cold_mask, h.state, h.now, h.generation, h.bound, h.ends, h.reports, h.reset, h.agreed, h.recv,
    h.last_ack_sent, h.send_iss, h.send_una, h.send_next, h.send_max, h.send_fin, h.send_buf,
    h.send_wl1, h.send_wl2, h.send_window, h.sacked, h.nagle, h.cc, h.retrans, h.user_timeout_ms,
@@ -1679,11 +1625,12 @@ private theorem TwCoreEq.with_owes_ack {Bf Rn : Type} {c1 u : conn.Conn Bf Rn}
    h.congestion, h.karn, h.send_cold, h.tx_base_sum, h.tx_max_len, h.reopen_from_tw,
    h.recv_cold_urg, h.recv_cold_cons, h.ecn_en, h.ecn_red, h.ecn_cwr, h.ecn_th,
    h.keep_alive_owed, h.probes_unanswered, h.keep_alive_from, h.outstanding_since, h.last_heard,
-   h.probe_answered, h.has_rx_ack_window, h.last_rx_ack_window⟩
+   h.probe_answered, h.has_rx_ack_window, h.last_rx_ack_window,
+   h.settings, h.recv_buffer, h.early⟩
 
 private theorem TwCoreEq.with_challenge {Bf Rn : Type} {c1 u : conn.Conn Bf Rn}
     (h : TwCoreEq c1 u) (ao : Bool) (ch : conn.ChallengeLimit) :
-    TwCoreEq c1 { u with ack_owed := ao, challenge := ch } :=
+    TwCoreEq c1 { u with incarnation.ack_owed := ao, incarnation.challenge := ch } :=
   ⟨h.cold_mask, h.state, h.now, h.generation, h.bound, h.ends, h.reports, h.reset, h.agreed, h.recv,
    h.last_ack_sent, h.send_iss, h.send_una, h.send_next, h.send_max, h.send_fin, h.send_buf,
    h.send_wl1, h.send_wl2, h.send_window, h.sacked, h.nagle, h.cc, h.retrans, h.user_timeout_ms,
@@ -1691,14 +1638,15 @@ private theorem TwCoreEq.with_challenge {Bf Rn : Type} {c1 u : conn.Conn Bf Rn}
    h.congestion, h.karn, h.send_cold, h.tx_base_sum, h.tx_max_len, h.reopen_from_tw,
    h.recv_cold_urg, h.recv_cold_cons, h.ecn_en, h.ecn_red, h.ecn_cwr, h.ecn_th,
    h.keep_alive_owed, h.probes_unanswered, h.keep_alive_from, h.outstanding_since, h.last_heard,
-   h.probe_answered, h.has_rx_ack_window, h.last_rx_ack_window⟩
+   h.probe_answered, h.has_rx_ack_window, h.last_rx_ack_window,
+   h.settings, h.recv_buffer, h.early⟩
 
 private theorem TwCoreEq.with_tw_again {Bf Rn : Type} {c1 u : conn.Conn Bf Rn}
     (h : TwCoreEq c1 u) (hst : u.state = conn.State.TimeWait) (tm : conn.Timers) (twf : Bool) :
     TwCoreEq c1 { u with
-      state := conn.State.TimeWait, changed := true, timers := tm,
-      keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
-      reopen := { u.reopen with tw_at_far := twf } } :=
+      incarnation.state := conn.State.TimeWait, changed := true, incarnation.timers := tm,
+      incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
+      incarnation.tw_at_far := twf } :=
   ⟨h.cold_mask, hst.symm.trans h.state, h.now, h.generation, h.bound, h.ends, h.reports, h.reset, h.agreed, h.recv,
    h.last_ack_sent, h.send_iss, h.send_una, h.send_next, h.send_max, h.send_fin, h.send_buf,
    h.send_wl1, h.send_wl2, h.send_window, h.sacked, h.nagle, h.cc, h.retrans, h.user_timeout_ms,
@@ -1706,14 +1654,15 @@ private theorem TwCoreEq.with_tw_again {Bf Rn : Type} {c1 u : conn.Conn Bf Rn}
    h.congestion, h.karn, h.send_cold, h.tx_base_sum, h.tx_max_len, h.reopen_from_tw,
    h.recv_cold_urg, h.recv_cold_cons, h.ecn_en, h.ecn_red, h.ecn_cwr, h.ecn_th,
    h.keep_alive_owed, h.probes_unanswered, h.keep_alive_from, h.outstanding_since, h.last_heard,
-   h.probe_answered, h.has_rx_ack_window, h.last_rx_ack_window⟩
+   h.probe_answered, h.has_rx_ack_window, h.last_rx_ack_window,
+   h.settings, h.recv_buffer, h.early⟩
 
 private theorem TwCoreEq.with_tw_fin {Bf Rn : Type} {c1 u : conn.Conn Bf Rn}
     (h : TwCoreEq c1 u) (hst : u.state = conn.State.TimeWait) (tm : conn.Timers) (twf : Bool) :
     TwCoreEq c1 { u with
-      state := conn.State.TimeWait, changed := true, ack_owed := true, timers := tm,
-      keep_alive_at := seq.FAR, user_timeout_at := seq.FAR,
-      reopen := { u.reopen with tw_at_far := twf } } :=
+      incarnation.state := conn.State.TimeWait, changed := true, incarnation.ack_owed := true,
+      incarnation.timers := tm, incarnation.keep_alive_at := seq.FAR,
+      incarnation.user_timeout_at := seq.FAR, incarnation.tw_at_far := twf } :=
   ⟨h.cold_mask, hst.symm.trans h.state, h.now, h.generation, h.bound, h.ends, h.reports, h.reset, h.agreed, h.recv,
    h.last_ack_sent, h.send_iss, h.send_una, h.send_next, h.send_max, h.send_fin, h.send_buf,
    h.send_wl1, h.send_wl2, h.send_window, h.sacked, h.nagle, h.cc, h.retrans, h.user_timeout_ms,
@@ -1721,7 +1670,8 @@ private theorem TwCoreEq.with_tw_fin {Bf Rn : Type} {c1 u : conn.Conn Bf Rn}
    h.congestion, h.karn, h.send_cold, h.tx_base_sum, h.tx_max_len, h.reopen_from_tw,
    h.recv_cold_urg, h.recv_cold_cons, h.ecn_en, h.ecn_red, h.ecn_cwr, h.ecn_th,
    h.keep_alive_owed, h.probes_unanswered, h.keep_alive_from, h.outstanding_since, h.last_heard,
-   h.probe_answered, h.has_rx_ack_window, h.last_rx_ack_window⟩
+   h.probe_answered, h.has_rx_ack_window, h.last_rx_ack_window,
+   h.settings, h.recv_buffer, h.early⟩
 
 private def twRcvNxt {Bf Rn : Type} (row : conn.Conn Bf Rn) : UInt32 :=
   UInt32.ofNat row.recv.next.val
@@ -1775,6 +1725,15 @@ private def twVerd {Bf Rn : Type} (row c1 : conn.Conn Bf Rn) (seg : arrive.Seg)
     (segSpec : TcpProtoSpec.Segment) : PawsVerdict :=
   if twMiss c1 seg then .dropMissingTs else twVerdW row c1 seg segSpec
 
+private def twChallengeSuppressed {Bf Rn : Type} (row c1 : conn.Conn Bf Rn)
+    (seg : arrive.Seg) (segment : TcpProtoSpec.Segment) (action : RxAction) : Bool :=
+  (action == .dropSilent) && !TcpLayerTopCloseArriveSyncSpec.challengeAckAvailable c1 &&
+    (if segment.header.flags.rst then
+      segment.header.seq != twRcvNxt row &&
+        decide (rstInCurrentWindow 0 (twRcvWnd row)
+          ((segment.header.seq - twRcvNxt row).toNat : Int))
+    else segment.header.flags.syn && !twMiss c1 seg && !twPawsBool c1 seg)
+
 private def twMkRx {Bf Rn : Type} (row c1 : conn.Conn Bf Rn) (now1 : U64) (inc : Inc Msg)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -1784,42 +1743,55 @@ private def twMkRx {Bf Rn : Type} (row c1 : conn.Conn Bf Rn) (now1 : U64) (inc :
     d := { rcvNxt := twRcvNxt row, rcvWnd := twRcvWnd row, inWindow := twInWin row segSpec,
            tsVal := twTsVal inc segSpec, invalidate := twInv row seg segSpec now1,
            rstEcho := twRstEcho segSpec, verdict := twVerd row c1 seg segSpec, action := act,
-           queued := rs.queued, rttSampleTicks := none, ceHonored := twCeHon row dg segSpec act } }
+           queued := rs.queued, rttSampleTicks := none, ceHonored := twCeHon row dg segSpec act,
+           timestampOffer := row.settings.offer_timestamps,
+           throttled := twChallengeSuppressed row c1 seg segSpec act } }
+
+private theorem twMkRx_policy_read {Bf Rn : Type} (row c1 : conn.Conn Bf Rn)
+    (now : U64) (inc : Inc Msg)
+    (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (seg : arrive.Seg) (spec : TcpProtoSpec.Segment) (recv : ReceiveState) (action : RxAction) :
+    let x := twMkRx row c1 now inc dg net bytes seg spec recv action
+    x.d.timestampOffer = row.settings.offer_timestamps ∧ x.d.hostThrottled = false ∧
+      (x.d.throttled = true → TcpLayerTopCloseArriveSyncSpec.challengeAckAvailable c1 = false) := by
+  refine ⟨rfl, rfl, ?_⟩
+  simp only [twMkRx, twChallengeSuppressed, Bool.and_eq_true, Bool.not_eq_true']
+  exact fun selected => selected.1.2
 
 /-- The row `arrive_open_general_with` returns after `arrive_text` gave `c6`: an
-unacceptable segment with length (the zero-window allowance) owes an ACK, and the row owes
+unacceptable segment in the zero-window allowance owes an ACK, and the row owes
 whenever anything is owed. -/
-private def twOweTail {Bf Rn : Type} (inw : Bool) (len : Nat) (c6 : conn.Conn Bf Rn) :
+private def twOweTail {Bf Rn : Type} (inw : Bool) (c6 : conn.Conn Bf Rn) :
     conn.Conn Bf Rn :=
-  let c7 := if !inw && decide (0 < len) && (match c6.state with | .Closed => false | _ => true)
-            then { c6 with ack_owed := true } else c6
+  let c7 := if !inw && (match c6.incarnation.state with | .Closed => false | _ => true)
+            then { c6 with incarnation.ack_owed := true } else c6
   let unsentPos : Bool :=
-    decide (0 < c7.send.buffer.len.val - (c7.send.next.val - c7.send.una.val))
+    decide (0 < c7.send_buffer.len.val - (c7.incarnation.send.next.val - c7.incarnation.send.una.val))
   let shouldOwe : Bool :=
-    c7.ack_owed || unsentPos ||
-    (match c7.send.fin with | .None => false | _ => true) ||
-    (match c7.resend with | .No => false | _ => true) ||
-    (match c7.keep_alive_owed with | .Owed => true | .No => false) ||
-    decide (c7.send.next = c7.send.iss)
-  if (match c7.state with | .Closed => false | _ => true) && shouldOwe
+    c7.incarnation.ack_owed || unsentPos ||
+    (match c7.incarnation.send.fin with | .None => false | _ => true) ||
+    (match c7.incarnation.resend with | .No => false | _ => true) ||
+    (match c7.incarnation.keep_alive_owed with | .Owed => true | .No => false) ||
+    decide (c7.incarnation.send.next = c7.incarnation.send.iss)
+  if (match c7.incarnation.state with | .Closed => false | _ => true) && shouldOwe
   then { c7 with owes := true } else c7
 
 /-- On a TIME-WAIT row whose FIN is sent, the tail always owes. -/
-private theorem twOweTail_tw {Bf Rn : Type} (inw : Bool) (len : Nat) {c6 : conn.Conn Bf Rn}
-    (hst : c6.state = conn.State.TimeWait) {at' : U64} (hfin : c6.send.fin = conn.Fin.Sent at') :
-    ∃ ao7 : Bool, twOweTail inw len c6 = { c6 with owes := true, ack_owed := ao7 } ∧
-      (c6.ack_owed = true → ao7 = true) ∧ ((!inw && decide (0 < len)) = true → ao7 = true) := by
+private theorem twOweTail_tw {Bf Rn : Type} (inw : Bool) {c6 : conn.Conn Bf Rn}
+    (hst : c6.incarnation.state = conn.State.TimeWait) {at' : U64} (hfin : c6.incarnation.send.fin = conn.Fin.Sent at') :
+    ∃ ao7 : Bool, twOweTail inw c6 = { c6 with owes := true, incarnation.ack_owed := ao7 } ∧
+      (c6.incarnation.ack_owed = true → ao7 = true) ∧ (inw = false → ao7 = true) := by
   unfold twOweTail
-  cases hb : (!inw && decide (0 < len))
-  · refine ⟨c6.ack_owed, ?_, id, fun h => by cases h⟩
-    simp only [hst, hfin, hb, Bool.false_and, Bool.false_eq_true, ↓reduceIte, Bool.or_true,
-      Bool.true_or, Bool.and_true, Bool.true_and]
+  cases inw
   · refine ⟨true, ?_, fun _ => rfl, fun _ => rfl⟩
-    simp only [hst, hfin, hb, Bool.true_and, Bool.and_true, ↓reduceIte, Bool.or_true,
-      Bool.true_or]
+    simp [hst, hfin, conn.Conn.state, conn.Conn.send]
+  · refine ⟨c6.incarnation.ack_owed, ?_, id, fun h => by cases h⟩
+    simp [hst, hfin, conn.Conn.state, conn.Conn.send]
+    rw [← hst]
 
 private def TwBranchResult {Bf Rn : Type} (config : memory.Config) (key : Std.Array U8 32#usize)
-    (row c' : conn.Conn Bf Rn) (now1 : U64) (inc : Inc Msg)
+    (row c1 c' : conn.Conn Bf Rn) (now1 : U64) (inc : Inc Msg)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (segSpec : TcpProtoSpec.Segment) : Prop :=
@@ -1834,6 +1806,8 @@ private def TwBranchResult {Bf Rn : Type} (config : memory.Config) (key : Std.Ar
       (tcpLocalConfigOf config.receive_bytes key).rcvShiftWanted
       (inc.proto ++ [.received x]) inc.agreed ∧
     (∃ rs, receiveState inc.agreed inc.proto = some rs ∧ x.d.queued = rs.queued ∧ rs.finDone = true) ∧
+    (x.d.timestampOffer = row.settings.offer_timestamps ∧ x.d.hostThrottled = false ∧
+      (x.d.throttled = true → TcpLayerTopCloseArriveSyncSpec.challengeAckAvailable c1 = false)) ∧
     (((x.d.action = .dropSilent ∨ x.d.action = .replyAck ∨ x.d.action = .process) ∧
       TwStayRel row c' now1 inc x) ∨
      (x.d.action = .reset ∧ TwResetRel row c' now1))
@@ -1852,7 +1826,7 @@ private structure TwBranchEnv {M Bf Rn Rw Ow : Type}
   hnxt_edge : row.recv.next.val ≤ row.recv.edge.val
   hmaxw_le : row.send.max_window.val ≤ 1073725440
   hsh_snd : row.agreed.send_shift.val ≤ 14
-  hch_le0 : row.challenge.count.val ≤ row.challenge.limit.val
+  hch_le0 : row.challenge.count.val ≤ row.settings.challenge_limit.val
   huna_max : row.send.una = row.send.max
   hiss_lo : seq.CYCLE.val ≤ row.send.iss.val
   hiss_una : row.send.iss.val ≤ row.send.una.val
@@ -1961,11 +1935,11 @@ private structure TwBranchEnv {M Bf Rn Rw Ow : Type}
     TwStayPre row c2 now1 inc (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act) →
     (act = .process → (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act).d.ceHonored = true →
       c2.ecn.ece_owed = true) →
-    TwBranchResult config key row c' now1 inc dg net bytes segSpec
+    TwBranchResult config key row c1 c' now1 inc dg net bytes segSpec
   hmk_stay : ∀ (act : RxAction) (_ : TwCoreEq c1 c2)
     (_ : c2.send.max_window.val = (sndState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)])).maxWnd)
     (_ : c2.send.max_window.val ≤ 1073725440)
-    (_ : c2.challenge.count.val ≤ c2.challenge.limit.val)
+    (_ : c2.challenge.count.val ≤ c2.settings.challenge_limit.val)
     (_ : c2.ecn.ece_owed = c1.ecn.ece_owed)
     (_ : (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act).d.ceHonored = false →
       eceOn (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)]) = true → c2.ecn.ece_owed = true)
@@ -1984,7 +1958,7 @@ private structure TwBranchEnv {M Bf Rn Rw Ow : Type}
     (_ : c2.timers.ack = c1.timers.ack ∨ (c2.timers.ack = seq.FAR ∧ c2.ack_owed = true ∧ c2.owes = true))
     (_ : c2.timers.persist = c1.timers.persist ∨ c2.timers.persist = seq.FAR)
     (_ : c2.timers.time_wait.val = min (twAnchor inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)]) + 2 * mslMs) seq.FAR.val ∧
-      c2.reopen.tw_at_far = decide (twAnchor inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)]) + 2 * mslMs = seq.FAR.val))
+      c2.incarnation.tw_at_far = decide (twAnchor inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)]) + 2 * mslMs = seq.FAR.val))
     (_ : c2.timers.idle = seq.FAR ∧ c2.keep_alive_at = seq.FAR ∧ c2.user_timeout_at = seq.FAR)
     (_ : c2.timers.wake.val =
       min c2.timers.retransmit.val (min c2.timers.ack.val
@@ -2010,7 +1984,7 @@ private structure TwBranchEnv {M Bf Rn Rw Ow : Type}
   htw_unchanged : ∀ act, (segSpec.isSyn = false ∨ act ≠ .process) →
     restartsTimeWait inc.agreed inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act) = false →
     c1.timers.time_wait.val = min (twAnchor inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)]) + 2 * mslMs) seq.FAR.val ∧
-    c1.reopen.tw_at_far = decide (twAnchor inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)]) + 2 * mslMs = seq.FAR.val)
+    c1.incarnation.tw_at_far = decide (twAnchor inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)]) + 2 * mslMs = seq.FAR.val)
   htw_restarted : ∀ act (tm : conn.Timers), (segSpec.isSyn = false ∨ act ≠ .process) →
     restartsTimeWait inc.agreed inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act) = true →
     tm.retransmit = seq.FAR → tm.ack = seq.FAR → tm.persist = seq.FAR → tm.idle = seq.FAR →
@@ -2034,7 +2008,7 @@ private structure TwTsSummary {Bf Rn : Type} (row c1 cX cTs : conn.Conn Bf Rn) (
   ow : cTs.owes = cX.owes
   ao : cTs.ack_owed = cX.ack_owed
   tim : cTs.timers = cX.timers
-  twf : cTs.reopen.tw_at_far = cX.reopen.tw_at_far
+  twf : cTs.incarnation.tw_at_far = cX.incarnation.tw_at_far
   kaa : cTs.keep_alive_at = cX.keep_alive_at
   uta : cTs.user_timeout_at = cX.user_timeout_at
   ts : cTs.agreed.stamps = conn.Stamps.On →
@@ -2046,66 +2020,64 @@ private structure TwTsSummary {Bf Rn : Type} (row c1 cX cTs : conn.Conn Bf Rn) (
 
 private theorem tw_mk_stay_gen {Bf Rn : Type}
     {row c1 c2 : conn.Conn Bf Rn} {now1 : U64} {inc : Inc Msg}
-    {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    {seg : arrive.Seg} {segSpec : TcpProtoSpec.Segment} {rs : ReceiveState}
+    {x : Rx}
     (hc1_pres : TwPreserved row c1 now1)
     (hc1_step : TwLiveStep row c1 now1)
     (hc1_reset : c1.reset = conn.Reset.None)
     (hc1_def : (c1.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hc1_times : c1.outstanding_since.val ≤ now1.val)
-    (act : RxAction) (hcore : TwCoreW c1 c2)
+    (hcore : TwCoreW c1 c2)
     (hdef2 : (c2.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c1.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hsound2 : ColdMaskSound c2)
     (hkao2 : c2.keep_alive_owed = conn.KeepAlive.No ∨ c2.keep_alive_owed = row.keep_alive_owed)
     (htimes2 : c2.keep_alive_from.val ≤ now1.val ∧ c2.last_heard.val ≤ now1.val)
-    (hmw_eq : c2.send.max_window.val = (sndState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)])).maxWnd)
+    (hmw_eq : c2.send.max_window.val = (sndState inc.agreed (inc.proto ++ [.received x])).maxWnd)
     (hmw_le : c2.send.max_window.val ≤ 1073725440)
-    (hch_le : c2.challenge.count.val ≤ c2.challenge.limit.val)
-    (he_ec_imp : (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act).d.ceHonored = false →
-      eceOn (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)]) = true → c2.ecn.ece_owed = true)
+    (hch_le : c2.challenge.count.val ≤ c2.settings.challenge_limit.val)
+    (he_ec_imp : x.d.ceHonored = false →
+      eceOn (inc.proto ++ [.received x]) = true → c2.ecn.ece_owed = true)
     (hts_s : c2.agreed.stamps = conn.Stamps.On →
-      ∀ tc, tsState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)]) = some tc →
+      ∀ tc, tsState inc.agreed (inc.proto ++ [.received x]) = some tc →
         tc.st.tsRecent = UInt32.ofNat c2.ts_recent.val ∧
         tc.st.lastAckSent = UInt32.ofNat c2.last_ack_sent.val ∧
         tc.lastRecordMs = c2.recv_cold.ts_recent_at.val ∧
         (tc.st.tsRecentValid = false → TcpProtoSpec.tsIdleLimitMs < c2.now.val - c2.recv_cold.ts_recent_at.val))
     (how_m : c1.owes = true → c2.owes = true)
-    (how_r : owedReplies inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)]) ≠ [] →
+    (how_r : owedReplies inc.agreed (inc.proto ++ [.received x]) ≠ [] →
       (owedReplies inc.agreed inc.proto ≠ [] → RowReadyOrDeferred row) →
       RowReadyOrDeferred c2)
     (hack_m : c1.ack_owed = true → c2.ack_owed = true)
     (hretx_e : c2.timers.retransmit = c1.timers.retransmit ∨ c2.timers.retransmit = seq.FAR)
     (hack_e : c2.timers.ack = c1.timers.ack ∨ (c2.timers.ack = seq.FAR ∧ c2.ack_owed = true ∧ c2.owes = true))
     (hper_e : c2.timers.persist = c1.timers.persist ∨ c2.timers.persist = seq.FAR)
-    (htw_e : c2.timers.time_wait.val = min (twAnchor inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)]) + 2 * mslMs) seq.FAR.val ∧
-      c2.reopen.tw_at_far = decide (twAnchor inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)]) + 2 * mslMs = seq.FAR.val))
+    (htw_e : c2.timers.time_wait.val = min (twAnchor inc.agreed (inc.proto ++ [.received x]) + 2 * mslMs) seq.FAR.val ∧
+      c2.incarnation.tw_at_far = decide (twAnchor inc.agreed (inc.proto ++ [.received x]) + 2 * mslMs = seq.FAR.val))
     (hid_f : c2.timers.idle = seq.FAR ∧ c2.keep_alive_at = seq.FAR ∧ c2.user_timeout_at = seq.FAR)
     (hwk : c2.timers.wake.val =
       min c2.timers.retransmit.val (min c2.timers.ack.val
         (min c2.timers.time_wait.val (min c2.timers.persist.val c2.timers.idle.val))))
-    (hrx2 : (act = .process ∧ segSpec.header.flags.ack = true ∧ c2.has_rx_ack_window = true ∧
-        UInt16.ofNat c2.last_rx_ack_window.val = segSpec.header.window) ∨
-      (act ≠ .process ∧ c2.has_rx_ack_window = c1.has_rx_ack_window ∧
+    (hrx2 : (x.d.action = .process ∧ x.seg.header.flags.ack = true ∧ c2.has_rx_ack_window = true ∧
+        UInt16.ofNat c2.last_rx_ack_window.val = x.seg.header.window) ∨
+      (x.d.action ≠ .process ∧ c2.has_rx_ack_window = c1.has_rx_ack_window ∧
         c2.last_rx_ack_window = c1.last_rx_ack_window))
-    (halive2 : (act = .process ∧ c1.idle = conn.Idle.On ∧ c2.probes_unanswered = 0#u8 ∧
+    (halive2 : (x.d.action = .process ∧ c1.idle = conn.Idle.On ∧ c2.probes_unanswered = 0#u8 ∧
         c2.last_heard = now1 ∧ c2.keep_alive_from = now1 ∧ c2.keep_alive_owed = conn.KeepAlive.No) ∨
-      ((act = .process → c1.idle = conn.Idle.Off) ∧
+      ((x.d.action = .process → c1.idle = conn.Idle.Off) ∧
         c2.probes_unanswered = c1.probes_unanswered ∧ c2.last_heard = c1.last_heard ∧
         c2.keep_alive_from = c1.keep_alive_from ∧ c2.keep_alive_owed = c1.keep_alive_owed))
-    (hao_r : act = .replyAck → c2.ack_owed = true)
-    (hao_t : act = .process → twVerd row c1 seg segSpec = .outsideWindow → 0 < segSpec.segLen →
+    (hao_r : x.d.action = .replyAck → c2.ack_owed = true)
+    (hao_t : x.d.action = .process → x.d.verdict = .outsideWindow → 0 < x.seg.segLen →
       c2.ack_owed = true)
-    (hecn2 : (twCeHon row dg segSpec act = true ∧ c2.ecn.ece_owed = true) ∨
-      (twCeHon row dg segSpec act = false ∧ act = .process ∧ segSpec.header.flags.cwr = true ∧
+    (hecn2 : (x.d.ceHonored = true ∧ c2.ecn.ece_owed = true) ∨
+      (x.d.ceHonored = false ∧ x.d.action = .process ∧ x.seg.header.flags.cwr = true ∧
         row.agreed.ecn = conn.Ecn.On ∧ c2.ecn.ece_owed = false) ∨
-      (twCeHon row dg segSpec act = false ∧
-        ¬ (act = .process ∧ segSpec.header.flags.cwr = true ∧ row.agreed.ecn = conn.Ecn.On) ∧
+      (x.d.ceHonored = false ∧
+        ¬ (x.d.action = .process ∧ x.seg.header.flags.cwr = true ∧ row.agreed.ecn = conn.Ecn.On) ∧
         c2.ecn.ece_owed = c1.ecn.ece_owed) ∨
-      (twCeHon row dg segSpec act = false ∧
-        (act = .dropSilent ∧ segSpec.header.flags.ack = false ∨
-          act = .process ∧ twInWin row segSpec = false) ∧ c2.ecn.ece_owed = true)) :
-    TwStayPre row c2 now1 inc (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act) :=
+      (x.d.ceHonored = false ∧
+        (x.d.action = .dropSilent ∧ x.seg.header.flags.ack = false ∨
+          x.d.action = .process ∧ x.d.inWindow = false) ∧ c2.ecn.ece_owed = true)) :
+    TwStayPre row c2 now1 inc x :=
   { state := hcore.state.trans hc1_pres.state,
     now := hcore.now.trans hc1_pres.now,
     generation := hcore.generation.trans hc1_pres.generation,
@@ -2115,13 +2087,16 @@ private theorem tw_mk_stay_gen {Bf Rn : Type}
     reset := hcore.reset.trans hc1_reset,
     agreed := hcore.agreed.trans hc1_pres.agreed,
     recv := hcore.recv.trans hc1_pres.recv,
+    recv_buffer := hcore.recv_buffer.trans hc1_pres.recv_buffer,
+    early := hcore.early.trans hc1_pres.early,
+    settings := hcore.settings.trans hc1_pres.settings,
     last_ack_sent := hcore.last_ack_sent.trans hc1_pres.last_ack_sent,
     send_iss := hcore.send_iss.trans (congrArg (fun s => s.iss) hc1_pres.send),
     send_una := hcore.send_una.trans (congrArg (fun s => s.una) hc1_pres.send),
     send_next := hcore.send_next.trans (congrArg (fun s => s.next) hc1_pres.send),
     send_max := hcore.send_max.trans (congrArg (fun s => s.max) hc1_pres.send),
     send_fin := hcore.send_fin.trans (congrArg (fun s => s.fin) hc1_pres.send),
-    send_buf := hcore.send_buf.trans (congrArg (fun s => s.buffer) hc1_pres.send),
+    send_buf := hcore.send_buf.trans hc1_pres.send_buffer,
     send_wl1 := hcore.send_wl1.trans (congrArg (fun s => s.wl1) hc1_pres.send),
     send_wl2 := hcore.send_wl2.trans (congrArg (fun s => s.wl2) hc1_pres.send),
     send_window := hcore.send_window.trans (congrArg (fun s => s.window) hc1_pres.send),
@@ -2182,6 +2157,102 @@ private theorem tw_mk_stay_gen {Bf Rn : Type}
     ecn_ece := hecn2.imp id (Or.imp id (Or.imp (fun ⟨h0, h1, h2⟩ =>
       ⟨h0, h1, h2.trans hc1_pres.ecn_ece⟩) id)) }
 
+/-- The ordinary slot observations suffice for a stale receive that leaves the
+ticked TIME-WAIT row untouched. -/
+theorem timeWait_silent_stay {Bf Rn : Type}
+    {row ticked : conn.Conn Bf Rn} {now : U64} {inc : Inc Msg} {x : Rx}
+    (step : TwLiveStep row ticked now) (silent : x.d.action = .dropSilent)
+    (quietCe : x.d.ceHonored = false) (xTime : x.t = now.val)
+    (reset : row.reset = .None) (cold : ColdMaskSound row)
+    (rowIdle : row.timers.idle = seq.FAR) (rowKa : row.keep_alive_at = seq.FAR)
+    (rowUt : row.user_timeout_at = seq.FAR)
+    (fromTime : row.keep_alive_from.val ≤ row.now.val)
+    (outTime : row.outstanding_since.val ≤ row.now.val)
+    (heardTime : row.last_heard.val ≤ row.now.val) (clock : row.now.val ≤ now.val)
+    (maxWindow : row.send.max_window.val = (sndState inc.agreed inc.proto).maxWnd)
+    (windowBound : row.send.max_window.val ≤ 1073725440)
+    (challengeBound : row.challenge.count.val ≤ row.settings.challenge_limit.val)
+    (oldWindow : (sndState inc.agreed inc.proto).iss.isSome = true)
+    (noFlight : (sndState inc.agreed inc.proto).una = (sndState inc.agreed inc.proto).nxt)
+    (phase : phase inc.agreed inc.proto = .synchronized)
+    (timeWait : timeWait inc.agreed inc.proto = true)
+    (wait : row.timers.time_wait.val = min (twAnchor inc.agreed inc.proto + 2 * mslMs) seq.FAR.val)
+    (waitAtFar : row.incarnation.tw_at_far = decide (twAnchor inc.agreed inc.proto + 2 * mslMs = seq.FAR.val))
+    (ece : eceOn inc.proto = true → row.ecn.ece_owed = true)
+    (invalidate : InvalidateOk inc.agreed inc.proto x)
+    (timestamp : row.agreed.stamps = .On →
+      ∃ c, tsState inc.agreed inc.proto = some c ∧ c.st.tsRecent = UInt32.ofNat row.ts_recent.val ∧
+        c.st.lastAckSent = UInt32.ofNat row.last_ack_sent.val ∧ c.lastRecordMs = row.recv_cold.ts_recent_at.val ∧
+        (c.st.tsRecentValid = false → tsIdleLimitMs < row.now.val - row.recv_cold.ts_recent_at.val)) :
+    TwStayRel row ticked now inc x := by
+  have notProcess : x.d.action ≠ .process := by rw [silent]; decide
+  obtain ⟨from', out', heard'⟩ := step.times_le fromTime outTime heardTime clock
+  have idle' : ticked.timers.idle = seq.FAR ∧ ticked.keep_alive_at = seq.FAR ∧
+      ticked.user_timeout_at = seq.FAR ∧
+      (ticked.keep_alive_owed = .No ∨ ticked.keep_alive_owed = row.keep_alive_owed) := by
+    rcases step.idle_eq_or_far with ⟨a, b, c, d⟩ | ⟨a, b, c, d⟩
+    · exact ⟨a.trans rowIdle, b.trans rowKa, c.trans rowUt, Or.inr d⟩
+    · exact ⟨a, b, c, Or.inl d⟩
+  have window' := (sndState_snoc_tw (x := x) oldWindow noFlight (Or.inr notProcess)).2.2.2.2
+  have windowEq : (sndState inc.agreed (inc.proto ++ [.received x])).maxWnd =
+      (sndState inc.agreed inc.proto).maxWnd := by
+    have noProcess : (x.d.action == .process) = false := by rw [silent]; rfl
+    simpa only [noProcess, Bool.false_and, Bool.false_eq_true, ↓reduceIte] using window'
+  have after := (state_snoc_tw (x := x) timeWait phase oldWindow noFlight (Or.inr notProcess)).1
+  have anchor := twAnchor_snoc_received_stay inc.agreed inc.proto x timeWait after
+  have anchored : twAnchor inc.agreed (inc.proto ++ [.received x]) = twAnchor inc.agreed inc.proto := by
+    rw [anchor]
+    simp [restartsTimeWait, silent]
+  have waiting : ticked.timers.time_wait.val =
+        min (twAnchor inc.agreed (inc.proto ++ [.received x]) + 2 * mslMs) seq.FAR.val ∧
+      ticked.incarnation.tw_at_far =
+        decide (twAnchor inc.agreed (inc.proto ++ [.received x]) + 2 * mslMs = seq.FAR.val) := by
+    rw [anchored, step.pres.time_wait]
+    have flag : ticked.incarnation.tw_at_far = row.incarnation.tw_at_far := step.pres.tw_at_far
+    rw [flag]
+    exact ⟨wait, waitAtFar⟩
+  have ready : owedReplies inc.agreed (inc.proto ++ [.received x]) ≠ [] →
+      (owedReplies inc.agreed inc.proto ≠ [] → RowReadyOrDeferred row) → RowReadyOrDeferred ticked := by
+    rw [owedReplies_snoc_tw (x := x) phase, silent]
+    intro owes before
+    exact (before owes).imp step.owes_mono (by rw [step.cold_def_eq]; exact id)
+  have ts : ticked.agreed.stamps = .On →
+      ∀ c, tsState inc.agreed (inc.proto ++ [.received x]) = some c →
+        c.st.tsRecent = UInt32.ofNat ticked.ts_recent.val ∧
+        c.st.lastAckSent = UInt32.ofNat ticked.last_ack_sent.val ∧
+        c.lastRecordMs = ticked.recv_cold.ts_recent_at.val ∧
+        (c.st.tsRecentValid = false → tsIdleLimitMs < ticked.now.val - ticked.recv_cold.ts_recent_at.val) := by
+    rw [step.pres.agreed, step.pres.ts_recent, step.pres.last_ack_sent, step.pres.recv_cold, step.pres.now]
+    intro enabled after seen
+    obtain ⟨prior, read, recent, lastAck, recorded, age⟩ := timestamp enabled
+    have old : prior.st.tsRecentValid = false → tsIdleLimitMs < x.t - prior.lastRecordMs := by
+      intro invalid
+      rw [xTime, recorded]
+      exact (age invalid).trans_le (Nat.sub_le_sub_right clock _)
+    obtain ⟨updated, readUpdated, recent', lastAck', recorded', age'⟩ :=
+      timeWait_silent_timestamp silent read invalidate old
+    rw [seen] at readUpdated
+    obtain rfl := Option.some.inj readUpdated
+    refine ⟨recent'.trans recent, lastAck'.trans lastAck, recorded'.trans recorded, fun invalid => ?_⟩
+    simpa only [xTime, recorded', recorded] using age' invalid
+  have eceKept : eceOn (inc.proto ++ [.received x]) = eceOn inc.proto := by
+    rw [eceOn_snoc_received, quietCe]
+    simp [silent]
+  have se : ticked.settings = row.settings := step.pres.settings
+  have pre := tw_mk_stay_gen (x := x) step.pres step (step.pres.reset.trans reset) step.cold_def_eq
+    out' (TwCoreEq.refl ticked).toW rfl (step.cold_sound cold) idle'.2.2.2 ⟨from', heard'⟩
+    (by rw [step.pres.send, windowEq]; exact maxWindow)
+    (by rwa [step.pres.send]) (by rwa [step.pres.challenge, se])
+    (fun _ seen => by rw [step.pres.ecn_ece]; exact ece (eceKept ▸ seen))
+    ts id ready id (Or.inl rfl) (Or.inl rfl) (Or.inl rfl) waiting
+    ⟨idle'.1, idle'.2.1, idle'.2.2.1⟩ step.wake_eq
+    (Or.inr ⟨notProcess, rfl, rfl⟩)
+    (Or.inr ⟨fun process => (notProcess process).elim, rfl, rfl, rfl, rfl⟩)
+    (fun reply => by rw [silent] at reply; cases reply)
+    (fun process _ _ => (notProcess process).elim)
+    (Or.inr (Or.inr (Or.inl ⟨quietCe, fun p => notProcess p.1, rfl⟩)))
+  exact pre.to_rel (fun mark => by rw [quietCe] at mark; cases mark)
+
 private theorem tw_mk_stay {Bf Rn : Type}
     {row c1 c2 : conn.Conn Bf Rn} {now1 : U64} {inc : Inc Msg}
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -2200,7 +2271,7 @@ private theorem tw_mk_stay {Bf Rn : Type}
     (act : RxAction) (hcore : TwCoreEq c1 c2)
     (hmw_eq : c2.send.max_window.val = (sndState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)])).maxWnd)
     (hmw_le : c2.send.max_window.val ≤ 1073725440)
-    (hch_le : c2.challenge.count.val ≤ c2.challenge.limit.val)
+    (hch_le : c2.challenge.count.val ≤ c2.settings.challenge_limit.val)
     (he_ec_eq : c2.ecn.ece_owed = c1.ecn.ece_owed)
     (he_ec_imp : (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act).d.ceHonored = false →
       eceOn (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)]) = true → c2.ecn.ece_owed = true)
@@ -2219,20 +2290,20 @@ private theorem tw_mk_stay {Bf Rn : Type}
     (hack_e : c2.timers.ack = c1.timers.ack ∨ (c2.timers.ack = seq.FAR ∧ c2.ack_owed = true ∧ c2.owes = true))
     (hper_e : c2.timers.persist = c1.timers.persist ∨ c2.timers.persist = seq.FAR)
     (htw_e : c2.timers.time_wait.val = min (twAnchor inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)]) + 2 * mslMs) seq.FAR.val ∧
-      c2.reopen.tw_at_far = decide (twAnchor inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)]) + 2 * mslMs = seq.FAR.val))
+      c2.incarnation.tw_at_far = decide (twAnchor inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)]) + 2 * mslMs = seq.FAR.val))
     (hid_f : c2.timers.idle = seq.FAR ∧ c2.keep_alive_at = seq.FAR ∧ c2.user_timeout_at = seq.FAR)
     (hwk : c2.timers.wake.val =
       min c2.timers.retransmit.val (min c2.timers.ack.val
         (min c2.timers.time_wait.val (min c2.timers.persist.val c2.timers.idle.val))))
     (hnp : act ≠ .process) (hao_r : act = .replyAck → c2.ack_owed = true) :
     TwStayPre row c2 now1 inc (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act) :=
-  tw_mk_stay_gen hc1_pres hc1_step hc1_reset hc1_def hc1_times.2.1 act hcore.toW
+  tw_mk_stay_gen hc1_pres hc1_step hc1_reset hc1_def hc1_times.2.1 hcore.toW
     (by rw [hcore.cold_mask])
     (coldMaskSound_of_fields_eq hc1_sound hcore.cold_mask hcore.tos hcore.hop_limit
       hcore.ecn_en (congrArg conn.Agreed.ecn hcore.agreed)
       (fun h => by rw [hcore.ecn_th] at h; exact h)
       (fun h => he_ec_eq ▸ h) hcore.ecn_cwr (congrArg conn.SendCold.urgent_active hcore.send_cold)
-      (congrArg (fun r => r.early.len) hcore.recv) (congrArg conn.Cc.algorithm hcore.cc)
+      (congrArg assemble.Runs.len hcore.early) (congrArg conn.Settings.algorithm hcore.settings)
       (congrArg assemble.Runs.len hcore.sacked) hcore.reopen_from_tw
       (congrArg (fun r => r.r1_advised) hcore.retrans) hcore.recv_cold_urg
       (congrArg conn.Agreed.stamps hcore.agreed) (congrArg conn.SendCold.prev_loss_end hcore.send_cold)
@@ -2244,7 +2315,7 @@ private theorem tw_mk_stay {Bf Rn : Type}
     (Or.inr ⟨fun h => absurd h hnp, hcore.probes_unanswered, hcore.last_heard, hcore.keep_alive_from,
       hcore.keep_alive_owed⟩)
     hao_r (fun h => absurd h hnp)
-    (Or.inr (Or.inr (Or.inl ⟨by unfold twCeHon; cases act <;> simp_all, fun h => hnp h.1, he_ec_eq⟩)))
+    (Or.inr (Or.inr (Or.inl ⟨by cases act <;> simp_all [twMkRx, twCeHon], fun h => hnp h.1, he_ec_eq⟩)))
 
 private theorem tw_branch_rej {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -2258,19 +2329,19 @@ private theorem tw_branch_rej {M Bf Rn Rw Ow : Type}
     (hrej : twPawsBool c1 seg = true ∨ twInWin row segSpec = false)
     (hno_zw : twPawsBool c1 seg = false → ¬ (twRcvWnd row = 0 ∧ segSpec.header.flags.syn = false ∧
       segSpec.header.seq = twRcvNxt row ∧ segSpec.header.flags.urg = true))
-    (h1_paws : twPawsBool c1 seg = true → c2 = { c1 with owes := true, ack_owed := true })
+    (h1_paws : twPawsBool c1 seg = true → c2 = { c1 with owes := true, incarnation.ack_owed := true })
     (h1_oob : twPawsBool c1 seg = false →
       arrive.Conn.time_wait_again
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        { c1 with owes := true, ack_owed := true } seg.flags seg.seq seg.text = ok c2) :
-    TwBranchResult config key row c' now1 inc dg net bytes segSpec := by
+        { c1 with owes := true, incarnation.ack_owed := true } seg.flags seg.seq seg.text = ok c2) :
+    TwBranchResult config key row c1 c' now1 inc dg net bytes segSpec := by
   obtain ⟨hnr_core, hnr_mw, hnr_ch, hnr_tsr, hnr_tsra, hnr_ece, hnr_ow, hnr_ao,
     hnr_tim, hnr_twf, hnr_kaa, hnr_uta⟩ :
       TwCoreEq c1 c1 ∧ c1.send.max_window = c1.send.max_window ∧ c1.challenge = c1.challenge ∧
       c1.ts_recent = c1.ts_recent ∧ c1.recv_cold.ts_recent_at = c1.recv_cold.ts_recent_at ∧
       c1.ecn.ece_owed = c1.ecn.ece_owed ∧ c1.owes = c1.owes ∧ c1.ack_owed = c1.ack_owed ∧
-      c1.timers = c1.timers ∧ c1.reopen.tw_at_far = c1.reopen.tw_at_far ∧
+      c1.timers = c1.timers ∧ c1.incarnation.tw_at_far = c1.incarnation.tw_at_far ∧
       c1.keep_alive_at = c1.keep_alive_at ∧ c1.user_timeout_at = c1.user_timeout_at :=
     ⟨TwCoreEq.refl c1, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have hrst_s : segSpec.header.flags.rst = false := by rw [env.hfl_rst, hrst_f]
@@ -2278,7 +2349,7 @@ private theorem tw_branch_rej {M Bf Rn Rw Ow : Type}
   · -- CASE 1c: `pawsBool = false, inWin = false, rst = false` → `.replyAck` + `time_wait_again`
     have hinw_f : twInWin row segSpec = false := hrej.elim (fun h => by rw [hpaws] at h; cases h) id
     have htw_ag := h1_oob hpaws
-    set nr1 : conn.Conn Bf Rn := { c1 with owes := true, ack_owed := true }
+    set nr1 : conn.Conn Bf Rn := { c1 with owes := true, incarnation.ack_owed := true }
     have hnr1_core : TwCoreEq c1 nr1 := hnr_core.with_owes_ack true true
     have hnr_rx_lim : nr1.recv.next.val < seq.LIMIT.val := by rw [hnr1_core.recv]; exact env.hc1_rxl
     obtain ⟨c2_t, htw_t, hfires_t, hfires_f⟩ := time_wait_again_spec
@@ -2348,7 +2419,7 @@ private theorem tw_branch_rej {M Bf Rn Rw Ow : Type}
       exact env.hmk_stay .replyAck hcore
         (by rw [env.hmw_non_proc .replyAck (by decide)]; exact (congrArg (fun x => x.val) hnr_mw).trans (congrArg (fun s => s.max_window.val) env.hc1_pres.send))
         (by dsimp only [nr1]; rw [hnr_mw, env.hc1_pres.send]; exact env.hmaxw_le)
-        (by dsimp only [nr1]; rw [hnr_ch, env.hc1_pres.challenge]; exact env.hch_le0)
+        (by dsimp only [nr1]; rw [hnr_ch, env.hc1_pres.challenge, env.hc1_pres.settings]; exact env.hch_le0)
         (by simp only [nr1, hnr_ece])
         (fun hce hece => by dsimp only [nr1]; rw [hnr_ece, env.hc1_pres.ecn_ece]; exact env.hece_non_proc .replyAck (by decide) hce hece)
         (fun hst tc htc => by
@@ -2367,7 +2438,7 @@ private theorem tw_branch_rej {M Bf Rn Rw Ow : Type}
       exact env.hmk_stay .replyAck hnr1_core
         (by rw [env.hmw_non_proc .replyAck (by decide)]; exact (congrArg (fun x => x.val) hnr_mw).trans (congrArg (fun s => s.max_window.val) env.hc1_pres.send))
         (by dsimp only [nr1]; rw [hnr_mw, env.hc1_pres.send]; exact env.hmaxw_le)
-        (by dsimp only [nr1]; rw [hnr_ch, env.hc1_pres.challenge]; exact env.hch_le0)
+        (by dsimp only [nr1]; rw [hnr_ch, env.hc1_pres.challenge, env.hc1_pres.settings]; exact env.hch_le0)
         (by simp only [nr1, hnr_ece])
         (fun hce hece => by dsimp only [nr1]; rw [hnr_ece, env.hc1_pres.ecn_ece]; exact env.hece_non_proc .replyAck (by decide) hce hece)
         (fun hst tc htc => by
@@ -2386,7 +2457,7 @@ private theorem tw_branch_rej {M Bf Rn Rw Ow : Type}
         (by dsimp only [nr1]; rw [hnr_tim]; exact env.hc1_step.wake_eq)
         (by decide) (fun _ => rfl)
   · -- CASE 1b: `pawsBool = true, rst = false` → `.replyAck`
-    have hc2_eq : c2 = { c1 with owes := true, ack_owed := true } := h1_paws hpaws
+    have hc2_eq : c2 = { c1 with owes := true, incarnation.ack_owed := true } := h1_paws hpaws
     have hact_ok : ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
         (twMkRx row c1 now1 inc dg net bytes seg segSpec rs .replyAck) := by
       unfold ActionOk
@@ -2400,7 +2471,7 @@ private theorem tw_branch_rej {M Bf Rn Rw Ow : Type}
     exact env.hmk_stay .replyAck (hnr_core.with_owes_ack true true)
       (by rw [env.hmw_non_proc .replyAck (by decide)]; exact (congrArg (fun x => x.val) hnr_mw).trans (congrArg (fun s => s.max_window.val) env.hc1_pres.send))
       (by dsimp only; rw [hnr_mw, env.hc1_pres.send]; exact env.hmaxw_le)
-      (by dsimp only; rw [hnr_ch, env.hc1_pres.challenge]; exact env.hch_le0)
+      (by dsimp only; rw [hnr_ch, env.hc1_pres.challenge, env.hc1_pres.settings]; exact env.hch_le0)
       (by simp only [hnr_ece])
       (fun hce hece => by dsimp only; rw [hnr_ece, env.hc1_pres.ecn_ece]; exact env.hece_non_proc .replyAck (by decide) hce hece)
       (fun hst tc htc => by
@@ -2454,7 +2525,7 @@ private theorem tw_branch_rst {M Bf Rn Rw Ow : Type}
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         c1 seg.seq = ok c2) :
-    TwBranchResult config key row c' now1 inc dg net bytes segSpec := by
+    TwBranchResult config key row c1 c' now1 inc dg net bytes segSpec := by
   have hrst_s : segSpec.header.flags.rst = true := by rw [env.hfl_rst, hrst_f]
   have hpaws_f : twPawsBool c1 seg = false := by dsimp only [twPawsBool]; rw [hrst_f]; rfl
   obtain ⟨hnr_core, hnr_mw, hnr_ch, hnr_tsr, hnr_tsra, hnr_ece, hnr_ow, hnr_ao,
@@ -2462,7 +2533,7 @@ private theorem tw_branch_rst {M Bf Rn Rw Ow : Type}
       TwCoreEq c1 c1 ∧ c1.send.max_window = c1.send.max_window ∧ c1.challenge = c1.challenge ∧
       c1.ts_recent = c1.ts_recent ∧ c1.recv_cold.ts_recent_at = c1.recv_cold.ts_recent_at ∧
       c1.ecn.ece_owed = c1.ecn.ece_owed ∧ c1.owes = c1.owes ∧ c1.ack_owed = c1.ack_owed ∧
-      c1.timers = c1.timers ∧ c1.reopen.tw_at_far = c1.reopen.tw_at_far ∧
+      c1.timers = c1.timers ∧ c1.incarnation.tw_at_far = c1.incarnation.tw_at_far ∧
       c1.keep_alive_at = c1.keep_alive_at ∧ c1.user_timeout_at = c1.user_timeout_at :=
     ⟨TwCoreEq.refl c1, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have hnr_st : c1.state = conn.State.TimeWait := env.hc1_st
@@ -2470,11 +2541,14 @@ private theorem tw_branch_rst {M Bf Rn Rw Ow : Type}
   have hnr_rnext : c1.recv.next = row.recv.next := by rw [env.hc1_pres.recv]
   have hnr_W : c1.recv.edge.val - c1.recv.next.val = row.recv.edge.val - row.recv.next.val := by
     rw [env.hc1_pres.recv]
-  obtain ⟨pos, hpos, c2_r', har', hpos_eq, hpos_in, hpos_out⟩ :=
+  obtain ⟨pos, hpos, c2_r', har', hpos_eq, _, hpos_out⟩ :=
     TcpLayerTopCloseArriveSyncSpec.arrive_reset_sync_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      c1 seg.seq (by rw [hnr_st]; intro h; cases h) hnr_rxl (by rw [hnr_W]; exact env.hW_le)
+      c1 seg.seq (by
+        change c1.state ≠ .SynReceived
+        rw [hnr_st]
+        exact conn.State.noConfusion) hnr_rxl (by rw [hnr_W]; exact env.hW_le)
   rw [h2_rst] at har'; obtain rfl := Result.ok_injective har'
   have hpos_row : seq.lift_seq row.recv.next seg.seq = ok pos := by rw [← hnr_rnext]; exact hpos
   have hlim62 : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
@@ -2519,6 +2593,7 @@ private theorem tw_branch_rst {M Bf Rn Rw Ow : Type}
       env.hmk_recvOk .reset (Or.inr (fun h => by cases h)) (fun h => by cases h) hact_ok,
       agreedOk_snoc_tw_settled (Or.inr (fun h => by cases h)) env.h2g.crossing_settled env.hAg0,
       ⟨rs, env.hrs, rfl, env.hrs_fd⟩,
+      twMkRx_policy_read row c1 now1 inc dg net bytes seg segSpec rs .reset,
       Or.inr ⟨rfl, ?_⟩⟩
     rw [hc'_eq, hc2r_eq]
     exact
@@ -2530,14 +2605,15 @@ private theorem tw_branch_rst {M Bf Rn Rw Ow : Type}
         timers := rfl,
         cold_def0 := hdef0,
         cold_sound := by rw [← hc2r_eq]; exact hsound_r,
-        send_buf := by dsimp only; rw [hnr_core.send_buf, env.hc1_pres.send],
-        recv_buf := by dsimp only; rw [hnr_core.recv, env.hc1_pres.recv],
-        recv_early := by dsimp only; rw [hnr_core.recv, env.hc1_pres.recv],
+        send_buf := by dsimp only; rw [hnr_core.send_buf, env.hc1_pres.send_buffer],
+        recv_buf := by dsimp only; rw [hnr_core.recv_buffer, env.hc1_pres.recv_buffer],
+        recv_early := by dsimp only; rw [hnr_core.early, env.hc1_pres.early],
         sacked := by dsimp only; rw [hnr_core.sacked, env.hc1_pres.sacked],
         recv_next := hnr_rnext,
         recv_edge := by rw [hnr_core.recv, env.hc1_pres.recv],
         ack_delay_ms := hnr_core.ack_delay_ms.trans env.hc1_pres.ack_delay_ms,
         challenge := hnr_ch.trans env.hc1_pres.challenge,
+        settings := hnr_core.settings.trans env.hc1_pres.settings,
         keep_alive_ms := hnr_core.keep_alive_ms.trans env.hc1_pres.keep_alive_ms,
         user_timeout_ms := hnr_core.user_timeout_ms.trans env.hc1_pres.user_timeout_ms,
         idle := hnr_core.idle.trans env.hc1_pres.idle,
@@ -2576,7 +2652,7 @@ private theorem tw_branch_rst {M Bf Rn Rw Ow : Type}
       exact env.hmk_stay .dropSilent hnr_core
         (by rw [env.hmw_non_proc .dropSilent (by decide)]; exact (congrArg (fun x => x.val) hnr_mw).trans (congrArg (fun s => s.max_window.val) env.hc1_pres.send))
         (by rw [hnr_mw, env.hc1_pres.send]; exact env.hmaxw_le)
-        (by rw [hnr_ch, env.hc1_pres.challenge]; exact env.hch_le0)
+        (by rw [hnr_ch, env.hc1_pres.challenge, env.hc1_pres.settings]; exact env.hch_le0)
         (by rw [hnr_ece])
         (fun hce hece => by rw [hnr_ece, env.hc1_pres.ecn_ece]; exact env.hece_non_proc .dropSilent (by decide) hce hece)
         (fun hst tc htc => by
@@ -2597,9 +2673,21 @@ private theorem tw_branch_rst {M Bf Rn Rw Ow : Type}
         (by rw [hnr_tim]; exact env.hc1_step.wake_eq)
         (by decide) (fun h => by cases h)
     -- CASE 2a-ii: in-window non-exact `<RST>` → challenge ACK
-    obtain ⟨sent, ch, hc2_eq, hch_lim_eq, -, hch_le'⟩ := hpos_in hseq_eq hin
-    set c2_r : conn.Conn Bf Rn := { c1 with ack_owed := if sent then true else c1.ack_owed, challenge := ch }
-    have hc2r_eq : c2_r = { c1 with ack_owed := if sent then true else c1.ack_owed, challenge := ch } := rfl
+    obtain ⟨challenged, run, sent, ch, frame, _, _, hch_le', available, _, _⟩ :=
+      TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_window_spec
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c1
+    have native := TcpLayerTopCloseArriveSyncSpec.arrive_reset_runs_challenge
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c1 seg.seq pos
+      hnr_rxl (by rw [hnr_W]; exact env.hW_le) hpos hin
+    rw [h2_rst, run, bind_ok, frame] at native
+    have hc2_eq := Result.ok_injective native
+    have hch_lim_eq : c2.settings.challenge_limit = c1.settings.challenge_limit := by
+      rw [hc2_eq]
+      split_ifs <;> rfl
+    set c2_r : conn.Conn Bf Rn := { c1 with incarnation.ack_owed := if sent then true else c1.ack_owed, incarnation.challenge := ch }
+    have hc2r_eq : c2_r = { c1 with incarnation.ack_owed := if sent then true else c1.ack_owed, incarnation.challenge := ch } := rfl
     have hseq_ne : segSpec.header.seq ≠ twRcvNxt row := fun h => hseq_eq (hpos_iff.mpr h)
     set actCh : RxAction := if sent then .replyAck else .dropSilent
     have hact_in : actCh = .dropSilent ∨ actCh = .replyAck ∨ actCh = .process := by
@@ -2621,14 +2709,16 @@ private theorem tw_branch_rst {M Bf Rn Rw Ow : Type}
       simp only [twMkRx, Rx.seg, dgArrival, tcpLocalConfigOf, env.hph_sync, hrst_s, ne_eq, hseq_ne,
         Bool.false_and, Bool.false_eq_true, reduceCtorEq, false_and, true_and,
         and_false, and_true, ↓reduceIte, not_false_eq_true, and_self]
-      dsimp only [actCh]
-      cases sent
-      · simp
-      · simp; exact hrst_win_t
+      cases sent <;>
+        simp [actCh, twChallengeSuppressed, hrst_s, hseq_ne, hrst_win_t, ← available]
+      all_goals exact hrst_win_t
     have hrtw_f : restartsTimeWait inc.agreed inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs actCh) = false := by
       unfold restartsTimeWait; dsimp only [twMkRx, Rx.seg, dgArrival]; rw [hrst_s]; simp
-    have hch_bound : ch.count.val ≤ ch.limit.val :=
-      hch_le' (by rw [hnr_ch, env.hc1_pres.challenge]; exact env.hch_le0)
+    have hch_bound : ch.count.val ≤ c1.settings.challenge_limit.val :=
+      hch_le' (by
+        change c1.challenge.count.val ≤ c1.settings.challenge_limit.val
+        rw [env.hc1_pres.challenge, env.hc1_pres.settings]
+        exact env.hch_le0)
     have hc2r_core : TwCoreEq c1 c2_r := by
       rw [hc2r_eq]
       exact hnr_core.with_challenge (if sent = true then true else c1.ack_owed) ch
@@ -2636,7 +2726,7 @@ private theorem tw_branch_rst {M Bf Rn Rw Ow : Type}
         c2.send.max_window = c1.send.max_window ∧ c2.challenge = ch ∧
         c2.ts_recent = c1.ts_recent ∧ c2.recv_cold.ts_recent_at = c1.recv_cold.ts_recent_at ∧
         c2.ecn.ece_owed = c1.ecn.ece_owed ∧ c2.timers = c1.timers ∧
-        c2.reopen.tw_at_far = c1.reopen.tw_at_far ∧
+        c2.incarnation.tw_at_far = c1.incarnation.tw_at_far ∧
         c2.keep_alive_at = c1.keep_alive_at ∧ c2.user_timeout_at = c1.user_timeout_at := by
       by_cases hao : c2_r.ack_owed = true
       · have hc2_is : c2 = { c2_r with owes := true } := by rw [hc2_eq]; simp only [hao, ↓reduceIte]
@@ -2682,7 +2772,8 @@ private theorem tw_branch_rst {M Bf Rn Rw Ow : Type}
         cases sent
         · exact hnr_ao.trans ha
         · rfl
-      rw [hc2_eq]; simp only [hc2r_ao, ↓reduceIte]
+      rw [hc2_eq]
+      simp only [hc2r_ao, ↓reduceIte, conn.Conn.ack_owed]
     have hc2_owed_r : owedReplies inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs actCh)]) ≠ [] →
         (owedReplies inc.agreed inc.proto ≠ [] → RowReadyOrDeferred row) →
         RowReadyOrDeferred c2 := by
@@ -2696,7 +2787,7 @@ private theorem tw_branch_rst {M Bf Rn Rw Ow : Type}
     exact env.hmk_stay actCh hc2_core
       (by rw [env.hmw_non_proc actCh hact_ne_proc, hc2_mw, env.hc1_pres.send])
       (by rw [hc2_mw, env.hc1_pres.send]; exact env.hmaxw_le)
-      (by rw [hc2_ch]; exact hch_bound)
+      (by rw [hc2_ch, hch_lim_eq]; exact hch_bound)
       hc2_ece
       (fun hce hece => by rw [hc2_ece, env.hc1_pres.ecn_ece]; exact env.hece_non_proc actCh hact_ne_proc hce hece)
       (fun hst tc htc => by
@@ -2715,7 +2806,8 @@ private theorem tw_branch_rst {M Bf Rn Rw Ow : Type}
           cases hs : sent
           · simp [actCh, hs] at hrep
           · have ha : c2_r.ack_owed = true := by rw [hc2r_eq]; simp [hs]
-            rw [hc2_eq]; simp only [ha, ↓reduceIte])
+            rw [hc2_eq]
+            simp only [ha, ↓reduceIte, conn.Conn.ack_owed])
 
 private theorem tw_branch_ack_ts {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -2859,7 +2951,7 @@ private theorem tw_branch_ack_ts {M Bf Rn Rw Ow : Type}
           subst hcTs_eq
           refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ tc htc => ?_⟩
           have h := (env.hpaws_rxEff .process).2 hst_row tc htc
           rw [hsp] at h
@@ -2874,7 +2966,7 @@ private theorem tw_branch_ack_ts {M Bf Rn Rw Ow : Type}
 
 /-- ECN-Echo after the ACK `Go` path of a TIME-WAIT arrival: a processed CWR clears it on an
 ECN row, then a CE mark the arrival carries sets it. RFC 3168 honors the CE mark only in the
-window (`twCeHon`); the Rust sets ECN-Echo for an out-of-window CE mark as well. -/
+window (`twCeHon`). -/
 private theorem tw_go_ecn {Bf Rn : Type} {row c1 c4 c5 : conn.Conn Bf Rn}
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)} {segSpec : TcpProtoSpec.Segment}
     {seg : arrive.Seg} {ce : Bool}
@@ -2884,7 +2976,7 @@ private theorem tw_go_ecn {Bf Rn : Type} {row c1 c4 c5 : conn.Conn Bf Rn}
     (hcwr : segSpec.header.flags.cwr = ((seg.flags &&& arrive.CWR) != 0#u8))
     (hag4 : c4.agreed = row.agreed) (hc4e : c4.ecn.ece_owed = c1.ecn.ece_owed)
     (hece : c5.ecn.ece_owed =
-      (if (ce && (match c4.agreed.ecn with | .On => true | .Off => false)) = true then true
+      (if (ce && twInWin row segSpec && (match c4.agreed.ecn with | .On => true | .Off => false)) = true then true
        else (if (match c4.agreed.ecn with | .On => true | .Off => false) &&
                 ((seg.flags &&& arrive.CWR) != 0#u8)
              then { c4.ecn with ece_owed := false } else c4.ecn).ece_owed)) :
@@ -2944,17 +3036,17 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
           (let es := if (match c4.agreed.ecn with | .On => true | .Off => false) &&
                         ((seg.flags &&& arrive.CWR) != 0#u8)
                      then { c4.ecn with ece_owed := false } else c4.ecn
-           if ce && (match c4.agreed.ecn with | .On => true | .Off => false) then
-             ∃ cm5 : U8, c5 = { c4 with cold_mask := cm5, ecn := { es with ece_owed := true } } ∧
+           if ce && twInWin row segSpec && (match c4.agreed.ecn with | .On => true | .Off => false) then
+             ∃ cm5 : U8, c5 = { c4 with incarnation.cold_mask := cm5, incarnation.ecn := { es with ece_owed := true } } ∧
                (cm5.val &&& conn.COLD_DEFERRED.val) = (c4.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
                ColdMaskSound c5
-           else c5 = { c4 with ecn := es }) ∧
+           else c5 = { c4 with incarnation.ecn := es }) ∧
           arrive.Conn.arrive_text
             mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
             c5 seg bytes = ok c6 ∧
-          c2 = twOweTail (twInWin row segSpec) segSpec.segLen c6))) :
-    TwBranchResult config key row c' now1 inc dg net bytes segSpec := by
+          c2 = twOweTail (twInWin row segSpec) c6))) :
+    TwBranchResult config key row c1 c' now1 inc dg net bytes segSpec := by
   have hrst_s : segSpec.header.flags.rst = false := by rw [env.hfl_rst, hrst_f]
   have hsyn_s : segSpec.header.flags.syn = false := by rw [env.hfl_syn, hsyn_f]
   have hnsyn_seg : segSpec.isSyn = false := env.hseg_isSyn_f hsyn_f
@@ -3009,10 +3101,10 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
         simp [hbeq]
     refine env.hfinish_stay .replyAck (Or.inr (Or.inl rfl)) (Or.inl hnsyn_seg) (fun h => by cases h) hact_ok ?_ (fun h => absurd h (by decide))
     subst hc2_eq; subst hc2a_eq
-    exact env.hmk_stay .replyAck ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact env.hmk_stay .replyAck ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       (by rw [env.hmw_non_proc .replyAck (by decide)]; dsimp only; rw [env.hc1_pres.send])
       (by dsimp only; rw [env.hc1_pres.send]; exact env.hmaxw_le)
-      (by dsimp only; rw [env.hc1_pres.challenge]; exact env.hch_le0)
+      (by dsimp only; rw [env.hc1_pres.challenge, env.hc1_pres.settings]; exact env.hch_le0)
       rfl
       (fun hce hece => by dsimp only; rw [env.hc1_pres.ecn_ece]; exact env.hece_non_proc .replyAck (by decide) hce hece)
       (fun hst tc htc => by
@@ -3055,16 +3147,16 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
           (let es := if (match c4.agreed.ecn with | .On => true | .Off => false) &&
                         ((seg.flags &&& arrive.CWR) != 0#u8)
                      then { c4.ecn with ece_owed := false } else c4.ecn
-           if ce && (match c4.agreed.ecn with | .On => true | .Off => false) then
-             ∃ cm5 : U8, c5 = { c4 with cold_mask := cm5, ecn := { es with ece_owed := true } } ∧
+           if ce && twInWin row segSpec && (match c4.agreed.ecn with | .On => true | .Off => false) then
+             ∃ cm5 : U8, c5 = { c4 with incarnation.cold_mask := cm5, incarnation.ecn := { es with ece_owed := true } } ∧
                (cm5.val &&& conn.COLD_DEFERRED.val) = (c4.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
                ColdMaskSound c5
-           else c5 = { c4 with ecn := es }) ∧
+           else c5 = { c4 with incarnation.ecn := es }) ∧
           arrive.Conn.arrive_text
             mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
             c5 seg bytes = ok c6 ∧
-          c2 = twOweTail (twInWin row segSpec) segSpec.segLen c6 := by
+          c2 = twOweTail (twInWin row segSpec) c6 := by
       rcases hstep_cases with ⟨h, _⟩ | ⟨_, h⟩
       · cases h
       · exact h
@@ -3085,18 +3177,22 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       c2a now1 (by rw [hc2a_eq]; exact env.hc1_st)
-      (by rw [hc2a_eq]; dsimp only; rw [env.hc1_pres.send]; exact env.huna_max)
+      (by
+        rw [hc2a_eq]
+        change c1.send.una = c1.send.max
+        rw [env.hc1_pres.send]
+        exact env.huna_max)
       (by rw [hc2a_eq]; exact env.hc1_idle.1) (by rw [hc2a_eq]; exact env.hc1_step.wake_eq)
     have hc2a_now : c2a.now = now1 := by rw [hc2a_eq]; exact env.hc1_pres.now
     rw [hc2a_now, hheard'] at hheard
     obtain rfl := Result.ok_injective hheard
     subst hc2a_eq
     have hc3W : TwCoreW c1 c3' := by
-      rcases hc3_form with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      rcases hc3_form with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     have hc3_f : c3'.agreed = c1.agreed ∧ c3'.recv = c1.recv ∧ c3'.ts_recent = c1.ts_recent ∧
         c3'.recv_cold = c1.recv_cold ∧ c3'.last_ack_sent = c1.last_ack_sent ∧ c3'.now = c1.now ∧
         c3'.send.max_window = maxw' ∧ c3'.challenge = c1.challenge ∧ c3'.ecn = c1.ecn ∧
-        c3'.ack_owed = c1.ack_owed ∧ c3'.timers = c1.timers ∧ c3'.reopen = c1.reopen ∧
+        c3'.ack_owed = c1.ack_owed ∧ c3'.timers = c1.timers ∧ c3'.incarnation.tw_at_far = c1.incarnation.tw_at_far ∧
         c3'.cold_mask = c1.cold_mask := by
       rcases hc3_form with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;>
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -3118,7 +3214,7 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
       · exact Or.inr ⟨hid, rfl, rfl, rfl, rfl⟩
       · exact Or.inl ⟨hid, rfl, rfl, rfl, rfl⟩
     obtain ⟨hc3_ag, hc3_recv, hc3_tsr, hc3_rc, hc3_las, hc3_now, hc3_mw, hc3_ch, hc3_ecn, hc3_ao,
-      hc3_tim, hc3_reo, hc3_cm⟩ := hc3_f
+      hc3_tim, hc3_tw_far, hc3_cm⟩ := hc3_f
     -- `note_timestamp` on the heard row
     have hT := tw_branch_ack_ts env hrst_f hsyn_f hack_f hc3_ag hc3_recv hc3_tsr hc3_rc hc3_las hc3_now hts_spec
     have hc4W : TwCoreW c1 c4 := hc3W.trans hT.core.toW
@@ -3138,7 +3234,7 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
     have hc5_all : TwCoreW c1 c5 ∧ c5.send.max_window = maxw' ∧ c5.challenge = c1.challenge ∧
         c5.ts_recent = c4.ts_recent ∧ c5.recv_cold = c4.recv_cold ∧ c5.last_ack_sent = c4.last_ack_sent ∧
         c5.agreed = c4.agreed ∧ c5.now = c4.now ∧
-        c5.ack_owed = c1.ack_owed ∧ c5.timers = c1.timers ∧ c5.reopen.tw_at_far = c1.reopen.tw_at_far ∧
+        c5.ack_owed = c1.ack_owed ∧ c5.timers = c1.timers ∧ c5.incarnation.tw_at_far = c1.incarnation.tw_at_far ∧
         c5.keep_alive_at = seq.FAR ∧ c5.user_timeout_at = seq.FAR ∧
         (c5.keep_alive_owed = conn.KeepAlive.No ∨ c5.keep_alive_owed = row.keep_alive_owed) ∧
         c5.keep_alive_from.val ≤ now1.val ∧ c5.last_heard.val ≤ now1.val ∧
@@ -3147,47 +3243,47 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
         ((twMkRx row c1 now1 inc dg net bytes seg segSpec rs .process).d.ceHonored = false →
           eceOn (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs .process)]) = true →
           c5.ecn.ece_owed = true) ∧
-        (ce && (match c4.agreed.ecn with | .On => true | .Off => false) = true → c5.ecn.ece_owed = true) ∧
+        (ce && twInWin row segSpec && (match c4.agreed.ecn with | .On => true | .Off => false) = true → c5.ecn.ece_owed = true) ∧
         c5.has_rx_ack_window = c4.has_rx_ack_window ∧ c5.last_rx_ack_window = c4.last_rx_ack_window ∧
         c5.probes_unanswered = c4.probes_unanswered ∧ c5.last_heard = c4.last_heard ∧
         c5.keep_alive_from = c4.keep_alive_from ∧ c5.keep_alive_owed = c4.keep_alive_owed ∧
-        c5.ecn.ece_owed = (if (ce && (match c4.agreed.ecn with | .On => true | .Off => false)) = true
+        c5.ecn.ece_owed = (if (ce && twInWin row segSpec && (match c4.agreed.ecn with | .On => true | .Off => false)) = true
           then true else es.ece_owed) := by
       have hW45 : ∀ (cm : U8) (e : conn.EcnState), e.enabled = c4.ecn.enabled →
           e.reduced_until = c4.ecn.reduced_until → e.cwr_owed = c4.ecn.cwr_owed →
           e.timer_hold = c4.ecn.timer_hold →
-          TwCoreW c4 ({ c4 with cold_mask := cm, ecn := e } : conn.Conn Bf Rn) :=
-        fun _ _ h1 h2 h3 h4 => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, h1, h2, h3, h4, rfl, rfl⟩
+          TwCoreW c4 ({ c4 with incarnation.cold_mask := cm, incarnation.ecn := e } : conn.Conn Bf Rn) :=
+        fun _ _ h1 h2 h3 h4 => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, h1, h2, h3, h4, rfl, rfl, rfl, rfl, rfl⟩
       have hidle4 := hT.kaa
       have hcm4 : c4.cold_mask = c1.cold_mask := hT.core.cold_mask.trans hc3_cm
       have hrest : ∀ (cm : U8) (e : conn.EcnState), e.enabled = c4.ecn.enabled →
           e.reduced_until = c4.ecn.reduced_until → e.cwr_owed = c4.ecn.cwr_owed →
           e.timer_hold = c4.ecn.timer_hold →
-          let c5' : conn.Conn Bf Rn := { c4 with cold_mask := cm, ecn := e }
+          let c5' : conn.Conn Bf Rn := { c4 with incarnation.cold_mask := cm, incarnation.ecn := e }
           TwCoreW c1 c5' ∧ c5'.send.max_window = maxw' ∧ c5'.challenge = c1.challenge ∧
           c5'.ts_recent = c4.ts_recent ∧ c5'.recv_cold = c4.recv_cold ∧
           c5'.last_ack_sent = c4.last_ack_sent ∧ c5'.agreed = c4.agreed ∧ c5'.now = c4.now ∧
           c5'.ack_owed = c1.ack_owed ∧ c5'.timers = c1.timers ∧
-          c5'.reopen.tw_at_far = c1.reopen.tw_at_far ∧
+          c5'.incarnation.tw_at_far = c1.incarnation.tw_at_far ∧
           c5'.keep_alive_at = seq.FAR ∧ c5'.user_timeout_at = seq.FAR ∧
           (c5'.keep_alive_owed = conn.KeepAlive.No ∨ c5'.keep_alive_owed = row.keep_alive_owed) ∧
           c5'.keep_alive_from.val ≤ now1.val ∧ c5'.last_heard.val ≤ now1.val := by
         intro cm e h1 h2 h3 h4
         refine ⟨hc4W.trans (hW45 cm e h1 h2 h3 h4), hT.mw.trans hc3_mw, hT.ch.trans hc3_ch,
           rfl, rfl, rfl, rfl, rfl, hT.ao.trans hc3_ao, hT.tim.trans hc3_tim,
-          hT.twf.trans (congrArg conn.ReopenState.tw_at_far hc3_reo),
+          hT.twf.trans hc3_tw_far,
           hT.kaa.trans hc3_idle.1, hT.uta.trans hc3_idle.2.1,
           hc3_idle.2.2.1.imp ((hT.core.keep_alive_owed).trans ·) ((hT.core.keep_alive_owed).trans ·),
           by dsimp only; rw [hT.core.keep_alive_from]; exact hc3_idle.2.2.2.1,
           by dsimp only; rw [hT.core.last_heard]; exact hc3_idle.2.2.2.2⟩
-      by_cases hce_on : (ce && (match c4.agreed.ecn with | .On => true | .Off => false)) = true
+      by_cases hce_on : (ce && twInWin row segSpec && (match c4.agreed.ecn with | .On => true | .Off => false)) = true
       · simp only [hce_on, ↓reduceIte] at hce_spec
         obtain ⟨cm5, hc5_eq, hdef5, hsound5⟩ := hce_spec
         subst hc5_eq
         obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15, r16⟩ :=
           hrest cm5 { es with ece_owed := true } hes.1 hes.2.1 hes.2.2.1 hes.2.2.2
         exact ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15, r16,
-          by dsimp only; rw [hdef5, hcm4], hsound5, fun _ _ => rfl, fun _ => rfl,
+          by rw [hdef5, hcm4], hsound5, fun _ _ => rfl, fun _ => rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, by simp only [hce_on, ↓reduceIte]⟩
       · simp only [hce_on, Bool.false_eq_true, ↓reduceIte] at hce_spec
         subst hce_spec
@@ -3195,7 +3291,7 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
           hrest c4.cold_mask es hes.1 hes.2.1 hes.2.2.1 hes.2.2.2
         have hmono : es.ece_owed = true → c1.ecn.ece_owed = true := fun h => hc4_ece.symm.trans (hes_ece h)
         refine ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15, r16,
-          by dsimp only; rw [hcm4], coldMaskSound_of_coreW env.hc1_sound r1 hcm4 hmono, ?_,
+          by exact hcm4 ▸ rfl, coldMaskSound_of_coreW env.hc1_sound r1 hcm4 hmono, ?_,
           fun h => absurd h hce_on, rfl, rfl, rfl, rfl, rfl, rfl, by simp only [hce_on, Bool.false_eq_true, ↓reduceIte]⟩
         intro hce_f hece
         rw [eceOn_snoc_received] at hece
@@ -3203,7 +3299,7 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
         simp only [hce_f, Bool.false_eq_true, ↓reduceIte, beq_self_eq_true, Bool.and_true, env.hfl_cwr] at hece
         cases hcwr : ((seg.flags &&& arrive.CWR) != 0#u8)
         · simp only [hcwr, Bool.false_eq_true, ↓reduceIte] at hece
-          dsimp only; rw [hes_def]; simp only [hcwr, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+          rw [hes_def]; simp only [hcwr, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
           rw [hc4_ece, env.hc1_pres.ecn_ece]; exact env.hecn_ece0 hece
         · simp only [hcwr, ↓reduceIte] at hece; cases hece
     obtain ⟨hc5W, hc5_mw, hc5_ch, hc5_tsr, hc5_rc, hc5_las, hc5_ag, hc5_now, hc5_ao, hc5_tim, hc5_twf,
@@ -3266,16 +3362,20 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
       have hwin_tn : segSpec.header.window.toNat = seg.window.val := by
         rw [env.hwin_s, UInt16.toNat_ofNat_of_lt' (by
           have hb := seg.window.hBounds; simp [UScalarTy.numBits] at hb; omega)]
-      rw [hwin_tn, hmaxw_v, env.hc1_pres.agreed, env.hc1_pres.send]
+      have rawAgreed : c1.incarnation.agreed = row.incarnation.agreed := env.hc1_pres.agreed
+      have rawSend : c1.incarnation.send = row.incarnation.send := env.hc1_pres.send
+      rw [hwin_tn, hmaxw_v, rawAgreed, rawSend]
       simp only [hnsyn_seg, Bool.false_eq_true, ↓reduceIte, Nat.max_comm]
     have hmw_proc_le : maxw'.val ≤ 1073725440 := by
-      rw [hmaxw_v, env.hc1_pres.agreed, env.hc1_pres.send]
+      have rawAgreed : c1.incarnation.agreed = row.incarnation.agreed := env.hc1_pres.agreed
+      have rawSend : c1.incarnation.send = row.incarnation.send := env.hc1_pres.send
+      rw [hmaxw_v, rawAgreed, rawSend]
       have hw_le : seg.window.val ≤ 65535 := by
         have hb := seg.window.hBounds; simp [UScalarTy.numBits] at hb; omega
       have hpow : 2 ^ row.agreed.send_shift.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by decide) env.hsh_snd
       have hprod : seg.window.val * 2 ^ row.agreed.send_shift.val ≤ 65535 * 2 ^ 14 :=
         Nat.mul_le_mul hw_le hpow
-      have := env.hmaxw_le; omega
+      exact Nat.max_le.mpr ⟨by exact hprod, env.hmaxw_le⟩
     have hts5 : c5.agreed.stamps = conn.Stamps.On →
         ∀ tc, tsState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs .process)]) = some tc →
           tc.st.tsRecent = UInt32.ofNat c5.ts_recent.val ∧
@@ -3297,20 +3397,20 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
       · obtain ⟨tm, hc6_eq, -⟩ := hfin_t hfb
         rw [hc6_eq]; exact h5
     obtain ⟨at1, hat1⟩ := env.hc1_fin
-    obtain ⟨ao7, hT7, hao7, hao7b⟩ := twOweTail_tw (twInWin row segSpec) segSpec.segLen hc6_st
+    obtain ⟨ao7, hT7, hao7, hao7b⟩ := twOweTail_tw (twInWin row segSpec) hc6_st
       (hc6_fin.trans hat1)
-    have hc2_eq' : c2 = { c6 with owes := true, ack_owed := ao7 } := hc2_eq.trans hT7
+    have hc2_eq' : c2 = { c6 with owes := true, incarnation.ack_owed := ao7 } := hc2_eq.trans hT7
     have hhon : (twMkRx row c1 now1 inc dg net bytes seg segSpec rs .process).d.ceHonored = true →
         c5.ecn.ece_owed = true := by
       intro hh
       dsimp only [twMkRx, twCeHon] at hh
       simp only [Bool.and_eq_true] at hh
-      obtain ⟨⟨⟨⟨hce_dg, -⟩, hecn⟩, -⟩, -⟩ := hh
+      obtain ⟨⟨⟨⟨hce_dg, -⟩, hecn⟩, -⟩, inWindow⟩ := hh
       have hecn1 : c1.agreed.ecn = conn.Ecn.On := by
         rw [env.hc1_pres.agreed]; revert hecn; cases row.agreed.ecn <;> simp
       apply hc5_ce
       have hc4_ag : c4.agreed = c1.agreed := hT.core.agreed.trans hc3_ag
-      rw [hc4_ag, hecn1, hce_of hce_dg hecn1]; rfl
+      rw [hc4_ag, hecn1, hce_of hce_dg hecn1, inWindow]; rfl
     refine env.hfinish_stay .process (Or.inr (Or.inr rfl)) (Or.inl hnsyn_seg) (fun _ => hrst_s) hact_ok ?_
       (fun _ hh => by
         rw [hc2_eq']
@@ -3324,17 +3424,20 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
         unfold restartsTimeWait; dsimp only [twMkRx, Rx.seg, dgArrival]; rw [env.hfl_fin, hfin_f_b]; rfl
       subst hc6_eq
       subst hc2_eq'
-      have hW : TwCoreW c6 ({ c6 with owes := true, ack_owed := ao7 } : conn.Conn Bf Rn) :=
+      have hW : TwCoreW c6 ({ c6 with owes := true, incarnation.ack_owed := ao7 } : conn.Conn Bf Rn) :=
         ((TwCoreEq.refl c6).with_owes_ack true ao7).toW
       exact tw_mk_stay_gen env.hc1_pres env.hc1_step env.hc1_reset env.hc1_def
-        env.hc1_times.2.1 .process (hc5W.trans hW) hc5_def
+        env.hc1_times.2.1 (hc5W.trans hW) hc5_def
         (coldMaskSound_of_coreW hc5_sound hW rfl id) hc5_kao ⟨hc5_kf, hc5_lh⟩
         (by dsimp only; rw [hc5_mw]; exact hmw_proc_eq)
         (by dsimp only; rw [hc5_mw]; exact hmw_proc_le)
-        (by dsimp only; rw [hc5_ch, env.hc1_pres.challenge]; exact env.hch_le0)
+        (by
+          dsimp only
+          rw [hc5_ch, env.hc1_pres.challenge, hc5W.settings, env.hc1_pres.settings]
+          exact env.hch_le0)
         hc5_ece_imp hts5
         (fun _ => rfl) (env.howed_of_owes_true .process rfl)
-        (fun h => by dsimp only; exact hao7 (by rw [hc5_ao]; exact h))
+        (fun h => by dsimp only; exact hao7 (hc5_ao.trans h))
         (Or.inl (congrArg conn.Timers.retransmit hc5_tim))
         (Or.inl (congrArg conn.Timers.ack hc5_tim))
         (Or.inl (congrArg conn.Timers.persist hc5_tim))
@@ -3342,11 +3445,12 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
         ⟨by dsimp only; rw [hc5_tim]; exact env.hc1_idle.1, hc5_kaa, hc5_uta⟩
         (by dsimp only; rw [hc5_tim]; exact env.hc1_step.wake_eq)
         (hc2_rx _ rfl rfl) (hc2_alive _ rfl rfl rfl rfl) (fun h => by cases h)
-        (fun _ hv hl => hao7b (by
+        (fun _ hv _ => hao7b (by
           have hinw : twInWin row segSpec = false := by
+            change twVerd row c1 seg segSpec = .outsideWindow at hv
             unfold twVerd twVerdW at hv; split_ifs at hv
             simp_all
-          rw [hinw]; simp [hl]))
+          exact hinw))
         (hc2_ecn _ rfl)
     · obtain ⟨tm, hc6_eq, htm1, htm2, htm3, htm4, htm5, htm6⟩ := hfin_t hfin_f_b
       have hc5_now1 : c5.now = now1 := hc5W.now.trans env.hc1_pres.now
@@ -3361,11 +3465,14 @@ private theorem tw_branch_ack_go {M Bf Rn Rw Ow : Type}
       have hW := (((TwCoreEq.refl c5).with_tw_fin hc5_st tm
         (decide (c5.now.val + 2 * TcpProtoSpec.mslMs = seq.FAR.val))).with_owes_ack true true).toW
       exact tw_mk_stay_gen env.hc1_pres env.hc1_step env.hc1_reset env.hc1_def
-        env.hc1_times.2.1 .process (hc5W.trans hW) hc5_def
+        env.hc1_times.2.1 (hc5W.trans hW) hc5_def
         (coldMaskSound_of_coreW hc5_sound hW rfl id) hc5_kao ⟨hc5_kf, hc5_lh⟩
         (by dsimp only; rw [hc5_mw]; exact hmw_proc_eq)
         (by dsimp only; rw [hc5_mw]; exact hmw_proc_le)
-        (by dsimp only; rw [hc5_ch, env.hc1_pres.challenge]; exact env.hch_le0)
+        (by
+          dsimp only
+          rw [hc5_ch, env.hc1_pres.challenge, hc5W.settings, env.hc1_pres.settings]
+          exact env.hch_le0)
         hc5_ece_imp hts5
         (fun _ => rfl) (env.howed_of_owes_true .process rfl) (fun _ => rfl)
         (Or.inr htm1) (Or.inr ⟨htm2, rfl, rfl⟩) (Or.inr htm3)
@@ -3412,6 +3519,7 @@ private theorem tw_branch_ack {M Bf Rn Rw Ow : Type}
     (hfin_prev : segSpec.header.flags.syn = false → segSpec.header.flags.fin = true →
       finSeqOf segSpec ≠ UInt32.ofNat row.recv.next.val - 1)
     (hrst_f : ((seg.flags &&& arrive.RST) != 0#u8) = false)
+    (timestampPresent : twMiss c1 seg = false) (pawsAccepts : twPawsBool c1 seg = false)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ce : Bool)
     (hce_of : dgCeBit dg = true → c1.agreed.ecn = conn.Ecn.On → ce = true)
     (hce_to : ce = true → dgCeBit dg = true)
@@ -3421,12 +3529,7 @@ private theorem tw_branch_ack {M Bf Rn Rw Ow : Type}
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         c1 seg = ok (true, c2))
     (h2_noack : ((seg.flags &&& arrive.SYN) != 0#u8) = false →
-      ((seg.flags &&& arrive.ACK) != 0#u8) = false →
-      (ce = true ∧ c1.agreed.ecn = conn.Ecn.On →
-        ∃ cm : U8, c2 = { c1 with cold_mask := cm, ecn := { c1.ecn with ece_owed := true } } ∧
-          (cm.val &&& conn.COLD_DEFERRED.val) = (c1.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-          ColdMaskSound c2) ∧
-      (¬ (ce = true ∧ c1.agreed.ecn = conn.Ecn.On) → c2 = c1))
+      ((seg.flags &&& arrive.ACK) != 0#u8) = false → c2 = c1)
     (h2_ack : ((seg.flags &&& arrive.SYN) != 0#u8) = false →
       ((seg.flags &&& arrive.ACK) != 0#u8) = true →
       ∃ step c2a,
@@ -3451,17 +3554,17 @@ private theorem tw_branch_ack {M Bf Rn Rw Ow : Type}
             (let es := if (match c4.agreed.ecn with | .On => true | .Off => false) &&
                           ((seg.flags &&& arrive.CWR) != 0#u8)
                        then { c4.ecn with ece_owed := false } else c4.ecn
-             if ce && (match c4.agreed.ecn with | .On => true | .Off => false) then
-               ∃ cm5 : U8, c5 = { c4 with cold_mask := cm5, ecn := { es with ece_owed := true } } ∧
+             if ce && twInWin row segSpec && (match c4.agreed.ecn with | .On => true | .Off => false) then
+               ∃ cm5 : U8, c5 = { c4 with incarnation.cold_mask := cm5, incarnation.ecn := { es with ece_owed := true } } ∧
                  (cm5.val &&& conn.COLD_DEFERRED.val) = (c4.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
                  ColdMaskSound c5
-             else c5 = { c4 with ecn := es }) ∧
+             else c5 = { c4 with incarnation.ecn := es }) ∧
             arrive.Conn.arrive_text
               mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
               mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
               c5 seg bytes = ok c6 ∧
-            c2 = twOweTail (twInWin row segSpec) segSpec.segLen c6))) :
-    TwBranchResult config key row c' now1 inc dg net bytes segSpec := by
+            c2 = twOweTail (twInWin row segSpec) c6))) :
+    TwBranchResult config key row c1 c' now1 inc dg net bytes segSpec := by
   have hrst_s : segSpec.header.flags.rst = false := by rw [env.hfl_rst, hrst_f]
   have hts_c1 : ∀ act, act ≠ .process → c1.agreed.stamps = conn.Stamps.On →
       ∀ tc, tsState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)]) = some tc →
@@ -3477,9 +3580,9 @@ private theorem tw_branch_ack {M Bf Rn Rw Ow : Type}
   · have hsyn_s : segSpec.header.flags.syn = false := by rw [env.hfl_syn, hsyn_f]
     have hnsyn_seg : segSpec.isSyn = false := env.hseg_isSyn_f hsyn_f
     cases hack_f : ((seg.flags &&& arrive.ACK) != 0#u8)
-    · -- `rst = false, syn = false, ack = false` → `.dropSilent`; CE is honored on the row
+    · -- `rst = false, syn = false, ack = false` → `.dropSilent`
       have hack_s : segSpec.header.flags.ack = false := by rw [env.hfl_ack, hack_f]
-      obtain ⟨hc2_ce, hc2_nce⟩ := h2_noack hsyn_f hack_f
+      have hc2_eq : c2 = c1 := h2_noack hsyn_f hack_f
       have hact_ok : ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
           (twMkRx row c1 now1 inc dg net bytes seg segSpec rs .dropSilent) := by
         apply hgate
@@ -3489,55 +3592,39 @@ private theorem tw_branch_ack {M Bf Rn Rw Ow : Type}
       have hrtw_f : restartsTimeWait inc.agreed inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs .dropSilent) = false := by
         unfold restartsTimeWait; dsimp only [twMkRx]; simp
       refine env.hfinish_stay .dropSilent (Or.inl rfl) (Or.inl hnsyn_seg) (fun h => by cases h) hact_ok ?_ (fun h => absurd h (by decide))
-      by_cases hce : ce = true ∧ c1.agreed.ecn = conn.Ecn.On
-      · obtain ⟨cm, hc2_eq, hdefc, hsoundc⟩ := hc2_ce hce
-        subst c2
-        exact tw_mk_stay_gen env.hc1_pres env.hc1_step env.hc1_reset env.hc1_def env.hc1_times.2.1
-          .dropSilent ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ hdefc hsoundc env.hc1_idle.2.2.2
-          ⟨env.hc1_times.1, env.hc1_times.2.2⟩
-          (by rw [env.hmw_non_proc .dropSilent (by decide)]; dsimp only; rw [env.hc1_pres.send])
-          (by dsimp only; rw [env.hc1_pres.send]; exact env.hmaxw_le)
-          (by dsimp only; rw [env.hc1_pres.challenge]; exact env.hch_le0)
-          (fun _ _ => rfl) (hts_c1 .dropSilent (by decide)) id
-          (env.howed_of_dropSilent (fun h => env.hc1_step.owes_mono h) (by dsimp only; rw [hdefc, env.hc1_def]))
-          id (Or.inl rfl) (Or.inl rfl) (Or.inl rfl)
-          (env.htw_unchanged .dropSilent (Or.inl hnsyn_seg) hrtw_f)
-          ⟨env.hc1_idle.1, env.hc1_idle.2.1, env.hc1_idle.2.2.1⟩
-          env.hc1_step.wake_eq
-          (Or.inr ⟨by decide, rfl, rfl⟩)
-          (Or.inr ⟨fun (h : RxAction.dropSilent = .process) => (by cases h), rfl, rfl, rfl, rfl⟩)
-          (fun (h : RxAction.dropSilent = .replyAck) => by cases h)
-          (fun (h : RxAction.dropSilent = .process) => by cases h)
-          (Or.inr (Or.inr (Or.inr ⟨by unfold twCeHon; simp, Or.inl ⟨rfl, hack_s⟩, rfl⟩)))
-      · have hc2_eq : c2 = c1 := hc2_nce hce
-        subst c2
-        exact env.hmk_stay .dropSilent (TwCoreEq.refl c1)
-          (by rw [env.hmw_non_proc .dropSilent (by decide), env.hc1_pres.send])
-          (by rw [env.hc1_pres.send]; exact env.hmaxw_le)
-          (by rw [env.hc1_pres.challenge]; exact env.hch_le0)
-          rfl
-          (fun hce' hece => by rw [env.hc1_pres.ecn_ece]; exact env.hece_non_proc .dropSilent (by decide) hce' hece)
-          (hts_c1 .dropSilent (by decide)) id
-          (env.howed_of_dropSilent (fun h => env.hc1_step.owes_mono h) env.hc1_def)
-          id (Or.inl rfl) (Or.inl rfl) (Or.inl rfl)
-          (env.htw_unchanged .dropSilent (Or.inl hnsyn_seg) hrtw_f)
-          ⟨env.hc1_idle.1, env.hc1_idle.2.1, env.hc1_idle.2.2.1⟩
-          env.hc1_step.wake_eq
-          (by decide) (fun h => by cases h)
+      subst c2
+      exact env.hmk_stay .dropSilent (TwCoreEq.refl c1)
+        (by rw [env.hmw_non_proc .dropSilent (by decide), env.hc1_pres.send])
+        (by rw [env.hc1_pres.send]; exact env.hmaxw_le)
+        (by rw [env.hc1_pres.challenge, env.hc1_pres.settings]; exact env.hch_le0)
+        rfl
+        (fun hce' hece => by rw [env.hc1_pres.ecn_ece]; exact env.hece_non_proc .dropSilent (by decide) hce' hece)
+        (hts_c1 .dropSilent (by decide)) id
+        (env.howed_of_dropSilent (fun h => env.hc1_step.owes_mono h) env.hc1_def)
+        id (Or.inl rfl) (Or.inl rfl) (Or.inl rfl)
+        (env.htw_unchanged .dropSilent (Or.inl hnsyn_seg) hrtw_f)
+        ⟨env.hc1_idle.1, env.hc1_idle.2.1, env.hc1_idle.2.2.1⟩
+        env.hc1_step.wake_eq
+        (by decide) (fun h => by cases h)
     · exact tw_branch_ack_go env hgate hfin_prev hrst_f hsyn_f hack_f sack sack_len ce hce_of hce_to
         (h2_ack hsyn_f hack_f)
   · -- `rst = false, syn = true` → RFC 5961 challenge ACK
     have hsyn_s : segSpec.header.flags.syn = true := by rw [env.hfl_syn, hsyn_f]
-    obtain ⟨c2', hsyn', sent, ch, hc2'_eq, -, -, hch_le'⟩ :=
-      TcpLayerTopCloseArriveSyncSpec.arrive_open_syn_sync_spec
+    obtain ⟨challenged, run, sent, ch, frame, _, _, hch_le', available, _, _⟩ :=
+      TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_window_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        c1 seg (by rw [env.hc1_st]; intro h; cases h) env.hc1_rxl
-    rw [h2_syn hsyn_f] at hsyn'
-    obtain ⟨-, hc2c2'⟩ := Prod.mk.inj (Result.ok_injective hsyn')
-    rw [← hc2c2'] at hc2'_eq
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c1
+    have native := TcpLayerTopCloseArriveSyncSpec.arrive_open_syn_runs_challenge
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      c1 seg env.hc1_rxl (.inl (by
+        change c1.state ≠ .SynReceived
+        rw [env.hc1_st]
+        exact conn.State.noConfusion))
+    rw [h2_syn hsyn_f, run, bind_ok, frame] at native
+    have hc2'_eq := (Prod.mk.inj (Result.ok_injective native)).2
     set c3_ch : conn.Conn Bf Rn :=
-      { c1 with ack_owed := if sent then true else c1.ack_owed, challenge := ch } with hc3_def
+      { c1 with incarnation.ack_owed := if sent then true else c1.ack_owed, incarnation.challenge := ch } with hc3_def
     have hc2_eq : c2 = if c3_ch.ack_owed then { c3_ch with owes := true } else c3_ch := hc2'_eq
     set actCh : RxAction := if sent then .replyAck else .dropSilent
     have hact_in : actCh = .dropSilent ∨ actCh = .replyAck ∨ actCh = .process := by
@@ -3550,19 +3637,23 @@ private theorem tw_branch_ack {M Bf Rn Rw Ow : Type}
       simp only [twMkRx, Rx.seg, dgArrival, tcpLocalConfigOf, env.hph_sync, hrst_s, hsyn_s,
         Bool.false_and, Bool.false_eq_true, reduceCtorEq, false_and, true_and, and_false, and_true,
         ↓reduceIte, and_self]
-      dsimp only [actCh]; cases sent <;> simp
+      cases sent <;>
+        simp [actCh, twChallengeSuppressed, hrst_s, hsyn_s, timestampPresent, pawsAccepts, ← available]
     have hrtw_f : restartsTimeWait inc.agreed inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs actCh) = false := by
       unfold restartsTimeWait; dsimp only [twMkRx, Rx.seg, dgArrival, actCh]
       rw [hsyn_s]; cases sent <;> simp
-    have hch_bound : ch.count.val ≤ ch.limit.val :=
-      hch_le' (by rw [env.hc1_pres.challenge]; exact env.hch_le0)
+    have hch_bound : ch.count.val ≤ c1.settings.challenge_limit.val :=
+      hch_le' (by
+        change c1.challenge.count.val ≤ c1.settings.challenge_limit.val
+        rw [env.hc1_pres.challenge, env.hc1_pres.settings]
+        exact env.hch_le0)
     have hc3_core : TwCoreEq c1 c3_ch :=
       (TwCoreEq.refl c1).with_challenge (if sent = true then true else c1.ack_owed) ch
     have hc2_core_all : TwCoreEq c1 c2 ∧
         c2.send.max_window = c1.send.max_window ∧ c2.challenge = ch ∧
         c2.ts_recent = c1.ts_recent ∧ c2.recv_cold.ts_recent_at = c1.recv_cold.ts_recent_at ∧
         c2.ecn.ece_owed = c1.ecn.ece_owed ∧ c2.timers = c1.timers ∧
-        c2.reopen.tw_at_far = c1.reopen.tw_at_far ∧
+        c2.incarnation.tw_at_far = c1.incarnation.tw_at_far ∧
         c2.keep_alive_at = c1.keep_alive_at ∧ c2.user_timeout_at = c1.user_timeout_at := by
       by_cases hao : c3_ch.ack_owed = true
       · have hc2_is : c2 = { c3_ch with owes := true } := by rw [hc2_eq]; simp only [hao, ↓reduceIte]
@@ -3588,7 +3679,7 @@ private theorem tw_branch_ack {M Bf Rn Rw Ow : Type}
         cases sent
         · exact ha
         · rfl
-      rw [hc2_eq]; simp only [hc3_ao, ↓reduceIte]
+      rw [hc2_eq]; simp only [hc3_ao, ↓reduceIte, conn.Conn.ack_owed]
     have hc2_owed_r : owedReplies inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs actCh)]) ≠ [] →
         (owedReplies inc.agreed inc.proto ≠ [] → RowReadyOrDeferred row) →
         RowReadyOrDeferred c2 := by
@@ -3602,7 +3693,7 @@ private theorem tw_branch_ack {M Bf Rn Rw Ow : Type}
     exact env.hmk_stay actCh hc2_core
       (by rw [env.hmw_non_proc actCh hact_ne_proc, hc2_mw, env.hc1_pres.send])
       (by rw [hc2_mw, env.hc1_pres.send]; exact env.hmaxw_le)
-      (by rw [hc2_ch]; exact hch_bound)
+      (by rw [hc2_ch, hc2_core.settings]; exact hch_bound)
       hc2_ece
       (fun hce hece => by rw [hc2_ece, env.hc1_pres.ecn_ece]; exact env.hece_non_proc actCh hact_ne_proc hce hece)
       (fun hst tc htc => by
@@ -3620,7 +3711,7 @@ private theorem tw_branch_ack {M Bf Rn Rw Ow : Type}
           cases hs : sent
           · simp [actCh, hs] at hrep
           · have ha : c3_ch.ack_owed = true := by rw [hc3_def]; simp [hs]
-            rw [hc2_eq]; simp only [ha, ↓reduceIte])
+            rw [hc2_eq]; simp only [ha, ↓reduceIte, conn.Conn.ack_owed])
 
 /-- A non-RST segment without a TSopt on a row that negotiated timestamps: dropped
 silently (`dropMissingTs`), the row unchanged. -/
@@ -3634,7 +3725,7 @@ private theorem tw_branch_miss {M Bf Rn Rw Ow : Type}
     (hrst_f : ((seg.flags &&& arrive.RST) != 0#u8) = false)
     (hmiss_t : twMiss c1 seg = true)
     (hc2 : c2 = c1) :
-    TwBranchResult config key row c' now1 inc dg net bytes segSpec := by
+    TwBranchResult config key row c1 c' now1 inc dg net bytes segSpec := by
   have hrst_s : segSpec.header.flags.rst = false := by rw [env.hfl_rst, hrst_f]
   have hact_ok : ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
       (twMkRx row c1 now1 inc dg net bytes seg segSpec rs .dropSilent) := by
@@ -3651,7 +3742,7 @@ private theorem tw_branch_miss {M Bf Rn Rw Ow : Type}
   exact env.hmk_stay .dropSilent (TwCoreEq.refl c1)
     (by rw [env.hmw_non_proc .dropSilent (by decide), env.hc1_pres.send])
     (by rw [env.hc1_pres.send]; exact env.hmaxw_le)
-    (by rw [env.hc1_pres.challenge]; exact env.hch_le0)
+    (by rw [env.hc1_pres.challenge, env.hc1_pres.settings]; exact env.hch_le0)
     rfl
     (fun hce' hece => by rw [env.hc1_pres.ecn_ece]; exact env.hece_non_proc .dropSilent (by decide) hce' hece)
     (fun hst tc htc => by
@@ -3957,7 +4048,7 @@ private theorem tw_reduce_ce {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
     (bytes : Slice U8) (ends : conn.Ends) (ce : Bool) (now : U64)
-    (hno : canReopenTw c seg = false)
+    (hno : reopenTwScope c seg = false)
     (hp3 : c.state ≠ conn.State.Established ∨ ((seg.flags &&& arrive.FIN) != 0#u8) = true) :
     ∃ (sk : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (skl : U8) (ce' : Bool),
       arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends ce now =
@@ -3971,7 +4062,7 @@ private theorem tw_reduce_ce {B E : Type}
   · revert hce'; split <;> simp
 
 /-- Core branch classifier for `arrive_open_with` on a live `TimeWait` row with
-`canReopenTw row seg = false`. Constructs `x : Rx`, proves `RecvOk` and `AgreedOk`,
+`reopenTwScope row seg = false`. Constructs `x : Rx`, proves `RecvOk` and `AgreedOk`,
 and produces either `TwStayRel` (with `action ∈ { dropSilent, replyAck, process }`)
 or `TwResetRel` (with `action = .reset`). -/
 theorem tw_branch_classify {M Bf Rn Rw Ow : Type}
@@ -3992,7 +4083,7 @@ theorem tw_branch_classify {M Bf Rn Rw Ow : Type}
     (hrecv_fin : row.recv.fin = true)
     (hnow_le : row.now.val ≤ now1.val)
     (hst02 : TwLiveStep row row2 now1)
-    (hno_reop : canReopenTw row seg = false)
+    (hno_reop : reopenTwScope row seg = false)
     (hrec_net : Received (netSwap (TcpSegmentRfc.netOf net)) (tcpOcts bytes.val) (.accept segSpec))
     (hrep : TcpSegmentRfc.Rep decoded.options segSpec.options)
     (hfl_s : segSpec.header.flags = TcpProtoSpec.Flags.ofNat seg.flags.val)
@@ -4010,7 +4101,7 @@ theorem tw_branch_classify {M Bf Rn Rw Ow : Type}
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row2 decoded seg bytes row.ends (dgCeBit dg) now1 = ok (arrive.Reply.None, c'))
     (h2g : TwPre2GHyp row inc seg segSpec) :
-    EchoRow c' ∧ ∃ x : Rx,
+    ∃ x : Rx,
       x.t = now1.val ∧
       x.bytes = tcpOcts bytes.val ∧
       x.arrival = dgArrival dg net segSpec ∧
@@ -4021,6 +4112,8 @@ theorem tw_branch_classify {M Bf Rn Rw Ow : Type}
         (tcpLocalConfigOf config.receive_bytes key).rcvShiftWanted
         (inc.proto ++ [.received x]) inc.agreed ∧
       (∃ rs, receiveState inc.agreed inc.proto = some rs ∧ x.d.queued = rs.queued ∧ rs.finDone = true) ∧
+      (x.d.timestampOffer = row.settings.offer_timestamps ∧ x.d.hostThrottled = false ∧
+        (x.d.throttled = true → TcpLayerTopCloseArriveSyncSpec.challengeAckAvailable row2 = false)) ∧
       (((x.d.action = .dropSilent ∨ x.d.action = .replyAck ∨ x.d.action = .process) ∧
         TwStayRel row c' now1 inc x) ∨
        (x.d.action = .reset ∧ TwResetRel row c' now1)) := by
@@ -4029,7 +4122,7 @@ theorem tw_branch_classify {M Bf Rn Rw Ow : Type}
   have hslot := hact.1
   have hrmi := hact.2.2.2
   have hwf0 := hRows.slot_wf i row hslot
-  have hch_le0 : row.challenge.count.val ≤ row.challenge.limit.val :=
+  have hch_le0 : row.challenge.count.val ≤ row.settings.challenge_limit.val :=
     hwf0.2.2.2.2.2.2.2.2.2.1
   obtain ⟨hiss_lo, hiss_una, huna_nxt, hnxt_max, hmax_lim, -, -, hmaxw_le, hsh_snd, -,
     hirs_lo, hirs_nxt, hnxt_edge, hW_le, -, hedge_lim, -, -, -, -, hkaf_le, -, hos_le, hlh_le, -⟩ :=
@@ -4121,23 +4214,8 @@ theorem tw_branch_classify {M Bf Rn Rw Ow : Type}
     rcases hst02.idle_eq_or_far with ⟨a, b, c, d⟩ | ⟨a, b, c, d⟩
     · exact ⟨a.trans hrow_idle, b.trans hrow_kaa, c.trans hrow_uta, Or.inr d⟩
     · exact ⟨a, b, c, Or.inl d⟩
-  -- `canReopenTw` reads `ack_owed` and the ACK timer, which the tick only raises together
-  have hno_reop2 : canReopenTw row2 seg = false := by
-    cases hao2 : row2.ack_owed
-    · have hao : row.ack_owed = false := by
-        cases h : row.ack_owed
-        · rfl
-        · rw [hst02.ack_owed_mono h] at hao2; cases hao2
-      have hack : row2.timers.ack = row.timers.ack := by
-        rcases hst02.ack_eq_or_owed with h | ⟨_, h, _⟩
-        · exact h
-        · rw [h] at hao2; cases hao2
-      unfold canReopenTw at hno_reop ⊢
-      rw [hst02.pres.state, hst02.pres.send, hst02.pres.recv, hst02.pres.agreed,
-        hst02.pres.ts_recent, hao2, hack]
-      rw [htw, hao] at hno_reop
-      exact hno_reop
-    · unfold canReopenTw; rw [hao2]; simp
+  have hno_reop2 : reopenTwScope row2 seg = false :=
+    (hst02.pres.reopen_scope_eq htw seg).trans hno_reop
   -- The row the arrival runs on is `row2` (`c1`); its facts
   have hc1_st : row2.state = conn.State.TimeWait := hst02.pres.state
   have hc1_rfin : row2.recv.fin = true := by rw [hst02.pres.recv]; exact hrecv_fin
@@ -4165,10 +4243,6 @@ theorem tw_branch_classify {M Bf Rn Rw Ow : Type}
     row2 decoded seg bytes row.ends (dgCeBit dg) now1 hno_reop2
     (Or.inl (by rw [hc1_st]; intro h; cases h))
   rw [hred] at haow
-  have echo := time_wait_arrive_echo _ _ _ _ haow hc1_st hc1_rfin hc1_una hc1_B hc1_rxl hc1_sh
-    hc1_W htext_le (EchoRow.frame (hRows.echo_negotiated i row hslot)
-      (congrArg conn.Agreed.ecn hc1_pres.agreed) hc1_pres.ecn_ece hc1_pres.ecn_hold hc1_pres.ecn_red hc1_pres.reopen)
-  refine ⟨echo, ?_⟩
   have hns : row2.state ≠ conn.State.SynReceived := by rw [hc1_st]; intro h; cases h
   have hack_total : ((seg.flags &&& arrive.RST) != 0#u8) = false →
       ¬ (row2.agreed.stamps = conn.Stamps.On ∧ seg.stamps.isNone = true) →
@@ -4185,6 +4259,7 @@ theorem tw_branch_classify {M Bf Rn Rw Ow : Type}
           ∀ c5 : conn.Conn Bf Rn,
             c5.state = c2.state → c5.recv = c2.recv → c5.send = c2.send →
             c5.agreed = c2.agreed → c5.now = c2.now → c5.idle = c2.idle →
+            c5.recv_buffer = c2.recv_buffer → c5.early = c2.early →
             (ColdMaskSound c2 → ColdMaskSound c5) →
             ∃ c6, arrive.Conn.arrive_text
               mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -4212,13 +4287,19 @@ theorem tw_branch_classify {M Bf Rn Rw Ow : Type}
     · intro hgo
       rcases hstep with h | ⟨-, hst, hrecv⟩
       · rw [h] at hgo; cases hgo
-      · refine ⟨by rw [hrecv]; exact hc1_rxl, fun c5 h5st h5recv _ _ _ _ _ => ?_⟩
+      · refine ⟨by rw [hrecv]; exact hc1_rxl, fun c5 h5st h5recv _ _ _ _ _ _ _ => ?_⟩
         obtain ⟨c6, hc6, -, -⟩ := arrive_text_tw_spec
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          c5 seg bytes (by rw [h5st, hst]; exact hc1_st)
-          (by rw [h5recv, hrecv]; exact hc1_rfin)
-          (by rw [h5recv, hrecv]; exact hc1_rxl)
+          c5 seg bytes (h5st.trans (hst.trans hc1_st))
+          (by
+            change c5.recv.fin = true
+            rw [h5recv, hrecv]
+            exact hc1_rfin)
+          (by
+            change c5.recv.next.val < seq.LIMIT.val
+            rw [h5recv, hrecv]
+            exact hc1_rxl)
         exact ⟨c6, hc6⟩
   obtain ⟨lifted, hlifted, c'', hgen, hb_rst, hb_miss, hb_rej, hb_pass⟩ :=
     TcpLayerTopCloseArriveSyncSpec.arrive_open_general_with_sync_spec
@@ -4435,12 +4516,13 @@ theorem tw_branch_classify {M Bf Rn Rw Ow : Type}
       TwStayPre row c' now1 inc (twMkRx row row2 now1 inc dg net bytes seg segSpec rs act) →
       (act = .process → (twMkRx row row2 now1 inc dg net bytes seg segSpec rs act).d.ceHonored = true →
         c'.ecn.ece_owed = true) →
-      TwBranchResult config key row c' now1 inc dg net bytes segSpec := by
+      TwBranchResult config key row row2 c' now1 inc dg net bytes segSpec := by
     intro act hact_in hnsyn hproc_nrst hact_ok hpre hce
     refine ⟨twMkRx row row2 now1 inc dg net bytes seg segSpec rs act, rfl, rfl, rfl, hnsyn,
       hmk_recvOk act hnsyn hproc_nrst hact_ok,
       agreedOk_snoc_tw_settled hnsyn h2g.crossing_settled hAg0,
       ⟨rs, hrs, rfl, hrs_fd⟩,
+      twMkRx_policy_read row row2 now1 inc dg net bytes seg segSpec rs act,
       Or.inl ⟨hact_in, hpre.to_rel (fun hh => ?_)⟩⟩
     cases hp : (act == .process)
     · have hf : (twMkRx row row2 now1 inc dg net bytes seg segSpec rs act).d.ceHonored = false := by
@@ -4482,10 +4564,11 @@ theorem tw_branch_classify {M Bf Rn Rw Ow : Type}
   have htw_unchanged : ∀ act, (segSpec.isSyn = false ∨ act ≠ .process) →
       restartsTimeWait inc.agreed inc.proto (twMkRx row row2 now1 inc dg net bytes seg segSpec rs act) = false →
       row2.timers.time_wait.val = min (twAnchor inc.agreed (inc.proto ++ [.received (twMkRx row row2 now1 inc dg net bytes seg segSpec rs act)]) + 2 * mslMs) seq.FAR.val ∧
-      row2.reopen.tw_at_far = decide (twAnchor inc.agreed (inc.proto ++ [.received (twMkRx row row2 now1 inc dg net bytes seg segSpec rs act)]) + 2 * mslMs = seq.FAR.val) := by
+      row2.incarnation.tw_at_far = decide (twAnchor inc.agreed (inc.proto ++ [.received (twMkRx row row2 now1 inc dg net bytes seg segSpec rs act)]) + 2 * mslMs = seq.FAR.val) := by
     intro act hnsyn hnr
-    rw [htw_anc_stay act hnsyn, hnr, hc1_pres.time_wait, hc1_pres.reopen]
-    exact htw_ex0
+    rw [htw_anc_stay act hnsyn, hnr, hc1_pres.time_wait]
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    exact ⟨htw_ex0.1, hc1_pres.tw_at_far.trans htw_ex0.2⟩
   have htw_restarted : ∀ act (tm : conn.Timers), (segSpec.isSyn = false ∨ act ≠ .process) →
       restartsTimeWait inc.agreed inc.proto (twMkRx row row2 now1 inc dg net bytes seg segSpec rs act) = true →
       tm.retransmit = seq.FAR → tm.ack = seq.FAR → tm.persist = seq.FAR → tm.idle = seq.FAR →
@@ -4635,16 +4718,17 @@ theorem tw_branch_classify {M Bf Rn Rw Ow : Type}
           (by rw [← htxt_s]; exact htext_le) hW_le heq
         change twInWin row segSpec = false at hf
         rw [hinw] at hf; cases hf
-    refine tw_branch_ack env hgate hfin_prev hrst_b sk' skl' ce'
+    refine tw_branch_ack env hgate hfin_prev hrst_b hmiss_f hpaws_f sk' skl' ce'
       hce_of hce_to h2_syn h2_noack ?_
     intro hsyn_f hack_f
     obtain ⟨step, c2a, haa, hcases⟩ := h2_ack hsyn_f hack_f
     refine ⟨step, c2a, haa, hcases.imp id ?_⟩
     rintro ⟨hgo, c3, c4, c5, c6, hh, hts, hce5, htxt, -, -, -, -, -, -, -, hc'⟩
-    refine ⟨hgo, c3, c4, c5, c6, hh, ?_, hce5, htxt, ?_⟩
+    refine ⟨hgo, c3, c4, c5, c6, hh, ?_, ?_, htxt, ?_⟩
     · rw [hacc_eq] at hts; exact hts
-    · dsimp only at hc'
-      rw [hacc_eq, ← hsegLen_eq] at hc'; exact hc'
+    · rw [hacc_eq] at hce5; exact hce5
+    · rw [hacc_eq] at hc'
+      exact hc'
 
 #print axioms TcpLayerTopCloseArriveTwClassify.take_general_tw_spec
 #print axioms TcpLayerTopCloseArriveTwClassify.tw_branch_classify

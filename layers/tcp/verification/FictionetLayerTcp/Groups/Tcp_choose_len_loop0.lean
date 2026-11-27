@@ -178,6 +178,6 @@ def Tcp.choose
           self1.rows «at»
       match o1 with
       | none => ok (none, self1)
-      | some row => ok (some (len, row.ends.network), self1)
+      | some row => ok (some (len, row.incarnation.ends.network), self1)
 
 end fictionet_layer_tcp

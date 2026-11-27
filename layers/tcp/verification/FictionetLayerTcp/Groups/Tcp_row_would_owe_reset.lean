@@ -47,23 +47,25 @@ def Tcp.row_would_owe_reset
     if b
     then ok false
     else
-      match row.state with
+      match row.incarnation.state with
       | conn.State.Closed => ok true
       | conn.State.Listen => arrive.has seg.flags arrive.ACK
       | conn.State.SynSent =>
         let b1 ← arrive.has seg.flags arrive.ACK
         if b1
         then
-          let ack ← seq.lift_seq row.send.una seg.ack
-          ok ((ack <= row.send.iss) || (ack > row.send.max))
+          let ack ← seq.lift_seq row.incarnation.send.una seg.ack
+          ok ((ack <= row.incarnation.send.iss) || (ack >
+            row.incarnation.send.max))
         else ok false
       | conn.State.SynReceived =>
         let b1 ← arrive.has seg.flags arrive.ACK
         if b1
         then
-          let ack ← seq.lift_seq row.send.una seg.ack
-          let low ← seq.sub0 row.send.una row.send.max_window
-          ok ((low <= ack) && (ack <= row.send.una))
+          let ack ← seq.lift_seq row.incarnation.send.una seg.ack
+          let low ←
+            seq.sub0 row.incarnation.send.una row.incarnation.send.max_window
+          ok ((low <= ack) && (ack <= row.incarnation.send.una))
         else ok false
       | conn.State.Established => ok false
       | conn.State.FinWait1 => ok false

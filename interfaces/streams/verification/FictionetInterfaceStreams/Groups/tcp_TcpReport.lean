@@ -26,6 +26,7 @@ namespace fictionet_interface_streams
 inductive tcp.TcpReport where
 | ClosedNormally : tcp.TcpReport
 | Aborted : tcp.TcpReport
+| Refused : tcp.TcpReport
 | UserTimeout : tcp.TcpReport
 | Closing : tcp.TcpReport
 | Icmp : Bool → Std.U8 → Std.U8 → tcp.TcpReport
@@ -72,12 +73,14 @@ def tcp.TcpReport.Insts.CoreCmpPartialEqTcpReport.eq
     match self with
     | tcp.TcpReport.ClosedNormally => ok true
     | tcp.TcpReport.Aborted => ok true
+    | tcp.TcpReport.Refused => ok true
     | tcp.TcpReport.UserTimeout => ok true
     | tcp.TcpReport.Closing => ok true
     | tcp.TcpReport.Icmp __self_0 __self_1 __self_2 =>
       match other with
       | tcp.TcpReport.ClosedNormally => ok true
       | tcp.TcpReport.Aborted => ok true
+      | tcp.TcpReport.Refused => ok true
       | tcp.TcpReport.UserTimeout => ok true
       | tcp.TcpReport.Closing => ok true
       | tcp.TcpReport.Icmp __arg1_0 __arg1_1 __arg1_2 =>
@@ -96,6 +99,7 @@ def tcp.TcpReport.Insts.CoreCmpPartialEqTcpReport.eq
       match other with
       | tcp.TcpReport.ClosedNormally => ok true
       | tcp.TcpReport.Aborted => ok true
+      | tcp.TcpReport.Refused => ok true
       | tcp.TcpReport.UserTimeout => ok true
       | tcp.TcpReport.Closing => ok true
       | tcp.TcpReport.Icmp _ _ _ => ok true

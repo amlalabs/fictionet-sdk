@@ -260,6 +260,20 @@ theorem receiveState_isSome_iff_peerSyn_of_valid {Secret : Type}
         rw [htk_eq]
         cases (r.seg.isSyn && r.d.action == .process) <;> simp
 
+private theorem receiveFinInv_of_discard (oldFin : Option UInt32)
+    (q : ReceiveState) (queue : List UInt32) (discard : Bool)
+    (h : RcvFinInv (some q)) (hdiscard : discard = true → q.finDone = false) :
+    RcvFinInv (some { q with
+      queued := if discard then queue else q.queued
+      fin := if discard then oldFin.filter (le32 q.next) else q.fin }) := by
+  cases discard
+  · exact h
+  · have hdone := hdiscard rfl
+    cases oldFin with
+    | none => simp [RcvFinInv, hdone]
+    | some f =>
+      cases hafter : le32 q.next f <;> simp [RcvFinInv, hdone, hafter]
+
 private theorem receiveArrival_finInv_core (a : Agreed) (pre : List Event) (r : Rx)
     (st : Option ReceiveState) (hinv : RcvFinInv st)
     (htk : r.taken = true)
@@ -308,8 +322,11 @@ private theorem receiveArrival_finInv_core (a : Agreed) (pre : List Event) (r : 
         let q : ReceiveState :=
           { next := n, queued := qs.filter (fun y => le32 n y), fin := fin0,
             finDone := fin0.any (fun f => lt32 f n) }
-        RcvFinInv (some q) from
-      this fin hfin_le
+        RcvFinInv (some q) by
+      refine receiveFinInv_of_discard old.fin _ _ _ (this fin hfin_le) ?_
+      intro h
+      have hnot := ((Bool.and_eq_true _ _).mp ((Bool.and_eq_true _ _).mp h).1).2
+      exact Bool.eq_false_iff.mpr (Bool.not_eq.mp hnot)
     intro fin0 hfin0_le
     cases fin0 with
     | none =>

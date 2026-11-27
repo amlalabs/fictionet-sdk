@@ -292,14 +292,15 @@ theorem length_withPrefix (p : List Event) : (withPrefix p).length = p.length :=
 theorem probesAnswered_snoc_quiet (a : Agreed) (p : List Event) (x : Tx) (hq : QuietRst x) :
     probesAnswered a (p ++ [.sent x]) = probesAnswered a p := by
   unfold probesAnswered
-  have hpw : peerAckWindow a (p ++ [.sent x]) = peerAckWindow a p := by
-    unfold peerAckWindow; rw [sndState_snoc_quiet a p x hq]
+  have hpw : adoptedZero a (p ++ [.sent x]) = adoptedZero a p := by
+    unfold adoptedZero effectiveWindow; rw [sndState_snoc_quiet a p x hq]
   rw [hpw, withPrefix_snoc, List.filter_append]
-  simp only [List.filter_cons, List.filter_nil, isProbe_quiet a x hq, Bool.false_eq_true,
+  have notProbe : isEffProbe a p x.seg = false := by simp [isEffProbe, hq.data]
+  simp only [List.filter_cons, List.filter_nil, notProbe, Bool.false_eq_true,
     ↓reduceIte, List.append_nil]
   congr 1
   cases hl : ((withPrefix p).filter fun pe => match pe.2 with
-      | .sent y => isProbe a pe.1 y.seg
+      | .sent y => isEffProbe a pe.1 y.seg
       | _ => false).getLast? with
   | none => rfl
   | some last =>

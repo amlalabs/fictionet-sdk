@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
 public import FictionetLayerTcp.Groups.seq_FAR
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -33,7 +33,7 @@ def conn.Conn.rto_ms
   assemble.Run)) (self : conn.Conn B E) :
   Result Std.U64
   := do
-  let rto ← fictionet_core.rtt.Tcp.impl.rto self.rtt
+  let rto ← fictionet_core.rtt.Tcp.impl.rto self.incarnation.rtt
   let i ← lift (UScalar.cast .U128 seq.FAR)
   if rto > i
   then ok seq.FAR

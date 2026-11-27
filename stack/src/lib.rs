@@ -22,10 +22,10 @@ use fictionet_layer_ip::{
 use fictionet_layer_link::{
     Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link, Medium as LinkMedium,
 };
+use fictionet_layer_udp::{ADDRESSES as UDP_ADDRESSES, Addresses as UdpAddresses};
 
 pub use tx::{
-    EthPlan, IpOnlyPlan, IpPlan, IpStep, LinkPlan, RawUdpPlan, RawUdpStep, TcpEthStep, TcpIpStep,
-    UdpEthStep, UdpIpStep,
+    EthPlan, IpOnlyPlan, IpPlan, IpStep, LinkPlan, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep,
 };
 
 /// High bit reserved on generation stamps so a facade can flag auxiliary
@@ -47,7 +47,7 @@ pub const REASSEMBLY_BYTES: usize = reassembly_bytes(REASSEMBLY_DATA);
 pub const MESSAGE_BYTES: usize = QUEUE * MESSAGE_MAX;
 
 /// The most addresses an interface holds, matching smoltcp's default.
-pub const IFACE_MAX_ADDR_COUNT: usize = 5;
+pub const IFACE_MAX_ADDR_COUNT: usize = fictionet_layer_link::IPV4_BROADCASTS;
 
 /// The IP layer's memory in a [`Stack`]: fixed-size arrays for every table
 /// and byte arena, requiring no heap allocation.
@@ -158,6 +158,23 @@ pub const fn config_gen_hash(v4: u32, v6: u128, s4: usize, s6: usize) -> u64 {
         & !AUX_GEN_BIT
 }
 
+/// Mixes every address of `addresses` into one word, so a change of any
+/// address changes the configuration generation stamp.
+const fn addresses_hash(addresses: &UdpAddresses) -> u64 {
+    let v4 = &addresses.v4;
+    let v6 = &addresses.v6;
+    let mut h = 0u64;
+    let mut at = 0;
+    while at < UDP_ADDRESSES {
+        h = rotl64(h, 13)
+            ^ (v4[at] as u64)
+            ^ rotl64(v6[at] as u64, 29)
+            ^ rotl64((v6[at] >> 64) as u64, 47);
+        at += 1;
+    }
+    h
+}
+
 /// Builds the stack's link layer on arrays of the default sizes.
 fn link_layer(medium: LinkMedium, address: [u8; 6], seed: u64) -> Option<Link<LinkArrays>> {
     Link::new(
@@ -219,6 +236,9 @@ pub struct Stack {
     generation: u64,
     /// The first assigned address of each family.
     sources: (u32, u128),
+    /// Every assigned address of each family UDP may send from, `0` in
+    /// empty places.
+    addresses: UdpAddresses,
     /// IP's `MMS_S` to an IPv4 and an IPv6 destination (RFC 1122 section 3.3.3).
     sizes: (usize, usize),
     addrs6: [Cidr6; IFACE_MAX_ADDR_COUNT],
@@ -229,6 +249,11 @@ pub struct Stack {
     /// Count of RFC 9293 §3.8.3 (b) / RFC 1122 §3.4 `ADVISE_DELIVPROB` negative
     /// delivery-problem notices consumed from TCP.
     negative_advice_count: u64,
+    link_failed: bool,
+}
+
+const fn link_notice_is_unreachable(record: &fictionet_interface_packets::ToIp<&[u8]>) -> bool {
+    matches!(record, fictionet_interface_packets::ToIp::Unreachable(_))
 }
 
 /// Delivers one upward link notice to `ip` and returns whether IP handled it
@@ -270,7 +295,9 @@ impl Stack {
             config_gen: 1,
             generation: 0,
             negative_advice_count: 0,
+            link_failed: false,
             sources: (0, 0),
+            addresses: UdpAddresses::NONE,
             sizes: (0, 0),
             addrs6: [NO_CIDR6; IFACE_MAX_ADDR_COUNT],
             addrs6_len: 0,
@@ -361,11 +388,30 @@ impl Stack {
         self.sources
     }
 
+    /// Every assigned IPv4 and IPv6 address, as many as UDP holds, `0` in
+    /// empty places.
+    #[must_use]
+    #[inline]
+    pub const fn addresses(&self) -> UdpAddresses {
+        self.addresses
+    }
+
     /// Maximum IPv4 and IPv6 transport payload sizes (`MMS_S`).
     #[must_use]
     #[inline]
     pub const fn sizes(&self) -> (usize, usize) {
         self.sizes
+    }
+
+    /// IP's link MTU for each family, IPv4 then IPv6: the most IP sends to
+    /// a destination on the link, its header included.
+    #[must_use]
+    pub const fn link_mtu(&self) -> (u32, u32) {
+        let (v4, v6) = self.ip.host.payload_max;
+        (
+            v4 + fictionet_layer_ip::HEADER4 as u32,
+            v6 + fictionet_layer_ip::HEADER6 as u32,
+        )
     }
 
     /// The current configuration generation stamp (with [`AUX_GEN_BIT`] clear).
@@ -438,15 +484,20 @@ impl Stack {
             link.address4(fictionet_interface_packets::Address4Request::Withdraw(held));
         }
 
+        let mut broadcasts = [0; IFACE_MAX_ADDR_COUNT];
         let mut i = 0;
         while i < len4 {
             let cidr = addrs4[i];
-            let _ = host.add4(cidr);
+            let added = host.add4(cidr);
+            if added && cidr.prefix < 31 {
+                broadcasts[i] = cidr.address | !fictionet_layer_ip::mask4(cidr.prefix);
+            }
             link.address4(fictionet_interface_packets::Address4Request::Install(
                 cidr.address,
             ));
             i += 1;
         }
+        link.set_ipv4_broadcasts(broadcasts);
 
         let mut j = 0;
         while j < len6 {
@@ -517,6 +568,7 @@ impl Stack {
         }
         self.generation = link.nd.generation;
         self.sources = self.first_addresses();
+        self.addresses = self.all_addresses();
         let mtu = self.ip.host.config.mtu;
         self.sizes = (
             mtu.saturating_sub(fictionet_layer_ip::HEADER4),
@@ -530,7 +582,8 @@ impl Stack {
         let extra = rotl64(gw4, 11)
             ^ rotl64(gw6 as u64, 23)
             ^ rotl64((gw6 >> 64) as u64, 41)
-            ^ rotl64(self.generation, 7);
+            ^ rotl64(self.generation, 7)
+            ^ addresses_hash(&self.addresses);
         self.config_gen = ((base ^ extra) | 1) & !AUX_GEN_BIT;
     }
 
@@ -547,6 +600,36 @@ impl Stack {
         }
         self.configure6();
         true
+    }
+
+    /// Whether a binding acquires the host's IPv4 address, and IP so takes
+    /// a unicast UDP datagram for it to an address the host does not hold
+    /// (`fictionet_layer_ip::Acquiring`, RFC 2131 section 4.1). Only on a
+    /// link that addresses its frames: on a bare IP medium a frame says
+    /// nothing of whom it is for, and the acquisition takes broadcasts
+    /// alone.
+    #[cold]
+    #[inline(never)]
+    pub const fn set_acquiring4(&mut self, acquiring: bool) {
+        self.ip
+            .set_acquiring4(acquiring & matches!(self.link.medium, LinkMedium::Ethernet));
+    }
+
+    /// Learns that the IPv4 neighbour `address` is at the link address
+    /// `link` (RFC 826's merge, as for an ARP packet from it), so a
+    /// datagram to it goes there with no ARP request: a DHCP server's reply
+    /// to the address it gives a client that cannot answer ARP for it yet
+    /// (RFC 2131 section 4.1: "the server unicasts DHCPOFFER and DHCPACK
+    /// messages to the client's hardware address and 'yiaddr' address").
+    #[cold]
+    #[inline(never)]
+    pub fn learn_neighbour4(&mut self, address: u32, link: [u8; 6]) {
+        let _ = self.link.learn(
+            address,
+            link,
+            self.last_now,
+            fictionet_layer_link::Insert::Yes,
+        );
     }
 
     /// Joins an IPv4 multicast group and queues an `IGMPv2` Membership Report.
@@ -629,6 +712,54 @@ impl Stack {
         (v4, v6)
     }
 
+    /// Every assigned IPv4 and IPv6 address, as many as UDP holds.
+    const fn all_addresses(&self) -> UdpAddresses {
+        let host = &self.ip.host;
+        let mut v4 = [0; UDP_ADDRESSES];
+        let mut v6 = [0; UDP_ADDRESSES];
+        let mut at = 0;
+        while at < UDP_ADDRESSES {
+            if at < host.v4_len {
+                v4[at] = host.v4[at].address;
+            }
+            if at < host.v6_len {
+                v6[at] = host.v6[at].address;
+            }
+            at += 1;
+        }
+        UdpAddresses { v4, v6 }
+    }
+
+    /// The IP size response for a UDP query. Both counts include the UDP header.
+    #[cold]
+    #[inline(never)]
+    #[must_use]
+    pub const fn udp_max_sizes(
+        &self,
+        local: fictionet_core::Address,
+        remote: fictionet_core::Address,
+        tos: u8,
+    ) -> (usize, usize) {
+        use fictionet_core::Address;
+
+        match remote {
+            Address::V4(bytes) => {
+                let source = match local {
+                    Address::V4(bytes) => u32::from_be_bytes(bytes),
+                    Address::V6(_) => 0,
+                };
+                let (receive, send) = self
+                    .ip
+                    .max_sizes4(self.last_now, (source, u32::from_be_bytes(bytes), tos));
+                (receive as usize, send as usize)
+            }
+            Address::V6(bytes) => {
+                let (receive, send) = self.ip.max_sizes6(u128::from_be_bytes(bytes));
+                (receive as usize, send as usize)
+            }
+        }
+    }
+
     /// Drains pending upward notices from the link layer (RFC 4861/4862
     /// address reports, link parameters, and unreachable next-hop records)
     /// into IP so `link.owed_up_len` never leaves `lower_wake` pinned at `0`.
@@ -640,6 +771,7 @@ impl Stack {
         while !done {
             match self.link.pull(now) {
                 Pulled::Up(record) => {
+                    self.link_failed |= link_notice_is_unreachable(&record);
                     let is_done = deliver_link_up_notice(&mut self.ip, now, record);
                     debug_assert!(is_done);
                 }
@@ -647,6 +779,12 @@ impl Stack {
             }
         }
         self.sync_link_due();
+    }
+
+    /// Whether a link failure may have unblocked deferred Ethernet datagrams.
+    #[must_use]
+    pub const fn link_failed(&self) -> bool {
+        self.link_failed
     }
 
     /// Runs bounded maintenance at the current clamped clock (`self.last_now`):

@@ -46,7 +46,12 @@ impl Violation {
     pub fn must(&self) -> bool {
         !matches!(
             self.rule,
-            "fin-ack-delay" | "slow" | "initial-window-unknown-smss" | "loss-window-inferred"
+            "fin-ack-delay"
+                | "slow"
+                | "initial-window-unknown-smss"
+                | "loss-window-inferred"
+                | "not-exercised"
+                | "probe-octet"
         )
     }
 }
@@ -148,6 +153,9 @@ struct Side {
     first_sent: HashMap<u32, (u64, u32)>,
     /// Whether nothing this side sent has been acknowledged yet.
     initial_open: bool,
+    /// Whether this side sent its SYN (or SYN,ACK) more than once: it
+    /// took the first as lost.
+    syn_resent: bool,
     /// The segments carrying new data sent into an open window while
     /// `initial_open`: when, and their new octets.
     initial_flight: Vec<(i64, u64)>,
@@ -566,6 +574,19 @@ impl Monitor {
                     "{octets} octets of data sent before any was acknowledged, for an {smss}: over IW = {max_octets} (RFC 5681 3.1 MUST: 2, 3 or 4 SMSS by SMSS)"
                 )));
             }
+            // RFC 5681 section 3.1: "if the SYN or SYN/ACK is lost, the
+            // initial window used by a sender after a correctly
+            // transmitted SYN MUST be one segment consisting of at most
+            // SMSS bytes." A side that sent its SYN again took the first
+            // as lost; the segment's size is the "mss" rule's.
+            if side.syn_resent
+                && let Some((at, _)) = side.initial_flight.get(1)
+            {
+                found.push((who, *at, "initial-window-syn-lost", format!(
+                    "{} segments of new data sent before any was acknowledged, after this side sent its SYN again: over the one segment RFC 5681 3.1 allows (\"if the SYN or SYN/ACK is lost, the initial window used by a sender after a correctly transmitted SYN MUST be one segment consisting of at most SMSS bytes\")",
+                    side.initial_flight.len()
+                )));
+            }
             if !exact
                 && over_segments.is_none()
                 && over_octets.is_none()
@@ -586,9 +607,11 @@ impl Monitor {
 
     fn sent_syn(&mut self, key: Key, t: &Tcp) {
         let side = self.sides.entry(key).or_default();
+        let resent = side.isn == Some(t.seq) && side.syn.is_some();
         if side.isn != Some(t.seq) {
             *side = Side::default();
         }
+        side.syn_resent |= resent;
         side.syn = Some(t.options.clone());
         side.isn = Some(t.seq);
         side.snd_max = Some(t.seq.wrapping_add(1));

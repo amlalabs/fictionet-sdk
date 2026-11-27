@@ -13,8 +13,8 @@ public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_MAX_RTR_SOLICITATION_DELAY_MS
 public import FictionetLayerLink.Groups.discovery_active_at
-public import FictionetLayerLink.Groups.OWED_UP
 public import FictionetLayerLink.Groups.Link_schedule
+public import FictionetLayerLink.Groups.OWED_UP
 public import FictionetLayerLink.Groups.nd_Nd_own_place
 public import FictionetLayerLink.Groups.discovery_Link_drop_owed_na_loop
 public import FictionetLayerLink.Groups.nd_NO_OWN

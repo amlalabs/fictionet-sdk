@@ -38,7 +38,11 @@ def Link.first_empty_loop
       | Kept.Unresolved => ok false
       | Kept.Resolved => ok false
     if b
-    then ok «at»
+    then
+      if n.until = 0#u64
+      then ok «at»
+      else let at1 ← «at» + 1#usize
+           Link.first_empty_loop neighbours at1
     else let at1 ← «at» + 1#usize
          Link.first_empty_loop neighbours at1
   else ok (Slice.len neighbours)

@@ -42,12 +42,13 @@ theorem rmi_ecn_release_tw {Bf Rn : Type}
     (htw : row.state = .TimeWait) :
     RowMatchesInc lwB lwE l nm
       { row with
-        cold_mask := mask,
-        timers := { row.timers with retransmit := seq.FAR },
-        ecn := { row.ecn with timer_hold := false } } inc := by
+        incarnation.cold_mask := mask,
+        incarnation.timers := { row.timers with retransmit := seq.FAR },
+        incarnation.ecn := { row.ecn with timer_hold := false } } inc := by
   refine TcpLayerTopFrame.rowMatchesInc_row_step hrm [.ecnState, .timersRetransmit] ?_ ?_
   · intro part unchanged
-    cases part <;> simp [TcpLayerTopFrame.Part.Same] <;> exact False.elim (unchanged (by decide))
+    cases part <;> simp [TcpLayerTopFrame.Part.Same, TcpLayerUser.connSynTimestampOffer] <;>
+      exact False.elim (unchanged (by decide))
   frame_rest
   case ecn_sync =>
     intro hft
@@ -82,8 +83,8 @@ theorem slotInv_ecn_release
     (hmax : row.send.una = row.send.max)
     (hr : conn.Conn.refresh_cold_mask bR bM eR eM
       { row with
-        timers := { row.timers with retransmit := seq.FAR },
-        ecn := { row.ecn with timer_hold := false } } = ok r)
+        incarnation.timers := { row.timers with retransmit := seq.FAR },
+        incarnation.ecn := { row.ecn with timer_hold := false } } = ok r)
     (hw : w.val = min r.timers.retransmit.val
       (min r.timers.ack.val (min r.timers.time_wait.val
         (min r.timers.persist.val r.timers.idle.val))))
@@ -91,25 +92,27 @@ theorem slotInv_ecn_release
     (hcs' : cs' (slotRecordId i row) = pre ++ [inc'])
     (hag : inc'.agreed = inc.agreed) (hpr : inc'.proto = inc.proto)
     (hpair : inc'.pair = inc.pair) (hstart : inc'.start = inc.start)
+    (hsettings : ∀ {A : Type} (f : UserCall → Option A),
+      lastCall (entries inc'.log) f = lastCall (entries inc.log) f)
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc'.agreed (entries inc'.log)
       inc'.start.isReopened)
     (hrm' : ∀ mask : U8,
       r = { row with
-        cold_mask := mask,
-        timers := { row.timers with retransmit := seq.FAR },
-        ecn := { row.ecn with timer_hold := false } } →
+        incarnation.cold_mask := mask,
+        incarnation.timers := { row.timers with retransmit := seq.FAR },
+        incarnation.ecn := { row.ecn with timer_hold := false } } →
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId i row)
-        { r with timers := { r.timers with wake := w } } inc') :
-    SlotInv laws config key cs' (l ++ es) clk ro ao i { r with timers := { r.timers with wake := w } } ∧
+        { r with incarnation.timers := { r.timers with wake := w } } inc') :
+    SlotInv laws config key cs' (l ++ es) clk ro ao i { r with incarnation.timers := { r.timers with wake := w } } ∧
     r = { row with
-      cold_mask := r.cold_mask,
-      timers := { row.timers with retransmit := seq.FAR },
-      ecn := { row.ecn with timer_hold := false } } ∧
+      incarnation.cold_mask := r.cold_mask,
+      incarnation.timers := { row.timers with retransmit := seq.FAR },
+      incarnation.ecn := { row.ecn with timer_hold := false } } ∧
     (r.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
   obtain ⟨mask, hm, hbit⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM
     { row with
-      timers := { row.timers with retransmit := seq.FAR },
-      ecn := { row.ecn with timer_hold := false } }
+      incarnation.timers := { row.timers with retransmit := seq.FAR },
+      incarnation.ecn := { row.ecn with timer_hold := false } }
   have hsound := (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound bR bM eR eM _ _ hm).2
   rw [hm] at hr
   obtain rfl := ok_inj hr
@@ -117,9 +120,9 @@ theorem slotInv_ecn_release
   refine ⟨?_, rfl, hbit⟩
   set row' : conn.Conn Bf Rn :=
     { row with
-      cold_mask := mask,
-      timers := { row.timers with retransmit := seq.FAR, wake := w },
-      ecn := { row.ecn with timer_hold := false } } with hrow'
+      incarnation.cold_mask := mask,
+      incarnation.timers := { row.timers with retransmit := seq.FAR, wake := w },
+      incarnation.ecn := { row.ecn with timer_hold := false } } with hrow'
   have hbit' : (mask.val &&& conn.COLD_DEFERRED.val) =
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := hbit
   have hsound' : ColdMaskSound row' := hsound
@@ -156,7 +159,6 @@ theorem slotInv_ecn_release
       live_no_reset := h.live_no_reset
       live_no_close_report := h.live_no_close_report
       est_fin_none := h.est_fin_none
-      echo_negotiated := EchoRow.frame h.echo_negotiated rfl rfl (fun _ => rfl) rfl rfl
       rx_shift_eq := h.rx_shift_eq
       retrans_limits_wf := h.retrans_limits_wf
       syn_una_iss_sync := h.syn_una_iss_sync
@@ -173,15 +175,17 @@ theorem slotInv_ecn_release
             a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc',
             by rw [hid, hcs', hlast'], hrm2, hgen⟩⟩
       reopen_saved_sync := fun inc0 ha htw => by
-        obtain rfl := hinc inc0 ha
-        obtain ⟨b1, b2, b3, pre0, prev, hc, hb⟩ := h.reopen_saved_sync inc hact0 htw
+        have equal := hinc inc0 ha
+        subst inc0
+        obtain ⟨b1, b2, saved, pre0, prev, hs, hc, hb⟩ := h.reopen_saved_sync inc hact0 htw
         have hpre : pre = pre0 ++ [prev] := by
           have e : pre ++ [inc] = (pre0 ++ [prev]) ++ [inc] := by rw [← hcs, hc]; simp
           exact List.append_inj_left' e rfl
-        refine ⟨b1, b2, hstart.trans b3, pre0, prev, by rw [hid, hcs', hpre]; simp, ?_⟩
-        unfold ReopenBody at hb ⊢
-        rw [hpair]
-        exact hb
+        refine ⟨b1, hstart.trans b2, saved, pre0, prev, hs, by rw [hid, hcs', hpre]; simp, ?_⟩
+        change ReopenBody config key inc' prev saved row.settings row.reopen.prev_max row.ends
+          ((bufLaw laws).view row.recv_buffer.storage).length row.now.val
+        simpa only [ReopenBody, hpair, nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow,
+          reportsOn, diffservNow, ttlNow, settingsNow, Settings.read, hsettings] using hb
       rto_floor := fun _ _ hne => (hne rfl).elim
       persist_floor := fun _ _ => h.persist_floor inc hact0
       persist_at_una := fun _ _ => h.persist_at_una inc hact0

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_ACK
@@ -33,7 +34,7 @@ def output.Conn.plan_ack
   Result (Option output.Plan)
   := do
   let b ←
-    match self.state with
+    match self.incarnation.state with
     | conn.State.Closed => ok true
     | conn.State.Listen => ok true
     | conn.State.SynSent => ok true
@@ -45,8 +46,10 @@ def output.Conn.plan_ack
     | conn.State.Closing => ok false
     | conn.State.LastAck => ok false
     | conn.State.TimeWait => ok false
-  if self.ack_owed && (¬ b)
-  then ok (some { seq := self.send.max, text := 0#u64, flags := arrive.ACK })
+  if self.incarnation.ack_owed && (¬ b)
+  then
+    ok (some
+      { seq := self.incarnation.send.max, text := 0#u64, flags := arrive.ACK })
   else ok none
 
 end fictionet_layer_tcp

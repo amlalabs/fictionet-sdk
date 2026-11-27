@@ -2,10 +2,9 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_KeepAlive
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.arrive_FIN
-public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.arrive_PSH
 public import FictionetLayerTcp.Groups.arrive_ACK
@@ -56,32 +55,36 @@ def output.Conn.plan_new_text
     then
       let flags1 ← lift (flags ||| arrive.FIN)
       ok (output.Planned.Segment
-        { seq := self.send.next, text, flags := flags1 })
-    else ok (output.Planned.Segment { seq := self.send.next, text, flags })
+        { seq := self.incarnation.send.next, text, flags := flags1 })
+    else
+      ok (output.Planned.Segment
+        { seq := self.incarnation.send.next, text, flags })
   else
-    let b ← seq.reached self.timers.persist self.now
-    if (b && (unsent > 0#u64)) && (self.agreed.send_mss > 0#u64)
+    let b ← seq.reached self.incarnation.timers.persist self.now
+    if (b && (unsent > 0#u64)) && (self.incarnation.agreed.send_mss > 0#u64)
     then
       let fits ←
         output.Conn.fits coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self unsent self.agreed.send_mss
+          coreconvertAsMutESliceRunInst self unsent
+          self.incarnation.agreed.send_mss
       let i ← lift (arrive.ACK ||| arrive.PSH)
       if fits > 0#u64
       then
         ok (output.Planned.Segment
-          { seq := self.send.next, text := fits, flags := i })
+          { seq := self.incarnation.send.next, text := fits, flags := i })
       else
         ok (output.Planned.Segment
-          { seq := self.send.next, text := 1#u64, flags := i })
+          { seq := self.incarnation.send.next, text := 1#u64, flags := i })
     else
       let b1 ←
-        match self.keep_alive_owed with
+        match self.incarnation.keep_alive_owed with
         | conn.KeepAlive.No => ok false
         | conn.KeepAlive.Owed => ok true
-      if (b1 && (self.send.max = self.send.una)) && (¬ self.ack_owed)
+      if (b1 && (self.incarnation.send.max = self.incarnation.send.una)) && (¬
+        self.incarnation.ack_owed)
       then
-        let i ← self.send.next - 1#u64
+        let i ← self.incarnation.send.next - 1#u64
         ok (output.Planned.Segment
           { seq := i, text := 0#u64, flags := arrive.ACK })
       else
@@ -106,7 +109,7 @@ def output.Conn.plan_new_initial
   assemble.Run)) (self : conn.Conn B E) (unsent : Std.U64) :
   Result output.Planned
   := do
-  let i ← lift (self.cold_mask &&& conn.COLD_TX)
+  let i ← lift (self.incarnation.cold_mask &&& conn.COLD_TX)
   if i != 0#u8
   then
     output.Conn.plan_new_tx coreconvertAsRefBSliceU8Inst
@@ -120,32 +123,14 @@ def output.Conn.plan_new_initial
         let text1 ←
           output.Conn.sendable_counted coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self unsent self.agreed.send_mss
-        ok (self.agreed, text1)
-      else ok (self.agreed, 0#u64)
+            coreconvertAsMutESliceRunInst self unsent
+            self.incarnation.agreed.send_mss
+        ok (self.incarnation.agreed, text1)
+      else ok (self.incarnation.agreed, 0#u64)
     output.Conn.plan_new_text coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst { self with agreed := a } unsent text
-
-/-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::plan_new_cold]:
-    Source: 'layers/tcp/src/output.rs' -/
-def output.Conn.plan_new_cold
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (unsent : Std.U64) :
-  Result output.Planned
-  := do
-  let i ← lift (self.cold_mask &&& conn.COLD_IW)
-  if i != 0#u8
-  then
-    output.Conn.plan_new_initial coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self unsent
-  else
-    output.Conn.plan_new_tx coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self unsent false
+      coreconvertAsMutESliceRunInst
+      { self with incarnation := { self.incarnation with agreed := a } } unsent
+      text
 
 end fictionet_layer_tcp

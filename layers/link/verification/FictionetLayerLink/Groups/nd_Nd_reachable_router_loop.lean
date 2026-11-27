@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.Kept
-public import FictionetLayerLink.Groups.nd_Nd_place_loop
 public import FictionetLayerLink.Groups.nd_Nd_routers_len
+public import FictionetLayerLink.Groups.nd_Nd_resolved
 public import FictionetLayerLink.Groups.nd_Nd_any_router_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

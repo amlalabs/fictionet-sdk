@@ -77,7 +77,7 @@ def Tcp.host_status
       ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
         fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist)
     else
-      let o1 ← tcp_state_of row.state
+      let o1 ← tcp_state_of row.incarnation.state
       match o1 with
       | none =>
         ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused

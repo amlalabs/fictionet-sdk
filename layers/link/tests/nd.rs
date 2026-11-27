@@ -12,7 +12,7 @@ use fictionet_interface_packets::{AddressReport, AddressRequest, Frame, IpInput,
 use fictionet_layer_link::nd::{
     ALL_NODES, ALL_ROUTERS, DELAY_FIRST_PROBE_TIME_MS, IsRouter, Reach, solicited_node,
 };
-use fictionet_layer_link::{Arenas, Arrays, Config, HEADER, Link, Medium, OwnState};
+use fictionet_layer_link::{Arenas, Arrays, Config, HEADER, Link, Medium, Memory, OwnState};
 
 /// A link on arrays of the default sizes.
 fn made(medium: Medium, address: [u8; 6], seed: u64) -> Link<Arrays> {
@@ -177,7 +177,7 @@ fn read(f: &[u8]) -> Sent {
     }
 }
 
-fn install(l: &mut Link<Arrays>, address: u128) {
+fn install<M: Memory>(l: &mut Link<M>, address: u128) {
     l.request(
         0,
         AddressRequest::Install {
@@ -189,7 +189,7 @@ fn install(l: &mut Link<Arrays>, address: u128) {
     );
 }
 
-fn drain(l: &mut Link<Arrays>, now: u64) -> Vec<Vec<u8>> {
+fn drain<M: Memory>(l: &mut Link<M>, now: u64) -> Vec<Vec<u8>> {
     let mut frames = Vec::new();
     while let Some(h) = l.prepare(now) {
         let mut out = vec![0xaa; h.len];
@@ -515,6 +515,88 @@ fn an_unresolved_neighbour_is_solicited_then_reached() {
     l.wrap(3600, &hop(YOU), &mut out);
     assert_eq!(&out[..6], &PEER);
     assert_eq!(&out[12..14], &[0x86, 0xdd]);
+}
+
+#[test]
+fn each_resolving_neighbor_keeps_its_pending_advertisement() {
+    struct LargerCache;
+
+    impl Memory for LargerCache {
+        type Addresses = <Arrays as Memory>::Addresses;
+        type Neighbours = <Arrays as Memory>::Neighbours;
+        type Own = <Arrays as Memory>::Own;
+        type Neighbours6 = [fictionet_layer_link::nd::Neighbour6; 9];
+        type Routers6 = <Arrays as Memory>::Routers6;
+        type Owed = <Arrays as Memory>::Owed;
+    }
+
+    let defaults = Arenas::arrays();
+    let mut link = Link::<LargerCache>::new(
+        &Config {
+            neighbours6: 9,
+            ..Config::DEFAULT
+        },
+        Arenas {
+            addresses: defaults.addresses,
+            neighbours: defaults.neighbours,
+            own: defaults.own,
+            neighbours6: [fictionet_layer_link::nd::NO_NEIGHBOUR6; 9],
+            routers6: defaults.routers6,
+            owed: defaults.owed,
+        },
+        Medium::Ethernet,
+        OURS,
+        7,
+    )
+    .expect("the configured layout");
+    install(&mut link, ME);
+    for now in [0, 1000, 2000] {
+        drain(&mut link, now);
+    }
+    assert!(link.nd.own_in(ME, OwnState::Assigned));
+    let peers = link.owed.len();
+    for offset in 0..peers {
+        let address = YOU + offset as u128;
+        let solicitation = icmp6(OURS, PEER, address, ME, 255, &ns(ME, None));
+        assert!(matches!(
+            link.arrive(
+                3000,
+                Wire {
+                    bytes: &solicitation
+                }
+            ),
+            Arrival::Done
+        ));
+    }
+    let requests = not_rs(drain(&mut link, 3000));
+    assert_eq!(
+        requests.iter().filter(|frame| frame.kind == 135).count(),
+        peers
+    );
+    for offset in 0..peers {
+        let address = YOU + offset as u128;
+        let advertisement = icmp6(
+            OURS,
+            PEER,
+            address,
+            ME,
+            255,
+            &na(false, true, true, address, Some(PEER)),
+        );
+        let _ = link.arrive(
+            3100,
+            Wire {
+                bytes: &advertisement,
+            },
+        );
+        let replies = not_rs(drain(&mut link, 3100));
+        assert!(
+            replies
+                .iter()
+                .any(|frame| frame.kind == 136 && frame.destination == address),
+            "pending reply to {address:x} was displaced by another neighbor"
+        );
+    }
 }
 
 #[test]
@@ -1333,4 +1415,46 @@ fn a_recreated_entry_waits_for_a_retrans_timer_raised_after_the_eviction() {
         assert!(!solicited(drain(&mut l, t)).contains(&GONE), "at {t}");
     }
     assert!(solicited(drain(&mut l, 8100)).contains(&GONE));
+}
+
+/// RFC 4861 section 4.6: "Nodes MUST silently discard an ND packet that
+/// contains an option with length zero"; and section 7.1.1/7.1.2: every
+/// included option has a length greater than zero. Wherever the bad
+/// option sits, and whatever message carries it, nothing is learned and
+/// nothing is answered.
+#[test]
+fn a_message_with_a_zero_length_option_changes_nothing() {
+    let g = solicited_node(ME);
+    let mut zero_first = ns(ME, None);
+    zero_first.extend_from_slice(&[1, 0, 0, 0, 0, 0, 0, 0]);
+    zero_first.extend(link_option(1, PEER));
+    let mut zero_after = ns(ME, Some(PEER));
+    zero_after.extend_from_slice(&[14, 0, 0, 0, 0, 0, 0, 0]);
+    let mut overrun = ns(ME, Some(PEER));
+    overrun.extend_from_slice(&[14, 2, 0, 0, 0, 0, 0, 0]);
+    let mut short = ns(ME, Some(PEER));
+    short.extend_from_slice(&[14, 1, 0, 0]);
+    for (name, message) in [
+        ("zero-length option first", zero_first),
+        ("zero-length option after SLLA", zero_after),
+        ("option past the message", overrun),
+        ("option header cut short", short),
+    ] {
+        let mut l = assigned();
+        let f = icmp6(group_mac(g), PEER, YOU, g, 255, &message);
+        l.arrive(3000, Wire { bytes: &f });
+        assert_eq!(l.nd.entry(YOU), None, "{name}: an entry");
+        assert!(not_rs(drain(&mut l, 3000)).is_empty(), "{name}: a reply");
+    }
+    let ra_good = ra(64, 1800, 0, 0, Some(PEER), Some(1400));
+    let mut l = assigned();
+    let f = icmp6(group_mac(ALL_NODES), PEER, ROUTER, ALL_NODES, 255, &ra_good);
+    l.arrive(3000, Wire { bytes: &f });
+    assert!(l.nd.entry(ROUTER).is_some(), "the control RA is taken");
+    let mut ra_zero = ra_good.clone();
+    ra_zero.extend_from_slice(&[3, 0, 0, 0, 0, 0, 0, 0]);
+    let mut l = assigned();
+    let f = icmp6(group_mac(ALL_NODES), PEER, ROUTER, ALL_NODES, 255, &ra_zero);
+    l.arrive(3000, Wire { bytes: &f });
+    assert_eq!(l.nd.entry(ROUTER), None, "RA: an entry");
 }

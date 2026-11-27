@@ -65,12 +65,13 @@ theorem syn_unsent_synSent_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (hst : c.state = .SynSent) :
     user.Conn.syn_unsent bR bM eR eM c =
-      ok (match c.isn with
+      ok (match c.incarnation.isn with
         | .Due => decide (c.send.max = c.send.iss)
         | .Seated => false) := by
   unfold user.Conn.syn_unsent
-  cases hi : c.isn with
-  | Due => simp only [bind_ok, ↓reduceIte, hst]
+  have state : c.incarnation.state = .SynSent := hst
+  cases hi : c.incarnation.isn with
+  | Due => simp only [bind_ok, ↓reduceIte, state]
   | Seated => simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
 
 /-! ## `arrive_row_with` on a quiet `SynSent` row -/
@@ -114,6 +115,7 @@ theorem arrive_row_with_synSent_spec {B E : Type}
           decoded.options.window_scale decoded.options.sack_permitted seg bytes
           row2.agreed.receive_shift) := by
   cases row
+  cases ‹conn.Incarnation›
   dsimp only at hnow hwake hst
   subst hnow hst
   unfold arrive_row_with

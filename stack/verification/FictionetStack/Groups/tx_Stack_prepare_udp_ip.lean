@@ -35,12 +35,13 @@ namespace fictionet_stack
     Visibility: public -/
 def tx.Stack.prepare_udp_ip
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} (fictionet_layer_udpmemoryMemoryInst :
-  fictionet_layer_udp.memory.Memory M Clause0_Meta Clause0_Payload
-  Clause0_Rows) (self : Stack)
-  (udp : fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows) :
+  : Type _} {Clause0_Addresses : Type _} (fictionet_layer_udpmemoryMemoryInst :
+  fictionet_layer_udp.memory.Memory M Clause0_Meta Clause0_Payload Clause0_Rows
+  Clause0_Addresses) (self : Stack)
+  (udp : fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows
+  Clause0_Addresses) :
   Result (tx.UdpIpStep × Stack × (fictionet_layer_udp.Udp M Clause0_Meta
-    Clause0_Payload Clause0_Rows))
+    Clause0_Payload Clause0_Rows Clause0_Addresses))
   := do
   let (o, udp1) ←
     fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare

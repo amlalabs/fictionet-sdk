@@ -39,281 +39,147 @@ theorem conn_unsent_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) :
     ∃ u : U64, conn.Conn.unsent bR bM eR eM row = ok u ∧
-      u.val = row.send.buffer.len.val - (row.send.next.val - row.send.una.val) := by
+      u.val = row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) := by
   unfold conn.Conn.unsent
-  obtain ⟨sent, hsent, hsentv⟩ := seq_sub0_spec row.send.next row.send.una
+  obtain ⟨sent, hsent, hsentv⟩ := seq_sub0_spec row.incarnation.send.next row.incarnation.send.una
   rw [hsent, bind_ok]
   simp only [lift, bind_ok]
-  obtain ⟨u, hu, huv⟩ := seq_sub0_spec (UScalar.cast .U64 row.send.buffer.len) sent
+  obtain ⟨u, hu, huv⟩ := seq_sub0_spec (UScalar.cast .U64 row.send_buffer.len) sent
   refine ⟨u, hu, ?_⟩
-  have hcast : (UScalar.cast .U64 row.send.buffer.len).val = row.send.buffer.len.val :=
-    TcpLayerScoreboard.cast_usize_u64 row.send.buffer.len
+  have hcast : (UScalar.cast .U64 row.send_buffer.len).val = row.send_buffer.len.val :=
+    TcpLayerScoreboard.cast_usize_u64 row.send_buffer.len
   omega
 
 theorem listen_again_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) :
-    ∃ rs row', conn.ReopenState.NONE = ok rs ∧
+    ∃ rs row', conn.ReopenState.NONE = rs ∧
       arrive.Conn.listen_again bR bM eR eM row = ok row' ∧
       row' = { row with
-        state := conn.State.Listen,
-        ack_owed := false,
-        keep_alive_owed := conn.KeepAlive.No,
-        cold_mask := row.cold_mask &&& ~~~ conn.COLD_DEFERRED,
-        timers := conn.Timers.NONE,
-        send := { row.send with
-          buffer := { row.send.buffer with start := 0#usize, len := 0#usize },
-          fin := conn.Fin.None },
-        recv := { row.recv with
-          buffer := { row.recv.buffer with start := 0#usize, len := 0#usize },
-          fin := false,
-          early := { row.recv.early with len := 0#usize } },
-        keep_alive_at := seq.FAR,
-        user_timeout_at := seq.FAR,
+        incarnation.state := conn.State.Listen,
+        incarnation.ack_owed := false,
+        incarnation.keep_alive_owed := conn.KeepAlive.No,
+        incarnation.cold_mask := row.incarnation.cold_mask &&& ~~~ conn.COLD_DEFERRED,
+        incarnation.timers := conn.Timers.NONE,
+        incarnation.send.fin := conn.Fin.None,
+        incarnation.recv.fin := false,
+        send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize },
+        recv_buffer := { row.recv_buffer with start := 0#usize, len := 0#usize },
+        early := { row.early with len := 0#usize },
+        incarnation.keep_alive_at := seq.FAR,
+        incarnation.user_timeout_at := seq.FAR,
+        incarnation.challenge := { row.incarnation.challenge with count := 0#u32 },
+        incarnation.tw_at_far := false,
         reopen := rs } ∧
-      (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
-      row'.timers.wake = seq.FAR ∧
-      rs.from_tw = false ∧ rs.tw_at_far = false := by
+      (row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
+      row'.incarnation.timers.wake = seq.FAR ∧
+      rs.from_tw = false ∧ rs.saved = none := by
   obtain ⟨rs, hrs_eq, htw, hftw⟩ := reopenState_none_total
-  have hcm_zero : ((row.cold_mask &&& ~~~ conn.COLD_DEFERRED).val &&& conn.COLD_DEFERRED.val) = 0 := by
-    have hval : (row.cold_mask &&& ~~~ conn.COLD_DEFERRED).val =
-        (row.cold_mask.bv &&& ~~~ conn.COLD_DEFERRED.bv).toNat := rfl
-    have hbv : (row.cold_mask.bv &&& ~~~ conn.COLD_DEFERRED.bv) &&& conn.COLD_DEFERRED.bv = 0#8 := by
+  have hcm_zero : ((row.incarnation.cold_mask &&& ~~~ conn.COLD_DEFERRED).val &&& conn.COLD_DEFERRED.val) = 0 := by
+    have hval : (row.incarnation.cold_mask &&& ~~~ conn.COLD_DEFERRED).val =
+        (row.incarnation.cold_mask.bv &&& ~~~ conn.COLD_DEFERRED.bv).toNat := rfl
+    have hbv : (row.incarnation.cold_mask.bv &&& ~~~ conn.COLD_DEFERRED.bv) &&& conn.COLD_DEFERRED.bv = 0#8 := by
       rw [BitVec.and_assoc, BitVec.not_and_self]; simp
     rw [hval]
     have hnat := congrArg BitVec.toNat hbv
     simpa [BitVec.toNat_and] using hnat
   refine ⟨rs, { row with
-        state := conn.State.Listen,
-        ack_owed := false,
-        keep_alive_owed := conn.KeepAlive.No,
-        cold_mask := row.cold_mask &&& ~~~ conn.COLD_DEFERRED,
-        timers := conn.Timers.NONE,
-        send := { row.send with
-          buffer := { row.send.buffer with start := 0#usize, len := 0#usize },
-          fin := conn.Fin.None },
-        recv := { row.recv with
-          buffer := { row.recv.buffer with start := 0#usize, len := 0#usize },
-          fin := false,
-          early := { row.recv.early with len := 0#usize } },
-        keep_alive_at := seq.FAR,
-        user_timeout_at := seq.FAR,
+        incarnation.state := conn.State.Listen,
+        incarnation.ack_owed := false,
+        incarnation.keep_alive_owed := conn.KeepAlive.No,
+        incarnation.cold_mask := row.incarnation.cold_mask &&& ~~~ conn.COLD_DEFERRED,
+        incarnation.timers := conn.Timers.NONE,
+        incarnation.send.fin := conn.Fin.None,
+        incarnation.recv.fin := false,
+        send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize },
+        recv_buffer := { row.recv_buffer with start := 0#usize, len := 0#usize },
+        early := { row.early with len := 0#usize },
+        incarnation.keep_alive_at := seq.FAR,
+        incarnation.user_timeout_at := seq.FAR,
+        incarnation.challenge := { row.incarnation.challenge with count := 0#u32 },
+        incarnation.tw_at_far := false,
         reopen := rs }, hrs_eq, ?_, rfl, hcm_zero, by simp [conn.Timers.NONE], hftw, htw⟩
   unfold arrive.Conn.listen_again
   simp only [ring.Ring.clear, assemble.Runs.clear, bind_ok]
-  rw [hrs_eq, bind_ok]
-  simp only [lift, bind_ok]
+  simp only [hrs_eq, lift, bind_ok]
+
+/-- The saved incarnation supplies the restored protocol state. Application
+settings, pending notifications, and buffer allocations come from the live row. -/
+def timeWaitRestoreRow {B E : Type} (row : conn.Conn B E) (saved : conn.Incarnation) :
+    conn.Conn B E :=
+  { row with
+    incarnation := { saved with
+      state := .TimeWait,
+      idle := if (row.settings.keep_alive_ms &&& row.settings.user_timeout_ms) = seq.FAR then .Off else .On,
+      cold_mask := (saved.cold_mask &&& (~~~ conn.COLD_DEFERRED)) |||
+        (row.incarnation.cold_mask &&& conn.COLD_DEFERRED),
+      timers := { conn.Timers.NONE with time_wait := saved.timers.time_wait, wake := saved.timers.time_wait },
+      last_heard := row.now,
+      keep_alive_from := row.now,
+      keep_alive_at := seq.FAR,
+      user_timeout_at := seq.FAR,
+      retrans := { saved.retrans with
+        r1_advised := row.incarnation.retrans.r1_advised,
+        negative_advice_owed := row.incarnation.retrans.negative_advice_owed },
+      challenge := { saved.challenge with
+        count := if saved.challenge.count > row.settings.challenge_limit
+          then row.settings.challenge_limit else saved.challenge.count } },
+    reopen := { row.reopen with saved := none, from_tw := false },
+    send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize },
+    recv_buffer := { row.recv_buffer with start := 0#usize, len := 0#usize },
+    early := { row.early with len := 0#usize },
+    sacked := { row.sacked with len := 0#usize } }
+
+theorem restore_time_wait_refresh_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (saved : conn.Incarnation) (present : row.reopen.saved = some saved) :
+    ∃ mask : U8,
+      arrive.Conn.restore_time_wait bR bM eR eM row =
+        ok { timeWaitRestoreRow row saved with incarnation.cold_mask := mask, changed := true } ∧
+      (mask.val &&& conn.COLD_DEFERRED.val) = (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      conn.Conn.refresh_cold_mask bR bM eR eM (timeWaitRestoreRow row saved) =
+        ok { timeWaitRestoreRow row saved with incarnation.cold_mask := mask } := by
+  obtain ⟨mask, run, frame⟩ := refresh_cold_mask_spec bR bM eR eM (timeWaitRestoreRow row saved)
+  refine ⟨mask, ?_, frame.trans ?_, run⟩
+  · unfold arrive.Conn.restore_time_wait
+    simp only [present, lift, bind_ok, ring.Ring.clear, assemble.Runs.clear]
+    split <;>
+      simp only [bind_ok, alive.Conn.settle_idle, lift] <;>
+      split <;>
+      (rename_i limit idle
+       simp only [bind_ok]
+       have settled : ∀ next : conn.Conn B E,
+           next = timeWaitRestoreRow row saved →
+           conn.Conn.refresh_cold_mask bR bM eR eM next =
+             ok { timeWaitRestoreRow row saved with incarnation.cold_mask := mask } := by
+         intro next eq
+         subst next
+         exact run
+       rw [settled _ (by simp only [timeWaitRestoreRow, limit, idle, ↓reduceIte]), bind_ok])
+  · change (((saved.cold_mask &&& (~~~ conn.COLD_DEFERRED)) |||
+      (row.incarnation.cold_mask &&& conn.COLD_DEFERRED)).val &&& conn.COLD_DEFERRED.val) =
+      row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val
+    have disjoint : (~~~ conn.COLD_DEFERRED : U8).val &&& conn.COLD_DEFERRED.val = 0 := by
+      unfold conn.COLD_DEFERRED
+      decide
+    rw [UScalar.val_or, Nat.and_or_distrib_right, UScalar.val_and, UScalar.val_and,
+      Nat.and_assoc, disjoint, Nat.and_zero, Nat.zero_or, Nat.and_assoc, Nat.and_self]
 
 theorem restore_time_wait_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) :
-    let sv := row.reopen.saved
-    ∃ (tws : conn.TimeWaitSaved) (mask : U8) (wake_t : U64) (row' : conn.Conn B E),
-      conn.TimeWaitSaved.NONE = ok tws ∧
-      arrive.Conn.restore_time_wait bR bM eR eM row = ok row' ∧
-      wake_t.val = sv.time_wait_at.val ∧
-      (mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-      row' = { row with
-        state := conn.State.TimeWait,
-        ack_owed := false,
-        changed := true,
-        cold_mask := mask,
-        nagle := sv.nagle,
-        idle := if (sv.keep_alive_ms &&& sv.user_timeout_ms) = seq.FAR
-          then conn.Idle.Off else conn.Idle.On,
-        ts_recent := sv.ts_recent,
-        has_rx_ack_window := sv.has_rx_ack_window,
-        last_rx_ack_window := sv.last_rx_ack_window,
-        last_ack_sent := sv.last_ack_sent,
-        agreed := sv.agreed,
-        timers := { conn.Timers.NONE with time_wait := sv.time_wait_at, wake := wake_t },
-        send := {
-          iss := sv.send_iss,
-          una := sv.send_max,
-          next := sv.send_max,
-          max := sv.send_max,
-          window := sv.send_window,
-          wl1 := sv.send_wl1,
-          wl2 := sv.send_wl2,
-          max_window := sv.send_max_window,
-          buffer := { row.send.buffer with start := 0#usize, len := 0#usize },
-          fin := sv.send_fin },
-        recv := { row.recv with
-          next := sv.recv_next,
-          edge := sv.recv_edge,
-          buffer := { row.recv.buffer with start := 0#usize, len := 0#usize },
-          irs := sv.recv_irs,
-          urgent := sv.recv_urgent,
-          unacknowledged := 0#u8,
-          fin := true,
-          early := { row.recv.early with len := 0#usize } },
-        congestion := sv.cc_state,
-        rtt := sv.rtt,
-        opened := sv.opened,
-        probe_answered := sv.probe_answered,
-        keep_alive_ms := sv.keep_alive_ms,
-        user_timeout_ms := sv.user_timeout_ms,
-        keep_alive_at := seq.FAR,
-        user_timeout_at := seq.FAR,
-        retrans := { row.retrans with r2_ms := sv.r2_ms },
-        karn := conn.KarnRtt.OFF,
-        tos := sv.tos,
-        hop_limit := sv.hop_limit,
-        reports := { row.reports with enabled := sv.reports_enabled },
-        reopen := { row.reopen with saved := tws, from_tw := false, tw_at_far := sv.tw_at_far },
-        ecn := sv.ecn,
-        send_cold := sv.send_cold,
-        recv_cold := { row.recv_cold with ts_recent_at := sv.ts_recent_at },
-        keep_alive_owed := conn.KeepAlive.No,
-        probes_unanswered := 0#u8,
-        last_heard := row.now,
-        keep_alive_from := row.now,
-        sacked := { row.sacked with len := 0#usize },
-        cc := { row.cc with algorithm := sv.algorithm } } := by
-  dsimp only
-  obtain ⟨tws, htws_eq⟩ := timeWaitSaved_none_total
-  refine ⟨tws, ?_⟩
-  have hbody : ∃ (mask : U8) (wake_t : U64) (row' : conn.Conn B E),
-      arrive.Conn.restore_time_wait bR bM eR eM row = ok row' ∧
-      wake_t.val = row.reopen.saved.time_wait_at.val ∧
-      (mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-      row' = { row with
-        state := conn.State.TimeWait,
-        ack_owed := false,
-        changed := true,
-        cold_mask := mask,
-        nagle := row.reopen.saved.nagle,
-        idle := if (row.reopen.saved.keep_alive_ms &&& row.reopen.saved.user_timeout_ms) = seq.FAR
-          then conn.Idle.Off else conn.Idle.On,
-        ts_recent := row.reopen.saved.ts_recent,
-        has_rx_ack_window := row.reopen.saved.has_rx_ack_window,
-        last_rx_ack_window := row.reopen.saved.last_rx_ack_window,
-        last_ack_sent := row.reopen.saved.last_ack_sent,
-        agreed := row.reopen.saved.agreed,
-        timers := { conn.Timers.NONE with time_wait := row.reopen.saved.time_wait_at, wake := wake_t },
-        send := {
-          iss := row.reopen.saved.send_iss,
-          una := row.reopen.saved.send_max,
-          next := row.reopen.saved.send_max,
-          max := row.reopen.saved.send_max,
-          window := row.reopen.saved.send_window,
-          wl1 := row.reopen.saved.send_wl1,
-          wl2 := row.reopen.saved.send_wl2,
-          max_window := row.reopen.saved.send_max_window,
-          buffer := { row.send.buffer with start := 0#usize, len := 0#usize },
-          fin := row.reopen.saved.send_fin },
-        recv := { row.recv with
-          next := row.reopen.saved.recv_next,
-          edge := row.reopen.saved.recv_edge,
-          buffer := { row.recv.buffer with start := 0#usize, len := 0#usize },
-          irs := row.reopen.saved.recv_irs,
-          urgent := row.reopen.saved.recv_urgent,
-          unacknowledged := 0#u8,
-          fin := true,
-          early := { row.recv.early with len := 0#usize } },
-        congestion := row.reopen.saved.cc_state,
-        rtt := row.reopen.saved.rtt,
-        opened := row.reopen.saved.opened,
-        probe_answered := row.reopen.saved.probe_answered,
-        keep_alive_ms := row.reopen.saved.keep_alive_ms,
-        user_timeout_ms := row.reopen.saved.user_timeout_ms,
-        keep_alive_at := seq.FAR,
-        user_timeout_at := seq.FAR,
-        retrans := { row.retrans with r2_ms := row.reopen.saved.r2_ms },
-        karn := conn.KarnRtt.OFF,
-        tos := row.reopen.saved.tos,
-        hop_limit := row.reopen.saved.hop_limit,
-        reports := { row.reports with enabled := row.reopen.saved.reports_enabled },
-        reopen := { row.reopen with saved := tws, from_tw := false, tw_at_far := row.reopen.saved.tw_at_far },
-        ecn := row.reopen.saved.ecn,
-        send_cold := row.reopen.saved.send_cold,
-        recv_cold := { row.recv_cold with ts_recent_at := row.reopen.saved.ts_recent_at },
-        keep_alive_owed := conn.KeepAlive.No,
-        probes_unanswered := 0#u8,
-        last_heard := row.now,
-        keep_alive_from := row.now,
-        sacked := { row.sacked with len := 0#usize },
-        cc := { row.cc with algorithm := row.reopen.saved.algorithm } } := by
-    unfold arrive.Conn.restore_time_wait
-    rw [htws_eq, bind_ok]
-    simp only [lift, bind_ok]
-    set sv := row.reopen.saved
-    set idle' : conn.Idle :=
-      if (sv.keep_alive_ms &&& sv.user_timeout_ms) = seq.FAR
-      then conn.Idle.Off else conn.Idle.On
-    have hidle_eq : (if (sv.keep_alive_ms &&& sv.user_timeout_ms) = seq.FAR
-        then ok conn.Idle.Off else ok conn.Idle.On) = ok idle' := by
-      by_cases h : (sv.keep_alive_ms &&& sv.user_timeout_ms) = seq.FAR <;> simp [idle', h]
-    rw [hidle_eq, bind_ok]
-    obtain ⟨wake_t, hwake, hwakev⟩ := timers_settle_spec { conn.Timers.NONE with time_wait := sv.time_wait_at }
-    rw [hwake, bind_ok]
-    have hwake_sv : wake_t.val = sv.time_wait_at.val := by
-      have hb := u64_val_le_far sv.time_wait_at
-      simp only [conn.Timers.NONE] at hwakev
-      omega
-    simp only [ring.Ring.clear, assemble.Runs.clear, bind_ok]
-    set rowMid : conn.Conn B E :=
-      { row with
-        state := conn.State.TimeWait,
-        ack_owed := false,
-        nagle := sv.nagle,
-        idle := idle',
-        ts_recent := sv.ts_recent,
-        has_rx_ack_window := sv.has_rx_ack_window,
-        last_rx_ack_window := sv.last_rx_ack_window,
-        last_ack_sent := sv.last_ack_sent,
-        agreed := sv.agreed,
-        timers := { conn.Timers.NONE with time_wait := sv.time_wait_at, wake := wake_t },
-        send := {
-          iss := sv.send_iss,
-          una := sv.send_max,
-          next := sv.send_max,
-          max := sv.send_max,
-          window := sv.send_window,
-          wl1 := sv.send_wl1,
-          wl2 := sv.send_wl2,
-          max_window := sv.send_max_window,
-          buffer := { row.send.buffer with start := 0#usize, len := 0#usize },
-          fin := sv.send_fin },
-        recv := { row.recv with
-          next := sv.recv_next,
-          edge := sv.recv_edge,
-          buffer := { row.recv.buffer with start := 0#usize, len := 0#usize },
-          irs := sv.recv_irs,
-          urgent := sv.recv_urgent,
-          unacknowledged := 0#u8,
-          fin := true,
-          early := { row.recv.early with len := 0#usize } },
-        congestion := sv.cc_state,
-        rtt := sv.rtt,
-        opened := sv.opened,
-        probe_answered := sv.probe_answered,
-        keep_alive_ms := sv.keep_alive_ms,
-        user_timeout_ms := sv.user_timeout_ms,
-        keep_alive_at := seq.FAR,
-        user_timeout_at := seq.FAR,
-        retrans := { row.retrans with r2_ms := sv.r2_ms },
-        karn := conn.KarnRtt.OFF,
-        tos := sv.tos,
-        hop_limit := sv.hop_limit,
-        reports := { row.reports with enabled := sv.reports_enabled },
-        reopen := { row.reopen with saved := tws, from_tw := false, tw_at_far := sv.tw_at_far },
-        ecn := sv.ecn,
-        send_cold := sv.send_cold,
-        recv_cold := { row.recv_cold with ts_recent_at := sv.ts_recent_at },
-        keep_alive_owed := conn.KeepAlive.No,
-        probes_unanswered := 0#u8,
-        last_heard := row.now,
-        keep_alive_from := row.now,
-        sacked := { row.sacked with len := 0#usize },
-        cc := { row.cc with algorithm := sv.algorithm } }
-    obtain ⟨mask, hmask, hcm_eq⟩ := refresh_cold_mask_spec bR bM eR eM rowMid
-    rw [hmask, bind_ok]
-    exact ⟨mask, wake_t, { rowMid with cold_mask := mask, changed := true }, rfl, hwake_sv, hcm_eq, rfl⟩
-  obtain ⟨mask, wake_t, row', h1, h2, h3, h4⟩ := hbody
-  exact ⟨mask, wake_t, row', htws_eq, h1, h2, h3, h4⟩
+    (row : conn.Conn B E) (saved : conn.Incarnation) (present : row.reopen.saved = some saved) :
+    ∃ mask : U8,
+      arrive.Conn.restore_time_wait bR bM eR eM row =
+        ok { timeWaitRestoreRow row saved with incarnation.cold_mask := mask, changed := true } ∧
+      (mask.val &&& conn.COLD_DEFERRED.val) = (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+  obtain ⟨mask, restored, deferred, _⟩ :=
+    restore_time_wait_refresh_spec bR bM eR eM row saved present
+  exact ⟨mask, restored, deferred⟩
+
+#print axioms restore_time_wait_spec
 
 /-! ## 2. `congestion.flight`, `loss_threshold`, `cubic_ssthresh`, `timeout`, `cubic_timeout` -/
 
@@ -465,7 +331,8 @@ theorem rtoAfter_snoc_timerExpired {M : Type} (p : RtoProfile) (a : Agreed)
       { rt with
         rto := match p.cap with | none => 2 * rt.rto | some c => min c (2 * rt.rto)
         backoffs := rt.backoffs + 1
-        shortSyn := rt.shortSyn || (awaitingSynAck a (proj tr) && decide (rt.rto < 3000)) } := by
+        shortSyn := rt.shortSyn || ((awaitingSynAck a (proj tr) ||
+          (deferredRtoOrigin a tr).any (·.syn)) && decide (rt.rto < 3000)) } := by
   dsimp only
   unfold rtoAfter
   rw [prefixes_snoc_rto, List.foldl_append, List.foldl_cons, List.foldl_nil]
@@ -473,8 +340,11 @@ theorem rtoAfter_snoc_timerExpired {M : Type} (p : RtoProfile) (a : Agreed)
     { estimate := none, rto := p.initial, backoffs := 0, shortSyn := false } = st
   have hproj : proj (tr ++ [Entry.timerExpired t]) = proj tr := by
     rw [TcpLayerTopDataRfc.proj_append]; simp [proj, Entry.event?]
+  have due : (earliestRtoPosition a tr).isSome = true := by
+    unfold earliestRtoPosition
+    cases h : earliestOutstanding a (proj tr) <;> simp_all
   unfold rtoStep
-  simp only [hproj, heo, ↓reduceIte, Bool.and_assoc, Bool.and_not_self, Bool.and_false,
+  simp only [hproj, due, ↓reduceIte, Bool.and_assoc, Bool.and_not_self, Bool.and_false,
     Bool.false_eq_true]
   rfl
 
@@ -539,22 +409,26 @@ short SYN timeout accounts for every prefix without an RTT measurement. -/
 theorem rtoAfter_short_syn_or_initial {M : Type} (p : RtoProfile) (a : Agreed)
     (tr : List (Entry M)) (hinit : p.initial < 3000)
     (hrtt : ∀ t r, Entry.rtt t r ∉ tr)
-    (hsyn : (sndState a (proj tr)).synAcked = false) :
+    (hsyn : (sndState a (proj tr)).synAcked = false)
+    (deferredSyn : ∀ pre, pre <+: tr → earliestOutstanding a (proj pre) = none →
+      ∀ origin, deferredRtoOrigin a pre = some origin → origin.syn = true) :
     (rtoAfter p a tr).shortSyn = true ∨ (rtoAfter p a tr).rto = p.initial := by
-  revert hrtt hsyn
+  revert hrtt hsyn deferredSyn
   induction tr using List.reverseRecOn with
   | nil =>
-    intro _ _
+    intro _ _ _
     exact Or.inr rfl
   | append_singleton pre e ih =>
-    intro hrtt hsyn
+    intro hrtt hsyn deferredSyn
     have hrtt_pre : ∀ t r, Entry.rtt t r ∉ pre := by
       intro t r hmem
       exact hrtt t r (List.mem_append_left _ hmem)
     have hsyn_pre : (sndState a (proj pre)).synAcked = false := by
       have h := TcpProtoSpec.SendStream.sndState_syn_unacked_take a (pre ++ [e]) hsyn pre.length
       simpa using h
+    have prePrefix : pre <+: pre ++ [e] := ⟨[e], rfl⟩
     have hp := ih hrtt_pre hsyn_pre
+      (fun log hlog => deferredSyn log (hlog.trans prePrefix))
     have hest : established a (proj (pre ++ [e])) = false := by
       simp [established, hsyn]
     have hstep : rtoAfter p a (pre ++ [e]) = rtoStep p a (rtoAfter p a pre) (pre, e) := by
@@ -566,22 +440,31 @@ theorem rtoAfter_short_syn_or_initial {M : Type} (p : RtoProfile) (a : Agreed)
     cases e with
     | rtt t r => exact False.elim (hrtt t r (by simp))
     | timerExpired t =>
-      by_cases ho : (earliestOutstanding a (proj pre)).isSome = true
-      · have hiss : (sndState a (proj pre)).iss.isSome = true := by
-          cases hi : (sndState a (proj pre)).iss.isSome with
-          | false => simp [earliestOutstanding, hi] at ho
-          | true => rfl
-        have haw : awaitingSynAck a (proj pre) = true := by
-          simp [awaitingSynAck, hiss, hsyn_pre]
-        simp only [ho, ↓reduceIte]
-        rcases hp with hshort | hsame
-        · exact Or.inl (by simp [hshort])
-        · exact Or.inl (by simp [haw, hsame, hinit])
-      · simpa [ho] using hp
+      by_cases due : (earliestRtoPosition a pre).isSome = true
+      · have opening : (awaitingSynAck a (proj pre) ||
+            (deferredRtoOrigin a pre).any (·.syn)) = true := by
+          cases outstanding : earliestOutstanding a (proj pre) with
+          | none =>
+            cases origin : deferredRtoOrigin a pre with
+            | none => simp [earliestRtoPosition, outstanding, origin] at due
+            | some start =>
+              have syn := deferredSyn pre prePrefix outstanding start origin
+              simp [origin, syn]
+          | some y =>
+            have iss : (sndState a (proj pre)).iss.isSome = true := by
+              cases his : (sndState a (proj pre)).iss.isSome <;> simp_all [earliestOutstanding]
+            simp [awaitingSynAck, iss, hsyn_pre]
+        simp only [due, ↓reduceIte]
+        rcases hp with short | initial
+        · exact Or.inl (by simp [short])
+        · exact Or.inl (by simp [opening, initial, hinit])
+      · simpa [due] using hp
     | _ => exact hp
 
 theorem rtoAfter_short_syn_condition {M : Type} (p : RtoProfile) (a : Agreed)
-    (tr : List (Entry M)) (hinit : p.initial < 3000) (valid : RttSamplesOk a tr) :
+    (tr : List (Entry M)) (hinit : p.initial < 3000) (valid : RttSamplesOk a tr)
+    (deferredSyn : ∀ pre, pre <+: tr → earliestOutstanding a (proj pre) = none →
+      ∀ origin, deferredRtoOrigin a pre = some origin → origin.syn = true) :
     (rtoAfter p a tr).shortSyn = true ∨ awaitingSynAck a (proj tr) = false ∨
       (rtoAfter p a tr).rto < 3000 := by
   cases haw : awaitingSynAck a (proj tr) with
@@ -591,7 +474,7 @@ theorem rtoAfter_short_syn_condition {M : Type} (p : RtoProfile) (a : Agreed)
       unfold awaitingSynAck at haw
       simpa using (Bool.and_eq_true _ _).mp haw |>.2
     rcases rtoAfter_short_syn_or_initial p a tr hinit
-      (no_rtt_before_syn_ack a tr valid hsyn) hsyn with hshort | hsame
+      (no_rtt_before_syn_ack a tr valid hsyn) hsyn deferredSyn with hshort | hsame
     · exact Or.inl hshort
     · exact Or.inr (Or.inr (by rw [hsame]; exact hinit))
 
@@ -646,13 +529,14 @@ theorem rtt_expire_spec (cfg : fictionet_core.rtt.TcpConfig) (before : fictionet
 theorem rtt_expire_preserves_rto_sync {M : Type} (a : Agreed) (tr : List (Entry M))
     (t : Nat) (before after : fictionet_core.rtt.Tcp) (syn : Bool)
     (heo : (earliestOutstanding a (proj tr)).isSome = true)
-    (hsyn_eq : syn = awaitingSynAck a (proj tr))
+    (hsyn_eq : syn = (awaitingSynAck a (proj tr) ||
+      (deferredRtoOrigin a tr).any (·.syn)))
     (hrto_before : (rtoAfter tcpEndpointConfig.rto a tr).rto ≤ (before.rto.val : Rat))
     (hss_before : before.short_syn_timeout = (rtoAfter tcpEndpointConfig.rto a tr).shortSyn)
     (hafter_rto : after.rto.val = min 60000 (2 * before.rto.val))
     (hafter_ss : after.short_syn_timeout = (before.short_syn_timeout || syn))
     (hshort_or : (rtoAfter tcpEndpointConfig.rto a tr).shortSyn = true ∨
-      awaitingSynAck a (proj tr) = false ∨
+      (awaitingSynAck a (proj tr) || (deferredRtoOrigin a tr).any (·.syn)) = false ∨
       (rtoAfter tcpEndpointConfig.rto a tr).rto < 3000) :
     let rt' := rtoAfter tcpEndpointConfig.rto a (tr ++ [.timerExpired t])
     rt'.rto ≤ (after.rto.val : Rat) ∧ after.short_syn_timeout = rt'.shortSyn := by

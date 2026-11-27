@@ -6,7 +6,7 @@ public import FictionetProtoUdp.Groups.datagram_Checksum
 public import FictionetProtoUdp.Groups.datagram_quad_be
 public import FictionetProtoUdp.Groups.datagram_transmitted
 public import FictionetLayerUdp.Groups.HEADER
-public import FictionetLayerUdp.Groups.Checksummed
+public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.Queue_front
 public import FictionetLayerUdp.Groups.Queue_front_data
 public import FictionetLayerUdp.Groups.Queue_pop
@@ -14,6 +14,7 @@ public import FictionetLayerUdp.Groups.udp_addresses
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.resolved
+public import FictionetLayerUdp.Groups.Udp_boots
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,16 +32,21 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::emit]:
+/-- [fictionet_layer_udp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::emit]:
     Source: 'layers/udp/src/lib.rs'
     Visibility: public -/
 def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
-  Clause0_Rows) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
+  : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+  (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (_now : Std.U64) (out : Slice Std.U8) :
-  Result ((Udp M Clause0_Meta Clause0_Payload Clause0_Rows) × (Slice Std.U8))
+  Result ((Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+    × (Slice Std.U8))
   := do
+  let boots ←
+    Udp.first_boots memoryMemoryInst { self with chosen := core.num.Usize.MAX }
+      self.chosen
   let (o, row_mut_back) ←
     memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
       self.rows self.chosen
@@ -68,9 +74,12 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
       else
         let port ←
           match m.entry with
-          | Entry.Outbound source_port _ _ _ => ok source_port
+          | Entry.Outbound source_port _ _ _ _ => ok source_port
           | Entry.Datagram _ _ _ => ok s.port
-        let «local» ← resolved m.local self.source4 self.source6
+        let «local» ←
+          if boots
+          then ok m.local
+          else resolved m.local self.source4 self.source6
         let o2 ← udp_addresses «local» m.remote
         let out1 ←
           match o2 with

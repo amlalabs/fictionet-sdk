@@ -8,9 +8,7 @@ import TcpLayerTopTimersTickRto
 * the early return: the wake is not reached and TIME-WAIT is not due;
 * the wake is reached, TIME-WAIT is not due, `idle_due` does not close the row (the
   user timeout is not reached and the `now = FAR` user-timeout branch does not apply),
-  and the retransmission timer is either not reached or reached with nothing
-  outstanding (`send.una = send.max`) and no ECN timer hold (`ecn.timer_hold = false`),
-  so `Conn::tick` only stops the timer and refreshes the cold mask.
+  and the retransmission timer is not reached.
 
 The ECN branch with `ecn.timer_hold = true` releases a hold that `RowMatchesInc.ecn_sync`
 ties to the log (a reaction to ECE with no `timerExpired` after it), so it logs a
@@ -42,12 +40,11 @@ docstring), as conditions on the row before the tick. -/
 def TickCalm {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
   ¬ (row.state = conn.State.TimeWait ∧
       ((row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
-       (now = seq.FAR ∧ row.reopen.tw_at_far = true))) ∧
+       (now = seq.FAR ∧ row.incarnation.tw_at_far = true))) ∧
   ((row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) →
     ¬ (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ∧
     ¬ idleUtAtFar row now ∧
-    ((row.timers.retransmit.val ≤ now.val ∧ row.timers.retransmit.val < seq.FAR.val) →
-      row.send.una = row.send.max ∧ row.ecn.timer_hold = false))
+    ¬ (row.timers.retransmit.val ≤ now.val ∧ row.timers.retransmit.val < seq.FAR.val))
 
 section
 
@@ -149,48 +146,17 @@ theorem slotInv_tick_calm
       (Nat.le_refl _) (fun _ => Nat.le_trans a21 hle) hk
   obtain ⟨row2, hstep, a', at', pt', wt', hack_s, hpers_s, hwt, hrow1⟩ := hcf rfl
   subst hrow1
-  by_cases hrt : rowI.timers.retransmit.val ≤ now.val ∧ rowI.timers.retransmit.val < seq.FAR.val
-  · -- ECN timer-hold release
-    have hrt0 : row.timers.retransmit.val ≤ now.val ∧ row.timers.retransmit.val < seq.FAR.val := by
-      rw [← g15]; exact hrt
-    obtain ⟨hmx, hhold⟩ := hret hrt0
-    have hmaxI : rowI.send.una = rowI.send.max := by rw [g10]; exact hmx
-    have hholdI : rowI.ecn.timer_hold = false := by rw [g12]; exact hhold
-    have hnlt : ¬ rowI.send.una.val < rowI.send.max.val := by rw [hmaxI]; exact Nat.lt_irrefl _
-    have hstep' : conn.Conn.refresh_cold_mask bR bM eR eM
-        { rowI with
-          timers := { rowI.timers with retransmit := seq.FAR },
-          ecn := { rowI.ecn with timer_hold := false } } = ok row2 := by
-      rw [ite_eq_left_of_eq_true _ _ (eq_true hrt), ite_eq_right_of_eq_false _ _ (eq_false hnlt)] at hstep
-      exact hstep
-    obtain ⟨w, _, hwv⟩ := TcpLayerTopTimersTickRow.timers_settle_spec row2.timers
-    obtain ⟨hC, hr2, hbit⟩ := slotInv_ecn_hold_clear bR bM eR eM hB hftI hmaxI hholdI hstep' hwv
-    have k1 : row2.state = row.state := (congrArg conn.Conn.state hr2).trans g1
-    have k16 : row2.timers.ack = row.timers.ack :=
-      (congrArg (fun r => r.timers.ack) hr2).trans g16
-    have k11 : row2.recv = row.recv := (congrArg conn.Conn.recv hr2).trans g11
-    have hftC : HasFourTuple row2.state := by rw [k1]; exact hft
-    have hT := slotInv_tick_tail hC hftC ((congrArg conn.Conn.owes hr2).trans g9)
-      (tick_ack_cases hack_s) (ite_eq_cases hpers_s) hwt
-    refine ⟨hT, k1, (congrArg conn.Conn.generation hr2).trans g2,
-      (congrArg conn.Conn.ends hr2).trans g3, (congrArg conn.Conn.bound hr2).trans g4,
-      (congrArg conn.Conn.reset hr2).trans g5, (congrArg conn.Conn.reports hr2).trans g6,
-      (congrArg (fun r => r.retrans.negative_advice_owed) hr2).trans
-        (congrArg conn.RetransLimits.negative_advice_owed g7),
-      hbit.trans (by rw [g8]), fun inc hm => ?_⟩
-    have hm2 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row2 inc := by
-      rw [hr2]
-      exact TcpLayerTopTimersTickRfc.rmi_ecn_hold_clear (hrmiI inc hm) hholdI
-    exact rmi_tick_tail_of (row := { row2 with timers := { row2.timers with wake := w } })
-      (rmi_wake_set w hm2) (tick_ack_cases hack_s)
-  · -- retransmission timer not reached
-    have hstep' : row2 = rowI := by
-      rw [ite_eq_right_of_eq_false _ _ (eq_false hrt)] at hstep
-      exact hstep
-    subst hstep'
-    have hT := slotInv_tick_tail hB hftI g9 (tick_ack_cases hack_s) (ite_eq_cases hpers_s) hwt
-    refine ⟨hT, g1, g2, g3, g4, g5, g6, congrArg conn.RetransLimits.negative_advice_owed g7, by rw [g8],
-      fun inc hm => rmi_tick_tail_of (hrmiI inc hm) (tick_ack_cases hack_s)⟩
+  have noRto : ¬ (rowI.timers.retransmit.val ≤ now.val ∧
+      rowI.timers.retransmit.val < seq.FAR.val) := by
+    rw [g15]
+    exact hret
+  have hstep' : row2 = rowI := by
+    rw [ite_eq_right_of_eq_false _ _ (eq_false noRto)] at hstep
+    exact hstep
+  subst hstep'
+  have hT := slotInv_tick_tail hB hftI g9 (tick_ack_cases hack_s) (ite_eq_cases hpers_s) hwt
+  exact ⟨hT, g1, g2, g3, g4, g5, g6, congrArg conn.RetransLimits.negative_advice_owed g7,
+    by rw [g8], fun inc hm => rmi_tick_tail_of (hrmiI inc hm) (tick_ack_cases hack_s)⟩
 
 end
 

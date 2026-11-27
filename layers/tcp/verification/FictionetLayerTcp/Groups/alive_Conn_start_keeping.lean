@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 @[expose] public section
@@ -40,28 +41,38 @@ def alive.Conn.start_keeping
   if b
   then ok self
   else
-    if self.send.max > self.send.una
+    if self.incarnation.send.max > self.incarnation.send.una
     then
       ok
         {
           self
             with
-            keep_alive_owed := conn.KeepAlive.No,
-            probes_unanswered := 0#u8,
-            last_heard := self.now,
-            keep_alive_from := self.now,
-            outstanding_since := self.retrans.una_since
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  keep_alive_owed := conn.KeepAlive.No,
+                  probes_unanswered := 0#u8,
+                  last_heard := self.now,
+                  keep_alive_from := self.now,
+                  outstanding_since := self.incarnation.retrans.una_since
+              }
         }
     else
       ok
         {
           self
             with
-            keep_alive_owed := conn.KeepAlive.No,
-            probes_unanswered := 0#u8,
-            last_heard := self.now,
-            keep_alive_from := self.now,
-            outstanding_since := self.now
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  keep_alive_owed := conn.KeepAlive.No,
+                  probes_unanswered := 0#u8,
+                  last_heard := self.now,
+                  keep_alive_from := self.now,
+                  outstanding_since := self.now
+              }
         }
 
 /-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::set_keep_alive]:
@@ -79,13 +90,20 @@ def alive.Conn.set_keep_alive
     alive.Conn.start_keeping coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self
-  let (i, i1) ←
-    if self1.keep_alive_ms = seq.FAR
-    then ok (0#u8, self1.now)
-    else ok (self1.probes_unanswered, self1.keep_alive_from)
+  let i ←
+    if self1.settings.keep_alive_ms = seq.FAR
+    then ok { self1.incarnation with keep_alive_from := self1.now }
+    else ok self1.incarnation
+  let i1 ←
+    if self1.settings.keep_alive_ms = seq.FAR
+    then ok { i with probes_unanswered := 0#u8 }
+    else
+      if interval_ms = seq.FAR
+      then ok { i with probes_unanswered := 0#u8 }
+      else ok i
   let i2 ← alive.clamp_idle_ms interval_ms
   let (s, b) ←
-    match self1.state with
+    match i1.state with
     | conn.State.Closed => ok (conn.State.Closed, true)
     | conn.State.Listen => ok (conn.State.Listen, false)
     | conn.State.SynSent => ok (conn.State.SynSent, false)
@@ -107,12 +125,10 @@ def alive.Conn.set_keep_alive
       {
         self1
           with
-          state := s,
-          owes := b1,
-          keep_alive_owed := conn.KeepAlive.No,
-          probes_unanswered := i,
-          keep_alive_ms := i2,
-          keep_alive_from := i1
+          incarnation :=
+            { i1 with state := s, keep_alive_owed := conn.KeepAlive.No },
+          settings := { self1.settings with keep_alive_ms := i2 },
+          owes := b1
       }
   alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self2
@@ -132,20 +148,25 @@ def alive.Conn.set_user_timeout
     alive.Conn.start_keeping coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self
-  let (s, i, i1, rl) ←
-    if self1.user_timeout_ms = seq.FAR
+  let i ←
+    if self1.settings.user_timeout_ms = seq.FAR
     then
       do
-      let (i2, rl1) ←
-        if self1.send.max > self1.send.una
-        then ok (self1.retrans.una_since, self1.retrans)
-        else ok (self1.now, self1.retrans)
-      ok (self1.send, self1.now, i2, rl1)
-    else
-      ok (self1.send, self1.last_heard, self1.outstanding_since, self1.retrans)
-  let i2 ← alive.clamp_idle_ms timeout_ms
-  let (s1, b) ←
-    match self1.state with
+      let (i1, rl) ←
+        if self1.incarnation.send.max > self1.incarnation.send.una
+        then
+          ok (self1.incarnation.retrans.una_since, self1.incarnation.retrans)
+        else ok (self1.now, self1.incarnation.retrans)
+      ok
+        {
+          self1.incarnation
+            with
+            last_heard := self1.now, outstanding_since := i1, retrans := rl
+        }
+    else ok self1.incarnation
+  let i1 ← alive.clamp_idle_ms timeout_ms
+  let (s, b) ←
+    match i.state with
     | conn.State.Closed => ok (conn.State.Closed, true)
     | conn.State.Listen => ok (conn.State.Listen, false)
     | conn.State.SynSent => ok (conn.State.SynSent, false)
@@ -167,13 +188,9 @@ def alive.Conn.set_user_timeout
       {
         self1
           with
-          state := s1,
-          owes := b1,
-          send := s,
-          user_timeout_ms := i2,
-          last_heard := i,
-          outstanding_since := i1,
-          retrans := rl
+          incarnation := { i with state := s },
+          settings := { self1.settings with user_timeout_ms := i1 },
+          owes := b1
       }
   alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self2

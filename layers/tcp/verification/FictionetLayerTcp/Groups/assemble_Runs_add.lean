@@ -4,8 +4,10 @@ public import Aeneas
 public import FictionetProtoTcp.Groups.segment_SackBlock
 public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_Sack
-public import FictionetLayerTcp.Groups.assemble_Runs
+public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.arrive_FIN
@@ -20,9 +22,11 @@ public import FictionetLayerTcp.Groups.assemble_first_from_loop
 public import FictionetLayerTcp.Groups.arrive_Conn_ack_of_syn
 public import FictionetLayerTcp.Groups.seq_le32
 public import FictionetLayerTcp.Groups.assemble_first_hole_loop
+public import FictionetLayerTcp.Groups.arrive_Conn_ep_round_check
 public import FictionetLayerTcp.Groups.congestion_icbrt_loop
 public import FictionetLayerTcp.Groups.congestion_cubic_on_ece
 public import FictionetLayerTcp.Groups.arrive_Step
+public import FictionetLayerTcp.Groups.arrive_Conn_enter_sack_recovery
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -60,31 +64,46 @@ def assemble.Runs.add
     Source: 'layers/tcp/src/arrive.rs' -/
 @[rust_loop]
 def arrive.Conn.ingest_sack_blocks_loop
-  {B : Type _} {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef
-  E (Slice assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E
-  (Slice assemble.Run)) (self : conn.Conn B E)
+  {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (s : conn.Sending) (r : assemble.Runs E)
   (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
-  (limit : Std.Usize) (i : Std.Usize) :
-  Result (conn.Conn B E)
+  (inspect_new : Bool) (limit : Std.Usize) (last : Std.U64) (first : Std.U64)
+  (covered : Bool) (i : Std.Usize) (learned : Bool) :
+  Result (conn.Sending × (assemble.Runs E) × Bool × Bool)
   := do
   if i < limit
   then
     let block ← Array.index_usize sack i
-    let left ← seq.lift_seq self.send.una block.left
-    let right ← seq.lift_seq self.send.una block.right
-    let r ←
-      if ((left > self.send.una) && (left < right)) && (right <= self.send.max)
+    let left ← seq.lift_seq s.una block.left
+    let right ← seq.lift_seq s.una block.right
+    let (r1, covered1, learned1) ←
+      if ((left > s.una) && (left < right)) && (right <= s.max)
       then
         do
-        let (_, r1) ←
+        let is_new ←
+          if inspect_new
+          then
+            if learned
+            then ok false
+            else
+              do
+              let (i1, i2) ←
+                assemble.Runs.first_hole coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst r left right
+              ok (i1 < i2)
+          else ok false
+        let (b, r2) ←
           assemble.Runs.add coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self.sacked left right
-        ok r1
-      else ok self.sacked
+            coreconvertAsMutESliceRunInst r left right
+        ok (r2, covered || (((left <= last) && (last < right)) || ((left <=
+          first) && (first < right))), learned || (b && is_new))
+      else ok (r, covered, learned)
     let i1 ← i + 1#usize
     arrive.Conn.ingest_sack_blocks_loop coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst { self with sacked := r } sack limit i1
-  else ok self
+      coreconvertAsMutESliceRunInst s r1 sack inspect_new limit last first
+      covered1 i1 learned1
+  else ok (s, r, covered, learned)
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::ingest_sack_blocks]:
@@ -96,19 +115,62 @@ def arrive.Conn.ingest_sack_blocks
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E)
   (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
-  (sack_len : Std.U8) :
-  Result (conn.Conn B E)
+  (sack_len : Std.U8) (inspect_new : Bool) :
+  Result (Bool × (conn.Conn B E))
   := do
   let count ← lift (UScalar.cast .Usize sack_len)
   let limit ← if count <= 4#usize
                 then ok count
                 else ok 4#usize
-  let self1 ←
+  let (s, r, covered, learned) ←
     arrive.Conn.ingest_sack_blocks_loop coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self sack limit 0#usize
-  conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-    coreconvertAsMutESliceRunInst self1
+      coreconvertAsMutESliceRunInst self.incarnation.send self.sacked sack
+      inspect_new limit self.incarnation.send_cold.ep_last_seq
+      self.incarnation.send_cold.ep_first_seq false 0#usize false
+  let (r1, b) ←
+    match self.incarnation.congestion.recovery with
+    | congestion.Recovery.None => ok (congestion.Recovery.None, false)
+    | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
+    | congestion.Recovery.Timeout => ok (congestion.Recovery.Timeout, false)
+  let self1 ←
+    if b
+    then
+      arrive.Conn.ep_round_check coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  send := s,
+                  congestion :=
+                    { self.incarnation.congestion with recovery := r1 }
+              },
+            sacked := r
+        } covered
+    else
+      ok
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  send := s,
+                  congestion :=
+                    { self.incarnation.congestion with recovery := r1 }
+              },
+            sacked := r
+        }
+  let self2 ←
+    conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self1
+  ok (learned, self2)
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::accept_ack]:
     Source: 'layers/tcp/src/arrive.rs' -/
@@ -123,13 +185,13 @@ def arrive.Conn.accept_ack
   Result (arrive.Step × (conn.Conn B E))
   := do
   let i ← lift (core.convert.num.FromU64U16.from seg.window)
-  let offered ← i <<< self.agreed.send_shift
+  let offered ← i <<< self.incarnation.agreed.send_shift
   let i1 ←
-    if offered > self.send.max_window
+    if offered > self.incarnation.send.max_window
     then ok offered
-    else ok self.send.max_window
+    else ok self.incarnation.send.max_window
   let (s, b) ←
-    match self.state with
+    match self.incarnation.state with
     | conn.State.Closed => ok (conn.State.Closed, false)
     | conn.State.Listen => ok (conn.State.Listen, false)
     | conn.State.SynSent => ok (conn.State.SynSent, false)
@@ -147,40 +209,59 @@ def arrive.Conn.accept_ack
       {
         self
           with
-          state := s,
-          has_rx_ack_window := true,
-          last_rx_ack_window := seg.window,
-          send := { self.send with max_window := i1 }
+          incarnation :=
+            {
+              self.incarnation
+                with
+                state := s,
+                has_rx_ack_window := true,
+                last_rx_ack_window := seg.window,
+                send := { self.incarnation.send with max_window := i1 }
+            }
       })
   else
     let (s1, b1) ←
-      match self.agreed.sack with
+      match self.incarnation.agreed.sack with
       | conn.Sack.Off => ok (conn.Sack.Off, false)
       | conn.Sack.On => ok (conn.Sack.On, true)
-    let self1 ←
+    let (self1, new_sack) ←
       if (sack_len > 0#u8) && b1
       then
-        arrive.Conn.ingest_sack_blocks coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst
-          {
-            self
-              with
-              state := s,
-              agreed := { self.agreed with sack := s1 },
-              send := { self.send with max_window := i1 }
-          } sack sack_len
+        do
+        let (new_sack1, self2) ←
+          arrive.Conn.ingest_sack_blocks coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            {
+              self
+                with
+                incarnation :=
+                  {
+                    self.incarnation
+                      with
+                      state := s,
+                      agreed := { self.incarnation.agreed with sack := s1 },
+                      send := { self.incarnation.send with max_window := i1 }
+                  }
+            } sack sack_len ((ack = self.incarnation.send.una) &&
+            (self.incarnation.congestion.duplicate_acks < 2#u64))
+        ok (self2, new_sack1)
       else
         ok
-          {
-            self
-              with
-              state := s,
-              agreed := { self.agreed with sack := s1 },
-              send := { self.send with max_window := i1 }
-          }
+          ({
+             self
+               with
+               incarnation :=
+                 {
+                   self.incarnation
+                     with
+                     state := s,
+                     agreed := { self.incarnation.agreed with sack := s1 },
+                     send := { self.incarnation.send with max_window := i1 }
+                 }
+           }, false)
     let (e, b2) ←
-      match self1.agreed.ecn with
+      match self1.incarnation.agreed.ecn with
       | conn.Ecn.Off => ok (conn.Ecn.Off, false)
       | conn.Ecn.On => ok (conn.Ecn.On, true)
     let b3 ← arrive.has seg.flags arrive.ECE
@@ -190,10 +271,31 @@ def arrive.Conn.accept_ack
         arrive.Conn.handle_ece coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
-          { self1 with agreed := { self1.agreed with ecn := e } }
-      else ok { self1 with agreed := { self1.agreed with ecn := e } }
+          {
+            self1
+              with
+              incarnation :=
+                {
+                  self1.incarnation
+                    with
+                    agreed := { self1.incarnation.agreed with ecn := e }
+                }
+          }
+      else
+        ok
+          {
+            self1
+              with
+              incarnation :=
+                {
+                  self1.incarnation
+                    with
+                    agreed := { self1.incarnation.agreed with ecn := e }
+                }
+          }
     let self3 ←
-      if (self2.send.una < ack) && (ack <= self2.send.max)
+      if (self2.incarnation.send.una < ack) && (ack <=
+        self2.incarnation.send.max)
       then
         arrive.Conn.advance_una_inner coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -201,54 +303,79 @@ def arrive.Conn.accept_ack
       else
         do
         let b4 ← arrive.has seg.flags arrive.FIN
-        if (((ack = self2.send.una) && (seg.text = 0#usize)) && (¬ b4)) &&
-          (self2.send.max > self2.send.una)
+        if (((ack = self2.incarnation.send.una) && (seg.text = 0#usize)) && (¬
+          b4)) && (self2.incarnation.send.max > self2.incarnation.send.una)
         then
           arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self2 seg.window (b2 && b3)
+            coreconvertAsMutESliceRunInst self2 seg.window (b2 && b3) new_sack
         else ok self2
     let self4 ←
-      if (self2.send.una <= ack) && (ack <= self3.send.max)
+      if (sack_len > 0#u8) && b1
+      then
+        if self2.incarnation.send.una <= ack
+        then
+          if ack <= self3.incarnation.send.max
+          then
+            arrive.Conn.enter_sack_recovery coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self3 (b2 && b3)
+          else ok self3
+        else ok self3
+      else ok self3
+    let self5 ←
+      if (self2.incarnation.send.una <= ack) && (ack <=
+        self4.incarnation.send.max)
       then
         do
-        let position ← seq.lift_seq self3.recv.next seg.seq
+        let position ← seq.lift_seq self4.incarnation.recv.next seg.seq
         arrive.Conn.take_window coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
           {
-            self3
+            self4
               with
-              has_rx_ack_window := true, last_rx_ack_window := seg.window
-          } position self2.send.una ack offered
+              incarnation :=
+                {
+                  self4.incarnation
+                    with
+                    has_rx_ack_window := true, last_rx_ack_window := seg.window
+                }
+          } position self2.incarnation.send.una ack offered
       else
         ok
           {
-            self3
+            self4
               with
-              has_rx_ack_window := true, last_rx_ack_window := seg.window
+              incarnation :=
+                {
+                  self4.incarnation
+                    with
+                    has_rx_ack_window := true, last_rx_ack_window := seg.window
+                }
           }
-    let self5 ←
-      if (self3.send.window = 0#u64) || (self4.send.window = 0#u64)
+    let self6 ←
+      if (self4.incarnation.send.window = 0#u64) ||
+        (self5.incarnation.send.window = 0#u64)
       then
         alive.Conn.zwp_acked coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self4
-      else ok self4
+          coreconvertAsMutESliceRunInst self5
+      else ok self5
     let b4 ←
       alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self5
-    let self6 ←
+        coreconvertAsMutESliceRunInst self6
+    let self7 ←
       if b4
       then
         alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self5
-      else ok self5
+          coreconvertAsMutESliceRunInst self6
+      else ok self6
     arrive.Conn.after_ack coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self6
+      coreconvertAsMutESliceRunInst self7
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::arrive_ack_with]:
     Source: 'layers/tcp/src/arrive.rs' -/
@@ -262,13 +389,16 @@ def arrive.Conn.arrive_ack_with
   (sack_len : Std.U8) :
   Result (arrive.Step × (conn.Conn B E))
   := do
-  let ack ← seq.lift_seq self.send.una seg.ack
-  let low ← seq.sub0 self.send.una self.send.max_window
-  if (ack < low) || (ack > self.send.max)
-  then ok (arrive.Step.Drop, { self with ack_owed := true })
+  let ack ← seq.lift_seq self.incarnation.send.una seg.ack
+  let low ←
+    seq.sub0 self.incarnation.send.una self.incarnation.send.max_window
+  if (ack < low) || (ack > self.incarnation.send.max)
+  then
+    ok (arrive.Step.Drop,
+      { self with incarnation := { self.incarnation with ack_owed := true } })
   else
     let (s, syn_received) ←
-      match self.state with
+      match self.incarnation.state with
       | conn.State.Closed => ok (conn.State.Closed, false)
       | conn.State.Listen => ok (conn.State.Listen, false)
       | conn.State.SynSent => ok (conn.State.SynSent, false)
@@ -280,20 +410,22 @@ def arrive.Conn.arrive_ack_with
       | conn.State.Closing => ok (conn.State.Closing, false)
       | conn.State.LastAck => ok (conn.State.LastAck, false)
       | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-    if syn_received && (ack <= self.send.una)
+    if syn_received && (ack <= self.incarnation.send.una)
     then
       ok (arrive.Step.Reset (arrive.Reply.Reset seg.ack),
-        { self with state := s })
+        { self with incarnation := { self.incarnation with state := s } })
     else
       let self1 ←
-        if (syn_received || (self.send.una = self.send.iss)) && (self.send.una
-          < ack)
+        if (syn_received || (self.incarnation.send.una =
+          self.incarnation.send.iss)) && (self.incarnation.send.una < ack)
         then
           arrive.Conn.ack_of_syn coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst { self with state := s } seg.seq
-            seg.window ack
-        else ok { self with state := s }
+            coreconvertAsMutESliceRunInst
+            { self with incarnation := { self.incarnation with state := s } }
+            seg.seq seg.window ack
+        else
+          ok { self with incarnation := { self.incarnation with state := s } }
       arrive.Conn.accept_ack coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self1 seg sack sack_len ack

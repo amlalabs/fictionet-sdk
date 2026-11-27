@@ -36,6 +36,6 @@ def Tcp.Insts.Fictionet_interface_streamsInPlaceNameStatus.ready
   let o ← stream.Tcp.named memoryMemoryInst self slot
   match o with
   | none => ok 0#u64
-  | some row => ok (UScalar.cast .U64 row.recv.buffer.len)
+  | some row => ok (UScalar.cast .U64 row.recv_buffer.len)
 
 end fictionet_layer_tcp

@@ -5,6 +5,7 @@ use fictionet_core::layer::Arrival;
 use fictionet_interface_datagrams::{Datagram, Errored, Specific, Up, Upward};
 use fictionet_interface_packets::{LinkCast, Taken};
 use fictionet_proto_ip::icmp::{self, Echo, Family};
+use fictionet_proto_ip::ip::protocol;
 use fictionet_proto_ip::ipv6::{self, Error as Refusal, Outgoing, Packet as V6, Tail};
 
 use crate::reasm::{HEAD, Key, Overlaps, Placed, Reasm, Version, ecn_of};
@@ -452,7 +453,7 @@ fn quoted<'a>(h: &V6, at: usize, fragments: bool, d: &'a [u8]) -> Option<Above<'
     if (protocol == ICMP6) | (protocol == 50) | (protocol == 51) {
         return None;
     }
-    if upper > q.len() {
+    if upper > q.len() || (protocol == protocol::TCP && q.len() - upper < 8) {
         return None;
     }
     let Some(fixed) = ipv6::fixed(d) else {

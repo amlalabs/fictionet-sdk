@@ -44,12 +44,18 @@ def Tcp.clear_deferred_loop
       | none => ok (row_mut_back none)
       | some row =>
         do
-        let i ← lift (row.cold_mask &&& conn.COLD_DEFERRED)
+        let i ← lift (row.incarnation.cold_mask &&& conn.COLD_DEFERRED)
         if i != 0#u8
         then
           let i1 ← lift (~~~ conn.COLD_DEFERRED)
-          let i2 ← lift (row.cold_mask &&& i1)
-          ok (row_mut_back (some { row with owes := true, cold_mask := i2 }))
+          let i2 ← lift (row.incarnation.cold_mask &&& i1)
+          ok (row_mut_back (some
+            {
+              row
+                with
+                incarnation := { row.incarnation with cold_mask := i2 },
+                owes := true
+            }))
         else ok (row_mut_back o)
     let at1 ← «at» + 1#usize
     Tcp.clear_deferred_loop memoryMemoryInst t1 count at1

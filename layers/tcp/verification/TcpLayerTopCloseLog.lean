@@ -1,4 +1,4 @@
-import TcpLayerTopInv
+import TcpLayerTopHandshakeSpecs
 
 /-! # Phase 3 (close): call-log events that add nothing to the host log
 
@@ -23,11 +23,12 @@ namespace TcpLayerTopCloseLog
 /-- A call-layer event that adds no host event, moves no reset and queues
 or pulls no report. -/
 def Neutral (e : CallsEv Msg) : Prop :=
-  toHostLog [e] = [] ∧ (∀ st, owedStep st e = some st) ∧ (∀ prs, reportsStep prs e = some prs)
+  toHostLog [e] = [] ∧ (∀ st, owedStep st e = some st) ∧
+    (∀ prs, reportsStep prs e = some prs) ∧ (∀ t err, e ≠ .unmatchedIcmp t err)
 
 theorem neutral_hostRefused (t : Nat) (ask : Above) (why : CallError) :
     Neutral (.hostRefused t ask why) :=
-  ⟨rfl, fun _ => rfl, fun _ => rfl⟩
+  ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h => nomatch h⟩
 
 section neutral
 
@@ -52,7 +53,7 @@ theorem pendingReports_neutral (l m : List (CallsEv Msg)) :
   rw [List.append_assoc, pendingReportsFrom_append, pendingReportsFrom_append]
   congr 1
   funext prs
-  simp [pendingReportsFrom, he.2.2 prs]
+  simp [pendingReportsFrom, he.2.2.1 prs]
 
 end neutral
 
@@ -162,16 +163,28 @@ section form
 
 variable (rb : Usize) (key : Std.Array U8 32#usize)
 
+private theorem unmatched_neutral {l m : List (CallsEv Msg)} {e : CallsEv Msg} (he : Neutral e) :
+    UnmatchedIcmpOk (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (l ++ [e] ++ m) ↔
+    UnmatchedIcmpOk (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (l ++ m) := by
+  have inserted := TcpLayerTopHandshakeSpecs.unmatchedIcmpOk_insert_empty_host
+    (pre := l) (post := m) (receiveBytes := rb) (key := key) e he.1
+  refine ⟨fun h => (inserted.mp h).1, fun h => inserted.mpr ⟨h, ?_⟩⟩
+  exact unmatchedIcmpOk_append (TcpLayerTopHandshakeSpecs.unmatchedIcmpOk_append_iff.mp h).1 (by
+    intro x hx
+    rw [List.mem_singleton] at hx
+    subst x
+    exact he.2.2.2)
+
 /-- `Allowed` survives a neutral event at a time no earlier than the log's. -/
 theorem allowed_neutral {l : List (CallsEv Msg)} {e : CallsEv Msg} {t : Nat}
     (he : Neutral e) (het : e.time = some t) (hlt : (tcpHostForm rb key).latest l ≤ t)
     (h : (tcpHostForm rb key).Allowed l) : (tcpHostForm rb key).Allowed (l ++ [e]) := by
-  obtain ⟨h1, h2, h3, h4⟩ := h
+  obtain ⟨h1, h2, h3, h4, hi, ht⟩ := h
   have hh := toHostLog_neutral he l []
   have ho := owedState_neutral he l []
   have hp := pendingReports_neutral he l []
   simp only [List.append_nil] at hh ho hp
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · show (HostForm.form Msg _ key 0 tcpEndpointConfig).Allowed (toHostLog (l ++ [e]))
     rw [hh]; exact h1
   · rw [ho]; exact h2
@@ -180,6 +193,12 @@ theorem allowed_neutral {l : List (CallsEv Msg)} {e : CallsEv Msg} {t : Nat}
       (fun x hx tx htx => Nat.le_trans (time_le_latest rb key l x hx tx htx) hlt)
       (fun x hx => by cases hx)
     simpa using this
+  · exact unmatchedIcmpOk_append hi (by
+      intro x hx
+      rw [List.mem_singleton] at hx
+      subst x
+      exact he.2.2.2)
+  · simpa only [HostChallengeThrottleOk, hh] using ht
 
 /-- `Finished` of `l ++ m` gives `Finished` of `l ++ [e] ++ m` for a neutral
 `e` at `t` between them. -/
@@ -188,7 +207,7 @@ theorem finished_neutral {l m : List (CallsEv Msg)} {e : CallsEv Msg} {t : Nat}
     (hm : ∀ x ∈ m, ∀ tx, x.time = some tx → t ≤ tx)
     (h : (tcpHostForm rb key).Finished (l ++ m)) :
     (tcpHostForm rb key).Finished (l ++ [e] ++ m) := by
-  obtain ⟨⟨cs, hr, hack, hlive⟩, ho, hp, hnd⟩ := h
+  obtain ⟨⟨cs, hr, hack, hlive⟩, ho, hp, hnd, hi, ht⟩ := h
   have sub : ∀ t nm, CallsEv.deferred t nm ∈ l ++ m →
       CallsEv.deferred t nm ∈ l ++ [e] ++ m := by
     intro t nm hx
@@ -196,7 +215,7 @@ theorem finished_neutral {l m : List (CallsEv Msg)} {e : CallsEv Msg} {t : Nat}
     · exact List.mem_append_left _ (List.mem_append_left _ hx)
     · exact List.mem_append_right _ hx
   have hh := toHostLog_neutral he l m
-  refine ⟨⟨cs, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
+  refine ⟨⟨cs, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩
   · rw [hh]; exact hr
   · rw [hh]
     intro nm hnm c hc
@@ -208,6 +227,8 @@ theorem finished_neutral {l m : List (CallsEv Msg)} {e : CallsEv Msg} {t : Nat}
   · rw [pendingReports_neutral he]; exact hp
   · exact nonDecreasing_insert hnd het
       (fun x hx tx htx => Nat.le_trans (time_le_latest rb key l x hx tx htx) hlt) hm
+  · exact (unmatched_neutral rb key he).mpr hi
+  · simpa only [HostChallengeThrottleOk, hh] using ht
 
 /-- `Finished` of `l ++ [e] ++ m` gives `Finished` of `l ++ m` for a neutral
 `e` that is no deferral. -/
@@ -215,7 +236,7 @@ theorem finished_drop_neutral {l m : List (CallsEv Msg)} {e : CallsEv Msg}
     (he : Neutral e) (hnd : ∀ t nm, e ≠ CallsEv.deferred t nm)
     (h : (tcpHostForm rb key).Finished (l ++ [e] ++ m)) :
     (tcpHostForm rb key).Finished (l ++ m) := by
-  obtain ⟨⟨cs, hr, hack, hlive⟩, ho, hp, hnd'⟩ := h
+  obtain ⟨⟨cs, hr, hack, hlive⟩, ho, hp, hnd', hi, ht⟩ := h
   have sub : ∀ t nm, CallsEv.deferred t nm ∈ l ++ [e] ++ m →
       CallsEv.deferred t nm ∈ l ++ m := by
     intro t nm hx
@@ -226,7 +247,7 @@ theorem finished_drop_neutral {l m : List (CallsEv Msg)} {e : CallsEv Msg}
         exact absurd hx.symm (hnd t nm)
     · exact List.mem_append_right _ hx
   have hh := toHostLog_neutral he l m
-  refine ⟨⟨cs, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
+  refine ⟨⟨cs, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩
   · rw [← hh]; exact hr
   · rw [← hh]
     intro nm hnm c hc
@@ -237,6 +258,8 @@ theorem finished_drop_neutral {l m : List (CallsEv Msg)} {e : CallsEv Msg}
   · rw [← owedState_neutral he]; exact ho
   · rw [← pendingReports_neutral he]; exact hp
   · exact List.Pairwise.sublist ((List.sublist_append_left l [e]).append (List.Sublist.refl m)) hnd'
+  · exact (unmatched_neutral rb key he).mp hi
+  · simpa only [HostChallengeThrottleOk, ← hh] using ht
 
 /-- A log recoverable from `t` after a neutral event that is no deferral was
 recoverable from any time up to `t` before it. -/

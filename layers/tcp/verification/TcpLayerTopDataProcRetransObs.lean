@@ -1,5 +1,6 @@
-import TcpLayerTopDataProcBurstObs
-import TcpLayerTopDataUserHelpers
+import TcpLayerTopDataRfcTick
+import TcpProtoSpec.SendStream
+import TcpLayerTopTimersUserTimeout
 
 /-! # Pure `TcpProtoSpec` retransmission, timer, and probe observer snoc lemmas (`TcpLayerTopDataProcRetransObs`)
 
@@ -17,7 +18,6 @@ Pure `TcpProtoSpec` observer update lemmas for `transmissions`, `stalledSince`,
 open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerUser (prefixes_snoc)
 open TcpLayerTopDataRfc TcpLayerTopDataRfcRx TcpLayerTopDataRfcLoss
-open TcpLayerTopDataProcBurstObs
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -80,6 +80,31 @@ theorem timerResentPosition_active_independent (a : Agreed) (tr : List (Entry Me
 
 /-! ## General helpers on `earliestOutstanding` and `firstTransmissionIdx` -/
 
+private theorem outstanding_sndStep_sent (a : Agreed) (st : SndState) (p : List Event)
+    (x : Tx) (y : UInt32)
+    (flight : (st.nxt - st.una).toNat < 2147483648)
+    (old : outstanding st y = true) :
+    outstanding (sndStep a st (p, .sent x)) y = true := by
+  simp only [sndStep, Prod.snd]
+  split
+  · exact old
+  · cases selected : st.iss with
+    | none => simp [outstanding, selected] at old
+    | some iss =>
+      simp only [selected]
+      split
+      · rename_i forward
+        have hop := (TcpProtoSpec.SendStream.lt32_iff _ _).mp forward
+        have split := TcpProtoSpec.SendStream.u32_sub_add_split st.una st.nxt (x.seg.header.seq + UInt32.ofNat x.seg.segLen)
+        have grows : (st.nxt - st.una).toNat ≤
+            (x.seg.header.seq + UInt32.ofNat x.seg.segLen - st.una).toNat := by
+          rw [Nat.mod_eq_of_lt (by omega)] at split
+          omega
+        simp only [outstanding, selected, Option.isSome_some, Bool.true_and] at old ⊢
+        rw [TcpLayerAcceptable.inRange32_eq, decide_eq_true_eq] at old ⊢
+        exact lt_of_lt_of_le old grows
+      · simpa only [outstanding, selected] using old
+
 theorem timerResentPosition_outstanding {net : Network} {cfg : LocalConfig} (a : Agreed) :
     ∀ (tr : List (Entry Message)), ShapeOk tr →
       (∀ pe ∈ withPrefix (proj tr), EventOk net cfg a pe) →
@@ -106,8 +131,8 @@ theorem timerResentPosition_outstanding {net : Network} {cfg : LocalConfig} (a :
         exact (Bool.and_eq_true _ _ |>.mp retrans).2
     have selected : (sndState a (proj tr)).iss.isSome = true :=
       (Bool.and_eq_true _ _ |>.mp old_out).1
-    have flight := TcpLayerTopDataUserHelpers.sndFlight_lt_half_of_eventOk events_before selected
-    have step := TcpLayerTopDataUserHelpers.outstanding_sndStep_sent a _ (proj tr) x y flight old_out
+    have flight := TcpProtoSpec.SendStream.sndFlight_lt_half_of_eventOk events_before selected
+    have step := outstanding_sndStep_sent a _ (proj tr) x y flight old_out
     simpa only [TcpProtoSpec.SendStream.proj_snoc, Entry.event?, Option.toList_some,
       sndState, withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil] using step
   | received x m =>
@@ -279,40 +304,9 @@ theorem retrans_obs_snoc_quiet (a : Agreed) (tr : List (Entry Message)) (e : Ent
   exact ⟨htr_y, hst_y, hpr_y, hft_y, hrto, hres⟩
 
 theorem probesAnswered_snoc_cwndReduced (a : Agreed) (p : List Event) (t : Nat) :
-    probesAnswered a (p ++ [.cwndReduced t]) = probesAnswered a p := by
-  unfold probesAnswered peerAckWindow
-  rw [sndState_snoc_cwndReduced a p t, withPrefix_snoc, List.filter_append]
-  simp only [List.filter_cons, List.filter_nil, Bool.false_eq_true, ↓reduceIte, List.append_nil]
-  cases hgl : ((withPrefix p).filter fun pe => match pe.2 with | .sent x => isProbe a pe.1 x.seg | _ => false).getLast? with
-  | none => rfl
-  | some last =>
-    dsimp only
-    have hdrop : (withPrefix p ++ [(p, Event.cwndReduced t)]).drop (last.1.length + 1) =
-        (withPrefix p).drop (last.1.length + 1) ++ [(p, Event.cwndReduced t)] := by
-      have hmem : last ∈ withPrefix p := (List.mem_filter.mp (List.mem_of_getLast? hgl)).1
-      have hlen_wp : (withPrefix p).length = p.length := by
-        unfold withPrefix
-        have haux : ∀ acc l, (withPrefixAux acc l).length = l.length := fun acc l => by
-          induction l generalizing acc with
-          | nil => rfl
-          | cons _ t ih => simp [withPrefixAux, ih]
-        exact haux [] p
-      have hlt : last.1.length < p.length := by
-        have haux : ∀ acc l, last ∈ withPrefixAux acc l → last.1.length < acc.length + l.length := by
-          intro acc l
-          induction l generalizing acc with
-          | nil => intro hm; cases hm
-          | cons a0 t0 ih =>
-            intro hm; simp only [withPrefixAux, List.mem_cons] at hm
-            rcases hm with rfl | hm
-            · simp
-            · have := ih (acc ++ [a0]) hm
-              simp only [List.length_append, List.length_cons, List.length_nil] at this ⊢
-              omega
-        have := haux [] p hmem; simpa using this
-      exact List.drop_append_of_le_length (by rw [hlen_wp]; omega)
-    rw [hdrop, List.any_append]
-    simp
+    probesAnswered a (p ++ [.cwndReduced t]) = probesAnswered a p :=
+  TcpLayerTopTimersUserTimeout.probesAnswered_snoc_nonTxRx a p (.cwndReduced t)
+    (fun _ eq => by cases eq) (fun _ eq => by cases eq)
 
 theorem lastSend_snoc_nonSent_nonRtt (p : RtoProfile) (a : Agreed)
     (tr : List (Entry Message)) (e : Entry Message) (y : UInt32)
@@ -445,18 +439,6 @@ theorem retrans_obs_snoc_received (a : Agreed) (tr : List (Entry Message)) (x : 
         then none else rtoRecoveryPoint a tr) = _
     cases h : rtoRecoveryPoint a tr <;> rfl
 
-theorem probesAnswered_snoc_received_nonzero (a : Agreed) (p : List Event) (x : Rx)
-    (hnz : ∀ u, peerAckWindow a (p ++ [.received x]) ≠ some (u, 0)) :
-    probesAnswered a (p ++ [.received x]) = false := by
-  unfold probesAnswered
-  cases h : peerAckWindow a (p ++ [.received x]) with
-  | none => rfl
-  | some uw =>
-    rcases uw with ⟨u, w⟩
-    have hw : w ≠ 0 := fun h0 => hnz u (by rw [h, h0])
-    have hbf : (w == 0) = false := beq_false_of_ne hw
-    simp [hbf]
-
 #print axioms earliestOutstanding_outstanding
 #print axioms timerResentPosition_outstanding
 #print axioms timerResentPosition_unmarked_of_not_outstanding
@@ -468,6 +450,5 @@ theorem probesAnswered_snoc_received_nonzero (a : Agreed) (p : List Event) (x : 
 #print axioms lastSend_snoc_rtt
 #print axioms retrans_obs_snoc_timerExpired
 #print axioms retrans_obs_snoc_received
-#print axioms probesAnswered_snoc_received_nonzero
 
 end TcpLayerTopDataProcRetransObs

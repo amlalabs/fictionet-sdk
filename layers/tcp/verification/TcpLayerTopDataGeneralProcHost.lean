@@ -36,6 +36,26 @@ namespace TcpLayerTopDataGeneralProcHost
 
 open TcpLayerArrive (ok_inj)
 
+/-- Two logs that follow the same earlier logs start the same way when one is
+reopened: only `nextStart` can make a log reopened. -/
+private theorem linked_last_reopened {M : Type} :
+    ∀ (before : Option (Conn M)) (xs : List (Conn M)) (a b : Conn M),
+      Linked before (xs ++ [a]) → Linked before (xs ++ [b]) → xs ≠ [] →
+      b.start = .reopened → a.start = .reopened
+  | _, [], _, _, _, _, hne, _ => absurd rfl hne
+  | bf, [c], a, b, ha, hb, _, hs => by
+    have ha' : Follows bf c a := ha.1
+    have hb' : Follows bf c b := hb.1
+    rcases ha'.2.1 with h | ⟨hl, hf⟩
+    · rcases hb'.2.1 with h' | ⟨_, hf'⟩
+      · rw [h, ← h', hs]
+      · rw [hs] at hf'; cases hf'
+    · rcases hb'.2.1 with h' | ⟨_, hf'⟩
+      · rw [← h', hs] at hl; cases hl
+      · rw [hs] at hf'; cases hf'
+  | bf, c :: d :: t, a, b, ha, hb, _, hs =>
+    linked_last_reopened (some c) (d :: t) a b ha.2 hb.2 (by simp) hs
+
 /-- A live row's last log matches it (`RowsInv.slot_wf`). -/
 theorem activeRowInc_old {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -76,7 +96,9 @@ private theorem row_pending_urgent_membership {Bf Rn : Type} {row row' : conn.Co
     cases hcl : row.reports.close <;> cases hi : row.reports.icmp.active <;>
       cases hr : row.reports.r1 <;> simp [hcl, hi, hr, List.mem_append]
   · have hne (k : Nat) : r ≠ .urgent k := fun he => hur ⟨k, he⟩
-    cases row.reports.urgent <;> simp [List.mem_append, hne]
+    cases close : row.reports.close <;> cases icmp : row.reports.icmp.active <;>
+      cases r1 : row.reports.r1 <;> cases urgent : row.reports.urgent <;>
+      simp [close, icmp, r1, urgent, List.mem_append, hne]
 
 open TcpLayerTopDataGeneralUrgentReport in
 private theorem matched_reports_after_urgent {M Bf Rn Rw Ow : Type}
@@ -426,7 +448,8 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
     rw [hrec_id', hcs'_nm]; simp
   -- 4. `RowsInv`.
   have hreop_clean' : ∀ nm0 ∈ names (toHostLog (l ++ es)), ∀ inc0 ∈ cs' nm0,
-      ∀ y m0, inc0.carried = [.entry (.received y m0)] →
+      ∀ y m0, (inc0.start = .reopened ∧
+        inc0.carried.getLast? = some (.entry (.received y m0))) →
         y.d.queued = [] ∧ y.seg.header.flags.fin = false := by
     intro nm0 hnm0 inc0 hinc0 y m0 hcar
     have hnm_l := (hnames_eq nm0).mp hnm0
@@ -436,7 +459,25 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
       rcases hinc0 with hp | rfl
       · exact hRows.reopen_no_syn_data _ hnm_l inc0 (by rw [hcs_nm]; exact List.mem_append_left _ hp)
           y m0 hcar
-      · exact hRows.reopen_no_syn_data _ hnm_l inc hinc_mem y m0 (by rw [← hcarried']; exact hcar)
+      · have hstart : inc.start = .reopened := by
+          have hrA := hR.1 _ hnm_l
+          have hrB := hR'.1 _ hnm0
+          rw [hcs_nm] at hrA
+          rw [hcs'_nm] at hrB
+          by_cases hinit : init = []
+          · subst hinit
+            obtain ⟨c, r0, hc, hcs, -⟩ := hrB.1
+            simp only [List.nil_append, List.cons.injEq] at hc
+            rw [← hc.1] at hcs
+            rw [hcs] at hcar
+            cases hcar.1
+          · have ha := hrA.2.1
+            have hb := hrB.2.1
+            simp only [List.map_append, List.map_cons, List.map_nil] at ha hb
+            exact linked_last_reopened none (init.map Inc.toConn) inc.toConn inc0.toConn ha hb
+              (by simpa using hinit) hcar.1
+        exact hRows.reopen_no_syn_data _ hnm_l inc hinc_mem y m0
+          ⟨hstart, by rw [← hcarried']; exact hcar.2⟩
     · rw [hcs'_other nm0 heq] at hinc0
       exact hRows.reopen_no_syn_data _ hnm_l inc0 hinc0 y m0 hcar
   have currentNoListen : nextStart inc'.toConn ≠ .listen := by
@@ -476,7 +517,7 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
     · rw [hcs'_other nm0 same] at member
       exact hRows.listen_start_clean nm0 oldNamed inc0 member next
   have hRows' : RowsInv mem laws config key s' cs' (l ++ es) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', listenClean,
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', listenClean,
       ?_, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hs'_cnt]; exact hc, hle⟩
     · intro i r0 g hs0 hnm
@@ -499,10 +540,6 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
       rcases hslot_rel i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0; exact hok.est_fin_none established
       · exact hRows.est_fin_none i r0 hs established
-    · intro i r0 hs0
-      rcases hslot_rel i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0; exact hok.echo_negotiated
-      · exact hRows.echo_negotiated i r0 hs
     · intro i r0 hs0
       rcases hslot_rel i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0; exact hok.rx_shift_eq
@@ -619,8 +656,9 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
           rw [← hcs_eq]; exact hact_i.2.2.1
         have hm0 := activeRowInc_old hRows hs hact_i.2.1 hgl
         have hact0 : ActiveRowInc mem laws s cs l i r0 inc0 := ⟨hs, hact_i.2.1, hgl, hm0⟩
-        obtain ⟨h1, h2, h3, pre, prev, hcs_pre, hrest0⟩ := hRows.reopen_saved_sync i r0 inc0 hact0 hftw
-        exact ⟨h1, h2, h3, pre, prev, by rw [hcs_eq]; exact hcs_pre, hrest0⟩
+        obtain ⟨h1, h2, sv, pre, prev, saved, hcs_pre, hrest0⟩ :=
+          hRows.reopen_saved_sync i r0 inc0 hact0 hftw
+        exact ⟨h1, h2, sv, pre, prev, saved, by rw [hcs_eq]; exact hcs_pre, hrest0⟩
   -- An active row of the new state is the processed one or an old one.
   have hact_to_old : ∀ i r0 inc0, ActiveRowInc mem laws s' cs' (l ++ es) i r0 inc0 →
       (i = at_ ∧ r0 = row' ∧ inc0 = inc') ∨ (i ≠ at_ ∧ ActiveRowInc mem laws s cs l i r0 inc0) := by
@@ -752,10 +790,18 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
       · obtain ⟨h1, h2⟩ := hDue.pending_report_pullable i r0 inc0 hact0 hnot_np
         exact ⟨h1, by simp [hs'_rep, h2]⟩
   -- 7. `Allowed` and `Kept`.
+  have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (l ++ es) := by
+    apply unmatchedIcmpOk_append hrel.kept.allowed.2.2.2.2.1
+    intro event member time error equal
+    rcases List.mem_cons.mp member with same | member
+    · rw [same] at equal
+      cases equal
+    · rcases hrest event member with ⟨_, rfl, _, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases equal
   have hall_exact : r.Allowed (l ++ es) := by
     obtain ⟨ost, host, -⟩ := hq'.owed_match
     obtain ⟨prs, hprs, -⟩ := hq'.pending_reports_match
-    exact ⟨⟨cs', hR'⟩, ⟨ost, host⟩, ⟨prs, hprs⟩, hnd'⟩
+    exact ⟨⟨cs', hR'⟩, ⟨ost, host⟩, ⟨prs, hprs⟩, hnd', unmatched,
+      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩
   have hif := iface_rest (receiveBytes := config.receive_bytes) (key := key) hrest
   have hkept' : Kept r tcpReading (l ++ es) (h ++ [.below b]) :=
     kept_snoc_arrive_burst hrel.kept b nm inc.pair x m hb hif.1 hif.2.1 hif.2.2.1 hif.2.2.2
@@ -764,7 +810,7 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
   have hot' : OnTime r l es t t := by
     intro hrec
     refine recoverable_of_tcpTopInv_step hrec hclk hR hRows hclk' hq' hR' hRows'
-      hsub_old hle_l (by rw [hlat']) ?_ ?_
+      hsub_old hle_l (by rw [hlat']) ?_ ?_ unmatched
     · intro i r0 inc0 hact_i
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨hne_i, hact0⟩
       · subst i; subst r0; subst inc0

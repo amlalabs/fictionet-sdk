@@ -6,12 +6,12 @@ use fictionet_core::layer::Arrival;
 use fictionet_interface_datagrams::{Datagram, Errored, Specific, Up, Upward};
 use fictionet_interface_packets::{LinkCast, Taken};
 use fictionet_proto_ip::icmp::{self, Echo, NextHopMtu};
-use fictionet_proto_ip::ip::Direction;
+use fictionet_proto_ip::ip::{Direction, protocol};
 use fictionet_proto_ip::ipv4::{self, Header as V4, Outgoing};
 
 use crate::reasm::{Key, Overlaps, Phase, Reasm, Version, ecn_of};
 use crate::routes::{is_unicast4, lookup4};
-use crate::{Above, Cidr4, Host, Ip, Memory, Refused, mask4};
+use crate::{Above, Acquiring, Cidr4, Host, Ip, Memory, Refused, UDP, mask4};
 
 /// The header this host writes: twenty octets, no options.
 pub const HEADER: usize = ipv4::HEADER_MIN;
@@ -48,6 +48,9 @@ pub enum Cast4 {
     Multicast,
     /// Not for it.
     Not,
+    /// Not for it, but taken for the binding that acquires the host's
+    /// address ([`Host::acquired4`]): never one of its addresses.
+    Acquiring,
 }
 
 /// The directed broadcast address of `cidr`, when its prefix has one
@@ -199,6 +202,9 @@ pub fn arrive<'a, M: Memory>(
     };
     let cast = ip.host.addressed4(h.source, h.destination, link);
     if matches!(cast, Cast4::Not) {
+        if matches!(ip.host.acquiring4, Acquiring::OnLink) {
+            return acquired(&ip.host, link, p);
+        }
         return Arrival::Done;
     }
     if is_fragment(&h) {
@@ -206,6 +212,65 @@ pub fn arrive<'a, M: Memory>(
     }
     let arrived = Arrived { cast, link };
     deliver(&mut ip.host, now, &h, arrived, p)
+}
+
+/// A datagram `addressed4` found not destined for the host while a
+/// binding acquires its address: handed up for that binding when the host
+/// takes it for the acquisition ([`Host::acquired4`]), else discarded
+/// (RFC 1122 section 3.2.1.3).
+#[cold]
+#[inline(never)]
+fn acquired<'a, M: Memory>(
+    host: &Host<M>,
+    link: LinkCast,
+    p: &'a [u8],
+) -> Arrival<Above<'a>, Taken> {
+    // Read again here, off the path every datagram takes.
+    let Some(h) = taken(p) else {
+        return Arrival::Done;
+    };
+    if !host.acquired4(&h, link) {
+        return Arrival::Done;
+    }
+    Arrival::Up(Up::Upward(Upward::Transport {
+        protocol: h.protocol,
+        d: datagram(host, &h, Cast4::Acquiring, link, &p[..h.total_len]),
+    }))
+}
+
+impl<M: Memory> Host<M> {
+    /// Whether the host takes the datagram `h`, which is not destined for
+    /// it, for the binding that acquires its address (`acquiring4`): a
+    /// binding acquires it on a link that addresses its frames, the frame
+    /// came to this interface's own link address, the datagram is UDP and
+    /// whole, its destination a unicast address (RFC 2131 section 4.1: the
+    /// server "unicasts DHCPOFFER and DHCPACK messages to the client's
+    /// hardware address and 'yiaddr' address"), and its source valid as
+    /// `addressed4` requires.
+    #[must_use]
+    pub fn acquired4(&self, h: &V4, link: LinkCast) -> bool {
+        if !matches!(self.acquiring4, Acquiring::OnLink)
+            | !matches!(link, LinkCast::Unicast)
+            | (h.protocol != UDP)
+            | is_fragment(h)
+            | !is_unicast4(h.destination)
+            | (h.source >> 28 >= 14)
+            | (h.source >> 24 == 127)
+        {
+            return false;
+        }
+        let addresses = self.v4.as_ref();
+        let mut at = 0;
+        while at < self.v4_len {
+            if let Some(b) = broadcast_of(addresses[at])
+                && ((b == h.source) | (b == h.destination))
+            {
+                return false;
+            }
+            at += 1;
+        }
+        true
+    }
 }
 
 /// How a whole datagram came: how its destination stands to this host and
@@ -256,7 +321,11 @@ fn datagram<'a, M: Memory>(
         packet,
         start: h.header_len as u32,
         end: h.total_len as u32,
-        specific: specific(host, ours),
+        specific: if matches!(cast, Cast4::Acquiring) {
+            Specific::Acquiring
+        } else {
+            specific(host, ours)
+        },
         link,
         reply_allowed: may_report4(h.source, cast, link),
         directed_broadcast: directed,
@@ -519,9 +588,51 @@ fn icmp<'a, M: Memory>(
     if (kind != 3) & (kind != 11) & (kind != 12) {
         return Arrival::Done;
     }
+    if kind == 3 && code == 4 && matches!(arrived.cast, Cast4::Ours) {
+        fragmentation_needed(host, h.destination, message);
+    }
     match quoted(host, &h, arrived, d) {
         Some(e) => Arrival::Up(e),
         None => Arrival::Done,
+    }
+}
+
+/// Learn the path of the quoted packet when the ICMP recipient sent it.
+fn fragmentation_needed<M: Memory>(host: &mut Host<M>, local: u32, message: &[u8]) {
+    let invoking = &message[8..];
+    let Some(original) = ipv4::quoted(invoking) else {
+        return;
+    };
+    let source = u32::from_be_bytes([invoking[12], invoking[13], invoking[14], invoking[15]]);
+    let destination = u32::from_be_bytes([invoking[16], invoking[17], invoking[18], invoking[19]]);
+    if source != local || !is_unicast4(destination) {
+        return;
+    }
+    let total = u16::from_be_bytes([invoking[2], invoking[3]]);
+    if total <= 68 || usize::from(total) <= original.header_len {
+        return;
+    }
+    let announced = u16::from_be_bytes([message[6], message[7]]);
+    if announced == 0 {
+        let estimate = host.payload_max4(destination) + HEADER as u32;
+        let corrected = if u32::from(total) >= estimate {
+            total.saturating_sub(original.header_len as u16)
+        } else {
+            total
+        };
+        let plateaus = [32_000, 17_914, 8166, 4352, 2002, 1492, 1006, 508, 296];
+        let mut index = 0;
+        while index < plateaus.len() {
+            let plateau = plateaus[index];
+            if plateau < corrected {
+                host.lower_pmtu4(destination, plateau);
+                return;
+            }
+            index += 1;
+        }
+        host.lower_pmtu4(destination, 68);
+    } else if announced < total {
+        host.lower_pmtu4(destination, announced.max(68));
     }
 }
 
@@ -555,6 +666,9 @@ fn quoted<'a, M: Memory>(
     } else {
         quote.len()
     };
+    if protocol == protocol::TCP && quote.len() - header < 8 {
+        return None;
+    }
     Some(Up::Upward(Upward::Error {
         protocol,
         e: Errored {
@@ -855,8 +969,7 @@ fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Ab
         ip.reasm.hold(at);
         return Arrival::Held;
     }
-    // Not for a transport: an Echo to this host is answered, a valid Redirect
-    // updates the route cache, anything else is dropped.
+    // Handle ICMP for this host even when no transport takes the notice.
     if let Some(h) = taken(ip.reasm.unit(at))
         && (h.protocol == ICMP)
     {
@@ -874,6 +987,8 @@ fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Ab
                     echo(&mut ip.host, &h, request, unit);
                 } else if kind == 5 {
                     handle_redirect(&mut ip.host, h.source, message);
+                } else if kind == 3 && message[1] == 4 && matches!(cast, Cast4::Ours) {
+                    fragmentation_needed(&mut ip.host, h.destination, message);
                 }
             }
         }
@@ -913,6 +1028,21 @@ pub fn held<'a, M: Memory>(host: &Host<M>, cast: LinkCast, unit: &'a [u8]) -> Op
         return None;
     }
     quoted(host, &h, arrived, unit)
+}
+
+/// Learns from a held IPv4 notice when the completed datagram is released.
+pub fn released<M: Memory>(host: &mut Host<M>, link: LinkCast, unit: &[u8]) {
+    let Some(h) = taken(unit) else {
+        return;
+    };
+    if h.protocol != ICMP || !matches!(host.addressed4(h.source, h.destination, link), Cast4::Ours)
+    {
+        return;
+    }
+    let message = &unit[h.header_len..h.total_len];
+    if message.len() >= 8 && internet(message) == 0 && message[0] == 3 && message[1] == 4 {
+        fragmentation_needed(host, h.destination, message);
+    }
 }
 
 /// Selects an own IPv4 source address for an `ICMPv4` Time Exceeded reply back

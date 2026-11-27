@@ -29,9 +29,9 @@ in `rfc/texts/rfc9293.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 9293" "MUST-4"
   "A given TCP implementation can support any currently defined options, but the following options MUST be supported (MUST-4 -- note Maximum Segment Size Option support is also part of MUST-14 in Section 3.7.1):" => stated TcpProtoSpec.OptionsTolerated TcpProtoSpec.Received TcpProtoSpec.SendMss
 
--- partial: SendRules permits and bounds sending the MSS option and parseOptions/SendMss read a received one, but no rule requires sending it
+-- receiving: parseOptions and SendMss read a received MSS option; sending: SendRules permits and bounds it, and MssOfferedOk (SHLD-5) asks for it on every SYN when the receive MSS is not the default
 #rfc_requirement "RFC 9293" "MUST-14"
-  "A given TCP implementation can support any currently defined options, but the following options MUST be supported (MUST-4 -- note Maximum Segment Size Option support is also part of MUST-14 in Section 3.7.1):" => missing
+  "A given TCP implementation can support any currently defined options, but the following options MUST be supported (MUST-4 -- note Maximum Segment Size Option support is also part of MUST-14 in Section 3.7.1):" => stated TcpProtoSpec.SendMss TcpProtoSpec.SendRules TcpProtoSpec.MssOfferedOk
 
 #rfc_requirement "RFC 9293" "MUST-5"
   "A TCP implementation MUST be able to receive a TCP Option in any segment (MUST-5)." => stated TcpProtoSpec.Received
@@ -51,12 +51,13 @@ in `rfc/texts/rfc9293.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 9293" "MUST-66"
   "A TCP receiver MUST process the RST and URG fields of all incoming segments, even when the receive window is zero (MUST-66)." => stated TcpProtoSpec.ActionOk TcpProtoSpec.SyncedActionOk TcpProtoSpec.UrgentReportOk
 
+-- Reading (owner's ruling, 2026-11-26, board msg503): the ISS of every first SYN of a connection not reopened from TIME-WAIT is M(t) + F(conn) (IsnClockDrivenOk, in EndpointTrace); a reopened connection keeps MAY-2 (ReopenIsnOk).
 #rfc_requirement "RFC 9293" "MUST-8"
-  "A TCP implementation MUST use the above type of \"clock\" for clock- driven selection of initial sequence numbers (MUST-8), and SHOULD generate its initial sequence numbers with the expression:" => stated TcpProtoSpec.IsnClockOk TcpProtoSpec.SendOk
+  "A TCP implementation MUST use the above type of \"clock\" for clock- driven selection of initial sequence numbers (MUST-8), and SHOULD generate its initial sequence numbers with the expression:" => stated TcpProtoSpec.IsnClockOk TcpProtoSpec.IsnClockDrivenOk
 
--- partial: TcpProtoSpec.IsnKeyedOk states that F() (LocalConfig.isnOffset) differs between secrets and that the timer M does not depend on the secret; that F() cannot be computed from outside the host is not stated
+-- F() is LocalConfig.isnOffset. IsnKeyedOk (in ValidTrace) states that it differs between secrets and between connections and that the timer M does not depend on the secret; IsnPrfOk, the named assumption a claim takes as a hypothesis, states that F() on one connection does not determine it on another (the cryptographic part of "not computable from the outside").
 #rfc_requirement "RFC 9293" "MUST-9"
-  "F() MUST NOT be computable from the outside (MUST-9), or an attacker could still guess at sequence numbers from the ISN used for some other connection." => missing
+  "F() MUST NOT be computable from the outside (MUST-9), or an attacker could still guess at sequence numbers from the ISN used for some other connection." => stated TcpProtoSpec.IsnKeyedOk TcpProtoSpec.IsnPrfOk
 
 #rfc_requirement "RFC 9293" "MUST-11"
   "Note that a TCP implementation MUST keep track of whether a connection has reached SYN-RECEIVED state as the result of a passive OPEN or an active OPEN (MUST-11)." => stated TcpProtoSpec.passiveOpen TcpProtoSpec.SyncedActionOk
@@ -70,6 +71,7 @@ in `rfc/texts/rfc9293.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 9293" "MUST-15"
   "If an MSS Option is not received at connection setup, TCP implementations MUST assume a default send MSS of 536 (576 - 40) for IPv4 or 1220 (1280 - 60) for IPv6 (MUST-15)." => stated TcpProtoSpec.SendMss TcpProtoSpec.AgreedOk
 
+-- MMS_S is the IP layer's (mmsSFor: pathLimit, or an authorized probe size), never the segment's (cold audit row 1).
 #rfc_requirement "RFC 9293" "MUST-16"
   "The maximum size of a segment that a TCP endpoint really sends, the \"effective send MSS\", MUST be the smaller (MUST-16) of the send MSS (that reflects the available reassembly buffer size at the remote host, the EMTU_R [19]) and the largest transmission size permitted by the IP layer (EMTU_S [19]):" => stated TcpProtoSpec.SegmentSizeOk TcpProtoSpec.SendOk
 
@@ -100,6 +102,8 @@ in `rfc/texts/rfc9293.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 9293" "MUST-25"
   "If keep-alives are included, the application MUST be able to turn them on or off for each TCP connection (MUST-24), and they MUST default to off (MUST-25)." => stated TcpProtoSpec.KeepAliveOk
 
+-- Accepted data and acknowledgments reset the idle interval.
+-- An arrival answered without processing does not reset it.
 #rfc_requirement "RFC 9293" "MUST-26"
   "Keep-alive packets MUST only be sent when no sent data is outstanding, and no data or acknowledgment packets have been received for the connection within an interval (MUST-26)." => stated TcpProtoSpec.KeepAliveOk TcpProtoSpec.keepAliveForm
 
@@ -139,9 +143,12 @@ in `rfc/texts/rfc9293.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 9293" "MUST-37"
   "As long as the receiving TCP peer continues to send acknowledgments in response to the probe segments, the sending TCP peer MUST allow the connection to stay open (MUST-37)." => stated TcpProtoSpec.TimeoutCloseOk TcpProtoSpec.R2Ok
 
+-- EndpointConfig.Valid bounds the override timeout to 100..1000 ms (owner's ruling, board msg503: "The override timeout should be in the range 0.1 - 1.0 seconds" binds MUST-38).
+-- SenderSwsOk reads Eff.snd.MSS from the connection (effSndMssNow: SendMSS, MMS_S from the IP layer's pathLimit, the segment's own headers), never from the segment (cold audit row 1).
 #rfc_requirement "RFC 9293" "MUST-38"
   "A TCP implementation MUST include a SWS avoidance algorithm in the sender (MUST-38)." => stated TcpProtoSpec.SenderSwsOk
 
+-- ReceiverSwsOk reads RCV.BUFF from LocalConfig.rcvBuff and RCV.USER from the log (rcvUserNow: octets RCV.NXT advanced over less those RECEIVE returned), never from the segment (cold audit row 2).
 #rfc_requirement "RFC 9293" "MUST-39"
   "A TCP implementation MUST include a SWS avoidance algorithm in the receiver (MUST-39)." => stated TcpProtoSpec.ReceiverSwsOk
 
@@ -187,7 +194,7 @@ in `rfc/texts/rfc9293.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 9293" "MUST-53"
   "When a TCP connection is OPENed passively and a packet arrives with a completed IP Source Route Option (containing a return route), TCP implementations MUST save the return route and use it for all segments sent on this connection (MUST-53)." => stated TcpProtoSpec.IpFieldsOk
 
--- partial: TcpProtoSpec.IcmpOk states how an ICMP error in a connection's log is acted on (soft errors reported, Source Quench discarded, no abort on soft errors); directing an ICMP error to the connection that created it is not stated by any rule
+-- partial: TcpProtoSpec.IcmpOk states how an ICMP error in a connection's log is acted on (soft errors reported, Source Quench discarded, no abort on soft errors); directing the error to the connection that created it is stated in the host reading, outside rfc/ (core/verification/rfc-form: HostForm.EvOk sends a delivered error to the TCB of the quoted 4-tuple, HostCalls.UnmatchedIcmpOk lets the host set an error aside only when no TCB holds that 4-tuple)
 #rfc_requirement "RFC 9293" "MUST-54"
   "TCP implementations MUST act on an ICMP error message passed up from the IP layer, directing it to the connection that created the error (MUST-54)." => missing
 
@@ -247,9 +254,8 @@ in `rfc/texts/rfc9293.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 9293" "SHLD-4"
   "This algorithm for reducing TIME-WAIT is a Best Current Practice that SHOULD be implemented since Timestamp Options are commonly used, and using them to reduce TIME-WAIT provides benefits for busy Internet servers (SHLD-4)." => stated TcpProtoSpec.TimeWaitReuseOk
 
--- partial: SendRules permits an MSS option on any SYN (bounded by MMS_R - 20); sending it when the receive MSS differs from the default is not required
 #rfc_requirement "RFC 9293" "SHLD-5"
-  "TCP implementations SHOULD send an MSS Option in every SYN segment when its receive MSS differs from the default 536 for IPv4 or 1220 for IPv6 (SHLD-5), and MAY send it always (MAY-3)." => missing
+  "TCP implementations SHOULD send an MSS Option in every SYN segment when its receive MSS differs from the default 536 for IPv4 or 1220 for IPv6 (SHLD-5), and MAY send it always (MAY-3)." => stated TcpProtoSpec.MssOfferedOk
 
 #rfc_requirement "RFC 9293" "MAY-3"
   "TCP implementations SHOULD send an MSS Option in every SYN segment when its receive MSS differs from the default 536 for IPv4 or 1220 for IPv6 (SHLD-5), and MAY send it always (MAY-3)." => stated TcpProtoSpec.SendRules
@@ -299,9 +305,9 @@ in `rfc/texts/rfc9293.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 9293" "MAY-7"
   "The sender MAY also retransmit old data beyond SND.UNA+SND.WND (MAY-7), but SHOULD NOT time out the connection if data beyond the right window edge is not acknowledged (SHLD-17)." => stated TcpProtoSpec.DataWindowOk
 
--- partial: TimeoutCloseOk limits timeout closes to R2 on SND.UNA, the user timeout and keep-alives; a close because data beyond the right window edge goes unacknowledged is not excluded
+-- TimeoutCloseOk allows a timeout close only for SND.UNA (R2, the user timeout) or keep-alives, and never while probes are answered; SND.UNA is inside the window whenever SND.WND > 0, so unacknowledged data beyond the right edge never closes the connection
 #rfc_requirement "RFC 9293" "SHLD-17"
-  "The sender MAY also retransmit old data beyond SND.UNA+SND.WND (MAY-7), but SHOULD NOT time out the connection if data beyond the right window edge is not acknowledged (SHLD-17)." => missing
+  "The sender MAY also retransmit old data beyond SND.UNA+SND.WND (MAY-7), but SHOULD NOT time out the connection if data beyond the right window edge is not acknowledged (SHLD-17)." => stated TcpProtoSpec.TimeoutCloseOk TcpProtoSpec.R2Ok
 
 -- MAY: optional
 #rfc_requirement "RFC 9293" "MAY-8"
@@ -341,9 +347,8 @@ in `rfc/texts/rfc9293.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 9293" "MAY-14"
   "The FLUSH call MAY be implemented (MAY-14)." => missing
 
--- partial: R1Ok, IcmpOk and DeliveryReportOk require reports only while reportsOn holds (setReports); that no ERROR_REPORT is given once disabled is not stated
 #rfc_requirement "RFC 9293" "SHLD-20"
-  "However, an application program that does not want to receive such ERROR_REPORT calls SHOULD be able to effectively disable these calls (SHLD-20)." => missing
+  "However, an application program that does not want to receive such ERROR_REPORT calls SHOULD be able to effectively disable these calls (SHLD-20)." => stated TcpProtoSpec.ErrorReportsOffOk
 
 #rfc_requirement "RFC 9293" "SHLD-21"
   "It is not required, but the application SHOULD be able to change the Differentiated Services field during the connection lifetime (SHLD-21)." => stated TcpProtoSpec.IpFieldsRecommendedOk
@@ -375,9 +380,8 @@ in `rfc/texts/rfc9293.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 9293" "SHLD-26"
   "These are hard error conditions, so TCP implementations SHOULD abort the connection (SHLD-26). [35] notes that some implementations do not abort connections when an ICMP hard error is received for a connection that is in any of the synchronized states." => stated TcpProtoSpec.IcmpRecommendedOk
 
--- partial: ReceiveQueueOk permits holding segments above RCV.NXT (any subset of the arrival's positions); holding them is not required
 #rfc_requirement "RFC 9293" "SHLD-31"
-  "Segments with higher beginning sequence numbers SHOULD be held for later processing (SHLD-31)." => missing
+  "Segments with higher beginning sequence numbers SHOULD be held for later processing (SHLD-31)." => stated TcpProtoSpec.RetainOutOfOrderOk TcpProtoSpec.RetainOutOfOrderSendOk
 
 #rfc_requirement "RFC 9293" "MAY-12"
   "- if the ACK bit is off, drop the segment and return - if the ACK bit is on, o RFC 5961 [9], Section 5 describes a potential blind data injection attack, and mitigation that implementations MAY choose to include (MAY-12)." => stated TcpProtoSpec.SyncedActionOk

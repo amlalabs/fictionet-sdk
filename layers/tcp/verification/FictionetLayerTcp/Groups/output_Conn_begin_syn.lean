@@ -6,7 +6,7 @@ public import FictionetProtoTcp.Groups.segment_begin_established
 public import FictionetProtoTcp.Groups.segment_sack_sum_loop
 public import FictionetProtoTcp.Groups.segment_seal
 public import FictionetLayerTcp.Groups.conn_Stamps
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.arrive_ACK
@@ -49,7 +49,8 @@ def output.Conn.begin_syn
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self built.plan built.window
   let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
-  fictionet_proto_tcp.segment.begin self.ends.network outgoing s header text
+  fictionet_proto_tcp.segment.begin self.incarnation.ends.network outgoing s
+    header text
 
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::write]:
     Source: 'layers/tcp/src/output.rs'
@@ -91,7 +92,7 @@ def output.Conn.write
           if text > 0#usize
           then
             do
-            let i2 ← seq.sub0 built.plan.seq self.send.una
+            let i2 ← seq.sub0 built.plan.seq self.incarnation.send.una
             let offset ← lift (UScalar.cast .Usize i2)
             let out2 := index_mut_back s1
             let (s3, index_mut_back1) ←
@@ -117,12 +118,13 @@ def output.Conn.write
       let i2 ← lift (built.plan.flags &&& arrive.ACK)
       let (self1, ack) ←
         if i2 != 0#u8
-        then do
-             let ack1 ← seq.wire self.recv.next
-             ok (self, ack1)
+        then
+          do
+          let ack1 ← seq.wire self.incarnation.recv.next
+          ok (self, ack1)
         else ok (self, 0#u32)
       let (s, b1) ←
-        match self1.agreed.stamps with
+        match self1.incarnation.agreed.stamps with
         | conn.Stamps.Off => ok (conn.Stamps.Off, false)
         | conn.Stamps.On => ok (conn.Stamps.On, true)
       let timestamps ←
@@ -133,8 +135,17 @@ def output.Conn.write
             conn.Conn.tx_tsval coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst
-              { self1 with agreed := { self1.agreed with stamps := s } }
-          ok (some (i3, self1.ts_recent))
+              {
+                self1
+                  with
+                  incarnation :=
+                    {
+                      self1.incarnation
+                        with
+                        agreed := { self1.incarnation.agreed with stamps := s }
+                    }
+              }
+          ok (some (i3, self1.incarnation.ts_recent))
         else ok none
       let i3 ← seq.wire built.plan.seq
       let (s1, index_mut_back) ←
@@ -142,9 +153,10 @@ def output.Conn.write
           (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) out
           { «end» := built.header }
       let (o, s2) ←
-        fictionet_proto_tcp.segment.begin_established self1.tx_base_sum
-          self1.tx_max_len self1.ends.local_port self1.ends.remote_port i3 ack
-          built.plan.flags built.window timestamps s1 text
+        fictionet_proto_tcp.segment.begin_established
+          self1.incarnation.tx_base_sum self1.incarnation.tx_max_len
+          self1.incarnation.ends.local_port self1.incarnation.ends.remote_port
+          i3 ack built.plan.flags built.window timestamps s1 text
       match o with
       | none => let out1 := index_mut_back s2
                 ok (false, out1)
@@ -153,7 +165,7 @@ def output.Conn.write
           if text > 0#usize
           then
             do
-            let i4 ← seq.sub0 built.plan.seq self1.send.una
+            let i4 ← seq.sub0 built.plan.seq self1.incarnation.send.una
             let offset ← lift (UScalar.cast .Usize i4)
             let out2 := index_mut_back s2
             let (s4, index_mut_back1) ←
@@ -164,8 +176,17 @@ def output.Conn.write
               output.Conn.copy_text coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                 coreconvertAsMutESliceRunInst
-                { self1 with agreed := { self1.agreed with stamps := s } } s3
-                offset s4
+                {
+                  self1
+                    with
+                    incarnation :=
+                      {
+                        self1.incarnation
+                          with
+                          agreed :=
+                            { self1.incarnation.agreed with stamps := s }
+                      }
+                } s3 offset s4
             let out3 := index_mut_back1 s6
             ok (out3, s5)
           else let out2 := index_mut_back s2

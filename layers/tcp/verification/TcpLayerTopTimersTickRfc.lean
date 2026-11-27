@@ -165,9 +165,9 @@ theorem rmi_now_bump {Bf Rn : Type}
       recv_early_bytes := hrm.recv_early_bytes }
   intro hft hst
   obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hrm.ts_sync hft hst
-  refine ⟨h1, h2, by dsimp only; omega, h4, h5, h6, fun tc htc => ?_⟩
+  refine ⟨h1, h2, by dsimp only [conn.Conn.send_cold] at *; omega, h4, h5, h6, fun tc htc => ?_⟩
   obtain ⟨ha, hb, hc, hd, he, hf⟩ := h7 tc htc
-  exact ⟨ha, hb, hc, fun hinv => by dsimp only; have := hd hinv; omega, he, hf⟩
+  exact ⟨ha, hb, hc, fun hinv => by have := hd hinv; dsimp only [conn.Conn.send_cold, conn.Conn.recv_cold] at *; omega, he, hf⟩
 
 /-- When `alive.Conn.idle_due` returns `closed = false` at `now ≥ row.now`,
 `RowMatchesInc` is preserved verbatim (only `keep_alive_owed`, `keep_alive_from`
@@ -186,12 +186,12 @@ theorem rmi_idle_false {Bf Rn : Type}
       row1 = row ∨
       ∃ r1 ka ut idle_t wake_t,
         (r1 = row ∨
-         r1 = { row with keep_alive_owed := conn.KeepAlive.Owed } ∨
-         r1 = { row with keep_alive_from := now }) ∧
+         r1 = { row with incarnation.keep_alive_owed := conn.KeepAlive.Owed } ∨
+         r1 = { row with incarnation.keep_alive_from := now }) ∧
         row1 = { r1 with
-          timers := { r1.timers with idle := idle_t, wake := wake_t },
-          keep_alive_at := ka,
-          user_timeout_at := ut }) :
+          incarnation.timers := { r1.timers with idle := idle_t, wake := wake_t },
+          incarnation.keep_alive_at := ka,
+          incarnation.user_timeout_at := ut }) :
     RowMatchesInc lwB lwE l nm row1 inc := by
   rcases hshape with rfl | ⟨r1, ka, ut, idle_t, wake_t, hr1, rfl⟩
   · exact hrm
@@ -200,7 +200,7 @@ theorem rmi_idle_false {Bf Rn : Type}
       rcases hr1 with rfl | rfl | rfl
       · exact le_refl _
       · exact le_refl _
-      · dsimp only; have := hka_le hft; omega
+      · exact le_trans (hka_le hft) hnow_ge
     -- All fields other than `keep_alive_owed`, `keep_alive_from`, `keep_alive_at`,
     -- `user_timeout_at`, `timers.idle`, `timers.wake` are identical to `row`!
     rcases hr1 with rfl | rfl | rfl
@@ -312,8 +312,8 @@ theorem rmi_ack_persist_settle {Bf Rn : Type}
     (hack_t : ack_t' = seq.FAR ∨ ack_t' = row.timers.ack) :
     RowMatchesInc lwB lwE l nm
       { row with
-        ack_owed := ack_owed',
-        timers := { row.timers with ack := ack_t', persist := persist_t', wake := wake_t' } } inc := by
+        incarnation.ack_owed := ack_owed',
+        incarnation.timers := { row.timers with ack := ack_t', persist := persist_t', wake := wake_t' } } inc := by
   refine
     { in_names := hrm.in_names, not_ended := hrm.not_ended,
       not_awaiting_rst := hrm.not_awaiting_rst, not_pending_abort := hrm.not_pending_abort,
@@ -388,9 +388,9 @@ theorem rmi_ecn_hold_clear {Bf Rn : Type}
     (hhold_f : row.ecn.timer_hold = false) :
     RowMatchesInc lwB lwE l nm
       { row with
-        cold_mask := mask,
-        timers := { row.timers with retransmit := seq.FAR },
-        ecn := { row.ecn with timer_hold := false } } inc := by
+        incarnation.cold_mask := mask,
+        incarnation.timers := { row.timers with retransmit := seq.FAR },
+        incarnation.ecn := { row.ecn with timer_hold := false } } inc := by
   refine
     { in_names := hrm.in_names
       not_ended := hrm.not_ended

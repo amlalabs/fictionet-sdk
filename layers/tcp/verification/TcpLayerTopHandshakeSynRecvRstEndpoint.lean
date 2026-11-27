@@ -1,5 +1,4 @@
 import TcpLayerTopTimersSendEndpoint
-import TcpLayerTopHandshakeTickTrace
 import TcpLayerTopHandshakeSynRecvRstRfc
 
 /-! # The endpoint obligations of the reset a bad ACK owes
@@ -20,7 +19,6 @@ keep-alives, window updates and urgent data is vacuous: an `<RST>` is no
 -/
 
 open TcpProtoSpec
-open TcpLayerTopHandshakeTickTrace (getElem?_append_lt take_append_le)
 open TcpLayerTopHandshakeSynRecvRstRfc
 
 set_option autoImplicit false
@@ -85,32 +83,38 @@ theorem r1Ok_snoc_nonStream (cfg : EndpointConfig) (a : Agreed) (tr : List (Entr
     rw [List.getElem?_append_right (Nat.le_refl _)] at hj
     simp only [Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq, Entry.sent.injEq] at hj
     obtain ⟨rfl, rfl⟩ := hj
-    rw [take_append_le tr _ (Nat.le_refl _), List.take_length, hns] at hss2
+    rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length, hns] at hss2
     cases hss2
   · have hjlt : j < tr.length := by omega
     have hilt : i < tr.length := by omega
-    rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
-    rw [take_append_le tr _ (by omega)] at hss1
-    rw [take_append_le tr _ (by omega)] at hss2 hreach hpa
+    rw [List.getElem?_append_left hilt] at hi; rw [List.getElem?_append_left hjlt] at hj
+    rw [List.take_append_of_le_length (by omega)] at hss1
+    rw [List.take_append_of_le_length (by omega)] at hss2 hreach hpa
     have hmid' : ∀ k, i < k → k < j → ∀ w o, tr[k]? = some (.sent w o) →
         streamSend a (proj (tr.take k)) w.seg = true → occupies w.seg y = false :=
       fun k hik hkj w o hk hsw =>
-        hmid k hik hkj w o (by rwa [getElem?_append_lt (by omega)])
-          (by rwa [take_append_le tr _ (by omega)])
+        hmid k hik hkj w o (by rwa [List.getElem?_append_left (by omega)])
+          (by rwa [List.take_append_of_le_length (by omega)])
     obtain ⟨⟨k1, t1, h1a, h1b, hk1⟩, hrep⟩ :=
       hR1 i j s ms z n y hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid'
-    refine ⟨⟨k1, t1, h1a, h1b, by rwa [getElem?_append_lt (by omega)]⟩, fun hron => ?_⟩
-    rw [take_append_le tr _ (by omega)] at hron
+    refine ⟨⟨k1, t1, h1a, h1b, by rwa [List.getElem?_append_left (by omega)]⟩, fun hron => ?_⟩
+    rw [List.take_append_of_le_length (by omega)] at hron
     obtain ⟨k2, t2, hsame, hreach2, hk2⟩ := hrep hron
-    have hk2_lt : k2 < j := hsame.1
-    refine ⟨k2, t2, ?_, by rwa [take_append_le tr _ (by omega)],
-      by rwa [getElem?_append_lt (by omega)]⟩
-    refine ⟨hsame.1, fun l hl1 hl2 => ?_, fun l r0 m0 hl1 hl2 hlget hack hact => ?_⟩
-    · rw [take_append_le tr _ (by omega), take_append_le tr _ (by omega)]
-      exact hsame.2.1 l hl1 hl2
-    · rw [getElem?_append_lt (by omega)] at hlget
-      rw [take_append_le tr _ (by omega), take_append_le tr _ (by omega)]
-      exact hsame.2.2 l r0 m0 hl1 hl2 hlget hack hact
+    have hk2lt : k2 < tr.length := Nat.lt_trans (hsame.elim (·.1) (·.1)) hjlt
+    let appended := tr ++ [Entry.sent x m]
+    have takeJ : tr.take j = appended.take j :=
+      (List.take_append_of_le_length (l₁ := tr) (l₂ := [Entry.sent x m])
+        (Nat.le_of_lt hjlt)).symm
+    have stall : sameR1Stall a appended y k2 j :=
+      sameR1Stall_of_take_eq a tr appended y k2 j takeJ hsame
+    have hit : reached a (appended.take k2) y t2
+        (thresholds cfg a (appended.take k2) y).1 = true := by
+      have takeK : appended.take k2 = tr.take k2 :=
+        List.take_append_of_le_length (Nat.le_of_lt hk2lt)
+      rwa [takeK]
+    have report : appended[k2]? = some (.report t2 .excessiveRetransmission) :=
+      (List.getElem?_append_left hk2lt).trans hk2
+    exact ⟨k2, t2, stall, hit, report⟩
 
 /-- The seventh `LossRecoveryOk` rule (RFC 6675 / RFC 9293 rate of repairs
 per round trip) survives appending a `.sent` entry that is no stream send. -/
@@ -146,11 +150,11 @@ theorem lossRec7_snoc_nonStream (a : Agreed) (tr : List (Entry M)) (x : Tx) (m :
     rw [List.getElem?_append_right (Nat.le_refl _)] at hi
     simp only [Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq, Entry.sent.injEq] at hi
     obtain ⟨rfl, rfl⟩ := hi
-    rw [take_append_le tr _ (Nat.le_refl _), List.take_length, hns] at hss
+    rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length, hns] at hss
     cases hss
   · have hilt : i < tr.length := by omega
-    rw [getElem?_append_lt hilt] at hi
-    rw [take_append_le tr _ (by omega)] at hss hep hmin
+    rw [List.getElem?_append_left hilt] at hi
+    rw [List.take_append_of_le_length (by omega)] at hss hep hmin
     have hold := h7 i s n ep r hi hss hep hmin
     have hlen : (tr ++ [Entry.sent x m]).length = tr.length + 1 := by simp
     rw [hlen, List.range_succ, List.filter_append, List.length_append]
@@ -163,8 +167,8 @@ theorem lossRec7_snoc_nonStream (a : Agreed) (tr : List (Entry M)) (x : Tx) (m :
     apply List.filter_congr
     intro k hk
     have hklt : k < tr.length := List.mem_range.mp hk
-    have h1 : (tr ++ [Entry.sent x m])[k]? = tr[k]? := getElem?_append_lt hklt
-    have h2 : (tr ++ [Entry.sent x m]).take k = tr.take k := take_append_le tr _ (Nat.le_of_lt hklt)
+    have h1 : (tr ++ [Entry.sent x m])[k]? = tr[k]? := List.getElem?_append_left hklt
+    have h2 : (tr ++ [Entry.sent x m]).take k = tr.take k := List.take_append_of_le_length (Nat.le_of_lt hklt)
     simp only [h1, h2]
 
 
@@ -175,10 +179,10 @@ end snoc
 /-- Every per-segment endpoint obligation of the reset `replyRstTx`. The
 caller supplies the facts about the `SendMore` it logs (`hloc`, `hipf`,
 `hlocAddr`) and the log's own `R1Ok` and seventh `LossRecoveryOk` rule. -/
-theorem sentEndpointObl_replyRst {M : Type} (net : Network) (cfg : EndpointConfig) (a : Agreed)
+theorem sentEndpointObl_replyRst {M : Type} (net : Network) (lcfg : LocalConfig) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (sIn : Segment) (t : Nat) (stamp : Option UInt32) (held : UInt32 → Bool) (m : SendMore)
     (hR1 : R1Ok cfg a tr)
-    (hLR : LossRecoveryOk a tr)
+    (hLR : LossRecoveryOk a tr cfg.rto)
     (hloc : m.localAddress = net.localAddress)
     (hipf : m.ttl = ttlNow cfg tr ∧
       match userRoute tr with
@@ -190,7 +194,7 @@ theorem sentEndpointObl_replyRst {M : Type} (net : Network) (cfg : EndpointConfi
         m.localAddress = n.localAddress) ∧
       (∀ i y n, i < tr.length → tr[i]? = some (.received y n) →
         m.localAddress = n.localAddress)) :
-    TcpLayerTopTimersSendEndpoint.SentEndpointObl net cfg a tr (replyRstTx net sIn t stamp held) m := by
+    TcpLayerTopTimersSendEndpoint.SentEndpointObl net lcfg cfg a tr (replyRstTx net sIn t stamp held) m := by
   have hss := streamSend_replyRst net sIn t stamp held a
   have hno := newOctets_replyRst net sIn t stamp held a
   have hnd := newData_replyRst net sIn t stamp held a
@@ -210,6 +214,7 @@ theorem sentEndpointObl_replyRst {M : Type} (net : Network) (cfg : EndpointConfi
       keepAlive_new := ?_
       congRec_new_tim := ?_
       congRec_new_ack := ?_
+      congRec_new_pmtu := ?_
       cwndBnd_new := ?_
       eceTim_new := ?_
       ecnResp_new := ?_
@@ -223,9 +228,13 @@ theorem sentEndpointObl_replyRst {M : Type} (net : Network) (cfg : EndpointConfi
       open_refused := ?_
       push_new := ?_
       ipFields_new := hipf
+      recovery_round_ok := recoveryRoundOk_snoc_noStreamSend hLR.2.1 (fun y n h => by
+        obtain ⟨rfl, _⟩ := Entry.sent.inj h.symm
+        exact hss _)
       lossRec7_ok := lossRec7_snoc_nonStream a tr _ m (hss _) hLR.2.2.2.2.2.2
       locAddr_new := hlocAddr
       sendData_new := ?_
+      isn_new := fun syn => by simp [hsyn] at syn
       finAfter_new := ?_ }
   all_goals clear hR1 hLR hipf hlocAddr hloc
   all_goals intros

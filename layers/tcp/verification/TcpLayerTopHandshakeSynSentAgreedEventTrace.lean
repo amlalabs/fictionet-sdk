@@ -79,7 +79,7 @@ theorem actionOk_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
   simp only [sndState_agreed_noProc a a' p h, phase_agreed a a' h,
     rstEchoAccepted_agreed cfg a a' h, timeWait_false a h, timeWait_false a' h,
     peerFinSeq_none a h, peerFinSeq_none a' h, rfc6191Honor_agreed _ a a' h,
-    syncedActionOk_agreed cfg a a' h]
+    syncedActionOk_agreed cfg a a' h, Bool.false_eq_true, false_and, false_or]
 
 /-- `RecvOk` of a segment that is not processed, after a log where no
 received segment was processed, does not depend on `Agreed`. -/
@@ -154,9 +154,9 @@ theorem sendOk_agreed (net : Network) (cfg : LocalConfig) (a a' : Agreed) {p : L
     {x : Tx} (hx : NoProc (p ++ [.sent x])) (hs : SendOk net cfg a p x) :
     SendOk net cfg a' p x := by
   have h := noProc_append_left hx
-  obtain ⟨henc, hrules, _, h1, h2, h3, h4, hsize⟩ := hs
-  refine ⟨henc, (sendRules_agreed net cfg a a' h x) ▸ hrules, pathMtuSendOk_noProc cfg a' hx,
-    h1, h2, h3, h4, ?_⟩
+  obtain ⟨henc, hrules, _, h1, h2, hsize⟩ := hs
+  refine ⟨henc, (sendRules_agreed net cfg a a' h x) ▸ hrules, pathMtuSendOk_noProc (cfg.pathVersion net.version) a' hx,
+    h1, h2, ?_⟩
   rw [← sendMssNow_noProc net.version a a' h]
   exact hsize
 

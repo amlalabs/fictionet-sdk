@@ -94,7 +94,7 @@ prefix of `xs` the record holds no TCB it did not hold before (`htcb`), and
 that the final log, if it ends, starts the record afresh or, when another
 record already listens on an overlapping bound, returns to LISTEN with no log
 after it (`hnext`). -/
-theorem hostReads_append_entries {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
+theorem hostReads_append_entries_checked {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Message)} {c : Inc Message} (hcs : cs nm = pre ++ [c])
     {t : Nat} (xs : List (Tagged Message))
@@ -102,7 +102,9 @@ theorem hostReads_append_entries {L : List (HostEv Message)} {cs : Nat → List 
     (hxt : ∀ x ∈ xs, x.ev.time = some t)
     (hpair : ∀ x ∈ xs, TagOk c.pair x)
     (hcall : ∀ x ∈ xs, x.ev.openCall = none)
-    (hevok : ∀ x ∈ xs, ∀ (cs₀ : Nat → List (Inc Message)) P, EvOk cs₀ P (HostEv.conn nm x))
+    (hevok : ∀ j x, xs[j]? = some x →
+      EvOk (csAppend cs nm pre c (xs.map (·.ev))) (L ++ (xs.take j).map (HostEv.conn nm))
+        (HostEv.conn nm x))
     (hnext : ended (extendMany c (xs.map (·.ev))).toConn.proto = true →
       nextStart (extendMany c (xs.map (·.ev))).toConn = .fresh ∨
       (nextStart (extendMany c (xs.map (·.ev))).toConn = .listen ∧ xs ≠ [] ∧
@@ -304,10 +306,17 @@ theorem hostReads_append_entries {L : List (HostEv Message)} {cs : Nat → List 
       intro i e he
       by_cases hi : i < L.length
       · rw [hgetL i hi] at he
-        rw [htakeL i (by omega), evOk_congr (hrecAt i) e]
+        rw [htakeL i (by omega), evOk_congr (hrecAt i)
+          (fun n => tsForNewAt_eq_of_current_key (hcurr i n)) (hcurr i) e]
         exact hev i e he
-      · obtain ⟨x, hx, rfl⟩ := hgetNew i e he hi
-        exact hevok x hx cs' _
+      · rw [htakeNew i (by omega)]
+        rw [List.getElem?_append_right (by omega), List.getElem?_map] at he
+        cases atTag : xs[i - L.length]? with
+        | none => rw [atTag] at he; cases he
+        | some x =>
+          rw [atTag, Option.map_some, Option.some.injEq] at he
+          subst e
+          exact hevok _ _ atTag
     · -- MUST-41
       intro i n y he hop j hj y'
       by_cases hi : i < L.length
@@ -531,6 +540,30 @@ theorem hostReads_append_entries {L : List (HostEv Message)} {cs : Nat → List 
           rw [hxt x hx] at htb; exact (Option.some.inj htb).symm
         subst htb'
         exact ht a ha ta hta
+
+theorem hostReads_append_entries {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
+    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
+    {pre : List (Inc Message)} {c : Inc Message} (hcs : cs nm = pre ++ [c])
+    {t : Nat} (xs : List (Tagged Message))
+    (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
+    (hxt : ∀ x ∈ xs, x.ev.time = some t)
+    (hpair : ∀ x ∈ xs, TagOk c.pair x)
+    (hcall : ∀ x ∈ xs, x.ev.openCall = none)
+    (hevok : ∀ x ∈ xs, ∀ (cs₀ : Nat → List (Inc Message)) P, EvOk cs₀ P (HostEv.conn nm x))
+    (hnext : ended (extendMany c (xs.map (·.ev))).toConn.proto = true →
+      nextStart (extendMany c (xs.map (·.ev))).toConn = .fresh ∨
+      (nextStart (extendMany c (xs.map (·.ev))).toConn = .listen ∧ xs ≠ [] ∧
+        ∃ aw, awaitsAt nm L = some aw ∧ otherListenerAt cs L nm aw))
+    (htcb : ∀ ys, ys <+: xs → ys ≠ [] → ∀ p,
+      p ∈ (stateOf (pre ++ [extendMany c (ys.map (·.ev))]) (total pre + c.own.length + ys.length)
+        (awaitsAt nm L)).tcbs →
+      p ∈ (stateOf (pre ++ [c]) (total pre + c.own.length) (awaitsAt nm L)).tcbs)
+    (hok : (extendMany c (xs.map (·.ev))).Ok cfgOf secret tolPpm cfg)
+    (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendMany c (xs.map (·.ev))])) :
+    HostReads cfgOf secret tolPpm cfg (L ++ xs.map (HostEv.conn nm))
+      (csAppend cs nm pre c (xs.map (·.ev))) :=
+  hostReads_append_entries_checked hR hnm hcs xs ht hxt hpair hcall
+    (fun _ x h => hevok x (List.mem_of_getElem? h) _ _) hnext htcb hok hre
 
 end Step
 

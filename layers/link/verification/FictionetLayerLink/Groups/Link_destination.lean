@@ -4,8 +4,9 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.nd_Nd_place_loop
+public import FictionetLayerLink.Groups.nd_Nd_resolved
 public import FictionetLayerLink.Groups.BROADCAST
+public import FictionetLayerLink.Groups.Link_broadcast4_loop
 public import FictionetLayerLink.Groups.Link_lookup
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -53,8 +54,20 @@ def Link.destination
         let i5 ← lift (i1 &&& 127#u8)
         ok (some (Array.make 6#usize [ 1#u8, 0#u8, 94#u8, i5, i2, i3 ]))
       else
-        let i5 ← lift (core.num.U32.from_be_bytes a)
-        Link.lookup memoryMemoryInst self i5 self.now
+        let address ← lift (core.num.U32.from_be_bytes a)
+        let destination ← Link.lookup memoryMemoryInst self address self.now
+        let b := core.option.Option.is_none destination
+        if b
+        then
+          let i5 ← lift (i3 &&& 3#u8)
+          if i5 = 3#u8
+          then
+            let b1 ← Link.broadcast4 memoryMemoryInst self address
+            if b1
+            then ok (some BROADCAST)
+            else ok destination
+          else ok destination
+        else ok destination
   | fictionet_core.addresses.Address.V6 a =>
     let i ← Array.index_usize a 0#usize
     if i = 255#u8

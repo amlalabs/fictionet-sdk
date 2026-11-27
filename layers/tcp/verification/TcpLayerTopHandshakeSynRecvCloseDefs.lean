@@ -92,7 +92,6 @@ structure CloseStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   at_row : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row2)
   -- The CLOSED row after.
   closed : row2.state = .Closed
-  echo_negotiated : EchoRow row2
   generation : row2.generation = row.generation
   reset : row2.reset = row.reset
   owes : row2.owes = (match row2.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true)
@@ -107,16 +106,16 @@ structure CloseStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   keep_alive_ms : row2.keep_alive_ms = row.keep_alive_ms
   idle : row2.idle = row.idle
   ack_delay_ms : row2.ack_delay_ms = row.ack_delay_ms
-  challenge : row2.challenge = row.challenge
-  tw_at_far : row2.reopen.tw_at_far = false
+  challenge_count : row2.challenge.count = 0#u32
+  tw_at_far : row2.tw_at_far = false
   recv_edge : row2.recv.edge = row.recv.edge
   recv_next : row2.recv.next = row.recv.next
-  rx_wf : RingWf (bufLaw laws) row2.recv.buffer
-  tx_wf : RingWf (bufLaw laws) row2.send.buffer
-  rx_storage : row2.recv.buffer.storage = row.recv.buffer.storage
-  tx_storage : row2.send.buffer.storage = row.send.buffer.storage
-  early_rows : row2.recv.early.rows = row.recv.early.rows
-  early_len : row2.recv.early.len = 0#usize
+  rx_wf : RingWf (bufLaw laws) row2.recv_buffer
+  tx_wf : RingWf (bufLaw laws) row2.send_buffer
+  rx_storage : row2.recv_buffer.storage = row.recv_buffer.storage
+  tx_storage : row2.send_buffer.storage = row.send_buffer.storage
+  early_rows : row2.early.rows = row.early.rows
+  early_len : row2.early.len = 0#usize
   sacked_rows : row2.sacked.rows = row.sacked.rows
   sack : TcpLayerSackInv.SackBoardInv (runsLaw laws) row2
   deferred_zero : (row2.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0

@@ -115,7 +115,7 @@ fn una_advanced_by_an_old_segment_keeps_the_offered_edge() {
     // SYN,ACK with no options: send MSS 536, no window scaling.
     let syn_ack = from_peer(peer_isn, iss.wrapping_add(1), 0x12, 1072, &[]);
     let _ = a.take(&DOWN, &syn_ack, Syns::Taken, 1);
-    assert_eq!(a.rows[0].state, State::Established);
+    assert_eq!(a.rows[0].incarnation.state, State::Established);
     let _ = drain(&mut a, 1);
 
     // Two segments fill the window of 1072: the edge is ISS + 1 + 1072.
@@ -148,7 +148,7 @@ fn una_advanced_by_an_old_segment_keeps_the_offered_edge() {
     // is below SND.WL1 1011, so the window is not taken from it.
     let again = from_peer(peer_isn + 1, edge, ACK, 0, &[5; 10]);
     let _ = a.take(&DOWN, &again, Syns::Taken, 4);
-    assert_eq!(a.rows[0].send.una as u32, edge);
+    assert_eq!(a.rows[0].incarnation.send.una as u32, edge);
     let sent = drain(&mut a, 4);
     for (seq, len) in &sent {
         let end = seq.wrapping_add(*len);
@@ -193,7 +193,7 @@ fn una_advanced_by_a_predicted_old_ack_keeps_the_offered_edge() {
     let offered = edge.wrapping_add(10);
     let old = from_peer(peer_isn + 1, edge, ACK, 10, &[]);
     let _ = a.take(&DOWN, &old, Syns::Taken, 4);
-    assert_eq!(a.rows[0].send.una as u32, edge);
+    assert_eq!(a.rows[0].incarnation.send.una as u32, edge);
     let sent = drain(&mut a, 4);
     for (seq, len) in &sent {
         let end = seq.wrapping_add(*len);

@@ -2,15 +2,27 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
-public import FictionetLayerTcp.Groups.congestion_Algorithm
+public import FictionetCore.Groups.rtt_TcpConfig
+public import FictionetInterfaceDatagrams.Groups.IcmpMessage
+public import FictionetLayerTcp.Groups.congestion_Cubic
 public import FictionetLayerTcp.Groups.conn_Ecn
-public import FictionetLayerTcp.Groups.conn_ReportSwitch
+public import FictionetLayerTcp.Groups.conn_ChallengeLimit
+public import FictionetLayerTcp.Groups.conn_KarnRtt
+public import FictionetLayerTcp.Groups.conn_RetransLimits
 public import FictionetLayerTcp.Groups.conn_Stamps
-public import FictionetLayerTcp.Groups.conn_PartialAck
-public import FictionetLayerTcp.Groups.conn_Answered
-public import FictionetLayerTcp.Groups.conn_Nagle
+public import FictionetLayerTcp.Groups.conn_RecvCold
+public import FictionetLayerTcp.Groups.conn_Receiving
+public import FictionetLayerTcp.Groups.conn_SynTimestampOffer
 public import FictionetLayerTcp.Groups.conn_Fin
+public import FictionetLayerTcp.Groups.conn_Timers
+public import FictionetLayerTcp.Groups.conn_Idle
+public import FictionetLayerTcp.Groups.conn_Resend
+public import FictionetLayerTcp.Groups.conn_Answered
+public import FictionetLayerTcp.Groups.conn_KeepAlive
+public import FictionetLayerTcp.Groups.conn_Ends
+public import FictionetLayerTcp.Groups.conn_Isn
 public import FictionetLayerTcp.Groups.conn_Opened
+public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -50,52 +62,48 @@ structure congestion.Congestion where
   recover : Std.U64
   repair : congestion.Repair
 
-/-- [fictionet_layer_tcp::conn::TimeWaitSaved]
+/-- [fictionet_layer_tcp::conn::Incarnation]
     Source: 'layers/tcp/src/conn.rs'
     Visibility: public -/
-structure conn.TimeWaitSaved where
-  active : Bool
-  tw_at_far : Bool
-  time_wait_at : Std.U64
-  recv_next : Std.U64
-  recv_irs : Std.U64
-  recv_edge : Std.U64
-  recv_urgent : Std.U64
-  last_ack_sent : Std.U64
+structure conn.Incarnation where
+  state : conn.State
+  ack_owed : Bool
+  idle : conn.Idle
+  resend : conn.Resend
+  keep_alive_owed : conn.KeepAlive
+  ts_recent : Std.U32
+  cold_mask : Std.U8
   has_rx_ack_window : Bool
   last_rx_ack_window : Std.U16
-  send_fin : conn.Fin
-  send_iss : Std.U64
-  send_max : Std.U64
-  send_max_window : Std.U64
-  send_window : Std.U64
-  send_wl1 : Std.U64
-  send_wl2 : Std.U64
-  cc_state : congestion.Congestion
+  last_ack_sent : Std.U64
+  last_send : Std.U64
+  ends : conn.Ends
+  tx_base_sum : Std.U64
+  tx_max_len : Std.Usize
+  agreed : conn.Agreed
+  timers : conn.Timers
+  send : conn.Sending
+  recv : conn.Receiving
+  congestion : congestion.Congestion
+  rtt : fictionet_core.rtt.Tcp
+  rtt_config : fictionet_core.rtt.TcpConfig
+  opened : conn.Opened
+  isn : conn.Isn
+  probes_unanswered : Std.U8
+  probe_answered : conn.Answered
+  last_heard : Std.U64
+  keep_alive_from : Std.U64
+  outstanding_since : Std.U64
+  keep_alive_at : Std.U64
+  user_timeout_at : Std.U64
+  soft_error : Option fictionet_interface_datagrams.IcmpMessage
+  retrans : conn.RetransLimits
+  karn : conn.KarnRtt
+  challenge : conn.ChallengeLimit
   ecn : conn.EcnState
   send_cold : conn.SendCold
-  probe_answered : conn.Answered
-  rtt : fictionet_core.rtt.Tcp
-  ts_recent : Std.U32
-  ts_recent_at : Std.U64
-  agreed : conn.Agreed
-  tos : Std.U8
-  hop_limit : Option Std.U8
-  nagle : conn.Nagle
-  reports_enabled : conn.ReportSwitch
-  r2_ms : Std.U64
-  user_timeout_ms : Std.U64
-  keep_alive_ms : Std.U64
-  algorithm : congestion.Algorithm
-  opened : conn.Opened
-
-/-- [fictionet_layer_tcp::conn::ReopenState]
-    Source: 'layers/tcp/src/conn.rs'
-    Visibility: public -/
-structure conn.ReopenState where
-  saved : conn.TimeWaitSaved
-  from_tw : Bool
+  recv_cold : conn.RecvCold
+  cc : conn.Cc
   tw_at_far : Bool
-  prev_max : Std.U64
 
 end fictionet_layer_tcp

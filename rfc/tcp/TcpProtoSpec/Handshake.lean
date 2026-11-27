@@ -426,10 +426,13 @@ segment, once it has sent its SYN, the active side takes a <SYN,ACK> whose ACK
 field is its ISS + 1: in SYN-SENT that ACK is acceptable ("If SND.UNA < SEG.ACK
 =< SND.NXT, then the ACK is acceptable"), the segment is processed, the peer's
 SYN is taken and this side's SYN is acknowledged, so the connection is
-established. -/
+established. The <SYN,ACK> leaves room for data (`noSendRoom`; one that
+leaves none may be answered with a reset instead, `ActionOk`). -/
 theorem active_step {i : Nat} (hnp : NoProcessed r i) (hloc : net.localGroup = false)
     (hsyns : (ourSyns (pre r i)).isEmpty = false)
-    (y : Rx) (hy : r i = .received y) (hfacts : y.arrival.broadcastDestination = false ∧ y.arrival.sourceValid = true)
+    (y : Rx) (hy : r i = .received y) (hfacts : y.arrival.broadcastDestination = false ∧
+      y.arrival.sourceValid = true ∧ y.arrival.sourceUnspecified = false)
+    (hroom : noSendRoom (tsUsedWith (ourTsOffered (pre r i)) y.seg) y.seg = false)
     (hsyn : y.seg.header.flags.syn = true) (hack : y.seg.header.flags.ack = true)
     (hrst : y.seg.header.flags.rst = false) (sA : UInt32)
     (hiss : ∀ m x, r m = .sent x → x.seg.header.flags.syn = true → x.seg.header.seq = sA)
@@ -438,7 +441,7 @@ theorem active_step {i : Nat} (hnp : NoProcessed r i) (hloc : net.localGroup = f
   have hrecv := recvOk_at hv i y hy
   have hact := hrecv.2.2.2.2.2.2.2.1
   have hdisc : (discardsSyn y.arrival || (y.seg.header.flags.syn && net.localGroup)) = false := by
-    simp [discardsSyn, hfacts.1, hfacts.2, hloc]
+    simp [discardsSyn, hfacts.1, hfacts.2.1, hfacts.2.2, hloc]
   rw [hdisc] at hact
   simp only [Bool.false_eq_true, ↓reduceIte] at hact
   obtain ⟨hsa, hshape⟩ := shape_inv hv i hnp
@@ -460,7 +463,7 @@ theorem active_step {i : Nat} (hnp : NoProcessed r i) (hloc : net.localGroup = f
       simp only [hsyns, Bool.false_eq_true, ↓reduceIte, hrst, Bool.and_false] at hact
       rw [hiss', hnxt, hak, hack] at hact
       simp only [Option.getD_some, n2, n3, Bool.false_eq_true, or_self, and_false, ↓reduceIte,
-        hsyn] at hact
+        hsyn, hroom, false_and, or_false] at hact
       exact hact
     refine ⟨hproc, ?_⟩
     unfold established
@@ -524,7 +527,8 @@ and every segment `ra` sends, `rb` takes: the network keeps delivering.
 Order and duplication are free. -/
 structure Carries (ra rb : Nat → Event) : Prop where
   taken : ∀ j y, rb j = .received y → ∃ i x, ra i = .sent x ∧ y.bytes = x.bytes ∧ y.seg = x.seg ∧
-    y.arrival.broadcastDestination = false ∧ y.arrival.sourceValid = true ∧ x.t < y.t
+    y.arrival.broadcastDestination = false ∧ y.arrival.sourceValid = true ∧
+    y.arrival.sourceUnspecified = false ∧ x.t < y.t
   fair : ∀ i x, ra i = .sent x → ∃ j y, rb j = .received y ∧ y.bytes = x.bytes ∧ y.seg = x.seg ∧ x.t < y.t
 
 /-! ## The passive side -/
@@ -671,7 +675,8 @@ theorem passive_first (hloc : net.localGroup = false) (j0 : Nat)
       ¬(y.seg.isInitialSyn = true ∧ y.seg.header.flags.rst = false))
     (y0 : Rx) (hy0 : rb j0 = .received y0)
     (hinit : y0.seg.isInitialSyn = true) (hrst : y0.seg.header.flags.rst = false)
-    (hfacts : y0.arrival.broadcastDestination = false ∧ y0.arrival.sourceValid = true) :
+    (hfacts : y0.arrival.broadcastDestination = false ∧ y0.arrival.sourceValid = true ∧
+      y0.arrival.sourceUnspecified = false) :
     y0.d.action = .process ∧ owedReplies a (pre rb (j0 + 1)) = [.synAck] := by
   obtain ⟨ht, hps, ho⟩ := passive_quiet_no_init hv hpass j0 hno_ack hfirst j0 (Nat.le_refl _)
   have hph : phase a (pre rb j0) = .start := by
@@ -679,7 +684,7 @@ theorem passive_first (hloc : net.localGroup = false) (j0 : Nat)
   have hrecv := recvOk_at hv j0 y0 hy0
   have hact := hrecv.2.2.2.2.2.2.2.1
   have hdisc : (discardsSyn y0.arrival || (y0.seg.header.flags.syn && net.localGroup)) = false := by
-    simp [discardsSyn, hfacts.1, hfacts.2, hloc]
+    simp [discardsSyn, hfacts.1, hfacts.2.1, hfacts.2.2, hloc]
   rw [hdisc] at hact
   simp only [Bool.false_eq_true, ↓reduceIte] at hact
   unfold ActionOk at hact
@@ -729,7 +734,8 @@ addresses; the passive side never sends an initial <SYN>, its clock grows
 and it sends the replies it owes (`RepliesSent`). Once the active side has
 sent its <SYN>, its connection becomes established: the peer's <SYN,ACK>
 is taken and its own SYN acknowledged (RFC 9293 §3.5 Figure 6, §3.10.7.2,
-§3.10.7.3). -/
+§3.10.7.3). The passive side's <SYN,ACK> leaves room for data
+(`noSendRoom`, `hroomB`): one that leaves none may be answered with a reset. -/
 theorem active_established
     {SecretA : Type} {cfgOfA : SecretA → LocalConfig} {secA : SecretA} {netA : Network} {tolA : Nat}
     {aA : Agreed} {ra : Nat → Event}
@@ -741,6 +747,7 @@ theorem active_established
     (hlocA : netA.localGroup = false) (hlocB : netB.localGroup = false)
     (hab : Carries ra rb) (hba : Carries rb ra)
     (htimeB : ∀ t, ∃ n, t ≤ (rb n).time) (hrepB : RepliesSent aB rb)
+    (hroomB : ∀ m z, rb m = .sent z → z.seg.header.flags.syn = true → noSendRoom true z.seg = false)
     (i0 : Nat) (x0 : Tx) (hx0 : ra i0 = .sent x0) (hsyn0 : x0.seg.isInitialSyn = true) :
     ∃ n, established aA (pre ra n) = true := by
   have hsyn0' : x0.seg.header.flags.syn = true := by
@@ -757,7 +764,7 @@ theorem active_established
     obtain ⟨hack, hrst, ps, hps, hak⟩ := passive_syn_seg hvb hpass m z hz hs
     obtain ⟨hmem, hpsyn, _⟩ := peerSyn_mem hps
     obtain ⟨j, hjlt, hj⟩ := mem_rxs_pre.1 hmem
-    obtain ⟨i_s, xs, hi_s, _, hseg, _, _, hlt_xs⟩ := hab.taken j ps hj
+    obtain ⟨i_s, xs, hi_s, _, hseg, _, _, _, hlt_xs⟩ := hab.taken j ps hj
     have hle_jz : ps.t ≤ z.t := by
       have hm := time_mono hvb (Nat.le_of_lt hjlt)
       rw [hj, hz] at hm; exact hm
@@ -842,7 +849,13 @@ theorem active_established
                       split at hact
                       · rcases hact_rst with h1 | h1 <;> (rw [h1] at hact; cases hact)
                       · simp only [hack_y, Bool.false_eq_true, false_and, ↓reduceIte] at hact
-                        split_ifs at hact <;> (rcases hact_rst with h1 | h1 <;> (rw [h1] at hact; cases hact))
+                        -- A <SYN> without ACK never reaches `ra`: every SYN of `rb` carries an ACK.
+                        split_ifs at hact <;> first
+                          | (obtain ⟨m', z', hz', _, hseg', _⟩ := hba.taken n y hr
+                             have hzs : z'.seg.header.flags.syn = true := by rw [← hseg']; assumption
+                             have hza := (hsynB m' z' hz' hzs).1
+                             rw [← hseg', hack_y] at hza; cases hza)
+                          | (rcases hact_rst with h1 | h1 <;> (rw [h1] at hact; cases hact))
         | sent x =>
           rw [hr] at hm; simp only [owedStep] at hm
           have hsub : ∀ (l l' : List Reply), removeAnsweredRst x.seg l = some l' →
@@ -934,7 +947,7 @@ theorem active_established
           exact hrf2.1
     have hno_ack_b : ∀ j y, rb j = .received y → y.seg.header.flags.ack = false := by
       intro j y hj
-      obtain ⟨i, x, hi, _, hseg, _, _, _⟩ := hab.taken j y hj
+      obtain ⟨i, x, hi, _, hseg, _, _, _, _⟩ := hab.taken j y hj
       rw [hseg]; exact hno_ack_a i x hi
     -- `ra` sent an initial `<SYN>` `x0`, which `rb` receives; let `j0` be the first initial `<SYN>` `rb` takes.
     have hx0_nrst : x0.seg.header.flags.rst = false := by
@@ -950,8 +963,8 @@ theorem active_established
     have hfirst : ∀ m < j0, ∀ y, rb m = .received y →
         ¬(y.seg.isInitialSyn = true ∧ y.seg.header.flags.rst = false) :=
       fun m hm y hy h => Nat.find_min hrb hm ⟨y, hy, h.1, h.2⟩
-    obtain ⟨_, _, _, _, _, hb1, hb2, _⟩ := hab.taken j0 y0 hy0
-    obtain ⟨_, howed⟩ := passive_first hvb hpass hlocB j0 (fun m _ => hno_ack_b m) hfirst y0 hy0 hinit0 hrst0 ⟨hb1, hb2⟩
+    obtain ⟨_, _, _, _, _, hb1, hb2, hb3, _⟩ := hab.taken j0 y0 hy0
+    obtain ⟨_, howed⟩ := passive_first hvb hpass hlocB j0 (fun m _ => hno_ack_b m) hfirst y0 hy0 hinit0 hrst0 ⟨hb1, hb2, hb3⟩
     -- The passive side sends the `<SYN,ACK>` it owes.
     obtain ⟨k, z, _, hz, hzr⟩ : ∃ k z, j0 + 1 ≤ k ∧ rb k = .sent z ∧ ReplyOk aB (pre rb k) z.seg .synAck := by
       rcases owed_answered hvb htimeB hrepB 0 (j0 + 1) [] .synAck [] (Nat.le_refl _) (by simpa using howed) with
@@ -961,22 +974,24 @@ theorem active_established
     have hzsyn : z.seg.header.flags.syn = true := hzr.1
     -- The active side takes it strictly after its own `<SYN>`.
     obtain ⟨i1, y1, hi1, _, hy1seg, hlt_zy1⟩ := hba.fair k z hz
-    obtain ⟨_, _, _, _, _, hf1, hf2, _⟩ := hba.taken i1 y1 hi1
+    obtain ⟨_, _, _, _, _, hf1, hf2, hf3, _⟩ := hba.taken i1 y1 hi1
     have hsyns1 := hsyns_before k z i1 y1 hz hzsyn hi1 hlt_zy1
     obtain ⟨hack, hrst, hak, _⟩ := hsynB k z hz hzsyn
-    rw [← hy1seg] at hzsyn hack hrst hak
-    exact hno ⟨i1, y1, hi1, (active_step hva (hnp_all i1) hlocA hsyns1 y1 hi1 ⟨hf1, hf2⟩ hzsyn hack hrst _ hissA hak).1⟩
+    have hroom1 := noSendRoom_false_of_true (tsUsedWith (ourTsOffered (pre ra i1)) z.seg) _ (hroomB k z hz hzsyn)
+    rw [← hy1seg] at hzsyn hack hrst hak hroom1
+    exact hno ⟨i1, y1, hi1, (active_step hva (hnp_all i1) hlocA hsyns1 y1 hi1 ⟨hf1, hf2, hf3⟩ hroom1 hzsyn hack hrst _ hissA hak).1⟩
   -- The first segment `ra` processes establishes the connection.
   classical
   let istar := Nat.find hex
   obtain ⟨ys, hys, hproc⟩ := Nat.find_spec hex
   have hnp : NoProcessed ra istar := fun m hm y hy hp => Nat.find_min hex hm ⟨y, hy, hp⟩
-  obtain ⟨m, zs, hzs, _, hseg, hs1, hs2, hlt_zys⟩ := hba.taken istar ys hys
+  obtain ⟨m, zs, hzs, _, hseg, hs1, hs2, hs3, hlt_zys⟩ := hba.taken istar ys hys
   have hsyn := processed_syn hva hnp ys hys hproc
   have hsyn' : zs.seg.header.flags.syn = true := by rw [← hseg]; exact hsyn
   have hsyns_star := hsyns_before m zs istar ys hzs hsyn' hys hlt_zys
   obtain ⟨hack, hrst, hak, _⟩ := hsynB m zs hzs hsyn'
-  rw [← hseg] at hack hrst hak
-  exact ⟨istar + 1, (active_step hva hnp hlocA hsyns_star ys hys ⟨hs1, hs2⟩ hsyn hack hrst _ hissA hak).2⟩
+  have hroom := noSendRoom_false_of_true (tsUsedWith (ourTsOffered (pre ra istar)) zs.seg) _ (hroomB m zs hzs hsyn')
+  rw [← hseg] at hack hrst hak hroom
+  exact ⟨istar + 1, (active_step hva hnp hlocA hsyns_star ys hys ⟨hs1, hs2, hs3⟩ hroom hsyn hack hrst _ hissA hak).2⟩
 
 end TcpProtoSpec.Handshake

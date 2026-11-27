@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Nagle
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.seq_sub0
@@ -33,22 +33,27 @@ def output.Conn.sendable_unsent
   assemble.Run)) (self : conn.Conn B E) (unsent : Std.U64) (mss : Std.U64) :
   Result Std.U64
   := do
-  if (self.send.next = self.send.una) && (unsent <= self.send.window)
-  then let i ← seq.min64 self.congestion.cwnd unsent
-       seq.min64 i mss
+  if (self.incarnation.send.next = self.incarnation.send.una) && (unsent <=
+    self.incarnation.send.window)
+  then
+    let i ← seq.min64 self.incarnation.congestion.cwnd unsent
+    seq.min64 i mss
   else
-    let window ← seq.min64 self.send.window self.congestion.cwnd
-    let i ← self.send.una + window
-    let usable ← seq.sub0 i self.send.next
+    let window ←
+      seq.min64 self.incarnation.send.window self.incarnation.congestion.cwnd
+    let i ← self.incarnation.send.una + window
+    let usable ← seq.sub0 i self.incarnation.send.next
     let both ← seq.min64 unsent usable
     let b ←
-      match self.nagle with
+      match self.settings.nagle with
       | conn.Nagle.On => ok false
       | conn.Nagle.Off => ok true
     let i1 ← 2#u64 * both
-    if (((both >= mss) || ((b || (self.send.next = self.send.una)) && (unsent
-      <= usable))) || ((b || (self.send.next = self.send.una)) && (i1 >=
-      self.send.max_window))) || (self.send.next < self.send.max)
+    if (((both >= mss) || ((b || (self.incarnation.send.next =
+      self.incarnation.send.una)) && (unsent <= usable))) || ((b ||
+      (self.incarnation.send.next = self.incarnation.send.una)) && (i1 >=
+      self.incarnation.send.max_window))) || (self.incarnation.send.next <
+      self.incarnation.send.max)
     then seq.min64 both mss
     else ok 0#u64
 

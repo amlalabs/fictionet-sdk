@@ -35,6 +35,7 @@ def tcp_report_of
   | conn.Report.ClosedNormally =>
     ok fictionet_interface_streams.tcp.TcpReport.ClosedNormally
   | conn.Report.Aborted => ok fictionet_interface_streams.tcp.TcpReport.Aborted
+  | conn.Report.Refused => ok fictionet_interface_streams.tcp.TcpReport.Refused
   | conn.Report.UserTimeout =>
     ok fictionet_interface_streams.tcp.TcpReport.UserTimeout
   | conn.Report.Closing => ok fictionet_interface_streams.tcp.TcpReport.Closing

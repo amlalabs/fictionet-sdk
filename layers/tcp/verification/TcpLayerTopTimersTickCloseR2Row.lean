@@ -35,12 +35,12 @@ theorem idle_kept_shape {Bf Rn : Type} {row rowI : conn.Conn Bf Rn} {now : U64}
            (row.keep_alive_at.val ≤ now.val ∧ row.keep_alive_at.val < seq.FAR.val ∧
             ((row.state = .Established ∨ row.state = .CloseWait ∨ row.state = .FinWait2) ∧
               row.send.max = row.send.una ∧
-              row1 = { row with keep_alive_owed := conn.KeepAlive.Owed } ∨
-             row1 = { row with keep_alive_from := now }))) ∧
+              row1 = { row with incarnation.keep_alive_owed := conn.KeepAlive.Owed } ∨
+             row1 = { row with incarnation.keep_alive_from := now }))) ∧
           rowI = { row1 with
-            timers := { row1.timers with idle := idle_t, wake := wake_t },
-            keep_alive_at := ka,
-            user_timeout_at := ut } ∧
+            incarnation.timers := { row1.timers with idle := idle_t, wake := wake_t },
+            incarnation.keep_alive_at := ka,
+            incarnation.user_timeout_at := ut } ∧
           ka.val = keepAliveDeadline row1 ∧
           ut.val = userTimeoutDeadline row1 ∧
           idle_t.val = min ka.val ut.val ∧
@@ -49,9 +49,9 @@ theorem idle_kept_shape {Bf Rn : Type} {row rowI : conn.Conn Bf Rn} {now : U64}
               (min row1.timers.persist.val idle_t.val))))) :
     ∃ (k : conn.KeepAlive) (f it wt ka ut : U64),
       rowI = { row with
-        keep_alive_owed := k, keep_alive_from := f,
-        timers := { row.timers with idle := it, wake := wt },
-        keep_alive_at := ka, user_timeout_at := ut } := by
+        incarnation.keep_alive_owed := k, incarnation.keep_alive_from := f,
+        incarnation.timers := { row.timers with idle := it, wake := wt },
+        incarnation.keep_alive_at := ka, incarnation.user_timeout_at := ut } := by
   rcases h with ⟨_, hI⟩ | ⟨_, r1, ka, ut, it, wt, hr1, hI, _⟩
   · exact ⟨row.keep_alive_owed, row.keep_alive_from, row.timers.idle, row.timers.wake,
       row.keep_alive_at, row.user_timeout_at, hI⟩
@@ -104,6 +104,27 @@ theorem coldMaskSound_r2_cleared {Bf Rn : Type} {row rowC : conn.Conn Bf Rn}
     · simp only [↓reduceIte]
       exact h.2 (hrx hadv hc)
 
+/-- Clearing Limited Transmit preserves the cold-mask bits used by ordinary
+receive and transmit processing. -/
+theorem coldMaskSound_clearLimitedTransmit {B E : Type} (row : conn.Conn B E)
+    (sound : ColdMaskSound row) :
+    ColdMaskSound (TcpLayerTopTimersTickRto.clearLimitedTransmit row) := by
+  unfold ColdMaskSound TcpLayerTopTimersTickRto.clearLimitedTransmit
+  dsimp only
+  split
+  · refine ⟨fun tx => ?_, fun rx => ?_⟩
+    · have kept : (~~~conn.COLD_LIMITED).val &&& conn.COLD_TX.val = conn.COLD_TX.val := by
+        unfold conn.COLD_LIMITED conn.COLD_TX
+        decide
+      rw [UScalar.val_and, Nat.and_assoc, kept]
+      exact sound.1 tx
+    · have kept : (~~~conn.COLD_LIMITED).val &&& conn.COLD_RX.val = conn.COLD_RX.val := by
+        unfold conn.COLD_LIMITED conn.COLD_RX
+        decide
+      rw [UScalar.val_and, Nat.and_assoc, kept]
+      exact sound.2 rx
+  · exact sound
+
 /-- An elapsed-time threshold that is reached stays reached for any smaller one. -/
 theorem reached_elapsed_mono {M : Type} (a : Agreed) (tr : List (Entry M)) (y : UInt32)
     (now m m' : Nat) (hle : m' ≤ m)
@@ -115,12 +136,7 @@ theorem reached_elapsed_mono {M : Type} (a : Agreed) (tr : List (Entry M)) (y : 
     cases o with
     | none => cases ho
     | some f => simp only [Option.any_some, decide_eq_true_eq] at ho ⊢; omega
-  unfold reached at h ⊢
-  by_cases hz : zeroWindowRegime a (proj tr) = true
-  · simp only [hz, ↓reduceIte] at h ⊢
-    exact hany _ h
-  · simp only [hz] at h ⊢
-    exact hany _ h
+  exact hany (rtoStallSince a tr y) h
 
 /-- The tail of `Conn::tick` after a closing `retransmit_timeout` (every timer
 stopped): nothing is due, so the row is unchanged. -/
@@ -140,8 +156,8 @@ theorem tick_tail_closed {Bf Rn : Type} {row2 : conn.Conn Bf Rn} {now : U64}
       (min ack_t'.val (min row2.timers.time_wait.val
         (min persist_t'.val row2.timers.idle.val)))) :
     { row2 with
-      ack_owed := ack_owed',
-      timers := { row2.timers with ack := ack_t', persist := persist_t', wake := wake_t' } } =
+      incarnation.ack_owed := ack_owed',
+      incarnation.timers := { row2.timers with ack := ack_t', persist := persist_t', wake := wake_t' } } =
       row2 := by
   obtain ⟨hN1, hN2, hN3, hN4, hN5, hN6⟩ := TcpLayerTopTimersTickCloseSlot.timers_none
   have hnd : ∀ x : U64, x = seq.FAR → ¬ (x.val ≤ now.val ∧ x.val < seq.FAR.val) :=

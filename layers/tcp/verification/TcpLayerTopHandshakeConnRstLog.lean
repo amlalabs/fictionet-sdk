@@ -132,9 +132,10 @@ theorem connRst_hostReads {Secret : Type}
         2147483648)
     (hpath : ∀ e ∈ inc.proto, ∀ t0 n,
       (e = .pathMtuReduced t0 n ∨ e = .pathMtuConfirmed t0 n) → fixedHeaderLen + 12 ≤ n)
-    (hpl0 : fixedHeaderLen + 12 ≤ (cfgOf secret).initialPathLimit)
+    (hpl0 : fixedHeaderLen + 12 ≤ ((cfgOf secret).pathVersion net.version).initialPathLimit)
     (hcap : (cfgOf secret).maxSndWndCap = none)
     -- The arrival:
+    (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg inc.agreed (entries inc.log) x)
     (hrecv : RecvOk net (cfgOf secret) inc.agreed inc.proto x)
     (hact : x.d.action = .replyRst)
     (hack : x.seg.header.flags.ack = true)
@@ -203,7 +204,7 @@ theorem connRst_hostReads {Secret : Type}
         | _ => none),
       pe = (x.seg.header.dstPort, x.seg.header.srcPort) := by
     intro pe hpe; rw [hports_all pe hpe, hfits.1, hfits.2.1]
-  have hpl : rstLen stamp ≤ pathLimit (cfgOf secret) (inc.proto ++ [.received x]) :=
+  have hpl : rstLen stamp ≤ pathLimit ((cfgOf secret).pathVersion net.version) (inc.proto ++ [.received x]) :=
     Nat.le_trans (rstLen_le stamp) (pathLimit_ge_of _ _ _ hpl0 (fun e he t0 n hn => by
       rcases List.mem_append.mp he with he | he
       · exact hpath e he t0 n hn
@@ -246,7 +247,7 @@ theorem connRst_hostReads {Secret : Type}
   have hmore_net : more.localAddress = net.localAddress := by rw [hmore_loc, ← hfits.2.2]; exact hloc_net
   have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed
       (entries inc.log ++ [.received x m]) inc.start.isReopened :=
-    TcpLayerTopDataArriveRfcCore.endpointTraceUntimed_snoc_nonProcess_open htr0 hnp hend hph
+    TcpLayerTopDataArriveRfcCore.endpointTraceUntimed_snoc_nonProcess_open htr0 hnp hend hntw hchallenge hph
       htime_tr (by rw [show proj (entries inc.log) = inc.proto from rfl]; exact hv1) hloc_net
       hretRoute hnab hne hflt
   have hnp1 : NoPendingEndpointObligations cfg inc.agreed (entries inc.log ++ [.received x m])
@@ -272,7 +273,7 @@ theorem connRst_hostReads {Secret : Type}
         obtain ⟨-, rfl⟩ := h1; rw [hmore_loc, hfits.2.2]
   obtain ⟨-, -, -, -, -, -, -, -, -, -, hR1ok, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     hLRok, -⟩ := id htr1
-  have hobl := TcpLayerTopHandshakeSynRecvRstEndpoint.sentEndpointObl_replyRst net cfg inc.agreed
+  have hobl := TcpLayerTopHandshakeSynRecvRstEndpoint.sentEndpointObl_replyRst net (cfgOf secret) cfg inc.agreed
     (entries inc.log ++ [.received x m]) x.seg t stamp hold more hR1ok hLRok hmore_net hipf hlocAddr
   have hstep2 := TcpLayerTopTimersSendEndpoint.endpointTraceUntimed_and_noPending_snoc_sent cfgOf
     secret net tolPpm cfg inc.agreed (entries inc.log ++ [.received x m]) inc.start.isReopened tx more
@@ -292,6 +293,10 @@ theorem connRst_hostReads {Secret : Type}
       rw [TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent, TcpLayerTopDataRfcRx.proj_snoc_received]
       exact hv2)
     hobl
+    (by
+      intro synAck
+      have noSyn := (replyRstTx_flags net x.seg t stamp hold).2.1
+      simp [tx, Segment.isSynAck, noSyn] at synAck)
   -- The extended logs are correct for their pair.
   have hok1 : inc1.Ok cfgOf secret tolPpm cfg := by
     refine ⟨net, hnet, fun e0 he0 => ?_, by rw [hent1]; exact htr1⟩

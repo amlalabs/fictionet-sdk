@@ -34,8 +34,6 @@ def abortRstMore (cfg : EndpointConfig) (localAddr : AddressesRoutes.Address)
   sourceRoute := match userRoute tr with
     | some r => some r
     | none => (returnRoutes tr).head?
-  rcvBuff := 0
-  rcvUser := 0
   localAddress := localAddr
 
 theorem abortRstMore_ipFields (cfg : EndpointConfig) (localAddr : AddressesRoutes.Address)
@@ -218,7 +216,7 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
      hCloseRep, hUrgRep, hSendUrg, hWndUpd,
      hUserState, hOpen, hPush, hIcmp, hIpFields, hLossRec, hLocalAddr, hRetRoute,
      hSendData, hSendAfterClose, hFinAfterClose, hAbortCall, hRecvData,
-     hAbortClose, hRefused, hCloseCall, hLossDet, hSynReq, hUserTimeout, hRepSound⟩
+     hAbortClose, hRefused, hCloseCall, hLossDet, hSynReq, hUserTimeout, hRepSound, hTsOffer, hChallenge, hIsn⟩
   refine ⟨?_, ?_, hCfgV, hTsNew, hvalid',
     ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_,
@@ -299,14 +297,15 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
         exact ⟨by rw [take_snoc_of_le (by omega)]; exact hts,
           i, s, n, hij, by rw [getElem?_snoc_lt (by omega)]; exact hi, hdt, hech⟩
   -- 10. RttPerRttOk
-  · intro i j s n x m hij hre hi hj hss hso hocc _hno_ret
+  · intro i j s n x m hij hre hi hj hss hso hocc hsampling
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (rs_ne_received he x m)
     have hlti : i < tr.length := by omega
     rw [getElem?_snoc_lt hlti] at hi
     rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss
     rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
     rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hso
-    obtain ⟨k, hik, hkre, t0, r, hk⟩ := hnp10 i j s n x m hij hi hj' hss hso hocc
+    have hsamp := (rttSamplingPossible_append a tr [e] i j hltj).mp hsampling
+    obtain ⟨k, hik, hkre, t0, r, hk⟩ := hnp10 i j s n x m hij hi hj' hss hso hocc hsamp
     have hre_le := reactionEnd_le_length tr j hltj
     exact ⟨k, hik, by rw [reactionEnd_snoc_nonReaction tr e j hltj hnr]; exact hkre,
       t0, r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
@@ -326,15 +325,9 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
       obtain ⟨⟨k1, t1, hk1a, hk1b, hk1⟩, hrep⟩ := hR1 i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid'
       refine ⟨⟨k1, t1, hk1a, hk1b, by rw [getElem?_snoc_lt (by omega)]; exact hk1⟩, fun hron => ?_⟩
       obtain ⟨k2, t2, hk2a, hk2b, hk2⟩ := hrep hron
-      have hltk2 : k2 < tr.length := Nat.lt_trans hk2a.1 hltj
-      have hss_snoc : sameStall a (tr ++ [e]) y k2 j := by
-        obtain ⟨hk2j, h1, h2⟩ := hk2a
-        refine ⟨hk2j, fun l hl1 hl2 => ?_, fun l r m' hl1 hl2 hl hack hact => ?_⟩
-        · rw [take_snoc_of_le (by omega), take_snoc_of_le (Nat.le_of_lt hltj)]
-          exact h1 l hl1 hl2
-        · rw [getElem?_snoc_lt (by omega)] at hl
-          rw [take_snoc_of_le (by omega), take_snoc_of_le (by omega)]
-          exact h2 l r m' hl1 hl2 hl hack hact
+      have hltk2 : k2 < tr.length := Nat.lt_trans (hk2a.elim (·.1) (·.1)) hltj
+      have hss_snoc := sameR1Stall_of_take_eq a tr (tr ++ [e]) y k2 j
+        (take_snoc_of_le (Nat.le_of_lt hltj)).symm hk2a
       exact ⟨k2, t2, hss_snoc, by rw [take_snoc_of_le (Nat.le_of_lt hltk2)]; exact hk2b,
         by rw [getElem?_snoc_lt hltk2]; exact hk2⟩
     · by_cases heqj : j = tr.length
@@ -394,7 +387,7 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
     · dsimp only; intro hka; rw [abortRstTx_not_keepAlive] at hka; cases hka
     · trivial
   -- 15. CongestionRecordsOk
-  · unfold CongestionRecordsOk; refine ⟨?_, ?_, ?_⟩
+  · unfold CongestionRecordsOk; refine ⟨?_, ?_, ?_, ?_⟩
     · rw [forall_snoc]; refine ⟨hCongRec.1, ?_⟩
       rcases he with rfl | rfl | ⟨_, rfl, _⟩ <;> trivial
     · intro i t0 hi hest hcn hout j x m hij hj hss hdata
@@ -419,7 +412,7 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
         rw [getElem?_snoc_lt hlti] at hi
         rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hacks hrec hep hpc
         rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss
-        obtain ⟨k, t', c, hk1, hk2, hk, hcw⟩ := hCongRec.2.2 i x m hi hacks hrec hep pc hpc j s n hij hj hss hdata
+        obtain ⟨k, t', c, hk1, hk2, hk, hcw⟩ := hCongRec.2.2.1 i x m hi hacks hrec hep pc hpc j s n hij hj hss hdata
         exact ⟨k, t', c, hk1, hk2, by rw [getElem?_snoc_lt (by omega)]; exact hk, hcw⟩
       · by_cases heqj : j = tr.length
         · subst heqj; simp at hj; obtain ⟨rfl, _⟩ := rs_sent_rst he hj
@@ -427,6 +420,25 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
           exact absurd hda hdata
         · have : (tr ++ [e]).length ≤ j := by simp; omega
           rw [List.getElem?_eq_none this] at hj; cases hj
+    · intro i ti lim hi pc hpc hcap j x m hij hj hss hdata
+      by_cases hltj : j < tr.length
+      · have hlti : i < tr.length := by omega
+        rw [getElem?_snoc_lt hlti] at hi
+        rw [getElem?_snoc_lt hltj] at hj
+        rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hpc
+        rw [take_snoc_of_le (by omega : i + 1 ≤ tr.length)] at hcap
+        rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss
+        obtain ⟨k, tk, c, hik, hkj, hk⟩ := hCongRec.2.2.2 i ti lim hi pc hpc hcap j x m hij hj hss hdata
+        exact ⟨k, tk, c, hik, hkj, by rwa [getElem?_snoc_lt (by omega)]⟩
+      · by_cases heqj : j = tr.length
+        · subst j
+          simp at hj
+          obtain ⟨rfl, _⟩ := rs_sent_rst he hj
+          exact (hdata (abortRstTx_seg net p.localSocket.port p.remoteSocket.port
+            (sndState a (proj tr)).nxt t).2.2.1).elim
+        · have : (tr ++ [e]).length ≤ j := by simp; omega
+          rw [List.getElem?_eq_none this] at hj
+          cases hj
   -- 16. CaPerRttOk
   · intro i j s n x m hij hi hj hss hocc
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (rs_ne_received he x m)
@@ -580,7 +592,7 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
       have hltk : k < tr.length := by
         by_contra hge; rw [List.getElem?_eq_none (Nat.le_of_not_lt hge)] at hk; cases hk
       exact ⟨k, t0, by rw [inResponse_snoc_of_le tr e i k (Nat.le_of_lt hltk)]; exact hresp,
-        by rw [getElem?_snoc_lt hltk]; exact hk⟩
+        by rw [getElem?_snoc_lt hltk, take_snoc_of_le (by omega)]; exact hk⟩
     · intro t0 c hi hc
       rw [getElem?_snoc_lt hlti] at hi
       have hi1 := hnp2 i t0 c hi hc
@@ -686,17 +698,17 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
     · dsimp only; intro hss _; simp [newOctets, abortRstTx_not_streamSend] at hss
     · trivial
   -- 28. IcmpOk
-  · refine ⟨?_, ?_⟩
+  · refine ⟨⟨?_, ?_⟩, ?_⟩
     · intro i t0 c hi
       obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (rs_ne_report he t0 (.icmp false 4 c))
-      exact hIcmp.1 i t0 c hi'
+      exact hIcmp.1.1 i t0 c hi'
     · intro i t0 ic hi _
       obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (rs_ne_icmp he t0 ic)
       refine ⟨?_, ?_⟩
       · intro hsoft hfl hrep
         rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hfl hrep
         have hi1 := hnp4 i t0 ic hi' hsoft hfl hrep
-        obtain ⟨t', ht'⟩ := (hIcmp.2 i t0 ic hi' hi1).1 hsoft hfl hrep
+        obtain ⟨t', ht'⟩ := (hIcmp.1.2 i t0 ic hi' hi1).1 hsoft hfl hrep
         exact ⟨t', by rw [getElem?_snoc_lt hi1]; exact ht'⟩
       · intro hsoft k hik hmid
         by_cases hltk : k < tr.length
@@ -706,7 +718,7 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
             obtain ⟨t', r, hj⟩ := hmid j hj1 hj2
             rw [getElem?_snoc_lt (by omega)] at hj
             exact ⟨t', r, hj⟩
-          have hs := (hIcmp.2 i t0 ic hi' hi1).2 hsoft k hik hmid'
+          have hs := (hIcmp.1.2 i t0 ic hi' hi1).2 hsoft k hik hmid'
           refine ⟨fun x m hk hact => ?_, fun t' hk => ?_⟩
           · rw [getElem?_snoc_lt hltk] at hk
             rw [take_snoc_of_le (Nat.le_of_lt hltk)]
@@ -730,6 +742,11 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
           · have hge : (tr ++ [e]).length ≤ k := by simp; omega
             refine ⟨fun x m hk _ => (by rw [List.getElem?_eq_none hge] at hk; cases hk),
               fun t' hk => (by rw [List.getElem?_eq_none hge] at hk; cases hk)⟩
+    · exact hIcmp.2.append_neutral [e]
+        (fun i ti ie => by cases i <;> simp [rs_ne_icmp he])
+        (fun i ti lim => by
+          cases i <;> simp
+          rcases he with rfl | rfl | ⟨_, rfl, _⟩ <;> simp)
   -- 29. IpFieldsOk
   · unfold IpFieldsOk; rw [forall_snoc]; refine ⟨hIpFields, ?_⟩
     rcases he with rfl | rfl | ⟨_, rfl, _⟩
@@ -745,20 +762,9 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
       have hre_le := reactionEnd_le_length tr i hlti
       exact ⟨k, t', c, hik, by rw [reactionEnd_snoc_nonReaction tr e i hlti hnr]; exact hkre,
         by rw [getElem?_snoc_lt (by omega)]; exact hk, hc⟩
-    · intro i j s n x m ep hij hi hj hss hep hocc
-      obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (rs_ne_received he x m)
-      have hlti : i < tr.length := by omega
-      rw [getElem?_snoc_lt hlti] at hi
-      rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss hep
-      rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
-      rw [List.length_append, List.length_singleton]
-      refine Nat.le_trans (Nat.le_of_eq ?_) (hLossRec.2.1 i j s n x m ep hij hi hj' hss hep hocc)
-      congr 1
-      rw [range_filter_snoc_lt tr.length _ (j - 1) (by omega) (fun k hk => by
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hk; omega)]
-      apply List.filter_congr
-      intro k hk; rw [List.mem_range] at hk
-      rw [getElem?_snoc_lt hk, take_snoc_of_le (Nat.le_of_lt hk)]
+    · exact recoveryRoundOk_snoc_noStreamSend hLossRec.2.1 (fun x m h => by
+        obtain ⟨rfl, _⟩ := rs_sent_rst he h
+        exact abortRstTx_not_streamSend _ _ _ _ _ _ _)
     · intro i x m hi hrep _
       obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (rs_ne_received he x m)
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hrep
@@ -921,7 +927,7 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
           have := congrArg Entry.time hi; simp [hte] at this; exact this.symm
         subst hteq
         obtain ⟨j, hjl, t', hj, _⟩ := hreclaimed_after_icmp (Or.inr hi)
-        exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, hjl, t', by rw [getElem?_snoc_lt hjl]; exact hj⟩)))
+        exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨j, hjl, t', by rw [getElem?_snoc_lt hjl]; exact hj⟩))))
       · have : (tr ++ [e]).length ≤ i := by simp; omega
         rw [List.getElem?_eq_none this] at hi; cases hi
   -- 39. RefusedOk
@@ -989,79 +995,106 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
           by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hr1,
           by rw [inResponse_snoc_of_le tr e j k (Nat.le_of_lt hltk)]; exact hr2⟩
   -- 44. ReportSoundOk
-  · intro i t0 r hi
-    obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (rs_ne_report he t0 r)
-    have hsound := hRepSound i t0 r hi'
-    cases r with
-    | closedNormally =>
-      obtain ⟨j, tc, c, hresp, hj, hc⟩ := hsound
-      have hji := lt_of_inResponse hresp
-      exact ⟨j, tc, c, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
-        by rw [getElem?_snoc_lt (by omega)]; exact hj, hc⟩
-    | aborted =>
-      rcases hsound with ⟨j, x, m, hresp, hj, hact⟩ | ⟨j, tc, hresp, hj⟩ | ⟨j, tc, hresp, hj⟩ |
-        ⟨j, tu, hresp, hj⟩ | ⟨j, trc, hresp, hj⟩
-      · have hji := lt_of_inResponse hresp
-        exact Or.inl ⟨j, x, m, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
-          by rw [getElem?_snoc_lt (by omega)]; exact hj, hact⟩
-      · have hji := lt_of_inResponse hresp
-        exact Or.inr (Or.inl ⟨j, tc, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
-          by rw [getElem?_snoc_lt (by omega)]; exact hj⟩)
-      · have hji := lt_of_inResponse hresp
-        exact Or.inr (Or.inr (Or.inl ⟨j, tc, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
-          by rw [getElem?_snoc_lt (by omega)]; exact hj⟩))
-      · have hji := lt_of_inResponse hresp
-        exact Or.inr (Or.inr (Or.inr (Or.inl ⟨j, tu, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
-          by rw [getElem?_snoc_lt (by omega)]; exact hj⟩)))
-      · have hji := lt_of_inResponse hresp
-        exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, trc, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
-          by rw [getElem?_snoc_lt (by omega)]; exact hj⟩)))
-    | closing =>
-      obtain ⟨j, tu, hresp, hj, hph, hq⟩ := hsound
-      have hji := lt_of_inResponse hresp
-      exact ⟨j, tu, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
-        by rw [getElem?_snoc_lt (by omega)]; exact hj,
-        by rw [take_snoc_of_le (by omega)]; exact hph,
-        by rw [take_snoc_of_le (by omega)]; exact hq⟩
-    | urgent n =>
-      obtain ⟨j, x, m, hji, hire, hj, hact, hest, hfin, uOff, hu, hlt, hup, hn⟩ := hsound
-      exact ⟨j, x, m, hji, by rw [reactionEnd_snoc_nonReaction tr e j (by omega) hnr]; exact hire,
-        by rw [getElem?_snoc_lt (by omega)]; exact hj, hact,
-        by rw [take_snoc_of_le (by omega)]; exact hest,
-        by rw [take_snoc_of_le (by omega)]; exact hfin,
-        uOff, by rw [take_snoc_of_le (by omega)]; exact hu,
-        by rw [take_snoc_of_le (by omega)]; exact hlt,
-        by rw [take_snoc_of_le (by omega)]; exact hup,
-        by rw [take_snoc_of_le (by omega)]; exact hn⟩
-    | icmp ipv6 typ code =>
-      obtain ⟨j, ti, ic, hresp, hj, h1, h2, h3, h4, h5⟩ := hsound
-      have hji := lt_of_inResponse hresp
-      exact ⟨j, ti, ic, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
-        by rw [getElem?_snoc_lt (by omega)]; exact hj, h1, h2, h3, h4,
-        by rw [take_snoc_of_le (by omega)]; exact h5⟩
-    | excessiveRetransmission =>
-      rw [take_snoc_of_le (Nat.le_of_lt hlti)]
-      exact hsound
-    | userTimeout =>
-      rcases hsound with ⟨j, te, hresp, hj, hexp⟩ | ⟨j, tc, hresp, hj, hexp⟩
-      · have hji := lt_of_inResponse hresp
-        exact Or.inl ⟨j, te, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
+  · refine ⟨?_, ?_, ?_, ?_⟩
+    · intro i t0 r hi
+      obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (rs_ne_report he t0 r)
+      have hsound := hRepSound i t0 r hi'
+      cases r with
+      | closedNormally =>
+        obtain ⟨j, tc, c, hresp, hj, hc⟩ := hsound
+        have hji := lt_of_inResponse hresp
+        exact ⟨j, tc, c, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
+          by rw [getElem?_snoc_lt (by omega)]; exact hj, hc⟩
+      | aborted =>
+        rcases hsound with ⟨j, x, m, hresp, hj, hact⟩ | ⟨j, tc, hresp, hj⟩ | ⟨j, tc, hresp, hj⟩ |
+          ⟨j, tu, hresp, hj⟩ | ⟨j, trc, hresp, hj⟩
+        · have hji := lt_of_inResponse hresp
+          exact Or.inl ⟨j, x, m, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
+            by rw [getElem?_snoc_lt (by omega)]; exact hj, hact⟩
+        · have hji := lt_of_inResponse hresp
+          exact Or.inr (Or.inl ⟨j, tc, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
+            by rw [getElem?_snoc_lt (by omega)]; exact hj⟩)
+        · have hji := lt_of_inResponse hresp
+          exact Or.inr (Or.inr (Or.inl ⟨j, tc, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
+            by rw [getElem?_snoc_lt (by omega)]; exact hj⟩))
+        · have hji := lt_of_inResponse hresp
+          exact Or.inr (Or.inr (Or.inr (Or.inl ⟨j, tu, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
+            by rw [getElem?_snoc_lt (by omega)]; exact hj⟩)))
+        · have hji := lt_of_inResponse hresp
+          exact Or.inr (Or.inr (Or.inr (Or.inr ⟨j, trc, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
+            by rw [getElem?_snoc_lt (by omega)]; exact hj⟩)))
+      | refused =>
+        obtain ⟨j, x, m, hresp, hj, hact, hph⟩ := hsound
+        have hji := lt_of_inResponse hresp
+        exact ⟨j, x, m, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
+          by rw [getElem?_snoc_lt (by omega)]; exact hj, hact,
+          by rw [take_snoc_of_le (by omega)]; exact hph⟩
+      | closing =>
+        obtain ⟨j, tu, hresp, hj, hph, hq⟩ := hsound
+        have hji := lt_of_inResponse hresp
+        exact ⟨j, tu, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
           by rw [getElem?_snoc_lt (by omega)]; exact hj,
-          by rw [take_snoc_of_le (by omega)]; exact hexp⟩
-      · have hji := lt_of_inResponse hresp
-        exact Or.inr ⟨j, tc, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
-          by rw [getElem?_snoc_lt (by omega)]; exact hj,
-          by rw [take_snoc_of_le (by omega)]; exact hexp⟩
+          by rw [take_snoc_of_le (by omega)]; exact hph,
+          by rw [take_snoc_of_le (by omega)]; exact hq⟩
+      | urgent n =>
+        obtain ⟨j, x, m, hji, hire, hj, hact, hest, hfin, uOff, hu, hlt, hup, hn⟩ := hsound
+        exact ⟨j, x, m, hji, by rw [reactionEnd_snoc_nonReaction tr e j (by omega) hnr]; exact hire,
+          by rw [getElem?_snoc_lt (by omega)]; exact hj, hact,
+          by rw [take_snoc_of_le (by omega)]; exact hest,
+          by rw [take_snoc_of_le (by omega)]; exact hfin,
+          uOff, by rw [take_snoc_of_le (by omega)]; exact hu,
+          by rw [take_snoc_of_le (by omega)]; exact hlt,
+          by rw [take_snoc_of_le (by omega)]; exact hup,
+          by rw [take_snoc_of_le (by omega)]; exact hn⟩
+      | icmp ipv6 typ code =>
+        obtain ⟨j, ti, ic, hresp, hj, h1, h2, h3, h4, h5⟩ := hsound
+        have hji := lt_of_inResponse hresp
+        exact ⟨j, ti, ic, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
+          by rw [getElem?_snoc_lt (by omega)]; exact hj, h1, h2, h3, h4,
+          by rw [take_snoc_of_le (by omega)]; exact h5⟩
+      | excessiveRetransmission =>
+        rw [take_snoc_of_le (Nat.le_of_lt hlti)]
+        exact hsound
+      | userTimeout =>
+        rcases hsound with ⟨j, te, hresp, hj, hexp⟩ | ⟨j, tc, hresp, hj, hexp⟩
+        · have hji := lt_of_inResponse hresp
+          exact Or.inl ⟨j, te, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
+            by rw [getElem?_snoc_lt (by omega)]; exact hj,
+            by rw [take_snoc_of_le (by omega)]; exact hexp⟩
+        · have hji := lt_of_inResponse hresp
+          exact Or.inr ⟨j, tc, by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hresp,
+            by rw [getElem?_snoc_lt (by omega)]; exact hj,
+            by rw [take_snoc_of_le (by omega)]; exact hexp⟩
+    · apply timestampOfferOk_snoc _ (fun x m h => (rs_ne_received he x m h).elim) hTsOffer
+      intro x m h
+      obtain ⟨rfl, _⟩ := rs_sent_rst he h
+      rw [Segment.isSynAck, (abortRstTx_seg net p.localSocket.port p.remoteSocket.port
+        (sndState a (proj tr)).nxt t).1]
+      rfl
+    · exact hChallenge.snoc_nonReceive (rs_ne_received he)
+    · intro fresh pe member
+      rw [prefixes_snoc, List.mem_append] at member
+      rcases member with old | added
+      · exact hIsn fresh pe old
+      · rw [List.mem_singleton] at added
+        subst pe
+        rcases he with rfl | rfl | ⟨_, rfl, _⟩
+        · trivial
+        · exact fun h => by
+            rw [(abortRstTx_seg net p.localSocket.port p.remoteSocket.port
+              (sndState a (proj tr)).nxt t).1] at h
+            cases h
+        · trivial
 
 /-! ## `NoPendingEndpointObligations` preservation across `.reclaimed`, `.sent abortRstTx`, `.closed .abort`, `.report` -/
 
-theorem noPending_snoc_nonClosed {cfg : EndpointConfig} {a : Agreed}
+private theorem noPending_snoc_nonClosed_nonSoft {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {e : Entry Message}
     (hnp : NoPendingEndpointObligations cfg a tr reopened)
     (hnr : e.isReaction = false)
     (hne_rx : ∀ x m, e ≠ .received x m)
     (hne_cl : ∀ t0 c, e ≠ .wire (.closed t0 c))
-    (hne_ic : ∀ t0 ic, e ≠ .icmp t0 ic)
+    (hne_ic : ∀ t0 ic, ic.soft = true → e ≠ .icmp t0 ic)
     (hne_us : ∀ t0 c, e ≠ .user t0 c)
     (hne_tm : ∀ t0, e ≠ .timerExpired t0)
     (hne_ld : ∀ t0 y, e ≠ .lossDetected t0 y) :
@@ -1084,7 +1117,7 @@ theorem noPending_snoc_nonClosed {cfg : EndpointConfig} {a : Agreed}
     exact ⟨k, t0, n, hik, by rw [reactionEnd_snoc_nonReaction tr e i hlti hnr]; exact hkre,
       by rw [getElem?_snoc_lt (by omega)]; exact hk, hn⟩
   · intro i t0 ic hi hsoft hfl hrep
-    obtain ⟨hlt, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (hne_ic t0 ic)
+    obtain ⟨hlt, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (hne_ic t0 ic hsoft)
     rw [take_snoc_of_le (Nat.le_of_lt hlt)] at hfl hrep
     have := h4 i t0 ic hi' hsoft hfl hrep; simp; omega
   · intro i t0 hi hlive hph
@@ -1119,14 +1152,15 @@ theorem noPending_snoc_nonClosed {cfg : EndpointConfig} {a : Agreed}
     have hre_le := reactionEnd_le_length tr i hlti
     exact ⟨k, t', c, pc, hik, by rw [reactionEnd_snoc_nonReaction tr e i hlti hnr]; exact hkre,
       by rw [getElem?_snoc_lt (by omega)]; exact hk, hpc, hcw, hss, hcw2, hss2⟩
-  · intro i j s n x m hij hi hj hss hso hocc
+  · intro i j s n x m hij hi hj hss hso hocc hsampling
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (hne_rx x m)
     have hlti : i < tr.length := by omega
     rw [getElem?_snoc_lt hlti] at hi
     rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hss
     rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
     rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hso
-    obtain ⟨k, hik, hkre, t', r, hk⟩ := h10 i j s n x m hij hi hj' hss hso hocc
+    have hsamp := (rttSamplingPossible_append a tr [e] i j hltj).mp hsampling
+    obtain ⟨k, hik, hkre, t', r, hk⟩ := h10 i j s n x m hij hi hj' hss hso hocc hsamp
     have hre_le := reactionEnd_le_length tr j hltj
     exact ⟨k, hik, by rw [reactionEnd_snoc_nonReaction tr e j hltj hnr]; exact hkre,
       t', r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
@@ -1146,6 +1180,34 @@ theorem noPending_snoc_nonClosed {cfg : EndpointConfig} {a : Agreed}
     · exact Or.inr ⟨j, te, hji, by rw [getElem?_snoc_lt (by omega)]; exact hj,
         by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlt)]; exact hr1,
         by rw [inResponse_snoc_of_le tr e j k (Nat.le_of_lt hltk)]; exact hr2⟩
+
+theorem noPending_snoc_nonClosed {cfg : EndpointConfig} {a : Agreed}
+    {tr : List (Entry Message)} {reopened : Bool} {e : Entry Message}
+    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (hnr : e.isReaction = false)
+    (hne_rx : ∀ x m, e ≠ .received x m)
+    (hne_cl : ∀ t0 c, e ≠ .wire (.closed t0 c))
+    (hne_ic : ∀ t0 ic, e ≠ .icmp t0 ic)
+    (hne_us : ∀ t0 c, e ≠ .user t0 c)
+    (hne_tm : ∀ t0, e ≠ .timerExpired t0)
+    (hne_ld : ∀ t0 y, e ≠ .lossDetected t0 y) :
+    NoPendingEndpointObligations cfg a (tr ++ [e]) reopened :=
+  noPending_snoc_nonClosed_nonSoft hnp hnr hne_rx hne_cl
+    (fun t0 ic _ => hne_ic t0 ic) hne_us hne_tm hne_ld
+
+/-- A non-soft ICMP arrival creates no pending soft-error report obligation. -/
+theorem noPending_snoc_nonSoftIcmp {cfg : EndpointConfig} {a : Agreed}
+    {tr : List (Entry Message)} {reopened : Bool}
+    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (t : Nat) (ie : IcmpError Message) (hsoft : ie.soft = false) :
+    NoPendingEndpointObligations cfg a (tr ++ [.icmp t ie]) reopened := by
+  refine noPending_snoc_nonClosed_nonSoft hnp rfl
+    (fun _ _ h => by cases h) (fun _ _ h => by cases h) ?_
+    (fun _ _ h => by cases h) (fun _ h => by cases h) (fun _ _ h => by cases h)
+  intro t0 ic soft same
+  cases same
+  rw [hsoft] at soft
+  cases soft
 
 #print axioms abortRstMore_ipFields
 #print axioms endpointTraceUntimed_snoc_reclaimStep

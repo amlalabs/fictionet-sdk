@@ -114,7 +114,7 @@ theorem recovery_acked_keeps (x d : conn.Conn B E)
 
 theorem recovery_ack_keeps (x d : conn.Conn B E) (acked ack : U64)
     (h : arrive.Conn.recovery_ack iR iM eR eM x acked ack = ok d) : Keeps d x := by
-  obtain ⟨_, d1, _, hd1, hnp, hp⟩ := TcpLayerArrive.recovery_ack_steps iR iM eR eM x d acked ack h
+  obtain ⟨_, _, d1, _, _, hd1, hnp, hp⟩ := TcpLayerArrive.recovery_ack_steps iR iM eR eM x d acked ack h
   have p := recovery_acked_keeps iR iM eR eM _ d1 hd1
   by_cases hlt : x.congestion.recover.val < ack.val
   · obtain ⟨_, _, hd⟩ := hp hlt
@@ -126,14 +126,26 @@ theorem advance_una_cold_keeps (x d : conn.Conn B E) (una ack acked : U64)
     (h : arrive.Conn.advance_una_cold iR iM eR eM x una ack acked stamps ece_block = ok d) :
     Keeps d x := by
   unfold arrive.Conn.advance_una_cold at h
+  obtain ⟨cleared, clearRun, h⟩ := bind_ok_inv h
+  have clearedKeeps : Keeps cleared x := by
+    unfold conn.Conn.clear_limited_transmit at clearRun
+    simp only [lift, bind_ok] at clearRun
+    split at clearRun <;> rw [← ok_inj clearRun] <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
-  have a := sample_from_ack_keeps iR iM eR eM _ _ _ _ hx1
+  have sampleKeeps := sample_from_ack_keeps iR iM eR eM _ _ _ _ hx1
   obtain ⟨⟨r1, fast⟩, _, h⟩ := bind_ok_inv h
   dsimp only at h
-  obtain ⟨ep, _, h⟩ := bind_ok_inv h
+  obtain ⟨ep, epRun, h⟩ := bind_ok_inv h
+  have roundKeeps : Keeps ep x1 := by
+    split at epRun
+    · obtain ⟨_, rfl⟩ := TcpLayerArrive.ep_round_ack_result iR iM eR eM _ ep ack epRun
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · rw [← ok_inj epRun]
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have a := roundKeeps.trans (sampleKeeps.trans clearedKeeps)
   obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
   have h2 : Keeps x2 x := by
     split at hx2
@@ -141,28 +153,29 @@ theorem advance_una_cold_keeps (x d : conn.Conn B E) (una ack acked : U64)
       · split at hx2
         · obtain ⟨_, _, hx2⟩ := bind_ok_inv hx2
           rw [← ok_inj hx2]; exact a
-        · exact (recovery_acked_keeps iR iM eR eM _ _ hx2).trans a
+        · obtain ⟨_, _, hx2⟩ := bind_ok_inv hx2
+          obtain ⟨_, _, hx2⟩ := bind_ok_inv hx2
+          exact (recovery_acked_keeps iR iM eR eM _ _ hx2).trans a
       · rw [← ok_inj hx2]; exact a
     · obtain ⟨x3, hx3, hx2⟩ := bind_ok_inv hx2
       have h3 : Keeps x3 x := by
-        cases hca : x1.cc.algorithm <;> simp only [hca] at hx3
+        cases hca : ep.settings.algorithm <;> simp only [hca] at hx3
         · obtain ⟨_, _, hx3⟩ := bind_ok_inv hx3
           rw [← ok_inj hx3]; exact a
         · exact (advance_una_cubic_keeps iR iM eR eM _ _ _ _ _ hx3).trans a
       split at hx2
       · exact (recovery_acked_keeps iR iM eR eM _ _ hx2).trans h3
       · rw [← ok_inj hx2]; exact h3
-  obtain ⟨⟨s, _, _, _, _, _, _, _⟩, hs, h⟩ := bind_ok_inv h
-  have hs_eq : s = x2.send := by
-    split at hs
-    · obtain ⟨_, _, hs⟩ := bind_ok_inv hs
-      obtain ⟨_, _, hs⟩ := bind_ok_inv hs
-      obtain ⟨_, _, hs⟩ := bind_ok_inv hs
-      exact (Prod.mk.inj (ok_inj hs)).1.symm
-    · obtain ⟨_, _, hs⟩ := bind_ok_inv hs
-      exact (Prod.mk.inj (ok_inj hs)).1.symm
-  subst hs_eq
-  exact (refresh_cold_mask_keeps iR iM eR eM _ _ h).trans h2
+  obtain ⟨finished, finishRun, h⟩ := bind_ok_inv h
+  have keep : Keeps finished x2 := by
+    split at finishRun
+    · obtain ⟨_, rfl, _⟩ :=
+        TcpLayerArrive.finish_fast_recovery_result iR iM eR eM _ _ ack finishRun
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · obtain ⟨_, _, finishRun⟩ := bind_ok_inv finishRun
+      rw [← ok_inj finishRun]
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  exact (refresh_cold_mask_keeps iR iM eR eM _ _ h).trans (keep.trans h2)
 
 theorem left_handshake_edge_keeps (x d : conn.Conn B E) (una ack : U64)
     (h : arrive.Conn.left_handshake_edge iR iM eR eM x una ack = ok d) : Keeps d x := by
@@ -215,13 +228,11 @@ theorem advance_una_inner_keeps (x d : conn.Conn B E) (ack : U64) (stamps : Opti
       have r := set_retransmit_keeps iR iM eR eM _ _ _ hx2
       rw [← ok_inj h]; exact r.trans h1
     · split at h
-      · split at h
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          split at h
-          · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-            have r := set_retransmit_keeps iR iM eR eM _ _ _ hx2
-            rw [← ok_inj h]; exact r.trans h1
-          · rw [← ok_inj h]; exact h1
+      · obtain ⟨_, _, h⟩ := bind_ok_inv h
+        split at h
+        · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
+          have r := set_retransmit_keeps iR iM eR eM _ _ _ hx2
+          rw [← ok_inj h]; exact r.trans h1
         · rw [← ok_inj h]; exact h1
       · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
         have r := set_retransmit_keeps iR iM eR eM _ _ _ hx2

@@ -1,5 +1,6 @@
 import FictionetLayerTcp
 import TcpProtoSpec.Endpoint
+import TcpLayerScoreboard
 import SocketsSpec
 
 /-! # The user's calls on a row, against `rfc/sockets` and `rfc/tcp`
@@ -327,9 +328,173 @@ theorem open_active_rfc {B E M : Type} (c : conn.Conn B E) (net : TcpProtoSpec.N
     rw [hgrp] at hg
     exact open_active_rejects c ends hu hg port hs
 
+/-- The Timestamp offer for the current active SYN, as read by retransmission
+and negotiation. A later user request lives in the separate future setting. -/
+def connSynTimestampOffer {B E : Type} (row : conn.Conn B E) : Bool :=
+  match row.send_cold.active_ts_offer with
+  | .Current => row.offer_timestamps
+  | .Off => false
+  | .On => true
+
+theorem syn_timestamp_offer_readback {B E : Type}
+    (br : core.convert.AsRef B (Slice U8)) (bm : core.convert.AsMut B (Slice U8))
+    (er : core.convert.AsRef E (Slice assemble.Run)) (em : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) :
+    conn.Conn.syn_timestamp_offer br bm er em row = ok (connSynTimestampOffer row) := by
+  unfold conn.Conn.syn_timestamp_offer connSynTimestampOffer
+  cases row.send_cold.active_ts_offer <;> rfl
+
+/-- Setting the future offer saves the already-emitted active SYN's offer
+at the first later setting call. The current agreement and other row
+fields are preserved. -/
+theorem set_timestamps_readback {B E : Type}
+    (br : core.convert.AsRef B (Slice U8)) (bm : core.convert.AsMut B (Slice U8))
+    (er : core.convert.AsRef E (Slice assemble.Run)) (em : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (on : Bool) :
+    conn.Conn.set_timestamps br bm er em row on =
+      ok { row with
+        settings := { row.settings with offer_timestamps := on }
+        incarnation := { row.incarnation with
+          send_cold := { row.send_cold with
+            active_ts_offer := match row.state with
+              | .SynSent =>
+                if row.send.iss < row.send.max then
+                  match row.send_cold.active_ts_offer with
+                  | .Current => if row.offer_timestamps then .On else .Off
+                  | .Off => .Off
+                  | .On => .On
+                else row.send_cold.active_ts_offer
+              | _ => row.send_cold.active_ts_offer } } } := by
+  unfold conn.Conn.set_timestamps
+  simp only [conn.Conn.state, conn.Conn.send, conn.Conn.send_cold, conn.Conn.offer_timestamps]
+  cases row.incarnation.state <;> simp [bind_ok, uncurry_apply_pair]
+  split
+  · cases row.incarnation.send_cold.active_ts_offer <;> simp [bind_ok, uncurry_apply_pair]
+    split <;> rfl
+  · rfl
+
+/-- A setting made after the active SYN was physically sent cannot change
+the Timestamp option of its retry or the offer read by negotiation. -/
+theorem set_timestamps_preserves_sent_syn_offer {B E : Type}
+    (br : core.convert.AsRef B (Slice U8)) (bm : core.convert.AsMut B (Slice U8))
+    (er : core.convert.AsRef E (Slice assemble.Run)) (em : core.convert.AsMut E (Slice assemble.Run))
+    (row row' : conn.Conn B E) (on : Bool)
+    (hState : row.state = .SynSent) (hSent : row.send.iss < row.send.max)
+    (hSet : conn.Conn.set_timestamps br bm er em row on = ok row') :
+    conn.Conn.syn_timestamp_offer br bm er em row' =
+      conn.Conn.syn_timestamp_offer br bm er em row := by
+  rw [set_timestamps_readback, hState, ite_eq_left hSent] at hSet
+  rw [ok.injEq] at hSet
+  subst row'
+  simp only [conn.Conn.send_cold, conn.Conn.offer_timestamps, conn.Conn.syn_timestamp_offer]
+  cases row.incarnation.send_cold.active_ts_offer
+  · by_cases h : row.settings.offer_timestamps = true <;> simp [h]
+  · rfl
+  · rfl
+
+#print axioms syn_timestamp_offer_readback
+#print axioms set_timestamps_readback
+#print axioms set_timestamps_preserves_sent_syn_offer
 #print axioms calls_sockets
 #print axioms open_active_rfc
 #print axioms calls_rfc
 #print axioms send_after_close_rfc
+
+/-! ## Keep-alive control -/
+
+section KeepAlive
+
+open TcpLayerScoreboard (bind_ok_inv)
+
+variable {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+
+private theorem arm_idle_keep_alive_fields {row final : conn.Conn B E}
+    (h : alive.Conn.arm_idle bR bM eR eM row = ok final) :
+    final.keep_alive_ms = row.keep_alive_ms ∧ final.probes_unanswered = row.probes_unanswered ∧
+      final.keep_alive_owed = row.keep_alive_owed := by
+  unfold alive.Conn.arm_idle at h
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  rw [← Result.ok_injective h]
+  exact ⟨rfl, rfl, rfl⟩
+
+/-- Disabling keep-alive discards its unanswered probes and cancels pending sends. -/
+theorem set_keep_alive_off_readback {row final : conn.Conn B E}
+    (h : alive.Conn.set_keep_alive bR bM eR eM row seq.FAR = ok final) :
+    final.keep_alive_ms = seq.FAR ∧ final.probes_unanswered = 0#u8 ∧ final.keep_alive_owed = .No := by
+  unfold alive.Conn.set_keep_alive at h
+  obtain ⟨prepared, _, h⟩ := bind_ok_inv h
+  obtain ⟨inc, _, h⟩ := bind_ok_inv h
+  have resetCount : (if prepared.settings.keep_alive_ms = seq.FAR then
+      ok { inc with probes_unanswered := 0#u8 }
+      else if seq.FAR = seq.FAR then ok { inc with probes_unanswered := 0#u8 } else ok inc) =
+      ok { inc with probes_unanswered := 0#u8 } := by
+    simp
+  have disabled : alive.clamp_idle_ms seq.FAR = ok seq.FAR := by
+    unfold alive.clamp_idle_ms
+    rw [ite_eq_left rfl]
+  rw [resetCount, bind_ok, disabled, bind_ok] at h
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨settled, settledRun, h⟩ := bind_ok_inv h
+  obtain ⟨hms, hcount, howed⟩ := arm_idle_keep_alive_fields h
+  rw [hms, hcount, howed]
+  unfold alive.Conn.settle_idle at settledRun
+  simp only [lift, bind_ok] at settledRun
+  split at settledRun <;> (rw [← Result.ok_injective settledRun]; exact ⟨rfl, rfl, rfl⟩)
+
+#print axioms set_keep_alive_off_readback
+
+/-- A user timeout change keeps the keep-alive interval and can only clear its counter. -/
+theorem set_user_timeout_keep_alive_readback {row final : conn.Conn B E} {delay : U64}
+    (h : alive.Conn.set_user_timeout bR bM eR eM row delay = ok final) :
+    final.keep_alive_ms = row.keep_alive_ms ∧
+      final.probes_unanswered.val ≤ row.probes_unanswered.val := by
+  unfold alive.Conn.set_user_timeout at h
+  obtain ⟨prepared, keep, h⟩ := bind_ok_inv h
+  have before : prepared.keep_alive_ms = row.keep_alive_ms ∧
+      prepared.probes_unanswered.val ≤ row.probes_unanswered.val := by
+    unfold alive.Conn.start_keeping alive.Conn.idle_on at keep
+    cases idle : row.incarnation.idle with
+    | Off =>
+      simp only [idle, bind_ok, Bool.false_eq_true, ↓reduceIte] at keep
+      split at keep <;> (rw [← Result.ok_injective keep]; exact ⟨rfl, Nat.zero_le _⟩)
+    | On =>
+      simp only [idle, bind_ok, ↓reduceIte] at keep
+      rw [← Result.ok_injective keep]
+      exact ⟨rfl, le_rfl⟩
+  obtain ⟨inc, hinc, h⟩ := bind_ok_inv h
+  have hprobes : inc.probes_unanswered = prepared.incarnation.probes_unanswered := by
+    split at hinc
+    · obtain ⟨⟨_, _⟩, _, hResult⟩ := bind_ok_inv hinc
+      simp only [uncurry_apply_pair] at hResult
+      rw [← Result.ok_injective hResult]
+    · rw [← Result.ok_injective hinc]
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨settled, settledRun, h⟩ := bind_ok_inv h
+  obtain ⟨hms, hcount, _⟩ := arm_idle_keep_alive_fields h
+  rw [hms, hcount]
+  unfold alive.Conn.settle_idle at settledRun
+  simp only [lift, bind_ok] at settledRun
+  split at settledRun <;>
+    (rw [← Result.ok_injective settledRun]
+     exact ⟨before.1, hprobes.le.trans before.2⟩)
+
+#print axioms set_user_timeout_keep_alive_readback
+
+
+end KeepAlive
 
 end TcpLayerUser

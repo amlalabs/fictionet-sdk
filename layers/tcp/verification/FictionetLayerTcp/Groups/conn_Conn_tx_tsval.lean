@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_wire
 @[expose] public section
@@ -34,7 +34,7 @@ def conn.Conn.tx_tsval
   Result Std.U32
   := do
   let i ← seq.wire self.now
-  ok (core.num.U32.wrapping_add i self.send_cold.ts_offset)
+  ok (core.num.U32.wrapping_add i self.incarnation.send_cold.ts_offset)
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::sample]:
     Source: 'layers/tcp/src/arrive.rs' -/
@@ -56,13 +56,14 @@ def arrive.Conn.sample
   else
     let i1 ← lift (core.convert.num.FromU64U32.from r)
     let t ←
-      fictionet_core.rtt.Tcp.observe self.rtt_config self.rtt
+      fictionet_core.rtt.Tcp.observe self.incarnation.rtt_config
+        self.incarnation.rtt
         {
           sent_at := 0#u64,
           acknowledged_at := i1,
           retransmitted := false,
           timestamp_disambiguated := true
         }
-    ok { self with rtt := t }
+    ok { self with incarnation := { self.incarnation with rtt := t } }
 
 end fictionet_layer_tcp

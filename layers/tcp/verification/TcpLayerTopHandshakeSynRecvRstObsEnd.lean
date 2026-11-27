@@ -64,15 +64,18 @@ theorem settings_observers_snoc_quiet (cfg : EndpointConfig)
     (tr ++ [Entry.sent x m]).any Entry.abortCall = tr.any Entry.abortCall := by
   have hlc : ∀ {α : Type} (f : UserCall → Option α), lastCall (tr ++ [.sent x m]) f = lastCall tr f :=
     fun f => lastCall_snoc_sent tr x m f
+  have settings (defaults : Settings) :
+      Settings.read defaults (tr ++ [.sent x m]) = Settings.read defaults tr := by
+    simp only [Settings.read, hlc]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · unfold nagleOn; rw [hlc]
-  · unfold cubicOn; rw [hlc]
-  · unfold r2Now; rw [hlc]
-  · unfold userTimeoutNow; rw [hlc]
-  · unfold keepAliveNow; rw [hlc]
-  · unfold reportsOn; rw [hlc]
-  · unfold diffservNow; rw [hlc]
-  · unfold ttlNow; rw [hlc]
+  · simp only [nagleOn, settingsNow, hlc]
+  · unfold cubicOn; rw [settings]
+  · simp only [r2Now, settingsNow, hlc]
+  · unfold userTimeoutNow; rw [settings]
+  · simp only [keepAliveNow, settingsNow, hlc]
+  · simp only [reportsOn, settingsNow, hlc]
+  · simp only [diffservNow, settingsNow, hlc]
+  · simp only [ttlNow, settingsNow, hlc]
   · unfold openedPassively; rw [hlc]
   · unfold listening
     rw [hlc, ended_snoc_quiet tr x m hnar, proj_snoc_sent, peerSyn_snoc_sent,

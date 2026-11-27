@@ -96,10 +96,11 @@ def Link.new
     if b1 && ((i1 != 0#u8) || (i11 = 0#u8))
     then ok none
     else
+      let a := Array.repeat 5#usize 0#u32
       let n ←
         nd.Nd.new memoryMemoryInst seed arenas.own arenas.neighbours6
           arenas.routers6
-      let a := Array.repeat 16#usize NOTHING_UP
+      let a1 := Array.repeat 16#usize NOTHING_UP
       let (s, as_mut_back) ←
         memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
           arenas.neighbours
@@ -112,13 +113,14 @@ def Link.new
           address,
           addresses := arenas.addresses,
           addresses_len := 0#usize,
+          ipv4_broadcasts := a,
           neighbours,
           keep_ms := KEEP_MS,
           nd := n,
           owed := arenas.owed,
           owed_start := 0#usize,
           owed_len := 0#usize,
-          owed_up := a,
+          owed_up := a1,
           owed_up_start := 0#usize,
           owed_up_len := 0#usize,
           now := 0#u64,

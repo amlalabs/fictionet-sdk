@@ -1,6 +1,6 @@
 import TcpLayerTopCloseArriveUntaken
 import TcpLayerTopDataArrivePrep
-import TcpLayerTopDataGeneralGoSameAckFields
+import TcpLayerTopDataGeneralGoSameAckReact
 import TcpLayerTopDataTakeFast
 import TcpLayerTopDataRecv
 import TcpLayerTopDataSend
@@ -25,15 +25,14 @@ namespace TcpLayerTopDataPhase
 /-- A consumed general take yields the public arrival on either native
 transport route. The folded route preserves the general result's row
 observations, including the relation after its event suffix. -/
-theorem arrive_selected_of_general_step {M Bf Rn Rw Ow : Type}
+theorem arrive_data_of_general_step {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl}
-    {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (rel : TcpTopRel mem laws config key s l h) (phase : IsPhase2Arrival mem s b)
     (step : ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-        src dst net bytes sy (ce : Bool) base effective,
+        src dst net bytes sy (ce : Bool) base effective at_ row,
       let r := tcpHostForm config.receive_bytes key
       let t := r.clock l now
       let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
@@ -47,11 +46,12 @@ theorem arrive_selected_of_general_step {M Bf Rn Rw Ow : Type}
          effective = (if now > s.clock then now else s.clock)) →
       TcpTopRel mem laws config key base (l ++ prelude) h →
       r.clock (l ++ prelude) effective = t →
-      TargetsRow mem base b at_ row hasFin →
+      TargetsRow mem base b at_ row false → IsOpenDataState row.state →
       ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
         TcpTopRel mem laws config key after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
         r.At t es ∧ OnTime r (l ++ prelude) es t t) :
     ArriveObl mem laws config key s l h now b := by
+  obtain ⟨at_, row, target, state⟩ := phase
   obtain ⟨proto, dg, src, dst, net, bytes, sy, rfl, addr, network, datagram, syns, route⟩ :=
     TcpLayerTopDataTakeFast.generalTake_of_targetsRow rel now target
   have done : ∀ {i ce after es}, ce_of net dg = ok ce →
@@ -69,9 +69,9 @@ theorem arrive_selected_of_general_step {M Bf Rn Rw Ow : Type}
       Or.inl ⟨es, hrel, hat, htime, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
   rcases route with ce | ⟨ce, base, baseObs, fold⟩
   · obtain ⟨i, after, es, take, post, atTime, onTime⟩ :=
-      step proto dg src dst net bytes sy true s now rfl addr network datagram syns ce
+      step proto dg src dst net bytes sy true s now at_ row rfl addr network datagram syns ce
         ⟨rfl, rfl⟩ (by simpa only [↓reduceIte, List.append_nil] using rel)
-        (by simp only [↓reduceIte, List.append_nil]) target
+        (by simp only [↓reduceIte, List.append_nil]) target state
     exact done ce (by simpa only [Tcp.take_with_ce, ↓reduceIte] using take)
       (by simpa only [↓reduceIte, List.append_nil] using post) atTime
       (by simpa only [↓reduceIte, List.append_nil] using onTime)
@@ -84,7 +84,7 @@ theorem arrive_selected_of_general_step {M Bf Rn Rw Ow : Type}
         (by simp [tookAbove]) (by simp [ups]) (by simp [downs]) rel
     have baseRel : TcpTopRel mem laws config key base (l ++ clockEvents) h :=
       tcpTopRel_of_obsEq baseObs (by simpa only [List.append_nil] using clockRel)
-    have baseTarget : TargetsRow mem base (.Upward (.Transport proto dg)) at_ row hasFin := by
+    have baseTarget : TargetsRow mem base (.Upward (.Transport proto dg)) at_ row false := by
       have sameRows : (if now > s.clock then { s with clock := now } else s).rows = s.rows := by
         split <;> rfl
       have sameCount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count base.rows =
@@ -117,8 +117,8 @@ theorem arrive_selected_of_general_step {M Bf Rn Rw Ow : Type}
       change max effective.val (r.latest (l ++ clockEvents)) = t
       rw [effectiveTime, latestClock, Nat.max_self]
     obtain ⟨i, after, es, take, post, atTime, onTime⟩ :=
-      step proto dg src dst net bytes sy false base effective
-        rfl addr network datagram syns ce ⟨baseObs, rfl⟩ baseRel baseClock baseTarget
+      step proto dg src dst net bytes sy false base effective at_ row
+        rfl addr network datagram syns ce ⟨baseObs, rfl⟩ baseRel baseClock baseTarget state
     obtain ⟨folded, takeFolded, obs⟩ := fold (.Row i) after take
     refine done (es := clockEvents ++ es) ce
       (by simpa only [Tcp.take_with_ce, Bool.false_eq_true, ↓reduceIte] using takeFolded)
@@ -131,40 +131,6 @@ theorem arrive_selected_of_general_step {M Bf Rn Rw Ow : Type}
     · intro recover
       simpa only [Bool.false_eq_true, ↓reduceIte, List.append_assoc, clockEvents, t, r] using
         onTime (clockOnTime recover)
-
-/-- The selected-row transport bridge for open Phase 2 data. -/
-theorem arrive_data_of_general_step {M Bf Rn Rw Ow : Type}
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {now : U64} {b : Bl}
-    (rel : TcpTopRel mem laws config key s l h) (phase : IsPhase2Arrival mem s b)
-    (step : ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-        src dst net bytes sy (ce : Bool) base effective at_ row,
-      let r := tcpHostForm config.receive_bytes key
-      let t := r.clock l now
-      let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
-      b = .Upward (.Transport proto dg) →
-      fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
-      network_of src dst = ok (some net) →
-      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
-      syns_of dg = ok sy → ce_of net dg = ok ce →
-      (if ce then base = s ∧ effective = now
-       else TcpObsEq mem base (if now > s.clock then { s with clock := now } else s) ∧
-         effective = (if now > s.clock then now else s.clock)) →
-      TcpTopRel mem laws config key base (l ++ prelude) h →
-      r.clock (l ++ prelude) effective = t →
-      TargetsRow mem base b at_ row false → IsOpenDataState row.state →
-      ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
-        TcpTopRel mem laws config key after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
-        r.At t es ∧ OnTime r (l ++ prelude) es t t) :
-    ArriveObl mem laws config key s l h now b := by
-  obtain ⟨at_, row, target, state⟩ := phase
-  refine arrive_selected_of_general_step rel target ?_
-  intro proto dg src dst net bytes sy ce base effective _ _ _ transport addresses network
-    datagram syns marked route baseRel clock target
-  exact step proto dg src dst net bytes sy ce base effective at_ row transport addresses network
-    datagram syns marked route baseRel clock target state
 
 /-- Assemble the data phase from its arrival proof and the native host calls. -/
 theorem phase_two_data {M Bf Rn Rw Ow : Type}
@@ -270,29 +236,28 @@ theorem arrive_data_quiet_same_ack_marked {M Bf Rn Rw Ow : Type}
     -- the arrival starts no fast retransmit; its reaction is `quietReaction`
     (hquietc : ¬ (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
       TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window))
+    (reduced : Bool)
     (hstep : ∀ q (optUrg : Option Nat),
       TcpLayerTopDataGeneralGoReact.ReactionStep config.receive_bytes key (TcpSegmentRfc.netOf netR)
         inc.agreed inc.start.isReopened
         (entries inc.log ++
           Entry.received (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c) q samp) m ::
           TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report c.now.val (.urgent n)))
-        (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg))))
+        (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val reduced))
     -- the record's new last log
     (hx : x = openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c)
         (boardSeqs (boardOf ((runsLaw laws).view c'.recv.early.rows) c'.recv.early.len)) samp)
-    (hinc' : inc' = procInc inc (Entry.received x m :: TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg))))
+    (hinc' : inc' = procInc inc (Entry.received x m :: TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val reduced))
     (hl' : l' = l ++ procEv (slotRecordId at_ c) inc.pair x m ::
-      (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg))).map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c)))
+      (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val reduced).map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c)))
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
-    (hlatch : TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg)) ≠ [] →
+    (hlatch : TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val reduced ≠ [] →
       3 ≤ dupAcks inc.agreed (entries inc.log ++ [Entry.received x m]) →
       c.congestion.recovery = .Fast)
-    (hclock : TcpLayerTopDataGeneralGoSameAckFields.eceBlock c sg = true →
-      c.now.val + c.rtt.rto.val < seq.FAR.val)
-    (hnxt : sg.text ≠ 0#usize → ∀ n, TcpProtoSpec.Reply.ack n ∈ owedReplies inc.agreed inc.proto →
-      le32 n (UInt32.ofNat c.recv.next.val) = true →
-      le32 n (UInt32.ofNat c'.recv.next.val) = true)
+    -- the fields of the processed row not proved here, one by one
+    (hecn : Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
+    (howed : Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     (halive : Fld.alive_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     (hretrans : Fld.retrans_sync.holds (bufLaw laws) (runsLaw laws) l'
       (slotRecordId at_ c') c' inc')
@@ -323,17 +288,16 @@ theorem arrive_data_quiet_same_ack_marked {M Bf Rn Rw Ow : Type}
   change base = s ∧ effective = now at route
   obtain ⟨rfl, rfl⟩ := route
   obtain ⟨rows', take, _, related, atTime, onTime, _⟩ :=
-    TcpLayerTopDataGeneralGoSameAckFields.take_general_go_same_ack_quiet
+    TcpLayerTopDataGeneralGoSameAckReact.take_general_go_same_ack_quiet
       hrel hR hRows hNB hDue hdec hsg hign hfind hslot hest hnow hquiet hfar hroute hgo hrun
       hcs_nm hmatch0 env harv hdisc hce hrst hsyn hack hrfin hfin hverd hurg hak hce_back hnet
-      m hlocal hret samp hsamp hfits hfresh hquietc hstep hx hinc' hl' hb hlatch
-      (hRows.ece_owed_off at_ c hslot) hclock hnxt halive hretrans hrtimer_armed
+      m hlocal hret samp hsamp hfits hfresh hquietc reduced hstep hx hinc' hl' hb hlatch
+      hecn howed halive hretrans hrtimer_armed
   exact ⟨at_, _, _, take, by simpa only [prelude, ↓reduceIte, List.append_nil] using related,
     atTime, by simpa only [prelude, ↓reduceIte, List.append_nil, t, r] using onTime⟩
 
 #print axioms arrive_data_quiet_same_ack_marked
 
-#print axioms arrive_selected_of_general_step
 #print axioms arrive_data_of_general_step
 #print axioms phase_two_data
 

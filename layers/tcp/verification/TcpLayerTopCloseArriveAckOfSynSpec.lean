@@ -11,7 +11,7 @@ in SYN-RECEIVED, and in any other state while SND.UNA = ISS, for an ACK that
 advances SND.UNA; the rest of the fifth check is `accept_ack`.
 
 * `refresh_cold_mask_deferred_spec`: `refresh_cold_mask` reads the old mask
-  only through its deferred bit.
+  only through its deferred, initial-window, and limited-transmit bits.
 * `refresh_cold_mask_again_spec`: refreshing a refreshed row changes nothing.
 * `ack_of_syn_spec`: the row `ack_of_syn` hands to `refresh_cold_mask`.
 * `ack_of_syn_other_spec`, `ack_of_syn_syn_recv_spec`: the resulting row.
@@ -62,22 +62,22 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- `refresh_cold_mask` keeps the `COLD_DEFERRED` and `COLD_IW` bits. -/
+/-- `refresh_cold_mask` keeps the deferred, initial-window, and limited-transmit bits. -/
 theorem refresh_cold_mask_kept (x : conn.Conn B E) (m : U8)
-    (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok { x with cold_mask := m }) :
-    (m &&& (conn.COLD_DEFERRED ||| conn.COLD_IW)) = (x.cold_mask &&& (conn.COLD_DEFERRED ||| conn.COLD_IW)) := by
+    (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok { x with incarnation.cold_mask := m }) :
+    (m &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) = (x.incarnation.cold_mask &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) := by
   obtain ⟨i, _, run, _, kept⟩ :=
     TcpLayerTopTimersTickRow.refresh_cold_mask_eval iR iM eR eM x
   rw [run] at h
   have same := congrArg conn.Conn.cold_mask (TcpLayerArrive.ok_inj h)
-  exact (congrArg (· &&& (conn.COLD_DEFERRED ||| conn.COLD_IW)) same).symm.trans kept
+  exact (congrArg (· &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) same).symm.trans kept
 
 /-- `refresh_cold_mask` reads the old cold mask only through its
-`COLD_DEFERRED` and `COLD_IW` bits. -/
+deferred, initial-window, and limited-transmit bits. -/
 theorem refresh_cold_mask_deferred_spec (x : conn.Conn B E) (m : U8)
-    (hu : (m &&& (conn.COLD_DEFERRED ||| conn.COLD_IW)) =
-      (x.cold_mask &&& (conn.COLD_DEFERRED ||| conn.COLD_IW))) :
-    conn.Conn.refresh_cold_mask iR iM eR eM { x with cold_mask := m } =
+    (hu : (m &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) =
+      (x.incarnation.cold_mask &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED))) :
+    conn.Conn.refresh_cold_mask iR iM eR eM { x with incarnation.cold_mask := m } =
       conn.Conn.refresh_cold_mask iR iM eR eM x := by
   unfold conn.Conn.refresh_cold_mask
   simp only [lift, bind_ok, hu]
@@ -85,39 +85,39 @@ theorem refresh_cold_mask_deferred_spec (x : conn.Conn B E) (m : U8)
 /-- Refreshing the cold mask of a row whose mask was just refreshed returns
 the row unchanged. -/
 theorem refresh_cold_mask_again_spec (x : conn.Conn B E) (m : U8)
-    (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok { x with cold_mask := m }) :
-    conn.Conn.refresh_cold_mask iR iM eR eM { x with cold_mask := m } =
-      ok { x with cold_mask := m } := by
+    (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok { x with incarnation.cold_mask := m }) :
+    conn.Conn.refresh_cold_mask iR iM eR eM { x with incarnation.cold_mask := m } =
+      ok { x with incarnation.cold_mask := m } := by
   rw [refresh_cold_mask_deferred_spec iR iM eR eM x _ (refresh_cold_mask_kept iR iM eR eM x m h), h]
 
 /-- `ack_of_syn` writes SND.WND, SND.WL1, SND.WL2 and MAX.SND.WND (and, in
 SYN-RECEIVED, the state and the changed flag), then refreshes the cold mask. -/
 theorem ack_of_syn_spec (c : conn.Conn B E) (q : U32) (w : U16) (ack wnd pos : U64)
-    (hpos : seq.lift_seq c.recv.next q = ok pos)
-    (hwnd : (core.convert.num.FromU64U16.from w <<< c.agreed.send_shift) = ok wnd) :
-    (c.state ≠ .SynReceived →
+    (hpos : seq.lift_seq c.incarnation.recv.next q = ok pos)
+    (hwnd : (core.convert.num.FromU64U16.from w <<< c.incarnation.agreed.send_shift) = ok wnd) :
+    (c.incarnation.state ≠ .SynReceived →
       arrive.Conn.ack_of_syn iR iM eR eM c q w ack =
         conn.Conn.refresh_cold_mask iR iM eR eM
-          { c with send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := if wnd > c.send.max_window then wnd else c.send.max_window } }) ∧
-    (c.state = .SynReceived →
+          { c with incarnation.send := { c.incarnation.send with window := wnd, wl1 := pos, wl2 := ack, max_window := if wnd > c.incarnation.send.max_window then wnd else c.incarnation.send.max_window } }) ∧
+    (c.incarnation.state = .SynReceived →
       arrive.Conn.ack_of_syn iR iM eR eM c q w ack =
         conn.Conn.refresh_cold_mask iR iM eR eM
           { c with
-            state := match c.send.fin with | .None => .Established | _ => .FinWait1,
+            incarnation.state := match c.incarnation.send.fin with | .None => .Established | _ => .FinWait1,
             changed := true,
-            send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := if wnd > c.send.max_window then wnd else c.send.max_window } }) := by
+            incarnation.send := { c.incarnation.send with window := wnd, wl1 := pos, wl2 := ack, max_window := if wnd > c.incarnation.send.max_window then wnd else c.incarnation.send.max_window } }) := by
   rw [← cast_window_eq] at hwnd
   refine ⟨fun hns => ?_, fun hsr => ?_⟩
   · unfold arrive.Conn.ack_of_syn
-    by_cases hgt : wnd > c.send.max_window <;>
-      cases hst : c.state <;>
+    by_cases hgt : wnd > c.incarnation.send.max_window <;>
+      cases hst : c.incarnation.state <;>
       first
       | exact absurd hst hns
-      | simp only [hgt, hpos, hwnd, lift, bind_ok, uncurry_apply_pair, Bool.false_eq_true,
+      | simp only [hst, hgt, hpos, hwnd, lift, bind_ok, uncurry_apply_pair, Bool.false_eq_true,
           ↓reduceIte]
   · unfold arrive.Conn.ack_of_syn
-    by_cases hgt : wnd > c.send.max_window <;>
-      cases hf : c.send.fin <;>
+    by_cases hgt : wnd > c.incarnation.send.max_window <;>
+      cases hf : c.incarnation.send.fin <;>
       simp only [hsr, hf, hgt, hpos, hwnd, lift, bind_ok, uncurry_apply_pair,
         Bool.false_eq_true, ↓reduceIte]
 
@@ -131,57 +131,57 @@ theorem max_if_val (wnd m : U64) :
 raised to it, and a refreshed cold mask that keeps the deferred bit and is
 sound. -/
 theorem ack_of_syn_other_spec (c : conn.Conn B E) (q : U32) (w : U16) (ack wnd pos : U64)
-    (hns : c.state ≠ .SynReceived)
-    (hpos : seq.lift_seq c.recv.next q = ok pos)
-    (hwnd : (core.convert.num.FromU64U16.from w <<< c.agreed.send_shift) = ok wnd) :
+    (hns : c.incarnation.state ≠ .SynReceived)
+    (hpos : seq.lift_seq c.incarnation.recv.next q = ok pos)
+    (hwnd : (core.convert.num.FromU64U16.from w <<< c.incarnation.agreed.send_shift) = ok wnd) :
     ∃ (mw : U64) (cm : U8),
-      mw = (if wnd > c.send.max_window then wnd else c.send.max_window) ∧
-      mw.val = max c.send.max_window.val wnd.val ∧
+      mw = (if wnd > c.incarnation.send.max_window then wnd else c.incarnation.send.max_window) ∧
+      mw.val = max c.incarnation.send.max_window.val wnd.val ∧
       arrive.Conn.ack_of_syn iR iM eR eM c q w ack =
-        ok { c with cold_mask := cm, send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } } ∧
+        ok { c with incarnation.cold_mask := cm, incarnation.send := { c.incarnation.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } } ∧
       conn.Conn.refresh_cold_mask iR iM eR eM
-          { c with send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } } =
-        ok { c with cold_mask := cm, send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } } ∧
-      (cm.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-      ColdMaskSound { c with cold_mask := cm, send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } } := by
+          { c with incarnation.send := { c.incarnation.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } } =
+        ok { c with incarnation.cold_mask := cm, incarnation.send := { c.incarnation.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } } ∧
+      (cm.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      ColdMaskSound { c with incarnation.cold_mask := cm, incarnation.send := { c.incarnation.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } } := by
   obtain ⟨hother, -⟩ := ack_of_syn_spec iR iM eR eM c q w ack wnd pos hpos hwnd
   obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM
-    { c with send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := if wnd > c.send.max_window then wnd else c.send.max_window } }
-  exact ⟨_, cm, rfl, max_if_val wnd c.send.max_window, (hother hns).trans hcm, hcm, hdef, hsound⟩
+    { c with incarnation.send := { c.incarnation.send with window := wnd, wl1 := pos, wl2 := ack, max_window := if wnd > c.incarnation.send.max_window then wnd else c.incarnation.send.max_window } }
+  exact ⟨_, cm, rfl, max_if_val wnd c.incarnation.send.max_window, (hother hns).trans hcm, hcm, hdef, hsound⟩
 
 /-- `ack_of_syn` in SYN-RECEIVED: ESTABLISHED, or FIN-WAIT-1 when a FIN is
 queued, the window from the segment, MAX.SND.WND raised to it, and a refreshed
 cold mask that keeps the deferred bit and is sound. -/
 theorem ack_of_syn_syn_recv_spec (c : conn.Conn B E) (q : U32) (w : U16) (ack wnd pos : U64)
-    (hsr : c.state = .SynReceived)
-    (hpos : seq.lift_seq c.recv.next q = ok pos)
-    (hwnd : (core.convert.num.FromU64U16.from w <<< c.agreed.send_shift) = ok wnd) :
+    (hsr : c.incarnation.state = .SynReceived)
+    (hpos : seq.lift_seq c.incarnation.recv.next q = ok pos)
+    (hwnd : (core.convert.num.FromU64U16.from w <<< c.incarnation.agreed.send_shift) = ok wnd) :
     ∃ (mw : U64) (cm : U8),
-      mw = (if wnd > c.send.max_window then wnd else c.send.max_window) ∧
-      mw.val = max c.send.max_window.val wnd.val ∧
+      mw = (if wnd > c.incarnation.send.max_window then wnd else c.incarnation.send.max_window) ∧
+      mw.val = max c.incarnation.send.max_window.val wnd.val ∧
       arrive.Conn.ack_of_syn iR iM eR eM c q w ack =
         ok { c with
-          state := match c.send.fin with | .None => .Established | _ => .FinWait1,
-          changed := true, cold_mask := cm, send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } } ∧
+          incarnation.state := match c.incarnation.send.fin with | .None => .Established | _ => .FinWait1,
+          changed := true, incarnation.cold_mask := cm, incarnation.send := { c.incarnation.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } } ∧
       conn.Conn.refresh_cold_mask iR iM eR eM
           { c with
-            state := match c.send.fin with | .None => .Established | _ => .FinWait1,
+            incarnation.state := match c.incarnation.send.fin with | .None => .Established | _ => .FinWait1,
             changed := true,
-            send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } } =
+            incarnation.send := { c.incarnation.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } } =
         ok { c with
-          state := match c.send.fin with | .None => .Established | _ => .FinWait1,
-          changed := true, cold_mask := cm, send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } } ∧
-      (cm.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+          incarnation.state := match c.incarnation.send.fin with | .None => .Established | _ => .FinWait1,
+          changed := true, incarnation.cold_mask := cm, incarnation.send := { c.incarnation.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } } ∧
+      (cm.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       ColdMaskSound { c with
-          state := match c.send.fin with | .None => .Established | _ => .FinWait1,
-          changed := true, cold_mask := cm, send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } } := by
+          incarnation.state := match c.incarnation.send.fin with | .None => .Established | _ => .FinWait1,
+          changed := true, incarnation.cold_mask := cm, incarnation.send := { c.incarnation.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } } := by
   obtain ⟨-, hsyn⟩ := ack_of_syn_spec iR iM eR eM c q w ack wnd pos hpos hwnd
   obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM
     { c with
-      state := match c.send.fin with | .None => .Established | _ => .FinWait1,
+      incarnation.state := match c.incarnation.send.fin with | .None => .Established | _ => .FinWait1,
       changed := true,
-      send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := if wnd > c.send.max_window then wnd else c.send.max_window } }
-  exact ⟨_, cm, rfl, max_if_val wnd c.send.max_window, (hsyn hsr).trans hcm, hcm, hdef, hsound⟩
+      incarnation.send := { c.incarnation.send with window := wnd, wl1 := pos, wl2 := ack, max_window := if wnd > c.incarnation.send.max_window then wnd else c.incarnation.send.max_window } }
+  exact ⟨_, cm, rfl, max_if_val wnd c.incarnation.send.max_window, (hsyn hsr).trans hcm, hcm, hdef, hsound⟩
 
 /-- An in-range ACK outside SYN-RECEIVED reaches `accept_ack`: with the row as
 it is, unless SND.UNA = ISS and the ACK advances SND.UNA; then with the row
@@ -189,44 +189,44 @@ it is, unless SND.UNA = ISS and the ACK advances SND.UNA; then with the row
 theorem arrive_ack_with_accept_spec (c : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
     (ack low : U64)
-    (hack : seq.lift_seq c.send.una seg.ack = ok ack)
-    (hlow : seq.sub0 c.send.una c.send.max_window = ok low)
-    (hin : ((ack < low) || (ack > c.send.max)) = false)
-    (hns : c.state ≠ .SynReceived) :
-    (¬ (c.send.una = c.send.iss ∧ c.send.una.val < ack.val) →
+    (hack : seq.lift_seq c.incarnation.send.una seg.ack = ok ack)
+    (hlow : seq.sub0 c.incarnation.send.una c.incarnation.send.max_window = ok low)
+    (hin : ((ack < low) || (ack > c.incarnation.send.max)) = false)
+    (hns : c.incarnation.state ≠ .SynReceived) :
+    (¬ (c.incarnation.send.una = c.incarnation.send.iss ∧ c.incarnation.send.una.val < ack.val) →
       arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len =
         arrive.Conn.accept_ack iR iM eR eM c seg sack sack_len ack) ∧
-    (c.send.una = c.send.iss ∧ c.send.una.val < ack.val →
-      ∀ wnd pos : U64, seq.lift_seq c.recv.next seg.seq = ok pos →
-        (core.convert.num.FromU64U16.from seg.window <<< c.agreed.send_shift) = ok wnd →
+    (c.incarnation.send.una = c.incarnation.send.iss ∧ c.incarnation.send.una.val < ack.val →
+      ∀ wnd pos : U64, seq.lift_seq c.incarnation.recv.next seg.seq = ok pos →
+        (core.convert.num.FromU64U16.from seg.window <<< c.incarnation.agreed.send_shift) = ok wnd →
       ∃ cm : U8,
         conn.Conn.refresh_cold_mask iR iM eR eM
-            { c with send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := if wnd > c.send.max_window then wnd else c.send.max_window } } =
-          ok { c with cold_mask := cm, send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := if wnd > c.send.max_window then wnd else c.send.max_window } } ∧
-        (cm.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-        ColdMaskSound { c with cold_mask := cm, send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := if wnd > c.send.max_window then wnd else c.send.max_window } } ∧
+            { c with incarnation.send := { c.incarnation.send with window := wnd, wl1 := pos, wl2 := ack, max_window := if wnd > c.incarnation.send.max_window then wnd else c.incarnation.send.max_window } } =
+          ok { c with incarnation.cold_mask := cm, incarnation.send := { c.incarnation.send with window := wnd, wl1 := pos, wl2 := ack, max_window := if wnd > c.incarnation.send.max_window then wnd else c.incarnation.send.max_window } } ∧
+        (cm.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+        ColdMaskSound { c with incarnation.cold_mask := cm, incarnation.send := { c.incarnation.send with window := wnd, wl1 := pos, wl2 := ack, max_window := if wnd > c.incarnation.send.max_window then wnd else c.incarnation.send.max_window } } ∧
         arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len =
           arrive.Conn.accept_ack iR iM eR eM
-            { c with cold_mask := cm, send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := if wnd > c.send.max_window then wnd else c.send.max_window } }
+            { c with incarnation.cold_mask := cm, incarnation.send := { c.incarnation.send with window := wnd, wl1 := pos, wl2 := ack, max_window := if wnd > c.incarnation.send.max_window then wnd else c.incarnation.send.max_window } }
             seg sack sack_len ack) := by
   have hhead : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len =
       (do
         let self1 ←
-          if (decide (c.send.una = c.send.iss) && decide (c.send.una < ack)) = true then
+          if (decide (c.incarnation.send.una = c.incarnation.send.iss) && decide (c.incarnation.send.una < ack)) = true then
             arrive.Conn.ack_of_syn iR iM eR eM c seg.seq seg.window ack
           else ok c
         arrive.Conn.accept_ack iR iM eR eM self1 seg sack sack_len ack) := by
     unfold arrive.Conn.arrive_ack_with
     rw [hack, bind_ok, hlow, bind_ok]
     simp only [hin, Bool.false_eq_true, ↓reduceIte]
-    refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (c.state, false))).trans ?_
-    · cases hst : c.state <;> first | exact absurd hst hns | rfl
+    refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (c.incarnation.state, false))).trans ?_
+    · cases hst : c.incarnation.state <;> first | exact absurd hst hns | rfl
     simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_or, Bool.false_eq_true,
       ↓reduceIte]
   refine ⟨fun hnt => ?_, fun ht wnd pos hpos hwnd => ?_⟩
-  · have hc : (decide (c.send.una = c.send.iss) && decide (c.send.una < ack)) = false := by
+  · have hc : (decide (c.incarnation.send.una = c.incarnation.send.iss) && decide (c.incarnation.send.una < ack)) = false := by
       simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]
-      by_cases h1 : c.send.una = c.send.iss
+      by_cases h1 : c.incarnation.send.una = c.incarnation.send.iss
       · right; intro h2; exact hnt ⟨h1, h2⟩
       · left; exact h1
     rw [hhead, hc]
@@ -234,7 +234,7 @@ theorem arrive_ack_with_accept_spec (c : conn.Conn B E) (seg : arrive.Seg)
   · obtain ⟨mw, cm, hmw, -, hrun, hcm, hdef, hsound⟩ :=
       ack_of_syn_other_spec iR iM eR eM c seg.seq seg.window ack wnd pos hns hpos hwnd
     subst hmw
-    have hc : (decide (c.send.una = c.send.iss) && decide (c.send.una < ack)) = true := by
+    have hc : (decide (c.incarnation.send.una = c.incarnation.send.iss) && decide (c.incarnation.send.una < ack)) = true := by
       simp only [Bool.and_eq_true, decide_eq_true_eq]
       exact ⟨ht.1, ht.2⟩
     refine ⟨cm, hcm, hdef, hsound, ?_⟩
@@ -247,39 +247,39 @@ the segment (RFC 9293 section 3.10.7.4). -/
 theorem arrive_ack_with_syn_recv_accept_spec (c : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
     (ack low wnd pos : U64)
-    (hack : seq.lift_seq c.send.una seg.ack = ok ack)
-    (hlow : seq.sub0 c.send.una c.send.max_window = ok low)
-    (hin : ((ack < low) || (ack > c.send.max)) = false)
-    (hsr : c.state = .SynReceived) (hadv : c.send.una.val < ack.val)
-    (hpos : seq.lift_seq c.recv.next seg.seq = ok pos)
-    (hwnd : (core.convert.num.FromU64U16.from seg.window <<< c.agreed.send_shift) = ok wnd) :
+    (hack : seq.lift_seq c.incarnation.send.una seg.ack = ok ack)
+    (hlow : seq.sub0 c.incarnation.send.una c.incarnation.send.max_window = ok low)
+    (hin : ((ack < low) || (ack > c.incarnation.send.max)) = false)
+    (hsr : c.incarnation.state = .SynReceived) (hadv : c.incarnation.send.una.val < ack.val)
+    (hpos : seq.lift_seq c.incarnation.recv.next seg.seq = ok pos)
+    (hwnd : (core.convert.num.FromU64U16.from seg.window <<< c.incarnation.agreed.send_shift) = ok wnd) :
     ∃ (mw : U64) (cm : U8),
-      mw = (if wnd > c.send.max_window then wnd else c.send.max_window) ∧
+      mw = (if wnd > c.incarnation.send.max_window then wnd else c.incarnation.send.max_window) ∧
       conn.Conn.refresh_cold_mask iR iM eR eM
           { c with
-            state := match c.send.fin with | .None => .Established | _ => .FinWait1,
+            incarnation.state := match c.incarnation.send.fin with | .None => .Established | _ => .FinWait1,
             changed := true,
-            send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } } =
+            incarnation.send := { c.incarnation.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } } =
         ok { c with
-          state := match c.send.fin with | .None => .Established | _ => .FinWait1,
-          changed := true, cold_mask := cm, send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } } ∧
-      (cm.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+          incarnation.state := match c.incarnation.send.fin with | .None => .Established | _ => .FinWait1,
+          changed := true, incarnation.cold_mask := cm, incarnation.send := { c.incarnation.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } } ∧
+      (cm.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       ColdMaskSound { c with
-          state := match c.send.fin with | .None => .Established | _ => .FinWait1,
-          changed := true, cold_mask := cm, send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } } ∧
+          incarnation.state := match c.incarnation.send.fin with | .None => .Established | _ => .FinWait1,
+          changed := true, incarnation.cold_mask := cm, incarnation.send := { c.incarnation.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } } ∧
       arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len =
         arrive.Conn.accept_ack iR iM eR eM
           { c with
-            state := match c.send.fin with | .None => .Established | _ => .FinWait1,
-            changed := true, cold_mask := cm, send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } }
+            incarnation.state := match c.incarnation.send.fin with | .None => .Established | _ => .FinWait1,
+            changed := true, incarnation.cold_mask := cm, incarnation.send := { c.incarnation.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } }
           seg sack sack_len ack := by
   obtain ⟨mw, cm, hmw, -, hrun, hcm, hdef, hsound⟩ :=
     ack_of_syn_syn_recv_spec iR iM eR eM c seg.seq seg.window ack wnd pos hsr hpos hwnd
   refine ⟨mw, cm, hmw, hcm, hdef, hsound, ?_⟩
-  have hnle : ¬ (ack ≤ c.send.una) := by
-    intro h; have : ack.val ≤ c.send.una.val := h; omega
-  have hlt : c.send.una < ack := hadv
-  have heta : ({ c with state := conn.State.SynReceived } : conn.Conn B E) = c := by
+  have hnle : ¬ (ack ≤ c.incarnation.send.una) := by
+    intro h; have : ack.val ≤ c.incarnation.send.una.val := h; omega
+  have hlt : c.incarnation.send.una < ack := hadv
+  have heta : ({ c with incarnation.state := conn.State.SynReceived } : conn.Conn B E) = c := by
     rw [← hsr]
   unfold arrive.Conn.arrive_ack_with
   rw [hack, bind_ok, hlow, bind_ok]

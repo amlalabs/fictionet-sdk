@@ -161,6 +161,8 @@ theorem connRst_step_rel {M Bf Rn Rw Ow : Type}
       m.localAddress = inc.pair.localSocket.address)
     (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key)
+      tcpEndpointConfig inc.agreed (entries inc.log) x)
     (hrecv : RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
     -- The reset:
     (hhold : ∀ y, hold y = true → ∃ q, receiveState inc.agreed (inc.proto ++ [.received x]) = some q ∧
@@ -198,15 +200,13 @@ theorem connRst_step_rel {M Bf Rn Rw Ow : Type}
       ok (some { row with now := n', owes := ow }))
     (how : row.owes = true → ow = true)
     -- The state-specific match of the row against its log after the arrival and the reset:
-    (hmatch' :
-      let t := (tcpHostForm config.receive_bytes key).clock l now
-      let tx := replyRstTx net x.seg t stamp hold
-      let next := rstInc inc x m tx more
-      NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries next.log)
-        inc.start.isReopened →
-      RowMatchesInc (bufLaw laws) (runsLaw laws)
-        (l ++ [.connRstOwe t (slotRecordId at_ row) inc.pair x m tx more])
-        (slotRecordId at_ row) { row with now := n' } next) :
+    (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
+      (l ++ [.connRstOwe ((tcpHostForm config.receive_bytes key).clock l now) (slotRecordId at_ row)
+        inc.pair x m (replyRstTx net x.seg ((tcpHostForm config.receive_bytes key).clock l now) stamp hold)
+        more])
+      (slotRecordId at_ row) { row with now := n' }
+      (rstInc inc x m (replyRstTx net x.seg ((tcpHostForm config.receive_bytes key).clock l now)
+        stamp hold) more)) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let tx := replyRstTx net x.seg t stamp hold
@@ -256,13 +256,13 @@ theorem connRst_step_rel {M Bf Rn Rw Ow : Type}
       rw [hnone] at hiss_some; cases hiss_some
   have htime_L : ∀ e ∈ toHostLog l, ∀ te, e.time = some te → te ≤ t :=
     fun e he te hte => Nat.le_trans (hclk.host_time_le e he te hte) hnow_le_t
-  obtain ⟨hR'0, -, noPending, hproto2⟩ := TcpLayerTopHandshakeConnRstLog.connRst_hostReads
+  obtain ⟨hR'0, -, -, hproto2⟩ := TcpLayerTopHandshakeConnRstLog.connRst_hostReads
     (stamp := stamp) (hold := hold) (more := more)
     hR hmatch0.in_names hcs_nm hnet htime_L hxt' hmatch0.not_ended hmatch0.not_awaiting_rst
     hmatch0.not_pending_abort hnla hntw hmatch0.no_abort_call hmatch0.no_pending_obl hph hflt
     hmatch0.path_room
-    (by simp [tcpLocalConfigOf, fixedHeaderLen]) rfl
-    hrecv hact hack hnc hfits hretRoute hdispatch hhold hmore_loc hipf
+    (by cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf, fixedHeaderLen]) rfl
+    hchallenge hrecv hact hack hnc hfits hretRoute hdispatch hhold hmore_loc hipf
   set inc2 := rstInc inc x m tx more with hinc2_def
   have hproto2' : inc2.proto = (inc.proto ++ [.received x]) ++ [.sent tx] := hproto2
   let cs' : Nat → List (Inc Msg) := fun n => if n = nm then init ++ [inc2] else cs n
@@ -290,7 +290,7 @@ theorem connRst_step_rel {M Bf Rn Rw Ow : Type}
     rcases hst with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1
   have hmatch'' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm
       { row with now := n', owes := ow } inc2 :=
-    rowMatchesInc_owes ow (hmatch' noPending)
+    rowMatchesInc_owes ow hmatch'
   have H : SlotStep mem laws s s' cs cs' l [ev] x.t at_ row { row with now := n', owes := ow }
       init inc inc2 :=
     { slot := hslot, at_row := hs'_at, count := hs'_cnt, other := hs'_other,
@@ -406,10 +406,19 @@ theorem connRst_step_rel {M Bf Rn Rw Ow : Type}
       (TcpLayerTopFrameHostDue.noNewAck_snoc_unprocessed (x := x) (tx := tx) rfl
         (by rw [hproto2']; simp) hne))
   -- `Allowed` and `Kept`.
+  have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (l ++ [ev]) := by
+    apply unmatchedIcmpOk_append hrel.kept.allowed.2.2.2.2.1
+    intro e member ti prot equal
+    rw [List.mem_singleton] at member
+    subst e
+    change CallsEv.connRstOwe _ _ _ _ _ _ _ = CallsEv.unmatchedIcmp ti prot at equal
+    cases equal
   have hall_exact : r.Allowed (l ++ [ev]) := by
     obtain ⟨ost', host', -⟩ := hq'.owed_match
     obtain ⟨prs, hprs, -⟩ := hq'.pending_reports_match
-    exact ⟨⟨cs', hR'⟩, ⟨ost', host'⟩, ⟨prs, hprs⟩, hnd'⟩
+    exact ⟨⟨cs', hR'⟩, ⟨ost', host'⟩, ⟨prs, hprs⟩, hnd', unmatched,
+      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩
   have hkept' : Kept r tcpReading (l ++ [ev]) (h ++ [.below b]) :=
     kept_snoc_connRst hrel.kept b t nm inc.pair x m tx more hb hall_exact
   -- `At` and `OnTime`.
@@ -422,7 +431,7 @@ theorem connRst_step_rel {M Bf Rn Rw Ow : Type}
   have hot' : OnTime r l [ev] t t := by
     intro hrec
     refine recoverable_of_tcpTopInv_step hrec hclk hR hRows hclk' hq' hR' hRows'
-      hsub_old hle_l (by rw [hlat']) ?_ ?_
+      hsub_old hle_l (by rw [hlat']) ?_ ?_ unmatched
     · intro i r0 inc0 hact_i
       rcases active_after H hRows i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨hne_i, hact0⟩
       · subst i; subst r0; subst inc0

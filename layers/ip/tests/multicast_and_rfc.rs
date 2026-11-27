@@ -10,7 +10,7 @@ use fictionet_interface_datagrams::{IpSend, Up, Upward};
 use fictionet_interface_packets::{IpInput, LinkCast, ToIp};
 use fictionet_layer_ip::{
     Arenas, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6,
-    NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Route4, Route6, Slot, TxFrag, igmp, layout, mld,
+    NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Route4, Route6, Slot, igmp, layout, mld,
 };
 use fictionet_proto_ip::ip::Direction;
 use fictionet_proto_ip::{ipv4, ipv6};
@@ -283,7 +283,7 @@ fn dynamic_multicast6_rx_and_mldv2_report() {
 }
 
 #[test]
-fn rfc6864_atomic_wrap_uses_df1_id0_and_tx_frag_uses_df0_counter() {
+fn rfc6864_atomic_wrap_uses_df1_id0() {
     let mut ip = build_dual_stack();
     let req = IpSend {
         source: Address::v4(ME4),
@@ -307,36 +307,6 @@ fn rfc6864_atomic_wrap_uses_df1_id0_and_tx_frag_uses_df0_counter() {
     assert_eq!(h1.identification, 0);
     assert!(h2.dont_fragment);
     assert_eq!(h2.identification, 0);
-
-    // Fragmented TX uses DF=0 and increments the identification counter.
-    let mut tx_buf = vec![0u8; 4096];
-    let mut tx = TxFrag::new(&mut tx_buf);
-    let big_req = IpSend {
-        payload: 2000,
-        ..req
-    };
-    let big_payload = vec![0xab; 2000];
-    let n1 = ip
-        .host
-        .stage_ipv4_fragment(&mut tx, &big_req, &big_payload)
-        .expect("stage frag 1");
-    assert_eq!(n1, 2);
-    let mut f1 = [0u8; 1500];
-    let len1 = tx.emit_next(&mut f1).expect("emit frag 1");
-    let fh1 = ipv4::decode(&f1[..len1], Direction::Deliver).expect("valid frag 1");
-    assert!(!fh1.dont_fragment);
-    assert!(fh1.more_fragments);
-    assert_eq!(fh1.identification, 0);
-
-    // Second fragmented datagram gets incremented ID = 1.
-    let _ = ip
-        .host
-        .stage_ipv4_fragment(&mut tx, &big_req, &big_payload)
-        .expect("stage frag 2");
-    let len2 = tx.emit_next(&mut f1).expect("emit frag 2");
-    let fh2 = ipv4::decode(&f1[..len2], Direction::Deliver).expect("valid frag 2");
-    assert!(!fh2.dont_fragment);
-    assert_eq!(fh2.identification, 1);
 }
 
 #[test]

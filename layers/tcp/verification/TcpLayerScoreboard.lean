@@ -42,6 +42,61 @@ set_option quotPrecheck false
 
 public section
 
+namespace fictionet_layer_tcp.conn.Conn
+
+variable {B E : Type}
+
+/- These projections name the fields shared by the row-level readback proofs. -/
+abbrev state (c : Conn B E) := c.incarnation.state
+abbrev ack_owed (c : Conn B E) := c.incarnation.ack_owed
+abbrev idle (c : Conn B E) := c.incarnation.idle
+abbrev resend (c : Conn B E) := c.incarnation.resend
+abbrev keep_alive_owed (c : Conn B E) := c.incarnation.keep_alive_owed
+abbrev ts_recent (c : Conn B E) := c.incarnation.ts_recent
+abbrev cold_mask (c : Conn B E) := c.incarnation.cold_mask
+abbrev has_rx_ack_window (c : Conn B E) := c.incarnation.has_rx_ack_window
+abbrev last_rx_ack_window (c : Conn B E) := c.incarnation.last_rx_ack_window
+abbrev last_ack_sent (c : Conn B E) := c.incarnation.last_ack_sent
+abbrev last_send (c : Conn B E) := c.incarnation.last_send
+abbrev ends (c : Conn B E) := c.incarnation.ends
+abbrev tx_base_sum (c : Conn B E) := c.incarnation.tx_base_sum
+abbrev tx_max_len (c : Conn B E) := c.incarnation.tx_max_len
+abbrev agreed (c : Conn B E) := c.incarnation.agreed
+abbrev timers (c : Conn B E) := c.incarnation.timers
+abbrev send (c : Conn B E) := c.incarnation.send
+abbrev recv (c : Conn B E) := c.incarnation.recv
+abbrev congestion (c : Conn B E) := c.incarnation.congestion
+abbrev rtt (c : Conn B E) := c.incarnation.rtt
+abbrev rtt_config (c : Conn B E) := c.incarnation.rtt_config
+abbrev opened (c : Conn B E) := c.incarnation.opened
+abbrev isn (c : Conn B E) := c.incarnation.isn
+abbrev probes_unanswered (c : Conn B E) := c.incarnation.probes_unanswered
+abbrev probe_answered (c : Conn B E) := c.incarnation.probe_answered
+abbrev last_heard (c : Conn B E) := c.incarnation.last_heard
+abbrev keep_alive_from (c : Conn B E) := c.incarnation.keep_alive_from
+abbrev outstanding_since (c : Conn B E) := c.incarnation.outstanding_since
+abbrev keep_alive_at (c : Conn B E) := c.incarnation.keep_alive_at
+abbrev user_timeout_at (c : Conn B E) := c.incarnation.user_timeout_at
+abbrev soft_error (c : Conn B E) := c.incarnation.soft_error
+abbrev retrans (c : Conn B E) := c.incarnation.retrans
+abbrev karn (c : Conn B E) := c.incarnation.karn
+abbrev challenge (c : Conn B E) := c.incarnation.challenge
+abbrev ecn (c : Conn B E) := c.incarnation.ecn
+abbrev send_cold (c : Conn B E) := c.incarnation.send_cold
+abbrev recv_cold (c : Conn B E) := c.incarnation.recv_cold
+abbrev cc (c : Conn B E) := c.incarnation.cc
+abbrev tw_at_far (c : Conn B E) := c.incarnation.tw_at_far
+
+abbrev nagle (c : Conn B E) := c.settings.nagle
+abbrev user_timeout_ms (c : Conn B E) := c.settings.user_timeout_ms
+abbrev keep_alive_ms (c : Conn B E) := c.settings.keep_alive_ms
+abbrev tos (c : Conn B E) := c.settings.tos
+abbrev hop_limit (c : Conn B E) := c.settings.hop_limit
+abbrev offer_timestamps (c : Conn B E) := c.settings.offer_timestamps
+abbrev ack_delay_ms (c : Conn B E) := c.settings.ack_delay_ms
+
+end fictionet_layer_tcp.conn.Conn
+
 namespace TcpLayerScoreboard
 
 /-- The board of a table: its first `len` rows, each `(start, end)`. A
@@ -576,6 +631,70 @@ private theorem lost_edge_loop_spec (fuel : Nat) (rows : Slice assemble.Run) (le
       rw [hi0, List.drop_zero] at hnc
       exact Or.inr ⟨rfl, hnc⟩
 
+private theorem lost_edge_scan (rows : Slice assemble.Run) (len : Usize) (mss e : U64)
+    (h : assemble.lost_edge rows len mss = ok e) :
+    let b := board⟦rows, len⟧
+    (∃ k, ∃ hk : k < b.length, e.val = b[k].1 ∧ crit mss.val (b.drop k) ∧
+      ¬ crit mss.val (b.drop (k + 1))) ∨ (e.val = 0 ∧ ¬ crit mss.val b) := by
+  have hd : (board⟦rows, len⟧).drop len.val = [] :=
+    List.drop_of_length_le (board_length_le rows len)
+  exact lost_edge_loop_spec len.val rows len _ (board_length_le rows len)
+    (board_get rows len) mss 0#u64 0#u64 len e (Nat.le_refl _) (Nat.le_refl _)
+    (fun hc => absurd hc (Nat.lt_irrefl _)) (by rw [hd]; rfl) (Nat.zero_add _)
+    (by
+      rw [hd]
+      intro hc
+      rcases hc with hc | hc <;> simp [bytes] at hc) h
+
+/-- An octet below the native edge has enough SACK evidence above it. -/
+theorem lost_edge_implies_loss (rows : Slice assemble.Run) (len : Usize) (mss e : U64)
+    (h : assemble.lost_edge rows len mss = ok e) (hap : Apart board⟦rows, len⟧)
+    {s : Nat} (before : s < e.val) : isLost board⟦rows, len⟧ mss.val s = true := by
+  let b := board⟦rows, len⟧
+  change Apart b at hap
+  rcases lost_edge_scan rows len mss e h with ⟨k, hk, edge, evidence, -⟩ | ⟨edge, -⟩
+  · have above : ∀ r ∈ b.drop k, s < r.1 ∧ r.1 < r.2 := by
+      intro r hr
+      obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hr
+      have limit : k + j < b.length := by
+        rw [List.length_drop] at hj
+        omega
+      rw [List.getElem_drop]
+      refine ⟨?_, apart_ne hap (k + j) limit⟩
+      change e.val = b[k].1 at edge
+      rw [edge] at before
+      cases j with
+      | zero => exact before
+      | succ j =>
+        have gap : b[k].2 < b[k + (j + 1)].1 := apart_lt hap k (k + (j + 1)) (by omega) limit
+        have width : b[k].1 < b[k].2 := apart_ne hap k hk
+        exact before.trans (width.trans gap)
+    have filterSuffix :
+        (b.drop k).filter (fun r => decide (max r.1 (s + 1) < r.2)) = b.drop k := by
+      apply List.filter_eq_self.mpr
+      intro r hr
+      have ⟨lower, width⟩ := above r hr
+      simp only [decide_eq_true_eq]
+      omega
+    have bytesSuffix :
+        (b.drop k).map (fun r => r.2 - max r.1 (s + 1)) =
+          (b.drop k).map (fun r => r.2 - r.1) := by
+      apply List.map_congr_left
+      intro r hr
+      have lower := (above r hr).1
+      rw [Nat.max_eq_left (by omega)]
+    change isLost b mss.val s = true
+    unfold isLost runsAbove octetsAbove dupThresh
+    conv_lhs => rw [← List.take_append_drop k b]
+    simp only [List.filter_append, filterSuffix, List.length_append, List.map_append,
+      bytesSuffix, List.sum_append_nat, Bool.or_eq_true, decide_eq_true_eq]
+    rcases evidence with runs | octets
+    · change 3 ≤ (b.drop k).length at runs
+      exact Or.inl (by omega)
+    · change 2 * mss.val < ((b.drop k).map fun r => r.2 - r.1).sum at octets
+      exact Or.inr (by omega)
+  · omega
+
 /-- RFC 6675 section 4, `IsLost`: the edge `assemble.lost_edge` answers on
 a table whose board is `Apart` is `isLost` on every octet that is not
 SACKed: such an octet is below the edge exactly when it is lost. -/
@@ -585,16 +704,54 @@ theorem lost_edge_rfc (rows : Slice assemble.Run) (len : Usize) (mss e : U64)
     ∀ s, sacked board⟦rows, len⟧ s = false →
       (s < e.val ↔ isLost board⟦rows, len⟧ mss.val s = true) := by
   intro s hs
-  have hd : (board⟦rows, len⟧).drop len.val = [] :=
-    List.drop_of_length_le (board_length_le rows len)
-  have hloop := lost_edge_loop_spec len.val rows len _ (board_length_le rows len)
-    (board_get rows len) mss 0#u64 0#u64 len e (Nat.le_refl _) (Nat.le_refl _)
-    (fun hc => absurd hc (Nat.lt_irrefl _)) (by rw [hd]; rfl) (Nat.zero_add _)
-    (by
-      rw [hd]
-      intro hc
-      rcases hc with hc | hc <;> simp [bytes] at hc) h
-  exact lost_iff hap hs hloop
+  exact lost_iff hap hs (lost_edge_scan rows len mss e h)
+
+private def sackedOctetsAbove (b : Board) (s : Nat) : List Nat :=
+  b.flatMap fun r => List.range' (max r.1 (s + 1)) (r.2 - max r.1 (s + 1))
+
+private theorem mem_sackedOctetsAbove {b : Board} {s x : Nat} :
+    x ∈ sackedOctetsAbove b s ↔ s < x ∧ sacked b x = true := by
+  unfold sackedOctetsAbove sacked
+  simp only [List.mem_flatMap, List.mem_range'_1, List.any_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+  constructor
+  · rintro ⟨r, hr, lower, upper⟩
+    have hleft := Nat.le_max_left r.1 (s + 1)
+    have hright := Nat.le_max_right r.1 (s + 1)
+    exact ⟨by omega, r, hr, by omega, by omega⟩
+  · rintro ⟨above, r, hr, lower, upper⟩
+    have bound : max r.1 (s + 1) ≤ x := max_le lower (by omega)
+    exact ⟨r, hr, bound, by omega⟩
+
+private theorem sackedOctetsAbove_nodup {b : Board} (s : Nat)
+    (pairwise : b.Pairwise fun r q => r.2 < q.1) :
+    (sackedOctetsAbove b s).Nodup := by
+  induction b with
+  | nil => simp [sackedOctetsAbove]
+  | cons r rest ih =>
+    have separated := List.pairwise_cons.mp pairwise
+    rw [sackedOctetsAbove, List.flatMap_cons, List.nodup_append]
+    refine ⟨List.nodup_range', ih separated.2, ?_⟩
+    intro x hx y hy eq
+    subst y
+    obtain ⟨q, hq, hy⟩ := List.mem_flatMap.mp hy
+    have gap := separated.1 q hq
+    have left := List.mem_range'_1.mp hx
+    have right := List.mem_range'_1.mp hy
+    have lo := Nat.le_max_left q.1 (s + 1)
+    omega
+
+/-- Retaining fewer acknowledged octets cannot increase the octet count
+above the checked position. The history may merge the retained ranges. -/
+theorem octetsAbove_mono_of_sacked {retained history : Board} (s : Nat)
+    (hap : Apart retained)
+    (covered : ∀ x, s < x → sacked retained x = true → sacked history x = true) :
+    octetsAbove retained s ≤ octetsAbove history s := by
+  have included : sackedOctetsAbove retained s ⊆ sackedOctetsAbove history s := by
+    intro x inside
+    obtain ⟨hs, hx⟩ := mem_sackedOctetsAbove.mp inside
+    exact mem_sackedOctetsAbove.mpr ⟨hs, covered x hs hx⟩
+  have bound := (sackedOctetsAbove_nodup s ((apart_iff retained).1 hap).2).length_le_of_subset included
+  simpa only [sackedOctetsAbove, List.length_flatMap, List.length_range', octetsAbove] using bound
 
 /-! ## `SetPipe` -/
 

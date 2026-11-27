@@ -1,7 +1,11 @@
 import TcpLayerTopHandshakeSynRecvEndNextDefs
 import TcpLayerTopHandshakeSynRecvToListen
-import TcpLayerTopDataArriveRfcCore
+import TcpLayerTopDataRelOnTime
 import TcpLayerTopTimersTickRow
+import TcpLayerTopHandshakeSynRecvResumed
+import TcpLayerTopDataRfcRx
+import TcpLayerTopDataReclaimCore
+import TcpLayerTopDataArriveRfcCore
 
 /-! # A record's log ends with a `toListen` arrival: the ended log's facts
 
@@ -24,7 +28,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv TcpLayerTopHandshakeSynRecvEndNextDefs TcpLayerTopHandshakeSynRecvToListen
-open TcpLayerTopDataRfc TcpLayerTopDataRfcRx TcpLayerTopDataRelOnTime TcpLayerTopDataArriveRfcCore
+open TcpLayerTopDataRfc TcpLayerTopDataRfcRx TcpLayerTopDataRelOnTime
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -121,7 +125,12 @@ theorem noPendingEndpointObligations_snoc_toListen {Message : Type}
         by rw [getElem?_snoc_lt hkl]; exact hk, hcw⟩
     · subst heq; simp at hi; obtain ⟨rfl, rfl⟩ := hi
       rw [take_snoc_of_le (Nat.le_refl _), List.take_length] at hrep
-      rw [(cong_observers_snoc_nonProcess a tr x m hne).2.2.2.2.1] at hrep; cases hrep
+      have noAck : acksNew a (proj tr) x = false := by
+        unfold acksNew
+        rw [TcpLayerTopHandshakeSynRecvResumed.sndState_snoc_rx_nonProcess a (proj tr) x hne]
+        exact TcpProtoSpec.SendStream.lt32_self _
+      unfold repairs at hrep
+      cases active : (lossEpisode a tr).1 <;> simp [active, noAck] at hrep
   · intro i t y hi
     have hlt := (lt_length_of_getElem?_snoc_ne hi (by intro heq; cases heq)).1
     rw [getElem?_snoc_lt hlt] at hi
@@ -132,7 +141,7 @@ theorem noPendingEndpointObligations_snoc_toListen {Message : Type}
     have hkl : k < tr.length := Nat.lt_of_lt_of_le hkr (reactionEnd_le_length tr i hlt)
     exact ⟨k, t', c, pc, hik, by rw [reactionEnd_snoc_nonReaction tr _ i hlt hnr]; exact hkr,
       by rw [getElem?_snoc_lt hkl]; exact hk, hpc, h1', h2', h3', h4'⟩
-  · intro i j s n x' m' hij hi hj hss hso hout
+  · intro i j s n x' m' hij hi hj hss hso hout hsample
     obtain ⟨hlen, _⟩ := List.getElem?_eq_some_iff.mp hj
     have hlej : j ≤ tr.length := by simp at hlen; omega
     rcases Nat.lt_or_eq_of_le hlej with hltj | heqj
@@ -141,7 +150,8 @@ theorem noPendingEndpointObligations_snoc_toListen {Message : Type}
       rw [take_snoc_of_le (by omega)] at hss
       rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hso hout
       rw [take_snoc_of_le (by omega)] at hout
-      obtain ⟨k, hik, hkr, t, r, hk⟩ := h10 i j s n x' m' hij hi hj hss hso hout
+      have sampled := (rttSamplingPossible_append a tr [_] i j hltj).mp hsample
+      obtain ⟨k, hik, hkr, t, r, hk⟩ := h10 i j s n x' m' hij hi hj hss hso hout sampled
       have hkl : k < tr.length := Nat.lt_of_lt_of_le hkr (reactionEnd_le_length tr j hltj)
       exact ⟨k, hik, by rw [reactionEnd_snoc_nonReaction tr _ j hltj hnr]; exact hkr,
         t, r, by rw [getElem?_snoc_lt hkl]; exact hk⟩
@@ -149,7 +159,7 @@ theorem noPendingEndpointObligations_snoc_toListen {Message : Type}
       rw [take_snoc_of_le (Nat.le_refl _), List.take_length] at hout
       have htake_full : (tr ++ [Entry.received x m]).take (tr.length + 1) = tr ++ [Entry.received x m] :=
         List.take_of_length_le (by simp)
-      rw [htake_full, proj_snoc_received, sndState_snoc_nonProcess a (proj tr) x hne] at hout
+      rw [htake_full, proj_snoc_received, TcpLayerTopHandshakeSynRecvResumed.sndState_snoc_rx_nonProcess a (proj tr) x hne] at hout
       obtain ⟨y, _, hout_y, hlt_y⟩ := hout
       exact False.elim (outstanding_lt32_una_false _ y hflt hout_y hlt_y)
   · intro i t hi hut
@@ -210,6 +220,8 @@ theorem endNext_inc1 {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
     (hretRoute : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
+      inc.agreed (entries inc.log) x)
     (hrecv : ∀ net, network inc.pair = some net →
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x) :
     (endInc inc x m).Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig ∧
@@ -310,8 +322,18 @@ theorem endNext_inc1 {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   have hntw_p : timeWait inc.agreed inc.proto = false := by rw [hss.1, hst]
   have hnla_p : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false := by
     rw [hss.2.2.1, hss.2.2.2, hst]; simp
-  have hvalid' := validTraceUntimed_snoc_nonProcess_open hvalid0 hm.not_ended
-    hm.not_awaiting_rst hm.not_pending_abort hnla_p hntw_p hports' rfl htime_p hne hnc (hrecv net hnet)
+  have agreement := TcpLayerTopDataArriveRfcCore.agreedOk_snoc_nonProcess _ _ _ _ _ hne hnc
+    (TcpLayerTopDataReclaimCore.agreedOk_of_validUntimed hvalid0)
+  have eventOk : EventOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed
+      (inc.proto, .received x) :=
+    ⟨agreement, hm.not_ended,
+      (fun h => by rw [hm.not_awaiting_rst] at h; cases h),
+      (fun h => by rw [hm.not_pending_abort] at h; cases h),
+      (fun hla hfin => absurd hfin (by rw [hnla_p hla]; decide)),
+      (fun h => by rw [hntw_p] at h; cases h),
+      hrecv net hnet⟩
+  have hvalid' := validTraceUntimed_snoc_received hvalid0 hports'
+    (fun cap hc => by change none = some cap at hc; cases hc) htime_p eventOk
   have hloc_net : m.localAddress = net.localAddress := by
     rw [hfits.2.2]
     unfold network at hnet
@@ -321,8 +343,17 @@ theorem endNext_inc1 {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     · subst hnet; rfl
   have htr1 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log ++ [.received x m]) inc.start.isReopened :=
-    endpointTraceUntimed_snoc_nonProcess_open htr0 hm.no_pending_obl hm.not_ended hph_ne htime_tr0
-      hvalid' hloc_net hretRoute hm.no_abort_call hne hflt
+    endpointTraceUntimed_snoc_received (x := x) (m := m) htr0 hm.no_pending_obl
+      (fun ht => by change timeWait inc.agreed inc.proto = true at ht; rw [hntw_p] at ht; cases ht)
+      hchallenge hm.not_ended htime_tr0
+      hvalid' hloc_net hretRoute hm.no_abort_call
+      (fun hp _ => absurd hp hph_ne)
+      (fun _ _ _ _ _ _ ⟨y, _, ho, hl⟩ => by
+        rw [TcpLayerTopHandshakeSynRecvResumed.sndState_snoc_rx_nonProcess _ _ _ hne] at hl
+        exact False.elim (outstanding_lt32_una_false _ y hflt ho hl))
+      (fun _ _ _ _ _ _ _ _ _ _ _ _ _ ⟨y, _, ho, hl⟩ => by
+        rw [TcpLayerTopHandshakeSynRecvResumed.sndState_snoc_rx_nonProcess _ _ _ hne] at hl
+        exact False.elim (outstanding_lt32_una_false _ y hflt ho hl))
   have hnp1 := noPendingEndpointObligations_snoc_toListen tcpEndpointConfig inc.agreed (entries inc.log)
     inc.start.isReopened x m hne hne_rst hflt hm.no_pending_obl
   refine ⟨⟨net, hnet, fun e0 he0 => ?_, by rw [hent1]; exact htr1⟩,
@@ -331,8 +362,8 @@ theorem endNext_inc1 {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     rcases he0 with he0 | rfl
     · exact hown_ok e0 he0
     · trivial
-  · rw [hproto1, crossingSyns_snoc_nonProcess _ _ hne, ourSyns_snoc_received,
-      peerSyns_snoc_nonProcess _ _ hne hnc]
+  · rw [hproto1, TcpLayerTopDataArriveRfcCore.crossingSyns_snoc_nonProcess _ _ hne, ourSyns_snoc_received,
+      TcpLayerTopDataArriveRfcCore.peerSyns_snoc_nonProcess _ _ hne hnc]
     exact hRows.all_syns_ws _ hm.in_names inc hinc_mem
 
 end TcpLayerTopHandshakeSynRecvEndNextArrive

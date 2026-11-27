@@ -327,6 +327,8 @@ structure Arrival (Segment : Type) where
   more : Bool := false
   ce : Bool := false
   returnRoute : Option (List Nat) := none
+  /-- The source address identifies no remote endpoint. -/
+  sourceUnspecified : Bool := false
   deriving DecidableEq
 
 /-- An addressed, decoded transport input. Socket selection belongs to

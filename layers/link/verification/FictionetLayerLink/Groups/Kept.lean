@@ -41,6 +41,7 @@ structure Neighbour where
   address : Std.U32
   link : Array Std.U8 6#usize
   «until» : Std.U64
+  sent : Std.U8
   want : Want
   asked : When
 

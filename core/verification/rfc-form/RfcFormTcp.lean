@@ -46,7 +46,7 @@ structure SegmentIn where
 /-- The segment a received entry was. -/
 def Rx.input (x : Rx) (m : RecvMore) : SegmentIn :=
   ⟨x.bytes, ⟨(), x.arrival.broadcastDestination, x.arrival.sourceValid, x.arrival.more,
-    x.arrival.ce, x.arrival.returnRoute⟩, m⟩
+    x.arrival.ce, x.arrival.returnRoute, x.arrival.sourceUnspecified⟩, m⟩
 
 /-- An event of one connection: an entry of the endpoint log, a segment
 dropped, or a segment reset. -/
@@ -64,6 +64,16 @@ def entries : List (Ev Message) → List (Entry Message)
   | .dropped .. :: es => entries es
   | .reset t s e :: es => .optionReset t s.bytes e :: entries es
 
+theorem HostCalls.Uniq.entries_append {Message : Type} (a b : List (Ev Message)) :
+    entries (a ++ b) = entries a ++ entries b := by
+  induction a with
+  | nil => rfl
+  | cons e rest ih => cases e <;> simp [entries, ih]
+
+theorem HostCalls.Uniq.proj_append {Message : Type} (a b : List (Entry Message)) :
+    proj (a ++ b) = proj a ++ proj b := by
+  simp [proj, List.filterMap_append]
+
 /-- The events this reading adds are what `rfc/tcp` says of them: a dropped
 segment has the error, and every reset comes with its segment. -/
 def Ev.Ok (net : Network) : Ev Message → Prop
@@ -76,7 +86,6 @@ def Ev.Ok (net : Network) : Ev Message → Prop
 inductive FromIp (Message : Type) where
   | segment (s : SegmentIn)
   | icmp (e : IcmpError Message)
-  | pathMtuReduced (transportLimit : Nat)
   | pathMtuConfirmed (transportLimit : Nat)
   | pathProbeRequested (seq : UInt32) (transportLimit : Nat)
   | interfaceMtus (mtus : List Nat)
@@ -102,7 +111,6 @@ inductive ToIp where
 def Ev.below : Ev Message → List (FromIp Message)
   | .entry (.received x m) => [.segment (x.input m)]
   | .entry (.icmp _ e) => [.icmp e]
-  | .entry (.wire (.pathMtuReduced _ l)) => [.pathMtuReduced l]
   | .entry (.wire (.pathMtuConfirmed _ l)) => [.pathMtuConfirmed l]
   | .entry (.wire (.pathProbeRequested _ seq l)) => [.pathProbeRequested seq l]
   | .entry (.interfaceMtus _ mtus) => [.interfaceMtus mtus]
@@ -124,14 +132,18 @@ inductive UserAsk where
   | status
   | setNagle (on : Bool)
   | setCubic (on : Bool)
+  | setTimestampOffer (on : Bool)
+  | setEcnOffer (on : Bool)
+  | setAckDelay (ms : Nat)
   | setR2 (r2 : Option Threshold)
   | setUserTimeout (ms : Option Nat)
   | setKeepAlive (on : Bool) (idleMs : Nat)
   | setReports (on : Bool)
   | setDiffserv (value : Nat)
   | setTtl (value : Nat)
-  /-- Implementation-local tuning setting (e.g. R1, Timestamps/ECN offer,
-  delayed-ACK interval, congestion algorithm, challenge-ACK limit). -/
+  | setChallengeLimit (n : Nat)
+  | setChallengeInterval (ms : Nat)
+  /-- An implementation-local call without an endpoint setting effect. -/
   | setLocal
 deriving DecidableEq, Repr
 
@@ -146,12 +158,17 @@ def UserCall.toAsk : UserCall → UserAsk
   | .status => .status
   | .setNagle on => .setNagle on
   | .setCubic on => .setCubic on
+  | .setTimestampOffer on => .setTimestampOffer on
+  | .setEcnOffer on => .setEcnOffer on
+  | .setAckDelay ms => .setAckDelay ms
   | .setR2 r2 => .setR2 r2
   | .setUserTimeout ms => .setUserTimeout ms
   | .setKeepAlive on ms => .setKeepAlive on ms
   | .setReports on => .setReports on
   | .setDiffserv v => .setDiffserv v
   | .setTtl v => .setTtl v
+  | .setChallengeLimit n => .setChallengeLimit n
+  | .setChallengeInterval ms => .setChallengeInterval ms
 
 /-- Every application call (accepted or refused, including `RECEIVE`) emits
 exactly one `UserAsk` on `above`; a `RECEIVE`'s returned octets go up via
@@ -253,18 +270,159 @@ def startPrefix (a : Agreed) (l : List (Ev Message)) : List (Ev Message) :=
 
 /-- Whether a `UserCall` is one of the per-connection settings that persist on a
 listener's name across passive `SYN-RECEIVED -> LISTEN` (`listen_again`). -/
-def isListenerSetting : UserCall → Bool
-  | .setNagle _ | .setR2 _ | .setUserTimeout _ | .setKeepAlive _ _
-  | .setReports _ | .setDiffserv _ | .setTtl _ | .setCubic _ => true
+abbrev isListenerSetting : UserCall → Bool := UserCall.isSetting
+
+def Ev.setting : Ev Message → Bool
+  | .entry e => e.setting
   | _ => false
 
-/-- The carried prefix for a passive return to LISTEN: `startPrefix a l` plus
-any per-connection setting calls made after it on the listener's name. -/
+/-- Accepted setting calls carried from an earlier incarnation. -/
+def settingsCarried (l : List (Ev Message)) : List (Ev Message) :=
+  l.filter Ev.setting
+
+theorem settingsCarried_proj (l : List (Ev Message)) :
+    proj (entries (settingsCarried l)) = [] := by
+  induction l with
+  | nil => rfl
+  | cons e es ih =>
+    by_cases hkeep : e.setting = true
+    · have hcar : settingsCarried (e :: es) = [e] ++ settingsCarried es :=
+        List.filter_cons_of_pos hkeep
+      have hquiet : proj (entries [e]) = [] := by
+        cases e with
+        | entry en =>
+          cases en with
+          | user t c => cases c <;> first | rfl | cases hkeep
+          | _ => first | rfl | cases hkeep
+        | _ => rfl
+      rw [hcar, HostCalls.Uniq.entries_append, HostCalls.Uniq.proj_append, hquiet, ih]
+      rfl
+    · have hcar : settingsCarried (e :: es) = settingsCarried es :=
+        List.filter_cons_of_neg hkeep
+      rw [hcar, ih]
+
+theorem settingsCarried_lastCall {α : Type} (l : List (Ev Message)) (f : UserCall → Option α)
+    (hf : ∀ c, c.isSetting = false → f c = none) :
+    lastCall (entries (settingsCarried l)) f = lastCall (entries l) f := by
+  induction l with
+  | nil => rfl
+  | cons e es ih =>
+    have hcons (xs : List (Ev Message)) : entries (e :: xs) = entries [e] ++ entries xs := by
+      exact HostCalls.Uniq.entries_append [e] xs
+    by_cases hkeep : e.setting = true
+    · have hcar : settingsCarried (e :: es) = e :: settingsCarried es :=
+        List.filter_cons_of_pos hkeep
+      rw [hcar, hcons (settingsCarried es), hcons es, lastCall_append, lastCall_append, ih]
+    · have hcar : settingsCarried (e :: es) = settingsCarried es :=
+        List.filter_cons_of_neg hkeep
+      rw [hcar, hcons es, lastCall_append, ← ih]
+      have hnone : lastCall (entries [e]) f = none := by
+        cases e with
+        | entry en =>
+          cases en with
+          | user t c =>
+            have hc : c.isSetting = false := Bool.eq_false_iff.mpr hkeep
+            simp [entries, lastCall, hf c hc]
+          | _ => rfl
+        | _ => rfl
+      rw [hnone]
+      simp
+
+/-- Dropping protocol events keeps every setting, including explicit disables. -/
+theorem settingsCarried_read (defaults : Settings) (l : List (Ev Message)) :
+    Settings.read defaults (entries (settingsCarried l)) = Settings.read defaults (entries l) := by
+  simp only [Settings.read, Settings.mk.injEq]
+  repeat' apply And.intro
+  all_goals
+    congr 1
+    exact settingsCarried_lastCall l _ (by
+      intro c h
+      cases c <;> simp_all [UserCall.isSetting])
+
+/-- The carried prefix for a passive return to LISTEN. -/
 def listenCarried (a : Agreed) (l : List (Ev Message)) : List (Ev Message) :=
   let pre := startPrefix a l
   pre ++ (l.drop pre.length).filter fun
     | .entry (.user _ c) => isListenerSetting c
     | _ => false
+
+theorem listenCarried_read (defaults : Settings) (a : Agreed) (l : List (Ev Message)) :
+    Settings.read defaults (entries (listenCarried a l)) = Settings.read defaults (entries l) := by
+  let pre := startPrefix a l
+  have hp : pre <+: l := by
+    unfold pre startPrefix
+    exact List.take_prefix _ _
+  have hsplit := List.take_append_drop pre.length l
+  rw [← List.prefix_iff_eq_take.mp hp] at hsplit
+  have hfilter : (l.drop pre.length).filter (fun
+      | .entry (.user _ c) => isListenerSetting c
+      | _ => false) = settingsCarried (l.drop pre.length) := by
+    unfold settingsCarried
+    apply List.filter_congr
+    intro e _
+    cases e with
+    | entry en => cases en <;> rfl
+    | _ => rfl
+  unfold listenCarried
+  change Settings.read defaults (entries (pre ++ _)) = _
+  rw [hfilter, HostCalls.Uniq.entries_append, Settings.read_append, settingsCarried_read,
+    ← Settings.read_append, ← HostCalls.Uniq.entries_append, hsplit]
+
+/-- A fresh incarnation starts from the incoming SYN and keeps the settings
+requested on the connection before it. -/
+def reopenCarried (l : List (Ev Message)) (y : Rx) (m : RecvMore) : List (Ev Message) :=
+  settingsCarried l ++ [.entry (.received y m)]
+
+/-- A failed reopen restores the preceding protocol log and keeps the
+settings requested during the tentative handshake. -/
+def resumeCarried (old : List (Ev Message)) (opened : List (Ev Message)) : List (Ev Message) :=
+  old.dropLast ++ settingsCarried opened
+
+@[simp] theorem reopenCarried_getLast (l : List (Ev Message)) (y : Rx) (m : RecvMore) :
+    (reopenCarried l y m).getLast? = some (.entry (.received y m)) := by
+  simp [reopenCarried]
+
+theorem reopenCarried_proj (l : List (Ev Message)) (y : Rx) (m : RecvMore) :
+    proj (entries (reopenCarried l y m)) = [.received y] := by
+  rw [reopenCarried, HostCalls.Uniq.entries_append, HostCalls.Uniq.proj_append,
+    settingsCarried_proj]
+  rfl
+
+theorem resumeCarried_proj (old opened : List (Ev Message)) :
+    proj (entries (resumeCarried old opened)) = proj (entries old.dropLast) := by
+  rw [resumeCarried, HostCalls.Uniq.entries_append, HostCalls.Uniq.proj_append,
+    settingsCarried_proj, List.append_nil]
+
+theorem reopenCarried_read (defaults : Settings) (l : List (Ev Message)) (y : Rx) (m : RecvMore) :
+    Settings.read defaults (entries (reopenCarried l y m)) = Settings.read defaults (entries l) := by
+  rw [reopenCarried, HostCalls.Uniq.entries_append, Settings.read_append, settingsCarried_read]
+  rfl
+
+theorem resumeCarried_read (defaults : Settings) (old opened : List (Ev Message)) :
+    Settings.read defaults (entries (resumeCarried old opened)) =
+      Settings.read (Settings.read defaults (entries old.dropLast)) (entries opened) := by
+  rw [resumeCarried, HostCalls.Uniq.entries_append, Settings.read_append, settingsCarried_read]
+
+/-- On a failed reopen the restored log reads the current settings of the
+tentative incarnation. -/
+theorem resumeCarried_read_latest (defaults : Settings) (old opened : List (Ev Message))
+    (x y : Rx) (mx my : RecvMore)
+    (hlast : old.getLast? = some (.entry (.received x mx))) :
+    Settings.read defaults (entries (resumeCarried old opened)) =
+      Settings.read defaults (entries (reopenCarried old y my ++ opened)) := by
+  have hne : old ≠ [] := by
+    intro he
+    rw [he] at hlast
+    cases hlast
+  obtain ⟨pre, last, hsp⟩ := (List.eq_nil_or_concat old).resolve_left hne
+  rw [List.concat_eq_append] at hsp
+  have hx : old.getLast? = some last := by rw [hsp]; simp
+  rw [hlast] at hx
+  cases hx
+  have hread : Settings.read defaults (entries old.dropLast) = Settings.read defaults (entries old) := by
+    rw [hsp, List.dropLast_concat, HostCalls.Uniq.entries_append, Settings.read_append]
+    rfl
+  rw [resumeCarried_read, hread, HostCalls.Uniq.entries_append, Settings.read_append, reopenCarried_read]
 
 /-- Where the log after `c` starts, read off how `c` ended: its last
 protocol event (carrying `before`'s `isReopened` flag when resuming TIME-WAIT).
@@ -283,6 +441,8 @@ def nextStart (c : Conn Message) (before : Option (Conn Message) := none)
     else .fresh
   | some (.closed _ .toListenTimeout) =>
     if c.start = .reopened then resumedStart else listenTarget
+  | some (.closed _ (.hardIcmp passive)) =>
+    if passive then listenTarget else .fresh
   | _ => .fresh
 
 /-- `d` follows `c` (and `before`, the log before `c`): `c` ended, and `d`
@@ -295,8 +455,8 @@ def Follows (before : Option (Conn Message)) (c d : Conn Message) : Prop :=
   | .fresh => d.carried = []
   | .listen => d.carried = listenCarried c.agreed c.log
   | .reopened => ∃ x y m, c.log.getLast? = some (.entry (.received x m)) ∧
-      d.carried = [.entry (.received y m)]
-  | .resumed r => ∃ b, before = some b ∧ d.carried = b.log.dropLast ∧
+      d.carried = reopenCarried c.log y m
+  | .resumed r => ∃ b, before = some b ∧ d.carried = resumeCarried b.log c.own ∧
       d.agreed = b.agreed ∧ r = b.start.isReopened
 
 /-- Each log after the first follows the one before. -/
@@ -358,7 +518,8 @@ def ValidTraceUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
   ConnectionPortsOk tr ∧ fixedHeaderLen ≤ (cfgOf secret).mmsR ∧ (cfgOf secret).mmsR ≤ maxSegmentLen net ∧
   (∀ cap, (cfgOf secret).maxSndWndCap = some cap →
     (sndState a tr).maxWnd ≤ cap ∧ cap ≤ 65535 * 2 ^ maxShift) ∧
-  fixedHeaderLen ≤ (cfgOf secret).initialPathLimit ∧ (cfgOf secret).initialPathLimit ≤ maxSegmentLen net ∧
+  fixedHeaderLen ≤ ((cfgOf secret).pathVersion net.version).initialPathLimit ∧
+  ((cfgOf secret).pathVersion net.version).initialPathLimit ≤ maxSegmentLen net ∧
   TimesOk tr ∧
   ((txs tr).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
     TsClockOk (cfgOf secret).clock tolPpm (bytesSent tr) mslMs) ∧
@@ -391,15 +552,17 @@ def EndpointTraceUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
   RttClearOk cfg.rto a tr ∧ RetransmitTimingOk cfg.rto a tr ∧ TimeoutResendOk a tr ∧
   RttSamplesOk a tr ∧ RttPerRttOk a tr ∧
   R1Ok cfg a tr ∧ R2Ok cfg a tr ∧ TimeoutCloseOk cfg a tr ∧ KeepAliveOk cfg a tr ∧
-  CongestionRecordsOk net a tr ∧ CaPerRttOk a tr ∧ CwndBoundOk a tr ∧ EceTimerOk cfg.rto a tr ∧
+  CongestionRecordsOk (cfgOf secret) net a tr ∧ CaPerRttOk a tr ∧ CwndBoundOk a tr ∧ EceTimerOk cfg.rto a tr ∧
   EcnResponseOk a tr ∧ CwndReducedOk a tr ∧
-  CloseReportOk tr ∧ UrgentReportOk a tr ∧ SendUrgentOk a tr ∧ WindowUpdateBackedOk a tr ∧
+  CloseReportOk a tr ∧ UrgentReportOk a tr ∧ SendUrgentOk a tr ∧ WindowUpdateBackedOk a tr ∧
   UserCallsStateOk a tr reopened ∧
-  OpenOk net tr ∧ PushOk cfg a tr ∧ IcmpOk cfg a tr ∧
-  IpFieldsOk cfg tr ∧ LossRecoveryOk a tr ∧ LocalAddressOk tr ∧ ReturnRouteFromOptionOk tr ∧
+  OpenOk net tr ∧ PushOk cfg a tr ∧ (IcmpOk cfg a tr ∧ IcmpPathMtuOk (cfgOf secret) a tr) ∧
+  IpFieldsOk cfg tr ∧ LossRecoveryOk a tr cfg.rto ∧ LocalAddressOk tr ∧ ReturnRouteFromOptionOk tr ∧
   SendDataOk a tr ∧ SendAfterCloseOk tr ∧ FinAfterCloseOk a tr ∧ AbortCallOk tr ∧ ReceiveDataOk a tr ∧
   AbortCloseOk net a tr ∧ RefusedOk net a tr reopened ∧ CloseCallOk a tr reopened ∧
-  LossDetectedOk a tr ∧ SynRequiresOpenOk a tr reopened ∧ UserTimeoutOk a tr ∧ ReportSoundOk cfg a tr
+  LossDetectedOk a tr ∧ SynRequiresOpenOk a tr reopened ∧ UserTimeoutOk a tr ∧ ReportSoundOk cfg a tr ∧
+  TimestampOfferOk a tr reopened ∧
+  ChallengeThrottleOk (cfgOf secret) cfg a tr ∧ IsnClockDrivenOk net (cfgOf secret) a tr reopened
 
 /-- Exact bridge lemma: `EndpointTrace` is `EndpointTraceUntimed` together with
 `AckDeadlinesOk` (MUST-40). -/
@@ -434,7 +597,8 @@ def ReopenOkUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
   (((∃ z, opened.getLast? = some (.received z) ∧ z.d.action = .toListen) ∨
     (∃ t, opened.getLast? = some (.closed t .toListenTimeout))) →
     ValidTraceUntimed cfgOf secret net tolPpm aOld (old.dropLast ++ rest) ∧
-    ∀ last, opened.getLast? = some last → ∀ e ∈ rest, last.time ≤ e.time)
+    ∀ last, opened.getLast? = some last → ∀ e ∈ rest, last.time ≤ e.time) ∧
+  ReopenTsForNewOk old aNew
 
 /-- `ReopenOkUntimed` of each reopened log, the log before it, and what the log
 after it adds when it is the TIME-WAIT log resumed. -/
@@ -457,10 +621,10 @@ theorem reopenOk_of_untimed {Secret : Type} {cfgOf : Secret → LocalConfig}
       (∃ t, opened.getLast? = some (.closed t .toListenTimeout))) →
       AckDeadlinesOk aOld (old.dropLast ++ rest)) :
     ReopenOk cfgOf secret net tolPpm aOld old aNew opened rest := by
-  obtain ⟨h1, h2, h3, h4, h5⟩ := hu
+  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hu
   refine ⟨(validTrace_iff_untimed_and_ackDeadlines cfgOf secret net tolPpm aOld old).2 ⟨h1, haOld⟩,
     (validTrace_iff_untimed_and_ackDeadlines cfgOf secret net tolPpm aNew opened).2 ⟨h2, haNew⟩,
-    h3, h4, fun htl => ?_⟩
+    h3, h4, fun htl => ?_, h6⟩
   obtain ⟨h5a, h5b⟩ := h5 htl
   exact ⟨(validTrace_iff_untimed_and_ackDeadlines cfgOf secret net tolPpm aOld
     (old.dropLast ++ rest)).2 ⟨h5a, haRes htl⟩, h5b⟩

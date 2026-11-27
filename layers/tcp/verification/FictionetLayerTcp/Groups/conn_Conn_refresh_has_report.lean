@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_CloseReport
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_IcmpReport_NONE
 public import FictionetLayerTcp.Groups.conn_Report
@@ -39,6 +39,7 @@ def conn.Conn.refresh_has_report
     | conn.CloseReport.None => ok true
     | conn.CloseReport.Normal => ok false
     | conn.CloseReport.Aborted => ok false
+    | conn.CloseReport.Refused => ok false
     | conn.CloseReport.UserTimeout => ok false
     | conn.CloseReport.Closing => ok false
   ok
@@ -74,27 +75,69 @@ def conn.Conn.take_report
   := do
   if self.reports.pending
   then
-    let (cl, b) ←
-      match self.reports.close with
-      | conn.CloseReport.None => ok (conn.CloseReport.None, true)
-      | conn.CloseReport.Normal => ok (conn.CloseReport.Normal, false)
-      | conn.CloseReport.Aborted => ok (conn.CloseReport.Aborted, false)
-      | conn.CloseReport.UserTimeout =>
-        ok (conn.CloseReport.UserTimeout, false)
-      | conn.CloseReport.Closing => ok (conn.CloseReport.Closing, false)
-    if b
+    if self.reports.r1
     then
-      if self.reports.urgent
+      let (cl, b) ←
+        match self.reports.close with
+        | conn.CloseReport.None => ok (conn.CloseReport.None, false)
+        | conn.CloseReport.Normal => ok (conn.CloseReport.Normal, false)
+        | conn.CloseReport.Aborted => ok (conn.CloseReport.Aborted, true)
+        | conn.CloseReport.Refused => ok (conn.CloseReport.Refused, false)
+        | conn.CloseReport.UserTimeout =>
+          ok (conn.CloseReport.UserTimeout, false)
+        | conn.CloseReport.Closing => ok (conn.CloseReport.Closing, false)
+      if b
       then
-        let self1 ←
-          conn.Conn.refresh_has_report coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            { self with reports := { self.reports with urgent := false } }
-        ok (some (conn.Report.Urgent self.reports.urgent_remaining), self1)
+        ok (some conn.Report.ExcessiveRetransmission,
+          { self with reports := { self.reports with r1 := false } })
       else
-        if self.reports.icmp.active
+        let b1 ←
+          match cl with
+          | conn.CloseReport.None => ok true
+          | conn.CloseReport.Normal => ok false
+          | conn.CloseReport.Aborted => ok false
+          | conn.CloseReport.Refused => ok false
+          | conn.CloseReport.UserTimeout => ok false
+          | conn.CloseReport.Closing => ok false
+        if b1
         then
+          if self.reports.urgent
+          then
+            let self1 ←
+              conn.Conn.refresh_has_report coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst
+                { self with reports := { self.reports with urgent := false } }
+            ok (some (conn.Report.Urgent self.reports.urgent_remaining), self1)
+          else
+            if self.reports.icmp.active
+            then
+              let self1 ←
+                conn.Conn.refresh_has_report coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst
+                  {
+                    self
+                      with
+                      reports :=
+                        { self.reports with icmp := conn.IcmpReport.NONE }
+                  }
+              ok (some (conn.Report.Icmp self.reports.icmp.ipv6
+                self.reports.icmp.kind self.reports.icmp.code), self1)
+            else
+              if self.reports.r1
+              then
+                let self1 ←
+                  conn.Conn.refresh_has_report coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst
+                    { self with reports := { self.reports with r1 := false } }
+                ok (some conn.Report.ExcessiveRetransmission, self1)
+              else
+                ok (none,
+                  { self with reports := { self.reports with pending := false }
+                  })
+        else
           let self1 ←
             conn.Conn.refresh_has_report coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -102,39 +145,84 @@ def conn.Conn.take_report
               {
                 self
                   with
-                  reports := { self.reports with icmp := conn.IcmpReport.NONE }
+                  reports :=
+                    { self.reports with close := conn.CloseReport.None }
               }
-          ok (some (conn.Report.Icmp self.reports.icmp.ipv6
-            self.reports.icmp.kind self.reports.icmp.code), self1)
+          match cl with
+          | conn.CloseReport.None => ok (none, self1)
+          | conn.CloseReport.Normal =>
+            ok (some conn.Report.ClosedNormally, self1)
+          | conn.CloseReport.Aborted => ok (some conn.Report.Aborted, self1)
+          | conn.CloseReport.Refused => ok (some conn.Report.Refused, self1)
+          | conn.CloseReport.UserTimeout =>
+            ok (some conn.Report.UserTimeout, self1)
+          | conn.CloseReport.Closing => ok (some conn.Report.Closing, self1)
+    else
+      let (cl, b) ←
+        match self.reports.close with
+        | conn.CloseReport.None => ok (conn.CloseReport.None, true)
+        | conn.CloseReport.Normal => ok (conn.CloseReport.Normal, false)
+        | conn.CloseReport.Aborted => ok (conn.CloseReport.Aborted, false)
+        | conn.CloseReport.Refused => ok (conn.CloseReport.Refused, false)
+        | conn.CloseReport.UserTimeout =>
+          ok (conn.CloseReport.UserTimeout, false)
+        | conn.CloseReport.Closing => ok (conn.CloseReport.Closing, false)
+      if b
+      then
+        if self.reports.urgent
+        then
+          let self1 ←
+            conn.Conn.refresh_has_report coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
+              { self with reports := { self.reports with urgent := false } }
+          ok (some (conn.Report.Urgent self.reports.urgent_remaining), self1)
         else
-          if self.reports.r1
+          if self.reports.icmp.active
           then
             let self1 ←
               conn.Conn.refresh_has_report coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                 coreconvertAsMutESliceRunInst
-                { self with reports := { self.reports with r1 := false } }
-            ok (some conn.Report.ExcessiveRetransmission, self1)
+                {
+                  self
+                    with
+                    reports :=
+                      { self.reports with icmp := conn.IcmpReport.NONE }
+                }
+            ok (some (conn.Report.Icmp self.reports.icmp.ipv6
+              self.reports.icmp.kind self.reports.icmp.code), self1)
           else
-            ok (none,
-              { self with reports := { self.reports with pending := false } })
-    else
-      let self1 ←
-        conn.Conn.refresh_has_report coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst
-          {
-            self
-              with
-              reports := { self.reports with close := conn.CloseReport.None }
-          }
-      match cl with
-      | conn.CloseReport.None => ok (none, self1)
-      | conn.CloseReport.Normal => ok (some conn.Report.ClosedNormally, self1)
-      | conn.CloseReport.Aborted => ok (some conn.Report.Aborted, self1)
-      | conn.CloseReport.UserTimeout =>
-        ok (some conn.Report.UserTimeout, self1)
-      | conn.CloseReport.Closing => ok (some conn.Report.Closing, self1)
+            if self.reports.r1
+            then
+              let self1 ←
+                conn.Conn.refresh_has_report coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst
+                  { self with reports := { self.reports with r1 := false } }
+              ok (some conn.Report.ExcessiveRetransmission, self1)
+            else
+              ok (none,
+                { self with reports := { self.reports with pending := false } })
+      else
+        let self1 ←
+          conn.Conn.refresh_has_report coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            {
+              self
+                with
+                reports := { self.reports with close := conn.CloseReport.None }
+            }
+        match cl with
+        | conn.CloseReport.None => ok (none, self1)
+        | conn.CloseReport.Normal =>
+          ok (some conn.Report.ClosedNormally, self1)
+        | conn.CloseReport.Aborted => ok (some conn.Report.Aborted, self1)
+        | conn.CloseReport.Refused => ok (some conn.Report.Refused, self1)
+        | conn.CloseReport.UserTimeout =>
+          ok (some conn.Report.UserTimeout, self1)
+        | conn.CloseReport.Closing => ok (some conn.Report.Closing, self1)
   else ok (none, self)
 
 end fictionet_layer_tcp

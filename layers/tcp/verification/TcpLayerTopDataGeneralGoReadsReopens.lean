@@ -86,10 +86,10 @@ theorem incReopens_extendOwn_live {Secret : Type} {cfgOf : Secret → LocalConfi
           · rw [hst] at h1; cases h1
           · rw [hst] at h2; cases h2
         have hro := hre_x.1 hst net hnet
-        obtain ⟨hva, hvc, ⟨x, y, tail, hx, hact, hopen, hyt, hyb, hya⟩, hisn, hret⟩ := hro
+        obtain ⟨hva, hvc, ⟨x, y, tail, hx, hact, hopen, hyt, hyb, hya⟩, hisn, hret, hTie⟩ := hro
         have hvc' : ValidTraceUntimed cfgOf secret net tolPpm c.agreed (extendOwn c evs).proto :=
           hvalid' net (by rw [hpair_eq]; exact hnet)
-        refine ⟨hva, hvc', ?_, ?_, ?_⟩
+        refine ⟨hva, hvc', ?_, ?_, ?_, hTie⟩
         · rw [hproto, hopen]
           exact ⟨x, y, tail ++ proj (entries evs), hx, hact, rfl, hyt, hyb, hya⟩
         · intro iss hiss'
@@ -152,12 +152,12 @@ theorem incReopens_extendOwn_live {Secret : Type} {cfgOf : Secret → LocalConfi
                       a.proto.dropLast ++ proj (entries (extendOwn c evs).own) := by
                     show proj (entries (c.carried ++ (c.own ++ evs))) =
                       (proj (entries (a.carried ++ a.own))).dropLast ++ proj (entries (c.own ++ evs))
-                    rw [hc_car, entries_append, Uniq.proj_append,
+                    rw [hc_car, entries_append, Uniq.proj_append, resumeCarried_proj,
                       proj_entries_dropLast_of_received ha_last]
                     rfl
                   rwa [hpeq] at h1
-                obtain ⟨hva, hvb, hopen, hisn, hret⟩ := hro
-                refine ⟨hva, hvb, hopen, hisn, fun hlast => ?_⟩
+                obtain ⟨hva, hvb, hopen, hisn, hret, hTie⟩ := hro
+                refine ⟨hva, hvb, hopen, hisn, fun hlast => ?_, hTie⟩
                 refine ⟨by simpa [resumedOwn, extendOwn, hcs, Start.isResumed] using hvalid_c', ?_⟩
                 intro last hgl ev hev
                 have hst' : (extendOwn c evs).toConn.start = .resumed r := hcs

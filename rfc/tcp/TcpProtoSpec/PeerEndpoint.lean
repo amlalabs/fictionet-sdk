@@ -104,7 +104,7 @@ theorem peerWit_times : EntryTimesOk peerWit := by
   rw [peerWit_length] at this
   peer_at i hx <;> peer_at j hy <;> (try subst hx) <;> (try subst hy) <;> first | omega | decide +kernel
 
-theorem peerWit_closeReport : CloseReportOk peerWit := by
+theorem peerWit_closeReport : CloseReportOk peerAgreed peerWit := by
   intro i hi
   rw [peerWit_length] at hi
   constructor
@@ -217,9 +217,9 @@ theorem peerWit_keepAlive : KeepAliveOk ecfg peerAgreed peerWit := by
   unfold KeepAliveOk
   peer_rule
 
-theorem peerWit_congestion : CongestionRecordsOk peerNet peerAgreed peerWit := by
+theorem peerWit_congestion : CongestionRecordsOk (peerCfgOf 0) peerNet peerAgreed peerWit := by
   unfold CongestionRecordsOk CongestionStepOk
-  refine ⟨?_, fun i t h => by peer_at i h, ?_⟩
+  refine ⟨?_, fun i t h => by peer_at i h, ?_, fun i t n h => by peer_at i h⟩
   · peer_rule
   · intro i x m h _ hrec
     peer_at i h
@@ -329,10 +329,7 @@ theorem peerWit_lossRecovery : LossRecoveryOk peerAgreed peerWit := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i t y h
     peer_at i h
-  · intro i j s n x m e hij hs hx _ he
-    peer_at i hs
-    all_goals obtain ⟨rfl, rfl⟩ := hs
-    all_goals exact absurd he (ne_some_of_isNone (by decide +kernel) e)
+  · unfold RecoveryRoundOk; decide +kernel
   · intro i x m h hr
     peer_at i h
     all_goals obtain ⟨rfl, rfl⟩ := h
@@ -409,6 +406,36 @@ theorem peerWit_reportSound : ReportSoundOk ecfg peerAgreed peerWit := by
   obtain ⟨rfl, rfl⟩ := h
   exact ⟨18, 52, .finished, by decide +kernel, rfl, Or.inl rfl⟩
 
+/-- The passive side offers no Timestamps (it made no call to), and its
+<SYN,ACK> carries none. -/
+theorem peerWit_timestampOffer : TimestampOfferOk peerAgreed peerWit false := by
+  refine ⟨fun j x m h hsa _ s hs => ?_, fun i x m h _ => ?_⟩
+  swap
+  · peer_at i h
+    all_goals obtain ⟨rfl, rfl⟩ := h
+    all_goals decide +kernel
+  peer_at j h
+  all_goals obtain ⟨rfl, rfl⟩ := h
+  all_goals first
+    | exact absurd hsa (by decide +kernel)
+    | (have hall : (peerInitialSyn (proj (peerWit.take 2))).all (fun s => s.tsValues.isEmpty) = true := by
+         decide +kernel
+       rw [hs] at hall
+       simp only [Option.all_some] at hall
+       rw [hall]
+       decide +kernel)
+
+theorem peerWit_challengeThrottle : ChallengeThrottleOk (peerCfgOf 0) ecfg peerAgreed peerWit := by
+  intro i x m h
+  peer_at i h <;> (obtain ⟨rfl, rfl⟩ := h
+                   exact ⟨fun hh => absurd hh (by decide), fun hth => absurd hth (by decide)⟩)
+
+/-- MUST-8: the SYN,ACK's ISS is the clock plus F() (`IsnFormulaOk`). -/
+theorem peerWit_isnClockDriven : IsnClockDrivenOk peerNet (peerCfgOf 0) peerAgreed peerWit false := by
+  intro _
+  unfold IsnFormulaOk
+  peer_rule
+
 /-! ## The passive side meets every MUST rule, and is finished -/
 
 /-- **Satisfiable, passive side.** The passive side's endpoint log meets
@@ -420,11 +447,13 @@ theorem peerWit_valid :
    peerWit_r2, peerWit_timeoutClose, peerWit_keepAlive, peerWit_congestion, peerWit_caPerRtt,
    peerWit_cwndBound, peerWit_eceTimer, peerWit_ecnResponse, peerWit_cwndReduced,
    peerWit_closeReport, peerWit_urgentReport, peerWit_sendUrgent, peerWit_windowUpdateBacked,
-   peerWit_userCallsState, peerWit_open, peerWit_push, peerWit_icmp, peerWit_ipFields,
+   peerWit_userCallsState, peerWit_open, peerWit_push, ⟨peerWit_icmp, fun i _ _ h => by peer_at i h⟩, peerWit_ipFields,
    peerWit_lossRecovery, peerWit_localAddress, peerWit_returnRoute, peerWit_sendData,
    peerWit_sendAfterClose, peerWit_finAfterClose, peerWit_abortCall, peerWit_receiveData,
    peerWit_abortClose, peerWit_refused, peerWit_closeCall,
-   peerWit_lossDetected, peerWit_synRequiresOpen, peerWit_userTimeout, peerWit_reportSound⟩
+   peerWit_lossDetected, peerWit_synRequiresOpen, peerWit_userTimeout, peerWit_reportSound,
+   peerWit_timestampOffer,
+   peerWit_challengeThrottle, peerWit_isnClockDriven⟩
 
 theorem peerWit_noPending : NoPendingEndpointObligations ecfg peerAgreed peerWit := by
   refine ⟨?_, ?_, ?_, fun i t e h => by peer_at i h, ?_, fun i t h => by peer_at i h,
@@ -449,7 +478,7 @@ theorem peerWit_noPending : NoPendingEndpointObligations ecfg peerAgreed peerWit
     peer_at i h
     all_goals obtain ⟨rfl, rfl⟩ := h
     all_goals exact absurd hrep (by decide +kernel)
-  · intro i j s n x m hij hs hx _ _ _
+  · intro i j s n x m hij hs hx _ _ _ _
     peer_at i hs <;> peer_at j hx
     all_goals obtain ⟨rfl, rfl⟩ := hs
     all_goals obtain ⟨rfl, rfl⟩ := hx

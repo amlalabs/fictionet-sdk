@@ -125,7 +125,7 @@ def resetFor (o : Segment) : Segment :=
 transport message of 20 octets, no IP options, nothing urgent, nothing held. -/
 def resetTx (net : Network) (o : Segment) (t : Nat) : Tx :=
   { t := t, bytes := encode net (resetFor o), seg := sent net (resetFor o), ect := false,
-    loc := { rcvWnd := 0, mmsS := 20, ipOptionSize := 0, sndUp := none, held := fun _ => false } }
+    loc := { rcvWnd := 0, ipOptionSize := 0, sndUp := none, held := fun _ => false } }
 
 theorem resetTx_length (net : Network) (o : Segment) (t : Nat) : (resetTx net o t).bytes.length = 20 := by
   simp [resetTx, encode, resetFor, optionAreaOf, optionBytes]
@@ -199,7 +199,7 @@ theorem pathLimit_ge (cfg : LocalConfig) (p : List Event) (h0 : fixedHeaderLen �
 
 theorem pathLimit_valid {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {net : Network} {tolPpm : Nat} {a : Agreed} {tr : List Event}
-    (hv : ValidTrace cfgOf secret net tolPpm a tr) : fixedHeaderLen ≤ pathLimit (cfgOf secret) tr := by
+    (hv : ValidTrace cfgOf secret net tolPpm a tr) : fixedHeaderLen ≤ pathLimit ((cfgOf secret).pathVersion net.version) tr := by
   apply pathLimit_ge _ _ hv.2.2.2.2.1
   intro e he t n hn
   obtain ⟨q, hq⟩ := withPrefixAux_mem [] tr e he
@@ -354,7 +354,7 @@ theorem reset_sendRules (cfg : LocalConfig) (a : Agreed) (p : List Event) (net :
   rw [hown]
   simp only [ReplyOk]
   have hloc : (resetTx net o t).loc =
-      { rcvWnd := 0, mmsS := 20, ipOptionSize := 0, sndUp := none, held := fun _ => false } := rfl
+      { rcvWnd := 0, ipOptionSize := 0, sndUp := none, held := fun _ => false } := rfl
   have hect : (resetTx net o t).ect = false := rfl
   simp [hf, hopt, hdata, hwin, hloc, hect, Segment.mssValues, Segment.wsValues, Segment.tsValues,
     Segment.sackValues, Segment.hasSackPermitted, Segment.isSynAck, Segment.isEcnSetupSynAck,
@@ -369,19 +369,18 @@ theorem reset_sendOk {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : 
   have hlen := resetTx_length net o (lastTime tr)
   have hpl := pathLimit_valid hv
   have hmax : 20 ≤ maxSegmentLen net := by cases net <;> simp [maxSegmentLen]
-  refine ⟨resetTx_encodes net o _, reset_sendRules _ a tr net o _ hown, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨resetTx_encodes net o _, reset_sendRules _ a tr net o _ hown, ?_, ?_, ?_, ?_⟩
   · intro _ _
     refine ⟨rfl, ?_⟩
-    show 20 ≤ pathLimit (cfgOf secret) tr ∧ (resetTx net o (lastTime tr)).bytes.length + 0 ≤ _
+    show (resetTx net o (lastTime tr)).bytes.length + 0 ≤ pathLimit ((cfgOf secret).pathVersion net.version) tr
     rw [hlen]
-    exact ⟨hpl, hpl⟩
+    exact hpl
   · show (resetTx net o (lastTime tr)).bytes.length + 0 ≤ _
     rw [hlen]
     exact hmax
-  · show (resetTx net o (lastTime tr)).bytes.length + 0 ≤ 20
+  · show (resetTx net o (lastTime tr)).bytes.length + 0 ≤ pathLimit ((cfgOf secret).pathVersion net.version) tr
     rw [hlen]
-  · exact Nat.le_refl _
-  · exact hmax
+    exact hpl
   · unfold SegmentSizeOk
     rw [(resetTx_seg net o _).2.2.1]
     exact Nat.zero_le _

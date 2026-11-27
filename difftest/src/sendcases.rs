@@ -46,6 +46,11 @@ pub struct Open {
     pub ts: bool,
     /// The receive window it offers, in octets.
     pub window: u32,
+    /// What of the handshake is lost.
+    pub lost: Handshake,
+    /// ECN (RFC 3168 section 6.1.1): the harness agrees when the stack's
+    /// SYN asks (ECE and CWR set), and Linux is asked to ask.
+    pub ecn: bool,
 }
 
 const OPEN: Open = Open {
@@ -54,7 +59,42 @@ const OPEN: Open = Open {
     sack: false,
     ts: false,
     window: 65535,
+    lost: Handshake::Whole,
+    ecn: false,
 };
+
+/// What of the handshake the link loses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Handshake {
+    /// Nothing.
+    Whole,
+    /// The stack's first SYN: the harness answers only its second.
+    Syn,
+    /// The harness's first SYN,ACK, lost on the way.
+    SynAck,
+}
+
+/// The harness's ECN state (RFC 3168 section 6.1).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Ecn {
+    /// Agreed in the handshake.
+    pub agreed: bool,
+    /// The harness's ACKs carry ECN-Echo now.
+    pub echo: bool,
+    /// Some ACK the harness sent carried ECN-Echo.
+    pub echoed: bool,
+}
+
+/// When [`bulk`]'s ACKs carry ECN-Echo (with ECN agreed).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Echo {
+    /// Never.
+    Never,
+    /// From each segment lost by `lose` on, every ACK until the stack's
+    /// CWR arrives (RFC 3168 section 6.1.3), as from a receiver whose path
+    /// marks congestion as it drops.
+    FromLoss,
+}
 
 /// What the stack under test's application sends.
 #[derive(Debug, Clone, Copy)]
@@ -510,6 +550,11 @@ pub struct Remote<'w> {
     backlog: Vec<Tcp>,
     /// The state of the harness's own random draws (random losses).
     rng: u64,
+    /// ECN, as the harness keeps it.
+    pub ecn: Ecn,
+    /// What the case could not exercise on this stack (a note, not a
+    /// failure).
+    pub notes: Vec<(&'static str, String)>,
 }
 
 const fn seq_lt(a: u32, b: u32) -> bool {
@@ -580,6 +625,14 @@ impl Remote<'_> {
         self.w.send(frame);
     }
 
+    /// Sends a segment from the harness marked Congestion Experienced in
+    /// its IP header (RFC 3168 section 5), as a router would mark it.
+    pub fn segment_ce(&mut self, flags: u8, seq: u32, ack: u32, window: u32, payload: usize) {
+        let mut frame = self.frame(flags, seq, ack, window, payload);
+        wire::mark_ce(&mut frame);
+        self.w.send(frame);
+    }
+
     /// A segment from the harness that the link loses.
     pub fn segment_lost(&mut self, flags: u8, seq: u32, ack: u32, window: u32, payload: usize) {
         let frame = self.frame(flags, seq, ack, window, payload);
@@ -591,6 +644,11 @@ impl Remote<'_> {
             self.blocks()
         } else {
             Vec::new()
+        };
+        let flags = if self.ecn.agreed && self.ecn.echo && flags & flag::ACK != 0 {
+            flags | flag::ECE
+        } else {
+            flags
         };
         let segment = Segment {
             sport: self.ours,
@@ -605,6 +663,7 @@ impl Remote<'_> {
         };
         if flags & flag::ACK != 0 {
             self.acks.push((self.w.now(), ack, window));
+            self.ecn.echoed |= flags & flag::ECE != 0;
         }
         wire::build_tcp4((SUBJECT_MAC, GUEST_MAC), HARNESS_IP, GUEST_V4, &segment)
     }
@@ -633,6 +692,11 @@ impl Remote<'_> {
 
     /// Takes a segment's text into the stream.
     pub fn take(&mut self, t: &Tcp) {
+        // RFC 3168 section 6.1.3: the receiver sets ECN-Echo "until it
+        // receives a CWR packet (a packet with the CWR flag set)".
+        if t.has(flag::CWR) && !t.has(flag::SYN) {
+            self.ecn.echo = false;
+        }
         let start = self.off(t.seq);
         let end = start + t.payload.len() as u64;
         if !t.payload.is_empty() {
@@ -730,29 +794,65 @@ impl Remote<'_> {
         self.snd_nxt = seq.wrapping_add(1);
     }
 
-    /// Waits for the SYN, answers it with what the case offers, and takes
-    /// the handshake's ACK.
-    ///
-    /// # Errors
-    ///
-    /// No SYN within 3 s.
-    pub fn accept(&mut self) -> Result<(), String> {
-        let mut syn = None;
+    /// Waits for a SYN from the stack, 3 s at most.
+    fn next_syn(&mut self) -> Result<Tcp, String> {
         for _ in 0..300 {
             if let Some(t) = self
                 .wait_raw(10_000)
                 .into_iter()
                 .find(|t| t.has(flag::SYN) && !t.has(flag::ACK))
             {
-                syn = Some(t);
-                break;
+                return Ok(t);
             }
         }
-        let syn = syn.ok_or("no SYN from the stack in 3 s")?;
+        Err("no SYN from the stack in 3 s".into())
+    }
+
+    /// Waits for the SYN, answers it with what the case offers, and takes
+    /// the handshake's ACK. With `lost` the first SYN gets no answer, or
+    /// the first SYN,ACK is lost on the way: the stack sends its SYN again
+    /// either way.
+    ///
+    /// # Errors
+    ///
+    /// No SYN within 3 s.
+    pub fn accept(&mut self) -> Result<(), String> {
+        if self.open.lost == Handshake::Syn {
+            self.next_syn()?;
+        }
+        let mut syn = self.next_syn()?;
+        if self.open.lost == Handshake::SynAck {
+            let frame = self.syn_ack(&syn);
+            self.w.lose(frame);
+            syn = self.next_syn()?;
+        }
+        let frame = self.syn_ack(&syn);
+        self.w.send(frame);
+        self.snd_nxt = OUR_ISN.wrapping_add(1);
+        let scaling = self.open.wscale.is_some() && syn.options.wscale.is_some();
+        if scaling {
+            self.our_shift = self.open.wscale;
+        }
+        Ok(())
+    }
+
+    /// The SYN,ACK for `syn`, with what the case offers; learns what the
+    /// SYN agreed.
+    fn syn_ack(&mut self, syn: &Tcp) -> Vec<u8> {
         self.their_isn = syn.seq;
         self.theirs = syn.sport;
         self.ts_on = self.open.ts && syn.options.timestamps.is_some();
         self.sack_on = self.open.sack && syn.options.sack_permitted;
+        // RFC 3168 section 6.1.1: an ECN-setup SYN has ECE and CWR set;
+        // the ECN-setup SYN-ACK has ECE set and CWR clear.
+        let asked = syn.has(flag::ECE) && syn.has(flag::CWR);
+        self.ecn.agreed = self.open.ecn && asked;
+        if self.open.ecn && !asked {
+            let note = "the stack's SYN did not ask for ECN (RFC 3168 6.1.1: ECE and CWR set), so the case's ECN requirement was not exercised".to_string();
+            if !self.notes.iter().any(|(_, n)| *n == note) {
+                self.notes.push(("not-exercised", note));
+            }
+        }
         let scaling = self.open.wscale.is_some() && syn.options.wscale.is_some();
         let mut o = Vec::new();
         if let Some(mss) = self.open.mss {
@@ -772,29 +872,20 @@ impl Remote<'_> {
             o.extend_from_slice(&val.to_be_bytes());
             o.extend_from_slice(&syn.options.timestamps.map_or(0, |t| t.0).to_be_bytes());
         }
+        let ecn = if self.ecn.agreed { flag::ECE } else { 0 };
         let segment = Segment {
             sport: self.ours,
             dport: self.theirs,
             seq: OUR_ISN,
             ack: syn.seq.wrapping_add(1),
-            flags: flag::SYN | flag::ACK,
+            flags: flag::SYN | flag::ACK | ecn,
             // A SYN's window is never scaled (RFC 7323 section 2.2).
             window: self.open.window.min(65535) as u16,
             options: o,
             payload: Vec::new(),
             bad_checksum: false,
         };
-        self.w.send(wire::build_tcp4(
-            (SUBJECT_MAC, GUEST_MAC),
-            HARNESS_IP,
-            GUEST_V4,
-            &segment,
-        ));
-        self.snd_nxt = OUR_ISN.wrapping_add(1);
-        if scaling {
-            self.our_shift = self.open.wscale;
-        }
-        Ok(())
+        wire::build_tcp4((SUBJECT_MAC, GUEST_MAC), HARNESS_IP, GUEST_V4, &segment)
     }
 
     /// Whether the application ended, and how.
@@ -852,6 +943,8 @@ pub struct Policy {
     /// first 700 octets are taken, as a receiver trims what it has no
     /// room for (0: never).
     pub trim_every: u32,
+    /// When its ACKs carry ECN-Echo.
+    pub echo: Echo,
 }
 
 /// The default receiver: a 64 KiB window, nothing lost, an ACK a segment.
@@ -868,6 +961,7 @@ pub const RECEIVE: Policy = Policy {
     loss_ppm: 0,
     ack_loss_ppm: 0,
     trim_every: 0,
+    echo: Echo::Never,
 };
 
 /// An ACK [`bulk`] owes.
@@ -960,6 +1054,7 @@ pub fn bulk(r: &mut Remote<'_>, policy: &Policy, limit_ms: i64) -> Result<(), St
             if first {
                 index += 1;
                 if policy.lose.contains(&index) {
+                    r.ecn.echo |= policy.echo == Echo::FromLoss;
                     continue;
                 }
             }
@@ -1585,9 +1680,155 @@ fn dupack_storm(r: &mut Remote<'_>) -> Result<(), String> {
 /// with partial ACKs, with no retransmission timeout. RFC 6582 3.2 step
 /// 5: on a partial ACK, "Retransmit the first unacknowledged segment".
 /// The harness answers at once, so a repair that waits for the timer
-/// shows as a pause of 200 ms or more.
+/// shows as a pause of 200 ms or more. New data must stay within the cwnd
+/// of RFC 6582 3.2 ([`newreno_window`]).
 fn newreno_partial(r: &mut Remote<'_>) -> Result<(), String> {
-    repaired_without_timer(r, &[10, 13, 16])
+    newreno_holes(
+        r,
+        &Policy {
+            lose: &[10, 13, 16],
+            ..RECEIVE
+        },
+    )
+}
+
+/// Receives by `policy` (segments of one window lost, no SACK); fails on
+/// a repair that waits for the timer ([`no_timer_pause`]) and on new data
+/// past the `NewReno` cwnd ([`newreno_window`]), and gives both.
+fn newreno_holes(r: &mut Remote<'_>, policy: &Policy) -> Result<(), String> {
+    let pause = bulk(r, policy, 30_000).and_then(|()| no_timer_pause_to_recover(r));
+    if policy.echo == Echo::FromLoss && r.ecn.agreed && !r.ecn.echoed {
+        return Err("no ACK carried ECN-Echo: the case did not run as meant".into());
+    }
+    let errors: Vec<String> = [pause, newreno_window(r)]
+        .into_iter()
+        .filter_map(Result::err)
+        .collect();
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("; "))
+    }
+}
+
+/// As [`newreno_partial`], with ECN agreed and every ACK from each loss on
+/// carrying ECN-Echo until the stack's CWR arrives (RFC 3168 section
+/// 6.1.3), so partial ACKs before the CWR carry it too. ECN-Echo
+/// may only make cwnd smaller (RFC 3168 section 6.1.2: "the congestion
+/// window should be halved"; "TCP should not react to congestion
+/// indications more than once every window of data"), so the bound of
+/// RFC 6582 section 3.2 holds as without it: a partial ACK deflates cwnd
+/// whether or not it carries ECN-Echo.
+fn newreno_partial_ece(r: &mut Remote<'_>) -> Result<(), String> {
+    newreno_holes(
+        r,
+        &Policy {
+            lose: &[10, 13, 16],
+            echo: Echo::FromLoss,
+            ..RECEIVE
+        },
+    )
+}
+
+/// RFC 5681 section 3.2 and RFC 6582 section 3.2 replayed from the wire:
+/// the most cwnd may be in each `NewReno` fast recovery, from the ACKs the
+/// harness sent and the data the stack sent; fails at the first segment of
+/// new data that went past SND.UNA + cwnd. On the third duplicate ACK
+/// "ssthresh = max (`FlightSize` / 2, 2*SMSS)" (equation 4) and "cwnd =
+/// ssthresh + 3*SMSS"; "For each additional duplicate ACK received ...
+/// cwnd MUST be incremented by SMSS"; on a partial ACK (RFC 6582 3.2 step
+/// 5): "Deflate cwnd by the amount of new data acknowledged by the
+/// cumulative acknowledgment field. If the partial ACK acknowledges at
+/// least one SMSS of new data, then add back SMSS bytes to the congestion
+/// window. ... Send a new segment if permitted by the new value of cwnd."
+/// A recovery ends at the full ACK ("acknowledges all of the data up to
+/// and including recover"), or at a resend 200 ms or more after the
+/// stack's last segment (its retransmission timer, which sets cwnd by
+/// other rules: the monitor's "loss-window").
+#[allow(
+    clippy::too_many_lines,
+    reason = "one replay: the RFC's steps on each ACK and each segment in turn"
+)]
+fn newreno_window(r: &Remote<'_>) -> Result<(), String> {
+    let smss = r
+        .log
+        .iter()
+        .map(|(_, s)| s.payload.len() as u64)
+        .max()
+        .unwrap_or(0);
+    // In time order; at one moment the stack's segments came before the
+    // harness's ACKs (the harness answers what it has).
+    let mut events: Vec<(i64, u8, Option<&Tcp>, u32)> = r
+        .log
+        .iter()
+        .filter(|(_, t)| !t.payload.is_empty())
+        .map(|(at, t)| (*at, 0, Some(t), 0))
+        .chain(r.acks.iter().map(|(at, ack, _)| (*at, 1, None, *ack)))
+        .collect();
+    events.sort_by_key(|e| (e.0, e.1));
+    let (mut una, mut max_sent, mut dup) = (0u64, 0u64, 0u32);
+    let mut last_sent: Option<i64> = None;
+    // In recovery: cwnd, recover, ssthresh, partial ACKs so far.
+    let mut recovery: Option<(u64, u64, u64, u32)> = None;
+    let mut last_recover: Option<u64> = None;
+    for (at, _, segment, ack) in events {
+        if let Some(t) = segment {
+            let start = r.off(t.seq);
+            let end = start + t.payload.len() as u64;
+            if start < max_sent && last_sent.is_some_and(|l| at - l >= 200_000) {
+                recovery = None;
+            }
+            last_sent = Some(at);
+            if end > max_sent {
+                if let Some((cwnd, _, ssthresh, partials)) = recovery
+                    && end - una > cwnd
+                {
+                    return Err(format!(
+                        "new data {start}..{end} sent in fast recovery with {} octets past SND.UNA {una}: over the cwnd of {cwnd} RFC 6582 3.2 allows (SMSS {smss}, ssthresh {ssthresh}, after {partials} partial ACKs: \"Deflate cwnd by the amount of new data acknowledged ... Send a new segment if permitted by the new value of cwnd\")",
+                        end - una
+                    ));
+                }
+                max_sent = end;
+            }
+            continue;
+        }
+        let a = r.off(ack);
+        if a > max_sent + 1 {
+            continue;
+        }
+        if a == una {
+            if max_sent > una {
+                dup += 1;
+                match &mut recovery {
+                    Some((cwnd, ..)) => *cwnd += smss,
+                    None if dup == 3 && last_recover.is_none_or(|rv| una > rv) => {
+                        let ssthresh = ((max_sent - una) / 2).max(2 * smss);
+                        recovery = Some((ssthresh + 3 * smss, max_sent, ssthresh, 0));
+                    }
+                    None => {}
+                }
+            }
+        } else if a > una {
+            if let Some((cwnd, recover, ssthresh, partials)) = recovery {
+                if a >= recover {
+                    recovery = None;
+                    last_recover = Some(recover);
+                } else {
+                    let acked = a - una;
+                    let back = if acked >= smss { smss } else { 0 };
+                    recovery = Some((
+                        cwnd.saturating_sub(acked) + back,
+                        recover,
+                        ssthresh,
+                        partials + 1,
+                    ));
+                }
+            }
+            una = a;
+            dup = 0;
+        }
+    }
+    Ok(())
 }
 
 /// Four segments of one window lost, with SACK: RFC 6675 section 5
@@ -1612,6 +1853,102 @@ fn repaired_without_timer(r: &mut Remote<'_>, lost: &'static [u32]) -> Result<()
         },
         30_000,
     )?;
+    no_timer_pause(r)
+}
+
+/// Each `NewReno` fast recovery's start, replayed from the wire as
+/// [`newreno_window`] replays it: the moment of the third duplicate ACK
+/// that began it, and its `recover`, the offset of the highest octet sent
+/// by then (RFC 6582 section 3.2, 2: "the value of recover is incremented
+/// to the value of the highest sequence number transmitted by the TCP so
+/// far").
+fn recover_points(r: &Remote<'_>) -> Vec<(i64, u64)> {
+    let mut events: Vec<(i64, u8, Option<&Tcp>, u32)> = r
+        .log
+        .iter()
+        .filter(|(_, t)| !t.payload.is_empty())
+        .map(|(at, t)| (*at, 0, Some(t), 0))
+        .chain(r.acks.iter().map(|(at, ack, _)| (*at, 1, None, *ack)))
+        .collect();
+    events.sort_by_key(|e| (e.0, e.1));
+    let (mut una, mut max_sent, mut dup) = (0u64, 0u64, 0u32);
+    let mut recover: Option<u64> = None;
+    let mut last_recover: Option<u64> = None;
+    let mut points = Vec::new();
+    for (at, _, segment, ack) in events {
+        if let Some(t) = segment {
+            max_sent = max_sent.max(r.off(t.seq) + t.payload.len() as u64);
+            continue;
+        }
+        let a = r.off(ack);
+        if a > max_sent + 1 {
+            continue;
+        }
+        if a == una {
+            if max_sent > una {
+                dup += 1;
+                // RFC 6582 section 3.2, 2: a new recovery only when "the
+                // Cumulative Acknowledgment field covers more than recover".
+                if recover.is_none() && dup == 3 && last_recover.is_none_or(|rv| una > rv + 1) {
+                    recover = Some(max_sent - 1);
+                    points.push((at, max_sent - 1));
+                }
+            }
+        } else if a > una {
+            if let Some(rv) = recover
+                && a > rv
+            {
+                recover = None;
+                last_recover = Some(rv);
+            }
+            una = a;
+            dup = 0;
+        }
+    }
+    points
+}
+
+/// As [`no_timer_pause`], except for a hole above the `recover` of the
+/// fast recovery the pause came in: that segment was first sent after
+/// the third duplicate ACK, so its loss is a new one that `NewReno` leaves
+/// to the retransmission timer: RFC 6582 section 3.2 retransmits on a
+/// partial ACK ("If this ACK does *not* acknowledge all of the data up to
+/// and including recover ... retransmit the first unacknowledged
+/// segment") and exits at a full one ("Exit the fast recovery
+/// procedure"); RFC 6298 (5.4) then retransmits on the timer. A pause
+/// before resending a hole at or below `recover` still fails.
+fn no_timer_pause_to_recover(r: &Remote<'_>) -> Result<(), String> {
+    let points = recover_points(r);
+    let first = r
+        .log
+        .iter()
+        .find(|(_, s)| !s.payload.is_empty())
+        .map_or(0, |x| x.0);
+    let data = data_after(r, first);
+    for pair in data.windows(2) {
+        let at = r.off(pair[1].1.seq);
+        if pair[1].0 - pair[0].0 >= 200_000 && at < r.got {
+            let recover = points
+                .iter()
+                .rev()
+                .find(|(t, _)| *t <= pair[0].0)
+                .map(|(_, rv)| *rv);
+            if recover.is_some_and(|rv| at > rv) {
+                continue;
+            }
+            return Err(format!(
+                "a pause of {} ms before resending {at}, at or below recover {} (the harness answers at once: a retransmission timeout, not loss recovery; RFC 6582 3.2 step 5, RFC 6675 section 5)",
+                (pair[1].0 - pair[0].0) / 1000,
+                recover.map_or_else(|| "(no fast recovery)".to_string(), |rv| rv.to_string()),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Fails on a pause of 200 ms or more before a resend of what the harness
+/// had not yet taken in order.
+fn no_timer_pause(r: &Remote<'_>) -> Result<(), String> {
     let first = r
         .log
         .iter()
@@ -1959,6 +2296,16 @@ fn idle_restart(r: &mut Remote<'_>) -> Result<(), String> {
 /// arrive, each sent before it is resent (the monitor's "seq-skipped"),
 /// and the probe goes at SND.NXT (RFC 9293 3.8.6.1).
 fn rto_then_zero_window(r: &mut Remote<'_>) -> Result<(), String> {
+    rto_then_shut(r)?;
+    r.ack(65535);
+    bulk(r, &RECEIVE, 60_000)
+}
+
+/// The part of [`rto_then_zero_window`] up to the window opening: a flight
+/// lost whole, the timer's resend taken alone with the window shut at its
+/// end, and 5 s of the stack's probes answered with the window still
+/// shut, none of them taken.
+fn rto_then_shut(r: &mut Remote<'_>) -> Result<(), String> {
     // Acknowledge up to 16 KiB with a wide window; what goes after the
     // last ACK is the flight that is lost.
     let start = r.now();
@@ -2012,8 +2359,103 @@ fn rto_then_zero_window(r: &mut Remote<'_>) -> Result<(), String> {
             r.ack(0);
         }
     }
+    Ok(())
+}
+
+/// As [`rto_then_zero_window`], and when the window opens, how soon the
+/// octet at RCV.NXT goes again: the zero-window probes carried it and the
+/// harness never took it, so it is the oldest octet not acknowledged and
+/// lies in the window now offered. A zero-window probe is not a
+/// retransmission by the timer (RFC 9293 3.8.6.1), so a sender that keeps
+/// SND.NXT at the probe's octet sends it at once; one whose probe moved
+/// SND.NXT past it leaves it to the retransmission timer. The RFC allows
+/// both (RFC 9293 3.8.6 asks only that the old unacknowledged data in the
+/// window be retransmitted "normally", SHLD-16), so a wait of 200 ms or
+/// more (the harness answers at once) is the note "probe-octet", not a
+/// failure.
+fn rto_zero_window_reopen(r: &mut Remote<'_>) -> Result<(), String> {
+    rto_then_shut(r)?;
+    let at = r.got;
     r.ack(65535);
-    bulk(r, &RECEIVE, 60_000)
+    let opened = r.now();
+    bulk(r, &RECEIVE, 60_000)?;
+    probe_octet_note(r, at, opened);
+    Ok(())
+}
+
+/// The note "probe-octet" when the octet at `at`, which zero-window probes
+/// carried and the harness never took, went again 200 ms or more after the
+/// window opened at `opened`, or never.
+fn probe_octet_note(r: &mut Remote<'_>, at: u64, opened: i64) {
+    let again = r
+        .log
+        .iter()
+        .find(|(t, s)| {
+            let start = r.off(s.seq);
+            *t >= opened && start <= at && at < start + s.payload.len() as u64
+        })
+        .map(|(t, _)| *t);
+    let detail = match again {
+        Some(t) if t - opened < 200_000 => return,
+        Some(t) => format!(
+            "the octet at {at}, carried by zero-window probes the peer never took, went again {} ms after the window opened: the retransmission timer's, though it lay in the window (RFC 9293 3.8.6.1: a zero-window probe is no timer resend; 3.8.6 SHLD-16: retransmit the old unacknowledged data in the window)",
+            (t - opened) / 1000
+        ),
+        None => format!(
+            "the octet at {at}, carried by zero-window probes the peer never took, never went again after the window opened"
+        ),
+    };
+    r.notes.push(("probe-octet", detail));
+}
+
+/// RFC 9293 3.10.7.4, fifth check: "if the ACK bit is off, drop the
+/// segment and return". With ECN agreed, a data segment without ACK marked
+/// Congestion Experienced is dropped whole: nothing in it is processed, so
+/// it sets no ECN-Echo (RFC 3168 6.1.3 sets ECN-Echo for "a CE data packet"
+/// the receiver takes). The stack's segments after it, until a segment the
+/// stack does take is marked, carry no ECE. Then, as the control, an
+/// acceptable data segment with ACK marked CE must be echoed (RFC 3168
+/// 6.1.3: "the receiver sets the ECN-Echo flag in the TCP header of the
+/// subsequent ACK packet").
+fn ce_without_ack(r: &mut Remote<'_>) -> Result<(), String> {
+    fill_to(r, 8 * 1024, 65535, 3_000);
+    r.ack(65535);
+    let seq = r.snd_nxt;
+    r.segment_ce(flag::PSH, seq, 0, 65535, 10);
+    let dropped = r.now();
+    let start = r.now();
+    while r.highest < 24 * 1024 && r.now() - start < 5_000_000 {
+        let before = r.got;
+        r.wait(STEP_US);
+        if r.got > before {
+            r.ack(65535);
+        }
+    }
+    let marked = r.now();
+    let echoed = r
+        .log
+        .iter()
+        .find(|(t, s)| *t >= dropped && *t < marked && s.has(flag::ECE))
+        .map(|(t, s)| (*t, s.seq));
+    // The control: data the stack takes, marked CE.
+    let ack = r.rcv_nxt();
+    r.segment_ce(flag::ACK | flag::PSH, seq, ack, 65535, 10);
+    r.snd_nxt = seq.wrapping_add(10);
+    bulk(r, &RECEIVE, 30_000)?;
+    if !r.ecn.agreed {
+        return Ok(());
+    }
+    if let Some((t, at)) = echoed {
+        return Err(format!(
+            "ECN-Echo on the segment at {} sent {} ms after a CE-marked data segment without ACK (RFC 9293 3.10.7.4: \"if the ACK bit is off, drop the segment and return\"; RFC 3168 6.1.3 echoes CE on data the receiver takes)",
+            r.off(at),
+            (t - dropped) / 1000
+        ));
+    }
+    if !r.log.iter().any(|(t, s)| *t >= marked && s.has(flag::ECE)) {
+        return Err("no ECN-Echo after an acceptable CE-marked data segment with ACK (RFC 3168 6.1.3: \"the receiver sets the ECN-Echo flag in the TCP header of the subsequent ACK packet\"): the control failed, so the drop above shows nothing".into());
+    }
+    Ok(())
 }
 
 /// A receiver that does many things at random, from the seed: it loses
@@ -2688,6 +3130,108 @@ pub fn all() -> Vec<Case> {
         seeds: true,
         ..case("snd-chaos-wrap", chaos)
     });
+    // RFC 5681 3.1 after a lost SYN or SYN,ACK: one segment until the
+    // first ACK of data (the monitor's "initial-window-syn-lost"), with
+    // full segments and with 10-octet writes, Nagle off.
+    all.push(Case {
+        open: Open {
+            lost: Handshake::Syn,
+            ..OPEN
+        },
+        ..case("snd-syn-lost", plain)
+    });
+    all.push(Case {
+        open: Open {
+            lost: Handshake::SynAck,
+            ..OPEN
+        },
+        ..case("snd-syn-ack-lost", plain)
+    });
+    all.push(Case {
+        open: Open {
+            lost: Handshake::Syn,
+            ..OPEN
+        },
+        send: Send {
+            total: 3000,
+            chunk: 10,
+            every_us: 2000,
+            nagle: false,
+            ..SEND
+        },
+        linux: false,
+        ..case("snd-syn-lost-nagle-off-small-writes", |r| {
+            bulk(
+                r,
+                &Policy {
+                    delay_us: 100_000,
+                    ..RECEIVE
+                },
+                30_000,
+            )
+        })
+    });
+    all.push(Case {
+        open: Open { ecn: true, ..OPEN },
+        send: Send {
+            total: 256 * 1024,
+            ..SEND
+        },
+        ..case("snd-newreno-partial-ece", newreno_partial_ece)
+    });
+    // NewReno with four and five holes in one window, and with three and
+    // every ACK sent twice: each partial ACK repairs the next hole (RFC
+    // 6582 3.2 step 5), and new data stays within cwnd.
+    let holes: [(&'static str, Script); 3] = [
+        ("snd-newreno-partial-4-holes", |r| {
+            newreno_holes(
+                r,
+                &Policy {
+                    lose: &[10, 13, 16, 19],
+                    ..RECEIVE
+                },
+            )
+        }),
+        ("snd-newreno-partial-5-holes", |r| {
+            newreno_holes(
+                r,
+                &Policy {
+                    lose: &[10, 13, 16, 19, 22],
+                    ..RECEIVE
+                },
+            )
+        }),
+        ("snd-newreno-partial-acks-twice", |r| {
+            newreno_holes(
+                r,
+                &Policy {
+                    lose: &[10, 13, 16],
+                    copies: 2,
+                    ..RECEIVE
+                },
+            )
+        }),
+    ];
+    for (name, script) in holes {
+        all.push(Case {
+            send: Send {
+                total: 256 * 1024,
+                ..SEND
+            },
+            ..case(name, script)
+        });
+    }
+    all.push(Case {
+        open: Open { ecn: true, ..OPEN },
+        ..case("snd-ecn-ce-without-ack", ce_without_ack)
+    });
+    all.push(Case {
+        send: Send {
+            total: 256 * 1024,
+            ..SEND
+        },
+        ..case("snd-rto-zero-window-reopen", rto_zero_window_reopen)
+    });
     for (name, open, send, policy) in random_cases() {
         all.push(Case {
             open,
@@ -2770,7 +3314,7 @@ fn judge(case: &Case, r: &mut Remote<'_>, result: Result<(), String>) -> Vec<Str
 fn cell(
     (case, seed): (&Case, u64),
     pairing: Pairing,
-    mut problems: Vec<String>,
+    (mut problems, notes): (Vec<String>, Vec<(&'static str, String)>),
     events: &[Event],
     state: Option<TcpState>,
     options: &Options,
@@ -2798,6 +3342,12 @@ fn cell(
             ),
         });
     }
+    violations.extend(notes.into_iter().map(|(rule, detail)| Violation {
+        rule,
+        sender: Direction::Out,
+        time_us: 0,
+        detail,
+    }));
     let peer_violations: Vec<Violation> = monitor
         .violations
         .iter()
@@ -2851,9 +3401,13 @@ fn wanted(options: &Options) -> Vec<(usize, Case)> {
         .collect()
 }
 
-/// Runs `case` on `w`; gives the problems, and the harness's SND.NXT and
-/// the stack's port (to reset what is left of the connection).
-fn run_case(w: &mut dyn Wire, case: &Case, ports: (u16, u16), rng: u64) -> (Vec<String>, u32, u16) {
+/// What a case found on one stack: its problems, what it could not
+/// exercise, the harness's SND.NXT and the stack's port (to reset what is
+/// left of the connection).
+type Found = (Vec<String>, Vec<(&'static str, String)>, u32, u16);
+
+/// Runs `case` on `w`.
+fn run_case(w: &mut dyn Wire, case: &Case, ports: (u16, u16), rng: u64) -> Found {
     let mut r = Remote {
         w,
         ours: ports.1,
@@ -2877,10 +3431,12 @@ fn run_case(w: &mut dyn Wire, case: &Case, ports: (u16, u16), rng: u64) -> (Vec<
         our_fin_acked: false,
         backlog: Vec::new(),
         rng: rng | 1,
+        ecn: Ecn::default(),
+        notes: Vec::new(),
     };
     let result = r.accept().and_then(|()| (case.script)(&mut r));
     let problems = judge(case, &mut r, result);
-    (problems, r.snd_nxt, r.theirs)
+    (problems, r.notes, r.snd_nxt, r.theirs)
 }
 
 fn run_sim(pairing: Pairing, options: &Options) -> Vec<Cell> {
@@ -2907,12 +3463,12 @@ fn run_sim(pairing: Pairing, options: &Options) -> Vec<Cell> {
                 }
             }
             let mut w = SimWire::new(kind, seed, ports.0, ports.1, &case.open, &case.send);
-            let (problems, ..) = run_case(&mut w, &case, ports, draw);
+            let (problems, notes, ..) = run_case(&mut w, &case, ports, draw);
             let events = w.take_events();
             let mut c = cell(
                 (&case, draw),
                 pairing,
-                problems,
+                (problems, notes),
                 &events,
                 w.state(),
                 options,
@@ -2953,7 +3509,7 @@ fn run_linux(options: &Options, vm: &mut Vm) -> Vec<Cell> {
             ("net/ipv4/tcp_sack", "1"),
             ("net/ipv4/tcp_window_scaling", "1"),
             ("net/ipv4/tcp_invalid_ratelimit", "0"),
-            ("net/ipv4/tcp_ecn", "0"),
+            ("net/ipv4/tcp_ecn", if case.open.ecn { "1" } else { "0" }),
             ("net/ipv4/tcp_no_metrics_save", "1"),
         ] {
             let _ = vm.run(
@@ -2979,7 +3535,7 @@ fn run_linux(options: &Options, vm: &mut Vm) -> Vec<Cell> {
             port: ports.1,
             early: Vec::new(),
         };
-        let (problems, snd_nxt, theirs) = run_case(&mut w, &case, ports, options.seed);
+        let (problems, notes, snd_nxt, theirs) = run_case(&mut w, &case, ports, options.seed);
         let events = w.take_events();
         // What is left of the connection goes, so it does not send into
         // the next case.
@@ -3003,7 +3559,7 @@ fn run_linux(options: &Options, vm: &mut Vm) -> Vec<Cell> {
         cells.push(cell(
             (&case, options.seed),
             Pairing::Linux,
-            problems,
+            (problems, notes),
             &events,
             None,
             options,

@@ -7,11 +7,12 @@ public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.NO_CIDR4
 public import FictionetLayerIp.Groups.NO_CIDR6
+public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.NO_PMTU6
 public import FictionetLayerIp.Groups.Cidr4_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.Cidr6_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.Config
-public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.routes_NO_ROUTE6
 public import FictionetLayerIp.Groups.routes_Route6_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.routes_NO_ROUTE4
@@ -63,6 +64,7 @@ def Host.new
   let a := Array.repeat 8#usize multicast.NO_GROUP4
   let a1 := Array.repeat 8#usize multicast.NO_GROUP6
   let a2 := Array.repeat 61#usize NO_PMTU6
+  let a3 := Array.repeat 61#usize NO_PMTU4
   let (s, as_mut_back) ←
     memoryMemoryInst.coreconvertAsMutSelf_Addresses4SliceCidr4Inst.as_mut v4
   let s1 ← core.slice.Slice.fill Cidr4.Insts.CoreCloneClone s NO_CIDR4
@@ -92,7 +94,6 @@ def Host.new
       v6_len := 0#usize,
       last4 := (0#u32, none),
       last6 := (0#u128, 0#u128, none),
-      identification := 0#u16,
       limit := l,
       limit4 := l,
       icmp := owed,
@@ -114,7 +115,10 @@ def Host.new
       groups6_len := 0#usize,
       groups4 := a,
       groups6 := a1,
-      pmtu6 := a2
+      pmtu6 := a2,
+      link_mtu6 := 0#u32,
+      acquiring4 := Acquiring.No,
+      pmtu4 := a3
     }
 
 end fictionet_layer_ip

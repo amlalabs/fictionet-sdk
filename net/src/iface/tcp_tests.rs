@@ -403,13 +403,14 @@ fn test_listen_syn_tiny_mss_is_clamped() {
         },
     );
     assert_eq!(s.state(), State::SynReceived);
-    assert_eq!(s.conn.agreed.send_mss, 10);
+    assert_eq!(s.conn.incarnation.agreed.send_mss, 10);
 }
 
 /// smoltcp's `test_listen_syn_zero_mss_is_ignored`: smoltcp takes an MSS
 /// of zero as none; here it is what the peer said (RFC 9293 section 3.7.1:
-/// SendMSS is "the MSS value received from the remote host"), and the
-/// connection sends no text.
+/// SendMSS is "the MSS value received from the remote host"), so a
+/// connection could never send text: the SYN is answered with a reset and
+/// the socket keeps listening.
 #[test]
 fn test_listen_syn_zero_mss_is_ignored() {
     let mut s = socket_listen();
@@ -420,8 +421,18 @@ fn test_listen_syn_zero_mss_is_ignored() {
             ..their_syn()
         },
     );
-    assert_eq!(s.state(), State::SynReceived);
-    assert_eq!(s.conn.agreed.send_mss, 0);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            control: Control::Rst,
+            seq_number: 0,
+            ack_number: Some(REMOTE_SEQ + 1),
+            window_len: 0,
+            ..RECV_TEMPL
+        }],
+    );
+    assert_eq!(s.state(), State::Listen);
 }
 
 #[test]
@@ -671,8 +682,11 @@ fn test_syn_received_no_window_scaling() {
             ..SEND_TEMPL
         },
     );
-    assert_eq!(s.conn.agreed.send_shift, 0);
-    assert_eq!(s.conn.agreed.scaling, fictionet_layer_tcp::Scaling::Off);
+    assert_eq!(s.conn.incarnation.agreed.send_shift, 0);
+    assert_eq!(
+        s.conn.incarnation.agreed.scaling,
+        fictionet_layer_tcp::Scaling::Off
+    );
 }
 
 #[test]
@@ -703,8 +717,11 @@ fn test_syn_received_window_scaling() {
                 ..SEND_TEMPL
             },
         );
-        assert_eq!(s.conn.agreed.send_shift, scale);
-        assert_eq!(s.conn.agreed.scaling, fictionet_layer_tcp::Scaling::On);
+        assert_eq!(s.conn.incarnation.agreed.send_shift, scale);
+        assert_eq!(
+            s.conn.incarnation.agreed.scaling,
+            fictionet_layer_tcp::Scaling::On
+        );
     }
 }
 
@@ -828,11 +845,13 @@ fn test_connect_synack_tiny_mss_is_clamped() {
         },
     );
     assert_eq!(s.state(), State::Established);
-    assert_eq!(s.conn.agreed.send_mss, 10);
+    assert_eq!(s.conn.incarnation.agreed.send_mss, 10);
 }
 
 /// smoltcp's `test_connect_synack_zero_mss_is_ignored`: SendMSS is the
-/// zero the peer sent (RFC 9293 section 3.7.1); smoltcp takes the default.
+/// zero the peer sent (RFC 9293 section 3.7.1), so the connection could
+/// never send text: the SYN,ACK is answered with a reset and the user told.
+/// smoltcp takes the default.
 #[test]
 fn test_connect_synack_zero_mss_is_ignored() {
     let mut s = socket();
@@ -849,8 +868,22 @@ fn test_connect_synack_zero_mss_is_ignored() {
             ..SEND_TEMPL
         },
     );
-    assert_eq!(s.state(), State::Established);
-    assert_eq!(s.conn.agreed.send_mss, 0);
+    recv(
+        &mut s,
+        0,
+        &[Repr {
+            control: Control::Rst,
+            seq_number: LOCAL_SEQ + 1,
+            ack_number: None,
+            window_len: 0,
+            ..RECV_TEMPL
+        }],
+    );
+    assert_eq!(s.state(), State::Closed);
+    assert_eq!(
+        s.conn.take_report(),
+        Some(fictionet_layer_tcp::Report::Aborted)
+    );
 }
 
 #[test]
@@ -1161,7 +1194,7 @@ fn test_syn_sent_sack_option() {
         );
         assert_eq!(s.state(), State::Established);
         assert_eq!(
-            s.conn.agreed.sack,
+            s.conn.incarnation.agreed.sack,
             if offered {
                 fictionet_layer_tcp::Sack::On
             } else {
@@ -1229,9 +1262,12 @@ fn test_syn_sent_syn_ack_no_window_scaling() {
         },
     );
     assert_eq!(s.state(), State::Established);
-    assert_eq!(s.conn.agreed.receive_shift, 0);
-    assert_eq!(s.conn.agreed.scaling, fictionet_layer_tcp::Scaling::Off);
-    assert_eq!(s.conn.send.window, 42);
+    assert_eq!(s.conn.incarnation.agreed.receive_shift, 0);
+    assert_eq!(
+        s.conn.incarnation.agreed.scaling,
+        fictionet_layer_tcp::Scaling::Off
+    );
+    assert_eq!(s.conn.incarnation.send.window, 42);
 }
 
 #[test]
@@ -1250,17 +1286,17 @@ fn constructors_reach_their_states() {
 #[test]
 fn test_socket_nagle_setting_forwarded_to_conn() {
     let mut s = socket_established();
-    assert_eq!(s.conn.nagle, fictionet_layer_tcp::Nagle::On);
+    assert_eq!(s.conn.settings.nagle, fictionet_layer_tcp::Nagle::On);
     s.set_nagle_enabled(false);
     assert!(!s.nagle_enabled());
-    assert_eq!(s.conn.nagle, fictionet_layer_tcp::Nagle::Off);
+    assert_eq!(s.conn.settings.nagle, fictionet_layer_tcp::Nagle::Off);
     s.set_nagle_enabled(true);
     assert!(s.nagle_enabled());
-    assert_eq!(s.conn.nagle, fictionet_layer_tcp::Nagle::On);
+    assert_eq!(s.conn.settings.nagle, fictionet_layer_tcp::Nagle::On);
 
     // Disable Nagle before connect: must persist after connect resets Conn settings.
     let mut s2 = socket();
     s2.set_nagle_enabled(false);
     s2.connect(REMOTE_END, LOCAL_END).unwrap();
-    assert_eq!(s2.conn.nagle, fictionet_layer_tcp::Nagle::Off);
+    assert_eq!(s2.conn.settings.nagle, fictionet_layer_tcp::Nagle::Off);
 }

@@ -314,3 +314,33 @@ fn a_held_packet_too_big_that_is_taken_lowers_its_path() {
     assert_eq!(ip.host.payload_max6(PEER6), 1360);
     assert!(!fits(&ip, PEER6, 1361));
 }
+
+/// The link's parameters handed up, as the link hands them after a Router
+/// Advertisement.
+fn parameters(ip: &mut Ip<Heap>, now: u64, link_mtu: u32, cur_hop_limit: u8) {
+    let _ = ip.arrive(
+        now,
+        ToIp::Parameters(fictionet_interface_packets::LinkParameters {
+            link_mtu,
+            cur_hop_limit,
+        }),
+    );
+}
+
+#[test]
+fn the_link_mtu_handed_up_is_the_one_used() {
+    // RFC 4861 6.3.4: "hosts SHOULD copy the option's value into LinkMTU".
+    // The link hands it up and IP uses the last one handed up: no packet
+    // over the link's MTU.
+    let mut ip = build();
+    parameters(&mut ip, 10, 1280, 0);
+    assert!(fits(&ip, PEER6, 1240));
+    assert!(!fits(&ip, PEER6, 1241));
+    // Below the minimum link MTU, it changes nothing.
+    parameters(&mut ip, 20, 1000, 0);
+    assert!(fits(&ip, PEER6, 1240));
+    assert!(!fits(&ip, PEER6, 1241));
+    // The link's MTU rises again: so does the path's.
+    parameters(&mut ip, 30, 1500, 0);
+    assert!(fits(&ip, PEER6, 1460));
+}

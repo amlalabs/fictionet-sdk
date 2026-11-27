@@ -21,26 +21,27 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp
-/-- [fictionet_layer_udp::{impl fictionet_core::layer::Holds<()> for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}::release]:
+/-- [fictionet_layer_udp::{impl fictionet_core::layer::Holds<()> for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::release]:
     Source: 'layers/udp/src/lib.rs'
     Visibility: public -/
 def Udp.Insts.Fictionet_coreLayerHoldsTuple.release
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
-  Clause0_Rows) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
+  : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+  (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (_now : Std.U64) (_refused : Option Unit) :
-  Result (Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
+  Result (Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   := do
   ok self
 
-/-- Trait implementation: [fictionet_layer_udp::{impl fictionet_core::layer::Holds<()> for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows>}]
+/-- Trait implementation: [fictionet_layer_udp::{impl fictionet_core::layer::Holds<()> for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}]
     Source: 'layers/udp/src/lib.rs' -/
 @[reducible]
 def Udp.Insts.Fictionet_coreLayerHoldsTuple {M : Type _} {Clause0_Meta :
-  Type _} {Clause0_Payload : Type _} {Clause0_Rows : Type _} (memoryMemoryInst
-  : memory.Memory M Clause0_Meta Clause0_Payload Clause0_Rows) :
-  fictionet_core.layer.Holds (Udp M Clause0_Meta Clause0_Payload Clause0_Rows)
-  Unit := {
+  Type _} {Clause0_Payload : Type _} {Clause0_Rows : Type _} {Clause0_Addresses
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload
+  Clause0_Rows Clause0_Addresses) : fictionet_core.layer.Holds (Udp M
+  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) Unit := {
   release := Udp.Insts.Fictionet_coreLayerHoldsTuple.release memoryMemoryInst
 }
 

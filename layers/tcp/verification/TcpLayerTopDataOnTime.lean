@@ -20,6 +20,7 @@ to prove:
 -/
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
+open TcpLayerTopInv (Msg)
 open TcpLayerTopRecoverable
 open TcpLayerTopDataEndpointFinish TcpLayerTopDataAlign TcpLayerTopDataKept
 
@@ -286,6 +287,7 @@ theorem hostReads_append_finish {Secret : Type}
     {pre : List (Inc Message)} {c : Inc Message} (hcs : cs nm = pre ++ [c])
     {t : Nat} {suf : List (Entry Message)} (hne : suf ≠ [])
     (hvf : ∀ e ∈ suf, ValidFinishEntry net c.pair t e)
+    (noHardIcmp : ∀ t passive, Entry.wire (.closed t (.hardIcmp passive)) ∉ suf)
     (hrst_only : ∀ tx m, .sent tx m ∈ suf → tx.seg.header.flags.rst = true ∧ tx.seg.isSyn = false)
     (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
     (hnext : nextStart (extendOwn c (suf.map Ev.entry)).toConn = .fresh)
@@ -327,8 +329,13 @@ theorem hostReads_append_finish {Secret : Type}
   have hxs_evOk : ∀ x ∈ xs, ∀ (cs₀ : Nat → List (Inc Message)) P, EvOk cs₀ P (.conn nm x) := by
     intro x hx cs₀ P
     obtain ⟨e, he, rfl⟩ := List.mem_map.mp hx
-    rcases (hvf e he).2.2.2.2.2 with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
-      simp [EvOk, finishEntryToTag]
+    rcases (hvf e he).2.2.2.2.2 with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ | ⟨t0, cause, rfl⟩ | ⟨_, _, rfl⟩
+    · simp [EvOk, finishEntryToTag]
+    · simp [EvOk, finishEntryToTag]
+    · cases cause with
+      | hardIcmp passive => exact False.elim (noHardIcmp t0 passive he)
+      | _ => simp [EvOk, finishEntryToTag]
+    · simp [EvOk, finishEntryToTag]
   obtain ⟨hR1, hR2, hR3, hR4, hR5, hR6, hR7, hR8, hR9⟩ := hrec nm hnm
   rw [hcs] at hR1 hR2 hR3 hR4 hR5 hR6 hR8 hR9
   have hlen : (subLog nm L).length = total pre + c.own.length := by
@@ -349,6 +356,16 @@ theorem hostReads_append_finish {Secret : Type}
     · subst hn; rw [hcs'nm, hcs]
       exact current_key_extendOwn c (suf.map Ev.entry) pre _ (by have := subLog_take_length_le n L i; omega)
     · rw [hcs'ne n hn]
+  have htsAt : ∀ i n, tsForNewAt cs' (L.take i) n = tsForNewAt cs (L.take i) n := by
+    intro i n
+    have read (cs₀ : Nat → List (Inc Message)) :
+        tsForNewAt cs₀ (L.take i) n =
+          (((current (cs₀ n) (subLog n (L.take i)).length).map TcpLayerTopRecoverable.key).map
+            (fun k => timestampOfferNow k.1 (entries k.2.2))).getD false := by
+      unfold tsForNewAt
+      generalize current (cs₀ n) (subLog n (L.take i)).length = cur
+      cases cur <;> rfl
+    rw [read cs', read cs, hcurr i n]
   -- TCB monotonicity for any prefix `j` of `xs` appended to `L`
   have htcbs_sub : ∀ j p,
       p ∈ (recordAt cs' (L ++ (xs.take j).map (HostEv.conn nm)) nm).tcbs →
@@ -648,7 +665,7 @@ theorem hostReads_append_finish {Secret : Type}
       intro i e he
       by_cases hi : i < L.length
       · rw [List.getElem?_append_left hi] at he
-        rw [List.take_append_of_le_length (Nat.le_of_lt hi), evOk_congr (hrecAt i) e]
+        rw [List.take_append_of_le_length (Nat.le_of_lt hi), evOk_congr (hrecAt i) (htsAt i) (hcurr i) e]
         exact hev i e he
       · rw [List.getElem?_append_right (by omega)] at he
         have he_mem : e ∈ xs.map (HostEv.conn nm) := List.mem_of_getElem? he
@@ -959,8 +976,8 @@ theorem incReopens_append_finish {Secret : Type}
         have hnet_eq : net0 = net := by rw [← ha_pair, hnet] at hnet0; exact (Option.some.inj hnet0).symm
         subst hnet_eq
         have hro0 := hro.1 hst_c net0 hnet0
-        obtain ⟨hv_a, _, ⟨x, y, tail, hgl_a, hreop_x, hc_eq, ht_xy, hb_xy, ha_xy⟩, hisn, _⟩ := hro0
-        refine ⟨hv_a, hvalid, ⟨x, y, tail ++ proj suf, hgl_a, hreop_x, ?_, ht_xy, hb_xy, ha_xy⟩, ?_, ?_⟩
+        obtain ⟨hv_a, _, ⟨x, y, tail, hgl_a, hreop_x, hc_eq, ht_xy, hb_xy, ha_xy⟩, hisn, _, hTie⟩ := hro0
+        refine ⟨hv_a, hvalid, ⟨x, y, tail ++ proj suf, hgl_a, hreop_x, ?_, ht_xy, hb_xy, ha_xy⟩, ?_, ?_, hTie⟩
         · rw [hc'_proto, hc_eq, List.cons_append]
         · intro iss hiss
           rw [hc'_proto, sndState_append_finish hvf hrst_only] at hiss
@@ -993,8 +1010,8 @@ theorem incReopens_append_finish {Secret : Type}
               have hnet_eq : net0 = net := by
                 rw [← hd_pair, ← hc_pair, hnet] at hnet0; exact (Option.some.inj hnet0).symm
               subst hnet_eq
-              obtain ⟨hv_a, hv_d, hxy, hisn, hres_old⟩ := hro0
-              refine ⟨hv_a, hv_d, hxy, hisn, fun htl => ?_⟩
+              obtain ⟨hv_a, hv_d, hxy, hisn, hres_old, hTie⟩ := hro0
+              refine ⟨hv_a, hv_d, hxy, hisn, fun htl => ?_, hTie⟩
               have hfol_dc := hlk_tail.1.2.2
               rw [show c.toConn.start = .resumed r_flag from hr_eq] at hfol_dc
               obtain ⟨bc, hbc, hcar_c, hag_c, -⟩ := hfol_dc
@@ -1015,9 +1032,11 @@ theorem incReopens_append_finish {Secret : Type}
                 rw [hp]; simp
               have hproto_eq : a.proto.dropLast ++ proj (entries (resumedOwn [c'.toConn])) = c'.proto := by
                 simp only [resumedOwn, c', extendOwn, hres, ↓reduceIte]
-                rw [← hdrop_proj]
-                unfold Conn.proto Conn.log
-                simp only [hcar_c, entries_append, proj_append, List.append_assoc]; rfl
+                have savedProjection : proj (entries c.carried) = a.proto.dropLast := by
+                  rw [hcar_c, resumeCarried_proj, hdrop_proj]
+                change a.proto.dropLast ++ proj (entries (c.own ++ List.map Ev.entry suf)) =
+                  proj (entries (c.carried ++ (c.own ++ List.map Ev.entry suf)))
+                rw [entries_append c.carried, proj_append (entries c.carried), savedProjection]
               refine ⟨?_, ?_⟩
               · rw [hproto_eq, ← hag_c]
                 exact hvalid
@@ -1065,6 +1084,7 @@ def ReadyToFinish {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Sec
     network c.pair = some net ∧
     suf ≠ [] ∧
     (∀ e ∈ suf, ValidFinishEntry net c.pair t e) ∧
+    (∀ time passive, Entry.wire (.closed time (.hardIcmp passive)) ∉ suf) ∧
     (∀ tx m, .sent tx m ∈ suf → tx.seg.header.flags.rst = true ∧ tx.seg.isSyn = false) ∧
     EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log ++ suf) c.start.isReopened ∧
     AckDeadlinesOkCalls l nm c.agreed (proj (entries c.log ++ suf)) ∧
@@ -1074,7 +1094,7 @@ def ReadyToFinish {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Sec
     NoPendingEndpointObligations cfg c.agreed (entries c.log ++ suf) c.start.isReopened ∧
     ended (proj (entries c.log ++ suf)) = true ∧
     (proj (entries c.log ++ suf)).getLast? = some (.closed t cause) ∧
-    cause ≠ .toListenTimeout ∧
+    cause ≠ .toListenTimeout ∧ (∀ passive, cause ≠ .hardIcmp passive) ∧
     (∀ b ∈ pre, ∀ ev ∈ b.proto, ev.time ≤ t)
 
 private theorem incFinishedCalls_of_finish {Secret : Type}
@@ -1107,14 +1127,16 @@ private theorem incFinishedCalls_of_finish {Secret : Type}
 and pending reports at time `t`, proving `(HostCalls.form ...).Recoverable l t`. -/
 theorem host_finish_live_records {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
-    {l : List (CallsEv Message)} {cs : Nat → List (Inc Message)}
+    {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {st : OwedState} {prs : List (Nat × Report)} {t : Nat}
     (todo : List Nat) (hnodup : todo.Nodup)
     (hR : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs)
     (hst : owedState l = some st)
     (hprs : pendingReports l = some prs)
     (hnd : NonDecreasing l)
-    (hle : (HostCalls.form Message cfgOf secret tolPpm cfg).latest l ≤ t)
+    (unmatched : UnmatchedIcmpOk cfgOf secret tolPpm cfg l)
+    (hostLimit : (cfgOf secret).hostChallengeLimit = none)
+    (hle : (HostCalls.form Msg cfgOf secret tolPpm cfg).latest l ≤ t)
     (hhost_le : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t)
     (hdone : ∀ nm ∈ names (toHostLog l), nm ∉ todo →
       (∀ c ∈ cs nm, AckDeadlinesOkCalls l nm c.agreed c.proto) ∧
@@ -1124,10 +1146,10 @@ theorem host_finish_live_records {Secret : Type}
         (∀ d ∈ pre, AckDeadlinesOkCalls l nm d.agreed d.proto ∧
           IncFinishedCalls cfgOf secret tolPpm cfg l nm d) ∧
         ReadyToFinish cfgOf secret tolPpm cfg l nm t pre c) :
-    (HostCalls.form Message cfgOf secret tolPpm cfg).Recoverable l t := by
+    (HostCalls.form Msg cfgOf secret tolPpm cfg).Recoverable l t := by
   induction todo generalizing l cs st prs with
   | nil =>
-    let dr := drainAll (Message := Message) t st prs
+    let dr := drainAll (Message := Msg) t st prs
     refine ⟨dr, drainAll_own t st prs, ?_, ?_⟩
     · intro e he ta hta
       have hte := drainAll_time t st prs e he
@@ -1140,7 +1162,7 @@ theorem host_finish_live_records {Secret : Type}
       · rw [hto]
         refine ⟨cs, hR,
           fun nm hnm c hc => ackDeadlinesOkCalls_mono hsub ((hdone nm hnm (by simp)).1 c hc),
-          fun nm hnm => incLive_mono (fun _ => incFinishedCalls_mono hsub) (hdone nm hnm (by simp)).2⟩
+          fun nm hnm => TcpLayerTopRecoverable.incLive_mono (fun _ => incFinishedCalls_mono hsub) (hdone nm hnm (by simp)).2⟩
       · unfold owedState at hst ⊢
         rw [owedFrom_append, hst, Option.bind_some]
         unfold dr drainAll
@@ -1151,19 +1173,32 @@ theorem host_finish_live_records {Secret : Type}
         unfold dr drainAll
         rw [pendingReportsFrom_append, pendingReportsFrom_append, drainReplies_pendingReports,
           Option.bind_some, drainAborts_pendingReports, Option.bind_some, drainReports_pendingReports]
-      · exact nonDecreasing_append_const (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm)
-          (cfg := cfg) hnd hle (drainAll_time t st prs)
+      · refine ⟨nonDecreasing_append_const (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm)
+          (cfg := cfg) hnd hle (drainAll_time t st prs), ?_,
+          hostChallengeThrottleOk_without_host_limit (tolPpm := tolPpm) (cfg := cfg) (l := l ++ dr) hostLimit⟩
+        apply unmatchedIcmpOk_append unmatched
+        intro e member ti imp equal
+        have owned := drainAll_own (Message := Msg) (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm)
+          (cfg := cfg) t st prs e member
+        rw [equal] at owned
+        simpa [HostCalls.form, CallsEv.below] using owned.1
   | cons nm rest ih =>
     obtain ⟨hnm_not_in, hnd_rest⟩ := List.nodup_cons.mp hnodup
     obtain ⟨hnm_mem, pre, c, hcs_nm, hpre_fin,
-      net, suf, cause, hnet, hne, hvf, hrst_only, htr', hdead', how', hpa', hfinAck', hnp', hend', hlast', hcause_ne, ht_pre⟩ :=
+      net, suf, cause, hnet, hne, hvf, noHardIcmp, hrst_only, htr', hdead', how', hpa', hfinAck', hnp', hend', hlast', hcause_ne, causeNotIcmp, ht_pre⟩ :=
       htodo nm List.mem_cons_self
-    let step : List (CallsEv Message) := suf.map (finishEntryToCalls nm c.pair)
-    let c' : Inc Message := extendOwn c (suf.map Ev.entry)
-    let cs' : Nat → List (Inc Message) := fun n => if n = nm then pre ++ [c'] else cs n
-    have hstep_own : ∀ e ∈ step, (HostCalls.form Message cfgOf secret tolPpm cfg).Own e := by
+    let step : List (CallsEv Msg) := suf.map (finishEntryToCalls nm c.pair)
+    let c' : Inc Msg := extendOwn c (suf.map Ev.entry)
+    let cs' : Nat → List (Inc Msg) := fun n => if n = nm then pre ++ [c'] else cs n
+    have hstep_own : ∀ e ∈ step, (HostCalls.form Msg cfgOf secret tolPpm cfg).Own e := by
       intro e he; obtain ⟨ent, hent, rfl⟩ := List.mem_map.mp he
       exact finishEntryToCalls_own (hvf ent hent)
+    have unmatched' : UnmatchedIcmpOk cfgOf secret tolPpm cfg (l ++ step) := by
+      apply unmatchedIcmpOk_append unmatched
+      intro e member ti imp equal
+      have owned := hstep_own e member
+      rw [equal] at owned
+      simpa [HostCalls.form, CallsEv.below] using owned.1
     have hstep_time : ∀ e ∈ step, e.time = some t := by
       intro e he; obtain ⟨ent, hent, rfl⟩ := List.mem_map.mp he
       exact finishEntryToCalls_time (hvf ent hent)
@@ -1193,10 +1228,10 @@ theorem host_finish_live_records {Secret : Type}
         unfold Conn.proto Conn.log
         simp [c', extendOwn, ← List.append_assoc, entries_append, entries_map_entry]
       rw [hpro_eq, hlast']
-      cases cause <;> first | rfl | exact absurd rfl hcause_ne
+      cases cause <;> first | rfl | exact absurd rfl hcause_ne | exact absurd rfl (causeNotIcmp _)
     have hR' : HostReads cfgOf secret tolPpm cfg (toHostLog (l ++ step)) cs' := by
       rw [hto_step]
-      exact hostReads_append_finish hR hnm_mem hcs_nm hne hvf hrst_only hhost_le hnext_c' hok_c' hre_c'
+      exact hostReads_append_finish hR hnm_mem hcs_nm hne hvf noHardIcmp hrst_only hhost_le hnext_c' hok_c' hre_c'
     have hst' : owedState (l ++ step) = some st := by
       unfold owedState at hst ⊢
       rw [owedFrom_append, hst, Option.bind_some]
@@ -1208,9 +1243,9 @@ theorem host_finish_live_records {Secret : Type}
     have hnd' : NonDecreasing (l ++ step) :=
       nonDecreasing_append_const (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm)
         (cfg := cfg) hnd hle hstep_time
-    have hle' : (HostCalls.form Message cfgOf secret tolPpm cfg).latest (l ++ step) ≤ t := by
+    have hle' : (HostCalls.form Msg cfgOf secret tolPpm cfg).latest (l ++ step) ≤ t := by
       rw [latest_append_eq]
-      have hls : (HostCalls.form Message cfgOf secret tolPpm cfg).latest step ≤ t := by
+      have hls : (HostCalls.form Msg cfgOf secret tolPpm cfg).latest step ≤ t := by
         clear hR hR' hst hst' hprs hprs' hnd hnd' hdone htodo
         generalize step = ys at hstep_own hstep_time ⊢
         induction ys with
@@ -1219,8 +1254,8 @@ theorem host_finish_live_records {Secret : Type}
           have ha := hstep_time a List.mem_cons_self
           have htl := ihs (fun e he => hstep_own e (List.mem_cons_of_mem _ he))
             (fun e he => hstep_time e (List.mem_cons_of_mem _ he))
-          have hcons : (HostCalls.form Message cfgOf secret tolPpm cfg).latest (a :: tl) =
-              max (a.time.getD 0) ((HostCalls.form Message cfgOf secret tolPpm cfg).latest tl) := rfl
+          have hcons : (HostCalls.form Msg cfgOf secret tolPpm cfg).latest (a :: tl) =
+              max (a.time.getD 0) ((HostCalls.form Msg cfgOf secret tolPpm cfg).latest tl) := rfl
           rw [hcons, ha]; dsimp only [Option.getD]; omega
       omega
     have hhost_le' : ∀ e ∈ toHostLog (l ++ step), ∀ ta, e.time = some ta → ta ≤ t := by
@@ -1233,7 +1268,7 @@ theorem host_finish_live_records {Secret : Type}
         rw [finishEntryToTag_ev] at hta
         simp only [Ev.time, (hvf ent hent).2.2.1, Option.some.injEq] at hta
         omega
-    have hinc_all_live : ∀ xs : List (Inc Message),
+    have hinc_all_live : ∀ xs : List (Inc Msg),
         (∀ d ∈ xs, IncFinishedCalls cfgOf secret tolPpm cfg (l ++ step) nm d) →
         IncLive (IncFinishedCalls cfgOf secret tolPpm cfg (l ++ step) nm) xs := by
       intro xs hall
@@ -1267,7 +1302,7 @@ theorem host_finish_live_records {Secret : Type}
         have hn_not : n ∉ nm :: rest := by simp [hnn, hnr]
         simp only [cs', hnn, ↓reduceIte]
         exact ⟨fun d hd => ackDeadlinesOkCalls_mono hsub_l ((hdone n hn_l hn_not).1 d hd),
-          incLive_mono (fun _ => incFinishedCalls_mono hsub_l) (hdone n hn_l hn_not).2⟩
+          TcpLayerTopRecoverable.incLive_mono (fun _ => incFinishedCalls_mono hsub_l) (hdone n hn_l hn_not).2⟩
     have htodo' : ∀ n ∈ rest, n ∈ names (toHostLog (l ++ step)) ∧
         ∃ pre0 c0, cs' n = pre0 ++ [c0] ∧
           (∀ d ∈ pre0, AckDeadlinesOkCalls (l ++ step) n d.agreed d.proto ∧
@@ -1276,17 +1311,17 @@ theorem host_finish_live_records {Secret : Type}
       intro n hn
       have hne_nm : n ≠ nm := fun h => by subst h; exact hnm_not_in hn
       obtain ⟨hn_l, pre0, c0, hcs0, hpre0,
-        net0, suf0, cause0, hnet0, hne0, hvf0, hrst0, htr0, hdead0, how0, hpa0, hfin0, hnp0, hend0, hlast0, hcause_ne0, htp0⟩ :=
+        net0, suf0, cause0, hnet0, hne0, hvf0, noHard0, hrst0, htr0, hdead0, how0, hpa0, hfin0, hnp0, hend0, hlast0, hcause_ne0, causeNotIcmp0, htp0⟩ :=
         htodo n (List.mem_cons_of_mem _ hn)
       refine ⟨by rw [hto_step, names_append]; exact List.mem_append_left _ hn_l,
         pre0, c0, by simp only [cs', hne_nm, ↓reduceIte]; exact hcs0,
         fun d hd => ⟨ackDeadlinesOkCalls_mono hsub_l (hpre0 d hd).1,
           incFinishedCalls_mono hsub_l (hpre0 d hd).2⟩,
-        net0, suf0, cause0, hnet0, hne0, hvf0, hrst0, htr0,
+        net0, suf0, cause0, hnet0, hne0, hvf0, noHard0, hrst0, htr0,
         ackDeadlinesOkCalls_mono hsub_l hdead0, how0, hpa0,
-        finishedAckOkCalls_mono hsub_l hfin0, hnp0, hend0, hlast0, hcause_ne0, htp0⟩
+        finishedAckOkCalls_mono hsub_l hfin0, hnp0, hend0, hlast0, hcause_ne0, causeNotIcmp0, htp0⟩
     obtain ⟨ext_rest, hown_r, hfrom_r, hfin_r⟩ :=
-      ih hnd_rest hR' hst' hprs' hnd' hle' hhost_le' hdone' htodo'
+      ih hnd_rest hR' hst' hprs' hnd' unmatched' hle' hhost_le' hdone' htodo'
     refine ⟨step ++ ext_rest, ?_, ?_, by simpa [List.append_assoc] using hfin_r⟩
     · intro e he
       rcases List.mem_append.mp he with hs | hr

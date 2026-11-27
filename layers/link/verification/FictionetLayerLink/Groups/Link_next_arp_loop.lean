@@ -7,6 +7,8 @@ public import FictionetLayerLink.Groups.Want
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.ARP_ATTEMPTS
+public import FictionetLayerLink.Groups.spaced_from
 public import FictionetLayerLink.Groups.Link_ready_at
 public import FictionetLayerLink.Groups.Link_neighbours_len
 @[expose] public section
@@ -36,11 +38,11 @@ def Link.next_arp_loop
   Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
   Clause0_Routers6 Clause0_Owed) (m : Medium) (a : Array Std.U8 6#usize)
-  (t : Clause0_Addresses) (i : Std.Usize) (t1 : Clause0_Neighbours)
-  (i1 : Std.U64)
+  (t : Clause0_Addresses) (i : Std.Usize) (a1 : Array Std.U32 5#usize)
+  (t1 : Clause0_Neighbours) (i1 : Std.U64)
   (n : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (t2 : Clause0_Owed)
-  (i2 : Std.Usize) (i3 : Std.Usize) (a1 : Array OwedUp 16#usize)
+  (i2 : Std.Usize) (i3 : Std.Usize) (a2 : Array OwedUp 16#usize)
   (i4 : Std.Usize) (i5 : Std.Usize) (i6 : Std.U64) (i7 : Std.U64) (w : When)
   (i8 : Std.U64) (count : Std.Usize) (due : Std.U64) («at» : Std.Usize) :
   Result Std.U64
@@ -64,26 +66,30 @@ def Link.next_arp_loop
       then
         do
         let ready ←
-          Link.ready_at memoryMemoryInst
-            {
-              medium := m,
-              address := a,
-              addresses := t,
-              addresses_len := i,
-              neighbours := t1,
-              keep_ms := i1,
-              nd := n,
-              owed := t2,
-              owed_start := i2,
-              owed_len := i3,
-              owed_up := a1,
-              owed_up_start := i4,
-              owed_up_len := i5,
-              now := i6,
-              due := i7,
-              unheld_since := w,
-              arp_due := i8
-            } «at»
+          if n1.sent = ARP_ATTEMPTS
+          then spaced_from n1.asked
+          else
+            Link.ready_at memoryMemoryInst
+              {
+                medium := m,
+                address := a,
+                addresses := t,
+                addresses_len := i,
+                ipv4_broadcasts := a1,
+                neighbours := t1,
+                keep_ms := i1,
+                nd := n,
+                owed := t2,
+                owed_start := i2,
+                owed_len := i3,
+                owed_up := a2,
+                owed_up_start := i4,
+                owed_up_len := i5,
+                now := i6,
+                due := i7,
+                unheld_since := w,
+                arp_due := i8
+              } «at»
         let ready1 ←
           if ready = core.num.U64.MAX
           then core.num.U64.MAX - 1#u64
@@ -93,8 +99,8 @@ def Link.next_arp_loop
         else ok due
       else ok due
     let at1 ← «at» + 1#usize
-    Link.next_arp_loop memoryMemoryInst m a t i t1 i1 n t2 i2 i3 a1 i4 i5 i6 i7
-      w i8 count due1 at1
+    Link.next_arp_loop memoryMemoryInst m a t i a1 t1 i1 n t2 i2 i3 a2 i4 i5 i6
+      i7 w i8 count due1 at1
   else ok due
 partial_fixpoint
 
@@ -116,9 +122,9 @@ def Link.next_arp
   else
     let count ← Link.neighbours_len memoryMemoryInst self
     Link.next_arp_loop memoryMemoryInst self.medium self.address self.addresses
-      self.addresses_len self.neighbours self.keep_ms self.nd self.owed
-      self.owed_start self.owed_len self.owed_up self.owed_up_start
-      self.owed_up_len self.now self.due self.unheld_since self.arp_due count
-      core.num.U64.MAX 0#usize
+      self.addresses_len self.ipv4_broadcasts self.neighbours self.keep_ms
+      self.nd self.owed self.owed_start self.owed_len self.owed_up
+      self.owed_up_start self.owed_up_len self.now self.due self.unheld_since
+      self.arp_due count core.num.U64.MAX 0#usize
 
 end fictionet_layer_link

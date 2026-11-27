@@ -22,7 +22,8 @@ namespace fictionet_layer_udp
     Source: 'layers/udp/src/memory.rs'
     Visibility: public -/
 structure memory.Arenas (M : Type _) (Clause0_Meta : Type _) (Clause0_Payload :
-  Type _) (Clause0_Rows : Type _) where
+  Type _) (Clause0_Rows : Type _) (Clause0_Addresses : Type _) where
   rows : Clause0_Rows
+  addresses : Clause0_Addresses
 
 end fictionet_layer_udp

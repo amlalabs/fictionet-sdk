@@ -36,7 +36,7 @@ def rp : UInt16 := 80
 
 /-- The local inputs of a send: a 65535-octet receive window, MMS_S 1500. -/
 def loc : SendLocal :=
-  { rcvWnd := 65535, mmsS := 1500, ipOptionSize := 0, sndUp := none, held := fun _ => false }
+  { rcvWnd := 65535, ipOptionSize := 0, sndUp := none, held := fun _ => false }
 
 def tx (t : Nat) (bs : Bytes) (opts : List TcpOption) : Tx :=
   { t := t, bytes := bs, seg := segOf bs opts, ect := false, loc := loc }

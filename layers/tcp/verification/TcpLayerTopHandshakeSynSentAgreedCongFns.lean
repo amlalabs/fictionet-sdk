@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynSentAgreedEventCommon
+import TcpLayerTopHandshakeSynSentAgreedUserCommon
 
 /-! # Phase 1 (`Handshake`), SYN-SENT: the congestion functions do not read the agreed values
 
@@ -168,7 +169,9 @@ theorem inRecovery_eqA : inRecovery a tr = inRecovery a' tr := by
   apply foldl_congr_mem
   intro r pe hpe
   have hq := np_prefixes h hpe
-  simp only [acksNew_eqA a a' hq, dupAcks_eqA a a' hq]
+  simp only [acksNew_eqA a a' hq,
+    TcpLayerTopHandshakeSynSentAgreedUserCommon.fastRetransmitRecord_noProc a hq,
+    TcpLayerTopHandshakeSynSentAgreedUserCommon.fastRetransmitRecord_noProc a' hq]
 
 theorem outstandingSegments_eqA : outstandingSegments a tr = outstandingSegments a' tr := by
   simp only [outstandingSegments, sndState_agreed_noProc a a' _ h]
@@ -240,11 +243,16 @@ theorem sentNew_eqA : sentNew a tr = sentNew a' tr := by
 
 theorem limitedSent_eqA : limitedSent a tr = limitedSent a' tr := by
   unfold limitedSent
-  refine congrArg Prod.snd ?_
   apply foldl_congr_mem
-  intro acc pe hpe
+  intro count pe hpe
   have hq := np_prefixes h hpe
-  simp only [acksNew_eqA a a' hq, isDuplicateAck_eqA a a' hq, newOctets_eqA a a' hq]
+  rcases pe with ⟨pre, event⟩
+  cases event <;> simp only [limitedTransmitAllowed, dupAcks_eqA a a' hq, inRecovery_eqA a a' hq,
+    flightSize_eqA a a' hq, sndState_agreed_noProc a a' _ hq,
+    acksNew_eqA a a' hq, newOctets_eqA a a' hq]
+  split_ifs with allowed
+  · exact (ite_eq_left_of_eq_true _ _ (eq_true allowed)).symm
+  · exact (ite_eq_right_of_eq_false _ _ (eq_false allowed)).symm
 
 theorem firstTransmissionIdx_eqA (y : UInt32) :
     firstTransmissionIdx a tr y = firstTransmissionIdx a' tr y := by
@@ -357,12 +365,35 @@ theorem isRecoveryDeflation_eqA : isRecoveryDeflation a tr = isRecoveryDeflation
   simp only [acksNew_take a a' h, inRecovery_take a a' h,
     lossEpisode_take a a' h]
 
+theorem congestionSignal_eqA : congestionSignal a tr = congestionSignal a' tr := by
+  unfold congestionSignal
+  split
+  · rename_i j x m found
+    have received := lastTrigger_getElem? found
+    rw [TcpLayerTopHandshakeSynSentAgreedUserCommon.entersFastRecovery_noProc a h received,
+      TcpLayerTopHandshakeSynSentAgreedUserCommon.entersFastRecovery_noProc a' h received]
+  · rfl
+  · rfl
+  · rfl
+
+theorem cubicCaBounds_eqA : cubicCaBounds a tr = cubicCaBounds a' tr := by
+  unfold cubicCaBounds
+  apply foldl_congr_mem
+  intro acc pe member
+  obtain ⟨pre, entry⟩ := pe
+  have hpre := np_prefixes h member
+  cases entry <;> try rfl
+  case received =>
+    simp only [acksNew_eqA a a' hpre, inRecovery_eqA a a' hpre, lossEpisode_eqA a a' hpre,
+      sndState_agreed_noProc a a' _ hpre, sndState_snoc_eqA a a' hpre]
+  case timerExpired => simp only [earliestOutstanding_eqA a a' hpre]
+
 theorem lastReductionOffset_eqA : lastReductionOffset a tr = lastReductionOffset a' tr := by
   unfold lastReductionOffset
   apply foldl_congr_mem
   intro acc pe hpe
   have hq := np_prefixes h hpe
-  simp only [sentNew_eqA a a' hq, isRecoveryDeflation_eqA a a' hq]
+  simp only [sentNew_eqA a a' hq, isRecoveryDeflation_eqA a a' hq, congestionSignal_eqA a a' hq]
 
 theorem reducedThisWindow_eqA : reducedThisWindow a tr = reducedThisWindow a' tr := by
   simp only [reducedThisWindow, lastReductionOffset_eqA a a' h, ackedStreamOffset_eqA a a' h,
@@ -383,7 +414,23 @@ theorem congestionStepOk_eqA (pc : Option CongestionVars) (c : CongestionVars) :
   simp only [established_eqA a a' h, isDuplicateAck_take a a' h,
     dupAcks_take a a' h, earliestOutstanding_take a a' h, acksNew_take a a' h,
     lossEpisode_take a a' h, repairs_take a a' h, inRecovery_take a a' h, flightSize_take a a' h,
-    limitedSent_take a a' h, resentByTimer_take a a' h]
+    limitedSent_take a a' h, resentByTimer_take a a' h, cubicCaBounds_eqA a a' h]
+  cases hlast : lastTrigger tr with
+  | none => rfl
+  | some trigger =>
+    obtain ⟨j, e⟩ := trigger
+    cases e with
+    | received x m =>
+      have hx := lastTrigger_getElem? hlast
+      have hBefore := np_take h j
+      simp only [sndState_agreed_noProc a a' _ hBefore, sndState_snoc_eqA a a' hBefore]
+      simp only [TcpLayerTopHandshakeSynSentAgreedUserCommon.entersFastRecovery_noProc a h hx,
+        TcpLayerTopHandshakeSynSentAgreedUserCommon.entersFastRecovery_noProc a' h hx]
+    | lossDetected t y =>
+      have hpre := TcpLayerTopHandshakeSynSentAgreedUserCommon.noProc_take h j
+      simp only [TcpLayerTopHandshakeSynSentAgreedUserCommon.fastRetransmitLoss_noProc a hpre t y,
+        TcpLayerTopHandshakeSynSentAgreedUserCommon.fastRetransmitLoss_noProc a' hpre t y]
+    | _ => rfl
 
 end Reductions
 

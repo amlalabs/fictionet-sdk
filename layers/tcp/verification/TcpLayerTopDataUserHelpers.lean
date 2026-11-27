@@ -1,6 +1,7 @@
 import TcpLayerTopDataUser
 import TcpLayerTopDataRelOnTime
 import TcpLayerTopDataArriveText
+import TcpLayerTopTimersTickSlot
 import TcpProtoSpec.SendStream
 
 /-! # Shared helpers for Phase 2 `call_send` and `call_receive`
@@ -55,31 +56,6 @@ theorem sndFlight_lt_half_of_eventOk {net : Network} {cfg : LocalConfig} {a : Ag
     (selected : (sndState a p).iss.isSome = true) :
     ((sndState a p).nxt - (sndState a p).una).toNat < 2147483648 :=
   TcpProtoSpec.SendStream.sndFlight_lt_half_of_eventOk events selected
-
-theorem outstanding_sndStep_sent (a : Agreed) (st : SndState) (p : List Event)
-    (x : Tx) (y : UInt32)
-    (flight : (st.nxt - st.una).toNat < 2147483648)
-    (old : outstanding st y = true) :
-    outstanding (sndStep a st (p, .sent x)) y = true := by
-  simp only [sndStep, Prod.snd]
-  split
-  · exact old
-  · cases selected : st.iss with
-    | none => simp [outstanding, selected] at old
-    | some iss =>
-      simp only [selected]
-      split
-      · rename_i forward
-        have hop := (TcpProtoSpec.SendStream.lt32_iff _ _).mp forward
-        have split := TcpProtoSpec.SendStream.u32_sub_add_split st.una st.nxt (x.seg.header.seq + UInt32.ofNat x.seg.segLen)
-        have grows : (st.nxt - st.una).toNat ≤
-            (x.seg.header.seq + UInt32.ofNat x.seg.segLen - st.una).toNat := by
-          rw [Nat.mod_eq_of_lt (by omega)] at split
-          omega
-        simp only [outstanding, selected, Option.isSome_some, Bool.true_and] at old ⊢
-        rw [TcpLayerAcceptable.inRange32_eq, decide_eq_true_eq] at old ⊢
-        exact lt_of_lt_of_le old grows
-      · simpa only [outstanding, selected] using old
 
 /-- For any `ValidTraceUntimed` trace `p` whose `sndState` matches `(una, max)`
 with `max - una ≤ 1073741826`, every byte `y ∈ [max, una + 2^31)` satisfies
@@ -196,6 +172,18 @@ theorem proj_snoc_dataUser {Message : Type} (tr : List (Entry Message))
   rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
     exact proj_snoc_none _ _ rfl
 
+private theorem settings_read_snoc_dataUser {Message : Type} (defaults : Settings)
+    (tr : List (Entry Message)) {e : Entry Message} (he : IsDataUserEntry e) :
+    defaults.read (tr ++ [e]) = defaults.read tr := by
+  rw [Settings.read_append]
+  rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ |
+    ⟨_, _, _, rfl⟩ <;> rfl
+
+private theorem settingsNow_snoc_dataUser {Message : Type} (cfg : EndpointConfig)
+    (tr : List (Entry Message)) {e : Entry Message} (he : IsDataUserEntry e) :
+    settingsNow cfg (tr ++ [e]) = settingsNow cfg tr :=
+  settings_read_snoc_dataUser _ tr he
+
 theorem dataUser_preserves_meta {Message : Type} (cfg : EndpointConfig) (a : Agreed)
     (l : List (Ev Message)) (reopened : Bool) {e : Entry Message} (he : IsDataUserEntry e) :
     let tr := entries l
@@ -221,10 +209,10 @@ theorem dataUser_preserves_meta {Message : Type} (cfg : EndpointConfig) (a : Agr
   have hop_f : Entry.openCall e = false := by
     rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> rfl
   refine ⟨hpr, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · unfold nagleOn; rw [htr', lastCall_snoc_dataUser tr he _ (fun _ _ _ => rfl) (fun _ => rfl)]
-  · unfold reportsOn; rw [htr', lastCall_snoc_dataUser tr he _ (fun _ _ _ => rfl) (fun _ => rfl)]
-  · unfold diffservNow; rw [htr', lastCall_snoc_dataUser tr he _ (fun _ _ _ => rfl) (fun _ => rfl)]
-  · unfold ttlNow; rw [htr', lastCall_snoc_dataUser tr he _ (fun _ _ _ => rfl) (fun _ => rfl)]
+  · unfold nagleOn; rw [htr', settingsNow_snoc_dataUser cfg tr he]
+  · unfold reportsOn; rw [htr', settingsNow_snoc_dataUser cfg tr he]
+  · unfold diffservNow; rw [htr', settingsNow_snoc_dataUser cfg tr he]
+  · unfold ttlNow; rw [htr', settingsNow_snoc_dataUser cfg tr he]
   · unfold openedPassively; rw [htr', lastCall_snoc_dataUser tr he _ (fun _ _ _ => rfl) (fun _ => rfl)]
   · unfold listening; rw [hpr, htr', lastCall_snoc_dataUser tr he _ (fun _ _ _ => rfl) (fun _ => rfl)]
   · unfold listens; rw [entries_snoc_entry, lastCall_snoc_dataUser tr he _ (fun _ _ _ => rfl) (fun _ => rfl)]
@@ -270,10 +258,10 @@ private theorem dataUser_preserves_extra {Message : Type} (cfg : EndpointConfig)
     unfold lastReductionOffset; rw [TcpLayerUser.prefixes_snoc, List.foldl_append]
     rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> rfl
   refine ⟨?_, ?_, ?_, ?_, hcn, hda, hir, hle, ?_⟩
-  · unfold cubicOn; rw [lastCall_snoc_dataUser tr he _ (fun _ _ _ => rfl) (fun _ => rfl)]
-  · unfold r2Now; rw [lastCall_snoc_dataUser tr he _ (fun _ _ _ => rfl) (fun _ => rfl)]
-  · unfold userTimeoutNow; rw [lastCall_snoc_dataUser tr he _ (fun _ _ _ => rfl) (fun _ => rfl)]
-  · unfold keepAliveNow; rw [lastCall_snoc_dataUser tr he _ (fun _ _ _ => rfl) (fun _ => rfl)]
+  · unfold cubicOn; rw [settings_read_snoc_dataUser _ tr he]
+  · unfold r2Now; rw [settingsNow_snoc_dataUser cfg tr he]
+  · unfold userTimeoutNow; rw [settings_read_snoc_dataUser _ tr he]
+  · unfold keepAliveNow; rw [settingsNow_snoc_dataUser cfg tr he]
   · unfold reducedThisWindow; rw [hlro, proj_snoc_dataUser tr he, sentNew_snoc_dataUser a tr he]
 
 theorem listenCarried_snoc_nonSetting {Message : Type} {a : Agreed}
@@ -364,17 +352,18 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
     (hm : RowMatchesInc lwB lwE l nm row last)
     (hst : row'.state = row.state) (hends : row'.ends = row.ends)
     (hag : row'.agreed = row.agreed) (hcong : row'.congestion = row.congestion)
-    (hcc : row'.cc = row.cc) (hecn : row'.ecn = row.ecn)
+    (hsettings : row'.settings = row.settings) (hecn : row'.ecn = row.ecn)
     (hkarn : row'.karn = row.karn) (htim : row'.timers = row.timers)
     (huna : row'.send.una = row.send.una) (hmax : row'.send.max = row.send.max)
-    (hnag : row'.nagle = row.nagle) (hret : row'.retrans = row.retrans)
+    (hnag : row'.nagle = row.nagle) (_hret : row'.retrans = row.retrans)
     (hut : row'.user_timeout_ms = row.user_timeout_ms) (hka : row'.keep_alive_ms = row.keep_alive_ms)
-    (hrep : row'.reports = row.reports) (htos : row'.tos = row.tos)
+    (_hrep : row'.reports = row.reports) (htos : row'.tos = row.tos)
     (hhop : row'.hop_limit = row.hop_limit) (hop : row'.opened = row.opened)
     (hloss_fl : row'.send_cold.loss_flight = row.send_cold.loss_flight)
     (hep_bud : row'.send_cold.ep_seg_budget = row.send_cold.ep_seg_budget)
     (hep_sent : row'.send_cold.ep_seg_sent = row.send_cold.ep_seg_sent)
-    (hep_rend : row'.send_cold.ep_round_end = row.send_cold.ep_round_end)
+    (hep_first : row'.send_cold.ep_first_seq = row.send_cold.ep_first_seq)
+    (hep_last : row'.send_cold.ep_last_seq = row.send_cold.ep_last_seq)
     (hprev_st : row'.send_cold.prev_loss_start = row.send_cold.prev_loss_start)
     (hprev_end : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
     (hhas_rxw : row'.has_rx_ack_window = row.has_rx_ack_window)
@@ -382,14 +371,13 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
     let last' : Inc Msg := { last with own := last.own ++ [.entry e] }
     let tr' := entries last'.log
     (nagleOn tcpEndpointConfig tr' = (match row'.nagle with | .On => true | .Off => false) ∧
-     cubicOn tr' = (match row'.cc.algorithm with | .Cubic => true | .Reno => false) ∧
+     cubicOn tr' = (match row'.settings.algorithm with | .Cubic => true | .Reno => false) ∧
      r2AboveR1 tcpEndpointConfig.r1 (r2Now tcpEndpointConfig tr') =
-       (if row'.retrans.r2_ms = seq.FAR then none else some (.elapsed row'.retrans.r2_ms.val)) ∧
-     row'.retrans.r1_ms.val = 3000 ∧
+       (if row'.settings.r2_ms = seq.FAR then none else some (.timeoutsAndElapsed 4 row'.settings.r2_ms.val)) ∧
      userTimeoutNow tr' = (if row'.user_timeout_ms = seq.FAR then none else some row'.user_timeout_ms.val) ∧
      (keepAliveNow tcpEndpointConfig tr').1 = (row'.keep_alive_ms != seq.FAR) ∧
      (row'.keep_alive_ms ≠ seq.FAR → (keepAliveNow tcpEndpointConfig tr').2 = row'.keep_alive_ms.val) ∧
-     reportsOn tcpEndpointConfig tr' = (match row'.reports.enabled with | .On => true | .Off => false) ∧
+     reportsOn tcpEndpointConfig tr' = (match row'.settings.reports with | .On => true | .Off => false) ∧
      diffservNow tcpEndpointConfig tr' = row'.tos.val / 4 ∧
      ttlNow tcpEndpointConfig tr' = (match row'.hop_limit with | none => tcpEndpointConfig.ttl | some v => v.val) ∧
      openedPassively tr' = (match row'.opened with | .Passive => true | .Active => false)) ∧
@@ -412,8 +400,8 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
         row'.congestion.recover.val + 1 ≤ row'.send.max.val ∧
         row'.send_cold.ep_seg_budget.val ≤ max (ep.segments / 2) 1 ∧
         row'.send_cold.ep_seg_sent.val ≤ row'.send_cold.ep_seg_budget.val ∧
-        row'.send.una.val ≤ row'.send_cold.ep_round_end.val ∧
-        row'.send_cold.ep_round_end.val ≤ row'.send.max.val ∧
+        (row'.send_cold.ep_seg_sent.val > 0 → row'.send_cold.ep_first_seq.val < row'.send.max.val) ∧
+        (row'.send_cold.ep_seg_sent.val > 0 → row'.send_cold.ep_last_seq.val < row'.send.max.val) ∧
         ∀ i s n, i < tr'.length →
           tr'[i]? = some (.sent s n) →
           streamSend last'.agreed (proj (tr'.take i)) s.seg = true →
@@ -428,8 +416,11 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
                  decide (0 < z.seg.segLen) &&
                  (lossEpisode last'.agreed (tr'.take k)).1.isSome
              | _ => false)).length) ≤ row'.send_cold.ep_seg_sent.val) ∧
-      (rtoRecoveryPoint last'.agreed tr' ≠ none →
-        row'.send.una.val ≤ row'.congestion.recover.val + 1) ∧
+      ((rtoRecoveryPoint last'.agreed tr' ≠ none →
+          row'.send.una.val ≤ row'.congestion.recover.val + 1) ∧
+        (∀ rp, rtoRecoveryPoint last'.agreed tr' = some rp →
+          rp = UInt32.ofNat (row'.congestion.recover.val + 1) ∧
+          row'.congestion.recover.val + 1 ≤ row'.send.max.val)) ∧
       (row'.has_rx_ack_window = true ↔
         ((rxs last'.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).isEmpty = false) ∧
       (∀ r, ((rxs last'.proto).filter (fun r => r.d.action == .process && r.seg.header.flags.ack)).getLast? = some r →
@@ -456,7 +447,8 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
                   then c.cwnd - pc.cwnd else 0
                 | _, _ => 0).sum
             (row'.congestion.round_end.val ≤ y → caSum = 0) ∧
-            (y < row'.congestion.round_end.val → caSum ≤ maxSmssInRange tr' i (tr'.length - 1)))) ∧
+            (y < row'.congestion.round_end.val → caSum ≤ maxSmssInRange tr' i (tr'.length - 1))) ∧
+      rowRepairHistory row' last') ∧
     (HasFourTuple row'.state →
       (ectEver last'.proto = true → row'.agreed.ecn = .On) ∧
       (ecnMayMark last'.proto = true → row'.agreed.ecn = .On) ∧
@@ -529,13 +521,12 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
           have := hout l hl1 hl2
           rwa [List.take_append_of_le_length (by omega)] at this)
   refine ⟨?_, ?_, ?_, ?_⟩
-  · obtain ⟨s1, s2, s3, s3b, s4, s5, s6, s7, s8, s9, s10⟩ := hm.settings_sync
-    rw [htr', hnag, hcc, hret, hut, hka, hrep, htos, hhop, hop]
+  · obtain ⟨s1, s2, s3, s4, s5, s6, s7, s8, s9, s10⟩ := hm.settings_sync
+    simp only [htr', hnag, hsettings, hut, hka, htos, hhop, hop]
     have htr_l : tr ++ [e] = entries (last.log ++ [.entry e]) := (entries_snoc_entry last.log e).symm
     refine ⟨by rw [htr_l, hmeta.2.1]; exact s1,
       by rw [hex.1]; exact s2,
       by rw [hex.2.1]; exact s3,
-      s3b,
       by rw [hex.2.2.1]; exact s4,
       by rw [hex.2.2.2.1]; exact s5,
       by rw [hex.2.2.2.1]; exact s6,
@@ -546,9 +537,29 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
   · intro hft hest
     have hft0 : HasFourTuple row.state := hst ▸ hft
     have hest0 : established last.agreed last.proto = true := hproto' ▸ hest
-    obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13⟩ := hm.cong_sync hft0 hest0
+    have before := hm.cong_sync hft0 hest0
+    unfold rowCongestionHistory rowPreviousLoss rowAvoidanceHistory at before
+    obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14⟩ := before
+    have hrepair : rowRepairHistory row' last' := by
+      refine rowRepairHistory_append [e] c14 htr' rfl (le_of_eq (by rw [hcong]))
+        (le_of_eq (by rw [hcong])) (Or.inl (by rw [hcong])) (by rw [huna]) (by rw [hmax])
+        (by rw [hst]; exact id) ?_ ?_
+      · intro j x m hj
+        cases j with
+        | zero =>
+          simp only [List.getElem?_cons_zero, Option.some.injEq] at hj
+          subst hj
+          rcases he with ⟨_, _, _, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, _, _, _, h⟩ | ⟨_, _, _, h⟩ <;> cases h
+        | succ j => simp at hj
+      · intro j t cv pc hj
+        cases j with
+        | zero =>
+          simp only [List.getElem?_cons_zero, Option.some.injEq] at hj
+          subst hj
+          rcases he with ⟨_, _, _, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, _, _, _, h⟩ | ⟨_, _, _, h⟩ <;> cases h
+        | succ j => simp at hj
     rw [htr', hproto', show last'.agreed = last.agreed from rfl, hcong, hag, hends, huna, hmax,
-        hloss_fl, hep_bud, hep_sent, hep_rend, hprev_st, hprev_end, hhas_rxw, hlast_rxw]
+        hloss_fl, hep_bud, hep_sent, hep_first, hep_last, hprev_st, hprev_end, hhas_rxw, hlast_rxw]
     refine ⟨by rw [hex.2.2.2.2.1]; exact c1, c2, c3,
       by rw [hex.2.2.2.2.2.1]; exact c4,
       by rw [hex.2.2.2.2.2.1]; exact c5,
@@ -558,7 +569,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
       by rw [hrto_rec]; exact c9,
       c10, c11,
       by rw [hex.2.2.2.2.2.2.2.1]; exact c12,
-      fun i s n hlti hi hss y hy1 hy2 hocc => ?_⟩
+      fun i s n hlti hi hss y hy1 hy2 hocc => ?_, hrepair⟩
     · rw [hex.2.2.2.2.2.2.2.1] at hep
       obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9⟩ := c8 ep hep
       refine ⟨e1, e2, e3, e4, e5, e6, e7, e8, fun i s n hlti hi hss hle_i hocc => ?_⟩
@@ -1068,7 +1079,7 @@ theorem tcpTopRel_snoc_hostRefused {M Bf Rn Rw Ow : Type}
       · left; obtain ⟨n, hc, hlt, hr⟩ := hs
         exact ⟨n, by rw [hcnt]; exact hc, hlt, by rw [hother i heq]; exact hr⟩
   have hclock'_clean : ClockInv mem laws config.receive_bytes key s' (l ++ [ev]) := by
-    refine ⟨hkey.trans hrel.clock_inv.key_eq, hkept'.allowed.2.2.2,
+    refine ⟨hkey.trans hrel.clock_inv.key_eq, hkept'.allowed.2.2.2.1,
       by rw [hclk, ht_eq, hlat'],
       fun e he ta hta => ?_,
       by rw [howed]; exact hrel.clock_inv.owed_cap_pos,
@@ -1198,7 +1209,7 @@ theorem tcpTopRel_snoc_hostRefused {M Bf Rn Rw Ow : Type}
       (toHostLog (l ++ [ev])) cs := by
     rw [hto_eq]; exact hreads
   have hrows' : RowsInv mem laws config key s' cs (l ++ [ev]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hrows.count_ok; exact ⟨n, by rw [hcnt]; exact hc, hle⟩
     · intro i row' g hs' hnm
       rw [hto_eq] at hnm
@@ -1223,10 +1234,6 @@ theorem tcpTopRel_snoc_hostRefused {M Bf Rn Rw Ow : Type}
       · change row0.state = .Established at established
         rw [hcl0] at established
         cases established
-    · intro i row' hs'
-      rcases hslot_rel i row' hs' with hs | ⟨row0, hs0, _, rfl⟩
-      · exact hrows.echo_negotiated i row' hs
-      · exact hrows.echo_negotiated i row0 hs0
     · intro i row' hs'
       rcases hslot_rel i row' hs' with hs | ⟨row0, hs0, _, rfl⟩
       · exact hrows.rx_shift_eq i row' hs
@@ -1385,6 +1392,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
     {cs : Nat → List (Inc Msg)}
     (hclock : ClockInv mem laws config.receive_bytes key s l)
     (hqueue : HostQueueInv mem laws s l)
+    (unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l)
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hrows : RowsInv mem laws config key s cs l)
     (hnb : NotBeforeInv mem laws s cs l)
@@ -1418,11 +1426,12 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
     (hr_agreed : row'.agreed = row.agreed)
     (hr_ts_offset : row'.send_cold.ts_offset = row.send_cold.ts_offset)
     (hr_timers : row'.timers = row.timers)
+    (hr_tw_at_far : row'.tw_at_far = row.tw_at_far)
+    (hr_settings : row'.settings = row.settings)
     (hr_reset : row'.reset = row.reset)
     (hr_reports : row'.reports = row.reports)
     (hr_retrans : row'.retrans = row.retrans)
     (hr_reopen : row'.reopen = row.reopen)
-    (hr_ecn : row'.ecn = row.ecn)
     (hr_ka_at : row'.keep_alive_at = row.keep_alive_at)
     (hr_ut_at : row'.user_timeout_at = row.user_timeout_at)
     (hr_ut_ms : row'.user_timeout_ms = row.user_timeout_ms)
@@ -1453,27 +1462,27 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
       row'.rtt_config =
         { granularity := 1#u64, initial_rto := 1000#u64,
           minimum := 1000#u64, maximum := some 60000#u64 })
-    (hr_sbuf_le : row.send.buffer.len.val ≤ row'.send.buffer.len.val)
-    (hr_zwp : 0 < row'.send.buffer.len.val → 0 < row.send.buffer.len.val ∨ row'.owes = true)
+    (hr_sbuf_le : row.send_buffer.len.val ≤ row'.send_buffer.len.val)
+    (hr_zwp : 0 < row'.send_buffer.len.val → 0 < row.send_buffer.len.val ∨ row'.owes = true)
     (hr_cold : ColdMaskSound row')
-    (hr_rxsh : tcpShiftFor ((bufLaw laws).view row'.recv.buffer.storage).length =
+    (hr_rxsh : tcpShiftFor ((bufLaw laws).view row'.recv_buffer.storage).length =
       tcpShiftFor config.receive_bytes.val)
-    (hr_rbuf_cap : ((bufLaw laws).view row'.recv.buffer.storage).length =
-      ((bufLaw laws).view row.recv.buffer.storage).length)
+    (hr_rbuf_cap : ((bufLaw laws).view row'.recv_buffer.storage).length =
+      ((bufLaw laws).view row.recv_buffer.storage).length)
     (hr_presync :
       (row'.state = .Closed →
         row'.recv.edge.val - row'.recv.next.val ≤ 1073741824) ∧
       (row'.state = .Listen →
         row'.send.fin = conn.Fin.None ∧ row'.recv.fin = false ∧
-        row'.recv.buffer.len = 0#usize ∧
+        row'.recv_buffer.len = 0#usize ∧
         row'.recv.edge.val - row'.recv.next.val ≤ 1073741824) ∧
       (row'.state = .SynSent →
-        row'.recv.fin = false ∧ row'.recv.buffer.len = 0#usize ∧
+        row'.recv.fin = false ∧ row'.recv_buffer.len = 0#usize ∧
         row'.send.max.val ≤ row'.send.iss.val + 1 ∧
         row'.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧
-        row'.recv.early.len = 0#usize))
+        row'.early.len = 0#usize))
     (hr_maxbuf : HasFourTuple row'.state →
-      row'.send.max.val ≤ textStart row' + row'.send.buffer.len.val +
+      row'.send.max.val ≤ textStart row' + row'.send_buffer.len.val +
         (match row'.send.fin with | .Sent at' => if row'.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
@@ -1483,19 +1492,19 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) (tcpNameId nm) row'
         { last with own := last.own ++ [.entry e] })
     (hr_slot_wf' :
-      RingWf (bufLaw laws) row'.recv.buffer ∧
-      RingWf (bufLaw laws) row'.send.buffer ∧
-      config.receive_bytes.val ≤ ((bufLaw laws).view row'.recv.buffer.storage).length ∧
-      config.send_bytes.val ≤ ((bufLaw laws).view row'.send.buffer.storage).length ∧
-      config.runs.val ≤ ((runsLaw laws).view row'.recv.early.rows).length ∧
+      RingWf (bufLaw laws) row'.recv_buffer ∧
+      RingWf (bufLaw laws) row'.send_buffer ∧
+      config.receive_bytes.val ≤ ((bufLaw laws).view row'.recv_buffer.storage).length ∧
+      config.send_bytes.val ≤ ((bufLaw laws).view row'.send_buffer.storage).length ∧
+      config.runs.val ≤ ((runsLaw laws).view row'.early.rows).length ∧
       config.runs.val ≤ ((runsLaw laws).view row'.sacked.rows).length ∧
       TcpLayerSackInv.SackBoardInv (runsLaw laws) row' ∧
-      TcpLayerSackInv.RunsInv (runsLaw laws) row'.recv.early row'.recv.next.val
+      TcpLayerSackInv.RunsInv (runsLaw laws) row'.early row'.recv.next.val
         (min row'.recv.edge.val
           (row'.recv.next.val +
-            (((bufLaw laws).view row'.recv.buffer.storage).length - row'.recv.buffer.len.val))) ∧
+            (((bufLaw laws).view row'.recv_buffer.storage).length - row'.recv_buffer.len.val))) ∧
       row'.ack_delay_ms.val ≤ 200 ∧
-      row'.challenge.count.val ≤ row'.challenge.limit.val ∧
+      row'.challenge.count.val ≤ row'.settings.challenge_limit.val ∧
       (row'.keep_alive_ms = seq.FAR ∨
         (1 ≤ row'.keep_alive_ms.val ∧ row'.keep_alive_ms.val ≤ seq.FAR.val / 4)) ∧
       (row'.user_timeout_ms = seq.FAR ∨
@@ -1536,10 +1545,10 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
         TxChecksumAndMtuOk row' ∧
         CongestionWf row'.congestion row'.cc.cubic ∧
         (∀ at' : U64, row'.send.fin = conn.Fin.Sent at' →
-          (row'.send.una.val ≤ at'.val → at'.val = textStart row' + row'.send.buffer.len.val) ∧
-          (at'.val < row'.send.una.val → row'.send.buffer.len.val = 0)) ∧
+          (row'.send.una.val ≤ at'.val → at'.val = textStart row' + row'.send_buffer.len.val) ∧
+          (at'.val < row'.send.una.val → row'.send_buffer.len.val = 0)) ∧
         row'.recv.edge.val - row'.recv.next.val ≤
-          ((bufLaw laws).view row'.recv.buffer.storage).length - row'.recv.buffer.len.val ∧
+          ((bufLaw laws).view row'.recv_buffer.storage).length - row'.recv_buffer.len.val ∧
         (row'.retrans.probe_since = seq.FAR ∨ row'.retrans.probe_since.val ≤ row'.now.val) ∧
         row'.generation.val > 0)) :
     let r := tcpHostForm config.receive_bytes key
@@ -1610,7 +1619,8 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
   obtain ⟨prs, hprs, hnod_p, hpend_p, hmem_p⟩ := hqueue.pending_reports_match
   have hallowed : r.Allowed (l ++ [ev]) :=
     ⟨⟨cs', hreads'⟩, ⟨ost, owedState_snoc_host host hnod_hev⟩,
-     ⟨prs, pendingReports_snoc_host hprs⟩, hnd'⟩
+     ⟨prs, pendingReports_snoc_host hprs⟩, hnd', unmatchedIcmpOk_append unmatched (by simp [ev]),
+     TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩
   have hslot_rel : ∀ i r0, SlotSome mem s' i r0 →
       (i = nm.row ∧ row' = r0) ∨ (i ≠ nm.row ∧ SlotSome mem s i r0) := by
     intro i r0 hs'
@@ -1758,7 +1768,8 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
           awaitsAt_snoc_nonOpen (slotRecordId i r0) (tcpNameId nm) (toHostLog l)
             ⟨none, none, .entry e⟩ hno] using hm.syn_recv_listen_carried hst hop htw }
   have hreop_clean' : ∀ nm' ∈ names (toHostLog (l ++ [ev])), ∀ inc ∈ cs' nm',
-      ∀ y m, inc.carried = [.entry (.received y m)] →
+      ∀ y m, (inc.start = .reopened ∧
+        inc.carried.getLast? = some (.entry (.received y m))) →
         y.d.queued = [] ∧ y.seg.header.flags.fin = false := by
     intro nm' hnm' inc hinc y m hcar
     have hnm_l := (hnames_eq nm').mp hnm'
@@ -1791,7 +1802,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
     · simp only [cs', heq, ↓reduceIte] at hinc
       exact hrows.listen_start_clean _ hn_old inc hinc hx
   have hrows' : RowsInv mem laws config key s' cs' (l ++ [ev]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', hlisten_clean', ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', hlisten_clean', ?_, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hrows.count_ok; exact ⟨n, by rw [hcnt]; exact hc, hle⟩
     · intro i r0 g hs' hnm
       have hnm_l := (hnames_eq _).mp hnm
@@ -1814,13 +1825,6 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
       · rw [hr_state, hr_fin]; exact hrows.est_fin_none nm.row row hslot
       · exact hrows.est_fin_none i r0 hs
-    · intro i r0 hs'
-      rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-      · exact EchoRow.frame (hrows.echo_negotiated nm.row row hslot)
-          (congrArg conn.Agreed.ecn hr_agreed) (congrArg conn.EcnState.ece_owed hr_ecn)
-          (fun hold => (congrArg conn.EcnState.timer_hold hr_ecn).trans hold)
-          (congrArg conn.EcnState.reduced_until hr_ecn) hr_reopen
-      · exact hrows.echo_negotiated i r0 hs
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
       · exact hr_rxsh
@@ -1951,15 +1955,14 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
       · have hftw0 : row.reopen.from_tw = true := by rw [← hr_reopen]; exact hftw
         have hact0 : ActiveRowInc mem laws s cs l nm.row row last :=
           ⟨hslot, hne_cl, by rw [hrec_id, hcs_nm]; simp, by rw [hrec_id]; exact hmatch0⟩
-        have hst_sr := (hrows.reopen_saved_sync nm.row row last hact0 hftw0).1
-        -- `row'` is open data (`IsOpenDataState`), never `.SynReceived`? Wait: handle both!
         have hinc_eq : inc' = last' := by
           have hgl := hact.2.2.1
           rw [hrec_id'] at hgl; simp [cs', last'] at hgl; exact hgl.symm
         subst hinc_eq
-        obtain ⟨h1, h2, h3, pre, prev, hcs_eq, hp1, hp2, hp3, hrest⟩ :=
+        obtain ⟨h1, h2, saved, pre, prev, savedRead, hcs_eq, hbody⟩ :=
           hrows.reopen_saved_sync nm.row row last hact0 hftw0
-        refine ⟨by rw [hr_state]; exact h1, by rw [hr_reopen]; exact h2, h3, pre, prev, ?_, hp1, hp2, hp3, ?_⟩
+        refine ⟨by rw [hr_state]; exact h1, h2, saved, pre, prev,
+          by rw [hr_reopen]; exact savedRead, ?_, ?_⟩
         · rw [hrec_id']; simp only [cs', ↓reduceIte]
           rw [hrec_id] at hcs_eq
           have hinit_eq : init = pre ++ [prev] := by
@@ -1967,24 +1970,31 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
               simpa [List.append_assoc] using hcs_nm.symm.trans hcs_eq
             exact List.append_inj_left' h1 rfl
           rw [hinit_eq]; simp [List.append_assoc, last']
-        · rw [hr_reopen, hr_ends, hr_rbuf_cap]
-          rcases hrest with ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15,
-            r16, r17, r18, r19, r20, r21, r22, r23, r24, r25, r26, r27, r28, r29, r30, r31, r32,
-            r33, r34, r35, r36, r37, r38, r39⟩
-          refine ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15,
-            r16, r17, r18, r19, r20, r21, r22, r23, r24, r25, r26, r27, r28, r29, r30, r31, r32,
-            r33, r34, r35, r36, r37, ?_, ?_⟩
-          · intro hon
-            obtain ⟨ts0, ts1, ts2, ts3, ts4, ts5, ts6⟩ := r38 hon
-            refine ⟨ts0, ts1, Nat.le_trans ts2 hnow_mono, ts3, ts4, ts5, fun tc htc => ?_⟩
-            obtain ⟨u1, u2, u3, u4, u5, u6⟩ := ts6 tc htc
-            exact ⟨u1, u2, u3, fun hf => Nat.lt_of_lt_of_le (u4 hf) (Nat.sub_le_sub_right hnow_mono _), u5, u6⟩
-          · have remaining := r39
-            iterate 47 (refine ⟨remaining.1, ?_⟩; replace remaining := remaining.2)
-            refine ⟨?_, remaining.2⟩
-            intro observed hobserved
-            exact (remaining.1 observed (Nat.le_trans hnow_mono hobserved)).trans
-              (remaining.1 row'.now.val hnow_mono).symm
+        · have body : TcpLayerTopTimersTickSlot.ReopenBody config key last prev saved row.settings
+              row.reopen.prev_max row.ends ((bufLaw laws).view row.recv_buffer.storage).length row.now.val :=
+            hbody
+          have retimed := TcpLayerTopTimersTickSlot.reopenBody_now_mono body hnow_mono
+          rw [hr_reopen, hr_settings, hr_ends, hr_rbuf_cap]
+          change TcpLayerTopTimersTickSlot.ReopenBody config key last' prev saved row.settings
+            row.reopen.prev_max row.ends ((bufLaw laws).view row.recv_buffer.storage).length row'.now.val
+          have appended : entries last'.log = entries last.log ++ [e] := by
+            have entryLog : last'.log = last.log ++ [.entry e] := by
+              unfold Conn.log
+              simp [last', List.append_assoc]
+            rw [entryLog, entries_snoc_entry]
+          have settingsKept (defaults : Settings) :
+              defaults.read (entries last.log ++ [e]) = defaults.read (entries last.log) :=
+            settings_read_snoc_dataUser defaults _ he
+          unfold TcpLayerTopTimersTickSlot.ReopenBody at retimed ⊢
+          dsimp only at retimed ⊢
+          rw [appended, show last'.pair = last.pair from rfl]
+          simp only [nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn,
+            diffservNow, ttlNow, settingsNow, settingsKept, lastCall_append]
+          rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ |
+            ⟨_, _, _, rfl⟩ <;>
+            simpa only [nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn,
+              diffservNow, ttlNow, settingsNow, lastCall, List.reverse_singleton,
+              List.filterMap_cons, List.filterMap_nil, List.head?_nil, Option.none_or] using retimed
       · have hcs_eq : cs' (slotRecordId i r0) = cs (slotRecordId i r0) := by
           simp [cs', hother_id_ne i r0 hne]
         have hgl : (cs (slotRecordId i r0)).getLast? = some inc' := by
@@ -2050,11 +2060,11 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
       · exact (hnb.persist_at_una i r0 inc' hact0).clock_mono clock
     · intro i r0 inc' hact htw
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
-      · rw [hr_timers, hr_reopen, hproto_last']; exact hnb.time_wait_exact nm.row row last hact0 (hr_state ▸ htw)
+      · rw [hr_timers, hr_tw_at_far, hproto_last']; exact hnb.time_wait_exact nm.row row last hact0 (hr_state ▸ htw)
       · exact hnb.time_wait_exact i r0 inc' hact0 htw
     · intro i r0 hs' hne
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-      · rw [hr_timers, hr_reopen]; exact hnb.time_wait_only nm.row row hslot (hr_state ▸ hne)
+      · rw [hr_timers, hr_tw_at_far]; exact hnb.time_wait_only nm.row row hslot (hr_state ▸ hne)
       · exact hnb.time_wait_only i r0 hs hne
     · intro i r0 hs' hcl
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
@@ -2167,7 +2177,7 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
         · exact Or.inr (Or.inr (Or.inr (by rw [hclk, hnow1]; omega)))
     · intro i r0 inc' hact hfq heq hempty
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
-      · have hempty_old : row.send.buffer.len = 0#usize := by
+      · have hempty_old : row.send_buffer.len = 0#usize := by
           apply UScalar.eq_of_val_eq
           have hempty_val := congrArg UScalar.val hempty
           have hzero : (0#usize).val = 0 := by decide
@@ -2210,7 +2220,6 @@ theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
 #print axioms sentBefore_false_of_ge_max
 #print axioms sndFlight_le_window_max_of_eventOk
 #print axioms sndFlight_lt_half_of_eventOk
-#print axioms outstanding_sndStep_sent
 #print axioms dataUser_preserves_meta
 #print axioms tcpTopRel_snoc_hostRefused
 #print axioms live_dataUser_step_invs

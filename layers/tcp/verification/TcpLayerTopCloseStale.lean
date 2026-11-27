@@ -167,7 +167,7 @@ theorem callObl_refused {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
           (l ++ [.hostRefused ((tcpHostForm config.receive_bytes key).clock l now) (.call nm c) why]) := by
       rw [TcpLayerTopCloseLog.latest_append]; exact Nat.le_max_left _ _
     refine frame laws config hrel hstep ⟨hh, ho, hp, fun t nm hx => List.mem_append_left _ hx,
-      hk.allowed.2.2.2,
+      hk.allowed.2.2.2.1,
       fun hrec => recoverable_drop_neutral config.receive_bytes key hne (fun t nm h => nomatch h)
         hlatle hrec⟩ ?_ hk
     rw [TcpLayerTopCloseLog.latest_append, latest_single]

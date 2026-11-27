@@ -173,42 +173,6 @@ structure FinInOrder (a : Agreed) (p : List Event) (x : Rx) (old : ReceiveState)
   fin_added : (receivePositions a p x).contains (old.next + UInt32.ofNat d) = true
   cover : ∀ i < d, old.next + UInt32.ofNat i ∈ old.queued ++ receivePositions a p x
 
-private theorem consume_covered_fin (old : ReceiveState) (positions : List UInt32) (d : Nat)
-    (dist : d + 1 < 2147483648)
-    (cover : ∀ i ≤ d, old.next + UInt32.ofNat i ∈ old.queued ++ positions) :
-    let f := old.next + UInt32.ofNat d
-    let qs := (old.queued ++ positions).filter (fun y => le32 old.next y && le32 y f)
-    consumePositions qs.length old.next qs = old.next + UInt32.ofNat (d + 1) ∧
-      lt32 f (consumePositions qs.length old.next qs) = true := by
-  intro f qs
-  have hd : d < 2147483648 := by omega
-  have hcovq : ∀ i ≤ d, old.next + UInt32.ofNat i ∈ qs := by
-    intro i hi
-    rw [List.mem_filter]
-    refine ⟨?_, ?_⟩
-    · exact cover i hi
-    · rw [le32_add old.next i (by omega), le32_add_add old.next i d hi hd]; rfl
-  have hstop : qs.contains (old.next + UInt32.ofNat (d + 1)) = false := by
-    rw [← add_succ]
-    apply Bool.eq_false_iff.mpr
-    intro hc
-    have hm := List.contains_iff_mem.mp hc
-    rw [List.mem_filter] at hm
-    have h2 := hm.2
-    rw [le32_succ_false, Bool.and_false] at h2
-    exact Bool.false_ne_true h2
-  have hlen := cover_length qs old.next d (by omega) hcovq
-  have hcons := consume_run qs d old.next qs.length
-    (fun i hi => List.contains_iff_mem.mpr (hcovq i hi)) hstop hlen
-  refine ⟨hcons, ?_⟩
-  rw [hcons, ← add_succ]
-  rw [lt32_nat]
-  have h1 : (f + 1).toNat = (f.toNat + 1) % 4294967296 := by rw [UInt32.toNat_add]; rfl
-  rw [h1]
-  have := f.toNat_lt
-  simp only [decide_eq_true_eq]
-  omega
-
 /-- **The eighth check in the receive log:** with the FIN in order, the
 arrival moves RCV.NXT over the FIN (to `f + 1`), and records the FIN at `f`
 as done. -/
@@ -218,70 +182,43 @@ theorem receiveArrival_fin {a : Agreed} {p : List Event} {x : Rx} {old : Receive
       q.next = old.next + UInt32.ofNat (d + 1) ∧
       q.fin = some (old.next + UInt32.ofNat d) ∧
       q.finDone = true := by
-  have covered : ∀ i ≤ d, old.next + UInt32.ofNat i ∈ old.queued ++ receivePositions a p x := by
-    intro i within
-    rcases Nat.lt_or_eq_of_le within with before | rfl
-    · exact h.cover i before
-    · exact List.mem_append_right _ (List.contains_iff_mem.mp h.fin_added)
-  obtain ⟨next, done⟩ := consume_covered_fin old (receivePositions a p x) d h.dist covered
+  have hd : d < 2147483648 := by have := h.dist; omega
   unfold receiveArrival
   simp only [h.taken, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some,
     h.not_done, h.at_fin, h.fin_bit, h.fin_added, h.fin_none, Bool.and_self, h.ready]
-  exact ⟨_, rfl, next, rfl, done⟩
-
-/-- A taken segment that supplies the gap before a queued FIN consumes it
-without carrying a FIN itself. -/
-theorem receiveArrival_pending_fin {a : Agreed} {p : List Event} {x : Rx}
-    {old : ReceiveState} {d : Nat}
-    (taken : x.taken = true) (noFin : x.seg.header.flags.fin = false)
-    (pending : old.fin = some (old.next + UInt32.ofNat d)) (notDone : old.finDone = false)
-    (ready : established a (p ++ [.received x]) = true) (dist : d + 1 < 2147483648)
-    (heldMarker : old.next + UInt32.ofNat d ∈ old.queued)
-    (cover : ∀ i < d, old.next + UInt32.ofNat i ∈ old.queued ++ receivePositions a p x) :
-    ∃ q, receiveArrival a p (some old) x = some q ∧
-      q.next = old.next + UInt32.ofNat (d + 1) ∧
-      q.fin = some (old.next + UInt32.ofNat d) ∧ q.finDone = true := by
-  have covered : ∀ i ≤ d, old.next + UInt32.ofNat i ∈ old.queued ++ receivePositions a p x := by
-    intro i within
-    rcases Nat.lt_or_eq_of_le within with before | rfl
-    · exact cover i before
-    · exact List.mem_append_left _ heldMarker
-  obtain ⟨next, done⟩ := consume_covered_fin old (receivePositions a p x) d dist covered
-  unfold receiveArrival
-  simp only [taken, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some,
-    notDone, noFin, Bool.false_and, pending, ready]
-  exact ⟨_, rfl, next, rfl, done⟩
-
-/-- Appending the actual FIN-free gap fill keeps the consumed FIN in
-the receive log and owes an ACK for the advance past it. -/
-theorem receiveState_pending_fin {a : Agreed} {p : List Event} {x : Rx}
-    {old : ReceiveState} {d : Nat}
-    (state : receiveState a p = some old)
-    (taken : x.taken = true) (noFin : x.seg.header.flags.fin = false)
-    (pending : old.fin = some (old.next + UInt32.ofNat d)) (notDone : old.finDone = false)
-    (ready : established a (p ++ [.received x]) = true) (dist : d + 1 < 2147483648)
-    (heldMarker : old.next + UInt32.ofNat d ∈ old.queued)
-    (cover : ∀ i < d, old.next + UInt32.ofNat i ∈ old.queued ++ receivePositions a p x) :
-    ∃ final, receiveState a (p ++ [.received x]) = some final ∧
-      final.next = old.next + UInt32.ofNat (d + 1) ∧
-      final.fin = some (old.next + UInt32.ofNat d) ∧ final.finDone = true ∧
-      needsAck a p x = true := by
-  obtain ⟨q, arrival, next, fin, done⟩ :=
-    receiveArrival_pending_fin taken noFin pending notDone ready dist heldMarker cover
-  have step : receiveState a (p ++ [.received x]) =
-      receiveStep a (receiveState a p) (p, .received x) := by
-    unfold receiveState
-    rw [withPrefix_snoc_fin, List.foldl_append, List.foldl_cons, List.foldl_nil]
-  have ack : needsAck a p x = true := by
-    unfold needsAck
-    rw [taken, state, arrival]
-    simp only [Bool.true_and, Option.map_some, Option.getD_some]
-    rw [next]
-    exact lt32_add old.next (d + 1) (by omega) dist
-  rw [step, state]
-  unfold receiveStep
-  simp only [arrival, Option.map_some]
-  exact ⟨_, rfl, next, by simp [fin, done], done, ack⟩
+  set f := old.next + UInt32.ofNat d with hf
+  set qs := (old.queued ++ receivePositions a p x).filter
+    (fun y => le32 old.next y && le32 y f) with hqs
+  have hcovq : ∀ i ≤ d, old.next + UInt32.ofNat i ∈ qs := by
+    intro i hi
+    rw [hqs, List.mem_filter]
+    refine ⟨?_, ?_⟩
+    · rcases Nat.lt_or_eq_of_le hi with hlt | rfl
+      · exact h.cover i hlt
+      · exact List.mem_append_right _ (List.contains_iff_mem.mp h.fin_added)
+    · rw [le32_add old.next i (by omega), le32_add_add old.next i d hi hd]; rfl
+  have hstop : qs.contains (old.next + UInt32.ofNat (d + 1)) = false := by
+    rw [← add_succ, ← hf]
+    apply Bool.eq_false_iff.mpr
+    intro hc
+    have hm := List.contains_iff_mem.mp hc
+    rw [hqs, List.mem_filter] at hm
+    have h2 := hm.2
+    rw [le32_succ_false, Bool.and_false] at h2
+    exact Bool.false_ne_true h2
+  have hlen := cover_length qs old.next d (by omega) hcovq
+  have hcons := consume_run qs d old.next qs.length
+    (fun i hi => List.contains_iff_mem.mpr (hcovq i hi)) hstop hlen
+  have finished : lt32 f (consumePositions qs.length old.next qs) = true := by
+    rw [hcons, ← add_succ, ← hf]
+    rw [lt32_nat]
+    have h1 : (f + 1).toNat = (f.toNat + 1) % 4294967296 := by rw [UInt32.toNat_add]; rfl
+    rw [h1]
+    have := f.toNat_lt
+    simp only [decide_eq_true_eq]
+    omega
+  simp only [Option.any_some, finished, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+  exact ⟨_, rfl, hcons, rfl, rfl⟩
 
 /-- The receive state of the log with the in-order FIN appended: RCV.NXT is
 `f + 1`, the FIN is at `f` and done. -/
@@ -324,44 +261,9 @@ theorem needsAck_fin {a : Agreed} {p : List Event} {x : Rx} {old : ReceiveState}
   rw [hnext]
   exact lt32_add old.next (d + 1) (by omega) h.dist
 
-/-- A FIN with all of its text inside the receive window, starting at
-RCV.NXT, supplies every position through the FIN. -/
-theorem fin_in_order_at_next {a : Agreed} {p : List Event} {x : Rx} {old : ReceiveState}
-    (hst : receiveState a p = some old) (hfn : old.fin = none) (hfd : old.finDone = false)
-    (htk : x.taken = true) (hfin : x.seg.header.flags.fin = true)
-    (hsyn : x.seg.header.flags.syn = false)
-    (hready : established a (p ++ [.received x]) = true)
-    (hpeer : (peerSyn p).isSome = true)
-    (hseq : x.seg.header.seq = old.next) (hnxt : x.d.rcvNxt = old.next)
-    (hwnd : x.seg.data.length + 1 ≤ x.d.rcvWnd)
-    (hdist : x.seg.data.length + 1 < 2147483648) :
-    FinInOrder a p x old x.seg.data.length := by
-  have hlen : x.seg.segLen = x.seg.data.length + 1 := by
-    simp [Segment.segLen, hsyn, hfin]
-  have hpos (i : Nat) (hi : i ≤ x.seg.data.length) :
-      old.next + UInt32.ofNat i ∈ receivePositions a p x := by
-    have hnone : (peerSyn p).isNone = false := by
-      cases h : peerSyn p with
-      | none => rw [h] at hpeer; cases hpeer
-      | some _ => rfl
-    unfold receivePositions
-    rw [List.mem_filter, hnone, hseq, hnxt]
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    refine ⟨List.mem_map.mpr ⟨i, List.mem_range.mpr (by omega), rfl⟩, ?_⟩
-    rw [le32_add _ _ (by omega), Bool.true_and]
-    have hin : inRange32 old.next x.d.rcvWnd (old.next + UInt32.ofNat i) = true := by
-      rw [TcpProtoSpec.SendStream.inRange32_toNat, UInt32.add_comm old.next, UInt32.add_sub_cancel]
-      simp only [UInt32.toNat_ofNat', decide_eq_true_eq]
-      rw [Nat.mod_eq_of_lt (by omega : i < 2 ^ 32)]
-      omega
-    simp [hin]
-  refine ⟨hst, hfn, hfd, htk, hfin, hready, hdist, ?_, ?_, ?_⟩
-  · rw [hlen, hseq, Nat.add_sub_cancel]
-  · exact List.contains_iff_mem.mpr (hpos _ (Nat.le_refl _))
-  · intro i hi
-    exact List.mem_append_right _ (hpos i (Nat.le_of_lt hi))
-
-/-- A bare FIN at RCV.NXT is in order when the receive window is open. -/
+/-- **A bare FIN at RCV.NXT** (no text, no SYN) with an open receive window
+is in order with `d = 0`: its one position is the FIN, at RCV.NXT, inside the
+window the receiver advertised. -/
 theorem bare_fin_in_order {a : Agreed} {p : List Event} {x : Rx} {old : ReceiveState}
     (hst : receiveState a p = some old) (hfn : old.fin = none) (hfd : old.finDone = false)
     (htk : x.taken = true) (hfin : x.seg.header.flags.fin = true)
@@ -371,11 +273,31 @@ theorem bare_fin_in_order {a : Agreed} {p : List Event} {x : Rx} {old : ReceiveS
     (hseq : x.seg.header.seq = old.next) (hnxt : x.d.rcvNxt = old.next)
     (hwnd : 0 < x.d.rcvWnd) :
     FinInOrder a p x old 0 := by
-  simpa [hdata] using fin_in_order_at_next hst hfn hfd htk hfin hsyn hready hpeer hseq hnxt
-    (by simp only [hdata, List.length_nil, Nat.zero_add]; omega) (by simp [hdata])
-
-#print axioms receiveArrival_pending_fin
-#print axioms receiveState_pending_fin
+  have hlen : x.seg.segLen = 1 := by
+    unfold Segment.segLen; rw [hdata, hsyn, hfin]; rfl
+  have hpos : receivePositions a p x = [old.next] := by
+    unfold receivePositions
+    rw [hlen]
+    have hnone : (peerSyn p).isNone = false := by
+      cases h : peerSyn p with
+      | none => rw [h] at hpeer; cases hpeer
+      | some _ => rfl
+    simp only [List.range_one, List.map_cons, List.map_nil, hnone, Bool.false_eq_true,
+      ↓reduceIte, hseq, hnxt]
+    have h0 : old.next + UInt32.ofNat 0 = old.next := by
+      apply UInt32.toNat_inj.mp; rw [add_toNat]; have := old.next.toNat_lt; omega
+    rw [h0]
+    have hle : le32 old.next old.next = true := by simp [le32]
+    have hin : inRange32 old.next x.d.rcvWnd old.next = true := by
+      rw [TcpProtoSpec.SendStream.inRange32_toNat, UInt32.sub_self]
+      simpa using hwnd
+    simp [hle, hin]
+  have h0 : old.next + UInt32.ofNat 0 = old.next := by
+    apply UInt32.toNat_inj.mp; rw [add_toNat]; have := old.next.toNat_lt; omega
+  refine ⟨hst, hfn, hfd, htk, hfin, hready, by omega, ?_, ?_, ?_⟩
+  · rw [hlen, hseq]
+  · rw [hpos, h0]; simp
+  · intro i hi; omega
 
 end TcpLayerTopCloseArriveFinLog
 
@@ -385,5 +307,4 @@ end TcpLayerTopCloseArriveFinLog
 #print axioms TcpLayerTopCloseArriveFinLog.receiveState_fin
 #print axioms TcpLayerTopCloseArriveFinLog.peerFinSeq_fin
 #print axioms TcpLayerTopCloseArriveFinLog.needsAck_fin
-#print axioms TcpLayerTopCloseArriveFinLog.fin_in_order_at_next
 #print axioms TcpLayerTopCloseArriveFinLog.bare_fin_in_order

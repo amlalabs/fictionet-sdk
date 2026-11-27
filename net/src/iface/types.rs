@@ -242,6 +242,11 @@ pub struct Context {
     pub(crate) tcp_key: [u8; 32],
     /// The state of the random stream of ephemeral ports (RFC 6056).
     pub(crate) draw: u64,
+    /// Whether the next poll has work before its frames: routes handed
+    /// out to change (`routes_mut`), or an ephemeral port a `connect` drew,
+    /// to check against the connections in the set (RFC 6056 section
+    /// 3.3.1).
+    pub(crate) due: bool,
     /// The `ChaCha20` keystream DNS query IDs and source ports are drawn
     /// from (RFC 5452 section 9.2), keyed by [`dns_key`].
     #[cfg(feature = "socket-dns")]

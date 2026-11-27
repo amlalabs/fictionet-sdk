@@ -1,5 +1,7 @@
 import TcpLayerTopDataGeneralGoTextSpec
 import TcpLayerTopDataGeneralRxBridge
+import TcpLayerTopDataProcText
+import TcpLayerTopDataProcRfc
 
 /-! # The urgent pointer of a processed segment (`TcpLayerTopDataGeneralGoTextUrg`)
 
@@ -58,7 +60,7 @@ theorem bne_zero_eq_flag {f b : U8} {v : Bool} (hh : arrive.has f b = ok v) :
 def urgentNotify {B E : Type} (c : conn.Conn B E) (sg : arrive.Seg) : Bool :=
   let up := lifted c.recv.next.val ((sg.seq.val + sg.urgent.val) % 4294967296)
   ((sg.flags &&& arrive.URG) != 0#u8) &&
-    decide (c.recv.next.val - c.recv.buffer.len.val < up) &&
+    decide (c.recv.next.val - c.recv_buffer.len.val < up) &&
     ((!c.recv_cold.urgent_signaled) || decide (c.recv.urgent.val < up))
 
 /-- The urgent report the run queued: the octets left to the urgent pointer
@@ -81,7 +83,7 @@ theorem text_urgent_open {B E : Type}
     (hpfin : (peerFinSeq a p).isNone = true)
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
     (hnxt_rcvd : c.recv.next.val = c.recv.irs.val + 1 + rcvdData a p)
-    (hrcvd : rcvdData a p = dl + c.recv.buffer.len.val)
+    (hrcvd : rcvdData a p = dl + c.recv_buffer.len.val)
     (hold : RxUrgentAt c a p dl)
     (hlo : c.recv.irs.val + 1 ≤ c.recv.urgent.val)
     (hsig : c.recv_cold.urgent_signaled = false → ∀ v, rcvUpOffset a p = some v → v ≤ dl) :
@@ -128,7 +130,7 @@ theorem text_urgent_open {B E : Type}
   have hup' := rcvUpOffset_snoc_process_open a p x hact hest hpfin
   have hnot : urgentNotify c sg =
       (x.seg.header.flags.urg &&
-        decide (c.recv.next.val - c.recv.buffer.len.val <
+        decide (c.recv.next.val - c.recv_buffer.len.val <
           lifted c.recv.next.val ((sg.seq.val + sg.urgent.val) % 4294967296)) &&
         ((!c.recv_cold.urgent_signaled) ||
           decide (c.recv.urgent.val <
@@ -136,7 +138,7 @@ theorem text_urgent_open {B E : Type}
     unfold urgentNotify; simp only [hurg_eq]
   rw [hurg_eq] at hU6 hS6 hN1 hN2
   rw [← hnot] at hS6 hN1 hN2
-  have hcons_eq : c.recv.next.val - c.recv.buffer.len.val = c.recv.irs.val + 1 + dl := by omega
+  have hcons_eq : c.recv.next.val - c.recv_buffer.len.val = c.recv.irs.val + 1 + dl := by omega
   generalize hLg : lifted c.recv.next.val ((sg.seq.val + sg.urgent.val) % 4294967296) = L
     at hU6 hrx hnot hN1
   generalize hNg : urgentNotify c sg = nt at hS6 hN1 hN2 hnot

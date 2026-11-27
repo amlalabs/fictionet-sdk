@@ -21,7 +21,7 @@ def TickDue {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
   (row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) ∨
     (row.state = conn.State.TimeWait ∧
       ((row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
-        (now = seq.FAR ∧ row.reopen.tw_at_far = true)))
+        (now = seq.FAR ∧ row.incarnation.tw_at_far = true)))
 
 theorem output_tick_early_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

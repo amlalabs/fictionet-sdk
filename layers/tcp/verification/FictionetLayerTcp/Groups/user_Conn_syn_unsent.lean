@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Isn
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -33,13 +34,13 @@ def user.Conn.syn_unsent
   Result Bool
   := do
   let b ←
-    match self.isn with
+    match self.incarnation.isn with
     | conn.Isn.Due => ok true
     | conn.Isn.Seated => ok false
   if b
   then
     let b1 ←
-      match self.state with
+      match self.incarnation.state with
       | conn.State.Closed => ok false
       | conn.State.Listen => ok false
       | conn.State.SynSent => ok true
@@ -52,7 +53,7 @@ def user.Conn.syn_unsent
       | conn.State.LastAck => ok false
       | conn.State.TimeWait => ok false
     if b1
-    then ok (self.send.max = self.send.iss)
+    then ok (self.incarnation.send.max = self.incarnation.send.iss)
     else ok false
   else ok false
 

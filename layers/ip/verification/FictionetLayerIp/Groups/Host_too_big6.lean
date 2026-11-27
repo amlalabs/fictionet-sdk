@@ -4,7 +4,8 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.pmtu6_slot
 public import FictionetLayerIp.Groups.Pmtu6
-public import FictionetLayerIp.Groups.Host
+public import FictionetLayerIp.Groups.Acquiring
+public import FictionetLayerIp.Groups.Host_mtu6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -40,7 +41,8 @@ def Host.too_big6
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes)
   := do
-  let link ← lift (UScalar.cast .U32 self.config.mtu)
+  let i ← Host.mtu6 memoryMemoryInst self
+  let link ← lift (UScalar.cast .U32 i)
   let slot ← pmtu6_slot destination
   let entry ← Array.index_usize self.pmtu6 slot
   let estimate ← if entry.mtu = 0#u32

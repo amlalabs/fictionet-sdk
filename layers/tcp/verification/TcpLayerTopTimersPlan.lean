@@ -9,7 +9,7 @@ Pure row-level properties shared by `wake_step`, `progress_step`, and `prepare_s
   pending the 1-line `saturating_add` fix in `output.rs:519`), `output.Conn.plan`
   never fails on any well-formed row.
 * `ack_owed_plan_not_nothing`: whenever a non-`Closed`/`Listen`/`SynSent` row has
-  `row.ack_owed = true`, `planOf mem row = ok p` implies `p ≠ .Nothing`.
+  `row.incarnation.ack_owed = true`, `planOf mem row = ok p` implies `p ≠ .Nothing`.
 * `pull_ne_taken`: `Tcp`'s `Takes.pull` never returns `Pulled.Taken` (discharging
   `progress_step` clause 1 vacuously).
 * `pull_clock_le`: `Tcp`'s `Takes.pull` never decreases `s.clock` (discharging
@@ -26,7 +26,7 @@ open TcpLayerTopInv
 open TcpLayerTopTimersWake (planOf far_val)
 open TcpLayerTopTimersChosen (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec min64_val max64_val sub0_val)
-open TcpLayerAcceptable (sub0_spec)
+open TcpLayerTopTimersTickRow (seq_sub0_spec)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -36,8 +36,7 @@ namespace TcpLayerTopTimersPlan
 /-! ## `seq` total helpers -/
 
 theorem sub0_exists (a b : U64) : ∃ v, seq.sub0 a b = ok v ∧ v.val = a.val - b.val := by
-  obtain ⟨v, hv, hvv⟩ := ok_of_spec (sub0_spec a b)
-  exact ⟨v, hv, hvv⟩
+  exact seq_sub0_spec a b
 
 theorem min64_exists (a b : U64) : ∃ v, seq.min64 a b = ok v ∧ v.val = min a.val b.val := by
   unfold seq.min64
@@ -99,22 +98,22 @@ variable {B E : Type}
 
 theorem plan_ack_total (row : conn.Conn B E) :
     ∃ o, output.Conn.plan_ack iR iM eR eM row = ok o ∧
-      (row.ack_owed = true →
-        row.state ≠ .Closed → row.state ≠ .Listen → row.state ≠ .SynSent →
+      (row.incarnation.ack_owed = true →
+        row.incarnation.state ≠ .Closed → row.incarnation.state ≠ .Listen → row.incarnation.state ≠ .SynSent →
         ∃ p, o = some p) := by
   unfold output.Conn.plan_ack
   have hbody : ∀ b : Bool,
-      ∃ o : Option output.Plan, (if row.ack_owed && !b then
-        ok (some { seq := row.send.max, text := 0#u64, flags := arrive.ACK })
-      else ok none) = ok o ∧ (row.ack_owed = true → b = false → ∃ p, o = some p) := by
+      ∃ o : Option output.Plan, (if row.incarnation.ack_owed && !b then
+        ok (some { seq := row.incarnation.send.max, text := 0#u64, flags := arrive.ACK })
+      else ok none) = ok o ∧ (row.incarnation.ack_owed = true → b = false → ∃ p, o = some p) := by
     intro b
-    cases ha : row.ack_owed <;> cases b
+    cases ha : row.incarnation.ack_owed <;> cases b
     · exact ⟨none, rfl, fun h _ => by cases h⟩
     · exact ⟨none, rfl, fun h _ => by cases h⟩
     · simp only [Bool.not_false, Bool.and_true, ↓reduceIte]
       exact ⟨_, rfl, fun _ _ => ⟨_, rfl⟩⟩
     · exact ⟨none, rfl, fun _ h => by cases h⟩
-  cases hst : row.state <;> simp only [bind_ok]
+  cases hst : row.incarnation.state <;> simp only [bind_ok]
   all_goals
     obtain ⟨o, ho, hsome⟩ := hbody _
     exact ⟨o, ho, fun ha h1 h2 h3 => by
@@ -127,8 +126,8 @@ theorem plan_ack_total (row : conn.Conn B E) :
 theorem plan_syn_total (row : conn.Conn B E) (flags : U8) :
     ∃ o, output.Conn.plan_syn iR iM eR eM row flags = ok o := by
   unfold output.Conn.plan_syn
-  by_cases h : row.send.next = row.send.iss
-  · exact ⟨some { seq := row.send.iss, text := 0#u64, flags }, by simp [h]⟩
+  by_cases h : row.incarnation.send.next = row.incarnation.send.iss
+  · exact ⟨some { seq := row.incarnation.send.iss, text := 0#u64, flags }, by simp [h]⟩
   · obtain ⟨o, ho, _⟩ := plan_ack_total iR iM eR eM row
     exact ⟨o, by simp [h, ho]⟩
 
@@ -139,58 +138,58 @@ private theorem seg_or_nothing_total (o : Option output.Plan) :
 theorem plan_syn_received_total (row : conn.Conn B E) :
     ∃ p, output.Conn.plan_syn_received iR iM eR eM row = ok p := by
   unfold output.Conn.plan_syn_received
-  by_cases h : row.send.next = row.send.iss
+  by_cases h : row.incarnation.send.next = row.incarnation.send.iss
   · simp only [h, ↓reduceIte, lift, bind_ok]
     obtain ⟨o, ho⟩ := plan_syn_total iR iM eR eM row (arrive.SYN ||| arrive.ACK)
     rw [ho, bind_ok]; exact seg_or_nothing_total o
   · simp only [h, ↓reduceIte]
-    cases hf : row.send.fin with
+    cases hf : row.incarnation.send.fin with
     | None =>
       simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-      obtain ⟨o, ho, _⟩ := plan_ack_total iR iM eR eM { row with send := { row.send with fin := conn.Fin.None } }
-      change ∃ p, (do let o1 ← output.Conn.plan_ack iR iM eR eM { row with send := { row.send with fin := conn.Fin.None } }; output.segment_or_nothing o1) = ok p
+      obtain ⟨o, ho, _⟩ := plan_ack_total iR iM eR eM { row with incarnation.send := { row.incarnation.send with fin := conn.Fin.None } }
+      change ∃ p, (do let o1 ← output.Conn.plan_ack iR iM eR eM { row with incarnation.send := { row.incarnation.send with fin := conn.Fin.None } }; output.segment_or_nothing o1) = ok p
       rw [ho, bind_ok]; exact seg_or_nothing_total o
     | Queued =>
       simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
-      by_cases hbl : row.send.buffer.len = 0#usize
+      by_cases hbl : row.send_buffer.len = 0#usize
       · simp only [hbl, ↓reduceIte]
-        cases row.ecn.timer_hold <;> simp [lift]
+        cases row.incarnation.ecn.timer_hold <;> simp [lift]
       · simp only [hbl, ↓reduceIte]
-        obtain ⟨o, ho, _⟩ := plan_ack_total iR iM eR eM { row with send := { row.send with fin := conn.Fin.Queued } }
-        change ∃ p, (do let o1 ← output.Conn.plan_ack iR iM eR eM { row with send := { row.send with fin := conn.Fin.Queued } }; output.segment_or_nothing o1) = ok p
+        obtain ⟨o, ho, _⟩ := plan_ack_total iR iM eR eM { row with incarnation.send := { row.incarnation.send with fin := conn.Fin.Queued } }
+        change ∃ p, (do let o1 ← output.Conn.plan_ack iR iM eR eM { row with incarnation.send := { row.incarnation.send with fin := conn.Fin.Queued } }; output.segment_or_nothing o1) = ok p
         rw [ho, bind_ok]; exact seg_or_nothing_total o
     | Sent at' =>
       simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-      obtain ⟨o, ho, _⟩ := plan_ack_total iR iM eR eM { row with send := { row.send with fin := conn.Fin.Sent at' } }
-      change ∃ p, (do let o1 ← output.Conn.plan_ack iR iM eR eM { row with send := { row.send with fin := conn.Fin.Sent at' } }; output.segment_or_nothing o1) = ok p
+      obtain ⟨o, ho, _⟩ := plan_ack_total iR iM eR eM { row with incarnation.send := { row.incarnation.send with fin := conn.Fin.Sent at' } }
+      change ∃ p, (do let o1 ← output.Conn.plan_ack iR iM eR eM { row with incarnation.send := { row.incarnation.send with fin := conn.Fin.Sent at' } }; output.segment_or_nothing o1) = ok p
       rw [ho, bind_ok]; exact seg_or_nothing_total o
 
 theorem unsent_total (row : conn.Conn B E) :
     ∃ u, conn.Conn.unsent iR iM eR eM row = ok u ∧
-      u.val = row.send.buffer.len.val - (row.send.next.val - row.send.una.val) := by
+      u.val = row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) := by
   unfold conn.Conn.unsent
-  obtain ⟨s, hs, hsv⟩ := sub0_exists row.send.next row.send.una
-  obtain ⟨u, hu, huv⟩ := sub0_exists (UScalar.cast .U64 row.send.buffer.len) s
+  obtain ⟨s, hs, hsv⟩ := sub0_exists row.incarnation.send.next row.incarnation.send.una
+  obtain ⟨u, hu, huv⟩ := sub0_exists (UScalar.cast .U64 row.send_buffer.len) s
   refine ⟨u, by simp [hs, lift, hu], ?_⟩
   rw [huv, cast_usize_u64_val, hsv]
 
 theorem sack_blocks_cap_total (row : conn.Conn B E) (has_text : Bool) :
     ∃ k, output.Conn.sack_blocks_cap iR iM eR eM row has_text = ok k ∧ k.val ≤ 4 := by
   unfold output.Conn.sack_blocks_cap
-  cases row.agreed.sack with
+  cases row.incarnation.agreed.sack with
   | Off => exact ⟨0#usize, by simp, by decide⟩
   | On =>
-    by_cases hl : row.recv.early.len = 0#usize
+    by_cases hl : row.early.len = 0#usize
     · exact ⟨0#usize, by simp [hl], by decide⟩
     · simp only [bind_ok, Bool.not_true, hl, decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
       have hbody : ∀ (st : Bool),
-          (match row.agreed.stamps with | .Off => ok false | .On => ok true) = ok st →
+          (match row.incarnation.agreed.stamps with | .Off => ok false | .On => ok true) = ok st →
           ∃ k, (do
             let max_blocks ← if st then ok 3#usize else ok 4#usize
-            let raw ← if row.recv.early.len < max_blocks then ok row.recv.early.len else ok max_blocks
-            if has_text && (row.agreed.send_mss = 0#u64) then ok 0#usize
+            let raw ← if row.early.len < max_blocks then ok row.early.len else ok max_blocks
+            if has_text && (row.incarnation.agreed.send_mss = 0#u64) then ok 0#usize
             else
-              let avail ← if has_text then row.agreed.send_mss - 1#u64 else ok row.agreed.send_mss
+              let avail ← if has_text then row.incarnation.agreed.send_mss - 1#u64 else ok row.incarnation.agreed.send_mss
               let fit ←
                 if st then avail / 8#u64
                 else if avail >= 12#u64 then (do let i ← avail - 4#u64; i / 8#u64) else ok 0#u64
@@ -199,32 +198,32 @@ theorem sack_blocks_cap_total (row : conn.Conn B E) (has_text : Bool) :
         intro st _
         let mb : Usize := if st then 3#usize else 4#usize
         have hmb_le : mb.val ≤ 4 := by cases st <;> decide
-        let raw : Usize := if row.recv.early.len < mb then row.recv.early.len else mb
+        let raw : Usize := if row.early.len < mb then row.early.len else mb
         have hraw_le : raw.val ≤ 4 := by
           dsimp [raw]
           split
-          · rename_i hlt; have : row.recv.early.len.val < mb.val := hlt; omega
+          · rename_i hlt; have : row.early.len.val < mb.val := hlt; omega
           · exact hmb_le
         have hmb_eq : (if st then ok 3#usize else ok 4#usize) = ok mb := by cases st <;> rfl
-        have hraw_eq : (if row.recv.early.len < mb then ok row.recv.early.len else ok mb) = ok raw := by
+        have hraw_eq : (if row.early.len < mb then ok row.early.len else ok mb) = ok raw := by
           dsimp [raw]; split <;> rfl
         rw [hmb_eq, bind_ok, hraw_eq, bind_ok]
-        by_cases hzero : has_text = true ∧ row.agreed.send_mss = 0#u64
+        by_cases hzero : has_text = true ∧ row.incarnation.agreed.send_mss = 0#u64
         · exact ⟨0#usize, by simp [hzero.1, hzero.2], by decide⟩
-        · have hzf : (has_text && decide (row.agreed.send_mss = 0#u64)) = false := by
+        · have hzf : (has_text && decide (row.incarnation.agreed.send_mss = 0#u64)) = false := by
             cases has_text <;> simp_all
           simp only [hzf, Bool.false_eq_true, ↓reduceIte]
           have hav : ∃ avail : U64,
-              (if has_text then row.agreed.send_mss - 1#u64 else ok row.agreed.send_mss) = ok avail := by
+              (if has_text then row.incarnation.agreed.send_mss - 1#u64 else ok row.incarnation.agreed.send_mss) = ok avail := by
             cases has_text with
-            | false => exact ⟨row.agreed.send_mss, rfl⟩
+            | false => exact ⟨row.incarnation.agreed.send_mss, rfl⟩
             | true =>
-              have hm0 : row.agreed.send_mss ≠ 0#u64 := fun h => hzero ⟨rfl, h⟩
-              have hmpos : 1 ≤ row.agreed.send_mss.val := by
+              have hm0 : row.incarnation.agreed.send_mss ≠ 0#u64 := fun h => hzero ⟨rfl, h⟩
+              have hmpos : 1 ≤ row.incarnation.agreed.send_mss.val := by
                 by_contra h0
                 apply hm0; apply UScalar.eq_of_val_eq
-                show row.agreed.send_mss.val = 0; omega
-              obtain ⟨avail, hav, _⟩ := ok_of_spec (UScalar.sub_spec (x := row.agreed.send_mss) (y := 1#u64) (by scalar_tac))
+                show row.incarnation.agreed.send_mss.val = 0; omega
+              obtain ⟨avail, hav, _⟩ := ok_of_spec (UScalar.sub_spec (x := row.incarnation.agreed.send_mss) (y := 1#u64) (by scalar_tac))
               exact ⟨avail, hav⟩
           obtain ⟨avail, hav⟩ := hav
           have hfit : ∃ fit : U64,
@@ -254,28 +253,28 @@ theorem sack_blocks_cap_total (row : conn.Conn B E) (has_text : Bool) :
             refine ⟨UScalar.cast .Usize fit, by simp [hlt'], ?_⟩
             rw [UScalar.cast_val_eq]
             exact Nat.le_trans (Nat.mod_le _ _) (by omega)
-      cases hst : row.agreed.stamps with
+      cases hst : row.incarnation.agreed.stamps with
       | Off => simp only [bind_ok]; exact hbody false (by simp [hst])
       | On => simp only [bind_ok]; exact hbody true (by simp [hst])
 
 theorem data_mss_cold_total (row : conn.Conn B E) :
-    ∃ m, output.Conn.data_mss_cold iR iM eR eM row = ok m ∧ m.val ≤ row.agreed.send_mss.val := by
+    ∃ m, output.Conn.data_mss_cold iR iM eR eM row = ok m ∧ m.val ≤ row.incarnation.agreed.send_mss.val := by
   unfold output.Conn.data_mss_cold
   obtain ⟨k, hk, hkle⟩ := sack_blocks_cap_total iR iM eR eM row true
   rw [hk, bind_ok]; simp only [lift, bind_ok]
   have hkv : (UScalar.cast .U64 k).val = k.val := cast_usize_u64_val k
   have hm_u64 := uscalar_u64_max
   by_cases hk0 : UScalar.cast .U64 k = 0#u64
-  · exact ⟨row.agreed.send_mss, by simp [hk0], le_refl _⟩
+  · exact ⟨row.incarnation.agreed.send_mss, by simp [hk0], le_refl _⟩
   · simp only [hk0, ↓reduceIte]
     have hmul_b : (8#u64).val * (UScalar.cast .U64 k).val ≤ UScalar.max .U64 := by
       rw [hkv, hm_u64]; change 8 * k.val ≤ 18446744073709551615; omega
     obtain ⟨m8, hm8, hm8v⟩ := ok_of_spec (UScalar.mul_spec (x := 8#u64) (y := UScalar.cast .U64 k) hmul_b)
     have hm8v' : m8.val = 8 * k.val := by rw [hm8v, hkv]; rfl
-    cases row.agreed.stamps with
+    cases row.incarnation.agreed.stamps with
     | On =>
       simp only [bind_ok, ↓reduceIte, hm8]
-      obtain ⟨m, hm, hmv⟩ := sub0_exists row.agreed.send_mss m8
+      obtain ⟨m, hm, hmv⟩ := sub0_exists row.incarnation.agreed.send_mss m8
       exact ⟨m, hm, by omega⟩
     | Off =>
       simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hm8]
@@ -283,54 +282,54 @@ theorem data_mss_cold_total (row : conn.Conn B E) :
         rw [hm8v', hm_u64]; change 4 + 8 * k.val ≤ 18446744073709551615; omega
       obtain ⟨ex, hex, _⟩ := ok_of_spec (UScalar.add_spec (x := 4#u64) (y := m8) hadd_b)
       rw [hex, bind_ok]
-      obtain ⟨m, hm, hmv⟩ := sub0_exists row.agreed.send_mss ex
+      obtain ⟨m, hm, hmv⟩ := sub0_exists row.incarnation.agreed.send_mss ex
       exact ⟨m, hm, by omega⟩
 
 theorem data_mss_total (row : conn.Conn B E) :
-    ∃ m, output.Conn.data_mss iR iM eR eM row = ok m ∧ m.val ≤ row.agreed.send_mss.val := by
+    ∃ m, output.Conn.data_mss iR iM eR eM row = ok m ∧ m.val ≤ row.incarnation.agreed.send_mss.val := by
   unfold output.Conn.data_mss
   simp only [lift, bind_ok]
-  by_cases hc : (row.cold_mask &&& conn.COLD_TX) = 0#u8
-  · exact ⟨row.agreed.send_mss, by simp [hc], le_refl _⟩
+  by_cases hc : (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8
+  · exact ⟨row.incarnation.agreed.send_mss, by simp [hc], le_refl _⟩
   · simp only [hc, ↓reduceIte]
     exact data_mss_cold_total iR iM eR eM row
 
 theorem fits_total (row : conn.Conn B E) (u mss : U64)
-    (hwin : row.send.una.val + row.send.window.val ≤ U64.max) :
+    (hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max) :
     ∃ v, output.Conn.fits iR iM eR eM row u mss = ok v := by
   unfold output.Conn.fits
-  obtain ⟨w, hw, hwv⟩ := min64_exists row.send.window row.congestion.cwnd
+  obtain ⟨w, hw, hwv⟩ := min64_exists row.incarnation.send.window row.incarnation.congestion.cwnd
   have hm_u64 := uscalar_u64_max
   have hu64 := u64_max_val
-  obtain ⟨i, hi, _⟩ := ok_of_spec (UScalar.add_spec (x := row.send.una) (y := w) (by omega))
-  obtain ⟨rm, hrm, _⟩ := sub0_exists i row.send.next
+  obtain ⟨i, hi, _⟩ := ok_of_spec (UScalar.add_spec (x := row.incarnation.send.una) (y := w) (by omega))
+  obtain ⟨rm, hrm, _⟩ := sub0_exists i row.incarnation.send.next
   obtain ⟨i1, hi1, _⟩ := min64_exists rm u
   obtain ⟨v, hv, _⟩ := min64_exists i1 mss
   exact ⟨v, by simp [hw, hi, hrm, hi1, hv]⟩
 
 theorem sendable_unsent_total (row : conn.Conn B E) (u mss : U64)
-    (hwin : row.send.una.val + row.send.window.val ≤ U64.max)
+    (hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max)
     (hu2 : 2 * u.val ≤ U64.max) :
     ∃ v, output.Conn.sendable_unsent iR iM eR eM row u mss = ok v := by
   unfold output.Conn.sendable_unsent
-  cases hfast : ((row.send.next = row.send.una) && (u <= row.send.window)) with
+  cases hfast : ((row.incarnation.send.next = row.incarnation.send.una) && (u <= row.incarnation.send.window)) with
   | true =>
     simp only [↓reduceIte]
-    obtain ⟨i, hi, _⟩ := min64_exists row.congestion.cwnd u
+    obtain ⟨i, hi, _⟩ := min64_exists row.incarnation.congestion.cwnd u
     obtain ⟨v, hv, _⟩ := min64_exists i mss
     exact ⟨v, by simp [hi, hv]⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte]
     have hm_u64 := uscalar_u64_max
     have hu64 := u64_max_val
-    obtain ⟨w, hw, hwv⟩ := min64_exists row.send.window row.congestion.cwnd
-    obtain ⟨i, hi, _⟩ := ok_of_spec (UScalar.add_spec (x := row.send.una) (y := w) (by omega))
-    obtain ⟨us, hus, _⟩ := sub0_exists i row.send.next
+    obtain ⟨w, hw, hwv⟩ := min64_exists row.incarnation.send.window row.incarnation.congestion.cwnd
+    obtain ⟨i, hi, _⟩ := ok_of_spec (UScalar.add_spec (x := row.incarnation.send.una) (y := w) (by omega))
+    obtain ⟨us, hus, _⟩ := sub0_exists i row.incarnation.send.next
     obtain ⟨bt, hbt, hbtv⟩ := min64_exists u us
     have hmul_b : (2#u64).val * bt.val ≤ UScalar.max .U64 := by
       change 2 * bt.val ≤ UScalar.max .U64; omega
     obtain ⟨i1, hi1, _⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := bt) hmul_b)
-    cases row.nagle <;> (
+    cases row.settings.nagle <;> (
       simp only [hw, hi, hus, hbt, hi1, bind_ok]
       split
       · obtain ⟨v, hv, _⟩ := min64_exists bt mss
@@ -340,19 +339,19 @@ theorem sendable_unsent_total (row : conn.Conn B E) (u mss : U64)
 theorem fin_goes_total (row : conn.Conn B E) (text unsent : U64) :
     ∃ b, output.Conn.fin_goes iR iM eR eM row text unsent = ok b := by
   unfold output.Conn.fin_goes
-  cases row.send.fin <;> exact ⟨_, rfl⟩
+  cases row.incarnation.send.fin <;> exact ⟨_, rfl⟩
 
 theorem ts_byte_room_total (row : conn.Conn B E) :
     ∃ r, output.Conn.ts_byte_room iR iM eR eM row = ok r := by
   unfold output.Conn.ts_byte_room
-  cases hst : row.agreed.stamps with
+  cases hst : row.incarnation.agreed.stamps with
   | Off => exact ⟨seq.FAR, by simp [hst]⟩
   | On =>
     simp only [hst, bind_ok, ↓reduceIte]
     split
     · obtain ⟨v, hv, _⟩ := sub0_exists 2147483647#u64 0#u64
       exact ⟨v, by simp [hv]⟩
-    · obtain ⟨v, hv, _⟩ := sub0_exists 2147483647#u64 (UScalar.cast .U64 row.send_cold.ts_bytes)
+    · obtain ⟨v, hv, _⟩ := sub0_exists 2147483647#u64 (UScalar.cast .U64 row.incarnation.send_cold.ts_bytes)
       exact ⟨v, by simp [hv]⟩
 
 
@@ -364,8 +363,8 @@ theorem stamp_held_total (row : conn.Conn B E) (p : output.Plan) :
   exact ⟨_, rfl⟩
 
 theorem sendable_counted_total (row : conn.Conn B E) (u mss : U64)
-    (hiss : row.send.iss.val < U64.max)
-    (hwin : row.send.una.val + row.send.window.val ≤ U64.max)
+    (hiss : row.incarnation.send.iss.val < U64.max)
+    (hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max)
     (hu2 : 2 * u.val ≤ U64.max) :
     ∃ v, output.Conn.sendable_counted iR iM eR eM row u mss = ok v := by
   unfold output.Conn.sendable_counted
@@ -373,26 +372,30 @@ theorem sendable_counted_total (row : conn.Conn B E) (u mss : U64)
   rw [ht, bind_ok]
   have hm_u64 := uscalar_u64_max
   have hu64 := u64_max_val
-  obtain ⟨i, hi, _⟩ := ok_of_spec (UScalar.add_spec (x := row.send.iss) (y := 1#u64) (by
-    change row.send.iss.val + 1 ≤ UScalar.max .U64; omega))
-  rw [hi, bind_ok]
-  have hseg : ∃ n, congestion.initial_window_segments row.congestion.mss = ok n := by
+  obtain ⟨i, hi, _⟩ := ok_of_spec (UScalar.add_spec (x := row.incarnation.send.iss) (y := 1#u64) (by
+    change row.incarnation.send.iss.val + 1 ≤ UScalar.max .U64; omega))
+  rw [hi]
+  have hseg : ∃ n, congestion.initial_window_segments row.incarnation.congestion.mss = ok n := by
     unfold congestion.initial_window_segments
     split
     · exact ⟨_, rfl⟩
     · split <;> exact ⟨_, rfl⟩
   obtain ⟨n, hn⟩ := hseg
-  cases phase : row.congestion.recovery <;> simp only [phase, bind_ok, hn]
+  cases phase : row.incarnation.congestion.recovery <;>
+    by_cases small : row.incarnation.congestion.cwnd ≤ row.incarnation.congestion.mss <;>
+    simp only [phase, small, decide_true, decide_false, Bool.false_eq_true,
+      Bool.true_and, Bool.false_and, not_false_eq_true, not_true_eq_false, ↓reduceIte,
+      bind_ok, uncurry_apply_pair, hn]
   all_goals
     split
-    · obtain ⟨d, hd, _⟩ := sub0_exists row.send.max row.send.next
+    · obtain ⟨d, hd, _⟩ := sub0_exists row.incarnation.send.max row.incarnation.send.next
       obtain ⟨v, hv, _⟩ := min64_exists t d
       exact ⟨v, by rw [hd, bind_ok, hv]⟩
     · exact ⟨t, rfl⟩
 
 theorem sendable_pick_total (row : conn.Conn B E) (counted : Bool) (u mss : U64)
-    (hiss : row.send.iss.val < U64.max)
-    (hwin : row.send.una.val + row.send.window.val ≤ U64.max)
+    (hiss : row.incarnation.send.iss.val < U64.max)
+    (hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max)
     (hu2 : 2 * u.val ≤ U64.max) :
     ∃ v, (if counted then output.Conn.sendable_counted iR iM eR eM row u mss
       else output.Conn.sendable_unsent iR iM eR eM row u mss) = ok v := by
@@ -401,34 +404,34 @@ theorem sendable_pick_total (row : conn.Conn B E) (counted : Bool) (u mss : U64)
   · exact sendable_unsent_total iR iM eR eM row u mss hwin hu2
 
 theorem plan_ecn_hold_total (row : conn.Conn B E) (unsent : U64)
-    (hnext : 1 ≤ row.send.next.val)
-    (hwin : row.send.una.val + row.send.window.val ≤ U64.max)
+    (hnext : 1 ≤ row.incarnation.send.next.val)
+    (hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max)
     (hu2 : 2 * unsent.val ≤ U64.max) :
     ∃ p, output.Conn.plan_ecn_hold iR iM eR eM row unsent = ok p := by
   unfold output.Conn.plan_ecn_hold
   obtain ⟨mss, hmss, _⟩ := data_mss_cold_total iR iM eR eM row
   obtain ⟨tsr, htsr⟩ := ts_byte_room_total iR iM eR eM row
-  obtain ⟨rr, hrr, _⟩ := sub0_exists row.send.max row.send.next
+  obtain ⟨rr, hrr, _⟩ := sub0_exists row.incarnation.send.max row.incarnation.send.next
   rw [hmss, bind_ok, htsr, bind_ok, hrr, bind_ok]
   have htail : ∃ p, (do
       let b ← output.Conn.fin_goes iR iM eR eM row 0#u64 unsent
       if b then
         let i ← lift (arrive.ACK ||| arrive.FIN)
-        ok (output.Planned.Segment { seq := row.send.next, text := 0#u64, flags := i })
+        ok (output.Planned.Segment { seq := row.incarnation.send.next, text := 0#u64, flags := i })
       else
-        let b1 ← seq.reached row.timers.persist row.now
+        let b1 ← seq.reached row.incarnation.timers.persist row.now
         if ((b1 && (unsent > 0#u64)) && (mss > 0#u64)) && (tsr > 0#u64) then
           let i ← output.Conn.fits iR iM eR eM row unsent mss
           let fits ← seq.min64 i tsr
           let i1 ← lift (arrive.ACK ||| arrive.PSH)
           if fits > 0#u64 then
-            ok (output.Planned.Segment { seq := row.send.next, text := fits, flags := i1 })
+            ok (output.Planned.Segment { seq := row.incarnation.send.next, text := fits, flags := i1 })
           else
-            ok (output.Planned.Segment { seq := row.send.next, text := 1#u64, flags := i1 })
+            ok (output.Planned.Segment { seq := row.incarnation.send.next, text := 1#u64, flags := i1 })
         else
-          let b2 ← match row.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
-          if (b2 && (row.send.max = row.send.una)) && (¬ row.ack_owed) then
-            let i ← row.send.next - 1#u64
+          let b2 ← match row.incarnation.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
+          if (b2 && (row.incarnation.send.max = row.incarnation.send.una)) && (¬ row.incarnation.ack_owed) then
+            let i ← row.incarnation.send.next - 1#u64
             ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
           else
             let o ← output.Conn.plan_ack iR iM eR eM row
@@ -441,17 +444,17 @@ theorem plan_ecn_hold_total (row : conn.Conn B E) (unsent : U64)
     | true => simp only [↓reduceIte, lift, bind_ok]; exact ⟨_, rfl⟩
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte]
-      obtain ⟨b1, hb1, _⟩ := reached_exists row.timers.persist row.now
+      obtain ⟨b1, hb1, _⟩ := reached_exists row.incarnation.timers.persist row.now
       rw [hb1, bind_ok]
       split
       · obtain ⟨ft, hft⟩ := fits_total iR iM eR eM row unsent mss hwin
         obtain ⟨mft, hmft, _⟩ := min64_exists ft tsr
         rw [hft, bind_ok, hmft, bind_ok]; simp only [lift, bind_ok]
         split <;> exact ⟨_, rfl⟩
-      · cases row.keep_alive_owed <;> (
+      · cases row.incarnation.keep_alive_owed <;> (
           simp only [bind_ok]
           split
-          · obtain ⟨s1, hs1, _⟩ := ok_of_spec (UScalar.sub_spec (x := row.send.next) (y := 1#u64) (by scalar_tac))
+          · obtain ⟨s1, hs1, _⟩ := ok_of_spec (UScalar.sub_spec (x := row.incarnation.send.next) (y := 1#u64) (by scalar_tac))
             exact ⟨output.Planned.Segment { seq := s1, text := 0#u64, flags := arrive.ACK }, by simp [hs1]⟩
           · obtain ⟨o, ho, _⟩ := plan_ack_total iR iM eR eM row
             rw [ho, bind_ok]
@@ -474,13 +477,13 @@ theorem plan_ecn_hold_total (row : conn.Conn B E) (unsent : U64)
   · exact htail
 
 theorem plan_new_tx_total (row : conn.Conn B E) (unsent : U64) (counted : Bool)
-    (hiss : row.send.iss.val < U64.max)
-    (hnext : 1 ≤ row.send.next.val)
-    (hwin : row.send.una.val + row.send.window.val ≤ U64.max)
+    (hiss : row.incarnation.send.iss.val < U64.max)
+    (hnext : 1 ≤ row.incarnation.send.next.val)
+    (hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max)
     (hu2 : 2 * unsent.val ≤ U64.max) :
     ∃ p, output.Conn.plan_new_tx iR iM eR eM row unsent counted = ok p := by
   unfold output.Conn.plan_new_tx
-  cases row.ecn.timer_hold with
+  cases row.incarnation.ecn.timer_hold with
   | true =>
     simp only [↓reduceIte]
     exact plan_ecn_hold_total iR iM eR eM row unsent hnext hwin hu2
@@ -490,23 +493,23 @@ theorem plan_new_tx_total (row : conn.Conn B E) (unsent : U64) (counted : Bool)
     obtain ⟨tsr, htsr⟩ := ts_byte_room_total iR iM eR eM row
     rw [hmss, bind_ok, htsr, bind_ok]
     have htail : ∀ (r0 : conn.Conn B E) (in_fast hold : Bool),
-        r0.send = row.send → r0.timers = row.timers → r0.now = row.now →
-        r0.keep_alive_owed = row.keep_alive_owed →
+        r0.incarnation.send = row.incarnation.send → r0.incarnation.timers = row.incarnation.timers → r0.now = row.now →
+        r0.incarnation.keep_alive_owed = row.incarnation.keep_alive_owed →
         ∃ p, (do
-          let b ← seq.reached row.timers.persist row.now
+          let b ← seq.reached row.incarnation.timers.persist row.now
           if ((((¬ (in_fast && hold)) && b) && (unsent > 0#u64)) && (mss >
             0#u64)) && (tsr > 0#u64) then
             let i ← output.Conn.fits iR iM eR eM r0 unsent mss
             let fits ← seq.min64 i tsr
             let i1 ← lift (arrive.ACK ||| arrive.PSH)
             if fits > 0#u64 then
-              ok (output.Planned.Segment { seq := r0.send.next, text := fits, flags := i1 })
+              ok (output.Planned.Segment { seq := r0.incarnation.send.next, text := fits, flags := i1 })
             else
-              ok (output.Planned.Segment { seq := r0.send.next, text := 1#u64, flags := i1 })
+              ok (output.Planned.Segment { seq := r0.incarnation.send.next, text := 1#u64, flags := i1 })
           else
-            let b1 ← match row.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
-            if (b1 && (r0.send.max = r0.send.una)) && (¬ r0.ack_owed) then
-              let i ← r0.send.next - 1#u64
+            let b1 ← match row.incarnation.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
+            if (b1 && (r0.incarnation.send.max = r0.incarnation.send.una)) && (¬ r0.incarnation.ack_owed) then
+              let i ← r0.incarnation.send.next - 1#u64
               ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
             else
               let o ← output.Conn.plan_ack iR iM eR eM r0
@@ -514,17 +517,17 @@ theorem plan_new_tx_total (row : conn.Conn B E) (unsent : U64) (counted : Bool)
               | none => if unsent > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
               | some p => ok (output.Planned.Segment p)) = ok p := by
       intro r0 in_fast hold hs ht hn hk
-      obtain ⟨b, hb, _⟩ := reached_exists row.timers.persist row.now
+      obtain ⟨b, hb, _⟩ := reached_exists row.incarnation.timers.persist row.now
       rw [hb, bind_ok]
       split
       · obtain ⟨ft, hft⟩ := fits_total iR iM eR eM r0 unsent mss (by rw [hs]; exact hwin)
         obtain ⟨mft, hmft, _⟩ := min64_exists ft tsr
         rw [hft, bind_ok, hmft, bind_ok]; simp only [lift, bind_ok]
         split <;> exact ⟨_, rfl⟩
-      · cases row.keep_alive_owed <;> (
+      · cases row.incarnation.keep_alive_owed <;> (
           simp only [bind_ok]
           split
-          · obtain ⟨s1, hs1, _⟩ := ok_of_spec (UScalar.sub_spec (x := r0.send.next) (y := 1#u64) (by rw [hs]; scalar_tac))
+          · obtain ⟨s1, hs1, _⟩ := ok_of_spec (UScalar.sub_spec (x := r0.incarnation.send.next) (y := 1#u64) (by rw [hs]; scalar_tac))
             exact ⟨output.Planned.Segment { seq := s1, text := 0#u64, flags := arrive.ACK }, by simp [hs1]⟩
           · obtain ⟨o, ho, _⟩ := plan_ack_total iR iM eR eM r0
             rw [ho, bind_ok]
@@ -536,29 +539,31 @@ theorem plan_new_tx_total (row : conn.Conn B E) (unsent : U64) (counted : Bool)
               · exact ⟨output.Planned.Nothing, by simp [hu]⟩)
     have hrec : ∀ (r : congestion.Recovery) (in_fast : Bool),
         ∃ p, (do
-          let hold ← output.Conn.ep_holds_new iR iM eR eM { row with congestion := { row.congestion with recovery := r } }
+          let hold ← output.Conn.ep_holds_new iR iM eR eM { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } }
           (if (¬ (in_fast && hold)) || ((unsent = 0#u64) &&
-              (row.send_cold.ep_seg_sent < row.send_cold.ep_seg_budget)) then
+              (row.incarnation.send_cold.ep_seg_sent < row.incarnation.send_cold.ep_seg_budget)) then
           do
             let (s, r1, text) ←
               if (unsent > 0#u64) && (tsr > 0#u64) then
                 do
-                let i ← (if counted then output.Conn.sendable_counted iR iM eR eM { row with congestion := { row.congestion with recovery := r } } unsent mss else output.Conn.sendable_unsent iR iM eR eM { row with congestion := { row.congestion with recovery := r } } unsent mss)
+                let i ← (if counted then output.Conn.sendable_counted iR iM eR eM { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } unsent mss else output.Conn.sendable_unsent iR iM eR eM { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } unsent mss)
                 let raw ← seq.min64 i tsr
-                let (r2, b) ← match row.congestion.repair with | congestion.Repair.Partial => ok (congestion.Repair.Partial, false) | congestion.Repair.Sack => ok (congestion.Repair.Sack, true)
+                let (r2, b) ← match row.incarnation.congestion.repair with | congestion.Repair.Partial => ok (congestion.Repair.Partial, false) | congestion.Repair.Sack => ok (congestion.Repair.Sack, true)
                 let (s1, i1) ←
                   if in_fast && b then
                     do
-                    let pipe_cwnd ← seq.sub0 row.congestion.cwnd row.send_cold.sack_resent
-                    let pipe_win ← seq.min64 row.send.window pipe_cwnd
-                    let i2 ← lift (core.num.U64.saturating_add row.send.una pipe_win)
-                    let pipe_room ← seq.sub0 i2 row.send.next
-                    let text1 ← seq.min64 raw pipe_room
-                    ok (row.send, text1)
-                  else ok (row.send, raw)
+                    let pipe_cwnd ← seq.sub0 row.incarnation.congestion.cwnd row.incarnation.send_cold.sack_resent
+                    let pipe_win ← seq.min64 row.incarnation.send.window pipe_cwnd
+                    let i2 ← lift (core.num.U64.saturating_add row.incarnation.send.una pipe_win)
+                    let pipe_room ← seq.sub0 i2 row.incarnation.send.next
+                    let cwnd_start ← lift (core.num.U64.saturating_add row.incarnation.send.una pipe_cwnd)
+                    let cwnd_room ← seq.sub0 cwnd_start row.incarnation.send.next
+                    let text1 ← if cwnd_room < row.incarnation.congestion.mss then ok 0#u64 else seq.min64 raw pipe_room
+                    ok (row.incarnation.send, text1)
+                  else ok (row.incarnation.send, raw)
                 ok (s1, r2, i1)
-              else ok (row.send, row.congestion.repair, 0#u64)
-            let fin ← output.Conn.fin_goes iR iM eR eM { row with send := s, congestion := { row.congestion with recovery := r, repair := r1 } } text unsent
+              else ok (row.incarnation.send, row.incarnation.congestion.repair, 0#u64)
+            let fin ← output.Conn.fin_goes iR iM eR eM { row with incarnation.send := s, incarnation.congestion := { row.incarnation.congestion with recovery := r, repair := r1 } } text unsent
             if (text > 0#u64) || fin then
               let flags ← if text > 0#u64 then ok (arrive.ACK ||| arrive.PSH) else ok arrive.ACK
               if fin then
@@ -566,10 +571,10 @@ theorem plan_new_tx_total (row : conn.Conn B E) (unsent : U64) (counted : Bool)
                 ok (output.Planned.Segment { seq := s.next, text, flags := flags1 })
               else ok (output.Planned.Segment { seq := s.next, text, flags })
             else
-              let b ← seq.reached row.timers.persist row.now
+              let b ← seq.reached row.incarnation.timers.persist row.now
               if ((((¬ (in_fast && hold)) && b) && (unsent > 0#u64)) && (mss >
                 0#u64)) && (tsr > 0#u64) then
-                let i ← output.Conn.fits iR iM eR eM { row with send := s, congestion := { row.congestion with recovery := r, repair := r1 } } unsent mss
+                let i ← output.Conn.fits iR iM eR eM { row with incarnation.send := s, incarnation.congestion := { row.incarnation.congestion with recovery := r, repair := r1 } } unsent mss
                 let fits ← seq.min64 i tsr
                 let i1 ← lift (arrive.ACK ||| arrive.PSH)
                 if fits > 0#u64 then
@@ -577,93 +582,99 @@ theorem plan_new_tx_total (row : conn.Conn B E) (unsent : U64) (counted : Bool)
                 else
                   ok (output.Planned.Segment { seq := s.next, text := 1#u64, flags := i1 })
               else
-                let b1 ← match row.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
-                if (b1 && (s.max = s.una)) && (¬ row.ack_owed) then
+                let b1 ← match row.incarnation.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
+                if (b1 && (s.max = s.una)) && (¬ row.incarnation.ack_owed) then
                   let i ← s.next - 1#u64
                   ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
                 else
-                  let o ← output.Conn.plan_ack iR iM eR eM { row with send := s, congestion := { row.congestion with recovery := r, repair := r1 } }
+                  let o ← output.Conn.plan_ack iR iM eR eM { row with incarnation.send := s, incarnation.congestion := { row.incarnation.congestion with recovery := r, repair := r1 } }
                   match o with
                   | none => if unsent > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
                   | some p => ok (output.Planned.Segment p)
         else
           do
-            let b ← seq.reached row.timers.persist row.now
+            let b ← seq.reached row.incarnation.timers.persist row.now
             if ((((¬ (in_fast && hold)) && b) && (unsent > 0#u64)) && (mss >
               0#u64)) && (tsr > 0#u64) then
-              let i ← output.Conn.fits iR iM eR eM { row with congestion := { row.congestion with recovery := r } } unsent mss
+              let i ← output.Conn.fits iR iM eR eM { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } unsent mss
               let fits ← seq.min64 i tsr
               let i1 ← lift (arrive.ACK ||| arrive.PSH)
               if fits > 0#u64 then
-                ok (output.Planned.Segment { seq := row.send.next, text := fits, flags := i1 })
+                ok (output.Planned.Segment { seq := row.incarnation.send.next, text := fits, flags := i1 })
               else
-                ok (output.Planned.Segment { seq := row.send.next, text := 1#u64, flags := i1 })
+                ok (output.Planned.Segment { seq := row.incarnation.send.next, text := 1#u64, flags := i1 })
             else
-              let b1 ← match row.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
-              if (b1 && (row.send.max = row.send.una)) && (¬ row.ack_owed) then
-                let i ← row.send.next - 1#u64
+              let b1 ← match row.incarnation.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
+              if (b1 && (row.incarnation.send.max = row.incarnation.send.una)) && (¬ row.incarnation.ack_owed) then
+                let i ← row.incarnation.send.next - 1#u64
                 ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
               else
-                let o ← output.Conn.plan_ack iR iM eR eM { row with congestion := { row.congestion with recovery := r } }
+                let o ← output.Conn.plan_ack iR iM eR eM { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } }
                 match o with
                 | none => if unsent > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
                 | some p => ok (output.Planned.Segment p))) = ok p := by
       intro r in_fast
       obtain ⟨hold, hhold⟩ : ∃ h, output.Conn.ep_holds_new iR iM eR eM
-          { row with congestion := { row.congestion with recovery := r } } = ok h := by
+          { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } = ok h := by
         unfold output.Conn.ep_holds_new
-        cases row.congestion.repair <;> cases row.send_cold.ep_partial <;> simp
+        cases row.incarnation.congestion.repair <;> cases row.incarnation.send_cold.ep_partial <;> simp
       rw [hhold, bind_ok]
       split
       · have htxt : ∃ (r1 : congestion.Repair) (text : U64),
             (if (unsent > 0#u64) && (tsr > 0#u64) then
               do
-              let i ← (if counted then output.Conn.sendable_counted iR iM eR eM { row with congestion := { row.congestion with recovery := r } } unsent mss else output.Conn.sendable_unsent iR iM eR eM { row with congestion := { row.congestion with recovery := r } } unsent mss)
+              let i ← (if counted then output.Conn.sendable_counted iR iM eR eM { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } unsent mss else output.Conn.sendable_unsent iR iM eR eM { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } unsent mss)
               let raw ← seq.min64 i tsr
-              let (r2, b) ← match row.congestion.repair with | congestion.Repair.Partial => ok (congestion.Repair.Partial, false) | congestion.Repair.Sack => ok (congestion.Repair.Sack, true)
+              let (r2, b) ← match row.incarnation.congestion.repair with | congestion.Repair.Partial => ok (congestion.Repair.Partial, false) | congestion.Repair.Sack => ok (congestion.Repair.Sack, true)
               let (s1, i1) ←
                 if in_fast && b then
                   do
-                  let pipe_cwnd ← seq.sub0 row.congestion.cwnd row.send_cold.sack_resent
-                  let pipe_win ← seq.min64 row.send.window pipe_cwnd
-                  let i2 ← lift (core.num.U64.saturating_add row.send.una pipe_win)
-                  let pipe_room ← seq.sub0 i2 row.send.next
-                  let text1 ← seq.min64 raw pipe_room
-                  ok (row.send, text1)
-                else ok (row.send, raw)
+                  let pipe_cwnd ← seq.sub0 row.incarnation.congestion.cwnd row.incarnation.send_cold.sack_resent
+                  let pipe_win ← seq.min64 row.incarnation.send.window pipe_cwnd
+                  let i2 ← lift (core.num.U64.saturating_add row.incarnation.send.una pipe_win)
+                  let pipe_room ← seq.sub0 i2 row.incarnation.send.next
+                  let cwnd_start ← lift (core.num.U64.saturating_add row.incarnation.send.una pipe_cwnd)
+                  let cwnd_room ← seq.sub0 cwnd_start row.incarnation.send.next
+                  let text1 ← if cwnd_room < row.incarnation.congestion.mss then ok 0#u64 else seq.min64 raw pipe_room
+                  ok (row.incarnation.send, text1)
+                else ok (row.incarnation.send, raw)
               ok (s1, r2, i1)
-            else ok (row.send, row.congestion.repair, 0#u64)) = ok (row.send, r1, text) := by
+            else ok (row.incarnation.send, row.incarnation.congestion.repair, 0#u64)) = ok (row.incarnation.send, r1, text) := by
           split
-          · obtain ⟨su, hsu⟩ := sendable_pick_total iR iM eR eM { row with congestion := { row.congestion with recovery := r } } counted unsent mss hiss hwin hu2
+          · obtain ⟨su, hsu⟩ := sendable_pick_total iR iM eR eM { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } counted unsent mss hiss hwin hu2
             obtain ⟨raw, hraw, _⟩ := min64_exists su tsr
             rw [hsu, bind_ok, hraw, bind_ok]
-            cases hrep : row.congestion.repair with
+            cases hrep : row.incarnation.congestion.repair with
             | Partial =>
               rw [bind_ok]; simp only [uncurry_apply_pair]
               split
-              · obtain ⟨pc, hpc, _⟩ := sub0_exists row.congestion.cwnd row.send_cold.sack_resent
-                obtain ⟨pw, hpw, _⟩ := min64_exists row.send.window pc
-                obtain ⟨pr, hpr, _⟩ := sub0_exists (core.num.U64.saturating_add row.send.una pw) row.send.next
+              · obtain ⟨pc, hpc, _⟩ := sub0_exists row.incarnation.congestion.cwnd row.incarnation.send_cold.sack_resent
+                obtain ⟨pw, hpw, _⟩ := min64_exists row.incarnation.send.window pc
+                obtain ⟨pr, hpr, _⟩ := sub0_exists (core.num.U64.saturating_add row.incarnation.send.una pw) row.incarnation.send.next
+                obtain ⟨cr, hcr, _⟩ := sub0_exists (core.num.U64.saturating_add row.incarnation.send.una pc) row.incarnation.send.next
                 obtain ⟨t1, ht1, _⟩ := min64_exists raw pr
-                refine ⟨congestion.Repair.Partial, t1, ?_⟩
+                refine ⟨congestion.Repair.Partial, if cr < row.incarnation.congestion.mss then 0#u64 else t1, ?_⟩
                 rw [hpc, bind_ok, hpw, bind_ok]; simp only [lift, bind_ok]
-                rw [hpr, bind_ok, ht1, bind_ok, bind_ok]; rfl
+                rw [hpr, bind_ok, hcr, bind_ok]
+                by_cases hroom : cr < row.incarnation.congestion.mss <;> simp [hroom, ht1]
               · exact ⟨congestion.Repair.Partial, raw, by rw [bind_ok]; rfl⟩
             | Sack =>
               rw [bind_ok]; simp only [uncurry_apply_pair]
               split
-              · obtain ⟨pc, hpc, _⟩ := sub0_exists row.congestion.cwnd row.send_cold.sack_resent
-                obtain ⟨pw, hpw, _⟩ := min64_exists row.send.window pc
-                obtain ⟨pr, hpr, _⟩ := sub0_exists (core.num.U64.saturating_add row.send.una pw) row.send.next
+              · obtain ⟨pc, hpc, _⟩ := sub0_exists row.incarnation.congestion.cwnd row.incarnation.send_cold.sack_resent
+                obtain ⟨pw, hpw, _⟩ := min64_exists row.incarnation.send.window pc
+                obtain ⟨pr, hpr, _⟩ := sub0_exists (core.num.U64.saturating_add row.incarnation.send.una pw) row.incarnation.send.next
+                obtain ⟨cr, hcr, _⟩ := sub0_exists (core.num.U64.saturating_add row.incarnation.send.una pc) row.incarnation.send.next
                 obtain ⟨t1, ht1, _⟩ := min64_exists raw pr
-                refine ⟨congestion.Repair.Sack, t1, ?_⟩
+                refine ⟨congestion.Repair.Sack, if cr < row.incarnation.congestion.mss then 0#u64 else t1, ?_⟩
                 rw [hpc, bind_ok, hpw, bind_ok]; simp only [lift, bind_ok]
-                rw [hpr, bind_ok, ht1, bind_ok, bind_ok]; rfl
+                rw [hpr, bind_ok, hcr, bind_ok]
+                by_cases hroom : cr < row.incarnation.congestion.mss <;> simp [hroom, ht1]
               · exact ⟨congestion.Repair.Sack, raw, by rw [bind_ok]; rfl⟩
-          · exact ⟨row.congestion.repair, 0#u64, rfl⟩
+          · exact ⟨row.incarnation.congestion.repair, 0#u64, rfl⟩
         obtain ⟨r1, text, htxt⟩ := htxt
         rw [htxt, bind_ok]; simp only [uncurry_apply_pair]
-        obtain ⟨fin, hfin⟩ := fin_goes_total iR iM eR eM { row with send := row.send, congestion := { row.congestion with recovery := r, repair := r1 } } text unsent
+        obtain ⟨fin, hfin⟩ := fin_goes_total iR iM eR eM { row with incarnation.send := row.incarnation.send, incarnation.congestion := { row.incarnation.congestion with recovery := r, repair := r1 } } text unsent
         rw [hfin, bind_ok]
         split
         · have hfl : ∃ fl : U8, (if text > 0#u64 then ok (arrive.ACK ||| arrive.PSH) else ok arrive.ACK) = ok fl := by
@@ -671,13 +682,13 @@ theorem plan_new_tx_total (row : conn.Conn B E) (unsent : U64) (counted : Bool)
           obtain ⟨fl, hfl⟩ := hfl
           rw [hfl, bind_ok]
           cases fin <;> simp [lift]
-        · exact htail { row with send := row.send, congestion := { row.congestion with recovery := r, repair := r1 } } in_fast hold rfl rfl rfl rfl
-      · exact htail { row with congestion := { row.congestion with recovery := r } } in_fast hold rfl rfl rfl rfl
-    cases row.congestion.recovery <;> (rw [bind_ok]; simp only [uncurry_apply_pair]; exact hrec _ _)
+        · exact htail { row with incarnation.send := row.incarnation.send, incarnation.congestion := { row.incarnation.congestion with recovery := r, repair := r1 } } in_fast hold rfl rfl rfl rfl
+      · exact htail { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } in_fast hold rfl rfl rfl rfl
+    cases row.incarnation.congestion.recovery <;> (rw [bind_ok]; simp only [uncurry_apply_pair]; exact hrec _ _)
 
 theorem plan_new_text_total (r0 : conn.Conn B E) (u text : U64)
-    (hwin : r0.send.una.val + r0.send.window.val ≤ U64.max)
-    (hnext : 1 ≤ r0.send.next.val) :
+    (hwin : r0.incarnation.send.una.val + r0.incarnation.send.window.val ≤ U64.max)
+    (hnext : 1 ≤ r0.incarnation.send.next.val) :
     ∃ p, output.Conn.plan_new_text iR iM eR eM r0 u text = ok p := by
   unfold output.Conn.plan_new_text
   obtain ⟨fin, hfin⟩ := fin_goes_total iR iM eR eM r0 text u
@@ -688,17 +699,17 @@ theorem plan_new_text_total (r0 : conn.Conn B E) (u text : U64)
     obtain ⟨fl, hfl⟩ := hfl
     rw [hfl, bind_ok]
     cases fin <;> simp [lift]
-  · obtain ⟨b, hb, _⟩ := reached_exists r0.timers.persist r0.now
+  · obtain ⟨b, hb, _⟩ := reached_exists r0.incarnation.timers.persist r0.now
     rw [hb, bind_ok]
     split
-    · obtain ⟨ft, hft⟩ := fits_total iR iM eR eM r0 u r0.agreed.send_mss hwin
+    · obtain ⟨ft, hft⟩ := fits_total iR iM eR eM r0 u r0.incarnation.agreed.send_mss hwin
       rw [hft, bind_ok]
       simp only [lift, bind_ok]
       split <;> exact ⟨_, rfl⟩
-    · cases r0.keep_alive_owed <;> (
+    · cases r0.incarnation.keep_alive_owed <;> (
         rw [bind_ok]
         split
-        · obtain ⟨s1, hs1, _⟩ := ok_of_spec (UScalar.sub_spec (x := r0.send.next) (y := 1#u64) (by scalar_tac))
+        · obtain ⟨s1, hs1, _⟩ := ok_of_spec (UScalar.sub_spec (x := r0.incarnation.send.next) (y := 1#u64) (by scalar_tac))
           exact ⟨output.Planned.Segment { seq := s1, text := 0#u64, flags := arrive.ACK }, by simp [hs1]⟩
         · obtain ⟨o, ho, _⟩ := plan_ack_total iR iM eR eM r0
           rw [ho, bind_ok]
@@ -711,9 +722,9 @@ theorem plan_new_text_total (r0 : conn.Conn B E) (u text : U64)
 
 /-- `Conn::plan_new_initial` is total. -/
 theorem plan_new_initial_total (row : conn.Conn B E) (unsent : U64)
-    (hiss : row.send.iss.val < U64.max)
-    (hnext : 1 ≤ row.send.next.val)
-    (hwin : row.send.una.val + row.send.window.val ≤ U64.max)
+    (hiss : row.incarnation.send.iss.val < U64.max)
+    (hnext : 1 ≤ row.incarnation.send.next.val)
+    (hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max)
     (hu2 : 2 * unsent.val ≤ U64.max) :
     ∃ p, output.Conn.plan_new_initial iR iM eR eM row unsent = ok p := by
   unfold output.Conn.plan_new_initial
@@ -722,70 +733,106 @@ theorem plan_new_initial_total (row : conn.Conn B E) (unsent : U64)
   · exact plan_new_tx_total iR iM eR eM row unsent true hiss hnext hwin hu2
   · have htxt : ∃ text : U64,
         (if unsent > 0#u64 then
-          do let text1 ← output.Conn.sendable_counted iR iM eR eM row unsent row.agreed.send_mss
-             ok (row.agreed, text1)
-         else ok (row.agreed, 0#u64)) = ok (row.agreed, text) := by
+          do let text1 ← output.Conn.sendable_counted iR iM eR eM row unsent row.incarnation.agreed.send_mss
+             ok (row.incarnation.agreed, text1)
+         else ok (row.incarnation.agreed, 0#u64)) = ok (row.incarnation.agreed, text) := by
       split
-      · obtain ⟨t1, ht1⟩ := sendable_counted_total iR iM eR eM row unsent row.agreed.send_mss hiss hwin hu2
+      · obtain ⟨t1, ht1⟩ := sendable_counted_total iR iM eR eM row unsent row.incarnation.agreed.send_mss hiss hwin hu2
         exact ⟨t1, by simp [ht1]⟩
       · exact ⟨0#u64, rfl⟩
     obtain ⟨text, htxt⟩ := htxt
     rw [htxt, bind_ok]
-    exact plan_new_text_total iR iM eR eM { row with agreed := row.agreed } unsent text hwin hnext
+    exact plan_new_text_total iR iM eR eM { row with incarnation.agreed := row.incarnation.agreed } unsent text hwin hnext
+
+/-- Limited Transmit planning is total for a valid segment size. -/
+theorem plan_limited_transmit_total (row : conn.Conn B E) (unsent : U64)
+    (hmss : row.incarnation.congestion.mss.val ≤ 65535) :
+    ∃ p, output.Conn.plan_limited_transmit iR iM eR eM row unsent = ok p := by
+  unfold output.Conn.plan_limited_transmit
+  obtain ⟨flight, hflight, _⟩ := sub0_exists row.incarnation.send.max row.incarnation.send.una
+  rw [hflight, bind_ok]
+  split
+  · exact ⟨none, rfl⟩
+  · obtain ⟨mss, hm, _⟩ := data_mss_cold_total iR iM eR eM row
+    obtain ⟨available, ha, _⟩ := min64_exists unsent mss
+    obtain ⟨room, hr⟩ := ts_byte_room_total iR iM eR eM row
+    obtain ⟨text, ht, _⟩ := min64_exists available room
+    rw [hm, bind_ok, ha, bind_ok, hr, bind_ok, ht, bind_ok]
+    have hmul : (2#u64).val * row.incarnation.congestion.mss.val ≤ UScalar.max .U64 := by
+      rw [uscalar_u64_max]
+      change 2 * row.incarnation.congestion.mss.val ≤ 18446744073709551615
+      omega
+    obtain ⟨bonus, hb, _⟩ := ok_of_spec
+      (UScalar.mul_spec (x := 2#u64) (y := row.incarnation.congestion.mss) hmul)
+    rw [hb, bind_ok]
+    simp only [lift, bind_ok]
+    obtain ⟨limit, hl, _⟩ := min64_exists row.incarnation.send.window
+      (core.num.U64.saturating_add row.incarnation.congestion.cwnd bonus)
+    obtain ⟨left, hv, _⟩ := sub0_exists limit flight
+    rw [hl, bind_ok, hv, bind_ok]
+    split
+    · exact ⟨none, rfl⟩
+    · exact ⟨_, rfl⟩
 
 /-- `Conn::plan_new_cold` is total. -/
 theorem plan_new_cold_total (row : conn.Conn B E) (unsent : U64)
-    (hiss : row.send.iss.val < U64.max)
-    (hnext : 1 ≤ row.send.next.val)
-    (hwin : row.send.una.val + row.send.window.val ≤ U64.max)
-    (hu2 : 2 * unsent.val ≤ U64.max) :
+    (hiss : row.incarnation.send.iss.val < U64.max)
+    (hnext : 1 ≤ row.incarnation.send.next.val)
+    (hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max)
+    (hu2 : 2 * unsent.val ≤ U64.max) (hmss : row.incarnation.congestion.mss.val ≤ 65535) :
     ∃ p, output.Conn.plan_new_cold iR iM eR eM row unsent = ok p := by
   unfold output.Conn.plan_new_cold
-  simp only [lift, bind_ok]
-  split
-  · exact plan_new_initial_total iR iM eR eM row unsent hiss hnext hwin hu2
-  · exact plan_new_tx_total iR iM eR eM row unsent false hiss hnext hwin hu2
+  obtain ⟨limited, hlimited⟩ := plan_limited_transmit_total iR iM eR eM row unsent hmss
+  rw [hlimited, bind_ok]
+  cases limited with
+  | some p => exact ⟨output.Planned.Segment p, rfl⟩
+  | none =>
+    simp only [lift, bind_ok]
+    split
+    · exact plan_new_initial_total iR iM eR eM row unsent hiss hnext hwin hu2
+    · exact plan_new_tx_total iR iM eR eM row unsent false hiss hnext hwin hu2
 
 private def planNewBody (r0 : conn.Conn B E) (u : U64) : Result output.Planned := do
   let i ← lift (conn.COLD_TX ||| conn.COLD_IW)
-  let i1 ← lift (r0.cold_mask &&& i)
-  if i1 != 0#u8 then output.Conn.plan_new_cold iR iM eR eM r0 u
+  let i1 ← lift (i ||| conn.COLD_LIMITED)
+  let i2 ← lift (r0.incarnation.cold_mask &&& i1)
+  if i2 != 0#u8 then output.Conn.plan_new_cold iR iM eR eM r0 u
   else
     let (a, text) ←
       if u > 0#u64 then
-        do let text1 ← output.Conn.sendable_unsent iR iM eR eM r0 u r0.agreed.send_mss
-           ok (r0.agreed, text1)
-      else ok (r0.agreed, 0#u64)
-    output.Conn.plan_new_text iR iM eR eM { r0 with agreed := a } u text
+        do let text1 ← output.Conn.sendable_unsent iR iM eR eM r0 u r0.incarnation.agreed.send_mss
+           ok (r0.incarnation.agreed, text1)
+      else ok (r0.incarnation.agreed, 0#u64)
+    output.Conn.plan_new_text iR iM eR eM { r0 with incarnation.agreed := a } u text
 
 private theorem planNewBody_total (r0 : conn.Conn B E) (u : U64)
-    (hiss : r0.send.iss.val < U64.max)
-    (hnext : 1 ≤ r0.send.next.val)
-    (hwin : r0.send.una.val + r0.send.window.val ≤ U64.max)
-    (hu2 : 2 * u.val ≤ U64.max) :
+    (hiss : r0.incarnation.send.iss.val < U64.max)
+    (hnext : 1 ≤ r0.incarnation.send.next.val)
+    (hwin : r0.incarnation.send.una.val + r0.incarnation.send.window.val ≤ U64.max)
+    (hu2 : 2 * u.val ≤ U64.max) (hmss : r0.incarnation.congestion.mss.val ≤ 65535) :
     ∃ p, planNewBody iR iM eR eM r0 u = ok p := by
   unfold planNewBody
   simp only [lift, bind_ok]
   split
-  · exact plan_new_cold_total iR iM eR eM r0 u hiss hnext hwin hu2
+  · exact plan_new_cold_total iR iM eR eM r0 u hiss hnext hwin hu2 hmss
   · have htxt : ∃ text : U64,
         (if u > 0#u64 then
-          do let text1 ← output.Conn.sendable_unsent iR iM eR eM r0 u r0.agreed.send_mss
-             ok (r0.agreed, text1)
-         else ok (r0.agreed, 0#u64)) = ok (r0.agreed, text) := by
+          do let text1 ← output.Conn.sendable_unsent iR iM eR eM r0 u r0.incarnation.agreed.send_mss
+             ok (r0.incarnation.agreed, text1)
+         else ok (r0.incarnation.agreed, 0#u64)) = ok (r0.incarnation.agreed, text) := by
       split
-      · obtain ⟨t1, ht1⟩ := sendable_unsent_total iR iM eR eM r0 u r0.agreed.send_mss hwin hu2
+      · obtain ⟨t1, ht1⟩ := sendable_unsent_total iR iM eR eM r0 u r0.incarnation.agreed.send_mss hwin hu2
         exact ⟨t1, by simp [ht1]⟩
       · exact ⟨0#u64, rfl⟩
     obtain ⟨text, htxt⟩ := htxt
     rw [htxt, bind_ok]
-    exact plan_new_text_total iR iM eR eM { r0 with agreed := r0.agreed } u text hwin hnext
+    exact plan_new_text_total iR iM eR eM { r0 with incarnation.agreed := r0.incarnation.agreed } u text hwin hnext
 
 theorem plan_new_total (row : conn.Conn B E)
-    (hiss : row.send.iss.val < U64.max)
-    (hnext : 1 ≤ row.send.next.val)
-    (hwin : row.send.una.val + row.send.window.val ≤ U64.max)
-    (hbuf2 : 2 * row.send.buffer.len.val ≤ U64.max) :
+    (hiss : row.incarnation.send.iss.val < U64.max)
+    (hnext : 1 ≤ row.incarnation.send.next.val)
+    (hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max)
+    (hbuf2 : 2 * row.send_buffer.len.val ≤ U64.max) (hmss : row.incarnation.congestion.mss.val ≤ 65535) :
     ∃ p, output.Conn.plan_new iR iM eR eM row = ok p := by
   unfold output.Conn.plan_new
   obtain ⟨u, hu, huv⟩ := unsent_total iR iM eR eM row
@@ -795,30 +842,30 @@ theorem plan_new_total (row : conn.Conn B E)
   · simp only [hu0, ↓reduceIte]
     have h0b : 2 * (0#u64).val ≤ U64.max := by rw [u64_max_val]; change 0 ≤ 18446744073709551615; omega
     have hstep : ∀ (f : conn.Fin) (b : Bool) (owed : conn.KeepAlive) (b1 : Bool),
-        f = row.send.fin → owed = row.keep_alive_owed →
+        f = row.incarnation.send.fin → owed = row.incarnation.keep_alive_owed →
         ∃ p, (if b && (¬ b1) then do
                 let o ← output.Conn.plan_ack iR iM eR eM
-                  { row with keep_alive_owed := owed, send := { row.send with fin := f } }
+                  { row with incarnation.keep_alive_owed := owed, incarnation.send := { row.incarnation.send with fin := f } }
                 output.segment_or_nothing o
               else
                 planNewBody iR iM eR eM
-                  { row with keep_alive_owed := owed, send := { row.send with fin := f } } 0#u64) = ok p := by
+                  { row with incarnation.keep_alive_owed := owed, incarnation.send := { row.incarnation.send with fin := f } } 0#u64) = ok p := by
       intro f b owed b1 _ _
       by_cases hc : (b && (¬ b1)) = true
       · simp only [hc, ↓reduceIte]
         obtain ⟨oa, hoa, _⟩ := plan_ack_total iR iM eR eM
-          { row with keep_alive_owed := owed, send := { row.send with fin := f } }
+          { row with incarnation.keep_alive_owed := owed, incarnation.send := { row.incarnation.send with fin := f } }
         rw [hoa, bind_ok]; exact seg_or_nothing_total oa
       · have hcf : (b && (¬ b1)) = false := Bool.eq_false_iff.mpr hc
         simp only [hcf, Bool.false_eq_true, ↓reduceIte]
         exact planNewBody_total iR iM eR eM
-          { row with keep_alive_owed := owed, send := { row.send with fin := f } } 0#u64 hiss hnext hwin h0b
-    cases hf : row.send.fin <;> cases hk : row.keep_alive_owed <;> (
+          { row with incarnation.keep_alive_owed := owed, incarnation.send := { row.incarnation.send with fin := f } } 0#u64 hiss hnext hwin h0b hmss
+    cases hf : row.incarnation.send.fin <;> cases hk : row.incarnation.keep_alive_owed <;> (
       rw [bind_ok]; simp only [uncurry_apply_pair]
       rw [bind_ok]; simp only [uncurry_apply_pair]
       exact hstep _ _ _ _ hf.symm hk.symm)
   · simp only [hu0, ↓reduceIte]
-    exact planNewBody_total iR iM eR eM row u hiss hnext hwin hu2
+    exact planNewBody_total iR iM eR eM row u hiss hnext hwin hu2 hmss
 
 private theorem lost_edge_loop_total (rows : Slice assemble.Run) (len : Usize) (mss : U64)
     (lo hi : Nat)
@@ -887,15 +934,15 @@ private theorem lost_edge_loop_total (rows : Slice assemble.Run) (len : Usize) (
 
 theorem lost_edge_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
     (hsack : TcpLayerSackInv.SackBoardInv lwE row)
-    (hmss : row.congestion.mss.val ≤ 65535)
-    (hspan : row.send.max.val - row.send.una.val ≤ 1073741826) :
-    ∃ e, assemble.Runs.lost_edge eR eM row.sacked row.congestion.mss = ok e ∧
-      e.val ≤ row.send.max.val := by
+    (hmss : row.incarnation.congestion.mss.val ≤ 65535)
+    (hspan : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826) :
+    ∃ e, assemble.Runs.lost_edge eR eM row.sacked row.incarnation.congestion.mss = ok e ∧
+      e.val ≤ row.incarnation.send.max.val := by
   unfold assemble.Runs.lost_edge assemble.lost_edge
   rw [lwE.as_ref, bind_ok]
   have hok := TcpLayerSackInv.runsInv_to_sliceRunsOk hsack
-  exact lost_edge_loop_total (lwE.view row.sacked.rows) row.sacked.len row.congestion.mss
-    row.send.una.val row.send.max.val hok hmss hspan
+  exact lost_edge_loop_total (lwE.view row.sacked.rows) row.sacked.len row.incarnation.congestion.mss
+    row.incarnation.send.una.val row.incarnation.send.max.val hok hmss hspan
     row.sacked.len.val 0#u64 0#u64 row.sacked.len (le_refl _) (le_refl _) (Nat.zero_le _) (by decide)
 
 private theorem first_hole_loop_total (rows : Slice assemble.Run) (len : Usize) (mx : U64)
@@ -981,7 +1028,7 @@ private theorem plan_again_total_with_text (row : conn.Conn B E) (start text : U
     obtain ⟨fl, hfl⟩ := hfl
     rw [hfl, bind_ok]
     cases fn <;> simp [lift]
-  cases row.send.fin with
+  cases row.incarnation.send.fin with
   | None => simp only [bind_ok]; exact hfin_body false
   | Queued => simp only [bind_ok]; exact hfin_body false
   | Sent at' =>
@@ -997,49 +1044,49 @@ theorem plan_again_total (row : conn.Conn B E) (start text : U64)
 
 theorem plan_first_total_with_buffer_bound (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
     (hsack : TcpLayerSackInv.SackBoardInv lwE row)
-    (hmax_lt : row.send.max.val < seq.LIMIT.val)
-    (huna_le : row.send.una.val ≤ row.send.max.val) :
+    (hmax_lt : row.incarnation.send.max.val < seq.LIMIT.val)
+    (huna_le : row.incarnation.send.una.val ≤ row.incarnation.send.max.val) :
     ∃ p, output.Conn.plan_first iR iM eR eM row = ok p ∧
-      (∀ plan, p = some plan → plan.text.val ≤ row.send.buffer.len.val) := by
+      (∀ plan, p = some plan → plan.text.val ≤ row.send_buffer.len.val) := by
   unfold output.Conn.plan_first
-  obtain ⟨m0, hm0, hm0v⟩ := min64_exists row.send_cold.rxt row.send.max
-  obtain ⟨frm, hfrm, hfrmv⟩ := max64_exists row.send.una m0
-  obtain ⟨hs, he, hhole, hhb⟩ := first_hole_total eR eM lwE row.sacked frm row.send.max hsack.len_le
+  obtain ⟨m0, hm0, hm0v⟩ := min64_exists row.incarnation.send_cold.rxt row.incarnation.send.max
+  obtain ⟨frm, hfrm, hfrmv⟩ := max64_exists row.incarnation.send.una m0
+  obtain ⟨hs, he, hhole, hhb⟩ := first_hole_total eR eM lwE row.sacked frm row.incarnation.send.max hsack.len_le
   rw [hm0, bind_ok, hfrm, bind_ok, hhole, bind_ok]; simp only [uncurry_apply_pair]
   have hsa : ∃ st av : U64,
       (if (row.sacked.len > 0#usize) && (hs < he) then
-        do let i1 ← lift (UScalar.cast .U64 row.send.buffer.len)
-           let i2 ← seq.sub0 hs row.send.una
+        do let i1 ← lift (UScalar.cast .U64 row.send_buffer.len)
+           let i2 ← seq.sub0 hs row.incarnation.send.una
            let held ← seq.sub0 i1 i2
            let i3 ← he - hs
            let i4 ← seq.min64 i3 held
            ok (hs, i4)
        else
-        do let i1 ← seq.sub0 row.send.max row.send.una
-           let i2 ← lift (UScalar.cast .U64 row.send.buffer.len)
+        do let i1 ← seq.sub0 row.incarnation.send.max row.incarnation.send.una
+           let i2 ← lift (UScalar.cast .U64 row.send_buffer.len)
            let i3 ← seq.min64 i1 i2
-           ok (row.send.una, i3)) = ok (st, av) ∧
-      st.val + av.val ≤ row.send.max.val ∧ av.val ≤ row.send.buffer.len.val := by
+           ok (row.incarnation.send.una, i3)) = ok (st, av) ∧
+      st.val + av.val ≤ row.incarnation.send.max.val ∧ av.val ≤ row.send_buffer.len.val := by
     cases hc : ((row.sacked.len > 0#usize) && (hs < he)) with
     | true =>
       have hlt : hs.val < he.val := by
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hc; exact hc.2
       have ⟨_, hhe_le⟩ := hhb hlt
-      obtain ⟨i2, hi2, _⟩ := sub0_exists hs row.send.una
-      obtain ⟨held, hheld, heldVal⟩ := sub0_exists (UScalar.cast .U64 row.send.buffer.len) i2
+      obtain ⟨i2, hi2, _⟩ := sub0_exists hs row.incarnation.send.una
+      obtain ⟨held, hheld, heldVal⟩ := sub0_exists (UScalar.cast .U64 row.send_buffer.len) i2
       obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (UScalar.sub_spec (x := he) (y := hs) (by omega))
       have hi3v' : i3.val = he.val - hs.val := by simpa using hi3v.1
       obtain ⟨i4, hi4, hi4v⟩ := min64_exists i3 held
-      have castVal := cast_usize_u64_val row.send.buffer.len
+      have castVal := cast_usize_u64_val row.send_buffer.len
       exact ⟨hs, i4, by simp [lift, hi2, hheld, hi3, hi4], by omega, by omega⟩
     | false =>
-      obtain ⟨i1, hi1, hi1v⟩ := sub0_exists row.send.max row.send.una
-      obtain ⟨i3, hi3, hi3v⟩ := min64_exists i1 (UScalar.cast .U64 row.send.buffer.len)
-      have castVal := cast_usize_u64_val row.send.buffer.len
-      exact ⟨row.send.una, i3, by simp [lift, hi1, hi3], by omega, by omega⟩
+      obtain ⟨i1, hi1, hi1v⟩ := sub0_exists row.incarnation.send.max row.incarnation.send.una
+      obtain ⟨i3, hi3, hi3v⟩ := min64_exists i1 (UScalar.cast .U64 row.send_buffer.len)
+      have castVal := cast_usize_u64_val row.send_buffer.len
+      exact ⟨row.incarnation.send.una, i3, by simp [lift, hi1, hi3], by omega, by omega⟩
   obtain ⟨st, av, hsa, hsum, avBound⟩ := hsa
   rw [hsa, bind_ok]; simp only [uncurry_apply_pair]
-  obtain ⟨room, hroom, _⟩ := sub0_exists (core.num.U64.saturating_add row.send.una row.send.window) st
+  obtain ⟨room, hroom, _⟩ := sub0_exists (core.num.U64.saturating_add row.incarnation.send.una row.incarnation.send.window) st
   obtain ⟨dm, hdm, _⟩ := data_mss_total iR iM eR eM row
   obtain ⟨txt, htxt, htxtv⟩ := min64_exists av dm
   obtain ⟨txt', htxt', htxtv'⟩ := min64_exists txt room
@@ -1058,21 +1105,21 @@ theorem plan_first_total_with_buffer_bound (lwE : PoolProofs.Lawful eR eM) (row 
 
 theorem plan_first_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
     (hsack : TcpLayerSackInv.SackBoardInv lwE row)
-    (hmax_lt : row.send.max.val < seq.LIMIT.val)
-    (huna_le : row.send.una.val ≤ row.send.max.val) :
+    (hmax_lt : row.incarnation.send.max.val < seq.LIMIT.val)
+    (huna_le : row.incarnation.send.una.val ≤ row.incarnation.send.max.val) :
     ∃ p, output.Conn.plan_first iR iM eR eM row = ok p := by
   obtain ⟨p, run, _⟩ := plan_first_total_with_buffer_bound iR iM eR eM lwE row hsack hmax_lt huna_le
   exact ⟨p, run⟩
 
 theorem plan_lost_total_with_buffer_bound (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
     (hsack : TcpLayerSackInv.SackBoardInv lwE row)
-    (hmss : row.congestion.mss.val ≤ 65535)
-    (hmax_lt : row.send.max.val < seq.LIMIT.val)
-    (hspan : row.send.max.val - row.send.una.val ≤ 1073741826) :
+    (hmss : row.incarnation.congestion.mss.val ≤ 65535)
+    (hmax_lt : row.incarnation.send.max.val < seq.LIMIT.val)
+    (hspan : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826) :
     ∃ o, output.Conn.plan_lost iR iM eR eM row = ok o ∧
-      (∀ plan, o = some plan → plan.text.val ≤ row.send.buffer.len.val) := by
+      (∀ plan, o = some plan → plan.text.val ≤ row.send_buffer.len.val) := by
   unfold output.Conn.plan_lost
-  obtain ⟨frm, hfrm, _⟩ := max64_exists row.send.una row.send_cold.rxt
+  obtain ⟨frm, hfrm, _⟩ := max64_exists row.incarnation.send.una row.incarnation.send_cold.rxt
   obtain ⟨edge, hedge, hedgel⟩ := lost_edge_total eR eM lwE row hsack hmss hspan
   obtain ⟨hs, he, hhole, hhb⟩ := first_hole_total eR eM lwE row.sacked frm edge hsack.len_le
   rw [hfrm, bind_ok, hedge, bind_ok, hhole, bind_ok]; simp only [uncurry_apply_pair]
@@ -1082,9 +1129,9 @@ theorem plan_lost_total_with_buffer_bound (lwE : PoolProofs.Lawful eR eM) (row :
   · have hge' : ¬ (hs >= he) := hge
     have hlt : hs.val < he.val := by omega
     have ⟨_, hhe_le⟩ := hhb hlt
-    obtain ⟨i1, hi1, _⟩ := sub0_exists hs row.send.una
-    obtain ⟨held, hheld, heldVal⟩ := sub0_exists (UScalar.cast .U64 row.send.buffer.len) i1
-    obtain ⟨room, hroom, _⟩ := sub0_exists (core.num.U64.saturating_add row.send.una row.send.window) hs
+    obtain ⟨i1, hi1, _⟩ := sub0_exists hs row.incarnation.send.una
+    obtain ⟨held, hheld, heldVal⟩ := sub0_exists (UScalar.cast .U64 row.send_buffer.len) i1
+    obtain ⟨room, hroom, _⟩ := sub0_exists (core.num.U64.saturating_add row.incarnation.send.una row.incarnation.send.window) hs
     obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (UScalar.sub_spec (x := he) (y := hs) (by omega))
     have hi2v' : i2.val = he.val - hs.val := by simpa using hi2v.1
     obtain ⟨i3, hi3, hi3v⟩ := min64_exists i2 held
@@ -1097,36 +1144,36 @@ theorem plan_lost_total_with_buffer_bound (lwE : PoolProofs.Lawful eR eM) (row :
     simp only [hge', ↓reduceIte, lift, bind_ok, hi1, hheld, hroom, hi2, hi3, hdm, hi6, htxt]
     by_cases hskip : ((txt = 0#u64) ||
         (core.num.U64.saturating_add hs txt >
-          core.num.U64.saturating_add row.send.una row.congestion.cwnd)) = true
+          core.num.U64.saturating_add row.incarnation.send.una row.incarnation.congestion.cwnd)) = true
     · exact ⟨none, by simp only [hskip, ↓reduceIte], fun plan impossible => by cases impossible⟩
     · have hskip_f : ((txt = 0#u64) ||
           (core.num.U64.saturating_add hs txt >
-            core.num.U64.saturating_add row.send.una row.congestion.cwnd)) = false :=
+            core.num.U64.saturating_add row.incarnation.send.una row.incarnation.congestion.cwnd)) = false :=
         Bool.eq_false_iff.mpr hskip
       obtain ⟨p, hp, textEq⟩ := plan_again_total_with_text iR iM eR eM row hs txt (by omega)
       refine ⟨some p, by simp only [hskip_f, Bool.false_eq_true, ↓reduceIte, hp, bind_ok], ?_⟩
       intro plan same
       obtain rfl := Option.some.inj same
-      have castVal := cast_usize_u64_val row.send.buffer.len
+      have castVal := cast_usize_u64_val row.send_buffer.len
       rw [textEq]
       omega
 
 theorem plan_lost_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
     (hsack : TcpLayerSackInv.SackBoardInv lwE row)
-    (hmss : row.congestion.mss.val ≤ 65535)
-    (hmax_lt : row.send.max.val < seq.LIMIT.val)
-    (hspan : row.send.max.val - row.send.una.val ≤ 1073741826) :
+    (hmss : row.incarnation.congestion.mss.val ≤ 65535)
+    (hmax_lt : row.incarnation.send.max.val < seq.LIMIT.val)
+    (hspan : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826) :
     ∃ o, output.Conn.plan_lost iR iM eR eM row = ok o := by
   obtain ⟨o, run, _⟩ := plan_lost_total_with_buffer_bound iR iM eR eM lwE row hsack hmss hmax_lt hspan
   exact ⟨o, run⟩
 
 private theorem zero_output_tail_not_held (row : conn.Conn B E)
     (run : (do
-      let keep ← match row.keep_alive_owed with
+      let keep ← match row.incarnation.keep_alive_owed with
         | .No => ok false
         | .Owed => ok true
-      if (keep && (row.send.max = row.send.una)) && (¬ row.ack_owed) then
-        let seq ← row.send.next - 1#u64
+      if (keep && (row.incarnation.send.max = row.incarnation.send.una)) && (¬ row.incarnation.ack_owed) then
+        let seq ← row.incarnation.send.next - 1#u64
         ok (output.Planned.Segment { seq := seq, text := 0#u64, flags := arrive.ACK })
       else
         let ack ← output.Conn.plan_ack iR iM eR eM row
@@ -1205,16 +1252,20 @@ private theorem plan_new_text_zero_not_held (row : conn.Conn B E)
 private theorem plan_new_cold_zero_not_held (row : conn.Conn B E)
     (run : output.Conn.plan_new_cold iR iM eR eM row 0#u64 = ok output.Planned.Held) : False := by
   unfold output.Conn.plan_new_cold at run
-  simp only [lift, bind_ok] at run
-  split at run
-  · unfold output.Conn.plan_new_initial at run
+  obtain ⟨limited, -, run⟩ := bind_ok_inv run
+  cases limited with
+  | some _ => cases ok_inj run
+  | none =>
     simp only [lift, bind_ok] at run
     split at run
-    · exact plan_new_tx_zero_not_held iR iM eR eM row true run
-    · simp only [show ¬ ((0#u64 : U64) > 0#u64) from by decide, ↓reduceIte,
-        bind_ok, uncurry_apply_pair] at run
-      exact plan_new_text_zero_not_held iR iM eR eM _ run
-  · exact plan_new_tx_zero_not_held iR iM eR eM row false run
+    · unfold output.Conn.plan_new_initial at run
+      simp only [lift, bind_ok] at run
+      split at run
+      · exact plan_new_tx_zero_not_held iR iM eR eM row true run
+      · simp only [show ¬ ((0#u64 : U64) > 0#u64) from by decide, ↓reduceIte,
+          bind_ok, uncurry_apply_pair] at run
+        exact plan_new_text_zero_not_held iR iM eR eM _ run
+    · exact plan_new_tx_zero_not_held iR iM eR eM row false run
 
 private theorem planNewBody_zero_not_held (row : conn.Conn B E)
     (run : planNewBody iR iM eR eM row 0#u64 = ok output.Planned.Held) : False := by
@@ -1228,9 +1279,9 @@ private theorem planNewBody_zero_not_held (row : conn.Conn B E)
 
 private theorem plan_new_held_buffer_positive (row : conn.Conn B E)
     (run : output.Conn.plan_new iR iM eR eM row = ok output.Planned.Held) :
-    0 < row.send.buffer.len.val := by
+    0 < row.send_buffer.len.val := by
   by_contra absent
-  have empty : row.send.buffer.len.val = 0 := by omega
+  have empty : row.send_buffer.len.val = 0 := by omega
   obtain ⟨unsent, read, value⟩ := unsent_total iR iM eR eM row
   have zero : unsent = 0#u64 := UScalar.eq_of_val_eq (by rw [value, empty]; simp)
   unfold output.Conn.plan_new at run
@@ -1244,15 +1295,15 @@ private theorem plan_new_held_buffer_positive (row : conn.Conn B E)
   · obtain ⟨ack, _, run⟩ := bind_ok_inv run
     cases ack <;> unfold output.segment_or_nothing at run <;> cases ok_inj run
   · exact planNewBody_zero_not_held iR iM eR eM
-      { row with keep_alive_owed := keep, send := { row.send with fin := fin } } run
+      { row with incarnation.keep_alive_owed := keep, incarnation.send := { row.incarnation.send with fin := fin } } run
 
 private theorem plan_owed_held_buffer_positive (lwE : PoolProofs.Lawful eR eM)
     (row : conn.Conn B E) (sack : TcpLayerSackInv.SackBoardInv lwE row)
-    (mss : row.congestion.mss.val ≤ 65535) (maximum : row.send.max.val < seq.LIMIT.val)
-    (ordered : row.send.una.val ≤ row.send.max.val)
-    (span : row.send.max.val - row.send.una.val ≤ 1073741826)
+    (mss : row.incarnation.congestion.mss.val ≤ 65535) (maximum : row.incarnation.send.max.val < seq.LIMIT.val)
+    (ordered : row.incarnation.send.una.val ≤ row.incarnation.send.max.val)
+    (span : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826)
     (run : output.Conn.plan_owed iR iM eR eM row = ok output.Planned.Held) :
-    0 < row.send.buffer.len.val := by
+    0 < row.send_buffer.len.val := by
   unfold output.Conn.plan_owed at run
   obtain ⟨candidate, selected, run⟩ := bind_ok_inv run
   cases candidate with
@@ -1270,24 +1321,24 @@ private theorem plan_owed_held_buffer_positive (lwE : PoolProofs.Lawful eR eM)
         have both := ok_inj capped
         simp only [Bool.and_eq_true, decide_eq_true_eq] at both
         exact both.1
-      have bound : plan.text.val ≤ row.send.buffer.len.val := by
+      have bound : plan.text.val ≤ row.send_buffer.len.val := by
         unfold output.Conn.plan_resend at selected
-        cases resend : row.resend with
+        cases resend : row.incarnation.resend with
         | No =>
           simp only [resend, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at selected
-          have same : ({ row with resend := .No } : conn.Conn B E) = row := by rw [← resend]
+          have same : ({ row with incarnation.resend := .No } : conn.Conn B E) = row := by rw [← resend]
           rw [same] at selected
           obtain ⟨candidate, actual, bound⟩ := plan_first_total_with_buffer_bound iR iM eR eM lwE row sack maximum ordered
           exact bound plan (ok_inj (actual.symm.trans selected))
         | First =>
           simp only [resend, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at selected
-          have same : ({ row with resend := .First } : conn.Conn B E) = row := by rw [← resend]
+          have same : ({ row with incarnation.resend := .First } : conn.Conn B E) = row := by rw [← resend]
           rw [same] at selected
           obtain ⟨candidate, actual, bound⟩ := plan_first_total_with_buffer_bound iR iM eR eM lwE row sack maximum ordered
           exact bound plan (ok_inj (actual.symm.trans selected))
         | Lost =>
           simp only [resend, bind_ok, uncurry_apply_pair, ↓reduceIte] at selected
-          have same : ({ row with resend := .Lost } : conn.Conn B E) = row := by rw [← resend]
+          have same : ({ row with incarnation.resend := .Lost } : conn.Conn B E) = row := by rw [← resend]
           rw [same] at selected
           obtain ⟨candidate, actual, bound⟩ := plan_lost_total_with_buffer_bound iR iM eR eM lwE row sack mss maximum span
           exact bound plan (ok_inj (actual.symm.trans selected))
@@ -1295,28 +1346,28 @@ private theorem plan_owed_held_buffer_positive (lwE : PoolProofs.Lawful eR eM)
 
 private theorem plan_open_held_buffer_positive (lwE : PoolProofs.Lawful eR eM)
     (row : conn.Conn B E) (sack : TcpLayerSackInv.SackBoardInv lwE row)
-    (mss : row.congestion.mss.val ≤ 65535) (maximum : row.send.max.val < seq.LIMIT.val)
-    (ordered : row.send.una.val ≤ row.send.max.val)
-    (span : row.send.max.val - row.send.una.val ≤ 1073741826)
+    (mss : row.incarnation.congestion.mss.val ≤ 65535) (maximum : row.incarnation.send.max.val < seq.LIMIT.val)
+    (ordered : row.incarnation.send.una.val ≤ row.incarnation.send.max.val)
+    (span : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826)
     (run : output.Conn.plan_open iR iM eR eM row = ok output.Planned.Held) :
-    0 < row.send.buffer.len.val := by
+    0 < row.send_buffer.len.val := by
   unfold output.Conn.plan_open at run
   split at run
   · simp only [lift, bind_ok] at run
     obtain ⟨candidate, _, run⟩ := bind_ok_inv run
     cases candidate <;> unfold output.segment_or_nothing at run <;> cases ok_inj run
-  · cases resend : row.resend with
+  · cases resend : row.incarnation.resend with
     | No =>
       simp only [resend, bind_ok, uncurry_apply_pair, ↓reduceIte] at run
       exact plan_new_held_buffer_positive iR iM eR eM _ run
     | First =>
       simp only [resend, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at run
-      have same : ({ row with resend := .First } : conn.Conn B E) = row := by rw [← resend]
+      have same : ({ row with incarnation.resend := .First } : conn.Conn B E) = row := by rw [← resend]
       rw [same] at run
       exact plan_owed_held_buffer_positive iR iM eR eM lwE row sack mss maximum ordered span run
     | Lost =>
       simp only [resend, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at run
-      have same : ({ row with resend := .Lost } : conn.Conn B E) = row := by rw [← resend]
+      have same : ({ row with incarnation.resend := .Lost } : conn.Conn B E) = row := by rw [← resend]
       rw [same] at run
       exact plan_owed_held_buffer_positive iR iM eR eM lwE row sack mss maximum ordered span run
 
@@ -1327,20 +1378,20 @@ theorem plan_held_buffer_positive {M Bf Rn Rw Ow : Type} (mem : memory.Memory M 
     (rows : RowsInv mem laws config key s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row)
     (held : planOf mem row = ok output.Planned.Held) :
-    0 < row.send.buffer.len.val := by
+    0 < row.send_buffer.len.val := by
   have wf := rows.slot_wf i row slot
-  have openCase (four : HasFourTuple row.state)
+  have openCase (four : HasFourTuple row.incarnation.state)
       (run : output.Conn.plan_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok output.Planned.Held) :
-      0 < row.send.buffer.len.val := by
+      0 < row.send_buffer.len.val := by
     obtain ⟨_, _, _, _, _, _, sack, _, _, _, _, _, _, _, _, bounds⟩ := wf
     obtain ⟨_, _, lower, upper, maximum, span, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, congestion, _⟩ := bounds four
     exact plan_open_held_buffer_positive _ _ _ _ (runsLaw laws) row sack congestion.1 maximum
       (lower.trans upper) span run
   change output.Conn.plan _ _ _ _ row = ok output.Planned.Held at held
   unfold output.Conn.plan at held
-  cases state : row.state with
+  cases state : row.incarnation.state with
   | Closed | Listen | SynSent | TimeWait =>
     rw [state] at held
     obtain ⟨candidate, _, held⟩ := bind_ok_inv held
@@ -1348,19 +1399,19 @@ theorem plan_held_buffer_positive {M Bf Rn Rw Ow : Type} (mem : memory.Memory M 
   | SynReceived =>
     rw [state] at held
     unfold output.Conn.plan_syn_received at held
-    by_cases initial : row.send.next = row.send.iss
+    by_cases initial : row.incarnation.send.next = row.incarnation.send.iss
     · simp only [initial, ↓reduceIte, lift, bind_ok] at held
       obtain ⟨candidate, _, held⟩ := bind_ok_inv held
       cases candidate <;> unfold output.segment_or_nothing at held <;> cases ok_inj held
     · simp only [initial, ↓reduceIte] at held
-      cases fin : row.send.fin with
+      cases fin : row.incarnation.send.fin with
       | None | Sent at_ =>
         simp only [fin, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at held
         obtain ⟨candidate, _, held⟩ := bind_ok_inv held
         cases candidate <;> unfold output.segment_or_nothing at held <;> cases ok_inj held
       | Queued =>
         simp only [fin, bind_ok, uncurry_apply_pair, ↓reduceIte] at held
-        by_cases empty : row.send.buffer.len = 0#usize
+        by_cases empty : row.send_buffer.len = 0#usize
         · simp only [empty, ↓reduceIte, lift, bind_ok] at held
           cases ok_inj held
         · simp only [empty, ↓reduceIte] at held
@@ -1387,37 +1438,38 @@ theorem planOf_total {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   have hcyc := cycle_val
   have hu64 := u64_max_val
   have husz := usize_max_le_u64_max
-  have hbuf2 : 2 * row.send.buffer.len.val ≤ U64.max := by
+  have hbuf2 : 2 * row.send_buffer.len.val ≤ U64.max := by
     have h1 := hwf.2.1.1
     have h2 := hwf.2.1.2.1
     omega
-  have hopen : HasFourTuple row.state →
+  have hopen : HasFourTuple row.incarnation.state →
       ∃ p, output.Conn.plan_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok p := by
     intro h4
     have h4w := hwf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h4
+    simp only [conn.Conn.send, conn.Conn.congestion] at h4w
     have hsack := hwf.2.2.2.2.2.2.1
-    have hnext : 1 ≤ row.send.next.val := by omega
-    have hwin : row.send.una.val + row.send.window.val ≤ U64.max := by omega
-    have hiss : row.send.iss.val < U64.max := by omega
-    have hmss : row.congestion.mss.val ≤ 65535 := h4w.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.1
+    have hnext : 1 ≤ row.incarnation.send.next.val := by omega
+    have hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max := by omega
+    have hiss : row.incarnation.send.iss.val < U64.max := by omega
+    have hmss : row.incarnation.congestion.mss.val ≤ 65535 := h4w.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.1
     unfold output.Conn.plan_open
-    by_cases hni : row.send.next = row.send.iss
+    by_cases hni : row.incarnation.send.next = row.incarnation.send.iss
     · simp only [hni, ↓reduceIte, lift, bind_ok]
       obtain ⟨o, ho⟩ := plan_syn_total _ _ _ _ row (arrive.SYN ||| arrive.ACK)
       rw [ho, bind_ok]; exact seg_or_nothing_total o
     · simp only [hni, ↓reduceIte]
-      cases hr : row.resend with
+      cases hr : row.incarnation.resend with
       | No =>
         simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
-        have hwith : ({ row with resend := conn.Resend.No } : conn.Conn Bf Rn) = row := by rw [← hr]
+        have hwith : ({ row with incarnation.resend := conn.Resend.No } : conn.Conn Bf Rn) = row := by rw [← hr]
         rw [hwith]
-        exact plan_new_total _ _ _ _ row hiss hnext hwin hbuf2
+        exact plan_new_total _ _ _ _ row hiss hnext hwin hbuf2 hmss
       | First =>
         simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-        have hwith : ({ row with resend := conn.Resend.First } : conn.Conn Bf Rn) = row := by rw [← hr]
+        have hwith : ({ row with incarnation.resend := conn.Resend.First } : conn.Conn Bf Rn) = row := by rw [← hr]
         rw [hwith]
         unfold output.Conn.plan_owed output.Conn.plan_resend
         simp only [hr, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
@@ -1435,10 +1487,10 @@ theorem planOf_total {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
             rw [ho1, bind_ok]
             cases o1 <;> exact ⟨_, rfl⟩
           · exact ⟨_, rfl⟩
-        | none => exact plan_new_total _ _ _ _ row hiss hnext hwin hbuf2
+        | none => exact plan_new_total _ _ _ _ row hiss hnext hwin hbuf2 hmss
       | Lost =>
         simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-        have hwith : ({ row with resend := conn.Resend.Lost } : conn.Conn Bf Rn) = row := by rw [← hr]
+        have hwith : ({ row with incarnation.resend := conn.Resend.Lost } : conn.Conn Bf Rn) = row := by rw [← hr]
         rw [hwith]
         unfold output.Conn.plan_owed output.Conn.plan_resend
         simp only [hr, bind_ok, uncurry_apply_pair, ↓reduceIte]
@@ -1456,8 +1508,8 @@ theorem planOf_total {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
             rw [ho1, bind_ok]
             cases o1 <;> exact ⟨_, rfl⟩
           · exact ⟨_, rfl⟩
-        | none => exact plan_new_total _ _ _ _ row hiss hnext hwin hbuf2
-  cases hst : row.state with
+        | none => exact plan_new_total _ _ _ _ row hiss hnext hwin hbuf2 hmss
+  cases hst : row.incarnation.state with
   | Closed | Listen =>
     obtain ⟨o, ho, _⟩ := plan_ack_total _ _ _ _ row
     rw [ho, bind_ok]; exact seg_or_nothing_total o
@@ -1483,8 +1535,8 @@ variable {B E : Type}
 
 private theorem plan_ecn_hold_ack_owed (row : conn.Conn B E) (u : U64) (p : output.Planned)
     (h : output.Conn.plan_ecn_hold iR iM eR eM row u = ok p)
-    (ha : row.ack_owed = true)
-    (h1 : row.state ≠ .Closed) (h2 : row.state ≠ .Listen) (h3 : row.state ≠ .SynSent) :
+    (ha : row.incarnation.ack_owed = true)
+    (h1 : row.incarnation.state ≠ .Closed) (h2 : row.incarnation.state ≠ .Listen) (h3 : row.incarnation.state ≠ .SynSent) :
     ∃ pl, p = output.Planned.Segment pl := by
   unfold output.Conn.plan_ecn_hold at h
   obtain ⟨mss, _, h⟩ := bind_ok_inv h
@@ -1494,21 +1546,21 @@ private theorem plan_ecn_hold_ack_owed (row : conn.Conn B E) (u : U64) (p : outp
       let b ← output.Conn.fin_goes iR iM eR eM row 0#u64 u
       if b then
         let i ← lift (arrive.ACK ||| arrive.FIN)
-        ok (output.Planned.Segment { seq := row.send.next, text := 0#u64, flags := i })
+        ok (output.Planned.Segment { seq := row.incarnation.send.next, text := 0#u64, flags := i })
       else
-        let b1 ← seq.reached row.timers.persist row.now
+        let b1 ← seq.reached row.incarnation.timers.persist row.now
         if ((b1 && (u > 0#u64)) && (mss > 0#u64)) && (tsr > 0#u64) then
           let i ← output.Conn.fits iR iM eR eM row u mss
           let fits ← seq.min64 i tsr
           let i1 ← lift (arrive.ACK ||| arrive.PSH)
           if fits > 0#u64 then
-            ok (output.Planned.Segment { seq := row.send.next, text := fits, flags := i1 })
+            ok (output.Planned.Segment { seq := row.incarnation.send.next, text := fits, flags := i1 })
           else
-            ok (output.Planned.Segment { seq := row.send.next, text := 1#u64, flags := i1 })
+            ok (output.Planned.Segment { seq := row.incarnation.send.next, text := 1#u64, flags := i1 })
         else
-          let b2 ← match row.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
-          if (b2 && (row.send.max = row.send.una)) && (¬ row.ack_owed) then
-            let i ← row.send.next - 1#u64
+          let b2 ← match row.incarnation.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
+          if (b2 && (row.incarnation.send.max = row.incarnation.send.una)) && (¬ row.incarnation.ack_owed) then
+            let i ← row.incarnation.send.next - 1#u64
             ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
           else
             let o ← output.Conn.plan_ack iR iM eR eM row
@@ -1552,8 +1604,8 @@ private theorem plan_ecn_hold_ack_owed (row : conn.Conn B E) (u : U64) (p : outp
 private theorem plan_new_tx_ack_owed (row : conn.Conn B E) (u : U64) (counted : Bool)
     (p : output.Planned)
     (h : output.Conn.plan_new_tx iR iM eR eM row u counted = ok p)
-    (ha : row.ack_owed = true)
-    (h1 : row.state ≠ .Closed) (h2 : row.state ≠ .Listen) (h3 : row.state ≠ .SynSent) :
+    (ha : row.incarnation.ack_owed = true)
+    (h1 : row.incarnation.state ≠ .Closed) (h2 : row.incarnation.state ≠ .Listen) (h3 : row.incarnation.state ≠ .SynSent) :
     ∃ pl, p = output.Planned.Segment pl := by
   unfold output.Conn.plan_new_tx at h
   split at h
@@ -1562,22 +1614,22 @@ private theorem plan_new_tx_ack_owed (row : conn.Conn B E) (u : U64) (counted : 
     obtain ⟨tsr, _, h⟩ := bind_ok_inv h
     obtain ⟨⟨r, in_fast⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     have htail : ∀ (hold : Bool) (r0 : conn.Conn B E),
-        r0.ack_owed = true → r0.state ≠ .Closed → r0.state ≠ .Listen → r0.state ≠ .SynSent →
+        r0.incarnation.ack_owed = true → r0.incarnation.state ≠ .Closed → r0.incarnation.state ≠ .Listen → r0.incarnation.state ≠ .SynSent →
         (do
-          let b ← seq.reached row.timers.persist row.now
+          let b ← seq.reached row.incarnation.timers.persist row.now
           if ((((¬ (in_fast && hold)) && b) && (u > 0#u64)) && (mss >
             0#u64)) && (tsr > 0#u64) then
             let i ← output.Conn.fits iR iM eR eM r0 u mss
             let fits ← seq.min64 i tsr
             let i1 ← lift (arrive.ACK ||| arrive.PSH)
             if fits > 0#u64 then
-              ok (output.Planned.Segment { seq := r0.send.next, text := fits, flags := i1 })
+              ok (output.Planned.Segment { seq := r0.incarnation.send.next, text := fits, flags := i1 })
             else
-              ok (output.Planned.Segment { seq := r0.send.next, text := 1#u64, flags := i1 })
+              ok (output.Planned.Segment { seq := r0.incarnation.send.next, text := 1#u64, flags := i1 })
           else
-            let b1 ← match row.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
-            if (b1 && (r0.send.max = r0.send.una)) && (¬ r0.ack_owed) then
-              let i ← r0.send.next - 1#u64
+            let b1 ← match row.incarnation.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
+            if (b1 && (r0.incarnation.send.max = r0.incarnation.send.una)) && (¬ r0.incarnation.ack_owed) then
+              let i ← r0.incarnation.send.next - 1#u64
               ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
             else
               let o ← output.Conn.plan_ack iR iM eR eM r0
@@ -1611,13 +1663,13 @@ private theorem plan_new_tx_ack_owed (row : conn.Conn B E) (u : U64) (counted : 
         split at h
         · simp only [lift, bind_ok] at h; obtain rfl := ok_inj h; exact ⟨_, rfl⟩
         · obtain rfl := ok_inj h; exact ⟨_, rfl⟩
-      · exact htail hold { row with send := s, congestion := { row.congestion with recovery := r, repair := r1 } } ha h1 h2 h3 h
-    · exact htail hold { row with congestion := { row.congestion with recovery := r } } ha h1 h2 h3 h
+      · exact htail hold { row with incarnation.send := s, incarnation.congestion := { row.incarnation.congestion with recovery := r, repair := r1 } } ha h1 h2 h3 h
+    · exact htail hold { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } ha h1 h2 h3 h
 
 private theorem plan_new_text_ack_owed (r0 : conn.Conn B E) (u text : U64) (p : output.Planned)
     (hb : output.Conn.plan_new_text iR iM eR eM r0 u text = ok p)
-    (ha0 : r0.ack_owed = true)
-    (h10 : r0.state ≠ .Closed) (h20 : r0.state ≠ .Listen) (h30 : r0.state ≠ .SynSent) :
+    (ha0 : r0.incarnation.ack_owed = true)
+    (h10 : r0.incarnation.state ≠ .Closed) (h20 : r0.incarnation.state ≠ .Listen) (h30 : r0.incarnation.state ≠ .SynSent) :
     ∃ pl, p = output.Planned.Segment pl := by
   unfold output.Conn.plan_new_text at hb
   obtain ⟨fin, _, hb⟩ := bind_ok_inv hb
@@ -1645,36 +1697,40 @@ private theorem plan_new_text_ack_owed (r0 : conn.Conn B E) (u text : U64) (p : 
 
 private theorem plan_new_cold_ack_owed (row : conn.Conn B E) (u : U64) (p : output.Planned)
     (h : output.Conn.plan_new_cold iR iM eR eM row u = ok p)
-    (ha : row.ack_owed = true)
-    (h1 : row.state ≠ .Closed) (h2 : row.state ≠ .Listen) (h3 : row.state ≠ .SynSent) :
+    (ha : row.incarnation.ack_owed = true)
+    (h1 : row.incarnation.state ≠ .Closed) (h2 : row.incarnation.state ≠ .Listen) (h3 : row.incarnation.state ≠ .SynSent) :
     ∃ pl, p = output.Planned.Segment pl := by
   unfold output.Conn.plan_new_cold at h
-  simp only [lift, bind_ok] at h
-  split at h
-  · unfold output.Conn.plan_new_initial at h
+  obtain ⟨limited, -, h⟩ := bind_ok_inv h
+  cases limited with
+  | some pl => exact ⟨pl, (ok_inj h).symm⟩
+  | none =>
     simp only [lift, bind_ok] at h
     split at h
-    · exact plan_new_tx_ack_owed iR iM eR eM row u true p h ha h1 h2 h3
-    · obtain ⟨⟨a, text⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-      exact plan_new_text_ack_owed iR iM eR eM { row with agreed := a } u text p h ha h1 h2 h3
-  · exact plan_new_tx_ack_owed iR iM eR eM row u false p h ha h1 h2 h3
+    · unfold output.Conn.plan_new_initial at h
+      simp only [lift, bind_ok] at h
+      split at h
+      · exact plan_new_tx_ack_owed iR iM eR eM row u true p h ha h1 h2 h3
+      · obtain ⟨⟨a, text⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+        exact plan_new_text_ack_owed iR iM eR eM { row with incarnation.agreed := a } u text p h ha h1 h2 h3
+    · exact plan_new_tx_ack_owed iR iM eR eM row u false p h ha h1 h2 h3
 
 private theorem planNewBody_ack_owed (r0 : conn.Conn B E) (u : U64) (p : output.Planned)
     (hb : planNewBody iR iM eR eM r0 u = ok p)
-    (ha0 : r0.ack_owed = true)
-    (h10 : r0.state ≠ .Closed) (h20 : r0.state ≠ .Listen) (h30 : r0.state ≠ .SynSent) :
+    (ha0 : r0.incarnation.ack_owed = true)
+    (h10 : r0.incarnation.state ≠ .Closed) (h20 : r0.incarnation.state ≠ .Listen) (h30 : r0.incarnation.state ≠ .SynSent) :
     ∃ pl, p = output.Planned.Segment pl := by
   unfold planNewBody at hb
   simp only [lift, bind_ok] at hb
   split at hb
   · exact plan_new_cold_ack_owed iR iM eR eM r0 u p hb ha0 h10 h20 h30
   · obtain ⟨⟨a, text⟩, _, hb⟩ := bind_ok_inv hb; simp only [uncurry_apply_pair] at hb
-    exact plan_new_text_ack_owed iR iM eR eM { r0 with agreed := a } u text p hb ha0 h10 h20 h30
+    exact plan_new_text_ack_owed iR iM eR eM { r0 with incarnation.agreed := a } u text p hb ha0 h10 h20 h30
 
 private theorem plan_new_ack_owed (row : conn.Conn B E) (p : output.Planned)
     (h : output.Conn.plan_new iR iM eR eM row = ok p)
-    (ha : row.ack_owed = true)
-    (h1 : row.state ≠ .Closed) (h2 : row.state ≠ .Listen) (h3 : row.state ≠ .SynSent) :
+    (ha : row.incarnation.ack_owed = true)
+    (h1 : row.incarnation.state ≠ .Closed) (h2 : row.incarnation.state ≠ .Listen) (h3 : row.incarnation.state ≠ .SynSent) :
     ∃ pl, p = output.Planned.Segment pl := by
   unfold output.Conn.plan_new at h
   obtain ⟨u, _, h⟩ := bind_ok_inv h
@@ -1683,13 +1739,13 @@ private theorem plan_new_ack_owed (row : conn.Conn B E) (p : output.Planned)
     obtain ⟨⟨o, b1⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     split at h
     · obtain ⟨oa, hoa, h⟩ := bind_ok_inv h
-      obtain ⟨o', ho', hsome⟩ := plan_ack_total iR iM eR eM { row with keep_alive_owed := o, send := { row.send with fin := f } }
+      obtain ⟨o', ho', hsome⟩ := plan_ack_total iR iM eR eM { row with incarnation.keep_alive_owed := o, incarnation.send := { row.incarnation.send with fin := f } }
       rw [hoa] at ho'; obtain rfl := ok_inj ho'
       obtain ⟨p', hp'⟩ := hsome ha h1 h2 h3
       rw [hp'] at h
       simp only [output.segment_or_nothing] at h
       obtain rfl := ok_inj h; exact ⟨_, rfl⟩
-    · exact planNewBody_ack_owed iR iM eR eM { row with keep_alive_owed := o, send := { row.send with fin := f } } u p h ha h1 h2 h3
+    · exact planNewBody_ack_owed iR iM eR eM { row with incarnation.keep_alive_owed := o, incarnation.send := { row.incarnation.send with fin := f } } u p h ha h1 h2 h3
   · exact planNewBody_ack_owed iR iM eR eM row u p h ha h1 h2 h3
 
 /-- Whenever a synchronized or `SYN-RECEIVED` or `TIME-WAIT` row has `ack_owed = true`,
@@ -1698,11 +1754,11 @@ timestamp byte budget gives way to the owed ACK. -/
 theorem ack_owed_plan_segment {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (row : conn.Conn Bf Rn) (p : output.Planned)
     (hp : planOf mem row = ok p)
-    (ha : row.ack_owed = true)
-    (h1 : row.state ≠ .Closed) (h2 : row.state ≠ .Listen) (h3 : row.state ≠ .SynSent) :
+    (ha : row.incarnation.ack_owed = true)
+    (h1 : row.incarnation.state ≠ .Closed) (h2 : row.incarnation.state ≠ .Listen) (h3 : row.incarnation.state ≠ .SynSent) :
     ∃ pl, p = output.Planned.Segment pl := by
   unfold planOf output.Conn.plan at hp
-  have hopen : ∀ (h4 : row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .SynSent),
+  have hopen : ∀ (h4 : row.incarnation.state ≠ .Closed ∧ row.incarnation.state ≠ .Listen ∧ row.incarnation.state ≠ .SynSent),
       output.Conn.plan_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -1710,7 +1766,7 @@ theorem ack_owed_plan_segment {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
       ∃ pl, p = output.Planned.Segment pl := by
     intro ⟨hc, hl, hs⟩ ho
     unfold output.Conn.plan_open at ho
-    by_cases hni : row.send.next = row.send.iss
+    by_cases hni : row.incarnation.send.next = row.incarnation.send.iss
     · simp only [hni, ↓reduceIte, lift, bind_ok] at ho
       obtain ⟨o, hoa, ho⟩ := bind_ok_inv ho
       unfold output.Conn.plan_syn at hoa
@@ -1721,7 +1777,7 @@ theorem ack_owed_plan_segment {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
     · simp only [hni, ↓reduceIte] at ho
       obtain ⟨⟨r, b⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
       split at ho
-      · exact plan_new_ack_owed _ _ _ _ { row with resend := r } p ho ha hc hl hs
+      · exact plan_new_ack_owed _ _ _ _ { row with incarnation.resend := r } p ho ha hc hl hs
       · unfold output.Conn.plan_owed at ho
         obtain ⟨o, _, ho⟩ := bind_ok_inv ho
         cases o with
@@ -1729,14 +1785,14 @@ theorem ack_owed_plan_segment {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
           obtain ⟨_, _, ho⟩ := bind_ok_inv ho
           split at ho
           · obtain ⟨o1, ho1, ho⟩ := bind_ok_inv ho
-            obtain ⟨o', ho', hsome⟩ := plan_ack_total _ _ _ _ { row with resend := r }
+            obtain ⟨o', ho', hsome⟩ := plan_ack_total _ _ _ _ { row with incarnation.resend := r }
             rw [ho1] at ho'; obtain rfl := ok_inj ho'
             obtain ⟨p', hp'⟩ := hsome ha hc hl hs
             rw [hp'] at ho
             obtain rfl := ok_inj ho; exact ⟨_, rfl⟩
           · obtain rfl := ok_inj ho; exact ⟨_, rfl⟩
-        | none => exact plan_new_ack_owed _ _ _ _ { row with resend := r } p ho ha hc hl hs
-  cases hst : row.state with
+        | none => exact plan_new_ack_owed _ _ _ _ { row with incarnation.resend := r } p ho ha hc hl hs
+  cases hst : row.incarnation.state with
   | Closed => exact absurd hst h1
   | Listen => exact absurd hst h2
   | SynSent => exact absurd hst h3
@@ -1752,7 +1808,7 @@ theorem ack_owed_plan_segment {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
   | SynReceived =>
     rw [hst] at hp
     unfold output.Conn.plan_syn_received at hp
-    by_cases hni : row.send.next = row.send.iss
+    by_cases hni : row.incarnation.send.next = row.incarnation.send.iss
     · simp only [hni, ↓reduceIte, lift, bind_ok] at hp
       obtain ⟨o, hoa, hp⟩ := bind_ok_inv hp
       unfold output.Conn.plan_syn at hoa
@@ -1765,12 +1821,12 @@ theorem ack_owed_plan_segment {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
       cases b with
       | true =>
         simp only [↓reduceIte] at hp
-        by_cases hbl : row.send.buffer.len = 0#usize
+        by_cases hbl : row.send_buffer.len = 0#usize
         · simp only [hbl, ↓reduceIte, lift, bind_ok] at hp
           obtain rfl := ok_inj hp; exact ⟨_, rfl⟩
         · simp only [hbl, ↓reduceIte] at hp
           obtain ⟨o, hoa, hp⟩ := bind_ok_inv hp
-          obtain ⟨o', ho', hsome⟩ := plan_ack_total _ _ _ _ { row with send := { row.send with fin := f } }
+          obtain ⟨o', ho', hsome⟩ := plan_ack_total _ _ _ _ { row with incarnation.send := { row.incarnation.send with fin := f } }
           rw [hoa] at ho'; obtain rfl := ok_inj ho'
           obtain ⟨p', hp'⟩ := hsome ha h1 h2 h3
           rw [hp'] at hp
@@ -1779,7 +1835,7 @@ theorem ack_owed_plan_segment {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at hp
         obtain ⟨o, hoa, hp⟩ := bind_ok_inv hp
-        obtain ⟨o', ho', hsome⟩ := plan_ack_total _ _ _ _ { row with send := { row.send with fin := f } }
+        obtain ⟨o', ho', hsome⟩ := plan_ack_total _ _ _ _ { row with incarnation.send := { row.incarnation.send with fin := f } }
         rw [hoa] at ho'; obtain rfl := ok_inj ho'
         obtain ⟨p', hp'⟩ := hsome ha h1 h2 h3
         rw [hp'] at hp
@@ -1794,8 +1850,8 @@ its `planOf` is never `output.Planned.Nothing`. -/
 theorem ack_owed_plan_not_nothing {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (row : conn.Conn Bf Rn) (p : output.Planned)
     (hp : planOf mem row = ok p)
-    (ha : row.ack_owed = true)
-    (h1 : row.state ≠ .Closed) (h2 : row.state ≠ .Listen) (h3 : row.state ≠ .SynSent) :
+    (ha : row.incarnation.ack_owed = true)
+    (h1 : row.incarnation.state ≠ .Closed) (h2 : row.incarnation.state ≠ .Listen) (h3 : row.incarnation.state ≠ .SynSent) :
     p ≠ output.Planned.Nothing := by
   obtain ⟨_, rfl⟩ := ack_owed_plan_segment mem row p hp ha h1 h2 h3
   intro h; cases h
@@ -1805,9 +1861,9 @@ theorem ack_owed_plan_not_nothing {M Bf Rn Rw Ow : Type} (mem : memory.Memory M 
 theorem held_plan_ack_not_owed {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (row : conn.Conn Bf Rn)
     (hp : planOf mem row = ok output.Planned.Held)
-    (h1 : row.state ≠ .Closed) (h2 : row.state ≠ .Listen) (h3 : row.state ≠ .SynSent) :
-    row.ack_owed = false := by
-  cases ha : row.ack_owed
+    (h1 : row.incarnation.state ≠ .Closed) (h2 : row.incarnation.state ≠ .Listen) (h3 : row.incarnation.state ≠ .SynSent) :
+    row.incarnation.ack_owed = false := by
+  cases ha : row.incarnation.ack_owed
   · rfl
   · obtain ⟨_, h⟩ := ack_owed_plan_segment mem row _ hp ha h1 h2 h3
     cases h
@@ -1908,49 +1964,10 @@ private theorem take_report_some_of_pending {B E : Type}
     (hp : row.reports.pending = true)
     (hne : rowPendingReports row ≠ [])
     (ht : conn.Conn.take_report iR iM eR eM row = ok (none, c)) : False := by
-  unfold conn.Conn.take_report at ht
-  simp only [hp, ↓reduceIte] at ht
-  cases hcl : row.reports.close with
-  | Normal =>
-    simp only [hcl, bind_ok, Bool.false_eq_true, ↓reduceIte] at ht
-    obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-    cases (Prod.mk.inj (ok_inj ht)).1
-  | Aborted =>
-    simp only [hcl, bind_ok, Bool.false_eq_true, ↓reduceIte] at ht
-    obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-    cases (Prod.mk.inj (ok_inj ht)).1
-  | Closing =>
-    simp only [hcl, bind_ok, Bool.false_eq_true, ↓reduceIte] at ht
-    obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-    cases (Prod.mk.inj (ok_inj ht)).1
-  | UserTimeout =>
-    simp only [hcl, bind_ok, Bool.false_eq_true, ↓reduceIte] at ht
-    obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-    cases (Prod.mk.inj (ok_inj ht)).1
-  | None =>
-    simp only [hcl, bind_ok, ↓reduceIte] at ht
-    cases hu : row.reports.urgent with
-    | true =>
-      simp only [hu, ↓reduceIte] at ht
-      obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-      cases (Prod.mk.inj (ok_inj ht)).1
-    | false =>
-      simp only [hu, Bool.false_eq_true, ↓reduceIte] at ht
-      cases hi : row.reports.icmp.active with
-      | true =>
-        simp only [hi, ↓reduceIte] at ht
-        obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-        cases (Prod.mk.inj (ok_inj ht)).1
-      | false =>
-        simp only [hi, Bool.false_eq_true, ↓reduceIte] at ht
-        cases hr : row.reports.r1 with
-        | true =>
-          simp only [hr, ↓reduceIte] at ht
-          obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-          cases (Prod.mk.inj (ok_inj ht)).1
-        | false =>
-          apply hne
-          simp [rowPendingReports, hcl, hu, hi, hr]
+  unfold conn.Conn.take_report conn.Conn.refresh_has_report at ht
+  cases hc : row.reports.close <;> cases hu : row.reports.urgent <;>
+    cases hi : row.reports.icmp.active <;> cases hr : row.reports.r1 <;>
+    simp [hp, hc, hu, hi, hr, conn.IcmpReport.NONE, rowPendingReports] at hne ht
 
 private theorem pull_report_loop_nothing_no_pending
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
@@ -2072,8 +2089,8 @@ theorem plan_ne_nothing_of_unsent_pos {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (u : U64)
-    (hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
-      row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck)
+    (hst : row.incarnation.state = .Established ∨ row.incarnation.state = .FinWait1 ∨ row.incarnation.state = .FinWait2 ∨
+      row.incarnation.state = .CloseWait ∨ row.incarnation.state = .Closing ∨ row.incarnation.state = .LastAck)
     (hu : conn.Conn.unsent iR iM eR eM row = ok u) (hu_pos : 0 < u.val)
     (hplan : output.Conn.plan iR iM eR eM row = ok output.Planned.Nothing) :
     False := by
@@ -2176,16 +2193,20 @@ theorem plan_ne_nothing_of_unsent_pos {B E : Type}
     have cold_ne : output.Conn.plan_new_cold iR iM eR eM c1 u = ok output.Planned.Nothing → False := by
       intro h
       unfold output.Conn.plan_new_cold at h
-      simp only [lift, bind_ok] at h
-      split at h
-      · unfold output.Conn.plan_new_initial at h
+      obtain ⟨limited, -, h⟩ := bind_ok_inv h
+      cases limited with
+      | some _ => cases ok_inj h
+      | none =>
         simp only [lift, bind_ok] at h
         split at h
-        · exact tx_ne c1 true h
-        · obtain ⟨⟨a, text⟩, _, h⟩ := bind_ok_inv h
-          simp only [uncurry_apply_pair] at h
-          exact text_ne { c1 with agreed := a } text h
-      · exact tx_ne c1 false h
+        · unfold output.Conn.plan_new_initial at h
+          simp only [lift, bind_ok] at h
+          split at h
+          · exact tx_ne c1 true h
+          · obtain ⟨⟨a, text⟩, _, h⟩ := bind_ok_inv h
+            simp only [uncurry_apply_pair] at h
+            exact text_ne { c1 with incarnation.agreed := a } text h
+        · exact tx_ne c1 false h
     unfold output.Conn.plan_new at h
     rw [hu1, bind_ok] at h
     simp only [hu_ne, ↓reduceIte, lift, bind_ok] at h
@@ -2193,7 +2214,7 @@ theorem plan_ne_nothing_of_unsent_pos {B E : Type}
     · exact cold_ne h
     · obtain ⟨⟨a, text⟩, _, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
-      exact text_ne { c1 with agreed := a } text h
+      exact text_ne { c1 with incarnation.agreed := a } text h
   have hopen : output.Conn.plan_open iR iM eR eM row = ok output.Planned.Nothing := by
     unfold output.Conn.plan at hplan
     rcases hst with h | h | h | h | h | h <;> rw [h] at hplan <;> exact hplan
@@ -2208,11 +2229,11 @@ theorem plan_ne_nothing_of_unsent_pos {B E : Type}
     · rename_i hne; exact absurd hni hne
   · obtain ⟨⟨r, _⟩, _, hopen⟩ := bind_ok_inv hopen; simp only [uncurry_apply_pair] at hopen
     split at hopen
-    · exact hnew_ne { row with resend := r } hu hopen
+    · exact hnew_ne { row with incarnation.resend := r } hu hopen
     · unfold output.Conn.plan_owed at hopen
       obtain ⟨o, _, hopen⟩ := bind_ok_inv hopen
       cases o with
-      | none => exact hnew_ne { row with resend := r } hu hopen
+      | none => exact hnew_ne { row with incarnation.resend := r } hu hopen
       | some _ =>
         obtain ⟨_, _, hopen⟩ := bind_ok_inv hopen
         split at hopen

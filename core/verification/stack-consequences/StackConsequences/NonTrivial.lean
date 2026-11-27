@@ -577,19 +577,17 @@ theorem r2Closed_late {bA bB : Box} {s : Sched} {n : Nat} {Message : Type}
   obtain ⟨hi, j, te, y, r2, hresp, hj, _, _, hth, hreach, _⟩ := hc
   have hnone : ∀ e ∈ tr.take (j + 1), ∀ t r, e ≠ .user t (.setR2 r) :=
     fun e he => logOfA_no_setR2 hlog e (List.mem_of_mem_take he)
-  have hr2v : ∃ m, r2 = .elapsed m ∧ 180000 ≤ m := by
+  have hreach' : TcpProtoSpec.reached a (tr.take (j + 1)) y te (.elapsed hostA.r2Ms) = true := by
     unfold TcpProtoSpec.thresholds at hth
     dsimp only at hth
     split at hth
     · rw [hr2s] at hth
-      cases h1 : cfg.r1Syn <;> simp only [h1, TcpProtoSpec.r2AboveR1, Option.some.injEq] at hth
-      · exact ⟨hostA.r2Ms, hth.symm, Nat.le_refl _⟩
-      · exact ⟨_, hth.symm, Nat.le_max_left _ _⟩
+      exact (TcpProtoSpec.reached_of_r2AboveR1 hth hreach).1
     · rw [r2Now_of_no_setR2 cfg _ hnone, hr2] at hth
-      cases h1 : cfg.r1 <;> simp only [h1, TcpProtoSpec.r2AboveR1, Option.some.injEq] at hth
-      · exact ⟨hostA.r2Ms, hth.symm, Nat.le_refl _⟩
-      · exact ⟨_, hth.symm, Nat.le_max_left _ _⟩
-  obtain ⟨m, rfl, hm⟩ := hr2v
+      exact (TcpProtoSpec.reached_of_r2AboveR1 hth hreach).1
+  have hm : 180000 ≤ hostA.r2Ms := Nat.le_refl _
+  clear hreach
+  have hreach := hreach'
   simp only [TcpProtoSpec.reached] at hreach
   split at hreach <;>
     (simp only [Option.any_eq_true, decide_eq_true_eq] at hreach

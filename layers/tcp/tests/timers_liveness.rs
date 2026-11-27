@@ -318,15 +318,15 @@ impl World {
                 } else {
                     &self.b.rows[0]
                 };
-                let t = r.timers;
+                let t = r.incarnation.timers;
                 kind = format!(
                     "{:?}:{}{}{}{}{} ka_owed={:?} outst={} unsent={} hold={} wnd0={} nagle={:?}",
-                    r.state,
+                    r.incarnation.state,
                     if t.retransmit == w { "rtx " } else { "" },
                     if t.persist == w { "persist " } else { "" },
                     if t.ack == w { "ack " } else { "" },
                     if t.idle == w {
-                        if r.keep_alive_at == w {
+                        if r.incarnation.keep_alive_at == w {
                             "keepalive "
                         } else {
                             "usertimeout "
@@ -335,12 +335,12 @@ impl World {
                         ""
                     },
                     if t.time_wait == w { "tw " } else { "" },
-                    r.keep_alive_owed,
-                    r.send.max > r.send.una,
+                    r.incarnation.keep_alive_owed,
+                    r.incarnation.send.max > r.incarnation.send.una,
                     r.unsent() > 0,
-                    r.ecn.timer_hold,
-                    r.send.window == 0,
-                    r.nagle
+                    r.incarnation.ecn.timer_hold,
+                    r.incarnation.send.window == 0,
+                    r.settings.nagle
                 );
             }
             self.now = w;
@@ -366,8 +366,8 @@ fn connected(receive_bytes: usize, send_bytes: usize) -> World {
         !matches!(stop, Stop::Busy(..)),
         "busy during handshake: {stop:?}"
     );
-    assert_eq!(w.a.rows[0].state, State::Established);
-    assert_eq!(w.b.rows[0].state, State::Established);
+    assert_eq!(w.a.rows[0].incarnation.state, State::Established);
+    assert_eq!(w.b.rows[0].incarnation.state, State::Established);
     w
 }
 
@@ -412,7 +412,7 @@ fn lost_syns_back_off_and_data_starts_at_three_seconds() {
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
     let times: Vec<u64> = w.sent(Dir::AtoB).filter(|s| s.syn()).map(|s| s.t).collect();
     assert_eq!(times, vec![1000, 2000, 4000], "{}", timeline(&w, Dir::AtoB));
-    assert_eq!(w.a.rows[0].state, State::Established);
+    assert_eq!(w.a.rows[0].incarnation.state, State::Established);
     assert_eq!(w.a.rows[0].rto_ms(), 3000, "RFC 6298 (5.7)");
 }
 
@@ -425,7 +425,7 @@ fn silent_peer_with_data_outstanding_is_closed_by_r2() {
     w.a.rows[0].send(&[1; 100]).unwrap();
     let stop = w.run(t0 + 3_600_000, &mut |s: &Seen, _| s.dir == Dir::AtoB);
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
-    assert_eq!(w.a.rows[0].state, State::Closed);
+    assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
     let times: Vec<u64> = w
         .sent(Dir::AtoB)
         .filter(|s| s.len > 0)
@@ -457,8 +457,8 @@ fn lost_fin_and_lost_last_ack_both_end() {
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
     let stop = w.run(w.now + 10_000, &mut never);
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
-    assert_eq!(w.a.rows[0].state, State::FinWait2);
-    assert_eq!(w.b.rows[0].state, State::CloseWait);
+    assert_eq!(w.a.rows[0].incarnation.state, State::FinWait2);
+    assert_eq!(w.b.rows[0].incarnation.state, State::CloseWait);
     w.b.rows[0].close().unwrap();
     let stop = w.run(w.now + 600_000, &mut |s: &Seen, _| {
         if s.dir == Dir::AtoB && !s.fin() && s.len == 0 && dropped_last_ack < 3 {
@@ -468,8 +468,8 @@ fn lost_fin_and_lost_last_ack_both_end() {
         false
     });
     assert!(matches!(stop, Stop::Quiet(_)), "{stop:?}");
-    assert_eq!(w.a.rows[0].state, State::Closed);
-    assert_eq!(w.b.rows[0].state, State::Closed);
+    assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
+    assert_eq!(w.b.rows[0].incarnation.state, State::Closed);
 }
 
 /// Simultaneous close with the first FINs lost: CLOSING, then TIME-WAIT on
@@ -488,8 +488,8 @@ fn simultaneous_close_with_loss_ends() {
         false
     });
     assert!(matches!(stop, Stop::Quiet(_)), "{stop:?}");
-    assert_eq!(w.a.rows[0].state, State::Closed);
-    assert_eq!(w.b.rows[0].state, State::Closed);
+    assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
+    assert_eq!(w.b.rows[0].incarnation.state, State::Closed);
 }
 
 // ---------------------------------------------------------------------------
@@ -504,7 +504,7 @@ fn zero_window_answered_for_hours_stays_open() {
     w.a.rows[0].send(&[1; 16384]).unwrap();
     let stop = w.run(w.now + 4 * 3_600_000, &mut never);
     assert!(matches!(stop, Stop::End), "{stop:?}");
-    assert_eq!(w.a.rows[0].state, State::Established);
+    assert_eq!(w.a.rows[0].incarnation.state, State::Established);
     let probes: Vec<u64> = w
         .sent(Dir::AtoB)
         .filter(|s| s.len > 0)
@@ -572,7 +572,7 @@ fn fin_into_answered_zero_window_stays_open() {
         tail(&timeline(&w, Dir::BtoA), 20)
     );
     assert_eq!(
-        w.a.rows[0].state,
+        w.a.rows[0].incarnation.state,
         State::FinWait1,
         "closed after {answered} zero-window answers from the peer\n{}",
         timeline(&w, Dir::AtoB)
@@ -598,7 +598,7 @@ fn keep_alive_silent_peer_no_user_timeout() {
         .map(|s| s.t)
         .collect();
     assert!(ka.len() > 100, "{ka:?}");
-    assert_eq!(w.a.rows[0].state, State::Established);
+    assert_eq!(w.a.rows[0].incarnation.state, State::Established);
 }
 
 /// Keep-alives on and a user timeout: a silent peer is dropped.
@@ -610,7 +610,7 @@ fn keep_alive_silent_peer_with_user_timeout_closes() {
     let t0 = w.now;
     let stop = w.run(t0 + 3_600_000, &mut |s: &Seen, _| s.dir == Dir::AtoB);
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
-    assert_eq!(w.a.rows[0].state, State::Closed);
+    assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
 }
 
 /// A keep-alive comes due while an acknowledgment is also owed (here a
@@ -629,8 +629,8 @@ fn keep_alive_due_does_not_swallow_an_owed_window_update() {
     let stop = w.run(w.now + 2_000, &mut never);
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
     assert_eq!(w.a.rows[0].receive_queue(), 4096);
-    assert_eq!(w.b.rows[0].send.window, 0);
-    let due = w.a.rows[0].keep_alive_at;
+    assert_eq!(w.b.rows[0].incarnation.send.window, 0);
+    let due = w.a.rows[0].incarnation.keep_alive_at;
     let stop = w.run(due - 1, &mut never);
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
     w.now = due;
@@ -643,7 +643,7 @@ fn keep_alive_due_does_not_swallow_an_owed_window_update() {
         .sent(Dir::AtoB)
         .find(|s| s.t >= due && s.window > 0)
         .expect("A offers its window again");
-    let nxt = w.a.rows[0].send.next as u32;
+    let nxt = w.a.rows[0].incarnation.send.next as u32;
     assert_eq!(
         update.seq,
         nxt,
@@ -745,8 +745,8 @@ fn one_lifetime(seed: u64) -> Result<(), String> {
         knobs.push("cubic");
     }
     if rng.below(2) == 0 {
-        w.a.rows[0].ack_delay_ms = 200;
-        w.b.rows[0].ack_delay_ms = 200;
+        w.a.rows[0].settings.ack_delay_ms = 200;
+        w.b.rows[0].settings.ack_delay_ms = 200;
         knobs.push("delack");
     }
     if rng.below(3) == 0 {
@@ -799,15 +799,16 @@ fn one_lifetime(seed: u64) -> Result<(), String> {
             Stop::Busy(t, wa, wb) => {
                 return Err(format!(
                     "busy at {t}: wakes {wa} {wb}; A {:?} B {:?} {knobs:?}",
-                    w.a.rows[0].state, w.b.rows[0].state
+                    w.a.rows[0].incarnation.state, w.b.rows[0].incarnation.state
                 ));
             }
             Stop::Quiet(_) => {
                 let a = &w.a.rows[0];
                 let b = &w.b.rows[0];
-                let live = a.state != State::Closed && b.state != State::Closed;
-                let work = a.send.max > a.send.una
-                    || b.send.max > b.send.una
+                let live =
+                    a.incarnation.state != State::Closed && b.incarnation.state != State::Closed;
+                let work = a.incarnation.send.max > a.incarnation.send.una
+                    || b.incarnation.send.max > b.incarnation.send.una
                     || (a.unsent() > 0 && b.receive_queue() < 100)
                     || (b.unsent() > 0 && a.receive_queue() < 100);
                 if live && work {
@@ -893,8 +894,8 @@ fn one_lifetime(seed: u64) -> Result<(), String> {
                 "no finish {knobs:?} closed {a_closed} {b_closed}\nrowA {}\nrowB {}\n: A {:?} B {:?} wrote {wrote_a}/{wrote_b} read {read_b}/{read_a} a_sendq {} b_sendq {} reports {:?} {:?}\nA:\n{}\nB:\n{}",
                 dump(&w.a.rows[0]),
                 dump(&w.b.rows[0]),
-                w.a.rows[0].state,
-                w.b.rows[0].state,
+                w.a.rows[0].incarnation.state,
+                w.b.rows[0].incarnation.state,
                 w.a.rows[0].send_queue(),
                 w.b.rows[0].send_queue(),
                 w.a.rows[0].reports.close,
@@ -941,8 +942,8 @@ fn one_lifetime(seed: u64) -> Result<(), String> {
             Stop::Busy(t, wa, wb) => {
                 return Err(format!(
                     "busy (no loss) at {t}: wakes {wa} {wb}; A {:?} B {:?} {knobs:?}\nrowA {}\nrowB {}\nA:\n{}\nB:\n{}",
-                    w.a.rows[0].state,
-                    w.b.rows[0].state,
+                    w.a.rows[0].incarnation.state,
+                    w.b.rows[0].incarnation.state,
                     dump(&w.a.rows[0]),
                     dump(&w.b.rows[0]),
                     tail(&timeline(&w, Dir::AtoB), 15),
@@ -950,8 +951,8 @@ fn one_lifetime(seed: u64) -> Result<(), String> {
                 ));
             }
             Stop::Quiet(_) => {
-                let a = w.a.rows[0].state;
-                let b = w.b.rows[0].state;
+                let a = w.a.rows[0].incarnation.state;
+                let b = w.b.rows[0].incarnation.state;
                 if ended(&w) {
                     eprintln!("seed outcome: aborted late");
                     return Ok(());
@@ -1001,28 +1002,28 @@ fn one_lifetime(seed: u64) -> Result<(), String> {
 fn dump(r: &Conn<Vec<u8>, Vec<Run>>) -> String {
     format!(
         "state {:?} now {} owes {} ack_owed {} fin {:?} una {} next {} max {} wnd {} maxwnd {} buf {} unsent {} timers {:?} idle {:?} ka_owed {:?} ka_at {} ut_at {} resend {:?} recov {:?} cwnd {} ecn_hold {} cold {} rto {} plan {:?}",
-        r.state,
+        r.incarnation.state,
         r.now,
         r.owes,
-        r.ack_owed,
-        r.send.fin,
-        r.send.una,
-        r.send.next,
-        r.send.max,
-        r.send.window,
-        r.send.max_window,
-        r.send.buffer.len,
+        r.incarnation.ack_owed,
+        r.incarnation.send.fin,
+        r.incarnation.send.una,
+        r.incarnation.send.next,
+        r.incarnation.send.max,
+        r.incarnation.send.window,
+        r.incarnation.send.max_window,
+        r.send_buffer.len,
         r.unsent(),
-        r.timers,
-        r.idle,
-        r.keep_alive_owed,
-        r.keep_alive_at,
-        r.user_timeout_at,
-        r.resend,
-        r.congestion.recovery,
-        r.congestion.cwnd,
-        r.ecn.timer_hold,
-        r.cold_mask,
+        r.incarnation.timers,
+        r.incarnation.idle,
+        r.incarnation.keep_alive_owed,
+        r.incarnation.keep_alive_at,
+        r.incarnation.user_timeout_at,
+        r.incarnation.resend,
+        r.incarnation.congestion.recovery,
+        r.incarnation.congestion.cwnd,
+        r.incarnation.ecn.timer_hold,
+        r.incarnation.cold_mask,
         r.rto_ms(),
         r.plan()
     )
@@ -1093,7 +1094,7 @@ fn zero_window_reopened_after_long_answered_period_delivers() {
     w.a.rows[0].send(&[1; 16384]).unwrap();
     let stop = w.run(w.now + 600_000, &mut never);
     assert!(matches!(stop, Stop::End), "{stop:?}");
-    assert_eq!(w.a.rows[0].state, State::Established);
+    assert_eq!(w.a.rows[0].incarnation.state, State::Established);
     let mut read = 0;
     let mut busy = None;
     for _ in 0..200 {
@@ -1104,16 +1105,16 @@ fn zero_window_reopened_after_long_answered_period_delivers() {
             busy = Some((t, wa, wb));
             break;
         }
-        if w.a.rows[0].state == State::Closed {
+        if w.a.rows[0].incarnation.state == State::Closed {
             break;
         }
     }
     let q = w.b.rows[0].receive_queue();
     read += q;
     assert!(
-        busy.is_none() && read == 16384 && w.a.rows[0].state == State::Established,
+        busy.is_none() && read == 16384 && w.a.rows[0].incarnation.state == State::Established,
         "busy {busy:?}; read {read} of 16384; A {:?} report {:?}\nrowA {}\nA:\n{}\nB:\n{}",
-        w.a.rows[0].state,
+        w.a.rows[0].incarnation.state,
         w.a.rows[0].reports.close,
         dump(&w.a.rows[0]),
         tail(&timeline(&w, Dir::AtoB), 12),
@@ -1136,7 +1137,10 @@ fn ece_echo_stream_does_not_hold_fin_forever() {
     w.b.rows[0].set_ecn(true);
     let stop = w.run(1100, &mut never);
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
-    assert_eq!(w.b.rows[0].agreed.ecn, fictionet_layer_tcp::Ecn::On);
+    assert_eq!(
+        w.b.rows[0].incarnation.agreed.ecn,
+        fictionet_layer_tcp::Ecn::On
+    );
     // B's one segment is lost once: the RTO brings cwnd to one SMSS; its
     // retransmission arrives CE-marked.
     w.b.rows[0].send(&[2; 100]).unwrap();
@@ -1154,7 +1158,10 @@ fn ece_echo_stream_does_not_hold_fin_forever() {
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
     w.ce = 0;
     assert_eq!(w.a.rows[0].receive_queue(), 100);
-    assert!(w.a.rows[0].ecn.ece_owed, "A echoes ECE until CWR");
+    assert!(
+        w.a.rows[0].incarnation.ecn.ece_owed,
+        "A echoes ECE until CWR"
+    );
     // Send one fresh segment at cwnd == 1 SMSS so a new-window ECE arms timer_hold,
     // then close immediately: FIN must still leave without waiting forever.
     w.b.rows[0].send(&[4; 10]).unwrap();
@@ -1163,7 +1170,7 @@ fn ece_echo_stream_does_not_hold_fin_forever() {
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
     w.ce = 0;
     assert!(
-        w.b.rows[0].ecn.timer_hold,
+        w.b.rows[0].incarnation.ecn.timer_hold,
         "B holds new packets until its timer expires"
     );
     w.b.rows[0].close().unwrap();
@@ -1183,7 +1190,7 @@ fn ece_echo_stream_does_not_hold_fin_forever() {
         fin.is_some(),
         "B closed at {t_close}; no FIN by {} while A sent every 500 ms; B {:?}\nrowB {}\nA:\n{}\nB:\n{}",
         w.now,
-        w.b.rows[0].state,
+        w.b.rows[0].incarnation.state,
         dump(&w.b.rows[0]),
         tail(&timeline(&w, Dir::AtoB), 6),
         tail(&timeline(&w, Dir::BtoA), 6)
@@ -1202,7 +1209,7 @@ fn window_update_at_rto_expiry_does_not_busy_poll() {
     w.a.rows[0].send(&[1; 16384]).unwrap();
     let stop = w.run(w.now + 600_000, &mut never);
     assert!(matches!(stop, Stop::End), "{stop:?}");
-    let rto_at = w.a.rows[0].timers.retransmit;
+    let rto_at = w.a.rows[0].incarnation.timers.retransmit;
     let stop = w.run(rto_at - w.delay, &mut never);
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
     let q = w.b.rows[0].receive_queue();
@@ -1226,7 +1233,7 @@ fn zero_window_reopened_data_waits_for_backed_off_rto() {
     let stop = w.run(w.now + 600_000, &mut never);
     assert!(matches!(stop, Stop::End), "{stop:?}");
     // Read just after the next probe is answered.
-    let probe_at = w.a.rows[0].timers.retransmit;
+    let probe_at = w.a.rows[0].incarnation.timers.retransmit;
     let stop = w.run(probe_at + 2 * w.delay + 1, &mut never);
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
     let q = w.b.rows[0].receive_queue();
@@ -1256,14 +1263,14 @@ fn empty_ack_keeps_the_timeout_retransmission_cursor() {
     let original = Seen::of(w.now, Dir::AtoB, &sent[..length]);
     assert_eq!(original.len, 200);
 
-    let due = w.a.rows[0].timers.retransmit;
+    let due = w.a.rows[0].incarnation.timers.retransmit;
     w.a.tick(due);
-    let una = w.a.rows[0].send.una;
-    let max = w.a.rows[0].send.max;
-    assert_eq!(w.a.rows[0].send.next, una);
+    let una = w.a.rows[0].incarnation.send.una;
+    let max = w.a.rows[0].incarnation.send.max;
+    assert_eq!(w.a.rows[0].incarnation.send.next, una);
     assert!(una < max);
 
-    let peer_seq = w.a.rows[0].recv.next as u32;
+    let peer_seq = w.a.rows[0].incarnation.recv.next as u32;
     let peer = |window, payload: &[u8]| {
         let outgoing = Outgoing {
             source_port: 80,
@@ -1281,7 +1288,7 @@ fn empty_ack_keeps_the_timeout_retransmission_cursor() {
         bytes
     };
     let _ = w.a.take(&BA, &peer(0, &[1]), Syns::Taken, due);
-    assert_eq!(w.a.rows[0].send.window, 0);
+    assert_eq!(w.a.rows[0].incarnation.send.window, 0);
     let (length, _) =
         w.a.pull(&mut sent, due)
             .expect("out-of-order data owes an ACK");
@@ -1290,8 +1297,8 @@ fn empty_ack_keeps_the_timeout_retransmission_cursor() {
     assert_eq!(ack.seq, max as u32);
 
     let _ = w.a.take(&BA, &peer(4096, &[]), Syns::Taken, due);
-    assert_eq!(w.a.rows[0].send.una, una);
-    assert!(w.a.rows[0].send.window > 0);
+    assert_eq!(w.a.rows[0].incarnation.send.una, una);
+    assert!(w.a.rows[0].incarnation.send.window > 0);
     let (length, _) =
         w.a.pull(&mut sent, due)
             .expect("window opening permits the owed resend");
@@ -1309,7 +1316,7 @@ fn clock_near_u64_max_lost_segment() {
     w.open();
     let stop = w.run(FAR - 199_000, &mut never);
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
-    assert_eq!(w.a.rows[0].state, State::Established);
+    assert_eq!(w.a.rows[0].incarnation.state, State::Established);
     let stop = w.run(FAR - 500, &mut never);
     assert!(matches!(stop, Stop::Quiet(_)), "{stop:?}");
     w.now = FAR - 500;
@@ -1325,13 +1332,13 @@ fn clock_near_u64_max_lost_segment() {
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
     // The retransmission deadline saturated to FAR (never); the host
     // reports FAR - 1 because it has unacknowledged data.
-    assert_eq!(w.a.rows[0].timers.retransmit, FAR);
+    assert_eq!(w.a.rows[0].incarnation.timers.retransmit, FAR);
     assert_eq!(w.a.earliest(), FAR - 1);
     let stop = w.run(FAR - 1, &mut never);
     let stop2 = w.run(FAR - 1, &mut never);
     eprintln!(
         "at FAR-1: {stop:?} then {stop2:?}; A una<max {}",
-        w.a.rows[0].send.una < w.a.rows[0].send.max
+        w.a.rows[0].incarnation.send.una < w.a.rows[0].incarnation.send.max
     );
 }
 
@@ -1366,7 +1373,10 @@ fn ece_echo_stream_does_not_starve_retransmission() {
     let stop = w.run(2_100, &mut never);
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
     w.ce = 0;
-    assert!(w.b.rows[0].ecn.ece_owed, "B echoes ECE until CWR");
+    assert!(
+        w.b.rows[0].incarnation.ecn.ece_owed,
+        "B echoes ECE until CWR"
+    );
     // Let A's hold run out, then A's next segment (with CWR) is lost.
     let stop = w.run(10_000, &mut never);
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
@@ -1395,7 +1405,7 @@ fn ece_echo_stream_does_not_starve_retransmission() {
         sent.len() >= 2,
         "A's segment lost at {t_lost}; A's data segments since: {sent:?} by {}; A {:?} report {:?}\nrowA {}\nA:\n{}\nB:\n{}",
         w.now,
-        w.a.rows[0].state,
+        w.a.rows[0].incarnation.state,
         w.a.rows[0].reports.close,
         dump(&w.a.rows[0]),
         tail(&timeline(&w, Dir::AtoB), 4),
@@ -1432,12 +1442,16 @@ fn simultaneous_open_with_loss_completes() {
         });
         assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
         assert_eq!(
-            w.a.rows[0].state,
+            w.a.rows[0].incarnation.state,
             State::Established,
             "drops {drops}\n{}",
             timeline(&w, Dir::AtoB)
         );
-        assert_eq!(w.b.rows[0].state, State::Established, "drops {drops}");
+        assert_eq!(
+            w.b.rows[0].incarnation.state,
+            State::Established,
+            "drops {drops}"
+        );
         w.a.rows[0].send(&[1; 3000]).unwrap();
         w.b.rows[0].send(&[2; 3000]).unwrap();
         let stop = w.run(w.now + 10_000, &mut never);
@@ -1463,11 +1477,11 @@ fn syn_received_with_silent_peer_gives_up_after_r2() {
     let synacks: Vec<u64> = w.sent(Dir::BtoA).filter(|s| s.syn()).map(|s| s.t).collect();
     eprintln!(
         "SYN,ACKs at {synacks:?}; B {:?} {:?}",
-        w.b.rows[0].state, w.b.rows[0].reports.close
+        w.b.rows[0].incarnation.state, w.b.rows[0].reports.close
     );
     assert!(synacks.last().unwrap() - synacks[0] >= 180_000 - 60_000);
     assert_eq!(
-        w.b.rows[0].state,
+        w.b.rows[0].incarnation.state,
         State::Listen,
         "T5: passive SYN-RECEIVED returns to LISTEN on R2 timeout"
     );

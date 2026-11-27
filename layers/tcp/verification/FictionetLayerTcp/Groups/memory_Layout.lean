@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Rows
-public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.output_shift_for_loop
@@ -64,10 +64,10 @@ def memory.buffers_fit_loop
     | some row =>
       let rx_cap ←
         ring.Ring.capacity coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst row.recv.buffer
+          coreconvertAsMutBSliceU8Inst row.recv_buffer
       let tx_cap ←
         ring.Ring.capacity coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst row.send.buffer
+          coreconvertAsMutBSliceU8Inst row.send_buffer
       let i ← memory.MAX_HALF
       if (((rx_cap < layout.receive_bytes) || (rx_cap > i)) || (tx_cap <
         layout.send_bytes)) || (tx_cap > i)
@@ -80,7 +80,7 @@ def memory.buffers_fit_loop
         else
           let i3 ←
             assemble.Runs.capacity coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst row.recv.early
+              coreconvertAsMutESliceRunInst row.early
           if i3 < layout.runs
           then ok false
           else

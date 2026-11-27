@@ -42,26 +42,31 @@ theorem arrive_open_general_eq {B E : Type}
   rfl
 
 theorem state_eta {B E : Type} (x : conn.Conn B E) (s : conn.State) (h : x.state = s) :
-    ({ x with state := s } : conn.Conn B E) = x := by
+    ({ x with incarnation := { x.incarnation with state := s } } : conn.Conn B E) = x := by
   subst h; rfl
 
 theorem tail_eta {B E : Type} (x : conn.Conn B E) (s : conn.State) (r : conn.Resend)
     (k : conn.KeepAlive) (f : conn.Fin) (hs : x.state = s) (hr : x.resend = r)
     (hk : x.keep_alive_owed = k) (hf : x.send.fin = f) :
-    ({ x with state := s, resend := r, keep_alive_owed := k, send := { x.send with fin := f } } :
-      conn.Conn B E) = x := by
+    ({ x with incarnation := { x.incarnation with
+        state := s, resend := r, keep_alive_owed := k,
+        send := { x.incarnation.send with fin := f } } } : conn.Conn B E) = x := by
   subst hs hr hk hf; rfl
 
 theorem tail_eta_owes {B E : Type} (x : conn.Conn B E) (s : conn.State) (r : conn.Resend)
     (k : conn.KeepAlive) (f : conn.Fin) (hs : x.state = s) (hr : x.resend = r)
     (hk : x.keep_alive_owed = k) (hf : x.send.fin = f) :
-    ({ x with state := s, owes := true, resend := r, keep_alive_owed := k, send := { x.send with fin := f } } :
-      conn.Conn B E) = { x with owes := true } := by
+    ({ x with incarnation := { x.incarnation with
+        state := s, resend := r, keep_alive_owed := k,
+        send := { x.incarnation.send with fin := f } }, owes := true } : conn.Conn B E) =
+      { x with owes := true } := by
   subst hs hr hk hf; rfl
 
 theorem agreed_stamps_ecn_eta {B E : Type} (x : conn.Conn B E) (s : conn.Stamps) (e : conn.Ecn)
     (hs : x.agreed.stamps = s) (he : x.agreed.ecn = e) :
-    ({ x with agreed := { x.agreed with stamps := s, ecn := e } } : conn.Conn B E) = x := by
+    ({ x with incarnation := { x.incarnation with
+        agreed := { x.incarnation.agreed with stamps := s, ecn := e }, ecn := x.incarnation.ecn } } :
+      conn.Conn B E) = x := by
   subst hs he; rfl
 
 theorem none_of_some (s : Option (U32 × U32)) (h : s.isSome = true) :
@@ -95,9 +100,8 @@ theorem general_go_closed_on {B E : Type}
   have hta : (tsAfter x2 seg.stamps).agreed = x2.agreed := by rw [tsAfter_frame x2 seg.stamps]
   have hs2 : x2.agreed.stamps = .On := by rw [hag2, hon]
   have he4 : (tsAfter x2 seg.stamps).agreed.ecn = c.agreed.ecn := by rw [hta, hag2]
-  cases c
-  cases ‹conn.Agreed›
-  simp only at hon hpaws hw hacc hpos hack he4 ⊢
+  rcases c with ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, _⟩⟩⟩
+  simp only [conn.Conn.agreed, conn.Conn.recv] at hon hpaws hw hacc hpos hack he4 ⊢
   subst hon
   unfold arrive.Conn.arrive_open_general_with
   simp only [hrst, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, lift, hnone,
@@ -131,9 +135,8 @@ theorem general_go_closed_off {B E : Type}
   obtain ⟨hsyn, hrst, -, hurg, -, hcwr, hackb⟩ := pred_has seg.flags hflg
   have hs2 : x2.agreed.stamps = .Off := by rw [hag2, hoff]
   have he2 : x2.agreed.ecn = c.agreed.ecn := by rw [hag2]
-  cases c
-  cases ‹conn.Agreed›
-  simp only at hoff hpaws hw hacc hpos hack he2 ⊢
+  rcases c with ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, _⟩⟩⟩
+  simp only [conn.Conn.agreed, conn.Conn.recv] at hoff hpaws hw hacc hpos hack he2 ⊢
   subst hoff
   unfold arrive.Conn.arrive_open_general_with
   simp only [hrst, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, lift,
@@ -174,11 +177,10 @@ theorem general_go_open_on {B E : Type}
   have hta : (tsAfter x2 seg.stamps).agreed = x2.agreed := by rw [tsAfter_frame x2 seg.stamps]
   have hs2 : x2.agreed.stamps = .On := by rw [hag2, hon]
   have he4 : (tsAfter x2 seg.stamps).agreed.ecn = c.agreed.ecn := by rw [hta, hag2]
-  have hu' : conn.Conn.unsent iR iM eR eM { x6 with state := .Established } = ok u := by
+  have hu' : conn.Conn.unsent iR iM eR eM { x6 with incarnation := { x6.incarnation with state := .Established } } = ok u := by
     rw [state_eta x6 _ hst6]; exact hu
-  cases c
-  cases ‹conn.Agreed›
-  simp only at hon hpaws hw hacc hpos hack he4 ⊢
+  rcases c with ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, _⟩⟩⟩
+  simp only [conn.Conn.agreed, conn.Conn.recv] at hon hpaws hw hacc hpos hack he4 ⊢
   subst hon
   unfold arrive.Conn.arrive_open_general_with
   simp only [hrst, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, lift, hnone,
@@ -222,11 +224,10 @@ theorem general_go_open_off {B E : Type}
   obtain ⟨hsyn, hrst, -, hurg, -, hcwr, hackb⟩ := pred_has seg.flags hflg
   have hs2 : x2.agreed.stamps = .Off := by rw [hag2, hoff]
   have he2 : x2.agreed.ecn = c.agreed.ecn := by rw [hag2]
-  have hu' : conn.Conn.unsent iR iM eR eM { x6 with state := .Established } = ok u := by
+  have hu' : conn.Conn.unsent iR iM eR eM { x6 with incarnation := { x6.incarnation with state := .Established } } = ok u := by
     rw [state_eta x6 _ hst6]; exact hu
-  cases c
-  cases ‹conn.Agreed›
-  simp only at hoff hpaws hw hacc hpos hack he2 ⊢
+  rcases c with ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, _⟩⟩⟩
+  simp only [conn.Conn.agreed, conn.Conn.recv] at hoff hpaws hw hacc hpos hack he2 ⊢
   subst hoff
   unfold arrive.Conn.arrive_open_general_with
   simp only [hrst, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, lift,

@@ -689,3 +689,45 @@ fn a_window_that_opens_again_ends_the_probe_series() {
     let flat = monitor.flat_backoff("10.0.0.1".parse().unwrap());
     assert!(flat.is_empty(), "{flat:?}");
 }
+
+/// The stack under test sends its SYN twice (the first taken as lost),
+/// then a flight of `segments` segments of 1000 octets before any ACK.
+fn flight_after_syn_resent(segments: u32) -> Vec<Event> {
+    let option = [2, 4, 0x03, 0xe8];
+    let mut log = Vec::new();
+    let syn = seg(true, 0, 0, flag::SYN, 65535, 0, &option);
+    both(&mut log, 0, true, &syn);
+    both(&mut log, 1_000_000, true, &syn);
+    let syn_ack = seg(false, 5000, 1, flag::SYN | flag::ACK, 65535, 0, &option);
+    both(&mut log, 1_000_001, false, &syn_ack);
+    both(
+        &mut log,
+        1_000_002,
+        true,
+        &seg(true, 1, 5001, flag::ACK, 65535, 0, &[]),
+    );
+    for i in 0..segments {
+        both(
+            &mut log,
+            1_000_010,
+            true,
+            &seg(true, 1 + i * 1000, 5001, flag::ACK, 65535, 1000, &[]),
+        );
+    }
+    log
+}
+
+/// RFC 5681 3.1: "if the SYN or SYN/ACK is lost, the initial window used
+/// by a sender after a correctly transmitted SYN MUST be one segment
+/// consisting of at most SMSS bytes": after a SYN sent again, one segment
+/// before the first ACK of data is compliant and two are flagged; without
+/// the second SYN two are compliant.
+#[test]
+fn more_than_one_segment_after_a_resent_syn_is_flagged() {
+    let r = rules(&flight_after_syn_resent(1));
+    assert!(r.is_empty(), "{r:?}");
+    let r = rules(&flight_after_syn_resent(2));
+    assert_eq!(r, vec!["initial-window-syn-lost"]);
+    let r = rules(&flight(1000, &[1000, 1000]));
+    assert!(r.is_empty(), "{r:?}");
+}

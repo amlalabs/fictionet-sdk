@@ -1,4 +1,4 @@
-import TcpLayerTopHandshakeSynSentAgreedBase
+import TcpLayerTopHandshakeSynSentAgreedUserTimers
 import TcpLayerTopDataAgreedIndep
 import TcpProtoSpec.SendStream
 
@@ -30,6 +30,7 @@ gives:
 
 open TcpProtoSpec
 open TcpLayerTopHandshakeSynSentAgreedBase
+open TcpLayerTopHandshakeSynSentAgreedUserTimers (earliestRtoPosition_noProc deferredRtoOrigin_noProc)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -190,14 +191,7 @@ theorem tsOkNow_noProc' {p : List Event} (h : NoProc p) : tsOkNow a p = tsOkNow 
 
 theorem probesAnswered_noProc {p : List Event} (h : NoProc p) :
     probesAnswered a p = probesAnswered a' p := by
-  unfold probesAnswered
-  rw [peerAckWindow_noProc a a' h]
-  congr 3
-  apply filter_congr_mem
-  intro pe hpe
-  obtain ⟨q, e⟩ := pe
-  have hq : NoProc q := noProc_withPrefix h hpe
-  cases e <;> simp only [isProbe_noProc a a' hq]
+  exact TcpLayerTopHandshakeSynSentAgreedUserTimers.probesAnswered_noProc a a' h
 
 theorem keepAlivesUnanswered_noProc {p : List Event} (h : NoProc p) :
     keepAlivesUnanswered a p = keepAlivesUnanswered a' p := by
@@ -222,7 +216,8 @@ theorem lastKeepAliveTime_noProc {p : List Event} (h : NoProc p) :
 theorem rtoStep_noProc (p : RtoProfile) (st : RtoState) {pe : List (Entry Message) × Entry Message}
     (h : NoProc (proj pe.1)) : rtoStep p a st pe = rtoStep p a' st pe := by
   unfold rtoStep
-  simp only [earliestOutstanding_noProc a a' h, awaitingSynAck_noProc a a' h,
+  simp only [earliestRtoPosition_noProc a a' h, deferredRtoOrigin_noProc a a' h,
+    awaitingSynAck_noProc a a' h,
     TcpLayerTopDataAgreedIndep.established_agreed_indep a a' (proj (pe.1 ++ [pe.2])),
     TcpLayerTopDataAgreedIndep.established_agreed_indep a a' (proj pe.1)]
 
@@ -262,7 +257,9 @@ theorem inRecovery_noProc {q : List (Entry Message)} (h : NoProc (proj q)) :
   intro pe hpe acc
   obtain ⟨r, e⟩ := pe
   have h1 : NoProc (proj r) := noProc_pe1 h hpe
-  cases e <;> simp only [acksNew_noProc a a' h1, dupAcks_noProc a a' h1]
+  cases e <;> simp only [acksNew_noProc a a' h1,
+    TcpLayerTopHandshakeSynSentAgreedUserCommon.fastRetransmitRecord_noProc a h1,
+    TcpLayerTopHandshakeSynSentAgreedUserCommon.fastRetransmitRecord_noProc a' h1]
 
 theorem outstandingSegments_noProc {q : List (Entry Message)} (h : NoProc (proj q)) :
     outstandingSegments a q = outstandingSegments a' q := by

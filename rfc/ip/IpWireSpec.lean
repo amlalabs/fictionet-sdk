@@ -2745,6 +2745,14 @@ error cannot be delivered and is dropped. -/
 def quotedProtocol (q : Bytes) : Option Nat :=
   if q.length ≥ 20 ∧ v4Version q = 4 ∧ v4Ihl q ≥ 5 then some (v4Protocol q) else none
 
+/-- A TCP error requires a quotation through the sequence number at the
+transport offset. Other protocols use their existing delivery rules. -/
+def quotedTransportEligible (q : Bytes) (protocol offset : Nat) : Bool :=
+  protocol != 6 || decide (offset + 8 ≤ q.length)
+
+def deliveredQuotedProtocol4 (q : Bytes) : Option Nat :=
+  (quotedProtocol q).filter fun p => quotedTransportEligible q p (v4HeaderLen q)
+
 /-! ## IPsec headers at an IP endpoint
 
 | Requirement | Definition | Source |
@@ -5659,6 +5667,11 @@ packet ... In cases where it is not possible to retrieve the upper-layer protoco
 type from the ICMPv6 message, the ICMPv6 message is silently dropped"). -/
 def invokingProtocol (q : Bytes) : Option Nat :=
   if q.length < 40 ∨ v6Version q ≠ 6 then none else chainUpper (v6NextHeader q) (q.drop 40)
+
+def deliveredQuotedProtocol6 (q : Bytes) : Option Nat :=
+  if q.length < 40 ∨ v6Version q ≠ 6 then none
+  else ((chainUpperAt (v6NextHeader q) 40 (q.drop 40)).filter fun (p, offset) =>
+    quotedTransportEligible q p offset).map Prod.fst
 
 /- The following boundary facts exercise the RFC obligations independently of
 any codec implementation. -/

@@ -1,4 +1,4 @@
-import TcpLayerTopTimersRtoSpecs
+import TcpLayerTopTimersTickRow
 import TcpLayerTopTimersPlan
 import TcpLayerIsn
 import TcpLayerSegmentOut
@@ -25,7 +25,6 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 open TcpLayerTopTimersTickRow
-open TcpLayerTopTimersTickRto
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -520,15 +519,15 @@ theorem syn_unsent_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) :
     user.Conn.syn_unsent bR bM eR eM row =
-      ok (decide (row.isn = conn.Isn.Due ∧
-        (row.state = conn.State.SynSent ∨ row.state = conn.State.SynReceived) ∧
-        row.send.max = row.send.iss)) := by
+      ok (decide (row.incarnation.isn = conn.Isn.Due ∧
+        (row.incarnation.state = conn.State.SynSent ∨ row.incarnation.state = conn.State.SynReceived) ∧
+        row.incarnation.send.max = row.incarnation.send.iss)) := by
   unfold user.Conn.syn_unsent
-  cases hi : row.isn with
+  cases hi : row.incarnation.isn with
   | Seated => simp [hi]
   | Due =>
     simp only [bind_ok, ↓reduceIte]
-    cases hs : row.state <;> simp [hi, hs]
+    cases hs : row.incarnation.state <;> simp [hi, hs]
 
 theorem seat_iss_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -540,17 +539,17 @@ theorem seat_iss_spec {B E : Type}
       ∃ row',
         user.Conn.seat_iss bR bM eR eM row iss = ok row' ∧
         row' = { row with
-          send := { row.send with
+          incarnation.send := { row.incarnation.send with
             iss := start, una := start, next := start, max := start, wl2 := start },
-          isn := conn.Isn.Seated,
-          send_cold :=
-            if row.send_cold.urgent_active then
-              { row.send_cold with
+          incarnation.isn := conn.Isn.Seated,
+          incarnation.send_cold :=
+            if row.incarnation.send_cold.urgent_active then
+              { row.incarnation.send_cold with
                 urgent := core.num.U64.saturating_add
                   (core.num.U64.saturating_add start 1#u64)
-                  (core.num.U64.saturating_sub row.send_cold.urgent
-                    (core.num.U64.saturating_add row.send.iss 1#u64)) }
-            else row.send_cold } := by
+                  (core.num.U64.saturating_sub row.incarnation.send_cold.urgent
+                    (core.num.U64.saturating_add row.incarnation.send.iss 1#u64)) }
+            else row.incarnation.send_cold } := by
   unfold user.Conn.seat_iss
   simp only [lift, bind_ok]
   have hfrom : (core.convert.num.FromU64U32.from iss).val = iss.val := rfl
@@ -564,7 +563,7 @@ theorem seat_iss_spec {B E : Type}
   have hsv : start.val = seq.CYCLE.val + iss.val := by rw [hstartv, hfrom]
   have hlim : start.val < seq.LIMIT.val - 1 := by omega
   refine ⟨start, hsv, by omega, hlim, ?_⟩
-  cases hua : row.send_cold.urgent_active with
+  cases hua : row.incarnation.send_cold.urgent_active with
   | true =>
     simp only [↓reduceIte, lift, seq.sub0, bind_ok]
     exact ⟨_, rfl, rfl⟩
@@ -576,38 +575,38 @@ theorem seat_syn_iss_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (key : Array U8 32#usize) (now : U64) :
-    let netSpec : Network := match row.ends.network with
+    let netSpec : Network := match row.incarnation.ends.network with
       | .V4 s d => .ipv4 s.bv d.bv
       | .V6 s d => .ipv6 s.bv d.bv
     ∃ (iss1 tsOff : U32) (start : U64) (row' : conn.Conn B E),
       seat_syn_iss bR bM eR eM row key now = ok row' ∧
       start.val = seq.CYCLE.val + iss1.val ∧
       seq.CYCLE.val ≤ start.val ∧ start.val < seq.LIMIT.val - 1 ∧
-      tsOff.val = tcpTsOffset key netSpec (UInt16.ofNat row.ends.local_port.val)
-                    (UInt16.ofNat row.ends.remote_port.val) ∧
+      tsOff.val = tcpTsOffset key netSpec (UInt16.ofNat row.incarnation.ends.local_port.val)
+                    (UInt16.ofNat row.incarnation.ends.remote_port.val) ∧
       (row.reopen.from_tw = false →
         UInt32.ofNat start.val =
           UInt32.ofNat (250 * now.val +
-            tcpIsnOffset key netSpec (UInt16.ofNat row.ends.local_port.val)
-              (UInt16.ofNat row.ends.remote_port.val))) ∧
+            tcpIsnOffset key netSpec (UInt16.ofNat row.incarnation.ends.local_port.val)
+              (UInt16.ofNat row.incarnation.ends.remote_port.val))) ∧
       (row.reopen.from_tw = true →
         lt32 (UInt32.ofNat ((row.reopen.prev_max.val - 1) % 4294967296))
           (UInt32.ofNat start.val) = true) ∧
       row' = { row with
-        send := { row.send with
+        incarnation.send := { row.incarnation.send with
           iss := start, una := start, next := start, max := start, wl2 := start },
-        isn := conn.Isn.Seated,
-        send_cold :=
-          { (if row.send_cold.urgent_active then
-              { row.send_cold with
+        incarnation.isn := conn.Isn.Seated,
+        incarnation.send_cold :=
+          { (if row.incarnation.send_cold.urgent_active then
+              { row.incarnation.send_cold with
                 urgent := core.num.U64.saturating_add
                   (core.num.U64.saturating_add start 1#u64)
-                  (core.num.U64.saturating_sub row.send_cold.urgent
-                    (core.num.U64.saturating_add row.send.iss 1#u64)) }
-            else row.send_cold) with ts_offset := tsOff } } := by
+                  (core.num.U64.saturating_sub row.incarnation.send_cold.urgent
+                    (core.num.U64.saturating_add row.incarnation.send.iss 1#u64)) }
+            else row.incarnation.send_cold) with ts_offset := tsOff } } := by
   dsimp only
   unfold seat_syn_iss
-  obtain ⟨iss, hiss, hissv⟩ := isn_spec key row.ends now
+  obtain ⟨iss, hiss, hissv⟩ := isn_spec key row.incarnation.ends now
   rw [hiss, bind_ok]
   have hiss1_step : ∃ iss1 : U32,
       (if row.reopen.from_tw = true then do
@@ -707,8 +706,8 @@ theorem seat_syn_iss_spec {B E : Type}
   rw [hiss1_eq, bind_ok]
   obtain ⟨start, hstartv, hcy, hlim, row1, hseat, hrow1_eq⟩ := seat_iss_spec bR bM eR eM row iss1
   rw [hseat, bind_ok]
-  have hends1 : row1.ends = row.ends := by rw [hrow1_eq]
-  obtain ⟨tsOff, hts, htsv⟩ := ts_offset_spec key row.ends
+  have hends1 : row1.incarnation.ends = row.incarnation.ends := by rw [hrow1_eq]
+  obtain ⟨tsOff, hts, htsv⟩ := ts_offset_spec key row.incarnation.ends
   rw [hends1, hts, bind_ok]
   have hcy_v : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
   have hu32_start : UInt32.ofNat start.val = UInt32.ofNat iss1.val := by
@@ -728,50 +727,79 @@ theorem seat_syn_iss_spec {B E : Type}
 
 /-! ## 3. `output.Conn.arm_persist` and `output.Conn.hold` -/
 
+/-- A zero window waits for the RTO. A positive window also has a bounded
+sender silly window avoidance override. -/
+def persistDelay {B E : Type} (row : conn.Conn B E) : Nat :=
+  min row.incarnation.rtt.rto.val
+    (if row.incarnation.send.window = 0#u64 then seq.FAR.val else output.SWS_OVERRIDE_MS.val)
+
+theorem persist_ms_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) :
+    ∃ delay, output.Conn.persist_ms bR bM eR eM row = ok delay ∧ delay.val = persistDelay row := by
+  obtain ⟨rto, read, value⟩ := conn_rto_ms_spec bR bM eR eM row
+  have ceiling : output.SWS_OVERRIDE_MS.val ≤ seq.FAR.val := u64_val_le_far _
+  unfold output.Conn.persist_ms
+  rw [read, bind_ok]
+  by_cases zero : row.incarnation.send.window = 0#u64
+  · exact ⟨rto, by simp [zero], by simpa only [persistDelay, zero, ↓reduceIte] using value⟩
+  · by_cases override : rto > output.SWS_OVERRIDE_MS
+    · have higher : output.SWS_OVERRIDE_MS.val < rto.val := override
+      refine ⟨output.SWS_OVERRIDE_MS, by simp [zero, override], ?_⟩
+      simp only [persistDelay, zero, ↓reduceIte]
+      omega
+    · have lower : rto.val ≤ output.SWS_OVERRIDE_MS.val := Nat.le_of_not_gt override
+      refine ⟨rto, by simp [zero, override], ?_⟩
+      simp only [persistDelay, zero, ↓reduceIte]
+      omega
+
+#print axioms persist_ms_spec
+
 theorem arm_persist_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (now : U64) :
     ∃ p' : U64,
       output.Conn.arm_persist bR bM eR eM row now =
-        ok { row with timers := { row.timers with persist := p' } } ∧
-      (row.send.next ≠ row.send.una ∨
-        row.send.buffer.len.val - (row.send.next.val - row.send.una.val) = 0 →
+        ok { row with incarnation.timers := { row.incarnation.timers with persist := p' } } ∧
+      (row.incarnation.send.next ≠ row.incarnation.send.una ∨
+        row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) = 0 →
         p' = seq.FAR) ∧
-      (row.send.next = row.send.una ∧
-        0 < row.send.buffer.len.val - (row.send.next.val - row.send.una.val) →
-        (row.timers.persist = seq.FAR ∨ row.timers.persist.val ≤ now.val →
-          p'.val = min (now.val + min row.rtt.rto.val seq.FAR.val) seq.FAR.val) ∧
-        (row.timers.persist ≠ seq.FAR ∧ now.val < row.timers.persist.val → p' = row.timers.persist)) := by
+      (row.incarnation.send.next = row.incarnation.send.una ∧
+        0 < row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) →
+        (row.incarnation.timers.persist = seq.FAR ∨ row.incarnation.timers.persist.val ≤ now.val →
+          p'.val = min (now.val + persistDelay row) seq.FAR.val) ∧
+        (row.incarnation.timers.persist ≠ seq.FAR ∧ now.val < row.incarnation.timers.persist.val → p' = row.incarnation.timers.persist)) := by
   unfold output.Conn.arm_persist
-  by_cases hne : row.send.next ≠ row.send.una
-  · have hb : (row.send.next != row.send.una) = true := by simp [hne]
+  by_cases hne : row.incarnation.send.next ≠ row.incarnation.send.una
+  · have hb : (row.incarnation.send.next != row.incarnation.send.una) = true := by simp [hne]
     exact ⟨seq.FAR, by simp [hb], fun _ => rfl, fun h => absurd h.1 hne⟩
-  · have heq : row.send.next = row.send.una := Classical.not_not.mp hne
-    have hb : (row.send.next != row.send.una) = false := by simp [heq]
+  · have heq : row.incarnation.send.next = row.incarnation.send.una := Classical.not_not.mp hne
+    have hb : (row.incarnation.send.next != row.incarnation.send.una) = false := by simp [heq]
     simp only [hb, Bool.false_eq_true, ↓reduceIte]
-    obtain ⟨u, hu, huv⟩ := conn_unsent_spec bR bM eR eM row
+    obtain ⟨u, hu, huv⟩ := TcpLayerTopTimersPlan.unsent_total bR bM eR eM row
     rw [hu, bind_ok]
-    by_cases hu0 : row.send.buffer.len.val - (row.send.next.val - row.send.una.val) = 0
+    by_cases hu0 : row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) = 0
     · have hu_eq : u = 0#u64 := UScalar.eq_of_val_eq (by simpa [huv] using hu0)
       exact ⟨seq.FAR, by simp [hu_eq], fun _ => rfl, fun h => by omega⟩
     · have hu_ne : u ≠ 0#u64 := fun h => hu0 (by rw [← huv, h]; rfl)
       simp only [hu_ne, ↓reduceIte]
       rw [seq_reached_eq, bind_ok]
-      by_cases hpf : row.timers.persist = seq.FAR ∨ row.timers.persist.val ≤ now.val
-      · have hcond_b : (decide (row.timers.persist = seq.FAR) ||
-            decide (row.timers.persist.val ≤ now.val ∧ row.timers.persist.val < seq.FAR.val)) = true := by
+      by_cases hpf : row.incarnation.timers.persist = seq.FAR ∨ row.incarnation.timers.persist.val ≤ now.val
+      · have hcond_b : (decide (row.incarnation.timers.persist = seq.FAR) ||
+            decide (row.incarnation.timers.persist.val ≤ now.val ∧ row.incarnation.timers.persist.val < seq.FAR.val)) = true := by
           rcases hpf with hfar | hle
           · simp [hfar]
-          · by_cases hf : row.timers.persist = seq.FAR
+          · by_cases hf : row.incarnation.timers.persist = seq.FAR
             · simp [hf]
-            · have hlt_f : row.timers.persist.val < seq.FAR.val := by
-                have hb := u64_val_le_far row.timers.persist
-                have hne_v : row.timers.persist.val ≠ seq.FAR.val := fun hv => hf (UScalar.eq_of_val_eq hv)
+            · have hlt_f : row.incarnation.timers.persist.val < seq.FAR.val := by
+                have hb := u64_val_le_far row.incarnation.timers.persist
+                have hne_v : row.incarnation.timers.persist.val ≠ seq.FAR.val := fun hv => hf (UScalar.eq_of_val_eq hv)
                 omega
               simp [hle, hlt_f]
         rw [ite_eq_left hcond_b]
-        obtain ⟨r, hr, hrv⟩ := conn_rto_ms_spec bR bM eR eM row
+        obtain ⟨r, hr, hrv⟩ := persist_ms_spec bR bM eR eM row
         rw [hr, bind_ok]
         simp only [lift, bind_ok]
         exact ⟨core.num.U64.saturating_add now r, rfl,
@@ -781,82 +809,93 @@ theorem arm_persist_spec {B E : Type}
             · exact absurd hfar hnf
             · omega⟩⟩
       · push Not at hpf
-        have hcond_f : ¬ ((decide (row.timers.persist = seq.FAR) ||
-            decide (row.timers.persist.val ≤ now.val ∧ row.timers.persist.val < seq.FAR.val)) = true) := by
+        have hcond_f : ¬ ((decide (row.incarnation.timers.persist = seq.FAR) ||
+            decide (row.incarnation.timers.persist.val ≤ now.val ∧ row.incarnation.timers.persist.val < seq.FAR.val)) = true) := by
           simp only [Bool.or_eq_true, decide_eq_true_eq]
           rintro (h1 | ⟨h2, _⟩)
           · exact hpf.1 h1
           · omega
         rw [ite_eq_right hcond_f]
-        exact ⟨row.timers.persist, rfl,
+        exact ⟨row.incarnation.timers.persist, rfl,
           fun h => by rcases h with h1 | h2; exact absurd heq h1; exact absurd h2 hu0,
           fun _ => ⟨fun h => by rcases h with h1 | h2; exact absurd h1 hpf.1; omega, fun _ => rfl⟩⟩
+
 
 theorem hold_spec_with_timestamp_wake {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (now : U64)
-    (hprev_pers : row.timers.persist ≠ seq.FAR →
-      ∃ t_arm, t_arm ≤ now.val ∧ min (t_arm + 1) seq.FAR.val ≤ row.timers.persist.val)
-    (hrto_lo : 1 ≤ row.rtt.rto.val) :
+    (hprev_pers : row.incarnation.timers.persist ≠ seq.FAR →
+      ∃ t_arm, t_arm ≤ now.val ∧ min (t_arm + 1) seq.FAR.val ≤ row.incarnation.timers.persist.val)
+    (hrto_lo : 1 ≤ row.incarnation.rtt.rto.val) :
     ∃ p' w' : U64,
       output.Conn.hold bR bM eR eM row now =
-        ok { row with timers := { row.timers with persist := p', wake := w' } } ∧
-      w'.val = min row.timers.retransmit.val
-        (min row.timers.ack.val (min row.timers.time_wait.val (min p'.val row.timers.idle.val))) ∧
+        ok { row with incarnation.timers := { row.incarnation.timers with persist := p', wake := w' } } ∧
+      w'.val = min row.incarnation.timers.retransmit.val
+        (min row.incarnation.timers.ack.val (min row.incarnation.timers.time_wait.val (min p'.val row.incarnation.timers.idle.val))) ∧
       (p' ≠ seq.FAR → ∃ t_arm, t_arm ≤ now.val ∧ min (t_arm + 1) seq.FAR.val ≤ p'.val) ∧
-      (row.send.next = row.send.una ∧
-        0 < row.send.buffer.len.val - (row.send.next.val - row.send.una.val) →
-        p' ≠ seq.FAR ∨ seq.FAR.val ≤ now.val + max 1000 row.rtt.rto.val) ∧
-      (p' ≠ seq.FAR → row.send.next ≠ row.send.una →
-        row.agreed.stamps = .On ∧ p' = core.num.U64.saturating_add now 1#u64 ∧
+      (row.incarnation.send.next = row.incarnation.send.una ∧
+        0 < row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) →
+        p' ≠ seq.FAR ∨ seq.FAR.val ≤ now.val + max 1000 row.incarnation.rtt.rto.val) ∧
+      (p' ≠ seq.FAR → row.incarnation.send.next ≠ row.incarnation.send.una →
+        row.incarnation.agreed.stamps = .On ∧ p' = core.num.U64.saturating_add now 1#u64 ∧
         ∃ room, output.Conn.ts_byte_room bR bM eR eM row = ok room ∧
-          (room = 0#u64 ∨ room < row.agreed.send_mss)) := by
+          (room = 0#u64 ∨ room < row.incarnation.agreed.send_mss)) := by
   unfold output.Conn.hold
   obtain ⟨p1, hp1, hp1_off, hp1_on⟩ := arm_persist_spec bR bM eR eM row now
   rw [hp1, bind_ok]
-  set row1 : conn.Conn B E := { row with timers := { row.timers with persist := p1 } }
-  set stOn : Bool := match row.agreed.stamps with | .On => true | .Off => false
-  have hrow1_st : { row1 with agreed := { row1.agreed with stamps := row.agreed.stamps } } = row1 := rfl
+  have delayPositive : 1 ≤ persistDelay row := by
+    unfold persistDelay
+    apply Nat.le_min.mpr
+    refine ⟨hrto_lo, ?_⟩
+    split
+    · rw [seq_FAR_nat]; decide
+    · unfold output.SWS_OVERRIDE_MS; decide
+  have delayBound : persistDelay row ≤ max 1000 row.incarnation.rtt.rto.val := by
+    unfold persistDelay
+    exact (Nat.min_le_left _ _).trans (Nat.le_max_right _ _)
+  set row1 : conn.Conn B E := { row with incarnation.timers := { row.incarnation.timers with persist := p1 } }
+  set stOn : Bool := match row.incarnation.agreed.stamps with | .On => true | .Off => false
+  have hrow1_st : { row1 with incarnation.agreed := { row1.incarnation.agreed with stamps := row.incarnation.agreed.stamps } } = row1 := rfl
   obtain ⟨room, hroom⟩ := TcpLayerTopTimersPlan.ts_byte_room_total bR bM eR eM row1
   set next_ms : U64 := core.num.U64.saturating_add now 1#u64
   have hnm_v : next_ms.val = min (now.val + 1) seq.FAR.val := by
     simpa [next_ms] using u64_sat_add_val now 1#u64
   have hp1_floor : p1 ≠ seq.FAR → ∃ t_arm, t_arm ≤ now.val ∧ min (t_arm + 1) seq.FAR.val ≤ p1.val := by
     intro hne
-    by_cases hcond : row.send.next = row.send.una ∧
-        0 < row.send.buffer.len.val - (row.send.next.val - row.send.una.val)
-    · by_cases hpf : row.timers.persist = seq.FAR ∨ row.timers.persist.val ≤ now.val
+    by_cases hcond : row.incarnation.send.next = row.incarnation.send.una ∧
+        0 < row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val)
+    · by_cases hpf : row.incarnation.timers.persist = seq.FAR ∨ row.incarnation.timers.persist.val ≤ now.val
       · have hv := (hp1_on hcond).1 hpf
         refine ⟨now.val, le_refl _, ?_⟩
         have hfar_pos : 1 ≤ seq.FAR.val := by rw [seq_FAR_nat]; decide
         omega
       · push Not at hpf
         rw [(hp1_on hcond).2 ⟨hpf.1, hpf.2⟩]; exact hprev_pers hpf.1
-    · have hdisj : row.send.next ≠ row.send.una ∨
-          row.send.buffer.len.val - (row.send.next.val - row.send.una.val) = 0 := by
-        by_cases h1 : row.send.next = row.send.una
+    · have hdisj : row.incarnation.send.next ≠ row.incarnation.send.una ∨
+          row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) = 0 := by
+        by_cases h1 : row.incarnation.send.next = row.incarnation.send.una
         · right; by_contra h2; exact hcond ⟨h1, by omega⟩
         · exact Or.inl h1
       exact absurd (hp1_off hdisj) hne
-  set p2 : U64 := if (stOn && (decide (room = 0#u64) || decide (room < row1.agreed.send_mss))) = true
+  set p2 : U64 := if (stOn && (decide (room = 0#u64) || decide (room < row1.incarnation.agreed.send_mss))) = true
     then (if next_ms < p1 then next_ms else p1) else p1
-  obtain ⟨w', hw', hw'v⟩ := timers_settle_spec { row.timers with persist := p2 }
+  obtain ⟨w', hw', hw'v⟩ := timers_settle_spec { row.incarnation.timers with persist := p2 }
   refine ⟨p2, w', ?_, hw'v, ?_, ?_, ?_⟩
   · refine Eq.trans (by
       have hm : ∀ {γ} (m : Result (conn.Stamps × Bool)) (f : conn.Stamps × Bool → Result γ),
-          m = ok (row.agreed.stamps, stOn) → (do let x ← m; f x) = f (row.agreed.stamps, stOn) :=
+          m = ok (row.incarnation.agreed.stamps, stOn) → (do let x ← m; f x) = f (row.incarnation.agreed.stamps, stOn) :=
         fun _ _ h => by rw [h, bind_ok]
-      exact hm _ _ (by dsimp only [stOn, row1]; cases row.agreed.stamps <;> rfl)) ?_
+      exact hm _ _ (by dsimp only [stOn, row1]; cases row.incarnation.agreed.stamps <;> rfl)) ?_
     simp only [uncurry_apply_pair, hrow1_st, hroom, bind_ok]
     have ht_eq :
-        (if (stOn && (decide (room = 0#u64) || decide (room < row1.agreed.send_mss))) = true
+        (if (stOn && (decide (room = 0#u64) || decide (room < row1.incarnation.agreed.send_mss))) = true
          then do
            let nm ← lift (core.num.U64.saturating_add now 1#u64)
-           let i1 ← if nm < row1.timers.persist then ok nm else ok row1.timers.persist
-           ok { row1.timers with persist := i1 }
-         else ok row1.timers) = ok { row.timers with persist := p2 } := by
-      by_cases hts : (stOn && (decide (room = 0#u64) || decide (room < row1.agreed.send_mss))) = true
+           let i1 ← if nm < row1.incarnation.timers.persist then ok nm else ok row1.incarnation.timers.persist
+           ok { row1.incarnation.timers with persist := i1 }
+         else ok row1.incarnation.timers) = ok { row.incarnation.timers with persist := p2 } := by
+      by_cases hts : (stOn && (decide (room = 0#u64) || decide (room < row1.incarnation.agreed.send_mss))) = true
       · rw [ite_eq_left hts]
         simp only [lift, bind_ok]
         by_cases hlt : next_ms < p1
@@ -869,7 +908,7 @@ theorem hold_spec_with_timestamp_wake {B E : Type}
         rw [hp2_v]
     rw [ht_eq, bind_ok, hw', bind_ok]
   · intro hne
-    by_cases hts : (stOn && (decide (room = 0#u64) || decide (room < row1.agreed.send_mss))) = true
+    by_cases hts : (stOn && (decide (room = 0#u64) || decide (room < row1.incarnation.agreed.send_mss))) = true
     · by_cases hlt : next_ms < p1
       · have hp2_v : p2 = next_ms := by dsimp only [p2]; rw [ite_eq_left hts, ite_eq_left hlt]
         rw [hp2_v]; exact ⟨now.val, le_refl _, by rw [hnm_v]⟩
@@ -878,7 +917,7 @@ theorem hold_spec_with_timestamp_wake {B E : Type}
     · have hp2_v : p2 = p1 := by dsimp only [p2]; rw [ite_eq_right hts]
       rw [hp2_v] at hne ⊢; exact hp1_floor hne
   · intro hcond
-    by_cases hts : (stOn && (decide (room = 0#u64) || decide (room < row1.agreed.send_mss))) = true
+    by_cases hts : (stOn && (decide (room = 0#u64) || decide (room < row1.incarnation.agreed.send_mss))) = true
     · by_cases hlt : next_ms < p1
       · have hp2_v : p2 = next_ms := by dsimp only [p2]; rw [ite_eq_left hts, ite_eq_left hlt]
         have hltv : next_ms.val < p1.val := by simpa [UScalar.lt_equiv] using hlt
@@ -886,30 +925,30 @@ theorem hold_spec_with_timestamp_wake {B E : Type}
         have := u64_val_le_far p1; omega
       · have hp2_v : p2 = p1 := by dsimp only [p2]; rw [ite_eq_left hts, ite_eq_right hlt]
         rw [hp2_v]
-        by_cases hpf : row.timers.persist = seq.FAR ∨ row.timers.persist.val ≤ now.val
+        by_cases hpf : row.incarnation.timers.persist = seq.FAR ∨ row.incarnation.timers.persist.val ≤ now.val
         · have hv := (hp1_on hcond).1 hpf
-          by_cases hsat : seq.FAR.val ≤ now.val + max 1000 row.rtt.rto.val
+          by_cases hsat : seq.FAR.val ≤ now.val + max 1000 row.incarnation.rtt.rto.val
           · exact Or.inr hsat
           · left; intro hf; rw [hf] at hv; omega
         · push Not at hpf
           left; rw [(hp1_on hcond).2 ⟨hpf.1, hpf.2⟩]; exact hpf.1
     · have hp2_v : p2 = p1 := by dsimp only [p2]; rw [ite_eq_right hts]
       rw [hp2_v]
-      by_cases hpf : row.timers.persist = seq.FAR ∨ row.timers.persist.val ≤ now.val
+      by_cases hpf : row.incarnation.timers.persist = seq.FAR ∨ row.incarnation.timers.persist.val ≤ now.val
       · have hv := (hp1_on hcond).1 hpf
-        by_cases hsat : seq.FAR.val ≤ now.val + max 1000 row.rtt.rto.val
+        by_cases hsat : seq.FAR.val ≤ now.val + max 1000 row.incarnation.rtt.rto.val
         · exact Or.inr hsat
         · left; intro hf; rw [hf] at hv; omega
       · push Not at hpf
         left; rw [(hp1_on hcond).2 ⟨hpf.1, hpf.2⟩]; exact hpf.1
   · intro finite ahead
     have noPersist : p1 = seq.FAR := hp1_off (Or.inl ahead)
-    by_cases capped : (stOn && (decide (room = 0#u64) || decide (room < row1.agreed.send_mss))) = true
+    by_cases capped : (stOn && (decide (room = 0#u64) || decide (room < row1.incarnation.agreed.send_mss))) = true
     · by_cases earlier : next_ms < p1
       · have retry : p2 = next_ms := by dsimp only [p2]; rw [ite_eq_left capped, ite_eq_left earlier]
         simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at capped
-        have stamps : row.agreed.stamps = .On := by
-          cases h : row.agreed.stamps <;> simp [stOn, h] at capped ⊢
+        have stamps : row.incarnation.agreed.stamps = .On := by
+          cases h : row.incarnation.agreed.stamps <;> simp [stOn, h] at capped ⊢
         refine ⟨stamps, retry, room, ?_, capped.2⟩
         exact hroom
       · have same : p2 = p1 := by dsimp only [p2]; rw [ite_eq_left capped, ite_eq_right earlier]
@@ -921,18 +960,18 @@ theorem hold_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (now : U64)
-    (hprev_pers : row.timers.persist ≠ seq.FAR →
-      ∃ t_arm, t_arm ≤ now.val ∧ min (t_arm + 1) seq.FAR.val ≤ row.timers.persist.val)
-    (hrto_lo : 1 ≤ row.rtt.rto.val) :
+    (hprev_pers : row.incarnation.timers.persist ≠ seq.FAR →
+      ∃ t_arm, t_arm ≤ now.val ∧ min (t_arm + 1) seq.FAR.val ≤ row.incarnation.timers.persist.val)
+    (hrto_lo : 1 ≤ row.incarnation.rtt.rto.val) :
     ∃ p' w' : U64,
       output.Conn.hold bR bM eR eM row now =
-        ok { row with timers := { row.timers with persist := p', wake := w' } } ∧
-      w'.val = min row.timers.retransmit.val
-        (min row.timers.ack.val (min row.timers.time_wait.val (min p'.val row.timers.idle.val))) ∧
+        ok { row with incarnation.timers := { row.incarnation.timers with persist := p', wake := w' } } ∧
+      w'.val = min row.incarnation.timers.retransmit.val
+        (min row.incarnation.timers.ack.val (min row.incarnation.timers.time_wait.val (min p'.val row.incarnation.timers.idle.val))) ∧
       (p' ≠ seq.FAR → ∃ t_arm, t_arm ≤ now.val ∧ min (t_arm + 1) seq.FAR.val ≤ p'.val) ∧
-      (row.send.next = row.send.una ∧
-        0 < row.send.buffer.len.val - (row.send.next.val - row.send.una.val) →
-        p' ≠ seq.FAR ∨ seq.FAR.val ≤ now.val + max 1000 row.rtt.rto.val) := by
+      (row.incarnation.send.next = row.incarnation.send.una ∧
+        0 < row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) →
+        p' ≠ seq.FAR ∨ seq.FAR.val ≤ now.val + max 1000 row.incarnation.rtt.rto.val) := by
   obtain ⟨persist, wake, result, settled, floor, armed, _⟩ :=
     hold_spec_with_timestamp_wake bR bM eR eM row now hprev_pers hrto_lo
   exact ⟨persist, wake, result, settled, floor, armed⟩
@@ -943,23 +982,24 @@ theorem hold_timestamp_wake {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (now : U64)
-    (hprev_pers : row.timers.persist ≠ seq.FAR →
-      ∃ t_arm, t_arm ≤ now.val ∧ min (t_arm + 1) seq.FAR.val ≤ row.timers.persist.val)
-    (hrto_lo : 1 ≤ row.rtt.rto.val) :
+    (hprev_pers : row.incarnation.timers.persist ≠ seq.FAR →
+      ∃ t_arm, t_arm ≤ now.val ∧ min (t_arm + 1) seq.FAR.val ≤ row.incarnation.timers.persist.val)
+    (hrto_lo : 1 ≤ row.incarnation.rtt.rto.val) :
     ∃ p' w' : U64,
       output.Conn.hold bR bM eR eM row now =
-        ok { row with timers := { row.timers with persist := p', wake := w' } } ∧
-      (p' ≠ seq.FAR → row.send.next ≠ row.send.una →
-        row.agreed.stamps = .On ∧ p' = core.num.U64.saturating_add now 1#u64 ∧
+        ok { row with incarnation.timers := { row.incarnation.timers with persist := p', wake := w' } } ∧
+      (p' ≠ seq.FAR → row.incarnation.send.next ≠ row.incarnation.send.una →
+        row.incarnation.agreed.stamps = .On ∧ p' = core.num.U64.saturating_add now 1#u64 ∧
         ∃ room, output.Conn.ts_byte_room bR bM eR eM row = ok room ∧
-          (room = 0#u64 ∨ room < row.agreed.send_mss)) := by
+          (room = 0#u64 ∨ room < row.incarnation.agreed.send_mss)) := by
   obtain ⟨persist, wake, result, _, _, _, timestamp⟩ :=
     hold_spec_with_timestamp_wake bR bM eR eM row now hprev_pers hrto_lo
   exact ⟨persist, wake, result, timestamp⟩
 
+
 /-- A denied retransmission falls back to the actual pure acknowledgment planner.
 The no-acknowledgment case clears the owed flag; a selected acknowledgment uses
-the same clock update and builder as normal output. Report and advice flags remain. -/
+the same clock update and builder as normal output. -/
 theorem plan_row_denied_shape {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -968,65 +1008,63 @@ theorem plan_row_denied_shape {B E : Type}
     (syn : user.Conn.syn_unsent bR bM eR eM initial = ok seats)
     (selected : (if seats then seat_syn_iss bR bM eR eM initial key now else ok initial) = ok row)
     (planned : output.Conn.plan bR bM eR eM row = ok (.Segment plan))
-    (earlier : plan.seq < row.send.max)
+    (earlier : plan.seq < row.incarnation.send.max)
     (occupies : ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true)
     (denied : arrive.Conn.check_retrans_r1_r2 bR bM eR eM row now = ok (false, checked)) :
-    let reached : Prop := row.timers.persist.val ≤ now.val ∧ row.timers.persist.val < seq.FAR.val
-    let pending : U8 := if row.reports.pending then 0#u8 ||| 2#u8 else 0#u8
-    let flags : U8 := if row.retrans.negative_advice_owed then pending ||| 4#u8 else pending
+    let reached : Prop := row.incarnation.timers.persist.val ≤ now.val ∧ row.incarnation.timers.persist.val < seq.FAR.val
     ∃ wake : U64,
-      (reached → wake.val = min row.timers.retransmit.val
-        (min row.timers.ack.val (min row.timers.time_wait.val (min seq.FAR.val row.timers.idle.val)))) ∧
-      (¬ reached → wake = row.timers.wake) ∧
+      (reached → wake.val = min row.incarnation.timers.retransmit.val
+        (min row.incarnation.timers.ack.val (min row.incarnation.timers.time_wait.val (min seq.FAR.val row.incarnation.timers.idle.val)))) ∧
+      (¬ reached → wake = row.incarnation.timers.wake) ∧
       let current := { row with
-        resend := conn.Resend.No
-        timers := { row.timers with
-          persist := if reached then seq.FAR else row.timers.persist
+        incarnation.resend := conn.Resend.No
+        incarnation.timers := { row.incarnation.timers with
+          persist := if reached then seq.FAR else row.incarnation.timers.persist
           wake := wake } }
       plan_row bR bM eR eM initial key built now = (do
         let ack ← output.Conn.plan_ack bR bM eR eM current
         match ack with
-        | none => ok (flags, { current with owes := false }, built)
+        | none => ok (0#u8, { current with owes := false }, built)
         | some ack => do
           let clock := if now > current.now then now else current.now
           let out ← output.Conn.build bR bM eR eM { current with now := clock } ack
           match out with
-          | none => ok (flags, { current with now := clock }, built)
-          | some out => ok (flags ||| 1#u8, { current with now := clock }, out)) := by
+          | none => ok (0#u8, { current with now := clock }, built)
+          | some out => ok (1#u8, { current with now := clock }, out)) := by
   obtain ⟨allow, after, run, whenDenied, _⟩ := check_retrans_r1_r2_spec bR bM eR eM row now
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (run.symm.trans denied))
-  have checkedShape := (whenDenied rfl).2.2.2.2
+  have checkedShape := (whenDenied rfl).2
   cases checkedShape
   dsimp only
+  have liftClock :
+      (if now > row.now then ok now else ok row.now) =
+        ok (if now > row.now then now else row.now) := by
+    split <;> rfl
   have operational : plan_row bR bM eR eM initial key built now = (do
-      let hit ← seq.reached row.timers.persist now
-      let pending : U8 := if row.reports.pending then 0#u8 ||| 2#u8 else 0#u8
-      let flags : U8 := if row.retrans.negative_advice_owed then pending ||| 4#u8 else pending
-      let timers ← if hit then conn.Timers.settle { row.timers with persist := seq.FAR }
-        else ok row.timers
-      let current := { row with resend := conn.Resend.No, timers := timers }
+      let hit ← seq.reached row.incarnation.timers.persist now
+      let timers ← if hit then conn.Timers.settle { row.incarnation.timers with persist := seq.FAR }
+        else ok row.incarnation.timers
+      let current := { row with incarnation.resend := conn.Resend.No, incarnation.timers := timers }
       let ack ← output.Conn.plan_ack bR bM eR eM current
       match ack with
-      | none => ok (flags, { current with owes := false }, built)
+      | none => ok (0#u8, { current with owes := false }, built)
       | some ack => do
         let clock := if now > current.now then now else current.now
         let out ← output.Conn.build bR bM eR eM { current with now := clock } ack
         match out with
-        | none => ok (flags, { current with now := clock }, built)
-        | some out => ok (flags ||| 1#u8, { current with now := clock }, out)) := by
+        | none => ok (0#u8, { current with now := clock }, built)
+        | some out => ok (1#u8, { current with now := clock }, out)) := by
     unfold plan_row
     rw [syn, bind_ok, selected, bind_ok, planned, bind_ok]
     simp only [earlier, ↓reduceIte, lift, bind_ok, occupies, denied, uncurry_apply_pair]
-    cases row.reports.pending <;> cases row.retrans.negative_advice_owed <;>
-      simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
-    all_goals by_cases clock : now > row.now <;>
-      simp only [clock, ↓reduceIte, bind_ok, lift] <;> rfl
-  by_cases hit : row.timers.persist.val ≤ now.val ∧ row.timers.persist.val < seq.FAR.val
-  · obtain ⟨wake, settled, wakeEq⟩ := timers_settle_spec { row.timers with persist := seq.FAR }
+    simp only [Bool.false_eq_true, ↓reduceIte, liftClock, bind_ok]
+    rfl
+  by_cases hit : row.incarnation.timers.persist.val ≤ now.val ∧ row.incarnation.timers.persist.val < seq.FAR.val
+  · obtain ⟨wake, settled, wakeEq⟩ := timers_settle_spec { row.incarnation.timers with persist := seq.FAR }
     refine ⟨wake, fun _ => wakeEq, fun absent => False.elim (absent hit), ?_⟩
     rw [operational, seq_reached_eq, bind_ok]
     simp [hit, settled]
-  · refine ⟨row.timers.wake, fun present => False.elim (hit present), fun _ => rfl, ?_⟩
+  · refine ⟨row.incarnation.timers.wake, fun present => False.elim (hit present), fun _ => rfl, ?_⟩
     rw [operational, seq_reached_eq, bind_ok]
     simp [hit]
 
@@ -1036,7 +1074,7 @@ theorem hold_retransmit_eq {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row after : conn.Conn B E) (now : U64)
     (run : output.Conn.hold bR bM eR eM row now = ok after) :
-    after.timers.retransmit = row.timers.retransmit := by
+    after.incarnation.timers.retransmit = row.incarnation.timers.retransmit := by
   unfold output.Conn.hold at run
   obtain ⟨persist, armed, _, _⟩ := arm_persist_spec bR bM eR eM row now
   rw [armed, bind_ok] at run
@@ -1044,7 +1082,7 @@ theorem hold_retransmit_eq {B E : Type}
   simp only [uncurry_apply_pair] at run
   obtain ⟨room, _, run⟩ := bind_ok_inv run
   obtain ⟨timers, selected, run⟩ := bind_ok_inv run
-  have retained : timers.retransmit = row.timers.retransmit := by
+  have retained : timers.retransmit = row.incarnation.timers.retransmit := by
     split at selected
     · obtain ⟨_, _, selected⟩ := bind_ok_inv selected
       obtain ⟨_, _, selected⟩ := bind_ok_inv selected
@@ -1057,18 +1095,28 @@ theorem hold_retransmit_eq {B E : Type}
   obtain rfl := ok_inj run
   exact retained
 
-/-- Planning, holding and denial retain the previously armed flight timer. -/
-theorem plan_row_retransmit_eq {B E : Type}
+/-- Planning retains the armed flight timer and every selected packet is built at the planner clock or later. -/
+theorem plan_row_result {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row after : conn.Conn B E) (key : Array U8 32#usize)
     (built built' : output.Built) (now : U64) (flags : U8)
     (run : plan_row bR bM eR eM row key built now = ok (flags, after, built')) :
-    after.timers.retransmit = row.timers.retransmit := by
+    after.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
+      (flags = 0#u8 ∨ (flags = 1#u8 ∧ now.val ≤ after.now.val)) := by
+  have chooseClock (current : conn.Conn B E) (clock : U64)
+      (selected : (if now > current.now then ok now else ok current.now) = ok clock) :
+      now.val ≤ clock.val := by
+    split at selected
+    · obtain rfl := ok_inj selected
+      exact Nat.le_refl _
+    · rename_i later
+      obtain rfl := ok_inj selected
+      exact Nat.le_of_not_gt later
   unfold plan_row at run
   obtain ⟨syn, _, run⟩ := bind_ok_inv run
   obtain ⟨selected, selection, run⟩ := bind_ok_inv run
-  have selectedTimer : selected.timers.retransmit = row.timers.retransmit := by
+  have selectedTimer : selected.incarnation.timers.retransmit = row.incarnation.timers.retransmit := by
     cases syn with
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at selection
@@ -1083,53 +1131,59 @@ theorem plan_row_retransmit_eq {B E : Type}
   obtain ⟨plan, planned, run⟩ := bind_ok_inv run
   cases plan with
   | Nothing =>
-    obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj run)
-    exact selectedTimer
+    obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj run)
+    exact ⟨selectedTimer, Or.inl rfl⟩
   | Held =>
     obtain ⟨held, heldRun, finished⟩ := bind_ok_inv run
-    obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
-    exact (hold_retransmit_eq bR bM eR eM _ _ now heldRun).trans selectedTimer
+    obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
+    exact ⟨(hold_retransmit_eq bR bM eR eM _ _ now heldRun).trans selectedTimer, Or.inl rfl⟩
   | Segment plan =>
     dsimp only at run
-    have builtTimer (current : conn.Conn B E) (clock : U64) (initialFlags : U8)
-        (chosen : output.Plan)
+    have builtFacts (current : conn.Conn B E) (clock : U64)
+        (timer : current.incarnation.timers.retransmit = row.incarnation.timers.retransmit)
+        (clockOk : now.val ≤ clock.val) (chosen : output.Plan)
         (builtRun : (do
           let output ← output.Conn.build bR bM eR eM { current with now := clock } chosen
           match output with
-          | none => ok (initialFlags, { current with now := clock }, built)
-          | some out => ok (initialFlags ||| 1#u8, { current with now := clock }, out)) =
+          | none => ok (0#u8, { current with now := clock }, built)
+          | some out => ok (1#u8, { current with now := clock }, out)) =
             ok (flags, after, built')) :
-        after.timers.retransmit = current.timers.retransmit := by
+        after.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
+          (flags = 0#u8 ∨ (flags = 1#u8 ∧ now.val ≤ after.now.val)) := by
       obtain ⟨output, _, finished⟩ := bind_ok_inv builtRun
-      cases output <;>
-        (obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj finished); rfl)
+      cases output with
+      | none =>
+        obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
+        exact ⟨timer, Or.inl rfl⟩
+      | some output =>
+        obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
+        exact ⟨timer, Or.inr ⟨rfl, clockOk⟩⟩
     split at run
     · simp only [lift, bind_ok] at run
       split at run
       · obtain ⟨⟨allow, checked⟩, checkedRun, run⟩ := bind_ok_inv run
         simp only [uncurry_apply_pair] at run
-        obtain ⟨pending, _, run⟩ := bind_ok_inv run
-        obtain ⟨initialFlags, _, run⟩ := bind_ok_inv run
         obtain ⟨actualAllow, actual, actualRun, denied, allowed⟩ :=
           check_retrans_r1_r2_spec bR bM eR eM selected now
         obtain ⟨sameAllow, sameRow⟩ := Prod.mk.inj (ok_inj (actualRun.symm.trans checkedRun))
         subst actualAllow
         subst actual
-        have checkedTimer : checked.timers.retransmit = selected.timers.retransmit := by
+        have checkedTimer : checked.incarnation.timers.retransmit = selected.incarnation.timers.retransmit := by
           cases allow with
-          | false => rw [(denied rfl).2.2.2.2]
+          | false => rw [(denied rfl).2]
           | true =>
-            rcases allowed rfl with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;> rfl
+            rw [(allowed rfl).1]
         cases allow with
         | true =>
           simp only [↓reduceIte] at run
-          obtain ⟨clock, _, finished⟩ := bind_ok_inv run
-          exact (builtTimer checked clock initialFlags plan finished).trans (checkedTimer.trans selectedTimer)
+          obtain ⟨clock, time, finished⟩ := bind_ok_inv run
+          exact builtFacts checked clock (checkedTimer.trans selectedTimer)
+            (chooseClock checked clock time) plan finished
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte] at run
           obtain ⟨hit, _, finished⟩ := bind_ok_inv run
           obtain ⟨timers, selectedTimers, finished⟩ := bind_ok_inv finished
-          have timerEq : timers.retransmit = checked.timers.retransmit := by
+          have timerEq : timers.retransmit = checked.incarnation.timers.retransmit := by
             cases hit with
             | false =>
               simp only [Bool.false_eq_true, ↓reduceIte] at selectedTimers
@@ -1137,25 +1191,35 @@ theorem plan_row_retransmit_eq {B E : Type}
               rfl
             | true =>
               simp only [↓reduceIte] at selectedTimers
-              obtain ⟨wake, settled, _⟩ := timers_settle_spec { checked.timers with persist := seq.FAR }
+              obtain ⟨wake, settled, _⟩ := timers_settle_spec { checked.incarnation.timers with persist := seq.FAR }
               obtain rfl := ok_inj (settled.symm.trans selectedTimers)
               rfl
           obtain ⟨ack, _, finished⟩ := bind_ok_inv finished
           cases ack with
           | none =>
-            obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
-            exact timerEq.trans (checkedTimer.trans selectedTimer)
+            obtain ⟨rfl, rfl, _⟩ := Prod.mk.inj (ok_inj finished)
+            exact ⟨timerEq.trans (checkedTimer.trans selectedTimer), Or.inl rfl⟩
           | some ack =>
-            obtain ⟨clock, _, finished⟩ := bind_ok_inv finished
-            exact (builtTimer { checked with timers := timers } clock initialFlags ack finished).trans
-              (timerEq.trans (checkedTimer.trans selectedTimer))
-      · obtain ⟨clock, _, finished⟩ := bind_ok_inv run
-        exact (builtTimer selected clock 0#u8 plan finished).trans selectedTimer
-    · obtain ⟨clock, _, finished⟩ := bind_ok_inv run
-      simp only [lift, bind_ok] at finished
-      exact (builtTimer selected clock 0#u8 plan finished).trans selectedTimer
+            obtain ⟨clock, time, finished⟩ := bind_ok_inv finished
+            exact builtFacts { checked with incarnation.timers := timers } clock
+              (timerEq.trans (checkedTimer.trans selectedTimer)) (chooseClock checked clock time) ack finished
+      · obtain ⟨clock, time, finished⟩ := bind_ok_inv run
+        exact builtFacts selected clock selectedTimer (chooseClock selected clock time) plan finished
+    · obtain ⟨clock, time, finished⟩ := bind_ok_inv run
+      exact builtFacts selected clock selectedTimer (chooseClock selected clock time) plan finished
+
+/-- Planning, holding and denial retain the previously armed flight timer. -/
+theorem plan_row_retransmit_eq {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row after : conn.Conn B E) (key : Array U8 32#usize)
+    (built built' : output.Built) (now : U64) (flags : U8)
+    (run : plan_row bR bM eR eM row key built now = ok (flags, after, built')) :
+    after.incarnation.timers.retransmit = row.incarnation.timers.retransmit :=
+  (plan_row_result bR bM eR eM row after key built built' now flags run).1
 
 #print axioms hold_retransmit_eq
+#print axioms plan_row_result
 #print axioms plan_row_retransmit_eq
 #print axioms plan_row_denied_shape
 

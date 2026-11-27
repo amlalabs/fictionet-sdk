@@ -32,7 +32,7 @@ def openAck : Tx := tx 11 (wire lp rp 1001 5001 16 65535 [] []) []
 def probeAt (t : Nat) : Tx := tx t (wire lp rp 1001 5001 24 65535 [] [104]) []
 
 def sendMore : SendMore :=
-  { diffserv := 0, ttl := 64, sourceRoute := none, rcvBuff := 65535, rcvUser := 0,
+  { diffserv := 0, ttl := 64, sourceRoute := none,
     localAddress := .v4 0x0a000001#32 }
 
 def recvMore : RecvMore := { localAddress := .v4 0x0a000001#32, ipOptions := [] }
