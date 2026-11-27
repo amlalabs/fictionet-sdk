@@ -617,6 +617,46 @@ fn resolution_fails_after_three_solicitations() {
 }
 
 #[test]
+fn a_router_advertisement_does_not_change_a_failed_neighbors_cooldown() {
+    for retrans in [1, 5000] {
+        let mut l = assigned();
+        let request = hop(YOU);
+        l.want(3000, &request);
+        for now in [3000, 4000, 5000] {
+            assert_eq!(solicited(drain(&mut l, now)), vec![YOU]);
+        }
+        assert!(solicited(drain(&mut l, 6000)).is_empty());
+        assert!(l.resolution_failed(request.next_hop));
+
+        let advertisement = icmp6(
+            group_mac(ALL_NODES),
+            PEER,
+            ROUTER,
+            ALL_NODES,
+            255,
+            &ra(64, 1800, 0, retrans, None, None),
+        );
+        l.arrive(
+            6001,
+            Wire {
+                bytes: &advertisement,
+            },
+        );
+        assert_eq!(l.nd.retrans_ms, u64::from(retrans));
+        assert!(matches!(
+            l.header(&request),
+            Sending::Never(SendRefusal::LocalNetwork)
+        ));
+
+        assert!(solicited(drain(&mut l, 8999)).is_empty());
+        assert!(l.resolution_failed(request.next_hop));
+        assert!(solicited(drain(&mut l, 9000)).is_empty());
+        assert!(!l.resolution_failed(request.next_hop));
+        assert!(matches!(l.header(&request), Sending::Later));
+    }
+}
+
+#[test]
 fn an_advertisement_without_an_entry_is_discarded() {
     let mut l = assigned();
     let f = icmp6(
