@@ -74,7 +74,7 @@ theorem tick_row_idle_rel_with_timing
     (hwake : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val)
     (hntw : ¬ (row.state = conn.State.TimeWait ∧
       ((row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
-       (now = seq.FAR ∧ row.reopen.tw_at_far = true))))
+       (now = seq.FAR ∧ row.tw_at_far = true))))
     (hut : (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
       idleUtAtFar row now) :
     ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
@@ -133,7 +133,7 @@ theorem tick_row_idle_rel_with_timing
   subst hrow1
   obtain ⟨_, rs, hrs, hrow⟩ := hct' hct1
   obtain ⟨rs0, hrs0, htwf0, hftw0⟩ := TcpLayerTopTimersTickRow.reopenState_none_total
-  have hrs_eq : rs = rs0 := ok_inj (hrs.symm.trans hrs0)
+  have hrs_eq : rs = rs0 := hrs.symm.trans hrs0
   subst hrs_eq
   have hclk : row1.now.val ≤ s.clock.val := by
     rw [hrow]; exact bumped_le hnow (hRel.clock_inv.row_now_le at_ row hslot)
@@ -151,7 +151,7 @@ theorem tick_row_idle_rel_with_timing
       else conn.CloseReport.Aborted)
     hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow])
     (by rw [hrow]) hcr (by rw [hrow]) (by rw [hrow]) (by rw [hrow])
-    (by rw [hrow]) (by rw [hrow]) (by rw [hrow]; simp) hcause
+    (by rw [hrow]) (by rw [hrow]) (by rw [hrow]; simp) hcause (fun _ impossible => by cases impossible)
     (fun cs hold cs' l' => by
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ := hold.slot_wf
       have hcm := hold.cold_mask_sound
@@ -171,9 +171,10 @@ theorem tick_row_idle_rel_with_timing
         (by rw [hrow]; exact runsInv_cleared _ _ _ _)
         (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow])
         (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow])
-        (by rw [hrow]) (by subst hrow; rfl) (by rw [hrow])
+        (by rw [hrow]; rfl)
+        (by rw [hrow])
         (by rw [hrow]; exact (TcpLayerTopCloseHelpers.coldMask_clear_deferred_iw _).1)
-        (by rw [hrow]; exact htwf0) (by rw [hrow]) (by rw [hrow]) (by rw [hrow]))
+        (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow]))
     (fun cs inc net hold hlast hrmi hnet htr0 htimes => by
       have hsyn_no_pa (live : row.state ≠ .TimeWait) : row.send.una = row.send.iss →
           probesAnswered inc.agreed inc.proto = false := fun hsyn => by
@@ -260,7 +261,7 @@ theorem tick_row_idle_rel_with_reads
     (hwake : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val)
     (hntw : ¬ (row.state = conn.State.TimeWait ∧
       ((row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
-       (now = seq.FAR ∧ row.reopen.tw_at_far = true))))
+       (now = seq.FAR ∧ row.tw_at_far = true))))
     (hut : (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
       idleUtAtFar row now) :
     ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
@@ -297,7 +298,7 @@ theorem tick_row_idle_rel
     (hwake : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val)
     (hntw : ¬ (row.state = conn.State.TimeWait ∧
       ((row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
-       (now = seq.FAR ∧ row.reopen.tw_at_far = true))))
+       (now = seq.FAR ∧ row.tw_at_far = true))))
     (hut : (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
       idleUtAtFar row now) :
     ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
@@ -327,7 +328,7 @@ theorem tick_row_out_close_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
     (closes :
       let tw := row.state = .TimeWait ∧
         ((row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
-         (now = seq.FAR ∧ row.reopen.tw_at_far = true))
+         (now = seq.FAR ∧ row.tw_at_far = true))
       tw ∨ ((row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) ∧ ¬ tw ∧
         ((row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
           idleUtAtFar row now)))
@@ -352,7 +353,7 @@ theorem tick_row_out_close_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
       exact (lt_irrefl _) (eq ▸ timeout.2)
     · exact far.2.2.1
   have dispatch : (row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) ∨
-      (now = seq.FAR ∧ row.reopen.tw_at_far = true) := by
+      (now = seq.FAR ∧ row.tw_at_far = true) := by
     dsimp only at closes
     rcases closes with ⟨_, reached | far⟩ | ⟨wake, _, _⟩
     · have leWait : row.timers.wake.val ≤ row.timers.time_wait.val := by
@@ -415,7 +416,7 @@ theorem tick_row_out_close_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
     (closes :
       let tw := row.state = .TimeWait ∧
         ((row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
-         (now = seq.FAR ∧ row.reopen.tw_at_far = true))
+         (now = seq.FAR ∧ row.tw_at_far = true))
       tw ∨ ((row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) ∧ ¬ tw ∧
         ((row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
           idleUtAtFar row now)))
@@ -441,7 +442,7 @@ theorem tick_row_out_close {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (closes :
       let tw := row.state = .TimeWait ∧
         ((row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
-         (now = seq.FAR ∧ row.reopen.tw_at_far = true))
+         (now = seq.FAR ∧ row.tw_at_far = true))
       tw ∨ ((row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) ∧ ¬ tw ∧
         ((row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
           idleUtAtFar row now)))
