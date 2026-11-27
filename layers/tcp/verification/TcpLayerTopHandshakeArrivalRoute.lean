@@ -152,9 +152,12 @@ theorem arrive_phase_one_transport_decoded {M Bf Rn Rw Ow : Type}
     cases target with
     | closedPort find =>
       by_cases room : host.owed_len.val < ((owedLaw laws).view host.owed).length
-      · exact arrive_transport_closed now proto dg src dst net bytes sy ce input decoded seg rel recover
-          hostTime network decode synsRead ignored find room receivedWire header inputBytes inputLocal
-          (broadcast.trans unicast) broadcast sourceValid pairNet below finishUnicast
+      · obtain ⟨next, events, arrived, _, related, atTime, onTime⟩ :=
+          arrive_transport_closed now proto dg src dst net bytes sy ce input decoded seg rel recover
+            hostTime network decode synsRead ignored find room receivedWire header inputBytes inputLocal
+            (broadcast.trans unicast) broadcast sourceValid pairNet below finishUnicast
+        exact ⟨.Done, next, arrived, trivial, .inl ⟨events, related, atTime, onTime,
+          (fun held => by cases held), (fun _ up => by cases up)⟩⟩
       · have full : host.owed_len.val = ((owedLaw laws).view host.owed).length := by omega
         exact arrive_transport_untaken now proto dg src dst net bytes sy ce input decoded seg rel prepare
           network decode ignored full find receivedWire header inputBytes below finishUnicast
