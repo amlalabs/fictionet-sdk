@@ -4623,6 +4623,21 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             exact nextOk
                           · rw [shape]
                             exact reductionKeepsReopens reported current init selected pathTrace
+                        have reductionProto (reported : U32) (current : CongestionVars) :
+                            (incAfterCongestion reported current).proto =
+                              incPath.proto ++ [.pathMtuReduced t
+                                (reported.val - TcpLayerTopRowPathNative.rowIpHeader row)] := by
+                          let room := reported.val - TcpLayerTopRowPathNative.rowIpHeader row
+                          change proj (entries (incAfterCongestion reported current).log) = _
+                          rw [incAfterCongestionEntries]
+                          change proj ((entries incPath.log ++ [.icmp t (tcpErroredOf e),
+                            .wire (.pathMtuReduced t room)]) ++ [.congestion t current]) = _
+                          rw [TcpLayerTopDataRfc.proj_append, TcpLayerTopDataRfc.proj_append,
+                            show proj ([.icmp t (tcpErroredOf e), .wire (.pathMtuReduced t room)] :
+                              List (Entry Msg)) = [.pathMtuReduced t room] from rfl,
+                            show proj ([.congestion t current] : List (Entry Msg)) = [] from rfl,
+                            List.append_nil]
+                          rfl
                         have reductionPathRoom (reported : U32) (current : CongestionVars)
                             (written : PathMtuWrite row reduced reported.val
                               (TcpLayerTopRowPathNative.rowIpHeader row) (TcpLayerTopRowPath.rowOptions row)) :
@@ -4643,20 +4658,8 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             unfold fixedHeaderLen
                             dsimp only [room]
                             omega
-                          have protocol : (incAfterCongestion reported current).proto =
-                              incPath.proto ++ [.pathMtuReduced t room] := by
-                            change proj (entries (incAfterCongestion reported current).log) = _
-                            rw [incAfterCongestionEntries]
-                            change proj ((entries incPath.log ++ [.icmp t (tcpErroredOf e),
-                              .wire (.pathMtuReduced t room)]) ++ [.congestion t current]) = _
-                            rw [TcpLayerTopDataRfc.proj_append, TcpLayerTopDataRfc.proj_append,
-                              show proj ([.icmp t (tcpErroredOf e), .wire (.pathMtuReduced t room)] :
-                                List (Entry Msg)) = [.pathMtuReduced t room] from rfl,
-                              show proj ([.congestion t current] : List (Entry Msg)) = [] from rfl,
-                              List.append_nil]
-                            rfl
                           intro event member time limit kind
-                          rw [protocol, List.mem_append, List.mem_singleton] at member
+                          rw [reductionProto reported current, List.mem_append, List.mem_singleton] at member
                           rcases member with old | rfl
                           · exact matchedPath.path_room event old time limit kind
                           · rcases kind with equal | impossible
