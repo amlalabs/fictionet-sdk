@@ -74,10 +74,10 @@ theorem update_window_eq_scaled (x : conn.Conn B E) (p a off : U64) (f : U16)
   simp only [lift, bind_ok, hoff]
 
 /-- `update_window_scaled` reads and writes only the send side. -/
-theorem update_window_scaled_recv (x y : conn.Conn B E) (R : conn.Receiving B E) (p a w : U64)
+theorem update_window_scaled_recv_buffer (x y : conn.Conn B E) (buffer : ring.Ring B) (p a w : U64)
     (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok y) :
-    arrive.Conn.update_window_scaled iR iM eR eM { x with recv := R } p a w =
-      ok { y with recv := R } := by
+    arrive.Conn.update_window_scaled iR iM eR eM { x with recv_buffer := buffer } p a w =
+      ok { y with recv_buffer := buffer } := by
   unfold arrive.Conn.update_window_scaled at h ⊢
   obtain ⟨i, hi, h⟩ := bind_ok_inv h
   obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
@@ -90,11 +90,9 @@ theorem update_window_scaled_recv (x y : conn.Conn B E) (R : conn.Receiving B E)
   · simp only [↓reduceIte] at h ⊢; rw [← ok_inj h]
 
 /-- TS.Recent's update reads no octet of the receive ring. -/
-theorem tsAfter_recv (x : conn.Conn B E) (R : conn.Receiving B E) (st : Option (U32 × U32))
-    (hn : R.next = x.recv.next) :
-    tsAfter { x with recv := R } st = { tsAfter x st with recv := R } := by
+theorem tsAfter_recv_buffer (x : conn.Conn B E) (buffer : ring.Ring B) (st : Option (U32 × U32)) :
+    tsAfter { x with recv_buffer := buffer } st = { tsAfter x st with recv_buffer := buffer } := by
   unfold tsAfter
-  simp only [hn]
   cases x.agreed.stamps <;> cases st <;> try rfl
   rename_i p; obtain ⟨v, e⟩ := p
   dsimp only
@@ -139,7 +137,7 @@ theorem ts_block (x : conn.Conn B E) (stamps : Option (U32 × U32)) :
             else ok (x.ts_recent, x.recv_cold)
           ok (i39, x.recv, rc1)
       else ok (x.ts_recent, x.recv, x.recv_cold)) :
-        Result (U32 × conn.Receiving B E × conn.RecvCold)) =
+        Result (U32 × conn.Receiving × conn.RecvCold)) =
       ok ((tsAfter x stamps).ts_recent, x.recv, (tsAfter x stamps).recv_cold) := by
   refine ⟨by cases x.agreed.stamps <;> rfl, ?_⟩
   unfold tsAfter
@@ -217,7 +215,7 @@ theorem take_window_reports (x y : conn.Conn B E) (p u a w : U64)
     obtain ⟨i1, -, h⟩ := bind_ok_inv h
     split at h
     · obtain ⟨cm, hcm, -, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_spec iR iM eR eM
-        { y1 with send := { y1.send with window := i1 } }
+        { y1 with incarnation.send := { y1.send with window := i1 } }
       rw [hcm] at h
       rw [← ok_inj h]; exact h1
     · rw [← ok_inj h]; exact h1
@@ -252,7 +250,7 @@ theorem fast_data_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory 
     (hseq : seq.wire row.recv.next = ok seg.seq)
     (hflg : (seg.flags &&& ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
         arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) = arrive.ACK)
-    (hearly : row.recv.early.len = 0#usize) (hsw : row.send.window > 0#u64)
+    (hearly : row.early.len = 0#usize) (hsw : row.send.window > 0#u64)
     (hwin : seg.window > 0#u16)
     (hts : seg.stamps.isSome = true ∨ row.agreed.stamps = .Off)
     (hpaws : arrive.Conn.paws_rejects_fields memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -270,12 +268,12 @@ theorem fast_data_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory 
       memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
       memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row = ok rm) (htrm : text64 ≤ rm)
     (hshift : row.agreed.send_shift.val ≤ 14)
-    (hrlen : r.len = row.recv.buffer.len) (hn : r.len + text = ok n)
+    (hrlen : r.len = row.recv_buffer.len) (hn : r.len + text = ok n)
     (hwrite : ∀ i15 sl, seg.«at» + seg.text = ok i15 →
       core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) bytes
         { start := seg.«at», «end» := i15 } = ok sl →
       ring.Ring.write memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row.recv.buffer sl =
+        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row.recv_buffer sl =
         ok (text, { r with len := n }))
     (hnext : row.recv.next.val + text.val < seq.LIMIT.val)
     (hgen : arrive.Conn.arrive_open memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -302,15 +300,15 @@ theorem fast_data_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory 
               {
                 row
                   with
-                  state := s,
-                  idle := i17,
-                  has_rx_ack_window := true,
-                  last_rx_ack_window := window,
+                  incarnation.state := s,
+                  incarnation.idle := i17,
+                  incarnation.has_rx_ack_window := true,
+                  incarnation.last_rx_ack_window := window,
                   now := i35,
-                  agreed := a,
-                  send :=
+                  incarnation.agreed := a,
+                  incarnation.send :=
                     { row.send with max_window := i37, fin := f },
-                  recv := { row.recv with buffer := r }
+                  recv_buffer := r
               } row.recv.next row.send.una offered
           let (s2, b4) ←
             match row1.agreed.stamps with
@@ -349,7 +347,7 @@ theorem fast_data_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory 
                   else ok (row1.ts_recent, row1.recv_cold)
                 ok (i39, row1.recv, rc1)
             else ok (row1.ts_recent, row1.recv, row1.recv_cold)
-          let i39 ← r1.buffer.len + text
+          let i39 ← row1.recv_buffer.len + text
           let i40 ← r1.next + text64
           let row2 ←
             arrive.Conn.text_taken
@@ -361,16 +359,11 @@ theorem fast_data_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory 
                 row1
                   with
                   changed := true,
-                  ts_recent := i38,
-                  agreed := { row1.agreed with stamps := s2 },
-                  recv :=
-                    {
-                      r1
-                        with
-                        next := i40,
-                        buffer := { r1.buffer with len := i39 }
-                    },
-                  recv_cold := rc
+                  incarnation.ts_recent := i38,
+                  incarnation.agreed := { row1.agreed with stamps := s2 },
+                  incarnation.recv := { r1 with next := i40 },
+                  recv_buffer := { row1.recv_buffer with len := i39 },
+                  incarnation.recv_cold := rc
               }
           if row2.ack_owed
           then
@@ -402,14 +395,14 @@ theorem fast_data_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory 
                     row2
                       with
                       owes := true,
-                      resend := r2,
-                      keep_alive_owed := ka
+                      incarnation.resend := r2,
+                      incarnation.keep_alive_owed := ka
                   })
               ok (Arrived.Row at_, { self1 with rows := t })
             else
               let t :=
                 row_mut_back (some
-                  { row2 with resend := r2, keep_alive_owed := ka })
+                  { row2 with incarnation.resend := r2, incarnation.keep_alive_owed := ka })
               ok (Arrived.Row at_, { self1 with rows := t })
     ) : Result (Arrived × Tcp M Bf Rn Rw Ow)) =
       ok (Arrived.Row at_, { self1 with rows := row_mut_back (some X) }) := by
@@ -420,22 +413,27 @@ theorem fast_data_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory 
       hL1, hL2⟩ :=
     arrive_open_pred_data_spec _ _ _ _ c1 X rep seg bytes seg.seq seg.ack w rm
       hc1st (by rw [hc1]; exact hfin) (by rw [hc1]; exact hid)
-      (by rw [hc1recv]; exact hseq) rfl hflg (by rw [hc1recv]; exact hearly)
+      (by rw [hc1recv]; exact hseq) rfl hflg (by rw [hc1]; exact hearly)
       (by rw [hc1]; exact hsw) hwin (by rw [hc1]; exact hts) hpaws (by rw [hseg_t]; exact htpos)
       (by rw [hc1]; exact hack) rfl (by rw [hc1]; exact huna)
       (by rw [receive_window_congr _ _ _ _ c1 row hc1recv]; exact hw)
       (by rw [hseg_t, ← htext64]; exact htw)
-      (by rw [room_congr _ _ _ _ c1 row hc1recv]; exact hrm)
+      (by rw [room_congr _ _ _ _ c1 row (by rw [hc1])]; exact hrm)
       (by rw [hseg_t, ← htext64]; exact htrm) (by rw [hc1]; exact hshift) hgen
   refine ⟨hr, ?_⟩
   obtain ⟨hyeq, -⟩ := update_window_out _ _ _ _ (by rw [hc1]; exact hshift) hy
   have hyrecv : y.recv = row.recv := by rw [hyeq]; exact hc1recv
+  have hybuffer : y.recv_buffer = row.recv_buffer := by rw [hyeq, hc1]
   have hwr' := hwrite i15 sl hi15 hsl
-  rw [hyrecv, hwr'] at hwr
+  rw [hybuffer, hwr'] at hwr
   obtain ⟨htk, hbuf⟩ := Prod.mk.inj (ok_inj hwr)
   subst htk hbuf
   rw [hyrecv] at hnxt
-  let targ : conn.Conn Bf Rn := { (tsAfter y seg.stamps) with changed := true, recv := { y.recv with next := nxt, buffer := { r with len := n } } }
+  let targ : conn.Conn Bf Rn :=
+    { (tsAfter y seg.stamps) with
+      changed := true
+      incarnation.recv := { y.recv with next := nxt }
+      recv_buffer := { r with len := n } }
   obtain ⟨c2', hc2', hc2eq, -⟩ := TcpLayerTopDataArriveCore.arrive_text_taken_spec
     memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
     memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -462,47 +460,50 @@ theorem fast_data_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory 
       memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
       memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
       memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-      { c1 with has_rx_ack_window := true, last_rx_ack_window := seg.window, send := { c1.send with max_window := mw } }
+      { c1 with incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := seg.window, incarnation.send := { c1.send with max_window := mw } }
       c1.recv.next c1.send.una off = ok y := by
     rw [← update_window_eq_scaled _ _ _ _
-      { c1 with has_rx_ack_window := true, last_rx_ack_window := seg.window, send := { c1.send with max_window := mw } }
+      { c1 with incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := seg.window, incarnation.send := { c1.send with max_window := mw } }
       _ _ off seg.window hoff]; exact hy
-  have hupd := update_window_scaled_recv _ _ _ _ _ _ { row.recv with buffer := r } _ _ _ hupd_g
+  have hupd := update_window_scaled_recv_buffer _ _ _ _ _ _ r _ _ _ hupd_g
   refine bind_ok_of _ (ite_ok _ _) ?_
   refine bind_ok_of _ rfl ?_
   refine bind_ok_of _ hoff' ?_
   refine bind_ok_of _ (ite_ok _ _) ?_
-  refine bind_ok_of ({ y with recv := { row.recv with buffer := r } }) ?_ ?_
+  refine bind_ok_of ({ y with recv_buffer := r }) ?_ ?_
   · rw [hmw', hs, hi17, ha, hf, ← hseg_w]
     rw [hc1] at hupd
     exact hupd
   -- TS.Recent, the text, `text_taken`
-  have hRn : ({ row.recv with buffer := r } : conn.Receiving Bf Rn).next = y.recv.next := by
-    rw [hyrecv]
-  refine bind_ok_of _ (ts_block ({ y with recv := { row.recv with buffer := r } }) stamps).1 ?_
-  refine bind_ok_of _ (ts_block ({ y with recv := { row.recv with buffer := r } }) stamps).2 ?_
+  refine bind_ok_of _ (ts_block ({ y with recv_buffer := r }) stamps).1 ?_
+  refine bind_ok_of _ (ts_block ({ y with recv_buffer := r }) stamps).2 ?_
   refine bind_ok_of n hn ?_
-  refine bind_ok_of nxt (by rw [htext64]; exact hnxt) ?_
-  have harg : ({ ({ y with recv := { row.recv with buffer := r } } : conn.Conn Bf Rn) with
+  refine bind_ok_of nxt ?_ ?_
+  · change y.recv.next + text64 = ok nxt
+    rw [hyrecv, htext64]
+    exact hnxt
+  have harg : ({ y with
       changed := true,
-      ts_recent := (tsAfter ({ y with recv := { row.recv with buffer := r } } : conn.Conn Bf Rn) stamps).ts_recent,
-      agreed := y.agreed,
-      recv := { row.recv with next := nxt, buffer := { r with len := n } },
-      recv_cold := (tsAfter ({ y with recv := { row.recv with buffer := r } } : conn.Conn Bf Rn) stamps).recv_cold } :
+      incarnation.ts_recent := (tsAfter ({ y with recv_buffer := r } : conn.Conn Bf Rn) stamps).ts_recent,
+      incarnation.agreed := y.agreed,
+      incarnation.recv := { y.recv with next := nxt },
+      recv_buffer := { r with len := n },
+      incarnation.recv_cold := (tsAfter ({ y with recv_buffer := r } : conn.Conn Bf Rn) stamps).recv_cold } :
         conn.Conn Bf Rn) = targ := by
-    rw [tsAfter_recv _ _ _ hRn]
+    rw [tsAfter_recv_buffer]
     simp only [targ]
-    rw [hseg_st, tsAfter_frame y stamps, hyrecv]
+    rw [hseg_st, tsAfter_frame y stamps]
   have hfast : arrive.Conn.text_taken memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
       memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
       memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
       memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-      ({ ({ y with recv := { row.recv with buffer := r } } : conn.Conn Bf Rn) with
+      ({ y with
       changed := true,
-      ts_recent := (tsAfter ({ y with recv := { row.recv with buffer := r } } : conn.Conn Bf Rn) stamps).ts_recent,
-      agreed := y.agreed,
-      recv := { row.recv with next := nxt, buffer := { r with len := n } },
-      recv_cold := (tsAfter ({ y with recv := { row.recv with buffer := r } } : conn.Conn Bf Rn) stamps).recv_cold } :
+      incarnation.ts_recent := (tsAfter ({ y with recv_buffer := r } : conn.Conn Bf Rn) stamps).ts_recent,
+      incarnation.agreed := y.agreed,
+      incarnation.recv := { y.recv with next := nxt },
+      recv_buffer := { r with len := n },
+      incarnation.recv_cold := (tsAfter ({ y with recv_buffer := r } : conn.Conn Bf Rn) stamps).recv_cold } :
         conn.Conn Bf Rn) = ok c2 := by
     rw [harg]; exact htt
   refine bind_ok_of c2 hfast ?_
@@ -515,7 +516,10 @@ theorem fast_data_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory 
       simp only [bind_ok, uncurry_apply_pair, resendPending, keepAliveDue, Bool.or_false,
         Bool.or_true, Bool.false_or, Bool.true_or, Bool.not_true, Bool.not_false, decide_true,
         decide_false, Bool.false_eq_true, not_true_eq_false, not_false_eq_true, ↓reduceIte]
-    split_ifs <;> simp only [← hao, ← hrs, ← hka]
+    all_goals
+      have resend : c2.incarnation.resend = _ := hrs
+      have keepAlive : c2.incarnation.keep_alive_owed = _ := hka
+      (try split_ifs) <;> simp only [← hao, ← resend, ← keepAlive]
   · simp only [↓reduceIte, Bool.true_or]
 
 /-- `Tcp::take`'s pure ACK writer, from its checksum check on, writes the row
@@ -533,7 +537,7 @@ theorem fast_ack_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory M
     (hseq : seq.wire row.recv.next = ok seg.seq)
     (hflg : (seg.flags &&& ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
         arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) = arrive.ACK)
-    (hearly : row.recv.early.len = 0#usize) (hsw : row.send.window > 0#u64)
+    (hearly : row.early.len = 0#usize) (hsw : row.send.window > 0#u64)
     (hwin : seg.window > 0#u16)
     (hts : seg.stamps.isSome = true ∨ row.agreed.stamps = .Off)
     (hpaws : arrive.Conn.paws_rejects_fields memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -550,7 +554,7 @@ theorem fast_ack_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory M
       memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst)
     (lwE : PoolProofs.Lawful memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
       memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst)
-    (hcms : TcpLayerTopInv.ColdMaskSound row) (hsend_buf : TcpLayerTopInv.RingWf lwB row.send.buffer)
+    (hcms : TcpLayerTopInv.ColdMaskSound row) (hsend_buf : TcpLayerTopInv.RingWf lwB row.send_buffer)
     (hsacked : TcpLayerSackInv.RunsInv lwE row.sacked row.send.una.val row.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ row.send.iss.val) (hiss_una : row.send.iss.val ≤ row.send.una.val)
     (hmax_lim : row.send.max.val < seq.LIMIT.val)
@@ -581,13 +585,13 @@ theorem fast_ack_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory M
               {
                 row
                   with
-                  state := s,
-                  idle := i17,
-                  has_rx_ack_window := true,
-                  last_rx_ack_window := window,
+                  incarnation.state := s,
+                  incarnation.idle := i17,
+                  incarnation.has_rx_ack_window := true,
+                  incarnation.last_rx_ack_window := window,
                   now := i32,
-                  agreed := a,
-                  send :=
+                  incarnation.agreed := a,
+                  incarnation.send :=
                     { row.send with max_window := i34, fin := f }
               } ack stamps
           let row2 ←
@@ -643,10 +647,10 @@ theorem fast_ack_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory M
               {
                 row2
                   with
-                  ts_recent := i35,
-                  agreed := { row2.agreed with stamps := s1 },
-                  recv := r,
-                  recv_cold := rc
+                  incarnation.ts_recent := i35,
+                  incarnation.agreed := { row2.agreed with stamps := s1 },
+                  incarnation.recv := r,
+                  incarnation.recv_cold := rc
               }
           let (r1, b5) ←
             match row2.resend with
@@ -666,12 +670,12 @@ theorem fast_ack_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory M
                   row2
                     with
                     owes := true,
-                    resend := r1,
-                    keep_alive_owed := ka,
-                    ts_recent := i35,
-                    agreed := { row2.agreed with stamps := s1 },
-                    recv := r,
-                    recv_cold := rc
+                    incarnation.resend := r1,
+                    incarnation.keep_alive_owed := ka,
+                    incarnation.ts_recent := i35,
+                    incarnation.agreed := { row2.agreed with stamps := s1 },
+                    incarnation.recv := r,
+                    incarnation.recv_cold := rc
                 })
             ok (Arrived.Row at_, { self1 with rows := t })
           else
@@ -680,12 +684,12 @@ theorem fast_ack_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory M
                 {
                   row2
                     with
-                    resend := r1,
-                    keep_alive_owed := ka,
-                    ts_recent := i35,
-                    agreed := { row2.agreed with stamps := s1 },
-                    recv := r,
-                    recv_cold := rc
+                    incarnation.resend := r1,
+                    incarnation.keep_alive_owed := ka,
+                    incarnation.ts_recent := i35,
+                    incarnation.agreed := { row2.agreed with stamps := s1 },
+                    incarnation.recv := r,
+                    incarnation.recv_cold := rc
                 })
             ok (Arrived.Row at_, { self1 with rows := t })
     ) : Result (Arrived × Tcp M Bf Rn Rw Ow)) =
@@ -697,13 +701,13 @@ theorem fast_ack_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory M
       memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
       memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
       memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-      { c1 with has_rx_ack_window := true, last_rx_ack_window := seg.window, send := { c1.send with max_window := mw } }
-      ack seg.stamps = ok z → z.agreed = c1.agreed :=
+      { c1 with incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := seg.window, incarnation.send := { c1.send with max_window := mw } }
+      ack seg.stamps = ok z → z.agreed = c1.incarnation.agreed :=
     fun mw z hz => (TcpLayerTopDataGeneralPredictedRxw.advance_una_keeps _ _ _ _ _ z ack seg.stamps hz).2.2.2.2.2.1
   obtain ⟨hr, off, mw, z, y, hoff, hmw, hz, hy, hL1, hL2⟩ :=
     TcpLayerTopDataGeneralPredictedOpenAck.arrive_open_pred_ack_spec _ _ _ _ c1 X rep seg bytes
       seg.seq ack hc1st (by rw [hc1]; exact hfin) (by rw [hc1]; exact hid)
-      (by rw [hc1recv]; exact hseq) rfl hflg (by rw [hc1recv]; exact hearly)
+      (by rw [hc1recv]; exact hseq) rfl hflg (by rw [hc1]; exact hearly)
       (by rw [hc1]; exact hsw) hwin (by rw [hc1]; exact hts) hpaws htz
       (by rw [hc1]; exact hlift) (by rw [hc1]; exact hlt) (by rw [hc1]; exact hle)
       (by rw [hc1]; exact hshift) hadv hgen
@@ -732,14 +736,22 @@ theorem fast_ack_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory M
         -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
         -, -, -, -, -, -, -, hrep, -⟩ :=
       TcpLayerTopCloseArriveUnaSpec.advance_una_inner_total_spec _ _ _ _ lwB lwE
-        { c1 with has_rx_ack_window := true, last_rx_ack_window := seg.window, send := { c1.send with max_window := mw } }
+        { c1 with incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := seg.window, incarnation.send := { c1.send with max_window := mw } }
         ack seg.stamps false (by rw [hc1]; exact hcms) (by rw [hc1]; exact hsend_buf)
         (by rw [hc1]; exact hsacked) (by rw [hc1]; exact hiss_lo)
         (by rw [hc1]; show row.send.iss.val < seq.LIMIT.val; omega)
         (by rw [hc1]; exact hiss_una) (by rw [hc1]; exact hltv) (by rw [hc1]; exact hlev)
         (by rw [hc1]; show row.send.max.val ≤ seq.LIMIT.val; omega)
         (by rw [hc1]; exact hcong) (by rw [hc1]; exact hrtt_v) (by rw [hc1]; exact hrtt_b)
-        (by rw [hc1]; dsimp only; split <;> omega)
+        (by
+          rw [hc1]
+          change min ack.val (match row.send.fin with
+            | .None | .Queued => seq.FAR.val | .Sent position => position.val) -
+              max row.send.una.val (row.send.iss.val + 1) < 2 ^ UScalarTy.Usize.numBits
+          rw [hfin]
+          have cap : min ack.val seq.FAR.val ≤ row.send.max.val := (Nat.min_le_left _ _).trans hlev
+          have base := Nat.le_max_left row.send.una.val (row.send.iss.val + 1)
+          omega)
     rw [hz] at hc'; obtain rfl := ok_inj hc'
     rw [hrep, hc1]
   have hoff' : core.convert.num.FromU64U16.from window <<< a.send_shift = ok off := by
@@ -759,14 +771,14 @@ theorem fast_ack_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory M
     exact hy
   refine bind_ok_of _ (ts_block y stamps).1 ?_
   refine bind_ok_of _ (ts_block y stamps).2 ?_
-  have hT : ({ y with ts_recent := (tsAfter y stamps).ts_recent, agreed := y.agreed, recv := y.recv, recv_cold := (tsAfter y stamps).recv_cold } : conn.Conn Bf Rn) =
+  have hT : ({ y with incarnation.ts_recent := (tsAfter y stamps).ts_recent, incarnation.agreed := y.agreed, incarnation.recv := y.recv, incarnation.recv_cold := (tsAfter y stamps).recv_cold } : conn.Conn Bf Rn) =
       tsAfter y seg.stamps := by
     rw [hseg_st, tsAfter_frame y stamps]
   have hu' : conn.Conn.unsent memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
       memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
       memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
       memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-      ({ y with ts_recent := (tsAfter y stamps).ts_recent, agreed := y.agreed, recv := y.recv, recv_cold := (tsAfter y stamps).recv_cold } : conn.Conn Bf Rn) = ok u := by
+      ({ y with incarnation.ts_recent := (tsAfter y stamps).ts_recent, incarnation.agreed := y.agreed, incarnation.recv := y.recv, incarnation.recv_cold := (tsAfter y stamps).recv_cold } : conn.Conn Bf Rn) = ok u := by
     rw [hT]; exact hu
   refine bind_ok_of u hu' ?_
   have hT2 := tsAfter_frame y stamps
@@ -779,7 +791,7 @@ theorem fast_ack_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory M
     simp only [bind_ok, uncurry_apply_pair, resendPending, keepAliveDue, Bool.or_false,
       Bool.or_true, Bool.false_or, Bool.true_or, Bool.not_true, Bool.not_false, decide_true,
       decide_false, Bool.false_eq_true, not_true_eq_false, not_false_eq_true, ↓reduceIte]
-  all_goals split_ifs <;> simp only [← hrs, ← hka]
+  all_goals (try split_ifs) <;> simp only [← hrs, ← hka]
 
 
 end TcpLayerTopDataTakeFastRow
