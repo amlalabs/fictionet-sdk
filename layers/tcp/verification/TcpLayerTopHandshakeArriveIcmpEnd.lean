@@ -4986,7 +4986,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 ?_, by intro impossible; cases impossible⟩
                               · exact TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_congestion _ _ _
                               · intro other eq
-                                subst other
+                                obtain rfl := Option.some.inj eq
                                 exact ⟨cwnd, ssthresh, smss⟩
                             · have noCongestion := path_reduction_no_congestion_before_established trace connected
                               have openingUna := pre_established_path_reduction_una
