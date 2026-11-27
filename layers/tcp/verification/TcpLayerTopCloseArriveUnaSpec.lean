@@ -321,6 +321,40 @@ theorem runs_lost_edge_total {E : Type}
     (TcpLayerSackInv.runsInv_to_sliceRunsOk hinv) hhi mss hmss r.len.val 0#u64 0#u64 r.len
     (Nat.le_refl _) (Nat.le_refl _) (Nat.zero_le _) (by decide)
 
+/-- Entering SACK recovery leaves the row alone when the native loss test stops. -/
+theorem enter_sack_recovery_no_change {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (ece : Bool) (edge : U64)
+    (edgeRun : assemble.Runs.lost_edge eR eM row.sacked row.incarnation.congestion.mss = ok edge)
+    (stops : row.incarnation.congestion.recovery ≠ .None ∨
+      row.incarnation.send.una.val - 1 < row.incarnation.congestion.recover.val ∨
+      row.incarnation.send.max.val ≤ row.incarnation.send.una.val ∨
+      edge.val ≤ row.incarnation.send.una.val) :
+    arrive.Conn.enter_sack_recovery iR iM eR eM row ece = ok row := by
+  unfold arrive.Conn.enter_sack_recovery
+  cases recovery : row.incarnation.congestion.recovery with
+  | Fast | Timeout =>
+    simp only [recovery, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+  | None =>
+    simp only [recovery, bind_ok, uncurry_apply_pair, ↓reduceIte]
+    obtain ⟨previous, previousRun, previousValue⟩ :=
+      TcpLayerTopCloseArriveSyncSpec.seq_sub0_spec row.incarnation.send.una 1#u64
+    rw [previousRun, bind_ok]
+    by_cases reached : previous < row.incarnation.congestion.recover
+    · simp only [reached, ↓reduceIte]
+    · simp only [reached, ↓reduceIte]
+      by_cases empty : row.incarnation.send.max ≤ row.incarnation.send.una
+      · simp only [empty, ↓reduceIte]
+      · simp only [empty, ↓reduceIte, edgeRun, bind_ok]
+        have beforeEdge : edge ≤ row.incarnation.send.una := by
+          rcases stops with other | before | noneLeft | atEdge
+          · exact (other recovery).elim
+          · exact (reached (by change previous.val < _; simpa [previousValue] using before)).elim
+          · exact (empty noneLeft).elim
+          · exact atEdge
+        simp only [beforeEdge, ↓reduceIte]
+
 private theorem hole_pipe_total (fr to_ edge rxt : U64)
     (hle : fr.val ≤ to_.val) (hdiff : to_.val - fr.val ≤ seq.LIMIT.val) :
     ∃ h : U64, assemble.hole_pipe fr to_ edge rxt = ok h ∧ h.val ≤ 2 * (to_.val - fr.val) := by
