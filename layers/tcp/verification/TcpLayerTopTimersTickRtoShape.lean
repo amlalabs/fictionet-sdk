@@ -178,7 +178,7 @@ structure BackoffHostFields {B E : Type} (row after : conn.Conn B E) (now : U64)
   rto_lower : 1000 ≤ after.rtt.rto.val
   rto_upper : after.rtt.rto.val ≤ 60000
   congestion_wf : CongestionWf after.congestion after.cc.cubic
-  sacked_eq : after.sacked = { row.sacked with len := 0#usize }
+  sacked_eq : after.sacked = { row.sacked with len := 0#usize, dropped := 0#u64 }
   persist_eq : after.timers.persist = seq.FAR ∨
     after.timers.persist = now ∨ after.timers.persist = row.timers.persist
   wake_eq : after.timers.wake.val = min after.timers.retransmit.val
@@ -463,8 +463,8 @@ theorem tick_rto_shape_with_estimate
     split at persistValue
     · exact Or.inl persistValue
     · exact Or.inr (persistValue.trans f17)
-  have sacked : ({ rowI.sacked with len := 0#usize } : assemble.Runs Rn) =
-      { row.sacked with len := 0#usize } := by
+  have sacked : ({ rowI.sacked with len := 0#usize, dropped := 0#u64 } : assemble.Runs Rn) =
+      { row.sacked with len := 0#usize, dropped := 0#u64 } := by
     rw [(idleKept_more hk).2.2.2.2.1]
   have wakeEq : row1.timers.wake.val = min row1.timers.retransmit.val
       (min row1.timers.ack.val (min row1.timers.time_wait.val
