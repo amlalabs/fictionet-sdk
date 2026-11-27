@@ -32,11 +32,10 @@ same way for every state:
 * `karn_rtt_witness`: the Karn branch of `ReceiveRttWitness` (Timestamps
   off), from `RowMatchesInc.karn_sync` through
   `TcpLayerTopDataGeneralGoAckObs.karn_sample_history`.
-* `ts_rtt_witness`: the Timestamps branch, from `EchoSent`: the echoed TSecr
-  is the TSval of a segment of the log sent less than 2^32 ms ago.
-  `ReceiveRttWitness` (like `RttSamplesOk`) asks for such a segment; the
-  native run takes any echo whose age is below 2^31, so this is the one
-  named hypothesis (`EchoSentOn`).
+* `ts_rtt_witness`: the Timestamps branch: the sample is the decision's own
+  `rttSampleTicks` (`sampOf`), the TSval at the arrival less the echoed
+  TSecr, with its age below 2^31 (RFC 7323 section 4.1, as `RttSamplesOk`
+  states it). The echo need not be a TSval this end logged.
 * `rtt_inputs_core`: both inputs for any row meeting the snd/karn clauses of
   `RowMatchesInc`; `open_rtt_inputs` (any `OpenEnv` row, so ESTABLISHED for
   `goStep_adv` and CLOSING / LAST-ACK for `CloseGoInputs`) and
@@ -48,7 +47,7 @@ How each user plugs in:
 * `goStep_adv`: `samp := sampOf c sg.stamps ack tv`, `hsamp :=
   (open_rtt_inputs …).1 bts (ce && ecnOn c)`; `optRtt := rttOf c sg.stamps
   ack tv`, `w_rtt_native := w_rtt_native_of hadv htv`, and the RTT clause of
-  `hreact` is `(open_rtt_inputs …).2 bts (ce && ecnOn c) q samp`.
+  `hreact` is `(open_rtt_inputs …).2 bts (ce && ecnOn c) q`.
 * `CloseGoInputs`: the same `samp` and `optRtt`, with `bts` and
   `arv.ce && ecnOn c` at queue `[]`.
 * `SynRecvGoInputs`: `samp := sampOf { row with now := eff } sg.stamps ack
@@ -62,7 +61,7 @@ open fictionet_layer_tcp
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
-open TcpLayerTopCloseArriveAckSpec (ackRttSample ack_timestamp_elapsed)
+open TcpLayerTopCloseArriveAckSpec (ackRttSample)
 open TcpLayerTopDataProcBurst (ReceiveRttWitness)
 open TcpLayerAcceptable (lifted)
 
@@ -101,23 +100,6 @@ def rttOf (c : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64) (tv : U
   if c.send.una.val < ack.val then
     (ackRttSample c stamps ack tv).map fun sample => sample.acknowledged_at.val - sample.sent_at.val
   else none
-
-/-- The echoed TSecr `echo` is the TSval of a segment of the log `tr`, sent
-at most 2^32 - 1 ms before `t` (RFC 7323 section 4.1: the TSecr echoes a TSval
-this end sent). -/
-def EchoSent (c : conn.Conn B E) (tr : List (Entry Msg)) (t : Nat) (echo : U32) : Prop :=
-  ∃ (i : Nat) (sent : Tx) (more : SendMore) (sentStamp : UInt32 × UInt32),
-    sentStamp ∈ sent.seg.tsValues ∧ i < tr.length ∧ tr[i]? = some (Entry.sent sent more) ∧
-    UInt32.ofNat echo.val = sentStamp.1 ∧
-    sentStamp.1 = UInt32.ofNat sent.t + UInt32.ofNat c.send_cold.ts_offset.val ∧
-    sent.t ≤ t ∧ t - sent.t < 4294967296
-
-/-- `EchoSent` for the echo a sample is taken from: Timestamps on, the
-segment's TSopt `(value, echo)`, and an age below 2^31. -/
-def EchoSentOn (c : conn.Conn B E) (tr : List (Entry Msg)) (stamps : Option (U32 × U32))
-    (tv : U32) : Prop :=
-  ∀ value echo, c.agreed.stamps = .On → stamps = some (value, echo) →
-    (core.num.U32.wrapping_sub tv echo).val < 2147483648 → EchoSent c tr c.now.val echo
 
 theorem sampOf_of_advancing {c : conn.Conn B E} {stamps : Option (U32 × U32)} {ack : U64}
     {tv : U32} (hadv : c.send.una.val < ack.val) :
@@ -294,39 +276,33 @@ theorem karn_rtt_witness
 #print axioms karn_rtt_witness
 
 /-- The Timestamps branch of the receive's RTT witness (RFC 7323 section
-4.1): with the echoed TSecr the TSval of a logged segment sent less than
-2^32 ms ago (`EchoSent`), the sample `ackRttSample` takes is the time since
-that send. -/
+4.1, "The difference between a received TSecr value and the current
+timestamp clock value provides an RTT measurement."): the sample
+`ackRttSample` takes is the decision's own `rttSampleTicks`, the TSval at the
+arrival less the echoed TSecr, with its age below 2^31. -/
 theorem ts_rtt_witness {c : conn.Conn B E} {inc : Inc Msg} {x : Rx} {sg : arrive.Seg}
-    {arv : Arrival} {ack : U64} {tv value echo : U32}
+    {ack : U64} {tv value echo : U32}
     {sample : fictionet_core.rtt.TcpSample}
-    (decode : SegRel sg arv.segment) (arrival : x.arrival = arv) (clock : x.t = c.now.val)
     (enabled : c.agreed.stamps = .On) (stamps : sg.stamps = some (value, echo))
     (negotiated : tsOkNow inc.agreed inc.proto = true)
     (acks : acksNew inc.agreed inc.proto x = true)
-    (tsval : conn.Conn.tx_tsval iR iM eR eM c = ok tv)
-    (echoSent : EchoSent c (entries inc.log) x.t echo)
+    (ticks : x.d.rttSampleTicks = tsSample c sg.stamps tv)
     (selected : ackRttSample c sg.stamps ack tv = some sample) :
     ReceiveRttWitness inc.agreed (entries inc.log) x
       (sample.acknowledged_at.val - sample.sent_at.val) := by
-  obtain ⟨i, sent, more, sentStamp, sentHasStamp, index, entry, echoMatches, encoded,
-    chronology, fresh⟩ := echoSent
-  have rxStamp : (UInt32.ofNat value.val, UInt32.ofNat echo.val) ∈ x.seg.tsValues := by
-    change (UInt32.ofNat value.val, UInt32.ofNat echo.val) ∈ x.arrival.segment.tsValues
-    rw [arrival]
-    apply List.mem_of_head?
-    exact (by simpa only [stamps, Option.map_some] using decode.stamps.symm)
   by_cases accepted : (core.num.U32.wrapping_sub tv echo).val < 2147483648
   · simp only [ackRttSample, enabled, stamps, accepted, ↓reduceIte, Option.some.injEq] at selected
     subst sample
-    have elapsed := ack_timestamp_elapsed iR iM eR eM c tsval (echoMatches.trans encoded)
-      (by rw [← clock]; exact chronology)
-    rw [← clock, Nat.mod_eq_of_lt fresh] at elapsed
-    refine ⟨acks, Or.inr ⟨negotiated, i, sent, more, index, entry, ?_,
-      (UInt32.ofNat value.val, UInt32.ofNat echo.val), rxStamp, sentStamp, sentHasStamp,
-      echoMatches⟩⟩
-    change (core.num.U32.wrapping_sub tv echo).val - 0 = x.t - sent.t
-    rwa [Nat.sub_zero]
+    have hval : (UInt32.ofNat (core.num.U32.wrapping_sub tv echo).val).toNat =
+        (core.num.U32.wrapping_sub tv echo).val := by
+      rw [UInt32.toNat_ofNat', Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le accepted (by decide))]
+    have hticks : x.d.rttSampleTicks =
+        some (UInt32.ofNat (core.num.U32.wrapping_sub tv echo).val) := by
+      rw [ticks]
+      simp only [tsSample, enabled, stamps, accepted, ↓reduceIte]
+    refine ⟨acks, Or.inr ⟨negotiated, _, hticks, by rw [hval]; exact accepted, ?_⟩⟩
+    change (core.num.U32.wrapping_sub tv echo).val - 0 = _
+    rw [Nat.sub_zero, hval]
   · have rejected : ackRttSample c sg.stamps ack tv = none := by
       simp only [ackRttSample, enabled, stamps, accepted, ↓reduceIte]
     rw [rejected] at selected
@@ -337,8 +313,8 @@ theorem ts_rtt_witness {c : conn.Conn B E} {inc : Inc Msg} {x : Rx} {sg : arrive
 /-- **Both RTT inputs** for a row whose snd and Karn clauses
 (`RowMatchesInc`) hold and whose ACK lifts to `ack`, in range when it
 advances SND.UNA: the timestamp witness of `sampOf` and the RTT witness of
-`rttOf`, for the decision at the row's clock with any octets, CE mark,
-queue and sample. -/
+`rttOf`, for the decision at the row's clock with any octets, CE mark and
+queue, and the sample `sampOf`. -/
 theorem rtt_inputs_core (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
@@ -355,8 +331,7 @@ theorem rtt_inputs_core (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
       tcpTsOffset key net arv.segment.header.dstPort arv.segment.header.srcPort % 4294967296)
     (lift : seq.lift_seq c.send.una sg.ack = ok ack)
     (inRange : c.send.una.val < ack.val → ack.val ≤ c.send.max.val)
-    (tsval : conn.Conn.tx_tsval iR iM eR eM c = ok tv)
-    (echo : EchoSentOn c (entries inc.log) sg.stamps tv) :
+    (tsval : conn.Conn.tx_tsval iR iM eR eM c = ok tv) :
     (∀ (bytes : Bytes) (ceHon : Bool) (queued : List UInt32) sample,
       sampOf c sg.stamps ack tv = some sample →
       tsOkNow inc.agreed inc.proto = true ∧
@@ -365,10 +340,10 @@ theorem rtt_inputs_core (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
         sample = (tcpLocalConfigOf rb key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort c.now.val - v.2) ∧
-    (∀ (bytes : Bytes) (ceHon : Bool) (queued : List UInt32) (samp : Option UInt32) r,
+    (∀ (bytes : Bytes) (ceHon : Bool) (queued : List UInt32) r,
       rttOf c sg.stamps ack tv = some r →
       ReceiveRttWitness inc.agreed (entries inc.log)
-        (openRx c c.now.val bytes arv .process ceHon queued samp) r) := by
+        (openRx c c.now.val bytes arv .process ceHon queued (sampOf c sg.stamps ack tv)) r) := by
   have post : ∀ x : Rx, x.arrival = arv → x.d.action = .process →
       c.send.una.val < ack.val →
       (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val ∧
@@ -386,14 +361,14 @@ theorem rtt_inputs_core (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
     rw [sampOf_of_advancing hadv] at hs
     exact ts_sample_witness rb key net decode tsNow noSyn noRst isAck offset tsval
       (fun x hxa hact => (post x hxa hact hadv).2) bytes ceHon queued _ sample hs
-  · intro bytes ceHon queued samp r hr
+  · intro bytes ceHon queued r hr
     have hadv : c.send.una.val < ack.val := by
       by_contra h
       simp [rttOf, h] at hr
     rw [rttOf_of_advancing hadv] at hr
     obtain ⟨sample, hsel, rfl⟩ := Option.map_eq_some_iff.mp hr
-    obtain ⟨postUna, acks⟩ := post (openRx c c.now.val bytes arv .process ceHon queued samp)
-      rfl rfl hadv
+    obtain ⟨postUna, acks⟩ := post
+      (openRx c c.now.val bytes arv .process ceHon queued (sampOf c sg.stamps ack tv)) rfl rfl hadv
     cases hst : c.agreed.stamps with
     | Off =>
       exact karn_rtt_witness matched four issUna (by omega) (inRange hadv) postUna rfl hst hsel
@@ -402,14 +377,9 @@ theorem rtt_inputs_core (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
       | none => simp [ackRttSample, hst, hstamps] at hsel
       | some pr =>
         obtain ⟨value, e⟩ := pr
-        have accepted : (core.num.U32.wrapping_sub tv e).val < 2147483648 := by
-          by_contra h
-          simp only [ackRttSample, hst, hstamps, h, ↓reduceIte] at hsel
-          cases hsel
         have negotiated : tsOkNow inc.agreed inc.proto = true := by
           rw [tsNow]; simp [rxTsOn, hst]
-        exact ts_rtt_witness decode rfl rfl hst hstamps negotiated acks tsval
-          (echo value e hst hstamps accepted) hsel
+        exact ts_rtt_witness hst hstamps negotiated acks (sampOf_of_advancing hadv) hsel
 
 #print axioms rtt_inputs_core
 
@@ -468,8 +438,7 @@ theorem open_rtt_inputs {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
     (htv : conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
-    (hecho : EchoSentOn c (entries inc.log) sg.stamps tv) :
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv) :
     (∀ (bytes : Bytes) (ceHon : Bool) (queued : List UInt32) sample,
       sampOf c sg.stamps ack tv = some sample →
       tsOkNow inc.agreed inc.proto = true ∧
@@ -478,10 +447,10 @@ theorem open_rtt_inputs {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
         sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net
           arv.segment.header.dstPort arv.segment.header.srcPort c.now.val - v.2) ∧
-    (∀ (bytes : Bytes) (ceHon : Bool) (queued : List UInt32) (samp : Option UInt32) r,
+    (∀ (bytes : Bytes) (ceHon : Bool) (queued : List UInt32) r,
       rttOf c sg.stamps ack tv = some r →
       ReceiveRttWitness inc.agreed (entries inc.log)
-        (openRx c c.now.val bytes arv .process ceHon queued samp) r) := by
+        (openRx c c.now.val bytes arv .process ceHon queued (sampOf c sg.stamps ack tv)) r) := by
   have four : HasFourTuple c.state := by
     rcases env.state with h | h | h | h | h | h <;> rw [h] <;> trivial
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
@@ -509,7 +478,7 @@ theorem open_rtt_inputs {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
   exact rtt_inputs_core config.receive_bytes key net hmatch0 four env.iss_lo env.iss_le_una
     env.una_le_max env.max_lim env.flight_le env.ts_now hseg hsyn hrst hack
     (ts_offset_of_pair hRows hslot four (hmatch0.pair_eq four) hnet hdst hsrc)
-    hlift inRange htv hecho
+    hlift inRange htv
 
 #print axioms open_rtt_inputs
 
@@ -537,8 +506,7 @@ theorem synRecv_rtt_inputs {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     (hle : ack.val ≤ row.send.max.val)
     (htv : conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst ({ row with now := eff } : conn.Conn Bf Rn) = ok tv)
-    (hecho : EchoSentOn ({ row with now := eff } : conn.Conn Bf Rn) (entries inc.log) sg.stamps tv) :
+      mem.coreconvertAsMutSelf_RunsSliceRunInst ({ row with now := eff } : conn.Conn Bf Rn) = ok tv) :
     let c : conn.Conn Bf Rn := { row with now := eff }
     (∀ (bytes : Bytes) (ceHon : Bool) (queued : List UInt32) sample,
       sampOf c sg.stamps ack tv = some sample →
@@ -548,10 +516,10 @@ theorem synRecv_rtt_inputs {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
         sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net
           arv.segment.header.dstPort arv.segment.header.srcPort eff.val - v.2) ∧
-    (∀ (bytes : Bytes) (ceHon : Bool) (queued : List UInt32) (samp : Option UInt32) r,
+    (∀ (bytes : Bytes) (ceHon : Bool) (queued : List UInt32) r,
       rttOf c sg.stamps ack tv = some r →
       ReceiveRttWitness inc.agreed (entries inc.log)
-        (openRx c eff.val bytes arv .process ceHon queued samp) r) := by
+        (openRx c eff.val bytes arv .process ceHon queued (sampOf c sg.stamps ack tv)) r) := by
   intro c
   have fourRow : HasFourTuple row.state := by
     have h : row.state = .SynReceived := env.state
@@ -562,7 +530,7 @@ theorem synRecv_rtt_inputs {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     ts_offset_of_pair (c := row) hRows hslot fourRow (hm1.pair_eq four) hnet hdst hsrc
   exact rtt_inputs_core config.receive_bytes key net hm1 four env.send_cycle env.send_iss_una
     (Nat.le_trans env.send_una_nxt env.send_nxt_max) env.send_max_lim env.send_span env.ts_now
-    hseg hsyn hrst hack offset hlift (fun _ => hle) htv hecho
+    hseg hsyn hrst hack offset hlift (fun _ => hle) htv
 
 #print axioms synRecv_rtt_inputs
 
