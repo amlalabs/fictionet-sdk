@@ -535,6 +535,326 @@ private theorem filterMap_some_eq_map {α β : Type} (l : List α) (f : α → �
   | nil => rfl
   | cons a t ih => simp only [List.filterMap_cons, List.map_cons, ih]
 
+private theorem receiveTextLookupPrefix
+    (start stop : Nat) (completed : Bool) (get : UInt32 → Option UInt8)
+    (ordered : start ≤ stop) (span : stop - start < 2147483648) :
+    let fin := if completed then some (UInt32.ofNat stop) else none
+    let next := UInt32.ofNat (stop + if completed then 1 else 0)
+    ((List.range (next - UInt32.ofNat start).toNat).filterMap fun k =>
+      let pos := UInt32.ofNat start + UInt32.ofNat k
+      if fin == some pos then none else some (get pos)) =
+      (List.range (stop - start)).map (fun k => get (UInt32.ofNat (start + k))) := by
+  let fin := if completed then some (UInt32.ofNat stop) else none
+  let scan (k : Nat) := if fin == some (UInt32.ofNat start + UInt32.ofNat k) then none
+    else some (get (UInt32.ofNat start + UInt32.ofNat k))
+  have prefixLookup : (List.range (stop - start)).filterMap scan =
+      (List.range (stop - start)).map (fun k => get (UInt32.ofNat (start + k))) := by
+    rw [← filterMap_some_eq_map]
+    apply List.filterMap_congr
+    intro k member
+    unfold scan
+    rw [ofNat32_add_eq]
+    cases mode : completed
+    · simp [fin, mode]
+    · have bound : k < stop - start := List.mem_range.mp member
+      have different : UInt32.ofNat stop ≠ UInt32.ofNat (start + k) := by
+        intro equal
+        have vals := congrArg UInt32.toNat equal
+        simp only [ofNat32] at vals
+        omega
+      have before : (some (UInt32.ofNat stop) == some (UInt32.ofNat (start + k))) = false :=
+        beq_false_of_ne fun eq => different (Option.some.inj eq)
+      simp only [fin, mode, ↓reduceIte, before, Bool.false_eq_true]
+  change (List.range ((UInt32.ofNat (stop + if completed then 1 else 0)) -
+    UInt32.ofNat start).toNat).filterMap scan = _
+  cases mode : completed
+  · simp only [mode, Bool.false_eq_true, ↓reduceIte, Nat.add_zero,
+      ofNat32_sub_toNat ordered (by omega)]
+    exact prefixLookup
+  · simp only [mode, ↓reduceIte]
+    have upper : start ≤ stop + 1 := by omega
+    have full : stop + 1 - start = (stop - start) + 1 := by omega
+    rw [ofNat32_sub_toNat upper (by omega), full, List.range_succ, List.filterMap_append,
+      prefixLookup]
+    have atFin : UInt32.ofNat start + UInt32.ofNat (stop - start) = UInt32.ofNat stop := by
+      rw [ofNat32_add_eq, Nat.add_sub_cancel' ordered]
+    simp [scan, atFin, fin, mode]
+
+private theorem recvOctets_and_acceptedBytes_snoc_process_text
+    (a : Agreed) (p : List Event) (r : Rx) (rs : ReceiveState)
+    (b0 b1 : Board) (irs nxt nxt' edge : Nat) (oldByte : Nat → UInt8) (completed : Bool)
+    (hverd : r.d.verdict = .accept)
+    (hact : r.d.action = .process)
+    (hnosyn : r.seg.header.flags.syn = false)
+    (hnofin : r.seg.header.flags.fin = false)
+    (hpeer : (peerSyn p).isSome = true)
+    (hrs : receiveState a p = some rs)
+    (hrn : rs.next = UInt32.ofNat nxt)
+    (hrfd : rs.finDone = false)
+    (hrfin : rs.fin = if completed then some (UInt32.ofNat nxt') else none)
+    (hrs' : receiveState a (p ++ [.received r]) = some
+      { next := UInt32.ofNat (nxt' + if completed then 1 else 0),
+        queued := boardSeqs b1, fin := rs.fin, finDone := completed })
+    (completedEmpty : completed = true → b1 = [])
+    (hq0 : ∀ q, nxt ≤ q → q < edge → (q < nxt' ∨ inBoard b1 q) →
+      (UInt32.ofNat q ∈ rs.queued ↔ inBoard b0 q))
+    (hnxt : r.d.rcvNxt = UInt32.ofNat nxt)
+    (hwnd : r.d.rcvWnd = edge - nxt)
+    (hnxt_ge : 4294967296 ≤ nxt)
+    (hle : nxt ≤ edge)
+    (hspan : edge - nxt ≤ 1073741824)
+    (hdlen : r.seg.data.length ≤ 1073741824)
+    (hsa : ∀ w ∈ sentAcks a p, ∀ y,
+      le32 (UInt32.ofNat nxt) y = true →
+      inRange32 w.1 w.2 y = true →
+      inRange32 (UInt32.ofNat nxt) (edge - nxt) y = true)
+    (hnxt'_ge : nxt ≤ nxt') (hnxt'_le : nxt' ≤ edge)
+    (hcov : ∀ q, nxt ≤ q → q < nxt' →
+      inBoard b0 q ∨
+        (max (lifted nxt r.seg.header.seq.toNat) nxt ≤ q ∧
+         q < min (lifted nxt r.seg.header.seq.toNat + r.seg.data.length) edge))
+    (hb1_win : ∀ seg ∈ b1, nxt' ≤ seg.1 ∧ seg.2 ≤ edge)
+    (hb1_sub : ∀ q, inBoard b1 q →
+      inBoard b0 q ∨
+        (max (lifted nxt r.seg.header.seq.toNat) nxt ≤ q ∧
+         q < min (lifted nxt r.seg.header.seq.toNat + r.seg.data.length) edge))
+    (hrcvd_eq : nxt = irs + 1 + rcvdData a p)
+    (hprev_held : ∀ q, inBoard b0 q →
+      (recvOctets a p).held.lookup (UInt32.ofNat q) = some (oldByte q) ∧
+      (q - (irs + 1), oldByte q) ∈ acceptedBytes a p) :
+    let pos := lifted nxt r.seg.header.seq.toNat
+    let byteAt := fun q => if inBoard b0 q then oldByte q else r.seg.data.getD (q - pos) 0
+    (∀ x ∈ acceptedBytes a p, x ∈ acceptedBytes a (p ++ [.received r])) ∧
+    (∀ k, k < rcvdData a p → (peerOctets a (p ++ [.received r]))[k]? = (peerOctets a p)[k]?) ∧
+    (∀ k, k < nxt' - nxt →
+      (peerOctets a (p ++ [.received r]))[rcvdData a p + k]? = some (some (byteAt (nxt + k))) ∧
+      (rcvdData a p + k, byteAt (nxt + k)) ∈ acceptedBytes a (p ++ [.received r])) ∧
+    (∀ q, inBoard b1 q →
+      (recvOctets a (p ++ [.received r])).held.lookup (UInt32.ofNat q) = some (byteAt q) ∧
+      (q - (irs + 1), byteAt q) ∈ acceptedBytes a (p ++ [.received r])) := by
+  dsimp only
+  have htak : r.taken = true := by unfold Rx.taken; rw [hverd, hact]; rfl
+  have hpos_res := receivePositions_open_nofin a p r nxt edge hpeer hnosyn hnofin hnxt hwnd
+    hnxt_ge hle hspan hdlen hsa
+  have hpos_nd := hpos_res.1
+  have hpos_mem := hpos_res.2
+  have hpos_mod : UInt32.ofNat (lifted nxt r.seg.header.seq.toNat) = r.seg.header.seq :=
+    ofNat32_lifted_eq nxt r.seg.header.seq hnxt_ge
+  generalize lifted nxt r.seg.header.seq.toNat = pos at hpos_mem hpos_mod hcov hb1_sub ⊢
+  set byteAt := fun q => if inBoard b0 q then oldByte q else r.seg.data.getD (q - pos) 0
+  have hfirst_seq : r.seg.firstDataSeq = r.seg.header.seq := by
+    unfold Segment.firstDataSeq; simp [hnosyn]
+  -- Characterize `fresh` and `held_mid = (recvOctets a p).held ++ fresh`:
+  set fresh := (receivePositions a p r).filterMap fun y =>
+    if le32 rs.next y && !rs.queued.contains y then (octetAt r.seg y).map (y, ·) else none
+  have hfresh_nd : (fresh.map Prod.fst).Nodup := by
+    have hsub : ∀ (l : List UInt32), l.Nodup →
+        ((l.filterMap fun y => if le32 rs.next y && !rs.queued.contains y then (octetAt r.seg y).map (y, ·) else none).map Prod.fst).Nodup := by
+      intro l
+      induction l with
+      | nil => intro _; simp
+      | cons hd tl ih =>
+        intro hnd
+        have hnd' := List.nodup_cons.mp hnd
+        by_cases hc : (le32 rs.next hd && !rs.queued.contains hd) = true
+        · simp only [List.filterMap_cons, hc, ↓reduceIte]
+          cases ho : octetAt r.seg hd with
+          | none => simp only [Option.map_none]; exact ih hnd'.2
+          | some b =>
+            simp only [Option.map_some, List.map_cons, List.nodup_cons]
+            refine ⟨?_, ih hnd'.2⟩
+            intro hmem
+            rw [List.mem_map] at hmem
+            obtain ⟨⟨y', b'⟩, hy', heq⟩ := hmem
+            dsimp only at heq; subst heq
+            rw [List.mem_filterMap] at hy'
+            obtain ⟨z, hz, hz_eq⟩ := hy'
+            split at hz_eq
+            · cases hz_o : octetAt r.seg z with
+              | none => simp [hz_o] at hz_eq
+              | some bz =>
+                simp only [hz_o, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hz_eq
+                exact hnd'.1 (hz_eq.1 ▸ hz)
+            · cases hz_eq
+        · simp only [List.filterMap_cons, hc, Bool.false_eq_true, ↓reduceIte]
+          exact ih hnd'.2
+    exact hsub _ hpos_nd
+  have hheld_mid_lookup : ∀ q, nxt ≤ q → q < edge →
+      (q < nxt' ∨ inBoard b1 q) →
+      (inBoard b0 q ∨ (max pos nxt ≤ q ∧ q < min (pos + r.seg.data.length) edge)) →
+      ((recvOctets a p).held ++ fresh).lookup (UInt32.ofNat q) = some (byteAt q) := by as_aux_lemma =>
+    intro q hq1 hq2 scope hdisj
+    rw [list_lookup_append]
+    by_cases hin0 : inBoard b0 q
+    · have hl := (hprev_held q hin0).1
+      rw [hl]
+      simp [byteAt, hin0]
+    · obtain ⟨hacc1, hacc2⟩ : max pos nxt ≤ q ∧ q < min (pos + r.seg.data.length) edge := by
+        rcases hdisj with h0 | h1
+        · exact absurd h0 hin0
+        · exact h1
+      have hacc1' := Nat.max_le.mp hacc1
+      have hacc2' := Nat.lt_min.mp hacc2
+      have hnot_q0 : UInt32.ofNat q ∉ rs.queued := by
+        exact fun mem => hin0 ((hq0 q hq1 hq2 scope).mp mem)
+      have hold_none : (recvOctets a p).held.lookup (UInt32.ofNat q) = none := by
+        apply list_lookup_none_of_not_mem
+        intro x hx heq
+        have hmem_q : x.1 ∈ rs.queued := by
+          simpa [List.contains_eq_mem] using recvOctets_held_subset_queued a p rs hrs x hx
+        exact hnot_q0 (heq ▸ hmem_q)
+      rw [hold_none]
+      have hmem_fresh : (UInt32.ofNat q, r.seg.data.getD (q - pos) 0) ∈ fresh := by
+        rw [List.mem_filterMap]
+        refine ⟨UInt32.ofNat q, (hpos_mem _).mpr ⟨q, hacc1, hacc2, rfl⟩, ?_⟩
+        have hle_t : le32 rs.next (UInt32.ofNat q) = true := by rw [hrn]; exact le32_ofNat_true hq1 (by omega)
+        have hnc : rs.queued.contains (UInt32.ofNat q) = false := by
+          simp [List.contains_eq_mem, hnot_q0]
+        simp only [hle_t, hnc, Bool.not_false, Bool.and_self, ↓reduceIte]
+        have hoct : octetAt r.seg (UInt32.ofNat q) = some (r.seg.data.getD (q - pos) 0) := by
+          unfold octetAt
+          have hq_sub_lt : q - pos < r.seg.data.length := by have := hacc1'.1; have := hacc2'.1; omega
+          rw [hfirst_seq, ← hpos_mod, ofNat32_sub_toNat hacc1'.1 (by omega)]
+          rw [List.getElem?_eq_getElem hq_sub_lt, List.getD_eq_getElem _ _ hq_sub_lt]
+        simp [hoct]
+      have hl_f := list_lookup_of_mem_of_nodup fresh (UInt32.ofNat q) (r.seg.data.getD (q - pos) 0) hfresh_nd hmem_fresh
+      rw [hl_f]; simp [byteAt, hin0]
+  -- Unfold `recvOctets` and `acceptedBytes` at `p ++ [.received r]`:
+  have hro_snoc : recvOctets a (p ++ [.received r]) =
+      ⟨((recvOctets a p).held ++ fresh).filter (fun h => (boardSeqs b1).contains h.1),
+       (recvOctets a p).stream ++
+         (List.range (nxt' - nxt)).map (fun k => ((recvOctets a p).held ++ fresh).lookup (UInt32.ofNat (nxt + k)))⟩ := by as_aux_lemma =>
+    have step : recvOctets a (p ++ [.received r]) =
+        recvOctetStep a (recvOctets a p) (p, .received r) := by
+      unfold recvOctets
+      rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    rw [step]
+    simp only [recvOctetStep, hrs', hrs, Option.getD_some, htak, hrfd, Bool.not_false,
+      Bool.and_self, ↓reduceIte, hrn]
+    have hfresh_eq : List.filterMap
+        (fun x => if (le32 (UInt32.ofNat nxt) x && !rs.queued.contains x) = true then
+            Option.map (fun x_1 => (x, x_1)) (octetAt r.seg x) else none)
+        (receivePositions a p r) = fresh := by
+      dsimp only [fresh]; rw [hrn]
+    rw [hfresh_eq]
+    simp only [RecvOctets.mk.injEq]
+    refine ⟨trivial, congrArg (fun tail => (recvOctets a p).stream ++ tail) ?_⟩
+    have tail := receiveTextLookupPrefix nxt nxt' completed
+      (fun y => ((recvOctets a p).held ++ fresh).lookup y) hnxt'_ge (by omega)
+    simpa only [hrfin] using tail
+  have hab_step : acceptedBytes a (p ++ [.received r]) =
+      acceptedBytes a p ++
+        (List.range r.seg.data.length).filterMap (fun j =>
+          let y := r.seg.firstDataSeq + UInt32.ofNat j
+          if (receivePositions a p r).contains y && le32 rs.next y &&
+              (match rs.fin with | none => true | some f => lt32 y f) then
+            some (rcvdData a p + (y - rs.next).toNat, r.seg.data.getD j 0)
+          else none) := by as_aux_lemma =>
+    have hacc_eq : ∀ q_ev, acceptedBytes a q_ev = (acceptedBytesAcc a q_ev).2 := fun _ => rfl
+    rw [hacc_eq, hacc_eq]
+    unfold acceptedBytesAcc
+    rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    change (acceptedBytesAcc a p).2 ++
+        (if !r.taken then []
+         else
+           let oldNext := match receiveState a p with | some b => b.next | none => r.seg.header.seq + 1
+           let finDone := match receiveState a p with | some b => b.finDone | none => false
+           if finDone then []
+           else
+             let pos := receivePositions a p r
+             let finBound := match (receiveState a (p ++ [.received r])).bind (·.fin) with
+               | some f => some f
+               | none => (receiveState a p).bind (·.fin)
+             (List.range r.seg.data.length).filterMap fun j =>
+               let y := r.seg.firstDataSeq + UInt32.ofNat j
+               if pos.contains y && le32 oldNext y &&
+                   (match finBound with | none => true | some f => lt32 y f) then
+                 some ((acceptedBytesAcc a p).1 + (y - oldNext).toNat, r.seg.data.getD j 0)
+               else none) = (acceptedBytesAcc a p).2 ++ _
+    rw [hrs, hrs', acceptedBytes_fst_eq_rcvdData]
+    simp only [htak, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hrfd, Option.bind_some]
+    have selected : (match rs.fin with | some f => some f | none => rs.fin) = rs.fin := by
+      cases rs.fin <;> rfl
+    rw [selected]
+  have hab_mono : ∀ x ∈ acceptedBytes a p, x ∈ acceptedBytes a (p ++ [.received r]) := by
+    intro x hx; rw [hab_step]; exact List.mem_append_left _ hx
+  have hab_byteAt : ∀ q, nxt ≤ q → q < edge →
+      (q < nxt' ∨ inBoard b1 q) →
+      (inBoard b0 q ∨ (max pos nxt ≤ q ∧ q < min (pos + r.seg.data.length) edge)) →
+      (q - (irs + 1), byteAt q) ∈ acceptedBytes a (p ++ [.received r]) := by as_aux_lemma =>
+    intro q hq1 hq2 scope hdisj
+    by_cases hin0 : inBoard b0 q
+    · simp only [byteAt, hin0, ↓reduceIte]
+      exact hab_mono _ (hprev_held q hin0).2
+    · obtain ⟨hacc1, hacc2⟩ : max pos nxt ≤ q ∧ q < min (pos + r.seg.data.length) edge := by
+        rcases hdisj with h0 | h1
+        · exact absurd h0 hin0
+        · exact h1
+      have hacc1' := Nat.max_le.mp hacc1
+      have hacc2' := Nat.lt_min.mp hacc2
+      simp only [byteAt, hin0, ↓reduceIte]
+      rw [hab_step]
+      apply List.mem_append_right
+      rw [List.mem_filterMap]
+      have hq_sub_lt : q - pos < r.seg.data.length := by have := hacc1'.1; have := hacc2'.1; omega
+      refine ⟨q - pos, List.mem_range.mpr hq_sub_lt, ?_⟩
+      have hy_eq : r.seg.firstDataSeq + UInt32.ofNat (q - pos) = UInt32.ofNat q := by
+        rw [hfirst_seq, ← hpos_mod, ofNat32_add_eq]; congr 1; have := hacc1'.1; omega
+      have hcon_pos : (receivePositions a p r).contains (UInt32.ofNat q) = true := by
+        rw [List.contains_eq_mem, decide_eq_true_eq]
+        exact (hpos_mem _).mpr ⟨q, hacc1, hacc2, rfl⟩
+      have hle_t : le32 (UInt32.ofNat nxt) (UInt32.ofNat q) = true := le32_ofNat_true hq1 (by omega)
+      have belowFin : (match rs.fin with
+          | none => true
+          | some f => lt32 (UInt32.ofNat q) f) = true := by
+        cases mode : completed
+        · simp [hrfin, mode]
+        · have beforeFin : q < nxt' := by
+            rcases scope with before | held
+            · exact before
+            · rw [completedEmpty mode] at held
+              obtain ⟨seg, empty, -⟩ := held
+              cases empty
+          rw [hrfin, mode]
+          change lt32 (UInt32.ofNat q) (UInt32.ofNat nxt') = true
+          rw [lt32_nat, ofNat32, ofNat32]
+          simp only [decide_eq_true_eq]
+          omega
+      simp only [hy_eq, hcon_pos, hrn, hle_t, belowFin, Bool.and_self, ↓reduceIte,
+        ofNat32_sub_toNat hq1 (by omega), Option.some.injEq, Prod.mk.injEq, and_true]
+      show rcvdData a p + (q - nxt) = q - (irs + 1)
+      rw [hrcvd_eq] at hq1 ⊢
+      omega
+  have hplen : (recvOctets a p).stream.length = rcvdData a p := peerOctets_length_eq_rcvdData a p
+  refine ⟨hab_mono, ?_, ?_, ?_⟩
+  · intro k hk
+    unfold peerOctets
+    rw [hro_snoc]; dsimp only
+    rw [List.getElem?_append_left (by omega)]
+  · intro k hk
+    refine ⟨?_, ?_⟩
+    · unfold peerOctets
+      rw [hro_snoc]; dsimp only
+      rw [List.getElem?_append_right (by omega), hplen, Nat.add_sub_cancel_left]
+      have hget : ((List.range (nxt' - nxt)).map (fun k => ((recvOctets a p).held ++ fresh).lookup (UInt32.ofNat (nxt + k))))[k]? =
+          some (((recvOctets a p).held ++ fresh).lookup (UInt32.ofNat (nxt + k))) := by
+        simp [hk]
+      rw [hget, hheld_mid_lookup (nxt + k) (by omega) (by omega) (Or.inl (by omega)) (hcov (nxt + k) (by omega) (by omega))]
+    · have hidx : rcvdData a p + k = (nxt + k) - (irs + 1) := by omega
+      rw [hidx]
+      exact hab_byteAt (nxt + k) (by omega) (by omega) (Or.inl (by omega)) (hcov (nxt + k) (by omega) (by omega))
+  · intro q hq_in1
+    obtain ⟨seg, hseg_mem, hs1, hs2⟩ := hq_in1
+    have hbd := hb1_win seg hseg_mem
+    have hq_sub := hb1_sub q ⟨seg, hseg_mem, hs1, hs2⟩
+    refine ⟨?_, hab_byteAt q (by omega) (by omega) (Or.inr ⟨seg, hseg_mem, hs1, hs2⟩) hq_sub⟩
+    rw [hro_snoc]; dsimp only
+    have hcon1 : (boardSeqs b1).contains (UInt32.ofNat q) = true := by
+      rw [List.contains_eq_mem, decide_eq_true_eq]
+      exact (mem_boardSeqs_iff hb1_win (by omega) (by omega) (by omega)).mpr ⟨seg, hseg_mem, hs1, hs2⟩
+    rw [list_lookup_filter_of_pred _ (fun x => (boardSeqs b1).contains x) (UInt32.ofNat q) hcon1]
+    exact hheld_mid_lookup q (by omega) (by omega) (Or.inr ⟨seg, hseg_mem, hs1, hs2⟩) hq_sub
+
 theorem recvOctets_and_acceptedBytes_snoc_process_nofin
     (a : Agreed) (p : List Event) (r : Rx) (rs : ReceiveState)
     (b0 b1 : Board) (irs nxt nxt' edge : Nat) (oldByte : Nat → UInt8)
@@ -588,214 +908,77 @@ theorem recvOctets_and_acceptedBytes_snoc_process_nofin
     (∀ q, inBoard b1 q →
       (recvOctets a (p ++ [.received r])).held.lookup (UInt32.ofNat q) = some (byteAt q) ∧
       (q - (irs + 1), byteAt q) ∈ acceptedBytes a (p ++ [.received r])) := by
-  dsimp only
-  obtain ⟨-, hrs', -, -⟩ := receiveArrival_open_nofin a p r rs b0 b1 nxt nxt' edge
+  obtain ⟨-, after, -, -⟩ := receiveArrival_open_nofin a p r rs b0 b1 nxt nxt' edge
     hverd hact hnosyn hnofin hpeer hest hrs hrn hrfd hrfin hb0_win hq0 hnxt hwnd hnxt_ge hle hspan hdlen
     hsa hnxt'_ge hnxt'_le hcov hstop hb1_win hb1_sub hq1
-  have htak : r.taken = true := by unfold Rx.taken; rw [hverd, hact]; rfl
-  have hpos_res := receivePositions_open_nofin a p r nxt edge hpeer hnosyn hnofin hnxt hwnd
-    hnxt_ge hle hspan hdlen hsa
-  have hpos_nd := hpos_res.1
-  have hpos_mem := hpos_res.2
-  have hpos_mod : UInt32.ofNat (lifted nxt r.seg.header.seq.toNat) = r.seg.header.seq :=
-    ofNat32_lifted_eq nxt r.seg.header.seq hnxt_ge
-  generalize lifted nxt r.seg.header.seq.toNat = pos at hpos_mem hpos_mod hcov hstop hb1_sub ⊢
-  set byteAt := fun q => if inBoard b0 q then oldByte q else r.seg.data.getD (q - pos) 0
-  have hfirst_seq : r.seg.firstDataSeq = r.seg.header.seq := by
-    unfold Segment.firstDataSeq; simp [hnosyn]
-  -- Characterize `fresh` and `held_mid = (recvOctets a p).held ++ fresh`:
-  set fresh := (receivePositions a p r).filterMap fun y =>
-    if le32 rs.next y && !rs.queued.contains y then (octetAt r.seg y).map (y, ·) else none
-  have hfresh_nd : (fresh.map Prod.fst).Nodup := by
-    have hsub : ∀ (l : List UInt32), l.Nodup →
-        ((l.filterMap fun y => if le32 rs.next y && !rs.queued.contains y then (octetAt r.seg y).map (y, ·) else none).map Prod.fst).Nodup := by
-      intro l
-      induction l with
-      | nil => intro _; simp
-      | cons hd tl ih =>
-        intro hnd
-        have hnd' := List.nodup_cons.mp hnd
-        by_cases hc : (le32 rs.next hd && !rs.queued.contains hd) = true
-        · simp only [List.filterMap_cons, hc, ↓reduceIte]
-          cases ho : octetAt r.seg hd with
-          | none => simp only [Option.map_none]; exact ih hnd'.2
-          | some b =>
-            simp only [Option.map_some, List.map_cons, List.nodup_cons]
-            refine ⟨?_, ih hnd'.2⟩
-            intro hmem
-            rw [List.mem_map] at hmem
-            obtain ⟨⟨y', b'⟩, hy', heq⟩ := hmem
-            dsimp only at heq; subst heq
-            rw [List.mem_filterMap] at hy'
-            obtain ⟨z, hz, hz_eq⟩ := hy'
-            split at hz_eq
-            · cases hz_o : octetAt r.seg z with
-              | none => simp [hz_o] at hz_eq
-              | some bz =>
-                simp only [hz_o, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hz_eq
-                exact hnd'.1 (hz_eq.1 ▸ hz)
-            · cases hz_eq
-        · simp only [List.filterMap_cons, hc, Bool.false_eq_true, ↓reduceIte]
-          exact ih hnd'.2
-    exact hsub _ hpos_nd
-  have hheld_mid_lookup : ∀ q, nxt ≤ q → q < edge →
-      (inBoard b0 q ∨ (max pos nxt ≤ q ∧ q < min (pos + r.seg.data.length) edge)) →
-      ((recvOctets a p).held ++ fresh).lookup (UInt32.ofNat q) = some (byteAt q) := by
-    intro q hq1 hq2 hdisj
-    rw [list_lookup_append]
-    by_cases hin0 : inBoard b0 q
-    · have hl := (hprev_held q hin0).1
-      rw [hl]
-      simp [byteAt, hin0]
-    · obtain ⟨hacc1, hacc2⟩ : max pos nxt ≤ q ∧ q < min (pos + r.seg.data.length) edge := by
-        rcases hdisj with h0 | h1
-        · exact absurd h0 hin0
-        · exact h1
-      have hacc1' := Nat.max_le.mp hacc1
-      have hacc2' := Nat.lt_min.mp hacc2
-      have hnot_q0 : UInt32.ofNat q ∉ rs.queued := by
-        rw [hq0, mem_boardSeqs_iff hb0_win (by omega) hq1 hq2]; exact hin0
-      have hold_none : (recvOctets a p).held.lookup (UInt32.ofNat q) = none := by
-        apply list_lookup_none_of_not_mem
-        intro x hx heq
-        have hmem_q : x.1 ∈ rs.queued := by
-          simpa [List.contains_eq_mem] using recvOctets_held_subset_queued a p rs hrs x hx
-        exact hnot_q0 (heq ▸ hmem_q)
-      rw [hold_none]
-      have hmem_fresh : (UInt32.ofNat q, r.seg.data.getD (q - pos) 0) ∈ fresh := by
-        rw [List.mem_filterMap]
-        refine ⟨UInt32.ofNat q, (hpos_mem _).mpr ⟨q, hacc1, hacc2, rfl⟩, ?_⟩
-        have hle_t : le32 rs.next (UInt32.ofNat q) = true := by rw [hrn]; exact le32_ofNat_true hq1 (by omega)
-        have hnc : rs.queued.contains (UInt32.ofNat q) = false := by
-          simp [List.contains_eq_mem, hnot_q0]
-        simp only [hle_t, hnc, Bool.not_false, Bool.and_self, ↓reduceIte]
-        have hoct : octetAt r.seg (UInt32.ofNat q) = some (r.seg.data.getD (q - pos) 0) := by
-          unfold octetAt
-          have hq_sub_lt : q - pos < r.seg.data.length := by have := hacc1'.1; have := hacc2'.1; omega
-          rw [hfirst_seq, ← hpos_mod, ofNat32_sub_toNat hacc1'.1 (by omega)]
-          rw [List.getElem?_eq_getElem hq_sub_lt, List.getD_eq_getElem _ _ hq_sub_lt]
-        simp [hoct]
-      have hl_f := list_lookup_of_mem_of_nodup fresh (UInt32.ofNat q) (r.seg.data.getD (q - pos) 0) hfresh_nd hmem_fresh
-      rw [hl_f]; simp [byteAt, hin0]
-  -- Unfold `recvOctets` and `acceptedBytes` at `p ++ [.received r]`:
-  have hro_snoc : recvOctets a (p ++ [.received r]) =
-      ⟨((recvOctets a p).held ++ fresh).filter (fun h => (boardSeqs b1).contains h.1),
-       (recvOctets a p).stream ++
-         (List.range (nxt' - nxt)).map (fun k => ((recvOctets a p).held ++ fresh).lookup (UInt32.ofNat (nxt + k)))⟩ := by
-    unfold recvOctets
-    rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    change recvOctetStep a (recvOctets a p) (p, .received r) = _
-    simp only [recvOctetStep, hrs', hrs, Option.getD_some, htak, hrfd, Bool.not_false,
-      Bool.and_self, ↓reduceIte, hrn, ofNat32_sub_toNat hnxt'_ge (by omega)]
-    have hfresh_eq : List.filterMap
-        (fun x => if (le32 (UInt32.ofNat nxt) x && !rs.queued.contains x) = true then
-            Option.map (fun x_1 => (x, x_1)) (octetAt r.seg x) else none)
-        (receivePositions a p r) = fresh := by
-      dsimp only [fresh]; rw [hrn]
-    rw [hfresh_eq]
-    simp only [RecvOctets.mk.injEq]
-    refine ⟨rfl, ?_⟩
-    congr 1
-    have hnone_eq : (fun x => if (none == some (UInt32.ofNat nxt + UInt32.ofNat x)) = true then none
-        else some (List.lookup (UInt32.ofNat nxt + UInt32.ofNat x) ((recvOctets a p).held ++ fresh))) =
-        (fun x => some (List.lookup (UInt32.ofNat nxt + UInt32.ofNat x) ((recvOctets a p).held ++ fresh))) := by
-      funext x; rfl
-    rw [hnone_eq, filterMap_some_eq_map]
-    congr 1
-    funext k
-    rw [ofNat32_add_eq]
-    rfl
-  have hab_step : acceptedBytes a (p ++ [.received r]) =
-      acceptedBytes a p ++
-        (List.range r.seg.data.length).filterMap (fun j =>
-          let y := r.seg.firstDataSeq + UInt32.ofNat j
-          if (receivePositions a p r).contains y && le32 rs.next y && true then
-            some (rcvdData a p + (y - rs.next).toNat, r.seg.data.getD j 0)
-          else none) := by
-    have hacc_eq : ∀ q_ev, acceptedBytes a q_ev = (acceptedBytesAcc a q_ev).2 := fun _ => rfl
-    rw [hacc_eq, hacc_eq]
-    unfold acceptedBytesAcc
-    rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    change (acceptedBytesAcc a p).2 ++
-        (if !r.taken then []
-         else
-           let oldNext := match receiveState a p with | some b => b.next | none => r.seg.header.seq + 1
-           let finDone := match receiveState a p with | some b => b.finDone | none => false
-           if finDone then []
-           else
-             let pos := receivePositions a p r
-             let finBound := match (receiveState a (p ++ [.received r])).bind (·.fin) with
-               | some f => some f
-               | none => (receiveState a p).bind (·.fin)
-             (List.range r.seg.data.length).filterMap fun j =>
-               let y := r.seg.firstDataSeq + UInt32.ofNat j
-               if pos.contains y && le32 oldNext y &&
-                   (match finBound with | none => true | some f => lt32 y f) then
-                 some ((acceptedBytesAcc a p).1 + (y - oldNext).toNat, r.seg.data.getD j 0)
-               else none) = (acceptedBytesAcc a p).2 ++ _
-    rw [hrs, hrs', acceptedBytes_fst_eq_rcvdData]
-    simp only [htak, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hrfd, hrfin, Option.bind_some]
-  have hab_mono : ∀ x ∈ acceptedBytes a p, x ∈ acceptedBytes a (p ++ [.received r]) := by
-    intro x hx; rw [hab_step]; exact List.mem_append_left _ hx
-  have hab_byteAt : ∀ q, nxt ≤ q → q < edge →
-      (inBoard b0 q ∨ (max pos nxt ≤ q ∧ q < min (pos + r.seg.data.length) edge)) →
-      (q - (irs + 1), byteAt q) ∈ acceptedBytes a (p ++ [.received r]) := by
-    intro q hq1 hq2 hdisj
-    by_cases hin0 : inBoard b0 q
-    · simp only [byteAt, hin0, ↓reduceIte]
-      exact hab_mono _ (hprev_held q hin0).2
-    · obtain ⟨hacc1, hacc2⟩ : max pos nxt ≤ q ∧ q < min (pos + r.seg.data.length) edge := by
-        rcases hdisj with h0 | h1
-        · exact absurd h0 hin0
-        · exact h1
-      have hacc1' := Nat.max_le.mp hacc1
-      have hacc2' := Nat.lt_min.mp hacc2
-      simp only [byteAt, hin0, ↓reduceIte]
-      rw [hab_step]
-      apply List.mem_append_right
-      rw [List.mem_filterMap]
-      have hq_sub_lt : q - pos < r.seg.data.length := by have := hacc1'.1; have := hacc2'.1; omega
-      refine ⟨q - pos, List.mem_range.mpr hq_sub_lt, ?_⟩
-      have hy_eq : r.seg.firstDataSeq + UInt32.ofNat (q - pos) = UInt32.ofNat q := by
-        rw [hfirst_seq, ← hpos_mod, ofNat32_add_eq]; congr 1; have := hacc1'.1; omega
-      have hcon_pos : (receivePositions a p r).contains (UInt32.ofNat q) = true := by
-        rw [List.contains_eq_mem, decide_eq_true_eq]
-        exact (hpos_mem _).mpr ⟨q, hacc1, hacc2, rfl⟩
-      have hle_t : le32 (UInt32.ofNat nxt) (UInt32.ofNat q) = true := le32_ofNat_true hq1 (by omega)
-      simp only [hy_eq, hcon_pos, hrn, hle_t, Bool.and_self, ↓reduceIte,
-        ofNat32_sub_toNat hq1 (by omega), Option.some.injEq, Prod.mk.injEq, and_true]
-      show rcvdData a p + (q - nxt) = q - (irs + 1)
-      rw [hrcvd_eq] at hq1 ⊢
+  apply recvOctets_and_acceptedBytes_snoc_process_text a p r rs b0 b1 irs nxt nxt' edge oldByte
+    false hverd hact hnosyn hnofin hpeer hrs hrn hrfd hrfin (by simpa [hrfin] using after)
+    (fun impossible => Bool.false_ne_true impossible |>.elim) ?_ hnxt hwnd hnxt_ge hle hspan hdlen hsa
+    hnxt'_ge hnxt'_le hcov hb1_win hb1_sub
+    hrcvd_eq hprev_held
+  intro q lo hi _
+  rw [hq0, mem_boardSeqs_iff hb0_win (by omega) lo hi]
+
+
+/-- Finishing an already backed peer FIN delivers the covered text and
+consumes the FIN position without adding it to the byte stream. -/
+theorem recvOctets_and_acceptedBytes_snoc_process_backed_fin
+    (a : Agreed) (p : List Event) (r : Rx) (rs : ReceiveState)
+    (board : Board) (irs nxt finish edge : Nat) (oldByte : Nat → UInt8)
+    (verdict : r.d.verdict = .accept) (action : r.d.action = .process)
+    (noSyn : r.seg.header.flags.syn = false) (noFin : r.seg.header.flags.fin = false)
+    (peer : (peerSyn p).isSome = true)
+    (before : receiveState a p = some rs) (next : rs.next = UInt32.ofNat nxt)
+    (pending : rs.finDone = false) (marker : rs.fin = some (UInt32.ofNat finish))
+    (after : receiveState a (p ++ [.received r]) =
+      some {
+        next := UInt32.ofNat (finish + 1), queued := [],
+        fin := some (UInt32.ofNat finish), finDone := true })
+    (boardWindow : ∀ run ∈ board, nxt ≤ run.1 ∧ run.2 ≤ edge)
+    (queued : ∀ y, y ∈ rs.queued ↔ y ∈ boardSeqs board ∨ y = UInt32.ofNat finish)
+    (rxNext : r.d.rcvNxt = UInt32.ofNat nxt) (window : r.d.rcvWnd = edge - nxt)
+    (liftable : 4294967296 ≤ nxt) (within : nxt ≤ finish) (finishBound : finish ≤ edge)
+    (span : edge - nxt ≤ 1073741824) (dataLength : r.seg.data.length ≤ 1073741824)
+    (acks : ∀ w ∈ sentAcks a p, ∀ y,
+      le32 (UInt32.ofNat nxt) y = true →
+      inRange32 w.1 w.2 y = true →
+      inRange32 (UInt32.ofNat nxt) (edge - nxt) y = true)
+    (cover : ∀ q, nxt ≤ q → q < finish →
+      inBoard board q ∨
+        (max (lifted nxt r.seg.header.seq.toNat) nxt ≤ q ∧
+         q < min (lifted nxt r.seg.header.seq.toNat + r.seg.data.length) edge))
+    (byteCount : nxt = irs + 1 + rcvdData a p)
+    (held : ∀ q, inBoard board q →
+      (recvOctets a p).held.lookup (UInt32.ofNat q) = some (oldByte q) ∧
+      (q - (irs + 1), oldByte q) ∈ acceptedBytes a p) :
+    let pos := lifted nxt r.seg.header.seq.toNat
+    let byteAt := fun q => if inBoard board q then oldByte q else r.seg.data.getD (q - pos) 0
+    (∀ x ∈ acceptedBytes a p, x ∈ acceptedBytes a (p ++ [.received r])) ∧
+    (∀ k, k < rcvdData a p → (peerOctets a (p ++ [.received r]))[k]? = (peerOctets a p)[k]?) ∧
+    (∀ k, k < finish - nxt →
+      (peerOctets a (p ++ [.received r]))[rcvdData a p + k]? = some (some (byteAt (nxt + k))) ∧
+      (rcvdData a p + k, byteAt (nxt + k)) ∈ acceptedBytes a (p ++ [.received r])) := by
+  have boardAt : ∀ q, nxt ≤ q → q < edge → (q < finish ∨ inBoard [] q) →
+      (UInt32.ofNat q ∈ rs.queued ↔ inBoard board q) := by
+    intro q lo hi scope
+    have lt : q < finish := by
+      rcases scope with beforeFin | ⟨run, noRun, -⟩
+      · exact beforeFin
+      · cases noRun
+    have distinct : UInt32.ofNat q ≠ UInt32.ofNat finish := by
+      intro same
+      have modulo := congrArg UInt32.toNat same
+      simp only [ofNat32] at modulo
       omega
-  have hplen : (recvOctets a p).stream.length = rcvdData a p := peerOctets_length_eq_rcvdData a p
-  refine ⟨hab_mono, ?_, ?_, ?_⟩
-  · intro k hk
-    unfold peerOctets
-    rw [hro_snoc]; dsimp only
-    rw [List.getElem?_append_left (by omega)]
-  · intro k hk
-    refine ⟨?_, ?_⟩
-    · unfold peerOctets
-      rw [hro_snoc]; dsimp only
-      rw [List.getElem?_append_right (by omega), hplen, Nat.add_sub_cancel_left]
-      have hget : ((List.range (nxt' - nxt)).map (fun k => ((recvOctets a p).held ++ fresh).lookup (UInt32.ofNat (nxt + k))))[k]? =
-          some (((recvOctets a p).held ++ fresh).lookup (UInt32.ofNat (nxt + k))) := by
-        simp [hk]
-      rw [hget, hheld_mid_lookup (nxt + k) (by omega) (by omega) (hcov (nxt + k) (by omega) (by omega))]
-    · have hidx : rcvdData a p + k = (nxt + k) - (irs + 1) := by omega
-      rw [hidx]
-      exact hab_byteAt (nxt + k) (by omega) (by omega) (hcov (nxt + k) (by omega) (by omega))
-  · intro q hq_in1
-    obtain ⟨seg, hseg_mem, hs1, hs2⟩ := hq_in1
-    have hbd := hb1_win seg hseg_mem
-    have hq_sub := hb1_sub q ⟨seg, hseg_mem, hs1, hs2⟩
-    refine ⟨?_, hab_byteAt q (by omega) (by omega) hq_sub⟩
-    rw [hro_snoc]; dsimp only
-    have hcon1 : (boardSeqs b1).contains (UInt32.ofNat q) = true := by
-      rw [List.contains_eq_mem, decide_eq_true_eq]
-      exact (mem_boardSeqs_iff hb1_win (by omega) (by omega) (by omega)).mpr ⟨seg, hseg_mem, hs1, hs2⟩
-    rw [list_lookup_filter_of_pred _ (fun x => (boardSeqs b1).contains x) (UInt32.ofNat q) hcon1]
-    exact hheld_mid_lookup q (by omega) (by omega) hq_sub
+    rw [queued, mem_boardSeqs_iff boardWindow (by omega) lo hi]
+    simp [distinct]
+  have bytes := recvOctets_and_acceptedBytes_snoc_process_text a p r rs board [] irs nxt finish edge
+    oldByte true verdict action noSyn noFin peer before next pending marker
+    (by simpa [marker, boardSeqs] using after) (fun _ => rfl) boardAt rxNext window liftable
+    (by omega) span dataLength acks within finishBound cover (by simp) (by
+      rintro q ⟨run, noRun, -⟩
+      cases noRun) byteCount held
+  exact ⟨bytes.1, bytes.2.1, bytes.2.2.1⟩
 
 /-! ## Post-FIN `.process` arrivals (`CloseWait`/`Closing`/`LastAck`/`TimeWait`) -/
 
@@ -955,6 +1138,7 @@ theorem rcvUpOffset_snoc_process_open (a : Agreed) (p : List Event) (r : Rx)
 #print axioms acceptedBytes_fst_eq_rcvdData
 #print axioms receiveArrival_open_nofin
 #print axioms recvOctets_and_acceptedBytes_snoc_process_nofin
+#print axioms recvOctets_and_acceptedBytes_snoc_process_backed_fin
 #print axioms receive_snoc_process_after_fin
 #print axioms rxUrgentOffset_open
 #print axioms rcvUpOffset_snoc_process_open
