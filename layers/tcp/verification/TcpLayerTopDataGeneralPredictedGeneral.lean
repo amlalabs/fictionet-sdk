@@ -81,6 +81,7 @@ theorem general_go_closed_on {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c x2 x6 : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (L w p : U64)
+    (hns : c.state ≠ .SynReceived)
     (hflg : (seg.flags &&& ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
         arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) = arrive.ACK)
     (hon : c.agreed.stamps = .On) (hsome : seg.stamps.isSome = true)
@@ -100,11 +101,12 @@ theorem general_go_closed_on {B E : Type}
   have hta : (tsAfter x2 seg.stamps).agreed = x2.agreed := by rw [tsAfter_frame x2 seg.stamps]
   have hs2 : x2.agreed.stamps = .On := by rw [hag2, hon]
   have he4 : (tsAfter x2 seg.stamps).agreed.ecn = c.agreed.ecn := by rw [hta, hag2]
+  have hunsent := TcpLayerArrive.syn_ack_unsent_false iR iM eR eM c (.inl hns)
   rcases c with ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, _⟩⟩⟩
   simp only [conn.Conn.agreed, conn.Conn.recv] at hon hpaws hw hacc hpos hack he4 ⊢
   subst hon
   unfold arrive.Conn.arrive_open_general_with
-  simp only [hrst, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, lift, hnone,
+  simp only [hrst, hunsent, bind_ok, Bool.and_true, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, lift, hnone,
     Bool.true_and, Bool.false_and, Bool.and_false, hlen, paws_rejects_eq, hpaws, hw, hacc, hpos,
     hsyn, hackb, hurg, Bool.false_or, Bool.not_true, Bool.or_false, hack,
     heard_off iR iM eR eM x2 _ hidle, hs2, agreed_stamps_eta x2 _ hs2, hnote, hcwr,
@@ -119,6 +121,7 @@ theorem general_go_closed_off {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c x2 x6 : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (L w p : U64)
+    (hns : c.state ≠ .SynReceived)
     (hflg : (seg.flags &&& ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
         arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) = arrive.ACK)
     (hoff : c.agreed.stamps = .Off)
@@ -135,11 +138,12 @@ theorem general_go_closed_off {B E : Type}
   obtain ⟨hsyn, hrst, -, hurg, -, hcwr, hackb⟩ := pred_has seg.flags hflg
   have hs2 : x2.agreed.stamps = .Off := by rw [hag2, hoff]
   have he2 : x2.agreed.ecn = c.agreed.ecn := by rw [hag2]
+  have hunsent := TcpLayerArrive.syn_ack_unsent_false iR iM eR eM c (.inl hns)
   rcases c with ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, _⟩⟩⟩
   simp only [conn.Conn.agreed, conn.Conn.recv] at hoff hpaws hw hacc hpos hack he2 ⊢
   subst hoff
   unfold arrive.Conn.arrive_open_general_with
-  simp only [hrst, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, lift,
+  simp only [hrst, hunsent, bind_ok, Bool.and_true, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, lift,
     Bool.true_and, Bool.false_and, Bool.and_false, hlen, paws_rejects_eq, hpaws, hw, hacc, hpos,
     hsyn, hackb, hurg, Bool.false_or, Bool.not_true, Bool.or_false, hack,
     heard_off iR iM eR eM x2 _ hidle, hs2, agreed_stamps_eta x2 _ hs2, hcwr,
@@ -156,6 +160,7 @@ theorem general_go_open_on {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c x2 x6 : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (L w p u : U64)
+    (hns : c.state ≠ .SynReceived)
     (hflg : (seg.flags &&& ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
         arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) = arrive.ACK)
     (hon : c.agreed.stamps = .On) (hsome : seg.stamps.isSome = true)
@@ -179,11 +184,12 @@ theorem general_go_open_on {B E : Type}
   have he4 : (tsAfter x2 seg.stamps).agreed.ecn = c.agreed.ecn := by rw [hta, hag2]
   have hu' : conn.Conn.unsent iR iM eR eM { x6 with incarnation := { x6.incarnation with state := .Established } } = ok u := by
     rw [state_eta x6 _ hst6]; exact hu
+  have hunsent := TcpLayerArrive.syn_ack_unsent_false iR iM eR eM c (.inl hns)
   rcases c with ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, _⟩⟩⟩
   simp only [conn.Conn.agreed, conn.Conn.recv] at hon hpaws hw hacc hpos hack he4 ⊢
   subst hon
   unfold arrive.Conn.arrive_open_general_with
-  simp only [hrst, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, lift, hnone,
+  simp only [hrst, hunsent, bind_ok, Bool.and_true, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, lift, hnone,
     Bool.true_and, Bool.false_and, Bool.and_false, hlen, paws_rejects_eq, hpaws, hw, hacc, hpos,
     hsyn, hackb, hurg, Bool.false_or, Bool.not_true, Bool.or_false, hack,
     heard_off iR iM eR eM x2 _ hidle, hs2, agreed_stamps_eta x2 _ hs2, hnote, hcwr,
@@ -206,6 +212,7 @@ theorem general_go_open_off {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c x2 x6 : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (L w p u : U64)
+    (hns : c.state ≠ .SynReceived)
     (hflg : (seg.flags &&& ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
         arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) = arrive.ACK)
     (hoff : c.agreed.stamps = .Off)
@@ -226,11 +233,12 @@ theorem general_go_open_off {B E : Type}
   have he2 : x2.agreed.ecn = c.agreed.ecn := by rw [hag2]
   have hu' : conn.Conn.unsent iR iM eR eM { x6 with incarnation := { x6.incarnation with state := .Established } } = ok u := by
     rw [state_eta x6 _ hst6]; exact hu
+  have hunsent := TcpLayerArrive.syn_ack_unsent_false iR iM eR eM c (.inl hns)
   rcases c with ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, _⟩⟩⟩
   simp only [conn.Conn.agreed, conn.Conn.recv] at hoff hpaws hw hacc hpos hack he2 ⊢
   subst hoff
   unfold arrive.Conn.arrive_open_general_with
-  simp only [hrst, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, lift,
+  simp only [hrst, hunsent, bind_ok, Bool.and_true, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, lift,
     Bool.true_and, Bool.false_and, Bool.and_false, hlen, paws_rejects_eq, hpaws, hw, hacc, hpos,
     hsyn, hackb, hurg, Bool.false_or, Bool.not_true, Bool.or_false, hack,
     heard_off iR iM eR eM x2 _ hidle, hs2, agreed_stamps_eta x2 _ hs2, hcwr,
