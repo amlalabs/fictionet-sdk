@@ -1247,6 +1247,58 @@ fn crossed_syn_ack_applies_window_scale_and_timestamps() {
     }
 }
 
+/// A crossed SYN,ACK in the window after the RFC 5961 section 7 limit is
+/// spent, with an ACK still owed from an earlier arrival: that ACK answers
+/// it, so it is the crossing SYN,ACK and its options complete the
+/// negotiation (RFC 7323 sections 2.2 and 3.2).
+#[test]
+fn crossed_syn_ack_with_an_ack_owed_and_the_challenge_limit_spent() {
+    let bytes = 4 * 65536;
+    let (mut a, iss, irs) = crossed(bytes);
+    let sent = drain(&mut a, 1);
+    assert!(sent.iter().any(|(d, _)| d.fields.flags == F_SYN | F_ACK));
+    let row = &a.rows[0].incarnation;
+    assert!(!row.ack_owed);
+    assert!(
+        row.recv.edge > row.recv.next,
+        "the SYN,ACK offered a window"
+    );
+    a.rows[0].set_challenge_ack_limit(1);
+    let syn = bytes_of(
+        &B_TO_A,
+        &from_b(irs.wrapping_add(1), 0, F_SYN, Summary::absent()),
+        &[],
+    );
+    assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 2), Arrived::Row(0));
+    let row = &a.rows[0].incarnation;
+    assert_eq!(row.state, State::SynReceived);
+    assert!(row.ack_owed, "the SYN's challenge ACK is owed");
+    assert_eq!(row.challenge.count, 1, "the limit is spent");
+    let options = Summary {
+        window_scale: Some(3),
+        timestamps: Some(segment::Timestamps { value: 77, echo: 0 }),
+        ..Summary::absent()
+    };
+    let syn_ack = bytes_of(
+        &B_TO_A,
+        &from_b(irs, iss.wrapping_add(1), F_SYN | F_ACK, options),
+        b"hello",
+    );
+    assert_eq!(a.take(&B_TO_A, &syn_ack, Syns::Taken, 3), Arrived::Row(0));
+    let row = &a.rows[0].incarnation;
+    assert_eq!(row.state, State::SynReceived);
+    assert_eq!(row.challenge.count, 1);
+    assert_eq!(row.agreed.scaling, fictionet_layer_tcp::Scaling::On);
+    assert_eq!(row.agreed.send_shift, 3);
+    assert_eq!(row.agreed.stamps, fictionet_layer_tcp::Stamps::On);
+    assert_eq!(row.ts_recent, 77);
+    let replies = drain(&mut a, 3);
+    assert!(
+        replies.iter().any(|(d, _)| d.fields.flags & F_ACK != 0),
+        "an ACK goes out"
+    );
+}
+
 /// Only the first crossed SYN,ACK counts (RFC 7323 section 2.2): one
 /// without the options settles them off, and a later one carrying them
 /// changes nothing.
