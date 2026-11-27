@@ -1279,6 +1279,7 @@ theorem join_early_held_readback (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
       beforeFin.recv.irs = c.recv.irs ∧
       beforeFin.recv.urgent = c.recv.urgent ∧ beforeFin.recv_cold = c.recv_cold ∧ beforeFin.state = c.state ∧
       beforeFin.send = c.send ∧ beforeFin.now = c.now ∧ beforeFin.reports = c.reports ∧ beforeFin.ack_owed = true ∧
+      beforeFin.recv.unacknowledged = c.recv.unacknowledged ∧
       TextHostFrame c beforeFin ∧ TextTimerFrame c beforeFin ∧
       c.recv.next.val ≤ beforeFin.recv.next.val ∧ beforeFin.recv.next.val ≤ c.recv.edge.val ∧
       beforeFin.recv_buffer.len.val =
@@ -1310,11 +1311,11 @@ theorem join_early_held_readback (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
       omega
     obtain ⟨final, finRun, _, _⟩ := arrive_fin_spec iR iM eR eM beforeFin nextLimit
     have finNext := (TcpLayerArrive.arrive_fin_next iR iM eR eM beforeFin final finRun).1
-    refine ⟨beforeFin, final, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hostFrame, timerFrame,
+    refine ⟨beforeFin, final, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hostFrame, timerFrame,
       ge, nextLe, len, storage, start, wf, scan,
       Or.inl ⟨reached, finRun, finNext⟩⟩
     rw [runsJoin, ite_eq_left_of_eq_true _ _ (eq_true reached), finRun]
-  · refine ⟨beforeFin, beforeFin, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hostFrame, timerFrame,
+  · refine ⟨beforeFin, beforeFin, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hostFrame, timerFrame,
       ge, nextLe, len, storage, start, wf, scan,
       Or.inr ⟨reached, rfl⟩⟩
     rw [runsJoin, ite_eq_right_of_eq_false _ _ (eq_false reached)]
@@ -2492,7 +2493,8 @@ theorem take_text_inorder_kept_established_frame (lwB : PoolProofs.Lawful iR iM)
           final.recv.next.val < c.recv_cold.early_fin.val ∧
           (∃ held ∈ TcpLayerSackInv.boardOf (lwE.view final.early.rows) final.early.len,
             held.2 = c.recv_cold.early_fin.val) ∧
-          PendingFinReceiveBytes iR iM eR eM lwB lwE c final seg bytes position ∧ final.ack_owed = true)) ∧
+          PendingFinReceiveBytes iR iM eR eM lwB lwE c final seg bytes position ∧ final.ack_owed = true ∧
+          final.recv.unacknowledged = core.num.U8.saturating_add c.recv.unacknowledged 1#u8)) ∧
       (CappedTextBeforeFinRun iR iM eR eM lwB lwE c seg position → final.state = .Established) := by
   have finAhead : c.recv.next.val ≤ c.recv_cold.early_fin.val := kept.1
   have finInside : c.recv_cold.early_fin.val < c.recv.edge.val := kept.2
@@ -2641,7 +2643,8 @@ theorem take_text_inorder_kept_established_frame (lwB : PoolProofs.Lawful iR iM)
               row.recv.next.val < c.recv_cold.early_fin.val ∧
               (∃ held ∈ TcpLayerSackInv.boardOf (lwE.view row.early.rows) row.early.len,
                 held.2 = c.recv_cold.early_fin.val) ∧
-              PendingFinReceiveBytes iR iM eR eM lwB lwE c row seg bytes position ∧ row.ack_owed = true)) ∧
+              PendingFinReceiveBytes iR iM eR eM lwB lwE c row seg bytes position ∧ row.ack_owed = true ∧
+              row.recv.unacknowledged = c.recv.unacknowledged)) ∧
           (CappedTextBeforeFinRun iR iM eR eM lwB lwE c seg position → row.state = .Established) := by
       by_cases here : finHere = true
       · refine ⟨writtenRow, ite_eq_left here, Or.inl state, rfl, rfl, rfl, sound, wnd, rfl,
@@ -2655,7 +2658,7 @@ theorem take_text_inorder_kept_established_frame (lwB : PoolProofs.Lawful iR iM)
           exact TcpLayerArrive.ok_inj decoded
         simp [finHere, noFlag] at here
       · obtain ⟨beforeFin, joined, jun, savedEdge, finBefore, savedIrs, urgentBefore, coldBefore, stateBefore, _, _,
-          reportsBefore, owedBefore, hostBefore, timersBefore, joinedGe, upper, joinedLen,
+          reportsBefore, owedBefore, unackBefore, hostBefore, timersBefore, joinedGe, upper, joinedLen,
           joinedStorage, joinedStart, joinedWf, scanned, branch⟩ :=
           join_early_held_readback iR iM eR eM lwB lwE writtenRow c.recv.next.val
             sound extendWf newRuns lo wnd edge
@@ -2704,7 +2707,7 @@ theorem take_text_inorder_kept_established_frame (lwB : PoolProofs.Lawful iR iM)
               exact notReached ⟨finished, by rw [finished]; exact kept.2⟩
             obtain ⟨below, retains⟩ := TcpLayerTopDataRunsMem.assemble_runs_retains_fin_before_gap lwE
               newRuns backing before notFinished scanned
-            refine ⟨below, retains, ?_, owedBefore⟩
+            refine ⟨below, retains, ?_, owedBefore, unackBefore⟩
             as_aux_lemma =>
               have nextValue : newNext.val = c.recv.next.val + capped.val :=
                 newNextValue.trans (congrArg (c.recv.next.val + ·) wide)
@@ -2849,8 +2852,10 @@ theorem take_text_inorder_kept_established_frame (lwB : PoolProofs.Lawful iR iM)
       obtain ⟨pending, cold, pointer, reports, host, timer, reads⟩ := selectedFin fresh stays
       refine ⟨pending, cold, pointer, reports, host.trans takenHost, timer.trans takenTimers, ?_⟩
       intro noFin backed
-      obtain ⟨below, holds, bytesRead, priorAck⟩ := reads noFin backed
-      exact ⟨below, holds, bytesRead, keepAck priorAck⟩
+      obtain ⟨below, holds, bytesRead, priorAck, unack⟩ := reads noFin backed
+      refine ⟨below, holds, bytesRead, keepAck priorAck, ?_⟩
+      change core.num.U8.saturating_add row.recv.unacknowledged 1#u8 = _
+      rw [unack]
     dsimp only [count] at capRun
     dsimp only [skipped] at notSkipped offerRun fromRun
     dsimp only [capped] at toRun wide newNextRun
@@ -2890,7 +2895,8 @@ theorem arrive_text_inorder_keeps_pending_fin
       final.recv.next.val < c.recv_cold.early_fin.val ∧
       (∃ held ∈ TcpLayerSackInv.boardOf (lwE.view final.early.rows) final.early.len,
         held.2 = c.recv_cold.early_fin.val) ∧
-      PendingFinReceiveBytes iR iM eR eM lwB lwE c final seg bytes textPos ∧ final.ack_owed = true) ∧
+      PendingFinReceiveBytes iR iM eR eM lwB lwE c final seg bytes textPos ∧ final.ack_owed = true ∧
+      final.recv.unacknowledged = core.num.U8.saturating_add c.recv.unacknowledged 1#u8) ∧
     ColdMaskSound final := by
   obtain ⟨whole, taken, takeRun, _, _, _, _, finalMask, next, _, pending, stops⟩ :=
     take_text_inorder_kept_established_frame iR iM eR eM lwB lwE c seg bytes textPos
