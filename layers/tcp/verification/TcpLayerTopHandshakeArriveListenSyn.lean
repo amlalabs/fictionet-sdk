@@ -2968,7 +2968,20 @@ theorem take_listener_zero_mss_with_room
       item.ends = ends ∧ item.seq = 0#u32 ∧ item.ack = ack ∧
       item.flags = (arrive.RST ||| arrive.ACK) ∧
       item.ts_present = present ∧ item.ts_val = 0#u32 ∧ item.ts_ecr = echo ∧
-      UInt32.ofNat ack.val = wire.header.seq + UInt32.ofNat wire.segLen := by
+      UInt32.ofNat ack.val = wire.header.seq + UInt32.ofNat wire.segLen ∧
+      ∃ accepted restored : conn.Conn Bf Rn, ∃ offset : U32, ∃ mask : U8,
+        user.Conn.accept_syn mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+          { row with now := eff } decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
+          sg ends eff = ok accepted ∧
+        arrive.Conn.listen_again mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+          { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := offset } } = ok restored ∧
+        listener = { restored with incarnation.cold_mask := mask, changed := true } ∧
+        (mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
+        Tcp.owe_with_ts mem
+          { clocked with rows := back (some listener), reports_owed := listener.reports.pending || clocked.reports_owed }
+          ends (.ResetAck ack) 0#u8 none present 0#u32 echo = ok next := by
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -3023,7 +3036,7 @@ theorem take_listener_zero_mss_with_room
   obtain ⟨ack, rfl, ackValue⟩ := answer noRst noAck
   obtain ⟨offset, offsetRun, _⟩ := TcpLayerTopTimersEmitRow.ts_offset_spec clocked.key ends
   obtain ⟨listener, returned, state, keepSettings, keepClock, keepGen, keepBound, keepReports,
-      keepEnds, _, listenerWake, cold, _, _⟩ :=
+      keepEnds, _, listenerWake, cold, _, _, restored, mask, restoreRun, restoredShape, clearDeferred⟩ :=
     listen_zero_mss_readback bR bM eR eM atClock accepted clocked.key decoded.options.mss
       decoded.options.window_scale decoded.options.sack_permitted sg ends eff offset (.ResetAck ack)
       rstBit ackBit synBit offsetRun acceptedRun acceptedState (opened.trans passive)
@@ -3063,7 +3076,8 @@ theorem take_listener_zero_mss_with_room
   exact ⟨next, listener, ack, item, done, written, state, keepSettings.trans settings,
     keepClock.trans clock, keepGen.trans generation, keepBound.trans bound, keepReports.trans reports,
     keepEnds.trans endpoints, listenerWake, cold, len, stored, itemEnds, itemSeq, itemAck, itemFlags,
-    itemPresent, itemValue, itemEcho, ackValue⟩
+    itemPresent, itemValue, itemEcho, ackValue,
+    accepted, restored, offset, mask, acceptedRun, restoreRun, restoredShape, clearDeferred, enqueue⟩
 
 /-- A rejected SYN can replace the listener's native row while the
 application record, listening address, and settings stay the same. -/
@@ -3152,6 +3166,80 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
     | intro state
       rw [listening] at state
       cases state
+
+/-- The row from rejecting the provisional SYN meets the listener slot
+invariant for the original application record. -/
+theorem listener_slot_wf_after_zero_mss
+    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {host : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {log : List (CallsEv Msg)}
+    {slot : Usize} {row accepted restored listener : conn.Conn Bf Rn}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ends : conn.Ends}
+    {eff : U64} {offset : U32} {mask : U8}
+    (rows : RowsInv mem laws config key host cs log) (notBefore : NotBeforeInv mem laws host cs log)
+    (selected : SlotSome mem host slot row) (listening : row.state = .Listen)
+    (port : ends.local_port = row.ends.local_port)
+    (accepts : user.Conn.accept_syn
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      { row with now := eff } decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
+      sg ends eff = ok accepted)
+    (restore : arrive.Conn.listen_again
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := offset } } = ok restored)
+    (shape : listener = { restored with incarnation.cold_mask := mask, changed := true }) :
+    TcpLayerTopCloseFrame.SlotWf laws config cs log slot listener := by
+  let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
+  let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
+  let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
+  let eM := mem.coreconvertAsMutSelf_RunsSliceRunInst
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, recvRing, sendRing, recvCap, sendCap,
+      earlyCap, sackCap, sack, _, ackDelay, _, keepBound, timeoutBound, idle, _⟩ :=
+    accept_syn_row_wf rows notBefore selected listening accepts
+  obtain ⟨actual, actualRun, _, generation, endpoints, bound, _⟩ :=
+    accept_syn_spec bR bM eR eM (bufLaw laws) { row with now := eff } decoded.options.mss
+      decoded.options.window_scale decoded.options.sack_permitted sg ends eff
+  rw [accepts] at actualRun
+  obtain rfl := ok_inj actualRun
+  obtain ⟨initial, _, keepSettings, _⟩ := accept_syn_with_estimator_spec
+    bR bM eR eM (bufLaw laws) { row with now := eff } accepted decoded.options.mss
+      decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, opened, _⟩ := initial
+  obtain ⟨_, actual, _, restoreRun, layout, _, wake, _, _⟩ :=
+    TcpLayerTopTimersTickRto.listen_again_spec bR bM eR eM
+      { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := offset } }
+  rw [restore] at restoreRun
+  obtain rfl := ok_inj restoreRun
+  obtain ⟨_, inc, historical, oldMatches, oldGen⟩ :=
+    (rows.slot_wf slot row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 listening
+  have newState : listener.state = .Listen := by rw [shape, layout]
+  have newGen : listener.generation = row.generation := by rw [shape, layout]; exact generation
+  have sameOwner : slotRecordId slot listener = slotRecordId slot row := by simp [slotRecordId, newGen]
+  have matched := rowMatchesInc_listener_replacement oldMatches listening newState
+    (by rw [shape, layout]; exact bound)
+    (by rw [shape, layout]; exact (congrArg conn.Ends.local_port endpoints).trans port)
+    (by rw [shape, layout]; exact keepSettings)
+    (by rw [shape, layout]; exact opened)
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [shape, layout]; exact TcpLayerTopCloseHelpers.ringWf_clear recvRing
+  · rw [shape, layout]; exact TcpLayerTopCloseHelpers.ringWf_clear sendRing
+  · rw [shape, layout]; exact recvCap
+  · rw [shape, layout]; exact sendCap
+  · rw [shape, layout]; exact earlyCap
+  · rw [shape, layout]; exact sackCap
+  · rw [shape, layout]; exact sack
+  · rw [shape, layout]; exact TcpLayerTopCloseHelpers.runsInv_clear (runsLaw laws) accepted.early _ _
+  · rw [shape, layout]; exact ackDelay
+  · rw [shape, layout]; exact Nat.zero_le _
+  · rw [shape, layout]; exact keepBound
+  · rw [shape, layout]; exact timeoutBound
+  · rw [shape, layout]; exact idle
+  · rw [newState]; exact conn.State.noConfusion
+  · intro _
+    rw [sameOwner]
+    exact ⟨by rw [shape]; exact wake, inc, historical, matched, by rwa [newGen]⟩
+  · rw [newState]; exact False.elim
 
 /-- Lift the accepted listener branch from the actual datagram, decoder and row lookup. -/
 theorem arrive_transport_listen_syn_decoded
