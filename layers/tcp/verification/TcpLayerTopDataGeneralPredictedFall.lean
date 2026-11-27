@@ -145,6 +145,23 @@ theorem arrive_open_fall (c x : conn.Conn B E) (r : arrive.Reply) (seg : arrive.
       · exact h
   · exact h
 
+/-- A backed peer FIN has an early run, so the actual open arrival takes
+the general path even if the segment is otherwise header-predictable. -/
+theorem arrive_open_with_backed_fin (c final : conn.Conn B E) (reply : arrive.Reply)
+    (seg : arrive.Seg) (bytes : Slice U8) (lwE : PoolProofs.Lawful eR eM)
+    (backed : ∃ held ∈ TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len,
+      held.2 = c.recv_cold.early_fin.val)
+    (run : arrive.Conn.arrive_open iR iM eR eM c seg bytes = ok (reply, final)) :
+    arrive.Conn.arrive_open_general iR iM eR eM c seg bytes = ok (reply, final) := by
+  have heldRuns : c.early.len ≠ 0#usize := by
+    intro empty
+    obtain ⟨held, member, _⟩ := backed
+    simp [TcpLayerSackInv.boardOf, empty] at member
+  exact arrive_open_fall iR iM eR eM c final reply seg bytes
+    (fun _ _ data => heldRuns data.head.early) (fun _ ack => heldRuns ack.head.early) run
+
+#print axioms arrive_open_with_backed_fin
+
 end
 
 end TcpLayerTopDataGeneralPredictedFall
