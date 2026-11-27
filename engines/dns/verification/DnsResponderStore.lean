@@ -2540,7 +2540,7 @@ theorem fields_of_sig (fmt : Dns.RDataFormat) (hfmt : fmt = .sig ∨ fmt = .rrsi
     | exact absurd hf (by simp)
     | (rename_i f ns t; exact ⟨f, ns, t, rfl, hf.2.1.1⟩)
 
-theorem covered_eq (k cls : U16) (oc data : Slice U8) (d : Usize) (hd1 : d.val + 1 ≤ Usize.max)
+theorem covered_eq (k cls : U16) (oc data : Slice U8) (d : Usize)
     (a x : Dns.RR) (hat : a.type = fin16 k) (hxt : x.type = fin16 k)
     (hf : Dns.Wire.RData.Fits (Dns.rdataFormat k.val cls.val) a.rdata)
     (hf' : Dns.Wire.RData.Fits (Dns.rdataFormat k.val cls.val) x.rdata)
@@ -2555,6 +2555,12 @@ theorem covered_eq (k cls : U16) (oc data : Slice U8) (d : Usize) (hd1 : d.val +
         Dns.RRType.mx, Dns.RRType.txt, Dns.RRType.aaaa]
     obtain ⟨f, ns, t, hrd, hfl⟩ := fields_of_sig _ hfmt _ hf
     obtain ⟨f', ns', t', hrd', hfl'⟩ := fields_of_sig _ hfmt _ hf'
+    have hd1 : d.val + 1 ≤ Usize.max := by
+      have hl := Dns.Wire.at_length hsl (by rw [hrd]; simp [Dns.flatRData]; intro h; rw [h] at hfl; simp at hfl)
+      rw [hrd] at hl
+      simp [Dns.flatRData, wireOf] at hl
+      have := oc.property
+      scalar_tac
     have hkt : a.type.val = 24 ∨ a.type.val = 46 := by rw [hat]; exact hk
     have hkt' : x.type.val = 24 ∨ x.type.val = 46 := by rw [hxt]; exact hk
     unfold Dns.RR.covered at hcov
@@ -2735,7 +2741,9 @@ theorem two_appends (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
     (∀ z, zoneRRs MI s2 z = zoneRRs MI s z) ∧ (dataOf MI s2) = dataOf MI s ∧
     DnsResponderRun.zoneRows MI s2 = DnsResponderRun.zoneRows MI s ∧
     recordRows MI s2 = recordRows MI s ∧ blockedRows MI s2 = blockedRows MI s ∧
-    (∀ z zr, zr ∈ DnsResponderRun.zoneRows MI s → zoneOf MI s2 z zr = zoneOf MI s z zr) := by
+    (∀ z zr, zr ∈ DnsResponderRun.zoneRows MI s → zoneOf MI s2 z zr = zoneOf MI s z zr) ∧
+    s2 = { s with octets_len := s2.octets_len, arenas := { s.arenas with octets := s2.arenas.octets } } ∧
+    (octetsOf MI s2).length = (octetsOf MI s).length := by
   have hmark := hg.sizes.octets
   obtain ⟨t1, n1, rfl, hl1, rfl, hn1, ho1⟩ := append_spec MI hlaw.2.2.2.1 s _ x _ h1
   have hroom1 : s.octets_len.val + x.length ≤ (octetsOf MI s).length := by
@@ -2772,7 +2780,7 @@ theorem two_appends (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
   have hat2v : at2.val = s.octets_len.val + x.length := by rw [hat2]; exact hn1v
   refine ⟨hg2, rfl, hat2v, by rw [hn2, hn1v], hf12, ?_, ?_, by rw [hl2, hl1, hn2, hn1v]; omega,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun z => (hzr2 z).trans (hzr1 z), hd2.trans hd1,
-    rfl, rfl, rfl, fun z zr => ?_⟩
+    rfl, rfl, rfl, fun z zr => ?_, rfl, by rw [hl2, hl1]⟩
   · rw [← slice_frame hf2 (by omega)]
     simp only [wireOf, List.length_map] at hsl1
     exact hsl1
@@ -2911,7 +2919,7 @@ theorem add_record_good (hlaw : DnsResponderArena.MemoryLawful MI) (hE : Encodab
     exact append_then_err MI hlaw hg rec.owner rec.data at1 why ha1 ha2
   | Ok at2 =>
   obtain ⟨hg2, hat1, hat2, hn2, hf12, hsl1, hsl2, hlim2, hzl2, hrl2, hcf2', hza2, hra2, hba2, hbl2,
-    hsa2, hsec2, hzrr2, hd2, hzs2, hrr2, hbs2, hzo2⟩ := two_appends MI hlaw hg rec.owner rec.data
+    hsa2, hsec2, hzrr2, hd2, hzs2, hrr2, hbs2, hzo2, hshape2, hlen2⟩ := two_appends MI hlaw hg rec.owner rec.data
       at1 at2 ha1 ha2
   obtain ⟨⟨b1, s3⟩, he, h⟩ := bind_eq_ok h
   obtain ⟨⟨t3, sc, hs3, hst⟩, hdec⟩ := hE _ _ _ _ _ _ _ _ _ he
@@ -2921,7 +2929,17 @@ theorem add_record_good (hlaw : DnsResponderArena.MemoryLawful MI) (hE : Encodab
   | false =>
     change ok (.Err .Data, { s3 with octets_len := s.octets_len }) = ok (res, s') at h
     rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-    sorry
+    have hgA := good_of_octets MI hg s2.arenas.octets s.octets_len (s := s) hf12 (le_refl _) hlen2 hmark
+    have hgB := StoreGood.frame MI hgA t3 s.arenas.sections sc (fun st hs => hst st (hsa2 ▸ hs))
+      (fun rs hrs => ⟨rs, hrs, rfl⟩)
+    have e : ({ s3 with octets_len := s.octets_len } : responder.Server M Z R B O S X) =
+        { ({ s with octets_len := s.octets_len, arenas := { s.arenas with octets := s2.arenas.octets } } :
+            responder.Server M Z R B O S X) with
+          arenas := { s.arenas with octets := s2.arenas.octets, stage := t3, sections := s.arenas.sections },
+          scratch := sc } := by
+      rw [hs3]
+      conv_lhs => rw [hshape2]
+    rw [e]; exact hgB
   | true =>
   change (do
     let self4 ← responder.store.Server.push_row MI s3
