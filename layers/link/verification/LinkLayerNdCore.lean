@@ -3891,14 +3891,14 @@ theorem refresh_deadlines_loop1_spec (retrans_ms reachable_ms : U64) :
         ∀ j < 8, ∀ n, arr.val[j]? = some n →
           ∃ n', arr'.val[j]? = some n' ∧
             n' = { n with deadline := n'.deadline } ∧
-            (place.val ≤ j ∧ n.address ≠ 0#u128 →
+            (place.val ≤ j ∧ n.address ≠ 0#u128 ∧ n.failed = false →
               n'.deadline.val = match n.entry.reach with
                 | .Reachable => activeAt (n.since.val + reachable_ms.val)
                 | .Delay => activeAt (n.since.val + 5000)
                 | .Incomplete | .Probe =>
                     match n.want_ns with | .Nothing => activeAt (n.since.val + retrans_ms.val) | _ => U64.max
                 | .Stale => U64.max) ∧
-            (¬ (place.val ≤ j ∧ n.address ≠ 0#u128) → n' = n) := by
+            (¬ (place.val ≤ j ∧ n.address ≠ 0#u128 ∧ n.failed = false) → n' = n) := by
   intro k
   induction k with
   | zero =>
@@ -3924,9 +3924,9 @@ theorem refresh_deadlines_loop1_spec (retrans_ms reachable_ms : U64) :
     obtain ⟨p1, hp1, hp1v⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := place) (y := 1#usize) (by scalar_tac))
     have hp1e : p1.val = place.val + 1 := by rw [hp1v, h1v]
-    by_cases hnz : n.address ≠ 0#u128
-    · have hnzb : (n.address != 0#u128) = true := bne_iff_ne.mpr hnz
-      rw [ite_eq_left_of_eq_true _ _ (eq_true hnzb)]
+    by_cases normal : n.address ≠ 0#u128 ∧ n.failed = false
+    · have guard : ((n.address != 0#u128) && decide (¬ n.failed = true)) = true := by simp [normal.1, normal.2]
+      rw [ite_eq_left_of_eq_true _ _ (eq_true guard)]
       have hdl : ∃ dl : U64,
           (match n.entry.reach with
            | nd.Reach.Incomplete => do
@@ -3989,13 +3989,13 @@ theorem refresh_deadlines_loop1_spec (retrans_ms reachable_ms : U64) :
           obtain ⟨m', hm', hm'_eq, _, hm'_id⟩ := hgets place.val hj { n with deadline := dl } hm1
           have hmeq : m' = { n with deadline := dl } := hm'_id (by omega)
           subst m'
-          exact ⟨{ n with deadline := dl }, hm', rfl, fun _ => hdl_val, fun h => absurd ⟨le_refl _, hnz⟩ h⟩
+          exact ⟨{ n with deadline := dl }, hm', rfl, fun _ => hdl_val, fun h => absurd ⟨le_refl _, normal.1, normal.2⟩ h⟩
         · have hm1 : arr1.val[j]? = some m := by rw [harr1_val, List.getElem?_set_ne (Ne.symm hjeq), hm]
           obtain ⟨m', hm', hm'_eq, hupd, hkeep⟩ := hgets j hj m hm1
-          exact ⟨m', hm', hm'_eq, fun ⟨hge, hmz⟩ => hupd ⟨by omega, hmz⟩,
-            fun hnot => hkeep (fun ⟨hge, hmz⟩ => hnot ⟨by omega, hmz⟩)⟩
-    · have hnzb : ¬ ((n.address != 0#u128) = true) := by simp [hnz]
-      rw [ite_eq_right_of_eq_false _ _ (eq_false hnzb), hp1, Std.bind_ok]
+          exact ⟨m', hm', hm'_eq, fun ⟨hge, hnz, live⟩ => hupd ⟨by omega, hnz, live⟩,
+            fun hnot => hkeep (fun ⟨hge, hnz, live⟩ => hnot ⟨by omega, hnz, live⟩)⟩
+    · have guard : ¬ (((n.address != 0#u128) && decide (¬ n.failed = true)) = true) := by simpa using normal
+      rw [ite_eq_right_of_eq_false _ _ (eq_false guard), hp1, Std.bind_ok]
       obtain ⟨arr', harr', hgets⟩ := ih arr p1 (by omega) (by omega)
       refine ⟨arr', harr', fun j hj m hm => ?_⟩
       obtain ⟨m', hm', hm'_eq, hupd, hkeep⟩ := hgets j hj m hm
@@ -4004,12 +4004,12 @@ theorem refresh_deadlines_loop1_spec (retrans_ms reachable_ms : U64) :
         rw [hget] at hm; have hmn : m = n := Option.some.inj hm.symm; subst m
         have hmeq : m' = n := hkeep (by omega)
         subst m'
-        exact ⟨n, hm', rfl, fun ⟨_, h⟩ => absurd h hnz, fun _ => rfl⟩
-      · exact ⟨m', hm', hm'_eq, fun ⟨hge, hmz⟩ => hupd ⟨by omega, hmz⟩,
-          fun hnot => hkeep (fun ⟨hge, hmz⟩ => hnot ⟨by omega, hmz⟩)⟩
+        exact ⟨n, hm', rfl, fun ⟨_, hnz, live⟩ => absurd ⟨hnz, live⟩ normal, fun _ => rfl⟩
+      · exact ⟨m', hm', hm'_eq, fun ⟨hge, hnz, live⟩ => hupd ⟨by omega, hnz, live⟩,
+          fun hnot => hkeep (fun ⟨hge, hnz, live⟩ => hnot ⟨by omega, hnz, live⟩)⟩
 
-/-- Pure spec for `discovery.Link.refresh_deadlines`: recomputes every tentative own deadline
-(with `dad.sent > 0`) and every occupied Neighbor Cache deadline to match `s.nd.retrans_ms` / `s.nd.reachable_ms`. -/
+/-- Recomputes tentative address deadlines and live Neighbor Cache deadlines using the current
+retransmit and reachable parameters. Empty rows and rows in failure cooldown stay unchanged. -/
 theorem refresh_deadlines_spec (s : ArrayLink) (hown : s.nd.own_len.val ≤ 4) :
     ∃ s', discovery.Link.refresh_deadlines Mem s = ok s' ∧
       s' = { s with nd := { s.nd with own := s'.nd.own, cache := s'.nd.cache } } ∧
@@ -4022,8 +4022,8 @@ theorem refresh_deadlines_spec (s : ArrayLink) (hown : s.nd.own_len.val ≤ 4) :
       (∀ j < 8, ∀ n, s.nd.cache.val[j]? = some n →
         ∃ n', s'.nd.cache.val[j]? = some n' ∧
           n' = { n with deadline := n'.deadline } ∧
-          (n.address ≠ 0#u128 → n'.deadline.val = cacheDeadline s.nd n) ∧
-          (n.address = 0#u128 → n' = n)) := by
+          (n.address ≠ 0#u128 ∧ n.failed = false → n'.deadline.val = cacheDeadline s.nd n) ∧
+          (n.address = 0#u128 ∨ n.failed = true → n' = n)) := by
   unfold discovery.Link.refresh_deadlines
   obtain ⟨own', hown', hown'_gets⟩ :=
     refresh_deadlines_loop0_spec s.nd.retrans_ms s.nd.own_len hown s.nd.own_len.val s.nd.own 0#usize (by simp) (Nat.zero_le _)
@@ -4038,8 +4038,13 @@ theorem refresh_deadlines_spec (s : ArrayLink) (hown : s.nd.own_len.val ≤ 4) :
       fun hnot => hkeep (fun ⟨_, h1, h2⟩ => hnot ⟨h1, h2⟩)⟩
   · intro j hj n hn
     obtain ⟨n', hn', hn'_eq, hupd, hkeep⟩ := hcache'_gets j hj n hn
-    exact ⟨n', hn', hn'_eq, fun hnz => hupd ⟨Nat.zero_le _, hnz⟩,
-      fun hz => hkeep (fun ⟨_, hnz⟩ => hnz hz)⟩
+    refine ⟨n', hn', hn'_eq, fun ⟨hnz, live⟩ => hupd ⟨Nat.zero_le _, hnz, live⟩, ?_⟩
+    intro skipped
+    apply hkeep
+    rintro ⟨_, hnz, live⟩
+    rcases skipped with zero | failed
+    · exact hnz zero
+    · exact Bool.noConfusion (failed.symm.trans live)
 
 theorem router_place_loop_spec (sl : Slice nd.Router6) (router : U128) (hlen : sl.val.length = 2) :
     ∀ (k : Nat) (at' : Usize), 2 - at'.val = k → at'.val ≤ 2 →
