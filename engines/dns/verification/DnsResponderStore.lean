@@ -3152,6 +3152,27 @@ theorem add_record_good (hlaw : DnsResponderArena.MemoryLawful MI) (hE : Encodab
 
 end AddRecord
 
+/-! ## The store calls of a run -/
+
+/-- `add_record` and `block` calls of a run keep the invariant (given
+`EncodableSound`). `add_zone` is the open case: see the board, QUESTION 1. -/
+theorem called_good {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X}
+    (hlaw : DnsResponderArena.MemoryLawful MI) (hE : EncodableSound MI) {config : responder.Config}
+    {s s' : responder.Server M Z R B O S X} (hg : StoreGood MI config s) (c : Call) (a : Returned)
+    (hz : ∀ o cl t so ns, c ≠ .addZone o cl t so ns)
+    (hc : Called MI s c a s') (hu : ∀ l r addrs q o k, c ≠ .udp l r addrs q o k)
+    (ht : ∀ k st o b a', c ≠ .tcp k st o b a') : StoreGood MI config s' := by
+  cases c with
+  | udp l r addrs q o k => exact absurd rfl (hu l r addrs q o k)
+  | tcp k st o b a' => exact absurd rfl (ht k st o b a')
+  | addZone o cl t so ns => exact absurd rfl (hz o cl t so ns)
+  | addRecord zone rec =>
+    cases a <;> simp only [Called] at hc
+    exact add_record_good MI hlaw hE hg zone rec _ hc
+  | block nm =>
+    cases a <;> simp only [Called] at hc
+    exact block_good MI hlaw hg nm _ hc
+
 /-! ## What a row gives the encoder -/
 
 /-- Every row in use is an RR the encoder writes (`Dns.Wire.RRFits`: valid
@@ -3254,3 +3275,10 @@ theorem new_good {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
   · intro b hb; simp [blockedRows] at hb
 
 end DnsResponderStore
+
+#print axioms DnsResponderStore.new_good
+#print axioms DnsResponderStore.block_good
+#print axioms DnsResponderStore.add_record_good
+#print axioms DnsResponderStore.called_good
+#print axioms DnsResponderStore.StoreGood.frame
+#print axioms DnsResponderStore.rowOk_rrFits
