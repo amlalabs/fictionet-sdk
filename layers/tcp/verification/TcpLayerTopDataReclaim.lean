@@ -1088,13 +1088,13 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
 
 /-! ## `NoPendingEndpointObligations` preservation across `.reclaimed`, `.sent abortRstTx`, `.closed .abort`, `.report` -/
 
-theorem noPending_snoc_nonClosed {cfg : EndpointConfig} {a : Agreed}
+private theorem noPending_snoc_nonClosed_nonSoft {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {e : Entry Message}
     (hnp : NoPendingEndpointObligations cfg a tr reopened)
     (hnr : e.isReaction = false)
     (hne_rx : ∀ x m, e ≠ .received x m)
     (hne_cl : ∀ t0 c, e ≠ .wire (.closed t0 c))
-    (hne_ic : ∀ t0 ic, e ≠ .icmp t0 ic)
+    (hne_ic : ∀ t0 ic, ic.soft = true → e ≠ .icmp t0 ic)
     (hne_us : ∀ t0 c, e ≠ .user t0 c)
     (hne_tm : ∀ t0, e ≠ .timerExpired t0)
     (hne_ld : ∀ t0 y, e ≠ .lossDetected t0 y) :
@@ -1117,7 +1117,7 @@ theorem noPending_snoc_nonClosed {cfg : EndpointConfig} {a : Agreed}
     exact ⟨k, t0, n, hik, by rw [reactionEnd_snoc_nonReaction tr e i hlti hnr]; exact hkre,
       by rw [getElem?_snoc_lt (by omega)]; exact hk, hn⟩
   · intro i t0 ic hi hsoft hfl hrep
-    obtain ⟨hlt, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (hne_ic t0 ic)
+    obtain ⟨hlt, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (hne_ic t0 ic hsoft)
     rw [take_snoc_of_le (Nat.le_of_lt hlt)] at hfl hrep
     have := h4 i t0 ic hi' hsoft hfl hrep; simp; omega
   · intro i t0 hi hlive hph
@@ -1180,6 +1180,34 @@ theorem noPending_snoc_nonClosed {cfg : EndpointConfig} {a : Agreed}
     · exact Or.inr ⟨j, te, hji, by rw [getElem?_snoc_lt (by omega)]; exact hj,
         by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlt)]; exact hr1,
         by rw [inResponse_snoc_of_le tr e j k (Nat.le_of_lt hltk)]; exact hr2⟩
+
+theorem noPending_snoc_nonClosed {cfg : EndpointConfig} {a : Agreed}
+    {tr : List (Entry Message)} {reopened : Bool} {e : Entry Message}
+    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (hnr : e.isReaction = false)
+    (hne_rx : ∀ x m, e ≠ .received x m)
+    (hne_cl : ∀ t0 c, e ≠ .wire (.closed t0 c))
+    (hne_ic : ∀ t0 ic, e ≠ .icmp t0 ic)
+    (hne_us : ∀ t0 c, e ≠ .user t0 c)
+    (hne_tm : ∀ t0, e ≠ .timerExpired t0)
+    (hne_ld : ∀ t0 y, e ≠ .lossDetected t0 y) :
+    NoPendingEndpointObligations cfg a (tr ++ [e]) reopened :=
+  noPending_snoc_nonClosed_nonSoft hnp hnr hne_rx hne_cl
+    (fun t0 ic _ => hne_ic t0 ic) hne_us hne_tm hne_ld
+
+/-- A non-soft ICMP arrival creates no pending soft-error report obligation. -/
+theorem noPending_snoc_nonSoftIcmp {cfg : EndpointConfig} {a : Agreed}
+    {tr : List (Entry Message)} {reopened : Bool}
+    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (t : Nat) (ie : IcmpError Message) (hsoft : ie.soft = false) :
+    NoPendingEndpointObligations cfg a (tr ++ [.icmp t ie]) reopened := by
+  refine noPending_snoc_nonClosed_nonSoft hnp rfl
+    (fun _ _ h => by cases h) (fun _ _ h => by cases h) ?_
+    (fun _ _ h => by cases h) (fun _ h => by cases h) (fun _ _ h => by cases h)
+  intro t0 ic soft same
+  cases same
+  rw [hsoft] at soft
+  cases soft
 
 #print axioms abortRstMore_ipFields
 #print axioms endpointTraceUntimed_snoc_reclaimStep
