@@ -11,7 +11,10 @@ positive (section 3.7.1); the zero case is `arrive_syn_sent_zeroMss_bare_spec`.
 
 * `arrive_syn_sent_crossing_spec`: `arrive.Conn.arrive_syn_sent` on such a
   segment returns no reply and the row the native code builds, written as an
-  update of the row `agree` returns (`c2`), with `heard` and `agree` named.
+  update of the row `agree` returns (`c2`), with `heard` and `agree` named;
+* `arrive_syn_sent_crossing_facts`: the same row against the SYN-SENT row it
+  comes from (state, sequence variables, timers, buffers);
+* `take_general_synSent_crossing`: the host's `take_general` writing that row.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -152,6 +155,102 @@ theorem arrive_syn_sent_crossing_spec {B E : Type}
     simp [CrossingEcnSetup, hlt, hece, hcwr, hE, hA]
 
 #print axioms arrive_syn_sent_crossing_spec
+
+/-- The crossing row against the SYN-SENT row it comes from: what the host
+step and the row clauses read. -/
+theorem arrive_syn_sent_crossing_facts {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (bytes : Slice U8) (shift : U8) (v : U64)
+    (noAck : ((seg.flags &&& arrive.ACK) != 0#u8) = false)
+    (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
+    (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (room : arrive.Conn.send_mss_for bR bM eR eM { c with owes := true } mss
+      (core.option.Option.is_some seg.stamps) = ok v)
+    (positive : v ≠ 0#u64) (hshift : shift.val ≤ 14) :
+    ∃ after : conn.Conn B E,
+      arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack_perm seg bytes shift =
+        ok (.None, after) ∧
+      after.incarnation.state = .SynReceived ∧
+      after.generation = c.generation ∧
+      after.incarnation.ends = c.incarnation.ends ∧
+      after.bound = c.bound ∧
+      after.now = c.now ∧
+      after.owes = true ∧
+      after.incarnation.ack_owed = true ∧
+      after.reset = c.reset ∧
+      after.reports = c.reports ∧
+      after.incarnation.send.iss = c.incarnation.send.iss ∧
+      after.incarnation.send.una = c.incarnation.send.una ∧
+      after.incarnation.send.max = c.incarnation.send.max ∧
+      after.incarnation.send.fin = c.incarnation.send.fin ∧
+      after.incarnation.send.next = c.incarnation.send.iss ∧
+      after.incarnation.send.window.val = seg.window.val ∧
+      after.incarnation.send.max_window.val = seg.window.val ∧
+      after.incarnation.send.wl1.val = seq.CYCLE.val + seg.seq.val ∧
+      after.incarnation.send.wl2.val = seq.CYCLE.val + seg.ack.val ∧
+      after.incarnation.recv.irs.val = seq.CYCLE.val + seg.seq.val ∧
+      after.incarnation.recv.next.val = seq.CYCLE.val + seg.seq.val + 1 ∧
+      after.incarnation.recv.edge = after.incarnation.recv.next ∧
+      after.incarnation.recv.urgent = after.incarnation.recv.next ∧
+      after.incarnation.recv.fin = c.incarnation.recv.fin ∧
+      after.incarnation.timers.retransmit = c.incarnation.timers.retransmit ∧
+      after.incarnation.timers.persist = c.incarnation.timers.persist ∧
+      after.incarnation.timers.time_wait = c.incarnation.timers.time_wait ∧
+      after.incarnation.timers.ack = c.incarnation.timers.ack ∧
+      after.incarnation.agreed.send_shift.val ≤ 14 ∧
+      after.incarnation.agreed.receive_shift.val ≤ 14 ∧
+      after.recv_buffer = c.recv_buffer ∧ after.early = c.early := by
+  obtain ⟨c1, c2, irs, nxt, wnd, wl2, mask, hirs, hnxt, hwnd, hwl2, hheard, hagree, hmask, harr⟩ :=
+    arrive_syn_sent_crossing_spec bR bM eR eM c mss ws sack_perm seg bytes shift v noAck noRst
+      synSet room positive hshift
+  obtain ⟨c1', hh, -, h1ends, h1bnd, h1gen, h1now, h1owes, h1snd, h1rcv, -, -, h1rst, h1rep,
+      h1tr, h1tp, h1ttw, h1ta, h1off, -⟩ :=
+    TcpLayerTopHandshakeConnSpecs.heard_spec bR bM eR eM { c with owes := true } c.now
+  rw [hheard] at hh
+  obtain rfl := TcpLayerArrive.ok_inj hh
+  obtain ⟨c2', ha, -, h2gen, h2ends, h2bnd, h2op, h2re, h2now, h2owes, -, -, -, h2isn, h2rst, h2snd,
+      h2rcv, h2sck, h2tm, h2rep, -, -, -, h2ss, h2rs, -, -, -, h2cd, h2sb, h2rb, h2early⟩ :=
+    TcpLayerTopHandshakeConnOps.agree_spec bR bM eR eM
+      { c1 with
+        incarnation :=
+          { c1.incarnation with
+            last_ack_sent := nxt
+            recv := { c1.incarnation.recv with next := nxt, edge := nxt, irs := irs, urgent := nxt }
+            recv_cold := { c1.incarnation.recv_cold with consumed := nxt } } }
+      mss ws seg.stamps sack_perm shift hshift
+  rw [hagree] at ha
+  obtain rfl := TcpLayerArrive.ok_inj ha
+  obtain ⟨-, -, -, -, h1rb, h1early⟩ := TcpLayerArrive.heard_frame bR bM eR eM _ _ c.now hheard
+  have hsnd := h2snd.trans h1snd
+  rw [hirs] at hnxt
+  refine ⟨_, harr, rfl, h2gen.trans h1gen, h2ends.trans h1ends, h2bnd.trans h1bnd,
+    h2now.trans h1now, h2owes.trans h1owes, rfl, h2rst.trans h1rst, h2rep.trans h1rep,
+    (congrArg conn.Sending.iss hsnd : c2.incarnation.send.iss = _),
+    (congrArg conn.Sending.una hsnd : c2.incarnation.send.una = _),
+    (congrArg conn.Sending.max hsnd : c2.incarnation.send.max = _),
+    (congrArg conn.Sending.fin hsnd : c2.incarnation.send.fin = _),
+    (congrArg conn.Sending.iss hsnd : c2.incarnation.send.iss = _), hwnd, hwnd,
+    (congrArg (fun r : conn.Receiving => r.irs.val) h2rcv).trans hirs, hwl2,
+    (congrArg (fun r : conn.Receiving => r.irs.val) h2rcv).trans hirs,
+    (congrArg (fun r : conn.Receiving => r.next.val) h2rcv).trans hnxt,
+    (congrArg conn.Receiving.edge h2rcv).trans (congrArg conn.Receiving.next h2rcv).symm,
+    (congrArg conn.Receiving.urgent h2rcv).trans (congrArg conn.Receiving.next h2rcv).symm,
+    (congrArg conn.Receiving.fin h2rcv).trans
+      (congrArg conn.Receiving.fin h1rcv : c1.incarnation.recv.fin = _),
+    (congrArg conn.Timers.retransmit h2tm).trans h1tr, (congrArg conn.Timers.persist h2tm).trans h1tp,
+    (congrArg conn.Timers.time_wait h2tm).trans h1ttw, (congrArg conn.Timers.ack h2tm).trans h1ta,
+    ?_, ?_, h2rb.trans h1rb, h2early.trans h1early⟩
+  · show (if CrossingEcnSetup c2 seg.flags = true then
+        ({ c2.incarnation.agreed with ecn := .On } : conn.Agreed) else c2.incarnation.agreed).send_shift.val ≤ 14
+    split <;> exact h2ss
+  · show (if CrossingEcnSetup c2 seg.flags = true then
+        ({ c2.incarnation.agreed with ecn := .On } : conn.Agreed) else c2.incarnation.agreed).receive_shift.val ≤ 14
+    split <;> exact h2rs
+
+#print axioms arrive_syn_sent_crossing_facts
 
 /-! ## The host's `take_general` -/
 
