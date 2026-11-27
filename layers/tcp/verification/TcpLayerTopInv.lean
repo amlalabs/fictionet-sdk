@@ -837,13 +837,13 @@ theorem keptPeerFin_none_iff {Bf Rn : Type} (row : conn.Conn Bf Rn) :
   split <;> simp_all
 
 theorem keptPeerFin_fresh {Bf Rn : Type} (row : conn.Conn Bf Rn)
-    (marker : row.recv_cold.early_fin = seq.FAR) (edge : row.recv.edge.val ≤ seq.LIMIT.val) :
-    keptPeerFin row = none := by
+    (marker : row.recv_cold.early_fin = seq.FAR) : keptPeerFin row = none := by
   rw [keptPeerFin_none_iff]
   rintro ⟨_, _, inside⟩
   rw [marker] at inside
-  have horizon : seq.LIMIT.val ≤ seq.FAR.val := by unfold seq.LIMIT seq.FAR; decide
-  exact (Nat.not_lt_of_ge (edge.trans horizon)) inside
+  have far : seq.FAR.val = 2 ^ 64 - 1 := by unfold seq.FAR; rfl
+  have edge : row.recv.edge.val < 2 ^ 64 := row.recv.edge.hBounds
+  omega
 
 /-- Full row <-> incarnation refinement map between a live row `row` (at record
 ID `nm`) and its current `HostForm.Inc` incarnation `inc` across Phases 1–4. -/
