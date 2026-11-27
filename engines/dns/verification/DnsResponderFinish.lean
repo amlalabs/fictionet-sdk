@@ -1271,4 +1271,40 @@ theorem finish_tail (MI : responder.Memory M Z R B O S X) (s : responder.Server 
       simp only [hfit, ↓reduceIte, hreq, bind_ok, hv2, hp, hpfit]
       exact hem
 
+theorem Frame.trans {MI : responder.Memory M Z R B O S X} {s s1 s2 : responder.Server M Z R B O S X}
+    (h1 : DnsResponderBare.Frame MI s s1) (h2 : DnsResponderBare.Frame MI s1 s2) :
+    DnsResponderBare.Frame MI s s2 := by
+  obtain ⟨t, t2, sc, rfl, hst, hsec⟩ := h1
+  obtain ⟨u, u2, sc', rfl, hst', hsec'⟩ := h2
+  refine ⟨u, u2, sc', rfl, fun st h => ?_, fun rs h => ?_⟩
+  · obtain ⟨st', h', hl⟩ := hst st h
+    obtain ⟨st'', h'', hl'⟩ := hst' st' h'
+    exact ⟨st'', h'', hl'.trans hl⟩
+  · obtain ⟨rs', h', hl⟩ := hsec rs h
+    obtain ⟨rs'', h'', hl'⟩ := hsec' rs' h'
+    exact ⟨rs'', h'', hl'.trans hl⟩
+
+theorem slice_set_after {α : Type} (l : List α) (a b c : Nat) (x : α) (hab : a < b) :
+    (l.set a x).slice b c = l.slice b c := by
+  unfold List.slice
+  rw [List.drop_set]
+  simp [hab]
+
+/-- The question staged in full at the stage's front stands for the
+question (`DnsEncAccept.QMean`). -/
+theorem qmean_of_flat (bytes : Slice Std.U8) (rp : responder.write.Reply) (qn : Dns.Name)
+    (t c : Fin (2 ^ 16)) (hat : Dns.Wire.At (wireOf bytes.val) 0 qn.flat)
+    (hl : rp.qname_len.val = qn.flat.length) (hv : qn.Valid) (ht : t.val = rp.qtype.val)
+    (hc : c.val = rp.qclass.val) :
+    DnsEncAccept.QMean bytes ⟨⟨⟨0#usize, rp.qname_len⟩⟩, rp.qtype, rp.qclass⟩ ⟨qn, t, c⟩ := by
+  have hfl : 0 < qn.flat.length := by
+    rw [Dns.Wire.length_flat]; unfold Dns.Name.wireLength
+    induction qn <;> simp_all
+  have hle := at_length hat hfl
+  obtain ⟨tb, hd⟩ := Dns.Wire.decodeName_flat (wireOf bytes.val) [] hv hat (limit := rp.qname_len.val)
+    (by omega)
+  refine ⟨by simp [wireOf] at hle; simp [Slice.length]; omega, ⟨tb, ?_⟩, ht, hc⟩
+  rw [spec_eq]
+  simpa [hl] using hd
+
 end DnsResponderFinish
