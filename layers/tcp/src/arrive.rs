@@ -843,6 +843,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[inline(never)]
     pub const fn listen_again(&mut self) {
         self.incarnation.state = State::Listen;
+        self.incarnation.retrans.first_handoff = crate::conn::FirstHandoff::None;
         self.send_buffer.clear();
         self.recv_buffer.clear();
         self.early.clear();
@@ -864,6 +865,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[inline(never)]
     pub const fn close_row(&mut self) {
         self.incarnation.state = State::Closed;
+        self.incarnation.retrans.first_handoff = crate::conn::FirstHandoff::None;
         self.incarnation.timers = crate::conn::Timers::NONE;
         self.incarnation.keep_alive_at = FAR;
         self.incarnation.user_timeout_at = FAR;

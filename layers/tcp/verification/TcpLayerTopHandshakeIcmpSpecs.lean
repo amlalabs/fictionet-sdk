@@ -2004,6 +2004,7 @@ def synSentAbortedRow {B E : Type} (row : conn.Conn B E)
     incarnation.cold_mask := row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW)
     incarnation.timers := conn.Timers.NONE
     incarnation.send := { row.send with fin := .None }
+    incarnation.retrans.first_handoff := .None
     send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize }
     recv_buffer := { row.recv_buffer with start := 0#usize, len := 0#usize }
     early := { row.early with len := 0#usize }

@@ -1043,7 +1043,7 @@ private theorem quietRowWf_mono {Bf Rn : Type}
     hwf.burst.closed_wake, hwf.burst.listen_wake, hwf.burst.reopen_tw, hwf.burst.idle_exact, fun hft => by
       obtain ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ := hwf.burst.ft hft
       exact ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, le_trans a10 hle, a11, a12, a13⟩,
-    le_trans hwf.burst.now_le hle, hwf.burst.rto_cap⟩,
+    le_trans hwf.burst.now_le hle, hwf.burst.rto_cap, hwf.burst.held_deadline⟩,
    hwf.live_no_reset, hwf.tw_only, hwf.wake_eq, hwf.idle_exact, hwf.send_mss_le, hwf.tw_buf_zero,
    hwf.native_limits⟩
 
@@ -1452,9 +1452,22 @@ private theorem tick_quiet_timers {B E : Type}
         else do
           let b2 ← seq.reached self1.incarnation.timers.retransmit now
           let self2 ← if b2 then
-              if (self1.incarnation.send.max = self1.incarnation.send.una) && self1.incarnation.ecn.timer_hold then
-                conn.Conn.refresh_cold_mask iR iM eR eM
-                  { self1 with incarnation.timers.retransmit := seq.FAR, incarnation.ecn.timer_hold := false }
+              if (self1.incarnation.send.max = self1.incarnation.send.una) && self1.incarnation.ecn.timer_hold then do
+                let (fh, pending) ← match self1.incarnation.retrans.first_handoff with
+                  | conn.FirstHandoff.None => ok (conn.FirstHandoff.None, false)
+                  | conn.FirstHandoff.Deferred => ok (conn.FirstHandoff.Deferred, true)
+                let deadline ← if pending then do
+                    let rto ← conn.Conn.rto_ms iR iM eR eM
+                      { self1 with incarnation.retrans.first_handoff := fh,
+                                   incarnation.ecn.timer_hold := false }
+                    ok (core.num.U64.saturating_add self1.incarnation.retrans.una_since rto)
+                  else ok seq.FAR
+                let ready ← conn.Conn.refresh_cold_mask iR iM eR eM
+                  { self1 with incarnation.timers.retransmit := deadline,
+                               incarnation.retrans.first_handoff := fh,
+                               incarnation.ecn.timer_hold := false }
+                let due ← seq.reached ready.incarnation.timers.retransmit now
+                if due then output.Conn.retransmit_timeout iR iM eR eM ready now else ok ready
               else
                 output.Conn.retransmit_timeout iR iM eR eM self1 now
             else ok self1
@@ -1610,14 +1623,225 @@ private theorem tick_quiet_timers {B E : Type}
           | true =>
             simp only [↓reduceIte] at hself2
             split at hself2
-            · obtain ⟨_, refresh⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM _
-              rw [refresh] at hself2
-              obtain rfl := ok_inj hself2
-              right; right
-              exact ⟨hidle_basic.1, hidle_basic.2.2.1, hidle_basic.2.2.2.1, hidle_basic.2.1,
-                hidle_basic.2.2.2.2.2.2.2.1, idleBuffer,
-                by rw [hidle_basic.2.2.2.2.2.1]; exact hrto,
-                hidle_basic.2.2.2.2.2.2.2.2.2.2.1, le_refl _, fun hlt => hlt⟩
+            · -- The hold release restores a retained deadline and runs the ordinary retry when due.
+              obtain ⟨⟨fh, pending⟩, _, hself2⟩ := bind_ok_inv hself2
+              simp only [uncurry_apply_pair] at hself2
+              obtain ⟨deadline, _, hself2⟩ := bind_ok_inv hself2
+              obtain ⟨readyRow, hready, hself2⟩ := bind_ok_inv hself2
+              let released : conn.Conn B E := { self1 with incarnation.timers.retransmit := deadline, incarnation.retrans.first_handoff := fh, incarnation.ecn.timer_hold := false }
+              obtain ⟨mask, refreshed⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM released
+              obtain rfl := ok_inj (hready.symm.trans refreshed)
+              set ready : conn.Conn B E := { released with incarnation.cold_mask := mask } with readyDef
+              obtain ⟨due, hdue, hself2⟩ := bind_ok_inv hself2
+              cases due with
+              | false =>
+                simp only [Bool.false_eq_true, ↓reduceIte] at hself2
+                obtain rfl := ok_inj hself2
+                right; right
+                exact ⟨hidle_basic.1, hidle_basic.2.2.1, hidle_basic.2.2.2.1, hidle_basic.2.1,
+                  hidle_basic.2.2.2.2.2.2.2.1, idleBuffer,
+                  by rw [hidle_basic.2.2.2.2.2.1]; exact hrto,
+                  hidle_basic.2.2.2.2.2.2.2.2.2.2.1, le_refl _,
+                  fun hlt => (hnot_reached _ hdue).2 hlt⟩
+              | true =>
+                simp only [↓reduceIte] at hself2
+                have idleCong1 : self1.incarnation.congestion = row.incarnation.congestion := by
+                  obtain ⟨_, outcome⟩ := hcl_f rfl
+                  rcases outcome with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, changed, same, _, _, _, _⟩
+                  · rfl
+                  · subst same
+                    rcases changed with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+                have hidle_basic : ready.incarnation.state = row.incarnation.state ∧ ready.now = i_now ∧
+                    ready.owes = true ∧ ready.reset = row.reset ∧
+                    ready.incarnation.send = row.incarnation.send ∧
+                    ready.incarnation.rtt = row.incarnation.rtt ∧
+                    ready.incarnation.rtt_config = row.incarnation.rtt_config ∧
+                    ready.incarnation.agreed = row.incarnation.agreed ∧ True ∧
+                    ready.incarnation.timers.ack = row.incarnation.timers.ack ∧
+                    ready.incarnation.timers.time_wait = row.incarnation.timers.time_wait ∧
+                    ready.incarnation.timers.persist = row.incarnation.timers.persist ∧
+                    ready.reopen = row.reopen :=
+                  ⟨hidle_basic.1, hidle_basic.2.1, hidle_basic.2.2.1, hidle_basic.2.2.2.1,
+                    hidle_basic.2.2.2.2.1, hidle_basic.2.2.2.2.2.1, hidle_basic.2.2.2.2.2.2.1,
+                    hidle_basic.2.2.2.2.2.2.2.1, trivial, hidle_basic.2.2.2.2.2.2.2.2.2.1,
+                    hidle_basic.2.2.2.2.2.2.2.2.2.2.1, hidle_basic.2.2.2.2.2.2.2.2.2.2.2.1,
+                    hidle_basic.2.2.2.2.2.2.2.2.2.2.2.2⟩
+                have idleBuffer : ready.send_buffer = row.send_buffer := idleBuffer
+                obtain ⟨_, _, _, _, _, una, _, valid, bounded, floor, _, _, _, _, _⟩ := hwf_now.burst.ft hft
+                obtain ⟨span, mss, cfg, cap⟩ := hwf_now.native_limits hft
+                have idleCong : ready.incarnation.congestion = row.incarnation.congestion := idleCong1
+                have sameSend : ready.send = row.send := hidle_basic.2.2.2.2.1
+                have sameCongestion : ready.congestion = row.congestion := idleCong
+                have sameConfig : ready.rtt_config = row.rtt_config := hidle_basic.2.2.2.2.2.2.1
+                have sameRtt : ready.rtt = row.rtt := hidle_basic.2.2.2.2.2.1
+                obtain ⟨after, actual, closing, waiting⟩ := TcpLayerTopTimersTickRto.retransmit_timeout_spec
+                  iR iM eR eM ready now
+                  (by rw [sameSend]; exact una)
+                  (by rw [sameSend]; exact span)
+                  (by rw [sameCongestion]; exact mss)
+                  (by rw [sameConfig]; exact cfg)
+                  (by rw [sameConfig]; exact valid)
+                  (by rw [sameRtt]; exact bounded)
+                  (by rw [sameRtt]; exact floor)
+                  (by rw [sameRtt]; exact cap)
+                have native := ok_inj (hself2.symm.trans actual)
+                subst self2
+                let syn := decide (ready.send.una = ready.send.iss)
+                let zwp := !syn && (ready.send.window == 0#u64)
+                let since := if zwp then ready.retrans.probe_since else ready.retrans.una_since
+                let marked : conn.Conn B E :=
+                  if since.val < seq.FAR.val ∧
+                      conn.R1_RETRANSMISSIONS.val ≤ (TcpLayerTopTimersTickRto.rtoExpiryCount ready).val ∧
+                      ¬ (ready.send.una ≠ ready.send.iss ∧ ready.send.window = 0#u64 ∧
+                        ready.incarnation.probe_answered = conn.Answered.Yes) then
+                    { TcpLayerTopTimersTickRto.clearLimitedTransmit ready with
+                      incarnation.cold_mask := if ready.incarnation.retrans.r1_advised then
+                          (TcpLayerTopTimersTickRto.clearLimitedTransmit ready).incarnation.cold_mask
+                        else (TcpLayerTopTimersTickRto.clearLimitedTransmit ready).incarnation.cold_mask ||| conn.COLD_RX
+                      incarnation.retrans := { ready.incarnation.retrans with
+                        retransmissions := TcpLayerTopTimersTickRto.rtoExpiryCount ready
+                        r1_advised := true
+                        negative_advice_owed := true }
+                      reports := match ready.incarnation.retrans.r1_advised, ready.settings.reports with
+                        | false, .On => { ready.reports with r1 := true, pending := true }
+                        | _, _ => ready.reports }
+                  else
+                    { TcpLayerTopTimersTickRto.clearLimitedTransmit ready with
+                      incarnation.retrans := { ready.incarnation.retrans with
+                        retransmissions := TcpLayerTopTimersTickRto.rtoExpiryCount ready } }
+                have markedFrame :
+                    marked.incarnation.state = ready.incarnation.state ∧ marked.reset = ready.reset ∧
+                    marked.reopen = ready.reopen ∧ marked.now = ready.now ∧ marked.owes = ready.owes ∧
+                    marked.incarnation.agreed = ready.incarnation.agreed ∧
+                    marked.send_buffer = ready.send_buffer ∧
+                    marked.incarnation.timers = ready.incarnation.timers := by
+                  unfold marked
+                  split <;> simp [TcpLayerTopTimersTickRto.clearLimitedTransmit]
+                obtain ⟨markedState, markedReset, markedReopen, markedNow, markedOwes, markedAgreed,
+                  markedBuffer, markedTimers⟩ := markedFrame
+                by_cases hit : TcpLayerTopTimersTickReturnRun.R2Hit ready now
+                · obtain ⟨restore, listen, close⟩ := closing hit
+                  by_cases saved : ready.incarnation.state = .SynReceived ∧
+                      ready.reopen.from_tw = true ∧ ready.reopen.saved.isSome = true
+                  · obtain ⟨restored, due, restoreRun, dueRun, stops, continues⟩ := restore saved
+                    have nativeSaved : ∃ sv : conn.Incarnation, ready.reopen.saved = some sv := by
+                      cases witness : ready.reopen.saved with
+                      | none => simp [witness] at saved
+                      | some sv => exact ⟨sv, rfl⟩
+                    obtain ⟨sv, present⟩ := nativeSaved
+                    have sameSaved : row.reopen.saved = some sv := by
+                      rw [← hidle_basic.2.2.2.2.2.2.2.2.2.2.2.2]
+                      exact present
+                    have savedWf := hwf_now.burst.reopen_tw
+                      (hidle_basic.1.symm.trans saved.1)
+                      (hidle_basic.2.2.2.2.2.2.2.2.2.2.2.2 ▸ saved.2.1) sameSaved
+                    have recorded : marked.reopen.saved = some sv := by rw [markedReopen, present]
+                    obtain ⟨m, restoreNative, _⟩ := TcpLayerTopTimersTickRto.restore_time_wait_spec
+                      iR iM eR eM marked sv recorded
+                    change arrive.Conn.restore_time_wait iR iM eR eM marked = ok restored at restoreRun
+                    have concrete := ok_inj (restoreRun.symm.trans restoreNative)
+                    subst restored
+                    cases due with
+                    | true =>
+                      obtain ⟨_, closed, _, closedRun, shape, _, _, _, _⟩ :=
+                        TcpLayerTopTimersTickRow.close_row_spec iR iM eR eM _
+                      have done := ok_inj ((stops rfl).symm.trans closedRun)
+                      subst after
+                      subst closed
+                      exact Or.inl ⟨rfl, Or.inl rfl⟩
+                    | false =>
+                      have same := continues rfl
+                      subst after
+                      right; left
+                      refine ⟨rfl, markedReset.trans hidle_basic.2.2.2.1, savedWf.rto_floor,
+                        rfl, by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE],
+                        by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE],
+                        by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE],
+                        by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE],
+                        fun finite => ?_⟩
+                      obtain ⟨value, tested, dueCond⟩ := TcpLayerTopTimersTickRow.time_wait_due_spec
+                        iR iM eR eM _ now
+                      have noDue := ok_inj (tested.symm.trans dueRun)
+                      subst value
+                      by_contra hlate
+                      exact Bool.false_ne_true (dueCond.mpr ⟨rfl, Or.inl ⟨by omega, by omega⟩⟩)
+                  · by_cases passive : ready.incarnation.state = .SynReceived ∧ ready.incarnation.opened = .Passive
+                    · obtain ⟨_, result, _, listenRun, shape, _, _, _, _⟩ :=
+                        TcpLayerTopTimersTickRto.listen_again_spec iR iM eR eM marked
+                      have found := listen ⟨passive.1, fun h => saved ⟨passive.1, h⟩, passive.2⟩
+                      change arrive.Conn.listen_again iR iM eR eM marked = ok after at found
+                      have same := ok_inj (found.symm.trans listenRun)
+                      subst after
+                      subst result
+                      exact Or.inl ⟨rfl, Or.inr ⟨rfl, markedReset.trans hidle_basic.2.2.2.1⟩⟩
+                    · obtain ⟨_, _, shape⟩ := close (by
+                        rintro ⟨syn, within | opened⟩
+                        · exact saved ⟨syn, within⟩
+                        · exact passive ⟨syn, opened⟩)
+                      rw [shape]
+                      exact Or.inl ⟨rfl, Or.inl rfl⟩
+                · have backoff := waiting hit
+                  have later (deadline : U64) (rtt : fictionet_core.rtt.Tcp)
+                      (deadlineValue : deadline.val = min (now.val + rtt.rto.val) seq.FAR.val)
+                      (rttFloor : 1000 ≤ rtt.rto.val) :
+                      now.val < seq.FAR.val → now.val < deadline.val := by
+                    rw [deadlineValue]
+                    intro nonFar
+                    exact lt_min (by omega) nonFar
+                  have state := markedState.trans hidle_basic.1
+                  have work := markedOwes.trans hidle_basic.2.2.1
+                  have reset := markedReset.trans hidle_basic.2.2.2.1
+                  have clock := markedNow.trans hidle_basic.2.1
+                  have agreed := markedAgreed.trans hidle_basic.2.2.2.2.2.2.2.1
+                  have buffer := markedBuffer.trans idleBuffer
+                  have idleDeadline : marked.incarnation.timers.idle = ready.incarnation.timers.idle :=
+                    congrArg (fun x : conn.Timers => x.idle) markedTimers
+                  have tw := (congrArg conn.Timers.time_wait markedTimers).trans
+                    hidle_basic.2.2.2.2.2.2.2.2.2.2.1
+                  rcases backoff with ⟨_, rtt, deadline, _, doubled, rttFloor, _, _, deadlineValue, shape⟩ |
+                    ⟨_, _, _, rtt, _, _, _, _, _, _, _, deadline, _, _, _, rttFloor, _, _, _, deadlineValue,
+                      _, _, _, _, shape, _⟩
+                  · rcases shape with ⟨_, shape⟩ | ⟨_, ka, ut, idle, wake, arm, shape⟩
+                    · rw [shape]
+                      exact Or.inr (Or.inr ⟨state, work, reset, clock, agreed, buffer, rttFloor, tw,
+                        by
+                          change ready.timers.idle.val ≤ marked.timers.idle.val
+                          rw [idleDeadline],
+                        later deadline rtt deadlineValue rttFloor⟩)
+                    · have ⟨_, _, _, _, _, _, _, _, _, _, _, _, idleOk, _, _⟩ := hwf_now.burst.ft hft
+                      have cached : ready.timers.idle.val ≤ min (kaDeadline ready) (utDeadline ready) :=
+                        TcpLayerTopTimersBurstHost.idle_due_cached_deadline iR iM eR eM
+                          { row with owes := true, now := i_now } self1 now (fun _ => hiss)
+                          idleOk hwf_now.burst.idle_exact hid_sp
+                      have markedCached : marked.timers.idle.val ≤ min (kaDeadline marked) (utDeadline marked) := by
+                        unfold marked
+                        split <;> exact cached
+                      have markedSender : HasFourTuple marked.state → marked.send.iss.val ≤ marked.send.una.val := by
+                        intro _
+                        unfold marked
+                        split <;> (change ready.send.iss.val ≤ ready.send.una.val; rw [sameSend]; exact hiss)
+                      have markedCap : marked.rtt.rto.val ≤ 60000 := by
+                        unfold marked
+                        split <;> (change ready.rtt.rto.val ≤ 60000; rw [sameRtt]; exact cap)
+                      have doubledGrowth : marked.rtt.rto.val ≤ 2 * marked.rtt.rto.val := by
+                        rw [Nat.two_mul]
+                        exact Nat.le_add_right _ _
+                      have grows : marked.rtt.rto.val ≤ rtt.rto.val :=
+                        (le_min markedCap doubledGrowth).trans_eq doubled.symm
+                      have idleLater := TcpLayerTopTimersBurstHost.waiting_idle_rearm_deadline iR iM eR eM
+                        marked after rtt deadline markedSender markedCached grows arm
+                      have dueLater : ready.timers.idle.val ≤ after.timers.idle.val := by
+                        rw [← idleDeadline]
+                        exact idleLater
+                      rw [shape] at dueLater ⊢
+                      exact Or.inr (Or.inr ⟨state, work, reset, clock, agreed, buffer, rttFloor, tw,
+                        dueLater, later deadline rtt deadlineValue rttFloor⟩)
+                  · rw [shape]
+                    exact Or.inr (Or.inr ⟨state, work, reset, clock, agreed, buffer, rttFloor, tw,
+                      by
+                          change ready.timers.idle.val ≤ marked.timers.idle.val
+                          rw [idleDeadline],
+                        later deadline rtt deadlineValue rttFloor⟩)
             · obtain ⟨_, _, _, _, _, una, _, valid, bounded, floor, _, _, _, _, _⟩ := hwf_now.burst.ft hft
               obtain ⟨span, mss, cfg, cap⟩ := hwf_now.native_limits hft
               have idleCong : self1.incarnation.congestion = row.incarnation.congestion := by

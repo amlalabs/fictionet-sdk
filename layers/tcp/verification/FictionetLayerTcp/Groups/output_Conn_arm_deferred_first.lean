@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
+public import FictionetLayerTcp.Groups.conn_FirstHandoff
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
@@ -48,38 +49,80 @@ def output.Conn.arm_deferred_first
   then
     if self.incarnation.timers.retransmit = seq.FAR
     then
-      if plan.seq = self.incarnation.send.una
+      let (fh, b) ←
+        match self.incarnation.retrans.first_handoff with
+        | conn.FirstHandoff.None => ok (conn.FirstHandoff.None, true)
+        | conn.FirstHandoff.Deferred => ok (conn.FirstHandoff.Deferred, false)
+      if b
       then
-        let (s, b) ←
-          match self.incarnation.state with
-          | conn.State.Closed => ok (conn.State.Closed, true)
-          | conn.State.Listen => ok (conn.State.Listen, true)
-          | conn.State.SynSent => ok (conn.State.SynSent, false)
-          | conn.State.SynReceived => ok (conn.State.SynReceived, false)
-          | conn.State.Established => ok (conn.State.Established, false)
-          | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
-          | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
-          | conn.State.CloseWait => ok (conn.State.CloseWait, false)
-          | conn.State.Closing => ok (conn.State.Closing, false)
-          | conn.State.LastAck => ok (conn.State.LastAck, false)
-          | conn.State.TimeWait => ok (conn.State.TimeWait, true)
-        if b
+        if plan.seq = self.incarnation.send.una
         then
-          ok { self with incarnation := { self.incarnation with state := s } }
-        else
-          let i ← lift (arrive.SYN ||| arrive.FIN)
-          let i1 ← lift (plan.flags &&& i)
-          if (plan.text != 0#u64) || (i1 != 0#u8)
+          let (s, b1) ←
+            match self.incarnation.state with
+            | conn.State.Closed => ok (conn.State.Closed, true)
+            | conn.State.Listen => ok (conn.State.Listen, true)
+            | conn.State.SynSent => ok (conn.State.SynSent, false)
+            | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+            | conn.State.Established => ok (conn.State.Established, false)
+            | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+            | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+            | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+            | conn.State.Closing => ok (conn.State.Closing, false)
+            | conn.State.LastAck => ok (conn.State.LastAck, false)
+            | conn.State.TimeWait => ok (conn.State.TimeWait, true)
+          if b1
           then
-            let i2 ←
-              if self.incarnation.send.una != self.incarnation.send.iss
-              then
-                if self.incarnation.send.window = 0#u64
-                then ok now
+            ok
+              {
+                self
+                  with
+                  incarnation :=
+                    {
+                      self.incarnation
+                        with
+                        state := s,
+                        retrans :=
+                          { self.incarnation.retrans with first_handoff := fh }
+                    }
+              }
+          else
+            let i ← lift (arrive.SYN ||| arrive.FIN)
+            let i1 ← lift (plan.flags &&& i)
+            if (plan.text != 0#u64) || (i1 != 0#u8)
+            then
+              let i2 ←
+                if self.incarnation.send.una != self.incarnation.send.iss
+                then
+                  if self.incarnation.send.window = 0#u64
+                  then ok now
+                  else ok self.incarnation.retrans.probe_since
                 else ok self.incarnation.retrans.probe_since
-              else ok self.incarnation.retrans.probe_since
-            let i3 ←
-              conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
+              let i3 ←
+                conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst
+                  {
+                    self
+                      with
+                      incarnation :=
+                        {
+                          self.incarnation
+                            with
+                            state := s,
+                            retrans :=
+                              {
+                                self.incarnation.retrans
+                                  with
+                                  una_since := now,
+                                  probe_since := i2,
+                                  retransmissions := 0#u8,
+                                  first_handoff := conn.FirstHandoff.Deferred,
+                                  r1_advised := false
+                              }
+                        }
+                  }
+              let i4 ← lift (core.num.U64.saturating_add now i3)
+              conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                 coreconvertAsMutESliceRunInst
                 {
@@ -97,37 +140,52 @@ def output.Conn.arm_deferred_first
                                 una_since := now,
                                 probe_since := i2,
                                 retransmissions := 0#u8,
+                                first_handoff := conn.FirstHandoff.Deferred,
                                 r1_advised := false
                             }
                       }
+                } i4
+            else
+              ok
+                {
+                  self
+                    with
+                    incarnation :=
+                      {
+                        self.incarnation
+                          with
+                          state := s,
+                          retrans :=
+                            { self.incarnation.retrans with first_handoff := fh
+                            }
+                      }
                 }
-            let i4 ← lift (core.num.U64.saturating_add now i3)
-            conn.Conn.set_retransmit coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              {
-                self
-                  with
-                  incarnation :=
-                    {
-                      self.incarnation
-                        with
-                        state := s,
-                        retrans :=
-                          {
-                            self.incarnation.retrans
-                              with
-                              una_since := now,
-                              probe_since := i2,
-                              retransmissions := 0#u8,
-                              r1_advised := false
-                          }
-                    }
-              } i4
-          else
-            ok
-              { self with incarnation := { self.incarnation with state := s } }
-      else ok self
+        else
+          ok
+            {
+              self
+                with
+                incarnation :=
+                  {
+                    self.incarnation
+                      with
+                      retrans :=
+                        { self.incarnation.retrans with first_handoff := fh }
+                  }
+            }
+      else
+        ok
+          {
+            self
+              with
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    retrans :=
+                      { self.incarnation.retrans with first_handoff := fh }
+                }
+          }
     else ok self
   else ok self
 

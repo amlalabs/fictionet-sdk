@@ -15,8 +15,8 @@ use crate::arrive::{ACK, CWR, ECE, FIN, PSH, SYN, URG};
 use crate::assemble::Run;
 use crate::congestion::{self, Algorithm, Repair, Resend};
 use crate::conn::{
-    Answered, COLD_IW, COLD_LIMITED, COLD_RX, COLD_TX, CloseReport, Conn, Ecn, Fin, Nagle,
-    PartialAck, Sack, Scaling, Stamps, State,
+    Answered, COLD_IW, COLD_LIMITED, COLD_RX, COLD_TX, CloseReport, Conn, Ecn, Fin, FirstHandoff,
+    Nagle, PartialAck, Sack, Scaling, Stamps, State,
 };
 use crate::seq::{FAR, max64, min64, reached, sub0, wire};
 
@@ -1370,11 +1370,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.offered(built.window);
             }
         }
-        if (plan.text > 0)
-            | (occupies
-                & ((self.incarnation.timers.retransmit == FAR)
-                    | (prev_max == self.incarnation.send.una)))
-        {
+        let rearm = occupies
+            & ((self.incarnation.timers.retransmit == FAR)
+                | (prev_max == self.incarnation.send.una));
+        if (plan.text > 0) | rearm {
             let rto = self.rto_ms();
             if plan.text > 0 {
                 self.incarnation.send_cold.largest_flight_segment =
@@ -1391,19 +1390,28 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     timer_changed = true;
                 }
             }
-            if occupies
-                & ((self.incarnation.timers.retransmit == FAR)
-                    | (prev_max == self.incarnation.send.una))
-            {
-                // A first segment deferred by the link already has a running
-                // timer and a stall count. An ECN timer hold belongs to a
-                // previous flight.
-                if (self.incarnation.timers.retransmit == FAR) | self.incarnation.ecn.timer_hold {
+            if rearm {
+                // The lower-layer handoff already started this stall.
+                let first_deferred = matches!(
+                    self.incarnation.retrans.first_handoff,
+                    FirstHandoff::Deferred
+                );
+                if first_deferred {
+                    if end > prev_max {
+                        self.incarnation.retrans.first_handoff = FirstHandoff::None;
+                    }
+                } else if (self.incarnation.timers.retransmit == FAR)
+                    | self.incarnation.ecn.timer_hold
+                {
                     self.incarnation.retrans.una_since = now;
                     self.incarnation.retrans.r1_advised = false;
                     self.incarnation.retrans.retransmissions = 0;
                 }
-                let at = now.saturating_add(rto);
+                let at = if first_deferred && self.incarnation.ecn.timer_hold {
+                    self.incarnation.timers.retransmit
+                } else {
+                    now.saturating_add(rto)
+                };
                 if (self.incarnation.timers.retransmit == FAR)
                     | (at > self.incarnation.timers.retransmit)
                 {
@@ -1529,6 +1537,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub(crate) const fn arm_deferred_first(&mut self, plan: &Plan, now: u64) {
         if self.incarnation.send.max == self.incarnation.send.una
             && self.incarnation.timers.retransmit == FAR
+            && matches!(self.incarnation.retrans.first_handoff, FirstHandoff::None)
             && plan.seq == self.incarnation.send.una
             && !matches!(
                 self.incarnation.state,
@@ -1536,6 +1545,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             )
             && ((plan.text != 0) | ((plan.flags & (SYN | FIN)) != 0))
         {
+            self.incarnation.retrans.first_handoff = FirstHandoff::Deferred;
             self.incarnation.retrans.una_since = now;
             self.incarnation.retrans.r1_advised = false;
             self.incarnation.retrans.retransmissions = 0;
@@ -1574,8 +1584,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 & self.incarnation.ecn.timer_hold
             {
                 self.incarnation.ecn.timer_hold = false;
-                self.incarnation.timers.retransmit = FAR;
+                self.incarnation.timers.retransmit = if matches!(
+                    self.incarnation.retrans.first_handoff,
+                    FirstHandoff::Deferred
+                ) {
+                    self.incarnation
+                        .retrans
+                        .una_since
+                        .saturating_add(self.rto_ms())
+                } else {
+                    FAR
+                };
                 self.refresh_cold_mask();
+                if reached(self.incarnation.timers.retransmit, now) {
+                    self.retransmit_timeout(now);
+                }
             } else {
                 self.retransmit_timeout(now);
             }

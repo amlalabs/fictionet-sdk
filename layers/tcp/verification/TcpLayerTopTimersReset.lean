@@ -894,7 +894,8 @@ private theorem rowMatches_first_arm {Bf Rn : Type}
         una_since := now
         probe_since := probe
         r1_advised := false
-        retransmissions := 0#u8 }
+        retransmissions := 0#u8
+        first_handoff := .Deferred }
       timers := { row.incarnation.timers with retransmit := deadline, wake := wake } } } inc := by
   have noFlight : ¬ row.send.una.val < row.send.max.val := by
     rw [empty]

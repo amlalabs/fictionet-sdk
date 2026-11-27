@@ -51,6 +51,7 @@ abbrev closedRow (c : conn.Conn B E) : conn.Conn B E :=
       cold_mask := c.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
       timers := conn.Timers.NONE,
       send := { c.send with fin := conn.Fin.None },
+      retrans := { c.incarnation.retrans with first_handoff := .None },
       keep_alive_at := seq.FAR,
       user_timeout_at := seq.FAR,
       keep_alive_owed := conn.KeepAlive.No,
