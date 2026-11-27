@@ -20,7 +20,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRecoverable
 open TcpLayerTopTimersWake (Hot planOf walk MinIn NearWork far_val earliest_loop_spec near_max_loop_spec)
-open TcpLayerTopTimersChosen (earliest_spec effNow)
+open TcpLayerTopTimersChosen (earliest_spec effNow effNow_val)
 open TcpLayerTopTimersPlan (planOf_total ack_owed_plan_not_nothing pull_nothing_no_pending)
 open TcpLayerTopTimersWakeStep (isDefRow HotNonDefIn NonDefLeIn earliest_deferred_spec
   earliest_deferred_loop_spec dwalk dwalkEnd)
@@ -1339,5 +1339,133 @@ theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
 #print axioms offer_time_wait_due_records
 
 end TimeWait
+
+section PrepareTimeWait
+
+variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+
+/-- The native scan can finish without a header while closing due
+TIME-WAIT rows among quiet slots and preserving every queued report. -/
+theorem prepare_quiet_and_time_wait_due
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (rel : TcpTopRel mem laws config key s l h)
+    (empty : s.owed_len = 0#usize) (clear : s.deferred_mask = 0#u8)
+    (readyRows : ∀ i row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) →
+      ((row.timers.wake < seq.FAR → effNow s now < row.timers.wake) ∧ row.owes = false) ∨
+      (row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) ∧
+        (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧ row.state = .TimeWait ∧
+        ((row.timers.time_wait.val ≤ (effNow s now).val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
+          (effNow s now = seq.FAR ∧ row.incarnation.tw_at_far = true))) :
+    let m := tcpTakes mem
+    let r := tcpHostForm config.receive_bytes key
+    ∃ after es, m.LayerInst.prepare s now = ok (none, after) ∧
+      TcpTopRel mem laws config key after (l ++ es) h ∧ r.At (r.clock l now) es ∧
+      OnTime r l es (r.clock l now) (r.clock l now) := by
+  intro m r
+  let t := r.clock l now
+  let Allowed (row : conn.Conn Bf Rn) : Prop :=
+    ((row.timers.wake < seq.FAR → effNow s now < row.timers.wake) ∧ row.owes = false) ∨
+    (row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) ∧
+      (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧ row.state = .TimeWait ∧
+      ((row.timers.time_wait.val ≤ (effNow s now).val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
+        (effNow s now = seq.FAR ∧ row.incarnation.tw_at_far = true))
+  let Ready (len : Option Usize) (current : Tcp M Bf Rn Rw Ow) : Prop :=
+    len = none ∧ ∃ prior, TcpTopRel mem laws config key current (l ++ prior) h ∧
+      r.At t prior ∧ OnTime r l prior t t ∧ effNow current now = effNow s now ∧
+      ∀ i row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row current.rows i = ok (some row) →
+        Allowed row
+  obtain ⟨_, _, rows, _, _⟩ := rel.witness
+  obtain ⟨count, counted, _⟩ := rows.count_ok
+  have initial : Ready none s := by
+    refine ⟨rfl, [], by simpa only [List.append_nil] using rel, ?_, ?_, rfl, readyRows⟩
+    · intro _ impossible
+      cases impossible
+    · intro recoverable
+      simpa only [List.append_nil] using recoverable
+  have visit (current : Tcp M Bf Rn Rw Ow) (i : Usize)
+      (invariant : Ready none current) (inside : i < count) :
+      ∃ length next, Tcp.offer mem current i now = ok (length, next) ∧ Ready length next := by
+    have keep := invariant
+    obtain ⟨_, prior, currentRel, priorAt, priorTime, eff, allowed⟩ := invariant
+    obtain ⟨cs, reads, currentRows, notBefore, due⟩ := currentRel.witness
+    obtain ⟨currentCount, currentCounted, _⟩ := currentRows.count_ok
+    obtain ⟨found, back, read, write⟩ := laws.rows.1 current.rows i
+    cases found with
+    | none =>
+      refine ⟨none, current, ?_, keep⟩
+      unfold Tcp.offer
+      rw [write, bind_ok, uncurry_apply_pair, laws.rows.2.2.2 current.rows i back write]
+    | some row =>
+      have bound : i < currentCount := by
+        change i.val < currentCount.val
+        by_contra outside
+        have absent := laws.rows.2.2.1 current.rows currentCount i currentCounted (by omega)
+        rw [read] at absent
+        cases ok_inj absent
+      have present : SlotSome mem current i row := ⟨currentCount, currentCounted, bound, read⟩
+      rcases allowed i row read with ⟨future, quiet⟩ | ⟨wake, notDeferred, expires⟩
+      · obtain ⟨tail, update, kept, _, _, _, _, _, _⟩ :=
+          TcpLayerTopTimersProgress.offer_tail_not_owed_records mem now currentRel reads currentRows
+            notBefore due present write quiet
+        have offer := (TcpLayerTopTimersProgress.offer_of_not_due mem now write
+          (by rw [eff]; exact future)).trans tail
+        refine ⟨none, _, offer, rfl, prior, kept, priorAt, priorTime, ?_, ?_⟩
+        · exact eff
+        · intro j another readAfter
+          apply allowed j another
+          by_cases same : j = i
+          · subst j
+            exact read.trans (update.at_row.symm.trans readAfter)
+          · exact (update.other j same).symm.trans readAfter
+      · have sameTime : r.clock (l ++ prior) now = t := by
+          rw [← TcpLayerTopTimersReset.effNow_eq_clock now currentRel.clock_inv, eff]
+          exact TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
+        obtain ⟨next, events, offer, kept, timed, onTime, _, frame, closed, slot, _, _, _, quiet, far⟩ :=
+          offer_time_wait_due_records now currentRel present
+            (by rw [eff]; exact wake) notDeferred (by rw [eff]; exact expires)
+        have nextEff : effNow next now = effNow s now := by
+          apply UScalar.eq_of_val_eq
+          have clock : next.clock = effNow current now := frame.clock
+          rw [effNow_val, clock, eff, effNow_val]
+          omega
+        refine ⟨none, next, offer, rfl, prior ++ events, ?_, ?_, ?_, nextEff, ?_⟩
+        · simpa only [List.append_assoc] using kept
+        · intro event member
+          rw [sameTime] at timed
+          exact (List.mem_append.1 member).elim (priorAt event) (timed event)
+        · intro recoverable
+          rw [sameTime] at onTime
+          simpa only [List.append_assoc] using onTime (priorTime recoverable)
+        · intro j another readAfter
+          by_cases same : j = i
+          · subst j
+            obtain ⟨_, _, _, closedRead⟩ := slot
+            obtain rfl := Option.some.inj (ok_inj (closedRead.symm.trans readAfter))
+            exact Or.inl ⟨fun finite => ((lt_irrefl seq.FAR) (by simpa only [far] using finite)).elim,
+              quiet⟩
+          · exact allowed j another ((frame.other j same).symm.trans readAfter)
+  obtain ⟨length, scanned, chosen, noHeader, es, kept, timed, onTime, _, _⟩ :=
+    TcpLayerTopTimersProgressWrap.choose_len_of_row_offers_when_empty mem s now count counted
+      empty clear Ready initial visit
+  subst length
+  let after : Tcp M Bf Rn Rw Ow := { scanned with prepared := .Nothing }
+  have run : m.LayerInst.prepare s now = ok (none, after) := by
+    show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
+    unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    rw [chosen, bind_ok]
+    rfl
+  obtain ⟨cs, reads, finalRows, notBefore, due⟩ := kept.witness
+  have finalKept : TcpTopRel mem laws config key after (l ++ es) h :=
+    { kept := kept.kept
+      clock_inv := { kept.clock_inv with }
+      host_queue := { kept.host_queue with }
+      witness := ⟨cs, reads, { finalRows with }, { notBefore with }, { due with }⟩
+      no_wire_close := kept.no_wire_close }
+  exact ⟨after, es, run, finalKept, timed, onTime⟩
+
+#print axioms prepare_quiet_and_time_wait_due
+
+end PrepareTimeWait
 
 end TcpLayerTopTimersFinished
