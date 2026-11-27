@@ -461,3 +461,35 @@ pub fn lose_all<const L: usize, const S: usize, const A: usize>(
         at += 1;
     }
 }
+
+/// Board decision (lost-unsent TCP queries, option (a)): one TCP send to
+/// server `server` that never went out leaves the lookup's TCP count and its
+/// log of sends (`sent`): the latest such row. The work it took stays spent.
+pub fn unsend<const S: usize, const A: usize>(pending: &mut Pending<S, A>, server: usize) {
+    if server >= S {
+        return;
+    }
+    let count = pending.sent_count;
+    let mut found = count;
+    let mut at = count;
+    while at > 0 {
+        at -= 1;
+        if (at < A) & (found == count) {
+            let sent = pending.sent[at];
+            if sent.tcp & (sent.server as usize == server) {
+                found = at;
+            }
+        }
+    }
+    if (found < count) & (pending.tcp_sends[server] > 0) {
+        pending.tcp_sends[server] -= 1;
+        let mut i = found;
+        while i + 1 < count {
+            if i + 1 < A {
+                pending.sent[i] = pending.sent[i + 1];
+            }
+            i += 1;
+        }
+        pending.sent_count = count - 1;
+    }
+}

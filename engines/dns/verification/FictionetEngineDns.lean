@@ -81,6 +81,9 @@ public import FictionetEngineDns.Groups.lookup_begin
 public import FictionetEngineDns.Groups.Dns_retained
 public import FictionetEngineDns.Groups.table_Between
 public import FictionetEngineDns.Groups.lookup_lose
+public import FictionetEngineDns.Groups.reply_connection_remote_loop
+public import FictionetEngineDns.Groups.reply_server_at_loop
+public import FictionetEngineDns.Groups.lookup_unsend_loop0
 public import FictionetEngineDns.Groups.Dns_has_connection
 public import FictionetEngineDns.Groups.Dns_entropy
 public import FictionetEngineDns.Groups.Dns_impl_now
@@ -118,8 +121,7 @@ public import FictionetEngineDns.Groups.reply_question_fits
 public import FictionetEngineDns.Groups.reply_HeaderAction
 public import FictionetEngineDns.Groups.reply_edns_refused
 public import FictionetEngineDns.Groups.reply_Taken
-public import FictionetEngineDns.Groups.reply_server_at_loop
-public import FictionetEngineDns.Groups.reply_connection_remote_loop
+public import FictionetEngineDns.Groups.reply_Dns_route_server
 public import FictionetEngineDns.Groups.slots_Slots_remove_all_loop
 public import FictionetEngineDns.Groups.slots_shift_down_loop
 public import FictionetEngineDns.Groups.rtt_tally

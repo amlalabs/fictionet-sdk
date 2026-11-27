@@ -248,7 +248,10 @@ pub enum Taken {
 
 /// The index among `p`'s servers of the server at `remote`, or the server
 /// count when it is none of them.
-fn server_at<const S: usize, const A: usize>(p: &Pending<S, A>, remote: &crate::Endpoint) -> usize {
+pub(crate) fn server_at<const S: usize, const A: usize>(
+    p: &Pending<S, A>,
+    remote: &crate::Endpoint,
+) -> usize {
     let count = crate::lookup::server_count(&p.request);
     let mut found = count;
     let mut server = 0;
@@ -265,7 +268,7 @@ fn server_at<const S: usize, const A: usize>(p: &Pending<S, A>, remote: &crate::
 
 /// The remote end of connection `key` among the first `count` of
 /// `connections`, if one is live.
-fn connection_remote<const C: usize>(
+pub(crate) fn connection_remote<const C: usize>(
     connections: &[crate::Connection; C],
     count: usize,
     key: u64,

@@ -2,11 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
-public import FictionetEngineDns.Groups.Route
 public import FictionetEngineDns.Groups.Connection
-public import FictionetEngineDns.Groups.slots_Slots
-public import FictionetEngineDns.Groups.lookup_server_count
-public import FictionetEngineDns.Groups.reply_server_at_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -57,23 +53,5 @@ def reply.connection_remote
   Result (Option Endpoint)
   := do
   reply.connection_remote_loop connections count key none 0#usize
-
-/-- [fictionet_engine_dns::reply::{fictionet_engine_dns::Dns<L, S, A, C, Q, P, X>}::route_server]:
-    Source: 'engines/dns/src/reply.rs' -/
-def reply.Dns.route_server
-  {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize} {Q :
-  Std.Usize} {P : Std.Usize} {X : Std.Usize} (self : Dns L S A C Q P X)
-  (slot : Std.Usize) (route : Route) :
-  Result Std.Usize
-  := do
-  let p ← Array.index_usize self.lookups.rows slot
-  match route with
-  | Route.Udp _ remote => reply.server_at p remote
-  | Route.Tcp key =>
-    let o ←
-      reply.connection_remote self.connections self.connection_count key
-    match o with
-    | none => lookup.server_count p.request
-    | some remote => reply.server_at p remote
 
 end fictionet_engine_dns
