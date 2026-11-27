@@ -1110,6 +1110,34 @@ theorem sent_cold_spec {B E : Type}
     · exact hsc sc hb hba hend
   · exact hsc _ limits.1 limits.2.1 limits.2.2
 
+/-- The cold send keeps the retry clock and count. -/
+theorem sent_cold_retry_fields {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row sent : conn.Conn B E) (plan : output.Plan) (prevMax endSeq now : U64)
+    (run : output.Conn.sent_cold bR bM eR eM row plan prevMax endSeq now = ok sent) :
+    sent.incarnation.retrans.una_since = row.incarnation.retrans.una_since ∧
+      sent.incarnation.retrans.retransmissions = row.incarnation.retrans.retransmissions := by
+  have tailKeeps (before : conn.Conn B E)
+      (tail : sentColdTail bR bM eR eM before plan prevMax endSeq now = ok sent) :
+      sent.incarnation.retrans.una_since = before.incarnation.retrans.una_since ∧
+        sent.incarnation.retrans.retransmissions = before.incarnation.retrans.retransmissions := by
+    obtain ⟨actual, executed, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, clock, _, count, _⟩ :=
+      sent_cold_tail_spec bR bM eR eM before plan prevMax endSeq now
+    rw [tail] at executed
+    obtain rfl := Result.ok_injective executed
+    exact ⟨clock, count⟩
+  rw [sent_cold_eq] at run
+  split at run
+  · split at run
+    · obtain rfl := Result.ok_injective run
+      exact ⟨rfl, rfl⟩
+    · have kept := tailKeeps _ run
+      exact kept
+  · have kept := tailKeeps _ run
+    exact kept
+
 /-- The native cold send updates the timer retransmission frontier unless
 initial-window-only work returns before the cold tail. -/
 theorem sent_cold_timer_end_readback {B E : Type}
