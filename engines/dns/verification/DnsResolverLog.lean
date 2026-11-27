@@ -47,6 +47,7 @@ inductive LEv (S : Usize) where
   | out (time : U64) (o : Output) (peer : Option Dns.Endpoint)
   | reply (handle : U64) (time : U64) (src : Option Dns.Endpoint) (facts : ReplyFacts)
   | spend (handle : U64)
+  | ended (handle : U64)
 
 /-- An event's time, if it has one. -/
 def LEv.time? {S : Usize} : LEv S → Option Nat
@@ -54,6 +55,7 @@ def LEv.time? {S : Usize} : LEv S → Option Nat
   | .out t _ _ => some t.val
   | .reply _ t _ _ => some t.val
   | .spend _ => none
+  | .ended _ => none
 
 /-- Whether an event begins the lookup with handle `h`. -/
 def LEv.begins {S : Usize} (h : U64) : LEv S → Bool
@@ -63,6 +65,15 @@ def LEv.begins {S : Usize} (h : U64) : LEv S → Bool
 /-- The life of the lookup with handle `h`: the events after its last begin. -/
 def lifeOf {S : Usize} (tr : List (LEv S)) (h : U64) : List (LEv S) :=
   (tr.reverse.takeWhile (fun e => !e.begins h)).reverse
+
+/-- Whether an event ends the lookup with handle `h`. -/
+def LEv.endsFor {S : Usize} (h : U64) : LEv S → Bool
+  | .ended h' => decide (h' = h)
+  | _ => false
+
+/-- Whether the run shows the end of the last lookup begun with handle `h`. -/
+def endedIn {S : Usize} (tr : List (LEv S)) (h : U64) : Bool :=
+  (lifeOf tr h).any (LEv.endsFor h)
 
 /-- The request of the last lookup begun with handle `h`. -/
 def lastBegin {S : Usize} (tr : List (LEv S)) (h : U64) : Option (Lookup S) :=
@@ -199,7 +210,8 @@ structure Inv2 {L S A C Q P X : Usize} (m : Nat) (tr : List (LEv S))
     (s : Dns L S A C Q P X) : Prop where
   slots : SlotsOk s.lookups
   handles : (live s.lookups).Pairwise (fun a b => a.request.handle ≠ b.request.handle)
-  begun : ∀ p ∈ live s.lookups, lastBegin tr p.request.handle = some p.request
+  begun : ∀ p ∈ live s.lookups, lastBegin tr p.request.handle = some p.request ∧
+    endedIn tr p.request.handle = false
   servers : ∀ p ∈ live s.lookups, ServersOk p.request
   queries : ∀ xs, QueueProofs.Holds s.output xs → ∀ h route id q opt,
     Queued.Query h route id q opt ∈ xs → ∃ p ∈ live s.lookups, p.request.handle = h ∧
