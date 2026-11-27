@@ -5003,7 +5003,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 obtain ⟨state, start, saved, pre, previous, savedRead, history, body⟩ :=
                                   pathRows.1.reopen_saved_sync at_ row incPath
                                     (TcpLayerTopFrameHost.active_before step selectedLive) wasReopened
-                                have prefix : init = pre ++ [previous] := by
+                                have earlierRecords : init = pre ++ [previous] := by
                                   have same : init ++ [incPath] = (pre ++ [previous]) ++ [incPath] := by
                                     rw [← selected, history]
                                     simp
@@ -5012,7 +5012,7 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                 refine ⟨by rw [rowShape]; exact state,
                                   by rw [step.start_eq]; exact start,
                                   saved, pre, previous, by rw [rowShape]; exact savedRead, ?_, ?_⟩
-                                · rw [recordId, step.cs'_nm, prefix, List.append_assoc]
+                                · rw [recordId, step.cs'_nm, earlierRecords, List.append_assoc]
                                   rfl
                                 · obtain ⟨nag, cubic, r2, user, alive, interval, reports, tos, ttl, _⟩ :=
                                     postMatch.settings_sync
