@@ -575,6 +575,75 @@ theorem arp_failure_reachable :
     (arpProbeStep 0 1000 [0] (by decide) (by unfold Arp.RequestSpacing; decide)))
     (arpProbeStep 1000 2000 [0, 1000] (by decide) (by unfold Arp.RequestSpacing; decide))) tick) exhausted
 
+private def resolutionReserve : Config :=
+  { Checks.y with maxOwedUp := some 16, maxResolutionOwedUp := some 32 }
+
+private def ordinaryReports : List Up :=
+  List.replicate 16 (.report (.assigned yLl.toList))
+
+open Link.Examples in
+private def beforeReservedFailures : State :=
+  let q := arpProbing 3000 [0, 1000, 2000]
+  { q with nd := { q.nd with
+      cache := fun a => if a = yLl then some ⟨.incomplete, none, false⟩ else none
+      since := fun a => if a = yLl then 2000 else 0
+      sent := fun a => if a = yLl then 3 else 0
+      owedUp := ordinaryReports } }
+
+set_option maxRecDepth 4096 in
+open Link.Examples in
+/-- Due IPv6 and IPv4 failures append in order behind a full ordinary queue. -/
+theorem resolution_reserve_preserves_fifo :
+    ∃ ndDone arpDone : State,
+      Step resolutionReserve beforeReservedFailures (.nud 3000 yLl (.retransTimeout 3)) ndDone ∧
+      ndDone.nd.cache yLl = none ∧
+      Step resolutionReserve ndDone (.arpResolutionFailed xIp) arpDone ∧
+      arpDone.ArpCoolingDown xIp ∧
+      arpDone.nd.owedUp = ordinaryReports ++ [.unreachable yLl.toList, .unreachable xIp] := by
+  obtain ⟨missed, deadline⟩ := exists_missedAt resolutionReserve beforeReservedFailures.nd 3000
+  let ndBase := (beforeReservedFailures.nd.setEntry 3000 yLl none false).act yLl
+    [.addressUnreachable] resolutionReserve.resolutionOwedUp
+  let ndDone := { beforeReservedFailures.at 3000 with nd :=
+    { ndBase with
+      since := fun a => if a = yLl then 3000 else ndBase.since a
+      missedDeadline := missed } }
+  let arpDone := { ndDone with
+    failed4 := [(xIp, 6000)]
+    nd := { ndDone.nd with owedUp := ndDone.nd.owedUp ++ [Up.unreachable xIp] } }
+  refine ⟨ndDone, arpDone, ?_, ?_, ?_, ?_, ?_⟩
+  · refine ⟨by decide, Or.inr (Or.inr ⟨?_, ?_, ?_, ?_⟩), ?_, missed, deadline, ?_⟩
+    all_goals simp [ndDone, ndBase, beforeReservedFailures, arpProbing, State.initial, TimerAfter, nudStep,
+      maxMulticastSolicit, Checks.y]
+  · simp [ndDone, ndBase, NdState.setEntry, NdState.act]
+  · have retries : ndDone.ArpRetriesExhausted xIp := by
+      change (arpProbing 3000 [0, 1000, 2000]).ArpRetriesExhausted xIp
+      exact ⟨by decide, 2000, rfl, by decide⟩
+    refine ⟨rfl, rfl, by decide, by decide, ?_, retries, ?_, ?_, ?_⟩
+    · simp [State.ArpCoolingDown, ndDone, beforeReservedFailures, arpProbing, State.initial, State.at]
+    · simp [ndDone, beforeReservedFailures, arpProbing, State.initial, State.at]
+    · change ¬ (some 32 : Option Nat).any (· ≤ 17)
+      decide
+    · have expiry : min (2 ^ 64 - 1) (3000 + 3000) = 6000 := by decide +kernel
+      dsimp only [arpDone]
+      rw [show ndDone.arp.clock = 3000 by rfl, expiry]
+      rfl
+  · refine ⟨6000, by simp [arpDone], ?_⟩
+    change 3000 < 6000
+    decide
+  · change pushOwedUp (some 32) ordinaryReports [Up.unreachable yLl.toList] ++
+      [Up.unreachable xIp] = _
+    have available : (some 32 : Option Nat).any (· ≤ ordinaryReports.length) = false := by decide
+    simp only [pushOwedUp, available, Bool.false_eq_true, ite_false, List.append_assoc,
+      List.singleton_append]
+
+/-- The reserved space is available only to resolution failures. -/
+theorem ordinary_reports_stop_at_the_threshold :
+    pushOwedUp resolutionReserve.maxOwedUp ordinaryReports [.report (.assigned yLl.toList)] =
+      ordinaryReports := rfl
+
+#print axioms resolution_reserve_preserves_fifo
+#print axioms ordinary_reports_stop_at_the_threshold
+
 open Link.Examples in
 /-- The queued notice can be read and a send can be refused during cooldown. -/
 theorem arp_failure_reports_and_refuses :
