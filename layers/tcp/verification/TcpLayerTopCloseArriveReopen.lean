@@ -1739,9 +1739,9 @@ private theorem slotWf_reopen_new {M Bf Rn Rw Ow : Type}
   · rw [hrf.sacked, hsacked_eq]; exact hsk0
   · unfold TcpLayerSackInv.SackBoardInv
     rw [hrf.sacked]
-    exact runsInv_clear (runsLaw laws) row2.sacked _ _
+    exact TcpLayerSackInv.runs_clear_inv (runsLaw laws) row2.sacked _ _ _ rfl
   · rw [hrf.recv_early]
-    exact runsInv_clear (runsLaw laws) row2.early _ _
+    exact TcpLayerSackInv.runs_clear_inv (runsLaw laws) row2.early _ _ _ rfl
   · change c'.settings.ack_delay_ms.val ≤ 200
     rwa [settings]
   · rw [hrf.challenge]
