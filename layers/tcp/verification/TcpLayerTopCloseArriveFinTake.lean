@@ -152,8 +152,15 @@ theorem take_general_advancing_ack_backed_fin {M Bf Rn Rw Ow : Type}
       ((final.state = .Established ∧ final.recv.fin = false ∧
           final.recv_cold.early_fin = c.recv_cold.early_fin ∧
           final.recv.next.val < c.recv_cold.early_fin.val ∧
-          ∃ held ∈ boardOf ((runsLaw laws).view final.early.rows) final.early.len,
-            held.2 = c.recv_cold.early_fin.val) ∨
+          (∃ held ∈ boardOf ((runsLaw laws).view final.early.rows) final.early.len,
+            held.2 = c.recv_cold.early_fin.val) ∧
+          TcpLayerTopCloseArriveTextSpec.PendingFinReceiveBytes
+            mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+            mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+            (bufLaw laws) (runsLaw laws) c final sg bytes textPosition ∧
+          TcpLayerTopDataGeneralOpenBranch.recvColdText final.recv_cold =
+            TcpLayerTopDataGeneralOpenBranch.recvColdText c.recv_cold ∧
+          final.recv.urgent = c.recv.urgent) ∨
         (final.state = .CloseWait ∧ final.recv.fin = true ∧
           final.recv.next.val = c.recv_cold.early_fin.val + 1 ∧ final.early.len = 0#usize ∧
           final.ack_owed = true ∧ final.owes = true ∧
