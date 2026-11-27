@@ -1128,6 +1128,29 @@ theorem record_received_rtt_sample {B E : Type} {Secret : Type}
 #print axioms record_received_rtt_sample
 
 open TcpLayerTopCloseArriveAckSpec in
+/-- The advancing ACK's actual sample through a receive tail that keeps its estimator. -/
+theorem go_ack_rtt_observation {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c c2 row : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState}
+    {sg : arrive.Seg} {ack : U64}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hest : c.state = .Established)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
+    (advancing : c.send.una.val < ack.val) (synAcked : c.send.iss.val < c.send.una.val)
+    (frame : ackView row = ackView c2) (sameRtt : row.rtt = c2.rtt) :
+    AckRttObservation iR iM eR eM c sg.stamps ack row.rtt env.rtt_valid := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, observations⟩ :=
+    advancing_ack_send_readback lwB lwE env hest hgo lifted advancing frame
+  rw [sameRtt]
+  exact (observations synAcked).2
+
+#print axioms go_ack_rtt_observation
+
+open TcpLayerTopCloseArriveAckSpec in
 /-- Read the selected RTT observation at the actual receive writeback. -/
 theorem go_slice_advancing_rtt_observation {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -1163,10 +1186,7 @@ theorem go_slice_advancing_rtt_observation {B E : Type}
   obtain ⟨frame, sameRtt, _⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd hbytes
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, observations⟩ :=
-    advancing_ack_send_readback lwB lwE env hest hgo lifted advancing frame
-  rw [sameRtt]
-  exact (observations synAcked).2
+  exact go_ack_rtt_observation lwB lwE env hest hgo lifted advancing synAcked frame sameRtt
 
 #print axioms go_slice_advancing_rtt_observation
 
@@ -1189,6 +1209,31 @@ private theorem observed_rto_range (before after : fictionet_core.rtt.Tcp)
   · simp only [RttSpec.FiniteTcp.observe, eligible, ↓reduceIte] at timeout
     change after.rto.val = before.rto.val at timeout
     omega
+
+open TcpLayerTopCloseArriveAckSpec in
+/-- The selected native ACK sample stays within the configured retransmit range. -/
+theorem rto_range_of_ack_observation {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {c row : conn.Conn B E} {sg : arrive.Seg} {ack : U64}
+    {valid : (RttProofs.config c.rtt_config).Valid}
+    (observation : AckRttObservation iR iM eR eM c sg.stamps ack row.rtt valid)
+    (config : c.rtt_config =
+      { granularity := 1#u64, initial_rto := 1000#u64,
+        minimum := 1000#u64, maximum := some 60000#u64 })
+    (floor : 1000 ≤ c.rtt.rto.val) (cap : c.rtt.rto.val ≤ 60000) :
+    1000 ≤ row.rtt.rto.val ∧ row.rtt.rto.val ≤ 60000 := by
+  obtain ⟨tv, native, _⟩ := TcpLayerTopCloseSpec.tx_tsval_spec iR iM eR eM c
+  have sample := observation tv native
+  cases chosen : ackRttSample c sg.stamps ack tv with
+  | none =>
+    simp only [chosen] at sample
+    rw [sample]
+    exact ⟨floor, cap⟩
+  | some observed =>
+    simp only [chosen] at sample
+    exact observed_rto_range c.rtt row.rtt c.rtt_config valid (RttProofs.sample observed)
+      config floor cap sample
 
 open TcpLayerTopCloseArriveAckSpec in
 /-- The selected native ACK observation retains the actual configured RTO
@@ -1249,17 +1294,7 @@ theorem go_slice_rto_range {B E : Type}
     cases impossible
   by_cases advancing : c.send.una.val < ack.val
   · have observation := (observations hest synAcked advancing rfl).2
-    obtain ⟨tv, native, _⟩ := TcpLayerTopCloseSpec.tx_tsval_spec iR iM eR eM c
-    have sample := observation tv native
-    cases chosen : ackRttSample c sg.stamps ack tv with
-    | none =>
-      simp only [chosen] at sample
-      rw [sample]
-      exact ⟨floor, cap⟩
-    | some observed =>
-      simp only [chosen] at sample
-      exact observed_rto_range c.rtt c2.rtt c.rtt_config env.rtt_valid (RttProofs.sample observed)
-        config floor cap sample
+    exact rto_range_of_ack_observation (sg := sg) observation config floor cap
   · have notFinWait : c.state ≠ .FinWait1 := by rw [hest]; intro h; cases h
     have notClosing : c.state ≠ .Closing := by rw [hest]; intro h; cases h
     have notLast : c.state ≠ .LastAck := by rw [hest]; intro h; cases h

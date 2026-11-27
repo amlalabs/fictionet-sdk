@@ -1586,6 +1586,10 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     TcpLayerTopDataGeneralGoHost.SlotSenderGeometry laws config final ∧
     TcpLayerTopDataGeneralGoAdvTail.OpenTailSettingsFrame c final ∧
     EstablishedRowFacts laws config key final ∧
+    TcpLayerTopCloseArriveAckSpec.AckRttObservation mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg.stamps ack final.rtt env.rtt_valid ∧
+    (1000 ≤ final.rtt.rto.val ∧ final.rtt.rto.val ≤ 60000) ∧
     Fld.settings_reads.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     Fld.tw_retransmit_clear.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     final.ack_owed = true ∧ final.owes = true ∧ ColdMaskSound final ∧
@@ -1608,7 +1612,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   intro queue x es rest inc' l' receiveReactions trace
   have connected : HasFourTuple c.state := by rw [establishedRow]; trivial
   have slotWf := rows.slot_wf at_ c slot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, _, _, _, edge, _, _, _, _, _, _, _, _, _, _, oldFin, room, _⟩ :=
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, _, _, _, edge, _, _, oldFloor, oldCap, _, _, _, _, _, _, oldFin, room, _⟩ :=
     slotWf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 connected
   have synAcked : c.send.iss.val < c.send.una.val := by
     apply Nat.lt_of_le_of_ne env.iss_le_una
@@ -1765,8 +1769,13 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     intro impossible
     rw [finalState] at impossible
     cases impossible
+  have observed := TcpLayerTopDataGeneralGoHost.go_ack_rtt_observation
+    (bufLaw laws) (runsLaw laws) env establishedRow selectedAck liftAck advancing synAcked ackView rtt
+  obtain ⟨_, _, _, notBefore, _⟩ := relation.witness
+  have rtoRange := TcpLayerTopDataGeneralGoHost.rto_range_of_ack_observation (sg := sg)
+    observed (notBefore.rtt_min_floor at_ c slot).2 oldFloor oldCap
   exact ⟨quiet, finalState, pending, marker, keptFinal, backing, geometry, sender, rowSettings,
-    stateFacts, settingsReads, timeWaitClear, ackOwed, owes, mask,
+    stateFacts, observed, rtoRange, settingsReads, timeWaitClear, ackOwed, owes, mask,
     allowance, unacked, sndSync, written, sendBuffer, sentBefore, receive, needs, sync, buffer, early, urgent,
     clear, out⟩
 
