@@ -41,7 +41,7 @@ report's `queueReport`, in the same order.
   sample is the run's own (`w_rtt_native`), which gives `karn_sync`,
   `rto_sync`, `retrans_timer_ge_lastSend` and the estimator containment
   after the step. What stays open is named there: `w_rto_hold`,
-  `w_est_fin_unsent`, `w_karn_covered`, `w_rtt_contained`, `hrs_rtt`, and the fields of the processed row's match
+  `w_karn_covered`, `w_rtt_contained`, `hrs_rtt`, and the fields of the processed row's match
   that `goStep_adv_procRowOk` does not prove.
 -/
 
@@ -78,7 +78,8 @@ congestion-avoidance and loss budgets of each send the ACK newly
 acknowledges, the RTT witness, the congestion step, the window cut, and the
 obligations the ACK opens (a repair's congestion step, and for a once-sent
 segment an RTT sample since its send or in this reaction). -/
-def AdvReactionOk {Message : Type} (net : Network) (a : Agreed) (tr : List (Entry Message))
+def AdvReactionOk {Message : Type} (lcfg : LocalConfig) (net : Network) (a : Agreed)
+    (tr : List (Entry Message))
     (x : Rx) (m : RecvMore)
     (optRtt optUrg : Option Nat) (optCong : Option CongestionVars) (emitCwndRed : Bool) : Prop :=
   (∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
@@ -120,8 +121,7 @@ def AdvReactionOk {Message : Type} (net : Network) (a : Agreed) (tr : List (Entr
   (∀ c, optCong = some c →
     let tr3 : List (Entry Message) := tr ++ Entry.received x m ::
       (optEntry optRtt (Entry.rtt x.t) ++ optEntry optUrg (fun n => Entry.report x.t (.urgent n)))
-    CongestionStepOk a tr3 (congestionNow tr3) c ∧
-    c.smss ≤ sendMssNow net.version a (proj tr ++ [Event.received x]) ∧
+    CongestionRecordOk lcfg net a tr3 c ∧
     (∀ i j s n x0 m0, i < j → j < tr3.length → tr3[i]? = some (.sent s n) →
       tr3[j]? = some (.received x0 m0) →
       reactionEnd tr3 j = tr3.length →
@@ -173,6 +173,7 @@ def AdvReactionOk {Message : Type} (net : Network) (a : Agreed) (tr : List (Entr
     streamSend a (proj (tr.take i)) s.seg = true → sentOnce a tr i s →
     (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
       lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
+    RttSamplingPossible a (tr ++ [.received x m]) i tr.length →
     (∃ k t r, i < k ∧ k < tr.length ∧ tr[k]? = some (.rtt t r)) ∨ ∃ r, optRtt = some r)
 
 section SliceTrace
@@ -202,6 +203,8 @@ theorem go_slice_trace_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
       (entries inc.log) inc.start.isReopened)
     (hrecv : RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x)
     (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
+      (entries inc.log) x)
     (hurg_ok : ∀ n, optUrg = some n →
       established inc.agreed (inc.proto ++ [.received x]) = true ∧
       (peerFinSeq inc.agreed inc.proto).isNone = true ∧
@@ -225,7 +228,7 @@ theorem go_slice_trace_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     (htime : ∀ y ∈ entries inc.log, y.time ≤ x.t)
     (hlocal : m.localAddress = net.localAddress)
     (hret : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
-    (hreact : AdvReactionOk net inc.agreed (entries inc.log) x m optRtt optUrg optCong
+    (hreact : AdvReactionOk (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log) x m optRtt optUrg optCong
       emitCwndRed) :
     EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
@@ -251,7 +254,10 @@ theorem go_slice_trace_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
   obtain ⟨hca_rx, _hloss2, hloss5, hrtt_ok, hcong_ok, hcwnd_ok, hrep_new, hrtt_new⟩ := hreact
   have hburst := TcpLayerTopDataProcBurst.proc_rx_react_burst_ok (optRtt := optRtt)
     (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)
-    htr hm.no_pending_obl hact hm.not_ended htime hV hlocal hret hm.no_abort_call
+    htr hm.no_pending_obl hact (fun waiting => by
+      have h : timeWait inc.agreed inc.proto = true := waiting
+      rw [env.time_wait] at h
+      cases h) hchallenge hm.not_ended htime hV hlocal hret hm.no_abort_call
     (fun h => by
       have h2 : phase inc.agreed inc.proto = .start := h
       rw [env.phase] at h2; cases h2)
@@ -366,6 +372,8 @@ theorem go_slice_reads_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     (hnet : network inc.pair = some net)
     (hrecv : RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x)
     (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
+      (entries inc.log) x)
     (hurg_ok : ∀ n, optUrg = some n →
       established inc.agreed (inc.proto ++ [.received x]) = true ∧
       (peerFinSeq inc.agreed inc.proto).isNone = true ∧
@@ -393,7 +401,7 @@ theorem go_slice_reads_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
-    (hreact : AdvReactionOk net inc.agreed (entries inc.log) x m optRtt optUrg optCong
+    (hreact : AdvReactionOk (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log) x m optRtt optUrg optCong
       emitCwndRed)
     (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = x.t)
     (hstep : ReactionStep rb key net inc.agreed inc.start.isReopened
@@ -412,7 +420,7 @@ theorem go_slice_reads_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
   obtain rfl := Option.some.inj hnet'
   have htime : ∀ y ∈ entries inc.log, y.time ≤ x.t :=
     TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hm.in_names inc hmem
-  have htr' := go_slice_trace_adv rb key net lwB lwE env hm hest hiu htr hrecv hact hsyn
+  have htr' := go_slice_trace_adv rb key net lwB lwE env hm hest hiu htr hrecv hact hsyn hchallenge
     hurg_ok hurg_new hports htime hlocal hret hreact
   obtain ⟨hT, hN⟩ := hstep htr'.1 htr'.2
   have hsplit : entries inc.log ++ Entry.received x m ::
@@ -496,6 +504,7 @@ theorem goStep_adv_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         ok (arrive.Reply.None, c'))
     -- the slice
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hurgp : arv.segment.header.urgent.toNat = sg.urgent.val)
     -- what `Tcp.take` furnishes and `GoStep` does not carry
@@ -522,7 +531,7 @@ theorem goStep_adv_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     -- the receive's own reactions and their RFC justifications
     (optRtt : Option Nat) (optCong : Option CongestionVars) (emitCwndRed : Bool)
     (hreact : ∀ q (optUrg : Option Nat),
-      AdvReactionOk net inc.agreed (entries inc.log)
+      AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) m optRtt optUrg optCong
         emitCwndRed)
     -- further reactions after them
@@ -536,9 +545,9 @@ theorem goStep_adv_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
-      StageKeep c c5 ∧ c'.recv.early = c6.recv.early ∧
+      StageKeep c c5 ∧ c'.early = c6.early ∧
       let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
-          (boardSeqs (boardOf ((runsLaw laws).view c6.recv.early.rows) c6.recv.early.len)) samp;
+          (boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len)) samp;
       let optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg;
       let es : List (Entry Msg) := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs;
       let rest : List (CallsEv Msg) :=
@@ -568,8 +577,8 @@ theorem goStep_adv_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   have hsui := (hRows.syn_una_iss_sync at_ c hslot hft).2
   obtain ⟨c5, c6, h6, hk, -, hx, hcl, hncl⟩ :=
     goStep_slice_recv hRows hslot hmatch0 env hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest
-      hrfin hfin hverd hce_back hbytes hdata samp hsamp
-  have hearly : c'.recv.early = c6.recv.early := by
+      hrfin hnoKept hfin hverd hce_back hbytes hdata samp hsamp
+  have hearly : c'.early = c6.early := by
     by_cases h6c : c6.state = .Closed
     · rw [hcl h6c]
     · obtain ⟨u, -, hu⟩ := hncl h6c; rw [hu]
@@ -595,9 +604,12 @@ theorem goStep_adv_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   obtain ⟨hurg_ok, hurg_new, hnone, hsome, hur, hlo, hsignal⟩ :=
     go_slice_text_urgent (bufLaw laws) (runsLaw laws) env hmatch0 hest hrfin hk
       hx.2.2.2.2.2 hseg hurgp rfl hx.2.2.2.2.1 rfl hncl
+  have hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
+      inc.agreed (entries inc.log) x := by
+    constructor <;> intro impossible <;> cases impossible
   obtain ⟨hreads, hnp⟩ := go_slice_reads_adv config.receive_bytes key net
     (bufLaw laws) (runsLaw laws) (optUrg := optUrg) (rs := rs) hR hcs_nm env hmatch0 hest hiu
-    hnet hrecvx rfl hsyn hurg_ok hurg_new (hports _) htimeH hlocal hret hfits hdispatch
+    hnet hrecvx rfl hsyn hchallenge hurg_ok hurg_new (hports _) htimeH hlocal hret hfits hdispatch
     (hreact _ optUrg) hrs (hstep _ optUrg)
   refine ⟨hrecvx, hreads, ?_, hnone, hsome, hur, hlo, hsignal, hx.2.2.2.2.2, hncl⟩
   · rw [show inc' = procInc inc (Entry.received x m :: es) from rfl,
@@ -642,6 +654,7 @@ theorem goStep_adv_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         ok (arrive.Reply.None, c'))
     -- the slice
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hurgp : arv.segment.header.urgent.toNat = sg.urgent.val)
     -- what `Tcp.take` furnishes and `GoStep` does not carry
@@ -675,7 +688,7 @@ theorem goStep_adv_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     -- the receive's own reactions and their RFC justifications
     (optRtt : Option Nat) (optCong : Option CongestionVars) (emitCwndRed : Bool)
     (hreact : ∀ q (optUrg : Option Nat),
-      AdvReactionOk net inc.agreed (entries inc.log)
+      AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) m optRtt optUrg optCong
         emitCwndRed)
     -- further reactions after them
@@ -689,9 +702,9 @@ theorem goStep_adv_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
-      StageKeep c c5 ∧ c'.recv.early = c6.recv.early ∧
+      StageKeep c c5 ∧ c'.early = c6.early ∧
       let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
-          (boardSeqs (boardOf ((runsLaw laws).view c6.recv.early.rows) c6.recv.early.len)) samp;
+          (boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len)) samp;
       let optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg;
       let es : List (Entry Msg) := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs;
       let rest : List (CallsEv Msg) :=
@@ -707,7 +720,7 @@ theorem goStep_adv_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
           at_ c c' init inc x m rest inc' optUrg) := by
   obtain ⟨c5, c6, h6, hk, hearly, hread⟩ := goStep_adv_react_reads
     hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun
-    hest hrfin hfin hverd hurgp hce_back hbytes hdata hnet m hlocal hret samp hsamp
+    hest hrfin hnoKept hfin hverd hurgp hce_back hbytes hdata hnet m hlocal hret samp hsamp
     hports hfits hdispatch optRtt optCong emitCwndRed hreact rs hrs hstep
   refine ⟨c5, c6, h6, hk, hearly, ?_⟩
   intro x optUrg es rest inc' l'
@@ -936,6 +949,7 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
         ok (arrive.Reply.None, c'))
     -- the slice
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
+    (hnoKept : ¬ TcpLayerArrive.KeptFin c)
     (hfin : arv.segment.header.flags.fin = false) (hverd : rxVerd c arv.segment = .accept)
     (hurg : arv.segment.header.flags.urg = false)
     -- the ACK `arrive_ack_with` selects advances SND.UNA
@@ -969,7 +983,7 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     -- the receive's own reactions and their RFC justifications
     (optRtt : Option Nat) (optCong : Option CongestionVars) (emitCwndRed : Bool)
     (hreact : ∀ q (optUrg : Option Nat),
-      AdvReactionOk net inc.agreed (entries inc.log)
+      AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) m optRtt optUrg optCong
         emitCwndRed)
     -- further reactions after them
@@ -1004,9 +1018,9 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
-      StageKeep c c5 ∧ c'.recv.early = c6.recv.early ∧
+      StageKeep c c5 ∧ c'.early = c6.early ∧
       let x := openRx c c.now.val bts arv .process (ce && ecnOn c)
-          (boardSeqs (boardOf ((runsLaw laws).view c6.recv.early.rows) c6.recv.early.len)) samp;
+          (boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len)) samp;
       let optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg;
       let es : List (Entry Msg) := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs;
       let rest : List (CallsEv Msg) :=
@@ -1040,7 +1054,7 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨hseg, hbytes, hdata, hurgp⟩ :=
     segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
   obtain ⟨c5, c6, h6, hk, hearly, hread⟩ := goStep_adv_react (s' := s') hrel hR hRows hslot
-    hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hfin hverd
+    hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hnoKept hfin hverd
     hurgp hce_back hbytes hdata hnet m hlocal hret samp hsamp hports hfits hdispatch hfresh
     optRtt optCong emitCwndRed hreact rs hrs hstep
   refine ⟨c5, c6, h6, hk, hearly, ?_⟩
@@ -1048,7 +1062,7 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨hrecvx, hnp, himp⟩ := hread
   refine ⟨hrecvx, fun hfields => ?_⟩
   have hx : x = openRx c c.now.val bts arv .process (ce && ecnOn c)
-      (boardSeqs (boardOf ((runsLaw laws).view c'.recv.early.rows) c'.recv.early.len)) samp := by
+      (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) samp := by
     show _ = openRx c c.now.val bts arv .process (ce && ecnOn c) _ samp
     rw [hearly]
   have hxt : x.t = c.now.val := rfl
@@ -1072,10 +1086,10 @@ theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   refine (TcpLayerTopDataGeneralGoAdvRow.goStep_adv_procRowOk (s' := s') (x := x) (inc' := inc')
     (l' := l') (es := es) (rest := rest)
     hR hRows hNB hDue hslot hcs_nm hmatch0 env hrecv hdec hsg hbts hrep hdisc hce hrst hsyn hack
-    hgo hrun hest hrfin hfin hverd hurg hlift hadv hce_back samp hsamp m hx
+    hgo hrun hest hrfin hnoKept hfin hverd hurg hlift hadv hce_back samp hsamp m hx
     (adv_reactEntry x.t optRtt optUrg optCong emitCwndRed rs hrsx) rfl rfl
     (toHostLog_advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emitCwndRed rs)
-    w_rto_hold w_est_fin_unsent w_karn_covered optRtt _ hes_split
+    w_rto_hold w_karn_covered optRtt _ hes_split
     (tail_noRtt x.t optUrg optCong emitCwndRed rs hrs_rtt) w_rtt_native htime w_rtt_contained
     ?_ (fun hn => absurd hnp hn) hclk hnow').elim
     fun hrow hcont => ⟨himp hrow, hcont⟩
