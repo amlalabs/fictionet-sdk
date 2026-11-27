@@ -82,7 +82,6 @@ public import FictionetEngineDns.Groups.Dns_retained
 public import FictionetEngineDns.Groups.table_Between
 public import FictionetEngineDns.Groups.lookup_lose
 public import FictionetEngineDns.Groups.Dns_has_connection
-public import FictionetEngineDns.Groups.Dns_established
 public import FictionetEngineDns.Groups.Dns_entropy
 public import FictionetEngineDns.Groups.Dns_impl_now
 public import FictionetEngineDns.Groups.Dns_queued

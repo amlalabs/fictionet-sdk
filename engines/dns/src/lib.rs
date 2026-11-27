@@ -862,9 +862,12 @@ impl<
         let _ = self.output.push(output);
     }
 
-    /// `DnsEngine.established`: keep the connection and satisfy its open.
+    /// `DnsEngine.established`: keep the connection and satisfy its open. A
+    /// key names one connection (the driver's identity contract, RFC 7766
+    /// section 6.2.1.1): a connection whose key is already live is not
+    /// kept, so the first one keeps the key.
     fn established(&mut self, connection: Connection) {
-        if self.connection_count < C {
+        if (self.connection_count < C) & !self.has_connection(connection.key) {
             self.connections[self.connection_count] = connection;
             self.connection_count += 1;
         }

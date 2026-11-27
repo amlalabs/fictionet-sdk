@@ -2285,3 +2285,48 @@ fn a_tcp_retry_never_prefers_a_removed_server() {
         _ => panic!("one open to server 1"),
     }
 }
+
+/// Board decision (connection keys): a key names one connection. A second
+/// `Established` with a key already live is ignored, so the first
+/// connection keeps the key: a SERVFAIL on that key is the first
+/// connection's server's, and that server is the one removed.
+#[test]
+fn a_duplicate_connection_key_keeps_the_first_connection() {
+    let mut engine = roomy();
+    let mut tcp = request(1, 100_000);
+    tcp.tcp_first = true;
+    engine.step(Input::Lookup(tcp));
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    let (local, remote) = match engine.step(Input::Drain) {
+        Some(Output::Connect { local, remote }) => (local, remote),
+        _ => panic!("one open"),
+    };
+    assert!(remote.same(&request(1, 0).servers[0]));
+    for to in [remote, request(1, 0).servers[1]] {
+        engine.step(Input::Established(Connection {
+            key: 5,
+            local,
+            remote: to,
+            client: true,
+            activity: engine.now(),
+        }));
+    }
+    assert_eq!(engine.connections(), 1);
+    engine.step(Input::Entropy { id: 77, port: 0 });
+    engine.step(Input::Tick { elapsed_ms: 0 });
+    assert!(matches!(
+        engine.step(Input::Drain),
+        Some(Output::Query {
+            route: Route::Tcp { key: 5 },
+            id: 77,
+            ..
+        })
+    ));
+    let route = Route::Tcp { key: 5 };
+    let mut servfail = reply(77, 0x80, 1, 0);
+    servfail.octets.0[3] = 2;
+    let at = engine.reply_lookup(&route, &servfail);
+    assert_eq!(at, 0);
+    assert_eq!(engine.take_reply(at, &route, &servfail), Taken::Again);
+    assert_eq!(engine.lookups.rows[engine.lookups.slot(0)].removed, 1);
+}
