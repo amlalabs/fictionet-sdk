@@ -138,3 +138,6 @@ package engineDns where
 -- The header-only answers to queries that decode (NOTIMP/BADVERS for other
 -- OPCODEs, FORMERR for QDCOUNT above 1, FORMERR/BADVERS for no question).
 @[default_target] lean_lib DnsResponderBare
+-- The echoed question: names::copy, read::expand of a name in full, and the
+-- first question of a query that decodes.
+@[default_target] lean_lib DnsResponderEcho
