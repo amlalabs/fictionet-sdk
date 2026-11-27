@@ -141,3 +141,6 @@ package engineDns where
 -- The echoed question: names::copy, read::expand of a name in full, and the
 -- first question of a query that decodes.
 @[default_target] lean_lib DnsResponderEcho
+-- The three replies finish sends (whole, without other addresses, header and
+-- question with TC) against Dns.Truncation.
+@[default_target] lean_lib DnsResponderTrunc
