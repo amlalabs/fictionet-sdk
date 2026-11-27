@@ -213,9 +213,9 @@ theorem assemble_runs_reached_spec {E : Type}
   have hv : lw.view (back rows1) = rows1 := hback rows1 hlen1
   have hs_len : rows1.val.length = s.val.length := hlen1
   have hok_le : r.len.val ≤ s.val.length := hok.le_len
-  refine ⟨cur, { rows := back rows1, len := left }, rfl, by rw [hv]; exact hlen1,
+  refine ⟨cur, { r with rows := back rows1, len := left }, rfl, by rw [hv]; exact hlen1,
     hge_next, hle_hi, ?_, ?_⟩
-  · apply sliceRunsOk_to_runsInv (r := { rows := back rows1, len := left })
+  · apply sliceRunsOk_to_runsInv (r := { r with rows := back rows1, len := left })
     rw [hv]
     refine ⟨by show left.val ≤ rows1.val.length; omega, ?_, ?_⟩
     · intro j hj
@@ -230,7 +230,7 @@ theorem assemble_runs_reached_spec {E : Type}
       rw [hget1, hget2]
       have hidx : j + 1 + gone.val = j + gone.val + 1 := by omega
       simpa [hidx] using hok.apart (j + gone.val) (by omega)
-  · apply sliceRunsOk_to_runsInv (r := { rows := back rows1, len := left })
+  · apply sliceRunsOk_to_runsInv (r := { r with rows := back rows1, len := left })
     rw [hv]
     refine ⟨by show left.val ≤ rows1.val.length; omega, ?_, ?_⟩
     · intro j hj
