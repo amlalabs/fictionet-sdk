@@ -161,9 +161,69 @@ theorem RowPathCong.of_agreed {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
     rw [pm]
     exact fits_of_cut x _ o _ _ hcm ho h12 fl) pl
 
+/-- The Timestamps octets the cap charges are at most the row's option use:
+the agreement clause ties `tsOk` to the row's Timestamps. -/
+theorem ts_le_options {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (rmi : RowMatchesInc lwB lwE l nm row inc)
+    (four : HasFourTuple row.state) (hss : row.state ≠ .SynSent) :
+    (if tsOkNow inc.agreed (proj (entries inc.log)) then 12 else 0) ≤ rowOptions row := by
+  have hts : inc.agreed.tsOk = (match row.agreed.stamps with | .On => true | .Off => false) :=
+    (rmi.agreed_sync four hss).2.2.2.1
+  unfold rowOptions
+  by_cases hon : row.agreed.stamps = .On
+  · simp only [hon]; split <;> omega
+  · have hoff : row.agreed.stamps = .Off := by
+      cases hh : row.agreed.stamps
+      · rfl
+      · exact absurd hh hon
+    simp only [hoff] at hts ⊢
+    have : tsOkNow inc.agreed (proj (entries inc.log)) = false := by
+      unfold tsOkNow; rw [hts]; simp only [Bool.and_false, Bool.false_and]
+    simp [this]
+
+/-- The cap-changing PMTU branch: after the native path MTU write of a report
+`room` and the log's validated reduction to `room - ip` (the matched ICMP
+entry, then `pathMtuReduced`), SMSS is at most the new `smssCap`. The old
+SMSS is within the old cap (`RowPathCong.smss_le_smssCap`), and the native
+SMSS is cut to `room - ip - 20 - options`, which the reduced cap allows. -/
+theorem RowPathCong.cap_after_write {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {room : Nat}
+    (rmi : RowMatchesInc lwB lwE l nm row inc) (hp : RowPathCong row inc)
+    (hroute : returnRoutes (entries inc.log) = [] ∧ userRoute (entries inc.log) = none)
+    (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait) (hss : row.state ≠ .SynSent)
+    (hest : established inc.agreed inc.proto = true)
+    (rb : Usize) (key : Std.Array U8 32#usize) (net : Network) (hnet : network inc.pair = some net)
+    (w : PathMtuWrite row row' room (rowIpHeader row) (rowOptions row))
+    (t : Nat) (ie : IcmpError Msg) :
+    row'.congestion.mss.val ≤ smssCap (tcpLocalConfigOf rb key) net inc.agreed
+      (entries inc.log ++ [.icmp t ie, .wire (.pathMtuReduced t (room - rowIpHeader row))]) := by
+  have old := hp.smss_le_smssCap rmi hroute four live hss hest rb key net hnet
+  have hts := ts_le_options rmi four hss
+  have hroute0 : routeOptionFloor net (entries inc.log) = 0 := by
+    simp [routeOptionFloor, hroute.1, hroute.2]
+  rw [smssCap_append_icmp_path_reduction, hroute0]
+  obtain ⟨pmss, smss, cmss, owes, -, -, hc, -, -, -, -, -, shape⟩ := w
+  have hcm : row'.congestion.mss = cmss := by rw [shape]
+  rw [hcm, hc]
+  generalize (if tsOkNow inc.agreed (proj (entries inc.log)) then 12 else 0) = ts at hts ⊢
+  generalize smssCap (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log) = cap at old ⊢
+  generalize rowOptions row = o at hts ⊢
+  unfold fixedHeaderLen
+  simp only [Nat.min_def]
+  split_ifs <;> omega
+
 #print axioms RowPathCong.of_write
 #print axioms path_mtu_row_path
 #print axioms agree_cmss
 #print axioms RowPathCong.of_agreed
+#print axioms ts_le_options
+#print axioms RowPathCong.cap_after_write
 
 end TcpLayerTopRowPathNative
