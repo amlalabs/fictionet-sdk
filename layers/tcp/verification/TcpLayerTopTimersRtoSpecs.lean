@@ -131,16 +131,18 @@ def timeWaitRestoreRow {B E : Type} (row : conn.Conn B E) (saved : conn.Incarnat
     early := { row.early with len := 0#usize },
     sacked := { row.sacked with len := 0#usize } }
 
-theorem restore_time_wait_spec {B E : Type}
+theorem restore_time_wait_refresh_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (saved : conn.Incarnation) (present : row.reopen.saved = some saved) :
     ∃ mask : U8,
       arrive.Conn.restore_time_wait bR bM eR eM row =
         ok { timeWaitRestoreRow row saved with incarnation.cold_mask := mask, changed := true } ∧
-      (mask.val &&& conn.COLD_DEFERRED.val) = (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+      (mask.val &&& conn.COLD_DEFERRED.val) = (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+      conn.Conn.refresh_cold_mask bR bM eR eM (timeWaitRestoreRow row saved) =
+        ok { timeWaitRestoreRow row saved with incarnation.cold_mask := mask } := by
   obtain ⟨mask, run, frame⟩ := refresh_cold_mask_spec bR bM eR eM (timeWaitRestoreRow row saved)
-  refine ⟨mask, ?_, frame.trans ?_⟩
+  refine ⟨mask, ?_, frame.trans ?_, run⟩
   · unfold arrive.Conn.restore_time_wait
     simp only [present, lift, bind_ok, ring.Ring.clear, assemble.Runs.clear]
     split <;>
@@ -164,6 +166,18 @@ theorem restore_time_wait_spec {B E : Type}
       decide
     rw [UScalar.val_or, Nat.and_or_distrib_right, UScalar.val_and, UScalar.val_and,
       Nat.and_assoc, disjoint, Nat.and_zero, Nat.zero_or, Nat.and_assoc, Nat.and_self]
+
+theorem restore_time_wait_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (saved : conn.Incarnation) (present : row.reopen.saved = some saved) :
+    ∃ mask : U8,
+      arrive.Conn.restore_time_wait bR bM eR eM row =
+        ok { timeWaitRestoreRow row saved with incarnation.cold_mask := mask, changed := true } ∧
+      (mask.val &&& conn.COLD_DEFERRED.val) = (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+  obtain ⟨mask, restored, deferred, _⟩ :=
+    restore_time_wait_refresh_spec bR bM eR eM row saved present
+  exact ⟨mask, restored, deferred⟩
 
 #print axioms restore_time_wait_spec
 
