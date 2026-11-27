@@ -529,6 +529,24 @@ theorem time_wait_again_spec (c : conn.Conn B E) (flags : U8) (sequence : U32) (
     refine ⟨c, ?_, (fun h => by cases h.1), (fun _ => rfl)⟩
     simp [hst]; rw [← hst]
 
+/-- Restarting TIME-WAIT on a duplicate FIN preserves the probe state. -/
+theorem time_wait_again_probe {c next : conn.Conn B E} {flags : U8} {sequence : U32} {text : Usize}
+    (bounded : c.incarnation.recv.next.val < seq.LIMIT.val) (textFits : text.val ≤ 65535)
+    (run : arrive.Conn.time_wait_again iR iM eR eM c flags sequence text = ok next) :
+    next.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed := by
+  obtain ⟨actual, executed, restart, unchanged⟩ :=
+    time_wait_again_spec iR iM eR eM c flags sequence text bounded textFits
+  rw [run] at executed
+  obtain rfl := Result.ok_injective executed
+  by_cases fires : c.incarnation.state = conn.State.TimeWait ∧
+      ((flags &&& arrive.FIN) != 0#u8) = true ∧
+      ((flags &&& arrive.SYN) != 0#u8) = false ∧ c.incarnation.recv.fin = true ∧
+      ∃ lifted : U64, seq.lift_seq c.incarnation.recv.next sequence = ok lifted ∧
+        lifted.val + text.val + 1 = c.incarnation.recv.next.val
+  · obtain ⟨_, shape, _⟩ := restart fires
+    rw [shape]
+  · rw [unchanged fires]
+
 theorem time_wait_again_rto_far (c next : conn.Conn B E) (flags : U8) (sequence : U32)
     (text : Usize) (seqBound : c.incarnation.recv.next.val < seq.LIMIT.val) (textBound : text.val ≤ 65535)
     (retransmit : c.incarnation.timers.retransmit = seq.FAR)
@@ -2247,6 +2265,19 @@ structure ReopenNativeFacts
   reopen : c'.reopen = { saved := some c.incarnation, from_tw := true, prev_max := c.send.max }
   tw_at_far : c'.tw_at_far = false
   soft_error : c'.soft_error = none
+
+/-- The incarnation saved on reopen retains the live row's probe state. -/
+theorem ReopenNativeFacts.saved_probe_clear
+    {read : core.convert.AsRef B (Slice U8)} {write : core.convert.AsMut B (Slice U8)}
+    {lwB : PoolProofs.Lawful read write}
+    {c c' : conn.Conn B E} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {seg : arrive.Seg} {ends : conn.Ends} {now : U64} {saved : conn.Incarnation}
+    (frame : ReopenNativeFacts lwB c c' decoded seg ends now)
+    (stored : c'.reopen.saved = some saved)
+    (clear : c.incarnation.keep_alive_owed = .No) : saved.keep_alive_owed = .No := by
+  rw [frame.reopen] at stored
+  cases Option.some.inj stored
+  exact clear
 
 theorem ReopenNativeFacts.timestamp_observation
     {read : core.convert.AsRef B (Slice U8)} {write : core.convert.AsMut B (Slice U8)}
