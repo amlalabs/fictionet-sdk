@@ -1100,4 +1100,181 @@ theorem close_go_ack_allowance (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
 
 end Allowance
 
+section AckDeadline
+
+variable {B E : Type}
+  {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+  {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+
+/-- `ProcRowOk.ack_deadline_armed`'s body for row `row`, log `p`, call log `l`,
+record `nm` and host clock `clock`. -/
+def AckArmed (row : conn.Conn B E) (a : Agreed) (p : List Event) (l : List (CallsEv Msg))
+    (nm clock : Nat) : Prop :=
+  ∀ idx rx, p[idx]? = some (.received rx) →
+    TcpProtoSpec.needsAck a (p.take idx) rx = true →
+    (∀ k tx, idx < k → p[k]? = some (.sent tx) → TcpProtoSpec.acksRx a (p.take idx) rx tx = false) →
+    row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .SynSent ∧
+    ((row.ack_owed = true ∧ row.owes = true) ∨
+     (row.ack_owed = true ∧ (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧
+       (AckDeferredBelow l nm rx ∨ rx.t + TcpProtoSpec.ackDelayMs ≤ clock)) ∨
+     (row.timers.ack ≠ seq.FAR ∧ row.timers.ack.val < rx.t + TcpProtoSpec.ackDelayMs))
+
+/-- A segment taken after the peer's FIN owes no acknowledgment: RCV.NXT
+stays (RFC 9293 section 3.10.7.4, seventh check: "Ignore the segment text"). -/
+theorem needsAck_after_fin (a : Agreed) (p : List Event) (x : Rx) (rs : ReceiveState)
+    (hrs : receiveState a p = some rs) (hfd : rs.finDone = true) :
+    TcpProtoSpec.needsAck a p x = false := by
+  unfold TcpProtoSpec.needsAck
+  cases ht : x.taken
+  · rfl
+  · have harr : receiveArrival a p (receiveState a p) x = some rs := by
+      unfold receiveArrival; rw [hrs]; simp [ht, hfd]
+    rw [harr, hrs]
+    simp only [Option.map_some, Option.getD_some, Bool.true_and]
+    rw [TcpLayerArrive.lt32_nat]
+    simp
+
+/-- **`ProcRowOk.ack_deadline_armed` of the processed CLOSING or LAST-ACK row**
+for the arrival alone (`TcpLayerTopDataGeneralGoAdvRow.ack_armed_react` adds
+the reaction). The arrival owes no acknowledgment (`needsAck_after_fin`); an
+older segment keeps its cover: an ACK owed stays owed, the deferred bit and the
+delayed-ACK timer stay as they were while the row stays in CLOSING or LAST-ACK
+(`arrive_ack_with_stage_detail_spec`). Entering TIME-WAIT stops the delayed-ACK
+timer, so there `hcover` says a segment covered only by it has its ACK owed. -/
+theorem close_go_ack_armed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {l l0 l' : List (CallsEv Msg)} {nm nm0 : Nat} {clock clock' : Nat}
+    {c c2 c' : conn.Conn B E} {inc : Inc Msg}
+    {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
+    {reply : arrive.Reply} {x : Rx}
+    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hst : c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
+    (hseg : SegRel sg arv.segment)
+    (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
+    (hack : arv.segment.header.flags.ack = true)
+    (hverd : rxVerd c arv.segment = .accept)
+    (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
+    (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
+      ok (reply, c'))
+    (hnotw : arv.segment.header.flags.fin = false ∨ c2.state ≠ .TimeWait)
+    (hsub : ∀ e ∈ l0, e ∈ l') (hclk : clock ≤ clock')
+    (hold : AckArmed c inc.agreed inc.proto l0 nm0 clock)
+    (hcover : c'.state = .TimeWait → ∀ idx rx, inc.proto[idx]? = some (.received rx) →
+      TcpProtoSpec.needsAck inc.agreed (inc.proto.take idx) rx = true →
+      (∀ k tx, idx < k → inc.proto[k]? = some (.sent tx) →
+        TcpProtoSpec.acksRx inc.agreed (inc.proto.take idx) rx tx = false) →
+      c.ack_owed = true) :
+    AckArmed c' inc.agreed (inc.proto ++ [.received x]) l' nm0 clock' := by
+  have k := close_go_keep lwB lwE env hst hrfin hseg hrst hsyn hack hverd hgo hrun hnotw
+  have hft : HasFourTuple c.state := by rcases hst with h | h <;> rw [h] <;> trivial
+  have hnss : c.state ≠ .SynSent := by rcases hst with h | h <;> rw [h] <;> intro h' <;> cases h'
+  obtain ⟨-, hst2, -, -, -, -, -, hta, -, -, -, -, hdef, howed, hfinowes, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTail.close_tail_keep lwB lwE env hst hrfin
+      hseg hrst hsyn hack hverd hgo hrun hnotw
+  obtain ⟨hsend, hstate, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoFields.close_go_send lwB lwE env hst hrfin hseg hrst hsyn hack
+      hverd hgo hrun hnotw
+  have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [UScalarTy.Usize_numBits_eq]
+    have := env.flight_le
+    rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
+  obtain ⟨ack, step', c2', hstep', hlift, hout, hin2, -⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
+      lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
+      (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded hflight
+  rw [hgo] at hstep'
+  obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
+  subst hs1 hs2
+  have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
+    by_contra hn
+    have h1 := (hout (by omega)).1
+    cases h1
+  obtain ⟨-, hdef2, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, a_fa⟩ := hin2 hrange
+  obtain ⟨step3, c3, r, hrun3, -, -, -, r_owed, -, -, -, r_ack, -, -, -, -, -, -, -, hfa⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_stage_detail_spec _ _ _ _ lwB lwE c sg sack
+      sack_len ack hlift hrange env.state env.cold env.send_buf env.sacked env.iss_lo
+      (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded hflight
+  rw [hgo] at hrun3
+  obtain ⟨-, hc3⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hrun3)
+  subst c3
+  -- The ACK stage keeps the ACK owed, and the delayed-ACK timer unless it enters TIME-WAIT.
+  have c2_owed : c2.ack_owed = c.ack_owed ∧
+      (c'.state ≠ .TimeWait → c2.timers.ack = c.timers.ack) := by
+    obtain ⟨hF, -, hC⟩ := hfa
+    cases hf : (match c.send.fin with
+        | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
+        | _ => false)
+    · obtain ⟨-, e⟩ := hF hf
+      rw [e]; exact ⟨r_owed, fun _ => r_ack⟩
+    · rcases hst with h | h
+      · obtain ⟨-, tm, e, -⟩ := hC hf h
+        refine ⟨by rw [e]; exact r_owed, fun hne => absurd ?_ hne⟩
+        rw [hstate, e]
+      · obtain ⟨hdrop, -⟩ := (a_fa.2 hf).2.2.1 h
+        cases hdrop
+  have c2_fin : c2.send.fin = c.send.fin := by rw [← hsend]; exact k.fin
+  have hfin_some : c.send.fin ≠ .None := hm.fin_in_closing (by rcases hst with h | h <;> simp [h])
+  have howes' : c'.owes = true := hfinowes (by rw [c2_fin]; exact hfin_some)
+  have hdef' : (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+      (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+    rw [hdef, hdef2]
+    rcases hst2 with h | h | h <;> rw [h]
+  obtain ⟨rs0, hrs0, -, hrfd, -⟩ := hm.rcv_sync hft hnss
+  rw [env.rcv] at hrs0
+  have hrseq := Option.some.inj hrs0
+  subst hrseq
+  have hfd : rs.finDone = true := hrfd.trans hrfin
+  have hstates : c'.state ≠ .Closed ∧ c'.state ≠ .Listen ∧ c'.state ≠ .SynSent := by
+    rcases k.state with h | h | h <;> rw [h] <;> exact ⟨by nofun, by nofun, by nofun⟩
+  intro idx rx hidx hneed hnoack
+  by_cases hlt : idx < inc.proto.length
+  · rw [List.getElem?_append_left hlt] at hidx
+    rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hneed hnoack
+    have hnoack0 : ∀ k tx, idx < k → inc.proto[k]? = some (.sent tx) →
+        TcpProtoSpec.acksRx inc.agreed (inc.proto.take idx) rx tx = false := by
+      intro j tx hj hjt
+      have hj' : j < inc.proto.length := by
+        by_contra hge
+        rw [List.getElem?_eq_none (Nat.le_of_not_gt hge)] at hjt
+        cases hjt
+      apply hnoack j tx hj
+      rw [List.getElem?_append_left hj']; exact hjt
+    obtain ⟨-, -, -, hdisj⟩ := hold idx rx hidx hneed hnoack0
+    refine ⟨hstates.1, hstates.2.1, hstates.2.2, ?_⟩
+    rcases hdisj with ⟨ao, -⟩ | ⟨ao, dz, d⟩ | ⟨ne, lt⟩
+    · exact Or.inl ⟨howed (c2_owed.1.trans ao), howes'⟩
+    · exact Or.inr (Or.inl ⟨howed (c2_owed.1.trans ao), by rw [hdef']; exact dz,
+        d.imp (TcpLayerTopDataKept.ackDeferredBelow_mono hsub) (fun h => Nat.le_trans h hclk)⟩)
+    · by_cases htw : c'.state = .TimeWait
+      · exact Or.inl ⟨howed (c2_owed.1.trans (hcover htw idx rx hidx hneed hnoack0)), howes'⟩
+      · refine Or.inr (Or.inr ⟨?_, ?_⟩)
+        · rw [hta, c2_owed.2 htw]; exact ne
+        · rw [hta, c2_owed.2 htw]; exact lt
+  · exfalso
+    have hge : inc.proto.length ≤ idx := Nat.le_of_not_gt hlt
+    rw [List.getElem?_append_right hge] at hidx
+    have h0 : idx - inc.proto.length = 0 := by
+      by_contra hne
+      rw [List.getElem?_eq_none (by simp; omega)] at hidx
+      cases hidx
+    rw [h0] at hidx
+    simp only [List.getElem?_cons_zero, Option.some.injEq, Event.received.injEq] at hidx
+    subst hidx
+    have hidx' : idx = inc.proto.length := by omega
+    subst hidx'
+    have htk : (inc.proto ++ [Event.received x]).take inc.proto.length = inc.proto := by simp
+    rw [htk, needsAck_after_fin inc.agreed inc.proto x rs env.rcv hfd] at hneed
+    cases hneed
+
+#print axioms close_go_ack_armed
+
+end AckDeadline
+
 end TcpLayerTopCloseArriveClosingGoMatch
