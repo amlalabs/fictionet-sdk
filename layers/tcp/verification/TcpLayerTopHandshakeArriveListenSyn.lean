@@ -2971,6 +2971,7 @@ theorem take_listener_zero_mss_with_room
       item.flags = (arrive.RST ||| arrive.ACK) ∧
       item.ts_present = present ∧ item.ts_val = 0#u32 ∧ item.ts_ecr = echo ∧
       UInt32.ofNat ack.val = wire.header.seq + UInt32.ofNat wire.segLen ∧
+      arrive.reset_for sg = ok (.ResetAck ack) ∧
       ∃ accepted restored : conn.Conn Bf Rn, ∃ offset : U32, ∃ mask : U8,
         user.Conn.accept_syn mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -3078,7 +3079,7 @@ theorem take_listener_zero_mss_with_room
   exact ⟨next, listener, ack, item, done, written, state, keepSettings.trans settings,
     keepClock.trans clock, keepGen.trans generation, keepBound.trans bound, keepReports.trans reports,
     keepEnds.trans endpoints, listenerWake, cold, len, stored, itemEnds, itemSeq, itemAck, itemFlags,
-    itemPresent, itemValue, itemEcho, ackValue,
+    itemPresent, itemValue, itemEcho, ackValue, resetRun,
     accepted, restored, offset, mask, acceptedRun, restoreRun, restoredShape, clearDeferred, enqueue⟩
 
 /-- With room for a reply, the ordinary selector keeps the listening slot
@@ -3110,6 +3111,7 @@ theorem take_listen_room
       arrive.seg_of decoded (Slice.len bytes) = ok sg ∧
       ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends ∧
       TcpLayerTopHandshakeSynRecvTake.StampMarks sg present echo ∧
+      clocked.reports_owed = start.reports_owed ∧ clocked.advice_owed = start.advice_owed ∧
       TcpLayerTopHandshakeTakeRow.TakeOut mem laws start net bytes sy ce eff eff decoded sg
         slot clocked stepped back ends false present echo := by
   obtain ⟨wire, received, header, _⟩ :=
@@ -3196,7 +3198,7 @@ theorem take_listen_room
     rw [Slice.len_val, update.owed, update.owed_len, owed, len] at fullLen
     exact (Nat.ne_of_lt room) fullLen
   refine ⟨eff, start, clocked, second, sg, ends, present, echo, effVal, equiv, update,
-    writeSecond, takeEq, segRead, endsRead, stamps, ?_⟩
+    writeSecond, takeEq, segRead, endsRead, stamps, rfl, rfl, ?_⟩
   exact TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws start net bytes sy ce eff eff
     decoded sg slot clocked stepped second ends false present echo (by rwa [sameClock]) decode
     segRead (by rwa [flags]) stamps (by rwa [sameClock]) (by rwa [sameClock]) writeSecond state endsRead
@@ -3591,6 +3593,259 @@ theorem replace_listener_after_zero_mss
   · exact rowMatchesInc_listener_replacement matched listening state newBound newPort
       (by rw [shape, layout]; exact settings) (by rw [shape, layout]; exact opened)
   · simpa only [update.clock, reports, advice] using newFacts
+
+/-- With room in the host's reply queue, a rejected SYN writes the reset
+and reuses the same listener record. -/
+theorem arrive_transport_listener_zero_mss
+    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
+    (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (sy : Syns) (ce : Bool)
+    (input : SegmentIn) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (slot : Usize) (row : conn.Conn Bf Rn)
+    (rel : TcpTopRel mem laws config key host log events)
+    (recover : ∀ {s l h}, TcpTopRel mem laws config key s l h →
+      (tcpHostForm config.receive_bytes key).Recoverable l ((tcpHostForm config.receive_bytes key).latest l))
+    (network : network_of src dst = ok (some net))
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (admit : syn_ignored decoded.fields.flags sy net = ok false)
+    (find : Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot))
+    (selected : SlotSome mem host slot row) (listen : row.state = .Listen)
+    (localPort : decoded.fields.destination_port = row.ends.local_port)
+    (room : host.owed_len.val < ((owedLaw laws).view host.owed).length)
+    (rejected : ¬ ListenSynMssUsable row decoded)
+    (synsRead : syns_of dg = ok sy)
+    (inputBytes : input.bytes = tcpOcts bytes.val)
+    (unicast : input.facts.broadcastDestination = false)
+    (broadcast : input.facts.broadcastDestination =
+      (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup))
+    (sourceValid : input.facts.sourceValid =
+      (!dg.source_directed_broadcast && !dg.source_anycast && !(netSwap (netOf net)).remoteGroup))
+    (dispatch : ∀ (cs : Nat → List (Inc Msg)) (incoming : HostForm.Arriving),
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs →
+      RowsInv mem laws config key host cs log →
+      incoming.pair = ⟨⟨tcpToAddr dst, UInt16.ofNat decoded.fields.destination_port.val⟩,
+                       ⟨tcpToAddr src, UInt16.ofNat decoded.fields.source_port.val⟩⟩ →
+      discardsSyn incoming.arrival = false → discardsBroadcast incoming.arrival = false →
+      ∃ listener, Lookup.Dispatch (held cs (toHostLog log)) incoming.pair incoming.arrival (.listen listener) ∧
+        Holds cs (toHostLog log) (slotRecordId slot row) (.listen listener))
+    (offer : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs →
+      row.settings.offer_timestamps = tsForNewAt cs (toHostLog log) (slotRecordId slot row))
+    (rst : (Flags.ofNat decoded.fields.flags.val).rst = false)
+    (ack : (Flags.ofNat decoded.fields.flags.val).ack = false)
+    (syn : (Flags.ofNat decoded.fields.flags.val).syn = true)
+    (inputLocal : input.ip.localAddress = tcpToAddr dst)
+    (pairNet : ∀ sp dp : UInt16,
+      HostForm.network ⟨⟨tcpToAddr dst, dp⟩, ⟨tcpToAddr src, sp⟩⟩ = some (netSwap (netOf net)))
+    (below : tcpReading.below (downs events) (.record (.Upward (.Transport proto dg))) =
+      .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
+    (finish : ∀ r next,
+      (if ce then Tcp.take_with_ce mem host net bytes sy true now
+        else Tcp.take mem host net bytes sy now) = ok (r, next) →
+      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
+    ArriveObl mem laws config key host log events now (.Upward (.Transport proto dg)) := by
+  obtain ⟨seg, rawReceive, header, options⟩ :=
+    TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
+  have wire : Received (netOf net) (tcpOcts bytes.val) (.accept seg) := by
+    cases net <;> exact rawReceive
+  let incoming : HostForm.Arriving := ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩
+  have incomingPair : incoming.pair =
+      ⟨⟨tcpToAddr dst, UInt16.ofNat decoded.fields.destination_port.val⟩,
+       ⟨tcpToAddr src, UInt16.ofNat decoded.fields.source_port.val⟩⟩ := by
+    simp [incoming, Arriving.pair, header]
+  have acceptedWire : incoming.Accepted := ⟨netSwap (netOf net),
+    by rw [incomingPair]; exact pairNet _ _,
+    by change Received _ input.bytes (.accept seg)
+       rw [inputBytes]
+       exact received_swap (netOf net) _ _ wire⟩
+  have decodedFlags : seg.header.flags = Flags.ofNat decoded.fields.flags.val := by rw [header]
+  obtain ⟨actualSyns, synsRun, guard⟩ := TcpLayerHost.syn_ignored_rfc dg net decoded.fields.flags seg decodedFlags
+  have syEq := ok_inj (synsRun.symm.trans synsRead)
+  subst actualSyns
+  rw [admit] at guard
+  have admitted : discardsSyn incoming.arrival = false := by
+    have native : discardsSyn
+        ({ segment := seg
+           broadcastDestination := dg.directed_broadcast ||
+             (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup
+           sourceValid := !dg.source_directed_broadcast && !dg.source_anycast && !(netSwap (netOf net)).remoteGroup
+           sourceUnspecified := unspecifiedSource (netOf net).localAddress } : Arrival) = false := by
+      cases net <;> exact (ok_inj guard).symm
+    rw [netOf_source_of_network network] at native
+    simpa [discardsSyn, HostForm.Arriving.arrival, incoming, broadcast, sourceValid] using native
+  have notGroup : discardsBroadcast incoming.arrival = false := unicast
+  obtain ⟨eff, start, clocked, back, sg, ends, present, echo, effVal, equiv, tick,
+    rowMut, takeEq, segRead, endsRead, _, clockedReports, clockedAdvice, take⟩ :=
+    take_listen_room now net bytes sy ce decoded slot row rel decode admit find selected listen room
+  obtain ⟨sequence, acknowledgment, flags, _, _, text, _, stamps⟩ :=
+    TcpLayerArrive.seg_of_facts decoded (Slice.len bytes) sg segRead
+  have sequenceWire : seg.header.seq = UInt32.ofNat sg.seq.val := by rw [header, sequence]
+  have ackWire : seg.header.ack = UInt32.ofNat sg.ack.val := by rw [header, acknowledgment]
+  have flagsWire : seg.header.flags = Flags.ofNat sg.flags.val := by rw [header, flags]
+  have textWire : sg.text.val = seg.data.length := by
+    rw [wire.2.2.2.2.2.2.1, text, Slice.len_val]
+    unfold TcpProtoSpec.payload TcpProtoSpec.headerLen
+    have offset := congrArg Header.dataOffset (wire.2.2.2.2.2.1.symm.trans header)
+    dsimp only [parseHeader] at offset
+    rw [List.length_drop, offset]
+    simp only [tcpOcts, List.length_map, Slice.length]
+  have textBound : sg.text.val < 4294967296 := by
+    have longest := wire.2.1
+    have h : TcpProtoSpec.maxSegmentLen (netOf net) ≤ 65535 := by
+      cases net <;> simp [netOf, TcpProtoSpec.maxSegmentLen]
+    simp only [tcpOcts, List.length_map, Slice.length] at longest
+    rw [text, Slice.len_val, Slice.length]
+    omega
+  obtain ⟨checkedEnds, endsRun, endsLocal, endsRemote, endsNet⟩ :=
+    ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
+  have endsEq := ok_inj (endsRun.symm.trans endsRead)
+  subst checkedEnds
+  obtain ⟨initialCs, _, rows, _, _⟩ := rel.witness
+  obtain ⟨wake, inc, latest, matched, _⟩ :=
+    (rows.slot_wf slot row selected).2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 listen
+  have rowOpen : row.opened = .Passive := by
+    have logListens := (matched.listen_sync listen).2.1
+    unfold listening at logListens
+    simp only [Bool.and_eq_true, beq_iff_eq] at logListens
+    have passive : openedPassively (entries inc.log) = true := by
+      unfold openedPassively
+      rw [logListens.1.1.1]
+      rfl
+    have native := matched.settings_sync.2.2.2.2.2.2.2.2.2
+    rw [passive] at native
+    cases mode : row.opened with
+    | Active => rw [mode] at native; cases native
+    | Passive => rfl
+  have ordinary : row.reopen.from_tw = false := by
+    cases read : row.reopen.from_tw
+    · rfl
+    · have conflicting := rows.reopen_saved_sync slot row inc
+        ⟨selected, by rw [listen]; exact conn.State.noConfusion, latest, matched⟩ read
+      rw [listen] at conflicting
+      cases conflicting.1
+  obtain ⟨startOwed, startHead, startLen, startKey, startTurn, _, _, startReports, startAdvice,
+    startMask, startDeferred, startClock, startCount, startRows⟩ := equiv
+  have owed : clocked.owed = host.owed := tick.owed.trans startOwed
+  have head : clocked.owed_start = host.owed_start := tick.owed_start.trans startHead
+  have len : clocked.owed_len = host.owed_len := tick.owed_len.trans startLen
+  have clock : clocked.clock = eff := tick.clock.trans startClock
+  have clockedRoom : clocked.owed_len.val < ((owedLaw laws).view clocked.owed).length := by rwa [owed, len]
+  let stepped : conn.Conn Bf Rn := { row with now := eff }
+  have noRst : seg.header.flags.rst = false := by rw [header]; exact rst
+  have noAck : seg.header.flags.ack = false := by rw [header]; exact ack
+  have hasSyn : seg.header.flags.syn = true := by rw [header]; exact syn
+  obtain ⟨next, listener, answerAck, item, taken, nextRows, _, _, _, _, _, sameReports,
+    _, _, cold, _, stored, itemEnds, itemSeq, itemAck, itemFlags, _, _, _, _, resetRun,
+    accepted, restored, offset, mask, accepts, restore, shape, clear, enqueue⟩ :=
+    take_listener_zero_mss_with_room laws start clocked net bytes sy ce eff eff decoded sg seg
+      slot stepped back ends false present echo take endsRead clockedRoom
+      (by rw [owed]; exact rel.clock_inv.owed_cap_ok)
+      (by rw [owed, head]; exact rel.clock_inv.owed_start_lt)
+      (Nat.le_refl _) wake listen rowOpen ordinary rejected stamps flagsWire sequenceWire textWire textBound
+      noRst noAck hasSyn
+  let writes : Tcp M Bf Rn Rw Ow :=
+    { clocked with rows := back (some listener), reports_owed := listener.reports.pending || clocked.reports_owed }
+  obtain ⟨queued, enqueueRun, _, nextKey, nextTurn, _, _, nextReports, nextAdvice, nextMask,
+    nextDeferred, nextHead, nextCap, _, queuedMarks⟩ :=
+    owe_with_ts_spec laws writes (by rw [show writes.owed = host.owed from owed]; exact rel.clock_inv.owed_cap_pos)
+      (by rw [show writes.owed = host.owed from owed]; exact rel.clock_inv.owed_cap_ok)
+      (by rw [show writes.owed = host.owed from owed, show writes.owed_start = host.owed_start from head];
+          exact rel.clock_inv.owed_start_lt)
+      clockedRoom ends (.ResetAck answerAck) 0#u8 none present 0#u32 echo
+  have enqueue : Tcp.owe_with_ts mem writes ends (.ResetAck answerAck) 0#u8 none present 0#u32 echo = ok next := enqueue
+  have queuedEq := ok_inj (enqueueRun.symm.trans enqueue)
+  subst queued
+  obtain ⟨nextLen, oldItems, queuedItem, itemStored, _, itemTos, itemHop, _, _, _, _⟩ :=
+    queuedMarks (by intro h; cases h)
+  have itemEq := Option.some.inj (itemStored.symm.trans stored)
+  subst queuedItem
+  have itemPair : endsToPair item.ends = incoming.pair := by
+    rw [itemEnds, incomingPair]
+    cases src with
+    | V4 a =>
+      cases dst with
+      | V4 b =>
+        simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at network
+        subst net
+        simp [endsToPair, endsNet, endsLocal, endsRemote, tcpToAddr]
+      | V6 _ => simp [network_of] at network
+    | V6 a =>
+      cases dst with
+      | V4 _ => simp [network_of] at network
+      | V6 b =>
+        simp only [network_of, lift, bind_ok, ok.injEq, Option.some.injEq] at network
+        subst net
+        simp [endsToPair, endsNet, endsLocal, endsRemote, tcpToAddr]
+  obtain ⟨reply, wireReply, encoded, itemMatches, sp, dp, sq, ak, replyFlags, _, _⟩ :=
+    build_owed_reset_seg incoming (netSwap (netOf net)) item
+      (by rw [incomingPair]; exact pairNet _ _) itemPair itemTos itemHop
+  have exactReset : RstFormOk seg reply :=
+    rstFormOk_of_reset_for sg seg (.ResetAck answerAck) item reply sequenceWire ackWire flagsWire textWire
+      textBound noRst resetRun ⟨itemSeq, itemAck, itemFlags⟩ sp dp sq ak replyFlags
+  let form := tcpHostForm config.receive_bytes key
+  let t := form.clock log now
+  let ev : CallsEv Msg := .listenOwe t (slotRecordId slot row) incoming reply wireReply
+  let he : HostEv Msg := .listen t (slotRecordId slot row) incoming (some (reply, wireReply))
+  let base : Tcp M Bf Rn Rw Ow := { next with rows := host.rows }
+  have nextClock := (TcpLayerTopHandshakeArriveBase.owe_with_ts_clock enqueue).trans clock
+  have reports : next.reports_owed = host.reports_owed := by
+    rw [nextReports]
+    change (listener.reports.pending || clocked.reports_owed) = host.reports_owed
+    rw [sameReports]
+    by_cases enabled : host.reports_owed = true
+    · have pending : clocked.reports_owed = true := by
+        exact clockedReports.trans (startReports.trans enabled)
+      simp [enabled, pending]
+    · have disabled : host.reports_owed = false := Bool.eq_false_iff.mpr enabled
+      have noReport : stepped.reports.pending = false :=
+        rel.host_queue.reports_owed_sound disabled slot row selected
+      have clockedDisabled : clocked.reports_owed = false := clockedReports.trans (startReports.trans disabled)
+      simp [disabled, noReport, clockedDisabled]
+  have hostTime : ∀ event ∈ toHostLog log, ∀ time, event.time = some time → time ≤ t := by
+    intro event member time recorded
+    have before := rel.clock_inv.host_time_le event member time recorded
+    rw [rel.clock_inv.clock_eq] at before
+    exact Nat.le_trans before (Nat.le_max_right _ _)
+  obtain ⟨baseRel, atTime, onTime⟩ := step_host_reply_owe
+    (s' := base) (xs := [.below (.Upward (.Transport proto dg))])
+    now eff ev he incoming reply wireReply item rel recover effVal hostTime
+    rfl (fun _ _ h => by simp [he] at h) rfl rfl (fun _ => rfl) (fun _ => rfl)
+    (fun _ _ h => by simp [ev] at h)
+    (fun cs reads rows => by
+      obtain ⟨listener, routes, holds⟩ := dispatch cs incoming reads rows incomingPair admitted notGroup
+      refine ⟨inputLocal, acceptedWire, encoded, listener, routes, holds, ?_⟩
+      exact listen_zero_mss_reply_ok row decoded incoming.arrival reply _
+        rejected options (offer cs reads) admitted notGroup hasSyn noRst exactReset)
+    (fun _ _ _ h => by simp [he] at h)
+    (by simp [ev, incoming, CallsEv.below, tookBelow, below])
+    (by simp [ev, CallsEv.above, tookAbove])
+    (by simp [ev, CallsEv.up, ups])
+    (by simp [ev, CallsEv.down, downs])
+    rfl (nextKey.trans (tick.key_eq.trans startKey)) (nextTurn.trans (tick.turn.trans startTurn))
+    reports (nextAdvice.trans (clockedAdvice.trans startAdvice))
+    (nextMask.trans (tick.deferred_mask.trans startMask))
+    (nextDeferred.trans (tick.deferred_at.trans startDeferred)) nextClock
+    (nextHead.trans head) (nextCap.trans (congrArg (fun q => ((owedLaw laws).view q).length) owed))
+    (by rw [show writes.owed_len = host.owed_len from len] at nextLen; exact nextLen) room
+    (fun k hk => by
+      have preserved := oldItems k (by rw [show writes.owed_len = host.owed_len from len]; exact hk)
+      simpa only [show writes.owed = host.owed from owed, show writes.owed_start = host.owed_start from head] using preserved)
+    (by simpa only [owed, head, len] using stored) itemMatches
+  obtain ⟨count, rowReads⟩ := laws.rows.2.1 clocked.rows slot stepped back rowMut listener
+  have replaced : TcpLayerTopTimersTickFrame.SlotUpdate mem base next slot listener := by
+    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_⟩
+    · rw [nextRows]; exact count.trans (tick.count.trans startCount)
+    · intro j different
+      rw [nextRows, rowReads j, ite_eq_right different, tick.other j different]
+      exact startRows j
+    · rw [nextRows, rowReads slot, ite_eq_left rfl]
+  have related := replace_listener_after_zero_mss baseRel
+    (show SlotSome mem base slot row from selected) listen (endsLocal.trans localPort) nextClock
+    (by simpa only [stepped] using accepts) restore shape cold clear replaced rfl rfl
+  exact ⟨.Done, next, finish (.Row slot) next (takeEq.trans taken), trivial,
+    .inl ⟨[ev], related, atTime, onTime, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
 
 /-- Lift the accepted listener branch from the actual datagram, decoder and row lookup. -/
 theorem arrive_transport_listen_syn_decoded
