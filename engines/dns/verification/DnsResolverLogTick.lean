@@ -297,4 +297,115 @@ theorem service_udp_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
           exact ⟨hcnt, htcp _ hp0, by rw [hrem']; rfl, hle, hm'⟩
         · exact send_qholds s slot srv _ id delay all_in h.2 s1 hs1
 
+theorem service_tcp_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+    (s : Dns L S A C Q P X) (at_ slot : Usize) (all_in : Bool) (h : K m tr s)
+    (hL : L.val < 2 ^ 16) (hp : LivePos s at_ slot)
+    (htcp : ∀ p, Array.index_usize s.lookups.rows slot = ok p → p.tcp = true) :
+    Ok (tick.Dns.service_tcp s at_ slot all_in) (fun r => K m tr r.2) := by
+  intro r h'
+  unfold tick.Dns.service_tcp at h'
+  ok_simp h'
+  obtain ⟨b, -, h'⟩ := h'
+  split at h'
+  · split at h'
+    · rw [ok_eq_ok] at h'; subst h'; exact h
+    · rename_i pr hdraw
+      obtain ⟨id, port⟩ := pr
+      ok_simp h'
+      obtain ⟨o, ho, h'⟩ := h'
+      split at h'
+      · rw [ok_eq_ok] at h'; subst h'
+        exact ⟨Inv2.frame h.1 h.1.slots rfl rfl (fun ys hys => ⟨ys, hys, rfl⟩), h.2⟩
+      · rename_i pr2
+        obtain ⟨srv, key⟩ := pr2
+        ok_simp h'
+        obtain ⟨s1, hs1, rfl⟩ := h'
+        obtain ⟨hsS, -⟩ := tcp_route_next s slot all_in id _ ho srv key rfl
+        refine ⟨send_inv2 s at_ slot srv (Route.Tcp key) id s.config.tcp_wait all_in h.1 h.2 hL
+          hp.1 hp.2 (fun p' hp' => ⟨hsS, fun loc rem (he : Route.Tcp key = Route.Udp loc rem) =>
+            Route.noConfusion he, fun _ _ => htcp p' hp'⟩) s1 hs1,
+          send_qholds s slot srv _ id _ all_in h.2 s1 hs1⟩
+  · ok_simp h'
+    obtain ⟨p, -, choice, -, h'⟩ := h'
+    split at h'
+    · rw [ok_eq_ok] at h'; subst h'; exact h
+    · ok_simp h'
+      obtain ⟨s1, hs1, rfl⟩ := h'
+      exact start_open_K s at_ slot _ _ h hp s1 hs1
+    · ok_simp h'
+      obtain ⟨s1, hs1, rfl⟩ := h'
+      exact finish_K s at_ _ h hp.1 s1 hs1
+
+theorem service_one_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+    {cfg : Config P X} {d : List (U16 × U16)} (s : Dns L S A C Q P X) (at_ : Usize)
+    (hi : Inv cfg d s) (h : K m tr s) (hm : m ≤ cfg.udp_minimum.val) (hL : L.val < 2 ^ 16)
+    (hat : at_.val < s.lookups.count.val) :
+    Ok (tick.Dns.service_one s at_) (fun r => K m tr r.2) := by
+  intro r h'
+  unfold tick.Dns.service_one at h'
+  ok_simp h'
+  obtain ⟨slot, hslot, h'⟩ := h'
+  have hp : LivePos s at_ slot := ⟨hat, hslot⟩
+  split at h'
+  · rw [ok_eq_ok] at h'; subst h'; exact h
+  · ok_simp h'
+    obtain ⟨p, hp0, h'⟩ := h'
+    split at h'
+    · rw [ok_eq_ok] at h'; subst h'; exact h
+    · ok_simp h'
+      obtain ⟨b, -, h'⟩ := h'
+      split at h'
+      · ok_simp h'
+        obtain ⟨all_in, -, first, -, i, -, h'⟩ := h'
+        split at h'
+        · ok_simp h'
+          obtain ⟨s1, hs1, rfl⟩ := h'
+          exact finish_K s at_ _ h hat s1 hs1
+        · split at h'
+          · rename_i ht
+            exact service_tcp_K s at_ slot all_in h hL hp
+              (fun p' hp' => by rw [hp0, ok_eq_ok] at hp'; subst hp'; exact ht) r h'
+          · rename_i ht
+            exact service_udp_K s at_ slot all_in hi h hm hL hp
+              (fun p' hp' => by rw [hp0, ok_eq_ok] at hp'; subst hp'; simpa using ht) r h'
+      · rw [ok_eq_ok] at h'; subst h'; exact h
+
+theorem service_loop_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+    {cfg : Config P X} {d : List (U16 × U16)} (hm : m ≤ cfg.udp_minimum.val)
+    (hL : L.val < 2 ^ 16) :
+    ∀ (s : Dns L S A C Q P X) (at_ : Usize),
+      Ok (tick.Dns.service_loop s at_)
+        (fun r => Inv cfg d s → K m tr s → ∃ s', Inv cfg d s' ∧ K m tr s' ∧ r = loopFields s') := by
+  apply tick.Dns.service_loop.fixpoint_induct
+    (motive := fun f => ∀ (s : Dns L S A C Q P X) at_, Ok (f s at_)
+      (fun r => Inv cfg d s → K m tr s → ∃ s', Inv cfg d s' ∧ K m tr s' ∧ r = loopFields s'))
+  · exact Ok.admissible2 (fun (s : Dns L S A C Q P X) _ r =>
+      Inv cfg d s → K m tr s → ∃ s', Inv cfg d s' ∧ K m tr s' ∧ r = loopFields s')
+  · intro f ih s at_ r h hi hk
+    dsimp only at h
+    split at h
+    · ok_simp h
+      obtain ⟨b, s1, h1, h⟩ := h
+      have hi1 := service_one_inv s at_ hi _ h1
+      have hk1 := service_one_K s at_ hi hk hm hL (by scalar_tac) _ h1
+      split at h
+      · exact ih s1 at_ r h hi1 hk1
+      · ok_simp h
+        obtain ⟨at1, -, h⟩ := h
+        exact ih s1 at1 r h hi1 hk1
+    · rw [ok_eq_ok] at h; subst h; exact ⟨s, hi, hk, rfl⟩
+
+theorem service_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+    {cfg : Config P X} {d : List (U16 × U16)} (s : Dns L S A C Q P X) (hi : Inv cfg d s)
+    (h : K m tr s) (hm : m ≤ cfg.udp_minimum.val) (hL : L.val < 2 ^ 16) :
+    Ok (tick.Dns.service s) (fun s' => K m tr s') := by
+  intro s' h'
+  unfold tick.Dns.service at h'
+  ok_simp h'
+  obtain ⟨i, i1, i2, i3, o, o1, q, c, a, a1, i4, s0, a2, a3, hl, rfl⟩ := h'
+  obtain ⟨s2, -, hs2, he⟩ := service_loop_K hm hL s 0#usize _ hl hi h
+  simp only [loopFields, Prod.mk.injEq] at he
+  obtain ⟨rfl, -, -, -, -, -, rfl, -, rfl, rfl, rfl, -, -, -⟩ := he
+  exact ⟨Inv2.frame hs2.1 hs2.1.slots rfl rfl (fun ys hys => ⟨ys, hys, rfl⟩), hs2.2⟩
+
 end DnsResolverLog
