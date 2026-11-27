@@ -1,4 +1,5 @@
 import TcpLayerArrive
+import TcpLayerSackEcn
 import TcpLayerTopCloseArriveSyncSpec
 import TcpLayerTopCloseArriveTextSpec
 
@@ -109,9 +110,7 @@ def PostSyn {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (sg : arrive.Seg) (c1 : conn.Conn B E) : Prop :=
-  ((TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false ∧ c1 = c) ∨
-  ((TcpProtoSpec.Flags.ofNat sg.flags.val).syn = true ∧
-    arrive.Conn.arrive_open_syn iR iM eR eM c sg = ok (false, c1))
+  (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false ∧ c1 = c
 
 /-- The checks before the SYN check passed: PAWS kept the segment and it is
 acceptable or has the zero-window allowance. -/
@@ -150,10 +149,11 @@ missing-TSopt tests, with the four checked values named. -/
 set_option hygiene false in
 local macro "aogw_prefix" : tactic => `(tactic| (
   unfold arrive.Conn.arrive_open_general_with at h
-  rw [has_rst, bind_ok, ite_f hr] at h
+  rw [has_rst, bind_ok, ite_f hr, hunsent] at h
+  simp only [bind_ok, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true] at h
   obtain ⟨⟨s_st, b_st⟩, hsb, h⟩ := bind_ok_inv h
   obtain ⟨rfl, rfl⟩ := stamps_match_eq c s_st b_st hsb
-  simp only [uncurry_apply_pair] at h
+  simp only [uncurry_apply_pair, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true] at h
   rw [ite_f (show ((match c.agreed.stamps with | .On => true | .Off => false) &&
       core.option.Option.is_none sg.stamps) = false from hm)] at h
   obtain ⟨L, hL, h⟩ := bind_ok_inv h
@@ -205,13 +205,15 @@ theorem aogw_missing {B E : Type}
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
+    (hunsent : user.Conn.syn_ack_unsent iR iM eR eM c = ok false)
     (hm : missingStamp c sg = true) :
     reply = .None ∧ c' = c := by
   unfold arrive.Conn.arrive_open_general_with at h
-  rw [has_rst, bind_ok, ite_f hr] at h
+  rw [has_rst, bind_ok, ite_f hr, hunsent] at h
+  simp only [bind_ok, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true] at h
   obtain ⟨⟨s_st, b_st⟩, hsb, h⟩ := bind_ok_inv h
   obtain ⟨rfl, rfl⟩ := stamps_match_eq c s_st b_st hsb
-  simp only [uncurry_apply_pair] at h
+  simp only [uncurry_apply_pair, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true] at h
   rw [ite_t (show ((match c.agreed.stamps with | .On => true | .Off => false) &&
       core.option.Option.is_none sg.stamps) = true from hm)] at h
   have e := Prod.mk.inj (ok_inj h)
@@ -228,6 +230,7 @@ theorem aogw_checks {B E : Type}
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
+    (hunsent : user.Conn.syn_ack_unsent iR iM eR eM c = ok false)
     (hm : missingStamp c sg = false) :
     ∃ L W isAcc ls,
       arrive.segment_length sg = ok L ∧
@@ -240,31 +243,21 @@ theorem aogw_checks {B E : Type}
         let challenge : conn.Conn B E := { c with owes := true, incarnation.ack_owed := true }
         reply = .None ∧ ∃ crossed,
           (if sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
-            arrive.Conn.crossing_syn_ack_timestamp iR iM eR eM challenge sg
+            arrive.Conn.crossing_syn_ack_arrived iR iM eR eM challenge sg
           else ok challenge) = ok crossed ∧
           arrive.Conn.time_wait_again iR iM eR eM crossed sg.flags sg.seq sg.text = ok c') := by
   aogw_prefix
   refine ⟨L, W, isAcc, ls, hL, hW', hacc, hls, fun hp => ?_, fun hp hna hnz => ?_⟩
-  · split at h
-    next hc =>
-      first
-      | (have e := Prod.mk.inj (ok_inj h); exact ⟨e.1.symm, by rw [← e.2]⟩)
-      | (split at h
-         next => (have e := Prod.mk.inj (ok_inj h); exact ⟨e.1.symm, by rw [← e.2]⟩)
-         next hc2 => exact absurd hp hc2)
-    next hc => exact absurd (by rw [hp]; rfl) hc
+  · rw [hp, Bool.true_or, ite_t rfl, ite_t rfl] at h
+    have e := Prod.mk.inj (ok_inj h)
+    exact ⟨e.1.symm, by rw [← e.2]⟩
   · have hcond := cond_true_of _ _ _ _ _ _ _ _ hp hna hnz
-    split at h
-    next =>
-      split at h
-      next hc2 => exact absurd hc2 (Bool.eq_false_iff.mp hp)
-      next =>
-        simp only [lift, bind_ok] at h
-        obtain ⟨crossed, hcrossed, h⟩ := bind_ok_inv h
-        obtain ⟨d, hd, h⟩ := bind_ok_inv h
-        have e := Prod.mk.inj (ok_inj h)
-        exact ⟨e.1.symm, crossed, hcrossed, by rw [← e.2]; exact hd⟩
-    next hc => exact absurd hcond hc
+    rw [ite_t hcond, ite_f hp] at h
+    simp only [lift, bind_ok] at h
+    obtain ⟨crossed, hcrossed, h⟩ := bind_ok_inv h
+    obtain ⟨d, hd, h⟩ := bind_ok_inv h
+    have e := Prod.mk.inj (ok_inj h)
+    exact ⟨e.1.symm, crossed, hcrossed, by rw [← e.2]; exact hd⟩
 
 /-- The SYN check handled the segment: dropped, `arrive_open_syn`'s row. -/
 theorem aogw_syn_handled {B E : Type}
@@ -276,53 +269,25 @@ theorem aogw_syn_handled {B E : Type}
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
+    (hunsent : user.Conn.syn_ack_unsent iR iM eR eM c = ok false)
     (hm : missingStamp c sg = false)
     (hpass : ChecksPass iR iM eR eM c sg)
     (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = true) :
-    ∃ handled c1, arrive.Conn.arrive_open_syn iR iM eR eM c sg = ok (handled, c1) ∧
-      (handled = true → reply = .None ∧ c' = c1) := by
+    reply = .None ∧ arrive.Conn.arrive_open_syn iR iM eR eM c sg = ok c' := by
   aogw_prefix
   have hcond := cond_false_of _ _ _ _ _ _ _ _ hpass.1 (hpass.2 L W isAcc ls hL hW' hacc hls)
-  split at h
-  next hc => exact absurd hc (Bool.eq_false_iff.mp hcond)
-  obtain ⟨⟨c1, sh⟩, hsy, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  try rw [ite_t hsyn] at hsy
-  obtain ⟨⟨sh', c2⟩, hsy2, hsy⟩ := bind_ok_inv hsy
-  have hsy3 : arrive.Conn.arrive_open_syn iR iM eR eM c sg = ok (sh', c2) := hsy2
-  simp only [uncurry_apply_pair] at hsy
-  have e0 := Prod.mk.inj (ok_inj hsy)
-  refine ⟨sh', c2, hsy3, fun hh => ?_⟩
-  rw [← e0.2, ← e0.1, ite_t hh] at h
-  have e := Prod.mk.inj (ok_inj h)
-  exact ⟨e.1.symm, e.2.symm⟩
+  rw [ite_f hcond, ite_t hsyn] at h
+  obtain ⟨row, hrow, h⟩ := bind_ok_inv h
+  obtain ⟨response, final⟩ := Prod.mk.inj (ok_inj h)
+  exact ⟨response.symm, final ▸ hrow⟩
 
 /- From the checks to the ACK stage on the `PostSyn` row `c1`. -/
 set_option hygiene false in
 local macro "aogw_to_ack" : tactic => `(tactic| (
   aogw_prefix
   have hcond := cond_false_of _ _ _ _ _ _ _ _ hpass.1 (hpass.2 L W isAcc ls hL hW' hacc hls)
-  split at h
-  next hc => exact absurd hc (Bool.eq_false_iff.mp hcond)
-  obtain ⟨⟨c1', sh⟩, hsy, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  have hpair : c1' = c1 ∧ sh = false := by
-    rcases hpost with ⟨hsyn, rfl⟩ | ⟨hsyn, hsyn2⟩
-    · try rw [ite_f hsyn] at hsy
-      have e := Prod.mk.inj (ok_inj hsy)
-      exact ⟨e.1.symm, e.2.symm⟩
-    · try rw [ite_t hsyn] at hsy
-      obtain ⟨⟨sh', c2⟩, hsy2, hsy⟩ := bind_ok_inv hsy
-      have hsy3 : arrive.Conn.arrive_open_syn iR iM eR eM c sg = ok (sh', c2) := hsy2
-      rw [hsyn2] at hsy3
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsy3)
-      simp only [uncurry_apply_pair] at hsy
-      have e := Prod.mk.inj (ok_inj hsy)
-      exact ⟨e.1.symm, e.2.symm⟩
-  obtain ⟨hc1, hsh⟩ := hpair
-  subst hsh
-  rw [hc1] at h
-  try rw [ite_f (rfl : false = false)] at h))
+  obtain ⟨hsyn, rfl⟩ := hpost
+  rw [ite_f hcond, ite_f hsyn] at h))
 
 /-- No `<ACK>`: the receive stops before applying CE. -/
 theorem aogw_no_ack {B E : Type}
@@ -334,6 +299,7 @@ theorem aogw_no_ack {B E : Type}
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
+    (hunsent : user.Conn.syn_ack_unsent iR iM eR eM c = ok false)
     (hm : missingStamp c sg = false)
     (hpass : ChecksPass iR iM eR eM c sg)
     (hpost : PostSyn iR iM eR eM c sg c1)
@@ -521,6 +487,7 @@ theorem aogw_ack_with_text {B E : Type}
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
+    (hunsent : user.Conn.syn_ack_unsent iR iM eR eM c = ok false)
     (hm : missingStamp c sg = false)
     (hpass : ChecksPass iR iM eR eM c sg)
     (hpost : PostSyn iR iM eR eM c sg c1)
@@ -727,6 +694,7 @@ theorem aogw_ack {B E : Type}
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
+    (hunsent : user.Conn.syn_ack_unsent iR iM eR eM c = ok false)
     (hm : missingStamp c sg = false)
     (hpass : ChecksPass iR iM eR eM c sg)
     (hpost : PostSyn iR iM eR eM c sg c1)
@@ -738,7 +706,7 @@ theorem aogw_ack {B E : Type}
         (c'.state ≠ .Closed → c'.send.fin = .Queued → c'.owes = true)) := by
   obtain ⟨step, row, run, stopped, continued⟩ :=
     aogw_ack_with_text iR iM eR eM c sg bytes sack sack_len ce reply c' c1
-      h hr hm hpass hpost hya
+      h hr hunsent hm hpass hpost hya
   exact ⟨step, row, run, stopped, fun go => ⟨(continued go).1, (continued go).2.1⟩⟩
 
 #print axioms aogw_ack_with_text
@@ -905,11 +873,13 @@ theorem aogw_go_tail {B E : Type}
         (c6.state = .Closed → c' = c6) ∧
         (c6.state ≠ .Closed → ∃ u, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
           c' = { c6 with owes := c6.owes || tailOwes c6 u })) := by
+  have hunsent := TcpLayerSackEcn.syn_ack_unsent_false_of_ack_go iR iM eR eM c c2 sg sack sack_len hgo
   unfold arrive.Conn.arrive_open_general_with at h
-  rw [has_rst, bind_ok, ite_f hr] at h
+  rw [has_rst, bind_ok, ite_f hr, hunsent] at h
+  simp only [bind_ok, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true] at h
   obtain ⟨⟨s_st, b_st⟩, hsb, h⟩ := bind_ok_inv h
   obtain ⟨rfl, rfl⟩ := stamps_match_eq c s_st b_st hsb
-  simp only [uncurry_apply_pair] at h
+  simp only [uncurry_apply_pair, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true] at h
   rw [ite_f (show ((match c.agreed.stamps with | .On => true | .Off => false) &&
       core.option.Option.is_none sg.stamps) = false from hm)] at h
   obtain ⟨L, hL, h⟩ := bind_ok_inv h
@@ -934,16 +904,8 @@ theorem aogw_go_tail {B E : Type}
   subst hsat' hPv
   have hW' : conn.Conn.receive_window iR iM eR eM c = ok W := hW
   have hcond := cond_false_of _ _ _ _ _ _ _ _ hpass.1 (hpass.2 L W isAcc ls hL hW' hacc hls)
-  split at h
-  next hc => exact absurd hc (Bool.eq_false_iff.mp hcond)
-  obtain ⟨⟨c1', sh⟩, hsy, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  rw [ite_f hsyn] at hsy
-  have e1 := Prod.mk.inj (ok_inj hsy)
-  have hc1 : c1' = c := e1.1.symm
-  obtain rfl : sh = false := e1.2.symm
-  rw [hc1] at h
-  try rw [ite_f (rfl : false = false)] at h
+  rw [ite_f hcond, ite_f hsyn, ite_t hya] at h
+  simp only [Bool.false_eq_true, ↓reduceIte] at h
   obtain ⟨⟨step, c2'⟩, hstep, h⟩ := bind_ok_inv h
   rw [hgo] at hstep
   obtain ⟨hs1, hs2⟩ := Prod.mk.inj (ok_inj hstep)
