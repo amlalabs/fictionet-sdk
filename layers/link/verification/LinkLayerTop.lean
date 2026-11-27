@@ -5047,16 +5047,87 @@ private theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
             split at h <;> (rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hdisc_step s1 s2 _ _ _ b hdisc hso1)
           · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hso1
 
+private theorem arp_owe_up_now_eq {s after : ArrayLink} {item : fictionet_layer_link.OwedUp}
+    {accepted : Bool} (read : Link.owe_up Mem s item = ok (accepted, after)) :
+    after.now = s.now := by
+  unfold Link.owe_up at read
+  split at read
+  · obtain ⟨_, _, read⟩ := bind_ok_elim read
+    obtain ⟨_, _, read⟩ := bind_ok_elim read
+    obtain ⟨_, _, read⟩ := bind_ok_elim read
+    obtain ⟨_, _, read⟩ := bind_ok_elim read
+    rw [ok.injEq, Prod.mk.injEq] at read
+    rw [← read.2]
+  · rw [ok.injEq, Prod.mk.injEq] at read
+    rw [← read.2]
+
+private theorem arp_failure_scan_now_eq {s after : ArrayLink} {now : U64}
+    (read : Link.fail_due_arp Mem s now = ok after) : after.now = s.now := by
+  have clock : ∀ fuel (cursor : Usize) (before final : ArrayLink), cursor.val ≤ 8 →
+      8 - cursor.val = fuel →
+      Link.fail_due_arp_loop Mem before now cursor = ok final → final.now = before.now := by
+    intro fuel
+    induction fuel with
+    | zero =>
+      intro cursor before final within exactFuel run
+      have last : cursor = 8#usize := UScalar.eq_of_val_eq (by change cursor.val = 8; omega)
+      rw [Link.fail_due_arp_loop.eq_1, neighbours_len_eq, Std.bind_ok, last] at run
+      simp only [lt_irrefl, ↓reduceIte, ok.injEq] at run
+      rw [← run]
+    | succ fuel ih =>
+      intro cursor before final within exactFuel run
+      have inside : cursor.val < 8 := by omega
+      have inside' : cursor < 8#usize := by scalar_tac
+      rw [Link.fail_due_arp_loop.eq_1, neighbours_len_eq, Std.bind_ok, ite_eq_left inside'] at run
+      obtain ⟨_, _, run⟩ := bind_ok_elim run
+      obtain ⟨_, _, run⟩ := bind_ok_elim run
+      obtain ⟨_, _, run⟩ := bind_ok_elim run
+      obtain ⟨nextState, update, run⟩ := bind_ok_elim run
+      have time : nextState.now = before.now := by
+        split at update
+        · split at update
+          · obtain ⟨_, _, update⟩ := bind_ok_elim update
+            split at update
+            · obtain ⟨accepted, queued, pushed, update⟩ := bind_pair_ok_elim update
+              have queuedClock := arp_owe_up_now_eq pushed
+              split at update
+              · obtain ⟨_, _, _, update⟩ := bind_pair_ok_elim update
+                obtain ⟨_, _, _, update⟩ := bind_pair_ok_elim update
+                obtain ⟨_, _, update⟩ := bind_ok_elim update
+                rw [ok.injEq] at update
+                rw [← update]
+                exact queuedClock
+              · rw [ok.injEq] at update
+                rwa [← update]
+            · rw [ok.injEq] at update
+              rw [← update]
+          · rw [ok.injEq] at update
+            rw [← update]
+        · rw [ok.injEq] at update
+          rw [← update]
+      obtain ⟨next, nextRead, remaining⟩ := bind_ok_elim run
+      obtain ⟨increment, exactRead, value⟩ := LinkStationSend.ok_of_spec
+        (Usize.add_spec (x := cursor) (y := 1#usize) (by scalar_tac))
+      rw [nextRead, ok.injEq] at exactRead
+      subst increment
+      have pos : next.val = cursor.val + 1 := by simpa using value
+      exact (ih next nextState final (by omega) (by omega) remaining).trans time
+  exact clock 8 0#usize s after (by decide) (by decide) read
+
 private theorem request_header_now_eq {s s' : ArrayLink}
     {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
     (h : Link.request_header Mem s = ok (o, s')) : s'.now = s.now := by
   unfold Link.request_header at h
   split at h
   · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-  · obtain ⟨_, -, h⟩ := bind_ok_elim h
+  · obtain ⟨scanned, run, h⟩ := bind_ok_elim h
+    have time := arp_failure_scan_now_eq run
+    suffices s'.now = scanned.now from this.trans time
+    obtain ⟨_, -, h⟩ := bind_ok_elim h
     obtain ⟨_, -, h⟩ := bind_ok_elim h
     split at h
     · obtain ⟨_, -, h⟩ := bind_ok_elim h
+      obtain ⟨_, -, h⟩ := bind_ok_elim h
       obtain ⟨_, -, h⟩ := bind_ok_elim h
       obtain ⟨_, -, h⟩ := bind_ok_elim h
       obtain ⟨_, -, h⟩ := bind_ok_elim h
