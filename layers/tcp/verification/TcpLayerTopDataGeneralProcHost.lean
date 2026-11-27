@@ -76,7 +76,9 @@ private theorem row_pending_urgent_membership {Bf Rn : Type} {row row' : conn.Co
     cases hcl : row.reports.close <;> cases hi : row.reports.icmp.active <;>
       cases hr : row.reports.r1 <;> simp [hcl, hi, hr, List.mem_append]
   · have hne (k : Nat) : r ≠ .urgent k := fun he => hur ⟨k, he⟩
-    cases row.reports.urgent <;> simp [List.mem_append, hne]
+    cases close : row.reports.close <;> cases icmp : row.reports.icmp.active <;>
+      cases r1 : row.reports.r1 <;> cases urgent : row.reports.urgent <;>
+      simp [close, icmp, r1, urgent, List.mem_append, hne]
 
 open TcpLayerTopDataGeneralUrgentReport in
 private theorem matched_reports_after_urgent {M Bf Rn Rw Ow : Type}
@@ -426,7 +428,7 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
     rw [hrec_id', hcs'_nm]; simp
   -- 4. `RowsInv`.
   have hreop_clean' : ∀ nm0 ∈ names (toHostLog (l ++ es)), ∀ inc0 ∈ cs' nm0,
-      ∀ y m0, inc0.carried = [.entry (.received y m0)] →
+      ∀ y m0, inc0.carried.getLast? = some (.entry (.received y m0)) →
         y.d.queued = [] ∧ y.seg.header.flags.fin = false := by
     intro nm0 hnm0 inc0 hinc0 y m0 hcar
     have hnm_l := (hnames_eq nm0).mp hnm0
@@ -615,8 +617,9 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
           rw [← hcs_eq]; exact hact_i.2.2.1
         have hm0 := activeRowInc_old hRows hs hact_i.2.1 hgl
         have hact0 : ActiveRowInc mem laws s cs l i r0 inc0 := ⟨hs, hact_i.2.1, hgl, hm0⟩
-        obtain ⟨h1, h2, h3, pre, prev, hcs_pre, hrest0⟩ := hRows.reopen_saved_sync i r0 inc0 hact0 hftw
-        exact ⟨h1, h2, h3, pre, prev, by rw [hcs_eq]; exact hcs_pre, hrest0⟩
+        obtain ⟨h1, h2, sv, pre, prev, saved, hcs_pre, hrest0⟩ :=
+          hRows.reopen_saved_sync i r0 inc0 hact0 hftw
+        exact ⟨h1, h2, sv, pre, prev, saved, by rw [hcs_eq]; exact hcs_pre, hrest0⟩
   -- An active row of the new state is the processed one or an old one.
   have hact_to_old : ∀ i r0 inc0, ActiveRowInc mem laws s' cs' (l ++ es) i r0 inc0 →
       (i = at_ ∧ r0 = row' ∧ inc0 = inc') ∨ (i ≠ at_ ∧ ActiveRowInc mem laws s cs l i r0 inc0) := by
@@ -748,10 +751,18 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
       · obtain ⟨h1, h2⟩ := hDue.pending_report_pullable i r0 inc0 hact0 hnot_np
         exact ⟨h1, by simp [hs'_rep, h2]⟩
   -- 7. `Allowed` and `Kept`.
+  have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (l ++ es) := by
+    apply unmatchedIcmpOk_append hrel.kept.allowed.2.2.2.2.1
+    intro event member time error equal
+    rcases List.mem_cons.mp member with same | member
+    · rw [same] at equal
+      cases equal
+    · rcases hrest event member with ⟨_, rfl, _, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases equal
   have hall_exact : r.Allowed (l ++ es) := by
     obtain ⟨ost, host, -⟩ := hq'.owed_match
     obtain ⟨prs, hprs, -⟩ := hq'.pending_reports_match
-    exact ⟨⟨cs', hR'⟩, ⟨ost, host⟩, ⟨prs, hprs⟩, hnd'⟩
+    exact ⟨⟨cs', hR'⟩, ⟨ost, host⟩, ⟨prs, hprs⟩, hnd', unmatched,
+      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩
   have hif := iface_rest (receiveBytes := config.receive_bytes) (key := key) hrest
   have hkept' : Kept r tcpReading (l ++ es) (h ++ [.below b]) :=
     kept_snoc_arrive_burst hrel.kept b nm inc.pair x m hb hif.1 hif.2.1 hif.2.2.1 hif.2.2.2
@@ -760,7 +771,7 @@ theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
   have hot' : OnTime r l es t t := by
     intro hrec
     refine recoverable_of_tcpTopInv_step hrec hclk hR hRows hclk' hq' hR' hRows'
-      hsub_old hle_l (by rw [hlat']) ?_ ?_
+      hsub_old hle_l (by rw [hlat']) ?_ ?_ unmatched
     · intro i r0 inc0 hact_i
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨hne_i, hact0⟩
       · subst i; subst r0; subst inc0
