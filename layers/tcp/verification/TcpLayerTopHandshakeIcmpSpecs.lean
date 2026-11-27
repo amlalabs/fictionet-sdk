@@ -1177,6 +1177,28 @@ theorem icmpPathMtuFeedback_none_of_non_mtu {M : Type} (ie : IcmpError M)
   · simp [version, ipv6 version, guard, Option.bind]
     split <;> rfl
 
+/-- An ordinary native ICMP reading adds no path-MTU reaction. -/
+theorem icmpPathMtuOk_append_from_non_mtu_reading {M : Type} {cfg : LocalConfig}
+    {a : Agreed} {tr : List (Entry M)} (old : IcmpPathMtuOk cfg a tr)
+    (t : Nat) (ie : IcmpError M) (tail : List (Entry M))
+    (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool)
+    {said : icmp.Reading} (reading : icmp.reading msg v6 = ok said)
+    (other : ∀ mtu, said ≠ .TooBig mtu)
+    (version : v6 = ie.ipv6) (kind : msg.kind.val = ie.type) (code : msg.code.val = ie.code)
+    (notIcmp : ∀ (i ti : Nat) (e : IcmpError M), tail[i]? ≠ some (.icmp ti e))
+    (notReduction : ∀ ti limit, tail[0]? ≠ some (.wire (.pathMtuReduced ti limit))) :
+    IcmpPathMtuOk cfg a (tr ++ .icmp t ie :: tail) := by
+  obtain ⟨ipv6, ipv4⟩ := icmp_reading_not_mtu msg v6 reading other
+  have noFeedback : ∀ limit, ie.pathMtuFeedback a (proj tr) limit = none := by
+    intro limit
+    apply icmpPathMtuFeedback_none_of_non_mtu ie a (proj tr) limit
+    · simpa only [← version, ← kind] using ipv6
+    · simpa only [← version, ← kind, ← code] using ipv4
+  apply icmpPathMtuOk_append_icmp old t ie tail notIcmp
+  dsimp only
+  rw [noFeedback]
+  exact notReduction
+
 theorem icmp_error_with_quote_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
