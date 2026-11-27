@@ -538,13 +538,14 @@ theorem once_rtt_karn
     {x : Rx} {m : RecvMore} {optRtt : Option Nat} {ack : Nat}
     (hm : RowMatchesInc lwB lwE l nm c inc) (hrec : TcpLayerTopRowRecovery.RowRecovery c inc)
     (hafter : KarnAfter c inc) (four : HasFourTuple c.state) (off : c.agreed.stamps = .Off)
-    (hts : tsOkNow inc.agreed inc.proto = false)
-    (hU : (sndState inc.agreed inc.proto).una = UInt32.ofNat c.send.una.val)
-    (hN : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat c.send.max.val)
+    (hts : tsOkNow inc.agreed (proj (entries inc.log)) = false)
+    (hU : (sndState inc.agreed (proj (entries inc.log))).una = UInt32.ofNat c.send.una.val)
+    (hN : (sndState inc.agreed (proj (entries inc.log))).nxt = UInt32.ofNat c.send.max.val)
     (hle : c.send.una.val ≤ c.send.max.val)
     (flight : c.send.max.val - c.send.una.val < 2147483648)
     (adv : c.send.una.val < ack) (ackMax : ack ≤ c.send.max.val)
-    (postUna : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack)
+    (postUna : (sndState inc.agreed (proj (entries inc.log) ++ [Event.received x])).una =
+      UInt32.ofNat ack)
     (hsample : c.karn.active = true → c.karn.seq.val ≤ ack → ∃ r, optRtt = some r) :
     ∀ i s n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s n) →
       streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true →
@@ -555,13 +556,16 @@ theorem once_rtt_karn
       (∃ k t r, i < k ∧ k < (entries inc.log).length ∧ (entries inc.log)[k]? = some (.rtt t r)) ∨
         ∃ r, optRtt = some r := by
   intro i s n hi hs hss hso hy hposs
-  set tr := entries inc.log with htr
-  have htk : (tr ++ [Entry.received x m]).take tr.length = tr := List.take_left' rfl
-  have htk1 : proj ((tr ++ [Entry.received x m]).take (tr.length + 1)) =
-      proj tr ++ [Event.received x] := by
+  have htk : (entries inc.log ++ [Entry.received x m]).take (entries inc.log).length =
+      entries inc.log := List.take_left' rfl
+  have htk1 : proj ((entries inc.log ++ [Entry.received x m]).take ((entries inc.log).length + 1)) =
+      proj (entries inc.log) ++ [Event.received x] := by
     rw [List.take_of_length_le (by simp)]
-    exact TcpLayerTopCloseArriveOpenFinRfc.proj_snoc_received tr x m
-  obtain ⟨-, gap, whole⟩ := hposs.1 (by rw [htk]; exact hts)
+    exact TcpLayerTopCloseArriveOpenFinRfc.proj_snoc_received (entries inc.log) x m
+  have karnBranch := hposs.1
+  rw [htk] at karnBranch
+  obtain ⟨-, gap, whole⟩ := karnBranch hts
+  rw [htk1, postUna] at whole
   obtain ⟨y, hocc, hout, -⟩ := hy
   obtain ⟨yN, h1, h2, rfl⟩ := TcpLayerTopDataGeneralGoAckSeq.outstanding_nat _ _ _ y hU hN hle
     (by omega) hout
@@ -569,11 +573,8 @@ theorem once_rtt_karn
   have covered : ∀ zN, c.send.una.val ≤ zN → zN < c.send.max.val →
       occupies s.seg (UInt32.ofNat zN) = true → zN < ack := by
     intro zN hz1 hz2 hz
-    have w := whole s n (by rw [htk]; exact hs) _ hz
-    rw [htk1] at w
-    change lt32 _ (sndState inc.agreed (inc.proto ++ [.received x])).una = true at w
-    rw [postUna] at w
-    exact lt_of_lt32_ofNat hz1 (Nat.le_of_lt adv) (by omega) (by omega) w
+    have w : lt32 (UInt32.ofNat zN) (UInt32.ofNat ack) = true := whole s n hs _ hz
+    exact lt_of_lt32_ofNat (U := c.send.una.val) hz1 (Nat.le_of_lt adv) (by omega) (by omega) w
   by_cases act : c.karn.active = true
   · obtain ⟨unaM, mMax, iT, sT, nT, hiT, hsT, htT, -, hsoT, hoccT⟩ := (hm.karn_sync four).1 act
     rcases Nat.lt_trichotomy i iT with lt | eq | gt
@@ -585,10 +586,11 @@ theorem once_rtt_karn
       rw [hs] at hsT
       obtain ⟨rfl, rfl⟩ : s = sT ∧ n = nT := by
         simp only [Option.some.injEq, Entry.sent.injEq] at hsT; exact hsT
-      have := covered _ (by omega) (by omega) hoccT
+      have hcov := covered _ (by omega) (by omega) hoccT
       exact Or.inr (hsample act (by omega))
-    · have := hafter four off act iT sT nT hiT hsT htT hsoT hoccT i s n gt hs hss hso yN h1 h2 hocc
-      have := covered yN h1 h2 hocc
+    · have hge := hafter four off act iT sT nT hiT hsT htT hsoT hoccT i s n gt hs hss hso yN h1 h2
+        hocc
+      have hcov := covered yN h1 h2 hocc
       exact Or.inr (hsample act (by omega))
   · rcases (hm.karn_sync four).2 off (by simpa using act) i s n hi hs hss hso yN h1 h2 hocc with
       rtt | ev
