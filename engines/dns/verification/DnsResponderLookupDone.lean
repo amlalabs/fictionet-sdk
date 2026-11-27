@@ -431,6 +431,7 @@ def DoneContent (MI : responder.Memory M Z R B O S X) : Prop :=
       op.ttl.val / 2 ^ 16 % 256 = o.version.val ∧ (op.ttl.val / 2 ^ 15 % 2 == 1) = o.dnssecOk) →
     MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref t = ok s1 →
     len1.val = q.qname.flat.length →
+    (∀ st0, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st0 → s1.length = st0.length) →
     Dns.Wire.At (wireOf (s1.val.take len1.val)) 0 q.qname.flat →
     responder.resolve.Server.follow MI (staged0 s t) (echoReply Q.opt.isSome responder.write.NOERROR len1 asked)
       ask = ok (.Ok .Done, self1, rp1) →
@@ -468,7 +469,7 @@ theorem doneServes_of_content (MI : responder.Memory M Z R B O S X) (hlaw : DnsR
     ⟨q.qname, hv, hlen1, fun st h => by rw [ht, ok.injEq] at h; subst h; exact hat1⟩
   obtain ⟨g1, d1, L, hb1, hf1⟩ := follow_from_zones MI hlaw hg0 _ ask hb0 hn0 hfol
   obtain ⟨hrc6, hcont⟩ := hc config s query ask m q Q asked t len1 s1 self1 rp1 L hg hd hqr hop hq1 hver0 hxfr hcls
-    hread hid hfl hkind hclass hn hs ht hlen1 hat1 hfol hb1 hf1
+    hread hid hfl hkind hclass hn hs ht hlen1 hl1 hat1 hfol hb1 hf1
   -- the reply after the lookup
   have hcfg : self1.config = config := by
     obtain ⟨t', t2, he, -, -⟩ := hmv.keeps; rw [he]; exact hg.sizes.sameConfig

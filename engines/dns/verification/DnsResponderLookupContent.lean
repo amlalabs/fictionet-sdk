@@ -44,6 +44,7 @@ def DoneGiven (MI : responder.Memory M Z R B O S X) (config : responder.Config)
     op.ttl.val / 2 ^ 16 % 256 = o.version.val ∧ (op.ttl.val / 2 ^ 15 % 2 == 1) = o.dnssecOk) ∧
   MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref t = ok s1 ∧
   len1.val = q.qname.flat.length ∧
+  (∀ st0, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st0 → s1.length = st0.length) ∧
   Dns.Wire.At (wireOf (s1.val.take len1.val)) 0 q.qname.flat ∧
   responder.resolve.Server.follow MI (staged0 s t) (echoReply Q.opt.isSome responder.write.NOERROR len1 asked)
     ask = ok (.Ok .Done, self1, rp1) ∧
@@ -118,9 +119,9 @@ additional section from `AllFrom` (`noSoaAdditional_built`), the rest from
 theorem doneContent_of_groups (MI : responder.Memory M Z R B O S X) (G : DoneGroups MI) :
     DoneContent MI := by
   intro config s query ask m q Q asked t len1 s1 self1 rp1 L hg hd hqr hop hq1 hver0 hxfr hcls hread hid hfl
-    hkind hclass hn hs ht hlen1 hat1 hfol hb hf
+    hkind hclass hn hs ht hlen1 hl1 hat1 hfol hb hf
   have hc : DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L :=
-    ⟨hg, hd, hqr, hop, hq1, hver0, hxfr, hcls, hread, hid, hfl, hkind, hclass, hn, hs, ht, hlen1, hat1, hfol,
+    ⟨hg, hd, hqr, hop, hq1, hver0, hxfr, hcls, hread, hid, hfl, hkind, hclass, hn, hs, ht, hlen1, hl1, hat1, hfol,
       hb, hf⟩
   have hdw : Dns.decodeWith true (wireOf query.val) = .ok m := hd
   obtain ⟨h12w, -⟩ := DnsResponderQuery.decoded_header _ _ _ hdw
