@@ -188,9 +188,10 @@ private theorem entryTimesOk_iff_pairwise {M : Type} (es : List (Entry M)) :
 /-- The reopening SYN occurs at the end of the old log and the end of the
 new carried prefix. It bounds old events from above and new SETs from below. -/
 theorem resumedNext_entryTimes {M : Type} (prev inc : Inc M)
-    (y : Rx) (m : RecvMore)
+    (y z : Rx) (m : RecvMore)
     (hprev : prev.log.getLast? = some (.entry (.received y m)))
-    (hinc : inc.carried.getLast? = some (.entry (.received y m)))
+    (hinc : inc.carried.getLast? = some (.entry (.received z m)))
+    (ht : z.t = y.t)
     (htPrev : EntryTimesOk (entries prev.log)) (htInc : EntryTimesOk (entries inc.log)) :
     EntryTimesOk (entries (resumedNext prev inc).log) := by
   have hprev_eq := List.getLast?_eq_some_iff.mp hprev
@@ -202,7 +203,7 @@ theorem resumedNext_entryTimes {M : Type} (prev inc : Inc M)
   rw [hold, Uniq.entries_append, List.pairwise_append] at oldPairs
   change (entries old).Pairwise _ ∧ _ ∧
     (∀ x ∈ entries old, ∀ v ∈ [Entry.received y m], x.time ≤ v.time) at oldPairs
-  have newLog : inc.log = (carried ++ [.entry (.received y m)]) ++ inc.own := by
+  have newLog : inc.log = (carried ++ [.entry (.received z m)]) ++ inc.own := by
     unfold Conn.log
     rw [hcarried]
   rw [newLog, Uniq.entries_append, List.pairwise_append] at newPairs
@@ -211,12 +212,15 @@ theorem resumedNext_entryTimes {M : Type} (prev inc : Inc M)
   rw [List.append_nil, resumeCarried, hold, List.dropLast_concat,
     Uniq.entries_append, carriedSettings_entries, List.pairwise_append]
   refine ⟨oldPairs.1, newPairs.2.1.filter _, ?_⟩
-  intro x hx z hz
-  have hy : Entry.received y m ∈ entries (carried ++ [.entry (.received y m)]) := by
+  intro x hx setting hsetting
+  have hz : Entry.received z m ∈ entries (carried ++ [.entry (.received z m)]) := by
     rw [Uniq.entries_append]
     exact List.mem_append_right _ (by simp [entries])
-  exact Nat.le_trans (oldPairs.2.2 x hx _ List.mem_cons_self)
-    (newPairs.2.2 _ hy z (List.mem_filter.mp hz).1)
+  have oldBound := oldPairs.2.2 x hx _ List.mem_cons_self
+  have newBound := newPairs.2.2 _ hz setting (List.mem_filter.mp hsetting).1
+  change x.time ≤ y.t at oldBound
+  change z.t ≤ setting.time at newBound
+  exact oldBound.trans (ht ▸ newBound)
 
 private theorem append_settings {M Secret : Type} (cfgOf : Secret → LocalConfig)
     (secret : Secret) (net : Network) (tolPpm : Nat) (cfg : EndpointConfig)
