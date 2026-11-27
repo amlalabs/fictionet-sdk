@@ -34,10 +34,10 @@ def wake.next_to_loop
   {S : Std.Usize} {A : Std.Usize} (l : Lookup S) (n : names.Name)
   (a : Array Attempt A) (i : Std.Usize) (i1 : Std.U64) (a1 : Array Std.U8 S)
   (i2 : Std.Usize) (a2 : Array Sent A) (i3 : Std.Usize) (a3 : Array Std.U32 S)
-  (a4 : Array Std.U32 S) (i4 : Std.U64) (i5 : Std.U32) (b : Bool) (b1 : Bool)
-  (i6 : Std.U16) (b2 : Bool) (o : Option Std.U8) (retry : Std.U32)
-  (all_in : Bool) (remote : Endpoint) (count : Std.Usize) (server : Std.Usize)
-  :
+  (a4 : Array Std.U32 S) (i4 : Std.U64) (a5 : Array Std.U64 S) (i5 : Std.U32)
+  (b : Bool) (b1 : Bool) (i6 : Std.U16) (b2 : Bool) (o : Option Std.U8)
+  (retry : Std.U32) (all_in : Bool) (remote : Endpoint) (count : Std.Usize)
+  (server : Std.Usize) :
   Result Bool
   := do
   if server < count
@@ -59,6 +59,7 @@ def wake.next_to_loop
             udp_sends := a3,
             tcp_sends := a4,
             next := i4,
+            server_next := a5,
             remaining := i5,
             tcp := b,
             edns := b1,
@@ -74,16 +75,16 @@ def wake.next_to_loop
         then ok true
         else
           let server1 ← server + 1#usize
-          wake.next_to_loop l n a i i1 a1 i2 a2 i3 a3 a4 i4 i5 b b1 i6 b2 o
+          wake.next_to_loop l n a i i1 a1 i2 a2 i3 a3 a4 i4 a5 i5 b b1 i6 b2 o
             retry all_in remote count server1
       else
         let server1 ← server + 1#usize
-        wake.next_to_loop l n a i i1 a1 i2 a2 i3 a3 a4 i4 i5 b b1 i6 b2 o retry
-          all_in remote count server1
+        wake.next_to_loop l n a i i1 a1 i2 a2 i3 a3 a4 i4 a5 i5 b b1 i6 b2 o
+          retry all_in remote count server1
     else
       let server1 ← server + 1#usize
-      wake.next_to_loop l n a i i1 a1 i2 a2 i3 a3 a4 i4 i5 b b1 i6 b2 o retry
-        all_in remote count server1
+      wake.next_to_loop l n a i i1 a1 i2 a2 i3 a3 a4 i4 a5 i5 b b1 i6 b2 o
+        retry all_in remote count server1
   else ok false
 partial_fixpoint
 
@@ -98,9 +99,9 @@ def wake.next_to
   wake.next_to_loop pending.request pending.current pending.attempts
     pending.attempt_count pending.removed pending.round pending.round_count
     pending.sent pending.sent_count pending.udp_sends pending.tcp_sends
-    pending.next pending.remaining pending.tcp pending.edns pending.udp_size
-    pending.middle_size_tried pending.preferred retry all_in remote count
-    0#usize
+    pending.next pending.server_next pending.remaining pending.tcp pending.edns
+    pending.udp_size pending.middle_size_tried pending.preferred retry all_in
+    remote count 0#usize
 
 /-- [fictionet_engine_dns::wake::opens_wake]: loop 0:
     Source: 'engines/dns/src/wake.rs' -/

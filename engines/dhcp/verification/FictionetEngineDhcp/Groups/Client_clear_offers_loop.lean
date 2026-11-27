@@ -101,7 +101,6 @@ def Client.restart
         with
         choose_at := none,
         tries := 0#u64,
-        started_at := self1.now,
         known_tried := false,
         inform_address := none
     }

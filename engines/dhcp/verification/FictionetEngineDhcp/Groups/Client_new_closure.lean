@@ -15,7 +15,8 @@ public import FictionetEngineDhcp.Groups.fallback_row_loop
 public import FictionetEngineDhcp.Groups.client_default
 public import FictionetEngineDhcp.Groups.fallback_sound
 public import FictionetEngineDhcp.Groups.value_inside
-public import FictionetEngineDhcp.Groups.sound
+public import FictionetEngineDhcp.Groups.request_list_sound_loop
+public import FictionetEngineDhcp.Groups.host_address
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -149,60 +150,64 @@ def Client.new
         let b2 ← spans_inside config s defaults s1
         if b2
         then
-          let need ← layout config
-          let s2 ←
-            MemoryInst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref
-              arenas.scratch
-          let i := Slice.len s2
-          if i < need.scratch_bytes
-          then ok none
-          else
-            let host_rows ← catalog_rows defaults config.host
-            let i1 ← fallback_row defaults 28#u8
-            let i2 := Slice.len defaults
-            let fallback_mask ← first_mask defaults
-            let a ←
-              core.array.from_fn OFFERS
-                (Client.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionOffer
-                OFFERS OUT coreconvertAsRefBSliceU8Inst corecloneCloneInst
-                MemoryInst) ()
-            let q ← fictionet_core.queue.Queue.new (Output B) OUT
-            let i3 ← fictionet_proto_dhcp.dhcp.Index.new
-            ok (some
-              {
-                now := 0#u64,
-                next_at := none,
-                choose_at := none,
-                phase := Phase.Stopped,
-                xid := 0#u32,
-                last_xid := none,
-                entropy_index := 0#u64,
-                tries := 0#u64,
-                started_at := 0#u64,
-                request_at := 0#u64,
-                discover_secs := 0#u16,
-                discover_destination := BROADCAST,
-                known_tried := false,
-                discover_sent := false,
-                reboot_rejected := false,
-                inform_address := none,
-                previous_address := none,
-                offer_count := 0#usize,
-                lease := none,
-                candidate := none,
-                chosen := none,
-                remembered := none,
-                releasing := none,
-                release_ahead := 0#usize,
-                offers := a,
-                outputs := q,
-                config,
-                host_rows,
-                fallback_broadcast := (i1 < i2),
-                fallback_mask,
-                index := i3,
-                arenas
-              })
+          let b3 ← values_sound config s
+          if b3
+          then
+            let need ← layout config
+            let s2 ←
+              MemoryInst.coreconvertAsRefSelf_ScratchSliceU8Inst.as_ref
+                arenas.scratch
+            let i := Slice.len s2
+            if i < need.scratch_bytes
+            then ok none
+            else
+              let host_rows ← catalog_rows defaults config.host
+              let i1 ← fallback_row defaults 28#u8
+              let i2 := Slice.len defaults
+              let fallback_mask ← first_mask defaults
+              let a ←
+                core.array.from_fn OFFERS
+                  (Client.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionOffer
+                  OFFERS OUT coreconvertAsRefBSliceU8Inst corecloneCloneInst
+                  MemoryInst) ()
+              let q ← fictionet_core.queue.Queue.new (Output B) OUT
+              let i3 ← fictionet_proto_dhcp.dhcp.Index.new
+              ok (some
+                {
+                  now := 0#u64,
+                  next_at := none,
+                  choose_at := none,
+                  phase := Phase.Stopped,
+                  xid := 0#u32,
+                  last_xid := none,
+                  entropy_index := 0#u64,
+                  tries := 0#u64,
+                  started_at := 0#u64,
+                  request_at := 0#u64,
+                  discover_secs := 0#u16,
+                  discover_destination := BROADCAST,
+                  known_tried := false,
+                  discover_sent := false,
+                  reboot_rejected := false,
+                  inform_address := none,
+                  previous_address := none,
+                  offer_count := 0#usize,
+                  lease := none,
+                  candidate := none,
+                  chosen := none,
+                  remembered := none,
+                  releasing := none,
+                  release_ahead := 0#usize,
+                  offers := a,
+                  outputs := q,
+                  config,
+                  host_rows,
+                  fallback_broadcast := (i1 < i2),
+                  fallback_mask,
+                  index := i3,
+                  arenas
+                })
+          else ok none
         else ok none
       else ok none
     else ok none

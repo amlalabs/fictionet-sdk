@@ -619,3 +619,496 @@ fn new_refuses_a_span_past_the_values_and_a_short_scratch_arena() {
     arenas.scratch.truncate(layout(&cfg).scratch_bytes - 1);
     assert!(Client::<Buf, Heap, 4, 16>::new(cfg, arenas).is_none());
 }
+
+/// Boot, discover, offer and request, then the ACK with `options`: what
+/// the client did with it.
+fn ack_with(c: &mut C, e: &Mix, options: &[(u8, Vec<u8>)]) -> Vec<Output<Buf>> {
+    assert_eq!(c.command(e, Command::Boot(None)), Answer::Consumed);
+    assert!(c.tick(e, 10_000));
+    let discover = sends(&drain_all(c, e));
+    let xid = discover[0].xid;
+    assert!(
+        c.receive(e, message(2, xid, &lease_options(1000)))
+            .is_none()
+    );
+    let request = sends(&drain_all(c, e));
+    assert_eq!(request[0].kind, SendType::Request);
+    assert!(c.receive(e, message(5, xid, options)).is_none());
+    let mut out = drain_all(c, e);
+    if c.phase() == Phase::Requesting
+        && matches!(out[..], [Output::CheckAddress(a)] if a == ADDRESS)
+    {
+        assert_eq!(c.probe(e, ADDRESS, ProbeResult::Clear), Answer::Consumed);
+        out = drain_all(c, e);
+    }
+    out
+}
+
+/// `lease_options(lease)` with T1 (option 58) and T2 (option 59), when given.
+fn timed_options(lease: u32, t1: Option<u32>, t2: Option<u32>) -> Vec<(u8, Vec<u8>)> {
+    let mut options = lease_options(lease);
+    if let Some(t) = t1 {
+        options.push((58, t.to_be_bytes().to_vec()));
+    }
+    if let Some(t) = t2 {
+        options.push((59, t.to_be_bytes().to_vec()));
+    }
+    options
+}
+
+/// RFC 2131 section 4.4.5: "T1 MUST be earlier than T2, which, in turn,
+/// MUST be earlier than the time at which the client's lease will expire",
+/// and "T1 defaults to (0.5 * duration_of_lease). T2 defaults to (0.875 *
+/// duration_of_lease)". An ACK whose T1 and T2 are out of order is taken:
+/// the client keeps the lease and uses the default for each timer that is
+/// out of order, so its own T1 and T2 are in order and never past the
+/// lease.
+#[test]
+fn an_ack_with_t1_and_t2_out_of_order_is_taken_with_the_defaults() {
+    // T1 after T2: T2 stands, T1 is the default.
+    let e = Mix(21);
+    let mut c = client();
+    ack_with(&mut c, &e, &timed_options(1000, Some(900), Some(800)));
+    assert_eq!(c.phase(), Phase::Bound);
+    let Some(l) = &c.lease else {
+        panic!("bound without a lease")
+    };
+    assert_eq!(l.t1, Some(l.origin + 500_000));
+    assert_eq!(l.t2, Some(l.origin + 800_000));
+    assert_eq!(l.expires, Some(l.origin + 1_000_000));
+    // T2 past the lease: T2 is the default, T1 stands.
+    let mut c = client();
+    ack_with(&mut c, &e, &timed_options(1000, Some(300), Some(1200)));
+    assert_eq!(c.phase(), Phase::Bound);
+    let Some(l) = &c.lease else {
+        panic!("bound without a lease")
+    };
+    assert_eq!(l.t1, Some(l.origin + 300_000));
+    assert_eq!(l.t2, Some(l.origin + 875_000));
+    // Both past the lease: both are the defaults (the default T1 fuzzed
+    // only when option 58 is absent, so here exactly).
+    let mut c = client();
+    ack_with(&mut c, &e, &timed_options(1000, Some(2000), Some(3000)));
+    assert_eq!(c.phase(), Phase::Bound);
+    let Some(l) = &c.lease else {
+        panic!("bound without a lease")
+    };
+    assert_eq!(l.t1, Some(l.origin + 500_000));
+    assert_eq!(l.t2, Some(l.origin + 875_000));
+    // T2 before the default T1, with no T1: both are the defaults.
+    let mut c = client();
+    ack_with(&mut c, &e, &timed_options(1000, None, Some(100)));
+    assert_eq!(c.phase(), Phase::Bound);
+    let Some(l) = &c.lease else {
+        panic!("bound without a lease")
+    };
+    assert!(lt_t(l.t1, l.t2) && lt_t(l.t2, l.expires));
+    assert_eq!(l.t2, Some(l.origin + 875_000));
+}
+
+/// Whatever T1 and T2 the server sends, the client's T1 and T2 are in
+/// order and never past the lease's expiry.
+#[test]
+fn timers_after_the_fallback_never_pass_the_lease() {
+    let values = [
+        None,
+        Some(0),
+        Some(1),
+        Some(499),
+        Some(500),
+        Some(999),
+        Some(1000),
+        Some(5000),
+    ];
+    for (k, t1) in values.iter().enumerate() {
+        for (j, t2) in values.iter().enumerate() {
+            let e = Mix(100 + (k * values.len() + j) as u64);
+            let mut c = client();
+            ack_with(&mut c, &e, &timed_options(1000, *t1, *t2));
+            // A T1 of zero is due at once: the client is renewing.
+            assert!(
+                matches!(c.phase(), Phase::Bound | Phase::Renewing),
+                "T1 {t1:?} T2 {t2:?}"
+            );
+            let Some(l) = &c.lease else {
+                panic!("bound without a lease")
+            };
+            assert!(lt_t(l.t1, l.t2), "T1 {t1:?} T2 {t2:?}");
+            assert!(lt_t(l.t2, l.expires), "T1 {t1:?} T2 {t2:?}");
+        }
+    }
+}
+
+/// A lease of zero seconds is taken and has expired at once: the client
+/// goes back to INIT and discovers again (RFC 2131 section 4.4.5).
+#[test]
+fn a_zero_lease_expires_at_once() {
+    let e = Mix(23);
+    let mut c = client();
+    let out = ack_with(&mut c, &e, &timed_options(0, None, None));
+    assert!(
+        !out.iter()
+            .any(|o| matches!(o, Output::Notice(Notice::Initialized(_))))
+    );
+    assert!(matches!(c.phase(), Phase::Init | Phase::Selecting));
+    assert!(c.lease.is_none());
+}
+
+fn client_with(change: impl FnOnce(&mut Settings)) -> C {
+    let mut s = config();
+    change(&mut s);
+    match s.client() {
+        Some(c) => c,
+        None => panic!("the changed configuration is sound"),
+    }
+}
+
+/// Boot and run to the first DHCPDISCOVER: its 'xid' and the moment it
+/// was sent.
+fn discover(c: &mut C, e: &Mix) -> (u32, u64) {
+    assert_eq!(c.command(e, Command::Boot(None)), Answer::Consumed);
+    assert!(c.tick(e, 10_000));
+    let sent = sends(&drain_all(c, e));
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].kind, SendType::Discover);
+    (sent[0].xid, c.now)
+}
+
+/// A server message for `yiaddr` with the lease options of `lease`
+/// seconds.
+fn lease_message(kind: u8, xid: u32, yiaddr: u32, lease: u32) -> Received<Buf> {
+    let options = lease_options(lease);
+    let borrowed: Vec<(u8, &[u8])> = options.iter().map(|(c, v)| (*c, v.as_slice())).collect();
+    server_message(kind, xid, yiaddr, &borrowed)
+}
+
+/// RFC 2131 section 4.4.1: "If the 'xid' of an arriving DHCPOFFER message
+/// does not match the 'xid' of the most recent DHCPDISCOVER message, the
+/// DHCPOFFER message must be silently discarded." A DHCPDISCOVER with a new
+/// 'xid' leaves no offer of the old one to select.
+#[test]
+fn a_discover_with_a_new_xid_drops_the_earlier_offers() {
+    let e = Mix(29);
+    let mut c = client_with(|s| {
+        s.collect_milliseconds = 600_000;
+        s.retransmission_identifiers = XidPolicy::Random;
+    });
+    let (xid, _) = discover(&mut c, &e);
+    assert!(
+        c.receive(&e, message(2, xid, &lease_options(600)))
+            .is_none()
+    );
+    assert_eq!(c.offer_count, 1);
+    let Some(at) = c.next_at else {
+        panic!("a retransmission is scheduled")
+    };
+    assert!(c.tick(&e, at - c.now));
+    let again = sends(&drain_all(&mut c, &e));
+    assert_eq!(again.len(), 1);
+    assert_ne!(again[0].xid, xid);
+    assert_eq!(c.offer_count, 0);
+}
+
+/// RFC 2131 section 4.1: "The client MUST adopt a retransmission strategy
+/// that incorporates a randomized exponential backoff algorithm to
+/// determine the delay between retransmissions." Offers the client does
+/// not accept do not bring the next DHCPDISCOVER forward.
+#[test]
+fn unacceptable_offers_do_not_bring_the_retransmission_forward() {
+    let e = Mix(31);
+    let mut c = client_with(|s| {
+        s.collect_milliseconds = 1000;
+        s.minimum_offer_lease = Duration::Seconds(100_000);
+    });
+    let (xid, _) = discover(&mut c, &e);
+    let at = c.next_at;
+    assert!(
+        c.receive(&e, message(2, xid, &lease_options(600)))
+            .is_none()
+    );
+    assert!(c.tick(&e, 1000));
+    assert!(sends(&drain_all(&mut c, &e)).is_empty());
+    assert_eq!(c.phase(), Phase::Selecting);
+    assert_eq!(c.next_at, at);
+}
+
+/// RFC 2131 section 4.4.5 and Figure 5: BOUND moves to RENEWING at T1, and
+/// only RENEWING moves to REBINDING, so a client that finds T2 already
+/// past renews before it rebinds.
+#[test]
+fn a_bound_client_past_t2_renews_before_it_rebinds() {
+    let e = Mix(37);
+    let mut c = client();
+    bind(&mut c, &e, 1000);
+    let Some(t2) = c.lease.as_ref().and_then(|l| l.t2) else {
+        panic!("bound without T2")
+    };
+    assert!(c.tick(&e, t2 - c.now));
+    let sent = sends(&drain_all(&mut c, &e));
+    assert_eq!(sent.len(), 2);
+    assert_eq!((sent[0].destination, sent[0].ciaddr), (SERVER, ADDRESS));
+    assert_eq!(sent[1].destination, BROADCAST);
+    assert_eq!(c.phase(), Phase::Rebinding);
+}
+
+/// RFC 2131 section 3.2 step 3: "If the client receives a DHCPNAK message,
+/// it cannot reuse its remembered network address." Binding another
+/// address later does not make the refused one reusable.
+#[test]
+fn a_refused_address_is_not_rebooted_later() {
+    let e = Mix(41);
+    let mut c = client();
+    bind(&mut c, &e, 3600);
+    let Some(refused) = c.lease.clone() else {
+        panic!("bound without a lease")
+    };
+    assert_eq!(c.command(&e, Command::NetworkChanged), Answer::Consumed);
+    let reboot = sends(&drain_all(&mut c, &e));
+    assert_eq!(c.phase(), Phase::Rebooting);
+    let nak = message(6, reboot[0].xid, &[(54, SERVER.to_be_bytes().to_vec())]);
+    assert!(c.receive(&e, nak).is_none());
+    assert_eq!(c.phase(), Phase::Init);
+    let other = ADDRESS + 1;
+    assert!(c.tick(&e, 10_000));
+    let xid = sends(&drain_all(&mut c, &e))[0].xid;
+    assert!(c.receive(&e, lease_message(2, xid, other, 3600)).is_none());
+    drain_all(&mut c, &e);
+    assert!(c.receive(&e, lease_message(5, xid, other, 3600)).is_none());
+    drain_all(&mut c, &e);
+    assert_eq!(c.probe(&e, other, ProbeResult::Clear), Answer::Consumed);
+    assert_eq!(c.address(), Some(other));
+    assert_eq!(c.command(&e, Command::Release), Answer::Consumed);
+    drain_all(&mut c, &e);
+    assert_eq!(
+        c.command(&e, Command::Boot(Some(refused))),
+        Answer::Consumed
+    );
+    drain_all(&mut c, &e);
+    assert_ne!(c.phase(), Phase::Rebooting);
+}
+
+/// RFC 2131 section 4.1: "a client may choose a different, random initial
+/// 'xid' each time the client is rebooted, and subsequently use sequential
+/// 'xid's until the next reboot." A restart draws a new initial 'xid'.
+#[test]
+fn a_restart_draws_a_new_initial_xid() {
+    let e = Mix(43);
+    let mut c = client_with(|s| s.transaction_identifiers = XidPolicy::Sequential);
+    let (xid, _) = discover(&mut c, &e);
+    assert!(
+        c.receive(&e, message(2, xid, &lease_options(600)))
+            .is_none()
+    );
+    drain_all(&mut c, &e);
+    let nak = message(6, xid, &[(54, SERVER.to_be_bytes().to_vec())]);
+    assert!(c.receive(&e, nak).is_none());
+    assert_eq!(c.phase(), Phase::Init);
+    assert!(c.tick(&e, 10_000));
+    let again = sends(&drain_all(&mut c, &e));
+    assert_eq!(again[0].kind, SendType::Discover);
+    assert_ne!(again[0].xid, xid.wrapping_add(1));
+}
+
+/// RFC 2131 section 4.4.1, Table 5: the 'xid' of a DHCPDECLINE and of a
+/// DHCPRELEASE is "selected by client", not the 'xid' of the exchange it
+/// ends.
+#[test]
+fn decline_and_release_select_their_own_xid() {
+    let e = Mix(47);
+    let mut c = client();
+    let (xid, _) = discover(&mut c, &e);
+    assert!(
+        c.receive(&e, message(2, xid, &lease_options(600)))
+            .is_none()
+    );
+    drain_all(&mut c, &e);
+    assert!(
+        c.receive(&e, message(5, xid, &lease_options(600)))
+            .is_none()
+    );
+    drain_all(&mut c, &e);
+    assert_eq!(c.probe(&e, ADDRESS, ProbeResult::InUse), Answer::Consumed);
+    let decline = sends(&drain_all(&mut c, &e));
+    assert_eq!(decline[0].kind, SendType::Decline);
+    assert_ne!(decline[0].xid, xid);
+    let mut c = client();
+    bind(&mut c, &e, 3600);
+    let exchange = c.xid;
+    assert_eq!(c.command(&e, Command::Release), Answer::Consumed);
+    let release = sends(&drain_all(&mut c, &e));
+    assert_eq!(release[0].kind, SendType::Release);
+    assert_ne!(release[0].xid, exchange);
+}
+
+/// RFC 2131 section 4.4.5: "T1 MUST be earlier than T2, which, in turn,
+/// MUST be earlier than the time at which the client's lease will
+/// expire." A saved lease whose times are out of order is not rebooted.
+#[test]
+fn a_saved_lease_with_unordered_times_is_not_rebooted() {
+    let e = Mix(53);
+    let mut c = client();
+    bind(&mut c, &e, 3600);
+    let Some(mut saved) = c.lease.clone() else {
+        panic!("bound without a lease")
+    };
+    saved.t1 = saved.t2;
+    let mut c = client();
+    assert_eq!(c.command(&e, Command::Boot(Some(saved))), Answer::Consumed);
+    drain_all(&mut c, &e);
+    assert_ne!(c.phase(), Phase::Rebooting);
+    assert!(c.remembered.is_none());
+}
+
+/// RFC 2131 section 4.1: the client "MUST use the IP address provided in
+/// the 'server identifier' option for any unicast requests". A saved lease
+/// whose server is not a host address could only be renewed by unicast to
+/// an address no host has, so it is not rebooted.
+#[test]
+fn a_saved_lease_from_no_host_is_not_rebooted() {
+    let e = Mix(54);
+    for server in [BROADCAST, 0] {
+        let mut c = client();
+        bind(&mut c, &e, 3600);
+        let Some(mut saved) = c.lease.clone() else {
+            panic!("bound without a lease")
+        };
+        saved.server = server;
+        let mut c = client();
+        assert_eq!(c.command(&e, Command::Boot(Some(saved))), Answer::Consumed);
+        drain_all(&mut c, &e);
+        assert_ne!(c.phase(), Phase::Rebooting);
+        assert!(c.remembered.is_none());
+    }
+}
+
+/// RFC 2131 section 4.4.4: the client may send to "the address of a DHCP
+/// server" it knows: a host address.
+#[test]
+fn new_refuses_a_known_server_that_is_not_a_host_address() {
+    let mut s = config();
+    s.known_server = Some(BROADCAST);
+    assert!(s.client::<Buf, 4, 16>().is_none());
+    s.known_server = Some(0);
+    assert!(s.client::<Buf, 4, 16>().is_none());
+    s.known_server = Some(SERVER);
+    assert!(s.client::<Buf, 4, 16>().is_some());
+}
+
+/// RFC 2131 section 4.4.4: "If the client receives no response to DHCP
+/// messages sent to the IP address of a known DHCP server, the DHCP client
+/// reverts to using the IP broadcast address." A request gives up only
+/// after a broadcast.
+#[test]
+fn a_request_gives_up_only_after_a_broadcast() {
+    let e = Mix(59);
+    let mut c = client_with(|s| {
+        s.known_server = Some(SERVER);
+        s.request_attempts = 1;
+    });
+    let (xid, _) = discover(&mut c, &e);
+    assert!(
+        c.receive(&e, message(2, xid, &lease_options(600)))
+            .is_none()
+    );
+    let request = sends(&drain_all(&mut c, &e));
+    assert_eq!(request[0].destination, SERVER);
+    let Some(at) = c.next_at else {
+        panic!("a retransmission is scheduled")
+    };
+    assert!(c.tick(&e, at - c.now));
+    let again = sends(&drain_all(&mut c, &e));
+    assert_eq!(again.len(), 1);
+    assert_eq!(again[0].destination, BROADCAST);
+    assert_eq!(c.phase(), Phase::Requesting);
+}
+
+/// RFC 2131 section 4.1: "DHCP clients MUST use the IP address provided in
+/// the 'server identifier' option for any unicast requests to the DHCP
+/// server." A DHCPACK whose server identifier is not a host address names
+/// no server the client could renew with.
+#[test]
+fn an_ack_whose_server_is_not_a_host_is_not_taken() {
+    let e = Mix(61);
+    let mut c = client();
+    let (xid, _) = discover(&mut c, &e);
+    assert!(
+        c.receive(&e, message(2, xid, &lease_options(600)))
+            .is_none()
+    );
+    drain_all(&mut c, &e);
+    let mut options = lease_options(600);
+    options[0] = (54, BROADCAST.to_be_bytes().to_vec());
+    assert!(c.receive(&e, message(5, xid, &options)).is_none());
+    assert!(drain_all(&mut c, &e).is_empty());
+    assert!(c.candidate.is_none());
+    assert_eq!(c.phase(), Phase::Requesting);
+}
+
+/// RFC 2131 section 4.1: the client gives up on a DHCPINFORM at a
+/// retransmission moment of its backoff, never before one.
+#[test]
+fn an_inform_gives_up_at_a_retransmission_moment() {
+    for seed in 0..64u64 {
+        let e = Mix(seed);
+        let mut c = client();
+        assert_eq!(c.command(&e, Command::Inform(ADDRESS)), Answer::Consumed);
+        drain_all(&mut c, &e);
+        let mut steps = 0;
+        while c.phase() == Phase::Informing {
+            steps += 1;
+            assert!(steps < 20, "seed {seed}");
+            let Some(w) = c.wake() else {
+                panic!("an INFORM exchange has a deadline")
+            };
+            let due = c.next_at;
+            assert!(c.tick(&e, w - c.now()));
+            drain_all(&mut c, &e);
+            if c.phase() == Phase::Informed {
+                assert!(due.is_some_and(|d| d <= c.now()), "seed {seed}");
+            }
+        }
+    }
+}
+
+#[test]
+fn new_refuses_option_values_no_message_may_carry() {
+    // RFC 2132 section 9.8: a request list of at least one code, each an
+    // option code (not pad or end); section 9.13: a vendor class of at
+    // least one octet. A DHCPINFORM before any DHCPDISCOVER leaves 51, 58
+    // and 59 out (RFC 2131 section 4.4.3), so the list keeps another code.
+    for prl in [&[][..], &[1, 0], &[255, 3], &[51, 58, 59]] {
+        let mut cfg = config();
+        cfg.prl = Some(prl.to_vec());
+        assert!(cfg.client::<Buf, 4, 16>().is_none(), "request list {prl:?}");
+    }
+    let mut cfg = config();
+    cfg.vendor_class = Some(Vec::new());
+    assert!(cfg.client::<Buf, 4, 16>().is_none());
+}
+
+#[test]
+fn new_refuses_a_configuration_whose_longest_send_overruns_a_datagram() {
+    // Every send fits a 576-octet IPv4 datagram (RFC 791 section 3.1: "All
+    // hosts must be prepared to accept datagrams of up to 576 octets"):
+    // 548 octets of DHCP message after 20 of IP header and 8 of UDP. With
+    // no client identifier, lease or vendor class, a DHCPREQUEST selecting
+    // an offer takes 240 + 3 (53) + 6 (50) + 6 (54) + 4 (57) + 1 ('end')
+    // octets and the request list: 284 codes take 288 octets in two
+    // instances, 548 octets in all.
+    let codes = |n: usize| -> Vec<u8> { (0..n).map(|i| (i % 50 + 1) as u8).collect() };
+    let mut fits = config();
+    fits.prl = Some(codes(284));
+    let e = Mix(5);
+    let Some(mut c): Option<C> = fits.client() else {
+        panic!("the longest send fits")
+    };
+    assert_eq!(c.command(&e, Command::Boot(None)), Answer::Consumed);
+    assert!(c.tick(&e, 10_000));
+    let discover = sends(&drain_all(&mut c, &e))[0];
+    let mut out = std::vec![0u8; MAX_SEND];
+    let n = discover.encode(c.config(), c.values(), &mut out).unwrap();
+    assert!(dhcp::decode(&out[..n]).is_ok());
+    let mut over = config();
+    over.prl = Some(codes(285));
+    assert!(over.client::<Buf, 4, 16>().is_none());
+}

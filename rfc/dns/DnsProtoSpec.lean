@@ -17867,9 +17867,15 @@ RFC 1035 4.2.2:
   the low-level processing to assemble a complete message before beginning
   to parse it.
 -/
-/-- RFC 1035 4.2.1, 4.2.2: a query goes to the server's port 53, over UDP or
-TCP. With `UdpReplyAddressing` the UDP reply then comes from port 53. -/
-def QueryAddressing (dst : Endpoint) : Prop := dst.port.val = serverPort
+/-- RFC 1035 4.2.1, 4.2.2: a query goes, over UDP or TCP, to one of the servers
+the client configured (`servers`), at its address and the port configured for
+it (any port; 53, `serverPort`, is the default a server entry gets when the
+client names no port). With no configured server nothing is sent. With
+`UdpReplyAddressing` the UDP reply then comes from that port. -/
+def QueryAddressing (servers : List Endpoint) (dst : Endpoint) : Prop := dst ∈ servers
+
+instance (servers : List Endpoint) (dst : Endpoint) : Decidable (QueryAddressing servers dst) :=
+  inferInstanceAs (Decidable (dst ∈ servers))
 
 /- RFC text (verbatim):
 RFC 2181 4.2:

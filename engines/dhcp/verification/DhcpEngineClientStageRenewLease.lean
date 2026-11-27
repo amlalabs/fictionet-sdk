@@ -1,0 +1,440 @@
+import DhcpEngineClientStageRenewFacts
+
+/-! # T1 and T2: the stages that begin a renewal
+
+At T1 in BOUND the client moves to RENEWING and unicasts a DHCPREQUEST to
+the leasing server (`Dhcp.ClientStep.renew`); at T2 in RENEWING it moves to
+REBINDING and broadcasts one (`Dhcp.ClientStep.rebind`), RFC 2131 §4.4.5.
+`renew_ok` and `rebind_ok` prove `RenewOk` and `RebindOk`, with the octets of
+every send from the encoder (`sendsOk_of_accepted`). -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_engine_dhcp fictionet_proto_dhcp
+open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
+
+namespace DhcpClientStageRenew
+
+open DhcpClientView
+
+section Lease
+
+variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+  (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
+  (inst : Memory M V D W S) (EInst : Entropy E)
+
+/-- An expiry the clock has not reached is no step's deadline: the step is
+not cut short by `Dhcp.ClientExpiryMust`. -/
+theorem expiry_must_of (s : Dhcp.ClientState) (e : Dhcp.ClientEvent) (l : Lease B) (now : U64)
+    (hsl : s.lease = some (leaseOf l)) (hexp : reachedB now l.expires = false)
+    (ht : e.time = now.val) : Dhcp.ClientExpiryMust s e := by
+  intro l' x _ hl' hx hle
+  rw [hsl] at hl'
+  obtain rfl := Option.some.inj hl'
+  cases hle' : l.expires with
+  | none => simp [leaseOf, hle'] at hx
+  | some t =>
+    simp only [leaseOf, hle', Option.map_some, Option.some.injEq] at hx
+    rw [hle'] at hexp
+    have := reachedB_false now t hexp
+    omega
+
+/-- A lease the client holds, under check or remembered, with its server a
+host address, is not to the broadcast address. -/
+theorem server_ne (c : Client B M V D W S OFFERS OUT) (l : Lease B) (hl : c.lease = some l)
+    (hs : ∀ l, c.lease = some l ∨ c.remembered = some l ∨ c.candidate = some l →
+      Dhcp.hostAddress (ofU32 l.server) = true) : l.server ≠ BROADCAST :=
+  host_ne_broadcast l.server (hs l (Or.inl hl))
+
+/-- T1 in BOUND (`Timer.Renew`) meets its contract. -/
+theorem renew_ok :
+    RenewOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst := by
+  intro _ config vals entropy c c₁ g T hinv hfresh ht hf
+  have hcfg := hinv.config_eq
+  subst hcfg
+  obtain ⟨hp, l, hl, hexp, -⟩ := timer_renew_inv asRef cl inst c ht
+  have hbeg := fire_begin asRef cl inst EInst entropy c c₁ .Renew false (Or.inl ⟨rfl, rfl⟩) ht hf
+  have hroom : (itemsOf c.outputs).length < OUT.val := by
+    have h := hinv.queue_room
+    simp only [unchecked, hl, hp] at h
+    omega
+  have he : c.entropy_index.val < 2 ^ 63 := by have := hfresh.2.1; omega
+  obtain ⟨x, ei', send, q', n, hc₁, hei, hx, hm, hq'⟩ :=
+    begin_renew_inv asRef cl inst EInst entropy c c₁ l _ hinv.queue hroom hl hp he hbeg
+  have hq₁ : QueueProofs.Holds c₁.outputs (itemsOf c.outputs ++ [.Send send]) := by
+    rw [hc₁]; exact hq'
+  have hcand : c.candidate = none := by
+    cases hc : c.candidate with
+    | none => rfl
+    | some _ =>
+      have := (hinv.shape.candidate_phase (by simp [hc])).1
+      rw [hp] at this
+      rcases this with h | h <;> cases h
+  have hvals := valsOf_eq inst c vals hinv.values
+  obtain ⟨secs, hsend, hsecs⟩ := message_eq asRef cl inst _ _ _ hm
+  have hsecs0 : secs.val = 0 := by rcases hsecs with h | h <;> simp_all
+  have hsends := sendsIn_one c c₁ (itemsOf c.outputs) send hinv.queue hq₁
+  have hev : eventOf asRef cl inst c .Renew = some (.timeT1 c.now.val) := rfl
+  rw [hev]
+  -- the step
+  have hsl : (stateOf asRef inst c g).lease = some (leaseOf l) := by simp [stateOf, hl]
+  have hsph : (stateOf asRef inst c g).phase = .bound := by simp [stateOf, hp, phaseOf]
+  have hlbl : labelOf (stateOf asRef inst c g) (.timeT1 c.now.val) send =
+      .requestRenewing (leaseOf l).addr (leaseOf l).server := by
+    simp [labelOf, hsl]
+  have hg : ghostNext g (stateOf asRef inst c g) (.timeT1 c.now.val) c₁
+      (outsOf c.config vals (stateOf asRef inst c g) (.timeT1 c.now.val) [send]) = g := by
+    simp [ghostNext, outsOf, hlbl, initSend]
+  have hstate : stateOf asRef inst c₁ g =
+      { stateOf asRef inst c g with
+        phase := .renewing, xid := ofU32 x, sentAt := c.now.val, processStartedAt := c.now.val } := by
+    rw [hc₁]
+    simp [stateOf, hp, hl, usesLease, phaseOf, offersOf, valsOf]
+  have hmx : (DhcpEngineSend.sendToMessage c.config vals.val send).xid = ofU32 x := by
+    rw [hsend]; rfl
+  have hprl : send.prl = .Configured := by rw [hsend]; rfl
+  have hnow : c₁.now = c.now := by rw [hc₁]
+  have hcid : (stateOf asRef inst c g).clientId = sessionCid c.config vals := by
+    simp only [stateOf, hvals]; rfl
+  have hwait : (stateOf asRef inst c₁ g).retryWaiting = false := by
+    rw [hstate]; simp [Dhcp.ClientState.retryWaiting]
+  refine ⟨stageConcl_one asRef inst EInst c.config vals entropy g T c c₁ _ ?inv ?step, ?grow⟩
+  case grow =>
+    rw [hc₁]
+    refine ⟨rfl, ?_, ?_⟩
+    · show ei'.val ≤ c.entropy_index.val + 4
+      omega
+    · show (1#u64).val ≤ c.tries.val + 4
+      simp
+  all_goals rw [stepsOf_one]
+  all_goals simp only [hsends, hvals, hg]
+  case inv =>
+    exact {
+      config_eq := by rw [hc₁]
+      values := by rw [hc₁]; exact hinv.values
+      sound := hinv.sound
+      offers_pos := hinv.offers_pos
+      queue := by rw [itemsOf_of_holds _ _ hq₁]; exact hq₁
+      queue_room := by
+        have h := hinv.queue_room
+        rw [itemsOf_of_holds _ _ hq₁, hc₁]
+        simp only [unchecked, hl, hp, List.length_append, List.length_singleton] at h ⊢
+        omega
+      shape := by
+        rw [hc₁]
+        exact {
+          lease_phase := fun _ => rfl
+          candidate_phase := fun h => by simp [hcand] at h
+          offer_count_le := hinv.shape.offer_count_le
+          lease_times := fun l' h => by
+            obtain rfl := Option.some.inj h
+            exact hinv.shape.lease_times l hl
+          candidate_times := hinv.shape.candidate_times
+          remembered_times := hinv.shape.remembered_times
+          requesting_chosen := by intro h; cases h
+          rebooting_remembered := by intro h; cases h
+          renewing_lease := fun _ => rfl
+          informing_address := by intro h; cases h
+          xid_last := fun _ => rfl
+          started_le := by show c.now.val ≤ c.now.val; exact le_refl _
+          request_le := by show c.now.val ≤ c.now.val; exact le_refl _
+          init_clean := by intro h; rcases h with h | h <;> cases h
+          reboot_offers := by intro h; cases h
+          lease_clean := fun _ => hinv.shape.lease_clean (by rw [hp]; rfl)
+          stopped_clean := by intro h; cases h
+          inform_phase := fun h => absurd (hinv.shape.inform_phase h) (by
+            rw [hp]; rintro (h | h) <;> cases h)
+          reboot_ok := by intro h; rcases h with h | h <;> cases h
+          known_dst := by intro h; cases h
+          offer_rows := by intro h; cases h
+          chosen_ok := hinv.shape.chosen_ok
+          server_host := fun l' h => hinv.shape.server_host l' (by
+            rcases h with h | h | h
+            · exact Or.inl (hl.trans h)
+            · exact Or.inr (Or.inl h)
+            · exact Or.inr (Or.inr h)) }
+      start := fun h => by simp at h
+      last_state := by
+        intro r' hr'
+        simp at hr'
+        subst hr'
+        exact ⟨rfl, by rw [hnow]; exact le_refl _⟩
+      last_xid := by
+        rw [List.map_append, List.map_singleton, lastXid_concat]
+        simp [outsOf, hlbl, Dhcp.ClientSend.picksXid, Dhcp.ClientEvent.isStart, hmx, hc₁]
+      retry := by
+        intro st' ct snt h
+        rw [List.map_append, List.map_singleton, clientRetryContext_concat] at h
+        simp [ctxStep, hwait] at h
+      ctx_some := by intro h; rw [hwait] at h; cases h
+      accepted := hinv.accepted
+      no_reuse := by rw [hc₁]; exact hinv.no_reuse
+      tried := by rw [hc₁]; intro h; rcases h with h | h | h | h <;> cases h
+      now_le := by rw [hnow]; exact hinv.now_le
+      scratch_room := by rw [hc₁]; exact hinv.scratch_room
+      due := by
+        intro r' hr'
+        simp at hr'
+        subst hr'
+        rw [hnow]
+        refine ⟨fun l' _ => ⟨fun _ t _ => le_max_left _ _, fun _ t _ => le_max_left _ _,
+          fun _ t _ => le_max_left _ _⟩, fun _ _ _ _ => le_max_left _ _, fun h => ?_⟩
+        rw [hwait] at h
+        cases h }
+  case step =>
+    intro hi
+    refine stepOk_last EInst c.config vals entropy T _ _ ?_ ?_ ?_ ?_ ?_ ?_ hi
+    · refine ⟨?_, ⟨rfl, rfl⟩, expiry_must_of _ _ l c.now hsl hexp rfl, ⟨?_, ?_⟩, ?_⟩
+      · show Dhcp.ClientStep (stateOf asRef inst c g) (.timeT1 c.now.val) (stateOf asRef inst c₁ g)
+          [(labelOf (stateOf asRef inst c g) (.timeT1 c.now.val) send,
+            DhcpEngineSend.sendToMessage c.config vals.val send)]
+        rw [hlbl, hstate, ← hmx]
+        exact Dhcp.ClientStep.renew _ (leaseOf l) c.now.val _ hsph hsl
+      · intro _ _ _ _ _ _ _
+        rw [hstate]
+        simp
+      · intro _ _ h
+        rw [hsph] at h
+        cases h
+      · intro y hy
+        simp only [outsOf, List.map_cons, List.map_nil, List.mem_singleton] at hy
+        subst hy
+        refine ⟨?_, (sendsOk_of_accepted asRef cl inst c.config vals hinv.accepted _ _ send hm rfl).1, ?_, (sendsOk_of_accepted asRef cl inst c.config vals hinv.accepted _ _ send hm rfl).2,
+          ?_, ?_, ?_⟩
+        · show Dhcp.ClientSendMust _ _ (labelOf (stateOf asRef inst c g) (.timeT1 c.now.val) send) _
+          rw [hlbl]
+          exact DhcpEngineSend.message_client_send_must asRef cl inst _ _ Dhcp.Examples.discoverMessage
+            send vals.val (fun _ _ _ h => by cases h) hm
+        · show Dhcp.ClientDestOk (labelOf (stateOf asRef inst c g) (.timeT1 c.now.val) send) _ _
+          rw [hlbl]
+          refine DhcpEngineSend.message_client_dest_ok asRef cl inst _ _ Dhcp.Examples.discoverMessage
+            send ?_ ?_ hm
+          · exact fun a ha => known_host c.config OUT hinv.sound a ha
+          · intro a s h
+            rcases h with h | h <;> cases h
+            exact server_ne c l hl hinv.shape.server_host
+        · exact (session_of_request c.config vals send hprl).1.trans hcid.symm
+        · intro h
+          rw [hstate] at h
+          simp at h
+        · show match labelOf (stateOf asRef inst c g) (.timeT1 c.now.val) send with
+            | .requestSelecting .. => True
+            | _ => _
+          rw [hlbl]
+          left
+          rw [hsend]
+          simp [DhcpEngineSend.sendToMessage, DhcpEngineSend.expectedSend, DhcpEngineSend.u16Of, hsecs0]
+    · intro y hy
+      simp only [outsOf, List.map_cons, List.map_nil, List.mem_singleton] at hy
+      subst hy
+      exact session_of_request c.config vals send hprl
+    · rw [hinv.last_xid]
+      exact xidMust_of_pick EInst entropy c x hx _ rfl (fun y hy _ => by
+        simp only [outsOf, List.map_cons, List.map_nil, List.mem_singleton] at hy
+        subst hy
+        exact hmx)
+    · exact retry_free _ _ _ (by simp [Dhcp.ClientState.retryWaiting, hsph])
+    · exact head_of_inv asRef inst EInst c.config vals entropy c g T hinv (by rw [hp]; nofun) _
+    · exact link_of_inv asRef inst EInst c.config vals entropy c g T hinv _ rfl rfl
+
+/-- T2 in RENEWING (`Timer.Rebind`) meets its contract. -/
+theorem rebind_ok :
+    RebindOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst := by
+  intro _ config vals entropy c c₁ g T hinv hfresh ht hf
+  have hcfg := hinv.config_eq
+  subst hcfg
+  obtain ⟨hp, l, hl, hexp, ht2⟩ := timer_rebind_inv asRef cl inst c ht
+  have hbeg := fire_begin asRef cl inst EInst entropy c c₁ .Rebind true (Or.inr ⟨rfl, rfl⟩) ht hf
+  have hroom : (itemsOf c.outputs).length < OUT.val := by
+    have h := hinv.queue_room
+    simp only [unchecked, hl, hp] at h
+    omega
+  have he : c.entropy_index.val < 2 ^ 63 := by have := hfresh.2.1; omega
+  obtain ⟨x, ei', send, q', n, hc₁, hei, hx, hm, hq'⟩ :=
+    begin_rebind_inv asRef cl inst EInst entropy c c₁ l _ hinv.queue hroom hl hp he hbeg
+  have hq₁ : QueueProofs.Holds c₁.outputs (itemsOf c.outputs ++ [.Send send]) := by
+    rw [hc₁]; exact hq'
+  have hcand : c.candidate = none := by
+    cases hc : c.candidate with
+    | none => rfl
+    | some _ =>
+      have := (hinv.shape.candidate_phase (by simp [hc])).1
+      rw [hp] at this
+      rcases this with h | h <;> cases h
+  have hvals := valsOf_eq inst c vals hinv.values
+  obtain ⟨secs, hsend, hsecs⟩ := message_eq asRef cl inst _ _ _ hm
+  have hsends := sendsIn_one c c₁ (itemsOf c.outputs) send hinv.queue hq₁
+  have hev : eventOf asRef cl inst c .Rebind = some (.timeT2 c.now.val) := rfl
+  rw [hev]
+  have hsl : (stateOf asRef inst c g).lease = some (leaseOf l) := by simp [stateOf, hl]
+  have hsph : (stateOf asRef inst c g).phase = .renewing := by simp [stateOf, hp, phaseOf]
+  have hlbl : labelOf (stateOf asRef inst c g) (.timeT2 c.now.val) send =
+      .requestRebinding (leaseOf l).addr := by
+    simp [labelOf, hsl]
+  have hg : ghostNext g (stateOf asRef inst c g) (.timeT2 c.now.val) c₁
+      (outsOf c.config vals (stateOf asRef inst c g) (.timeT2 c.now.val) [send]) = g := by
+    simp [ghostNext, outsOf, hlbl, initSend]
+  have hstate : stateOf asRef inst c₁ g =
+      { stateOf asRef inst c g with
+        phase := .rebinding, xid := ofU32 x, sentAt := c.now.val } := by
+    rw [hc₁]
+    simp [stateOf, hp, hl, usesLease, phaseOf, offersOf, valsOf]
+  have hmx : (DhcpEngineSend.sendToMessage c.config vals.val send).xid = ofU32 x := by
+    rw [hsend]; rfl
+  have hprl : send.prl = .Configured := by rw [hsend]; rfl
+  have hnow : c₁.now = c.now := by rw [hc₁]
+  have hcid : (stateOf asRef inst c g).clientId = sessionCid c.config vals := by
+    simp only [stateOf, hvals]; rfl
+  have hwait : (stateOf asRef inst c₁ g).retryWaiting = false := by
+    rw [hstate]; simp [Dhcp.ClientState.retryWaiting]
+  have hdue2 : ∃ t, (leaseOf l).t2 = some t ∧ t ≤ c.now.val := by
+    obtain ⟨t, ht, hle⟩ := reachedB_true c.now l.t2 ht2
+    exact ⟨t.val, by simp [leaseOf, ht], hle⟩
+  refine ⟨stageConcl_one asRef inst EInst c.config vals entropy g T c c₁ _ ?inv ?step, ?grow⟩
+  case grow =>
+    rw [hc₁]
+    refine ⟨rfl, ?_, ?_⟩
+    · show ei'.val ≤ c.entropy_index.val + 4
+      omega
+    · show (1#u64).val ≤ c.tries.val + 4
+      simp
+  all_goals rw [stepsOf_one]
+  all_goals simp only [hsends, hvals, hg]
+  case inv =>
+    exact {
+      config_eq := by rw [hc₁]
+      values := by rw [hc₁]; exact hinv.values
+      sound := hinv.sound
+      offers_pos := hinv.offers_pos
+      queue := by rw [itemsOf_of_holds _ _ hq₁]; exact hq₁
+      queue_room := by
+        have h := hinv.queue_room
+        rw [itemsOf_of_holds _ _ hq₁, hc₁]
+        simp only [unchecked, hl, hp, List.length_append, List.length_singleton] at h ⊢
+        omega
+      shape := by
+        rw [hc₁]
+        exact {
+          lease_phase := fun _ => rfl
+          candidate_phase := fun h => by simp [hcand] at h
+          offer_count_le := hinv.shape.offer_count_le
+          lease_times := fun l' h => by
+            obtain rfl := Option.some.inj h
+            exact hinv.shape.lease_times l hl
+          candidate_times := hinv.shape.candidate_times
+          remembered_times := hinv.shape.remembered_times
+          requesting_chosen := by intro h; cases h
+          rebooting_remembered := by intro h; cases h
+          renewing_lease := fun _ => rfl
+          informing_address := by intro h; cases h
+          xid_last := fun _ => rfl
+          started_le := hinv.shape.started_le
+          request_le := by show c.now.val ≤ c.now.val; exact le_refl _
+          init_clean := by intro h; rcases h with h | h <;> cases h
+          reboot_offers := by intro h; cases h
+          lease_clean := fun _ => hinv.shape.lease_clean (by rw [hp]; rfl)
+          stopped_clean := by intro h; cases h
+          inform_phase := fun h => absurd (hinv.shape.inform_phase h) (by
+            rw [hp]; rintro (h | h) <;> cases h)
+          reboot_ok := by intro h; rcases h with h | h <;> cases h
+          known_dst := by intro h; cases h
+          offer_rows := by intro h; cases h
+          chosen_ok := hinv.shape.chosen_ok
+          server_host := fun l' h => hinv.shape.server_host l' (by
+            rcases h with h | h | h
+            · exact Or.inl (hl.trans h)
+            · exact Or.inr (Or.inl h)
+            · exact Or.inr (Or.inr h)) }
+      start := fun h => by simp at h
+      last_state := by
+        intro r' hr'
+        simp at hr'
+        subst hr'
+        exact ⟨rfl, by rw [hnow]; exact le_refl _⟩
+      last_xid := by
+        rw [List.map_append, List.map_singleton, lastXid_concat]
+        simp [outsOf, hlbl, Dhcp.ClientSend.picksXid, Dhcp.ClientEvent.isStart, hmx, hc₁]
+      retry := by
+        intro st' ct snt h
+        rw [List.map_append, List.map_singleton, clientRetryContext_concat] at h
+        simp [ctxStep, hwait] at h
+      ctx_some := by intro h; rw [hwait] at h; cases h
+      accepted := hinv.accepted
+      no_reuse := by rw [hc₁]; exact hinv.no_reuse
+      tried := by rw [hc₁]; intro h; rcases h with h | h | h | h <;> cases h
+      now_le := by rw [hnow]; exact hinv.now_le
+      scratch_room := by rw [hc₁]; exact hinv.scratch_room
+      due := by
+        intro r' hr'
+        simp at hr'
+        subst hr'
+        rw [hnow]
+        refine ⟨fun l' _ => ⟨fun _ t _ => le_max_left _ _, fun _ t _ => le_max_left _ _,
+          fun _ t _ => le_max_left _ _⟩, fun _ _ _ _ => le_max_left _ _, fun h => ?_⟩
+        rw [hwait] at h
+        cases h }
+  case step =>
+    intro hi
+    refine stepOk_last EInst c.config vals entropy T _ _ ?_ ?_ ?_ ?_ ?_ ?_ hi
+    · refine ⟨?_, ⟨rfl, rfl⟩, expiry_must_of _ _ l c.now hsl hexp rfl, ⟨?_, ?_⟩, ?_⟩
+      · show Dhcp.ClientStep (stateOf asRef inst c g) (.timeT2 c.now.val) (stateOf asRef inst c₁ g)
+          [(labelOf (stateOf asRef inst c g) (.timeT2 c.now.val) send,
+            DhcpEngineSend.sendToMessage c.config vals.val send)]
+        rw [hlbl, hstate, ← hmx]
+        exact Dhcp.ClientStep.rebind _ (leaseOf l) c.now.val _ hsph hsl hdue2
+      · intro _ _ h
+        rw [hsph] at h
+        cases h
+      · intro _ _ _ _ _ _ _
+        rw [hstate]
+        simp
+      · intro y hy
+        simp only [outsOf, List.map_cons, List.map_nil, List.mem_singleton] at hy
+        subst hy
+        refine ⟨?_, (sendsOk_of_accepted asRef cl inst c.config vals hinv.accepted _ _ send hm rfl).1, ?_, (sendsOk_of_accepted asRef cl inst c.config vals hinv.accepted _ _ send hm rfl).2,
+          ?_, ?_, ?_⟩
+        · show Dhcp.ClientSendMust _ _ (labelOf (stateOf asRef inst c g) (.timeT2 c.now.val) send) _
+          rw [hlbl]
+          exact DhcpEngineSend.message_client_send_must asRef cl inst _ _ Dhcp.Examples.discoverMessage
+            send vals.val (fun _ _ _ h => by cases h) hm
+        · show Dhcp.ClientDestOk (labelOf (stateOf asRef inst c g) (.timeT2 c.now.val) send) _ _
+          rw [hlbl]
+          refine DhcpEngineSend.message_client_dest_ok asRef cl inst _ _ Dhcp.Examples.discoverMessage
+            send ?_ ?_ hm
+          · exact fun a ha => known_host c.config OUT hinv.sound a ha
+          · intro a s h
+            rcases h with h | h <;> cases h
+        · exact (session_of_request c.config vals send hprl).1.trans hcid.symm
+        · intro h
+          rw [hstate] at h
+          simp at h
+        · show match labelOf (stateOf asRef inst c g) (.timeT2 c.now.val) send with
+            | .requestSelecting .. => True
+            | _ => _
+          rw [hlbl, hstate]
+          rw [hsend]
+          simp only [DhcpEngineSend.sendToMessage, DhcpEngineSend.expectedSend, DhcpEngineSend.u16Of]
+          rcases hsecs with h0 | h0
+          · left
+            simp [h0]
+          · right
+            have hlt : secs.val < 65536 := secs.hBounds
+            have h0' : secs.val = (c.now.val - c.started_at.val) / 1000 := h0
+            rw [UInt16.toNat_ofNat', Nat.mod_eq_of_lt (lt_of_lt_of_eq hlt (by decide))]
+            show secs.val = min 65535 ((c.now.val - c.started_at.val) / 1000)
+            omega
+    · intro y hy
+      simp only [outsOf, List.map_cons, List.map_nil, List.mem_singleton] at hy
+      subst hy
+      exact session_of_request c.config vals send hprl
+    · rw [hinv.last_xid]
+      exact xidMust_of_pick EInst entropy c x hx _ rfl (fun y hy _ => by
+        simp only [outsOf, List.map_cons, List.map_nil, List.mem_singleton] at hy
+        subst hy
+        exact hmx)
+    · exact retry_free _ _ _ (by simp [Dhcp.ClientState.retryWaiting, hsph])
+    · exact head_of_inv asRef inst EInst c.config vals entropy c g T hinv (by rw [hp]; nofun) _
+    · exact link_of_inv asRef inst EInst c.config vals entropy c g T hinv _ rfl rfl
+
+end Lease
+
+end DhcpClientStageRenew
