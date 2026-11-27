@@ -6,6 +6,7 @@ import TcpLayerTopCloseArriveUntaken
 import TcpLayerTopCloseArriveCommon
 import TcpLayerTopCloseArriveTimeWait
 import TcpLayerTopHandshakeRowSpecs
+import TcpLayerTopHandshakeArriveDispatch
 import TcpLayerTopHandshakeSynRecvTake
 
 open Aeneas Aeneas.Std Result
@@ -553,9 +554,91 @@ theorem arrive_time_wait_due_full_queue {M Bf Rn Rw Ow : Type}
     rw [clockEq] at atTime onTime
     exact .inl (finish_time_wait_due_untaken now b rel full prepare control arrived kept atTime onTime)
 
+/-- With room in the reset ring, the real closed-port continuation follows
+the timer close. Both bursts belong to the same effective arrival time. -/
+theorem finish_time_wait_due_closed {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
+    (now clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
+    {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns} {ce : Bool}
+    (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
+    (network : network_of src dst = ok (some net))
+    (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (syns : syns_of dg = ok sy) (mark : ce_of net dg = ok ce)
+    (keepsSyn : syn_ignored decoded.fields.flags sy net = ok false)
+    (unicast : (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+      (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false)
+    (unmatched : Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port = ok none)
+    (room : after.owed_len.val < ((owedLaw laws).view after.owed).length)
+    (recover : ∀ {host log history}, TcpTopRel mem laws config key host log history →
+      (tcpHostForm config.receive_bytes key).Recoverable log
+        ((tcpHostForm config.receive_bytes key).latest log))
+    (clockAfter : after.clock = clock)
+    (clockBefore : clock.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (prior : TcpTopRel mem laws config key after (l ++ events) h)
+    (priorAt : (tcpHostForm config.receive_bytes key).At clock.val events)
+    (priorOnTime : OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val)
+    (resume : ∀ r next, Tcp.take_general mem after net bytes sy ce clock = ok (r, next) →
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
+    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+  obtain ⟨src', dst', net', bytes', sy', ce', input, addresses', network', data', syns', mark',
+    inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, finish⟩ :=
+      TcpLayerTopHandshakeArriveBase.arrive_transport_setup mem proto dg h
+  rw [addresses] at addresses'
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective addresses')
+  rw [network] at network'
+  obtain rfl := Option.some.inj (Result.ok_injective network')
+  rw [data] at data'
+  obtain rfl := Result.ok_injective data'
+  rw [syns] at syns'
+  obtain rfl := Result.ok_injective syns'
+  rw [mark] at mark'
+  obtain rfl := Result.ok_injective mark'
+  have localAddress : input.facts.broadcastDestination = false :=
+    broadcast.trans unicast
+  obtain ⟨segment, received, header, _⟩ :=
+    TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
+  have wire : Received (TcpSegmentRfc.netOf net) (tcpOcts bytes.val) (.accept segment) := by
+    cases net <;> exact received
+  have suffixClock : (tcpHostForm config.receive_bytes key).clock (l ++ events) clock = clock.val := by
+    unfold Rfc.clock
+    rw [← prior.clock_inv.clock_eq, clockAfter, Nat.max_self]
+  have hostTime : ∀ event ∈ toHostLog (l ++ events), ∀ time, event.time = some time →
+      time ≤ (tcpHostForm config.receive_bytes key).clock (l ++ events) clock := by
+    rw [suffixClock, ← clockAfter]
+    exact prior.clock_inv.host_time_le
+  obtain ⟨next, suffix, _, raw, related, atTime, onTime⟩ :=
+    TcpLayerTopHandshakeArriveDispatch.arrive_transport_closed clock proto dg src dst net bytes sy ce
+      input decoded segment prior recover hostTime network decode syns keepsSyn unmatched room wire header
+      inputBytes inputLocal localAddress broadcast sourceValid pairNet below
+      (fun r next => finish after next clock r localAddress)
+  have took : Tcp.take_with_ce mem after net bytes sy ce clock = ok (.Closed, next) := by
+    cases ce <;> simpa only [Tcp.take_with_ce, Bool.false_eq_true, ↓reduceIte] using raw
+  rw [take_with_ce_no_match_eq mem after net bytes sy ce clock decode unmatched] at took
+  have arrived := resume .Closed next took
+  rw [suffixClock] at atTime onTime
+  refine ⟨.Done, next, arrived, trivial, .inl ⟨events ++ suffix, ?_, ?_, ?_, ?_, ?_⟩⟩
+  · simpa only [answer, ← List.append_assoc] using related
+  · rw [← clockBefore]
+    intro event member time recorded
+    rcases List.mem_append.mp member with before | later
+    · exact priorAt event before time recorded
+    · exact atTime event later time recorded
+  · rw [← clockBefore]
+    intro recoverable
+    simpa only [List.append_assoc] using onTime (priorOnTime recoverable)
+  · intro impossible
+    cases impossible
+  · intro x impossible
+    cases impossible
+
 #print axioms time_wait_arrival_tick
 #print axioms time_wait_arrival_after_tick
 #print axioms finish_time_wait_due_untaken
 #print axioms arrive_time_wait_due_full_queue
+#print axioms finish_time_wait_due_closed
 
 end TcpLayerTopCloseArriveDue
