@@ -1797,7 +1797,7 @@ When a decoded, non-ignored `Transport` segment targets a live `TimeWait` row
 (`isTimeWaitDue = false`, `user_timeout_at` not due) and satisfies
 `canReopenTw row seg = true`, proves `ArriveObl` (unparameterized `TcpTopRel`,
 `Kept`, `At`, and `OnTime`). -/
-private def ReopenInput {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def ReopenInput {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (b : Bl) (slot : Usize)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) : Prop :=
   ∃ proto dg src dst net bytes syns,
@@ -1811,7 +1811,7 @@ private def ReopenInput {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw O
     Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot)
 
 /-- TCP data octets available in the opening segment after option overhead. -/
-private def reopenSendRoom {B E : Type} (row : conn.Conn B E)
+def reopenSendRoom {B E : Type} (row : conn.Conn B E)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) : Nat :=
   min (TcpLayerTier1.peerSendMss row.ends.network decoded.options.mss)
       (TcpLayerTier1.ownMss row.ends.network) -
