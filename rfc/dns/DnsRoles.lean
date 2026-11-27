@@ -312,7 +312,7 @@ theorem not_contains_wwwSub {n : Name} (h : Name.Equiv n wwwSubN) : ¬ zoneP.Con
   decide
 
 theorem zoneAnswer_rR : ZoneAnswerComplete zoneP 1 configuredP qR rR := by
-  refine ⟨zoneStructureP, ?_, ?_, ?_, ?_⟩
+  refine ⟨zoneStructureP, ?_, ?_, ?_, ?_, ?_⟩
   · rintro _ ⟨qn, hqn, hz, -⟩
     simp at hqn
     subst hqn
@@ -326,6 +326,10 @@ theorem zoneAnswer_rR : ZoneAnswerComplete zoneP 1 configuredP qR rR := by
     subst hqn
     exact absurd hz.1 (not_contains_wwwSub (answerName_nil han))
   · intro _ qn hqn _ n han hz
+    simp at hqn
+    subst hqn
+    exact absurd hz.1 (not_contains_wwwSub (answerName_nil han))
+  · intro qn hqn _ n han hz
     simp at hqn
     subst hqn
     exact absurd hz.1 (not_contains_wwwSub (answerName_nil han))
