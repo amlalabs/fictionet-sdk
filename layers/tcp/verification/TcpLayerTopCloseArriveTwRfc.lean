@@ -1120,32 +1120,7 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [reactionEnd_snoc_nonReaction_tw tr e hnr hjlt], tk, rk,
         by rwa [getElem?_snoc_lt_tw hklt]⟩
-  · -- R1Ok
-    intro i j s ms z n y hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid
-    have hjlt := lt_of_getElem?_snoc_ne_tw hj (entry_not_sent_of_received x m z n).symm
-    have hilt : i < tr.length := by omega
-    rw [getElem?_snoc_lt_tw hilt] at hi; rw [getElem?_snoc_lt_tw hjlt] at hj
-    rw [take_snoc_le_tw tr e (by omega)] at hss1
-    rw [take_snoc_le_tw tr e (by omega)] at hss2 hreach hpa
-    have hmid' : ∀ k, i < k → k < j → ∀ w o, tr[k]? = some (.sent w o) →
-        streamSend a (proj (tr.take k)) w.seg = true → occupies w.seg y = false :=
-      fun k hik hkj w o hk hsw =>
-        hmid k hik hkj w o (by rwa [getElem?_snoc_lt_tw (by omega)])
-          (by rwa [take_snoc_le_tw tr e (by omega)])
-    obtain ⟨⟨k1, t1, h1a, h1b, hk1⟩, hrep⟩ := hR1 i j s ms z n y hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid'
-    refine ⟨⟨k1, t1, h1a, h1b, by rwa [getElem?_snoc_lt_tw (by omega)]⟩, fun hron => ?_⟩
-    rw [take_snoc_le_tw tr e (by omega)] at hron
-    obtain ⟨k2, t2, h2a, h2b, hk2⟩ := hrep hron
-    have hk2lt : k2 < tr.length := by have := h2a.1; omega
-    refine ⟨k2, t2, ?_, ?_, by rwa [getElem?_snoc_lt_tw hk2lt]⟩
-    · obtain ⟨ha, hb, hc⟩ := h2a
-      refine ⟨ha, fun l hl1 hl2 => ?_, fun l rl ml hl1 hl2 hget => ?_⟩
-      · rw [take_snoc_le_tw tr e (by omega), take_snoc_le_tw tr e (by omega)]
-        exact hb l hl1 hl2
-      · rw [getElem?_snoc_lt_tw (by omega)] at hget
-        rw [take_snoc_le_tw tr e (by omega), take_snoc_le_tw tr e (by omega)]
-        exact hc l rl ml hl1 hl2 hget
-    · rwa [take_snoc_le_tw tr e (by omega)]
+  · exact r1Ok_snoc_nonSend cfg a tr e (entry_not_sent_of_received x m) hR1
   · -- R2Ok
     refine ⟨fun j z n hj hss y hocc hout r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
     · have hjlt := lt_of_getElem?_snoc_ne_tw hj (entry_not_sent_of_received x m z n).symm
@@ -2071,32 +2046,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
       rw [getElem?_snoc_lt_tw (by omega)]
       show (tr ++ [Entry.received x m])[k]? = _
       rw [getElem?_snoc_lt_tw hklt]; exact hk
-    · -- R1Ok
-      intro i j s ms z n y hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid
-      have hjlt := lt_of_getElem?_snoc_ne_tw hj (hne_r_sent z n).symm
-      have hilt : i < tr1.length := by omega
-      rw [getElem?_snoc_lt_tw hilt] at hi; rw [getElem?_snoc_lt_tw hjlt] at hj
-      rw [take_snoc_le_tw tr1 er (by omega)] at hss1
-      rw [take_snoc_le_tw tr1 er (by omega)] at hss2 hreach hpa
-      have hmid' : ∀ k, i < k → k < j → ∀ w o, tr1[k]? = some (.sent w o) →
-          streamSend a (proj (tr1.take k)) w.seg = true → occupies w.seg y = false :=
-        fun k hik hkj w o hk hsw =>
-          hmid k hik hkj w o (by rwa [getElem?_snoc_lt_tw (by omega)])
-            (by rwa [take_snoc_le_tw tr1 er (by omega)])
-      obtain ⟨⟨k1, t1, h1a, h1b, hk1⟩, hrep⟩ := hR1_1 i j s ms z n y hij hi hj hss1 hocc1 hss2 hocc2 hreach hpa hmid'
-      refine ⟨⟨k1, t1, h1a, h1b, by rwa [getElem?_snoc_lt_tw (by omega)]⟩, fun hron => ?_⟩
-      rw [take_snoc_le_tw tr1 er (by omega)] at hron
-      obtain ⟨k2, t2, h2a, h2b, hk2⟩ := hrep hron
-      have hk2lt : k2 < tr1.length := by have := h2a.1; omega
-      refine ⟨k2, t2, ?_, ?_, by rwa [getElem?_snoc_lt_tw hk2lt]⟩
-      · obtain ⟨ha, hb, hc⟩ := h2a
-        refine ⟨ha, fun l hl1 hl2 => ?_, fun l rl ml hl1 hl2 hget => ?_⟩
-        · rw [take_snoc_le_tw tr1 er (by omega), take_snoc_le_tw tr1 er (by omega)]
-          exact hb l hl1 hl2
-        · rw [getElem?_snoc_lt_tw (by omega)] at hget
-          rw [take_snoc_le_tw tr1 er (by omega), take_snoc_le_tw tr1 er (by omega)]
-          exact hc l rl ml hl1 hl2 hget
-      · rwa [take_snoc_le_tw tr1 er (by omega)]
+    · exact r1Ok_snoc_nonSend cfg a tr1 er hne_r_sent hR1_1
     · -- R2Ok
       refine ⟨fun j z n hj hss y hocc hout r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
       · have hjlt := lt_of_getElem?_snoc_ne_tw hj (hne_r_sent z n).symm
