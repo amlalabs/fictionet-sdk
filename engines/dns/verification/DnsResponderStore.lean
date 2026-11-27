@@ -2564,6 +2564,66 @@ theorem covered_eq (k cls : U16) (oc data : Slice U8) (d : Usize) (hd1 : d.val +
       simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, UScalar.eq_equiv]; scalar_tac
     simp only [hk', Bool.false_eq_true, ↓reduceIte]
 
+theorem kind_eq_iff (k c : U16) : k = c ↔ k.val = c.val := UScalar.eq_equiv k c
+
+theorem fin16_val (k : U16) : (fin16 k).val = k.val := rfl
+
+/-- The row facts `rules_ok` gives, as the spec's facts on the zone's RRs. -/
+theorem newRR_of_rules {s : responder.Server M Z R B O S X} (zone : Usize) (n : Dns.Name) (kind : U16)
+    (hr : RulesOk MI s zone n kind) (hsoa : kind.val ≠ 6) (x : Dns.RR) (hxn : x.name = n)
+    (hxt : x.type = fin16 kind) : NewRR (zoneRRs MI s zone.val) x := by
+  have hzv : ∀ j (hj : j < (recordRows MI s).length), ((recordRows MI s)[j]'hj).zone.val = zone.val →
+      ((recordRows MI s)[j]'hj).zone = zone := fun j hj h => UScalar.eq_of_val_eq h
+  have hxv : x.type.val = kind.val := by rw [hxt]; rfl
+  subst hxn
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro hc b hb he
+    obtain ⟨j, hj, hz, hrj⟩ := (mem_zoneRRs MI s _ b).mp hb
+    have hbt := (rrOf_fields hrj).1
+    have hkc : kind = responder.store.CNAME := by
+      rw [kind_eq_iff, CNAME_val]; rw [hxv] at hc; exact hc
+    obtain ⟨h1, h2⟩ := hr.cname hkc
+    rw [hbt, fin16_val]
+    by_contra hnb
+    by_cases hjc : ((recordRows MI s)[j]'hj).kind = responder.store.CNAME
+    · exact h2 ⟨j, hj, b, hrj, hzv j hj hz, hjc, he⟩
+    · exact h1 ⟨j, hj, b, hrj, hzv j hj hz, ⟨hnb, hjc⟩, he⟩
+  · intro hc hb a ha hac he
+    obtain ⟨j, hj, hz, hrj⟩ := (mem_zoneRRs MI s _ a).mp ha
+    have hat := (rrOf_fields hrj).1
+    have hkc : kind ≠ responder.store.CNAME := by
+      rw [ne_eq, kind_eq_iff, CNAME_val]; rw [hxv] at hc; exact hc
+    rw [hxv] at hb
+    refine hr.other hkc hb ⟨j, hj, a, hrj, hzv j hj hz, ?_, he⟩
+    beta_reduce
+    rw [kind_eq_iff, CNAME_val]; rw [hat, fin16_val] at hac; exact hac
+  · intro d hd hdt
+    obtain ⟨j, hj, hz, hrj⟩ := (mem_zoneRRs MI s _ d).mp hd
+    have hdt' := (rrOf_fields hrj).1
+    refine hr.dnameAbove j hj d hrj (hzv j hj hz) ?_
+    rw [kind_eq_iff, DNAME_val]; rw [hdt', fin16_val] at hdt; exact hdt
+  · intro hdt
+    have hkd : kind = responder.store.DNAME := by
+      rw [kind_eq_iff, DNAME_val]; rw [hxv] at hdt; exact hdt
+    obtain ⟨h1, h2⟩ := hr.dname hkd
+    refine ⟨fun r hrm => ?_, fun d hd hdt2 he => ?_⟩
+    · obtain ⟨j, hj, hz, hrj⟩ := (mem_zoneRRs MI s _ r).mp hrm
+      exact h2 j hj r hrj (hzv j hj hz)
+    · obtain ⟨j, hj, hz, hrj⟩ := (mem_zoneRRs MI s _ d).mp hd
+      have hdt' := (rrOf_fields hrj).1
+      refine h1 ⟨j, hj, d, hrj, hzv j hj hz, ?_, he⟩
+      beta_reduce
+      rw [kind_eq_iff, DNAME_val]; rw [hdt', fin16_val] at hdt2; exact hdt2
+  · intro hnx b hb hbt he
+    obtain ⟨j, hj, hz, hrj⟩ := (mem_zoneRRs MI s _ b).mp hb
+    have hbt' := (rrOf_fields hrj).1
+    have hkn : kind = responder.store.NXT := by
+      rw [kind_eq_iff, NXT_val]; rw [hxv] at hnx; exact hnx
+    refine hr.nxt hkn ⟨j, hj, b, hrj, hzv j hj hz, ?_, he⟩
+    beta_reduce
+    rw [kind_eq_iff, NXT_val]; rw [hbt', fin16_val] at hbt; exact hbt
+  · rw [hxv]; exact hsoa
+
 end Push
 
 /-! ## The constructor -/
