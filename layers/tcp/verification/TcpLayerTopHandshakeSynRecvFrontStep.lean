@@ -1,5 +1,6 @@
 import TcpLayerTopHandshakeSynRecvFront
 import TcpLayerTopHandshakeArriveBase
+import TcpLayerCalls
 
 /-! # The front half of a SYN-RECEIVED row's arrival: `synRecv_front`
 
@@ -26,6 +27,44 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopHandshakeSynRecvFrontStep
 
 open TcpLayerArrive (ok_inj)
+
+/-- The selected native header, text, and timestamp fields agree with the
+accepted segment read by the endpoint. -/
+theorem segRel_of_front_fields (decoded : fictionet_proto_tcp.segment.Decoded)
+    (sg : arrive.Seg) (bytes : Slice U8) (seg : Segment) (net : Network)
+    (hrecv : Received net (tcpOcts bytes.val) (.accept seg))
+    (hheader : seg.header =
+      { srcPort := UInt16.ofNat decoded.fields.source_port.val
+        dstPort := UInt16.ofNat decoded.fields.destination_port.val
+        seq := UInt32.ofNat decoded.fields.sequence.val
+        ack := UInt32.ofNat decoded.fields.acknowledgment.val
+        dataOffset := decoded.fields.data_offset.val
+        reserved := decoded.fields.reserved.val
+        flags := Flags.ofNat decoded.fields.flags.val
+        window := UInt16.ofNat decoded.fields.window.val
+        checksum := UInt16.ofNat decoded.fields.checksum.val
+        urgent := UInt16.ofNat decoded.fields.urgent.val })
+    (hrep : TcpSegmentRfc.Rep decoded.options seg.options)
+    (hseq : sg.seq = decoded.fields.sequence) (hack : sg.ack = decoded.fields.acknowledgment)
+    (hflags : sg.flags = decoded.fields.flags) (hwin : sg.window = decoded.fields.window)
+    (htext : sg.text.val = (Slice.len bytes).val - 4 * decoded.fields.data_offset.val)
+    (hstamp : sg.stamps = decoded.options.timestamps.map (fun t => (t.value, t.echo)))
+    (hlimit : sg.text.val ≤ 65535) :
+    TcpLayerTopDataGeneralRxBridge.SegRel sg seg := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, hlimit⟩
+  · rw [hheader, hflags]
+  · rw [hheader, hseq]
+  · rw [hheader, hack]
+  · rw [hheader, hwin]
+  · have offset : (parseHeader (tcpOcts bytes.val)).dataOffset = decoded.fields.data_offset.val := by
+      rw [← hrecv.2.2.2.2.2.1, hheader]
+    have data : seg.data = (tcpOcts bytes.val).drop (4 * decoded.fields.data_offset.val) := by
+      rw [hrecv.2.2.2.2.2.2.1, ← offset]
+      rfl
+    rw [htext, data, List.length_drop, tcpOcts, List.length_map, Slice.len_val]
+  · have vals : seg.tsValues = seg.options.filterMap TcpSegmentRfc.tsOf := rfl
+    rw [vals, ← hrep.ts, hstamp]
+    cases decoded.options.timestamps <;> rfl
 
 theorem synRecv_front {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}

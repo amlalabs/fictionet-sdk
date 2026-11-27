@@ -2831,3 +2831,50 @@ theorem prepare_emit_reset_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
 #print axioms prepare_emit_reset_rfc
 
 end TcpLayerCalls
+
+namespace TcpLayerTopDataGeneralGoHost
+
+open TcpProtoSpec
+
+/-- The segment `decode_received_rfc_with_options` names for octets that
+`decode_received` accepts as `decoded`: the arrival's segment at the host
+step. -/
+noncomputable def takeSeg {netR : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
+    {decoded : fictionet_proto_tcp.segment.Decoded}
+    (hdec : fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded)) :
+    Segment :=
+  Classical.choose (TcpLayerCalls.decode_received_rfc_with_options netR bytes _ hdec)
+
+/-- The octets are accepted as `takeSeg hdec`, whose options are the decoded
+ones. -/
+theorem takeSeg_spec {netR : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
+    {decoded : fictionet_proto_tcp.segment.Decoded}
+    (hdec : fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded)) :
+    Received (TcpSegmentRfc.netOf netR) (bytes.val.map (fun b : U8 => UInt8.ofNat b.val)) (.accept (takeSeg hdec)) ∧
+      TcpSegmentRfc.Rep decoded.options (takeSeg hdec).options := by
+  have h := Classical.choose_spec (TcpLayerCalls.decode_received_rfc_with_options netR bytes _ hdec)
+  refine ⟨?_, h.2.2⟩
+  have h1 := h.1
+  revert h1
+  cases netR <;> exact id
+
+#print axioms takeSeg_spec
+
+
+end TcpLayerTopDataGeneralGoHost
+
+namespace TcpLayerTopDataGeneralRxBridge
+
+open TcpProtoSpec
+
+/-- The Rust segment `sg` and the decoded segment `s` agree. -/
+structure SegRel (sg : arrive.Seg) (s : Segment) : Prop where
+  flags : s.header.flags = Flags.ofNat sg.flags.val
+  seq : s.header.seq = UInt32.ofNat sg.seq.val
+  ack : s.header.ack = UInt32.ofNat sg.ack.val
+  window : s.header.window = UInt16.ofNat sg.window.val
+  text : sg.text.val = s.data.length
+  stamps : sg.stamps.map (fun p => (UInt32.ofNat p.1.val, UInt32.ofNat p.2.val)) = s.tsValues.head?
+  text_le : sg.text.val ≤ 65535
+
+end TcpLayerTopDataGeneralRxBridge

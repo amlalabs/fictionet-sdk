@@ -1,3 +1,4 @@
+import TcpLayerCalls
 import TcpLayerTopDataGeneralGo
 import TcpLayerTopDataGeneralGoAckBuf
 import TcpLayerTopDataSend
@@ -323,32 +324,6 @@ theorem route_same_ack_pure {B E : Type}
     rfl
 
 #print axioms route_same_ack_pure
-
-/-- The segment `decode_received_rfc_with_options` names for octets that
-`decode_received` accepts as `decoded`: the arrival's segment at the host
-step. -/
-noncomputable def takeSeg {netR : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    {decoded : fictionet_proto_tcp.segment.Decoded}
-    (hdec : fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded)) :
-    Segment :=
-  Classical.choose (TcpLayerCalls.decode_received_rfc_with_options netR bytes _ hdec)
-
-/-- The octets are accepted as `takeSeg hdec`, whose options are the decoded
-ones. -/
-theorem takeSeg_spec {netR : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    {decoded : fictionet_proto_tcp.segment.Decoded}
-    (hdec : fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded)) :
-    Received (TcpSegmentRfc.netOf netR) (tcpOcts bytes.val) (.accept (takeSeg hdec)) ∧
-      TcpSegmentRfc.Rep decoded.options (takeSeg hdec).options := by
-  have h := Classical.choose_spec (TcpLayerCalls.decode_received_rfc_with_options netR bytes _ hdec)
-  refine ⟨?_, h.2.2⟩
-  have h1 := h.1
-  revert h1
-  cases netR <;> exact id
-
-#print axioms takeSeg_spec
-
-
 
 section C2Keep
 
