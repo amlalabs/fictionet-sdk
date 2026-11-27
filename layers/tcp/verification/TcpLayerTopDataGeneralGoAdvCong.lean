@@ -537,20 +537,21 @@ ssthresh is kept), its SMSS within the send MSS, and cwnd at most the previous
 record's plus SMSS (the bound a record after a repaired loss needs). Also:
 the old log is neither in fast recovery nor in a loss episode. -/
 theorem adv_open_record {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
-    (net : Network) {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
+    (lcfg : LocalConfig) (net : Network)
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat} {nw : congestion.Congestion}
     {una next : Nat}
     (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hestL : established inc.agreed inc.proto = true)
-    (hpeer : (peerSyn inc.proto).isSome = true) (hsyn : x.seg.header.flags.syn = false)
     (hnf : c.congestion.recovery ≠ .Fast)
     (hnew : acksNew inc.agreed inc.proto x = true)
     (hcubic_off : cubicOn (entries inc.log) = false)
-    (hopen : OpenAck c.congestion nw una next) :
+    (hopen : OpenAck c.congestion nw una next)
+    (hcap : c.congestion.mss.val ≤ smssCap lcfg net inc.agreed
+      (entries inc.log ++ Entry.received x m :: headEs x.t optRtt optUrg)) :
     let cv : CongestionVars := ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩
     let tr3 := entries inc.log ++ Entry.received x m :: headEs x.t optRtt optUrg
-    CongestionStepOk inc.agreed tr3 (congestionNow tr3) cv ∧
-      cv.smss ≤ sendMssNow net.version inc.agreed (proj (entries inc.log) ++ [Event.received x]) ∧
+    CongestionRecordOk lcfg net inc.agreed tr3 cv ∧
       (∀ pc, congestionNow tr3 = some pc → cv.cwnd ≤ pc.cwnd + cv.smss) ∧
       inRecovery inc.agreed (entries inc.log) = false ∧
       (lossEpisode inc.agreed (entries inc.log)).1 = none := by
@@ -575,21 +576,20 @@ theorem adv_open_record {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful
   have hcw : cv.cwnd ≤ pc.cwnd + cv.smss := by
     show nw.cwnd.val ≤ pc.cwnd + nw.mss.val
     rw [hpcw, hms]; exact hgrow
-  refine ⟨?_, ?_, ?_, hrec, hep⟩
+  refine ⟨⟨?_, ?_, ?_⟩, ?_, hrec, hep⟩
   · rw [hnow]
     exact TcpLayerTopDataProcTail.congestionStepOk_of_open_ack (headEs_react _ _ _)
       (headEs_noCong _ _ _) hnew hep hrec
       (by show nw.ssthresh.val ≤ pc.ssthresh; rw [hss, hpss])
       hcw (by simp [hcubic_off])
-  · have hps : (peerSyn (proj (entries inc.log) ++ [Event.received x])).isSome = true := by
-      rw [(TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed _ x hsyn).1]
-      exact hpeer
-    show nw.mss.val ≤ _
-    unfold sendMssNow
-    rw [hps]
-    simp only [↓reduceIte]
-    rw [hms]
-    omega
+  · change nw.mss.val ≤ _
+    rwa [hms]
+  · intro prior seen
+    rw [hnow] at seen
+    obtain rfl := Option.some.inj seen
+    left
+    change nw.mss.val ≤ pc.smss
+    rw [hms, hpsm]
   · intro pc' hpc'
     rw [hnow] at hpc'
     obtain rfl := Option.some.inj hpc'
@@ -943,7 +943,7 @@ theorem adv_avoid_old {Bf Rn : Type} (c : conn.Conn Bf Rn) (inc : Inc Msg)
   have hnow0 : congestionNow (tr ++ Entry.received x m :: hs) = some pc := by
     rw [hhs, congestionNow_head]; exact hpc
   have hcub0 : cubicOn (tr ++ Entry.received x m :: hs) = cubicOn tr := by
-    unfold cubicOn
+    dsimp only [cubicOn, Settings.read]
     rw [lastCall_append_noUser]
     intro e he t' c0 h
     subst h
@@ -1094,7 +1094,7 @@ theorem adv_repair_open {Bf Rn : Type} (c c' : conn.Conn Bf Rn) (inc : Inc Msg)
   have hnow0 : congestionNow (tr ++ Entry.received x m :: hs) = some pc := by
     rw [hhs, congestionNow_head]; exact hpc
   have hcub0 : cubicOn (tr ++ Entry.received x m :: hs) = cubicOn tr := by
-    unfold cubicOn
+    dsimp only [cubicOn, Settings.read]
     rw [lastCall_append_noUser]
     intro e he t' c0 h
     subst h
@@ -1918,6 +1918,7 @@ def AdvReactionRest {Message : Type} (a : Agreed) (tr : List (Entry Message))
     streamSend a (proj (tr.take i)) s.seg = true → sentOnce a tr i s →
     (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
       lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
+    RttSamplingPossible a (tr ++ [.received x m]) i tr.length →
     (∃ k t r, i < k ∧ k < tr.length ∧ tr[k]? = some (.rtt t r)) ∨ ∃ r, optRtt = some r)
 
 variable {B E : Type}
@@ -2082,33 +2083,35 @@ window cut: the congestion-avoidance budget of the acknowledged segments
 (`adv_record_ca`), no `cwndReduced`, and no repair (no loss episode); the
 other clauses are `AdvReactionRest`. -/
 theorem adv_reaction_ok_open {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
-    (net : Network) {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
+    (lcfg : LocalConfig) (net : Network)
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat} {nw : congestion.Congestion}
     (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hestL : established inc.agreed inc.proto = true)
-    (hpeer : (peerSyn inc.proto).isSome = true) (hsyn : x.seg.header.flags.syn = false)
     (hnf : c.congestion.recovery ≠ .Fast)
     (hnew : acksNew inc.agreed inc.proto x = true)
     (hcubic_off : cubicOn (entries inc.log) = false)
     (hopen : OpenAck c.congestion nw c.send.una.val c.send.max.val)
+    (hcap : c.congestion.mss.val ≤ smssCap lcfg net inc.agreed
+      (entries inc.log ++ Entry.received x m :: headEs x.t optRtt optUrg))
     (hU : (sndState inc.agreed inc.proto).una = UInt32.ofNat c.send.una.val)
     (hN : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat c.send.max.val)
     (hle : c.send.una.val ≤ c.send.max.val)
     (hspan : c.send.max.val - c.send.una.val < 4294967296)
     (hrest : AdvReactionRest inc.agreed (entries inc.log) x m optRtt optUrg
       ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩) :
-    AdvReactionOk net inc.agreed (entries inc.log) x m optRtt optUrg
+    AdvReactionOk lcfg net inc.agreed (entries inc.log) x m optRtt optUrg
       (some ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩) false := by
   obtain ⟨r2, r4, r5, r8⟩ := hrest
-  obtain ⟨hstep, hsmss, hl4, -, hep⟩ := adv_open_record (m := m) (optRtt := optRtt)
-    (optUrg := optUrg) net hm hft hestL hpeer hsyn hnf hnew hcubic_off hopen
+  obtain ⟨record, hl4, -, hep⟩ := adv_open_record (m := m) (optRtt := optRtt)
+    (optUrg := optUrg) lcfg net hm hft hestL hnf hnew hcubic_off hopen hcap
   refine ⟨adv_ca_acked hm hft hestL hU hN hle hspan, r2,
     adv_repair_acked hm hft hestL hU hN hle hspan, r4, fun cv hc => ?_,
     fun h => absurd h (by simp), fun h => ?_, r8⟩
   · obtain rfl := (Option.some.inj hc).symm
     have hca := adv_record_ca (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg)
       hm hft hestL hopen hU hN hle hspan
-    exact ⟨hstep, hsmss, hca, fun _ _ _ _ _ _ _ _ _ pc hpc => hl4 pc hpc, r5⟩
+    exact ⟨record, hca, fun _ _ _ _ _ _ _ _ _ pc hpc => hl4 pc hpc, r5⟩
   · unfold repairs at h
     rw [hep] at h
     cases h

@@ -1621,6 +1621,16 @@ def dueBound (s : ArrayLink) : Prop :=
 
 /-! ## The full state invariant `StateInv` -/
 
+/-- The recorded current-round attempts cover the native counter and end at
+the time stored in the row. An observed previous cooldown predates that attempt. -/
+def ArpFailureAttemptHistory (q : _root_.Link.Calls.State) (row : Neighbour) : Prop :=
+  let target := bytes4 row.address
+  let since : Nat := ((q.failed4.find? fun entry => entry.1 == target).map Prod.snd).getD 0
+  let attempts := (q.arp.asked.filter fun (entry : _root_.Link.Bytes × Nat) => decide (entry.1 = target ∧ since ≤ entry.2)).map Prod.snd
+  ∃ last : U64, row.asked = .At last ∧ attempts.getLast? = some last.val ∧
+    row.sent.val ≤ attempts.length ∧
+    (∀ expiry, (target, expiry) ∈ q.failed4 → expiry ≤ last.val)
+
 /-- Complete state invariant relating `s : ArrayLink` and `q : Link.Calls.State`. -/
 structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop where
   -- 1. Static configuration
@@ -1678,6 +1688,15 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
       s.arp_due.val ≤ activeAt (max (whenReady n.asked 1000) (whenReady s.unheld_since s.keep_ms.val))
   nb_want_unicast : ∀ n ∈ s.neighbours.val, n.kept = .Unresolved → n.want = .Yes →
     n.address ≠ core.num.U32.MAX ∧ n.address.val / 2 ^ 28 ≠ 14
+  nb_arp_attempts : ∀ row ∈ s.neighbours.val, row.kept = .Unresolved →
+    row.sent.val ≤ 3 ∧ (0 < row.sent.val → row.want = .Yes ∧ ArpFailureAttemptHistory q row)
+  nb_arp_waiting : ∀ row ∈ s.neighbours.val, row.kept = .Unresolved →
+    (∀ expiry, (bytes4 row.address, expiry) ∈ q.failed4 → expiry ≤ s.now.val) ∧
+    (0 < row.sent.val → ∀ entry ∈ q.arp.table, entry.1.spa = bytes4 row.address →
+      entry.2 + s.keep_ms.val ≤ s.now.val)
+  nb_arp_cooldown : ∀ (address : U32) (expiry : Nat), s.now.val < expiry →
+    ((bytes4 address, expiry) ∈ q.failed4 ↔
+      ∃ row ∈ s.neighbours.val, row.kept = .Empty ∧ row.address = address ∧ row.until.val = expiry)
   -- 5. Owed frames ring
   owed_start_lt : s.owed_start.val < 8
   owed_len_le : s.owed_len.val ≤ 8
@@ -1814,6 +1833,50 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
     (∀ a ∈ q.nd.ras, ∀ t ∈ q.nd.rs, ¬ t ≤ a)
   -- 13. Due lower bound
   due_bound : dueBound s
+
+/-- The native neighbor table and RFC record agree about the live cooldown on an IPv4 next hop. -/
+theorem StateInv.arp_coolingDown_iff {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (address : U32) :
+    q.ArpCoolingDown (bytes4 address) ↔ ∃ row ∈ s.neighbours.val,
+      row.kept = .Empty ∧ row.address = address ∧ s.now.val < row.until.val := by
+  constructor
+  · rintro ⟨expiry, prior, active⟩
+    rw [inv.clock_eq] at active
+    obtain ⟨row, member, empty, same, time⟩ := (inv.nb_arp_cooldown address expiry active).mp prior
+    exact ⟨row, member, empty, same, by rwa [time]⟩
+  · rintro ⟨row, member, empty, same, active⟩
+    exact ⟨row.until.val, (inv.nb_arp_cooldown address _ active).mpr ⟨row, member, empty, same, rfl⟩,
+      by simpa only [inv.clock_eq] using active⟩
+
+/-- Replacing a row that carries no live cooldown preserves the failure lookup
+when the replacement itself carries no live cooldown. -/
+theorem StateInv.arp_cooldown_set {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (index : Nat) (replacement : Neighbour)
+    (oldNoCooldown : ∀ row, s.neighbours.val[index]? = some row → row.kept = .Empty →
+      row.until.val ≤ s.now.val)
+    (newNoCooldown : replacement.kept = .Empty → replacement.until.val ≤ s.now.val)
+    (address : U32) (expiry : Nat) (active : s.now.val < expiry) :
+    (bytes4 address, expiry) ∈ q.failed4 ↔
+      ∃ row ∈ s.neighbours.val.set index replacement,
+        row.kept = .Empty ∧ row.address = address ∧ row.until.val = expiry := by
+  constructor
+  · intro recorded
+    obtain ⟨row, member, empty, same, date⟩ := (inv.nb_arp_cooldown address expiry active).mp recorded
+    obtain ⟨j, inside, found⟩ := List.getElem_of_mem member
+    have read : s.neighbours.val[j]? = some row := List.getElem?_eq_some_iff.mpr ⟨inside, found⟩
+    have other : j ≠ index := by
+      intro sameIndex
+      subst j
+      have stale := oldNoCooldown row read empty
+      omega
+    have stillThere : (s.neighbours.val.set index replacement)[j]? = some row := by
+      rwa [List.getElem?_set_ne (Ne.symm other)]
+    exact ⟨row, List.mem_of_getElem? stillThere, empty, same, date⟩
+  · rintro ⟨row, member, empty, same, date⟩
+    rcases List.mem_or_eq_of_mem_set member with old | rfl
+    · exact (inv.nb_arp_cooldown address expiry active).mpr ⟨row, old, empty, same, date⟩
+    · have stale := newNoCooldown empty
+      omega
 
 /-- Two different places of the interface's addresses hold different
 addresses. -/
@@ -2163,6 +2226,28 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 rw [hnbv] at hn
                 obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
                 simp [hno_nb_kept] at hu
+              nb_arp_attempts := by
+                intro row member unresolved
+                change row ∈ (arrayMutBack arenas.neighbours nb1).val at member
+                rw [hnbv] at member
+                obtain ⟨-, rfl⟩ := List.mem_replicate.mp member
+                simp [hno_nb_kept] at unresolved
+              nb_arp_waiting := by
+                intro row member unresolved
+                change row ∈ (arrayMutBack arenas.neighbours nb1).val at member
+                rw [hnbv] at member
+                obtain ⟨-, rfl⟩ := List.mem_replicate.mp member
+                simp [hno_nb_kept] at unresolved
+              nb_arp_cooldown := by
+                intro address expiry active
+                change (bytes4 address, expiry) ∈ ([] : List (_root_.Link.Bytes × Nat)) ↔
+                  ∃ row ∈ (arrayMutBack arenas.neighbours nb1).val, _
+                rw [hnbv]
+                simp only [List.not_mem_nil, false_iff]
+                rintro ⟨row, member, -, -, time⟩
+                obtain ⟨-, rfl⟩ := List.mem_replicate.mp member
+                have zero : NO_NEIGHBOUR.until.val = 0 := by unfold NO_NEIGHBOUR; rfl
+                omega
               owed_start_lt := by simp
               owed_len_le := by simp
               unresolved_owed_lt := by simp [ringElems, unresolvedCount]
@@ -2404,6 +2489,12 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         rcases inv.asked_bound p hp with h | h
         · exact Or.inl h
         · exact Or.inr (Nat.le_trans h hle)
+      nb_arp_attempts := inv.nb_arp_attempts
+      nb_arp_waiting := fun row member unresolved => by
+        obtain ⟨cooldown, table⟩ := inv.nb_arp_waiting row member unresolved
+        exact ⟨fun expiry prior => (cooldown expiry prior).trans hle,
+          fun counted entry found same => (table counted entry found same).trans hle⟩
+      nb_arp_cooldown := fun address expiry active => inv.nb_arp_cooldown address expiry (Nat.lt_of_le_of_lt hle active)
       asked_spacing := inv.asked_spacing
       nb_asked_le := fun n hn a ha => Nat.le_trans (inv.nb_asked_le n hn a ha) hle
       unheld_le := ⟨fun u hu => Nat.le_trans (inv.unheld_le.1 u hu) hle, inv.unheld_le.2⟩
@@ -2528,6 +2619,10 @@ theorem StateInv.flush_one {c : _root_.Link.Calls.Config} {s : ArrayLink}
         omega
       table_in_nb := fun ea hea hlt =>
         inv.table_in_nb ea (List.mem_of_mem_erase hea) hlt
+      nb_arp_waiting := fun row member unresolved => by
+        obtain ⟨cooldown, table⟩ := inv.nb_arp_waiting row member unresolved
+        exact ⟨cooldown, fun counted entry found same =>
+          table counted entry (List.mem_of_mem_erase found) same⟩
       table_pro := fun ea hea => inv.table_pro ea (List.mem_of_mem_erase hea)
       table_nodup := by
         have hsub : (q.arp.table.erase (e, a)).Sublist q.arp.table := List.erase_sublist
@@ -2657,6 +2752,10 @@ theorem StateInv.forget_unkept {c : _root_.Link.Calls.Config} {s : ArrayLink}
         exact hnot n hn hr hlt (bytes4_inj h)
       table_in_nb := fun ea hea hlt =>
         inv.table_in_nb ea (List.mem_of_mem_erase hea) hlt
+      nb_arp_waiting := fun row member unresolved => by
+        obtain ⟨cooldown, table⟩ := inv.nb_arp_waiting row member unresolved
+        exact ⟨cooldown, fun counted entry found same =>
+          table counted entry (List.mem_of_mem_erase found) same⟩
       table_pro := fun ea hea => inv.table_pro ea (List.mem_of_mem_erase hea)
       table_nodup := by
         have hsub : (q.arp.table.erase (e, a)).Sublist q.arp.table := List.erase_sublist

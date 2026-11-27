@@ -113,11 +113,11 @@ theorem new_empty {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
   obtain ⟨_, _, run⟩ := bind_eq_ok run
   obtain ⟨_, _, run⟩ := bind_eq_ok run
   obtain ⟨_, _, run⟩ := bind_eq_ok run
-  obtain ⟨size, _, run⟩ := bind_eq_ok run
+  obtain ⟨_, _, run⟩ := bind_eq_ok run
   obtain ⟨stage, readStage, run⟩ := bind_eq_ok run
-  by_cases hstage : Slice.len stage < size
-  · simp [hstage] at run
-  simp only [hstage, ↓reduceIte] at run
+  obtain ⟨_, _, run⟩ := bind_eq_ok run
+  split at run
+  · simp at run
   obtain ⟨_, _, run⟩ := bind_eq_ok run
   simp only [Result.ok.injEq, Option.some.injEq] at run
   subst s
