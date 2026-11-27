@@ -114,8 +114,8 @@ theorem prevAfter_cases (ple ack mx : U64) :
     (prevAfter ple ack mx = ple ∧ (ple = 0#u64 ∨ (ack.val < ple.val ∧ ack.val < mx.val))) := by
   unfold prevAfter
   by_cases h : ple ≠ 0#u64 ∧ (ple ≤ ack ∨ mx ≤ ack)
-  · exact Or.inl ⟨if_pos h, h.1, h.2⟩
-  · refine Or.inr ⟨if_neg h, ?_⟩
+  · exact Or.inl ⟨ite_eq_left h, h.1, h.2⟩
+  · refine Or.inr ⟨ite_eq_right h, ?_⟩
     by_cases hz : ple = 0#u64
     · exact Or.inl hz
     · right
@@ -123,19 +123,6 @@ theorem prevAfter_cases (ple ack mx : U64) :
       have h1 : ¬ ple.val ≤ ack.val := fun q => h' (Or.inl q)
       have h2 : ¬ mx.val ≤ ack.val := fun q => h' (Or.inr q)
       omega
-
-/-- The native test `advance_una_cold` makes, read as `prevAfter`. -/
-theorem prevAfter_of_bool {ple ack mx : U64} (b : Bool)
-    (hb : b = true ↔ (ple ≠ 0#u64 ∧ (ple ≤ ack ∨ mx ≤ ack))) :
-    (if b = true then 0#u64 else ple) = prevAfter ple ack mx := by
-  unfold prevAfter
-  by_cases h : b = true
-  · rw [if_pos h, if_pos (hb.mp h)]
-  · rw [if_neg h, if_neg (fun q => h (hb.mpr q))]
-
-theorem bind_ite_ok {α β : Type} {c : Prop} [Decidable c] {a b : α} {f : α → Result β} :
-    ((if c then ok a else ok b) >>= f) = f (if c then a else b) := by
-  split <;> rfl
 
 /-- The cold send state's loss fields after an advancing ACK to `ack` outside
 fast recovery, with SND.MAX `mx`: kept, but the previous loss window's end,
@@ -169,8 +156,7 @@ the cold mask. -/
 theorem left_handshake_edge_cc {x y : conn.Conn B E} {una ack : U64}
     (h : arrive.Conn.left_handshake_edge iR iM eR eM x una ack = ok y) :
     CcKeep x y ∧ y.settings = x.settings ∧ y.send.max = x.send.max ∧
-      (y.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED)) =
-        (x.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED)) := by
+      y.cold_mask.val &&& 18 = x.cold_mask.val &&& 18 := by
   unfold arrive.Conn.left_handshake_edge at h
   simp only [lift, bind_ok] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -179,7 +165,7 @@ theorem left_handshake_edge_cc {x y : conn.Conn B E} {una ack : U64}
   rw [← ok_inj h]
   refine ⟨⟨rfl, rfl, rfl⟩, rfl, rfl, ?_⟩
   have hcb : ∀ b : Bool, (UScalar.cast_fromBool .U8 b).val ≤ 1 := by intro b; cases b <;> decide
-  obtain ⟨i4', hi4', hi4v, -⟩ := ok_of_spec
+  obtain ⟨i4', hi4', hi4v, -⟩ := TcpLayerAcceptable.ok_of_spec
     (UScalar.ShiftLeft_IScalar_spec (UScalar.cast_fromBool .U8 (decide (ack = i))) 3#i32
       (UScalar.size .U8) (by decide) (by decide) rfl)
   rw [hi4'] at hi4
@@ -197,13 +183,6 @@ theorem left_handshake_edge_cc {x y : conn.Conn B E} {una ack : U64}
     have hn : (~~~conn.COLD_IW : U8).val = 247 := by unfold conn.COLD_IW; decide
     rw [UScalar.val_or, UScalar.val_and, hn, Nat.and_or_distrib_right, hz, Nat.or_zero,
       Nat.and_assoc, hk]
-  apply UScalar.eq_of_val_eq
-  rw [UScalar.val_and, UScalar.val_and]
-  have maskValue : (conn.COLD_RX ||| conn.COLD_LIMITED).val = 18 := by
-    rw [UScalar.val_or]
-    unfold conn.COLD_RX conn.COLD_LIMITED
-    decide
-  rw [maskValue]
   exact hbit i4' 18 (by rcases hi4c with h | h <;> rw [h] <;> decide) (by decide)
 
 #print axioms left_handshake_edge_cc
@@ -212,17 +191,8 @@ theorem left_handshake_edge_cc {x y : conn.Conn B E} {una ack : U64}
 has no previous loss window and is not in fast recovery. -/
 theorem quiet_of_mask_clear {x : conn.Conn B E}
     (hrx : coldRx x = true → (x.cold_mask.val &&& conn.COLD_RX.val) ≠ 0)
-    (hz : (x.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED)) = 0#u8) :
+    (h18 : x.cold_mask.val &&& 18 = 0) :
     x.send_cold.prev_loss_end = 0#u64 ∧ x.congestion.recovery ≠ .Fast := by
-  have h18 : x.cold_mask.val &&& 18 = 0 := by
-    have hv := congrArg UScalar.val hz
-    rw [UScalar.val_and] at hv
-    have maskValue : (conn.COLD_RX ||| conn.COLD_LIMITED).val = 18 := by
-      rw [UScalar.val_or]
-      unfold conn.COLD_RX conn.COLD_LIMITED
-      decide
-    rw [maskValue] at hv
-    exact hv
   have hrx2 : conn.COLD_RX.val = 2 := by unfold conn.COLD_RX; decide
   have h2 : x.cold_mask.val &&& conn.COLD_RX.val = 0 := by
     have e : x.cold_mask.val &&& 2 = (x.cold_mask.val &&& 18) &&& 2 :=
@@ -331,18 +301,34 @@ theorem advance_una_cold_cc {x d : conn.Conn B E} {una ack acked : U64}
   have hpl3 : x3.send_cold.prev_loss_end = x.send_cold.prev_loss_end := by
     rw [hsc3]; exact cold.2.2.2.2
   have hmx3 : x3.send.max = x.send.max := by rw [hsd3, send]
-  simp only [hpl3, hmx3, bind_ite_ok, bind_ok] at h
+  simp only [hpl3, hmx3] at h
+  obtain ⟨v, row, h, hv, rcong, rcold, recn⟩ : ∃ (v : U64) (row : conn.Conn B E),
+      conn.Conn.refresh_cold_mask iR iM eR eM row = ok d ∧
+      v = prevAfter x.send_cold.prev_loss_end ack x.send.max ∧
+      row.congestion = x3.congestion ∧
+      row.send_cold = { x3.send_cold with prev_loss_end := v } ∧ row.ecn = x3.ecn := by
+    split at h
+    · rename_i hc
+      simp only [bind_ok] at h
+      refine ⟨0#u64, _, h, ?_, rfl, rfl, rfl⟩
+      unfold prevAfter
+      rw [ite_eq_left (by simpa using hc)]
+    · rename_i hc
+      simp only [bind_ok] at h
+      refine ⟨x.send_cold.prev_loss_end, _, h, ?_, rfl, rfl, rfl⟩
+      unfold prevAfter
+      rw [ite_eq_right (by simpa using hc)]
   have hd := refresh_cold_mask_cc (iR := iR) (iM := iM) (eR := eR) (eM := eM) h
-  refine ⟨cg, hcg, hd.1.trans hc3, ?_, hd.2.2.trans (hec3.trans ecn)⟩
+  refine ⟨cg, hcg, (hd.1.trans rcong).trans hc3, ?_, (hd.2.2.trans recn).trans (hec3.trans ecn)⟩
   unfold LossKeep
-  rw [hd.2.1]
+  rw [hd.2.1, rcold]
   obtain ⟨flight, budget, last, start, _⟩ := cold
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · exact (congrArg (·.loss_flight) hsc3).trans flight
   · exact (congrArg (·.ep_seg_budget) hsc3).trans budget
   · exact (congrArg (·.ep_last_seq) hsc3).trans last
   · exact (congrArg (·.prev_loss_start) hsc3).trans start
-  · exact prevAfter_of_bool _ (by simp)
+  · exact hv
 
 #print axioms advance_una_cold_cc
 
@@ -371,10 +357,10 @@ theorem advance_una_inner_cc {x d : conn.Conn B E} {ack : U64}
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨y, hy, h⟩ := bind_ok_inv h
   have hy1 : CcKeep x y ∧ y.settings = x.settings ∧ y.send.max = x.send.max ∧
-      (y.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED)) =
-        (x.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED)) := by
+      y.cold_mask.val &&& 18 = x.cold_mask.val &&& 18 := by
     split at hy
-    · exact left_handshake_edge_cc hy
+    · have e := left_handshake_edge_cc hy
+      exact ⟨e.1, e.2.1, e.2.2.1, e.2.2.2⟩
     · rw [← ok_inj hy]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   have h1 : ∃ cg, (congestion.open_ack x.congestion acked x.send.una x.send.max = ok cg ∨
@@ -387,8 +373,11 @@ theorem advance_una_inner_cc {x d : conn.Conn B E} {ack : U64}
       rw [hy1.2.2.1] at hk
       exact ⟨cg, hcg, hc, LossKeep.cold_left (ColdKeep.of_eq hy1.1.2.1) hk, he.trans hy1.1.2.2⟩
     · rename_i hcond
-      have hz : (y.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED)) = 0#u8 := by
-        simpa using hcond
+      have m18 : conn.COLD_RX.val ||| conn.COLD_LIMITED.val = 18 := by
+        unfold conn.COLD_RX conn.COLD_LIMITED
+        decide
+      have hz : y.cold_mask.val &&& 18 = 0 := by
+        simpa [m18] using hcond
       rw [hy1.2.2.2] at hz
       have hple := (quiet_of_mask_clear hrx hz).1
       obtain ⟨x2, hx2, hx1⟩ := bind_ok_inv hx1
@@ -576,7 +565,8 @@ theorem adv_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
     exact ⟨hadv, hle⟩
   simp only [hadv3, ↓reduceIte, Bool.false_and] at h3
   obtain ⟨bytes, cg, hcg, hc3, hk3, he3⟩ := advance_una_inner_cc (iR := iR) (iM := iM) (eR := eR)
-    (eM := eM) h3 (by rw [s1Cong]; exact hmss) (by rw [s1Cong]; exact hnf) s1Rx
+    (eM := eM) h3 (by rw [s1Cong]; exact hmss) (by rw [s1Cong]; exact hnf)
+    (fun hcr => s1Rx (by simpa only [coldRx, s1Ecn] using hcr))
   have hk3c : LossKeep c self3 ack c.send.max := by
     have k := LossKeep.cold_left s1Cold hk3
     rwa [s1Max] at k
@@ -742,18 +732,30 @@ theorem advance_una_cold_ece {x d : conn.Conn B E} {una ack acked : U64}
   simp only [uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, eq_self_iff_true, ite_true,
     ↓reduceIte, bind_ok] at h
   have hpl : x1.send_cold.prev_loss_end = x.send_cold.prev_loss_end := cold.2.2.2.2
-  simp only [hpl, hmx1, bind_ite_ok, bind_ok] at h
+  simp only [hpl, hmx1] at h
+  obtain ⟨v, row, h, hv, rcong, rcold⟩ : ∃ (v : U64) (row : conn.Conn B E),
+      conn.Conn.refresh_cold_mask iR iM eR eM row = ok d ∧
+      v = prevAfter x.send_cold.prev_loss_end ack x.send.max ∧
+      row.congestion = { x1.congestion with duplicate_acks := 0#u64, recovery := .None } ∧
+      row.send_cold = { x1.send_cold with prev_loss_end := v } := by
+    split at h
+    · rename_i hc
+      simp only [bind_ok] at h
+      refine ⟨0#u64, _, h, ?_, rfl, rfl⟩
+      unfold prevAfter
+      rw [ite_eq_left (by simpa using hc)]
+    · rename_i hc
+      simp only [bind_ok] at h
+      refine ⟨x.send_cold.prev_loss_end, _, h, ?_, rfl, rfl⟩
+      unfold prevAfter
+      rw [ite_eq_right (by simpa using hc)]
   have hd := refresh_cold_mask_cc (iR := iR) (iM := iM) (eR := eR) (eM := eM) h
   refine ⟨?_, ?_⟩
-  · rw [hd.1]
-    show ({ x1.congestion with duplicate_acks := 0#u64, recovery := .None } :
-      congestion.Congestion) = _
-    rw [cong]
+  · rw [hd.1, rcong, cong]
   · unfold LossKeep
-    rw [hd.2.1]
-    simp only
+    rw [hd.2.1, rcold]
     obtain ⟨flight, budget, last, start, _⟩ := cold
-    exact ⟨flight, budget, last, start, prevAfter_of_bool _ (by simp)⟩
+    exact ⟨flight, budget, last, start, hv⟩
 
 #print axioms advance_una_cold_ece
 
@@ -778,7 +780,8 @@ theorem advance_una_inner_ece {x d : conn.Conn B E} {ack : U64}
   obtain ⟨y, hy, h⟩ := bind_ok_inv h
   have hy1 : CcKeep x y ∧ y.settings = x.settings ∧ y.send.max = x.send.max := by
     split at hy
-    · exact (left_handshake_edge_cc hy).imp_right (fun h => ⟨h.1, h.2.1⟩)
+    · have e := left_handshake_edge_cc hy
+      exact ⟨e.1, e.2.1, e.2.2.1⟩
     · rw [← ok_inj hy]; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   have h1 : x1.congestion = { x.congestion with duplicate_acks := 0#u64, recovery := .None } ∧
@@ -1077,15 +1080,14 @@ theorem finish_fast_recovery_window {x d : conn.Conn B E} {ack : U64}
     rw [core.num.U64.saturating_add_val_eq, hmax, hiv, h1] at hi2v
     refine ⟨rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩
     have hlt' : ack.val < x.send.max.val := hlt
+    have hsum' : ack.val + max x.incarnation.send_cold.loss_flight.val 1 < 2 ^ 64 := hsum
     show i2.val = _
-    rw [if_pos hlt', hi2v]
-    congr 1
-    omega
+    rw [ite_eq_left hlt', hi2v, Nat.min_eq_right (by omega)]
   · rename_i hge
     rw [← ok_inj h]
     refine ⟨rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩
     have hge' : ¬ ack.val < x.send.max.val := hge
-    rw [if_neg hge'] <;> rfl
+    rw [ite_eq_right hge'] <;> rfl
 
 #print axioms finish_fast_recovery_window
 
@@ -1471,7 +1473,7 @@ theorem adv_prev_loss {c c' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Rx} {m 
         · rw [ofNat32_beq _ _ hle' (by omega), Bool.or_eq_true]
           right
           exact decide_eq_true (by omega)
-      rw [if_pos hb]
+      rw [ite_eq_left hb]
       dsimp only
       rw [hend, hz]
     · rcases hkeep with hz0 | ⟨hbelow, hmaxb⟩
@@ -1482,10 +1484,10 @@ theorem adv_prev_loss {c c' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Rx} {m 
         rw [le32_ofNat_of_lt _ _ hbelow (by omega), ofNat32_beq _ _ hle' (by omega),
           Bool.false_or]
         exact decide_eq_false (by omega)
-      rw [if_neg (by rw [hb]; exact Bool.false_ne_true)]
+      rw [ite_eq_right (by rw [hb]; exact Bool.false_ne_true)]
       dsimp only
       rw [hend, hk, hstart]
-      exact ⟨hne, hs, rfl, hlt, hbelow, hes, by omega, by omega⟩
+      exact ⟨hne, hs, he, hlt, hbelow, hes, by omega, by omega⟩
 
 #print axioms adv_prev_loss
 
@@ -1549,26 +1551,26 @@ theorem adv_prev_loss_finish {c c' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : 
   have hcov : le32 ep.recover (sndState inc.agreed (inc.proto ++ [.received x])).una = true := by
     rw [hrec, huna']
     exact le32_ofNat_of_le _ _ (by omega) (by omega)
-  rw [hcov, hnew, Bool.and_self, if_pos rfl, huna', hnxt', ofNat32_beq _ _ hle' (by omega), hfl]
+  rw [hcov, hnew, Bool.and_self, ite_eq_left rfl, huna', hnxt', ofNat32_beq _ _ hle' (by omega), hfl]
   have zero : (0#u64 : U64).val = 0 := rfl
   by_cases hat : c'.send.una.val = c.send.max.val
-  · rw [decide_eq_true hat, if_pos rfl]
+  · rw [decide_eq_true hat, ite_eq_left rfl]
     dsimp only
     apply UScalar.eq_of_val_eq
-    rw [hend, if_neg (by omega), zero]
-  · rw [decide_eq_false hat, if_neg Bool.false_ne_true]
+    rw [hend, ite_eq_right (by omega), zero]
+  · rw [decide_eq_false hat, ite_eq_right Bool.false_ne_true]
     dsimp only
     have hlt : c'.send.una.val < c.send.max.val := by omega
-    rw [if_pos hlt] at hend
+    rw [ite_eq_left hlt] at hend
     have hs1 : 1 ≤ max c.send_cold.loss_flight.val 1 := Nat.le_max_right _ _
     have hs2 : max c.send_cold.loss_flight.val 1 ≤ 1073741821 := by omega
     refine ⟨fun hz => by rw [hz, zero] at hend; omega, by rw [hstart], ?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [← UInt32.ofNat_add]
       by_cases hbelow : c'.send.una.val + max c.send_cold.loss_flight.val 1 < c.send.max.val
-      · rw [if_pos (lt32_ofNat_true _ _ hbelow (by omega)), hend]
+      · rw [ite_eq_left (lt32_ofNat_true _ _ hbelow (by omega)), hend]
         congr 1
         omega
-      · rw [if_neg (by rw [lt32_ofNat_false _ _ (by omega) (by omega)]; exact Bool.false_ne_true),
+      · rw [ite_eq_right (by rw [lt32_ofNat_false _ _ (by omega) (by omega)]; exact Bool.false_ne_true),
           hend]
         congr 1
         omega
@@ -2050,7 +2052,8 @@ theorem adv_prev_loss_proc
     cases h : (lossEpisode inc.agreed (entries inc.log)).1
     · rfl
     · exact absurd (o6.mpr (Or.inr (by rw [h]; rfl))) hnf
-  have hneu : ∀ e ∈ headEs t optRtt optUrg ++ [Entry.congestion t cv], Neutral e := by
+  have hneu : ∀ e ∈ (headEs t optRtt optUrg ++ [Entry.congestion t cv] : List (Entry Msg)),
+      Neutral e := by
     intro e he
     rcases List.mem_append.mp he with he | he
     · exact (headEs_quiet3 t optRtt optUrg e he).1.neutral
