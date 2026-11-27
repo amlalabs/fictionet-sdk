@@ -30,6 +30,7 @@ gives:
 
 open TcpProtoSpec
 open TcpLayerTopHandshakeSynSentAgreedBase
+open TcpLayerTopHandshakeSynSentAgreedUserTimers (earliestRtoPosition_noProc deferredRtoOrigin_noProc)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -215,7 +216,8 @@ theorem lastKeepAliveTime_noProc {p : List Event} (h : NoProc p) :
 theorem rtoStep_noProc (p : RtoProfile) (st : RtoState) {pe : List (Entry Message) × Entry Message}
     (h : NoProc (proj pe.1)) : rtoStep p a st pe = rtoStep p a' st pe := by
   unfold rtoStep
-  simp only [earliestOutstanding_noProc a a' h, awaitingSynAck_noProc a a' h,
+  simp only [earliestRtoPosition_noProc a a' h, deferredRtoOrigin_noProc a a' h,
+    awaitingSynAck_noProc a a' h,
     TcpLayerTopDataAgreedIndep.established_agreed_indep a a' (proj (pe.1 ++ [pe.2])),
     TcpLayerTopDataAgreedIndep.established_agreed_indep a a' (proj pe.1)]
 
