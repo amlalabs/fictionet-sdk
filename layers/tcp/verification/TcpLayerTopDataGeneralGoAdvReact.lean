@@ -1490,6 +1490,16 @@ structure EstablishedRowFacts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     (match row.agreed.scaling with
      | .On => tcpShiftFor config.receive_bytes.val
      | .Off => 0)
+  generation_positive : 0 < row.generation.val
+  receive_capacity : config.receive_bytes.val ≤ ((bufLaw laws).view row.recv_buffer.storage).length
+  early_capacity : config.runs.val ≤ ((runsLaw laws).view row.early.rows).length
+  send_shift_bound : row.agreed.send_shift.val ≤ 14
+  receive_shift_bound : row.agreed.receive_shift.val ≤ 14
+  recv_irs_lower : seq.CYCLE.val ≤ row.recv.irs.val
+  recv_irs_le_next : row.recv.irs.val ≤ row.recv.next.val
+  recv_span : row.recv.edge.val - row.recv.next.val ≤ 1073741824
+  recv_scaled_span : row.recv.edge.val - row.recv.next.val ≤ 65535 * 2 ^ row.agreed.receive_shift.val
+  recv_edge_upper : row.recv.edge.val < seq.LIMIT.val - 1
 
 /-- Timer and clock facts of the selected row after recording receive activity. -/
 structure EstablishedIdleFacts {B E : Type} (row : conn.Conn B E) : Prop where
@@ -1731,8 +1741,9 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   intro queue x es rest inc' l' receiveReactions trace
   have connected : HasFourTuple c.state := by rw [establishedRow]; trivial
   have slotWf := rows.slot_wf at_ c slot
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, _, _, _, edge, _, _, oldFloor, oldCap, oldKeepClock,
-    oldUnaClock, oldOutstanding, oldHeard, _, _, oldFin, room, oldProbeClock, _⟩ :=
+  obtain ⟨-, -, -, -, -, -, -, -, sendShift, receiveShift, irsLower, irsNext, _, recvSpan, scaledSpan,
+    edge, _, _, oldFloor, oldCap, oldKeepClock, oldUnaClock, oldOutstanding, oldHeard, _, _, oldFin,
+    room, oldProbeClock, witnessActive⟩ :=
     slotWf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 connected
   have synAcked : c.send.iss.val < c.send.una.val := by
     apply Nat.lt_of_le_of_ne env.iss_le_una
@@ -1860,7 +1871,8 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   have finalUna : final.send.una = ack := by rw [finalSend]; exact una
   have stateFacts : EstablishedRowFacts laws config key final := by
     refine ⟨rowSettings.reset.trans (rows.live_no_reset at_ c slot oldLive), ?_, ?_, ?_,
-      ?_, rowSettings.syn_retry_limit.trans (rows.retrans_limits_wf at_ c slot), ?_, ?_⟩
+      ?_, rowSettings.syn_retry_limit.trans (rows.retrans_limits_wf at_ c slot), ?_, ?_,
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [reports]
       exact rows.live_no_close_report at_ c slot oldLive
     · rw [sendFin]
@@ -1876,6 +1888,22 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       rw [establishedRow] at oldShift
       rw [rowSettings.agreed]
       cases scaled : c.agreed.scaling <;> rw [scaled] at oldShift <;> exact oldShift
+    · obtain ⟨_, _, _, positive⟩ := witnessActive
+      rw [rowSettings.generation]
+      exact positive
+    · rw [geometry.receive_capacity]
+      exact slotWf.2.2.1
+    · rw [geometry.early_capacity]
+      exact slotWf.2.2.2.2.1
+    · rw [rowSettings.agreed]; exact sendShift
+    · rw [rowSettings.agreed]; exact receiveShift
+    · rw [geometry.irs]; exact irsLower
+    · rw [geometry.irs]; exact irsNext.trans geometry.progresses
+    · rw [geometry.edge]
+      exact (Nat.sub_le_sub_left geometry.progresses _).trans recvSpan
+    · rw [geometry.edge, rowSettings.agreed]
+      exact (Nat.sub_le_sub_left geometry.progresses _).trans scaledSpan
+    · rw [geometry.edge]; exact edge
   have settingsReads : Fld.settings_reads.holds (bufLaw laws) (runsLaw laws) l'
       (slotRecordId at_ final) final inc' := by
     dsimp only [Fld.holds]
