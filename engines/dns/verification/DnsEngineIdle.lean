@@ -75,7 +75,7 @@ def attemptsOnKey {S A L : Std.Usize} (lookups : slots.Slots (Pending S A) L) (k
   (activeLookups lookups).flatMap fun p =>
     (p.attempts.val.take p.attempt_count.val).filter (fun a => routeIsTcp a.route key)
 
-private theorem queue_any_loop_spec {T K : Type} {N : Std.Usize}
+theorem queue_any_loop_spec {T K : Type} {N : Std.Usize}
     (TestInst : table.Test K T) (test : K) (pred : T → Bool)
     (htest : ∀ x, TestInst.test test x = ok (pred x)) :
     ∀ (k : Nat) (left : Std.Usize) (q : fictionet_core.queue.Queue T N) (xs : List T) (found : Bool),
@@ -135,7 +135,7 @@ private theorem queue_any_loop_spec {T K : Type} {N : Std.Usize}
         rw [hdrop, htake, List.append_assoc, List.singleton_append] at hh'
         simpa [List.drop_succ_cons, List.take_succ_cons] using hh'
 
-private theorem table_queue_any_spec {T K : Type} {N : Std.Usize}
+theorem table_queue_any_spec {T K : Type} {N : Std.Usize}
     (TestInst : table.Test K T) (test : K) (pred : T → Bool)
     (htest : ∀ x, TestInst.test test x = ok (pred x))
     (q : fictionet_core.queue.Queue T N) (xs : List T) (hh : QueueProofs.Holds q xs) :

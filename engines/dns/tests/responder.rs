@@ -506,6 +506,24 @@ fn errors() {
     assert_eq!(r.rcode(), 0);
     let opt = r.opt().unwrap();
     assert_eq!(opt.2 >> 24, 1);
+    // A query with no question and an unsupported EDNS version gets
+    // BADVERS. Multiple questions take the format-error path first.
+    let mut q = 13u16.to_be_bytes().to_vec();
+    q.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+    q.extend_from_slice(&[0, 0, 41, 4, 0xd0, 0, 1, 0, 0, 0, 0]);
+    let r = ask(&mut s, Transport::Udp, &q);
+    assert_eq!(r.rcode(), 0);
+    assert_eq!(r.questions, 0);
+    let opt = r.opt().unwrap();
+    assert_eq!(opt.2 >> 24, 1);
+    // No question and EDNS VERSION 0: FORMERR, with OPT.
+    let mut q = 14u16.to_be_bytes().to_vec();
+    q.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+    q.extend_from_slice(&[0, 0, 41, 4, 0xd0, 0, 0, 0, 0, 0, 0]);
+    let r = ask(&mut s, Transport::Udp, &q);
+    assert_eq!(r.rcode(), 1);
+    assert_eq!(r.questions, 0);
+    assert_eq!(r.opt().unwrap().2 >> 24, 0);
     // A response is not answered.
     let mut q = query(11, "www.example.", A, None);
     q[2] |= 0x80;

@@ -209,7 +209,7 @@ stack may send for the lookup's question. -/
 def SendsOk (p : Requestor) (l : Lookup) : Prop :=
   ∀ (i : Nat) t on src dst b, l.log[i]? = some (Event.sent t on src dst b) →
     ∃ q, Encodes q b ∧ QuerySenderRules q ∧ q.question = [l.question] ∧
-      QueryAddressing dst ∧ QueryPortRange src.port ∧ ¬ p.unavailablePort src.port ∧
+      QueryAddressing l.servers dst ∧ QueryPortRange src.port ∧ ¬ p.unavailablePort src.port ∧
       AxfrQueryTransportOk q on ∧
       (on = .udp → UdpRequestFits p.learnedPayload b)
 
@@ -225,12 +225,16 @@ def PrefixOk (p : Requestor) (l : Lookup) : Prop :=
   TimeoutOk p.minInterval p.noHistoryRtt (p.backoff 0) ∧
   BackoffOk p.minInterval p.maxInterval p.backoff ∧
   (∀ dst k t1 t2, (l.udpSendTimes dst)[k]? = some t1 →
-    (l.udpSendTimes dst)[k + 1]? = some t2 → p.backoff k ≤ t2 - t1) ∧
+    (l.udpSendTimes dst)[k + 1]? = some t2 →
+    (∀ i1 i2, (l.udpSendsAt dst)[k]? = some i1 → (l.udpSendsAt dst)[k + 1]? = some i2 →
+      ¬ l.RepliedBetween p.opq dst i1 i2) →
+    p.backoff k ≤ t2 - t1) ∧
   PortExclusionsUnavailable p.excludedPorts p.unavailablePort ∧
   UnpredictableQueryIdentity p.unavailablePort p.idPortWeight ∧
   l.used = none ∧ l.result = none ∧ l.cache.2 = l.cache.1 ∧
   l.negative.2 = l.negative.1 ∧ (p.caching = false → l.cache.1 = [] ∧ l.negative.1 = []) ∧
-  l.transmissions ≤ p.limits.work ∧ (∀ on dst qn, l.sendsTo on dst qn ≤ 1 + p.limits.retries) ∧
+  l.transmissions + l.otherWork ≤ p.limits.work ∧
+  (∀ on dst qn, l.sendsTo on dst qn ≤ 1 + p.limits.retries) ∧
   (∀ i j q r on qs qd n, l.Answers p.opq i j q r → r.header.tc = true →
     l.queryAt j = some (on, qs, qd, q) → l.requeryLimit i = some n →
     channelLimit on q < n ∨ channelLimit on q = tcpMessageLimit)
@@ -273,10 +277,8 @@ is still owed a larger query (unless work is exhausted) and any started lookup
 has exhausted its work or its retries to some server (RFC 1035 7.1, RFC 1123
 6.1.3.3). -/
 theorem finish_ok {p : Requestor} {l : Lookup} (h : PrefixOk p l)
-    (hp : ¬ Pending p l ∨ l.transmissions = p.limits.work)
-    (hret : 0 < l.transmissions →
-      l.transmissions = p.limits.work ∨
-      ∃ on dst, l.sendsTo on dst l.question = 1 + p.limits.retries) :
+    (hp : ¬ Pending p l ∨ l.SoftErrorAllowed p)
+    (hret : 0 < l.transmissions → l.SoftErrorAllowed p) :
     LookupOk p (finish l) := by
   obtain ⟨hs, hpw, hmin, hto, hbo, hudp, hexcl, hunp, hu, -, hc, hn, hcach, hw, hr, htc⟩ := h
   refine ⟨hs, hpw, hmin, hto, hbo, hudp, hexcl, hunp,
@@ -304,7 +306,7 @@ theorem finish_ok {p : Requestor} {l : Lookup} (h : PrefixOk p l)
         · simp only [tcpMessageLimit] at h
           omega
     · right
-      exact ⟨hp, by simp [finish, hu], rfl⟩
+      exact ⟨by simp [finish, hu], rfl, hp⟩
   · intro res hres
     simp only [finish, Option.some.injEq] at hres
     subst hres
@@ -443,6 +445,31 @@ theorem udpSendTimes_push_tcp (l : Lookup) (t c : Nat) (src dst dst' : Endpoint)
     (push l (.sent t (.tcp c) src dst' b')).udpSendTimes dst = l.udpSendTimes dst := by
   simp [Lookup.udpSendTimes, push, List.filterMap_append]
 
+theorem udpSendsAt_push_tcp (l : Lookup) (t c : Nat) (src dst dst' : Endpoint) (b' : Bytes) :
+    (push l (.sent t (.tcp c) src dst' b')).udpSendsAt dst = l.udpSendsAt dst := by
+  unfold Lookup.udpSendsAt
+  have hlen : (push l (.sent t (.tcp c) src dst' b')).log.length = l.log.length + 1 := by
+    simp [push]
+  rw [hlen, List.range_succ, List.filter_append]
+  simp only [List.filter_cons, List.filter_nil, push_len, Bool.false_eq_true, ↓reduceIte,
+    List.append_nil]
+  exact List.filter_congr fun i hi => by
+    rw [List.mem_range] at hi
+    simp only [push_lt hi]
+
+theorem udpSendsAt_lt {l : Lookup} {dst : Endpoint} {k i : Nat}
+    (h : (l.udpSendsAt dst)[k]? = some i) : i < l.log.length := by
+  have hm := List.mem_of_getElem? h
+  unfold Lookup.udpSendsAt at hm
+  exact List.mem_range.mp (List.mem_filter.mp hm).1
+
+theorem repliedBetween_push {opq : Bool} {l : Lookup} {e : Event} (hs : e.isSent = true)
+    {dst : Endpoint} {i1 i2 : Nat} (hi2 : i2 < l.log.length) :
+    l.RepliedBetween opq dst i1 i2 → (push l e).RepliedBetween opq dst i1 i2 := by
+  rintro ⟨i, h1, h2, ⟨t, on, rd, b, hi⟩, j, q, r, ha⟩
+  exact ⟨i, h1, h2, ⟨t, on, rd, b, by rw [push_lt (by omega)]; exact hi⟩, j, q, r,
+    (answers_push hs).mpr ha⟩
+
 theorem queryAt_some {l : Lookup} {j : Nat} {on : Transport} {qs qd : Endpoint} {q : Message}
     (h : l.queryAt j = some (on, qs, qd, q)) :
     ∃ t b, l.log[j]? = some (.sent t on qs qd b) ∧ decode b = .ok q := by
@@ -477,7 +504,7 @@ every rule of `PrefixOk`. -/
 theorem step_tcp_ok {p : Requestor} {l : Lookup} (h : PrefixOk p l)
     {j t0 : Nat} {on0 : Transport} {qs qd : Endpoint} {bj : Bytes}
     (hj : l.log[j]? = some (Event.sent t0 on0 qs qd bj))
-    (hw : l.transmissions < p.limits.work) :
+    (hw : l.transmissions + l.otherWork < p.limits.work) :
     ∃ e, e.isSent = true ∧ PrefixOk p (push l e) := by
   obtain ⟨hs, hpw, hmin, hto, hbo, hudp, hexcl, hunp, hu, hres, hc, hn, hcach, -, hr, htc⟩ := h
   obtain ⟨q', he, hqs, hqq, hqa, hqp, hnu, -, -⟩ := hs j t0 on0 qs qd bj hj
@@ -499,11 +526,15 @@ theorem step_tcp_ok {p : Requestor} {l : Lookup} (h : PrefixOk p l)
   · rw [push, List.pairwise_append]
     exact ⟨hpw, List.pairwise_singleton _ _, fun x hx y hy => by
       simp at hy; subst hy; exact time_le_maxTime hx⟩
-  · intro dst k t1 t2 h1 h2
+  · intro dst k t1 t2 h1 h2 hno
     rw [udpSendTimes_push_tcp] at h1 h2
-    exact hudp dst k t1 t2 h1 h2
-  · rw [transmissions_push rfl]
-    exact hw
+    refine hudp dst k t1 t2 h1 h2 fun i1 i2 hi1 hi2 hr => ?_
+    have hl := udpSendsAt_lt hi2
+    rw [← udpSendsAt_push_tcp l (maxTime l) c qs dst qd bj] at hi1 hi2
+    exact hno i1 i2 hi1 hi2 (repliedBetween_push rfl hl hr)
+  · show (push l e).transmissions + l.otherWork ≤ p.limits.work
+    rw [transmissions_push rfl]
+    omega
   · intro on' dst qn
     dsimp only [e]
     by_cases hcd : Transport.tcp c = on' ∧ qd = dst
@@ -545,9 +576,9 @@ error (when no truncated reply is owed a larger query and retries or work are
 exhausted), or send another query that keeps every rule. -/
 theorem never_stuck {p : Requestor} {l : Lookup} (h : PrefixOk p l) :
     LookupOk p (finish l) ∨ ∃ e, e.isSent = true ∧ PrefixOk p (push l e) := by
-  by_cases hw : l.transmissions = p.limits.work
-  · exact Or.inl (finish_ok h (Or.inr hw) (fun _ => Or.inl hw))
-  · have hlt : l.transmissions < p.limits.work :=
+  by_cases hw : l.transmissions + l.otherWork = p.limits.work
+  · exact Or.inl (finish_ok h (Or.inr (Or.inl hw)) (fun _ => Or.inl hw))
+  · have hlt : l.transmissions + l.otherWork < p.limits.work :=
       Nat.lt_of_le_of_ne h.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hw
     by_cases hpos : 0 < l.transmissions
     · obtain ⟨j, t0, on0, qs, qd, bj, hj⟩ := exists_sent_of_pos hpos
@@ -568,21 +599,23 @@ ends every request): every lookup in progress ends, keeping every rule,
 after at most as many more transmissions as its work limit leaves. -/
 theorem terminates {p : Requestor} {l : Lookup} (h : PrefixOk p l) :
     ∃ extra : List Event, (∀ e ∈ extra, e.isSent = true) ∧
-      extra.length ≤ p.limits.work - l.transmissions ∧
+      extra.length ≤ p.limits.work - (l.transmissions + l.otherWork) ∧
       LookupOk p (finish { l with log := l.log ++ extra }) := by
-  generalize hk : p.limits.work - l.transmissions = k
+  generalize hk : p.limits.work - (l.transmissions + l.otherWork) = k
   induction k generalizing l with
   | zero =>
     rcases never_stuck h with hf | ⟨e, hs, hp⟩
     · exact ⟨[], by simp, by simp, by simpa using hf⟩
     · have := hp.2.2.2.2.2.2.2.2.2.2.2.2.2.1
       rw [transmissions_push hs] at this
+      have ho : (push l e).otherWork = l.otherWork := rfl
       omega
   | succ k ih =>
     rcases never_stuck h with hf | ⟨e, hs, hp⟩
     · exact ⟨[], by simp, by simp, by simpa using hf⟩
-    · have hk' : p.limits.work - (push l e).transmissions = k := by
+    · have hk' : p.limits.work - ((push l e).transmissions + (push l e).otherWork) = k := by
         rw [transmissions_push hs]
+        show p.limits.work - (l.transmissions + 1 + l.otherWork) = k
         omega
       obtain ⟨extra, hall, hlen, hok⟩ := ih hp hk'
       refine ⟨e :: extra, ?_, by simp; omega, ?_⟩
@@ -597,27 +630,28 @@ theorem terminates {p : Requestor} {l : Lookup} (h : PrefixOk p l) :
 open Satisfiable in
 /-- The lookup to the dead server after its first transmission. -/
 def deadPrefix : Lookup :=
-  ⟨wwwQ, [.sent 1000 .udp (client 40003) server2 (b q9)], none, none, 1030, ([e1], [e1]), ([n1], [n1])⟩
+  ⟨wwwQ, [.sent 1000 .udp (client 40003) server2 (b q9)], none, none, 1030, ([e1], [e1]), ([n1], [n1]),
+    0, [server, server2], none, 0, false⟩
 
 open Satisfiable in
 /-- The `big.ex.` lookup just after the truncated UDP reply. -/
 def tcPrefix : Lookup :=
   ⟨bigQ, [.sent 1020 .udp (client 40002) server (b q5),
       .received 1020 .udp server (client 40002) (b r5)],
-    none, none, 1020, ([e1], [e1]), ([n1], [n1])⟩
+    none, none, 1020, ([e1], [e1]), ([n1], [n1]), 0, [server, server2], none, 0, false⟩
 
 open Satisfiable in
 theorem deadPrefix_ok : PrefixOk requestor deadPrefix := by
   obtain ⟨hmin, hto, hbo, hexcl, hunp⟩ := requestor_timing_and_ports
   refine ⟨?_, by simp [deadPrefix, Event.time], hmin, hto, hbo,
-    udpSendTimes_short (fun dst => by by_cases h : server2 = dst <;> simp only [server2] at h <;> simp [deadPrefix, Lookup.udpSendTimes, List.filterMap, h]),
+    fun dst k t1 t2 h1 h2 _ => udpSendTimes_short (fun dst => by by_cases h : server2 = dst <;> simp only [server2] at h <;> simp [deadPrefix, Lookup.udpSendTimes, List.filterMap, h]) dst k t1 t2 h1 h2,
     hexcl, hunp, rfl, rfl, rfl, rfl, fun h => (by cases h), by decide,
     fun _ _ _ => Nat.le_trans (sendsTo_le _ _ _ _) (by decide), ?_⟩
   · intro i t on src dst bs h
     have hm := List.mem_of_getElem? h
     simp [deadPrefix] at hm
     obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hm
-    exact sendOk_of enc_q9 qsr_q9 rfl rfl (Or.inr (by decide)) (by decide)
+    exact sendOk_of enc_q9 qsr_q9 rfl (by decide) (Or.inr (by decide)) (by decide)
       (fun _ => Or.inl (by decide +kernel))
   · intro i j q r on qs qd n ha
     have := answers_table (n := 1) (t := fun _ _ => none) (by decide) (by decide +kernel) ha
@@ -630,7 +664,7 @@ theorem tcPrefix_ok : PrefixOk requestor tcPrefix ∧ Pending requestor tcPrefix
   have hrq : tcPrefix.requeryLimit 1 = none := by decide +kernel
   obtain ⟨hmin, hto, hbo, hexcl, hunp⟩ := requestor_timing_and_ports
   refine ⟨⟨?_, by simp [tcPrefix, Event.time], hmin, hto, hbo,
-    udpSendTimes_short (fun dst => by by_cases h : server = dst <;> simp only [server] at h <;> simp [tcPrefix, Lookup.udpSendTimes, List.filterMap, h]),
+    fun dst k t1 t2 h1 h2 _ => udpSendTimes_short (fun dst => by by_cases h : server = dst <;> simp only [server] at h <;> simp [tcPrefix, Lookup.udpSendTimes, List.filterMap, h]) dst k t1 t2 h1 h2,
     hexcl, hunp, rfl, rfl, rfl, rfl, fun h => (by cases h), by decide,
     fun _ _ _ => Nat.le_trans (sendsTo_le _ _ _ _) (by decide), ?_⟩,
     ⟨1, 0, q5, r5, .udp, client 40002, server, answers_of (by
@@ -640,7 +674,7 @@ theorem tcPrefix_ok : PrefixOk requestor tcPrefix ∧ Pending requestor tcPrefix
     have hm := List.mem_of_getElem? h
     simp [tcPrefix] at hm
     obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hm
-    exact sendOk_of enc_q5 qsr_q5 rfl rfl (Or.inr (by decide)) (by decide)
+    exact sendOk_of enc_q5 qsr_q5 rfl (by decide) (Or.inr (by decide)) (by decide)
       (fun _ => Or.inl (by decide +kernel))
   · intro i j q r on qs qd n ha _ _ hn
     have := answers_table (n := 2) (by decide) tab ha

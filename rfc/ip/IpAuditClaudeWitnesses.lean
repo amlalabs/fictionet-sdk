@@ -569,4 +569,178 @@ theorem m_ip_3_pos_nonfirst_frag_exact_65535_accepted :
 #print axioms loop_firstHop
 #print axioms tsFull_mustReject_default
 
+/-! ## Address initialization: the one this-network source, and the acquiring unicast
+
+`Ipv4HostMaySend` (strengthened): a source in 0.0.0.0/8 is sent only for an
+initializing UDP datagram from 0.0.0.0 exactly to the limited broadcast
+address (RFC 1122 3.2.1.3 (a), RFC 2131 4.1). `Ipv4AcquiringTakes`: the
+unicast a host acquiring its address takes for the acquisition alone (RFC
+2131 4.1). -/
+
+/-- A host with no address yet. -/
+def unaddressed : Ipv4HostConfig :=
+  { ownAddress := fun _ => False, directedBroadcast := fun _ => False, memberOf := fun _ => False }
+
+/-- A UDP (or `proto`) datagram from `src` to `dst`, TTL 64. -/
+def initDatagram (proto : Nat) (src dst : Nat) : Ipv4Datagram :=
+  { header :=
+      { ihl := 5, tos := 0, totalLength := 28, identification := 0, reservedFlag := false,
+        df := false, mf := false, fragmentOffset := 0, ttl := 64,
+        protocol := BitVec.ofNat 8 proto, checksum := 0, src := BitVec.ofNat 32 src,
+        dst := BitVec.ofNat 32 dst, options := [] },
+    payload := [0, 68, 0, 67, 0, 8, 0, 0] }
+
+/-- Positive: the initializing UDP broadcast from 0.0.0.0 may be sent. -/
+theorem init_udp_broadcast_may_send :
+    Ipv4HostMaySend unaddressed true true true (initDatagram 17 0 0xFFFFFFFF) := by
+  unfold Ipv4HostMaySend initDatagram unaddressed
+  refine ⟨by decide, Or.inr ⟨rfl, by decide, by unfold v4IsLimitedBroadcast; decide, by decide⟩,
+    by unfold v4IsThisNetwork; decide, fun _ => ⟨by unfold v4IsLoopback; decide,
+      by unfold v4IsLoopback; decide⟩, fun _ => Or.inl (by unfold v4IsLimitedBroadcast; decide)⟩
+
+/-- The source clause of `Ipv4HostMaySend` fails for a this-network source of
+an initializing datagram unless it is UDP from 0.0.0.0 to 255.255.255.255. -/
+private theorem init_source_refused (proto src dst : Nat) (init : Bool)
+    (h : ¬ (init = true ∧ (BitVec.ofNat 32 src).toNat = 0 ∧
+      v4IsLimitedBroadcast (BitVec.ofNat 32 dst) ∧ (BitVec.ofNat 8 proto).toNat = 17)) :
+    ¬ Ipv4HostMaySend unaddressed init true false (initDatagram proto src dst) := by
+  unfold Ipv4HostMaySend initDatagram unaddressed
+  rintro ⟨-, ⟨hown, -⟩ | hinit, -⟩
+  · exact hown
+  · exact h hinit
+
+/-- Negative: an initializing unicast from 0.0.0.0 is refused. -/
+theorem init_unicast_refused :
+    ¬ Ipv4HostMaySend unaddressed true true false (initDatagram 17 0 0xC0000201) :=
+  init_source_refused 17 0 0xC0000201 true (by
+    rintro ⟨-, -, hb, -⟩; unfold v4IsLimitedBroadcast at hb; revert hb; decide)
+
+/-- Negative: an initializing {0, Host-number} source is refused. -/
+theorem init_host_number_source_refused :
+    ¬ Ipv4HostMaySend unaddressed true true false (initDatagram 17 5 0xFFFFFFFF) :=
+  init_source_refused 17 5 0xFFFFFFFF true (by rintro ⟨-, hz, -⟩; revert hz; decide)
+
+/-- Negative: an initializing broadcast that is not UDP is refused. -/
+theorem init_non_udp_refused :
+    ¬ Ipv4HostMaySend unaddressed true true false (initDatagram 6 0 0xFFFFFFFF) :=
+  init_source_refused 6 0 0xFFFFFFFF true (by rintro ⟨-, -, -, hp⟩; revert hp; decide)
+
+/-- Negative: 0.0.0.0 outside initialization is refused. -/
+theorem uninitialized_zero_source_refused :
+    ¬ Ipv4HostMaySend unaddressed false true false (initDatagram 17 0 0xFFFFFFFF) :=
+  init_source_refused 17 0 0xFFFFFFFF false (by rintro ⟨h, -⟩; cases h)
+
+/-- An offer from 192.0.2.1 to the offered 10.0.0.5. -/
+def offerDatagram : Ipv4Datagram := initDatagram 17 0xC0000201 0x0A000005
+
+/-- Positive: an acquiring host takes the unicast offer in a frame to it. -/
+theorem acquiring_takes_unicast_offer :
+    Ipv4AcquiringTakes unaddressed true true offerDatagram := by
+  unfold Ipv4AcquiringTakes offerDatagram initDatagram unaddressed Ipv4DestinedForHost
+    Ipv4SourceInvalid
+  refine ⟨rfl, rfl, by decide, rfl, by decide, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    simp [v4IsThisNetwork, v4IsLoopback, v4IsMulticast, v4IsLimitedBroadcast,
+      v4IsZeroBroadcast, v4IsClassE]
+
+/-- Negative: a host not acquiring does not take it (RFC 1122 3.2.1.3). -/
+theorem not_acquiring_discards_unicast_offer :
+    ¬ Ipv4AcquiringTakes unaddressed false true offerDatagram := fun h => nomatch h.1
+
+/-- Negative: in a link-layer broadcast it is not taken (RFC 1122 3.3.6). -/
+theorem acquiring_discards_link_broadcast_unicast :
+    ¬ Ipv4AcquiringTakes unaddressed true false offerDatagram := fun h => nomatch h.2.1
+
+/-- Negative: a datagram that is not UDP is not taken. -/
+theorem acquiring_discards_non_udp :
+    ¬ Ipv4AcquiringTakes unaddressed true true (initDatagram 6 0xC0000201 0x0A000005) := by
+  rintro ⟨-, -, hp, -⟩
+  revert hp; unfold initDatagram; decide
+
+/-- Negative: a fragment is not taken. -/
+theorem acquiring_discards_fragment :
+    ¬ Ipv4AcquiringTakes unaddressed true true
+      { offerDatagram with header := { offerDatagram.header with mf := true } } := by
+  rintro ⟨-, -, -, hmf, -⟩
+  cases hmf
+
+#print axioms init_udp_broadcast_may_send
+#print axioms init_unicast_refused
+#print axioms init_host_number_source_refused
+#print axioms init_non_udp_refused
+#print axioms uninitialized_zero_source_refused
+#print axioms acquiring_takes_unicast_offer
+#print axioms not_acquiring_discards_unicast_offer
+#print axioms acquiring_discards_link_broadcast_unicast
+#print axioms acquiring_discards_non_udp
+#print axioms acquiring_discards_fragment
+
+/-! ## IPv6 address initialization: the unspecified source `::`
+
+`Ipv6Built` lets a send go from `::` only when the datagram is one of address
+initialization (`Initialization6Send`): an initializing ICMPv6 datagram with
+Hop Limit 255 to a solicited-node group (Duplicate Address Detection's
+Neighbor Solicitation, RFC 4862 5.4.2) or to the all-routers group (a Router
+Solicitation, RFC 4861 6.3.7, 4.1). The initialization flag alone is not
+enough. -/
+
+/-- The unspecified address `::`. -/
+def unspec6 : List UInt8 := List.replicate 16 0
+
+/-- The solicited-node group of `2001:db8::1:2:3`: `FF02::1:FF02:0003`. -/
+def solNode6 : List UInt8 := [0xff, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0xff, 0x02, 0x00, 0x03]
+
+/-- A unicast address, `2001:db8::1`. -/
+def uni6 : List UInt8 := [0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+
+/-- A send from `::` to `dst` of protocol `proto`, Hop Limit `hl`, the
+initialization flag `init`. -/
+def fromUnspec6 (dst : List UInt8) (proto : Nat) (hl : Option Nat) (init : Bool) : Send :=
+  { ipv6 := true, source := unspec6, destination := dst, protocol := proto, tos := 0,
+    hopLimit := hl, dontFragment := false, options := [], payload := [], initializing := init }
+
+/-- Positive: Duplicate Address Detection's Neighbor Solicitation from `::`
+to the target's solicited-node group is a send of address initialization. -/
+theorem dad_ns_from_unspec_initializes :
+    Initialization6Send (fromUnspec6 solNode6 58 (some 255) true) = true := by decide
+
+/-- Positive: a Router Solicitation from `::` to all-routers is one. -/
+theorem rs_from_unspec_initializes :
+    Initialization6Send (fromUnspec6 allRouters6 58 (some 255) true) = true := by decide
+
+/-- Negative: the initialization flag alone is not enough: TCP from `::` is
+built by no packet. -/
+theorem tcp_from_unspec_not_built (cfg : HostConfig) (f : StackBoundary.Frame) :
+    ¬ Ipv6Built cfg (fromUnspec6 uni6 6 (some 255) true) f := by
+  rintro ⟨-, -, -, h, -⟩
+  exact absurd (h (by decide)) (by decide)
+
+/-- Negative: an ICMPv6 datagram from `::` to a unicast address (an Echo
+Request, a Neighbor Solicitation not for Duplicate Address Detection) is
+built by no packet. -/
+theorem icmp_unicast_from_unspec_not_built (cfg : HostConfig) (f : StackBoundary.Frame) :
+    ¬ Ipv6Built cfg (fromUnspec6 uni6 58 (some 255) true) f := by
+  rintro ⟨-, -, -, h, -⟩
+  exact absurd (h (by decide)) (by decide)
+
+/-- Negative: a Neighbor Solicitation from `::` with a Hop Limit other than
+255 (one a receiver discards, RFC 4861 7.1.1) is built by no packet. -/
+theorem ns_hop_limit_from_unspec_not_built (cfg : HostConfig) (f : StackBoundary.Frame) :
+    ¬ Ipv6Built cfg (fromUnspec6 solNode6 58 (some 64) true) f := by
+  rintro ⟨-, -, -, h, -⟩
+  exact absurd (h (by decide)) (by decide)
+
+/-- Negative: without the initialization flag, not even the Neighbor
+Solicitation goes from `::`. -/
+theorem ns_without_init_not_built (cfg : HostConfig) (f : StackBoundary.Frame) :
+    ¬ Ipv6Built cfg (fromUnspec6 solNode6 58 (some 255) false) f := by
+  rintro ⟨-, -, -, h, -⟩
+  exact absurd (h (by decide)) (by decide)
+
+#print axioms dad_ns_from_unspec_initializes
+#print axioms rs_from_unspec_initializes
+#print axioms tcp_from_unspec_not_built
+#print axioms icmp_unicast_from_unspec_not_built
+#print axioms ns_hop_limit_from_unspec_not_built
+#print axioms ns_without_init_not_built
+
 end FictionetSpec.Ip.AuditClaudeWitnesses

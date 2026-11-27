@@ -270,8 +270,8 @@ theorem reasmV6Entries_of_step {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
   | dropReasm6 _ =>
     obtain ⟨_, _, _, _, hq'⟩ := hstep
     rw [hq']; exact reasmV6Entries_filter hinv6 _
-  | releaseHeld _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, hq'⟩ := hstep
+  | releaseHeld _ _ _ =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, hq'⟩ := hstep
     rw [hq']; exact reasmV6Entries_filter hinv6 _
   | expireReasm6 _ _ _ =>
     obtain ⟨_, _, _, _, _, _, hq'⟩ := hstep
@@ -295,8 +295,7 @@ theorem reasmV6Entries_of_step {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     rw [hqr]; exact hinv6
   | outUnsent _ _ => obtain ⟨_, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
   | outTooBig _ _ => obtain ⟨_, _, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | linkUnreachable _ => rw [hstep]; exact hinv6
-  | linkMtu _ => rw [hstep]; exact hinv6
+  | linkUnreachable _ | linkMtu _ | setAcquiring4 _ => rw [hstep]; exact hinv6
   | advice _ _ | linkFailure _ | raise _ _ _ | forget _ _ =>
     obtain ⟨_, _, hq'⟩ := hstep; rw [hq']; exact hinv6
 
@@ -404,7 +403,7 @@ def V6Released (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) 
       IpLayerPmtu.TableOk c.mtu.val t.val ∧
       (match x with
        | .packetTooBig mtu' q0 => ∀ sent,
-           TooBigReceived6 (hostOf c e4 e6 g4 g6) q.paths s.host.now.val (Whole.key6 q0) mtu'.toNat sent
+           TooBigReceived6 (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths s.host.now.val (Whole.key6 q0) mtu'.toNat sent
              { q.paths with paths := IpLayerPmtu.pmtuPaths t.val }
        | _ => t = s.host.pmtu6)
 
@@ -745,12 +744,12 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
           Accepted6 (hostOf c e4 e6 g4 g6) (wire unit.val) 58 pos ∧
           RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire unit.val) out true ∧
           ReadUp6 u (.upward out) ∧
-          (∀ now st st' sent6 sent6Frag,
+          (∀ (q : Whole.State) now st st' sent6 sent6Frag,
             (match x with
-             | .packetTooBig mtu' q0 => TooBigReceived6 (hostOf c e4 e6 g4 g6) st now (Whole.key6 q0)
+             | .packetTooBig mtu' q0 => TooBigReceived6 (q.cfg6 (hostOf c e4 e6 g4 g6)) st now (Whole.key6 q0)
                  mtu'.toNat (decide ((source6 q0, destination6 q0) ∈ sent6)) st'
              | _ => st' = st) →
-            Answer6 (hostOf c e4 e6 g4 g6) ipChoices now st sent6 sent6Frag (wire unit.val) pos
+            Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now st sent6 sent6Frag (wire unit.val) pos
               (.toUpperLayer pr x) [] sent6Frag st' true) ∧
           V6Released c e4 e6 g4 g6 unit x ∧ Icmp6Reads (wire unit.val) pos x) := by
   obtain ⟨dec, hdec_ok, hdec_spec⟩ := ok_of_spec (Ipv6Walk.ipv6_packet_decode unit)
@@ -919,7 +918,7 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
                 show v6Dst (wire unit.val) = h.destination.val from hdst_eq.symm, addr6_natBytes]
             have hq_helper : ∀ (x : Icmp6Message),
                 icmp6Meaning mm = some x → errorQuote6 x = some (mm.drop 8) →
-                (∀ pr_q, invokingProtocol (mm.drop 8) = some pr_q →
+                (∀ pr_q, deliveredQuotedProtocol6 (mm.drop 8) = some pr_q →
                   Icmp6AllowedAction (protocolConfig6 (hostOf c e4 e6 g4 g6)) ipChoices.recognizes6 false
                     (nodeAddresses (hostOf c e4 e6 g4 g6)) src6 dst6 mm x (.toUpperLayer pr_q x) false true) →
                 ((∃ pr_q, invokingProtocol (mm.drop 8) = some pr_q) → V6Released c e4 e6 g4 g6 unit x) →
@@ -943,12 +942,12 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
           V6ReleasedKeeps unit) ∨
                     (∃ pos out pr x, Accepted6 (hostOf c e4 e6 g4 g6) (wire unit.val) 58 pos ∧
                       RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire unit.val) out true ∧ ReadUp6 u (.upward out) ∧
-                      (∀ now st st' sent6 sent6Frag,
+                      (∀ (q : Whole.State) now st st' sent6 sent6Frag,
                         (match x with
-                         | .packetTooBig mtu' q0 => TooBigReceived6 (hostOf c e4 e6 g4 g6) st now (Whole.key6 q0)
+                         | .packetTooBig mtu' q0 => TooBigReceived6 (q.cfg6 (hostOf c e4 e6 g4 g6)) st now (Whole.key6 q0)
                              mtu'.toNat (decide ((source6 q0, destination6 q0) ∈ sent6)) st'
                          | _ => st' = st) →
-                        Answer6 (hostOf c e4 e6 g4 g6) ipChoices now st sent6 sent6Frag (wire unit.val) pos
+                        Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now st sent6 sent6Frag (wire unit.val) pos
                           (.toUpperLayer pr x) [] sent6Frag st' true) ∧
                       V6Released c e4 e6 g4 g6 unit x ∧ Icmp6Reads (wire unit.val) pos x) := by
               intro x hx hxq hact hrel hheq
@@ -957,17 +956,25 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
               cases ou with
               | none =>
                 have hrec_n : RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire unit.val) .none true := by
-                  rintro ⟨pos', q_, pr', up', hp', _, hup6', heq', hq40', hqv6', hcu'⟩
-                  have := hacc58_uniq pos' hp'; subst this
-                  rw [icmp6Message_eq_of_meaning mm x hx, hxq, Option.some.injEq] at heq'; subst heq'
-                  rcases hou_spec with ⟨_, hno_cu⟩ | ⟨pr0, up0, _, _, hcu0, _, hpr_in⟩
-                  · exact hno_cu ⟨hq40', hqv6', pr', up', hcu'⟩
+                  rintro ⟨pos', q_, pr', up', hp', _, hup6', heq', hq40', hqv6', hcu', eligible⟩
+                  have position := hacc58_uniq pos' hp'
+                  subst pos'
+                  rw [icmp6Message_eq_of_meaning mm x hx, hxq, Option.some.injEq] at heq'
+                  subst q_
+                  rcases hou_spec with ⟨_, undelivered⟩ | ⟨pr0, up0, _, _, hcu0, _, excluded⟩
+                  · rw [deliveredQuotedProtocol6_of_upper hq40' hqv6' hcu', v6_if_t eligible] at undelivered
+                    cases undelivered
                   · rw [hcu0, Option.some.injEq, Prod.mk.injEq] at hcu'
-                    obtain ⟨rfl, _⟩ := hcu'
-                    rcases hpr_in with rfl | rfl | rfl <;> simp [hostOf, RfcFormIpReading.ipHostOf] at hup6'
+                    obtain ⟨rfl, rfl⟩ := hcu'
+                    rcases excluded with unsupported | short
+                    · rcases unsupported with rfl | rfl | rfl <;> simp [hostOf, RfcFormIpReading.ipHostOf] at hup6'
+                    · rw [short] at eligible
+                      cases eligible
                 exact ⟨none, hou_ok, fun _ => ⟨hnot_other58, fun _ _ => Or.inl hrec_n⟩⟩
               | some u =>
-                obtain ⟨pr_q, up_q, hq40, hqv6, hcu0, hinv_s, hne58_q, hne50_q, hne51_q, hread⟩ := hou_spec
+                obtain ⟨pr_q, up_q, hq40, hqv6, hcu0, hinv_s, hne58_q, hne50_q, hne51_q, eligible, hread⟩ := hou_spec
+                have selected : deliveredQuotedProtocol6 (mm.drop 8) = some pr_q := by
+                  rw [deliveredQuotedProtocol6_of_upper hq40 hqv6 hcu0, v6_if_t eligible]
                 have hup6 : (hostOf c e4 e6 g4 g6).upper6 pr_q = true := by
                   simp [hostOf, RfcFormIpReading.ipHostOf, hne58_q, hne50_q, hne51_q]
                 have hkind_lt : byteAt mm 0 < 128 := by
@@ -1009,10 +1016,10 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
                 have hrec : RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire unit.val)
                     (.error pr_q (error6 (wire unit.val) at_.val (some (destination6 (wire unit.val))) (mm.drop 8) pr_q up_q true)) true :=
                   ⟨at_.val, hacc58, hvalid_icmp, hup6, mm.drop 8, up_q, by rw [icmp6Message_eq_of_meaning mm x hx]; exact hxq,
-                    hq40, hqv6, hcu0, some (destination6 (wire unit.val)), rfl, rfl⟩
+                    hq40, hqv6, hcu0, eligible, some (destination6 (wire unit.val)), rfl, rfl⟩
                 refine ⟨some u, hou_ok, Or.inr ⟨at_.val, _, pr_q, x, hacc58, hrec, hread,
-                  fun now st st' sent6 sent6Frag hst => ?_, hrel ⟨pr_q, hinv_s⟩, hx, hno_err⟩⟩
-                refine ⟨fun _ => ⟨x, false, hx, (fun h => by cases h), hact pr_q hinv_s, ?_⟩,
+                  fun q now st st' sent6 sent6Frag hst => ?_, hrel ⟨pr_q, hinv_s⟩, hx, hno_err⟩⟩
+                refine ⟨fun _ => ⟨x, false, hx, (fun h => by cases h), hact pr_q selected, ?_⟩,
                   fun ⟨e, he⟩ => absurd he (hno_err e)⟩
                 cases x with
                 | packetTooBig _ _ => exact ⟨rfl, rfl, hst⟩
@@ -1815,12 +1822,12 @@ structure V6HeldStoredData {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       Accepted6 (hostOf c e4 e6 g4 g6) (wire unit.val) 58 pos ∧
       RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire unit.val) out true ∧
       ReadUp6 u (.upward out) ∧
-      (∀ now st st' sent6 sent6Frag,
+      (∀ (q : Whole.State) now st st' sent6 sent6Frag,
         (match x with
-         | .packetTooBig mtu' q0 => TooBigReceived6 (hostOf c e4 e6 g4 g6) st now (Whole.key6 q0)
+         | .packetTooBig mtu' q0 => TooBigReceived6 (q.cfg6 (hostOf c e4 e6 g4 g6)) st now (Whole.key6 q0)
              mtu'.toNat (decide ((source6 q0, destination6 q0) ∈ sent6)) st'
          | _ => st' = st) →
-        Answer6 (hostOf c e4 e6 g4 g6) ipChoices now st sent6 sent6Frag (wire unit.val) pos
+        Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now st sent6 sent6Frag (wire unit.val) pos
           (.toUpperLayer pr x) [] sent6Frag st' true) ∧
       V6Released c e4 e6 g4 g6 unit x ∧ Icmp6Reads (wire unit.val) pos x)
   hostInv : IpInv0 mem c e4 e6 g4 g6 s { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)), held := none }
@@ -2003,7 +2010,7 @@ theorem v6_reassembled_static_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       ReasmInv mem (hostOf c e4 e6 g4 g6) r1 qrRest → r1.count = s.reasm.count →
       r1.data_max = s.reasm.data_max →
       IpInv0 mem c e4 e6 g4 g6 { s with reasm := r1 } { q with reasm := qrRest } := fun r1 hr1 hc1 hd1 =>
-    { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk, pmax := hinv.pmax, linkMtu := hinv.linkMtu,
+    { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk, pmax := hinv.pmax,
       addr4 := hinv.addr4, addr6 := hinv.addr6, groups4 := hinv.groups4, groups6 := hinv.groups6,
       last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
       reasm := hr1, reasmV4Ok := fun k0 r0 hm0 hv40 => hinv.reasmV4Ok k0 r0 (List.mem_filter.mp hm0).1 hv40,
@@ -2013,7 +2020,7 @@ theorem v6_reassembled_static_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       frozen := hinv.frozen_of rfl rfl hc1 rfl hd1,
       sound := fun k0 r0 hm0 => hinv.sound k0 r0 (List.mem_filter.mp hm0).1,
       v4Live := fun s0 d0 p0 i0 r0 hm0 => hinv.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm0).1,
-      pmtu := hinv.pmtu }
+      pmtu := hinv.pmtu, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
   have hinv_drop : ∀ (r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
       ReasmInv mem (hostOf c e4 e6 g4 g6) r1 qrRest ∧ r1.count = s.reasm.count ∧
         r1.data_max = s.reasm.data_max ∧ r1.holding = s.reasm.holding →
@@ -2192,12 +2199,12 @@ theorem v6_reassembled_static_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             Accepted6 (hostOf c e4 e6 g4 g6) (wire unit1.val) 58 pos ∧
             RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire unit1.val) out true ∧
             ReadUp6 u (.upward out) ∧
-            (∀ now st st' sent6 sent6Frag,
+            (∀ (q : Whole.State) now st st' sent6 sent6Frag,
               (match x with
-               | .packetTooBig mtu' q0 => TooBigReceived6 (hostOf c e4 e6 g4 g6) st now (Whole.key6 q0)
+               | .packetTooBig mtu' q0 => TooBigReceived6 (q.cfg6 (hostOf c e4 e6 g4 g6)) st now (Whole.key6 q0)
                    mtu'.toNat (decide ((source6 q0, destination6 q0) ∈ sent6)) st'
                | _ => st' = st) →
-              Answer6 (hostOf c e4 e6 g4 g6) ipChoices now st sent6 sent6Frag (wire unit1.val) pos
+              Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now st sent6 sent6Frag (wire unit1.val) pos
                 (.toUpperLayer pr x) [] sent6Frag st' true) ∧
             V6Released c e4 e6 g4 g6 unit1 x ∧ Icmp6Reads (wire unit1.val) pos x) := by
         rcases hheld_post with ⟨pr, rec6, hrv, hn58, hru, htr_u, hkeep_r⟩ | hright
@@ -2386,9 +2393,7 @@ theorem v6_reassembled_static_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                   { q with owed := q.owed ++ owe, reasm := qrRest, paths := paths' } :=
                 ⟨r, sl.total.val, z, body, code.val, hmem, hk_v6, hr_nab, hnot_tl, hfin, hreasm, hcode_rfc,
                   hfull_eq, hlg_cast, by cases act with | toUpperLayer _ _ => exact hrec_match | _ => rfl,
-                  at1.val, paths', q.sent6Frag, hacc1,
-                  (by simp only [Whole.State.cfg6, hinv.linkMtu.2, HostConfig.withLinkMtu6]; exact hans),
-                  by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qrRest, hhn]⟩
+                  at1.val, paths', q.sent6Frag, hacc1, hans, by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qrRest, hhn]⟩
               exact ⟨.Done, { host := h', reasm := r2 }, hrun_ew, hcore',
                 Or.inr ⟨rfl, _, _, IpLayerRuns.step_completeReasmIcmp6_held hinv.heldNone hstep_ic, rfl, rfl, rfl, rfl, Or.inr rfl, hinv', hinv6_rest, rfl⟩⟩
             · have hq_ne : q.ring ≤ q.owed.length := by
@@ -2734,7 +2739,7 @@ theorem reasm6_delivers_internal {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   | some u =>
     rcases hheld_post with ⟨pr_r, rec6, _, _, hru, htr_eq, _⟩ | ⟨pos58, _, _, _, hacc58, _⟩
     · cases u with
-      | PathMtu _ | ProbeDue _ => exact False.elim hru
+      | ProbeDue _ _ => exact False.elim hru
       | Upward up =>
         cases up with
         | Error _ _ => exact False.elim hru

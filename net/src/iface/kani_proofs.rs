@@ -75,7 +75,7 @@ fn check_set_invariants(set: &SocketSet<'_>) {
     let sub = &slice[set.bounds.udp_start..set.bounds.udp_end];
     let span = set.bounds.udp_span();
     if set.bounds.is_udp_reverse() {
-        let udp_ref = UdpRowsRef::<true>(sub);
+        let udp_ref = UdpRowsRef::<true, false>(sub, &[]);
         assert!(udp_ref.count() == span);
         for rel in 0..len {
             if rel < span {
@@ -88,7 +88,7 @@ fn check_set_invariants(set: &SocketSet<'_>) {
             }
         }
     } else {
-        let udp_ref = UdpRowsRef::<false>(sub);
+        let udp_ref = UdpRowsRef::<false, false>(sub, &[]);
         assert!(udp_ref.count() == span);
         for rel in 0..len {
             if rel < span {
@@ -153,7 +153,7 @@ fn verify_socket_set_order(first_udp: bool) {
     // O1: Read-after-write on UdpRowsMut without affecting TCP slot.
     {
         let slice = &mut set.tcp.rows.storage.as_mut()[set.bounds.udp_start..set.bounds.udp_end];
-        let mut rows = UdpRowsMut::<true>(slice);
+        let mut rows = UdpRowsMut::<true, false>(slice, &mut []);
         if let Some(row) = rows.row_mut(udp_rel_initial) {
             row.port = port_val;
         }
@@ -170,7 +170,8 @@ fn verify_socket_set_order(first_udp: bool) {
         assert!(set.tcp.rows.row(tcp_h.0).is_none());
         assert!(set.bounds.udp_abs_to_rel(udp_h.0) == Some(udp_rel_initial));
         let slice = set.tcp.rows.storage.as_ref();
-        let udp_ref = UdpRowsRef::<true>(&slice[set.bounds.udp_start..set.bounds.udp_end]);
+        let udp_ref =
+            UdpRowsRef::<true, false>(&slice[set.bounds.udp_start..set.bounds.udp_end], &[]);
         assert!(udp_ref.row(udp_rel_initial).unwrap().port == port_val);
     } else {
         let _ = set.remove(udp_h);
@@ -262,7 +263,7 @@ fn kani_socket_set_n3_send_error_and_readd_lawful() {
     assert!(set.bounds.udp_abs_to_rel(hu0.0) == Some(rel0));
 
     let slice = set.tcp.rows.storage.as_ref();
-    let udp_ref = UdpRowsRef::<true>(&slice[set.bounds.udp_start..set.bounds.udp_end]);
+    let udp_ref = UdpRowsRef::<true, false>(&slice[set.bounds.udp_start..set.bounds.udp_end], &[]);
     assert!(udp_ref.row(rel0).unwrap().port == p0);
     assert!(udp_ref.row(rel1).unwrap().port == p1);
 }

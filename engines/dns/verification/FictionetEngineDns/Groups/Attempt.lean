@@ -73,6 +73,7 @@ structure Pending (S : Std.Usize) (A : Std.Usize) where
   udp_sends : Array Std.U32 S
   tcp_sends : Array Std.U32 S
   next : Std.U64
+  server_next : Array Std.U64 S
   remaining : Std.U32
   tcp : Bool
   edns : Bool

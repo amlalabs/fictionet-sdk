@@ -270,7 +270,8 @@ private theorem hold_fin_scan (kept at_ : U64) (len : Usize) (rows : Slice assem
     ∀ (fuel : Nat) (i : Usize) (result : U64 × Usize), len.val - i.val ≤ fuel →
       arrive.Conn.hold_fin_loop kept len at_ rows i = ok result →
       result = (kept, len) ∨
-        ∃ n : Usize, result = (at_, n) ∧ 0 < n.val ∧ n.val ≤ len.val := by
+        ∃ n index held, result = (at_, n) ∧ 0 < n.val ∧ n.val ≤ len.val ∧
+          n.val = index.val + 1 ∧ Slice.index_usize rows index = ok held ∧ held.end = at_ := by
   intro fuel
   induction fuel with
   | zero =>
@@ -287,11 +288,13 @@ private theorem hold_fin_scan (kept at_ : U64) (len : Usize) (rows : Slice assem
     split at run
     · rename_i live
       have below : i.val < len.val := live
-      obtain ⟨_, _, run⟩ := bind_ok_inv run
+      obtain ⟨held, read, run⟩ := bind_ok_inv run
       split at run
-      · obtain ⟨j, step, run⟩ := bind_ok_inv run
+      · rename_i endAt
+        obtain ⟨j, step, run⟩ := bind_ok_inv run
         have next : j.val = i.val + 1 := add_ok_val step
-        exact Or.inr ⟨j, (ok_inj run).symm, by omega, by omega⟩
+        exact Or.inr ⟨j, i, held, (ok_inj run).symm, by omega, by omega, by simpa using next,
+          read, endAt⟩
       · obtain ⟨j, step, run⟩ := bind_ok_inv run
         have next : j.val = i.val + 1 := add_ok_val step
         exact ih j result (by omega) run
@@ -315,7 +318,7 @@ theorem hold_fin_cases {B E : Type}
     rcases hold_fin_scan _ _ _ rows _ _ result (Nat.le_refl _) scan with same | kept
     · rw [same] at run
       exact Or.inl (ok_inj run).symm
-    · obtain ⟨n, actual, positive, within⟩ := kept
+    · obtain ⟨n, _, _, actual, positive, within, _⟩ := kept
       rw [actual] at run
       exact Or.inr ⟨n, (ok_inj run).symm, positive, within⟩
 
@@ -328,6 +331,46 @@ theorem hold_fin_frame {B E : Type}
   rcases hold_fin_cases iR iM eR eM c c' at_ run with rfl | ⟨n, rfl, _, _⟩
   · exact ⟨_, _, rfl⟩
   · exact ⟨_, n, rfl⟩
+
+
+/-- A successful store either keeps the original row or retains the exact
+prefix ending at the native run whose right endpoint is the FIN. -/
+theorem hold_fin_reads_backing_run {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwE : PoolProofs.Lawful eR eM) {c final : conn.Conn B E} {at_ : U64}
+    (run : arrive.Conn.hold_fin iR iM eR eM c at_ = ok final) :
+    final = c ∨ ∃ n index held,
+      final = { c with incarnation.recv_cold.early_fin := at_, early.len := n } ∧
+      n.val ≤ c.early.len.val ∧ n.val = index.val + 1 ∧
+      Slice.index_usize (lwE.view c.early.rows) index = ok held ∧ held.end = at_ := by
+  unfold arrive.Conn.hold_fin at run
+  split at run
+  · exact Or.inl (ok_inj run).symm
+  · rw [lwE.as_ref, bind_ok] at run
+    obtain ⟨result, scan, run⟩ := bind_ok_inv run
+    rcases hold_fin_scan _ _ _ _ _ _ result (Nat.le_refl _) scan with same | stored
+    · rw [same] at run
+      exact Or.inl (ok_inj run).symm
+    · obtain ⟨n, index, held, same, _, within, retained, read, endAt⟩ := stored
+      rw [same] at run
+      exact Or.inr ⟨n, index, held, (ok_inj run).symm, within, retained, read, endAt⟩
+
+/-- Receiving a FIN at or after the active marker leaves the earlier marker
+and its run table in place. -/
+theorem hold_fin_keeps_earlier {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (at_ : U64)
+    (pending : c.recv.next ≤ c.recv_cold.early_fin) (earlier : c.recv_cold.early_fin ≤ at_) :
+    arrive.Conn.hold_fin iR iM eR eM c at_ = ok c := by
+  unfold arrive.Conn.hold_fin
+  change (c.incarnation.recv.next ≤ c.incarnation.recv_cold.early_fin) at pending
+  change (c.incarnation.recv_cold.early_fin ≤ at_) at earlier
+  simp [pending, earlier]
+
+#print axioms hold_fin_reads_backing_run
+#print axioms hold_fin_keeps_earlier
 
 /-- The stored-FIN scan only indexes the active early-run entries. -/
 theorem hold_fin_returns {B E : Type}

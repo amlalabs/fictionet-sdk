@@ -98,7 +98,8 @@ theorem bind_rfc {M P : Type}
             address := req.address
             checked4 := SourceCheck.Unchecked
             checked6 := SourceCheck.Unchecked
-            remote := req.remote }) := by
+            remote := req.remote
+            bootstrap := Bootstrap.Off }) := by
       simp [Socket.bind, Socket.receive_port, h0]
     refine ⟨_, _, e, ?_, ?_,
       fun _ hr => fictionet_interface_datagrams_with_ports.BindOutcome.noConfusion hr⟩

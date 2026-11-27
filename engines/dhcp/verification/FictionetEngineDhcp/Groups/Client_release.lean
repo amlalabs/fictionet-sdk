@@ -4,11 +4,13 @@ public import Aeneas
 public import FictionetCore.Groups.queue_Queue
 public import FictionetEngineDhcp.Groups.Phase
 public import FictionetEngineDhcp.Groups.Notice
+public import FictionetEngineDhcp.Groups.Entropy
 public import FictionetEngineDhcp.Groups.Kind
 public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Client_push
 public import FictionetEngineDhcp.Groups.Client_elapsed
+public import FictionetEngineDhcp.Groups.Client_transaction_sequence
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,14 +31,14 @@ namespace fictionet_engine_dhcp
 /-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, M, Clause2_Values, Clause2_Defaults, Clause2_Vendors, Clause2_Scratch, OFFERS, OUT>}::release]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.release
-  {B : Type _} {M : Type _} {Clause2_Values : Type _} {Clause2_Defaults :
-  Type _} {Clause2_Vendors : Type _} {Clause2_Scratch : Type _} {OFFERS :
-  Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  {B : Type _} {M : Type _} {E : Type _} {Clause2_Values : Type _}
+  {Clause2_Defaults : Type _} {Clause2_Vendors : Type _} {Clause2_Scratch :
+  Type _} {OFFERS : Std.Usize} {OUT : Std.Usize} (coreconvertAsRefBSliceU8Inst
+  : core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (MemoryInst : Memory M Clause2_Values Clause2_Defaults Clause2_Vendors
-  Clause2_Scratch)
+  Clause2_Scratch) (EntropyInst : Entropy E)
   (self : Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
-  Clause2_Scratch OFFERS OUT) :
+  Clause2_Scratch OFFERS OUT) (entropy : E) :
   Result (Client B M Clause2_Values Clause2_Defaults Clause2_Vendors
     Clause2_Scratch OFFERS OUT)
   := do
@@ -44,14 +46,16 @@ def Client.release
   match lease with
   | none => ok { self with lease := o }
   | some l =>
-    let self1 ←
-      Client.emit coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
-        { self with lease := o } (Kind.Release l.configuration.address
-        l.server)
-    let i ← fictionet_core.queue.Queue.impl.len self1.outputs
+    let (xid, self1) ←
+      Client.select_xid coreconvertAsRefBSliceU8Inst corecloneCloneInst
+        MemoryInst EntropyInst { self with lease := o } entropy
+    let self2 ←
+      Client.emit_selected coreconvertAsRefBSliceU8Inst corecloneCloneInst
+        MemoryInst self1 (Kind.Release l.configuration.address l.server) xid
+    let i ← fictionet_core.queue.Queue.impl.len self2.outputs
     Client.notice coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
       {
-        self1
+        self2
           with
           next_at := none,
           phase := Phase.Stopped,

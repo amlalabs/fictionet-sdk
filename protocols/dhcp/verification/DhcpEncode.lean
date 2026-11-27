@@ -95,7 +95,7 @@ private theorem pad_tail_spec (out : Slice U8) (len min_len : Usize)
 
 /-- Helper: preserving `HeaderWritten` across modifications that only touch indices `≥ 240`
 or overloaded `file`/`sname` regions. -/
-private theorem headerWritten_of_preserved (fixed : dhcp.Fixed) (sname file : Slice U8)
+theorem headerWritten_of_preserved (fixed : dhcp.Fixed) (sname file : Slice U8)
     (l1 l2 : List U8) (hh : HeaderWritten fixed sname file l1) (hlen : l2.length = l1.length)
     (hpres : ∀ j (hj : j < l1.length),
       j < 44 ∨ (44 ≤ j ∧ j < 108 ∧ Dhcp.usesSname (ovOf fixed.overload) = false) ∨

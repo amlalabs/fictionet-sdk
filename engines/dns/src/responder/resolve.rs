@@ -128,8 +128,15 @@ impl<M: Memory> Server<M> {
             Some(o) => o.version() == 0,
         };
         if q.qdcount != 1 {
+            // Multiple questions are a format error. A query with no
+            // question can still carry an unsupported EDNS version.
+            let rcode = if q.qdcount == 0 && !version_ok {
+                BADVERS
+            } else {
+                FORMERR
+            };
             let reply = Reply {
-                rcode: FORMERR,
+                rcode,
                 ..Reply::empty(opt)
             };
             return self.finish(&q, reply, on, out);

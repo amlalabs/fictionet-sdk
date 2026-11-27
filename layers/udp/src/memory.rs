@@ -10,7 +10,7 @@
 
 use fictionet_core::layer::Rows;
 
-use crate::{Meta, Socket};
+use crate::{Bootstrap, Meta, Socket};
 
 /// Every arena of the layer, named by one type.
 pub trait Memory: Sized {
@@ -23,6 +23,14 @@ pub trait Memory: Sized {
     type Rows: Rows<Socket<Self::Meta, Self::Payload>>;
     /// The host's addresses: [`Addresses`], held or borrowed.
     type Addresses: AsRef<Addresses>;
+    /// The most a socket in this memory may hold of the permission to send
+    /// from the unspecified address while the host acquires its address
+    /// ([`Bootstrap`]): with `Off`, none may, [`Udp::permit_bootstrap`]
+    /// refuses (`BootstrapRefusal::NotHere`), and no datagram looks at its
+    /// socket's permission.
+    ///
+    /// [`Udp::permit_bootstrap`]: crate::Udp::permit_bootstrap
+    const BOOTSTRAP: Bootstrap;
 }
 
 /// How many addresses of each family the host holds that UDP may send

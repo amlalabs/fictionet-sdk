@@ -8,12 +8,12 @@ use fictionet_interface_datagrams::{
     Datagram, Errored, LinkCast, Query, Reply, SendRefusal, SendResult, Specific, Up, Upward,
 };
 use fictionet_interface_datagrams_with_ports::{
-    BindOutcome, BindRefusal, BindRequest, FromUdp, SendOutcome, SendRefusal as UdpSendRefusal,
-    SendRequest, ToUdp,
+    BindOutcome, BindRefusal, BindRequest, BootstrapOutcome, FromUdp, SendOutcome,
+    SendRefusal as UdpSendRefusal, SendRequest, ToUdp,
 };
 use fictionet_layer_udp::{
-    Addresses, Arenas, Config, EPHEMERAL_MAX, EPHEMERAL_MIN, Entry, FromIp, HostConfig,
-    MIN_RECEIVE_BUFFER, Memory, Meta, Queue, Socket, SourceCheck, Udp, layout,
+    Addresses, Arenas, Bootstrap, BootstrapRefusal, Config, EPHEMERAL_MAX, EPHEMERAL_MIN, Entry,
+    FromIp, HostConfig, MIN_RECEIVE_BUFFER, Memory, Meta, Queue, Socket, SourceCheck, Udp, layout,
 };
 use fictionet_proto_udp::datagram::{self, Checksum};
 
@@ -22,11 +22,24 @@ type Row = Socket<Vec<Meta>, Vec<u8>>;
 /// The layer's arenas in vectors, sized once when it is made.
 struct Heap;
 
+/// The same arenas in a memory whose sockets may never hold the bootstrap
+/// permission (`Memory::BOOTSTRAP` is `Off`).
+struct NoBootstrap;
+
+impl Memory for NoBootstrap {
+    type Meta = Vec<Meta>;
+    type Payload = Vec<u8>;
+    type Rows = Vec<Row>;
+    type Addresses = Addresses;
+    const BOOTSTRAP: Bootstrap = Bootstrap::Off;
+}
+
 impl Memory for Heap {
     type Meta = Vec<Meta>;
     type Payload = Vec<u8>;
     type Rows = Vec<Row>;
     type Addresses = Addresses;
+    const BOOTSTRAP: Bootstrap = Bootstrap::Acquiring;
 }
 
 /// Two sockets of four entries and 1452 octets a queue (RFC 8200 section 5 minimum).
@@ -48,6 +61,7 @@ fn row(port: u16) -> Row {
         checked4: SourceCheck::Unchecked,
         checked6: SourceCheck::Unchecked,
         remote: None,
+        bootstrap: Bootstrap::Off,
         rx: Queue::new(vec![Meta::EMPTY; need.entries], vec![0; need.payload_bytes]),
         tx: Queue::new(vec![Meta::EMPTY; need.entries], vec![0; need.payload_bytes]),
     }
@@ -1418,6 +1432,8 @@ fn dhcp_pre_address_broadcast_send_and_limited_broadcast_receive() {
             handle: Some(0)
         }) if p.port == 68 && p.address.is_none()
     ));
+    // The binding acquires the host's address (RFC 1122 3.2.1.3 (a)).
+    assert_eq!(u.permit_bootstrap(0), Ok(()));
 
     // Pre-address DHCP DISCOVER (0.0.0.0:68 -> 255.255.255.255:67) is accepted with initializing=true.
     assert!(matches!(
@@ -1791,4 +1807,389 @@ fn a_queued_datagram_that_stops_fitting_is_dropped_when_the_sizes_change() {
     let h = header.expect("the datagram behind it goes");
     assert_eq!(h.len, 18);
     assert_eq!(u.rows[0].tx.len, 1);
+}
+
+/// A layer of three rows on a host with no IPv4 address yet (or `source4`),
+/// row 0 bound to every address on `port`.
+fn acquiring_layer(source4: u32, port: u16) -> Udp<Heap> {
+    let host = HostConfig {
+        source4,
+        source6: 0,
+        size4_max: 1480,
+        size6_max: 1460,
+        ephemeral_seed: 7,
+    };
+    let mut u = Udp::<Heap>::new(
+        &CONFIG,
+        &host,
+        Arenas {
+            rows: vec![row(0), row(0), row(0)],
+            addresses: Addresses::NONE,
+        },
+    )
+    .expect("arenas fit");
+    let mut out = [0u8; 8];
+    assert!(matches!(
+        u.call(
+            0,
+            ToUdp::Bind(BindRequest {
+                address: None,
+                port,
+                remote: None,
+            }),
+            &mut out
+        ),
+        Some(FromUdp::Bound {
+            outcome: BindOutcome::Bound(_),
+            handle: Some(0)
+        })
+    ));
+    u
+}
+
+/// A send from `source` to `destination` on `src_port`, as the layer's call.
+fn send_from(
+    u: &mut Udp<Heap>,
+    src_port: u16,
+    source: Option<Address>,
+    destination: Address,
+    data: &[u8],
+) -> Option<fictionet_layer_udp::ToUserCopied> {
+    let mut out = [0u8; 8];
+    u.call(
+        0,
+        ToUdp::Send(SendRequest {
+            src_port,
+            source,
+            destination,
+            dst_port: 67,
+            data,
+            options: &[],
+            ttl: None,
+            tos: None,
+            dont_fragment: false,
+            checksum_off: false,
+        }),
+        &mut out,
+    )
+}
+
+/// RFC 1122 3.2.1.3 (a): {0, 0} "MUST NOT be sent, except as a source
+/// address as part of an initialization procedure by which the host
+/// learns its own IP address". The permission is the binding's, given by
+/// the application, and never the port's: port numbers alone, an ordinary
+/// wildcard binding, a unicast, a source named on a socket without it,
+/// and a datagram prepared after the acquisition ended never go from
+/// 0.0.0.0.
+#[test]
+fn only_an_acquiring_binding_sends_from_the_unspecified_address() {
+    let unspec = Address::V4([0; 4]);
+    let bcast = Address::V4([255; 4]);
+    let server = Address::v4(YOU);
+
+    // DHCP's ports, on an ordinary wildcard binding: refused.
+    let mut u = acquiring_layer(0, 68);
+    assert!(matches!(
+        send_from(&mut u, 68, Some(unspec), bcast, b"discover"),
+        Some(FromUdp::Sent(SendOutcome::Refused(
+            UdpSendRefusal::SourceNotLocal
+        )))
+    ));
+    assert!(u.prepare(0).is_none());
+
+    // Acquiring: the broadcast goes from 0.0.0.0, initializing.
+    assert_eq!(u.permit_bootstrap(0), Ok(()));
+    assert!(matches!(
+        send_from(&mut u, 68, Some(unspec), bcast, b"discover"),
+        Some(FromUdp::Sent(SendOutcome::Sent { o, .. })) if o.initializing
+    ));
+    let h = u.prepare(0).expect("ready");
+    assert!(h.requested.initializing);
+    assert_eq!(h.requested.source, unspec);
+    let mut frame = vec![0u8; h.len];
+    u.emit(0, &mut frame);
+    assert!(datagram::verify(&udp_addresses(unspec, bcast), &frame));
+
+    // Acquiring, but a unicast from 0.0.0.0: refused.
+    assert!(matches!(
+        send_from(&mut u, 68, Some(unspec), server, b"unicast"),
+        Some(FromUdp::Sent(SendOutcome::Refused(
+            UdpSendRefusal::SourceNotLocal
+        )))
+    ));
+    // A unicast queued from 0.0.0.0 on the acquiring socket directly never
+    // goes from 0.0.0.0: with no address it waits.
+    u.rows[0].tx.push(unspec, server, 67, out(68), b"unicast");
+    assert!(u.prepare(0).is_none());
+    u.rows[0].tx.clear();
+
+    // The source named on another socket, without the permission: the
+    // unspecified address there means the interface's, and with none the
+    // datagram does not go.
+    u.rows[1].tx.push(unspec, bcast, 67, out(5000), b"forged");
+    assert!(u.prepare(0).is_none());
+    u.rows[1].tx.clear();
+
+    // Queued while acquiring, prepared after the acquisition ended: not
+    // from 0.0.0.0.
+    assert!(matches!(
+        send_from(&mut u, 68, Some(unspec), bcast, b"stale"),
+        Some(FromUdp::Sent(SendOutcome::Sent { .. }))
+    ));
+    u.end_bootstrap(0);
+    assert!(u.prepare(0).is_none());
+    u.rows[0].tx.clear();
+    // Queued, then the socket closed and bound to another port with the
+    // permission again: the datagram queued from port 68 goes no more.
+    assert!(matches!(
+        send_from(&mut u, 68, Some(unspec), bcast, b"old"),
+        Some(FromUdp::Sent(SendOutcome::Refused(_)))
+    ));
+    assert_eq!(u.permit_bootstrap(0), Ok(()));
+    assert!(matches!(
+        send_from(&mut u, 68, Some(unspec), bcast, b"old"),
+        Some(FromUdp::Sent(SendOutcome::Sent { .. }))
+    ));
+    u.rows[0].close();
+    assert!(matches!(
+        u.rows[0].bind(&BindRequest {
+            address: None,
+            port: 69,
+            remote: None,
+        }),
+        BindOutcome::Bound(_)
+    ));
+    assert_eq!(u.permit_bootstrap(0), Ok(()));
+    assert!(u.prepare(0).is_none());
+    // Closing the binding ends it too.
+    let mut v = acquiring_layer(0, 68);
+    assert_eq!(v.permit_bootstrap(0), Ok(()));
+    v.rows[0].close();
+    assert_eq!(v.rows[0].bootstrap, Bootstrap::Off);
+}
+
+/// With an address held, the forged source goes from the held address and
+/// is not initializing, and the stale datagram is refused; a renewal from
+/// the held address goes as any datagram (RFC 2131 section 4.4.5).
+#[test]
+fn with_an_address_held_nothing_but_the_acquisition_goes_from_zero() {
+    let me = Address::v4(ME);
+    let unspec = Address::V4([0; 4]);
+    let bcast = Address::V4([255; 4]);
+    let server = Address::v4(YOU);
+    let mut u = acquiring_layer(ME, 68);
+    u.rows[1].tx.push(unspec, bcast, 67, out(5000), b"forged");
+    let h = u.prepare(0).expect("ready");
+    assert!(!h.requested.initializing);
+    assert_eq!(h.requested.source, me);
+    let mut frame = vec![0u8; h.len];
+    u.emit(0, &mut frame);
+
+    assert!(matches!(
+        send_from(&mut u, 68, Some(me), server, b"renew"),
+        Some(FromUdp::Sent(SendOutcome::Sent { o, .. })) if !o.initializing
+    ));
+    let h = u.prepare(0).expect("ready");
+    assert!(!h.requested.initializing);
+    assert_eq!(h.requested.source, me);
+    let mut frame = vec![0u8; h.len];
+    u.emit(0, &mut frame);
+    assert!(datagram::verify(&udp_addresses(me, server), &frame));
+
+    // Acquiring while an address is still held: the broadcast from
+    // 0.0.0.0 stays from 0.0.0.0, in the SEND and in the checksum.
+    assert_eq!(u.permit_bootstrap(0), Ok(()));
+    assert!(matches!(
+        send_from(&mut u, 68, Some(unspec), bcast, b"discover"),
+        Some(FromUdp::Sent(SendOutcome::Sent { o, .. })) if o.initializing
+    ));
+    let h = u.prepare(0).expect("ready");
+    assert!(h.requested.initializing);
+    assert_eq!(h.requested.source, unspec);
+    let mut frame = vec![0u8; h.len];
+    u.emit(0, &mut frame);
+    assert!(datagram::verify(&udp_addresses(unspec, bcast), &frame));
+
+    // Queued while acquiring, the acquisition ended before it went: it
+    // never goes from the held address in its place, but is refused.
+    assert!(matches!(
+        send_from(&mut u, 68, Some(unspec), bcast, b"stale"),
+        Some(FromUdp::Sent(SendOutcome::Sent { o, .. })) if o.initializing
+    ));
+    u.end_bootstrap(0);
+    assert!(u.prepare(0).is_none());
+    assert!(matches!(
+        u.pull(0),
+        Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
+            UdpSendRefusal::SourceNotLocal
+        )))
+    ));
+    assert!(u.rows[0].tx.front().is_none());
+}
+
+/// In a memory whose sockets may never hold the permission, it is refused,
+/// and a socket that says it holds it all the same sends nothing from
+/// 0.0.0.0 and takes no acquiring unicast.
+#[test]
+fn a_memory_without_the_permission_never_gives_it() {
+    let host = HostConfig {
+        source4: 0,
+        source6: 0,
+        size4_max: 1480,
+        size6_max: 1460,
+        ephemeral_seed: 7,
+    };
+    let mut u = Udp::<NoBootstrap>::new(
+        &CONFIG,
+        &host,
+        Arenas {
+            rows: vec![row(0), row(0)],
+            addresses: Addresses::NONE,
+        },
+    )
+    .expect("arenas fit");
+    assert!(matches!(
+        u.rows[0].bind(&BindRequest {
+            address: None,
+            port: 68,
+            remote: None,
+        }),
+        BindOutcome::Bound(_)
+    ));
+    assert_eq!(u.permit_bootstrap(0), Err(BootstrapRefusal::NotHere));
+    u.rows[0].bootstrap = Bootstrap::Acquiring;
+    let unspec = Address::V4([0; 4]);
+    let bcast = Address::V4([255; 4]);
+    let mut answer = [0u8; 8];
+    assert!(matches!(
+        u.call(
+            0,
+            ToUdp::Send(SendRequest {
+                src_port: 68,
+                source: Some(unspec),
+                destination: bcast,
+                dst_port: 67,
+                data: b"discover",
+                options: &[],
+                ttl: None,
+                tos: None,
+                dont_fragment: false,
+                checksum_off: false,
+            }),
+            &mut answer,
+        ),
+        Some(FromUdp::Sent(SendOutcome::Refused(
+            UdpSendRefusal::SourceNotLocal
+        )))
+    ));
+    assert!(u.rows[0].tx.push(unspec, bcast, 67, out(68), b"discover"));
+    assert!(u.prepare(0).is_none());
+}
+
+/// The permission is given and taken back by the application's calls, so
+/// both are in what it asked of UDP.
+#[test]
+fn the_permission_is_a_call() {
+    let mut u = acquiring_layer(0, 68);
+    let mut out = [0u8; 8];
+    assert!(matches!(
+        u.call(0, ToUdp::PermitBootstrap(0), &mut out),
+        Some(FromUdp::Bootstrap {
+            handle: 0,
+            outcome: BootstrapOutcome::Permitted
+        })
+    ));
+    assert_eq!(u.rows[0].bootstrap, Bootstrap::Acquiring);
+    assert!(matches!(
+        u.call(0, ToUdp::PermitBootstrap(1), &mut out),
+        Some(FromUdp::Bootstrap {
+            handle: 1,
+            outcome: BootstrapOutcome::Refused
+        })
+    ));
+    assert!(matches!(
+        u.call(0, ToUdp::EndBootstrap(0), &mut out),
+        Some(FromUdp::Bootstrap {
+            handle: 0,
+            outcome: BootstrapOutcome::Ended
+        })
+    ));
+    assert_eq!(u.rows[0].bootstrap, Bootstrap::Off);
+}
+
+/// The permission is a wildcard IPv4 binding's, and the port's alone.
+#[test]
+fn the_permission_needs_an_unshared_wildcard_ipv4_binding() {
+    let mut u = acquiring_layer(0, 68);
+    assert_eq!(u.permit_bootstrap(1), Err(BootstrapRefusal::NotBound));
+    assert_eq!(u.permit_bootstrap(9), Err(BootstrapRefusal::NotBound));
+    let mut v = acquiring_layer(0, 68);
+    v.rows[0].address = Some(Address::v4(ME));
+    assert_eq!(v.permit_bootstrap(0), Err(BootstrapRefusal::NotAnyIpv4));
+    v.rows[0].address = Some(Address::V4([0; 4]));
+    assert_eq!(v.permit_bootstrap(0), Err(BootstrapRefusal::NotAnyIpv4));
+    v.rows[0].address = None;
+    v.rows[0].remote = Some((Address::v4(YOU), 67));
+    assert_eq!(v.permit_bootstrap(0), Err(BootstrapRefusal::NotAnyIpv4));
+    v.rows[0].remote = None;
+    v.rows[1].port = 68;
+    v.rows[1].address = Some(Address::v4(ME));
+    assert_eq!(v.permit_bootstrap(0), Err(BootstrapRefusal::PortShared));
+    v.rows[1].port = 0;
+    v.rows[1].address = None;
+    assert_eq!(v.permit_bootstrap(0), Ok(()));
+}
+
+/// RFC 2131 section 4.1: a server may unicast its reply to the address it
+/// offers. A unicast IP took only for the acquisition comes to the
+/// acquiring binding alone; with none on its port, or once the
+/// acquisition ended, it is dropped and never refused (no ICMP error).
+#[test]
+fn an_acquiring_unicast_reaches_the_acquiring_binding_alone() {
+    let offered = Address::v4(0x0a00_0005);
+    let server = Address::v4(YOU);
+    let offer = udp(server, offered, 67, 68, b"offer", Checksum::Computed);
+    let pkt = packet(server, offered, &offer);
+    let acquiring = |d: &mut Datagram<&[u8]>| {
+        d.specific = Specific::Acquiring;
+        d.reply_allowed = false;
+    };
+    let mut u = acquiring_layer(0, 68);
+    // No acquisition: dropped, not refused.
+    assert!(matches!(
+        u.arrive(0, below_with(&pkt, acquiring)),
+        Arrival::Done
+    ));
+    assert!(!u.rows[0].rx.front().is_some());
+    assert_eq!(u.permit_bootstrap(0), Ok(()));
+    assert!(matches!(
+        u.arrive(0, below_with(&pkt, acquiring)),
+        Arrival::Done
+    ));
+    let mut out = [0u8; 16];
+    assert!(matches!(
+        u.call(0, ToUdp::Receive(0), &mut out),
+        Some(FromUdp::Received { handle: 0, held: Some(h) }) if h.datagram.data == 5
+    ));
+    // Another port: dropped, not refused.
+    let other = udp(server, offered, 67, 69, b"offer", Checksum::Computed);
+    let pkt2 = packet(server, offered, &other);
+    assert!(matches!(
+        u.arrive(0, below_with(&pkt2, acquiring)),
+        Arrival::Done
+    ));
+    // The acquisition ended: dropped.
+    u.end_bootstrap(0);
+    assert!(matches!(
+        u.arrive(0, below_with(&pkt, acquiring)),
+        Arrival::Done
+    ));
+    assert!(u.rows[0].rx.front().is_none());
+    // An ordinary wildcard socket never takes one.
+    let mut w = acquiring_layer(0, 68);
+    assert!(matches!(
+        w.arrive(0, below_with(&pkt, acquiring)),
+        Arrival::Done
+    ));
+    assert!(w.rows[0].rx.front().is_none());
 }

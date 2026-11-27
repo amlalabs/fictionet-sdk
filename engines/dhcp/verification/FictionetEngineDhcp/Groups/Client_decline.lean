@@ -7,6 +7,7 @@ public import FictionetEngineDhcp.Groups.Memory
 public import FictionetEngineDhcp.Groups.Arenas
 public import FictionetEngineDhcp.Groups.Client_elapsed
 public import FictionetEngineDhcp.Groups.Client_clear_offers_loop
+public import FictionetEngineDhcp.Groups.Client_transaction_sequence
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -42,10 +43,13 @@ def Client.decline
     match self.candidate with
     | none => ok (none, 0#u32, 0#u32)
     | some l => ok (self.candidate, l.configuration.address, l.server)
-  let self1 ←
-    Client.emit coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
-      { self with candidate := o } (Kind.Decline address server)
+  let (xid, self1) ←
+    Client.select_xid coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      MemoryInst EntropyInst { self with candidate := o } entropy
+  let self2 ←
+    Client.emit_selected coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      MemoryInst self1 (Kind.Decline address server) xid
   Client.restart coreconvertAsRefBSliceU8Inst corecloneCloneInst MemoryInst
-    EntropyInst self1 entropy 10000#u64
+    EntropyInst self2 entropy 10000#u64
 
 end fictionet_engine_dhcp

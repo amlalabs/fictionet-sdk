@@ -208,7 +208,7 @@ private theorem first_next_loop_sound {S A : Std.Usize} (p : Pending S A) (retry
     (all_in : Bool) (count : Std.Usize) (_hc : count.val ≤ S.val) :
     ∀ (k : Nat) (srv : Std.Usize), srv.val + k = count.val →
       ∀ res, lookup.first_next_loop p.request p.current p.attempts p.attempt_count p.removed
-        p.round p.round_count p.sent p.sent_count p.udp_sends p.tcp_sends p.next p.remaining
+        p.round p.round_count p.sent p.sent_count p.udp_sends p.tcp_sends p.next p.server_next p.remaining
         p.tcp p.edns p.udp_size p.middle_size_tried p.preferred retry all_in count srv = ok res →
       res.val < count.val →
       srv.val ≤ res.val ∧ lookup.is_next p res retry all_in = ok true := by
@@ -240,7 +240,7 @@ private theorem all_in_round_loop_sound {S A : Std.Usize} (p : Pending S A) (ret
     (count : Std.Usize) (_hc : count.val ≤ S.val) :
     ∀ (k : Nat) (srv : Std.Usize), srv.val + k = count.val →
       lookup.all_in_round_loop p.request p.current p.attempts p.attempt_count p.removed
-        p.round p.round_count p.sent p.sent_count p.udp_sends p.tcp_sends p.next p.remaining
+        p.round p.round_count p.sent p.sent_count p.udp_sends p.tcp_sends p.next p.server_next p.remaining
         p.tcp p.edns p.udp_size p.middle_size_tried p.preferred retry count srv = ok true →
       ∀ s : Std.Usize, srv.val ≤ s.val → s.val < count.val →
         lookup.eligible p s retry = ok true → lookup.in_round p s = ok true := by
@@ -659,12 +659,13 @@ private theorem udp_route_loop_sound {L S A C Q P X : Std.Usize}
     simp only [hlt, ↓reduceIte, hidx, bind_ok] at hok
     set prow := self.lookups.rows.val[slot.val]'(by rw [self.lookups.rows.property]; exact hslot)
     obtain ⟨b, his, hok⟩ := bind_eq_ok hok
-    cases b with
+    obtain ⟨b1, hrdy, hok⟩ := bind_eq_ok hok
+    cases hbb : (b && b1) with
     | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, hsrv1, bind_ok] at hok
+      simp only [hbb, Bool.false_eq_true, ↓reduceIte, hsrv1, bind_ok] at hok
       exact ih srv1 (by simp at hsrv1v; omega) res hok
     | true =>
-      simp only [↓reduceIte] at hok
+      simp only [hbb, ↓reduceIte] at hok
       obtain ⟨oroute, hsrc, hok⟩ := bind_eq_ok hok
       cases oroute with
       | none =>
@@ -819,6 +820,119 @@ theorem expire_exhausted_rfc {L S A C Q P X : Std.Usize}
     simp only [hrem, show (0#u32).val = 0 from rfl, Nat.sub_zero, decide_true]
     exact ⟨Nat.le_refl _, hret, fun _ _ => ⟨rfl, rfl⟩⟩
 
+/-- Server `j` is removed when bit `j` of the row's mask is set. -/
+theorem removed_spec {S A : Std.Usize} (p : Pending S A) (j : Std.Usize) :
+    lookup.removed p j = ok (decide (j.val < 64 ∧ p.removed.val / 2 ^ j.val % 2 = 1)) := by
+  unfold lookup.removed
+  by_cases hj : j >= 64#usize
+  · have : ¬ (j.val < 64) := by scalar_tac
+    simp [hj, this]
+  · have hjv : j.val < 64 := by scalar_tac
+    obtain ⟨z, hz, hzv, -⟩ := ok_of_spec
+      (UScalar.ShiftRight_spec (x := p.removed) (y := j) (by scalar_tac))
+    have hand : (z &&& 1#u64).val = p.removed.val / 2 ^ j.val % 2 := by
+      rw [UScalar.val_and, show (1#u64).val = 1 from rfl, Nat.and_one_is_mod, hzv,
+        Nat.shiftRight_eq_div_pow]
+    simp only [hj, ↓reduceIte, hz, lift, bind_ok, bind_tc_ok]
+    rcases Nat.mod_two_eq_zero_or_one (p.removed.val / 2 ^ j.val) with h | h
+    · have hne : ¬ (z &&& 1#u64 = 1#u64) := fun he => by
+        have := congrArg UScalar.val he
+        rw [hand, h] at this
+        simp at this
+      simp [hne, h]
+    · have he : z &&& 1#u64 = 1#u64 := UScalar.eq_of_val_eq (by rw [hand, h]; rfl)
+      simp [he, h, hjv]
+
+/-- The sends to server `j` a row counts on transport `tcp`: none past the table. -/
+def sentOn {S A : Std.Usize} (p : Pending S A) (j : Std.Usize) (tcp : Bool) : Nat :=
+  if tcp then (p.tcp_sends.val.getD j.val 0#u32).val else (p.udp_sends.val.getD j.val 0#u32).val
+
+theorem sends_spec {S A : Std.Usize} (p : Pending S A) (j : Std.Usize) (tcp : Bool) :
+    ∃ v, lookup.sends p j tcp = ok v ∧ v.val = sentOn p j tcp := by
+  unfold lookup.sends sentOn
+  by_cases hj : j >= S
+  · have hn : ¬ (j.val < S.val) := by scalar_tac
+    refine ⟨0#u32, by simp [hj], ?_⟩
+    have h1 : p.tcp_sends.val.length = S.val := p.tcp_sends.property
+    have h2 : p.udp_sends.val.length = S.val := p.udp_sends.property
+    cases tcp <;> simp [List.getD, List.getElem?_eq_none_iff.mpr (by omega : p.tcp_sends.val.length ≤ j.val),
+      List.getElem?_eq_none_iff.mpr (by omega : p.udp_sends.val.length ≤ j.val)]
+  · have hlt : j.val < S.val := by scalar_tac
+    have h1 : j.val < p.tcp_sends.val.length := by rw [p.tcp_sends.property]; exact hlt
+    have h2 : j.val < p.udp_sends.val.length := by rw [p.udp_sends.property]; exact hlt
+    cases tcp
+    · exact ⟨p.udp_sends.val[j.val]'h2, by simp [hj, Array.index_usize, Slice.index_usize,
+        List.getElem?_eq_getElem h2], by simp [List.getD, List.getElem?_eq_getElem h2]⟩
+    · exact ⟨p.tcp_sends.val[j.val]'h1, by simp [hj, Array.index_usize, Slice.index_usize,
+        List.getElem?_eq_getElem h1], by simp [List.getD, List.getElem?_eq_getElem h1]⟩
+
+/-- RFC 1035 7.1 (`eligibleServers`): server `j` is not removed and was sent
+to fewer than `retry` times on the row's transport. -/
+theorem eligible_spec {S A : Std.Usize} (p : Pending S A) (j : Std.Usize) (retry : Std.U32) :
+    lookup.eligible p j retry =
+      ok (decide (¬ (j.val < 64 ∧ p.removed.val / 2 ^ j.val % 2 = 1) ∧
+        sentOn p j p.tcp < retry.val)) := by
+  unfold lookup.eligible
+  rw [removed_spec, bind_ok]
+  by_cases hr : j.val < 64 ∧ p.removed.val / 2 ^ j.val % 2 = 1
+  · simp [hr]
+  · obtain ⟨v, hv, hvv⟩ := sends_spec p j p.tcp
+    simp only [hr, decide_false, Bool.false_eq_true, ↓reduceIte, hv, bind_ok, not_false_eq_true,
+      true_and]
+    rw [← hvv]
+    congr 1
+
+/-- The server a TCP retry waits for (`retryTcp`, board ruling (ii)): the one
+that truncated while it is eligible over TCP, otherwise none. -/
+def tcpPref {S A : Std.Usize} (p : Pending S A) (server : Std.Usize) (retry : Std.U32) : Option Std.U8 :=
+  if ¬ (server.val < 64 ∧ p.removed.val / 2 ^ server.val % 2 = 1) ∧ sentOn p server true < retry.val
+  then some (UScalar.cast .U8 server) else none
+
+/-- `retryTcp`, unfolded: after `restart`, the row goes over TCP and waits for
+`tcpPref`, and one unit of work is spent. -/
+theorem retry_tcp_eq {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X) (slot server : Std.Usize)
+    (hslot : slot.val < L.val) :
+    retry.Dns.retry_tcp self slot server = (do
+      let self1 ← retry.Dns.restart self slot
+      retry.Dns.spend { self1 with lookups := { self1.lookups with
+        rows := Aeneas.Std.Array.set self1.lookups.rows slot
+          { (self1.lookups.rows.val[slot.val]'(by rw [self1.lookups.rows.property]; exact hslot)) with
+            tcp := true,
+            preferred := tcpPref (self1.lookups.rows.val[slot.val]'(by
+              rw [self1.lookups.rows.property]; exact hslot)) server self1.config.retry_limit } } }
+        slot) := by
+  unfold retry.Dns.retry_tcp
+  congr 1
+  funext self1
+  · have hm : Array.index_usize self1.lookups.rows slot =
+        ok (self1.lookups.rows.val[slot.val]'(by rw [self1.lookups.rows.property]; exact hslot)) := by
+      simp [Array.index_usize, Slice.index_usize,
+        List.getElem?_eq_getElem (by rw [self1.lookups.rows.property]; exact hslot)]
+    simp only [Array.index_mut_usize, hm, bind_ok, bind_tc_ok]
+    change (do
+      let keep ← lookup.eligible { (self1.lookups.rows.val[slot.val]'(by
+        rw [self1.lookups.rows.property]; exact hslot)) with tcp := true } server self1.config.retry_limit
+      let o ← (if keep then (do let i ← lift (UScalar.cast .U8 server); ok (some i)) else ok none)
+      retry.Dns.spend { self1 with lookups := { self1.lookups with
+        rows := Aeneas.Std.Array.set self1.lookups.rows slot
+          { (self1.lookups.rows.val[slot.val]'(by rw [self1.lookups.rows.property]; exact hslot)) with
+            tcp := true, preferred := o } } } slot) = _
+    simp only [eligible_spec, bind_tc_ok]
+    split
+    · rename_i hk
+      have hp : tcpPref (self1.lookups.rows.val[slot.val]'(by
+          rw [self1.lookups.rows.property]; exact hslot)) server self1.config.retry_limit =
+          some (UScalar.cast .U8 server) := by
+        unfold tcpPref; exact ite_eq_left_of_eq_true _ _ (eq_true (of_decide_eq_true hk))
+      rw [hp]; simp [lift]
+      try rfl
+    · rename_i hk
+      have hp : tcpPref (self1.lookups.rows.val[slot.val]'(by
+          rw [self1.lookups.rows.property]; exact hslot)) server self1.config.retry_limit = none := by
+        unfold tcpPref
+        exact ite_eq_right_of_eq_false _ _ (eq_false (of_decide_eq_false (Bool.of_not_eq_true hk)))
+      rw [hp]; simp
+
 /-- RFC 2181 9 and RFC 7766 5: after a truncated UDP reply `r` (`r.header.tc = true`,
 `replyLimit < Dns.tcpMessageLimit`), `retry::Dns::retry_tcp` switches the lookup in
 `slot` to TCP (`row.tcp = true`), clearing in-flight UDP attempts and scheduling an
@@ -852,8 +966,7 @@ theorem retry_tcp_rfc {L S A C Q P X : Std.Usize}
   set arr1 := Aeneas.Std.Array.set self1.lookups.rows slot row1
   have harr1_get : arr1.val[slot.val]'(by rw [arr1.property]; exact hslot_lt) = row1 := by
     simp [arr1, Aeneas.Std.Array.set_val_eq, List.getElem_set_self]
-  set srvU8 : Std.U8 := UScalar.cast .U8 server
-  set row2 : Pending S A := { row1 with tcp := true, preferred := some srvU8 }
+  set row2 : Pending S A := { row1 with tcp := true, preferred := tcpPref row1 server self1.config.retry_limit }
   set arr2 := Aeneas.Std.Array.set arr1 slot row2
   have harr2_get : arr2.val[slot.val]'(by rw [arr2.property]; exact hslot_lt) = row2 := by
     simp [arr2, Aeneas.Std.Array.set_val_eq, List.getElem_set_self]
@@ -884,20 +997,8 @@ theorem retry_tcp_rfc {L S A C Q P X : Std.Usize}
     simp only [harr2_get, hgt0, ↓reduceIte, hrem1, hcred1, bind_ok, bind_tc_ok]
     rfl
   refine ⟨{ self1 with client_credits := cred1, lookups := { self1.lookups with rows := arr3 } }, ?_, ?_, ?_, ?_, ?_⟩
-  · unfold retry.Dns.retry_tcp
-    rw [hrestart, bind_ok]
-    change (do
-      let (row, index_mut_back) ← Array.index_mut_usize arr1 slot
-      let i ← lift (UScalar.cast .U8 server)
-      let a := index_mut_back { row with tcp := true, preferred := some i }
-      retry.Dns.spend { self1 with lookups := { self1.lookups with rows := a } } slot) = _
-    rw [hmut arr1, bind_tc_ok]
-    change (do
-      let i ← lift (UScalar.cast .U8 server)
-      let a := Aeneas.Std.Array.set arr1 slot
-        { (arr1.val[slot.val]'(by rw [arr1.property]; exact hslot_lt)) with tcp := true, preferred := some i }
-      retry.Dns.spend { self1 with lookups := { self1.lookups with rows := a } } slot) = _
-    simp only [harr1_get, lift, bind_ok, bind_tc_ok]
+  · rw [retry_tcp_eq self slot server hslot_lt, hrestart, bind_ok]
+    simp only [harr1_get]
     exact hspend
   · simp [harr3_get, row3, row2]
   · simp [harr3_get, row3, row2, row1]

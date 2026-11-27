@@ -542,6 +542,43 @@ fn now(answer: Sending<Frame<u32>, SendRefusal>) -> Header<Frame<u32>> {
 }
 
 #[test]
+fn an_ipv4_send_uses_the_learned_path_limit() {
+    let mut ip = layer();
+    let mut request = send(ME, YOU);
+    request.payload = 781;
+    assert_eq!(now(ip.header(&request)).requested.bytes, 801);
+
+    let sent = v4(6, ME, YOU, &[0; 1000]);
+    let mut notice = vec![3, 4, 0, 0, 0, 0];
+    notice.extend_from_slice(&800u16.to_be_bytes());
+    notice.extend_from_slice(&sent[..28]);
+    let checksum = internet(&notice);
+    notice[2..4].copy_from_slice(&checksum.to_be_bytes());
+    let _ = arrive4(&mut ip, &v4(1, YOU, ME, &notice));
+    assert_eq!(ip.max_sizes4(0, (ME, YOU, 0)).1, 780);
+    assert!(matches!(
+        ip.header(&request),
+        Sending::Never(SendRefusal::TooLarge)
+    ));
+
+    // A destination sharing the cache slot keeps the link limit.
+    let mut other = send(ME, YOU + 61);
+    other.payload = request.payload;
+    assert_eq!(now(ip.header(&other)).requested.bytes, 801);
+
+    request.payload -= 1;
+    let admitted = now(ip.header(&request));
+    let mut packet = vec![0; admitted.requested.bytes as usize];
+    ip.wrap(0, &request, &mut packet);
+    let header = header4(&packet).unwrap();
+    assert_eq!(header.total_len, 800);
+    assert!(header.dont_fragment);
+    assert!(!header.more_fragments);
+    assert_eq!(header.fragment_offset, 0);
+    assert_eq!(header.identification, 0);
+}
+
+#[test]
 fn a_send_ip_can_never_make_is_refused_with_sends_error() {
     let l = ip();
     let mut big = send(ME, YOU);
@@ -1081,5 +1118,171 @@ fn malformed_ipv4_headers_are_dropped_silently() {
         resum(&mut p);
         let mut l = ip();
         assert!(matches!(arrive4(&mut l, &p), Arrival::Up(_)), "TTL {ttl}");
+    }
+}
+
+/// An IPv4 layer with no address yet, as a host acquiring one is.
+fn unaddressed() -> Ip<Heap> {
+    let limits = Limits::new(1500, 1504);
+    Ip::new(Config::new(1500), &limits, heap(&limits)).expect("the arenas fit")
+}
+
+/// RFC 1122 3.2.1.3 (a) and (b): {0, 0} and {0, Host-number} "MUST NOT be
+/// sent, except as a source address as part of an initialization procedure
+/// by which the host learns its own IP address". IP sends from this
+/// network only an initializing UDP datagram from 0.0.0.0 to the limited
+/// broadcast address; it never looks at a port.
+#[test]
+fn only_an_initializing_udp_broadcast_goes_from_this_network() {
+    let l = unaddressed();
+    let initializing = |from: u32, to: u32, protocol: u8| {
+        let mut s = send(from, to);
+        s.protocol = protocol;
+        s.initializing = true;
+        s
+    };
+    let ok = initializing(0, u32::MAX, 17);
+    let h = now(l.header(&ok));
+    assert_eq!(h.requested.next_hop, Address::v4(u32::MAX));
+    for (s, why) in [
+        (initializing(0, YOU, 17), "an initializing unicast"),
+        (initializing(0x0000_0005, u32::MAX, 17), "{0, Host-number}"),
+        (initializing(0, u32::MAX, 6), "not UDP"),
+        (send(0, u32::MAX), "not initializing"),
+    ] {
+        let mut s = s;
+        if why == "not initializing" {
+            s.protocol = 17;
+        }
+        assert!(
+            matches!(l.header(&s), Sending::Never(SendRefusal::Arguments)),
+            "{why}"
+        );
+    }
+    // A held source sends as before, initializing or not.
+    let held = ip();
+    let mut renew = send(ME, YOU);
+    renew.protocol = 17;
+    assert!(matches!(held.header(&renew), Sending::Now(_)));
+}
+
+/// A UDP datagram for port 68 from `YOU` to `to`.
+fn offer_to(to: u32) -> Vec<u8> {
+    let mut udp = vec![0u8; 12];
+    udp[0..2].copy_from_slice(&67u16.to_be_bytes());
+    udp[2..4].copy_from_slice(&68u16.to_be_bytes());
+    udp[4..6].copy_from_slice(&12u16.to_be_bytes());
+    v4(17, YOU, to, &udp)
+}
+
+/// RFC 2131 section 4.1: a server may unicast its DHCPOFFER and DHCPACK
+/// "to the client's hardware address and 'yiaddr' address" before the
+/// client holds that address. While a binding acquires the address on a
+/// link that addresses its frames, IP takes such a UDP datagram, in a
+/// frame to this interface alone, for that binding (`Specific::Acquiring`),
+/// with no ICMP error allowed; anything else not destined for the host is
+/// still discarded (RFC 1122 3.2.1.3), and the address never becomes the
+/// host's.
+#[test]
+fn an_acquiring_host_takes_a_unicast_for_the_acquisition_alone() {
+    use fictionet_interface_datagrams::Specific;
+    let offered = 0x0a00_0005;
+    let mut l = unaddressed();
+    let p = offer_to(offered);
+    // Not acquiring: discarded.
+    assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
+    l.set_acquiring4(true);
+    match handed(arrive4(&mut l, &p)) {
+        Up::Upward(Upward::Transport { protocol: 17, d }) => {
+            assert_eq!(d.specific, Specific::Acquiring);
+            assert!(!d.reply_allowed, "no ICMP error answers it");
+            assert_eq!(d.specific_destination(), None);
+        }
+        _ => panic!("a UDP datagram for the acquisition"),
+    }
+    assert!(!l.host.holds4(offered), "the address is not the host's");
+    // In a link-layer broadcast: discarded (RFC 1122 3.3.6).
+    assert!(matches!(
+        arrive4_as(&mut l, LinkCast::Broadcast, &p),
+        Arrival::Done
+    ));
+    // Not UDP: discarded.
+    let tcp = v4(6, YOU, offered, &[0; 20]);
+    assert!(matches!(arrive4(&mut l, &tcp), Arrival::Done));
+    // A fragment: discarded.
+    let mut frag = offer_to(offered);
+    frag[6] = 0x20;
+    let sum = {
+        frag[10] = 0;
+        frag[11] = 0;
+        internet(&frag[..20])
+    };
+    frag[10..12].copy_from_slice(&sum.to_be_bytes());
+    assert!(matches!(arrive4(&mut l, &frag), Arrival::Done));
+    // A multicast or loopback destination, or an invalid source: discarded.
+    for (from, to) in [
+        (YOU, 0xe000_00fb),
+        (YOU, 0x7f00_0001),
+        (0x7f00_0001, offered),
+    ] {
+        let mut udp = vec![0u8; 12];
+        udp[2..4].copy_from_slice(&68u16.to_be_bytes());
+        udp[4..6].copy_from_slice(&12u16.to_be_bytes());
+        let q = v4(17, from, to, &udp);
+        assert!(matches!(arrive4(&mut l, &q), Arrival::Done), "{to:x}");
+    }
+    // The acquisition ended: discarded.
+    l.set_acquiring4(false);
+    assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
+}
+
+/// RFC 4291 2.5.2, RFC 4862 5.4.2, RFC 4861 6.3.7 and 4.1: IPv6 sends from
+/// the unspecified address `::` only a datagram of address initialization,
+/// the datagram itself saying so: an initializing ICMPv6 datagram with Hop
+/// Limit 255 to a solicited-node group (Duplicate Address Detection's
+/// Neighbor Solicitation) or to all-routers (a Router Solicitation). The
+/// initialization flag alone is not enough.
+#[test]
+fn only_dad_and_router_solicitations_go_from_unspecified6() {
+    let l = ip();
+    let from_unspec = |to: u128, protocol: u8, hop: Option<u8>, init: bool| {
+        let mut s = send(ME, YOU);
+        s.source = Address::v6(0);
+        s.destination = Address::v6(to);
+        s.protocol = protocol;
+        s.hop_limit = hop;
+        s.initializing = init;
+        s
+    };
+    let solicited: u128 = 0xff02_0000_0000_0000_0000_0001_ff00_0001;
+    let all_routers: u128 = 0xff02_0000_0000_0000_0000_0000_0000_0002;
+    for s in [
+        from_unspec(solicited, 58, Some(255), true),
+        from_unspec(all_routers, 58, Some(255), true),
+    ] {
+        assert!(!matches!(
+            l.header(&s),
+            Sending::Never(SendRefusal::Arguments)
+        ));
+    }
+    for (s, why) in [
+        (
+            from_unspec(solicited, 58, Some(255), false),
+            "not initializing",
+        ),
+        (from_unspec(solicited, 6, Some(255), true), "not ICMPv6"),
+        (
+            from_unspec(solicited, 58, Some(64), true),
+            "hop limit not 255",
+        ),
+        (
+            from_unspec(YOU6, 58, Some(255), true),
+            "unicast destination",
+        ),
+    ] {
+        assert!(
+            matches!(l.header(&s), Sending::Never(SendRefusal::Arguments)),
+            "{why}"
+        );
     }
 }

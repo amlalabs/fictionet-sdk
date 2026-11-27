@@ -47,7 +47,6 @@ def Client.bind_ack
         with
         next_at := none,
         phase := Phase.Bound,
-        reboot_rejected := false,
         lease := (some lease),
         candidate := none
     } (Notice.Initialized configuration)
