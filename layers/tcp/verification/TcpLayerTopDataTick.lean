@@ -933,20 +933,60 @@ theorem output_tick_spec {B E : Type}
                c2.incarnation.timers.time_wait = c.incarnation.timers.time_wait))) ?_ ?_
         · split
           · split
-            · refine exists_ok_of (refresh_cold_mask_spec bR bM eR eM _) ?_
+            · -- The hold release restores a retained deadline, then runs a due retry.
+              refine bind_cont (P := fun _ : conn.FirstHandoff × Bool => True) ?_ ?_
+              · cases c1.incarnation.retrans.first_handoff <;> exact ⟨_, rfl, trivial⟩
+              rintro ⟨fh, pending⟩ -
+              refine bind_exists_cont ?_ ?_
+              · split
+                · obtain ⟨r, hr⟩ := rto_ms_ok bR bM eR eM
+                    ({ c1 with
+                      incarnation.retrans.first_handoff := fh,
+                      incarnation.ecn.timer_hold := false } : conn.Conn B E)
+                  exact ⟨_, by rw [hr, bind_ok]⟩
+                · exact ⟨_, rfl⟩
+              intro deadline
+              refine bind_cont (refresh_cold_mask_spec bR bM eR eM _) ?_
               rintro c2 ⟨hc2eq, hdef2⟩
-              exact ⟨by rw [hc2eq, hc1eq]; exact hwf_tx, by rw [hc2eq, hc1eq]; exact hwf_rx,
-                by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
-                by rw [hc2eq, hc1eq]; exact hrtt_cfg, by rw [hc2eq, hc1eq]; exact hrtt_b,
-                by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq]; exact hnow'v,
-                Or.inr ⟨by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
+              split
+              · refine exists_ok_of (output_retransmit_timeout_guarded_spec lwB lwE c2 now
+                  (by rw [hc2eq, hc1eq]; exact hne_synr)
+                  (by rw [hc2eq, hc1eq]; exact hwf_tx) (by rw [hc2eq, hc1eq]; exact hwf_rx)
+                  (by rw [hc2eq, hc1eq]; exact hmss) (by rw [hc2eq, hc1eq]; exact hrtt_cfg)
+                  (by rw [hc2eq, hc1eq]; exact hrtt_b)) ?_
+                rintro c3 ⟨htx3, hrx3, htxst, hrxst, hest, hsst, -, -, hrtt_c3, hrtt_b3,
+                  hgen3, hends3, hnow3, hdisj⟩
+                refine ⟨htx3, hrx3, by rw [htxst, hc2eq, hc1eq], by rw [hrxst, hc2eq, hc1eq],
+                  by rw [hest, hc2eq, hc1eq], by rw [hsst, hc2eq, hc1eq], hrtt_c3, hrtt_b3,
+                  by rw [hgen3, hc2eq, hc1eq], by rw [hends3, hc2eq, hc1eq],
+                  by rw [hnow3, hc2eq, hc1eq]; exact hnow'v, ?_⟩
+                rcases hdisj with ⟨hcl3, -, -⟩ | ⟨hst3, hiss3, huna3, hmax3, hwin3, -, hbuf3, hfin3,
+                  hrecv3, hrb3, hear3, hag3, howes3, hack3, hrst3, -, -, -, -, -, -, -, -, hdef3, hrep3,
+                  hm3, -, -, -, -, htw3, -, -⟩
+                · exact Or.inl hcl3
+                · exact Or.inr ⟨by rw [hst3, hc2eq, hc1eq], by rw [hiss3, hc2eq, hc1eq],
+                    by rw [huna3, hc2eq, hc1eq], by rw [hmax3, hc2eq, hc1eq],
+                    by rw [hwin3, hc2eq, hc1eq], by rw [hbuf3, hc2eq, hc1eq],
+                    by rw [hfin3, hc2eq, hc1eq], by rw [hrecv3, hc2eq, hc1eq],
+                    by rw [hrb3, hc2eq, hc1eq], by rw [hear3, hc2eq, hc1eq],
+                    by rw [hag3, hc2eq, hc1eq], by rw [hrst3, hc2eq, hc1eq],
+                    by rw [howes3, hc2eq, hc1eq],
+                    fun h => by rw [hack3, hc2eq, hc1eq]; exact h,
+                    by rw [hdef3]; exact hdef2.trans (by rw [hc1eq]),
+                    fun h => hrep3 (by rw [hc2eq, hc1eq]; exact h), by rw [hm3, hc2eq, hc1eq],
+                    by rw [htw3, hc2eq]; exact hc1_tw⟩
+              · exact ⟨c2, rfl, by rw [hc2eq, hc1eq]; exact hwf_tx, by rw [hc2eq, hc1eq]; exact hwf_rx,
                   by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
-                  by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
-                  by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
-                  fun h => by rw [hc2eq, hc1eq]; exact h,
-                  hdef2.trans (by rw [hc1eq]),
-                  fun h => by rw [hc2eq, hc1eq]; exact h, by rw [hc2eq, hc1eq],
-                  by rw [hc2eq]; exact hc1_tw⟩⟩
+                  by rw [hc2eq, hc1eq]; exact hrtt_cfg, by rw [hc2eq, hc1eq]; exact hrtt_b,
+                  by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq]; exact hnow'v,
+                  Or.inr ⟨by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
+                    by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
+                    by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
+                    by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
+                    by rw [hc2eq, hc1eq], fun h => by rw [hc2eq, hc1eq]; exact h,
+                    hdef2.trans (by rw [hc1eq]),
+                    fun h => by rw [hc2eq, hc1eq]; exact h, by rw [hc2eq, hc1eq],
+                    by rw [hc2eq]; exact hc1_tw⟩⟩
             · refine exists_ok_of (output_retransmit_timeout_guarded_spec lwB lwE c1 now
                 (by rw [hc1eq]; exact hne_synr)
                 (by rw [hc1eq]; exact hwf_tx) (by rw [hc1eq]; exact hwf_rx)

@@ -2354,8 +2354,11 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
         c.incarnation.timers.retransmit.val ≤ now1.val) := by
       rw [hUnarmed]
       exact fun due => Nat.lt_irrefl _ due.1
-    simp only [noRetry, decide_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
-    let s2 : conn.Conn B E := { c with owes := true, now := now1 }
+    have noRetry' : ¬ (decide (c.incarnation.timers.retransmit.val < seq.FAR.val ∧
+        c.incarnation.timers.retransmit.val ≤ now1.val) = true) := by
+      simpa only [decide_eq_true_eq] using noRetry
+    rw [ite_eq_right noRetry', bind_ok]
+    set s2 : conn.Conn B E := { c with owes := true, now := now1 } with hs2def
     have htp2 : TwPreserved c s2 now1 :=
       ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,

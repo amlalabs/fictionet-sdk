@@ -1122,7 +1122,7 @@ private theorem call_abort_no_sends
     (hrep_eq : r1.reports = r.reports)
     (hr1_rst : r1.reset = conn.Reset.None)
     (hr1_now : r1.now.val ≤ now1.val)
-    (hr1_retrans : r1.retrans = r.retrans)
+    (hr1_retrans : r1.retrans = { r.retrans with first_handoff := .None })
     (hr1_rx_shift : r1.recv_buffer.storage = r.recv_buffer.storage)
     (hr1_recv_edge : r1.recv.edge = r.recv.edge ∧ r1.recv.next = r.recv.next)
     (hr1_reopen_tw : r1.tw_at_far = false)
