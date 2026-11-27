@@ -47,9 +47,11 @@ pub trait AnySocket<'a>: Sized {
 }
 
 impl<'a> AnySocket<'a> for tcp::Socket<'a> {
+    #[inline]
     fn upcast(self) -> Socket<'a> {
         Socket::Tcp(self)
     }
+    #[inline]
     fn downcast<'c>(socket: &'c Socket<'a>) -> Option<&'c Self> {
         if let Socket::Tcp(s) = socket {
             Some(s)
@@ -57,6 +59,7 @@ impl<'a> AnySocket<'a> for tcp::Socket<'a> {
             None
         }
     }
+    #[inline]
     fn downcast_mut<'c>(socket: &'c mut Socket<'a>) -> Option<&'c mut Self> {
         if let Socket::Tcp(s) = socket {
             Some(s)
@@ -67,9 +70,11 @@ impl<'a> AnySocket<'a> for tcp::Socket<'a> {
 }
 
 impl<'a> AnySocket<'a> for udp::Socket<'a> {
+    #[inline]
     fn upcast(self) -> Socket<'a> {
         Socket::Udp(self)
     }
+    #[inline]
     fn downcast<'c>(socket: &'c Socket<'a>) -> Option<&'c Self> {
         if let Socket::Udp(s) = socket {
             Some(s)
@@ -77,6 +82,7 @@ impl<'a> AnySocket<'a> for udp::Socket<'a> {
             None
         }
     }
+    #[inline]
     fn downcast_mut<'c>(socket: &'c mut Socket<'a>) -> Option<&'c mut Self> {
         if let Socket::Udp(s) = socket {
             Some(s)
@@ -88,9 +94,11 @@ impl<'a> AnySocket<'a> for udp::Socket<'a> {
 
 #[cfg(feature = "socket-dhcpv4")]
 impl<'a> AnySocket<'a> for dhcpv4::Socket<'a> {
+    #[inline]
     fn upcast(self) -> Socket<'a> {
         Socket::Dhcpv4(self)
     }
+    #[inline]
     fn downcast<'c>(socket: &'c Socket<'a>) -> Option<&'c Self> {
         if let Socket::Dhcpv4(s) = socket {
             Some(s)
@@ -98,6 +106,7 @@ impl<'a> AnySocket<'a> for dhcpv4::Socket<'a> {
             None
         }
     }
+    #[inline]
     fn downcast_mut<'c>(socket: &'c mut Socket<'a>) -> Option<&'c mut Self> {
         if let Socket::Dhcpv4(s) = socket {
             Some(s)
@@ -109,9 +118,11 @@ impl<'a> AnySocket<'a> for dhcpv4::Socket<'a> {
 
 #[cfg(feature = "socket-dns")]
 impl<'a> AnySocket<'a> for dns::Socket<'a> {
+    #[inline]
     fn upcast(self) -> Socket<'a> {
         Socket::Dns(self)
     }
+    #[inline]
     fn downcast<'c>(socket: &'c Socket<'a>) -> Option<&'c Self> {
         if let Socket::Dns(s) = socket {
             Some(s)
@@ -119,6 +130,7 @@ impl<'a> AnySocket<'a> for dns::Socket<'a> {
             None
         }
     }
+    #[inline]
     fn downcast_mut<'c>(socket: &'c mut Socket<'a>) -> Option<&'c mut Self> {
         if let Socket::Dns(s) = socket {
             Some(s)

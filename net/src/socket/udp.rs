@@ -38,6 +38,7 @@ pub struct UdpMetadata {
 }
 
 impl<T: Into<IpEndpoint>> From<T> for UdpMetadata {
+    #[inline]
     fn from(endpoint: T) -> Self {
         Self {
             endpoint: endpoint.into(),
@@ -64,6 +65,7 @@ pub struct PacketBuffer<'a> {
 
 impl<'a> PacketBuffer<'a> {
     /// A buffer on `metadata_storage` entries and `payload_storage` octets.
+    #[inline]
     pub fn new<MS, PS>(metadata_storage: MS, payload_storage: PS) -> Self
     where
         MS: Into<ManagedSlice<'a, Meta>>,
@@ -154,6 +156,7 @@ impl core::fmt::Debug for Socket<'_> {
 }
 
 /// Core's address under smoltcp's name.
+#[inline]
 const fn ip_of(a: Address) -> IpAddress {
     match a {
         Address::V4(o) => IpAddress::Ipv4(Ipv4Address::from_octets(o)),
@@ -162,6 +165,7 @@ const fn ip_of(a: Address) -> IpAddress {
 }
 
 /// smoltcp's address under core's name.
+#[inline]
 const fn address_of(a: IpAddress) -> Address {
     match a {
         IpAddress::Ipv4(a) => Address::V4(a.octets()),
@@ -170,6 +174,7 @@ const fn address_of(a: IpAddress) -> Address {
 }
 
 /// An entry's remote endpoint and local address.
+#[inline]
 const fn metadata_of(m: &Meta) -> UdpMetadata {
     UdpMetadata {
         endpoint: IpEndpoint::new(ip_of(m.remote), m.port),
@@ -297,6 +302,7 @@ impl<'a> Socket<'a> {
     }
 
     /// The endpoint the socket is bound to.
+    #[inline]
     #[must_use]
     pub const fn endpoint(&self) -> IpListenEndpoint {
         let addr = match self.row.address {
@@ -310,60 +316,70 @@ impl<'a> Socket<'a> {
     }
 
     /// Whether the socket is bound.
+    #[inline]
     #[must_use]
     pub const fn is_open(&self) -> bool {
         self.row.port != 0
     }
 
     /// Whether the send buffer has room for another datagram's entry.
+    #[inline]
     #[must_use]
     pub fn can_send(&self) -> bool {
         self.row.tx.len < self.row.tx.meta.len()
     }
 
     /// Whether a datagram waits to be read.
+    #[inline]
     #[must_use]
     pub const fn can_recv(&self) -> bool {
         self.row.rx.len > 0
     }
 
     /// How many datagrams the receive buffer holds.
+    #[inline]
     #[must_use]
     pub fn packet_recv_capacity(&self) -> usize {
         self.row.rx.meta.len()
     }
 
     /// How many datagrams the send buffer holds.
+    #[inline]
     #[must_use]
     pub fn packet_send_capacity(&self) -> usize {
         self.row.tx.meta.len()
     }
 
     /// How many octets of data the receive buffer holds.
+    #[inline]
     #[must_use]
     pub fn payload_recv_capacity(&self) -> usize {
         self.row.rx.payload.len()
     }
 
     /// How many octets of data the send buffer holds.
+    #[inline]
     #[must_use]
     pub fn payload_send_capacity(&self) -> usize {
         self.row.tx.payload.len()
     }
 
     /// The octets of data waiting to be sent.
+    #[inline]
     #[must_use]
     pub fn send_queue(&self) -> usize {
         self.row.tx.octets()
     }
 
     /// The octets of data waiting to be read.
+    #[inline]
     #[must_use]
     pub fn recv_queue(&self) -> usize {
         self.row.rx.octets()
     }
 
     /// The hop limit of datagrams sent, or the interface's.
+    #[inline]
     #[must_use]
     pub const fn hop_limit(&self) -> Option<u8> {
         self.hop_limit
@@ -376,6 +392,7 @@ impl<'a> Socket<'a> {
     ///
     /// For a hop limit of zero (RFC 1122 section 3.2.1.7: a host MUST NOT
     /// send a datagram with a Time-to-Live of zero).
+    #[inline]
     pub const fn set_hop_limit(&mut self, hop_limit: Option<u8>) {
         if let Some(0) = hop_limit {
             panic!("the time-to-live value of a packet must not be zero");
@@ -385,6 +402,7 @@ impl<'a> Socket<'a> {
 
     /// The entry of a datagram this socket queues: its port, IP's default
     /// TOS, the socket's hop limit, and whether its source was checked.
+    #[inline]
     const fn outbound(&self, source: SourceCheck) -> Entry {
         Entry::Outbound {
             source_port: self.row.port,
@@ -400,7 +418,11 @@ impl<'a> Socket<'a> {
     /// unspecified (the interface's, chosen when it goes); and whether its
     /// source is the socket's, checked (`Socket::source_of`). `TooLarge`
     /// when the interface's MTU does not let it go whole.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "constant-folds literal endpoint family and local address checks at send sites"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     const fn addresses_for(
         &self,
         meta: &UdpMetadata,
@@ -468,6 +490,7 @@ impl<'a> Socket<'a> {
     /// destination, `TooLarge` when the interface's MTU does not let it go
     /// whole (known once the socket's set has been polled), `BufferFull`
     /// when it does not fit the send buffer.
+    #[inline]
     pub fn send<T: Into<UdpMetadata>>(
         &mut self,
         size: usize,
@@ -492,6 +515,7 @@ impl<'a> Socket<'a> {
     /// # Errors
     ///
     /// As `send`.
+    #[inline]
     pub fn send_with<T, F>(&mut self, max_size: usize, meta: T, f: F) -> Result<usize, SendError>
     where
         T: Into<UdpMetadata>,
@@ -507,7 +531,11 @@ impl<'a> Socket<'a> {
     /// # Errors
     ///
     /// As `send`.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "inlining folds constant endpoints and avoids per-datagram call overhead"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn send_slice<T: Into<UdpMetadata>>(
         &mut self,
         data: &[u8],
@@ -533,6 +561,11 @@ impl<'a> Socket<'a> {
     /// # Errors
     ///
     /// `Exhausted` when none waits.
+    #[allow(
+        clippy::inline_always,
+        reason = "inlining eliminates sret UdpMetadata stack copy when caller discards metadata"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn recv(&mut self) -> Result<(&[u8], UdpMetadata), RecvError> {
         let Some(m) = self.row.rx.front() else {
             return Err(RecvError::Exhausted);
@@ -547,6 +580,11 @@ impl<'a> Socket<'a> {
     ///
     /// `Exhausted` when none waits; `Truncated` when it is longer than
     /// `data` (it is taken all the same, as smoltcp does).
+    #[allow(
+        clippy::inline_always,
+        reason = "inlining eliminates sret UdpMetadata stack copy when caller discards metadata"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn recv_slice(&mut self, data: &mut [u8]) -> Result<(usize, UdpMetadata), RecvError> {
         let Some(m) = self.row.rx.front() else {
             return Err(RecvError::Exhausted);
@@ -570,6 +608,7 @@ impl<'a> Socket<'a> {
     /// # Errors
     ///
     /// `Exhausted` when none waits.
+    #[inline]
     pub fn peek(&mut self) -> Result<(&[u8], &UdpMetadata), RecvError> {
         let Some(m) = self.row.rx.front() else {
             return Err(RecvError::Exhausted);
@@ -585,6 +624,7 @@ impl<'a> Socket<'a> {
     ///
     /// `Exhausted` when none waits; `Truncated`, copying nothing, when it
     /// is longer than `data`.
+    #[inline]
     pub fn peek_slice(&mut self, data: &mut [u8]) -> Result<(usize, &UdpMetadata), RecvError> {
         let (payload, meta) = self.peek()?;
         let n = payload.len();

@@ -147,12 +147,14 @@ impl IpAddrs {
 
 impl core::ops::Deref for IpAddrs {
     type Target = [IpCidr];
+    #[inline]
     fn deref(&self) -> &[IpCidr] {
         &self.view[..self.len]
     }
 }
 
 impl core::ops::DerefMut for IpAddrs {
+    #[inline]
     fn deref_mut(&mut self) -> &mut [IpCidr] {
         &mut self.view[..self.len]
     }
@@ -243,9 +245,9 @@ pub struct Context {
     /// The state of the random stream of ephemeral ports (RFC 6056).
     pub(crate) draw: u64,
     /// Whether the next poll has work before its frames: routes handed
-    /// out to change (`routes_mut`), or an ephemeral port a `connect` drew,
-    /// to check against the connections in the set (RFC 6056 section
-    /// 3.3.1).
+    /// out to change (`routes_mut`), an active open (`connect`), or an
+    /// ephemeral port a `connect` drew, to check against the connections in
+    /// the set (RFC 6056 section 3.3.1).
     pub(crate) due: bool,
     /// The `ChaCha20` keystream DNS query IDs and source ports are drawn
     /// from (RFC 5452 section 9.2), keyed by [`dns_key`].
@@ -275,23 +277,27 @@ pub const fn dns_key(seed: u64) -> [u8; 32] {
 
 impl Context {
     /// The time of the last poll.
+    #[inline]
     #[must_use]
     pub const fn now(&self) -> Instant {
         self.now
     }
 
     /// The time of the last poll in milliseconds.
+    #[inline]
     pub(crate) const fn now_ms(&self) -> u64 {
         micros_to_ms(self.now.total_micros())
     }
 
     /// The interface's addresses.
+    #[inline]
     #[must_use]
     pub fn ip_addrs(&self) -> &[IpCidr] {
         &self.addrs
     }
 
     /// The first IPv4 address.
+    #[inline]
     #[must_use]
     pub fn ipv4_addr(&self) -> Option<Ipv4Address> {
         self.addrs.iter().find_map(|c| match c.address() {
@@ -301,6 +307,7 @@ impl Context {
     }
 
     /// The first IPv6 address.
+    #[inline]
     #[must_use]
     pub fn ipv6_addr(&self) -> Option<Ipv6Address> {
         self.addrs.iter().find_map(|c| match c.address() {
@@ -311,10 +318,26 @@ impl Context {
 
     /// The IPv4 source address for `dst_addr`: the first configured IPv4
     /// address in the same subnet, else the first IPv4 address.
+    #[inline]
     #[must_use]
-    pub fn get_source_address_ipv4(&self, dst_addr: &Ipv4Address) -> Option<Ipv4Address> {
-        let (v4, n4, _, _) = self.addrs.split_cidrs();
-        fictionet_stack::select_source4(&v4, n4, dst_addr.to_bits()).map(Ipv4Address::from_bits)
+    pub const fn get_source_address_ipv4(&self, dst_addr: &Ipv4Address) -> Option<Ipv4Address> {
+        let dst = dst_addr.to_bits();
+        let mut first = None;
+        let mut i = 0;
+        while i < self.addrs.len {
+            let cidr = self.addrs.view[i];
+            if let IpAddress::Ipv4(a) = cidr.address() {
+                if first.is_none() {
+                    first = Some(a);
+                }
+                let mask = crate::wire::mask4(cidr.prefix_len());
+                if (a.to_bits() & mask) == (dst & mask) {
+                    return Some(a);
+                }
+            }
+            i += 1;
+        }
+        first
     }
 
     /// Selects an IPv6 source address for `dst_addr` using RFC 6724 Rules 1,
@@ -343,6 +366,7 @@ impl Context {
 
     /// The source for `destination`: an address on its network, else the
     /// best matching address of its family (RFC 6724 for IPv6).
+    #[inline]
     #[must_use]
     pub fn get_source_address(&self, destination: &IpAddress) -> Option<IpAddress> {
         match destination {
@@ -358,6 +382,7 @@ impl Context {
 
     /// An ephemeral port for an active open that names none (RFC 6056
     /// section 3.3.1).
+    #[inline]
     pub(crate) const fn ephemeral_port(&mut self) -> u16 {
         fictionet_stack::ephemeral_port(&mut self.draw)
     }
