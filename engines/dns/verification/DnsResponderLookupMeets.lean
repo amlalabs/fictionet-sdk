@@ -1,0 +1,132 @@
+import DnsResponderLookupNoDup
+import DnsResponderLookupAbsentDone
+
+/-! # The DNS responder meets the RFCs
+
+`DoneGroups` (DnsResponderLookupContent) from the lanes' fields, and with
+it `MeetsRfc` for the responder.
+
+* `done_zones`: `DoneGroups.zones` from `exact_group`, `ds_group`,
+  `wildcard_group` and `negative_group`.
+* `done_noDup`: `DoneGroups.noDup` (RFC 2181 5) from `done_noDup_of`, the
+  within-section facts and `done_answerSep`.
+* `responder_meets_rfc`: `MeetsRfc` for the responder. -/
+
+open Aeneas Aeneas.Std Result fictionet_engine_dns
+open DnsResponderRun DnsResponderLift DnsResponderLookupFrame DnsResponderFinish DnsResponderLookupBuilt
+  DnsResponderLookupDone DnsResponderLookupContent
+open DnsResponderEchoed (echoReply)
+open DnsResponderLookup (staged0)
+
+namespace DnsResponderLookupMeets
+
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unusedVariables false
+
+variable {M Z R B O S X : Type}
+
+/-- `DoneGroups.zones`: every served zone's rules (`Dns.Run.ServedZoneRules`)
+for every complete answer. -/
+theorem done_zones (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
+    ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
+      DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L → ∀ addresses,
+        ∀ z ∈ ((respOf config addresses).withData (dataOf MI s)).zones,
+          Dns.Run.ServedZoneRules ((respOf config addresses).withData (dataOf MI s)).zones m
+            (fullOf config.udp_payload Q rp1 q L) z := by
+  intro config s query ask m q Q asked t len1 s1 self1 rp1 L hc addresses z hz
+  have hW := DnsResponderLookupAbsentDone.wildcard_group MI hlaw hc addresses z hz
+  have hN := DnsResponderLookupAbsentDone.negative_group MI hlaw hc addresses z hz
+  have hrc6 := DnsResponderLookupMisc.done_rcode MI hlaw hc
+  obtain ⟨I0, hrc0, hn0, hF⟩ := DnsResponderLookupMisc.done_start MI hc
+  obtain ⟨hg, hd, hqr, hop, hq1, hver0, hxfr, hcls, hread, hid, hfl, hkind, hclass, hn, hs, ht, hlen1, hl1, hat1,
+    hfol, hb, hf⟩ := hc
+  have hdw : Dns.decodeWith true (wireOf query.val) = .ok m := hd
+  obtain ⟨h12w, -⟩ := DnsResponderQuery.decoded_header _ _ _ hdw
+  have h12 : 12 ≤ query.val.length := by simpa [wireOf] using h12w
+  have hid16 : Q.id.val < 2 ^ 16 := by scalar_tac
+  have hfr := full_rcode config.udp_payload Q rp1 q L hid16 hrc6
+  obtain ⟨-, -, -, -, -, -, haa, -⟩ :=
+    hdr_facts query.val h12 Q.id.val Q.flags.val rp1.rcode.val rp1.aa hid hfl _ rfl
+  have hfa : (fullOf config.udp_payload Q rp1 q L).header.aa = rp1.aa := haa
+  have hfn : (fullOf config.udp_payload Q rp1 q L).authority = L.ns :=
+    DnsResponderLookupMisc.full_authority config.udp_payload Q rp1 q L
+  have hqcl : q.qclass.val ≠ Dns.RRClass.any := by
+    intro h; apply hcls; right; rw [h]; decide
+  have hz' : z ∈ (dataOf MI (staged0 s t)).zones := hz
+  have E := DnsResponderLookupChain.exact_group MI hlaw m q hq1 hqcl ask hF I0 hrc0 hn0 hkind hclass hb
+    (fullOf config.udp_payload Q rp1 q L) rfl hfr hfa z hz'
+  have D := DnsResponderLookupChain.ds_group MI hlaw m q hq1 ask hF I0 hrc0 hn0 hkind hclass hb
+    (fullOf config.udp_payload Q rp1 q L) rfl hfn hfr hfa z hz'
+  refine ⟨E.1, DnsResponderLookupChain.zoneWildcardRules_of_parts' _ _ _ _ _ _
+    (fun qn hqn hcl n han hzc => (E.2 qn hqn hcl n han hzc).1)
+    (fun qn hqn hcl n han hzc => hW qn hqn hcl n han hzc.1)
+    (fun qn hqn hcl n han hzc => (E.2 qn hqn hcl n han hzc).2), hN, D⟩
+
+/-- No two copies of one RR in the answer section of a complete answer: the
+premise of `done_noDup` still open. -/
+def AnswerNoDup (MI : responder.Memory M Z R B O S X) : Prop :=
+  ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
+    DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L → L.an.Pairwise (fun a b => ¬ Dns.SameRR a b)
+
+/-- `DoneGroups.noDup` (RFC 2181 5) given no two copies within the answer
+section: the authority, glue and other address sections from
+`DnsResponderLookupNoDup.done_tail`, the answer apart from the authority
+section from `done_answerSep`. -/
+theorem done_noDup (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    (han : AnswerNoDup MI) :
+    ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
+      DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
+        (fullOf config.udp_payload Q rp1 q L).records.Pairwise (fun a b => ¬ Dns.SameRR a b) := by
+  intro config s query ask m q Q asked t len1 s1 self1 rp1 L hc
+  obtain ⟨hns, hgl, hex⟩ := DnsResponderLookupNoDup.done_tail MI hlaw hc
+  exact DnsResponderLookupSets.done_noDup_of MI hlaw hc (han hc) hns hgl hex fun a ha b hb =>
+    DnsResponderLookupMisc.done_answerSep MI hlaw hc a ha b
+      (List.mem_append_left _ (by rw [DnsResponderLookupMisc.full_authority]; exact hb))
+
+/-- The fields of `DoneGroups` no lane has proved for the whole complete
+answer yet, each exactly the field's statement. -/
+structure Open (MI : responder.Memory M Z R B O S X) : Prop where
+  an : AnswerNoDup MI
+  aa : ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
+    DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L → ∀ addresses,
+      Dns.AaOnlyForServedZones
+        (((respOf config addresses).withData (dataOf MI s)).zones.map fun z => (z.1, z.2.1))
+        (fullOf config.udp_payload Q rp1 q L)
+  auth : ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
+    DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
+      ∀ r ∈ L.ns, Dns.AuthorityRequired m (fullOf config.udp_payload Q rp1 q L) r
+  glue : ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
+    DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
+      ∀ r ∈ L.gl, Dns.InDomainGlue m (fullOf config.udp_payload Q rp1 q L) r
+
+/-- `DoneGroups` from the lanes' fields and the open ones (`Open`). -/
+theorem doneGroups (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    (H : Open MI) : DoneGroups MI where
+  rcode := DnsResponderLookupMisc.done_rcode MI hlaw
+  fits := DnsResponderLookupMisc.done_fits MI hlaw
+  ttls := DnsResponderLookupMisc.done_ttls MI hlaw
+  noDup := done_noDup MI hlaw H.an
+  answerSep := DnsResponderLookupMisc.done_answerSep MI hlaw
+  authoritySep := DnsResponderLookupMisc.done_authoritySep MI hlaw
+  aa := H.aa
+  rrsets := DnsResponderLookupSets.done_rrsets MI hlaw
+  addrs := DnsResponderLookupSets.done_addrs MI hlaw
+  zones := done_zones MI hlaw
+  extraNotGlue := DnsResponderLookupMisc.done_extraNotGlue MI hlaw
+  extraSep := DnsResponderLookupMisc.done_extraSep MI hlaw
+  auth := H.auth
+  glue := H.glue
+
+/-- The DNS responder meets the RFCs (`MeetsRfc`) given the fields of
+`DoneGroups` still open (`Open`). -/
+theorem responder_meets_rfc (MI : responder.Memory M Z R B O S X)
+    (H : DnsResponderArena.MemoryLawful MI → Open MI) : MeetsRfc MI := fun hlaw =>
+  responder_meets_rfc_of_groups MI (doneGroups MI hlaw (H hlaw)) hlaw
+
+end DnsResponderLookupMeets
+
+#print axioms DnsResponderLookupMeets.done_zones
+#print axioms DnsResponderLookupMeets.done_noDup
+#print axioms DnsResponderLookupMeets.doneGroups
+#print axioms DnsResponderLookupMeets.responder_meets_rfc
