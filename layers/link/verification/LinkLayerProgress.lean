@@ -1067,7 +1067,7 @@ theorem step_agree {c : _root_.Link.Calls.Config}
   | nud t a ev =>
     obtain ⟨-, -, -, m₁, hm1, rfl⟩ := h1
     obtain ⟨-, -, -, m₂, hm2, rfl⟩ := h2
-    have hn := h.applyNud_agree c.maxOwedUp t a ev
+    have hn := h.applyNud_agree c.resolutionOwedUp t a ev
     exact { hn with
             arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq]
             missedDeadline_eq := h.missedAt_eq t hm1 hm2 }
@@ -3702,10 +3702,10 @@ theorem sim_step_delay {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     rcases hcas with ⟨-, en', hc', hr'⟩ | ⟨-, en', hc', hr'⟩ <;>
       (rw [hc] at hc'; cases hc'; rw [hr] at hr'; cases hr')
   let r := nudStep (q.nd.cache a) .delayTimeout
-  let n1 := (q.nd.setEntry next_t a r.1 false).act a r.2 c.maxOwedUp
+  let n1 := (q.nd.setEntry next_t a r.1 false).act a r.2 c.resolutionOwedUp
   let q' : _root_.Link.Calls.State := { q.at next_t with nd := { n1 with missedDeadline := false } }
   have hr_eq : r = (some { en with reach := .probe }, [.unicastNs]) := by simp [r, hc, nudStep, hr]
-  have happly : q.nd.applyNud c.maxOwedUp next_t a .delayTimeout = n1 := by
+  have happly : q.nd.applyNud c.resolutionOwedUp next_t a .delayTimeout = n1 := by
     have hf : (nudStep (q.nd.cache a) Event.delayTimeout).2.contains Action.addressUnreachable = false := by
       have hr' : nudStep (q.nd.cache a) Event.delayTimeout = r := rfl
       rw [hr', hr_eq]; rfl
@@ -3881,7 +3881,7 @@ theorem sim_step_retrans {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     (hr : en.reach = .incomplete ∨ en.reach = .probe)
     (hnm : (a, .multicastNs) ∉ q.nd.owedNs) (hnu : (a, .unicastNs) ∉ q.nd.owedNs)
     (hdue : q.nd.since a + q.nd.vars.retransTimer ≤ next_t)
-    (hcap : c.maxOwedUp.any (· ≤ q.nd.owedUp.length) = false) :
+    (hcap : c.resolutionOwedUp.any (· ≤ q.nd.owedUp.length) = false) :
     ∃ q', _root_.Link.Calls.Step c q (.nud next_t a (.retransTimeout (q.nd.sent a))) q' ∧ q'.nd.routers = q.nd.routers ∧
       (_root_.Link.Calls.rfc c).Own (.nud next_t a (.retransTimeout (q.nd.sent a))) ∧
       (_root_.Link.Calls.rfc c).From next_t [.nud next_t a (.retransTimeout (q.nd.sent a))] ∧
@@ -3896,15 +3896,15 @@ theorem sim_step_retrans {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     · exact hnu hmem
   let ev : Event := .retransTimeout (q.nd.sent a)
   let r := nudStep (q.nd.cache a) ev
-  let n1 := (q.nd.setEntry next_t a r.1 false).act a r.2 c.maxOwedUp
+  let n1 := (q.nd.setEntry next_t a r.1 false).act a r.2 c.resolutionOwedUp
   let n2 := { n1 with since := fun x => if x = a then next_t else n1.since x }
   let q' : _root_.Link.Calls.State := { q.at next_t with nd := { n2 with missedDeadline := false } }
   -- the step's state: `q'` with the failure cooldown the timer records
   let qf : _root_.Link.Calls.State :=
-    { q' with nd := { q'.nd with failedUntil := (q.nd.applyNud c.maxOwedUp next_t a ev).failedUntil } }
-  have happly : q.nd.applyNud c.maxOwedUp next_t a ev =
-      { n2 with failedUntil := (q.nd.applyNud c.maxOwedUp next_t a ev).failedUntil } :=
-    applyNud_retrans_room q.nd c.maxOwedUp next_t a (q.nd.sent a) hcap
+    { q' with nd := { q'.nd with failedUntil := (q.nd.applyNud c.resolutionOwedUp next_t a ev).failedUntil } }
+  have happly : q.nd.applyNud c.resolutionOwedUp next_t a ev =
+      { n2 with failedUntil := (q.nd.applyNud c.resolutionOwedUp next_t a ev).failedUntil } :=
+    applyNud_retrans_room q.nd c.resolutionOwedUp next_t a (q.nd.sent a) hcap
   have hstep : _root_.Link.Calls.Step c q (.nud next_t a ev) qf :=
     ⟨Nat.le_trans si.clock_le hle, Or.inr (Or.inr ⟨rfl, by rw [hc]; rcases hr with h | h <;> simp [h], hnm, hnu⟩), hdue, false,
      by simp [_root_.Link.Calls.missedAt, si.missed_false, hnod_next], by rw [happly]⟩
@@ -4524,13 +4524,13 @@ def simDeadlines (dom : List Ip6) (q : _root_.Link.Calls.State) : List Nat :=
     max (max ((q.nd.nsTimes p.1).getLast?.getD 0) (q.nd.since p.1) + q.nd.vars.retransTimer)
       q.nd.retransChangedAt)
 
-/-- An empty `owedUp` has room for a report when the configured capacity is
+/-- An empty `owedUp` has room for a terminal resolution notice when the configured capacity is
 positive. -/
 theorem owedUp_room_of_nil {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State}
-    (hroom : ∀ k, c.maxOwedUp = some k → 0 < k) (hup : q.nd.owedUp = []) :
-    c.maxOwedUp.any (· ≤ q.nd.owedUp.length) = false := by
+    (hroom : ∀ k, c.resolutionOwedUp = some k → 0 < k) (hup : q.nd.owedUp = []) :
+    c.resolutionOwedUp.any (· ≤ q.nd.owedUp.length) = false := by
   rw [hup, List.length_nil]
-  cases hk : c.maxOwedUp with
+  cases hk : c.resolutionOwedUp with
   | none => rfl
   | some k =>
     have h0 := hroom k hk
@@ -4538,7 +4538,7 @@ theorem owedUp_room_of_nil {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls
 
 /-- Main constructive simulation loop: from any `SimInv` state, produce an `Own` completion `ext` from `cur_t`. -/
 theorem sim_finish {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
-    (hroom : ∀ k, c.maxOwedUp = some k → 0 < k) :
+    (hroom : ∀ k, c.resolutionOwedUp = some k → 0 < k) :
     ∀ (fuel : Nat) (q : _root_.Link.Calls.State) (cur_t : Nat),
       simRank dom q + simRouters rdom q ≤ fuel →
       SimInv c dom rdom q cur_t →
@@ -5273,7 +5273,7 @@ theorem not_overdue_recoverable {c : _root_.Link.Calls.Config} {s : ArrayLink}
     drain_arp_owed inv.bareIp_false q.arp.owed.length q rfl (arp_owed_encodable_of_stateInv inv)
   obtain ⟨dom, rdom, si⟩ := stateInv_to_simInv inv hnm hnod hclk hperm hnodrop
   obtain ⟨ext2, q_fin, hown2, hfrom2, hrun2, hdone⟩ :=
-    sim_finish (fun k hk => by rw [inv.maxOwedUp_eq] at hk; cases hk; decide) (simRank dom { q with arp := { q.arp with owed := [] } } +
+    sim_finish (fun k hk => by rw [inv.maxResolutionOwedUp_eq] at hk; cases hk; decide) (simRank dom { q with arp := { q.arp with owed := [] } } +
       simRouters rdom { q with arp := { q.arp with owed := [] } })
       { q with arp := { q.arp with owed := [] } } t (le_refl _) si
   refine ⟨ext1 ++ ext2, own_append hown1 hown2, ?_, q_fin, ?_, hdone⟩
