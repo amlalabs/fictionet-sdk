@@ -59,6 +59,7 @@ def SynRecvProcArm : Prop :=
     RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
     segIn.ip.localAddress = tcpToAddr dstA →
     segIn.facts.returnRoute = none →
+    segIn.facts.ce = ce →
     tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn) →
     (∀ sp dp : UInt16,

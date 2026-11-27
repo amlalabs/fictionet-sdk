@@ -2,8 +2,8 @@ import TcpLayerTopHandshakeSynRecvDispatchOutcome
 import TcpLayerTopHandshakeSynRecvFrontStep
 import TcpLayerTopHandshakeSynRecvArmOtherUntaken
 import TcpLayerTopHandshakeSynRecvOpen
-import TcpLayerTopHandshakeArriveDispatch
-import TcpLayerTopDataGeneralGoHost
+import TcpLayerTopHandshakeArriveBase
+import TcpLayerCalls
 import TcpLayerTopHandshakeSynRecvEnv
 import TcpLayerTopHandshakeSynRecvTotal
 
@@ -79,6 +79,8 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     (hsr : row.state = .SynReceived)
     (hwake : ¬ (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR))
     (hbytes_eq : segIn.bytes = tcpOcts bytes.val)
+    (hsource_eq : segIn.facts.sourceUnspecified = unspecifiedSource (tcpToAddr srcA))
+    (hnot_broadcast : segIn.facts.broadcastDestination = false)
     (hbcast_eq : segIn.facts.broadcastDestination =
       (dg.directed_broadcast ||
         (match dg.link with | .Unicast => false | _ => true) ||
@@ -121,6 +123,13 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         y.seg.isSynAck = true →
         crossingSynAck inc.proto y = false)
     (hproc : SynRecvProcArm)
+    (hchallenge : ∀ inc : Inc Msg,
+      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
+      row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
+      row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
+      row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
+        (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log) row.incarnation.challenge.window_ms.val)
+    (hnoProbe : ∀ saved, row.reopen.saved = some saved → saved.keep_alive_owed = .No)
     (hcrossing : ∀ {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow}
       {back2 : Option (conn.Conn Bf Rn) → Rw} {sg : arrive.Seg} {ends : conn.Ends}
       {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
@@ -164,12 +173,9 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         window := UInt16.ofNat decoded.fields.window.val
         checksum := UInt16.ofNat decoded.fields.checksum.val
         urgent := UInt16.ofNat decoded.fields.urgent.val } := hspec.2.1
-  have hsegrel : ∀ sg, arrive.seg_of decoded (Slice.len bytes) = ok sg → SegRel sg seg := fun sg hsg =>
-    (TcpLayerTopDataGeneralGo.segRel_of_take hdec hsg (TcpLayerTopDataGeneralGoHost.takeSeg_spec hdec).1
-      (TcpLayerTopDataGeneralGoHost.takeSeg_spec hdec).2).1
   obtain ⟨eff, s0, s2, back2, sg, ends, F⟩ := TcpLayerTopHandshakeSynRecvFrontStep.synRecv_front now dg
     srcA dstA net bytes syns ce segIn decoded seg at_ row hRel hnet_of hdec hsyns hign hfind hslot hsr
-    hwake hrec_raw hseg_hdr hbytes_eq hbcast_eq hsrcv_eq hnet_pair
+    hwake hrec_raw hseg_hdr hbytes_eq hsource_eq hnot_broadcast hbcast_eq hsrcv_eq hnet_pair
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   -- The host answers `Done` with the take's state.
   have htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
@@ -178,26 +184,12 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
     intro r s' ht
     refine TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce (r := r) mem s s' now proto dg haddr
-      hnet_of hbytes hsyns hce ?_
+      hnet_of hbytes hsyns hce ?_ (hbcast_eq.symm.trans hnot_broadcast)
     rw [TcpLayerTopHandshakeSynRecvArmRst.take_with_ce_spec]; exact ht
   -- The record's last log.
   obtain ⟨cs, hR, hRows, hNB, hDue⟩ := hRel.witness
   obtain ⟨inc, hgl, hm, -⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRows hslot hft
   obtain ⟨init, hcs_nm⟩ := List.getLast?_eq_some_iff.mp hgl
-  have hpath : row.reopen.from_tw = true → ∀ pre prev,
-      cs (slotRecordId at_ row) = pre ++ [prev, inc] →
-      ∀ e ∈ prev.proto.dropLast, ∀ t n,
-        (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) → fixedHeaderLen + 12 ≤ n := by
-    intro fromTw pre prev history
-    have active : ActiveRowInc mem laws s cs l at_ row inc :=
-      ⟨hslot, by simp [hsr], hgl, hm⟩
-    obtain ⟨_, _, _, savedPrefix, saved, savedHistory, facts⟩ :=
-      hRows.reopen_saved_sync at_ row inc active fromTw
-    have tail : [saved, inc] = [prev, inc] :=
-      List.append_inj_right' (savedHistory.symm.trans history) rfl
-    obtain rfl := (List.cons.inj tail).1
-    dsimp only at facts
-    repeat' first | exact facts | replace facts := facts.2
   -- The row's reset check, read when the ring is full.
   have hwf := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
   have huna : row.send.una.val < 2 ^ 62 := by
@@ -206,16 +198,16 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     have : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf.2.2.1 hwf.2.2.2.1
     omega
   obtain ⟨wr, hwr_ok⟩ : ∃ wr, Tcp.row_would_owe_reset mem s2 at_ sg = ok wr := by
-    obtain ⟨b, hb, -, -⟩ := TcpLayerTopHandshakeSynSentSpecs.row_would_owe_reset_spec mem s2 at_ sg
-      (fun r hr => by rw [F.at2] at hr; obtain rfl := Option.some.inj (ok_inj hr); exact huna)
-      ⟨_, F.at2⟩
+    obtain ⟨b, hb, _⟩ :=
+      TcpLayerTopHandshakeSynRecvArmOtherUntaken.synRecv_row_would_owe_reset_spec
+        mem s2 at_ { row with now := eff } sg F.at2 hsr huna
     exact ⟨b, hb⟩
   have hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr := fun _ => hwr_ok
   by_cases hU : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true
   · obtain ⟨hfull, rfl⟩ := hU
     exact TcpLayerTopHandshakeSynRecvArmOtherUntaken.synRecv_arm_untaken F hRel hslot hsr hprep hfull
-      hwr_ok hnet_of hfind hrec_raw hseg_hdr hbytes_eq hbelow_eq htake_arr
+      hwr_ok hrec_raw hseg_hdr hbytes_eq hbelow_eq htake_arr
   · -- The row takes the segment: its run, read by the classifier.
     have heff := F.eff_eq
     have hn : row.now.val ≤ eff.val := by
@@ -223,16 +215,12 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     obtain ⟨rs, env⟩ := TcpLayerTopHandshakeSynRecvEnv.synRecvEnv_of_slot hRows hR hslot hsr hgl hm
       hsent (hco cs inc hR hRows hgl hm) eff hn
     have hsr1 : ({ row with now := eff } : conn.Conn Bf Rn).state = .SynReceived := hsr
-    have edgeBound : row.recv.edge.val < seq.LIMIT.val - 1 := by
-      have limits := hwf
-      repeat' first | exact limits.1 | replace limits := limits.2
-    have edgeFits : row.recv.edge.val < seq.LIMIT.val :=
-      Nat.lt_of_lt_of_le edgeBound (Nat.sub_le _ _)
+    have timedSlot := TcpLayerTopHandshakeSynRecvEndNextListenSlot.slotWf_now_bump
+      (TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows hslot) hn
     obtain ⟨reply, c', hopen⟩ :=
-      TcpLayerTopHandshakeSynRecvTotal.arrive_open_with_syn_received_decoded_total_spec
-        (bufLaw laws) (runsLaw laws) { row with now := eff } net decoded bytes ce hsr1
-        env.open_wf edgeFits hdec eff sg ends F.seg_of
-    obtain ⟨sack, sackLen, ce', hgen_eq, hce'⟩ :=
+      TcpLayerTopHandshakeSynRecvTotal.arrive_open_with_syn_received_total_spec
+        { row with now := eff } decoded sg bytes ends ce eff hsr1 timedSlot F.text_fit F.text_limit
+    obtain ⟨sack, sackLen, ce', hgen_eq, _⟩ :=
       TcpLayerTopHandshakeSynRecvOpen.arrive_open_with_synReceived_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -241,7 +229,10 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sackLen ce' =
           ok (reply, c') := by rw [← hgen_eq]; exact hopen
-    have hseg := hsegrel sg F.seg_of
+    obtain ⟨hseq, hack, hflags, hwin, _, _, htext, hstamp⟩ := F.sg_fields
+    have hseg := TcpLayerTopHandshakeSynRecvFrontStep.segRel_of_front_fields decoded sg bytes seg
+      (netOf net) hrec_raw hseg_hdr (TcpLayerTopDataGeneralGoHost.takeSeg_spec hdec).2
+      hseq hack hflags hwin htext hstamp F.text_limit
     have hrecvR : Received (netSwap (netOf net)) segIn.bytes
         (.accept (arrOf srcA dstA segIn seg).arrival.segment) := by
       rw [hbytes_eq]; exact received_swap _ _ _ hrec_raw
@@ -249,20 +240,8 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         ((arrOf srcA dstA segIn seg).arrival.segment.header.flags.syn &&
           (netSwap (netOf net)).localGroup)) = false := by
       rw [F.disc, Bool.false_or]
-      have hd := F.disc
-      change (seg.header.flags.syn &&
-        (segIn.facts.broadcastDestination || !segIn.facts.sourceValid)) = false at hd
-      change (seg.header.flags.syn && (netSwap (netOf net)).localGroup) = false
-      cases hs : seg.header.flags.syn with
-      | false => rfl
-      | true =>
-        rw [hs, hbcast_eq] at hd
-        simp only [Bool.true_and, Bool.or_eq_false_iff] at hd ⊢
-        exact hd.1.2
-    have hceA : ce' = true → (arrOf srcA dstA segIn seg).arrival.ce = true := by
-      intro h1
-      change segIn.facts.ce = true
-      rw [hce_eq]; exact hce' h1
+      have localUnicast := (Bool.or_eq_false_iff.mp (hbcast_eq.symm.trans hnot_broadcast)).2
+      rw [localUnicast, Bool.and_false]
     have ordinary : ¬ CrossingTimestampOutcome { row with now := eff } c' sg
         (arrOf srcA dstA segIn seg).arrival reply →
         ∀ y : Rx, y.arrival = (arrOf srcA dstA segIn seg).arrival → crossingSynAck inc.proto y = false := by
@@ -275,13 +254,13 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         · exact hnc inc hm passive quiet y hy flags
     rcases TcpLayerTopHandshakeSynRecvClassify.classify_synReceived config.receive_bytes key
       (netSwap (netOf net)) (bufLaw laws) (runsLaw laws) env eff.val segIn.bytes
-      (arrOf srcA dstA segIn seg).arrival hseg rfl hrecvR hdisc ordinary hceA hgen with
+      (arrOf srcA dstA segIn seg).arrival hseg rfl hrecvR hdisc ordinary hgen with
       ⟨classified, quiet⟩ | crossing
     · have hack_hdr : seg.header.ack = UInt32.ofNat decoded.fields.acknowledgment.val := by
         rw [hseg_hdr]
       exact TcpLayerTopHandshakeSynRecvDispatchOutcome.synRecv_of_outcome F hRel hR hRows hNB hDue hslot
-        hsr hcs_nm hm haddr hnet_of hbytes hsyns hce hack_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr
-        wr hrw hU env hseg (ordinary quiet) hopen classified hproc hpath
+        hsr hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq (hbcast_eq.symm.trans hnot_broadcast) hack_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr
+        wr hrw hU env hseg (ordinary quiet) hopen classified hproc (hchallenge inc hm) hnoProbe
     · have notListen : c'.state ≠ .Listen := by
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, wrote⟩ := crossing.written
         intro listened
