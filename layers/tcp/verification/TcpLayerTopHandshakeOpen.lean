@@ -302,6 +302,7 @@ theorem open_active_extra_spec {B E : Type}
       (by simp [conn.DEFAULT_MSS_V4])
     rw [hcg0, bind_ok] at hs1
     simp only [lift, bind_ok] at hs1
+    rw [settle_idle_spec, bind_ok] at hs1
     unfold alive.Conn.start_idle at hs1
     obtain ⟨ka, ut, idle1, w, harm, -, -, hcl_far, -, -⟩ := arm_idle_spec bR bM eR eM _
     rw [harm, bind_ok] at hs1
@@ -350,8 +351,8 @@ theorem open_passive_refusal_spec {B E : Type} (c : conn.Conn B E) :
       (o = none → c.state = .Closed) ∧
       (∀ e, o = some e → e ≠ .PortInUse) := by
   unfold user.Conn.open_passive_refusal
-  cases hst : c.state with
-  | Closed => exact ⟨none, rfl, (fun _ => rfl), (fun _ h => by cases h)⟩
+  cases hst : c.incarnation.state with
+  | Closed => exact ⟨none, rfl, (fun _ => hst), (fun _ h => by cases h)⟩
   | Listen => exact ⟨some .RemoteSocketUnspecified, rfl, (fun h => by cases h), (fun e h => by cases h; simp)⟩
   | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
     exact ⟨some .ConnectionAlreadyExists, rfl, (fun h => by cases h), (fun e h => by cases h; simp)⟩
@@ -360,7 +361,7 @@ theorem open_active_refusal_spec {B E : Type} (c : conn.Conn B E) (ends : conn.E
     ∃ o, user.Conn.open_active_refusal c ends = ok o ∧
       (∀ e, o = some e → e ≠ .PortInUse) := by
   unfold user.Conn.open_active_refusal
-  cases hst : c.state with
+  cases hst : c.incarnation.state with
   | Closed | Listen =>
     simp only [bind_ok, ↓reduceIte]
     rw [unspecified_remote_eq ends.network, bind_ok]

@@ -183,7 +183,7 @@ theorem congestion_opened_spec (mss iss : U64) (repair : congestion.Repair) (hle
 
 /-! ## `start_sending`, `window_offered`, `offer_window`, `agree`, `open_active`, and `accept_syn` specs -/
 
-private theorem settle_idle_spec {B E : Type}
+theorem settle_idle_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) :
