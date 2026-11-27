@@ -6,6 +6,7 @@ public import FictionetEngineDhcp.Groups.ClientId
 public import FictionetEngineDhcp.Groups.identity_sound
 public import FictionetEngineDhcp.Groups.fresh_identifiers
 public import FictionetEngineDhcp.Groups.lease_request_sound
+public import FictionetEngineDhcp.Groups.MAX_SEND
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -41,11 +42,12 @@ def sound (config : ClientConfig) (out : Std.Usize) : Result Bool := do
       let known1 ← host_address s
       ok (config.known_server, known1)
   let b ← identity_sound { config with known_server := o }
-  let b1 ← fresh_identifiers config.transaction_identifiers
+  let b1 ← sends_fit { config with known_server := o }
+  let b2 ← fresh_identifiers config.transaction_identifiers
   let i ← LIMIT
-  let b2 ← lease_request_sound config.requested_lease
-  ok (((((((b && known) && (config.maximum_size >= 576#u16)) &&
-    (config.request_attempts != 0#u64)) && b1) && (config.collect_milliseconds
-    <= i)) && b2) && (out >= 6#usize))
+  let b3 ← lease_request_sound config.requested_lease
+  ok ((((((((b && known) && b1) && (config.maximum_size >= 576#u16)) &&
+    (config.request_attempts != 0#u64)) && b2) && (config.collect_milliseconds
+    <= i)) && b3) && (out >= 6#usize))
 
 end fictionet_engine_dhcp

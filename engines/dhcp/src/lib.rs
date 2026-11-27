@@ -1184,8 +1184,16 @@ const fn span_option_octets(span: Option<Span>) -> usize {
     }
 }
 
-/// Whether every message the client sends fits one UDP datagram:
-/// [`dhcp::MAX_MESSAGE`] octets (RFC 768, RFC 791 section 3.1). Each takes
+/// The longest message the client sends, in octets: the payload of a
+/// 576-octet IPv4 datagram after 20 octets of IP header and 8 of UDP. RFC
+/// 791 section 3.1: "All hosts must be prepared to accept datagrams of up
+/// to 576 octets" and "It is recommended that hosts only send datagrams
+/// larger than 576 octets if they have assurance that the destination is
+/// prepared to accept the larger datagrams"; a client being configured has
+/// no such assurance about the server.
+pub const MAX_SEND: usize = 548;
+
+/// Whether every message the client sends fits [`MAX_SEND`] octets. Each takes
 /// the 240 octets before the options, option 53 and the client identifier
 /// (61), and 'end'. The longest of the rest is a DHCPREQUEST selecting an
 /// offer (50, 54, 51 when a lease is requested, 55, 57 and 60) or a
@@ -1204,7 +1212,7 @@ fn sends_fit(config: &ClientConfig) -> bool {
         16 + lease + span_option_octets(config.prl) + span_option_octets(config.vendor_class);
     let decline = 28;
     let rest = if select > decline { select } else { decline };
-    dhcp::MIN_MESSAGE + 4 + id + rest <= dhcp::MAX_MESSAGE
+    dhcp::MIN_MESSAGE + 4 + id + rest <= MAX_SEND
 }
 
 /// `ClientConfig.Sound` but the offer room, which [`Client::new`] checks

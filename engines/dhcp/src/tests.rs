@@ -1068,6 +1068,7 @@ fn an_inform_gives_up_at_a_retransmission_moment() {
             }
         }
     }
+}
 
 #[test]
 fn new_refuses_option_values_no_message_may_carry() {
@@ -1087,13 +1088,16 @@ fn new_refuses_option_values_no_message_may_carry() {
 
 #[test]
 fn new_refuses_a_configuration_whose_longest_send_overruns_a_datagram() {
-    // With no client identifier, lease or vendor class, a DHCPREQUEST
-    // selecting an offer takes 240 + 3 (53) + 6 (50) + 6 (54) + 4 (57) + 1
-    // ('end') octets and the request list: 64739 codes take 65247 octets in
-    // 254 instances, 65507 octets in all (RFC 768, RFC 791 section 3.1).
+    // Every send fits a 576-octet IPv4 datagram (RFC 791 section 3.1: "All
+    // hosts must be prepared to accept datagrams of up to 576 octets"):
+    // 548 octets of DHCP message after 20 of IP header and 8 of UDP. With
+    // no client identifier, lease or vendor class, a DHCPREQUEST selecting
+    // an offer takes 240 + 3 (53) + 6 (50) + 6 (54) + 4 (57) + 1 ('end')
+    // octets and the request list: 284 codes take 288 octets in two
+    // instances, 548 octets in all.
     let codes = |n: usize| -> Vec<u8> { (0..n).map(|i| (i % 50 + 1) as u8).collect() };
     let mut fits = config();
-    fits.prl = Some(codes(64_739));
+    fits.prl = Some(codes(284));
     let e = Mix(5);
     let Some(mut c): Option<C> = fits.client() else {
         panic!("the longest send fits")
@@ -1101,10 +1105,10 @@ fn new_refuses_a_configuration_whose_longest_send_overruns_a_datagram() {
     assert_eq!(c.command(&e, Command::Boot(None)), Answer::Consumed);
     assert!(c.tick(&e, 10_000));
     let discover = sends(&drain_all(&mut c, &e))[0];
-    let mut out = std::vec![0u8; dhcp::MAX_MESSAGE];
+    let mut out = std::vec![0u8; MAX_SEND];
     let n = discover.encode(c.config(), c.values(), &mut out).unwrap();
     assert!(dhcp::decode(&out[..n]).is_ok());
     let mut over = config();
-    over.prl = Some(codes(64_740));
+    over.prl = Some(codes(285));
     assert!(over.client::<Buf, 4, 16>().is_none());
 }

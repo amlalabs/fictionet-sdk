@@ -2,14 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_MAX_MESSAGE
-public import FictionetProtoDhcp.Groups.dhcp_MIN_MESSAGE
-public import FictionetEngineDhcp.Groups.LIMIT
 public import FictionetEngineDhcp.Groups.server_config_Span
-public import FictionetEngineDhcp.Groups.ClientId
-public import FictionetEngineDhcp.Groups.hardware
-public import FictionetEngineDhcp.Groups.identity_sound
-public import FictionetEngineDhcp.Groups.fresh_identifiers
-public import FictionetEngineDhcp.Groups.lease_request_sound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -49,47 +42,5 @@ def span_option_octets
   match span with
   | none => ok 0#usize
   | some s => option_octets s.length
-
-/-- [fictionet_engine_dhcp::sends_fit]:
-    Source: 'engines/dhcp/src/lib.rs' -/
-def sends_fit (config : ClientConfig) : Result Bool := do
-  let id ←
-    match config.client_id with
-    | ClientId.Absent => ok 0#usize
-    | ClientId.Hardware =>
-      do
-      let s ← hardware config
-      let i := Slice.len s
-      let i1 ← 1#usize + i
-      option_octets i1
-    | ClientId.Octets span => option_octets span.length
-  let lease ←
-    match config.requested_lease with
-    | none => ok 0#usize
-    | some _ => ok 6#usize
-  let i ← 16#usize + lease
-  let i1 ← span_option_octets config.prl
-  let i2 ← i + i1
-  let i3 ← span_option_octets config.vendor_class
-  let select ← i2 + i3
-  let rest ← if select > 28#usize
-               then ok select
-               else ok 28#usize
-  let i4 ← fictionet_proto_dhcp.dhcp.MIN_MESSAGE + 4#usize
-  let i5 ← i4 + id
-  let i6 ← i5 + rest
-  ok (i6 <= fictionet_proto_dhcp.dhcp.MAX_MESSAGE)
-
-/-- [fictionet_engine_dhcp::sound]:
-    Source: 'engines/dhcp/src/lib.rs' -/
-def sound (config : ClientConfig) (out : Std.Usize) : Result Bool := do
-  let b ← identity_sound config
-  let b1 ← sends_fit config
-  let b2 ← fresh_identifiers config.transaction_identifiers
-  let i ← LIMIT
-  let b3 ← lease_request_sound config.requested_lease
-  ok (((((((b && b1) && (config.maximum_size >= 576#u16)) &&
-    (config.request_attempts != 0#u64)) && b2) && (config.collect_milliseconds
-    <= i)) && b3) && (out >= 6#usize))
 
 end fictionet_engine_dhcp
