@@ -164,9 +164,13 @@ theorem endNext_reopClean (H : EndNextStep mem laws config key s s' cs l now at_
   intro nm0 hnm0 inc0 hinc0 y m0 hcar
   have hnm_l := (endNext_names H nm0).mp hnm0
   rcases endNext_mem_cases H hinc0 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨hold, _⟩
-  · exact hRows.reopen_no_syn_data _ hnm_l inc (by rw [H.cs_nm]; simp) y m0 hcar
+  · have hlast := congrArg List.getLast? hcar
+    exact hRows.reopen_no_syn_data _ hnm_l inc (by rw [H.cs_nm]; simp) y m0
+      (by simpa only [endInc, List.getLast?_singleton] using hlast)
   · exact H.d_clean y m0 hcar
-  · exact hRows.reopen_no_syn_data _ hnm_l inc0 hold y m0 hcar
+  · have hlast := congrArg List.getLast? hcar
+    exact hRows.reopen_no_syn_data _ hnm_l inc0 hold y m0
+      (by simpa only [List.getLast?_singleton] using hlast)
 
 /-- Every log of the records after the step whose next log returns to LISTEN
 began with no protocol event (`RowsInv.listen_start_clean`). -/
