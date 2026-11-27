@@ -464,9 +464,294 @@ theorem absentOut_source (MI : responder.Memory M Z R B O S X) {config : respond
     obtain ⟨-, -, k', hk'0, hk'l, hex', -⟩ := hws
     exact hnone k' hk'0 hk'l ((ho _).mpr hex')
 
+/-! ## The SOA of a negative answer (RFC 2308 3) -/
+
+theorem usize_add_small (a k : Usize) (h : a.val + k.val ≤ Usize.max) :
+    ∃ c : Usize, a + k = ok c ∧ c.val = a.val + k.val := by
+  obtain ⟨c, hc, hcv⟩ := ok_of_spec' (UScalar.add_spec (x := a) (y := k) (by scalar_tac))
+  exact ⟨c, hc, by simpa using hcv⟩
+
+theorem shl_val (b : U8) (n : Nat) (hn : n ≤ 24) (v : U32)
+    (hv : v.val = (UScalar.cast .U32 b).val <<< n % UScalar.size .U32) : v.val = b.val <<< n := by
+  have hb : b.val < 256 := by scalar_tac
+  have hc : (UScalar.cast .U32 b).val = b.val := by scalar_tac
+  have hsize : UScalar.size .U32 = 4294967296 := by rw [UScalar.size_def]; decide
+  rw [hv, hc, hsize]
+  apply Nat.mod_eq_of_lt
+  rw [Nat.shiftLeft_eq]
+  have : 2 ^ n ≤ 2 ^ 24 := Nat.pow_le_pow_right (by omega) hn
+  have h24 : (2 : Nat) ^ 24 = 16777216 := by norm_num
+  have := Nat.mul_le_mul_left b.val this
+  omega
+
+/-- `be32`: the 32-bit number in network order at `at_` (RFC 1035 2.3.2). -/
+theorem be32_spec (x : Slice U8) (at_ : Usize) (h : at_.val + 4 ≤ x.val.length) :
+    ∃ v : U32, responder.resolve.be32 x at_ = ok v ∧
+      v.val = (x.val[at_.val]!).val * 16777216 + (x.val[at_.val + 1]!).val * 65536 +
+        (x.val[at_.val + 2]!).val * 256 + (x.val[at_.val + 3]!).val := by
+  have hmax : x.val.length ≤ Usize.max := by have := x.property; scalar_tac
+  have e1 : (1#usize : Usize).val = 1 := rfl
+  have e2 : (2#usize : Usize).val = 2 := rfl
+  have e3 : (3#usize : Usize).val = 3 := rfl
+  obtain ⟨a1, ha1, ha1v⟩ := usize_add_small at_ 1#usize (by omega)
+  obtain ⟨a2, ha2, ha2v⟩ := usize_add_small at_ 2#usize (by omega)
+  obtain ⟨a3, ha3, ha3v⟩ := usize_add_small at_ 3#usize (by omega)
+  rw [e1] at ha1v; rw [e2] at ha2v; rw [e3] at ha3v
+  have hb0 : (x.val[at_.val]!).val < 256 := by scalar_tac
+  have hb1 : (x.val[a1.val]!).val < 256 := by scalar_tac
+  have hb2 : (x.val[a2.val]!).val < 256 := by scalar_tac
+  have hb3 : (x.val[a3.val]!).val < 256 := by scalar_tac
+  have hc3 : (UScalar.cast .U32 (x.val[a3.val]!)).val = (x.val[a3.val]!).val := by scalar_tac
+  obtain ⟨s0, hs0, hs0v, -⟩ := ok_of_spec' (UScalar.ShiftLeft_IScalar_spec
+    (x := UScalar.cast .U32 (x.val[at_.val]!)) (y := 24#i32) (size := UScalar.size .U32)
+    (by decide) (by decide) rfl)
+  obtain ⟨s1, hs1, hs1v, -⟩ := ok_of_spec' (UScalar.ShiftLeft_IScalar_spec
+    (x := UScalar.cast .U32 (x.val[a1.val]!)) (y := 16#i32) (size := UScalar.size .U32)
+    (by decide) (by decide) rfl)
+  obtain ⟨s2, hs2, hs2v, -⟩ := ok_of_spec' (UScalar.ShiftLeft_IScalar_spec
+    (x := UScalar.cast .U32 (x.val[a2.val]!)) (y := 8#i32) (size := UScalar.size .U32)
+    (by decide) (by decide) rfl)
+  rw [show (24#i32).toNat = 24 by decide] at hs0v
+  rw [show (16#i32).toNat = 16 by decide] at hs1v
+  rw [show (8#i32).toNat = 8 by decide] at hs2v
+  have hs0v' := shl_val _ 24 le_rfl s0 hs0v
+  have hs1v' := shl_val _ 16 (by omega) s1 hs1v
+  have hs2v' := shl_val _ 8 (by omega) s2 hs2v
+  refine ⟨((s0 ||| s1) ||| s2) ||| UScalar.cast .U32 (x.val[a3.val]!), ?_, ?_⟩
+  · unfold responder.resolve.be32
+    simp only [DnsResponderRead.octet_spec x at_ (by omega), ha1, DnsResponderRead.octet_spec x a1 (by omega),
+      ha2, DnsResponderRead.octet_spec x a2 (by omega), ha3, DnsResponderRead.octet_spec x a3 (by omega),
+      lift, bind_ok, hs0, hs1, hs2]
+  · rw [UScalar.val_or, UScalar.val_or, UScalar.val_or, hs0v', hs1v', hs2v', hc3, Nat.or_assoc, Nat.or_assoc,
+      ← Nat.shiftLeft_add_eq_or_of_lt (i := 8) (by simp only [Nat.reducePow]; omega),
+      ← Nat.shiftLeft_add_eq_or_of_lt (i := 16) (by simp only [Nat.shiftLeft_eq, Nat.reducePow]; omega),
+      ← Nat.shiftLeft_add_eq_or_of_lt (i := 24) (by simp only [Nat.shiftLeft_eq, Nat.reducePow]; omega)]
+    simp only [Nat.shiftLeft_eq, Nat.reducePow]
+    rw [ha1v, ha2v, ha3v]
+    omega
+
+/-- Four octets in place that are `beBytes 4 v` stand for `v`. -/
+theorem bytes_of_at (l : List U8) (p v : Nat) (hv : v < 2 ^ 32)
+    (hat : Dns.Wire.At (wireOf l) p (Dns.beBytes 4 v)) :
+    p + 4 ≤ l.length ∧ (l[p]!).val * 16777216 + (l[p + 1]!).val * 65536 + (l[p + 2]!).val * 256 +
+      (l[p + 3]!).val = v := by
+  have hlen := at_len hat (by rw [Dns.Wire.length_beBytes]; omega)
+  rw [Dns.Wire.length_beBytes, wireOf_length] at hlen
+  refine ⟨hlen, ?_⟩
+  obtain ⟨post, hp⟩ := hat
+  have e : (wireOf l).drop p = (l.drop p).map (fun b : U8 => UInt8.ofBitVec b.bv) := by
+    simp [wireOf, List.map_drop]
+  have hbb : Dns.beBytes 4 v = [(v / 256 / 256 / 256 % 256).toUInt8, (v / 256 / 256 % 256).toUInt8,
+      (v / 256 % 256).toUInt8, (v % 256).toUInt8] := by
+    simp [Dns.beBytes]
+  rw [e, List.drop_eq_getElem_cons (by omega : p < l.length),
+    List.drop_eq_getElem_cons (by omega : p + 1 < l.length),
+    List.drop_eq_getElem_cons (by omega : p + 1 + 1 < l.length),
+    List.drop_eq_getElem_cons (by omega : p + 1 + 1 + 1 < l.length), hbb,
+    List.map_cons, List.map_cons, List.map_cons, List.map_cons, List.cons_append, List.cons_append,
+    List.cons_append, List.cons_append, List.nil_append] at hp
+  have e0 := List.head_eq_of_cons_eq hp
+  have p1 := List.tail_eq_of_cons_eq hp
+  have e1 := List.head_eq_of_cons_eq p1
+  have p2 := List.tail_eq_of_cons_eq p1
+  have e2 := List.head_eq_of_cons_eq p2
+  have p3 := List.tail_eq_of_cons_eq p2
+  have e3 := List.head_eq_of_cons_eq p3
+  have t0 := congrArg UInt8.toNat e0
+  have t1 := congrArg UInt8.toNat e1
+  have t2 := congrArg UInt8.toNat e2
+  have t3 := congrArg UInt8.toNat e3
+  simp only [Nat.toUInt8, UInt8.toNat_ofNat', Nat.reducePow] at t0 t1 t2 t3
+  rw [getElem!_pos l p (by omega), getElem!_pos l (p + 1) (by omega), getElem!_pos l (p + 2) (by omega),
+    getElem!_pos l (p + 3) (by omega)]
+  have g0 : (l[p]'(by omega)).val = (UInt8.ofBitVec (l[p]'(by omega)).bv).toNat := rfl
+  have g1 : (l[p + 1]'(by omega)).val = (UInt8.ofBitVec (l[p + 1]'(by omega)).bv).toNat := rfl
+  have g2 : (l[p + 2]'(by omega)).val = (UInt8.ofBitVec (l[p + 1 + 1]'(by omega)).bv).toNat := rfl
+  have g3 : (l[p + 3]'(by omega)).val = (UInt8.ofBitVec (l[p + 1 + 1 + 1]'(by omega)).bv).toNat := rfl
+  rw [g0, g1, g2, g3, t0, t1, t2, t3]
+  omega
+
+theorem rdataFormat_soa (c : Nat) : Dns.rdataFormat 6 c = .soa := by
+  unfold Dns.rdataFormat
+  simp [Dns.RRType.a, Dns.RRType.ns, Dns.RRType.md, Dns.RRType.mf, Dns.RRType.cname, Dns.RRType.soa]
+
+/-- A held SOA's RDATA is an SOA's seven fields (RFC 1035 3.3.13). -/
+theorem soa_rdata {o : Dns.Bytes} {lim : Nat} {zs : List responder.ZoneRow} {row : responder.RecordRow}
+    {y : Dns.RR} (hrow : DnsResponderStore.RowOk o lim zs row y) (hlim : lim ≤ o.length)
+    (hk : row.kind.val = Dns.RRType.soa) :
+    ∃ mn rn ser rf rt ex mi, y.rdata = .soa mn rn ser rf rt ex mi := by
+  obtain ⟨hty, -, -⟩ := DnsResponderStore.rrOf_fields hrow.rr
+  have h6 : y.type.val = 6 := by rw [hty, DnsResponderStore.fin16_val, hk]; rfl
+  have hfits := (DnsResponderStore.rowOk_rrFits hrow hlim).1.2.2.1
+  rw [h6, rdataFormat_soa] at hfits
+  cases hr : y.rdata
+  case soa mn rn ser rf rt ex mi => exact ⟨mn, rn, ser, rf, rt, ex, mi, rfl⟩
+  case fields f ns tl =>
+    rw [hr] at hfits
+    obtain ⟨-, hl, -⟩ := hfits
+    simp [Dns.Wire.ExtLayout] at hl
+  all_goals (rw [hr] at hfits; simp only [Dns.Wire.RData.Fits] at hfits)
+
+/-- The last four octets of an SOA's RDATA are its MINIMUM (RFC 1035
+3.3.13). -/
+theorem soa_minimum_at {o : Dns.Bytes} {a l : Nat} {mn rn : Dns.Name} {ser rf rt ex mi : Fin (2 ^ 32)}
+    (hs : Dns.slice o a l = Dns.flatRData (.soa mn rn ser rf rt ex mi)) (hal : a + l ≤ o.length) :
+    4 ≤ l ∧ Dns.Wire.At o (a + l - 4) (Dns.beBytes 4 mi.val) := by
+  obtain ⟨P, hP⟩ : ∃ P, Dns.flatRData (.soa mn rn ser rf rt ex mi) = P ++ Dns.beBytes 4 mi.val :=
+    ⟨mn.flat ++ rn.flat ++ Dns.beBytes 4 ser.val ++ Dns.beBytes 4 rf.val ++ Dns.beBytes 4 rt.val ++
+      Dns.beBytes 4 ex.val, by simp [Dns.flatRData, List.append_assoc]⟩
+  rw [hP] at hs
+  unfold Dns.slice at hs
+  have hl := congrArg List.length hs
+  simp only [List.length_take, List.length_drop, List.length_append, Dns.Wire.length_beBytes] at hl
+  have hl' : l = P.length + 4 := by omega
+  have h1 : o.drop a = P ++ Dns.beBytes 4 mi.val ++ (o.drop a).drop l := by
+    rw [← hs]; exact (List.take_append_drop l (o.drop a)).symm
+  obtain ⟨R, hR⟩ : ∃ R, o.drop a = P ++ Dns.beBytes 4 mi.val ++ R := ⟨_, h1⟩
+  refine ⟨by omega, R, ?_⟩
+  have h2 : o.drop (a + l - 4) = (o.drop a).drop P.length := by
+    rw [List.drop_drop]
+    congr 1
+    omega
+  rw [h2, hR, List.append_assoc, List.drop_left]
+
+/-- `negative` names its SOA: the zone's SOA row's RR `y` (RDATA the SOA's
+fields, MINIMUM `mi`) goes to the end of the authority section with the TTL
+`min y.ttl (ttlClamp MINIMUM)` (RFC 2308 3: "the TTL of this record is set
+from the minimum of the MINIMUM field of the SOA record and the TTL of the
+SOA itself"; RFC 2181 8), the answer section as it is. -/
+theorem negative_soa (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
+    {config : responder.Config} {held : List Dns.RR} {ph : responder.resolve.Part} {A : List Dns.RR}
+    {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hI : AInv MI config held ph A s rp)
+    (hph : rank ph ≤ rank .Authority) (z : Usize) (hz : z.val < s.zones_len.val) (rcode : U16)
+    {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
+    (h : responder.resolve.Server.negative MI s rp z rcode = ok (.Ok (), s', rp')) :
+    ∃ (hzl : z.val < (zoneRows MI s).length)
+      (hsl : ((zoneRows MI s)[z.val]'hzl).soa.val < (recordRows MI s).length) (y : Dns.RR)
+      (mn rn : Dns.Name) (ser rf rt ex mi : Fin (2 ^ 32)) (L L' : Secs) (sent : Dns.RR),
+      rrOf (octetsOf MI s) ((recordRows MI s)[((zoneRows MI s)[z.val]'hzl).soa.val]'hsl) = some y ∧
+      ((recordRows MI s)[((zoneRows MI s)[z.val]'hzl).soa.val]'hsl).zone = z ∧
+      y.type.val = Dns.RRType.soa ∧ y.rdata = .soa mn rn ser rf rt ex mi ∧
+      Built MI s rp L ∧ L.an = A ∧ Built MI s' rp' L' ∧ L'.an = A ∧ L'.ns = L.ns ++ [sent] ∧
+      sent = { y with ttlRaw := sent.ttlRaw } ∧ sent.ttlRaw.val = min y.ttl (Dns.ttlClamp mi.val) ∧
+      rp'.rcode = rcode ∧ rp'.aa = rp.aa := by
+  obtain ⟨hg, hd, L, hb, hf, ho, ha⟩ := hI
+  have ho' : L.Open .Authority := open_mono ho hph
+  obtain ⟨hg0, he0⟩ := ho'
+  obtain ⟨hzl, hzr⟩ := DnsResponderStore.zone_view MI hlaw (hg.toW MI none) z hz
+  obtain ⟨rs, hrs, hrz, hrk, -, -⟩ := (hg.zoneRowsOk z.val hzl).soa
+  have hsoa : ((DnsResponderRun.zoneRows MI s)[z.val]'hzl).soa.val < s.records_len.val := by
+    have := (List.getElem?_eq_some_iff.mp hrs).1
+    rw [DnsResponderStore.recordRows_length MI (hg.toW MI none)] at this; exact this
+  obtain ⟨hil, y, hrec, hrow⟩ := DnsResponderStore.row_view MI hlaw (hg.toW MI none) _ hsoa
+  have hrs' : (recordRows MI s)[((zoneRows MI s)[z.val]'hzl).soa.val]'hil = rs :=
+    Option.some.inj ((List.getElem?_eq_getElem hil).symm.trans hrs)
+  have hlim := hg.sizes.octets
+  obtain ⟨mn, rn, ser, rf, rt, ex, mi, hyr⟩ := soa_rdata hrow hlim (by rw [hrs']; exact hrk)
+  have hty : y.type.val = Dns.RRType.soa := by
+    obtain ⟨hty, -, -⟩ := DnsResponderStore.rrOf_fields hrow.rr
+    rw [hty, DnsResponderStore.fin16_val, hrs']; exact hrk
+  obtain ⟨oc, hoc, hov⟩ := DnsResponderStore.octets_ok MI hlaw s
+  have hflat := hrow.flat
+  rw [hyr] at hflat
+  have hdl := hrow.data
+  obtain ⟨h4, hat⟩ := soa_minimum_at hflat (by omega)
+  rw [hov] at hat
+  have hocl : (wireOf oc.val).length = oc.val.length := wireOf_length _
+  unfold responder.resolve.Server.negative at h
+  obtain ⟨zr, hzr', h⟩ := bind_eq_ok h
+  rw [hzr, ok.injEq] at hzr'; subst hzr'
+  obtain ⟨row, hrow', h⟩ := bind_eq_ok h
+  rw [hrec, ok.injEq] at hrow'; subst hrow'
+  obtain ⟨oc', hoc', h⟩ := bind_eq_ok h
+  rw [hoc, ok.injEq] at hoc'; subst hoc'
+  obtain ⟨i, hi, h⟩ := bind_eq_ok h
+  obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
+  have hiv := DnsResponderStore.add_val hi
+  have hi1v := DnsResponderStore.sub_val hi1
+  have hi1v' : i1.val = ((recordRows MI s)[((zoneRows MI s)[z.val]'hzl).soa.val]'hil).data.val +
+      ((recordRows MI s)[((zoneRows MI s)[z.val]'hzl).soa.val]'hil).data_len.val - 4 := by
+    have : (4#usize : Usize).val = 4 := rfl
+    omega
+  rw [← hi1v'] at hat
+  obtain ⟨hfit, hval⟩ := bytes_of_at oc.val i1.val mi.val mi.isLt hat
+  obtain ⟨mnv, hmnv, hmnvv⟩ := be32_spec oc i1 hfit
+  obtain ⟨mn', hmn', h⟩ := bind_eq_ok h
+  rw [hmnv, ok.injEq] at hmn'; subst hmn'
+  have hmin : mnv.val = mi.val := by rw [hmnvv]; exact hval
+  obtain ⟨cl, hcl, h⟩ := bind_eq_ok h
+  have hclv : cl.val = Dns.ttlClamp mi.val := by
+    unfold Dns.ttlClamp
+    rw [show (2 : Nat) ^ 31 = 2147483648 by norm_num]
+    split at hcl
+    · rename_i hlt
+      rw [ok.injEq] at hcl; subst hcl
+      have : mnv.val < 2147483648 := by scalar_tac
+      split <;> omega
+    · rename_i hlt
+      rw [ok.injEq] at hcl; subst hcl
+      have : ¬ mnv.val < 2147483648 := by scalar_tac
+      have h0 : (0#u32 : U32).val = 0 := rfl
+      split <;> omega
+  obtain ⟨ttl, httl, h⟩ := bind_eq_ok h
+  have hrt := hrow.ttl
+  have hyttl : y.ttl = ((recordRows MI s)[((zoneRows MI s)[z.val]'hzl).soa.val]'hil).ttl.val := by
+    obtain ⟨-, -, htl⟩ := DnsResponderStore.rrOf_fields hrow.rr
+    unfold Dns.RR.ttl
+    rw [htl]
+    have hv : (fin32 ((recordRows MI s)[((zoneRows MI s)[z.val]'hzl).soa.val]'hil).ttl).val =
+        ((recordRows MI s)[((zoneRows MI s)[z.val]'hzl).soa.val]'hil).ttl.val := rfl
+    simp only [hv, hrt, ↓reduceIte]
+  have httlv : ttl.val = min y.ttl (Dns.ttlClamp mi.val) := by
+    rw [hyttl, ← hclv]
+    split at httl
+    · rename_i hlt
+      rw [ok.injEq] at httl; subst httl
+      have : ((recordRows MI s)[((zoneRows MI s)[z.val]'hzl).soa.val]'hil).ttl.val < cl.val := by scalar_tac
+      omega
+    · rename_i hlt
+      rw [ok.injEq] at httl; subst httl
+      have : ¬ ((recordRows MI s)[((zoneRows MI s)[z.val]'hzl).soa.val]'hil).ttl.val < cl.val := by scalar_tac
+      omega
+  obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
+  simp only [uncurry_apply_pair] at h
+  have hb' : Built MI s { rp with rcode := rcode } L := hb
+  obtain ⟨e1, e2, e3, hadd⟩ := add_built MI hlaw hg { rp with rcode := rcode } L .Authority _ .Own [] hsoa hb'
+    ⟨hg0, he0⟩ (fun a l h => by cases h) h1
+  obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
+  split at h
+  · have hr1 := branch_cont hcf
+    obtain ⟨hil', y', hy', hb1, -, -⟩ := hadd _ hr1
+    have hyy : y' = y := by
+      rw [hrow.rr] at hy'; exact (Option.some.inj hy').symm
+    subst hyy
+    obtain ⟨i2, hi2, h⟩ := bind_eq_ok h
+    obtain ⟨n, hn, h⟩ := bind_eq_ok h
+    obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
+    obtain ⟨⟨b, s2⟩, hp, h⟩ := bind_eq_ok h
+    simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨-, rfl, rfl⟩ := h
+    have hi2v := DnsResponderStore.add_val hi2
+    have hnv := DnsResponderStore.sub_val hn
+    have h1v : (1#usize : Usize).val = 1 := rfl
+    have hbN : Built MI s1 rp1 { L with ns := L.ns ++ [{ y' with «name» := y'.name }] } := by
+      have := hb1; simp only [Secs.add] at this; exact this
+    have hb2 := built_ttl MI hlaw hbN hg0 he0 n (by omega) ttl hr2 hp
+    refine ⟨hzl, hil, y', mn, rn, ser, rf, rt, ex, mi, L, _, _, hrow.rr, ?_, hty, hyr, hb, ha, hb2, ha,
+      rfl, rfl, ?_, e1, e2⟩
+    · rw [hrs']; exact UScalar.eq_of_val_eq hrz
+    · show (fin32 ttl).val = _
+      rw [← httlv]; rfl
+  · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
+    obtain ⟨e, rfl⟩ := from_residual_err hr2
+    rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
+    obtain ⟨h0, -, -⟩ := h
+    cases h0
+
 end DnsResponderLookupAbsent
 
 #print axioms DnsResponderLookupAbsent.closest_spec
 #print axioms DnsResponderLookupAbsent.absent_loop_spec
 #print axioms DnsResponderLookupAbsent.absent_spec
 #print axioms DnsResponderLookupAbsent.absentOut_source
+#print axioms DnsResponderLookupAbsent.negative_soa
