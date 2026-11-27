@@ -9134,9 +9134,81 @@ private theorem nud_step_upperConfirm_spec (before : Option nd.Entry) :
     rcases en with ⟨rc, lk, rt⟩
     cases rc <;> (refine ⟨some _, ?_, rfl⟩; unfold nd.nud_step nd.same nd.in_state; simp [nd.NO_ACTIONS, Std.bind_ok])
 
+private theorem pending_nd_fields (row : nd.Neighbour6) :
+    isPendingNd row = true ↔
+      row.address ≠ 0#u128 ∧ row.failed = false ∧ row.entry.reach = .Incomplete := by
+  cases live : row.failed <;> cases reach : row.entry.reach <;>
+    simp [isPendingNd, live, reach, bne_iff_ne]
+
+private theorem pending_nd_count_le_of_addresses {c : _root_.Link.Calls.Config} {s later : ArrayLink}
+    {q : _root_.Link.Calls.State} (valid : StateInv c later q)
+    (old : ∀ row ∈ later.nd.cache.val, isPendingNd row = true →
+      ∃ entry ∈ s.nd.cache.val, isPendingNd entry = true ∧ entry.address = row.address) :
+    pendingNdCount later ≤ pendingNdCount s := by
+  let encode : nd.Neighbour6 → Option U128 := fun row =>
+    if isPendingNd row then some row.address else none
+  have encoded (row : nd.Neighbour6) (key : U128) :
+      encode row = some key ↔ isPendingNd row = true ∧ row.address = key := by
+    by_cases active : isPendingNd row = true <;> simp [encode, active]
+  have length (state : ArrayLink) :
+      (state.nd.cache.val.filterMap encode).length = pendingNdCount state := by
+    rw [List.length_filterMap_eq_countP]
+    unfold pendingNdCount
+    congr 1
+    funext row
+    cases active : isPendingNd row <;> simp [encode, active]
+  have distinct : later.nd.cache.val.Pairwise (fun x y =>
+      isPendingNd x = true → isPendingNd y = true → x.address ≠ y.address) := by
+    apply List.pairwise_iff_getElem.mpr
+    intro i j hi hj order pendingI pendingJ
+    have insideI : i < 8 := by simpa [cache_len_8] using hi
+    have insideJ : j < 8 := by simpa [cache_len_8] using hj
+    exact valid.cache_nodup i j insideI insideJ (Nat.ne_of_lt order) _ _
+      (List.getElem?_eq_getElem hi) (List.getElem?_eq_getElem hj)
+      ((pending_nd_fields _).mp pendingI).1 ((pending_nd_fields _).mp pendingJ).1
+  have unique : (later.nd.cache.val.filterMap encode).Nodup := by
+    apply List.Pairwise.filterMap encode _ distinct
+    intro x y different a ha b hb
+    obtain ⟨liveX, rfl⟩ := (encoded x a).mp ha
+    obtain ⟨liveY, rfl⟩ := (encoded y b).mp hb
+    exact different liveX liveY
+  have subset : later.nd.cache.val.filterMap encode ⊆ s.nd.cache.val.filterMap encode := by
+    intro address found
+    obtain ⟨row, present, read⟩ := List.mem_filterMap.mp found
+    obtain ⟨live, rfl⟩ := (encoded row address).mp read
+    obtain ⟨entry, member, liveEntry, same⟩ := old row present live
+    exact List.mem_filterMap.mpr ⟨entry, member, (encoded _ _).mpr ⟨liveEntry, same⟩⟩
+  have bound := unique.length_le_of_subset subset
+  rwa [length, length] at bound
+
+private theorem confirm_apply_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
+    {s later : ArrayLink} {q : _root_.Link.Calls.State} {address : U128} {after : Option nd.Entry}
+    (valid : StateInv c later q) (neighbours : later.neighbours = s.neighbours)
+    (post : Apply6Post s address after nd.NO_ACTIONS later)
+    (previous : ∀ entry, after = some entry → entry.reach = .Incomplete →
+      ∃ row ∈ s.nd.cache.val, isPendingNd row = true ∧ row.address = address)
+    (cap : ResolutionCapacity s) : ResolutionCapacity later := by
+  obtain ⟨_, _, other, selected, _, _, _, noNotices, _⟩ := post
+  have upper : later.owed_up_len = s.owed_up_len :=
+    (noNotices (by simp [nd.NO_ACTIONS]) (by simp [nd.NO_ACTIONS])).2.2.2.2
+  have count : pendingNdCount later ≤ pendingNdCount s := by
+    apply pending_nd_count_le_of_addresses valid
+    intro row member pending
+    have live := (pending_nd_fields row).mp pending
+    by_cases same : row.address = address
+    · obtain ⟨entry, found, entryEq, _⟩ := selected row member same
+      obtain ⟨old, present, active, key⟩ := previous entry found (entryEq ▸ live.2.2)
+      exact ⟨old, present, active, key.trans same.symm⟩
+    · exact ⟨row, other row member live.1 same, pending, rfl⟩
+  unfold ResolutionCapacity at cap ⊢
+  rw [upper, show pendingArpCount later = pendingArpCount s by
+    unfold pendingArpCount
+    rw [neighbours]]
+  omega
+
 /-- Upper-layer reachability confirmation (`discovery.Link.confirm6`) refines `Step.confirm`
 followed by silent internal steps, preserving `StateInv` and all 5 RS fields. -/
-theorem confirm6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+theorem confirm6_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (confirm : fictionet_interface_packets.Confirm) :
     ∃ s' es q',
       discovery.Link.confirm6 Mem s s.now confirm = ok s' ∧
@@ -9144,7 +9216,7 @@ theorem confirm6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         (.confirm s.now.val (readConfirm confirm) :: es) q' ∧
       (∀ e ∈ es, SilentAt c s.now.val e) ∧
       RsFieldsUnchangedOrCleared s s' ∧
-      StateInv c s' q' := by
+      StateInv c s' q' ∧ (ResolutionCapacity s → ResolutionCapacity s') := by
   obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
   obtain ⟨before, hbefore, hbef_eq⟩ := entry_eq_cache inv confirm.neighbor
   obtain ⟨before_f, hbefore_f, hbef_find⟩ := entry_spec s.nd confirm.neighbor
@@ -9196,7 +9268,7 @@ theorem confirm6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       have haddr_nz : confirm.neighbor ≠ 0#u128 := hnb_addr ▸ hnb_pred.1
       have haddr_nm : confirm.neighbor.val / 2 ^ 120 ≠ 0xff :=
         hnb_addr ▸ inv.cache_nonmcast nb hnb_mem (hnb_addr ▸ haddr_nz)
-      obtain ⟨s', es, q', happly, hs'_eq, _, hruns, hsil, hinv'⟩ :=
+      obtain ⟨s', es, q', happly, hs'_eq, post, hruns, hsil, hinv'⟩ :=
         apply6_spec inv confirm.neighbor none nd.NO_ACTIONS discovery.Confirmed.Yes m hm
           haddr_nz haddr_nm (fun _ h => by cases h)
           ⟨by simp [nd.NO_ACTIONS], by simp [nd.NO_ACTIONS]⟩
@@ -9208,7 +9280,8 @@ theorem confirm6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       exact ⟨s', es, q', hconfirm_exec, runs_append (runs_single_step hstep_cf) hruns,
         fun e he => (hsil e he).1,
         ⟨by rw [hs'_eq], by rw [hs'_eq], by rw [hs'_eq], by rw [hs'_eq], Or.inl (by rw [hs'_eq])⟩,
-        hinv'⟩
+        hinv', confirm_apply_preserves_resolution_capacity hinv' (by rw [hs'_eq]) post
+          (fun _ found => by cases found)⟩
     | none =>
       obtain ⟨pl, hpl, hpl_le, hpl_hz, hpl_lt, hpl_ne⟩ := place_spec s.nd confirm.neighbor
       have hpl8 : nd.Nd.place Mem s.nd confirm.neighbor = ok 8#usize := by
@@ -9273,7 +9346,7 @@ theorem confirm6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           · subst addr; simp [hop]
           · have hip : ip6Of addr ≠ ip6Of confirm.neighbor := fun h => same (ip6Of_inj h)
             simp [hop, same, hip]
-      exact ⟨s, [], _, hconfirm_exec, runs_single_step hstep_cf, by simp, rsFieldsUnchangedOrCleared_refl s, hinv_m⟩
+      exact ⟨s, [], _, hconfirm_exec, runs_single_step hstep_cf, by simp, rsFieldsUnchangedOrCleared_refl s, hinv_m, id⟩
   | some en =>
     subst hbef
     cases hfd : s.nd.cache.val.find? (fun nb => nb.address != 0#u128 && decide (ip6Of nb.address = ip6Of confirm.neighbor)) with
@@ -9318,7 +9391,7 @@ theorem confirm6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         cases hrc0 : en.reach <;> simp [hrc0] at hrc
         have hcontra := (hall nb hnb_mem hnb_addr).resolve_left (by simp [hnb_live])
         rw [hnb_en, hrc0] at hcontra; rcases hcontra with h | h <;> cases h
-      obtain ⟨s', es, q', happly, hs'_eq, _, hruns, hsil, hinv'⟩ :=
+      obtain ⟨s', es, q', happly, hs'_eq, post, hruns, hsil, hinv'⟩ :=
         apply6_spec inv confirm.neighbor after1 nd.NO_ACTIONS discovery.Confirmed.Yes m hm
           haddr_nz haddr_nm haddr_active
           ⟨by simp [nd.NO_ACTIONS], by simp [nd.NO_ACTIONS]⟩
@@ -9330,7 +9403,39 @@ theorem confirm6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       exact ⟨s', es, q', hconfirm_exec, runs_append (runs_single_step hstep_cf) hruns,
         fun e he => (hsil e he).1,
         ⟨by rw [hs'_eq], by rw [hs'_eq], by rw [hs'_eq], by rw [hs'_eq], Or.inl (by rw [hs'_eq])⟩,
-        hinv'⟩
+        hinv', confirm_apply_preserves_resolution_capacity hinv' (by rw [hs'_eq]) post (by
+          intro entry found incomplete
+          rw [hafter1] at found
+          simp only [Option.map_some, Option.some.injEq] at found
+          subst found
+          have earlier : en.reach = .Incomplete := by
+            cases reach : en.reach <;> simp [reach] at incomplete ⊢
+          exact ⟨nb, hnb_mem, (pending_nd_fields nb).mpr
+            ⟨hnb_pred.1, hnb_live, by rw [hnb_en, earlier]⟩, hnb_addr⟩)⟩
+
+theorem confirm6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) (confirm : fictionet_interface_packets.Confirm) :
+    ∃ s' es q',
+      discovery.Link.confirm6 Mem s s.now confirm = ok s' ∧
+      Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c)
+        (.confirm s.now.val (readConfirm confirm) :: es) q' ∧
+      (∀ e ∈ es, SilentAt c s.now.val e) ∧
+      RsFieldsUnchangedOrCleared s s' ∧
+      StateInv c s' q' := by
+  obtain ⟨s', es, q', run, steps, silent, solicit, valid, _⟩ := confirm6_spec_with_capacity inv confirm
+  exact ⟨s', es, q', run, steps, silent, solicit, valid⟩
+
+/-- Confirmation can preserve or retire a terminal credit in the Neighbor Cache. -/
+theorem confirm6_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+    {q : _root_.Link.Calls.State} {confirm : fictionet_interface_packets.Confirm}
+    (inv : StateInv c s q) (cap : ResolutionCapacity s)
+    (run : discovery.Link.confirm6 Mem s s.now confirm = ok s') : ResolutionCapacity s' := by
+  obtain ⟨next, _, _, native, _, _, _, _, preserves⟩ := confirm6_spec_with_capacity inv confirm
+  rw [run, ok.injEq] at native
+  rw [native]
+  exact preserves cap
+
+#print axioms confirm6_preserves_resolution_capacity
 
 /-- Helper: the Neighbor Cache read of `q` at a neighbor held in slot `place` of `s`. -/
 private theorem neighbour_cache_read {c : _root_.Link.Calls.Config} {s : ArrayLink}
