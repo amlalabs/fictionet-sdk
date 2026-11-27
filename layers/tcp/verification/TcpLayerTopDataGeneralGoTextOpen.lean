@@ -995,7 +995,7 @@ theorem advancing_ack_keeps_fin_after_inorder_text {B E : Type}
       unfold TcpLayerTopCloseArriveTextSpec.CappedTextBeforeFinRun at *
       rw [recv, buffer, early, marker]
       exact short)
-  obtain ⟨stillOpen, pending, held, pointer, reports, preserved⟩ :=
+  obtain ⟨stillOpen, pending, held, pointer, reports, _, preserved⟩ :=
     TcpLayerTopCloseArriveTextSpec.arrive_text_inorder_keeps_pending_fin iR iM eR eM lwB lwE
       state mask (by rw [buffer]; exact ring) (by rw [early, recv, buffer]; exact runs)
       (by rw [recv]; exact fresh) keptInput (by rw [recv]; exact edge)
