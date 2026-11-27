@@ -127,7 +127,7 @@ private theorem tick_live_time_wait_before_arrival {B E : Type}
     exact ⟨{ row1 with now := now1 }, rfl,
       ⟨htw1, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _⟩, hntw1⟩
+       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl⟩, hntw1⟩
 
 private theorem arrive_row_with_reopen_spec {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -2544,6 +2544,26 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
         have unaMax : row.incarnation.send.una = row.incarnation.send.max := huna_max
         have sendNext : row.incarnation.send.next = row.incarnation.send.una := hnxt_una
         have newSettings : r'.settings = row.settings := hrf.settings.trans htp02.settings
+        obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+          unaTime, outstandingTime, -, checksum, -, -, -, probeTime, -⟩ := connected h4t
+        have retransKept : row2.incarnation.retrans = row.incarnation.retrans := htp02.retrans
+        have rttConfigKept : row2.incarnation.rtt_config = row.incarnation.rtt_config := htp02.rtt_config
+        have endsKept : row2.incarnation.ends = row.incarnation.ends := htp02.ends
+        have sumKept : row2.incarnation.tx_base_sum = row.incarnation.tx_base_sum := htp02.tx_base_sum
+        have mtuKept : row2.incarnation.tx_max_len = row.incarnation.tx_max_len := htp02.tx_max_len
+        have savedWf : TcpLayerTopTimersTickSlot.SavedRestoreWf row2.incarnation r'.now.val := by
+          refine ⟨rttConfigKept.trans (hNb.rtt_min_floor j row hslot).2,
+            ?_, ?_, ?_, ?_, ?_⟩
+          · rw [retransKept]
+            exact hRows.retrans_limits_wf j row hslot
+          · rw [endsKept, sumKept, mtuKept]
+            exact checksum
+          · rw [retransKept, hrf.now_eq]
+            exact unaTime.trans oldClock
+          · rw [htp02.outstanding_since, hrf.now_eq]
+            exact outstandingTime.trans oldClock
+          · rw [retransKept, hrf.now_eq]
+            exact probeTime.imp id (·.trans oldClock)
         have hOldAgreed : cOld'.agreed = inc.agreed := rfl
         refine ⟨rfl, rfl, row2.incarnation, pre, cOld', rfl, by rw [hid_eq, hcs'_nm], rfl,
           by rw [hdl_proto]; exact oldFlags.1,
@@ -2676,7 +2696,7 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
           by rw [hdl_proto, recvKept]; exact (hrmi.ack_allowance_sync h4t oldNotSynSent).1,
           by rw [hdl_proto, recvKept]; exact (hrmi.ack_allowance_sync h4t oldNotSynSent).2.1,
           by rw [hdl_proto]; exact htp02.probes_le.trans (hrmi.alive_sync h4t).1,
-          ?_, htp02.ends.trans hrf.ends_eq.symm⟩
+          ?_, htp02.ends.trans hrf.ends_eq.symm, savedWf⟩
         · rw [hdl_proto, recvKept, hOldAgreed]
           exact ⟨rs, hrs, next, fin, receiveState_queued_empty_of_finDone oldEvents hrs fin,
             peerFin, covered, remaining⟩
