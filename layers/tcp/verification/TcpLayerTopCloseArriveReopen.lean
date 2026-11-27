@@ -1866,6 +1866,39 @@ theorem reopen_noSendRoom {B E : Type} {row : conn.Conn B E}
         simp only [offered, Bool.false_eq_true, ↓reduceIte] at zero ⊢
         omega
 
+/-- The fresh, zero-room SYN can be logged as a reset reply on the existing
+TIME-WAIT incarnation using the actual native timestamp setting. -/
+theorem zero_room_reopen_observation {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
+    {segment : TcpProtoSpec.Segment} {now : U64}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (active : ActiveRowInc mem laws s cs l i row inc) (state : row.state = .TimeWait)
+    (wire : Received (netSwap (TcpSegmentRfc.netOf net)) (tcpOcts bytes.val) (.accept segment))
+    (options : TcpSegmentRfc.Rep decoded.options segment.options)
+    (sequence : segment.header.seq = UInt32.ofNat seg.seq.val)
+    (flags : segment.header.flags = TcpProtoSpec.Flags.ofNat seg.flags.val)
+    (timestamps : seg.stamps = decoded.options.timestamps.map (fun ts => (ts.value, ts.echo)))
+    (admitted : discardsSyn (dgArrival dg net segment) = false)
+    (localHost : (segment.header.flags.syn && (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false)
+    (fresh : canReopenTw row seg = true) (zero : reopenSendRoom row decoded seg = 0) :
+    ∃ x : Rx,
+      x.t = now.val ∧ x.bytes = tcpOcts bytes.val ∧ x.seg = segment ∧
+      x.arrival = dgArrival dg net segment ∧ x.d.action = .replyRst ∧
+      x.d.timestampOffer = row.settings.offer_timestamps ∧
+      ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
+        inc.agreed (entries inc.log) x ∧
+      (x.d.queued = [] ∧ x.d.ceHonored = false ∧ x.d.throttled = false ∧ x.d.hostThrottled = false) ∧
+      RecvOk (netSwap (TcpSegmentRfc.netOf net))
+        (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x := by
+  exact reopen_recvOk_old reads active state wire options sequence flags timestamps admitted localHost
+    .replyRst (.inl ⟨fresh, .inr ⟨reopen_noSendRoom options timestamps zero, rfl⟩⟩)
+
 theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
