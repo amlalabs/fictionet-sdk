@@ -77,7 +77,7 @@ def Stack.configure_loop0
     fictionet_layer_link.nd.Neighbour6 8#usize) (Array
     fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.Owed
     8#usize)) × (Array fictionet_layer_link.Owed 8#usize) × Std.Usize ×
-    Std.Usize × (Array fictionet_layer_link.OwedUp 16#usize) × Std.Usize ×
+    Std.Usize × (Array fictionet_layer_link.OwedUp 32#usize) × Std.Usize ×
     Std.Usize × Std.U64 × Std.U64 × fictionet_layer_link.When × Std.U64)
   := do
   if link.addresses_len > 0#usize
@@ -216,7 +216,7 @@ def Stack.configure_loop3
     × Std.U64 × Std.U64 × fictionet_layer_link.When ×
     fictionet_layer_link.When × Std.Usize × (Array fictionet_layer_link.Owed
     8#usize) × Std.Usize × Std.Usize × (Array fictionet_layer_link.OwedUp
-    16#usize) × Std.Usize × Std.Usize × Std.U64 × Std.U64 ×
+    32#usize) × Std.Usize × Std.Usize × Std.U64 × Std.U64 ×
     fictionet_layer_link.When × Std.U64)
   := do
   if «at» < link.nd.own_len
