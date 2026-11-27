@@ -171,7 +171,8 @@ theorem listenRow_slotWf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, hgen⟩ := hF hft
   refine ⟨ringWf_clear _ _ a1, ringWf_clear _ _ a2, a3, a4, a5, a6, a7,
-    runsInv_empty _ _ _ _, a9, Nat.zero_le _, a11, a12, a13, (fun h => by cases h),
+    TcpLayerSackInv.runs_clear_inv (runsLaw laws) row.early _ _ _ rfl,
+    a9, Nat.zero_le _, a11, a12, a13, (fun h => by cases h),
     fun _ => ⟨by simp only [listenRow]; unfold conn.Timers.NONE; rfl, d, rfl, hm', hgen⟩,
     fun h => h.elim⟩
 
