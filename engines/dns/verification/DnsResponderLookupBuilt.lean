@@ -2803,38 +2803,66 @@ theorem best_zone_lt (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     (fun _ h => by cases h) h b rfl
   rw [DnsResponderStore.zoneRows_length MI hg'] at hb; exact hb
 
-theorem row_zone_lt (MI : responder.Memory M Z R B O S X) {config : responder.Config}
-    {s : responder.Server M Z R B O S X} (hg : DnsResponderStore.StoreGood MI config s) (j : Nat)
-    (hj : j < (recordRows MI s).length) : ((recordRows MI s)[j]'hj).zone.val < s.zones_len.val := by
-  obtain ⟨x, hx⟩ := hg.rows _ (List.getElem_mem hj)
-  have hz := hx.zone
-  rw [← DnsResponderStore.zoneRows_length MI (hg.toW MI none)]
-  cases h : (DnsResponderRun.zoneRows MI s)[((recordRows MI s)[j]'hj).zone.val]? with
-  | none => rw [h] at hz; cases hz
-  | some _ => exact (List.getElem?_eq_some_iff.mp h).1
+private theorem ds_zone_loop_lt (MI : responder.Memory M Z R B O S X)
+    (s : responder.Server M Z R B O S X) (best : Usize) (hb : best.val < s.zones_len.val)
+    (a : Usize) (stage : Slice U8) (cls : U16) (outer z : Usize) (fuel : Nat)
+    (hbound : s.zones_len.val ≤ outer.val + fuel)
+    (h : responder.resolve.Server.ds_zone_loop MI s.zones_len s.records_len s.blocked_len
+      s.octets_len s.config s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets
+      s.arenas.stage s.arenas.sections s.scratch best a stage cls outer = ok z) :
+    z.val < s.zones_len.val := by
+  induction fuel generalizing outer with
+  | zero =>
+    have hstop : ¬ outer < s.zones_len := by simp only [UScalar.lt_equiv]; omega
+    rw [responder.resolve.Server.ds_zone_loop.eq_1] at h
+    simp only [hstop, ↓reduceIte, ok.injEq] at h
+    exact h ▸ hb
+  | succ fuel ih =>
+    rw [responder.resolve.Server.ds_zone_loop.eq_1] at h
+    by_cases hlt : outer < s.zones_len
+    · have hlt' : outer.val < s.zones_len.val := by simpa only [UScalar.lt_equiv] using hlt
+      let loop := responder.resolve.Server.ds_zone_loop MI s.zones_len s.records_len s.blocked_len
+        s.octets_len s.config s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets
+        s.arenas.stage s.arenas.sections s.scratch best a stage cls
+      obtain ⟨next, hn, hnext⟩ := DnsResponderStore.next_ok loop outer
+        (DnsResponderStore.records_room hlt')
+      have hcontinue : (do let i ← outer + 1#usize; loop i) = ok z → z.val < s.zones_len.val := by
+        rw [hnext]
+        exact ih next (by omega)
+      simp only [hlt, ↓reduceIte] at h
+      split at h
+      · obtain ⟨zone, -, h⟩ := bind_eq_ok h
+        split at h
+        · obtain ⟨cut, -, h⟩ := bind_eq_ok h
+          cases cut with
+          | none => exact hcontinue h
+          | some i =>
+            obtain ⟨owns, -, h⟩ := bind_eq_ok h
+            split at h
+            · rw [ok.injEq] at h
+              exact h ▸ hlt'
+            · exact hcontinue h
+        · exact hcontinue h
+      · exact hcontinue h
+    · simp only [hlt, ↓reduceIte, ok.injEq] at h
+      exact h ▸ hb
 
-theorem ds_zone_lt (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {s : responder.Server M Z R B O S X}
-    (hg : DnsResponderStore.StoreGood MI config s) (best : Usize) (hb : best.val < s.zones_len.val)
+theorem ds_zone_lt (MI : responder.Memory M Z R B O S X)
+    {s : responder.Server M Z R B O S X} (best : Usize) (hb : best.val < s.zones_len.val)
     (qtype : U16) (a : Usize) (z : Usize)
     (h : responder.resolve.Server.ds_zone MI s best qtype a = ok z) : z.val < s.zones_len.val := by
   unfold responder.resolve.Server.ds_zone at h
   split at h
-  · simp only [ok.injEq] at h; subst h; exact hb
-  · obtain ⟨st, -, h⟩ := bind_eq_ok h
-    obtain ⟨oc, -, h⟩ := bind_eq_ok h
-    obtain ⟨zr, -, h⟩ := bind_eq_ok h
-    obtain ⟨b, -, h⟩ := bind_eq_ok h
+  · rw [ok.injEq] at h
+    exact h ▸ hb
+  · obtain ⟨stage, -, h⟩ := bind_eq_ok h
+    obtain ⟨zone, -, h⟩ := bind_eq_ok h
+    obtain ⟨octets, -, h⟩ := bind_eq_ok h
+    obtain ⟨same, -, h⟩ := bind_eq_ok h
     split at h
-    · obtain ⟨o, ho, h⟩ := bind_eq_ok h
-      split at h
-      · simp only [ok.injEq] at h; subst h; exact hb
-      · rename_i outer
-        simp only [ok.injEq] at h; subst h
-        obtain ⟨-, j, hj, -, -, -, hzw, -⟩ := DnsResponderStore.delegating_spec MI hlaw (hg.toW MI none) best hb _
-          ho _ rfl
-        rw [← hzw]; exact row_zone_lt MI hg j hj
-    · simp only [ok.injEq] at h; subst h; exact hb
+    · exact ds_zone_loop_lt MI s best hb a stage zone.class 0#usize z s.zones_len.val (by omega) h
+    · rw [ok.injEq] at h
+      exact h ▸ hb
 
 theorem NameIn.head {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X}
     {rp : responder.write.Reply} {a l : Usize} (h : NameIn MI s rp a l) (c : U16) (aa b : Bool) :
@@ -2879,7 +2907,7 @@ theorem one_name_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
   rename_i best
   have hbz := best_zone_lt MI hlaw hI.good st at_ _ best hzone
   obtain ⟨z, hz, h⟩ := bind_eq_ok h
-  have hzl := ds_zone_lt MI hlaw hI.good best hbz _ _ z hz
+  have hzl := ds_zone_lt MI best hbz _ _ z hz
   obtain ⟨o, -, h⟩ := bind_eq_ok h
   have hn : NameIn MI s rp at_ len := ⟨m, hmv, hml, hmat⟩
   have hb1 : ∀ (b1 : Bool), Inv MI config held .Answer s { rp with aa := b1 } := fun b1 =>
