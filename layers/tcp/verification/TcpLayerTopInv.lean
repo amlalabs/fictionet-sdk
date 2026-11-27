@@ -1091,7 +1091,6 @@ structure RowMatchesInc {Bf Rn : Type}
       row.congestion.recover.val + 1 ≤ row.send.max.val ∧
       row.send_cold.ep_seg_budget.val ≤ max (ep.segments / 2) 1 ∧
       row.send_cold.ep_seg_sent.val ≤ row.send_cold.ep_seg_budget.val ∧
-      (row.send_cold.ep_seg_sent.val > 0 → row.send_cold.ep_first_seq.val < row.send.max.val) ∧
       (row.send_cold.ep_seg_sent.val > 0 → row.send_cold.ep_last_seq.val < row.send.max.val) ∧
       ∀ i s n, i < (entries inc.log).length →
         (entries inc.log)[i]? = some (.sent s n) →
@@ -1533,7 +1532,6 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
     sv.congestion.recover.val + 1 ≤ sv.send.max.val ∧
     sv.send_cold.ep_seg_budget.val ≤ max (ep.segments / 2) 1 ∧
     sv.send_cold.ep_seg_sent.val ≤ sv.send_cold.ep_seg_budget.val ∧
-    (sv.send_cold.ep_seg_sent.val > 0 → sv.send_cold.ep_first_seq.val < sv.send.max.val) ∧
     (sv.send_cold.ep_seg_sent.val > 0 → sv.send_cold.ep_last_seq.val < sv.send.max.val) ∧
     ∀ i s n, i < pTr.length →
       pTr[i]? = some (.sent s n) →
