@@ -375,13 +375,23 @@ impl<M: Memory> Server<M> {
             return best;
         }
         let stage = self.arenas.stage.as_ref();
-        if !zones::same_name(self.octets(), self.zone(best).origin, stage, at) {
+        let child = self.zone(best);
+        if !zones::same_name(self.octets(), child.origin, stage, at) {
             return best;
         }
-        match self.delegating(best) {
-            Some(outer) => outer,
-            None => best,
+        // An NS below another cut does not delegate from this zone.
+        let mut outer = 0;
+        while outer < self.zones_len {
+            if outer != best && self.zone(outer).class == child.class {
+                if let Some(cut) = self.cut_of(outer, stage, at) {
+                    if self.at_cut(cut, at) {
+                        return outer;
+                    }
+                }
+            }
+            outer += 1;
         }
+        best
     }
 
     /// Whether the name at `at` is the owner of the cut's NS record `cut`:

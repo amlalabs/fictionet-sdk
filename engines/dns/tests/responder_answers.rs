@@ -520,6 +520,37 @@ fn ds_at_a_held_child_apex_is_answered_from_the_parent() {
     );
 }
 
+#[test]
+fn ds_at_a_held_apex_below_an_outer_cut_uses_the_child_soa() {
+    let mut s = server();
+    let outer = example(&mut s);
+    let child = name("c.b.example.");
+    let ns = name("ns.c.b.example.");
+    s.add_record(
+        outer,
+        rec(&name("b.example."), NS, 3600, &name("ns.b.example.")),
+    )
+    .expect("the outer cut");
+    s.add_record(outer, rec(&child, NS, 3600, &ns))
+        .expect("the NS below the outer cut");
+    s.add_zone(
+        &child,
+        1,
+        3600,
+        &soa("ns.c.b.example.", 300),
+        rec(&child, NS, 3600, &ns),
+    )
+    .expect("the child zone");
+
+    let r = run(&mut s, Transport::Udp, &Q::new("c.b.example.", DS).wire()).expect("reply");
+    assert_eq!(r.rcode(), 0);
+    assert!(r.aa());
+    assert!(r.answer.is_empty());
+    assert_eq!(r.authority.len(), 1);
+    assert_eq!(r.authority[0].kind, SOA);
+    assert_eq!(r.authority[0].owner, child);
+}
+
 /// CNAME to a name in no zone held here: the CNAME, NOERROR, AA set.
 #[test]
 fn cname_out_of_zone() {
