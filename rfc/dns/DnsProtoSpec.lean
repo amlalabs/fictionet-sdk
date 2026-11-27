@@ -57,7 +57,7 @@ their existing status.
 | 2181 6, 6.1; 1034 3.7.1 | AA only for served authoritative names, never for QCLASS `*`; ignore parent-side data below cuts except usable glue | `Zone.Contains`, `AaOnlyForServedZones`, `CutDataUsable`, `ZoneCutDataIgnored` |
 | 4035 2.6, 2.2 | NSEC and DS, with their RRSIGs, are authoritative parent-side data at a cut | `CutDataUsable` |
 | 1034 4.3.2 step 3c, 4.3.3 | Wildcards answer only for names that do not exist, from the closest existing node, with QNAME as owner and contents unchanged; otherwise an original name gets an authoritative name error | `Zone.NameExists`, `WildcardSource`, `ZoneWildcardRules` |
-| 1034 3.6.2 | Recommended: CNAME loops are signalled as an error | `CnameChainFrom`, `CnameLoopIn`, `CnameLoopSignalledRecommended` |
+| 1034 3.6.2 | Recommended: CNAME loops met following a chain are signalled as an error (a responder answers SERVFAIL, `ZoneWildcardRules`) | `CnameChainFrom`, `CnameLoopIn`, `CnameLoopSignalledRecommended`, `ZoneWildcardRules` |
 | 1034 5.2.1, 5.2.3 | Resolver results: name error, data not found and temporary failure kept apart; a temporary failure is never reported as absent data | `Dns.Resolver.Result`, `TemporaryFailureNotAbsence`, `GeneralLookupResultRecommended` (DnsResolver.lean) |
 | 1035 7.1-7.3; 1123 6.1.3.3 | Server list kept and pruned, replies to any retransmission used, RTT samples from known transmissions, finite work and retries ending in a soft error | `NextAddressRecommended`, `PruneRecommended`, `DelegationReinitializesRecommended`, `AncestorRestartRecommended`, `AnyTransmissionUsableRecommended`, `RttSampleOk`, `RequestLimits`, `RetryExhaustionOk`, `SpawnedCounterRecommended` (DnsResolver.lean) |
 | 1035 4.2.1, 7.2; 1123 6.1.3.3 | Retransmission timing: 2-5 s minimum, 5-10 s without history, timeouts 50-100% above the prediction, exponential backoff (any factor above one) with bounds | `MinIntervalOk`, `NoHistoryRttOk`, `TimeoutOk`, `BackoffOk`, `UpperBoundOk`, `DefaultIntervalOk` (DnsResolver.lean) |
@@ -10128,6 +10128,35 @@ def WildcardSource (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR) (n src
     z.NameExists cls configured src
 
 /- RFC text (verbatim):
+RFC 1034 3.6.2:
+  rather than pointing at USC-ISIC.ARPA.  Of course, by the robustness
+  principle, domain software should not fail when presented with CNAME
+  chains or loops; CNAME chains should be followed and CNAME loops
+  signalled as an error.
+-/
+/-- CNAME RRs `chain`, in order, leading from `start`: each is owned by
+the name the previous one pointed to (by `start` for the first), in class
+`cls`. -/
+def CnameChainFrom (cls : Fin (2 ^ 16)) : Name → List RR → Prop
+  | _, [] => True
+  | start, r :: rest => r.type.val = RRType.cname ∧ r.rclass = cls ∧ Name.Equiv r.name start ∧
+      ∃ t, r.rdata = .cname t ∧ CnameChainFrom cls t rest
+
+/- RFC text (verbatim):
+RFC 1034 3.6.2:
+  rather than pointing at USC-ISIC.ARPA.  Of course, by the robustness
+  principle, domain software should not fail when presented with CNAME
+  chains or loops; CNAME chains should be followed and CNAME loops
+  signalled as an error.
+-/
+/-- A CNAME loop among `answer` from the question `qn`: a chain from QNAME
+whose last CNAME points back to the owner of one of its CNAMEs. -/
+def CnameLoopIn (qn : Question) (answer : List RR) : Prop :=
+  ∃ chain last t, (∀ r ∈ chain ++ [last], r ∈ answer) ∧
+    CnameChainFrom qn.qclass qn.qname (chain ++ [last]) ∧ last.rdata = .cname t ∧
+    ∃ r ∈ chain ++ [last], Name.Equiv r.name t
+
+/- RFC text (verbatim):
 RFC 1034 4.3.2:
   3. Start matching down, label by label, in the zone.  The
      matching process can terminate several ways:
@@ -10224,7 +10253,9 @@ answer's CNAME chain (`AnswerName qn full.answer cls n`):
   synthesizing a CNAME (`CnameSynthesizable d c`, matching `d`'s TTL) into
   `full.answer` with `NOERROR` (or `NXDOMAIN` only if the redirected chain ends
   at an absent name, or `YXDOMAIN` when a later DNAME in the answer, above a
-  reached name, overflows: RFC 6604 3, the RCODE of the last name);
+  reached name, overflows: RFC 6604 3, the RCODE of the last name; or
+  `SERVFAIL` when the answer's CNAMEs make a loop, `CnameLoopIn`, RFC 1034
+  3.6.2);
 * when `n` does not exist and no DNAME matches:
   - if `WildcardSource` matches `src`, non-CNAME wildcard matches forbid
     `NXDOMAIN`, NOERROR answers synthesize every matching RR (and wildcard CNAMEs)
@@ -10257,7 +10288,10 @@ def ZoneWildcardRules (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR)
                 (full.rcode = Rcode.yxDomain ∧ ∃ d2 ∈ full.answer, d2.type.val = 39 ∧ d2.rclass = cls ∧
                   ∃ n2, AnswerName qn full.answer cls n2 ∧ Name.AtOrBelow n2 d2.name ∧
                     ¬ Name.Equiv n2 d2.name ∧ ∃ t2, d2.rdata = .fields [] [t2] [] ∧
-                      n2.dnameSubstitute d2.name t2 = .yxdomain)) ∧
+                      n2.dnameSubstitute d2.name t2 = .yxdomain) ∨
+                -- The synthesized CNAMEs close a CNAME loop, which RFC 1034
+                -- 3.6.2 has "signalled as an error": SERVFAIL (RFC 1035 4.1.1).
+                (full.rcode = Rcode.servFail ∧ CnameLoopIn qn full.answer)) ∧
               full.header.aa = true ∧
               (∃ x ∈ full.answer, SameRR x d) ∧
               (∃ c ∈ full.answer, Name.Equiv c.name n ∧ CnameSynthesizable d c ∧
@@ -10294,41 +10328,18 @@ RFC 1034 3.6.2:
   chains or loops; CNAME chains should be followed and CNAME loops
   signalled as an error.
 -/
-/-- CNAME RRs `chain`, in order, leading from `start`: each is owned by
-the name the previous one pointed to (by `start` for the first), in class
-`cls`. -/
-def CnameChainFrom (cls : Fin (2 ^ 16)) : Name → List RR → Prop
-  | _, [] => True
-  | start, r :: rest => r.type.val = RRType.cname ∧ r.rclass = cls ∧ Name.Equiv r.name start ∧
-      ∃ t, r.rdata = .cname t ∧ CnameChainFrom cls t rest
-
-/- RFC text (verbatim):
-RFC 1034 3.6.2:
-  rather than pointing at USC-ISIC.ARPA.  Of course, by the robustness
-  principle, domain software should not fail when presented with CNAME
-  chains or loops; CNAME chains should be followed and CNAME loops
-  signalled as an error.
--/
-/-- A CNAME loop among `answer` from the question `qn`: a chain from QNAME
-whose last CNAME points back to the owner of one of its CNAMEs. -/
-def CnameLoopIn (qn : Question) (answer : List RR) : Prop :=
-  ∃ chain last t, (∀ r ∈ chain ++ [last], r ∈ answer) ∧
-    CnameChainFrom qn.qclass qn.qname (chain ++ [last]) ∧ last.rdata = .cname t ∧
-    ∃ r ∈ chain ++ [last], Name.Equiv r.name t
-
-/- RFC text (verbatim):
-RFC 1034 3.6.2:
-  rather than pointing at USC-ISIC.ARPA.  Of course, by the robustness
-  principle, domain software should not fail when presented with CNAME
-  chains or loops; CNAME chains should be followed and CNAME loops
-  signalled as an error.
--/
 /-- RFC 1034 3.6.2: "CNAME chains should be followed and CNAME loops
 signalled as an error." The recommended choice (lowercase "should" of RFC
 1034, as for RFC 1035 in the header): a response whose answer section
-holds a CNAME loop from a question is not NOERROR. -/
+holds a CNAME loop from a question whose chain is followed is not NOERROR.
+The chain is followed when the QTYPE is neither CNAME nor `*` (RFC 1034
+4.3.2 step 3a: "If the data at the node is a CNAME, and QTYPE doesn't match
+CNAME, copy the CNAME RR into the answer section of the response, change
+QNAME to the canonical name in the CNAME RR, and go back to step 1"); a
+CNAME or `*` query is answered with the CNAME at QNAME and follows nothing. -/
 def CnameLoopSignalledRecommended (q full : Message) : Prop :=
-  ∀ qn ∈ q.question, CnameLoopIn qn full.answer → full.rcode ≠ Rcode.noError
+  ∀ qn ∈ q.question, qn.qtype.val ≠ RRType.cname → qn.qtype.val ≠ RRType.any →
+    CnameLoopIn qn full.answer → full.rcode ≠ Rcode.noError
 
 /- RFC text (verbatim):
 RFC 2181 5.4.1:

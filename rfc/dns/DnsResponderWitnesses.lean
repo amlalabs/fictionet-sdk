@@ -94,7 +94,8 @@ theorem capped_served : ServedOk capped f2 := by
         (zoneAnswer_of_no_cname rfl (by decide) (by decide) (by decide) (by decide))
         (wildcard_of rfl (by decide) (by decide) (by decide) (by decide))
         (negSoa_of_not (by decide)
-          (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) c)))⟩
+          (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) c)))
+        (by decide)⟩
 
 /-- RFC 6891 6.2.3 and 6.2.4, RFC 1035 4.1.1: a 1300-octet UDP reply from the
 capped server fails `ServedOk`, though the query offered 4096 octets. -/
@@ -227,7 +228,8 @@ theorem full_of_bare {q r : Message} (hcd : CdCopied q r) (hra : r.header.ra = f
       (∀ o, q.opt? = some o → o.version.val = 0) → ¬ TransferRefusal q r → ¬ ServerFailure r →
       ∀ z ∈ Satisfiable.responder.zones, ServedZoneRules Satisfiable.responder.zones q r z) :
     ResponderFullOk Satisfiable.responder q r := by
-  refine ⟨hcd, ⟨false, hra, fun _ _ h => by simp [Satisfiable.responder] at h⟩, ?_, ⟨?_, ?_⟩, ?_, ?_, hzone⟩
+  refine ⟨hcd, ⟨false, hra, fun _ _ h => by simp [Satisfiable.responder] at h⟩, ?_, ⟨?_, ?_⟩, ?_, ?_, hzone,
+    cnameLoopSignalled_of_no_cname fun x hx => by rw [han] at hx; cases hx⟩
   · intro h; rw [haa] at h; cases h
   · refine ⟨(fun a ha => by rw [han] at ha; cases ha), (fun _ _ _ a ha => by rw [han] at ha; cases ha)⟩
   · exact fun _ => Or.inl hrc
@@ -247,7 +249,7 @@ theorem transfer_refused_ok : ResponderFullOk Satisfiable.responder qXfrGone rXf
 it, so the per-zone rules ask NXDOMAIN with AA set (`ZoneWildcardRules`). -/
 theorem refused_standard_rejected : ¬ ResponderFullOk Satisfiable.responder qAGone rRefGone := by
   intro h
-  have hz := h.2.2.2.2.2.2 rfl (by decide) (fun o ho => by simp [Message.opt?] at ho)
+  have hz := h.2.2.2.2.2.2.1 rfl (by decide) (fun o ho => by simp [Message.opt?] at ho)
     (fun ⟨⟨qn, hqn, ht⟩, _⟩ => by simp at hqn; subst hqn; revert ht; decide)
     (fun ⟨hr, _⟩ => absurd hr (by decide)) (zone, 1, configured) (by simp [Satisfiable.responder])
   have hnx := ((hz.2.1 ⟨Dns.AuditWitnesses.goneN, 1, 1⟩ (by simp) rfl Dns.AuditWitnesses.goneN
@@ -267,7 +269,7 @@ failure in the sense of `ServerFailure`, and the per-zone rules then ask
 NXDOMAIN: it fails `ResponderFullOk`. -/
 theorem server_failure_aa_rejected : ¬ ResponderFullOk Satisfiable.responder qAGone rFailAaGone := by
   intro h
-  have hz := h.2.2.2.2.2.2 rfl (by decide) (fun o ho => by simp [Message.opt?] at ho)
+  have hz := h.2.2.2.2.2.2.1 rfl (by decide) (fun o ho => by simp [Message.opt?] at ho)
     (fun ⟨⟨qn, hqn, ht⟩, _⟩ => by simp at hqn; subst hqn; revert ht; decide)
     (fun ⟨_, ha, _⟩ => by simp at ha) (zone, 1, configured) (by simp [Satisfiable.responder])
   have hnx := ((hz.2.1 ⟨Dns.AuditWitnesses.goneN, 1, 1⟩ (by simp) rfl Dns.AuditWitnesses.goneN
@@ -461,10 +463,11 @@ theorem full_of (p : Responder) {q full : Message} (hra : p.recursionAvailable =
     (hcd : CdCopied q full) (hrr : RecursionResponseRules false false q full)
     (haa : AaOnlyForServedZones (p.zones.map fun z => (z.1, z.2.1)) full)
     (hcomp : AnswerRRSetsComplete p.held q full) (haxfr : AxfrAnswerOk q full)
-    (hadd : AdditionalAddresses p.held full) (hz : ∀ z ∈ p.zones, ServedZoneRules p.zones q full z) :
+    (hadd : AdditionalAddresses p.held full) (hz : ∀ z ∈ p.zones, ServedZoneRules p.zones q full z)
+    (hloop : CnameLoopSignalledRecommended q full) :
     ResponderFullOk p q full :=
   ⟨hcd, ⟨false, by rw [hra]; exact hrr⟩, haa, ⟨hcomp, haxfr⟩, hadd,
-    fun h => by rw [hsup] at h; simp [hop, Opcode.query] at h, fun _ _ _ _ _ => hz⟩
+    fun h => by rw [hsup] at h; simp [hop, Opcode.query] at h, fun _ _ _ _ _ => hz, hloop⟩
 
 theorem aa_of {served : List (Zone × Fin (2 ^ 16))} {r : Message}
     (hq : ∀ q ∈ r.question, ∃ z ∈ served,
@@ -533,6 +536,7 @@ theorem ds_present_ok : ResponderFullOk (respTwo configuredPDs) qDs rDsYes := by
   refine full_of _ rfl rfl rfl rfl (by unfold RecursionResponseRules; decide)
     (aa_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete respTwo; decide)
     (axfrAnswerOk_of_not (by decide)) (addrs_of (by decide)) ?_
+    (cnameLoopSignalled_of_no_cname (by decide))
   have hr := reach_sub (q := qDs) (r := rDsYes) rfl (by decide)
   intro z hz
   simp only [respTwo, List.mem_cons, List.not_mem_nil, or_false] at hz
@@ -553,7 +557,7 @@ holds the parent's DS RRset fails `ResponderFullOk`: the parent's rules ask
 for the DS RR (`DsAtCutRules`). -/
 theorem ds_present_child_rejected : ¬ ResponderFullOk (respTwo configuredPDs) qDs rDsChildNo := by
   intro h
-  have hz := h.2.2.2.2.2.2 rfl (by decide) (fun o ho => by simp [Message.opt?] at ho)
+  have hz := h.2.2.2.2.2.2.1 rfl (by decide) (fun o ho => by simp [Message.opt?] at ho)
     (fun ⟨⟨qn, hqn, ht⟩, _⟩ => by simp at hqn; subst hqn; revert ht; decide)
     (fun ⟨hr, _⟩ => absurd hr (by decide)) (zoneP, 1, configuredPDs) (by simp [respTwo])
   obtain ⟨x, hx, -⟩ := (hz.2.2.2 dsQ (by simp) rfl rfl subExN (.question _ rfl) subExN (by simp)
@@ -567,6 +571,7 @@ theorem ds_absent_parent_soa_ok : ResponderFullOk (respTwo configuredP) qDs rDsP
   refine full_of _ rfl rfl rfl rfl (by unfold RecursionResponseRules; decide)
     (aa_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete respTwo; decide)
     (axfrAnswerOk_of_not (by decide)) (addrs_of (by decide)) ?_
+    (cnameLoopSignalled_of_no_cname (by decide))
   have hr := reach_sub (q := qDs) (r := rDsParentNo) rfl (by decide)
   intro z hz
   simp only [respTwo, List.mem_cons, List.not_mem_nil, or_false] at hz
@@ -592,7 +597,7 @@ fails `ResponderFullOk`: the parent's zone governs the negative SOA at its
 cut (`DsAtCutRules`). -/
 theorem ds_absent_child_soa_rejected : ¬ ResponderFullOk (respTwo configuredP) qDs rDsChildNo := by
   intro h
-  have hz := h.2.2.2.2.2.2 rfl (by decide) (fun o ho => by simp [Message.opt?] at ho)
+  have hz := h.2.2.2.2.2.2.1 rfl (by decide) (fun o ho => by simp [Message.opt?] at ho)
     (fun ⟨⟨qn, hqn, ht⟩, _⟩ => by simp at hqn; subst hqn; revert ht; decide)
     (fun ⟨hr, _⟩ => absurd hr (by decide)) (zoneP, 1, configuredP) (by simp [respTwo])
   have hnone : ¬ ∃ a ∈ configuredP, a.rclass = 1 ∧ a.type.val = 43 ∧ Name.Equiv a.name subExN := by
@@ -612,6 +617,7 @@ theorem ds_child_only_ok : ResponderFullOk respChild qDs rDsChildNo := by
   refine full_of _ rfl rfl rfl rfl (by unfold RecursionResponseRules; decide)
     (aa_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete respChild; decide)
     (axfrAnswerOk_of_not (by decide)) (addrs_of (by decide)) ?_
+    (cnameLoopSignalled_of_no_cname (by decide))
   intro z hz
   simp only [respChild, List.mem_singleton] at hz
   subst hz
@@ -627,7 +633,7 @@ fails `ResponderFullOk`: the child's negative answer carries the child's SOA
 (`NegativeSoaTtl`). -/
 theorem ds_child_only_parent_soa_rejected : ¬ ResponderFullOk respChild qDs rDsParentNo := by
   intro h
-  have hz := h.2.2.2.2.2.2 rfl (by decide) (fun o ho => by simp [Message.opt?] at ho)
+  have hz := h.2.2.2.2.2.2.1 rfl (by decide) (fun o ho => by simp [Message.opt?] at ho)
     (fun ⟨⟨qn, hqn, ht⟩, _⟩ => by simp at hqn; subst hqn; revert ht; decide)
     (fun ⟨hr, _⟩ => absurd hr (by decide)) (zoneC, 1, configuredC) (by simp [respChild])
   have hnot : ¬ ParentDsAt respChild.zones qDs (zoneC, 1, configuredC) := by
@@ -655,6 +661,7 @@ theorem child_apex_ok : ResponderFullOk (respTwo configuredPDs) qSoaC rSoaC := b
   refine full_of _ rfl rfl rfl rfl (by unfold RecursionResponseRules; decide)
     (aa_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete respTwo; decide)
     (axfrAnswerOk_of_not (by decide)) (addrs_of (by decide)) ?_
+    (cnameLoopSignalled_of_no_cname (by decide))
   have hr := reach_sub (q := qSoaC) (r := rSoaC) rfl (by decide)
   intro z hz
   simp only [respTwo, List.mem_cons, List.not_mem_nil, or_false] at hz
@@ -675,7 +682,7 @@ authority section) from the server that also serves the child fails
 (`ZoneAnswerComplete`). -/
 theorem child_apex_referral_rejected : ¬ ResponderFullOk (respTwo configuredPDs) qSoaC rSoaCReferral := by
   intro h
-  have hz := h.2.2.2.2.2.2 rfl (by decide) (fun o ho => by simp [Message.opt?] at ho)
+  have hz := h.2.2.2.2.2.2.1 rfl (by decide) (fun o ho => by simp [Message.opt?] at ho)
     (fun ⟨⟨qn, hqn, ht⟩, _⟩ => by simp at hqn; subst hqn; revert ht; decide)
     (fun ⟨hr, _⟩ => absurd hr (by decide)) (zoneC, 1, configuredC) (by simp [respTwo])
   have haa := hz.1.2.1 (Or.inl (by decide)) ⟨soaCQ, by simp, by decide, rfl⟩
@@ -802,6 +809,7 @@ theorem alias_ds_present_ok : ResponderFullOk (respTwoX configuredPDs) qX rXDs :
   refine full_of _ rfl rfl rfl rfl (by unfold RecursionResponseRules; decide)
     (aa_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete respTwoX; decide)
     (axfrAnswerOk_of_not (by decide)) (addrs_of (by decide)) ?_
+    (cnameLoopSignalled_of_one (c := cnX) (by decide) rfl (by unfold Name.Equiv; decide))
   have hans : ∀ r ∈ rXDs.answer, r.type.val = RRType.cname → r = cnX := by decide
   intro z hz
   simp only [respTwoX, List.mem_cons, List.not_mem_nil, or_false] at hz
@@ -826,6 +834,7 @@ theorem alias_ds_absent_parent_soa_ok : ResponderFullOk (respTwoX configuredP) q
   refine full_of _ rfl rfl rfl rfl (by unfold RecursionResponseRules; decide)
     (aa_of (by decide) (by decide)) (by unfold AnswerRRSetsComplete respTwoX; decide)
     (axfrAnswerOk_of_not (by decide)) (addrs_of (by decide)) ?_
+    (cnameLoopSignalled_of_one (c := cnX) (by decide) rfl (by unfold Name.Equiv; decide))
   have hans : ∀ r ∈ rXNo.answer, r.type.val = RRType.cname → r = cnX := by decide
   intro z hz
   simp only [respTwoX, List.mem_cons, List.not_mem_nil, or_false] at hz
@@ -854,7 +863,7 @@ the child keeps its rules at `x.sub.ex.`, whose CNAME must be copied
 (`ZoneAnswerComplete`, RFC 1034 4.3.2 step 3a). -/
 theorem alias_no_cname_rejected : ¬ ResponderFullOk (respTwoX configuredPDs) qX rXNoCname := by
   intro h
-  have hz := h.2.2.2.2.2.2 rfl (by decide) (fun o ho => by simp [Message.opt?] at ho)
+  have hz := h.2.2.2.2.2.2.1 rfl (by decide) (fun o ho => by simp [Message.opt?] at ho)
     (fun ⟨⟨qn, hqn, ht⟩, _⟩ => by simp at hqn; subst hqn; revert ht; decide)
     (fun ⟨hr, _⟩ => absurd hr (by decide)) (zoneC, 1, configuredCX) (by simp [respTwoX])
   obtain ⟨x, hx, hs⟩ := hz.1.2.2.2.1 (Or.inl (by decide)) xQ (by simp) (Or.inl rfl) (by decide) (by decide)

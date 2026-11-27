@@ -1687,12 +1687,14 @@ theorem responderFull_of {q full : Message}
       NotImpResponse q full)
     (hza : ZoneAnswerComplete zone 1 configured q full)
     (hwc : ZoneWildcardRules zone 1 configured q full)
-    (hns : NegativeSoaTtl zone configured q full) :
+    (hns : NegativeSoaTtl zone configured q full)
+    (hnc : ∀ x ∈ full.answer, x.type.val ≠ RRType.cname) :
     ResponderFullOk responder q full :=
   ⟨hcd, ⟨false, hrec⟩, haa, ⟨hcomp, haxfr⟩, hadd, hnotimp,
     fun _ _ _ _ _ z hz => by
       simp [responder] at hz; subst hz
-      exact servedZoneRules_of ⟨hza, hwc, hns⟩ (dsAtCutRules_of_no_cuts rfl)⟩
+      exact servedZoneRules_of ⟨hza, hwc, hns⟩ (dsAtCutRules_of_no_cuts rfl),
+    cnameLoopSignalled_of_no_cname hnc⟩
 
 theorem served_s1 : ServedOk responder s1 := by
   refine ⟨fun _ _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩
@@ -1709,7 +1711,8 @@ theorem served_s1 : ServedOk responder s1 := by
   rw [hl]
   exact ⟨r1, some (b r1), r1, tr_q1, adResponseRule_of_ad_false _ rfl,
     responderFull_of rfl recursion_r1 aaOnly_r1 complete_r1 (axfrAnswerOk_of_not (by decide)) additional_r1
-      (fun h => by simp [responder] at h) zoneAnswer_r1 wildcard_r1 negSoa_r1⟩
+      (fun h => by simp [responder] at h) zoneAnswer_r1 wildcard_r1 negSoa_r1
+      (by decide)⟩
 
 theorem served_s2 : ServedOk responder s2 := by
   refine ⟨fun _ _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩
@@ -1726,7 +1729,8 @@ theorem served_s2 : ServedOk responder s2 := by
   rw [hl]
   exact ⟨r2, some (b r2), r2, tr_q2, adResponseRule_of_ad_false _ rfl,
     responderFull_of rfl recursion_r2 aaOnly_r2 complete_r2 (axfrAnswerOk_of_not (by decide)) additional_r2
-      (fun h => by simp [responder] at h) zoneAnswer_r2 wildcard_r2 negSoa_r2⟩
+      (fun h => by simp [responder] at h) zoneAnswer_r2 wildcard_r2 negSoa_r2
+      (by decide)⟩
 
 theorem served_s4 : ServedOk responder s4 := by
   refine ⟨fun _ _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩
@@ -1743,7 +1747,8 @@ theorem served_s4 : ServedOk responder s4 := by
   rw [hl]
   exact ⟨r4, some (b r4), r4, tr_q4, adResponseRule_of_ad_false _ rfl,
     responderFull_of rfl recursion_r4 aaOnly_r4 complete_r4 (axfrAnswerOk_of_not (by decide)) additional_r4
-      (fun h => by simp [responder] at h) zoneAnswer_r4 wildcard_r4 negSoa_r4⟩
+      (fun h => by simp [responder] at h) zoneAnswer_r4 wildcard_r4 negSoa_r4
+      (by decide)⟩
 
 theorem served_s5 : ServedOk responder s5 := by
   refine ⟨fun _ _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩
@@ -1761,7 +1766,8 @@ theorem served_s5 : ServedOk responder s5 := by
   exact ⟨full5, some (b full5), r5, tr_q5, adResponseRule_of_ad_false _ rfl,
     responderFull_of rfl recursion_full5 aaOnly_full5 complete_full5 (axfrAnswerOk_of_not (by decide))
       additional_full5
-      (fun h => by simp [responder] at h) zoneAnswer_full5 wildcard_full5 negSoa_full5⟩
+      (fun h => by simp [responder] at h) zoneAnswer_full5 wildcard_full5 negSoa_full5
+      (by decide)⟩
 
 theorem served_s6 : ServedOk responder s6 := by
   refine ⟨fun _ _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩
@@ -1778,7 +1784,8 @@ theorem served_s6 : ServedOk responder s6 := by
   rw [hl]
   exact ⟨r6, some (b r6), r6, tr_q6, adResponseRule_of_ad_false _ rfl,
     responderFull_of rfl recursion_r6 aaOnly_r6 complete_r6 (axfrAnswerOk_of_not (by decide)) additional_r6
-      (fun h => by simp [responder] at h) zoneAnswer_r6 wildcard_r6 negSoa_r6⟩
+      (fun h => by simp [responder] at h) zoneAnswer_r6 wildcard_r6 negSoa_r6
+      (by decide)⟩
 
 theorem served_s7 : ServedOk responder s7 := by
   refine ⟨fun _ _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩
@@ -1795,7 +1802,8 @@ theorem served_s7 : ServedOk responder s7 := by
   rw [hl]
   exact ⟨r7, some (b r7), r7, tr_q7, adResponseRule_of_ad_false _ rfl,
     responderFull_of rfl recursion_r7 aaOnly_r7 complete_r7 (axfrAnswerOk_of_not (by decide)) additional_r7
-      (fun h => by simp [responder] at h) zoneAnswer_r7 wildcard_r7 negSoa_r7⟩
+      (fun h => by simp [responder] at h) zoneAnswer_r7 wildcard_r7 negSoa_r7
+      (by decide)⟩
 
 theorem served_s8 : ServedOk responder s8 := by
   refine ⟨fun _ _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩
@@ -1812,7 +1820,8 @@ theorem served_s8 : ServedOk responder s8 := by
   rw [hl]
   exact ⟨r8, some (b r8), r8, tr_q8, adResponseRule_of_ad_false _ rfl,
     responderFull_of rfl recursion_r8 aaOnly_r8 complete_r8 (axfrAnswerOk_of_not (by decide)) additional_r8
-      (fun _ _ => notImp_q8) zoneAnswer_r8 wildcard_r8 negSoa_r8⟩
+      (fun _ _ => notImp_q8) zoneAnswer_r8 wildcard_r8 negSoa_r8
+      (by decide)⟩
 
 theorem served_s3 : ServedOk responder s3 := by
   refine ⟨fun _ _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩

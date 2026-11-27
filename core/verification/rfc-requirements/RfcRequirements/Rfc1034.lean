@@ -98,7 +98,7 @@ in `rfc/texts/rfc1034.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 1034" "§5.2.2 s9"
   "Multiple levels of aliases should be avoided due to their lack of efficiency, but should not be signalled as an error." => missing
 
--- partial: Dns.CnameLoopSignalledRecommended keeps a response whose answer holds a CNAME loop from being NOERROR; that the resolver catches loops and aliases to non-existent names and passes an error to its client is not stated
+-- partial: Dns.CnameLoopSignalledRecommended keeps a response whose answer holds a CNAME loop from a followed chain (QTYPE neither CNAME nor *) from being NOERROR; that the resolver catches loops and aliases to non-existent names and passes an error to its client is not stated
 #rfc_requirement "RFC 1034" "§5.2.2 s10"
   "Alias loops and aliases which point to non-existent names should be caught and an error condition passed back to the client." => missing
 

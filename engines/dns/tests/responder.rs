@@ -301,14 +301,55 @@ fn cname_chain_is_followed() {
     assert_eq!(r.answer[0].1, CNAME);
 }
 
+/// RFC 1034 section 3.6.2: "CNAME chains should be followed and CNAME
+/// loops signalled as an error". The loop's records are answered, with
+/// SERVFAIL (RFC 1035 section 4.1.1), as BIND does (difftest dns-server:
+/// loop1.example. CNAME loop2.example., loop2.example. CNAME loop1.example.).
 #[test]
-fn cname_loop_ends() {
+fn cname_loop_is_a_server_failure() {
     let mut s = server();
     example(&mut s);
-    let r = udp(&mut s, "loop1.example.", A);
+    for qname in ["loop1.example.", "loop2.example."] {
+        for qtype in [A, NS, MX, TXT, AAAA] {
+            let r = udp(&mut s, qname, qtype);
+            assert_eq!(r.rcode(), 2, "{qname} {qtype}: SERVFAIL");
+            assert!(r.aa());
+            assert_eq!(r.answer.len(), 2);
+            assert!(r.answer.iter().all(|a| a.1 == CNAME));
+        }
+        // QTYPE CNAME and `*` do not follow the CNAME: no loop is met.
+        for qtype in [CNAME, 255] {
+            let r = udp(&mut s, qname, qtype);
+            assert_eq!(r.rcode(), 0, "{qname} {qtype}: NOERROR");
+            assert_eq!(r.answer.len(), 1);
+        }
+    }
+}
+
+/// A DNAME loop (difftest dns-server: dloop1.example. DNAME dloop2.example.,
+/// dloop2.example. DNAME dloop1.example.) makes a CNAME loop of synthesized
+/// CNAMEs (RFC 6672 section 3.2): SERVFAIL, as for any CNAME loop (RFC 1034
+/// section 3.6.2), with the DNAMEs and the CNAMEs answered.
+#[test]
+fn dname_loop_is_a_server_failure() {
+    let mut s = server();
+    let z = example(&mut s);
+    let d1 = name("dloop1.example.");
+    let d2 = name("dloop2.example.");
+    s.add_record(z, rec(&d1, DNAME, 600, &d2)).expect("dloop1");
+    s.add_record(z, rec(&d2, DNAME, 600, &d1)).expect("dloop2");
+    for qname in ["x.dloop1.example.", "nx.dloop2.example."] {
+        let r = udp(&mut s, qname, A);
+        assert_eq!(r.rcode(), 2, "{qname}: SERVFAIL");
+        assert!(r.aa());
+        assert_eq!(r.answer.len(), 4, "{qname}: {:?}", r.answer);
+        assert_eq!(r.answer.iter().filter(|a| a.1 == DNAME).count(), 2);
+        assert_eq!(r.answer.iter().filter(|a| a.1 == CNAME).count(), 2);
+    }
+    // The synthesized CNAME is not followed for QTYPE CNAME: no loop.
+    let r = udp(&mut s, "x.dloop1.example.", CNAME);
     assert_eq!(r.rcode(), 0);
     assert_eq!(r.answer.len(), 2);
-    assert!(r.answer.iter().all(|a| a.1 == CNAME));
 }
 
 #[test]

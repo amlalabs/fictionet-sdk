@@ -143,7 +143,9 @@ def responder.resolve.Server.one_name
   := do
   let b ← responder.resolve.Server.followed MemoryInst self reply «at»
   if (¬ first) && b
-  then ok (core.result.Result.Ok responder.resolve.Step.Done, self, reply)
+  then
+    ok (core.result.Result.Ok responder.resolve.Step.Done, self,
+      { reply with rcode := responder.write.SERVFAIL })
   else
     let s ←
       MemoryInst.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage

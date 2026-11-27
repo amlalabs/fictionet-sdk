@@ -53,7 +53,9 @@ theorem one_name_rcode (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
   have hb1 : ∀ b1 : Bool, AInv MI config held .Answer A s { rp with aa := b1 } := fun b1 =>
     hI.head rp.rcode b1 rp.blocked
   cases hc with
-  | loop hf hfo => exact ⟨fun _ => h0, fun a l hv => by cases hv⟩
+  | loop hf hfo =>
+    have h2 : responder.write.SERVFAIL.val = 2 := by unfold responder.write.SERVFAIL; rfl
+    exact ⟨fun _ => by show responder.write.SERVFAIL.val ≤ 6; omega, fun a l hv => by cases hv⟩
   | outsideFirst hf hst hbz hout =>
     refine ⟨fun _ => ?_, fun a l hv => by cases hv⟩
     unfold responder.resolve.Server.outside at hout
@@ -829,7 +831,7 @@ theorem one_name_ttl (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
   · exact ⟨(fun h => by cases h), fun _ _ h => by cases h⟩
   have hon := DnsResponderLookupNegative.one_name_cases MI s rp at_ len first ask h v rfl
   cases hon with
-  | loop hf hfo => exact ⟨fun _ => oneTtl_of_ainv hAI hone, fun _ _ h => by cases h⟩
+  | loop hf hfo => exact ⟨fun _ => oneTtl_of_ainv (hAI.head responder.write.SERVFAIL rp.aa rp.blocked) hone, fun _ _ h => by cases h⟩
   | outsideFirst hf hst hbz hout =>
     refine ⟨fun _ => ?_, fun _ _ h => by cases h⟩
     obtain ⟨hs1, st', bl, hst', -, hrp⟩ := DnsResponderLookupReferral.outside_eq MI s rp at_ hout

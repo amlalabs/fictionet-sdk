@@ -49,7 +49,8 @@ def DnamePart (z : Dns.Zone) (cls : Fin (2 ^ 16)) (configured : List Dns.RR) (fu
             (full.rcode = Dns.Rcode.yxDomain ∧ ∃ d2 ∈ full.answer, d2.type.val = 39 ∧ d2.rclass = cls ∧
               ∃ n2, Dns.AnswerName qn full.answer cls n2 ∧ Dns.Name.AtOrBelow n2 d2.name ∧
                 ¬ Dns.Name.Equiv n2 d2.name ∧ ∃ t2, d2.rdata = .fields [] [t2] [] ∧
-                  n2.dnameSubstitute d2.name t2 = .yxdomain)) ∧
+                  n2.dnameSubstitute d2.name t2 = .yxdomain) ∨
+            (full.rcode = Dns.Rcode.servFail ∧ Dns.CnameLoopIn qn full.answer)) ∧
           full.header.aa = true ∧
           (∃ x ∈ full.answer, Dns.SameRR x d) ∧
           (∃ c ∈ full.answer, Dns.Name.Equiv c.name n ∧ Dns.CnameSynthesizable d c ∧

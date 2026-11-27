@@ -7,7 +7,8 @@
 //! The answer follows names: the question's name, then the target of each
 //! CNAME it meets or makes, until it reaches data, a referral, a name that
 //! does not exist, a name that is in no zone held here, or a name it has
-//! already followed (a CNAME loop).
+//! already followed (a CNAME loop, answered SERVFAIL: RFC 1034 section
+//! 3.6.2).
 
 use super::names::{self, octet};
 use super::read::{self, Query};
@@ -329,6 +330,10 @@ impl<M: Memory> Server<M> {
         ask: Ask,
     ) -> Result<Step, Full> {
         if !first & self.followed(reply, at) {
+            // RFC 1034 section 3.6.2: "CNAME chains should be followed and
+            // CNAME loops signalled as an error"; the error is SERVFAIL
+            // (RFC 1035 section 4.1.1), with the loop's records answered.
+            reply.rcode = SERVFAIL;
             return Ok(Step::Done);
         }
         let zone = self.best_zone(self.arenas.stage.as_ref(), at, reply.qclass);

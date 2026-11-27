@@ -997,7 +997,7 @@ inductive OneName (MI : responder.Memory M Z R B O S X) (s : responder.Server M 
     core.result.Result responder.resolve.Step responder.resolve.Full →
       responder.Server M Z R B O S X → responder.write.Reply → Prop
   | loop : first = false → responder.resolve.Server.followed MI s rp at_ = ok true →
-      OneName MI s rp at_ len first ask (.Ok .Done) s rp
+      OneName MI s rp at_ len first ask (.Ok .Done) s { rp with rcode := responder.write.SERVFAIL }
   | outsideFirst {st s1 rp1} : first = true →
       MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st →
       responder.store.Server.best_zone MI s st at_ rp.qclass = ok none →

@@ -1062,7 +1062,7 @@ theorem n3_neg_lie_and_status :
       simpa [Message.canon, rLie] using this.symm
     have hrc : full.rcode = Rcode.noError := by
       unfold Message.rcode; rw [hfopt, ← hhh, hsr]; rfl
-    have hza := (hfull.2.2.2.2.2.2 rfl (by decide) (fun o ho => by simp at ho)
+    have hza := (hfull.2.2.2.2.2.2.1 rfl (by decide) (fun o ho => by simp at ho)
       (fun ⟨⟨qn, hqn, h⟩, _⟩ => by simp at hqn; subst hqn; revert h; decide)
       (fun ⟨h, _⟩ => by rw [hrc] at h; exact absurd h (by decide)) (zone, 1, configured)
       (by simp [responder])).1
@@ -1234,7 +1234,7 @@ theorem n6_pos_nonEdns_overflow : NonEdnsServedOk Roles.plainResponder sMultiNon
     ⟨by unfold AnswerRRSetsComplete; decide, axfrAnswerOk_of_not (by decide)⟩,
     (by unfold AdditionalAddresses; intro x hx; simp [rMultiFormErr] at hx),
     (fun h => by simp [Roles.plainResponder] at h),
-    fun _ hov => absurd (by decide) hov⟩
+    (fun _ hov => absurd (by decide) hov), cnameLoopSignalled_of_no_cname (by decide)⟩
 
 /-- N6 negative (from `resp-6`): staying silent on `QDCOUNT = 2` fails
 `NonEdnsServedOk`. -/
@@ -1986,8 +1986,8 @@ theorem qyx_pos_two_hop : ZoneWildcardRules zone 1 yxZoneData qDname rDnameYx2 :
       rw [hsub]
       refine ⟨(fun h => by cases h), fun n' hn' => ?_⟩
       cases hn'
-      refine ⟨Or.inr (Or.inr ⟨rfl, dname2RR, by simp, rfl, rfl, dnameSynthTargetN, hreach, by decide,
-          by decide, longN, rfl, hyx⟩), rfl, ⟨dnameRR, by simp, sameRR_refl _⟩,
+      refine ⟨Or.inr (Or.inr (Or.inl ⟨rfl, dname2RR, by simp, rfl, rfl, dnameSynthTargetN, hreach, by decide,
+          by decide, longN, rfl, hyx⟩)), rfl, ⟨dnameRR, by simp, sameRR_refl _⟩,
         ⟨dnameSynthCname, by simp, heq.symm, ⟨rfl, rfl, rfl, targetN, dnameSynthTargetN, rfl, rfl,
           dnameSynthTargetN, by decide, rfl⟩, rfl⟩⟩
     · exfalso
@@ -2022,8 +2022,10 @@ theorem qyx_neg_unjustified : ¬ ZoneWildcardRules zone 1 dnameZoneData qDname r
   obtain ⟨hsub, -⟩ := dname_sub_redirect (n := dnameSubN) rfl
   have h1 := ((h dnameQ (by simp) rfl dnameSubN (.question _ rfl) (by decide)).1 (by decide)
     dnameRR (by simp) rfl rfl (by decide) (by decide) (by decide) targetN rfl).2 _ hsub
-  rcases h1.1 with hr | hr | ⟨-, d2, hd2, ht2, -, n2, han2, hb2, -, t2, hr2, hy2⟩
+  rcases h1.1 with hr | hr | ⟨-, d2, hd2, ht2, -, n2, han2, hb2, -, t2, hr2, hy2⟩ | ⟨hr, -⟩
   · exact absurd hr (by decide)
+  · exact absurd hr (by decide)
+  rotate_left
   · exact absurd hr (by decide)
   · simp [rDnameYxBad] at hd2
     rcases hd2 with rfl | rfl | rfl <;> simp at ht2

@@ -154,7 +154,8 @@ theorem served_t3 : NonEdnsServedOk plainResponder t3 := by
     rfl, ⟨false, recursion_r2⟩, aaOnly_r2, ⟨complete_r2, axfrAnswerOk_of_not (by decide)⟩,
     additional_r2,
     (fun h => by simp [plainResponder] at h),
-    fun _ _ _ _ _ z hz => by simp [plainResponder] at hz; subst hz; exact servedZoneRules_of ⟨zoneAnswer_r2, wildcard_r2, negSoa_r2⟩ (dsAtCutRules_of_no_cuts rfl)⟩
+    (fun _ _ _ _ _ z hz => by simp [plainResponder] at hz; subst hz; exact servedZoneRules_of ⟨zoneAnswer_r2, wildcard_r2, negSoa_r2⟩ (dsAtCutRules_of_no_cuts rfl)),
+    cnameLoopSignalled_of_no_cname (by decide)⟩
 
 /-- The responder without EDNS meets RFC 6891 7 over its whole run. -/
 theorem plainRun_ok : NonEdnsResponderRunOk plainResponder plainRun := by
@@ -403,7 +404,8 @@ theorem served_sR : ServedOk referralResponder sR := by
       rfl, ⟨false, by unfold RecursionResponseRules; decide⟩, (fun h => by cases h),
       ⟨by unfold AnswerRRSetsComplete; decide, axfrAnswerOk_of_not (by decide)⟩, additional_rR,
       (fun h => by simp [referralResponder] at h),
-      fun _ _ _ _ _ z hz => by simp [referralResponder] at hz; subst hz; exact servedZoneRules_of ⟨zoneAnswer_rR, wildcard_rR, negSoa_rR⟩ (dsAtCutRules_of_type (by decide))⟩
+      (fun _ _ _ _ _ z hz => by simp [referralResponder] at hz; subst hz; exact servedZoneRules_of ⟨zoneAnswer_rR, wildcard_rR, negSoa_rR⟩ (dsAtCutRules_of_type (by decide))),
+      cnameLoopSignalled_of_no_cname (by decide)⟩
 
 /-- Every rule the first world states for the answers of its server holds
 for the referral, in the parent zone, together with `ReferralTruncation`,
@@ -521,7 +523,8 @@ theorem served_f1 : ServedOk fwdResponder f1 := by
       rfl, ⟨false, by unfold RecursionResponseRules; decide⟩, (fun h => by cases h),
       ⟨by unfold AnswerRRSetsComplete; decide, axfrAnswerOk_of_not (by decide)⟩,
       (by unfold AdditionalAddresses; intro x hx; simp [rf] at hx; subst hx; simp [additionalTarget]),
-      (fun h => by simp [fwdResponder] at h), fun _ _ _ _ _ z hz => by simp [fwdResponder] at hz⟩
+      (fun h => by simp [fwdResponder] at h), (fun _ _ _ _ _ z hz => by simp [fwdResponder] at hz),
+      cnameLoopSignalled_of_no_cname (by decide)⟩
 
 theorem served_f2 : ServedOk responder f2 := by
   refine ⟨fun _ _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩
@@ -544,7 +547,8 @@ theorem served_f2 : ServedOk responder f2 := by
       (zoneAnswer_of_no_cname rfl (by decide) (by decide) (by decide) (by decide))
       (wildcard_of rfl (by decide) (by decide) (by decide) (by decide))
       (negSoa_of_not (by decide)
-        (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) c)))⟩
+        (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) c)))
+      (by decide)⟩
 
 /-- RFC 6891 6.2.6 and 6.1.1 for both hops: the forwarder's query and its
 answer carry its own OPT (payload 4096, VERSION 0), and each changed message

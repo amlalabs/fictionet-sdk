@@ -192,6 +192,7 @@ structure ContentOk (p : Dns.Run.Responder) (m M : Dns.Message) (L : Secs) : Pro
   extraSep : ∀ r ∈ L.ex, ∀ x ∈ L.an ++ L.ns ++ L.gl, ¬ Dns.SameRRSet x r
   auth : ∀ r ∈ L.ns, Dns.AuthorityRequired m M r
   glue : ∀ r ∈ L.gl, Dns.InDomainGlue m M r
+  loop : Dns.CnameLoopSignalledRecommended m M
 
 /-- `ResponderFullOk` of the full reply from what its RRs meet: CD copied,
 RA clear, QUERY implemented, no AXFR asked. -/
@@ -210,7 +211,7 @@ theorem fullOk_of_content (p : Dns.Run.Responder) (hra : p.recursionAvailable = 
   have h12 : 12 ≤ query.val.length := by simpa [wireOf] using h12w
   obtain ⟨-, -, -, -, ecd, -, -, -, era, -, -⟩ :=
     hdr_facts query.val h12 Q.id.val Q.flags.val rp.rcode.val rp.aa hid hfl _ rfl
-  refine ⟨?_, ⟨false, ?_, ?_⟩, hc.aa, ⟨hc.rrsets, ?_⟩, hc.addrs, ?_, fun _ _ _ _ _ => hc.zones⟩
+  refine ⟨?_, ⟨false, ?_, ?_⟩, hc.aa, ⟨hc.rrsets, ?_⟩, hc.addrs, ?_, fun _ _ _ _ _ => hc.zones, hc.loop⟩
   · show (hdrOf Q rp).cd = m.header.cd
     rw [hhdr]; exact ecd
   · show (hdrOf Q rp).ra = p.recursionAvailable
