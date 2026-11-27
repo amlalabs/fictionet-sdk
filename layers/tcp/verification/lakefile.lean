@@ -599,6 +599,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstRecv
 -- SYN-SENT: no acknowledgment sent before a processed arrival.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstNoProc
+-- SYN-SENT: the SYN,ACK decision from the row's send variables.
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentEstRecvRow
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentCrossingArrive
 -- SYN-SENT: the resets for a SYN or SYN,ACK that leaves no send room.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentZeroMss
