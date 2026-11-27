@@ -125,16 +125,64 @@ theorem segment_length_spec_sync (seg : arrive.Seg) (htext : seg.text.val ≤ 65
   refine ⟨s2, ?_, by omega⟩
   rw [hsyn_eq, bind_ok, hfin_eq, bind_ok, hs1, bind_ok, hs2]
 
-/-- Total spec for `conn.Conn.owe_challenge_ack` (2H: uses `challenge.interval_ms`). -/
-theorem owe_challenge_ack_spec (c : conn.Conn B E) :
+/-- A fixed challenge window restarts when it is empty or has expired. -/
+def challengeWindowRestart (c : conn.Conn B E) : Bool :=
+  (c.incarnation.challenge.count = 0#u32) ||
+    decide (c.settings.challenge_interval_ms.val ≤ c.now.val - c.incarnation.challenge.window_ms.val)
+
+def challengeWindowStart (c : conn.Conn B E) : U64 :=
+  if challengeWindowRestart c then c.now else c.incarnation.challenge.window_ms
+
+def challengeWindowUsed (c : conn.Conn B E) : Nat :=
+  if challengeWindowRestart c then 0 else c.incarnation.challenge.count.val
+
+def challengeAckAvailable (c : conn.Conn B E) : Bool :=
+  decide (challengeWindowUsed c < c.settings.challenge_limit.val)
+
+theorem challengeWindowStart_le_now (c : conn.Conn B E)
+    (old : c.incarnation.challenge.window_ms.val ≤ c.now.val) :
+    (challengeWindowStart c).val ≤ c.now.val := by
+  unfold challengeWindowStart
+  split
+  · exact Nat.le_refl _
+  · exact old
+
+/-- Suppression either uses all of a live window or a configured zero limit. -/
+theorem challengeAckUnavailable {c : conn.Conn B E}
+    (blocked : challengeAckAvailable c = false) :
+    c.settings.challenge_limit.val = 0 ∨
+      (c.now.val < c.incarnation.challenge.window_ms.val + c.settings.challenge_interval_ms.val ∧
+        c.settings.challenge_limit.val ≤ c.incarnation.challenge.count.val) := by
+  unfold challengeAckAvailable challengeWindowUsed at blocked
+  have used : c.settings.challenge_limit.val ≤
+      (if challengeWindowRestart c then 0 else c.incarnation.challenge.count.val) :=
+    Nat.le_of_not_gt (of_decide_eq_false blocked)
+  cases reset : challengeWindowRestart c
+  · right
+    simp only [reset, Bool.false_eq_true, ↓reduceIte] at used
+    unfold challengeWindowRestart at reset
+    have age := (Bool.or_eq_false_iff.mp reset).2
+    have stillLive : ¬ c.settings.challenge_interval_ms.val ≤
+        c.now.val - c.incarnation.challenge.window_ms.val := of_decide_eq_false age
+    exact ⟨by omega, used⟩
+  · left
+    simp only [reset, ↓reduceIte] at used
+    exact Nat.eq_zero_of_le_zero used
+
+/-- Read the actual admission and fixed-window update, even if an ACK was
+already owed before the challenge. -/
+theorem owe_challenge_ack_window_spec (c : conn.Conn B E) :
     ∃ c' : conn.Conn B E, conn.Conn.owe_challenge_ack iR iM eR eM c = ok c' ∧
       ∃ (sent : Bool) (ch : conn.ChallengeLimit),
         c' = { c with incarnation.ack_owed := if sent then true else c.incarnation.ack_owed, incarnation.challenge := ch } ∧
         c'.settings.challenge_limit = c.settings.challenge_limit ∧
         c'.settings.challenge_interval_ms = c.settings.challenge_interval_ms ∧
-        (c.incarnation.challenge.count.val ≤ c.settings.challenge_limit.val → ch.count.val ≤ c.settings.challenge_limit.val) := by
+        (c.incarnation.challenge.count.val ≤ c.settings.challenge_limit.val → ch.count.val ≤ c.settings.challenge_limit.val) ∧
+        sent = challengeAckAvailable c ∧
+        ch.window_ms = challengeWindowStart c ∧
+        ch.count.val = challengeWindowUsed c + (if sent then 1 else 0) := by
   unfold conn.Conn.owe_challenge_ack
-  obtain ⟨diff, hdiff, _⟩ := seq_sub0_spec c.now c.incarnation.challenge.window_ms
+  obtain ⟨diff, hdiff, diffVal⟩ := seq_sub0_spec c.now c.incarnation.challenge.window_ms
   simp only [hdiff, bind_ok]
   set i1 := if (c.incarnation.challenge.count = 0#u32) || (diff >= c.settings.challenge_interval_ms)
     then c.now else c.incarnation.challenge.window_ms
@@ -143,6 +191,20 @@ theorem owe_challenge_ack_spec (c : conn.Conn B E) :
   have hpair : (if (c.incarnation.challenge.count = 0#u32) || (diff >= c.settings.challenge_interval_ms)
       then ok (c.now, 0#u32) else ok (c.incarnation.challenge.window_ms, c.incarnation.challenge.count)) = ok (i1, i2) := by
     dsimp only [i1, i2]; split <;> rfl
+  have restart :
+      ((c.incarnation.challenge.count = 0#u32) || (diff >= c.settings.challenge_interval_ms)) =
+      challengeWindowRestart c := by
+    unfold challengeWindowRestart
+    change (decide (c.incarnation.challenge.count = 0#u32) ||
+      decide (c.settings.challenge_interval_ms.val ≤ diff.val)) = _
+    rw [diffVal]
+  have start : i1 = challengeWindowStart c := by
+    dsimp only [i1, challengeWindowStart]
+    rw [restart]
+  have used : i2.val = challengeWindowUsed c := by
+    dsimp only [i2, challengeWindowUsed]
+    rw [restart]
+    split <;> rfl
   rw [hpair, bind_ok]
   by_cases hlt : i2 < c.settings.challenge_limit
   · have hltv : i2.val < c.settings.challenge_limit.val := hlt
@@ -152,14 +214,37 @@ theorem owe_challenge_ack_spec (c : conn.Conn B E) :
     obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec
       (UScalar.add_spec (x := i2) (y := 1#u32) (by have h1 : (1#u32).val = 1 := rfl; omega))
     refine ⟨{ c with incarnation.ack_owed := true, incarnation.challenge := { c.incarnation.challenge with window_ms := i1, count := i3 } },
-      ?_, true, { c.incarnation.challenge with window_ms := i1, count := i3 }, rfl, rfl, rfl, fun _ => by
-        have h1 : (1#u32).val = 1 := rfl; dsimp only; omega⟩
-    simp only [uncurry_apply_pair, hlt, ↓reduceIte, hi3, bind_ok]
+      ?_, true, { c.incarnation.challenge with window_ms := i1, count := i3 }, rfl, rfl, rfl, ?_, ?_, start, ?_⟩
+    · simp only [uncurry_apply_pair, hlt, ↓reduceIte, hi3, bind_ok]
+    · intro _
+      have one : (1#u32).val = 1 := rfl
+      dsimp only
+      omega
+    · simp [challengeAckAvailable, ← used, hltv]
+    · rw [hi3v, used]
+      rfl
   · refine ⟨{ c with incarnation.challenge := { c.incarnation.challenge with window_ms := i1, count := i2 } },
-      ?_, false, { c.incarnation.challenge with window_ms := i1, count := i2 }, rfl, rfl, rfl, fun hle => by
-        have h0 : (0#u32).val = 0 := rfl
-        dsimp only [i2]; split <;> omega⟩
-    simp only [uncurry_apply_pair, hlt, ↓reduceIte]
+      ?_, false, { c.incarnation.challenge with window_ms := i1, count := i2 }, rfl, rfl, rfl, ?_, ?_, start, ?_⟩
+    · simp only [uncurry_apply_pair, hlt, ↓reduceIte]
+    · intro hle
+      have zero : (0#u32).val = 0 := rfl
+      dsimp only [i2]
+      split <;> omega
+    · have tooMany : ¬ i2.val < c.settings.challenge_limit.val := hlt
+      simp [challengeAckAvailable, ← used, tooMany]
+    · simpa only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero] using used
+
+/-- The challenge write stays within the live configured limit. -/
+theorem owe_challenge_ack_spec (c : conn.Conn B E) :
+    ∃ c' : conn.Conn B E, conn.Conn.owe_challenge_ack iR iM eR eM c = ok c' ∧
+      ∃ (sent : Bool) (ch : conn.ChallengeLimit),
+        c' = { c with incarnation.ack_owed := if sent then true else c.incarnation.ack_owed, incarnation.challenge := ch } ∧
+        c'.settings.challenge_limit = c.settings.challenge_limit ∧
+        c'.settings.challenge_interval_ms = c.settings.challenge_interval_ms ∧
+        (c.incarnation.challenge.count.val ≤ c.settings.challenge_limit.val → ch.count.val ≤ c.settings.challenge_limit.val) := by
+  obtain ⟨row, run, sent, challenge, frame, limit, interval, bound, _⟩ :=
+    owe_challenge_ack_window_spec iR iM eR eM c
+  exact ⟨row, run, sent, challenge, frame, limit, interval, bound⟩
 
 /-- Total spec for `arrive.Conn.paws_rejects_fields`. -/
 theorem paws_rejects_fields_spec (c : conn.Conn B E) (flags : U8)
@@ -1521,6 +1606,7 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
 end AeneasSpecs
 
 #print axioms TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_spec
+#print axioms TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_window_spec
 #print axioms TcpLayerTopCloseArriveSyncSpec.note_timestamp_spec
 #print axioms TcpLayerTopCloseArriveSyncSpec.heard_spec
 #print axioms TcpLayerTopCloseArriveSyncSpec.zwp_acked_spec
