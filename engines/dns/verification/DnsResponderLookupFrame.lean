@@ -233,11 +233,12 @@ def StepIn (L : Nat) (r : core.result.Result responder.resolve.Step responder.re
 /-- Every zone row's RDATA is at most 65,535 octets (RDLENGTH, RFC 1035
 4.1.3). -/
 def RowsShort (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X) : Prop :=
-  ∀ i row, responder.store.Server.record MI s i = ok row → row.data_len.val ≤ 65535
+  ∀ i row, i.val < s.records_len.val → responder.store.Server.record MI s i = ok row →
+    row.data_len.val ≤ 65535
 
 theorem Keeps.rowsShort {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : responder.Server M Z R B O S X}
     (h : Keeps MI k s s') (hr : RowsShort MI s) : RowsShort MI s' := by
-  intro i row hrow; rw [h.record] at hrow; exact hr i row hrow
+  intro i row hi hrow; rw [h.record] at hrow; rw [h.records_len] at hi; exact hr i row hi hrow
 
 theorem stepIn_err (L : Nat) (e : responder.resolve.Full) : StepIn L (.Err e) := by
   intro a l h; rcases h with h | h <;> cases h
@@ -1166,7 +1167,9 @@ theorem wildcard_loop_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsRes
     intro s rp next added i r s' rp' hn hk hL hrd hnx h
     rw [responder.resolve.Server.wildcard_loop.eq_def] at h
     split at h
-    · obtain ⟨row, hrow, h⟩ := bind_eq_ok h
+    · rename_i hil
+      have hil' : i.val < s.records_len.val := by scalar_tac
+      obtain ⟨row, hrow, h⟩ := bind_eq_ok h
       obtain ⟨b, -, h⟩ := bind_eq_ok h
       split at h
       · obtain ⟨oc, -, h⟩ := bind_eq_ok h
@@ -1190,7 +1193,7 @@ theorem wildcard_loop_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsRes
               · rw [ok.injEq] at hnext1; subst hnext1
                 simp only [Option.some.injEq, Prod.mk.injEq] at ha
                 obtain ⟨rfl, rfl⟩ := ha
-                exact ⟨hb1 row hrow val hr1, hrd i row hrow⟩
+                exact ⟨hb1 row hrow val hr1, hrd i row hil' hrow⟩
               · rw [ok.injEq] at hnext1; subst hnext1; exact hnx a l ha
             obtain ⟨hm2, hs2⟩ := ih s1 rp1 next1 a1 i1 r s' rp' (by rw [hm1.keeps.records_len]; omega)
               hm1.staged (hm1.keeps.stageLen hL hlaw) (hm1.keeps.rowsShort hrd) hnx1 h
@@ -1342,6 +1345,36 @@ theorem absent_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
 
 /-- `node`: the name's CNAME, whose target lies inside the stage; or the
 rows the QTYPE selects, or NODATA. -/
+theorem first_at_lt (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X) (z : Usize)
+    (x : Slice U8) (a : Usize) (kind : Option U16) :
+    ∀ n (i c : Usize), s.records_len.val - i.val ≤ n →
+      responder.store.Server.first_at_loop MI s z x a kind i = ok (some c) → c.val < s.records_len.val := by
+  intro n
+  induction n with
+  | zero =>
+    intro i c hn h
+    rw [responder.store.Server.first_at_loop] at h
+    simp only [lt_false (by omega : s.records_len.val ≤ i.val), ↓reduceIte] at h
+    simp at h
+  | succ n ih =>
+    intro i c hn h
+    rw [responder.store.Server.first_at_loop] at h
+    split at h
+    · rename_i hil
+      obtain ⟨row, -, h⟩ := bind_eq_ok h
+      split at h
+      · obtain ⟨ko, -, h⟩ := bind_eq_ok h
+        obtain ⟨b, -, h⟩ := bind_eq_ok h
+        split at h
+        · simp only [ok.injEq, Option.some.injEq] at h; subst h; scalar_tac
+        · obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
+          have := add_one_val hi1
+          exact ih i1 c (by omega) h
+      · obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
+        have := add_one_val hi1
+        exact ih i1 c (by omega) h
+    · simp at h
+
 theorem node_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     (k L : Nat) (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (z at_ len : Usize)
     (hk : k ≤ rp.staged.val) (hL : StageLen MI s L) (hrd : RowsShort MI s)
@@ -1350,10 +1383,13 @@ theorem node_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
   unfold responder.resolve.Server.node at h
   split at h
   · obtain ⟨st, -, h⟩ := bind_eq_ok h
-    obtain ⟨o, -, h⟩ := bind_eq_ok h
+    obtain ⟨o, hfa, h⟩ := bind_eq_ok h
     split at h
     · exact node_loop0_moves MI hlaw k L z at_ _ _ _ s rp 0#i32 0#usize r s' rp' le_rfl hk hL h
     · rename_i c
+      have hcl : c.val < s.records_len.val := by
+        unfold responder.store.Server.first_at at hfa
+        exact first_at_lt MI s z _ _ _ _ 0#usize c le_rfl hfa
       obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
       obtain ⟨hm1, hb1⟩ := add_moves MI hlaw s rp _ c _ k hk L hL h1
       simp only [uncurry_apply_pair] at h
@@ -1369,7 +1405,7 @@ theorem node_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
         rcases hal with hal | hal
         · simp only [core.result.Result.Ok.injEq, responder.resolve.Step.Next.injEq] at hal
           obtain ⟨rfl, rfl⟩ := hal
-          exact ⟨hb1 row hrow val hr1, hrd c row hrow⟩
+          exact ⟨hb1 row hrow val hr1, hrd c row hcl hrow⟩
         · cases hal
       · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
         rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
