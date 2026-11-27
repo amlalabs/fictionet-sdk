@@ -12581,6 +12581,39 @@ theorem timers_loop0_spec {c : _root_.Link.Calls.Config} :
     · rw [ok.injEq] at hs1_exec; subst hs1_exec
       rw [hat1, Std.bind_ok]; exact hloop2
 
+/-- A failed neighbour's timer clears its physical slot and preserves
+both pending queues, local addresses, and routers. -/
+theorem neighbour_timer_failed_readback {s s' : ArrayLink} (place : Usize) (n : nd.Neighbour6)
+    (hpl : place.val < 8) (hn : s.nd.cache.val[place.val]? = some n)
+    (hplace : nd.Nd.place Mem s.nd n.address = ok place)
+    (failed : n.failed = true)
+    (run : discovery.Link.neighbour_timer Mem s s.now n = ok s') :
+    s'.nd.cache.val = s.nd.cache.val.set place.val nd.NO_NEIGHBOUR6 ∧
+      s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len ∧
+      s'.owed_up_len = s.owed_up_len ∧ s'.nd.own = s.nd.own ∧ s'.nd.own_len = s.nd.own_len ∧
+      s'.nd.routers = s.nd.routers ∧ s'.nd.solicit_at = s.nd.solicit_at ∧
+      s'.owed_up = s.owed_up ∧ s'.owed_up_start = s.owed_up_start := by
+  have hsmall : place < 8#usize := hpl
+  have hin : place.val < s.nd.cache.to_slice.length := by
+    simpa [Slice.length, Array.val_to_slice, cache_len_8] using hpl
+  have hget : s.nd.cache.to_slice.index_usize place = ok n := by
+    simp only [Slice.index_usize, Slice.getElem?_Usize_eq, Array.val_to_slice, hn]
+  obtain ⟨updated, hupdate, hupdated⟩ := LinkStationSend.ok_of_spec
+    (Slice.update_spec s.nd.cache.to_slice place nd.NO_NEIGHBOUR6 hin)
+  have hbuf : updated.val = s.nd.cache.val.set place.val nd.NO_NEIGHBOUR6 := by
+    rw [hupdated, slice_set_val, Array.val_to_slice]
+  have hnew : (arrayMutBack s.nd.cache updated).val = s.nd.cache.val.set place.val nd.NO_NEIGHBOUR6 := by
+    rw [arrayMutBack_val s.nd.cache updated (by rw [hbuf, List.length_set, cache_len_8]; rfl), hbuf]
+  have hfalse : decide False = false := rfl
+  simp only [discovery.Link.neighbour_timer, failed, ↓reduceIte, discovery.Link.apply6,
+    nd.NO_ACTIONS, Std.bind_ok, Bool.false_eq_true, hfalse, hplace, cache_len_eq, hsmall,
+    mem_cache_ref, array_as_ref_eq, hget, note_ns_evicted_spec, mem_cache_mut, array_as_mut_eq,
+    uncurry_apply_pair, hupdate, ok.injEq] at run
+  subst s'
+  exact ⟨hnew, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+#print axioms neighbour_timer_failed_readback
+
 /-- The timer of a failed row ran out: its cooldown ended and the row is
 removed. The model's entry was already deleted at the failure, so only the
 clock reading moves (`tick`). -/
