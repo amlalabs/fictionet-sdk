@@ -445,7 +445,8 @@ pub struct Data<'a> {
 impl<M: Memory> Server<M> {
     /// Adds a zone with origin `origin` in class `class`, its SOA record
     /// (`soa_ttl`, `soa`) and one NS record at the origin (RFC 1035 section
-    /// 4.2.1, RFC 2181 section 6.1: "the mandatory records in every zone").
+    /// 4.2.1, RFC 2181 section 6.1: "the mandatory records in every zone"):
+    /// `ns` is refused unless it is an NS record owned by the origin.
     /// Where an outer zone held here delegates the origin, the NS records
     /// of that cut and of the new origin are the same RRSet and are kept in
     /// both. Refused when the origin is blocked or already a zone of the
@@ -464,6 +465,9 @@ impl<M: Memory> Server<M> {
             return Err(Refusal::Name);
         }
         if (class == 0) | (class >= 254) | (soa_ttl >= 0x8000_0000) {
+            return Err(Refusal::Data);
+        }
+        if (ns.kind != NS) | !zones::same_name(ns.owner, 0, origin, 0) {
             return Err(Refusal::Data);
         }
         if self.is_blocked(origin, 0) {
@@ -603,7 +607,8 @@ impl<M: Memory> Server<M> {
     /// already held (the same owner, TYPE and data, RFC 2181 section 5) is
     /// not added again. An NS record at the origin of an inner zone held
     /// here, or at the origin of a zone an outer zone held here delegates,
-    /// is added to both zones.
+    /// is added to both zones. A DS record is held only at a cut of the
+    /// zone (RFC 4034 section 5).
     pub fn add_record(&mut self, zone: usize, rec: Data<'_>) -> Result<(), Refusal> {
         if zone >= self.zones_len {
             return Err(Refusal::Zone);
@@ -617,6 +622,7 @@ impl<M: Memory> Server<M> {
         } = rec;
         self.record_ok(zone, name, kind, ttl, rdata)?;
         let pair = self.cut_partner(zone, name, kind)?;
+        self.delegation_ok(zone, name, kind)?;
         if self.held(zone, name, kind, rdata) {
             return Ok(());
         }
@@ -729,6 +735,49 @@ impl<M: Memory> Server<M> {
             }
         }
         Ok(())
+    }
+
+    /// RFC 4034 section 5: "The DS RR appears only on the upper (parental)
+    /// side of a delegation, and is authoritative data in the parent zone".
+    /// A DS record of zone `zone` is at one of its cuts, and an NS record
+    /// strictly below the zone's origin puts none of its DS records below a
+    /// cut.
+    fn delegation_ok(&self, zone: usize, x: &[u8], kind: u16) -> Result<(), Refusal> {
+        if (kind == DS) & !self.is_cut(zone, x) {
+            return Err(Refusal::Outside);
+        }
+        if kind == NS {
+            let origin = self.zone(zone).origin;
+            if names::strictly_below(x, 0, self.octets(), origin) & self.ds_below(zone, x) {
+                return Err(Refusal::Conflict);
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether the name `x` is a cut of zone `zone`: the highest NS record
+    /// of the zone strictly below its origin with `x` at or below its owner
+    /// is owned by `x` (`Zone.cuts`, RFC 2181 section 6).
+    fn is_cut(&self, zone: usize, x: &[u8]) -> bool {
+        match self.cut_of(zone, x, 0) {
+            None => false,
+            Some(i) => self.owned_by(i, x, 0),
+        }
+    }
+
+    /// Whether zone `zone` holds a DS record strictly below the name `x`.
+    fn ds_below(&self, zone: usize, x: &[u8]) -> bool {
+        let mut i = 0;
+        while i < self.records_len {
+            let row = self.record(i);
+            if (row.zone == zone) & (row.kind == DS) {
+                if names::strictly_below(self.octets(), row.owner, x, 0) {
+                    return true;
+                }
+            }
+            i += 1;
+        }
+        false
     }
 
     /// Whether zone `zone` holds data strictly below the name `x`.

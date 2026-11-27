@@ -11,6 +11,7 @@ public import FictionetEngineDns.Groups.responder_store_Server_encodable
 public import FictionetEngineDns.Groups.responder_store_Data
 public import FictionetEngineDns.Groups.responder_store_Server_cut_partner
 public import FictionetEngineDns.Groups.responder_store_Server_held_loop
+public import FictionetEngineDns.Groups.responder_store_Server_is_cut
 public import FictionetEngineDns.Groups.responder_store_Server_below_owner_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -93,61 +94,52 @@ def responder.store.Server.add_record
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue val =>
-        let b ←
-          responder.store.Server.held MemoryInst self zone rec.owner 
-            rec.kind rec.data
-        if b
-        then ok (core.result.Result.Ok (), self)
-        else
-          let room ←
-            match val with
-            | none => ok 1#usize
-            | some _ => ok 2#usize
-          let i ← self.records_len + room
-          let s ←
-            MemoryInst.coreconvertAsRefSelf_RecordsSliceRecordRowInst.as_ref
-              self.arenas.records
-          let i1 := Slice.len s
-          if i > i1
-          then ok (core.result.Result.Err responder.Refusal.NoRoom, self)
+        let r2 ←
+          responder.store.Server.delegation_ok MemoryInst self zone rec.owner
+            rec.kind
+        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          let b ←
+            responder.store.Server.held MemoryInst self zone rec.owner 
+              rec.kind rec.data
+          if b
+          then ok (core.result.Result.Ok (), self)
           else
-            let (r2, self1) ←
-              responder.store.Server.append MemoryInst self rec.owner
-            let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-            match cf2 with
-            | core.ops.control_flow.ControlFlow.Continue val1 =>
-              let (r3, self2) ←
-                responder.store.Server.append MemoryInst self1 rec.data
-              match r3 with
-              | core.result.Result.Ok «at» =>
-                let i2 := Slice.len rec.owner
-                let i3 := Slice.len rec.data
-                let (b1, self3) ←
-                  responder.store.Server.encodable MemoryInst self2 val1 i2
-                    rec.kind z.class «at» i3
-                if b1
-                then
-                  let i4 := Slice.len rec.owner
-                  let i5 := Slice.len rec.data
-                  let self4 ←
-                    responder.store.Server.push_row MemoryInst self3
-                      {
-                        zone,
-                        owner := val1,
-                        owner_len := i4,
-                        kind := rec.kind,
-                        «class» := z.class,
-                        ttl := rec.ttl,
-                        data := «at»,
-                        data_len := i5
-                      }
-                  match val with
-                  | none => ok (core.result.Result.Ok (), self4)
-                  | some other =>
-                    let self5 ←
-                      responder.store.Server.push_row MemoryInst self4
+            let room ←
+              match val with
+              | none => ok 1#usize
+              | some _ => ok 2#usize
+            let i ← self.records_len + room
+            let s ←
+              MemoryInst.coreconvertAsRefSelf_RecordsSliceRecordRowInst.as_ref
+                self.arenas.records
+            let i1 := Slice.len s
+            if i > i1
+            then ok (core.result.Result.Err responder.Refusal.NoRoom, self)
+            else
+              let (r3, self1) ←
+                responder.store.Server.append MemoryInst self rec.owner
+              let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+              match cf3 with
+              | core.ops.control_flow.ControlFlow.Continue val1 =>
+                let (r4, self2) ←
+                  responder.store.Server.append MemoryInst self1 rec.data
+                match r4 with
+                | core.result.Result.Ok «at» =>
+                  let i2 := Slice.len rec.owner
+                  let i3 := Slice.len rec.data
+                  let (b1, self3) ←
+                    responder.store.Server.encodable MemoryInst self2 val1 i2
+                      rec.kind z.class «at» i3
+                  if b1
+                  then
+                    let i4 := Slice.len rec.owner
+                    let i5 := Slice.len rec.data
+                    let self4 ←
+                      responder.store.Server.push_row MemoryInst self3
                         {
-                          zone := other,
+                          zone,
                           owner := val1,
                           owner_len := i4,
                           kind := rec.kind,
@@ -156,18 +148,38 @@ def responder.store.Server.add_record
                           data := «at»,
                           data_len := i5
                         }
-                    ok (core.result.Result.Ok (), self5)
-                else
-                  ok (core.result.Result.Err responder.Refusal.Data,
-                    { self3 with octets_len := self.octets_len })
-              | core.result.Result.Err why =>
-                ok (core.result.Result.Err why,
-                  { self2 with octets_len := self.octets_len })
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r3 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  Unit (core.convert.FromSame responder.Refusal) residual
-              ok (r3, self1)
+                    match val with
+                    | none => ok (core.result.Result.Ok (), self4)
+                    | some other =>
+                      let self5 ←
+                        responder.store.Server.push_row MemoryInst self4
+                          {
+                            zone := other,
+                            owner := val1,
+                            owner_len := i4,
+                            kind := rec.kind,
+                            «class» := z.class,
+                            ttl := rec.ttl,
+                            data := «at»,
+                            data_len := i5
+                          }
+                      ok (core.result.Result.Ok (), self5)
+                  else
+                    ok (core.result.Result.Err responder.Refusal.Data,
+                      { self3 with octets_len := self.octets_len })
+                | core.result.Result.Err why =>
+                  ok (core.result.Result.Err why,
+                    { self2 with octets_len := self.octets_len })
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let r4 ←
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    Unit (core.convert.FromSame responder.Refusal) residual
+                ok (r4, self1)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r3 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Unit (core.convert.FromSame responder.Refusal) residual
+          ok (r3, self)
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual

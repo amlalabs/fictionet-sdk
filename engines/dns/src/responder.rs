@@ -217,11 +217,12 @@ pub enum Refusal {
     Data,
     /// No such zone.
     Zone,
-    /// The owner is not in the zone, or is in another zone.
+    /// The owner is not in the zone, or is in another zone, or a DS
+    /// record's owner is not a cut of the zone (RFC 4034 section 5).
     Outside,
     /// The data would break a rule of the zone: CNAME exclusivity, nothing
-    /// below a DNAME, one SOA, one NXT (RFC 2181 sections 5.3.2, 10.1, RFC
-    /// 6672 section 2.4).
+    /// below a DNAME, one SOA, one NXT, no DS below a cut (RFC 2181
+    /// sections 5.3.2, 10.1, RFC 6672 section 2.4, RFC 4034 section 5).
     Conflict,
     /// The record's TTL differs from its RRSet's (RFC 2181 section 5.2).
     Ttl,
