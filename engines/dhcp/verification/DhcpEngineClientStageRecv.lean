@@ -563,6 +563,87 @@ theorem selecting_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice 
           hcount (matches_of asRef inst c g m hpre.built hx (by rw [hk]; rfl) hid) hsel hx hsid hmx
           hmy hk1 ha1
 
+/-- The receive stage meets its contract. -/
+theorem receive_ok : ReceiveOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst := by
+  intro hlaw config vals entropy c c₁ g T m hinv hF hwithin hroom hquiet hbuilt hin
+  obtain ⟨hroom6, hor, hselc⟩ := room_facts asRef cl inst c hinv.queue hroom
+  have htn := quiet_timer_none asRef cl inst EInst entropy c
+    ⟨hinv.shape.started_le, hinv.now_le⟩ hor hquiet
+  obtain ⟨hlease, hcand, hnext⟩ := none_facts c htn
+  have hfl0 : Floor inst c.arenas.scratch := hinv.scratch_room
+  obtain ⟨-, -, -, hmt, -, -, -⟩ := built_facts asRef hbuilt
+  unfold Client.input at hin
+  by_cases hstop : c.phase = .Stopped
+  · rw [hstop]
+    by_cases hx : m.reading.header.xid = c.xid
+    · obtain ⟨sl, idx, scr, b, hsl, hbuild, hid, hfl, hix, hbiff⟩ :=
+        input_prefix asRef cl inst EInst hlaw c g T m hinv hbuilt
+      simp only [hx, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hsl, hbuild, hid,
+        bind_ok, uncurry] at hin
+      cases b <;> simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, hstop] at hin <;>
+        subst hin <;> exact recv_stopped asRef cl inst EInst c g T idx scr hinv hfl
+    · simp only [hx, bne_iff_ne, ne_eq, not_false_eq_true, ↓reduceIte, Result.ok.injEq] at hin
+      subst hin
+      exact recv_stopped asRef cl inst EInst c g T c.index c.arenas.scratch hinv hfl0
+  · have hpre : Pre asRef inst EInst config vals entropy c g T m :=
+      ⟨hinv, hstop, hlease, hcand, hnext, hroom6, hbuilt⟩
+    split
+    next h => exact absurd h hstop
+    next =>
+      by_cases hx : m.reading.header.xid = c.xid
+      · obtain ⟨sl, idx, scr, b, hsl, hbuild, hid, hfl, hix, hbiff⟩ :=
+          input_prefix asRef cl inst EInst hlaw c g T m hinv hbuilt
+        simp only [hx, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hsl, hbuild, hid,
+          bind_ok, uncurry] at hin
+        cases b with
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at hin
+          subst hin
+          refine recv_noop asRef cl inst EInst c g T idx scr _ hinv hfl hstop hlease hnext
+            (step_unmatched _ _ _ ?_)
+          rintro ⟨-, -, h3⟩
+          exact absurd (hbiff.mpr h3) (by simp)
+        | true =>
+          have hidm := hbiff.mp rfl
+          simp only [↓reduceIte] at hin
+          cases hp : c.phase with
+          | Stopped => exact absurd hp hstop
+          | Init | InitReboot | Bound | Informed =>
+            simp only [hp, Result.ok.injEq] at hin
+            subst hin
+            exact recv_noop asRef cl inst EInst c g T idx scr _ hinv hfl hstop hlease hnext
+              (step_idle _ _ _ (by simp [stateOf, hp, phaseOf]))
+          | Selecting =>
+            simp only [hp] at hin
+            exact selecting_ok asRef cl inst EInst hlaw c c₁ g T m idx scr sl hpre hfl hix hp
+              (hselc hp) hx hidm hin
+          | Requesting | Rebooting | Renewing | Rebinding =>
+            simp only [hp] at hin
+            exact answer_ok asRef cl inst EInst hlaw c c₁ g T m idx scr sl hpre hfl hix
+              (by simp [hp]) hx hidm hin
+          | Informing =>
+            simp only [hp] at hin
+            cases hk : m.reading.kind with
+            | Ack =>
+              simp only [hk] at hin
+              obtain ⟨scr2, q, ns, rfl, hq, hns, hnot, hix2⟩ :=
+                inform_ack_frame asRef cl inst hlaw.1 hin hix hinv.queue (by omega)
+              exact recv_inform asRef cl inst EInst c g T m idx scr2 q ns hpre hix2.scratch hp
+                (matches_of asRef inst c g m hbuilt hx (by rw [hk]; rfl) hidm)
+                (by rw [hmt, hk]; rfl) hq hns hnot
+            | Discover | Offer | Request | Decline | Nak | Release | Inform =>
+              simp only [hk, Result.ok.injEq] at hin
+              subst hin
+              refine recv_noop asRef cl inst EInst c g T idx scr _ hinv hfl hstop hlease hnext
+                (.discard _ _ _ _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
+                  ⟨by simp [stateOf, hp, phaseOf], fun ⟨_, h⟩ => ?_⟩))))))
+              rw [hmt, hk] at h
+              simp [typeOf] at h
+      · simp only [hx, bne_iff_ne, ne_eq, not_false_eq_true, ↓reduceIte, Result.ok.injEq] at hin
+        subst hin
+        exact recv_noop asRef cl inst EInst c g T c.index c.arenas.scratch _ hinv hfl0 hstop hlease
+          hnext (step_unmatched _ _ _ (unmatched_xid asRef inst c g m hbuilt hx))
+
 end Recv
 
 end DhcpClientRecv
