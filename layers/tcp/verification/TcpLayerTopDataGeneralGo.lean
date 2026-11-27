@@ -1395,8 +1395,6 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
     (hnewreno : ∀ e, newRenoRecoveryEnd inc.agreed (entries inc.log) = some e →
       c.send.una.val ≤ c.congestion.recover.val + 1)
     (hlimited : limitedSent inc.agreed (entries inc.log) ≤ c.send_cold.limited_sent.val)
-    (hpostFast : after.congestion.cwnd.val ≤
-      after.congestion.ssthresh.val + 3 * after.congestion.mss.val)
     (hsmssCap : c.congestion.mss.val ≤
       smssCap (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log ++ [Entry.received x m])) :
     let tr := entries inc.log ++ Entry.received x m ::
@@ -1452,7 +1450,7 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
       x.t (UInt32.ofNat c.send.una.val) = true := by
     rw [← env.snd_una]
     exact hfr.trans henters
-  obtain ⟨_, _, _, _, _, _, hmss1, hthreshold, _, _⟩ := hout.2.2.2.1 hdup hguard
+  obtain ⟨_, _, _, _, _, _, hmss1, hthreshold, hpostFast0, _⟩ := hout.2.2.2.1 hdup hguard
   have hsmss : after.congestion.mss = c.congestion.mss := hmss1.trans hmss0
   have ⟨pc, hpc, hpcw, hpss, hpsm⟩ := (hm.cong_sync hft hest).1
   have ⟨_, _, _, _, hpCong, hpAlg⟩ :=
@@ -1513,6 +1511,9 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
     cases hv
     refine ⟨⟨pc, hprevCong, ?_⟩, ?_⟩
     · simp only [hfr', ↓reduceIte]
+      have hpostFast : after.congestion.cwnd.val ≤
+          after.congestion.ssthresh.val + 3 * after.congestion.mss.val := by
+        rw [hmss1]; exact hpostFast0
       exact ⟨hthrLimited, hpostFast⟩
     · have hcapEq : smssCap (tcpLocalConfigOf rb key) net inc.agreed
           ((entries inc.log ++ Entry.received x m ::

@@ -150,8 +150,7 @@ def AckDuplicateOutcome (before after : conn.Conn B E) (seg : arrive.Seg)
     after.congestion.ssthresh.val ≤ lossThresholdFor (isCubic before.settings.algorithm)
       (before.send.max.val - before.send.una.val - before.send_cold.limited_sent.val)
       before.congestion.mss.val ∧
-    (after.congestion.cwnd.val ≤ before.congestion.cwnd.val ∨
-      after.congestion.cwnd.val ≤ after.congestion.ssthresh.val + 3 * before.congestion.mss.val) ∧
+    after.congestion.cwnd.val ≤ after.congestion.ssthresh.val + 3 * before.congestion.mss.val ∧
     (ece = false → PrevLossCap before = false →
       after.congestion.ssthresh.val = lossThresholdFor (isCubic before.settings.algorithm)
         (before.send.max.val - before.send.una.val - before.send_cold.limited_sent.val)

@@ -2022,7 +2022,10 @@ is on). Proved here: the reaction's endpoint rules
 `hfresh_ep`), `karn_sync` (`same_ack_karn_third`), `retrans_timer_ge_lastSend`,
 `ack_allowance_sync`, `ecn_sync` (`same_ack_ecn_sync_third`, with `hoff` and
 `hclock`), and `owed_sync` (`same_ack_owed_sync_slice`; no text, so RCV.NXT
-stays). Named: `halive`, `hretrans`, `hrtimer_armed`. -/
+stays). Named: `halive`, `hretrans`, `hrtimer_armed`, and the fresh loss's
+`hnewreno` (NewReno's recovery end against the row's `recover`), `hlimited`
+(Limited Transmit octets against `limited_sent`) and `hsmssCap`
+(the row's SMSS within the endpoint's segment size cap after the receive). -/
 theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -2130,7 +2133,15 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
       ∀ t0 r0, lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log)
           (UInt32.ofNat c.send.una.val) = some (t0, r0) →
         (t0 : Rat) + r0 ≤
-          ((core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)).val : Rat)) :
+          ((core.num.U64.saturating_add c.now (TcpLayerTopCloseSpec.connRtoU64 c)).val : Rat))
+    -- the fresh loss's NewReno recovery end and Limited Transmit octets
+    (hnewreno : ∀ e, newRenoRecoveryEnd inc.agreed (entries inc.log) = some e →
+      c.send.una.val ≤ c.congestion.recover.val + 1)
+    (hlimited : limitedSent inc.agreed (entries inc.log) ≤ c.send_cold.limited_sent.val)
+    (hsmssCap : ∀ q, c.congestion.mss.val ≤
+      smssCap (tcpLocalConfigOf config.receive_bytes key) (TcpSegmentRfc.netOf netR) inc.agreed
+        (entries inc.log ++
+          [Entry.received (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c) q samp) m])) :
     ∃ rows',
       let s' : Tcp M Bf Rn Rw Ow := { s with
         clock := c.now
@@ -2221,6 +2232,7 @@ theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
     exact TcpLayerTopDataGeneralGoReact.go_slice_third_duplicate_step config.receive_bytes key
       (TcpSegmentRfc.netOf netR) (bufLaw laws) (runsLaw laws) env hmatch0 hest oldSynAcked hrfin hgo
       hseg rfl hverd hack hsyn hfin hak hthird.1 hthird.2.1 hthird.2.2 htime (ecnOn c) optUrg
+      hnewreno hlimited (hsmssCap q)
   have hkept := react_kept (slotRecordId at_ c') (l ++ [procEv (slotRecordId at_ c) inc.pair x m])
     (procInc inc [Entry.received x m])
     ((TcpLayerTopDataGeneralGoReact.lossSuffix c c' c.now.val (ecnOn c)).map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c)))
