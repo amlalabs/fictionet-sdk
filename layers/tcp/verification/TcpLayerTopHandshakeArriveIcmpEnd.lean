@@ -4912,11 +4912,95 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                                     (clockedRel.clock_inv.row_now_le at_ row selectedPath) step.clk_le
                                 · exact Nat.le_trans
                                     (clockedRel.clock_inv.row_now_le j otherRow previousSlot) step.clk_le
+                            have postMatch : RowMatchesInc (bufLaw laws) (runsLaw laws)
+                                ((l ++ [.clockTick t]) ++ reductionBatch reported current)
+                                (slotRecordId at_ row) row1 next := by
+                              exact ?_
+                            have selectedLive : row.state ≠ .Closed := by
+                              intro closed
+                              rw [closed] at hft
+                              exact hft
+                            have newLive : row1.state ≠ .Closed := by
+                              rw [rowShape]
+                              exact selectedLive
+                            have nextSyns :
+                                ourSyns next.proto = ourSyns incPath.proto ∧
+                                peerSyns next.proto = peerSyns incPath.proto ∧
+                                crossingSyns next.proto = crossingSyns incPath.proto := by
+                              change ourSyns (incAfterCongestion reported current).proto = _ ∧
+                                peerSyns (incAfterCongestion reported current).proto = _ ∧
+                                crossingSyns (incAfterCongestion reported current).proto = _
+                              rw [reductionProto]
+                              exact TcpLayerTopDataGeneralGoSyns.syns_snoc_quiet _ _
+                                ⟨rfl, fun _ impossible => (emptyOptionNotSome impossible).elim⟩
+                            have rowChecks : TcpLayerTopFrameHostRows.ChangedRows mem laws config key
+                                final csNext ((l ++ [.clockTick t]) ++ reductionBatch reported current)
+                                at_ row1 next := by
+                              refine
+                                { cold_mask_sound := ?_
+                                  live_no_reset := ?_
+                                  live_no_close_report := ?_
+                                  est_fin_none := ?_
+                                  rx_shift_eq := ?_
+                                  retrans_limits_wf := ?_
+                                  syn_una_iss_sync := ?_
+                                  ts_offset_sync := ?_
+                                  receive_shift_sync := ?_
+                                  pre_sync_clean := ?_
+                                  send_max_le_buf := ?_
+                                  reopen_no_syn_data := ?_
+                                  listen_start_clean := fun starts =>
+                                    (TcpLayerTopFrameHostRows.nextStart_ne_listen _ postMatch.not_ended starts).elim
+                                  all_syns_ws := ?_
+                                  slot_wf := ?_
+                                  closed_inc_ended := ?_
+                                  reopen_saved_sync := ?_ }
+                              · rw [rowShape]; exact pathRows.1.cold_mask_sound at_ row selectedPath
+                              · rw [rowShape]; exact pathRows.1.live_no_reset at_ row selectedPath
+                              · rw [rowShape]; exact pathRows.1.live_no_close_report at_ row selectedPath
+                              · rw [rowShape]; exact pathRows.1.est_fin_none at_ row selectedPath
+                              · rw [rowShape]; exact pathRows.1.rx_shift_eq at_ row selectedPath
+                              · rw [rowShape]; exact pathRows.1.retrans_limits_wf at_ row selectedPath
+                              · rw [rowShape]; exact pathRows.1.syn_una_iss_sync at_ row selectedPath
+                              · rw [rowShape]; exact pathRows.1.ts_offset_sync at_ row selectedPath
+                              · rw [rowShape]; exact pathRows.1.receive_shift_sync at_ row selectedPath
+                              · rw [rowShape]; exact pathRows.1.pre_sync_clean at_ row selectedPath
+                              · rw [rowShape]; exact pathRows.1.send_max_le_buf at_ row selectedPath
+                              · intro segment metadata carriedRead
+                                exact pathRows.1.reopen_no_syn_data _ matchedPath.in_names incPath
+                                  (TcpLayerTopFrameHost.inc_mem step) segment metadata carriedRead
+                              · rw [nextSyns.1, nextSyns.2.1, nextSyns.2.2]
+                                exact pathRows.1.all_syns_ws _ matchedPath.in_names incPath
+                                  (TcpLayerTopFrameHost.inc_mem step)
+                              · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13,
+                                  _, _, nativeFour⟩ := pathRows.1.slot_wf at_ row selectedPath
+                                have nextLast := TcpLayerTopFrameHost.getLast_at step
+                                have idRead := TcpLayerTopFrameHost.recordId_eq step
+                                have shapeCong := congestionWellFormed
+                                rw [rowShape] at shapeCong ⊢
+                                refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13,
+                                  fun closed => (selectedLive closed).elim, ?_, ?_⟩
+                                · intro listen
+                                  have impossible := hft
+                                  rw [listen] at impossible
+                                  exact impossible.elim
+                                · intro four
+                                  obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13,
+                                    f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, _,
+                                    f27, f28, f29, _, _, _, gen⟩ := nativeFour four
+                                  rw [rowShape] at nextLast idRead postMatch
+                                  exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14,
+                                    f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, shapeCong,
+                                    f27, f28, f29, next, nextLast, by rw [idRead]; exact postMatch, gen⟩
+                              · intro unowned
+                                exact (unowned ⟨at_, row1, TcpLayerTopFrameHost.slot_at step, newLive,
+                                  rfl, TcpLayerTopFrameHost.recordId_eq step ▸ postMatch⟩).elim
+                              · exact ?_
                             have postRows : RowsInv mem laws config key final csNext
                                 (l ++ reductionCalls reported current) := by
                               rw [logSplit]
                               exact TcpLayerTopFrameHostRows.rowsInv_after step pathReads pathRows.1
-                                batchReads (logSplit ▸ postClock) ?_ changedPairs
+                                batchReads (logSplit ▸ postClock) rowChecks changedPairs
                             have postRel : TcpTopRel mem laws config key final
                                 (l ++ reductionCalls reported current)
                                 (h ++ [.below (.Upward (.Error p e))]) := by
