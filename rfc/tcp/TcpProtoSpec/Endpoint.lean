@@ -2190,7 +2190,13 @@ def rtoRecoveryPoint (a : Agreed) (tr : List (Entry Message)) : Option UInt32 :=
 `recover` check. RFC 6582 section 3.2 initializes `recover` to ISS and
 sets it to the highest sequence number transmitted on fast retransmit or
 RTO. Eligibility requires the highest cumulatively acknowledged sequence
-number to exceed `recover`, so an ACK exactly at this end leaves it blocked. -/
+number to exceed `recover`, so an ACK exactly at this end leaves it blocked.
+A loss detection that opens a recovery episode (a SACK loss entry, RFC 6675
+section 5, or the fast retransmit that follows its own duplicate ACK) also
+moves the end to SND.NXT, the episode's RecoveryPoint: one re-entry guard
+for both recovery algorithms. A new SACK episode is still admitted once
+SND.UNA reaches that point (`LossDetectedOk`), while NewReno entry stays
+strict. -/
 def newRenoRecoveryEnd (a : Agreed) (tr : List (Entry Message)) : Option UInt32 :=
   (prefixes tr).foldl (fun bound pe =>
     let q := proj pe.1
@@ -2210,6 +2216,8 @@ def newRenoRecoveryEnd (a : Agreed) (tr : List (Entry Message)) : Option UInt32 
           isDuplicateAck a q x && decide (dupAcks a pe.1 = 2) then
         some st.nxt
       else bound
+    | .lossDetected _ _ =>
+      if (lossEpisode a pe.1).1.isNone then some st.nxt else bound
     | _ => bound) none
 
 /-- Both SYNs permit SACK for this connection. -/

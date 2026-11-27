@@ -1741,4 +1741,78 @@ theorem c1_fresh_syn_not_live :
 #print axioms claude_m8_minor_pos
 #print axioms claude_m8_minor_neg
 
+/-! ## One re-entry guard after a SACK episode
+
+A SACK loss entry at SND.UNA = 1001 with SND.NXT = 1009 opens an episode with
+RecoveryPoint 1009 and moves NewReno's recovery end there. The episode sends
+new data to 1017, and an ACK ends it exactly at 1009. -/
+
+private def reSackDup : Rx :=
+  mkRx 20 5001 1001 fAck 5001 (opts := [.sack [⟨1003, 1004⟩, ⟨1005, 1006⟩, ⟨1007, 1008⟩]])
+private def reRetx : Tx := mkTx 21 1001 5001 fAck (data := [1, 2])
+private def reNew1 : Tx := mkTx 22 1009 5001 fAck (data := [9, 10])
+private def reNew2 : Tx := mkTx 23 1011 5001 fAck (data := [11, 12])
+private def reNew3 : Tx := mkTx 24 1013 5001 fAck (data := [13, 14])
+private def reNew4 : Tx := mkTx 25 1015 5001 fAck (data := [15, 16])
+
+private def reEpisode : List (Entry Unit) :=
+  c2Base ++ [.received reSackDup (rMore), .lossDetected 20 1001, .sent reRetx (sMore),
+    .sent reNew1 (sMore), .sent reNew2 (sMore), .sent reNew3 (sMore), .sent reNew4 (sMore)]
+
+private def reAckBelow : Rx := mkRx 26 5001 1003 fAck 5001
+private def reAckAt : Rx := mkRx 30 5001 1009 fAck 5001
+private def reAckAbove : Rx := mkRx 30 5001 1011 fAck 5001
+
+private def reDupAt (t : Nat) : Rx := mkRx t 5001 1009 fAck 5001
+private def reDupAbove (t : Nat) : Rx := mkRx t 5001 1011 fAck 5001
+
+private def reSackAt : Rx :=
+  mkRx 31 5001 1009 fAck 5001 (opts := [.sack [⟨1011, 1012⟩, ⟨1013, 1014⟩, ⟨1015, 1016⟩]])
+
+/-- Below the RecoveryPoint: inside the episode the recovery end stays at
+1009, and no fast retransmit can start. -/
+theorem sack_episode_guard_below :
+    let tr := reEpisode ++ [.received reAckBelow (rMore)]
+    newRenoRecoveryEnd agreed tr = some 1009 ∧ (lossEpisode agreed tr).1.isSome = true := by
+  decide +kernel
+
+/-- At the RecoveryPoint: the ACK that ends the episode exactly at 1009
+leaves NewReno blocked (RFC 6582 section 3.2 needs the ACK to exceed
+`recover`), so the third duplicate ACK at 1009 does not enter fast
+recovery. -/
+theorem sack_episode_guard_equal :
+    let tr := reEpisode ++ [.received reAckAt (rMore), .received (reDupAt 31) (rMore),
+      .received (reDupAt 32) (rMore)]
+    newRenoRecoveryEnd agreed tr = some 1009 ∧ (lossEpisode agreed tr).1 = none ∧
+      dupAcks agreed tr = 2 ∧ isDuplicateAck agreed (proj tr) (reDupAt 33) = true ∧
+      entersFastRecovery agreed tr (reDupAt 33) = false := by
+  decide +kernel
+
+/-- Above the RecoveryPoint: an ACK past 1009 clears the guard, and the
+third duplicate ACK enters fast recovery. -/
+theorem sack_episode_guard_above :
+    let tr := reEpisode ++ [.received reAckAbove (rMore), .received (reDupAbove 31) (rMore),
+      .received (reDupAbove 32) (rMore)]
+    newRenoRecoveryEnd agreed tr = none ∧
+      entersFastRecovery agreed tr (reDupAbove 33) = true := by
+  decide +kernel
+
+/-- SACK admission at equality: with SND.UNA at the RecoveryPoint, SACK
+blocks that make 1009 lost admit a new SACK loss entry (the `LossDetectedOk`
+conditions of `.lossDetected 31 1009` hold, RFC 6675 sections 4 and 5),
+while the same ACK cannot start NewReno. -/
+theorem sack_episode_admits_sack_at_equal :
+    let pre := reEpisode ++ [.received reAckAt (rMore)]
+    let tr := pre ++ [.received reSackAt (rMore)]
+    outstanding (sndState agreed (proj tr)) 1009 = true ∧
+      sackAgreed (proj tr) = true ∧ sackIsLost agreed tr 1009 = true ∧
+      (lossEpisode agreed tr).1 = none ∧ rtoRecoveryPoint agreed tr = none ∧
+      entersFastRecovery agreed pre reSackAt = false := by
+  decide +kernel
+
+#print axioms sack_episode_guard_below
+#print axioms sack_episode_guard_equal
+#print axioms sack_episode_guard_above
+#print axioms sack_episode_admits_sack_at_equal
+
 end TcpProtoSpec.TcpAuditClaudeWitnesses
