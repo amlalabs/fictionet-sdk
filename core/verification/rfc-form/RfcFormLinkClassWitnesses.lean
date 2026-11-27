@@ -479,8 +479,9 @@ theorem arp_failure_reports_and_refuses :
   refine ⟨⟨_, ⟨[], [], rfl, rfl⟩, rfl⟩, ?_, rfl⟩
   apply Or.inr
   apply Or.inl
-  exact ⟨rfl, rfl, by decide, by decide, by simp [arpCooling, arpProbing, State.initial],
-    Or.inr ⟨6000, by simp [arpCooling], by decide⟩⟩
+  exact ⟨rfl, rfl, by decide, by decide,
+    Or.inl ⟨by simp [arpCooling, arpProbing, State.initial],
+      Or.inr ⟨6000, by simp [arpCooling], by decide⟩⟩⟩
 
 open Link.Examples in
 /-- A fresh link cannot fabricate a failure for a next hop it never requested. -/
@@ -501,16 +502,79 @@ theorem arp_failure_before_retry_deadline (q' : State) :
 open Link.Examples in
 /-- The failure stops justifying send refusal when the cooldown ends. -/
 theorem arp_failure_refusal_expires :
-    ¬ SendRefusable (arpCooling.at 6000) xIp 64 .localNetwork := by
-  intro allowed
-  rcases allowed with ⟨wrong, _⟩ | ⟨_, _, _, _, _, absent | cooling⟩ | ⟨_, wrong, _⟩ | ⟨_, hop, wrong, _⟩
-  · cases wrong
-  · simp [State.at, arpCooling, arpProbing, State.initial, Checks.y, Station.Checks.y, Station.Checks.yStation] at absent
-  · obtain ⟨expiry, stored, active⟩ := cooling
+    ¬ SendRefusable Checks.y.station.timeout (arpCooling.at 6000) xIp 64 .localNetwork := by
+  have expired : ¬ (arpCooling.at 6000).ArpCoolingDown xIp := by
+    rintro ⟨expiry, stored, active⟩
     change (xIp, expiry) ∈ [(xIp, 6000)] at stored
     simp only [List.mem_singleton, Prod.mk.injEq] at stored
     rw [stored.2] at active
     exact (Nat.lt_irrefl 6000) active
+  intro allowed
+  rcases allowed with ⟨wrong, _⟩ | ⟨_, _, _, _, ⟨_, absent | cooling⟩ | ⟨cooling, _⟩⟩ |
+    ⟨_, wrong, _⟩ | ⟨_, hop, wrong, _⟩
+  · cases wrong
+  · simp [State.at, arpCooling, arpProbing, State.initial, Checks.y, Station.Checks.y, Station.Checks.yStation] at absent
+  · exact expired cooling
+  · exact expired cooling
+  · simp [xIp] at wrong
+  · have length := congrArg List.length wrong
+    simp [xIp] at length
+
+open Link.Examples in
+private def arpEntryDuringCooldown (clock expiry : Nat) : State :=
+  { arpCooling with
+    failed4 := [(xIp, expiry)]
+    arp := { arpCooling.arp with
+      clock
+      heldBack := some 3000
+      table := [(⟨etherTypeIPv4, xIp, Link.Examples.xMac.toList⟩, clock)] } }
+
+open Link.Examples in
+/-- A matching table entry can be suppressed only with both active timers. -/
+theorem arp_refuses_during_cooldown_and_hold_back :
+    Step Checks.y (arpEntryDuringCooldown 3000 6000) (.sendRefused xIp 64 .localNetwork)
+      (arpEntryDuringCooldown 3000 6000) := by
+  refine ⟨Or.inr (Or.inl ⟨rfl, rfl, by decide, by decide, Or.inr ?_⟩), rfl⟩
+  exact ⟨⟨6000, by simp [arpEntryDuringCooldown], by decide⟩, 3000, rfl, by decide⟩
+
+open Link.Examples in
+/-- A present pair is not refused solely because the link is holding back. -/
+theorem arp_hold_back_alone_cannot_refuse :
+    ¬ SendRefusable Checks.y.station.timeout (arpEntryDuringCooldown 6000 6000) xIp 64 .localNetwork := by
+  have present : ∃ ea ∈ (arpEntryDuringCooldown 6000 6000).arp.table,
+      ea.1.pro = etherTypeIPv4 ∧ ea.1.spa = xIp := by
+    exact ⟨_, List.mem_singleton_self _, rfl, rfl⟩
+  have expired : ¬ (arpEntryDuringCooldown 6000 6000).ArpCoolingDown xIp := by
+    rintro ⟨expiry, stored, active⟩
+    change (xIp, expiry) ∈ [(xIp, 6000)] at stored
+    simp only [List.mem_singleton, Prod.mk.injEq] at stored
+    rw [stored.2] at active
+    exact (Nat.lt_irrefl 6000) active
+  intro allowed
+  rcases allowed with ⟨wrong, _⟩ | ⟨_, _, _, _, ⟨missing, _⟩ | ⟨cooling, _⟩⟩ |
+    ⟨_, wrong, _⟩ | ⟨_, hop, wrong, _⟩
+  · cases wrong
+  · exact missing present
+  · exact expired cooling
+  · simp [xIp] at wrong
+  · have length := congrArg List.length wrong
+    simp [xIp] at length
+
+open Link.Examples in
+/-- The clock ending hold-back removes the permission even with cooldown. -/
+theorem arp_expired_hold_back_cannot_refuse :
+    ¬ SendRefusable Checks.y.station.timeout (arpEntryDuringCooldown 63000 64000) xIp 64 .localNetwork := by
+  have present : ∃ ea ∈ (arpEntryDuringCooldown 63000 64000).arp.table,
+      ea.1.pro = etherTypeIPv4 ∧ ea.1.spa = xIp := by
+    exact ⟨_, List.mem_singleton_self _, rfl, rfl⟩
+  intro allowed
+  rcases allowed with ⟨wrong, _⟩ | ⟨_, _, _, _, ⟨missing, _⟩ | ⟨_, since, holdBack, active⟩⟩ |
+    ⟨_, wrong, _⟩ | ⟨_, hop, wrong, _⟩
+  · cases wrong
+  · exact missing present
+  · change some 3000 = some since at holdBack
+    obtain rfl := Option.some.inj holdBack
+    exact (Nat.lt_irrefl 63000) active
   · simp [xIp] at wrong
   · have length := congrArg List.length wrong
     simp [xIp] at length

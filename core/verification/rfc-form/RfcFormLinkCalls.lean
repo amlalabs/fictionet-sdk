@@ -637,15 +637,17 @@ def State.ArpRetriesExhausted (q : State) (nextHop : Bytes) : Prop :=
 /-- Whether the link may refuse a SEND of `bytes` octets to `nextHop` with
 `f` under RFC 894, RFC 826, RFC 2464 section 2, RFC 4291 sections 2.5.2 and
 2.5.3, and RFC 4861 section 7.2.2. -/
-def SendRefusable (q : State) (nextHop : List UInt8) (bytes : Nat)
+def SendRefusable (arpTimeout : Nat) (q : State) (nextHop : List UInt8) (bytes : Nat)
     (f : StackBoundary.SendRefusal) : Prop :=
   (f = .tooLarge ∧
     ((nextHop.length = 4 ∧ maxClientData < bytes) ∨
      (nextHop.length = 16 ∧ q.nd.vars.linkMtu < bytes))) ∨
   (f = .localNetwork ∧ nextHop.length = 4 ∧ nextHop ≠ [255, 255, 255, 255] ∧
     byteAt nextHop 0 / 16 ≠ 14 ∧
-    (¬ ∃ ea ∈ q.arp.table, ea.1.pro = etherTypeIPv4 ∧ ea.1.spa = nextHop) ∧
-    (q.addrs4 = [] ∨ q.ArpCoolingDown nextHop)) ∨
+    (((¬ ∃ ea ∈ q.arp.table, ea.1.pro = etherTypeIPv4 ∧ ea.1.spa = nextHop) ∧
+      (q.addrs4 = [] ∨ q.ArpCoolingDown nextHop)) ∨
+      (q.ArpCoolingDown nextHop ∧ ∃ since, q.arp.heldBack = some since ∧
+        q.arp.clock < since + arpTimeout))) ∨
   (f = .localNetwork ∧ nextHop.length = 16 ∧ q.nd.ipv6Disabled = true) ∨
   (f = .localNetwork ∧ ∃ hop : Ip6, hop.toList = nextHop ∧ isMulticast hop = false ∧
     (hop = unspecified ∨ hop = loopback ∨
@@ -1168,7 +1170,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
        ((¬ ∃ a : Ip6, a.toList = cf.neighbor) ∧ q' = { q.at t with nd := { q.nd with missedDeadline := m } }))
   | .queryReport a rep, q' => rep = q.reportOf a ∧ q' = q
   | .queryParameters p, q' => p = q.nd.vars.parameters ∧ q' = q
-  | .sendRefused nextHop bytes f, q' => SendRefusable q nextHop bytes f ∧ q' = q
+  | .sendRefused nextHop bytes f, q' => SendRefusable c.station.timeout q nextHop bytes f ∧ q' = q
   | .deviceRefusedSend _ _ _, q' => q' = q
   | .deviceRefusedOwn _ dropped, q' => StepOwn c q dropped q'
   | .up u, q' => ∃ pre post, q.nd.owedUp = pre ++ u :: post ∧
