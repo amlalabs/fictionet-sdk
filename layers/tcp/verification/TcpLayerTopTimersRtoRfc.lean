@@ -1,4 +1,5 @@
 import TcpLayerTopTimersTickRfc
+import TcpLayerTopTimersRetransmit
 import TcpProtoSpec.SendStream
 
 /-! # Phase 4 RTO R2-close & backoff-burst RFC proofs (`TcpLayerTopTimersRtoRfc`)
@@ -36,15 +37,14 @@ variable {Message : Type}
 /-- Qualifying timeout evidence advances the saturated native count once. -/
 theorem due_retransmission_count (a : Agreed) (tr : List (Entry Message))
     (y : UInt32) (t : Nat) (count : U8)
-    (holdest : earliestOutstanding a (proj tr) = some y)
-    (hunanswered : (zeroWindowRegime a (proj tr) &&
-      !(probeTransmissions a tr y).2.isSome) = false)
+    (holdest : earliestRtoPosition a tr = some y)
+    (qualified : rtoCounts a tr y = true)
     (hcount : count.val = min (retransmissionTimeouts a tr y) U8.max) :
     (core.num.U8.saturating_add count 1#u8).val =
       min (retransmissionTimeouts a (tr ++ [.timerExpired t]) y) U8.max := by
   rw [core.num.U8.saturating_add_val_eq, hcount, retransmissionTimeouts_snoc_timeout,
     holdest]
-  simp only [bne_self_eq_false, hunanswered, Bool.false_eq_true, ↓reduceIte]
+  simp only [bne_self_eq_false, qualified, Bool.false_eq_true, ↓reduceIte]
   have hone : (1#u8).val = 1 := rfl
   rw [hone]
   simp only [U8.max, UScalar.max, U8.numBits, UScalarTy.numBits]
@@ -255,6 +255,108 @@ theorem thresholds_of_row {Bf Rn : Type}
     dsimp only [tcpEndpointConfig] at hset
     rw [hset]
 
+/-- A due first-SYN timer advances the same saturated count even while the
+selected SYN still has no physical flight. -/
+theorem deferred_syn_due_trace_count {B E : Type} (row : conn.Conn B E)
+    (a : Agreed) (tr : List (Entry Message)) (t : Nat)
+    (syn : row.incarnation.send.una = row.incarnation.send.iss)
+    (unacknowledged : (sndState a (proj tr)).synAcked = false)
+    (finite : row.incarnation.retrans.una_since.val < seq.FAR.val)
+    (position : earliestRtoPosition a tr = some (UInt32.ofNat row.incarnation.send.una.val))
+    (clock : ordinaryRtoStallSince a tr (UInt32.ofNat row.incarnation.send.una.val) =
+      some row.incarnation.retrans.una_since.val)
+    (count : row.incarnation.retrans.retransmissions.val =
+      min (retransmissionTimeouts a tr (UInt32.ofNat row.incarnation.send.una.val)) U8.max) :
+    (rtoExpiryCount row).val =
+      min (retransmissionTimeouts a (tr ++ [.timerExpired t])
+        (UInt32.ofNat row.incarnation.send.una.val)) U8.max := by
+  have qualified : rtoCounts a tr (UInt32.ofNat row.incarnation.send.una.val) = true := by
+    simp [rtoCounts, rtoStallSince, zeroWindowRegime, unacknowledged, clock]
+  have nativeCount : rtoExpiryCount row =
+      core.num.U8.saturating_add row.incarnation.retrans.retransmissions 1#u8 := by
+    have stillSyn : row.send.una = row.send.iss := syn
+    apply rtoExpiryCount_of_eligible
+    · simpa only [stillSyn, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true,
+        ↓reduceIte] using finite
+    · exact fun answered => answered.1 stillSyn
+  rw [nativeCount]
+  exact due_retransmission_count a tr _ t _ position qualified count
+
+/-- The expiry reaches the SYN R2 threshold exactly at the native counted
+deadline, including while the first handoff is still deferred. -/
+theorem deferred_syn_r2_readback {B E : Type} (row : conn.Conn B E)
+    (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) (now : U64)
+    (syn : row.incarnation.send.una = row.incarnation.send.iss)
+    (unacknowledged : (sndState a (proj tr)).synAcked = false)
+    (origin : deferredRtoOrigin a tr =
+      some ⟨row.incarnation.retrans.una_since.val,
+        UInt32.ofNat row.incarnation.send.una.val, true, none⟩)
+    (position : earliestRtoPosition a tr = some (UInt32.ofNat row.incarnation.send.una.val))
+    (finite : row.incarnation.retrans.una_since.val < seq.FAR.val)
+    (count : row.incarnation.retrans.retransmissions.val =
+      min (retransmissionTimeouts a tr (UInt32.ofNat row.incarnation.send.una.val)) U8.max)
+    (r1 : cfg.r1Syn = .timeouts 3) (r2 : cfg.r2Syn = some (.elapsed 180000)) :
+    let y := UInt32.ofNat row.incarnation.send.una.val
+    (thresholds cfg a tr y).2 = some (.timeoutsAndElapsed 4 180000) ∧
+      r2ReachedAtTimeout a tr y now.val (.timeoutsAndElapsed 4 180000) =
+        decide (4 ≤ (rtoExpiryCount row).val ∧
+          row.incarnation.retrans.una_since.val + 180000 ≤ now.val) := by
+  dsimp only
+  let y := UInt32.ofNat row.incarnation.send.una.val
+  have clock : ordinaryRtoStallSince a tr y = some row.incarnation.retrans.una_since.val := by
+    simp [ordinaryRtoStallSince, origin, y]
+  have afterCount := deferred_syn_due_trace_count row a tr now.val syn unacknowledged finite
+    position clock count
+  have projection : proj (tr ++ [.timerExpired now.val]) = proj tr := by
+    unfold proj
+    rw [List.filterMap_append]
+    exact List.append_nil _
+  have dueClock : rtoStallSince a (tr ++ [.timerExpired now.val]) y =
+      some row.incarnation.retrans.una_since.val := by
+    simp [rtoStallSince, zeroWindowRegime, projection, unacknowledged,
+      ordinaryRtoStallSince, deferredRtoOrigin_snoc_timer, origin, y]
+  constructor
+  · simp [thresholds, origin, unacknowledged, r1, r2, r2AboveR1]
+  · change TcpProtoSpec.reached a (tr ++ [.timerExpired now.val]) y now.val
+      (.timeoutsAndElapsed 4 180000) = _
+    have reachesCount : (4 ≤ retransmissionTimeouts a (tr ++ [.timerExpired now.val]) y) ↔
+        (4 ≤ (rtoExpiryCount row).val) := by
+      change (rtoExpiryCount row).val =
+        min (retransmissionTimeouts a (tr ++ [.timerExpired now.val]) y) U8.max at afterCount
+      rw [afterCount]
+      have ceiling : 4 ≤ U8.max := by
+        norm_num [U8.max, UScalar.max, U8.numBits, UScalarTy.numBits]
+      omega
+    simp only [TcpProtoSpec.reached, dueClock, Option.any_some, reachesCount]
+    by_cases enough : 4 ≤ (rtoExpiryCount row).val <;> simp [enough]
+
+#print axioms deferred_syn_r2_readback
+
+/-- An unsent local SYN has introduced no ECN marking in any prefix. -/
+private theorem no_ecn_mark_before_first_syn (tr : List (Entry Message))
+    (noSyn : ourSyns (proj tr) = []) (i : Nat) :
+    ecnMayMark (proj (tr.take i)) = false := by
+  unfold ecnMayMark
+  have noSetup : ((txs (proj (tr.take i))).any (·.seg.isEcnSetup)) = false := by
+    apply Bool.eq_false_iff.mpr
+    intro setup
+    obtain ⟨x, pref, marked⟩ := List.any_eq_true.mp setup
+    have hasSyn : x.seg.isSyn = true := by
+      unfold Segment.isEcnSetup Segment.isEcnSetupSyn Segment.isEcnSetupSynAck
+        Segment.isInitialSyn Segment.isSynAck at marked
+      by_cases flag : x.seg.header.flags.syn = true
+      · exact flag
+      · simp [Bool.eq_false_iff.mpr flag] at marked
+    have whole : x ∈ txs (proj tr) := by
+      obtain ⟨ev, hEv, hTx⟩ := List.mem_filterMap.mp pref
+      obtain ⟨entry, hEntry, hProj⟩ := List.mem_filterMap.mp hEv
+      exact List.mem_filterMap.mpr ⟨ev, List.mem_filterMap.mpr
+        ⟨entry, List.mem_of_mem_take hEntry, hProj⟩, hTx⟩
+    have sent : x.seg ∈ ourSyns (proj tr) :=
+      List.mem_filter.mpr ⟨List.mem_map_of_mem whole, hasSyn⟩
+    exact (List.not_mem_nil (noSyn ▸ sent)).elim
+  simp [noSetup]
+
 theorem reached_of_row {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -269,6 +371,7 @@ theorem reached_of_row {Bf Rn : Type}
     (huna_since_le : row.retrans.una_since.val ≤ now.val)
     (hprobe_since_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)
     (hsyn_acked : (sndState inc.agreed inc.proto).synAcked = false ↔ row.send.una = row.send.iss)
+    (noDeferred : deferredRtoOrigin inc.agreed (entries inc.log) = none)
     (hfinite :
       (if row.send.una ≠ row.send.iss ∧ row.send.window = 0#u64
         then row.retrans.probe_since else row.retrans.una_since).val < seq.FAR.val ∨ 0 < ms) :
@@ -293,7 +396,8 @@ theorem reached_of_row {Bf Rn : Type}
     constructor
     · intro h; exact ⟨by rcases hfinite with h | h <;> omega, by omega⟩
     · rintro ⟨_, h2⟩; omega
-  unfold reached
+  simp only [reached, rtoStallSince, ordinaryRtoStallSince, rtoProbeSince, noDeferred,
+    Option.filter_none, Option.map_none, Option.bind_none, Option.none_or]
   rw [hproto]
   by_cases hsyn : row.send.una = row.send.iss
   · have hsa_f := hsyn_acked.mpr hsyn
@@ -387,6 +491,7 @@ theorem r2_timeout_close_rfc {Bf Rn : Type}
       (∀ j, i < j → j < (entries inc.log).length → ∀ e', (entries inc.log)[j]? = some e' →
         (match e' with | .timerExpired _ => False | _ => True)) →
       (x.t : Rat) + rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) i ≤ (now.val : Rat))
+    (noDeferred : deferredRtoOrigin inc.agreed (entries inc.log) = none)
     (hcount : 4 ≤ retransmissionTimeouts inc.agreed
       (entries inc.log ++ [.timerExpired now.val]) (UInt32.ofNat row.send.una.val))
     (hr2_hit :
@@ -428,8 +533,11 @@ theorem r2_timeout_close_rfc {Bf Rn : Type}
     by_cases hu : row.send.una = row.send.iss <;> by_cases hw : row.send.window = 0#u64 <;>
       simpa [syn, hu, hw] using hr2_hit.1
   have hreach := reached_of_row now r2.val hrm hft hnot_tw hiss hmax huna_since_le
-    hprobe_since_le hsyn_acked hfinite
-  refine ⟨UInt32.ofNat row.send.una.val, .timeoutsAndElapsed 4 r2.val, hpa_f, heo, ?_, ?_, ?_⟩
+    hprobe_since_le hsyn_acked noDeferred hfinite
+  have position : earliestRtoPosition inc.agreed (entries inc.log) =
+      some (UInt32.ofNat row.send.una.val) := by
+    simp [earliestRtoPosition, heo, show proj (entries inc.log) = inc.proto from rfl]
+  refine ⟨UInt32.ofNat row.send.una.val, .timeoutsAndElapsed 4 r2.val, hpa_f, position, ?_, ?_, ?_⟩
   · rw [hth]
     change (Threshold.timeouts 3,
       if r2 = seq.FAR then none else some (Threshold.timeoutsAndElapsed 4 r2.val)).2 =
@@ -437,7 +545,7 @@ theorem r2_timeout_close_rfc {Bf Rn : Type}
     dsimp only
     rw [ite_eq_right hr2_ne]
   · have hout := TcpLayerTopTimersUserTimeout.outstanding_of_earliestOutstanding heo
-    rw [r2ReachedAtTimeout.eq_def, reached_timeoutsAndElapsed, reached_elapsed_snoc_timeout _ _ _ _ _ hout,
+    rw [reached_timeoutsAndElapsed, reached_elapsed_snoc_timeout _ _ _ _ _ hout,
       hreach, Bool.and_eq_true]
     exact ⟨decide_eq_true hcount, decide_eq_true ⟨hr2_hit.1, hr2_hit.2.2.1⟩⟩
   · intro haw f hf
@@ -445,7 +553,12 @@ theorem r2_timeout_close_rfc {Bf Rn : Type}
     have hnsyn : (sndState inc.agreed inc.proto).synAcked = false := by
       simp only [Bool.and_eq_true, Bool.not_eq_true'] at haw; exact haw.2
     have hsyn_eq : row.send.una = row.send.iss := hsyn_acked.mp hnsyn
-    rw [first_transmission_eq_una_since_of_syn hrm hft hmax hsyn_eq] at hf
+    have hout := TcpLayerTopTimersUserTimeout.outstanding_of_earliestOutstanding heo
+    rw [TcpLayerTopTimersCloseRfc.snoc_timerExpired_ordinaryRtoStallSince _ _ _ _ hout] at hf
+    unfold ordinaryRtoStallSince at hf
+    rw [noDeferred] at hf
+    change stalledSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) = some f at hf
+    rw [(hrm.retrans_sync hft hmax).1] at hf
     have hf_le : f ≤ row.retrans.una_since.val := by cases hf; exact Nat.le_refl _
     have hr2_val : r2.val = 180000 := by
       simp [r2, syn, hsyn_eq, hr2s]
@@ -455,6 +568,108 @@ theorem r2_timeout_close_rfc {Bf Rn : Type}
     have hge := hr2_hit.2.2.1
     rw [hsince_eq, hr2_val] at hge
     omega
+
+/-- A counted expiry can close the waiting first SYN before any wire
+transmission. The handshake minimum has no physical first send to check. -/
+theorem deferred_syn_close_cond {B E : Type} (row : conn.Conn B E)
+    (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) (now : U64)
+    (syn : row.incarnation.send.una = row.incarnation.send.iss)
+    (noSyn : ourSyns (proj tr) = [])
+    (noFlight : earliestOutstanding a (proj tr) = none)
+    (unacknowledged : (sndState a (proj tr)).synAcked = false)
+    (origin : deferredRtoOrigin a tr =
+      some ⟨row.incarnation.retrans.una_since.val,
+        UInt32.ofNat row.incarnation.send.una.val, true, none⟩)
+    (finite : row.incarnation.retrans.una_since.val < seq.FAR.val)
+    (count : row.incarnation.retrans.retransmissions.val =
+      min (retransmissionTimeouts a tr (UInt32.ofNat row.incarnation.send.una.val)) U8.max)
+    (hit : 4 ≤ (rtoExpiryCount row).val ∧
+      row.incarnation.retrans.una_since.val + 180000 ≤ now.val)
+    (r1 : cfg.r1Syn = .timeouts 3) (r2 : cfg.r2Syn = some (.elapsed 180000)) :
+    TimerCloseCond cfg a tr now.val .r2Timeout := by
+  let pos := UInt32.ofNat row.incarnation.send.una.val
+  have oldest : earliestRtoPosition a tr = some pos := by
+    simp [earliestRtoPosition, noFlight, origin, pos]
+  obtain ⟨threshold, decision⟩ := deferred_syn_r2_readback row cfg a tr now syn
+    unacknowledged origin oldest finite count r1 r2
+  have noIss := TcpProtoSpec.SendStream.iss_none_of_ourSyns_nil (a := a) (proj tr) noSyn
+  have reachedR2 : reached a (tr ++ [.timerExpired now.val]) pos now.val
+      (.timeoutsAndElapsed 4 180000) = true :=
+    decision.trans (decide_eq_true hit)
+  refine ⟨?_, ⟨pos, .timeoutsAndElapsed 4 180000, ?_, oldest, threshold, reachedR2, ?_⟩, ?_⟩
+  · simp [userTimeoutExpiredAt, noFlight]
+  · simp [probesAnswered, adoptedZero, effectiveWindow, unacknowledged,
+      show (sndState a (proj tr)).wnd = none from by
+        rcases preSyn_sndState a (proj tr) unacknowledged with own | ⟨other, _⟩
+        · exact own.2
+        · rw [noIss] at other; cases other]
+  · simp [awaitingSynAck, noIss]
+  · intro i x m _ _ _ marked
+    rw [no_ecn_mark_before_first_syn tr noSyn i] at marked
+    cases marked
+
+#print axioms deferred_syn_close_cond
+
+/-- The first SYN may already be on the wire when its native R2 timer closes
+the active open. The ordinary retry age still begins at the first handoff. -/
+theorem active_syn_handoff_r2_close {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row after : conn.Conn B E) (cfg : EndpointConfig) (a : Agreed)
+    (tr : List (Entry Message)) (now : U64)
+    (opening : row.incarnation.state = .SynSent)
+    (syn : row.incarnation.send.una = row.incarnation.send.iss)
+    (nativeLimit : row.incarnation.retrans.r2_syn_ms.val = 180000)
+    (unacknowledged : (sndState a (proj tr)).synAcked = false)
+    (oldest : earliestOutstanding a (proj tr) =
+      some (UInt32.ofNat row.incarnation.send.una.val))
+    (origin : deferredRtoOrigin a tr =
+      some ⟨row.incarnation.retrans.una_since.val,
+        UInt32.ofNat row.incarnation.send.una.val, true, none⟩)
+    (finite : row.incarnation.retrans.una_since.val < seq.FAR.val)
+    (count : row.incarnation.retrans.retransmissions.val =
+      min (retransmissionTimeouts a tr (UInt32.ofNat row.incarnation.send.una.val)) U8.max)
+    (hit : 4 ≤ (rtoExpiryCount row).val ∧
+      row.incarnation.retrans.una_since.val + 180000 ≤ now.val)
+    (r1 : cfg.r1Syn = .timeouts 3) (r2 : cfg.r2Syn = some (.elapsed 180000))
+    (userTimer : userTimeoutExpiredAt a tr now.val = false)
+    (noAnswer : probesAnswered a (proj tr) = false)
+    (noEce : ∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
+      x.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →
+      reducedThisWindow a (tr.take i) = false →
+      ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
+      (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
+        match e' with | .timerExpired _ => False | _ => True) →
+      (x.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (now.val : Rat))
+    (run : output.Conn.retransmit_timeout bR bM eR eM row now = ok after) :
+    TimerCloseCond cfg a tr now.val .r2Timeout ∧
+      after.incarnation.state = .Closed ∧ after.incarnation.timers = conn.Timers.NONE ∧
+      after.incarnation.retrans.retransmissions = rtoExpiryCount row ∧
+      after.incarnation.retrans.r1_advised = true ∧
+      after.incarnation.retrans.negative_advice_owed = true ∧
+      after.reports.close = .Aborted ∧ after.reports.pending = true ∧
+      after.reports.r1 = (row.reports.r1 || (!row.incarnation.retrans.r1_advised &&
+        (match row.settings.reports with | .On => true | .Off => false))) := by
+  let position := UInt32.ofNat row.incarnation.send.una.val
+  have selected : earliestRtoPosition a tr = some position := by
+    simp [earliestRtoPosition, oldest, position]
+  obtain ⟨threshold, expired⟩ := deferred_syn_r2_readback row cfg a tr now syn
+    unacknowledged origin selected finite count r1 r2
+  have reached := expired.trans (decide_eq_true hit)
+  have handoff : ordinaryRtoStallSince a (tr ++ [.timerExpired now.val]) position =
+      some row.incarnation.retrans.una_since.val := by
+    simp [ordinaryRtoStallSince, deferredRtoOrigin_snoc_timer, origin, position]
+  refine ⟨⟨userTimer, ⟨position, .timeoutsAndElapsed 4 180000, noAnswer, selected, threshold,
+    reached, ?_⟩, noEce⟩, ?_⟩
+  · intro _ first since
+    rw [handoff] at since
+    obtain rfl := Option.some.inj since
+    exact hit.2
+  · exact TcpLayerTopTimersTickRto.retransmit_timeout_active_syn_close bR bM eR eM
+      row after now opening syn finite nativeLimit hit run
+
+#print axioms active_syn_handoff_r2_close
+
 
 /-! ## 4. Branch 4 (non-closing RTO backoff) 1–5 step `AuxRfc` burst -/
 

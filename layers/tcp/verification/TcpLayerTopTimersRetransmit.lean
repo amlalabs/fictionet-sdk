@@ -1116,6 +1116,55 @@ theorem retransmit_timeout_waiting_syn_readback {B E : Type}
       rw [shape] <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, doubled, timer⟩
   · exact (conflict noFlight).elim
 
+/-- The active open's counted expiry closes the row and keeps the R1 report
+and advice fields written before the close. -/
+theorem retransmit_timeout_active_syn_close {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row after : conn.Conn B E) (now : U64)
+    (opening : row.incarnation.state = .SynSent)
+    (syn : row.incarnation.send.una = row.incarnation.send.iss)
+    (finite : row.incarnation.retrans.una_since.val < seq.FAR.val)
+    (r2 : row.incarnation.retrans.r2_syn_ms.val = 180000)
+    (enough : 4 ≤ (rtoExpiryCount row).val ∧
+      row.incarnation.retrans.una_since.val + 180000 ≤ now.val)
+    (run : output.Conn.retransmit_timeout bR bM eR eM row now = ok after) :
+    after.incarnation.state = .Closed ∧ after.incarnation.timers = conn.Timers.NONE ∧
+      after.incarnation.retrans.retransmissions = rtoExpiryCount row ∧
+      after.incarnation.retrans.r1_advised = true ∧
+      after.incarnation.retrans.negative_advice_owed = true ∧
+      after.reports.close = .Aborted ∧ after.reports.pending = true ∧
+      after.reports.r1 = (row.reports.r1 || (!row.incarnation.retrans.r1_advised &&
+        (match row.settings.reports with | .On => true | .Off => false))) := by
+  have threshold : conn.R1_RETRANSMISSIONS.val = 3 := by rw [conn.R1_RETRANSMISSIONS]; rfl
+  have elapsed : row.incarnation.retrans.r2_syn_ms.val ≤
+      now.val - row.incarnation.retrans.una_since.val := by rw [r2]; omega
+  have limitFinite : row.incarnation.retrans.r2_syn_ms.val < seq.FAR.val := by
+    rw [r2, seq_FAR_nat]
+    decide
+  have ordinary : row.send.una = row.send.iss := syn
+  obtain ⟨row', actual, _, _, closed⟩ := retransmit_timeout_r2 bR bM eR eM row now
+    (by
+      have late : conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val := by
+        rw [threshold]; omega
+      simpa only [ordinary, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true,
+        ↓reduceIte, ne_eq, not_true_eq_false, false_and, not_false_eq_true, and_true] using
+        (And.intro finite ⟨late, limitFinite, elapsed⟩))
+  have same := ok_inj (actual.symm.trans run)
+  subst after
+  obtain ⟨_, _, closed⟩ := closed (by simp [opening])
+  have advice : row.incarnation.retrans.una_since.val < seq.FAR.val ∧
+      conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val :=
+    ⟨finite, by rw [threshold]; omega⟩
+  simp only [ordinary, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true,
+    ↓reduceIte, ne_eq, not_true_eq_false, false_and, not_false_eq_true, and_true, advice] at closed
+  rw [closed]
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
+  cases old : row.incarnation.retrans.r1_advised <;> cases setting : row.settings.reports <;>
+    simp [old, setting]
+
+#print axioms retransmit_timeout_active_syn_close
+
 open Classical in
 /-- The actual non-closing timeout branch retains the estimator endpoints
 while backing off its timeout and updating congestion and retransmission state. -/

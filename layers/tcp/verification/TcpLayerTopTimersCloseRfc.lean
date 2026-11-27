@@ -251,10 +251,11 @@ def TimerCloseCond {M : Type} (cfg : EndpointConfig) (a : Agreed)
       userTimeoutExpiredAt a tr t = false ∧
       (∃ y r2,
         probesAnswered a (proj tr) = false ∧
-        earliestOutstanding a (proj tr) = some y ∧
+        earliestRtoPosition a tr = some y ∧
         (thresholds cfg a tr y).2 = some r2 ∧
-        r2ReachedAtTimeout a tr y t r2 = true ∧
-        (awaitingSynAck a (proj tr) = true → ∀ f, (transmissions a tr y).2 = some f → f + 180000 ≤ t)) ∧
+        reached a (tr ++ [.timerExpired t]) y t r2 = true ∧
+        (awaitingSynAck a (proj tr) = true → ∀ f,
+          ordinaryRtoStallSince a (tr ++ [.timerExpired t]) y = some f → f + 180000 ≤ t)) ∧
       (∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
         x.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →
         reducedThisWindow a (tr.take i) = false →
@@ -266,10 +267,11 @@ def TimerCloseCond {M : Type} (cfg : EndpointConfig) (a : Agreed)
       (userTimeoutExpiredAt a tr t = false ∧
       (∃ y r2,
         probesAnswered a (proj tr) = false ∧
-        earliestOutstanding a (proj tr) = some y ∧
+        earliestRtoPosition a tr = some y ∧
         (thresholds cfg a tr y).2 = some r2 ∧
-        r2ReachedAtTimeout a tr y t r2 = true ∧
-        (awaitingSynAck a (proj tr) = true → ∀ f, (transmissions a tr y).2 = some f → f + 180000 ≤ t)) ∧
+        reached a (tr ++ [.timerExpired t]) y t r2 = true ∧
+        (awaitingSynAck a (proj tr) = true → ∀ f,
+          ordinaryRtoStallSince a (tr ++ [.timerExpired t]) y = some f → f + 180000 ≤ t)) ∧
       (∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
         x.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →
         reducedThisWindow a (tr.take i) = false →
@@ -314,13 +316,13 @@ private theorem snoc_timerExpired_thresholds {M : Type} (cfg : EndpointConfig) (
     (tr : List (Entry M)) (t : Nat) (y : UInt32) :
     thresholds cfg a (tr ++ [Entry.timerExpired t]) y = thresholds cfg a tr y := by
   unfold thresholds
-  rw [snoc_timerExpired_proj, snoc_timerExpired_r2Now]
+  rw [snoc_timerExpired_proj, snoc_timerExpired_r2Now, deferredRtoOrigin_snoc_timer]
 
 private theorem prefixes_snoc_local {α : Type} (xs : List α) (e : α) :
     prefixes (xs ++ [e]) = prefixes xs ++ [(xs, e)] := by
   simpa [prefixes, prefixesAux] using prefixesAux_append [] xs [e]
 
-private theorem snoc_timerExpired_transmissions {M : Type} (a : Agreed)
+theorem snoc_timerExpired_transmissions {M : Type} (a : Agreed)
     (tr : List (Entry M)) (t : Nat) (y : UInt32)
     (hout : outstanding (sndState a (proj tr)) y = true) :
     transmissions a (tr ++ [Entry.timerExpired t]) y = transmissions a tr y := by
@@ -330,53 +332,15 @@ private theorem snoc_timerExpired_transmissions {M : Type} (a : Agreed)
   rw [snoc_timerExpired_proj, hout]
   simp
 
-private theorem snoc_timerExpired_probeTransmissions {M : Type} (a : Agreed)
+theorem snoc_timerExpired_ordinaryRtoStallSince {M : Type} (a : Agreed)
     (tr : List (Entry M)) (t : Nat) (y : UInt32)
-    (hout : outstanding (sndState a (proj tr)) y = true) :
-    probeTransmissions a (tr ++ [Entry.timerExpired t]) y = probeTransmissions a tr y := by
-  unfold probeTransmissions
-  rw [prefixes_snoc_local, List.foldl_append, List.foldl_cons, List.foldl_nil]
-  dsimp only
-  rw [snoc_timerExpired_proj, hout]
-  simp
-
-private theorem snoc_timerExpired_reached {M : Type} (a : Agreed)
-    (tr : List (Entry M)) (t : Nat) (y : UInt32) (th : Threshold)
-    (hout : outstanding (sndState a (proj tr)) y = true) :
-    reached a (tr ++ [Entry.timerExpired t]) y t th = r2ReachedAtTimeout a tr y t th := by
-  induction th with
-  | count n =>
-    unfold r2ReachedAtTimeout reached effectiveTransmissions
-    rw [snoc_timerExpired_proj, snoc_timerExpired_probeTransmissions a tr t y hout,
-      snoc_timerExpired_transmissions a tr t y hout]
-  | elapsed ms => exact reached_elapsed_snoc_timeout a tr y t ms hout
-  | timeouts _ | timeoutsAndElapsed _ _ => rfl
-  | both b c ihb ihc => rw [reached_both, ihb, ihc]; rfl
-
-private theorem outstanding_of_earliest {a : Agreed} {p : List Event} {y : UInt32}
-    (hy : earliestOutstanding a p = some y) :
-    outstanding (sndState a p) y = true := by
-  unfold earliestOutstanding at hy; dsimp only at hy
-  split at hy
-  · rename_i hcond
-    obtain rfl := Option.some.inj hy
-    simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hcond
-    unfold outstanding; rw [hcond.1, Bool.true_and]
-    unfold inRange32
-    have hlt : (sndState a p).una.toNat < 2 ^ 32 := (sndState a p).una.toNat_lt
-    have hdist : SerialArithmetic.distance SerialArithmetic.tcpBits
-        (sndState a p).una.toNat (sndState a p).una.toNat = some 0 := by
-      simp [SerialArithmetic.distance, SerialArithmetic.tcpBits, SerialArithmetic.modulus,
-        SerialArithmetic.half, SerialArithmetic.Valid]; omega
-    rw [hdist]; simp only [Option.any_some, decide_eq_true_eq]
-    by_contra hle
-    have h0 : ((sndState a p).nxt - (sndState a p).una).toNat = 0 := by omega
-    have hsub0 : (sndState a p).nxt - (sndState a p).una = 0 := UInt32.ext h0
-    have heq : (sndState a p).una = (sndState a p).nxt := by
-      have := congrArg (· + (sndState a p).una) hsub0
-      simpa using this.symm
-    exact hcond.2 heq
-  · cases hy
+    (outstanding : outstanding (sndState a (proj tr)) y = true) :
+    ordinaryRtoStallSince a (tr ++ [.timerExpired t]) y = ordinaryRtoStallSince a tr y := by
+  have nonWire : TcpLayerTopTimersUserTimeout.IsNonWireTxRx (Entry.timerExpired (Message := M) t) := by
+    simp [TcpLayerTopTimersUserTimeout.IsNonWireTxRx]
+  unfold ordinaryRtoStallSince
+  rw [deferredRtoOrigin_snoc_timer,
+    TcpLayerTopTimersUserTimeout.stalledSince_snoc_nonTxRx a tr (.timerExpired t) y nonWire outstanding]
 
 /-! ## 4. Unified preservation theorem for all four timer-close bursts -/
 
@@ -700,16 +664,13 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
             Option.some.injEq, Entry.wire.injEq, Event.closed.injEq] at hi
           obtain ⟨rfl, _⟩ := hi
           obtain ⟨_, ⟨y, r2, hpa, heo, hr2, hreach, hsyn⟩, _⟩ := hcond
-          have hout : outstanding (sndState a (proj tr)) y = true := outstanding_of_earliest heo
           left
           refine ⟨tr.length, t, y, r2, inResponse_append_next tr _ _ _,
             by rw [List.getElem?_append_right (Nat.le_refl _)]; simp [es, timerCloseEntries], ?_⟩
           have htk : tr'.take (tr.length + 1) = tr ++ [Entry.timerExpired t] :=
             timerClose_proj_take_r2 tr t
           dsimp only
-          rw [htk, snoc_timerExpired_proj, snoc_timerExpired_thresholds,
-            snoc_timerExpired_reached a tr t y r2 hout,
-            snoc_timerExpired_transmissions a tr t y hout]
+          rw [htk, snoc_timerExpired_proj, snoc_timerExpired_thresholds, earliestRtoPosition_snoc_timer]
           exact ⟨hpa, heo, hr2, hreach, hsyn⟩
         | r2ToListen =>
           rw [List.getElem?_append_right (Nat.not_lt.mp hilt)] at hi
@@ -728,16 +689,13 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
             Option.some.injEq, Entry.wire.injEq, Event.closed.injEq] at hi
           obtain ⟨rfl, _⟩ := hi
           obtain ⟨⟨_, ⟨y, r2, hpa, heo, hr2, hreach, hsyn⟩, _⟩, _, _⟩ := hcond
-          have hout : outstanding (sndState a (proj tr)) y = true := outstanding_of_earliest heo
           left
           refine ⟨tr.length, t, y, r2, inResponse_append_next tr _ _ _,
             by rw [List.getElem?_append_right (Nat.le_refl _)]; simp [es, timerCloseEntries], ?_⟩
           have htk : tr'.take (tr.length + 1) = tr ++ [Entry.timerExpired t] :=
             timerClose_proj_take_r2ToListen tr t
           dsimp only
-          rw [htk, snoc_timerExpired_proj, snoc_timerExpired_thresholds,
-            snoc_timerExpired_reached a tr t y r2 hout,
-            snoc_timerExpired_transmissions a tr t y hout]
+          rw [htk, snoc_timerExpired_proj, snoc_timerExpired_thresholds, earliestRtoPosition_snoc_timer]
           exact ⟨hpa, heo, hr2, hreach, hsyn⟩
     -- KeepAliveOk
     · exact forall_prefixes_append hKeepAlive (fun pre e he => by
