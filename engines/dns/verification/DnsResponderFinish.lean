@@ -738,4 +738,73 @@ theorem sum_flat (bytes : List Std.U8) :
     simp only [List.map_cons, List.sum_cons, List.flatMap_cons, List.length_append, ih]
     rw [recSize_flat _ _ _ hxy]
 
+/-! ## Headers and lengths of the three replies -/
+
+/-- The header with TC set differs from the one with TC clear in TC alone. -/
+theorem header_tc (id q r : Nat) (aa : Bool) (hid : id < 2 ^ 16) :
+    Dns.decodeHeader (Dns.beBytes 2 id ++ Dns.beBytes 2 (flagsAT q r aa true)) =
+      { Dns.decodeHeader (Dns.beBytes 2 id ++ Dns.beBytes 2 (flagsAT q r aa false)) with tc := true } := by
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9⟩ := header_of id (flagsAT q r aa true) hid (flagsAT_lt _ _ _ _)
+  obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9⟩ := header_of id (flagsAT q r aa false) hid (flagsAT_lt _ _ _ _)
+  have e2 := fa_qr q r aa true; have f2 := fa_qr q r aa false
+  have e3 := fa_opcode q r aa true; have f3 := fa_opcode q r aa false
+  have e4 := fa_aa q r aa true; have f4 := fa_aa q r aa false
+  have e5 := fa_tc q r aa true
+  have e6 := fa_rd q r aa true; have f6 := fa_rd q r aa false
+  have e7 := fa_ra q r aa true; have f7 := fa_ra q r aa false
+  have e8 := fa_z q r aa true; have f8 := fa_z q r aa false
+  have e9 := fa_rcode q r aa true; have f9 := fa_rcode q r aa false
+  cases hh : Dns.decodeHeader (Dns.beBytes 2 id ++ Dns.beBytes 2 (flagsAT q r aa true)) with
+  | mk i1 qr1 op1 aa1 tc1 rd1 ra1 z1 rc1 =>
+  cases hh' : Dns.decodeHeader (Dns.beBytes 2 id ++ Dns.beBytes 2 (flagsAT q r aa false)) with
+  | mk i2 qr2 op2 aa2 tc2 rd2 ra2 z2 rc2 =>
+  rw [hh] at a1 a2 a3 a4 a5 a6 a7 a8 a9
+  rw [hh'] at b1 b2 b3 b4 b5 b6 b7 b8 b9
+  simp only at a1 a2 a3 a4 a5 a6 a7 a8 a9 b1 b2 b3 b4 b5 b6 b7 b8 b9 ⊢
+  rw [e2] at a2; rw [f2] at b2; rw [e3] at a3; rw [f3] at b3; rw [e4] at a4; rw [f4] at b4
+  rw [e5] at a5; rw [e6] at a6; rw [f6] at b6; rw [e7] at a7; rw [f7] at b7
+  rw [e8] at a8; rw [f8] at b8; rw [e9] at a9; rw [f9] at b9
+  simp only [Dns.Header.mk.injEq]
+  refine ⟨Fin.ext (by rw [a1, b1]), by rw [a2, b2], Fin.ext (by rw [a3, b3]), by rw [a4, b4],
+    by rw [a5]; rfl, by rw [a6, b6], by rw [a7, b7], Fin.ext (by rw [a8, b8]), Fin.ext (by rw [a9, b9])⟩
+
+theorem message_length (H : Dns.Header) (qs : List Dns.Question) (an ns : List Dns.RR)
+    (oo : Option Dns.Opt) (ar : List Dns.RR) :
+    (Dns.Encode.message (DnsResponderTrunc.reply H qs an ns oo ar)).length =
+      12 + (qs.flatMap Dns.Encode.question).length + (an.flatMap Dns.Encode.rr).length +
+        (ns.flatMap Dns.Encode.rr).length + ((addsOf oo).flatMap Dns.Encode.additional).length +
+        (ar.flatMap Dns.Encode.rr).length := by
+  simp only [Dns.Encode.message, DnsResponderTrunc.reply, List.length_append,
+    DnsResponderTrunc.header_length, List.flatMap_append]
+  rw [Dns.Wire.flatMap_rr ar]
+  omega
+
+theorem question_length (qn : Dns.Name) (t c : Fin (2 ^ 16)) :
+    (Dns.Encode.question ⟨qn, t, c⟩).length = qn.flat.length + 4 := by
+  simp [Dns.Encode.question, Dns.Wire.length_beBytes]
+
+theorem slice_set_split {α : Type} (l : List α) (b c : Nat) (x : α) (hb : b < c) (hc : c ≤ l.length) :
+    (l.set b x).slice b c = x :: l.slice (b + 1) c := by
+  rw [slice_cons_at _ b c hb (by simp; omega)]
+  simp only [List.getElem_set_self]
+  congr 1
+  unfold List.slice
+  rw [List.drop_set]
+  simp
+
+theorem slice_set_before {α : Type} (l : List α) (a b : Nat) (x : α) (hab : b ≤ a) :
+    (l.set a x).slice 0 b = l.slice 0 b := by
+  unfold List.slice
+  simp only [List.drop_zero, Nat.sub_zero]
+  rw [List.take_set_of_le hab]
+
+theorem slice_set_mid {α : Type} (l : List α) (a b c : Nat) (x : α) (hbc : c ≤ a) :
+    (l.set a x).slice b c = l.slice b c := by
+  unfold List.slice
+  rw [List.drop_set]
+  by_cases h : a < b
+  · simp [h]
+  · simp only [h, ↓reduceIte]
+    rw [List.take_set_of_le (by omega)]
+
 end DnsResponderFinish
