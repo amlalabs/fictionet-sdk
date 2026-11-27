@@ -264,6 +264,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoStep
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoTail
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoRow
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGoTimers
+@[default_target] lean_lib TcpLayerTopCloseArriveClosingGoTailAny
 @[default_target] lean_lib TcpLayerTopCloseArriveClosingGoFields
 
 -- Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (lastAck_close_row).
