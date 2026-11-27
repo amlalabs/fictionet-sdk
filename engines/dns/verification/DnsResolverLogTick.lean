@@ -31,7 +31,7 @@ theorem K.write {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     (hsame : SameRow (s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)) p')
     (hl : s'.lookups = { s.lookups with rows := Aeneas.Std.Array.set s.lookups.rows slot p' })
     (hnow : s'.now = s.now) (hq : s'.output = s.output)
-    (hcfg : s'.config.retry_limit = s.config.retry_limit := by rfl) : K m tr s' := by
+    (hcfg : s'.config = s.config := by rfl) : K m tr s' := by
   obtain ⟨hi, hh⟩ := h
   obtain ⟨o, ho, hso, -, hrowAt⟩ := rowAt_slot _ _ hi.slots at_ slot hp.1 hp.2
   have hpl : (live s.lookups)[at_.val]? = some
@@ -90,13 +90,15 @@ theorem Inv2.later {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
   refine ⟨h.slots, h.handles, h.begun, h.servers, h.queries, fun e he t' ht' => ?_,
     fun xs hxs hh d => ?_, fun xs hxs p hp j hj hjc t0 ht0 => ?_,
     fun xs hxs p hp j hj hjc => ?_, fun xs hxs p hp d' hd => ?_, h.sendsCap,
-    fun xs hxs hh d hnl => ?_⟩
+    fun xs hxs hh d hnl => ?_, fun xs hxs p hp => ?_, fun xs hxs hh hnl => ?_⟩
   · have := h.clock e he t' ht'; simp only; omega
   · simp only; rw [hrec xs hxs]; exact h.backoff xs hxs hh d
   · simp only at ht0; rw [hrec xs hxs] at ht0; exact h.armed xs hxs p hp j hj hjc t0 ht0
   · simp only; rw [hrec xs hxs]; exact h.counted xs hxs p hp j hj hjc
   · simp only; rw [hrec xs hxs]; exact h.strays xs hxs p hp d' hd
   · simp only; rw [hrec xs hxs]; exact h.capped xs hxs hh d hnl
+  · exact h.worked xs hxs p hp
+  · exact h.workCap xs hxs hh hnl
 
 theorem expire_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (at_ : Usize) (h : J m tr s) (hat : at_.val < s.lookups.count.val) :
@@ -234,7 +236,7 @@ theorem start_open_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
   intro s' h'
   unfold tick.Dns.start_open at h'
   ok_simp h'
-  obtain ⟨i, c, a, hica, p, hp0, i1, -, p1, back, hmut, i2, -, h'⟩ := h'
+  obtain ⟨i, c, a, hica, p, hp0, i1, hi1, p1, back, hmut, i2, -, h'⟩ := h'
   have hc : c = s.config := by
     split at hica
     · ok_simp hica
@@ -245,9 +247,10 @@ theorem start_open_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
       exact hica.2.1.symm
   subst hc
   obtain ⟨hsL, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
+  obtain ⟨hsL0, rfl⟩ := rows_index _ _ _ hp0
   refine K.enqueue _ _ rfl ?_ s' h'
   refine h.write at_ slot hp hsL _ ?_ rfl rfl rfl
-  exact ⟨rfl, rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl, rfl, by have := DnsResolverInv.u32_pred hi1; simp only; omega⟩
 
 theorem service_udp_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     {cfg : Config P X} {d : List (U16 × U16)} (s : Dns L S A C Q P X) (at_ slot : Usize)
@@ -269,7 +272,7 @@ theorem service_udp_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     obtain ⟨p1, back, hmut, rfl⟩ := h'
     obtain ⟨_, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
     refine h.write at_ slot hp hsL _ ?_ rfl rfl rfl
-    exact ⟨rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
   · split at h'
     · rw [ok_eq_ok] at h'; subst h'; exact h
     · rename_i pr hdraw

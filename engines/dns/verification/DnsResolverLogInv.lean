@@ -96,6 +96,28 @@ theorem qsends_drop_query (h h' : U64) (d : Dns.Endpoint) (now : Nat) (xs : List
       · simp only [hh, ↓reduceIte] at hp ⊢
         rw [← hp]
 
+/-- The queries of every handle but `h` after the queries of `h` leave the
+queue; none of `h`. -/
+theorem countP_drop_query (h hh : U64) (xs : List Queued) :
+    (xs.filter fun x => !queryOf x h).countP (qIs hh) = if hh = h then 0 else xs.countP (qIs hh) := by
+  induction xs with
+  | nil => split <;> rfl
+  | cons x xs ih =>
+    rw [List.filter_cons]
+    cases x with
+    | Query hq r id q opt =>
+      by_cases h1 : hq = h <;> by_cases h2 : hh = h <;>
+        simp_all [queryOf, qIs, List.countP_cons]
+    | _ => simp_all [queryOf, qIs, List.countP_cons]
+
+theorem countP_nonquery (hh : U64) (zs : List Queued) (hz : ∀ z ∈ zs, isQuery z = false) :
+    zs.countP (qIs hh) = 0 := by
+  rw [List.countP_eq_zero]
+  intro z hz' hq
+  have := qIs_query hq
+  rw [hz z hz'] at this
+  cases this
+
 theorem qsends_snoc_nonquery (h : U64) (d : Dns.Endpoint) (now : Nat) (xs : List Queued) (x : Queued)
     (hx : isQuery x = false) : (xs ++ [x]).filterMap (qsendOf h d now) = xs.filterMap (qsendOf h d now) := by
   rw [List.filterMap_append]
@@ -169,7 +191,38 @@ theorem finish_inv2 {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     have hnot : ∀ x ∈ (live s.lookups).eraseIdx at_.val, x.request.handle ≠ p.request.handle :=
       fun x hx => key_ne_of_mem_eraseIdx (f := fun a : Pending S A => a.request.handle)
         h.handles hpl hx
-    refine ⟨hok, ?_, ?_, ?_, ?_, h.clock, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    have hwork' : ∀ ys, QueueProofs.Holds q2 ys → ∃ xs, QueueProofs.Holds s.output xs ∧
+        ∀ hh, workOf tr ys hh = if hh = p.request.handle then
+          (lifeOf tr hh).countP (LEv.queryOf hh) else workOf tr xs hh := by
+      intro ys hys
+      obtain ⟨xs, hxs, zs, rfl, hzs⟩ := hq2 ys hys
+      refine ⟨xs, hxs, fun hh => ?_⟩
+      unfold workOf
+      rw [List.countP_append, countP_nonquery hh zs hzs, countP_drop_query]
+      split <;> simp
+    refine ⟨hok, ?_, ?_, ?_, ?_, h.clock, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    rotate_left 10
+    · intro ys hys x hx
+      obtain ⟨xs, hxs, hr⟩ := hwork' ys hys
+      simp only at hx ⊢; rw [hlive] at hx
+      rw [hr]; simp only [hnot x hx, ↓reduceIte]
+      exact h.worked xs hxs x (List.mem_of_mem_eraseIdx hx)
+    · intro ys hys hh hnl
+      obtain ⟨xs, hxs, hr⟩ := hwork' ys hys
+      simp only at hnl ⊢; rw [hlive] at hnl
+      rw [hr]
+      split
+      · rename_i hhe
+        subst hhe
+        have := h.worked xs hxs p (List.mem_of_getElem? hpl)
+        unfold workOf at this
+        omega
+      · rename_i hhe
+        refine h.workCap xs hxs hh (fun x hx hxh => ?_)
+        by_cases hxp : x.request.handle = p.request.handle
+        · exact hhe (hxh ▸ hxp)
+        · exact hnl x (mem_eraseIdx_of_key (f := fun a : Pending S A => a.request.handle) hx hpl
+            (fun he => hxp he)) hxh
     rotate_left 6
     · intro ys hys x hx j hj hjc
       obtain ⟨xs, hxs, hr⟩ := hrec' ys hys
@@ -323,6 +376,21 @@ theorem record_udp {S A : Usize} (p p' : Pending S A) (server : Usize) (attempt 
   obtain ⟨d1, -⟩ := hcnt2 j hj
   simp only [e3, d1, hu1, htcp1]
 
+/-- `record` uses one unit of the lookup's work. -/
+theorem record_remaining {S A : Usize} (p p' : Pending S A) (server : Usize) (attempt : Attempt)
+    (delay : U64) (retry : U32) (all_in : Bool) (hs : server.val < S.val)
+    (h : lookup.record p server attempt delay retry all_in = ok p') :
+    p'.remaining.val + 1 = p.remaining.val := by
+  unfold lookup.record at h
+  ok_simp h
+  obtain ⟨p1, h1, a, i, -, a1, i1, hsent, p2, h2, b, -, i2, -, i3, hi3, hfin⟩ := h
+  obtain ⟨sn, hfin⟩ := DnsResolverInv.arm_server_frame _ _ _ hfin
+  have e5 : p'.remaining = i3 := by rw [hfin]
+  obtain ⟨-, -, -, -, hr1, -⟩ := DnsResolverInv.rotate_frame p server retry all_in p1 h1
+  obtain ⟨-, -, hr2, -, -⟩ := DnsResolverInv.count_send_spec _ server hs p2 h2
+  simp only at hr2
+  rw [e5, DnsResolverInv.u32_pred hi3, hr2, hr1]
+
 /-- `send` from the live lookup at list position `at_`, to its server `srv`:
 the row records the send, and the query, for the lookup's handle and
 question, is queued. Over UDP the route goes to the server's endpoint, the
@@ -472,7 +540,41 @@ theorem send_inv2 {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
         simp only [List.filterMap_cons, List.filterMap_nil, qsendOf, hc', ↓reduceIte]
     have hnow1 : s1.now = s.now := e3
     have hpmem : p ∈ live s.lookups := List.mem_of_getElem? hpl
-    refine ⟨hsl', ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    have hwadd : ∀ hh, workOf tr (xs ++ [nq]) hh =
+        workOf tr xs hh + (if p.request.handle = hh then 1 else 0) := by
+      intro hh
+      unfold workOf
+      rw [List.countP_append]
+      simp only [hnq, hreq, List.countP_cons, List.countP_nil, qIs]
+      by_cases he : p.request.handle = hh <;> simp [he]; omega
+    have hrem3 := record_remaining p p3 srv _ delay _ _ hsS hrec
+    refine ⟨hsl', ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    rotate_left 11
+    · intro ys hys y hy
+      simp only at hy ⊢
+      rw [e5]
+      rcases hother y hy with rfl | ⟨hy, hyne⟩
+      · have hw := h.worked xs hxs p hpmem
+        rw [hreq]
+        rcases hq2 ys hys with rfl | rfl
+        · rw [hwadd]; simp only [↓reduceIte]; omega
+        · omega
+      · rcases hq2 ys hys with rfl | rfl
+        · rw [hwadd]; simp only [Ne.symm hyne, ↓reduceIte, Nat.add_zero]
+          exact h.worked xs hxs y hy
+        · exact h.worked ys hxs y hy
+    · intro ys hys hh hnl
+      simp only at hnl ⊢
+      rw [e5]
+      have hne : ¬ p.request.handle = hh := fun he => hnl p3 hmem3 (by rw [hreq, he])
+      have hnl' : ∀ x ∈ live s.lookups, x.request.handle ≠ hh := fun x hx => by
+        obtain ⟨y, hy, hyr, -⟩ := hold x hx
+        rw [← hyr]
+        exact hnl y hy
+      rcases hq2 ys hys with rfl | rfl
+      · rw [hwadd]; simp only [hne, ↓reduceIte, Nat.add_zero]
+        exact h.workCap xs hxs hh hnl'
+      · exact h.workCap ys hxs hh hnl'
     · -- handles
       have hmap : (live s1.lookups).map (fun a => a.request.handle) =
           (live s.lookups).map (fun a => a.request.handle) := by
@@ -708,7 +810,7 @@ theorem Inv2.setRow' {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     (harm : ∀ xs, QueueProofs.Holds s.output xs → ∀ j (hj : j < S.val), j < cntOf p.request →
       ∀ t0, lastSend (recordOfServer tr xs s.now.val p.request.handle (serverOf p.request j hj)) =
         some t0 → t0 + m ≤ (p'.server_next.val[j]'(by rw [p'.server_next.property]; exact hj)).val)
-    (hus : p'.udp_sends = p.udp_sends) (hcfg : s'.config.retry_limit = s.config.retry_limit := by rfl) :
+    (hus : p'.udp_sends = p.udp_sends) (hrm : p'.remaining.val ≤ p.remaining.val) (hcfg : s'.config = s.config := by rfl) :
     Inv2 m tr s' := by
   have hj0 : j0 < (live s.lookups).length := (List.getElem?_eq_some_iff.mp hp).1
   have hp0 : (live s.lookups)[j0] = p := (List.getElem?_eq_some_iff.mp hp).2
@@ -744,7 +846,21 @@ theorem Inv2.setRow' {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
         rw [List.getElem_set]; simp [Ne.symm hka]
       rw [← this]; exact List.getElem_mem _
   have hpm : p ∈ live s.lookups := List.mem_of_getElem? hp
-  refine ⟨hsl, ?_, ?_, ?_, ?_, hnow ▸ h.clock, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨hsl, ?_, ?_, ?_, ?_, hnow ▸ h.clock, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  rotate_left 10
+  · intro xs hxs y hy
+    rw [hcfg]
+    rcases hother y hy with rfl | ⟨hy, -⟩
+    · rw [hreq]
+      have := h.worked xs (hq ▸ hxs) p hpm
+      omega
+    · exact h.worked xs (hq ▸ hxs) y hy
+  · intro xs hxs hh hnl
+    rw [hcfg]
+    refine h.workCap xs (hq ▸ hxs) hh (fun x hx => ?_)
+    obtain ⟨y, hy, hyr, -⟩ := hold x hx
+    rw [← hyr]
+    exact hnl y hy
   rotate_left 6
   · intro xs hxs y hy j hj hjc
     rw [hnow]
@@ -845,7 +961,8 @@ theorem replied_inv2 {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
   rw [hrs, ok_eq_ok] at h'
   subst h'
   refine ⟨?_, hnq⟩
-  refine Inv2.setRow' h ?_ at_.val p { p with server_next := sn } hpl rfl rfl ?_ rfl rfl ?_ rfl rfl
+  refine Inv2.setRow' h ?_ at_.val p { p with server_next := sn } hpl rfl rfl ?_ rfl rfl ?_ rfl
+    (Nat.le_refl _) rfl
   · exact h.slots
   · have := set_live s.lookups h.slots slot { p with server_next := sn } at_.val o ho hso
     simp only [hat, ↓reduceIte] at this; exact this
