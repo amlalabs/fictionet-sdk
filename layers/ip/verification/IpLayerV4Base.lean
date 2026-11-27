@@ -2205,6 +2205,158 @@ theorem v4_send_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-! ## `v4.datagram`, `v4.quoted`, `v4.reply_target_forbidden`, `v4.on_arrival_net`, `v4.handle_redirect` -/
 
+private theorem acquisition_meaning_fields (p : List UInt8) (d : Ipv4Datagram)
+    (read : ipv4Meaning p = some d) :
+    d.header.mf = v4MF p ∧
+    d.header.fragmentOffset = BitVec.ofNat 13 (v4FragmentOffset p) ∧
+    d.header.protocol = BitVec.ofNat 8 (v4Protocol p) ∧
+    d.header.src = addr4 (source4 p) ∧ d.header.dst = addr4 (destination4 p) := by
+  unfold ipv4Meaning at read
+  dsimp only at read
+  split at read
+  · split at read
+    · have eq := Option.some.inj read
+      subst d
+      simp [addr4, source4, destination4, beNat_slice4, v4Src, v4Dst]
+    · cases read
+  · cases read
+
+private theorem addr4_from_header (p : List UInt8) (i : Nat) (value : U32)
+    (read : value.val = be32 p i) : addr4 (slice p i 4) = value.bv := by
+  unfold addr4
+  rw [beNat_slice4, ← read]
+  apply BitVec.eq_of_toNat_eq
+  simp [UScalar.bv_toNat, Nat.mod_eq_of_lt (u32_lt value)]
+
+private theorem unicast_top_iff (a : BitVec 32) :
+    a.toNat / 2 ^ 28 < 14 ↔
+      ¬ v4IsLimitedBroadcast a ∧ ¬ v4IsMulticast a ∧ ¬ v4IsClassE a := by
+  have bound := a.isLt
+  simp only [v4IsLimitedBroadcast, v4IsMulticast, v4IsClassE]
+  constructor
+  · intro high
+    refine ⟨by omega, by omega, fun ⟨last, _⟩ => by omega⟩
+  · intro ⟨notBig, notGroup, notClassE⟩
+    by_contra bad
+    have last : a.toNat / 2 ^ 28 = 15 := by omega
+    exact notClassE ⟨last, notBig⟩
+
+private theorem acquisition_scan_iff (e4 : List Cidr4) (s d : U32) (cfg : HostConfig)
+    (src : (hostAddresses cfg).directedBroadcast s.bv ↔
+      ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = s.val)
+    (dst : (hostAddresses cfg).directedBroadcast d.bv ↔
+      ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = d.val) :
+    e4.any (fun e => decide
+      (e.«prefix».val < 31 ∧ ((directed e).toNat = s.val ∨ (directed e).toNat = d.val))) = false ↔
+      ¬ (hostAddresses cfg).directedBroadcast s.bv ∧
+      ¬ (hostAddresses cfg).directedBroadcast d.bv := by
+  rw [src, dst]
+  simp only [List.any_eq_false, decide_eq_true_eq]
+  constructor
+  · intro clear
+    constructor
+    · rintro ⟨e, mem, p, eq⟩
+      exact clear e mem ⟨p, Or.inl eq⟩
+    · rintro ⟨e, mem, p, eq⟩
+      exact clear e mem ⟨p, Or.inr eq⟩
+  · rintro ⟨left, right⟩ e mem
+    rintro ⟨p, eq | eq⟩
+    · exact left ⟨e, mem, p, eq⟩
+    · exact right ⟨e, mem, p, eq⟩
+
+/-- On the fallback after ordinary address classification, the native
+acquisition decision is exactly the IPv4 acquisition rule. -/
+theorem acquired4_accepted {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (h : fictionet_proto_ip.ipv4.Header)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (addresses : Slice Cidr4)
+    (read : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok addresses)
+    (fits : host.v4_len.val ≤ addresses.length)
+    (list : addresses.val.take host.v4_len.val = e4)
+    (acquiring : Bool) (mode : acquiring = (match host.acquiring4 with | .No => false | .OnLink => true))
+    (link : fictionet_interface_packets.LinkCast) (p : List UInt8)
+    (hw : WellFormed4 p) (clean : Clean4 p)
+    (d : Ipv4Datagram) (meaning : ipv4Meaning p = some d)
+    (ordinary : ¬ Addressed4 (hostOf c e4 e6 g4 g6) p (castOf link))
+    (sourceVal : h.source.val = v4Src p) (destVal : h.destination.val = v4Dst p)
+    (protocolVal : h.protocol.val = v4Protocol p) (more : h.more_fragments = v4MF p)
+    (offsetVal : h.fragment_offset.val = v4FragmentOffset p) :
+    v4.Host.acquired4 mem host h link ⦃ b =>
+      b = true ↔ AcceptedAcquiring4 (hostOf c e4 e6 g4 g6) acquiring p (castOf link) true ⦄ := by
+  rw [acquired4_gate mem host h link addresses read fits]
+  simp only [WP.spec_ok, Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true', list]
+  rw [← mode]
+  let cfg := hostOf c e4 e6 g4 g6
+  obtain ⟨modelMf, modelOffset, modelProtocol, modelSrc, modelDst⟩ :=
+    acquisition_meaning_fields p d meaning
+  have srcBits : addr4 (source4 p) = h.source.bv :=
+    addr4_from_header p 12 h.source sourceVal
+  have dstBits : addr4 (destination4 p) = h.destination.bv :=
+    addr4_from_header p 16 h.destination destVal
+  have proto : d.header.protocol.toNat = h.protocol.val := by
+    rw [modelProtocol, ← protocolVal, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (u8_lt h.protocol)]
+  have off : d.header.fragmentOffset.toNat = h.fragment_offset.val := by
+    rw [modelOffset, BitVec.toNat_ofNat, offsetVal]
+    unfold v4FragmentOffset
+    omega
+  have sourceBc :
+      (hostAddresses cfg).directedBroadcast h.source.bv ↔
+      ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = h.source.val := by
+    change cfg.broadcast4 (natBytes 4 h.source.bv.toNat) = true ↔ _
+    rw [UScalar.bv_toNat]
+    exact broadcast4_hostOf_iff c e4 e6 g4 g6 h.source
+  have destBc :
+      (hostAddresses cfg).directedBroadcast h.destination.bv ↔
+      ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = h.destination.val := by
+    change cfg.broadcast4 (natBytes 4 h.destination.bv.toNat) = true ↔ _
+    rw [UScalar.bv_toNat]
+    exact broadcast4_hostOf_iff c e4 e6 g4 g6 h.destination
+  have model : AcceptedAcquiring4 cfg acquiring p (castOf link) true ↔
+      Ipv4AcquiringTakes (hostAddresses cfg) acquiring (decide (castOf link = .unicast)) d := by
+    constructor
+    · rintro ⟨_, _, d', read', take⟩
+      have same := Option.some.inj (read'.symm.trans meaning)
+      rw [same] at take
+      exact take
+    · exact fun take => ⟨hw, clean, d, meaning, take⟩
+  have linkEq : castOf link = .unicast ↔ link = .Unicast := by cases link <;> simp [castOf]
+  have forwardSrc :
+      ¬ Ipv4SourceInvalid (hostAddresses cfg) true h.source.bv ↔
+      h.source.val / 2 ^ 28 < 14 ∧ h.source.val / 2 ^ 24 ≠ 127 ∧
+        ¬ (hostAddresses cfg).directedBroadcast h.source.bv := by
+    simp only [Ipv4SourceInvalid, not_or, true_and, v4IsLoopback, UScalar.bv_toNat]
+    rw [show h.source.val / 2 ^ 28 < 14 ↔ _ from unicast_top_iff h.source.bv]
+    tauto
+  change ((_ ∧ _) ↔ AcceptedAcquiring4 cfg acquiring p (castOf link) true)
+  rw [model]
+  unfold Ipv4AcquiringTakes
+  simp only [decide_eq_true_eq, linkEq, proto, off, modelMf, ← more, modelSrc, modelDst,
+    srcBits, dstBits, v4IsThisNetwork, v4IsLoopback, UScalar.bv_toNat, forwardSrc]
+  change ((_ ∧
+      e4.any (fun e => decide (e.«prefix».val < 31 ∧
+        ((directed e).toNat = h.source.val ∨ (directed e).toNat = h.destination.val))) = false) ↔ _)
+  rw [acquisition_scan_iff e4 h.source h.destination cfg sourceBc destBc]
+  constructor
+  · rintro ⟨⟨enabled, unit, pr, mf, frag, network, loop, high, srcHi, srcLo⟩, noSrc, _⟩
+    have sourceOk := forwardSrc.mpr ⟨srcHi, srcLo, noSrc⟩
+    have notDest : ¬ Ipv4DestinedForHost (hostAddresses cfg) true h.destination.bv := by
+      intro addressed
+      apply ordinary
+      apply (addressed4_iff cfg p (castOf link) hw.1).mpr
+      rw [srcBits, dstBits]
+      exact ⟨addressed, sourceOk, by rw [unit]; simp [castOf]⟩
+    have ⟨limited, multicast, classE⟩ := (unicast_top_iff h.destination.bv).mp high
+    exact ⟨enabled, unit, pr, mf, frag, notDest, network, loop, multicast, limited, classE, srcHi, srcLo, noSrc⟩
+  · rintro ⟨enabled, unit, pr, mf, frag, notDest, network, loop, multicast, limited, classE, srcHi, srcLo, noSrc⟩
+    have high := (unicast_top_iff h.destination.bv).mpr ⟨limited, multicast, classE⟩
+    have noDst : ¬ (hostAddresses cfg).directedBroadcast h.destination.bv := by
+      intro broadcast
+      apply notDest
+      refine ⟨?_, Or.inr (Or.inr (Or.inr (Or.inl broadcast)))⟩
+      simpa only [v4IsLoopback, UScalar.bv_toNat, true_and] using loop
+    exact ⟨⟨enabled, unit, pr, mf, frag, network, loop, high, srcHi, srcLo⟩, noSrc, noDst⟩
+
 /-- Acquisition preserves the wire destination without supplying a local
 specific address or permitting a reply. -/
 theorem datagram_acquiring_native {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
