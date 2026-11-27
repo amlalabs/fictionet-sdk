@@ -284,7 +284,7 @@ private theorem ip_expire_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       obtain ⟨h1, r1, owe, hend, hstep, hinv1, hcnt1, _, _, hcore1, hlen_h1, hsz_owe, hslots1⟩ :=
         end_slot6_spec mem c e4 e6 g4 g6 s q hinv hinv6 atIdx eff heff_ge hat ss bs hss hbs hvl hsl_act hv r_ent hmem
           hmatch hunf hexp_rfc
-      rcases hcore1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hnow1, _, hww1, _, hcnt_h1⟩
+      rcases hcore1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hnow1, _, hww1, _, _, hcnt_h1⟩
       refine ⟨⟨h1, r1⟩, _, [.expireReasm6 eff.val (keyOf (ss.val[atIdx.val]'hvl).key) owe], hbind _ hend,
         hinv1, reasmV6Inv_filter hinv6 _, hcnt1, hww1, hcnt_h1, (by simp [hnow1]), (fun h => by cases h),
         (fun _ => by simp [hnow1]), hact_dec ⟨h1, r1⟩ hcnt1 hinv1.reasm.wf hslots1, hlen_h1,
