@@ -1105,6 +1105,58 @@ private theorem prefixes_snoc_local {α : Type} (xs : List α) (e : α) :
       simpa [List.append_assoc] using ih (acc ++ [y])
   simpa [prefixes] using aux [] xs
 
+/-- A due retry retains the ordinary clock of the selected send position. -/
+theorem ordinary_retry_clock_after_expiry {M : Type}
+    (a : Agreed) (tr : List (Entry M)) (y : UInt32) (t : Nat)
+    (selected : earliestRtoPosition a tr = some y) :
+    ordinaryRtoStallSince a (tr ++ [.timerExpired t]) y = ordinaryRtoStallSince a tr y := by
+  unfold ordinaryRtoStallSince
+  rw [deferredRtoOrigin_snoc_timer]
+  cases physical : earliestOutstanding a (proj tr) with
+  | none =>
+    cases origin : deferredRtoOrigin a tr with
+    | none => simp [earliestRtoPosition, physical, origin] at selected
+    | some deferred =>
+      have position : deferred.seq = y := by
+        simpa [earliestRtoPosition, physical, origin] using selected
+      simp [Option.filter_some, position]
+  | some first =>
+    have position : first = y := by simpa [earliestRtoPosition, physical] using selected
+    subst first
+    have outstanding := TcpLayerTopTimersUserTimeout.outstanding_of_earliestOutstanding physical
+    have projected : proj (tr ++ [.timerExpired t]) = proj tr := by
+      rw [TcpLayerTopDataRfc.proj_append]
+      exact List.append_nil _
+    have clocks : stalledSince a (tr ++ [.timerExpired t]) y = stalledSince a tr y := by
+      unfold stalledSince
+      rw [prefixes_snoc_local, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      dsimp only
+      rw [projected, outstanding]
+      rfl
+    rw [clocks]
+
+/-- Native SYN expiry readback agrees with the appended timeout at SND.UNA. -/
+theorem syn_retry_readback_after_expiry {B E : Type} (row after : conn.Conn B E)
+    (a : Agreed) (tr : List (Entry Message)) (t : Nat)
+    (syn : row.incarnation.send.una = row.incarnation.send.iss)
+    (unacknowledged : (sndState a (proj tr)).synAcked = false)
+    (finite : row.incarnation.retrans.una_since.val < seq.FAR.val)
+    (position : earliestRtoPosition a tr = some (UInt32.ofNat row.incarnation.send.una.val))
+    (clock : ordinaryRtoStallSince a tr (UInt32.ofNat row.incarnation.send.una.val) =
+      some row.incarnation.retrans.una_since.val)
+    (count : row.incarnation.retrans.retransmissions.val =
+      min (retransmissionTimeouts a tr (UInt32.ofNat row.incarnation.send.una.val)) U8.max)
+    (unaKept : after.incarnation.send.una = row.incarnation.send.una)
+    (clockKept : after.incarnation.retrans.una_since = row.incarnation.retrans.una_since)
+    (nativeCount : after.incarnation.retrans.retransmissions = rtoExpiryCount row) :
+    ordinaryRtoStallSince a (tr ++ [.timerExpired t]) (UInt32.ofNat after.incarnation.send.una.val) =
+      some after.incarnation.retrans.una_since.val ∧
+    after.incarnation.retrans.retransmissions.val =
+      min (retransmissionTimeouts a (tr ++ [.timerExpired t]) (UInt32.ofNat after.incarnation.send.una.val)) U8.max := by
+  rw [unaKept, clockKept, nativeCount]
+  exact ⟨(ordinary_retry_clock_after_expiry a tr _ t position).trans clock,
+    deferred_syn_due_trace_count row a tr t syn unacknowledged finite position clock count⟩
+
 private theorem rto_reaction_keeps_r1 {M : Type} (cfg : EndpointConfig)
     (a : Agreed) (tr : List (Entry M)) (e : Entry M) (y : UInt32) (t n : Nat)
     (reaction : (∃ c, e = .congestion t c) ∨
