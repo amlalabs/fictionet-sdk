@@ -4613,6 +4613,28 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             exact nextOk
                           · rw [shape]
                             exact reductionKeepsReopens reported current init selected pathTrace
+                        let reductionCalls (reported : U32) (current : CongestionVars) :
+                            List (CallsEv Msg) :=
+                          .clockTick t :: (reductionTags reported current).map
+                            (fun tag => .host (.conn (slotRecordId at_ row) tag))
+                        have reductionCallsLog (reported : U32) (current : CongestionVars) :
+                            toHostLog (l ++ reductionCalls reported current) =
+                              toHostLog (l ++ [.clockTick t]) ++ (reductionTags reported current).map
+                                (HostEv.conn (slotRecordId at_ row)) := by
+                          unfold reductionCalls
+                          rw [← List.singleton_append, ← List.append_assoc, toHostLog_append]
+                          rfl
+                        have reductionCallsTime (reported : U32) (current : CongestionVars) :
+                            (tcpHostForm config.receive_bytes key).At t (reductionCalls reported current) := by
+                          intro event member time read
+                          simp only [reductionCalls, reductionTags, List.map_cons, List.map_nil,
+                            List.mem_cons, List.not_mem_nil, or_false] at member
+                          rcases member with rfl | rfl | rfl | rfl
+                          · exact atTime (.clockTick t) (by simp) time read
+                          all_goals
+                            simp only [Rfc.time, tcpHostForm, HostCalls.form, CallsEv.time, HostEv.time,
+                              Ev.time, Entry.time, Option.some.injEq] at read
+                            exact read.symm
                         have reducedRecord
                             (cut : min reduced.send_cold.path_mss.val pathCap <
                               min row.send_cold.path_mss.val pathCap)
@@ -4621,9 +4643,9 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               csPath (slotRecordId at_ row) = init ++ [incPath] ∧
                               let next := incAfterCongestion reported current
                               HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-                                (toHostLog (l ++ [.clockTick t]) ++ (reductionTags reported current).map
-                                  (HostEv.conn (slotRecordId at_ row)))
+                                (toHostLog (l ++ reductionCalls reported current))
                                 (Function.update csPath (slotRecordId at_ row) (init ++ [next])) ∧
+                              (tcpHostForm config.receive_bytes key).At t (reductionCalls reported current) ∧
                               next.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig ∧
                               TcpLayerTopRowPath.RowPathCong row1 next ∧
                               NoPendingEndpointObligations tcpEndpointConfig next.agreed
@@ -4652,8 +4674,10 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               rw [incAfterReductionEntries]
                               exact nextTrace
                           refine ⟨reported, current, init, selected,
-                            reductionHostReads reported current init selected pathTrace nextOk,
+                            ?_, reductionCallsTime reported current,
                             nextOk, ?_, ?_, ?_, cwnd, ssthresh, smss⟩
+                          · rw [reductionCallsLog]
+                            exact reductionHostReads reported current init selected pathTrace nextOk
                           · apply pathRowAfterReduction reported written _ [.congestion t current]
                               (incAfterCongestionEntries reported current)
                             intro entry member time limit
