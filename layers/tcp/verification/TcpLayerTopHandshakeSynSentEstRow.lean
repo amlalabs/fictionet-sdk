@@ -29,6 +29,7 @@ steps:
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerArrive (bind_ok_inv ok_inj)
+open TcpLayerAcceptable (ok_of_spec)
 
 set_option autoImplicit false
 
@@ -49,6 +50,11 @@ theorem ite_ecn_fields (p : Prop) [Decidable p] (a : conn.Agreed) :
     (if p then { a with ecn := conn.Ecn.On } else a).send_shift = a.send_shift ∧
     (if p then { a with ecn := conn.Ecn.On } else a).receive_shift = a.receive_shift := by
   split <;> exact ⟨rfl, rfl, rfl⟩
+
+theorem synAckAgreed_receive_shift (a : conn.Agreed) (e : conn.Ecn) (f : U8) :
+    (synAckAgreed a e f).receive_shift = a.receive_shift := by
+  unfold synAckAgreed
+  exact (ite_ecn_fields _ _).2.2
 
 /-- The native steps of `arrive_syn_sent` for a `<SYN,ACK>` with an acceptable
 ACK, no RST and a nonzero effective send MSS. -/
@@ -491,5 +497,237 @@ theorem synAck_offered_facts {B E : Type}
     rw [recvA]
 
 #print axioms synAck_offered_facts
+
+/-! ## The run exists -/
+
+private theorem arm_idle_rtt {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
+    (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E)
+    (h : alive.Conn.arm_idle iR iM eR eM c = ok c') :
+    c'.incarnation.rtt = c.incarnation.rtt ∧ c'.incarnation.rtt_config = c.incarnation.rtt_config := by
+  unfold alive.Conn.arm_idle at h
+  cases hst : c.incarnation.state <;> rw [hst] at h <;> dsimp only at h <;>
+  · obtain ⟨w, hw, h⟩ := bind_ok_inv h
+    rw [← ok_inj hw] at h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    rw [← ok_inj h]
+    exact ⟨rfl, rfl⟩
+
+/-- `alive.Conn.heard` keeps the RTT estimator and its configuration. -/
+theorem heard_rtt {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
+    (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E) (now : U64)
+    (h : alive.Conn.heard iR iM eR eM c now = ok c') :
+    c'.incarnation.rtt = c.incarnation.rtt ∧ c'.incarnation.rtt_config = c.incarnation.rtt_config := by
+  unfold alive.Conn.heard at h
+  obtain ⟨b, _, h⟩ := bind_ok_inv h
+  cases b
+  · simp only [Bool.false_eq_true, ↓reduceIte] at h
+    rw [← ok_inj h]; exact ⟨rfl, rfl⟩
+  · simp only [↓reduceIte] at h
+    have k := arm_idle_rtt iR iM eR eM _ c' h
+    exact k
+
+/-- `arrive.Conn.agree` keeps the RTT estimator and its configuration. -/
+theorem agree_rtt {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
+    (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E)
+    (mss : Option U16) (ws : Option U8) (stamps : Option (U32 × U32))
+    (sack_perm : fictionet_proto_tcp.segment.Permitted) (shift : U8)
+    (h : arrive.Conn.agree iR iM eR eM c mss ws stamps sack_perm shift = ok c') :
+    c'.incarnation.rtt = c.incarnation.rtt ∧ c'.incarnation.rtt_config = c.incarnation.rtt_config := by
+  unfold arrive.Conn.agree at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ c' h
+  exact ⟨rfl, rfl⟩
+
+private theorem bind_eq_of_ok {α β : Type} {m : Result α} {f : α → Result β} {v : α}
+    (h : m = ok v) : (do let x ← m; f x) = f v := by
+  rw [h, bind_ok]
+
+/-- `arrive_syn_sent` runs for a `<SYN,ACK>` with an acceptable ACK, no RST and
+a nonzero effective send MSS, through the native steps, up to the text of the
+segment: the result is `Reply.None` with the row `offered`, or with what
+`arrive_text` makes of it when the segment carries URG, text or FIN. -/
+theorem arrive_syn_sent_synAck_run {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM)
+    (c : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (bytes : Slice U8) (shift : U8) (ack v : U64)
+    (ackSet : ((seg.flags &&& arrive.ACK) != 0#u8) = true)
+    (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
+    (good : ((ack <= c.send.iss) || (ack > c.send.max)) = false)
+    (accepts : ((c.send.una < ack) && (ack <= c.send.max)) = true)
+    (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
+    (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (mssv : arrive.Conn.send_mss_for bR bM eR eM { c with owes := true } mss
+      (core.option.Option.is_some seg.stamps) = ok v)
+    (nonzero : v ≠ 0#u64)
+    (shiftOk : shift.val ≤ 14)
+    (hvalid : (RttProofs.config c.rtt_config).Valid)
+    (hbnd : (RttProofs.tcp c.rtt).Bounded)
+    (bufLe : c.recv_buffer.len.val ≤ (lw.view c.recv_buffer.storage).length) :
+    ∃ offered : conn.Conn B E,
+      arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack_perm seg bytes shift =
+        (if (((seg.flags &&& arrive.URG) != 0#u8) || (seg.text > 0#usize)) ||
+            ((seg.flags &&& arrive.FIN) != 0#u8)
+          then (do
+            let final ← arrive.Conn.arrive_text bR bM eR eM offered seg bytes
+            ok (arrive.Reply.None, final))
+          else ok (arrive.Reply.None, offered)) := by
+  obtain ⟨heardRow, hheard, -⟩ := TcpLayerTopHandshakeConnSpecs.heard_spec bR bM eR eM
+    { c with owes := true } c.now
+  have k0 : Kept { c with owes := true } heardRow := heard_kept bR bM eR eM _ _ _ hheard
+  have r0 := heard_rtt bR bM eR eM _ _ _ hheard
+  have hcast : (core.convert.num.FromU64U32.from seg.seq).val = seg.seq.val :=
+    core.convert.num.FromU64U32.from_val_eq seg.seq
+  have hseqb : seg.seq.val < 4294967296 := by have := seg.seq.hBounds; simpa using this
+  have hcyc : seq.CYCLE.val = 4294967296 := by unfold seq.CYCLE; rfl
+  obtain ⟨irs, hirs, hirsv⟩ := ok_of_spec
+    (UScalar.add_spec (x := seq.CYCLE) (y := core.convert.num.FromU64U32.from seg.seq)
+      (by rw [hcast, hcyc]; simp only [UScalar.max, UScalarTy.numBits]; omega))
+  obtain ⟨nxt, hnxt, hnxtv⟩ := ok_of_spec
+    (UScalar.add_spec (x := irs) (y := 1#u64)
+      (by rw [hirsv, hcast, hcyc]; simp only [UScalar.max, UScalarTy.numBits]; scalar_tac))
+  obtain ⟨agreedRow, hagree, -, -, -, -, -, -, -, -, -, -, -, -, -, a_send, a_recv, -, -, -, -,
+      -, -, -, a_rs, -, -, -, -, -, a_rbuf, -⟩ :=
+    TcpLayerTopHandshakeConnOps.agree_spec bR bM eR eM
+      { heardRow with
+        incarnation :=
+          { heardRow.incarnation with
+            last_ack_sent := nxt,
+            recv := { heardRow.incarnation.recv with
+              next := nxt, edge := nxt, irs := irs, urgent := nxt },
+            recv_cold := { heardRow.incarnation.recv_cold with consumed := nxt } } }
+      mss ws seg.stamps sack_perm shift shiftOk
+  have r1 := agree_rtt bR bM eR eM _ _ _ _ _ _ _ hagree
+  obtain ⟨mask, hmasked, -⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM
+    { agreedRow with
+      incarnation :=
+        { agreedRow.incarnation with
+          agreed := synAckAgreed agreedRow.incarnation.agreed
+            agreedRow.incarnation.ecn.enabled seg.flags,
+          ecn := { agreedRow.incarnation.ecn with enabled := agreedRow.incarnation.ecn.enabled } } }
+  have sendEq : agreedRow.incarnation.send = c.incarnation.send := a_send.trans k0.send
+  have hack1 : seq.lift_seq agreedRow.incarnation.send.una seg.ack = ok ack := by
+    rw [sendEq]; exact lifted
+  let next : U64 := if agreedRow.incarnation.send.next < ack then ack
+    else agreedRow.incarnation.send.next
+  let synRow : conn.Conn B E :=
+    { agreedRow with
+      incarnation :=
+        { agreedRow.incarnation with
+          agreed := synAckAgreed agreedRow.incarnation.agreed
+            agreedRow.incarnation.ecn.enabled seg.flags,
+          cold_mask := mask,
+          state := conn.State.Established,
+          has_rx_ack_window := true,
+          last_rx_ack_window := seg.window,
+          send := { agreedRow.incarnation.send with
+            una := ack,
+            next := next,
+            window := core.convert.num.FromU64U16.from seg.window,
+            wl1 := agreedRow.incarnation.recv.irs,
+            wl2 := ack,
+            max_window := core.convert.num.FromU64U16.from seg.window } } }
+  have cfgEq : synRow.incarnation.rtt_config = c.incarnation.rtt_config := r1.2.trans r0.2
+  have rttEq : synRow.incarnation.rtt = c.incarnation.rtt := r1.1.trans r0.1
+  obtain ⟨acked, hacked, -⟩ := TcpLayerTopHandshakeSynSentSpecs.syn_acked_spec bR bM eR eM
+    synRow seg
+    (by show (RttProofs.config synRow.incarnation.rtt_config).Valid; rw [cfgEq]; exact hvalid)
+    (by show (RttProofs.tcp synRow.incarnation.rtt).Bounded; rw [rttEq]; exact hbnd)
+  have k3 := syn_acked_kept bR bM eR eM _ _ seg hacked
+  have recvA : acked.incarnation.recv = { c.incarnation.recv with
+      next := nxt, edge := nxt, irs := irs, urgent := nxt } := by
+    refine k3.recv.trans (a_recv.trans ?_)
+    dsimp only
+    rw [k0.recv]
+  have rsA : acked.incarnation.agreed.receive_shift.val ≤ 14 := by
+    rw [k3.agreed]
+    show (synAckAgreed agreedRow.incarnation.agreed agreedRow.incarnation.ecn.enabled
+      seg.flags).receive_shift.val ≤ 14
+    rw [synAckAgreed_receive_shift]
+    exact a_rs
+  have one : (1#u64 : U64).val = 1 := rfl
+  have nxtBound : nxt.val < 2 ^ 34 := by rw [hnxtv, hirsv, hcast, hcyc, one]; omega
+  obtain ⟨edge, hoffered, -⟩ := TcpLayerTopHandshakeConnOps.offer_window_spec bR bM eR eM lw
+    { acked with incarnation := { acked.incarnation with ack_owed := true }, changed := true }
+    (by
+      show acked.recv_buffer.len.val ≤ (lw.view acked.recv_buffer.storage).length
+      rw [k3.recv_buffer, a_rbuf, k0.recv_buffer]; exact bufLe)
+    rsA
+    (by
+      show (acked.incarnation.recv.edge.val - acked.incarnation.recv.next.val) +
+        acked.incarnation.agreed.send_mss.val ≤ U64.max
+      rw [recvA]
+      have := acked.incarnation.agreed.send_mss.hBounds
+      simp only [Nat.sub_self, Nat.zero_add]
+      scalar_tac)
+    (by
+      show acked.incarnation.recv.next.val + 65535 * 2 ^ 14 ≤ U64.max
+      rw [recvA]; scalar_tac)
+  refine ⟨{ acked with
+    incarnation := { acked.incarnation with
+      ack_owed := true, recv := { acked.incarnation.recv with edge := edge } },
+    changed := true }, ?_⟩
+  unfold arrive.Conn.arrive_syn_sent
+  simp only [has_spec, lift, bind_ok]
+  simp only [ackSet, ↓reduceIte]
+  rw [lifted, bind_ok]
+  simp only [good, Bool.false_eq_true, ↓reduceIte]
+  simp only [noRst, Bool.false_eq_true, ↓reduceIte]
+  simp only [synSet, ↓reduceIte]
+  rw [mssv, bind_ok]
+  simp only [nonzero, ↓reduceIte]
+  have accLt : c.incarnation.send.una.val < ack.val := by
+    have a := accepts; simp only [Bool.and_eq_true, decide_eq_true_eq] at a; scalar_tac
+  have accLe : ack.val ≤ c.incarnation.send.max.val := by
+    have a := accepts; simp only [Bool.and_eq_true, decide_eq_true_eq] at a; scalar_tac
+  refine (bind_eq_of_ok hheard).trans ?_
+  refine (bind_eq_of_ok hirs).trans ?_
+  refine (bind_eq_of_ok hnxt).trans ?_
+  refine (bind_eq_of_ok hagree).trans ?_
+  refine (bind_eq_of_ok (v := (agreedRow.incarnation.ecn.enabled,
+    match agreedRow.incarnation.ecn.enabled with | .On => true | .Off => false)) ?_).trans ?_
+  · cases agreedRow.incarnation.ecn.enabled <;> rfl
+  refine (bind_eq_of_ok (v := synAckAgreed agreedRow.incarnation.agreed
+    agreedRow.incarnation.ecn.enabled seg.flags) ?_).trans ?_
+  · unfold synAckAgreed
+    cases agreedRow.incarnation.ecn.enabled <;>
+      cases ((seg.flags &&& arrive.ECE) != 0#u8) <;>
+      cases ((seg.flags &&& arrive.CWR) != 0#u8) <;>
+      simp <;>
+      first
+        | (intro hh; exact absurd (hh accLt) (Nat.not_lt.mpr accLe))
+        | (intro hh; rcases hh with hh | hh <;> omega)
+  refine (bind_eq_of_ok hmasked).trans ?_
+  simp only [accepts, ↓reduceIte]
+  refine (bind_eq_of_ok (v := ack) hack1).trans ?_
+  refine (bind_eq_of_ok (v := next) ?_).trans ?_
+  · by_cases hc : agreedRow.incarnation.send.next < ack <;> simp [next, hc]
+  refine (bind_eq_of_ok hacked).trans ?_
+  refine (bind_eq_of_ok hoffered).trans ?_
+  rfl
+
+#print axioms arrive_syn_sent_synAck_run
 
 end TcpLayerTopHandshakeSynSentEstRow
