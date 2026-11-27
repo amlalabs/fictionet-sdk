@@ -1252,6 +1252,132 @@ theorem other_than_cname_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config
   refine ⟨o, ho, fun hn j hj y hy hz hk hc he => ?_⟩
   exact (hiff.mp hn) j (by simp) (lt_records MI hg hj) ⟨hj, y, hy, hz, hk, hc, he⟩
 
+theorem nameAt_unique {o : Dns.Bytes} {lim lim' a l : Nat} {m m' : Dns.Name}
+    (h : NameAt o lim a l m) (h' : NameAt o lim' a l m') : m = m' := by
+  have e1 := nameAt_of h
+  have e2 := nameAt_of h'
+  rw [e1] at e2; exact Option.some.inj e2
+
+/-- `is_blocked`: false exactly when the name is at or below no blocked
+name. -/
+theorem is_blocked_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} (hg : StoreGood MI config s) (x : Slice U8)
+    (n : Dns.Name) (hv : Dns.Name.Valid n) (hx : wireOf x.val = n.flat) :
+    ∃ b, responder.store.Server.is_blocked MI s x 0#usize = ok b ∧
+      (b = false → ∀ br ∈ blockedRows MI s, ∀ m,
+        NameAt (octetsOf MI s) s.octets_len.val br.name.val br.len.val m →
+        ¬ Dns.Name.AtOrBelow n m) := by
+  have hy0 : (x.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ [] := by
+    simpa [wireOf] using hx
+  obtain ⟨rows, hrows⟩ := ref_ok hlaw.2.2.1 s.arenas.blocked
+  have hl := listOf_ok _ _ _ hrows
+  obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
+  have hbr : ∀ j (hj : j < s.blocked_len.val) (hjr : j < rows.length),
+      rows.val[j]'hjr ∈ blockedRows MI s := by
+    intro j hj hjr
+    simp only [blockedRows, hl]
+    exact List.mem_iff_getElem.mpr ⟨j, by simp only [List.length_take]; simp only [Slice.length] at hjr; omega, by simp⟩
+  obtain ⟨o, ho, hiff, -⟩ := scan_hit s.blocked_len.val
+    (responder.store.Server.is_blocked_loop MI s.zones_len s.records_len s.blocked_len s.octets_len
+      s.config s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets s.arenas.stage
+      s.arenas.sections s.scratch x 0#usize rows) false
+    (fun j => ∃ hj : j < rows.length, ∃ m,
+      NameAt (octetsOf MI s) s.octets_len.val (rows.val[j]'hj).name.val (rows.val[j]'hj).len.val m ∧
+      Dns.Name.AtOrBelow n m) (fun _ _ => True)
+    (by
+      intro i hi
+      have hf := responder.store.Server.is_blocked_loop.eq_1 MI s.zones_len s.records_len
+        s.blocked_len s.octets_len s.config s.arenas.zones s.arenas.records s.arenas.blocked
+        s.arenas.octets s.arenas.stage s.arenas.sections s.scratch x 0#usize rows i
+      have hlt : i < s.blocked_len := by simpa using hi
+      simp only [hlt, ↓reduceIte] at hf
+      obtain ⟨i1, hi1, hnext⟩ := next_ok (responder.store.Server.is_blocked_loop MI s.zones_len
+        s.records_len s.blocked_len s.octets_len s.config s.arenas.zones s.arenas.records
+        s.arenas.blocked s.arenas.octets s.arenas.stage s.arenas.sections s.scratch x 0#usize rows) i
+        (records_room hi)
+      split at hf
+      · rename_i hc
+        have hil : i.val < rows.length := by simpa using hc
+        obtain ⟨m, hm, -⟩ := hg.blocked _ (hbr i.val hi hil)
+        have hoc' : MI.coreconvertAsRefSelf_OctetsSliceU8Inst.as_ref s.arenas.octets = ok oc := hoc
+        obtain ⟨b, hb, hbv⟩ := DnsEngineNames.zones_below_rfc x oc 0#usize _ n m _ _ hv hm.1 hy0
+          (drop_of_nameAt oc hov hm)
+        simp only [index_ok rows i hil, responder.store.Server.octets, hoc', hb, bind_ok] at hf
+        cases b
+        · simp only [Bool.false_eq_true, ↓reduceIte] at hf
+          right
+          refine ⟨?_, i1, hi1, hf.trans hnext⟩
+          rintro ⟨h, m', hm', he⟩
+          rw [nameAt_unique hm' hm] at he
+          exact absurd (hbv.mpr he) (by simp)
+        · simp only [↓reduceIte] at hf
+          left
+          exact ⟨⟨hil, m, hm, hbv.mp rfl⟩, true, hf, by simp, trivial⟩
+      · rename_i hc
+        right
+        refine ⟨?_, i1, hi1, hf.trans hnext⟩
+        rintro ⟨h, -⟩
+        exact hc (by simpa using h))
+    (by
+      intro i hi
+      have hf := responder.store.Server.is_blocked_loop.eq_1 MI s.zones_len s.records_len
+        s.blocked_len s.octets_len s.config s.arenas.zones s.arenas.records s.arenas.blocked
+        s.arenas.octets s.arenas.stage s.arenas.sections s.scratch x 0#usize rows i
+      have : ¬ i < s.blocked_len := by simp only [UScalar.lt_equiv]; omega
+      simp only [this, ↓reduceIte] at hf
+      exact hf)
+    (s.blocked_len.val + 1) 0#usize (by omega)
+  refine ⟨o, ?_, ?_⟩
+  · unfold responder.store.Server.is_blocked
+    simp only [hrows, bind_ok]
+    exact ho
+  · intro hn br hbm m hm he
+    simp only [blockedRows, hl] at hbm
+    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hbm
+    simp only [List.length_take] at hj
+    have hjr : j < rows.length := by simp only [Slice.length]; omega
+    exact (hiff.mp hn) j (by simp) (by omega) ⟨hjr, m, by simpa using hm, he⟩
+
+theorem octet_spec (x : Slice U8) (a : Usize) :
+    ∃ c, responder.names.octet x a = ok c ∧ c.val = Dns.octet (wireOf x.val) a.val := by
+  unfold responder.names.octet
+  by_cases h : a < Slice.len x
+  · have hl : a.val < x.length := by simpa using h
+    refine ⟨_, by simp only [h, ↓reduceIte]; exact index_ok x a hl, ?_⟩
+    simp [Dns.octet, wireOf, List.getD_eq_getElem?_getD, hl]
+  · refine ⟨0#u8, by simp [h], ?_⟩
+    have hl : x.length ≤ a.val := by simp only [UScalar.lt_equiv, Slice.len_val, not_lt] at h; exact h
+    simp [Dns.octet, wireOf, List.getD_eq_getElem?_getD]
+    rw [List.getElem?_eq_none (by simp only [Slice.length] at hl; omega)]
+    rfl
+
+theorem octet_congr (x x' : Slice U8) (a a' : Usize)
+    (h : Dns.octet (wireOf x.val) a.val = Dns.octet (wireOf x'.val) a'.val) :
+    responder.names.octet x a = responder.names.octet x' a' := by
+  obtain ⟨c, hc, hcv⟩ := octet_spec x a
+  obtain ⟨c', hc', hcv'⟩ := octet_spec x' a'
+  rw [hc, hc']
+  congr 1
+  apply UScalar.eq_of_val_eq; rw [hcv, hcv', h]
+
+/-- `covered` reads only the TYPE and the first two RDATA octets. -/
+theorem covered_congr (k : U16) (x x' : Slice U8) (d d' : Usize)
+    (hd : d.val + 1 ≤ Usize.max) (hd' : d'.val + 1 ≤ Usize.max)
+    (h1 : Dns.octet (wireOf x.val) d.val = Dns.octet (wireOf x'.val) d'.val)
+    (h2 : Dns.octet (wireOf x.val) (d.val + 1) = Dns.octet (wireOf x'.val) (d'.val + 1)) :
+    responder.store.covered k x d = responder.store.covered k x' d' := by
+  unfold responder.store.covered
+  split
+  · rw [octet_congr x x' d d' h1]
+    obtain ⟨e, he, hev⟩ := Library.ok_of_spec (UScalar.add_spec (x := d) (y := 1#usize)
+      (by scalar_tac))
+    obtain ⟨e', he', hev'⟩ := Library.ok_of_spec (UScalar.add_spec (x := d') (y := 1#usize)
+      (by scalar_tac))
+    simp only [he, he', bind_ok]
+    rw [octet_congr x x' e e' (by rw [show e.val = d.val + 1 by scalar_tac,
+      show e'.val = d'.val + 1 by scalar_tac]; exact h2)]
+  · rfl
+
 end Rows
 
 /-! ## `block` -/
