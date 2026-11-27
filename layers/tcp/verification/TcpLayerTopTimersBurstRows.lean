@@ -1,7 +1,7 @@
 import TcpLayerTopTimersDeferred
 import TcpLayerTopTimersBurst
 import TcpLayerTopTimersPlan
-import TcpLayerTopTimersEmitSent
+import TcpLayerTopTimersTickRow
 import TcpLayerTopTimersRtoSpecs
 import TcpLayerTopTimersRetransmit
 import TcpLayerSegmentOut
@@ -344,76 +344,116 @@ theorem plan_row_burst_and_mss {B E : Type}
         simp [seated]
       exact ⟨Or.inr ⟨hpa_eq, Or.inr ⟨htc_eq, Or.inr ⟨hrst_eq,
         Nat.le_of_lt (rowSendProgress_lt_of_syn_drop row _ (by rw [hsyn1, hsyn2]; exact Nat.zero_lt_one))⟩⟩⟩, mss⟩
-  obtain ⟨seated_le, seated_mss⟩ := h1
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨restarted, restart_run, h⟩ := bind_ok_inv h
-  have restart_frame : rowBurstLe clk row1 restarted ∧ rowMssBudget restarted = rowMssBudget row1 := by
-    split at restart_run
-    · obtain ⟨_, _, rfl⟩ := TcpLayerTopTimersEmitSent.restart_after_idle_frame
-        iR iM eR eM row1 restarted now restart_run
-      exact ⟨rowBurstLe_refl clk row1, rfl⟩
-    · obtain rfl := ok_inj restart_run
-      exact ⟨rowBurstLe_refl clk row1, rfl⟩
-  have h1_le := rowBurstLe_trans seated_le restart_frame.1
-  have h1_mss := restart_frame.2.trans seated_mss
+  obtain ⟨h1_le, h1_mss⟩ := h1
   obtain ⟨pl, _, h⟩ := bind_ok_inv h
   cases pl with
   | Segment p =>
-    by_cases hret : p.seq < restarted.incarnation.send.max
-    · simp only [hret, ↓reduceIte, lift, bind_ok] at h
-      by_cases htxt : ((decide (p.text > 0#u64) || ((p.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true)
-      · simp only [htxt, ↓reduceIte] at h
-        obtain ⟨⟨allow, row2⟩, hchk, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-        have h2_le : rowBurstLe clk row row2 :=
-          rowBurstLe_trans h1_le (check_retrans_r1_r2_burst_le iR iM eR eM clk now restarted row2 allow hchk)
-        have h2_mss : rowMssBudget row2 = rowMssBudget row := by
-          obtain ⟨_, _, result, denied, allowed⟩ :=
-            TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec iR iM eR eM restarted now
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hchk.symm.trans result))
-          cases allow
-          · rw [(denied rfl).2]
-            exact h1_mss
-          · rw [(allowed rfl).1]
-            exact h1_mss
-        cases allow with
-        | true =>
-          simp only [↓reduceIte] at h
+    dsimp only at h
+    by_cases hasText : p.text > 0#u64
+    case' neg =>
+      rw [ite_eq_right hasText] at h
+      let planned := row1
+      have planned_eq : planned = row1 := rfl
+      rw [← planned_eq] at h
+    case' pos =>
+      rw [ite_eq_left hasText] at h
+      obtain ⟨idle, -, h⟩ := bind_ok_inv h
+      obtain ⟨rto, -, h⟩ := bind_ok_inv h
+      by_cases idleDue : idle > rto
+      case' neg =>
+        rw [ite_eq_right idleDue] at h
+        let planned := row1
+        have planned_eq : planned = row1 := rfl
+        rw [← planned_eq] at h
+      case' pos =>
+        rw [ite_eq_left idleDue] at h
+        obtain ⟨⟨again, planned⟩, restartRun, h⟩ := bind_ok_inv h
+        simp only [uncurry_apply_pair] at h
+        have restartFrame : rowBurstLe clk row1 planned ∧ rowMssBudget planned = rowMssBudget row1 := by
+          unfold output.Conn.restart_after_idle at restartRun
+          obtain ⟨_, -, restartRun⟩ := bind_ok_inv restartRun
+          obtain ⟨_, -, restartRun⟩ := bind_ok_inv restartRun
+          obtain ⟨⟨_, _⟩, -, restartRun⟩ := bind_ok_inv restartRun
+          simp only [uncurry_apply_pair] at restartRun
+          obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj restartRun)
+          exact ⟨rowBurstLe_refl clk row1, rfl⟩
+        have h1_le := rowBurstLe_trans h1_le restartFrame.1
+        have h1_mss := restartFrame.2.trans h1_mss
+        by_cases retry : again = true
+        case' neg =>
+          rw [ite_eq_right retry] at h
+        case' pos =>
+          rw [ite_eq_left retry] at h
+          obtain ⟨-, rfl, -⟩ := Prod.mk.inj (ok_inj h)
+          exact ⟨h1_le, h1_mss⟩
+    all_goals
+      by_cases hret : p.seq < planned.incarnation.send.max
+      · simp only [hret, ↓reduceIte, lift, bind_ok] at h
+        by_cases htxt : ((decide (p.text > 0#u64) || ((p.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true)
+        · simp only [htxt, ↓reduceIte] at h
+          obtain ⟨⟨allow, row2⟩, hchk, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+          have h2_le : rowBurstLe clk row row2 :=
+            rowBurstLe_trans h1_le (check_retrans_r1_r2_burst_le iR iM eR eM clk now planned row2 allow hchk)
+          have h2_mss : rowMssBudget row2 = rowMssBudget row := by
+            obtain ⟨_, _, result, denied, allowed⟩ :=
+              TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec iR iM eR eM planned now
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hchk.symm.trans result))
+            cases allow
+            · rw [(denied rfl).2]
+              exact h1_mss
+            · rw [(allowed rfl).1]
+              exact h1_mss
+          cases allow with
+          | true =>
+            simp only [↓reduceIte] at h
+            obtain ⟨i2, _, h⟩ := bind_ok_inv h
+            obtain ⟨o, _, h⟩ := bind_ok_inv h
+            cases o with
+            | none =>
+              rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
+              rcases Prod.mk.inj hr with ⟨rfl, _⟩
+              exact ⟨h2_le, h2_mss⟩
+            | some b1 =>
+              simp only [lift, bind_ok] at h
+              rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
+              rcases Prod.mk.inj hr with ⟨rfl, _⟩
+              exact ⟨h2_le, h2_mss⟩
+          | false =>
+            simp only [Bool.false_eq_true, ↓reduceIte] at h
+            obtain ⟨reached, _, h⟩ := bind_ok_inv h
+            obtain ⟨timers, settled, h⟩ := bind_ok_inv h
+            have timerFields := denied_persist_timers row2.incarnation.timers timers reached settled
+            have tailLe (owes : Bool) (at_ : U64) : rowBurstLe clk row2
+                { row2 with owes := owes, now := at_, incarnation.timers := timers } := by
+              rcases timerFields with rfl | ⟨_, rfl⟩ <;> exact rowBurstLe_refl clk row2
+            obtain ⟨ack, _, h⟩ := bind_ok_inv h
+            cases ack with
+            | none =>
+              rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
+              rcases Prod.mk.inj hr with ⟨rfl, _⟩
+              exact ⟨rowBurstLe_trans h2_le (tailLe false row2.now), h2_mss⟩
+            | some plan =>
+              obtain ⟨at_, _, h⟩ := bind_ok_inv h
+              obtain ⟨output, _, h⟩ := bind_ok_inv h
+              cases output <;> simp only [lift, bind_ok] at h <;>
+                rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩ <;>
+                rcases Prod.mk.inj hr with ⟨rfl, _⟩ <;>
+                exact ⟨rowBurstLe_trans h2_le (tailLe row2.owes at_), h2_mss⟩
+        · simp only [htxt, ↓reduceIte] at h
           obtain ⟨i2, _, h⟩ := bind_ok_inv h
           obtain ⟨o, _, h⟩ := bind_ok_inv h
           cases o with
           | none =>
             rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
             rcases Prod.mk.inj hr with ⟨rfl, _⟩
-            exact ⟨h2_le, h2_mss⟩
+            exact ⟨h1_le, h1_mss⟩
           | some b1 =>
             simp only [lift, bind_ok] at h
             rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
             rcases Prod.mk.inj hr with ⟨rfl, _⟩
-            exact ⟨h2_le, h2_mss⟩
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at h
-          obtain ⟨reached, _, h⟩ := bind_ok_inv h
-          obtain ⟨timers, settled, h⟩ := bind_ok_inv h
-          have timerFields := denied_persist_timers row2.incarnation.timers timers reached settled
-          have tailLe (owes : Bool) (at_ : U64) : rowBurstLe clk row2
-              { row2 with owes := owes, now := at_, incarnation.timers := timers } := by
-            rcases timerFields with rfl | ⟨_, rfl⟩ <;> exact rowBurstLe_refl clk row2
-          obtain ⟨ack, _, h⟩ := bind_ok_inv h
-          cases ack with
-          | none =>
-            rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
-            rcases Prod.mk.inj hr with ⟨rfl, _⟩
-            exact ⟨rowBurstLe_trans h2_le (tailLe false row2.now), h2_mss⟩
-          | some plan =>
-            obtain ⟨at_, _, h⟩ := bind_ok_inv h
-            obtain ⟨output, _, h⟩ := bind_ok_inv h
-            cases output <;> simp only [lift, bind_ok] at h <;>
-              rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩ <;>
-              rcases Prod.mk.inj hr with ⟨rfl, _⟩ <;>
-              exact ⟨rowBurstLe_trans h2_le (tailLe row2.owes at_), h2_mss⟩
-      · simp only [htxt, ↓reduceIte] at h
-        obtain ⟨i2, _, h⟩ := bind_ok_inv h
+            exact ⟨h1_le, h1_mss⟩
+      · simp only [hret, ↓reduceIte] at h
+        obtain ⟨i, _, h⟩ := bind_ok_inv h
         obtain ⟨o, _, h⟩ := bind_ok_inv h
         cases o with
         | none =>
@@ -425,24 +465,11 @@ theorem plan_row_burst_and_mss {B E : Type}
           rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
           rcases Prod.mk.inj hr with ⟨rfl, _⟩
           exact ⟨h1_le, h1_mss⟩
-    · simp only [hret, ↓reduceIte] at h
-      obtain ⟨i, _, h⟩ := bind_ok_inv h
-      obtain ⟨o, _, h⟩ := bind_ok_inv h
-      cases o with
-      | none =>
-        rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
-        rcases Prod.mk.inj hr with ⟨rfl, _⟩
-        exact ⟨h1_le, h1_mss⟩
-      | some b1 =>
-        simp only [lift, bind_ok] at h
-        rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
-        rcases Prod.mk.inj hr with ⟨rfl, _⟩
-        exact ⟨h1_le, h1_mss⟩
   | Held =>
     obtain ⟨row2, hhold, h⟩ := bind_ok_inv h
     rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
     rcases Prod.mk.inj hr with ⟨rfl, _⟩
-    obtain ⟨e4, e3, e2, e1, mss⟩ := hold_burst_eq iR iM eR eM clk now { restarted with owes := false } row2 hhold
+    obtain ⟨e4, e3, e2, e1, mss⟩ := hold_burst_eq iR iM eR eM clk now { row1 with owes := false } row2 hhold
     exact ⟨rowBurstLe_trans h1_le (Or.inr ⟨e4, Or.inr ⟨e3, Or.inr ⟨e2, le_of_eq e1⟩⟩⟩),
       mss.trans h1_mss⟩
   | Nothing =>
