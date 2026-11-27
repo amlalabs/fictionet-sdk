@@ -16061,7 +16061,7 @@ theorem arp_scan_keeps_upper_queue {now : U64} {index : Nat} {s final : ArrayLin
 private theorem pull_nothing_after_timers {s swept result : ArrayLink} {now : U64}
     (heldClock : now.val ≤ s.now.val)
     (timers : (if s.now ≥ s.due then discovery.Link.timers Mem s s.now else ok s) = ok swept)
-    (start : swept.owed_up_start.val < 16) (capacity : swept.owed_up_len.val ≤ 16)
+    (start : swept.owed_up_start.val < 32) (capacity : swept.owed_up_len.val ≤ 32)
     (pull : Link.pull_owed Mem s now = ok (.Nothing, result)) :
     swept.owed_up_len.val = 0 := by
   unfold Link.pull_owed at pull
@@ -16085,17 +16085,17 @@ private theorem pull_nothing_after_timers {s swept result : ArrayLink} {now : U6
     exact Nat.eq_zero_of_le_zero queue
   · exfalso
     rw [ite_eq_right empty] at pull
-    have inside : scanned.owed_up_start.val < 16 := by rw [offset]; exact start
+    have inside : scanned.owed_up_start.val < 32 := by rw [offset]; exact start
     obtain ⟨item, itemRead, -⟩ := LinkStationSend.ok_of_spec
       (Array.index_usize_spec scanned.owed_up scanned.owed_up_start
         (by simpa [Array.length, scanned.owed_up.property] using inside))
-    obtain ⟨next, nextRead, -⟩ := after_spec scanned.owed_up_start OWED_UP
-      (by simpa [OWED_UP] using inside) (by simp [OWED_UP]; scalar_tac)
+    obtain ⟨next, nextRead, -⟩ := after_spec scanned.owed_up_start 32#usize
+      inside (by scalar_tac)
     have positive : 0 < scanned.owed_up_len.val := Nat.pos_of_ne_zero (fun zero =>
       empty (UScalar.eq_of_val_eq zero))
     obtain ⟨remaining, remainingRead, -⟩ := LinkStationSend.ok_of_spec
       (Usize.sub_spec (x := scanned.owed_up_len) (y := 1#usize) (by scalar_tac))
-    rw [itemRead, Std.bind_ok, nextRead, Std.bind_ok, remainingRead, Std.bind_ok] at pull
+    rw [itemRead, Std.bind_ok, up_capacity_spec, Std.bind_ok, nextRead, Std.bind_ok, remainingRead, Std.bind_ok] at pull
     cases item with
     | Address _ | Parameters _ => simp at pull
     | Unreachable _ | Unreachable4 _ =>
@@ -16111,7 +16111,7 @@ private theorem pull_timers_read {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) :
     ∃ swept,
       (if s.now ≥ s.due then discovery.Link.timers Mem s s.now else ok s) = ok swept ∧
-      swept.owed_up_start.val < 16 ∧ swept.owed_up_len.val ≤ 16 ∧
+      swept.owed_up_start.val < 32 ∧ swept.owed_up_len.val ≤ 32 ∧
       s.owed_up_len.val ≤ swept.owed_up_len.val := by
   by_cases due : s.due ≤ s.now
   · obtain ⟨swept, es, q', read, runs, silent, clock, routers, frame, valid⟩ := timers_spec inv due
@@ -16164,16 +16164,16 @@ theorem pull_up_of_owed_up_pos {c : _root_.Link.Calls.Config} {s : ArrayLink}
     have : scanned.owed_up_len.val = 0 := by rw [h]; rfl
     omega
   rw [ite_eq_right hne3]
-  have inside : scanned.owed_up_start.val < 16 := by rw [offset]; exact start
+  have inside : scanned.owed_up_start.val < 32 := by rw [offset]; exact start
   obtain ⟨item, itemRead, -⟩ := LinkStationSend.ok_of_spec
     (Array.index_usize_spec scanned.owed_up scanned.owed_up_start
       (by simpa [Array.length, scanned.owed_up.property] using inside))
-  obtain ⟨next, nextRead, -⟩ := after_spec scanned.owed_up_start OWED_UP
-    (by simpa [OWED_UP] using inside) (by simp [OWED_UP]; scalar_tac)
+  obtain ⟨next, nextRead, -⟩ := after_spec scanned.owed_up_start 32#usize
+    inside (by scalar_tac)
   have positive : 0 < scanned.owed_up_len.val := by omega
   obtain ⟨remaining, remainingRead, -⟩ := LinkStationSend.ok_of_spec
     (Usize.sub_spec (x := scanned.owed_up_len) (y := 1#usize) (by scalar_tac))
-  rw [itemRead, Std.bind_ok, nextRead, Std.bind_ok, remainingRead, Std.bind_ok]
+  rw [itemRead, Std.bind_ok, up_capacity_spec, Std.bind_ok, nextRead, Std.bind_ok, remainingRead, Std.bind_ok]
   have packet :
       core.array.Array.index
         (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8))
