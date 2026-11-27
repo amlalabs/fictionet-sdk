@@ -189,19 +189,23 @@ private theorem arrive_open_with_reopen_no_room {B E : Type}
       final.incarnation.ends = row.incarnation.ends ∧ final.settings = row.settings ∧
       ∃ tentative mask, ReopenNativeFacts lwB row tentative decoded seg row.ends now ∧
         final = { TcpLayerTopTimersTickRto.timeWaitRestoreRow tentative row.incarnation with
-          incarnation.cold_mask := mask, changed := true } := by
+          incarnation.cold_mask := mask, changed := true } ∧
+        ColdMaskSound { TcpLayerTopTimersTickRto.timeWaitRestoreRow tentative row.incarnation with
+          incarnation.cold_mask := mask } ∧
+        (mask.val &&& conn.COLD_DEFERRED.val) =
+          (tentative.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
   obtain ⟨tentative, selected, facts⟩ :=
     reopen_from_time_wait_spec iR iM eR eM lwB row decoded seg row.ends now
   have empty : tentative.incarnation.agreed.send_mss = 0#u64 := by
     apply UScalar.eq_of_val_eq
     change tentative.incarnation.agreed.send_mss.val = 0
     rwa [facts.agreed_send_mss]
-  obtain ⟨mask, reopened⟩ :=
+  obtain ⟨mask, reopened, sound, deferred⟩ :=
     arrive_open_with_reopen_zero_mss iR iM eR eM row tentative decoded seg bytes row.ends ce now
       admitted selected facts.state empty
   let final := { TcpLayerTopTimersTickRto.timeWaitRestoreRow tentative row.incarnation with
     incarnation.cold_mask := mask, changed := true }
-  refine ⟨final, ?_, rfl, rfl, facts.settings, tentative, mask, facts, rfl⟩
+  refine ⟨final, ?_, rfl, rfl, facts.settings, tentative, mask, facts, rfl, sound, deferred⟩
   · rw [reopened, reset, bind_ok]
 
 private theorem arrive_row_with_reopen_retained {B E : Type}
@@ -233,7 +237,11 @@ private theorem arrive_row_with_reopen_retained {B E : Type}
         TwPreserved row live now ∧
         ReopenNativeFacts lwB live tentative decoded seg live.ends now ∧
         final = { TcpLayerTopTimersTickRto.timeWaitRestoreRow tentative live.incarnation with
-          incarnation.cold_mask := mask, changed := true }) := by
+          incarnation.cold_mask := mask, changed := true } ∧
+        ColdMaskSound { TcpLayerTopTimersTickRto.timeWaitRestoreRow tentative live.incarnation with
+          incarnation.cold_mask := mask } ∧
+        (mask.val &&& conn.COLD_DEFERRED.val) =
+          (tentative.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val)) := by
   obtain ⟨stepped, tick, kept, notDue⟩ :=
     tick_live_time_wait_before_arrival iR iM eR eM row now tw keepAlive live notIdle idle unarmed
   rw [arrive_row_with_time_wait_reduce iR iM eR eM row stepped key decoded seg bytes net
@@ -251,13 +259,14 @@ private theorem arrive_row_with_reopen_retained {B E : Type}
         (TcpLayerTier1.ownMss stepped.ends.network) -
       (if stepped.settings.offer_timestamps && seg.stamps.isSome then 12 else 0) = 0 := by
       simpa only [kept.settings, kept.ends] using zero
-    obtain ⟨final, arrived, state, restoredEnds, settings, tentative, mask, reads, restored⟩ :=
+    obtain ⟨final, arrived, state, restoredEnds, settings, tentative, mask, reads, restored, sound,
+      deferred⟩ :=
       arrive_open_with_reopen_no_room iR iM eR eM lwB stepped decoded seg bytes ce now admitted zero'
         reply reset
     rw [kept.ends] at arrived
     exact ⟨final, arrived, state, restoredEnds.trans kept.ends, settings.trans kept.settings,
       (fun stale => by rw [fresh] at stale; cases stale),
-      fun _ => ⟨stepped, tentative, mask, kept, reads, restored⟩⟩
+      fun _ => ⟨stepped, tentative, mask, kept, reads, restored, sound, deferred⟩⟩
 
 private theorem tx_tos_rst_spec {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -355,9 +364,14 @@ private theorem take_general_reopen_spec {M Bf Rn Rw Ow : Type}
     have hcl : IsClosingState row1.state ∨ IsOpenDataState row1.state :=
       Or.inl (by change IsClosingState row1.incarnation.state; rw [hstate1]; trivial)
     exact row_would_owe_reset_phase3_spec mem _ i row1 seg hget1_i hcl
+  have notSynSent : row1.incarnation.state ≠ .SynSent := by
+    rw [hstate1]
+    exact conn.State.noConfusion
+  have notUnsent := TcpLayerTier1.syn_sent_unsent_false mem { s1 with rows := rows1 }
+    i row1 hget1_i (.inl notSynSent)
   have listener : Tcp.listen_syn_would_owe_reset mem { s1 with rows := rows1 }
       i seg decoded.options.mss = ok false := by
-    rw [TcpLayerTier1.opening_syn_would_owe_reset_spec _ _ _ _ _ _ hget1_i]
+    rw [TcpLayerTier1.opening_syn_would_owe_reset_spec _ _ _ _ _ _ hget1_i notSynSent]
     have allowance : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
         synHdrSize (row1.settings.offer_timestamps && seg.stamps.isSome))) = false := by
       cases mss : decoded.options.mss with
@@ -394,6 +408,8 @@ private theorem take_general_reopen_spec {M Bf Rn Rw Ow : Type}
   refine (congrArg (fun timestamps => Std.bind timestamps _) hstamps).trans ?_
   rw [bind_ok]
   simp only [uncurry_apply_pair, hseg_stamps, hfind1, htick, bind_ok, Bool.false_eq_true, ↓reduceIte]
+  rw [notUnsent, bind_ok]
+  simp only [Bool.false_eq_true, ↓reduceIte]
   rw [(owedLaw laws).as_ref, bind_ok]
   by_cases hfull : s.owed_len = Slice.len ((owedLaw laws).view s.owed) <;>
     simp only [s1, hfull] at hwo_false listener ⊢ <;>
@@ -499,12 +515,16 @@ theorem take_general_reopen_reset_queue_full {M Bf Rn Rw Ow : Type}
         simp [stamps] at zeroLive ⊢ <;> omega
   have fresh : (TcpLayerTier1.timeWaitSynScope row1 seg &&
       TcpLayerTier1.timeWaitSynFresh row1 seg) = true := admitted
+  have notSynSent : row1.incarnation.state ≠ .SynSent := by
+    rw [tw]
+    exact conn.State.noConfusion
+  have notUnsent := TcpLayerTier1.syn_sent_unsent_false mem stepped i row1 selected (.inl notSynSent)
   have guarded : Tcp.listen_syn_would_owe_reset mem stepped i seg decoded.options.mss = ok true := by
-    rw [TcpLayerTier1.opening_syn_would_owe_reset_spec _ _ _ _ _ _ selected, flagSyn, flagRst,
+    rw [TcpLayerTier1.opening_syn_would_owe_reset_spec _ _ _ _ _ _ selected notSynSent, flagSyn, flagRst,
       noRoom, tw, fresh]
     rfl
   have raw := TcpLayerTier1.take_general_reset_queue_full mem s1 s1 stepped net bytes syns ce
-    now1 now1 i decoded seg ((owedLaw laws).view s.owed) hsc1 hdec hseg hign hfind1 htick
+    now1 now1 i decoded seg ((owedLaw laws).view s.owed) hsc1 hdec hseg hign hfind1 htick notUnsent
     (by exact (owedLaw laws).as_ref s.owed) full false legacy (fun _ => guarded)
   exact ⟨row1, rows1, raw, htp1, hcnt1.trans hsame.1, hget1_i,
     (fun j other => (hget1_ne j other).trans (hsame.2 j)), tickRun⟩
@@ -544,6 +564,15 @@ private theorem take_general_time_wait_writeback {M Bf Rn Rw Ow : Type}
         ok (.Row slot, after)) := by
   have initialFrame : ({ row with incarnation.state := .TimeWait } : conn.Conn Bf Rn) = row := by
     rw [← initial]
+  obtain ⟨observed, put, readRow, mutable⟩ := laws.rows.1 step.rows slot
+  rw [mutate] at mutable
+  obtain ⟨rowEq, _⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj mutable)
+  have selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row step.rows slot =
+      ok (some row) := readRow.trans (congrArg ok rowEq.symm)
+  have notSynSent : row.incarnation.state ≠ .SynSent := by
+    rw [initial]
+    exact conn.State.noConfusion
+  have notUnsent := TcpLayerTier1.syn_sent_unsent_false mem step slot row selected (.inl notSynSent)
   have finalFrame : ({ final with settings := final.settings } : conn.Conn Bf Rn) = final := by
     cases final; rfl
   have resetTos := tx_tos_rst_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -563,6 +592,8 @@ private theorem take_general_time_wait_writeback {M Bf Rn Rw Ow : Type}
         ({ seg with stamps := o } : arrive.Seg) = seg := by rw [← read]
     simp only [bind_ok, uncurry_apply_pair, frame _ stamps, found, tick,
       Bool.false_eq_true, ↓reduceIte]
+    rw [notUnsent, bind_ok]
+    simp only [Bool.false_eq_true, ↓reduceIte]
     rw [(owedLaw laws).as_ref, bind_ok]
     by_cases full : step.owed_len = Slice.len ((owedLaw laws).view step.owed) <;>
       first
@@ -612,7 +643,11 @@ theorem take_general_reopen_retained {M Bf Rn Rw Ow : Type}
         TwPreserved row live now ∧
         ReopenNativeFacts (bufLaw laws) live tentative decoded seg live.ends now ∧
         final = { TcpLayerTopTimersTickRto.timeWaitRestoreRow tentative live.incarnation with
-          incarnation.cold_mask := mask, changed := true }) ∧
+          incarnation.cold_mask := mask, changed := true } ∧
+        ColdMaskSound { TcpLayerTopTimersTickRto.timeWaitRestoreRow tentative live.incarnation with
+          incarnation.cold_mask := mask } ∧
+        (mask.val &&& conn.COLD_DEFERRED.val) =
+          (tentative.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val)) ∧
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count finalRows =
         mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row finalRows slot = ok (some final) ∧
@@ -675,7 +710,11 @@ theorem take_general_reopen_retained {M Bf Rn Rw Ow : Type}
       have staleNative : (TcpLayerTier1.timeWaitSynScope ticked seg &&
           TcpLayerTier1.timeWaitSynFresh ticked seg) = false :=
         kept.cannot_reopen tw seg stale
-      rw [TcpLayerTier1.opening_syn_would_owe_reset_spec _ _ _ _ _ _ getTicked, tickedState, staleNative]
+      have notSynSent : ticked.incarnation.state ≠ .SynSent := by
+        rw [tickedState]
+        exact conn.State.noConfusion
+      rw [TcpLayerTier1.opening_syn_would_owe_reset_spec _ _ _ _ _ _ getTicked notSynSent,
+        tickedState, staleNative]
       simp
     · exact False.elim (room full)
   obtain ⟨countFinal, atFinal⟩ := laws.rows.2.1 tickedRows slot ticked put mutate final
@@ -684,9 +723,9 @@ theorem take_general_reopen_retained {M Bf Rn Rw Ow : Type}
   · intro stale
     exact kept.trans (stillQuiet (kept.cannot_reopen tw seg stale))
   · intro fresh
-    obtain ⟨live, tentative, mask, liveFrame, readback, restored⟩ :=
+    obtain ⟨live, tentative, mask, liveFrame, readback, restored, sound, deferred⟩ :=
       rollback (kept.can_reopen tw seg fresh)
-    exact ⟨live, tentative, mask, kept.trans liveFrame, readback, restored⟩
+    exact ⟨live, tentative, mask, kept.trans liveFrame, readback, restored, sound, deferred⟩
   · intro j different
     rw [atFinal j, ite_eq_right different]
     exact (getOther j different).trans (same.2 j)
