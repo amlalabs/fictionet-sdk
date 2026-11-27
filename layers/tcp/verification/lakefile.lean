@@ -590,6 +590,11 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentZeroMss
 -- SYN-SENT: the text stage of a SYN,ACK with URG, text or FIN.
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstText
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentEstFacts
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentEstMatch
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentEstKept
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentEstLog
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentEstFields
 -- Host reads with a record's live log read under another Agreed (SYN-SENT handshakes).
 @[default_target] lean_lib TcpLayerTopHandshakeHostReadsSwap
 -- SYN-SENT: the step for a reset with an acceptable ACK.
