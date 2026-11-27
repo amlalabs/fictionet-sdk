@@ -292,16 +292,16 @@ theorem alive_idle_due_spec {B E : Type}
       split <;> exact ⟨_, rfl⟩
     obtain ⟨rtx, hrtx, hrtx_st, -, -, hrtx_wf, -⟩ := ring_clear_spec lwB c.send_buffer hwf_tx
     obtain ⟨rrx, hrrx, hrrx_st, -, -, hrrx_wf, -⟩ := ring_clear_spec lwB c.recv_buffer hwf_rx
-    have hcl_early : assemble.Runs.clear eR eM c.early = ok { c.early with len := 0#usize } := rfl
-    have hcl_sack : assemble.Runs.clear eR eM c.sacked = ok { c.sacked with len := 0#usize } := rfl
+    have hcl_early : assemble.Runs.clear eR eM c.early = ok { c.early with len := 0#usize, dropped := 0#u64 } := rfl
+    have hcl_sack : assemble.Runs.clear eR eM c.sacked = ok { c.sacked with len := 0#usize, dropped := 0#u64 } := rfl
     obtain ⟨c1, hc1, hc1eq, -, hdef1⟩ := arrive_close_row_spec bR bM eR eM
       { c with
         incarnation := { c.incarnation with state := c.incarnation.state }
         reports := { c.reports with close := cr, pending := true }
-        sacked := { c.sacked with len := 0#usize }
+        sacked := { c.sacked with len := 0#usize, dropped := 0#u64 }
         send_buffer := rtx
         recv_buffer := rrx
-        early := { c.early with len := 0#usize } }
+        early := { c.early with len := 0#usize, dropped := 0#u64 } }
     refine ⟨true, c1, ?_, fun _ =>
       ⟨by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], hdef1,
        by rw [hc1eq]; exact hrtx_wf, by rw [hc1eq]; exact hrrx_wf,
@@ -516,8 +516,8 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
     obtain ⟨rrx, hrrx, hrrx_st, -, -, hrrx_wf, -⟩ := ring_clear_spec lwB c.recv_buffer hwf_rx
     refine bind_ok_cont hrtx ?_
     refine bind_ok_cont hrrx ?_
-    refine bind_ok_cont (rfl : assemble.Runs.clear eR eM c.early = ok { c.early with len := 0#usize }) ?_
-    refine bind_ok_cont (rfl : assemble.Runs.clear eR eM c.sacked = ok { c.sacked with len := 0#usize }) ?_
+    refine bind_ok_cont (rfl : assemble.Runs.clear eR eM c.early = ok { c.early with len := 0#usize, dropped := 0#u64 }) ?_
+    refine bind_ok_cont (rfl : assemble.Runs.clear eR eM c.sacked = ok { c.sacked with len := 0#usize, dropped := 0#u64 }) ?_
     refine exists_ok_of (arrive_close_row_spec bR bM eR eM _) ?_
     rintro c' ⟨hc'eq, -, -⟩
     exact ⟨by rw [hc'eq]; exact hrtx_wf, by rw [hc'eq]; exact hrrx_wf,
@@ -612,7 +612,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
         fun h => absurd hmu h, fun _ => rfl⟩⟩
     · -- Data outstanding: back off congestion, rewind the send cursor, rearm.
       rename_i hmu
-      refine bind_ok_cont (rfl : assemble.Runs.clear eR eM c.sacked = ok { c.sacked with len := 0#usize }) ?_
+      refine bind_ok_cont (rfl : assemble.Runs.clear eR eM c.sacked = ok { c.sacked with len := 0#usize, dropped := 0#u64 }) ?_
       refine bind_cont (P := fun p : congestion.Recovery × Bool => p.1 = c.incarnation.congestion.recovery) ?_ ?_
       · cases c.incarnation.congestion.recovery <;> exact ⟨_, rfl, rfl⟩
       rintro ⟨rec, b3⟩ hrec
