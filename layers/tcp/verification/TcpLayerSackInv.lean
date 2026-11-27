@@ -499,7 +499,7 @@ theorem runs_prune_below_inv {E : Type}
   refine ⟨?_, by rw [hv]; exact hlen_eq'⟩
   have hok_view : SliceRunsOk (lw.view (back s1)).val left.val (max lo ack.val) hi := by
     rw [hv]; exact hok'
-  exact sliceRunsOk_to_runsInv (r := { rows := back s1, len := left }) hok_view
+  exact sliceRunsOk_to_runsInv (r := { r with rows := back s1, len := left }) hok_view
 
 /-! ## `assemble.add_at` and `assemble.Runs.add` preserve `RunsInv` -/
 
@@ -963,6 +963,57 @@ theorem assemble_add_at_inv {rows rows' : Slice assemble.Run} {len left : Usize}
           subst hat_eq
           exact merge_at_inv hok hi_lt hhi h
 
+theorem runs_add_at_result {E : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (r : assemble.Runs E) (start stop : U64)
+    {rows updated : Slice assemble.Run} {back : Slice assemble.Run → E}
+    {at_ : Option Usize} {len : Usize}
+    (read : eM.as_mut r.rows = ok (rows, back))
+    (added : assemble.add_at rows r.len start stop = ok ((at_, len), updated)) :
+    let dropped := if core.option.Option.is_none at_ && decide (start < stop) then
+      if r.dropped < stop then stop else r.dropped
+    else r.dropped
+    assemble.Runs.add_at eR eM r start stop =
+      ok (at_, { r with rows := back updated, len, dropped }) := by
+  unfold assemble.Runs.add_at
+  simp only [read, added, bind_ok, uncurry_apply_pair]
+  split
+  · unfold seq.max64
+    split <;> simp only [bind_ok]
+  · rfl
+
+theorem runs_add_at_inv {E : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lw : PoolProofs.Lawful eR eM) (r r' : assemble.Runs E) (at_ : Option Usize)
+    (start stop : U64) (lo hi : Nat)
+    (hinv : RunsInv lw r lo hi) (hlo : lo ≤ start.val) (hhi : stop.val ≤ hi)
+    (h : assemble.Runs.add_at eR eM r start stop = ok (at_, r')) :
+    RunsInv lw r' lo hi ∧
+    (lw.view r'.rows).length = (lw.view r.rows).length := by
+  unfold assemble.Runs.add_at at h
+  obtain ⟨back, hmut, hback⟩ := lw.as_mut r.rows
+  rw [hmut, bind_ok] at h
+  obtain ⟨⟨⟨nativeIndex, left⟩, s1⟩, hadd, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨hlen_eq, hok'⟩ := assemble_add_at_inv (runsInv_to_sliceRunsOk hinv) hlo hhi hadd
+  have hlen_eq' : s1.length = (lw.view r.rows).length := by
+    simpa [Slice.length] using hlen_eq
+  have hv : lw.view (back s1) = s1 := hback s1 hlen_eq'
+  have hok_view : SliceRunsOk (lw.view (back s1)).val left.val lo hi := by
+    rw [hv]; exact hok'
+  have preserved (dropped : U64) :
+      RunsInv lw { r with rows := back s1, len := left, dropped } lo hi ∧
+      (lw.view (back s1)).length = (lw.view r.rows).length :=
+    ⟨sliceRunsOk_to_runsInv hok_view, by rw [hv]; exact hlen_eq'⟩
+  split at h
+  · obtain ⟨dropped, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
+    exact preserved dropped
+  · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
+    exact preserved r.dropped
+
 theorem runs_add_inv {E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -973,18 +1024,9 @@ theorem runs_add_inv {E : Type}
     RunsInv lw r' lo hi ∧
     (lw.view r'.rows).length = (lw.view r.rows).length := by
   unfold assemble.Runs.add at h
-  obtain ⟨back, hmut, hback⟩ := lw.as_mut r.rows
-  rw [hmut, bind_ok] at h
-  obtain ⟨⟨⟨at_, left⟩, s1⟩, hadd, h⟩ := bind_ok_inv h
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-  obtain ⟨hlen_eq, hok'⟩ := assemble_add_at_inv (runsInv_to_sliceRunsOk hinv) hlo hhi hadd
-  have hlen_eq' : s1.length = (lw.view r.rows).length := by
-    simpa [Slice.length] using hlen_eq
-  have hv : lw.view (back s1) = s1 := hback s1 hlen_eq'
-  refine ⟨?_, by rw [hv]; exact hlen_eq'⟩
-  have hok_view : SliceRunsOk (lw.view (back s1)).val left.val lo hi := by
-    rw [hv]; exact hok'
-  exact sliceRunsOk_to_runsInv (r := { rows := back s1, len := left }) hok_view
+  obtain ⟨⟨at_, result⟩, added, h⟩ := bind_ok_inv h
+  obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
+  exact runs_add_at_inv lw r result at_ start stop lo hi hinv hlo hhi added
 
 /-! ## `arrive.Conn.ingest_sack` preserves `SackBoardInv` -/
 
