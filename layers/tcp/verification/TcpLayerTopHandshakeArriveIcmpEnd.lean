@@ -4988,7 +4988,9 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               · intro other eq
                                 obtain rfl := Option.some.inj eq
                                 exact ⟨cwnd, ssthresh, smss⟩
-                            · have noCongestion := path_reduction_no_congestion_before_established trace connected
+                            · have noCongestion := path_reduction_no_congestion_before_established
+                                (t := t) (limit := reported.val - TcpLayerTopRowPathNative.rowIpHeader row)
+                                (ie := tcpErroredOf e) trace connected
                               have openingUna := pre_established_path_reduction_una
                                 pathRows.1 selectedPath hft matchedPath hf_i.2.1 sent connected
                               have preserved := path_reduction_keeps_window_before_established
