@@ -456,7 +456,7 @@ theorem receive_from_pending_fin_prefix {B E : Type}
   have finishAfter : c.recv.next.val ≤ c.recv_cold.early_fin.val := kept.1
   have receiveBounds : c.recv.next.val ≤ c.recv.edge.val := finishAfter.trans finishInside.le
   obtain ⟨progress, edgeFrame, irsFrame, ringLen, _, remainingRuns, covers, gap, textGap, retained,
-    oldBytes, newBytes, heldBytes⟩ :=
+    oldBytes, newBytes, heldBytes, _, _⟩ :=
     native
   have markerUncovered : ¬ inBoard board c.recv_cold.early_fin.val := by
     obtain ⟨run, member, endAt⟩ := backing
@@ -931,6 +931,56 @@ theorem advancing_ack_without_text {B E : Type}
   obtain rfl := TcpLayerArrive.ok_inj same
   exact ⟨una, noReply, finalState.trans state, finalRecv.trans recv, finalRing.trans buffer,
     finalEarly.trans early, congrArg (fun fields => fields.1.1) (finalCold.trans cold)⟩
+
+/-- Receive geometry after text leaves a backed peer FIN pending. -/
+structure PendingFinReceiveGeometry {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (c final : conn.Conn B E) : Prop where
+  progresses : c.recv.next.val ≤ final.recv.next.val
+  next_le_edge : final.recv.next.val ≤ final.recv.edge.val
+  edge : final.recv.edge = c.recv.edge
+  irs : final.recv.irs = c.recv.irs
+  ring : RingWf lwB final.recv_buffer
+  receive_capacity : (lwB.view final.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length
+  early_capacity : (lwE.view final.early.rows).length = (lwE.view c.early.rows).length
+  room : final.recv.edge.val - final.recv.next.val ≤
+    (lwB.view final.recv_buffer.storage).length - final.recv_buffer.len.val
+  runs : RunsInv lwE final.early final.recv.next.val
+    (min final.recv.edge.val (final.recv.next.val +
+      ((lwB.view final.recv_buffer.storage).length - final.recv_buffer.len.val)))
+  early_above_next :
+    ∀ held ∈ boardOf (lwE.view final.early.rows) final.early.len, final.recv.next.val < held.1
+
+/-- The selected pending-FIN text keeps both receive capacities and leaves
+every remaining run strictly above the new receive cursor. -/
+theorem pending_fin_receive_geometry {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c final : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8} {position : U64}
+    (kept : TcpLayerArrive.KeptFin c) (short : final.recv.next.val < c.recv_cold.early_fin.val)
+    (room : c.recv.edge.val - c.recv.next.val ≤
+      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+    (native : TcpLayerTopCloseArriveTextSpec.PendingFinReceiveBytes iR iM eR eM lwB lwE
+      c final sg bytes position) :
+    PendingFinReceiveGeometry lwB lwE c final := by
+  obtain ⟨progress, edge, irs, len, ring, runs, _, oldGap, _, retained, _, _, _, buffers, tables⟩ := native
+  have nextBound : final.recv.next.val ≤ final.recv.edge.val := by
+    rw [edge]
+    exact short.le.trans kept.2.le
+  have finalRoom : final.recv.edge.val - final.recv.next.val ≤
+      (lwB.view final.recv_buffer.storage).length - final.recv_buffer.len.val := by
+    rw [edge, buffers, len]
+    omega
+  have upper : min final.recv.edge.val (final.recv.next.val +
+      ((lwB.view final.recv_buffer.storage).length - final.recv_buffer.len.val)) = c.recv.edge.val := by
+    rw [Nat.min_eq_left (by omega), edge]
+  have gap : ¬ inBoard (boardOf (lwE.view final.early.rows) final.early.len) final.recv.next.val :=
+    fun member => oldGap ((retained final.recv.next.val).mp member).1
+  exact ⟨progress, nextBound, edge, irs, ring, buffers, tables, finalRoom,
+    by rw [upper]; exact runs, TcpLayerTopDataEarlyAbove.above_of_runs runs gap⟩
 
 /-- The actual advancing-ACK continuation keeps its pending FIN when
 in-order text leaves the established receive phase open. -/
@@ -1630,6 +1680,7 @@ theorem advancing_ack_receives_pending_fin {B E Secret : Type}
     (∃ held ∈ boardOf (lwE.view final.early.rows) final.early.len,
       held.2 = c.recv_cold.early_fin.val) ∧
     final.reports = c.reports ∧ TextHostFrame c final ∧
+    TcpLayerTopCloseArriveTextSpec.PendingFinReceiveBytes iR iM eR eM lwB lwE c final sg bytes textPosition ∧
     let queue := boardSeqs (boardOf (lwE.view final.early.rows) final.early.len) ++
       [UInt32.ofNat c.recv_cold.early_fin.val]
     let x := TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process
@@ -1677,7 +1728,7 @@ theorem advancing_ack_receives_pending_fin {B E Secret : Type}
       octets cold pointer (ce && TcpLayerTopDataGeneralGoTextRecv.ecnOn c) sample
   have connected : HasFourTuple c.state := by rw [establishedRow]; trivial
   exact ⟨sacks, sackLen, marked, afterAck, native, go, una, quiet, stillOpen, markForward, markBack,
-    pending, marker, short, stillBacked, reports, host,
+    pending, marker, short, stillBacked, reports, host, octets,
     recvOk_of_advancing_ack rb key net env segment verdict noRst noSyn hasAck liftAck advancing sent
       rx dispatched ce ceForward ceBack (rowMatch.ecn_sync connected).2.2.1 _ sample (sampleOk _) queueOk,
     sync, buffer, early, urgent, needs, processed⟩

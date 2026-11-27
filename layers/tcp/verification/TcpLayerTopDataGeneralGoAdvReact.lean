@@ -1327,6 +1327,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt none optCong emitCwndRed) rs →
     reply = .None ∧ final.state = .Established ∧ final.recv.fin = false ∧
     final.recv_cold.early_fin = c.recv_cold.early_fin ∧
+    TcpLayerTopDataGeneralGoTextOpen.PendingFinReceiveGeometry (bufLaw laws) (runsLaw laws) c final ∧
     RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
     needsAck inc.agreed inc.proto x = true ∧
     RcvSyncAt (runsLaw laws) final inc'.agreed inc'.proto ∧
@@ -1356,7 +1357,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   obtain ⟨readNet, read, _, history⟩ := (hostReads.1 (slotRecordId at_ c) rowMatch.in_names).2.2.2.2.2.2.2.2 inc member
   rw [route] at read
   obtain rfl := Option.some.inj read
-  obtain ⟨_, _, _, _, _, _, _, quiet, finalState, _, _, pending, marker, _, _, reports, native,
+  obtain ⟨_, _, _, _, _, _, _, quiet, finalState, _, _, pending, marker, short, _, reports, native, bytesRead,
     receive, _, _, _, _, needs, processed⟩ :=
     TcpLayerTopDataGeneralGoTextOpen.advancing_ack_receives_pending_fin
       (bufLaw laws) (runsLaw laws) config.receive_bytes key net env rowMatch history.2.2.2.2.1
@@ -1376,7 +1377,9 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   obtain ⟨clear, out⟩ := go_adv_no_urgent_procOut relation hostReads rows slot record rowMatch env
     establishedRow finalState native reports clock rfl receive rfl noSyn noUrg challenge route (ports queue)
     localAddress returns fits dispatch fresh optRtt optCong emitCwndRed receiveReactions rs reactions trace
-  exact ⟨quiet, finalState, pending, marker, receive, needs, sync, buffer, early, urgent, clear, out⟩
+  have geometry := TcpLayerTopDataGeneralGoTextOpen.pending_fin_receive_geometry
+    (bufLaw laws) (runsLaw laws) kept short room bytesRead
+  exact ⟨quiet, finalState, pending, marker, geometry, receive, needs, sync, buffer, early, urgent, clear, out⟩
 
 #print axioms goStep_adv_pending_fin
 
