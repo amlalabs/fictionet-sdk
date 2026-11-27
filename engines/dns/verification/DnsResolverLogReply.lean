@@ -495,4 +495,85 @@ theorem retry_classic_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
   obtain ⟨hr3, hn3⟩ := spend_req w at_ slot hw.1.slots hpw r hrw s' h'
   exact ⟨h3, hpw.congr ho3 hc3, by rw [hn3]; exact hn1, hr3⟩
 
+/-- What the reply step needs of the record: for the lookup the reply is for
+and the server the engine finds it came from, a reply from that server is
+the last event of that server's record. -/
+def ReplyLast {L S A C Q P X : Usize} (tr : List (LEv S)) (s : Dns L S A C Q P X) (at_ : Usize)
+    (route : Route) : Prop :=
+  ∀ p, (live s.lookups)[at_.val]? = some p → ∀ slot k, reply.Dns.route_server s slot route = ok k →
+    ∀ hk : k.val < S.val, k.val < cntOf p.request →
+      lastSend ((lifeOf tr p.request.handle).filterMap
+        (bevOf p.request.handle (serverOf p.request k.val hk))) = none
+
+/-- `take_reply` at a live position, with nothing queued and the reply last in
+its lookup's record, keeps `J`. -/
+theorem take_reply_J {B : Type} {L S A C Q P X R : Usize} {m : Nat} {tr : List (LEv S)}
+    (inst : message.Octets B) (s : Dns L S A C Q P X) (at_ : Usize) (route : Route)
+    (msg : message.Message B R) (h : J m tr s) (hrep : ReplyLast tr s at_ route) :
+    Ok (reply.Dns.take_reply inst s at_ route msg) (fun r => J m tr r.2) := by
+  intro r h'
+  unfold reply.Dns.take_reply at h'
+  split at h'
+  · rw [ok_eq_ok] at h'; subst h'; exact h
+  · rename_i hge
+    have hat : at_.val < s.lookups.count.val := by scalar_tac
+    ok_simp h'
+    obtain ⟨slot, hslot, h'⟩ := h'
+    have hp : LivePos s at_ slot := ⟨hat, hslot⟩
+    split at h'
+    · rw [ok_eq_ok] at h'; subst h'; exact h
+    · ok_simp h'
+      obtain ⟨server, hserver, p, hp0, ha, -, h'⟩ := h'
+      obtain ⟨o, -, -, hsL, hrowAt⟩ := rowAt_slot _ _ h.1.slots at_ slot hat hslot
+      obtain ⟨-, rfl⟩ := rows_index _ _ _ hp0
+      have hpl : (live s.lookups)[at_.val]? = some
+          (s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)) := by
+        rw [live_getElem? _ h.1.slots, ite_eq_left_of_eq_true _ _ (eq_true hat), hrowAt,
+          List.getElem?_eq_getElem]
+      split at h'
+      · ok_simp h'
+        obtain ⟨s1, hs1, rfl⟩ := h'
+        exact finish_J s at_ _ h hat s1 hs1
+      · unfold reply.Dns.again_over_tcp at h'
+        ok_simp h'
+        obtain ⟨p1, -, i, -, h'⟩ := h'
+        split at h'
+        · ok_simp h'
+          obtain ⟨s1, hs1, rfl⟩ := h'
+          exact finish_J s at_ _ h hat s1 hs1
+        · ok_simp h'
+          obtain ⟨s1, hs1, rfl⟩ := h'
+          exact retry_tcp_J s at_ slot server h hp s1 hs1
+      · unfold reply.Dns.again_classic at h'
+        ok_simp h'
+        obtain ⟨p1, -, b, -, h'⟩ := h'
+        split at h'
+        · ok_simp h'
+          obtain ⟨s1, hs1, s2, hs2, rfl⟩ := h'
+          have hr0 : ReqAt s at_ (s.lookups.rows.val[slot.val]'(by
+              rw [s.lookups.rows.property]; exact hsL)).request := ⟨_, hpl, rfl⟩
+          obtain ⟨h1, hp1, hn1, hr1⟩ := retry_classic_J s at_ slot h hp _ hr0 s1 hs1
+          obtain ⟨hi2, hn2⟩ := replied_inv2 s1 at_ slot server h1.1 h1.2.1 hp1.1 hp1.2 (by
+            intro p2 hp2 hk hkc
+            obtain ⟨p3, hp3, hp3r⟩ := hr1
+            rw [hp2] at hp3; cases hp3
+            rw [hp3r] at hkc ⊢
+            exact hrep _ hpl slot server hserver hk hkc) s2 hs2
+          refine ⟨hi2, hn2, ?_⟩
+          obtain ⟨sn, hrs, -, -⟩ := DnsEngineTakeReplyServer.replied_spec s1 slot server _
+            (List.getElem?_eq_getElem (by rw [s1.lookups.rows.property]; scalar_tac))
+          rw [hrs, ok_eq_ok] at hs2
+          subst hs2
+          exact h1.2.2
+        · ok_simp h'
+          obtain ⟨s1, hs1, rfl⟩ := h'
+          exact finish_J s at_ _ h hat s1 hs1
+      · ok_simp h'
+        obtain ⟨i, -, s1, hs1, h'⟩ := h'
+        have h1 := server_fault_J s at_ slot server route i h hp s1 hs1
+        split at h' <;> (rw [ok_eq_ok] at h'; subst h'; exact h1)
+      · ok_simp h'
+        obtain ⟨s1, hs1, rfl⟩ := h'
+        exact record_rtt_J s slot route h s1 hs1
+
 end DnsResolverLog
