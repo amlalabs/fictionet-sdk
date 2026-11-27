@@ -68,58 +68,65 @@ variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
 
-/-- A field holds for the same row after a log step that keeps every group of
-log observers it reads. -/
-theorem Fld.log_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    {sfx : List (Ev Msg)}
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hb : HasFourTuple row.state → RowBounds row)
-    (hk : ∀ o ∈ f.logReads, o.Kept nm l inc l' sfx)
+/-- The fields whose log reads go only through their groups of log observers:
+all but `retrans_sync` (it also reads the row's send bounds) and `agreed_sync`
+(it reads the Agreed itself). -/
+def Fld.swapFrames : Fld → Bool
+  | .retrans_sync | .agreed_sync => false
+  | _ => true
+
+/-- A field of `swapFrames` holds for the same row against any log `inc'` of the
+same record start and pair (the Agreed may change) when the step keeps every
+group of log observers it reads. -/
+theorem Fld.log_frame_to (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (hf : f.swapFrames = true) (hstart : inc'.start = inc.start) (hpair : inc'.pair = inc.pair)
+    (hk : ∀ o ∈ f.logReads, o.KeptTo nm l inc l' inc')
     (h : f.holds lwB lwE l nm row inc) :
-    f.holds lwB lwE l' nm row (Inc.appendOwn inc sfx) := by
+    f.holds lwB lwE l' nm row inc' := by
   cases f
   case in_names => exact (hk .names (by decide)) nm h
   case not_ended =>
     have k := hk .live (by decide)
-    simp only [Obs.Kept, keptOf] at k
+    simp only [Obs.KeptTo, keptOf] at k
     exact k.1 h
   case not_awaiting_rst =>
     have k := hk .live (by decide)
-    simp only [Obs.Kept, keptOf] at k
+    simp only [Obs.KeptTo, keptOf] at k
     exact k.2.1 h
   case not_pending_abort =>
     have k := hk .live (by decide)
-    simp only [Obs.Kept, keptOf] at k
+    simp only [Obs.KeptTo, keptOf] at k
     exact k.2.2.1 h
   case no_abort_call =>
     have k := hk .live (by decide)
-    simp only [Obs.Kept, keptOf] at k
+    simp only [Obs.KeptTo, keptOf] at k
     exact k.2.2.2.1 h
   case no_pending_obl =>
     have k := hk .obl (by decide)
-    simp only [Obs.Kept, keptOf] at k
+    simp only [Obs.KeptTo, keptOf] at k
     exact k h
   case live_sync =>
     have k := hk .live (by decide)
     have kc := hk .calls (by decide)
-    simp only [Obs.Kept, keptOf] at k kc
-    dsimp only [Fld.holds, appendOwn_agreed, appendOwn_start] at h ⊢
+    simp only [Obs.KeptTo, keptOf] at k kc
+    dsimp only [Fld.holds] at h ⊢
     intro hft
     obtain ⟨h1, h2⟩ := h hft
     exact ⟨k.2.2.2.2 h1, fun hss => by rw [kc.2.1]; exact h2 hss⟩
   case path_room =>
     have k := hk .pathRoom (by decide)
-    simp only [Obs.Kept, keptOf] at k
+    simp only [Obs.KeptTo, keptOf] at k
     exact k h
   case listen_sync =>
     have k := hk .listenLog (by decide)
-    simp only [Obs.Kept, keptOf] at k
+    simp only [Obs.KeptTo, keptOf] at k
     exact fun hst => k (boundToAddr row.bound) (UInt16.ofNat row.ends.local_port.val) (h hst)
   case ts_sync =>
     have kt := hk .ts (by decide)
     have kb := hk .bytesSent (by decide)
-    simp only [Obs.Kept, keptOf] at kt kb
-    dsimp only [Fld.holds, appendOwn_agreed] at h ⊢
+    simp only [Obs.KeptTo, keptOf] at kt kb
+    dsimp only [Fld.holds] at h ⊢
     intro hft hs
     obtain ⟨p1, p2, p3, p4, p5, p6, p7⟩ := h hft hs
     refine ⟨fun hss => kt.1 (p1 hss), p2, p3, fun t => by simpa only [kb] using p4 t,
@@ -134,8 +141,8 @@ theorem Fld.log_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
   case rcv_sync =>
     have kr := hk .rcv (by decide)
     have ks := hk .sentAcks (by decide)
-    simp only [Obs.Kept, keptOf] at kr ks
-    dsimp only [Fld.holds, appendOwn_agreed] at h ⊢
+    simp only [Obs.KeptTo, keptOf] at kr ks
+    dsimp only [Fld.holds] at h ⊢
     intro hft hss
     obtain ⟨rs, hrs, hn, hfd, hfn, hpf, hs1, hs2, hq⟩ := h hft hss
     have hok : SentAcksOk inc.agreed inc.proto row.recv.next.val row.recv.edge.val := by
@@ -145,34 +152,59 @@ theorem Fld.log_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     unfold SentAcksOk at hok'
     obtain ⟨t1, t2⟩ := hok'
     exact ⟨rs, by rw [kr.1]; exact hrs, hn, hfd, hfn, by rw [kr.2.1]; exact hpf, t1, t2, hq⟩
-  case retrans_sync =>
-    have kst := hk .stall (by decide)
-    have kp := hk .pfx (by decide)
-    have kc := hk .calls (by decide)
-    simp only [Obs.Kept, keptOf] at kst kp kc
-    have hsnd := hm.snd_sync
-    dsimp only [Fld.holds, appendOwn_agreed] at h ⊢
-    intro hft hlt
-    obtain ⟨hb1, -, hb3⟩ := hb hft
-    obtain ⟨si, su, sn, -⟩ := hsnd hft (by omega)
-    have hout : outstanding (sndState inc.agreed (proj (entries inc.log)))
-        (UInt32.ofNat row.send.una.val) = true :=
-      outstanding_una_of _ _ _ (by rw [show proj (entries inc.log) = inc.proto from rfl, si]; rfl)
-        su sn hlt hb3
-    obtain ⟨e1, e2, e3⟩ := kst.2 _ hout
-    obtain ⟨s, hs⟩ := kp
-    obtain ⟨r1, r2, r3, r4⟩ := h hft hlt
-    refine ⟨by rw [e1]; exact r1, r2, fun hw => by rw [e2]; exact r3 hw, fun hrad hrep => ?_⟩
-    rw [kc.2.2.2.2.2.2.2.2.1] at hrep
-    obtain ⟨k, t, hsame, hreach, hkt⟩ := r4 hrad hrep
-    have hkl : k < (entries inc.log).length := hsame.1
-    refine ⟨k, t, e3 k hsame, ?_, ?_⟩
-    · rw [hs, List.take_append_of_le_length (Nat.le_of_lt hkl)]; exact hreach
-    · rw [hs, List.getElem?_append_left hkl]; exact hkt
+  case retrans_sync => exact absurd hf (by decide)
+  case agreed_sync => exact absurd hf (by decide)
   all_goals
     simp only [Fld.logReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
-      forall_eq, Obs.Kept, keptOf, List.not_mem_nil, IsEmpty.forall_iff, implies_true] at hk
-    simpa only [Fld.holds, appendOwn_agreed, appendOwn_start, appendOwn_pair, hk] using h
+      forall_eq, Obs.KeptTo, keptOf, List.not_mem_nil, IsEmpty.forall_iff, implies_true] at hk
+    first
+      | simpa only [Fld.holds, hpair, hk] using h
+      | simpa only [Fld.holds, hstart, hk] using h
+
+/-- A field holds for the same row after a log step that keeps every group of
+log observers it reads. -/
+theorem Fld.log_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {sfx : List (Ev Msg)}
+    (hm : RowMatchesInc lwB lwE l nm row inc) (hb : HasFourTuple row.state → RowBounds row)
+    (hk : ∀ o ∈ f.logReads, o.Kept nm l inc l' sfx)
+    (h : f.holds lwB lwE l nm row inc) :
+    f.holds lwB lwE l' nm row (Inc.appendOwn inc sfx) := by
+  cases hs : f.swapFrames
+  case true =>
+    exact f.log_frame_to (l := l) (inc := inc) (inc' := Inc.appendOwn inc sfx) hs rfl rfl
+      (fun o ho => hk o ho) h
+  case false =>
+    cases f
+    case retrans_sync =>
+      have kst := hk .stall (by decide)
+      have kp := hk .pfx (by decide)
+      have kc := hk .calls (by decide)
+      simp only [Obs.Kept, keptOf] at kst kp kc
+      have hsnd := hm.snd_sync
+      dsimp only [Fld.holds, appendOwn_agreed] at h ⊢
+      intro hft hlt
+      obtain ⟨hb1, -, hb3⟩ := hb hft
+      obtain ⟨si, su, sn, -⟩ := hsnd hft (by omega)
+      have hout : outstanding (sndState inc.agreed (proj (entries inc.log)))
+          (UInt32.ofNat row.send.una.val) = true :=
+        outstanding_una_of _ _ _ (by rw [show proj (entries inc.log) = inc.proto from rfl, si]; rfl)
+          su sn hlt hb3
+      obtain ⟨e1, e2, e3⟩ := kst.2 _ hout
+      obtain ⟨s, hs⟩ := kp
+      obtain ⟨r1, r2, r3, r4⟩ := h hft hlt
+      refine ⟨by rw [e1]; exact r1, r2, fun hw => by rw [e2]; exact r3 hw, fun hrad hrep => ?_⟩
+      rw [kc.2.2.2.2.2.2.2.2.1] at hrep
+      obtain ⟨k, t, hsame, hreach, hkt⟩ := r4 hrad hrep
+      have hkl : k < (entries inc.log).length := hsame.1
+      refine ⟨k, t, e3 k hsame, ?_, ?_⟩
+      · rw [hs, List.take_append_of_le_length (Nat.le_of_lt hkl)]; exact hreach
+      · rw [hs, List.getElem?_append_left hkl]; exact hkt
+    case agreed_sync =>
+      simp only [Fld.logReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
+        forall_eq, Obs.Kept, keptOf] at hk
+      simpa only [Fld.holds, appendOwn_agreed, hk] using h
+    all_goals exact absurd hs (by decide)
 
 end
 
@@ -181,7 +213,9 @@ end TcpLayerTopFrame
 
 /-! ## Keeping a group of log observers composes
 
-`Obs.Kept.trans`: a step that keeps group `o` from `l1`, `inc` to `l2`,
+`Obs.KeptTo.trans`: keeping a group composes over consecutive steps, each to a
+log of its own; `Obs.Kept.trans` is its case for appended events.
+A step that keeps group `o` from `l1`, `inc` to `l2`,
 `inc.appendOwn s1`, followed by one that keeps it from there to `l3` and
 `(inc.appendOwn s1).appendOwn s2`, keeps it from `l1`, `inc` to `l3`,
 `inc.appendOwn (s1 ++ s2)`. So the events of a step are taken one at a time:
@@ -200,13 +234,12 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopFrame
 
-/-- Keeping a group composes over consecutive events. -/
-theorem Obs.Kept.trans (o : Obs) {nm : Nat} {l1 l2 l3 : List (CallsEv Msg)} {inc : Inc Msg}
-    {s1 s2 : List (Ev Msg)}
-    (h1 : o.Kept nm l1 inc l2 s1) (h2 : o.Kept nm l2 (Inc.appendOwn inc s1) l3 s2) :
-    o.Kept nm l1 inc l3 (s1 ++ s2) := by
-  cases o <;>
-    simp only [Obs.Kept, keptOf, appendOwn_agreed, appendOwn_start, appendOwn_appendOwn] at h1 h2 ⊢
+/-- Keeping a group composes over consecutive steps, each to a log of its own. -/
+theorem Obs.KeptTo.trans (o : Obs) {nm : Nat} {l1 l2 l3 : List (CallsEv Msg)}
+    {inc1 inc2 inc3 : Inc Msg}
+    (h1 : o.KeptTo nm l1 inc1 l2 inc2) (h2 : o.KeptTo nm l2 inc2 l3 inc3) :
+    o.KeptTo nm l1 inc1 l3 inc3 := by
+  cases o <;> simp only [Obs.KeptTo, keptOf] at h1 h2 ⊢
   case names => exact fun n hn => h2 n (h1 n hn)
   case live =>
     exact ⟨fun x => h2.1 (h1.1 x), fun x => h2.2.1 (h1.2.1 x), fun x => h2.2.2.1 (h1.2.2.1 x),
@@ -244,6 +277,17 @@ theorem Obs.Kept.trans (o : Obs) {nm : Nat} {l1 l2 l3 : List (CallsEv Msg)} {inc
   all_goals first
     | exact h2.trans h1
     | simp only [h2, h1, and_self, implies_true]
+
+/-- Keeping a group composes over consecutive events. -/
+theorem Obs.Kept.trans (o : Obs) {nm : Nat} {l1 l2 l3 : List (CallsEv Msg)} {inc : Inc Msg}
+    {s1 s2 : List (Ev Msg)}
+    (h1 : o.Kept nm l1 inc l2 s1) (h2 : o.Kept nm l2 (Inc.appendOwn inc s1) l3 s2) :
+    o.Kept nm l1 inc l3 (s1 ++ s2) := by
+  have h := Obs.KeptTo.trans o (nm := nm) (l1 := l1) (l2 := l2) (l3 := l3) (inc1 := inc)
+    (inc2 := Inc.appendOwn inc s1)
+    (inc3 := Inc.appendOwn (Inc.appendOwn inc s1) s2) h1 h2
+  rw [appendOwn_appendOwn] at h
+  exact h
 
 /-- Keeping a list of groups composes over consecutive events. -/
 theorem Obs.kept_trans_all {kept : List Obs} {nm : Nat} {l1 l2 l3 : List (CallsEv Msg)}
@@ -353,6 +397,238 @@ end
 /-- After `refine rowMatchesInc_frame ... ?_` (or `rowMatchesInc_row_step`):
 one goal per touched field, the untouched ones closed by evaluation. -/
 macro "frame_rest" : tactic =>
+  `(tactic| (intro f hf; cases f <;> first | exact absurd hf (by decide) | clear hf))
+
+end TcpLayerTopFrame
+
+
+/-! ## A frame for steps that change the row's state and the Agreed
+
+`rowMatchesInc_frame` carries the fields of
+`RowMatchesInc` a step does not touch, for a step that keeps the record's
+Agreed (`Inc.appendOwn`) and, through `Part.state`, keeps the row's state for
+almost every field. A SYN-SENT SYN,ACK changes both: the state becomes
+ESTABLISHED and the Agreed is swapped. This section widens the frame:
+
+* `Fld.offIn f s`: field `f` says nothing while the row is in state `s`
+  (every clause is guarded by another state). `Fld.off_holds`.
+* `Fld.offAcked f`: field `f` says nothing once our SYN is acknowledged
+  (ISS < SND.UNA <= SND.MAX). `Fld.offAcked_holds`.
+* `Fld.stateBlind f` and `StateNeutral s`: `f` reads the state only through
+  `HasFourTuple` and the TIME-WAIT, CLOSING, LAST-ACK, FIN-WAIT-2 and LISTEN
+  tests, which agree on SYN-SENT, ESTABLISHED and CLOSE-WAIT.
+  `Fld.state_frame` carries `f` across a state change inside `StateNeutral`.
+* `rowMatchesInc_step`: the generic producer. The log side is any log `inc'`
+  of the same record start and pair (the Agreed may change): the step names
+  the groups of log observers its events keep (`Obs.KeptTo`, from the kind of
+  event), and any further fields whose log reads it keeps (`FieldKept`), and
+  proves the fields `Fld.Needs` leaves, one goal per field (`step_rest`).
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopFrame
+
+/-- Every field, once. -/
+def Fld.all : List Fld :=
+  [.in_names, .not_ended, .not_awaiting_rst, .not_pending_abort, .no_abort_call, .no_owed_rst,
+    .no_pending_obl, .sent_le_now, .pair_eq, .phase_eq, .listening_eq, .listen_sync,
+    .syn_sent_syns, .syn_recv_passive, .syn_recv_reopened, .syn_recv_not_resumed,
+    .syn_recv_listen_carried, .agreed_scaling_sync, .live_sync, .state_sync, .fin_called_iff,
+    .fin_in_closing, .fin_sent_iff, .snd_sync, .unsent_syn_no_syns, .rcv_sync,
+    .rx_ack_window_sync, .rx_urgent_sync, .agreed_sync, .our_syns_ws, .ts_sync, .settings_sync,
+    .cong_sync, .ecn_sync, .owed_sync, .receive_mss_ok, .path_room, .syn_unacked_no_text,
+    .syn_ack_peer_sync, .ecn_setup_syn_ack, .urgent_sync, .alive_sync, .ack_allowance_sync,
+    .ack_timer_unacked, .syn_probe_unanswered, .tw_una_max, .tw_retransmit_clear,
+    .settings_reads, .retrans_sync, .rto_sync, .retrans_timer_ge_lastSend, .last_send_rto,
+    .karn_sync, .sent_before, .written_eq, .send_buf_bytes, .recv_buf_bytes, .recv_early_bytes,
+    .early_above_next, .kept_fin_backed, .rx_urgent_floor]
+
+theorem Fld.mem_all (f : Fld) : f ∈ Fld.all := by
+  cases f <;> simp [Fld.all]
+
+/-- Field `f` says nothing while the row is in state `s`. -/
+def Fld.offIn : Fld → conn.State → Bool
+  | .listen_sync, s => match s with | .Listen => false | _ => true
+  | .syn_sent_syns, s => match s with | .SynSent => false | _ => true
+  | .syn_recv_passive, s | .syn_recv_reopened, s | .syn_recv_not_resumed, s
+  | .syn_recv_listen_carried, s => match s with | .SynReceived => false | _ => true
+  | .fin_in_closing, s => match s with
+    | .FinWait1 | .FinWait2 | .Closing | .LastAck | .TimeWait => false
+    | _ => true
+  | .syn_unacked_no_text, s => match s with | .FinWait1 => false | _ => true
+  | .syn_ack_peer_sync, s => match s with | .SynReceived | .FinWait1 => false | _ => true
+  | .tw_una_max, s | .tw_retransmit_clear, s => match s with | .TimeWait => false | _ => true
+  | _, _ => false
+
+/-- Field `f` says nothing once our SYN is acknowledged. -/
+def Fld.offAcked : Fld → Bool
+  | .unsent_syn_no_syns | .syn_unacked_no_text | .syn_ack_peer_sync | .ecn_setup_syn_ack
+  | .syn_probe_unanswered => true
+  | _ => false
+
+/-- The states in which every state test of a `stateBlind` field agrees. -/
+def StateNeutral : conn.State → Bool
+  | .SynSent | .Established | .CloseWait => true
+  | _ => false
+
+/-- Field `f` reads the row's state only through `HasFourTuple`, `≠ TIME-WAIT`
+and the LISTEN, TIME-WAIT, CLOSING, LAST-ACK and FIN-WAIT-2 tests. -/
+def Fld.stateBlind : Fld → Bool
+  | .pair_eq | .listening_eq | .state_sync | .fin_called_iff | .fin_sent_iff | .snd_sync
+  | .unsent_syn_no_syns | .rx_ack_window_sync | .cong_sync | .ecn_sync | .owed_sync
+  | .receive_mss_ok | .urgent_sync | .alive_sync | .retrans_sync | .rto_sync
+  | .retrans_timer_ge_lastSend | .last_send_rto | .karn_sync | .sent_before | .written_eq
+  | .send_buf_bytes | .early_above_next | .kept_fin_backed | .ecn_setup_syn_ack
+  | .syn_probe_unanswered => true
+  | _ => false
+
+theorem hasFourTuple_eq_of_neutral {s s' : conn.State} (hn : StateNeutral s = true)
+    (hn' : StateNeutral s' = true) : HasFourTuple s' = HasFourTuple s := by
+  cases s <;> cases s' <;> simp_all [StateNeutral, HasFourTuple]
+
+theorem timeWait_eq_of_neutral {s s' : conn.State} (hn : StateNeutral s = true)
+    (hn' : StateNeutral s' = true) : (s' = .TimeWait) = (s = .TimeWait) := by
+  cases s <;> cases s' <;> simp_all [StateNeutral]
+
+section
+variable {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+
+/-- A field that says nothing in the row's state holds. -/
+theorem Fld.off_holds (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : f.offIn row.state = true) : f.holds lwB lwE l nm row inc := by
+  cases f
+  all_goals first
+    | exact absurd h Bool.false_ne_true
+    | (dsimp only [Fld.holds]
+       cases hs : row.state <;> rw [hs] at h <;> simp [Fld.offIn] at h <;> simp [hs])
+
+/-- A field that says nothing once our SYN is acknowledged holds. -/
+theorem Fld.offAcked_holds (f : Fld) {lwB : PoolProofs.Lawful bR bM}
+    {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : f.offAcked = true)
+    (hack : row.send.iss.val < row.send.una.val ∧ row.send.una.val ≤ row.send.max.val) :
+    f.holds lwB lwE l nm row inc := by
+  have hne : row.send.una ≠ row.send.iss := fun e => by
+    have := congrArg UScalar.val e; omega
+  cases f
+  all_goals try exact absurd h Bool.false_ne_true
+  case unsent_syn_no_syns => intro _ hmx; omega
+  case syn_unacked_no_text => intro _ he; exact absurd he hne
+  case syn_ack_peer_sync => intro _ _ he; exact absurd he hne
+  case ecn_setup_syn_ack => intro _ _ he; exact absurd he hne
+  case syn_probe_unanswered => intro _ he; exact absurd he hne
+
+/-- A state-blind field holds after a change of state inside `StateNeutral` that
+keeps every other part it reads. -/
+theorem Fld.state_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM}
+    {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hb : f.stateBlind = true) (hn : StateNeutral row.state = true) (hn' : StateNeutral row'.state = true)
+    (hs : ∀ p ∈ f.rowReads, p ≠ .state → p.Same row row')
+    (h : f.holds lwB lwE l nm row inc) : f.holds lwB lwE l nm row' inc := by
+  have hft := hasFourTuple_eq_of_neutral hn hn'
+  have htw := timeWait_eq_of_neutral hn hn'
+  cases f
+  all_goals try exact absurd hb Bool.false_ne_true
+  case listening_eq =>
+    dsimp only [Fld.holds] at h ⊢
+    rw [h]
+    cases hst : row.state <;> cases hst' : row'.state <;> simp_all [StateNeutral]
+  case state_sync =>
+    dsimp only [Fld.holds] at h ⊢
+    intro hf'
+    rw [hft] at hf'
+    have e := h hf'
+    cases hst : row.state <;> cases hst' : row'.state <;> simp_all [StateNeutral]
+  all_goals
+    simp only [Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
+      forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,
+      not_false_eq_true, true_implies, true_and, and_true] at hs
+    simpa only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory,
+      rowRepairHistory, keptPeerFin, hs, textStart, hft, htw, ne_eq] using h
+
+/-- The parts of `f`'s row reads that need case work. -/
+def Fld.rowOk (changed : List Part) (s s' : conn.State) (f : Fld) : Bool :=
+  f.rowReads.all (fun p => decide (p ∉ changed)) ||
+    (f.stateBlind && StateNeutral s && StateNeutral s' &&
+      f.rowReads.all (fun p => decide (p = .state) || decide (p ∉ changed)))
+
+/-- Whether the step keeps `f`'s log reads: `f` is in `keptF`, or `f` is a
+field of `Fld.swapFrames` and every group it reads is in `kept`. -/
+def Fld.logKept (kept : List Obs) (keptF : List Fld) (f : Fld) : Bool :=
+  decide (f ∈ keptF) || (f.swapFrames && f.logReads.all (fun o => decide (o ∈ kept)))
+
+/-- Whether field `f` needs its own proof for a step from state `s` to `s'`
+that changes the parts `changed`, keeps the groups `kept` and the log reads of
+the fields `keptF`, and (when `acked`) leaves our SYN acknowledged. -/
+def Fld.Needs (changed : List Part) (kept : List Obs) (keptF : List Fld) (acked : Bool)
+    (s s' : conn.State) (f : Fld) : Bool :=
+  !(f.offIn s') && !(acked && f.offAcked) && !(f.logKept kept keptF && f.rowOk changed s s')
+
+/-- The generic producer: a step from `row` with log `inc` to `row'` with log
+`inc'` (same record start and pair, any Agreed) and call log `l'` keeps
+`RowMatchesInc` when it proves the fields `Fld.Needs` leaves. -/
+theorem rowMatchesInc_step {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (hm : RowMatchesInc lwB lwE l nm row inc)
+    (changed : List Part) (hrow : ∀ p, p ∉ changed → p.Same row row')
+    (hsame : inc'.start = inc.start ∧ inc'.pair = inc.pair)
+    (kept : List Obs) (hlog : ∀ o ∈ kept, o.KeptTo nm l inc l' inc')
+    (keptF : List Fld) (hkept : ∀ f ∈ keptF, FieldKept f nm l l' inc inc')
+    (acked : Bool)
+    (hack : acked = true →
+      row'.send.iss.val < row'.send.una.val ∧ row'.send.una.val ≤ row'.send.max.val)
+    (hrest : ∀ f : Fld, f.Needs changed kept keptF acked row.state row'.state = true →
+      f.holds lwB lwE l' nm row' inc') :
+    RowMatchesInc lwB lwE l' nm row' inc' := by
+  refine rowMatchesInc_ofFields fun f => ?_
+  cases hN : f.Needs changed kept keptF acked row.state row'.state with
+  | true => exact hrest f hN
+  | false =>
+    cases hoff : f.offIn row'.state
+    case true => exact f.off_holds hoff
+    cases hoa : (acked && f.offAcked)
+    case true =>
+      simp only [Bool.and_eq_true] at hoa
+      exact f.offAcked_holds hoa.2 (hack hoa.1)
+    have hk : f.logKept kept keptF = true ∧ f.rowOk changed row.state row'.state = true := by
+      simp only [Fld.Needs, hoff, hoa, Bool.not_false, Bool.true_and, Bool.not_eq_false',
+        Bool.and_eq_true] at hN
+      exact hN
+    have h1 : f.holds lwB lwE l' nm row inc' := by
+      have hl := hk.1
+      simp only [Fld.logKept, Bool.or_eq_true, Bool.and_eq_true, List.all_eq_true,
+        decide_eq_true_eq] at hl
+      rcases hl with hF | ⟨hne, hG⟩
+      · exact hkept f hF Bf Rn bR bM eR eM lwB lwE row (rowMatchesInc_field hm f)
+      · exact f.log_frame_to hne hsame.1 hsame.2 (fun o ho => hlog o (hG o ho))
+          (rowMatchesInc_field hm f)
+    simp only [Fld.rowOk, Bool.or_eq_true, Bool.and_eq_true, List.all_eq_true,
+      decide_eq_true_eq] at hk
+    rcases hk.2 with hA | ⟨⟨⟨hb, hn⟩, hn'⟩, hB⟩
+    · exact f.row_frame (fun p hp => hrow p (hA p hp)) h1
+    · refine f.state_frame hb hn hn' (fun p hp hne => hrow p ?_) h1
+      rcases hB p hp with e | e
+      · exact absurd e hne
+      · exact e
+
+end
+
+/-- After `refine rowMatchesInc_step ... ?_`: one goal per field the step
+must prove, the others closed by evaluation. -/
+macro "step_rest" : tactic =>
   `(tactic| (intro f hf; cases f <;> first | exact absurd hf (by decide) | clear hf))
 
 end TcpLayerTopFrame
