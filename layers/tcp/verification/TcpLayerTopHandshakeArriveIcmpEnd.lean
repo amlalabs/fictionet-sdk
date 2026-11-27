@@ -914,23 +914,26 @@ theorem opening_hard_icmp_call_frame
     obtain ⟨e, he, rfl⟩ := List.mem_map.mp hx
     rcases classification e he with rfl | rfl | rfl <;> rfl
 
-/-- The old passive opening record is closed and retains its timed ACK and
-listener history facts after the exact hard-error response. -/
-theorem passive_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory M B E W O}
+/-- A hard error terminates the opening record and preserves its timed ACK
+history and any passive listener prefix. -/
+theorem opening_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory M B E W O}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn B E} {inc : Inc Msg} {t : Nat}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (rows : RowsInv mem laws config key s cs l)
     (active : ActiveRowInc mem laws s cs l slot row inc)
-    (state : row.state = .SynReceived) (opened : row.opened = .Passive)
+    (opening : (row.state = .SynSent ∧ row.send.iss.val < row.send.max.val) ∨
+      row.state = .SynReceived)
+    (passive : Bool)
+    (listenProto : passive = true → proj (entries (listenCarried inc.agreed inc.log)) = [])
     (ie : IcmpError Msg) (hard : ie.hard = true) (flight : ie.seqInFlight inc.agreed inc.proto = true)
     (entryTime : ∀ e ∈ entries inc.log, e.time ≤ t)
     (mtu : IcmpPathMtuOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed
-      (entries inc.log ++ [.icmp t ie, .wire (.closed t (.hardIcmp true))])) :
+      (entries inc.log ++ [.icmp t ie, .wire (.closed t (.hardIcmp passive))])) :
     let nm := slotRecordId slot row
     let reported := match row.settings.reports with | .On => true | .Off => false
-    let es := openingHardIcmpEntries t ie true reported
+    let es := openingHardIcmpEntries t ie passive reported
     let logs := es.map (TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair)
     let cE := extendMany inc (es.map Ev.entry)
     (∀ cs',
@@ -942,30 +945,33 @@ theorem passive_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
       TcpLayerTopTimersTickLogParts.ClosedIncOk config key (l ++ logs) nm cE) ∧
       TcpLayerTopTimersTickFrameRe.IncFacts cE := by
   intro nm reported es logs cE
-  have noRestore := passive_hard_icmp_not_reopened reads rows active opened
   obtain ⟨_, _, last, matched⟩ := active
   have oldMember := List.mem_of_getLast? last
-  obtain ⟨_, _, _, listenProto, _, _, _⟩ := matched.syn_recv_listen_carried state opened noRestore
-  have phaseOpen : phase inc.agreed inc.proto = .synReceived := by
+  have phaseOpen : phase inc.agreed inc.proto ≠ .start := by
     rw [matched.phase_eq]
     unfold rowPhase
-    rw [state]
+    rcases opening with ⟨state, sent⟩ | state
+    · rw [state, ite_eq_left sent]
+      decide
+    · rw [state]
+      change Phase.synReceived ≠ .start
+      decide
   obtain ⟨net, network, _, endpoint⟩ :=
     (reads.1 nm matched.in_names).2.2.2.2.2.2.2.2 inc oldMember
   have ent : entries cE.log = entries inc.log ++ es := by
     show entries (extendMany inc (es.map Ev.entry)).log = _
     rw [TcpLayerTopTimersTickReads.extendMany_log, TcpLayerTopDataRfc.entries_append,
       TcpLayerTopTimersTickCloseInc.entries_map_entry]
-  have proto : cE.proto = inc.proto ++ [.closed t (.hardIcmp true)] := by
+  have proto : cE.proto = inc.proto ++ [.closed t (.hardIcmp passive)] := by
     show proj (entries cE.log) = _
     rw [ent, TcpLayerTopDataRfc.proj_append]
-    change inc.proto ++ proj (openingHardIcmpEntries t ie true reported) = _
+    change inc.proto ++ proj (openingHardIcmpEntries t ie passive reported) = _
     cases reported <;> rfl
   have terminal : ended cE.proto = true := by
     rw [proto]
     exact TcpLayerTopHandshakeReclaim.ended_snoc_closed _ _ _
-  have tailTrace := opening_hard_icmp_trace (tcpLocalConfigOf config.receive_bytes) key net t ie true
-    matched (Or.inr state) endpoint entryTime hard flight mtu
+  have tailTrace := opening_hard_icmp_trace (tcpLocalConfigOf config.receive_bytes) key net t ie passive
+    matched opening endpoint entryTime hard flight mtu
   have closedTrace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
       tcpEndpointConfig cE.agreed (entries cE.log) cE.start.isReopened ∧
       NoPendingEndpointObligations tcpEndpointConfig cE.agreed (entries cE.log) cE.start.isReopened := by
@@ -999,17 +1005,21 @@ theorem passive_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
         listenClean present closedConsistent
       exact ⟨ack, TcpLayerTopHandshakeArriveIcmp.finishedAckOkCalls_of_ended_of_ackDeadlinesOkCalls
         closedTrace.1.2.2.2.2.1 terminal ack⟩
-  · refine ⟨fun y m h => clean inc oldMember y m h, fun _ => ?_, fun h => ?_⟩
-    · have preserved :
+  · refine ⟨fun y m h => clean inc oldMember y m h, fun returnListen => ?_, fun h => ?_⟩
+    · have passiveClose : passive = true := by
+        have matchClose : cE.toConn.proto = inc.proto ++ [.closed t (.hardIcmp passive)] := proto
+        unfold TcpProtoSpec.nextStart at returnListen
+        rw [matchClose, List.getLast?_concat] at returnListen
+        cases passive <;> simp at returnListen ⊢
+      have previous := listenProto passiveClose
+      have preserved :
           listenCarried cE.agreed cE.log = listenCarried inc.agreed inc.log := by
         rw [show cE.log = inc.log ++ es.map Ev.entry from TcpLayerTopTimersTickReads.extendMany_log _ _]
         apply TcpLayerTopTimersTickReturnListenLog.listenCarried_append_entries
-        · change phase inc.agreed inc.proto ≠ .start
-          rw [phaseOpen]
-          decide
+        · exact phaseOpen
         · intro e he u call impossible
-          change e ∈ openingHardIcmpEntries t ie true reported at he
-          have casesOf : e = .icmp t ie ∨ e = .wire (.closed t (.hardIcmp true)) ∨
+          change e ∈ openingHardIcmpEntries t ie passive reported at he
+          have casesOf : e = .icmp t ie ∨ e = .wire (.closed t (.hardIcmp passive)) ∨
               e = .report t (.icmp ie.ipv6 ie.type ie.code) := by
             cases setting : row.settings.reports <;>
               simp [reported, setting, openingHardIcmpEntries] at he
@@ -1017,13 +1027,45 @@ theorem passive_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
             · exact he
           rcases casesOf with rfl | rfl | rfl <;> cases impossible
         · intro e he
-          exact (opening_hard_icmp_entries_quiet t ie true reported inc.pair e he).2.2.2.1
-      rw [← preserved] at listenProto
-      unfold listenCarried at listenProto
-      dsimp only at listenProto
-      rw [TcpLayerTopDataRfc.entries_append, TcpLayerTopDataRfc.proj_append] at listenProto
-      exact (List.append_eq_nil_iff.mp listenProto).1
+          exact (opening_hard_icmp_entries_quiet t ie passive reported inc.pair e he).2.2.2.1
+      rw [← preserved] at previous
+      unfold listenCarried at previous
+      dsimp only at previous
+      rw [TcpLayerTopDataRfc.entries_append, TcpLayerTopDataRfc.proj_append] at previous
+      exact (List.append_eq_nil_iff.mp previous).1
     · exact closedConsistent h
+
+/-- The old passive opening record is closed and retains its timed ACK and
+listener history facts after the exact hard-error response. -/
+theorem passive_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory M B E W O}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {slot : Usize} {row : conn.Conn B E} {inc : Inc Msg} {t : Nat}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (active : ActiveRowInc mem laws s cs l slot row inc)
+    (state : row.state = .SynReceived) (opened : row.opened = .Passive)
+    (ie : IcmpError Msg) (hard : ie.hard = true) (flight : ie.seqInFlight inc.agreed inc.proto = true)
+    (entryTime : ∀ e ∈ entries inc.log, e.time ≤ t)
+    (mtu : IcmpPathMtuOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed
+      (entries inc.log ++ [.icmp t ie, .wire (.closed t (.hardIcmp true))])) :
+    let nm := slotRecordId slot row
+    let reported := match row.settings.reports with | .On => true | .Off => false
+    let es := openingHardIcmpEntries t ie true reported
+    let logs := es.map (TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair)
+    let cE := extendMany inc (es.map Ev.entry)
+    (∀ cs',
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ logs)) cs' →
+      nm ∈ names (toHostLog (l ++ logs)) → cE ∈ cs' nm →
+      Uniq.AllReopenClean (cs' nm) → Uniq.AllListenStartClean (cs' nm) →
+      (∀ e ∈ toHostLog (l ++ logs), ∀ te, e.time = some te →
+        te ≤ (tcpHostForm config.receive_bytes key).latest (l ++ logs)) →
+      TcpLayerTopTimersTickLogParts.ClosedIncOk config key (l ++ logs) nm cE) ∧
+      TcpLayerTopTimersTickFrameRe.IncFacts cE := by
+  exact opening_hard_icmp_closed_record reads rows active (Or.inr state) true
+    (fun _ => active.2.2.2.syn_recv_listen_carried state opened
+      (passive_hard_icmp_not_reopened reads rows active opened) |>.2.2.2.1)
+    ie hard flight entryTime mtu
 
 /-- The upward queue contains exactly the reports in the hard-error row after
 either native settlement outcome. -/
