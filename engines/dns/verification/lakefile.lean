@@ -183,3 +183,5 @@ package engineDns where
 @[default_target] lean_lib DnsResponderLookupNegative
 -- The sender rules of a complete answer, from what its RRs carry.
 @[default_target] lean_lib DnsResponderLookupSend
+-- A name the zone does not hold: the closest encloser, its wildcard, or NXDOMAIN.
+@[default_target] lean_lib DnsResponderLookupAbsent
