@@ -1300,11 +1300,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// simultaneous open until the crossed SYN,ACK settles the options,
     /// agreement reads the offer that SYN carried (RFC 7323 section 3.2).
     pub const fn set_timestamps(&mut self, enabled: bool) {
-        let syn_sent = matches!(self.incarnation.state, State::SynSent)
-            && self.incarnation.send.iss < self.incarnation.send.max;
-        let crossing = matches!(self.incarnation.state, State::SynReceived)
-            && !matches!(self.incarnation.send_cold.crossing, Crossing::Settled);
-        if (syn_sent || crossing)
+        if self.syn_offer_unsettled()
             && matches!(
                 self.incarnation.send_cold.active_ts_offer,
                 SynTimestampOffer::Current
@@ -1317,6 +1313,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             };
         }
         self.settings.offer_timestamps = enabled;
+    }
+
+    /// Whether this end's SYN has gone and the options it offered are not
+    /// settled yet: SYN-SENT after the SYN went, and the SYN-RECEIVED of a
+    /// simultaneous open until the crossed SYN,ACK is taken.
+    const fn syn_offer_unsettled(&self) -> bool {
+        match self.incarnation.state {
+            State::SynSent => self.incarnation.send.iss < self.incarnation.send.max,
+            State::SynReceived => !matches!(self.incarnation.send_cold.crossing, Crossing::Settled),
+            _ => false,
+        }
     }
 
     /// The offer bound to the current handshake, if its initial SYN was sent.
