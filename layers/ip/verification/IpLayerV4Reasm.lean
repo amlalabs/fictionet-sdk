@@ -264,6 +264,219 @@ structure V4HeldData {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     wire dg.packet.val = wire unit.val ∧ dg.link = cast
   hostInv : IpInv0 mem c e4 e6 g4 g6 s { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)), held := none }
 
+private theorem destination_bytes (packet : List UInt8) (destination : U32)
+    (length : 20 ≤ packet.length) (dst : destination.val = v4Dst packet) :
+    destination4 packet = natBytes 4 destination.val := by
+  have width : (destination4 packet).length = 4 := by
+    unfold destination4 slice
+    simp only [List.length_take, List.length_drop]
+    omega
+  have read : beNat (destination4 packet) 0 4 = destination.val := by
+    rw [dst]; unfold destination4 v4Dst be32
+    simp only [beNat, slice, byteAt, List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    simp [List.getElem?_take, List.getElem?_drop]
+  calc
+    _ = natBytes 4 (addr4 (destination4 packet)).toNat :=
+      (natBytes_addr4 (destination4 packet) width).symm
+    _ = _ := congrArg (natBytes 4) (by
+      rw [addr4, BitVec.toNat_ofNat, read, Nat.mod_eq_of_lt (u32_lt destination)])
+
+/-- The held IPv4 release changes only the observed cache, and only for ICMP. -/
+theorem V4HeldData.released_cache {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State}
+    (hd : V4HeldData mem c e4 e6 g4 g6 s q) :
+    ∃ slots : Std.Array PathMtu4 61#usize,
+      v4.released mem s.host hd.cast hd.unit = ok { s.host with pmtu4 := slots } ∧
+      IpLayerPmtu.ipv4CacheOf slots =
+        (if v4Protocol (wire hd.unit.val) = 1 then
+          q.pmtu4.observeIcmp (hostOf c e4 e6 g4 g6) (wire hd.unit.val) (castOf hd.cast)
+         else q.pmtu4) ∧
+      (∀ row ∈ slots.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val) ∧
+      (v4Protocol (wire hd.unit.val) ≠ 1 → slots = s.host.pmtu4) := by
+  let cfg := hostOf c e4 e6 g4 g6
+  let packet := wire hd.unit.val
+  let link := hd.cast
+  obtain ⟨accepted, valid⟩ : Accepted4 cfg packet (castOf link) ∧
+      (v4Protocol packet = 1 → IcmpAccepted4 cfg packet (castOf link)) := by
+    rcases hd.outcome with ⟨notIcmp, out, received, pr, d, rfl, _⟩ | ⟨isIcmp, h, _⟩
+    · exact ⟨received.1, fun hp => False.elim (notIcmp hp)⟩
+    · exact ⟨h.1, fun _ => h⟩
+  have preCache : q.pmtu4 = IpLayerPmtu.ipv4CacheOf s.host.pmtu4 := hd.hostInv.pmtu4.1
+  obtain ⟨ot, taken, spec⟩ := ok_of_spec (taken_spec hd.unit)
+  cases ot with
+  | none => exact False.elim (spec ⟨accepted.1, accepted.2.2.2⟩)
+  | some h =>
+    obtain ⟨wf, _, _, _, head, total, _, _, _, _, _, _, protocol, src, dst⟩ := spec
+    have hicmp : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
+    by_cases hp : v4Protocol packet = 1
+    · have hp' : h.protocol = v4.ICMP := by
+        apply UScalar.eq_of_val_eq
+        rw [protocol, hicmp]
+        exact hp
+      obtain ⟨as4, as4Read, as4Len, as4Eq⟩ := hd.hostInv.addr4
+      obtain ⟨ac, addressed, castEq⟩ := ok_of_spec
+        (addressed4_spec mem c e4 e6 g4 g6 hd.hostInv.cfgOk s.host as4 as4Read as4Len as4Eq
+          hd.hostInv.groups4.1 hd.hostInv.groups4.2
+          (by rw [hd.hostInv.cfgEq]; exact hd.hostInv.defaults.1) h.source h.destination hd.cast)
+      have matched := addressed4_iff_spec c e4 e6 g4 g6 hd.hostInv.cfgOk packet wf.1
+        h.source h.destination src dst link
+      rw [← castEq] at matched
+      have ours := matched.2.1
+      have dest := destination_bytes packet h.destination wf.1 dst
+      have localEq : cfg.local4 (destination4 packet) = true ↔ IsLocal4 e4 h.destination := by
+        rw [dest]
+        exact local4_hostOf_iff c e4 e6 g4 g6 h.destination
+      have linkEq : castOf link ≠ .broadcast ↔ link ≠ .Broadcast := by
+        cases link <;> simp [castOf]
+      by_cases hOurs : ac = .Ours
+      · have headTotal : h.header_len.val ≤ h.total_len.val := by rw [head, total]; exact wf.2.2.2.1
+        have totalLength : h.total_len.val ≤ hd.unit.length := by
+          have bound := wf.2.2.2.2.1
+          rw [wire_length] at bound; rw [total]; exact bound
+        obtain ⟨msg, msgRun, msgEq, msgLen⟩ := ok_of_spec (show
+            core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) hd.unit
+              { start := h.header_len, «end» := h.total_len } ⦃ m =>
+              m.val = hd.unit.val.slice h.header_len.val h.total_len.val ∧
+              m.length = h.total_len.val - h.header_len.val ⦄ by
+          step as ⟨m, eq, len⟩; exact ⟨eq, len⟩)
+        have wireMsg : wire msg.val = payload4 packet := by
+          change wire msg.val = payload4 (wire hd.unit.val)
+          rw [msgEq, head, total]; unfold payload4 slice v4HeaderLen
+          simp only [List.slice, wire_take, wire_drop]
+        obtain ⟨checksum, long, _⟩ := (valid hp).2.2 none
+        unfold control4 at checksum long
+        have checked : ChecksumVerifies (payload4 packet) := checksum
+        have checkedSum : Wire.onesSum (FictionetSpec.Ip.toWire (payload4 packet)) = 65535 := checked
+        have longMsg : 8 ≤ msg.length := by rw [← wireMsg, wire_length] at long; exact long
+        have minMsg : Slice.len msg ≥ 8#usize := longMsg
+        obtain ⟨csum, readCsum, csumIff⟩ := ok_of_spec (IpCodecWire.checksum_verifies msg)
+        have csumZero : csum = 0#u16 := by
+          apply UScalar.eq_of_val_eq
+          exact csumIff.mpr (by change ChecksumVerifies (wire msg.val); rw [wireMsg]; exact checked)
+        obtain ⟨kind, readKind, kindEq⟩ := slice_idx_ok msg 0#usize 0 rfl (by omega)
+        obtain ⟨code, readCode, codeEq⟩ := slice_idx_ok msg 1#usize 1 rfl (by omega)
+        have kindV : icmpType (payload4 packet) = kind.val := by
+          unfold icmpType; rw [← wireMsg, kindEq]; unfold byteAt wire
+          simp [List.getElem?_eq_getElem (show 0 < msg.val.length by simpa [Slice.length] using (show 0 < msg.length by omega))]
+        have codeV : icmpCode (payload4 packet) = code.val := by
+          unfold icmpCode; rw [← wireMsg, codeEq]; unfold byteAt wire
+          simp [List.getElem?_eq_getElem (show 1 < msg.val.length by simpa [Slice.length] using (show 1 < msg.length by omega))]
+        have localHost := localEq.mpr (ours.mp hOurs).2.1
+        have localLink := linkEq.mpr (ours.mp hOurs).2.2
+        have mtuFloor : 68 ≤ cfg.mtu4 := by
+          change 68 ≤ c.mtu.val
+          have bound := hd.hostInv.cfgOk.1
+          split at bound <;> omega
+        by_cases enable : kind = 3#u8 ∧ code = 4#u8
+        · obtain ⟨slots, run, read, floor⟩ :=
+            fragmentation_needed_observed mem s.host h.destination msg longMsg cfg.mtu4 mtuFloor
+              hd.hostInv.cfgOk.2.1 hd.hostInv.pmax.1 hd.hostInv.pmtu4.2
+          refine ⟨slots, ?_, ?_, floor, fun no => False.elim (no hp)⟩
+          · unfold v4.released
+            simp only [taken, bind_ok, hp', bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
+              addressed, hOurs, msgRun, minMsg, readCsum, csumZero, readKind, enable.1,
+              readCode, enable.2, run]
+          · rw [ite_eq_left hp, read, wireMsg, ← preCache, ← dest]
+            have typeThree : icmpType (payload4 packet) = 3 := kindV.trans (congrArg UScalar.val enable.1)
+            have codeFour : icmpCode (payload4 packet) = 4 := codeV.trans (congrArg UScalar.val enable.2)
+            change _ = q.pmtu4.observeIcmp cfg packet (castOf link)
+            simp [Pmtu4Cache.observeIcmp, localHost, localLink, checkedSum, typeThree, codeFour]
+        · refine ⟨s.host.pmtu4, ?_, ?_, hd.hostInv.pmtu4.2, fun _ => rfl⟩
+          · unfold v4.released
+            by_cases k : kind = 3#u8
+            · have nc : code ≠ 4#u8 := fun hc => enable ⟨k, hc⟩
+              simp only [taken, bind_ok, hp', bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
+                addressed, hOurs, msgRun, minMsg, readCsum, csumZero, readKind, k, readCode, nc]
+            · simp only [taken, bind_ok, hp', bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
+                addressed, hOurs, msgRun, minMsg, readCsum, csumZero, readKind, k]
+          · rw [ite_eq_left hp]
+            change _ = q.pmtu4.observeIcmp cfg packet (castOf link)
+            unfold Pmtu4Cache.observeIcmp
+            dsimp only
+            split
+            · rename_i qualifies
+              exact False.elim (enable ⟨UScalar.eq_of_val_eq (kindV.symm.trans qualifies.2.2.2.1),
+                UScalar.eq_of_val_eq (codeV.symm.trans qualifies.2.2.2.2.1)⟩)
+            · exact preCache.symm
+      · refine ⟨s.host.pmtu4, ?_, ?_, hd.hostInv.pmtu4.2, fun _ => rfl⟩
+        · unfold v4.released
+          simp only [taken, bind_ok, hp', bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
+            addressed]
+          cases ac <;> first | exact (hOurs rfl).elim | simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
+        · rw [ite_eq_left hp]
+          change _ = q.pmtu4.observeIcmp cfg packet (castOf link)
+          unfold Pmtu4Cache.observeIcmp
+          dsimp only
+          split
+          · rename_i qualifies
+            exact False.elim (hOurs (ours.mpr ⟨accepted.2.2.1, localEq.mp qualifies.1, linkEq.mp qualifies.2.1⟩))
+          · exact preCache.symm
+    · have hp' : h.protocol ≠ v4.ICMP := by
+        intro e; apply hp; rw [← protocol, e, hicmp]; rfl
+      refine ⟨s.host.pmtu4, ?_, by rw [ite_eq_right hp]; exact preCache.symm,
+        hd.hostInv.pmtu4.2, fun _ => rfl⟩
+      unfold v4.released
+      have notIcmp : (h.protocol != v4.ICMP) = true := bne_iff_ne.mpr hp'
+      simp only [taken, bind_ok, notIcmp, ↓reduceIte]
+
+/-- The state after a held IPv4 datagram leaves its reassembly slot. -/
+def V4HeldData.releasedState {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State}
+    (hd : V4HeldData mem c e4 e6 g4 g6 s q) : Whole.State :=
+  { q with
+    reasm := q.reasm.filter (fun e => decide (e.1 ≠ hd.k)), held := none
+    pmtu4 := if v4Protocol (wire hd.unit.val) = 1 then
+      q.pmtu4.observeIcmp (hostOf c e4 e6 g4 g6) (wire hd.unit.val) (castOf hd.cast) else q.pmtu4 }
+
+/-- Letting the held datagram go observes its notice at release. -/
+theorem V4HeldData.released_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State}
+    (hd : V4HeldData mem c e4 e6 g4 g6 s q) (now : Nat) :
+    Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
+      (.releaseHeld now hd.k (some (wire hd.unit.val, castOf hd.cast))) hd.releasedState := by
+  obtain ⟨_, _, _, _, hk⟩ := hd.kV4
+  refine ⟨hd.heldEq, hd.r, hd.n, hd.z, q.paths, hd.releasedState.pmtu4,
+    hd.memQ, hd.finished, ?_, ?_, rfl⟩
+  · rw [hk]; rfl
+  · rw [hk, HeldReleasedCache4]
+    refine ⟨⟨hd.body, hd.code, hd.reasmBody, hd.reasmEcn, hd.fullEq⟩, hd.linkEq, ?_, ?_⟩
+    · intro eligible
+      simp [releasedState, eligible.2]
+    · intro ineligible
+      rcases hd.outcome with ⟨notIcmp, _⟩ | ⟨icmp, accepted, _⟩
+      · simp [releasedState, notIcmp]
+      · exact False.elim (ineligible ⟨accepted.1, icmp⟩)
+
+/-- Passing up the held record observes the same notice at completion. -/
+theorem V4HeldData.completed_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State}
+    (hd : V4HeldData mem c e4 e6 g4 g6 s q) (now : Nat) :
+    let r := Whole.whole (hostOf c e4 e6 g4 g6) ipChoices
+    ∃ ev u, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev hd.releasedState ∧
+      r.below ev = [] ∧ r.above ev = [] ∧ r.up ev = [u] ∧ r.down ev = [] ∧
+      (r.time ev = none ∨ r.time ev = some now) ∧ ReadUp4 hd.u u := by
+  rcases hd.outcome with ⟨notIcmp, out, received, pr, d, rfl, up⟩ |
+    ⟨icmp, accepted, out, received, ⟨pr, e, rfl, up⟩, answer⟩
+  · refine ⟨.completeReasm4 hd.k (wire hd.unit.val) (castOf hd.cast) (.transport pr d),
+      .upward (.transport pr d), ?_, rfl, rfl, rfl, rfl, Or.inl rfl, up⟩
+    exact ⟨hd.r, hd.n, hd.z, hd.body, hd.code, hd.memQ, hd.kV4, hd.finished, hd.fitLimit,
+      hd.reasmBody, hd.reasmEcn, hd.fullEq, hd.linkEq, received, fun h => notIcmp h.1,
+      by simp [releasedState, hd.heldEq, notIcmp]⟩
+  · obtain ⟨act, response⟩ := answer now q.paths
+    refine ⟨.completeReasmIcmp4 now hd.k (wire hd.unit.val) (castOf hd.cast) (.error pr e) act [],
+      .upward (.error pr e), ?_, rfl, rfl, rfl, rfl, Or.inr rfl, up⟩
+    exact ⟨hd.r, hd.n, hd.z, hd.body, hd.code, hd.memQ, hd.kV4, hd.finished, hd.fitLimit,
+      hd.reasmBody, hd.reasmEcn, hd.fullEq, hd.linkEq, icmp, accepted.1, received,
+      q.paths, q.owed, response, rerouted_refl _ _ _, by simp [releasedState, hd.heldEq, icmp]⟩
+
 /-- Unconditional specification of `v4.reassembled` on a completed IPv4 reassembly slot. -/
 theorem v4_reassembled_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -957,22 +1170,7 @@ theorem v4_reassembled_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                         rfl, rfl, rfl, rfl, Or.inr rfl, hinv', rfl, rfl⟩⟩
                 · let packet := wire unit1.val
                   let cfg := hostOf c e4 e6 g4 g6
-                  have destination : destination4 packet = natBytes 4 h1.destination.val := by
-                    have length : 20 ≤ packet.length := hwf1.1
-                    have width : (destination4 packet).length = 4 := by
-                      unfold destination4 slice
-                      simp only [List.length_take, List.length_drop]
-                      omega
-                    have read : beNat (destination4 packet) 0 4 = h1.destination.val := by
-                      change beNat (destination4 (wire unit1.val)) 0 4 = h1.destination.val
-                      rw [hdst1]; unfold destination4 v4Dst be32
-                      simp only [beNat, slice, byteAt, List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
-                      simp [List.getElem?_take, List.getElem?_drop]
-                    calc
-                      _ = natBytes 4 (addr4 (destination4 packet)).toNat :=
-                        (natBytes_addr4 (destination4 packet) width).symm
-                      _ = _ := congrArg (natBytes 4) (by
-                        rw [addr4, BitVec.toNat_ofNat, read, Nat.mod_eq_of_lt (u32_lt h1.destination)])
+                  have destination := destination_bytes packet h1.destination hwf1.1 hdst1
                   have localEq : cfg.local4 (destination4 packet) = true ↔ IsLocal4 e4 h1.destination := by
                     rw [destination]
                     exact local4_hostOf_iff c e4 e6 g4 g6 h1.destination

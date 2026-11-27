@@ -1030,6 +1030,21 @@ pub fn held<'a, M: Memory>(host: &Host<M>, cast: LinkCast, unit: &'a [u8]) -> Op
     quoted(host, &h, arrived, unit)
 }
 
+/// Learns from a held IPv4 notice when the completed datagram is released.
+pub fn released<M: Memory>(host: &mut Host<M>, link: LinkCast, unit: &[u8]) {
+    let Some(h) = taken(unit) else {
+        return;
+    };
+    if h.protocol != ICMP || !matches!(host.addressed4(h.source, h.destination, link), Cast4::Ours)
+    {
+        return;
+    }
+    let message = &unit[h.header_len..h.total_len];
+    if message.len() >= 8 && internet(message) == 0 && message[0] == 3 && message[1] == 4 {
+        fragmentation_needed(host, h.destination, message);
+    }
+}
+
 /// Selects an own IPv4 source address for an `ICMPv4` Time Exceeded reply back
 /// to `src`: prefers `dst` (the fragment's destination), falling back to any
 /// interface address with a route to `src` (RFC 1122 section 3.3.4.2).

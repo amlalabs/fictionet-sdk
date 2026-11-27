@@ -552,6 +552,22 @@ def HeldReleased (cfg : HostConfig) (q : State) (now : Nat) (k : Key) (r : Reass
          ((¬ ∃ mtu q0, HeldTooBig6 cfg r (rebuildEcn6 z body code) mtu q0) ∧ paths = q.paths))
   | .v4 .. => paths = q.paths
 
+/-- A released IPv4 ICMP datagram uses its reassembled bytes and actual link cast
+for the path observation. Other released datagrams preserve the cache. -/
+def HeldReleasedCache4 (cfg : HostConfig) (timestamps : Bool) (q : State) (k : Key)
+    (r : Reassembly) (n : Nat) (z : Zero) (packet4 : Option (List UInt8 × StackBoundary.LinkCast))
+    (cache : Pmtu4Cache) : Prop :=
+  match k, packet4 with
+  | .v6 .., none => cache = q.pmtu4
+  | .v4 .., none => FictionetSpec.Ip.v4Protocol z.header ≠ 1 ∧ cache = q.pmtu4
+  | .v4 .., some (full, link) =>
+      (∃ body code, Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧
+        full = reassembledEcn4 z.header n code ++ body) ∧
+      (link != .unicast) = z.linkGroup ∧
+      let eligible := Accepted4 cfg full link timestamps ∧ FictionetSpec.Ip.v4Protocol full = 1
+      (eligible → cache = q.pmtu4.observeIcmp cfg full link) ∧ (¬ eligible → cache = q.pmtu4)
+  | .v6 .., some _ => False
+
 /-- What happens at IP's sides. -/
 inductive Ev where
   | recv4 (p : List UInt8) (link : StackBoundary.LinkCast) (out : Upward)
@@ -602,9 +618,8 @@ inductive Ev where
   `LayerJoin.chain_held` (`layer.held_through`) on `Arrival::Held`, and
   `LayerRfc.Reach.release` / `LayerRfc.Reach.heldRefused` ensure no reachable
   state remains in an unreleased `Held` state. At millisecond time `now`, the
-  paths change as `HeldReleased` says (a Packet Too Big received lowers its
-  path's PMTU, RFC 8201 4). -/
-  | releaseHeld (now : Nat) (k : Key)
+  paths and the IPv4 cache follow the same observations as delivered notices. -/
+  | releaseHeld (now : Nat) (k : Key) (packet4 : Option (List UInt8 × StackBoundary.LinkCast) := none)
   | expireReasm6 (now : Nat) (k : Key) (owe : Option StackBoundary.Frame)
   | advice (sense : Advice) (k : PathKey)
   | linkFailure (f : StackBoundary.LinkFailure)
@@ -998,11 +1013,12 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
          (∃ f ∈ r.fragments, f.more = false ∧ ∃ g ∈ r.fragments, f.finish < g.finish)) ∧
         q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
                       held := if q.held = some k then none else q.held }
-  | .releaseHeld now k, q' =>
+  | .releaseHeld now k packet4, q' =>
       q.held = some k ∧
-      ∃ r n z paths, (k, r) ∈ q.reasm ∧ Finished r n z ∧ HeldReleased cfg q now k r n z paths ∧
+      ∃ r n z paths cache4, (k, r) ∈ q.reasm ∧ Finished r n z ∧ HeldReleased cfg q now k r n z paths ∧
+        HeldReleasedCache4 cfg ch.timestampOption q k r n z packet4 cache4 ∧
         q' = { q with paths := paths, reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
-                      held := none }
+                      pmtu4 := cache4, held := none }
   | .expireReasm6 now k owe, q' =>
       ∃ r, (k, r) ∈ q.reasm ∧ (∃ s d i, k = .v6 s d i) ∧
         r.first + timeout cfg k ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧

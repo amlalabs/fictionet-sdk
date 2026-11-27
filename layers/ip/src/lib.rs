@@ -1834,8 +1834,11 @@ impl<M: Memory> Holds for Ip<M> {
                     Version::V4 => v4::refused(&mut self.host, now, slot.cast, unit, which),
                     Version::V6 => v6::refused(&mut self.host, now, slot.cast, unit, which),
                 }
-            } else if matches!(slot.key.version, Version::V6) {
-                v6::released(&mut self.host, unit);
+            } else {
+                match slot.key.version {
+                    Version::V4 => v4::released(&mut self.host, slot.cast, unit),
+                    Version::V6 => v6::released(&mut self.host, unit),
+                }
             }
         }
         self.reasm.release();

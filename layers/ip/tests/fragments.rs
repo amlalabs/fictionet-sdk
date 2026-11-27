@@ -307,13 +307,7 @@ fn a_reassembled_echo_is_answered() {
     assert!(l.reasm.slots.iter().all(|s| s.phase == Phase::Free));
 }
 
-#[test]
-fn reassembled_fragmentation_needed_updates_the_ipv4_path() {
-    let mut l = ip();
-    let query = (ME, YOU, 0);
-    let before = l.max_sizes4(0, query);
-    assert_eq!(before.1, 1480);
-
+fn fragmentation_needed_notice(protocol: u8) -> Vec<u8> {
     let mut original = [0u8; 1200];
     assert!(ipv4::write(
         &mut original,
@@ -322,7 +316,7 @@ fn reassembled_fragmentation_needed_updates_the_ipv4_path() {
             identification: 0,
             dont_fragment: true,
             ttl: 64,
-            protocol: 1,
+            protocol,
             source: ME,
             destination: YOU,
         },
@@ -331,6 +325,17 @@ fn reassembled_fragmentation_needed_updates_the_ipv4_path() {
     notice.extend_from_slice(&original[..28]);
     let sum = internet(&notice);
     notice[2..4].copy_from_slice(&sum.to_be_bytes());
+    notice
+}
+
+#[test]
+fn reassembled_fragmentation_needed_updates_the_ipv4_path() {
+    let mut l = ip();
+    let query = (ME, YOU, 0);
+    let before = l.max_sizes4(0, query);
+    assert_eq!(before.1, 1480);
+
+    let notice = fragmentation_needed_notice(1);
 
     assert!(done(
         l.arrive(0, v4in(&frag4(1, 27, 0, true, 0, &notice[..16])))
@@ -340,6 +345,29 @@ fn reassembled_fragmentation_needed_updates_the_ipv4_path() {
         l.arrive(1, v4in(&frag4(1, 27, 2, false, 0, &notice[16..])))
     ));
     assert_eq!(l.max_sizes4(1, query), (before.0, 580));
+}
+
+#[test]
+fn released_fragmentation_needed_updates_the_ipv4_path() {
+    let query = (ME, YOU, 0);
+    let notice = fragmentation_needed_notice(17);
+    for read in [false, true] {
+        let mut l = ip();
+        let before = l.max_sizes4(0, query);
+        assert!(done(
+            l.arrive(0, v4in(&frag4(1, 27, 0, true, 0, &notice[..16])))
+        ));
+        held(l.arrive(1, v4in(&frag4(1, 27, 2, false, 0, &notice[16..]))));
+        assert_eq!(l.max_sizes4(1, query), before);
+        if read {
+            assert!(matches!(
+                l.held(),
+                Some(Up::Upward(Upward::Error { protocol: 17, .. }))
+            ));
+        }
+        l.release(1, None);
+        assert_eq!(l.max_sizes4(1, query), (before.0, 580));
+    }
 }
 
 #[test]
