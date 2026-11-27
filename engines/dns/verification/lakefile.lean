@@ -190,6 +190,8 @@ package engineDns where
 -- DoneContent from the groups of rules a complete answer meets, and the responder's runs.
 @[default_target] lean_lib DnsResponderLookupContent
 @[default_target] lean_lib DnsResponderLookupSets
+-- The sections of a complete answer at its last name: answer only, the negative SOA, or a referral.
+@[default_target] lean_lib DnsResponderLookupTail
 @[default_target] lean_lib DnsResponderLookupMisc
 @[default_target] lean_lib DnsResponderLookupChain
 -- The absent-name rules (wildcards, NXDOMAIN) of a complete answer, on the full reply.
