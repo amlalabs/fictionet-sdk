@@ -457,11 +457,16 @@ private theorem activeOpen_no_syn_implies_phase_start {Secret : Type}
               rw [heq_i, hi] at hsome; cases hsome
             rw [hlist_false (k - 1) hgt_i (Nat.le_of_lt hlt1)] at hl; cases hl
           · dsimp only at hnil
-            have hlen_tk : (tr.take (k - 1)).length = k - 1 := List.length_take_of_le (Nat.le_of_lt hlt1)
-            rw [hnil] at hlen_tk
-            have heq0 : k - 1 = 0 := hlen_tk.symm
-            have hi0 : i = 0 := by omega
-            rw [heq0, ← hi0, hi] at hsome; cases hsome
+            have beforeReceive : i < k - 1 := by
+              by_contra notBefore
+              have sameIndex : k - 1 = i := by omega
+              rw [sameIndex, hi] at hsome
+              cases hsome
+            have opening : (tr.take (k - 1))[i]? = some (.user t (.openActive l false r)) := by
+              rw [List.getElem?_take_of_lt beforeReceive]
+              exact hi
+            have setting := List.all_eq_true.mp hnil _ (List.mem_of_getElem? opening)
+            cases setting
         have hp1 : proj ([.received x m] : List (Entry Msg)) = [.received x] := rfl
         have hps' : (peerSyn (proj (tr.take (k - 1)) ++ proj ([.received x m] : List (Entry Msg)))).isNone = true := by
           rw [hp1]; unfold peerSyn rxs at hps1 ⊢
@@ -602,14 +607,14 @@ private theorem wake_far_facts
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) :
     s'.owed_len = 0#usize ∧
     (∀ i row, SlotSome mem s' i row →
-      row.timers.wake = seq.FAR ∧
-      row.timers.retransmit = seq.FAR ∧
-      row.timers.ack = seq.FAR ∧
-      row.timers.time_wait = seq.FAR ∧
-      row.timers.persist = seq.FAR ∧
-      row.timers.idle = seq.FAR ∧
+      row.incarnation.timers.wake = seq.FAR ∧
+      row.incarnation.timers.retransmit = seq.FAR ∧
+      row.incarnation.timers.ack = seq.FAR ∧
+      row.incarnation.timers.time_wait = seq.FAR ∧
+      row.incarnation.timers.persist = seq.FAR ∧
+      row.incarnation.timers.idle = seq.FAR ∧
       row.reset = conn.Reset.None ∧
-      (row.state ≠ .Closed → ¬ RowReadyOrDeferred row) ∧
+      (row.incarnation.state ≠ .Closed → ¬ RowReadyOrDeferred row) ∧
       (seq.FAR.val / 2 ≤ s'.clock.val → ¬ NearWork row)) := by
   have hw_eq : w = seq.FAR := UScalar.eq_of_val_eq (hw_max.trans u64_max_eq_far)
   subst hw_eq
@@ -625,7 +630,7 @@ private theorem wake_far_facts
   have hwalk_facts :
       ∀ (j : Usize) (row : conn.Conn Bf Rn), j.val < count.val →
         mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j = ok (some row) →
-        row.timers.wake = seq.FAR ∧
+        row.incarnation.timers.wake = seq.FAR ∧
         (∀ p, planOf mem row = ok p → ¬ Hot row p) ∧
         (seq.FAR.val / 2 ≤ s'.clock.val → ¬ NearWork row) := by
     change Tcp.earliest mem s' = ok seq.FAR at hwake
@@ -662,7 +667,7 @@ private theorem wake_far_facts
         refine ⟨?_, ?_, fun hhalf => hnear_no hhalf j row hj hr⟩
         · have hle := hmin.2.1 j row (Nat.zero_le _) hj hr
           rw [hm_far] at hle
-          have hle2 : row.timers.wake.val ≤ seq.FAR.val := by rw [far_val]; scalar_tac
+          have hle2 : row.incarnation.timers.wake.val ≤ seq.FAR.val := by rw [far_val]; scalar_tac
           exact UScalar.eq_of_val_eq (by omega)
         · intro p hp hhot
           exact hnohot ⟨j, row, p, Nat.zero_le _, hj, hr, hp, hhot⟩
@@ -724,7 +729,7 @@ private theorem wake_far_facts
         refine ⟨?_, ?_, fun hhalf => hnear_no hhalf j row hj hr⟩
         · have hle := hnd.2 j row (Nat.zero_le _) hj hr hnd_row
           rw [hm_far] at hle
-          have hle2 : row.timers.wake.val ≤ seq.FAR.val := by rw [far_val]; scalar_tac
+          have hle2 : row.incarnation.timers.wake.val ≤ seq.FAR.val := by rw [far_val]; scalar_tac
           exact UScalar.eq_of_val_eq (by omega)
         · intro p hp hhot
           exact hnohot ⟨j, row, p, Nat.zero_le _, hj, hr, hnd_row, hp, hhot⟩
@@ -733,18 +738,21 @@ private theorem wake_far_facts
   rw [hcnt'] at hn; obtain rfl := ok_inj hn
   obtain ⟨hwake_row, hno_hot, hno_near⟩ := hwalk_facts i row hilt hrow
   have hweq := hNB'.timers_wake_eq i row ⟨count, hcnt', hilt, hrow⟩
+  change row.incarnation.timers.wake.val = min row.incarnation.timers.retransmit.val
+    (min row.incarnation.timers.ack.val (min row.incarnation.timers.time_wait.val
+      (min row.incarnation.timers.persist.val row.incarnation.timers.idle.val))) at hweq
   rw [hwake_row] at hweq
   have hle_far : ∀ x : U64, x.val ≤ seq.FAR.val := fun x => by rw [far_val]; scalar_tac
-  have hret_far : row.timers.retransmit = seq.FAR :=
-    UScalar.eq_of_val_eq (by have := hle_far row.timers.retransmit; omega)
-  have hack_far : row.timers.ack = seq.FAR :=
-    UScalar.eq_of_val_eq (by have := hle_far row.timers.ack; omega)
-  have htw_far : row.timers.time_wait = seq.FAR :=
-    UScalar.eq_of_val_eq (by have := hle_far row.timers.time_wait; omega)
-  have hpers_far : row.timers.persist = seq.FAR :=
-    UScalar.eq_of_val_eq (by have := hle_far row.timers.persist; omega)
-  have hidle_far : row.timers.idle = seq.FAR :=
-    UScalar.eq_of_val_eq (by have := hle_far row.timers.idle; omega)
+  have hret_far : row.incarnation.timers.retransmit = seq.FAR :=
+    UScalar.eq_of_val_eq (by have := hle_far row.incarnation.timers.retransmit; omega)
+  have hack_far : row.incarnation.timers.ack = seq.FAR :=
+    UScalar.eq_of_val_eq (by have := hle_far row.incarnation.timers.ack; omega)
+  have htw_far : row.incarnation.timers.time_wait = seq.FAR :=
+    UScalar.eq_of_val_eq (by have := hle_far row.incarnation.timers.time_wait; omega)
+  have hpers_far : row.incarnation.timers.persist = seq.FAR :=
+    UScalar.eq_of_val_eq (by have := hle_far row.incarnation.timers.persist; omega)
+  have hidle_far : row.incarnation.timers.idle = seq.FAR :=
+    UScalar.eq_of_val_eq (by have := hle_far row.incarnation.timers.idle; omega)
   have hrst_none : row.reset = conn.Reset.None := by
     by_contra hrst_ne
     have howes := hDue'.pending_reset_tracked i row ⟨count, hcnt', hilt, hrow⟩ hrst_ne
@@ -752,7 +760,7 @@ private theorem wake_far_facts
     exact hno_hot p hp ⟨howes, Or.inl hrst_ne⟩
   have hnd_row : ¬ isDefRow ((s'.deferred_mask &&& DEFERRED_ROWS) != 0#u8) row :=
     fun hd => hd.2 (hno_def i row ⟨count, hcnt', hilt, hrow⟩)
-  have hnot_ready : row.state ≠ .Closed → ¬ RowReadyOrDeferred row := by
+  have hnot_ready : row.incarnation.state ≠ .Closed → ¬ RowReadyOrDeferred row := by
     intro hlive hrd
     have hq := prepare_none_quiet mem now hRel hprep i row ⟨count, hcnt', hilt, hrow⟩ hnd_row
     rcases hrd with how | hdef
@@ -870,7 +878,8 @@ theorem prepare_none_finished_of_rel
     rw [hprs, hprs_nil]
   -- 3. `IncLive (IncFinishedCalls ...) (cs' nm)` for every `nm ∈ names (toHostLog (l ++ es))`
   refine ⟨⟨cs', hR', hack_all, fun nm hnm => incLive_of_forall fun inc hinc => ?_⟩,
-    hoved_empty, hpend_empty, hRel'.clock_inv.non_decreasing⟩
+    hoved_empty, hpend_empty, hRel'.clock_inv.non_decreasing,
+      hRel'.kept.allowed.2.2.2.2.1, hRel'.kept.allowed.2.2.2.2.2⟩
   by_cases hact_owns : ActiveRowOwns mem laws s' (l ++ es) nm inc
   · -- Active row owns `inc`: discharge all 11 conjuncts of `IncFinishedCalls`!
     obtain ⟨i, row, hslot, hlive, hnm_eq, hmatch⟩ := hact_owns
@@ -891,8 +900,8 @@ theorem prepare_none_finished_of_rel
         rcases hdisj with hrd | hne_ret | hsat
         · exact hnr hrd
         · exact hne_ret hret_far
-        · have hft : HasFourTuple row.state := by
-            cases hst : row.state with
+        · have hft : HasFourTuple row.incarnation.state := by
+            cases hst : row.incarnation.state with
             | Closed => exact False.elim (hlive hst)
             | Listen =>
               have hlist := (hmatch.listen_sync hst).2.1
@@ -943,7 +952,7 @@ theorem prepare_none_finished_of_rel
         timeWait inc.agreed inc.proto) = true → ended inc.proto = true := by
       intro hcond
       exfalso
-      cases hst : row.state with
+      cases hst : row.incarnation.state with
       | Closed => exact hlive hst
       | Listen =>
         have hlist := (hmatch.listen_sync hst).2.1
@@ -955,7 +964,7 @@ theorem prepare_none_finished_of_rel
           unfold timeWait ourFinAcked; rw [hofs]; simp
         rw [hla_f, htw_f] at hcond; simp at hcond
       | TimeWait =>
-        have hft : HasFourTuple row.state := by rw [hst]; trivial
+        have hft : HasFourTuple row.incarnation.state := by rw [hst]; trivial
         have htw_ex := (hNB'.time_wait_exact i row inc hact hst).1
         rw [htw_far] at htw_ex
         have hanch_le : twAnchor inc.agreed inc.proto ≤ s'.clock.val :=
@@ -966,15 +975,16 @@ theorem prepare_none_finished_of_rel
         have hnw : NearWork row := ⟨hlive, fun hli => by rw [hli] at hft; exact hft, Or.inl hst⟩
         exact hno_near hhalf hnw
       | _ =>
-        have hft : HasFourTuple row.state := by rw [hst]; trivial
+        have hft : HasFourTuple row.incarnation.state := by rw [hst]; trivial
         obtain ⟨htw_eq, _, hla_eq, hfa_eq⟩ := hmatch.state_sync hft
+        change row.state = _ at hst
         rw [htw_eq, hla_eq, hfa_eq, hst] at hcond
         simp at hcond
     -- Helper: `closeCall → ourFinSeq.isSome ∨ ended`
     have hclose_fin : (entries inc.log).any Entry.closeCall = true →
         (ourFinSeq inc.proto).isSome = true ∨ ended inc.proto = true := by
       intro hcc
-      cases hst : row.state with
+      cases hst : row.incarnation.state with
       | Closed => exact False.elim (hlive hst)
       | Listen =>
         exfalso
@@ -982,7 +992,7 @@ theorem prepare_none_finished_of_rel
           huser_et hclose_et hmatch.no_pending_obl
         rw [hno_cc] at hcc; cases hcc
       | _ =>
-        have hft : HasFourTuple row.state := by rw [hst]; trivial
+        have hft : HasFourTuple row.incarnation.state := by rw [hst]; trivial
         have hfin_ne := (hmatch.fin_called_iff hft).mpr hcc
         cases hf : row.send.fin with
         | None => exact False.elim (hfin_ne hf)
@@ -1035,10 +1045,14 @@ theorem prepare_none_finished_of_rel
           | true => exact False.elim (hex ⟨j, x, m, hij, hj, h1⟩)
         obtain ⟨hph_all, hlist_f⟩ := activeOpen_no_syn_implies_phase_start hshape_et hvalid_et huser_et
           hsynreq_et hmatch.not_ended hidx hph_i hno_syn
-        have hnot_list : row.state ≠ .Listen := by
-          intro hli; have := hmatch.listening_eq; rw [hli, hlist_f] at this; cases this
-        have hft : HasFourTuple row.state := by
-          cases hst : row.state with
+        have hnot_list : row.incarnation.state ≠ .Listen := by
+          intro hli
+          change row.state = .Listen at hli
+          have listens := hmatch.listening_eq
+          rw [hli, hlist_f] at listens
+          cases listens
+        have hft : HasFourTuple row.incarnation.state := by
+          cases hst : row.incarnation.state with
           | Closed => exact False.elim (hlive hst)
           | Listen => exact False.elim (hnot_list hst)
           | _ => trivial
@@ -1089,7 +1103,7 @@ theorem prepare_none_finished
       ActiveRowInc mem laws s' cs' (l ++ es) i row inc →
       row.send.fin = conn.Fin.Queued →
       RowReadyOrDeferred row ∨ row.send.una.val < row.send.max.val ∨
-        row.timers.persist ≠ seq.FAR ∨ seq.FAR.val ≤ s'.clock.val + max 1000 row.rtt.rto.val) :
+        row.incarnation.timers.persist ≠ seq.FAR ∨ seq.FAR.val ≤ s'.clock.val + max 1000 row.rtt.rto.val) :
     (tcpHostForm config.receive_bytes key).Finished (l ++ es) := by
   exact (fun _ _ => prepare_none_finished_of_rel mem now w hRel hprep hRel' hpull hwake hw_max hrec)
     hno_def hfin_prog
@@ -1127,7 +1141,7 @@ theorem prepare_mixed_quiet_reset_step
     (now : U64) (rel : TcpTopRel mem laws config key s l h)
     (empty : s.owed_len = 0#usize) (clear : s.deferred_mask = 0#u8)
     (rows : ∀ i row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) →
-      (row.timers.wake < seq.FAR → effNow s now < row.timers.wake) ∧
+      (row.incarnation.timers.wake < seq.FAR → effNow s now < row.incarnation.timers.wake) ∧
       (row.owes = true → row.reset ≠ .None)) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key
