@@ -12,7 +12,7 @@ use fictionet_interface_packets::{AddressReport, AddressRequest, Frame, IpInput,
 use fictionet_layer_link::nd::{
     ALL_NODES, ALL_ROUTERS, DELAY_FIRST_PROBE_TIME_MS, IsRouter, Reach, solicited_node,
 };
-use fictionet_layer_link::{Arenas, Arrays, Config, HEADER, Link, Medium, Memory, OwnState};
+use fictionet_layer_link::{Arenas, Arrays, Config, HEADER, Link, Medium, Memory, Owed, OwnState};
 
 /// A link on arrays of the default sizes.
 fn made(medium: Medium, address: [u8; 6], seed: u64) -> Link<Arrays> {
@@ -568,11 +568,52 @@ fn each_resolving_neighbor_keeps_its_pending_advertisement() {
             Arrival::Done
         ));
     }
+    let queued_destinations = |link: &Link<LargerCache>| {
+        (0..link.owed_len)
+            .map(
+                |index| match link.owed[(link.owed_start + index) % link.owed.len()] {
+                    Owed::Nd(out) => out.destination,
+                    Owed::Arp(_) => panic!("expected a neighbor advertisement"),
+                },
+            )
+            .collect::<Vec<_>>()
+    };
+    let pending: Vec<_> = (0..peers).map(|offset| YOU + offset as u128).collect();
+    assert_eq!(queued_destinations(&link), pending);
+    for source in [ROUTER, YOU] {
+        let before = link.nd.entry(source).map(|entry| (entry.reach, entry.link));
+        let solicitation = icmp6(OURS, OTHER, source, ME, 255, &ns(ME, Some(OTHER)));
+        assert!(matches!(
+            link.arrive(
+                3000,
+                Wire {
+                    bytes: &solicitation
+                }
+            ),
+            Arrival::Done
+        ));
+        assert_eq!(
+            link.nd.entry(source).map(|entry| (entry.reach, entry.link)),
+            before,
+            "a solicitation cannot teach a link address when its reply has no room"
+        );
+        assert_eq!(queued_destinations(&link), pending);
+    }
+
+    let repeat = icmp6(OURS, PEER, YOU, ME, 255, &ns(ME, None));
+    assert!(matches!(
+        link.arrive(3000, Wire { bytes: &repeat }),
+        Arrival::Done
+    ));
+    let mut replaced = pending;
+    replaced.rotate_left(1);
+    assert_eq!(queued_destinations(&link), replaced);
     let requests = not_rs(drain(&mut link, 3000));
     assert_eq!(
         requests.iter().filter(|frame| frame.kind == 135).count(),
         peers
     );
+    assert_eq!(link.owed_len, peers);
     for offset in 0..peers {
         let address = YOU + offset as u128;
         let advertisement = icmp6(

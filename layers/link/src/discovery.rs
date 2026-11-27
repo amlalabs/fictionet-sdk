@@ -111,6 +111,10 @@ impl<M: Memory> Link<M> {
         }
         let before = self.nd.entry(source);
         let after = nd::ns_learn(source, slla, before);
+        let full = self.owed_len == self.owed.as_ref().len();
+        if full && !self.replace_pending_reply(source, after) {
+            return;
+        }
         self.apply6(now, source, after, nd::NO_ACTIONS, Confirmed::No);
         let reply = nd::na_reply(
             false,
@@ -129,9 +133,8 @@ impl<M: Memory> Link<M> {
         } else if let Some(link) = self.nd.resolved(reply.destination) {
             to = link;
         } else {
-            self.drop_oldest_unresolved(reply.destination);
-            if self.owed_len == self.owed.as_ref().len() {
-                return;
+            if !full {
+                self.drop_oldest_unresolved(reply.destination);
             }
             self.resolve6(now, reply.destination);
             target_link = TargetLink::Resolve;
@@ -159,6 +162,24 @@ impl<M: Memory> Link<M> {
             },
             target_link,
         });
+    }
+
+    /// A full queue can admit a solicitation only by replacing an
+    /// advertisement to the same source whose address still needs resolution.
+    fn replace_pending_reply(&mut self, source: u128, learned: Option<Entry>) -> bool {
+        if source == 0 {
+            return false;
+        }
+        if let Some(entry) = learned {
+            let len = self.nd.cache_len();
+            if !matches!(entry.reach, Reach::Incomplete)
+                && (self.nd.place(source) < len || self.nd.victim() < len)
+            {
+                return false;
+            }
+        }
+        self.drop_oldest_unresolved(source);
+        self.owed_len < self.owed.as_ref().len()
     }
 
     /// A valid Neighbor Advertisement for `target` with flags (R, S, O)
