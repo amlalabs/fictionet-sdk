@@ -153,12 +153,6 @@ theorem synRecv_of_outcome {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
     subst hreply
     subst hrow
     -- The reset ring has room: the row would owe a reset, and the ring was not full with one.
-    have hwf := (hRows.slot_wf at_ row hslot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hft
-    have huna : row.send.una.val < 2 ^ 62 := by
-      have hlim : seq.LIMIT.val = 4611686018427387904 := by simp [seq.LIMIT]
-      have hmax_lt := hwf.2.2.2.2.1
-      have : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf.2.2.1 hwf.2.2.2.1
-      omega
     have hflags := hsegrel.flags
     have hrstF : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false := by
       rw [← hflags]; exact hrst0
