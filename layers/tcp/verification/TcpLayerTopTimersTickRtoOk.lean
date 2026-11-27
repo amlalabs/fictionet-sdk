@@ -524,6 +524,8 @@ theorem ecn_sync_backoff {row : conn.Conn Bf Rn}
     (zeroWindow : rtoZwp r = true → row.ecn.cwr_owed = r.ecn.cwr_owed)
     (openWindow : rtoZwp r = false → r.agreed.ecn = .On → row.ecn.cwr_owed = true)
     (hold : row.ecn.timer_hold = false)
+    (reduced : row.ecn.reduced_until = r.ecn.reduced_until ∨ row.ecn.reduced_until = r.send.max)
+    (maxKept : row.send.max = r.send.max)
     (t : Nat) (cong : Option CongestionVars) (na rep : Bool) :
     let cr := !rtoZwp r && ectEver inc.proto
     Fld.ecn_sync.holds lwB lwE l nm row
@@ -542,11 +544,16 @@ theorem ecn_sync_backoff {row : conn.Conn Bf Rn}
   simp only [Fld.holds, appendOwn_agreed, hentries, hproto, ectEver_cw, ecnMayMark_cw,
     ecnRequired_cw, eceOn_cw, sameState, sameAgreed, echo]
   intro four
-  obtain ⟨seen, marks, required, owed, pending, request, _, _, _, _⟩ := hrm.ecn_sync four
+  obtain ⟨seen, marks, required, owed, pending, request, _, _, _, _, ruOld⟩ := hrm.ecn_sync four
+  have ruNew : row.ecn.reduced_until.val ≤ row.send.max.val := by
+    rw [maxKept]
+    rcases reduced with h | h
+    · rw [h]; exact ruOld
+    · exact Nat.le_of_eq (congrArg UScalar.val h)
   refine ⟨seen, marks, required, owed, ?_, ?_, ?_, ?_, ?_,
     TcpLayerTopInv.reductionWindow_at_sent
       ((TcpLayerTopTimersTickRtoRmiLog.lastReductionOffset_backoff _ _ _ _ _ _ _).trans
-        (congrArg some (TcpLayerTopTimersTickRtoRmiLog.sentNew_backoff _ _ _ _ _ _ _).symm))⟩
+        (congrArg some (TcpLayerTopTimersTickRtoRmiLog.sentNew_backoff _ _ _ _ _ _ _).symm)) ruNew⟩
   · intro after
     cases sent : cr with
     | false =>
@@ -1789,10 +1796,12 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
   case ecn_sync =>
     change row.ecn.ece_owed = r.ecn.ece_owed ∧ row.ecn.timer_hold = false ∧
       row.ecn.cwr_owed = (if rtoZwp r then r.ecn.cwr_owed else
-        match r.agreed.ecn with | .Off => r.ecn.cwr_owed | .On => true) at ecn
-    obtain ⟨echo, hold, cwr⟩ := ecn
+        match r.agreed.ecn with | .Off => r.ecn.cwr_owed | .On => true) ∧
+      (row.ecn.reduced_until = r.ecn.reduced_until ∨ row.ecn.reduced_until = r.send.max) at ecn
+    obtain ⟨echo, hold, cwr, red⟩ := ecn
     refine ecn_sync_backoff hrm (unchanged .state (by decide)) (unchanged .agreed (by decide))
-      echo ?_ ?_ ?_ hold clk.val (rtoCong inc r row.congestion) (rtoR1Hit r clk) (rtoR1Report r clk)
+      echo ?_ ?_ ?_ hold red (unchanged .sendMax (by decide)) clk.val (rtoCong inc r row.congestion)
+      (rtoR1Hit r clk) (rtoR1Report r clk)
     · intro before
       rw [cwr]
       cases zwp : rtoZwp r <;> cases ec : r.agreed.ecn <;> simp [zwp, ec, before]

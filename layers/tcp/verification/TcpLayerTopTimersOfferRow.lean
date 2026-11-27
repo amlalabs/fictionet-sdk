@@ -1491,13 +1491,13 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
   case ecn_sync =>
     intro hft
     obtain ⟨e1, e2, e3, e4, e5, e6, _, e8, e9, _⟩ := hm.ecn_sync hft
-    refine ⟨e1, e2, e3, e4, e5, e6, ?_, e8, e9, ?_⟩
-    · intro hbad
+    refine ⟨e1, e2, e3, e4, e5, e6, ?_, e8, e9, fun hbad => ?_, ?_⟩
+    · change start.val < row.ecn.reduced_until.val ∨ start.val ≤ row.ecn.reduced_until.val at hbad
+      omega
+    · exfalso
       change start.val < row.ecn.reduced_until.val ∨ start.val ≤ row.ecn.reduced_until.val at hbad
       omega
-    · intro hbad
-      exfalso
-      change start.val < row.ecn.reduced_until.val ∨ start.val ≤ row.ecn.reduced_until.val at hbad
+    · change row.ecn.reduced_until.val ≤ start.val
       omega
   case owed_sync =>
     intro hft r hr

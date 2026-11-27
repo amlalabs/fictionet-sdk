@@ -2919,7 +2919,8 @@ theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memo
            (fun _ i _ _ hi => by rw [hinc_log] at hi; cases i <;> simp at hi),
            (fun h => by
              rw [hr'_una, hr'_max, hr'_ecn] at h
-             simp [seq.CYCLE, conn.EcnState.OFF] at h)⟩
+             simp [seq.CYCLE, conn.EcnState.OFF] at h),
+           (by rw [hr'_ecn]; simp [conn.EcnState.OFF])⟩
         owed_sync := fun _ r hr => by rw [hinc_proto] at hr; cases hr
         receive_mss_ok := fun _ => hr'_rmss_ok
         path_room := fun _ he => by rw [hinc_proto] at he; cases he

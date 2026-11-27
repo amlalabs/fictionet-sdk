@@ -368,7 +368,8 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
           ackedStreamOffset inc.agreed inc.proto +
             (row.ecn.reduced_until.val - row.send.una.val) ≤ off) ∧
         (row.send.max.val ≤ row.ecn.reduced_until.val →
-          sentNew inc.agreed (entries inc.log) ≤ off))
+          sentNew inc.agreed (entries inc.log) ≤ off)) ∧
+    row.ecn.reduced_until.val ≤ row.send.max.val
   | .owed_sync => HasFourTuple row.state →
     ∀ r ∈ TcpProtoSpec.owedReplies inc.agreed inc.proto,
       (∃ n, r = .ack n ∧ row.ack_owed = true ∧ le32 n (UInt32.ofNat row.recv.next.val) = true) ∨

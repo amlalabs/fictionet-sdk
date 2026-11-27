@@ -1543,7 +1543,7 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
       cong_sync := fun _ hest => by rw [hproto_eq, hest_new] at hest; cases hest
       ecn_sync := fun _ => by
         rw [hproto_eq, hent_eq, hrf.agreed_ecn, hrf.ecn, hrf.timers, hrf.send_una, hrf.send_max]
-        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · simp [ectEver, hno_sent]
         · simp [ecnMayMark, hno_sent]
         · simp [ecnRequired, hno_sent]
@@ -1575,6 +1575,7 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
           rw [preQuiet] at mark
           cases mark
         · simp [conn.EcnState.OFF, seq.CYCLE]
+        · simp [conn.EcnState.OFF]
       owed_sync := fun _ reply member => by
         rw [hproto_eq, howed_new] at member
         obtain rfl := List.mem_singleton.mp member
@@ -2887,8 +2888,9 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
           by rw [hdl_proto, cwrKept]; exact oldEcn.2.2.2.2.2.1,
           by
             rw [hdl_ent, sendKept, reducedKept]
-            exact fun reduced => ⟨oldEcn.2.2.2.2.2.2.1 (Or.inr reduced),
-              (oldEcn.2.2.2.2.2.2.2.2.2 (Or.inr reduced)).imp fun _ h => ⟨h.1, h.2.2 reduced⟩⟩,
+            exact ⟨fun reduced => ⟨oldEcn.2.2.2.2.2.2.1 (Or.inr reduced),
+              (oldEcn.2.2.2.2.2.2.2.2.2.1 (Or.inr reduced)).imp fun _ h => ⟨h.1, h.2.2 reduced⟩⟩,
+              oldEcn.2.2.2.2.2.2.2.2.2.2⟩,
           by rw [hdl_ent, hdl_proto, sendKept, sendColdKept]; exact hrmi.urgent_sync h4t,
           by rw [rttKept]; exact (by
             obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, bounded, _⟩ := connected h4t

@@ -369,12 +369,12 @@ theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
           fun _ _ _ _ _ _ _ y hy1 hy2 => (noOutstanding y hy1 hy2).elim⟩
   · -- ecn_sync
     rw [hA, hP, hReduced, hRuna]
-    refine ⟨s60, s61, s62, s63, s64, s65, fun h => (s66 ?_).1, fun h => absurd rfl h,
-      fun h => absurd rfl h, fun h => ?_⟩
+    refine ⟨s60, s61, s62, s63, s64, s65, fun h => (s66.1 ?_).1, fun h => absurd rfl h,
+      fun h => absurd rfl h, fun h => ?_, s66.2⟩
     · rcases h with h | h
       · exact Nat.le_of_lt h
       · exact h
-    · obtain ⟨off, h1, h2⟩ := (s66 (by
+    · obtain ⟨off, h1, h2⟩ := (s66.1 (by
         rcases h with h | h
         · exact Nat.le_of_lt h
         · exact h)).2

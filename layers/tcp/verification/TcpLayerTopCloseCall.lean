@@ -1454,11 +1454,10 @@ private theorem call_close_sync
           fun hlt0 => by rw [hinc1_ent, reducedThisWindow_snoc_close]; rw [hr1_eq'] at hlt0; exact e7 hlt0,
           fun _ hth => by rw [hr1_eq', htm_rto]; rw [hr1_eq'] at hth; exact e8 hr_ne_tw hth,
           fun _ i x m hi hact hece hmay hred c hc hcwnd hno_tim => ?_,
-          fun hg => by
+          by
             rw [hinc1_ent, hinc1_proto, lastReductionOffset_snoc_close, sentNew_snoc_close,
-              ackedStreamOffset_snoc_closeRequested]
-            rw [hr1_eq'] at hg ⊢
-            exact e10 hg⟩
+              ackedStreamOffset_snoc_closeRequested, hr1_eq']
+            exact e10⟩
         rw [hinc1_ent] at hi hmay hred hc hno_tim ⊢
         have hilt : i < (entries inc.log).length := by
           have hlt' := (List.getElem?_eq_some_iff.mp hi).1
