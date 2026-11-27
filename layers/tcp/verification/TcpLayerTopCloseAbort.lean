@@ -1960,7 +1960,8 @@ theorem call_abort
       · rw [hr1_eq]; exact hwfI.2.2.2.2.1
       · rw [hr1_eq]; exact hwfI.2.2.2.2.2.1
       · rw [hr1_eq]; exact hwfI.2.2.2.2.2.2.1
-      · rw [hr1_eq]; exact runsInv_clear (runsLaw laws) r.early _ _
+      · rw [hr1_eq]
+        exact TcpLayerSackInv.runs_clear_inv (runsLaw laws) r.early _ _ _ rfl
       · rw [hr1_eq]; exact hwfI.2.2.2.2.2.2.2.2.1
       · rw [hr1_eq]; exact hwfI.2.2.2.2.2.2.2.2.2.1
       · rw [hr1_eq]; exact hwfI.2.2.2.2.2.2.2.2.2.2.1
