@@ -2167,7 +2167,9 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
         unsent_syn_no_syns := fun hft heq => by
           rw [hinc'_proto]; exact hrm.unsent_syn_no_syns (hst_eq ▸ hft) (hpres.send ▸ heq)
         rcv_sync := fun hft hns => by
-          rw [hinc'_proto, hpres.recv, hpres.early]; exact hrm.rcv_sync (hst_eq ▸ hft) (hst_eq ▸ hns)
+          rw [hinc'_proto]
+          simpa only [keptPeerFin, hpres.recv, hpres.recv_cold, hpres.early] using
+            hrm.rcv_sync (hst_eq ▸ hft) (hst_eq ▸ hns)
         rx_ack_window_sync := fun hft => by
           rw [hinc'_proto, hstep.has_rx_ack, hstep.last_rx_ack]; exact hrm.rx_ack_window_sync (hst_eq ▸ hft)
         rx_urgent_sync := fun hft hns hrf => by
@@ -2175,6 +2177,9 @@ theorem step_status_or_setting_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
           exact hrm.rx_urgent_sync (hst_eq ▸ hft) (hst_eq ▸ hns) (hpres.recv ▸ hrf)
         early_above_next := fun hft => by
           rw [hpres.recv, hpres.early]; exact hrm.early_above_next (hst_eq ▸ hft)
+        kept_fin_backed := fun hft => by
+          simpa only [keptPeerFin, hpres.recv, hpres.recv_cold, hpres.early] using
+            hrm.kept_fin_backed (hst_eq ▸ hft)
         rx_urgent_floor := fun hft hns hrf => by
           rw [hinc'_proto, hinc'_entries, receivedStream_snoc_status_or_setting _ t uc huc, hpres.recv, hpres.recv_cold]
           exact hrm.rx_urgent_floor (hst_eq ▸ hft) (hst_eq ▸ hns) (hpres.recv ▸ hrf)
@@ -3237,11 +3242,16 @@ theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
         fin_sent_iff := fun hft => by rw [hpres.send]; exact hm0.fin_sent_iff (hst_eq ▸ hft)
         snd_sync := fun hft hlt => by rw [hpres.send, hst_eq]; exact hm0.snd_sync (hst_eq ▸ hft) (hpres.send ▸ hlt)
         unsent_syn_no_syns := fun hft heq => hm0.unsent_syn_no_syns (hst_eq ▸ hft) (hpres.send ▸ heq)
-        rcv_sync := fun hft hns => by rw [hpres.recv, hpres.early]; exact hm0.rcv_sync (hst_eq ▸ hft) (hst_eq ▸ hns)
+        rcv_sync := fun hft hns => by
+          simpa only [keptPeerFin, hpres.recv, hpres.recv_cold, hpres.early] using
+            hm0.rcv_sync (hst_eq ▸ hft) (hst_eq ▸ hns)
         rx_ack_window_sync := fun hft => by rw [hwf.has_rx_ack, hwf.last_rx_ack]; exact hm0.rx_ack_window_sync (hst_eq ▸ hft)
         rx_urgent_sync := fun hft hns hrf => by
           rw [hpres.recv, hpres.recv_cold]; exact hm0.rx_urgent_sync (hst_eq ▸ hft) (hst_eq ▸ hns) (hpres.recv ▸ hrf)
         early_above_next := fun hft => by rw [hpres.recv, hpres.early]; exact hm0.early_above_next (hst_eq ▸ hft)
+        kept_fin_backed := fun hft => by
+          simpa only [keptPeerFin, hpres.recv, hpres.recv_cold, hpres.early] using
+            hm0.kept_fin_backed (hst_eq ▸ hft)
         rx_urgent_floor := fun hft hns hrf => by
           rw [hpres.recv, hpres.recv_cold]; exact hm0.rx_urgent_floor (hst_eq ▸ hft) (hst_eq ▸ hns) (hpres.recv ▸ hrf)
         agreed_sync := fun hft hns => by rw [hpres.agreed, hpres.ends]; exact hm0.agreed_sync (hst_eq ▸ hft) (hst_eq ▸ hns)
