@@ -3723,6 +3723,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                 cache_eq := by rw [hs2_f]; exact inv1.cache_eq
                 cache_fields := by rw [hs2_f]; exact inv1.cache_fields
                 cache_failed := by rw [hs2_f]; exact inv1.cache_failed
+                nd_cooldown := by rw [hs2_f]; exact inv1.nd_cooldown
                 owedNs_perm := by rw [hs2_f]; exact inv1.owedNs_perm
                 nsTimes_bound := by rw [hs2_f]; exact inv1.nsTimes_bound
                 ns_unheld_le := by rw [hs2_f]; exact inv1.ns_unheld_le
@@ -3858,6 +3859,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                 cache_eq := by rw [hs2_f]; exact inv1.cache_eq
                 cache_fields := by rw [hs2_f]; exact inv1.cache_fields
                 cache_failed := by rw [hs2_f]; exact inv1.cache_failed
+                nd_cooldown := by rw [hs2_f]; exact inv1.nd_cooldown
                 owedNs_perm := by rw [hs2_f]; exact inv1.owedNs_perm
                 nsTimes_bound := by rw [hs2_f]; exact inv1.nsTimes_bound
                 ns_unheld_le := by rw [hs2_f]; exact inv1.ns_unheld_le
@@ -4100,6 +4102,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                     cache_eq := by rw [hs3_f]; exact hinv_s2.cache_eq
                     cache_fields := by rw [hs3_f]; exact hinv_s2.cache_fields
                     cache_failed := by rw [hs3_f]; exact hinv_s2.cache_failed
+                    nd_cooldown := by rw [hs3_f]; exact hinv_s2.nd_cooldown
                     owedNs_perm := by rw [hs3_f]; exact hinv_s2.owedNs_perm
                     nsTimes_bound := by rw [hs3_f]; exact hinv_s2.nsTimes_bound
                     ns_unheld_le := by rw [hs3_f]; exact hinv_s2.ns_unheld_le
@@ -4375,6 +4378,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                     cache_eq := by rw [hs3_f]; exact hinv_s2.cache_eq
                     cache_fields := by rw [hs3_f]; exact hinv_s2.cache_fields
                     cache_failed := by rw [hs3_f]; exact hinv_s2.cache_failed
+                    nd_cooldown := by rw [hs3_f]; exact hinv_s2.nd_cooldown
                     owedNs_perm := by rw [hs3_f]; exact hinv_s2.owedNs_perm
                     nsTimes_bound := by rw [hs3_f]; exact hinv_s2.nsTimes_bound
                     ns_unheld_le := by rw [hs3_f]; exact hinv_s2.ns_unheld_le
@@ -4489,6 +4493,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                 cache_eq := by rw [hs4_f]; exact hinv3.cache_eq
                 cache_fields := by rw [hs4_f]; exact hinv3.cache_fields
                 cache_failed := by rw [hs4_f]; exact hinv3.cache_failed
+                nd_cooldown := by rw [hs4_f]; exact hinv3.nd_cooldown
                 owedNs_perm := by rw [hs4_f]; exact hinv3.owedNs_perm
                 nsTimes_bound := by rw [hs4_f]; exact hinv3.nsTimes_bound
                 ns_unheld_le := by rw [hs4_f]; exact hinv3.ns_unheld_le
@@ -4904,6 +4909,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
               cache_eq := by rw [hs'_f]; exact inv.cache_eq
               cache_fields := by rw [hs'_f]; exact inv.cache_fields
               cache_failed := by rw [hs'_f]; exact inv.cache_failed
+              nd_cooldown := by rw [hs'_f]; exact inv.nd_cooldown
               owedNs_perm := by rw [hs'_f]; exact inv.owedNs_perm
               nsTimes_bound := by rw [hs'_f]; exact inv.nsTimes_bound
               ns_unheld_le := by rw [hs'_f]; exact inv.ns_unheld_le
@@ -5237,6 +5243,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
               cache_eq := by rw [hs'_f]; exact inv.cache_eq
               cache_fields := by rw [hs'_f]; exact inv.cache_fields
               cache_failed := by rw [hs'_f]; exact inv.cache_failed
+              nd_cooldown := by rw [hs'_f]; exact inv.nd_cooldown
               owedNs_perm := by rw [hs'_f]; exact inv.owedNs_perm
               nsTimes_bound := by rw [hs'_f]; exact inv.nsTimes_bound
               ns_unheld_le := by rw [hs'_f]; exact inv.ns_unheld_le
