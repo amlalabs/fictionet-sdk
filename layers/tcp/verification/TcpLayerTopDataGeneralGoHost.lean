@@ -2655,7 +2655,8 @@ private theorem fld_exhaust (f : Fld)
     (h49 : f ≠ .syn_probe_unanswered) (h50 : f ≠ .receive_mss_ok) (h51 : f ≠ .path_room)
     (h52 : f ≠ .our_syns_ws) (h53 : f ≠ .agreed_sync) (h54 : f ≠ .rto_sync)
     (h55 : f ≠ .settings_sync) (h56 : f ≠ .urgent_sync) (h57 : f ≠ .last_send_rto)
-    (h58 : f ≠ .kept_fin_backed) : False := by
+    (h58 : f ≠ .kept_fin_backed) (h59 : f ≠ .tw_retransmit_clear)
+    (h60 : f ≠ .settings_reads) : False := by
   cases f <;> contradiction
 
 open TcpLayerTopDataGeneralGo in
@@ -2786,10 +2787,10 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     rw [t_est]
     rfl
   have hnss : c.state ≠ .SynSent := by rw [hest]; intro impossible; cases impossible
-  obtain ⟨urgentKept, finalNoKept⟩ :
+  obtain ⟨urgentKept, finalNoKept, finalSettings⟩ :
       (c'.recv.irs = c.recv.irs ∧ c'.recv.urgent = c.recv.urgent ∧
         c'.recv_cold.urgent_signaled = c.recv_cold.urgent_signaled) ∧
-      ¬ TcpLayerArrive.KeptFin c' := by
+      (¬ TcpLayerArrive.KeptFin c') ∧ c'.settings = c.settings := by
     obtain ⟨preText, text, textRun, stage, _, textFacts, _, tail⟩ :=
       goStep_slice_recv hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun
         hest hrfin hnoKept hfin hverd hce_back hbytes hdata samp hsamp
@@ -2809,7 +2810,7 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
     have signaledEq : text.recv_cold.urgent_signaled = preText.recv_cold.urgent_signaled := by
       simpa only [mask, bne_self_eq_false, Bool.false_and, Bool.false_or] using signaled
     rw [rowEq]
-    refine ⟨⟨?_, ?_, ?_⟩, ?_⟩
+    refine ⟨⟨?_, ?_, ?_⟩, ?_, ?_⟩
     · change text.recv.irs = c.recv.irs
       rw [shape, stage.1]
     · change text.recv.urgent = c.recv.urgent
@@ -2841,6 +2842,9 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
       rw [textRun] at run
       obtain rfl := TcpLayerArrive.ok_inj run
       exact stayed
+    · change text.settings = c.settings
+      rw [shape]
+      exact stage.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have urgentObserver : rcvUpOffset inc'.agreed inc'.proto = rcvUpOffset inc.agreed inc.proto := by
     have noPeerFin : (peerFinSeq inc.agreed inc.proto).isNone = true := by
       obtain ⟨_, _, _, _, _, finSync, _⟩ := hmatch0.rcv_sync hft hnss
@@ -3175,11 +3179,25 @@ theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
       (fun facts => finalNoKept ⟨facts.2.1, facts.2.2⟩)
     rw [absent] at present
     cases present
+  by_cases htw_retransmit : f = .tw_retransmit_clear
+  · subst f
+    intro state
+    rw [t_st] at state
+    cases state
+  by_cases hsettings_reads : f = .settings_reads
+  · subst f
+    dsimp only [Fld.holds]
+    have reopened : inc'.start.isReopened = inc.start.isReopened := by rw [hinc']; rfl
+    obtain ⟨offer, limit, interval⟩ := settingsReads_append_noSettings inc.agreed inc.agreed
+      inc.start.isReopened inc.start.isReopened (entries inc.log) [.received x m]
+      (by simp [Entry.setting])
+    rw [hentries, hagreed, reopened, offer, limit, interval, finalSettings]
+    exact hmatch0.settings_reads
   exact (fld_exhaust f hts hack_timer hsnd hobl hcong_f hecn_f howed_f halive_f hallow_f
     hretrans_f hkarn_f hrtimer_f hn hp hr he hw ha hc ht hs hb hy hl hg hfc hfs hph hv hba hst
     hwin hus huf hsent hwritten hbytes hlisten hsyn_sent hpassive hreopened hresumed hcarried
     hfin_closing hsyn_text hsyn_peer htw hno_syns hecn_syn hsyn_probe hmss hroom hsyn_ws hag hrt
-    hset hsend_urgent hlast_rto hkept).elim
+    hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads).elim
 
 #print axioms go_slice_match_fields
 
