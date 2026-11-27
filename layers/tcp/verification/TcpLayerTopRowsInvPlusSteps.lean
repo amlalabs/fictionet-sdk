@@ -4,6 +4,7 @@ import TcpLayerTopHandshakeSynRecvEndNextRows
 import TcpLayerTopDataGeneralDefs
 import TcpLayerTopTimersTickFrameRe
 import TcpLayerTopTimersTickRelCalm
+import TcpLayerTopDataArrivePrep
 
 /-! # `RowsInvPlus` over the steps with an explicit record witness
 
@@ -259,6 +260,54 @@ theorem endNext_rowsInvPlus {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
 
 end
 
+/-- The arrival clock advances without changing any row or the selected
+incarnation. The path record is read from the same witness as the row match. -/
+theorem clock_step_selected_path {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {at_ : Usize} {row : conn.Conn Bf Rn} {position : U64}
+    (now : U64) (carried : TcpTopInvPlus mem laws config key s l h)
+    (selected : SlotSome mem s at_ row) (tuple : HasFourTuple row.state)
+    (inFlight : row.send.una ≤ position ∧ position < row.send.max) :
+    let r := tcpHostForm config.receive_bytes key
+    let t := r.clock l now
+    let lClk := l ++ [CallsEv.clockTick t]
+    let sClk := if now > s.clock then { s with clock := now } else s
+    ∃ cs inc,
+      TcpTopRel mem laws config key sClk lClk h ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog lClk) cs ∧
+      RowsInvPlus mem laws config key sClk cs lClk ∧
+      NotBeforeInv mem laws sClk cs lClk ∧ DueInv mem laws sClk cs lClk ∧
+      ActiveRowInc mem laws sClk cs lClk at_ row inc ∧ TcpLayerTopRowPath.RowPathCong row inc ∧
+      row.state ≠ .TimeWait ∧ r.At t [.clockTick t] ∧ OnTime r l [.clockTick t] t t := by
+  intro r t lClk sClk
+  obtain ⟨cs, reads, oldRows, notBefore, due⟩ := carried.witness
+  obtain ⟨rel, atTime, onTime, newReads, rows, newNotBefore, newDue⟩ :=
+    TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core_with now []
+      (by simp [tookBelow]) (by simp [tookAbove]) rfl rfl
+      carried.toRel reads oldRows.1 notBefore due
+  have sameRows : sClk.rows = s.rows := by
+    dsimp [sClk]
+    split <;> rfl
+  have selectedClocked : SlotSome mem sClk at_ row := by
+    unfold SlotSome
+    rw [sameRows]
+    exact selected
+  obtain ⟨inc, last, rowMatch, _⟩ :=
+    TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows selectedClocked tuple
+  have records : RecordsInv laws sClk cs := recordsInv_of_rows_eq oldRows.2 sameRows
+  have plus : RowsInvPlus mem laws config key sClk cs lClk := ⟨rows, records⟩
+  have active : ActiveRowInc mem laws sClk cs lClk at_ row inc :=
+    ⟨selectedClocked, fun closed => by rw [closed] at tuple; exact tuple, last, rowMatch⟩
+  have live : row.state ≠ .TimeWait := by
+    intro waited
+    have lower := inFlight.1
+    rw [rowMatch.tw_una_max waited] at lower
+    exact (Nat.not_lt_of_ge lower) inFlight.2
+  exact ⟨cs, inc, by simpa only [List.append_nil] using rel, newReads, plus, newNotBefore,
+    newDue, active, plus.path selectedClocked last, live, atTime, onTime⟩
+
 #print axioms recordsInv_of_slotUpdate
 #print axioms recordsInv_of_tickFrame
 #print axioms lift_update_same
@@ -268,5 +317,6 @@ end
 #print axioms tcpTopRel_of_obsEq_with_records_plus
 #print axioms close_rowsInvPlus
 #print axioms endNext_rowsInvPlus
+#print axioms clock_step_selected_path
 
 end TcpLayerTopRowsInvPlusSteps
