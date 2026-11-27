@@ -4412,6 +4412,69 @@ theorem prepare_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s 
 
 #print axioms prepare_preserves_resolution_capacity
 
+/-- Native Link commands preserve the resolution reservation carried by the driver. -/
+theorem call_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+    {q : _root_.Link.Calls.State} {now : U64} {call : fictionet_interface_packets.LinkCall} {answer}
+    (inv : StateInv c s q) (cap : ResolutionCapacity s)
+    (run : fictionet_layer_link.Link.call Mem s now call = ok (answer, s')) : ResolutionCapacity s' := by
+  let now1 : U64 := if now > s.now then now else s.now
+  let s1 : ArrayLink := { s with now := now1 }
+  have clock : s.now.val ≤ now1.val := by
+    dsimp only [now1]
+    split_ifs with later
+    · exact Nat.le_of_lt later
+    · rfl
+  have inv1 : StateInv c s1 (q.at now1.val) := inv.tick now1 clock
+  have capacity1 : ResolutionCapacity s1 := cap.frame rfl rfl (le_refl _)
+  unfold fictionet_layer_link.Link.call at run
+  rw [advance_spec, Std.bind_ok] at run
+  cases call with
+  | Address4 request =>
+    obtain ⟨next, _, native, _, _, frame⟩ := address4_spec_with_frame inv1 request
+    change (do
+      let next ← fictionet_layer_link.Link.address4 Mem s1 request
+      ok (fictionet_interface_packets.LinkAnswer.Done, next)) = ok (answer, s') at run
+    simp only [native, bind_tc_ok, Std.bind_ok, ok.injEq, Prod.mk.injEq] at run
+    rw [← run.2, frame]
+    exact capacity1.frame rfl rfl (le_refl _)
+  | Address request =>
+    obtain ⟨next, _, _, _, native, _, _, _, keepsCapacity⟩ :=
+      LinkLayerNdCore.request_spec_with_capacity inv1 request
+    change (do
+      let next ← discovery.Link.request Mem s1 s1.now request
+      ok (fictionet_interface_packets.LinkAnswer.Done, next)) = ok (answer, s') at run
+    simp only [native, bind_tc_ok, Std.bind_ok, ok.injEq, Prod.mk.injEq] at run
+    rw [← run.2]
+    exact keepsCapacity capacity1
+  | Confirm confirm =>
+    obtain ⟨next, _, _, native, _, _, _, _, keepsCapacity⟩ :=
+      LinkLayerNdCore.confirm6_spec_with_capacity inv1 confirm
+    change (do
+      let next ← discovery.Link.confirm6 Mem s1 s1.now confirm
+      ok (fictionet_interface_packets.LinkAnswer.Done, next)) = ok (answer, s') at run
+    simp only [native, bind_tc_ok, Std.bind_ok, ok.injEq, Prod.mk.injEq] at run
+    rw [← run.2]
+    exact keepsCapacity capacity1
+  | Report address =>
+    obtain ⟨report, native, _⟩ := LinkLayerNdCore.report_spec inv1 address
+    change (do
+      let report ← discovery.Link.report Mem s1 address
+      match report with
+      | none => ok (fictionet_interface_packets.LinkAnswer.Unreported, s1)
+      | some value => ok (fictionet_interface_packets.LinkAnswer.Reported value, s1)) = ok (answer, s') at run
+    cases report <;> simp only [native, bind_tc_ok, Std.bind_ok, ok.injEq, Prod.mk.injEq] at run <;>
+      rw [← run.2] <;> exact capacity1
+  | Parameters =>
+    obtain ⟨parameters, native, _⟩ := LinkLayerNdCore.parameters_spec inv1
+    change (do
+      let parameters ← discovery.Link.parameters Mem s1
+      ok (fictionet_interface_packets.LinkAnswer.Parameters parameters, s1)) = ok (answer, s') at run
+    simp only [native, bind_tc_ok, Std.bind_ok, ok.injEq, Prod.mk.injEq] at run
+    rw [← run.2]
+    exact capacity1
+
+#print axioms call_preserves_resolution_capacity
+
 /-! ## Section 4: Quiet, pull, and ARP helpers -/
 
 export LinkLayerNdCore (arp_scan_keeps_upper_queue owed_up_zero_of_pull_nothing pull_up_of_owed_up_pos)
