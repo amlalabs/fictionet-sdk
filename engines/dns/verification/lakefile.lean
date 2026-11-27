@@ -96,3 +96,6 @@ package engineDns where
 -- RFC 1035 7.1 over every run: every lookup's record of transmissions stays
 -- within work_limit in all and retry_limit per server and transport.
 @[default_target] lean_lib DnsResolverLimits
+-- RFC 2181 9 over every run: a truncated reply is never used; over TCP the
+-- lookup ends, over UDP it ends or goes on over TCP at once.
+@[default_target] lean_lib DnsResolverTruncation
