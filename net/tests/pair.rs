@@ -334,6 +334,35 @@ fn intercept(w: &mut World) -> Vec<Vec<u8>> {
     w.db.rx.borrow_mut().drain(..).collect()
 }
 
+#[test]
+fn idle_ethernet_tcp_slot_wakes_after_connect() {
+    let mut world = World::new(Medium::Ethernet);
+    let mut sockets = SocketSet::new(vec![]);
+    let handle = sockets.add(tcp::Socket::new(
+        tcp::SocketBuffer::new(vec![0; 256]),
+        tcp::SocketBuffer::new(vec![0; 256]),
+    ));
+    let now = Instant::from_millis(world.now);
+    world.a.poll(now, &mut world.da, &mut sockets);
+    assert_eq!(
+        world.a.poll_at(now, &sockets),
+        Some(Instant::from_millis(world.now + 1000))
+    );
+
+    sockets
+        .get_mut::<tcp::Socket<'_>>(handle)
+        .connect(world.a.context(), (IpAddress::v4(10, 0, 0, 2), 80), 10001)
+        .unwrap();
+    assert_eq!(world.a.poll_at(now, &sockets), Some(now));
+    world.a.poll_egress(now, &mut world.da, &mut sockets);
+
+    let frames = world.db.rx.borrow();
+    assert_eq!(frames.len(), 1);
+    assert_eq!(&frames[0][12..14], &[0x08, 0x00]);
+    assert_eq!(frames[0][23], 6);
+    assert_eq!(frames[0][47] & 0x02, 0x02);
+}
+
 /// An ICMP Destination Unreachable with `code` and `mtu` from the server's
 /// address, carrying the supplied quote.
 fn unreachable(code: u8, mtu: u16, quote: &[u8]) -> Vec<u8> {
