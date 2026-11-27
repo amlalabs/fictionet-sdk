@@ -5517,11 +5517,13 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                               have preserved := path_reduction_keeps_window_before_established
                                 written capped openingUna sent
                               refine ⟨none, ?_, ?_, ?_, by simp [connected],
-                                by intro record impossible; cases impossible, fun _ => preserved⟩
+                                ⟨?_, fun _ => preserved⟩⟩
                               · simpa only [congestionTail, Option.toList_none, List.map_nil, List.append_nil] using pathTrace
                               · simpa only [congestionTail, Option.toList_none, List.map_nil, List.append_nil] using pathPending
                               · simpa only [congestionTail, Option.toList_none, List.map_nil, List.append_nil,
                                   reductionLog] using noCongestion
+                              · intro record impossible
+                                cases impossible
                           obtain ⟨init, selected⟩ := List.getLast?_eq_some_iff.mp lastPath
                           have nextOk : (incAfterReductionTail reported current).Ok
                               (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig := by
