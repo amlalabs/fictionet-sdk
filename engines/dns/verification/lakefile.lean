@@ -191,3 +191,4 @@ package engineDns where
 @[default_target] lean_lib DnsResponderLookupContent
 @[default_target] lean_lib DnsResponderLookupSets
 @[default_target] lean_lib DnsResponderLookupMisc
+@[default_target] lean_lib DnsResponderLookupChain
