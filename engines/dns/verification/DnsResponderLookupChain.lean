@@ -1407,11 +1407,12 @@ structure WalkInv (config : responder.Config) (held : List Dns.RR) (Zs : List (D
   nocut : ∀ v ∈ V, ¬ AtCut Zs qn v
   later_qtype : first = false → qn.qtype.val ≠ Dns.RRType.cname ∧ qn.qtype.val ≠ Dns.RRType.any
 
-/-- What the walk from the names `V` gives once the answer completes. -/
+/-- What the walk from the names `V` gives once the answer completes, the
+names `W` visited from there on. -/
 def WalkOut (Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)) (q : Dns.Message) (qn : Dns.Question)
-    (V : List Dns.Name) (first : Bool) (s' : responder.Server M Z R B O S X) (rp' : responder.write.Reply) :
+    (V W : List Dns.Name) (first : Bool) (s' : responder.Server M Z R B O S X) (rp' : responder.write.Reply) :
     Prop :=
-  ∃ W L, Built MI s' rp' L ∧ (∀ full : Dns.Message, full.answer = L.an → full.rcode = rp'.rcode.val →
+  ∃ L, Built MI s' rp' L ∧ (∀ full : Dns.Message, full.answer = L.an → full.rcode = rp'.rcode.val →
     full.header.aa = rp'.aa →
     (∀ v ∈ V ++ W, ∀ zd, InZ Zs q qn zd v → NameRules zd.1 zd.2.1 zd.2.2 qn full v) ∧
     (∀ x ∈ full.answer, ProvE Zs q x) ∧
@@ -1449,13 +1450,13 @@ theorem walk_close {config : responder.Config} {held : List Dns.RR} {Zs : List (
     (haa1 : first = true → (∃ zd ∈ Zs, zd.2.1 = qn.qclass ∧ zd.1.Contains m) → rp'.aa = true)
     (hds : ∀ full : Dns.Message, full.answer = L.an → full.authority = L.ns → full.rcode = rp'.rcode.val →
       full.header.aa = rp'.aa → DsAt Zs qn full m) :
-    WalkOut MI Zs q qn V first s' rp' := by
+    WalkOut MI Zs q qn V [m] first s' rp' := by
   have hg := hW.ainv.good
   have hZ : ∀ zd ∈ Zs, ∀ r ∈ zd.2.2, r.rclass = zd.2.1 ∧ Dns.Name.AtOrBelow r.name zd.1.origin := by
     intro zd hzd
     rw [← hW.zones] at hzd
     exact (hg.zones zd hzd).2.2.2.2
-  refine ⟨[m], L, hB, fun full hfa hfr hfaa => ⟨?_, by rw [hfa]; exact hprov, by rw [hfa]; exact htar, ?_,
+  refine ⟨L, hB, fun full hfa hfr hfaa => ⟨?_, by rw [hfa]; exact hprov, by rw [hfa]; exact htar, ?_,
     haa, fun hf ⟨zd, hzd, hzc, hc⟩ => haa1 hf ⟨zd, hzd, hzc,
       DnsResponderLookupNegative.contains_congr (eqv_symm (hW.fst hf).2) hc⟩⟩,
     fun full hfa hfn hfr hfaa v hv => ?_⟩
@@ -1698,7 +1699,7 @@ theorem absent_rules (hlaw : DnsResponderArena.MemoryLawful MI) {s : responder.S
 
 theorem done_loop (hlaw : DnsResponderArena.MemoryLawful MI) (hW : WalkInv MI config held Zs q qn V A m first s rp at_ len)
     (hf : first = false) (hfol : responder.resolve.Server.followed MI s rp at_ = ok true) :
-    WalkOut MI Zs q qn V first s rp := by
+    WalkOut MI Zs q qn V [m] first s rp := by
   obtain ⟨-, -, L, hB, -, -, hLA⟩ := hW.ainv
   obtain ⟨x, hx, hx5, hxm⟩ := (followed_spec MI hlaw hW.ainv at_ m hW.named.1 hW.named.2.2 hfol).mp rfl
   obtain ⟨v, hv, hxv⟩ := hW.owners x hx hx5
@@ -1717,7 +1718,7 @@ theorem done_outsideFirst (hlaw : DnsResponderArena.MemoryLawful MI)
     (hst : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st)
     (hzone : responder.store.Server.best_zone MI s st at_ rp.qclass = ok none) {s1 rp1}
     (hout : responder.resolve.Server.outside MI s rp at_ = ok (s1, rp1)) :
-    WalkOut MI Zs q qn V first s1 rp1 := by
+    WalkOut MI Zs q qn V [m] first s1 rp1 := by
   obtain ⟨hs1, st', bl, hst', -, hrp⟩ := DnsResponderLookupReferral.outside_eq MI s rp at_ hout
   rw [hs1]
   have hI1 : DnsResponderLookupNegative.AInv MI config held .Answer A s rp1 := by
@@ -1743,7 +1744,7 @@ theorem done_outsideLater (hlaw : DnsResponderArena.MemoryLawful MI)
     (hW : WalkInv MI config held Zs q qn V A m first s rp at_ len) (hf : first = false) {st : Slice U8}
     (hst : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st)
     (hzone : responder.store.Server.best_zone MI s st at_ rp.qclass = ok none) :
-    WalkOut MI Zs q qn V first s rp := by
+    WalkOut MI Zs q qn V [m] first s rp := by
   obtain ⟨-, -, L, hB, -, -, hLA⟩ := hW.ainv
   obtain ⟨rest, hx⟩ := drop_of_at (hW.named.2.2 st hst)
   have hnc := not_contained_none MI hlaw hW.ainv.good st at_ rp.qclass m rest hW.named.1 hx hzone
@@ -1762,7 +1763,7 @@ theorem done_referral (hlaw : DnsResponderArena.MemoryLawful MI)
     (ho : responder.store.Server.cut_of MI s z st at_ = ok (some cut))
     (hb : responder.resolve.Server.at_cut MI s cut at_ = ok b) (hnds : ¬ (rp.qtype = responder.store.DS ∧ b = true))
     {s1 rp1} (href : responder.resolve.Server.referral MI s rp z cut = ok (.Ok (), s1, rp1)) :
-    WalkOut MI Zs q qn V first s1 rp1 := by
+    WalkOut MI Zs q qn V [m] first s1 rp1 := by
   have hncut := nc_referral MI hlaw hW hst hzone hz ho hb hnds
   obtain ⟨hrc, haa, -, hI1⟩ := DnsResponderLookupNegative.referral_ainv MI hlaw hW.ainv (by simp [rank]) z cut href
   obtain ⟨-, -, L, hB, -, -, hLA⟩ := hI1 rfl
@@ -1794,7 +1795,7 @@ theorem done_ent (hlaw : DnsResponderArena.MemoryLawful MI)
     (hb3 : responder.store.Server.name_exists MI s z st at_ = ok true) {s1 rp1}
     (hneg : responder.resolve.Server.negative MI s { rp with aa := first || rp.aa } z responder.write.NOERROR =
       ok (.Ok (), s1, rp1)) :
-    WalkOut MI Zs q qn V first s1 rp1 := by
+    WalkOut MI Zs q qn V [m] first s1 rp1 := by
   have hncut := nc_cutnone MI hlaw hW hst hzone hz ho
   have hg := hW.ainv.good
   obtain ⟨rest, hx⟩ := drop_of_at (hW.named.2.2 st hst)
@@ -1828,7 +1829,7 @@ theorem done_node (hlaw : DnsResponderArena.MemoryLawful MI)
     (ho : responder.store.Server.cut_of MI s z st at_ = ok none)
     (hb2 : responder.store.Server.exists_at MI s z st at_ = ok true) {s' rp'}
     (hnode : responder.resolve.Server.node MI s { rp with aa := first || rp.aa } z at_ len = ok (.Ok .Done, s', rp')) :
-    WalkOut MI Zs q qn V first s' rp' := by
+    WalkOut MI Zs q qn V [m] first s' rp' := by
   have hncut := nc_cutnone MI hlaw hW hst hzone hz ho
   have hg := hW.ainv.good
   obtain ⟨rest, hx⟩ := drop_of_at (hW.named.2.2 st hst)
@@ -1896,7 +1897,7 @@ theorem done_dsNode (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question 
     (ho : responder.store.Server.cut_of MI s z st at_ = ok (some cut))
     (hb : responder.resolve.Server.at_cut MI s cut at_ = ok true) (hqd : rp.qtype = responder.store.DS) {s' rp'}
     (hnode : responder.resolve.Server.node MI s { rp with aa := first || rp.aa } z at_ len = ok (.Ok .Done, s', rp')) :
-    WalkOut MI Zs q qn V first s' rp' := by
+    WalkOut MI Zs q qn V [m] first s' rp' := by
   have hg := hW.ainv.good
   obtain ⟨rest, hx⟩ := drop_of_at (hW.named.2.2 st hst)
   obtain ⟨hzl, hzcls, hex⟩ := dsnode_exempt MI hlaw hg q qn hq hst at_ rp.qclass rp.qtype hW.qclass hW.qtype m rest
@@ -2015,7 +2016,7 @@ theorem done_dname (hlaw : DnsResponderArena.MemoryLawful MI)
     (hb3 : responder.store.Server.name_exists MI s z st at_ = ok false)
     (hda : responder.store.Server.dname_above MI s z st at_ = ok (some d)) {s' rp'}
     (hdn : responder.resolve.Server.dname MI s { rp with aa := first || rp.aa } d at_ len = ok (.Ok .Done, s', rp')) :
-    WalkOut MI Zs q qn V first s' rp' := by
+    WalkOut MI Zs q qn V [m] first s' rp' := by
   have hncut := nc_cutnone MI hlaw hW hst hzone hz ho
   have hg := hW.ainv.good
   obtain ⟨rest, hx⟩ := drop_of_at (hW.named.2.2 st hst)
@@ -2185,7 +2186,7 @@ theorem done_absent (hlaw : DnsResponderArena.MemoryLawful MI)
     (hda : responder.store.Server.dname_above MI s z st at_ = ok none) (ask : responder.Ask) {s' rp'}
     (habs : responder.resolve.Server.absent MI s { rp with aa := first || rp.aa } z at_ len ask =
       ok (.Ok .Done, s', rp')) :
-    WalkOut MI Zs q qn V first s' rp' := by
+    WalkOut MI Zs q qn V [m] first s' rp' := by
   have hncut := nc_cutnone MI hlaw hW hst hzone hz ho
   have hg := hW.ainv.good
   obtain ⟨rest, hx⟩ := drop_of_at (hW.named.2.2 st hst)
@@ -2202,7 +2203,7 @@ theorem done_absent (hlaw : DnsResponderArena.MemoryLawful MI)
   have hcl : (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).2.1 = qn.qclass := Fin.ext (by rw [hzc, hW.qclass])
   -- the NXDOMAIN ends
   have hnxd : DnsResponderLookupAbsent.NxOut MI config held A (first || rp.aa) (.Ok .Done) s' rp' →
-      WalkOut MI Zs q qn V first s' rp' := by
+      WalkOut MI Zs q qn V [m] first s' rp' := by
     intro hnx
     obtain ⟨hI1, hrc1, haa1⟩ := hnx.1 rfl
     obtain ⟨-, -, L, hB, -, -, hLA⟩ := hI1
@@ -2624,7 +2625,7 @@ theorem walk_done (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question = 
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {at_ len : Usize}
     (hW : WalkInv MI config held Zs q qn V A m first s rp at_ len) {s' rp'}
     (h : responder.resolve.Server.one_name MI s rp at_ len first ask = ok (.Ok .Done, s', rp')) :
-    WalkOut MI Zs q qn V first s' rp' := by
+    WalkOut MI Zs q qn V [m] first s' rp' := by
   have hon := DnsResponderLookupNegative.one_name_cases MI s rp at_ len first ask h .Done rfl
   cases hon with
   | loop hf hfol => exact done_loop MI hlaw hW hf hfol
@@ -2642,9 +2643,10 @@ theorem walk (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question = [qn])
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {at_ len : Usize} {first : Bool}
     {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
     (hf : DnsResponderLookupNegative.Follows MI ask s rp at_ len first s' rp') :
-    ∀ V A m, WalkInv MI config held Zs q qn V A m first s rp at_ len → WalkOut MI Zs q qn V first s' rp' := by
+    ∀ V A m, WalkInv MI config held Zs q qn V A m first s rp at_ len →
+      ∃ W, WalkOut MI Zs q qn V W first s' rp' := by
   induction hf with
-  | done h => intro V A m hW; exact walk_done MI hlaw hq ask hW h
+  | done h => intro V A m hW; exact ⟨[m], walk_done MI hlaw hq ask hW h⟩
   | next h1 _ ih =>
     intro V A m hW
     obtain ⟨A1, t, hW1⟩ := walk_next MI hlaw hq ask hW h1
