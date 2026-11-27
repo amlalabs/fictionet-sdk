@@ -10,7 +10,7 @@ import TcpLayerTopHandshakeSynRecvBoundLocal
 import TcpLayerTopTimersTickReturnListenLog
 import TcpLayerTopHandshakeIcmpNoMatch
 import TcpLayerTopTimersTickReturnListenSlot
-import TcpLayerTopRowPath
+import TcpLayerTopRowPathNative
 import TcpLayerTopRowsInvPlusSteps
 
 /-! # Phase 1 (`Handshake`): ICMP `SynSent` Hard-Abort (`arrive_icmp_abort_syn_sent`) & Top `arrive_icmp_impl`
@@ -3982,6 +3982,34 @@ theorem arrive_icmp_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
                             (fun a ha ta hta => by
                               rw [timeRead, ← clockRead]
                               exact clockedRel.clock_inv.host_time_le a ha ta hta)
+                        have nativePath := TcpLayerTopRowPathNative.path_mtu_row_path
+                          mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                          mem.coreconvertAsMutSelf_BufferSliceU8Inst
+                          mem.coreconvertAsRefSelf_RunsSliceRunInst
+                          mem.coreconvertAsMutSelf_RunsSliceRunInst
+                          mtu qtl qihl path pathCong hft livePath
+                        have networkFamily : net.version = if v6 then .v6 else .v4 := by
+                          have rowVersion : net.version = TcpLayerTopRowPath.rowIpVersion row := by
+                            rw [← matchedPath.pair_eq hft] at networkRead
+                            unfold endsToPair at networkRead
+                            cases family : row.ends.network <;>
+                              simp only [family, network, Option.some.injEq] at networkRead <;>
+                              subst net <;> simp [TcpLayerTopRowPath.rowIpVersion, family, Network.version]
+                          rw [rowVersion, ← selectedFamily]
+                          cases family : row.ends.network <;>
+                            simp [TcpLayerTopRowPath.rowIpVersion, quotedNetworkIpv6, family]
+                        have noPending := matchedPath.no_pending_obl
+                        have lastAckLive : lastAck incPath.agreed incPath.proto = true →
+                            ourFinAcked incPath.agreed incPath.proto = false := by
+                          intro last
+                          have lastRead := (matchedPath.state_sync hft).2.2.1
+                          have ackRead := (matchedPath.state_sync hft).2.2.2
+                          rw [last] at lastRead
+                          cases state : row.state <;> simp only [state] at lastRead ackRead
+                          all_goals first | exact ackRead | cases lastRead
+                        have noTimeWait : timeWait incPath.agreed incPath.proto = false := by
+                          rw [(matchedPath.state_sync hft).1]
+                          cases state : row.state <;> first | rfl | exact (livePath state).elim
                         exact ?_
 
 end TcpLayerTopHandshakeArriveIcmpEnd
