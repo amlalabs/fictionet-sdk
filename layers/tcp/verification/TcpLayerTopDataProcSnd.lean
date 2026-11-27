@@ -459,14 +459,16 @@ theorem lossEpisode_snoc_rx {Message : Type} (a : Agreed) (tr : List (Entry Mess
       match acc.1 with
       | some e =>
         if le32 e.recover afterSt.una && acksNew a (proj tr) x then
-          let endEst := afterSt.una + UInt32.ofNat (max e.flight 1)
-          let wEnd := if lt32 endEst afterSt.nxt then afterSt.nxt else endEst
-          (none, some { start := afterSt.una, windowEnd := wEnd })
+          if afterSt.una == afterSt.nxt then (none, none)
+          else
+            let endEst := afterSt.una + UInt32.ofNat (max e.flight 1)
+            let wEnd := if lt32 endEst afterSt.nxt then afterSt.nxt else endEst
+            (none, some { start := afterSt.una, windowEnd := wEnd })
         else acc
       | none =>
         match acc.2 with
         | some w =>
-          if acksNew a (proj tr) x && le32 w.windowEnd afterSt.una then (none, none) else acc
+          if acksNew a (proj tr) x && (le32 w.windowEnd afterSt.una || afterSt.una == afterSt.nxt) then (none, none) else acc
         | none => acc := by
   unfold lossEpisode
   rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
@@ -498,20 +500,24 @@ theorem settings_observers_snoc_process_open {Message : Type} (a : Agreed) (cfg 
   have hlc : ∀ {α : Type} (f : UserCall → Option α),
       lastCall (tr ++ [Entry.received x m]) f = lastCall tr f := by
     intro α f; unfold lastCall; simp
+  have settingsEq (base : Settings) :
+      Settings.read base (tr ++ [Entry.received x m]) = Settings.read base tr := by
+    rw [Settings.read_append]
+    rfl
   have hend' : ended (proj tr ++ [.received x]) = false := by
     unfold ended at hnot_ended ⊢
     rw [withPrefix_snoc, List.any_append, List.any_cons, List.any_nil]
     simp [hnot_ended, hact]
   have hps := (nonSyn_observers_snoc_rx a (proj tr) x hno_syn).1
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · unfold nagleOn; rw [hlc]
-  · unfold cubicOn; rw [hlc]
-  · unfold r2Now; rw [hlc]
-  · unfold userTimeoutNow; rw [hlc]
-  · unfold keepAliveNow; rw [hlc]
-  · unfold reportsOn; rw [hlc]
-  · unfold diffservNow; rw [hlc]
-  · unfold ttlNow; rw [hlc]
+  · exact congrArg Settings.nagle (settingsEq _)
+  · exact congrArg Settings.cubic (settingsEq _)
+  · exact congrArg Settings.r2 (settingsEq _)
+  · exact congrArg Settings.userTimeout (settingsEq _)
+  · exact congrArg Settings.keepAlive (settingsEq _)
+  · exact congrArg Settings.reports (settingsEq _)
+  · exact congrArg Settings.diffserv (settingsEq _)
+  · exact congrArg Settings.ttl (settingsEq _)
   · unfold openedPassively; rw [hlc]
   · unfold listening
     rw [hlc, proj_snoc_received, hnot_ended, hend', hps, ourSyns_snoc_received]
