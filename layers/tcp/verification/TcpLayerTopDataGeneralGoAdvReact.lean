@@ -1650,6 +1650,8 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     Fld.written_eq.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     Fld.send_buf_bytes.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     Fld.sent_before.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    Fld.retrans_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
+    Fld.urgent_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ final) final inc' ∧
     RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
     needsAck inc.agreed inc.proto x = true ∧
     RcvSyncAt (runsLaw laws) final inc'.agreed inc'.proto ∧
@@ -1849,7 +1851,7 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     (witnessRows.slot_wf at_ c slot).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 connected
   have activeWitness : ActiveRowInc mem laws s witness l at_ c witnessInc :=
     ⟨slot, oldLive, witnessLast, witnessMatch⟩
-  obtain ⟨persist, persistWake, timeWait, farFlag, _, finalNow, configEq, ackIdle⟩ :=
+  obtain ⟨persist, persistWake, timeWait, farFlag, _, finalNow, configEq, ackIdle, ackUrgent⟩ :=
     TcpLayerTopDataGeneralGoHost.go_ack_persist_wake (bufLaw laws) (runsLaw laws) env
       selectedAck establishedRow finalState ackView tailNow (congrArg conn.Agreed.stamps tailAgreed)
       s.clock (notBefore.persist_at_una at_ c witnessInc activeWitness)
@@ -1992,6 +1994,49 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   have finalProbe : final.send.window = 0#u64 → final.retrans.probe_since = seq.FAR := by
     rw [finalSend, retrans]
     exact probe
+  have four : HasFourTuple final.state := by rw [finalState]; trivial
+  have enough : final.send.iss.val < final.send.max.val := by
+    rw [sendIss, finalMax]
+    exact synAcked.trans_le env.una_le_max
+  have oldSends := TcpLayerTopDataGeneralGoAckSeq.snd_una_nxt rowMatch connected
+    (synAcked.trans_le env.una_le_max)
+  have newSends := sndSync four enough
+  have receiveUna : (sndState inc.agreed (inc.proto ++ [.received x])).una =
+      UInt32.ofNat ack.val := by
+    have updated := newSends.2.1
+    change (sndState (procInc inc (Entry.received x m :: es)).agreed _).una = _ at updated
+    rw [TcpLayerTopDataGeneralGoAdvRow.sndState_react inc x m es reacts, finalUna] at updated
+    have oneReceive : (procInc inc [Entry.received x m]).proto = inc.proto ++ [.received x] := by
+      rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m []]
+      exact List.append_nil _
+    rw [oneReceive, show (procInc inc [Entry.received x m]).agreed = inc.agreed from rfl] at updated
+    exact updated
+  have retransSync : Fld.retrans_sync.holds (bufLaw laws) (runsLaw laws) l'
+      (slotRecordId at_ final) final inc' := by
+    by_cases remainsOutstanding : ack.val < c.send.max.val
+    · have moved : ((sndState inc.agreed inc.proto).una !=
+          (sndState inc.agreed (inc.proto ++ [.received x])).una) = true := by
+        rw [oldSends.2.1, receiveUna]
+        exact TcpLayerTopDataGeneralGoAdvRow.ofNat32_bne advancing
+          (TcpLayerTopDataGeneralGoAdvRow.ack_sub_lt sent env.flight_le)
+      obtain ⟨since, r1, firstOutstanding⟩ := finalTimers.2.2.2.2.1 remainsOutstanding
+      have keepsOutstanding : final.idle = .On → final.outstanding_since = final.retrans.una_since := by
+        intro active
+        rw [show final.retrans.una_since = c.now from since]
+        exact firstOutstanding ((tailIdle.trans ackIdle.idle).symm.trans active)
+      exact TcpLayerTopDataGeneralGoAdvRtt.advancing_ack_retrans_sync reacts sndSync moved stateFacts.syn_acked
+        (by rw [finalUna, finalMax]; exact TcpLayerTopDataGeneralGoAdvRow.flight_after advancing env.flight_le)
+        (by rw [finalState]; nofun) hasAck rfl (congrArg UScalar.val since) r1 keepsOutstanding finalProbe
+    · intro _ stillOutstanding
+      rw [finalUna, finalMax] at stillOutstanding
+      exact (remainsOutstanding stillOutstanding).elim
+  have urgentSync : Fld.urgent_sync.holds (bufLaw laws) (runsLaw laws) l'
+      (slotRecordId at_ final) final inc' := by
+    have oldSendFin := rows.est_fin_none at_ c slot establishedRow
+    exact TcpLayerTopDataGeneralGoAdvRow.advancing_ack_urgent_sync history rowMatch connected
+      (Or.inl oldSendFin) env.iss_le_una env.una_le_max env.flight_le
+      (rows.send_max_le_buf at_ c slot connected) synAcked advancing sent receiveUna reacts
+      sendIss (by rw [sendCold]; exact ackUrgent) finalTimers.2.2.2.2.2
   have sendReady : RowReadyOrDeferred final := Or.inl owes
   have unackedArmed : ∀ t0, earliestOutstanding inc'.agreed inc'.proto = some t0 →
       final.send.una.val < final.send.max.val ∧
@@ -2013,7 +2058,8 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     timeWait.trans oldTimeWait, farFlag.trans oldFarFlag, by rw [configEq]; exact minRtt,
     by rw [reopen]; exact leftTimeWait, finalProbe,
     settingsReads, timeWaitClear, ackOwed, owes, mask, sendReady, unackedArmed,
-    allowance, unacked, sndSync, written, sendBuffer, sentBefore, receive, needs, sync, buffer, early, urgent,
+    allowance, unacked, sndSync, written, sendBuffer, sentBefore, retransSync, urgentSync,
+    receive, needs, sync, buffer, early, urgent,
     clear, ?_, out⟩
   intro sampleMatches noMoreSamples contained
   obtain ⟨tv, timestamp, _⟩ :=
@@ -2045,18 +2091,11 @@ theorem goStep_adv_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     (l' := l') (nm' := slotRecordId at_ final) (x := x) (m := m) (t := x.t)
     rowMatch connected establishedHistory establishedAfter suffixReacts suffixNoRtt observed timestamp
     (sampleMatches tv timestamp) (notBefore.rtt_min_floor at_ c slot).2 contained
-  have four : HasFourTuple final.state := by rw [finalState]; trivial
-  have enough : final.send.iss.val < final.send.max.val := by
-    rw [sendIss, finalMax]
-    exact synAcked.trans_le env.una_le_max
-  have newSends := sndSync four enough
   have newUna := newSends.2.1
   have newNxt := newSends.2.2.1
   rw [show inc' = procInc inc (Entry.received x m :: es) from rfl, split] at newUna newNxt
   rw [finalUna] at newUna
   rw [finalMax] at newNxt
-  have oldSends := TcpLayerTopDataGeneralGoAckSeq.snd_una_nxt rowMatch connected
-    (synAcked.trans_le env.una_le_max)
   have oldIss : (sndState inc.agreed inc.proto).iss.isSome = true := by rw [oldSends.1]; rfl
   have span : c.send.max.val - c.send.una.val < 4294967296 :=
     Nat.lt_of_le_of_lt env.flight_le (by decide)
