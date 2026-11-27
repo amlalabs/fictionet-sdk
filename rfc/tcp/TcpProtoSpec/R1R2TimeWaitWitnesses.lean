@@ -831,6 +831,42 @@ theorem tsTw_state :
     peerFinSeq agreedTs (proj tsTwTr) = some 5001 := by
   decide +kernel
 
+private def rejectedFreshSyn : Rx :=
+  withTimestampOffer (twSyn 6000 (some 200) .replyRst 1) true
+
+private def rejectedFreshSynReset : Tx :=
+  mkTx 40 0 6001 (fRst + fAck) (opts := [.timestamps 0 200]) (window := 0)
+
+/-- A connection acknowledgment still moves the timestamp checkpoint when it
+announces the peer's newly consumed sequence position. -/
+theorem ordinary_ack_advances_timestamp_checkpoint :
+    let before := proj (tsTwTr.take 5)
+    let after := before ++ [.sent tsOurFin]
+    (tsState agreedTs before).map (·.st.lastAckSent) = some 5001 ∧
+    (tsState agreedTs after).map (·.st.lastAckSent) = some 5002 ∧
+    lastAckSentIn after = some 5002 := by
+  decide +kernel
+
+/-- The reset acknowledges the rejected SYN, and the retained connection keeps
+the acknowledgment checkpoint from its own sequence space. -/
+theorem time_wait_reset_keeps_timestamp_checkpoint :
+    let before := proj tsTwTr ++ [.received rejectedFreshSyn]
+    let after := before ++ [.sent rejectedFreshSynReset]
+    rejectedFreshSynReset.seg.header.ack = 6001 ∧
+    (tsState agreedTs after).map (·.st.lastAckSent) = some 5002 ∧
+    lastAckSentIn after = some 5002 := by
+  decide +kernel
+
+/-- Sending the reset owed to the rejected SYN leaves the old TIME-WAIT
+record free to continue. -/
+theorem time_wait_reset_reply_preserves_incarnation :
+    let before := proj tsTwTr ++ [.received rejectedFreshSyn]
+    let after := before ++ [.sent rejectedFreshSynReset]
+    ActionOk cfg6191 agreedTs (proj tsTwTr) rejectedFreshSyn ∧
+    RstFormOk rejectedFreshSyn.seg rejectedFreshSynReset.seg ∧
+    timeWait agreedTs after = true ∧ ended after = false ∧ pendingAbort agreedTs after = false := by
+  decide +kernel
+
 /-- Audit 1 item 16: a SYN with a newer TSval (200) and a lower sequence
 number (4000), and the new incarnation's <SYN,ACK> without Timestamps. -/
 def item16Syn : Rx := twSyn 4000 (some 200) .reopen
