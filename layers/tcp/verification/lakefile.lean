@@ -648,6 +648,7 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopDataGeneralGoAdvCong
 @[default_target] lean_lib TcpLayerTopDataGeneralGoProcAlive
 @[default_target] lean_lib TcpLayerTopDataGeneralGoProcProbe
+@[default_target] lean_lib TcpLayerTopDataGeneralGoAdvTailFields
 
 -- Phase 1 SYN-RECEIVED arrival (Claude worker tcp-pw-synrecv), merged for its reset lemmas.
 @[default_target] lean_lib TcpLayerTopHandshakeSynRecvEndNextArrive
