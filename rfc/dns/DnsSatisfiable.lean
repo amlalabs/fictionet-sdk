@@ -894,7 +894,7 @@ theorem terminal_r1 (cls : Fin (2 ^ 16)) : TerminalAnswer q1 r1 cls := by
   rcases hc with hc | hc
   · subst hc
     exact ⟨wwwA, by simp, rfl, .question _ rfl, Or.inl rfl,
-      Or.inr fun ⟨c, hcm, -, hct, -⟩ => by simp at hcm; subst hcm; cases hct⟩
+      Or.inr fun ⟨c, hcm, _, hct, _⟩ => by simp at hcm; subst hcm; cases hct⟩
   · simp at hc
 
 theorem negUpdate_l1 : NegativeCacheUpdate true 1000 [] q1 r1 [] :=
@@ -970,7 +970,7 @@ theorem terminal_of {q m : Message} {qn : Question} {a : RR} (hq : q.question = 
   rcases hcls with hcls | hcls
   · subst hcls
     exact ⟨a, ha, hc, .question _ (by rw [hn]; rfl), Or.inl ht,
-      Or.inr fun ⟨c, hcm, -, hct, -⟩ => hno c hcm hct⟩
+      Or.inr fun ⟨c, hcm, _, hct, _⟩ => hno c hcm hct⟩
   · exact absurd hcls hany
 
 /-- A negative cache kept as it was when the reply denies nothing. -/
