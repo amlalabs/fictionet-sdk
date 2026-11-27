@@ -2347,6 +2347,52 @@ private theorem decode_received_seg_facts {net : fictionet_proto_tcp.segment.Net
 
 /-! ## Section 5: Top-level theorem `arrive_phase3_timeWait` -/
 
+/-- A non-reset segment addressed to the live TIME-WAIT record uses the
+control path when the reset queue has no room. -/
+theorem timeWait_controlOnly {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {cs : Nat → List (Inc Msg)} {pre : List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
+    {src dst : fictionet_core.addresses.Address}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
+    {segment : TcpProtoSpec.Segment}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (active : ActiveRowInc mem laws s cs l i row inc)
+    (last : cs (slotRecordId i row) = pre ++ [inc])
+    (state : row.state = .TimeWait)
+    (addr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
+    (network : network_of src dst = ok (some net))
+    (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
+    (wire : Received (netSwap (TcpSegmentRfc.netOf net)) (tcpOcts bytes.val) (.accept segment))
+    (localAddress : inc.pair.localSocket.address = toAddr dst)
+    (remoteAddress : inc.pair.remoteSocket.address = toAddr src)
+    (localPort : inc.pair.localSocket.port = segment.header.dstPort)
+    (remotePort : inc.pair.remoteSocket.port = segment.header.srcPort)
+    (noReset : segment.header.flags.rst = false) :
+    (tcpHostForm config.receive_bytes key).controlOnly l
+      (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
+  obtain ⟨input, read, dataRead, _⟩ := below_transport_eq h proto dg addr network data
+  have header : parseHeader input.bytes = segment.header := by
+    rw [dataRead]; exact wire.2.2.2.2.2.1.symm
+  have four : HasFourTuple row.state := by rw [state]; trivial
+  have matched := active.2.2.2
+  have tw := matched.state_sync four
+  rw [state] at tw
+  let nm := slotRecordId i row
+  have readers := reads.1 nm matched.in_names
+  have currentRow : current (cs nm) (subLog nm (toHostLog l)).length = some (inc, inc.log) := by
+    have total : (subLog nm (toHostLog l)).length = TcpLayerTopHandshakeHostLog.totalOwn (cs nm) := by
+      simpa [TcpLayerTopHandshakeHostLog.totalOwn] using congrArg List.length readers.2.2.2.2.2.1
+    rw [total, last, TcpLayerTopHandshakeHostLog.current_end]
+    rfl
+  rw [read]
+  exact ⟨cs, reads, Or.inr (Or.inr ⟨by rw [header]; exact noReset,
+    slotRecordId i row, matched.in_names, inc, inc.log, currentRow, matched.not_ended,
+    localAddress, remoteAddress, by rw [header]; exact localPort, by rw [header]; exact remotePort,
+    Or.inr (Or.inl tw.1)⟩)⟩
+
 /-- A stale SYN leaves the old TIME-WAIT incarnation and its deadline in force. -/
 theorem arrive_phase3_timeWait_stale {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
