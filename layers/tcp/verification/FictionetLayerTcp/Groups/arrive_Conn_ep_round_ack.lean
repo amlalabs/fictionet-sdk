@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.arrive_Conn_ep_round_check
 public import FictionetLayerTcp.Groups.congestion_recovery_ack
@@ -36,12 +35,10 @@ def arrive.Conn.ep_round_ack
   assemble.Run)) (self : conn.Conn B E) (ack : Std.U64) :
   Result (conn.Conn B E)
   := do
-  let first ←
-    seq.min64 self.incarnation.send_cold.ep_first_seq
-      self.incarnation.send_cold.ep_last_seq
   arrive.Conn.ep_round_check coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-    coreconvertAsMutESliceRunInst self (ack > first)
+    coreconvertAsMutESliceRunInst self (ack >
+    self.incarnation.send_cold.ep_last_seq)
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::recovery_ack]:
     Source: 'layers/tcp/src/arrive.rs' -/

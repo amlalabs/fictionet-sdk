@@ -54,37 +54,34 @@ def conn.SendCold.Insts.CoreCmpPartialEqSendCold.eq
                           then
                             if self.ep_last_seq = other.ep_last_seq
                             then
-                              if self.ep_first_seq = other.ep_first_seq
+                              if self.ep_last_at = other.ep_last_at
                               then
-                                if self.ep_last_at = other.ep_last_at
+                                if self.timer_resent_end =
+                                  other.timer_resent_end
                                 then
-                                  if self.timer_resent_end =
-                                    other.timer_resent_end
+                                  if self.path_mss = other.path_mss
                                   then
-                                    if self.path_mss = other.path_mss
+                                    if self.largest_flight_segment =
+                                      other.largest_flight_segment
                                     then
-                                      if self.largest_flight_segment =
-                                        other.largest_flight_segment
+                                      if self.ts_bytes_at = other.ts_bytes_at
                                       then
-                                        if self.ts_bytes_at = other.ts_bytes_at
+                                        if self.ts_bytes = other.ts_bytes
                                         then
-                                          if self.ts_bytes = other.ts_bytes
+                                          if self.ts_offset = other.ts_offset
                                           then
-                                            if self.ts_offset = other.ts_offset
+                                            if self.crossing_ts_offer =
+                                              other.crossing_ts_offer
                                             then
-                                              if self.crossing_ts_offer =
-                                                other.crossing_ts_offer
+                                              let b ←
+                                                conn.PartialAck.Insts.CoreCmpPartialEqPartialAck.eq
+                                                  self.ep_partial
+                                                  other.ep_partial
+                                              if b
                                               then
-                                                let b ←
-                                                  conn.PartialAck.Insts.CoreCmpPartialEqPartialAck.eq
-                                                    self.ep_partial
-                                                    other.ep_partial
-                                                if b
-                                                then
-                                                  conn.SynTimestampOffer.Insts.CoreCmpPartialEqSynTimestampOffer.eq
-                                                    self.active_ts_offer
-                                                    other.active_ts_offer
-                                                else ok false
+                                                conn.SynTimestampOffer.Insts.CoreCmpPartialEqSynTimestampOffer.eq
+                                                  self.active_ts_offer
+                                                  other.active_ts_offer
                                               else ok false
                                             else ok false
                                           else ok false

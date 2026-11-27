@@ -68,8 +68,8 @@ def arrive.Conn.ingest_sack_blocks_loop
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (s : conn.Sending) (r : assemble.Runs E)
   (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
-  (inspect_new : Bool) (limit : Std.Usize) (last : Std.U64) (first : Std.U64)
-  (covered : Bool) (i : Std.Usize) (learned : Bool) :
+  (inspect_new : Bool) (limit : Std.Usize) (last : Std.U64) (covered : Bool)
+  (i : Std.Usize) (learned : Bool) :
   Result (conn.Sending × (assemble.Runs E) × Bool × Bool)
   := do
   if i < limit
@@ -96,13 +96,13 @@ def arrive.Conn.ingest_sack_blocks_loop
         let (b, r2) ←
           assemble.Runs.add coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst r left right
-        ok (r2, covered || (((left <= last) && (last < right)) || ((left <=
-          first) && (first < right))), learned || (b && is_new))
+        ok (r2, covered || ((left <= last) && (last < right)), learned || (b &&
+          is_new))
       else ok (r, covered, learned)
     let i1 ← i + 1#usize
     arrive.Conn.ingest_sack_blocks_loop coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst s r1 sack inspect_new limit last first
-      covered1 i1 learned1
+      coreconvertAsMutESliceRunInst s r1 sack inspect_new limit last covered1
+      i1 learned1
   else ok (s, r, covered, learned)
 partial_fixpoint
 
@@ -125,8 +125,8 @@ def arrive.Conn.ingest_sack_blocks
   let (s, r, covered, learned) ←
     arrive.Conn.ingest_sack_blocks_loop coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self.incarnation.send self.sacked sack
-      inspect_new limit self.incarnation.send_cold.ep_last_seq
-      self.incarnation.send_cold.ep_first_seq false 0#usize false
+      inspect_new limit self.incarnation.send_cold.ep_last_seq false 0#usize
+      false
   let (r1, b) ←
     match self.incarnation.congestion.recovery with
     | congestion.Recovery.None => ok (congestion.Recovery.None, false)
