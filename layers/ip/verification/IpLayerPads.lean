@@ -172,7 +172,7 @@ private theorem least_after {α : Type} (step : Result α)
     (h : (step >>= next) = ok (.Now hd))
     (least : ∀ value, next value = ok (.Now hd) → hd.least.val = 0) : hd.least.val = 0 := by
   cases run : step with
-  | ret value => exact least value (by rw [run, bind_ok] at h; exact h)
+  | ret value => exact least value (by rw [run, bind_tc_ok] at h; exact h)
   | vis _ _ => rw [run] at h; simp at h
   | div => rw [run] at h; simp at h
 
@@ -191,34 +191,33 @@ theorem header_least (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
     | V6 _ => simp [hsrc] at h
     | V4 src =>
       simp only [hsrc] at h
-      refine least_after _ _ hd h ?_
-      rintro ⟨host, option, ttl⟩ header
-      dsimp only at header
-      split at header
-      · simp at header
-      · simp only [lift, bind_ok] at header
-        refine least_after _ _ hd header ?_
-        intro first source
-        split at source
-        all_goals
-          refine least_after _ _ hd source ?_
-          intro available selected
-          cases available with
-          | false => simp at selected
-          | true =>
-            simp only [↓reduceIte] at selected
-            refine least_after _ _ hd selected ?_
-            intro firstDestination destination
-            split at destination
-            · simp at destination
-            · refine least_after _ _ hd destination ?_
-              rintro ⟨cache, hop⟩ routed
-              dsimp only at routed
-              refine least_after _ _ hd routed ?_
-              intro address addressed
-              refine least_after _ _ hd addressed ?_
-              intro most header
-              exact header_to_least _ _ most address hd header
+      cases hhl : rq.hop_limit <;> simp only [hhl, bind_ok] at h
+      all_goals
+        change (if (_ : U8) = 0#u8 then _ else _) = _ at h
+        split at h
+        · simp at h
+        · simp only [lift, bind_ok] at h
+          refine least_after _ _ hd h ?_
+          intro first source
+          split at source
+          all_goals
+            refine least_after _ _ hd source ?_
+            intro available selected
+            cases available with
+            | false => simp at selected
+            | true =>
+              simp only [↓reduceIte] at selected
+              refine least_after _ _ hd selected ?_
+              intro firstDestination destination
+              split at destination
+              · simp at destination
+              · refine least_after _ _ hd destination ?_
+                rintro ⟨cache, hop⟩ routed
+                refine least_after _ _ hd routed ?_
+                intro address addressed
+                refine least_after _ _ hd addressed ?_
+                intro most header
+                exact header_to_least _ _ most address hd header
   | V6 d =>
     rw [hdst] at h
     simp only [lift, bind_ok] at h
