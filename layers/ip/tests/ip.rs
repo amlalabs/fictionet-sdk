@@ -9,9 +9,9 @@ use fictionet_core::layer::{Arrival, Header, Layer, PairRefusal, Sending, Takes}
 use fictionet_interface_datagrams::{IpSend, PortUnreachable, SendRefusal, Up, Upward};
 use fictionet_interface_packets::{Frame, IpInput, LinkCast, ToIp};
 use fictionet_layer_ip::{
-    Above, Acquiring, Arenas, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4,
-    NO_CIDR6, NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Route4, Route6, Slot, common_prefix_len6, layout,
-    lookup4, lookup6, prefer6, scope6, select_source4, select_source6,
+    Above, Arenas, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6,
+    NO_MESSAGE, NO_ROUTE4, NO_ROUTE6, Route4, Route6, Slot, common_prefix_len6, layout, lookup4,
+    lookup6, prefer6, scope6, select_source4, select_source6,
 };
 use fictionet_proto_ip::ip::Direction;
 use fictionet_proto_ip::ipv4;
