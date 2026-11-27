@@ -18,6 +18,72 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveDue
 
+/-- The actual selected slot is closed at either the finite deadline or the
+exact maximum clock boundary. -/
+theorem time_wait_take_tick {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
+    {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
+    (now : U64) (slot : SlotSome mem s i row)
+    (wake : row.timers.wake.val = min row.timers.retransmit.val (min row.timers.ack.val
+      (min row.timers.time_wait.val (min row.timers.persist.val row.timers.idle.val))))
+    (deadline : TcpLayerTopCloseSpec.isTimeWaitDue row now = true) :
+    ∃ after current back,
+      Tcp.tick_row_for_take mem s i now = ok (true, after) ∧
+      TickFrame mem s after i ∧ SlotSome mem after i current ∧ current.state = .Closed ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows i = ok (some row, back) ∧
+      after = raiseFlags current { s with rows := back (some current) } ∧
+      output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst
+        { row with now := if now > row.now then now else row.now } now = ok current := by
+  have reached := (TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff row now).mp deadline
+  let newer := if row.now.val < now.val then now else row.now
+  let reports := { row.reports with close := conn.CloseReport.Normal, pending := true }
+  let current := TcpLayerTopCloseSpec.closedRow { row with now := newer, reports := reports }
+  have dueNative : conn.Conn.time_wait_due mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := newer } now = ok true := by
+    rw [TcpLayerTopCloseSpec.time_wait_due_spec]
+    change ok (TcpLayerTopCloseSpec.isTimeWaitDue row now) = ok true
+    rw [deadline]
+  have closeRun := TcpLayerTopCloseSpec.tick_time_wait_due_spec
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row now dueNative
+  have trigger : (row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) ∨
+      (now = seq.FAR ∧ row.incarnation.tw_at_far = true) := by
+    rcases reached.2 with finite | atFar
+    · have wakeLe : row.timers.wake.val ≤ row.timers.time_wait.val := by
+        rw [wake]
+        exact (Nat.min_le_right ..).trans ((Nat.min_le_right ..).trans (Nat.min_le_left ..))
+      exact .inl ⟨wakeLe.trans finite.2, lt_of_le_of_lt wakeLe finite.1⟩
+    · exact .inr atFar
+  have actual := (TcpLayerTopTimersTickHost.output_tick_bumped
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    row now).trans closeRun
+  have run : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row now current := by
+    simp only [TickRun, trigger, ↓reduceIte]
+    exact actual
+  obtain ⟨count, counted, inside, observed⟩ := slot
+  obtain ⟨old, back, read, mutate⟩ := laws.rows.1 s.rows i
+  rw [observed] at read
+  obtain rfl := Result.ok_injective read
+  let after : Tcp M Bf Rn Rw Ow := raiseFlags current { s with rows := back (some current) }
+  have noListen : backToListen row.state current.state = false := by
+    rw [reached.1]
+    rfl
+  have taken : Tcp.tick_row_for_take mem s i now = ok (true, after) := by
+    rw [tick_row_for_take_spec mem s i now row current back mutate run]
+    simp only [noListen, Bool.false_eq_true, ↓reduceIte]
+    rfl
+  obtain ⟨sameCount, rows⟩ := laws.rows.2.1 s.rows i row back mutate current
+  refine ⟨after, current, back, taken, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, sameCount, ?_⟩,
+    ⟨count, sameCount.trans counted, inside, ?_⟩, rfl, mutate, rfl, actual⟩
+  · intro j different
+    exact (rows j).trans (ite_eq_right different)
+  · exact (rows i).trans (ite_eq_left rfl)
+
 /-- A receive reaching a selected TIME-WAIT deadline closes the actual slot and
 keeps the clock and tick events for the next lookup. -/
 theorem time_wait_arrival_tick {M Bf Rn Rw Ow : Type}
