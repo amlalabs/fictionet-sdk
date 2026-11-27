@@ -384,6 +384,24 @@ theorem tsClockOk_of_bytesAt_lt (p : List Event) (hbound : ∀ t, bytesAt p t < 
     simp only [Nat.zero_add, List.range_one, List.map_singleton, List.sum_singleton]
     exact hbound 0
 
+/-- The same clock criterion from the per-millisecond byte rise saved by a row. -/
+theorem tsClockOk_of_bytesSent_step (p : List Event)
+    (step : ∀ t, bytesSent p t - (if t = 0 then 0 else bytesSent p (t - 1)) < 2 ^ 31) :
+    TsClockOk { ticks := id, offset := 0 } 0 (bytesSent p) mslMs := by
+  apply tsClockOk_of_bytesAt_lt p
+  intro t
+  have bound := step t
+  cases t with
+  | zero =>
+    simpa only [↓reduceIte, Nat.sub_zero, bytesSent_eq_sum_range, Nat.zero_add,
+      List.range_one, List.map_singleton, List.sum_singleton] using bound
+  | succ t =>
+    simp only [Nat.succ_ne_zero, ↓reduceIte, Nat.succ_eq_add_one, Nat.add_sub_cancel] at bound
+    rw [bytesSent_eq_sum_range p (t + 1), bytesSent_eq_sum_range p t, List.range_succ,
+      List.map_append, List.sum_append, List.map_singleton, List.sum_singleton,
+      Nat.add_sub_cancel_left] at bound
+    exact bound
+
 /-! ## 4. `ValidTraceUntimed` preservation for `p ++ [.sent x]` -/
 
 /-- General `ValidTraceUntimed` snoc theorem for `p ++ [.sent x]`. -/
