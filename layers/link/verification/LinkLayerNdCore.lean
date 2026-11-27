@@ -1876,7 +1876,7 @@ theorem drop_owed_na_loop_spec (addr : U128) :
             | _ => true
       ∃ s' : ArrayLink,
         discovery.Link.drop_owed_na_loop Mem s addr 8#usize k =
-          ok (s'.medium, s'.address, s'.addresses, s'.addresses_len,
+          ok (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
             s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
             s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
             s'.now, s'.due, s'.unheld_since, s'.arp_due) ∧
@@ -1999,7 +1999,7 @@ theorem drop_owed_na_to_loop_spec (dst : U128) :
         | .Nd out => !((out.destination == dst) && (out.destination != nd.ALL_NODES))
       ∃ s' : ArrayLink,
         discovery.Link.drop_owed_na_to_loop Mem s dst 8#usize k =
-          ok (s'.medium, s'.address, s'.addresses, s'.addresses_len,
+          ok (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
             s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
             s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
             s'.now, s'.due, s'.unheld_since, s'.arp_due) ∧
