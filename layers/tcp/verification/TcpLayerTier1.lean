@@ -2458,6 +2458,26 @@ private theorem check_retrans_r1_r2_preserves_iss {B E : Type}
         simp only [uncurry_apply_pair] at h
         split at h <;> rw [← (Prod.mk.inj (ok_inj h)).2]
 
+private theorem restart_after_idle_preserves_iss {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row row' : conn.Conn B E) (now : U64)
+    (h : output.Conn.restart_after_idle iR iM eR eM row now = ok row') :
+    row'.incarnation.send.iss = row.incarnation.send.iss := by
+  unfold output.Conn.restart_after_idle at h
+  obtain ⟨_, -, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  split at h
+  · rw [← ok_inj h]
+  · obtain ⟨_, -, h⟩ := bind_ok_inv h
+    obtain ⟨_, -, h⟩ := bind_ok_inv h
+    split at h
+    · obtain ⟨_, -, h⟩ := bind_ok_inv h
+      rw [← ok_inj h]
+    · obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+      simp only [uncurry_apply_pair] at h
+      rw [← ok_inj h]
+
 /-- RFC 6191 §2 and RFC 9293 §3.6.1 MAY-2 condition (1)
 (`TcpProtoSpec.ReopenIsnOk`): when `row.reopen.from_tw = true` and
 `row.syn_unsent = true`, `plan_row` seats an ISS whose wire value strictly
@@ -2546,6 +2566,14 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
     have hi_lt : iss1.val < 4294967296 := by scalar_tac
     omega
   have hrow'_iss : row'.incarnation.send.iss = row1.send.iss := by
+    obtain ⟨_, -, h_plan⟩ := bind_ok_inv h_plan
+    obtain ⟨_, -, h_plan⟩ := bind_ok_inv h_plan
+    obtain ⟨rowR, hrowR, h_plan⟩ := bind_ok_inv h_plan
+    have hR : rowR.incarnation.send.iss = row1.incarnation.send.iss := by
+      split at hrowR
+      · exact restart_after_idle_preserves_iss iR iM eR eM _ _ now hrowR
+      · rw [← ok_inj hrowR]
+    refine Eq.trans ?_ hR
     obtain ⟨p, _, h_plan⟩ := bind_ok_inv h_plan
     cases p with
     | Segment pl =>
@@ -2555,7 +2583,7 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
         split at h_plan
         · obtain ⟨⟨allow, row2⟩, hchk, h_plan⟩ := bind_ok_inv h_plan
           simp only [uncurry_apply_pair] at h_plan
-          have h2_iss := check_retrans_r1_r2_preserves_iss iR iM eR eM row1 row2 now allow hchk
+          have h2_iss := check_retrans_r1_r2_preserves_iss iR iM eR eM rowR row2 now allow hchk
           split at h_plan
           · obtain ⟨_, _, h_plan⟩ := bind_ok_inv h_plan
             obtain ⟨o, _, h_plan⟩ := bind_ok_inv h_plan
@@ -2615,7 +2643,7 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
       have hpr := Prod.mk.inj (ok_inj h_plan)
       have hpr2 := Prod.mk.inj hpr.2
       rw [← hpr2.1]
-      exact hold_preserves_iss iR iM eR eM { row1 with owes := false } row2 now hrow2
+      exact hold_preserves_iss iR iM eR eM { rowR with owes := false } row2 now hrow2
     | Nothing =>
       have hpr := Prod.mk.inj (ok_inj h_plan)
       have hpr2 := Prod.mk.inj hpr.2
