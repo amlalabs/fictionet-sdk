@@ -219,6 +219,56 @@ theorem RowPathCong.cap_after_write {Bf Rn : Type}
   simp only [Nat.min_def]
   split_ifs <;> omega
 
+/-- A strict native SMSS cut places the reported transport limit below the live path limit. -/
+theorem RowPathCong.path_decreases_of_smss_cut {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row after : conn.Conn Bf Rn}
+    {inc : Inc Msg} {room : Nat}
+    (matched : RowMatchesInc lwB lwE l nm row inc) (path : RowPathCong row inc)
+    (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait)
+    (establishedRow : established inc.agreed inc.proto = true)
+    (write : PathMtuWrite row after room (rowIpHeader row) (rowOptions row))
+    (cut : after.congestion.mss.val < row.congestion.mss.val)
+    (rb : Usize) (key : Std.Array U8 32#usize) :
+    room - rowIpHeader row < cfgPath rb key (rowIpVersion row) inc.proto := by
+  have positive : 0 < row.congestion.mss.val := Nat.lt_of_le_of_lt (Nat.zero_le _) cut
+  have beforeBound := (matched.cong_sync four establishedRow).2.2.1
+  change row.congestion.mss.val ≤
+    min inc.agreed.sendMss (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+      rowOptions row at beforeBound
+  have opening : (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) =
+      cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen := by
+    rw [cfgPath_nil]
+    unfold rowIpVersion
+    cases row.ends.network <;> rfl
+  have initialFit : row.congestion.mss.val + rowOptions row ≤
+      cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen := by
+    have before := Nat.le_trans beforeBound (Nat.sub_le_sub_right (Nat.min_le_right _ _) _)
+    rw [opening] at before
+    omega
+  have learnedFit : row.congestion.mss.val + rowOptions row ≤ row.send_cold.path_mss.val := by
+    by_cases far : row.send_cold.path_mss = seq.FAR
+    · rw [far, far_val]
+      apply initialFit.trans
+      rw [cfgPath_nil]
+      cases rowIpVersion row <;> decide
+    · exact path.mss_path four live far
+  have currentFit : row.congestion.mss.val + rowOptions row ≤
+      cfgPath rb key (rowIpVersion row) inc.proto - fixedHeaderLen := by
+    rw [← path.path_sync four live rb key]
+    exact Nat.le_min.mpr ⟨learnedFit, initialFit⟩
+  obtain ⟨_, _, mss, _, _, _, mssRead, _, _, _, _, _, shape⟩ := write
+  have afterRead : after.congestion.mss = mss := by rw [shape]
+  rw [afterRead, mssRead] at cut
+  have lower : room - rowIpHeader row - 20 - rowOptions row < row.congestion.mss.val := by
+    by_contra outside
+    rw [Nat.min_eq_left (Nat.le_of_not_gt outside)] at cut
+    exact (Nat.lt_irrefl _ cut).elim
+  unfold fixedHeaderLen at currentFit
+  omega
+
 #print axioms RowPathCong.of_write
 #print axioms path_mtu_row_path
 #print axioms agree_cmss
