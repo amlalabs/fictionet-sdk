@@ -2573,7 +2573,7 @@ theorem arrive_icmp_matched_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
           fun hntw i0 x0 m0 hi0 hact hece hmay hnr c0 hc0 hcle hnt => ?_,
           by
             rw [hinc'_ent, hinc'_proto, TcpLayerTopInv.lro_snoc_other _ _ (.icmp _ _) trivial,
-              TcpLayerTopInv.sentNew_snoc_other _ _ (.icmp _ _) (fun _ _ h => Entry.noConfusion h)]
+              TcpLayerTopInv.sentNew_snoc_other _ _ (.icmp _ _) (fun _ _ h => by cases h)]
             exact e10⟩
         rw [hinc'_ent] at hi0 hmay hnr hc0 hnt ⊢
         have hi0_lt : i0 < (entries inc.log).length :=

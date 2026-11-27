@@ -1558,7 +1558,7 @@ theorem synAck_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
   have hold := rowMatchesInc_field hm .ecn_sync
   have hsyns := rowMatchesInc_field hm .syn_sent_syns
   simp only [Fld.holds] at hold hsyns
-  obtain ⟨o1, -, -, o4, o5, o6, o7, -, -, o10⟩ := hold hft
+  obtain ⟨o1, -, -, o4, o5, o6, o7, -, -, o10, o11⟩ := hold hft
   have hecn : row.incarnation.ecn = c.incarnation.ecn := h.ecn
   have hon : ∀ t ∈ txs inc.proto, t.seg.isEcnSetup = true → x.seg.isEcnSetup = true →
       row.incarnation.agreed.ecn = .On := by
@@ -1692,7 +1692,7 @@ theorem synAck_ecn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
     have hmx : row.incarnation.send.max = c.incarnation.send.max := by simp [h.send]
     show row.incarnation.ecn.reduced_until.val ≤ row.incarnation.send.max.val
     rw [hmx, hecn]
-    exact o10.2
+    exact o11
 
 
 /-- `rto_sync` after the `<SYN,ACK>`, with the estimator containment carried
