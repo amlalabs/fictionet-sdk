@@ -3196,6 +3196,59 @@ theorem arrive_text_established_timer_frame_of_take
   · rw [← TcpLayerArrive.ok_inj run]
     exact ⟨nextNow.trans bodyNow, nextRtt.trans bodyRtt, nextMask, Or.inl (nextTimer.trans bodyTimer)⟩
 
+/-- A successful receive on an ESTABLISHED row preserves the cold mask
+and its RTO except when the native text path resets the connection. -/
+theorem arrive_text_established_timer_mask_frame
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c final : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
+    (state : c.state = .Established) (mask : ColdMaskSound c)
+    (ring : RingWf lwB c.recv_buffer)
+    (runs : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
+      (min c.recv.edge.val (c.recv.next.val +
+        ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (window : c.recv.next.val ≤ c.recv.edge.val) (edge : c.recv.edge.val < seq.LIMIT.val)
+    (fits : seg.at.val + seg.text.val ≤ bytes.length)
+    (run : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok final) :
+    final.now = c.now ∧ final.rtt = c.rtt ∧ ColdMaskSound final ∧
+      (final.timers.retransmit = c.timers.retransmit ∨
+        final.state = .Closed ∧ final.timers.retransmit = seq.FAR) := by
+  have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; decide
+  have bounded := Nat.lt_of_le_of_lt window edge
+  have bufferBound : c.recv_buffer.len.val < 2 ^ 64 - 1 := by
+    have used := ring.2.1
+    have storage := ring.1
+    have usizeBound : Usize.max < 2 ^ 64 := by
+      rw [Usize.max_def]
+      rcases System.Platform.numBits_eq with bits | bits <;> simp [Usize.numBits, bits]
+    omega
+  apply arrive_text_established_timer_frame_of_take iR iM eR eM state mask bounded edge bufferBound _ run
+  intro input taken position textPos whole liftRun posRun localState localMask next edge' localRing localEarly takeRun
+  have localSkip : input.recv.next.val - textPos.val < 2 ^ UScalarTy.Usize.numBits := by
+    rw [next]
+    obtain ⟨actual, lifted, value⟩ := ok_of_spec
+      (lift_seq_spec c.recv.next seg.seq (by rwa [← limit]))
+    rw [liftRun] at lifted
+    obtain rfl := TcpLayerArrive.ok_inj lifted
+    have size : 2147483648 < 2 ^ UScalarTy.Usize.numBits := by
+      rw [UScalarTy.Usize_numBits_eq]
+      rcases System.Platform.numBits_eq with bits | bits <;> rw [bits] <;> decide
+    have offset := TcpLayerArrive.add_ok position
+      (core.convert.num.FromU64Bool.from ((seg.flags &&& arrive.SYN) != 0#u8)) textPos posRun
+    unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist at value
+    split at value <;> omega
+  obtain ⟨_, result, resultRun, resultState, resultTimer, resultNow, resultRtt,
+    resultMask, resultBound, _⟩ := take_text_established_frame iR iM eR eM lwB lwE
+      input seg bytes textPos localState localMask
+      (by rw [localRing]; exact ring)
+      (by rw [localEarly, localRing, next, edge']; exact runs)
+      (by rw [next, edge']; exact window)
+      (by rw [edge']; exact edge.le) fits localSkip
+  rw [takeRun] at resultRun
+  obtain ⟨_, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj resultRun)
+  exact ⟨resultState, resultTimer, resultNow, resultRtt, resultMask, resultBound⟩
+
+#print axioms arrive_text_established_timer_mask_frame
+
 #print axioms arrive_text_established_timer_frame_of_take
 
 end ConnText
