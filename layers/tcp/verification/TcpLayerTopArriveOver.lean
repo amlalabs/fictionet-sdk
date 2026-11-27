@@ -1,0 +1,105 @@
+import TcpLayerTopAssembly
+
+/-! # The `arrive` obligation over a given relation
+
+`ArriveObl` relates every state an arrival reaches (the arrival's, the held
+unit's release, the refusal from above, the untaken record's) by `TcpTopRel`.
+`ArriveOblOver Rel` is the same obligation with `Rel` in its place, so a step
+can say more of the states it reaches (`RowsKeptAt`: the same rows and the
+same witness), and `ArriveOblOver.mono` weakens it back.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv TcpLayerTopStart
+
+set_option autoImplicit false
+
+namespace TcpLayerTopArriveOver
+
+section
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+  {config : memory.Config} {key : Std.Array U8 32#usize}
+
+/-- `HeldThen` over a larger relation. -/
+theorem heldThen_mono {S E B U W D Bl' Ab Rq Rd Rf Ur Q A N K : Type}
+    {m : fictionet_core.layer.Takes S Bl' Ab Rf Ur Rq Rd N K} {r : Machines.Rfc E B U W D}
+    {backUp : Ur → Ab → Prop}
+    {Rel Rel' : S → List E → List (Machines.Calls.Ev Bl' Ab Rq Ur Rd Rf Q A N) → Prop}
+    (mono : ∀ s l h, Rel s l h → Rel' s l h) {s : S} {l : List E}
+    {h : List (Machines.Calls.Ev Bl' Ab Rq Ur Rd Rf Q A N)} {now : U64}
+    (H : HeldThen m r backUp Rel s l h now) :
+    HeldThen m r backUp Rel' s l h now := by
+  obtain ⟨⟨s1, es1, rel1, rest1⟩, ⟨o, ho, hx⟩⟩ := H
+  refine ⟨⟨s1, es1, rel1, mono _ _ _ rest1.1, rest1.2⟩, ⟨o, ho, fun x hox => ?_⟩⟩
+  obtain ⟨⟨s2, es2, rel2, rest2⟩, refused⟩ := hx x hox
+  refine ⟨⟨s2, es2, rel2, mono _ _ _ rest2.1, rest2.2⟩, fun why hwhy => ?_⟩
+  obtain ⟨k, hk, s3, es3, rel3, rest3⟩ := refused why hwhy
+  exact ⟨k, hk, s3, es3, rel3, mono _ _ _ rest3.1, rest3.2⟩
+
+/-- The `arrive` obligation with every state it relates (`Rel`) given. -/
+def ArriveOblOver {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (Rel : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop)
+    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
+    (now : U64) (b : Bl) : Prop :=
+  let m := tcpTakes mem
+  let r := tcpHostForm config.receive_bytes key
+  ∃ a s', m.arrive s now b = ok (a, s') ∧ Hands tcpBack b a ∧
+    ((∃ es, Rel s' (l ++ es) (h ++ .below b :: answer a) ∧
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
+      (a = .Held → HeldThen m r (fun _ _ => True) Rel s' (l ++ es) (h ++ [.below b]) now) ∧
+      ∀ x, a = .Up x → ∀ why, (fun _ _ => True) why x → ∃ s'' es', m.refused s' now why = ok s'' ∧
+        Rel s'' (l ++ es ++ es') (h ++ .below b :: answer a ++ [.above (.refusal why)]) ∧
+        r.At (r.clock (l ++ es) now) es' ∧
+        OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∨
+     (a = .Done ∧ OwesPrepare m s now ∧ r.controlOnly l (tcpReading.below (downs h) (.record b)) ∧
+      ∃ es, Rel s' (l ++ es) (h ++ [.offered b]) ∧
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)))
+
+/-- `ArriveObl` is `ArriveOblOver` at `TcpTopRel`. -/
+theorem arriveObl_iff_over {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {b : Bl} :
+    TcpLayerTopAssembly.ArriveObl mem laws config key s l h now b ↔
+      ArriveOblOver mem config key (TcpTopRel mem laws config key) s l h now b := Iff.rfl
+
+/-- `ArriveOblOver` over a larger relation. -/
+theorem ArriveOblOver.mono {Rel Rel' : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop}
+    (mono : ∀ s l h, Rel s l h → Rel' s l h) {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {now : U64} {b : Bl} (H : ArriveOblOver mem config key Rel s l h now b) :
+    ArriveOblOver mem config key Rel' s l h now b := by
+  obtain ⟨a, s', arr, hands, taken | offered⟩ := H
+  · obtain ⟨es, rel, at_, on, held, refused⟩ := taken
+    refine ⟨a, s', arr, hands, Or.inl ⟨es, mono _ _ _ rel, at_, on,
+      fun ha => heldThen_mono mono (held ha), fun x hx why hwhy => ?_⟩⟩
+    obtain ⟨s'', es', ref, rel', rest⟩ := refused x hx why hwhy
+    exact ⟨s'', es', ref, mono _ _ _ rel', rest⟩
+  · obtain ⟨hd, owes, ctl, es, rel, rest⟩ := offered
+    exact ⟨a, s', arr, hands, Or.inr ⟨hd, owes, ctl, es, mono _ _ _ rel, rest⟩⟩
+
+/-- A state related to the grown log `l'` whose rows are those of `s` and whose
+witness is `cs`, the witness of `s`. -/
+def RowsKeptAt {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
+    (s' : Tcp M Bf Rn Rw Ow) (l' : List (CallsEv Msg)) (h' : List LayerEv) : Prop :=
+  TcpTopRel mem laws config key s' l' h' ∧ s'.rows = s.rows ∧
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs ∧
+    RowsInv mem laws config key s' cs l' ∧ NotBeforeInv mem laws s' cs l' ∧ DueInv mem laws s' cs l'
+
+/-- `ArriveObl` from its form over `RowsKeptAt`. -/
+theorem ArriveOblOver.toArriveObl_of_rowsKept {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
+    (H : ArriveOblOver mem config key (RowsKeptAt mem laws config key s cs) s l h now b) :
+    TcpLayerTopAssembly.ArriveObl mem laws config key s l h now b :=
+  ArriveOblOver.mono (fun _ _ _ hr => hr.1) H
+
+end
+
+#print axioms heldThen_mono
+#print axioms ArriveOblOver.mono
+#print axioms ArriveOblOver.toArriveObl_of_rowsKept
+
+end TcpLayerTopArriveOver

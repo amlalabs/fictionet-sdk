@@ -652,7 +652,7 @@ theorem mem_toHostLog_of_own_time {recvCap : Usize} {key : Std.Array U8 32#usize
 where `he` is NOT `.conn` and carries no deferred reply (`.discarded`,
 `.ignored`, `.refused`, or reply-free `.closed`/`.listen`), while advancing
 `s.clock` to `eff` (`eff.val = max s.clock.val now.val`). -/
-theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_host_non_conn_event_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (he : HostEv Msg)
@@ -681,12 +681,21 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     (hbelow : (CallsEv.host he).below = tookBelow tcpReading h xs)
     (habove : (CallsEv.host he).above = tookAbove tcpReading h xs)
     (hup : List.Forall₂ tcpReading.up (ups xs) (CallsEv.host he).up)
-    (hdown : List.Forall₂ tcpReading.down (downs xs) (CallsEv.host he).down) :
+    (hdown : List.Forall₂ tcpReading.down (downs xs) (CallsEv.host he).down)
+    {cs : Nat → List (Inc Msg)}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
     TcpTopRel mem laws config key { s with clock := eff } (l ++ [.host he]) (h ++ xs) ∧
     (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) [.host he] ∧
     OnTime (tcpHostForm config.receive_bytes key) l [.host he]
       ((tcpHostForm config.receive_bytes key).clock l now)
-      ((tcpHostForm config.receive_bytes key).clock l now) := by
+      ((tcpHostForm config.receive_bytes key).clock l now) ∧
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (toHostLog (l ++ [.host he])) cs ∧
+    RowsInv mem laws config key { s with clock := eff } cs (l ++ [.host he]) ∧
+    NotBeforeInv mem laws { s with clock := eff } cs (l ++ [.host he]) ∧
+    DueInv mem laws { s with clock := eff } cs (l ++ [.host he]) := by
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now
   have hle_lat : r.latest l ≤ t := Nat.le_max_right _ _
@@ -912,7 +921,6 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
         · rw [List.mem_singleton] at ha'; subst ha'
           rw [htime] at hta; cases hta
           exact hpost_ge b hb tb htb
-  obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
   have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [.host he])) cs := by
     rw [hthl]
@@ -1312,42 +1320,9 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       ActiveRowOwns mem laws s' (l ++ [.host he]) nm inc := by
     rintro nm inc ⟨i, row, h1, h2, h3, h4⟩
     exact ⟨i, row, h1, h2, h3, hrow_match_mp _ _ _ h4⟩
-  have hRel' : TcpTopRel mem laws config key s' (l ++ [.host he]) (h ++ xs) := by
-    refine
-      { kept := hKept'
-        no_wire_close := by
-          rw [hthl]
-          exact hRel.no_wire_close.append (NoWireClose.nonConn hnc)
-        clock_inv :=
-          { key_eq := hRel.clock_inv.key_eq
-            non_decreasing := hnd'
-            clock_eq := hclk_eq
-            host_time_le := fun e he' ta hta => by
-              rw [hthl, List.mem_append, List.mem_singleton] at he'
-              rcases he' with hmem | rfl
-              · exact Nat.le_trans (hRel.clock_inv.host_time_le e hmem ta hta) hclk_le
-              · rw [htime] at hta; cases hta
-                have ht_le_eff : t ≤ eff.val := by rw [hclk_eq, hlat_eq]
-                exact ht_le_eff
-            owed_cap_pos := hRel.clock_inv.owed_cap_pos
-            owed_cap_ok := hRel.clock_inv.owed_cap_ok
-            owed_len_le := hRel.clock_inv.owed_len_le
-            owed_start_lt := hRel.clock_inv.owed_start_lt
-            turn_bound := hRel.clock_inv.turn_bound
-            deferred_clock := fun hne => Nat.le_trans (hRel.clock_inv.deferred_clock hne) hclk_le
-            row_now_le := fun i row hslot => Nat.le_trans (hRel.clock_inv.row_now_le i row hslot) hclk_le }
-        host_queue :=
-          { owed_match := by rw [howed_eq]; exact hRel.host_queue.owed_match
-            deferred_rows_sync := hRel.host_queue.deferred_rows_sync
-            deferred_row_logged := fun i row hslot hne hcm =>
-              List.mem_append_left _ (hRel.host_queue.deferred_row_logged i row hslot hne hcm)
-            deferred_owed_imp := hRel.host_queue.deferred_owed_imp
-            deferred_mask_bits := hRel.host_queue.deferred_mask_bits
-            deferred_at_far := hRel.host_queue.deferred_at_far
-            reports_owed_sound := hRel.host_queue.reports_owed_sound
-            advice_owed_sound := hRel.host_queue.advice_owed_sound
-            pending_reports_match := by rw [hrep_eq]; exact hRel.host_queue.pending_reports_match }
-        witness := ⟨cs, hreads', ?_, ?_, ?_⟩ }
+  have hwit : RowsInv mem laws config key s' cs (l ++ [.host he]) ∧
+      NotBeforeInv mem laws s' cs (l ++ [.host he]) ∧ DueInv mem laws s' cs (l ++ [.host he]) := by
+    refine ⟨?_, ?_, ?_⟩
     · exact
         { count_ok := hrows.count_ok
           gen_mono := fun i row g hslot hmem => hrows.gen_mono i row g hslot (by rwa [hnames] at hmem)
@@ -1443,6 +1418,42 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
               (fun h1 => h1.imp id (fun hle => by dsimp only [s']; omega))
           pending_reset_tracked := hdue.pending_reset_tracked
           pending_report_pullable := fun i row inc ha => hdue.pending_report_pullable i row inc (hact_mp i row inc ha) }
+  have hRel' : TcpTopRel mem laws config key s' (l ++ [.host he]) (h ++ xs) := by
+    refine
+      { kept := hKept'
+        no_wire_close := by
+          rw [hthl]
+          exact hRel.no_wire_close.append (NoWireClose.nonConn hnc)
+        clock_inv :=
+          { key_eq := hRel.clock_inv.key_eq
+            non_decreasing := hnd'
+            clock_eq := hclk_eq
+            host_time_le := fun e he' ta hta => by
+              rw [hthl, List.mem_append, List.mem_singleton] at he'
+              rcases he' with hmem | rfl
+              · exact Nat.le_trans (hRel.clock_inv.host_time_le e hmem ta hta) hclk_le
+              · rw [htime] at hta; cases hta
+                have ht_le_eff : t ≤ eff.val := by rw [hclk_eq, hlat_eq]
+                exact ht_le_eff
+            owed_cap_pos := hRel.clock_inv.owed_cap_pos
+            owed_cap_ok := hRel.clock_inv.owed_cap_ok
+            owed_len_le := hRel.clock_inv.owed_len_le
+            owed_start_lt := hRel.clock_inv.owed_start_lt
+            turn_bound := hRel.clock_inv.turn_bound
+            deferred_clock := fun hne => Nat.le_trans (hRel.clock_inv.deferred_clock hne) hclk_le
+            row_now_le := fun i row hslot => Nat.le_trans (hRel.clock_inv.row_now_le i row hslot) hclk_le }
+        host_queue :=
+          { owed_match := by rw [howed_eq]; exact hRel.host_queue.owed_match
+            deferred_rows_sync := hRel.host_queue.deferred_rows_sync
+            deferred_row_logged := fun i row hslot hne hcm =>
+              List.mem_append_left _ (hRel.host_queue.deferred_row_logged i row hslot hne hcm)
+            deferred_owed_imp := hRel.host_queue.deferred_owed_imp
+            deferred_mask_bits := hRel.host_queue.deferred_mask_bits
+            deferred_at_far := hRel.host_queue.deferred_at_far
+            reports_owed_sound := hRel.host_queue.reports_owed_sound
+            advice_owed_sound := hRel.host_queue.advice_owed_sound
+            pending_reports_match := by rw [hrep_eq]; exact hRel.host_queue.pending_reports_match }
+        witness := ⟨cs, hreads', hwit.1, hwit.2.1, hwit.2.2⟩ }
   have hAt : r.At t [.host he] := by
     intro e he' t' ht'
     rw [List.mem_singleton] at he'; subst he'
@@ -1504,7 +1515,49 @@ theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
         simp only [CallsEv.time] at hta
         rw [htime] at hta; cases hta
         exact hfrom b hb tb htb
-  exact ⟨hRel', hAt, hOT⟩
+  exact ⟨hRel', hAt, hOT, hreads', hwit⟩
+
+
+/-- `step_host_non_conn_event_with` at the relation's own witness. -/
+theorem step_host_non_conn_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
+    (now eff : U64) (he : HostEv Msg)
+    (hRel : TcpTopRel mem laws config key s l h)
+    (heff : eff.val = max s.clock.val now.val)
+    (hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta →
+      ta ≤ (tcpHostForm config.receive_bytes key).clock l now)
+    (hnc : ∀ nm x, he ≠ .conn nm x)
+    (hnorep : noDeferredReply he = true)
+    (htime : he.time = some ((tcpHostForm config.receive_bytes key).clock l now))
+    (hevok : ∀ post cs,
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l ++ post) cs →
+      EvOk cs (toHostLog l) he)
+    (hport_in_use : ∀ t aw la, he = .refused t aw la .portInUse →
+      ∀ post cs,
+        HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l ++ post) cs →
+        let pre := toHostLog l
+        ∃ nm ∈ HostForm.names pre, ∃ c evs,
+          current (cs nm) (HostForm.subLog nm pre).length = some (c, evs) ∧
+          ended (proj (entries evs)) = false ∧
+          phase c.agreed (proj (entries evs)) ≠ .synSent ∧
+          phase c.agreed (proj (entries evs)) ≠ .synReceived ∧
+          ((phase c.agreed (proj (entries evs)) = .start ∧ listens evs = true ∧
+              ∃ aw', HostForm.awaitsAt nm pre = some aw' ∧ aw'.port = aw.port) ∨
+           (phase c.agreed (proj (entries evs)) ≠ .start ∧ c.pair.localSocket.port = aw.port)))
+    (hbelow : (CallsEv.host he).below = tookBelow tcpReading h xs)
+    (habove : (CallsEv.host he).above = tookAbove tcpReading h xs)
+    (hup : List.Forall₂ tcpReading.up (ups xs) (CallsEv.host he).up)
+    (hdown : List.Forall₂ tcpReading.down (downs xs) (CallsEv.host he).down) :
+    TcpTopRel mem laws config key { s with clock := eff } (l ++ [.host he]) (h ++ xs) ∧
+    (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) [.host he] ∧
+    OnTime (tcpHostForm config.receive_bytes key) l [.host he]
+      ((tcpHostForm config.receive_bytes key).clock l now)
+      ((tcpHostForm config.receive_bytes key).clock l now) := by
+  obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
+  obtain ⟨rel, at_, on, -⟩ := step_host_non_conn_event_with now eff he hRel heff hhost_le hnc hnorep
+    htime hevok hport_in_use hbelow habove hup hdown hreads hrows hnb hdue
+  exact ⟨rel, at_, on⟩
 
 end TcpLayerTopHandshakeHostSpecs
 

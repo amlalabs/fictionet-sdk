@@ -2,6 +2,7 @@ import TcpLayerTopHandshakeSpecs
 import TcpLayerHost
 import TcpLayerTopTimersTickRow
 import TcpLayerUser
+import TcpLayerTopArriveOver
 
 /-! # Phase 1 (`Handshake`) datagram, segment, and row-level `*_spec` lemmas
 
@@ -612,12 +613,18 @@ theorem take_falls_to_general_of_not_estab {M Bf Rn Rw Ow : Type} {mem : memory.
 
 /-! ## Arrival of a path probe notice -/
 
-theorem arrive_probe_due {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+/-- The path probe notice at a named witness: the host clock moves, the rows and
+the witness are kept. -/
+theorem arrive_probe_due_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (p : U8) (pn : fictionet_interface_datagrams.PathNotice)
-    (hRel : TcpTopRel mem laws config key s l h) :
-    ArriveObl mem laws config key s l h now (.ProbeDue p pn) := by
+    (hRel : TcpTopRel mem laws config key s l h) {cs : Nat → List (Inc Msg)}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
+    TcpLayerTopArriveOver.ArriveOblOver mem config key
+      (TcpLayerTopArriveOver.RowsKeptAt mem laws config key s cs) s l h now (.ProbeDue p pn) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := step_clock_spec mem s now
   let t := (tcpHostForm config.receive_bytes key).clock l now
   let ev : CallsEv Msg := .unmatchedPath t (tcpToAddr pn.source) (tcpToAddr pn.destination) pn.tos.val pn.mtu.val
@@ -625,13 +632,23 @@ theorem arrive_probe_due {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     simp only [tcpTakes,
       Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive,
       hclk, bind_ok, uncurry_apply_pair]
-  obtain ⟨hRel', hAt, hOT⟩ := step_noop_event (xs := [.below (.ProbeDue p pn)]) now eff ev hRel heff rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ h => by simp [ev] at h)
+  obtain ⟨hRel', hAt, hOT, hwit⟩ := step_noop_event_with (xs := [.below (.ProbeDue p pn)]) now eff ev hRel heff rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ h => by simp [ev] at h)
     (unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1 (by simp [ev]))
     (by simp [ev, CallsEv.below, tookBelow, tcpReading])
     (by simp [ev, CallsEv.above, tookAbove])
     (by simp [ev, CallsEv.up, ups])
-    (by simp [ev, CallsEv.down, downs])
-  exact ⟨.Done, { s with clock := eff }, harr, trivial, Or.inl ⟨[ev], hRel', hAt, hOT, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+    (by simp [ev, CallsEv.down, downs]) hreads hrows hnb hdue
+  exact ⟨.Done, { s with clock := eff }, harr, trivial, Or.inl ⟨[ev], ⟨hRel', rfl, hwit⟩, hAt, hOT, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+
+theorem arrive_probe_due {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (p : U8) (pn : fictionet_interface_datagrams.PathNotice)
+    (hRel : TcpTopRel mem laws config key s l h) :
+    ArriveObl mem laws config key s l h now (.ProbeDue p pn) := by
+  obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
+  exact TcpLayerTopArriveOver.ArriveOblOver.toArriveObl_of_rowsKept
+    (arrive_probe_due_with now p pn hRel hreads hrows hnb hdue)
 
 /-! ## Refused host calls -/
 
