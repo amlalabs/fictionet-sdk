@@ -521,7 +521,7 @@ theorem name_field_next (P : dns_message.Pieces) (p e : Usize) (hp : P.part = .N
     (h : dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop none qs an ns ar bytes ch
       P i out w = ok R) (hd : R.2.1 = true) (hlt : w.val < R.1.val) (hw : w.val ≤ out.length) :
     ∃ (P2 : dns_message.Pieces) (i2 w2 : Usize) (out2 : Slice U8),
-      w2.val = w.val + (a - p.val) ∧ out2.length = out.length ∧
+      w2.val = w.val + (a - p.val) ∧ out2.length = out.length ∧ w2.val ≤ out2.length ∧
       P2.header = none ∧ P2.section = P.section ∧ P2.record = P.record ∧
       (P.names.val = 1 → P2.part = .Tail) ∧
       (2 ≤ P.names.val → P2.part = .Names ∧ ∃ a' : Usize, a'.val = a ∧ P2.cursor = freshCur a' e ∧
@@ -545,14 +545,14 @@ theorem name_field_next (P : dns_message.Pieces) (p e : Usize) (hp : P.part = .N
       adv_names_last qs an ns ar bytes ch { P with cursor := c1 } hp1 hdone h1
     rw [emit_skip qs an ns ar bytes ch { P with cursor := c1 } P2 hh hs hadv2] at hcont
     exact ⟨P2, core.num.Usize.saturating_add 0#usize tk, core.num.Usize.saturating_add w tk, out1,
-      by rw [hsat]; omega, hol, by rw [hhd2]; exact hh, hsec2, hrec2,
+      by rw [hsat]; omega, hol, by rw [hsat, hol]; omega, by rw [hhd2]; exact hh, hsec2, hrec2,
       fun _ => hpart2, fun h2 => by exfalso; have h1' : P.names.val = 1 := h1; omega, hcont⟩
   · obtain ⟨P2, hadv2, hpart2, hcur2, hnm2, hsec2, -, hhd2, hrec2⟩ :=
       adv_names_mid qs an ns ar bytes ch { P with cursor := c1 } hp1 hdone
         (show 2 ≤ P.names.val by omega)
     rw [emit_skip qs an ns ar bytes ch { P with cursor := c1 } P2 hh hs hadv2] at hcont
     refine ⟨P2, core.num.Usize.saturating_add 0#usize tk, core.num.Usize.saturating_add w tk, out1,
-      by rw [hsat]; omega, hol, by rw [hhd2]; exact hh, hsec2, hrec2,
+      by rw [hsat]; omega, hol, by rw [hsat, hol]; omega, by rw [hhd2]; exact hh, hsec2, hrec2,
       fun h => absurd h h1, fun _ => ⟨hpart2, ev, hev, ?_, hnm2⟩, hcont⟩
     rw [hcur2]
     simp only [hend, hrec]
@@ -607,5 +607,233 @@ theorem fixed_inv (P : dns_message.Pieces) (hp : P.part = .Fixed) (hsec : P.sect
       rw [← h.1, hc]
 
 end Writer4
+
+/-! ## The one-record message -/
+
+theorem names_run (bytes : Slice U8) (ch : dns_message.Chains) (qs : Slice dns_message.Question)
+    (an ns ar : Slice dns_message.Record) (e : Usize) (hE : e.val ≤ bytes.length)
+    {k : Nat} {r r' : dns_message.DataRule} {p q : Usize} {tot : Nat}
+    (hS : SizesPath bytes ch e k r p q r' tot) :
+    ∀ (P : dns_message.Pieces) (i w : Usize) (out : Slice U8) (R : _),
+      P.part = .Names → P.cursor = freshCur p e → P.header = none → P.section.val < 4 →
+      P.record.data.end = e → P.names.val = k → 1 ≤ k →
+      dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop none qs an ns ar bytes ch
+        P i out w = ok R → R.2.1 = true → w.val ≤ out.length →
+      w.val + (e.val - p.val) ≤ R.1.val →
+      (∀ j, j < e.val - p.val →
+        (spec R.2.2.2.2.2).getD (w.val + j) 0 = (spec bytes).getD (p.val + j) 0) →
+      NamesPath bytes e.val k r p.val q.val r' ∧ p.val ≤ q.val ∧ tot = q.val - p.val := by
+  induction hS with
+  | nil p r => intro _ _ _ _ _ _ _ _ _ _ _ hk; omega
+  | cons k r r1 r' p p1 q sz tot hat hns htk hS ih =>
+    have hu : p1.val ≤ Usize.max := by scalar_tac
+    intro P i w out R hp hc hh hs hrec hk _ h hd hw hlen hcmp
+    obtain ⟨nm, t, hdn, hsz⟩ :=
+      name_field_flat qs an ns ar bytes ch P p e hp hc hh hs i w out R h hd hw hE hlen hcmp sz p1 hns
+    obtain ⟨hpa, hae, -⟩ := DnsEncFlat.decodeName_nil (spec bytes) e.val p.val hdn
+      (by rw [spec_length]; exact hE)
+    have hp1 : (⟨BitVec.ofNat _ p1.val⟩ : Usize) = p1 := by
+      cases p1; simp [UScalar.val]
+    have hm1 : 1 ≤ P.names.val := by omega
+    have hwl : w.val < R.1.val := by omega
+    obtain ⟨P2, i2, w2, out2, hw2, hol2, hro2, hh2, hs2, hr2, -, hmid, h2⟩ :=
+      name_field_next qs an ns ar bytes ch P p e hp hc hh hs hrec hm1 hdn hE i w out R h hd
+        hwl hw
+    clear h
+    rcases Nat.eq_zero_or_pos k with rfl | hk1
+    · cases hS with
+      | nil =>
+        refine ⟨.cons 0 r r1 r1 p.val p1.val p1.val nm t hat hdn hu
+          (by rw [hp1]; exact htk) (.nil _ _), by omega, by omega⟩
+    · obtain ⟨hpart2, a', ha', hcur2, hnm2⟩ := hmid (show 2 ≤ P.names.val by omega)
+      clear hmid
+      have ha'p : a' = p1 := UScalar.eq_of_val_eq ha'
+      rw [ha'p] at hcur2
+      have hnk : P2.names.val = k := by omega
+      have hl2 : w2.val + (e.val - p1.val) ≤ R.1.val := by omega
+      obtain ⟨hN, hpq, htot⟩ := ih P2 i2 w2 out2 R hpart2 hcur2 hh2 (by rw [hs2]; exact hs)
+        (by rw [hr2]; exact hrec) hnk hk1 h2 hd hro2 hl2 (fun j hj => by
+          have := hcmp (p1.val - p.val + j) (by omega)
+          rw [hw2, show w.val + (p1.val - p.val) + j = w.val + (p1.val - p.val + j) by omega, this]
+          congr 1; omega)
+      refine ⟨.cons k r r1 r' p.val p1.val q.val nm t hat hdn hu
+        (by rw [hp1]; exact htk) hN, by omega, by omega⟩
+
+theorem usz_mk_self (x : Usize) : (⟨BitVec.ofNat _ x.val⟩ : Usize) = x := by
+  cases x; simp [UScalar.val]
+
+/-- **A one-record message the encoder accepts and writes back over its
+RDATA has RDATA the spec reads, written in full, under 2^16 octets.** -/
+theorem one_record_rdata (msg : dns_message.Message) (rec : dns_message.Record) (bytes : Slice U8)
+    (sc sc' : dns_message.Scratch) (wm wm' : dns_message.WriteMessage) (out out' : Slice U8)
+    (n : Usize)
+    (hq : msg.questions.val = []) (han : msg.answers.val = [rec])
+    (hem : dns_message.Message.emitter msg bytes sc = ok (.Ok wm, sc'))
+    (hemit : dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit wm out =
+      ok ((n, true), wm', out'))
+    {nm : Dns.Name} {tn : Dns.Table}
+    (hown : Dns.decodeName (spec bytes) [] rec.name.wire.end.val rec.name.wire.start.val =
+      .ok (nm, rec.name.wire.end.val, tn))
+    (hoe : rec.name.wire.end.val ≤ bytes.length)
+    (hn : n.val = 12 + (rec.name.wire.end.val - rec.name.wire.start.val) + 10 +
+      (rec.data.end.val - rec.data.start.val))
+    (hcmp : ∀ j, j < rec.data.end.val - rec.data.start.val →
+      (spec out').getD (12 + (rec.name.wire.end.val - rec.name.wire.start.val) + 10 + j) 0 =
+        (spec bytes).getD (rec.data.start.val + j) 0)
+    (hmax : bytes.length + 32 ≤ Usize.max) :
+    rec.data.start.val ≤ rec.data.end.val ∧ rec.data.end.val ≤ bytes.length ∧
+      ∃ rd t, Dns.decodeRData (spec bytes) false [] (Dns.rdataFormat rec.kind.val rec.class.val)
+          rec.data.start.val rec.data.end.val = .ok (rd, t) ∧
+        Dns.slice (spec bytes) rec.data.start.val (rec.data.end.val - rec.data.start.val) =
+          Dns.flatRData rd ∧ rec.data.end.val - rec.data.start.val < 2 ^ 16 := by
+  obtain ⟨hd, P0, hP0, rfl⟩ := emitter_inv msg bytes sc wm sc' hem
+  simp [dns_message.Pieces.new, dns_message.Cursor.new] at hP0
+  have hh0 : P0.header = some hd := by rw [← hP0]
+  have hs0 : P0.section = 0#usize := by rw [← hP0]
+  have hi0 : P0.index = 0#usize := by rw [← hP0]
+  have hp0 : P0.part = .Start := by rw [← hP0]
+  clear hP0
+  have hbl : bytes.length = bytes.val.length := rfl
+  have hspo := DnsEncFlat.decodeName_nil (spec bytes) _ _ hown (by rw [spec_length]; exact hoe)
+  unfold dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit at hemit
+  obtain ⟨R, hR, hemit⟩ := DnsNameRun.bind_ok_inv hemit
+  obtain ⟨Rn, Rd, RP, Rc, Ri, Rout⟩ := R
+  simp only [Aeneas.Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hemit
+  obtain ⟨⟨hRn, hRd⟩, -, hRo⟩ := hemit
+  subst hRn hRd hRo
+  set qs := msg.questions
+  set an := msg.answers
+  set au := msg.authorities
+  set ad := msg.additionals
+  set ch := sc'.chains
+  set R := (Rn, true, RP, Rc, Ri, Rout)
+  have hR0 : dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop none qs an au ad bytes ch
+      P0 0#usize out 0#usize = ok R := hR
+  clear hR
+  -- the header
+  obtain ⟨tk0, out0, -, htk0, hroom0, -, hol0, hsat0, h1⟩ :=
+    emit_step_full qs an au ad bytes ch P0 _ _ 0#usize 0#usize out
+      (next_header qs an au ad bytes ch P0 hd hh0) R hR0 rfl (by show 0 < Rn.val; omega) (by simp)
+  rw [pieceOcts_len_header] at htk0
+  have hz0 : (0#usize).val = 0 := rfl
+  rw [hz0, htk0] at hsat0
+  -- the questions: none
+  set S1 : dns_message.Pieces := { P0 with header := none }
+  have hent1 := entry_none S1 qs an au ad (by show P0.section.val < 4; rw [hs0]; decide)
+    (by show _ ≤ P0.index.val; rw [hs0, hi0]; simp [Slice.length, hq])
+  obtain ⟨i1, hz1, hv1⟩ := usize_succ S1.section (by show P0.section.val + 1 ≤ _; rw [hs0]; scalar_tac)
+  have hv1' : i1.val = 1 := by rw [hv1]; show P0.section.val + 1 = 1; rw [hs0]; rfl
+  have ha1 := advance_start_none S1 qs an au ad bytes ch hp0 hent1 i1 hz1
+  rw [emit_skip qs an au ad bytes ch S1 _ rfl (by show P0.section.val < 4; rw [hs0]; decide) ha1]
+    at h1
+  -- the answer
+  set S2 : dns_message.Pieces := { S1 with «section» := i1, index := 0#usize }
+  have hent2 := entry_rec S2 qs an au ad rec (by show 1 ≤ i1.val ∧ i1.val ≤ 3; omega)
+    (by show (if i1.val = 1 then an else _).val[(0#usize).val]? = _; simp [hv1', an, han])
+  have ha2 := advance_start S2 qs an au ad bytes ch rec hp0 hent2
+  have hs2 : S2.section.val < 4 := by show i1.val < 4; omega
+  rw [emit_skip qs an au ad bytes ch S2 _ rfl hs2 ha2] at h1
+  -- its owner
+  obtain ⟨ev, c1, hev, hdone, hend, ha3, ha4⟩ := owner_step qs an au ad (ownerSt S2 rec) bytes ch
+    rec.name.wire.start rec.name.wire.end rfl rfl hown hoe
+  obtain ⟨tk1, out1, -, htk1, hroom1, -, hol1, hsat1, h2⟩ :=
+    emit_step_full qs an au ad bytes ch (ownerSt S2 rec) _ _ _ _ out0
+      (next_give qs an au ad bytes ch (ownerSt S2 rec) _ _ rfl hs2 ha3) R h1 rfl
+      (by rw [hsat0]; show _ < Rn.val; omega) (by rw [hsat0, hol0]; rw [hz0] at hroom0; omega)
+  have htk1v : tk1.val = rec.name.wire.end.val - rec.name.wire.start.val := by
+    rw [htk1]; simp only [pieceOcts]
+    rw [slice_length _ (by rw [spec_length, hev]; omega), hev]
+  rw [emit_skip qs an au ad bytes ch { ownerSt S2 rec with cursor := c1 } _ rfl hs2 ha4] at h2
+  rw [hsat0, htk1v] at hsat1
+  -- the fixed fields
+  set S5 : dns_message.Pieces := { ownerSt S2 rec with cursor := c1, part := .Fixed }
+  have hsec5 : S5.section ≠ 0#usize := by
+    intro h; have := congrArg UScalar.val h; change i1.val = 0 at this; omega
+  obtain ⟨v5, hv5⟩ := emit_next_ok qs an au ad bytes ch S5 _ _ _ R h2
+  obtain ⟨r5, P6, ha5⟩ := advance_ok_of_next qs an au ad bytes ch S5 rfl hs2 _ hv5
+  rcases fixed_inv qs an au ad bytes ch S5 rfl hsec5 r5 P6 ha5 with ⟨e5, rfl⟩ |
+    ⟨w, hrw, hsz, rfl, rfl⟩
+  · have := (emit_stop qs an au ad bytes ch S5 P6 _ _ out1 _ (Or.inr ⟨e5, rfl⟩)
+      (next_err qs an au ad bytes ch S5 P6 e5 rfl hs2 ha5) R h2).1
+    have := congrArg UScalar.val this
+    change Rn.val = _ at this
+    rw [hsat1] at this; omega
+  obtain ⟨tk2, out2, -, htk2, hroom2, -, hol2, hsat2, h3⟩ :=
+    emit_step_full qs an au ad bytes ch S5 _ _ _ _ out1
+      (next_give qs an au ad bytes ch S5 _ _ rfl hs2 ha5) R h2 rfl
+      (by rw [hsat1]; show _ < Rn.val; omega) (by rw [hsat1, hol1]; rw [hsat0, htk1v] at hroom1; omega)
+  rw [pieceOcts_len_record] at htk2
+  rw [hsat1, htk2] at hsat2
+  obtain ⟨hse, hel, r0, hnew, p, q, k, tot, r1, r2, r3, hk2, hsp, hqe, hcl1, hpe, hS, hk2', hcl2,
+    hfin, hcount, hnames0, hnames, hsize⟩ := rdata_walk_inv rec bytes ch w hrw
+  have hNP : NamesPath bytes rec.data.end.val k r1 p.val q.val r2 ∧ p.val ≤ q.val ∧
+      tot = q.val - p.val := by
+    rcases Nat.eq_zero_or_pos k with rfl | hk1
+    · cases hS with
+      | nil => exact ⟨.nil _ _, le_rfl, by omega⟩
+    have hnm := hnames (by omega)
+    have hpde : p.val < rec.data.end.val := by
+      cases hS with
+      | nil => omega
+      | cons _ _ _ _ _ p1 _ sz _ _ hns _ _ =>
+        rcases name_size_inv bytes ch p rec.data.end sz p1 hel hns with
+          ⟨k', hrun, -, hke, -⟩ | ⟨k', hrun, -, hke, -⟩ <;>
+        · have := litRun_ge hrun; omega
+    set S6 : dns_message.Pieces := recPrefix S5 w
+    have ha6 := advance_prefix S6 qs an au ad bytes ch rfl
+    obtain ⟨i3, w3, out3, hw3v, hw3, h4⟩ : ∃ (i3 w3 : Usize) (out3 : Slice U8),
+        w3.val = 22 + (rec.name.wire.end.val - rec.name.wire.start.val) +
+          (p.val - rec.data.start.val) ∧ w3.val ≤ out3.length ∧
+        dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop none qs an au ad bytes ch
+          (prefSt S6) i3 out3 w3 = ok R := by
+      by_cases hds : S6.record.data.start < S6.names_at
+      · simp only [hds, ↓reduceIte] at ha6
+        have hds' := hds
+        rw [UScalar.lt_equiv] at hds'
+        change rec.data.start.val < w.names.val at hds'
+        rw [hnm] at hds'
+        obtain ⟨tk3, out4, -, htk3, hroom3, -, hol3, hsat3, h5⟩ :=
+          emit_step_full qs an au ad bytes ch S6 _ _ _ _ out2
+            (next_give qs an au ad bytes ch S6 _ _ rfl hs2 ha6) R h3 rfl
+            (by rw [hsat2]; show _ < Rn.val; omega)
+            (by rw [hsat2, hol2]; rw [hsat1, htk2] at hroom2; omega)
+        have htk3v : tk3.val = p.val - rec.data.start.val := by
+          rw [htk3]; simp only [pieceOcts]
+          change (Dns.slice _ rec.data.start.val (w.names.val - rec.data.start.val)).length = _
+          rw [hnm, slice_length _ (by rw [spec_length]; omega)]
+        refine ⟨_, _, out4, by rw [hsat3, hsat2, htk3v]; omega, by rw [hsat3, hol3]; rw [hsat2] at hroom3; omega,
+          h5⟩
+      · simp only [hds, ↓reduceIte] at ha6
+        have hds' : ¬ rec.data.start.val < p.val := by
+          intro hc; apply hds; rw [UScalar.lt_equiv]; change rec.data.start.val < w.names.val
+          rw [hnm]; exact hc
+        rw [emit_skip qs an au ad bytes ch S6 _ rfl hs2 ha6] at h3
+        exact ⟨_, _, out2, by rw [hsat2]; omega, by rw [hsat2, hol2]; rw [hsat1, htk2] at hroom2; omega,
+          h3⟩
+    have hc0 : w.count ≠ 0#u8 := by
+      intro hc; have := congrArg UScalar.val hc; change w.count.val = 0 at this; omega
+    have hpart : (prefSt S6).part = .Names := by
+      show (if w.count = 0#u8 then _ else _) = _
+      simp only [hc0, ↓reduceIte]
+    have hcur : (prefSt S6).cursor = freshCur p rec.data.end := by
+      show freshCur w.names rec.data.end = _
+      rw [hnm]
+    exact names_run bytes ch qs an au ad rec.data.end hel hS (prefSt S6) i3 w3 out3 R hpart hcur rfl
+      hs2 rfl hcount hk1 h4 rfl hw3 (by rw [hw3v]; show _ ≤ Rn.val; omega) (fun j hj => by
+        have := hcmp (p.val - rec.data.start.val + j) (by omega)
+        rw [hw3v, show 22 + (rec.name.wire.end.val - rec.name.wire.start.val) +
+          (p.val - rec.data.start.val) + j = 12 + (rec.name.wire.end.val - rec.name.wire.start.val) +
+          10 + (p.val - rec.data.start.val + j) by omega]
+        rw [this, show rec.data.start.val + (p.val - rec.data.start.val + j) = p.val + j by omega])
+  obtain ⟨hN, hpq, htot⟩ := hNP
+  have hW : WalkPath bytes rec.data.start.val rec.data.end.val r0 :=
+    ⟨p.val, q.val, k, r1, r2, r3, hk2, hsp, hqe, by rw [usz_mk_self]; exact hcl1, hpe, hN, hk2',
+      by rw [usz_mk_self]; exact hcl2, hfin⟩
+  obtain ⟨rd, t, hdec, hflat⟩ := walkPath_decode rec.kind rec.class bytes _ _ r0
+    (by rw [usz_mk_self]; exact hnew) hW hse hel hmax
+  refine ⟨hse, hel, rd, t, hdec, hflat, ?_⟩
+  have hel' : rec.data.end.val ≤ Usize.max := by omega
+  have : w.size.val = rec.data.end.val - rec.data.start.val := by rw [hsize]; omega
+  omega
 
 end DnsEncBack
