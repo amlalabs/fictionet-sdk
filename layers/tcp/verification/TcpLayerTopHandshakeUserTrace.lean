@@ -236,13 +236,12 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_or_setting
       refine ⟨j, x, m, hjk, by rwa [take_snoc_le tr e (by omega)],
         by rwa [take_snoc_le tr e (by omega)],
         by rwa [take_snoc_le tr e (by omega)], ?_⟩
-      rcases hdisj with ⟨i, s, n, hij, hi, hss, hout, hr, honce⟩ | ⟨hts, i, s, n, hij, hi, hr, htsm⟩
+      rcases hdisj with ⟨i, s, n, hij, hi, hss, hout, hr, honce⟩ | ⟨hts, hticks⟩
       · refine Or.inl ⟨i, s, n, hij, by rwa [getElem?_snoc_lt (by omega)],
           by rwa [take_snoc_le tr e (by omega)],
           by rwa [take_snoc_le tr e (by omega)], hr, ?_⟩
         rwa [take_snoc_le tr e (by omega)]
-      · exact Or.inr ⟨by rwa [take_snoc_le tr e (by omega)], i, s, n, hij,
-          by rwa [getElem?_snoc_lt (by omega)], hr, htsm⟩
+      · exact Or.inr ⟨by rwa [take_snoc_le tr e (by omega)], hticks⟩
     -- RttPerRttOk
     · intro i j s n x m hij _ hi hj hss honce hout hsampling
       have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])

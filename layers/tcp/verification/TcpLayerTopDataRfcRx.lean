@@ -314,15 +314,14 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
     · rw [take_snoc_of_le (Nat.le_of_lt hltk)]; exact htrig
     · rw [take_snoc_of_le (Nat.le_of_lt hltk)]; exact hno
     · rw [take_snoc_of_le (by omega)]; exact hacks
-    · rcases hdisj with ⟨i, s, n, hij, hi, hss, hocc, hdt, hok⟩ | ⟨hts, i, s, n, hij, hi, hdt, hech⟩
+    · rcases hdisj with ⟨i, s, n, hij, hi, hss, hocc, hdt, hok⟩ | ⟨hts, hticks⟩
       · left
         refine ⟨i, s, n, hij, by rw [getElem?_snoc_lt (by omega)]; exact hi,
           by rw [take_snoc_of_le (by omega)]; exact hss,
           by rw [take_snoc_of_le (by omega)]; exact hocc,
           hdt, by rw [take_snoc_of_le (by omega)]; exact hok⟩
       · right
-        exact ⟨by rw [take_snoc_of_le (by omega)]; exact hts,
-          i, s, n, hij, by rw [getElem?_snoc_lt (by omega)]; exact hi, hdt, hech⟩
+        exact ⟨by rw [take_snoc_of_le (by omega)]; exact hts, hticks⟩
   -- 10. RttPerRttOk (j < tr.length via hnp10; j = tr.length impossible since reactionEnd = length!)
   · intro i j s n rx0 m0 hij hre hi hj hss hso hocc hsampling
     by_cases hltj : j < tr.length

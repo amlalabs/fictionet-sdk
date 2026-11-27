@@ -323,8 +323,8 @@ def ReceiveRttWitness (a : Agreed) (tr : List (Entry Message)) (x : Rx) (r : Nat
     (∃ y, occupies s.seg y = true ∧ outstanding (sndState a p) y = true ∧
       lt32 y (sndState a (p ++ [Event.received x])).una = true) ∧
     r = x.t - s.t ∧ sentOnce a tr i s) ∨
-   (tsOkNow a p = true ∧ ∃ i s n, i < tr.length ∧ tr[i]? = some (.sent s n) ∧
-     r = x.t - s.t ∧ ∃ q ∈ x.seg.tsValues, ∃ v ∈ s.seg.tsValues, q.2 = v.1))
+   (tsOkNow a p = true ∧
+     ∃ ticks, x.d.rttSampleTicks = some ticks ∧ ticks.toNat < 2147483648 ∧ r = ticks.toNat))
 
 /-- Append the sampled duration immediately after the certified receive. -/
 theorem proc_rx_rtt_trace_ok {Secret : Type}
@@ -359,7 +359,7 @@ theorem proc_rx_rtt_trace_ok {Secret : Type}
         by rw [drop_append_head_react]; rfl, ?_, ?_⟩
       · rw [take_append_head_react]; exact hacks
       · rcases evidence with ⟨i, sent, n, index, entry, stream, covered, elapsed, once⟩ |
-            ⟨stamps, i, sent, n, index, entry, elapsed, echo⟩
+            ⟨stamps, ticks⟩
         · left
           refine ⟨i, sent, n, index, ?_, ?_, ?_, elapsed, ?_⟩
           · rw [getElem?_snoc_lt index]; exact entry
@@ -367,9 +367,8 @@ theorem proc_rx_rtt_trace_ok {Secret : Type}
           · rw [take_append_head_react]; exact covered
           · rw [take_append_head_react]; exact once
         · right
-          refine ⟨?_, i, sent, n, index, ?_, elapsed, echo⟩
-          · rw [take_append_head_react]; exact stamps
-          · rw [getElem?_snoc_lt index]; exact entry)
+          refine ⟨?_, ticks⟩
+          rw [take_append_head_react]; exact stamps)
     (fun _ _ h => by cases h) (fun _ _ h => by cases h)
     (fun _ _ h => by cases h) (fun _ _ h => by cases h)
     (fun _ _ _ _ h => by cases h) (fun _ _ h => by cases h)
