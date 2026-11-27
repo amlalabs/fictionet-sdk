@@ -647,6 +647,8 @@ package layerTcp where
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstBurst
 -- SYN-SENT: the bare SYN,ACK arrival (ArriveObl).
 @[default_target] lean_lib TcpLayerTopHandshakeSynSentEstArrive
+-- SYN-SENT: the arrival of a SYN,ACK carrying text (ArriveObl).
+@[default_target] lean_lib TcpLayerTopHandshakeSynSentEstTextArrive
 -- Host reads with a record's live log read under another Agreed (SYN-SENT handshakes).
 @[default_target] lean_lib TcpLayerTopHandshakeHostReadsSwap
 -- SYN-SENT: the timestamp, ECN, keep-alive, Karn and retransmission fields of that row.
