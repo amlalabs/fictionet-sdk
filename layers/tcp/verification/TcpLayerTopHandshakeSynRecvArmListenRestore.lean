@@ -88,8 +88,7 @@ theorem arm_toListen_restore {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStor
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
     (hrow : arrive.Conn.restore_time_wait mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } = ok c')
-    (hnoProbe : ∀ saved, row.reopen.saved = some saved → saved.keep_alive_owed = .No) :
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } = ok c') :
     ArriveObl mem laws config key s l h now b := by
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   obtain ⟨hb, hfits, hret, hdisp, hxt⟩ := arm_inputs F hR hRows hft hm hbelow_eq hloc_eq hretRoute
@@ -97,7 +96,14 @@ theorem arm_toListen_restore {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStor
   have hneClosed : row.state ≠ .Closed := by rw [hsr]; intro impossible; cases impossible
   have active : ActiveRowInc mem laws s cs l at_ row inc :=
     ⟨hslot, hneClosed, by rw [hcs_nm]; simp, hm⟩
-  obtain ⟨_, _, sv, _, _, present, _, _⟩ := savedTw_of_rowsInv hRows active hftw
+  obtain ⟨_, _, sv, _, _, present, _, saved⟩ := savedTw_of_rowsInv hRows active hftw
+  -- The saved TIME-WAIT incarnation owes no keep-alive (`SavedRestoreWf.probe_clear`).
+  have restoreWf : TcpLayerTopTimersTickSlot.SavedRestoreWf sv row.now.val := by
+    have body := saved
+    unfold SavedTw TcpLayerTopTimersTickSlot.ReopenBody at body
+    dsimp only at body
+    repeat (first | exact body | replace body := body.2)
+  have noProbe : sv.keep_alive_owed = .No := restoreWf.probe_clear
   let timed := { row with now := eff }
   obtain ⟨mask, restore, hmask, refresh⟩ :=
     TcpLayerTopTimersTickRto.restore_time_wait_refresh_spec
@@ -140,7 +146,7 @@ theorem arm_toListen_restore {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStor
     hrel hR hRows hNB hDue hslot hsr hftw hcs_nm hm hx_act hxt hb hfits
     hret hdisp hchallenge hrecv hclk2 F.owed F.owed_start F.owed_len F.key_eq F.turn hrep F.advice_owed
     F.deferred_mask F.deferred_at (F.back_count _) (F.back_other _) eff hn
-    (Nat.le_of_eq (congrArg UScalar.val F.clock2).symm) (F.back_at _) (hnoProbe sv present) hmask
+    (Nat.le_of_eq (congrArg UScalar.val F.clock2).symm) (F.back_at _) noProbe hmask
     (fun pre prev hcs => ⟨rxs_dropLast_time_le (htimes pre prev hcs),
       lastKeepAliveTime_dropLast_le (htimes pre prev hcs)⟩)
     hcold

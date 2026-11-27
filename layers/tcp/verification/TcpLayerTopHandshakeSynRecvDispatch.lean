@@ -129,7 +129,6 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
       row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log) row.incarnation.challenge.window_ms.val)
-    (hnoProbe : ∀ saved, row.reopen.saved = some saved → saved.keep_alive_owed = .No)
     (hcrossing : ∀ {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow}
       {back2 : Option (conn.Conn Bf Rn) → Rw} {sg : arrive.Seg} {ends : conn.Ends}
       {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
@@ -260,7 +259,7 @@ theorem synRecv_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
         rw [hseg_hdr]
       exact TcpLayerTopHandshakeSynRecvDispatchOutcome.synRecv_of_outcome F hRel hR hRows hNB hDue hslot
         hsr hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq (hbcast_eq.symm.trans hnot_broadcast) hack_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr
-        wr hrw hU env hseg (ordinary quiet) hopen classified hproc (hchallenge inc hm) hnoProbe
+        wr hrw hU env hseg (ordinary quiet) hopen classified hproc (hchallenge inc hm)
     · have notListen : c'.state ≠ .Listen := by
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, wrote⟩ := crossing.written
         intro listened
