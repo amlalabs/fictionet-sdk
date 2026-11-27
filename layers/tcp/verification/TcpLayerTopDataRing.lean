@@ -306,6 +306,127 @@ theorem ring_extend_spec {B : Type}
   refine ⟨{ r with len := l1 }, rfl, rfl, rfl, ?_, by dsimp only; omega⟩
   exact ⟨hwf_cap, by dsimp only; omega, hwf_pos, fun hz => by dsimp only at hz; exact ⟨(hwf_zero hz).1, by dsimp only; omega⟩⟩
 
+/-- A bounded span of a lawful send ring always yields the native pair
+of reader slices, including the span that wraps at the end of storage. -/
+theorem ring_run_at_spec {B : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    (lw : PoolProofs.Lawful bR bM) (r : ring.Ring B) (offset count : Usize)
+    (wf : RingWf lw r) (span : offset.val + count.val ≤ r.len.val) :
+    ∃ first second, ring.Ring.run_at bR bM r offset count = ok (first, second) ∧
+      first.length + second.length = count.val := by
+  have total : ∃ first second, ring.Ring.run_at bR bM r offset count = ok (first, second) := by
+    unfold ring.Ring.run_at
+    rw [lw.as_ref, bind_ok]
+    by_cases empty : count = 0#usize
+    · simp only [empty, ↓reduceIte, lift, bind_ok]
+      exact ⟨_, _, rfl⟩
+    · simp only [empty, ↓reduceIte]
+      set storage := lw.view r.storage with storageEq
+      set capacity := Slice.len storage
+      have cap : capacity.val = storage.length := Slice.len_val _
+      obtain ⟨capSmall, lenFits, startFits, _⟩ := wf
+      rw [← storageEq] at capSmall lenFits startFits
+      have nonempty : 0 < count.val := by
+        by_contra zero
+        have zeroValue : (0#usize).val = 0 := rfl
+        exact empty (UScalar.eq_of_val_eq (by omega))
+      have capPos : 0 < capacity.val := by omega
+      have start : r.start.val < capacity.val := by
+        rw [cap]
+        exact startFits (by omega)
+      obtain ⟨at0, addOffset, at0Value⟩ := ok_of_spec (UScalar.add_spec (x := r.start)
+        (y := offset) (by rw [usize_max_eq]; omega))
+      obtain ⟨at1, wrapped, _, at1Bound⟩ := ring_wrap_spec at0 capacity capPos (by omega)
+      obtain ⟨finish, addCount, finishValue⟩ := ok_of_spec (UScalar.add_spec (x := at1)
+        (y := count) (by rw [usize_max_eq]; omega))
+      rw [addOffset, bind_ok, wrapped, bind_ok, addCount, bind_ok]
+      by_cases fits : finish ≤ capacity
+      · have bound : finish.val ≤ storage.length := by rw [← cap]; exact fits
+        obtain ⟨first, read, _, _⟩ := ok_of_spec
+          (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
+            { start := at1, «end» := finish } storage (by change at1.val ≤ finish.val; omega) bound)
+        simp only [fits, ↓reduceIte, Slice.index_SliceIndexRangeUsizeSliceInst, read, lift, bind_ok]
+        exact ⟨first, _, rfl⟩
+      · have bound : capacity.val ≤ finish.val := by
+          exact Nat.le_of_lt (Nat.lt_of_not_ge fits)
+        obtain ⟨rest, subtract, restValue, _⟩ := ok_of_spec
+          (UScalar.sub_spec (x := finish) (y := capacity) bound)
+        obtain ⟨first, readFirst, _, _⟩ := ok_of_spec
+          (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec
+            { start := at1 } storage (by change at1.val ≤ storage.length; omega))
+        obtain ⟨second, readSecond, _, _⟩ := ok_of_spec
+          (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
+            { «end» := rest } storage (by change rest.val ≤ storage.length; omega))
+        simp only [fits, ↓reduceIte, Slice.index_SliceIndexRangeFromUsizeSliceInst, readFirst, bind_ok,
+          subtract, Slice.index_SliceIndexRangeToUsizeSliceInst, readSecond]
+        exact ⟨first, second, rfl⟩
+  obtain ⟨first, second, run⟩ := total
+  obtain ⟨_, _, length, _⟩ := TcpLayerSegmentOut.run_at_facts bR bM r offset count first second run
+  exact ⟨first, second, run, length⟩
+
+#print axioms ring_run_at_spec
+
+/-- The native writer copies the whole bounded payload and computes its
+checksum in the same pass, even when the send ring wraps. -/
+theorem copy_text_total {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM) (row : conn.Conn B E)
+    (sum : fictionet_codec.checksum.Internet) (offset : Usize) (out : Slice U8)
+    (wf : RingWf lw row.send_buffer) (span : offset.val + out.length ≤ row.send_buffer.len.val)
+    (bounded : out.length + 8 ≤ Usize.max) :
+    ∃ sum' out', output.Conn.copy_text bR bM eR eM row sum offset out = ok (sum', out') ∧
+      out'.length = out.length ∧ sum' = out'.val.foldl CodecMeaning.ibyte sum := by
+  have total : ∃ sum' out', output.Conn.copy_text bR bM eR eM row sum offset out = ok (sum', out') := by
+    obtain ⟨first, second, run, spanLength⟩ :=
+      ring_run_at_spec lw row.send_buffer offset (Slice.len out) wf (by rwa [Slice.len_val])
+    rw [Slice.len_val] at spanLength
+    unfold output.Conn.copy_text
+    dsimp only
+    rw [run, bind_ok]
+    simp only [uncurry_apply_pair]
+    obtain ⟨⟨lead, putPrefix⟩, prefixRead, _, prefixLength, putPrefixValue⟩ := ok_of_spec
+      (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec { «end» := Slice.len first } out
+        (by rw [Slice.len_val]; omega))
+    have prefixSize : first.val.length = lead.val.length := by
+      change first.length = lead.length
+      simpa only [Slice.len_val] using prefixLength.symm
+    obtain ⟨⟨_, sum1, filledPrefix⟩, prefixCopy, _, _, _⟩ :=
+      ok_of_spec (CodecMeaning.copy_spec sum first lead prefixSize (by
+        change first.length + 8 ≤ Usize.max
+        omega))
+    simp only [Slice.index_mut_SliceIndexRangeToUsizeSliceInst, prefixRead, bind_ok, uncurry_apply_pair,
+      prefixCopy]
+    have checkedEmpty : core.slice.Slice.is_empty second = ok (decide (second.length = 0)) := rfl
+    rw [checkedEmpty, bind_ok]
+    by_cases noSecond : second.length = 0
+    · simp only [noSecond, decide_true, ↓reduceIte]
+      exact ⟨_, _, rfl⟩
+    · simp only [noSecond, decide_false, Bool.false_eq_true, ↓reduceIte]
+      have sameLength : (putPrefix filledPrefix).length = out.length := by
+        change (putPrefix filledPrefix).val.length = out.val.length
+        rw [putPrefixValue, setSlice_length]
+      obtain ⟨⟨suffix, putSuffix⟩, suffixRead, _, suffixLength, _⟩ := ok_of_spec
+        (core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut.step_spec { start := Slice.len first }
+          (putPrefix filledPrefix) (by rw [sameLength, Slice.len_val]; omega))
+      have suffixSize : second.val.length = suffix.val.length := by
+        change second.length = suffix.length
+        simp only [sameLength, Slice.len_val] at suffixLength
+        omega
+      obtain ⟨⟨_, sum2, filledSuffix⟩, suffixCopy, _, _, _⟩ :=
+        ok_of_spec (CodecMeaning.copy_spec sum1 second suffix suffixSize (by
+          change second.length + 8 ≤ Usize.max
+          omega))
+      simp only [Slice.index_mut_SliceIndexRangeFromUsizeSliceInst, suffixRead, bind_ok,
+        uncurry_apply_pair, suffixCopy]
+      exact ⟨sum2, putSuffix filledSuffix, rfl⟩
+  obtain ⟨sum', out', run⟩ := total
+  obtain ⟨_, _, _, length, computed⟩ :=
+    TcpLayerSegmentOut.copy_text_facts bR bM eR eM row sum offset out sum' out' bounded run
+  exact ⟨sum', out', run, length, computed⟩
+
+#print axioms copy_text_total
+
 /-! ## `ring.Ring.read_at` -/
 
 theorem ring_read_at_spec {B : Type}
