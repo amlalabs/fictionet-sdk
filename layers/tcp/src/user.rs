@@ -271,6 +271,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.send.max == self.incarnation.send.iss
     }
 
+    /// Whether the row is in SYN-RECEIVED with its SYN,ACK not yet gone
+    /// (SND.UNA = SND.MAX = ISS, the ISS seated or not): no SYN of this end
+    /// exists.
+    #[must_use]
+    pub const fn syn_ack_unsent(&self) -> bool {
+        matches!(self.incarnation.state, State::SynReceived)
+            & (self.incarnation.send.max == self.incarnation.send.iss)
+            & (self.incarnation.send.una == self.incarnation.send.iss)
+    }
+
     /// Seats the ISS `iss` (wire value), lifted, while the first SYN has
     /// not gone (`syn_unsent`): the ISN is the clock's at the time that SYN
     /// is sent (RFC 9293 section 3.4.1).
@@ -423,7 +433,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.send.wl1 = self.incarnation.recv.irs;
         self.incarnation.state = State::SynReceived;
         self.refresh_cold_mask();
-        self.offer_window();
+        self.offer_syn_window();
         self.changed = true;
     }
 

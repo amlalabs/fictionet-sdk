@@ -37,7 +37,7 @@ pub use congestion::{
 };
 pub use conn::{
     Agreed, Answered, Bound, COLD_DEFERRED, COLD_RX, COLD_TX, Cc, ChallengeLimit, CloseReport,
-    Conn, DEFAULT_CHALLENGE_LIMIT, DEFAULT_R2_MS, Ecn, EcnState, Ends, Fin, FirstHandoff,
+    Conn, Crossing, DEFAULT_CHALLENGE_LIMIT, DEFAULT_R2_MS, Ecn, EcnState, Ends, Fin, FirstHandoff,
     IcmpReport, Idle, Incarnation, Isn, KarnRtt, KeepAlive, MIN_R2_SYN_MS, MSL_MS, Nagle, Opened,
     PartialAck, R1_RETRANSMISSIONS, RecvCold, ReopenState, Report, ReportSwitch, Reports, Reset,
     RetransLimits, Sack, Scaling, SendCold, Settings, Stamps, State, Timers,
@@ -234,7 +234,8 @@ pub const RESETS: usize = 4;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Arrived {
     /// Not taken: the host holds as many resets as it can, and sends one
-    /// at the next pull. The segment is lost, as one lost on the wire.
+    /// at the next pull; or the segment is for a SYN-SENT row whose SYN has
+    /// not gone yet. The segment is lost, as one lost on the wire.
     Untaken,
     /// Not a segment `rfc/tcp` decodes: dropped.
     Dropped,
@@ -1059,6 +1060,9 @@ impl<M: Memory> Tcp<M> {
         } else {
             at
         };
+        if self.syn_sent_unsent(at) {
+            return Arrived::Untaken;
+        }
         if self.owed_len == self.owed.as_ref().len()
             && (self.row_would_owe_reset(at, &seg)
                 || self.listen_syn_would_owe_reset(at, &seg, decoded.options.mss))
@@ -1150,6 +1154,22 @@ impl<M: Memory> Tcp<M> {
         closed
     }
 
+    /// Whether row `at` is in SYN-SENT with its SYN still to go (SND.MAX =
+    /// ISS, the ISS seated or not). An active OPEN issues its SYN before
+    /// SYN-SENT exists (RFC 9293 section 3.10.1), so such a row takes no
+    /// segment; once the SYN has gone the SYN-SENT rules judge them.
+    #[cold]
+    #[inline(never)]
+    fn syn_sent_unsent(&self, at: usize) -> bool {
+        match self.rows.row(at) {
+            Some(row) => {
+                matches!(row.incarnation.state, State::SynSent)
+                    & (row.incarnation.send.max == row.incarnation.send.iss)
+            }
+            None => false,
+        }
+    }
+
     /// Whether processing `seg` on row `at` at `now` could push a reset onto
     /// `self.owed`.
     ///
@@ -1189,17 +1209,22 @@ impl<M: Memory> Tcp<M> {
 
     /// A SYN opening a listener or reopening TIME-WAIT owes a reset when it
     /// leaves no send room. A fresh connection starts with a path allowance
-    /// and default MSS larger than the Timestamps option.
+    /// and default MSS larger than the Timestamps option. In SYN-SENT a SYN
+    /// or SYN,ACK owes one when it leaves an effective send MSS of 0, the
+    /// decision `arrive_syn_sent` makes (RFC 9293 section 3.7.1).
     #[cold]
     #[inline(never)]
     fn listen_syn_would_owe_reset(&self, at: usize, seg: &Seg, mss: Option<u16>) -> bool {
-        let Some(mss) = mss else {
-            return false;
-        };
         if !has(seg.flags, SYN) || has(seg.flags, RST) {
             return false;
         }
         let Some(row) = self.rows.row(at) else {
+            return false;
+        };
+        if matches!(row.incarnation.state, State::SynSent) {
+            return row.send_mss_for(mss, seg.stamps.is_some()) == 0;
+        }
+        let Some(mss) = mss else {
             return false;
         };
         let no_room = mss == 0
@@ -2769,10 +2794,6 @@ fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>
             )
         }
         State::SynSent => {
-            if row.syn_unsent() & !has(seg.flags, ACK) & !has(seg.flags, RST) & has(seg.flags, SYN)
-            {
-                seat_syn_iss(row, key, now);
-            }
             let shift = row.incarnation.agreed.receive_shift;
             row.arrive_syn_sent(
                 decoded.options.mss,

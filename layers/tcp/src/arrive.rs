@@ -8,9 +8,10 @@ use fictionet_proto_tcp::segment::{Decoded, Permitted, SackBlock};
 use crate::assemble::Run;
 use crate::congestion::{self, Algorithm, Recovery, Repair, Resend};
 use crate::conn::{
-    COLD_IW, COLD_LIMITED, COLD_RX, CloseReport, Conn, DEFAULT_MSS_V4, DEFAULT_MSS_V6, Ecn, Fin,
-    MSS_V4, MSS_V6, Opened, PartialAck, Sack, Scaling, Stamps, State,
+    COLD_IW, COLD_LIMITED, COLD_RX, CloseReport, Conn, Crossing, DEFAULT_MSS_V4, DEFAULT_MSS_V6,
+    Ecn, Fin, MSS_V4, MSS_V6, Opened, PartialAck, Sack, Scaling, Stamps, State,
 };
+use crate::output::shift_for;
 use crate::seq::{CYCLE, FAR, LIMIT, in_window, le32, lift_seq, lt32, max64, min64, sub0, wire};
 
 /// FIN.
@@ -340,9 +341,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             }
             return Reply::None;
         }
-        self.incarnation.send_cold.crossing_ts_offer = self.syn_timestamp_offer()
-            && self.incarnation.send.iss < self.incarnation.send.max
-            && matches!(self.incarnation.agreed.stamps, Stamps::Off);
+        self.incarnation.send_cold.crossing =
+            if self.incarnation.send.iss < self.incarnation.send.max {
+                Crossing::Awaited
+            } else {
+                Crossing::Settled
+            };
         self.incarnation.state = State::SynReceived;
         self.refresh_cold_mask();
         self.incarnation.send.next = self.incarnation.send.iss;
@@ -619,9 +623,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             }
             return Reply::None;
         }
+        let crossing = self.crossing_awaited();
         let has_ack = has(seg.flags, ACK);
         let ce_ecn = ce & matches!(self.incarnation.agreed.ecn, Ecn::On);
-        if (matches!(self.incarnation.agreed.sack, Sack::On)
+        let reply = if (matches!(self.incarnation.agreed.sack, Sack::On)
             & (decoded.options.sack_len > 0)
             & has_ack)
             | ce_ecn
@@ -635,7 +640,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             )
         } else {
             self.arrive_open(seg, bytes)
+        };
+        if crossing {
+            self.crossing_syn_ack(seg.stamps, decoded.options.window_scale);
         }
+        reply
     }
 
     /// Records incoming SACK blocks in `sacked` (RFC 2018 / RFC 6675).
@@ -891,6 +900,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.recv.edge = max64(self.incarnation.recv.edge, edge);
     }
 
+    /// The window a SYN,ACK offers, unscaled (RFC 7323 section 2.2), offered
+    /// from RCV.NXT: no scaling is in force before that SYN,ACK has gone.
+    #[cold]
+    #[inline(never)]
+    pub fn offer_syn_window(&mut self) {
+        self.incarnation.recv.edge = self.incarnation.recv.next + min64(self.room(), 65535);
+    }
+
     /// The window field `field` went on a segment other than a SYN: the
     /// window it offers, scaled, is offered from now on, never shrinking.
     pub fn offered(&mut self, field: u16) {
@@ -1052,49 +1069,45 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.arrive_open_general_with(seg, bytes, &empty, 0, false)
     }
 
-    /// Handles a SYN arriving on an open connection (RFC 9293 §3.10.7.4
-    /// fourth check + RFC 5961 §4.2). Returns `true` when the segment was
-    /// handled and `arrive_open_general_with` should return `Reply::None`, or
-    /// `false` when a duplicate SYN below `RCV.NXT` in passive/TIME-WAIT-reopen
-    /// `SYN-RECEIVED` falls through to ACK/data processing.
+    /// Handles a SYN that reached the fourth check on an open connection
+    /// (RFC 9293 §3.10.7.4): in SYN-RECEIVED from a passive OPEN the row goes
+    /// back to LISTEN (or, reopened from TIME-WAIT, back to TIME-WAIT),
+    /// whatever the SYN's sequence number; otherwise the RFC 5961 §4.2 and
+    /// §7 rate-limited challenge ACK. The segment goes no further.
     #[cold]
     #[inline(never)]
     #[allow(clippy::missing_const_for_fn)]
-    fn arrive_open_syn(&mut self, seg: &Seg) -> bool {
-        let syn_in_win =
-            lift_seq(self.incarnation.recv.next, seg.seq) >= self.incarnation.recv.next;
+    fn arrive_open_syn(&mut self, seg: &Seg) {
         if matches!(self.incarnation.state, State::SynReceived) {
             if self.reopen.from_tw & self.reopen.has_saved() {
-                if syn_in_win {
-                    self.restore_time_wait();
-                    return true;
-                }
-                return false;
+                self.restore_time_wait();
+                return;
             }
             if matches!(self.incarnation.opened, Opened::Passive) {
-                if syn_in_win {
-                    self.listen_again();
-                    return true;
-                }
-                return false;
+                self.listen_again();
+                return;
             }
         }
         // Active (simultaneous-open) SYN-RECEIVED or synchronized states:
-        // RFC 5961 sections 4.2 and 7 rate-limited challenge ACK.
+        // RFC 5961 sections 4.2 and 7 rate-limited challenge ACK. A crossed
+        // SYN,ACK it answers counts toward the options.
+        self.crossing_syn_ack_challenged(seg);
         self.owe_challenge_ack();
         if self.incarnation.ack_owed {
             self.owes = true;
         }
-        true
     }
 
-    /// A peer's crossing SYN,ACK can complete the timestamp exchange even
-    /// when the duplicate SYN itself is outside the receive window.
+    /// Marks `seg` as the first SYN,ACK crossing this end's SYN when it is
+    /// one: in SYN-RECEIVED of a simultaneous open with that SYN,ACK still
+    /// awaited, SEG.SEQ the peer's ISN and SEG.ACK acknowledging our SYN.
+    /// Called where the segment is answered with an ACK, inside the receive
+    /// window or not.
     #[cold]
     #[inline(never)]
-    const fn crossing_syn_ack_timestamp(&mut self, seg: &Seg) {
+    const fn crossing_syn_ack_arrived(&mut self, seg: &Seg) {
         if !matches!(self.incarnation.state, State::SynReceived)
-            || !self.incarnation.send_cold.crossing_ts_offer
+            || !matches!(self.incarnation.send_cold.crossing, Crossing::Awaited)
             || seg.seq != wire(self.incarnation.recv.irs)
         {
             return;
@@ -1103,8 +1116,43 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if ack <= self.incarnation.send.iss || ack > self.incarnation.send.max {
             return;
         }
-        if let Some((value, _)) = seg.stamps {
-            self.incarnation.send_cold.crossing_ts_offer = false;
+        self.incarnation.send_cold.crossing = Crossing::Arrived;
+    }
+
+    /// Whether the row awaits the first SYN,ACK crossing its SYN: only
+    /// such a row's segment can be marked `Crossing::Arrived`.
+    #[must_use]
+    pub const fn crossing_awaited(&self) -> bool {
+        matches!(self.incarnation.state, State::SynReceived)
+            & matches!(self.incarnation.send_cold.crossing, Crossing::Awaited)
+    }
+
+    /// `crossing_syn_ack_arrived` for a SYN answered with a challenge ACK:
+    /// only when it carries an ACK and the challenge ACK is not withheld
+    /// (RFC 5961 section 7), as only then is it answered with an ACK.
+    #[cold]
+    #[inline(never)]
+    const fn crossing_syn_ack_challenged(&mut self, seg: &Seg) {
+        if has(seg.flags, ACK) && self.challenge_ack_due() {
+            self.crossing_syn_ack_arrived(seg);
+        }
+    }
+
+    /// The options of the first crossed SYN,ACK, `stamps` and
+    /// `window_scale`, when the segment just taken was one (`Crossing::
+    /// Arrived`), taken where the peer's SYN left them off (RFC 7323
+    /// sections 2.2 and 3.2): Timestamps when this end's SYN offered them,
+    /// window scaling with the shift this end's SYN offered.
+    #[cold]
+    #[inline(never)]
+    fn crossing_syn_ack(&mut self, stamps: Option<(u32, u32)>, window_scale: Option<u8>) {
+        if !matches!(self.incarnation.send_cold.crossing, Crossing::Arrived) {
+            return;
+        }
+        self.incarnation.send_cold.crossing = Crossing::Settled;
+        if self.syn_timestamp_offer() & matches!(self.incarnation.agreed.stamps, Stamps::Off)
+            && let Some((value, _)) = stamps
+        {
             self.incarnation.agreed.stamps = Stamps::On;
             self.incarnation.ts_recent = value;
             self.incarnation.recv_cold.ts_recent_at = self.now;
@@ -1113,6 +1161,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 sub0(self.incarnation.agreed.send_mss, TIMESTAMPS_LEN);
             self.incarnation.congestion.mss = sub0(self.incarnation.congestion.mss, TIMESTAMPS_LEN);
         }
+        if matches!(self.incarnation.agreed.scaling, Scaling::Off)
+            && let Some(shift) = window_scale
+        {
+            self.incarnation.agreed.send_shift = if shift > 14 { 14 } else { shift };
+            self.incarnation.agreed.receive_shift = shift_for(self.recv_buffer.capacity());
+            self.incarnation.agreed.scaling = Scaling::On;
+        }
+        self.refresh_cold_mask();
     }
 
     /// General RFC 9293 section 3.10.7.4 arrival path with optional incoming
@@ -1136,13 +1192,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.arrive_reset(seg.seq);
             return Reply::None;
         }
-        if matches!(self.incarnation.agreed.stamps, Stamps::On) & seg.stamps.is_none() {
+        // SYN-RECEIVED before this end's SYN,ACK has gone (RFC 9293 section
+        // 3.10.7.2 sends it in the step that chooses the ISS): no SYN of
+        // ours exists yet, so Timestamps are not in force and the ACK is
+        // judged against SND.UNA = SND.NXT = 0.
+        let unsent = self.syn_ack_unsent();
+        if matches!(self.incarnation.agreed.stamps, Stamps::On) & seg.stamps.is_none() & !unsent {
             // RFC 7323 §3.2: silently drop non-RST segments missing TSopt once
             // Timestamps were negotiated (`PawsVerdict.dropMissingTs`).
             return Reply::None;
         }
         let length = segment_length(seg);
-        let paws = self.paws_rejects(seg);
+        let paws = self.paws_rejects(seg) & !unsent;
         let window = self.receive_window();
         let is_acc = acceptable(self.incarnation.recv.next, window, seg.seq, length);
         let lifted_seq = lift_seq(self.incarnation.recv.next, seg.seq);
@@ -1162,22 +1223,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.owes = true;
             if !paws {
                 if (seg.flags & (SYN | ACK)) == (SYN | ACK) {
-                    self.crossing_syn_ack_timestamp(seg);
+                    self.crossing_syn_ack_arrived(seg);
                 }
                 self.time_wait_again(seg.flags, seg.seq, seg.text);
             }
             return Reply::None;
         }
-        let syn_handled = if has(seg.flags, SYN) {
-            self.arrive_open_syn(seg)
-        } else {
-            false
-        };
-        if syn_handled {
+        if has(seg.flags, SYN) {
+            self.arrive_open_syn(seg);
             return Reply::None;
         }
         if !has(seg.flags, ACK) {
             return Reply::None;
+        }
+        if unsent {
+            return self.ack_before_syn_ack(seg.ack);
         }
         let reply = self.arrive_ack_with(seg, sack, sack_len);
         if !matches!(reply, Step::Go) {
@@ -1217,6 +1277,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         {
             self.owes = true;
         }
+        Reply::None
+    }
+
+    /// The fifth check in SYN-RECEIVED before this end's SYN,ACK has gone,
+    /// as if no SYN of ours existed (SND.UNA = SND.NXT = 0, MAX.SND.WND =
+    /// 0): SEG.ACK = 0 is the one acknowledgment not past SND.NXT, and not
+    /// above SND.UNA, so it is answered with <SEQ=SEG.ACK><CTL=RST>; any
+    /// other is past SND.NXT, answered with an ACK and dropped (RFC 9293
+    /// section 3.10.7.4, RFC 5961 section 5.2).
+    #[cold]
+    #[inline(never)]
+    const fn ack_before_syn_ack(&mut self, ack: u32) -> Reply {
+        if ack == 0 {
+            return Reply::Reset(0);
+        }
+        self.incarnation.ack_owed = true;
+        self.owes = true;
         Reply::None
     }
 

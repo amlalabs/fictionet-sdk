@@ -1095,3 +1095,320 @@ fn rst_for_a_due_time_wait_row_is_taken_with_the_reset_ring_full() {
     assert_eq!(a.rows[0].incarnation.state, State::Closed);
     assert_eq!(got, Arrived::Closed, "the RST needs no reset slot");
 }
+
+fn a_ends() -> Ends {
+    Ends {
+        network: A_TO_B,
+        local_port: 10000,
+        remote_port: 80,
+    }
+}
+
+/// RFC 9293 section 3.10.1: an active OPEN issues its SYN before SYN-SENT
+/// exists. While the SYN is still to go, an arriving SYN or ACK is not
+/// taken; once the SYN has gone, the same SYN is judged by the SYN-SENT
+/// rules.
+#[test]
+fn syn_sent_takes_nothing_before_its_syn_goes() {
+    let mut a = made(1, 65536, 7);
+    a.connect(0, a_ends(), 0).unwrap();
+    let syn = bytes_of(&B_TO_A, &from_b(5000, 0, F_SYN, Summary::absent()), &[]);
+    let ack = bytes_of(&B_TO_A, &from_b(5000, 1, F_ACK, Summary::absent()), &[]);
+    assert_eq!(a.take(&B_TO_A, &ack, Syns::Taken, 0), Arrived::Untaken);
+    assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 0), Arrived::Untaken);
+    assert_eq!(a.rows[0].incarnation.state, State::SynSent);
+    assert_eq!(a.owed_len, 0, "nothing answered");
+    assert_eq!(
+        a.rows[0].incarnation.send.max,
+        a.rows[0].incarnation.send.iss
+    );
+    // The ISS is seated and the SYN held by the layer below: still unsent.
+    assert!(a.choose(0).is_some());
+    a.deferred_chosen(0);
+    assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 0), Arrived::Untaken);
+    assert_eq!(a.rows[0].incarnation.state, State::SynSent);
+    a.clear_deferred();
+    let got = drain(&mut a, 0);
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].0.fields.flags & (F_SYN | F_ACK), F_SYN);
+    assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 0), Arrived::Row(0));
+    assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
+}
+
+/// Fills the host's owed resets with segments for no connection.
+fn fill_resets(h: &mut Host, now: u64) {
+    let mut port = 20000;
+    loop {
+        let stray = Outgoing {
+            source_port: port,
+            destination_port: 9,
+            sequence: 1,
+            acknowledgment: 1,
+            flags: F_ACK,
+            window: 65535,
+            urgent: 0,
+            options: Summary::absent(),
+        };
+        let got = h.take(&B_TO_A, &bytes_of(&B_TO_A, &stray, &[]), Syns::Taken, now);
+        if got == Arrived::Untaken {
+            return;
+        }
+        assert_eq!(got, Arrived::Closed);
+        port += 1;
+    }
+}
+
+/// RFC 9293 section 3.7.1: a SYN leaving an effective send MSS of 0 is
+/// answered with a reset. With the reset ring full the SYN-SENT row does
+/// not take it, as LISTEN does not: the bare SYN and the SYN,ACK alike.
+#[test]
+fn syn_sent_zero_mss_syn_is_untaken_with_the_reset_ring_full() {
+    for flags in [F_SYN, F_SYN | F_ACK] {
+        let (mut a, iss) = active(0);
+        fill_resets(&mut a, 0);
+        let owed = a.owed_len;
+        let options = Summary {
+            mss: Some(0),
+            ..Summary::absent()
+        };
+        let ack = if flags & F_ACK != 0 {
+            iss.wrapping_add(1)
+        } else {
+            0
+        };
+        let syn = bytes_of(&B_TO_A, &from_b(5000, ack, flags, options), &[]);
+        assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 0), Arrived::Untaken);
+        assert_eq!(a.rows[0].incarnation.state, State::SynSent);
+        assert_eq!(a.owed_len, owed);
+    }
+}
+
+/// A simultaneous open (RFC 9293 section 3.5, figure 7) whose peer SYN
+/// carried neither Window Scale nor Timestamps: A is in SYN-RECEIVED with
+/// both off. Answers A, its ISS and the peer's ISN.
+fn crossed(bytes: usize) -> (Host, u32, u32) {
+    let mut a = made(1, bytes, 7);
+    a.connect(0, a_ends(), 0).unwrap();
+    a.rows[0].set_timestamps(true);
+    let got = drain(&mut a, 0);
+    assert_eq!(got.len(), 1);
+    assert!(got[0].0.options.window_scale.is_some());
+    assert!(got[0].0.options.timestamps.is_some());
+    let iss = got[0].0.fields.sequence;
+    let irs = 5000;
+    let syn = bytes_of(&B_TO_A, &from_b(irs, 0, F_SYN, Summary::absent()), &[]);
+    assert_eq!(a.take(&B_TO_A, &syn, Syns::Taken, 1), Arrived::Row(0));
+    let row = &a.rows[0].incarnation;
+    assert_eq!(row.state, State::SynReceived);
+    assert_eq!(row.agreed.scaling, fictionet_layer_tcp::Scaling::Off);
+    assert_eq!(row.agreed.stamps, fictionet_layer_tcp::Stamps::Off);
+    (a, iss, irs)
+}
+
+/// RFC 7323 sections 2.2 and 3.2 count the peer's SYN,ACK crossing our SYN
+/// as a SYN segment: its Window Scale and Timestamps options complete the
+/// negotiation, whether the SYN,ACK falls outside the receive window or in
+/// it with text (the challenge ACK path).
+#[test]
+fn crossed_syn_ack_applies_window_scale_and_timestamps() {
+    let bytes = 4 * 65536;
+    let shift = fictionet_layer_tcp::shift_for(bytes);
+    assert!(shift > 0);
+    for text in [&[][..], &b"hello"[..]] {
+        let (mut a, iss, irs) = crossed(bytes);
+        let options = Summary {
+            window_scale: Some(3),
+            timestamps: Some(segment::Timestamps { value: 77, echo: 0 }),
+            ..Summary::absent()
+        };
+        let syn_ack = bytes_of(
+            &B_TO_A,
+            &from_b(irs, iss.wrapping_add(1), F_SYN | F_ACK, options),
+            text,
+        );
+        assert_eq!(a.take(&B_TO_A, &syn_ack, Syns::Taken, 2), Arrived::Row(0));
+        let row = &a.rows[0].incarnation;
+        assert_eq!(row.state, State::SynReceived);
+        assert_eq!(
+            row.agreed.scaling,
+            fictionet_layer_tcp::Scaling::On,
+            "text {}",
+            text.len()
+        );
+        assert_eq!(row.agreed.send_shift, 3);
+        assert_eq!(row.agreed.receive_shift, shift);
+        assert_eq!(
+            row.agreed.stamps,
+            fictionet_layer_tcp::Stamps::On,
+            "text {}",
+            text.len()
+        );
+        assert_eq!(row.ts_recent, 77);
+    }
+}
+
+/// Only the first crossed SYN,ACK counts (RFC 7323 section 2.2): one
+/// without the options settles them off, and a later one carrying them
+/// changes nothing.
+#[test]
+fn only_the_first_crossed_syn_ack_negotiates() {
+    let (mut a, iss, irs) = crossed(4 * 65536);
+    let bare = bytes_of(
+        &B_TO_A,
+        &from_b(irs, iss.wrapping_add(1), F_SYN | F_ACK, Summary::absent()),
+        &[],
+    );
+    assert_eq!(a.take(&B_TO_A, &bare, Syns::Taken, 2), Arrived::Row(0));
+    let options = Summary {
+        window_scale: Some(3),
+        timestamps: Some(segment::Timestamps { value: 77, echo: 0 }),
+        ..Summary::absent()
+    };
+    let late = bytes_of(
+        &B_TO_A,
+        &from_b(irs, iss.wrapping_add(1), F_SYN | F_ACK, options),
+        &[],
+    );
+    assert_eq!(a.take(&B_TO_A, &late, Syns::Taken, 3), Arrived::Row(0));
+    let row = &a.rows[0].incarnation;
+    assert_eq!(row.agreed.scaling, fictionet_layer_tcp::Scaling::Off);
+    assert_eq!(row.agreed.stamps, fictionet_layer_tcp::Stamps::Off);
+}
+
+/// B in SYN-RECEIVED from a SYN with Timestamps and Window Scale, its
+/// SYN,ACK chosen (the ISS seated) and held by the layer below. Answers B,
+/// its seated ISS and A's ISN.
+fn unsent_syn_ack() -> (Host, u32, u32) {
+    let mut b = made(1, 4 * 65536, 9);
+    b.listen(0, 80, Bound::Any).unwrap();
+    b.rows[0].set_timestamps(true);
+    let irs = 7000;
+    let options = Summary {
+        mss: Some(1460),
+        window_scale: Some(7),
+        timestamps: Some(segment::Timestamps {
+            value: 1000,
+            echo: 0,
+        }),
+        ..Summary::absent()
+    };
+    let syn = Outgoing {
+        source_port: 10000,
+        destination_port: 80,
+        sequence: irs,
+        acknowledgment: 0,
+        flags: F_SYN,
+        window: 65535,
+        urgent: 0,
+        options,
+    };
+    assert_eq!(
+        b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 0),
+        Arrived::Row(0)
+    );
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+    assert!(b.choose(0).is_some());
+    b.deferred_chosen(0);
+    let row = &b.rows[0].incarnation;
+    assert_eq!(row.send.max, row.send.iss, "the SYN,ACK has not gone");
+    let iss = fictionet_layer_tcp::wire(row.send.iss);
+    (b, iss, irs)
+}
+
+fn from_a(seq: u32, ack: u32, flags: u8, options: Summary) -> Vec<u8> {
+    let out = Outgoing {
+        source_port: 10000,
+        destination_port: 80,
+        sequence: seq,
+        acknowledgment: ack,
+        flags,
+        window: 65535,
+        urgent: 0,
+        options,
+    };
+    bytes_of(&A_TO_B, &out, &[])
+}
+
+/// RFC 9293 section 3.10.7.2: the SYN,ACK goes in the step that chooses the
+/// ISS. Until it has actually gone, SYN-RECEIVED answers as if no SYN of
+/// its own exists (SND.UNA = SND.NXT = 0, MAX.SND.WND = 0): an ACK of 0
+/// is answered with <SEQ=0><CTL=RST>, any other ACK (the seated ISS
+/// included) with an ACK; Timestamps are not in force (no PAWS, no drop for
+/// a missing TSopt); and the receive window is unscaled.
+#[test]
+fn syn_received_answers_as_if_no_syn_of_ours_exists_before_its_syn_ack_goes() {
+    let stale = Summary {
+        timestamps: Some(segment::Timestamps { value: 1, echo: 0 }),
+        ..Summary::absent()
+    };
+    let fresh = Summary {
+        timestamps: Some(segment::Timestamps {
+            value: 2000,
+            echo: 0,
+        }),
+        ..Summary::absent()
+    };
+    {
+        let (b, _, _) = unsent_syn_ack();
+        let row = &b.rows[0].incarnation;
+        assert!(row.recv.edge - row.recv.next < 65536, "unscaled window");
+    }
+    for (ack, options, reset) in [
+        (0, fresh, true),
+        (0, stale, true),
+        (0, Summary::absent(), true),
+        (1, fresh, false),
+    ] {
+        let (mut b, _, irs) = unsent_syn_ack();
+        let owed = b.owed_len;
+        let seg = from_a(irs.wrapping_add(1), ack, F_ACK, options);
+        assert_eq!(b.take(&A_TO_B, &seg, Syns::Taken, 1), Arrived::Row(0));
+        assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+        if reset {
+            assert_eq!(b.owed_len, owed + 1, "ack {ack} {options:?}");
+            let i = (b.owed_start + b.owed_len - 1) % b.owed.len();
+            assert_eq!((b.owed[i].seq, b.owed[i].flags), (0, F_RST));
+        } else {
+            assert_eq!(b.owed_len, owed, "ack {ack} {options:?}");
+            assert!(b.rows[0].incarnation.ack_owed);
+        }
+    }
+    let (mut b, iss, irs) = unsent_syn_ack();
+    let owed = b.owed_len;
+    let seg = from_a(irs.wrapping_add(1), iss, F_ACK, fresh);
+    assert_eq!(b.take(&A_TO_B, &seg, Syns::Taken, 1), Arrived::Row(0));
+    if iss != 0 {
+        assert_eq!(b.owed_len, owed, "the seated ISS is not ours yet");
+    }
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+}
+
+/// RFC 9293 section 3.10.7.4, fourth check, SYN-RECEIVED: "If the
+/// connection was initiated with a passive OPEN, then return this connection
+/// to the LISTEN state and return", whatever the SYN's sequence number. A
+/// <SEQ=IRS><ACK=ISS+1><CTL=SYN,ACK> with one octet of text passes the
+/// earlier checks (its text is at RCV.NXT) and sends the row back to LISTEN.
+#[test]
+fn passive_syn_received_returns_to_listen_on_an_old_syn_with_text() {
+    let mut b = passive_b();
+    let irs = 7000;
+    let syn = from_a(irs, 0, F_SYN, Summary::absent());
+    assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0), Arrived::Row(0));
+    let got = drain(&mut b, 0);
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].0.fields.flags & (F_SYN | F_ACK), F_SYN | F_ACK);
+    let iss = got[0].0.fields.sequence;
+    let again = Outgoing {
+        source_port: 10000,
+        destination_port: 80,
+        sequence: irs,
+        acknowledgment: iss.wrapping_add(1),
+        flags: F_SYN | F_ACK,
+        window: 65535,
+        urgent: 0,
+        options: Summary::absent(),
+    };
+    let seg = bytes_of(&A_TO_B, &again, b"x");
+    assert_eq!(b.take(&A_TO_B, &seg, Syns::Taken, 1), Arrived::Row(0));
+    assert_eq!(b.rows[0].incarnation.state, State::Listen);
+}
